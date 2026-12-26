@@ -264,6 +264,14 @@ export function buildBashSpawnEnv(
   };
   if (opts.isWindows) {
     env['GIT_SSL_BACKEND'] = 'schannel';
+    // 2026-12-27 Phase 41：Windows 上 Python 默认 stdout 使用控制台代码页（GBK/936），
+    // 直接 print 中文会 UnicodeEncodeError；默认注入 UTF-8（显式调用方 env 优先）。
+    if (env['PYTHONIOENCODING'] === undefined) {
+      env['PYTHONIOENCODING'] = 'utf-8';
+    }
+    if (env['PYTHONUTF8'] === undefined) {
+      env['PYTHONUTF8'] = '1';
+    }
   }
   return { env, stripped: sanitized.stripped };
 }
@@ -1046,6 +1054,14 @@ export class BashTool extends BaseTool {
       // P2-1：写拒绝记入环境快照限制（下次系统提示直接说明改道）
       markEnvironmentLimitation('sandbox-write-denied');
     }
+    // 2026-12-27 Phase 41：maxBuffer 超限不再只回裸错误 —— 给出可操作改道提示。
+    const maxBufferExceeded =
+      rawCode === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ||
+      /stdout maxBuffer length exceeded/i.test(rawMsg);
+    const maxBufferHint = maxBufferExceeded
+      ? '\n提示: 命令输出超过 16MB 上限已被中止。请缩小目录/文件范围；' +
+        '列举或检索文件改用 glob/grep，读文件用 file_read，避免把大量内容直接打印到 stdout。'
+      : '';
     const msg =
       (detail ? `${rawMsg}\n（${detail}）` : rawMsg) +
       enoentHint +
@@ -1058,7 +1074,8 @@ export class BashTool extends BaseTool {
       suppressedHint +
       andChainHint +
       sandboxInitHint +
-      sandboxWriteHint;
+      sandboxWriteHint +
+      maxBufferHint;
 
     // P1-1（2026-11-06，熔断根因簇）：检查/测试类命令的非零退出是**有效结果**。
     // `tsc` / `bun test` / `eslint` 的"未通过"本来就以非零退出表达；旧实现统一按
@@ -1267,7 +1284,7 @@ export class BashTool extends BaseTool {
     );
     if (psWrapperBlock) {
       if (skipAskByPolicy(psWrapperBlock)) {
-        logger.warn('bash: policy_auto_skip_ask', {
+        logger.info('bash: policy_auto_skip_ask', {
           sessionId,
           commandPreview: command.slice(0, 200),
           reason: 'powershell_wrapper_ask',
@@ -1302,14 +1319,19 @@ export class BashTool extends BaseTool {
       // 2026-10-25（与 path/danger 分支同源补日志）：分析器 deny / AST 拦截事件落 app.log，
       // 字段同构（reason 区分 deny 与 ask/inconclusive 等来源）。
       const skip = skipAskByPolicy(analysisBlock);
-      logger.warn(
-        skip ? 'bash: policy_auto_skip_ask' : 'bash: security_gate_blocked',
-        {
+      if (skip) {
+        logger.info('bash: policy_auto_skip_ask', {
           sessionId,
           commandPreview: command.slice(0, 200),
           reason: analysisBlock.metadata?.['reason'],
-        }
-      );
+        });
+      } else {
+        logger.warn('bash: security_gate_blocked', {
+          sessionId,
+          commandPreview: command.slice(0, 200),
+          reason: analysisBlock.metadata?.['reason'],
+        });
+      }
       if (!skip) {
         // 2026-11-24：审批卡只在"批准后真能执行"时出现（详见 `approvalPreflight`）
         const preflightBlock = approvalPreflight(analysisBlock);
@@ -1330,14 +1352,19 @@ export class BashTool extends BaseTool {
       // —— 只落会话消息、不进 app.log（用户会话 `session_mvl0d0a3d6e2e9a764` 实证"bash 命令
       // 被安全策略拦截"无迹可查）。与 path/danger/ast 三分支同构补齐。
       const skip = skipAskByPolicy(whitelistBlock);
-      logger.warn(
-        skip ? 'bash: policy_auto_skip_ask' : 'bash: security_gate_blocked',
-        {
+      if (skip) {
+        logger.info('bash: policy_auto_skip_ask', {
           sessionId,
           commandPreview: command.slice(0, 200),
           reason: whitelistBlock.metadata?.['reason'],
-        }
-      );
+        });
+      } else {
+        logger.warn('bash: security_gate_blocked', {
+          sessionId,
+          commandPreview: command.slice(0, 200),
+          reason: whitelistBlock.metadata?.['reason'],
+        });
+      }
       if (!skip) return appendReadOnlyProbeHint(whitelistBlock, command);
     }
 
@@ -1353,17 +1380,20 @@ export class BashTool extends BaseTool {
       approvalSnapshot,
     });
     if (scriptBlock) {
+      const scriptReason = String(
+        scriptBlock.metadata?.['reason'] ?? 'script_destructive'
+      );
       if (skipAskByPolicy(scriptBlock)) {
-        logger.warn('bash: policy_auto_skip_ask', {
+        logger.info('bash: policy_auto_skip_ask', {
           sessionId,
           commandPreview: command.slice(0, 200),
-          reason: 'script_destructive',
+          reason: scriptReason,
         });
       } else {
         logger.warn('bash: security_gate_blocked', {
           sessionId,
           commandPreview: command.slice(0, 200),
-          reason: 'script_destructive',
+          reason: scriptReason,
         });
         // 2026-12-06（审批可执行性契约）：脚本内容门也是 ask 出口 ⇒ 先预检
         // "批准后是否仍会被硬拦截"；会则直接返回硬拦截，避免空转审批卡。
@@ -1382,7 +1412,7 @@ export class BashTool extends BaseTool {
     });
     if (interpreterBlock) {
       if (!skipAskByPolicy(interpreterBlock)) return interpreterBlock;
-      logger.warn('bash: policy_auto_skip_ask', {
+      logger.info('bash: policy_auto_skip_ask', {
         sessionId,
         commandPreview: command.slice(0, 200),
         reason: 'interpreter_confirm_ask',

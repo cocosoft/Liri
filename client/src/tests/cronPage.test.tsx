@@ -327,6 +327,21 @@ describe("CronPage 冒烟", () => {
     );
   });
 
+  it("展示规则时区与本机时区标识", () => {
+    storeState.tasks = [
+      {
+        ...task("a", "alpha", "idle"),
+        schedule: { kind: "cron", expr: "0 8 * * *", tz: "Asia/Shanghai" },
+        scheduleDisplay: "0 8 * * *",
+      },
+    ];
+    render(<CronPage />);
+    expect(screen.getAllByText(/Asia\/Shanghai/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/cron\.browserTimezone/).length).toBeGreaterThan(
+      0,
+    );
+  });
+
   it("生命周期筛选：ended 只显示已结束任务", () => {
     storeState.tasks = [
       { ...task("a", "alpha", "idle"), enabled: true },

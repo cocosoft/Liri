@@ -57,6 +57,10 @@ export default function CronTaskRow({
       ? Math.max(0, cooldownMs - (Date.now() - task.lastRun))
       : 0;
   const runDisabled = saving || cooldownRemaining > 0;
+  const localTimezone =
+    typeof Intl !== "undefined"
+      ? Intl.DateTimeFormat().resolvedOptions().timeZone
+      : "";
 
   return (
     <li
@@ -101,6 +105,18 @@ export default function CronTaskRow({
               {task.scheduleDisplay && (
                 <span className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400">
                   {task.scheduleDisplay}
+                </span>
+              )}
+              {task.schedule?.tz && (
+                <span
+                  title={t(
+                    "cron.timezoneInfo",
+                    "规则时区 {{tz}} · 本机时区 {{local}}",
+                    { tz: task.schedule.tz, local: localTimezone },
+                  )}
+                  className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300"
+                >
+                  {t("cron.ruleTimezone", "规则时区")}: {task.schedule.tz}
                 </span>
               )}
               <h3 className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
@@ -321,6 +337,15 @@ export default function CronTaskRow({
               <p className="mt-1 text-sm text-blue-600 dark:text-blue-300">
                 {formatTimestamp(task.nextRun)}
               </p>
+              {task.schedule?.tz && (
+                <p className="mt-1 text-xs text-blue-500 dark:text-blue-400">
+                  {t(
+                    "cron.timezoneInfo",
+                    "规则时区 {{tz}} · 本机时区 {{local}}",
+                    { tz: task.schedule.tz, local: localTimezone },
+                  )}
+                </p>
+              )}
             </div>
           )}
 

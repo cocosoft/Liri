@@ -407,6 +407,98 @@ describe('WorkflowTemplateProvider：数据流与用量计数（2026-12-26）', 
     expect(result.error).toContain('不支持同一 run 自动续跑');
   });
 
+  it('同 run 审批等待：批准后重试同一步并成功（卡片带 ptcSubcall 抑制续跑）', async () => {
+    const calls: Array<{ tool: string; stepContext: unknown }> = [];
+    const seenInbox: string[] = [];
+    const provider = new WorkflowTemplateProvider(
+      () => [
+        {
+          ...template('wait-approve', [step('a', 'write:local')]),
+          policy: { allowSideEffects: 'local' },
+        },
+      ],
+      async (tool, _params, stepContext) => {
+        calls.push({ tool, stepContext });
+        if (calls.length === 1) {
+          return {
+            success: false,
+            error: '需要人工审批：已提交审批卡',
+            metadata: {
+              reason: 'permission_ask',
+              pendingApproval: true,
+              inboxId: 'inbox-wait',
+            },
+          };
+        }
+        return { ok: true };
+      },
+      () => 'local',
+      undefined,
+      {
+        waitForResolution: async (inboxId) => {
+          seenInbox.push(inboxId);
+          return 'approved';
+        },
+      }
+    );
+    const engine = new WorkflowEngine();
+    engine.registerProvider(provider);
+
+    const result = await engine.execute(
+      templateWorkflowName('wait-approve'),
+      {},
+      { stepContext: { sessionId: 's-1' } }
+    );
+
+    expect(result.stopReason).toBe('completed');
+    expect(calls).toHaveLength(2);
+    expect(seenInbox).toEqual(['inbox-wait']);
+    expect(calls[1]!.stepContext).toMatchObject({
+      sessionId: 's-1',
+      metadata: { ptcSubcall: true },
+    });
+  });
+
+  it('同 run 审批等待：拒绝/过期/取消不重试，如实失败', async () => {
+    for (const resolution of ['denied', 'expired', 'cancelled'] as const) {
+      let calls = 0;
+      const provider = new WorkflowTemplateProvider(
+        () => [
+          {
+            ...template('wait-deny', [step('a', 'write:local')]),
+            policy: { allowSideEffects: 'local' },
+          },
+        ],
+        async () => {
+          calls += 1;
+          return {
+            success: false,
+            error: '需要人工审批',
+            metadata: {
+              reason: 'permission_ask',
+              pendingApproval: true,
+              inboxId: 'inbox-deny',
+            },
+          };
+        },
+        () => 'local',
+        undefined,
+        { waitForResolution: async () => resolution }
+      );
+      const engine = new WorkflowEngine();
+      engine.registerProvider(provider);
+      const result = await engine.execute(
+        templateWorkflowName('wait-deny'),
+        {},
+        { stepContext: { sessionId: 's-1' } }
+      );
+      expect(result.stopReason).toBe('error');
+      expect(calls).toBe(1);
+      expect(result.error).toContain('inboxId=inbox-deny');
+      expect(result.error).toMatch(/审批被拒绝|审批已过期|等待审批被取消/);
+    }
+  });
+
   it('内层步骤不继承外层 policyContext.permissionAuthorized（保留其余上下文）', async () => {
     const seen: unknown[] = [];
     const provider = new WorkflowTemplateProvider(

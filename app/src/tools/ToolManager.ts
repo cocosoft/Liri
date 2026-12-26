@@ -520,11 +520,15 @@ export class ToolManager extends EventEmitter {
           : undefined;
       // F13（2026-11-22）：按**真名**授权并带上工具对象 —— 别名调用此前会绕过
       // 按真名配置的 rules（F3 的同类遗漏，本入口在 ToolManager 内）。
+      const contextMetadata = (
+        context as { metadata?: Record<string, unknown> } | undefined
+      )?.metadata;
       const outcome = await authorizeToolCall(PermissionManager.getInstance(), {
         toolName: tool.name,
         args: (execInput ?? {}) as Record<string, unknown>,
         context: {
           ...(sessionId ? { sessionId } : {}),
+          ...(contextMetadata ? { metadata: contextMetadata } : {}),
           tool,
           userId: getRequestPrincipal().userId,
           userRoles: getEffectivePermissionRoles(),

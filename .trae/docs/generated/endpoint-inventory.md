@@ -3,10 +3,10 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**469** ｜ 后端路径：**580**
+> 客户端端点：**470** ｜ 后端路径：**580**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
-## 客户端端点（469）
+## 客户端端点（470）
 
 | key | 路径 |
 |---|---|
@@ -84,6 +84,7 @@
 | `cron.byId` | `/v1/cron/:p` |
 | `cron.run` | `/v1/cron/:p/run` |
 | `cron.history` | `/v1/cron/%3Ap/history` |
+| `cron.ended` | `/v1/cron/ended` |
 | `cron.runs` | `/v1/cron/runs` |
 | `cron.status` | `/v1/cron/status` |
 | `diagnostics.base` | `/v1/diagnostics` |

@@ -22,17 +22,8 @@ export class CronListTool {
           name: 'status',
           type: 'string',
           description:
-            'Optional filter: all | active | scheduled | paused | running | completed | failed',
+            'Optional filter: all | enabled | scheduled | paused | running | completed | failed',
           required: false,
-          enum: [
-            'all',
-            'active',
-            'scheduled',
-            'paused',
-            'running',
-            'completed',
-            'failed',
-          ],
         },
         {
           name: 'limit',
@@ -56,24 +47,8 @@ export class CronListTool {
       isDestructive: () => false,
       isConcurrencySafe: () => true,
       validateInput: (input: Record<string, unknown>) => {
-        if (
-          input.status !== undefined &&
-          (typeof input.status !== 'string' ||
-            ![
-              'all',
-              'active',
-              'scheduled',
-              'paused',
-              'running',
-              'completed',
-              'failed',
-            ].includes(input.status))
-        ) {
-          return {
-            result: false,
-            message:
-              'status must be one of: all/active/scheduled/paused/running/completed/failed',
-          };
+        if (input.status !== undefined && typeof input.status !== 'string') {
+          return { result: false, message: 'status must be a string' };
         }
         if (input.limit !== undefined && typeof input.limit !== 'number') {
           return { result: false, message: 'limit must be a number' };
@@ -127,7 +102,7 @@ export class CronListTool {
               : 50;
           const filtered = jobs.filter((j) => {
             if (!statusFilter || statusFilter === 'all') return true;
-            if (statusFilter === 'active') return j.enabled;
+            if (statusFilter === 'enabled') return j.enabled;
             return j.state === statusFilter;
           });
           const total = filtered.length;

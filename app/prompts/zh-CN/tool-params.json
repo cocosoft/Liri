@@ -122,7 +122,7 @@
     "cron.rrule": "op=create/edit + schedule_mode=rrule：RFC 5545 RRULE 子集（FREQ=DAILY|WEEKLY|MONTHLY 等）",
     "cron.schedule_mode": "op=create/edit：调度方式 cron（默认）| every（按间隔）| at（一次性）| daily | weekly | monthly | rrule",
     "cron.silent": "op=create：完成时不通知（默认 false）",
-    "cron.status": "op=list：过滤 all | active | scheduled | paused | running | completed | failed",
+    "cron.status": "op=list：过滤 all | enabled | scheduled | paused | running | completed | failed",
     "cron.target": "op=create/edit：执行目标 this_session（当前会话）| new_once（首次新建并复用）| new（每次新建）| session（指定会话）",
     "cron.target_session_id": "op=create/edit + target=session：目标会话 ID",
     "cron.time": "op=create/edit + daily/weekly/monthly：时间 HH:MM",

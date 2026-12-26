@@ -489,7 +489,15 @@ describe('第六批工具出参结构（U-03）', () => {
     {
       name: 'cron_create',
       tool: CronCreateTool.create(),
-      keys: ['humanSchedule', 'id', 'name', 'nextRunAt'],
+      keys: [
+        'humanSchedule',
+        'id',
+        'name',
+        'nextRunAt',
+        'schedule',
+        'target',
+        'updatedAt',
+      ],
     },
     {
       name: 'cron_delete',
@@ -499,7 +507,7 @@ describe('第六批工具出参结构（U-03）', () => {
     {
       name: 'cron_list',
       tool: CronListTool.create(),
-      keys: ['count', 'jobs'],
+      keys: ['count', 'jobs', 'limit', 'offset', 'total'],
     },
     {
       name: 'cron_stop',

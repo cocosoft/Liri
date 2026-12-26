@@ -26,7 +26,6 @@ export type { TaskStatus as ChronosTaskStatus } from './types';
 // T-③05 遗留（2026-10-03）：`CronSchedulerOptions` / `CronScheduler`(=CronSchedulerInterface) /
 // `InMemoryScheduler*` 随死文件 `CronScheduler.ts` 一并移除（三者仅被该文件使用）。
 export type { ScheduledTask, CronJitterConfig } from './types';
-export { ChronosDatabase } from './ChronosDatabase';
 export {
   parseCronExpression,
   computeNextCronRun,
@@ -68,12 +67,6 @@ export {
   updateCronTask,
   setCronSqliteStore,
 } from './CronTasks';
-export {
-  tryAcquireSchedulerLock,
-  releaseSchedulerLock,
-  isLockHeld,
-} from './CronTasksLock';
-
 // SQLite 持久化存储
 export {
   SqliteCronStore,
@@ -81,60 +74,10 @@ export {
 } from './service/SqliteCronStore';
 export type { CronRun } from './service/SqliteCronStore';
 
-// 增强任务
-export type {
-  EnhancedCronTask,
-  TaskExecutionStatus,
-  RetryPolicy,
-  TaskExecutionRecord,
-} from './EnhancedCronTask';
-export {
-  createEnhancedCronTask,
-  DEFAULT_RETRY_POLICY,
-  canRetryTask,
-  calculateNextRetryTime,
-  checkTaskDependencies,
-} from './EnhancedCronTask';
-
-// 子进程隔离执行器
-export {
-  CronSubprocessExecutor,
-  getCronSubprocessExecutor,
-} from './CronSubprocessExecutor';
-export type {
-  SubprocessTaskConfig,
-  SubprocessTaskResult,
-  SubprocessStatus,
-} from './CronSubprocessExecutor';
-
-// 事件驱动触发
-export {
-  CronEventTrigger,
-  cronEventTrigger,
-} from './event-driven/CronEventTrigger';
-export type {
-  TriggerEvent,
-  TriggerRule,
-} from './event-driven/CronEventTrigger';
-
 // Lost task 检测
 export { CronLostTaskDetector } from './recovery/CronLostTaskDetector';
 export type { MissedTaskInfo } from './recovery/CronLostTaskDetector';
 
-// 执行报告生成
-export {
-  CronReportGenerator,
-  cronReportGenerator,
-} from './reporting/CronReportGenerator';
-export type {
-  CronExecutionSummary,
-  TaskExecutionStats,
-  CronReport,
-} from './reporting/CronReportGenerator';
-
-// 文件系统监听
-export { CronFileWatcher, cronFileWatcher } from './watcher/CronFileWatcher';
-export type { CronFileChangeCallback } from './watcher/CronFileWatcher';
 // 知识库维护
 export {
   runKnowledgeMaintenance,

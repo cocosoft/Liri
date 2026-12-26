@@ -46,6 +46,7 @@ import {
   isPathIgnored,
   parseGitignoreFile,
 } from '@openliri/infra/utils/git/GitignoreParser';
+import { applyWorktreeToProject } from '../apply/WorkspaceApply';
 const logger = getLogger('Workspace');
 
 /**
@@ -422,11 +423,16 @@ export async function exitWorktree(
 
     logger.info(`Worktree 已移除: ${slug}${remove ? '（强制）' : ''}`);
 
+    const mainRepo = mainRepoPath || chdirTarget;
     return {
       success: true,
       type: 'text',
       message: `Worktree "${slug}" 已移除${remove ? '（强制）' : ''}。已返回到主分支。`,
-      data: { slug, previous_branch: currentBranch },
+      data: {
+        slug,
+        previous_branch: currentBranch,
+        main_repo_path: mainRepo ? resolve(mainRepo) : '',
+      },
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -435,6 +441,98 @@ export async function exitWorktree(
       type: 'error',
       error: `退出 worktree 失败: ${message}`,
       message: `退出 worktree 失败: ${message}`,
+    };
+  }
+}
+
+/**
+ * Phase 1.6：Handoff to Local——把 worktree 未提交改动回灌主项目并返回主仓库路径。
+ *
+ * - 不自动 merge/提交：`applyWorktreeToProject` 用 `git apply --3way`，冲突即失败；
+ * - 失败时保留工作树与改动，调用方不得切换 cwd；
+ * - 不删除工作树/分支（保留供检查或后续 clean exit）。
+ */
+export async function handoffWorktree(
+  slug: string,
+  cwd: string
+): Promise<CommandResult> {
+  if (!slug || slug.trim().length === 0) {
+    return {
+      success: false,
+      type: 'error',
+      error: 'slug 是必需的',
+      message: '用法: /workspace handoff <slug>',
+    };
+  }
+  try {
+    const { stdout: worktreeList } = await git(
+      ['worktree', 'list', '--porcelain'],
+      cwd
+    );
+    const wanted = new Set([slug, `${slug}-worktree`]);
+    const blocks = worktreeList.split(/\r?\n\s*\r?\n/);
+    let mainRepoPath = '';
+    let worktreePath = '';
+    for (const block of blocks) {
+      const line = block.split(/\r?\n/).find((l) => l.startsWith('worktree '));
+      if (!line) continue;
+      const p = line.slice('worktree '.length).trim();
+      if (!mainRepoPath) {
+        mainRepoPath = p;
+        continue;
+      }
+      if (!worktreePath && wanted.has(basename(p))) {
+        worktreePath = p;
+      }
+    }
+    if (!worktreePath || !existsSync(worktreePath)) {
+      return {
+        success: false,
+        type: 'error',
+        error: `Worktree "${slug}" 未找到`,
+        message: `找不到 worktree "${slug}"。`,
+      };
+    }
+    if (!mainRepoPath) {
+      return {
+        success: false,
+        type: 'error',
+        error: '无法定位主仓库路径',
+        message: '无法定位主仓库路径，未执行 handoff。',
+      };
+    }
+    const mainRepoAbs = resolve(mainRepoPath);
+    const applied = await applyWorktreeToProject(worktreePath, mainRepoPath);
+    if (!applied.applied) {
+      logger.warn('handoffWorktree: 回灌失败，保留工作树', {
+        slug,
+        worktreePath,
+        error: applied.error,
+      });
+      return {
+        success: false,
+        type: 'error',
+        error: `回灌主项目失败（工作树与改动保留）: ${applied.error ?? 'unknown'}`,
+        message: `回灌主项目失败，工作树与改动已保留：${applied.error ?? 'unknown'}`,
+      };
+    }
+    return {
+      success: true,
+      type: 'text',
+      message: `已将 worktree "${slug}" 的改动回灌主项目并切换到主仓库；工作树保留在 ${worktreePath}`,
+      data: {
+        main_repo_path: mainRepoAbs,
+        worktree_path: worktreePath,
+        diff: applied.diff ?? '',
+      },
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      success: false,
+      type: 'error',
+      error: `handoff 失败: ${message}`,
+      message: `handoff 失败: ${message}`,
     };
   }
 }

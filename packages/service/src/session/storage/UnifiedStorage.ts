@@ -78,6 +78,11 @@ export interface UnifiedMessageQueryOptions {
   types?: MessageType[];
   roles?: MessageRole[];
   parentUuid?: string;
+  /**
+   * 2026-12-26（Phase 34）：删除路径读取 messageIds 时使用 —— 消息文件缺失按空处理，
+   * 不落 `loadMessages:读取消息文件失败` 告警，也不触发 K-6 僵尸自愈（外层正在删除）。
+   */
+  skipMissingReconciliation?: boolean;
 }
 
 /**

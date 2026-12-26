@@ -89,4 +89,9 @@ export type CompactionOutcome = {
     /** 冷却截止时间（ms epoch）；到期后允许再试 */
     until: number;
   };
+  /**
+   * 2026-12-26（Phase 34）：warn 阶段 Tier1 只剩受保护小结果时为**预期无操作**
+   * （不是压缩失败/压不动）；调用方据此跳过 no_effect 计数与告警提示。
+   */
+  noopReason?: 'protected_only';
 };

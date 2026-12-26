@@ -845,7 +845,11 @@ export class SessionGateway {
     logger.debug("deleteSession:入口，新链存储", { sessionId });
 
     const store = await this.store();
-    const messages = await store.getMessages(sessionId);
+    // 2026-12-26（Phase 34）：删除前仅取 messageIds 供 FTS 清理；空会话缺 messages.jsonl
+    // 属预期态，不落 loadMessages 告警/不触发 K-6 自愈。
+    const messages = await store.getMessages(sessionId, {
+      skipMissingReconciliation: true,
+    });
     // BUG-3 修复：删除前记录 messageIds，供 FTS5 索引清理使用——
     // 原实现监听器在删除后重新 getMessages 得到空数组，导致索引残留（幽灵数据）。
     const messageIds = messages.map((m) => m.id);

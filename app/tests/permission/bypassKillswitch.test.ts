@@ -9,6 +9,7 @@
  */
 
 import { afterEach, describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
 
 import { PermissionDecisionType } from '@openliri/infra/permission/types/PermissionDecision';
 import { bypassPermissionsKillswitch } from '@openliri/infra/permission/utils/BypassPermissionsKillswitch';
@@ -32,5 +33,17 @@ describe('F12：bypass killswitch', () => {
   it('PERMISSION_BYPASS_DISABLED=true ⇒ deny', () => {
     process.env['PERMISSION_BYPASS_DISABLED'] = 'true';
     expect(handleBypassPermissions().type).toBe(PermissionDecisionType.DENY);
+  });
+
+  it('bypass 放行告警文案如实反映已校验 killswitch', () => {
+    const source = readFileSync(
+      new URL(
+        '../../../packages/infra/src/permission/manager/moduleScope.ts',
+        import.meta.url
+      ),
+      'utf8'
+    );
+    expect(source).not.toContain('无条件放行且未校验 killswitch');
+    expect(source).toContain('已通过 killswitch 校验');
   });
 });

@@ -146,6 +146,11 @@ export class SessionSupervisor {
       const now = Date.now();
       const sessions = await this.store.listSessions();
       const aliveIds = new Set<string>();
+      const idleOverThreshold: Array<{
+        sessionId: string;
+        status: string;
+        idleMinutes: number;
+      }> = [];
 
       for (const session of sessions) {
         aliveIds.add(session.id);
@@ -162,17 +167,11 @@ export class SessionSupervisor {
             // 2026-12-25：告警按会话去重（原实现每 5min 对每个 idle 会话重复 warn）。
             if (!this.warnedIdleSessionIds.has(session.id)) {
               this.warnedIdleSessionIds.add(session.id);
-              logger.warn(
-                '[SessionSupervisor] 会话空闲超限，跳过物理删除（数据保留）',
-                {
-                  sessionId: session.id,
-                  status: session.status,
-                  idleMinutes: Math.round(idleTime / 60000),
-                  thresholdMinutes: Math.round(
-                    this.config.forceRecycleThreshold / 60000
-                  ),
-                }
-              );
+              idleOverThreshold.push({
+                sessionId: session.id,
+                status: session.status,
+                idleMinutes: Math.round(idleTime / 60000),
+              });
             }
           } else {
             this.warnedIdleSessionIds.delete(session.id);
@@ -216,6 +215,21 @@ export class SessionSupervisor {
             rethrow: false,
           });
         }
+      }
+
+      // 2026-12-26（Phase 34）：同轮新超阈的 idle 会话合并为一条 warn，避免重启时
+      // 每个 idle 会话逐条刷屏（实测一次启动 25 条）；按会话去重语义保持不变。
+      if (idleOverThreshold.length > 0) {
+        logger.warn(
+          '[SessionSupervisor] 会话空闲超限，跳过物理删除（数据保留）',
+          {
+            count: idleOverThreshold.length,
+            thresholdMinutes: Math.round(
+              this.config.forceRecycleThreshold / 60000
+            ),
+            sessions: idleOverThreshold,
+          }
+        );
       }
 
       // 清理已不存在/已删除会话的告警去重记录，避免集合长期增长

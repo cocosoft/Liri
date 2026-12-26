@@ -937,6 +937,18 @@ async function launchDaemon(options: LaunchOptions): Promise<void> {
       //（2026-09-29 台账「另案 ⑦」：原注释称"launch() 末尾会再设一次兜底"，但 DAEMON 下
       // `launch()` 尾部**永不执行** ⇒ 那个兜底并不存在，故改为本模式内的自兜底）
     }
+    // 2026-12-26（根因修复）：此前 installDaemonHealthProbe 全仓 0 调用者 ⇒
+    // runtime-health.json 停在 2026-11-08。HTTP 就绪后启动心跳探针 + 就绪探测。
+    try {
+      const { installDaemonHealthProbe } =
+        await import('./entrypoints/daemonHealthProbe.js');
+      await installDaemonHealthProbe(httpHost, httpPort);
+    } catch (err) {
+      // @ignore-catch — 探针接线失败不阻塞 DAEMON 常驻
+      logger.warning('DAEMON 健康探针接线失败（非阻塞）', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
 
   // DAEMON 常驻模式下启动全局 Cron 调度器（此前 DAEMON 只起 HTTP，定时任务全挂）

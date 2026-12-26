@@ -52,10 +52,21 @@ import {
 
 const logger = getLogger('infra:runtime-health');
 
+/** 2026-12-26：健康快照新鲜度契约版本 */
+export const RUNTIME_HEALTH_SCHEMA_VERSION = 2;
+/** 未显式配置时的默认新鲜度上限（3 个探针周期，且不少于 60s） */
+const DEFAULT_STALE_AFTER_MS = 60_000;
+
 /** 单次采样快照 */
 export interface RuntimeHealthSnapshot {
+  /** 2026-12-26：快照契约版本（旧快照缺该字段 ⇒ 读取端按 stale 处理） */
+  schemaVersion: number;
   /** 采样时间（ISO） */
   at: string;
+  /** 采样时间戳（ms），避免读取端重复解析 */
+  sampledAtMs: number;
+  /** 超过该年龄（ms）视为过期，读取端不得当现值 */
+  staleAfterMs: number;
   pid: number;
   /** 探针启动时间（≈进程启动时刻） */
   startedAt: string;
@@ -71,8 +82,17 @@ export interface RuntimeHealthSnapshot {
 export interface RuntimeHealthProbeOptions {
   /** 采样间隔（ms），默认 15s */
   intervalMs?: number;
+  /** 快照新鲜度上限（ms），缺省 Math.max(intervalMs * 3, 60_000) */
+  staleAfterMs?: number;
   /** 心跳落盘目录，默认 `resolveDataDir()`（测试可注入） */
   dataDir?: string;
+}
+
+export interface RuntimeHealthReport {
+  snapshot: RuntimeHealthSnapshot | null;
+  ageMs: number | null;
+  stale: boolean;
+  error?: 'missing' | 'invalid';
 }
 
 /** 内存告警阈值（MB）：跨过新阈值才告警，避免每轮刷屏 */
@@ -82,6 +102,7 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let latest: RuntimeHealthSnapshot | null = null;
 let startedAt = new Date().toISOString();
 let intervalMs = RUNTIME_HEALTH_PROBE_INTERVAL_MS;
+let staleAfterMs = DEFAULT_STALE_AFTER_MS;
 let dataDir: string | null = null;
 let lastTickAt = 0;
 let warnedRssThresholdMb = 0;
@@ -130,7 +151,10 @@ function sample(): RuntimeHealthSnapshot {
   lastTickAt = now;
   const usage = process.memoryUsage();
   const snapshot: RuntimeHealthSnapshot = {
+    schemaVersion: RUNTIME_HEALTH_SCHEMA_VERSION,
     at: new Date(now).toISOString(),
+    sampledAtMs: now,
+    staleAfterMs,
     pid: process.pid,
     startedAt,
     uptimeMs: Math.round(process.uptime() * 1000),
@@ -190,6 +214,10 @@ export function startRuntimeHealthProbe(
 ): void {
   if (timer) return;
   intervalMs = options.intervalMs ?? RUNTIME_HEALTH_PROBE_INTERVAL_MS;
+  staleAfterMs =
+    typeof options.staleAfterMs === 'number' && options.staleAfterMs > 0
+      ? options.staleAfterMs
+      : Math.max(intervalMs * 3, DEFAULT_STALE_AFTER_MS);
   dataDir = options.dataDir ?? resolveDataDir();
   startedAt = new Date().toISOString();
   lastTickAt = 0;
@@ -227,6 +255,65 @@ export function stopRuntimeHealthProbe(): void {
 /** 读取最近一次采样；探针未启动时按需采样（不落盘） */
 export function getRuntimeHealthSnapshot(): RuntimeHealthSnapshot {
   return latest ?? sample();
+}
+
+/**
+ * 2026-12-26（根因修复）：读取健康快照并强制判定新鲜度。
+ *
+ * 旧实现只写 `at` 且无消费端 stale 判定，模型/排障者把 46 天前的快照当现值。
+ * 新契约：读取端必须返回 `stale`（缺 `staleAfterMs`/`at` 或损坏一律 stale=true），
+ * 调用方不能把 stale 快照当作当前运行状态。
+ */
+export function readRuntimeHealthReport(
+  dir: string = resolveDataDir(),
+  now: number = Date.now()
+): RuntimeHealthReport {
+  const file = healthFile(dir);
+  let raw: string;
+  try {
+    raw = fs.readFileSync(file, 'utf-8');
+  } catch (err) {
+    // @ignore-catch — 文件缺失/不可读按「无新鲜快照」返回，由调用方降级
+    const code = (err as NodeJS.ErrnoException).code;
+    logger.debug('读取运行时健康快照失败', { file, code });
+    return {
+      snapshot: null,
+      ageMs: null,
+      stale: true,
+      error: code === 'ENOENT' ? 'missing' : 'invalid',
+    };
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<RuntimeHealthSnapshot>;
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.at !== 'string' ||
+      Number.isNaN(Date.parse(parsed.at))
+    ) {
+      return { snapshot: null, ageMs: null, stale: true, error: 'invalid' };
+    }
+    const atMs =
+      typeof parsed.sampledAtMs === 'number' &&
+      Number.isFinite(parsed.sampledAtMs)
+        ? parsed.sampledAtMs
+        : Date.parse(parsed.at);
+    const ageMs = Math.max(0, now - atMs);
+    const hasFreshnessContract =
+      parsed.schemaVersion === RUNTIME_HEALTH_SCHEMA_VERSION &&
+      typeof parsed.staleAfterMs === 'number' &&
+      parsed.staleAfterMs > 0;
+    const stale = !hasFreshnessContract || ageMs > parsed.staleAfterMs!;
+    return {
+      snapshot: parsed as RuntimeHealthSnapshot,
+      ageMs,
+      stale,
+    };
+  } catch (err) {
+    // @ignore-catch — 损坏 JSON 按 invalid 返回 stale=true
+    logger.debug('运行时健康快照解析失败', { file, error: String(err) });
+    return { snapshot: null, ageMs: null, stale: true, error: 'invalid' };
+  }
 }
 
 export interface HealthProbeResult {

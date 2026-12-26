@@ -29,7 +29,10 @@
 import type http from 'http';
 import type { HandlerCtx } from '../handler-utils';
 import { json } from '../handler-utils';
-import { handleListProjectWorktrees } from '../project-worktrees-handler';
+import {
+  handleHandoffProjectWorktree,
+  handleListProjectWorktrees,
+} from '../project-worktrees-handler';
 import {
   handleGetProjectBoard,
   handleGetProjectRules,
@@ -213,11 +216,20 @@ async function dispatchProjectCollectionRoutes(
     return true;
   }
 
-  // Phase 4.5：项目工作树状态（Local/Worktree 列表）
+  // Phase 4.5：项目工作树状态（Local/Worktree 列表 / 移交）
   if (method === 'GET' && url.match(/^\/v1\/projects\/(.+)\/worktrees$/)) {
     const match = url.match(/^\/v1\/projects\/(.+)\/worktrees$/)!;
     if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
     await handleListProjectWorktrees(req, res, match[1]);
+    return true;
+  }
+  if (
+    method === 'POST' &&
+    url.match(/^\/v1\/projects\/(.+)\/worktrees\/handoff$/)
+  ) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/worktrees\/handoff$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleHandoffProjectWorktree(req, res, match[1]);
     return true;
   }
 

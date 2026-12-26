@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  handoffProjectWorktree,
   listProjectWorktrees,
   type ProjectWorktreesResult,
 } from "@/services/projectService";
@@ -13,6 +14,10 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
   const [data, setData] = useState<ProjectWorktreesResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [busyPath, setBusyPath] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,7 +39,22 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, reloadTick]);
+
+  const handleHandoff = async (worktreePath: string) => {
+    setBusyPath(worktreePath);
+    setActionError(null);
+    setActionMessage(null);
+    try {
+      const result = await handoffProjectWorktree(projectId, worktreePath);
+      setActionMessage(result.message);
+      setReloadTick((n) => n + 1);
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyPath(null);
+    }
+  };
 
   if (loading) {
     return (
@@ -61,6 +81,16 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
       <div className="text-gray-500 dark:text-gray-400">
         {t("projects.worktreesHint")}
       </div>
+      {actionError && (
+        <div className="rounded bg-red-50 p-2 text-red-600 dark:bg-red-900/20 dark:text-red-400">
+          {actionError}
+        </div>
+      )}
+      {actionMessage && (
+        <div className="rounded bg-green-50 p-2 text-green-700 dark:bg-green-900/20 dark:text-green-400">
+          {actionMessage}
+        </div>
+      )}
       <ul className="divide-y divide-gray-100 dark:divide-gray-800">
         {data.worktrees.map((worktree) => (
           <li key={worktree.path} className="py-2">
@@ -90,8 +120,20 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
                 </span>
               )}
             </div>
-            <div className="mt-1 break-all font-mono text-[10px] text-gray-400 dark:text-gray-500">
-              {worktree.path}
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <span className="min-w-0 flex-1 break-all font-mono text-[10px] text-gray-400 dark:text-gray-500">
+                {worktree.path}
+              </span>
+              {!worktree.isMain && worktree.exists && (
+                <button
+                  type="button"
+                  disabled={busyPath !== null}
+                  onClick={() => void handleHandoff(worktree.path)}
+                  className="shrink-0 rounded border border-gray-200 px-1.5 py-0.5 text-[10px] text-gray-600 hover:bg-gray-100 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                >
+                  {t("projects.worktreeHandoff")}
+                </button>
+              )}
             </div>
             {worktree.head && (
               <div className="mt-0.5 font-mono text-[10px] text-gray-400 dark:text-gray-500">

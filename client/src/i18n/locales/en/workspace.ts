@@ -1640,6 +1640,7 @@ const enWorkspace = {
     worktreeLabel: "Worktree",
     worktreeDetached: "detached",
     worktreeDirty: "Dirty",
+    worktreeHandoff: "Hand off to Local",
     worktreeMissing: "Missing",
     filesRoot: "Workspace root",
     filesBack: "Up",

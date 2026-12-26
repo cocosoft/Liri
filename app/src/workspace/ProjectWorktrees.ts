@@ -7,6 +7,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { existsSync, statSync } from 'node:fs';
+import { basename } from 'node:path';
 import { REQUEST_TIMEOUT } from '@openliri/infra/constants';
 
 const execFileAsync = promisify(execFile);
@@ -76,6 +77,31 @@ async function isDirty(worktreePath: string): Promise<boolean> {
     // @ignore-catch — 工作树状态查询失败按不脏展示，不阻塞列表
     return false;
   }
+}
+
+export interface ProjectWorktreeHandoffResult {
+  ok: boolean;
+  message: string;
+  error?: string;
+}
+
+/**
+ * Phase 4.5：把 linked worktree 的改动回灌主项目（复用工作树 handoff 命令；
+ * 成功后保留工作树与分支；失败保留改动并返回错误）。
+ */
+export async function handoffProjectWorktree(
+  repoPath: string,
+  worktreePath: string
+): Promise<ProjectWorktreeHandoffResult> {
+  const slug = basename(worktreePath);
+  const { handoffWorktree } = await import('@modules/workspaces');
+  const result = await handoffWorktree(slug, repoPath);
+  const ok = result.success === true;
+  return {
+    ok,
+    message: result.message ?? (ok ? '已回灌主项目' : '回灌失败'),
+    ...(result.error ? { error: result.error } : {}),
+  };
 }
 
 export async function listProjectWorktrees(

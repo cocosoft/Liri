@@ -32,6 +32,7 @@ import type { LiriEvent } from '@modules/session/types/events';
 import type { Message } from '@modules/session/types/message';
 // P2-3（2026-10-27）：把工具失败分类写进 `tool/result` 事件（落盘侧校验）
 import { isToolFailureKind } from '@modules/session/types/tool';
+import { normalizeToolResultImages } from '@openliri/infra/utils/toolContract/ToolResult';
 import { MessageStatus } from '@modules/session/types/message';
 import { EventLogStorage } from './EventLogStorage';
 // ②b（2026-09-24）：工作流 run 记录投影（自包含，从本文件拆出以控行长）
@@ -472,6 +473,9 @@ export class MessageToEventMigrator {
       });
       for (const workflowEvent of workflowEvents) events.push(workflowEvent);
       seq += workflowEvents.length;
+      const toolResultImages = normalizeToolResultImages(
+        meta.toolResultImages
+      );
       events.push({
         type: 'tool/result',
         // KB-MIG-SCHEMA（2026-08-29）：原 `schemaVersion: parentMsgId ? 1 : undefined`
@@ -501,6 +505,8 @@ export class MessageToEventMigrator {
           ...(isToolFailureKind(meta.failureKind)
             ? { failureKind: meta.failureKind }
             : {}),
+          // 工具结果图片引用随事件透传（聊天 UI 可直接展示；不内联 base64）
+          ...(toolResultImages ? { images: toolResultImages } : {}),
           // 2026-08-30：parentMsgId 可选——v0 数据无 parent 来源时 undefined 键会触发
           // D1 无损 JSON 校验拒绝（event.data.messageId: undefined → invalid-event）
           ...(parentMsgId ? { messageId: parentMsgId } : {}),

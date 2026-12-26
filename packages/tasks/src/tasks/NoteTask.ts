@@ -8,10 +8,10 @@ import { TaskType, TaskStatus } from './types';
  * 适用于 /task, /plan 等命令的纯数据任务
  */
 export class NoteTask extends BaseTask {
-  readonly type = TaskType.WORKFLOW;
+  readonly type = TaskType.NOTE;
 
   constructor(id: string, description: string) {
-    super(id, description, '', TaskType.WORKFLOW);
+    super(id, description, '', TaskType.NOTE);
   }
 
   async spawn(): Promise<void> {

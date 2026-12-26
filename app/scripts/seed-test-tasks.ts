@@ -189,9 +189,9 @@ const TEST_AGENT_TASKS = [
   },
   {
     id: `seed-agent-${randomUUID().slice(0, 8)}`,
-    type: 'local_workflow',
+    type: 'note',
     status: 'completed',
-    description: '前端测试任务-工作流已完成',
+    description: '前端测试任务-笔记已完成',
     start_time: NOW - 86400000,
     end_time: NOW - 86000000,
     tool_use_count: 25,

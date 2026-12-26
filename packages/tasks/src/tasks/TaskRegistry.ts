@@ -109,7 +109,7 @@ const TASK_ID_PREFIXES: Record<string, string> = {
   [TaskType.REMOTE_AGENT]: 'r',
   [TaskType.IN_PROCESS_TEAMMATE]: 't',
   [TaskType.DREAM]: 'd',
-  [TaskType.WORKFLOW]: 'w',
+  [TaskType.NOTE]: 'n',
   [TaskType.MONITOR_MCP]: 'm',
   [TaskType.BACKGROUND_AGENT]: 'g',
   [TaskType.CRON]: 'c',

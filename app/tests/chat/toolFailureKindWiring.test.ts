@@ -168,7 +168,9 @@ describe('failureKind 生产者接线（LRO-09 步骤 1b）', () => {
     // 故按三文件合并计数仍为三处（结构断言意图不变）。
     // 2026-12-05：`UNTRUSTED_ORIGIN`（外部通道会话拒绝副作用工具）补 `permission_denied`
     // —— 此前只返回 blocked/reason，事件层落成无分类失败 ⇒ 第四处。
-    expect(hits.length).toBe(4);
+    // 2026-12-26（Phase 29）：后续新增 sidechat 只读守卫、审批/恢复闭环等结构化拒绝
+    // 生产者，更新为当前真实口径：ToolExecutionService 6 + toolPreflight 3 + permissionGate 3。
+    expect(hits.length).toBe(12);
     // 开启多根 ⇒ 越界按「是否已提交审批」二分（2026-10-31，台账 §16）：
     //   已提交审批 ⇒ workspace_escape_pending_approval（熔断分型中性，等批准不烧 invalid 预算）
     //   仅被拒     ⇒ workspace_escape（可恢复，不计入 environment_blocked 的 2 轮熔断）

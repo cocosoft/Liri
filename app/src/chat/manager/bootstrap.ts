@@ -604,9 +604,15 @@ export class ChatBootstrap {
         );
         // 2026-12-25（对标 DSH session-auto-resume）：读取会话策略/连续尝试计数，
         // ask/off/crash-loop 不自动恢复，交由用户决定。
-        const resumeSession = await this.deps
-          .getSessionGateway()
-          .getSession(cp.sessionId);
+        // 2026-12-26（Phase 29）：测试/精简网关注入可能不含 getSession；缺失时按
+        // 无策略元数据降级（默认 resume），不阻断启动恢复。
+        const resumeGateway = this.deps.getSessionGateway();
+        const resumeSession =
+          typeof (
+            resumeGateway as unknown as { getSession?: unknown }
+          ).getSession === 'function'
+            ? await resumeGateway.getSession(cp.sessionId)
+            : null;
         const resumeMeta = resumeSession?.metadata as
           | Record<string, unknown>
           | undefined;

@@ -444,8 +444,6 @@ export default {
       if (job.lastError) lines.push(`上次错误:  ${job.lastError}`);
       if (job.workdir) lines.push(`工作目录:  ${job.workdir}`);
       if (job.model) lines.push(`模型:      ${job.model}`);
-      if (job.script) lines.push(`脚本:      ${job.script}`);
-      if (job.noAgent) lines.push(`模式:      无 Agent（脚本输出直投）`);
       if (job.origin)
         lines.push(`来源:      ${job.origin.platform}/${job.origin.chatId}`);
       if (job.ownerKey) lines.push(`所有者:   ${job.ownerKey}`);

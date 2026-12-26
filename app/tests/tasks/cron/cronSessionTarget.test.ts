@@ -98,13 +98,16 @@ describe('Cron 目标模型（CronService）', () => {
   it('省略 target 默认 new_once；显式 session/new_once/new 持久化', async () => {
     const store = new CronJobStore(join(dir, 'targets.db'));
     await store.init();
-    const service = new CronService(store, { now: () => NOW, wake: () => {} });
+    const service = new CronService(store, {
+      now: () => NOW,
+      wake: () => {},
+      timezone: 'UTC',
+    });
     try {
       const defaultJob = await service.create({
         name: 'default-target',
         prompt: 'p',
         expression: '0 9 * * *',
-        timezone: 'UTC',
       });
       expect(defaultJob.target).toEqual({ kind: 'new_once' });
 
@@ -112,7 +115,6 @@ describe('Cron 目标模型（CronService）', () => {
         name: 'session-target',
         prompt: 'p',
         expression: '0 9 * * *',
-        timezone: 'UTC',
         target: { kind: 'session', sessionId: 'session-1' },
       });
       expect(sessionJob.target).toEqual({
@@ -124,7 +126,6 @@ describe('Cron 目标模型（CronService）', () => {
         name: 'new-target',
         prompt: 'p',
         expression: '0 9 * * *',
-        timezone: 'UTC',
         target: { kind: 'new' },
       });
       expect(newJob.target).toEqual({ kind: 'new' });
@@ -142,14 +143,17 @@ describe('Cron 目标模型（CronService）', () => {
   it('非法 target 拒绝且不落库', async () => {
     const store = new CronJobStore(join(dir, 'bad-target.db'));
     await store.init();
-    const service = new CronService(store, { now: () => NOW, wake: () => {} });
+    const service = new CronService(store, {
+      now: () => NOW,
+      wake: () => {},
+      timezone: 'UTC',
+    });
     try {
       await expect(
         service.create({
           name: 'bad-target',
           prompt: 'p',
           expression: '0 9 * * *',
-          timezone: 'UTC',
           target: { kind: 'session', sessionId: '' },
         })
       ).rejects.toThrow();

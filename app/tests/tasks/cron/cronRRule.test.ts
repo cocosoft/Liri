@@ -28,7 +28,11 @@ const NOW = Date.parse('2026-01-01T00:00:00.000Z'); // Thursday
 async function makeService() {
   const store = new CronJobStore(join(dir, `rrule-${seq++}.db`));
   await store.init();
-  const service = new CronService(store, { now: () => NOW, wake: () => {} });
+  const service = new CronService(store, {
+    now: () => NOW,
+    wake: () => {},
+    timezone: 'UTC',
+  });
   return { store, service };
 }
 
@@ -150,7 +154,6 @@ describe('RRULE 子集解析与求值', () => {
         prompt: 'p',
         scheduleMode: 'rrule',
         rrule: 'FREQ=DAILY;COUNT=2;BYHOUR=9;BYMINUTE=30',
-        timezone: 'UTC',
       });
       expect(job.schedule.kind).toBe('rrule');
       expect(job.schedule.rrule).toBe(
@@ -169,7 +172,6 @@ describe('RRULE 子集解析与求值', () => {
           prompt: 'p',
           scheduleMode: 'rrule',
           rrule: 'FREQ=DAILY;COUNT=2;UNTIL=20260103T000000Z',
-          timezone: 'UTC',
         })
       ).rejects.toThrow();
 
@@ -179,7 +181,6 @@ describe('RRULE 子集解析与求值', () => {
           prompt: 'p',
           scheduleMode: 'rrule',
           rrule: 'FREQ=DAILY;UNTIL=20251231T000000Z;BYHOUR=9;BYMINUTE=0',
-          timezone: 'UTC',
         })
       ).rejects.toThrow();
     } finally {

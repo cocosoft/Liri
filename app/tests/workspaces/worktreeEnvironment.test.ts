@@ -18,6 +18,7 @@ import { join } from 'node:path';
 
 import {
   loadWorktreeEnvironment,
+  loadWorktreeEnvironmentLastRun,
   resolveWorktreeEnvironmentAction,
   resolveWorktreeEnvironmentCommand,
   runWorktreeEnvironmentAction,
@@ -144,6 +145,11 @@ describe('WorktreeEnvironment — 执行与信任门槛', () => {
     expect(result.ran).toBe(true);
     expect(result.ok).toBe(true);
     expect(readFileSync(join(worktree, 'action.txt'), 'utf-8')).toBe('test');
+    const lastRun = loadWorktreeEnvironmentLastRun(root);
+    expect(lastRun?.phase).toBe('action');
+    expect(lastRun?.action).toBe('test');
+    expect(lastRun?.ok).toBe(true);
+    expect(lastRun?.worktreePath).toBe(worktree);
   });
 
   it('未受信/未知 action ⇒ 不执行', async () => {
@@ -158,6 +164,7 @@ describe('WorktreeEnvironment — 执行与信任门槛', () => {
     expect(untrusted.ran).toBe(false);
     expect(untrusted.reason).toBe('untrusted');
     expect(existsSync(join(worktree, 'action.txt'))).toBe(false);
+    expect(loadWorktreeEnvironmentLastRun(root)).toBeNull();
 
     const missing = await runWorktreeEnvironmentAction({
       workspaceRoot: root,

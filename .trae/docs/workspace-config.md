@@ -41,6 +41,7 @@ JSON 读取统一使用 `readWorkspaceJsonConfig(root, key)`：
 
 - `setup` / `cleanup` 可为字符串，或 `{ "posix": "...", "windows": "..." }` 做平台覆盖；
 - `actions` 为命名动作集合（名称限 `[A-Za-z0-9_-]+`），按需调用 `runWorktreeEnvironmentAction` 执行（不自动运行）；
+- 每次实际执行后写入 `.liri/environments/last-run.json`（最近一次 phase/action、ok、reason、exitCode、finishedAt），供工作树面板展示；
 - 脚本在 `worktreePath` 内执行，注入 `LIRI_WORKTREE_PATH` / `LIRI_WORKTREE_PHASE`；
 - 输出上限 64KB，默认超时 300000ms（可由 `timeoutMs` 覆盖）；
 - **信任门禁**：仅受信工作区（`permission.trustedWorkspaces` 的 `work` / `development` 档，或全局默认信任档）才自动执行；未受信返回 skipped 且不产生副作用；

@@ -601,11 +601,23 @@ export interface ProjectWorktreeEntryDto {
   dirty: boolean;
 }
 
+export interface ProjectWorktreeEnvironmentLastRunDto {
+  worktreePath: string;
+  phase: 'setup' | 'cleanup' | 'action';
+  action?: string;
+  ok: boolean;
+  reason?: string;
+  exitCode?: number | null;
+  timedOut?: boolean;
+  finishedAt: number;
+}
+
 export interface ProjectWorktreeEnvironmentDto {
   configured: boolean;
   setup: boolean;
   cleanup: boolean;
   actions: string[];
+  lastRun?: ProjectWorktreeEnvironmentLastRunDto;
 }
 
 export interface ProjectWorktreesResultDto {

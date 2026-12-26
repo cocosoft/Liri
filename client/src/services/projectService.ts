@@ -27,6 +27,8 @@ export interface ProjectListItem {
   pinned?: boolean;
   /** 手动排序权重（越小越靠前） */
   sortOrder?: number;
+  /** 有序会话账本（Phase 0.D，服务端持久化） */
+  sessionIds?: string[];
   /**
    * 该项目的「自主执行」开关（2026-11-03）：缺省 `true`；
    * `false` ⇒ 项目已暂停自主执行（右键菜单显示「恢复」）。

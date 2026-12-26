@@ -32,6 +32,7 @@ import CodeRunCard from "./CodeRunCard";
 import { useChatStore } from "../../stores/chat";
 import { useRootStore } from "../../stores/root-store";
 import { createLogger } from "@/utils/logger";
+import { createProjectSession } from "@/utils/projectSession";
 
 const logger = createLogger("BlockRenderer");
 
@@ -93,22 +94,17 @@ function DeliverableBlock({ data }: { data: DeliverableData }) {
       // ① 以交付物标题登记工作项（归属当前项目工作空间）
       await useRootStore.getState().createWorkItem(data.summary);
 
-      // ② 新建 `mode:'do'` 的工作空间会话并切过去
-      const { workspaceService } = await import("@/services/workspaceService");
-      // currentWorkspaceId 是**项目 id**，需换成后端**工作空间 id**（V-24 方案 B）
-      const backendWsId =
-        await workspaceService.resolveBackendWorkspaceId(currentWorkspaceId);
-      if (!backendWsId) {
-        throw new Error(
-          `无法解析项目所属工作空间（projectId=${currentWorkspaceId}），未创建执行会话`,
-        );
-      }
-      const workSession = await workspaceService.createSession(backendWsId, {
+      // ② 新建 `workMode:'do'` 的项目会话并切过去（Phase 0.E：统一走 /v1/sessions）
+      const project = useRootStore.getState().worktrees[currentWorkspaceId];
+      const sessionId = await createProjectSession({
+        projectId: currentWorkspaceId,
+        projectName: project?.name ?? currentWorkspaceId,
         title: data.summary,
-        mode: "do",
+        workMode: "do",
       });
-      const { useSessionStore } = await import("@/stores/sessionStore");
-      await useSessionStore.getState().switchSession(workSession.id);
+      if (!sessionId) {
+        throw new Error(`未创建执行会话（projectId=${currentWorkspaceId}）`);
+      }
 
       // ③ 进入工作区
       navigate("/work");

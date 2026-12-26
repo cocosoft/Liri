@@ -154,7 +154,13 @@ export default function TaskBoardPage() {
     return (
       <div
         key={card.id}
-        className="rounded border border-gray-200 dark:border-gray-700 p-3 space-y-2 text-sm"
+        data-card-id={card.id}
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer?.setData("text/plain", card.id);
+          if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+        }}
+        className="rounded border border-gray-200 dark:border-gray-700 p-3 space-y-2 text-sm cursor-grab"
       >
         <div className="flex items-start justify-between gap-2">
           <span className="font-medium break-words">{card.title}</span>
@@ -489,7 +495,18 @@ export default function TaskBoardPage() {
             return true;
           });
           return (
-            <div key={col} className="space-y-2">
+            <div
+              key={col}
+              data-column={col}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const id = e.dataTransfer?.getData("text/plain");
+                const dragged = cards.find((item) => item.id === id);
+                if (dragged) void handleMove(dragged, col);
+              }}
+              className="space-y-2"
+            >
               <h2 className="text-sm font-medium text-gray-700 dark:text-gray-300">
                 {t(`chat.taskBoardColumn_${col}`)} ({columnCards.length})
               </h2>

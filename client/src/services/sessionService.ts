@@ -29,6 +29,28 @@ const logger = createLogger("sessionService");
 // 是否已降级到内存模式（后端不可用时设为 true）
 let _isUsingFallback = false;
 
+// 2026-12-26：按查询条件缓存上次成功会话列表；HTTP/Tauri 同时不可用时回退缓存，
+// 避免窗口期列表被清空；无缓存仍如实抛错（保持 F-01 语义）。
+const sessionListCache = new Map<string, Session[]>();
+
+export function resetSessionListCache(): void {
+  sessionListCache.clear();
+}
+
+function sessionListCacheKey(opts?: {
+  moduleType?: string;
+  projectId?: string;
+  includeArchived?: boolean;
+  section?: string;
+}): string {
+  return JSON.stringify({
+    moduleType: opts?.moduleType?.trim() ?? "",
+    projectId: opts?.projectId?.trim() ?? "",
+    includeArchived: opts?.includeArchived === true,
+    section: opts?.section?.trim() ?? "",
+  });
+}
+
 /** 获取当前是否处于降级模式 */
 export function isUsingFallback(): boolean {
   return _isUsingFallback;
@@ -100,7 +122,9 @@ export const sessionService = {
         const res = await apiHttp.get<Session[]>(url);
         if (res.ok) {
           _isUsingFallback = false;
-          return (res.data ?? []).map(flattenSession);
+          const mapped = (res.data ?? []).map(flattenSession);
+          sessionListCache.set(sessionListCacheKey(opts), mapped);
+          return mapped;
         }
         logger.warn("获取会话列表失败", { error: res.error });
       } catch (e) {
@@ -108,7 +132,18 @@ export const sessionService = {
         // 网络错误，尝试降级
       }
       const result = await tryTauri<Session[]>("list_sessions");
-      if (result) return result.map(flattenSession);
+      if (result) {
+        const mapped = result.map(flattenSession);
+        sessionListCache.set(sessionListCacheKey(opts), mapped);
+        return mapped;
+      }
+      const cached = sessionListCache.get(sessionListCacheKey(opts));
+      if (cached) {
+        logger.warn("会话列表通道不可用，回退上次成功缓存", {
+          count: cached.length,
+        });
+        return cached.slice();
+      }
       // F-01：后端与 Tauri 均不可用时不返回假空列表——原实现静默降级到内存服务
       // （内存服务 list 恒为 []），被 loadChatSessions 视作"权威空列表"→ 当前会话被误清空
       // （标题回"请选择会话"、currentSessionId 被 persist 写盘，刷新也回不来）。

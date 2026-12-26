@@ -43,6 +43,10 @@ import type { ContentPart } from '@openliri/infra/utils/aiContract';
 import type { ChatMessage } from './models/types';
 import type { ToolResultImage } from '@openliri/infra/utils/toolContract';
 import { ModelCapability } from './models/types';
+import {
+  getModelImageLimits,
+  type ModelImageLimits,
+} from './models/modelImageLimits';
 import { modelPricingService } from './models/ModelPricingService';
 import { resolveModelIdentifier } from './models/resolveModelIdentifier';
 
@@ -178,7 +182,8 @@ function isAllowedImagePath(path: string, roots: readonly string[]): boolean {
 
 async function loadToolImage(
   image: ToolResultImage,
-  roots: readonly string[]
+  roots: readonly string[],
+  limits: ModelImageLimits
 ): Promise<ImageLoadOutcome> {
   if (!isAllowedImagePath(image.path, roots)) {
     return { bytes: 0, skipReason: 'path_not_allowed' };
@@ -200,7 +205,10 @@ async function loadToolImage(
     // P1-3：请求前按像素/字节预算规范化（限内小图 pass-through 零改动）；
     // 同文件跨轮请求命中变体缓存（path+mtime+size+规范化参数），不重复 sharp 解码/编码
     const normalized = await normalizeVisionImage(buffer, mime, {
-      cacheKey: `tool|${image.path}|${info.mtimeMs}|${info.size}|${mime}`,
+      maxPixels: limits.maxPixels,
+      maxBytes: limits.maxBytes,
+      maxSide: limits.maxSide,
+      cacheKey: `tool|${image.path}|${info.mtimeMs}|${info.size}|${mime}|${limits.maxPixels}|${limits.maxBytes}`,
     });
     return {
       part: {
@@ -267,7 +275,8 @@ function appendSkippedPlaceholders(
  */
 async function selectImagesNewestFirst(
   messages: ChatMessage[],
-  roots: readonly string[]
+  roots: readonly string[],
+  limits: ModelImageLimits
 ): Promise<ImageSelection> {
   const itemsByMessage = new Map<number, SelectedImagePart[]>();
   const skippedByMessage = new Map<number, SkippedImage[]>();
@@ -303,7 +312,7 @@ async function selectImagesNewestFirst(
         recordSkip(mi, ref, blockedReason);
         continue;
       }
-      const loaded = await loadToolImage(ref, roots);
+      const loaded = await loadToolImage(ref, roots, limits);
       if (!loaded.part) {
         recordSkip(mi, ref, loaded.skipReason ?? 'image_rejected');
         continue;
@@ -503,7 +512,8 @@ export async function prepareToolResultImagesForRequest(
     return out;
   }
 
-  const selection = await selectImagesNewestFirst(messages, roots);
+  const imageLimits = getModelImageLimits(support.resolvedModel ?? modelId);
+  const selection = await selectImagesNewestFirst(messages, roots, imageLimits);
   const out =
     protocol === 'openai'
       ? buildOpenAiMessages(messages, selection)

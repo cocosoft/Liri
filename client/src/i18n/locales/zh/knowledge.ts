@@ -1086,6 +1086,10 @@ const zhKnowledge = {
     displayNameLabel: "显示名称",
     contextWindowLabel: "上下文窗口",
     maxOutputTokensLabel: "最大输出 Token",
+    imagePixelBudgetLabel: "视觉图片像素预算",
+    imageMaxBytesLabel: "视觉图片字节上限",
+    imageLimitsHint:
+      "留空使用默认限制；仅对当前模型收紧单张图片总像素与字节数（超限会在请求前自动缩小）",
     maxPixelsLabel: "生图最大像素",
     maxPixelsHint: "单张图片宽×高的上限；0 或留空表示不预检（交供应商校验）",
     pricingLabel: "定价（$ / 1M tokens）",

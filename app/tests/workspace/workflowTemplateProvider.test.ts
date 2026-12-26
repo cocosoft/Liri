@@ -407,6 +407,48 @@ describe('WorkflowTemplateProvider：数据流与用量计数（2026-12-26）', 
     expect(result.error).toContain('不支持同一 run 自动续跑');
   });
 
+  it('内层步骤不继承外层 policyContext.permissionAuthorized（保留其余上下文）', async () => {
+    const seen: unknown[] = [];
+    const provider = new WorkflowTemplateProvider(
+      () => [
+        {
+          ...template('inner-auth', [step('a', 'write:local')]),
+          policy: { allowSideEffects: 'local' },
+        },
+      ],
+      async (_tool, _params, stepContext) => {
+        seen.push(stepContext);
+        return { ok: true };
+      },
+      () => 'local'
+    );
+    const engine = new WorkflowEngine();
+    engine.registerProvider(provider);
+
+    const result = await engine.execute(
+      templateWorkflowName('inner-auth'),
+      {},
+      {
+        stepContext: {
+          sessionId: 's-1',
+          policyContext: {
+            permissionAuthorized: true,
+            autoApproved: true,
+            permissionMode: 'bypass',
+          },
+        },
+      }
+    );
+
+    expect(result.stopReason).toBe('completed');
+    expect(seen).toEqual([
+      {
+        sessionId: 's-1',
+        policyContext: { permissionMode: 'bypass' },
+      },
+    ]);
+  });
+
   it('权限预检通过后计一次用量；权限拒绝不计数', async () => {
     const counted: string[] = [];
     const okProvider = new WorkflowTemplateProvider(

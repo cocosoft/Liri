@@ -57,6 +57,8 @@ import { handleError } from '@openliri/infra/error';
 import { queryAuditLogs } from '@openliri/infra/security';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 
+const logger = getLogger('infra:handler:monitoring');
+
 // ── 指标数据环形缓冲区 ────────────────────────────────────────────
 
 interface MetricPoint {

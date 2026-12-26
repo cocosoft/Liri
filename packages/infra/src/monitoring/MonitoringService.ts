@@ -223,16 +223,18 @@ export class MonitoringService {
           'info',
           `已备份 ${succeeded.length}/${results.length} 个数据库`
         );
+      }
 
-        // 清理旧备份
-        const cleanupResults = this.backupManager.cleanup();
-        const totalDeleted = cleanupResults.reduce(
-          (sum, r) => sum + r.deletedCount,
-          0
-        );
-        if (totalDeleted > 0) {
-          this.log('info', `已清理 ${totalDeleted} 个旧备份文件`);
-        }
+      // 2026-12-26（Phase 19）：保留策略清理必须无条件执行——
+      // 未到备份间隔时本次不会新建备份，若只在成功备份后清理，旧备份会永久超限
+      //（实测 backups/app 7×398MB=2.78GB，超过 1.5GB 上限）。
+      const cleanupResults = this.backupManager.cleanup();
+      const totalDeleted = cleanupResults.reduce(
+        (sum, r) => sum + r.deletedCount,
+        0
+      );
+      if (totalDeleted > 0) {
+        this.log('info', `已清理 ${totalDeleted} 个旧备份文件`);
       }
 
       const fileNotFound = failed.filter((r) =>

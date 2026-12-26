@@ -12,6 +12,7 @@ vi.mock("@/services/projectService", () => ({
   createProjectWorkItem: createMock,
   updateProjectWorkItem: updateMock,
   deleteProjectWorkItem: deleteMock,
+  updateProjectSortOrder: vi.fn(async () => {}),
 }));
 
 import { useRootStore } from "@/stores/root-store";

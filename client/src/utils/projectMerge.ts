@@ -16,6 +16,7 @@ export interface WorkspaceCreateInput {
   workspaceSource: "user";
   workspaceType: "project";
   pinned?: boolean;
+  sortOrder?: number;
 }
 
 /** 后端列表中尚未进入本地 worktrees 的项目 */
@@ -38,6 +39,9 @@ export function toWorkspaceCreateInput(
     workspaceSource: "user",
     workspaceType: "project",
     ...(typeof project.pinned === "boolean" ? { pinned: project.pinned } : {}),
+    ...(typeof project.sortOrder === "number"
+      ? { sortOrder: project.sortOrder }
+      : {}),
   };
 }
 
@@ -92,6 +96,9 @@ export function projectToWorkspace(project: ProjectListItem): Workspace {
     ...(typeof project.pinned === "boolean"
       ? { pinned: project.pinned }
       : {}),
+    ...(typeof project.sortOrder === "number"
+      ? { sortOrder: project.sortOrder }
+      : {}),
     workspaceSource: "user",
     workspaceType: "project",
     modelConfig: { modelId: "", providerId: "" },
@@ -121,10 +128,16 @@ export function reconcileProjectCatalog(
   return backendProjects.map((project) => {
     const local = localById.get(project.id);
     if (!local) return projectToWorkspace(project);
-    // Phase 0.C：置顶以后端为事实源；后端未提供该字段时保留本地值。
-    return typeof project.pinned === "boolean"
-      ? { ...local, pinned: project.pinned }
-      : local;
+    // Phase 0.C：置顶/排序以后端为事实源；后端未提供字段时保留本地值。
+    return {
+      ...local,
+      ...(typeof project.pinned === "boolean"
+        ? { pinned: project.pinned }
+        : {}),
+      ...(typeof project.sortOrder === "number"
+        ? { sortOrder: project.sortOrder }
+        : {}),
+    };
   });
 }
 

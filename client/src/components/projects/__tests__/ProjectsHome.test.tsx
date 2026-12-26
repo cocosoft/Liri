@@ -254,6 +254,29 @@ describe("ProjectsHome", () => {
     expect(screen.getByText("归档项目")).toBeTruthy();
   });
 
+  it("手动排序：按 sortOrder 展示，上移调用 onReorder", () => {
+    const onReorder = vi.fn();
+    const { container } = render(
+      <ProjectsHome
+        projects={[
+          project("p1", "Alpha", { sortOrder: 2 }),
+          project("p2", "Beta", { sortOrder: 1 }),
+        ]}
+        onOpen={() => {}}
+        onCreate={() => {}}
+        onReorder={onReorder}
+      />,
+    );
+    fireEvent.click(screen.getByText("projects.sortManualShort"));
+    const names = () =>
+      [...container.querySelectorAll(".group span[title]")].map((el) =>
+        el.getAttribute("title"),
+      );
+    expect(names()).toEqual(["Beta", "Alpha"]);
+    fireEvent.click(screen.getAllByLabelText("projects.moveUp")[1]!);
+    expect(onReorder).toHaveBeenCalledWith(["p1", "p2"]);
+  });
+
   it("状态筛选：全部/进行中/已完成/已归档，并提供归档/恢复操作", () => {
     const onArchive = vi.fn();
     const onRestore = vi.fn();

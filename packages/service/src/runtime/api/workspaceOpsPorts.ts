@@ -551,6 +551,40 @@ export interface CostReportDto {
   period: 'daily' | 'weekly' | 'monthly' | 'total';
 }
 
+/** Phase 2.1：工作区只读文件端口 DTO（与 workspaces/files/WorkspaceFiles 对齐） */
+export interface WorkspaceFileStatDto {
+  absolutePath: string;
+  version: string;
+  bytes: number;
+}
+
+export interface WorkspaceFileTextDto extends WorkspaceFileStatDto {
+  offset: number;
+  text: string;
+  lines: number;
+  eof: boolean;
+}
+
+export interface WorkspaceFileBytesDto extends WorkspaceFileStatDto {
+  offset: number;
+  data: Uint8Array;
+  eof: boolean;
+}
+
+export interface WorkspaceDirectoryListingDto {
+  path: string;
+  entries: Array<{
+    name: string;
+    kind: 'file' | 'directory' | 'symlink' | 'other';
+  }>;
+  truncated: boolean;
+}
+
+export interface WorkspaceFileSearchResultDto {
+  matches: Array<{ path: string; kind: 'file' | 'directory' }>;
+  truncated: boolean;
+}
+
 /** 工作空间运维端口 */
 export interface WorkspaceOpsPort {
   /**
@@ -563,6 +597,35 @@ export interface WorkspaceOpsPort {
    * （含 `resolveDataDir()` 依赖，已内聚到实现侧）。
    */
   getProjectStore(): Promise<ProjectStorePort>;
+
+  // ---- Phase 2.1：工作区只读文件（infrastructure handler 经端口访问 app 实现） ----
+  workspaceFileStat(
+    rootDir: string,
+    targetPath: string
+  ): Promise<WorkspaceFileStatDto>;
+  workspaceFileReadText(
+    rootDir: string,
+    targetPath: string,
+    options?: { offset?: number; limit?: number }
+  ): Promise<WorkspaceFileTextDto>;
+  workspaceFileReadBytes(
+    rootDir: string,
+    targetPath: string,
+    options?: { offset?: number; length?: number }
+  ): Promise<WorkspaceFileBytesDto>;
+  listWorkspaceDirectory(
+    rootDir: string,
+    targetPath?: string
+  ): Promise<WorkspaceDirectoryListingDto>;
+  searchWorkspaceFiles(
+    rootDir: string,
+    request: {
+      query: string;
+      limit?: number;
+      includeHidden?: boolean;
+      respectGitignore?: boolean;
+    }
+  ): Promise<WorkspaceFileSearchResultDto>;
 
   // ---- P1（5 文件 / 5 处；2026-09-30 台账 D-113）----
   /** 原 `bottleneckAnalyzer.analyze(steps)`（**单例** · 单方法 ⇒ 原子方法） */

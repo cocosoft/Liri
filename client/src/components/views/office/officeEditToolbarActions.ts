@@ -502,6 +502,13 @@ const FORMAT_CELLS_FIELDS: FieldDef[] = [
     options: BOOL_OPTIONS,
   },
   {
+    name: "formula_hidden",
+    labelKey: "office.editFieldFormulaHidden",
+    labelDefault: "隐藏公式",
+    type: "boolean",
+    options: BOOL_OPTIONS,
+  },
+  {
     name: "font_color",
     labelKey: "office.editFieldFontColor",
     labelDefault: "文字颜色",
@@ -740,6 +747,18 @@ const FORMAT_SHAPE_FIELDS: FieldDef[] = [
     labelKey: "office.editFieldHighlightColor",
     labelDefault: "高亮色",
     placeholder: "#RRGGBB 或 none",
+  },
+  {
+    name: "text_case",
+    labelKey: "office.editFieldTextCase",
+    labelDefault: "文本大小写",
+    type: "select",
+    options: selectOptions([
+      ["", "保持不变"],
+      ["none", "正常"],
+      ["all", "全部大写"],
+      ["small", "小型大写"],
+    ]),
   },
   {
     name: "fill_color",
@@ -1414,6 +1433,35 @@ const DOCX_ACTIONS: ActionDef[] = [
         prop: false,
         options: BOOL_OPTIONS,
       },
+      {
+        name: "border_style",
+        labelKey: "office.editFieldBorderStyle",
+        labelDefault: "边框样式",
+        type: "select",
+        prop: false,
+        options: selectOptions([
+          ["", "保持不变"],
+          ["single", "单线"],
+          ["double", "双线"],
+          ["dashed", "虚线"],
+          ["dotted", "点线"],
+          ["none", "无边框"],
+        ]),
+      },
+      {
+        name: "border_color",
+        labelKey: "office.editFieldBorderColor",
+        labelDefault: "边框颜色",
+        prop: false,
+        placeholder: "#RRGGBB",
+      },
+      {
+        name: "border_size",
+        labelKey: "office.editFieldBorderSize",
+        labelDefault: "边框粗细（磅）",
+        type: "number",
+        prop: false,
+      },
     ],
     build: (values) => {
       const props: Record<string, unknown> = {};
@@ -1425,8 +1473,22 @@ const DOCX_ACTIONS: ActionDef[] = [
       const cantSplit = str(values, "cant_split_rows");
       if (cantSplit === "true") props.cant_split_rows = true;
       else if (cantSplit === "false") props.cant_split_rows = false;
+      const borderStyle = str(values, "border_style");
+      if (borderStyle) props.border_style = borderStyle;
+      const borderColor = str(values, "border_color");
+      if (borderColor) props.border_color = borderColor;
+      const borderSizeRaw = str(values, "border_size");
+      if (borderSizeRaw) {
+        const borderSize = Number(borderSizeRaw);
+        if (!Number.isFinite(borderSize)) {
+          return { error: "请填写有效的边框粗细（磅）" };
+        }
+        props.border_size = borderSize;
+      }
       if (Object.keys(props).length === 0) {
-        return { error: "请至少填写表格对齐、首行重复或行不跨页" };
+        return {
+          error: "请至少填写表格对齐、首行重复、行不跨页或边框样式",
+        };
       }
       const table = str(values, "table") || "1";
       return {

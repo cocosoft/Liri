@@ -1,9 +1,12 @@
 /**
  * docx 表格属性（原生 OOXML，2026-12-25 二十五批）：
  * - op=format_table path=/body/tbl[N]
- * - props { alignment?: left|center|right, repeat_header?: boolean, cant_split_rows?: boolean }
+ * - props { alignment?: left|center|right, repeat_header?: boolean, cant_split_rows?: boolean,
+ *   border_style?: single|double|dashed|dotted|none, border_color?: #RGB/#RRGGBB,
+ *   border_size?: 0.25–12（磅） }
  * - 对齐写入 w:tblPr/w:jc（按 TBLPR 顺序）；首行重复写入首行 w:trPr/w:tblHeader；
- *   cant_split_rows 为所有行写入/移除 w:trPr/w:cantSplit。
+ *   cant_split_rows 为所有行写入/移除 w:trPr/w:cantSplit；边框写入 w:tblPr/w:tblBorders
+ *   六边（none 写 w:val="nil"）。
  */
 import { ZipArchive } from '@openliri/infra/media/doc/zipArchive';
 import { findDirectChildTagRanges } from './NativeOfficeEdit';
@@ -14,6 +17,37 @@ import { rewriteZipEntries } from './ooxmlXml';
 export type OfficeDocxTableFormatOutcome =
   | { ok: true; buffer: Buffer; summary: string }
   | { ok: false; reason: string };
+
+type TableBorderStyle = 'single' | 'double' | 'dashed' | 'dotted' | 'none';
+
+function parseTableBorderColor(
+  raw: unknown
+): { ok: true; value: string } | { ok: false; reason: string } {
+  if (typeof raw !== 'string') {
+    return {
+      ok: false,
+      reason: 'border_color 必须是 #RRGGBB 或 #RGB 字符串',
+    };
+  }
+  const text = raw.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(text)) {
+    return {
+      ok: true,
+      value: text
+        .split('')
+        .map((ch) => ch + ch)
+        .join('')
+        .toUpperCase(),
+    };
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(text)) {
+    return { ok: true, value: text.toUpperCase() };
+  }
+  return {
+    ok: false,
+    reason: `border_color 格式非法：${raw}（需 #RRGGBB 或 #RGB）`,
+  };
+}
 
 const TBLPR_ORDER = [
   'w:tblStyle',
@@ -203,6 +237,54 @@ function applyTableAlignment(
   );
 }
 
+function applyTableBorders(
+  tableInner: string,
+  style: TableBorderStyle,
+  color?: string,
+  sizeEighthPt?: number
+): string {
+  const sides = [
+    'top',
+    'left',
+    'bottom',
+    'right',
+    'insideH',
+    'insideV',
+  ] as const;
+  const borderXml =
+    style === 'none'
+      ? `<w:tblBorders>${sides
+          .map((side) => `<w:${side} w:val="nil"/>`)
+          .join('')}</w:tblBorders>`
+      : `<w:tblBorders>${sides
+          .map(
+            (side) =>
+              `<w:${side} w:val="${style}" w:sz="${sizeEighthPt ?? 8}" w:space="0" w:color="${color ?? 'auto'}"/>`
+          )
+          .join('')}</w:tblBorders>`;
+  const range = findDirectChildTagRanges(tableInner, 'w:tblPr')[0];
+  if (!range) {
+    return `<w:tblPr>${borderXml}</w:tblPr>` + tableInner;
+  }
+  const full = tableInner.slice(range.start, range.end);
+  const open = /^<w:tblPr\b[^>]*>/.exec(full)?.[0] ?? '<w:tblPr>';
+  const selfClosing = /\/\s*>$/.test(open);
+  const inner = selfClosing
+    ? ''
+    : full.slice(open.length, full.lastIndexOf('</w:tblPr>'));
+  const updated = upsertChildInner(
+    inner,
+    'w:tblBorders',
+    borderXml,
+    TBLPR_ORDER
+  );
+  const pairedOpen = selfClosing ? open.replace(/\/\s*>$/, '>') : open;
+  const rebuilt = `${pairedOpen}${updated}</w:tblPr>`;
+  return (
+    tableInner.slice(0, range.start) + rebuilt + tableInner.slice(range.end)
+  );
+}
+
 export function formatDocxTable(
   buffer: Buffer,
   pathRaw: string,
@@ -244,15 +326,74 @@ export function formatDocxTable(
       }
       cantSplitRows = props.cant_split_rows;
     }
+    let borderStyle: TableBorderStyle | undefined;
+    if (props.border_style !== undefined) {
+      if (typeof props.border_style !== 'string') {
+        return {
+          ok: false,
+          reason: 'border_style 必须是 single/double/dashed/dotted/none 字符串',
+        };
+      }
+      const normalized = props.border_style.trim().toLowerCase();
+      if (
+        normalized !== 'single' &&
+        normalized !== 'double' &&
+        normalized !== 'dashed' &&
+        normalized !== 'dotted' &&
+        normalized !== 'none'
+      ) {
+        return {
+          ok: false,
+          reason: `border_style 非法：${props.border_style}（支持 single/double/dashed/dotted/none）`,
+        };
+      }
+      borderStyle = normalized;
+    }
+    let borderColor: string | undefined;
+    if (props.border_color !== undefined) {
+      if (borderStyle === undefined) {
+        return {
+          ok: false,
+          reason: 'border_color 需要同时提供 border_style',
+        };
+      }
+      const parsed = parseTableBorderColor(props.border_color);
+      if (!parsed.ok) return parsed;
+      borderColor = parsed.value;
+    }
+    let borderSizeEighthPt: number | undefined;
+    if (props.border_size !== undefined) {
+      if (borderStyle === undefined) {
+        return {
+          ok: false,
+          reason: 'border_size 需要同时提供 border_style',
+        };
+      }
+      const raw = props.border_size;
+      const value =
+        typeof raw === 'number'
+          ? raw
+          : typeof raw === 'string' && raw.trim() !== ''
+            ? Number(raw.trim())
+            : NaN;
+      if (!Number.isFinite(value) || value < 0.25 || value > 12) {
+        return {
+          ok: false,
+          reason: 'border_size 必须是 0.25–12 的数值（磅）',
+        };
+      }
+      borderSizeEighthPt = Math.round(value * 8);
+    }
     if (
       alignment === undefined &&
       repeatHeader === undefined &&
-      cantSplitRows === undefined
+      cantSplitRows === undefined &&
+      borderStyle === undefined
     ) {
       return {
         ok: false,
         reason:
-          'format_table 至少需要提供 alignment / repeat_header / cant_split_rows 之一',
+          'format_table 至少需要提供 alignment / repeat_header / cant_split_rows / border_style 之一',
       };
     }
     const path = pathRaw.trim();
@@ -283,6 +424,14 @@ export function formatDocxTable(
     if (alignment !== undefined) {
       newTableInner = applyTableAlignment(newTableInner, alignment);
     }
+    if (borderStyle !== undefined) {
+      newTableInner = applyTableBorders(
+        newTableInner,
+        borderStyle,
+        borderColor,
+        borderSizeEighthPt
+      );
+    }
     const newTableXml = located.tableOpen + newTableInner + '</w:tbl>';
     const newDoc = rebuildDocxWithTable(
       located.docXml,
@@ -305,6 +454,11 @@ export function formatDocxTable(
     }
     if (cantSplitRows !== undefined) {
       changes.push(cantSplitRows ? '行不跨页' : '允许行跨页');
+    }
+    if (borderStyle !== undefined) {
+      changes.push(
+        borderStyle === 'none' ? '清除表格边框' : `表格边框 ${borderStyle}`
+      );
     }
     return {
       ok: true,

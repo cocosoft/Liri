@@ -148,6 +148,9 @@ export class WorkflowEngine {
 - **恢复边界（Phase 3 Task 3-1）**：seam **不做**进程级自动 resume，也不做断点续跑——
   步骤是带副作用的进程内工具调用，且步骤输出不落会话事件；唯一支持的重试是「整模板重跑」，
   每次都生成新的 `runId` 并落一套新的 4 类 run 事件，旧 run 记录只读不变；禁止静默跳步。
+- **运行历史详情**（Phase 3 Task 3-1）：`GET /v1/workflows/runs` 从既有四类 run/step 事件派生
+  `steps[]`（步骤耗时/结果/尝试次数/合成结算/错误）与 `rootCauseCandidates[]`；缺 `step_start`
+  的 `step_end` 不建摘要（CS06）。前端 `WorkflowPage` 提供工作流/状态筛选、分页与步骤明细展示。
 - **观测**（Phase 3 Task 3-2）：`packages/workflow/src/workflow/WorkflowTelemetry.ts` 记录
   `workflow.run` / `workflow.step` span 与 `workflow.runs_total` / `workflow.run_duration_ms` /
   `workflow.steps_total` / `workflow.step_duration_ms` 指标；模板变更审计落

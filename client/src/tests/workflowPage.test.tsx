@@ -120,6 +120,88 @@ describe("WorkflowPage", () => {
     await waitFor(() => expect(bodyText()).toContain("已创建新的运行"));
   });
 
+  it("运行历史展示步骤明细与根因候选，并支持状态/工作流筛选与分页", async () => {
+    serviceMock.getWorkflowRuns.mockResolvedValue({
+      runs: [
+        {
+          runId: "wf_fail",
+          sessionId: "s1",
+          workflow: "template:user_1",
+          providerId: "p",
+          startedAt: 1000,
+          durationMs: 40,
+          stopReason: "error",
+          completedSteps: 0,
+          failedStep: "fetch",
+          error: "timeout",
+          steps: [
+            {
+              stepId: "fetch",
+              tool: "web:fetch",
+              outcome: "failed",
+              durationMs: 30,
+              attempts: 3,
+              synthesized: true,
+              error: "timeout",
+            },
+          ],
+          rootCauseCandidates: [
+            {
+              nodeId: "fetch",
+              score: 0.8,
+              distance: 0,
+              pathEvidenceRefs: ["run:wf_fail#step:fetch"],
+            },
+          ],
+        },
+      ],
+      total: 25,
+    });
+    render(<WorkflowPage />);
+    await waitFor(() => expect(bodyText()).toContain("fetch"));
+    expect(bodyText()).toContain("尝试次数 3");
+    expect(bodyText()).toContain("强制结算");
+    expect(bodyText()).toContain("根因候选");
+    expect(bodyText()).toContain("共 25 条");
+
+    fireEvent.change(
+      document.querySelector('select[aria-label="按状态筛选"]')!,
+      { target: { value: "error" } },
+    );
+    await waitFor(() =>
+      expect(serviceMock.getWorkflowRuns).toHaveBeenCalledWith({
+        limit: 20,
+        offset: 0,
+        status: "error",
+      }),
+    );
+    fireEvent.change(
+      document.querySelector('input[aria-label="按工作流筛选"]')!,
+      { target: { value: "template:user_1" } },
+    );
+    await waitFor(() =>
+      expect(serviceMock.getWorkflowRuns).toHaveBeenCalledWith({
+        limit: 20,
+        offset: 0,
+        status: "error",
+        workflow: "template:user_1",
+      }),
+    );
+    const nextBtn = [...document.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "下一页",
+    );
+    expect(nextBtn).toBeTruthy();
+    fireEvent.click(nextBtn!);
+    await waitFor(() =>
+      expect(serviceMock.getWorkflowRuns).toHaveBeenCalledWith({
+        limit: 20,
+        offset: 20,
+        status: "error",
+        workflow: "template:user_1",
+      }),
+    );
+  });
+
   it("新建模板保存调用 createWorkflowTemplate", async () => {
     render(<WorkflowPage />);
     await waitFor(() => expect(bodyText()).toContain("示例模板"));

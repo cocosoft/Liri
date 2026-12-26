@@ -47,6 +47,127 @@ describe('deriveWorkflowRuns', () => {
         stopReason: 'completed',
         completedSteps: 2,
         durationMs: 120,
+        steps: [],
+      },
+    ]);
+  });
+
+  it('派生步骤明细（耗时/尝试/错误）与根因候选；缺 start 的 step_end 不建摘要', () => {
+    const runs = deriveWorkflowRuns('s3', [
+      {
+        type: 'assistant/workflow_run_start',
+        data: {
+          runId: 'wf_3',
+          workflow: 'template:c',
+          providerId: 'p',
+          startedAt: 200,
+        },
+      },
+      {
+        type: 'assistant/workflow_step_start',
+        data: {
+          runId: 'wf_3',
+          stepId: 'fetch',
+          tool: 'web:fetch',
+          description: '抓取页面',
+          startedAt: 201,
+        },
+      },
+      {
+        type: 'assistant/workflow_step_end',
+        data: {
+          runId: 'wf_3',
+          stepId: 'fetch',
+          tool: 'web:fetch',
+          description: '抓取页面',
+          outcome: 'failed',
+          durationMs: 30,
+          attempts: 3,
+          synthesized: true,
+          error: 'timeout',
+        },
+      },
+      {
+        type: 'assistant/workflow_step_end',
+        data: {
+          runId: 'wf_3',
+          stepId: 'orphan',
+          tool: 'x',
+          description: 'x',
+          outcome: 'completed',
+          durationMs: 1,
+        },
+      },
+      {
+        type: 'assistant/workflow_step_start',
+        data: {
+          runId: 'wf_3',
+          stepId: 'never_ended',
+          tool: 'web:fetch',
+          description: '未结束',
+          startedAt: 232,
+        },
+      },
+      {
+        type: 'assistant/workflow_run_end',
+        data: {
+          runId: 'wf_3',
+          workflow: 'template:c',
+          providerId: 'p',
+          stopReason: 'error',
+          completedSteps: [],
+          failedStep: 'fetch',
+          error: 'timeout',
+          durationMs: 40,
+          rootCauseCandidates: [
+            {
+              nodeId: 'fetch',
+              score: 0.8,
+              distance: 0,
+              pathEvidenceRefs: ['run:wf_3#step:fetch'],
+            },
+            {
+              nodeId: 'bad',
+              score: 0.1,
+              distance: 1,
+              pathEvidenceRefs: [],
+            },
+          ],
+        },
+      },
+    ]);
+    expect(runs).toEqual([
+      {
+        runId: 'wf_3',
+        sessionId: 's3',
+        workflow: 'template:c',
+        providerId: 'p',
+        startedAt: 200,
+        stopReason: 'error',
+        completedSteps: 0,
+        failedStep: 'fetch',
+        error: 'timeout',
+        durationMs: 40,
+        steps: [
+          {
+            stepId: 'fetch',
+            tool: 'web:fetch',
+            description: '抓取页面',
+            outcome: 'failed',
+            durationMs: 30,
+            attempts: 3,
+            synthesized: true,
+            error: 'timeout',
+          },
+        ],
+        rootCauseCandidates: [
+          {
+            nodeId: 'fetch',
+            score: 0.8,
+            distance: 0,
+            pathEvidenceRefs: ['run:wf_3#step:fetch'],
+          },
+        ],
       },
     ]);
   });

@@ -43,6 +43,24 @@ interface WorkflowTemplateRow {
   maxConcurrency?: number;
 }
 
+interface WorkflowRunStepRow {
+  stepId: string;
+  tool: string;
+  description?: string;
+  outcome: "completed" | "failed" | "cancelled" | "skipped";
+  durationMs?: number;
+  attempts?: number;
+  synthesized?: boolean;
+  error?: string;
+}
+
+interface WorkflowRunRootCauseRow {
+  nodeId: string;
+  score: number;
+  distance: number;
+  pathEvidenceRefs: string[];
+}
+
 interface WorkflowRunRow {
   runId: string;
   sessionId: string;
@@ -54,9 +72,13 @@ interface WorkflowRunRow {
   completedSteps: number;
   failedStep?: string;
   error?: string;
+  steps?: WorkflowRunStepRow[];
+  rootCauseCandidates?: WorkflowRunRootCauseRow[];
 }
 
 const POLICY_OPTIONS = ["none", "local", "external"] as const;
+const RUN_STATUS_OPTIONS = ["completed", "cancelled", "error", "running"] as const;
+const RUNS_PAGE_SIZE = 20;
 
 function isExecutable(template: WorkflowTemplateRow): boolean {
   return (
@@ -94,23 +116,39 @@ export default function WorkflowPage() {
   const [runParamsText, setRunParamsText] = useState("{}");
   const [runResult, setRunResult] = useState<string | null>(null);
 
+  const [filterWorkflow, setFilterWorkflow] = useState("");
+  const [filterStatus, setFilterStatus] = useState<string>("all");
+  const [runsOffset, setRunsOffset] = useState(0);
+  const [runsTotal, setRunsTotal] = useState(0);
+
   const refresh = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
+      const query: {
+        workflow?: string;
+        status?: string;
+        limit: number;
+        offset: number;
+      } = { limit: RUNS_PAGE_SIZE, offset: runsOffset };
+      const workflow = filterWorkflow.trim();
+      if (workflow) query.workflow = workflow;
+      if (filterStatus !== "all") query.status = filterStatus;
       const [tpl, runResp] = await Promise.all([
         workspaceService.getWorkflowTemplates(),
-        workspaceService.getWorkflowRuns({ limit: 20 }),
+        workspaceService.getWorkflowRuns(query),
       ]);
       setTemplates(tpl as WorkflowTemplateRow[]);
-      const parsed = runResp as { runs?: WorkflowRunRow[] };
-      setRuns(Array.isArray(parsed?.runs) ? parsed.runs : []);
+      const parsed = runResp as { runs?: WorkflowRunRow[]; total?: number };
+      const list = Array.isArray(parsed?.runs) ? parsed.runs : [];
+      setRuns(list);
+      setRunsTotal(typeof parsed?.total === "number" ? parsed.total : list.length);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [filterWorkflow, filterStatus, runsOffset]);
 
   useEffect(() => {
     void refresh();
@@ -560,6 +598,37 @@ export default function WorkflowPage() {
             <h2 className="text-sm font-medium text-gray-700 dark:text-gray-300">
               {t("chat.workflowRuns")}
             </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                aria-label={t("chat.workflowFilterWorkflow")}
+                placeholder={t("chat.workflowFilterWorkflow")}
+                value={filterWorkflow}
+                onChange={(e) => {
+                  setFilterWorkflow(e.target.value);
+                  setRunsOffset(0);
+                }}
+                className="px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-transparent"
+              />
+              <select
+                aria-label={t("chat.workflowFilterStatus")}
+                value={filterStatus}
+                onChange={(e) => {
+                  setFilterStatus(e.target.value);
+                  setRunsOffset(0);
+                }}
+                className="px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-transparent"
+              >
+                <option value="all">{t("chat.workflowFilterAll")}</option>
+                {RUN_STATUS_OPTIONS.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+              <span className="text-xs text-gray-500">
+                {t("chat.workflowRunsTotal", { total: runsTotal })}
+              </span>
+            </div>
             {runs.length === 0 ? (
               <p className="text-sm text-gray-500">
                 {t("chat.workflowNoRuns")}
@@ -609,11 +678,79 @@ export default function WorkflowPage() {
                             error: {run.error}
                           </div>
                         )}
+                        {run.steps && run.steps.length > 0 && (
+                          <div className="mt-1">
+                            <div>{t("chat.workflowRunSteps")}:</div>
+                            {run.steps.map((step) => (
+                              <div key={step.stepId} className="pl-2">
+                                <span>{step.stepId}</span> ({step.tool}) ·{" "}
+                                {step.outcome}
+                                {step.durationMs !== undefined
+                                  ? ` · ${formatDuration(step.durationMs)}`
+                                  : ""}
+                                {step.attempts !== undefined &&
+                                step.attempts > 1
+                                  ? ` · ${t("chat.workflowRunAttempts")} ${step.attempts}`
+                                  : ""}
+                                {step.synthesized
+                                  ? ` · ${t("chat.workflowForcedSettle")}`
+                                  : ""}
+                                {step.error && (
+                                  <span className="text-red-600 dark:text-red-400">
+                                    {" "}
+                                    — {step.error}
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {run.rootCauseCandidates &&
+                          run.rootCauseCandidates.length > 0 && (
+                            <div className="mt-1">
+                              <div>{t("chat.workflowRootCause")}:</div>
+                              {run.rootCauseCandidates.map((candidate) => (
+                                <div
+                                  key={candidate.nodeId}
+                                  className="pl-2"
+                                >
+                                  {candidate.nodeId} (distance{" "}
+                                  {candidate.distance}, score{" "}
+                                  {candidate.score})
+                                </div>
+                              ))}
+                            </div>
+                          )}
                       </div>
                     </details>
                   </li>
                 ))}
               </ul>
+            )}
+            {runsTotal > RUNS_PAGE_SIZE && (
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <button
+                  disabled={runsOffset === 0}
+                  onClick={() =>
+                    setRunsOffset(Math.max(0, runsOffset - RUNS_PAGE_SIZE))
+                  }
+                  className="px-2 py-0.5 text-xs rounded border border-gray-300 dark:border-gray-600 disabled:opacity-40"
+                >
+                  {t("chat.workflowRunsPrev")}
+                </button>
+                <span className="text-xs text-gray-500">
+                  {runsOffset + 1}–
+                  {Math.min(runsOffset + RUNS_PAGE_SIZE, runsTotal)} /{" "}
+                  {runsTotal}
+                </span>
+                <button
+                  disabled={runsOffset + RUNS_PAGE_SIZE >= runsTotal}
+                  onClick={() => setRunsOffset(runsOffset + RUNS_PAGE_SIZE)}
+                  className="px-2 py-0.5 text-xs rounded border border-gray-300 dark:border-gray-600 disabled:opacity-40"
+                >
+                  {t("chat.workflowRunsNext")}
+                </button>
+              </div>
             )}
           </div>
         </div>

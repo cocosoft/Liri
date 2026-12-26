@@ -4,8 +4,9 @@
  * `GET /v1/workflows/runs?workflow=&status=&limit=&offset=`
  *
  * **数据源唯一**：现有会话事件日志中的 `assistant/workflow_run_start` /
- * `assistant/workflow_run_end`（不新建第二事件源，不落库副本）；按会话逐个读取
- * 后纯函数派生、过滤、排序、分页。
+ * `assistant/workflow_run_end` / `assistant/workflow_step_start` /
+ * `assistant/workflow_step_end`（不新建第二事件源，不落库副本）；按会话逐个读取
+ * 后纯函数派生（含步骤明细与根因候选）、过滤、排序、分页。
  */
 import type http from 'http';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -71,7 +72,12 @@ export async function handleListWorkflowRuns(
     for (const session of recent) {
       try {
         const { events } = await coreAPI.getSessionEvents(session.id, {
-          types: ['assistant/workflow_run_start', 'assistant/workflow_run_end'],
+          types: [
+            'assistant/workflow_run_start',
+            'assistant/workflow_run_end',
+            'assistant/workflow_step_start',
+            'assistant/workflow_step_end',
+          ],
           limit: 2000,
         });
         allRuns.push(...deriveWorkflowRuns(session.id, events));

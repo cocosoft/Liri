@@ -660,6 +660,15 @@ export interface CoreAPI {
   }>;
 
   /**
+   * Task 3-3：向已存在会话追加 `context/steering` 变更通知（source='schedule'）；
+   * 仅持久化提示，不 resume、不开启新轮次。
+   */
+  appendScheduleNotice?(
+    sessionId: string,
+    input: { message: string; inputId: string }
+  ): Promise<{ ok: boolean; reason?: string }>;
+
+  /**
    * D3（2026-08-24）：事件级 fork——从源会话任意历史 seq（boundary）fork 出子会话
    * 复制 [1..boundary] 前缀事件 + 血缘（parentSessionId/seedLength），保留原 seq。
    * boundary 落在 open turn 内或无效时 success=false 并返回 error。

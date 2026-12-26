@@ -30,10 +30,22 @@ let dbSeq = 0;
 let activePort: unknown = null;
 const cleanups: Array<() => Promise<void>> = [];
 
+const scheduleNotices: Array<{
+  sessionId: string;
+  input: { message: string; inputId: string };
+}> = [];
+
 const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
   getTaskOpsPort: async () => activePort,
   getSession: async (id: string) =>
     id === 'session-a' ? { id, status: 'active' } : undefined,
+  appendScheduleNotice: async (
+    sessionId: string,
+    input: { message: string; inputId: string }
+  ) => {
+    scheduleNotices.push({ sessionId, input });
+    return { ok: true };
+  },
 } as never);
 
 afterEach(async () => {
@@ -55,6 +67,7 @@ const {
   handleCronStatus,
   handleCronLimits,
   handleCronJobHistory,
+  handleDeleteCron,
   handleDeleteEndedCron,
   handleGetCron,
   handlePauseCron,
@@ -458,6 +471,40 @@ describe('cron handlers（统一 CronService 入口）', () => {
     );
     expect(resumed.status).toBe(200);
     expect((await store.getJob(created.id))?.state).toBe('scheduled');
+  });
+
+  test('任务暂停/删除向关联 session 追加 schedule 变更通知', async () => {
+    const { service } = await setup();
+    scheduleNotices.length = 0;
+    const created = await service.create({
+      name: 'notify-job',
+      prompt: 'p',
+      expression: '0 9 * * *',
+      timezone: 'UTC',
+      target: { kind: 'session', sessionId: 'session-a' },
+    });
+
+    const paused = makeRes();
+    await handlePauseCron(
+      makeReq('POST', `/v1/cron/${created.id}/pause`),
+      paused.res,
+      created.id
+    );
+    expect(paused.status).toBe(200);
+    expect(scheduleNotices).toHaveLength(1);
+    expect(scheduleNotices[0]?.sessionId).toBe('session-a');
+    expect(scheduleNotices[0]?.input.message).toContain('暂停');
+    expect(scheduleNotices[0]?.input.message).toContain('notify-job');
+
+    const deleted = makeRes();
+    await handleDeleteCron(
+      makeReq('DELETE', `/v1/cron/${created.id}`),
+      deleted.res,
+      created.id
+    );
+    expect(deleted.status).toBe(200);
+    expect(scheduleNotices).toHaveLength(2);
+    expect(scheduleNotices[1]?.input.message).toContain('删除');
   });
 
   test('POST /v1/cron/:id/run 透传 execution-pending 错误码（409）', async () => {

@@ -21,10 +21,18 @@ export interface ProjectWorktreeEntry {
   dirty: boolean;
 }
 
+export interface ProjectWorktreeEnvironmentSummary {
+  configured: boolean;
+  setup: boolean;
+  cleanup: boolean;
+  actions: string[];
+}
+
 export interface ProjectWorktreesResult {
   repoPath: string;
   isGitRepo: boolean;
   worktrees: ProjectWorktreeEntry[];
+  environment?: ProjectWorktreeEnvironmentSummary;
 }
 
 async function runGit(args: string[]): Promise<string> {
@@ -162,7 +170,27 @@ export async function listProjectWorktrees(
         dirty: exists ? await isDirty(item.path) : false,
       });
     }
-    return { repoPath, isGitRepo: true, worktrees };
+    let environment: ProjectWorktreeEnvironmentSummary | undefined;
+    try {
+      const { loadWorktreeEnvironment } = await import('@modules/workspaces');
+      const config = loadWorktreeEnvironment(repoPath);
+      if (config) {
+        environment = {
+          configured: true,
+          setup: config.setup !== undefined,
+          cleanup: config.cleanup !== undefined,
+          actions: Object.keys(config.actions ?? {}),
+        };
+      }
+    } catch {
+      // @ignore-catch — 环境配置非法时不阻断工作树列表（面板不展示配置态）
+    }
+    return {
+      repoPath,
+      isGitRepo: true,
+      worktrees,
+      ...(environment ? { environment } : {}),
+    };
   } catch {
     // @ignore-catch — 非 git 仓库/命令失败按非仓库返回
     return { repoPath, isGitRepo: false, worktrees: [] };

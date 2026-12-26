@@ -137,11 +137,19 @@ export interface ProjectWorktreeEntry {
   dirty: boolean;
 }
 
+export interface ProjectWorktreeEnvironment {
+  configured: boolean;
+  setup: boolean;
+  cleanup: boolean;
+  actions: string[];
+}
+
 export interface ProjectWorktreesResult {
   projectId: string;
   repoPath: string;
   isGitRepo: boolean;
   worktrees: ProjectWorktreeEntry[];
+  environment?: ProjectWorktreeEnvironment;
 }
 
 /** Phase 4.5：项目工作树状态（Local 主工作树 + linked worktree） */

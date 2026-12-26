@@ -1645,6 +1645,7 @@ const enWorkspace = {
     worktreeDetached: "detached",
     worktreeDirty: "Dirty",
     worktreeHandoff: "Hand off to Local",
+    worktreeEnvConfigured: "Worktree environment:",
     worktreeRemove: "Clean up",
     worktreeMissing: "Missing",
     filesRoot: "Workspace root",

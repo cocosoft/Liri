@@ -29,7 +29,9 @@
  */
 
 import * as fs from 'fs/promises';
+import { createReadStream } from 'fs';
 import * as path from 'path';
+import { createInterface } from 'readline';
 import type { CodeChunk } from './chunker';
 import { handleError } from '@openliri/infra/error';
 
@@ -195,27 +197,27 @@ export class SemanticStore {
 
   /**
    * 从 JSONL 文件加载索引
+   *
+   * 2026-12-27（Phase 36）：改为流式逐行解析，避免 769MB index.jsonl 一次
+   * `readFile` 产生数百 MB 字符串峰值；保留损坏行跳过与缺失文件清空语义。
    */
   async load(): Promise<void> {
+    const dataPath = path.join(this.indexDir, DATA_FILE);
+    this.entries = [];
     try {
-      const dataPath = path.join(this.indexDir, DATA_FILE);
-      const raw = await fs.readFile(dataPath, 'utf8');
-      this.entries = [];
-      for (const line of raw.split('\n')) {
-        if (!line.trim()) continue;
-        try {
-          const entry = deserializeEntry(line);
+      await streamIndexEntries(
+        dataPath,
+        (entry) => {
           this.entries.push(entry);
           if (this.dim === 0) this.dim = entry.embedding.length;
-        } catch (err) {
-          // 跳过损坏的行
-
+        },
+        (err) => {
           handleError(err, {
             module: 'knowledge:semantic',
             action: 'parseIndexLine',
           });
         }
-      }
+      );
     } catch {
       this.entries = [];
     }
@@ -288,6 +290,32 @@ function serializeEntry(entry: IndexEntry): string {
   if (entry.section !== undefined) obj.section = entry.section;
   if (entry.tableId !== undefined) obj.tableId = entry.tableId;
   return JSON.stringify(obj);
+}
+
+/**
+ * 流式读取 JSONL 索引条目（逐行解析，不把整个文件读入内存）。
+ * 损坏行通过 onError 上报后继续解析后续行。
+ */
+export async function streamIndexEntries(
+  dataPath: string,
+  onEntry: (entry: IndexEntry) => void,
+  onError?: (err: unknown) => void
+): Promise<void> {
+  const input = createReadStream(dataPath, { encoding: 'utf8' });
+  const rl = createInterface({ input, crlfDelay: Infinity });
+  try {
+    for await (const line of rl) {
+      if (!line.trim()) continue;
+      try {
+        onEntry(deserializeEntry(line));
+      } catch (err) {
+        onError?.(err);
+      }
+    }
+  } finally {
+    rl.close();
+    input.destroy();
+  }
 }
 
 function deserializeEntry(line: string): IndexEntry {

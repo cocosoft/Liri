@@ -1,0 +1,121 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import SessionOrganizationPanel from "../components/ChatArea/SessionOrganizationPanel";
+
+const mocks = vi.hoisted(() => ({
+  getReadState: vi.fn(),
+  getLineage: vi.fn(),
+  getSessionStats: vi.fn(),
+  getTurnOutline: vi.fn(),
+  listSessionAttachments: vi.fn(),
+  removeSessionAttachment: vi.fn(),
+  loadSessions: vi.fn(),
+  switchSession: vi.fn(),
+}));
+
+vi.mock("../services/sessionService", () => ({
+  sessionService: {
+    getReadState: mocks.getReadState,
+    getLineage: mocks.getLineage,
+    getSessionStats: mocks.getSessionStats,
+    getTurnOutline: mocks.getTurnOutline,
+    listSessionAttachments: mocks.listSessionAttachments,
+    removeSessionAttachment: mocks.removeSessionAttachment,
+    updateSection: vi.fn(),
+    createSideChatSession: vi.fn(),
+    getSessionTelemetry: vi.fn(),
+    searchSessionOccurrences: vi.fn(),
+    searchEvents: vi.fn(),
+    markRead: vi.fn(),
+    switch: vi.fn(),
+  },
+}));
+vi.mock("../stores/sessionStore", () => ({
+  useSessionStore: {
+    getState: () => ({
+      sessions: [],
+      currentSession: null,
+      loadSessions: mocks.loadSessions,
+      switchSession: mocks.switchSession,
+    }),
+  },
+}));
+vi.mock("../stores/chat", () => ({
+  useChatStore: {
+    getState: () => ({ messages: [] }),
+  },
+}));
+vi.mock("../stores/chatInspectorStore", () => ({
+  useChatInspectorStore: {
+    getState: () => ({ setHighlightedRoundId: vi.fn() }),
+  },
+}));
+vi.mock("../utils/handleError", () => ({ handleClientError: vi.fn() }));
+vi.mock("../utils/exportMessage", () => ({
+  sanitizeFilename: (value: string) => value,
+  triggerBlobDownload: vi.fn(),
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.getReadState.mockResolvedValue({
+    lastReadSeq: 0,
+    lastSeq: 0,
+    hasUnread: false,
+  });
+  mocks.getLineage.mockResolvedValue({
+    ancestors: [],
+    children: [],
+  });
+  mocks.getSessionStats.mockResolvedValue({
+    turns: 0,
+    steps: 0,
+    llmRequests: 0,
+    toolCalls: 0,
+    toolErrorCount: 0,
+    llmErrorCount: 0,
+    llmAbortedCount: 0,
+    llmWallMs: 0,
+    toolWallMs: 0,
+    totalTokens: 0,
+    promptTokens: 0,
+    completionTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreationTokens: 0,
+    compactionCount: 0,
+    eventCount: 0,
+    lastSeq: 0,
+  });
+  mocks.getTurnOutline.mockResolvedValue({ turns: [] });
+  mocks.listSessionAttachments.mockResolvedValue({
+    items: [
+      {
+        type: "file",
+        identityKey: "src/main.ts",
+        payload: { path: "src/main.ts" },
+        createdAt: 1,
+        updatedAt: 2,
+      },
+    ],
+    total: 1,
+  });
+  mocks.removeSessionAttachment.mockResolvedValue({ removed: true });
+});
+
+describe("SessionOrganizationPanel 线程附件", () => {
+  it("加载并展示线程附件，支持移除", async () => {
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText("线程附件");
+    expect(screen.getByText("src/main.ts")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("remove-attachment-file-src/main.ts"));
+    await waitFor(() =>
+      expect(mocks.removeSessionAttachment).toHaveBeenCalledWith(
+        "s1",
+        "file",
+        "src/main.ts",
+      ),
+    );
+    await waitFor(() => expect(screen.queryByText("src/main.ts")).toBeNull());
+  });
+});

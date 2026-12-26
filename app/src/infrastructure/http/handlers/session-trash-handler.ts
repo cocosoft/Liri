@@ -45,6 +45,7 @@ export async function handleRestoreSessionTrash(
           return;
         }
       } catch {
+        // @ignore-catch — 非法 JSON body 直接返回 400，不进入通用错误上报
         sendApiError(res, {
           status: 400,
           code: 'SESSION_TRASH_INVALID',

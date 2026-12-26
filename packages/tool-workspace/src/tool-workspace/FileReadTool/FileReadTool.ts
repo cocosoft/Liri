@@ -250,6 +250,15 @@ const MAX_CONVERT_OUTPUT_CHARS = 30_000;
  * 放大运行期 IO/内存/DB 写压力（Liri 35 分钟空转反复读同一批文件即典型放大场景）。
  */
 const AUTO_INGEST_DEDUP_TTL_MS = 60_000;
+
+/**
+ * 2026-12-26（根因修复，DSH 只读工具边界）：`file_read` 默认必须纯只读，
+ * 不能隐式注册 FileRegistry / 摄取知识库。自动摄取仅在显式开启时执行：
+ * `LIRI_FILE_READ_AUTO_INGEST=1`。
+ */
+export function isFileReadAutoIngestEnabled(): boolean {
+  return process.env["LIRI_FILE_READ_AUTO_INGEST"] === "1";
+}
 const autoIngestDedup = new Map<string, { mtimeMs: number; at: number }>();
 
 /**
@@ -1286,6 +1295,7 @@ export class FileReadTool extends BaseTool {
    * 并同步到知识库（静默执行，不阻塞工具调用）。
    */
   private autoIngestFile(filePath: string): void {
+    if (!isFileReadAutoIngestEnabled()) return;
     Promise.resolve().then(async () => {
       try {
         // BUG-04：同一文件 mtime 未变且短窗口内已 autoIngest 则跳过——

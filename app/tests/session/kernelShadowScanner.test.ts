@@ -9,9 +9,11 @@ import { JsonlSessionPersistence } from '@modules/session/kernel/JsonlSessionPer
 import { migrateLegacyMessagesToKernel } from '@modules/session/kernel/LegacyMessagesMigration';
 import { migrateLegacyEventsToKernel } from '@modules/session/kernel/LegacyEventsMigration';
 import {
+  resetShadowScannerWarnState,
   scanSessionShadow,
   scanSessionsShadowBatch,
 } from '@modules/session/kernel/SessionShadowScanner';
+import { getLogger } from '@openliri/infra/monitoring';
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -98,6 +100,37 @@ describe('只读影子扫描器（P3）', () => {
     expect(r.status).toBe('compared');
     expect(r.ok).toBe(false);
     expect(r.report?.issues.map((i) => i.kind)).toContain('missing-in-derived');
+  });
+
+  test('missing-kernel / missing-legacy 告警按会话去重，不刷屏且状态不变', async () => {
+    resetShadowScannerWarnState();
+    const logger = getLogger('session:kernel:shadowScanner');
+    const warnSpy = (await import('bun:test')).spyOn(logger, 'warn').mockImplementation(() => {});
+    try {
+      const root = newRoot();
+      const port = new JsonlSessionPersistence(join(root, 'kernel'));
+      const missingLegacyPath = join(root, 'nope.jsonl');
+      const legacyPath = join(root, 'messages.jsonl');
+      writeFileSync(legacyPath, `${lines.join('\n')}\n`, 'utf-8');
+      for (let i = 0; i < 2; i += 1) {
+        const missingLegacy = await scanSessionShadow({
+          sessionId: 's-dedupe-legacy',
+          legacyFilePath: missingLegacyPath,
+          port,
+        });
+        expect(missingLegacy.status).toBe('missing-legacy');
+        const missingKernel = await scanSessionShadow({
+          sessionId: 's-dedupe-kernel',
+          legacyFilePath: legacyPath,
+          port,
+        });
+        expect(missingKernel.status).toBe('missing-kernel');
+      }
+      expect(warnSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      warnSpy.mockRestore();
+      resetShadowScannerWarnState();
+    }
   });
 
   test('缺旧投影/缺内核会话状态', async () => {

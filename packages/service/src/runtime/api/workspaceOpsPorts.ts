@@ -585,6 +585,20 @@ export interface WorkspaceFileSearchResultDto {
   truncated: boolean;
 }
 
+/** Phase 4.3：应用内目录选择器 DTO */
+export interface DirectoryPickerEntryDto {
+  name: string;
+  path: string;
+}
+
+export interface DirectoryPickerListingDto {
+  path: string;
+  parent: string | null;
+  entries: DirectoryPickerEntryDto[];
+  roots: DirectoryPickerEntryDto[];
+  truncated: boolean;
+}
+
 /** 工作空间运维端口 */
 export interface WorkspaceOpsPort {
   /**
@@ -626,6 +640,13 @@ export interface WorkspaceOpsPort {
       respectGitignore?: boolean;
     }
   ): Promise<WorkspaceFileSearchResultDto>;
+
+  // ---- Phase 4.3：应用内目录选择器（浏览器/远程环境兜底） ----
+  directoryPickerList(targetPath?: string): Promise<DirectoryPickerListingDto>;
+  directoryPickerCreate(
+    parentPath: string,
+    name: string
+  ): Promise<{ path: string }>;
 
   // ---- P1（5 文件 / 5 处；2026-09-30 台账 D-113）----
   /** 原 `bottleneckAnalyzer.analyze(steps)`（**单例** · 单方法 ⇒ 原子方法） */

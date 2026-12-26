@@ -113,6 +113,8 @@
 | POST | `/v1/system/estop` | ✅ **2026-09-02 新增** | `systemService.engageEstop`（启用全局急停，body `{ reason? }`；暂停新消息/新 cron，不杀进行中的） |
 | DELETE | `/v1/system/estop` | ✅ **2026-09-02 新增** | `systemService.disengageEstop`（解除全局急停） |
 | POST | `/v1/system/shutdown` | ✅ **2026-11-12 新增** | 优雅关闭（先 `202 {status:"shutting_down"}`，再执行与 SIGINT/SIGTERM 相同的关闭链：flush 事件缓冲 + 为可中断会话写 `cleanShutdown` 标记后退出；宿主未接线 ⇒ `503`）。供 Windows 等"结束进程不投递信号"的平台使用 |
+| GET | `/v1/directory-picker/list` | ✅ **2026-12-26 新增（Phase 4.3）** | 应用内目录选择器兜底（浏览器/远程环境）。query `path`（绝对路径；缺省 = 用户主目录）；返回 `{ path, parent, entries: [{name,path}], roots: [{name,path}], truncated }`；仅列子目录；不存在 404 / 非目录 400 / 非法路径 400 |
+| POST | `/v1/directory-picker/mkdir` | ✅ **2026-12-26 新增（Phase 4.3）** | 在父目录内新建目录；body `{ parentPath, name }`；名称禁止空/./../分隔符/非法字符；已存在 409 / 非法 400 / 父目录不存在 404；返回 `{ path }` |
 
 ### §3.2 模型
 

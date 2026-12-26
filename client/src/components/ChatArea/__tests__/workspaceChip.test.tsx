@@ -19,6 +19,10 @@ const { getWorkspaceInfo, updateSessionMeta, openDialog } = vi.hoisted(() => ({
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
+  initReactI18next: { type: "3rdParty", init: () => {} },
+}));
+vi.mock("@/services/directoryPickerService", () => ({
+  directoryPickerService: { list: vi.fn(), createDirectory: vi.fn() },
 }));
 vi.mock("@/services/sessionService", () => ({
   sessionService: { getWorkspaceInfo, updateSessionMeta },

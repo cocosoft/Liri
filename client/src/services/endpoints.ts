@@ -68,6 +68,10 @@ export const PROVIDER_SITE_URLS = {
 } as const;
 
 export const ENDPOINTS = {
+  directoryPicker: {
+    list: "/v1/directory-picker/list",
+    mkdir: "/v1/directory-picker/mkdir",
+  },
   auth: {
     login: "/v1/auth/login",
     register: "/v1/auth/register",

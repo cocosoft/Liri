@@ -15,7 +15,8 @@ import { sessionService } from "@/services/sessionService";
 import { sseService } from "@/services/sseService";
 import { useChatStore } from "@/stores/chat";
 import { useSessionStore } from "@/stores/sessionStore";
-import { toastError, toastWarning } from "@/stores/toastStore";
+import { toastError } from "@/stores/toastStore";
+import { DirectoryPickerModal } from "@/components/common/DirectoryPickerModal";
 import type { SessionWorkspaceInfo } from "@/types";
 
 /** 取路径末段（同时兼容 Windows `\` 与 POSIX `/`） */
@@ -50,6 +51,7 @@ export default function WorkspaceChip({ sessionId }: { sessionId?: string }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(async (id: string) => {
@@ -153,8 +155,9 @@ export default function WorkspaceChip({ sessionId }: { sessionId?: string }) {
       });
       selected = typeof picked === "string" ? picked : null;
     } catch {
-      // @ignore-catch — 非 Tauri（浏览器 dev）无系统目录对话框 ⇒ 明确告知
-      toastWarning(t("chat.workspaceChip.pickUnavailable"));
+      // @ignore-catch — 非 Tauri（浏览器 dev）无系统目录对话框 ⇒ 打开应用内目录选择器兜底
+      setOpen(false);
+      setPickerOpen(true);
       return;
     }
     if (selected) await applyWorkspace(selected);
@@ -281,6 +284,16 @@ export default function WorkspaceChip({ sessionId }: { sessionId?: string }) {
           </div>
         </div>
       )}
+
+      <DirectoryPickerModal
+        open={pickerOpen}
+        initialPath={info?.effectiveCwd}
+        onCancel={() => setPickerOpen(false)}
+        onSelect={(selected) => {
+          setPickerOpen(false);
+          void applyWorkspace(selected);
+        }}
+      />
     </div>
   );
 }

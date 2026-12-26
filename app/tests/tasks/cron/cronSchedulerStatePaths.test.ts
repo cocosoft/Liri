@@ -125,6 +125,37 @@ describe('CronScheduler 状态路径', () => {
     ).toBe(true);
   });
 
+  it('tick 超容量到期任务记录 deferred 指标并保留待续跑', async () => {
+    const jobs = Array.from({ length: 5 }, (_, index) =>
+      makeJob({ id: `due-${index}`, nextRunAt: PAST })
+    );
+    const { store } = makeFakeStore({
+      findRunningJobs: async () => [],
+      listEnabledJobs: async () => [],
+      getDueJobs: async () => jobs,
+      getJob: async (jobId: string) => jobs.find((job) => job.id === jobId),
+    });
+    let executed = 0;
+    const scheduler = new CronScheduler(
+      store,
+      {
+        executeJob: async () => {
+          executed += 1;
+          return OK_RESULT;
+        },
+      },
+      { enableLock: false, maxParallelJobs: 2, checkIntervalMs: 60_000 }
+    );
+
+    await scheduler.start();
+    await scheduler.tick();
+    await scheduler.waitForAllJobs();
+    scheduler.stop();
+
+    expect(executed).toBe(2);
+    expect(scheduler.getStatus().tickDeferred).toBe(3);
+  });
+
   it('启动追赶受 maxParallelJobs 约束', async () => {
     const jobs = Array.from({ length: 5 }, (_, index) =>
       makeJob({ id: `miss-${index}`, nextRunAt: PAST })

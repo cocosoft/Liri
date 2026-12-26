@@ -145,6 +145,8 @@ export class CronScheduler implements SchedulerLifecycle {
   private inFlightJobs = new Set<string>();
   /** Task 1-2：重启追赶受限后保留在待执行队列中的作业计数（观测指标） */
   private catchUpSkipped = 0;
+  /** Task 1-3：tick 超容量暂缓的到期任务计数（观测指标） */
+  private tickDeferred = 0;
   private deliveryQueue: DeliveryQueue | null = null;
   private deliveryStats: {
     pending: number;
@@ -545,6 +547,15 @@ export class CronScheduler implements SchedulerLifecycle {
           toRun.push(job);
         }
 
+        const deferredCount = freshJobs.length - toRun.length;
+        if (deferredCount > 0) {
+          this.tickDeferred += deferredCount;
+          span?.setAttribute('task.tick_deferred_count', deferredCount);
+          logger.info('[CronScheduler] tick 超容量，到期任务保留待执行', {
+            deferredCount,
+            maxParallelJobs: this.config.maxParallelJobs,
+          });
+        }
         logger.info('[CronScheduler] tick 到期作业', {
           total: dueJobs.length,
           toRun: toRun.length,
@@ -1443,6 +1454,7 @@ export class CronScheduler implements SchedulerLifecycle {
       ...(this.catchUpSkipped > 0
         ? { catchUpSkipped: this.catchUpSkipped }
         : {}),
+      ...(this.tickDeferred > 0 ? { tickDeferred: this.tickDeferred } : {}),
       ...(this.deliveryStats ? { deliveryQueue: this.deliveryStats } : {}),
       nextWakeAt: this.timer.getNextWakeMs() ?? undefined,
       uptimeMs: this.startTime > 0 ? Date.now() - this.startTime : 0,

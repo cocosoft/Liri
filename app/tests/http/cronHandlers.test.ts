@@ -32,6 +32,8 @@ const cleanups: Array<() => Promise<void>> = [];
 
 const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
   getTaskOpsPort: async () => activePort,
+  getSession: async (id: string) =>
+    id === 'session-a' ? { id, status: 'active' } : undefined,
 } as never);
 
 afterEach(async () => {
@@ -54,6 +56,9 @@ const {
   handleCronLimits,
   handleCronJobHistory,
   handleDeleteEndedCron,
+  handleGetCron,
+  handlePauseCron,
+  handleResumeCron,
 } = await import('../../src/infrastructure/http/handlers/cron-handlers');
 
 function makeReq(
@@ -397,5 +402,59 @@ describe('cron handlers（统一 CronService 入口）', () => {
     expect(JSON.parse(res.body)).toEqual({ deleted: 1 });
     expect(await store.getJob(ended.id)).toBeUndefined();
     expect(await store.getJob(active.id)).toBeDefined();
+  });
+
+  test('GET /v1/cron/:id 返回目标会话状态与历史摘要', async () => {
+    const { service } = await setup();
+    const created = await service.create({
+      name: 'detail-job',
+      prompt: 'p',
+      expression: '0 9 * * *',
+      timezone: 'UTC',
+      target: { kind: 'session', sessionId: 'session-a' },
+    });
+    const res = makeRes();
+    await handleGetCron(
+      makeReq('GET', `/v1/cron/${created.id}`),
+      res.res,
+      created.id
+    );
+    expect(res.status).toBe(200);
+    const body = JSON.parse(res.body) as {
+      id: string;
+      targetSession?: { exists: boolean; archived: boolean };
+      historySummary?: { total: number; recent: unknown[] };
+    };
+    expect(body.id).toBe(created.id);
+    expect(body.targetSession).toEqual({ exists: true, archived: false });
+    expect(body.historySummary).toEqual({ total: 0, recent: [] });
+  });
+
+  test('POST /v1/cron/:id/pause 与 /resume 独立切换状态', async () => {
+    const { store, service } = await setup();
+    const created = await service.create({
+      name: 'pause-resume',
+      prompt: 'p',
+      expression: '0 9 * * *',
+      timezone: 'UTC',
+    });
+
+    const paused = makeRes();
+    await handlePauseCron(
+      makeReq('POST', `/v1/cron/${created.id}/pause`),
+      paused.res,
+      created.id
+    );
+    expect(paused.status).toBe(200);
+    expect((await store.getJob(created.id))?.state).toBe('paused');
+
+    const resumed = makeRes();
+    await handleResumeCron(
+      makeReq('POST', `/v1/cron/${created.id}/resume`),
+      resumed.res,
+      created.id
+    );
+    expect(resumed.status).toBe(200);
+    expect((await store.getJob(created.id))?.state).toBe('scheduled');
   });
 });

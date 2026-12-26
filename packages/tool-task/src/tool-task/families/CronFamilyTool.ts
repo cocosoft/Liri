@@ -144,6 +144,34 @@ export function createCronFamilyTool(): FamilyTool {
         enum: ['pause', 'resume'],
       },
       {
+        name: 'status',
+        type: 'string',
+        description:
+          'op=list：过滤 all | active | scheduled | paused | running | completed | failed',
+        required: false,
+        enum: [
+          'all',
+          'active',
+          'scheduled',
+          'paused',
+          'running',
+          'completed',
+          'failed',
+        ],
+      },
+      {
+        name: 'limit',
+        type: 'number',
+        description: 'op=list：每页数量 1-100（默认 50）',
+        required: false,
+      },
+      {
+        name: 'offset',
+        type: 'number',
+        description: 'op=list：分页偏移（默认 0）',
+        required: false,
+      },
+      {
         name: 'time',
         type: 'string',
         description: 'op=create/edit + daily/weekly/monthly：时间 HH:MM',

@@ -201,6 +201,43 @@ describe('Agent cron 工具（统一 CronService）', () => {
     expect((await readJobs()).some((j) => j.id === id)).toBe(false);
   });
 
+  test('cron_list 支持 status 过滤与 limit/offset 分页口径', async () => {
+    const created = await CronCreateTool.create().execute!(
+      {
+        name: 'list-filter-target',
+        prompt: 'p',
+        expression: '0 9 * * *',
+        timezone: 'UTC',
+      },
+      context
+    );
+    const id = (created.data as { id: string }).id;
+    const paused = await CronStopTool.create().execute!(
+      { id, action: 'pause' },
+      context
+    );
+    expect(paused.success).toBe(true);
+
+    const listed = await CronListTool.create().execute!(
+      { status: 'paused', limit: 1, offset: 0 },
+      context
+    );
+    expect(listed.success).toBe(true);
+    const data = listed.data as {
+      jobs: Array<{ id: string; state: string }>;
+      count: number;
+      total: number;
+      limit: number;
+      offset: number;
+    };
+    expect(data.limit).toBe(1);
+    expect(data.offset).toBe(0);
+    expect(data.count).toBe(1);
+    expect(data.total).toBeGreaterThanOrEqual(1);
+    expect(data.jobs[0]?.state).toBe('paused');
+    expect(data.jobs.some((j) => j.id === id)).toBe(true);
+  });
+
   test('cron_view / cron_edit：查看详情并按 expectedUpdatedAt 编辑，过期版本冲突', async () => {
     const created = await CronCreateTool.create().execute!(
       {

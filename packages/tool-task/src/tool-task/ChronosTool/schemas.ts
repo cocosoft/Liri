@@ -71,6 +71,12 @@ export const CronCreateOutputJsonSchema: Record<string, unknown> = {
     name: { type: 'string', description: '任务名称' },
     humanSchedule: { type: 'string', description: '人类可读的调度表达式' },
     nextRunAt: { type: 'string', description: '下次运行时间（ISO，可缺省）' },
+    updatedAt: {
+      type: 'number',
+      description: '乐观并发 revision（updatedAt）',
+    },
+    target: { type: 'object', description: '执行目标' },
+    schedule: { type: 'object', description: '调度结构' },
   },
   required: ['id', 'name', 'humanSchedule'],
 };
@@ -105,6 +111,8 @@ export const CronListOutputJsonSchema: Record<string, unknown> = {
           nextRunAt: { type: 'string', description: '下次运行时间（ISO）' },
           lastRunAt: { type: 'string', description: '上次运行时间（ISO）' },
           silent: { type: 'boolean', description: '是否静默执行' },
+          target: { type: 'object', description: '执行目标' },
+          updatedAt: { type: 'number', description: '乐观并发 revision' },
         },
         required: [
           'id',
@@ -117,7 +125,10 @@ export const CronListOutputJsonSchema: Record<string, unknown> = {
         ],
       },
     },
-    count: { type: 'number', description: '任务条数' },
+    count: { type: 'number', description: '本页返回条数' },
+    total: { type: 'number', description: '过滤后总条数' },
+    limit: { type: 'number', description: '分页 limit' },
+    offset: { type: 'number', description: '分页 offset' },
   },
   required: ['jobs', 'count'],
 };

@@ -3,10 +3,10 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**468** ｜ 后端路径：**578**
+> 客户端端点：**469** ｜ 后端路径：**580**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
-## 客户端端点（468）
+## 客户端端点（469）
 
 | key | 路径 |
 |---|---|
@@ -83,6 +83,7 @@
 | `cron.base` | `/v1/cron` |
 | `cron.byId` | `/v1/cron/:p` |
 | `cron.run` | `/v1/cron/:p/run` |
+| `cron.history` | `/v1/cron/%3Ap/history` |
 | `cron.runs` | `/v1/cron/runs` |
 | `cron.status` | `/v1/cron/status` |
 | `diagnostics.base` | `/v1/diagnostics` |
@@ -479,7 +480,7 @@
 | `workspace.teamMemberById` | `/v1/workspaces/:p/teams/undefined/members/undefined` |
 | `workspace.teamMemberRole` | `/v1/workspaces/:p/teams/undefined/members/undefined/role` |
 
-## 后端路由（578）
+## 后端路由（580）
 
 | 路径 | 方法 | 路由来源 |
 |---|---|---|
@@ -573,6 +574,8 @@
 | `/v1/cron` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
 | `/v1/cron/:p` | — | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
 | `/v1/cron/:p/history:p` | — | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
+| `/v1/cron/:p/pause` | — | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
+| `/v1/cron/:p/resume` | — | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
 | `/v1/cron/:p/run` | — | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
 | `/v1/cron/ended` | `DELETE` | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
 | `/v1/cron/limits` | `GET` | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
@@ -1007,7 +1010,7 @@
 | `/v1/voice/wake/stop` | `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
 | `/v1/voice/wakeword/:p/test` | `POST` | `app/src/infrastructure/http/handlers/routes/voice-routes.ts` |
 | `/v1/wechat/cli-status` | `GET` | `app/src/infrastructure/http/handlers/routes/channel-surface-routes.ts` |
-| `/v1/workflows/runs` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
+| `/v1/workflows/runs` | — | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/workflows/templates` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/workflows/templates/:p` | `DELETE`, `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/workflows/templates/:p/run` | — | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
@@ -1064,7 +1067,7 @@
 
 ## 对拍摘要
 
-- 仅后端有、客户端未匹配路径（125）：
+- 仅后端有、客户端未匹配路径（127）：
 - `/v1/agent-roles`
 - `/v1/agent-roles/:p`
 - `/v1/agents/catalog`
@@ -1087,6 +1090,8 @@
 - `/v1/checkpoints/:p`
 - `/v1/checkpoints/:p/rollback`
 - `/v1/cron/:p/history:p`
+- `/v1/cron/:p/pause`
+- `/v1/cron/:p/resume`
 - `/v1/diagnostics/resource-governor`
 - `/v1/diagnostics/startup-error`
 - `/v1/doc/capabilities`

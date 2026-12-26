@@ -507,4 +507,22 @@ describe("CenterPanel 渲染/缩放/错误处理", () => {
       });
     }
   });
+
+  it("Office 三件套工具栏显示编辑工具栏，非 Office 不显示", () => {
+    useOfficeStore.setState({
+      selectedFile: file("report.docx"),
+      previewState: "success",
+    });
+    render(<CenterPanel />);
+    expect(screen.getByTestId("office-edit-toolbar")).toBeTruthy();
+    expect(screen.getByTestId("office-edit-formatParagraph")).toBeTruthy();
+
+    act(() => {
+      useOfficeStore.setState({
+        selectedFile: file("note.txt"),
+        previewState: "success",
+      });
+    });
+    expect(screen.queryByTestId("office-edit-toolbar")).toBeNull();
+  });
 });

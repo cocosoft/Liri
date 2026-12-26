@@ -73,6 +73,46 @@ export const officeApi = {
       ...(version !== undefined ? { version } : {}),
     }),
 
+  /** 预览工具栏直连编辑（overwrite 当前文件，后端先写历史备份） */
+  editDoc: async (
+    target: string,
+    input: Record<string, unknown>,
+  ): Promise<{
+    ok: boolean;
+    filePath?: string;
+    output?: string;
+    error?: string;
+  }> => {
+    const res = await http.post<{
+      success?: boolean;
+      filePath?: string;
+      output?: string;
+      message?: string;
+      error?: { message?: string } | string;
+    }>(ENDPOINTS.doc.edit, { target, ...input });
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: res.error?.message ?? "编辑失败",
+      };
+    }
+    if (!res.data || res.data.success === false) {
+      const rawError = res.data?.error;
+      return {
+        ok: false,
+        error:
+          (typeof rawError === "string" ? rawError : rawError?.message) ??
+          res.data?.message ??
+          "编辑失败",
+      };
+    }
+    return {
+      ok: true,
+      filePath: res.data.filePath,
+      output: res.data.output ?? "",
+    };
+  },
+
   /**
    * 查询文件的多级历史版本列表（阶段 2 边界补齐）
    * 返回条目按时间倒序，`version` 可直接传给 undoDoc。

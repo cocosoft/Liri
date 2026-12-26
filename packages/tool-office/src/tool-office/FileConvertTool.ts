@@ -14,6 +14,7 @@ import type {
 } from '@openliri/infra/utils/toolContract';
 import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
 import { GLOBAL_OUTPUT_RECEIPT_NOTE } from './officeFileNaming';
+import { PDF_OFFICE_FIDELITY_NOTE, convertPdfToOffice } from './pdfToOffice';
 import { readFileAsMarkdown } from './officeContentSource';
 import {
   generateOfficeDocument,
@@ -132,7 +133,7 @@ export class FileConvertTool extends BaseTool {
       'md 模式：Markdown 正文（超长时已截断，可用 offset/limit 续取）；docx/pdf/xlsx 模式：转换/重算回执；失败：错误说明',
   };
   override readonly description =
-    'Convert file to Markdown format, or convert locally to .docx/.pdf, or recalculate .xlsx formulas (no LLM involved). ' +
+    'Convert file to Markdown format, convert locally to .docx/.pdf/.pptx, convert PDF to Office (.docx/.xlsx/.pptx), or recalculate .xlsx formulas (no LLM involved). ' +
     'For local file conversion requests (e.g. html/md → Word, Office → PDF, xlsx formula recalculation), prefer this over doc_generate ' +
     'to avoid reciting long content through the model.' +
     '注意：产物落在全局输出目录（~/.pyapp/output/），不属于任何项目、不会登记到「成果」面板；' +
@@ -156,9 +157,9 @@ export class FileConvertTool extends BaseTool {
     {
       name: 'target_format',
       type: 'string',
-      enum: ['md', 'docx', 'pdf', 'xlsx'],
+      enum: ['md', 'docx', 'pdf', 'xlsx', 'pptx'],
       description:
-        'Target format: md (default, returns Markdown text); docx (converts locally to .docx file in output dir, no model tokens); pdf (Office docx/xlsx/pptx and legacy doc/xls/ppt/odt/ods/odp → PDF via LibreOffice Kit (preferred) or local LibreOffice, and Markdown/html/txt → rendered PDF with tables/flowcharts/formulas/code, saved to output dir); xlsx (.xlsx/.xls/.ods input: recalculate formulas via LibreOffice Kit (preferred) or local LibreOffice and save .xlsx to output dir)',
+        'Target format: md (default, returns Markdown text); docx (converts locally to .docx file in output dir, no model tokens; PDF input reconstructs paragraphs/tables from the PDF text layer); pdf (Office docx/xlsx/pptx and legacy doc/xls/ppt/odt/ods/odp → PDF via LibreOffice Kit (preferred) or local LibreOffice, and Markdown/html/txt → rendered PDF with tables/flowcharts/formulas/code, saved to output dir); xlsx (.xlsx/.xls/.ods input: recalculate formulas via LibreOffice Kit (preferred) or local LibreOffice and save .xlsx to output dir; PDF input: extract each page into a worksheet with tables preserved as real cells); pptx (converts locally to .pptx; PDF input creates slides from PDF pages/tables)',
       required: false,
       default: 'md',
     },
@@ -179,7 +180,7 @@ export class FileConvertTool extends BaseTool {
   ];
   override readonly aliases = ['convert', 'md'];
   override readonly searchHint =
-    'Convert a file to Markdown/docx/pdf or recalculate xlsx formulas';
+    'Convert a file to Markdown/docx/pdf/pptx, convert PDF to Office, or recalculate xlsx formulas';
 
   override async execute(
     input: Record<string, unknown>,
@@ -212,13 +213,13 @@ export class FileConvertTool extends BaseTool {
       }
 
       const targetFormat = (input.target_format as string) || 'md';
+      const ext = path.extname(filePath).toLowerCase();
 
       // Office → PDF 导出（不经过 Markdown 重排，保留原版式）
       if (targetFormat === 'pdf') {
         const { exportOfficeToPdf } =
           await import('@openliri/infra/media/doc/officeExportService');
         // Markdown 源文件：先按富 Markdown 生成 docx（表格/流程图/公式/代码），再导出 PDF
-        const ext = path.extname(filePath).toLowerCase();
         if (['.md', '.markdown', '.txt', '.html', '.htm'].includes(ext)) {
           const markdown = await readFileAsMarkdown(filePath);
           const tempDir = fs.mkdtempSync(
@@ -300,8 +301,11 @@ export class FileConvertTool extends BaseTool {
         });
       }
 
-      // xlsx 公式重算（仅 .xlsx 输入；公式/缓存校验通过才落盘）
+      // PDF → 可编辑工作簿：每页一个工作表，表格按真实单元格重建
       if (targetFormat === 'xlsx') {
+        if (ext === '.pdf') {
+          return await this.convertPdfInput(filePath, 'xlsx', onProgress);
+        }
         const { recalculateXlsxFormulas } =
           await import('@openliri/infra/media/doc/officeExportService');
         const recalculated = await recalculateXlsxFormulas(filePath);
@@ -335,12 +339,22 @@ export class FileConvertTool extends BaseTool {
         });
       }
 
+      // PDF → docx：按 PDF 文本层结构（段落/表格/页序）重建，避免表格退化成纯文本行
+      if (targetFormat === 'docx' && ext === '.pdf') {
+        return await this.convertPdfInput(filePath, 'docx', onProgress);
+      }
+      // pptx：PDF 走结构化分页；其他来源沿用 Markdown → 幻灯片
+      if (targetFormat === 'pptx') {
+        if (ext === '.pdf') {
+          return await this.convertPdfInput(filePath, 'pptx', onProgress);
+        }
+        return await this.convertMarkdownToPptx(filePath, onProgress);
+      }
+
       // 统一入口：文档格式走 infra 文档读取服务（与 doc_inspect / file_read 同源）；
       // 非文档格式（epub/zip 等）继续走 ConverterEngine。
       const result = { markdown: await readFileAsMarkdown(filePath) };
 
-      // docx 本地直转：需要完整内容（不截断），复用 DocGenerateTool 的统一生成入口
-      //（officecli 优先 + 空壳校验 + 失败回退原生；与 doc_generate 同一条路径）。
       if (targetFormat === 'docx') {
         const fullMarkdown = result.markdown;
         const outputDir = (
@@ -462,19 +476,101 @@ export class FileConvertTool extends BaseTool {
     }
   }
 
+  private async convertPdfInput(
+    filePath: string,
+    target: 'docx' | 'xlsx' | 'pptx',
+    onProgress?: ToolCallProgress<any>
+  ): Promise<ToolResult<unknown>> {
+    const converted = await convertPdfToOffice(filePath, target);
+    if (onProgress) {
+      onProgress({
+        toolUseID: 'file-convert-tool',
+        data: {
+          type: 'file_convert',
+          filePath,
+          targetFormat: target,
+          outputPath: converted.filePath,
+          isRunning: false,
+          isComplete: true,
+        },
+      });
+    }
+    const outMsg =
+      `转换完成: ${filePath} → ${converted.filePath}` +
+      `（${converted.pageCount} 页，${converted.tableCount} 个表格，${(converted.size / 1024).toFixed(1)} KB；${PDF_OFFICE_FIDELITY_NOTE}）` +
+      `\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`;
+    logger.info(`FileConvertTool: PDF → ${target} 成功`, {
+      filePath,
+      outputPath: converted.filePath,
+      pageCount: converted.pageCount,
+      tableCount: converted.tableCount,
+      size: converted.size,
+    });
+    return createToolResult(outMsg, {
+      success: true,
+      output: outMsg,
+      newMessages: [{ role: 'system', content: outMsg }],
+    });
+  }
+
+  private async convertMarkdownToPptx(
+    filePath: string,
+    onProgress?: ToolCallProgress<any>
+  ): Promise<ToolResult<unknown>> {
+    const fullMarkdown = await readFileAsMarkdown(filePath);
+    const outputDir = (
+      await import('@openliri/infra/environment')
+    ).resolveOutputDir();
+    const baseName = path.basename(filePath, path.extname(filePath));
+    const cliAvailable = await isOfficeCLIAvailable();
+    const language = resolveLanguage(undefined, fullMarkdown);
+    const { result: gen } = await generateOfficeDocument(
+      baseName,
+      fullMarkdown,
+      'pptx',
+      outputDir,
+      cliAvailable,
+      { language }
+    );
+    if (onProgress) {
+      onProgress({
+        toolUseID: 'file-convert-tool',
+        data: {
+          type: 'file_convert',
+          filePath,
+          targetFormat: 'pptx',
+          outputPath: gen.filePath,
+          isRunning: false,
+          isComplete: true,
+        },
+      });
+    }
+    const outMsg = `转换完成: ${filePath} → ${gen.filePath}\n\n${GLOBAL_OUTPUT_RECEIPT_NOTE}`;
+    logger.info('FileConvertTool: 本地转换 pptx 成功', {
+      filePath,
+      outputPath: gen.filePath,
+      size: fs.statSync(gen.filePath).size,
+    });
+    return createToolResult(outMsg, {
+      success: true,
+      output: outMsg,
+      newMessages: [{ role: 'system', content: outMsg }],
+    });
+  }
+
   /**
    * 混合工具风险分档（2026-12-21，真机审批问题）：此前 `TOOL_EFFECTS.file_convert` 为 `none`
    * 而 `isReadOnly({target_format:'pdf'}) === false` ⇒ 派生为 `undeclared` ⇒ 每次导出 PDF
-   * 都弹审批卡。现按目标格式显式声明：md 只读；docx/pdf/xlsx 写全局输出目录（本地写）。
+   * 都弹审批卡。现按目标格式显式声明：md 只读；docx/pdf/xlsx/pptx 写全局输出目录（本地写）。
    */
   override riskClassFor(input: Record<string, unknown>): 'read' | 'write' {
     const target = (input?.target_format as string) || 'md';
-    return ['docx', 'pdf', 'xlsx'].includes(target) ? 'write' : 'read';
+    return ['docx', 'pdf', 'xlsx', 'pptx'].includes(target) ? 'write' : 'read';
   }
 
   override isReadOnly(input?: Record<string, unknown>): boolean {
-    // md 模式只读返回文本；docx/pdf/xlsx 模式写入 output 目录（AI 产出区），按非只读标记
-    return !['docx', 'pdf', 'xlsx'].includes(
+    // md 模式只读返回文本；docx/pdf/xlsx/pptx 模式写入 output 目录（AI 产出区），按非只读标记
+    return !['docx', 'pdf', 'xlsx', 'pptx'].includes(
       (input?.target_format as string) || 'md'
     );
   }

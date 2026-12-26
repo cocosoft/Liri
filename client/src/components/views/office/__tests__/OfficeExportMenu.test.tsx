@@ -8,15 +8,21 @@ vi.mock("../officeDownload", () => ({
   exportOfficeDoc: exportMock,
   printOfficeDoc: printMock,
   getOfficeExportFormats: (name: string) =>
-    name.endsWith(".docx") ? ["pdf", "png", "docx", "txt"] : [],
+    name.endsWith(".docx")
+      ? ["pdf", "png", "docx", "txt"]
+      : name.endsWith(".xlsx")
+        ? ["pdf", "png", "xlsx", "csv"]
+        : [],
 }));
 
+import { useOfficeStore } from "../../../../stores/officeStore";
 import { OfficeExportMenu } from "../OfficeExportMenu";
 
 describe("OfficeExportMenu 打印/导出按钮组", () => {
   beforeEach(() => {
     exportMock.mockReset();
     printMock.mockReset();
+    useOfficeStore.setState({ previewAnchor: null });
   });
 
   afterEach(() => {
@@ -61,6 +67,63 @@ describe("OfficeExportMenu 打印/导出按钮组", () => {
       }),
     );
     expect(screen.queryByTestId("office-print-menu")).toBeNull();
+  });
+
+  it("CSV 导出前弹出工作表选项并预填当前工作表", async () => {
+    exportMock.mockResolvedValue({ ok: true });
+    useOfficeStore.setState({
+      previewAnchor: { kind: "xlsx", sheetIndex: 1, sheetName: "汇总" },
+    });
+    render(<OfficeExportMenu fileName="report.xlsx" />);
+    fireEvent.click(screen.getByTestId("office-export-btn"));
+    fireEvent.click(screen.getByTestId("office-export-csv"));
+    expect(screen.getByTestId("office-export-options")).toBeTruthy();
+    const sheetInput = screen.getByTestId(
+      "office-export-sheet-input",
+    ) as HTMLInputElement;
+    expect(sheetInput.value).toBe("汇总");
+    fireEvent.click(screen.getByTestId("office-export-confirm"));
+    await waitFor(() =>
+      expect(exportMock).toHaveBeenCalledWith("report.xlsx", "csv", {
+        sheet: "汇总",
+      }),
+    );
+    expect(screen.queryByTestId("office-export-options")).toBeNull();
+  });
+
+  it("PNG 导出支持页码/工作表/区域选项；非法页码不发请求", async () => {
+    exportMock.mockResolvedValue({ ok: true });
+    const onError = vi.fn();
+    render(<OfficeExportMenu fileName="report.xlsx" onError={onError} />);
+    fireEvent.click(screen.getByTestId("office-export-btn"));
+    fireEvent.click(screen.getByTestId("office-export-png"));
+    fireEvent.change(screen.getByTestId("office-export-page-input"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(screen.getByTestId("office-export-sheet-input"), {
+      target: { value: " 数据 " },
+    });
+    fireEvent.change(screen.getByTestId("office-export-range-input"), {
+      target: { value: "A1:B2" },
+    });
+    fireEvent.click(screen.getByTestId("office-export-confirm"));
+    await waitFor(() =>
+      expect(exportMock).toHaveBeenCalledWith("report.xlsx", "png", {
+        page: 2,
+        sheet: "数据",
+        range: "A1:B2",
+      }),
+    );
+
+    exportMock.mockClear();
+    fireEvent.click(screen.getByTestId("office-export-btn"));
+    fireEvent.click(screen.getByTestId("office-export-png"));
+    fireEvent.change(screen.getByTestId("office-export-page-input"), {
+      target: { value: "0" },
+    });
+    fireEvent.click(screen.getByTestId("office-export-confirm"));
+    expect(onError).toHaveBeenCalledWith("请输入有效的正整数页码");
+    expect(exportMock).not.toHaveBeenCalled();
   });
 
   it("不支持的扩展名不渲染按钮", () => {

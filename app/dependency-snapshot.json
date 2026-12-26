@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "generatedAt": "2026-09-19T22:36:36.295Z",
+  "generatedAt": "2026-12-26T04:40:14.408Z",
   "description": "Liri 模块依赖关系基准快照 — 记录批准的基础架构",
   "modules": {
     "core": {
@@ -721,24 +721,13 @@
         "monitoring"
       ]
     },
-    "flows": {
-      "id": "flows",
-      "name": "flows",
-      "category": "other",
-      "version": "1.0.0",
-      "dependencies": [
-        "core"
-      ],
-      "optionalDependencies": []
-    },
     "workflow": {
       "id": "workflow",
       "name": "workflow",
       "category": "other",
       "version": "1.0.0",
       "dependencies": [
-        "core",
-        "tasks"
+        "core"
       ],
       "optionalDependencies": [
         "monitoring"
@@ -862,18 +851,6 @@
       ],
       "optionalDependencies": [
         "monitoring"
-      ]
-    },
-    "wizard": {
-      "id": "wizard",
-      "name": "wizard",
-      "category": "other",
-      "version": "1.0.0",
-      "dependencies": [
-        "core"
-      ],
-      "optionalDependencies": [
-        "error"
       ]
     },
     "logger": {
@@ -1017,7 +994,7 @@
     "daemon",
     "credentials",
     "enterprise",
-    "flows",
+    "workflow",
     "media",
     "vim",
     "featureflags",
@@ -1035,9 +1012,8 @@
     "diagnostics",
     "extensions",
     "insights",
-    "wizard",
     "mail",
     "calendar"
   ],
-  "fingerprint": "2724c4b93a0d89c3"
+  "fingerprint": "a282733d1cf297cd"
 }

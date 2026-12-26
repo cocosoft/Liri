@@ -114,7 +114,6 @@ describe('A6-4-4 分批清单', () => {
       'keybindings',
       'acp',
       'vim',
-      'flows',
       'auto-reply',
       'extensions',
       'insights',
@@ -160,9 +159,9 @@ describe('A6-4-4 分批清单', () => {
       'media',
       'enterprise',
     ]);
-    expect(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS.length).toBe(60);
+    expect(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS.length).toBe(59);
     expect(new Set(BUILTIN_MODULE_PLUGIN_HOST_SWITCHED_MODULE_IDS).size).toBe(
-      60
+      59
     );
 
     const noHookBatchIds = [

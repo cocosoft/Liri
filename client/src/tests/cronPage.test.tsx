@@ -86,6 +86,7 @@ vi.mock("../services/httpClient", () => ({
 }));
 
 import CronPage from "../components/views/CronPage";
+import { useConfigStore } from "../stores/configStore";
 
 function task(id: string, name: string, status: string) {
   return {
@@ -327,7 +328,7 @@ describe("CronPage 冒烟", () => {
     );
   });
 
-  it("展示规则时区与本机时区标识", () => {
+  it("展示任务时区与应用时区标识", () => {
     storeState.tasks = [
       {
         ...task("a", "alpha", "idle"),
@@ -337,9 +338,30 @@ describe("CronPage 冒烟", () => {
     ];
     render(<CronPage />);
     expect(screen.getAllByText(/Asia\/Shanghai/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/cron\.browserTimezone/).length).toBeGreaterThan(
-      0,
-    );
+    expect(screen.getAllByText(/cron\.appTimezone/).length).toBeGreaterThan(0);
+  });
+
+  it("定时任务时区跟随应用设置，不提供任务级时区输入", async () => {
+    const prev = useConfigStore.getState().config;
+    useConfigStore.setState({
+      config: { ...prev, timezone: "America/New_York" },
+    });
+    try {
+      render(<CronPage />);
+      expect(screen.getAllByText(/cron\.appTimezone/).length).toBeGreaterThan(
+        0,
+      );
+      expect(screen.getAllByText(/America\/New_York/).length).toBeGreaterThan(
+        0,
+      );
+      fireEvent.click(screen.getByText("cron.quickTemplate30min"));
+      expect(
+        await screen.findByText("cron.timezoneFollowsApp"),
+      ).toBeInTheDocument();
+      expect(screen.queryByPlaceholderText("Asia/Shanghai")).toBeNull();
+    } finally {
+      useConfigStore.setState({ config: prev });
+    }
   });
 
   it("生命周期筛选：ended 只显示已结束任务", () => {

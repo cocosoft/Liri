@@ -6,6 +6,7 @@
  * ② 初值 / 重置必须**单一真源**（拆分前 `CronPage` 里有两处相同字面量）。
  */
 import type { ScheduleMode } from "../../../types";
+import { DEFAULT_TIMEZONE } from "../../../constants/locale";
 
 /** 新建/编辑任务表单（与 `cronService.create/update` 的入参字段对齐） */
 export interface CronFormState {
@@ -38,46 +39,8 @@ export interface CronFormState {
   targetWorkspacePath: string;
 }
 
-const RECENT_TIMEZONES_KEY = "liri.cron.recentTimezones";
-
-export function getRecentCronTimezones(): string[] {
-  try {
-    if (typeof localStorage === "undefined") return [];
-    const raw = localStorage.getItem(RECENT_TIMEZONES_KEY);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed
-          .filter((zone): zone is string => typeof zone === "string")
-          .slice(0, 5)
-      : [];
-  } catch {
-    // @ignore-catch — 本地存储不可用或数据损坏时视为无最近时区
-    return [];
-  }
-}
-
-export function rememberCronTimezone(timezone: string): void {
-  const value = timezone.trim();
-  if (!value) return;
-  try {
-    if (typeof localStorage === "undefined") return;
-    const next = [
-      value,
-      ...getRecentCronTimezones().filter((zone) => zone !== value),
-    ].slice(0, 5);
-    localStorage.setItem(RECENT_TIMEZONES_KEY, JSON.stringify(next));
-  } catch {
-    // @ignore-catch — 隐私模式/配额满时忽略最近时区记录
-  }
-}
-
 /** 空白表单（初始值与取消后重置共用） */
 export function createEmptyCronForm(): CronFormState {
-  const systemTz =
-    typeof Intl !== "undefined"
-      ? Intl.DateTimeFormat().resolvedOptions().timeZone
-      : "";
   return {
     name: "",
     expression: "",
@@ -96,7 +59,7 @@ export function createEmptyCronForm(): CronFormState {
     deliverTo: "",
     agentId: "",
     model: "",
-    timezone: systemTz,
+    timezone: DEFAULT_TIMEZONE,
     time: "09:00",
     weekdays: "1,2,3,4,5",
     dayOfMonth: "1",

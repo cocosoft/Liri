@@ -11,6 +11,7 @@ import {
   localDateTimeToUtcMs,
   parseSchedule,
 } from '@openliri/infra/utils/cron';
+import { DEFAULT_TIMEZONE } from '@openliri/infra/constants';
 import { computeNextRruleRun, parseRRule } from './rrule';
 import { notifyCronChange, type CronChangeAction } from './changeNotifier';
 import {
@@ -179,6 +180,33 @@ function normalizeTimeZone(raw: string | undefined): string | undefined {
     throw new CronValidationError(`无效时区: ${tz}`);
   }
   return tz;
+}
+
+/**
+ * 定时任务时区跟随 Liri 应用级设置 `config.timezone`（缺省 DEFAULT_TIMEZONE），
+ * 不再依赖宿主进程时区或任务级单独设置。
+ */
+function resolveApplicationTimezone(): string {
+  let configured: unknown;
+  try {
+    // 惰性 require：避免 @openliri/infra/config barrel 在模块加载期形成 tasks 循环依赖
+    const { configManager } =
+      require('@openliri/infra/config') as typeof import('@openliri/infra/config');
+    configured = configManager.getConfigValue('timezone');
+  } catch {
+    // @ignore-catch — config 未启用/加载失败时回退默认时区
+    return DEFAULT_TIMEZONE;
+  }
+  if (typeof configured === 'string' && configured.trim()) {
+    const tz = configured.trim();
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: tz });
+      return tz;
+    } catch {
+      // @ignore-catch — 应用时区配置非法时回退默认时区
+    }
+  }
+  return DEFAULT_TIMEZONE;
 }
 
 function requireCronExpression(expr: string, nowMs: number, tz: string): void {
@@ -445,7 +473,7 @@ export function normalizeCronSchedule(
   nowMs: number = Date.now()
 ): { schedule: CronSchedule; nextRunAt: string } {
   const requestedTz = normalizeTimeZone(input.timezone ?? input.schedule?.tz);
-  const tz = requestedTz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const tz = requestedTz ?? resolveApplicationTimezone();
   const mode = input.scheduleMode?.trim().toLowerCase();
   const expression =
     input.expression?.trim() ||

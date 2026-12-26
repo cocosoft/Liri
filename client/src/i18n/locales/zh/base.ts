@@ -644,6 +644,7 @@ const zhBase = {
     /** §4.3-8：搜索命中位置的标记（命中消息正文，而非标题） */
     contentMatch: "正文",
     filterHistory: "历史记录",
+    filterSidechat: "侧会话",
     filterPinned: "已固定",
     /** 2026-12-07（P2-1）：新增筛选 chip */
     filterRunning: "运行中",

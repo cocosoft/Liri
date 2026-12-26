@@ -682,6 +682,7 @@ const enBase = {
     /** §4.3-8: badge for search hits located in message body (not title) */
     contentMatch: "Body",
     filterHistory: "History",
+    filterSidechat: "Side chats",
     filterPinned: "Pinned",
     /** 2026-12-07 (P2-1): additional filter chips */
     filterRunning: "Running",

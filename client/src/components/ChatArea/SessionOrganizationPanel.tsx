@@ -591,19 +591,33 @@ export default function SessionOrganizationPanel({
         {lineage ? (
           <div className="space-y-1 text-gray-500 dark:text-gray-400">
             {lineage.parentSessionId && (
-              <div>
-                父会话：
-                {lineage.parentSessionId}
+              <button
+                type="button"
+                onClick={() =>
+                  void useSessionStore
+                    .getState()
+                    .switchSession(lineage.parentSessionId as string)
+                }
+                className="block w-full text-left truncate hover:text-blue-600 dark:hover:text-blue-300"
+              >
+                父会话：{lineage.parentSessionId}
                 {lineage.seedLength !== undefined
                   ? `（继承 ${lineage.seedLength} 事件）`
                   : ""}
-              </div>
+              </button>
             )}
             <div>祖先 {lineage.ancestors.length} 个 / 子会话 {lineage.children.length} 个</div>
             {lineage.ancestors.map((item) => (
-              <div key={`a-${item.id}`} className="truncate">
+              <button
+                key={`a-${item.id}`}
+                type="button"
+                onClick={() =>
+                  void useSessionStore.getState().switchSession(item.id)
+                }
+                className="block w-full text-left truncate hover:text-blue-600 dark:hover:text-blue-300"
+              >
                 ↑ {item.title || item.id}
-              </div>
+              </button>
             ))}
             {lineage.children.map((item) => (
               <button

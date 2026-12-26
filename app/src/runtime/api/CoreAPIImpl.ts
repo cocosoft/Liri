@@ -70,6 +70,10 @@ import { LlmChatOps } from './llmChatOps';
 // S2（2026-11-19）：流式对话（chatStream + 私有助手）**纯搬迁**至 chatStreamOps.ts → 薄转发
 import { ChatStreamOps } from './chatStreamOps';
 import type { CoreAPI } from './CoreAPI';
+import {
+  setCronChangeListener,
+  type CronChangeNotice,
+} from '@openliri/tasks/cron/changeNotifier';
 import type {
   ChatRequest,
   ChatResponse,
@@ -415,6 +419,38 @@ export class CoreAPIImpl implements CoreAPI {
       configManager.env('DEEPSEEK_MODEL') ??
       configManager.env('AI_MODEL') ??
       '';
+    setCronChangeListener((notice) => this.handleCronChangeNotice(notice));
+  }
+
+  /** Task 3-3：CronService 变更广播 → 关联会话 schedule 通知（不开启轮次） */
+  private async handleCronChangeNotice(
+    notice: CronChangeNotice
+  ): Promise<void> {
+    const actionLabel: Record<CronChangeNotice['action'], string> = {
+      update: '更新',
+      pause: '暂停',
+      resume: '恢复',
+      delete: '删除',
+    };
+    const safeName = notice.name
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .trim()
+      .slice(0, 80);
+    const message = `[定时任务] 任务已${actionLabel[notice.action]}：${safeName} (${notice.jobId})`;
+    const sessionIds = new Set<string>();
+    if (notice.targetKind === 'session' && notice.targetSessionId) {
+      sessionIds.add(notice.targetSessionId);
+    }
+    if (notice.sessionKey) sessionIds.add(notice.sessionKey);
+    if (sessionIds.size === 0) return;
+    const now = Date.now();
+    let index = 0;
+    for (const sessionId of sessionIds) {
+      await this.appendScheduleNotice(sessionId, {
+        message,
+        inputId: `schedule_notice_${notice.jobId}_${now}_${index++}`,
+      });
+    }
   }
 
   /**

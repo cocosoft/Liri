@@ -247,12 +247,8 @@ export class SemanticStore {
     await fs.mkdir(this.indexDir, { recursive: true });
     const dataPath = path.join(this.indexDir, DATA_FILE);
     const tmpPath = `${dataPath}.tmp`;
-    const lines = snapshot.map((e) => serializeEntry(e));
-    await fs.writeFile(
-      tmpPath,
-      lines.length > 0 ? lines.join('\n') + '\n' : '',
-      'utf8'
-    );
+    // 2026-12-27（Phase 36）：流式写回，避免 36k 条目一次性 map/join 成 769MB 字符串峰值
+    await writeIndexEntriesStreaming(tmpPath, snapshot);
     await fs.rename(tmpPath, dataPath);
 
     if (snapshot.length > 0 && this.dim > 0) {
@@ -290,6 +286,31 @@ function serializeEntry(entry: IndexEntry): string {
   if (entry.section !== undefined) obj.section = entry.section;
   if (entry.tableId !== undefined) obj.tableId = entry.tableId;
   return JSON.stringify(obj);
+}
+
+/**
+ * 流式写入 JSONL 索引条目（分块写入，避免拼接整份大字符串）。
+ */
+export async function writeIndexEntriesStreaming(
+  dataPath: string,
+  entries: readonly IndexEntry[]
+): Promise<void> {
+  const handle = await fs.open(dataPath, 'w');
+  try {
+    let buffer = '';
+    for (const entry of entries) {
+      buffer += serializeEntry(entry) + '\n';
+      if (buffer.length >= 1024 * 1024) {
+        await handle.write(buffer, null, 'utf8');
+        buffer = '';
+      }
+    }
+    if (buffer.length > 0) {
+      await handle.write(buffer, null, 'utf8');
+    }
+  } finally {
+    await handle.close();
+  }
 }
 
 /**

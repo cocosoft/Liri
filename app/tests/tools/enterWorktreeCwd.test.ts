@@ -62,12 +62,16 @@ describe('EnterWorktreeTool — 切换会话工作目录', () => {
     const data = result.data as {
       success: boolean;
       worktree_path?: string;
+      base_commit?: string;
+      repository_root?: string;
       message?: string;
     };
 
     expect(data.success).toBe(true);
     expect(data.worktree_path).toBeDefined();
     expect(switchedTo).toBe(data.worktree_path);
+    expect(data.base_commit).toMatch(/^[0-9a-f]{7,40}$/);
+    expect(data.repository_root).toBeTruthy();
   });
 
   it('创建成功但切换失败 ⇒ 返回失败（保留 worktree_path 供用户定位）', async () => {

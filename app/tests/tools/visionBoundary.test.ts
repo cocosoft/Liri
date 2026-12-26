@@ -680,9 +680,12 @@ describe('视觉能力域边界（R49）', () => {
     expect(group).toContain('resultImages');
     expect(group).toContain('chat.resultImages');
     expect(group).toContain('readFileToPreview(image.path)');
-    expect(read('packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts')).toContain(
-      'images are returned as image blocks'
+    const fileRead = read(
+      'packages/tool-workspace/src/tool-workspace/FileReadTool/FileReadTool.ts'
     );
+    expect(fileRead).toContain('images are returned as image blocks');
+    expect(fileRead).toContain("'read_image'");
+    expect(fileRead).toContain("'view_image'");
     expect(read('app/src/context/promptSections/builtinSections.ts')).toContain(
       '查看本地图片用'
     );

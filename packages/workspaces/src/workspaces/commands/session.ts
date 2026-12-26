@@ -47,6 +47,10 @@ import {
   parseGitignoreFile,
 } from '@openliri/infra/utils/git/GitignoreParser';
 import { applyWorktreeToProject } from '../apply/WorkspaceApply';
+import {
+  isWorktreeEnvironmentTrusted,
+  runWorktreeEnvironmentPhase,
+} from '../WorktreeEnvironment';
 const logger = getLogger('Workspace');
 
 /**
@@ -383,6 +387,32 @@ export async function exitWorktree(
       normPath(worktreePath) === normPath(cwd) && chdirTarget
         ? chdirTarget
         : cwd;
+
+    // Phase 1.4：移除前执行 cleanup（仅受信工作区运行；配置非法/执行失败则中止移除，保留工作树）
+    const envRoot = resolve(mainRepoPath || chdirTarget || cwd);
+    const cleanup = await runWorktreeEnvironmentPhase({
+      workspaceRoot: envRoot,
+      worktreePath,
+      phase: 'cleanup',
+      trusted: await isWorktreeEnvironmentTrusted(envRoot),
+    });
+    if ((cleanup.ran && !cleanup.ok) || cleanup.reason === 'invalid_config') {
+      const detail =
+        cleanup.timedOut
+          ? 'cleanup 超时'
+          : cleanup.error ?? cleanup.stderr?.slice(0, 500) ?? 'cleanup 失败';
+      logger.warn('exitWorktree 中止移除：cleanup 失败/配置非法，保留工作树', {
+        slug,
+        worktreePath,
+        reason: cleanup.reason,
+      });
+      return {
+        success: false,
+        type: 'error',
+        error: `Worktree "${slug}" cleanup 失败，已保留工作树：${detail}`,
+        message: `Worktree "${slug}" cleanup 阶段未通过，已保留工作树与改动：${detail}`,
+      };
+    }
 
     // G4（2026-08-31）：移除前检查未提交改动——防止 --force 静默丢弃数据。
     // 2026-12-08：仅在**非强制**档拦截；`remove=true` 是显式高危意图，允许强删。

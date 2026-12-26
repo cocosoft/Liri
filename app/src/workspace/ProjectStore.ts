@@ -17,8 +17,15 @@ import {
   unlinkSync,
   rmSync,
   renameSync,
+  realpathSync,
 } from 'fs';
-import { isAbsolute, join } from 'path';
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  resolve as resolvePath,
+} from 'path';
 import type {
   Project,
   ProjectBoard,
@@ -47,6 +54,42 @@ const logger = getLogger('workspace:ProjectStore');
 
 /** 项目存储子目录 */
 const PROJECTS_DIR = 'projects';
+
+/**
+ * 工作区路径规范化（Phase 0.A，2026-12-26）：
+ * - 已存在目录 ⇒ realpath（解析尾斜杠、`..`、符号链接/目录联接与平台规范写法）；
+ * - 尚不存在（delaySandbox/迁移）⇒ 取最近存在祖先的 realpath 后拼回缺失尾段；
+ * - 比较键在 Windows 大小写不敏感，其余平台逐字比较。
+ */
+function canonicalizeWorkspacePath(input: string): string {
+  const absolute = resolvePath(input);
+  try {
+    return realpathSync.native(absolute);
+  } catch {
+    // @ignore-catch — 目标尚不存在（ENOENT）时回退向上规范化最近已存在祖先
+    const tail: string[] = [];
+    let current = absolute;
+    while (true) {
+      const parent = dirname(current);
+      if (parent === current) return absolute;
+      tail.unshift(basename(current));
+      current = parent;
+      try {
+        return join(realpathSync.native(current), ...tail);
+      } catch {
+        // @ignore-catch — 继续向上查找最近已存在祖先（路径可能整段尚未创建）
+      }
+    }
+  }
+}
+
+/** 工作区路径唯一性比较键 */
+function workspacePathKey(input: string): string {
+  const absolute = resolvePath(input);
+  const normalized =
+    absolute.length > 1 ? absolute.replace(/[\\/]+$/, '') : absolute;
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
 
 /** 工作项状态到看板列标题的映射 */
 const STATUS_LABELS: Record<WorkItemStatus, string> = {
@@ -398,6 +441,23 @@ export class ProjectStore {
         mkdirSync(sandboxPath, { recursive: true });
       }
 
+      // Phase 0.A：规范路径 + 唯一性（同一目录/符号链接/大小写变体不产生重复工作区）
+      const canonicalSandboxPath = canonicalizeWorkspacePath(sandboxPath);
+      const canonicalKey = workspacePathKey(canonicalSandboxPath);
+      const existing = this.list().find(
+        (p) => p.sandboxPath && workspacePathKey(p.sandboxPath) === canonicalKey
+      );
+      if (existing) {
+        logger.info('工作区目录已存在，复用既有项目', {
+          projectId: existing.id,
+          requestedName: params.name,
+          sandboxPath: canonicalSandboxPath,
+        });
+        span?.setAttribute('projectId', existing.id);
+        span?.setStatus({ code: SpanStatusCode.OK });
+        return existing;
+      }
+
       const project: Project = {
         id,
         workspaceId: params.workspaceId,
@@ -409,7 +469,7 @@ export class ProjectStore {
         pdcaIds: [],
         template: params.template,
         tags: params.tags || [],
-        sandboxPath,
+        sandboxPath: canonicalSandboxPath,
         // 多租户 P3：归属取创建请求的身份（本地身份 ⇒ undefined ⇒ 字段不落盘，零变更）
         ownerKey: currentOwnerKey(),
         createdAt: now,
@@ -426,7 +486,7 @@ export class ProjectStore {
       globalEventBus.publish('project:created', {
         projectId: project.id,
         name: project.name,
-        path: sandboxPath,
+        path: canonicalSandboxPath,
         ownerKey: project.ownerKey,
       });
       span?.setAttribute('projectId', id);
@@ -464,9 +524,6 @@ export class ProjectStore {
       );
     }
     const previousPath = project.sandboxPath ?? '';
-    if (nextSandboxPath === previousPath) {
-      return { project, previousPath, noop: true };
-    }
     if (!existsSync(nextSandboxPath)) {
       throw new Error(
         `目标目录不存在: ${nextSandboxPath}（请先把目录搬好/恢复到该位置；本操作不会创建或复制文件）`
@@ -476,9 +533,28 @@ export class ProjectStore {
       throw new Error(`目标路径不是目录: ${nextSandboxPath}`);
     }
 
+    // Phase 0.A：按规范路径比较 noop 与冲突（尾斜杠/符号链接/Windows 大小写）
+    const canonicalNextPath = canonicalizeWorkspacePath(nextSandboxPath);
+    const previousKey = previousPath ? workspacePathKey(previousPath) : '';
+    const nextKey = workspacePathKey(canonicalNextPath);
+    if (previousKey && nextKey === previousKey) {
+      return { project, previousPath, noop: true };
+    }
+    const occupiedBy = this.list().find(
+      (p) =>
+        p.id !== id &&
+        p.sandboxPath &&
+        workspacePathKey(p.sandboxPath) === nextKey
+    );
+    if (occupiedBy) {
+      throw new Error(
+        `目标目录已被其他项目使用: ${canonicalNextPath}（projectId=${occupiedBy.id}）`
+      );
+    }
+
     const merged: Project = {
       ...project,
-      sandboxPath: nextSandboxPath,
+      sandboxPath: canonicalNextPath,
       updatedAt: new Date().toISOString(),
     };
     // save() 会幂等重写 project-context.md（含「**文件夹**: <path>」）

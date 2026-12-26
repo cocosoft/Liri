@@ -537,11 +537,27 @@ export class ToolManager extends EventEmitter {
           reason: outcome.reason,
         });
         if (outcome.kind === 'ask') {
+          const submitted = outcome.submittedToInbox === true;
+          const inboxId =
+            typeof outcome.inboxItemId === 'string'
+              ? outcome.inboxItemId
+              : undefined;
           return createToolResult(null, {
             success: false,
-            error: `工具 ${name} 需要人工审批：${outcome.reason ?? '等待批准'}（请批准后重试）`,
-            // F28（2026-11-22）：机器可读拦截码
-            metadata: { reason: 'permission_ask' },
+            error: submitted
+              ? `工具 ${name} 需要人工审批：已提交审批卡${
+                  inboxId ? `（inboxId: ${inboxId}）` : ''
+                }；请在收件箱批准后重试`
+              : `工具 ${name} 需要人工审批：${outcome.reason ?? '等待批准'}（请批准后重试）`,
+            // F28（2026-11-22）：机器可读拦截码；审批已提交时带 pendingApproval/inboxId
+            metadata: {
+              reason: 'permission_ask',
+              ...(submitted ? { pendingApproval: true } : {}),
+              ...(inboxId ? { inboxId } : {}),
+              ...(outcome.commandHash
+                ? { commandHash: outcome.commandHash }
+                : {}),
+            },
           });
         }
         return createToolResult(null, {

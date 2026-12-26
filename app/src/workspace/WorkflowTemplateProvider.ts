@@ -206,7 +206,11 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
       const failed = output as {
         error?: unknown;
         errorOutput?: unknown;
-        metadata?: { reason?: unknown };
+        metadata?: {
+          reason?: unknown;
+          pendingApproval?: unknown;
+          inboxId?: unknown;
+        };
       };
       const message =
         (typeof failed.error === 'string' && failed.error) ||
@@ -216,7 +220,23 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
         typeof failed.metadata?.reason === 'string'
           ? `（${failed.metadata.reason}）`
           : '';
-      throw new Error(`工具 ${effectiveTool} 执行失败: ${message}${reason}`);
+      const pendingApproval = failed.metadata?.pendingApproval === true;
+      const inboxId =
+        typeof failed.metadata?.inboxId === 'string'
+          ? failed.metadata.inboxId
+          : undefined;
+      const approvalHint = pendingApproval
+        ? `已提交审批卡${
+            inboxId ? `（inboxId=${inboxId}）` : ''
+          }；请在收件箱批准后重新运行该工作流（当前不支持同一 run 自动续跑）`
+        : failed.metadata?.reason === 'permission_ask'
+          ? '当前运行未创建审批卡（缺少会话上下文或审批通道不可用）；请从会话入口运行或在收件箱批准后重试'
+          : '';
+      throw new Error(
+        `工具 ${effectiveTool} 执行失败: ${message}${reason}${
+          approvalHint ? `。${approvalHint}` : ''
+        }`
+      );
     }
     return { output };
   }

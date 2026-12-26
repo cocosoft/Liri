@@ -36,6 +36,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   statSync,
   unlinkSync,
   writeFileSync,
@@ -63,6 +64,89 @@ export class CompactionLockStore {
     this.locksDir = join(dataDir, 'compaction-locks');
   }
 
+  /**
+   * 2026-12-26：主动清扫过期压缩锁（启动/获取时调用）。
+   *
+   * 旧实现只在「同一会话再次 acquire」时检测该会话自己的残留锁 ⇒
+   * 已不存在会话的锁（如 2026-10-27 的两个锁）永远留在磁盘。
+   * 这里扫描 locksDir 全部 `.lock`，超过 TTL 或损坏的旧锁删除；当前进程
+   * activeSessions 持有的锁不清理。
+   */
+  sweepStale(now: number = Date.now()): { removed: string[]; kept: string[] } {
+    const removed: string[] = [];
+    const kept: string[] = [];
+    try {
+      if (!existsSync(this.locksDir)) return { removed, kept };
+      const activePaths = new Set(
+        [...this.activeSessions].map((sessionId) => this.lockPath(sessionId))
+      );
+      for (const name of readdirSync(this.locksDir)) {
+        if (!name.endsWith('.lock')) continue;
+        const lockPath = join(this.locksDir, name);
+        if (activePaths.has(lockPath)) {
+          kept.push(name);
+          continue;
+        }
+        let expired = false;
+        try {
+          const stat = statSync(lockPath);
+          const mtimeAge = now - stat.mtimeMs;
+          expired = mtimeAge > LOCK_TTL_MS;
+          if (!expired) {
+            try {
+              const record = JSON.parse(
+                readFileSync(lockPath, 'utf-8')
+              ) as Partial<CompactionLockRecord>;
+              if (
+                typeof record.startedAt === 'number' &&
+                Number.isFinite(record.startedAt) &&
+                now - record.startedAt > LOCK_TTL_MS
+              ) {
+                expired = true;
+              }
+            } catch {
+              // @ignore-catch — 损坏锁文件按 mtime 判定是否过期
+            }
+          }
+        } catch (err) {
+          // @ignore-catch — stat 失败（并发删除等）跳过该文件
+          logger.debug('compaction:lock_sweep_stat_failed', {
+            lockPath,
+            error: String(err),
+          });
+          continue;
+        }
+        if (expired) {
+          try {
+            unlinkSync(lockPath);
+            removed.push(name);
+          } catch (err) {
+            // @ignore-catch — 单锁删除失败不阻断清扫其它锁
+            logger.warn('compaction:lock_sweep_unlink_failed', {
+              lockPath,
+              error: String(err),
+            });
+          }
+        } else {
+          kept.push(name);
+        }
+      }
+      if (removed.length > 0) {
+        logger.info('compaction:lock_sweep_removed — 已清理过期压缩锁', {
+          removedCount: removed.length,
+          removed,
+          ttlMs: LOCK_TTL_MS,
+        });
+      }
+    } catch (err) {
+      // @ignore-catch — 清扫属维护旁路，失败不影响压缩主流程
+      logger.warn('compaction:lock_sweep_failed — 过期压缩锁清扫失败', {
+        error: String(err),
+      });
+    }
+    return { removed, kept };
+  }
+
   private lockPath(sessionId: string): string {
     // sessionId 防御性清洗：只保留字母数字 _ -，防止路径穿越
     const safe = sessionId.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -81,6 +165,8 @@ export class CompactionLockStore {
       });
       return null;
     }
+    // 2026-12-26：获取前顺手清扫历史孤儿锁（跨会话残留不再永久驻留）
+    this.sweepStale();
     const lockPath = this.lockPath(sessionId);
     let orphanCleared = false;
     try {

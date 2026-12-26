@@ -42,3 +42,5 @@ export * from './AutonomousRunner';
 export * from './commands/session';
 // Phase 1.4：工作树环境配置与 setup/cleanup 执行
 export * from './WorktreeEnvironment';
+// Phase 2.1：工作区只读文件服务
+export * from './files/WorkspaceFiles';

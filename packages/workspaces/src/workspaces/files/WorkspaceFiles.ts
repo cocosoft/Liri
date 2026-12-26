@@ -1,0 +1,412 @@
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * Phase 2.1：工作区只读文件服务（对标 DSH workspace-files 的核心读取面）。
+ *
+ * 约束：
+ * - 只读；所有路径限定在工作区根内（lexical + realpath 双重校验，拒绝越界/末端符号链接）；
+ * - 文本按行分页、二进制按字节窗口，均有上限并返回类型化错误码；
+ * - 目录列举/搜索有界并返回 truncated；搜索暂不实现完整 .gitignore/rg 语义。
+ */
+import {
+  lstat,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  stat,
+} from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+
+export type WorkspaceFileErrorCode =
+  | 'invalid-request'
+  | 'outside-workspace'
+  | 'not-found'
+  | 'not-file'
+  | 'not-directory'
+  | 'too-large'
+  | 'not-text';
+
+export class WorkspaceFileError extends Error {
+  constructor(
+    public readonly code: WorkspaceFileErrorCode,
+    message: string
+  ) {
+    super(message);
+    this.name = 'WorkspaceFileError';
+  }
+}
+
+export const WORKSPACE_FILES_MAX_FILE_BYTES = 2 * 1024 * 1024;
+export const WORKSPACE_FILES_MAX_BYTES = 256 * 1024;
+export const WORKSPACE_FILES_MAX_LINES = 2000;
+export const WORKSPACE_FILES_MAX_LIST_ENTRIES = 1000;
+export const WORKSPACE_FILES_MAX_SEARCH_RESULTS = 200;
+export const WORKSPACE_FILES_MAX_SEARCH_FILES = 10000;
+
+export interface WorkspaceFileStat {
+  absolutePath: string;
+  version: string;
+  bytes: number;
+}
+
+export interface WorkspaceFileText extends WorkspaceFileStat {
+  offset: number;
+  text: string;
+  lines: number;
+  eof: boolean;
+}
+
+export interface WorkspaceFileBytes extends WorkspaceFileStat {
+  offset: number;
+  data: Uint8Array;
+  eof: boolean;
+}
+
+export interface WorkspaceDirectoryEntry {
+  name: string;
+  kind: 'file' | 'directory' | 'symlink' | 'other';
+}
+
+export interface WorkspaceDirectoryListing {
+  path: string;
+  entries: WorkspaceDirectoryEntry[];
+  truncated: boolean;
+}
+
+export interface WorkspaceSearchMatch {
+  path: string;
+  kind: 'file' | 'directory';
+}
+
+export interface WorkspaceFileSearchResult {
+  matches: WorkspaceSearchMatch[];
+  truncated: boolean;
+}
+
+function pathKey(p: string): string {
+  const normalized = resolve(p);
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
+
+function isWithinRoot(rootReal: string, candidate: string): boolean {
+  const rootKey = pathKey(rootReal);
+  const candKey = pathKey(candidate);
+  if (candKey === rootKey) return true;
+  const prefix = rootKey.endsWith(sep) ? rootKey : `${rootKey}${sep}`;
+  return candKey.startsWith(prefix);
+}
+
+function fileVersion(st: { mtimeMs: number; size: number }): string {
+  return `${Math.floor(st.mtimeMs).toString(36)}-${st.size.toString(36)}`;
+}
+
+function validateTextPath(targetPath: string): void {
+  if (targetPath.includes('\0')) {
+    throw new WorkspaceFileError('invalid-request', '路径包含 NUL');
+  }
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(targetPath)) {
+    throw new WorkspaceFileError('invalid-request', '不支持 URL 路径');
+  }
+}
+
+async function resolveRoot(rootDir: string): Promise<string> {
+  try {
+    const rootReal = await realpath(rootDir);
+    const st = await stat(rootReal);
+    if (!st.isDirectory()) {
+      throw new WorkspaceFileError('not-directory', `工作区根不是目录: ${rootDir}`);
+    }
+    return rootReal;
+  } catch (error) {
+    if (error instanceof WorkspaceFileError) throw error;
+    throw new WorkspaceFileError('not-found', `工作区根不可用: ${rootDir}`);
+  }
+}
+
+async function resolveTarget(
+  rootDir: string,
+  targetPath: string
+): Promise<{ rootReal: string; absolutePath: string }> {
+  validateTextPath(targetPath);
+  const rootReal = await resolveRoot(rootDir);
+  const absolutePath = isAbsolute(targetPath)
+    ? resolve(targetPath)
+    : resolve(rootReal, targetPath);
+  if (!isWithinRoot(rootReal, absolutePath)) {
+    throw new WorkspaceFileError(
+      'outside-workspace',
+      `路径超出工作区范围: ${targetPath}`
+    );
+  }
+  return { rootReal, absolutePath };
+}
+
+async function resolveReadableFile(
+  rootDir: string,
+  targetPath: string
+): Promise<{
+  rootReal: string;
+  absolutePath: string;
+  realPath: string;
+  bytes: number;
+  version: string;
+}> {
+  const { rootReal, absolutePath } = await resolveTarget(rootDir, targetPath);
+  let linkStat;
+  try {
+    linkStat = await lstat(absolutePath);
+  } catch {
+    throw new WorkspaceFileError('not-found', `文件不存在: ${targetPath}`);
+  }
+  if (linkStat.isSymbolicLink()) {
+    throw new WorkspaceFileError(
+      'outside-workspace',
+      `拒绝读取符号链接末端: ${targetPath}`
+    );
+  }
+  if (!linkStat.isFile()) {
+    throw new WorkspaceFileError('not-file', `不是普通文件: ${targetPath}`);
+  }
+  const real = await realpath(absolutePath);
+  if (!isWithinRoot(rootReal, real)) {
+    throw new WorkspaceFileError(
+      'outside-workspace',
+      `文件真实路径超出工作区: ${targetPath}`
+    );
+  }
+  const st = await stat(real);
+  return {
+    rootReal,
+    absolutePath: real,
+    realPath: real,
+    bytes: st.size,
+    version: fileVersion(st),
+  };
+}
+
+export async function statWorkspaceFile(
+  rootDir: string,
+  targetPath: string
+): Promise<WorkspaceFileStat> {
+  const file = await resolveReadableFile(rootDir, targetPath);
+  return {
+    absolutePath: file.absolutePath,
+    version: file.version,
+    bytes: file.bytes,
+  };
+}
+
+export async function readWorkspaceFileText(
+  rootDir: string,
+  targetPath: string,
+  options?: { offset?: number; limit?: number }
+): Promise<WorkspaceFileText> {
+  const offset = options?.offset ?? 1;
+  const limit = options?.limit ?? WORKSPACE_FILES_MAX_LINES;
+  if (!Number.isInteger(offset) || offset < 1) {
+    throw new WorkspaceFileError('invalid-request', 'offset 必须是 >=1 的整数');
+  }
+  if (!Number.isInteger(limit) || limit < 1 || limit > WORKSPACE_FILES_MAX_LINES) {
+    throw new WorkspaceFileError(
+      'invalid-request',
+      `limit 必须是 1..${WORKSPACE_FILES_MAX_LINES} 的整数`
+    );
+  }
+  const file = await resolveReadableFile(rootDir, targetPath);
+  if (file.bytes > WORKSPACE_FILES_MAX_FILE_BYTES) {
+    throw new WorkspaceFileError(
+      'too-large',
+      `文件超过文本读取上限 ${WORKSPACE_FILES_MAX_FILE_BYTES} 字节`
+    );
+  }
+  const buffer = await readFile(file.realPath);
+  if (buffer.includes(0)) {
+    throw new WorkspaceFileError('not-text', `文件含 NUL 字节，按文本拒绝: ${targetPath}`);
+  }
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch {
+    throw new WorkspaceFileError('not-text', `文件不是合法 UTF-8 文本: ${targetPath}`);
+  }
+  const lines = text.split('\n');
+  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+  const start = offset - 1;
+  const slice = lines.slice(start, start + limit);
+  const eof = start + slice.length >= lines.length;
+  return {
+    absolutePath: file.absolutePath,
+    version: file.version,
+    bytes: file.bytes,
+    offset,
+    text: slice.join('\n'),
+    lines: slice.length,
+    eof,
+  };
+}
+
+export async function readWorkspaceFileBytes(
+  rootDir: string,
+  targetPath: string,
+  options?: { offset?: number; length?: number }
+): Promise<WorkspaceFileBytes> {
+  const offset = options?.offset ?? 0;
+  const length = options?.length ?? WORKSPACE_FILES_MAX_BYTES;
+  if (!Number.isInteger(offset) || offset < 0) {
+    throw new WorkspaceFileError('invalid-request', 'offset 必须是 >=0 的整数');
+  }
+  if (!Number.isInteger(length) || length < 0) {
+    throw new WorkspaceFileError('invalid-request', 'length 必须是 >=0 的整数');
+  }
+  if (length > WORKSPACE_FILES_MAX_BYTES) {
+    throw new WorkspaceFileError(
+      'too-large',
+      `length 超过字节窗口上限 ${WORKSPACE_FILES_MAX_BYTES}`
+    );
+  }
+  const file = await resolveReadableFile(rootDir, targetPath);
+  const toRead = Math.max(0, Math.min(length, file.bytes - offset));
+  const buffer = Buffer.alloc(toRead);
+  if (toRead > 0) {
+    const handle = await open(file.realPath, fsConstants.O_RDONLY);
+    try {
+      await handle.read(buffer, 0, toRead, offset);
+    } finally {
+      await handle.close();
+    }
+  }
+  return {
+    absolutePath: file.absolutePath,
+    version: file.version,
+    bytes: file.bytes,
+    offset,
+    data: new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength),
+    eof: offset + toRead >= file.bytes,
+  };
+}
+
+export async function listWorkspaceDirectory(
+  rootDir: string,
+  targetPath = ''
+): Promise<WorkspaceDirectoryListing> {
+  const { rootReal, absolutePath } = await resolveTarget(rootDir, targetPath);
+  let real: string;
+  try {
+    real = await realpath(absolutePath);
+  } catch {
+    throw new WorkspaceFileError('not-found', `目录不存在: ${targetPath}`);
+  }
+  if (!isWithinRoot(rootReal, real)) {
+    throw new WorkspaceFileError(
+      'outside-workspace',
+      `目录真实路径超出工作区: ${targetPath}`
+    );
+  }
+  const st = await stat(real);
+  if (!st.isDirectory()) {
+    throw new WorkspaceFileError('not-directory', `不是目录: ${targetPath}`);
+  }
+  const dirents = await readdir(real, { withFileTypes: true });
+  const entries = dirents
+    .map((d): WorkspaceDirectoryEntry => ({
+      name: d.name,
+      kind: d.isDirectory()
+        ? 'directory'
+        : d.isFile()
+          ? 'file'
+          : d.isSymbolicLink()
+            ? 'symlink'
+            : 'other',
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const truncated = entries.length > WORKSPACE_FILES_MAX_LIST_ENTRIES;
+  return {
+    path: relative(rootReal, real).replace(/\\/g, '/') || '',
+    entries: truncated
+      ? entries.slice(0, WORKSPACE_FILES_MAX_LIST_ENTRIES)
+      : entries,
+    truncated,
+  };
+}
+
+const SEARCH_IGNORED_DIRS = new Set(['.git', 'node_modules']);
+
+export async function searchWorkspaceFiles(
+  rootDir: string,
+  request: {
+    query: string;
+    limit?: number;
+    includeHidden?: boolean;
+    respectGitignore?: boolean;
+  }
+): Promise<WorkspaceFileSearchResult> {
+  const query = typeof request.query === 'string' ? request.query : '';
+  const limit = request.limit ?? WORKSPACE_FILES_MAX_SEARCH_RESULTS;
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new WorkspaceFileError('invalid-request', 'limit 必须是 >=1 的整数');
+  }
+  if (limit > WORKSPACE_FILES_MAX_SEARCH_RESULTS) {
+    throw new WorkspaceFileError(
+      'invalid-request',
+      `limit 不能超过 ${WORKSPACE_FILES_MAX_SEARCH_RESULTS}`
+    );
+  }
+  const rootReal = await resolveRoot(rootDir);
+  const lowerQuery = query.toLowerCase();
+  const matches: WorkspaceSearchMatch[] = [];
+  let scanned = 0;
+  let truncated = false;
+
+  const walk = async (dir: string): Promise<void> => {
+    if (truncated) return;
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      // @ignore-catch — 搜索跳过不可读目录（与 rg 容错一致）
+      return;
+    }
+    for (const entry of entries) {
+      if (truncated) return;
+      const name = entry.name;
+      if (!request.includeHidden && name.startsWith('.')) continue;
+      if (entry.isSymbolicLink()) continue;
+      const full = join(dir, name);
+      const rel = relative(rootReal, full).replace(/\\/g, '/');
+      if (entry.isDirectory()) {
+        if (SEARCH_IGNORED_DIRS.has(name)) continue;
+        scanned++;
+        if (scanned > WORKSPACE_FILES_MAX_SEARCH_FILES) {
+          truncated = true;
+          return;
+        }
+        if (lowerQuery === '' || rel.toLowerCase().includes(lowerQuery)) {
+          matches.push({ path: rel, kind: 'directory' });
+          if (matches.length >= limit) {
+            truncated = true;
+            return;
+          }
+        }
+        await walk(full);
+      } else if (entry.isFile()) {
+        scanned++;
+        if (scanned > WORKSPACE_FILES_MAX_SEARCH_FILES) {
+          truncated = true;
+          return;
+        }
+        if (lowerQuery === '' || rel.toLowerCase().includes(lowerQuery)) {
+          matches.push({ path: rel, kind: 'file' });
+          if (matches.length >= limit) {
+            truncated = true;
+            return;
+          }
+        }
+      }
+    }
+  };
+  await walk(rootReal);
+  return { matches, truncated };
+}

@@ -1270,8 +1270,6 @@ const enBase = {
       changeHint:
         "Only affects where future tools run; existing files are not moved",
       changeFailed: "Failed to change the working directory",
-      pickUnavailable:
-        "This environment cannot open a folder picker. Please use the desktop app.",
       pickerTitle: "Choose folder",
       pickerPath: "Folder path",
       pickerGo: "Go",

@@ -1213,7 +1213,6 @@ const zhBase = {
       strictDisabled: "由任务隔离区管理，不可修改",
       changeHint: "仅改变后续工具执行目录，不移动已有文件",
       changeFailed: "修改工作目录失败",
-      pickUnavailable: "当前环境无法打开目录选择器，请在桌面客户端中操作。",
       pickerTitle: "选择目录",
       pickerPath: "目录路径",
       pickerGo: "前往",

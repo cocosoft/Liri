@@ -1,7 +1,7 @@
 /**
  * xlsx 工作表页面设置（原生 OOXML，2026-12-25 二十二批）：
  * - op=set_sheet_page_setup props { sheet?, orientation?, paper_size?,
- *   margin_top?, margin_bottom?, margin_left?, margin_right?（cm）,
+ *   margin_top?, margin_bottom?, margin_left?, margin_right?, margin_header?, margin_footer?（cm）,
  *   scale?, fit_to_width?, fit_to_height?, header?, footer?,
  *   print_gridlines?, center_horizontally?, center_vertically? }
  * - 更新/创建 worksheet 的 pageMargins（英寸）、pageSetup（orientation/paperSize/
@@ -59,7 +59,7 @@ const HEADER_FOOTER_ORDER = [
   'firstFooter',
 ];
 
-type MarginSide = 'top' | 'bottom' | 'left' | 'right';
+type MarginSide = 'top' | 'bottom' | 'left' | 'right' | 'header' | 'footer';
 
 function parseMarginCm(
   raw: unknown,
@@ -239,6 +239,8 @@ export function setXlsxSheetPageSetup(
       ['bottom', 'margin_bottom'],
       ['left', 'margin_left'],
       ['right', 'margin_right'],
+      ['header', 'margin_header'],
+      ['footer', 'margin_footer'],
     ];
     for (const [side, key] of marginKeys) {
       if (props[key] === undefined) continue;
@@ -337,7 +339,7 @@ export function setXlsxSheetPageSetup(
       return {
         ok: false,
         reason:
-          'set_sheet_page_setup 至少需要提供 orientation / paper_size / margin_* / scale / fit_to_width / fit_to_height / header / footer / print_gridlines / center_horizontally / center_vertically 之一',
+          'set_sheet_page_setup 至少需要提供 orientation / paper_size / margin_*（含 margin_header / margin_footer）/ scale / fit_to_width / fit_to_height / header / footer / print_gridlines / center_horizontally / center_vertically 之一',
       };
     }
     const sheetProp = parseSheetNameProp(props);

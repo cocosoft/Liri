@@ -159,26 +159,18 @@ export interface CronJob {
   maxConsecutiveErrors?: number;
   deliver: string;
   origin?: CronOrigin;
-  /** 投递目标平台 */
-  enabledToolsets?: string[];
   workdir?: string;
   /** per-job 模型覆盖 */
   model?: string;
   provider?: string;
   baseUrl?: string;
-  /** 数据采集脚本路径 */
-  script?: string;
-  /** 无 Agent 模式（脚本输出直投） */
-  noAgent?: boolean;
   /**
    * P2-1（2026-12-03）：按 Agent 角色执行。
    *
    * 配置后作业经 `AgentTool` 执行（角色提示词 / 工具面 / 模型来自 agent 目录）；
-   * 缺省 = 保持纯模型路径。与 `noAgent` 互斥：`noAgent` 优先（脚本直投不执行模型）。
+   * 缺省 = 保持纯模型路径。
    */
   agentId?: string;
-  /** 前置任务 ID 列表 */
-  contextFrom?: string[];
   /** 归属用户/Agent Key */
   ownerKey?: string;
   /** 归属会话 Key */

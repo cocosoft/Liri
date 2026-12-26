@@ -51,7 +51,6 @@ function makeTestJob(overrides: Partial<CronJob> = {}): CronJob {
     lastRunAt: overrides.lastRunAt,
     lastStatus: overrides.lastStatus,
     lastError: overrides.lastError,
-    noAgent: overrides.noAgent ?? false,
     ...overrides,
   };
 }

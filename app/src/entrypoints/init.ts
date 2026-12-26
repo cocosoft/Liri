@@ -536,6 +536,19 @@ export async function init(): Promise<void> {
     });
   }
 
+  // Phase 2 Task 2-2（2026-12-26）：子代理控制面工具（wait/interrupt/followup/resume/close）。
+  // 运行期注册（不改变内置工具生成物），幂等。
+  try {
+    const { registerAgentControlTools } =
+      await import('@modules/tools/agentControlTools');
+    const registered = registerAgentControlTools();
+    logger.info('子代理控制面工具已接入', { registered });
+  } catch (error) {
+    logger.warning('子代理控制面工具接入失败（不影响启动）', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+
   // 4. 启动延迟预加载（非阻塞）
   profileCheckpoint('start_deferred_prefetches_start');
   getStartupChainProfiler().markPhaseStart('deferred_prefetch_start');

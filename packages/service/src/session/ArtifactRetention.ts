@@ -31,13 +31,14 @@
  *  ④ 目录不可注入时（未传 `dirs`）才用生产路径，测试一律传临时目录。
  */
 
-import { readdir, stat, rm, rmdir } from 'fs/promises';
+import { lstat, readdir, stat, rm, rmdir } from 'fs/promises';
 import { join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { MS_PER_DAY, MS_PER_MINUTE } from '@openliri/infra/constants';
 import { INBOX_RETENTION_DAYS } from '@openliri/infra/constants/common';
 import {
   resolveDataSubDir,
+  resolveKnowledgeRawDir,
   resolveSnapshotsDir,
 } from '@openliri/infra/environment';
 import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
@@ -74,6 +75,8 @@ export interface ArtifactRetentionPolicy {
   runLogKeepDays: number;
   /** 2026-12-26：migrations/<dir> 旧迁移回滚备份目录保留天数 */
   migrationBackupKeepDays: number;
+  /** 2026-12-26（Phase 13）：知识库遗留 raw/inbound/auto_ingest 保留天数 */
+  legacyAutoIngestKeepDays: number;
   /**
    * `artifacts/eventloop-blocks/<stamp>/` 保留天数（2026-09-22 新增）。
    *
@@ -106,6 +109,8 @@ export const DEFAULT_ARTIFACT_RETENTION: ArtifactRetentionPolicy = {
   runLogKeepDays: 30,
   // 2026-12-26：旧迁移回滚备份 30 天保留（过期清理，近期 db-before-* 保留）
   migrationBackupKeepDays: 30,
+  // 2026-12-26（Phase 13）：历史遗留 auto_ingest 目录 30 天保留（仅清理该目录，不碰顶层 raw）
+  legacyAutoIngestKeepDays: 30,
   // 探针产物：与 traces 同口径 7 天；单进程最多转储 3 份 ⇒ 30 份足够覆盖多轮取证会话
   eventLoopBlockKeepDays: 7,
   eventLoopBlockMaxCount: 30,
@@ -131,6 +136,8 @@ export interface ArtifactRetentionReport {
   ftsIndex: RetentionStats;
   /** 2026-12-26：旧迁移备份目录清理统计 */
   migrations: RetentionStats;
+  /** 2026-12-26（Phase 13）：知识库遗留 inbound/auto_ingest 清理统计 */
+  knowledgeLegacyAutoIngest: RetentionStats;
   eventLoopBlocks: RetentionStats;
   /** A3：`inbox_items` 终态行回收（`bytesFreed` 恒 0 —— 数据库文件不随行删除收缩） */
   inbox: RetentionStats;
@@ -152,6 +159,8 @@ export interface ArtifactRetentionDirs {
   sessions?: string;
   sessionKernel?: string;
   migrations?: string;
+  /** 2026-12-26（Phase 13）：知识库 raw 根目录（用于 legacy inbound/auto_ingest 清理） */
+  knowledgeRaw?: string;
   eventLoopBlocks?: string;
 }
 
@@ -367,6 +376,59 @@ async function pruneDirsByAgeAndCount(params: {
 }
 
 /** 2026-12-26：按龄清理 `migrations/` 下顶层旧备份目录（仅目录，不碰普通文件） */
+/**
+ * 2026-12-26（Phase 13）：递归清理 `raw/inbound/auto_ingest` 下超龄普通文件并移除空目录。
+ * 只接受目标目录；不跟随符号链接，不触碰其他 raw 文件。
+ */
+async function pruneLegacyAutoIngestRaw(params: {
+  rawDir: string;
+  cutoffMs: number;
+}): Promise<RetentionStats> {
+  const stats = emptyStats();
+  const root = join(params.rawDir, 'inbound', 'auto_ingest');
+  const walk = async (dir: string): Promise<void> => {
+    const entries = await safeReaddir(dir);
+    for (const entry of entries) {
+      const full = join(dir, entry.name);
+      try {
+        const st = await lstat(full);
+        if (st.isSymbolicLink()) continue;
+        if (st.isDirectory()) {
+          await walk(full);
+          continue;
+        }
+        if (!st.isFile() || st.mtimeMs >= params.cutoffMs) continue;
+        const bytes = st.size;
+        await rm(full, { force: true });
+        stats.deleted += 1;
+        stats.bytesFreed += bytes;
+      } catch (err) {
+        logger.warn('制品保留：清理遗留 auto_ingest 失败（跳过）', {
+          path: full,
+          error: String(err),
+        });
+      }
+    }
+    try {
+      const rest = await readdir(dir);
+      if (rest.length === 0 && dir !== root) {
+        await rmdir(dir);
+      }
+    } catch {
+      // @ignore-catch — 空目录清理失败不影响已删除文件统计
+    }
+  };
+  try {
+    const rootStat = await lstat(root);
+    if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) return stats;
+  } catch {
+    // @ignore-catch — 遗留目录不存在属正常路径
+    return stats;
+  }
+  await walk(root);
+  return stats;
+}
+
 async function pruneOldSubdirectories(params: {
   dir: string;
   cutoffMs: number;
@@ -513,6 +575,17 @@ export async function runArtifactRetention(
           cutoffMs: now - policy.migrationBackupKeepDays * MS_PER_DAY,
         })
       : emptyStats();
+    // 2026-12-26（Phase 13）：知识库遗留 inbound/auto_ingest 按龄清理。
+    // 测试显式注入 dirs 时必须提供 knowledgeRaw 才执行，防误扫生产。
+    const knowledgeRawDir = params.dirs
+      ? params.dirs.knowledgeRaw
+      : resolveKnowledgeRawDir();
+    const knowledgeLegacyAutoIngest = knowledgeRawDir
+      ? await pruneLegacyAutoIngestRaw({
+          rawDir: knowledgeRawDir,
+          cutoffMs: now - policy.legacyAutoIngestKeepDays * MS_PER_DAY,
+        })
+      : emptyStats();
     const eventLoopBlocks = await pruneDirsByAgeAndCount({
       dir: eventLoopBlocksDir,
       cutoffMs: now - policy.eventLoopBlockKeepDays * MS_PER_DAY,
@@ -535,6 +608,7 @@ export async function runArtifactRetention(
       runLogs,
       ftsIndex,
       migrations,
+      knowledgeLegacyAutoIngest,
       eventLoopBlocks,
       inbox,
       elapsedMs: Date.now() - started,
@@ -551,6 +625,7 @@ export async function runArtifactRetention(
       runLogs.deleted +
       ftsIndex.deleted +
       migrations.deleted +
+      knowledgeLegacyAutoIngest.deleted +
       eventLoopBlocks.deleted +
       inbox.deleted;
     // 无删除时保持静默（每 5 分钟一条噪音日志没有价值）；有删除则记录可核对的口径
@@ -570,6 +645,7 @@ export async function runArtifactRetention(
         runLogs: withMb(runLogs),
         ftsIndex: withMb(ftsIndex),
         migrations: withMb(migrations),
+        knowledgeLegacyAutoIngest: withMb(knowledgeLegacyAutoIngest),
         eventLoopBlocks: withMb(eventLoopBlocks),
         inbox,
         policy,

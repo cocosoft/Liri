@@ -152,6 +152,7 @@ describe('CronScheduler 状态路径', () => {
     scheduler.stop();
 
     expect(executed.length).toBe(2);
+    expect(scheduler.getStatus().catchUpSkipped).toBe(3);
   });
 
   it('T7：结果落库期间再次触发 ⇒ in-flight 挡住，不重复执行', async () => {

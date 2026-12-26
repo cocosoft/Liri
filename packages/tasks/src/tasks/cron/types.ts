@@ -270,6 +270,8 @@ export interface CronSchedulerStatus {
   queuedJobs?: number;
   /** Task 1-3：当前投递限制（`/v1/cron/limits` 同源） */
   deliveryLimits?: CronDeliveryLimits;
+  /** Task 1-2：重启追赶超上限后保留待执行队列的作业数（累计已跳过次数） */
+  catchUpSkipped?: number;
   deliveryQueue?: {
     pending: number;
     processing: number;

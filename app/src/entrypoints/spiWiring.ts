@@ -789,6 +789,12 @@ export async function registerAllSpis(
         await import('@openliri/infra/monitoring/logs/Logger');
       const posture = sandboxPosture;
       const logger = getLogger('sandbox:posture');
+      // 2026-12-26：同一进程内相同 openRisk 只告警一次，避免重复安装/路径刷屏
+      const warnedOpenRisks =
+        (globalThis as { __liriSandboxRiskWarned?: Set<string> })
+          .__liriSandboxRiskWarned ??
+        ((globalThis as { __liriSandboxRiskWarned?: Set<string> }).__liriSandboxRiskWarned =
+          new Set<string>());
       logger.info('沙箱姿态（本次进程）', {
         mode: posture.mode,
         permissionLevel: posture.permissionLevel,
@@ -803,6 +809,19 @@ export async function registerAllSpis(
         capabilities: posture.capabilities,
       });
       for (const risk of posture.openRisks) {
+        const riskKey =
+          typeof risk === 'string'
+            ? risk
+            : (() => {
+                try {
+                  return JSON.stringify(risk);
+                } catch {
+                  // @ignore-catch — 非常规 risk 结构退化 String()
+                  return String(risk);
+                }
+              })();
+        if (warnedOpenRisks.has(riskKey)) continue;
+        warnedOpenRisks.add(riskKey);
         logger.warn(
           '沙箱未受内核级约束 / fail-open（按当前配置如实播报，不阻断启动）',
           {

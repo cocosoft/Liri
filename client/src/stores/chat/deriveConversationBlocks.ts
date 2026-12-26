@@ -562,6 +562,45 @@ function handleEvent(
       break;
     }
 
+    case "context/image-offload": {
+      const data = event.data as {
+        protocol?: string;
+        resolvedModel?: string;
+        attached?: unknown;
+        omitted?: unknown;
+      };
+      const omittedCount = Array.isArray(data.omitted)
+        ? data.omitted.length
+        : 0;
+      if (omittedCount > 0) {
+        ensureCurrent(state, event, sessionId, assistantMessageId);
+        const attached =
+          typeof data.attached === "number" && Number.isFinite(data.attached)
+            ? Math.max(0, Math.floor(data.attached))
+            : 0;
+        const model =
+          typeof data.resolvedModel === "string" && data.resolvedModel
+            ? data.resolvedModel
+            : typeof data.protocol === "string" && data.protocol
+              ? data.protocol
+              : undefined;
+        state.current!.blocks!.push({
+          id: generateBlockId(),
+          type: "status",
+          content: "",
+          status: "image_offload",
+          imageOffloadData: {
+            attached,
+            omitted: omittedCount,
+            ...(model ? { model } : {}),
+          },
+          isStreaming: false,
+          groupId: generateGroupId(),
+        });
+      }
+      break;
+    }
+
     case "context/compaction": {
       // 上下文压缩作为 status block（phase 标记，不占 meaningful 坑）
       // 仅 compacting 阶段才显示，done 阶段不显示

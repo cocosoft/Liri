@@ -169,6 +169,7 @@ function BlockRenderer({
           isStreaming={block.isStreaming ?? false}
           status={block.status}
           phase={block.phase}
+          imageOffloadData={block.imageOffloadData}
         />
       );
     case "tool_call":

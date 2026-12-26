@@ -144,6 +144,12 @@ export interface MessageBlock {
   phase?: "compacting" | "done";
   /** 结构化水位数据（status === "watermark" 时存在），CS02：替代对 content 的正则解析 */
   watermark?: { pct: number; severity: "warn" | "compact" };
+  /** 图片上下文省略提示数据（status === "image_offload" 时存在） */
+  imageOffloadData?: {
+    attached: number;
+    omitted: number;
+    model?: string;
+  };
   isStreaming?: boolean;
   toolCallId?: string;
   groupId?: string;

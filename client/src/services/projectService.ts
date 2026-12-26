@@ -80,6 +80,34 @@ export async function listProjectWorktrees(
   return data as ProjectWorktreesResult;
 }
 
+/** Phase 4.5：把 linked worktree 改动回灌主项目（保留工作树） */
+export async function handoffProjectWorktree(
+  projectId: string,
+  worktreePath: string,
+): Promise<{ ok: boolean; message: string; error?: string }> {
+  const res = await fetch(ENDPOINTS.project.worktrees(projectId) + "/handoff", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path: worktreePath }),
+  });
+  const data = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    message?: string;
+    error?: unknown;
+  } | null;
+  if (!res.ok) {
+    throw new Error(
+      typeof data?.error === "string"
+        ? data.error
+        : `移交失败（HTTP ${res.status}）`,
+    );
+  }
+  return {
+    ok: data?.ok === true,
+    message: data?.message ?? "已移交主项目",
+  };
+}
+
 /** `POST /v1/projects/:id/relocate` 响应（§九口径） */
 export interface RelocateProjectResult {
   success: boolean;

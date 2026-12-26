@@ -1,13 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
 const listMock = vi.hoisted(() => vi.fn());
+const handoffMock = vi.hoisted(() =>
+  vi.fn(async () => ({ ok: true, message: "已移交主项目" })),
+);
 vi.mock("@/services/projectService", () => ({
   listProjectWorktrees: listMock,
+  handoffProjectWorktree: handoffMock,
 }));
 
 import { ProjectWorktreesPanel } from "../ProjectWorktreesPanel";
@@ -43,6 +47,12 @@ describe("ProjectWorktreesPanel", () => {
     expect(screen.getByText("projects.worktreeLabel")).toBeTruthy();
     expect(screen.getByText("feat")).toBeTruthy();
     expect(screen.getByText("projects.worktreeDirty")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("projects.worktreeHandoff"));
+    await waitFor(() =>
+      expect(handoffMock).toHaveBeenCalledWith("p1", "/wt"),
+    );
+    expect(await screen.findByText("已移交主项目")).toBeTruthy();
   });
 
   it("非 git 仓库 ⇒ 空态", async () => {

@@ -1485,6 +1485,10 @@ export class DomainSnapshotOps {
         import('@modules/workspace/ProjectWorktrees').then((m) =>
           m.listProjectWorktrees(repoPath)
         ),
+      projectWorktreeHandoff: (repoPath: string, worktreePath: string) =>
+        import('@modules/workspace/ProjectWorktrees').then((m) =>
+          m.handoffProjectWorktree(repoPath, worktreePath)
+        ),
       directoryPickerList: (targetPath?: string) =>
         import('@modules/workspace/DirectoryPicker').then((m) =>
           m.listDirectories(targetPath)
@@ -1511,10 +1515,8 @@ export class DomainSnapshotOps {
           update: (projectId: string, updates: Record<string, unknown>) =>
             store.update(projectId, updates as never),
           delete: (projectId: string) => store.delete(projectId),
-          // P0-1（2026-12-05）：`pdcaIds` 唯一写入口（同步读改写）
           addPdca: (projectId: string, pdcaId: string) =>
             store.addPdca(projectId, pdcaId),
-          // Phase 0.D：工作区有序会话账本（同步读改写）
           attachSession: (projectId: string, sessionId: string) =>
             store.attachSession(projectId, sessionId),
           detachSession: (projectId: string, sessionId: string) =>
@@ -1539,7 +1541,6 @@ export class DomainSnapshotOps {
         };
       },
 
-      // ---- P4（2 文件；2026-09-30 台账 D-116）----
       getProjectItemStore: async (
         projectId: string
       ): Promise<ProjectItemStorePort> => {

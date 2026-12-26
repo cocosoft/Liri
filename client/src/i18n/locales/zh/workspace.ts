@@ -1789,6 +1789,7 @@ const zhWorkspace = {
     worktreeLabel: "Worktree",
     worktreeDetached: "detached",
     worktreeDirty: "有改动",
+    worktreeHandoff: "移交到 Local",
     worktreeMissing: "目录缺失",
     filesRoot: "工作区根目录",
     filesBack: "上一级",

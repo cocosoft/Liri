@@ -3,11 +3,21 @@
  */
 import { afterAll, describe, expect, it } from 'bun:test';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { listProjectWorktrees } from '../../src/workspace/ProjectWorktrees';
+import {
+  handoffProjectWorktree,
+  listProjectWorktrees,
+} from '../../src/workspace/ProjectWorktrees';
 
 const roots: string[] = [];
 
@@ -64,6 +74,17 @@ describe('listProjectWorktrees', () => {
     expect(after.worktrees.find((w) => w.path.endsWith('linked'))?.dirty).toBe(
       true
     );
+  });
+
+  it('移交工作树改动到主项目，工作树保留', async () => {
+    const { repo, linked } = makeRepo();
+    writeFileSync(join(linked, 'handoff.txt'), 'agent work\n', 'utf-8');
+    const result = await handoffProjectWorktree(repo, linked);
+    expect(result.ok).toBe(true);
+    expect(readFileSync(join(repo, 'handoff.txt'), 'utf-8').trim()).toBe(
+      'agent work'
+    );
+    expect(existsSync(linked)).toBe(true);
   });
 
   it('非 git 目录 ⇒ isGitRepo=false 且空列表', async () => {

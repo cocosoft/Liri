@@ -1431,9 +1431,6 @@ export class DomainSnapshotOps {
     };
   }
 
-  // 2026-11-24（R00-003 收口）：getBuddyOpsPort 已移入 `CoreAPIImpl`，经组合根注入的
-  // `buddyOps` 门面取值（按需动态导入 buddy 桶 / dreamLogStore / growthPersistence）。
-
   async getWorkspaceOpsPort(): Promise<WorkspaceOpsPort> {
     /** `@modules/core/paths` 取用（原调用点由 handler 自行 `resolveDataDir()`） */
     const paths = async () => import('@openliri/infra/environment');
@@ -1506,8 +1503,6 @@ export class DomainSnapshotOps {
           resolveDataDir(),
           new WorkItemStore(resolveDataDir())
         );
-        // 句柄：`get` 在 app 侧为**同步** ⇒ 保持同步（规则 37）
-        // P4 追加 `list` / `create` / `update` / `delete`（`project-handlers` 需要）
         return {
           get: (projectId: string) => store.get(projectId),
           list: (workspaceId: string) => store.list(workspaceId),

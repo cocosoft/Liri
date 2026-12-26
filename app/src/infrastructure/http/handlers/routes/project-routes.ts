@@ -178,7 +178,8 @@ async function dispatchLegacyWorkspaceProjectRoutes(
 async function dispatchProjectCollectionRoutes(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  url: string
+  url: string,
+  broadcastEvent: (event: string, data: unknown) => void
 ): Promise<boolean> {
   const method = req.method || 'GET';
   // ---- Project Artifacts ----
@@ -188,7 +189,7 @@ async function dispatchProjectCollectionRoutes(
     return true;
   }
   if (method === 'POST' && url === '/v1/projects') {
-    await handleCreateProject(req, res);
+    await handleCreateProject(req, res, broadcastEvent);
     return true;
   }
 
@@ -207,7 +208,7 @@ async function dispatchProjectCollectionRoutes(
   if (method === 'POST' && url.match(/^\/v1\/projects\/(.+)\/relocate$/)) {
     const match = url.match(/^\/v1\/projects\/(.+)\/relocate$/)!;
     if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
-    await handleRelocateProject(req, res, match[1]);
+    await handleRelocateProject(req, res, match[1], broadcastEvent);
     return true;
   }
 
@@ -317,7 +318,8 @@ async function dispatchProjectResourceRoutes(
 async function dispatchProjectItemRoutes(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  url: string
+  url: string,
+  broadcastEvent: (event: string, data: unknown) => void
 ): Promise<boolean> {
   const method = req.method || 'GET';
   // P0b: Project CRUD（单项目操作，在子路由之后避免冲突）
@@ -330,13 +332,13 @@ async function dispatchProjectItemRoutes(
   if (method === 'PATCH' && url.match(/^\/v1\/projects\/(.+)$/)) {
     const match = url.match(/^\/v1\/projects\/(.+)$/)!;
     if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
-    await handleUpdateProject(req, res, match[1]);
+    await handleUpdateProject(req, res, match[1], broadcastEvent);
     return true;
   }
   if (method === 'DELETE' && url.match(/^\/v1\/projects\/(.+)$/)) {
     const match = url.match(/^\/v1\/projects\/(.+)$/)!;
     if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
-    await handleDeleteProject(req, res, match[1]);
+    await handleDeleteProject(req, res, match[1], broadcastEvent);
     return true;
   }
   return false;
@@ -356,8 +358,10 @@ export async function dispatchProjectRoutes(
   // P3-2（2026-11-16）：四段原样外移，调用顺序与匹配顺序一致
   if (await dispatchLegacyWorkspaceProjectRoutes(req, res, url, handlerCtx))
     return true;
-  if (await dispatchProjectCollectionRoutes(req, res, url)) return true;
+  if (await dispatchProjectCollectionRoutes(req, res, url, broadcastEvent))
+    return true;
   if (await dispatchProjectResourceRoutes(req, res, url)) return true;
-  if (await dispatchProjectItemRoutes(req, res, url)) return true;
+  if (await dispatchProjectItemRoutes(req, res, url, broadcastEvent))
+    return true;
   return false;
 }

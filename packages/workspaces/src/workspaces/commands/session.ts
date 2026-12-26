@@ -544,6 +544,7 @@ export async function handoffWorktree(
         type: 'error',
         error: `回灌主项目失败（工作树与改动保留）: ${applied.error ?? 'unknown'}`,
         message: `回灌主项目失败，工作树与改动已保留：${applied.error ?? 'unknown'}`,
+        data: { diff: applied.diff ?? '' },
       };
     }
     return {

@@ -62,6 +62,35 @@ describe("ProjectWorktreesPanel", () => {
     await waitFor(() => expect(removeMock).toHaveBeenCalledWith("p1", "/wt"));
   });
 
+  it("移交冲突时展示错误与 diff", async () => {
+    listMock.mockResolvedValue({
+      projectId: "p1",
+      repoPath: "/repo",
+      isGitRepo: true,
+      worktrees: [
+        {
+          path: "/wt",
+          branch: "feat",
+          head: "abcdef12",
+          isMain: false,
+          exists: true,
+          dirty: true,
+        },
+      ],
+    });
+    handoffMock.mockResolvedValueOnce({
+      ok: false,
+      message: "回灌失败",
+      error: "git apply failed",
+      diff: "diff --git a/README.md b/README.md\n+worktree change",
+    });
+    render(<ProjectWorktreesPanel projectId="p1" />);
+    await waitFor(() => expect(screen.getByText("feat")).toBeTruthy());
+    fireEvent.click(screen.getByText("projects.worktreeHandoff"));
+    expect(await screen.findByText("git apply failed")).toBeTruthy();
+    expect(screen.getByText(/worktree change/)).toBeTruthy();
+  });
+
   it("非 git 仓库 ⇒ 空态", async () => {
     listMock.mockResolvedValue({
       projectId: "p1",

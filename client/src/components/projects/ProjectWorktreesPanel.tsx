@@ -17,6 +17,7 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
   const [loading, setLoading] = useState(true);
   const [busyPath, setBusyPath] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionDiff, setActionDiff] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
@@ -45,9 +46,15 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
   const handleHandoff = async (worktreePath: string) => {
     setBusyPath(worktreePath);
     setActionError(null);
+    setActionDiff(null);
     setActionMessage(null);
     try {
       const result = await handoffProjectWorktree(projectId, worktreePath);
+      if (!result.ok) {
+        setActionError(result.error ?? result.message);
+        if (result.diff) setActionDiff(result.diff);
+        return;
+      }
       setActionMessage(result.message);
       setReloadTick((n) => n + 1);
     } catch (e) {
@@ -60,6 +67,7 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
   const handleRemove = async (worktreePath: string) => {
     setBusyPath(worktreePath);
     setActionError(null);
+    setActionDiff(null);
     setActionMessage(null);
     try {
       const result = await removeProjectWorktree(projectId, worktreePath);
@@ -99,7 +107,12 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
       </div>
       {actionError && (
         <div className="rounded bg-red-50 p-2 text-red-600 dark:bg-red-900/20 dark:text-red-400">
-          {actionError}
+          <div>{actionError}</div>
+          {actionDiff && (
+            <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-black/5 p-1 font-mono text-[10px] dark:bg-black/30">
+              {actionDiff}
+            </pre>
+          )}
         </div>
       )}
       {actionMessage && (

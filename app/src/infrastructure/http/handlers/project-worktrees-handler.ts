@@ -46,6 +46,7 @@ export async function handleHandoffProjectWorktree(
       json(res, 409, {
         error: result.error ?? result.message,
         message: result.message,
+        ...(result.diff ? { diff: result.diff } : {}),
       });
       return;
     }

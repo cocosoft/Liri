@@ -59,6 +59,7 @@ import { setMcpToolScopePortLoader } from '@openliri/service/mcp/MCPTool';
 import {
   setVoiceSessionIntegrationProvider,
   setVoiceToolManagerProvider,
+  type VoiceTranscriptManagerPort,
 } from '@openliri/service/voice/runtimePorts';
 import { setBridgeTaskRegistryLoader } from '@modules/bootstrap/moduleBridge/taskRegistryPort';
 import { setBridgePortProvider } from '@openliri/service/bridge/runtimePorts';
@@ -205,6 +206,7 @@ export function wireUtilsDeps(): void {
       if (!native || typeof native.closeStructure !== 'function') return null;
       return (code: string, lang: string) => native.closeStructure(code, lang);
     } catch {
+      // @ignore-catch — 可选原生模块缺失时降级为 null（调用方有回退路径）
       return null;
     }
   });
@@ -215,6 +217,7 @@ export function wireUtilsDeps(): void {
       const native = require('../../native') as NativeJsAstModule | null;
       return native && typeof native.scanJsCalls === 'function' ? native : null;
     } catch {
+      // @ignore-catch — 可选原生模块缺失时降级为 null（调用方有回退路径）
       return null;
     }
   });
@@ -227,6 +230,7 @@ export function wireUtilsDeps(): void {
         ? native
         : null;
     } catch {
+      // @ignore-catch — 可选原生模块缺失时降级为 null（调用方有回退路径）
       return null;
     }
   });
@@ -266,12 +270,23 @@ function wireServiceDeps(): void {
   });
   // 语音工具桥接（P33，原 `voice/VoiceSession` 静态 import app 的 runtime 门面）
   setVoiceToolManagerProvider(() => getCoreAPI().getToolManager());
-  // 语音会话侧上下文（P33，原 `voice/VoiceServiceBridge` 静态 import app 的 session 桶）
-  // 零语义变更：原实现即 `if (SessionManager.instance) setVoiceIntegrationContext(instance, undefined)`
-  // ⇒ 这里同样只在实例存在时返回，未初始化时返回 `null`（包内按既有语义跳过转写/token 回写）。
+  // 语音会话侧上下文（P33/P1-09）：同时注入 SessionManager 与 TranscriptManager
+  // TranscriptManager 来自当前 ChatManager 的 SessionGateway；未初始化时保持 null，
+  // 由语音会话按既有语义跳过转写/token 回写（不静默伪造数据）。
   setVoiceSessionIntegrationProvider(() => {
     const manager = SessionManager.instance;
-    return manager ? { sessionManager: manager } : null;
+    let transcriptManager: VoiceTranscriptManagerPort | undefined;
+    try {
+      transcriptManager = getCoreAPI()
+        .getChatManager()
+        ?.getSessionGateway?.()
+        ?.getTranscriptManager?.();
+    } catch {
+      // @ignore-catch — 可选 transcript 管理器获取失败时置空（非关键路径降级）
+      transcriptManager = undefined;
+    }
+    if (!manager && !transcriptManager) return null;
+    return { sessionManager: manager, transcriptManager };
   });
   // ACP 模块桥的任务注册表（P34，原 `bridge/ModuleBridgeSetup` 动态 import app 的 tasks/TaskRegistry）
   setBridgeTaskRegistryLoader(async () => {
@@ -299,6 +314,7 @@ function wireSecurityNativeBridges(): void {
     try {
       return (require('../../native') as NativeBashBridge | null) ?? null;
     } catch {
+      // @ignore-catch — 可选原生模块缺失时降级为 null（调用方有回退路径）
       return null;
     }
   };
@@ -375,6 +391,7 @@ async function isAIConfigured(): Promise<boolean> {
     const models = await modelPricingService.getAllPricing();
     return models.some((m) => localProviderIds.includes(m.providerId));
   } catch {
+    // @ignore-catch — 定价服务探测失败时按无本地模型处理
     return false;
   }
 }
@@ -485,6 +502,7 @@ export async function checkCriticalDependencies(): Promise<{
   try {
     require.resolve('bun:sqlite');
   } catch {
+    // @ignore-catch — 缺少 bun:sqlite 时显式记录到问题列表
     issues.push(
       '缺少 bun:sqlite 模块（数据库核心依赖）。请确保使用 Bun 运行时启动应用。'
     );
@@ -659,6 +677,7 @@ export async function checkFirstRunAndOnboard(): Promise<void> {
     try {
       retryCount = parseInt(readFileSync(onboardRetryFlag, 'utf-8').trim(), 10);
     } catch {
+      // @ignore-catch — 重试标记文件损坏时回落到 0
       retryCount = 0;
     }
   }

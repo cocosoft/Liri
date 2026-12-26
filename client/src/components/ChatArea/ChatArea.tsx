@@ -6,6 +6,7 @@ import { useFeatureFlagStore } from "../../stores/featureFlags";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useBackendStore } from "../../stores/backendStore";
 import { useVoiceStore } from "../../stores/voiceStore";
+import { useVoiceSettingsBootstrap } from "../../hooks/useVoiceSettingsBootstrap";
 import { useConfigStore } from "../../stores/configStore";
 import { useModelSwitchStore } from "../../stores/modelSwitchStore";
 import { useAutoScroll } from "../../hooks/useAutoScroll";
@@ -362,6 +363,7 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
    */
 
   // P0-5 修复：voice store 改精准 selector，audioLevel 30fps 更新不再触发整树重渲染
+  useVoiceSettingsBootstrap();
   const interimText = useVoiceStore((s) => s.interimText);
   const finalText = useVoiceStore((s) => s.finalText);
   const audioLevel = useVoiceStore((s) => s.audioLevel);
@@ -597,14 +599,23 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
       ) {
         lastPlayedMsgRef.current = lastMsg.id;
         voiceService
-          .synthesizeSpeech(content)
+          .synthesizeSpeech(content, voiceSettings?.config?.voiceId)
           .then((audioUrl) => playResponse(audioUrl))
-          .catch((err) => logger.warn("自动 TTS 播放失败:", err));
+          .catch((err) => {
+            logger.warn("自动 TTS 播放失败:", err);
+            useVoiceStore.setState({ error: "自动语音播放失败" });
+          });
       }
     }
     // #13 修复：依赖补 messages——原只依赖 messages.length，消息被整体替换
     // （长度不变）时不触发自动朗读；lastPlayedMsgRef 按消息 id 防重，不会重复播
-  }, [messages, isStreaming, voiceSettings?.config?.autoPlayTTS, playResponse]);
+  }, [
+    messages,
+    isStreaming,
+    voiceSettings?.config?.autoPlayTTS,
+    voiceSettings?.config?.voiceId,
+    playResponse,
+  ]);
 
   // 使用结构化 errorCode 判断后端状态 (CS02)，取代字符串匹配
   const displayError =

@@ -18,6 +18,8 @@ export interface HttpClientConfig {
   headers?: Record<string, string>;
   /** 响应类型：json（默认，自动解析）| blob（二进制下载/预览） */
   responseType?: "json" | "blob";
+  /** 外部取消信号（如用户停止 TTS 合成） */
+  signal?: AbortSignal;
 }
 
 export const DEFAULT_TIMEOUT = 30_000;

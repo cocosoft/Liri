@@ -71,13 +71,14 @@ export {
   STT_MIN_TRANSCRIBE_BYTES,
   trimAudioWindow,
 } from './services/audioWindow';
-export { parseDshowDevices } from './services/dshowDevices';
-export type { DshowDevice } from './services/dshowDevices';
+export { parseDshowDevices } from '@openliri/infra/media/dshowDevices';
+export type { DshowDevice } from '@openliri/infra/media/dshowDevices';
 export { transcodeToPcm16 } from './services/audioNormalizer';
 export {
   ensureSTTProvidersReady,
   isCloudSttExplicitlyEnabled,
 } from './services/sttBootstrap';
+export { isCloudTtsExplicitlyEnabled } from './services/ttsPrivacy';
 export type { STTReadiness } from './services/sttBootstrap';
 export type { STTProvider, STTStreamConnection } from './services/sttProvider';
 

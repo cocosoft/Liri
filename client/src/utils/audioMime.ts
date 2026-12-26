@@ -6,8 +6,8 @@
  * 在不受支持环境会抛 NotSupportedError。统一探测避免录音起不来。
  */
 
-/** 按优先级探测浏览器支持的录音 MIME type，都不支持时返回空串（由 MediaRecorder 自行决定） */
-export function getSupportedMimeType(): string {
+/** 按优先级探测浏览器支持的录音 MIME type，都不支持时返回 undefined（由 MediaRecorder 自行决定） */
+export function getSupportedMimeType(): string | undefined {
   const types = [
     "audio/webm;codecs=opus",
     "audio/webm",
@@ -15,7 +15,7 @@ export function getSupportedMimeType(): string {
     "audio/mp4",
     "audio/mp4;codecs=mp4a.40.2",
   ];
-  return types.find((type) => MediaRecorder.isTypeSupported(type)) || "";
+  return types.find((type) => MediaRecorder.isTypeSupported(type));
 }
 
 /**

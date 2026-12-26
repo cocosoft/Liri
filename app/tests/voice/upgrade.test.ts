@@ -182,6 +182,32 @@ describe('upgradeToVoiceConnection', () => {
     );
   });
 
+  it('onClose 支持多个订阅者，连接关闭时全部触发', () => {
+    const req = {
+      headers: { 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==' },
+    } as unknown as IncomingMessage;
+    const socket = {
+      setKeepAlive: () => {},
+      setTimeout: () => {},
+      on: () => {},
+      write: () => true,
+      end: () => {},
+    };
+    const res = {
+      writeHead: () => {},
+      end: () => {},
+      socket,
+    } as unknown as ServerResponse;
+    const conn = upgradeToVoiceConnection(req, res)!;
+    const events: string[] = [];
+    conn.onClose(() => events.push('first'));
+    conn.onClose((code) => events.push(`second:${code}`));
+
+    conn.close(1000, 'bye');
+
+    expect(events).toEqual(['first', 'second:1000']);
+  });
+
   it('客户端未携带子协议时 101 响应不带该头', () => {
     const req = {
       headers: { 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==' },

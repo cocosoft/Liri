@@ -1,8 +1,7 @@
 /**
- * FFmpeg dshow 设备清单解析（2026-12-16）
+ * FFmpeg dshow 设备清单解析（跨域共享平台适配器）
  *
- * 原 `recorder.ts` 只在函数内部用两条正则匹配单个音频设备；
- * 这里抽成公共解析，供音频录音（过滤 audio）与摄像头工具（过滤 video）共用，
+ * 供音频录音（过滤 audio）与摄像头工具（过滤 video）共用，
  * 避免出现第二份 dshow 解析逻辑（CS01）。
  */
 export interface DshowDevice {

@@ -353,6 +353,35 @@ describe('3.4 STTStreamServer 流式 STT 端点', () => {
     expect(transcribeCalls.length).toBe(0);
   });
 
+  it('interim 按新增音频节流：收到一次 interim 后小增量不再每块重转', async () => {
+    transcribeCalls.length = 0;
+    const client = await createWsClient(rawPort);
+    client.sendText(JSON.stringify({ type: 'config' }));
+    await client.waitFor((f) => {
+      try {
+        return JSON.parse(f.payload.toString('utf-8')).type === 'ready';
+      } catch {
+        return false;
+      }
+    });
+
+    // 超过 80KB 阈值触发首次 interim
+    client.sendBinary(Buffer.alloc(84 * 1024, 0x01));
+    await client.waitFor((f) => {
+      try {
+        return JSON.parse(f.payload.toString('utf-8')).type === 'interim';
+      } catch {
+        return false;
+      }
+    }, 5000);
+    expect(transcribeCalls.length).toBe(1);
+
+    // 新增 4KB 远低于下一次阈值，不应立刻再次整段重转
+    client.sendBinary(Buffer.alloc(4 * 1024, 0x01));
+    await new Promise((r) => setTimeout(r, 120));
+    expect(transcribeCalls.length).toBe(1);
+  });
+
   it('超过 30s 音频滑窗限长，finalize 只转写最近 30s（内存保护）', async () => {
     transcribeCalls.length = 0;
     const client = await createWsClient(rawPort);

@@ -21,6 +21,26 @@ import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 
 const logger = getLogger('http:voice');
 
+function isVoiceDisabled(): boolean {
+  try {
+    return configManager.getGlobalConfig().voiceEnabled === false;
+  } catch {
+    // @ignore-catch — 配置不可读时默认未禁用语音
+    return false;
+  }
+}
+
+/** 显式禁用语音时统一 403，未配置/undefined 保持兼容放行 */
+function rejectIfVoiceDisabled(res: http.ServerResponse): boolean {
+  if (!isVoiceDisabled()) return false;
+  sendApiError(res, {
+    status: 403,
+    code: 'voice_disabled',
+    message: '语音模式已禁用，请先执行 /voice enable',
+  });
+  return true;
+}
+
 // ========== 语音会话内存存储 ==========
 
 /** 语音会话信息 */
@@ -37,6 +57,20 @@ interface VoiceSessionInfo {
 /** 语音会话内存存储（进程级，服务重启后重置） */
 const voiceSessions = new Map<string, VoiceSessionInfo>();
 
+/** 最大语音会话数（防止内存无限增长） */
+export const MAX_VOICE_SESSIONS = 100;
+/** 已结束/超时会话保留 TTL */
+const VOICE_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+
+function pruneExpiredVoiceSessions(now: number = Date.now()): void {
+  for (const [id, session] of voiceSessions) {
+    const lastAt = session.endedAt ?? session.startedAt;
+    if (now - lastAt > VOICE_SESSION_TTL_MS) {
+      voiceSessions.delete(id);
+    }
+  }
+}
+
 // ========== STT / Voice Handlers ==========
 
 /**
@@ -51,6 +85,7 @@ export async function handleSTTTranscribe(
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    if (rejectIfVoiceDisabled(res)) return;
     const contentType = req.headers['content-type'] || '';
     const isMultipart = contentType.startsWith('multipart/form-data');
 
@@ -87,6 +122,7 @@ export async function handleSTTTranscribe(
         try {
           keyterms = JSON.parse(keytermsField.data);
         } catch (_err) {
+          // @ignore-catch — 关键词字段非 JSON 时按纯文本处理
           keyterms = [keytermsField.data];
         }
       }
@@ -155,9 +191,29 @@ export async function handleSTTTranscribe(
     const elapsed = Date.now() - startTime;
 
     const providers = STTRegistry.getAllProviders();
-    const activeProvider = providerId
-      ? providers.find((p: { id: string }) => p.id === providerId)
-      : STTRegistry.getDefaultProvider();
+    const actualProviderId =
+      typeof result.provider === 'string'
+        ? result.provider
+        : result.provider?.id;
+    const activeProvider =
+      (actualProviderId
+        ? providers.find((p: { id: string }) => p.id === actualProviderId)
+        : undefined) ??
+      (providerId
+        ? providers.find((p: { id: string }) => p.id === providerId)
+        : STTRegistry.getDefaultProvider());
+    let activeProviderAvailable = false;
+    if (activeProvider) {
+      try {
+        activeProviderAvailable =
+          typeof activeProvider.isAvailable === 'function'
+            ? await activeProvider.isAvailable()
+            : true;
+      } catch {
+        // @ignore-catch — 供应商可用性探测失败时视为不可用
+        activeProviderAvailable = false;
+      }
+    }
 
     // 构建详细状态信息
     const status: string[] = [];
@@ -202,7 +258,7 @@ export async function handleSTTTranscribe(
               id: activeProvider.id,
               name: activeProvider.name,
               type: activeProvider.type,
-              available: await activeProvider.isAvailable(),
+              available: activeProviderAvailable,
             }
           : null,
         status: status.length > 0 ? status.join('；') : undefined,
@@ -235,10 +291,9 @@ export async function handleGetVoiceSettings(
       return;
     }
 
-    // 回退到 VoiceService（兼容旧数据）
-    const { createVoiceService } =
-      await import('@openliri/service/services/voice');
-    const voiceService = createVoiceService();
+    // 回退到默认 VoiceService 单例（兼容旧数据，避免临时实例与运行时割裂）
+    const voiceModule = await import('@openliri/service/services/voice');
+    const voiceService = voiceModule.default;
     const config = voiceService.getConfig();
 
     const defaultSettings = {
@@ -283,10 +338,9 @@ export async function handleUpdateVoiceSettings(
     // 主存储: ConfigManager
     configManager.setConfigValue('settings.voice', settings);
 
-    // 同步到 VoiceService（保持运行时兼容）
-    const { createVoiceService } =
-      await import('@openliri/service/services/voice');
-    const voiceService = createVoiceService();
+    // 同步到默认 VoiceService 单例（保持运行时兼容，避免更新一次性实例丢失）
+    const voiceModule = await import('@openliri/service/services/voice');
+    const voiceService = voiceModule.default;
     voiceService.updateConfig({
       language:
         settings.config?.inputLanguage || settings.config?.outputLanguage,
@@ -294,7 +348,13 @@ export async function handleUpdateVoiceSettings(
     });
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ success: true, config: settings.config }));
+    res.end(
+      JSON.stringify({
+        success: true,
+        value: settings,
+        config: settings.config,
+      })
+    );
   } catch (err) {
     void handleError(err, { module: 'http:voice', action: 'update_settings' });
     sendError(res, err);
@@ -309,6 +369,21 @@ export async function handleStartVoiceSession(
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    pruneExpiredVoiceSessions();
+    if (voiceSessions.size >= MAX_VOICE_SESSIONS) {
+      logger.warn('语音会话数量已达上限，拒绝新建', {
+        activeCount: voiceSessions.size,
+        limit: MAX_VOICE_SESSIONS,
+      });
+      res.writeHead(429, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: { message: '语音会话数量已达上限，请稍后重试' },
+        })
+      );
+      return;
+    }
+
     const session: VoiceSessionInfo = {
       id: `voice-${Date.now()}-${randomUUID()}`,
       startedAt: Date.now(),
@@ -371,6 +446,7 @@ export async function handleListVoiceSessions(
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    pruneExpiredVoiceSessions();
     const sessions = Array.from(voiceSessions.values()).sort(
       (a, b) => b.startedAt - a.startedAt
     );
@@ -392,6 +468,7 @@ export async function handleGetVoiceSession(
   sessionId: string
 ): Promise<void> {
   try {
+    pruneExpiredVoiceSessions();
     const session = voiceSessions.get(sessionId);
     if (!session) {
       res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -421,13 +498,12 @@ export async function handleVoiceUpload(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        transcript: '',
-        audioUrl: null,
-      })
-    );
+    // 桩接口不再伪造成功；真实上传转写实现前明确 501。
+    sendApiError(res, {
+      status: 501,
+      code: 'not_implemented',
+      message: 'Audio upload not implemented; use /v1/voice/transcribe',
+    });
   } catch (err) {
     void handleError(err, { module: 'http:voice', action: 'upload_audio' });
     sendError(res, err);
@@ -470,8 +546,9 @@ export async function handleTTSSynthesize(
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    if (rejectIfVoiceDisabled(res)) return;
     const body = await readRequestBody(req);
-    const { text, voiceId, provider, format } = JSON.parse(body);
+    const { text, voiceId, provider, format, speed } = JSON.parse(body);
 
     const { TTSRegistry, EdgeTTSProvider } =
       await import('@openliri/service/services/voice/services/ttsProvider');
@@ -485,6 +562,9 @@ export async function handleTTSSynthesize(
         text,
         voice: voiceId || 'zh-CN-XiaoxiaoNeural',
         format,
+        ...(typeof speed === 'number' && Number.isFinite(speed)
+          ? { speed }
+          : {}),
       },
       provider
     );
@@ -518,6 +598,7 @@ export async function handleListVoiceProviders(
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    if (rejectIfVoiceDisabled(res)) return;
     const { STTRegistry } =
       await import('@openliri/service/services/voice/services/sttRegistry');
     const { isCloudSttExplicitlyEnabled } =
@@ -558,6 +639,26 @@ export async function handleVoiceHealth(
 
     const ttsProviders = TTSRegistry.getProviderNames();
     const sttProviders = STTRegistry.getProviderIds();
+    // TTS 真实探测：Provider 如果实现 isAvailable 则询问，否则视为已配置可用
+    let ttsAvailable = false;
+    for (const name of ttsProviders) {
+      const provider = TTSRegistry.getProvider(name);
+      try {
+        const ok = provider?.isAvailable
+          ? await provider.isAvailable()
+          : Boolean(provider);
+        if (ok) {
+          ttsAvailable = true;
+          break;
+        }
+      } catch (probeErr) {
+        void handleError(probeErr, {
+          module: 'http:voice',
+          action: 'health_tts_probe',
+          context: { provider: name },
+        });
+      }
+    }
     // 2026-12-16：STT 可用性必须探测 Provider 真实可用性（不能只数注册数量，
     // 否则 local/sensevoice 已注册但依赖未安装时健康检查误报 available:true）。
     let sttAvailable = false;
@@ -575,7 +676,7 @@ export async function handleVoiceHealth(
       JSON.stringify({
         status: 'ok',
         tts: {
-          available: ttsProviders.length > 0,
+          available: ttsAvailable,
           providers: ttsProviders,
         },
         stt: {
@@ -601,6 +702,7 @@ export async function handleListVoices(
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    if (rejectIfVoiceDisabled(res)) return;
     const { TTSRegistry, EdgeTTSProvider } =
       await import('@openliri/service/services/voice/services/ttsProvider');
 
@@ -686,11 +788,14 @@ export async function handleWakeStart(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { startWakeListening } =
-      await import('@openliri/service/voice/VoiceWakeManager');
-    await startWakeListening();
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ success: true, status: 'listening' }));
+    // P0 止血：唤醒音频源尚未接入（前端 feedWakeAudio / /wake upgrade 未闭环），
+    // 不得返回 listening 造成假可用；Phase 1 接入后再恢复。
+    sendApiError(res, {
+      status: 501,
+      code: 'not_implemented',
+      message:
+        '唤醒音频源尚未接入，暂不可启动监听。当前仅支持查看唤醒状态（wakeStatus）。',
+    });
   } catch (err) {
     void handleError(err, { module: 'http:voice', action: 'wake_start' });
     sendError(res, err);
@@ -774,6 +879,14 @@ export async function handleListTTSProviders(
   }
 }
 
+/** Provider 可经 HTTP 更新的配置字段白名单（禁止 URL/可执行路径等越权字段） */
+const TTS_PROVIDER_CONFIG_WHITELIST: Record<string, readonly string[]> = {
+  edge: ['voice', 'rate', 'pitch'],
+  openai: ['apiKey', 'model', 'format'],
+  piper: ['defaultVoice', 'defaultSpeed', 'timeoutMs'],
+  command: [],
+};
+
 /**
  * 处理保存 TTS 提供者配置 POST /v1/tts/providers/:name/config
  */
@@ -784,7 +897,7 @@ export async function handleSaveProviderConfig(
 ): Promise<void> {
   try {
     const body = await readRequestBody(req);
-    const config = JSON.parse(body);
+    const rawConfig = JSON.parse(body);
 
     const { TTSRegistry } =
       await import('@openliri/service/services/voice/services/ttsProvider');
@@ -798,6 +911,42 @@ export async function handleSaveProviderConfig(
         })
       );
       return;
+    }
+
+    if (
+      !rawConfig ||
+      typeof rawConfig !== 'object' ||
+      Array.isArray(rawConfig)
+    ) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: '配置必须是 JSON 对象' } }));
+      return;
+    }
+
+    const normalizedName = providerName.toLowerCase().replace(/tts$/, '');
+    const allowedFields = TTS_PROVIDER_CONFIG_WHITELIST[normalizedName] ?? [];
+    const disallowedFields = Object.keys(rawConfig).filter(
+      (key) => !allowedFields.includes(key)
+    );
+    if (disallowedFields.length > 0) {
+      logger.warn('拒绝更新 TTS Provider 非白名单配置字段', {
+        provider: providerName,
+        disallowedFields,
+      });
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            message: `不支持的配置字段: ${disallowedFields.join(', ')}`,
+          },
+        })
+      );
+      return;
+    }
+
+    const config: Record<string, unknown> = {};
+    for (const key of allowedFields) {
+      if (key in rawConfig) config[key] = rawConfig[key];
     }
 
     // 如果 provider 有 updateConfig 方法，调用之
@@ -1018,13 +1167,29 @@ export async function handleTTSHealth(
 
     const providerNames = TTSRegistry.getProviderNames();
     const providerInfos = TTSRegistry.getProvidersInfo();
+    const providerDetails = await Promise.all(
+      providerInfos.map(async (info) => {
+        const provider = TTSRegistry.getProvider(info.name);
+        let available = Boolean(provider);
+        if (provider?.isAvailable) {
+          try {
+            available = await provider.isAvailable();
+          } catch {
+            // @ignore-catch — 供应商可用性探测失败时视为不可用
+            available = false;
+          }
+        }
+        return { ...info, available };
+      })
+    );
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
         status: 'ok',
+        available: providerDetails.some((p) => p.available),
         providers: providerNames,
-        providerDetails: providerInfos,
+        providerDetails,
       })
     );
   } catch (err) {

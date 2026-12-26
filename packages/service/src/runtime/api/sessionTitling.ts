@@ -44,7 +44,7 @@ import {
   nextMetadataRevision,
   readMetadataRevision,
   SessionMetadataConflictError,
-} from '@modules/session/kernel/SessionMetadataConcurrency';
+} from '@modules/session';
 // P1（2026-11-04）：会话级权限模式（UI 第三层写入）的取值域
 // 2026-11-11：自主度 × 权限档一致性校验（写入口唯一拦截点）
 import {

@@ -10,6 +10,7 @@
 
 读取与检索文件时：
 - 读文件用 `file_read`；按文件名/路径模式找用 `glob`；按内容搜用 `grep`
+- 查看本地图片用 `file_read`（PNG/JPEG/WebP/GIF 会作为图片块交给支持视觉的模型直接查看）；需要文字描述/OCR/分割或当前模型不支持图片时再用 `image_analysis`
 - 不要用 shell 完成这三类操作（`type` / `cat` / `Get-Content` / `findstr` / `Select-String` / `find` / `grep`）—— 会触发审批，且更容易踩到编码与转义问题
 
 执行命令时：

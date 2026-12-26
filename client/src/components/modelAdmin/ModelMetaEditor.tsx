@@ -20,6 +20,8 @@ interface FormState {
   displayName: string;
   contextWindow: string;
   maxOutputTokens: string;
+  imagePixelBudget: string;
+  imageMaxBytes: string;
   inputPrice: string;
   outputPrice: string;
   cacheReadPrice: string;
@@ -38,6 +40,8 @@ function ModelMetaEditor({
     displayName: modelName,
     contextWindow: "200000",
     maxOutputTokens: "16384",
+    imagePixelBudget: "",
+    imageMaxBytes: "",
     inputPrice: "",
     outputPrice: "",
     cacheReadPrice: "",
@@ -79,6 +83,14 @@ function ModelMetaEditor({
             maxOutputTokens: String(
               existing.maxOutputTokens || prev.maxOutputTokens,
             ),
+            imagePixelBudget:
+              existing.imagePixelBudget !== undefined
+                ? String(existing.imagePixelBudget)
+                : "",
+            imageMaxBytes:
+              existing.imageMaxBytes !== undefined
+                ? String(existing.imageMaxBytes)
+                : "",
             inputPrice:
               typeof existing.pricing === "object" && existing.pricing
                 ? String(
@@ -242,6 +254,11 @@ function ModelMetaEditor({
       if (!isNaN(cw) && cw !== 200000) overrides.contextWindow = cw;
       const mot = parseInt(form.maxOutputTokens);
       if (!isNaN(mot) && mot !== 16384) overrides.maxOutputTokens = mot;
+      const pixelBudget = parseInt(form.imagePixelBudget);
+      if (!isNaN(pixelBudget) && pixelBudget > 0)
+        overrides.imagePixelBudget = pixelBudget;
+      const maxBytes = parseInt(form.imageMaxBytes);
+      if (!isNaN(maxBytes) && maxBytes > 0) overrides.imageMaxBytes = maxBytes;
       if (form.inputPrice || form.outputPrice) {
         overrides.pricing = {};
         if (form.inputPrice)
@@ -354,6 +371,42 @@ function ModelMetaEditor({
                   />
                 </div>
               </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    {t("model.imagePixelBudgetLabel")}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={form.imagePixelBudget}
+                    onChange={(e) =>
+                      handleChange("imagePixelBudget", e.target.value)
+                    }
+                    placeholder="4096"
+                    className="w-full px-3 py-2 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    {t("model.imageMaxBytesLabel")}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={form.imageMaxBytes}
+                    onChange={(e) =>
+                      handleChange("imageMaxBytes", e.target.value)
+                    }
+                    placeholder="1048576"
+                    className="w-full px-3 py-2 bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+              <p className="text-[11px] text-gray-400 dark:text-gray-500 -mt-2">
+                {t("model.imageLimitsHint")}
+              </p>
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">

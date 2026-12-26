@@ -9,7 +9,7 @@ import {
 } from "react";
 import { createLogger } from "@/utils/logger";
 import { getSupportedMimeType, getRecordedBlobType } from "../utils/audioMime";
-import { getPcmWorkletUrl, PCM_WORKLET_PROCESSOR } from "../utils/pcmWorklet";
+import { startPcmCollector } from "../utils/pcmCollector";
 
 const logger = createLogger("components:voiceInput");
 import { useVoiceStore } from "../stores/voiceStore";
@@ -104,13 +104,7 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
     ref,
   ) => {
     const { t } = useTranslation();
-    const {
-      isRecording,
-      isProcessing,
-      audioLevel,
-      startRecording,
-      stopRecording,
-    } = useVoiceStore();
+    const { isRecording, isProcessing, audioLevel } = useVoiceStore();
 
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
     const audioChunksRef = useRef<Blob[]>([]);
@@ -131,7 +125,14 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
     const streamingActiveRef = useRef(false);
     /** 停止请求标记：async 采集器启动期间（worklet 加载等）用户已松手 → 避免 AudioContext 泄漏 */
     const stopRequestedRef = useRef(false);
-    const finalTextRef = useRef("");
+    /** 录音启动中/已占用标记：防止重复按下启动多套录制 */
+    const startingRef = useRef(false);
+    /** 启动完成前用户已松手：启动流程看到后立即回收，避免麦克风常开 */
+    const stopBeforeStartRef = useRef(false);
+    /** 流式 STT 已返回 final（终态）：阻止 MediaRecorder.onstop 再走文件转写 */
+    const streamingFinalizedRef = useRef(false);
+    /** 流式会话代际：旧连接的 final/error 不得影响新会话 */
+    const streamGenerationRef = useRef(0);
 
     /** 浏览器 SpeechRecognition 是否可用 */
     const hasSpeechRecognition =
@@ -140,13 +141,16 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
 
     useEffect(() => {
       return () => {
+        streamGenerationRef.current++;
         stopAudioAnalysis();
         cleanupStream();
         stopSubtitleRecognition();
         recordingStartRef.current = null;
+        startingRef.current = false;
         // 3.4/P1-1：组件卸载时关闭流式 STT 连接
         streamingActiveRef.current = false;
         stopRequestedRef.current = true;
+        stopBeforeStartRef.current = true;
         pcmCollectorRef.current?.stop();
         pcmCollectorRef.current = null;
         sttStreamRef.current?.close();
@@ -301,76 +305,6 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
       }
     }, []);
 
-    /**
-     * 3.4/P1-1 + 3.1 推荐项：PCM16 采集（AudioWorklet 优先，ScriptProcessorNode 降级）
-     * 将麦克风流降采样为 16kHz mono PCM16 原始字节，逐块推给流式 STT。
-     * AudioWorklet 独立线程处理减少主线程压力；运行环境不支持（addModule 失败）
-     * 或模块加载失败时回退 ScriptProcessorNode（兼容 WKWebView/Firefox）。
-     */
-    const startPcmCollector = async (
-      stream: MediaStream,
-    ): Promise<{ stop: () => void }> => {
-      const audioContext = new AudioContext({ sampleRate: 16000 });
-      const source = audioContext.createMediaStreamSource(stream);
-
-      // AudioWorklet 优先
-      const workletUrl = getPcmWorkletUrl();
-      if (workletUrl) {
-        try {
-          await audioContext.audioWorklet.addModule(workletUrl);
-          const node = new AudioWorkletNode(
-            audioContext,
-            PCM_WORKLET_PROCESSOR,
-          );
-          node.port.onmessage = (e: MessageEvent) => {
-            sttStreamRef.current?.sendPcm(new Uint8Array(e.data));
-          };
-          source.connect(node);
-          logger.debug("PCM 采集使用 AudioWorklet");
-          return {
-            stop: () => {
-              try {
-                node.port.close();
-                node.disconnect();
-                source.disconnect();
-                audioContext.close();
-              } catch {
-                // 停止采集失败不影响主流程
-              }
-            },
-          };
-        } catch (err) {
-          logger.warn("AudioWorklet 初始化失败，降级 ScriptProcessorNode", err);
-        }
-      }
-
-      const processor = audioContext.createScriptProcessor(4096, 1, 1);
-      source.connect(processor);
-      processor.connect(audioContext.destination);
-
-      processor.onaudioprocess = (e) => {
-        const input = e.inputBuffer.getChannelData(0);
-        const pcm = new Int16Array(input.length);
-        for (let i = 0; i < input.length; i++) {
-          const s = Math.max(-1, Math.min(1, input[i]));
-          pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-        }
-        sttStreamRef.current?.sendPcm(new Uint8Array(pcm.buffer));
-      };
-
-      return {
-        stop: () => {
-          try {
-            processor.disconnect();
-            source.disconnect();
-            audioContext.close();
-          } catch {
-            // 停止采集失败不影响主流程
-          }
-        },
-      };
-    };
-
     /** 3.4/P1-1：结束流式 STT（发 finalize，结果由 onFinal 回调处理） */
     const stopStreamingSTT = () => {
       stopRequestedRef.current = true;
@@ -385,8 +319,7 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
      * 流式不可用时降级到浏览器 SpeechRecognition（保留降级开关）。
      */
     const startStreamingSTT = async (stream: MediaStream) => {
-      // 新一轮录音启动，清除上一轮可能残留的停止请求标记
-      stopRequestedRef.current = false;
+      const generation = streamGenerationRef.current;
       // 3.4 降级开关：关闭流式时直接用浏览器 SpeechRecognition
       const useStreaming =
         useVoiceStore.getState().settings?.config?.useStreamingSTT !== false;
@@ -398,19 +331,33 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
 
       try {
         const settings = useVoiceStore.getState().settings?.config;
+        const rawLanguage =
+          settings?.inputLanguage && settings.inputLanguage !== "auto"
+            ? settings.inputLanguage
+            : settings?.sttLanguage;
+        const configuredLanguage =
+          rawLanguage && rawLanguage !== "auto" ? rawLanguage : undefined;
         const sttStream = await createSTTStream({
-          language: settings?.sttLanguage || subtitleLang.split("-")[0],
+          language: configuredLanguage || subtitleLang.split("-")[0],
           providerId: settings?.sttProviderId || undefined,
         });
-        if (stopRequestedRef.current) {
-          // 连接建立期间用户已松手 → 直接关闭，不启动采集
+        if (
+          stopRequestedRef.current ||
+          generation !== streamGenerationRef.current
+        ) {
+          // 连接建立期间用户已松手/已开始新会话 → 直接关闭，不启动采集
           sttStream.close();
           return;
         }
         sttStreamRef.current = sttStream;
 
         sttStream.onInterim((text) => {
-          if (!streamingActiveRef.current) return;
+          if (
+            generation !== streamGenerationRef.current ||
+            !streamingActiveRef.current
+          ) {
+            return;
+          }
           if (text) {
             useVoiceStore.setState({
               interimText: text,
@@ -420,18 +367,25 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
         });
 
         sttStream.onFinal((text) => {
-          if (!streamingActiveRef.current) return;
+          if (
+            generation !== streamGenerationRef.current ||
+            !streamingActiveRef.current
+          ) {
+            return;
+          }
+          streamingFinalizedRef.current = true;
           stopRequestedRef.current = true;
           // 转录完成即停采集器：后端自动 final（如静音检测）时用户未松手，
           // handleMouseUp 不会走 stopStreamingSTT，此处必须主动回收，避免 AudioContext 空转。
           // 正常路径（stopStreamingSTT 已 stop）下重复调用幂等无害。
           pcmCollectorRef.current?.stop();
           pcmCollectorRef.current = null;
-          finalTextRef.current = text;
           useVoiceStore.setState({
             interimText: "",
             finalText: text,
             subtitleStatus: text ? "done" : "idle",
+            isRecording: false,
+            isProcessing: false,
           });
           if (text) {
             onTranscribed?.(text);
@@ -439,25 +393,33 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
               onShouldSubmit(text);
             }
           }
-          // 转录完成，关闭连接
-          sttStreamRef.current?.close();
-          sttStreamRef.current = null;
+          // 转录完成，关闭当前连接（不误关新会话连接）
+          sttStream.close();
+          if (sttStreamRef.current === sttStream) {
+            sttStreamRef.current = null;
+          }
           streamingActiveRef.current = false;
         });
 
         sttStream.onError((err) => {
+          if (generation !== streamGenerationRef.current) return;
           logger.warn("流式 STT 错误，降级到浏览器识别", err);
           stopRequestedRef.current = true;
-          sttStreamRef.current?.close();
-          sttStreamRef.current = null;
+          sttStream.close();
+          if (sttStreamRef.current === sttStream) {
+            sttStreamRef.current = null;
+          }
           streamingActiveRef.current = false;
           pcmCollectorRef.current?.stop();
           pcmCollectorRef.current = null;
+          useVoiceStore.setState({ isProcessing: false });
           startSubtitleRecognition();
         });
 
         streamingActiveRef.current = true;
-        pcmCollectorRef.current = await startPcmCollector(stream);
+        pcmCollectorRef.current = await startPcmCollector(stream, {
+          onPcm: (pcm) => sttStreamRef.current?.sendPcm(pcm),
+        });
         // 竞态保护：await worklet 加载期间用户已松手（stopRequestedRef 已置位）
         // → 立即回收采集器，避免 AudioContext / worklet 节点泄漏。
         // 不重置 streamingActiveRef：stopStreamingSTT 已发 finalize，
@@ -467,6 +429,7 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
           pcmCollectorRef.current = null;
         }
       } catch (err) {
+        if (generation !== streamGenerationRef.current) return;
         // 流式 STT 不可用（后端未启用/连接失败）→ 降级
         logger.warn("流式 STT 启动失败，降级到浏览器 SpeechRecognition", err);
         streamingActiveRef.current = false;
@@ -553,28 +516,47 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
      * 先检测麦克风健康，通过后启动 MediaRecorder + 电平分析
      */
     const handleMouseDown = async () => {
-      setMicWarning(null);
-
-      // 麦克风健康检测
-      const health = await checkMicHealth();
-      if (!health.ok) {
-        setMicWarning(health.warning ?? null);
+      if (
+        startingRef.current ||
+        mediaRecorderRef.current?.state === "recording"
+      ) {
         return;
       }
-      if (health.warning) {
-        setMicWarning(health.warning);
-      }
+      setMicWarning(null);
+      startingRef.current = true;
+      stopBeforeStartRef.current = false;
+      streamingFinalizedRef.current = false;
+      streamingActiveRef.current = false;
+      stopRequestedRef.current = false;
+      streamGenerationRef.current++;
 
       try {
+        // 麦克风健康检测
+        const health = await checkMicHealth();
+        if (stopBeforeStartRef.current) return;
+        if (!health.ok) {
+          setMicWarning(health.warning ?? null);
+          return;
+        }
+        if (health.warning) {
+          setMicWarning(health.warning);
+        }
+
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: true,
         });
+        if (stopBeforeStartRef.current) {
+          // 健康检测/取流期间用户已松手 → 立即释放轨道，避免麦克风常开
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
         streamRef.current = stream;
         audioChunksRef.current = [];
 
-        const recorder = new MediaRecorder(stream, {
-          mimeType: getSupportedMimeType(),
-        });
+        const mimeType = getSupportedMimeType();
+        const recorder = mimeType
+          ? new MediaRecorder(stream, { mimeType })
+          : new MediaRecorder(stream);
         mediaRecorderRef.current = recorder;
 
         // 收集音频数据块
@@ -587,13 +569,15 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
         recorder.onstop = async () => {
           cleanupStream();
           stopAudioAnalysis();
-          useVoiceStore.setState({ audioLevel: 0 });
+          useVoiceStore.setState({ audioLevel: 0, isRecording: false });
           recordingStartRef.current = null;
           setRecordingSeconds(0);
 
-          // 3.4/P1-1：流式路径 —— 最终转录由 onFinal 回调处理，不重复文件级转写
-          if (streamingActiveRef.current) {
-            useVoiceStore.setState({ subtitleStatus: "processing" });
+          // 流式路径已拿到 final（或仍在处理中）→ 最终转录由 onFinal 处理，不重复文件级转写
+          if (streamingFinalizedRef.current || streamingActiveRef.current) {
+            if (!streamingFinalizedRef.current) {
+              useVoiceStore.setState({ subtitleStatus: "processing" });
+            }
             return;
           }
 
@@ -639,15 +623,34 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
         };
 
         recorder.start();
+        startingRef.current = false;
         recordingStartRef.current = Date.now();
         setRecordingSeconds(0);
-        await startRecording();
+        useVoiceStore.setState({
+          isRecording: true,
+          isProcessing: false,
+          error: null,
+          audioLevel: 0,
+          subtitleStatus: "listening",
+        });
+        if (stopBeforeStartRef.current) {
+          // 启动完成前用户已松手：让 onstop 走统一清理（无流式会话，不产生假字幕）
+          recorder.stop();
+          return;
+        }
         startAudioAnalysis(stream);
         // 3.4/P1-1：启动流式 STT（字幕与最终转录统一走后端；不可用时降级浏览器 SpeechRecognition）
         startStreamingSTT(stream);
       } catch (e) {
         logger.error("无法启动录音", e);
+        startingRef.current = false;
+        stopAudioAnalysis();
+        mediaRecorderRef.current = null;
+        cleanupStream();
+        useVoiceStore.setState({ isRecording: false, isProcessing: false });
         setMicWarning(t("voice.micAccessFailed"));
+      } finally {
+        startingRef.current = false;
       }
     };
 
@@ -655,32 +658,37 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
      * 停止录音
      */
     const handleMouseUp = async () => {
-      if (
-        mediaRecorderRef.current &&
-        mediaRecorderRef.current.state === "recording"
-      ) {
-        mediaRecorderRef.current.stop();
-        await stopRecording();
+      stopBeforeStartRef.current = true;
+      const recorder = mediaRecorderRef.current;
+      if (!recorder || recorder.state !== "recording") {
+        return;
+      }
+      recorder.stop();
+      stopRequestedRef.current = true;
 
-        // 3.4/P1-1：无论流式是否已启动，都标记停止请求。
-        // 若 startStreamingSTT 仍在 await（createSTTStream / worklet 加载），
-        // 由 startStreamingSTT 内部的 stopRequestedRef 检查完成清理。
-        stopRequestedRef.current = true;
+      if (streamingFinalizedRef.current) {
+        useVoiceStore.setState({ isRecording: false });
+        return;
+      }
+      useVoiceStore.setState({ isRecording: false, isProcessing: true });
 
-        // 3.4/P1-1：流式路径 → finalize 获取最终转录；降级路径 → 停止浏览器 SpeechRecognition
-        if (streamingActiveRef.current) {
-          stopStreamingSTT();
-          // finalize 已由 stopStreamingSTT 之前的 onFinal 链路处理
-          useVoiceStore.setState({ subtitleStatus: "processing" });
-        } else {
-          stopSubtitleRecognition();
-          // 标记字幕状态为处理中（等待后端 STT 结果）
-          useVoiceStore.setState({ subtitleStatus: "processing" });
-        }
+      // 3.4/P1-1：流式路径 → finalize 获取最终转录；降级路径 → 停止浏览器 SpeechRecognition
+      if (streamingActiveRef.current) {
+        stopStreamingSTT();
+      } else {
+        stopSubtitleRecognition();
+      }
+      if (!streamingFinalizedRef.current) {
+        useVoiceStore.setState({ subtitleStatus: "processing" });
       }
     };
 
     const pulseScale = isRecording ? 1 + (audioLevel / 100) * 0.3 : 1;
+    const buttonLabel = isProcessing
+      ? t("voice.speechRecognizing")
+      : isRecording
+        ? t("voice.releaseToSend")
+        : t("voice.pushToTalk");
 
     return (
       <div className="relative">
@@ -727,9 +735,26 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
           </svg>
         )}
         <button
+          type="button"
           onMouseDown={handleMouseDown}
           onMouseUp={handleMouseUp}
           onMouseLeave={isRecording ? handleMouseUp : undefined}
+          onKeyDown={(event) => {
+            if (event.repeat) return;
+            if (event.key === " " || event.key === "Enter") {
+              event.preventDefault();
+              void handleMouseDown();
+            }
+          }}
+          onKeyUp={(event) => {
+            if (event.key === " " || event.key === "Enter") {
+              event.preventDefault();
+              void handleMouseUp();
+            }
+          }}
+          onBlur={isRecording ? () => void handleMouseUp() : undefined}
+          aria-label={buttonLabel}
+          aria-pressed={isRecording}
           disabled={isProcessing}
           className={`relative flex items-center justify-center w-10 h-10 rounded-full transition-all duration-150 ${
             isProcessing
@@ -743,13 +768,7 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
                   : "bg-gray-200 hover:bg-gray-300 text-gray-600"
           }`}
           style={{ transform: `scale(${pulseScale})` }}
-          title={
-            isProcessing
-              ? t("voice.speechRecognizing")
-              : isRecording
-                ? t("voice.releaseToSend")
-                : t("voice.pushToTalk")
-          }
+          title={buttonLabel}
         >
           {isProcessing ? (
             <svg

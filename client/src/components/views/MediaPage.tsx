@@ -43,6 +43,8 @@ import { BottomInputBar } from "./media/BottomInputBar";
 import { EditLayer } from "./media/EditLayer";
 import { videoService } from "../../services/videoService";
 import { imageService } from "../../services/imageService";
+import { analyzeImage, analyzeVideo } from "../../services/visionService";
+import VisionResultCard from "../vision/VisionResultCard";
 import { modelService } from "../../services/modelService";
 import { http } from "../../services/httpClient";
 import { useToastStore } from "../../stores/toastStore";
@@ -52,6 +54,20 @@ import ImageViewer from "../ChatArea/ImageViewer/ImageViewer";
 import VideoPlayer from "./media/VideoPlayer";
 import ImageUploadDrop from "./image/ImageUploadDrop";
 import type { VideoMeta } from "./media/VideoPlayer";
+import { ActionButton, FilterTab, InfoRow } from "./media/MediaAtoms";
+import BatchAnalysisModal from "./media/BatchAnalysisModal";
+import BatchAnalysisDialog from "./media/BatchAnalysisDialog";
+import type { BatchAnalysisOptions } from "./media/useBatchAnalysis";
+import ComparePanel from "./media/ComparePanel";
+import ContextMenu from "./media/ContextMenu";
+import MediaToolbar from "./media/MediaToolbar";
+import ImageAnalysisDialog from "./media/ImageAnalysisDialog";
+import type { ImageAnalysisOptions } from "./media/ImageAnalysisDialog";
+import VideoAnalysisDialog from "./media/VideoAnalysisDialog";
+import type { VideoAnalysisOptions } from "./media/VideoAnalysisDialog";
+import VisionDiagnosticsModal from "./media/VisionDiagnosticsModal";
+import { useBatchAnalysis } from "./media/useBatchAnalysis";
+import { resolveMediaAbsolutePath } from "./media/mediaPaths";
 
 const logger = createLogger("MediaPage");
 const PAGE_SIZE = 30;
@@ -186,11 +202,15 @@ function MediaPage() {
   const updateGenerationTask = useMediaStore((s) => s.updateGenerationTask);
   const removeGenerationTask = useMediaStore((s) => s.removeGenerationTask);
   const addToast = useToastStore((s) => s.addToast);
+  const batchAnalysis = useBatchAnalysis(addToast);
+  const recordAnalysisResult = batchAnalysis.recordResult;
+  const removeAnalysisResult = batchAnalysis.removeResult;
 
   // ──── 本地 UI 状态 ────
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
   const [filterType, setFilterType] = useState<FilterType>("all");
+  const [onlyAnalyzed, setOnlyAnalyzed] = useState(false);
   const [sortBy, setSortBy] = useState<SortBy>("date_desc");
   const [viewMode, setViewMode] = useState<"masonry" | "grid">("masonry");
   const [videoMeta, setVideoMeta] = useState<VideoMeta | null>(null);
@@ -201,8 +221,22 @@ function MediaPage() {
   const vidPageRef = useRef(1);
   const initialLoadDone = useRef(false);
   const [showUpload, setShowUpload] = useState(false);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [videoDialogOpen, setVideoDialogOpen] = useState(false);
+  const [imageDialogOpen, setImageDialogOpen] = useState(false);
+  const [videoSeek, setVideoSeek] = useState<{
+    time: number;
+    seq: number;
+  } | null>(null);
+  const [batchDialogOpen, setBatchDialogOpen] = useState(false);
   const [imageMeta, setImageMeta] = useState<ImageMetadata | null>(null);
   const [analyzingImage, setAnalyzingImage] = useState(false);
+  const [mediaAnalysis, setMediaAnalysis] = useState<{
+    toolName: "image_analysis" | "video_analysis";
+    data: Record<string, unknown>;
+  } | null>(null);
+  const [analyzingVideo, setAnalyzingVideo] = useState(false);
+  const [analyzingImageAnalysis, setAnalyzingImageAnalysis] = useState(false);
   // 删除确认：暂存待删除项
   const [deleteConfirming, setDeleteConfirming] = useState<GalleryItem | null>(
     null,
@@ -214,6 +248,13 @@ function MediaPage() {
 
   // 图片对比
   const [compareIds, setCompareIds] = useState<[string, string] | null>(null);
+  const [compareAnalysis, setCompareAnalysis] = useState<Record<
+    string,
+    unknown
+  > | null>(null);
+  const [compareAnalyzing, setCompareAnalyzing] = useState<
+    "compare" | "similarity" | null
+  >(null);
 
   // 编辑会话竞态保护：每次打开编辑时 +1
   const editSessionRef = useRef(0);
@@ -303,12 +344,27 @@ function MediaPage() {
   const favoriteIds = useMediaStore((s) => s.favoriteIds);
   const toggleFavorite = useMediaStore((s) => s.toggleFavorite);
 
+  // 批量分析结果内容索引（2026-12-25：关键词可检索已分析素材的视觉描述/OCR/摘要）
+  const analysisSearchIndex = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const entry of batchAnalysis.entries) {
+      map.set(
+        entry.id,
+        `${entry.label} ${entry.error ?? ""} ${JSON.stringify(entry.data ?? {})}`.toLowerCase(),
+      );
+    }
+    return map;
+  }, [batchAnalysis.entries]);
+
   const filteredItems = useMemo(() => {
     let items = galleryItems;
     if (filterType === "favorites") {
       items = items.filter((item) => favoriteIds.has(item.id));
     } else if (filterType !== "all") {
       items = items.filter((item) => item.type === filterType);
+    }
+    if (onlyAnalyzed) {
+      items = items.filter((item) => analysisSearchIndex.has(item.id));
     }
 
     // P0-1（2026-08-26）：关键词 + 日期范围过滤（前端）
@@ -317,7 +373,12 @@ function MediaPage() {
       items = items.filter((item) => {
         const name = extractFileName(item.url).toLowerCase();
         const alt = (item.alt || "").toLowerCase();
-        return name.includes(keyword) || alt.includes(keyword);
+        const analysis = analysisSearchIndex.get(item.id) ?? "";
+        return (
+          name.includes(keyword) ||
+          alt.includes(keyword) ||
+          analysis.includes(keyword)
+        );
       });
     }
     if (searchParams.dateRange !== "all") {
@@ -357,6 +418,8 @@ function MediaPage() {
     favoriteIds,
     searchParams.keyword,
     searchParams.dateRange,
+    analysisSearchIndex,
+    onlyAnalyzed,
   ]);
 
   // ──── 类型计数 ────
@@ -606,6 +669,110 @@ function MediaPage() {
     }
     // analyzingImage 仅作并发守卫，非依赖数据
   }, [selectedId, galleryItems, imageMeta, addToast, t]);
+
+  // 切换选中项时清空上一个媒体项的分析结果与跳转请求
+  useEffect(() => {
+    setMediaAnalysis(null);
+    setVideoSeek(null);
+  }, [selectedId]);
+
+  /** 图片分析：取图片绝对路径 → image_analysis(action) → 共享结果卡片 */
+  const handleAnalyzeImage = useCallback(
+    async (options?: ImageAnalysisOptions) => {
+      if (analyzingImageAnalysis) return;
+      const item = galleryItems.find((i) => i.id === selectedId);
+      if (!item || item.type !== "image" || !imageMeta?.path) {
+        addToast("error", t("media.cannotGetImagePath"));
+        return;
+      }
+      setAnalyzingImageAnalysis(true);
+      try {
+        const action = options?.action ?? "vision";
+        const prompt = options?.prompt?.trim();
+        const result = await analyzeImage(action, imageMeta.path, {
+          ...(prompt
+            ? { prompt }
+            : action === "vision"
+              ? { prompt: t("media.visionAnalyzePrompt") }
+              : {}),
+          ...(action === "segment" && options?.points?.length
+            ? {
+                points: options.points,
+                pointLabels: options.pointLabels,
+              }
+            : {}),
+        });
+        const data = result as unknown as Record<string, unknown>;
+        setMediaAnalysis({ toolName: "image_analysis", data });
+        recordAnalysisResult(item, "image_analysis", data);
+        addToast("success", t("media.imageAnalysisDone"));
+      } catch (err) {
+        addToast(
+          "error",
+          err instanceof Error ? err.message : t("image.analyzeFailed"),
+        );
+      } finally {
+        setAnalyzingImageAnalysis(false);
+      }
+    },
+    [
+      analyzingImageAnalysis,
+      galleryItems,
+      selectedId,
+      imageMeta,
+      addToast,
+      t,
+      recordAnalysisResult,
+    ],
+  );
+
+  /** 视频分析：取视频绝对路径 → video_analysis → 展示摘要/逐帧 */
+  const handleAnalyzeVideo = useCallback(
+    async (options?: VideoAnalysisOptions) => {
+      if (analyzingVideo) return;
+      const item = galleryItems.find((i) => i.id === selectedId);
+      if (!item || item.type !== "video") {
+        addToast("error", t("media.cannotGetVideoPath"));
+        return;
+      }
+      setAnalyzingVideo(true);
+      try {
+        const rel = item.url.replace(/^\/v1\/videos\/static\//, "");
+        const resp = await http.get<{ path?: string }>(
+          `/v1/videos/metadata?path=${encodeURIComponent(rel)}`,
+        );
+        const fullPath = resp.ok ? resp.data?.path : undefined;
+        if (!fullPath) {
+          addToast("error", t("media.cannotGetVideoPath"));
+          return;
+        }
+        const result = await analyzeVideo(fullPath, {
+          mode: options?.mode ?? "summary",
+          maxFrames: options?.maxFrames ?? 8,
+          ...(options?.prompt ? { prompt: options.prompt } : {}),
+        });
+        const data = result as unknown as Record<string, unknown>;
+        setMediaAnalysis({ toolName: "video_analysis", data });
+        recordAnalysisResult(item, "video_analysis", data);
+        addToast("success", t("media.videoAnalysisDone"));
+      } catch (err) {
+        addToast(
+          "error",
+          err instanceof Error ? err.message : t("media.videoAnalysisFailed"),
+        );
+      } finally {
+        setAnalyzingVideo(false);
+      }
+    },
+    [
+      analyzingVideo,
+      galleryItems,
+      selectedId,
+      addToast,
+      t,
+      recordAnalysisResult,
+    ],
+  );
 
   // ──── 上传完成回调 ────
   const handleUploaded = useCallback(
@@ -882,6 +1049,7 @@ function MediaPage() {
     try {
       await deleteMediaItem(currentItem);
       removeGalleryItem(currentItem.id);
+      removeAnalysisResult(currentItem.id);
       addToast("success", t("media.imageDeleted"));
       // BUG-11（2026-08-26）：删除后选中相邻项，保留查看上下文
       const siblings = galleryItems.filter((i) => i.type === "image");
@@ -898,6 +1066,7 @@ function MediaPage() {
     galleryItems,
     deleteMediaItem,
     removeGalleryItem,
+    removeAnalysisResult,
     addToast,
     t,
   ]);
@@ -915,11 +1084,19 @@ function MediaPage() {
     try {
       await deleteMediaItem(item);
       removeGalleryItem(item.id);
+      removeAnalysisResult(item.id);
       addToast("success", t("media.deleted"));
     } catch {
       addToast("error", t("media.deleteFailed"));
     }
-  }, [deleteConfirming, deleteMediaItem, removeGalleryItem, addToast, t]);
+  }, [
+    deleteConfirming,
+    deleteMediaItem,
+    removeGalleryItem,
+    removeAnalysisResult,
+    addToast,
+    t,
+  ]);
 
   // ──── 批量删除 ────
   const handleBatchDelete = useCallback(async () => {
@@ -931,9 +1108,10 @@ function MediaPage() {
       try {
         await deleteMediaItem(item);
         removeGalleryItem(item.id);
+        removeAnalysisResult(item.id);
         success++;
       } catch {
-        // 继续删除其他项
+        // @ignore-catch — 批量删除中单项失败继续处理其余项
       }
     }
     addToast("success", t("media.batchDeleted", { count: success }));
@@ -944,9 +1122,58 @@ function MediaPage() {
     galleryItems,
     deleteMediaItem,
     removeGalleryItem,
+    removeAnalysisResult,
     addToast,
     t,
   ]);
+
+  // 对比选择变化时清空旧的分析结果
+  useEffect(() => {
+    setCompareAnalysis(null);
+  }, [compareIds]);
+
+  /** 对比模式 AI 分析：compare（元数据对比）/ similarity（语义相似度） */
+  const handleCompareAnalysis = useCallback(
+    async (action: "compare" | "similarity") => {
+      if (!compareIds || !compareIds[1] || compareAnalyzing) return;
+      const itemA = galleryItems.find((i) => i.id === compareIds[0]);
+      const itemB = galleryItems.find((i) => i.id === compareIds[1]);
+      if (!itemA || !itemB) return;
+      setCompareAnalyzing(action);
+      setCompareAnalysis(null);
+      try {
+        const [pathA, pathB] = await Promise.all([
+          resolveMediaAbsolutePath("image", itemA.url),
+          resolveMediaAbsolutePath("image", itemB.url),
+        ]);
+        if (!pathA || !pathB) {
+          addToast("error", t("media.cannotGetImagePath"));
+          return;
+        }
+        const result = await analyzeImage(action, pathA, {
+          comparePath: pathB,
+        });
+        setCompareAnalysis(result as unknown as Record<string, unknown>);
+      } catch (err) {
+        addToast(
+          "error",
+          err instanceof Error ? err.message : t("image.analyzeFailed"),
+        );
+      } finally {
+        setCompareAnalyzing(null);
+      }
+    },
+    [compareIds, compareAnalyzing, galleryItems, addToast, t],
+  );
+
+  // ──── 批量视觉分析 ────
+  const handleBatchAnalyze = useCallback(
+    (options?: BatchAnalysisOptions) => {
+      const items = galleryItems.filter((i) => selectedIds.has(i.id));
+      if (items.length > 0) void batchAnalysis.run(items, options);
+    },
+    [galleryItems, selectedIds, batchAnalysis],
+  );
 
   // ──── 批量选择切换 ────
   const toggleSelect = useCallback((id: string) => {
@@ -989,6 +1216,15 @@ function MediaPage() {
     ? extractFormat(selectedFileName, t("media.unknown"))
     : "";
   const selectedDate = selectedItem ? extractDate(selectedItem.url) : "";
+  const selectedBatchEntry = selectedItem
+    ? batchAnalysis.entries.find(
+        (entry) =>
+          entry.id === selectedItem.id &&
+          entry.status === "ok" &&
+          Boolean(entry.data),
+      )
+    : undefined;
+  const selectedBatchData = selectedBatchEntry?.data;
 
   return (
     <div
@@ -1062,6 +1298,8 @@ function MediaPage() {
               params={searchParams}
               onChange={setSearchParams}
               onRefresh={loadGallery}
+              onlyAnalyzed={onlyAnalyzed}
+              onToggleOnlyAnalyzed={() => setOnlyAnalyzed((prev) => !prev)}
             />
 
             {/* 类型筛选 + 排序 + 视图切换 */}
@@ -1148,47 +1386,23 @@ function MediaPage() {
             </div>
 
             {/* 上传 + 批量操作栏 */}
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setShowUpload(!showUpload)}
-                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors ${
-                  showUpload
-                    ? "bg-blue-500 text-white"
-                    : isDark
-                      ? "text-gray-400 hover:bg-gray-700"
-                      : "text-gray-500 hover:bg-gray-100"
-                }`}
-              >
-                ⬆️ {t("media.uploadLabel")}
-              </button>
-
-              <button
-                onClick={() => {
-                  setBatchMode(!batchMode);
-                  setSelectedIds(new Set());
-                }}
-                className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors ${
-                  batchMode
-                    ? "bg-blue-500 text-white"
-                    : isDark
-                      ? "text-gray-400 hover:bg-gray-700"
-                      : "text-gray-500 hover:bg-gray-100"
-                }`}
-              >
-                ☑️ {t("media.batchLabel")}
-                {selectedIds.size > 0 && ` (${selectedIds.size})`}
-              </button>
-
-              {batchMode && selectedIds.size > 0 && (
-                <button
-                  onClick={handleBatchDelete}
-                  className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
-                >
-                  🗑️ {t("media.deleteSelected")}
-                </button>
-              )}
-            </div>
-
+            <MediaToolbar
+              isDark={isDark}
+              showUpload={showUpload}
+              onToggleUpload={() => setShowUpload(!showUpload)}
+              batchMode={batchMode}
+              selectedCount={selectedIds.size}
+              onToggleBatchMode={() => {
+                setBatchMode(!batchMode);
+                setSelectedIds(new Set());
+              }}
+              historyCount={batchAnalysis.entries.length}
+              onReopenHistory={batchAnalysis.reopen}
+              onOpenDiagnostics={() => setDiagnosticsOpen(true)}
+              batchRunning={batchAnalysis.running}
+              onOpenBatchDialog={() => setBatchDialogOpen(true)}
+              onBatchDelete={handleBatchDelete}
+            />
             {/* 上传区域 */}
             {showUpload && <ImageUploadDrop onUploaded={handleUploaded} />}
           </div>
@@ -1236,47 +1450,16 @@ function MediaPage() {
         {/* ========== 右侧：预览区 ========== */}
         {!isCompact && (
           <div className="flex flex-1 flex-col overflow-y-auto border-l border-gray-200 dark:border-gray-700">
-            {/* 图片对比模式 */}
-            {compareIds && compareIds[0] && (
-              <div className="p-4">
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                    {t("media.compareTitle")}
-                    {compareIds[1] && t("media.compareSideBySide")}
-                    {!compareIds[1] && t("media.compareSelectSecond")}
-                  </h3>
-                  <button
-                    onClick={() => setCompareIds(null)}
-                    className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-                  >
-                    {t("media.compareExit")}
-                  </button>
-                </div>
-                {compareIds[1] ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    {(() => {
-                      const imgA = galleryItems.find(
-                        (i) => i.id === compareIds[0],
-                      );
-                      const imgB = galleryItems.find(
-                        (i) => i.id === compareIds[1],
-                      );
-                      return (
-                        <>
-                          <CompareImage item={imgA} isDark={isDark} />
-                          <CompareImage item={imgB} isDark={isDark} />
-                        </>
-                      );
-                    })()}
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-center py-6 text-xs text-gray-400">
-                    {t("media.comparePickHint")}
-                  </div>
-                )}
-              </div>
-            )}
-
+            <ComparePanel
+              compareIds={compareIds}
+              galleryItems={galleryItems}
+              isDark={isDark}
+              analyzing={compareAnalyzing}
+              analysis={compareAnalysis}
+              onAnalyze={(action) => void handleCompareAnalysis(action)}
+              onClose={() => setCompareIds(null)}
+              onClearAnalysis={() => setCompareAnalysis(null)}
+            />
             {(!compareIds || !compareIds[1]) && selectedItem ? (
               <div className="flex flex-1 flex-col p-4 min-h-0">
                 {/* 预览 */}
@@ -1285,6 +1468,7 @@ function MediaPage() {
                     <VideoPlayer
                       src={selectedItem.url}
                       onMetaLoaded={(meta) => setVideoMeta(meta)}
+                      seekRequest={videoSeek}
                     />
                   ) : (
                     <img
@@ -1312,6 +1496,16 @@ function MediaPage() {
                         icon="◧"
                         isDark={isDark}
                         onClick={() => handleCompareToggle(selectedItem.id)}
+                      />
+                      <ActionButton
+                        label={
+                          analyzingImageAnalysis
+                            ? t("media.analyzingImage")
+                            : t("image.analyzeImage")
+                        }
+                        icon={analyzingImageAnalysis ? "⏳" : "🔎"}
+                        isDark={isDark}
+                        onClick={() => setImageDialogOpen(true)}
                       />
                       <ActionButton
                         label={t("media.imageToVideo")}
@@ -1370,6 +1564,16 @@ function MediaPage() {
                   )}
                   {selectedItem.type === "video" && (
                     <>
+                      <ActionButton
+                        label={
+                          analyzingVideo
+                            ? t("media.analyzingVideo")
+                            : t("media.analyzeVideo")
+                        }
+                        icon={analyzingVideo ? "⏳" : "🔎"}
+                        isDark={isDark}
+                        onClick={() => setVideoDialogOpen(true)}
+                      />
                       <ActionButton
                         label={t("common.download")}
                         icon="⬇️"
@@ -1456,7 +1660,59 @@ function MediaPage() {
                       mono
                     />
                   </div>
+                  {selectedBatchEntry && selectedBatchData && (
+                    <div className="mt-2 border-t border-gray-200 pt-2 dark:border-gray-700">
+                      <button
+                        onClick={() =>
+                          setMediaAnalysis({
+                            toolName: selectedBatchEntry.toolName,
+                            data: selectedBatchData,
+                          })
+                        }
+                        className="text-xs text-blue-500 hover:underline bg-transparent border-0 cursor-pointer"
+                      >
+                        {t("media.lastAnalysisView")}
+                      </button>
+                    </div>
+                  )}
                 </div>
+
+                {/* 媒体分析结果（2026-12-25：image_analysis / video_analysis 前端入口） */}
+                {mediaAnalysis && (
+                  <div className="mt-3 rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-800">
+                    <div className="mb-2 flex items-center justify-between">
+                      <h3 className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                        {mediaAnalysis.toolName === "video_analysis"
+                          ? t("media.videoAnalysis")
+                          : t("image.imageAnalysis")}
+                      </h3>
+                      <button
+                        onClick={() => setMediaAnalysis(null)}
+                        className="text-xs text-gray-500 hover:text-gray-300 bg-transparent border-0 cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <VisionResultCard
+                      data={mediaAnalysis.data}
+                      toolName={mediaAnalysis.toolName}
+                      onSeekTimestamp={
+                        selectedItem.type === "video"
+                          ? (seconds) =>
+                              setVideoSeek((prev) => ({
+                                time: seconds,
+                                seq: (prev?.seq ?? 0) + 1,
+                              }))
+                          : undefined
+                      }
+                      videoUrl={
+                        selectedItem.type === "video"
+                          ? selectedItem.url
+                          : undefined
+                      }
+                    />
+                  </div>
+                )}
               </div>
             ) : (
               <div className="flex flex-1 items-center justify-center text-xs text-gray-400">
@@ -1613,6 +1869,47 @@ function MediaPage() {
         />
       )}
 
+      <BatchAnalysisModal
+        open={batchAnalysis.open}
+        running={batchAnalysis.running}
+        progress={batchAnalysis.progress}
+        entries={batchAnalysis.entries}
+        onClose={batchAnalysis.close}
+        onClear={batchAnalysis.clear}
+        onCancel={batchAnalysis.cancel}
+        onRetry={batchAnalysis.retryEntry}
+        onRetryAll={batchAnalysis.retryFailed}
+      />
+      <VisionDiagnosticsModal
+        open={diagnosticsOpen}
+        onClose={() => setDiagnosticsOpen(false)}
+      />
+      <BatchAnalysisDialog
+        open={batchDialogOpen}
+        onClose={() => setBatchDialogOpen(false)}
+        onSubmit={(options) => {
+          setBatchDialogOpen(false);
+          handleBatchAnalyze(options);
+        }}
+      />
+      <ImageAnalysisDialog
+        open={imageDialogOpen}
+        onClose={() => setImageDialogOpen(false)}
+        onSubmit={(options) => {
+          setImageDialogOpen(false);
+          void handleAnalyzeImage(options);
+        }}
+        imageUrl={selectedItem?.type === "image" ? selectedItem.url : undefined}
+      />
+      <VideoAnalysisDialog
+        open={videoDialogOpen}
+        onClose={() => setVideoDialogOpen(false)}
+        onSubmit={(options) => {
+          setVideoDialogOpen(false);
+          void handleAnalyzeVideo(options);
+        }}
+      />
+
       {/* 删除确认弹窗 — Portal 到 body 避免被卡片容器裁剪 */}
       {deleteConfirming &&
         createPortal(
@@ -1660,155 +1957,6 @@ function MediaPage() {
 
 // ──── 子组件 ────────────────────────────────────────────
 
-/** 筛选 Tab */
-const FilterTab: React.FC<{
-  label: string;
-  count: number;
-  active: boolean;
-  onClick: () => void;
-}> = ({ label, count, active, onClick }) => (
-  <button
-    onClick={onClick}
-    className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
-      active
-        ? "bg-blue-500 text-white"
-        : "bg-gray-100 text-gray-500 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-400 dark:hover:bg-gray-600"
-    }`}
-  >
-    {label}
-    <span className={`ml-1 ${active ? "text-white/70" : "text-gray-400"}`}>
-      {count}
-    </span>
-  </button>
-);
-
-/** 信息行 */
-const InfoRow: React.FC<{ label: string; value: string; mono?: boolean }> = ({
-  label,
-  value,
-  mono,
-}) => (
-  <div className="flex items-start gap-2">
-    <span className="min-w-[3em] text-gray-400 dark:text-gray-500">
-      {label}
-    </span>
-    <span
-      className={`truncate ${mono ? "font-mono text-[10px]" : ""}`}
-      title={value}
-    >
-      {value}
-    </span>
-  </div>
-);
-
-/** 操作栏按钮 */
-const ActionButton: React.FC<{
-  label: string;
-  icon: string;
-  isDark: boolean;
-  onClick: () => void;
-  danger?: boolean;
-}> = ({ label, icon, isDark, onClick, danger }) => (
-  <button
-    onClick={onClick}
-    className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs transition-colors ${
-      danger
-        ? "text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
-        : isDark
-          ? "text-gray-300 hover:bg-gray-700"
-          : "text-gray-600 hover:bg-gray-100"
-    }`}
-  >
-    <span>{icon}</span>
-    <span>{label}</span>
-  </button>
-);
-
-/** 右键菜单 */
-const ContextMenu: React.FC<{
-  item: GalleryItem;
-  x: number;
-  y: number;
-  isDark: boolean;
-  onAction: (action: string) => void;
-}> = ({ item, x, y, isDark, onAction }) => {
-  const { t } = useTranslation();
-  const isImage = item.type === "image";
-
-  return (
-    <div
-      className="fixed z-50 rounded-lg border py-1 shadow-xl"
-      style={{ left: x, top: y }}
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div
-        className={
-          isDark
-            ? "border-gray-600 bg-gray-700 text-gray-200"
-            : "border-gray-200 bg-white text-gray-700"
-        }
-      >
-        {isImage && (
-          <>
-            <MenuItem
-              label={t("media.editImageMenu")}
-              icon="✏️"
-              onClick={() => onAction("edit")}
-            />
-            <MenuItem
-              label={t("media.imageToVideo")}
-              icon="🎬"
-              onClick={() => onAction("generate-video")}
-            />
-          </>
-        )}
-        <MenuItem
-          label={t("common.download")}
-          icon="⬇️"
-          onClick={() => onAction("download")}
-        />
-        <MenuItem
-          label={t("media.copyPath")}
-          icon="📋"
-          onClick={() => onAction("copy-path")}
-        />
-        {!isImage && (
-          <MenuItem
-            label={t("media.extractAudio")}
-            icon="🎵"
-            onClick={() => onAction("extract-audio")}
-          />
-        )}
-        <div className="my-1 border-t border-gray-200 dark:border-gray-600" />
-        <MenuItem
-          label={t("common.delete")}
-          icon="🗑️"
-          danger
-          onClick={() => onAction("delete")}
-        />
-      </div>
-    </div>
-  );
-};
-
-/** 右键菜单项 */
-const MenuItem: React.FC<{
-  label: string;
-  icon: string;
-  onClick: () => void;
-  danger?: boolean;
-}> = ({ label, icon, onClick, danger }) => (
-  <button
-    onClick={onClick}
-    className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-blue-50 dark:hover:bg-blue-900/20 ${
-      danger ? "text-red-500" : ""
-    }`}
-  >
-    <span>{icon}</span>
-    <span>{label}</span>
-  </button>
-);
-
 /**
  * MD-9（2026-10-06，`.pyapp/output/媒体页排查报告.md` P2-9）：把指定画廊项滚动到可见区。
  *
@@ -1826,46 +1974,3 @@ function scrollMediaItemIntoView(id: string): void {
 }
 
 export default MediaPage;
-
-/** 对比图片面板 */
-const CompareImage: React.FC<{
-  item: GalleryItem | undefined;
-  isDark: boolean;
-}> = ({ item, isDark }) => {
-  const { t } = useTranslation();
-  if (!item) {
-    return (
-      <div
-        className={`flex aspect-square items-center justify-center rounded-lg border ${
-          isDark ? "border-gray-700 bg-gray-800" : "border-gray-200 bg-gray-100"
-        }`}
-      >
-        <span className="text-xs text-gray-400">{t("media.notSelected")}</span>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
-        <img
-          src={item.url}
-          alt={item.alt || ""}
-          className="w-full object-contain"
-          loading="lazy"
-        />
-      </div>
-      <p
-        className="truncate text-[10px] text-gray-500 dark:text-gray-400"
-        title={extractFileName(item.url)}
-      >
-        {extractFileName(item.url)}
-      </p>
-      {item.width && item.height && (
-        <p className="text-[10px] text-gray-400">
-          {item.width}×{item.height}
-        </p>
-      )}
-    </div>
-  );
-};

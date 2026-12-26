@@ -3464,9 +3464,7 @@
         "packages/docs/src/docs/i18n/LanguageManager.ts",
         "packages/service/src/services/voice/services/ttsConfigOverlay.ts",
         "packages/service/src/services/voice/services/voiceService.ts",
-        "packages/service/src/services/voice/VoiceProvider.ts",
-        "packages/service/src/voice/WakeWordEngine.ts",
-        "app/src/hooks/useVoice.ts"
+        "packages/service/src/voice/WakeWordEngine.ts"
       ],
       "tests": [
         "app/tests/config/defaultLocaleTimezone.test.ts"

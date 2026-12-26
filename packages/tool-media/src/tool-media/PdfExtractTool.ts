@@ -32,12 +32,9 @@ import {
 } from '@openliri/infra/media/pdf/PdfPageSelection';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import {
-  envFailureKindOf,
-  ImageAnalysisTool,
-  l2Analyze,
-} from './ImageAnalysisTool';
-import type { OcrResult } from './ImageAnalysisTool';
+import { analyzeImageFileWithCloudVision } from '@openliri/infra/media/vision/cloudVisionService';
+import { envFailureKindOf, l2Analyze } from './mediaL2';
+import type { OcrResult } from './mediaL2';
 import fs from 'fs';
 
 const logger = getLogger('media:tool:pdf-extract');
@@ -559,10 +556,8 @@ export function createPdfExtractTool(): Tool {
 
           const warnings: string[] = [];
           const results: PdfPageResult[] = [];
-          // 云端分析器按需构造一次（复用同一实例，不逐页 new）
-          const visionAnalyzer = allowCloudUpload
-            ? new ImageAnalysisTool()
-            : null;
+          // 云端视觉走共享服务（不再直接依赖 ImageAnalysisTool 工具类，R49）
+          const cloudVisionEnabled = allowCloudUpload;
           let ocrUnavailable = false;
           let anyOcrRanButEmpty = false;
           let cloudPages = 0;
@@ -672,12 +667,12 @@ export function createPdfExtractTool(): Tool {
             }
             if (handled) continue;
 
-            if (visionAnalyzer) {
-              const vision = await visionAnalyzer.analyzeWithCloudVision(
-                image.imagePath,
-                visionPrompt,
-                'ocr'
-              );
+            if (cloudVisionEnabled) {
+              const vision = await analyzeImageFileWithCloudVision({
+                filePath: image.imagePath,
+                prompt: visionPrompt,
+                purpose: 'ocr',
+              });
               if (vision.success && vision.description.trim().length > 0) {
                 cloudPages++;
                 record({

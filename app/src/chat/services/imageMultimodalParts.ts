@@ -19,6 +19,7 @@ import {
 } from '@openliri/tool-media';
 import { modelPricingService, providerRegistry } from '@modules/ai';
 import { ModelCapability, imageToContentPart } from '../../ai/models/types';
+import { getModelImageLimits } from '../../ai/models/modelImageLimits';
 import type { ContentPart } from '../../ai/models/types';
 import {
   decideImageDelivery,
@@ -148,6 +149,11 @@ export async function buildImageMultimodalParts(
   const imageParts: ContentPart[] = [];
   let totalBytes = 0;
   let shrunkCount = 0;
+  const modelImageLimits = getModelImageLimits(modelId);
+  const shrinkTargetBytes = Math.min(
+    SHRINK_TARGET_BYTES,
+    modelImageLimits.maxBytes
+  );
 
   for (const candidate of existing) {
     if (candidate.size > DEFAULT_MAX_VISION_BYTES) {
@@ -204,10 +210,10 @@ export async function buildImageMultimodalParts(
 
     let finalBuffer = buffer;
     let finalMime = mime;
-    if (finalBuffer.length > SHRINK_TARGET_BYTES) {
+    if (finalBuffer.length > shrinkTargetBytes) {
       const shrunk = await router.shrinkIfNeeded(
         finalBuffer,
-        SHRINK_TARGET_BYTES
+        shrinkTargetBytes
       );
       if (shrunk.shrunk) {
         finalBuffer = Buffer.from(shrunk.buffer);
@@ -232,9 +238,11 @@ export async function buildImageMultimodalParts(
     // P1-3：按长边/像素/字节预算做确定性规范化（字节 ≤2MB 但像素过大的图也降采样；
     // 限内小图 pass-through 零改动）
     const normalized = await normalizeVisionImage(finalBuffer, finalMime, {
-      maxBytes: SHRINK_TARGET_BYTES,
+      maxPixels: modelImageLimits.maxPixels,
+      maxBytes: shrinkTargetBytes,
+      maxSide: modelImageLimits.maxSide,
       providerType: providerType ?? undefined,
-      cacheKey: `user|${candidate.path}|${candidate.mtimeMs}|${candidate.size}|${mime}|${providerType ?? ''}`,
+      cacheKey: `user|${candidate.path}|${candidate.mtimeMs}|${candidate.size}|${mime}|${providerType ?? ''}|${modelImageLimits.maxPixels}|${shrinkTargetBytes}`,
     });
     if (normalized.downscaled || normalized.reencoded) {
       finalBuffer = normalized.buffer;

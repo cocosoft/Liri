@@ -1053,6 +1053,66 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   /**
+   * Task 3-3：向相关已加载/已存在会话追加定时任务变更通知。
+   * 只写 durable `context/steering` 事件（source='schedule'），不启动轮次。
+   */
+  async appendScheduleNotice(
+    sessionId: string,
+    input: { message: string; inputId: string }
+  ): Promise<{ ok: boolean; reason?: string }> {
+    const session = await this.getSession(sessionId, {
+      skipMessageCounts: true,
+    });
+    if (!session) return { ok: false, reason: 'not_found' };
+    if (session.status === 'archived') return { ok: false, reason: 'archived' };
+    const chatManager = this.getChatManager();
+    const now = Date.now();
+    try {
+      const appended = await chatManager.appendStreamEvent(sessionId, {
+        type: 'context/steering',
+        schemaVersion: 1,
+        seq: 0,
+        time: now,
+        sessionId,
+        data: {
+          message: input.message,
+          text: input.message,
+          source: 'schedule',
+          inputId: input.inputId,
+          status: 'queued',
+          createdAt: now,
+        },
+      } as LiriEvent);
+      if (
+        appended &&
+        typeof appended === 'object' &&
+        'ok' in appended &&
+        appended.ok === false
+      ) {
+        return { ok: false, reason: 'append_failed' };
+      }
+      const barrier = (
+        chatManager as unknown as {
+          ensureDurabilityBarrier?: (
+            sid: string,
+            boundary: string
+          ) => Promise<void>;
+        }
+      ).ensureDurabilityBarrier;
+      if (typeof barrier === 'function') {
+        await barrier.call(chatManager, sessionId, 'before_next_step');
+      }
+      return { ok: true };
+    } catch (err) {
+      logger.warn('定时任务变更通知写入失败', {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return { ok: false, reason: 'append_failed' };
+    }
+  }
+
+  /**
    * 2026-12-25（对标 DSH session-control）：跨会话 Agent 消息投递。
    * 运行中会话写入持久 queued 输入（下一输入边界消费）；空闲/暂停会话先 resume 再启动轮次。
    */

@@ -14,6 +14,9 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useRootStore } from "@/stores/root-store";
 import { useChatStore } from "@/stores/chat";
 import { chatCoordinator } from "@/stores/chat/chatCoordinator";
+import { ProjectArchiveGuardDialog } from "@/components/projects/ProjectArchiveGuardDialog";
+import { findActiveSessionIdsForProject } from "@/utils/projectArchiveGuard";
+import { stopSessionStream } from "@/services/sessionRuntimeService";
 import { handleClientError } from "@/utils/handleError";
 import {
   triggerEngineHook,
@@ -87,6 +90,12 @@ export default function ProjectsPage() {
   }, [rightPanelOpen]);
   /** 右栏刷新键（项目内容变化后重取资料/成果） */
   const [refreshKey, setRefreshKey] = useState(0);
+  /** Phase 4.2：归档前活跃会话确认 */
+  const [pendingArchive, setPendingArchive] = useState<{
+    projectId: string;
+    sessionIds: string[];
+  } | null>(null);
+  const [archiving, setArchiving] = useState(false);
   // 重命名编辑态由页面持有：列表项菜单与头部菜单共用同一编辑入口
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
@@ -117,6 +126,9 @@ export default function ProjectsPage() {
   // 订阅 isStreaming：流式状态变化时触发 init useEffect 重新评估，
   // 使流式期间跳过的自动切换能在流式结束后补做。
   const isStreaming = useChatStore((s) => s.isStreaming);
+  const chatSessions = useRootStore((s) => s.chatSessions);
+  const streamControllers = useChatStore((s) => s.streamControllers);
+  const pausedStreams = useChatStore((s) => s.pausedStreams);
 
   // 项目数据源（Sidebar 浮层与项目页共用；内部负责 GET /v1/projects + 补缺失 id）
   const {
@@ -319,6 +331,41 @@ export default function ProjectsPage() {
 
   const hasMessages = messages.length > 0;
 
+  const requestArchive = (projectId: string) => {
+    const activeSessionIds = findActiveSessionIdsForProject(
+      projectId,
+      chatSessions,
+      Object.keys(streamControllers),
+      Object.keys(pausedStreams),
+    );
+    if (activeSessionIds.length === 0) {
+      void archiveWorkspace(projectId);
+      return;
+    }
+    setPendingArchive({ projectId, sessionIds: activeSessionIds });
+  };
+
+  const confirmStopAndArchive = async () => {
+    if (!pendingArchive) return;
+    setArchiving(true);
+    try {
+      await Promise.all(
+        pendingArchive.sessionIds.map((sessionId) =>
+          stopSessionStream(sessionId),
+        ),
+      );
+      await archiveWorkspace(pendingArchive.projectId);
+      setPendingArchive(null);
+    } catch (e) {
+      handleClientError(e, {
+        module: "projects:page",
+        action: "archiveProject",
+      });
+    } finally {
+      setArchiving(false);
+    }
+  };
+
   return (
     <div className="relative flex flex-1 h-full min-w-0 overflow-x-hidden bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
       {/* ======================================== */}
@@ -421,7 +468,7 @@ export default function ProjectsPage() {
             loading={projectsLoading}
             onOpen={handleSelectProject}
             onCreate={() => setShowCreate(true)}
-            onArchive={(id) => void archiveWorkspace(id)}
+            onArchive={requestArchive}
             onRestore={(id) => void unarchiveWorkspace(id)}
           />
         )}
@@ -446,6 +493,17 @@ export default function ProjectsPage() {
       )}
 
       {/* ---------- 新建项目弹窗 ---------- */}
+      <ProjectArchiveGuardDialog
+        open={pendingArchive !== null}
+        projectName={
+          pendingArchive ? (worktrees[pendingArchive.projectId]?.name ?? "") : ""
+        }
+        activeSessionCount={pendingArchive?.sessionIds.length ?? 0}
+        busy={archiving}
+        onCancel={() => setPendingArchive(null)}
+        onConfirm={() => void confirmStopAndArchive()}
+      />
+
       {showCreate && (
         <CreateProjectModal
           onClose={() => setShowCreate(false)}

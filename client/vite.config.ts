@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
+import { realpathSync } from "fs";
 
 // 端口归一化（2026-08-27）：后端 HTTP 端口运行时事实来源为 LIRI_HTTP_PORT
 // （app/.env 定义、后端 main.ts 读取），此处 proxy target 跟随同一变量。
@@ -10,6 +11,25 @@ const _backendPort =
   Number(loadEnv("", path.resolve(__dirname, "../app"), "").LIRI_HTTP_PORT) ||
   18990;
 const BACKEND_TARGET = `http://127.0.0.1:${_backendPort}`;
+/** 2026-12-26（Phase 26）：worktree 中 node_modules 可链到主仓，按真实路径放宽 fs.allow */
+function resolveRealPath(target: string): string {
+  try {
+    return realpathSync(target);
+  } catch {
+    // @ignore-catch — 路径不存在时退回解析路径（dev 配置期容错）
+    return target;
+  }
+}
+const _clientRoot = path.resolve(__dirname);
+const _nodeModulesReal = resolveRealPath(path.resolve(__dirname, "node_modules"));
+const FS_ALLOW = Array.from(
+  new Set([
+    _clientRoot,
+    path.resolve(__dirname, ".."),
+    _nodeModulesReal,
+    path.dirname(_nodeModulesReal),
+  ])
+);
 
 export default defineConfig({
   plugins: [react()],
@@ -81,6 +101,12 @@ export default defineConfig({
     },
     watch: {
       ignored: ["**/src-tauri/**"],
+    },
+    // 2026-12-26（Phase 26）：monorepo/worktree 中 node_modules 可指向仓库根或主仓
+    // （junction），Vite 默认只允许 client 根；显式允许仓库根，修复 `katex` 等
+    // `?raw` 依赖在 worktree 下被 fs 根拒绝导致测试无法加载的问题。
+    fs: {
+      allow: FS_ALLOW,
     },
     proxy: {
       // ⚠️ key 必须做**路径边界**匹配（2026-10-22，前端巡检 BUG-03）：

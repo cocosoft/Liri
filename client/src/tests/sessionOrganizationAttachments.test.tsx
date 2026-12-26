@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   upsertSessionAttachment: vi.fn(),
   findSessionAttachmentOwners: vi.fn(),
   removeSessionAttachment: vi.fn(),
+  updateSessionMeta: vi.fn(),
   revertSessionToTurn: vi.fn(),
   staleSessionCache: vi.fn(),
   loadSessions: vi.fn(),
@@ -37,6 +38,7 @@ vi.mock("../services/sessionService", () => ({
     upsertSessionAttachment: mocks.upsertSessionAttachment,
     findSessionAttachmentOwners: mocks.findSessionAttachmentOwners,
     removeSessionAttachment: mocks.removeSessionAttachment,
+    updateSessionMeta: mocks.updateSessionMeta,
     revertSessionToTurn: mocks.revertSessionToTurn,
     updateSection: vi.fn(),
     createSideChatSession: vi.fn(),
@@ -151,6 +153,7 @@ beforeEach(() => {
     total: 1,
   });
   mocks.removeSessionAttachment.mockResolvedValue({ removed: true });
+  mocks.updateSessionMeta.mockResolvedValue(true);
   mocks.upsertSessionAttachment.mockResolvedValue({
     attachment: {
       type: "component",
@@ -204,6 +207,20 @@ describe("SessionOrganizationPanel 线程附件", () => {
     await waitFor(() =>
       expect(mocks.switchSession).toHaveBeenCalledWith("anc-1"),
     );
+  });
+
+  it("支持修改自动续跑策略", async () => {
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText("自动续跑");
+    fireEvent.change(screen.getByTestId("auto-resume-select"), {
+      target: { value: "ask" },
+    });
+    await waitFor(() =>
+      expect(mocks.updateSessionMeta).toHaveBeenCalledWith("s1", {
+        autoResumeMode: "ask",
+      }),
+    );
+    expect(mocks.loadSessions).toHaveBeenCalled();
   });
 
   it("支持加载当前与历史时点回放", async () => {

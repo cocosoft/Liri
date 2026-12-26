@@ -1158,7 +1158,8 @@
       "packages/workspaces/src/workspaces/commands/lifecycle.ts",
       "packages/workspaces/src/workspaces/commands/query.ts",
       "packages/workspaces/src/workspaces/commands/session.ts",
-      "packages/workspaces/src/workspaces/provider/GitWorktreeProvider.ts"
+      "packages/workspaces/src/workspaces/provider/GitWorktreeProvider.ts",
+      "packages/workspaces/src/workspaces/WorktreeEnvironment.ts"
     ],
     "expired": [
       "app/src/ai/providers/VolcengineProvider.ts",
@@ -2532,8 +2533,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "集成分支：Office 工具栏拆分后收编 XLSX locked 属性名",
-  "generatedAt": "2026-12-26T02:31:43.934Z",
+  "reason": "Phase 1.4 WorktreeEnvironment: Node child_process 'error' event string literal",
+  "generatedAt": "2026-12-26T07:49:21.578Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

@@ -40,3 +40,5 @@ export * from './WorkspacePruner';
 export * from './AutonomousRunner';
 // R03-002 收口批次②：会话级 worktree 命令（enter/exit/isInsideGitRepo）
 export * from './commands/session';
+// Phase 1.4：工作树环境配置与 setup/cleanup 执行
+export * from './WorktreeEnvironment';

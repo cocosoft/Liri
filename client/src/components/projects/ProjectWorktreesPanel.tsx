@@ -163,6 +163,11 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
                 cleanup
               </span>
             )}
+            {data.environment.retainWorktrees && (
+              <span className="rounded bg-red-50 px-1.5 py-0.5 text-red-600 dark:bg-red-900/30 dark:text-red-300">
+                {t("projects.worktreeEnvRetain")}
+              </span>
+            )}
             {data.environment.actions.map((action) => (
               <span
                 key={action}

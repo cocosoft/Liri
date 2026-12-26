@@ -621,6 +621,7 @@ export interface ProjectWorktreeEnvironmentDto {
   setup: boolean;
   cleanup: boolean;
   actions: string[];
+  retainWorktrees: boolean;
   lastRun?: ProjectWorktreeEnvironmentLastRunDto;
 }
 

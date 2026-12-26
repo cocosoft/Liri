@@ -35,12 +35,14 @@ JSON 读取统一使用 `readWorkspaceJsonConfig(root, key)`：
   "setup": "npm install",
   "cleanup": "npm run clean",
   "actions": { "test": "npm test" },
+  "retainWorktrees": false,
   "timeoutMs": 300000
 }
 ```
 
 - `setup` / `cleanup` 可为字符串，或 `{ "posix": "...", "windows": "..." }` 做平台覆盖；
 - `actions` 为命名动作集合（名称限 `[A-Za-z0-9_-]+`），按需调用 `runWorktreeEnvironmentAction` 执行（不自动运行）；
+- `retainWorktrees: true` 为永久保留标记：清理工作树请求会被拒绝并保留工作树；非法配置同样 fail-closed 保留；
 - 每次实际执行后写入 `.liri/environments/last-run.json`（最近一次 phase/action、ok、reason、exitCode、finishedAt），供工作树面板展示；
 - 脚本在 `worktreePath` 内执行，注入 `LIRI_WORKTREE_PATH` / `LIRI_WORKTREE_PHASE`；
 - 输出上限 64KB，默认超时 300000ms（可由 `timeoutMs` 覆盖）；

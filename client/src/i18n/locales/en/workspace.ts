@@ -1646,6 +1646,7 @@ const enWorkspace = {
     worktreeDirty: "Dirty",
     worktreeHandoff: "Hand off to Local",
     worktreeEnvConfigured: "Worktree environment:",
+    worktreeEnvRetain: "Permanent retain",
     worktreeEnvLastRun: "Last run: {{phase}} {{result}}",
     worktreeEnvOk: "ok",
     worktreeEnvFailed: "failed",

@@ -87,8 +87,10 @@ describe('WorktreeEnvironment — 配置解析', () => {
         test: { windows: 'win-test', posix: 'posix-test' },
         lint: 'lint-cmd',
       },
+      retainWorktrees: true,
     });
     const env = loadWorktreeEnvironment(root);
+    expect(env?.retainWorktrees).toBe(true);
     expect(env?.actions?.test).toBeDefined();
     expect(resolveWorktreeEnvironmentAction(env!, 'test', 'win32')).toBe(
       'win-test'

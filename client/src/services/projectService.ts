@@ -153,6 +153,7 @@ export interface ProjectWorktreeEnvironment {
   setup: boolean;
   cleanup: boolean;
   actions: string[];
+  retainWorktrees: boolean;
   lastRun?: ProjectWorktreeEnvironmentLastRun;
 }
 

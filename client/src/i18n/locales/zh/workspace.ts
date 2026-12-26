@@ -1795,6 +1795,7 @@ const zhWorkspace = {
     worktreeDirty: "有改动",
     worktreeHandoff: "移交到 Local",
     worktreeEnvConfigured: "工作树环境配置：",
+    worktreeEnvRetain: "永久保留",
     worktreeEnvLastRun: "最近执行：{{phase}} {{result}}",
     worktreeEnvOk: "成功",
     worktreeEnvFailed: "失败",

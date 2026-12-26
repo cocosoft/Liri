@@ -187,12 +187,68 @@ function contentTokens(
  * 命中缓存直接返回；未命中则 tiktoken BPE → CJK 启发式，并写回缓存。
  * 缓存值口径 = 角色开销 + 内容 tokens（与同步版一致）。
  */
+type ToolCallShape = {
+  function?: {
+    name?: unknown;
+    arguments?: unknown;
+  };
+  name?: unknown;
+  arguments?: unknown;
+  input?: unknown;
+  args?: unknown;
+};
+
+/**
+ * 2026-12-27：assistant `tool_calls`（顶层 OpenAI 形态或内部 `metadata.tool_calls`）
+ * 也属于实际发送给 provider 的输入。此前只统计 content ⇒ 工具参数（如 file_write
+ * 正文）全部漏计，baseline 严重偏低，校准因子把缺失开销吸收成乘性比例并在打开/继续
+ * 会话时放大上下文估算触发误压缩。顶层与 metadata 同时存在时只取一处，避免重复计数。
+ */
+function toolCallsTokens(
+  msg: Record<string, unknown>,
+  encoder: ReturnType<typeof getCachedTiktokenEncoder>
+): number {
+  let calls: unknown[] | undefined;
+  if (Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
+    calls = msg.tool_calls;
+  } else if (msg.metadata && typeof msg.metadata === 'object') {
+    const metaCalls = (msg.metadata as Record<string, unknown>).tool_calls;
+    if (Array.isArray(metaCalls) && metaCalls.length > 0) calls = metaCalls;
+  }
+  if (!calls) return 0;
+  let total = 0;
+  for (const raw of calls) {
+    if (!raw || typeof raw !== 'object') continue;
+    const call = raw as ToolCallShape;
+    const fn = (call.function ?? call) as ToolCallShape;
+    const name = typeof fn.name === 'string' ? fn.name : '';
+    const rawArgs = fn.arguments ?? fn.input ?? fn.args;
+    let args = '';
+    if (typeof rawArgs === 'string') {
+      args = rawArgs;
+    } else if (rawArgs !== undefined) {
+      try {
+        args = JSON.stringify(rawArgs) ?? '';
+      } catch {
+        args = '';
+      }
+    }
+    total +=
+      PER_MESSAGE_OVERHEAD +
+      contentTokens(name, encoder) +
+      contentTokens(args, encoder);
+  }
+  return total;
+}
+
 function tokenOfMessage(
   msg: {
     role?: string;
     content?: string | unknown;
     multimodal?: unknown;
     toolResultImages?: unknown;
+    tool_calls?: unknown;
+    metadata?: unknown;
   },
   encoder: ReturnType<typeof getCachedTiktokenEncoder>
 ): number {
@@ -222,6 +278,7 @@ function tokenOfMessage(
   per +=
     countAuxiliaryImageInputs(msg as Record<string, unknown>) *
     IMAGE_TOKEN_ESTIMATE;
+  per += toolCallsTokens(msg as Record<string, unknown>, encoder);
   if (cacheable) storeMessageTokens(msg as object, per);
   return per;
 }
@@ -292,6 +349,8 @@ export function estimateMessageTokens(message: {
   content?: string | unknown;
   multimodal?: unknown;
   toolResultImages?: unknown;
+  tool_calls?: unknown;
+  metadata?: unknown;
 }): number {
   let tokens = 0;
 
@@ -312,6 +371,10 @@ export function estimateMessageTokens(message: {
   tokens +=
     countAuxiliaryImageInputs(message as Record<string, unknown>) *
     IMAGE_TOKEN_ESTIMATE;
+  tokens += toolCallsTokens(
+    message as Record<string, unknown>,
+    getCachedTiktokenEncoder()
+  );
 
   const overhead =
     ROLE_OVERHEAD[message.role ?? 'user'] ?? PER_MESSAGE_OVERHEAD;

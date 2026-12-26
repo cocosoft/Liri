@@ -78,6 +78,20 @@ export default function CronTaskRow({
     typeof config.timezone === "string" && config.timezone.trim()
       ? config.timezone.trim()
       : DEFAULT_TIMEZONE;
+  const targetLabel =
+    task.executionMode === "lightweight"
+      ? t("cron.targetLightweight", "轻量纯模型（单次模型调用）")
+      : task.target?.kind === "session"
+        ? `${t("cron.targetSession", "指定会话")}: ${task.target.sessionId.slice(0, 8)}`
+        : task.target?.kind === "new"
+          ? t("cron.targetNew", "每次新建会话")
+          : task.target?.kind === "new_once"
+            ? t("cron.targetNewOnce", "首次新建会话并复用")
+            : null;
+  const targetTitle =
+    task.target?.kind === "session"
+      ? task.target.sessionId
+      : (targetLabel ?? undefined);
 
   return (
     <li
@@ -134,6 +148,14 @@ export default function CronTaskRow({
                   className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300"
                 >
                   {t("cron.ruleTimezone", "时区")}: {task.schedule.tz}
+                </span>
+              )}
+              {targetLabel && (
+                <span
+                  title={targetTitle}
+                  className="shrink-0 text-xs px-2 py-0.5 rounded-full font-medium bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300"
+                >
+                  {targetLabel}
                 </span>
               )}
               <h3 className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">

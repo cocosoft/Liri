@@ -41,6 +41,7 @@ import {
   resolveSnapshotsDir,
 } from '@openliri/infra/environment';
 import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
+import { pruneOrphanFtsShards } from './maintenance/FTSIndexMaintenance';
 
 const logger = getLogger('session:artifact-retention');
 
@@ -71,6 +72,8 @@ export interface ArtifactRetentionPolicy {
   toolResultKeepDays: number;
   /** 2026-12-26：run-logs/*.jsonl 按日运行日志保留天数 */
   runLogKeepDays: number;
+  /** 2026-12-26：migrations/<dir> 旧迁移回滚备份目录保留天数 */
+  migrationBackupKeepDays: number;
   /**
    * `artifacts/eventloop-blocks/<stamp>/` 保留天数（2026-09-22 新增）。
    *
@@ -101,6 +104,8 @@ export const DEFAULT_ARTIFACT_RETENTION: ArtifactRetentionPolicy = {
   transcriptKeepDays: 30,
   toolResultKeepDays: 30,
   runLogKeepDays: 30,
+  // 2026-12-26：旧迁移回滚备份 30 天保留（过期清理，近期 db-before-* 保留）
+  migrationBackupKeepDays: 30,
   // 探针产物：与 traces 同口径 7 天；单进程最多转储 3 份 ⇒ 30 份足够覆盖多轮取证会话
   eventLoopBlockKeepDays: 7,
   eventLoopBlockMaxCount: 30,
@@ -122,6 +127,10 @@ export interface ArtifactRetentionReport {
   transcripts: RetentionStats;
   toolResults: RetentionStats;
   runLogs: RetentionStats;
+  /** 2026-12-26：FTS 派生索引孤儿分片清理统计 */
+  ftsIndex: RetentionStats;
+  /** 2026-12-26：旧迁移备份目录清理统计 */
+  migrations: RetentionStats;
   eventLoopBlocks: RetentionStats;
   /** A3：`inbox_items` 终态行回收（`bytesFreed` 恒 0 —— 数据库文件不随行删除收缩） */
   inbox: RetentionStats;
@@ -138,6 +147,11 @@ export interface ArtifactRetentionDirs {
   transcripts?: string;
   toolResults?: string;
   runLogs?: string;
+  /** 2026-12-26：FTS 清理所需目录（三者同时注入才执行，避免测试误扫生产） */
+  ftsIndex?: string;
+  sessions?: string;
+  sessionKernel?: string;
+  migrations?: string;
   eventLoopBlocks?: string;
 }
 
@@ -174,11 +188,17 @@ async function safeReaddir(
   }
 }
 
-/** 取条目大小（失败返回 0，仅用于统计） */
+/** 取条目大小（目录递归汇总；失败返回 0，仅用于统计） */
 async function sizeOf(target: string): Promise<number> {
   try {
     const st = await stat(target);
-    return st.size;
+    if (!st.isDirectory()) return st.size;
+    let total = 0;
+    const entries = await readdir(target, { withFileTypes: true });
+    for (const entry of entries) {
+      total += await sizeOf(join(target, entry.name));
+    }
+    return total;
   } catch {
     // @ignore-catch — 统计口径，失败按 0 计
     return 0;
@@ -346,6 +366,33 @@ async function pruneDirsByAgeAndCount(params: {
   return stats;
 }
 
+/** 2026-12-26：按龄清理 `migrations/` 下顶层旧备份目录（仅目录，不碰普通文件） */
+async function pruneOldSubdirectories(params: {
+  dir: string;
+  cutoffMs: number;
+}): Promise<RetentionStats> {
+  const stats = emptyStats();
+  for (const entry of await safeReaddir(params.dir)) {
+    if (!entry.isDirectory()) continue;
+    if (entry.name.startsWith('.')) continue;
+    const full = join(params.dir, entry.name);
+    try {
+      const st = await stat(full);
+      if (st.mtimeMs >= params.cutoffMs) continue;
+      const bytes = await sizeOf(full);
+      await rm(full, { recursive: true, force: true });
+      stats.deleted += 1;
+      stats.bytesFreed += bytes;
+    } catch (err) {
+      logger.warn('制品保留：删除旧迁移备份失败（跳过）', {
+        dir: full,
+        error: String(err),
+      });
+    }
+  }
+  return stats;
+}
+
 /**
  * 执行一次制品保留（幂等、可重复调用）。
  *
@@ -434,6 +481,38 @@ export async function runArtifactRetention(
           match: (n) => n.endsWith('.jsonl'),
         })
       : emptyStats();
+    // 2026-12-26（Phase 8）：FTS 派生索引孤儿分片清理。
+    // 测试显式注入 dirs 时必须同时提供 ftsIndex/sessions/sessionKernel 才执行。
+    const ftsIndexable = params.dirs
+      ? Boolean(
+          params.dirs.ftsIndex &&
+            params.dirs.sessions &&
+            params.dirs.sessionKernel
+        )
+      : true;
+    let ftsIndex = emptyStats();
+    if (ftsIndexable) {
+      const ftsResult = await pruneOrphanFtsShards({
+        indexDir: params.dirs?.ftsIndex ?? resolveDataSubDir('fts-index'),
+        sessionsDir: params.dirs?.sessions ?? resolveDataSubDir('sessions'),
+        kernelDir:
+          params.dirs?.sessionKernel ?? resolveDataSubDir('session-kernel'),
+      });
+      ftsIndex = {
+        deleted: ftsResult.removedCount,
+        bytesFreed: ftsResult.removedBytes,
+      };
+    }
+    // 2026-12-26（Phase 8）：旧迁移回滚备份目录按龄保留。
+    const migrationsDir = params.dirs
+      ? params.dirs.migrations
+      : resolveDataSubDir('migrations');
+    const migrations = migrationsDir
+      ? await pruneOldSubdirectories({
+          dir: migrationsDir,
+          cutoffMs: now - policy.migrationBackupKeepDays * MS_PER_DAY,
+        })
+      : emptyStats();
     const eventLoopBlocks = await pruneDirsByAgeAndCount({
       dir: eventLoopBlocksDir,
       cutoffMs: now - policy.eventLoopBlockKeepDays * MS_PER_DAY,
@@ -454,6 +533,8 @@ export async function runArtifactRetention(
       transcripts,
       toolResults,
       runLogs,
+      ftsIndex,
+      migrations,
       eventLoopBlocks,
       inbox,
       elapsedMs: Date.now() - started,
@@ -468,6 +549,8 @@ export async function runArtifactRetention(
       transcripts.deleted +
       toolResults.deleted +
       runLogs.deleted +
+      ftsIndex.deleted +
+      migrations.deleted +
       eventLoopBlocks.deleted +
       inbox.deleted;
     // 无删除时保持静默（每 5 分钟一条噪音日志没有价值）；有删除则记录可核对的口径
@@ -485,6 +568,8 @@ export async function runArtifactRetention(
         transcripts: withMb(transcripts),
         toolResults: withMb(toolResults),
         runLogs: withMb(runLogs),
+        ftsIndex: withMb(ftsIndex),
+        migrations: withMb(migrations),
         eventLoopBlocks: withMb(eventLoopBlocks),
         inbox,
         policy,

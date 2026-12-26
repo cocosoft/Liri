@@ -687,7 +687,8 @@ export interface CoreAPI {
    */
   updateSessionWorkspace(
     sessionId: string,
-    workspacePath: string | null
+    workspacePath: string | null,
+    options?: { allowDuringTurn?: boolean }
   ): Promise<UpdateSessionWorkspaceResult>;
 
   /**

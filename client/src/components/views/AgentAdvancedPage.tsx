@@ -92,12 +92,12 @@ function AgentAdvancedPage() {
   }, [load]);
 
   const handleSelectStrategy = async (strategyId: string) => {
-    setCurrentStrategy(strategyId);
     setMessage(null);
     try {
       await http.put("/v1/config/agent.defaultStrategy", {
         value: strategyId,
       });
+      setCurrentStrategy(strategyId);
       setMessage({ type: "success", text: t("workspace.saveSuccess") });
     } catch (e) {
       handleClientError(e, {

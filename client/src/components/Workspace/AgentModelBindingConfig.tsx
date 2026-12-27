@@ -6,7 +6,7 @@
  * `AgentDescriptorResolver` 在 `subagent_type` 解析时真实读取该字段。
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { httpLegacy as http } from "../../services/httpClient";
 import { modelService, type ModelInfo } from "../../services/modelService";
@@ -26,6 +26,8 @@ function AgentModelBindingConfig({ isDark }: AgentModelBindingConfigProps) {
   const { t } = useTranslation();
   const [roles, setRoles] = useState<AgentRoleRow[]>([]);
   const [models, setModels] = useState<ModelInfo[]>([]);
+  /** 已成功落库的模型快照：保存失败时回滚 UI（issue #233） */
+  const savedModelsRef = useRef<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [message, setMessage] = useState<{
@@ -41,7 +43,12 @@ function AgentModelBindingConfig({ isDark }: AgentModelBindingConfigProps) {
         modelService.list(),
       ]);
       setRoles(roleRows);
-      setModels(allModels.filter((m) => m.type === "chat" && m.enabled !== false));
+      savedModelsRef.current = Object.fromEntries(
+        roleRows.map((role) => [role.agentId, role.model ?? ""]),
+      );
+      setModels(
+        allModels.filter((m) => m.type === "chat" && m.enabled !== false),
+      );
     } catch (e) {
       handleClientError(e, {
         module: "components:agentModelBinding",
@@ -69,12 +76,16 @@ function AgentModelBindingConfig({ isDark }: AgentModelBindingConfigProps) {
   const save = async (role: AgentRoleRow) => {
     setSavingId(role.agentId);
     setMessage(null);
+    const targetModel = role.model ?? "";
+    const previousModel = savedModelsRef.current[role.agentId] ?? "";
     try {
       await http.put(`/v1/agent-roles/${encodeURIComponent(role.agentId)}`, {
-        model: role.model ?? "",
+        model: targetModel,
       });
+      savedModelsRef.current[role.agentId] = targetModel;
       setMessage({ type: "success", text: t("workspace.saveSuccess") });
     } catch (e) {
+      updateLocal(role.agentId, previousModel);
       handleClientError(e, {
         module: "components:agentModelBinding",
         action: "save",
@@ -104,9 +115,7 @@ function AgentModelBindingConfig({ isDark }: AgentModelBindingConfigProps) {
         <h3 className="text-lg font-semibold">
           {t("workspace.agentModelBindingTitle")}
         </h3>
-        <p className="text-sm text-gray-500 mt-1">
-          {t("council.modelHint")}
-        </p>
+        <p className="text-sm text-gray-500 mt-1">{t("council.modelHint")}</p>
       </div>
 
       {message && (

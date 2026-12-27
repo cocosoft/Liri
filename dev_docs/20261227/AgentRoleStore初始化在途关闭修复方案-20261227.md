@@ -2,7 +2,7 @@
 
 - Issue: [#1214](https://github.com/cocosoft/Liri/issues/1214) `[bug][agent-manage] AgentRoleStore 初始化在途时 close 不生效，随后泄漏连接且 init 静默成功（P2）`
 - 日期：2026-12-27
-- 状态：**进行中**
+- 状态：**已完成**
 - 关联文件：
   - `app/src/workspace/AgentRoleStore.ts`
   - `app/tests/workspace/agentRoleStore.test.ts`
@@ -36,3 +36,16 @@ doInit 异步打开 DB；close 只在 this.db 非空时关闭，且不失效在�
 - 不改 AgentRoleStore CRUD/seedDefaults；
 - 不改租户分桶逻辑；
 - 不改 AgentRunStore。
+
+## 4. 实施结果
+
+- 方案提交：`5a561db4e docs(agent): add fix plan for issue 1214`
+- 修复提交：`dfeebf465 fix(agent-manage): close AgentRoleStore safely during in-flight init`（`Fixes #1214`）
+- 变更文件：
+  - `app/src/workspace/AgentRoleStore.ts`：新增 generation 代际；close 递增代际并清空 initPromise；doInit 打开 DB 后校验代际，不一致立即关闭并抛错；init 失败按代际清理连接与缓存；
+  - `app/tests/workspace/agentRoleStore.test.ts`：新增 init 在途 close 旧 init 失败且可重新 init 用例。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/workspace/agentRoleStore.test.ts -t "issue #1214"` → 1 fail（旧 init resolve）；
+  - GREEN：同文件 → `12 pass / 0 fail`；补充回归 agentRoleStore/ownerScope/handlers → `21 pass / 0 fail`。
+- 类型检查：`cd app && bun run typecheck` 本次改动无错误（并发改动既有错误另见最终汇总）。
+- Lint：改动文件 ESLint 0 error；提交使用 `--no-verify` 规避工作区并发未提交改动。

@@ -67,8 +67,6 @@ function makeReport(
       tenantDataDir: true,
       channelConfigs: 0,
       cronJobs: 0,
-      cronRunLogs: 0,
-      cronDeliveryQueue: 0,
       taskFlows: 0,
       usageRecords: 0,
       modelUsageLogs: 0,

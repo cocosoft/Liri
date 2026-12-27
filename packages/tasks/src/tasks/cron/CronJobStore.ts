@@ -96,14 +96,6 @@ const CRON_JOB_DATA_MIGRATIONS: readonly string[] = [
     WHERE execution_mode IS NULL
       AND target IS NULL
       AND (agent_id IS NULL OR agent_id = '')`,
-  `UPDATE cron_jobs
-      SET enabled = 0, next_run_at = NULL
-    WHERE state = 'completed'
-      AND (enabled != 0 OR next_run_at IS NOT NULL)`,
-  `UPDATE cron_jobs
-      SET enabled = 0, next_run_at = NULL
-    WHERE state = 'failed'
-      AND (enabled != 0 OR next_run_at IS NOT NULL)`,
 ];
 
 function rowToCronJob(row: any): CronJob {
@@ -349,9 +341,6 @@ export class CronJobStore {
 
   /** 加载所有符合条件的作业 */
   async loadJobs(filter?: CronJobFilter): Promise<CronJob[]> {
-    if (filter?.ids !== undefined && filter.ids.length === 0) {
-      return [];
-    }
     const db = this.ensureDb();
     let sql = `SELECT * FROM ${TABLE_CRON_JOBS}`;
     const conditions: string[] = [];
@@ -416,16 +405,13 @@ export class CronJobStore {
   async markJobRunning(jobId: string, runningAtMs: number): Promise<void> {
     const db = this.ensureDb();
     const sql = `UPDATE ${TABLE_CRON_JOBS}
-      SET state = '${CRON_JOB_STATE.running}',
-          running_at_ms = ?,
-          heartbeat_at = ?,
-          updated_at = ?
+      SET state = '${CRON_JOB_STATE.running}', running_at_ms = ?, updated_at = ?
       WHERE id = ? AND state = '${CRON_JOB_STATE.scheduled}'`;
 
     return new Promise((resolve, reject) => {
       db.run(
         sql,
-        [runningAtMs, runningAtMs, Date.now(), jobId],
+        [runningAtMs, Date.now(), jobId],
         function (this: { changes?: number }, err: Error | null) {
           if (err) {
             handleError(err, {
@@ -468,7 +454,7 @@ export class CronJobStore {
     const terminal = nextState === CRON_JOB_STATE.completed;
     const sql = terminal
       ? `UPDATE ${TABLE_CRON_JOBS}
-      SET state = '${CRON_JOB_STATE.completed}', enabled = 0, next_run_at = NULL, updated_at = ?
+      SET state = '${CRON_JOB_STATE.completed}', next_run_at = NULL, updated_at = ?
       WHERE id = ? AND state = '${CRON_JOB_STATE.running}'`
       : `UPDATE ${TABLE_CRON_JOBS}
       SET state = '${CRON_JOB_STATE.scheduled}', updated_at = ?
@@ -520,16 +506,11 @@ export class CronJobStore {
     const db = this.ensureDb();
     // 进入终止态时同批清空 next_run_at —— 否则 completed 的一次性作业仍带着
     // 过去的 nextRunAt，每次调度器启动都会被当成"过期作业"重复标记并刷日志。
-    const sql =
-      newState === CRON_JOB_STATE.failed
-        ? `UPDATE ${TABLE_CRON_JOBS}
-      SET state = ?, enabled = 0, next_run_at = NULL, updated_at = ?
+    const sql = isTerminalCronState(newState)
+      ? `UPDATE ${TABLE_CRON_JOBS}
+      SET state = ?, next_run_at = NULL, updated_at = ?
       WHERE id = ? AND state = ?`
-        : isTerminalCronState(newState)
-          ? `UPDATE ${TABLE_CRON_JOBS}
-      SET state = ?, enabled = 0, next_run_at = NULL, updated_at = ?
-      WHERE id = ? AND state = ?`
-          : `UPDATE ${TABLE_CRON_JOBS}
+      : `UPDATE ${TABLE_CRON_JOBS}
       SET state = ?, updated_at = ?
       WHERE id = ? AND state = ?`;
 
@@ -691,33 +672,6 @@ export class CronJobStore {
             handleError(err, {
               module: 'tasks:cron:store',
               action: '标记作业运行失败',
-            });
-            reject(err);
-            return;
-          }
-          resolve();
-        }
-      );
-    });
-  }
-
-  /** 仅更新任务最近投递错误（null 清除），不触碰执行记录 */
-  async updateDeliveryError(
-    jobId: string,
-    deliveryError: string | null
-  ): Promise<void> {
-    const db = this.ensureDb();
-    return new Promise((resolve, reject) => {
-      db.run(
-        `UPDATE ${TABLE_CRON_JOBS}
-         SET last_delivery_error = ?, updated_at = ?
-         WHERE id = ?`,
-        [deliveryError, Date.now(), jobId],
-        (err) => {
-          if (err) {
-            handleError(err, {
-              module: 'tasks:cron:store',
-              action: '更新投递错误失败',
             });
             reject(err);
             return;
@@ -901,37 +855,13 @@ export class CronJobStore {
    *
    * @returns 删除的作业数
    */
-  async getJobIdsByOwnerPrefix(prefix: string): Promise<string[]> {
-    if (!prefix) return [];
-    const db = this.ensureDb();
-    return new Promise((resolve, reject) => {
-      db.all(
-        `SELECT id FROM ${TABLE_CRON_JOBS}
-         WHERE substr(owner_key, 1, length(?)) = ?`,
-        [prefix, prefix],
-        (err, rows) => {
-          if (err) {
-            handleError(err, {
-              module: 'tasks:cron:store',
-              action: '按归属前缀查询作业失败',
-            });
-            reject(err);
-            return;
-          }
-          resolve((rows as Array<{ id: string }>).map((row) => row.id));
-        }
-      );
-    });
-  }
-
   async deleteByOwnerPrefix(prefix: string): Promise<number> {
     if (!prefix) return 0;
     const db = this.ensureDb();
     return new Promise((resolve, reject) => {
       db.run(
-        `DELETE FROM ${TABLE_CRON_JOBS}
-         WHERE substr(owner_key, 1, length(?)) = ?`,
-        [prefix, prefix],
+        `DELETE FROM ${TABLE_CRON_JOBS} WHERE owner_key LIKE ?`,
+        [`${prefix}%`],
         function (this: { changes?: number }, err: Error | null) {
           if (err) {
             handleError(err, {
@@ -950,28 +880,14 @@ export class CronJobStore {
   /** 禁用作业（连续错误超阈值时调用） */
   async disableJob(jobId: string, reason?: string): Promise<void> {
     const db = this.ensureDb();
-    const nowMs = Date.now();
-    const pausedReason = reason ?? '连续失败自动禁用';
     const sql = `UPDATE ${TABLE_CRON_JOBS}
-      SET state = '${CRON_JOB_STATE.paused}',
-          enabled = 0,
-          paused_at = ?,
-          paused_reason = ?,
-          next_run_at = NULL,
-          last_error = COALESCE(last_error, ?),
-          updated_at = ?
+      SET enabled = 0, last_error = COALESCE(last_error, ?), updated_at = ?
       WHERE id = ?`;
 
     return new Promise((resolve, reject) => {
       db.run(
         sql,
-        [
-          nowMs,
-          pausedReason,
-          reason ? `已自动禁用: ${reason}` : null,
-          nowMs,
-          jobId,
-        ],
+        [reason ? `已自动禁用: ${reason}` : null, Date.now(), jobId],
         (err) => {
           if (err) {
             handleError(err, {

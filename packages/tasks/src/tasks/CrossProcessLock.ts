@@ -149,11 +149,7 @@ export class CrossProcessLock {
   private checkAndCleanExpired(): boolean {
     try {
       const storedPid = this.readLockPid();
-      if (storedPid === null) {
-        // 空/损坏锁文件（如进程在 open 与 write 之间崩溃）：清理后才能重新获取
-        this.forceClean();
-        return true;
-      }
+      if (storedPid === null) return true; // 无法读取，视为过期
 
       // PID 存活探测
       if (!this.isPidAlive(storedPid)) {

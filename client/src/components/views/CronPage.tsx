@@ -105,16 +105,11 @@ function formFromTask(task: CronTask): CronFormState {
   };
 }
 
-function buildCronPayload(
-  form: CronFormState,
-  options?: { includeEnabled?: boolean },
-): Record<string, unknown> {
+function buildCronPayload(form: CronFormState): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     name: form.name.trim(),
     prompt: form.prompt.trim(),
-    ...(options?.includeEnabled !== false
-      ? { enabled: form.enabled }
-      : {}),
+    enabled: form.enabled,
     scheduleMode: form.scheduleMode,
     silent: form.silent,
     agentId: form.agentId.trim(),
@@ -380,36 +375,6 @@ function CronPage() {
     }
   };
 
-  const handleRunTaskNow = async (taskId: string) => {
-    try {
-      await runTaskNow(taskId);
-      showNotification(
-        t("cron.executeSuccess", "Executed successfully"),
-        "success",
-      );
-    } catch (e) {
-      showNotification(
-        e instanceof Error
-          ? e.message
-          : t("cron.executeFailed", "Execution failed"),
-        "error",
-      );
-    }
-  };
-
-  const handleToggleTask = async (taskId: string, enabled: boolean) => {
-    try {
-      await toggleTask(taskId, enabled);
-    } catch (e) {
-      showNotification(
-        e instanceof Error
-          ? e.message
-          : t("cron.toggleFailed", "Failed to toggle task status"),
-        "error",
-      );
-    }
-  };
-
   const handleCreateCronTask = async () => {
     const form = newCronForm;
     const missingSchedule =
@@ -431,12 +396,7 @@ function CronPage() {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      const payload = buildCronPayload(
-        form,
-        editingTask
-          ? { includeEnabled: form.enabled !== editingTask.enabled }
-          : undefined,
-      );
+      const payload = buildCronPayload(form);
       if (editingTask) {
         await updateTask(editingTask.id, {
           ...payload,
@@ -654,11 +614,9 @@ function CronPage() {
                               ?.minDeliveryIntervalMs ?? 60_000)
                       }
                       onToggleSelect={() => toggleSelectTask(task.id)}
-                      onRunNow={() => void handleRunTaskNow(task.id)}
+                      onRunNow={() => runTaskNow(task.id)}
                       onEdit={() => openEditModal(task)}
-                      onToggleEnabled={() =>
-                        void handleToggleTask(task.id, !task.enabled)
-                      }
+                      onToggleEnabled={() => toggleTask(task.id, !task.enabled)}
                       onDelete={() => handleDeleteTask(task.id)}
                       onToggleExpand={() =>
                         setExpandedTaskId(

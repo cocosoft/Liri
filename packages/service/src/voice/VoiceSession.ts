@@ -595,9 +595,9 @@ export class VoiceSession {
           },
         },
         () => {
-          this.toolBridge.onToolCall(event);
+          void this.toolBridge.onToolCall(event);
         }
-      );
+      )();
       return;
     }
 
@@ -616,6 +616,9 @@ export class VoiceSession {
 
   /** 处理断开连接 */
   private handleDisconnect(reason: string): void {
+    // 幂等：已断开后重复 close()/onClose 不再重复上报/记录
+    if (this._state === 'disconnected') return;
+
     // Phase 2-1: 同步 Token 用量到会话系统
     if (this.sessionManager) {
       const totalTokens = this.inputTokens + this.outputTokens;
@@ -669,7 +672,7 @@ export class VoiceSession {
           duration: this._endedAt - this._startedAt,
         });
       }
-    );
+    )();
   }
 
   /** 断开适配器连接 */

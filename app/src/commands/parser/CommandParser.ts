@@ -45,8 +45,13 @@ export class CommandParser {
     const cmd = this.program
       .command(command.name)
       .description(command.description || '')
-      .action(async (args: any[], options: any) => {
-        await this.executeCommand(command.name, args.join(' '), options);
+      .allowExcessArguments(true)
+      .action(async (options: any, actionCommand: CommanderCommand) => {
+        await this.executeCommand(
+          command.name,
+          actionCommand.args.join(' '),
+          options
+        );
       });
 
     // 添加命令选项
@@ -83,9 +88,14 @@ export class CommandParser {
     const cmd = parentCommand
       .command(subcommand.name)
       .description(subcommand.description || '')
-      .action(async (args: any[], options: any) => {
+      .allowExcessArguments(true)
+      .action(async (options: any, actionCommand: CommanderCommand) => {
         const fullCommandName = `${parentCommand.name()} ${subcommand.name}`;
-        await this.executeCommand(fullCommandName, args.join(' '), options);
+        await this.executeCommand(
+          fullCommandName,
+          actionCommand.args.join(' '),
+          options
+        );
       });
 
     // 添加子命令选项

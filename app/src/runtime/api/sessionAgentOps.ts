@@ -1569,7 +1569,14 @@ export class SessionAgentOps {
       .executeAll()
       .then(async ({ results }) => {
         const task = results.find((r) => r.id === taskId);
-        if (!task) return;
+        if (!task) {
+          await persist({
+            status: TaskStatus.FAILED,
+            endTime: Date.now(),
+            error: 'Agent 任务执行结束但未返回任务结果',
+          });
+          return;
+        }
         await persist({
           status: mapTerminalStatus(task.status),
           endTime: task.endTime ?? Date.now(),

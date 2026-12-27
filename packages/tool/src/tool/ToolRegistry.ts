@@ -460,7 +460,7 @@ export class ToolRegistry {
   }
 
   getTools(): Map<string, Tool> {
-    return this.tools;
+    return new Map(this.tools);
   }
 
   getToolSchemas(): ToolSchema[] {
@@ -1060,11 +1060,14 @@ export class ToolRegistry {
   }
 
   getToolUsageStats(toolName: string): ToolUsageStats | undefined {
-    return this.usageStats.get(toolName);
+    const stats = this.usageStats.get(toolName);
+    return stats ? { ...stats } : undefined;
   }
 
   getAllToolUsageStats(): Map<string, ToolUsageStats> {
-    return this.usageStats;
+    return new Map(
+      Array.from(this.usageStats, ([name, stats]) => [name, { ...stats }])
+    );
   }
 
   updateUsageStats(
@@ -1112,7 +1115,7 @@ export class ToolRegistry {
   }
 
   getToolAliases(): Map<string, string> {
-    return this.aliases;
+    return new Map(this.aliases);
   }
 
   getToolByAlias(alias: string): Tool | undefined {

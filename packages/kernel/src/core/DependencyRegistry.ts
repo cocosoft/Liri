@@ -80,6 +80,8 @@ export class DependencyRegistry implements DepRegistry {
   private bus: EventBus;
   private readonly maxKeys: number;
   private warnedKeys = new Set<string>();
+  /** 正在撤销中的 key：防止 withdraw 通知回调同步重入导致重复通知/递归 */
+  private withdrawing = new Set<string>();
 
   constructor(options: DependencyRegistryOptions = {}) {
     this.bus = options.bus ?? createEventBus();
@@ -193,29 +195,36 @@ export class DependencyRegistry implements DepRegistry {
       return;
     }
 
-    // 阶段①：通知派发（先通知消费者预停用，订阅回调同步执行）
-    const publishStart = Date.now();
-    this.bus.publish(`dep:${encodedKey}`, {
-      type: 'withdraw',
-      prev,
-      next: undefined,
-      at: Date.now(),
-    } satisfies DepChange);
-    const publishMs = Date.now() - publishStart;
+    // 同一 key 撤销进行中：忽略订阅回调内的同步重入，避免重复通知/递归
+    if (this.withdrawing.has(encodedKey)) return;
+    this.withdrawing.add(encodedKey);
+    try {
+      // 阶段①：通知派发（先通知消费者预停用，订阅回调同步执行）
+      const publishStart = Date.now();
+      this.bus.publish(`dep:${encodedKey}`, {
+        type: 'withdraw',
+        prev,
+        next: undefined,
+        at: Date.now(),
+      } satisfies DepChange);
+      const publishMs = Date.now() - publishStart;
 
-    // 阶段②：注册表移除
-    const opStart = Date.now();
-    this.values.delete(encodedKey);
-    this.warnedKeys.delete(encodedKey);
-    const opMs = Date.now() - opStart;
+      // 阶段②：注册表移除
+      const opStart = Date.now();
+      this.values.delete(encodedKey);
+      this.warnedKeys.delete(encodedKey);
+      const opMs = Date.now() - opStart;
 
-    // 可观测性：依赖撤消耗时分解
-    logger.debug('依赖撤消', {
-      key,
-      elapsedMs: Date.now() - startTime,
-      opMs,
-      publishMs,
-    });
+      // 可观测性：依赖撤消耗时分解
+      logger.debug('依赖撤消', {
+        key,
+        elapsedMs: Date.now() - startTime,
+        opMs,
+        publishMs,
+      });
+    } finally {
+      this.withdrawing.delete(encodedKey);
+    }
   }
 
   /**

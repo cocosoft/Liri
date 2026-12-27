@@ -507,19 +507,21 @@ export class FAQService {
           knowledgeBaseName,
           question: r.question,
           answer: r.answer,
-          similarQuestions: r.similar_questions
-            ? r.similar_questions
-                .split('|')
-                .map((s) => s.trim())
-                .filter(Boolean)
-            : [],
-          tags: r.tags
-            ? r.tags
-                .split(',')
-                .map((s) => s.trim())
-                .filter(Boolean)
-            : [],
-          category: r.category ?? '',
+          similarQuestions:
+            typeof r.similar_questions === 'string' && r.similar_questions
+              ? r.similar_questions
+                  .split('|')
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+              : [],
+          tags:
+            typeof r.tags === 'string' && r.tags
+              ? r.tags
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+              : [],
+          category: typeof r.category === 'string' ? r.category : '',
         });
         report.imported++;
       } catch (err) {

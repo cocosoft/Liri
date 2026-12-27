@@ -271,6 +271,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
     rerankService?: RerankService;
     knowledgeConfig?: KnowledgeConfig;
   }): void {
+    if (!deps || typeof deps !== 'object' || Array.isArray(deps)) return;
     if (deps.providers) this.providers = deps.providers;
     if (deps.embeddingManager) this._embeddingManager = deps.embeddingManager;
     if (deps.vectorStore) this.vectorStore = deps.vectorStore;
@@ -282,13 +283,28 @@ export class KnowledgeRouter implements IKnowledgeSearch {
 
   /** 应用 KnowledgeConfig.search 的四项配置并清空搜索缓存 */
   private applyKnowledgeConfig(config: KnowledgeConfig): void {
-    const search = config.search;
+    const search =
+      config && typeof config === 'object'
+        ? (config as { search?: unknown }).search
+        : undefined;
+    if (!search || typeof search !== 'object') return;
+    const s = search as Record<string, unknown>;
+    const pick = (key: keyof HybridConfig, fallback: number): number =>
+      typeof s[key] === 'number' && Number.isFinite(s[key])
+        ? (s[key] as number)
+        : fallback;
     this.hybridConfig = {
       ...this.hybridConfig,
-      keywordWeight: search.keywordWeight,
-      semanticWeight: search.semanticWeight,
-      semanticThreshold: search.semanticThreshold,
-      knowledgeDocBoost: search.knowledgeDocBoost,
+      keywordWeight: pick('keywordWeight', this.hybridConfig.keywordWeight),
+      semanticWeight: pick('semanticWeight', this.hybridConfig.semanticWeight),
+      semanticThreshold: pick(
+        'semanticThreshold',
+        this.hybridConfig.semanticThreshold
+      ),
+      knowledgeDocBoost: pick(
+        'knowledgeDocBoost',
+        this.hybridConfig.knowledgeDocBoost
+      ),
     };
     this.searchCache.clear();
   }

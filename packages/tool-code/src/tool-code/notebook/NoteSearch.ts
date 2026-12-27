@@ -15,13 +15,19 @@ import {
   resolveOutputDir,
 } from '@openliri/infra/environment';
 import { notebookManager } from './NotebookManager.js';
+import {
+  normalizeNoteScopeValue,
+  normalizeNoteSourceValue,
+  normalizeNoteTagValues,
+  type NoteScopeValue,
+} from './noteMetadata.js';
 
 export interface NoteSearchEntry {
   title: string;
   content: string;
 }
 
-export type NoteScopeValue = 'user' | 'workspace' | 'session';
+export type { NoteScopeValue } from './noteMetadata.js';
 
 export interface NoteSearchHit {
   kind: 'notebook' | 'markdown';
@@ -45,36 +51,10 @@ export function noteScopePriority(scope?: string): number {
   return 2;
 }
 
-function normalizeScopeValue(raw: unknown): NoteScopeValue {
-  if (raw === 'workspace' || raw === 'session' || raw === 'user') {
-    return raw;
-  }
-  return 'user';
-}
-
 function parseInlineTags(raw: string | undefined): string[] {
   if (!raw) return [];
   const stripped = raw.trim().replace(/^\[|\]$/g, '');
-  const tags: string[] = [];
-  const seen = new Set<string>();
-  for (const part of stripped.split(/[,，;；]/)) {
-    let tag = part.replace(/[\u0000-\u001f\u007f]/g, '').trim();
-    if (
-      tag.length >= 2 &&
-      ((tag.startsWith('"') && tag.endsWith('"')) ||
-        (tag.startsWith("'") && tag.endsWith("'")))
-    ) {
-      tag = tag.slice(1, -1).trim();
-    }
-    tag = tag.replace(/^#/, '').trim().slice(0, 32);
-    if (!tag) continue;
-    const key = tag.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    tags.push(tag);
-    if (tags.length >= 20) break;
-  }
-  return tags;
+  return normalizeNoteTagValues(stripped);
 }
 
 function stripSimpleFrontmatterQuotes(value: string): string {
@@ -302,16 +282,9 @@ export function searchNotesInStore(
       path: notebook.path,
       title: notebook.name,
       content: notebookText(notebook),
-      scope: normalizeScopeValue(notebook.metadata?.liriScope),
-      source:
-        typeof notebook.metadata?.liriSource === 'string'
-          ? notebook.metadata.liriSource
-          : 'manual',
-      tags: Array.isArray(notebook.metadata?.liriTags)
-        ? notebook.metadata.liriTags
-            .filter((tag): tag is string => typeof tag === 'string')
-            .slice(0, 20)
-        : [],
+      scope: normalizeNoteScopeValue(notebook.metadata?.liriScope),
+      source: normalizeNoteSourceValue(notebook.metadata?.liriSource),
+      tags: normalizeNoteTagValues(notebook.metadata?.liriTags),
     });
   }
 
@@ -328,10 +301,10 @@ export function searchNotesInStore(
           frontmatterTitle ||
           basename(filePath).replace(/\.(md|markdown)$/i, ''),
         content,
-        scope: normalizeScopeValue(frontmatter.scope),
+        scope: normalizeNoteScopeValue(frontmatter.scope),
         source: isPathWithin(quickNotesDir, filePath)
           ? 'quick-note'
-          : (frontmatter.source ?? 'manual'),
+          : normalizeNoteSourceValue(frontmatter.source),
         tags: parseInlineTags(frontmatter.tags),
       });
     } catch {

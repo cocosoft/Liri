@@ -28,8 +28,8 @@
  */
 
 import type { RouterTier, RouteDecision, RouterConfig } from './types.js';
-import { CostTracker } from '@openliri/infra/cost';
-import { CostRecordRepository } from '@openliri/infra/cost';
+import { calculateTotalCost, getModelPricing } from '@openliri/infra/cost';
+import type { CostTracker, CostRecordRepository } from '@openliri/infra/cost';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('ai:stats');
 
@@ -60,7 +60,7 @@ export interface RouterCostRecord {
  * 获取 tier 对应的 baseline model 名称
  * 用于计算"如果不走智能路由，走默认 tier 会用哪个模型"的假设成本
  */
-function resolveBaselineModel(tier: RouterTier, config: RouterConfig): string {
+function resolveBaselineModel(config: RouterConfig): string {
   // baseline 使用 defaultTier 的模型
   const defaultTier = config.defaultTier ?? 'medium';
   const defaultTierConfig = config.tiers[defaultTier];
@@ -90,7 +90,7 @@ export class RouterStatsCollector {
       'complex',
       'reasoning',
     ] as RouterTier[]) {
-      this.tierBaselineModels.set(tier, resolveBaselineModel(tier, config));
+      this.tierBaselineModels.set(tier, resolveBaselineModel(config));
     }
   }
 
@@ -114,20 +114,35 @@ export class RouterStatsCollector {
   ): Promise<void> {
     if (!this.config.stats?.enabled) return;
 
-    const { inputTokens, outputTokens, sessionId, durationMs } = costParams;
+    const { inputTokens, outputTokens, sessionId } = costParams;
+    const cacheReadTokens = costParams.cacheReadTokens ?? 0;
+    const cacheCreationTokens = costParams.cacheCreationTokens ?? 0;
 
-    // 1. 委托 CostTracker 记录原始成本（复用现有能力）
-    this.costTracker.addCost(
+    // 1. 委托 CostTracker 记录原始成本（复用现有能力，返回值即本次成本）
+    const actualCostUSD = this.costTracker.addCost(
       decision.model,
       inputTokens,
       outputTokens,
-      costParams.cacheReadTokens ?? 0,
-      costParams.cacheCreationTokens ?? 0
+      cacheReadTokens,
+      cacheCreationTokens
     );
 
     // 2. 额外记录 tier 维度的统计
     const tier = decision.tier;
     const baselineModel = this.tierBaselineModels.get(tier) ?? 'unknown';
+    const baselinePricing = getModelPricing(baselineModel);
+    const baselineCostUSD = calculateTotalCost(
+      baselinePricing,
+      inputTokens,
+      outputTokens,
+      cacheCreationTokens,
+      cacheReadTokens,
+      0,
+      'standard',
+      0,
+      1
+    );
+    const savedUSD = Math.max(0, baselineCostUSD - actualCostUSD);
 
     // 记录到内存
     const record: RouterCostRecord = {
@@ -137,13 +152,12 @@ export class RouterStatsCollector {
       provider: decision.provider,
       inputTokens,
       outputTokens,
-      actualCostUSD: 0, // CostTracker 内部计算，这里简化
-      baselineCostUSD: 0,
-      savedUSD: 0,
+      actualCostUSD,
+      baselineCostUSD,
+      savedUSD,
       timestamp: Date.now(),
     };
 
-    // 实际成本由 CostTracker 内部维护，这里仅做 tier 标记
     this.records.push(record);
 
     // 仅保留最近 1000 条内存记录
@@ -156,7 +170,15 @@ export class RouterStatsCollector {
       model: decision.model,
       inputTokens,
       outputTokens,
+      actualCostUSD,
+      baselineCostUSD,
+      savedUSD,
     });
+  }
+
+  /** 获取已记录的路由成本（副本，避免外部修改内部数组） */
+  getRecords(): RouterCostRecord[] {
+    return [...this.records];
   }
 
   /**

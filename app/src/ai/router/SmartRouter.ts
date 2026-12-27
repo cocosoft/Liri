@@ -369,10 +369,25 @@ export class SmartRouter {
 
   /**
    * 更新配置（运行时配置变化时调用）
+   *
+   * Issue #626：支持部分更新（前端只传 enabled/defaultTier/sessionSticky）。
+   * 忽略 undefined 字段，保留未提交的 tiers/judge/fallback/重试/stats 等运行期配置；
+   * tiers 做浅合并，避免仅提交部分档位时丢失其它档位。
    */
-  updateConfig(config: RouterConfig): void {
-    this.config = config;
-    this.tierResolver.updateConfig(config);
+  updateConfig(config: Partial<RouterConfig>): void {
+    const patch = Object.fromEntries(
+      Object.entries(config).filter(([, value]) => value !== undefined)
+    ) as Partial<RouterConfig>;
+    const merged: RouterConfig = {
+      ...this.config,
+      ...patch,
+      enabled: patch.enabled ?? this.config.enabled,
+      defaultTier: patch.defaultTier ?? this.config.defaultTier,
+      sessionSticky: patch.sessionSticky ?? this.config.sessionSticky,
+      tiers: { ...(this.config.tiers ?? {}), ...(patch.tiers ?? {}) },
+    };
+    this.config = merged;
+    this.tierResolver.updateConfig(merged);
     // 重建 JudgeService 时需从旧实例提取 private 字段（classifyLocal、cloudProvider）
     const oldJudge = this.judgeService;
     type JudgeInternals = {
@@ -382,7 +397,7 @@ export class SmartRouter {
     const internals = oldJudge as unknown as JudgeInternals;
     this.judgeService = new JudgeService(
       internals.classifyLocal ?? null,
-      config.judge,
+      merged.judge,
       internals.cloudProvider as AIProvider | undefined
     );
   }

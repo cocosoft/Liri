@@ -85,6 +85,14 @@ function isSafeDeleteFilename(filename: string): boolean {
   return true;
 }
 
+const PROJECT_CONTEXT_TYPES = [
+  'goal',
+  'scope',
+  'constraint',
+  'requirement',
+  'knowledge',
+] as const;
+
 /** 严格 base64 解码：非法字符/长度/padding 位置返回 null（调用方转 400） */
 function decodeBase64Strict(data: string): Buffer | null {
   if (data === '') return Buffer.alloc(0);
@@ -420,11 +428,17 @@ export async function handleGetProjectContext(
         await itemStore.initialize();
       }
       const items = await itemStore.list('context');
-      const entries: ProjectContextDto[] = items.map((item, idx) => ({
-        type: (item.type as ProjectContextDto['type']) ?? 'constraint',
-        content: item.content,
-        line: idx + 1,
-      }));
+      const entries: ProjectContextDto[] = items
+        .filter((item) => item.type !== 'summary')
+        .map((item, idx) => ({
+          type: (PROJECT_CONTEXT_TYPES as readonly string[]).includes(
+            item.type ?? ''
+          )
+            ? (item.type as ProjectContextDto['type'])
+            : 'constraint',
+          content: item.content,
+          line: idx + 1,
+        }));
       span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 200, entries);
     } finally {
@@ -476,17 +490,10 @@ export async function handleSaveProjectContext(
     }
     const { type, content, domain } = data;
 
-    const validTypes = [
-      'goal',
-      'scope',
-      'constraint',
-      'requirement',
-      'knowledge',
-    ];
     if (
       typeof type !== 'string' ||
       !type ||
-      !validTypes.includes(type) ||
+      !(PROJECT_CONTEXT_TYPES as readonly string[]).includes(type) ||
       typeof content !== 'string' ||
       !content
     ) {

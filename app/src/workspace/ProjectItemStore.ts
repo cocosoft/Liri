@@ -32,6 +32,7 @@
 import { Database } from '@openliri/infra/external';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { join } from 'path';
+import { ProjectContextService } from '@modules/project/ProjectContextService';
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'fs';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
@@ -219,11 +220,12 @@ export class ProjectItemStore {
   private db: Database | null = null;
   private dbPath: string;
   private projectId: string;
+  private dataDir: string;
 
   constructor(projectId: string, dataDir?: string) {
     this.projectId = projectId;
-    const dir = dataDir ?? resolveDataDir();
-    this.dbPath = join(dir, 'projects', projectId, 'items.db');
+    this.dataDir = dataDir ?? resolveDataDir();
+    this.dbPath = join(this.dataDir, 'projects', projectId, 'items.db');
   }
 
   get path(): string {
@@ -752,10 +754,11 @@ export class ProjectItemStore {
   // ─── S2 迁移 ───
 
   needsMigration(): boolean {
-    const projDir = join(resolveDataDir(), 'projects', this.projectId);
+    const projDir = join(this.dataDir, 'projects', this.projectId);
     return (
       existsSync(join(projDir, 'rules.md')) ||
-      existsSync(join(projDir, 'artifacts.json'))
+      existsSync(join(projDir, 'artifacts.json')) ||
+      existsSync(join(projDir, 'summaries.json'))
     );
   }
 
@@ -765,10 +768,10 @@ export class ProjectItemStore {
     const span = otel.startSpanSafe('ProjectItemStore.migrateFromLegacy');
     span?.setAttribute('projectId', this.projectId);
     try {
-      const projDir = join(resolveDataDir(), 'projects', this.projectId);
+      const projDir = join(this.dataDir, 'projects', this.projectId);
       let migrated = 0;
 
-      // 迁移 rules.md（### [type] header 格式）
+      // 迁移 rules.md（与 ProjectContextService.parseLines 同口径：支持单行 ### [type] 内容）
       const rulesPath = join(projDir, 'rules.md');
       if (existsSync(rulesPath)) {
         try {
@@ -776,25 +779,16 @@ export class ProjectItemStore {
           // E-10 修复：rules.md 无内嵌时间戳，用文件修改时间作为条目 createdAt 近似值，
           // 避免全部重置为迁移时刻导致前端时间线排序错乱（artifacts/summaries 迁移已保留原时间）。
           const rulesMtime = statSync(rulesPath).mtime.toISOString();
-          const sections = content.split(/^### /gm).filter(Boolean);
-          for (const section of sections) {
-            const lines = section.split('\n');
-            const header = lines[0].trim();
-            const body = lines.slice(1).join('\n').trim();
-            if (!body) continue;
-
-            const headerMatch = header.match(/^\[(\w+)\]\s*(.+)/);
-            const itemType = headerMatch?.[1] ?? 'unknown';
-            const itemTitle = headerMatch?.[2] ?? header;
-            const itemId = `mig_ctx_${itemType}_${migrated}`;
-
+          const entries = ProjectContextService.parseLines(content.split('\n'));
+          for (const entry of entries) {
+            const itemId = `mig_ctx_${entry.type}_${migrated}`;
             await this.upsert({
               id: itemId,
               projectId: this.projectId,
               kind: 'context',
-              type: itemType,
-              title: itemTitle,
-              content: body,
+              type: entry.type,
+              title: entry.content,
+              content: entry.content,
               createdAt: rulesMtime,
               updatedAt: rulesMtime,
             });
@@ -821,19 +815,37 @@ export class ProjectItemStore {
           const artifacts: Array<{
             id?: string;
             title?: string;
-            description?: string;
+            content?: unknown;
+            description?: unknown;
             createdAt?: string;
+            sessionId?: unknown;
+            refId?: unknown;
+            workItemId?: unknown;
+            assignmentId?: unknown;
           }> = JSON.parse(raw);
 
           for (let i = 0; i < artifacts.length; i++) {
             const a = artifacts[i];
+            const artifactContent =
+              typeof a.content === 'string'
+                ? a.content
+                : typeof a.description === 'string'
+                  ? a.description
+                  : '';
             await this.upsert({
               id: a.id ?? `mig_art_${i}`,
               projectId: this.projectId,
               kind: 'artifact',
               type: 'artifact',
               title: a.title ?? '未命名成果',
-              content: a.description ?? '',
+              content: artifactContent,
+              sessionId:
+                typeof a.sessionId === 'string' ? a.sessionId : undefined,
+              messageId: typeof a.refId === 'string' ? a.refId : undefined,
+              workItemId:
+                typeof a.workItemId === 'string' ? a.workItemId : undefined,
+              assignmentId:
+                typeof a.assignmentId === 'string' ? a.assignmentId : undefined,
               createdAt: a.createdAt ?? new Date().toISOString(),
               updatedAt: new Date().toISOString(),
             });
@@ -862,20 +874,30 @@ export class ProjectItemStore {
             type?: string;
             title?: string;
             content?: string;
+            summary?: string;
             sessionId?: string;
             createdAt?: string;
           }> = JSON.parse(raw);
 
           for (let i = 0; i < summaries.length; i++) {
             const s = summaries[i];
+            const summaryContent =
+              typeof s.content === 'string' ? s.content : JSON.stringify(s);
+            const summaryTitle =
+              typeof s.title === 'string' && s.title
+                ? s.title
+                : typeof s.summary === 'string' && s.summary
+                  ? s.summary.slice(0, 80)
+                  : '阶段性小结';
             await this.upsert({
               id: s.id ?? `mig_sum_${i}`,
               projectId: this.projectId,
               kind: 'context',
-              type: s.type ?? 'summary',
-              title: s.title ?? '阶段性小结',
-              content: s.content ?? '',
-              sessionId: s.sessionId,
+              type: 'summary',
+              title: summaryTitle,
+              content: summaryContent,
+              sessionId:
+                typeof s.sessionId === 'string' ? s.sessionId : undefined,
               createdAt: s.createdAt ?? new Date().toISOString(),
               updatedAt: new Date().toISOString(),
             });

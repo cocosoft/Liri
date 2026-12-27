@@ -22,7 +22,10 @@ import {
 import { ToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract';
 import { getRequestPrincipalKey } from '@openliri/kernel/identity/requestScope.js';
-import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
+import {
+  ToolUseContext,
+  getEmptyToolUseContext,
+} from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { WorkspaceGit } from '@modules/workspaces/WorkspaceGit';
 import {
   AGENT_TOOL_NAME,
@@ -171,6 +174,27 @@ const logger = getLogger('tools:agentTool');
  *  原值 1 仅允许单层子代理，3 允许 2 层嵌套，深度限制仍防失控递归）
  *  1-4（2026-09-03）：值收敛到 tasks/limits.ts（env TASK_SUBAGENT_DEPTH 可覆盖） */
 const MAX_SUBAGENT_DEPTH = getTaskConcurrencyLimits().subagentDepth;
+
+/**
+ * issue #600：把 `agentInput.cwd` 落到子代理上下文 `options.cwd`（不修改父 context）。
+ * - cwd 非字符串/空白 ⇒ 原样返回（保持既有父级工作目录）；
+ * - context 缺失 ⇒ 用 `getEmptyToolUseContext()` 作基底，避免丢字段；
+ * - 浅拷贝 context 与 options，避免污染调用方对象（含并发执行）。
+ */
+function applyAgentCwd(
+  context: ToolUseContext | undefined,
+  cwd: unknown
+): ToolUseContext | undefined {
+  if (typeof cwd !== 'string' || cwd.trim().length === 0) return context;
+  const base = (context ?? getEmptyToolUseContext()) as ToolUseContext;
+  return {
+    ...base,
+    options: {
+      ...(base.options ?? ({} as ToolUseContext['options'])),
+      cwd: cwd.trim(),
+    },
+  };
+}
 
 /**
  * AgentTool参数定义
@@ -638,6 +662,14 @@ export class AgentTool implements Tool {
       typeof input.synthesize !== 'boolean'
     ) {
       return { result: false, message: 'synthesize must be a boolean' };
+    }
+
+    // issue #600：cwd 为模型可见参数，必须是非空字符串（空白会在透传时被忽略）
+    if (
+      input.cwd !== undefined &&
+      (typeof input.cwd !== 'string' || input.cwd.trim().length === 0)
+    ) {
+      return { result: false, message: 'cwd must be a non-empty string' };
     }
 
     // issue #582：tasks 为模型可见并行入口，必须在派发前 fail-closed 校验结构，
@@ -1311,6 +1343,10 @@ export class AgentTool implements Tool {
       startTime,
       reservation,
     } = guard;
+
+    // issue #600：逐任务 cwd 覆盖落入子代理上下文（后续 swarm/foreground/background/
+    // worktree 隔离全部复用同一 effective context；原 context 不被修改）。
+    context = applyAgentCwd(context, agentInput.cwd);
 
     // G3 接线：worktree 隔离变量（try/finally 均需访问，声明在 try 之外——JS 块级作用域）
     let worktreeContext: ToolUseContext | undefined;

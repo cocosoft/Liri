@@ -430,6 +430,15 @@ export async function handleMCPInstallServer(
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ success: true, serverId: decodedId }));
   } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (message.includes('已安装')) {
+      sendApiError(res, {
+        status: 409,
+        code: 'mcp_server_exists',
+        message,
+      });
+      return;
+    }
     await handleError(err, {
       module: 'infra:http',
       action: 'mcp_install_server',
@@ -439,7 +448,7 @@ export async function handleMCPInstallServer(
       status: 500,
       code: 'internal_error',
       message: `安装服务器失败: ${serverId}`,
-      details: { detail: err instanceof Error ? err.message : String(err) },
+      details: { detail: message },
     });
   }
 }
@@ -471,6 +480,15 @@ export async function handleMCPUninstallServer(
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ success: true, serverId: decodedId }));
   } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (message.includes('未安装')) {
+      sendApiError(res, {
+        status: 404,
+        code: 'mcp_server_not_found',
+        message,
+      });
+      return;
+    }
     await handleError(err, {
       module: 'infra:handler:mcp',
       action: 'uninstall_server',
@@ -480,7 +498,7 @@ export async function handleMCPUninstallServer(
       status: 500,
       code: 'internal_error',
       message: `卸载服务器失败: ${serverId}`,
-      details: { detail: err instanceof Error ? err.message : String(err) },
+      details: { detail: message },
     });
   }
 }

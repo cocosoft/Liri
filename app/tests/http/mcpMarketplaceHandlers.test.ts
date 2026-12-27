@@ -30,15 +30,19 @@ const calls = {
 };
 
 const marketplace = mcpSystem.marketplace;
+let installError: Error | null = null;
+let uninstallError: Error | null = null;
 const spies = [
   spyOn(marketplace, 'getServerDetail').mockImplementation(async (id) => {
     calls.detail.push(id);
     return null;
   }),
   spyOn(marketplace, 'install').mockImplementation(async (id) => {
+    if (installError) throw installError;
     calls.install.push(id);
   }),
   spyOn(marketplace, 'uninstall').mockImplementation(async (id) => {
+    if (uninstallError) throw uninstallError;
     calls.uninstall.push(id);
   }),
   spyOn(marketplace, 'toggleServer').mockImplementation(async (id, enabled) => {
@@ -63,6 +67,8 @@ beforeEach(() => {
   calls.uninstall = [];
   calls.toggleServer = [];
   calls.toggleTool = [];
+  installError = null;
+  uninstallError = null;
 });
 
 afterEach(() => {
@@ -131,6 +137,28 @@ describe('MCP 市场 handler 回归（#112）', () => {
     ({ res } = makeRes());
     await handleMCPUninstallServer(makeReq('POST'), res, ENCODED_ID);
     expect(calls.uninstall).toEqual([DECODED_ID]);
+  });
+
+  test('重复安装返回 409；卸载未安装返回 404', async () => {
+    installError = new Error('MCP 服务器 "x" 已安装');
+    let { res, read } = makeRes();
+    await handleMCPInstallServer(makeReq('POST'), res, ENCODED_ID);
+    expect(read().status).toBe(409);
+    expect(read().body.error).toEqual(
+      expect.objectContaining({ code: 'mcp_server_exists' })
+    );
+    expect(calls.install).toEqual([]);
+    installError = null;
+
+    uninstallError = new Error('服务器 "x" 未安装');
+    ({ res, read } = makeRes());
+    await handleMCPUninstallServer(makeReq('POST'), res, ENCODED_ID);
+    expect(read().status).toBe(404);
+    expect(read().body.error).toEqual(
+      expect.objectContaining({ code: 'mcp_server_not_found' })
+    );
+    expect(calls.uninstall).toEqual([]);
+    uninstallError = null;
   });
 
   test('非法百分号编码返回 400', async () => {

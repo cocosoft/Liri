@@ -322,6 +322,8 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
       const detail = await mcpMarketplaceService.getServerDetail(serverId);
       if (detail) {
         set({ selectedServerDetail: detail, showDetail: true });
+      } else {
+        set({ error: `服务器 "${serverId}" 详情未找到` });
       }
     } catch (e) {
       handleClientError(e, { module: "stores:mcp", action: "getServerDetail" });
@@ -344,6 +346,7 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
   // ── 注册表源 ──
 
   loadRegistries: async () => {
+    set({ error: null });
     try {
       const registries = await mcpMarketplaceService.getRegistries();
       set({ availableRegistries: registries });

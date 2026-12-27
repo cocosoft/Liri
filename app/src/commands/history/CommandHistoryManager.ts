@@ -37,6 +37,10 @@ function normalizeHistoryLimit(limit: number): number {
   return Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
 }
 
+function cloneHistoryItem(item: CommandHistoryItem): CommandHistoryItem {
+  return { ...item };
+}
+
 /**
  * 命令历史记录管理器
  */
@@ -146,7 +150,7 @@ export class CommandHistoryManager {
   getHistory(limit: number = 100): CommandHistoryItem[] {
     const normalizedLimit = normalizeHistoryLimit(limit);
     if (normalizedLimit === 0) return [];
-    return this.history.slice(-normalizedLimit);
+    return this.history.slice(-normalizedLimit).map(cloneHistoryItem);
   }
 
   /**
@@ -165,7 +169,8 @@ export class CommandHistoryManager {
           item.command.toLowerCase().includes(lowerQuery) ||
           item.args.toLowerCase().includes(lowerQuery)
       )
-      .slice(-normalizedLimit);
+      .slice(-normalizedLimit)
+      .map(cloneHistoryItem);
   }
 
   /**
@@ -181,7 +186,8 @@ export class CommandHistoryManager {
    * @returns 最近的命令历史记录
    */
   getRecentCommand(): CommandHistoryItem | undefined {
-    return this.history[this.history.length - 1];
+    const item = this.history[this.history.length - 1];
+    return item ? cloneHistoryItem(item) : undefined;
   }
 
   /**

@@ -1,10 +1,10 @@
 {
   "version": 1,
   "note": "R00-003 动态跨层引用棘轮基线：key=srcModule -> tgtModule，count=存量上限；只降不升，新增/增长/过期按 error 阻断。",
-  "generatedAt": "2026-12-27T11:26:06.343Z",
-  "reason": "P1-2 切片8 (#785)：runtime→agent（A2A 端口 + fast-mode）改组合根门面，动态跨层 20→18 / 10→9 组",
+  "generatedAt": "2026-12-27T11:47:26.387Z",
+  "reason": "P1-2 切片9 (#826)：runtime→workspaces / workspace 端口改组合根门面注入，动态跨层 18→16 / 9→7 组",
   "expiresAt": "2027-03-31",
-  "total": 18,
+  "total": 16,
   "combos": {
     "infrastructure -> doc": {
       "count": 1
@@ -15,17 +15,11 @@
     "runtime -> tasks": {
       "count": 4
     },
-    "runtime -> workspaces": {
-      "count": 1
-    },
     "runtime -> tools": {
       "count": 2
     },
     "runtime -> ai": {
       "count": 3
-    },
-    "runtime -> workspace": {
-      "count": 1
     },
     "runtime -> query": {
       "count": 2

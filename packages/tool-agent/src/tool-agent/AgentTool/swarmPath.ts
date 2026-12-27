@@ -146,6 +146,15 @@ interface WorkerCallIds {
   batchId?: string;
   taskKey?: string;
   agentType?: string;
+  /** issue #543：逐任务名称（仅 worker 调用携带） */
+  name?: string;
+}
+
+/** issue #543：worker 台账展示名优先取 trim 后非空的 task.name，否则回退 taskKey */
+function workerDisplayName(ids: WorkerCallIds, taskKey: string): string {
+  return typeof ids.name === 'string' && ids.name.trim()
+    ? ids.name.trim()
+    : taskKey;
 }
 
 /**
@@ -163,7 +172,7 @@ async function failClosedOnDescriptorError(
       agentId: batchId,
       // issue #432：worker 行的父节点 = 批次行（`tool_call_id === batchId`）
       parentAgentId: batchId,
-      name: taskKey,
+      name: workerDisplayName(ids, taskKey),
       agentType: agentType ?? 'general',
       status: 'running',
       batchId,
@@ -196,7 +205,7 @@ async function startWorkerRun(
     agentId: batchId,
     // issue #432：worker 行的父节点 = 批次行（`tool_call_id === batchId`）
     parentAgentId: batchId,
-    name: taskKey,
+    name: workerDisplayName(ids, taskKey),
     // O12-2：落盘**真实类型**（修复前恒 'general'）
     agentType: agentType ?? 'general',
     // O19：来源落盘（解析链命中时才有值；未指定 subagent_type 的 worker 留空）
@@ -330,13 +339,15 @@ export function buildSwarmExecutor(
     userPrompt,
     taskKey,
     agentType,
+    model: taskModel,
+    name: taskName,
     tools: declaredCategories,
   }) => {
     // O6⑥：**批次内逐任务落盘** —— 仅 worker 调用携带 taskKey（verifier/synthesizer 不落）
     const isWorkerCall =
       taskKey !== undefined && (declaredCategories?.length ?? 0) > 0;
     const resolved = taskKey ? taskDescriptors?.get(taskKey) : undefined;
-    const ids: WorkerCallIds = { batchId, taskKey, agentType };
+    const ids: WorkerCallIds = { batchId, taskKey, agentType, name: taskName };
 
     // O12-1 fail-closed：解析失败 ⇒ 该任务**不执行**、落 `failed` 行（不留 running 残留）；
     // 抛出 ⇒ AgentSwarm 记入 feedback（汇总行 `[FAIL] <desc>: 执行失败: <原因>` 可见）
@@ -395,8 +406,8 @@ export function buildSwarmExecutor(
         toolInstances: toolset.instances,
         // 批次 worker 与单代理/Fork 共用同一单一事实源（不再自定义 20）
         maxTurns: DEFAULT_SUBAGENT_MAX_TURNS,
-        // 批次显式模型优先；未指定 ⇒ 用角色推荐模型（与单代理路径同优先级）
-        model: model ?? resolved?.model,
+        // issue #543：逐任务显式模型 > 批次显式模型 > 角色推荐模型
+        model: taskModel ?? model ?? resolved?.model,
         // 接线期③ ③-A：该 worker **被指派的类型**（未声明 ⇒ 无分配边，不臆测为 'general'）
         assignedRole: agentType,
         signal,
@@ -560,6 +571,8 @@ export async function runSwarmPath(
     id: t.id ?? `task-${idx}`,
     description: t.description,
     prompt: t.prompt,
+    model: t.model,
+    name: t.name,
     agentType: t.subagent_type,
   }));
   try {

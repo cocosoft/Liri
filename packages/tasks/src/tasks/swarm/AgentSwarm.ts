@@ -53,6 +53,10 @@ export interface SwarmWorkerTask {
   prompt?: string;
   /** 该 worker 使用的子代理类型（可选；缺省由 executor 适配器决定，如 general） */
   agentType?: string;
+  /** 逐任务模型覆盖（可选；issue #543 由 AgentTool.tasks[].model 透传） */
+  model?: string;
+  /** 逐任务名称（可选；issue #543 由 AgentTool.tasks[].name 透传） */
+  name?: string;
 }
 
 /** verifier 门禁三态（O4） */
@@ -159,6 +163,13 @@ export interface SwarmExecutorParams {
   isolation?: AgentIsolation;
   /** 期望的子代理类型：worker 取任务自身类型；verifier/synthesizer 为固定类型 */
   agentType?: string;
+  /**
+   * 逐任务模型覆盖（issue #543；仅 worker 调用携带）。
+   * executor 适配器据此优先于批次模型/角色推荐模型选择模型。
+   */
+  model?: string;
+  /** 逐任务名称（issue #543；仅 worker 调用携带；用于台账展示名） */
+  name?: string;
   /**
    * O6⑥：该次调用的**子任务标识**（仅 worker 调用携带；verifier/synthesizer 为空）。
    *
@@ -363,6 +374,8 @@ async function retryWorkerOnce(params: {
       tools: ['search', 'file_read'],
       isolation: params.isolation,
       agentType: task?.agentType,
+      model: task?.model,
+      name: task?.name,
       taskKey: task?.id,
     });
     const tokens =
@@ -541,6 +554,9 @@ export class AgentSwarm {
             tools: ['search', 'file_read'],
             isolation,
             agentType: task.agentType,
+            // issue #543：逐任务模型覆盖/名称透传
+            model: task.model,
+            name: task.name,
             // O6⑥：worker 调用携带子任务标识 ⇒ 适配器可逐任务落盘
             taskKey: task.id,
           });

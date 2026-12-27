@@ -585,6 +585,10 @@ export class PluginHost {
         existing.state === PluginState.DEACTIVATED ||
         existing.state === PluginState.ENABLED)
     ) {
+      const pythonError = await this.ensurePythonPluginStarted(existing);
+      if (pythonError) {
+        return { success: false, error: pythonError, plugin: existing };
+      }
       return { success: true, plugin: existing };
     }
     if (!existing) {
@@ -604,9 +608,40 @@ export class PluginHost {
         if (demoted.has(result.plugin.source)) enabled = false;
       }
       await this.registerPlugin(result.plugin, enabled);
+      const pythonError = await this.ensurePythonPluginStarted(result.plugin);
+      if (pythonError) {
+        return { success: false, error: pythonError, plugin: result.plugin };
+      }
     }
 
     return result;
+  }
+
+  private async ensurePythonPluginStarted(
+    plugin: LoadedPlugin
+  ): Promise<string | null> {
+    const manifest = plugin.manifest as
+      | (Record<string, unknown> & { entry?: unknown })
+      | undefined;
+    if (
+      !manifest ||
+      manifest.type !== 'python' ||
+      !manifest.entry ||
+      typeof manifest.entry !== 'object' ||
+      typeof (manifest.entry as { python?: unknown }).python !== 'string'
+    ) {
+      return null;
+    }
+    if (this._pythonPlugins.has(plugin.id)) return null;
+    try {
+      await this.registerPythonPluginFromDir(plugin.path);
+      return null;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      logger.error(`Python plugin startup failed: ${plugin.id}`, { error });
+      plugin.error = message;
+      return message;
+    }
   }
 
   async unloadPlugin(pluginId: string): Promise<PluginLoadResult> {
@@ -621,6 +656,14 @@ export class PluginHost {
       this.registry.unregisterPlugin(pluginId);
       this.lifecycleManager.unregisterPlugin(pluginId);
       this.dependencyManager.removePlugin(pluginId);
+    }
+
+    if (this._pythonPlugins.has(pluginId)) {
+      try {
+        await this.unregisterPythonPlugin(pluginId);
+      } catch (error) {
+        logger.error(`Python plugin ${pluginId} unregister failed`, { error });
+      }
     }
 
     return result;
@@ -1296,9 +1339,12 @@ export class PluginHost {
   async unregisterPythonPlugin(pluginId: string): Promise<void> {
     const adapter = this._pythonPlugins.get(pluginId);
     if (!adapter) return;
-    await adapter.destroy();
-    this._pythonPlugins.delete(pluginId);
-    logger.info(`Python plugin unregistered: ${pluginId}`);
+    try {
+      await adapter.destroy();
+    } finally {
+      this._pythonPlugins.delete(pluginId);
+      logger.info(`Python plugin unregistered: ${pluginId}`);
+    }
   }
 
   /** 获取全部已注册 Python 插件 */

@@ -27,7 +27,8 @@
 
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import { join } from 'path';
-import { readFile, writeFile, mkdir } from 'fs/promises';
+import { readFile, mkdir } from 'fs/promises';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { handleError } from '@openliri/infra/error';
 import type { DreamCycleStatus, DreamTriggerSource } from './types.js';
 
@@ -100,13 +101,17 @@ export async function readMetrics(): Promise<DreamMetricsData> {
  */
 async function writeMetrics(metrics: DreamMetricsData): Promise<void> {
   await mkdir(join(resolveDataSubDir('dream')), { recursive: true });
-  await writeFile(getMetricsPath(), JSON.stringify(metrics, null, 2), 'utf-8');
+  // GitHub #630：原子写，避免并发/崩溃留下截断 JSON
+  await writeFileAtomic(getMetricsPath(), JSON.stringify(metrics, null, 2));
 }
+
+/** 指标更新串行队列（GitHub #630：避免 read-modify-write 并发丢计数） */
+let metricsUpdateQueue: Promise<void> = Promise.resolve();
 
 /**
  * 梦境周期完成后更新指标
  */
-export async function recordCycleMetrics(params: {
+export function recordCycleMetrics(params: {
   source: DreamTriggerSource;
   status: DreamCycleStatus;
   durationMs: number;
@@ -117,39 +122,43 @@ export async function recordCycleMetrics(params: {
   userProfileUpdated: boolean;
   soulConflicts: number;
 }): Promise<void> {
-  const metrics = await readMetrics();
+  const run = metricsUpdateQueue.then(async () => {
+    const metrics = await readMetrics();
 
-  // 累计周期数
-  const sourceKey = params.source;
-  metrics['dream.cycle.total'][sourceKey] =
-    (metrics['dream.cycle.total'][sourceKey] || 0) + 1;
+    // 累计周期数
+    const sourceKey = params.source;
+    metrics['dream.cycle.total'][sourceKey] =
+      (metrics['dream.cycle.total'][sourceKey] || 0) + 1;
 
-  // 失败统计
-  if (params.status === 'failed') {
-    metrics['dream.cycle.errors_total']++;
-  }
+    // 失败统计
+    if (params.status === 'failed') {
+      metrics['dream.cycle.errors_total']++;
+    }
 
-  // 成功时间戳（2026-11-25：`skipped` 既非失败也非成功 ⇒ 不刷新"最近成功"）
-  if (params.status === 'completed' || params.status === 'partial') {
-    metrics['dream.cycle.last_success_timestamp'] = Date.now();
-  }
+    // 成功时间戳（2026-11-25：`skipped` 既非失败也非成功 ⇒ 不刷新"最近成功"）
+    if (params.status === 'completed' || params.status === 'partial') {
+      metrics['dream.cycle.last_success_timestamp'] = Date.now();
+    }
 
-  // 最近耗时
-  metrics['dream.cycle.last_duration_ms'] = params.durationMs;
+    // 最近耗时
+    metrics['dream.cycle.last_duration_ms'] = params.durationMs;
 
-  // 记忆统计
-  metrics['dream.memories.created_total'] += params.memoriesCreated;
-  metrics['dream.memories.refined_total'] += params.memoriesRefined;
-  metrics['dream.memories.cold_archived_total'] += params.coldArchived;
+    // 记忆统计
+    metrics['dream.memories.created_total'] += params.memoriesCreated;
+    metrics['dream.memories.refined_total'] += params.memoriesRefined;
+    metrics['dream.memories.cold_archived_total'] += params.coldArchived;
 
-  // SOUL/USER 纠偏
-  if (params.soulUpdated) {
-    metrics['dream.soul.patches_applied_total']++;
-  }
-  if (params.userProfileUpdated) {
-    metrics['dream.user.patches_applied_total']++;
-  }
-  metrics['dream.soul.conflicts_total'] += params.soulConflicts;
+    // SOUL/USER 纠偏
+    if (params.soulUpdated) {
+      metrics['dream.soul.patches_applied_total']++;
+    }
+    if (params.userProfileUpdated) {
+      metrics['dream.user.patches_applied_total']++;
+    }
+    metrics['dream.soul.conflicts_total'] += params.soulConflicts;
 
-  await writeMetrics(metrics);
+    await writeMetrics(metrics);
+  });
+  metricsUpdateQueue = run.catch(() => {});
+  return run;
 }

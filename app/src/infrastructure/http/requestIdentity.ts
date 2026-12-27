@@ -53,9 +53,9 @@ export async function resolveRequestPrincipal(
   const token = header.slice(7);
   if (!token) return LOCAL_PRINCIPAL;
 
-  const { authTokens, resolveRoleFromPermissions } =
+  const { getAuthSession, resolveRoleFromPermissions } =
     await import('./handlers/auth-handlers');
-  const session = authTokens.get(token) as AuthTokenSession | undefined;
+  const session = getAuthSession(token) as AuthTokenSession | undefined;
   if (!session) return LOCAL_PRINCIPAL;
 
   return normalizePrincipal({
@@ -145,8 +145,8 @@ export async function hasValidBearerSession(
   if (!header.startsWith('Bearer ')) return false;
   const token = header.slice(7).trim();
   if (!token) return false;
-  const { authTokens } = await import('./handlers/auth-handlers');
-  return authTokens.has(token);
+  const { getAuthSession } = await import('./handlers/auth-handlers');
+  return getAuthSession(token) !== undefined;
 }
 
 /**

@@ -34,7 +34,9 @@ import {
   validateCreateKnowledge,
   validateExportToNotebook,
   validateImportFromFile,
+  validateSaveFromChat,
   validateUpdateBase,
+  validateUpdateKnowledgeDoc,
 } from './knowledge-request-validation';
 /** 需要 ConverterEngine 转换的二进制文件扩展名 */
 // B5-2⑳（2026-10-14）：原为本文件**两处函数级同名副本**（内容逐字相同）⇒ 合一为模块级单一真源
@@ -923,20 +925,19 @@ export async function handleSaveFromChat(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { base, title, content, sessionId, source } = JSON.parse(body);
-    if (!title || !content) {
+    const validation = validateSaveFromChat(
+      parseJsonObjectBody(await readRequestBody(req))
+    );
+    if (!validation.ok) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'title and content are required' },
-        })
-      );
+      res.end(JSON.stringify({ error: { message: validation.error } }));
       return;
     }
+    const { base, title, content, sessionId, source } = validation.value;
     // source 白名单：聊天保存 / 速记（Ctrl+Shift+N 全局速记复用本端点）
     const ALLOWED_SOURCES = new Set(['chat-save', 'quick-note']);
-    const sourceValue = ALLOWED_SOURCES.has(source) ? source : 'chat-save';
+    const sourceValue =
+      source && ALLOWED_SOURCES.has(source) ? source : 'chat-save';
     const { writeFile, mkdir } = await import('fs/promises');
     const { existsSync } = await import('fs');
     const { join } = await import('path');
@@ -1627,18 +1628,15 @@ export async function handleUpdateKnowledgeDoc(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { docPath, content, title, tags, category, base } = JSON.parse(body);
-    // P2-4: 移动场景允许 content 为空（仅提供 base）
-    if (!docPath || (!content && !base)) {
+    const validation = validateUpdateKnowledgeDoc(
+      parseJsonObjectBody(await readRequestBody(req))
+    );
+    if (!validation.ok) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'docPath and content are required' },
-        })
-      );
+      res.end(JSON.stringify({ error: { message: validation.error } }));
       return;
     }
+    const { docPath, content, title, tags, category, base } = validation.value;
     const { readFile, writeFile, mkdir, rename, stat } =
       await import('fs/promises');
     const { join, relative, basename, dirname } = await import('path');

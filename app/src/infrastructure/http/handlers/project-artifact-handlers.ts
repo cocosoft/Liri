@@ -87,6 +87,7 @@ function isSafeDeleteFilename(filename: string): boolean {
 
 /** 严格 base64 解码：非法字符/长度/padding 位置返回 null（调用方转 400） */
 function decodeBase64Strict(data: string): Buffer | null {
+  if (data === '') return Buffer.alloc(0);
   const compact = data.replace(/\s+/g, '');
   if (!compact || compact.length % 4 !== 0) return null;
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(compact)) return null;
@@ -1010,12 +1011,7 @@ export async function handleUploadProjectFile(
     }
     const filename = parsed.filename;
     const data = parsed.data;
-    if (
-      typeof filename !== 'string' ||
-      !filename ||
-      typeof data !== 'string' ||
-      !data
-    ) {
+    if (typeof filename !== 'string' || !filename || typeof data !== 'string') {
       span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 400, { error: '缺少 filename 或 data 参数' });
       return;

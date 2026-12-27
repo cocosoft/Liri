@@ -1,7 +1,14 @@
 import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { Readable } from 'stream';
 import type http from 'http';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl';
@@ -234,6 +241,25 @@ describe('handleUploadProjectFile — 文件名校验', () => {
     );
     expect(read().status).toBe(200);
     expect(existsSync(join(sandboxPath, '00_input', 'report..pdf'))).toBe(true);
+  });
+
+  test('空文件（data=""）允许上传并写入 0 字节文件', async () => {
+    sandboxPath = makeRoot();
+    projectStub = { id: 'proj_x', sandboxPath };
+    const { res, read } = makeRes();
+    await handleUploadProjectFile(
+      makeReq(
+        'POST',
+        '/v1/projects/proj_x/files',
+        JSON.stringify({ filename: 'empty.txt', data: '' })
+      ),
+      res,
+      'proj_x'
+    );
+    expect(read().status).toBe(200);
+    const filePath = join(sandboxPath, '00_input', 'empty.txt');
+    expect(existsSync(filePath)).toBe(true);
+    expect(readFileSync(filePath).length).toBe(0);
   });
 
   test('非法 base64 返回 400 且不落盘', async () => {

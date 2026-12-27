@@ -21,6 +21,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl';
+import { runWithPrincipal } from '@openliri/kernel/identity/requestScope';
 import { CronJobStore } from '@modules/tasks/cron/CronJobStore';
 import { CronService } from '@modules/tasks/cron/CronService';
 import type { CronJobResult } from '@modules/tasks/cron/types';
@@ -63,6 +64,7 @@ const {
   handleRunCron,
   handleCronStatus,
   handleCronLimits,
+  handleCronRuns,
   handleCronJobHistory,
   handleDeleteCron,
   handleDeleteEndedCron,
@@ -121,7 +123,12 @@ function makeRes(): CapturedRes {
   return captured;
 }
 
-async function setup(manualRunner?: (job: unknown) => Promise<CronJobResult>) {
+async function setup(
+  manualRunner?: (job: unknown) => Promise<CronJobResult>,
+  queryPageOverride?: (
+    opts: Record<string, unknown>
+  ) => Promise<Record<string, unknown>>
+) {
   const dbPath = join(dir, `cron-${dbSeq++}.db`);
   const store = new CronJobStore(dbPath);
   await store.init();
@@ -140,13 +147,15 @@ async function setup(manualRunner?: (job: unknown) => Promise<CronJobResult>) {
     getCronSchedulerStatus: async () => null,
     createCronRunLog: async () => ({
       init: async () => {},
-      queryPage: async (opts: { limit?: number; offset?: number }) => ({
-        entries: [],
-        total: 0,
-        offset: opts.offset ?? 0,
-        limit: opts.limit ?? 50,
-        hasMore: false,
-      }),
+      queryPage:
+        queryPageOverride ??
+        (async (opts: { limit?: number; offset?: number }) => ({
+          entries: [],
+          total: 0,
+          offset: opts.offset ?? 0,
+          limit: opts.limit ?? 50,
+          hasMore: false,
+        })),
       close: async () => {},
     }),
     createCronDeliveryQueue: async () => ({
@@ -291,6 +300,46 @@ describe('cron handlers（统一 CronService 入口）', () => {
     );
     expect(updateRes.status).toBe(200);
     expect((await store.getJob(legacy.id))?.schedule.tz).toBe(appTimezone);
+  });
+
+  test('GET /v1/cron/runs 已认证身份始终携带归属 jobIds（jobId 不能绕过）', async () => {
+    const captured: Array<Record<string, unknown>> = [];
+    const { service } = await setup(undefined, async (opts) => {
+      captured.push(opts);
+      return {
+        entries: [],
+        total: 0,
+        offset: Number(opts.offset ?? 0),
+        limit: Number(opts.limit ?? 50),
+        hasMore: false,
+      };
+    });
+    const aliceJob = await service.create({
+      name: 'runs-owner-a',
+      prompt: 'p',
+      expression: '0 9 * * *',
+      ownerKey: 'acme:alice',
+    });
+    const bobJob = await service.create({
+      name: 'runs-owner-b',
+      prompt: 'p',
+      expression: '0 9 * * *',
+      ownerKey: 'acme:bob',
+    });
+    const res = makeRes();
+    await runWithPrincipal(
+      { tenantId: 'acme', userId: 'bob', roles: ['user'] },
+      () =>
+        handleCronRuns(
+          makeReq('GET', `/v1/cron/runs?jobId=${aliceJob.id}`),
+          res.res,
+          `/v1/cron/runs?jobId=${aliceJob.id}`
+        )
+    );
+
+    expect(res.status).toBe(200);
+    expect(captured[0]?.jobId).toBe(aliceJob.id);
+    expect(captured[0]?.jobIds).toEqual([bobJob.id]);
   });
 
   test('POST /v1/cron：非法 cron 表达式 400 且不落库', async () => {

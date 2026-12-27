@@ -192,8 +192,15 @@ export class WikiRenderer {
       !Array.isArray(stats.byKind)
         ? stats.byKind
         : {};
-    const recentEdits =
+    const rawRecentEdits =
       stats && Array.isArray(stats.recentEdits) ? stats.recentEdits : [];
+    const recentEdits = rawRecentEdits.filter(
+      (e): e is IndexStats['recentEdits'][number] =>
+        !!e &&
+        typeof e === 'object' &&
+        typeof (e as { id?: unknown }).id === 'string' &&
+        (e as { id: string }).id.length > 0
+    );
     const lines: string[] = [];
 
     lines.push('---');

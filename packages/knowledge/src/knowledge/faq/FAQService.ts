@@ -36,6 +36,20 @@ import { parseFaqRow } from './faqRows';
 
 const logger = getLogger('knowledge:faq');
 
+/** 分页/搜索条数收敛：有限数 floor 后钳制 [1,200]，非法值回退默认 */
+function safeLimit(value: unknown, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n)
+    ? Math.min(200, Math.max(1, Math.floor(n)))
+    : fallback;
+}
+
+/** 分页偏移收敛：有限数 floor 后 >=0，非法值回退 0 */
+function safeOffset(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+}
+
 /** FAQ 条目表名 */
 export const FAQ_TABLE = 'faq_entries';
 
@@ -316,8 +330,9 @@ export class FAQService {
       sql += ' AND enabled = 1';
     }
     sql += ' ORDER BY recommended DESC, updated_at DESC';
-    const limit = params.limit ?? 50;
-    sql += ` LIMIT ${limit} OFFSET ${params.offset ?? 0}`;
+    const limit = safeLimit(params.limit, 50);
+    const offset = safeOffset(params.offset);
+    sql += ` LIMIT ${limit} OFFSET ${offset}`;
     const rows = await dbAll<Record<string, unknown>>(this.db!, sql, ...args);
     return rows.map((r) => parseFaqRow(r));
   }
@@ -373,6 +388,7 @@ export class FAQService {
   /** 关键词搜索（只搜当前归属者） */
   async search(params: FAQSearchParams): Promise<FAQEntry[]> {
     await this.init();
+    if (typeof params.query !== 'string') return [];
     const tokens = params.query.toLowerCase().split(/\s+/).filter(Boolean);
     if (tokens.length === 0) return [];
 
@@ -397,7 +413,7 @@ export class FAQService {
       args.push(params.category);
     }
 
-    sql += ` ORDER BY recommended DESC LIMIT ${params.topK ?? 10}`;
+    sql += ` ORDER BY recommended DESC LIMIT ${safeLimit(params.topK, 10)}`;
     const rows = await dbAll<Record<string, unknown>>(this.db!, sql, ...args);
     return rows.map((r) => parseFaqRow(r));
   }

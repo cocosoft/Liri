@@ -479,6 +479,7 @@ export async function handleSearchKnowledge(
           limit: filtered.length || 5,
           base,
           domain,
+          ...(filterTags.length ? { tags: filterTags } : {}),
         });
       // 笔记作为知识检索的补充桶（AutoRAG 检索可复用）：仅根目录/无域时附加
       const notes =

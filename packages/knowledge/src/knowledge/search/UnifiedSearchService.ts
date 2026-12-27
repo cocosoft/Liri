@@ -35,7 +35,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { KnowledgeRouter } from '../KnowledgeRouter';
 import { getRuleStore } from '../rule/RuleStore';
 import { getFAQService } from '../faq/FAQService';
-import { matchesKnowledgeDomain } from './routerText';
+import { matchesKnowledgeDomain, matchesKnowledgeTags } from './routerText';
 
 const logger = getLogger('knowledge:search:unified');
 
@@ -155,7 +155,12 @@ export class UnifiedSearchService {
    */
   async search(
     query: string,
-    options?: { limit?: number; offset?: number; domain?: string }
+    options?: {
+      limit?: number;
+      offset?: number;
+      domain?: string;
+      tags?: string[];
+    }
   ): Promise<UnifiedSearchResult[]> {
     try {
       return await this.searchInternal(query, options);
@@ -170,7 +175,12 @@ export class UnifiedSearchService {
 
   private async searchInternal(
     query: string,
-    options?: { limit?: number; offset?: number; domain?: string }
+    options?: {
+      limit?: number;
+      offset?: number;
+      domain?: string;
+      tags?: string[];
+    }
   ): Promise<UnifiedSearchResult[]> {
     const limit = options?.limit ?? 10;
     const offset = options?.offset ?? 0;
@@ -179,6 +189,7 @@ export class UnifiedSearchService {
       minScore: 0.05,
       offset,
       domain: options?.domain,
+      ...(options?.tags?.length ? { tags: options.tags } : {}),
     });
 
     return results.map((route: KnowledgeRoute) => ({
@@ -197,6 +208,42 @@ export class UnifiedSearchService {
     }));
   }
 
+  /** 解析命中 tags 的文档路径集合（相对 knowledgeRoot，正斜杠）；无 tags 返回 null */
+  private async resolveTaggedDocPaths(
+    tags?: string[]
+  ): Promise<Set<string> | null> {
+    const wanted = (tags ?? [])
+      .filter((t): t is string => typeof t === 'string')
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean);
+    if (wanted.length === 0) return null;
+    const { getDefaultDigestService } =
+      await import('../KnowledgeDigestService');
+    const digests = await getDefaultDigestService().getAllDigests();
+    const lower = new Set(wanted);
+    const paths = new Set<string>();
+    for (const d of digests) {
+      if (d.tags.some((t) => lower.has(t.trim().toLowerCase()))) {
+        paths.add(d.path.replace(/\\/g, '/').replace(/^\/+/, ''));
+      }
+    }
+    return paths;
+  }
+
+  private sourceMatchesTaggedPaths(
+    sourceFile: string | undefined,
+    paths: Set<string>
+  ): boolean {
+    if (paths.size === 0 || !sourceFile) return false;
+    const norm = sourceFile.replace(/\\/g, '/').replace(/^\/+/, '');
+    for (const p of paths) {
+      if (norm === p || norm.endsWith(`/${p}`) || p.endsWith(`/${norm}`)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /**
    * 分桶搜索（R3+B7）：docs（关键词+语义融合）/ rules（kg_rules）/
    * faqs（faq_entries）/ records（knowledge_records）/ sources（原文块页码）
@@ -213,6 +260,7 @@ export class UnifiedSearchService {
       faqLimit?: number;
       recordLimit?: number;
       sourceLimit?: number;
+      tags?: string[];
     }
   ): Promise<BucketedSearchResult> {
     const limit = options?.limit ?? 5;
@@ -223,6 +271,16 @@ export class UnifiedSearchService {
     const needsBaseFilter = !!options?.base;
     const expandForBase = (n: number): number =>
       needsBaseFilter ? Math.min(200, Math.max(n * 5, 20)) : n;
+    let taggedPaths: Set<string> | null = null;
+    try {
+      taggedPaths = await this.resolveTaggedDocPaths(options?.tags);
+    } catch (err) {
+      logger.warn('分桶检索标签解析失败，非 docs 桶降级为空过滤', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      taggedPaths = new Set();
+    }
+    const needsTagFilter = taggedPaths !== null;
 
     const degraded: string[] = [];
     let docs: UnifiedSearchResult[] = [];
@@ -231,6 +289,7 @@ export class UnifiedSearchService {
         limit: expandForBase(limit),
         offset: options?.offset ?? 0,
         domain: options?.domain,
+        tags: options?.tags,
       });
       if (needsBaseFilter) {
         docs = docs
@@ -254,6 +313,11 @@ export class UnifiedSearchService {
       });
       rules = rows
         .filter((r) => baseMatches(r.sourceFile, options?.base))
+        .filter(
+          (r) =>
+            !needsTagFilter ||
+            this.sourceMatchesTaggedPaths(r.sourceFile, taggedPaths!)
+        )
         .slice(0, ruleLimit)
         .map((r, idx) => ({
           bucket: 'rule' as const,
@@ -285,15 +349,18 @@ export class UnifiedSearchService {
         knowledgeBaseName:
           options?.base && options.base !== '根目录' ? options.base : undefined,
       });
-      faqs = rows.map((f, idx) => ({
-        bucket: 'faq' as const,
-        id: f.id,
-        question: f.question,
-        answer: f.answer,
-        category: f.category || undefined,
-        knowledgeBaseName: f.knowledgeBaseName,
-        score: Math.max(0, faqLimit - idx),
-      }));
+      faqs = rows
+        .filter((f) => matchesKnowledgeTags(f.tags, options?.tags))
+        .slice(0, faqLimit)
+        .map((f, idx) => ({
+          bucket: 'faq' as const,
+          id: f.id,
+          question: f.question,
+          answer: f.answer,
+          category: f.category || undefined,
+          knowledgeBaseName: f.knowledgeBaseName,
+          score: Math.max(0, faqLimit - idx),
+        }));
     } catch (err) {
       degraded.push('faqs');
       logger.warn('检索桶 faqs 降级为空结果', {
@@ -312,6 +379,11 @@ export class UnifiedSearchService {
       });
       records = rows
         .filter((r) => baseMatches(r.sourceFile, options?.base))
+        .filter(
+          (r) =>
+            !needsTagFilter ||
+            this.sourceMatchesTaggedPaths(r.sourceFile, taggedPaths!)
+        )
         .slice(0, recordLimit)
         .map((r, idx) => ({
           bucket: 'record' as const,
@@ -370,6 +442,12 @@ export class UnifiedSearchService {
         }
         if (!matchesKnowledgeDomain(docPath, options?.domain)) continue;
         if (!baseMatches(docPath, options?.base)) continue;
+        if (
+          needsTagFilter &&
+          !this.sourceMatchesTaggedPaths(docPath, taggedPaths!)
+        ) {
+          continue;
+        }
         sources.push({
           bucket: 'source' as const,
           docPath,

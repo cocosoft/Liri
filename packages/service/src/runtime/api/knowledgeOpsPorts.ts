@@ -269,6 +269,7 @@ export interface KnowledgeOpsPort {
       limit: number;
       base?: string | undefined;
       domain?: string | undefined;
+      tags?: string[] | undefined;
     }
   ): Promise<{
     rules: unknown;

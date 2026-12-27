@@ -1,6 +1,19 @@
 import { promises as fs } from 'fs';
 import { basename, join } from 'path';
 import matter from 'gray-matter';
+
+/** GitHub #559：严格日期解析（非法/缺失回退有效 Date，可选非法日期忽略） */
+function parseDateValue(value: unknown, fallback: Date): Date {
+  if (!value) return fallback;
+  const parsed = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(parsed.getTime()) ? fallback : parsed;
+}
+
+function parseOptionalDateValue(value: unknown): Date | undefined {
+  if (!value) return undefined;
+  const parsed = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+}
 import type { Memory } from '../types/Memory';
 import { createMemoryMetadata, type RuleNote } from '../types/MemoryMetadata';
 import { isValidMemoryType } from '../types/MemoryType';
@@ -140,6 +153,18 @@ export class MemoryScannerImpl implements MemoryScanner {
       // 解析frontmatter
       const { data, content: memoryContent } = matter(content);
 
+      // GitHub #559：非法日期回退，避免 validateMemory 判无效导致整条记忆被静默丢弃
+      const now = new Date();
+      const createdAt = parseDateValue(data.createdAt, now);
+      const updatedAt = parseDateValue(data.updatedAt, createdAt);
+      const expiresAt = parseOptionalDateValue(data.expiresAt);
+      const verifiedAt = parseOptionalDateValue(data.verifiedAt);
+      const ruleTestedAt = data.ruleNote
+        ? parseOptionalDateValue(
+            (data.ruleNote as { testedAt?: unknown }).testedAt
+          )
+        : undefined;
+
       // 构建记忆对象
       const memory: Memory = {
         // GitHub #403：文件名是磁盘主键，不被不一致的 frontmatter id 覆盖
@@ -149,13 +174,13 @@ export class MemoryScannerImpl implements MemoryScanner {
           name: data.name || 'Untitled Memory',
           description: data.description || '',
           type: data.type || 'user',
-          createdAt: data.createdAt ? new Date(data.createdAt) : new Date(),
-          updatedAt: data.updatedAt ? new Date(data.updatedAt) : new Date(),
+          createdAt,
+          updatedAt,
           tags: data.tags || [],
           priority: data.priority,
           importance: data.importance,
           isPinned: data.isPinned,
-          expiresAt: data.expiresAt ? new Date(data.expiresAt) : undefined,
+          expiresAt,
           author: data.author,
           source: data.source,
           sessionId: data.sessionId,
@@ -168,19 +193,17 @@ export class MemoryScannerImpl implements MemoryScanner {
           deprecatedBy: data.deprecatedBy,
           deprecatedAt: data.deprecatedAt,
           supersedes: data.supersedes,
-          verifiedAt: data.verifiedAt ? new Date(data.verifiedAt) : undefined,
+          verifiedAt,
           accessCount: data.accessCount,
           ruleNote: data.ruleNote
             ? ({
                 ...(data.ruleNote as Record<string, unknown>),
-                testedAt: (data.ruleNote as { testedAt?: unknown }).testedAt
-                  ? new Date((data.ruleNote as { testedAt: string }).testedAt)
-                  : undefined,
+                testedAt: ruleTestedAt,
               } as RuleNote)
             : undefined,
         }),
-        createdAt: data.createdAt ? new Date(data.createdAt) : new Date(),
-        updatedAt: data.updatedAt ? new Date(data.updatedAt) : new Date(),
+        createdAt,
+        updatedAt,
       };
 
       return memory;

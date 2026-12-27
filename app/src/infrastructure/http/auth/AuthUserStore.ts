@@ -30,6 +30,7 @@
 import {
   createHash,
   randomBytes,
+  scrypt,
   scryptSync,
   timingSafeEqual,
 } from 'node:crypto';
@@ -91,9 +92,29 @@ function hashPasswordScrypt(password: string, salt: string): string {
   }).toString('hex');
 }
 
+/** 异步 scrypt（登录路径不阻塞事件循环，参数与同步版本一致） */
+function hashPasswordScryptAsync(
+  password: string,
+  salt: string
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    scrypt(
+      password,
+      salt,
+      SCRYPT_KEY_LENGTH,
+      { N: 16384, r: 8, p: 1 },
+      (err, derivedKey) => {
+        if (err) reject(err);
+        else resolve(derivedKey.toString('hex'));
+      }
+    );
+  });
+}
+
 /** 缺失用户校验用固定 salt/摘要，确保与存在用户同量级慢哈希（防时序枚举） */
 const DUMMY_PASSWORD_SALT = '00000000000000000000000000000000';
 let dummyPasswordHash: string | null = null;
+let dummyPasswordHashPromise: Promise<string> | null = null;
 
 function getDummyPasswordHash(): string {
   if (dummyPasswordHash === null) {
@@ -103,6 +124,59 @@ function getDummyPasswordHash(): string {
     );
   }
   return dummyPasswordHash;
+}
+
+function getDummyPasswordHashAsync(): Promise<string> {
+  if (dummyPasswordHashPromise === null) {
+    dummyPasswordHashPromise = hashPasswordScryptAsync(
+      'liri-dummy-password',
+      DUMMY_PASSWORD_SALT
+    ).catch((error) => {
+      dummyPasswordHashPromise = null;
+      throw error;
+    });
+  }
+  return dummyPasswordHashPromise;
+}
+
+/** 校验 users.json 中的单条用户记录结构（非空用户名/哈希/salt、合法角色与时间） */
+function isValidStoredAuthUser(value: unknown): value is StoredAuthUser {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  if (
+    typeof record['username'] !== 'string' ||
+    record['username'].length === 0 ||
+    typeof record['passwordHash'] !== 'string' ||
+    record['passwordHash'].length === 0 ||
+    typeof record['salt'] !== 'string' ||
+    record['salt'].length === 0
+  ) {
+    return false;
+  }
+  if (record['role'] !== 'admin' && record['role'] !== 'user') return false;
+  if (
+    typeof record['createdAt'] !== 'number' ||
+    !Number.isFinite(record['createdAt'])
+  ) {
+    return false;
+  }
+  const algorithm = record['passwordAlgorithm'];
+  if (
+    algorithm !== undefined &&
+    algorithm !== 'scrypt' &&
+    algorithm !== 'sha256'
+  ) {
+    return false;
+  }
+  if (
+    record['tenantId'] !== undefined &&
+    typeof record['tenantId'] !== 'string'
+  ) {
+    return false;
+  }
+  return true;
 }
 
 /** 恒定时间比较两个十六进制摘要（长度不等直接 false，不抛异常） */
@@ -137,6 +211,14 @@ export class AuthUserStore {
       if (!Array.isArray(data)) {
         this.loadFailed = true;
         void handleError(new Error('users.json 格式非法：期望数组'), {
+          module: 'http:auth',
+          action: 'load_users',
+        });
+        return;
+      }
+      if (!data.every(isValidStoredAuthUser)) {
+        this.loadFailed = true;
+        void handleError(new Error('users.json 存在非法用户记录'), {
           module: 'http:auth',
           action: 'load_users',
         });
@@ -322,6 +404,48 @@ export class AuthUserStore {
       }
     }
     return unbound;
+  }
+
+  /** 异步校验用户密码（登录路径使用，避免同步 scrypt 阻塞事件循环） */
+  async verifyAsync(username: string, password: string): Promise<boolean> {
+    if (this.loadFailed) return false;
+    const user = this.users.get(username);
+    if (!user) {
+      void hashesEqual(
+        await hashPasswordScryptAsync(password, DUMMY_PASSWORD_SALT),
+        await getDummyPasswordHashAsync()
+      );
+      return false;
+    }
+
+    if (user.passwordAlgorithm === 'scrypt') {
+      return hashesEqual(
+        await hashPasswordScryptAsync(password, user.salt),
+        user.passwordHash
+      );
+    }
+
+    const legacyOk = hashesEqual(
+      hashPasswordLegacy(password, user.salt),
+      user.passwordHash
+    );
+    if (!legacyOk) return false;
+
+    const newSalt = randomBytes(SCRYPT_SALT_BYTES).toString('hex');
+    const newHash = await hashPasswordScryptAsync(password, newSalt);
+    user.salt = newSalt;
+    user.passwordHash = newHash;
+    user.passwordAlgorithm = 'scrypt';
+    try {
+      this.save();
+      logger.info('auth:passwordHashUpgraded', { username });
+    } catch (error) {
+      logger.warn('auth:passwordHashUpgradePersistFailed', {
+        username,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return true;
   }
 
   /** 校验用户密码（不存在/损坏存储返回 false）；存量 sha256 记录验证成功后自动升级为 scrypt */

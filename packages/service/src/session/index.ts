@@ -294,6 +294,7 @@ export * from "./lock/index.js";
 export * from "./gateway/index.js";
 export {
   canUseSessionAsSideChatSource,
+  isSideChatUnused,
   nextSideChatTitle,
 } from "./gateway/sideChatPolicy.js";
 

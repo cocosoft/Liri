@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import SessionTabBar from "../components/ChatArea/SessionTabBar";
 import { useSessionStore } from "../stores/sessionStore";
 import { resetSessionTabsForTest } from "../stores/sessionTabsStore";
+import { sessionService } from "../services/sessionService";
 
 function session(partial: Record<string, unknown>) {
   return {
@@ -18,10 +19,18 @@ function session(partial: Record<string, unknown>) {
 
 describe("SessionTabBar（Issue #55）", () => {
   const switchSession = vi.fn().mockResolvedValue(undefined);
+  const loadSessions = vi.fn().mockResolvedValue(undefined);
+  const archiveUnusedSpy = vi.spyOn(
+    sessionService,
+    "archiveUnusedSideChat"
+  );
 
   beforeEach(() => {
     resetSessionTabsForTest();
     switchSession.mockClear();
+    loadSessions.mockClear();
+    archiveUnusedSpy.mockReset();
+    archiveUnusedSpy.mockResolvedValue({ archived: true, reason: "unused" });
     useSessionStore.setState({
       sessions: [
         session({ id: "p1", title: "父会话" }),
@@ -39,6 +48,7 @@ describe("SessionTabBar（Issue #55）", () => {
         parentSessionId: "p1",
       }),
       switchSession,
+      loadSessions,
     } as never);
   });
 
@@ -65,5 +75,22 @@ describe("SessionTabBar（Issue #55）", () => {
       expect(screen.queryByTestId("session-tab-s1")).toBeNull()
     );
     expect(screen.getByTestId("session-tab-p1")).toBeTruthy();
+    // Issue #388：关闭 sidechat 标签触发未使用归档 API，归档成功后刷新列表
+    await waitFor(() =>
+      expect(archiveUnusedSpy).toHaveBeenCalledWith("s1")
+    );
+    await waitFor(() => expect(loadSessions).toHaveBeenCalled());
+  });
+
+  it("关闭主会话标签不触发 sidechat 归档", async () => {
+    render(<SessionTabBar />);
+    await waitFor(() =>
+      expect(screen.getByTestId("session-tab-p1")).toBeTruthy()
+    );
+    fireEvent.click(screen.getByTestId("session-tab-close-p1"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("session-tab-p1")).toBeNull()
+    );
+    expect(archiveUnusedSpy).not.toHaveBeenCalled();
   });
 });

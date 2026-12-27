@@ -618,6 +618,32 @@ export const sessionService = {
     );
   },
 
+  /** 2026-12-27 Issue #388：关闭未使用空白 sidechat 时静默归档（对标 DSH archiveUnused） */
+  archiveUnusedSideChat: (
+    sessionId: string,
+  ): Promise<{
+    archived: boolean;
+    reason: "used" | "unused";
+    archivedAt?: string;
+  }> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:archiveUnusedSideChat",
+      async () => {
+        const res = await apiHttp.post<{
+          archived: boolean;
+          reason: "used" | "unused";
+          archivedAt?: string;
+        }>(ENDPOINTS.session.sideChatArchiveUnused(sessionId), {});
+        if (!res.ok || !res.data) {
+          throw new Error(
+            res.error?.message || "归档未使用侧会话失败",
+          );
+        }
+        return res.data;
+      },
+    );
+  },
+
   /** 2026-12-26：导出会话遥测（JSON；默认脱敏、不含消息正文/工具载荷） */
   getSessionTelemetry: (
     sessionId: string,

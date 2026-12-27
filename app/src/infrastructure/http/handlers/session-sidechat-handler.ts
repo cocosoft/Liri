@@ -12,6 +12,7 @@ import { sendApiError } from './handler-utils';
 import { sendJsonPayload } from './jsonResponse';
 import {
   canUseSessionAsSideChatSource,
+  isSideChatUnused,
   nextSideChatTitle,
 } from '@modules/session';
 
@@ -115,6 +116,72 @@ export async function handleCreateSideChat(
     if (!res.headersSent) {
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error: '创建侧会话失败' }));
+    }
+  }
+}
+
+/**
+ * POST /v1/sessions/:id/side-chat/archive-if-unused
+ * 2026-12-27 Issue #388（对标 DSH archiveUnused）：关闭未使用空白 sidechat tab 时静默归档。
+ */
+export async function handleArchiveUnusedSideChat(
+  _ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  sessionId: string
+): Promise<void> {
+  try {
+    const coreAPI = getCoreAPI();
+    await coreAPI.ensureSessionsLoaded();
+    const session = await coreAPI.getSession(sessionId, {
+      skipMessageCounts: true,
+    });
+    if (!session) {
+      sendNotFound(res, 'Session not found');
+      return;
+    }
+    const metadata = session.metadata as Record<string, unknown> | undefined;
+    if (metadata?.['sideChat'] !== true) {
+      sendBadRequest(res, 'session is not a sidechat session');
+      return;
+    }
+    const seedLength =
+      typeof metadata['seedLength'] === 'number'
+        ? metadata['seedLength']
+        : 0;
+    const { events } = await coreAPI.getSessionEvents(sessionId, {
+      limit: 1_000_000_000,
+    });
+    if (!isSideChatUnused(events, seedLength)) {
+      sendJsonPayload(
+        req,
+        res,
+        { archived: false, reason: 'used' },
+        200
+      );
+      return;
+    }
+    const archivedAt = new Date().toISOString();
+    await coreAPI.updateSessionMeta(sessionId, { archivedAt });
+    sendJsonPayload(
+      req,
+      res,
+      { archived: true, reason: 'unused', archivedAt },
+      200
+    );
+  } catch (err) {
+    logger.warn('归档未使用侧会话失败', {
+      sessionId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    await handleError(err, {
+      module: 'infra:http',
+      action: 'session_sidechat_archive_unused',
+      context: { sessionId },
+    });
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '归档未使用侧会话失败' }));
     }
   }
 }

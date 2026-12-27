@@ -22,6 +22,8 @@ const mcpServiceMock = vi.hoisted(() => ({
   updateServerConfig: vi.fn(),
   verifyServer: vi.fn(),
   listTools: vi.fn(),
+  getServerDetail: vi.fn(),
+  getRegistries: vi.fn(),
 }));
 
 const skillServiceMock = vi.hoisted(() => ({
@@ -357,6 +359,28 @@ describe("MCP 市场 store 结果反馈", () => {
     expect(await useMCPStore.getState().toggleServer("srv", false)).toBe(false);
     expect(useMCPStore.getState().installedServers[0]?.enabled).toBe(true);
     expect(useMCPStore.getState().error).toBe("toggle boom");
+  });
+
+  it("getServerDetail 为空设置错误；loadRegistries 成功清除旧错误", async () => {
+    useMCPStore.setState({
+      error: null,
+      showDetail: false,
+      selectedServerDetail: null,
+    });
+    mcpServiceMock.getServerDetail.mockResolvedValue(null);
+    await useMCPStore.getState().getServerDetail("missing");
+    expect(useMCPStore.getState().error).toContain("missing");
+    expect(useMCPStore.getState().error).toContain("未找到");
+    expect(useMCPStore.getState().showDetail).toBe(false);
+
+    useMCPStore.setState({ error: "stale" });
+    mcpServiceMock.getRegistries.mockResolvedValue([]);
+    await useMCPStore.getState().loadRegistries();
+    expect(useMCPStore.getState().error).toBeNull();
+
+    mcpServiceMock.getRegistries.mockRejectedValue(new Error("reg boom"));
+    await useMCPStore.getState().loadRegistries();
+    expect(useMCPStore.getState().error).toBe("reg boom");
   });
 
   it("loadInstalled/loadAllTools 成功后清除残留 error", async () => {

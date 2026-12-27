@@ -8,6 +8,7 @@ import { skillService } from "../../services/skillService";
 import { SkillDetailModal } from "./SkillDetailModal";
 import ConfirmDialog from "../common/ConfirmDialog";
 import MarketErrorBanner from "../common/MarketErrorBanner";
+import { partitionSkillSources } from "../../utils/skillSources";
 
 /** 来源过滤选项 */
 const SOURCE_OPTIONS: {
@@ -162,6 +163,8 @@ function SkillMarketPage() {
 
   const stats = getStats();
   const updatable = hasUpdates();
+  const { builtin: builtinSources, custom: customSources } =
+    partitionSkillSources(availableSources);
 
   // ── 带 Toast 的操作 ────────────────────────────────
 
@@ -737,66 +740,67 @@ function SkillMarketPage() {
             >
               {t("common.all")}
             </button>
-            {availableSources.map((s) => {
-              const isBuiltin = [
-                "clawhub",
-                "github",
-                "hermes",
-                "gitee",
-                "skillhub",
-              ].includes(s);
-              return (
-                <span key={s} className="inline-flex items-center gap-0.5">
-                  <button
-                    onClick={() => {
-                      setMarketSource(s);
-                      setBrowseActive(false);
-                    }}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
-                      marketSource === s
-                        ? isDark
-                          ? "bg-blue-900/50 text-blue-300 border border-blue-600"
-                          : "bg-blue-100 text-blue-700 border border-blue-300"
-                        : isDark
-                          ? "text-gray-400 hover:text-gray-200 border border-gray-700"
-                          : "text-gray-600 hover:text-gray-900 border border-gray-200"
-                    } ${!isBuiltin ? "rounded-r-none" : ""}`}
-                  >
-                    {s === "clawhub"
-                      ? "ClawHub"
-                      : s === "github"
-                        ? "GitHub"
-                        : s === "hermes"
-                          ? "Hermes"
-                          : s === "gitee"
-                            ? "Gitee"
-                            : s === "skillhub"
-                              ? "SkillHub"
-                              : s}
-                  </button>
-                  {!isBuiltin && (
-                    <button
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        try {
-                          await removeCustomSource(s);
-                        } catch {
-                          addToast("error", t("skill.sourceRemoveFailed"));
-                        }
-                      }}
-                      className={`px-1 py-1 rounded-md rounded-l-none text-xs border-l-0 transition-colors ${
-                        isDark
-                          ? "text-gray-500 hover:text-red-400 border border-gray-700"
-                          : "text-gray-400 hover:text-red-500 border border-gray-200"
-                      }`}
-                      title={t("skill.removeSource", { name: s })}
-                    >
-                      ×
-                    </button>
-                  )}
-                </span>
-              );
-            })}
+            {builtinSources.map((s) => (
+              <button
+                key={s}
+                onClick={() => {
+                  setMarketSource(s);
+                  setBrowseActive(false);
+                }}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                  marketSource === s
+                    ? isDark
+                      ? "bg-blue-900/50 text-blue-300 border border-blue-600"
+                      : "bg-blue-100 text-blue-700 border border-blue-300"
+                    : isDark
+                      ? "text-gray-400 hover:text-gray-200 border border-gray-700"
+                      : "text-gray-600 hover:text-gray-900 border border-gray-200"
+                }`}
+              >
+                {s === "clawhub"
+                  ? "ClawHub"
+                  : s === "github"
+                    ? "GitHub"
+                    : s === "hermes"
+                      ? "Hermes"
+                      : s === "gitee"
+                        ? "Gitee"
+                        : s === "skillhub"
+                          ? "SkillHub"
+                          : s}
+              </button>
+            ))}
+            {customSources.map((s) => (
+              <span
+                key={s}
+                className={`inline-flex items-center gap-0.5 rounded-md text-xs ${
+                  isDark
+                    ? "bg-gray-700 text-gray-300 border border-gray-600"
+                    : "bg-gray-100 text-gray-600 border border-gray-300"
+                }`}
+                title={t("skill.customSourceUnsupportedHint")}
+              >
+                <span className="px-2 py-1">{s}</span>
+                <button
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    try {
+                      await removeCustomSource(s);
+                    } catch {
+                      addToast("error", t("skill.sourceRemoveFailed"));
+                    }
+                  }}
+                  className={`px-1 py-1 text-xs transition-colors ${
+                    isDark
+                      ? "text-gray-500 hover:text-red-400"
+                      : "text-gray-400 hover:text-red-500"
+                  }`}
+                  title={t("skill.removeSource", { name: s })}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
             <button
               onClick={async () => {
                 setBrowseActive(true);
@@ -860,9 +864,7 @@ function SkillMarketPage() {
                   setNewSourceName("");
                   setNewSourceUrl("");
                   setShowAddSource(false);
-                  setMarketSource(name);
-                  setBrowseActive(true);
-                  await searchMarket("", undefined, name);
+                  addToast("success", t("skill.sourceAdded"));
                 } catch {
                   addToast("error", t("skill.sourceAddFailed"));
                 }

@@ -583,7 +583,10 @@ export const enKnowledgeAgentic = {
     addCustomSource: "Add Custom Source",
     addSource: "Add",
     sourceAddFailed: "Failed to add custom source",
+    sourceAdded: "Custom source saved",
     sourceRemoveFailed: "Failed to remove custom source",
+    customSourceUnsupportedHint:
+      "Custom source saved (online search not supported yet)",
     enabled: "Enabled",
     disabled: "Disabled",
     systemSkill: "System Skills",

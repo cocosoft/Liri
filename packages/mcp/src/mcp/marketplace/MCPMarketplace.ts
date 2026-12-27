@@ -236,6 +236,9 @@ export class MCPMarketplace {
    * 卸载 MCP 服务器（删除配置 + 移除连接）
    */
   async uninstall(serverId: string): Promise<void> {
+    if (!this.store.isInstalled(serverId)) {
+      throw new Error(`服务器 "${serverId}" 未安装`);
+    }
     const manager = getMCPServerManager();
     manager.removeServer(serverId);
 

@@ -157,6 +157,12 @@ describe('MCPMarketplace 手动配置（#130）', () => {
     ).rejects.toThrow();
   });
 
+  test('uninstall 未安装服务器抛错', async () => {
+    await expect(marketplace.uninstall('missing-server')).rejects.toThrow(
+      '未安装'
+    );
+  });
+
   test('isServerEnabled 反映 toggleServer 状态', async () => {
     createdNames.push('toggle-srv');
     await marketplace.addManualServer('toggle-srv', {

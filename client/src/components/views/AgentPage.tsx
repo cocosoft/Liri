@@ -33,8 +33,10 @@ function AgentPage() {
   };
 
   useEffect(() => {
-    loadTasks();
-    const interval = setInterval(loadTasks, 3000);
+    void loadTasks();
+    const interval = setInterval(() => {
+      void loadTasks({ silent: true });
+    }, 3000);
     return () => {
       clearInterval(interval);
       stopExpandedPoll();
@@ -57,8 +59,10 @@ function AgentPage() {
     if (!name || executing) return;
     setExecuting(true);
     try {
-      await executeTask(name, { runInBackground: true });
-      setTaskName("");
+      const ok = await executeTask(name, { runInBackground: true });
+      if (ok) {
+        setTaskName("");
+      }
     } finally {
       setExecuting(false);
     }
@@ -136,7 +140,7 @@ function AgentPage() {
             {t("agent.runTask")}
           </button>
           <button
-            onClick={loadTasks}
+            onClick={() => void loadTasks()}
             disabled={isLoading}
             className="px-3 py-2 text-sm bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300 rounded-lg disabled:opacity-50"
           >

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
+  "generatedAt": "2026-12-27T14:24:42.029Z",
+  "reason": "P2 切片 1 (#1334)：建立架构健康度趋势基线（oversized>800/fragments/zombies/barrels 只降不升）",
+  "expiresAt": "2027-03-31",
+  "metrics": {
+    "oversizedUnregistered": 86,
+    "fragments": 624,
+    "zombies": 74,
+    "barrelOverflow": 0,
+    "barrelCount": 47
+  }
+}

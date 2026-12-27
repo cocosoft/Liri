@@ -247,7 +247,11 @@ function compareCycles(
       );
       continue;
     }
-    if (entry.expiresAt < today) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.expiresAt ?? '')) {
+      report.violations.push(
+        `${kindLabel}环基线缺少合法 expiresAt（YYYY-MM-DD，fail-closed）: ${sorted.join(' -> ')}`
+      );
+    } else if (entry.expiresAt < today) {
       report.violations.push(
         `${kindLabel}环基线已过期 (${entry.expiresAt}): ${sorted.join(' -> ')}`
       );
@@ -274,7 +278,6 @@ export function comparePackageGraph(
     );
     return report;
   }
-
   compareCycles(
     '运行时',
     actual.runtimeCycles,

@@ -11,6 +11,7 @@ import {
   type ProjectWorktreesResult,
 } from "@/services/projectService";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import { sseService } from "@/services/sseService";
 
 function baseName(path: string): string {
   const normalized = path.replace(/\\/g, "/");
@@ -62,6 +63,19 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () =>
       document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [projectId]);
+
+  useEffect(() => {
+    const onWorktreesChanged = (data: Record<string, unknown>) => {
+      if (data?.projectId !== projectId) return;
+      if (!document.hidden && !pollInFlightRef.current) {
+        setReloadTick((n) => n + 1);
+      }
+    };
+    sseService.on("project:worktrees_changed", onWorktreesChanged);
+    return () => {
+      sseService.off("project:worktrees_changed", onWorktreesChanged);
+    };
   }, [projectId]);
 
   useEffect(() => {

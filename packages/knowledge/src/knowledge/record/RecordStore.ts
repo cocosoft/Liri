@@ -46,6 +46,7 @@ import {
 } from '@openliri/kernel/identity/requestScope.js';
 import { registerScopedResource } from '@openliri/kernel/identity/scopedResources.js';
 import { SimpleMutex } from '@openliri/kernel';
+import { escapeLikePattern } from '../search/routerText';
 
 const logger = getLogger('knowledge:record:store');
 
@@ -310,13 +311,13 @@ export class RecordStore {
   async search(q: string, filters: RecordQuery = {}): Promise<StoredRecord[]> {
     await this.init();
 
-    const like = `%${q}%`;
+    const like = `%${escapeLikePattern(q)}%`;
     // 归属条件起手（2026-10-25）：租户内两用户的编译产物互不可见
     const params: unknown[] = [this.owner(), like, like];
 
     let sql = `SELECT * FROM ${RECORDS_TABLE}
       WHERE owner_key = ?
-      AND (record_key LIKE ? OR data LIKE ?)`;
+      AND (record_key LIKE ? ESCAPE '\\' OR data LIKE ? ESCAPE '\\')`;
 
     if (filters.type) {
       sql += ' AND record_type = ?';

@@ -46,6 +46,7 @@ import {
 import { registerScopedResource } from '@openliri/kernel/identity/scopedResources.js';
 import { SimpleMutex } from '@openliri/kernel';
 import type { RuleRecord, RuleKind, ConstraintStrength } from './types';
+import { escapeLikePattern } from '../search/routerText';
 
 const logger = getLogger('knowledge:rule:store');
 
@@ -286,13 +287,13 @@ export class RuleStore {
   async search(q: string, filters: RuleQuery = {}): Promise<StoredRule[]> {
     await this.init();
 
-    const like = `%${q}%`;
+    const like = `%${escapeLikePattern(q)}%`;
     // 归属条件起手（2026-10-25）：租户内两用户的编译产物互不可见
     const params: unknown[] = [this.owner(), like, like];
 
     let sql = `SELECT * FROM ${KG_RULES_TABLE}
       WHERE owner_key = ?
-      AND (statement LIKE ? OR triggers LIKE ?)`;
+      AND (statement LIKE ? ESCAPE '\\' OR triggers LIKE ? ESCAPE '\\')`;
 
     if (filters.kind) {
       sql += ' AND rule_kind = ?';

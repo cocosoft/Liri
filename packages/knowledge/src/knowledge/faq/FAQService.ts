@@ -22,6 +22,7 @@ import { handleError } from '@openliri/infra/error';
 import { Database } from '@openliri/infra/external';
 import { SimpleMutex } from '@openliri/kernel';
 import { resolveTenantDbPath } from '@openliri/infra/environment';
+import { escapeLikePattern } from '../search/routerText';
 import {
   getRequestPrincipal,
   getRequestPrincipalKey,
@@ -378,10 +379,12 @@ export class FAQService {
     let sql = `SELECT * FROM ${FAQ_TABLE} WHERE enabled = 1 AND owner_key = ?`;
     const args: unknown[] = [this.owner()];
     const conds = tokens.map(
-      () => '(LOWER(question) LIKE ? OR LOWER(answer) LIKE ?)'
+      () =>
+        "(LOWER(question) LIKE ? ESCAPE '\\' OR LOWER(answer) LIKE ? ESCAPE '\\')"
     );
     for (const t of tokens) {
-      args.push(`%${t}%`, `%${t}%`);
+      const like = `%${escapeLikePattern(t)}%`;
+      args.push(like, like);
     }
     sql += ` AND (${conds.join(' AND ')})`;
 

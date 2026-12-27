@@ -46,6 +46,11 @@ export function findFirstMatchLine(
   return undefined;
 }
 
+/** 转义 SQL LIKE 模式中的通配符（\ % _），配合 ESCAPE '\' 使用 */
+export function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
 /** 文档相对路径是否属于指定知识域（与 KnowledgeRouter 的 domains/<name> 口径一致） */
 export function matchesKnowledgeDomain(
   docPath: string,

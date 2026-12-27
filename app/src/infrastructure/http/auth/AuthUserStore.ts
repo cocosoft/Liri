@@ -303,8 +303,16 @@ export class AuthUserStore {
     user.salt = newSalt;
     user.passwordHash = hashPasswordScrypt(password, newSalt);
     user.passwordAlgorithm = 'scrypt';
-    this.save();
-    logger.info('auth:passwordHashUpgraded', { username });
+    try {
+      this.save();
+      logger.info('auth:passwordHashUpgraded', { username });
+    } catch (error) {
+      // 升级是安全增强，落盘失败不阻断本次正确口令登录；下次成功写盘再持久化
+      logger.warn('auth:passwordHashUpgradePersistFailed', {
+        username,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
     return true;
   }
 

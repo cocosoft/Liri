@@ -161,6 +161,38 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     expect(reloaded.verify('legacy', 'old-pass')).toBe(true);
   });
 
+  it('legacy 口令升级写盘失败仍可完成本次登录（issue #188）', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const filePath = join(tmpDir, 'users.json');
+    const salt = '0011223344556677';
+    const legacyHash = createHash('sha256')
+      .update(`${salt}:old-pass`)
+      .digest('hex');
+    writeFileSync(
+      filePath,
+      JSON.stringify([
+        {
+          username: 'legacy-disk-fail',
+          passwordHash: legacyHash,
+          salt,
+          role: 'user',
+          createdAt: 1,
+        },
+      ])
+    );
+    const store = new AuthUserStore(filePath);
+    (
+      store as unknown as { save: () => void }
+    ).save = () => {
+      throw new Error('disk full');
+    };
+
+    expect(store.verify('legacy-disk-fail', 'old-pass')).toBe(true);
+    expect(store.getUser('legacy-disk-fail')?.passwordAlgorithm).toBe('scrypt');
+    expect(store.verify('legacy-disk-fail', 'wrong-pass')).toBe(false);
+  });
+
   it('损坏 users.json 不被 admin 播种覆盖，后续写入抛错（issue #125）', () => {
     const prev = process.env.LIRI_ADMIN_PASSWORD;
     process.env.LIRI_ADMIN_PASSWORD = 'TestAdmin123!';

@@ -344,9 +344,11 @@ function LogViewerPage() {
       const source = sourceFilter !== "all" ? sourceFilter : undefined;
       const search = searchQuery || undefined;
       const traceId = traceIdFilter || undefined;
+      const startTime = parseTimeParam(startTimeFilter);
+      const endTime = parseTimeParam(endTimeFilter);
       monitorService
         .streamLogs(
-          { level, source, search, traceId },
+          { level, source, search, traceId, startTime, endTime },
           {
             onConnected: () => {
               if (disposed) return;
@@ -400,7 +402,15 @@ function LogViewerPage() {
       if (retryTimer) clearTimeout(retryTimer);
       controller?.abort();
     };
-  }, [activeTab, levelFilter, sourceFilter, searchQuery, traceIdFilter]);
+  }, [
+    activeTab,
+    levelFilter,
+    sourceFilter,
+    searchQuery,
+    traceIdFilter,
+    startTimeFilter,
+    endTimeFilter,
+  ]);
 
   useEffect(() => {
     if (logsLoading || !liveFollowing) return;

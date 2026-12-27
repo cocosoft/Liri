@@ -1227,7 +1227,9 @@ export class AgentTool implements Tool {
     /** T9：该子代理是否被授权再委派（角色策略 × 深度） */
     allowDelegation = false,
     /** P36：定义侧白名单（`descriptor.allowedTools`）；空 ⇒ 不限制 */
-    definitionAllowedTools: string[] = []
+    definitionAllowedTools: string[] = [],
+    /** issue #707：父级工具上下文（用于联动 abort signal） */
+    context?: ToolUseContext
   ): Promise<{ result: string; completed: true }> {
     const agentModel = await getAiRuntimePort().resolveModelRoute(
       RouteKey.CHAT
@@ -1269,12 +1271,25 @@ export class AgentTool implements Tool {
       { role: 'user' as const, content: input.prompt },
     ];
 
+    // issue #707：直调路径同样登记可中止句柄（engine.abort 可命中），并把父取消信号联动过来。
+    const abortRegistration = this.engine.registerAbortableRun(agentId);
+    const parentSignal = context?.abortController?.signal;
+    const bridgeParentAbort = (): void => {
+      if (parentSignal?.aborted) {
+        this.engine.abort(agentId);
+      }
+    };
+    if (parentSignal) {
+      if (parentSignal.aborted) bridgeParentAbort();
+      else parentSignal.addEventListener('abort', bridgeParentAbort, { once: true });
+    }
     let response: Awaited<ReturnType<typeof llmClient.chat>>;
     try {
       const startTime = Date.now();
       response = await llmClient.chat(messages, {
         tools: toolDefinitions.length > 0 ? toolDefinitions : undefined,
         model: input.model,
+        signal: abortRegistration.signal,
       });
       const latencyMs = Date.now() - startTime;
 
@@ -1299,6 +1314,9 @@ export class AgentTool implements Tool {
         action: 'runDirectCallLLM',
       });
       throw e;
+    } finally {
+      parentSignal?.removeEventListener('abort', bridgeParentAbort);
+      abortRegistration.release();
     }
 
     const content = response.content || '';
@@ -1823,7 +1841,8 @@ export class AgentTool implements Tool {
         systemPrompt,
         canDelegate,
         // P36：直调路径同样按角色白名单收窄（否则简单任务会把全量工具暴露给 router）
-        definitionAllowedTools ?? []
+        definitionAllowedTools ?? [],
+        worktreeContext ?? context
       );
       logger.info('Agent direct call completed', {
         agentId,

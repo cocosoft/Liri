@@ -686,6 +686,27 @@ export class SubAgentEngine {
   }
 
   /**
+   * issue #707：登记一个可被 `abort(agentId)` 中止的非引擎循环 run（如 AgentTool 直调路径）。
+   * 句柄以引用相等方式释放，避免误删同 id 新 run。
+   */
+  registerAbortableRun(agentId: string): {
+    signal: AbortSignal;
+    release: () => void;
+  } {
+    const abortController = new AbortController();
+    const handle: EngineRunHandle = { abortController, startTime: Date.now() };
+    this.activeAgents.set(agentId, handle);
+    return {
+      signal: abortController.signal,
+      release: () => {
+        if (this.activeAgents.get(agentId) === handle) {
+          this.activeAgents.delete(agentId);
+        }
+      },
+    };
+  }
+
+  /**
    * 中断子代理执行
    *
    * @param agentId 子代理 ID

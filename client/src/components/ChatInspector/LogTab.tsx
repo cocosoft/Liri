@@ -32,6 +32,7 @@ import {
   extractError,
   filterLogEventsByType,
   logEventMessageId,
+  partitionOrphanLogEventsBeforeTurns,
   summarizeResult,
   type LogEvent,
 } from "../../utils/sessionLog";
@@ -530,23 +531,34 @@ function LogTab() {
     const orphanLogs = buildLogEventsFromEvents(layout.orphanEvents).filter(
       passFilter,
     );
-    if (orphanLogs.length > 0) {
-      rows.push({ kind: "group-orphan-header", key: "orphan-header" });
-      for (const l of orphanLogs)
-        rows.push({ kind: "event", event: l, key: l.key });
-    }
-    for (const turn of layout.turns) {
+    // Issue #1710：turn/start 之前的 user/message 等 orphan 日志按 seq 归入后续 turn，
+    // 不再统一堆到顶部；剩余 trailing 归未分组区。
+    const { leadingByTurn, trailing } =
+      partitionOrphanLogEventsBeforeTurns(orphanLogs, layout.turns);
+    layout.turns.forEach((turn, turnIndex) => {
+      const leadingLogs = leadingByTurn[turnIndex] ?? [];
       const counts = countTurnEvents(turn);
+      for (const l of leadingLogs) {
+        if (l.kind === "user") counts.user++;
+      }
       rows.push({
         kind: "turn-header",
         turn,
         key: `turn-${turn.startSeq}`,
         counts,
       });
-      if (collapsedTurns.has(turn.turn)) continue;
+      if (collapsedTurns.has(turn.turn)) return;
+      for (const l of leadingLogs) {
+        rows.push({ kind: "event", event: l, key: l.key });
+      }
       const turnEvents = turn.steps.flatMap((s) => s.cells.map((c) => c.event));
       const turnLogs = buildLogEventsFromEvents(turnEvents).filter(passFilter);
       for (const l of turnLogs)
+        rows.push({ kind: "event", event: l, key: l.key });
+    });
+    if (trailing.length > 0) {
+      rows.push({ kind: "group-orphan-header", key: "orphan-header" });
+      for (const l of trailing)
         rows.push({ kind: "event", event: l, key: l.key });
     }
     return rows;

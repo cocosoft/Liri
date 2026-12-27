@@ -22,10 +22,11 @@ import {
   existsSync,
   readFileSync,
   writeFileSync,
-  appendFileSync,
-  statSync,
+  renameSync,
+  unlinkSync,
 } from 'fs';
-import { dirname, join } from 'path';
+import { randomBytes } from 'crypto';
+import { dirname, isAbsolute, relative, resolve, sep } from 'path';
 // 2026-10-01 D-222（子批 F `ai` 组）：原静态导入 app 层 `@modules/ai` 的 `EmbeddingManager`
 // 与 `ChatMessage` 类型 ⇒ `session -> ai`(app) 倒挂。改为：① 嵌入能力经**取用面投影**
 // `EmbeddingRefPort`（`@modules/runtime/api/embeddingPorts`，service→service 合法）；
@@ -136,6 +137,17 @@ _暂无记录_
 _暂无记录_
 `;
 
+function createEmptyMemory(sessionId: string): SessionMemory {
+  return {
+    sessionId,
+    updatedAt: new Date().toISOString(),
+    processedTokens: 0,
+    processedToolCalls: 0,
+    lastPromptTokens: 0,
+    items: [],
+  };
+}
+
 // ============================================================================
 // SessionMemoryManager
 // ============================================================================
@@ -172,48 +184,47 @@ export class SessionMemoryManager implements SessionMemoryPort {
    */
   getMemoryPath(sessionId: string): string {
     // 路径格式: <sessionsDir>/<sessionId>/memory.md
-    // 安全加固：sessionId 含 ../ 等可穿越到 memoryDir 外（sessionId 多来源于
-    // 用户输入/通道 ID），用 path.join 归一化并校验仍位于 memoryDir 内。
-    const normalized = join(this.memoryDir, sessionId, SESSION_MEMORY_FILE);
-    if (!normalized.startsWith(this.memoryDir)) {
+    // 安全加固（GitHub #92）：sessionId 多来源于用户输入/通道 ID，可能包含 ../ 或
+    // 绝对路径。用 path.resolve 归一化后，再用 path.relative 做严格包含判断：
+    // 仅 startsWith 前缀会把兄弟目录（<memoryDir>-evil）误判为位于 memoryDir 内。
+    const baseDir = resolve(this.memoryDir);
+    const normalized = resolve(baseDir, sessionId, SESSION_MEMORY_FILE);
+    const rel = relative(baseDir, normalized);
+    if (
+      rel === '' ||
+      rel === '..' ||
+      rel.startsWith(`..${sep}`) ||
+      isAbsolute(rel)
+    ) {
       throw new Error(`非法 sessionId，拒绝穿越路径: ${sessionId}`);
     }
     return normalized;
   }
 
   /**
-   * 加载会话记忆
-   * 若文件不存在，返回空记忆对象。
+   * 加载会话记忆（向后兼容的宽容读取）。
+   * 若文件不存在，返回空记忆对象；读取/解析失败也降级为空记忆，不向只读调用方抛错。
+   * 需要写入的调用方必须先使用 {@link tryLoadMemory} 确认 ok，避免覆盖损坏文件。
    */
   loadMemory(sessionId: string): SessionMemory {
-    const path = this.getMemoryPath(sessionId);
-    if (!existsSync(path)) {
-      return {
-        sessionId,
-        updatedAt: new Date().toISOString(),
-        processedTokens: 0,
-        processedToolCalls: 0,
-        lastPromptTokens: 0,
-        items: [],
-      };
-    }
+    return this.tryLoadMemory(sessionId).memory;
+  }
 
+  /**
+   * 加载会话记忆并暴露失败状态（GitHub #96）。
+   * - ENOENT：文件不存在 ⇒ 安全空记忆，ok=true；
+   * - 其他读取错误 / 内容损坏 ⇒ ok=false，memory 为空记忆。
+   * 调用方在 ok=false 时必须跳过写入，避免空记忆覆盖现有 memory.md。
+   */
+  tryLoadMemory(sessionId: string): { memory: SessionMemory; ok: boolean } {
     try {
-      const raw = readFileSync(path, 'utf-8');
-      return this.parseMemoryMarkdown(sessionId, raw);
+      return { memory: this._readMemoryOrThrow(sessionId), ok: true };
     } catch (err) {
-      logger.warn('加载记忆文件失败，回退到空记忆', {
+      logger.warn('加载记忆文件失败，跳过覆盖以保留现有内容', {
         sessionId,
         error: String(err),
       });
-      return {
-        sessionId,
-        updatedAt: new Date().toISOString(),
-        processedTokens: 0,
-        processedToolCalls: 0,
-        lastPromptTokens: 0,
-        items: [],
-      };
+      return { memory: createEmptyMemory(sessionId), ok: false };
     }
   }
 
@@ -285,13 +296,15 @@ export class SessionMemoryManager implements SessionMemoryPort {
    * 未触发提炼时从不写盘 ⇒ 下一轮 `loadMemory` 从模板重新读到 0，阈值实际退化成
    * 「**单轮**达标」——该会话 7 轮 / 170+ 次请求后 `memory.md` 仍只有空模板。
    *
-   * 只更新计数器与时间戳，不改动已解析出的记忆项。
+   * 只更新计数器与时间戳，不改动已解析出的记忆项（超出条目/大小预算时除外，
+   * 由 `_applyMemoryLimits` 压缩，GitHub #96）。写盘改为唯一临时文件 + rename 的
+   * 原子替换，避免进程崩溃留下半写文件。
    */
   saveProgress(memory: SessionMemory): void {
     const path = this.getMemoryPath(memory.sessionId);
-    mkdirSync(dirname(path), { recursive: true });
     memory.updatedAt = new Date().toISOString();
-    writeFileSync(path, this.buildMemoryMarkdown(memory), 'utf-8');
+    this._applyMemoryLimits(memory);
+    this._writeMemoryFileAtomic(path, this.buildMemoryMarkdown(memory));
   }
 
   /**
@@ -305,8 +318,9 @@ export class SessionMemoryManager implements SessionMemoryPort {
     const path = this.getMemoryPath(memory.sessionId);
 
     // B2 修复：全量重写前先合并磁盘已有记忆（含 extractPerTurn 行级追加的
-    // [timestamp] 条目），避免 buildMemoryMarkdown 把逐轮提取的行悄悄清掉
-    const existing = this.loadMemory(memory.sessionId);
+    // [timestamp] 条目），避免 buildMemoryMarkdown 把逐轮提取的行悄悄清掉。
+    // 读取失败（非 ENOENT）/内容损坏时抛出，调用方跳过写入，不覆盖损坏文件。
+    const existing = this._readMemoryOrThrow(memory.sessionId);
     const seen = new Set(memory.items.map((i) => `${i.type}:${i.content}`));
     for (const item of existing.items) {
       const key = `${item.type}:${item.content}`;
@@ -346,13 +360,9 @@ export class SessionMemoryManager implements SessionMemoryPort {
     }
     memory.updatedAt = new Date().toISOString();
 
-    // 生成 Markdown 并写入文件
-    const markdown = this.buildMemoryMarkdown(memory);
-    const sessionDir = dirname(path);
-    if (!existsSync(sessionDir)) {
-      mkdirSync(sessionDir, { recursive: true });
-    }
-    writeFileSync(path, markdown, 'utf-8');
+    // 生成 Markdown 并写入文件（先应用数量/大小预算，再原子替换）
+    this._applyMemoryLimits(memory);
+    this._writeMemoryFileAtomic(path, this.buildMemoryMarkdown(memory));
 
     // 异步触发向量化索引（不阻塞主流程）
     // @ignore-catch — 异步向量化索引fire-and-forget，不阻塞主流程
@@ -479,27 +489,40 @@ export class SessionMemoryManager implements SessionMemoryPort {
    * 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：LLM 会沿用输入里的旧 header ⇒
    * `> 自动维护 | 更新:` 停在提炼前的时间、`processedTokens` 保留提炼前的计数（下次会
    * 立即再次触发提炼）。这里只改这两行元数据（缺失则补在标题后），正文原样保留。
+   *
+   * @param options.preserveProgress 为 true 时保留磁盘上已累计的
+   *   processedTokens/processedToolCalls（提取在途期间的新增进度不能被清零）。
    */
-  writeRawMemory(sessionId: string, content: string): void {
+  writeRawMemory(
+    sessionId: string,
+    content: string,
+    options?: { preserveProgress?: boolean }
+  ): void {
     const path = this.getMemoryPath(sessionId);
-    const sessionDir = dirname(path);
-    if (!existsSync(sessionDir)) {
-      mkdirSync(sessionDir, { recursive: true });
-    }
-    // 基线（lastPromptTokens）以**落盘值**为准：提炼内容由 LLM 生成，不应决定该值。
-    const baseline = Number(
-      (this.readRawMemory(sessionId)?.match(/lastPromptTokens:\s*(\d+)/) ?? [
-        '',
-        '0',
-      ])[1]
+    // 基线与进度以**落盘值**为准：提炼内容由 LLM 生成，不应决定这些值。
+    // 读取失败（非 ENOENT）/内容损坏时抛出，调用方跳过写入，不覆盖损坏文件。
+    const current = this._readMemoryOrThrow(sessionId);
+
+    let normalized = this.normalizeExtractedMemory(
+      content,
+      current.lastPromptTokens,
+      new Date(),
+      options?.preserveProgress
+        ? {
+            processedTokens: current.processedTokens,
+            processedToolCalls: current.processedToolCalls,
+          }
+        : undefined
     );
-    writeFileSync(path, this.normalizeExtractedMemory(content, baseline), 'utf-8');
+    normalized = this._enforceRawMemoryLimits(sessionId, normalized);
+    this._writeMemoryFileAtomic(path, normalized);
     // B3 修复：覆盖写入后内存向量索引已 stale，删除让下次 searchMemory 重新索引
     this.vectorIndex.delete(sessionId);
   }
 
   /**
-   * 刷新提炼结果的头部元数据（时间戳 = 本次提炼时刻；计数器归零；保留上下文基线）。
+   * 刷新提炼结果的头部元数据（时间戳 = 本次提炼时刻；计数器默认归零；
+   * preserveProgress 时沿用传入计数；保留上下文基线）。
    *
    * @param lastPromptTokens 落盘的上次上下文大小 —— 不能归零，否则下一轮会把整段
    *   上下文当作"新增"再次触发提炼。
@@ -507,10 +530,13 @@ export class SessionMemoryManager implements SessionMemoryPort {
   private normalizeExtractedMemory(
     content: string,
     lastPromptTokens: number,
-    now: Date = new Date()
+    now: Date = new Date(),
+    progress?: { processedTokens: number; processedToolCalls: number }
   ): string {
     const updateLine = `> 自动维护 | 更新: ${now.toISOString()}`;
-    const counterLine = `> processedTokens: 0 | processedToolCalls: 0 | lastPromptTokens: ${lastPromptTokens}`;
+    const processedTokens = progress?.processedTokens ?? 0;
+    const processedToolCalls = progress?.processedToolCalls ?? 0;
+    const counterLine = `> processedTokens: ${processedTokens} | processedToolCalls: ${processedToolCalls} | lastPromptTokens: ${lastPromptTokens}`;
     const hasUpdate = /^> 自动维护 \| 更新:/m.test(content);
     const hasCounter = /^> processedTokens:/m.test(content);
 
@@ -613,55 +639,34 @@ export class SessionMemoryManager implements SessionMemoryPort {
   }
 
   /**
-   * 追加记忆项到 memory.md 文件（行级追加，不重写整个文件）
+   * 追加记忆项到 memory.md 文件（原子替换，不截断已有内容）
    */
   private _appendToMemoryFile(sessionId: string, items: MemoryItem[]): void {
     const path = this.getMemoryPath(sessionId);
-    const sessionDir = dirname(path);
-
-    if (!existsSync(sessionDir)) {
-      mkdirSync(sessionDir, { recursive: true });
-    }
-
-    if (!existsSync(path)) {
-      // B7 修复：新文件统一写 SESSION_MEMORY_TEMPLATE（Markdown 模板），
-      // 与 initMemory 保持一致，消除双格式双模板
-      writeFileSync(path, SESSION_MEMORY_TEMPLATE, 'utf-8');
-    }
+    // B7 修复：新文件统一写 SESSION_MEMORY_TEMPLATE（Markdown 模板），
+    // 与 initMemory 保持一致，消除双格式双模板
+    const current = existsSync(path)
+      ? readFileSync(path, 'utf-8')
+      : SESSION_MEMORY_TEMPLATE;
 
     const lines = items.map(
       (item) => `[${new Date().toISOString()}] [${item.type}] ${item.content}`
     );
-    appendFileSync(path, '\n' + lines.join('\n'), 'utf-8');
+    this._writeMemoryFileAtomic(path, current + '\n' + lines.join('\n'));
 
-    // 检查是否需要压缩
-    this._ensureMemoryFileSize(sessionId);
+    // 检查是否超出条目预算或大小上限
+    this._compactMemoryFile(sessionId);
   }
 
   /**
-   * 检查 memory.md 大小，超出上限时触发压缩
-   */
-  private _ensureMemoryFileSize(sessionId: string): void {
-    const path = this.getMemoryPath(sessionId);
-    try {
-      if (!existsSync(path)) return;
-      const stat = statSync(path);
-      if (stat.size > MAX_MEMORY_FILE_SIZE) {
-        this._compactMemoryFile(sessionId);
-      }
-    } catch (err) {
-      // 文件操作失败，忽略
-    }
-  }
-
-  /**
-   * 结构化压缩 memory.md（P0-2，2026-11-25）。
+   * 结构化压缩 memory.md（P0-2，2026-11-25；GitHub #96 扩展到所有写入路径）。
    *
    * 原实现是"保留最近 20 行"的**截断**：更早的决策/规则/陷阱会一起被丢掉，且不区分类型。
    * 现改为**按类型抽取**：
-   * - 决策 / 待办 / 会话摘要（规则、陷阱、目标的主要载体）**全部保留**；
+   * - 决策 / 待办 / 会话摘要（规则、陷阱、目标的主要载体）优先保留；
    * - 历史讨论 / 代码引用 / 文件变更各保留最近 `COMPACT_RECENT_PER_TYPE` 条；
-   * - 其余受 `COMPACT_MAX_ITEMS` 总预算约束（规则类优先，故可能略超）。
+   * - 所有类型（含受保护类型）共同受 `COMPACT_MAX_ITEMS` 全局预算约束；
+   * - 落盘文件始终不超过 `MAX_MEMORY_FILE_SIZE`。
    *
    * 不做 LLM 摘要：本方法在同步路径上被调用（`getSessionMemoryManager()` 不可异步化），
    * 规则化抽取是无网络依赖、可单测的确定性降级（方案 §4 P0-2-3 的 fallback 分支）。
@@ -669,53 +674,207 @@ export class SessionMemoryManager implements SessionMemoryPort {
   private _compactMemoryFile(sessionId: string): void {
     const path = this.getMemoryPath(sessionId);
     try {
-      const memory = this.loadMemory(sessionId);
-      if (memory.items.length <= COMPACT_MAX_ITEMS) return;
-
-      const originalItems = memory.items.length;
-      const protectedTypes = new Set<MemoryItem['type']>([
-        'decision',
-        'todo',
-        'session_summary',
-      ]);
-      const kept: MemoryItem[] = [];
-      const seen = new Set<string>();
-
-      // ① 规则/陷阱/目标：全部保留（不受预算限制）
-      for (const item of memory.items) {
-        if (!protectedTypes.has(item.type)) continue;
-        const key = `${item.type}:${item.content}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        kept.push(item);
-      }
-
-      // ② 其余按"越近越先保留"：历史讨论 → 代码引用 → 文件变更
-      for (const type of ['discussion', 'code_reference', 'file_change'] as const) {
-        if (kept.length >= COMPACT_MAX_ITEMS) break;
-        const recent = memory.items
-          .filter((item) => item.type === type)
-          .slice(-COMPACT_RECENT_PER_TYPE);
-        for (const item of recent) {
-          if (kept.length >= COMPACT_MAX_ITEMS) break;
-          const key = `${item.type}:${item.content}`;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          kept.push(item);
-        }
-      }
-
-      memory.items = kept;
+      const memory = this._readMemoryOrThrow(sessionId);
       memory.updatedAt = new Date().toISOString();
-      writeFileSync(path, this.buildMemoryMarkdown(memory), 'utf-8');
+      const originalItems = memory.items.length;
+      const originalBytes = Buffer.byteLength(
+        this.buildMemoryMarkdown(memory),
+        'utf-8'
+      );
+      const needsCompaction =
+        originalItems > COMPACT_MAX_ITEMS ||
+        originalBytes > MAX_MEMORY_FILE_SIZE;
+      if (!needsCompaction) return;
+
+      this._applyMemoryLimits(memory);
+      const markdown = this.buildMemoryMarkdown(memory);
+      this._writeMemoryFileAtomic(path, markdown);
 
       logger.info('memory.md 结构化压缩完成', {
         sessionId,
         originalItems,
-        keptItems: kept.length,
+        keptItems: memory.items.length,
+        originalBytes,
+        keptBytes: Buffer.byteLength(markdown, 'utf-8'),
       });
     } catch (err) {
       logger.warn('memory.md 压缩失败', { sessionId, error: String(err) });
+    }
+  }
+
+  /**
+   * 应用记忆预算：条目总量/分类上限与文件大小上限（GitHub #96）。
+   * 仅在超出限制时压缩；未超限时保持原条目（不改变既有低音量会话的语义）。
+   */
+  private _applyMemoryLimits(memory: SessionMemory): void {
+    const needsCompaction =
+      memory.items.length > COMPACT_MAX_ITEMS ||
+      Buffer.byteLength(this.buildMemoryMarkdown(memory), 'utf-8') >
+        MAX_MEMORY_FILE_SIZE;
+    if (!needsCompaction) return;
+    memory.items = this._selectCompactedItems(memory.items);
+    this._fitMemoryWithinSize(memory);
+  }
+
+  /**
+   * 结构化选择：受保护类型优先，但同样受 COMPACT_MAX_ITEMS 全局预算约束；
+   * 其余类型各保留最近 COMPACT_RECENT_PER_TYPE 条。
+   */
+  private _selectCompactedItems(items: MemoryItem[]): MemoryItem[] {
+    const protectedTypes = new Set<MemoryItem['type']>([
+      'decision',
+      'todo',
+      'session_summary',
+    ]);
+    const otherTypes: MemoryItem['type'][] = [
+      'discussion',
+      'code_reference',
+      'file_change',
+    ];
+
+    // 去重（同类型同内容只保留首次出现）
+    const seen = new Set<string>();
+    const unique: MemoryItem[] = [];
+    for (const item of items) {
+      const key = `${item.type}:${item.content}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(item);
+    }
+
+    const kept: MemoryItem[] = [];
+    const keptKeys = new Set<string>();
+    const push = (item: MemoryItem): void => {
+      const key = `${item.type}:${item.content}`;
+      if (keptKeys.has(key)) return;
+      keptKeys.add(key);
+      kept.push(item);
+    };
+
+    // ① 规则/陷阱/目标：优先保留最近的，但不得超过全局预算
+    const protectedItems = unique.filter((item) =>
+      protectedTypes.has(item.type)
+    );
+    for (const item of protectedItems.slice(-COMPACT_MAX_ITEMS)) {
+      push(item);
+    }
+
+    // ② 其余按"越近越先保留"：历史讨论 → 代码引用 → 文件变更
+    for (const type of otherTypes) {
+      if (kept.length >= COMPACT_MAX_ITEMS) break;
+      const recent = unique
+        .filter((item) => item.type === type)
+        .slice(-COMPACT_RECENT_PER_TYPE);
+      for (const item of recent) {
+        if (kept.length >= COMPACT_MAX_ITEMS) break;
+        push(item);
+      }
+    }
+
+    return kept;
+  }
+
+  /**
+   * 条目已满足数量预算后，若文件仍超过大小上限，先按保留优先级丢弃最旧条目，
+   * 最后才截断最长条目的正文，保证落盘文件不超过 MAX_MEMORY_FILE_SIZE。
+   */
+  private _fitMemoryWithinSize(memory: SessionMemory): void {
+    const dropOrder: MemoryItem['type'][] = [
+      'file_change',
+      'code_reference',
+      'discussion',
+      'session_summary',
+      'todo',
+      'decision',
+    ];
+    while (
+      memory.items.length > 1 &&
+      Buffer.byteLength(this.buildMemoryMarkdown(memory), 'utf-8') >
+        MAX_MEMORY_FILE_SIZE
+    ) {
+      const dropType = dropOrder.find((type) =>
+        memory.items.some((item) => item.type === type)
+      );
+      if (!dropType) break;
+      const index = memory.items.findIndex((item) => item.type === dropType);
+      if (index < 0) break;
+      memory.items.splice(index, 1);
+    }
+
+    while (
+      memory.items.length > 0 &&
+      Buffer.byteLength(this.buildMemoryMarkdown(memory), 'utf-8') >
+        MAX_MEMORY_FILE_SIZE
+    ) {
+      let longestIndex = -1;
+      let longestLength = 0;
+      for (let i = 0; i < memory.items.length; i++) {
+        const length = memory.items[i].content.length;
+        if (length > longestLength) {
+          longestLength = length;
+          longestIndex = i;
+        }
+      }
+      if (longestIndex < 0 || longestLength === 0) break;
+      const item = memory.items[longestIndex];
+      item.content = item.content.slice(
+        0,
+        Math.max(0, Math.floor(item.content.length * 0.8))
+      );
+      if (item.content.length === 0) {
+        memory.items.splice(longestIndex, 1);
+      }
+    }
+  }
+
+  /**
+   * writeRawMemory 的大小上限（GitHub #96）。
+   * 未超限时保留 LLM 原始 Markdown；超限时解析为结构化条目后复用压缩逻辑，
+   * 无法解析出条目时退回按字节截断正文。
+   */
+  private _enforceRawMemoryLimits(sessionId: string, content: string): string {
+    if (Buffer.byteLength(content, 'utf-8') <= MAX_MEMORY_FILE_SIZE) {
+      return content;
+    }
+    const parsed = this.parseMemoryMarkdown(sessionId, content);
+    if (parsed.items.length > 0) {
+      this._applyMemoryLimits(parsed);
+      const compacted = this.buildMemoryMarkdown(parsed);
+      if (Buffer.byteLength(compacted, 'utf-8') <= MAX_MEMORY_FILE_SIZE) {
+        return compacted;
+      }
+    }
+    return this._truncateRawMemoryToBudget(content);
+  }
+
+  private _truncateRawMemoryToBudget(content: string): string {
+    let end = content.length;
+    while (
+      end > 0 &&
+      Buffer.byteLength(content.slice(0, end), 'utf-8') >
+        MAX_MEMORY_FILE_SIZE
+    ) {
+      const currentSize = Buffer.byteLength(content.slice(0, end), 'utf-8');
+      const ratio = MAX_MEMORY_FILE_SIZE / currentSize;
+      end = Math.max(0, Math.floor(end * ratio * 0.95));
+    }
+    return content.slice(0, end);
+  }
+
+  /** 同步原子写：唯一临时文件 + rename，失败清理临时文件。 */
+  private _writeMemoryFileAtomic(path: string, content: string): void {
+    mkdirSync(dirname(path), { recursive: true });
+    const tmpPath = `${path}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+    try {
+      writeFileSync(tmpPath, content, 'utf-8');
+      renameSync(tmpPath, path);
+    } catch (err) {
+      try {
+        unlinkSync(tmpPath);
+      } catch {
+        // @ignore-catch — 清理临时文件失败不覆盖原始错误
+      }
+      throw err;
     }
   }
 
@@ -788,9 +947,38 @@ export class SessionMemoryManager implements SessionMemoryPort {
   }
 
   /**
+   * 读取并解析记忆文件；ENOENT 返回安全空记忆，其他读取/解析错误抛出。
+   */
+  private _readMemoryOrThrow(sessionId: string): SessionMemory {
+    const path = this.getMemoryPath(sessionId);
+    let raw: string;
+    try {
+      raw = readFileSync(path, 'utf-8');
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        return createEmptyMemory(sessionId);
+      }
+      throw err;
+    }
+    return this.parseMemoryMarkdown(sessionId, raw);
+  }
+
+  /**
    * 从 Markdown 文件解析记忆结构
    */
   private parseMemoryMarkdown(sessionId: string, raw: string): SessionMemory {
+    // GitHub #96：空文件 / 完全不可识别的格式视为损坏，避免宽容读取后被空记忆覆盖。
+    // 合法文件一定来自模板（标题 + 段落）、结构化写入（元数据头）或两者之一。
+    const hasRecognizedMarker =
+      /^#\s+Session Memory\b/m.test(raw) ||
+      /^>\s*processedTokens:/m.test(raw) ||
+      /^##\s+(关键讨论|决策记录|文件变更|代码引用|待办事项|会话摘要)/m.test(
+        raw
+      );
+    if (raw.trim().length === 0 || !hasRecognizedMarker) {
+      throw new Error('memory.md 内容损坏或为空，无法解析');
+    }
+
     const items: MemoryItem[] = [];
     let currentType: MemoryItem['type'] | null = null;
     let processedTokens = 0;

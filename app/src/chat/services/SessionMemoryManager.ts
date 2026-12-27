@@ -84,6 +84,12 @@ export function cleanSummaryForMemory(raw: string, maxLen = 1000): string {
  */
 export class SessionMemoryManager {
   /**
+   * 每会话提取单飞锁（GitHub #96）：同一会话已有提炼/降级追加在途时不再启动新的。
+   * 触发时同步加锁、异步回调 finally 解锁，锁只覆盖当前进程内的提取生命周期。
+   */
+  private extractingSessions = new Set<string>();
+
+  /**
    * @param getLlmClient **惰性读取** LLM 客户端（2026-12-03）。
    *
    * 真机 `session_mx750bpp9ba2bf2918`：`wireChatFacades` 在 ChatManager 构造期装配本类，
@@ -118,7 +124,13 @@ export class SessionMemoryManager {
     });
     try {
       const mm = this.sessionAccess.getMemoryManager();
-      let memory = mm.loadMemory(sessionId);
+      // GitHub #96：读取/解析失败时跳过本轮，不用空记忆覆盖损坏的 memory.md。
+      const loaded = mm.tryLoadMemory(sessionId);
+      if (!loaded.ok) {
+        logger.warn('Session Memory 读取失败，跳过本轮累计', { sessionId });
+        return;
+      }
+      const memory = loaded.memory;
       if (memory.items.length === 0) {
         mm.initMemory(sessionId);
       }
@@ -131,90 +143,114 @@ export class SessionMemoryManager {
       };
       const result = mm.accumulateTurn(memory, input);
 
+      // GitHub #96：每会话单飞。已有提取在途时只累计进度、不再启动新的提取。
+      const launchExtraction =
+        result.shouldTrigger && !this.extractingSessions.has(sessionId);
+      if (launchExtraction) {
+        // 触发点即消费累计进度（保留 lastPromptTokens 基线）：避免提取在途期间
+        // 后续轮次立即重复达到阈值；这些轮次只累计触发后的新增量。
+        result.memory.processedTokens = 0;
+        result.memory.processedToolCalls = 0;
+      }
+
       // 2026-12-03：**无论是否触发**都先落盘累计进度（含 lastPromptTokens 基线）——
       // 触发分支的 `writeRawMemory` 依赖落盘基线来保持「新增量」口径；未触发分支避免
       // 下一轮 `loadMemory` 从模板重新读到 0（阈值退化成「单轮达标」）。
       mm.saveProgress(result.memory);
 
-      if (result.shouldTrigger) {
+      if (!launchExtraction) return;
+
+      const llmClient = this.getLlmClient();
+      const session = this.chatSessions.get(sessionId);
+      this.extractingSessions.add(sessionId);
+
+      if (llmClient && session) {
         // fire-and-forget: LLM 智能提炼 → memory.md
-        const llmClient = this.getLlmClient();
-        const session = this.chatSessions.get(sessionId);
-        if (llmClient && session) {
-          setImmediate(async () => {
+        setImmediate(async () => {
+          try {
+            // 2026-12-09：只取 user/assistant 文本并强制包含当前轮 —— 工具型长轮
+            // 的尾部几乎全是工具结果，直接 slice(-10) 会把当前问题/结论挤出窗口。
+            const conversationText = buildMemoryConversationText(
+              session.messages || [],
+              userMessage,
+              assistantResponse
+            );
+
+            const existingMemory =
+              mm.readRawMemory(sessionId) ||
+              this.sessionAccess
+                .getMemoryTemplate()
+                .replace('{{lastExtraction}}', new Date().toISOString());
+
+            // LLM 提炼
+            const extractor = this.sessionAccess.createMemoryExtractor({
+              sendMessage: (msgs) =>
+                llmClient
+                  .sendMessage(msgs as any)
+                  .then((r: { content: unknown }) => r.content as string),
+            });
+            const memoryContent = await extractor.extract(
+              conversationText,
+              existingMemory
+            );
+
+            // 保留提取在途期间新累计的进度（触发点已消费触发时的进度）。
+            mm.writeRawMemory(sessionId, memoryContent, {
+              preserveProgress: true,
+            });
+            logger.info('Session Memory LLM 提炼完成', { sessionId });
+          } catch (err) {
+            logger.warn('Session Memory LLM 提炼失败', {
+              sessionId,
+              error: String(err),
+            });
+            // 降级：简单追加用户消息摘要（resetProgress=false，不丢失在途进度）
             try {
-              // 2026-12-09：只取 user/assistant 文本并强制包含当前轮 —— 工具型长轮
-              // 的尾部几乎全是工具结果，直接 slice(-10) 会把当前问题/结论挤出窗口。
-              const conversationText = buildMemoryConversationText(
-                session.messages || [],
-                userMessage,
-                assistantResponse
-              );
-
-              const existingMemory =
-                mm.readRawMemory(sessionId) ||
-                this.sessionAccess
-                  .getMemoryTemplate()
-                  .replace('{{lastExtraction}}', new Date().toISOString());
-
-              // LLM 提炼
-              const extractor = this.sessionAccess.createMemoryExtractor({
-                sendMessage: (msgs) =>
-                  llmClient
-                    .sendMessage(msgs as any)
-                    .then((r: { content: unknown }) => r.content as string),
-              });
-              const memoryContent = await extractor.extract(
-                conversationText,
-                existingMemory
-              );
-
-              mm.writeRawMemory(sessionId, memoryContent);
-              logger.info('Session Memory LLM 提炼完成', { sessionId });
-            } catch (err) {
-              logger.warn('Session Memory LLM 提炼失败', {
-                sessionId,
-                error: String(err),
-              });
-              // 降级：简单追加用户消息摘要
-              try {
-                mm.appendToMemory(result.memory, [
+              mm.appendToMemory(
+                result.memory,
+                [
                   {
                     type: 'discussion' as const,
                     content: userMessage.slice(0, 200),
                   },
-                ]);
-              } catch (err) {
-                // 降级也失败，放弃
-                handleError(err, {
-                  module: 'chat:manager',
-                  action: 'fallback_summarize',
-                });
-              }
+                ],
+                { resetProgress: false }
+              );
+            } catch (fallbackErr) {
+              // 降级也失败，放弃
+              handleError(fallbackErr, {
+                module: 'chat:manager',
+                action: 'fallback_summarize',
+              });
             }
-          });
-        } else {
-          // 无 LLM 可用：简单降级
-          setImmediate(() => {
-            try {
-              mm.appendToMemory(result.memory, [
+          } finally {
+            this.extractingSessions.delete(sessionId);
+          }
+        });
+      } else {
+        // 无 LLM 可用：简单降级（同样单飞 + 保留在途进度）
+        setImmediate(() => {
+          try {
+            mm.appendToMemory(
+              result.memory,
+              [
                 {
                   type: 'discussion' as const,
                   content: userMessage.slice(0, 200),
                 },
-              ]);
-            } catch (err) {
-              /* 忽略 */
-              logger.debug(
-                'Memory append skipped (discussion fallback failed)',
-                {
-                  sessionId,
-                  error: err instanceof Error ? err.message : String(err),
-                }
-              );
-            }
-          });
-        }
+              ],
+              { resetProgress: false }
+            );
+          } catch (err) {
+            /* 忽略 */
+            logger.debug('Memory append skipped (discussion fallback failed)', {
+              sessionId,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          } finally {
+            this.extractingSessions.delete(sessionId);
+          }
+        });
       }
     } catch (err) {
       // 记忆系统失败不影响主流程
@@ -248,7 +284,15 @@ export class SessionMemoryManager {
         return;
       }
       const mm = this.sessionAccess.getMemoryManager();
-      const memory = mm.loadMemory(sessionId);
+      // GitHub #96：读取失败时跳过上卷，不用空记忆覆盖损坏的 memory.md。
+      const loaded = mm.tryLoadMemory(sessionId);
+      if (!loaded.ok) {
+        logger.warn('chat:memory 读取会话记忆失败，跳过摘要上卷', {
+          sessionId,
+        });
+        return;
+      }
+      const memory = loaded.memory;
       if (memory.items.length === 0) {
         mm.initMemory(sessionId);
       }

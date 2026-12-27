@@ -62,6 +62,8 @@ export class TokenTracker {
   private subscription: EventSubscription | null = null;
   /** P2-2.8 Phase 2: COST_RECORDED 订阅（被动接收 CostTracker 数据） */
   private costSubscription: EventSubscription | null = null;
+  /** 是否曾请求 COST_RECORDED 订阅（stop→start 重启时据此恢复） */
+  private costTrackingWanted = false;
 
   /**
    * @param maxTokensPerSession 每 session 最大 token 预算（默认 100,000）
@@ -91,6 +93,11 @@ export class TokenTracker {
     );
 
     this.trackingStarted = true;
+
+    // 恢复此前启用过的 COST_RECORDED 订阅（stopTracking 会同时取消它）
+    if (this.costTrackingWanted) {
+      this.subscribeToCostEvents();
+    }
   }
 
   /**
@@ -100,6 +107,7 @@ export class TokenTracker {
    * recordUsage() 仍可用作主动写入，但数据来源逐步迁移到 CostTracker → EventBus 管线。
    */
   subscribeToCostEvents(): void {
+    this.costTrackingWanted = true;
     if (this.costSubscription) return;
 
     this.costSubscription = globalEventBus.subscribe(

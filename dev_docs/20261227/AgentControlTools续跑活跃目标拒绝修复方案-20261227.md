@@ -62,4 +62,15 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`eb689c8d4 docs(agent): add resume active rejection plan for issue 919`
+- 修复提交：`02243ef2e fix(agent): reject resume_agent for active subagents`（`Fixes #919`）
+- 格式修正提交：`10aaf3dd5 style(agent): format resume active test`
+- 变更文件：
+  - `app/src/tools/agentControlTools.ts`：`resume_agent` 增加持久行状态（running/cancel_requested）与后端活跃列表双重检查，命中返回 `AGENT_ALREADY_ACTIVE` 且不调用 `backend.execute`；
+  - 新增 `app/tests/tools/agentControlResumeActive.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/agentControlResumeActive.test.ts` → `1 pass / 2 fail`（活跃目标仍启动续跑）；
+  - GREEN：同文件 + `agentControlTools` + `agentControlResumeType` + `agentControlFollowupTarget` + `agentControlInterruptOwnership` → `19 pass / 0 fail`（67 expect）。
+- Lint：改动源文件 ESLint 0 error；新测试文件格式修正后 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

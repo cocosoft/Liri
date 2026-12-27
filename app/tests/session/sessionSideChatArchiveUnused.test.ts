@@ -56,10 +56,17 @@ describe("POST archive-if-unused handler（Issue #388）", () => {
     metadata: { sideChat: true, seedLength: 3 },
   };
   let events: LiriEvent[] = [];
+  let eventQuery: Record<string, unknown> | undefined;
   const coreAPIStub = {
     ensureSessionsLoaded: async () => {},
     getSession: async () => source,
-    getSessionEvents: async () => ({ events, tailSeq: 10 }),
+    getSessionEvents: async (
+      _sessionId: string,
+      query?: Record<string, unknown>
+    ) => {
+      eventQuery = query;
+      return { events, tailSeq: 10 };
+    },
     updateSessionMeta: async (
       sessionId: string,
       meta: Record<string, unknown>
@@ -73,6 +80,7 @@ describe("POST archive-if-unused handler（Issue #388）", () => {
   afterAll(() => spy.mockRestore());
   beforeEach(() => {
     calls.length = 0;
+    eventQuery = undefined;
     source = { id: "s-side", metadata: { sideChat: true, seedLength: 3 } };
     events = [ev(1, "turn/start", { turn: 1 })];
   });
@@ -135,5 +143,43 @@ describe("POST archive-if-unused handler（Issue #388）", () => {
     await h.run();
     expect(h.getStatus()).toBe(400);
     expect(calls).toHaveLength(0);
+  });
+
+  test("长种子：按 fromSeq=seedLength+1 读取分支后事件，避免使用事件落在窗口外误归档", async () => {
+    source = {
+      id: "s-side",
+      metadata: { sideChat: true, seedLength: 10050 },
+    };
+    // 模拟事件窗口：仅当传入 fromSeq 才返回分支后的使用事件
+    const originalGetSessionEvents = coreAPIStub.getSessionEvents;
+    let seenQuery: Record<string, unknown> | undefined;
+    coreAPIStub.getSessionEvents = async (sessionId, query) => {
+      seenQuery = query;
+      if (query?.["fromSeq"] === 10051) {
+        return {
+          events: [
+            ev(10051, "user/message", {
+              content: "side used",
+              messageId: "u-side",
+            }),
+          ],
+          tailSeq: 10051,
+        };
+      }
+      return { events: [], tailSeq: 10051 };
+    };
+    try {
+      const h = harness();
+      await h.run();
+      expect(h.getStatus()).toBe(200);
+      expect(seenQuery).toMatchObject({ fromSeq: 10051 });
+      expect(JSON.parse(h.getPayload())).toMatchObject({
+        archived: false,
+        reason: "used",
+      });
+      expect(calls).toHaveLength(0);
+    } finally {
+      coreAPIStub.getSessionEvents = originalGetSessionEvents;
+    }
   });
 });

@@ -364,8 +364,14 @@ export class CronRunLog {
     status?: CronRunStatus;
   }): Promise<CronRunLogPage> {
     const db = this.ensureDb();
-    const limit = Math.max(1, Math.min(500, opts.limit ?? 50));
-    const offset = Math.max(0, opts.offset ?? 0);
+    const limit =
+      opts.limit !== undefined && Number.isFinite(opts.limit)
+        ? Math.max(1, Math.min(500, Math.trunc(opts.limit)))
+        : 50;
+    const offset =
+      opts.offset !== undefined && Number.isFinite(opts.offset)
+        ? Math.max(0, Math.trunc(opts.offset))
+        : 0;
 
     const conditions: string[] = [];
     const params: unknown[] = [];

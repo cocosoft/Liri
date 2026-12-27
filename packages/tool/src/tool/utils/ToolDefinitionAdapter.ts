@@ -63,13 +63,25 @@ function buildToolExecutionContext(
   };
 }
 
+function serializeToolOutput(output: unknown): string | undefined {
+  if (output === undefined) return undefined;
+  if (typeof output === 'string') return output;
+  try {
+    const json = JSON.stringify(output);
+    return typeof json === 'string' ? json : String(output);
+  } catch {
+    return String(output);
+  }
+}
+
 function mapExecutionResult(
   result: ToolExecutionResult,
   executionTime: number
 ): ToolResult {
   return {
     success: result.success,
-    output: result.output !== undefined ? String(result.output) : undefined,
+    data: result.output,
+    output: serializeToolOutput(result.output),
     error: result.error,
     executionTime,
     status: result.success

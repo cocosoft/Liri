@@ -51,6 +51,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import {
   getMemoryManager,
+  getMemoryWriteLockMetrics,
   MemoryType,
   RULE_MEMORY_TYPE,
 } from '@openliri/infra/memory';
@@ -419,7 +420,8 @@ export function formatMemoryStatsText(
   },
   observability?: unknown,
   alerts?: unknown,
-  relationGraph?: unknown
+  relationGraph?: unknown,
+  writeLock?: unknown
 ): string {
   return JSON.stringify(
     {
@@ -429,6 +431,7 @@ export function formatMemoryStatsText(
         ...(observability !== undefined ? { observability } : {}),
         ...(alerts !== undefined ? { alerts } : {}),
         ...(relationGraph !== undefined ? { relationGraph } : {}),
+        ...(writeLock !== undefined ? { writeLock } : {}),
       },
     },
     null,
@@ -855,6 +858,7 @@ export async function startMemoryMCPServer(): Promise<void> {
             const observability = obsManager.getMemoryObservability?.();
             const alerts = obsManager.getMemoryObservabilityAlerts?.();
             const relationGraph = obsManager.getMemoryRelationGraphStats?.();
+            const writeLock = getMemoryWriteLockMetrics();
             return {
               content: [
                 {
@@ -863,7 +867,8 @@ export async function startMemoryMCPServer(): Promise<void> {
                     stats,
                     observability,
                     alerts,
-                    relationGraph
+                    relationGraph,
+                    writeLock
                   ),
                 },
               ],

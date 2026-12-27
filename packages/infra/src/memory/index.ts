@@ -60,10 +60,13 @@ export {
 export {
   acquireMemoryWriteLock,
   withMemoryWriteLock,
+  getMemoryWriteLockMetrics,
+  resetMemoryWriteLockMetrics,
 } from './utils/MemoryWriteLock';
 export type {
   MemoryWriteLockHandle,
   MemoryWriteLockOptions,
+  MemoryWriteLockMetrics,
 } from './utils/MemoryWriteLock';
 export { MemorySyncService, getMemorySyncService } from './MemorySyncService';
 export type { SyncStatus, SyncRecord, SyncConfig } from './MemorySyncService';

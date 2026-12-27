@@ -400,6 +400,8 @@ export async function handleGetStats(
     const observability = obsManager.getMemoryObservability?.();
     const alerts = obsManager.getMemoryObservabilityAlerts?.();
     const relationGraph = obsManager.getMemoryRelationGraphStats?.();
+    const { getMemoryWriteLockMetrics } = await import('@openliri/infra/memory');
+    const writeLock = getMemoryWriteLockMetrics();
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
@@ -422,6 +424,7 @@ export async function handleGetStats(
           ...(observability ? { observability } : {}),
           ...(alerts !== undefined ? { alerts } : {}),
           ...(relationGraph !== undefined ? { relationGraph } : {}),
+          writeLock,
         },
       })
     );

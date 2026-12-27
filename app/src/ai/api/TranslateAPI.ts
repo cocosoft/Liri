@@ -216,18 +216,25 @@ export async function handleTranslateDelete(
   _match: RegExpMatchArray | null
 ): Promise<void> {
   try {
-    const body = (await parseBody(req)) as { ids?: string[] };
-    if (!body.ids || !Array.isArray(body.ids) || body.ids.length === 0) {
-      sendError(res, 'ids 不能为空', 400);
+    const body = (await parseBody(req)) as { ids?: unknown };
+    if (
+      !Array.isArray(body.ids) ||
+      body.ids.length === 0 ||
+      !body.ids.every(
+        (id): id is string => typeof id === 'string' && id.trim().length > 0
+      )
+    ) {
+      sendError(res, 'ids 必须为非空字符串数组', 400);
       return;
     }
+    const ids = body.ids.map((id) => id.trim());
 
     const { TranslateHistoryStore } =
       await import('../translation/TranslateHistoryStore.js');
     const store = TranslateHistoryStore.getInstance();
     await store.initialize();
 
-    const deleted = await store.deleteByIds(body.ids);
+    const deleted = await store.deleteByIds(ids);
     sendJson(res, { data: { deleted } });
   } catch (err) {
     await handleError(err, { module: 'ai:translation', action: 'delete' });

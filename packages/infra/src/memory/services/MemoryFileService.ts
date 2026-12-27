@@ -259,21 +259,27 @@ export async function listMemoryFiles(memoryDir: string): Promise<
         const filePath = join(memoryDir, dirent.name);
         const content = await fs.readFile(filePath, { encoding: 'utf-8' });
 
-        // Parse frontmatter
-        const frontmatterMatch = content.match(/^---\n([\s\S]*?)\n---\n/);
+        // Parse frontmatter（GitHub #708：兼容 Windows CRLF）
+        const frontmatterMatch = content.match(
+          /^---\r?\n([\s\S]*?)\r?\n---\r?\n/
+        );
         if (frontmatterMatch) {
           const frontmatter = frontmatterMatch[1];
           const typeMatch = frontmatter.match(/type:\s*["']?(\w+)["']?/);
-          const titleMatch = frontmatter.match(/name:\s*["']?([^"']+)["']?/);
+          const titleMatch = frontmatter.match(
+            /name:\s*["']?([^\r\n"']+)["']?/
+          );
           const descriptionMatch = frontmatter.match(
-            /description:\s*["']?([^"']+)["']?/
+            /description:\s*["']?([^\r\n"']+)["']?/
           );
 
           files.push({
             filename: dirent.name,
-            type: typeMatch ? typeMatch[1] : 'unknown',
-            title: titleMatch ? titleMatch[1] : dirent.name.replace('.md', ''),
-            description: descriptionMatch ? descriptionMatch[1] : '',
+            type: typeMatch ? typeMatch[1].trim() : 'unknown',
+            title: titleMatch
+              ? titleMatch[1].trim()
+              : dirent.name.replace('.md', ''),
+            description: descriptionMatch ? descriptionMatch[1].trim() : '',
           });
         }
       }

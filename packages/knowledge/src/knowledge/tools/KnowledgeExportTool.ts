@@ -128,8 +128,11 @@ export class KnowledgeExportTool implements Tool {
           : String(rawFormat)
     ).toLowerCase();
     const rawTargetDir =
-      (input.targetDir as string) ||
-      join(resolvePyappHome(), 'exports', 'knowledge');
+      typeof input.targetDir === 'string'
+        ? input.targetDir
+        : input.targetDir == null
+          ? join(resolvePyappHome(), 'exports', 'knowledge')
+          : String(input.targetDir);
     const targetDir = resolve(rawTargetDir);
 
     if (format !== 'markdown' && format !== 'json') {

@@ -10,7 +10,6 @@
  */
 import { readdir, readFile, stat } from 'fs/promises';
 import { dirname, join, relative } from 'path';
-import { existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import type { AIService } from '@openliri/infra/utils/aiContract';
 import { resolveKnowledgeDir } from '@openliri/infra/environment';
@@ -73,6 +72,15 @@ function extractWikiLinks(content: string): string[] {
     if (link) links.push(link);
   }
   return links;
+}
+
+/** 目标路径存在且为普通文件 */
+async function isExistingFile(targetPath: string): Promise<boolean> {
+  try {
+    return (await stat(targetPath)).isFile();
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -277,7 +285,11 @@ export class KnowledgeLinter {
           const rootTarget = join(this.knowledgeRoot, linkFile);
           const relTarget = join(dirname(filePath), linkFile);
 
-          if (!existsSync(rootTarget) && !existsSync(relTarget)) {
+          const [rootIsFile, relIsFile] = await Promise.all([
+            isExistingFile(rootTarget),
+            isExistingFile(relTarget),
+          ]);
+          if (!rootIsFile && !relIsFile) {
             issues.push({
               category: 'broken_link',
               severity: 'error',

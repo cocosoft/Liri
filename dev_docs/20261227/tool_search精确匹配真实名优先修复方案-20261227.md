@@ -2,7 +2,7 @@
 
 - Issue: [#789](https://github.com/cocosoft/Liri/issues/789) `[bug][tools] tool_search 关键词精确匹配未遵循真实名优先，别名持有者在先时选错工具`
 - 日期：2026-12-27
-- 状态：**实施中**
+- 状态：**已完成**（#789 已关闭）
 - 关联文件：
   - `app/src/tools/ToolSearchTool/ToolSearchTool.ts`
   - `app/tests/tools/toolSearchCoverage.test.ts`
@@ -65,4 +65,10 @@ const exactMatch =
 
 ## 7. 实施结果
 
-（完成后回填）
+- 修复提交：`27f2a2d16 fix(tools): prefer exact real tool names over aliases in tool_search keywords (fixes #789)`
+- 变更文件：
+  - `app/src/tools/ToolSearchTool/ToolSearchTool.ts`：快速精确匹配拆为「真名 / wire 名优先」+「别名 fallback」两阶段；
+  - `app/tests/tools/toolSearchCoverage.test.ts`：新增别名持有者在前仍返回真实工具的回归用例。
+- 测试（TDD 先 RED 后 GREEN）：`toolSearchCoverage` + 可见性报表/覆写 → **70 pass / 0 fail**（1730 expect）；RED 阶段返回 `alias_holder`。
+- Lint：改动文件 ESLint 通过（0 error / 0 warning）；类型检查 `app` 本组文件无错误。
+- 关闭 issue：#789。

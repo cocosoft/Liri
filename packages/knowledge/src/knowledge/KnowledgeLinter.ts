@@ -62,9 +62,13 @@ function getKnowledgeRoot(): string {
  */
 function extractWikiLinks(content: string): string[] {
   const links: string[] = [];
+  const withoutCode = content
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/~~~[\s\S]*?~~~/g, '')
+    .replace(/`[^`\n]*`/g, '');
   const regex = /\[\[([^\]]+)\]\]/g;
   let match: RegExpExecArray | null;
-  while ((match = regex.exec(content)) !== null) {
+  while ((match = regex.exec(withoutCode)) !== null) {
     const link = match[1].split('|')[0].split('#')[0].trim();
     if (link) links.push(link);
   }

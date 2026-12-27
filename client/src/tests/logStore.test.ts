@@ -110,6 +110,30 @@ describe("logStore 前端日志存储", () => {
     expect(store.getSnapshot()).toBe(snapshot);
   });
 
+  it("query 支持按时间戳范围过滤（闭区间）", async () => {
+    const store = await loadStore();
+    vi.setSystemTime(new Date("2026-12-27T10:00:00.000Z"));
+    store.add("info", "test:range", "early");
+    vi.setSystemTime(new Date("2026-12-27T11:00:00.000Z"));
+    store.add("info", "test:range", "mid");
+    vi.setSystemTime(new Date("2026-12-27T12:00:00.000Z"));
+    store.add("info", "test:range", "late");
+
+    const midOnly = store.query({
+      startTime: Date.parse("2026-12-27T10:30:00.000Z"),
+      endTime: Date.parse("2026-12-27T11:30:00.000Z"),
+    });
+    expect(midOnly.total).toBe(1);
+    expect(midOnly.logs[0]?.message).toBe("mid");
+
+    expect(
+      store.query({ startTime: Date.parse("2026-12-27T11:00:00.000Z") }).total,
+    ).toBe(2);
+    expect(
+      store.query({ endTime: Date.parse("2026-12-27T10:00:00.000Z") }).total,
+    ).toBe(1);
+  });
+
   it("localStorage 写入失败时暴露 persistError", async () => {
     const store = await loadStore();
     const spy = vi

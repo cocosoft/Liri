@@ -73,7 +73,7 @@ describe("FrontendLogsTab 前端日志导出", () => {
       const { unmount } = render(
         <MemoryRouter
           initialEntries={[
-            "/logs?frontendLevel=warn&frontendModule=api&frontendQuery=hello",
+            "/logs?frontendLevel=warn&frontendModule=api&frontendQuery=hello&frontendStart=2000-01-01T00:00&frontendEnd=2100-01-01T00:00",
           ]}
         >
           <FrontendLogsTab isDark={false} />
@@ -89,6 +89,8 @@ describe("FrontendLogsTab 前端日志导出", () => {
           level: string | null;
           module: string | null;
           search: string | null;
+          startTime: string | null;
+          endTime: string | null;
         };
         total: number;
         logs: Array<{ module: string; level: string; message: string }>;
@@ -98,6 +100,8 @@ describe("FrontendLogsTab 前端日志导出", () => {
         level: "warn",
         module: "api",
         search: "hello",
+        startTime: "2000-01-01T00:00",
+        endTime: "2100-01-01T00:00",
       });
       expect(payload.total).toBe(1);
       expect(payload.logs).toHaveLength(1);
@@ -111,5 +115,34 @@ describe("FrontendLogsTab 前端日志导出", () => {
       URL.revokeObjectURL = originalRevoke;
       HTMLAnchorElement.prototype.click = originalClick;
     }
+  });
+
+  it("按 URL 时间范围过滤并恢复输入值", async () => {
+    const { unmount } = render(
+      <MemoryRouter
+        initialEntries={[
+          "/logs?frontendStart=2000-01-01T00:00&frontendEnd=2100-01-01T00:00",
+        ]}
+      >
+        <FrontendLogsTab isDark={false} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByLabelText("开始时间")).toHaveValue("2000-01-01T00:00");
+    expect(screen.getByLabelText("结束时间")).toHaveValue("2100-01-01T00:00");
+    expect(screen.getByText("共 3 条日志")).toBeInTheDocument();
+    unmount();
+
+    const narrowed = render(
+      <MemoryRouter
+        initialEntries={[
+          "/logs?frontendStart=2099-01-01T00:00&frontendEnd=2099-01-02T00:00",
+        ]}
+      >
+        <FrontendLogsTab isDark={false} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText("共 0 条日志")).toBeInTheDocument();
+    expect(screen.getByText("暂无前端日志")).toBeInTheDocument();
+    narrowed.unmount();
   });
 });

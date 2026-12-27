@@ -29,6 +29,21 @@ import { SessionsTab } from "../components/views/logs/SessionsTab";
 describe("SessionsTab 刷新与导出", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(monitorService.getSessions).mockResolvedValue({
+      sessions: [
+        {
+          sessionId: "sess-1",
+          title: "Alpha Session",
+          totalRequests: 2,
+          totalTokens: 1000,
+          totalCostUsd: 0.5,
+          firstCallAt: "2026-12-26T10:00:00.000Z",
+          lastCallAt: "2026-12-26T10:01:00.000Z",
+          models: ["model-a"],
+        },
+      ],
+      total: 1,
+    });
   });
   afterEach(() => {
     vi.restoreAllMocks();

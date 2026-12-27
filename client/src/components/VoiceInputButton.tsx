@@ -447,6 +447,23 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
           // 正常路径（stopStreamingSTT 已 stop）下重复调用幂等无害。
           pcmCollectorRef.current?.stop();
           pcmCollectorRef.current = null;
+          // 后端自动 final 时用户可能仍按住：主动停止 MediaRecorder/分析并释放音轨
+          const recorder = mediaRecorderRef.current;
+          mediaRecorderRef.current = null;
+          if (recorder && recorder.state !== "inactive") {
+            recorder.onstop = null;
+            recorder.ondataavailable = null;
+            try {
+              recorder.stop();
+            } catch (stopErr) {
+              logger.warn("停止终态 MediaRecorder 异常", stopErr);
+            }
+          }
+          stopAudioAnalysis();
+          cleanupStream();
+          audioChunksRef.current = [];
+          recordingStartRef.current = null;
+          setRecordingSeconds(0);
           useVoiceStore.setState({
             interimText: "",
             finalText: text,

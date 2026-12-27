@@ -68,7 +68,9 @@ export async function pullTeamMemoriesFromSharedDir(params: {
 
   let files: string[];
   try {
-    files = (await fs.readdir(sharedDir)).filter((f) => f.endsWith('.md'));
+    files = (await fs.readdir(sharedDir)).filter(
+      (f) => f.endsWith('.md') && f !== 'MEMORY.md'
+    );
   } catch (err) {
     report.errors.push(
       `共享目录不可读: ${err instanceof Error ? err.message : String(err)}`
@@ -167,7 +169,9 @@ export async function pushTeamMemoriesToSharedDir(params: {
 
   let files: string[];
   try {
-    files = (await fs.readdir(localDir)).filter((f) => f.endsWith('.md'));
+    files = (await fs.readdir(localDir)).filter(
+      (f) => f.endsWith('.md') && f !== 'MEMORY.md'
+    );
   } catch (err) {
     report.errors.push(
       `本地团队目录不可读: ${err instanceof Error ? err.message : String(err)}`

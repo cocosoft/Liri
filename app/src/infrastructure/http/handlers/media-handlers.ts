@@ -116,15 +116,21 @@ async function readMultipartBody(
     req.on('end', () => {
       const raw = Buffer.concat(chunks);
 
-      // 解析 multipart/form-data boundary
+      // 解析 multipart/form-data boundary（支持带引号值与 ; 后附加参数）
       const contentType = req.headers['content-type'] || '';
-      const boundaryMatch = contentType.match(/boundary=(.+)$/);
+      const boundaryMatch = contentType.match(
+        /boundary=(?:"([^"]+)"|([^;]+))/i
+      );
       if (!boundaryMatch) {
         resolve(null);
         return;
       }
 
-      const boundary = boundaryMatch[1].trim();
+      const boundary = (boundaryMatch[1] ?? boundaryMatch[2] ?? '').trim();
+      if (!boundary) {
+        resolve(null);
+        return;
+      }
       const boundaryBuffer = Buffer.from(`--${boundary}`);
 
       // 查找文件部分
@@ -138,9 +144,13 @@ async function readMultipartBody(
         const bodyEnd = nextBoundary !== -1 ? nextBoundary - 2 : raw.length - 2;
 
         if (headerSection.includes('filename=')) {
-          // 提取文件名
-          const filenameMatch = headerSection.match(/filename="([^"]+)"/);
-          const fileName = filenameMatch ? filenameMatch[1] : 'unknown';
+          // 提取文件名（兼容 filename="x" 与非引号 filename=x）
+          const filenameMatch = headerSection.match(
+            /filename="([^"]*)"|filename=([^;\r\n]+)/i
+          );
+          const fileName =
+            (filenameMatch?.[1] ?? filenameMatch?.[2] ?? '').trim() ||
+            'unknown';
 
           const fileData = raw.slice(headerEnd + 4, bodyEnd);
           resolve({ fileName, data: fileData });
@@ -206,7 +216,10 @@ function buildSegments(
   }
 
   // 无 segments 时按句子切分，均匀分配时间
-  const sentences = text.split(/(?<=[。！？.!?\n])/).filter((s) => s.trim());
+  // 中文标点/换行直接切分；ASCII 句末标点仅在后接空白或结尾时切分（避免拆开 3.14 等小数）
+  const sentences = text
+    .split(/(?<=[。！？\n])|(?<=[.!?])(?=\s|$)/)
+    .filter((s) => s.trim());
   if (sentences.length === 0) return [];
 
   const totalDuration = Math.max(duration, sentences.length * 2);

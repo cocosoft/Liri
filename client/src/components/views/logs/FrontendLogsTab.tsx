@@ -14,6 +14,12 @@ import { useToastStore } from "../../../stores/toastStore";
 import { useCopyFeedback } from "../../../hooks/useCopyFeedback";
 
 const FRONTEND_LOGS_LIMIT = 50;
+const VALID_FRONTEND_LEVELS: FrontendLogEntry["level"][] = [
+  "debug",
+  "info",
+  "warn",
+  "error",
+];
 
 export function FrontendLogsTab({ isDark }: { isDark: boolean }) {
   const { t } = useTranslation();
@@ -35,7 +41,12 @@ export function FrontendLogsTab({ isDark }: { isDark: boolean }) {
     [setSearchParams],
   );
 
-  const frontendLevelFilter = searchParams.get("frontendLevel") || "all";
+  const frontendLevelParam = searchParams.get("frontendLevel");
+  const frontendLevelFilter = VALID_FRONTEND_LEVELS.includes(
+    frontendLevelParam as FrontendLogEntry["level"],
+  )
+    ? (frontendLevelParam as FrontendLogEntry["level"])
+    : "all";
   const frontendModuleFilter = searchParams.get("frontendModule") || "";
   const frontendSearchQuery = searchParams.get("frontendQuery") || "";
   const frontendStartFilter = searchParams.get("frontendStart") || "";

@@ -329,14 +329,32 @@ export class SecurityPermissionView {
   ): boolean {
     // 判定前先确保主模块 deny 规则已同步（惰性、幂等；见 `ensureRulesSynced()`）
     this.ensureRulesSynced();
-    // 查找匹配的规�?
+    // 查找匹配的规则（condition 抛异常按 fail-closed 拒绝）
+    let conditionError = false;
     const matchingRules = Array.from(this.rules.values()).filter((rule) => {
       if (rule.type !== type) return false;
       if (rule.name !== '*' && rule.name !== name) return false;
       if (rule.expiresAt && rule.expiresAt < new Date()) return false;
-      if (rule.condition && !rule.condition(context)) return false;
+      if (rule.condition) {
+        try {
+          if (!rule.condition(context)) return false;
+        } catch (error) {
+          conditionError = true;
+          logger.warn('权限规则条件执行异常（fail-closed）', {
+            ruleId: rule.id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          return false;
+        }
+      }
       return true;
     });
+    if (conditionError) {
+      logger.warn(
+        `Permission check for ${type}:${name} - denied (condition error, fail-closed)`
+      );
+      return false;
+    }
 
     // 按ID排序，确保规则的一致�?
     matchingRules.sort((a, b) => a.id.localeCompare(b.id));

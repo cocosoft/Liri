@@ -13,6 +13,7 @@ import {
   readFileSync,
   readdirSync,
   renameSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'fs';
@@ -319,6 +320,7 @@ export class NotebookManager {
       return undefined;
     }
     try {
+      const fileStat = statSync(existing.path);
       const data = readFileSync(existing.path, 'utf8');
       const notebookData = JSON.parse(data);
       const isJupyter = JupyterNotebookConverter.isJupyterFormat(notebookData);
@@ -327,6 +329,8 @@ export class NotebookManager {
         : NotebookImpl.fromJSON(notebookData);
       notebook.id = existing.id;
       notebook.path = existing.path;
+      notebook.createdAt = existing.createdAt;
+      notebook.updatedAt = fileStat.mtime;
       this.notebooks.set(id, notebook);
       return notebook;
     } catch (error) {

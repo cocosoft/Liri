@@ -573,6 +573,10 @@ export class PluginHost {
     await this.ensureInitialized();
     await this.ensurePluginsLoaded();
 
+    if (!this.loader.getPlugin(pluginId)) {
+      await this.loader.refreshDiscovery();
+    }
+
     const result = await this.loader.loadPlugin(pluginId);
 
     if (result.success && result.plugin) {
@@ -755,6 +759,7 @@ export class PluginHost {
    * 将 LoadedPlugin 转换为轻量级 PluginInfo 用于 UI 展示
    */
   getPluginInfoList(): PluginInfo[] {
+    if (this._loader) this._loader.pruneMissingPlugins();
     const plugins = this.getAllPlugins();
     return plugins.map((p) => ({
       id: p.id,

@@ -288,10 +288,14 @@ export class PluginMarketplace {
         case 'rating':
           cmp = a.rating - b.rating;
           break;
-        case 'updated':
-          cmp =
-            new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
+        case 'updated': {
+          const ts = (value: string): number => {
+            const parsed = new Date(value).getTime();
+            return Number.isFinite(parsed) ? parsed : 0;
+          };
+          cmp = ts(a.updatedAt) - ts(b.updatedAt);
           break;
+        }
         case 'name':
           cmp = a.name.localeCompare(b.name);
           break;

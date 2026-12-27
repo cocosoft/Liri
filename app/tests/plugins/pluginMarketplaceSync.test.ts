@@ -184,6 +184,38 @@ describe('PluginMarketplace.searchSynced（#151）', () => {
     expect(outOfRange.plugins).toHaveLength(3);
   });
 
+  test('updated 排序对非法日期安全', () => {
+    const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
+    const base = {
+      description: 'demo',
+      version: '1.0.0',
+      author: 'tester',
+      tags: [],
+      downloads: 0,
+      rating: 0,
+    };
+    marketplace.registerPlugin({
+      ...base,
+      id: 'invalid-date',
+      name: 'Invalid Date',
+      updatedAt: 'not-a-date',
+    });
+    marketplace.registerPlugin({
+      ...base,
+      id: 'valid-date',
+      name: 'Valid Date',
+      updatedAt: '2026-01-01T00:00:00Z',
+    });
+    const result = marketplace.search({
+      sortBy: 'updated',
+      sortOrder: 'desc',
+    });
+    expect(result.plugins.map((p) => p.id)).toEqual([
+      'valid-date',
+      'invalid-date',
+    ]);
+  });
+
   test('再次同步后移除远端已下架插件', async () => {
     let catalog: unknown[] = [
       ...CATALOG,

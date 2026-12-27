@@ -71,6 +71,13 @@ const ADMIN_READ_PATHS = [
  */
 const ADMIN_WRITE_PREFIXES = [
   '/v1/apikeys',
+  // 2026-12-27（issue #323）：全局权限/沙箱策略与数据/项目目录配置写接口需 admin，
+  // 避免普通登录用户修改全局安全策略或数据定位。
+  '/v1/config/permission',
+  '/v1/config/sandbox',
+  '/v1/sandbox/config',
+  '/v1/settings/data-directory',
+  '/v1/settings/projects-directory',
   '/v1/mcp/servers',
   // 2026-12-27（issue #249）：MCP 工具全局启停（PATCH /v1/mcp/tools/:tool/toggle）。
   '/v1/mcp/tools',

@@ -127,10 +127,12 @@ export class AudioLevelMeter {
    * @returns 归一化电平值（0-1）
    */
   static rmsFromBuffer(buffer: Buffer): number {
+    const sampleCount = Math.floor(buffer.byteLength / 2);
+    if (sampleCount <= 0) return 0;
     const samples = new Int16Array(
       buffer.buffer,
       buffer.byteOffset,
-      buffer.byteLength / 2
+      sampleCount
     );
 
     let sumSq = 0;
@@ -139,7 +141,7 @@ export class AudioLevelMeter {
       sumSq += normalized * normalized;
     }
 
-    const rms = Math.sqrt(sumSq / samples.length);
+    const rms = Math.sqrt(sumSq / sampleCount);
     return rms;
   }
 

@@ -154,4 +154,41 @@ describe('ToolOrchestration 超时与中止资源清理', () => {
       removeSpy.mockRestore();
     }
   });
+
+  it('未注册工具调用返回 Tool not found 而不是被丢弃', async () => {
+    const orchestration = new ToolOrchestration({ timeout: 1000 });
+
+    const results = await orchestration.execute(
+      [callOf('not_registered')],
+      new Map(),
+      {} as ToolContext
+    );
+
+    expect(results).toHaveLength(1);
+    expect(results[0].success).toBe(false);
+    expect(String(results[0].error ?? results[0].content)).toContain(
+      'Tool not found: not_registered'
+    );
+  });
+
+  it('已知工具与未注册工具混合时结果数量与顺序保持一致', async () => {
+    const orchestration = new ToolOrchestration({ timeout: 1000 });
+    const known = makeTool('known', async () => ({
+      content: 'known-ok',
+      success: true,
+    }));
+
+    const results = await orchestration.execute(
+      [callOf('known'), callOf('missing')],
+      new Map([[known.name, known]]),
+      {} as ToolContext
+    );
+
+    expect(results).toHaveLength(2);
+    expect(results[0].data).toBe('known-ok');
+    expect(results[1].success).toBe(false);
+    expect(String(results[1].error ?? results[1].content)).toContain(
+      'Tool not found: missing'
+    );
+  });
 });

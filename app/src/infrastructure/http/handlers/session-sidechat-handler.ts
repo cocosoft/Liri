@@ -10,7 +10,7 @@ import {
 } from './session-handlers-utils';
 import { sendApiError } from './handler-utils';
 import { sendJsonPayload } from './jsonResponse';
-import { updateWorkspaceSessionLedger } from './workspaceSessionLedger';
+import { updateWorkspaceSessionLedger } from './session-handlers-utils';
 import {
   canUseSessionAsSideChatSource,
   isSideChatUnused,

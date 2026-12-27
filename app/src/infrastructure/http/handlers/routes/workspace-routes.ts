@@ -28,7 +28,7 @@
 
 import type http from 'http';
 import type { HandlerCtx } from '../handler-utils';
-import { markLegacyWorkspacesDeprecation } from './legacyWorkspaceDeprecation';
+import { markLegacyWorkspacesDeprecation } from './workspace-item-routes';
 import {
   handleAddFileChange,
   handleCreateChangeSet,

@@ -61,7 +61,7 @@ import {
 import { paginateSessions } from './sessionPagination';
 import { truncateMessagesPayloadForTransport } from './sessionMessageBlockTransport';
 import { sendJsonPayload } from './jsonResponse';
-import { updateWorkspaceSessionLedger } from './workspaceSessionLedger';
+import { updateWorkspaceSessionLedger } from './session-handlers-utils';
 import {
   clearSessionProjectionCache,
   getSessionProjectionPersistentCache,

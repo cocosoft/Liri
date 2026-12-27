@@ -2,7 +2,7 @@
  * Phase 0.6：旧 /v1/workspaces/* 路由标记废弃（迁移期兼容，后继 /v1/projects）。
  */
 import { describe, expect, it } from 'bun:test';
-import { markLegacyWorkspacesDeprecation } from '../../src/infrastructure/http/handlers/routes/legacyWorkspaceDeprecation';
+import { markLegacyWorkspacesDeprecation } from '../../src/infrastructure/http/handlers/routes/workspace-item-routes';
 
 function fakeRes() {
   const headers = new Map<string, string>();

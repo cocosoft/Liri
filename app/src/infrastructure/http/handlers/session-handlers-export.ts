@@ -8,7 +8,7 @@ import type { HandlerCtx } from './handler-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { handleError } from '@openliri/infra/error';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
-import { updateWorkspaceSessionLedger } from './workspaceSessionLedger';
+import { updateWorkspaceSessionLedger } from './session-handlers-utils';
 import {
   tryParseJson,
   sendBadRequest,

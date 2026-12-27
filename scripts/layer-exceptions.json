@@ -69,6 +69,46 @@
       "plan": "同步最新 main 后 pre-existing 超限；由 runtime 域拆分后移除本例外",
       "expiresAt": "2026-12-31",
       "owner": "@arch-lead"
+    },
+    {
+      "id": "FSZ-016",
+      "ruleId": "R04-001",
+      "file": "client/src/services/sessionService.ts",
+      "lines": 2303,
+      "targetLines": 2000,
+      "plan": "合并最新 main 后客户端会话服务新增逻辑超限；后续由 client session 域拆分后移除本例外",
+      "expiresAt": "2027-01-31",
+      "owner": "@arch-lead"
+    },
+    {
+      "id": "FSZ-017",
+      "ruleId": "R04-001",
+      "file": "client/src/i18n/locales/zh/workspace.ts",
+      "lines": 2051,
+      "targetLines": 2000,
+      "plan": "合并最新 main 后工作区中文本地化文案超限；后续拆分 locale 分片后移除本例外",
+      "expiresAt": "2027-01-31",
+      "owner": "@arch-lead"
+    },
+    {
+      "id": "FSZ-018",
+      "ruleId": "R04-001",
+      "file": "client/src/components/ChatArea/ChatMessage.tsx",
+      "lines": 2045,
+      "targetLines": 2000,
+      "plan": "合并最新 main 后聊天消息组件超限；后续拆分渲染子块后移除本例外",
+      "expiresAt": "2027-01-31",
+      "owner": "@arch-lead"
+    },
+    {
+      "id": "FSZ-019",
+      "ruleId": "R04-001",
+      "file": "client/src/components/ChatArea/SessionHistorySidebar.tsx",
+      "lines": 2004,
+      "targetLines": 2000,
+      "plan": "合并最新 main 后会话历史侧栏超限；后续拆分菜单/列表辅助后移除本例外",
+      "expiresAt": "2027-01-31",
+      "owner": "@arch-lead"
     }
   ],
   "barrelExceptions": [],

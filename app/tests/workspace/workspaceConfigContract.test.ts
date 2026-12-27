@@ -14,7 +14,7 @@ import {
   WORKSPACE_CONFIG_SUBDIRS,
   readWorkspaceJsonConfig,
   workspaceConfigPath,
-} from '../../src/workspace/WorkspaceConfigContract';
+} from '../../src/workspace/LiriConfigManager';
 import { WORKSPACE_CONFIG_DIR_NAME } from '@openliri/infra/environment';
 
 const roots: string[] = [];

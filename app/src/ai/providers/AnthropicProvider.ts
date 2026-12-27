@@ -40,7 +40,10 @@ import {
   hasProviderVisibleImages,
   stripMultimodalImagesForRetry,
 } from '../toolResultImages';
-import { isImageInputRejection, isImageRejectionError } from './imageRejection';
+import {
+  isImageInputRejection,
+  isImageRejectionError,
+} from './providerCircuitBreaker';
 
 const logger = getLogger('ai:anthropic');
 

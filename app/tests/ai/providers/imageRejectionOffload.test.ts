@@ -19,7 +19,7 @@ import {
   hasProviderVisibleImages,
   stripMultimodalImagesForRetry,
 } from '../../../src/ai/toolResultImages.js';
-import { isImageInputRejection } from '../../../src/ai/providers/imageRejection.js';
+import { isImageInputRejection } from '../../../src/ai/providers/providerCircuitBreaker.js';
 import type { ChatMessage } from '../../../src/ai/models/types.js';
 
 const TINY_PNG = Buffer.from(

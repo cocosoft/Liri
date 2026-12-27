@@ -76,14 +76,9 @@ import {
   readSessionEventsForKernelImpl,
   deleteForkSessionImpl,
   type KernelProjectionHost,
+  type KernelSessionRecoveryReport,
 } from './kernelProjectionOps';
-export interface KernelSessionRecoveryReport {
-  enabled: boolean;
-  scanned: number;
-  recovered: number;
-  failures: number;
-}
-
+export type { KernelSessionRecoveryReport } from './kernelProjectionOps';
 export interface KernelRuntimeProviderOptions {
   /** 默认 resolveScopedDataDir()（测试可注入） */
   dataDir?: string;

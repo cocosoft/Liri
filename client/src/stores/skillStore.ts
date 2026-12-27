@@ -425,6 +425,11 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
   },
 
   installMarketSkill: async (skillId) => {
+    if (get().operatingId) {
+      const message = "已有技能操作进行中";
+      set({ error: message });
+      throw new Error(message);
+    }
     set({ operatingId: skillId, error: null });
     try {
       await skillService.installMarket(skillId);
@@ -438,6 +443,11 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
   },
 
   uninstallMarketSkill: async (skillId) => {
+    if (get().operatingId) {
+      const message = "已有技能操作进行中";
+      set({ error: message });
+      throw new Error(message);
+    }
     set({ operatingId: skillId, error: null });
     try {
       await skillService.uninstallMarket(skillId);
@@ -501,6 +511,11 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
   },
 
   toggleMarketSkill: async (skillId, enabled) => {
+    if (get().operatingId) {
+      const message = "已有技能操作进行中";
+      set({ error: message });
+      throw new Error(message);
+    }
     set({ operatingId: skillId, error: null });
     try {
       await skillService.toggleMarketEnabled(skillId, enabled);

@@ -33,6 +33,9 @@ const skillServiceMock = vi.hoisted(() => ({
   addSource: vi.fn(),
   removeSource: vi.fn(),
   getMarketInstalled: vi.fn(),
+  installMarket: vi.fn(),
+  uninstallMarket: vi.fn(),
+  toggleMarketEnabled: vi.fn(),
   updateMarket: vi.fn(),
   searchMarket: vi.fn(),
 }));
@@ -1179,6 +1182,31 @@ describe("技能市场自定义源失败反馈", () => {
       useSkillStore.getState().searchResults.map((r) => r.skill.id),
     ).toEqual(["new"]);
     expect(useSkillStore.getState().isLoading).toBe(false);
+  });
+
+  it("安装/卸载/启停操作中拒绝并发调用", async () => {
+    let resolveInstall!: (value: unknown) => void;
+    const pending = new Promise((resolve) => {
+      resolveInstall = resolve;
+    });
+    skillServiceMock.getMarketInstalled.mockResolvedValue([]);
+    skillServiceMock.installMarket.mockImplementationOnce(() => pending);
+    const first = useSkillStore.getState().installMarketSkill("s1");
+    expect(useSkillStore.getState().operatingId).toBe("s1");
+    await expect(
+      useSkillStore.getState().installMarketSkill("s2"),
+    ).rejects.toThrow("操作进行中");
+    await expect(
+      useSkillStore.getState().uninstallMarketSkill("s1"),
+    ).rejects.toThrow("操作进行中");
+    await expect(
+      useSkillStore.getState().toggleMarketSkill("s1", true),
+    ).rejects.toThrow("操作进行中");
+    expect(skillServiceMock.installMarket).toHaveBeenCalledTimes(1);
+
+    resolveInstall({});
+    await first;
+    expect(useSkillStore.getState().operatingId).toBeNull();
   });
 
   it("自定义源添加/删除成功后清理旧错误", async () => {

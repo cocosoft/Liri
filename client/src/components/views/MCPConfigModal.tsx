@@ -190,14 +190,16 @@ function MCPConfigModal({
           <div className="flex items-center gap-2">
             <button
               onClick={handleImport}
-              className={`text-xs hover:underline ${isDark ? "text-gray-400 hover:text-gray-200" : "text-gray-500 hover:text-gray-700"}`}
+              disabled={saving}
+              className={`text-xs hover:underline disabled:opacity-50 ${isDark ? "text-gray-400 hover:text-gray-200" : "text-gray-500 hover:text-gray-700"}`}
               title={t("mcp.importJsonHint")}
             >
               {t("common.import")}
             </button>
             <button
               onClick={handleExport}
-              className={`text-xs hover:underline ${isDark ? "text-gray-400 hover:text-gray-200" : "text-gray-500 hover:text-gray-700"}`}
+              disabled={saving}
+              className={`text-xs hover:underline disabled:opacity-50 ${isDark ? "text-gray-400 hover:text-gray-200" : "text-gray-500 hover:text-gray-700"}`}
               title={t("mcp.exportJsonHint")}
             >
               {t("common.export")}
@@ -225,7 +227,10 @@ function MCPConfigModal({
         </div>
 
         {/* 表单内容 */}
-        <div className="px-5 py-4 space-y-4 overflow-y-auto flex-1">
+        <fieldset
+          disabled={saving}
+          className="px-5 py-4 space-y-4 overflow-y-auto flex-1 border-0 min-w-0"
+        >
           {importError && (
             <p className="text-xs text-red-600 dark:text-red-400">
               {importError}
@@ -523,7 +528,7 @@ function MCPConfigModal({
               </div>
             </div>
           )}
-        </div>
+        </fieldset>
 
         {/* 底部按钮 */}
         <div

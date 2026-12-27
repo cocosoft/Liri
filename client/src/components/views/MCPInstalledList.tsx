@@ -351,7 +351,8 @@ function MCPInstalledList() {
               >
                 <button
                   onClick={() => openConfigModal(server)}
-                  className={`px-3 py-1.5 text-xs rounded-lg border transition-colors ${
+                  disabled={operatingId === server.name || batchOperating}
+                  className={`px-3 py-1.5 text-xs rounded-lg border transition-colors disabled:opacity-50 ${
                     isDark
                       ? "border-gray-600 text-gray-300 hover:bg-gray-700"
                       : "border-gray-300 text-gray-600 hover:bg-gray-50"
@@ -373,7 +374,7 @@ function MCPInstalledList() {
                 </button>
                 <button
                   onClick={() => promptUninstall(server.name)}
-                  disabled={operatingId === server.name}
+                  disabled={operatingId === server.name || batchOperating}
                   className="px-3 py-1.5 text-xs rounded-lg bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 transition-colors disabled:opacity-50"
                 >
                   {t("common.uninstall")}

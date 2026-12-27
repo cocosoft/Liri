@@ -43,6 +43,18 @@ describe("MCPConfigModal 保存中锁定（Issue #655）", () => {
     expect(verify?.disabled).toBe(true);
     expect(cancel?.disabled).toBe(true);
     expect(save?.disabled).toBe(true);
+    const nameInput = screen.getByPlaceholderText(
+      "mcp.namePlaceholder",
+    ) as HTMLInputElement;
+    expect(nameInput).toBeDisabled();
+    const importButton = screen
+      .getByText("common.import")
+      .closest("button") as HTMLButtonElement | null;
+    const exportButton = screen
+      .getByText("common.export")
+      .closest("button") as HTMLButtonElement | null;
+    expect(importButton?.disabled).toBe(true);
+    expect(exportButton?.disabled).toBe(true);
 
     fireEvent.keyDown(window, { key: "Escape" });
     const backdrop = props.container.querySelector(

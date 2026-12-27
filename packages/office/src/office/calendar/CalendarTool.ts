@@ -226,23 +226,24 @@ export class CalendarTool {
    */
   async delete(id: string): Promise<void> {
     const filePath = this.resolveEventPath(id);
-    if (fs.existsSync(filePath)) {
-      // 删除前读取事件信息用于发布事件
-      try {
-        const content = fs.readFileSync(filePath, 'utf-8');
-        const oldEvent = this.parseEventFromContent(content, id);
-        if (oldEvent) {
-          getCalendarEventBus().publish(CalendarEvents.EVENT_DELETED, {
-            id: oldEvent.id,
-            summary: oldEvent.summary,
-          });
-        }
-      } catch {
-        /* 读取失败不影响删除 */
-      }
-
-      fs.unlinkSync(filePath);
+    if (!fs.existsSync(filePath)) {
+      throw new CalendarError('NOT_FOUND', `日程 ${id} 不存在`);
     }
+    // 删除前读取事件信息用于发布事件
+    try {
+      const content = fs.readFileSync(filePath, 'utf-8');
+      const oldEvent = this.parseEventFromContent(content, id);
+      if (oldEvent) {
+        getCalendarEventBus().publish(CalendarEvents.EVENT_DELETED, {
+          id: oldEvent.id,
+          summary: oldEvent.summary,
+        });
+      }
+    } catch {
+      /* 读取失败不影响删除 */
+    }
+
+    fs.unlinkSync(filePath);
     logger.info('日程已删除', { id });
   }
 

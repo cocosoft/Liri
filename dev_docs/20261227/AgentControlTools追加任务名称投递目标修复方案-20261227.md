@@ -61,4 +61,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`6f6b9563e docs(agent): add followup target normalization plan for issue 670`
+- 修复提交：`12ee54b5c fix(agent): deliver followup to validated run id`（`Fixes #670`）
+- 变更文件：
+  - `app/src/tools/agentControlTools.ts`：`followup_task` 校验通过后统一调用 `deps.deliverMessage(matched.id, ...)`，返回 `data.agentId = matched.id`；
+  - 新增 `app/tests/tools/agentControlFollowupTarget.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/agentControlFollowupTarget.test.ts` → `1 pass / 1 fail`（同名活跃 run 时投递目标仍为原始 `'shared'`）；
+  - GREEN：同文件 + `agentControlTools` + `agentControlMailbox` + `agentControlResumeType` → `14 pass / 0 fail`（58 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

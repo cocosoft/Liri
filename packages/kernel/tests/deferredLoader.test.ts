@@ -115,4 +115,19 @@ describe('DeferredLoader.isAllLoaded 判定', () => {
       globalThis.setImmediate = originalSetImmediate;
     }
   });
+
+  it('getStates 返回副本，外部修改状态不污染内部调度状态机', async () => {
+    const loader = new DeferredLoader();
+    loader.schedule(['m-state-copy'], async () => {});
+
+    const states = loader.getStates();
+    states[0]!.status = 'loaded';
+    states[0]!.error = new Error('tampered');
+
+    expect(loader.getStates()[0]!.status).toBe('pending');
+    expect(loader.getStates()[0]!.error).toBeUndefined();
+
+    await waitUntil(() => loader.getLoadedCount() === 1);
+    expect(loader.getStates()[0]!.status).toBe('loaded');
+  });
 });

@@ -170,7 +170,7 @@ export class KnowledgeLinter {
         const content = await readFile(filePath, 'utf-8');
         const { frontmatter, body } = parseKnowledgeFrontmatter(content);
 
-        if (!frontmatter.title && !content.startsWith('#')) {
+        if (!frontmatter.title && !/^\s*#\s+\S/m.test(body)) {
           issues.push({
             category: 'structure',
             severity: 'error',

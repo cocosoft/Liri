@@ -81,7 +81,10 @@ function sanitizeBaseName(name: string | undefined | null): string {
     .trim();
   return cleaned || 'default';
 }
-
+function resolveDocBase(docPath: string): string {
+  const idx = docPath.search(/[/\\]/);
+  return idx === -1 ? '根目录' : docPath.slice(0, idx);
+}
 /**
  * KB-DOC（2026-08-27）：docPath 相对路径校验——delete/trash/update/batch 等
  * handler 直接 join(knowledgeRoot, docPath) 可被 ../ 逃逸根目录越权读写。
@@ -204,7 +207,7 @@ export async function handleListKnowledge(
     for (let i = 0; i < docs.length; i++) {
       const doc = docs[i];
       const docPath = doc.relativePath || '';
-      const baseName = docPath.split(/[/\\]/)[0];
+      const baseName = resolveDocBase(docPath);
 
       if (baseFilter && baseName !== baseFilter) continue;
       // KB-L2：docPath 精确过滤
@@ -338,7 +341,7 @@ export async function handleGetKnowledgeDoc(
         updated_at: fileStat.mtimeMs,
         created_at: fileStat.birthtimeMs,
         source: parsed?.source ?? 'manual',
-        base: docPath.split(/[/\\]/)[0],
+        base: resolveDocBase(docPath),
       })
     );
   } catch (err) {

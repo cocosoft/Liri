@@ -400,6 +400,12 @@ export default function NotesPage() {
     return Array.from(folders).sort((a, b) => a.localeCompare(b));
   }, [notes]);
 
+  useEffect(() => {
+    if (folderFilter && !availableFolders.includes(folderFilter)) {
+      setFolderFilter("");
+    }
+  }, [availableFolders, folderFilter]);
+
   const filteredNotes = useMemo<NotebookSearchHit[]>(() => {
     const rawQuery = search.trim();
     let result: NotebookSearchHit[];

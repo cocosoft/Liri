@@ -155,6 +155,7 @@ export class VoiceToolBridge {
         module: 'voice:toolbridge',
         action: 'executeTool',
       });
+      const stillActive = this.activeTools.has(call.id);
       clearTimeout(timeoutId);
       this.activeTools.delete(call.id);
       const msg = err instanceof Error ? err.message : String(err);
@@ -163,7 +164,10 @@ export class VoiceToolBridge {
         toolName: call.name,
         error: msg,
       });
-      this.onToolResult(call.id, JSON.stringify({ error: msg }));
+      // 已被超时清理的调用不再重复回调结果（超时分支已回调过）
+      if (stillActive) {
+        this.onToolResult(call.id, JSON.stringify({ error: msg }));
+      }
     }
   }
 }

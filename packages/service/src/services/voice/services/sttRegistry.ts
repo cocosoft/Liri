@@ -1085,9 +1085,11 @@ export class STTRegistry {
         const latencyMs = Date.now() - attemptStart;
         this.observeSttLatency(provider.id, latencyMs, 'success');
 
-        // 转录成功 → 记录恢复，写入缓存
+        // 转录成功 → 记录恢复，写入缓存（全局 skipCache 时同样不写）
         this.recordProviderSuccess(provider.id);
-        this.sttCache.set(audioData, result, resolvedOptions, providerId);
+        if (!this.skipCache) {
+          this.sttCache.set(audioData, result, resolvedOptions, providerId);
+        }
 
         logger.info('STT 转录成功', {
           provider: provider.id,

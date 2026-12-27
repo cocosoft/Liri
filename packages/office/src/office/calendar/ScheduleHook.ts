@@ -383,8 +383,10 @@ export class ScheduleHook {
   private async deleteRemindersForEvent(eventId: string): Promise<void> {
     try {
       const allJobs = await this.cronStore.loadJobs({});
+      // 带分隔符前缀匹配，避免 ev-1 误匹配 ev-10 等前缀相同的其它事件提醒
+      const reminderPrefix = `cal-reminder-${eventId}-`;
       const reminderJobs = allJobs.filter((j) =>
-        j.id.startsWith(`cal-reminder-${eventId}`)
+        j.id.startsWith(reminderPrefix)
       );
 
       for (const job of reminderJobs) {

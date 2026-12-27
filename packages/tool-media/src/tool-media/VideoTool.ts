@@ -75,6 +75,28 @@ const VIDEO_EDIT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
   required: ['action', 'inputPath'],
 };
 
+/**
+ * 生成同目录默认输出路径（Issue #1422）：基于 path.parse，
+ * 避免无扩展名输入时 `replace('', suffix)` 把后缀插到路径开头。
+ */
+export function buildVideoOutputPath(
+  inputPath: string,
+  suffix: string,
+  extOverride?: string
+): string {
+  const parsed = path.parse(inputPath);
+  const ext = extOverride ?? parsed.ext;
+  return path.join(parsed.dir, `${parsed.name}${suffix}${ext}`);
+}
+
+/** 仅在输出目录不存在时创建，避免相对路径 dirname='.' 时 mkdirSync('.') 报错 */
+function ensureOutputDir(outputPath: string): void {
+  const dir = path.dirname(outputPath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+}
+
 export class VideoTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.video;
 
@@ -202,10 +224,9 @@ export class VideoTool extends BaseTool {
       };
     }
 
-    const ext = path.extname(params.inputPath);
     const outputPath =
-      params.outputPath || params.inputPath.replace(ext, `_trimmed${ext}`);
-    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+      params.outputPath || buildVideoOutputPath(params.inputPath, '_trimmed');
+    ensureOutputDir(outputPath);
 
     // 2026-11-21（C5）：裁剪实现已收口到 `VideoProcessor.trim`（参数构造不再散落在工具层）
     const result = await videoProcessor.trim(params.inputPath, outputPath, {
@@ -244,10 +265,10 @@ export class VideoTool extends BaseTool {
    * 压缩视频
    */
   private async handleCompress(params: VideoEditInput): Promise<ToolResult> {
-    const ext = path.extname(params.inputPath);
     const outputPath =
-      params.outputPath || params.inputPath.replace(ext, `_compressed${ext}`);
-    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+      params.outputPath ||
+      buildVideoOutputPath(params.inputPath, '_compressed');
+    ensureOutputDir(outputPath);
 
     const success = await videoProcessor.compress(
       params.inputPath,
@@ -291,17 +312,10 @@ export class VideoTool extends BaseTool {
   private async handleExtractAudio(
     params: VideoEditInput
   ): Promise<ToolResult> {
-    // Issue #1413：VideoProcessor.extractAudio 固定输出 PCM WAV，默认扩展名应为 .wav；
-    // 无扩展名输入直接追加，避免 replace('', ...) 造成路径错位。
-    const inputExt = path.extname(params.inputPath);
-    const defaultOutputPath = inputExt
-      ? `${params.inputPath.slice(0, -inputExt.length)}.wav`
-      : `${params.inputPath}.wav`;
-    const outputPath = params.outputPath || defaultOutputPath;
-    const outputDir = path.dirname(outputPath);
-    if (!fs.existsSync(outputDir)) {
-      fs.mkdirSync(outputDir, { recursive: true });
-    }
+    // Issue #1413：VideoProcessor.extractAudio 固定输出 PCM WAV，默认扩展名应为 .wav
+    const outputPath =
+      params.outputPath || buildVideoOutputPath(params.inputPath, '', '.wav');
+    ensureOutputDir(outputPath);
 
     const success = await videoProcessor.extractAudio(
       params.inputPath,
@@ -348,11 +362,8 @@ export class VideoTool extends BaseTool {
 
     const outputPath =
       params.outputPath ||
-      params.inputPath.replace(
-        path.extname(params.inputPath),
-        `.${params.format}`
-      );
-    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+      buildVideoOutputPath(params.inputPath, '', `.${params.format}`);
+    ensureOutputDir(outputPath);
 
     const probing = await ffmpegWrapper.probe(params.inputPath);
     if (!probing) {

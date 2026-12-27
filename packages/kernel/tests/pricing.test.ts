@@ -80,6 +80,50 @@ describe('S1 换算内核 — calculateTotalCost（定价 + 用量 → 金额 US
     // 100 * 3.75/M * 1.6 = 0.0006
     expect(oneHourOnly.cacheCreationCost).toBeCloseTo(0.0006, 10);
   });
+
+  it('按次单价负值/非有限值钳制为 0，正有限单价正常计费', () => {
+    const negative = calculateCost(
+      { ...PRICING, billingMode: 'per_request', pricePerRequest: -0.5 },
+      0,
+      0,
+      0,
+      0,
+      0,
+      'standard',
+      0,
+      1
+    );
+    expect(negative.perRequestCost).toBe(0);
+    expect(negative.total).toBe(0);
+
+    const infinite = calculateCost(
+      { ...PRICING, billingMode: 'per_request', pricePerRequest: Infinity },
+      0,
+      0,
+      0,
+      0,
+      0,
+      'standard',
+      0,
+      1
+    );
+    expect(infinite.perRequestCost).toBe(0);
+    expect(infinite.total).toBe(0);
+
+    const positive = calculateCost(
+      { ...PRICING, billingMode: 'per_request', pricePerRequest: 0.5 },
+      0,
+      0,
+      0,
+      0,
+      0,
+      'standard',
+      0,
+      1
+    );
+    expect(positive.perRequestCost).toBe(0.5);
+    expect(positive.total).toBe(0.5);
+  });
 });
 
 describe('S1 换算内核 — 未知定价兜底（Q-U5 数值口径）', () => {

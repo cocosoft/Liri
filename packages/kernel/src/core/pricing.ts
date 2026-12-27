@@ -199,9 +199,15 @@ export function calculateCost(
 
   // 按次计价：billingMode 含 per_request 时按请求次数计费（不乘 fastMultiplier）
   const billingMode = pricing.billingMode ?? 'token';
+  const perRequestRate =
+    typeof pricing.pricePerRequest === 'number' &&
+    Number.isFinite(pricing.pricePerRequest) &&
+    pricing.pricePerRequest > 0
+      ? pricing.pricePerRequest
+      : 0;
   const perRequestCost =
     billingMode === 'per_request' || billingMode === 'token_and_per_request'
-      ? safeTokens(requestCount) * (pricing.pricePerRequest || 0)
+      ? safeTokens(requestCount) * perRequestRate
       : 0;
 
   const total = roundCost(

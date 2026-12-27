@@ -742,8 +742,9 @@ export class VoiceService {
           return null;
         }
 
-        // 不需要格式转换，直接返回原始音频数据
-        if (!targetFormat || targetFormat === 'wav') {
+        // 未指定目标格式或源格式已与目标格式一致时，直接返回原始音频数据
+        const sourceFormat = (result.audioFormat || 'wav').toLowerCase();
+        if (!targetFormat || targetFormat === sourceFormat) {
           return result.audioData;
         }
 

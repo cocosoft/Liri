@@ -36,10 +36,8 @@ import type {
   LlamaDownloadProgressDto,
   SystemPromptContextDto,
 } from '@openliri/service/ports/aiOpsPorts';
-import type {
-  QueryOpsPort,
-  ResearchOrchestrationConfigDto,
-} from '@openliri/service/runtime/api/queryOpsPorts';
+import type { QueryOpsPort } from '@openliri/service/runtime/api/queryOpsPorts';
+import { createQueryOpsPort } from './ops/queryOpsPortImpl';
 import type { WorkspaceOpsPort } from '@openliri/service/runtime/api/workspaceOpsPorts';
 import type {
   AgentRoleStorePort,
@@ -1355,38 +1353,8 @@ export class DomainSnapshotOps {
   // ---- 查询日志 / Buddy / 命令（零散单点收尾；见 CoreAPI 声明处沿革 D-111）----
 
   async getQueryOpsPort(): Promise<QueryOpsPort> {
-    /** `@modules/query` barrel 取用 */
-    const queryModule = async () => import('@modules/query');
-
-    return {
-      getToolStats: async () =>
-        (await queryModule()).getQueryLogStore().getToolStats(),
-      getErrorStats: async () =>
-        (await queryModule()).getQueryLogStore().getErrorStats(),
-
-      // ---- `query` 域静态面（2026-09-30 台账 D-117；A7 2026-10-01 改经装配点）----
-      runCompetitiveOrchestration: async (
-        description: string,
-        signal: AbortSignal,
-        config: ResearchOrchestrationConfigDto
-      ) => {
-        const { runResearchOrchestration } = await queryModule();
-        // A7：构造收敛到 app 侧唯一装配点（本端口只做跨层转调，不再自建实例 ⇒
-        // 原 `new + as never` 收窄随之删除，配置由类型化 DTO 在边界上守住）
-        return runResearchOrchestration(description, signal, config);
-      },
-      // PC-6（2026-10-07）：编排模式只读目录（注册表 + 装配状态）；app 侧纯函数，本端口只转调
-      listOrchestrationPatterns: async () =>
-        (await queryModule()).listPatternCatalog(),
-      // 2026-10-07：模式目录**静态快照**落盘（按需，非轮询）；app 侧负责取路径与写盘
-      exportPatternCatalogSnapshot: async () =>
-        (await queryModule()).writePatternCatalogSnapshot(),
-    };
+    return createQueryOpsPort();
   }
-
-  // 2026-11-24（R00-003 收口）：getBuddyOpsPort 已移入 `CoreAPIImpl`，经组合根注入的
-  // `buddyOps` 门面取值（按需动态导入 buddy 桶 / dreamLogStore / growthPersistence）。
-
   async getWorkspaceOpsPort(): Promise<WorkspaceOpsPort> {
     /** `@modules/core/paths` 取用（原调用点由 handler 自行 `resolveDataDir()`） */
     const paths = async () => import('@openliri/infra/environment');

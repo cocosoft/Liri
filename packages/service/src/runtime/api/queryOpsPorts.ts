@@ -163,6 +163,61 @@ export interface PatternCatalogSnapshotResultDto {
   entryCount: number;
 }
 
+/** 日预算生效配置快照（最小投影） */
+export interface DailyBudgetConfigSnapshotDto {
+  dailyLimit: number;
+  warningThreshold: number;
+  lockThreshold: number;
+}
+
+/** 日预算配置更新入参 */
+export interface DailyBudgetUpdateInputDto {
+  dailyLimit?: number;
+  warningThreshold?: number;
+  lockThreshold?: number;
+  limitUsdPatch?: number | null;
+}
+
+/** 预算/guard 挂起条目（`BudgetSuspendCoordinator.list()` 投影） */
+export interface BudgetSuspendEntryDto {
+  sessionId: string;
+  chain: string;
+  suspendedAt: number;
+  reason: string;
+  kind?: string;
+  expired: boolean;
+  checkpointRef?: string | null;
+}
+
+/** 挂起会话续跑结果（`continueSuspendedSession` 投影） */
+export interface ContinueSuspendedOutcomeDto {
+  ok: boolean;
+  chain?: 'stream' | 'taor';
+  code?: string;
+  message?: string;
+}
+
+/** 恢复候选（`resumeManager.scanPending()` 投影） */
+export interface RecoveryCandidateDto {
+  sessionId: string;
+  stopType: string;
+  age: number;
+  checkpoint: {
+    id: string;
+    createdAt: number | string;
+    phase: string;
+  };
+}
+
+/** 模型单价解析结果（`resolveModelPricing` 投影） */
+export interface ModelPricingDto {
+  pricing: {
+    inputPricePerMillion: number;
+    outputPricePerMillion: number;
+  };
+  unknownModel: boolean;
+}
+
 /** 查询日志运维端口（调用方均**不传 `limit`** ⇒ 端口不收参，用 app 侧默认值） */
 export interface QueryOpsPort {
   /** 原 `getQueryLogStore().getToolStats()` */
@@ -195,4 +250,43 @@ export interface QueryOpsPort {
    * **按需**调用（UI 导出按钮），非常驻、不轮询。
    */
   exportPatternCatalogSnapshot(): Promise<PatternCatalogSnapshotResultDto>;
+
+  // ---- 2026-12-27（P1-2 切片 5）：infrastructure -> query 动态导入收敛面 ----
+  /** 当前日预算快照（`budgetSnapshot` 原逻辑） */
+  getDailyBudgetSnapshot(): Promise<Record<string, unknown>>;
+  /** 设置日预算放行并返回最新快照与 relief 结果 */
+  applyDailyBudgetRelief(
+    input: unknown,
+    targetSessionId?: string
+  ): Promise<{ snapshot: Record<string, unknown>; relief: unknown }>;
+  /** 撤销全部放行并返回最新快照 */
+  clearDailyBudgetRelief(): Promise<Record<string, unknown>>;
+  /** 应用配置更新并返回最新快照与生效配置 */
+  updateDailyBudgetConfig(input: DailyBudgetUpdateInputDto): Promise<{
+    snapshot: Record<string, unknown>;
+    config: DailyBudgetConfigSnapshotDto;
+  }>;
+  /** 重置当日预算统计 */
+  resetDailyBudget(): Promise<Record<string, unknown>>;
+  /** 切换 kill-switch */
+  setDailyBudgetKillSwitch(enabled: boolean): Promise<Record<string, unknown>>;
+  /** 预算/guard 挂起清单 */
+  listBudgetSuspends(): Promise<BudgetSuspendEntryDto[]>;
+  /** 续跑挂起会话（`resume` 由调用方注入 `chatManager.resumeSuspendedSession`） */
+  continueSuspendedSession(
+    sessionId: string,
+    resume: (sessionId: string, chain: 'stream' | 'taor') => Promise<boolean>
+  ): Promise<ContinueSuspendedOutcomeDto>;
+  /** 日预算配置校验器 / 配置键 / 估价函数（service 层边界校验用） */
+  isValidDailyLimit(value: unknown): Promise<boolean>;
+  isValidDailyLimitUsd(value: unknown): Promise<boolean>;
+  isValidBudgetRatio(value: unknown): Promise<boolean>;
+  getDailyBudgetConfigKeys(): Promise<{ tokenKey: string; usdKey: string }>;
+  resolveModelPricing(model: string): Promise<ModelPricingDto>;
+  estimateTurnCostUsd(
+    model: string,
+    usage: { inputTokens: number; outputTokens: number }
+  ): Promise<Record<string, unknown>>;
+  /** 恢复候选扫描 */
+  scanPendingResumeCandidates(): Promise<RecoveryCandidateDto[]>;
 }

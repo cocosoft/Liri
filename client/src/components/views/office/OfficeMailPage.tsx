@@ -76,9 +76,23 @@ export default function OfficeMailPage() {
           const accounts = (data?.data as Record<string, unknown>)?.accounts as
             Array<Record<string, unknown>> | undefined;
           if (accounts?.length) {
-            setProvider((accounts[0].provider as string) || "gmail");
-            setAuthMethod((accounts[0].authMethod as string) || "password");
-            setEmailAddress((accounts[0].user as string) || "");
+            const first = accounts[0];
+            setProvider((first.provider as string) || "gmail");
+            setAuthMethod((first.authMethod as string) || "password");
+            setEmailAddress((first.user as string) || "");
+            // 自定义邮箱重新配置需要回填非敏感连接字段，否则保存会丢失主机/端口
+            setSmtpHost(
+              typeof first.smtpHost === "string" ? first.smtpHost : "",
+            );
+            setSmtpPort(
+              typeof first.smtpPort === "number" ? String(first.smtpPort) : "",
+            );
+            setImapHost(
+              typeof first.imapHost === "string" ? first.imapHost : "",
+            );
+            setImapPort(
+              typeof first.imapPort === "number" ? String(first.imapPort) : "",
+            );
           }
         } catch (err) {
           handleClientError(err, {
@@ -218,6 +232,10 @@ export default function OfficeMailPage() {
       setSelectedMail(null);
       setEmailAddress("");
       setPassword("");
+      setSmtpHost("");
+      setSmtpPort("");
+      setImapHost("");
+      setImapPort("");
       setNotice(null);
     } catch (err) {
       handleClientError(err, {

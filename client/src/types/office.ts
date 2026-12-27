@@ -108,6 +108,10 @@ export interface MailConfigResponse {
     provider: string;
     user: string;
     authMethod: string;
+    smtpHost?: string;
+    smtpPort?: number;
+    imapHost?: string;
+    imapPort?: number;
   }>;
 }
 
@@ -225,7 +229,8 @@ export type OfficeViewAnchor =
       selectedText?: string;
     };
 
-export type OfficeContextRefSource = "current-file" | "selection" | "file-picker";
+export type OfficeContextRefSource =
+  "current-file" | "selection" | "file-picker";
 
 /** 单条用户消息最多附带文件上下文引用数 */
 export const OFFICE_CONTEXT_MAX_REFS = 5;

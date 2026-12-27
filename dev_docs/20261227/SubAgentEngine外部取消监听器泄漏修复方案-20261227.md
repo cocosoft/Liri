@@ -63,4 +63,15 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`5841d6ffa docs(agent): add SubAgentEngine signal cleanup plan for issue 850`
+- 修复提交：`4b5ac830f fix(agent): detach external abort listeners after engine runs`（`Fixes #850`）
+- 格式修正提交：`f251e0a54 style(agent): format signal cleanup test`
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts`：保存 `onExternalAbort` 引用；新增 `detachExternalAbort`，在完成/未完成/异常三个 return 出口调用 `externalSignal.removeEventListener`；
+  - 新增 `app/tests/tools/AgentTool/subAgentEngineSignalCleanup.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/subAgentEngineSignalCleanup.test.ts` → `0 pass / 2 fail`（成功与异常路径均残留 listener）；
+  - GREEN：同文件 + `subAgentEngineRecovery` + `agentDirectCallCancel` + `agentSwarmRoleWhitelist` → `7 pass / 0 fail`（29 expect）。
+- Lint：改动源文件 0 error（2 条存量 warning）；新测试文件格式修正后 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

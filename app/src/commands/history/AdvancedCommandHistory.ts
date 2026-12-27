@@ -157,12 +157,16 @@ export class AdvancedCommandHistory implements IAdvancedCommandHistory {
   }
 
   getTrends(periodMs: number, intervals: number): HistoryTrend[] {
+    const normalizedPeriodMs = normalizeNonNegativeInt(periodMs);
+    const normalizedIntervals = normalizeNonNegativeInt(intervals);
+    if (normalizedPeriodMs === 0 || normalizedIntervals === 0) return [];
+
     const now = Date.now();
     const trends: HistoryTrend[] = [];
 
-    for (let i = intervals - 1; i >= 0; i--) {
-      const start = now - (i + 1) * periodMs;
-      const end = now - i * periodMs;
+    for (let i = normalizedIntervals - 1; i >= 0; i--) {
+      const start = now - (i + 1) * normalizedPeriodMs;
+      const end = now - i * normalizedPeriodMs;
       const periodEntries = this.entries.filter(
         (e) => e.timestamp >= start && e.timestamp < end
       );

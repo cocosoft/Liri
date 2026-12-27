@@ -12,9 +12,13 @@ describe('会话 metadata 更新广播 session:meta_updated（Issue #787）', ()
   const order: string[] = [];
   let session: unknown = { id: 's1', metadata: {} };
   let events: unknown[] = [];
+  let streaming = false;
   const coreAPIStub = {
     ensureSessionsLoaded: async () => {},
     getSession: async () => session,
+    chatManager: {
+      isSessionStreaming: () => streaming,
+    },
     updateSessionMeta: async (
       sessionId: string,
       meta: Record<string, unknown>
@@ -34,6 +38,7 @@ describe('会话 metadata 更新广播 session:meta_updated（Issue #787）', ()
     order.length = 0;
     session = { id: 's1', metadata: { lastReadSeq: 0 } };
     events = [];
+    streaming = false;
   });
 
   function harness(body = '') {
@@ -87,6 +92,23 @@ describe('会话 metadata 更新广播 session:meta_updated（Issue #787）', ()
       );
       expect(order[2]).toBe('respond');
     }
+  });
+
+  test('Issue #1711 运行中会话归档 ⇒ 409 session_streaming，不更新/不广播；取消归档不受限', async () => {
+    streaming = true;
+    order.length = 0;
+    const h = harness();
+    await handleArchiveSession(h.ctx, h.req, h.res, 's1', true);
+    expect(h.getStatus()).toBe(409);
+    expect(h.getPayload()).toContain('会话正在运行');
+    expect(h.getPayload()).toContain('session_streaming');
+    expect(order).toEqual(['respond']);
+
+    const h2 = harness();
+    await handleArchiveSession(h2.ctx, h2.req, h2.res, 's1', false);
+    expect(h2.getStatus()).toBe(200);
+    expect(order.some((x) => x.startsWith('update:'))).toBe(true);
+    expect(order.some((x) => x.startsWith('broadcast:session:meta_updated:'))).toBe(true);
   });
 
   test('read-state 更新后广播 session:meta_updated', async () => {

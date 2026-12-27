@@ -9,7 +9,7 @@ import {
   type LineageSession,
 } from '@modules/session/kernel/SessionOrganization';
 import { isSideChatUnused } from '@modules/session';
-import type { HandlerCtx } from './handler-utils';
+import { sendApiError, type HandlerCtx } from './handler-utils';
 import {
   sendBadRequest,
   sendNotFound,
@@ -166,6 +166,19 @@ export async function handleArchiveSession(
     await coreAPI.ensureSessionsLoaded();
     if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
       sendNotFound(res, 'Session not found');
+      return;
+    }
+    // 2026-12-28 Issue #1711（对标 DSH 运行中归档先停止）：运行中会话禁止直接归档，
+    // 避免归档成功/标签关闭后轮次仍在继续。
+    if (
+      archive &&
+      coreAPI.chatManager?.isSessionStreaming?.(sessionId) === true
+    ) {
+      sendApiError(res, {
+        status: 409,
+        code: 'session_streaming',
+        message: '会话正在运行，请先停止当前轮次再归档',
+      });
       return;
     }
     const archivedAt = archive ? new Date().toISOString() : null;

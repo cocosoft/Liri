@@ -708,14 +708,7 @@ export class VoiceSession {
     this.clearTimeoutTimer();
 
     this.timeoutTimer = setTimeout(() => {
-      this.connection.send({
-        type: 'session.ended',
-        summary: '会话超时',
-        duration: Date.now() - this._startedAt,
-      });
-
-      this.disconnectAdapter();
-      this.setState('disconnected');
+      this.handleDisconnect('会话超时');
     }, VOICE_SESSION_TIMEOUT);
   }
 

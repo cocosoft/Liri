@@ -90,6 +90,20 @@ export interface AppModelConfig {
   source?: 'user' | 'seed';
 }
 
+/** DB 行 → AppModelConfig 统一映射（getConfig / getAllConfigs 共用，含 source 归一） */
+function rowToAppModelConfig(r: Record<string, unknown>): AppModelConfig {
+  return {
+    appType: r.app_type as string,
+    model: r.model as string,
+    providerId: r.provider_id as string | undefined,
+    fallbackModel: r.fallback_model as string | undefined,
+    fallbackProviderId: r.fallback_provider_id as string | undefined,
+    updatedAt: r.updated_at as number,
+    // N-46：未标记（旧行/异常）一律按 'seed' 处理（保守：不覆盖 SmartRouter 档位）
+    source: r.source === 'user' ? 'user' : 'seed',
+  };
+}
+
 /**
  * 应用模型配置服务
  *
@@ -389,19 +403,7 @@ export class AppModelConfigService {
           if (err) reject(err);
           else if (!row) resolve(undefined);
           else {
-            const r = row as Record<string, unknown>;
-            const config: AppModelConfig = {
-              appType: r.app_type as string,
-              model: r.model as string,
-              providerId: r.provider_id as string | undefined,
-              fallbackModel: r.fallback_model as string | undefined,
-              fallbackProviderId: r.fallback_provider_id as string | undefined,
-              updatedAt: r.updated_at as number,
-              // N-46：未标记（旧行/异常）一律按 'seed' 处理（保守：不覆盖 SmartRouter 档位）
-              source: (r.source === 'user' ? 'user' : 'seed') as
-                | 'user'
-                | 'seed',
-            };
+            const config = rowToAppModelConfig(row as Record<string, unknown>);
             this.cache.set(appType, config);
             resolve(config);
           }
@@ -510,16 +512,9 @@ export class AppModelConfigService {
           if (err) reject(err);
           else {
             resolve(
-              (rows as Record<string, unknown>[]).map((r) => ({
-                appType: r.app_type as string,
-                model: r.model as string,
-                providerId: r.provider_id as string | undefined,
-                fallbackModel: r.fallback_model as string | undefined,
-                fallbackProviderId: r.fallback_provider_id as
-                  | string
-                  | undefined,
-                updatedAt: r.updated_at as number,
-              }))
+              (rows as Record<string, unknown>[]).map((row) =>
+                rowToAppModelConfig(row)
+              )
             );
           }
         }

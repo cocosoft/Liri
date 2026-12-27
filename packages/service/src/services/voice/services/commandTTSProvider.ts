@@ -251,6 +251,13 @@ export class CommandTTSProvider implements TTSProvider {
         options.signal
       );
 
+      if (!existsSync(options.filename)) {
+        return {
+          success: false,
+          error: `TTS 输出文件未生成: ${options.filename}`,
+        };
+      }
+
       const durationEstimate = this.estimateDuration(
         options.text,
         options.speed

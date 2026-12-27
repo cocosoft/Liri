@@ -868,6 +868,7 @@ export class ProjectItemStore {
           const raw = readFileSync(artifactsPath, 'utf-8');
           const artifacts: Array<{
             id?: string;
+            kind?: unknown;
             title?: string;
             content?: unknown;
             description?: unknown;
@@ -891,7 +892,7 @@ export class ProjectItemStore {
               id: a.id ?? `mig_art_${i}`,
               projectId: this.projectId,
               kind: 'artifact',
-              type: 'artifact',
+              type: a.kind === 'input' ? 'artifact_input' : 'artifact',
               title: a.title ?? '未命名成果',
               content: artifactContent,
               sessionId: optionalString(a.sessionId),

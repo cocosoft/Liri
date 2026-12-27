@@ -22,6 +22,7 @@ import {
   MemoryStore,
 } from "./stores/MemoryStore";
 import { MemoryScannerImpl } from "./scanners/MemoryScanner";
+import { assertMemoryContentHasNoSecrets } from "./scanners/MemorySecretScanner";
 import { MemoryRetrieverImpl, isMemoryRecallable } from "./retrievers/MemoryRetriever";
 import { MemoryType } from "./types/MemoryType";
 import {
@@ -560,6 +561,7 @@ export class MemoryManagerImpl
 
     // 创建记忆对象
     const newMemory = createMemory(memory);
+    assertMemoryContentHasNoSecrets({ content: newMemory.content, name: newMemory.metadata.name, description: newMemory.metadata.description, tags: newMemory.metadata.tags });
 
     // 保存到存储
     await this.store.saveMemory(newMemory);
@@ -878,7 +880,6 @@ export class MemoryManagerImpl
   async updateMemory(id: string, updates: Partial<Memory>): Promise<Memory> {
     validateMemoryId(id);
 
-    // 获取现有记忆
     const existingMemory = await this.store.readMemory(id);
     if (!existingMemory) {
       throw new AppError(
@@ -889,7 +890,6 @@ export class MemoryManagerImpl
       );
     }
 
-    // 合并更新
     // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：顶层与 metadata 的 `updatedAt`
     // 必须同源刷新 —— 落盘 frontmatter 与内存态各读一份，只刷一份会出现
     // "内容已更新、文件头时间冻结"的双轨漂移。
@@ -905,6 +905,7 @@ export class MemoryManagerImpl
       updatedAt: now,
     };
 
+    assertMemoryContentHasNoSecrets({ content: updatedMemory.content, name: updatedMemory.metadata.name, description: updatedMemory.metadata.description, tags: updatedMemory.metadata.tags });
     // 保存到存储
     await this.store.saveMemory(updatedMemory);
 

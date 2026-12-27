@@ -71,9 +71,37 @@ export async function checkSchemaFieldMatch(
   try {
     const raw = readFileSync(entitiesPath, 'utf-8');
     const parsed = load(raw) as { entities?: unknown } | null;
-    schemaEntities = (
-      Array.isArray(parsed?.entities) ? parsed.entities : []
-    ) as typeof schemaEntities;
+    const rawEntities = Array.isArray(parsed?.entities) ? parsed.entities : [];
+    schemaEntities = [];
+    for (const item of rawEntities) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const entity = item as {
+        kind?: unknown;
+        fields?: unknown;
+        displayName?: unknown;
+      };
+      if (typeof entity.kind !== 'string' || !entity.kind.trim()) continue;
+      const fields: Record<string, FieldDef> = {};
+      if (
+        entity.fields &&
+        typeof entity.fields === 'object' &&
+        !Array.isArray(entity.fields)
+      ) {
+        for (const [key, value] of Object.entries(entity.fields)) {
+          if (value && typeof value === 'object' && !Array.isArray(value)) {
+            fields[key] = value as FieldDef;
+          }
+        }
+      }
+      schemaEntities.push({
+        kind: entity.kind.trim(),
+        fields,
+        displayName:
+          typeof entity.displayName === 'string' && entity.displayName.trim()
+            ? entity.displayName
+            : entity.kind.trim(),
+      });
+    }
   } catch {
     // @ignore-catch — entities.yaml 解析失败转为 schema-mismatch 结果上报
     results.push({

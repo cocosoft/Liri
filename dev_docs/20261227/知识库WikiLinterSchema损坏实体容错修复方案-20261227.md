@@ -52,3 +52,10 @@ for (const item of rawEntities) {
 - 损坏实体项被跳过不影响合法 schema 校验；正常 schema 报错不回归；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #1291`。
+
+## 实施结果（2026-12-27）
+
+- `wikiSchemaRule.ts` 在 entities.yaml 解析后过滤合法实体（仅对象且 kind 非空字符串；fields 仅对象；displayName 回退 kind），null/标量等坏项被跳过，不再使 schema-mismatch 规则抛错整体漏检；合法实体缺字段/未知 kind 仍报告。
+- 新增 `app/tests/knowledge/wikiSchemaCorruptEntities.test.ts`（1 pass）。
+- 关联 issue：#1291（提交 `Fixes #1291` 后关闭）。
+

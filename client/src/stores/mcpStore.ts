@@ -349,7 +349,23 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
   // ── 筛选 ──
 
   setFilters: (partial) => {
-    set({ filters: { ...get().filters, ...partial } });
+    const current = get().filters;
+    const next = { ...current, ...partial };
+    if (
+      partial.registry !== undefined &&
+      partial.registry !== "third_party" &&
+      partial.sourceRegistry === undefined
+    ) {
+      next.sourceRegistry = "";
+    }
+    if (
+      partial.sourceRegistry !== undefined &&
+      partial.sourceRegistry !== "" &&
+      partial.registry === undefined
+    ) {
+      next.registry = "third_party";
+    }
+    set({ filters: next });
   },
 
   clearError: () => {
@@ -371,7 +387,7 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
   },
 
   setSourceRegistry: (source) => {
-    set({ filters: { ...get().filters, sourceRegistry: source } });
+    get().setFilters({ sourceRegistry: source });
   },
 
   // ── 弹窗控制 ──

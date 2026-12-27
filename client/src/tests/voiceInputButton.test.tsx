@@ -301,4 +301,90 @@ describe("VoiceInputButton · 流式终态", () => {
     expect(useVoiceStore.getState().subtitleStatus).toBe("done");
     unmount();
   });
+
+  it("松手后流式 STT 失败 ⇒ 回退已录音频文件转写并只提交一次", async () => {
+    resetStore(true);
+    const getUserMedia = vi
+      .fn()
+      .mockImplementation(async () => makeStream().stream);
+    setMediaDevices({ getUserMedia });
+    const transcribeSpy = vi
+      .spyOn(voiceService, "transcribe")
+      .mockResolvedValue({
+        text: "兜底识别结果",
+        confidence: 1,
+        isFinal: true,
+      });
+
+    class ErrorAfterFinalizeWebSocket {
+      static OPEN = 1;
+      readyState = 0;
+      onopen: (() => void) | null = null;
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      onclose: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(_url: string, _protocols?: string[]) {
+        queueMicrotask(() => {
+          this.readyState = 1;
+          this.onopen?.();
+        });
+      }
+      send(data: unknown) {
+        if (typeof data !== "string") return;
+        try {
+          const parsed = JSON.parse(data) as { type?: string };
+          if (parsed.type === "finalize") {
+            setTimeout(() => {
+              this.onmessage?.({
+                data: JSON.stringify({ type: "error", message: "boom" }),
+              } as MessageEvent);
+            }, 10);
+          }
+        } catch {
+          // ignore non-json
+        }
+      }
+      close() {
+        this.readyState = 3;
+        this.onclose?.();
+      }
+    }
+    vi.stubGlobal("WebSocket", ErrorAfterFinalizeWebSocket);
+
+    const onTranscribed = vi.fn();
+    const onShouldSubmit = vi.fn();
+    const { container, unmount } = render(
+      <VoiceInputButton
+        isDark={false}
+        onTranscribed={onTranscribed}
+        autoSubmit
+        onShouldSubmit={onShouldSubmit}
+      />,
+    );
+    const button = container.querySelector("button")!;
+
+    fireEvent.mouseDown(button);
+    await waitFor(
+      () => {
+        expect(recorderInstances).toHaveLength(1);
+        expect(useVoiceStore.getState().isRecording).toBe(true);
+      },
+      { timeout: 1500 },
+    );
+    // 等待流式连接 onopen 与 pcm collector 启动完成（streamingActiveRef=true）
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    fireEvent.mouseUp(button);
+
+    await waitFor(
+      () => {
+        expect(onTranscribed).toHaveBeenCalledWith("兜底识别结果");
+      },
+      { timeout: 1500 },
+    );
+
+    expect(transcribeSpy).toHaveBeenCalledTimes(1);
+    expect(onTranscribed).toHaveBeenCalledTimes(1);
+    expect(onShouldSubmit).toHaveBeenCalledTimes(1);
+    unmount();
+  });
 });

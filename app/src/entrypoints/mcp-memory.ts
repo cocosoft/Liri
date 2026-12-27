@@ -48,7 +48,11 @@ import {
   type ListToolsResult,
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
-import { getMemoryManager, MemoryType } from '@openliri/infra/memory';
+import {
+  getMemoryManager,
+  MemoryType,
+  RULE_MEMORY_TYPE,
+} from '@openliri/infra/memory';
 import type { MemoryMetadata } from '@openliri/infra/memory/types/MemoryMetadata';
 import { getLogger } from '@openliri/infra/monitoring';
 
@@ -176,7 +180,7 @@ export function buildMemoryWriteMetadata(
   return {
     name: content.length > 40 ? `${content.slice(0, 40)}…` : content,
     description: rule ? 'MCP 写入的规则笔记' : 'MCP 写入的长期记忆',
-    type: rule ? 'rule' : MemoryType.USER_FACT,
+    type: rule ? RULE_MEMORY_TYPE : MemoryType.USER_FACT,
     createdAt: now,
     updatedAt: now,
     tags: args.tags,

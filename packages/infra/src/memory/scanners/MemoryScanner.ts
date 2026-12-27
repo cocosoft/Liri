@@ -2,7 +2,7 @@ import { promises as fs } from 'fs';
 import { join } from 'path';
 import matter from 'gray-matter';
 import type { Memory } from '../types/Memory';
-import { createMemoryMetadata } from '../types/MemoryMetadata';
+import { createMemoryMetadata, type RuleNote } from '../types/MemoryMetadata';
 import { isValidMemoryType } from '../types/MemoryType';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -158,11 +158,25 @@ export class MemoryScannerImpl implements MemoryScanner {
           author: data.author,
           source: data.source,
           sessionId: data.sessionId,
+          accessLevel: data.accessLevel,
+          encrypted: data.encrypted,
+          schemaVersion: data.schemaVersion,
+          dreamProcessedAt: data.dreamProcessedAt,
+          dreamSource: data.dreamSource,
+          dreamRefined: data.dreamRefined,
           deprecatedBy: data.deprecatedBy,
           deprecatedAt: data.deprecatedAt,
           supersedes: data.supersedes,
           verifiedAt: data.verifiedAt ? new Date(data.verifiedAt) : undefined,
           accessCount: data.accessCount,
+          ruleNote: data.ruleNote
+            ? ({
+                ...(data.ruleNote as Record<string, unknown>),
+                testedAt: (data.ruleNote as { testedAt?: unknown }).testedAt
+                  ? new Date((data.ruleNote as { testedAt: string }).testedAt)
+                  : undefined,
+              } as RuleNote)
+            : undefined,
         }),
         createdAt: data.createdAt ? new Date(data.createdAt) : new Date(),
         updatedAt: data.updatedAt ? new Date(data.updatedAt) : new Date(),

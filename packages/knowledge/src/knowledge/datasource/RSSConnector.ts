@@ -49,7 +49,10 @@ export class RSSConnector implements DataSourceConnector {
   async sync(): Promise<SyncResult> {
     const startTime = Date.now();
     const url = this.config.url as string;
-    const maxItems = (this.config.maxItems as number) ?? 20;
+    const rawMaxItems = Number(this.config.maxItems ?? 20);
+    const maxItems = Number.isFinite(rawMaxItems)
+      ? Math.max(0, Math.floor(rawMaxItems))
+      : 20;
 
     if (!url) {
       return {
@@ -92,20 +95,23 @@ export class RSSConnector implements DataSourceConnector {
       const items = this.parseFeed(xmlText, maxItems);
 
       // 3. 转换为 DataSourceItem 并去重
+      const previousLastItemId = this.lastItemId;
+      let firstValidItemId: string | undefined;
       let added = 0;
       for (const item of items) {
         const id = item.id;
         if (!id) continue;
+        if (firstValidItemId === undefined) firstValidItemId = id;
 
         // 增量同步：跳过已处理的条目
-        if (this.lastItemId && id === this.lastItemId) break;
+        if (previousLastItemId && id === previousLastItemId) break;
 
         // 这里写入 raw/ 的逻辑由调用方处理
         // 连接器只负责拉取和转换
         added++;
-        if (id === items[0]?.id) {
-          this.lastItemId = id;
-        }
+      }
+      if (firstValidItemId) {
+        this.lastItemId = firstValidItemId;
       }
 
       this.lastSyncAt = Date.now();

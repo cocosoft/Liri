@@ -64,6 +64,8 @@ const SKIP_DIRECTORIES = [
   'obj',
 ];
 
+const SKIP_DIRECTORY_NAMES = new Set(SKIP_DIRECTORIES);
+
 /** 允许读取正文的可编辑文本扩展名 */
 const TEXT_EXTENSIONS = new Set([
   '.txt',
@@ -147,7 +149,8 @@ export function shouldSkipFile(filePath: string): boolean {
 
   // 内置默认规则
   if (BINARY_SKIP_EXTENSIONS.has(ext)) return true;
-  if (SKIP_DIRECTORIES.some((dir) => filePath.includes(dir))) return true;
+  const segments = filePath.split(/[\\/]+/).map((seg) => seg.toLowerCase());
+  if (segments.some((seg) => SKIP_DIRECTORY_NAMES.has(seg))) return true;
 
   return false;
 }

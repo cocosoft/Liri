@@ -190,7 +190,8 @@ export class SemanticStore {
     }
 
     hits.sort((a, b) => b.score - a.score);
-    return hits.slice(0, topK);
+    const safeTopK = Number.isFinite(topK) ? Math.max(0, Math.floor(topK)) : 10;
+    return hits.slice(0, safeTopK);
   }
 
   /**

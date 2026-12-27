@@ -4,6 +4,7 @@
  * 纯数据模块：**禁止**在此 import i18next / react-i18next（测试直接读字典，避免循环依赖）。
  */
 import { zhWorkspaceOffice } from "./workspace-office";
+import { zhWorkspaceOtel } from "./workspace-otel";
 
 const zhWorkspace = {
   pluginMarket: {
@@ -1970,57 +1971,7 @@ const zhWorkspace = {
     faqAnonymousA:
       "未登录 = 应用默认行为（本地回环信任基线），管理写 API 放行；登录后按角色收紧——非 admin 调用管理写 API 返回 403。",
   },
-  otel: {
-    compactEmpty: "OTEL: 暂无追踪数据",
-    title: "OTEL 追踪",
-    titleWithCount: "OTEL 追踪 ({{count}})",
-    noSpans: "暂无 Span 数据（等待页面交互产生追踪数据...）",
-    errorLabel: "错误",
-    avgLatency: "平均延迟",
-    latest: "最近",
-    errorCount: "{{count}} 错误",
-    expand: "展开",
-    collapse: "折叠",
-    clear: "清空",
-    disconnectedLastUpdate: "数据源已断开，最后更新：{{time}}",
-    spanDetail: "Span 详情",
-    copyJson: "复制 JSON",
-    emptyPending: "等待追踪数据...",
-    emptyNoMatch: "无匹配结果",
-    resetFilter: "重置过滤器",
-    emptyCleared: "数据已清空",
-    lastData: "，上次数据: {{time}}",
-    incompleteBadge: " ❗不完全",
-    clickCopyTraceId: "点击复制 TraceId",
-    spansCount: "({{count}} spans, {{duration}})",
-    orphanTitle: "部分父 Span 已不在缓冲区",
-    evicted: "(已淘汰)",
-    timeRange1m: "最近 1 分钟",
-    timeRange5m: "最近 5 分钟",
-    timeRange15m: "最近 15 分钟",
-    timeRangeAll: "全部",
-    sortTimeDesc: "时间降序",
-    sortTimeAsc: "时间升序",
-    sortDurationDesc: "耗时降序",
-    sortErrorFirst: "错误优先",
-    sortSpanCount: "Span 数量",
-    searchSpanPlaceholder: "搜索 Span...",
-    resumeAutoRefresh: "恢复自动刷新",
-    pauseRefresh: "暂停刷新",
-    resume: "▶ 恢复",
-    pause: "⏸ 暂停",
-    exportJson: "⬇ 导出 JSON",
-    noErrors: "当前无错误",
-    nextErrorHint: "跳转到下一个错误 (F3)",
-    nextError: "▶ 下一个错误",
-    filtering: "过滤中...",
-    catTool: "工具调用",
-    catSession: "会话",
-    catAuth: "认证",
-    catDb: "数据库",
-    catAi: "AI/模型",
-    catChannel: "通道",
-  },
+  ...zhWorkspaceOtel,
   // 对话信息面板（ChatInspector Tab 族）—— W7a 接入 i18n
 };
 

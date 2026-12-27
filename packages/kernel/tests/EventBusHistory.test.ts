@@ -44,4 +44,22 @@ describe('C2/O4 EventBus 历史快照', () => {
     (first[0].data as { n: number }).n = 999;
     expect((bus.getHistory()[0].data as { n: number }).n).toBe(1);
   });
+
+  it('非法历史容量（NaN 归 0；小数向下取整）不会无界或越界保留', () => {
+    const nanBus = new EventBusImpl(undefined, {
+      historyEnabled: true,
+      maxHistorySize: Number.NaN,
+    });
+    for (let i = 0; i < 5; i++) nanBus.publish('x', i);
+    expect(nanBus.getHistory()).toHaveLength(0);
+
+    const fracBus = new EventBusImpl(undefined, {
+      historyEnabled: true,
+      maxHistorySize: 2.5,
+    });
+    for (let i = 0; i < 4; i++) fracBus.publish('x', i);
+    const history = fracBus.getHistory();
+    expect(history).toHaveLength(2);
+    expect(history.map((e) => e.data)).toEqual([3, 2]);
+  });
 });

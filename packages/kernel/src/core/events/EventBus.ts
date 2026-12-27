@@ -183,7 +183,10 @@ export class EventBusImpl implements EventBus {
   ) {
     this.eventLogger = eventLogger;
     this.#historyEnabled = options?.historyEnabled ?? false;
-    this.#maxHistorySize = options?.maxHistorySize ?? 1000;
+    const rawMaxHistorySize = options?.maxHistorySize ?? 1000;
+    this.#maxHistorySize = Number.isFinite(rawMaxHistorySize)
+      ? Math.max(0, Math.floor(rawMaxHistorySize))
+      : 0;
   }
 
   /**

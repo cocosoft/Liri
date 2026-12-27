@@ -14,6 +14,16 @@ import { extractModelFromResponse } from '@modules/ai';
 
 const logger = getLogger('chat:summarizer');
 
+function isSafeProjectId(projectId: unknown): projectId is string {
+  return (
+    typeof projectId === 'string' &&
+    projectId.length > 0 &&
+    !projectId.includes('/') &&
+    !projectId.includes('\\') &&
+    !projectId.includes('..')
+  );
+}
+
 interface SummaryEntry {
   sessionId: string;
   summary: string;
@@ -59,13 +69,22 @@ export class SessionSummarizer {
       'message.count': messageCount,
     });
 
-    const projectId = session.metadata?.projectId as string | undefined;
+    const rawProjectId = session.metadata?.projectId;
+    const projectId =
+      typeof rawProjectId === 'string' ? rawProjectId : undefined;
 
     try {
       span?.addEvent('summarize.start', {
         messageCount: session.messages?.length ?? 0,
       });
       if (!projectId) return;
+      if (!isSafeProjectId(projectId)) {
+        logger.warn('跳过非法 projectId 的会话摘要', {
+          sessionId: session.id,
+          projectId,
+        });
+        return;
+      }
 
       // S2: 惰性迁移
       await this._migrateLegacyIfNeeded(projectId);

@@ -34,6 +34,7 @@ import { collectOrphanModels } from '../models/orphanModels.js';
 import { clearModelImageOverride } from '../models/modelImageLimits.js';
 import { parseBody, sendJson, sendError } from './utils.js';
 import {
+  validateBulkImportModelsPayload,
   validateCreateModelPayload,
   validateUpdateModelPayload,
 } from './modelMutationValidation.js';
@@ -187,22 +188,20 @@ export async function handleBulkImportModels(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = (await parseBody(req)) as Record<string, unknown>;
+    const body = await parseBody(req);
+    const validation = validateBulkImportModelsPayload(body);
+    if (!validation.ok) {
+      sendError(res, validation.message, 400);
+      return;
+    }
+    const { modelIds, providerId } = validation.payload;
     // modelPricingService 已通过顶部静态 import 引入
     const { ModelRegistry } = await import('../models/ModelRegistry.js');
 
     await modelPricingService.initialize();
 
-    const modelIds = body.modelIds as string[];
-    const providerId = body.providerId as string | undefined;
-    if (!Array.isArray(modelIds) || modelIds.length === 0) {
-      sendError(res, 'modelIds 不能为空', 400);
-      return;
-    }
-
     let imported = 0;
     for (const modelId of modelIds) {
-      if (typeof modelId !== 'string') continue;
       const existing = await modelPricingService.getPricing(modelId);
       await modelPricingService.upsertPricing(
         buildBulkImportPricingParams(modelId, providerId, existing)

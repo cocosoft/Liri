@@ -261,3 +261,42 @@ export function validateUpdateModelPayload(
   }
   return { ok: true, payload };
 }
+
+export interface BulkImportModelsPayload {
+  modelIds: string[];
+  providerId?: string;
+}
+
+export function validateBulkImportModelsPayload(
+  value: unknown
+): ValidationResult<BulkImportModelsPayload> {
+  if (!isPlainObject(value)) {
+    return fail('请求体必须为对象');
+  }
+  if (!Array.isArray(value.modelIds) || value.modelIds.length === 0) {
+    return fail('modelIds 必须为非空字符串数组');
+  }
+  const seen = new Set<string>();
+  const modelIds: string[] = [];
+  for (const item of value.modelIds) {
+    if (typeof item !== 'string') {
+      return fail('modelIds 必须为非空字符串数组');
+    }
+    const trimmed = item.trim();
+    if (!trimmed) {
+      return fail('modelIds 必须为非空字符串数组');
+    }
+    if (!seen.has(trimmed)) {
+      seen.add(trimmed);
+      modelIds.push(trimmed);
+    }
+  }
+  const payload: BulkImportModelsPayload = { modelIds };
+  if (value.providerId !== undefined) {
+    if (typeof value.providerId !== 'string' || !value.providerId.trim()) {
+      return fail('providerId 必须为非空字符串');
+    }
+    payload.providerId = value.providerId.trim();
+  }
+  return { ok: true, payload };
+}

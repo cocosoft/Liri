@@ -51,16 +51,16 @@ async function deleteTask(id: string): Promise<void> {
   }
 }
 
-/** cancelTask 执行后同步 selectedTask */
+/** cancelTask 执行后同步 selectedTask（以 list slice 的最新状态为准） */
 async function cancelTask(id: string): Promise<void> {
   const detail = useAgentDetailStore.getState();
   await useAgentListStore.getState().cancelTask(id);
 
   if (detail.selectedTask?.id === id) {
-    const current = detail.selectedTask;
-    detail.syncSelectedTask(
-      current ? ({ ...current, status: "failed" as const } as AgentTask) : null,
-    );
+    const latest = useAgentListStore.getState().tasks.find((t) => t.id === id);
+    if (latest) {
+      detail.syncSelectedTask(latest);
+    }
   }
 }
 

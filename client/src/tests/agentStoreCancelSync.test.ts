@@ -1,0 +1,60 @@
+/**
+ * Agent 跨 Store 取消状态同步（issue #180）
+ *
+ * list slice 取消成功会写 killed；统一入口 cancelTask 必须同步 selectedTask 为同一状态，
+ * 取消失败时不得把 selectedTask 强写成 failed。
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AgentTask } from "../types";
+import { agentService } from "../services/agentService";
+import { useAgentListStore } from "../stores/agent/agent-list.slice";
+import { useAgentDetailStore } from "../stores/agent/agent-config.slice";
+import { getAgentStoreState } from "../stores/agent";
+
+function makeTask(overrides: Partial<AgentTask> = {}): AgentTask {
+  return {
+    id: "task-1",
+    name: "测试任务",
+    status: "running",
+    created_at: Date.now(),
+    ...overrides,
+  };
+}
+
+describe("Agent Store cancelTask 跨 Store 同步（issue #180）", () => {
+  beforeEach(() => {
+    useAgentListStore.setState({ tasks: [], error: null });
+    useAgentDetailStore.setState({ selectedTask: null, taskLogs: [] });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("取消成功：list 与 selectedTask 均为 killed", async () => {
+    vi.spyOn(agentService, "cancelTask").mockResolvedValue(undefined);
+    const task = makeTask();
+    useAgentListStore.setState({ tasks: [task] });
+    useAgentDetailStore.setState({ selectedTask: task });
+
+    await getAgentStoreState().cancelTask(task.id);
+
+    expect(useAgentListStore.getState().tasks[0]?.status).toBe("killed");
+    expect(useAgentDetailStore.getState().selectedTask?.status).toBe("killed");
+  });
+
+  it("取消失败：list 与 selectedTask 保持 running 且记录 error", async () => {
+    vi.spyOn(agentService, "cancelTask").mockRejectedValue(
+      new Error("cancel failed"),
+    );
+    const task = makeTask();
+    useAgentListStore.setState({ tasks: [task], error: null });
+    useAgentDetailStore.setState({ selectedTask: task });
+
+    await getAgentStoreState().cancelTask(task.id);
+
+    expect(useAgentListStore.getState().tasks[0]?.status).toBe("running");
+    expect(useAgentDetailStore.getState().selectedTask?.status).toBe("running");
+    expect(useAgentListStore.getState().error).toContain("cancel failed");
+  });
+});

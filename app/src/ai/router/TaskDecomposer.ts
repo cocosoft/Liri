@@ -245,6 +245,7 @@ export class TaskDecomposer {
         {
           id: 'step-1',
           description: message,
+          tier,
           dependsOn: [],
           status: 'pending',
         },

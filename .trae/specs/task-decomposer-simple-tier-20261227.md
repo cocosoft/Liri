@@ -2,7 +2,7 @@
 
 - Issue: [#980](https://github.com/cocosoft/Liri/issues/980) `[bug] TaskDecomposer 简单分解丢弃已计算 tier，OrchEngine 二次调用 Judge`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/router/TaskDecomposer.ts`
   - `app/tests/ai/taskDecomposerSimpleTier.test.ts`（新增）
@@ -58,6 +58,9 @@
 - 不改 SmartRouter.decide tierHint 语义。
 - 不改 decompose prompt/schema。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #980）
+- `TaskDecomposer.ts`：`simpleDecompose` 的唯一子任务增加 `tier` 字段（classifyFn 返回值；抛错/未配置时默认 medium）。
+- 新增 `taskDecomposerSimpleTier.test.ts`：覆盖 classifyFn 成功/抛错/无 classifyFn 三条路径的 `mainTier` 与子任务 tier。
+- 验证：智能路由定向回归 **29 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/mcp`、`tests/memory`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

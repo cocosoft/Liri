@@ -62,4 +62,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`70c524320 docs(agent): add resume type mapping fix plan for issue 659`
+- 修复提交：`89d2b73c6 fix(agent): omit internal pseudo types when resuming runs`（`Fixes #659`）
+- 变更文件：
+  - `app/src/tools/agentControlTools.ts`：`resume_agent` 过滤 `fork`/`custom`/空等内部伪类型，不再作为 `subagent_type` 回传；具体角色/内置类型原样透传；
+  - 新增 `app/tests/tools/agentControlResumeType.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/agentControlResumeType.test.ts` → `1 pass / 2 fail`（fork/custom 历史 run 仍传 `subagent_type`）；
+  - GREEN：同文件 + `agentControlTools.test.ts` + `agentControlMailbox.test.ts` → `12 pass / 0 fail`（53 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

@@ -1262,6 +1262,8 @@ export class MemoryStoreImpl implements MemoryStore {
       // 检查文件是否存在
       await fs.access(filePath, constants.F_OK);
 
+      // GitHub #874：读前/读后签名对比，避免读-写竞态缓存陈旧内容却记录新签名
+      const beforeStat = await fs.stat(filePath).catch(() => null);
       // 读取文件内容
       const content = await fs.readFile(filePath, "utf-8");
 
@@ -1320,7 +1322,18 @@ export class MemoryStoreImpl implements MemoryStore {
 
       // 写入缓存 + 记录文件签名（跨进程变更检测基线）
       this.setCache(id, memory);
-      await this.updateCacheFileSignature(id, filePath);
+      const afterStat = await fs.stat(filePath).catch(() => null);
+      const beforeSig = beforeStat
+        ? `${beforeStat.mtimeMs}:${beforeStat.size}`
+        : null;
+      const afterSig = afterStat
+        ? `${afterStat.mtimeMs}:${afterStat.size}`
+        : null;
+      if (beforeSig && afterSig && beforeSig === afterSig) {
+        this.cacheFileSignatures.set(id, afterSig);
+      } else {
+        this.cacheFileSignatures.delete(id);
+      }
 
       return memory;
     } catch (error) {

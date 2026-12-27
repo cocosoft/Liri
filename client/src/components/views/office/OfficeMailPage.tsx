@@ -100,33 +100,37 @@ export default function OfficeMailPage() {
   async function fetchMailList() {
     const seq = ++fetchSeqRef.current;
     try {
+      let res: unknown;
       if (debouncedSearch) {
-        const res = await officeService.searchMail(debouncedSearch);
-        if (seq !== fetchSeqRef.current) return;
-        const data = (res as unknown as Record<string, unknown>)
-          ?.data as Record<string, unknown>;
-        setMailList(
-          ((data?.data as Record<string, unknown>)?.mails as MailItem[]) ?? [],
-        );
+        res = await officeService.searchMail(debouncedSearch);
       } else if (activeTab === "inbox") {
-        const res = await officeService.getMailInbox();
-        if (seq !== fetchSeqRef.current) return;
-        const data = (res as unknown as Record<string, unknown>)
-          ?.data as Record<string, unknown>;
-        setMailList(
-          ((data?.data as Record<string, unknown>)?.mails as MailItem[]) ?? [],
-        );
+        res = await officeService.getMailInbox();
       } else {
-        const res = await officeService.getMailSent();
-        if (seq !== fetchSeqRef.current) return;
-        const data = (res as unknown as Record<string, unknown>)
-          ?.data as Record<string, unknown>;
-        setMailSentList(
-          ((data?.data as Record<string, unknown>)?.mails as MailItem[]) ?? [],
-        );
+        res = await officeService.getMailSent();
       }
+      if (seq !== fetchSeqRef.current) return;
+      const wrapped = res as
+        | {
+            ok?: boolean;
+            error?: { message?: string };
+            data?: { data?: { mails?: MailItem[] } };
+          }
+        | null
+        | undefined;
+      // httpClient 对非 2xx 返回 { ok:false, error } 而非抛错，必须显式判断
+      if (!wrapped || wrapped.ok === false) {
+        setError(
+          wrapped?.error?.message || t("office.mailFetchError", "获取邮件失败"),
+        );
+        return;
+      }
+      setError(null);
+      const mails = wrapped.data?.data?.mails ?? [];
+      if (debouncedSearch || activeTab === "inbox") setMailList(mails);
+      else setMailSentList(mails);
     } catch (err) {
       if (seq !== fetchSeqRef.current) return;
+      setError(t("office.mailFetchError", "获取邮件失败"));
       handleClientError(err, {
         module: "views:office:OfficeMailPage",
         action: "fetchMailList",

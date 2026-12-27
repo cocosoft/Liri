@@ -106,6 +106,56 @@ describe("OfficeMailPage 已配置状态判定与错误提示", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("列表拉取失败：展示后端错误信息而非仅显示空列表", async () => {
+    officeServiceMock.getMailStatus.mockResolvedValue(statusEnvelope(1));
+    officeServiceMock.getMailConfig.mockResolvedValue({
+      ok: true,
+      data: {
+        code: 200,
+        message: "ok",
+        data: {
+          accounts: [
+            { provider: "gmail", user: "a@x.com", authMethod: "password" },
+          ],
+        },
+      },
+    });
+    officeServiceMock.getMailInbox.mockResolvedValue({
+      ok: false,
+      error: { code: 500, message: "IMAP 连接失败" },
+    });
+    render(<OfficeMailPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("IMAP 连接失败")).toBeInTheDocument(),
+    );
+  });
+
+  it("列表拉取失败且无 message：回退通用错误文案", async () => {
+    officeServiceMock.getMailStatus.mockResolvedValue(statusEnvelope(1));
+    officeServiceMock.getMailConfig.mockResolvedValue({
+      ok: true,
+      data: {
+        code: 200,
+        message: "ok",
+        data: {
+          accounts: [
+            { provider: "gmail", user: "a@x.com", authMethod: "password" },
+          ],
+        },
+      },
+    });
+    officeServiceMock.getMailInbox.mockResolvedValue({
+      ok: false,
+      error: { code: 0 },
+    });
+    render(<OfficeMailPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("获取邮件失败")).toBeInTheDocument(),
+    );
+  });
+
   it("保存配置失败：展示后端具体错误原因而非通用文案", async () => {
     officeServiceMock.getMailStatus.mockResolvedValue(statusEnvelope(0));
     officeServiceMock.saveMailConfig.mockResolvedValue({

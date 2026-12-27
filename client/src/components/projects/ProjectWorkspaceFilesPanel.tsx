@@ -49,6 +49,7 @@ export function ProjectWorkspaceFilesPanel({
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [previewOffset, setPreviewOffset] = useState(1);
   const [previewEof, setPreviewEof] = useState(true);
+  const [previewPageLines, setPreviewPageLines] = useState(0);
   const [lineInput, setLineInput] = useState("1");
   const [truncated, setTruncated] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -80,6 +81,7 @@ export function ProjectWorkspaceFilesPanel({
     setPreviewImage(null);
     setPreviewOffset(1);
     setPreviewEof(true);
+    setPreviewPageLines(0);
     setLineInput("1");
     searchSeqRef.current += 1;
     setSearchInput("");
@@ -152,31 +154,42 @@ export function ProjectWorkspaceFilesPanel({
     );
   }
 
+  const loadPreviewPage = async (targetPath: string, offset: number) => {
+    setError(null);
+    try {
+      const page = await workspaceFilesService.read(sessionId, targetPath, {
+        offset,
+      });
+      setPreviewOffset(page.offset);
+      setPreviewEof(page.eof);
+      setPreviewPageLines(Math.max(1, page.lines));
+      setLineInput(String(page.offset));
+      setPreviewText(page.text);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const openFilePreview = async (target: string) => {
     setPreviewPath(target);
     setPreviewText(null);
     setPreviewImage(null);
     setPreviewOffset(1);
     setPreviewEof(true);
+    setPreviewPageLines(0);
     setLineInput("1");
     setError(null);
-    try {
-      const imageMime = imageMimeFor(target);
-      if (imageMime) {
+    const imageMime = imageMimeFor(target);
+    if (imageMime) {
+      try {
         const payload = await workspaceFilesService.readBytes(sessionId, target);
         setPreviewImage(`data:${imageMime};base64,${payload.dataBase64}`);
-      } else {
-        const page = await workspaceFilesService.read(sessionId, target, {
-          offset: 1,
-        });
-        setPreviewOffset(page.offset);
-        setPreviewEof(page.eof);
-        setLineInput(String(page.offset));
-        setPreviewText(page.text);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      return;
     }
+    await loadPreviewPage(target, 1);
   };
 
   const handleEntryClick = async (entry: WorkspaceDirectoryEntry) => {
@@ -234,18 +247,19 @@ export function ProjectWorkspaceFilesPanel({
     if (!sessionId || !previewPath) return;
     const target = Number.parseInt(lineInput, 10);
     if (!Number.isFinite(target) || target < 1) return;
-    setError(null);
-    try {
-      const page = await workspaceFilesService.read(sessionId, previewPath, {
-        offset: target,
-      });
-      setPreviewOffset(page.offset);
-      setPreviewEof(page.eof);
-      setLineInput(String(page.offset));
-      setPreviewText(page.text);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
+    await loadPreviewPage(previewPath, target);
+  };
+
+  const goPrevPage = () => {
+    if (!previewPath) return;
+    const step = Math.max(1, previewPageLines);
+    void loadPreviewPage(previewPath, Math.max(1, previewOffset - step));
+  };
+
+  const goNextPage = () => {
+    if (!previewPath) return;
+    const step = Math.max(1, previewPageLines);
+    void loadPreviewPage(previewPath, previewOffset + step);
   };
 
   return (
@@ -392,6 +406,22 @@ export function ProjectWorkspaceFilesPanel({
             <span className="truncate">{previewPath}</span>
             {!previewImage && (
               <span className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  disabled={previewOffset <= 1}
+                  onClick={goPrevPage}
+                  className="rounded border border-gray-200 px-1.5 py-0.5 hover:bg-gray-100 disabled:opacity-40 dark:border-gray-700 dark:hover:bg-gray-800"
+                >
+                  {t("projects.filesPrevPage")}
+                </button>
+                <button
+                  type="button"
+                  disabled={previewEof}
+                  onClick={goNextPage}
+                  className="rounded border border-gray-200 px-1.5 py-0.5 hover:bg-gray-100 disabled:opacity-40 dark:border-gray-700 dark:hover:bg-gray-800"
+                >
+                  {t("projects.filesNextPage")}
+                </button>
                 <input
                   aria-label={t("projects.filesJumpLine")}
                   value={lineInput}

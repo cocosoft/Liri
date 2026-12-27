@@ -266,6 +266,63 @@ describe("ProjectWorkspaceFilesPanel", () => {
     await waitFor(() => expect(screen.getByText("search boom")).toBeTruthy());
   });
 
+  it("文本预览支持上一页/下一页并同步禁用态", async () => {
+    listMock.mockResolvedValue({
+      path: "",
+      entries: [{ name: "big.txt", kind: "file" }],
+      truncated: false,
+    });
+    readMock
+      .mockResolvedValueOnce({
+        absolutePath: "/ws/big.txt",
+        version: "v1",
+        bytes: 10,
+        offset: 1,
+        text: "l1\nl2",
+        lines: 2,
+        eof: false,
+      })
+      .mockResolvedValueOnce({
+        absolutePath: "/ws/big.txt",
+        version: "v1",
+        bytes: 10,
+        offset: 3,
+        text: "l3\nl4",
+        lines: 2,
+        eof: true,
+      })
+      .mockResolvedValueOnce({
+        absolutePath: "/ws/big.txt",
+        version: "v1",
+        bytes: 10,
+        offset: 1,
+        text: "l1\nl2",
+        lines: 2,
+        eof: false,
+      });
+
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("big.txt")).toBeTruthy());
+    fireEvent.click(screen.getByText("big.txt"));
+    await waitFor(() => expect(screen.getByText("l1")).toBeTruthy());
+
+    const prev = screen.getByText("projects.filesPrevPage") as HTMLButtonElement;
+    const next = screen.getByText("projects.filesNextPage") as HTMLButtonElement;
+    expect(prev.disabled).toBe(true);
+    expect(next.disabled).toBe(false);
+
+    fireEvent.click(next);
+    await waitFor(() => expect(screen.getByText("l3")).toBeTruthy());
+    expect(readMock).toHaveBeenLastCalledWith("s1", "big.txt", { offset: 3 });
+    expect(
+      (screen.getByText("projects.filesNextPage") as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    fireEvent.click(screen.getByText("projects.filesPrevPage"));
+    await waitFor(() => expect(screen.getByText("l1")).toBeTruthy());
+    expect(readMock).toHaveBeenLastCalledWith("s1", "big.txt", { offset: 1 });
+  });
+
   it("刷新按钮重新列举当前目录", async () => {
     listMock.mockResolvedValue({
       path: "",

@@ -184,27 +184,47 @@ export class TokenManager {
   /**
    * 从存储加载所有Token到缓存
    */
-  async loadTokensFromStorage(): Promise<void> {
+  async loadTokenFromStorage(
+    serverKey: string
+  ): Promise<CachedToken | undefined> {
+    try {
+      const token = await this.storage.loadToken(serverKey);
+      if (!token) return undefined;
+      const cached: CachedToken = {
+        accessToken: token.accessToken,
+        refreshToken: token.refreshToken,
+        expiresAt: token.expiresAt,
+        scopes: token.scopes || [],
+        subscriptionType: token.subscriptionType,
+        rateLimitTier: token.rateLimitTier,
+      };
+      if (cached.expiresAt > Date.now()) {
+        this.tokenCache.set(serverKey, cached);
+      }
+      return cached;
+    } catch (error) {
+      const e = error instanceof Error ? error : new Error(String(error));
+      logger.error(`Failed to load token for ${serverKey} from storage:`, e);
+      return undefined;
+    }
+  }
+
+  async loadTokensFromStorage(): Promise<number> {
+    let loaded = 0;
     try {
       const keys = await this.storage.listKeys();
       for (const key of keys) {
-        const token = await this.storage.loadToken(key);
-        if (token) {
-          this.tokenCache.set(key, {
-            accessToken: token.accessToken,
-            refreshToken: token.refreshToken,
-            expiresAt: token.expiresAt,
-            scopes: token.scopes || [],
-            subscriptionType: token.subscriptionType,
-            rateLimitTier: token.rateLimitTier,
-          });
+        const token = await this.loadTokenFromStorage(key);
+        if (token && token.expiresAt > Date.now()) {
+          loaded += 1;
         }
       }
-      logger.info(`Loaded ${keys.length} tokens from storage`);
+      logger.info(`Loaded ${loaded} tokens from storage`);
     } catch (error) {
       const e = error instanceof Error ? error : new Error(String(error));
       logger.error('Failed to load tokens from storage:', e);
     }
+    return loaded;
   }
 
   /**

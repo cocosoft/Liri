@@ -55,7 +55,12 @@ export class CodexAuthProvider {
     }
 
     try {
-      const cached = this.tokenManager.getCachedToken(TOKEN_SERVER_KEY);
+      let cached = this.tokenManager.getCachedToken(TOKEN_SERVER_KEY);
+      if (!cached || cached.expiresAt <= Date.now()) {
+        cached = await this.tokenManager.loadTokenFromStorage(
+          TOKEN_SERVER_KEY
+        );
+      }
       if (cached && cached.expiresAt > Date.now()) {
         this.currentToken = {
           accessToken: cached.accessToken,
@@ -99,6 +104,11 @@ export class CodexAuthProvider {
   clearToken(): void {
     this.currentToken = null;
     this.tokenManager.clearToken(TOKEN_SERVER_KEY);
+    void this.tokenManager.revokeToken(TOKEN_SERVER_KEY).catch((err) => {
+      logger.warn('CodexAuthProvider · 清除持久化令牌失败', {
+        error: (err as Error).message,
+      });
+    });
   }
 
   /** 检查令牌是否过期（含 5 分钟缓冲） */

@@ -67,14 +67,14 @@ TokenManager 支持按 key 从持久化存储恢复 token；CodexAuthProvider ge
   ```
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage；重置 CodexAuthProvider 私有 currentToken；afterEach 恢复）：
+- [x] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage；重置 CodexAuthProvider 私有 currentToken；afterEach 恢复）：
   - 预写 storage 'codex' token（未过期），manager.clearAllTokens；`await CodexAuthProvider.getInstance().getToken()` 返回磁盘 accessToken（当前 null 失败）；
   - storeToken 后等待持久化，确认 storage.loadToken('codex') 非 null；clearToken ⇒ 内存 currentToken 清空、storage.loadToken 最终 null（当前残留）；
   - 过期磁盘 token getToken 返回 null（不返回过期凭据）。
-- [ ] **Step 2: 验证失败**：无法恢复/清理。
-- [ ] **Step 3: 最小实现**：loadTokenFromStorage + Codex 两处。
-- [ ] **Step 4: 验证通过**：新测试 + TokenManager/OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：无法恢复/清理。
+- [x] **Step 3: 最小实现**：loadTokenFromStorage + Codex 两处。
+- [x] **Step 4: 验证通过**：新测试 + TokenManager/OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

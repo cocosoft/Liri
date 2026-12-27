@@ -36,16 +36,16 @@
   - need import TokenManager。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage 同时替换 TokenManager 与 OAuthStartupManager 私有 storage；afterEach 恢复，清理缓存/环境）：
+- [x] **Step 1: 写失败测试**（临时 storage 同时替换 TokenManager 与 OAuthStartupManager 私有 storage；afterEach 恢复，清理缓存/环境）：
   - 预写 storage 两个 token（一个未过期、一个过期）或一个未过期；manager.clearAllTokens()；
   - `const startup = new OAuthStartupManager({ enablePrefetch: true, enableApiPreconnect: false }); (startup as any).storage = storage;`
   - `const result = await startup.prefetch();` 期望 `result.tokensLoaded === 1` 且 `TokenManager.getInstance().getCachedToken(key)` 存在（当前 tokensLoaded=1 但缓存 undefined 失败）；
   - `enablePrefetch:false` ⇒ tokensLoaded 0 且不写缓存；空 storage ⇒ 0；
   - 既有 TokenManager/OAuth 测试通过（loadTokensFromStorage 返回值兼容）。
-- [ ] **Step 2: 验证失败**：缓存未写入。
-- [ ] **Step 3: 最小实现**：loadTokensFromStorage 计数 + Startup 复用。
-- [ ] **Step 4: 验证通过**：新测试 + OAuth/TokenManager 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：缓存未写入。
+- [x] **Step 3: 最小实现**：loadTokensFromStorage 计数 + Startup 复用。
+- [x] **Step 4: 验证通过**：新测试 + OAuth/TokenManager 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

@@ -5,6 +5,7 @@
  */
 
 import { createOAuthStorage } from './OAuthStorage';
+import { TokenManager } from './TokenManager';
 import { configManager } from '@openliri/infra/config';
 import { OAUTH_API_BASE_URL } from '@openliri/infra/constants';
 
@@ -97,17 +98,9 @@ export class OAuthStartupManager {
     }
 
     try {
-      const keys = await this.storage.listKeys();
-      let loadedCount = 0;
-
-      for (const serverKey of keys) {
-        const tokenData = await this.storage.loadToken(serverKey);
-        if (tokenData && tokenData.expiresAt > Date.now()) {
-          loadedCount++;
-          logger.debug(`Preloaded OAuth token for ${serverKey}`);
-        }
-      }
-
+      const loadedCount =
+        await TokenManager.getInstance().loadTokensFromStorage();
+      logger.debug(`Preloaded ${loadedCount} OAuth tokens into TokenManager`);
       return loadedCount;
     } catch (error) {
       logger.warn('Failed to preload OAuth tokens:', error);

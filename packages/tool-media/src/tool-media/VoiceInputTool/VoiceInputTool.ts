@@ -680,6 +680,16 @@ export class VoiceInputTool implements Tool {
 
       const result = await STTRegistry.transcribe(snapshot, { language });
       const provider = providerIdOf(result.provider);
+      if (!provider || result.error) {
+        const reason = result.error?.message
+          ? `：${result.error.message}`
+          : '：没有可用的 STT Provider';
+        logger.warn('VoiceInputTool · 实时字幕识别失败', { reason });
+        return this.failResult(
+          `实时字幕识别失败${reason}`,
+          `获取实时字幕失败${reason}`
+        );
+      }
       const text = (result.text ?? '').trim();
       const data = {
         action: 'partial',

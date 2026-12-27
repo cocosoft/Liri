@@ -34,12 +34,15 @@ vi.mock("../services/httpClient", () => ({
 vi.mock("../components/Agent/AgentStrategySelector", () => ({
   default: ({
     strategies,
+    currentStrategy,
     onSelect,
   }: {
     strategies: Array<{ id: string; name: string }>;
+    currentStrategy?: string;
     onSelect: (id: string) => void;
   }) => (
     <div>
+      <span data-testid="current-strategy">{currentStrategy}</span>
       {strategies.map((s) => (
         <button key={s.id} onClick={() => onSelect(s.id)}>
           {s.name}
@@ -130,5 +133,56 @@ describe("Agent 高级管理：真实数据源接线", () => {
         value: "general",
       });
     });
+  });
+
+  it("默认策略指向禁用角色时过滤该角色并回退到首个有效策略", async () => {
+    h.get.mockImplementation((path: string) => {
+      if (path === "/v1/agents/catalog") {
+        return Promise.resolve({
+          entries: [
+            {
+              agentId: "general",
+              name: "General",
+              description: "General purpose agent",
+              source: "builtin",
+              kind: "selectable",
+              enabled: true,
+              model: null,
+              canDelegate: false,
+              supportBackground: true,
+            },
+            {
+              agentId: "disabled-role",
+              name: "禁用角色",
+              description: "被禁用的数据库角色",
+              source: "db",
+              kind: "selectable",
+              enabled: false,
+              model: null,
+              canDelegate: false,
+              supportBackground: false,
+            },
+          ],
+          defaultStrategy: "disabled-role",
+        });
+      }
+      if (path === "/v1/agents/control") {
+        return Promise.resolve({ agents: [] });
+      }
+      if (path === "/v1/soul") {
+        return Promise.resolve({ data: { content: "# SOUL" } });
+      }
+      return Promise.reject(new Error(`unexpected path: ${path}`));
+    });
+
+    render(<AgentAdvancedPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("current-strategy").textContent).toBe(
+        "general",
+      );
+    });
+    expect(screen.getByText("General")).toBeTruthy();
+    expect(screen.queryByText("禁用角色")).toBeNull();
   });
 });

@@ -68,4 +68,13 @@ describe("buildStrategyOptions", () => {
     expect(options.find((o) => o.id === "general")?.icon).toBe("⚙️");
     expect(options.find((o) => o.id === "architect")?.icon).toBe("🧩");
   });
+
+  it("已禁用的 DB 角色不作为可选策略", () => {
+    const options = buildStrategyOptions([
+      entry({ agentId: "general", source: "builtin" }),
+      entry({ agentId: "architect", source: "db", enabled: true }),
+      entry({ agentId: "retired", source: "db", enabled: false }),
+    ]);
+    expect(options.map((o) => o.id)).toEqual(["general", "architect"]);
+  });
 });

@@ -76,6 +76,19 @@ describe('AgentRoleStore：生命周期（issue #675）', () => {
   });
 });
 
+describe('AgentRoleStore：初始化在途关闭（issue #1214）', () => {
+  test('init 在途时 close 让旧 init 失败且可重新 init', async () => {
+    const store = new AgentRoleStore(makeDbPath());
+    const pending = store.init();
+    store.close();
+    await expect(pending).rejects.toThrow(/closed/i);
+
+    await store.init();
+    expect(await store.listAll()).toHaveLength(5);
+    store.close();
+  });
+});
+
 describe('AgentRoleStore：播种判据（O11-2）', () => {
   test('空库 init ⇒ 播种 5 个默认角色', async () => {
     const store = new AgentRoleStore(makeDbPath());

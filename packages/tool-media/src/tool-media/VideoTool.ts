@@ -360,9 +360,22 @@ export class VideoTool extends BaseTool {
       };
     }
 
-    const outputPath =
-      params.outputPath ||
-      buildVideoOutputPath(params.inputPath, '', `.${params.format}`);
+    const ext = `.${params.format}`;
+    let outputPath = params.outputPath;
+    if (!outputPath) {
+      // Issue #1616：同格式默认输出加 _converted，避免 outputPath === inputPath 原地覆盖
+      const parsed = path.parse(params.inputPath);
+      const normalizeExt = (value: string): string => {
+        const lower = value.toLowerCase();
+        return lower === '.jpg' ? '.jpeg' : lower;
+      };
+      const sameFormat = normalizeExt(parsed.ext) === normalizeExt(ext);
+      outputPath = buildVideoOutputPath(
+        params.inputPath,
+        sameFormat ? '_converted' : '',
+        ext
+      );
+    }
     ensureOutputDir(outputPath);
 
     const probing = await ffmpegWrapper.probe(params.inputPath);

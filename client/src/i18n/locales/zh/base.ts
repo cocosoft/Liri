@@ -678,6 +678,9 @@ const zhBase = {
     sidechatStatusDone: "已完成",
     sidechatCopyId: "复制 ID",
     sidechatArchive: "归档",
+    sidechatRename: "重命名",
+    sidechatRenameEmpty: "标题不能为空",
+    sidechatRenameFailed: "重命名侧会话失败",
     filterPinned: "已固定",
     /** 2026-12-07（P2-1）：新增筛选 chip */
     filterRunning: "运行中",

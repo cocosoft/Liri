@@ -74,16 +74,37 @@ describe("MCPInstalledList 批量卸载确认（Issue #305）", () => {
     expect(screen.queryByText("mcp.confirmBatchUninstallTitle")).toBeNull();
   });
 
-  it("操作中禁用行内启停按钮", () => {
+  it("操作中禁用行内启停与编辑按钮", () => {
     state.operatingId = "srv";
     try {
       render(<MCPInstalledList />);
-      const button = screen
+      const toggle = screen
         .getByText("common.disable")
         .closest("button") as HTMLButtonElement | null;
-      expect(button?.disabled).toBe(true);
+      const edit = screen
+        .getByText("common.edit")
+        .closest("button") as HTMLButtonElement | null;
+      expect(toggle?.disabled).toBe(true);
+      expect(edit?.disabled).toBe(true);
     } finally {
       state.operatingId = null;
+    }
+  });
+
+  it("批量操作中禁用行内编辑与卸载按钮", () => {
+    state.batchOperating = true;
+    try {
+      render(<MCPInstalledList />);
+      const edit = screen
+        .getByText("common.edit")
+        .closest("button") as HTMLButtonElement | null;
+      const uninstall = screen
+        .getAllByText("common.uninstall")[0]
+        ?.closest("button") as HTMLButtonElement | null;
+      expect(edit?.disabled).toBe(true);
+      expect(uninstall?.disabled).toBe(true);
+    } finally {
+      state.batchOperating = false;
     }
   });
 });

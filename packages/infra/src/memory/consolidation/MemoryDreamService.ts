@@ -249,22 +249,51 @@ function getLastSyncFilePath(override?: string): string {
   );
 }
 
-function getLastSyncTime(path: string): number {
-  try {
-    if (existsSync(path)) {
-      return parseInt(readFileSync(path, 'utf-8').trim(), 10) || 0;
-    }
-  } catch {
-    /* ignore */
-  }
-  return 0;
+interface KnowledgeSyncState {
+  /** 每个知识文件各自已处理的 mtime（GitHub #147） */
+  files: Record<string, number>;
+  /** 旧版单数值水位：作为没有 per-file 记录的文件的初始基线 */
+  legacyGlobal: number;
 }
 
-async function saveLastSyncTime(
-  watermark: number,
+function loadSyncState(path: string): KnowledgeSyncState {
+  const empty: KnowledgeSyncState = { files: {}, legacyGlobal: 0 };
+  try {
+    if (!existsSync(path)) return empty;
+    const raw = readFileSync(path, 'utf-8').trim();
+    if (!raw) return empty;
+    if (raw.startsWith('{')) {
+      const parsed = JSON.parse(raw) as {
+        version?: unknown;
+        files?: unknown;
+      };
+      if (parsed.files && typeof parsed.files === 'object') {
+        const files: Record<string, number> = {};
+        for (const [name, mtime] of Object.entries(
+          parsed.files as Record<string, unknown>
+        )) {
+          if (typeof mtime === 'number' && Number.isFinite(mtime)) {
+            files[name] = mtime;
+          }
+        }
+        return { files, legacyGlobal: 0 };
+      }
+      return empty;
+    }
+    return { files: {}, legacyGlobal: parseInt(raw, 10) || 0 };
+  } catch {
+    return empty;
+  }
+}
+
+async function saveSyncState(
+  state: KnowledgeSyncState,
   path: string
 ): Promise<void> {
-  await writeFileAtomic(path, String(watermark));
+  await writeFileAtomic(
+    path,
+    JSON.stringify({ version: 1, files: state.files }, null, 2) + '\n'
+  );
 }
 
 function parseFrontmatter(content: string): {
@@ -320,10 +349,10 @@ function mapKnowledgeType(type?: unknown): string {
 /**
  * 扫描知识库目录，回写新的 .md 文件到记忆系统
  *
- * 水位线（`lastSync`）：只推进到本轮**已成功处理**（含刻意跳过的过短文件）
- * 的文件 mtime，绝不使用 `Date.now()`；失败文件不进入水位线，且水位线会被
- * 压到最早失败文件之前，保证下一轮重试。读取前捕获 mtime ⇒ 同步期间被修改的
- * 文件下一轮会因 mtime 更新而重新同步。
+ * 水位线（per-file，GitHub #147）：每个文件独立记录已处理的 mtime；只推进本轮
+ * **已成功处理**（含刻意跳过的过短文件）的文件，失败文件保留旧水位以便重试；
+ * 读取前捕获 mtime ⇒ 同步期间被修改的文件下一轮会因 mtime 更新而重新同步。
+ * 兼容旧版单数值水位（作为无 per-file 记录的文件的初始基线）。
  */
 export async function syncKnowledgeFiles(
   memoryManager: KnowledgeSyncMemoryManager,
@@ -334,20 +363,29 @@ export async function syncKnowledgeFiles(
   if (!existsSync(knowledgeDir)) return 0;
 
   const lastSyncFilePath = getLastSyncFilePath(options.lastSyncFilePath);
-  const lastSync = getLastSyncTime(lastSyncFilePath);
+  const state = loadSyncState(lastSyncFilePath);
   const files = readdirSync(knowledgeDir).filter(
     (f) => f.endsWith('.md') && f !== 'index.md'
   );
 
-  const processedMtimes: number[] = [];
-  const failedMtimes: number[] = [];
+  let stateChanged = false;
+  if (state.legacyGlobal > 0) {
+    // 旧版纯数字水位迁移：为当前文件落各自基线，避免迁移后旧文件被重新回写
+    for (const file of files) {
+      if (state.files[file] === undefined) {
+        state.files[file] = state.legacyGlobal;
+      }
+    }
+    state.legacyGlobal = 0;
+    stateChanged = true;
+  }
   let syncedCount = 0;
   for (const file of files) {
     const filePath = join(knowledgeDir, file);
-    let mtimeMs: number | undefined;
     try {
       const stat = statSync(filePath);
-      mtimeMs = stat.mtimeMs;
+      const mtimeMs = stat.mtimeMs;
+      const lastSync = state.files[file] ?? state.legacyGlobal;
       if (mtimeMs <= lastSync) continue;
 
       const content = readFileSync(filePath, 'utf-8');
@@ -358,8 +396,9 @@ export async function syncKnowledgeFiles(
       const type = mapKnowledgeType(frontmatter.type || frontmatter.category);
 
       if (body.trim().length < 10) {
-        // 内容过短是刻意跳过（非失败）：推进水位线，避免每轮重复扫描
-        processedMtimes.push(mtimeMs);
+        // 内容过短是刻意跳过（非失败）：推进该文件水位，避免每轮重复扫描
+        state.files[file] = mtimeMs;
+        stateChanged = true;
         continue;
       }
 
@@ -373,27 +412,17 @@ export async function syncKnowledgeFiles(
         }),
       });
 
-      processedMtimes.push(mtimeMs);
+      state.files[file] = mtimeMs;
+      stateChanged = true;
       syncedCount++;
       logger.info('知识文件回写记忆', { file, type, title });
     } catch (err) {
-      if (mtimeMs !== undefined) failedMtimes.push(mtimeMs);
       logger.warn('知识文件回写失败', { file, error: (err as Error).message });
     }
   }
 
-  let watermark: number | null = null;
-  if (processedMtimes.length > 0) {
-    watermark = Math.max(...processedMtimes);
-    if (failedMtimes.length > 0) {
-      // 单水位线无法表达空洞：压到最早失败文件之前，下一轮必然重试失败文件
-      const earliestFailure = Math.min(...failedMtimes);
-      if (watermark >= earliestFailure) watermark = earliestFailure - 1;
-    }
-  }
-
-  if (watermark !== null && watermark > lastSync) {
-    await saveLastSyncTime(watermark, lastSyncFilePath);
+  if (stateChanged) {
+    await saveSyncState(state, lastSyncFilePath);
   }
 
   if (syncedCount > 0) {

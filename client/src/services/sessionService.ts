@@ -580,6 +580,32 @@ export const sessionService = {
 
   ...sessionAttachmentService,
 
+  /** 2026-12-27 Issue #720（对标 DSH sessionTitle.refresh）：显式重新生成会话标题 */
+  generateTitle: (
+    sessionId: string,
+    userMessage: string,
+    assistantResponse: string,
+  ): Promise<string | null> => {
+    return getOTelTracing().asyncWrap(
+      "services:session:generateTitle",
+      async () => {
+        const res = await apiHttp.post<{
+          success: boolean;
+          title: string | null;
+        }>(ENDPOINTS.session.generateTitle(sessionId), {
+          userMessage,
+          assistantResponse,
+        });
+        if (!res.ok || !res.data) {
+          throw new Error(
+            res.error?.message || i18n.t("chat.titleRefreshFailed"),
+          );
+        }
+        return res.data.title ?? null;
+      },
+    );
+  },
+
   /** 2026-12-26：从源会话创建 sidechat 侧会话（sideChat 标记，主侧栏默认隐藏） */
   createSideChatSession: (
     sourceId: string,

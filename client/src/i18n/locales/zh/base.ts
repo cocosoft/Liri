@@ -666,6 +666,12 @@ const zhBase = {
     sidechatCommandNested: "侧会话不能再次创建侧会话",
     selectionSideChat: "侧边对话",
     selectionSideChatCreating: "创建中…",
+    titleRefreshSection: "标题",
+    titleRefreshButton: "重新生成标题",
+    titleRefreshBusy: "生成中…",
+    titleRefreshSuccess: "标题已更新",
+    titleRefreshFailed: "标题生成失败",
+    titleRefreshNoMaterial: "当前会话还没有可用于生成标题的消息",
     filterPinned: "已固定",
     /** 2026-12-07（P2-1）：新增筛选 chip */
     filterRunning: "运行中",

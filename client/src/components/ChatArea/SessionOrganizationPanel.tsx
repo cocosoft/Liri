@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { buildTitleRefreshMaterial } from "../../utils/sessionTitleMaterial";
 import { sessionService } from "../../services/sessionService";
 import { handleClientError } from "../../utils/handleError";
 import { createLogger } from "../../utils/logger";
@@ -185,6 +187,7 @@ function summarizeAttachmentPayload(payload: Record<string, unknown>): string {
 export default function SessionOrganizationPanel({
   sessionId,
 }: SessionOrganizationPanelProps) {
+  const { t } = useTranslation();
   const [readState, setReadState] = useState<ReadState | null>(null);
   const [lineage, setLineage] = useState<Lineage | null>(null);
   const [stats, setStats] = useState<SessionStatsSummary | null>(null);
@@ -219,6 +222,8 @@ export default function SessionOrganizationPanel({
   const [busy, setBusy] = useState(false);
   const [sideChatCreating, setSideChatCreating] = useState(false);
   const [sideChatError, setSideChatError] = useState<string | null>(null);
+  const [titleRegenerating, setTitleRegenerating] = useState(false);
+  const [titleFeedback, setTitleFeedback] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<
     SessionAttachmentItem[] | null
   >(null);
@@ -743,6 +748,42 @@ export default function SessionOrganizationPanel({
     }
   };
 
+  /** 2026-12-27 Issue #720：显式重新生成标题（DSH sessionTitle.refresh 对标） */
+  const handleRegenerateTitle = async () => {
+    if (titleRegenerating) return;
+    setTitleRegenerating(true);
+    setTitleFeedback(null);
+    try {
+      const material = buildTitleRefreshMaterial(
+        useChatStore.getState().messages,
+      );
+      if (!material.userMessage) {
+        setTitleFeedback(t("chat.titleRefreshNoMaterial"));
+        return;
+      }
+      const title = await sessionService.generateTitle(
+        sessionId,
+        material.userMessage,
+        material.assistantResponse,
+      );
+      if (!title) {
+        setTitleFeedback(t("chat.titleRefreshFailed"));
+        return;
+      }
+      await useSessionStore.getState().loadSessions();
+      setTitleFeedback(t("chat.titleRefreshSuccess"));
+    } catch (err) {
+      setTitleFeedback(t("chat.titleRefreshFailed"));
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "regenerateTitle" },
+        "warn",
+      );
+    } finally {
+      setTitleRegenerating(false);
+    }
+  };
+
   const handleExportTelemetry = async () => {
     setExportingTelemetry(true);
     try {
@@ -968,6 +1009,28 @@ export default function SessionOrganizationPanel({
           <div className="text-gray-400">
             {loadError ? "加载失败" : "加载中…"}
           </div>
+        )}
+      </div>
+
+      <div>
+        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+          {t("chat.titleRefreshSection")}
+        </div>
+        <button
+          type="button"
+          data-testid="regenerate-title-button"
+          disabled={titleRegenerating}
+          onClick={() => void handleRegenerateTitle()}
+          className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-[10px] disabled:opacity-40"
+        >
+          {titleRegenerating
+            ? t("chat.titleRefreshBusy")
+            : t("chat.titleRefreshButton")}
+        </button>
+        {titleFeedback && (
+          <span className="ml-1 text-[10px] text-gray-500 dark:text-gray-400">
+            {titleFeedback}
+          </span>
         )}
       </div>
 

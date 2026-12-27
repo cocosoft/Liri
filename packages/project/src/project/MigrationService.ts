@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'fs';
 import { join } from 'path';
@@ -65,6 +66,47 @@ function getMigrationPaths(): {
   };
 }
 
+/** 递归复制旧项目目录内容：目标已有文件保留，记录本次创建的路径用于失败回滚 */
+function copyLegacyDirectory(
+  sourceDir: string,
+  targetDir: string,
+  createdFiles: string[],
+  createdDirs: string[]
+): number {
+  let copiedCount = 0;
+  for (const entry of readdirSync(sourceDir, { withFileTypes: true })) {
+    const oldPath = join(sourceDir, entry.name);
+    const newPath = join(targetDir, entry.name);
+    if (entry.isDirectory()) {
+      if (existsSync(newPath)) {
+        if (!statSync(newPath).isDirectory()) {
+          throw new Error(`目标路径已存在且不是目录: ${newPath}`);
+        }
+      } else {
+        mkdirSync(newPath, { recursive: true });
+        createdDirs.push(newPath);
+      }
+      copiedCount += copyLegacyDirectory(
+        oldPath,
+        newPath,
+        createdFiles,
+        createdDirs
+      );
+    } else if (entry.isFile()) {
+      if (existsSync(newPath)) {
+        if (!statSync(newPath).isFile()) {
+          throw new Error(`目标路径已存在且不是文件: ${newPath}`);
+        }
+        continue;
+      }
+      writeFileSync(newPath, readFileSync(oldPath));
+      createdFiles.push(newPath);
+      copiedCount++;
+    }
+  }
+  return copiedCount;
+}
+
 /**
  * 文件级迁移：复制旧路径下未迁移的文件到新路径
  * 仅在标记文件不存在时执行
@@ -100,6 +142,7 @@ export function migrateLegacyFiles(): { copied: number; skipped: number } {
 
       const dirExistedBefore = existsSync(newDir);
       const createdFiles: string[] = [];
+      const createdDirs: string[] = [];
       let createdNewDir = false;
 
       try {
@@ -107,27 +150,23 @@ export function migrateLegacyFiles(): { copied: number; skipped: number } {
           mkdirSync(newDir, { recursive: true });
           createdNewDir = true;
         }
-        const files = readdirSync(oldDir);
-        let copiedAny = false;
-        for (const file of files) {
-          const oldPath = join(oldDir, file);
-          const newPath = join(newDir, file);
-          if (!existsSync(oldPath)) continue;
-          // 目标已有文件保留（不覆盖），仅补齐上次中断缺失的文件
-          if (existsSync(newPath)) continue;
-          const content = readFileSync(oldPath);
-          writeFileSync(newPath, content);
-          createdFiles.push(newPath);
-          copiedAny = true;
+        if (!statSync(newDir).isDirectory()) {
+          throw new Error(`目标路径已存在且不是目录: ${newDir}`);
         }
-        if (dirExistedBefore && !copiedAny) {
+        const copiedCount = copyLegacyDirectory(
+          oldDir,
+          newDir,
+          createdFiles,
+          createdDirs
+        );
+        if (dirExistedBefore && copiedCount === 0) {
           skipped++;
           continue;
         }
         copied++;
         logger.info('项目文件已迁移', {
           projectId: entry.name,
-          files: files.length,
+          files: copiedCount,
         });
       } catch (e) {
         failed++;
@@ -142,6 +181,9 @@ export function migrateLegacyFiles(): { copied: number; skipped: number } {
           } else {
             for (const filePath of createdFiles) {
               rmSync(filePath, { force: true });
+            }
+            for (const dirPath of [...createdDirs].reverse()) {
+              rmSync(dirPath, { recursive: false, force: true });
             }
           }
         } catch (cleanupErr) {

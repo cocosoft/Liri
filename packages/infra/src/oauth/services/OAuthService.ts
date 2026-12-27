@@ -111,7 +111,10 @@ export class OAuthService {
             refreshToken: refreshed.refreshToken || cached.refreshToken,
             expiresAt: refreshed.expiresAt,
             tokenType: refreshed.tokenType ?? cached.tokenType,
-            scopes: refreshed.scopes ?? cached.scopes,
+            scopes:
+              refreshed.scopes && refreshed.scopes.length > 0
+                ? refreshed.scopes
+                : cached.scopes,
           };
           await this.tokenManager.cacheToken(providerId, next);
           token = next;
@@ -193,14 +196,19 @@ export class OAuthService {
     }
 
     const newToken = await provider.refreshToken(existingToken.refreshToken);
+    const nextScopes =
+      newToken.scopes && newToken.scopes.length > 0
+        ? newToken.scopes
+        : (existingToken.scopes ?? []);
+    const mergedToken = { ...newToken, scopes: nextScopes };
     await this.tokenManager.cacheToken(providerId, {
-      accessToken: newToken.accessToken,
-      refreshToken: newToken.refreshToken,
-      expiresAt: newToken.expiresAt,
-      tokenType: newToken.tokenType,
-      scopes: newToken.scopes,
+      accessToken: mergedToken.accessToken,
+      refreshToken: mergedToken.refreshToken,
+      expiresAt: mergedToken.expiresAt,
+      tokenType: mergedToken.tokenType,
+      scopes: nextScopes,
     });
-    return newToken;
+    return mergedToken;
   }
 
   /**

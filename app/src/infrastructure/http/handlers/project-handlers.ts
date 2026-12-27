@@ -381,7 +381,12 @@ export async function followSessionsToRelocatedPath(
   from: string,
   to: string,
   api: RelocateSessionApi = getCoreAPI() as unknown as RelocateSessionApi
-): Promise<{ updated: number; failed: number; warnings: string[] }> {
+): Promise<{
+  updated: number;
+  failed: number;
+  warnings: string[];
+  updatedSessionIds: string[];
+}> {
   const sessions = await api.listSessions();
   const targets = sessions.filter((s) => {
     const metadata = s.metadata as Record<string, unknown> | undefined;
@@ -396,15 +401,17 @@ export async function followSessionsToRelocatedPath(
 
   let updated = 0;
   const warnings: string[] = [];
+  const updatedSessionIds: string[] = [];
   for (const session of targets) {
     try {
       await api.updateSessionMeta(session.id, { workspacePath: to });
       updated += 1;
+      updatedSessionIds.push(session.id);
     } catch (e) {
       warnings.push(`${session.id}: ${String(e)}`);
     }
   }
-  return { updated, failed: warnings.length, warnings };
+  return { updated, failed: warnings.length, warnings, updatedSessionIds };
 }
 
 export async function handleRelocateProject(
@@ -501,12 +508,23 @@ export async function handleRelocateProject(
     // 空串经 `resolve('')` 会等于 cwd，若不跳过可能误改到恰好指向 cwd 的会话。
     const follow =
       result.previousPath === ''
-        ? { updated: 0, failed: 0, warnings: [] as string[] }
+        ? {
+            updated: 0,
+            failed: 0,
+            warnings: [] as string[],
+            updatedSessionIds: [] as string[],
+          }
         : await followSessionsToRelocatedPath(
             projectId,
             result.previousPath,
             result.sandboxPath
           );
+
+    // 2026-12-27 Issue #851：会话 workspacePath 已改写，逐条广播 meta 更新，
+    // 让当前会话工作目录 chip 与其他窗口的会话列表同步。
+    for (const sessionId of follow.updatedSessionIds) {
+      broadcastEvent?.('session:meta_updated', { id: sessionId });
+    }
 
     logger.info('project_relocated', {
       projectId,

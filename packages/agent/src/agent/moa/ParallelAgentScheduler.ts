@@ -8,6 +8,19 @@ import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 
 const logger = getLogger('agent:moa:parallelScheduler');
 
+/** 默认最大并发数 */
+const DEFAULT_MAX_CONCURRENCY = 5;
+
+/**
+ * 并发上限归一（issue #471）：仅接受有限正整数。
+ * - 非有限值（NaN/Infinity）⇒ 默认并发；
+ * - 0 / 负数 / 小数 ⇒ `Math.max(1, Math.floor(value))`（至少 1）。
+ */
+function normalizeMaxConcurrency(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_MAX_CONCURRENCY;
+  return Math.max(1, Math.floor(value));
+}
+
 /**
  * 信号量 — 控制最大并发数
  */
@@ -165,20 +178,20 @@ export class ParallelAgentScheduler {
   constructor(
     executor: AgentExecutor,
     defaultTimeoutMs: number = 60000,
-    maxConcurrency: number = 5
+    maxConcurrency: number = DEFAULT_MAX_CONCURRENCY
   ) {
     this.executor = executor;
     this.defaultTimeoutMs = defaultTimeoutMs;
-    this.semaphore = new Semaphore(maxConcurrency);
-    this.maxConcurrency = maxConcurrency;
+    this.maxConcurrency = normalizeMaxConcurrency(maxConcurrency);
+    this.semaphore = new Semaphore(this.maxConcurrency);
   }
 
   /**
    * 设置最大并发数
    */
   setMaxConcurrency(concurrency: number): void {
-    this.semaphore = new Semaphore(concurrency);
-    this.maxConcurrency = concurrency;
+    this.maxConcurrency = normalizeMaxConcurrency(concurrency);
+    this.semaphore = new Semaphore(this.maxConcurrency);
   }
 
   /**

@@ -65,6 +65,18 @@ export type SwarmVerifyState = 'passed' | 'failed' | 'skipped';
 export const DEFAULT_SWARM_CONCURRENCY = 3;
 
 /**
+ * 并发上限归一（issue #471）：仅接受有限正整数。
+ * - `undefined` / 非有限值（NaN/Infinity）⇒ 默认并发；
+ * - 0 / 负数 / 小数 ⇒ `Math.max(1, Math.floor(value))`（至少 1）。
+ */
+function normalizeSwarmConcurrency(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) {
+    return DEFAULT_SWARM_CONCURRENCY;
+  }
+  return Math.max(1, Math.floor(value));
+}
+
+/**
  * E-1（2026-10-18）：verifier 判不过时**回灌重试**的独立 token 上限（默认 20k）。
  *
  * 只统计 executor 回报的 `tokens`（未回报按 0，不估算）；累计达到上限 ⇒ 不再回灌
@@ -442,7 +454,7 @@ function isBatchBudgetAllowed(
 export class AgentSwarm {
   async run(options: AgentSwarmOptions): Promise<AgentSwarmResult> {
     const { tasks, signal } = options;
-    const concurrency = options.maxConcurrency ?? DEFAULT_SWARM_CONCURRENCY;
+    const concurrency = normalizeSwarmConcurrency(options.maxConcurrency);
 
     // 批次隔离键（2026-10-21，建议「ACP 会话级并发批次键」）：同一次 run 的所有事件共享该键，
     // 事件总线/耗时配对据此筛分 ⇒ 同会话并发两个 swarm 时不会互相串线。
@@ -490,7 +502,7 @@ export class AgentSwarm {
     swarmSessionId: string
   ): Promise<AgentSwarmResult> {
     const { tasks, goal, executor, isolation, signal } = options;
-    const concurrency = options.maxConcurrency ?? DEFAULT_SWARM_CONCURRENCY;
+    const concurrency = normalizeSwarmConcurrency(options.maxConcurrency);
     // G-02：预算会话键（批次级熔断的归因键）
     const budgetSessionId = options.sessionId ?? 'swarm';
 

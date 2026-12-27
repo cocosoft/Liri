@@ -1294,6 +1294,8 @@ export async function handlePurgeNotebookTrash(
       return;
     }
     const items = await listTrashItems();
+    let purged = 0;
+    const protectedPaths = new Set<string>();
     for (const meta of items) {
       try {
         if (existsSync(meta.trashFilePath)) await unlink(meta.trashFilePath);
@@ -1312,8 +1314,11 @@ export async function handlePurgeNotebookTrash(
           },
           result: 'success',
         });
+        purged += 1;
       } catch {
-        // @ignore-catch — 单条清理失败不阻断其余条目
+        // @ignore-catch — 单条清理失败不阻断其余条目，但保留其 meta/data 供重试
+        protectedPaths.add(path.resolve(meta.trashFilePath));
+        protectedPaths.add(path.resolve(trashMetaPath(meta.trashId)));
       }
     }
     const trashDir = trashRoot();
@@ -1326,6 +1331,7 @@ export async function handlePurgeNotebookTrash(
       }
       for (const name of residualNames) {
         const residualPath = path.join(trashDir, name);
+        if (protectedPaths.has(path.resolve(residualPath))) continue;
         try {
           const info = await stat(residualPath);
           if (info.isFile()) await unlink(residualPath);
@@ -1334,7 +1340,7 @@ export async function handlePurgeNotebookTrash(
         }
       }
     }
-    writeJson(res, 200, { success: true, purged: items.length });
+    writeJson(res, 200, { success: true, purged });
   } catch (err) {
     sendError(res, err, markdownErrorStatus(err));
   }

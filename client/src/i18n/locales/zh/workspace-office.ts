@@ -637,6 +637,8 @@ export const zhWorkspaceOffice = {
   calLabelPriority: "优先级",
   calLabelTags: "标签",
   calLabelReminder: "提醒",
+  calInvalidTime: "请输入有效的时间",
+  calEndBeforeStart: "结束时间不能早于开始时间",
   calReminderNone: "不提醒",
   calReminderMinutesBefore: "提前 {{minutes}} 分钟",
   calReminderOneDay: "提前 1 天",

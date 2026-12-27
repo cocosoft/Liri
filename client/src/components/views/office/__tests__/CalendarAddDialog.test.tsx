@@ -91,6 +91,40 @@ describe("CalendarAddDialog 保存与关闭行为", () => {
     );
   });
 
+  it("结束早于开始：阻止保存并提示，修正后可保存", async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    render(
+      <CalendarAddDialog
+        open
+        defaultDate="2026-12-22"
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText("日程标题"), {
+      target: { value: "时间冲突" },
+    });
+    fireEvent.change(screen.getByLabelText("开始时间"), {
+      target: { value: "2026-12-22T10:00" },
+    });
+    fireEvent.change(screen.getByLabelText("结束时间"), {
+      target: { value: "2026-12-22T09:00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("结束时间不能早于开始时间")).toBeInTheDocument(),
+    );
+    expect(onSave).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("结束时间"), {
+      target: { value: "2026-12-22T11:00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+  });
+
   it("编辑 overdue 日程：状态下拉回显超时并可保持/修改", async () => {
     const onSave = vi.fn().mockResolvedValue(true);
     render(

@@ -10,6 +10,8 @@ import { CalendarMerger } from '../CalendarMerger';
 import type { CronJobStorePort } from '../../ports';
 import { EventStatus } from '../types';
 import type { CalendarAddArgs, CalendarEvent } from '../types';
+import { CalendarError } from '../CalendarError';
+import { assertValidEventTimes } from '../timeRange';
 
 /** CalendarTool 最小结构（便于单测注入 fake） */
 export interface CalendarToolLike {
@@ -90,7 +92,7 @@ export type AddCalendarEventResult =
   | { ok: true; event: CalendarEvent }
   | {
       ok: false;
-      reason: 'missing-summary' | 'invalid-status';
+      reason: 'missing-summary' | 'invalid-status' | 'invalid-time';
       message: string;
     };
 
@@ -108,6 +110,19 @@ export async function addCalendarEvent(
   }
   if (body['status'] !== undefined && !isValidEventStatus(body['status'])) {
     return invalidStatusResult(body['status']);
+  }
+  const start =
+    typeof body['start'] === 'string'
+      ? body['start']
+      : new Date().toISOString();
+  const end = typeof body['end'] === 'string' ? body['end'] : '';
+  try {
+    assertValidEventTimes(start, end || start);
+  } catch (err) {
+    if (err instanceof CalendarError) {
+      return { ok: false, reason: 'invalid-time', message: err.message };
+    }
+    throw err;
   }
   const resolved = resolveDeps(deps);
   const cal = resolved.createCalendarTool();
@@ -132,11 +147,8 @@ export async function addCalendarEvent(
       : undefined;
   const event = await cal.add({
     summary: String(body['summary']),
-    start:
-      typeof body['start'] === 'string'
-        ? body['start']
-        : new Date().toISOString(),
-    end: typeof body['end'] === 'string' ? body['end'] : '',
+    start,
+    end,
     description: body['description'] as string | undefined,
     location: body['location'] as string | undefined,
     status: body['status'] as EventStatus | undefined,

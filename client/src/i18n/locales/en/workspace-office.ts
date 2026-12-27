@@ -562,6 +562,8 @@ export const enWorkspaceOffice = {
   calLabelPriority: "Priority",
   calLabelTags: "Tags",
   calLabelReminder: "Reminder",
+  calInvalidTime: "Please enter valid times",
+  calEndBeforeStart: "End time cannot be earlier than start time",
   calReminderNone: "No reminder",
   calReminderMinutesBefore: "{{minutes}} minutes before",
   calReminderOneDay: "1 day before",

@@ -12,6 +12,7 @@ import { Logger, LogLevel } from '@openliri/infra/monitoring';
 import { ICalParser } from './ICalParser';
 import { getCalendarEventBus, CalendarEvents } from './CalendarEventBus';
 import { CalendarError } from './CalendarError';
+import { assertValidEventTimes } from './timeRange';
 
 import { EventStatus } from './types';
 import type { CalendarEvent, CalendarAddArgs } from './types';
@@ -82,6 +83,7 @@ export class CalendarTool {
     const id = `event-${Date.now()}-${randomIdSuffix(6)}`;
     // D-5 end 为空时回退到 start（避免生成空 DTEND 行写坏数据）
     const end = args.end || args.start;
+    assertValidEventTimes(args.start, end);
     // 兼容只传 reminder 的调用方：派生 reminderMinutes，供 .ics 持久化与 ScheduleHook 调度
     const reminderMinutes =
       args.reminderMinutes ??
@@ -171,6 +173,7 @@ export class CalendarTool {
         delete merged.completedAt;
       }
     }
+    assertValidEventTimes(merged.start, merged.end);
     events[idx] = merged;
 
     // 重新导出并写入

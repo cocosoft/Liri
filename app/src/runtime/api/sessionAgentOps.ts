@@ -338,18 +338,31 @@ export class SessionAgentOps {
     // 2026-12-02：同时采集**本进程已注册**的工具名（与生成物口径分离）——设置页据此
     // 标注"当前未加载"（如 mcp_tool 在 MCP 未连接时只有名字、没有实例）。
     const loadedNames = new Set<string>();
+    // #734：用显式标记区分「采集成功且为空」与「采集失败」；逐工具隔离 getInfo 异常
+    let loadedKnown = false;
     try {
       for (const tool of this.deps.getToolManager().getAllTools()) {
-        const info = tool.getInfo();
-        if (info?.name) loadedNames.add(info.name);
-        if (
-          info?.name &&
-          typeof info.description === 'string' &&
-          info.description.trim() !== ''
-        ) {
-          descriptions.set(info.name, info.description);
+        if (typeof tool.name === 'string' && tool.name) {
+          loadedNames.add(tool.name);
+        }
+        try {
+          const info = tool.getInfo();
+          if (info?.name) loadedNames.add(info.name);
+          if (
+            info?.name &&
+            typeof info.description === 'string' &&
+            info.description.trim() !== ''
+          ) {
+            descriptions.set(info.name, info.description);
+          }
+        } catch (err) {
+          logger.warn(
+            'getToolVisibilityReport() 单个工具描述采集失败（跳过该工具）',
+            { tool: tool.name, error: String(err) }
+          );
         }
       }
+      loadedKnown = true;
     } catch (err) {
       logger.warn('getToolVisibilityReport() 工具描述采集失败（报表仍返回）', {
         error: String(err),
@@ -365,8 +378,8 @@ export class SessionAgentOps {
         // C2（2026-11-21）：报表与真实下发面同源 —— 设置页切到 minimal/full 后，
         // 报表的"可见/隐藏"必须跟着变（否则用户看到的是标准档的解释）。
         surface: readToolSurfaceProfile(),
-        // 2026-12-02：运行期实况（采集失败 ⇒ 不传，报表不声称"已/未加载"）
-        ...(loadedNames.size > 0 ? { runtimeLoaded: loadedNames } : {}),
+        // 2026-12-02：运行期实况（采集失败 ⇒ 不传，报表不声称"已/未加载"；空集合也是事实）
+        ...(loadedKnown ? { runtimeLoaded: loadedNames } : {}),
       }),
       descriptions
     );

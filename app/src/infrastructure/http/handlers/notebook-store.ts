@@ -489,7 +489,9 @@ export function pruneExpiredMarkdownGrants(now: number): void {
 export function grantExternalMarkdownPath(canonicalPath: string): void {
   const now = Date.now();
   pruneExpiredMarkdownGrants(now);
-  if (externalMarkdownGrants.size >= MAX_EXTERNAL_MD_GRANTS) {
+  if (externalMarkdownGrants.has(canonicalPath)) {
+    externalMarkdownGrants.delete(canonicalPath);
+  } else if (externalMarkdownGrants.size >= MAX_EXTERNAL_MD_GRANTS) {
     const oldest = externalMarkdownGrants.keys().next().value;
     if (oldest !== undefined) externalMarkdownGrants.delete(oldest);
   }

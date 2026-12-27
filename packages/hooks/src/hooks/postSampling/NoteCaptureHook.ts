@@ -321,7 +321,9 @@ function redactSecrets(text: string): string {
       /-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----/g,
       '[REDACTED]'
     )
-    .replace(/\b(?:set-)?cookie\s*:\s*[^\r\n'"]*/gi, '[REDACTED]')
+    .replace(/\b(?:set-)?cookie\s*:\s*[^\r\n'"]*=[^\r\n'"]*/gi, '[REDACTED]')
+    .replace(/"cookie"\s*:\s*"(?:\\.|[^"\\])*"/gi, '"cookie": "[REDACTED]"')
+    .replace(/'cookie'\s*:\s*'(?:\\.|[^'\\])*'/gi, "'cookie': '[REDACTED]'")
     .replace(
       /\b(?:bearer|basic)\s+([A-Za-z0-9._~+/=-]{8,})/gi,
       (match, token: string) => {
@@ -338,7 +340,7 @@ function redactSecrets(text: string): string {
       '[REDACTED]'
     )
     .replace(
-      /\b((?:[A-Za-z0-9_-]*)?(?:password|passwd|secret[_-]?key|secret|token|api[_-]?key|authorization|cookie)["']?\s*[:=]\s*)(?:(?:bearer|basic)\s+)?(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi,
+      /\b((?:[A-Za-z0-9_-]*)?(?:password|passwd|secret[_-]?key|secret|token|api[_-]?key|authorization)["']?\s*[:=]\s*)(?:(?:bearer|basic)\s+)?(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi,
       '$1[REDACTED]'
     );
 }

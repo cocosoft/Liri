@@ -1242,12 +1242,15 @@ export class AgentTool implements Tool {
     const resolved = new Map<string, SwarmTaskDescriptor>();
     for (const task of tasks) {
       if (!task.agentType) continue;
+      const resolvedType = this.getAgentType(task.agentType);
       const descriptor = await this.resolveAgentDescriptor({
         subagentType: task.agentType,
         // 基准提示词 = 该类型的内置/默认提示词（命中 ③ 时即用它；未知类型走 ④ 拒绝）
-        baseSystemPrompt: this.getDefaultSystemPrompt(
-          this.getAgentType(task.agentType)
-        ),
+        // issue #860：与单代理路径同源 —— 优先 BUILTIN_AGENTS 定义里的 systemPrompt
+        // （如 router 的 ROUTER_SYSTEM_PROMPT），否则回退默认提示词。
+        baseSystemPrompt:
+          this.getBuiltInAgent(resolvedType)?.systemPrompt ||
+          this.getDefaultSystemPrompt(resolvedType),
       });
       resolved.set(
         task.id,

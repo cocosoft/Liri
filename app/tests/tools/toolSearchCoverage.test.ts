@@ -463,6 +463,51 @@ describe('tool_search 可解释性（2026-11-23 回归清单）', () => {
     );
   });
 
+  it('#774：关键词检索支持工具声明别名（排除 legacy alias-only）', async () => {
+    const readTool = Object.assign(fakeTool('file_read', 'Read a file'), {
+      aliases: ['read_file', 'cat'],
+    });
+    expect(await searchToolsWithKeywords('read_file', [readTool], 5)).toEqual([
+      'file_read',
+    ]);
+    expect(await searchToolsWithKeywords('cat', [readTool], 5)).toEqual([
+      'file_read',
+    ]);
+
+    const calendarTool = Object.assign(
+      fakeTool('calendar:add', 'Add a calendar event'),
+      { aliases: ['cal_add', '查看日程'] }
+    );
+    expect(
+      await searchToolsWithKeywords('查看日程', [calendarTool], 5)
+    ).toEqual(['calendar:add']);
+
+    // legacy alias-only 旧名仍不得作为可用工具返回
+    const vfsTool = Object.assign(fakeTool('vfs', 'vfs operations'), {
+      aliases: ['read_vfs'],
+    });
+    expect(await searchToolsWithKeywords('read_vfs', [vfsTool], 5)).toEqual([]);
+  });
+
+  it('#775：功能开关关闭诊断提示无需重启、下一轮生效', async () => {
+    const prev = process.env.FEATURE_BROWSER;
+    process.env.FEATURE_BROWSER = 'false';
+    const existed = registry.getTool('browser');
+    if (existed) registry.unregisterTool('browser');
+    try {
+      const out = await run('select:browser');
+      expect(out.matches).toEqual([]);
+      expect(out.reason).toBe('feature_gate_off');
+      expect(out.hint ?? '').toContain('下一轮');
+      expect(out.hint ?? '').toContain('无需重启');
+      expect(out.hint ?? '').not.toContain('开启并重启');
+    } finally {
+      if (prev === undefined) delete process.env.FEATURE_BROWSER;
+      else process.env.FEATURE_BROWSER = prev;
+      if (existed) registry.registerTool(existed);
+    }
+  });
+
   it('遗留项：项目/图像工具在工厂表与 loader 清单中真实登记', () => {
     const keys = new Set<string>(getBuiltinToolFactoryKeys());
     const factories = BUILTIN_TOOL_FACTORIES as Record<string, unknown>;

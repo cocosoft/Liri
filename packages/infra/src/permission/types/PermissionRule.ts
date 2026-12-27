@@ -450,7 +450,8 @@ export function isRuleMatch(
       module: 'permission:rule',
       action: 'check_rule_match',
     });
-    return false;
+    // fail-closed：非法正则的 deny 规则按命中处理（拦截）；allow/ask 不得放大
+    return rule.behavior === PermissionBehavior.DENY;
   }
 }
 

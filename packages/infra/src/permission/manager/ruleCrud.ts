@@ -133,6 +133,15 @@ export { extractCommandHead, findDangerousCommandHead } from '../commandPatterns
  * 非命令工具（`file_write` 等）不适用命令头判定。工具级 allow（无 `contentPattern`）
  * 视为用户显式信任整个工具，不在命令头判据内（设置页可见、可撤销）。
  */
+function isValidRegexPattern(pattern: string): boolean {
+  try {
+    new RegExp(pattern);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function checkAllowGuards(
   ruleManager: RuleManager,
   input: {
@@ -261,6 +270,13 @@ export function addRuleChecked(
     return { ok: false, code: 'invalid', message: 'toolName 不能为空' };
   }
   const contentPattern = input.contentPattern || undefined;
+  if (contentPattern && !isValidRegexPattern(contentPattern)) {
+    return {
+      ok: false,
+      code: 'invalid',
+      message: 'contentPattern 不是合法正则表达式',
+    };
+  }
   const candidate = { behavior: input.behavior, toolName, contentPattern };
 
   const collision = checkCollisions(ruleManager, candidate, {
@@ -323,6 +339,13 @@ export function updateRuleChecked(
     patch.contentPattern === undefined
       ? existing.contentPattern
       : patch.contentPattern || undefined;
+  if (nextContentPattern && !isValidRegexPattern(nextContentPattern)) {
+    return {
+      ok: false,
+      code: 'invalid',
+      message: 'contentPattern 不是合法正则表达式',
+    };
+  }
 
   const collision = checkCollisions(
     ruleManager,
@@ -460,6 +483,16 @@ function parseImportEntry(
   const rawPattern = record['contentPattern'];
   if (rawPattern !== undefined && typeof rawPattern !== 'string') {
     return { ok: false, message: `${label}的 contentPattern 必须是字符串` };
+  }
+  if (
+    typeof rawPattern === 'string' &&
+    rawPattern &&
+    !isValidRegexPattern(rawPattern)
+  ) {
+    return {
+      ok: false,
+      message: `${label}的 contentPattern 不是合法正则表达式`,
+    };
   }
   return {
     ok: true,

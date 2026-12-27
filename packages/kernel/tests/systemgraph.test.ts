@@ -201,3 +201,75 @@ describe('只读投影：与既有结构兼容（core 不 import 业务类型）
     expect(g.listEdges()).toEqual([]);
   });
 });
+
+describe('防御性拷贝：快照与读取接口不泄漏内部引用', () => {
+  it('修改 snapshot/getNode/listNodes 返回值不污染内部节点（含 attrs）', () => {
+    const g = new SystemGraph();
+    g.addNode({ id: 'a', kind: 'task', label: 'orig', attrs: { k: 'v' } });
+    g.addNode({ id: 'b', kind: 'task' });
+    g.addEdge({
+      from: 'a',
+      to: 'b',
+      kind: 'dependsOn',
+      evidenceRef: 'e1',
+    });
+
+    const snap = g.snapshot();
+    snap.nodes[0].label = 'mutated';
+    (snap.nodes[0].attrs as Record<string, unknown>).k = 'changed';
+    snap.edges[0].evidenceRef = 'changed';
+
+    const fetched = g.getNode('a')!;
+    fetched.label = 'fetched-mutated';
+    (fetched.attrs as Record<string, unknown>).k = 'changed2';
+
+    const listed = g.listNodes();
+    listed.find((n) => n.id === 'a')!.label = 'listed-mutated';
+
+    const stored = g.getNode('a')!;
+    expect(stored.label).toBe('orig');
+    expect(stored.attrs).toEqual({ k: 'v' });
+    expect(g.listEdges()[0].evidenceRef).toBe('e1');
+    expect(g.inEdges('b')[0].evidenceRef).toBe('e1');
+  });
+
+  it('修改 addEdge 原始对象或读取返回的边不改变图内边与根因评分', () => {
+    const g = new SystemGraph();
+    g.addNode({ id: 'a', kind: 'task' });
+    g.addNode({ id: 'failed', kind: 'task' });
+    const edge = {
+      from: 'a',
+      to: 'failed',
+      kind: 'dependsOn' as const,
+      evidenceRef: 'e1',
+    };
+    g.addEdge(edge);
+    (edge as { kind: string }).kind = 'assignedTo';
+    (edge as { evidenceRef?: string }).evidenceRef = 'hacked';
+
+    expect(g.listEdges()).toEqual([
+      { from: 'a', to: 'failed', kind: 'dependsOn', evidenceRef: 'e1' },
+    ]);
+    expect(g.inEdges('failed')).toEqual([
+      { from: 'a', to: 'failed', kind: 'dependsOn', evidenceRef: 'e1' },
+    ]);
+
+    const inEdge = g.inEdges('failed')[0];
+    inEdge.kind = 'assignedTo';
+    inEdge.evidenceRef = 'tampered';
+    expect(g.inEdges('failed')).toEqual([
+      { from: 'a', to: 'failed', kind: 'dependsOn', evidenceRef: 'e1' },
+    ]);
+
+    const candidates = g.findRootCauseCandidates('failed');
+    expect(candidates[0].score).toBe(EDGE_CAUSAL_WEIGHT.dependsOn);
+    expect(candidates[0].pathEvidenceRefs).toEqual(['e1']);
+  });
+
+  it('修改 topologicalOrder 返回节点不影响图内节点', () => {
+    const g = new SystemGraph();
+    g.addNode({ id: 'a', kind: 'task', label: 'orig' });
+    g.topologicalOrder()[0].label = 'mutated';
+    expect(g.getNode('a')?.label).toBe('orig');
+  });
+});

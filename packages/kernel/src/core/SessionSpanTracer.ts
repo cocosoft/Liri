@@ -277,8 +277,14 @@ export class SessionSpanTracer {
    * 裁剪 Span 数量
    */
   private trimSpans(): void {
-    if (this.spans.length > this.maxSpans) {
-      this.spans = this.spans.slice(-this.maxSpans);
+    if (this.spans.length <= this.maxSpans) return;
+    const overflow = this.spans.length - this.maxSpans;
+    const removed = this.spans.splice(0, overflow);
+    for (const span of removed) {
+      const active = this.activeSpans.get(span.context.spanId);
+      if (active === span) {
+        this.activeSpans.delete(span.context.spanId);
+      }
     }
   }
 

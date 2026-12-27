@@ -24,6 +24,7 @@ vi.mock("../services/monitorService", () => ({
 }));
 
 import { RunLogsTab } from "../components/views/logs/RunLogsTab";
+import { formatDateKeyInTimeZone } from "../utils/format";
 
 describe("RunLogsTab 条目复制", () => {
   afterEach(() => {
@@ -86,6 +87,25 @@ describe("RunLogsTab 条目复制", () => {
       URL.revokeObjectURL = originalRevoke;
       HTMLAnchorElement.prototype.click = originalClick;
     }
+  });
+
+  it("非法 runDate 深链回退默认应用时区日期", async () => {
+    const { monitorService } = await import("../services/monitorService");
+    const expectedDate = formatDateKeyInTimeZone(new Date(), "Asia/Shanghai");
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/logs?tab=runlogs&runDate=bad-date"]}>
+        <RunLogsTab isDark={false} appTimeZone="Asia/Shanghai" />
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(vi.mocked(monitorService.getRunLogs)).toHaveBeenCalledWith(
+        expect.objectContaining({ date: expectedDate }),
+      ),
+    );
+    expect(document.querySelector('input[type="date"]')).toHaveValue(
+      expectedDate,
+    );
+    unmount();
   });
 
   it("同 runId 多条 trace 的复制反馈互相隔离", async () => {

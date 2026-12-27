@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 命令历史记录管理器
  * 负责存储和管理命令历史
  */
@@ -18,6 +18,18 @@ export interface CommandHistoryItem {
   args: string;
   timestamp: number;
   success: boolean;
+}
+
+function isCommandHistoryItem(value: unknown): value is CommandHistoryItem {
+  if (typeof value !== 'object' || value === null) return false;
+  const item = value as Record<string, unknown>;
+  return (
+    typeof item.command === 'string' &&
+    typeof item.args === 'string' &&
+    typeof item.timestamp === 'number' &&
+    Number.isFinite(item.timestamp) &&
+    typeof item.success === 'boolean'
+  );
 }
 
 /**
@@ -55,7 +67,15 @@ export class CommandHistoryManager {
 
       if (fs.existsSync(this.historyPath)) {
         const content = fs.readFileSync(this.historyPath, 'utf8');
-        this.history = JSON.parse(content);
+        const parsed: unknown = JSON.parse(content);
+        if (!Array.isArray(parsed)) {
+          logger.warning('Failed to load command history:', {
+            error: 'expected an array',
+          });
+          this.history = [];
+          return;
+        }
+        this.history = parsed.filter(isCommandHistoryItem);
       }
     } catch (error) {
       logger.warning('Failed to load command history:', { error });

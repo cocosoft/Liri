@@ -25,7 +25,10 @@ function deriveTitle(content: string): string {
       .split("\n")
       .map((line) => line.trim())
       .find((line) => line.length > 0) ?? "";
-  const cleaned = firstLine.replace(/^#+\s*/, "").replace(/[*_`]/g, "");
+  const cleaned = firstLine
+    .replace(/^#+\s*/, "")
+    .replace(/[*_`]/g, "")
+    .trim();
   if (cleaned) return Array.from(cleaned).slice(0, 20).join("");
   return new Date().toLocaleString();
 }

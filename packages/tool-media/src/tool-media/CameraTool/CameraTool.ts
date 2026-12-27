@@ -137,13 +137,14 @@ export class CameraTool implements Tool {
 
   private readonly platform: NodeJS.Platform;
   private readonly runFfmpeg: CameraRunner;
-  private readonly outputDir: string;
+  /** 仅保存显式注入的输出目录；未注入时在采集时解析当前 resolveOutputDir() */
+  private readonly configuredOutputDir?: string;
   private readonly now: () => number;
 
   constructor(deps: CameraToolDeps = {}) {
     this.platform = deps.platform ?? process.platform;
     this.runFfmpeg = deps.runFfmpeg ?? defaultRunFfmpeg;
-    this.outputDir = deps.outputDir ?? resolveOutputDir();
+    this.configuredOutputDir = deps.outputDir;
     this.now = deps.now ?? (() => Date.now());
   }
 
@@ -381,7 +382,7 @@ export class CameraTool implements Tool {
     const rawOutput =
       typeof input.output === 'string' && input.output.trim()
         ? input.output.trim()
-        : join(this.outputDir, defaultName);
+        : join(this.configuredOutputDir ?? resolveOutputDir(), defaultName);
     const output = resolve(rawOutput);
     mkdirSync(dirname(output), { recursive: true });
 

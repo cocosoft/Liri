@@ -11,6 +11,10 @@ import { join } from 'path';
 import { CameraTool } from '@openliri/tool-media/CameraTool/CameraTool';
 import type { CameraExecResult } from '@openliri/tool-media/CameraTool/CameraTool';
 import { parseDshowDevices } from '@openliri/infra/media/dshowDevices';
+import {
+  getUserDataDirOverride,
+  setUserDataDirOverride,
+} from '@openliri/infra/environment';
 
 const LIST_OUTPUT = `
 [dshow @ 000] "Integrated Camera" (video)
@@ -172,5 +176,36 @@ describe('CameraTool', () => {
       file: outPath,
       durationMs: 5000,
     });
+  });
+
+  it('未显式 outputDir 时默认输出目录跟随运行期数据目录切换', async () => {
+    const originalOverride = getUserDataDirOverride();
+    const dirA = mkdtempSync(join(tmpdir(), 'liri-camera-home-a-'));
+    const dirB = mkdtempSync(join(tmpdir(), 'liri-camera-home-b-'));
+    try {
+      setUserDataDirOverride(dirA);
+      const tool = new CameraTool({
+        platform: 'win32',
+        now: () => 1700000000000,
+        runFfmpeg: async (args) => {
+          if (args.includes('-list_devices')) {
+            return { ok: false, stdout: '', stderr: LIST_OUTPUT };
+          }
+          writeFileSync(args[args.length - 1]!, 'jpeg-bytes');
+          return { ok: true, stdout: '', stderr: '' };
+        },
+      });
+
+      setUserDataDirOverride(dirB);
+      const r = await tool.execute({ action: 'snapshot' });
+      expect(r.status).toBe('success');
+      const file = (r.data as { file: string }).file;
+      expect(file.startsWith(join(dirB, 'output'))).toBe(true);
+      expect(existsSync(file)).toBe(true);
+    } finally {
+      setUserDataDirOverride(originalOverride);
+      rmSync(dirA, { recursive: true, force: true, maxRetries: 5 });
+      rmSync(dirB, { recursive: true, force: true, maxRetries: 5 });
+    }
   });
 });

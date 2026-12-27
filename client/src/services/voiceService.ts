@@ -1,4 +1,8 @@
-import { httpLegacy as http, http as apiHttp } from "./httpClient";
+import {
+  httpLegacy as http,
+  http as apiHttp,
+  HTTPClientError,
+} from "./httpClient";
 import { ENDPOINTS } from "./endpoints";
 import { getOTelTracing } from "../monitoring/otel";
 import i18n from "../i18n";
@@ -63,6 +67,17 @@ export interface VoiceSettings {
   hotkeys: Record<string, string>;
 }
 
+/** 统一设置端点仅在这些“不可用”错误时回退旧端点；4xx 校验错误直接抛出 */
+function shouldFallbackToLegacy(err: unknown): boolean {
+  return (
+    err instanceof HTTPClientError &&
+    (err.status === 0 ||
+      err.status === 404 ||
+      err.status === 405 ||
+      err.status === 501)
+  );
+}
+
 const voiceService = {
   /**
    * 获取语音设置
@@ -80,8 +95,9 @@ const voiceService = {
       }>(ENDPOINTS.settings.voice);
       const normalized = unwrapVoiceSettings(response);
       if (normalized) return normalized;
-    } catch {
-      // 统一端点不可用时回退旧端点
+    } catch (err) {
+      // 统一端点不可用时回退旧端点；4xx 等错误直接抛出
+      if (!shouldFallbackToLegacy(err)) throw err;
     }
     const legacyResponse = await http.get<VoiceSettings>(
       ENDPOINTS.voice.settings,
@@ -109,8 +125,9 @@ const voiceService = {
       // 新 API 返回 { success, namespace, value }，value 中即为 VoiceSettings
       const normalized = unwrapVoiceSettings(response);
       if (normalized) return normalized;
-    } catch {
-      // 统一端点不可用时回退旧端点
+    } catch (err) {
+      // 统一端点不可用时回退旧端点；4xx 等错误直接抛出
+      if (!shouldFallbackToLegacy(err)) throw err;
     }
     // 回退：旧端点（后端现同时返回 value 与 config）
     const legacyResponse = await http.put<VoiceSettings>(

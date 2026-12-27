@@ -690,6 +690,9 @@ export class KnowledgeRouter implements IKnowledgeSearch {
     query: string,
     options?: KnowledgeRouterOptions
   ): Promise<KnowledgeRoute[]> {
+    if (typeof query !== 'string' || !query.trim()) {
+      return [];
+    }
     const otel = getOTelTracing();
     const span = otel.startSpanSafe('knowledge.router.search', {
       'knowledge.query': query.substring(0, 200),

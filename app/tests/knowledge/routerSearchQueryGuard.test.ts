@@ -1,0 +1,89 @@
+/**
+ * Issue #779：KnowledgeRouter.search 非字符串/空白 query 返回 []，不抛错。
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  getUserDataDirOverride,
+  setUserDataDirOverride,
+} from '@openliri/infra/environment';
+import { KnowledgeRouter } from '@openliri/knowledge/KnowledgeRouter';
+import type { FileDocsProvider } from '@openliri/docs/FileDocsProvider';
+import type { FileDocEntry } from '@openliri/docs/FileDocsProvider';
+
+let home: string;
+let previousOverride: string | null;
+
+beforeEach(() => {
+  previousOverride = getUserDataDirOverride();
+  home = mkdtempSync(join(tmpdir(), 'kb-router-query-'));
+  setUserDataDirOverride(home);
+});
+
+afterEach(() => {
+  setUserDataDirOverride(previousOverride);
+  try {
+    rmSync(home, { recursive: true, force: true });
+  } catch {
+    // Windows 临时目录句柄释放滞后时交给系统清理
+  }
+});
+
+class MockDocsProvider {
+  constructor(private entries: FileDocEntry[]) {}
+
+  async buildIndex(): Promise<FileDocEntry[]> {
+    return this.entries;
+  }
+
+  async loadDoc(docPath: string): Promise<FileDocEntry | null> {
+    return this.entries.find((e) => e.relativePath === docPath) ?? null;
+  }
+
+  async search(): Promise<FileDocEntry[]> {
+    return this.entries;
+  }
+
+  async getDocsByCategory(): Promise<FileDocEntry[]> {
+    return this.entries;
+  }
+
+  getDocsRoots(): string[] {
+    return ['/mock/knowledge'];
+  }
+
+  async clearCache(): Promise<void> {}
+}
+
+describe('KnowledgeRouter search query 边界', () => {
+  it('非字符串/空白 query 返回空数组，合法查询正常', async () => {
+    const entry: FileDocEntry = {
+      relativePath: 'wiki/a.md',
+      title: '编码文档',
+      content: 'coding content',
+      category: '测试',
+      fileName: 'a.md',
+    };
+    const router = new KnowledgeRouter(
+      new MockDocsProvider([entry]) as unknown as FileDocsProvider
+    );
+    await router.buildIndex();
+
+    let badErr: unknown;
+    let badResult: unknown;
+    try {
+      badResult = await router.search(123 as never);
+    } catch (err) {
+      badErr = err;
+    }
+    expect(badErr).toBeUndefined();
+    expect(badResult).toEqual([]);
+
+    expect(await router.search('   ')).toEqual([]);
+
+    const ok = await router.search('coding', { maxResults: 10 });
+    expect(ok.map((r) => r.docPath)).toContain('wiki/a.md');
+  });
+});

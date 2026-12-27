@@ -117,7 +117,13 @@ export class KnowledgeImportTool implements Tool {
     context: ToolUseContext
   ): Promise<ToolResult> {
     const startTime = Date.now();
-    const source = ((input.source as string) || '').trim();
+    const source = (
+      typeof input.source === 'string'
+        ? input.source
+        : input.source == null
+          ? ''
+          : String(input.source)
+    ).trim();
     const rawFormat = input.format;
     const format = (
       typeof rawFormat === 'string'

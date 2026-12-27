@@ -483,37 +483,6 @@ async function dispatchSessionSteerRoutes(
   return false;
 }
 
-/**
- * dispatchChatSessionRoutes — chat-session-routes 领域路由分发
- * @returns true 表示已匹配并处理，false 表示未匹配
- */
-export async function dispatchChatSessionRoutes(
-  req: http.IncomingMessage,
-  res: http.ServerResponse,
-  url: string,
-  broadcastEvent: (event: string, data: unknown) => void,
-  handlerCtx: HandlerCtx
-): Promise<boolean> {
-  // P3-2（2026-11-16）：各分段原样外移；调用顺序与匹配顺序一致
-  // ---- SSE Event Bus ----
-  if (await dispatchEventsRoute(req, res, url)) return true;
-  // ---- Chat ----
-  if (await dispatchSessionChatRoutes(req, res, url, handlerCtx)) return true;
-  // ---- Session（基础 CRUD）----
-  if (await dispatchSessionBasicRoutes(req, res, url, handlerCtx)) return true;
-  // ---- Session 消息 / 检查点续跑 / 生命周期 / 可观测 / 转向 ----
-  if (await dispatchSessionMessageRoutes(req, res, url, handlerCtx))
-    return true;
-  if (await dispatchSessionCheckpointResumeRoutes(req, res, url, handlerCtx))
-    return true;
-  if (await dispatchSessionLifecycleRoutes(req, res, url, handlerCtx))
-    return true;
-  if (await dispatchSessionObservabilityRoutes(req, res, url, handlerCtx))
-    return true;
-  if (await dispatchSessionSteerRoutes(req, res, url, handlerCtx)) return true;
-  return false;
-}
-
 /** GET /v1/sessions/trash */
 export async function handleListSessionTrash(
   req: http.IncomingMessage,
@@ -602,4 +571,35 @@ export async function handleRestoreSessionTrash(
     });
     sendError(res, err, 500);
   }
+}
+
+/**
+ * dispatchChatSessionRoutes — chat-session-routes 领域路由分发
+ * @returns true 表示已匹配并处理，false 表示未匹配
+ */
+export async function dispatchChatSessionRoutes(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  url: string,
+  broadcastEvent: (event: string, data: unknown) => void,
+  handlerCtx: HandlerCtx
+): Promise<boolean> {
+  // P3-2（2026-11-16）：各分段原样外移；调用顺序与匹配顺序一致
+  // ---- SSE Event Bus ----
+  if (await dispatchEventsRoute(req, res, url)) return true;
+  // ---- Chat ----
+  if (await dispatchSessionChatRoutes(req, res, url, handlerCtx)) return true;
+  // ---- Session（基础 CRUD）----
+  if (await dispatchSessionBasicRoutes(req, res, url, handlerCtx)) return true;
+  // ---- Session 消息 / 检查点续跑 / 生命周期 / 可观测 / 转向 ----
+  if (await dispatchSessionMessageRoutes(req, res, url, handlerCtx))
+    return true;
+  if (await dispatchSessionCheckpointResumeRoutes(req, res, url, handlerCtx))
+    return true;
+  if (await dispatchSessionLifecycleRoutes(req, res, url, handlerCtx))
+    return true;
+  if (await dispatchSessionObservabilityRoutes(req, res, url, handlerCtx))
+    return true;
+  if (await dispatchSessionSteerRoutes(req, res, url, handlerCtx)) return true;
+  return false;
 }

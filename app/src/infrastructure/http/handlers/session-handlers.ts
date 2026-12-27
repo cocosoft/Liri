@@ -1324,40 +1324,6 @@ export async function handleGenerateTitle(
 }
 
 /**
- * 处理「立即复位崩溃恢复标记」请求
- * POST /v1/sessions/:id/recover-stale
- *
- * 2026-11-11：启动期强杀会把空闲会话判 `failed_stale`（status=error），原实现只能等
- * 该会话下次被使用才自愈。本入口用于**立即**清标记并复位，便于运维/联调。
- */
-export async function handleRecoverStaleSession(
-  ctx: HandlerCtx,
-  _req: http.IncomingMessage,
-  res: http.ServerResponse,
-  sessionId: string
-): Promise<void> {
-  try {
-    const coreAPI = getCoreAPI();
-    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
-      sendNotFound(res, 'Session not found');
-      return;
-    }
-    const recovered = await coreAPI.recoverStaleSession(sessionId);
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ success: true, recovered }));
-    ctx.broadcastEvent('session:meta_updated', { id: sessionId });
-  } catch (err) {
-    await handleError(err, {
-      module: 'infra:http',
-      action: 'recover_stale_error',
-    });
-    if (!res.headersSent) {
-      sendInternalError(res);
-    }
-  }
-}
-
-/**
  * 处理更新会话元数据请求
  * PATCH /v1/sessions/:id/meta
  */
@@ -1769,41 +1735,6 @@ export async function handleCompactSession(
   }
 }
 
-/** POST /v1/sessions/prune（全量修剪） */
-export async function handlePruneSession(
-  ctx: HandlerCtx,
-  req: http.IncomingMessage,
-  res: http.ServerResponse
-): Promise<void> {
-  try {
-    const coreAPI = getCoreAPI();
-    const result = await coreAPI.pruneSessions();
-    if (!result) {
-      sendApiError(res, {
-        status: 501,
-        code: 'not_implemented',
-        message: 'Session pruner is not configured',
-      });
-      return;
-    }
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ success: true, result }));
-    ctx.broadcastEvent('session:pruned', {});
-  } catch (err) {
-    await handleError(err, { module: 'infra:http', action: 'handler_error' });
-    if (!res.headersSent) {
-      try {
-        sendInternalError(res);
-      } catch (err) {
-        handleError(err, {
-          module: 'infrastructure:http:handlers:session-handlers',
-          action: 'responseAlreadyEnded',
-        });
-      } /* res可能已结束, 忽略 */
-    }
-  }
-}
-
 /**
  * 处理获取会话记忆请求
  * GET /v1/sessions/:id/memory
@@ -2041,4 +1972,6 @@ export async function handleGetSessionStats(
 export {
   handleExportSessionEvents,
   handleForkSession,
+  handleRecoverStaleSession,
+  handlePruneSession,
 } from './session-handlers-export';

@@ -775,15 +775,22 @@ export class AgentSwarm {
         const summary = workerResults
           .map((r) => `[${r.id}] ${r.description}\n${r.output || '(无输出)'}`)
           .join('\n\n---\n\n');
-        synthesized = (
-          await executor({
-            systemPrompt:
-              '你是 swarm 的 synthesizer。汇总所有 worker 的结果，输出一份统一的最终报告（合并重复、标注冲突、给出结论）。只读操作。',
-            userPrompt: `${blackboard}\n\nworker 结果汇总:\n${summary}`,
-            isolation,
-            agentType: 'general',
-          })
-        ).output;
+        const synthRes = await executor({
+          systemPrompt:
+            '你是 swarm 的 synthesizer。汇总所有 worker 的结果，输出一份统一的最终报告（合并重复、标注冲突、给出结论）。只读操作。',
+          userPrompt: `${blackboard}\n\nworker 结果汇总:\n${summary}`,
+          isolation,
+          agentType: 'general',
+        });
+        // issue #989：未完成/超时的 synthesizer 输出不可当作最终合成报告
+        if (synthRes.ok === true && synthRes.timedOut !== true) {
+          synthesized = synthRes.output;
+        } else {
+          logger.warn('swarm synthesizer 未完成（跳过合成）', {
+            ok: synthRes.ok,
+            timedOut: synthRes.timedOut === true,
+          });
+        }
       } catch (err) {
         logger.warn('swarm synthesizer 失败（跳过合成）', {
           error: String(err),

@@ -318,11 +318,11 @@ export async function searchMemory(
 
   // ② 全局长期记忆
   if (scope === 'global' || scope === 'all') {
-    const mm = await resolveGlobal();
-    if (!mm) {
-      fallbackReasons.push('global-manager-unavailable');
-    } else {
-      try {
+    try {
+      const mm = await resolveGlobal();
+      if (!mm) {
+        fallbackReasons.push('global-manager-unavailable');
+      } else {
         const memories = await mm.getRelevantMemories(
           query,
           typeFilter ? limit * 3 : limit
@@ -348,12 +348,12 @@ export async function searchMemory(
                 : {}),
             }))
         );
-      } catch (err) {
-        fallbackReasons.push('global-search-failed');
-        logger.warn('全局记忆检索失败', {
-          error: err instanceof Error ? err.message : String(err),
-        });
       }
+    } catch (err) {
+      fallbackReasons.push('global-search-failed');
+      logger.warn('全局记忆检索失败', {
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 

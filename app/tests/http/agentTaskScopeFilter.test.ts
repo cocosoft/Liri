@@ -160,6 +160,28 @@ describe('isAgentTaskState（issue #232）', () => {
 describe('非 Agent 任务单条接口统一 404（issue #232）', () => {
   const taskId = 'proj-1';
 
+  test('运行中的 Agent 任务不可删除，终态任务可删除（issue #443）', async () => {
+    const runningRes = makeRes();
+    await handleDeleteAgentTask(
+      makeCtx(),
+      makeReq(),
+      runningRes.res,
+      'agent-1'
+    );
+    expect(runningRes.status()).toBe(409);
+    expect(deleteCalls).toEqual([]);
+
+    const terminalRes = makeRes();
+    await handleDeleteAgentTask(
+      makeCtx(),
+      makeReq(),
+      terminalRes.res,
+      'legacy-agent'
+    );
+    expect(terminalRes.status()).toBe(200);
+    expect(deleteCalls).toEqual(['legacy-agent']);
+  });
+
   test('GET state/logs/output 返回 404', async () => {
     for (const handler of [
       handleGetAgentTaskState,

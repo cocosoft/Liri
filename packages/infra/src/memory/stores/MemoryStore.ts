@@ -22,6 +22,7 @@ import { registerShutdownHandler } from "@openliri/infra/utils/gracefulShutdown"
 import { writeFileAtomic } from "@openliri/infra/utils/atomicFileWrite";
 import { getMemoryDriftDetector } from "../MemoryDriftDetector";
 import { assertMemoryContentHasNoSecrets } from "../scanners/MemorySecretScanner";
+import { normalizeMemoryTags } from "../utils/MemoryTags";
 
 const storeLogger = getLogger("memory:stores");
 
@@ -1287,7 +1288,7 @@ export class MemoryStoreImpl implements MemoryStore {
           type: data.type,
           createdAt,
           updatedAt,
-          tags: data.tags,
+          tags: normalizeMemoryTags(data.tags),
           priority: data.priority,
           importance: data.importance,
           // GitHub #679：可选非法日期置 undefined（避免 Invalid Date 绕过过期/序列化异常）
@@ -1668,7 +1669,7 @@ export class MemoryStoreImpl implements MemoryStore {
           type: data.type || "reference",
           createdAt,
           updatedAt,
-          tags: data.tags,
+          tags: normalizeMemoryTags(data.tags),
           priority: data.priority,
           importance: data.importance,
           expiresAt,

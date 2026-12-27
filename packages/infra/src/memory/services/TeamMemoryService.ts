@@ -21,6 +21,7 @@ import * as fs from 'fs';
 import { basename, isAbsolute, join, relative, resolve } from 'path';
 import { assertMemoryContentHasNoSecrets } from '../scanners/MemorySecretScanner';
 import { withMemoryWriteLock } from '../utils/MemoryWriteLock';
+import { normalizeMemoryTags } from '../utils/MemoryTags';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -469,7 +470,7 @@ export class TeamMemoryService {
               type: data.type || 'reference',
               createdAt,
               updatedAt,
-              tags: data.tags || [],
+              tags: normalizeMemoryTags(data.tags),
               priority: data.priority || 0,
               expiresAt,
               author: data.author,

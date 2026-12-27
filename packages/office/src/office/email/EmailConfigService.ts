@@ -9,6 +9,11 @@ import { resolvePyappHome } from '@openliri/infra/environment';
 import { Logger, LogLevel } from '@openliri/infra/monitoring';
 
 import type { EmailConfig, EmailAccount } from '../mail/types';
+import {
+  decryptPassword,
+  getEncryptionKeyFingerprint,
+  isEncryptedPassword,
+} from './crypto';
 
 const logger = new Logger({
   module: 'mail:config',
@@ -41,17 +46,17 @@ export class EmailConfigService {
       }
 
       const raw = fs.readFileSync(configPath, 'utf-8');
-      this.config = JSON.parse(raw) as EmailConfig;
+      const parsed = JSON.parse(raw) as EmailConfig;
+      this.config = parsed;
 
-      // 密钥指纹校验
-      for (const account of this.config.accounts) {
-        if (account.authMethod === 'oauth2') {
-          this.validateKeyFingerprint(account);
-        }
+      // 密钥指纹校验：不匹配仅告警（不抛错，避免被误判为配置文件损坏而丢失配置，
+      // 使用期由 EmailSender/EmailReader 的 assertKeyFingerprint 快速失败并提示重新配置）
+      for (const account of parsed.accounts) {
+        this.validateKeyFingerprint(account);
       }
 
       logger.info('邮箱配置已加载', {
-        accountCount: this.config.accounts.length,
+        accountCount: parsed.accounts.length,
       });
       return this.config;
     } catch (error) {
@@ -83,6 +88,23 @@ export class EmailConfigService {
       fs.mkdirSync(configDir, { recursive: true });
     }
 
+    // 补写密钥指纹：仅针对无指纹且能用当前密钥解密成功的密文凭据
+    // （已有指纹保留原值，避免账号 upsert 时把旧密钥密文误标为新指纹）
+    const currentFingerprint = getEncryptionKeyFingerprint();
+    for (const account of config.accounts) {
+      if (account.storedFingerprint) continue;
+      if (!account.pass || !isEncryptedPassword(account.pass)) continue;
+      try {
+        decryptPassword(account.pass);
+        account.storedFingerprint = currentFingerprint;
+      } catch (err) {
+        logger.warn('邮箱凭据无法用当前密钥解密，跳过指纹补写', {
+          provider: account.provider,
+          error: String(err),
+        });
+      }
+    }
+
     fs.writeFileSync(getConfigPath(), JSON.stringify(config, null, 2), 'utf-8');
     this.config = config;
     logger.info('邮箱配置已保存');
@@ -106,13 +128,15 @@ export class EmailConfigService {
 
   /**
    * 密钥指纹校验
-   * 加载配置时对比指纹，不匹配提示重新配置
+   * 加载配置时对比指纹，不匹配记录告警并提示重新配置
    */
   private validateKeyFingerprint(account: EmailAccount): void {
-    // TODO: 计算 current fingerprint → 对比 stored fingerprint
-    // const currentFingerprint = sha256(getEncryptionKey()).slice(0, 8);
-    // if (currentFingerprint !== account.storedFingerprint) {
-    //   throw new Error('MAIL_KEY_FINGERPRINT_MISMATCH');
-    // }
+    if (!account.storedFingerprint) return;
+    const currentFingerprint = getEncryptionKeyFingerprint();
+    if (currentFingerprint !== account.storedFingerprint) {
+      logger.warn('邮箱凭据密钥指纹不匹配，请重新配置邮箱账户', {
+        provider: account.provider,
+      });
+    }
   }
 }

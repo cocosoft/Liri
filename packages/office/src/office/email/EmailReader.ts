@@ -6,7 +6,7 @@
 
 import { Logger, LogLevel } from '@openliri/infra/monitoring';
 import { EmailConfigService } from './EmailConfigService';
-import { resolvePlainPassword } from './crypto';
+import { assertKeyFingerprint, resolvePlainPassword } from './crypto';
 
 const logger = new Logger({
   module: 'mail:email',
@@ -406,6 +406,7 @@ export class EmailReader {
    * 构建 IMAP 连接配置
    */
   private buildImapConfig(account: any): Record<string, any> {
+    assertKeyFingerprint(account);
     return {
       host: account.imapHost || account.smtpHost?.replace('smtp', 'imap'),
       port: account.imapPort || 993,

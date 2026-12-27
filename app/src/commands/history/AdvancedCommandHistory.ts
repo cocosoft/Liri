@@ -42,6 +42,13 @@ function normalizeNonNegativeInt(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 }
 
+function cloneEntry(entry: HistoryEntry): HistoryEntry {
+  return {
+    ...entry,
+    ...(entry.tags ? { tags: [...entry.tags] } : {}),
+  };
+}
+
 export interface IAdvancedCommandHistory {
   record(entry: HistoryEntry): void;
   query(q: HistoryQuery, limit?: number, offset?: number): HistoryEntry[];
@@ -68,7 +75,7 @@ export class AdvancedCommandHistory implements IAdvancedCommandHistory {
       this.entries = [];
       return;
     }
-    this.entries.push(entry);
+    this.entries.push(cloneEntry(entry));
     if (this.entries.length > this.maxEntries) {
       this.entries = this.entries.slice(-this.maxEntries);
     }
@@ -111,7 +118,9 @@ export class AdvancedCommandHistory implements IAdvancedCommandHistory {
       );
     }
 
-    return filtered.slice(normalizedOffset, normalizedOffset + normalizedLimit);
+    return filtered
+      .slice(normalizedOffset, normalizedOffset + normalizedLimit)
+      .map(cloneEntry);
   }
 
   getStats(command?: string): CommandStats[] {
@@ -185,7 +194,9 @@ export class AdvancedCommandHistory implements IAdvancedCommandHistory {
   }
 
   getFavorites(): HistoryEntry[] {
-    return this.entries.filter((e) => this.favorites.has(e.command));
+    return this.entries
+      .filter((e) => this.favorites.has(e.command))
+      .map(cloneEntry);
   }
 
   toggleFavorite(command: string): boolean {
@@ -199,7 +210,9 @@ export class AdvancedCommandHistory implements IAdvancedCommandHistory {
   }
 
   getReplaySequence(from: number, to: number): HistoryEntry[] {
-    return this.entries.filter((e) => e.timestamp >= from && e.timestamp <= to);
+    return this.entries
+      .filter((e) => e.timestamp >= from && e.timestamp <= to)
+      .map(cloneEntry);
   }
 
   clear(): number {

@@ -98,3 +98,28 @@ export function parseSecondsParam(raw: string | null): number | undefined {
   const v = parseInt(raw, 10);
   return Number.isNaN(v) ? undefined : Math.floor(v / 1000);
 }
+
+export interface PaginationParams {
+  page: number;
+  pageSize: number;
+}
+
+/**
+ * 解析分页查询参数（Issue #812）：仅接受正整数，缺失/非法回退默认值。
+ */
+export function parsePaginationParams(
+  searchParams: URLSearchParams,
+  defaults: { page?: number; pageSize?: number } = {}
+): PaginationParams {
+  const fallbackPage = defaults.page ?? 1;
+  const fallbackPageSize = defaults.pageSize ?? 50;
+  const parsePositiveInt = (raw: string | null, fallback: number): number => {
+    if (!raw) return fallback;
+    const n = Number(raw);
+    return Number.isInteger(n) && n > 0 ? n : fallback;
+  };
+  return {
+    page: parsePositiveInt(searchParams.get('page'), fallbackPage),
+    pageSize: parsePositiveInt(searchParams.get('pageSize'), fallbackPageSize),
+  };
+}

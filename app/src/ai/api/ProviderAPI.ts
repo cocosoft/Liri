@@ -28,7 +28,12 @@
 import type http from 'http';
 import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 import { handleError, AppError } from '@openliri/infra/error';
-import { parseBody, sendJson, sendError } from './utils.js';
+import {
+  parseBody,
+  sendJson,
+  sendError,
+  parsePaginationParams,
+} from './utils.js';
 import type {
   ProviderRecord,
   CreateProviderParams,
@@ -365,8 +370,10 @@ export async function handleProviderModels(
 
   // 解析分页参数
   const url = new URL(req.url || '/', LOCAL_REQUEST_BASE_URL);
-  const page = parseInt(url.searchParams.get('page') || '1');
-  const pageSize = parseInt(url.searchParams.get('pageSize') || '50');
+  const { page, pageSize } = parsePaginationParams(url.searchParams, {
+    page: 1,
+    pageSize: 50,
+  });
   const search = url.searchParams.get('search') || undefined;
 
   try {

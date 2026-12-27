@@ -30,7 +30,13 @@ import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import { modelPricingService } from '../models/ModelPricingService.js';
-import { parseBody, sendJson, sendError, parseSecondsParam } from './utils.js';
+import {
+  parseBody,
+  sendJson,
+  sendError,
+  parseSecondsParam,
+  parsePaginationParams,
+} from './utils.js';
 import {
   getCredentialStore,
   CRED_STORED_MARKER,
@@ -149,8 +155,10 @@ export async function handleUsageLogs(
 ): Promise<void> {
   try {
     const url = new URL(req.url || '/', LOCAL_REQUEST_BASE_URL);
-    const page = parseInt(url.searchParams.get('page') || '1');
-    const pageSize = parseInt(url.searchParams.get('pageSize') || '20');
+    const { page, pageSize } = parsePaginationParams(url.searchParams, {
+      page: 1,
+      pageSize: 20,
+    });
     const model = url.searchParams.get('model') || undefined;
     const providerId = url.searchParams.get('providerId') || undefined;
 

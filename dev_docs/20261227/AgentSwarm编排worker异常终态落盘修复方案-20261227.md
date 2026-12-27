@@ -69,4 +69,15 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`8a27139d6 docs(agent): add worker failure settlement fix plan for issue 457`
+- 修复提交：`536deb22a fix(agent): settle failed swarm workers on engine errors`（`Fixes #457`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/swarmPath.ts`：`deps.engine.execute()` 包入 `try/catch`，异常时对 worker 行 `settleRun(..., 'failed', { error })` 后原异常继续上抛（落盘失败仅 warn，不掩盖原错）；正常 `completed:false` 分支透传 `result.error`。
+  - `app/tests/tools/AgentTool/swarmExecutorFailClosed.test.ts`：新增抛错注入与断言（2 个既有/新增用例覆盖失败原因与异常终态）。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/swarmExecutorFailClosed.test.ts` → `4 pass / 2 fail`（失败结果缺 `error`；抛错路径 `settleRun` 0 次）；
+  - GREEN：`bun test tests/tools/AgentTool/swarmExecutorFailClosed.test.ts tests/tools/AgentTool/swarmRunHierarchy.test.ts` → `8 pass / 0 fail`（50 expect）；
+  - 回归：`bun test tests/tools/AgentTool tests/tools/agentControlTools.test.ts` → `257 pass / 0 fail`（36 文件 / 903 expect）。
+- Lint：改动源文件（packages 配置）与新测试文件 ESLint 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

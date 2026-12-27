@@ -136,6 +136,8 @@ export class MediaStore {
       if (!fs.existsSync(filePath)) return null;
 
       const stat = fs.statSync(filePath);
+      // Issue #1438：目录/设备等非常规文件不是媒体文件
+      if (!stat.isFile()) return null;
 
       return {
         path: filePath,

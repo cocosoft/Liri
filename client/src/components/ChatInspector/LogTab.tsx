@@ -26,6 +26,7 @@ import { getToolResultFull } from "../../stores/chat/chat-message.slice";
 import { deriveToolOutcome } from "../../stores/chat/toolOutcome";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useTrajectoryStore } from "../../stores/chat/trajectoryStore";
+import { useCopyFeedback } from "../../hooks/useCopyFeedback";
 import {
   buildLogEventsFromEvents,
   countRawToolErrorRecords,
@@ -126,6 +127,7 @@ function ToolRowImpl({
   isStreaming: boolean;
 }) {
   const { t } = useTranslation();
+  const { feedback: copyFeedback, copy } = useCopyFeedback();
   const record = event.record!;
   const displayName = getToolDisplayName(record.name);
   const hasArgs = record.arguments && Object.keys(record.arguments).length > 0;
@@ -175,8 +177,8 @@ function ToolRowImpl({
           ? record.result
           : JSON.stringify(record.result, null, 2);
     }
-    navigator.clipboard.writeText(text).catch(() => {});
-  }, [record]);
+    void copy(record.id, text);
+  }, [copy, record]);
 
   return (
     <div
@@ -258,7 +260,11 @@ function ToolRowImpl({
             className="px-1.5 py-0.5 rounded text-[10px] text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
             title={t("chatInspector.copyResult")}
           >
-            {t("common.copy")}
+            {copyFeedback?.id === record.id
+              ? copyFeedback.ok
+                ? t("logs.copied")
+                : t("logs.copyFailed")
+              : t("common.copy")}
           </button>
         )}
       </div>

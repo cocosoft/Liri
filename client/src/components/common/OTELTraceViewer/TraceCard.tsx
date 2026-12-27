@@ -1,6 +1,7 @@
 import { memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { SpanList } from "./SpanList";
+import { useCopyFeedback } from "../../../hooks/useCopyFeedback";
 import type { SanitizedSpan, GroupedTrace } from "./utils";
 
 interface TraceCardProps {
@@ -25,6 +26,7 @@ export const TraceCard = memo(function TraceCard({
   onSpanClick,
 }: TraceCardProps) {
   const { t } = useTranslation();
+  const { feedback, copy } = useCopyFeedback();
   const colorDot = {
     ok: "🟢",
     warning: "🟡",
@@ -39,10 +41,18 @@ export const TraceCard = memo(function TraceCard({
   const copyTraceId = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
-      navigator.clipboard.writeText(trace.traceId).catch(() => {});
+      void copy(trace.traceId, trace.traceId);
     },
-    [trace.traceId],
+    [copy, trace.traceId],
   );
+  const traceCopyState =
+    feedback?.id === trace.traceId ? (feedback.ok ? "copied" : "failed") : null;
+  const traceCopyLabel =
+    traceCopyState === "copied"
+      ? t("logs.copied")
+      : traceCopyState === "failed"
+        ? t("logs.copyFailed")
+        : t("otel.clickCopyTraceId");
 
   const bgCard = isDark
     ? "bg-gray-800 border-gray-700"
@@ -67,13 +77,15 @@ export const TraceCard = memo(function TraceCard({
       >
         <span className="text-xs font-mono">{expanded ? "▾" : "▸"}</span>
         <span>{colorDot}</span>
-        <span
-          className={`text-sm font-mono ${textPrimary} cursor-pointer hover:underline`}
+        <button
+          type="button"
+          className={`text-sm font-mono ${textPrimary} cursor-pointer hover:underline bg-transparent border-0 p-0`}
           onClick={copyTraceId}
-          title={t("otel.clickCopyTraceId")}
+          aria-label={traceCopyLabel}
+          title={traceCopyLabel}
         >
           {traceIdShort}
-        </span>
+        </button>
         <span
           className={`text-xs px-1.5 py-0.5 rounded ${
             isDark ? "bg-gray-700 text-gray-300" : "bg-gray-100 text-gray-600"

@@ -1,5 +1,6 @@
 import { memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
+import { useCopyFeedback } from "../../../hooks/useCopyFeedback";
 import type { SanitizedSpan } from "./utils";
 
 interface SpanDetailDrawerProps {
@@ -15,16 +16,15 @@ export const SpanDetailDrawer = memo(function SpanDetailDrawer({
   onClose,
 }: SpanDetailDrawerProps) {
   const { t } = useTranslation();
+  const { feedback, copy } = useCopyFeedback();
   const copyAsJson = useCallback(() => {
     if (!span) return;
     const { _suspicious, _orphan, ...rest } = span as SanitizedSpan & {
       _suspicious?: boolean;
       _orphan?: boolean;
     };
-    navigator.clipboard
-      .writeText(JSON.stringify(rest, null, 2))
-      .catch(() => {});
-  }, [span]);
+    void copy(span.id, JSON.stringify(rest, null, 2));
+  }, [copy, span]);
 
   if (!span) return null;
 
@@ -126,7 +126,11 @@ export const SpanDetailDrawer = memo(function SpanDetailDrawer({
                 : "border-gray-300 text-gray-600 hover:bg-gray-50"
             }`}
           >
-            {t("otel.copyJson")}
+            {feedback?.id === span.id
+              ? feedback.ok
+                ? t("logs.copied")
+                : t("logs.copyFailed")
+              : t("otel.copyJson")}
           </button>
         </div>
       </div>

@@ -456,6 +456,58 @@ describe("ProjectWorkspaceFilesPanel", () => {
     expect(searchMock).toHaveBeenLastCalledWith("s1", "a");
   });
 
+  it("页面隐藏时暂停 changes 轮询，恢复可见后立即轮询且带在途保护", async () => {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      document,
+      "hidden",
+    );
+    let hidden = true;
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => hidden,
+    });
+    try {
+      listMock.mockResolvedValue({
+        path: "",
+        entries: [{ name: "README.md", kind: "file" }],
+        truncated: false,
+      });
+      let resolveChanges!: (value: unknown) => void;
+      changesMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveChanges = resolve;
+          }),
+      );
+
+      render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+      await waitFor(() => expect(screen.getByText("README.md")).toBeTruthy());
+      expect(changesMock).not.toHaveBeenCalled();
+
+      hidden = false;
+      document.dispatchEvent(new Event("visibilitychange"));
+      await waitFor(() => expect(changesMock).toHaveBeenCalledTimes(1));
+      // 在途期间再次触发可见性事件不得堆叠请求
+      document.dispatchEvent(new Event("visibilitychange"));
+      await Promise.resolve();
+      expect(changesMock).toHaveBeenCalledTimes(1);
+
+      resolveChanges({
+        path: "",
+        version: "v2",
+        changed: false,
+        truncated: false,
+      });
+      await waitFor(() => expect(changesMock).toHaveBeenCalledTimes(1));
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(document, "hidden", originalDescriptor);
+      } else {
+        delete (document as unknown as { hidden?: boolean }).hidden;
+      }
+    }
+  });
+
   it("刷新按钮重新列举当前目录", async () => {
     listMock.mockResolvedValue({
       path: "",

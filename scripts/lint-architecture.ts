@@ -7,7 +7,7 @@
  * 检查规则对应 .trae/rules/architecture-compliance.md 中的 R01-R06。
  */
 
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, resolve, relative, dirname } from 'node:path';
 // R09-006（2026-10-12）：动态载入状态机**定义目录**（登记唯一事实源）需要 file:// URL
 import { pathToFileURL } from 'node:url';
@@ -128,6 +128,26 @@ interface RuleViolation {
   suggestion: string;
 }
 
+interface DynamicCrossLayerRef {
+  file: string;
+  srcModule: string;
+  srcLayer: string;
+  tgtModule: string;
+  tgtLayer: string;
+  /** `import('…')` 或 `require('…')`（D-190② 2026-10-04 追加 require 可见化） */
+  kind: 'import' | 'require';
+}
+
+interface DynamicCrossLayerBaseline {
+  version: number;
+  note: string;
+  generatedAt: string;
+  reason: string;
+  expiresAt: string;
+  total: number;
+  combos: Record<string, { count: number }>;
+}
+
 /** `layer-exceptions.json` 条目（bulk / perModule 两类字段的并集，全部可选） */
 interface LayerExceptionRecord {
   id?: string;
@@ -171,6 +191,7 @@ function readdirSyncFull(
 
 class ArchitectureLinter {
   private violations: RuleViolation[] = [];
+  private dynamicCrossLayerRefs: DynamicCrossLayerRef[] = [];
   private srcPath: string;
   /**
    * 项目根目录（解析后的绝对路径）。
@@ -195,6 +216,11 @@ class ArchitectureLinter {
   async loadFiles(): Promise<void> {
     this.allFiles = collectTsFiles(this.srcPath);
     console.log(`已扫描 ${this.allFiles.length} 个 TypeScript 文件`);
+  }
+
+  /** R00-003：返回本扫描根收集到的动态跨层引用（由 checkLayerCompliance 填充） */
+  getDynamicCrossLayerRefs(): DynamicCrossLayerRef[] {
+    return this.dynamicCrossLayerRefs;
   }
 
   /** 已扫描文件数（2026-12-10：供 main 做空转断言，AR-3） */
@@ -2937,8 +2963,8 @@ class ArchitectureLinter {
    * 见 .trae/specs/layer-inversion-a-class-inventory.md §3.6；`require` 盲区见 D-190②）。
    * 本方法只收集目标模块名 + 形态（kind）；**是否倒挂**由调用方用同一套 `allowedDependencies` 判定。
    *
-   * 裁定（用户批准 2026-09-30；D-190② 2026-10-04 追加 `require`）：**仅 warning 级上报** ——
-   * 不计入 `违规` / `已豁免`，不建 composition-root 白名单，不阻断提交（先"可见"再加严）。
+   * 口径（P0-3 / issue #77 起）：**棘轮基线** —— 存量仅 warning 告警；新增/增长/过期按 error 阻断
+   * （基线：`.trae/architecture/dynamic-cross-layer-baseline.json`，只降不升）。
    */
   parseDynamicImports(
     filePath: string
@@ -3013,19 +3039,10 @@ class ArchitectureLinter {
     /**
      * R00-003（B 组治理）：**动态 `import('…')` 造成的跨层引用**。
      *
-     * 裁定（用户批准 2026-09-30）：**仅 warning 级上报** —— 不计入 R00-001 的 `违规`/`已豁免`，
-     * 不建 composition-root 白名单、不阻断提交；目的是让"把依赖藏起来"的盲区**可见**。
-     * 详见 .trae/specs/layer-inversion-a-class-inventory.md §3.6。
+     * 口径（P0-3 / issue #77 起）：存量基线内仅 warning 告警；新增/增长/过期按 error 阻断
+     * （见 main() 中 evaluateDynamicCrossLayer；基线只降不升）。
      */
-    const dynamicCrossLayerRefs: Array<{
-      file: string;
-      srcModule: string;
-      srcLayer: string;
-      tgtModule: string;
-      tgtLayer: string;
-      /** `import('…')` 或 `require('…')`（D-190② 2026-10-04 追加 require 可见化） */
-      kind: 'import' | 'require';
-    }> = [];
+    const dynamicCrossLayerRefs = this.dynamicCrossLayerRefs;
 
     /**
      * R00-001 口径修正（2026-10-01，用户裁定「甲」）：**纯 type-only** 的跨层引用。
@@ -3131,7 +3148,7 @@ class ArchitectureLinter {
           : ''
       }${
         dynamicCrossLayerRefs.length > 0
-          ? ` | 动态跨层引用 ${dynamicCrossLayerRefs.length} 处（R00-003，仅上报）`
+          ? ` | 动态跨层引用 ${dynamicCrossLayerRefs.length} 处（R00-003，棘轮）`
           : ''
       }`
     );
@@ -3149,39 +3166,8 @@ class ArchitectureLinter {
       });
     }
 
-    // R00-003（B 组治理）：动态 import 的跨层引用 —— **仅 warning 级上报**
-    // 裁定（用户批准 2026-09-30）：不计入 R00-001 的 违规/已豁免，不建白名单、不阻断提交。
-    // 目的：让"把依赖藏起来"的盲区**可见**（详见 spec §3.6）。
-    if (dynamicCrossLayerRefs.length > 0) {
-      // 输出形态（2026-09-30 用户选定）：**按（源模块 → 目标模块）聚合** ——
-      // 保留完整覆盖（无 top-N 截断），又不逐条刷屏；每组附一个示例文件以保持可下手性。
-      const grouped = new Map<string, { count: number; sample: string }>();
-      for (const r of dynamicCrossLayerRefs) {
-        const key = `${r.srcModule} (${r.srcLayer}) → ${r.tgtModule} (${r.tgtLayer})`;
-        const cur = grouped.get(key);
-        if (cur) {
-          cur.count++;
-        } else {
-          grouped.set(key, { count: 1, sample: r.file });
-        }
-      }
-      const list = [...grouped.entries()]
-        .sort((a, b) => b[1].count - a[1].count)
-        .map(([key, v]) => `    - ${key} × ${v.count}（如 ${v.sample}）`)
-        .join('\n');
-      const requireRefs = dynamicCrossLayerRefs.filter(
-        (r) => r.kind === 'require'
-      ).length;
-      this.violations.push({
-        ruleId: 'R00-003',
-        severity: 'warning',
-        file: 'app/src (全局)',
-        message: `存在 ${dynamicCrossLayerRefs.length} 处**动态 / 延迟导入**（import('…') / require('…')）造成的跨层引用${
-          requireRefs > 0 ? `（其中 require('…') 形式 ${requireRefs} 处）` : ''
-        }，覆盖 ${grouped.size} 个「源模块 → 目标模块」组合 —— 门禁 R00-001/R03-002 的 from 正则匹配不到（盲区）；本规则仅上报，不计入违规/已豁免`,
-        suggestion: `下列依赖**真实存在**但静态正则看不见。治理口径（2026-09-30 用户裁定；2026-10-04 D-190② 追加 require 可见化）为**仅 warning 级上报**：不建白名单、不改判定。\n**按（源模块 → 目标模块）聚合（合计 ${dynamicCrossLayerRefs.length} 处）**：\n${list}`,
-      });
-    }
+    // R00-003 的输出与棘轮比较在 main() 汇总所有扫描根后统一执行
+    // （见 evaluateDynamicCrossLayer；避免每个 root 各自比较导致基线口径分裂）。
   }
 
   // ============ P1 新增检查（AR/GR 规则） ============
@@ -4957,6 +4943,155 @@ function checkSemanticSingleDefinitionPoint(
  * 修法（`suggestion`）仍逐条给出；完整定义见 `.trae/rules/architecture-compliance.md`。
  */
 /** 打印单条规则的「为什么是问题」（无匹配则不打印，绝不编造说明；文案见 `lib/ruleWhy`） */
+const DYNAMIC_CROSS_LAYER_BASELINE_REL =
+  '.trae/architecture/dynamic-cross-layer-baseline.json';
+
+function groupDynamicCrossLayerRefs(
+  refs: DynamicCrossLayerRef[]
+): Map<string, { count: number; sample: string }> {
+  const grouped = new Map<string, { count: number; sample: string }>();
+  for (const r of refs) {
+    const key = `${r.srcModule} -> ${r.tgtModule}`;
+    const cur = grouped.get(key);
+    if (cur) cur.count++;
+    else grouped.set(key, { count: 1, sample: r.file });
+  }
+  return grouped;
+}
+
+function evaluateDynamicCrossLayer(
+  projectDir: string,
+  refs: DynamicCrossLayerRef[]
+): RuleViolation[] {
+  if (refs.length === 0) return [];
+  const grouped = groupDynamicCrossLayerRefs(refs);
+  const baselinePath = join(projectDir, DYNAMIC_CROSS_LAYER_BASELINE_REL);
+  const today = new Date().toISOString().slice(0, 10);
+  const list = [...grouped.entries()]
+    .sort((a, b) => b[1].count - a[1].count)
+    .map(([key, v]) => `    - ${key} × ${v.count}（如 ${v.sample}）`)
+    .join('\n');
+  const requireRefs = refs.filter((r) => r.kind === 'require').length;
+  const violations: RuleViolation[] = [
+    {
+      ruleId: 'R00-003',
+      severity: 'warning',
+      file: 'app/src (全局)',
+      message: `存在 ${refs.length} 处**动态 / 延迟导入**（import('…') / require('…')）造成的跨层引用${
+        requireRefs > 0 ? `（其中 require('…') 形式 ${requireRefs} 处）` : ''
+      }，覆盖 ${grouped.size} 个「源模块 → 目标模块」组合 —— 门禁 R00-001/R03-002 的 from 正则匹配不到（盲区）；存量基线内仅告警，新增/增长/过期按 ERROR 阻断`,
+      suggestion: `下列依赖**真实存在**但静态正则看不见。按（源模块 → 目标模块）聚合（合计 ${refs.length} 处）：\n${list}\n基线：${DYNAMIC_CROSS_LAYER_BASELINE_REL}（棘轮，只降不升；过期 fail-closed）`,
+    },
+  ];
+
+  if (!existsSync(baselinePath)) {
+    violations.push({
+      ruleId: 'R00-003',
+      severity: 'error',
+      file: DYNAMIC_CROSS_LAYER_BASELINE_REL,
+      message: '缺少动态跨层引用基线（fail-closed）：无法判断新增是否已登记',
+      suggestion:
+        '生成/刷新基线：bun run scripts/lint-architecture.ts --update-dynamic-cross-layer --reason "<理由>" --expires=YYYY-MM-DD',
+    });
+    return violations;
+  }
+
+  let baseline: DynamicCrossLayerBaseline;
+  try {
+    const parsed = JSON.parse(readFileSync(baselinePath, 'utf-8'));
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.combos !== 'object' ||
+      parsed.combos === null
+    ) {
+      throw new Error('缺少 combos 对象');
+    }
+    baseline = parsed as DynamicCrossLayerBaseline;
+  } catch (err) {
+    violations.push({
+      ruleId: 'R00-003',
+      severity: 'error',
+      file: DYNAMIC_CROSS_LAYER_BASELINE_REL,
+      message: `动态跨层基线解析失败（fail-closed）：${String(err)}`,
+      suggestion: '修复基线 JSON 或重新生成基线后再运行',
+    });
+    return violations;
+  }
+
+  if (baseline.expiresAt && baseline.expiresAt < today) {
+    violations.push({
+      ruleId: 'R00-003',
+      severity: 'error',
+      file: DYNAMIC_CROSS_LAYER_BASELINE_REL,
+      message: `动态跨层基线已过期（${baseline.expiresAt} < ${today}）：需清偿存量或重新评审`,
+      suggestion:
+        '按 issue #77 消除动态跨层引用；确需延期须 --update-dynamic-cross-layer --reason 并更新到期日',
+    });
+  }
+
+  const hints: string[] = [];
+  for (const [key, actual] of grouped) {
+    const baseCount = baseline.combos[key]?.count ?? 0;
+    if (baseCount === 0) {
+      violations.push({
+        ruleId: 'R00-003',
+        severity: 'error',
+        file: actual.sample,
+        message: `新增动态跨层引用: ${key} × ${actual.count}（如 ${actual.sample}）`,
+        suggestion:
+          '改为组合根 / SPI 端口注入，或经评审后登记基线（--update-dynamic-cross-layer --reason ... --expires ...）',
+      });
+    } else if (actual.count > baseCount) {
+      violations.push({
+        ruleId: 'R00-003',
+        severity: 'error',
+        file: actual.sample,
+        message: `动态跨层引用增长: ${key} ${baseCount} → ${actual.count}（如 ${actual.sample}）`,
+        suggestion: '只降不升：消除新增的那一处动态跨层导入，或改为端口注入',
+      });
+    } else if (actual.count < baseCount) {
+      hints.push(`${key}: ${baseCount} → ${actual.count}`);
+    }
+  }
+  for (const [key, b] of Object.entries(baseline.combos)) {
+    if (!grouped.has(key)) hints.push(`${key}: ${b.count} → 0`);
+  }
+  if (baseline.total && refs.length < baseline.total) {
+    hints.push(`总数: ${baseline.total} → ${refs.length}`);
+  }
+  if (hints.length > 0) {
+    console.log(
+      `R00-003 基线可下调提示（只降不升）:\n  - ${hints.join('\n  - ')}`
+    );
+  }
+  return violations;
+}
+
+function writeDynamicCrossLayerBaseline(
+  projectDir: string,
+  refs: DynamicCrossLayerRef[],
+  reason: string,
+  expiresAt: string
+): string {
+  const grouped = groupDynamicCrossLayerRefs(refs);
+  const combos: Record<string, { count: number }> = {};
+  for (const [key, v] of grouped) combos[key] = { count: v.count };
+  const baseline: DynamicCrossLayerBaseline = {
+    version: 1,
+    note: 'R00-003 动态跨层引用棘轮基线：key=srcModule -> tgtModule，count=存量上限；只降不升，新增/增长/过期按 error 阻断。',
+    generatedAt: new Date().toISOString(),
+    reason,
+    expiresAt,
+    total: refs.length,
+    combos,
+  };
+  const baselinePath = join(projectDir, DYNAMIC_CROSS_LAYER_BASELINE_REL);
+  mkdirSync(dirname(baselinePath), { recursive: true });
+  writeFileSync(baselinePath, `${JSON.stringify(baseline, null, 2)}\n`);
+  return baselinePath;
+}
+
 function printRuleWhy(ruleId: string): void {
   const why = explainRule(ruleId);
   if (why) console.log(`  ℹ️ 为什么是问题: ${why}`);
@@ -4989,11 +5124,13 @@ async function main(): Promise<void> {
   }
 
   const violations: RuleViolation[] = [];
+  const rootLinters: ArchitectureLinter[] = [];
   // 顺序：`app` 在前、`packages` 按名升序（`sourceRoots` 已保证）。
   // 不并入 app 实例：包内文件的模块归属须相对包根解析（`external/sqlite3.ts`，与 `lint:infra`
   // 同口径），并入后会被按 `app/src/<模块>` 目录结构误判；独立根下 `relative(srcPath)` 天然正确。
   for (const root of sourceRoots) {
     const rootLinter = new ArchitectureLinter(root.path, projectDir);
+    rootLinters.push(rootLinter);
     violations.push(...(await rootLinter.runAll()));
     // AR-3（2026-12-10，真机 `session_mxhlesj1a944eadb81`）：主扫描根 0 文件 ⇒ 门禁失效，
     // 不得继续打印"所有架构合规检查通过"。包根允许为空（纯类型包等），只断言 app。
@@ -5007,6 +5144,51 @@ async function main(): Promise<void> {
       process.exit(1);
     }
   }
+
+  // R00-003：汇总所有扫描根后统一做棘轮比较（基线只降不升，新增/增长/过期阻断）
+  const dynamicCrossLayerRefs = rootLinters.flatMap((l) =>
+    l.getDynamicCrossLayerRefs()
+  );
+  const cliArgs = process.argv.slice(2);
+  if (cliArgs.includes('--update-dynamic-cross-layer')) {
+    const readArg = (name: string): string | undefined => {
+      const pref = `${name}=`;
+      const eq = cliArgs.find((a) => a.startsWith(pref));
+      if (eq) return eq.slice(pref.length);
+      const idx = cliArgs.indexOf(name);
+      return idx >= 0 ? cliArgs[idx + 1] : undefined;
+    };
+    const reason = (readArg('--reason') ?? '').trim();
+    if (!reason) {
+      console.error(
+        '❌ --update-dynamic-cross-layer 必须带 --reason "<理由>"'
+      );
+      process.exit(2);
+    }
+    let expiresAt = readArg('--expires');
+    if (!expiresAt) {
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() + 90);
+      expiresAt = d.toISOString().slice(0, 10);
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(expiresAt)) {
+      console.error(`❌ --expires 格式必须为 YYYY-MM-DD，收到：${expiresAt}`);
+      process.exit(2);
+    }
+    const written = writeDynamicCrossLayerBaseline(
+      projectDir,
+      dynamicCrossLayerRefs,
+      reason,
+      expiresAt
+    );
+    console.log(
+      `✅ 动态跨层基线已生成: ${written}（${dynamicCrossLayerRefs.length} 处 / ${
+        groupDynamicCrossLayerRefs(dynamicCrossLayerRefs).size
+      } 组，到期 ${expiresAt}）`
+    );
+    process.exit(0);
+  }
+  violations.push(...evaluateDynamicCrossLayer(projectDir, dynamicCrossLayerRefs));
   // P0-5: 前端高频路径 store 订阅检查（独立扫描 client/src，不并入 app/src 扫描集）
   violations.push(...checkFrontendStoreSubscription(projectDir));
   // R13-001（2026-12-09，工具层拆包扫尾 P5）：app/src/tools 只允许装配 / 执行基础设施
@@ -5031,7 +5213,7 @@ async function main(): Promise<void> {
   }
 
   for (const [ruleId, items] of byRule) {
-    const icon = items.every((v) => v.severity === 'error') ? '❌' : '⚠️';
+    const icon = items.some((v) => v.severity === 'error') ? '❌' : '⚠️';
     console.log(`${icon} [${ruleId}] ${items.length} 条违规:`);
     for (const v of items.slice(0, 5)) {
       console.log(`  - ${v.file}`);

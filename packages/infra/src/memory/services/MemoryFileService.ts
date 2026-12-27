@@ -1,4 +1,4 @@
-import { join } from 'path';
+import { isAbsolute, join, relative, resolve } from 'path';
 import { getFsImplementation } from '@openliri/infra/utils/fsOperations';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('memory:fileService');
@@ -58,6 +58,40 @@ export function logMemoryDirCounts(
   );
 }
 
+/** GitHub #310：记忆文件名安全校验（拒绝绝对路径/穿越/分隔符），并二次确认落在 memoryDir 内 */
+function resolveSafeMemoryFilePath(memoryDir: string, filename: string): string {
+  if (
+    !filename ||
+    filename.includes('\0') ||
+    isAbsolute(filename) ||
+    filename.includes('/') ||
+    filename.includes('\\') ||
+    filename === '..' ||
+    filename.startsWith('..')
+  ) {
+    throw new Error(`Unsafe memory filename: ${filename}`);
+  }
+  const root = resolve(memoryDir);
+  const target = resolve(root, filename);
+  const rel = relative(root, target);
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
+    throw new Error(`Unsafe memory filename: ${filename}`);
+  }
+  return target;
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function serializeFrontmatterValue(value: unknown): string {
+  if (typeof value === 'string') return JSON.stringify(value);
+  if (typeof value === 'boolean' || typeof value === 'number') {
+    return String(value);
+  }
+  return JSON.stringify(value);
+}
+
 /**
  * Read and process MEMORY.md entrypoint file.
  */
@@ -103,15 +137,13 @@ export async function writeMemoryFile(
   content: string
 ): Promise<void> {
   const fs = getFsImplementation();
-  const filePath = join(memoryDir, filename);
+  const filePath = resolveSafeMemoryFilePath(memoryDir, filename);
 
   // Build frontmatter
   const frontmatterLines = ['---'];
   for (const [key, value] of Object.entries(frontmatter)) {
     if (value !== undefined && value !== null) {
-      frontmatterLines.push(
-        `${key}: ${typeof value === 'string' ? `"${value}"` : value}`
-      );
+      frontmatterLines.push(`${key}: ${serializeFrontmatterValue(value)}`);
     }
   }
   frontmatterLines.push('---');
@@ -134,6 +166,7 @@ export async function updateMemoryIndex(
   hook: string
 ): Promise<void> {
   const fs = getFsImplementation();
+  resolveSafeMemoryFilePath(memoryDir, filename);
   const entrypoint = join(memoryDir, ENTRYPOINT_NAME);
 
   let existingContent = '';
@@ -150,8 +183,10 @@ export async function updateMemoryIndex(
   if (existingContent.includes(`[${title}](${filename})`)) {
     // Update existing entry
     const updatedContent = existingContent.replace(
-      new RegExp(`- \[${title}\]\(${filename}\) — .*`),
-      newEntry
+      new RegExp(
+        `- \\[${escapeRegExp(title)}\\]\\(${escapeRegExp(filename)}\\) — .*`
+      ),
+      () => newEntry
     );
     await fs.writeFile(entrypoint, updatedContent, { encoding: 'utf-8' });
   } else {
@@ -171,7 +206,7 @@ export async function deleteMemoryFile(
   filename: string
 ): Promise<void> {
   const fs = getFsImplementation();
-  const filePath = join(memoryDir, filename);
+  const filePath = resolveSafeMemoryFilePath(memoryDir, filename);
   const entrypoint = join(memoryDir, ENTRYPOINT_NAME);
 
   // Delete the file

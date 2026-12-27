@@ -6,6 +6,7 @@
 export const enKnowledgeAgentic = {
   agent: {
     recoverTaskFailed: "Failed to recover task",
+    recoverTask: "Recover",
     cancelTaskFailed: "Failed to cancel task",
     title: "Agent Management",
     create: "Create Agent",

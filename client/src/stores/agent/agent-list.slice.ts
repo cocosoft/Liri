@@ -29,6 +29,9 @@ const cancellingTaskIds = new Set<string>();
 /** 删除在途任务 ID（issue #520：防双击/并发重复 DELETE） */
 const deletingTaskIds = new Set<string>();
 
+/** 恢复在途任务 ID（issue #569：防双击/并发重复 POST /recover） */
+const recoveringTaskIds = new Set<string>();
+
 function isRecentlyUpdatedBySse(taskId: string): boolean {
   const ts = sseUpdatedTasks.get(taskId);
   return ts !== undefined && Date.now() - ts < SSE_GUARD_WINDOW_MS;
@@ -59,6 +62,7 @@ export interface AgentListSlice {
     params: { name?: string; description?: string },
   ) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
+  recoverTask: (id: string) => Promise<void>;
   cancelTask: (id: string) => Promise<void>;
   getTaskProgress: (id: string) => Promise<AgentProgress | null>;
 }
@@ -183,6 +187,31 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
       set({ error: String(e) });
     } finally {
       deletingTaskIds.delete(id);
+    }
+  },
+
+  /** 恢复 LOST 任务（同任务在途防重，成功后本地更新为 pending，issue #569） */
+  recoverTask: async (id) => {
+    if (recoveringTaskIds.has(id)) return;
+    recoveringTaskIds.add(id);
+    set({ error: null });
+    try {
+      await agentService.recoverTask(id);
+      set((state) => ({
+        tasks: state.tasks.map((t) =>
+          t.id === id
+            ? { ...t, status: "pending" as const, error: undefined }
+            : t,
+        ),
+      }));
+    } catch (e) {
+      handleClientError(e, {
+        module: "stores:agent:list",
+        action: "recoverTask",
+      });
+      set({ error: String(e) });
+    } finally {
+      recoveringTaskIds.delete(id);
     }
   },
 

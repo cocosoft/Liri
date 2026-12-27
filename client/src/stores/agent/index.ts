@@ -95,6 +95,7 @@ export function useAgentStore(): AgentStore {
     // ─── 跨 Store 联动方法 ───
     updateTask,
     deleteTask,
+    recoverTask: listState.recoverTask,
     cancelTask,
 
     // ─── AgentDetailStore ───

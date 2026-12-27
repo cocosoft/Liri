@@ -8,10 +8,10 @@ import {
   type AgentControlRunRow,
 } from '../../src/tools/agentControlTools';
 
-function setup(options: {
-  rowStatus: string;
-  active: boolean;
-}): { deps: AgentControlDeps; executed: string[] } {
+function setup(options: { rowStatus: string; active: boolean }): {
+  deps: AgentControlDeps;
+  executed: string[];
+} {
   const executed: string[] = [];
   const row: AgentControlRunRow = {
     toolCallId: 'old-run',
@@ -39,9 +39,7 @@ function setup(options: {
 }
 
 function resumeTool(deps: AgentControlDeps) {
-  return createAgentControlTools(deps).find(
-    (t) => t.name === 'resume_agent'
-  )!;
+  return createAgentControlTools(deps).find((t) => t.name === 'resume_agent')!;
 }
 
 describe('resume_agent 活跃目标拒绝（issue #919）', () => {

@@ -20,17 +20,7 @@
     }
   ],
   "fileSizeExceptions": [
-        {
-      "id": "FSZ-015",
-      "ruleId": "R04-001",
-      "file": "app/src/runtime/api/CoreAPIImpl.ts",
-      "lines": 1837,
-      "targetLines": 2000,
-      "plan": "已拆出 coreApiAppDepsTypes 至 <2000（lint:size 不再需要豁免）；因架构健康度将 fileSizeExceptions 视作 oversized 登记，保留至进一步拆分至 ≤800 后移除",
-      "expiresAt": "2026-12-31",
-      "owner": "@arch-lead"
-    }
-
+        
   ],
   "barrelExceptions": [],
   "tinyFileExceptions": [

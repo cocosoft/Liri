@@ -295,6 +295,7 @@ export class VideoTaskPersistence {
     statuses: VideoTaskRecord['status'][],
     limit: number = 20
   ): VideoTaskRecord[] {
+    if (statuses.length === 0) return [];
     const placeholders = statuses.map(() => '?').join(',');
     const rows = this.db
       .query(
@@ -307,21 +308,24 @@ export class VideoTaskPersistence {
 
   /** Phase 6.1: 按来源图片路径查询生成视频（图生视频溯源） */
   listBySourceImagePath(imagePath: string): VideoTaskRecord[] {
-    // 支持部分匹配：图片路径可能包含文件名片段
+    // Issue #1363：生产 create() 将路径写入 source_image_url，精确匹配需同时覆盖两列
     const rows = this.db
       .query(
-        `SELECT * FROM video_tasks WHERE source_image_path = ? ORDER BY created_at DESC`
+        `SELECT * FROM video_tasks WHERE source_image_path = ? OR source_image_url = ? ORDER BY created_at DESC`
       )
-      .all(imagePath) as any[];
+      .all(imagePath, imagePath) as any[];
 
-    // 精确匹配未找到，尝试 LIKE 模糊匹配
+    // 精确匹配未找到，尝试 LIKE 模糊匹配（转义 basename 中的 \ % _ 并声明 ESCAPE）
     if (rows.length === 0) {
-      const likePath = `%${imagePath.replace(/\\/g, '/').split('/').pop() || imagePath}%`;
+      const basename =
+        imagePath.replace(/\\/g, '/').split('/').pop() || imagePath;
+      const escaped = basename.replace(/[\\%_]/g, '\\$&');
+      const likePath = `%${escaped}%`;
       const fuzzyRows = this.db
         .query(
-          `SELECT * FROM video_tasks WHERE source_image_url LIKE ? ORDER BY created_at DESC`
+          `SELECT * FROM video_tasks WHERE source_image_url LIKE ? ESCAPE '\\' OR source_image_path LIKE ? ESCAPE '\\' ORDER BY created_at DESC`
         )
-        .all(likePath) as any[];
+        .all(likePath, likePath) as any[];
       return fuzzyRows.map((row: any) => this.mapRow(row));
     }
 

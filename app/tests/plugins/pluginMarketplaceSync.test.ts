@@ -242,6 +242,24 @@ describe('PluginMarketplace.searchSynced（#151）', () => {
     expect(filtered.plugins.map((p) => p.id)).toEqual(['remote-plugin']);
   });
 
+  test('getPluginVersions 返回副本，外部修改不影响内部状态', () => {
+    const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
+    marketplace.registerPluginVersion('p', {
+      version: '1.0.0',
+      publishedAt: '2026-01-01',
+    });
+    const versions = marketplace.getPluginVersions('p');
+    versions.push({
+      version: '9.9.9',
+      publishedAt: '2026-02-01',
+    });
+    versions.splice(0, versions.length);
+    expect(marketplace.getPluginVersions('p').map((v) => v.version)).toEqual([
+      '1.0.0',
+    ]);
+    expect(marketplace.getLatestVersion('p')).toBe('1.0.0');
+  });
+
   test('版本比较支持预发布与 v 前缀', () => {
     const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
     for (const version of ['1.0.0', '1.0.0-beta', '1.0.0-alpha']) {

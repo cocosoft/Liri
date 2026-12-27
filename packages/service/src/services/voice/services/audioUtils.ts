@@ -13,23 +13,20 @@
  */
 export const WAV_HEADER_SIZE = 44;
 
-/** 对象池：复用 pcm16BufferToSamples 的 Float64Array 缓冲区 */
-let samplesBuffer: Float64Array | null = null;
-
 /**
  * 将 PCM Int16 Buffer 转换为归一化 Float64Array
- * 复用内部缓冲区减少 GC 压力
+ *
+ * 每次返回独立数组，避免连续调用覆盖调用方持有的历史样本；
+ * 奇数字节尾部残片按完整样本截断忽略。
  *
  * @param buffer PCM Int16 音频数据
  * @returns 归一化到 [-1, 1] 范围的 Float64Array
  */
 export function pcm16BufferToSamples(buffer: Buffer): Float64Array {
-  const len = buffer.length / 2;
-  if (!samplesBuffer || samplesBuffer.length !== len) {
-    samplesBuffer = new Float64Array(len);
-  }
+  const len = Math.floor(buffer.length / 2);
+  const samples = new Float64Array(len);
   for (let i = 0; i < len; i++) {
-    samplesBuffer[i] = buffer.readInt16LE(i * 2) / 32768;
+    samples[i] = buffer.readInt16LE(i * 2) / 32768;
   }
-  return samplesBuffer;
+  return samples;
 }

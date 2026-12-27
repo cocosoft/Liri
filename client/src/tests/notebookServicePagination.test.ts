@@ -59,4 +59,20 @@ describe("notebookService.listNotesPage (#1391)", () => {
     const page = await notebookService.listNotesPage({ limit: 50, offset: 0 });
     expect(page).toEqual({ notebooks: [note], total: 1 });
   });
+
+  it("透传 facets 并过滤非字符串元素", async () => {
+    httpMock.get.mockResolvedValue({
+      ok: true,
+      data: {
+        notebooks: [note],
+        total: 2,
+        facets: { tags: ["工作", "个人", 123], folders: ["a", null] },
+      },
+    });
+    const page = await notebookService.listNotesPage({ limit: 50, offset: 0 });
+    expect(page.facets).toEqual({
+      tags: ["工作", "个人"],
+      folders: ["a"],
+    });
+  });
 });

@@ -39,6 +39,7 @@ import {
   canonicalizeExistingMarkdown,
   decodeMarkdownId,
   externalMarkdownGrants,
+  extractNoteFolderFromPath,
   getMarkdownDetailCacheStats,
   grantExternalMarkdownPath,
   invalidateMarkdownDetailCache,
@@ -174,14 +175,14 @@ export async function handleListNotebooks(
       .getRefreshedNotebooks()
       .map(toSummary);
     const markdownSummaries = await listMarkdownSummaries();
-    const scoped = [...notebookSummaries, ...markdownSummaries]
+    const scopedAll = [...notebookSummaries, ...markdownSummaries]
       .filter((note) => !options.scope || note.scope === options.scope)
-      .filter(
-        (note) =>
-          !options.tag ||
-          note.tags.some((tag) => tag.toLowerCase() === options.tag)
-      )
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const scoped = options.tag
+      ? scopedAll.filter((note) =>
+          note.tags.some((tag) => tag.toLowerCase() === options.tag)
+        )
+      : scopedAll;
     const total = scoped.length;
     const notebooks =
       options.limit !== undefined
@@ -189,7 +190,19 @@ export async function handleListNotebooks(
         : options.offset > 0
           ? scoped.slice(options.offset)
           : scoped;
-    writeJson(res, 200, { notebooks, total });
+    const facets = {
+      tags: Array.from(
+        new Set(scopedAll.flatMap((note) => note.tags ?? []))
+      ).sort((a, b) => a.localeCompare(b)),
+      folders: Array.from(
+        new Set(
+          scopedAll
+            .map((note) => extractNoteFolderFromPath(note.path))
+            .filter((folder) => folder.length > 0)
+        )
+      ).sort((a, b) => a.localeCompare(b)),
+    };
+    writeJson(res, 200, { notebooks, total, facets });
   } catch (err) {
     sendError(res, err, markdownErrorStatus(err));
   }

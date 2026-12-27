@@ -60,6 +60,11 @@ export interface NotebookSettings {
   autoCapture: NoteCaptureSettings;
 }
 
+export interface NoteListFacets {
+  tags: string[];
+  folders: string[];
+}
+
 /** 笔记接口错误：保留 HTTP 状态与结构化响应体（409 冲突时携带 notebook 当前副本） */
 export class NotebookRequestError extends Error {
   constructor(
@@ -110,7 +115,11 @@ export const notebookService = {
     tag?: string;
     limit?: number;
     offset?: number;
-  }): Promise<{ notebooks: NotebookSummary[]; total: number }> => {
+  }): Promise<{
+    notebooks: NotebookSummary[];
+    total: number;
+    facets?: NoteListFacets;
+  }> => {
     const search = new URLSearchParams();
     if (params?.scope) search.set("scope", params.scope);
     if (params?.tag) search.set("tag", params.tag);
@@ -122,12 +131,30 @@ export const notebookService = {
     const res = await http.get<{
       notebooks: NotebookSummary[];
       total?: number;
+      facets?: { tags?: unknown; folders?: unknown };
     }>(`${ENDPOINTS.notebooks.base}${query}`);
     const data = unwrap(res, "NOTEBOOK_LIST");
     const notebooks = Array.isArray(data?.notebooks) ? data.notebooks : [];
+    const rawFacets = data?.facets;
+    const facets: NoteListFacets | undefined =
+      rawFacets && typeof rawFacets === "object"
+        ? {
+            tags: Array.isArray(rawFacets.tags)
+              ? rawFacets.tags.filter(
+                  (tag): tag is string => typeof tag === "string",
+                )
+              : [],
+            folders: Array.isArray(rawFacets.folders)
+              ? rawFacets.folders.filter(
+                  (folder): folder is string => typeof folder === "string",
+                )
+              : [],
+          }
+        : undefined;
     return {
       notebooks,
       total: typeof data?.total === "number" ? data.total : notebooks.length,
+      ...(facets ? { facets } : {}),
     };
   },
 

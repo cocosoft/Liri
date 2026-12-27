@@ -13,6 +13,7 @@ import { monitorService } from "../../services/monitorService";
 import { configService } from "../../services/configService";
 import type { LogEntry, LogSource } from "../../types";
 import type {
+  LogDiagnostics,
   SessionSummary,
   SessionDetail,
 } from "../../services/monitorService";
@@ -20,6 +21,7 @@ import { logStore, type FrontendLogEntry } from "../../utils/logStore";
 import SearchInput from "../common/SearchInput";
 import LogViewer from "../common/LogViewer";
 import { LogDialog } from "../common/LogDialog";
+import { LogDiagnosticsPanel } from "../common/LogDiagnosticsPanel";
 import { LogToolbar } from "../common/LogToolbar";
 import { OTELSpanViewer } from "../common/OTELSpanViewer";
 import { OTELTraceViewer } from "../common/OTELTraceViewer";
@@ -29,18 +31,12 @@ import { ENABLE_TRACE_REDESIGN } from "@/constants/ui";
 import { useLogQuery } from "../../hooks/useLogQuery";
 import { useToastStore } from "../../stores/toastStore";
 import { useSessionStore } from "../../stores/sessionStore";
-import { formatDateKeyInTimeZone } from "../../utils/format";
+import { formatDateKeyInTimeZone, formatFileSize } from "../../utils/format";
 import { DEFAULT_TIMEZONE } from "../../constants/locale";
 
 const logger = createLogger("components:logViewer");
 
 const FRONTEND_LOGS_LIMIT = 50;
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
 
 type TabType =
   "logs" | "frontend" | "sessions" | "runlogs" | "security" | "otel";
@@ -314,9 +310,7 @@ function LogViewerPage() {
   logQueryRef.current = logQuery;
   const pendingLogsRef = useRef<LogEntry[]>([]);
   const { isLoading: logsLoading, prependLiveLogs } = logQuery;
-  const [diagnostics, setDiagnostics] = useState<Awaited<
-    ReturnType<typeof monitorService.getLogDiagnostics>
-  > | null>(null);
+  const [diagnostics, setDiagnostics] = useState<LogDiagnostics | null>(null);
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
   const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
   const [cleaningLogs, setCleaningLogs] = useState(false);
@@ -358,7 +352,7 @@ function LogViewerPage() {
         addToast(
           "success",
           t("logs.cleanupDone", { count: result.deleted }),
-          t("logs.cleanupBytes", { size: formatBytes(result.bytesFreed) }),
+          t("logs.cleanupBytes", { size: formatFileSize(result.bytesFreed) }),
         );
       } else {
         addToast("info", t("logs.cleanupNone"), "");
@@ -999,91 +993,15 @@ function LogViewerPage() {
               </div>
             </LogToolbar>
 
-            {(diagnostics || diagnosticsLoading || diagnosticsError) && (
-              <div
-                className={`mb-4 p-3 rounded-lg border flex flex-wrap items-center gap-3 text-xs ${
-                  isDark
-                    ? "border-gray-700 bg-gray-800 text-gray-300"
-                    : "border-gray-200 bg-white text-gray-600"
-                }`}
-              >
-                <span className="font-medium">
-                  {t("logs.diagnosticsTitle")}
-                </span>
-                {diagnosticsLoading && <span>{t("common.loading")}</span>}
-                {diagnosticsError && (
-                  <span className={isDark ? "text-red-400" : "text-red-600"}>
-                    {diagnosticsError}
-                  </span>
-                )}
-                {diagnostics && diagnostics.diagnostic ? (
-                  <>
-                    <span
-                      className={
-                        diagnostics.diagnostic.overall === "healthy"
-                          ? "text-green-600 dark:text-green-400"
-                          : diagnostics.diagnostic.overall === "degraded"
-                            ? "text-yellow-600 dark:text-yellow-400"
-                            : "text-red-600 dark:text-red-400"
-                      }
-                    >
-                      {t(
-                        diagnostics.diagnostic.overall === "healthy"
-                          ? "logs.diagnosticsHealthy"
-                          : diagnostics.diagnostic.overall === "degraded"
-                            ? "logs.diagnosticsDegraded"
-                            : "logs.diagnosticsUnhealthy",
-                      )}
-                    </span>
-                    <span>
-                      {t("logs.diagnosticsFiles", {
-                        count: diagnostics.files?.length ?? 0,
-                      })}
-                    </span>
-                    <span>
-                      {t("logs.diagnosticsSize", {
-                        size: formatBytes(diagnostics.totalBytes ?? 0),
-                      })}
-                    </span>
-                    <span>
-                      {t("logs.diagnosticsErrors", {
-                        count: diagnostics.diagnostic.stats?.errorCount ?? 0,
-                      })}
-                    </span>
-                    <span>
-                      {t("logs.diagnosticsRotated", {
-                        count: diagnostics.rotatedCount ?? 0,
-                        max: diagnostics.retention?.maxRotatedLogs ?? 0,
-                      })}
-                    </span>
-                  </>
-                ) : (
-                  diagnostics && (
-                    <span
-                      className={isDark ? "text-yellow-400" : "text-yellow-600"}
-                    >
-                      {t("logs.diagnosticsUnavailable")}
-                    </span>
-                  )
-                )}
-                <button
-                  onClick={() => void handleCleanupLogs()}
-                  disabled={cleaningLogs || diagnosticsLoading}
-                  className={`ml-auto px-2 py-1 rounded border disabled:opacity-50 ${isDark ? "border-red-700 text-red-300 hover:bg-gray-700" : "border-red-200 text-red-600 hover:bg-red-50"}`}
-                >
-                  {cleaningLogs
-                    ? t("logs.cleanupRunning")
-                    : t("logs.cleanupExpired")}
-                </button>
-                <button
-                  onClick={() => void loadDiagnostics()}
-                  disabled={diagnosticsLoading}
-                  className={`px-2 py-1 rounded border disabled:opacity-50 ${isDark ? "border-gray-600 hover:bg-gray-700" : "border-gray-300 hover:bg-gray-50"}`}
-                >
-                  {t("security.auditRefresh")}
-                </button>
-              </div>
-            )}
+            <LogDiagnosticsPanel
+              diagnostics={diagnostics}
+              loading={diagnosticsLoading}
+              error={diagnosticsError}
+              isDark={isDark}
+              cleaning={cleaningLogs}
+              onRefresh={() => void loadDiagnostics()}
+              onCleanup={() => void handleCleanupLogs()}
+            />
 
             <LogViewer
               logs={logQuery.logs}

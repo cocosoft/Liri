@@ -41,6 +41,7 @@ function AgentPage() {
   const [executing, setExecuting] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const expandedPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const executingRef = useRef(false);
 
   const stopExpandedPoll = () => {
     if (expandedPollRef.current) {
@@ -96,7 +97,8 @@ function AgentPage() {
 
   const handleExecute = async () => {
     const name = taskName.trim();
-    if (!name || executing || isLoading) return;
+    if (!name || executing || isLoading || executingRef.current) return;
+    executingRef.current = true;
     setExecuting(true);
     try {
       const ok = await executeTask(name, { runInBackground: true });
@@ -104,6 +106,7 @@ function AgentPage() {
         setTaskName("");
       }
     } finally {
+      executingRef.current = false;
       setExecuting(false);
     }
   };

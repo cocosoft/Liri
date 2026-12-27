@@ -3,6 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -203,6 +204,53 @@ describe("AgentPage Enter 快捷执行守卫（issue #651）", () => {
     );
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(executeSpy).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("AgentPage 执行同一 tick 防重（issue #802）", () => {
+  it("同一 tick 双击执行只提交一次，完成后可再次执行", async () => {
+    vi.spyOn(agentService, "listTasks").mockResolvedValue([]);
+    let resolveFirst!: (task: AgentTask) => void;
+    const executeSpy = vi
+      .spyOn(agentService, "executeTask")
+      .mockImplementationOnce(
+        () =>
+          new Promise<AgentTask>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(makeTask());
+
+    render(
+      <MemoryRouter>
+        <AgentPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText("暂无任务")).toBeInTheDocument(),
+    );
+    const input = screen.getByPlaceholderText(
+      "输入任务名称...",
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "防重任务" } });
+    const submit = screen.getByRole("button", { name: "执行" });
+    act(() => {
+      submit.click();
+      submit.click();
+    });
+    expect(executeSpy).toHaveBeenCalledTimes(1);
+    expect(submit).toBeDisabled();
+
+    resolveFirst(makeTask());
+    await waitFor(() =>
+      expect(useAgentListStore.getState().tasks).toHaveLength(1),
+    );
+
+    fireEvent.change(input, { target: { value: "第二个任务" } });
+    await waitFor(() => expect(submit).not.toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: "执行" }));
+    await waitFor(() => expect(executeSpy).toHaveBeenCalledTimes(2));
   });
 });
 

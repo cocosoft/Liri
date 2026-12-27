@@ -1174,18 +1174,17 @@ export class STTRegistry {
       }
     };
 
-    // 如果有指定 providerId，优先使用
+    // 如果有指定 providerId，优先使用；失败后仍按故障转移链回退
     if (providerId) {
       addIfNotSeen(this.providers.get(providerId));
-    } else {
-      // 按故障转移链顺序遍历
-      for (const chainId of this.failoverConfig.chain) {
-        addIfNotSeen(this.providers.get(chainId));
-      }
-      // 补充注册表中但不在链中的 Provider
-      for (const p of this.providers.values()) {
-        addIfNotSeen(p);
-      }
+    }
+    // 按故障转移链顺序遍历
+    for (const chainId of this.failoverConfig.chain) {
+      addIfNotSeen(this.providers.get(chainId));
+    }
+    // 补充注册表中但不在链中的 Provider
+    for (const p of this.providers.values()) {
+      addIfNotSeen(p);
     }
 
     return candidates;

@@ -362,7 +362,7 @@ export async function handleListKnowledgeTrash(
         }
         if (s.isDirectory()) {
           await walk(full);
-        } else if (entry.endsWith('.md')) {
+        } else if (entry.toLowerCase().endsWith('.md')) {
           items.push({
             docPath: relative(trashDir, full).split('\\').join('/'),
             fileName: basename(full),

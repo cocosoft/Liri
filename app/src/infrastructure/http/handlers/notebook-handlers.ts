@@ -1361,6 +1361,12 @@ export async function handleRestoreNotebookTrash(
       ) {
         throw new MarkdownNoteError('Invalid markdown trash entry', 400);
       }
+      if (!isWithinAllowedMarkdownRoots(meta.originalPath)) {
+        const signedPath = decodeMarkdownId(meta.notebookId ?? '');
+        if (signedPath === meta.originalPath) {
+          grantExternalMarkdownPath(meta.originalPath);
+        }
+      }
       await assertMarkdownAllowed(meta.originalPath, true);
       await moveFile(meta.trashFilePath, meta.originalPath);
       await unlink(trashMetaPath(meta.trashId));

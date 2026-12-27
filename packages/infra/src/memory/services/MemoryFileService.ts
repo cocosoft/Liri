@@ -220,9 +220,13 @@ export async function deleteMemoryFile(
   // Remove from index
   try {
     const existingContent = fs.readFileSync(entrypoint, { encoding: 'utf-8' });
+    // GitHub #1123：仅删除链接目标为 filename 的索引条目，避免钩子提及误删其它条目
+    const entryPattern = new RegExp(
+      `^\\s*-\\s*\\[.*\\]\\(${escapeRegExp(filename)}\\)(?:\\s+—.*)?\\s*$`
+    );
     const updatedContent = existingContent
       .split('\n')
-      .filter((line) => !line.includes(`(${filename})`))
+      .filter((line) => !entryPattern.test(line))
       .join('\n');
     await fs.writeFile(entrypoint, updatedContent, { encoding: 'utf-8' });
   } catch (err) {

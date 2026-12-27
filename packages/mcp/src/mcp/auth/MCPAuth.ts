@@ -6,12 +6,69 @@
 import { createHash, randomBytes } from 'crypto';
 import { MCPOAuthConfig, MCPOAuthToken, MCPOAuthState } from './types.js';
 import { feature } from '@openliri/infra/featureflags';
-import { OAuthDiscovery, createOAuthStorage } from '@openliri/infra/oauth';
+import {
+  OAuthDiscovery,
+  createOAuthStorage,
+  deriveOAuthRevocationUrl,
+} from '@openliri/infra/oauth';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
 const logger = getLogger('services:mcp:auth:MCPAuth');
+
+/** 解析并校验 MCP OAuth token 响应（必须含非空 access_token） */
+function parseMcpTokenResponse(
+  data: unknown,
+  fallbackRefreshToken?: string
+): MCPOAuthToken {
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    throw new AppError(
+      'OAuth token response is not a JSON object',
+      ErrorCategory.EXECUTION,
+      ErrorSeverity.HIGH,
+      '1000'
+    );
+  }
+  const record = data as Record<string, unknown>;
+  const accessToken = record['access_token'];
+  if (typeof accessToken !== 'string' || accessToken.trim().length === 0) {
+    throw new AppError(
+      'OAuth token response missing access_token',
+      ErrorCategory.EXECUTION,
+      ErrorSeverity.HIGH,
+      '1000'
+    );
+  }
+  const rawExpiresIn = record['expires_in'];
+  const numericExpires =
+    typeof rawExpiresIn === 'number'
+      ? rawExpiresIn
+      : typeof rawExpiresIn === 'string'
+        ? Number(rawExpiresIn)
+        : NaN;
+  const expiresIn =
+    Number.isFinite(numericExpires) && numericExpires > 0
+      ? numericExpires
+      : 3600;
+  const refresh = record['refresh_token'];
+  const refreshToken =
+    typeof refresh === 'string' && refresh
+      ? refresh
+      : fallbackRefreshToken;
+  const scope = typeof record['scope'] === 'string' ? record['scope'] : undefined;
+  const tokenType =
+    typeof record['token_type'] === 'string' ? record['token_type'] : undefined;
+  return {
+    accessToken,
+    ...(refreshToken ? { refreshToken } : {}),
+    expiresAt: Date.now() + expiresIn * 1000,
+    ...(tokenType ? { tokenType } : {}),
+    ...(scope !== undefined
+      ? { scopes: scope.split(' ').filter(Boolean) }
+      : {}),
+  };
+}
 
 export class MCPAuthManager {
   private tokens: Map<string, MCPOAuthToken> = new Map();
@@ -200,13 +257,7 @@ export class MCPAuthManager {
     }
 
     const data = await response.json();
-    const token: MCPOAuthToken = {
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token,
-      expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
-      tokenType: data.token_type,
-      scopes: data.scope?.split(' '),
-    };
+    const token = parseMcpTokenResponse(data);
 
     this.tokens.set(serverKey, token);
 
@@ -260,12 +311,7 @@ export class MCPAuthManager {
     }
 
     const data = await response.json();
-    const token: MCPOAuthToken = {
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token,
-      expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
-      tokenType: data.token_type,
-    };
+    const token = parseMcpTokenResponse(data);
 
     this.tokens.set(serverKey, token);
 
@@ -311,12 +357,7 @@ export class MCPAuthManager {
     }
 
     const data = await response.json();
-    const token: MCPOAuthToken = {
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token || refreshToken,
-      expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
-      tokenType: data.token_type,
-    };
+    const token = parseMcpTokenResponse(data, refreshToken);
 
     this.tokens.set(serverKey, token);
 
@@ -334,23 +375,29 @@ export class MCPAuthManager {
     const token = this.tokens.get(serverKey);
     if (!token) return;
 
-    const revocationUrl = config.tokenUrl.replace('/token', '/revoke');
+    const revocationUrl = deriveOAuthRevocationUrl(config.tokenUrl);
+    if (revocationUrl) {
+      if (token.refreshToken) {
+        await this.revokeSingleToken(
+          revocationUrl,
+          token.refreshToken,
+          'refresh_token',
+          config
+        );
+      }
 
-    if (token.refreshToken) {
       await this.revokeSingleToken(
         revocationUrl,
-        token.refreshToken,
-        'refresh_token',
+        token.accessToken,
+        'access_token',
         config
       );
+    } else {
+      logger.warn(
+        'Skip MCP OAuth remote revocation: revocation endpoint not derivable',
+        { serverKey }
+      );
     }
-
-    await this.revokeSingleToken(
-      revocationUrl,
-      token.accessToken,
-      'access_token',
-      config
-    );
 
     this.tokens.delete(serverKey);
     await this.storage.deleteToken(serverKey);

@@ -19,7 +19,7 @@ const logger = getLogger('oauth:services:oauthClient');
 const OAUTH_CLIENT_USER_AGENT = 'Liri-OAuth-Client';
 
 /** 仅对以 /token 结尾的 tokenUrl 推导同源 /revoke；其他路径返回 null */
-function deriveRevocationUrl(tokenUrl: string): string | null {
+export function deriveOAuthRevocationUrl(tokenUrl: string): string | null {
   try {
     const url = new URL(tokenUrl);
     if (!url.pathname.endsWith('/token')) return null;
@@ -307,7 +307,9 @@ export class OAuthClient {
       const config = this.config!;
       const revocationUrl =
         config.revocationUrl ??
-        (config.tokenUrl ? deriveRevocationUrl(config.tokenUrl) : null);
+        (config.tokenUrl
+          ? deriveOAuthRevocationUrl(config.tokenUrl)
+          : null);
       if (!revocationUrl) {
         throw new OAuthError(
           'Revocation endpoint not configured',

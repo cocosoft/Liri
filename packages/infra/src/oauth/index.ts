@@ -22,6 +22,7 @@ export * from './types';
 export * from './services';
 export * from './flows';
 export * from './providers';
+export { deriveOAuthRevocationUrl } from './services/OAuthClient';
 export { createOAuthCrypto } from './utils/OAuthCrypto';
 export {
   generateCodeVerifier,

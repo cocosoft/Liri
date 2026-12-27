@@ -473,9 +473,7 @@ export class MessageToEventMigrator {
       });
       for (const workflowEvent of workflowEvents) events.push(workflowEvent);
       seq += workflowEvents.length;
-      const toolResultImages = normalizeToolResultImages(
-        meta.toolResultImages
-      );
+      const toolResultImages = normalizeToolResultImages(meta.toolResultImages);
       events.push({
         type: 'tool/result',
         // KB-MIG-SCHEMA（2026-08-29）：原 `schemaVersion: parentMsgId ? 1 : undefined`

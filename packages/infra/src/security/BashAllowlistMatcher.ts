@@ -59,7 +59,9 @@ export function isBenignWorkspaceWrite(command: string): boolean {
   const tokens = command.trim().split(/\s+/);
   const base = tokens[0];
   if (!BENIGN_WORKSPACE_WRITE_COMMANDS.has(base)) return false;
-  const paths = tokens.slice(1).filter((t) => !BENIGN_WORKSPACE_WRITE_FLAGS.has(t));
+  const paths = tokens
+    .slice(1)
+    .filter((t) => !BENIGN_WORKSPACE_WRITE_FLAGS.has(t));
   if (paths.length === 0) return false;
   return paths.every(isWorkspaceRelativePath);
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 
 export interface LogDialogProps {
   open: boolean;
@@ -29,6 +30,7 @@ export function LogDialog({
   maxWidthClass = "max-w-2xl",
   children,
 }: LogDialogProps) {
+  const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -132,7 +134,7 @@ export function LogDialog({
             <button
               type="button"
               onClick={onClose}
-              aria-label="关闭"
+              aria-label={t("common.close")}
               className={`p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 ${
                 isDark ? "text-gray-400" : "text-gray-500"
               }`}

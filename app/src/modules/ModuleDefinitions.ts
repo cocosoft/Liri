@@ -516,6 +516,9 @@ export const MODULE_DEFINITIONS: Record<string, ModuleDefinition> = {
     optionalDependencies: ['memory', 'monitoring'],
     // 2026-08-06 P0-1：补模块生命周期接线（原仅元数据、无 instance → 注册后 initialize 空操作，MCP 从未实际初始化）
     // A6-4-4 batch8：兼容 initialize/destroy 迁移为统一生命周期 onReady/onDestroy
+    async onLoad(): Promise<void> {
+      // 生命周期契约占位：MCP 初始化在 onReady 执行（避免同步阻塞启动）
+    },
     async onReady() {
       const { mcpSystem } = await import('@openliri/mcp');
       // 2026-10-01 B18-a：**工具注册端口的组合根注入**。

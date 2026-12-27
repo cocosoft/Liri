@@ -4,6 +4,7 @@
  * 目标：HTTP / Agent 工具 / CLI / UI 走同一套创建、校验、重算、暂停恢复、立即执行语义。
  * 不直接依赖会话/渠道；仅负责任务模型与调度状态，执行器与投递仍由 CronScheduler 注入。
  */
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { createHash } from 'crypto';
 import { randomIdSuffix } from '@openliri/kernel';
 import { createCronLock } from '../CrossProcessLock';
@@ -30,21 +31,25 @@ import {
 } from './types';
 import { CronJobStore } from './CronJobStore';
 
-export class CronValidationError extends Error {
-  readonly code = 'cron/input-invalid';
+export class CronValidationError extends AppError {
+  override code: 'cron/input-invalid' = 'cron/input-invalid';
   constructor(message: string) {
-    super(message);
+    super(
+      message,
+      ErrorCategory.VALIDATION,
+      ErrorSeverity.LOW,
+      'cron/input-invalid'
+    );
     this.name = 'CronValidationError';
   }
 }
 
-export class CronServiceError extends Error {
-  constructor(
-    message: string,
-    readonly code: string
-  ) {
-    super(message);
+export class CronServiceError extends AppError {
+  override code: string;
+  constructor(message: string, code: string) {
+    super(message, ErrorCategory.OPERATION, ErrorSeverity.MEDIUM, code);
     this.name = 'CronServiceError';
+    this.code = code;
   }
 }
 

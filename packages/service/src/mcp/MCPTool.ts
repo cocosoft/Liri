@@ -323,15 +323,13 @@ export const MCPTool: Tool = {
                 const port = mcpToolScopePortLoader
                   ? await mcpToolScopePortLoader()
                   : null;
-                port
-                  ?.getSessionScope(context.sessionId)
-                  .onDispose(() => {
-                    try {
-                      connection.disconnect();
-                    } catch {
-                      // @ignore-catch — 断开失败由进程级兜底兜住，不阻断 scope 释放
-                    }
-                  });
+                port?.getSessionScope(context.sessionId).onDispose(() => {
+                  try {
+                    connection.disconnect();
+                  } catch {
+                    // @ignore-catch — 断开失败由进程级兜底兜住，不阻断 scope 释放
+                  }
+                });
               }
               return createToolResult(
                 {

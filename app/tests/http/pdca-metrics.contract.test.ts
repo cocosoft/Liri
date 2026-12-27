@@ -53,6 +53,17 @@ const METRIC_KEYS = [
   'abortRate',
 ] as const;
 
+// 2026-12-27（P1-2 切片 16）：TaskOpsPort 经组合根门面注入 ⇒ 装配最小依赖
+const { setCoreApiAppDeps } = await import('../../src/runtime/api/CoreAPIImpl');
+const { createTaskOpsFacade, createAgentTaskOpsFacade } =
+  await import('../../src/entrypoints/coreApiAppDepsFacades');
+const { minimalCoreApiAppDeps } = await import('../helpers/coreApiAppDeps');
+setCoreApiAppDeps(
+  minimalCoreApiAppDeps({
+    taskOps: createTaskOpsFacade(),
+    agentTaskOps: createAgentTaskOpsFacade(),
+  })
+);
 describe('GET /v1/tasks/pdca/metrics 契约', () => {
   test('返回 tasks[] + total 全指标字段（PdcaMetrics 9 字段）', async () => {
     getOrCreateOrchestrator('contract-test-task');

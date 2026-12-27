@@ -39,6 +39,10 @@ import { configManager } from '@openliri/infra/config';
 import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
 // C1（2026-09-30 D-98/D-101）：任务运维**服务层端口**（用于给 `getTaskOpsPort()` 显式标注返回类型）
 import type { TaskOpsPort } from '@openliri/service/runtime/api/taskOpsPorts';
+import type {
+  KnowledgeOpsPort,
+  SemanticStoreOpsPort,
+} from '@openliri/service/runtime/api/knowledgeOpsPorts';
 // C1（2026-09-30 D-106）：AI 运维**服务层端口**（用于给 `getAiOpsPort()` 显式标注返回类型）
 import type { AiOpsPort } from '@openliri/service/ports/aiOpsPorts';
 // C1（2026-09-30 D-111）：三个小域**服务层端口**（用于给 `getXxxOpsPort()` 显式标注返回类型）
@@ -47,10 +51,15 @@ import type { BuddyOpsPort } from '@openliri/service/runtime/api/buddyOpsPorts';
 import type { CommandsOpsPort } from '@openliri/service/runtime/api/commandsOpsPorts';
 import type { WorkspaceOpsPort } from '@openliri/service/runtime/api/workspaceOpsPorts';
 import type { ProjectOpsPort } from '@openliri/service/runtime/api/projectOpsPorts';
+import type { PluginAdminPort } from '@openliri/service/runtime/api/pluginAdminPorts';
 import type { SkillsOpsPort } from '@openliri/service/runtime/api/skillsOpsPorts';
 import type { AutoReplyPort } from '@openliri/service/runtime/api/autoReplyPorts';
 import type { A2APort } from '@openliri/service/runtime/api/a2aPorts';
+import type { ToolsPort } from '@openliri/service/runtime/api/toolsPorts';
+import type { TenantPurgeReport } from '../tenantPurgeContract';
 import type { BridgePort } from '@openliri/service/runtime/api/bridgePorts';
+import type { SandboxOpsPort } from '@openliri/service/runtime/api/sandboxOpsPorts';
+import type { ChatRequestOpsPort } from '@openliri/service/runtime/api/chatRequestOpsPorts';
 import type { AutoCompactServiceRefPort } from '@openliri/service/runtime/api/compactPorts';
 import type { EmbeddingRefPort } from '@openliri/service/runtime/api/embeddingPorts';
 import type { SessionCheckpointRefPort } from '@openliri/service/runtime/api/sessionCheckpointPorts';
@@ -67,10 +76,11 @@ import { MessageMutation } from '@openliri/service/runtime/api/messageMutation';
 import { SessionTitling } from '@openliri/service/runtime/api/sessionTitling';
 // C3-S1（2026-10-09，`.trae/specs/core-api-impl-split.md`）：工具查询 / 会话 CRUD 与查询 /
 // 代理任务 / 文件类型 —— 自本文件**纯搬迁**（只搬不改）至 `sessionAgentOps.ts`；此处仅薄转发。
-import { SessionAgentOps } from './sessionAgentOps';
+import { SessionAgentOps, type ToolVisibilityOps } from './sessionAgentOps';
 // C3-S3（2026-10-09，`.trae/specs/core-api-impl-split.md`）：LLM 客户端懒初始化 / 模型解析 /
 // 非流式 `chat` —— 自本文件**纯搬迁**（只搬不改）至 `llmChatOps.ts`；此处仅薄转发。
-import { LlmChatOps } from './llmChatOps';
+import { LlmChatOps, type LlmChatAiOps } from './llmChatOps';
+import type { ChatStreamRuntimePort } from './chatStreamOps';
 // S2（2026-11-19）：流式对话（chatStream + 私有助手）**纯搬迁**至 chatStreamOps.ts → 薄转发
 import { ChatStreamOps } from './chatStreamOps';
 import type { CoreAPI } from './CoreAPI';
@@ -240,6 +250,123 @@ export interface CoreApiAppDeps {
    * 内部按需动态导入 `@modules/buddy`（桶）/ `dreamLogStore` / `growthPersistence`。
    */
   buddyOps: () => BuddyOpsPort;
+  /**
+   * 2026-12-27（P1-2）：infrastructure 只读运维门面，由入口层组合根注入。
+   * 均为可选（既有测试夹具零改动）：未注入时 CoreAPI 方法 fail-closed 抛错；
+   * 实现保持“每次调用再 import”（见 entrypoints/coreApiAppDepsFacades.ts）。
+   */
+  vfsMountRegistry?: () => Promise<{ has(name: string): boolean }>;
+  resourceGovernorSnapshot?: () => Promise<{
+    enabled: boolean;
+    limit: number;
+    inflightCount: number;
+    observedPeakInflight: number;
+    observedLimitHits: number;
+  }>;
+  moduleEnablementSnapshot?: () => Promise<unknown>;
+  /** 2026-12-27（P1-2）：沙箱配置/探测能力只读门面（infrastructure handler 经此取数） */
+  sandboxOps?: () => Promise<SandboxOpsPort>;
+  /** 2026-12-27（P1-2）：Git 上下文快照门面（runtime -> context 收口） */
+  gitContextSnapshot?: () => Promise<{
+    isGitRepo: boolean;
+    status: {
+      branch: string;
+      mainBranch: string;
+      status: string;
+      recentCommits: string;
+      userName: string | null;
+    } | null;
+  }>;
+  /** 2026-12-27（P1-2）：PathGuard 指标门面（runtime -> chat 收口其中 1 个文件） */
+  pathGuardOps?: () => Promise<{
+    getMetrics(): Promise<Record<string, unknown>>;
+    resetMetrics(): Promise<void>;
+  }>;
+  /** 2026-12-27（P1-2 切片 6）：项目运维端口门面（runtime -> project 收口） */
+  projectOps?: () => Promise<ProjectOpsPort>;
+  /** 2026-12-27（P1-2 切片 6）：插件管理端口门面（runtime -> plugins 收口） */
+  pluginAdminPort?: () => Promise<PluginAdminPort>;
+  /** 2026-12-27（P1-2 切片 7）：聊天请求归一化门面（infrastructure -> ai/chat 收口） */
+  chatRequestOps?: () => Promise<ChatRequestOpsPort>;
+  /** 2026-12-27（P1-2 切片 8）：A2A 对外面端口门面（runtime -> agent 收口） */
+  a2aPort?: () => Promise<A2APort>;
+  /** 2026-12-27（P1-2 切片 8）：fast-mode 状态解析门面（runtime -> agent 收口） */
+  fastModeState?: (input: {
+    globalConfig?: unknown;
+  }) => Promise<{ enabled: boolean }>;
+  /** 2026-12-27（P1-2 切片 9）：工作空间运维端口门面（runtime -> workspaces/workspace 收口） */
+  workspaceOps?: () => Promise<WorkspaceOpsPort>;
+  /** 2026-12-27（P1-2 切片 9）：工作空间注册表查询门面（runtime -> workspaces 收口） */
+  workspaceStorageOps?: () => Promise<{
+    listWorkspaceEntries(): Promise<
+      Array<{
+        id: string;
+        name: string;
+        path: string;
+        description: string | undefined;
+        createdAt: string;
+        updatedAt: string;
+      }>
+    >;
+    getWorkspacePath(workspaceId: string): Promise<string | null>;
+    deleteWorkspace(path: string): Promise<void>;
+  }>;
+  /** 2026-12-27（P1-2 切片 9）：Bridge 运行时端口门面（runtime -> workspaces 收口） */
+  bridgePort?: () => Promise<BridgePort>;
+  /** 2026-12-27（P1-2 切片 10）：会话工作目录解析门面（runtime -> chat 收口） */
+  workspaceSessionInfoOps?: () => Promise<{
+    resolveRegisteredSessionWorkspaceInfo(
+      sessionId?: string
+    ): Omit<SessionWorkspaceInfo, 'isStreaming'> | undefined;
+    resolveSessionWorkspaceInfoFromMetadata(input: {
+      sessionId: string;
+      metadata: Record<string, unknown> | undefined;
+    }): Omit<SessionWorkspaceInfo, 'isStreaming'>;
+  }>;
+  /** 2026-12-27（P1-2 切片 10）：内核会话观测门面（runtime -> chat 收口） */
+  kernelObservationOps?: () => Promise<{
+    observeSession(sessionId: string): Promise<{
+      observation: import('@modules/session').SessionObservation;
+      liveTurnSnapshot: import('@modules/session').LiveTurnSnapshot | null;
+    } | null>;
+  }>;
+  /** 2026-12-27（P1-2 切片 10）：chatStream 运行时能力门面（runtime -> chat 收口） */
+  chatStreamRuntime?: () => Promise<ChatStreamRuntimePort>;
+  /** 2026-12-27（P1-2 切片 11）：工具运行时端口门面（runtime -> tools 收口） */
+  toolsOps?: () => Promise<ToolsPort>;
+  /** 2026-12-27（P1-2 切片 11）：工具可见性报表门面（runtime -> tools 收口） */
+  toolVisibilityOps?: () => Promise<ToolVisibilityOps>;
+  /** 2026-12-27（P1-2 切片 12）：Office 路由分发门面（infrastructure -> doc 收口） */
+  officeRoutes?: () => Promise<{
+    dispatch(
+      method: string,
+      url: string,
+      req: import('http').IncomingMessage,
+      res: import('http').ServerResponse
+    ): Promise<boolean>;
+  }>;
+  /** 2026-12-27（P1-2 切片 13）：租户清除编排门面（runtime -> query/skills/tasks/ai 收口） */
+  tenantPurge?: () => Promise<{
+    purgeTenant(tenantId: string): Promise<TenantPurgeReport>;
+  }>;
+  /** 2026-12-27（P1-2 切片 14）：查询运维端口门面（runtime -> query 收口） */
+  queryOps?: () => Promise<QueryOpsPort>;
+  /** 2026-12-27（P1-2 切片 15）：技能运维端口门面（runtime -> skills 收口） */
+  skillsOps?: () => Promise<SkillsOpsPort>;
+  /** 2026-12-27（P1-2 切片 15）：技能辅助能力门面（runtime -> skills 收口） */
+  skillsHelpers?: () => Promise<
+    import('@openliri/service/runtime/api/skillsOpsPorts').SkillsHelperOps
+  >;
+  /** 2026-12-27（P1-2 切片 16）：任务运维端口门面（runtime -> tasks 收口） */
+  taskOps?: () => Promise<TaskOpsPort>;
+  /** 2026-12-27（P1-2 切片 16）：代理任务执行门面（runtime -> tasks 收口） */
+  agentTaskOps?: () => Promise<import('./CoreAPI').AgentTaskOpsFacade>;
+  /** 2026-12-27（P1-2 切片 17）：AI 运维端口门面（runtime -> ai 收口） */
+  aiOps?: () => Promise<AiOpsPort>;
+  /** 2026-12-27（P1-2 切片 17）：语义存储创建门面（runtime -> ai 收口） */
+  semanticStoreOps?: () => Promise<SemanticStoreOpsPort>;
+  /** 2026-12-27（P1-2 切片 17）：LLM 对话 AI 依赖门面（runtime -> ai 收口） */
+  llmChatAi?: () => Promise<LlmChatAiOps>;
 }
 
 let _registeredAppDeps: CoreApiAppDeps | undefined;
@@ -349,6 +476,11 @@ export class CoreAPIImpl implements CoreAPI {
   /** C3-S1（2026-10-09）：工具查询 / 会话 CRUD / 代理任务 / 文件类型（外迁 `sessionAgentOps.ts`） */
   private readonly sessionAgentOps: SessionAgentOps = new SessionAgentOps({
     getToolManager: () => this.toolManager,
+    getToolVisibilityOps: () =>
+      this.requireAppFacade(
+        'toolVisibilityOps',
+        this.appDeps.toolVisibilityOps
+      ),
     getChatManager: () => this.chatManager,
     getSessionManager: () => this.sessionManager,
     getSessionMessagesRead: () => this.sessionMessagesRead,
@@ -374,6 +506,18 @@ export class CoreAPIImpl implements CoreAPI {
     setLastRouteDecision: (decision) => {
       this.lastRouteDecision = decision;
     },
+    fastModeState: async (input) => {
+      const facade = this.appDeps.fastModeState;
+      if (!facade) {
+        throw new AppError(
+          'CoreAPIImpl: fastModeState 门面未注入（组合根未调用 setCoreApiAppDeps）',
+          ErrorCategory.EXECUTION,
+          ErrorSeverity.HIGH
+        );
+      }
+      return facade(input);
+    },
+    getAiOps: () => this.requireAppFacade('llmChatAi', this.appDeps.llmChatAi),
   });
   /** S2（2026-11-19）：流式对话实现（外迁 `chatStreamOps.ts`） */
   private readonly chatStreamOps: ChatStreamOps = new ChatStreamOps({
@@ -383,6 +527,11 @@ export class CoreAPIImpl implements CoreAPI {
     setModelName: (model: string) => {
       this._modelName = model;
     },
+    getChatStreamRuntime: () =>
+      this.requireAppFacade(
+        'chatStreamRuntime',
+        this.appDeps.chatStreamRuntime
+      ),
   });
 
   /** SmartRouter 智能路由实例（可选，未设置时使用 modelRouter.resolve 静态路由） */
@@ -621,15 +770,97 @@ export class CoreAPIImpl implements CoreAPI {
       userName: string | null;
     } | null;
   }> {
-    return this.domainSnapshotOps.getGitContextSnapshot();
+    return this.requireAppFacade(
+      'gitContextSnapshot',
+      this.appDeps.gitContextSnapshot
+    );
   }
 
   async getPathGuardMetrics(): Promise<Record<string, unknown>> {
-    return this.domainSnapshotOps.getPathGuardMetrics();
+    const facade = await this.requireAppFacade(
+      'pathGuardOps',
+      this.appDeps.pathGuardOps
+    );
+    return facade.getMetrics();
   }
 
   async resetPathGuardMetrics(): Promise<void> {
-    return this.domainSnapshotOps.resetPathGuardMetrics();
+    const facade = await this.requireAppFacade(
+      'pathGuardOps',
+      this.appDeps.pathGuardOps
+    );
+    await facade.resetMetrics();
+  }
+
+  /** 2026-12-27（P1-2）：未注入的组合根门面统一 fail-closed */
+  private requireAppFacade<T>(
+    name: string,
+    facade: (() => Promise<T>) | undefined
+  ): Promise<T> {
+    if (!facade) {
+      throw new AppError(
+        `CoreAPIImpl: ${name} 门面未注入（组合根未调用 setCoreApiAppDeps）`,
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH
+      );
+    }
+    return facade();
+  }
+
+  async getVfsMountRegistry(): Promise<{ has(name: string): boolean }> {
+    return this.requireAppFacade(
+      'vfsMountRegistry',
+      this.appDeps.vfsMountRegistry
+    );
+  }
+
+  async getResourceGovernorSnapshot(): Promise<{
+    enabled: boolean;
+    limit: number;
+    inflightCount: number;
+    observedPeakInflight: number;
+    observedLimitHits: number;
+  }> {
+    return this.requireAppFacade(
+      'resourceGovernorSnapshot',
+      this.appDeps.resourceGovernorSnapshot
+    );
+  }
+
+  async getModuleEnablementSnapshot(): Promise<unknown> {
+    return this.requireAppFacade(
+      'moduleEnablementSnapshot',
+      this.appDeps.moduleEnablementSnapshot
+    );
+  }
+
+  async getSandboxOps(): Promise<SandboxOpsPort> {
+    return this.requireAppFacade('sandboxOps', this.appDeps.sandboxOps);
+  }
+
+  async getChatRequestOps(): Promise<ChatRequestOpsPort> {
+    return this.requireAppFacade('chatRequestOps', this.appDeps.chatRequestOps);
+  }
+
+  async purgeTenant(tenantId: string): Promise<TenantPurgeReport> {
+    const facade = await this.requireAppFacade(
+      'tenantPurge',
+      this.appDeps.tenantPurge
+    );
+    return facade.purgeTenant(tenantId);
+  }
+
+  async dispatchOfficeRoutes(
+    method: string,
+    url: string,
+    req: import('http').IncomingMessage,
+    res: import('http').ServerResponse
+  ): Promise<boolean> {
+    const facade = await this.requireAppFacade(
+      'officeRoutes',
+      this.appDeps.officeRoutes
+    );
+    return facade.dispatch(method, url, req, res);
   }
 
   async listWorkspaceEntries(): Promise<
@@ -642,15 +873,27 @@ export class CoreAPIImpl implements CoreAPI {
       updatedAt: string;
     }>
   > {
-    return this.domainSnapshotOps.listWorkspaceEntries();
+    const ops = await this.requireAppFacade(
+      'workspaceStorageOps',
+      this.appDeps.workspaceStorageOps
+    );
+    return ops.listWorkspaceEntries();
   }
 
   async getWorkspacePath(workspaceId: string): Promise<string | null> {
-    return this.domainSnapshotOps.getWorkspacePath(workspaceId);
+    const ops = await this.requireAppFacade(
+      'workspaceStorageOps',
+      this.appDeps.workspaceStorageOps
+    );
+    return ops.getWorkspacePath(workspaceId);
   }
 
   async deleteWorkspace(path: string): Promise<void> {
-    return this.domainSnapshotOps.deleteWorkspace(path);
+    const ops = await this.requireAppFacade(
+      'workspaceStorageOps',
+      this.appDeps.workspaceStorageOps
+    );
+    await ops.deleteWorkspace(path);
   }
 
   async listDreamCycles(params: {
@@ -705,33 +948,56 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   async getClawHubSkillAdapter() {
-    return this.domainSnapshotOps.getClawHubSkillAdapter();
+    const helpers = await this.requireAppFacade(
+      'skillsHelpers',
+      this.appDeps.skillsHelpers
+    );
+    return helpers.getClawHubSkillAdapter();
   }
 
   async validateSkillId(id: string): Promise<string | null> {
-    return this.domainSnapshotOps.validateSkillId(id);
+    const helpers = await this.requireAppFacade(
+      'skillsHelpers',
+      this.appDeps.skillsHelpers
+    );
+    return helpers.validateSkillId(id);
   }
 
   async sanitizeSkillId(name: string): Promise<string> {
-    return this.domainSnapshotOps.sanitizeSkillId(name);
+    const helpers = await this.requireAppFacade(
+      'skillsHelpers',
+      this.appDeps.skillsHelpers
+    );
+    return helpers.sanitizeSkillId(name);
   }
 
   async skillMdRequiresApproval(skillMdText: string): Promise<boolean> {
-    return this.domainSnapshotOps.skillMdRequiresApproval(skillMdText);
+    const helpers = await this.requireAppFacade(
+      'skillsHelpers',
+      this.appDeps.skillsHelpers
+    );
+    return helpers.skillMdRequiresApproval(skillMdText);
   }
 
   async parseSkillFrontmatter(content: string): Promise<{
     frontmatter?: { description?: string | undefined } | undefined;
   }> {
-    return this.domainSnapshotOps.parseSkillFrontmatter(content);
+    const helpers = await this.requireAppFacade(
+      'skillsHelpers',
+      this.appDeps.skillsHelpers
+    );
+    return helpers.parseSkillFrontmatter(content);
   }
 
-  async getPluginAdminPort() {
-    return this.domainSnapshotOps.getPluginAdminPort();
+  async getPluginAdminPort(): Promise<PluginAdminPort> {
+    return this.requireAppFacade(
+      'pluginAdminPort',
+      this.appDeps.pluginAdminPort
+    );
   }
 
-  async getToolsPort() {
-    return this.domainSnapshotOps.getToolsPort();
+  async getToolsPort(): Promise<ToolsPort> {
+    return this.requireAppFacade('toolsOps', this.appDeps.toolsOps);
   }
 
   async getAutoReplyPort(): Promise<AutoReplyPort> {
@@ -740,11 +1006,11 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   async getA2APort(): Promise<A2APort> {
-    return this.domainSnapshotOps.getA2APort();
+    return this.requireAppFacade('a2aPort', this.appDeps.a2aPort);
   }
 
   async getBridgePort(): Promise<BridgePort> {
-    return this.domainSnapshotOps.getBridgePort();
+    return this.requireAppFacade('bridgePort', this.appDeps.bridgePort);
   }
 
   /**
@@ -842,20 +1108,30 @@ export class CoreAPIImpl implements CoreAPI {
   // ---- B1 纯搬迁（2026-10-05）：以下 9 个 Ops 端口聚合实现已外迁至同目录 `domainSnapshotOps.ts`；
   // 此处仅保留与被迁实现逐字等价的薄转发。
 
-  async getKnowledgeOpsPort() {
-    return this.domainSnapshotOps.getKnowledgeOpsPort();
+  async getKnowledgeOpsPort(): Promise<KnowledgeOpsPort> {
+    const port = await this.domainSnapshotOps.getKnowledgeOpsPort();
+    return {
+      ...port,
+      createSemanticStore: async (indexDir: string) => {
+        const ops = await this.requireAppFacade(
+          'semanticStoreOps',
+          this.appDeps.semanticStoreOps
+        );
+        return ops.createSemanticStore(indexDir);
+      },
+    };
   }
 
   async getTaskOpsPort(): Promise<TaskOpsPort> {
-    return this.domainSnapshotOps.getTaskOpsPort();
+    return this.requireAppFacade('taskOps', this.appDeps.taskOps);
   }
 
   async getAiOpsPort(): Promise<AiOpsPort> {
-    return this.domainSnapshotOps.getAiOpsPort();
+    return this.requireAppFacade('aiOps', this.appDeps.aiOps);
   }
 
   async getQueryOpsPort(): Promise<QueryOpsPort> {
-    return this.domainSnapshotOps.getQueryOpsPort();
+    return this.requireAppFacade('queryOps', this.appDeps.queryOps);
   }
 
   async getBuddyOpsPort(): Promise<BuddyOpsPort> {
@@ -869,15 +1145,15 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   async getWorkspaceOpsPort(): Promise<WorkspaceOpsPort> {
-    return this.domainSnapshotOps.getWorkspaceOpsPort();
+    return this.requireAppFacade('workspaceOps', this.appDeps.workspaceOps);
   }
 
   async getSkillsOpsPort(): Promise<SkillsOpsPort> {
-    return this.domainSnapshotOps.getSkillsOpsPort();
+    return this.requireAppFacade('skillsOps', this.appDeps.skillsOps);
   }
 
   async getProjectOpsPort(): Promise<ProjectOpsPort> {
-    return this.domainSnapshotOps.getProjectOpsPort();
+    return this.requireAppFacade('projectOps', this.appDeps.projectOps);
   }
 
   /** 实现已外迁 `sessionAgentOps.ts`（C3-S1，2026-10-09） */
@@ -945,10 +1221,13 @@ export class CoreAPIImpl implements CoreAPI {
       if (!stored) return undefined;
       metadata = stored.metadata as Record<string, unknown> | undefined;
     }
-    const workspaceModule = await import('@modules/chat/manager/workspacePath');
+    const workspaceOps = await this.requireAppFacade(
+      'workspaceSessionInfoOps',
+      this.appDeps.workspaceSessionInfoOps
+    );
     const resolved =
-      workspaceModule.resolveRegisteredSessionWorkspaceInfo(sessionId) ??
-      workspaceModule.resolveSessionWorkspaceInfoFromMetadata({
+      workspaceOps.resolveRegisteredSessionWorkspaceInfo(sessionId) ??
+      workspaceOps.resolveSessionWorkspaceInfoFromMetadata({
         sessionId,
         metadata,
       });
@@ -1017,9 +1296,12 @@ export class CoreAPIImpl implements CoreAPI {
     const targetMetadata: Record<string, unknown> = { ...(metadata ?? {}) };
     if (workspacePath === null) delete targetMetadata.workspacePath;
     else targetMetadata.workspacePath = workspacePath;
-    const workspaceModule = await import('@modules/chat/manager/workspacePath');
+    const workspaceOps = await this.requireAppFacade(
+      'workspaceSessionInfoOps',
+      this.appDeps.workspaceSessionInfoOps
+    );
     const targetWorkspace: SessionWorkspaceInfo = {
-      ...workspaceModule.resolveSessionWorkspaceInfoFromMetadata({
+      ...workspaceOps.resolveSessionWorkspaceInfoFromMetadata({
         sessionId,
         metadata: targetMetadata,
       }),
@@ -1333,11 +1615,12 @@ export class CoreAPIImpl implements CoreAPI {
     observation: import('@modules/session').SessionObservation;
     liveTurnSnapshot: import('@modules/session').LiveTurnSnapshot | null;
   } | null> {
-    const { getSharedKernelRuntimeProvider } =
-      await import('@modules/chat/manager/kernelRuntimeProvider');
+    const kernelOps = await this.requireAppFacade(
+      'kernelObservationOps',
+      this.appDeps.kernelObservationOps
+    );
     await this.ensureSessionsLoaded();
-    const kernelObservation =
-      await getSharedKernelRuntimeProvider().observeSession(sessionId);
+    const kernelObservation = await kernelOps.observeSession(sessionId);
     if (kernelObservation) return kernelObservation;
     // 2026-12-25：legacy/未切内核会话回退——由同一事件读取面派生 observation，
     // 保持 /observation 对全部会话可用（不再对旧会话返回 404）。
@@ -1626,7 +1909,11 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   async executeAgentTask(params: AgentTaskParams): Promise<AgentResult> {
-    return this.sessionAgentOps.executeAgentTask(params);
+    const ops = await this.requireAppFacade(
+      'agentTaskOps',
+      this.appDeps.agentTaskOps
+    );
+    return ops.executeAgentTask(params, this.coordinator);
   }
 
   async getAgentProgress(agentId: string): Promise<AgentProgress | undefined> {

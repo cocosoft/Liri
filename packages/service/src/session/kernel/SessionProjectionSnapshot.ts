@@ -5,17 +5,17 @@
  * formatGeneration、lastSeq、sizeBytes、eventCount、checksum 身份校验，
  * 损坏/不匹配时按该会话缓存不可用处理并回退事件重建。
  */
-import fs from "fs/promises";
-import path from "path";
-import { createHash, randomUUID } from "crypto";
-import { getLogger } from "@openliri/infra/monitoring";
-import type { SessionProjectionSnapshot } from "./SessionProjectionCache";
-import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
-import { syncDirectoryBestEffort } from "./DurableDirectory";
+import fs from 'fs/promises';
+import path from 'path';
+import { createHash, randomUUID } from 'crypto';
+import { getLogger } from '@openliri/infra/monitoring';
+import type { SessionProjectionSnapshot } from './SessionProjectionCache';
+import { KERNEL_METRIC, kernelMetrics } from './SessionKernelMetrics';
+import { syncDirectoryBestEffort } from './DurableDirectory';
 
-const logger = getLogger("session:kernel:projection-snapshot");
+const logger = getLogger('session:kernel:projection-snapshot');
 
-const KERNEL_PROJECTION_SNAPSHOT_FILE = ".projection.v1.json";
+const KERNEL_PROJECTION_SNAPSHOT_FILE = '.projection.v1.json';
 
 export interface ProjectionSnapshotIdentity {
   formatGeneration: number;
@@ -38,7 +38,7 @@ interface StoredProjectionSnapshot extends ProjectionSnapshotIdentity {
 
 export function validateStoredProjectionSnapshot(
   raw: string,
-  sessionId: string,
+  sessionId: string
 ): boolean {
   try {
     const parsed = JSON.parse(raw) as Partial<StoredProjectionSnapshot>;
@@ -47,7 +47,7 @@ export function validateStoredProjectionSnapshot(
       parsed.sessionId === sessionId &&
       parsed.snapshot !== undefined &&
       parsed.snapshot !== null &&
-      typeof parsed.checksum === "string" &&
+      typeof parsed.checksum === 'string' &&
       parsed.checksum === snapshotChecksum(parsed.snapshot)
     );
   } catch {
@@ -58,22 +58,22 @@ export function validateStoredProjectionSnapshot(
 
 export function snapshotPathForSession(
   rootDir: string,
-  sessionId: string,
+  sessionId: string
 ): string {
   return path.join(
     rootDir,
     `s_${encodeURIComponent(sessionId)}`,
-    KERNEL_PROJECTION_SNAPSHOT_FILE,
+    KERNEL_PROJECTION_SNAPSHOT_FILE
   );
 }
 
 function snapshotChecksum(snapshot: SessionProjectionSnapshot): string {
-  return createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
+  return createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
 }
 
 async function syncDir(dir: string): Promise<void> {
   await syncDirectoryBestEffort(dir, {
-    label: "projectionSnapshot",
+    label: 'projectionSnapshot',
     logDebug: (message, meta) => logger.debug(message, meta),
   });
 }
@@ -98,15 +98,15 @@ export class SessionProjectionSnapshotStore {
 
   async load(
     sessionId: string,
-    identity: ProjectionSnapshotIdentity,
+    identity: ProjectionSnapshotIdentity
   ): Promise<LoadedProjectionSnapshot | null> {
     const filePath = snapshotPathForSession(this.rootDir, sessionId);
     let raw: string;
     try {
-      raw = await fs.readFile(filePath, "utf-8");
+      raw = await fs.readFile(filePath, 'utf-8');
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-      logger.warn("projectionSnapshot: 读取快照失败，回退重建", {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      logger.warn('projectionSnapshot: 读取快照失败，回退重建', {
         sessionId,
         error: err instanceof Error ? err.message : String(err),
       });
@@ -118,7 +118,7 @@ export class SessionProjectionSnapshotStore {
     } catch (err) {
       // @ignore-catch — 快照损坏按该会话缓存不可用丢弃，重建事件投影
       kernelMetrics.inc(KERNEL_METRIC.snapshotCorruptDiscarded);
-      logger.warn("projectionSnapshot: 快照损坏，丢弃并重建", {
+      logger.warn('projectionSnapshot: 快照损坏，丢弃并重建', {
         sessionId,
         error: err instanceof Error ? err.message : String(err),
       });
@@ -130,11 +130,11 @@ export class SessionProjectionSnapshotStore {
       !parsed.snapshot ||
       !Number.isInteger(parsed.eventCount) ||
       (parsed.eventCount as number) < 0 ||
-      typeof parsed.checksum !== "string" ||
+      typeof parsed.checksum !== 'string' ||
       parsed.checksum !== snapshotChecksum(parsed.snapshot)
     ) {
       kernelMetrics.inc(KERNEL_METRIC.snapshotCorruptDiscarded);
-      logger.warn("projectionSnapshot: 快照版本/身份/校验失败，丢弃并重建", {
+      logger.warn('projectionSnapshot: 快照版本/身份/校验失败，丢弃并重建', {
         sessionId,
       });
       return null;
@@ -157,10 +157,10 @@ export class SessionProjectionSnapshotStore {
     sessionId: string,
     identity: ProjectionSnapshotIdentity,
     snapshot: SessionProjectionSnapshot,
-    eventCount: number,
+    eventCount: number
   ): Promise<void> {
     return this.enqueue(sessionId, () =>
-      this.saveUnlocked(sessionId, identity, snapshot, eventCount),
+      this.saveUnlocked(sessionId, identity, snapshot, eventCount)
     );
   }
 
@@ -168,7 +168,7 @@ export class SessionProjectionSnapshotStore {
     sessionId: string,
     identity: ProjectionSnapshotIdentity,
     snapshot: SessionProjectionSnapshot,
-    eventCount: number,
+    eventCount: number
   ): Promise<void> {
     const filePath = snapshotPathForSession(this.rootDir, sessionId);
     const record: StoredProjectionSnapshot = {
@@ -185,8 +185,8 @@ export class SessionProjectionSnapshotStore {
     let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
     try {
       await fs.mkdir(path.dirname(filePath), { recursive: true });
-      handle = await fs.open(tmpPath, "w");
-      await handle.writeFile(JSON.stringify(record), "utf-8");
+      handle = await fs.open(tmpPath, 'w');
+      await handle.writeFile(JSON.stringify(record), 'utf-8');
       await handle.sync();
       await handle.close();
       handle = null;
@@ -200,7 +200,7 @@ export class SessionProjectionSnapshotStore {
           await handle.close();
         } catch (closeErr) {
           // @ignore-catch — 清理失败不掩盖原始写入错误
-          logger.debug("projectionSnapshot: 关闭临时句柄失败", {
+          logger.debug('projectionSnapshot: 关闭临时句柄失败', {
             tmpPath,
             error:
               closeErr instanceof Error ? closeErr.message : String(closeErr),
@@ -211,12 +211,12 @@ export class SessionProjectionSnapshotStore {
         await fs.rm(tmpPath, { force: true });
       } catch (rmErr) {
         // @ignore-catch — 清理失败不掩盖原始写入错误
-        logger.debug("projectionSnapshot: 清理临时文件失败", {
+        logger.debug('projectionSnapshot: 清理临时文件失败', {
           tmpPath,
           error: rmErr instanceof Error ? rmErr.message : String(rmErr),
         });
       }
-      logger.warn("projectionSnapshot: 写入快照失败，回退重建", {
+      logger.warn('projectionSnapshot: 写入快照失败，回退重建', {
         sessionId,
         error: err instanceof Error ? err.message : String(err),
       });
@@ -229,7 +229,7 @@ export class SessionProjectionSnapshotStore {
       try {
         await fs.rm(filePath, { force: true });
       } catch (err) {
-        logger.warn("projectionSnapshot: 删除快照失败", {
+        logger.warn('projectionSnapshot: 删除快照失败', {
           sessionId,
           error: err instanceof Error ? err.message : String(err),
         });

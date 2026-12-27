@@ -7,7 +7,7 @@
  * 约束：
  * - 只读；所有路径限定在工作区根内（lexical + realpath 双重校验，拒绝越界/末端符号链接）；
  * - 文本按行分页、二进制按字节窗口，均有上限并返回类型化错误码；
- * - 目录列举/搜索有界并返回 truncated；搜索暂不实现完整 .gitignore/rg 语义。
+ * - 目录列举/搜索有界并返回 truncated；搜索支持嵌套 .gitignore 与 .git/info/exclude（不实现完整 rg 语义）。
  */
 import {
   lstat,
@@ -21,8 +21,8 @@ import { constants as fsConstants, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
-  isPathIgnored,
   parseGitignoreFile,
+  patternToRegex,
 } from '@openliri/infra/utils/git/GitignoreParser';
 
 export type WorkspaceFileErrorCode =
@@ -61,6 +61,8 @@ export interface WorkspacePathVersion {
  * Phase 2.1 changes：计算路径版本指纹（目录递归 mtime/size/相对路径；文件 stat），
  * 供客户端轮询 `changes` 判断是否需要刷新；超过条目上限返回 truncated（不假装完整）。
  */
+const SEARCH_IGNORED_DIRS = new Set(['.git', 'node_modules']);
+
 export async function getWorkspacePathVersion(
   rootDir: string,
   targetPath = ''
@@ -106,6 +108,7 @@ export async function getWorkspacePathVersion(
         return;
       }
       if (entry.isDirectory()) {
+        if (SEARCH_IGNORED_DIRS.has(entry.name)) continue;
         hash.update(`d:${rel}\n`);
         await walk(full, rel);
       } else if (entry.isFile()) {
@@ -404,7 +407,52 @@ export async function listWorkspaceDirectory(
   };
 }
 
-const SEARCH_IGNORED_DIRS = new Set(['.git', 'node_modules']);
+interface ScopedIgnoreRule {
+  baseDir: string;
+  pattern: string;
+  negation: boolean;
+  isDirectory: boolean;
+  anchored: boolean;
+}
+
+async function loadScopedIgnoreRules(
+  baseDir: string,
+  filePath: string
+): Promise<ScopedIgnoreRule[]> {
+  if (!existsSync(filePath)) return [];
+  const { rules } = await parseGitignoreFile(filePath);
+  return rules.map((rule) => ({
+    baseDir,
+    pattern: rule.pattern,
+    negation: rule.negation,
+    isDirectory: rule.isDirectory,
+    anchored: rule.anchored,
+  }));
+}
+
+function isIgnoredByScopedRules(
+  fullPath: string,
+  isDir: boolean,
+  rules: ScopedIgnoreRule[]
+): boolean {
+  let ignored = false;
+  for (const rule of rules) {
+    if (rule.isDirectory && !isDir) continue;
+    const rel = relative(rule.baseDir, fullPath).replace(/\\/g, '/');
+    if (!rel || rel.startsWith('..') || isAbsolute(rel)) continue;
+    const rawPattern = rule.negation
+      ? rule.pattern.replace(/^!/, '')
+      : rule.pattern;
+    const cleanPattern = rawPattern.replace(/^\//, '');
+    const regex = rule.anchored
+      ? patternToRegex(cleanPattern)
+      : new RegExp(
+          `(^|/)${patternToRegex(cleanPattern).source.slice(1, -1)}$`
+        );
+    if (regex.test(rel)) ignored = !rule.negation;
+  }
+  return ignored;
+}
 
 export async function searchWorkspaceFiles(
   rootDir: string,
@@ -431,14 +479,25 @@ export async function searchWorkspaceFiles(
   const matches: WorkspaceSearchMatch[] = [];
   let scanned = 0;
   let truncated = false;
-  const gitignorePath = join(rootReal, '.gitignore');
-  const ignoreRules =
-    request.respectGitignore === false || !existsSync(gitignorePath)
-      ? []
-      : (await parseGitignoreFile(gitignorePath)).rules;
+  const respectGitignore = request.respectGitignore !== false;
+  const initialRules: ScopedIgnoreRule[] = respectGitignore
+    ? await loadScopedIgnoreRules(
+        rootReal,
+        join(rootReal, '.git', 'info', 'exclude')
+      )
+    : [];
 
-  const walk = async (dir: string): Promise<void> => {
+  const walk = async (
+    dir: string,
+    inheritedRules: ScopedIgnoreRule[]
+  ): Promise<void> => {
     if (truncated) return;
+    const rules = respectGitignore
+      ? [
+          ...inheritedRules,
+          ...(await loadScopedIgnoreRules(dir, join(dir, '.gitignore'))),
+        ]
+      : [];
     let entries;
     try {
       entries = await readdir(dir, { withFileTypes: true });
@@ -453,12 +512,8 @@ export async function searchWorkspaceFiles(
       if (entry.isSymbolicLink()) continue;
       const full = join(dir, name);
       if (
-        ignoreRules.length > 0 &&
-        isPathIgnored(
-          entry.isDirectory() ? `${full}${sep}` : full,
-          ignoreRules,
-          rootReal
-        )
+        rules.length > 0 &&
+        isIgnoredByScopedRules(full, entry.isDirectory(), rules)
       ) {
         continue;
       }
@@ -477,7 +532,7 @@ export async function searchWorkspaceFiles(
             return;
           }
         }
-        await walk(full);
+        await walk(full, rules);
       } else if (entry.isFile()) {
         scanned++;
         if (scanned > WORKSPACE_FILES_MAX_SEARCH_FILES) {
@@ -494,6 +549,6 @@ export async function searchWorkspaceFiles(
       }
     }
   };
-  await walk(rootReal);
+  await walk(rootReal, initialRules);
   return { matches, truncated };
 }

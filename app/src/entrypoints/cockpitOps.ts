@@ -4,8 +4,7 @@
  * 为什么单列：`domainSnapshotOps.ts` 已 1983 行（R04-001 上限 2000）⇒ 新端口实现独立成文件，
  * 由 `getTaskOpsPort()` 以对象展开合并。
  *
- * 分层（R00-001）：本文件属 service 层（`runtime/api`），与其它端口实现一致，
- * 用**动态 import** 取用 app 侧纯聚合（`@modules/tasks/cockpit`），不写静态跨层依赖。
+ * 分层（R00-001）：2026-12-27（P1-2 切片 16）迁至入口层 `entrypoints/`，
  */
 import type {
   CockpitHistoryDto,

@@ -2,7 +2,7 @@
  * 服务端当前轮 live 投影（T10）：有界、幂等、可按 in-progress-only 模式裁剪，
  * 用于重连 opening snapshot 的当前 turn 快照；不落盘、不替代事件事实源。
  */
-import type { LiriEvent } from "../types/events";
+import type { LiriEvent } from '../types/events';
 
 export const LIVE_TURN_STATUS = {
   running: 0,
@@ -64,11 +64,11 @@ export class ServerLiveTurnProjection {
     this.maxItems = Math.max(1, options.maxItems ?? DEFAULT_MAX_ITEMS);
     this.maxToolOutputChars = Math.max(
       1,
-      options.maxToolOutputChars ?? DEFAULT_MAX_TOOL_OUTPUT_CHARS,
+      options.maxToolOutputChars ?? DEFAULT_MAX_TOOL_OUTPUT_CHARS
     );
     this.maxTextChars = Math.max(
       1,
-      options.maxTextChars ?? DEFAULT_MAX_TEXT_CHARS,
+      options.maxTextChars ?? DEFAULT_MAX_TEXT_CHARS
     );
   }
 
@@ -94,11 +94,11 @@ export class ServerLiveTurnProjection {
   private upsertItem(
     id: string,
     role: string,
-    mutate?: (item: LiveProjectionItem) => void,
+    mutate?: (item: LiveProjectionItem) => void
   ): void {
     let item = this.items.get(id);
     if (!item) {
-      item = { id, role, content: "", completed: false };
+      item = { id, role, content: '', completed: false };
       this.items.set(id, item);
     }
     mutate?.(item);
@@ -107,38 +107,38 @@ export class ServerLiveTurnProjection {
 
   observeEvent(event: LiriEvent): void {
     if (
-      typeof event.seq === "number" &&
+      typeof event.seq === 'number' &&
       event.seq > 0 &&
       event.seq <= this.lastSeq
     ) {
       return;
     }
-    if (typeof event.seq === "number" && event.seq > 0) {
+    if (typeof event.seq === 'number' && event.seq > 0) {
       this.lastSeq = event.seq;
     }
     const data = (event.data ?? {}) as Record<string, unknown>;
-    if (event.type === "turn/start") {
-      const turn = typeof data.turn === "number" ? data.turn : 0;
+    if (event.type === 'turn/start') {
+      const turn = typeof data.turn === 'number' ? data.turn : 0;
       this.currentTurnId = turn;
       this.status = LIVE_TURN_STATUS.running;
       this.items.clear();
       return;
     }
-    if (event.type === "turn/end") {
-      const turn = typeof data.turn === "number" ? data.turn : 0;
+    if (event.type === 'turn/end') {
+      const turn = typeof data.turn === 'number' ? data.turn : 0;
       if (this.currentTurnId === null || this.currentTurnId === turn) {
         this.reset();
       }
       return;
     }
     if (this.currentTurnId === null) return;
-    if (event.type === "user/message") {
+    if (event.type === 'user/message') {
       const messageId =
-        typeof data.messageId === "string" ? data.messageId : undefined;
+        typeof data.messageId === 'string' ? data.messageId : undefined;
       if (!messageId) return;
-      this.upsertItem(messageId, "user", (item) => {
+      this.upsertItem(messageId, 'user', (item) => {
         item.content =
-          typeof data.content === "string"
+          typeof data.content === 'string'
             ? data.content.slice(0, this.maxTextChars)
             : item.content;
         item.completed = true;
@@ -146,27 +146,27 @@ export class ServerLiveTurnProjection {
       return;
     }
     if (
-      event.type === "assistant/text" ||
-      event.type === "assistant/text-batch"
+      event.type === 'assistant/text' ||
+      event.type === 'assistant/text-batch'
     ) {
       const messageId =
-        typeof data.messageId === "string" ? data.messageId : undefined;
+        typeof data.messageId === 'string' ? data.messageId : undefined;
       if (!messageId) return;
       const replace = data.replace === true;
-      this.upsertItem(messageId, "assistant", (item) => {
-        if (replace) item.content = "";
-        if (typeof data.content === "string") {
+      this.upsertItem(messageId, 'assistant', (item) => {
+        if (replace) item.content = '';
+        if (typeof data.content === 'string') {
           item.content = (item.content + data.content).slice(
             0,
-            this.maxTextChars,
+            this.maxTextChars
           );
         }
       });
       return;
     }
-    if ((event.type as string) === "tool/canceled") {
+    if ((event.type as string) === 'tool/canceled') {
       const toolCallId =
-        typeof data.toolCallId === "string" ? data.toolCallId : undefined;
+        typeof data.toolCallId === 'string' ? data.toolCallId : undefined;
       if (!toolCallId) return;
       const item = this.items.get(`tool:${toolCallId}`);
       if (item) {
@@ -175,29 +175,29 @@ export class ServerLiveTurnProjection {
       }
       return;
     }
-    if (event.type === "assistant/tool_call") {
+    if (event.type === 'assistant/tool_call') {
       const toolCallId =
-        typeof data.toolCallId === "string" ? data.toolCallId : undefined;
+        typeof data.toolCallId === 'string' ? data.toolCallId : undefined;
       if (!toolCallId) return;
       const itemId = `tool:${toolCallId}`;
-      this.upsertItem(itemId, "assistant", (item) => {
+      this.upsertItem(itemId, 'assistant', (item) => {
         item.toolCallId = toolCallId;
-        if (typeof data.name === "string") item.toolName = data.name;
-        if (typeof data.messageId === "string" && !item.content) {
-          item.content = "";
+        if (typeof data.name === 'string') item.toolName = data.name;
+        if (typeof data.messageId === 'string' && !item.content) {
+          item.content = '';
         }
       });
       return;
     }
-    if (event.type === "tool/result") {
+    if (event.type === 'tool/result') {
       const toolCallId =
-        typeof data.toolCallId === "string" ? data.toolCallId : undefined;
+        typeof data.toolCallId === 'string' ? data.toolCallId : undefined;
       if (!toolCallId) return;
       const itemId = `tool:${toolCallId}`;
-      this.upsertItem(itemId, "tool", (item) => {
+      this.upsertItem(itemId, 'tool', (item) => {
         item.toolCallId = toolCallId;
-        let resultText = "";
-        if (typeof data.result === "string") resultText = data.result;
+        let resultText = '';
+        if (typeof data.result === 'string') resultText = data.result;
         else if (data.result !== undefined) {
           try {
             resultText = JSON.stringify(data.result);

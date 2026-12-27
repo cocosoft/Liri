@@ -41,7 +41,10 @@ export interface MemoryWikiReport {
 }
 
 function oneLine(text: string, maxChars: number): string {
-  const compact = text.replace(/\s+/g, ' ').replace(/[\[\]]/g, '').trim();
+  const compact = text
+    .replace(/\s+/g, ' ')
+    .replace(/[\[\]]/g, '')
+    .trim();
   return compact.length > maxChars ? `${compact.slice(0, maxChars)}…` : compact;
 }
 
@@ -59,7 +62,10 @@ function targetPath(memoryDir: string, memory: Memory): string {
     : join(memoryDir, 'global', `${memory.id}.md`);
 }
 
-async function writeIfChanged(filePath: string, content: string): Promise<void> {
+async function writeIfChanged(
+  filePath: string,
+  content: string
+): Promise<void> {
   try {
     const existing = await fs.readFile(filePath, 'utf-8');
     if (existing === content) return;
@@ -81,7 +87,8 @@ export async function rebuildMemoryWiki(
 ): Promise<MemoryWikiReport> {
   const now = Date.now();
   const active = memories.filter(
-    (m) => !m.metadata.expiresAt || new Date(m.metadata.expiresAt).getTime() > now
+    (m) =>
+      !m.metadata.expiresAt || new Date(m.metadata.expiresAt).getTime() > now
   );
   const sourceBytes = active.reduce(
     (sum, m) => sum + Buffer.byteLength(m.content ?? '', 'utf-8'),
@@ -136,7 +143,10 @@ export async function rebuildMemoryWiki(
         }
         const title = oneLine(memory.metadata.name || memory.id, 80);
         const hook = withHook
-          ? oneLine(memory.metadata.description || memory.content || '', MAX_HOOK_CHARS)
+          ? oneLine(
+              memory.metadata.description || memory.content || '',
+              MAX_HOOK_CHARS
+            )
           : '';
         lines.push(
           `- [${title}](${linkFor(memory)})${hook ? ` — ${hook}` : ''}`
@@ -144,7 +154,10 @@ export async function rebuildMemoryWiki(
         entries += 1;
         count += 1;
       }
-      pages.set(`${oneLine(type, 60).replace(/[/\\:*?"<>|]/g, '_')}.md`, lines.join('\n') + '\n');
+      pages.set(
+        `${oneLine(type, 60).replace(/[/\\:*?"<>|]/g, '_')}.md`,
+        lines.join('\n') + '\n'
+      );
     }
 
     return { pages, entries, droppedLinks, truncated };

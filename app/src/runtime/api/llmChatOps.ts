@@ -35,10 +35,14 @@ import { AppError, handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { SpanStatusCode } from '@opentelemetry/api';
-import { PermissionManager } from '@openliri/infra/permission';
 import type { ChatManager } from '@modules/chat';
 import type { ToolManager } from '@modules/tools';
-import type { SmartRouter, RouteDecision } from '@modules/ai';
+import type {
+  SmartRouter,
+  RouteDecision,
+  PhaseContext,
+  RouteKey,
+} from '@modules/ai';
 import type { ChatRequest, ChatResponse, QuestionData } from './CoreAPI';
 import type { SessionTitling } from '@openliri/service/runtime/api/sessionTitling';
 
@@ -51,6 +55,17 @@ export interface LlmChatRouter {
   resolveChat(): Promise<string>;
 }
 
+/** AI 依赖端口（2026-12-27 P1-2 切片 17：动态导入 @modules/ai 的实现位于入口层 llmChatAiOpsImpl） */
+export interface LlmChatAiOps {
+  bootstrapLlmClient(
+    chatManager: ChatManager,
+    toolManager: ToolManager
+  ): Promise<void>;
+  resolveQuickModel(): Promise<string | null>;
+  detectPhase(content: string): Promise<PhaseContext | undefined>;
+  getChatRouteKey(): Promise<RouteKey>;
+}
+
 /** 惰性依赖端口（每次调用求值 ⇒ 与宿主注册/创建时序解耦） */
 export interface LlmChatOpsDeps {
   getChatManager(): ChatManager;
@@ -61,6 +76,10 @@ export interface LlmChatOpsDeps {
   setLlmReady(ready: boolean): void;
   getSmartRouter(): SmartRouter | null;
   setLastRouteDecision(decision: RouteDecision | null): void;
+  fastModeState(input: {
+    globalConfig?: unknown;
+  }): Promise<{ enabled: boolean }>;
+  getAiOps(): Promise<LlmChatAiOps>;
 }
 
 /**
@@ -138,81 +157,9 @@ export class LlmChatOps {
     }
 
     try {
-      // D-227（2026-10-02）：app 层符号改为**方法内动态导入**（仅 R00-003 上报），消除静态值导入。
-      const {
-        syncDBProvidersToRegistry,
-        detectUnifiedProviders,
-        resolveModelRoute,
-        RouteKey,
-        providerRegistry,
-        ToolAwareClient,
-      } = await import('@modules/ai');
-
-      // 从 DB 同步所有活跃 Provider 到运行时 ProviderRegistry
-      await syncDBProvidersToRegistry();
-
-      // 从 ModelRouter 获取当前全局模型，按模型匹配 Provider
-      const currentModel = await resolveModelRoute(RouteKey.CHAT);
-      let provider = currentModel
-        ? providerRegistry.getByModel(currentModel)
-        : undefined;
-
-      // 模型未匹配时，按已注册的 Provider 依次尝试
-      if (!provider) {
-        const allProviders = providerRegistry.list();
-        if (allProviders.length > 0) {
-          provider = allProviders[0];
-        }
-      }
-
-      // DB 中无 Provider 时，从环境变量检测创建
-      if (!provider) {
-        const envProviders = detectUnifiedProviders();
-        const envProvider = envProviders[0];
-
-        if (envProvider) {
-          provider = providerRegistry.getOrCreate(envProvider.providerType, {
-            apiKey: envProvider.apiKey || '',
-            baseUrl: envProvider.baseUrl,
-            model: envProvider.model || currentModel,
-          });
-
-          if (envProvider.apiKey) {
-            provider.setApiKey?.(envProvider.apiKey);
-          }
-        }
-      }
-
-      if (!provider) {
-        throw new Error('未找到可用的 API Provider，请在 .env 中配置 API 密钥');
-      }
-
-      const toolManager = this.deps.getToolManager().getInner();
-      toolManager.loadBuiltinTools();
-      const registry = toolManager.getRegistry();
-
-      const llmClient = new ToolAwareClient(
-        provider,
-        registry as unknown as import('@modules/ai').ToolRegistry,
-        null
-      );
-
-      chatManager.setLLMClient(llmClient);
-      // 无条件设置工具注册表（含 null）：保证 streamMessageFlow 能明确感知工具状态，
-      // 而非静默退化 —— 工具缺失时应能看到 warning 而非"模型想调工具却无工具"
-      chatManager.setToolRegistry(registry);
-      // P0-1: 装配权限管理器 —— 激活 ChatManager 工具执行点权限检查（工具执行审批链路）
-      // 2026-11-11：**仅缺失才装配**。`/permissions mode` 在首个对话前可能已装配一个
-      // （并把进程默认档设好）；此处无条件覆盖会丢掉那次设置，且让命令与判定不再是同一实例。
-      // 2026-11-26：必须用**进程唯一实例**。此前在此 `createPermissionManager()` 另建一个
-      // ⇒ 规则 HTTP API（增删查 / simulate）读单例，执行链读这个影子实例，两边各持一份
-      // `tool_rules.json` 内存快照（仅 30s 惰性轮询刷新）⇒ 写/删规则后"模拟 deny、执行 allow"。
-      // 详见 dev_docs/20261126/权限规则同源修复方案-20261126.md。
-      if (!chatManager.getPermissionManager()) {
-        chatManager.setPermissionManager(PermissionManager.getInstance());
-      }
-
-      await chatManager.initialize();
+      // 2026-12-27（P1-2 切片 17）：@modules/ai 装配段迁至入口层 llmChatAiOpsImpl，经组合根门面注入
+      const aiOps = await this.deps.getAiOps();
+      await aiOps.bootstrapLlmClient(chatManager, this.deps.getToolManager());
 
       this.deps.setLlmReady(true);
       logger.info('LLM 客户端已通过 CoreAPIImpl 延迟初始化');
@@ -233,7 +180,7 @@ export class LlmChatOps {
     content: string,
     sessionId?: string,
     preferredModel?: string,
-    phaseContext?: import('@modules/ai').PhaseContext
+    phaseContext?: PhaseContext
   ): Promise<{ model: string; tier: string }> {
     // 用户在前端显式选择了模型 → 直接使用
     if (preferredModel && preferredModel !== DEFAULT_MODEL_SENTINEL) {
@@ -247,34 +194,35 @@ export class LlmChatOps {
     //
     // 注：`fastMode` 在 `GlobalConfig` 里走**索引签名兜底**（与 `Fast.ts` 的读写同一口径）；
     // 不补类型声明是为守住启动面棘轮（`config/types.ts` 属 eager 图，任何字节增长都要重下基线）。
-    const { resolveFastModeState } =
-      await import('@modules/agent/fast-mode/index.js');
     const globalConfig = configManager.getGlobalConfig() as {
       fastMode?: boolean | string | null;
     };
-    const fastState = resolveFastModeState({
+    const resolveFastModeState = this.deps.fastModeState;
+    const fastState = await resolveFastModeState({
       globalConfig: globalConfig.fastMode,
     });
+    let aiOps: LlmChatAiOps | null = null;
     if (fastState.enabled) {
-      const { ModelRouter } = await import('@modules/ai/modelRouter.js');
-      const quickModel = ModelRouter.getInstance().resolve('quick');
+      aiOps = await this.deps.getAiOps();
+      const quickModel = await aiOps.resolveQuickModel();
       if (quickModel) return { model: quickModel, tier: 'fast-mode' };
       logger.warning(
         'fastMode 已开启，但「任务分工 → quick」未配置模型，回落常规路由'
       );
     }
 
-    // D-227（2026-10-02）：app 层符号改为**方法内动态导入**（仅 R00-003 上报）。
-    // 置于「用户显式选择」早返回之后 ⇒ 不改变既有懒加载时机。
-    const { detectPhase, RouteKey } = await import('@modules/ai');
+    // 2026-12-27（P1-2 切片 17）：路由辅助经组合根门面注入（置于用户显式选择早返回之后，保持懒加载时机）
+    const activeAiOps = aiOps ?? (await this.deps.getAiOps());
 
     // S3: 自动检测 PDCA 阶段（当调用方未显式传入 phaseContext 时）
-    const effectivePhase = phaseContext ?? detectPhase(content);
+    const effectivePhase =
+      phaseContext ?? (await activeAiOps.detectPhase(content));
+    const routeKey = await activeAiOps.getChatRouteKey();
 
     const smartRouter = this.deps.getSmartRouter();
     if (smartRouter?.isEnabled()) {
       try {
-        const decision = await smartRouter.resolve(RouteKey.CHAT, {
+        const decision = await smartRouter.resolve(routeKey, {
           message: content,
           sessionId,
           phaseContext: effectivePhase,

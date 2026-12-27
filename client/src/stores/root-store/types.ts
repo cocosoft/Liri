@@ -14,6 +14,15 @@ export type WorkItemStatus =
   "pending" | "running" | "paused" | "review" | "done" | "failed";
 
 /** 工作项 */
+/** 旧 workspaceStore 列表兼容项（由项目列表映射，不再调用旧 /v1/workspaces） */
+export interface WorkspaceListItem {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface WorkItem {
   id: string;
   title: string;

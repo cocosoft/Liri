@@ -730,9 +730,7 @@ export class VoiceService {
           {
             text,
             ...(resolved.voice ? { voice: resolved.voice } : {}),
-            ...(resolved.speed !== undefined
-              ? { speed: resolved.speed }
-              : {}),
+            ...(resolved.speed !== undefined ? { speed: resolved.speed } : {}),
             language: resolved.language,
           },
           personaProvider
@@ -945,10 +943,13 @@ export class VoiceService {
         resolvedProvider &&
         !TTSRegistry.getProvider(resolvedProvider)
       ) {
-        logger.warn('VoiceService · 默认人设 Provider 未注册，忽略其人设 Provider', {
-          personaId: persona.id,
-          provider: resolvedProvider,
-        });
+        logger.warn(
+          'VoiceService · 默认人设 Provider 未注册，忽略其人设 Provider',
+          {
+            personaId: persona.id,
+            provider: resolvedProvider,
+          }
+        );
         resolvedProvider = undefined;
       }
     }

@@ -161,6 +161,33 @@ describe('WorkspaceFiles — 读取与边界', () => {
     expect(fileV2.version).not.toBe(fileV1.version);
   });
 
+  it('路径版本指纹跳过 .git/node_modules 子目录，但直接目标仍计算', async () => {
+    const root = makeWorkspace();
+    const depDir = join(root, 'node_modules', 'pkg');
+    mkdirSync(depDir, { recursive: true });
+    writeFileSync(join(depDir, 'a.js'), 'v1', 'utf-8');
+    const before = await getWorkspacePathVersion(root);
+
+    writeFileSync(join(depDir, 'a.js'), 'v2', 'utf-8');
+    const afterDepChange = await getWorkspacePathVersion(root);
+    expect(afterDepChange.version).toBe(before.version);
+
+    writeFileSync(join(root, 'root-change.txt'), 'x', 'utf-8');
+    const afterRootChange = await getWorkspacePathVersion(root);
+    expect(afterRootChange.version).not.toBe(before.version);
+
+    const depFileBefore = await getWorkspacePathVersion(
+      root,
+      'node_modules/pkg/a.js'
+    );
+    writeFileSync(join(depDir, 'a.js'), 'v3', 'utf-8');
+    const depFileAfter = await getWorkspacePathVersion(
+      root,
+      'node_modules/pkg/a.js'
+    );
+    expect(depFileAfter.version).not.toBe(depFileBefore.version);
+  });
+
   it('搜索默认遵循 .gitignore；respectGitignore=false 时包含忽略项', async () => {
     const root = makeWorkspace();
     writeFileSync(
@@ -184,6 +211,44 @@ describe('WorkspaceFiles — 读取与边界', () => {
     const rawPaths = rawResult.matches.map((m) => m.path);
     expect(rawPaths).toContain('secret.txt');
     expect(rawPaths).toContain('ignored-dir/deep.txt');
+  });
+
+  it('搜索遵循嵌套 .gitignore、反选与 .git/info/exclude', async () => {
+    const root = makeWorkspace();
+    mkdirSync(join(root, 'src', 'ignored-dir'), { recursive: true });
+    writeFileSync(
+      join(root, 'src', '.gitignore'),
+      '*.generated.ts\n!keep.generated.ts\nignored-dir/\n',
+      'utf-8'
+    );
+    writeFileSync(join(root, 'src', 'a.generated.ts'), 'x', 'utf-8');
+    writeFileSync(join(root, 'src', 'keep.generated.ts'), 'x', 'utf-8');
+    writeFileSync(join(root, 'src', 'ignored-dir', 'deep.txt'), 'x', 'utf-8');
+    mkdirSync(join(root, '.git', 'info'), { recursive: true });
+    writeFileSync(
+      join(root, '.git', 'info', 'exclude'),
+      'local-secret.txt\n',
+      'utf-8'
+    );
+    writeFileSync(join(root, 'local-secret.txt'), 'x', 'utf-8');
+
+    const result = await searchWorkspaceFiles(root, { query: '' });
+    const paths = result.matches.map((m) => m.path);
+    expect(paths).not.toContain('src/a.generated.ts');
+    expect(paths).not.toContain('src/ignored-dir');
+    expect(paths).not.toContain('src/ignored-dir/deep.txt');
+    expect(paths).not.toContain('local-secret.txt');
+    expect(paths).toContain('src/keep.generated.ts');
+
+    const raw = await searchWorkspaceFiles(root, {
+      query: '',
+      respectGitignore: false,
+    });
+    const rawPaths = raw.matches.map((m) => m.path);
+    expect(rawPaths).toContain('src/a.generated.ts');
+    expect(rawPaths).toContain('src/ignored-dir/deep.txt');
+    expect(rawPaths).toContain('local-secret.txt');
+    expect(rawPaths).toContain('src/keep.generated.ts');
   });
 
   it('搜索按名称/相对路径匹配并支持 limit/truncated', async () => {

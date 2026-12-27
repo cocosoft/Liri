@@ -4837,7 +4837,6 @@
       "code": [
         "client/src/services/endpoints.ts",
         "client/src/services/knowledgeService.ts",
-        "client/src/services/workspaceService.ts",
         "client/src/services/skillService.ts",
         "client/src/services/sessionService.ts",
         "client/src/services/usageService.ts",
@@ -16534,7 +16533,7 @@
         "packages/infra/src/trace-recording/AITracePlugin.ts",
         "packages/infra/src/trace-recording/interceptor/FetchInterceptor.ts",
         "app/src/bootstrap/AppCoreOTelHelper.ts",
-        "app/src/runtime/tenantPurge.ts",
+        "app/src/entrypoints/tenantPurge.ts",
         "app/src/infrastructure/http/handlers/trace-handlers.ts",
         "app/src/commands/builtin/trace-recording/TraceRecording.ts",
         "packages/tool-task/src/tool-task/TraceRecordingTool/TraceRecordingTool.ts",

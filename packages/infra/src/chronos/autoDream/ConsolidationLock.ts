@@ -137,7 +137,11 @@ export async function rollbackConsolidationLock(
 /** 会话分区里**不**是会话的目录（回收站 / pid 占位） */
 const SESSION_SKIP_DIRS = new Set(['.trash', 'pid']);
 /** 判断"会话被触碰"的活动文件（目录 mtime 在文件写入时不更新，故看文件） */
-const SESSION_ACTIVITY_FILES = ['messages.jsonl', 'events.jsonl', 'session.json'];
+const SESSION_ACTIVITY_FILES = [
+  'messages.jsonl',
+  'events.jsonl',
+  'session.json',
+];
 
 /**
  * 列出 `sinceMs` 之后被触碰的会话 id。

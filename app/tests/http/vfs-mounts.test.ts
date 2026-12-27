@@ -58,6 +58,41 @@ import {
   handlePutVfsMounts,
 } from '../../src/infrastructure/http/handlers/vfs-mounts-handlers.js';
 import { dispatchVfsMountRoutes } from '../../src/infrastructure/http/handlers/routes/vfs-mounts-routes.js';
+import { setCoreApiAppDeps } from '../../src/runtime/api/CoreAPIImpl';
+import { createVfsMountRegistryFacade } from '../../src/entrypoints/coreApiAppDepsFacades';
+
+// 2026-12-27（P1-2）：handler 经组合根门面取 vfs 注册表 ⇒ 直调契约测试先装配最小依赖
+setCoreApiAppDeps({
+  chatManager: {},
+  toolManager: { getInner: () => ({}) },
+  converterEngine: {},
+  fileTypeDetector: {},
+  router: {
+    resolveDefault: () => '',
+    resolveWithPhase: () => null,
+    resolveChat: async () => '',
+  },
+  getCheckpointService: () => ({}),
+  createAutoCompactService: () => ({}),
+  globalEmbeddingManager: {},
+  commandsOps: () => ({
+    listCommands: async () => [],
+    executeCommand: async () => ({}),
+  }),
+  knowledgeDocsProvider: {
+    buildIndex: async () => [],
+    clearCache: async () => {},
+  },
+  dreamOps: {
+    listCycles: async () => ({}),
+    queryCycles: async () => ({ cycles: [], stats: {} }),
+    getCycle: async () => null,
+    readMetrics: async () => null,
+  },
+  autoReplyOps: async () => ({}) as never,
+  buddyOps: () => ({}) as never,
+  vfsMountRegistry: createVfsMountRegistryFacade(),
+} as never);
 
 /** GET 响应体（契约 §8.2 形状；测试内断言用） */
 interface MountView {

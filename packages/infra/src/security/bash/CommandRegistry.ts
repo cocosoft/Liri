@@ -177,8 +177,16 @@ const BUILTIN_COMMANDS: CommandEntry[] = [
   { name: 'ver', category: 'safe', description: '系统版本（cmd）' },
   { name: 'vol', category: 'safe', description: '卷标信息（cmd）' },
   { name: 'chcp', category: 'safe', description: '代码页（cmd）' },
-  { name: 'set', category: 'safe', description: '显示环境变量（cmd；会话内设置）' },
-  { name: 'path', category: 'safe', description: '显示/设置 PATH（cmd；会话内）' },
+  {
+    name: 'set',
+    category: 'safe',
+    description: '显示环境变量（cmd；会话内设置）',
+  },
+  {
+    name: 'path',
+    category: 'safe',
+    description: '显示/设置 PATH（cmd；会话内）',
+  },
   { name: 'title', category: 'safe', description: '窗口标题（cmd）' },
   { name: 'color', category: 'safe', description: '控制台配色（cmd）' },
   { name: 'prompt', category: 'safe', description: '命令提示符（cmd）' },
@@ -226,7 +234,11 @@ const BUILTIN_COMMANDS: CommandEntry[] = [
   { name: 'reg', category: 'needs-confirmation', description: '注册表编辑' },
   { name: 'sc', category: 'needs-confirmation', description: '服务控制' },
   { name: 'net', category: 'needs-confirmation', description: '网络/用户管理' },
-  { name: 'wmic', category: 'needs-confirmation', description: 'WMI 查询/执行' },
+  {
+    name: 'wmic',
+    category: 'needs-confirmation',
+    description: 'WMI 查询/执行',
+  },
   {
     name: 'schtasks',
     category: 'needs-confirmation',
@@ -237,7 +249,11 @@ const BUILTIN_COMMANDS: CommandEntry[] = [
     category: 'needs-confirmation',
     description: '文件权限修改',
   },
-  { name: 'takeown', category: 'needs-confirmation', description: '取得所有权' },
+  {
+    name: 'takeown',
+    category: 'needs-confirmation',
+    description: '取得所有权',
+  },
   { name: 'taskkill', category: 'needs-confirmation', description: '终止进程' },
   { name: 'attrib', category: 'needs-confirmation', description: '文件属性' },
   { name: 'mklink', category: 'needs-confirmation', description: '符号链接' },
@@ -253,7 +269,11 @@ const BUILTIN_COMMANDS: CommandEntry[] = [
     description: '证书/编解码工具（可下载）',
   },
   { name: 'rundll32', category: 'needs-confirmation', description: 'DLL 执行' },
-  { name: 'mshta', category: 'needs-confirmation', description: 'HTA 脚本执行' },
+  {
+    name: 'mshta',
+    category: 'needs-confirmation',
+    description: 'HTA 脚本执行',
+  },
   {
     name: 'bitsadmin',
     category: 'needs-confirmation',

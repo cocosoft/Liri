@@ -30,11 +30,7 @@ export type {
 
 // 2026-11-25：轮次尾部纯判定（崩溃恢复探针与人工复位共用的单一事实源）
 export { classifyTurnTail, readTurnTailFromLog } from './turnTail';
-export type {
-  TurnTailEvent,
-  TurnTailInfo,
-  TurnTailSource,
-} from './turnTail';
+export type { TurnTailEvent, TurnTailInfo, TurnTailSource } from './turnTail';
 // 2026-11-25：崩溃恢复的默认轮次探针（网关构造期默认接线，读到事件日志即判定）
 export { createFileTurnOpenProbe } from './fileTurnOpenProbe';
 export type { FileTurnOpenProbeOptions } from './fileTurnOpenProbe';

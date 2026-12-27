@@ -542,7 +542,11 @@ export class SessionMemoryManager implements SessionMemoryPort {
         '0',
       ])[1]
     );
-    writeFileSync(path, this.normalizeExtractedMemory(content, baseline), 'utf-8');
+    writeFileSync(
+      path,
+      this.normalizeExtractedMemory(content, baseline),
+      'utf-8'
+    );
     // B3 修复：覆盖写入后内存向量索引已 stale，删除让下次 searchMemory 重新索引
     this.vectorIndex.delete(sessionId);
   }
@@ -740,7 +744,11 @@ export class SessionMemoryManager implements SessionMemoryPort {
       }
 
       // ② 其余按"越近越先保留"：历史讨论 → 代码引用 → 文件变更
-      for (const type of ['discussion', 'code_reference', 'file_change'] as const) {
+      for (const type of [
+        'discussion',
+        'code_reference',
+        'file_change',
+      ] as const) {
         if (kept.length >= COMPACT_MAX_ITEMS) break;
         const recent = memory.items
           .filter((item) => item.type === type)

@@ -21,7 +21,7 @@ import {
   AlwaysOnQuota,
   forgetAlwaysOnQuotaForTenant,
 } from '../../../src/tasks/alwayson/AlwaysOnQuota.js';
-import { purgeTenant } from '../../../src/runtime/tenantPurge.js';
+import { purgeTenant } from '../../../src/entrypoints/tenantPurge.js';
 
 let root: string;
 

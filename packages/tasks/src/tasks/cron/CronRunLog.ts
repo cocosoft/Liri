@@ -99,8 +99,13 @@ function rowToEntry(row: Record<string, unknown>): CronRunLogEntry {
     inputTokens: (row.input_tokens as number | undefined) ?? undefined,
     outputTokens: (row.output_tokens as number | undefined) ?? undefined,
     deliveryStatus: row.delivery_status as string | undefined,
-    deliveryError: row.delivery_error as string | undefined,
+    deliveryError: (row.delivery_error as string | undefined) ?? undefined,
   };
+}
+
+/** 运行日志条目确定性 ID（调度器入重试队列时用于关联回写） */
+export function cronRunLogEntryId(jobId: string, startedAt: number): string {
+  return `cron:${jobId}:${startedAt}`;
 }
 
 export class CronRunLog {
@@ -237,9 +242,10 @@ export class CronRunLog {
     sessionId?: string,
     sessionKey?: string,
     deliveryError?: string,
-    scheduledAtMs?: number
+    scheduledAtMs?: number,
+    deliveryStatus?: string
   ): CronRunLogEntry {
-    const id = `cron:${job.id}:${startedAt}`;
+    const id = cronRunLogEntryId(job.id, startedAt);
     return {
       id,
       jobId: job.id,
@@ -261,7 +267,7 @@ export class CronRunLog {
       provider: result.provider || job.provider,
       inputTokens: result.inputTokens,
       outputTokens: result.outputTokens,
-      deliveryStatus: deliveryError ? 'failed' : 'pending',
+      deliveryStatus: deliveryStatus ?? (deliveryError ? 'failed' : 'pending'),
       deliveryError,
     };
   }
@@ -277,7 +283,8 @@ export class CronRunLog {
     sessionId?: string,
     sessionKey?: string,
     deliveryError?: string,
-    scheduledAtMs?: number
+    scheduledAtMs?: number,
+    deliveryStatus?: string
   ): Promise<void> {
     const entry = this.buildEntry(
       job,
@@ -287,10 +294,39 @@ export class CronRunLog {
       sessionId,
       sessionKey,
       deliveryError,
-      scheduledAtMs
+      scheduledAtMs,
+      deliveryStatus
     );
     await this.appendEntry(entry);
     await this.prune(job.id);
+  }
+
+  /** 回写运行日志投递状态（重试成功后同步最终回执） */
+  async updateDeliveryStatus(
+    entryId: string,
+    status: string,
+    deliveryError?: string | null
+  ): Promise<void> {
+    const db = this.ensureDb();
+    return new Promise((resolve, reject) => {
+      db.run(
+        `UPDATE ${TABLE_CRON_RUN_LOGS}
+         SET delivery_status = ?, delivery_error = ?
+         WHERE id = ?`,
+        [status, deliveryError ?? null, entryId],
+        (err: Error | null) => {
+          if (err) {
+            handleError(err, {
+              module: 'tasks:cron:runlog',
+              action: '更新投递状态失败',
+            });
+            reject(err);
+            return;
+          }
+          resolve();
+        }
+      );
+    });
   }
 
   /** 裁剪旧日志（保留最近 N 条） */
@@ -337,7 +373,8 @@ export class CronRunLog {
     if (opts.jobId) {
       conditions.push('job_id = ?');
       params.push(opts.jobId);
-    } else if (opts.jobIds) {
+    }
+    if (opts.jobIds !== undefined) {
       if (opts.jobIds.length === 0) {
         return { entries: [], total: 0, offset, limit, hasMore: false };
       }

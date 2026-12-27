@@ -184,9 +184,7 @@ function isInterpreterSelfCheck(
   }
   if (name === 'node') {
     return (
-      lower.length === 2 &&
-      lower[0] === '--check' &&
-      !lower[1].startsWith('-')
+      lower.length === 2 && lower[0] === '--check' && !lower[1].startsWith('-')
     );
   }
   return false;
@@ -197,14 +195,10 @@ function isInterpreterSelfCheck(
  *
  * @param command 命令原文（`isCommandToolName()` 为真时工具入参的 `command` 字段）
  */
-export function checkReadonlyCommand(
-  command: string
-): ReadonlyCommandCheck {
+export function checkReadonlyCommand(command: string): ReadonlyCommandCheck {
   // P9-2（2026-11-12）：丢弃型重定向（`2>nul` / `>nul` / `>/dev/null`）不改任何文件，
   // 先剥离再判；否则 `dir /b x 2>nul & dir /b y` 会因 `>` 被判成"会写盘"。
-  const text = command
-    .replace(/\s*2?>\s*(?:nul|\/dev\/null)\b/gi, '')
-    .trim();
+  const text = command.replace(/\s*2?>\s*(?:nul|\/dev\/null)\b/gi, '').trim();
   if (!text) return { allowed: false, reason: 'Empty command' };
 
   // P11（2026-11-12 真机验证）：PowerShell 属性投影段（`(...).version` / `.Prop.Sub`）

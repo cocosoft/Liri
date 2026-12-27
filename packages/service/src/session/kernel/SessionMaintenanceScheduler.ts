@@ -4,21 +4,21 @@
  * 复用现有 compression/recovery 的 lease/atomic/journal 实现；调度器只负责人选编排、
  * 统计与四类日志，不绕过独占写租约。活跃 writer 存在时记录 skip，不视为失败。
  */
-import { JsonlSessionPersistence } from "./JsonlSessionPersistence";
+import { JsonlSessionPersistence } from './JsonlSessionPersistence';
 import {
   compressKernelSessionLog,
   type CompressKernelSessionLogOptions,
   type CompressKernelSessionLogResult,
-} from "./SessionLogCompression";
+} from './SessionLogCompression';
 import {
   runMaintenanceRecovery,
   type MaintenanceRecoveryReport,
   type RunMaintenanceRecoveryOptions,
-} from "./SessionMaintenanceRecovery";
-import { SessionAlreadyOwnedError } from "../contracts/sessionPersistenceContract";
-import { getLogger } from "@openliri/infra/monitoring";
+} from './SessionMaintenanceRecovery';
+import { SessionAlreadyOwnedError } from '../contracts/sessionPersistenceContract';
+import { getLogger } from '@openliri/infra/monitoring';
 
-const logger = getLogger("session:kernel:maintenanceScheduler");
+const logger = getLogger('session:kernel:maintenanceScheduler');
 const DEFAULT_COLD_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 // 与 2^31-1（32 位定时器上限）等价
 const MAX_INTERVAL_MS = Math.pow(2, 31) - 1;
@@ -34,11 +34,11 @@ export interface SessionMaintenanceSchedulerOptions {
   now?: () => number;
   /** 测试注入；生产使用真实 compressKernelSessionLog */
   compressLog?: (
-    options: CompressKernelSessionLogOptions,
+    options: CompressKernelSessionLogOptions
   ) => Promise<CompressKernelSessionLogResult>;
   /** 测试注入；生产使用真实 runMaintenanceRecovery */
   recoverMaintenance?: (
-    options: RunMaintenanceRecoveryOptions,
+    options: RunMaintenanceRecoveryOptions
   ) => Promise<MaintenanceRecoveryReport>;
 }
 
@@ -97,7 +97,7 @@ export class SessionMaintenanceScheduler {
       await inFlight;
     } catch (err) {
       // @ignore-catch — tick 内部已聚合 failures；关闭链等待完成即可
-      logger.debug("maintenanceScheduler: stopAndWait 忽略 tick 异常", {
+      logger.debug('maintenanceScheduler: stopAndWait 忽略 tick 异常', {
         error: err instanceof Error ? err.message : String(err),
       });
     }
@@ -132,7 +132,9 @@ export class SessionMaintenanceScheduler {
     return this.options.now ? this.options.now() : Date.now();
   }
 
-  private async runTick(startedAt: number): Promise<SessionMaintenanceTickReport> {
+  private async runTick(
+    startedAt: number
+  ): Promise<SessionMaintenanceTickReport> {
     const report: SessionMaintenanceTickReport = {
       startedAt,
       finishedAt: startedAt,
@@ -142,14 +144,12 @@ export class SessionMaintenanceScheduler {
       recovered: 0,
       failures: [],
     };
-    logger.info("maintenanceScheduler:start", {
+    logger.info('maintenanceScheduler:start', {
       intervalMs: this.options.intervalMs,
       execute: this.options.execute,
     });
-    const compress =
-      this.options.compressLog ?? compressKernelSessionLog;
-    const recover =
-      this.options.recoverMaintenance ?? runMaintenanceRecovery;
+    const compress = this.options.compressLog ?? compressKernelSessionLog;
+    const recover = this.options.recoverMaintenance ?? runMaintenanceRecovery;
     const coldAfterMs = this.options.coldAfterMs ?? DEFAULT_COLD_AFTER_MS;
 
     try {
@@ -159,10 +159,10 @@ export class SessionMaintenanceScheduler {
         sessions = await port.list();
       } catch (err) {
         report.failures.push(
-          `list: ${err instanceof Error ? err.message : String(err)}`,
+          `list: ${err instanceof Error ? err.message : String(err)}`
         );
-        logger.warn("maintenanceScheduler:fail", {
-          stage: "list",
+        logger.warn('maintenanceScheduler:fail', {
+          stage: 'list',
           error: err instanceof Error ? err.message : String(err),
         });
       }
@@ -178,18 +178,18 @@ export class SessionMaintenanceScheduler {
           if (result.compressed) {
             report.compressed += 1;
           }
-          if (result.reason === "skipped-conflict") {
+          if (result.reason === 'skipped-conflict') {
             report.compressionSkippedBusy += 1;
-            logger.info("maintenanceScheduler:skip", {
+            logger.info('maintenanceScheduler:skip', {
               sessionId: session.sessionId,
               reason: result.reason,
             });
           }
-          if (result.reason === "compress-error" || result.error) {
+          if (result.reason === 'compress-error' || result.error) {
             report.failures.push(
-              `${session.sessionId}: ${result.error ?? result.reason ?? "compress-error"}`,
+              `${session.sessionId}: ${result.error ?? result.reason ?? 'compress-error'}`
             );
-            logger.warn("maintenanceScheduler:fail", {
+            logger.warn('maintenanceScheduler:fail', {
               sessionId: session.sessionId,
               error: result.error ?? result.reason,
             });
@@ -197,16 +197,16 @@ export class SessionMaintenanceScheduler {
         } catch (err) {
           if (err instanceof SessionAlreadyOwnedError) {
             report.compressionSkippedBusy += 1;
-            logger.info("maintenanceScheduler:skip", {
+            logger.info('maintenanceScheduler:skip', {
               sessionId: session.sessionId,
-              reason: "active-writer-lease",
+              reason: 'active-writer-lease',
             });
             continue;
           }
           report.failures.push(
-            `${session.sessionId}: ${err instanceof Error ? err.message : String(err)}`,
+            `${session.sessionId}: ${err instanceof Error ? err.message : String(err)}`
           );
-          logger.warn("maintenanceScheduler:fail", {
+          logger.warn('maintenanceScheduler:fail', {
             sessionId: session.sessionId,
             error: err instanceof Error ? err.message : String(err),
           });
@@ -214,10 +214,10 @@ export class SessionMaintenanceScheduler {
       }
     } catch (err) {
       report.failures.push(
-        `compress: ${err instanceof Error ? err.message : String(err)}`,
+        `compress: ${err instanceof Error ? err.message : String(err)}`
       );
-      logger.warn("maintenanceScheduler:fail", {
-        stage: "compress",
+      logger.warn('maintenanceScheduler:fail', {
+        stage: 'compress',
         error: err instanceof Error ? err.message : String(err),
       });
     }
@@ -236,17 +236,17 @@ export class SessionMaintenanceScheduler {
         report.recovered = recovery.recovered;
       } catch (err) {
         report.failures.push(
-          `recovery: ${err instanceof Error ? err.message : String(err)}`,
+          `recovery: ${err instanceof Error ? err.message : String(err)}`
         );
-        logger.warn("maintenanceScheduler:fail", {
-          stage: "recovery",
+        logger.warn('maintenanceScheduler:fail', {
+          stage: 'recovery',
           error: err instanceof Error ? err.message : String(err),
         });
       }
     }
 
     report.finishedAt = this.now();
-    logger.info("maintenanceScheduler:complete", {
+    logger.info('maintenanceScheduler:complete', {
       compressed: report.compressed,
       compressionSkippedBusy: report.compressionSkippedBusy,
       recoveryPending: report.recoveryPending,

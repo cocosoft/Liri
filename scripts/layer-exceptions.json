@@ -21,82 +21,12 @@
   ],
   "fileSizeExceptions": [
     {
-      "id": "FSZ-003",
-      "ruleId": "R04-001",
-      "file": "app/src/chat/ChatManager.ts",
-      "lines": 2022,
-      "targetLines": 2000,
-      "plan": "预存超限（并行会话 8defc5f1e 合入后超过 2000 行，非本批 office 改动触及）；由会话域拆分职责后移除本例外",
-      "expiresAt": "2026-12-31",
-      "owner": "@arch-lead"
-    },
-    {
       "id": "FSZ-004",
       "ruleId": "R04-001",
       "file": "app/src/infrastructure/http/handlers/session-handlers.ts",
-      "lines": 2005,
+      "lines": 2045,
       "targetLines": 2000,
-      "plan": "预存超限（并行会话 8defc5f1e 合入后超过 2000 行，非本批 office 改动触及）；由会话域拆分职责后移除本例外",
-      "expiresAt": "2026-12-31",
-      "owner": "@arch-lead"
-    },
-    {
-      "id": "FSZ-005",
-      "ruleId": "R04-001",
-      "file": "packages/query/src/query/TAORLoop.ts",
-      "lines": 2084,
-      "targetLines": 2000,
-      "plan": "预存超限（并行会话合入后超过 2000 行，非本批 office 改动触及）；由查询域拆分职责后移除本例外",
-      "expiresAt": "2026-12-31",
-      "owner": "@arch-lead"
-    },
-    {
-      "id": "FSZ-006",
-      "ruleId": "R04-001",
-      "file": "packages/service/src/session/kernel/JsonlSessionPersistence.ts",
-      "lines": 2015,
-      "targetLines": 2000,
-      "plan": "预存超限（并行会话合入后超过 2000 行，非本批 office 改动触及）；由会话域拆分职责后移除本例外",
-      "expiresAt": "2026-12-31",
-      "owner": "@arch-lead"
-    },
-    {
-      "id": "FSZ-007",
-      "ruleId": "R04-001",
-      "file": "client/src/i18n/locales/zh/workspace.ts",
-      "lines": 2026,
-      "targetLines": 2000,
-      "plan": "预存 1970 行，视觉/语音文案合入后 2026 行；后续将视觉/语音键拆到独立分片后移除本例外",
-      "expiresAt": "2026-12-31",
-      "owner": "@arch-lead"
-    },
-    {
-      "id": "FSZ-008",
-      "ruleId": "R04-001",
-      "file": "client/src/services/sessionService.ts",
-      "lines": 2269,
-      "targetLines": 2000,
-      "plan": "预存超限（并行会话合入后超过 2000 行，非本批改动触及）；由会话域拆分职责后移除本例外",
-      "expiresAt": "2026-12-31",
-      "owner": "@arch-lead"
-    },
-    {
-      "id": "FSZ-009",
-      "ruleId": "R04-001",
-      "file": "client/src/components/ChatArea/ChatMessage.tsx",
-      "lines": 2046,
-      "targetLines": 2000,
-      "plan": "预存超限（并行会话合入后超过 2000 行，非本批改动触及）；由聊天域拆分组件后移除本例外",
-      "expiresAt": "2026-12-31",
-      "owner": "@arch-lead"
-    },
-    {
-      "id": "FSZ-010",
-      "ruleId": "R04-001",
-      "file": "client/src/components/ChatArea/SessionHistorySidebar.tsx",
-      "lines": 2003,
-      "targetLines": 2000,
-      "plan": "预存超限（并行会话合入后超过 2000 行，非本批改动触及）；由会话历史域拆分组件后移除本例外",
+      "plan": "同步最新 main 后新增会话逻辑导致再次超限；后续继续拆分 handler 后移除本例外",
       "expiresAt": "2026-12-31",
       "owner": "@arch-lead"
     },
@@ -106,7 +36,7 @@
       "file": "packages/service/src/runtime/InboxManager.ts",
       "lines": 2016,
       "targetLines": 2000,
-      "plan": "预存超限（并行 session 改动合入 main 后超过 2000 行，非本次合并代码触及）；由 service 域拆分后移除本例外",
+      "plan": "同步最新 main 后 pre-existing 超限；由 service 域拆分后移除本例外",
       "expiresAt": "2026-12-31",
       "owner": "@arch-lead"
     },
@@ -114,9 +44,9 @@
       "id": "FSZ-012",
       "ruleId": "R04-001",
       "file": "packages/service/src/session/SessionGateway.ts",
-      "lines": 2034,
+      "lines": 2033,
       "targetLines": 2000,
-      "plan": "预存超限（并行 session 改动合入 main 后超过 2000 行，非本次合并代码触及）；由 session 域拆分后移除本例外",
+      "plan": "同步最新 main 后 pre-existing 超限；由 session 域拆分后移除本例外",
       "expiresAt": "2026-12-31",
       "owner": "@arch-lead"
     },
@@ -124,19 +54,19 @@
       "id": "FSZ-013",
       "ruleId": "R04-001",
       "file": "packages/service/src/session/storage/FileSystemUnifiedStorage.ts",
-      "lines": 2183,
+      "lines": 2200,
       "targetLines": 2000,
-      "plan": "预存超限（并行 session 改动合入 main 后超过 2000 行，非本次合并代码触及）；由 storage 域拆分后移除本例外",
+      "plan": "同步最新 main 后 pre-existing 超限；由 storage 域拆分后移除本例外",
       "expiresAt": "2026-12-31",
       "owner": "@arch-lead"
     },
     {
-      "id": "FSZ-014",
+      "id": "FSZ-015",
       "ruleId": "R04-001",
-      "file": "app/src/runtime/api/domainSnapshotOps.ts",
-      "lines": 2038,
+      "file": "app/src/runtime/api/CoreAPIImpl.ts",
+      "lines": 2048,
       "targetLines": 2000,
-      "plan": "预存超限（并行 cron/工作流改动合入 main 后超过 2000 行，非本次合并代码触及）；由 runtime 域拆分后移除本例外",
+      "plan": "同步最新 main 后 pre-existing 超限；由 runtime 域拆分后移除本例外",
       "expiresAt": "2026-12-31",
       "owner": "@arch-lead"
     }

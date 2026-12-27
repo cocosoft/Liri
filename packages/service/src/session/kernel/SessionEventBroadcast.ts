@@ -3,10 +3,10 @@
  *
  * 只广播已成功落盘的事件；未注入广播实现时 eventBroadcast no-op，不影响写入主路径。
  */
-import { broadcastEvent } from "@openliri/infra/utils/eventBroadcast";
-import type { LiriEvent } from "../types/events";
+import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
+import type { LiriEvent } from '../types/events';
 
-export const SESSION_EVENT_SSE_NAME = "session:event";
+export const SESSION_EVENT_SSE_NAME = 'session:event';
 
 export function broadcastSessionEvent(event: LiriEvent): void {
   broadcastEvent(SESSION_EVENT_SSE_NAME, {

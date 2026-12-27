@@ -167,9 +167,7 @@ export async function authorizeToolCall(
   }
 
   const reason =
-    result.reason ||
-    result.decision?.reason ||
-    'Tool execution not allowed';
+    result.reason || result.decision?.reason || 'Tool execution not allowed';
 
   if (result.decision?.behavior === 'ask') {
     return {

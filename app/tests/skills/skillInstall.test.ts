@@ -50,6 +50,20 @@ import {
   SkillListTool,
   SkillTool,
 } from '@openliri/tool-agent';
+import { setCoreApiAppDeps } from '../../src/runtime/api/CoreAPIImpl';
+import {
+  createSkillsHelperOpsFacade,
+  createSkillsOpsFacade,
+} from '../../src/entrypoints/coreApiAppDepsFacades';
+import { minimalCoreApiAppDeps } from '../helpers/coreApiAppDeps';
+
+// 2026-12-27（P1-2 切片 15）：技能端口/辅助能力经组合根门面注入 ⇒ 装配最小依赖
+setCoreApiAppDeps(
+  minimalCoreApiAppDeps({
+    skillsOps: createSkillsOpsFacade(),
+    skillsHelpers: createSkillsHelperOpsFacade(),
+  })
+);
 
 function skillMd(
   name: string,

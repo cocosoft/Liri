@@ -42,6 +42,7 @@ import { readBody, json } from './handler-utils';
 import type { VfsConfig, VfsMountConfigEntry } from '@openliri/infra/config';
 // 2026-11-24（R00-003 下沉）：生效计划推导在 infra（service 层可静态引用）
 import { buildMountPlan } from '@openliri/infra/config/vfsMountPlan';
+import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 
 const logger = getLogger('http:vfsMounts');
 
@@ -167,12 +168,8 @@ export async function handleGetVfsMounts(
 ): Promise<void> {
   try {
     const { configManager } = await import('@openliri/infra/config');
-    // 直连注册表叶子：本处只需注册表单例，**不**需要连带求值驱动图
-    // （`McpResourcesDriver` → `MCPConnectionManager` → …）⇒ 叶入口更轻，取同一单例。
-    // （`@modules/vfs` 桶的冷启动循环依赖 TDZ 已于 2026-10-08 修复，见
-    //  `dev_docs/error_repairs/预存错误与待处理问题.md`「VFS 桶循环依赖 TDZ」。）
-    const { vfsMountRegistry } =
-      await import('@modules/vfs/VfsMountRegistry.js');
+    // 2026-12-27（P1-2）：经组合根注入的门面取挂载注册表，移除 service → app 动态导入
+    const vfsMountRegistry = await getCoreAPI().getVfsMountRegistry();
 
     // 复用 buildMountPlan 推导"生效计划"（禁止复制其推导逻辑）
     // 2026-11-24（R00-003 下沉）：纯推导已移到 infra ⇒ 顶部静态引用（原动态导入 entrypoints）

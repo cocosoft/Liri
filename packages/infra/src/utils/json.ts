@@ -151,10 +151,7 @@ function escapeInvalidBackslashes(raw: string): string {
       out += ch;
       continue;
     }
-    if (
-      next === 'u' &&
-      UNICODE_ESCAPE_BODY.test(raw.slice(i + 2, i + 6))
-    ) {
+    if (next === 'u' && UNICODE_ESCAPE_BODY.test(raw.slice(i + 2, i + 6))) {
       out += ch;
       continue;
     }

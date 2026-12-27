@@ -103,7 +103,9 @@ export interface SessionTitleAttribution {
 }
 
 /** 2026-12-25：从会话首条 user/assistant 消息与 metadata 提取标题归因（未知不造值） */
-export function collectSessionTitleAttribution(session: unknown): SessionTitleAttribution {
+export function collectSessionTitleAttribution(
+  session: unknown
+): SessionTitleAttribution {
   if (!session || typeof session !== 'object') return {};
   const record = session as {
     metadata?: Record<string, unknown>;
@@ -528,7 +530,10 @@ export class SessionTitling {
     let currentRevision: number | undefined = memorySessionForRevision
       ? readMetadataRevision(memorySessionForRevision.metadata)
       : undefined;
-    if (meta.expectedMetadataRevision !== undefined && currentRevision === undefined) {
+    if (
+      meta.expectedMetadataRevision !== undefined &&
+      currentRevision === undefined
+    ) {
       const gateway = this.deps.getChatManager().getSessionGateway();
       const stored = gateway ? await gateway.getSession(sessionId) : null;
       currentRevision = readMetadataRevision(stored?.metadata);
@@ -698,7 +703,10 @@ export class SessionTitling {
               meta.autoResumeLastAttemptAt;
           if (meta.autoResumeSettled !== undefined)
             storedSession.metadata.autoResumeSettled = meta.autoResumeSettled;
-          if (meta.expectedMetadataRevision !== undefined && nextRevision === undefined) {
+          if (
+            meta.expectedMetadataRevision !== undefined &&
+            nextRevision === undefined
+          ) {
             assertMetadataRevision(
               meta.expectedMetadataRevision,
               readMetadataRevision(storedSession.metadata),

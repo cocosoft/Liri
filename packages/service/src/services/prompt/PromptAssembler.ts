@@ -12,10 +12,7 @@ import {
 // （service→service 合法；⚠️ 4 个能力在 app 侧是**同步**的 ⇒ 端口方法亦同步，
 // 在**异步入口**取一次句柄后**显式下传**给同步 helper —— 方案 A）。
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import type {
-  AiOpsPort,
-  SystemPromptContextDto,
-} from '../../ports/aiOpsPorts';
+import type { AiOpsPort, SystemPromptContextDto } from '../../ports/aiOpsPorts';
 import { configManager } from '@openliri/infra/config';
 import { providerPromptRegistry } from './ProviderPromptPlugin';
 import { getLogger } from '@openliri/infra/monitoring';

@@ -7,16 +7,16 @@
  */
 
 export type WorkflowRunStatusSummary =
-  | "completed"
-  | "cancelled"
-  | "error"
-  | "running";
+  | 'completed'
+  | 'cancelled'
+  | 'error'
+  | 'running';
 
 export type WorkflowRunStepOutcomeSummary =
-  | "completed"
-  | "failed"
-  | "cancelled"
-  | "skipped";
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'skipped';
 
 export interface WorkflowRunStepSummary {
   stepId: string;
@@ -58,28 +58,28 @@ export interface WorkflowRunEventLike {
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null
+  return typeof value === 'object' && value !== null
     ? (value as Record<string, unknown>)
     : undefined;
 }
 
 function asString(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
 function asStepOutcome(
-  value: unknown,
+  value: unknown
 ): WorkflowRunStepOutcomeSummary | undefined {
-  return value === "completed" ||
-    value === "failed" ||
-    value === "cancelled" ||
-    value === "skipped"
+  return value === 'completed' ||
+    value === 'failed' ||
+    value === 'cancelled' ||
+    value === 'skipped'
     ? value
     : undefined;
 }
 
 function parseRootCauseCandidates(
-  value: unknown,
+  value: unknown
 ): WorkflowRunRootCauseCandidate[] {
   if (!Array.isArray(value)) return [];
   const candidates: WorkflowRunRootCauseCandidate[] = [];
@@ -88,14 +88,14 @@ function parseRootCauseCandidates(
     if (!record) continue;
     const nodeId = asString(record.nodeId);
     const refs = Array.isArray(record.pathEvidenceRefs)
-      ? record.pathEvidenceRefs.filter((ref): ref is string =>
-          typeof ref === "string",
+      ? record.pathEvidenceRefs.filter(
+          (ref): ref is string => typeof ref === 'string'
         )
       : [];
     if (
       !nodeId ||
-      typeof record.score !== "number" ||
-      typeof record.distance !== "number" ||
+      typeof record.score !== 'number' ||
+      typeof record.distance !== 'number' ||
       refs.length === 0
     ) {
       continue;
@@ -118,7 +118,7 @@ interface PendingStep {
 /** 从一组会话事件派生 run 摘要（消费 run/step 四类事件） */
 export function deriveWorkflowRuns(
   sessionId: string,
-  events: readonly WorkflowRunEventLike[],
+  events: readonly WorkflowRunEventLike[]
 ): WorkflowRunSummary[] {
   const runs = new Map<string, WorkflowRunSummary>();
   const pendingSteps = new Map<string, Map<string, PendingStep>>();
@@ -127,24 +127,24 @@ export function deriveWorkflowRuns(
     if (!data) continue;
     const runId = asString(data.runId);
     if (!runId) continue;
-    if (event.type === "assistant/workflow_run_start") {
+    if (event.type === 'assistant/workflow_run_start') {
       const workflow = asString(data.workflow);
       if (!workflow) continue;
       const startedAt =
-        typeof data.startedAt === "number" ? data.startedAt : undefined;
+        typeof data.startedAt === 'number' ? data.startedAt : undefined;
       if (startedAt === undefined) continue;
       runs.set(runId, {
         runId,
         sessionId,
         workflow,
-        providerId: asString(data.providerId) ?? "",
+        providerId: asString(data.providerId) ?? '',
         startedAt,
-        stopReason: "running",
+        stopReason: 'running',
         completedSteps: 0,
         steps: [],
       });
       pendingSteps.set(runId, new Map());
-    } else if (event.type === "assistant/workflow_step_start") {
+    } else if (event.type === 'assistant/workflow_step_start') {
       const run = runs.get(runId);
       if (!run) continue;
       const stepId = asString(data.stepId);
@@ -154,7 +154,7 @@ export function deriveWorkflowRuns(
         tool,
         description: asString(data.description),
       });
-    } else if (event.type === "assistant/workflow_step_end") {
+    } else if (event.type === 'assistant/workflow_step_end') {
       const run = runs.get(runId);
       if (!run) continue;
       const stepId = asString(data.stepId);
@@ -170,31 +170,31 @@ export function deriveWorkflowRuns(
         tool: asString(data.tool) ?? pending.tool,
         ...(description ? { description } : {}),
         outcome,
-        ...(typeof data.durationMs === "number"
+        ...(typeof data.durationMs === 'number'
           ? { durationMs: data.durationMs }
           : {}),
-        ...(typeof data.attempts === "number" && data.attempts > 0
+        ...(typeof data.attempts === 'number' && data.attempts > 0
           ? { attempts: data.attempts }
           : {}),
         ...(data.synthesized === true ? { synthesized: true } : {}),
         ...(error ? { error } : {}),
       });
-    } else if (event.type === "assistant/workflow_run_end") {
+    } else if (event.type === 'assistant/workflow_run_end') {
       const prev = runs.get(runId);
       if (!prev) continue;
       const stopReason =
-        data.stopReason === "completed" ||
-        data.stopReason === "cancelled" ||
-        data.stopReason === "error"
+        data.stopReason === 'completed' ||
+        data.stopReason === 'cancelled' ||
+        data.stopReason === 'error'
           ? data.stopReason
           : undefined;
       if (!stopReason) continue;
       prev.stopReason = stopReason;
-      if (typeof data.durationMs === "number") {
+      if (typeof data.durationMs === 'number') {
         prev.durationMs = data.durationMs;
       }
       prev.completedSteps = Array.isArray(data.completedSteps)
-        ? data.completedSteps.filter((s) => typeof s === "string").length
+        ? data.completedSteps.filter((s) => typeof s === 'string').length
         : 0;
       const failedStep = asString(data.failedStep);
       if (failedStep) prev.failedStep = failedStep;

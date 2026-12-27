@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "note": "R00-003 动态跨层引用棘轮基线：key=srcModule -> tgtModule，count=存量上限；只降不升，新增/增长/过期按 error 阻断。",
+  "generatedAt": "2026-12-27T14:21:09.981Z",
+  "reason": "P1-2 切片17 (#1327)：runtime→ai 清零（AI 运维端口/语义存储/LLM AI 依赖迁至入口层），动态跨层 2→0 处 / 1→0 组",
+  "expiresAt": "2027-03-31",
+  "total": 0,
+  "combos": {}
+}

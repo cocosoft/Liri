@@ -11,12 +11,12 @@
  *   6. ended 任务数（`state='completed'`，信息项不计入 issues）；
  *   7. 投递队列积压（pending 超过阈值）、重试耗尽（failed 或 attempts>=max_attempts）、
  *      陈旧 processing 占位（`updated_at` 早于 stale 阈值，待投递预留孤儿）；
- *   8. 时区/时间异常（cron 规则缺/非法 IANA 时区、`next_run_at` 非法、schedule JSON 损坏）。
+ *   8. 时区/时间异常（cron/rrule 缺/非法 IANA 时区、与应用时区漂移、`next_run_at` 非法、schedule JSON 损坏）。
  *
  * 用法（仓库根）：
  *   bun run scripts/diag-cron.ts [--db <path>] [--stale-min 5] [--replay-ttl-min 10]
  *                               [--queue-backlog-threshold 100]
- *                               [--limit 100] [--fail-on-issues]
+ *                               [--limit 100] [--app-timezone <IANA>] [--fail-on-issues]
  *
  * 退出码：扫描成功 = 0（发现异常也返回 0，除非显式 `--fail-on-issues` ⇒ 2）；
  *         DB 不存在 = 0（JSON 标 `ok:false`，便于干净环境夜间巡检不误红）；扫描异常 = 1。
@@ -30,6 +30,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
 import { resolveDataDir } from '../packages/infra/src/environment';
+import { getApplicationTimezone } from '../packages/tasks/src/tasks/cron/CronService';
 
 /** 与 `CRON_RUNNING_JOB_STALE_MS` 同口径（5min） */
 const DEFAULT_STALE_MIN = 5;
@@ -46,6 +47,7 @@ interface Options {
   backlogThreshold: number;
   limit: number;
   failOnIssues: boolean;
+  appTimezone: string;
 }
 
 function parseArgs(argv: string[]): Options {
@@ -61,6 +63,12 @@ function parseArgs(argv: string[]): Options {
     return Number.isFinite(value) && value >= 0 ? value : fallback;
   };
 
+  const readApplicationTimezone = (): string => {
+    const raw = readValue('--app-timezone')?.trim();
+    if (raw && isValidIanaTimeZone(raw)) return raw;
+    return getApplicationTimezone();
+  };
+
   return {
     dbPath: readValue('--db') ?? join(resolveDataDir(), 'app.db'),
     staleMin: readNumber('--stale-min', DEFAULT_STALE_MIN),
@@ -70,6 +78,7 @@ function parseArgs(argv: string[]): Options {
     ),
     limit: Math.max(1, Math.floor(readNumber('--limit', DEFAULT_LIMIT))),
     failOnIssues: argv.includes('--fail-on-issues'),
+    appTimezone: readApplicationTimezone(),
   };
 }
 
@@ -116,6 +125,7 @@ function main(): void {
       replayTtlMin: options.replayTtlMin,
       backlogThreshold: options.backlogThreshold,
       limit: options.limit,
+      appTimezone: options.appTimezone,
     },
   };
 
@@ -342,10 +352,14 @@ function main(): void {
             issues.push('invalid_schedule_json');
           }
           if (schedule) {
-            if (schedule.kind === 'cron' && !tz) {
-              issues.push('missing_timezone');
-            } else if (tz && !isValidIanaTimeZone(tz)) {
+            const ruleKind =
+              schedule.kind === 'cron' || schedule.kind === 'rrule';
+            if (tz && !isValidIanaTimeZone(tz)) {
               issues.push('invalid_timezone');
+            } else if (ruleKind && !tz) {
+              issues.push('missing_timezone');
+            } else if (ruleKind && tz !== options.appTimezone) {
+              issues.push('timezone_mismatch');
             }
           }
           const nextRunAt = row.next_run_at;
@@ -362,6 +376,7 @@ function main(): void {
               name: row.name,
               state: row.state,
               timezone: tz,
+              expectedTimezone: options.appTimezone,
               nextRunAt,
               issues,
             });

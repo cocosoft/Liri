@@ -20,6 +20,22 @@ import type http from 'http';
 import type { HandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
 import { readRequestBody } from '../../src/infrastructure/http/handlers/handler-utils';
 import { dispatchWorkspaceRoutes } from '../../src/infrastructure/http/handlers/routes/workspace-routes';
+import { setCoreApiAppDeps } from '../../src/runtime/api/CoreAPIImpl';
+import {
+  createBridgePortFacade,
+  createWorkspaceOpsFacade,
+  createWorkspaceStorageOpsFacade,
+} from '../../src/entrypoints/coreApiAppDepsFacades';
+import { minimalCoreApiAppDeps } from '../helpers/coreApiAppDeps';
+
+// 2026-12-27（P1-2 切片 9）：workspace 路由经组合根门面取 workspace 端口 ⇒ 装配最小依赖
+setCoreApiAppDeps(
+  minimalCoreApiAppDeps({
+    workspaceOps: createWorkspaceOpsFacade(),
+    workspaceStorageOps: createWorkspaceStorageOpsFacade(),
+    bridgePort: createBridgePortFacade(),
+  })
+);
 
 const WORKSPACE_ID = 'ws_verify_01';
 const WORKSPACE_NAME = 'verify-ws';

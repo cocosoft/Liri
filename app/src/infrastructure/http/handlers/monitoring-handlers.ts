@@ -39,6 +39,7 @@ import {
 } from '@openliri/infra/monitoring';
 import { getMonitoringService } from '@openliri/infra/monitoring';
 import { resolveLogsDir } from '@openliri/infra/environment';
+import { formatApplicationDateKey } from '@openliri/infra/config';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope';
 import {
   filterLogEntries,
@@ -628,8 +629,7 @@ export async function handleMonitorRunLogs(
     const host = req.headers.host || '127.0.0.1';
     const urlObj = new URL(req.url!, `http://${host}`);
     const date =
-      urlObj.searchParams.get('date')?.trim() ||
-      new Date().toISOString().slice(0, 10);
+      urlObj.searchParams.get('date')?.trim() || formatApplicationDateKey();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       sendApiError(res, {
         status: 400,
@@ -778,16 +778,19 @@ export async function handleExportLogs(
       filters: parsedQuery.query.filters,
     };
 
-    getLogger('audit:logs-export').info('logs export completed', {
-      format,
-      filters: parsedQuery.query.filters,
-      count: exportEntries.length,
-      offset: parsedQuery.query.offset,
-      raw: rawExport,
-      sha256,
-      requester: principal.userId,
-      tenantId: principal.tenantId,
-    });
+    getLogger('audit:logs-export').info(
+      rawExport ? 'logs export completed (raw)' : 'logs export completed',
+      {
+        format,
+        filters: parsedQuery.query.filters,
+        count: exportEntries.length,
+        offset: parsedQuery.query.offset,
+        raw: rawExport,
+        sha256,
+        requester: principal.userId,
+        tenantId: principal.tenantId,
+      }
+    );
 
     const timestamp = exportTime.replace(/[:.]/g, '-');
     const filename = `logs-${timestamp}`;
@@ -1264,18 +1267,9 @@ export async function handleResourceGovernorSnapshot(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { getResourceGovernor } = await import('@modules/resourceGovernor');
-    const governor = getResourceGovernor();
+    const snapshot = await getCoreAPI().getResourceGovernorSnapshot();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(
-      JSON.stringify({
-        enabled: governor.enabled,
-        limit: governor.limit,
-        inflightCount: governor.count(),
-        observedPeakInflight: governor.observedPeakInflight,
-        observedLimitHits: governor.observedLimitHits,
-      })
-    );
+    res.end(JSON.stringify(snapshot));
   } catch (error) {
     await handleError(error, {
       module: 'infra:handler:monitoring',

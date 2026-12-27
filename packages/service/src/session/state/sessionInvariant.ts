@@ -153,12 +153,10 @@ export function validateSessionEvent(
   event: LiriEvent
 ): SessionInvariantViolation | null {
   if (event.seq <= state.lastSeq) {
-    return violation(
-      'SEQ_NOT_MONOTONIC',
-      state,
-      event,
-      { lastSeq: state.lastSeq, seq: event.seq }
-    );
+    return violation('SEQ_NOT_MONOTONIC', state, event, {
+      lastSeq: state.lastSeq,
+      seq: event.seq,
+    });
   }
 
   const data = recordOf(event.data);
@@ -217,7 +215,11 @@ export function validateSessionEvent(
         'ILLEGAL_TRANSITION',
         state,
         event,
-        { reason: 'turn/end turn mismatch', openTurnId: state.openTurnId, turn },
+        {
+          reason: 'turn/end turn mismatch',
+          openTurnId: state.openTurnId,
+          turn,
+        },
         turn
       );
     }
@@ -243,10 +245,7 @@ export function validateSessionEvent(
           turn
         );
       }
-      if (
-        state.suspendedTurnId !== null &&
-        state.suspendedTurnId !== turn
-      ) {
+      if (state.suspendedTurnId !== null && state.suspendedTurnId !== turn) {
         return violation(
           'SUSPENSION_TURN_MISMATCH',
           state,
@@ -466,8 +465,7 @@ export function replaySessionEvents(
   events: ReadonlyArray<LiriEvent>,
   sessionIdFallback?: string
 ): ReplayResult {
-  const sessionId =
-    events[0]?.sessionId ?? sessionIdFallback ?? 'unknown';
+  const sessionId = events[0]?.sessionId ?? sessionIdFallback ?? 'unknown';
   let state = createInitialSessionReplayState(sessionId);
   const violations: SessionInvariantViolation[] = [];
 

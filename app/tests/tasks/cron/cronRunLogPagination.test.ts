@@ -68,4 +68,42 @@ describe('CronRunLog.queryPage jobIds 过滤', () => {
       await runLog.close();
     }
   });
+
+  it('jobId 与 jobIds 同时传入时取交集，防止跨归属读取', async () => {
+    const runLog = new CronRunLog(join(dir, 'runs-intersection.db'));
+    await runLog.init();
+    try {
+      await runLog.appendEntry(entry('a1', 'job-a', 1000));
+      await runLog.appendEntry(entry('b1', 'job-b', 2000));
+
+      const own = await runLog.queryPage({
+        jobId: 'job-a',
+        jobIds: ['job-a'],
+        limit: 10,
+      });
+      expect(own.total).toBe(1);
+      expect(own.entries.map((e) => e.id)).toEqual(['a1']);
+      expect(own.hasMore).toBe(false);
+
+      const foreign = await runLog.queryPage({
+        jobId: 'job-b',
+        jobIds: ['job-a'],
+        limit: 10,
+      });
+      expect(foreign.total).toBe(0);
+      expect(foreign.entries).toEqual([]);
+      expect(foreign.hasMore).toBe(false);
+
+      const noOwned = await runLog.queryPage({
+        jobId: 'job-a',
+        jobIds: [],
+        limit: 10,
+      });
+      expect(noOwned.total).toBe(0);
+      expect(noOwned.entries).toEqual([]);
+      expect(noOwned.hasMore).toBe(false);
+    } finally {
+      await runLog.close();
+    }
+  });
 });

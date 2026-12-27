@@ -69,10 +69,15 @@ describe('fast mode：接线点（源码断言）', () => {
       join(SRC, 'runtime', 'api', 'llmChatOps.ts'),
       'utf-8'
     );
+    const aiSrc = readFileSync(
+      join(SRC, 'entrypoints', 'llmChatAiOpsImpl.ts'),
+      'utf-8'
+    );
     expect(src).toContain('resolveFastModeState');
     expect(src).toContain('globalConfig.fastMode');
-    expect(src).toContain("resolve('quick')");
+    expect(src).toContain('resolveQuickModel()');
     expect(src).toContain("tier: 'fast-mode'");
+    expect(aiSrc).toContain("resolve('quick')");
   });
 
   it('用户显式选模型时优先，不被快速模式覆盖', () => {

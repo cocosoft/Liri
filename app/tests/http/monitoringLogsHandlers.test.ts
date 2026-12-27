@@ -19,6 +19,7 @@ import {
   clearLogMemory,
 } from '@openliri/infra/monitoring/logs/LogMemory';
 import { productEnvKey } from '@openliri/kernel';
+import { formatApplicationDateKey } from '@openliri/infra/config';
 import { runWithPrincipal } from '@openliri/kernel/identity/requestScope';
 import { requiresAdminApi } from '../../src/infrastructure/http/adminWriteRoutes';
 import {
@@ -623,6 +624,37 @@ describe('monitoring logs handlers（Phase 0 查询/导出/隔离）', () => {
     expect(body.entries[0].sessionId).toBe('sess-1');
     expect(body.entries[0].prompt).not.toContain('run-secret-123');
     expect(captured.body).not.toContain('run-secret-123');
+  });
+
+  it('T2-5：run-logs 未传 date 时默认读取应用时区当天文件', async () => {
+    const runLogsDir = join(tempDir, 'run-logs');
+    mkdirSync(runLogsDir, { recursive: true });
+    const today = formatApplicationDateKey();
+    writeFileSync(
+      join(runLogsDir, `${today}.jsonl`),
+      JSON.stringify({
+        runId: 'run-default-date',
+        sessionId: 'sess-default',
+        startedAt: new Date().toISOString(),
+        reason: 'completed',
+      })
+    );
+
+    const { res, captured } = makeRes();
+    await handleMonitorRunLogs(
+      ctx,
+      makeReq('/v1/monitor/run-logs?limit=10'),
+      res
+    );
+    expect(captured.status).toBe(200);
+    const body = JSON.parse(captured.body) as {
+      date: string;
+      total: number;
+      entries: Array<{ runId?: string }>;
+    };
+    expect(body.date).toBe(today);
+    expect(body.total).toBe(1);
+    expect(body.entries[0].runId).toBe('run-default-date');
   });
 
   it('T1-1：SSE 实时日志流按筛选推送，连接关闭后解绑', async () => {

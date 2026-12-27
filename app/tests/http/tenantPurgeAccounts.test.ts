@@ -18,7 +18,7 @@ import { join } from 'path';
 
 import { setUserDataDirOverride } from '@openliri/infra/environment';
 import { AuthUserStore } from '../../src/infrastructure/http/auth/AuthUserStore.js';
-import type { TenantPurgeReport } from '../../src/runtime/tenantPurge.js';
+import type { TenantPurgeReport } from '../../src/entrypoints/tenantPurge.js';
 import { handleDeleteTenant } from '../../src/infrastructure/http/handlers/tenant-handlers.js';
 import {
   __setAuthUserStoreForTest,

@@ -38,8 +38,9 @@ import {
 
 const logger = createLogger("SessionHistorySidebar");
 import SessionContextMenu from "./SessionContextMenu";
-import { formatSessionReferenceMention } from "../../utils/sessionReference";
+import { triggerBlobDownload } from "../../utils/exportMessage";
 import { isInsidePanel } from "./sidebarPanelHitTest";
+import { createSessionSidebarMenuActions } from "./sessionSidebarMenuActions";
 import { isSessionVisibleInFilter } from "../../utils/sessionVisibility";
 import SessionListItem from "./SessionListItem";
 import TemporarySessionToggle from "./TemporarySessionToggle";
@@ -58,13 +59,6 @@ import {
   TIME_GROUP_LABEL_KEYS,
   sourceLabelOf,
 } from "./sessionHistorySidebarModel";
-
-// P2-6（2026-09-27 审计）：本文件的 `sanitizeFilename` / `triggerBlobDownload` 与
-// `utils/exportMessage.ts` 重复实现 ⇒ 收敛为唯一来源（改一处即全域生效）。
-import {
-  sanitizeFilename,
-  triggerBlobDownload,
-} from "../../utils/exportMessage";
 
 /**
  * 会话历史侧栏组件
@@ -273,116 +267,20 @@ function SessionHistorySidebar({
     return () => document.removeEventListener("click", handleClickOutside);
   }, [contextMenu]);
 
-  // 右键菜单操作
-  const handleRenameFromMenu = (sessionId: string) => {
-    const session = sessions.find((s) => s.id === sessionId);
-    if (session) {
-      setEditTitle(session.title);
-      setEditingId(sessionId);
-    }
-    setContextMenu(null);
-  };
-
-  const handleCopyIdFromMenu = (sessionId: string) => {
-    navigator.clipboard.writeText(sessionId);
-    setContextMenu(null);
-  };
-
-  /** 2026-12-25：服务端脱敏转录 Markdown 下载 */
-  const handleExportTranscriptMarkdown = async (sessionId: string) => {
-    try {
-      const session = sessions.find((s) => s.id === sessionId);
-      const title = sanitizeFilename(session?.title || "session");
-      const blob = await sessionService.exportTranscriptMarkdown(sessionId, {
-        redact: true,
-      });
-      triggerBlobDownload(blob, `${title}.transcript.md`);
-    } catch (e) {
-      handleClientError(e, {
-        module: "ui:session-sidebar",
-        action: "exportTranscriptMarkdown",
-      });
-    } finally {
-      setContextMenu(null);
-    }
-  };
-
-  /** 2026-12-25：复制 canonical 会话引用 mention（可粘贴到输入框/其他会话） */
-  const handleCopyReferenceFromMenu = async (sessionId: string) => {
-    try {
-      const session = sessions.find((s) => s.id === sessionId);
-      const mention = formatSessionReferenceMention({
-        sessionId,
-        label: session?.title || sessionId,
-      });
-      await navigator.clipboard.writeText(mention);
-    } catch (e) {
-      handleClientError(e, {
-        module: "ui:session-sidebar",
-        action: "copySessionReference",
-      });
-    } finally {
-      setContextMenu(null);
-    }
-  };
-
-  const handleExportSession = async (
-    sessionId: string,
-    format: "json" | "md",
-  ) => {
-    try {
-      const session = sessions.find((s) => s.id === sessionId);
-      if (!session) return;
-      // P3: 仅导出会话元数据（非完整消息）。完整对话导出请使用 SessionHeader 的导出功能。
-      const exportedTitle = sanitizeFilename(session.title || "session");
-      if (format === "md") {
-        const md = `# ${session.title || "session"}\n\n- ID: ${session.id}\n- ${t("chat.exportMetaCreatedAt", { time: session.createdAt })}\n- ${t("chat.exportMetaUpdatedAt", { time: session.updatedAt })}\n- ${t("chat.exportMetaMessageCountPlain", { count: session.messageCount ?? "N/A" })}\n`;
-        triggerBlobDownload(
-          new Blob([md], { type: "text/markdown" }),
-          `${exportedTitle}.md`,
-        );
-      } else {
-        const data = JSON.stringify(session, null, 2);
-        triggerBlobDownload(
-          new Blob([data], { type: "application/json" }),
-          `${exportedTitle}.json`,
-        );
-      }
-    } catch (e) {
-      // P2-6（2026-09-27）：原实现只有 try/finally、**无 catch** ⇒ 导出失败静默无感（违背 §1.9）
-      handleClientError(e, {
-        module: "ui:session-sidebar",
-        action: "exportSessionMeta",
-      });
-    } finally {
-      setContextMenu(null);
-    }
-  };
-
-  /** 2026-12-25：服务端脱敏转录导出（默认脱敏，排除 system/thinking） */
-  const handleExportTranscript = async (sessionId: string) => {
-    try {
-      const session = sessions.find((s) => s.id === sessionId);
-      const title = sanitizeFilename(session?.title || "session");
-      const transcript = await sessionService.exportTranscriptJson(sessionId, {
-        redact: true,
-      });
-      triggerBlobDownload(
-        new Blob([JSON.stringify(transcript, null, 2)], {
-          type: "application/json;charset=utf-8",
-        }),
-        `${title}.transcript.json`,
-      );
-    } catch (e) {
-      handleClientError(e, {
-        module: "ui:session-sidebar",
-        action: "exportTranscript",
-      });
-    } finally {
-      setContextMenu(null);
-    }
-  };
-
+  const {
+    handleRenameFromMenu,
+    handleCopyIdFromMenu,
+    handleExportTranscriptMarkdown,
+    handleCopyReferenceFromMenu,
+    handleExportSession,
+    handleExportTranscript,
+  } = createSessionSidebarMenuActions({
+    sessions,
+    t,
+    setContextMenu,
+    setEditingId,
+    setEditTitle,
+  });
   // M1-T1.3：togglePin 已持久化（PATCH metadata.pinned），失败需向用户报告
   const handlePinSession = async (sessionId: string) => {
     setContextMenu(null);

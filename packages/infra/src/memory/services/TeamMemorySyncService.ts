@@ -16,9 +16,7 @@ import {
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { configManager } from '@openliri/infra/config';
 import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
-import {
-  TeamMemorySyncStateStore,
-} from './TeamMemorySyncStateStore';
+import { TeamMemorySyncStateStore } from './TeamMemorySyncStateStore';
 import {
   appendTeamSyncHistory,
   pruneNetworkConflictCandidates,
@@ -157,9 +155,7 @@ function normalizeMemoryContent(raw: string): string {
 
 /** 正文摘要（与服务端 `contentHash` 同口径） */
 function hashMemoryContent(raw: string): string {
-  return createHash('sha256')
-    .update(normalizeMemoryContent(raw))
-    .digest('hex');
+  return createHash('sha256').update(normalizeMemoryContent(raw)).digest('hex');
 }
 
 /**
@@ -177,7 +173,7 @@ function isSafeMemorySyncId(id: string): boolean {
  * 推送冲突（Phase 2N-2）：服务端 412/409 ⇒ **只记候选、不覆盖任一侧**。
  * 由 `sync()` 捕获后写入 `conflicts.json`（与共享目录版审阅入口同文件）。
  */
-export class TeamMemorySyncConflictError extends Error {
+export class TeamMemorySyncConflictError extends AppError {
   constructor(
     readonly memoryId: string,
     readonly localContent: string,
@@ -185,7 +181,12 @@ export class TeamMemorySyncConflictError extends Error {
     readonly remoteContent: string | null,
     readonly remoteHash: string | null
   ) {
-    super(`CONFLICT: ${memoryId}`);
+    super(
+      `CONFLICT: ${memoryId}`,
+      ErrorCategory.DATA,
+      ErrorSeverity.MEDIUM,
+      'TEAM_SYNC_CONFLICT'
+    );
     this.name = 'TeamMemorySyncConflictError';
   }
 }
@@ -1282,10 +1283,7 @@ export class TeamMemorySyncService {
   /**
    * 上传记忆
    */
-  private async uploadMemory(
-    memoryId: string,
-    content: string
-  ): Promise<void> {
+  private async uploadMemory(memoryId: string, content: string): Promise<void> {
     if (!this.config.serverUrl) {
       throw new AppError(
         'Server URL not configured',
@@ -1370,9 +1368,7 @@ export class TeamMemorySyncService {
   }
 
   /** 读取 412/409 响应里的远端当前记录（缺失/不可解析 ⇒ null） */
-  private async readRemoteCurrent(
-    response: Response
-  ): Promise<{
+  private async readRemoteCurrent(response: Response): Promise<{
     content?: string;
     contentHash?: string;
     etag?: string;
@@ -1455,7 +1451,8 @@ export class TeamMemorySyncService {
     }
     await this.writeLocalMemory(memoryId, body);
 
-    const newEtag = response.headers.get('ETag') || data.etag || data.metadata?.etag;
+    const newEtag =
+      response.headers.get('ETag') || data.etag || data.metadata?.etag;
     if (newEtag) {
       this.etagCache.set(memoryId, newEtag);
       this.observedEtags.set(memoryId, newEtag);
@@ -1902,7 +1899,8 @@ export function resolveTeamMemorySyncConfig(): Partial<TeamMemorySyncConfig> {
   return {
     serverUrl:
       configManager.getValue<string>('memory.teamSync.serverUrl', '') ?? '',
-    teamId: typeof teamId === 'string' && teamId.trim() ? teamId.trim() : 'default',
+    teamId:
+      typeof teamId === 'string' && teamId.trim() ? teamId.trim() : 'default',
     syncInterval:
       (typeof intervalSec === 'number' && intervalSec > 0 ? intervalSec : 300) *
       1000,

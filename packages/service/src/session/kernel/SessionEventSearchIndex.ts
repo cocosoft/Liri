@@ -4,13 +4,13 @@
  * 仅索引派生消息面正文（与 `searchProjectedMessages` 同一数据源）；查询按词项 AND
  * 匹配，命中分数为各词项出现次数之和，排序稳定：score desc → timestamp asc → id asc。
  */
-import type { LiriEvent } from "../types/events";
+import type { LiriEvent } from '../types/events';
 import {
   SESSION_FORMAT_ERROR_KIND,
   SessionFormatUnsupportedError,
-} from "../contracts/sessionPersistenceContract";
-import { deriveSessionSurface } from "./SessionSurfaceProjection";
-import type { SessionProjectionOverlay } from "./SessionMessageProjectionOverlay";
+} from '../contracts/sessionPersistenceContract';
+import { deriveSessionSurface } from './SessionSurfaceProjection';
+import type { SessionProjectionOverlay } from './SessionMessageProjectionOverlay';
 
 export interface SessionSearchHit {
   id: string;
@@ -51,7 +51,7 @@ export class SessionEventSearchIndex {
 
   constructor(
     initialEvents: readonly LiriEvent[] = [],
-    overlay?: SessionProjectionOverlay | null,
+    overlay?: SessionProjectionOverlay | null
   ) {
     this.overlay = overlay ?? null;
     this.load(initialEvents);
@@ -59,7 +59,7 @@ export class SessionEventSearchIndex {
 
   load(
     events: readonly LiriEvent[],
-    overlay?: SessionProjectionOverlay | null,
+    overlay?: SessionProjectionOverlay | null
   ): void {
     if (overlay !== undefined) this.overlay = overlay;
     let lastSeq = 0;
@@ -67,7 +67,7 @@ export class SessionEventSearchIndex {
       if (event.seq <= lastSeq) {
         throw new SessionFormatUnsupportedError(
           `non-monotonic event seq during search index load: ${event.seq} <= ${lastSeq}`,
-          SESSION_FORMAT_ERROR_KIND.seqGap,
+          SESSION_FORMAT_ERROR_KIND.seqGap
         );
       }
       lastSeq = event.seq;
@@ -82,7 +82,7 @@ export class SessionEventSearchIndex {
     if (event.seq <= lastSeq) {
       throw new SessionFormatUnsupportedError(
         `non-monotonic event seq during search index append: ${event.seq} <= ${lastSeq}`,
-        SESSION_FORMAT_ERROR_KIND.seqGap,
+        SESSION_FORMAT_ERROR_KIND.seqGap
       );
     }
     this.events.push(event);
@@ -118,7 +118,7 @@ export class SessionEventSearchIndex {
     const documents: IndexedDocument[] = [];
     const postings = new Map<string, Set<number>>();
     for (const message of projection.messages) {
-      const content = message.content ?? "";
+      const content = message.content ?? '';
       const tokens = new Map<string, number>();
       for (const token of tokenizeSessionText(content)) {
         tokens.set(token, (tokens.get(token) ?? 0) + 1);
@@ -147,7 +147,7 @@ export class SessionEventSearchIndex {
 
   search(
     query: string,
-    options: SessionSearchIndexOptions = {},
+    options: SessionSearchIndexOptions = {}
   ): SessionSearchHit[] {
     const queryTokens = [...new Set(tokenizeSessionText(query))];
     if (queryTokens.length === 0) return [];
@@ -188,7 +188,7 @@ export class SessionEventSearchIndex {
       (a, b) =>
         b.score - a.score ||
         a.timestamp - b.timestamp ||
-        a.id.localeCompare(b.id),
+        a.id.localeCompare(b.id)
     );
     return options.limit && options.limit > 0
       ? hits.slice(0, options.limit)

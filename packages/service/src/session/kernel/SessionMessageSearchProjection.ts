@@ -4,13 +4,13 @@
  * 从事件派生消息面构建按会话搜索索引（`SessionEventSearchIndex`），输出与旧 FTS
  * 兼容的 `FTSSearchResult` 文档结构；全程只读，不写索引。
  */
-import type { SessionPersistencePort } from "../contracts/sessionPersistenceContract";
-import { SessionNotFoundError } from "../contracts/sessionPersistenceContract";
-import type { LiriEvent } from "../types/events";
-import type { FTSSearchMeta, FTSSearchResult } from "../FTS5SearchEngine";
-import { deriveSessionSurface } from "./SessionSurfaceProjection";
-import { SessionEventSearchIndex } from "./SessionEventSearchIndex";
-import type { SessionProjectionOverlay } from "./SessionMessageProjectionOverlay";
+import type { SessionPersistencePort } from '../contracts/sessionPersistenceContract';
+import { SessionNotFoundError } from '../contracts/sessionPersistenceContract';
+import type { LiriEvent } from '../types/events';
+import type { FTSSearchMeta, FTSSearchResult } from '../FTS5SearchEngine';
+import { deriveSessionSurface } from './SessionSurfaceProjection';
+import { SessionEventSearchIndex } from './SessionEventSearchIndex';
+import type { SessionProjectionOverlay } from './SessionMessageProjectionOverlay';
 
 export interface KernelMessageSearchOptions {
   sessionId?: string;
@@ -18,7 +18,7 @@ export interface KernelMessageSearchOptions {
   allowedSessionIds?: Set<string>;
   /** 可选：按会话读取旧 metadata 读时投影覆盖（删除墓碑/消息编辑） */
   overlayForSession?: (
-    sessionId: string,
+    sessionId: string
   ) => Promise<SessionProjectionOverlay | null>;
   /** 可选：仅纳入满足条件的会话（false = 已回退/非内核事实源） */
   sessionFilter?: (sessionId: string) => Promise<boolean>;
@@ -31,7 +31,7 @@ export interface KernelMessageSearchReport {
 
 async function readEvents(
   port: SessionPersistencePort,
-  sessionId: string,
+  sessionId: string
 ): Promise<LiriEvent[] | null> {
   try {
     const reader = await port.openReadOnly(sessionId);
@@ -51,7 +51,7 @@ async function readEvents(
 export async function searchKernelMessages(
   port: SessionPersistencePort,
   query: string,
-  options: KernelMessageSearchOptions = {},
+  options: KernelMessageSearchOptions = {}
 ): Promise<KernelMessageSearchReport> {
   const meta: FTSSearchMeta = { skippedShards: 0, timedOut: false };
   if (!query.trim()) return { results: [], meta };
@@ -79,7 +79,7 @@ export async function searchKernelMessages(
     const index = new SessionEventSearchIndex(events, overlay);
     const hits = index.search(
       query,
-      options.limit && options.limit > 0 ? { limit: options.limit } : {},
+      options.limit && options.limit > 0 ? { limit: options.limit } : {}
     );
     const messages = deriveSessionSurface(events, overlay).messages;
     const messageById = new Map(messages.map((m) => [m.id, m]));
@@ -91,9 +91,9 @@ export async function searchKernelMessages(
       results.push({
         document: {
           id: `msg_${hit.id}`,
-          title: "",
+          title: '',
           content: hit.content,
-          category: "message",
+          category: 'message',
           timestamp: hit.timestamp,
           metadata: {
             messageId: hit.id,
@@ -111,7 +111,7 @@ export async function searchKernelMessages(
     (a, b) =>
       b.score - a.score ||
       a.document.timestamp - b.document.timestamp ||
-      a.document.id.localeCompare(b.document.id),
+      a.document.id.localeCompare(b.document.id)
   );
   const limited =
     options.limit && options.limit > 0

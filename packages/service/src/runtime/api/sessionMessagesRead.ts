@@ -31,52 +31,53 @@
  * 由宿主 `deleteMessage`（C14，待批 B3）直调 ⇒ 此处 `public`。
  */
 
-import { MessageToEventMigrator } from "@modules/session/storage/MessageToEventMigrator";
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { MessageToEventMigrator } from '@modules/session/storage/MessageToEventMigrator';
 import {
   deriveMessagesFromEvents,
   diffDerivationMessages,
   type DerivationDiff,
   type DerivedMessage,
-} from "@modules/session/storage/EventMessageDeriver";
-import type { EventLogStorage } from "@modules/session/storage/EventLogStorage";
-import { readEventsPaged } from "@modules/session/kernel/SessionEventPaging";
-import { dedupeMessagesToolCallBlocks } from "@openliri/infra/utils/chatBlocks";
+} from '@modules/session/storage/EventMessageDeriver';
+import type { EventLogStorage } from '@modules/session/storage/EventLogStorage';
+import { readEventsPaged } from '@modules/session';
+import { dedupeMessagesToolCallBlocks } from '@openliri/infra/utils/chatBlocks';
 import {
   alignPageStartToTurn,
   extendPageStartToWholeRounds,
   selectVisiblePageStart,
   withPaginationSeq,
-} from "./paginationSeq";
+} from './paginationSeq';
 // B2（2026-10-30）：按轮摘要的服务端实现（与前端 `ROUND_SUMMARY_MAX_CHARS` 同口径）
 import {
   ROUND_SUMMARY_DEFAULT_ROUNDS,
   ROUND_SUMMARY_MAX_ROUNDS_PER_REQUEST,
   buildSessionRoundSummaries,
   type SessionRoundSummariesResult,
-} from "./roundSummaries";
-import { LRUCache } from "@openliri/infra/utils/cache";
+} from './roundSummaries';
+import { LRUCache } from '@openliri/infra/utils/cache';
 // 2026-11-24：读消息时清理陈旧的 `awaiting_approval` 收尾标记（会话已无待审批项）
-import { clearAwaitingApprovalTurnMarkers } from "@shared/types";
+import { clearAwaitingApprovalTurnMarkers } from '@shared/types';
 
-import type { LiriEvent } from "@modules/session/types/events";
-import type { SessionManager } from "@modules/session/types/session";
+import type { LiriEvent } from '@modules/session/types/events';
+import type { SessionManager } from '@modules/session/types/session';
 import type {
   UnifiedMessage,
   FrontendMessageBlock,
-} from "@modules/session/types/UnifiedMessage";
-import type { RuntimeChatManagerRef } from "./runtimeChatManagerRef";
-import { resolveWorktreeHash } from "@openliri/infra/environment";
+} from '@modules/session/types/UnifiedMessage';
+import type { RuntimeChatManagerRef } from './runtimeChatManagerRef';
+import { resolveWorktreeHash } from '@openliri/infra/environment';
 import {
   canAccessSession,
   type SessionOwner,
-} from "@openliri/infra/security/identity";
-import { getRequestPrincipal } from "@openliri/kernel/identity/requestScope";
-import { getLogger } from "@openliri/infra/monitoring";
-import { handleError } from "@openliri/infra/error";
+} from '@openliri/infra/security/identity';
+import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope';
+import { getLogger } from '@openliri/infra/monitoring';
+import { handleError } from '@openliri/infra/error';
 // P0-4（2026-11-05）：任务分区消息（PDCA 步骤）默认不进用户面读取
-import { filterTaskPartitionMessages } from "./messagePartition";
+import { filterTaskPartitionMessages } from './messagePartition';
 // 2026-11-11：历史消息的读时覆盖（派生主源 + 投影改写不可见的修复）
-import { applyMessageOverrides } from "./messageOverrides";
+import { applyMessageOverrides } from './messageOverrides';
 import {
   SESSION_FACT_SOURCE,
   SessionMessageSnapshotStore,
@@ -88,8 +89,8 @@ import {
   type LiveTurnSnapshot,
   type SessionMessageSnapshotIdentity,
   type SessionProjectionOverlay,
-} from "@modules/session";
-import { createHash } from "crypto";
+} from '@modules/session';
+import { createHash } from 'crypto';
 // P3-1（2026-11-06）：已处理/已过期审批块也要留痕（否则"有文字没卡片"）
 import {
   mergeApprovalBlocks,
@@ -101,18 +102,23 @@ import {
   // 2026-11-24：消息里落盘态仍是 pending 的块按 id 回查真实状态（历史老卡永不刷新的缺口）
   collectPresentPendingInboxIds,
   messagesHaveApprovalSurface,
-} from "./approvalBlockSelection";
+} from './approvalBlockSelection';
 
-const logger = getLogger("runtime:api:CoreAPIImpl");
+const logger = getLogger('runtime:api:CoreAPIImpl');
 
 /** 可见条目分页的绝对行数上限，防止工具密集单轮把响应体无界放大 */
 const MAX_VISIBLE_PAGE_ROWS = 80;
 
-export class SessionHistoryCursorError extends Error {
-  readonly code = "invalid_cursor";
+export class SessionHistoryCursorError extends AppError {
+  override code: 'invalid_cursor' = 'invalid_cursor';
   constructor(reason: string) {
-    super(`invalid_cursor: ${reason}`);
-    this.name = "SessionHistoryCursorError";
+    super(
+      `invalid_cursor: ${reason}`,
+      ErrorCategory.VALIDATION,
+      ErrorSeverity.LOW,
+      'invalid_cursor'
+    );
+    this.name = 'SessionHistoryCursorError';
   }
 }
 
@@ -125,34 +131,34 @@ interface SessionHistoryCursorPayload {
 }
 
 function encodeSessionHistoryCursor(
-  payload: SessionHistoryCursorPayload,
+  payload: SessionHistoryCursorPayload
 ): string {
-  return Buffer.from(JSON.stringify(payload), "utf-8").toString("base64url");
+  return Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
 }
 
 function decodeSessionHistoryCursor(
-  token: string,
+  token: string
 ): SessionHistoryCursorPayload {
   let parsed: Partial<SessionHistoryCursorPayload>;
   try {
     parsed = JSON.parse(
-      Buffer.from(token, "base64url").toString("utf-8"),
+      Buffer.from(token, 'base64url').toString('utf-8')
     ) as Partial<SessionHistoryCursorPayload>;
   } catch {
     // @ignore-catch — 非法 cursor 通过下方类型化错误明确拒绝
-    throw new SessionHistoryCursorError("malformed token");
+    throw new SessionHistoryCursorError('malformed token');
   }
   if (
     parsed.v !== 1 ||
-    typeof parsed.sessionId !== "string" ||
+    typeof parsed.sessionId !== 'string' ||
     parsed.sessionId.length === 0 ||
-    typeof parsed.scope !== "string" ||
-    typeof parsed.before !== "number" ||
+    typeof parsed.scope !== 'string' ||
+    typeof parsed.before !== 'number' ||
     !Number.isFinite(parsed.before) ||
     parsed.before < 0 ||
-    (parsed.boundaryId !== undefined && typeof parsed.boundaryId !== "string")
+    (parsed.boundaryId !== undefined && typeof parsed.boundaryId !== 'string')
   ) {
-    throw new SessionHistoryCursorError("invalid payload");
+    throw new SessionHistoryCursorError('invalid payload');
   }
   return parsed as SessionHistoryCursorPayload;
 }
@@ -184,7 +190,7 @@ type DerivedSessionMessages = Array<{
  *（直接改写入参）⇒ 命中缓存时必须返回副本，否则缓存被污染、后续读会带上别人的卡片。
  */
 function cloneDerivedMessages(
-  messages: DerivedSessionMessages,
+  messages: DerivedSessionMessages
 ): DerivedSessionMessages {
   return messages.map((m) => ({
     ...m,
@@ -237,7 +243,7 @@ export class SessionMessagesRead {
 
     try {
       const gateway = this.deps.getChatManager().getSessionGateway?.();
-      if (!gateway || typeof gateway.getSession !== "function") return true;
+      if (!gateway || typeof gateway.getSession !== 'function') return true;
       const stored = (await gateway.getSession(sessionId)) as {
         metadata?: Record<string, unknown>;
       } | null;
@@ -246,7 +252,7 @@ export class SessionMessagesRead {
         ?.owner;
       return canAccessSession(owner, getRequestPrincipal());
     } catch (err) {
-      logger.warn("会话读取归属判定失败（按不可读处理）", {
+      logger.warn('会话读取归属判定失败（按不可读处理）', {
         sessionId,
         error: err instanceof Error ? err.message : String(err),
       });
@@ -263,7 +269,7 @@ export class SessionMessagesRead {
       cursor?: string;
       /** P0-4：`true` = 审计视图（含 PDCA 步骤消息）；缺省只返回用户面消息 */
       includeTaskMessages?: boolean;
-    },
+    }
   ): Promise<{
     messages: Array<{
       id: string;
@@ -283,7 +289,7 @@ export class SessionMessagesRead {
     projectionRevision?: string;
   }> {
     if (!(await this._canReadSession(sessionId))) {
-      logger.warn("拒绝读取他人会话消息（事件派生读取）", { sessionId });
+      logger.warn('拒绝读取他人会话消息（事件派生读取）', { sessionId });
       return { messages: [], hasMore: false };
     }
     const effectiveQuery = this._resolveHistoryQuery(sessionId, query);
@@ -302,19 +308,19 @@ export class SessionMessagesRead {
         const visible = derived;
         await this._attachPendingApprovalBlocks(
           sessionId,
-          visible as unknown as UnifiedMessage[],
+          visible as unknown as UnifiedMessage[]
         );
         const afterApproval = Date.now();
         const out = this._finalizeHistoryPage(
           sessionId,
           effectiveQuery,
           visible,
-          this._paginateMessages(visible, effectiveQuery),
+          this._paginateMessages(visible, effectiveQuery)
         );
         // N-55 分段计时：日志级别为 DEBUG（2026-09-20 由 INFO 降级）—— 常规会话读
         // 每次都打计时行属噪音，需要观测时把日志级别调到 DEBUG 即可。
-        logger.debug("[perf] getSessionMessages", {
-          path: "derived",
+        logger.debug('[perf] getSessionMessages', {
+          path: 'derived',
           sessionId,
           deriveMs: afterDerive - perfStart,
           approvalMs: afterApproval - afterDerive,
@@ -342,7 +348,7 @@ export class SessionMessagesRead {
           const mapped = storedMessages.map((m: UnifiedMessage) => ({
             id: m.id,
             role: m.role.toLowerCase(),
-            content: typeof m.content === "string" ? m.content : "",
+            content: typeof m.content === 'string' ? m.content : '',
             session_id: sessionId,
             timestamp: m.timestamp,
             // 1.6：流式开始时间回传前端（导出显示开始时间与耗时）
@@ -350,7 +356,8 @@ export class SessionMessagesRead {
             // AB-11：finishReason 随消息持久化后回传前端（区分截断/错误/正常）
             finishReason: m.finishReason,
             tool_calls: m.metadata?.tool_calls as
-              Array<Record<string, unknown>> | undefined,
+              | Array<Record<string, unknown>>
+              | undefined,
             toolCallId: m.metadata?.toolCallId as string | undefined,
             blocks: m.blocks as Array<Record<string, unknown>> | undefined,
             metadata: m.metadata as Record<string, unknown> | undefined,
@@ -362,7 +369,7 @@ export class SessionMessagesRead {
             sessionId,
             effectiveQuery,
             fallbackMapped,
-            this._paginateMessages(fallbackMapped, effectiveQuery),
+            this._paginateMessages(fallbackMapped, effectiveQuery)
           );
         }
       }
@@ -379,32 +386,32 @@ export class SessionMessagesRead {
     // T1.3（2026-08-23）：内存 fallback 返回前 blocks 去重（同 toolCallId 合并，终态优先）
     const mapped = (session.messages || []).map((msg) => {
       let content: string;
-      if (typeof msg.content === "string") {
+      if (typeof msg.content === 'string') {
         content = msg.content;
       } else if (Array.isArray(msg.content)) {
-        const textBlocks = msg.content.filter((b) => b.type === "text");
+        const textBlocks = msg.content.filter((b) => b.type === 'text');
         if (textBlocks.length > 0) {
           content = textBlocks
-            .map((b) => (b as unknown as { type: "text"; text: string }).text)
-            .join("");
+            .map((b) => (b as unknown as { type: 'text'; text: string }).text)
+            .join('');
         } else {
           const toolResultBlock = msg.content.find(
-            (b) => b.type === "tool_result",
+            (b) => b.type === 'tool_result'
           );
           if (toolResultBlock) {
             content =
               (
                 toolResultBlock as unknown as {
-                  type: "tool_result";
+                  type: 'tool_result';
                   content: string;
                 }
-              ).content || "";
+              ).content || '';
           } else {
-            content = "";
+            content = '';
           }
         }
       } else {
-        content = "";
+        content = '';
       }
 
       return {
@@ -417,7 +424,8 @@ export class SessionMessagesRead {
         // AB-11：内存 fallback 路径同样回传 finishReason
         finishReason: msg.finishReason,
         tool_calls: msg.tool_calls as
-          Array<Record<string, unknown>> | undefined,
+          | Array<Record<string, unknown>>
+          | undefined,
         toolCallId:
           msg.toolCallId || (msg.metadata?.toolCallId as string | undefined),
         blocks: msg.blocks,
@@ -429,7 +437,7 @@ export class SessionMessagesRead {
       sessionId,
       effectiveQuery,
       memoryMapped,
-      this._paginateMessages(memoryMapped, effectiveQuery),
+      this._paginateMessages(memoryMapped, effectiveQuery)
     );
   }
 
@@ -441,7 +449,7 @@ export class SessionMessagesRead {
       maxVisible?: number;
       cursor?: string;
       includeTaskMessages?: boolean;
-    },
+    }
   ):
     | {
         limit?: number;
@@ -455,11 +463,11 @@ export class SessionMessagesRead {
     if (!query?.cursor) return query;
     const parsed = decodeSessionHistoryCursor(query.cursor);
     if (parsed.sessionId !== sessionId) {
-      throw new SessionHistoryCursorError("session mismatch");
+      throw new SessionHistoryCursorError('session mismatch');
     }
-    const scope = query.includeTaskMessages ? "all" : "user";
+    const scope = query.includeTaskMessages ? 'all' : 'user';
     if (parsed.scope !== scope) {
-      throw new SessionHistoryCursorError("scope mismatch");
+      throw new SessionHistoryCursorError('scope mismatch');
     }
     return {
       ...query,
@@ -485,7 +493,7 @@ export class SessionMessagesRead {
         }
       | undefined,
     allMessages: T[],
-    page: { messages: T[]; hasMore: boolean },
+    page: { messages: T[]; hasMore: boolean }
   ): {
     messages: T[];
     hasMore: boolean;
@@ -500,7 +508,7 @@ export class SessionMessagesRead {
       const seq = m.lastEventSeq ?? m.firstEventSeq ?? m.timestamp ?? 0;
       if (seq > maxSeq) maxSeq = seq;
     }
-    const scope = query?.includeTaskMessages ? "all" : "user";
+    const scope = query?.includeTaskMessages ? 'all' : 'user';
     const projectionRevision = `${maxSeq}:${allMessages.length}`;
     const first = page.messages[0];
     const last = page.messages[page.messages.length - 1];
@@ -534,12 +542,12 @@ export class SessionMessagesRead {
    */
   async getSessionRoundSummaries(
     sessionId: string,
-    query?: { limit?: number },
+    query?: { limit?: number }
   ): Promise<SessionRoundSummariesResult> {
     const { messages } = await this.getSessionMessages(sessionId);
     const limit = Math.min(
       Math.max(query?.limit ?? ROUND_SUMMARY_DEFAULT_ROUNDS, 1),
-      ROUND_SUMMARY_MAX_ROUNDS_PER_REQUEST,
+      ROUND_SUMMARY_MAX_ROUNDS_PER_REQUEST
     );
     const { rounds, totalRounds } = buildSessionRoundSummaries(messages, {
       maxRounds: limit,
@@ -579,13 +587,13 @@ export class SessionMessagesRead {
       includeTaskMessages?: boolean;
       cursorBoundaryId?: string;
       cursorExclusive?: boolean;
-    },
+    }
   ): { messages: T[]; hasMore: boolean } {
     // P0-4（2026-11-05）：**任务分区过滤**放在分页之前 —— 分页预算只算用户面消息，
     // 否则 PDCA 步骤消息会挤占 `limit` / `maxVisible` 名额，导致"翻页后仍然看不到历史"。
     const visible = filterTaskPartitionMessages(
       messages,
-      query?.includeTaskMessages,
+      query?.includeTaskMessages
     );
     const limit = query?.limit;
     const maxVisible = query?.maxVisible;
@@ -609,7 +617,7 @@ export class SessionMessagesRead {
       if (query.cursorExclusive) {
         if (query.cursorBoundaryId) {
           const boundaryIndex = normalized.findIndex(
-            (m) => m.id === query.cursorBoundaryId,
+            (m) => m.id === query.cursorBoundaryId
           );
           filtered =
             boundaryIndex >= 0
@@ -617,7 +625,7 @@ export class SessionMessagesRead {
               : normalized.filter((m) => key(m) < (query.before as number));
         } else {
           filtered = normalized.filter(
-            (m) => key(m) < (query.before as number),
+            (m) => key(m) < (query.before as number)
           );
         }
       } else {
@@ -681,7 +689,7 @@ export class SessionMessagesRead {
    */
   /** 读取内核承载会话的事件（非内核/未启用返回 null，调用方回退旧日志）。 */
   private async _readKernelEvents(
-    sessionId: string,
+    sessionId: string
   ): Promise<LiriEvent[] | null> {
     const hook = getSessionGatewayKernelReadProvider();
     if (!hook?.readSessionEvents) return null;
@@ -689,14 +697,14 @@ export class SessionMessagesRead {
   }
 
   private async _readKernelProjectionOverlay(
-    sessionId: string,
+    sessionId: string
   ): Promise<SessionProjectionOverlay | null> {
     const hook = getSessionGatewayKernelReadProvider();
     if (!hook?.readProjectionOverlay) return null;
     try {
       return await hook.readProjectionOverlay(sessionId);
     } catch (err) {
-      logger.warn("读取内核兼容投影覆盖失败，按无覆盖处理", {
+      logger.warn('读取内核兼容投影覆盖失败，按无覆盖处理', {
         sessionId,
         error: err instanceof Error ? err.message : String(err),
       });
@@ -761,12 +769,13 @@ export class SessionMessagesRead {
     const mappedProjections: DerivedMessage[] = projections.map((m) => ({
       id: m.id,
       role: m.role.toLowerCase(),
-      content: typeof m.content === "string" ? m.content : "",
+      content: typeof m.content === 'string' ? m.content : '',
       timestamp: m.timestamp,
       startedAt: m.startedAt,
       finishReason: m.finishReason,
       tool_calls: m.metadata?.tool_calls as
-        Array<Record<string, unknown>> | undefined,
+        | Array<Record<string, unknown>>
+        | undefined,
       toolCallId: m.metadata?.toolCallId as string | undefined,
       blocks: m.blocks as Array<Record<string, unknown>> | undefined,
       metadata: m.metadata as Record<string, unknown> | undefined,
@@ -795,7 +804,7 @@ export class SessionMessagesRead {
   }): Promise<LiriEvent[] | null> {
     let events: LiriEvent[];
     if (head.kernelEvents !== null && head.kernelEvents !== undefined) {
-      events = head.kernelEvents.filter((e) => e.type !== "assistant/thinking");
+      events = head.kernelEvents.filter((e) => e.type !== 'assistant/thinking');
     } else {
       const eventLog = head.eventLog;
       if (!eventLog) return null;
@@ -809,7 +818,7 @@ export class SessionMessagesRead {
         const batch = await eventLog.read({
           fromSeq,
           limit: 10000,
-          excludeTypes: ["assistant/thinking"],
+          excludeTypes: ['assistant/thinking'],
         });
         events.push(...batch);
         if (batch.length < 10000) break;
@@ -818,7 +827,7 @@ export class SessionMessagesRead {
     }
     const hasV1 = events.some((e) => {
       const d = e.data as { messageId?: string };
-      return typeof d.messageId === "string";
+      return typeof d.messageId === 'string';
     });
     return hasV1 ? events : null;
   }
@@ -829,7 +838,7 @@ export class SessionMessagesRead {
    * 存量 v0 会话安全兼容）。
    */
   public async _deriveSessionMessagesFromEvents(
-    sessionId: string,
+    sessionId: string
   ): Promise<Array<{
     id: string;
     role: string;
@@ -864,7 +873,7 @@ export class SessionMessagesRead {
     const lastProjection = projections[projections.length - 1];
     const sessionMeta = this.deps.getSessionManager().getSession(sessionId)
       ?.metadata as { messageOverrides?: unknown } | undefined;
-    const overlayFingerprint = createHash("sha256")
+    const overlayFingerprint = createHash('sha256')
       .update(
         JSON.stringify({
           legacyOverlay: legacyOverlay ?? null,
@@ -875,22 +884,22 @@ export class SessionMessagesRead {
             lastEventSeq: projection.lastEventSeq,
             timestamp: projection.timestamp,
           })),
-        }),
+        })
       )
-      .digest("hex");
+      .digest('hex');
     const fingerprint = [
       tailSeq,
       projections.length,
-      lastProjection?.id ?? "",
+      lastProjection?.id ?? '',
       compactionRanges?.length ?? 0,
       overlayFingerprint,
-    ].join("|");
+    ].join('|');
     const cached = this._derivedMessagesCache.get(sessionId);
     if (cached && cached.fingerprint === fingerprint) {
       // 命中 ⇒ 返回**副本**（消费方 `_attachPendingApprovalBlocks` 会改写 blocks）
       return cloneDerivedMessages(cached.messages);
     }
-    logger.debug("deriveCache:未命中（重算派生）", {
+    logger.debug('deriveCache:未命中（重算派生）', {
       sessionId,
       tailSeq,
       projections: projections.length,
@@ -927,7 +936,7 @@ export class SessionMessagesRead {
         }
       } catch (err) {
         // @ignore-catch — 快照/stat 属于可重建派生层；任何失败都回退事件派生，不改变读源
-        logger.warn("deriveCache:读取消息读快照失败，回退事件派生", {
+        logger.warn('deriveCache:读取消息读快照失败，回退事件派生', {
           sessionId,
           error: err instanceof Error ? err.message : String(err),
         });
@@ -945,19 +954,19 @@ export class SessionMessagesRead {
     // N-50：metadata 删除墓碑/编辑覆盖作为兼容桥先应用（事件投影快照最后覆盖）
     derived = applyMessageOverrides(
       this.deps.getFilterDeletedRanges()(sessionId, derived),
-      sessionMeta?.messageOverrides,
+      sessionMeta?.messageOverrides
     ) as typeof derived;
     if (legacyOverlay) {
       derived = applySessionProjectionOverlay(
         derived,
-        legacyOverlay,
+        legacyOverlay
       ) as typeof derived;
     }
     const eventOverlay = extractSessionProjectionOverlayFromEvents(events);
     if (eventOverlay) {
       derived = applySessionProjectionOverlay(
         derived,
-        eventOverlay,
+        eventOverlay
       ) as typeof derived;
     }
     // T1.3（2026-08-23）：派生结果返回前对 blocks 去重（合并同 toolCallId 的 tool_call 块，
@@ -984,7 +993,7 @@ export class SessionMessagesRead {
     }));
     const result = dedupeMessagesToolCallBlocks(mapped);
     // N-55：诊断用（DEBUG）—— 长会话冷派生实测 ~1.2s（3847 事件），命中缓存后每次读不再重算
-    logger.debug("deriveCache:计算完成", {
+    logger.debug('deriveCache:计算完成', {
       sessionId,
       deriveMs: Date.now() - deriveStart,
       events: events.length,
@@ -1000,11 +1009,11 @@ export class SessionMessagesRead {
         await snapshotStore.save(
           sessionId,
           snapshotIdentity,
-          result as unknown[],
+          result as unknown[]
         );
       } catch (err) {
         // @ignore-catch — 快照写入失败不影响已派生消息返回，下次读重新派生
-        logger.warn("deriveCache:写入消息读快照失败", {
+        logger.warn('deriveCache:写入消息读快照失败', {
           sessionId,
           error: err instanceof Error ? err.message : String(err),
         });
@@ -1030,18 +1039,18 @@ export class SessionMessagesRead {
     reason?: string;
   }> {
     if (!(await this._canReadSession(sessionId))) {
-      logger.warn("拒绝校验他人会话派生结果", { sessionId });
-      return { available: false, reason: "会话归属校验未通过" };
+      logger.warn('拒绝校验他人会话派生结果', { sessionId });
+      return { available: false, reason: '会话归属校验未通过' };
     }
     const head = await this._loadDerivationHead(sessionId);
     if (!head) {
-      return { available: false, reason: "无事件日志（未落盘或已删除）" };
+      return { available: false, reason: '无事件日志（未落盘或已删除）' };
     }
     const events = await this._loadDerivationEvents(head);
     if (!events) {
       return {
         available: false,
-        reason: "无 v1 事件（缺 messageId），不可派生",
+        reason: '无 v1 事件（缺 messageId），不可派生',
       };
     }
 
@@ -1061,12 +1070,12 @@ export class SessionMessagesRead {
    */
   private async _attachPendingApprovalBlocks(
     sessionId: string,
-    messages: UnifiedMessage[],
+    messages: UnifiedMessage[]
   ): Promise<void> {
     try {
-      const { inboxManager } = await import("../InboxManager");
+      const { inboxManager } = await import('../InboxManager');
       const lastAssistant = messages
-        .filter((m) => m.role === "assistant")
+        .filter((m) => m.role === 'assistant')
         .pop();
       if (!lastAssistant) return;
       // 直查 inbox_items.session_id（而非 JOIN session_inbox_map）：
@@ -1090,7 +1099,7 @@ export class SessionMessagesRead {
         // 只清末条会让历史占位永久留在气泡与摘要里。会话已无 pending 审批时，
         // 清理所有 assistant 消息上的陈旧收尾标记与提示文案。
         for (const assistant of messages.filter(
-          (m) => m.role === "assistant",
+          (m) => m.role === 'assistant'
         )) {
           const cleared = clearAwaitingApprovalTurnMarkers(
             assistant as unknown as {
@@ -1099,7 +1108,7 @@ export class SessionMessagesRead {
               finishReason?: unknown;
               terminationReason?: unknown;
               metadata?: Record<string, unknown>;
-            },
+            }
           );
           if (!cleared.changed) continue;
           const target = assistant as unknown as Record<string, unknown>;
@@ -1113,25 +1122,25 @@ export class SessionMessagesRead {
             ? blocks.filter((block) => {
                 const b = block as { type?: unknown; content?: unknown };
                 return !(
-                  b?.type === "text" &&
-                  typeof b.content === "string" &&
+                  b?.type === 'text' &&
+                  typeof b.content === 'string' &&
                   b.content.length === 0
                 );
               })
             : blocks;
           logger.info(
-            "attachPendingApprovalBlocks: 清理陈旧的 awaiting_approval 收尾标记",
+            'attachPendingApprovalBlocks: 清理陈旧的 awaiting_approval 收尾标记',
             {
               sessionId,
               messageId: (assistant as { id?: string }).id,
-            },
+            }
           );
         }
       }
 
       // 锚点 = 最后一条 assistant 消息时间（缺省 now）；窗口覆盖长回合内的全部卡片
       const anchorMs =
-        typeof (lastAssistant as { timestamp?: number }).timestamp === "number"
+        typeof (lastAssistant as { timestamp?: number }).timestamp === 'number'
           ? (lastAssistant as { timestamp: number }).timestamp
           : Date.now();
       const selected = mergeApprovalBlocks(
@@ -1143,21 +1152,21 @@ export class SessionMessagesRead {
         // 2026-11-17（用户实测：审批已过期却长期「等待审批」）：窗口外但绑定了
         // `toolCallId` 的已处理/已过期项同样合成 —— 卡片缺席会让前端无从对账，
         // 工具卡的 `pendingApproval` 残留就永远清不掉。按 toolCallId 精确归位，不挂错轮次。
-        selectResolvedApprovalsLinkedToToolCalls({ recent: recentItems }),
+        selectResolvedApprovalsLinkedToToolCalls({ recent: recentItems })
       );
       const resolvedCount = selected.filter(
-        (i) => i.status !== "pending",
+        (i) => i.status !== 'pending'
       ).length;
       // 排查 J-1.3：记录读时合成的待审批/已处理数量，确认审批卡片能注入会话消息
       // 2026-12-26：普通消息读取（无待审批/无已处理卡片）不再落 info，减少日志噪音。
       if (pendingItems.length > 0 || resolvedCount > 0) {
-        logger.info("attachPendingApprovalBlocks: 查询待审批项", {
+        logger.info('attachPendingApprovalBlocks: 查询待审批项', {
           sessionId,
           pendingCount: pendingItems.length,
           resolvedCount,
         });
       } else {
-        logger.debug("attachPendingApprovalBlocks: 查询待审批项（空）", {
+        logger.debug('attachPendingApprovalBlocks: 查询待审批项（空）', {
           sessionId,
         });
       }
@@ -1169,7 +1178,7 @@ export class SessionMessagesRead {
       // 这里按**消息中实际存在的 pending 块 id** 精确回查真实状态；查不到（已删除）按 expired 展示。
       const selectedIds = new Set(selected.map((i) => i.id));
       const stalePendingIds = collectPresentPendingInboxIds(messages).filter(
-        (id) => !selectedIds.has(id),
+        (id) => !selectedIds.has(id)
       );
       const staleStatuses: Array<{
         id: string;
@@ -1178,23 +1187,23 @@ export class SessionMessagesRead {
       }> = [];
       if (stalePendingIds.length > 0) {
         const looked = await Promise.all(
-          stalePendingIds.map((id) => inboxManager.get(id).catch(() => null)),
+          stalePendingIds.map((id) => inboxManager.get(id).catch(() => null))
         );
         looked.forEach((item, index) => {
           staleStatuses.push({
             id: stalePendingIds[index],
-            status: item?.status ?? "expired",
+            status: item?.status ?? 'expired',
             createdAt: item?.createdAt ?? 0,
           });
         });
         logger.info(
-          "attachPendingApprovalBlocks: 陈旧 pending 卡按后端状态对齐",
+          'attachPendingApprovalBlocks: 陈旧 pending 卡按后端状态对齐',
           {
             sessionId,
             staleCount: staleStatuses.length,
-            refreshed: staleStatuses.filter((s) => s.status !== "pending")
+            refreshed: staleStatuses.filter((s) => s.status !== 'pending')
               .length,
-          },
+          }
         );
       }
       if (selected.length === 0 && staleStatuses.length === 0) return;
@@ -1219,36 +1228,36 @@ export class SessionMessagesRead {
         const itemMeta = item.metadata as Record<string, unknown> | undefined;
         const block = {
           id: item.id,
-          type: "inbox",
-          content: "",
+          type: 'inbox',
+          content: '',
           inboxData: {
             inboxId: item.id,
             type: item.type,
             title: item.title,
-            content: item.message || "",
+            content: item.message || '',
             // P3-1：据实写入状态（pending / replied / expired），前端 InboxBlock 三态已支持
             status: item.status,
-            priority: "normal",
+            priority: 'normal',
             actions: (item.options?.length
               ? item.options
-              : ["approve", "deny"]
+              : ['approve', 'deny']
             ).map((o) => ({
-              label: o === "approve" ? "批准" : o === "deny" ? "拒绝" : o,
+              label: o === 'approve' ? '批准' : o === 'deny' ? '拒绝' : o,
               reply: o,
-              style: o === "deny" ? ("danger" as const) : ("primary" as const),
+              style: o === 'deny' ? ('danger' as const) : ('primary' as const),
             })),
             channelSource: item.channelId,
             // 2026-12-19（P0 默认安全）：风险级与工作区内外标记（与实时注入块同源）
-            ...(typeof itemMeta?.risk === "string"
+            ...(typeof itemMeta?.risk === 'string'
               ? { risk: itemMeta.risk }
               : {}),
-            ...(typeof itemMeta?.workspaceMarker === "string"
+            ...(typeof itemMeta?.workspaceMarker === 'string'
               ? { workspaceMarker: itemMeta.workspaceMarker }
               : {}),
           },
         } as FrontendMessageBlock;
         const toolCallId =
-          typeof item.metadata?.toolCallId === "string"
+          typeof item.metadata?.toolCallId === 'string'
             ? item.metadata.toolCallId
             : undefined;
         const hostIdx = resolveApprovalHostIndex(messages, {
@@ -1268,8 +1277,8 @@ export class SessionMessagesRead {
     } catch (err) {
       // 合成失败不影响消息读取
       void handleError(err, {
-        module: "runtime:api",
-        action: "attach_pending_approval_blocks",
+        module: 'runtime:api',
+        action: 'attach_pending_approval_blocks',
       });
     }
   }
@@ -1296,7 +1305,7 @@ export class SessionMessagesRead {
       types?: Array<string>;
       limit?: number;
       recent?: boolean;
-    },
+    }
   ): Promise<{
     events: Array<LiriEvent>;
     tailSeq: number;
@@ -1308,10 +1317,10 @@ export class SessionMessagesRead {
     /** 事件日志切面 revision（与 SessionObservation.eventRevision 同口径） */
     eventRevision?: string;
     /** 事实源标识：明确 kernel / legacy，避免客户端把字段缺失误判为异常 */
-    source?: "kernel" | "legacy";
+    source?: 'kernel' | 'legacy';
   }> {
     if (!(await this._canReadSession(sessionId))) {
-      logger.warn("拒绝读取他人会话事件", { sessionId });
+      logger.warn('拒绝读取他人会话事件', { sessionId });
       return { events: [], tailSeq: 0, hasEarlier: false, hasMore: false };
     }
     // 内核承载会话优先读内核事件（含日志格式迁移后的当前代事件）
@@ -1346,7 +1355,7 @@ export class SessionMessagesRead {
       const hasEarlier = selected.length > 0 && selected[0].seq > 1;
       let lastTurnStart = -1;
       for (let i = kernelEvents.length - 1; i >= 0; i -= 1) {
-        if (kernelEvents[i].type === "turn/start") {
+        if (kernelEvents[i].type === 'turn/start') {
           lastTurnStart = i;
           break;
         }
@@ -1361,7 +1370,7 @@ export class SessionMessagesRead {
       let generation = 1;
       if (kernelReadHook?.readSessionGeneration) {
         const actual = await kernelReadHook.readSessionGeneration(sessionId);
-        if (typeof actual === "number") generation = actual;
+        if (typeof actual === 'number') generation = actual;
       }
       return {
         events: selected,
@@ -1369,7 +1378,11 @@ export class SessionMessagesRead {
         hasEarlier,
         hasMore,
         liveTurnSnapshot: liveProjection.snapshot(),
-        eventRevision: makeEventRevision(generation, tailSeq, kernelEvents.length),
+        eventRevision: makeEventRevision(
+          generation,
+          tailSeq,
+          kernelEvents.length
+        ),
         source: SESSION_FACT_SOURCE.kernel,
       };
     }
@@ -1390,7 +1403,7 @@ export class SessionMessagesRead {
       const migrator = new MessageToEventMigrator(
         log,
         sessionId,
-        resolveWorktreeHash(),
+        resolveWorktreeHash()
       );
       if (migrator.needsMigration()) {
         await migrator.migrate();
@@ -1421,7 +1434,7 @@ export class SessionMessagesRead {
       ? {
           fromSeq: effectiveFrom,
           toSeq: effectiveTo,
-          types: query.types as Array<LiriEvent["type"]> | undefined,
+          types: query.types as Array<LiriEvent['type']> | undefined,
           limit: query.limit,
         }
       : undefined;

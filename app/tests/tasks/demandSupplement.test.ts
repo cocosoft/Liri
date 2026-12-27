@@ -19,7 +19,7 @@ import {
   enqueueSupplement,
   flushSupplements,
   type SteeringSink,
-} from '../../src/tasks/lro/supplementQueue';
+} from '../../src/tasks/lro/stepLoopSupport';
 
 /** 记录收到的 steering（不依赖真实 TAORLoop） */
 function createSink(): SteeringSink & { received: string[] } {

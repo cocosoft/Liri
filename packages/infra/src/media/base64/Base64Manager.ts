@@ -130,7 +130,6 @@ export class Base64Manager {
       return false;
     }
   }
-
 }
 
 export const base64Manager = new Base64Manager();

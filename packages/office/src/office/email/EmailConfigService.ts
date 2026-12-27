@@ -6,14 +6,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { resolvePyappHome } from '@openliri/infra/environment';
-import { Logger, LogLevel } from '@openliri/infra/monitoring';
+import { getLogger } from '@openliri/infra/monitoring';
 
 import type { EmailConfig, EmailAccount } from '../mail/types';
 
-const logger = new Logger({
-  module: 'mail:config',
-  level: LogLevel.INFO,
-});
+const logger = getLogger('mail:config');
 
 /** 配置文件路径 */
 function getConfigPath(): string {
@@ -116,3 +113,4 @@ export class EmailConfigService {
     // }
   }
 }
+

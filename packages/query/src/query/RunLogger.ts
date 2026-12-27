@@ -29,6 +29,7 @@
 
 import { appendFile, mkdir } from 'node:fs/promises';
 // C1（2026-10-09）：run id 熵源改用 crypto
+import { formatApplicationDateKey } from '@openliri/infra/config';
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { join } from 'node:path';
 import { resolveDataDir } from '@openliri/infra/environment';
@@ -119,7 +120,7 @@ function getRunLogsDir(): string {
 
 /** 当天日志文件路径（dir 缺省为默认 run-logs） */
 function getDailyLogPath(dir: string = getRunLogsDir()): string {
-  const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  const today = formatApplicationDateKey(); // YYYY-MM-DD（应用时区）
   return join(dir, `${today}.jsonl`);
 }
 

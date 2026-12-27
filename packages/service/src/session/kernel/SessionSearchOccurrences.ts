@@ -73,7 +73,11 @@ function extractOccurrenceDocuments(
       }
       continue;
     }
-    if (event.type !== 'user/message' && event.type !== 'assistant/text' && event.type !== 'assistant/text-batch') {
+    if (
+      event.type !== 'user/message' &&
+      event.type !== 'assistant/text' &&
+      event.type !== 'assistant/text-batch'
+    ) {
       continue;
     }
     if (surfaces.get(event.seq) !== 'current') continue;

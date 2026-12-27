@@ -209,7 +209,12 @@ export async function snapshotControlPlaneFiles(
       }
 
       await mkdir(backupsDir, { recursive: true });
-      const snapshotPath = await writeSnapshotFile(backupsDir, file, content, now);
+      const snapshotPath = await writeSnapshotFile(
+        backupsDir,
+        file,
+        content,
+        now
+      );
       lastSnapshotHash.set(source, digest);
       result.captured.push({
         file,

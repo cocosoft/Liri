@@ -9,7 +9,7 @@
 // `utils/commandContract`；SkillDefinition 在 tool-agent 的纯类型叶子）。
 import type { Tool } from '@openliri/infra/utils/toolContract/Tool';
 import type { Command } from '@openliri/infra/utils/commandContract';
-import type { SkillDefinition } from '@openliri/tool-agent/SkillTool/types';
+import type { SkillDefinition } from '@openliri/infra/utils/skillContract';
 
 export interface APIDoc {
   title: string;

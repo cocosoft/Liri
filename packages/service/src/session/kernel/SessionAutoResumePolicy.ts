@@ -67,10 +67,7 @@ export function decideSessionAutoResume(
   input: SessionAutoResumeDecisionInput
 ): SessionAutoResumeDecision {
   const mode = input.mode ?? 'resume';
-  const maxAttempts = Math.max(
-    1,
-    input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS
-  );
+  const maxAttempts = Math.max(1, input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS);
   const crashWindowMs = Math.max(
     1,
     input.crashWindowMs ?? DEFAULT_CRASH_WINDOW_MS
@@ -78,11 +75,16 @@ export function decideSessionAutoResume(
   const now = input.now ?? Date.now();
   const attempts = Math.max(0, Math.floor(input.consecutiveAttempts ?? 0));
   const effectiveAttempts =
-    input.lastAttemptAt !== undefined && now - input.lastAttemptAt > crashWindowMs
+    input.lastAttemptAt !== undefined &&
+    now - input.lastAttemptAt > crashWindowMs
       ? 0
       : attempts;
   if (input.settled === true) {
-    return { action: 'skip', reason: 'settled', nextAttempts: effectiveAttempts };
+    return {
+      action: 'skip',
+      reason: 'settled',
+      nextAttempts: effectiveAttempts,
+    };
   }
   if (mode === 'off') {
     return { action: 'skip', reason: 'off', nextAttempts: effectiveAttempts };

@@ -1181,7 +1181,6 @@ export class CostRecordRepository {
     logger.info('cost:每日汇总表已构建', { owner: this.owner() });
   }
 
-
   /**
    * 按 UTC 日界聚合每日成本数据
    * SQLite `date(timestamp/1000, 'unixepoch')` 返回 UTC 日期

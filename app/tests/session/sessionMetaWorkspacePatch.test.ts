@@ -1,12 +1,12 @@
-import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import type http from "http";
-import { resolve } from "node:path";
-import { tmpdir } from "node:os";
-import * as coreAPIModule from "../../src/runtime/api/CoreAPIImpl";
-import type { HandlerCtx } from "../../src/infrastructure/http/handlers/handler-utils";
-import { handleUpdateSessionMeta } from "../../src/infrastructure/http/handlers/session-handlers";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import type http from 'http';
+import { resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl';
+import type { HandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
+import { handleUpdateSessionMeta } from '../../src/infrastructure/http/handlers/session-handlers';
 
-describe("PATCH meta workspace_path 与 metadataRevision（Issue #1062）", () => {
+describe('PATCH meta workspace_path 与 metadataRevision（Issue #1062）', () => {
   const workspacePath = resolve(tmpdir());
   const calls: Array<Record<string, unknown>> = [];
   let broadcasts: Array<Record<string, unknown>> = [];
@@ -19,14 +19,14 @@ describe("PATCH meta workspace_path 与 metadataRevision（Issue #1062）", () =
       path: string | null,
       options?: Record<string, unknown>
     ) => {
-      calls.push({ fn: "workspace", sessionId, path, options });
+      calls.push({ fn: 'workspace', sessionId, path, options });
       return {
         ok: true,
         workspace: {
           effectiveCwd: path,
           configuredWorkspace: path,
-          source: "session",
-          status: "ok",
+          source: 'session',
+          status: 'ok',
           isStreaming: false,
         },
       };
@@ -35,10 +35,10 @@ describe("PATCH meta workspace_path 与 metadataRevision（Issue #1062）", () =
       sessionId: string,
       meta: Record<string, unknown>
     ) => {
-      calls.push({ fn: "meta", sessionId, meta });
+      calls.push({ fn: 'meta', sessionId, meta });
     },
   };
-  const spy = spyOn(coreAPIModule, "getCoreAPI").mockReturnValue(
+  const spy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue(
     coreAPIStub as never
   );
   afterAll(() => spy.mockRestore());
@@ -49,7 +49,7 @@ describe("PATCH meta workspace_path 与 metadataRevision（Issue #1062）", () =
 
   function harness(body: Record<string, unknown>) {
     let status = 0;
-    let payload = "";
+    let payload = '';
     const ctx = {
       readRequestBody: async () => JSON.stringify(body),
       broadcastEvent: (event: string, data?: Record<string, unknown>) => {
@@ -60,9 +60,9 @@ describe("PATCH meta workspace_path 与 metadataRevision（Issue #1062）", () =
       },
     } as unknown as HandlerCtx;
     const req = {
-      method: "PATCH",
+      method: 'PATCH',
       headers: {},
-      url: "/",
+      url: '/',
     } as unknown as http.IncomingMessage;
     const res = {
       headersSent: false,
@@ -71,7 +71,7 @@ describe("PATCH meta workspace_path 与 metadataRevision（Issue #1062）", () =
         res.headersSent = true;
       },
       end: (chunk?: string) => {
-        payload = chunk ?? "";
+        payload = chunk ?? '';
       },
     } as unknown as http.ServerResponse & { headersSent: boolean };
     return {
@@ -83,33 +83,33 @@ describe("PATCH meta workspace_path 与 metadataRevision（Issue #1062）", () =
     };
   }
 
-  test("仅 workspace_path：不执行空 updateSessionMeta，广播一次", async () => {
+  test('仅 workspace_path：不执行空 updateSessionMeta，广播一次', async () => {
     const h = harness({ workspace_path: workspacePath });
-    await handleUpdateSessionMeta(h.ctx, h.req, h.res, "s1");
+    await handleUpdateSessionMeta(h.ctx, h.req, h.res, 's1');
     expect(h.getStatus()).toBe(200);
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({
-      fn: "workspace",
+      fn: 'workspace',
       path: workspacePath,
       options: { suppressMetaBroadcast: true },
     });
     expect(broadcasts).toHaveLength(1);
     expect(broadcasts[0]).toMatchObject({
-      event: "session:meta_updated",
-      data: { id: "s1" },
+      event: 'session:meta_updated',
+      data: { id: 's1' },
     });
   });
 
-  test("带 expectedMetadataRevision：透传给 workspace，且不再触发第二次写入", async () => {
+  test('带 expectedMetadataRevision：透传给 workspace，且不再触发第二次写入', async () => {
     const h = harness({
       workspace_path: workspacePath,
       expectedMetadataRevision: 3,
     });
-    await handleUpdateSessionMeta(h.ctx, h.req, h.res, "s1");
+    await handleUpdateSessionMeta(h.ctx, h.req, h.res, 's1');
     expect(h.getStatus()).toBe(200);
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({
-      fn: "workspace",
+      fn: 'workspace',
       options: {
         suppressMetaBroadcast: true,
         expectedMetadataRevision: 3,
@@ -118,17 +118,17 @@ describe("PATCH meta workspace_path 与 metadataRevision（Issue #1062）", () =
     expect(broadcasts).toHaveLength(1);
   });
 
-  test("workspace_path + 其它字段：第二次写入使用递增后的 expectedRevision，广播一次", async () => {
+  test('workspace_path + 其它字段：第二次写入使用递增后的 expectedRevision，广播一次', async () => {
     const h = harness({
       workspace_path: workspacePath,
       pinned: true,
       expectedMetadataRevision: 3,
     });
-    await handleUpdateSessionMeta(h.ctx, h.req, h.res, "s1");
+    await handleUpdateSessionMeta(h.ctx, h.req, h.res, 's1');
     expect(h.getStatus()).toBe(200);
-    expect(calls.map((c) => c["fn"])).toEqual(["workspace", "meta"]);
+    expect(calls.map((c) => c['fn'])).toEqual(['workspace', 'meta']);
     expect(calls[1]).toMatchObject({
-      fn: "meta",
+      fn: 'meta',
       meta: {
         pinned: true,
         expectedMetadataRevision: 4,

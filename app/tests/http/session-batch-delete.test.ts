@@ -42,7 +42,7 @@ const coreAPIStub = {
   getWorkspaceOpsPort: async () => ({
     getProjectStore: async () => ({
       get: (projectId: string) =>
-        projectId === "proj-1" ? { id: projectId } : null,
+        projectId === 'proj-1' ? { id: projectId } : null,
       detachSession: (projectId: string, sessionId: string) => {
         detached.push([projectId, sessionId]);
       },
@@ -198,18 +198,18 @@ describe('POST /v1/sessions/batch-delete —— 按显式 id 列表批删（A′
 
   test('Issue #1270 批量删除成功条目从项目 ledger detach；失败/无项目不 detach', async () => {
     sessionsById = new Map([
-      ["sess-a", { id: "sess-a", metadata: { projectId: "proj-1" } }],
-      ["sess-b", { id: "sess-b", metadata: { projectId: "proj-1" } }],
-      ["sess-c", { id: "sess-c", metadata: {} }],
+      ['sess-a', { id: 'sess-a', metadata: { projectId: 'proj-1' } }],
+      ['sess-b', { id: 'sess-b', metadata: { projectId: 'proj-1' } }],
+      ['sess-c', { id: 'sess-c', metadata: {} }],
     ]);
-    failing.add("sess-b");
-    failing.add("sess-missing");
+    failing.add('sess-b');
+    failing.add('sess-missing');
     const r = await call({
-      ids: ["sess-a", "sess-b", "sess-c", "sess-missing"],
+      ids: ['sess-a', 'sess-b', 'sess-c', 'sess-missing'],
     });
     expect(r.status).toBe(200);
     expect(r.body).toEqual({ success: true, deleted: 2, failed: 2 });
-    expect(detached).toEqual([["proj-1", "sess-a"]]);
+    expect(detached).toEqual([['proj-1', 'sess-a']]);
   });
 
   test('Issue #1266 部分/全部成功仅对成功 id 广播 session:deleted，不广播 session:cleared', async () => {

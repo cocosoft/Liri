@@ -28,6 +28,7 @@ const LOOP_BODY_FILES = [
   'chat/manager/streamResume.ts',
   'chat/pipeline/StreamPipeline.ts',
   'chat/orchestrator/sendMessageFlow.ts',
+  'chat/orchestrator/sendMessagePostFlow.ts',
   'chat/orchestrator/streamMessageFlow.ts',
   'chat/orchestrator/ChatOrchestrator.ts',
 ];
@@ -81,8 +82,11 @@ describe('循环体落盘直调 = 0（S0 棘轮）', () => {
     // `streamMessageFlow` 自身只编排（不再投影），尝试循环主体只写事件日志（不投影消息）
     const emitFiles = [
       ...LOOP_BODY_FILES.filter(
-        (f) => f !== 'chat/orchestrator/streamMessageFlow.ts'
+        (f) =>
+          f !== 'chat/orchestrator/streamMessageFlow.ts' &&
+          f !== 'chat/orchestrator/sendMessageFlow.ts'
       ),
+      'chat/orchestrator/sendMessagePostFlow.ts',
       'chat/orchestrator/streamMessageResponseCommit.ts',
     ];
     for (const file of emitFiles) {

@@ -18,13 +18,18 @@ import {
   handoffProjectWorktree,
   listProjectWorktrees,
   removeProjectWorktree,
+  runProjectWorktreeAction,
 } from '../../src/workspace/ProjectWorktrees';
+import { resolveWorktreeCleanupLogPath } from '../../src/workspace/ProjectWorktreeCleanupLog';
 
 const roots: string[] = [];
 
 afterAll(() => {
   for (const root of roots) {
     try {
+      rmSync(resolveWorktreeCleanupLogPath(join(root, 'repo')), {
+        force: true,
+      });
       rmSync(root, { recursive: true, force: true });
     } catch {
       /* 清理失败不影响断言 */
@@ -109,11 +114,18 @@ describe('listProjectWorktrees', () => {
     const dirty = await removeProjectWorktree(repo, linked);
     expect(dirty.ok).toBe(false);
     expect(existsSync(linked)).toBe(true);
+    const afterDirty = await listProjectWorktrees(repo);
+    expect(afterDirty.cleanupHistory?.[0]?.worktreePath).toBe(linked);
+    expect(afterDirty.cleanupHistory?.[0]?.status).toBe('retained');
+    expect(afterDirty.cleanupHistory?.[0]?.reason).toContain('未提交改动');
 
     rmSync(join(linked, 'dirty.txt'));
     const clean = await removeProjectWorktree(repo, linked);
     expect(clean.ok).toBe(true);
     expect(existsSync(linked)).toBe(false);
+    const afterClean = await listProjectWorktrees(repo);
+    expect(afterClean.cleanupHistory?.[0]?.worktreePath).toBe(linked);
+    expect(afterClean.cleanupHistory?.[0]?.status).toBe('removed');
   }, 20_000);
 
   it('快照清理：提交脏改动后移除工作树并保留分支快照', async () => {
@@ -130,6 +142,81 @@ describe('listProjectWorktrees', () => {
       encoding: 'utf-8',
     });
     expect(content.trim()).toBe('snap');
+    const listed = await listProjectWorktrees(repo);
+    expect(listed.snapshots?.length).toBe(1);
+    expect(listed.snapshots?.[0]?.hash).toBe(result.snapshot);
+    expect(listed.snapshots?.[0]?.subject).toContain('linked');
+    expect(listed.snapshots?.[0]?.committedAt).toBeTruthy();
+    expect(listed.cleanupHistory?.[0]?.status).toBe('removed');
+    expect(listed.cleanupHistory?.[0]?.snapshot).toBe(result.snapshot);
+  }, 20_000);
+
+  it('blockedReason 记录 retained 审计且不执行快照/清理，后续成功覆盖为 removed', async () => {
+    const { repo, linked } = makeRepo();
+    writeFileSync(join(linked, 'dirty.txt'), 'x', 'utf-8');
+    const blocked = await removeProjectWorktree(repo, linked, {
+      blockedReason: 'retained_by_active_session',
+      snapshot: true,
+    });
+    expect(blocked.ok).toBe(false);
+    expect(blocked.error).toBe('retained_by_active_session');
+    expect(existsSync(linked)).toBe(true);
+    const afterBlocked = await listProjectWorktrees(repo);
+    expect(afterBlocked.cleanupHistory?.[0]?.status).toBe('retained');
+    expect(afterBlocked.cleanupHistory?.[0]?.reason).toBe(
+      'retained_by_active_session'
+    );
+    expect(afterBlocked.snapshots).toBeUndefined();
+
+    rmSync(join(linked, 'dirty.txt'));
+    const removed = await removeProjectWorktree(repo, linked);
+    expect(removed.ok).toBe(true);
+    const afterRemoved = await listProjectWorktrees(repo);
+    expect(afterRemoved.cleanupHistory?.[0]?.status).toBe('removed');
+  }, 20_000);
+
+  it('执行环境 action：未受信不执行、未知/非法名称拒绝、受信执行并记录', async () => {
+    const { repo, linked } = makeRepo();
+    mkdirSync(join(repo, '.liri', 'environments'), { recursive: true });
+    writeFileSync(
+      join(repo, '.liri', 'environments', 'worktree.json'),
+      JSON.stringify({
+        actions: {
+          test: `node -e "require('fs').writeFileSync('action.txt','ok')"`,
+        },
+      }),
+      'utf-8'
+    );
+
+    const untrusted = await runProjectWorktreeAction(repo, linked, 'test', {
+      trusted: false,
+    });
+    expect(untrusted.ok).toBe(false);
+    expect(untrusted.ran).toBe(false);
+    expect(untrusted.reason).toBe('untrusted');
+    expect(existsSync(join(linked, 'action.txt'))).toBe(false);
+
+    const unknown = await runProjectWorktreeAction(repo, linked, 'missing', {
+      trusted: true,
+    });
+    expect(unknown.ok).toBe(false);
+    expect(unknown.reason).toBe('no_action');
+
+    const invalid = await runProjectWorktreeAction(repo, linked, 'bad name', {
+      trusted: true,
+    });
+    expect(invalid.ok).toBe(false);
+    expect(invalid.reason).toBe('invalid_action');
+
+    const ok = await runProjectWorktreeAction(repo, linked, 'test', {
+      trusted: true,
+    });
+    expect(ok.ok).toBe(true);
+    expect(ok.ran).toBe(true);
+    expect(readFileSync(join(linked, 'action.txt'), 'utf-8')).toBe('ok');
+    const listed = await listProjectWorktrees(repo);
+    expect(listed.environment?.lastRun?.phase).toBe('action');
+    expect(listed.environment?.lastRun?.action).toBe('test');
   }, 20_000);
 
   it('返回工作树环境配置摘要（setup/cleanup/actions）', async () => {
@@ -162,8 +249,9 @@ describe('listProjectWorktrees', () => {
       cleanup: true,
       actions: ['test'],
       lastRun: { phase: 'setup', ok: true, finishedAt: 123 },
+      lastRuns: [{ phase: 'setup', ok: true, finishedAt: 123 }],
     });
-  });
+  }, 20_000);
 
   it('retainWorktrees=true ⇒ 清理被拒绝且保留工作树', async () => {
     const { repo } = makeRepo();
@@ -184,7 +272,9 @@ describe('listProjectWorktrees', () => {
     expect(existsSync(worktree)).toBe(true);
     const listed = await listProjectWorktrees(repo);
     expect(listed.environment?.retainWorktrees).toBe(true);
-  });
+    expect(listed.cleanupHistory?.[0]?.status).toBe('retained');
+    expect(listed.cleanupHistory?.[0]?.reason).toBe('retained_by_config');
+  }, 20_000);
 
   it('非 git 目录 ⇒ isGitRepo=false 且空列表', async () => {
     const root = mkdtempSync(join(tmpdir(), 'ws-project-wt-non-'));

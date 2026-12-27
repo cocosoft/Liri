@@ -174,9 +174,8 @@ function tailCommand(
 ): string {
   const rest = tokens.slice(startIndex);
   if (rest.length === 0) return '';
-  return (rest.length === 1
-    ? rest[0].value
-    : command.slice(rest[0].start)
+  return (
+    rest.length === 1 ? rest[0].value : command.slice(rest[0].start)
   ).trim();
 }
 
@@ -228,7 +227,10 @@ export function unwrapShellCommand(command: string): UnwrapResult {
 
   if (base === 'env') {
     let idx = 1;
-    while (idx < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[idx].value)) {
+    while (
+      idx < tokens.length &&
+      /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[idx].value)
+    ) {
       const name = tokens[idx].value.split('=')[0];
       if (!BENIGN_ENV_ASSIGNMENTS.has(name)) {
         return fail(`env 赋值未登记（${name}）`);

@@ -53,21 +53,16 @@ export async function handleContinueSession(
   sessionId: string
 ): Promise<void> {
   try {
-    const { getBudgetSuspendCoordinator, continueSuspendedSession } =
-      await import('@modules/query');
-
     const chatManager = getCoreAPI().chatManager as
       | { resumeSuspendedSession?: ResumeFn }
       | undefined;
 
-    const outcome = await continueSuspendedSession(
-      getBudgetSuspendCoordinator(),
-      (sid, chain) => {
-        const fn = chatManager?.resumeSuspendedSession;
-        return fn ? fn(sid, chain) : Promise.resolve(false);
-      },
-      sessionId
-    );
+    const outcome = await (
+      await getCoreAPI().getQueryOpsPort()
+    ).continueSuspendedSession(sessionId, (sid, chain) => {
+      const fn = chatManager?.resumeSuspendedSession;
+      return fn ? fn(sid, chain) : Promise.resolve(false);
+    });
 
     if (outcome.ok) {
       json(res, 200, { continued: true, chain: outcome.chain });

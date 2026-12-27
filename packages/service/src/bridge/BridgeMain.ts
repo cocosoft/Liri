@@ -186,9 +186,7 @@ export class BridgeMain {
         signal,
       });
 
-      this.worktreeManager = (
-        await resolveBridgePort()
-      ).createWorktreeManager({
+      this.worktreeManager = (await resolveBridgePort()).createWorktreeManager({
         baseDir: this.config.dir,
       });
 

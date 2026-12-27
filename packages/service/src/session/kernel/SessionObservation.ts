@@ -8,8 +8,8 @@
  * 与消息历史分页的 `projectionRevision`（消息视图身份 maxSeq:messageCount）
  * 语义不同，故使用独立字段名，避免两个不兼容定义共享同一字段。
  */
-import type { SessionSummaryProjection } from "./SessionQueryProjection";
-import type { SessionSurfaceProjection } from "./SessionSurfaceProjection";
+import type { SessionSummaryProjection } from './SessionQueryProjection';
+import type { SessionSurfaceProjection } from './SessionSurfaceProjection';
 
 export interface SessionObservation {
   sessionId: string;
@@ -24,7 +24,7 @@ export interface SessionObservation {
 export function makeEventRevision(
   generation: number,
   lastSeq: number,
-  eventCount: number,
+  eventCount: number
 ): string {
   return `${generation}:${lastSeq}:${eventCount}`;
 }

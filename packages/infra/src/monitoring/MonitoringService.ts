@@ -36,7 +36,8 @@ import { withPhaseSync } from '@openliri/infra/common';
 const logger = getLogger('monitoring:service');
 
 /** 轮转文件名特征：`<name>.log.<ISO>`（由 `rotateLogs()` 生成，ISO 里 `:`/`.` 已被替换为 `-`） */
-const ROTATED_LOG_RE = /^(.*\.log)\.\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
+const ROTATED_LOG_RE =
+  /^(.*\.log)\.\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
 
 /**
  * 从目录条目里挑出**应删除**的轮转文件（纯函数，供单测）。

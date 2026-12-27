@@ -606,6 +606,36 @@ describe("ProjectWorkspaceFilesPanel", () => {
     expect(screen.getByRole("img", { name: "logo.png" })).toBeTruthy();
   });
 
+  it("路径版本截断时提示变更检测不完整，未截断不显示", async () => {
+    listMock.mockResolvedValue({
+      path: "",
+      entries: [{ name: "README.md", kind: "file" }],
+      truncated: false,
+    });
+    changesMock.mockResolvedValue({
+      path: "",
+      version: "v1",
+      changed: false,
+      truncated: true,
+    });
+    const { unmount } = render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("README.md")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("projects.filesChangesTruncated")).toBeTruthy(),
+    );
+    unmount();
+
+    changesMock.mockResolvedValue({
+      path: "",
+      version: "v1",
+      changed: false,
+      truncated: false,
+    });
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("README.md")).toBeTruthy());
+    expect(screen.queryByText("projects.filesChangesTruncated")).toBeNull();
+  });
+
   it("刷新按钮重新列举当前目录", async () => {
     listMock.mockResolvedValue({
       path: "",

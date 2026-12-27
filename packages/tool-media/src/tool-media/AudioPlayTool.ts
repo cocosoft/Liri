@@ -114,7 +114,7 @@ export class AudioPlayTool extends BaseTool {
 
       const trimmed = input.trim();
 
-      if (/^https?:\/\//i.test(trimmed)) {
+      if (/^(?:https?:\/\/|data:|blob:|\/\/)/i.test(trimmed)) {
         const urlParts = trimmed.split('/');
         const name = urlParts[urlParts.length - 1]?.split('?')[0] || 'audio';
         displayAudios.push({

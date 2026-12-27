@@ -1,53 +1,8 @@
 {
   "version": 1,
   "note": "ESLint legacy 包存量基线（issue #78）：strict 集合由 lint:packages 覆盖；legacy 包按规则 error/warning 计数只降不升，基线带到期日。",
-  "generatedAt": "2026-12-27T13:07:31.856Z",
-  "reason": "P1-3 切片4 (#1191)：packages/service prettier 存量 2945→0（eslint --fix），errors 2985→40；infra 存量不变",
+  "generatedAt": "2026-12-27T13:19:34.462Z",
+  "reason": "P1-3 切片5 (#1230)：infra/service 的 13 个 CLI/报告/Logger 输出文件登记精确 no-console 例外，infra/service 纳入严格集合，legacy 清零",
   "expiresAt": "2027-03-31",
-  "packages": {
-    "infra": {
-      "errors": 225,
-      "warnings": 737,
-      "rules": {
-        "@typescript-eslint/no-explicit-any": {
-          "errors": 0,
-          "warnings": 175
-        },
-        "@typescript-eslint/no-unused-vars": {
-          "errors": 0,
-          "warnings": 545
-        },
-        "complexity": {
-          "errors": 0,
-          "warnings": 17
-        },
-        "no-console": {
-          "errors": 225,
-          "warnings": 0
-        }
-      }
-    },
-    "service": {
-      "errors": 40,
-      "warnings": 265,
-      "rules": {
-        "@typescript-eslint/no-explicit-any": {
-          "errors": 0,
-          "warnings": 35
-        },
-        "@typescript-eslint/no-unused-vars": {
-          "errors": 0,
-          "warnings": 210
-        },
-        "complexity": {
-          "errors": 0,
-          "warnings": 20
-        },
-        "no-console": {
-          "errors": 40,
-          "warnings": 0
-        }
-      }
-    }
-  }
+  "packages": {}
 }

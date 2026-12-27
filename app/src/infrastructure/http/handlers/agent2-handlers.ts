@@ -84,7 +84,28 @@ export async function handleUpdateAgentTask(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const params = body ? JSON.parse(body) : {};
+    let params: Record<string, unknown> = {};
+    if (body) {
+      try {
+        const parsed: unknown = JSON.parse(body);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          sendApiError(res, {
+            status: 400,
+            code: 'bad_request',
+            message: '请求体必须是 JSON 对象',
+          });
+          return;
+        }
+        params = parsed as Record<string, unknown>;
+      } catch {
+        sendApiError(res, {
+          status: 400,
+          code: 'bad_request',
+          message: '请求体不是合法 JSON',
+        });
+        return;
+      }
+    }
     const patch: { description?: string; metadata?: Record<string, unknown> } =
       {};
     if (typeof params.description === 'string') {

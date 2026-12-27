@@ -29,7 +29,10 @@ import type http from 'http';
 import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 import { handleError, AppError } from '@openliri/infra/error';
 import { parseBody, sendJson, sendError } from './utils.js';
-import type { ProviderRecord } from '../providers/ProviderManager.js';
+import type {
+  ProviderRecord,
+  CreateProviderParams,
+} from '../providers/ProviderManager.js';
 import {
   getCredentialStore,
   CRED_STORED_MARKER,
@@ -113,6 +116,32 @@ export async function handleGetProvider(
   }
 }
 
+/**
+ * 将 POST /v1/providers 请求体映射为创建参数。
+ * 表单/预设中的 requiresAuth、category、isActive、sortIndex 必须透传，
+ * 否则本地免鉴权 Provider 会被存成 requires_auth=1。
+ */
+export function toCreateProviderParams(
+  body: Record<string, unknown>
+): CreateProviderParams {
+  return {
+    name: body.name as string,
+    providerType:
+      (body.providerType as CreateProviderParams['providerType']) || 'custom',
+    baseUrl: body.baseUrl as string,
+    apiKey: body.apiKey as string | undefined,
+    modelsUrl: body.modelsUrl as string | undefined,
+    headers: body.headers as Record<string, string> | undefined,
+    isActive: body.isActive as boolean | undefined,
+    sortIndex: body.sortIndex as number | undefined,
+    notes: body.notes as string | undefined,
+    icon: body.icon as string | undefined,
+    iconColor: body.iconColor as string | undefined,
+    requiresAuth: body.requiresAuth as boolean | undefined,
+    category: body.category as CreateProviderParams['category'],
+  };
+}
+
 export async function handleAddProvider(
   req: http.IncomingMessage,
   res: http.ServerResponse
@@ -123,17 +152,9 @@ export async function handleAddProvider(
       await import('../providers/ProviderManager.js');
     const providerManager = getProviderManager();
     await providerManager.initialize();
-    const created = await providerManager.createProvider({
-      name: body.name as string,
-      providerType: (body.providerType as string) || 'custom',
-      baseUrl: body.baseUrl as string,
-      apiKey: body.apiKey as string | undefined,
-      modelsUrl: body.modelsUrl as string | undefined,
-      headers: body.headers as Record<string, string> | undefined,
-      notes: body.notes as string | undefined,
-      icon: body.icon as string | undefined,
-      iconColor: body.iconColor as string | undefined,
-    } as Parameters<typeof providerManager.createProvider>[0]);
+    const created = await providerManager.createProvider(
+      toCreateProviderParams(body)
+    );
 
     // 实时间步到 ProviderRegistry
     const { registerProviderFromDB } =

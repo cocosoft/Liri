@@ -2,7 +2,7 @@
 
 - Issue: [#247](https://github.com/cocosoft/Liri/issues/247) `[bug] 新建 Provider 丢失 requiresAuth/category：本地免鉴权供应商被存成需 Key，操作按钮被禁用`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/ProviderAPI.ts`
   - `app/tests/ai/providerCreateFields.test.ts`（新增）
@@ -57,6 +57,9 @@
 - 不改 `ProviderEditorModal` / `ProviderFormSchema`。
 - 不改 Provider 更新接口（`...rest` 已透传）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #247）
+- `ProviderAPI.ts`：导出 `toCreateProviderParams(body)`，完整透传 `requiresAuth`、`category`、`isActive`、`sortIndex` 及原有字段（缺省 providerType 仍回落 custom）；`handleAddProvider` 改用该函数。
+- 新增 `providerCreateFields.test.ts` 覆盖 requiresAuth=false/category 透传与缺省回落。
+- 验证：后端定向回归 **12 pass / 0 fail**；`app` typecheck 通过；改动文件 ESLint 0 error。

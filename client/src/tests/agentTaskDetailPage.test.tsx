@@ -147,7 +147,7 @@ describe("AgentPage 详情日志与终态轮询（issue #275）", () => {
       .spyOn(agentService, "getTaskLogs")
       .mockResolvedValueOnce(["运行中日志"])
       .mockResolvedValueOnce(["终态日志"]);
-    vi.spyOn(agentService, "getTask").mockResolvedValue({
+    const progressSpy = vi.spyOn(agentService, "getTask").mockResolvedValue({
       agentId: running.id,
       state: "running",
       progress: 50,
@@ -179,5 +179,6 @@ describe("AgentPage 详情日志与终态轮询（issue #275）", () => {
       { timeout: 3000 },
     );
     expect(logsSpy).toHaveBeenCalledTimes(2);
+    expect(progressSpy).toHaveBeenCalledTimes(2);
   });
 });

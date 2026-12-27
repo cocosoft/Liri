@@ -72,6 +72,7 @@ function AgentPage() {
         .tasks.find((t) => t.id === expandedId);
       if (latest && TERMINAL_AGENT_TASK_STATUSES.has(latest.status)) {
         void getTaskLogs(expandedId);
+        void getTaskProgress(expandedId);
         stopExpandedPoll();
         return;
       }

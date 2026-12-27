@@ -94,3 +94,35 @@ describe("Agent Store cancelTask 在途防重（issue #395）", () => {
     expect(cancelSpy).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("Agent Store 取消后清空进度快照（issue #441）", () => {
+  beforeEach(() => {
+    useAgentListStore.setState({
+      tasks: [],
+      error: null,
+      taskProgress: null,
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("取消成功清除该任务的 taskProgress 旧 running 快照", async () => {
+    vi.spyOn(agentService, "cancelTask").mockResolvedValue(undefined);
+    const task = makeTask();
+    useAgentListStore.setState({
+      tasks: [task],
+      taskProgress: {
+        agentId: task.id,
+        state: "running",
+        progress: 50,
+        message: "running",
+      },
+    });
+
+    await useAgentListStore.getState().cancelTask(task.id);
+
+    expect(useAgentListStore.getState().taskProgress).toBeNull();
+  });
+});

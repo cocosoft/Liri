@@ -183,12 +183,14 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
     cancellingTaskIds.add(id);
     try {
       await agentService.cancelTask(id);
-      set({
+      set((state) => ({
         error: null,
-        tasks: get().tasks.map((t) =>
+        tasks: state.tasks.map((t) =>
           t.id === id ? { ...t, status: "killed" as const } : t,
         ),
-      });
+        taskProgress:
+          state.taskProgress?.agentId === id ? null : state.taskProgress,
+      }));
     } catch (e) {
       handleClientError(e, {
         module: "stores:agent:list",

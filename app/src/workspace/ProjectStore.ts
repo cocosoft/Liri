@@ -624,6 +624,7 @@ export class ProjectStore {
   removeWorkItem(projectId: string, workItemId: string): Project | null {
     const project = this.get(projectId);
     if (!project) return null;
+    if (!project.workItemIds.includes(workItemId)) return project;
 
     project.workItemIds = project.workItemIds.filter((id) => id !== workItemId);
     project.updatedAt = new Date().toISOString();

@@ -4,6 +4,9 @@
  *
  * 使用场景：ChronosDatabase、CostRecordRepository、QueryLogStore、TodoWriteTool
  */
+/** Node/Bun setTimeout 最大可表示延时；超出会被溢出钳制为 1ms */
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
+
 export class SimpleMutex {
   private queue: Array<() => void> = [];
   private locked = false;
@@ -21,7 +24,10 @@ export class SimpleMutex {
       this.createdAt = Date.now();
       return;
     }
-    const effectiveTimeout = timeoutMs ?? SimpleMutex.DEFAULT_TIMEOUT_MS;
+    const rawTimeout = timeoutMs ?? SimpleMutex.DEFAULT_TIMEOUT_MS;
+    const effectiveTimeout = Number.isFinite(rawTimeout)
+      ? Math.min(Math.max(0, Math.floor(rawTimeout)), MAX_TIMER_DELAY_MS)
+      : SimpleMutex.DEFAULT_TIMEOUT_MS;
     return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         // BUG-2 修复：超时只从队列移除自己，不做全局解锁。

@@ -44,6 +44,10 @@ export class MemoryIndexer implements IMemoryIndexer {
   private typeIndex: Map<string, Set<string>> = new Map();
 
   index(entry: IndexEntry): void {
+    // GitHub #237：重索引同一 id 时先移除旧 tag/type 倒排成员，避免旧索引残留
+    if (this.entries.has(entry.memoryId)) {
+      this.remove(entry.memoryId);
+    }
     this.entries.set(entry.memoryId, entry);
     for (const tag of entry.tags) {
       if (!this.tagIndex.has(tag)) this.tagIndex.set(tag, new Set());

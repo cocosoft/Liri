@@ -160,6 +160,20 @@ export class NpmDistributor {
         packages.push(...installed.map((p) => p.name));
       }
       for (const pkg of packages) {
+        const pkgPath = join(
+          this.pluginsDir,
+          'node_modules',
+          pkg,
+          'package.json'
+        );
+        if (!existsSync(pkgPath)) {
+          results.push({
+            name: pkg,
+            success: false,
+            error: `插件未安装: ${pkg}`,
+          });
+          continue;
+        }
         try {
           await this.execAsync(
             `npm update ${pkg} --prefix "${this.pluginsDir}" --registry ${this.registry}`,
@@ -167,15 +181,46 @@ export class NpmDistributor {
               timeout: 60000,
             }
           );
-          const pkgPath = join(
-            this.pluginsDir,
-            'node_modules',
-            pkg,
-            'package.json'
+          if (!existsSync(pkgPath)) {
+            throw new Error(`插件更新后 package.json 未找到: ${pkg}`);
+          }
+          const pkgJson = JSON.parse(readFileSync(pkgPath, 'utf-8')) as {
+            name?: string;
+            version?: string;
+          };
+          const ver = pkgJson.version || '?';
+          const targetDir = join(this.pluginsDir, pkg.replace('/', '-'));
+          const metadataPath = join(targetDir, '.plugin-install.json');
+          let installedAt = Date.now();
+          if (existsSync(metadataPath)) {
+            try {
+              const parsed: unknown = JSON.parse(
+                readFileSync(metadataPath, 'utf-8')
+              );
+              const raw =
+                parsed && typeof parsed === 'object'
+                  ? (parsed as { installedAt?: unknown }).installedAt
+                  : undefined;
+              if (typeof raw === 'number' && Number.isFinite(raw)) {
+                installedAt = raw;
+              }
+            } catch {
+              installedAt = Date.now();
+            }
+          }
+          mkdirSync(targetDir, { recursive: true });
+          writeFileSync(
+            metadataPath,
+            JSON.stringify(
+              {
+                name: pkgJson.name || pkg,
+                version: pkgJson.version,
+                installedAt,
+              },
+              null,
+              2
+            )
           );
-          const ver = existsSync(pkgPath)
-            ? JSON.parse(readFileSync(pkgPath, 'utf-8')).version
-            : '?';
           results.push({ name: pkg, success: true, version: ver });
         } catch (e) {
           results.push({ name: pkg, success: false, error: String(e) });

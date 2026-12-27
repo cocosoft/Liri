@@ -140,9 +140,16 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
         pageSize,
       });
       if (requestId !== searchMarketRequestSeq) return;
+      const nextPage =
+        typeof result.page === "number" &&
+        Number.isFinite(result.page) &&
+        result.page >= 1
+          ? Math.floor(result.page)
+          : page;
       set({
         searchResults: result.plugins,
         total: result.total,
+        page: nextPage,
       });
     } catch (err) {
       if (requestId !== searchMarketRequestSeq) return;

@@ -114,6 +114,18 @@ describe("pluginConfigForm（#129）", () => {
     }
   });
 
+  it("必填字符串为空白时报错", () => {
+    const draft = initialPluginConfigDraft(view);
+    const missing = buildPluginConfigPatch(view.items, {
+      ...draft,
+      name: "   ",
+    });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) {
+      expect(missing.errors.join("\n")).toContain("名称");
+    }
+  });
+
   it("必填数字为空时报错，空数组/对象按空值处理", () => {
     const draft = initialPluginConfigDraft(view);
     const missingNumber = buildPluginConfigPatch(view.items, {

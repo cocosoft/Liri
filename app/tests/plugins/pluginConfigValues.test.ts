@@ -121,6 +121,40 @@ describe('validatePluginConfigPatch', () => {
     });
   });
 
+  it('必填字符串空白被拒，非空通过；非必填字符串允许空串', () => {
+    const stringSchema: PluginConfigSchema = {
+      pluginId: 'demo',
+      version: '1.0.0',
+      items: [
+        { key: 'requiredName', type: 'string', label: '名称', required: true },
+        { key: 'optionalNote', type: 'string', label: '备注' },
+      ],
+    };
+    const empty = validatePluginConfigPatch(
+      stringSchema,
+      {},
+      {
+        requiredName: '   ',
+        optionalNote: '',
+      }
+    );
+    expect(empty.ok).toBe(false);
+    if (!empty.ok) expect(empty.errors.join()).toContain('名称');
+
+    const ok = validatePluginConfigPatch(
+      stringSchema,
+      {},
+      {
+        requiredName: 'demo',
+        optionalNote: '',
+      }
+    );
+    expect(ok).toEqual({
+      ok: true,
+      values: { requiredName: 'demo', optionalNote: '' },
+    });
+  });
+
   it('未声明 schema ⇒ 无约束放行（与 PluginConfigManager 同口径）', () => {
     expect(validatePluginConfigPatch(undefined, {}, { anything: 1 })).toEqual({
       ok: true,

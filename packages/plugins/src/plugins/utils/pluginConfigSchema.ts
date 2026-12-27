@@ -191,6 +191,19 @@ export function validatePluginConfig(
       continue;
     }
 
+    if (
+      item.required &&
+      typeof value === 'string' &&
+      value.trim().length === 0
+    ) {
+      errors.push({
+        key: item.key,
+        message: `${item.label} 是必填项`,
+        value,
+      });
+      continue;
+    }
+
     if (item.type === 'string' && typeof value !== 'string') {
       errors.push({
         key: item.key,

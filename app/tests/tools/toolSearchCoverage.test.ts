@@ -499,6 +499,22 @@ describe('tool_search 可解释性（2026-11-23 回归清单）', () => {
     ).toEqual(['shared_name']);
   });
 
+  it('#804：冲突别名不参与关键词评分（注册表已跳过该别名）', async () => {
+    const aliasHolder = Object.assign(fakeTool('alias_holder', 'x'), {
+      aliases: ['shared_name'],
+    });
+    const realTool = fakeTool('shared_name', 'real tool');
+    const filler1 = fakeTool('filler_one', 'unrelated');
+    const filler2 = fakeTool('filler_two', 'unrelated');
+    // 4 个候选使 shared_name 不成为泛词（df=2/4），检验冲突别名不会参与评分
+    const matches = await searchToolsWithKeywords(
+      'shared_name zzz',
+      [aliasHolder, realTool, filler1, filler2],
+      5
+    );
+    expect(matches).toEqual(['shared_name']);
+  });
+
   it('#775：功能开关关闭诊断提示无需重启、下一轮生效', async () => {
     const prev = process.env.FEATURE_BROWSER;
     process.env.FEATURE_BROWSER = 'false';

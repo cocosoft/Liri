@@ -295,6 +295,10 @@ function ModelMetaEditor({ model, onClose, onSaved }: ModelMetaEditorProps) {
     }
   };
 
+  const hasImageOverride =
+    initialImage.pixelBudget !== undefined ||
+    initialImage.maxBytes !== undefined;
+
   const handleReset = async () => {
     setSaving(true);
     try {
@@ -303,7 +307,7 @@ function ModelMetaEditor({ model, onClose, onSaved }: ModelMetaEditorProps) {
       onClose();
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : t("model.restoreDefaultFailed"),
+        e instanceof Error ? e.message : t("model.clearImageOverrideFailed"),
       );
     } finally {
       setSaving(false);
@@ -528,10 +532,10 @@ function ModelMetaEditor({ model, onClose, onSaved }: ModelMetaEditorProps) {
             <div className="flex justify-between mt-6">
               <button
                 onClick={handleReset}
-                disabled={saving}
+                disabled={saving || !hasImageOverride}
                 className="px-3 py-2 text-xs bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-600 dark:text-gray-300 rounded-lg transition-colors disabled:opacity-50"
               >
-                {t("model.restoreDefault")}
+                {t("model.clearImageOverride")}
               </button>
               <div className="flex gap-2">
                 <button

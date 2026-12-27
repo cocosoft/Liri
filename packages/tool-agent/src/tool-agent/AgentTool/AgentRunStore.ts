@@ -28,6 +28,12 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { getLogger } from '@openliri/infra/monitoring';
 import { resolveTenantDbPath } from '@openliri/infra/environment';
+import {
+  getRequestPrincipal,
+  isLocalPrincipal,
+  principalKeyOf,
+} from '@openliri/kernel/identity/requestScope.js';
+import { registerScopedResource } from '@openliri/kernel/identity/scopedResources.js';
 
 import type { AgentRunAttribution } from './runAttribution';
 
@@ -806,6 +812,8 @@ function parseAttribution(value: unknown): AgentRunAttribution | undefined {
  */
 let instance: AgentRunStore | null = null;
 const scopedInstances = new Map<string, AgentRunStore>();
+/** 租户实例的 scoped resource 摘除函数（dbPath → dispose，issue #962） */
+const scopedDisposers = new Map<string, () => void>();
 
 function createInitializedStore(dbPath: string): AgentRunStore {
   const store = new AgentRunStore(dbPath);
@@ -822,8 +830,18 @@ export function getAgentRunStore(): AgentRunStore {
   const dbPath = resolveTenantDbPath();
   const cached = scopedInstances.get(dbPath);
   if (cached) return cached;
+  const principal = getRequestPrincipal();
   const created = createInitializedStore(dbPath);
   scopedInstances.set(dbPath, created);
+  if (!isLocalPrincipal(principal)) {
+    // 删租户 / 退出时释放连接并摘除缓存，否则 Windows 上租户分区目录删不掉（issue #962）
+    const dispose = registerScopedResource(principalKeyOf(principal), () => {
+      created.close();
+      scopedInstances.delete(dbPath);
+      scopedDisposers.delete(dbPath);
+    });
+    scopedDisposers.set(dbPath, dispose);
+  }
   return created;
 }
 
@@ -846,5 +864,9 @@ export function setAgentRunStoreForTest(store: AgentRunStore | null): void {
       scoped.close();
     }
     scopedInstances.clear();
+    for (const dispose of scopedDisposers.values()) {
+      dispose();
+    }
+    scopedDisposers.clear();
   }
 }

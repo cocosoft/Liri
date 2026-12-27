@@ -266,16 +266,19 @@ export class KnowledgeBaseWriter {
       const fileName = this.sanitizeFileName(title) + '.md';
       const filePath = join(this.baseDir, fileName);
 
+      const existedBefore = existsSync(filePath);
       // 恢复前也创建当前版本的快照
-      if (existsSync(filePath)) {
+      if (existedBefore) {
         const current = await readFile(filePath, 'utf-8');
         await this.createSnapshot(fileName, current);
       }
 
       await writeFileAtomic(filePath, content);
+      this.dedup?.remove(fileName);
+      this.dedup?.register(title, fileName, content);
 
       this.eventBus?.publish('knowledge:changed', {
-        action: 'created',
+        action: existedBefore ? 'updated' : 'created',
         filePath,
       });
 

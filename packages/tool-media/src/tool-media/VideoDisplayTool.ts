@@ -15,7 +15,7 @@ import {
   ToolTag,
 } from '@openliri/infra/utils/toolContract';
 import { VideoUrlHelper } from './VideoUrlHelper';
-import { existsSync, statSync } from 'fs';
+import { statSync } from 'fs';
 import path from 'path';
 import { resolveMediaDir } from '@openliri/infra/environment';
 import { resolveAccessibleMediaUrl } from './MediaUrlResolver';
@@ -126,8 +126,20 @@ export class VideoDisplayTool extends BaseTool {
       }
 
       const resolvedPath = path.resolve(trimmed);
-      if (!existsSync(resolvedPath)) {
-        logger.warn('视频文件不存在，跳过', { path: resolvedPath });
+      let fileStat: ReturnType<typeof statSync>;
+      try {
+        fileStat = statSync(resolvedPath);
+      } catch {
+        logger.warn('视频文件不存在或不可访问，跳过', { path: resolvedPath });
+        continue;
+      }
+      // Issue #1174：仅接受常规文件且扩展名属于视频白名单，
+      // 避免任意本地文件/目录被复制进可静态访问的 imported/ 目录。
+      if (
+        !fileStat.isFile() ||
+        !VideoUrlHelper.looksLikeVideoPath(resolvedPath)
+      ) {
+        logger.warn('不是受支持的视频文件，跳过', { path: resolvedPath });
         continue;
       }
 
@@ -141,17 +153,10 @@ export class VideoDisplayTool extends BaseTool {
         resolvedPath.split(/[\\/]/).pop() ||
         'video';
 
-      let size: number | undefined;
-      try {
-        size = statSync(resolvedPath).size;
-      } catch (err) {
-        // 忽略 stat 错误
-      }
-
       displayVideos.push({
         url: displayUrl,
         name,
-        size,
+        size: fileStat.size,
         originalPath: resolvedPath,
       });
     }

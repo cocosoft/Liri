@@ -37,7 +37,11 @@ function installEngine(tool: AgentTool): string[] {
 
 describe('AgentTool.tasks[].prompt 透传（issue #523）', () => {
   beforeEach(() => {
-    setAgentToolManager(() => [fakeTool('grep'), fakeTool('glob'), fakeTool('file_read')]);
+    setAgentToolManager(() => [
+      fakeTool('grep'),
+      fakeTool('glob'),
+      fakeTool('file_read'),
+    ]);
   });
 
   afterEach(() => {

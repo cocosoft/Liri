@@ -27,12 +27,27 @@ let attempted: string[] = [];
 /** 令 stub 抛错的 id 集合（模拟单条删除失败） */
 let failing = new Set<string>();
 const broadcasted: Array<{ event: string; data: unknown }> = [];
+const detached: Array<[string, string]> = [];
+let sessionsById = new Map<
+  string,
+  { id: string; metadata?: Record<string, unknown> }
+>();
 
 const coreAPIStub = {
+  getSession: async (id: string) => sessionsById.get(id) ?? null,
   deleteSession: async (id: string): Promise<void> => {
     attempted.push(id);
     if (failing.has(id)) throw new Error(`delete failed: ${id}`);
   },
+  getWorkspaceOpsPort: async () => ({
+    getProjectStore: async () => ({
+      get: (projectId: string) =>
+        projectId === "proj-1" ? { id: projectId } : null,
+      detachSession: (projectId: string, sessionId: string) => {
+        detached.push([projectId, sessionId]);
+      },
+    }),
+  }),
 };
 
 const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue(
@@ -47,6 +62,8 @@ beforeEach(() => {
   attempted = [];
   failing = new Set<string>();
   broadcasted.length = 0;
+  detached.length = 0;
+  sessionsById = new Map();
 });
 
 // 动态导入：确保在 spy 生效之后再解析 handler（其静态 import 绑定到被替换的导出）
@@ -177,6 +194,22 @@ describe('POST /v1/sessions/batch-delete —— 按显式 id 列表批删（A′
       error: { code: 'internal_error', message: 'batch delete failed' },
     });
     expect(broadcasted).toEqual([]);
+  });
+
+  test('Issue #1270 批量删除成功条目从项目 ledger detach；失败/无项目不 detach', async () => {
+    sessionsById = new Map([
+      ["sess-a", { id: "sess-a", metadata: { projectId: "proj-1" } }],
+      ["sess-b", { id: "sess-b", metadata: { projectId: "proj-1" } }],
+      ["sess-c", { id: "sess-c", metadata: {} }],
+    ]);
+    failing.add("sess-b");
+    failing.add("sess-missing");
+    const r = await call({
+      ids: ["sess-a", "sess-b", "sess-c", "sess-missing"],
+    });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ success: true, deleted: 2, failed: 2 });
+    expect(detached).toEqual([["proj-1", "sess-a"]]);
   });
 
   test('Issue #1266 部分/全部成功仅对成功 id 广播 session:deleted，不广播 session:cleared', async () => {

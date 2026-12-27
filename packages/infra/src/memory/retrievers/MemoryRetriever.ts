@@ -1114,7 +1114,14 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
       await this.scanMemoryDirectory();
     }
 
-    const regex = new RegExp(pattern, 'i');
+    let regex: RegExp;
+    try {
+      regex = new RegExp(pattern, 'i');
+    } catch {
+      // GitHub #464：非法正则回退字面匹配，公共检索 API 不因用户输入崩溃
+      const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      regex = new RegExp(escaped, 'i');
+    }
     const matchingMemories: Memory[] = [];
 
     for (const memory of this.memoryIndex.values()) {

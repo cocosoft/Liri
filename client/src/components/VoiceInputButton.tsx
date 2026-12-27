@@ -240,11 +240,12 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
           let interim = "";
           let final = "";
 
-          for (let i = event.resultIndex; i < event.results.length; i++) {
+          // final 结果需累积全量历史，避免后续 final 事件只携带新段时覆盖前文
+          for (let i = 0; i < event.results.length; i++) {
             const result = event.results[i];
             if (result.isFinal) {
               final += result[0].transcript;
-            } else {
+            } else if (i >= event.resultIndex) {
               interim += result[0].transcript;
             }
           }

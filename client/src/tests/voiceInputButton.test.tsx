@@ -201,6 +201,68 @@ describe("VoiceInputButton · 健康检测资源释放", () => {
   });
 });
 
+describe("VoiceInputButton · 连续 final 字幕累积", () => {
+  it("连续两段 final 结果保留前文，不覆盖已有 finalText", async () => {
+    resetStore(false);
+    const getUserMedia = vi
+      .fn()
+      .mockImplementation(async () => makeStream().stream);
+    setMediaDevices({ getUserMedia });
+
+    const instances: FakeSpeechRecognition[] = [];
+    class FakeSpeechRecognition {
+      continuous = false;
+      interimResults = false;
+      lang = "";
+      onresult: ((event: unknown) => void) | null = null;
+      onerror: ((event: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      constructor() {
+        instances.push(this);
+      }
+      start(): void {}
+      stop(): void {}
+      abort(): void {}
+    }
+    vi.stubGlobal("SpeechRecognition", FakeSpeechRecognition);
+
+    const { container, unmount } = render(
+      <VoiceInputButton isDark={false} onTranscribed={vi.fn()} />,
+    );
+    const button = container.querySelector("button")!;
+
+    fireEvent.mouseDown(button);
+    await waitFor(
+      () => {
+        expect(recorderInstances).toHaveLength(1);
+        expect(useVoiceStore.getState().isRecording).toBe(true);
+      },
+      { timeout: 1500 },
+    );
+    await waitFor(() => expect(instances).toHaveLength(1));
+    const recognition = instances[0]!;
+
+    const firstResult = Object.assign([{ transcript: "hello " }], {
+      isFinal: true,
+    });
+    recognition.onresult?.({
+      resultIndex: 0,
+      results: [firstResult],
+    });
+    expect(useVoiceStore.getState().finalText).toBe("hello ");
+
+    const secondResult = Object.assign([{ transcript: "world" }], {
+      isFinal: true,
+    });
+    recognition.onresult?.({
+      resultIndex: 1,
+      results: [firstResult, secondResult],
+    });
+    expect(useVoiceStore.getState().finalText).toBe("hello world");
+    unmount();
+  });
+});
+
 describe("VoiceInputButton · 分析启动失败清理", () => {
   it("startAudioAnalysis 失败时停止已启动的 MediaRecorder", async () => {
     const getUserMedia = vi

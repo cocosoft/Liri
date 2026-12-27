@@ -92,12 +92,24 @@ async function fetchMailBodyText(
       { bodyParts: [part.path] },
       { uid: true }
     );
-    const text = msg?.bodyParts?.[part.path];
-    if (typeof text !== 'string') {
+    // imapflow@1.7.8 返回 bodyParts: Map<string, Buffer>；兼容普通对象/字符串
+    const bodyParts = msg?.bodyParts;
+    const raw =
+      bodyParts instanceof Map
+        ? bodyParts.get(part.path)
+        : bodyParts && typeof bodyParts === 'object'
+          ? (bodyParts as Record<string, unknown>)[part.path]
+          : undefined;
+    const text = Buffer.isBuffer(raw)
+      ? raw.toString('utf-8')
+      : typeof raw === 'string'
+        ? raw
+        : undefined;
+    if (text === undefined) {
       logger.warn('邮件正文 part 返回异常（缺失或非字符串）', {
         uid,
         partPath: part.path,
-        rawType: text === undefined ? 'undefined' : typeof text,
+        rawType: raw === undefined ? 'undefined' : typeof raw,
       });
       return '';
     }

@@ -30,11 +30,24 @@ export class CommandParser {
    * 构造函数
    */
   constructor() {
-    this.program = new CommanderCommand();
-    this.program
+    this.program = this.createProgram();
+  }
+
+  /**
+   * 创建干净 Commander 程序实例（保留全局元信息）
+   */
+  private createProgram(): CommanderCommand {
+    return new CommanderCommand()
       .name('Liri')
       .description('基于TypeScript + Rust架构的AI Agent项目')
       .version('1.0.0');
+  }
+
+  /**
+   * 清空已注册命令（重建 program）
+   */
+  clearCommands(): void {
+    this.program = this.createProgram();
   }
 
   /**

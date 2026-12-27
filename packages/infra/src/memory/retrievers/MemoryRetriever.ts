@@ -1,4 +1,5 @@
 import type { Memory } from '../types/Memory';
+import { createMemoryMetadata } from '../types/MemoryMetadata';
 import { MemoryScannerImpl } from '../scanners/MemoryScanner';
 import fs from 'fs/promises';
 import path from 'path';
@@ -252,8 +253,22 @@ interface MemoryIndexItem {
   expiresAt?: Date;
   author?: string;
   source?: string;
+  // GitHub #161：完整保留 MemoryMetadata 字段，避免检索结果相对 getMemory() 降级
+  importance?: number;
+  isPinned?: boolean;
+  accessLevel?: Memory['metadata']['accessLevel'];
+  encrypted?: boolean;
+  sessionId?: string;
+  schemaVersion?: number;
+  dreamProcessedAt?: number | null;
+  dreamSource?: Memory['metadata']['dreamSource'];
+  dreamRefined?: boolean;
   deprecatedBy?: string;
   deprecatedAt?: number;
+  supersedes?: string;
+  verifiedAt?: Date;
+  accessCount?: number;
+  ruleNote?: Memory['metadata']['ruleNote'];
   createdAt: Date;
   updatedAt: Date;
   // 预计算的索引数据
@@ -695,7 +710,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
     return {
       id: item.id,
       content: item.content,
-      metadata: {
+      metadata: createMemoryMetadata({
         name: item.name,
         description: item.description,
         type: item.type,
@@ -704,11 +719,24 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
         expiresAt: item.expiresAt,
         author: item.author,
         source: item.source,
+        importance: item.importance,
+        isPinned: item.isPinned,
+        accessLevel: item.accessLevel,
+        encrypted: item.encrypted,
+        sessionId: item.sessionId,
+        schemaVersion: item.schemaVersion,
+        dreamProcessedAt: item.dreamProcessedAt,
+        dreamSource: item.dreamSource,
+        dreamRefined: item.dreamRefined,
         deprecatedBy: item.deprecatedBy,
         deprecatedAt: item.deprecatedAt,
+        supersedes: item.supersedes,
+        verifiedAt: item.verifiedAt,
+        accessCount: item.accessCount,
+        ruleNote: item.ruleNote,
         createdAt: item.createdAt,
         updatedAt: item.updatedAt,
-      },
+      }),
       createdAt: item.createdAt,
       updatedAt: item.updatedAt,
     };
@@ -790,8 +818,21 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
       expiresAt: memory.metadata.expiresAt,
       author: memory.metadata.author,
       source: memory.metadata.source,
+      importance: memory.metadata.importance,
+      isPinned: memory.metadata.isPinned,
+      accessLevel: memory.metadata.accessLevel,
+      encrypted: memory.metadata.encrypted,
+      sessionId: memory.metadata.sessionId,
+      schemaVersion: memory.metadata.schemaVersion,
+      dreamProcessedAt: memory.metadata.dreamProcessedAt,
+      dreamSource: memory.metadata.dreamSource,
+      dreamRefined: memory.metadata.dreamRefined,
       deprecatedBy: memory.metadata.deprecatedBy,
       deprecatedAt: memory.metadata.deprecatedAt,
+      supersedes: memory.metadata.supersedes,
+      verifiedAt: memory.metadata.verifiedAt,
+      accessCount: memory.metadata.accessCount,
+      ruleNote: memory.metadata.ruleNote,
       createdAt: memory.createdAt,
       updatedAt: memory.updatedAt,
       nameTokens: this.tokenize(memory.metadata.name),
@@ -1011,31 +1052,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
 
     const topMemories = scoredMemories.slice(0, resultLimit);
 
-    const memories: Memory[] = [];
-    for (const { memory } of topMemories) {
-      memories.push({
-        id: memory.id,
-        content: memory.content,
-        metadata: {
-          name: memory.name,
-          description: memory.description,
-          type: memory.type,
-          createdAt: memory.createdAt,
-          updatedAt: memory.updatedAt,
-          tags: memory.tags,
-          priority: memory.priority,
-          expiresAt: memory.expiresAt,
-          author: memory.author,
-          source: memory.source,
-          deprecatedBy: memory.deprecatedBy,
-          deprecatedAt: memory.deprecatedAt,
-        },
-        createdAt: memory.createdAt,
-        updatedAt: memory.updatedAt,
-      });
-    }
-
-    return memories;
+    return topMemories.map(({ memory }) => this.indexItemToMemory(memory));
   }
 
   /**
@@ -1056,26 +1073,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
         memory.type === type &&
         MemoryRetrieverImpl.isIndexItemRecallable(memory)
       ) {
-        typedMemories.push({
-          id: memory.id,
-          content: memory.content,
-          metadata: {
-            name: memory.name,
-            description: memory.description,
-            type: memory.type,
-            createdAt: memory.createdAt,
-            updatedAt: memory.updatedAt,
-            tags: memory.tags,
-            priority: memory.priority,
-            expiresAt: memory.expiresAt,
-            author: memory.author,
-            source: memory.source,
-            deprecatedBy: memory.deprecatedBy,
-            deprecatedAt: memory.deprecatedAt,
-          },
-          createdAt: memory.createdAt,
-          updatedAt: memory.updatedAt,
-        });
+        typedMemories.push(this.indexItemToMemory(memory));
       }
     }
 
@@ -1106,26 +1104,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
         regex.test(memory.content) ||
         memory.tags.some((tag) => regex.test(tag))
       ) {
-        matchingMemories.push({
-          id: memory.id,
-          content: memory.content,
-          metadata: {
-            name: memory.name,
-            description: memory.description,
-            type: memory.type,
-            createdAt: memory.createdAt,
-            updatedAt: memory.updatedAt,
-            tags: memory.tags,
-            priority: memory.priority,
-            expiresAt: memory.expiresAt,
-            author: memory.author,
-            source: memory.source,
-            deprecatedBy: memory.deprecatedBy,
-            deprecatedAt: memory.deprecatedAt,
-          },
-          createdAt: memory.createdAt,
-          updatedAt: memory.updatedAt,
-        });
+        matchingMemories.push(this.indexItemToMemory(memory));
       }
     }
 
@@ -1229,6 +1208,14 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
           memoryData.updatedAt = new Date(memoryData.updatedAt);
           if (memoryData.expiresAt) {
             memoryData.expiresAt = new Date(memoryData.expiresAt);
+          }
+          if (memoryData.verifiedAt) {
+            memoryData.verifiedAt = new Date(memoryData.verifiedAt);
+          }
+          if (memoryData.ruleNote?.testedAt) {
+            memoryData.ruleNote.testedAt = new Date(
+              memoryData.ruleNote.testedAt
+            );
           }
 
           if (mutatedDuringLoad) {

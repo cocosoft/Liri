@@ -231,6 +231,30 @@ describe("P3 搜索 / 统计", () => {
     ]);
   });
 
+  /** #545：搜索覆盖描述关键词与能力包名 */
+  it("按描述关键词与能力包名过滤（大小写不敏感）", () => {
+    const withMeta = [
+      entry({
+        name: "file_read",
+        description: "读取文件内容（PDF 自动转 Markdown）",
+      }),
+      entry({
+        name: "image_generate",
+        description: "Generate an image from text",
+        pack: "media_image",
+      }),
+    ];
+    expect(filterEntries(withMeta, "读取文件").map((e) => e.name)).toEqual([
+      "file_read",
+    ]);
+    expect(filterEntries(withMeta, "MEDIA_IMAGE").map((e) => e.name)).toEqual([
+      "image_generate",
+    ]);
+    expect(
+      filterEntries(withMeta, "generate an image").map((e) => e.name),
+    ).toEqual(["image_generate"]);
+  });
+
   it("统计：可见数 / 强制开启 / 强制关闭 / 未接线数", () => {
     const s = summarize(entries, { file_read: "on", computer_use: "off" });
     expect(s.total).toBe(3);
@@ -256,6 +280,9 @@ describe("P3 原因穷尽映射", () => {
     "not-in-default-disclosure",
     // C2（2026-11-21）：工具面 minimal 档
     "not-in-minimal-surface",
+    // #541：能力包关闭 / 严格披露预算截断
+    "capability-pack-off",
+    "not-in-disclosure-budget",
     "conditional",
     // 2026-11-21（browser / computer_use 补齐）：能力级总闸关闭
     "feature-gate-off",
@@ -263,7 +290,7 @@ describe("P3 原因穷尽映射", () => {
     "user-on-bypass",
   ];
 
-  it("10 个原因各有文案键与色调（均以 settings. 起头）", () => {
+  it("12 个原因各有文案键与色调（均以 settings. 起头）", () => {
     expect(Object.keys(TOOL_VISIBILITY_REASON_KEYS).sort()).toEqual(
       [...ALL_REASONS].sort(),
     );

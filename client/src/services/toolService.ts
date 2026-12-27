@@ -154,7 +154,8 @@ export const toolService = {
           module: "services:tool",
           action: "visibility",
         });
-        return [];
+        // #544：读取失败不得伪装成「空报表」，由调用方展示错误并禁用编辑
+        throw e;
       }
     });
   },
@@ -162,7 +163,8 @@ export const toolService = {
   /**
    * 读工具可见性覆写（`settings.tools`）—— 存储为 `{ overrides: { [toolName]: 'on' | 'off' } }`。
    *
-   * 未配置 / 读取失败 ⇒ `{}`（= 全 `auto`，跟随默认）—— 与后端"读取侧归一化"同口径。
+   * 未配置 ⇒ `{}`（= 全 `auto`，跟随默认）—— 与后端"读取侧归一化"同口径；
+   * 读取失败 ⇒ 记录后抛出（不得伪装成空表，否则后续保存会覆盖已有覆写）。
    */
   getVisibilityOverrides: (): Promise<ToolVisibilityOverrides> => {
     return getOTelTracing().asyncWrap(
@@ -184,7 +186,7 @@ export const toolService = {
             module: "services:tool",
             action: "getVisibilityOverrides",
           });
-          return {};
+          throw e;
         }
       },
     );
@@ -206,7 +208,8 @@ export const toolService = {
   /**
    * 读**工具面档位**（C2，2026-11-21；`settings.toolSurface`）。
    *
-   * 未配置 / 读取失败 ⇒ `standard`（= 现状默认面，与后端归一化同口径）。
+   * 未配置 ⇒ `standard`（= 现状默认面，与后端归一化同口径）；
+   * 读取失败 ⇒ 记录后抛出（不得伪装成 standard 让用户误判当前档位）。
    */
   getToolSurface: (): Promise<ToolSurfaceProfile> => {
     return getOTelTracing().asyncWrap(
@@ -222,7 +225,7 @@ export const toolService = {
             module: "services:tool",
             action: "getToolSurface",
           });
-          return "standard";
+          throw e;
         }
       },
     );

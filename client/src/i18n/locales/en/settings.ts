@@ -809,8 +809,11 @@ const enSettings = {
       "Failed to load tool visibility (backend not ready or endpoint unreachable)",
     toolsSaveFailed:
       "Save failed: the override did not take effect, please retry",
+    toolsRefreshFailed:
+      "Saved, but failed to refresh tool visibility. Click Refresh to retry.",
     toolsSaved: "Saved (effective from the next turn)",
-    toolsSearchPlaceholder: "Search by tool name / category / reason",
+    toolsSearchPlaceholder:
+      "Search by tool name / category / reason / description / pack",
     toolsEmpty: "No matching tools",
     toolsSummary:
       "{{total}} tools: {{visible}} visible to the model, of which {{forcedOn}} forced on; {{conditional}} not wired (override has no effect)",
@@ -875,6 +878,10 @@ const enSettings = {
       "Not disclosed by default (find it via tool_search, then call it)",
     toolsReasonNotInMinimalSurface:
       "Not disclosed in the minimal surface (find it via tool_search, then call it)",
+    toolsReasonCapabilityPackOff:
+      "Its capability pack is disabled (enable it under Feature switches)",
+    toolsReasonNotInDisclosureBudget:
+      "Over the strict disclosure budget (find it via tool_search, then call it)",
     toolsReasonConditional: "Not in the effective tool set",
     toolsReasonFeatureGateOff:
       "Feature switch is off (enable it under Feature switches)",

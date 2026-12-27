@@ -32,6 +32,7 @@
  *     归档语义是"对模型永久不可见"，放宽检索不得成为绕过归档的旁路。
  */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import { configManager } from '@openliri/infra/config';
 import { ToolSearchTool } from '../../src/tools/ToolSearchTool/ToolSearchTool';
 import { searchToolsWithKeywords } from '../../src/tools/ToolSearchTool/ToolSearchTool';
 import { describeHiddenReasons } from '../../src/tools/ToolSearchTool/ToolSearchTool';
@@ -346,6 +347,42 @@ describe('tool_search 可解释性（2026-11-23 回归清单）', () => {
     // 探针是运行期注入名（不在声明面）⇒ 可见性按"已注册即可见"处理，原因为空
     expect(detail?.autoDisclosed).toBe(true);
     expect(detail?.notAutoDisclosedReasons).toEqual([]);
+  });
+
+  /**
+   * #542：`tool_search` 的可见性解释必须与真实下发面同源读取 `settings.toolSurface`。
+   * full 档下 `read_project_file` 实际会下发；minimal 档下它不在 L0 核心面。
+   */
+  it('#542：tool_search 可见性解释遵循 settings.toolSurface（full / minimal）', async () => {
+    const prev = configManager.getConfigValue('settings.toolSurface');
+    const existed = registry.getTool('read_project_file');
+    if (!existed) {
+      registry.registerTool(
+        fakeTool('read_project_file', 'read project file probe')
+      );
+    }
+    try {
+      configManager.setConfigValue('settings.toolSurface', { profile: 'full' });
+      const fullDetail = (await run('select:read_project_file')).details?.find(
+        (d) => d.name === 'read_project_file'
+      );
+      expect(fullDetail?.autoDisclosed).toBe(true);
+      expect(fullDetail?.notAutoDisclosedReasons).toEqual([]);
+
+      configManager.setConfigValue('settings.toolSurface', {
+        profile: 'minimal',
+      });
+      const minimalDetail = (
+        await run('select:read_project_file')
+      ).details?.find((d) => d.name === 'read_project_file');
+      expect(minimalDetail?.autoDisclosed).toBe(false);
+      expect(minimalDetail?.notAutoDisclosedReasons).toContain(
+        'not-in-minimal-surface'
+      );
+    } finally {
+      configManager.setConfigValue('settings.toolSurface', prev);
+      if (!existed) registry.unregisterTool('read_project_file');
+    }
   });
 
   it('遗留项：项目/图像工具在工厂表与 loader 清单中真实登记', () => {

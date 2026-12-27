@@ -188,7 +188,7 @@ describe("ToolsPanel：报表渲染（解释「为什么不可见」）", () => 
     fireEvent.click(groupHeader);
     expect(screen.queryByText("hidden_tool_0")).toBeNull();
     fireEvent.change(
-      screen.getByPlaceholderText("搜索工具名 / 类别 / 原因"),
+      screen.getByPlaceholderText("搜索工具名 / 类别 / 原因 / 描述 / 能力包"),
       { target: { value: "hidden_tool_0" } },
     );
     expect(screen.getByText("hidden_tool_0")).toBeDefined();
@@ -203,6 +203,35 @@ describe("ToolsPanel：报表渲染（解释「为什么不可见」）", () => 
       ).toBeDefined();
     });
     expect(screen.queryByText("file_read")).toBeNull();
+  });
+
+  /**
+   * #544：覆写读取失败不能被当成「空覆写表」渲染 —— 否则用户改一项会把整表 PUT，
+   * 覆盖 settings.tools 中已有覆写。
+   */
+  it("读取覆写失败 ⇒ 报加载失败，不渲染可编辑行（防基于空表覆盖用户配置）", async () => {
+    getVisibilityOverrides.mockRejectedValue(
+      new Error("overrides read failed"),
+    );
+    render(<ToolsPanel isDark={false} />);
+    await waitFor(() => {
+      expect(
+        screen.getByText("读取工具可见性失败（后端未就绪或接口不可达）"),
+      ).toBeDefined();
+    });
+    expect(screen.queryByText("file_read")).toBeNull();
+    expect(screen.queryByRole("button", { name: "强制可见" })).toBeNull();
+  });
+
+  it("报表读取 reject ⇒ 报加载失败（不卡在加载态）", async () => {
+    visibility.mockRejectedValue(new Error("report read failed"));
+    render(<ToolsPanel isDark={false} />);
+    await waitFor(() => {
+      expect(
+        screen.getByText("读取工具可见性失败（后端未就绪或接口不可达）"),
+      ).toBeDefined();
+    });
+    expect(screen.queryByText("正在读取工具可见性…")).toBeNull();
   });
 });
 
@@ -355,5 +384,25 @@ describe("ToolsPanel：三态覆写（写 settings.tools）", () => {
     });
     expect(visibility).toHaveBeenCalledTimes(2);
     expect(screen.queryByText("已开启但无效")).toBeNull();
+  });
+
+  /** #544：保存成功但报表刷新失败 ⇒ 不得提示「已保存」，避免按陈旧报表误判状态。 */
+  it("保存后重拉报表失败 ⇒ 提示刷新失败且不显示已保存", async () => {
+    visibility
+      .mockResolvedValueOnce(REPORTS)
+      .mockRejectedValueOnce(new Error("refresh failed"));
+
+    render(<ToolsPanel isDark={false} />);
+    await waitFor(() => expect(screen.getByText("file_read")).toBeDefined());
+
+    fireEvent.click(screen.getAllByRole("button", { name: "强制可见" })[0]);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("已保存，但刷新工具可见性失败，请点击刷新"),
+      ).toBeDefined();
+    });
+    expect(setVisibilityOverrides).toHaveBeenCalledWith({ file_read: "on" });
+    expect(screen.queryByText("已保存（下一轮对话即生效）")).toBeNull();
   });
 });

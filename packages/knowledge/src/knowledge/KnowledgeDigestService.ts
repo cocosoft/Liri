@@ -172,7 +172,10 @@ export class KnowledgeDigestService {
     const cache = await this.loadDigest();
     const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
     if (tokens.length === 0) return [];
-    const relDomainDir = domain ? `domains/${domain}` : undefined;
+    const normalizedDomain = domain?.trim();
+    const relDomainDir = normalizedDomain
+      ? `domains/${normalizedDomain}`
+      : undefined;
 
     return cache.docs.filter((doc) => {
       if (relDomainDir && !isUnderDir(doc.path, relDomainDir)) return false;

@@ -118,7 +118,14 @@ export class KnowledgeImportTool implements Tool {
   ): Promise<ToolResult> {
     const startTime = Date.now();
     const source = ((input.source as string) || '').trim();
-    const format = ((input.format as string) || '').toLowerCase();
+    const rawFormat = input.format;
+    const format = (
+      typeof rawFormat === 'string'
+        ? rawFormat
+        : rawFormat == null
+          ? ''
+          : String(rawFormat)
+    ).toLowerCase();
 
     if (format && format !== 'markdown' && format !== 'json') {
       return {

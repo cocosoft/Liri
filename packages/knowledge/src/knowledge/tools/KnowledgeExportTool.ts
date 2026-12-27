@@ -119,7 +119,14 @@ export class KnowledgeExportTool implements Tool {
     _context: ToolUseContext
   ): Promise<ToolResult> {
     const startTime = Date.now();
-    const format = ((input.format as string) || '').toLowerCase();
+    const rawFormat = input.format;
+    const format = (
+      typeof rawFormat === 'string'
+        ? rawFormat
+        : rawFormat == null
+          ? ''
+          : String(rawFormat)
+    ).toLowerCase();
     const rawTargetDir =
       (input.targetDir as string) ||
       join(resolvePyappHome(), 'exports', 'knowledge');

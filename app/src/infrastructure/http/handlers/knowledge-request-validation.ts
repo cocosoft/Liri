@@ -62,6 +62,29 @@ export function validateUploadKnowledge(
   };
 }
 
+export function validateCompileKnowledge(
+  body: JsonObject | null
+): ValidationResult<{ force: boolean; domain?: string }> {
+  if (!body) return { ok: false, error: '请求体必须为 JSON 对象' };
+  const { force, domain } = body;
+  if (force !== undefined && typeof force !== 'boolean') {
+    return { ok: false, error: 'force must be a boolean' };
+  }
+  if (
+    domain !== undefined &&
+    (typeof domain !== 'string' || domain.trim().length === 0)
+  ) {
+    return { ok: false, error: 'domain must be a non-empty string' };
+  }
+  return {
+    ok: true,
+    value: {
+      force: force === true,
+      domain: typeof domain === 'string' ? domain.trim() : undefined,
+    },
+  };
+}
+
 export function validateBaseTarget(
   body: JsonObject | null
 ): ValidationResult<{ target: string }> {

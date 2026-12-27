@@ -34,6 +34,7 @@ import {
   validateBatchIds,
   validateBatchTag,
   validateCreateBase,
+  validateCompileKnowledge,
   validateCreateKnowledge,
   validateExportToNotebook,
   validateImportFromFile,
@@ -354,8 +355,8 @@ export async function handleSearchKnowledge(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { query, tags } = JSON.parse(body) ?? {};
+    const parsed = parseJsonObjectBody(await readRequestBody(req)) ?? {};
+    const { query, tags } = parsed;
     if (typeof query !== 'string' || !query.trim()) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify([]));
@@ -1046,7 +1047,6 @@ export async function handleKnowledgeUpload(
       const fullPath = join(knowledgeRoot, docRelativePath);
       uploadAction = existsSync(fullPath) ? 'updated' : 'created';
       await mkdir(baseDir, { recursive: true });
-
       const rawContent = rawBuffer.toString('utf-8');
       const frontmatter = [
         '---',
@@ -1062,19 +1062,16 @@ export async function handleKnowledgeUpload(
       ]
         .filter(Boolean)
         .join('\n');
-
       // KB-SMOKE（2026-08-27）：frontmatter join 后以 --- 结尾无换行，直接拼 rawContent
       // 会粘连成 `---## 正文`（frontmatter 闭合行与正文同行）——显式补两个换行
       const fileContent = rawContent.startsWith('---')
         ? rawContent
         : `${frontmatter}\n\n${rawContent}\n`;
-
       await writeFile(fullPath, fileContent, 'utf-8');
     } else if (KNOWLEDGE_CONVERT_BINARY_EXTENSIONS.has(ext)) {
       const nameStem = basename(safeName, ext);
       const rawDir = join(baseDir, 'raw');
       await mkdir(rawDir, { recursive: true });
-
       // 1. 保存原始二进制文件到 {baseDir}/raw/original_*
       const originalRawName = `original_${safeName}`;
       await writeFile(join(rawDir, originalRawName), rawBuffer);
@@ -1211,12 +1208,15 @@ export async function handleKnowledgeCompile(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { force, domain } = JSON.parse(body) as {
-      force?: boolean;
-      /** 目标域（缺省 ⇒ 全局 knowledge）；必须是**已注册**域，否则拼错会静默编译全局 */
-      domain?: string;
-    };
+    const validation = validateCompileKnowledge(
+      parseJsonObjectBody(await readRequestBody(req))
+    );
+    if (!validation.ok) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: validation.error } }));
+      return;
+    }
+    const { force, domain } = validation.value;
 
     // PR #14 接线：域必须存在（`DomainManager.create()` 建目录 + 配置）——否则 400，
     // 避免"拼错域名 ⇒ 202 已启动 ⇒ 实际什么都没编"的静默失败。

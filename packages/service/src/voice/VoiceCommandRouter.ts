@@ -110,6 +110,9 @@ export class VoiceCommandRouter {
    */
   updateConfig(config: Partial<VoiceCommandRouterConfig>): void {
     this.config = { ...this.config, ...config };
+    if (config.toolTimeoutMs !== undefined) {
+      this.toolBridge.setTimeoutMs(config.toolTimeoutMs);
+    }
   }
 
   /**
@@ -334,7 +337,11 @@ export class VoiceCommandRouter {
     }
 
     try {
-      const output = await this.delegate.executeTool(toolName, toolInput);
+      const output = await this.withTimeout(
+        this.delegate.executeTool(toolName, toolInput),
+        this.config.toolTimeoutMs,
+        `工具 ${toolName} 执行超时`
+      );
       return {
         matched: true,
         matchedWakeTrigger: wakeResult.matchedTrigger,
@@ -356,6 +363,28 @@ export class VoiceCommandRouter {
         error: errorMsg,
       };
     }
+  }
+
+  /** 为工具执行 Promise 增加超时保护 */
+  private withTimeout<T>(
+    promise: Promise<T>,
+    timeoutMs: number,
+    message: string
+  ): Promise<T> {
+    if (!(timeoutMs > 0)) return promise;
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+      promise.then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (error) => {
+          clearTimeout(timer);
+          reject(error);
+        }
+      );
+    });
   }
 
   /**

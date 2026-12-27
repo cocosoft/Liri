@@ -81,10 +81,22 @@ export class CommandHistoryManager {
           return;
         }
         this.history = parsed.filter(isCommandHistoryItem);
+        this.trimHistory();
       }
     } catch (error) {
       logger.warning('Failed to load command history:', { error });
       this.history = [];
+    }
+  }
+
+  /**
+   * 按 maxHistorySize 裁剪内存历史（0 ⇒ 清空；超限保留最近 N 条）
+   */
+  private trimHistory(): void {
+    if (this.maxHistorySize === 0) {
+      this.history = [];
+    } else if (this.history.length > this.maxHistorySize) {
+      this.history = this.history.slice(-this.maxHistorySize);
     }
   }
 
@@ -100,11 +112,7 @@ export class CommandHistoryManager {
       }
 
       // 限制历史记录数量
-      if (this.maxHistorySize === 0) {
-        this.history = [];
-      } else if (this.history.length > this.maxHistorySize) {
-        this.history = this.history.slice(-this.maxHistorySize);
-      }
+      this.trimHistory();
 
       fs.writeFileSync(this.historyPath, JSON.stringify(this.history, null, 2));
     } catch (error) {

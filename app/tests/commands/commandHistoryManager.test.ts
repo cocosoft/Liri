@@ -115,4 +115,45 @@ describe('CommandHistoryManager 历史文件结构校验', () => {
       'c',
     ]);
   });
+
+  it('加载时按 maxHistorySize 裁剪最近记录', () => {
+    const items = [1, 2, 3, 4, 5].map((t) => ({
+      command: `cmd${t}`,
+      args: '',
+      timestamp: t,
+      success: true,
+    }));
+    const history = new CommandHistoryManager(
+      makeHistoryFile(JSON.stringify(items)),
+      2
+    );
+
+    expect(history.getHistory(10).map((item) => item.command)).toEqual([
+      'cmd4',
+      'cmd5',
+    ]);
+  });
+
+  it('加载时 maxHistorySize=0 不保留旧记录', () => {
+    const items = [{ command: 'old', args: '', timestamp: 1, success: true }];
+    const history = new CommandHistoryManager(
+      makeHistoryFile(JSON.stringify(items)),
+      0
+    );
+
+    expect(history.getHistory()).toEqual([]);
+  });
+
+  it('加载记录数不超过上限时原样保留', () => {
+    const items = [
+      { command: 'a', args: '', timestamp: 1, success: true },
+      { command: 'b', args: 'x', timestamp: 2, success: false },
+    ];
+    const history = new CommandHistoryManager(
+      makeHistoryFile(JSON.stringify(items)),
+      5
+    );
+
+    expect(history.getHistory()).toEqual(items);
+  });
 });

@@ -725,6 +725,66 @@ describe('VoiceInputTool', () => {
       expect((after.data as Record<string, unknown>)?.recording).toBe(false);
     });
   });
+
+  describe('execute() — action=partial', () => {
+    it('STT 返回无 Provider/失败结果时 partial 显式失败', async () => {
+      let onDataCb: ((chunk: Buffer) => void) | undefined;
+      mockVoiceService.startRecording.mockImplementationOnce(
+        (
+          onData: (chunk: Buffer) => void,
+          _onEnd: () => void
+        ): Promise<boolean> => {
+          onDataCb = onData;
+          return Promise.resolve(true);
+        }
+      );
+      await tool.execute({ action: 'start' });
+      onDataCb?.(Buffer.alloc(1024, 0x11));
+
+      const transcribeSpy = spyOn(STTRegistry, 'transcribe').mockResolvedValue({
+        text: '',
+        confidence: 0,
+        isFinal: true,
+        provider: undefined,
+      } as never);
+      try {
+        const result = await tool.execute({ action: 'partial' });
+        expect(result.status).toBe('failure');
+        expect(result.error).toMatch(/STT|Provider|识别/i);
+      } finally {
+        transcribeSpy.mockRestore();
+      }
+    });
+
+    it('STT 成功但暂无文本时仍返回 SUCCESS + pending:true', async () => {
+      let onDataCb: ((chunk: Buffer) => void) | undefined;
+      mockVoiceService.startRecording.mockImplementationOnce(
+        (
+          onData: (chunk: Buffer) => void,
+          _onEnd: () => void
+        ): Promise<boolean> => {
+          onDataCb = onData;
+          return Promise.resolve(true);
+        }
+      );
+      await tool.execute({ action: 'start' });
+      onDataCb?.(Buffer.alloc(1024, 0x11));
+
+      const transcribeSpy = spyOn(STTRegistry, 'transcribe').mockResolvedValue({
+        text: '',
+        confidence: 0.8,
+        isFinal: true,
+        provider: 'local',
+      } as never);
+      try {
+        const result = await tool.execute({ action: 'partial' });
+        expect(result.status).toBe('success');
+        expect((result.data as { pending?: boolean }).pending).toBe(true);
+      } finally {
+        transcribeSpy.mockRestore();
+      }
+    });
+  });
 });
 
 describe('voice_input 命名与可见性（G4/G1/G5）', () => {

@@ -174,7 +174,11 @@ export async function checkSchemaFieldMatch(
     }
 
     for (const [fieldName, fieldDef] of Object.entries(entitySchema.fields)) {
-      if (fieldDef.required && !fmFields.has(fieldName)) {
+      const fieldValue = fmFields.get(fieldName);
+      if (
+        fieldDef.required &&
+        (fieldValue === undefined || fieldValue.trim() === '')
+      ) {
         results.push({
           rule: 'schema-mismatch',
           severity: 'error',

@@ -29,6 +29,7 @@ interface KnowledgeFrontmatter {
 function parseFrontmatter(content: string): {
   frontmatter: KnowledgeFrontmatter | null;
   body: string;
+  malformed?: boolean;
 } {
   const normalized = content.replace(/^\uFEFF/, '');
   const match = normalized.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
@@ -37,14 +38,14 @@ function parseFrontmatter(content: string): {
   try {
     const parsed = load(match[1]!) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { frontmatter: null, body: normalized };
+      return { frontmatter: null, body: normalized, malformed: true };
     }
     return {
       frontmatter: parsed as KnowledgeFrontmatter,
       body: match[2] ?? '',
     };
   } catch {
-    return { frontmatter: null, body: normalized };
+    return { frontmatter: null, body: normalized, malformed: true };
   }
 }
 
@@ -59,9 +60,15 @@ export async function migrateKnowledgeSchema(
     if (!existsSync(filePath)) return { migrated: false };
 
     const content = await readFile(filePath, 'utf-8');
-    const { frontmatter, body } = parseFrontmatter(content);
+    const { frontmatter, body, malformed } = parseFrontmatter(content);
 
     if (!frontmatter) {
+      if (malformed) {
+        return {
+          migrated: false,
+          error: 'frontmatter YAML 解析失败',
+        };
+      }
       // 无 frontmatter → 自动添加 schema_version
       const title = basename(filePath).replace(/\.md$/i, '') || 'Untitled';
       const fmStr = dump(

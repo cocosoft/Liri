@@ -1607,7 +1607,6 @@ export async function handleImportFromFile(
     sendError(res, err);
   }
 }
-
 /**
  * 处理知识库文档内容更新请求 PUT /v1/knowledge/docs
  *
@@ -1625,7 +1624,6 @@ export async function handleUpdateKnowledgeDoc(
   try {
     const body = await readRequestBody(req);
     const { docPath, content, title, tags, category, base } = JSON.parse(body);
-
     // P2-4: 移动场景允许 content 为空（仅提供 base）
     if (!docPath || (!content && !base)) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -1636,16 +1634,23 @@ export async function handleUpdateKnowledgeDoc(
       );
       return;
     }
-
-    const { readFile, writeFile, mkdir, rename } = await import('fs/promises');
+    const { readFile, writeFile, mkdir, rename, stat } =
+      await import('fs/promises');
     const { join, relative, basename, dirname } = await import('path');
     const { existsSync } = await import('fs');
-
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const knowledgeRoot = await kops.getDefaultKnowledgeRoot();
     let effectiveDocPath = docPath;
     // KB-DOC（2026-08-27）：docPath 来自请求体，先校验再 join，防止 ../ 逃逸根目录
     const filePath = await assertDocPathWithin(knowledgeRoot, docPath);
+    if (
+      existsSync(filePath) &&
+      !(await stat(filePath).catch(() => null))?.isFile()
+    ) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: '文档不存在' } }));
+      return;
+    }
     // P2-4: 移动文档到目标知识库（base 语义与 list 的 baseName 一致）
     if (base !== undefined) {
       const firstSep = docPath.search(/[/\\]/);
@@ -1678,7 +1683,6 @@ export async function handleUpdateKnowledgeDoc(
     if (existsSync(effectiveFilePath)) {
       const existingContent = await readFile(effectiveFilePath, 'utf-8');
       const lines = existingContent.replace(/\r\n?/g, '\n').split('\n');
-
       if (lines[0]?.trim() === '---') {
         const endIdx = lines.indexOf('---', 1);
         if (endIdx !== -1) {

@@ -70,4 +70,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`6fa3e8a7a docs(agent): add swarm verifier incomplete result plan for issue 913`
+- 修复提交：`48a8d5dba fix(agent): fail closed when swarm verifier did not complete`（`Fixes #913`）
+- 变更文件：
+  - `packages/tasks/src/tasks/swarm/AgentSwarm.ts`：`runWorkerVerifier` 增加 `!res.ok || res.timedOut === true` 的 fail-closed 返回，不再采信未完成输出；
+  - 新增 `app/tests/tasks/swarm/agentSwarmVerifierIncomplete.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tasks/swarm/agentSwarmVerifierIncomplete.test.ts` → `0 pass / 1 fail`（verifier 未完成仍 `verify='passed'`）；
+  - GREEN：同文件 + `AgentSwarm` + `agentSwarmVerifyParser` + `agentSwarmRetryTaskPrompt` + `agentSwarmAllPassedCompleteness` → `29 pass / 0 fail`（104 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

@@ -32,6 +32,8 @@ const CHINESE_COMMON =
 
 /** 检测缓存 TTL（5 分钟） */
 const LANGUAGE_DETECTION_CACHE_TTL_MS = 5 * 60 * 1000;
+/** 检测缓存最大条目数 */
+const MAX_LANGUAGE_DETECTION_CACHE_ENTRIES = 200;
 
 interface CacheEntry {
   result: LanguageDetectionResult;
@@ -61,16 +63,21 @@ export class LanguageDetector {
       return { ...cached.result };
     }
 
-    // 清理过期缓存
-    if (this.cache.size > 200) {
-      this.evictExpired();
-    }
-
     const result = this.doDetect(text);
     this.cache.set(cacheKey, {
       result: { ...result },
       expiresAt: Date.now() + LANGUAGE_DETECTION_CACHE_TTL_MS,
     });
+
+    // 清理过期缓存；仍超上限则按插入顺序淘汰最旧条目，保证容量有界
+    if (this.cache.size > MAX_LANGUAGE_DETECTION_CACHE_ENTRIES) {
+      this.evictExpired();
+    }
+    while (this.cache.size > MAX_LANGUAGE_DETECTION_CACHE_ENTRIES) {
+      const oldestKey = this.cache.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.cache.delete(oldestKey);
+    }
 
     return { ...result };
   }

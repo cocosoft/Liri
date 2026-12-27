@@ -30,6 +30,8 @@ import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import type { KnowledgeRoutePort } from '@openliri/service/runtime/api/knowledgeOpsPorts';
 import {
   parseJsonObjectBody,
+  validateBatchIds,
+  validateBatchTag,
   validateCreateBase,
   validateCreateKnowledge,
   validateExportToNotebook,
@@ -37,6 +39,7 @@ import {
   validateSaveFromChat,
   validateUpdateBase,
   validateUpdateKnowledgeDoc,
+  validateUploadKnowledge,
 } from './knowledge-request-validation';
 /** 需要 ConverterEngine 转换的二进制文件扩展名 */
 // B5-2⑳（2026-10-14）：原为本文件**两处函数级同名副本**（内容逐字相同）⇒ 合一为模块级单一真源
@@ -999,23 +1002,21 @@ export async function handleKnowledgeUpload(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
+    const validation = validateUploadKnowledge(
+      parseJsonObjectBody(await readRequestBody(req))
+    );
+    if (!validation.ok) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: validation.error } }));
+      return;
+    }
     const {
       baseName: rawBaseName,
       filename,
       data,
       tags,
       category,
-    } = JSON.parse(body);
-    if (!rawBaseName || !filename || !data) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'baseName, filename and data are required' },
-        })
-      );
-      return;
-    }
+    } = validation.value;
     // KB-P0-3（2026-08-27）：baseName 为自由文本，直接 join 可注入 ../../xxx 逃逸
     // 知识库根目录写任意位置——解构后统一清洗，后续所有 baseName 引用均为安全值
     const baseName = sanitizeBaseName(rawBaseName);
@@ -1843,15 +1844,15 @@ export async function handleBatchDeleteKnowledge(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { ids } = JSON.parse(body);
-
-    if (!Array.isArray(ids) || ids.length === 0) {
+    const validation = validateBatchIds(
+      parseJsonObjectBody(await readRequestBody(req))
+    );
+    if (!validation.ok) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'ids array is required' } }));
+      res.end(JSON.stringify({ error: { message: validation.error } }));
       return;
     }
-
+    const { ids } = validation.value;
     const { unlink, stat } = await import('fs/promises');
 
     const kops = await getCoreAPI().getKnowledgeOpsPort();
@@ -1895,21 +1896,15 @@ export async function handleBatchTagKnowledge(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { ids, tags } = JSON.parse(body);
-
-    if (!Array.isArray(ids) || ids.length === 0) {
+    const validation = validateBatchTag(
+      parseJsonObjectBody(await readRequestBody(req))
+    );
+    if (!validation.ok) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'ids array is required' } }));
+      res.end(JSON.stringify({ error: { message: validation.error } }));
       return;
     }
-
-    if (!Array.isArray(tags) || tags.length === 0) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'tags array is required' } }));
-      return;
-    }
-
+    const { ids, tags } = validation.value;
     const { readFile, writeFile } = await import('fs/promises');
     const { existsSync } = await import('fs');
 

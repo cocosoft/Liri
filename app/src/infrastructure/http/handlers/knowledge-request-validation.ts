@@ -17,6 +17,85 @@ export function parseJsonObjectBody(raw: string): JsonObject | null {
   }
 }
 
+export function validateUploadKnowledge(
+  body: JsonObject | null
+): ValidationResult<{
+  baseName: string;
+  filename: string;
+  data: string;
+  tags?: string[];
+  category?: string;
+}> {
+  if (!body) return { ok: false, error: '请求体必须为 JSON 对象' };
+  const { baseName, filename, data, tags, category } = body;
+  if (
+    typeof baseName !== 'string' ||
+    !baseName.trim() ||
+    typeof filename !== 'string' ||
+    !filename.trim() ||
+    typeof data !== 'string' ||
+    data.length === 0
+  ) {
+    return {
+      ok: false,
+      error: 'baseName, filename and data are required',
+    };
+  }
+  if (
+    tags !== undefined &&
+    (!Array.isArray(tags) || tags.some((t) => typeof t !== 'string'))
+  ) {
+    return { ok: false, error: 'tags must be an array of strings' };
+  }
+  if (category !== undefined && typeof category !== 'string') {
+    return { ok: false, error: 'category must be a string' };
+  }
+  return {
+    ok: true,
+    value: {
+      baseName,
+      filename,
+      data,
+      tags: tags as string[] | undefined,
+      category,
+    },
+  };
+}
+
+export function validateBatchIds(
+  body: JsonObject | null
+): ValidationResult<{ ids: string[] }> {
+  if (!body) return { ok: false, error: '请求体必须为 JSON 对象' };
+  const { ids } = body;
+  if (
+    !Array.isArray(ids) ||
+    ids.length === 0 ||
+    ids.some((id) => typeof id !== 'string' || !id.trim())
+  ) {
+    return { ok: false, error: 'ids array is required' };
+  }
+  return { ok: true, value: { ids: ids as string[] } };
+}
+
+export function validateBatchTag(
+  body: JsonObject | null
+): ValidationResult<{ ids: string[]; tags: string[] }> {
+  const idsResult = validateBatchIds(body);
+  if (!idsResult.ok) return idsResult;
+  const { tags } = body as JsonObject;
+  if (
+    !Array.isArray(tags) ||
+    tags.length === 0 ||
+    tags.some((tag) => typeof tag !== 'string' || !tag.trim())
+  ) {
+    return { ok: false, error: 'tags array is required' };
+  }
+  return {
+    ok: true,
+    value: { ids: idsResult.value.ids, tags: tags as string[] },
+  };
+}
+
 export function validateCreateKnowledge(
   body: JsonObject | null
 ): ValidationResult<{ title: string; content: string; category: string }> {

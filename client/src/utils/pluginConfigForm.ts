@@ -18,6 +18,13 @@ export function initialPluginConfigDraft(
     const value = item.value;
     if (item.type === "boolean") {
       draft[item.key] = value === true ? "true" : "false";
+    } else if (item.type === "select") {
+      const raw = value === undefined || value === null ? "" : String(value);
+      const optionValues = item.options?.map((option) => option.value) ?? [];
+      draft[item.key] =
+        optionValues.length > 0 && !optionValues.includes(raw)
+          ? optionValues[0]!
+          : raw;
     } else if (item.type === "array" || item.type === "object") {
       draft[item.key] =
         value === undefined ? "" : JSON.stringify(value, null, 2);

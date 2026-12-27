@@ -246,6 +246,7 @@ export class PluginMarketplace {
   private catalogUrl: string;
   private cacheDir: string;
   private cacheAvailable = false;
+  private syncSeq = 0;
 
   constructor(catalogUrl?: string) {
     this.catalogUrl = catalogUrl || 'https://registry.openliri.com/plugins';
@@ -456,6 +457,7 @@ export class PluginMarketplace {
    * 从远程同步市场数据（带本地缓存）
    */
   async syncFromRemote(force: boolean = false): Promise<boolean> {
+    const syncId = ++this.syncSeq;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 10_000);
     try {
@@ -482,6 +484,7 @@ export class PluginMarketplace {
       });
       if (response.status === 304) {
         if (!this.cacheAvailable) return false;
+        if (syncId !== this.syncSeq) return false;
         this.writeCacheMeta({
           cachedAt: Date.now(),
           ttlMs: MARKETPLACE_CACHE_TTL_MS,
@@ -501,6 +504,7 @@ export class PluginMarketplace {
       ) {
         throw new Error('远端插件目录无有效条目');
       }
+      if (syncId !== this.syncSeq) return false;
       this.plugins.clear();
       this.versions.clear();
       for (const { plugin, versions } of entries) {

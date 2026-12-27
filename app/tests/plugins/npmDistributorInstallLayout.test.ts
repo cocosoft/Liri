@@ -183,6 +183,30 @@ describe('NpmDistributor 安装目录与 scoped 包（#304）', () => {
     );
   });
 
+  test('listInstalled 忽略无安装元数据的传递依赖', async () => {
+    const root = makeRoot();
+    writePkg(root, 'demo-plugin', '1.0.0');
+    writePkg(root, 'lodash', '4.17.21');
+    const metaDir = join(root, 'demo-plugin');
+    mkdirSync(metaDir, { recursive: true });
+    writeFileSync(
+      join(metaDir, '.plugin-install.json'),
+      JSON.stringify({
+        name: 'demo-plugin',
+        version: '1.0.0',
+        installedAt: 123,
+      }),
+      'utf-8'
+    );
+    const distributor = new NpmDistributor(
+      root,
+      'https://registry.example.test/',
+      noopExec
+    );
+    const listed = await distributor.listInstalled();
+    expect(listed.map((p) => p.name)).toEqual(['demo-plugin']);
+  });
+
   test('update 未安装插件返回失败，更新成功同步元数据版本', async () => {
     const root = makeRoot();
     const commands: string[] = [];

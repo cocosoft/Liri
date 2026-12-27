@@ -251,6 +251,58 @@ describe('PluginMarketplace.searchSynced（#151）', () => {
     expect(marketplace.getRecommendedPlugins(Number.NaN)).toHaveLength(3);
   });
 
+  test('并发远端同步乱序响应不覆盖较新目录', async () => {
+    const originalFetch = globalThis.fetch;
+    let resolveFirst!: (response: Response) => void;
+    let resolveSecond!: (response: Response) => void;
+    let calls = 0;
+    globalThis.fetch = ((_input: unknown, _init?: unknown) =>
+      new Promise<Response>((resolve) => {
+        calls++;
+        if (calls === 1) resolveFirst = resolve;
+        else resolveSecond = resolve;
+      })) as unknown as typeof fetch;
+    const responseFor = (id: string) =>
+      new Response(
+        JSON.stringify([
+          {
+            id,
+            name: id,
+            description: '',
+            version: '1.0.0',
+            author: 'a',
+            tags: [],
+            downloads: 0,
+            rating: 0,
+            updatedAt: '2026-01-01',
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    try {
+      const marketplace = createMarketplace('http://race.test/plugins');
+      const first = marketplace.searchSynced({
+        query: '',
+        page: 1,
+        pageSize: 10,
+      });
+      const second = marketplace.searchSynced({
+        query: '',
+        page: 1,
+        pageSize: 10,
+      });
+      expect(calls).toBe(2);
+      resolveSecond(responseFor('new-plugin'));
+      await second;
+      resolveFirst(responseFor('old-plugin'));
+      await first;
+      expect(marketplace.getPlugin('new-plugin')).toBeDefined();
+      expect(marketplace.getPlugin('old-plugin')).toBeUndefined();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   test('updated 排序对非法日期安全', () => {
     const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
     const base = {

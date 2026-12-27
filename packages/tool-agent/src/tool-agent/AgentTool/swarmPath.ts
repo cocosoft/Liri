@@ -821,6 +821,8 @@ export async function runSwarmPath(
         verifySkipped,
         workers: swarmResult.workers,
         summaryTextByWorkerId,
+        // issue #935：传入全部任务，补齐未投递任务的可见行
+        tasks: swarmTasks,
       })
     : legacyAggregated;
 
@@ -1162,14 +1164,23 @@ export function buildGatedAggregatedOutput(input: {
   verifySkipped: number;
   workers: AgentSwarmResult['workers'];
   summaryTextByWorkerId: Map<string, string>;
+  /** issue #935：全部任务清单；提供时按 task 顺序补齐未投递任务的失败行 */
+  tasks?: Array<{ id: string; description?: string }>;
 }): string {
+  const formatWorkerRow = (w: AgentSwarmResult['workers'][number]): string =>
+    `[${w.success ? 'OK' : 'FAIL'}${w.verify === 'failed' ? ' 未过门禁' : ''}] ${w.id}: ${input.summaryTextByWorkerId.get(w.id) ?? ''}`;
+  const rows = input.tasks
+    ? input.tasks.map((t) => {
+        const worker = input.workers.find((w) => w.id === t.id);
+        return worker
+          ? formatWorkerRow(worker)
+          : `[FAIL] ${t.id}: 未执行（批次取消或未投递）`;
+      })
+    : input.workers.map(formatWorkerRow);
   return [
     input.synthesized ? `## 合成结果\n${input.synthesized}` : '',
     `## Worker 结果（门禁：passed ${input.verifyPassed} / failed ${input.verifyFailed} / skipped ${input.verifySkipped}；allPassed: ${input.allPassed}）`,
-    ...input.workers.map(
-      (w) =>
-        `[${w.success ? 'OK' : 'FAIL'}${w.verify === 'failed' ? ' 未过门禁' : ''}] ${w.id}: ${input.summaryTextByWorkerId.get(w.id) ?? ''}`
-    ),
+    ...rows,
   ]
     .filter(Boolean)
     .join('\n\n');

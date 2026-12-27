@@ -293,6 +293,80 @@ describe('EdgeTTSProvider · synthesize onClose', () => {
     provider.stop();
   });
 
+  it('createStream 已 abort 的 signal 不建立连接并通知 onError', async () => {
+    const connectSpy = spyOn(edgeTransport, 'wsConnect').mockResolvedValue(
+      {} as WsConnection
+    );
+    restoreSpy = () => connectSpy.mockRestore();
+    const provider = new EdgeTTSProvider();
+    const controller = new AbortController();
+    controller.abort();
+    const errors: Error[] = [];
+
+    const stream = provider.createStream({
+      text: 'aborted stream',
+      voice: 'zh-CN-XiaoxiaoNeural',
+      signal: controller.signal,
+    });
+    stream.onError((error) => errors.push(error));
+
+    await delay(20);
+
+    expect(connectSpy).not.toHaveBeenCalled();
+    expect(errors).toHaveLength(1);
+    expect(errors[0]!.message).toContain('取消');
+    stream.cancel();
+    provider.stop();
+  });
+
+  it('createStream 在 turn.end 前连接关闭时通知 onError 且不误报完成', async () => {
+    const fakeConn = {
+      socket: {
+        writable: true,
+        destroyed: false,
+        write: () => true,
+        destroy: () => {},
+        end: () => {},
+      },
+      onText: () => {},
+      onBinary: () => {},
+      onClose: () => {},
+      onError: () => {},
+    } as unknown as WsConnection;
+    const connectSpy = spyOn(edgeTransport, 'wsConnect').mockResolvedValue(
+      fakeConn
+    );
+    const sendSpy = spyOn(edgeTransport, 'sendWsFrame').mockImplementation(
+      () => {}
+    );
+    restoreSpy = () => {
+      connectSpy.mockRestore();
+      sendSpy.mockRestore();
+    };
+    const provider = new EdgeTTSProvider();
+    const errors: Error[] = [];
+    let completedChunks = 0;
+
+    const stream = provider.createStream({
+      text: 'close early',
+      voice: 'zh-CN-XiaoxiaoNeural',
+    });
+    stream.onError((error) => errors.push(error));
+    stream.onData((_chunk, isLast) => {
+      if (isLast) completedChunks++;
+    });
+
+    await delay(20);
+    fakeConn.onClose();
+    await delay(10);
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]!.message).toMatch(/关闭/);
+    expect(completedChunks).toBe(0);
+    stream.cancel();
+    provider.stop();
+  });
+
   it('空闲连接池按容量上限淘汰旧连接，并按 TTL 丢弃过期连接', () => {
     const provider = new EdgeTTSProvider();
     const internal = provider as unknown as {

@@ -954,6 +954,14 @@ export class EdgeTTSProvider implements TTSProvider {
     const dataCallbacks: Array<(chunk: Buffer, isLast: boolean) => void> = [];
     const errorCallbacks: Array<(error: Error) => void> = [];
     let onAbort: (() => void) | null = null;
+    let completed = false;
+    let errorEmitted = false;
+    let cancelledExplicitly = false;
+    const emitError = (error: Error): void => {
+      if (errorEmitted) return;
+      errorEmitted = true;
+      errorCallbacks.forEach((cb) => cb(error));
+    };
     const cleanupSignal = (): void => {
       if (onAbort && options.signal) {
         options.signal.removeEventListener('abort', onAbort);
@@ -970,6 +978,7 @@ export class EdgeTTSProvider implements TTSProvider {
       },
       cancel() {
         isCancelled = true;
+        cancelledExplicitly = true;
         cleanupSignal();
         if (pingInterval) clearInterval(pingInterval);
         if (conn) {
@@ -982,10 +991,16 @@ export class EdgeTTSProvider implements TTSProvider {
     if (options.signal) {
       if (options.signal.aborted) {
         isCancelled = true;
-      } else {
-        onAbort = () => stream.cancel();
-        options.signal.addEventListener('abort', onAbort, { once: true });
+        // 不建立连接；异步通知（确保调用方同步注册完 onError 后收到取消错误）
+        queueMicrotask(() => {
+          if (!cancelledExplicitly) {
+            emitError(new Error('Edge TTS 合成已取消'));
+          }
+        });
+        return stream;
       }
+      onAbort = () => stream.cancel();
+      options.signal.addEventListener('abort', onAbort, { once: true });
     }
 
     const connectionId = randomUUID().replace(/-/g, '');
@@ -1013,18 +1028,22 @@ export class EdgeTTSProvider implements TTSProvider {
         c.onError = (error) => {
           if (pingInterval) clearInterval(pingInterval);
           cleanupSignal();
-          errorCallbacks.forEach((cb) => cb(error));
+          emitError(error);
         };
 
         c.onClose = () => {
           if (pingInterval) clearInterval(pingInterval);
           cleanupSignal();
+          if (!completed && !isCancelled) {
+            emitError(new Error('Edge TTS 连接在合成完成前关闭'));
+          }
         };
 
         // 文本帧：检测 turn.end
         c.onText = (data) => {
           const payload = data.toString('utf8');
           if (payload.includes('turn.end')) {
+            completed = true;
             // 最后一个空块标记完成
             dataCallbacks.forEach((cb) => cb(Buffer.alloc(0), true));
             if (pingInterval) clearInterval(pingInterval);
@@ -1059,7 +1078,9 @@ export class EdgeTTSProvider implements TTSProvider {
       })
       .catch((error) => {
         cleanupSignal();
-        errorCallbacks.forEach((cb) => cb(error));
+        if (!isCancelled) {
+          emitError(error instanceof Error ? error : new Error(String(error)));
+        }
       });
 
     return stream;

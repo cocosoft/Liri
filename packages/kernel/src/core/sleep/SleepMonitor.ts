@@ -75,7 +75,7 @@ export class SleepMonitor {
 
   /** 最近一次休眠检测信息（无则 null） */
   getInfo(): SleepInfo | null {
-    return this.info;
+    return this.info ? { ...this.info } : null;
   }
 
   /**

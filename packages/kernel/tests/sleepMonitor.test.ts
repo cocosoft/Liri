@@ -122,4 +122,25 @@ describe('SleepMonitor', () => {
     expect(detected).toHaveLength(1);
     sub.unsubscribe();
   });
+
+  test('getInfo 返回副本，外部修改不污染内部休眠信息', () => {
+    expect(monitor.detectTick(1000)).toBe('normal');
+    fakeNow += 2 * 60 * 60 * 1000;
+    expect(monitor.detectTick(1000)).toBe('detected');
+
+    const info = monitor.getInfo()!;
+    const originalLag = info.lagMs;
+    const originalDetectedAt = info.detectedAt;
+    expect(originalLag).toBeGreaterThan(0);
+
+    info.lagMs = 0;
+    info.detectedAt = 0;
+
+    const fresh = monitor.getInfo()!;
+    expect(fresh.lagMs).toBe(originalLag);
+    expect(fresh.detectedAt).toBe(originalDetectedAt);
+
+    monitor.resolve(false);
+    expect(monitor.getInfo()).toBeNull();
+  });
 });

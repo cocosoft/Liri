@@ -270,6 +270,8 @@ class TTSPriorityQueue {
    */
   configure(config: Partial<TTSQueueConfig>): void {
     Object.assign(this.config, config);
+    // 调高并发/重新启用后立即按新容量调度等待项
+    this.processNext();
   }
 
   /**

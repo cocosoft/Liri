@@ -136,8 +136,12 @@ export class MemorySanitizer {
 
     const urlCount = (result.match(/https?:\/\/[^\s]+/g) || []).length;
     if (urlCount > 20) {
-      result = result.replace(/https?:\/\/[^\s]+/g, (_match, idx) => {
-        return idx < 20 ? _match : '[URL 已移除]';
+      // `replace` 回调的第 2 个参数是匹配偏移量（字符下标），不是匹配序号；
+      // 必须自行计数，才能稳定保留前 20 个 URL、只脱敏其余部分。
+      let urlIndex = 0;
+      result = result.replace(/https?:\/\/[^\s]+/g, (match) => {
+        urlIndex += 1;
+        return urlIndex <= 20 ? match : '[URL 已移除]';
       });
       warnings.push(`截断了 ${urlCount - 20} 个 URL`);
     }

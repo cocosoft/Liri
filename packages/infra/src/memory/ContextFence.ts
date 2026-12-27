@@ -18,6 +18,13 @@ export const CONTEXT_FENCE = {
 } as const;
 
 /**
+ * 篱笆标签（含大小写/空白变体）——用于转义记忆内容里自带的标签，防止越出篱笆。
+ * 只匹配标签本身，不消费标签之间可能夹带的其它内容。
+ */
+const FENCE_TAG_PATTERN =
+  /<\s*\/?\s*(?:memory-context|injected-context)\s*>/gi;
+
+/**
  * 上下文篱笆管理器
  */
 export class ContextFence {
@@ -33,7 +40,19 @@ export class ContextFence {
     const closeTag =
       tag === 'memory' ? CONTEXT_FENCE.close : CONTEXT_FENCE.closeInjection;
 
-    return `${openTag}\n${content}\n${closeTag}`;
+    // 内容自带的篱笆标签一律转义：否则内容里的 `</memory-context>` 可以提前闭合篱笆，
+    // 让后续内容以"可信指令"的身份逃逸出数据边界。
+    return `${openTag}\n${this.neutralizeFenceTags(content)}\n${closeTag}`;
+  }
+
+  /**
+   * 转义内容中嵌入的篱笆标签（保留其文本，仅去掉标签语义）。
+   * 供任何把外部/历史数据拼入提示词的调用方复用。
+   */
+  neutralizeFenceTags(content: string): string {
+    return content.replace(FENCE_TAG_PATTERN, (tag) =>
+      tag.replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    );
   }
 
   /**
@@ -68,6 +87,8 @@ export class ContextFence {
     return content
       .replace(/<memory-context>[\s\S]*?<\/memory-context>/g, '')
       .replace(/<injected-context>[\s\S]*?<\/injected-context>/g, '')
+      // 未配对/嵌套后残留的篱笆标签：不能留在内容里，否则包裹后可能越界
+      .replace(FENCE_TAG_PATTERN, '')
       .trim();
   }
 

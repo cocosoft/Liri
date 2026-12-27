@@ -640,6 +640,61 @@ export class AgentTool implements Tool {
       return { result: false, message: 'synthesize must be a boolean' };
     }
 
+    // issue #582：tasks 为模型可见并行入口，必须在派发前 fail-closed 校验结构，
+    // 避免非数组静默落入单代理、元素缺失导致 worker 读到 undefined、重复 id 台账错配。
+    if (input.tasks !== undefined) {
+      if (!Array.isArray(input.tasks)) {
+        return { result: false, message: 'tasks must be an array' };
+      }
+      const seenTaskIds = new Set<string>();
+      for (let i = 0; i < input.tasks.length; i++) {
+        const raw = input.tasks[i];
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+          return {
+            result: false,
+            message: `tasks[${i}] must be an object`,
+          };
+        }
+        const task = raw as Record<string, unknown>;
+        if (
+          typeof task.description !== 'string' ||
+          task.description.trim().length === 0
+        ) {
+          return {
+            result: false,
+            message: `tasks[${i}].description must be a non-empty string`,
+          };
+        }
+        if (
+          typeof task.prompt !== 'string' ||
+          task.prompt.trim().length === 0
+        ) {
+          return {
+            result: false,
+            message: `tasks[${i}].prompt must be a non-empty string`,
+          };
+        }
+        let explicitId: string | undefined;
+        if (task.id !== undefined) {
+          if (typeof task.id !== 'string' || task.id.trim().length === 0) {
+            return {
+              result: false,
+              message: `tasks[${i}].id must be a non-empty string`,
+            };
+          }
+          explicitId = task.id;
+        }
+        const effectiveId = explicitId ?? `task-${i}`;
+        if (seenTaskIds.has(effectiveId)) {
+          return {
+            result: false,
+            message: `duplicate task id: ${effectiveId}`,
+          };
+        }
+        seenTaskIds.add(effectiveId);
+      }
+    }
+
     return { result: true };
   }
 

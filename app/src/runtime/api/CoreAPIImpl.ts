@@ -329,6 +329,15 @@ export interface CoreApiAppDeps {
   toolsOps?: () => Promise<ToolsPort>;
   /** 2026-12-27（P1-2 切片 11）：工具可见性报表门面（runtime -> tools 收口） */
   toolVisibilityOps?: () => Promise<ToolVisibilityOps>;
+  /** 2026-12-27（P1-2 切片 12）：Office 路由分发门面（infrastructure -> doc 收口） */
+  officeRoutes?: () => Promise<{
+    dispatch(
+      method: string,
+      url: string,
+      req: import('http').IncomingMessage,
+      res: import('http').ServerResponse
+    ): Promise<boolean>;
+  }>;
 }
 
 let _registeredAppDeps: CoreApiAppDeps | undefined;
@@ -798,6 +807,19 @@ export class CoreAPIImpl implements CoreAPI {
       'chatRequestOps',
       this.appDeps.chatRequestOps
     );
+  }
+
+  async dispatchOfficeRoutes(
+    method: string,
+    url: string,
+    req: import('http').IncomingMessage,
+    res: import('http').ServerResponse
+  ): Promise<boolean> {
+    const facade = await this.requireAppFacade(
+      'officeRoutes',
+      this.appDeps.officeRoutes
+    );
+    return facade.dispatch(method, url, req, res);
   }
 
   async listWorkspaceEntries(): Promise<

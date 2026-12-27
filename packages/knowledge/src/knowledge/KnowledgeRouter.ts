@@ -690,7 +690,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
 
     await this.embeddingManager.initialize();
     const queryVec = await this.embeddingManager.embedOne(query);
-    if (queryVec.length === 0) return [];
+    if (!queryVec || queryVec.length === 0) return [];
 
     const threshold = this.hybridConfig.semanticThreshold;
 

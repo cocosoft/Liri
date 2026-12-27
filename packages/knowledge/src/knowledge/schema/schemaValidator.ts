@@ -47,7 +47,10 @@ export function checkType(value: unknown, expected: string): boolean {
         typeof value === 'object' && value !== null && !Array.isArray(value)
       );
     case 'date':
-      return value instanceof Date || !isNaN(Date.parse(String(value)));
+      if (value instanceof Date) {
+        return !Number.isNaN(value.getTime());
+      }
+      return typeof value === 'string' && !Number.isNaN(Date.parse(value));
     default:
       return true;
   }

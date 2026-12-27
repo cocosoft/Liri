@@ -45,3 +45,14 @@ export function findFirstMatchLine(
   }
   return undefined;
 }
+
+/** 文档相对路径是否属于指定知识域（与 KnowledgeRouter 的 domains/<name> 口径一致） */
+export function matchesKnowledgeDomain(
+  docPath: string,
+  domain?: string
+): boolean {
+  if (!domain) return true;
+  const normalized = docPath.replace(/\\/g, '/');
+  const match = normalized.match(/(?:^|\/)domains\/([^/]+)(?:\/|$)/);
+  return match?.[1] === domain;
+}

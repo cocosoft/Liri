@@ -54,6 +54,14 @@ export function checkType(value: unknown, expected: string): boolean {
 }
 
 /** 校验记录类型 schema（必填+类型+值域+主键非空） */
+function isMissingRequired(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    (typeof value === 'string' && value.trim() === '')
+  );
+}
+
 export function validateRecordSchema(
   schema: RecordSchema,
   data: Record<string, unknown>
@@ -77,7 +85,7 @@ export function validateRecordSchema(
   for (const [fieldName, fieldDef] of Object.entries(schema.fields)) {
     const value = safeData[fieldName];
     const required = fieldDef.required || fieldName === schema.primaryKey;
-    if (required && (value === undefined || value === null || value === '')) {
+    if (required && isMissingRequired(value)) {
       errors.push(`${schema.type}.${fieldName}: 必填字段缺失`);
       continue;
     }
@@ -116,10 +124,7 @@ export function validateEntitySchema(
       : ({} as Record<string, unknown>);
   for (const [fieldName, fieldDef] of Object.entries(schema.fields)) {
     const value = safeData[fieldName];
-    if (
-      fieldDef.required &&
-      (value === undefined || value === null || value === '')
-    ) {
+    if (fieldDef.required && isMissingRequired(value)) {
       errors.push(`${kind}.${fieldName}: 必填字段缺失`);
       continue;
     }

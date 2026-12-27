@@ -345,7 +345,7 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     const stores: Array<[string, string, string]> = [
       ['src/workspace/TaskStore.ts', 'TASKS_TABLE_NAME', "'tasks'"],
       [
-        'src/workspace/ProjectItemStore.ts',
+        'src/workspace/projectItemStoreSupport.ts',
         'PROJECT_ITEMS_TABLE_NAME',
         "'project_items'",
       ],

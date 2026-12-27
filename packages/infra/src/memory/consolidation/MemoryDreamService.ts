@@ -15,16 +15,10 @@ import { handleError } from '@openliri/infra/error';
 // （`infra -> app` 倒挂收口）
 import { resolveAiAccess } from '@openliri/kernel/spi';
 import { resolvePyappHome } from '@openliri/infra/environment';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
 import { join } from 'path';
-import {
-  readdirSync,
-  readFileSync,
-  existsSync,
-  statSync,
-  writeFileSync,
-  mkdirSync,
-} from 'fs';
+import { readdirSync, readFileSync, existsSync, statSync } from 'fs';
 import { createMemoryMetadata } from '../types/MemoryMetadata';
 import type { MemoryManagerImpl } from '../MemoryManager';
 
@@ -45,14 +39,91 @@ export interface DreamResult {
 
 const MAX_MEMORIES_PER_DREAM = 50;
 
+export interface RefinedMemoryItem {
+  content: string;
+  tags: string[];
+}
+
+type CreateMemoryInput = {
+  content: string;
+  metadata: ReturnType<typeof createMemoryMetadata>;
+};
+
+export interface KnowledgeSyncMemoryManager {
+  createMemory(input: CreateMemoryInput): Promise<{ id: string }>;
+  buildMemoryIndex(): Promise<void>;
+}
+
+export interface KnowledgeSyncOptions {
+  /** 知识目录（缺省 `<pyappHome>/knowledge`） */
+  knowledgeDir?: string;
+  /** 同步水位线文件（缺省 `<pyappHome>/data/.memory_dream_last_sync`） */
+  lastSyncFilePath?: string;
+}
+
+export interface DreamRefineMemoryManager {
+  createMemory(input: CreateMemoryInput): Promise<{ id: string }>;
+  deleteMemory(id: string): Promise<void>;
+  getAllMemories(): Promise<Array<{ id: string }>>;
+}
+
+export interface ApplyRefinedResult {
+  /** 全部替换已创建并确认落盘（且替换 ID 未与待删除原 ID 重合） */
+  applied: boolean;
+  createdIds: string[];
+  deletedOriginalIds: string[];
+}
+
+/**
+ * 校验并归一化 LLM 精炼输出。
+ *
+ * 任何一项 schema 漂移（非对象元素、空内容、非法 tags）都使整批无效，
+ * 返回 null —— 调用方据此保留全部原记忆，绝不按“能用的先用”部分删除。
+ */
+export function normalizeRefinedItems(
+  raw: unknown
+): RefinedMemoryItem[] | null {
+  if (!Array.isArray(raw)) return null;
+
+  const items: RefinedMemoryItem[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      return null;
+    }
+    const { content, tags } = entry as { content?: unknown; tags?: unknown };
+    if (typeof content !== 'string' || content.trim().length === 0) {
+      return null;
+    }
+
+    let normalizedTags: string[];
+    if (tags === undefined || tags === null) {
+      normalizedTags = [];
+    } else if (typeof tags === 'string') {
+      normalizedTags = tags.trim() ? [tags.trim()] : [];
+    } else if (Array.isArray(tags)) {
+      normalizedTags = [];
+      for (const tag of tags) {
+        if (typeof tag !== 'string') return null;
+        const trimmed = tag.trim();
+        if (trimmed) normalizedTags.push(trimmed);
+      }
+    } else {
+      return null;
+    }
+
+    items.push({ content: content.trim(), tags: normalizedTags });
+  }
+  return items;
+}
+
 /**
  * 从 LLM 输出中提取精炼结果 JSON 数组。
  * 优先贪婪匹配整个数组；解析失败时尝试截断修复（LLM 输出可能被截断、
  * 或在数组尾追加解释文字/标点），仍失败返回 null（调用方降级保留原记忆）。
  */
-function extractRefineResult(
+export function extractRefineResult(
   content: string
-): Array<{ content: string; tags?: string[] }> | null {
+): RefinedMemoryItem[] | null {
   const candidates: string[] = [];
   const greedy = content.match(/\[[\s\S]*\]/);
   if (greedy) candidates.push(greedy[0]);
@@ -68,8 +139,10 @@ function extractRefineResult(
   for (const cand of candidates) {
     try {
       const parsed = JSON.parse(cand);
-      if (Array.isArray(parsed))
-        return parsed as Array<{ content: string; tags?: string[] }>;
+      if (Array.isArray(parsed)) {
+        // 完整解析出的数组若 schema 漂移，整批无效：不得用截断候选“救回”部分条目
+        return normalizeRefinedItems(parsed);
+      }
     } catch {
       /* 尝试下一个候选 */
     }
@@ -77,13 +150,107 @@ function extractRefineResult(
   return null;
 }
 
-function getLastSyncFilePath(): string {
-  return join(resolvePyappHome(), 'data', '.memory_dream_last_sync');
+/**
+ * 应用一组精炼替换：先创建全部新记忆 → 强制落盘并校验 → 才删除原记忆。
+ *
+ * 任意创建/校验失败都保留全部原记忆（宁可重复，不可丢失）。
+ */
+export async function applyRefinedMemories(
+  memoryManager: DreamRefineMemoryManager,
+  input: {
+    type: string;
+    typeName: string;
+    originals: ReadonlyArray<{ id: string }>;
+    refined: ReadonlyArray<RefinedMemoryItem>;
+  }
+): Promise<ApplyRefinedResult> {
+  const { type, typeName, originals, refined } = input;
+  const createdIds: string[] = [];
+  if (refined.length === 0) {
+    return { applied: false, createdIds, deletedOriginalIds: [] };
+  }
+
+  try {
+    for (const item of refined) {
+      const created = await memoryManager.createMemory({
+        content: item.content,
+        metadata: createMemoryMetadata({
+          name: `精炼${typeName}`,
+          type,
+          tags: item.tags,
+          priority: 12,
+        }),
+      });
+      createdIds.push(created.id);
+    }
+  } catch (createErr) {
+    logger.warn('Dream精炼: 新记忆创建失败，保留原记忆避免丢失', {
+      typeName,
+      error: createErr instanceof Error ? createErr.message : String(createErr),
+    });
+    return { applied: false, createdIds, deletedOriginalIds: [] };
+  }
+
+  if (createdIds.length !== refined.length) {
+    logger.warn('Dream精炼: 创建数量与精炼结果不一致，保留原记忆避免丢失', {
+      typeName,
+      expected: refined.length,
+      created: createdIds.length,
+    });
+    return { applied: false, createdIds, deletedOriginalIds: [] };
+  }
+
+  let persistedIds: Set<string>;
+  try {
+    // getAllMemories 会 flush 写入批次并读回磁盘；据此确认替换已持久化
+    const persisted = await memoryManager.getAllMemories();
+    persistedIds = new Set(persisted.map((m) => m.id));
+  } catch (verifyErr) {
+    logger.warn('Dream精炼: 替换落盘校验失败，保留原记忆避免丢失', {
+      typeName,
+      error: verifyErr instanceof Error ? verifyErr.message : String(verifyErr),
+    });
+    return { applied: false, createdIds, deletedOriginalIds: [] };
+  }
+
+  const originalIds = new Set(originals.map((m) => m.id));
+  const missingIds = createdIds.filter((id) => !persistedIds.has(id));
+  // contentHash 去重可能返回旧记忆 ID：随后删除该旧 ID 会把替换内容一起删掉
+  const overlappingIds = createdIds.filter((id) => originalIds.has(id));
+  if (missingIds.length > 0 || overlappingIds.length > 0) {
+    logger.warn('Dream精炼: 替换未确认独立存在，保留原记忆避免丢失', {
+      typeName,
+      missingIds,
+      overlappingIds,
+    });
+    return { applied: false, createdIds, deletedOriginalIds: [] };
+  }
+
+  const deletedOriginalIds: string[] = [];
+  for (const original of originals) {
+    try {
+      await memoryManager.deleteMemory(original.id);
+      deletedOriginalIds.push(original.id);
+    } catch (deleteErr) {
+      logger.warn('Dream精炼: 删除旧记忆失败，保留该旧记忆', {
+        typeName,
+        id: original.id,
+        error:
+          deleteErr instanceof Error ? deleteErr.message : String(deleteErr),
+      });
+    }
+  }
+  return { applied: true, createdIds, deletedOriginalIds };
 }
 
-function getLastSyncTime(): number {
+function getLastSyncFilePath(override?: string): string {
+  return (
+    override ?? join(resolvePyappHome(), 'data', '.memory_dream_last_sync')
+  );
+}
+
+function getLastSyncTime(path: string): number {
   try {
-    const path = getLastSyncFilePath();
     if (existsSync(path)) {
       return parseInt(readFileSync(path, 'utf-8').trim(), 10) || 0;
     }
@@ -93,11 +260,11 @@ function getLastSyncTime(): number {
   return 0;
 }
 
-function saveLastSyncTime(): void {
-  const path = getLastSyncFilePath();
-  const dir = join(resolvePyappHome(), 'data');
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  writeFileSync(path, String(Date.now()), 'utf-8');
+async function saveLastSyncTime(
+  watermark: number,
+  path: string
+): Promise<void> {
+  await writeFileAtomic(path, String(watermark));
 }
 
 function parseFrontmatter(content: string): {
@@ -152,24 +319,36 @@ function mapKnowledgeType(type?: unknown): string {
 
 /**
  * 扫描知识库目录，回写新的 .md 文件到记忆系统
+ *
+ * 水位线（`lastSync`）：只推进到本轮**已成功处理**（含刻意跳过的过短文件）
+ * 的文件 mtime，绝不使用 `Date.now()`；失败文件不进入水位线，且水位线会被
+ * 压到最早失败文件之前，保证下一轮重试。读取前捕获 mtime ⇒ 同步期间被修改的
+ * 文件下一轮会因 mtime 更新而重新同步。
  */
-async function syncKnowledgeFiles(
-  memoryManager: MemoryManagerImpl
+export async function syncKnowledgeFiles(
+  memoryManager: KnowledgeSyncMemoryManager,
+  options: KnowledgeSyncOptions = {}
 ): Promise<number> {
-  const knowledgeDir = join(resolvePyappHome(), 'knowledge');
+  const knowledgeDir =
+    options.knowledgeDir ?? join(resolvePyappHome(), 'knowledge');
   if (!existsSync(knowledgeDir)) return 0;
 
-  const lastSync = getLastSyncTime();
+  const lastSyncFilePath = getLastSyncFilePath(options.lastSyncFilePath);
+  const lastSync = getLastSyncTime(lastSyncFilePath);
   const files = readdirSync(knowledgeDir).filter(
     (f) => f.endsWith('.md') && f !== 'index.md'
   );
 
+  const processedMtimes: number[] = [];
+  const failedMtimes: number[] = [];
   let syncedCount = 0;
   for (const file of files) {
     const filePath = join(knowledgeDir, file);
+    let mtimeMs: number | undefined;
     try {
       const stat = statSync(filePath);
-      if (stat.mtimeMs <= lastSync) continue;
+      mtimeMs = stat.mtimeMs;
+      if (mtimeMs <= lastSync) continue;
 
       const content = readFileSync(filePath, 'utf-8');
       const { frontmatter, body } = parseFrontmatter(content);
@@ -178,7 +357,11 @@ async function syncKnowledgeFiles(
       const tags = (frontmatter.tags as string[]) || [];
       const type = mapKnowledgeType(frontmatter.type || frontmatter.category);
 
-      if (body.trim().length < 10) continue;
+      if (body.trim().length < 10) {
+        // 内容过短是刻意跳过（非失败）：推进水位线，避免每轮重复扫描
+        processedMtimes.push(mtimeMs);
+        continue;
+      }
 
       await memoryManager.createMemory({
         content: body.trim(),
@@ -190,15 +373,30 @@ async function syncKnowledgeFiles(
         }),
       });
 
+      processedMtimes.push(mtimeMs);
       syncedCount++;
       logger.info('知识文件回写记忆', { file, type, title });
     } catch (err) {
+      if (mtimeMs !== undefined) failedMtimes.push(mtimeMs);
       logger.warn('知识文件回写失败', { file, error: (err as Error).message });
     }
   }
 
+  let watermark: number | null = null;
+  if (processedMtimes.length > 0) {
+    watermark = Math.max(...processedMtimes);
+    if (failedMtimes.length > 0) {
+      // 单水位线无法表达空洞：压到最早失败文件之前，下一轮必然重试失败文件
+      const earliestFailure = Math.min(...failedMtimes);
+      if (watermark >= earliestFailure) watermark = earliestFailure - 1;
+    }
+  }
+
+  if (watermark !== null && watermark > lastSync) {
+    await saveLastSyncTime(watermark, lastSyncFilePath);
+  }
+
   if (syncedCount > 0) {
-    saveLastSyncTime();
     await memoryManager.buildMemoryIndex();
   }
 
@@ -364,38 +562,23 @@ export async function runMemoryDream(
           continue;
         }
 
-        // KB-MEM-TXN（2026-08-29）：先建后删——原实现先 deleteMemory 全部旧记忆再
-        // createMemory，中途失败/进程中断 → 原记忆已删、新记忆未写（该组记忆永久丢失）。
-        // 改为全部新记忆创建成功后，才删除旧记忆；中途失败保留原记忆（宁可重复，不可丢失）。
-        let createdAll = true;
-        for (const item of refined) {
-          if (!item.content?.trim()) continue;
-          try {
-            await memoryManager.createMemory({
-              content: item.content.trim(),
-              metadata: createMemoryMetadata({
-                name: `精炼${typeName}`,
-                type,
-                tags: item.tags || [],
-                priority: 12,
-              }),
-            });
-          } catch (createErr) {
-            createdAll = false;
-            logger.warn('Dream精炼: 新记忆创建失败，保留原记忆避免丢失', {
-              typeName,
-              error:
-                createErr instanceof Error
-                  ? createErr.message
-                  : String(createErr),
-            });
-            break;
-          }
-        }
-        if (createdAll) {
-          for (const m of batch) {
-            await memoryManager.deleteMemory(m.id);
-          }
+        // GitHub #89：先建后删（KB-MEM-TXN）+ 落盘校验。任何创建/校验失败都保留
+        // 全部原记忆（宁可重复，不可丢失）；只有替换确认持久化后才删除旧记忆。
+        const applied = await applyRefinedMemories(memoryManager, {
+          type,
+          typeName,
+          originals: batch,
+          refined,
+        });
+        if (!applied.applied) {
+          details.push({
+            type: typeName,
+            original: batch.length,
+            refined: batch.length,
+            mergedPairs: 0,
+          });
+          totalRefined += batch.length;
+          continue;
         }
 
         const mergedPairs = batch.length - refined.length;

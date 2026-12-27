@@ -101,6 +101,45 @@ function failureMetadata(
   return { failureClass: classifyFailure(errors[0]) };
 }
 
+export type DreamAutoDreamEvent = 'completed' | 'skipped' | 'failed';
+
+export interface ResolvedDreamCompletion {
+  /** 最终周期状态：门槛跳过且无其他失败时由 completed 收敛为 skipped */
+  status: DreamCycleRecord['status'];
+  /** 本轮 AutoDream 是否被门槛/节流/锁跳过 */
+  skippedByGate: boolean;
+  /** AutoDream 未真正执行时，周期收尾需补发的伙伴事件；执行过则为 null */
+  autoDreamEvent: DreamAutoDreamEvent | null;
+}
+
+/**
+ * 统一周期收尾口径（GitHub #91）：
+ * - 未尝试（analyze 返回 false）⇒ 门槛跳过，补发 DREAM_SKIPPED，不算完成/不加经验；
+ * - 尝试过但失败（analyze.ok=false）⇒ DREAM_FAILED；
+ * - 真正执行过 ⇒ 不补发周期级事件（AutoDream 已自行发出）。
+ */
+export function resolveDreamCompletion(input: {
+  status: DreamCycleRecord['status'];
+  autoDreamRan: boolean;
+  autoDreamAttempted: boolean;
+}): ResolvedDreamCompletion {
+  const { autoDreamRan, autoDreamAttempted } = input;
+  const skippedByGate = !autoDreamRan && !autoDreamAttempted;
+  const status =
+    skippedByGate && input.status === 'completed' ? 'skipped' : input.status;
+
+  let autoDreamEvent: DreamAutoDreamEvent | null = null;
+  if (!autoDreamRan) {
+    const failed =
+      autoDreamAttempted || status === 'failed' || status === 'partial';
+    if (failed) autoDreamEvent = 'failed';
+    else if (status === 'skipped') autoDreamEvent = 'skipped';
+    else autoDreamEvent = 'completed';
+  }
+
+  return { status, skippedByGate, autoDreamEvent };
+}
+
 /** 写阶段的单次尝试统计（重试时每次重置，成功后合并进周期统计） */
 interface DreamWriteAttemptStats {
   soulUpdated: boolean;
@@ -548,7 +587,6 @@ export class UnifiedDreamCycle {
         // 这样补发事件的 status/统计与周期**最终结果**一致（不再提前宣告"完成"）。
         // 2026-11-25 第 3 批：加周期超时（超时 ⇒ 中止 AutoDream，按 partial 记录）。
         // 2026-12-03：超时/中止等瞬时失败按阶段重试（AutoDream 失败会回滚整合锁，可重入）。
-        autoDreamAttempted = true;
         const analyze = await this.runStage(
           'analyze',
           () => this.runAutoDream(source),
@@ -560,6 +598,8 @@ export class UnifiedDreamCycle {
           autoDreamRan = analyze.value;
           completedStages.push('analyze');
         } else {
+          // 只有 analyze 真正失败才算“尝试过”；返回 false 是门槛跳过（GitHub #91）
+          autoDreamAttempted = true;
           errors.push(`AutoDream 执行失败: ${String(analyze.error)}`);
           void handleError(analyze.error, {
             module: 'dream:cycle',
@@ -791,6 +831,13 @@ export class UnifiedDreamCycle {
         completedStages: [...completedStages],
       });
 
+      // GitHub #91：发布前先按统一口径收敛状态，避免门槛跳过周期仍以 completed 广播
+      status = resolveDreamCompletion({
+        status,
+        autoDreamRan,
+        autoDreamAttempted,
+      }).status;
+
       // 发布事件
       globalEventBus.publish(SystemEvents.USER_INTERACTION, {
         source: 'dream:completed',
@@ -800,10 +847,14 @@ export class UnifiedDreamCycle {
       try {
         // 2026-11-25 第 3 批：XP 与伙伴侧同源（`computeDreamXp` = 会话×10 + 洞察×5）。
         // 原实现这里是 `会话×10 + 记忆×5 + 洞察×3`，与伙伴成长对同一个梦算出两个数字。
-        const xpGained = computeDreamXp({
-          sessions: sessionsProcessed,
-          insights: insights.length,
-        });
+        // 门槛跳过周期没有真正做梦 ⇒ XP 必须为 0（GitHub #91）。
+        const xpGained =
+          status === 'skipped'
+            ? 0
+            : computeDreamXp({
+                sessions: sessionsProcessed,
+                insights: insights.length,
+              });
         broadcastEvent('dream:cycle:completed', {
           cycleId,
           status,
@@ -847,14 +898,16 @@ export class UnifiedDreamCycle {
 
     const completedAt = Date.now();
 
-    // 2026-11-25 第 3 批（记录 #10）：AutoDream 被门槛/节流/锁跳过时，本轮**没有真正做梦**。
-    // 原实现让 `status` 停在初值 `completed` 并补发 `DREAM_COMPLETED` ⇒ 伙伴把空转周期
-    // 计入"完成次数"并发经验。现回写为 `skipped`，并补发独立的 `dream:skipped`（只进日志、
-    // 不成长）；尝试过但抛错/超时的周期按失败补发（同样不计完成）。
-    const skippedByGate = !autoDreamRan && !autoDreamAttempted;
-    if (skippedByGate && status === 'completed') {
-      status = 'skipped';
-    }
+    // 2026-11-25 第 3 批（记录 #10）+ GitHub #91：AutoDream 被门槛/节流/锁跳过时，
+    // 本轮**没有真正做梦**。原实现让 `status` 停在初值 `completed` 并补发
+    // `DREAM_COMPLETED` ⇒ 伙伴把空转周期计入"完成次数"并发经验。现回写为 `skipped`，
+    // 并补发独立的 `dream:skipped`（只进日志、不成长）；尝试过但抛错/超时的周期按失败补发。
+    const completion = resolveDreamCompletion({
+      status,
+      autoDreamRan,
+      autoDreamAttempted,
+    });
+    status = completion.status;
 
     const record = this.buildRecord(
       cycleId,
@@ -890,8 +943,13 @@ export class UnifiedDreamCycle {
       // 且失败周期不会被误记为"完成"。第 3 批：跳过走独立 `dream:skipped`
       // （只进日志、不计完成次数/经验），尝试过但失败的走 `DREAM_FAILED`。
       if (!autoDreamRan) {
-        const failed = record.status === 'failed' || autoDreamAttempted;
-        const skipped = !failed && record.status === 'skipped';
+        const eventOutcome = resolveDreamCompletion({
+          status: record.status,
+          autoDreamRan,
+          autoDreamAttempted,
+        });
+        const failed = eventOutcome.autoDreamEvent === 'failed';
+        const skipped = eventOutcome.autoDreamEvent === 'skipped';
         const eventName = failed
           ? SystemEvents.DREAM_FAILED
           : skipped

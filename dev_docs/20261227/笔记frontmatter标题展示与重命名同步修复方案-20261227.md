@@ -2,7 +2,7 @@
 
 - Issue: [#1206](https://github.com/cocosoft/Liri/issues/1206) `[bug][notes] Markdown 笔记标题忽略 frontmatter.title，自动沉淀笔记显示带哈希后缀文件名且重命名未同步标题`
 - 日期：2026-12-27
-- 状态：待实施
+- 状态：已完成
 - 关联文件：
   - `app/src/infrastructure/http/handlers/notebook-store.ts`
   - `packages/tool-code/src/tool-code/notebook/NoteSearch.ts`
@@ -65,4 +65,13 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`c594b0a60 docs(notes): add fifth-round fix plans for issues 1204-1208`
+- 修复提交：`69ec42f1c fix(notes): atomic settings, block tags, frontmatter titles, and case-only rename`（`Fixes #1206`，同提交含 #1204/#1205/#1207）
+- 变更文件：
+  - `app/src/infrastructure/http/handlers/notebook-store.ts`：`readMarkdownDetail` 标题优先 `frontmatter.title.trim()`；新增 `upsertMarkdownTitle`（已有 title 行时替换）；
+  - `packages/tool-code/src/tool-code/notebook/NoteSearch.ts`：`searchNotesInStore` 标题优先 frontmatter.title；
+  - `app/src/infrastructure/http/handlers/notebook-handlers.ts`：`handleRenameNotebook` 同步写入已有 frontmatter title；
+  - `app/tests/http/notebookFrontmatterTitle.test.ts`：新增 2 个回归测试（标题来源/搜索/摘要/自动笔记/重命名同步）。
+- 测试（先 RED 后 GREEN）：RED 2 fail；GREEN 2 pass；全量笔记相关 app 测试 29 文件 140 pass / 0 fail。
+- 验证：目标文件 ESLint 0 error；app typecheck 改动文件无错误。
+- Issue 已关闭。

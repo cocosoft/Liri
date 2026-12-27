@@ -2,7 +2,7 @@
 
 - Issue: [#1205](https://github.com/cocosoft/Liri/issues/1205) `[bug][notes] Markdown frontmatter 块列表 tags 无法解析且更新标签时残留旧列表项损坏 frontmatter`
 - 日期：2026-12-27
-- 状态：待实施
+- 状态：已完成
 - 关联文件：
   - `app/src/infrastructure/http/handlers/notebook-store.ts`
   - `packages/tool-code/src/tool-code/notebook/NoteSearch.ts`
@@ -61,4 +61,12 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`c594b0a60 docs(notes): add fifth-round fix plans for issues 1204-1208`
+- 修复提交：`69ec42f1c fix(notes): atomic settings, block tags, frontmatter titles, and case-only rename`（`Fixes #1205`，同提交含 #1204/#1206/#1207）
+- 变更文件：
+  - `app/src/infrastructure/http/handlers/notebook-store.ts`：`parseFrontmatterFields` 支持 `tags:` 后缩进 `- item` 块列表汇总；`upsertMarkdownTags` 清理旧块列表项并写回单行 `tags: "..."`；
+  - `packages/tool-code/src/tool-code/notebook/NoteSearch.ts`：`parseSimpleFrontmatter` 同步支持块列表；
+  - `app/tests/http/notebookBlockTags.test.ts`：新增 2 个回归测试（块列表解析/搜索/过滤；更新 tags 清理旧列表项）。
+- 测试（先 RED 后 GREEN）：RED 2 fail；GREEN 2 pass；全量笔记相关 app 测试 29 文件 140 pass / 0 fail。
+- 验证：目标文件 ESLint 0 error；app typecheck 改动文件无错误。
+- Issue 已关闭。

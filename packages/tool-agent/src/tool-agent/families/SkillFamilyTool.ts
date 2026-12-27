@@ -13,7 +13,7 @@ import { SkillListTool } from '../SkillTool/SkillListTool';
 import { SkillInstallTool } from '../SkillTool/SkillInstallTool';
 import { SKILL_VIEW_OUTPUT_JSON_SCHEMA } from '../SkillTool/SkillViewTool';
 import { SKILL_INSTALL_OUTPUT_JSON_SCHEMA } from '../SkillTool/SkillInstallTool';
-import { FamilyTool } from '@openliri/tool-task';
+import { FamilyTool } from '@openliri/tool-base';
 
 /**
  * 2026-11-20（U-03 补齐）：run 分支的 `data` 是**纯文本**（`executeSkill()` 恒返回 string，

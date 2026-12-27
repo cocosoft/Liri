@@ -18,6 +18,10 @@
     "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""
   },
   "dependencies": {
+    "@openliri/infra": "file:../infra",
+    "@openliri/office": "file:../office",
+    "@openliri/service": "file:../service",
+    "@openliri/tool-base": "file:../tool-base",
     "mammoth": "^1.12.0",
     "xlsx": "file:../../vendor/xlsx-0.20.2.tgz"
   }

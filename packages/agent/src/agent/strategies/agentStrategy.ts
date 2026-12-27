@@ -19,7 +19,7 @@ import { getAiService } from '../llm/aiServiceAccess';
 import { assembleSystemPrompt } from '@openliri/service/services/prompt/PromptAssembler';
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { toWireToolName } from '@openliri/tool-agent/toolNameCodec';
+import { toWireToolName } from '@openliri/tool-base/utils/toolNameCodec';
 const logger = getLogger('agent:strategies:agentStrategy');
 
 /**

@@ -80,6 +80,28 @@ describe("Agent 任务列表轮询状态（issue #234）", () => {
     expect(useAgentListStore.getState().error).toBe("existing error");
   });
 
+  it("静默轮询失败不写入全局 error（issue #479）", async () => {
+    useAgentListStore.setState({ error: null });
+    vi.spyOn(agentService, "listTasks").mockRejectedValue(
+      new Error("network down"),
+    );
+
+    await useAgentListStore.getState().loadTasks({ silent: true });
+
+    expect(useAgentListStore.getState().error).toBeNull();
+  });
+
+  it("非静默加载失败仍写入 error（issue #479）", async () => {
+    useAgentListStore.setState({ error: null });
+    vi.spyOn(agentService, "listTasks").mockRejectedValue(
+      new Error("network down"),
+    );
+
+    await useAgentListStore.getState().loadTasks();
+
+    expect(useAgentListStore.getState().error).toContain("network down");
+  });
+
   it("executeTask 返回成功/失败结果", async () => {
     const task = makeTask();
     const executeSpy = vi

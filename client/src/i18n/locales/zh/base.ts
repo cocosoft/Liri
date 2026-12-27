@@ -676,6 +676,8 @@ const zhBase = {
     sidechatStatusRunning: "运行中",
     sidechatStatusAttention: "等待处理",
     sidechatStatusDone: "已完成",
+    sidechatCopyId: "复制 ID",
+    sidechatArchive: "归档",
     filterPinned: "已固定",
     /** 2026-12-07（P2-1）：新增筛选 chip */
     filterRunning: "运行中",

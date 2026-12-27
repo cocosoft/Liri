@@ -370,6 +370,99 @@ describe("ProjectWorktreesPanel", () => {
     expect(screen.queryByText("main")).toBeNull();
   });
 
+  it("Windows 路径分隔符/大小写归一后匹配行内 lastRun", async () => {
+    listMock.mockClear();
+    listMock.mockResolvedValue({
+      projectId: "p1",
+      repoPath: "C:/repo",
+      isGitRepo: true,
+      environment: {
+        configured: true,
+        setup: false,
+        cleanup: false,
+        actions: [],
+        retainWorktrees: false,
+        lastRuns: [
+          {
+            worktreePath: "C:\\repo\\wt\\",
+            phase: "setup",
+            ok: false,
+            reason: "script_failed",
+            finishedAt: 2,
+          },
+          {
+            worktreePath: "C:/other/different",
+            phase: "cleanup",
+            ok: true,
+            finishedAt: 1,
+          },
+        ],
+      },
+      worktrees: [
+        {
+          path: "C:/repo/wt",
+          branch: "feat",
+          head: "abcdef12",
+          isMain: false,
+          exists: true,
+          dirty: false,
+        },
+        {
+          path: "C:/other/path",
+          branch: "other",
+          head: "12345678",
+          isMain: false,
+          exists: true,
+          dirty: false,
+        },
+      ],
+    });
+    render(<ProjectWorktreesPanel projectId="p1" />);
+    await waitFor(() => expect(screen.getByText("feat")).toBeTruthy());
+    expect(screen.getAllByText("projects.worktreeEnvLastRunRow").length).toBe(1);
+    expect(screen.getByText(/script_failed/)).toBeTruthy();
+  });
+
+  it("多行动作输出保留换行并具备滚动样式", async () => {
+    listMock.mockClear();
+    runActionMock.mockReset();
+    listMock.mockResolvedValue({
+      projectId: "p1",
+      repoPath: "/repo",
+      isGitRepo: true,
+      environment: {
+        configured: true,
+        setup: false,
+        cleanup: false,
+        actions: ["test"],
+        retainWorktrees: false,
+      },
+      worktrees: [
+        {
+          path: "/repo",
+          branch: "main",
+          head: "1234567",
+          isMain: true,
+          exists: true,
+          dirty: false,
+        },
+      ],
+    });
+    runActionMock.mockResolvedValueOnce({
+      ok: false,
+      ran: true,
+      reason: "script_failed",
+      message: "Action \"test\" 执行失败\nline-one\nline-two",
+    });
+    render(<ProjectWorktreesPanel projectId="p1" />);
+    await waitFor(() => expect(screen.getByText("▶ test")).toBeTruthy());
+    fireEvent.click(screen.getByText("▶ test"));
+    const message = await screen.findByText(/Action "test" 执行失败/);
+    expect(message.textContent).toContain("\nline-one\nline-two");
+    expect(message.className).toContain("whitespace-pre-wrap");
+    expect(message.className).toContain("overflow-auto");
+  });
+
   it("非 git 仓库 ⇒ 空态", async () => {
     listMock.mockResolvedValue({
       projectId: "p1",

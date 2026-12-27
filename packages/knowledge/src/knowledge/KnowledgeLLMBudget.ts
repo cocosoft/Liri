@@ -32,6 +32,11 @@ interface BudgetState {
   hourlyUsed: number;
 }
 
+function normalizeBudget(value: unknown, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+}
+
 export class KnowledgeLLMBudget {
   private dailyBudget: number;
   private hourlyBudget: number;
@@ -50,12 +55,8 @@ export class KnowledgeLLMBudget {
       configManager.env('KNOWLEDGE_LLM_HOURLY_BUDGET') ?? '20000',
       10
     );
-    this.dailyBudget =
-      dailyBudget ??
-      (Number.isFinite(envDaily) && envDaily > 0 ? envDaily : 100000);
-    this.hourlyBudget =
-      hourlyBudget ??
-      (Number.isFinite(envHourly) && envHourly > 0 ? envHourly : 20000);
+    this.dailyBudget = normalizeBudget(dailyBudget ?? envDaily, 100000);
+    this.hourlyBudget = normalizeBudget(hourlyBudget ?? envHourly, 20000);
     this.perCallWarningThreshold = 500;
     this.statePath =
       statePath ?? join(resolveDataSubDir(''), 'knowledge-llm-budget.json');

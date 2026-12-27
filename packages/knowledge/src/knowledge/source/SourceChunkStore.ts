@@ -191,7 +191,10 @@ export class SourceChunkStore {
   /** 替换某 raw 的原文块（先清后插；重编译防残留；只作用于本归属者） */
   async replaceForRaw(rawPath: string, chunks: SourceChunk[]): Promise<number> {
     await this.init();
-    if (chunks.length === 0) return 0;
+    if (chunks.length === 0) {
+      await this.deleteByRaw(rawPath);
+      return 0;
+    }
 
     const now = Date.now();
     const owner = this.owner();

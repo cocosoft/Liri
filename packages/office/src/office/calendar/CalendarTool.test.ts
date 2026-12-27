@@ -192,6 +192,26 @@ describe('CalendarTool', () => {
     expect(listed?.start).toBe('2026-07-20T09:00:00Z');
   });
 
+  test('含逗号/分号/换行/反斜杠的文本 add + list 往返保持原值', async () => {
+    const { CalendarTool } = await import('./CalendarTool');
+    const cal = new CalendarTool();
+
+    const event = await cal.add({
+      summary: '会议, 讨论; 重点\n第二行',
+      start: '2026-07-20T09:00:00Z',
+      end: '2026-07-20T10:00:00Z',
+      description: '描述\\路径, 逗号; 分号\n换行',
+      location: 'A, B; C',
+      tags: ['alpha', 'beta,gamma', 'x;y'],
+    });
+
+    const listed = (await cal.list()).find((e) => e.id === event.id);
+    expect(listed?.summary).toBe('会议, 讨论; 重点\n第二行');
+    expect(listed?.description).toBe('描述\\路径, 逗号; 分号\n换行');
+    expect(listed?.location).toBe('A, B; C');
+    expect(listed?.tags).toEqual(['alpha', 'beta,gamma', 'x;y']);
+  });
+
   test('update 修改标题/时间后保留已持久化的 reminderMinutes', async () => {
     const { CalendarTool } = await import('./CalendarTool');
     const cal = new CalendarTool();

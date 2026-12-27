@@ -49,11 +49,11 @@ export class ICalParser {
         } else if (trimmed.startsWith('DTEND:')) {
           currentEvent.end = this.parseICalDate(trimmed.substring(6));
         } else if (trimmed.startsWith('SUMMARY:')) {
-          currentEvent.summary = trimmed.substring(8);
+          currentEvent.summary = this.unescapeText(trimmed.substring(8));
         } else if (trimmed.startsWith('DESCRIPTION:')) {
-          currentEvent.description = trimmed.substring(12);
+          currentEvent.description = this.unescapeText(trimmed.substring(12));
         } else if (trimmed.startsWith('LOCATION:')) {
-          currentEvent.location = trimmed.substring(9);
+          currentEvent.location = this.unescapeText(trimmed.substring(9));
         } else if (trimmed.startsWith('UID:')) {
           currentEvent.id = trimmed.substring(4);
         } else if (trimmed.startsWith('X-LIRI-STATUS:')) {
@@ -68,7 +68,10 @@ export class ICalParser {
           const p = parseInt(trimmed.substring(16), 10);
           if (!isNaN(p)) currentEvent.priority = p;
         } else if (trimmed.startsWith('X-LIRI-TAGS:')) {
-          currentEvent.tags = trimmed.substring(12).split(',');
+          currentEvent.tags = this.splitUnescaped(
+            trimmed.substring(12),
+            ','
+          ).map((tag) => this.unescapeText(tag));
         } else if (trimmed.startsWith('X-LIRI-REMINDER-MINUTES:')) {
           const raw = trimmed.substring('X-LIRI-REMINDER-MINUTES:'.length);
           // 空值行表示显式「不提醒」([])；缺失该行才保持 undefined（旧数据默认 [15]）
@@ -115,7 +118,10 @@ export class ICalParser {
       if (event.priority != null)
         lines.push(`X-LIRI-PRIORITY:${event.priority}`);
       if (event.tags && event.tags.length > 0)
-        lines.push(`X-LIRI-TAGS:${this.escapeText(event.tags.join(','))}`);
+        // 逐项转义后用未转义逗号连接，保证含逗号标签与列表分隔符可区分
+        lines.push(
+          `X-LIRI-TAGS:${event.tags.map((tag) => this.escapeText(tag)).join(',')}`
+        );
       if (event.reminderMinutes !== undefined) {
         const validMinutes = event.reminderMinutes.filter(
           (value) => Number.isFinite(value) && value > 0
@@ -139,6 +145,54 @@ export class ICalParser {
       .replace(/;/g, '\\;')
       .replace(/,/g, '\\,')
       .replace(/\r?\n/g, '\\n');
+  }
+
+  /**
+   * 反转义 RFC 5545 文本字段（与 escapeText 对称）：
+   * `\\`→`\`、`\,`→`,`、`\;`→`;`、`\n`/`\N`→换行；未知转义保留原样。
+   */
+  private unescapeText(text: string): string {
+    let result = '';
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (ch !== '\\' || i + 1 >= text.length) {
+        result += ch;
+        continue;
+      }
+      const next = text[i + 1];
+      if (next === 'n' || next === 'N') {
+        result += '\n';
+        i++;
+      } else if (next === '\\' || next === ';' || next === ',') {
+        result += next;
+        i++;
+      } else {
+        result += ch;
+      }
+    }
+    return result;
+  }
+
+  /** 按未转义分隔符拆分（用于 X-LIRI-TAGS 等转义列表字段） */
+  private splitUnescaped(text: string, delimiter: string): string[] {
+    const parts: string[] = [];
+    let current = '';
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (ch === '\\' && i + 1 < text.length) {
+        current += ch + text[i + 1];
+        i++;
+        continue;
+      }
+      if (ch === delimiter) {
+        parts.push(current);
+        current = '';
+        continue;
+      }
+      current += ch;
+    }
+    parts.push(current);
+    return parts;
   }
 
   /**

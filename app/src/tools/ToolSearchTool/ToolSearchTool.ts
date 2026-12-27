@@ -25,6 +25,7 @@ import {
 } from '../toolCategories';
 import { readToolVisibilityOverrides } from '../toolVisibilityOverrides';
 import { readToolSurfaceProfile } from '../toolSurfaceProfile';
+import { toWireToolName } from '@openliri/tool-agent/toolNameCodec';
 // 2026-11-23：空结果/裁剪可解释性 —— 复用可见性报表（CS01），不再各写一套判定
 import {
   resolveToolVisibilityReport,
@@ -425,7 +426,8 @@ function buildToolDetail(
   // 等上下文裁剪无法从默认 taskType 报表反推）；未提供时保留既有报表兜底口径。
   const autoDisclosed =
     visibleToolNames !== undefined
-      ? visibleToolNames.includes(tool.name)
+      ? // 上下文工具面为 wire-safe 名（`workflow:run-template` → `workflow_run-template`）
+        visibleToolNames.includes(toWireToolName(tool.name))
       : report
         ? report.effective === 'visible'
         : true;

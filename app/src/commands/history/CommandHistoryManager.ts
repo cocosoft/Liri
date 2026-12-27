@@ -198,10 +198,15 @@ export class CommandHistoryManager {
     const frequency: Record<string, number> = {};
 
     for (const item of this.history) {
-      if (frequency[item.command]) {
+      if (Object.prototype.hasOwnProperty.call(frequency, item.command)) {
         frequency[item.command]++;
       } else {
-        frequency[item.command] = 1;
+        Object.defineProperty(frequency, item.command, {
+          value: 1,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
       }
     }
 

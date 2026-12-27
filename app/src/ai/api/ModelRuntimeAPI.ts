@@ -522,6 +522,14 @@ export async function handleSwitchModel(
       return;
     }
     const modelName = record.modelId;
+    if (record.enabled === false) {
+      sendError(
+        res,
+        `模型 ${record.displayName || record.modelId} 已禁用，无法切换`,
+        400
+      );
+      return;
+    }
 
     const { providerRegistry } =
       await import('../providers/ProviderRegistry.js');
@@ -1052,6 +1060,14 @@ export async function handleSetDefaultModel(
     }
     if (!record) {
       sendError(res, `模型 ${modelId} 不存在`, 404);
+      return;
+    }
+    if (record.enabled === false) {
+      sendError(
+        res,
+        `模型 ${record.displayName || record.modelId} 已禁用，无法设为默认模型`,
+        400
+      );
       return;
     }
 

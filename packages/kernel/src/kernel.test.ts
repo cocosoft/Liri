@@ -321,4 +321,41 @@ describe('lazySingleton：延迟与单次实例化', () => {
     }));
     expect(obj.getN()).toBe(7);
   });
+
+  it('经 Proxy 赋值后读回新值，且真实实例同步更新（不触发 Proxy 不变量 TypeError）', () => {
+    class Box {
+      x = 1;
+    }
+    const target = new Box();
+    const obj = lazySingleton(() => target);
+    obj.x = 42;
+    expect(obj.x).toBe(42);
+    expect(target.x).toBe(42);
+  });
+
+  it('读取访问器 getter（含 #private 字段）时 `this` 指向真实实例', () => {
+    class Counter {
+      #n = 7;
+      get n(): number {
+        return this.#n;
+      }
+    }
+    const obj = lazySingleton(() => new Counter());
+    expect(obj.n).toBe(7);
+  });
+
+  it('经 Proxy 的 defineProperty 与 delete 转发到真实实例', () => {
+    const target: Record<string, unknown> = { keep: 1, drop: 2 };
+    const obj = lazySingleton(() => target);
+    Object.defineProperty(obj, 'defined', {
+      value: 9,
+      enumerable: true,
+      configurable: true,
+    });
+    expect(target.defined).toBe(9);
+    expect(obj.defined).toBe(9);
+    expect(delete (obj as Record<string, unknown>).drop).toBe(true);
+    expect('drop' in target).toBe(false);
+    expect('drop' in obj).toBe(false);
+  });
 });

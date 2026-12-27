@@ -1207,14 +1207,6 @@ export class CronScheduler implements SchedulerLifecycle {
         }
       }
 
-      // 重复次数已达上限时标记完成
-      if (
-        job.repeat.times !== null &&
-        job.repeat.completed + 1 >= job.repeat.times
-      ) {
-        await this.completeJob(job.id);
-      }
-
       // 记录运行日志
       if (this.runLog) {
         if (nextRunAtAfter) {

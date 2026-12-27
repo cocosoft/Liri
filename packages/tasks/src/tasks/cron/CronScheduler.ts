@@ -108,9 +108,9 @@ export interface SchedulerCallbacks {
 /** 调度锁管理器 */
 const lockRegistry = new Map<string, SchedulerLock>();
 
-function acquireLock(identity: string, ttlMs: number = 30000): SchedulerLock {
+function acquireLock(identity: string): SchedulerLock {
   const existing = lockRegistry.get(identity);
-  if (existing && Date.now() - existing.acquiredAt < ttlMs) {
+  if (existing) {
     return { acquired: false, identity, acquiredAt: existing.acquiredAt };
   }
   const lock: SchedulerLock = {

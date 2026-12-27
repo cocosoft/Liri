@@ -9,6 +9,7 @@ import { existsSync, readdirSync, readFileSync } from 'fs';
 import { basename, extname, join, resolve } from 'path';
 import type { MarkdownCell, Notebook } from '@openliri/tool-office';
 import {
+  isPathWithin,
   resolveDataSubDir,
   resolveKnowledgeDir,
   resolveOutputDir,
@@ -314,6 +315,7 @@ export function searchNotesInStore(
     });
   }
 
+  const quickNotesDir = join(resolveKnowledgeDir(), 'quick-notes');
   for (const filePath of listMarkdownNoteFiles(markdownNoteDirs())) {
     try {
       const content = readFileSync(filePath, 'utf8');
@@ -327,7 +329,9 @@ export function searchNotesInStore(
           basename(filePath).replace(/\.(md|markdown)$/i, ''),
         content,
         scope: normalizeScopeValue(frontmatter.scope),
-        source: frontmatter.source ?? 'manual',
+        source: isPathWithin(quickNotesDir, filePath)
+          ? 'quick-note'
+          : (frontmatter.source ?? 'manual'),
         tags: parseInlineTags(frontmatter.tags),
       });
     } catch {

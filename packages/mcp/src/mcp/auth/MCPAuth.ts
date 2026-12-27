@@ -330,6 +330,7 @@ export class MCPAuthManager {
       refreshToken: token.refreshToken || '',
       expiresAt: token.expiresAt,
       tokenType: token.tokenType || 'Bearer',
+      scopes: token.scopes,
     });
     this.tokens.set(serverKey, token);
 
@@ -371,13 +372,21 @@ export class MCPAuthManager {
     }
 
     const data = await response.json();
-    const token = parseMcpTokenResponse(data, refreshToken);
+    const parsed = parseMcpTokenResponse(data, refreshToken);
+    const previous = this.tokens.get(serverKey);
+    const token: MCPOAuthToken =
+      (!parsed.scopes || parsed.scopes.length === 0) &&
+      previous?.scopes &&
+      previous.scopes.length > 0
+        ? { ...parsed, scopes: previous.scopes }
+        : parsed;
 
     await this.storage.saveToken(serverKey, {
       accessToken: token.accessToken,
       refreshToken: token.refreshToken || '',
       expiresAt: token.expiresAt,
       tokenType: token.tokenType || 'Bearer',
+      scopes: token.scopes,
     });
     this.tokens.set(serverKey, token);
 

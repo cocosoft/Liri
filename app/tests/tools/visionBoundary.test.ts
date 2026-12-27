@@ -548,7 +548,7 @@ describe('视觉能力域边界（R49）', () => {
     expect(page).toContain('seekRequest={videoSeek}');
     expect(page).toContain('videoUrl={');
     expect(
-      read('app/src/infrastructure/http/handlers/video-handlers.ts')
+      read('app/src/infrastructure/http/handlers/video-action-handlers.ts')
     ).toContain('seekTime');
   });
 
@@ -633,7 +633,7 @@ describe('视觉能力域边界（R49）', () => {
     const deriver = read(
       'packages/service/src/session/storage/EventMessageDeriver.ts'
     );
-    expect(deriver).toContain('"context/image-offload"');
+    expect(deriver).toContain("'context/image-offload'");
     expect(deriver).toContain('imageOffloadData');
     const derive = read('client/src/stores/chat/deriveConversationBlocks.ts');
     expect(derive).toContain('case "context/image-offload"');

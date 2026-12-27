@@ -2,7 +2,7 @@
 
 - Issue: [#1324](https://github.com/cocosoft/Liri/issues/1324) `[bug][notes] 搜索状态下删除/变更笔记后旧搜索结果仍留在列表`
 - 日期：2026-12-27
-- 状态：待实施
+- 状态：已完成
 - 关联文件：
   - `client/src/components/views/NotesPage.tsx`
   - `client/src/tests/notesPageSearchDelete.test.tsx`（新增）
@@ -57,4 +57,11 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`f68f9f5ba docs(notes): add round-eleven fix plans for issues 1323-1325`
+- 修复提交：`9d4ab68eb fix(notes): refresh search hits on list changes and guard restored snapshot history`（`Fixes #1324`，同提交含 #1325）
+- 变更文件：
+  - `client/src/components/views/NotesPage.tsx`：搜索 effect 依赖加入 notes，列表变化清空旧 searchHits 并重新防抖搜索；
+  - `client/src/tests/notesPageSearchDelete.test.tsx`：新增 1 个回归测试（搜索命中后删除笔记，旧命中不再显示）。
+- 测试（先 RED 后 GREEN）：GREEN 1 pass（加强用例确保搜索结果态生效）；client 笔记相关 16 文件 34 pass / 0 fail；全量 app 39 文件 153 pass / 0 fail。
+- 验证：client 目标文件 ESLint 0 error、client typecheck 通过；app typecheck 改动文件无错误。
+- Issue 已关闭。

@@ -442,6 +442,9 @@ async function retryWorkerOnce(params: {
   isolation?: AgentIsolation;
 }): Promise<number> {
   const { worker, task } = params;
+  // issue #1164：tokens 提到 try 外，后续复检 verifier 抛错时 catch 仍能返回
+  // 已实际消耗的重试 worker 用量（executor 自身抛错时保持 0）
+  let tokens = 0;
   try {
     // issue #795：重试同样保留 tasks[].prompt 任务约束（与首轮输入格式一致）
     const taskPrompt = task?.prompt?.trim();
@@ -461,7 +464,7 @@ async function retryWorkerOnce(params: {
       name: task?.name,
       taskKey: task?.id,
     });
-    const tokens =
+    tokens =
       Number.isFinite(res.tokens ?? 0) && (res.tokens ?? 0) > 0
         ? (res.tokens as number)
         : 0;
@@ -487,7 +490,7 @@ async function retryWorkerOnce(params: {
       taskId: worker.id,
       error: String(err),
     });
-    return 0;
+    return tokens;
   }
 }
 

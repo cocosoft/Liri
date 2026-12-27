@@ -376,12 +376,24 @@ export async function appendNoteAudit(entry: NoteAuditEntry): Promise<void> {
   await task;
 }
 
+function stripMarkdownFrontmatter(content: string): string {
+  if (!content.startsWith('---')) return content;
+  const end = content.indexOf('\n---', 3);
+  if (end < 0) return content;
+  const after = content.indexOf('\n', end + 4);
+  return after < 0 ? '' : content.slice(after + 1);
+}
+
+function truncatePreview(text: string, max = 120): string {
+  return Array.from(text).slice(0, max).join('');
+}
+
 export function toSummary(notebook: Notebook): NotebookSummary {
   const content = noteContent(notebook);
   return {
     id: notebook.id,
     title: notebook.name,
-    preview: content.replace(/\s+/g, ' ').trim().slice(0, 120),
+    preview: truncatePreview(content.replace(/\s+/g, ' ').trim()),
     updatedAt: new Date(notebook.updatedAt).toISOString(),
     path: notebook.path,
     cellCount: notebook.cells.length,
@@ -618,11 +630,12 @@ export async function readMarkdownDetail(
   const detail: NotebookDetail = {
     id: markdownId(canonicalPath),
     title,
-    preview: content
-      .replace(/[#>*_`\-[\]()!]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 120),
+    preview: truncatePreview(
+      stripMarkdownFrontmatter(content)
+        .replace(/[#>*_`\-[\]()!]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    ),
     updatedAt: info.mtime.toISOString(),
     path: canonicalPath,
     cellCount: 0,

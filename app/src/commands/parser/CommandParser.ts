@@ -51,6 +51,26 @@ export class CommandParser {
   }
 
   /**
+   * 将命令选项声明注册到 Commander（顶层命令与子命令共用）
+   */
+  private addCommandOptions(cmd: CommanderCommand, options: any[] = []): void {
+    for (const option of options) {
+      const opt = new Option(option.flags, option.description || '');
+      if (option.required) {
+        opt.makeOptionMandatory(true);
+      }
+      const defaultValue =
+        option.defaultValue !== undefined
+          ? option.defaultValue
+          : option.default;
+      if (defaultValue !== undefined) {
+        opt.default(defaultValue);
+      }
+      cmd.addOption(opt);
+    }
+  }
+
+  /**
    * 注册命令到Commander.js
    * @param command 命令对象
    */
@@ -68,18 +88,7 @@ export class CommandParser {
       });
 
     // 添加命令选项
-    if (command.options) {
-      for (const option of command.options) {
-        const opt = new Option(option.flags, option.description || '');
-        if (option.required) {
-          opt.required = true;
-        }
-        if (option.default !== undefined) {
-          opt.default = option.default;
-        }
-        cmd.addOption(opt);
-      }
-    }
+    this.addCommandOptions(cmd, command.options);
 
     // 添加子命令
     if (command.subcommands) {
@@ -112,18 +121,7 @@ export class CommandParser {
       });
 
     // 添加子命令选项
-    if (subcommand.options) {
-      for (const option of subcommand.options) {
-        const opt = new Option(option.flags, option.description || '');
-        if (option.required) {
-          opt.required = true;
-        }
-        if (option.default !== undefined) {
-          opt.default = option.default;
-        }
-        cmd.addOption(opt);
-      }
-    }
+    this.addCommandOptions(cmd, subcommand.options);
 
     // 递归添加子命令
     if (subcommand.subcommands) {

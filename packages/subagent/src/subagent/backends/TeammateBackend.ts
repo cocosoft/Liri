@@ -128,7 +128,12 @@ export abstract class BaseTeammateBackend implements TeammateBackend {
       this.messageHandlers.delete(handle.id);
       this.statusHandlers.delete(handle.id);
     } catch (error) {
+      // issue #896：stop 失败同属失败收口 —— Manager 收到 error 已移除活跃记录，
+      // 后端也必须删除句柄/处理器，避免留下无法寻址的孤儿 handle。
       this.updateStatus(handle, 'error');
+      this.handles.delete(handle.id);
+      this.messageHandlers.delete(handle.id);
+      this.statusHandlers.delete(handle.id);
       throw error;
     }
   }

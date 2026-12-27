@@ -75,4 +75,77 @@ describe('OpenAIRealtimeAdapter', () => {
       expect(events.some((e) => e.type === 'usage.metrics')).toBe(false);
     });
   });
+
+  it('response.done 同时发送 usage.metrics 与 turn.ended', () => {
+    const events: VoiceServerEvent[] = [];
+    const adapter = new OpenAIRealtimeAdapter('test-key');
+    (
+      adapter as unknown as {
+        sendToClient: (e: VoiceServerEvent) => void;
+      }
+    ).sendToClient = (e) => events.push(e);
+    const dispatch = (
+      adapter as unknown as { dispatchOpenAIEvent(raw: string): void }
+    ).dispatchOpenAIEvent;
+
+    dispatch.call(
+      adapter,
+      JSON.stringify({
+        type: 'response.done',
+        response: {
+          id: 'resp_turn',
+          usage: { input_tokens: 10, output_tokens: 5 },
+        },
+      })
+    );
+
+    const usageEvent = events.find((e) => e.type === 'usage.metrics');
+    expect(usageEvent).toBeDefined();
+    if (usageEvent?.type === 'usage.metrics') {
+      expect(usageEvent.inputTokens).toBe(10);
+      expect(usageEvent.outputTokens).toBe(5);
+    }
+    expect(events.filter((e) => e.type === 'turn.ended')).toHaveLength(1);
+  });
+
+  it('disconnect 后 onclose 不触发重连', async () => {
+    const originalWs = globalThis.WebSocket;
+    class FakeWebSocket {
+      static OPEN = 1;
+      readyState = 1;
+      onopen: ((ev: Event) => void) | null = null;
+      onclose: ((ev: CloseEvent) => void) | null = null;
+      onerror: ((ev: Event) => void) | null = null;
+      onmessage: ((ev: MessageEvent) => void) | null = null;
+      constructor(
+        public url: string,
+        _options?: unknown
+      ) {
+        queueMicrotask(() => this.onopen?.({} as Event));
+      }
+      send(): void {}
+      close(code: number, reason: string): void {
+        this.onclose?.({ code, reason } as CloseEvent);
+      }
+    }
+    (globalThis as unknown as { WebSocket: typeof WebSocket }).WebSocket =
+      FakeWebSocket as unknown as typeof WebSocket;
+    try {
+      const adapter = new OpenAIRealtimeAdapter('test-key');
+      await adapter.connect({} as never, () => {});
+      let reconnectCalls = 0;
+      (
+        adapter as unknown as { scheduleReconnect: () => void }
+      ).scheduleReconnect = () => {
+        reconnectCalls++;
+      };
+
+      adapter.disconnect();
+
+      expect(reconnectCalls).toBe(0);
+    } finally {
+      (globalThis as unknown as { WebSocket: typeof WebSocket }).WebSocket =
+        originalWs;
+    }
+  });
 });

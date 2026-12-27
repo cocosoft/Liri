@@ -87,6 +87,8 @@ export class OpenAIRealtimeAdapter implements VoiceProviderAdapter {
   private transcript: Array<{ role: 'user' | 'assistant'; text: string }> = [];
 
   private sessionActive: boolean = false;
+  /** 主动 disconnect 标记：onclose 不得再安排重连/发送连接关闭错误 */
+  private intentionalDisconnect: boolean = false;
 
   private reconnect: ReconnectState = { attempt: 0, timer: null };
 
@@ -106,6 +108,7 @@ export class OpenAIRealtimeAdapter implements VoiceProviderAdapter {
   ): Promise<void> {
     this.sendToClient = sendToClient;
     this.tools = options?.tools ?? [];
+    this.intentionalDisconnect = false;
 
     if (config.voice) {
       this.voice = config.voice;
@@ -143,6 +146,9 @@ export class OpenAIRealtimeAdapter implements VoiceProviderAdapter {
             reconnectAttempt: this.reconnect.attempt,
           });
           this.sessionActive = false;
+          if (this.intentionalDisconnect) {
+            return;
+          }
           if (this.reconnect.attempt < 3) {
             this.scheduleReconnect();
           } else {
@@ -264,6 +270,9 @@ export class OpenAIRealtimeAdapter implements VoiceProviderAdapter {
             outputTokens: usage.output_tokens ?? 0,
           });
         }
+        this.sendToClient?.({
+          type: 'turn.ended',
+        });
         break;
       }
 
@@ -341,12 +350,6 @@ export class OpenAIRealtimeAdapter implements VoiceProviderAdapter {
         }
         break;
       }
-
-      case OA_EVENT.RESPONSE_DONE:
-        this.sendToClient?.({
-          type: 'turn.ended',
-        });
-        break;
 
       case OA_EVENT.CONVERSATION_ITEM_INPUT_AUDIO_TRANSCRIPTION_COMPLETED: {
         // 3.11/P2-1：用户侧转写完成 → 归档 user transcript + 上抛（供会话摘要/历史落库）
@@ -490,6 +493,7 @@ export class OpenAIRealtimeAdapter implements VoiceProviderAdapter {
 
   disconnect(): void {
     this.logger.info('OpenAI Realtime 断开连接');
+    this.intentionalDisconnect = true;
     this.sessionActive = false;
 
     if (this.reconnect.timer) {
@@ -498,8 +502,9 @@ export class OpenAIRealtimeAdapter implements VoiceProviderAdapter {
     }
 
     if (this.ws) {
-      this.ws.close(1000, '用户主动断开');
+      const ws = this.ws;
       this.ws = null;
+      ws.close(1000, '用户主动断开');
     }
 
     this.pendingToolCallArgs.clear();

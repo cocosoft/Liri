@@ -252,7 +252,8 @@ export class KnowledgeBaseWriter {
    * 获取文档的快照目录路径
    */
   getSnapshotDir(title: string): string {
-    const fileName = this.sanitizeFileName(title);
+    const safeTitle = typeof title === 'string' ? title : '';
+    const fileName = this.sanitizeFileName(safeTitle);
     return join(this.baseDir, '.knowledge-snapshots', fileName);
   }
 

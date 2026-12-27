@@ -100,6 +100,36 @@ export function getCurrencyFromTimezone(timezone: string): string {
  * 文件大小格式化工具。
  * 将字节数转换为人类可读的大小表示。
  */
+/**
+ * 生成 `YYYY-MM-DD` 日期 key（按指定 IANA 时区；缺省/非法回退本地日期）。
+ */
+export function formatDateKeyInTimeZone(
+  date: Date = new Date(),
+  timeZone?: string,
+): string {
+  const tz = timeZone?.trim();
+  if (tz) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: tz,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).formatToParts(date);
+      const year = parts.find((part) => part.type === "year")?.value;
+      const month = parts.find((part) => part.type === "month")?.value;
+      const day = parts.find((part) => part.type === "day")?.value;
+      if (year && month && day) return `${year}-${month}-${day}`;
+    } catch {
+      // @ignore-catch: 非法时区回退本地日期
+    }
+  }
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;

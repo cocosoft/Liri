@@ -232,6 +232,8 @@ export type {
 // 导出便捷函数
 import { configManager } from './ConfigManager.js';
 import type { GlobalConfig } from './types.js';
+import { DEFAULT_TIMEZONE } from '../constants/common';
+import { formatDateKey } from '../utils/common';
 
 /**
  * 启用配置系统
@@ -273,6 +275,26 @@ export function setConfigValue<T = any>(key: string, value: T): void {
  */
 export function resetConfigToDefaults(): void {
   configManager.resetConfig();
+}
+
+/** 解析应用级时区配置（config.timezone，缺省/非法回退 DEFAULT_TIMEZONE） */
+export function resolveConfiguredTimeZone(): string {
+  const configured = configManager.getConfigValue('timezone');
+  if (typeof configured === 'string' && configured.trim()) {
+    const tz = configured.trim();
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: tz });
+      return tz;
+    } catch {
+      // @ignore-catch: 配置时区非法时回退默认时区
+    }
+  }
+  return DEFAULT_TIMEZONE;
+}
+
+/** 当前应用时区下的日期 key（`YYYY-MM-DD`） */
+export function formatApplicationDateKey(date: Date = new Date()): string {
+  return formatDateKey(date, resolveConfiguredTimeZone());
 }
 
 // ==================== 企业版模块（从 enterprise/ 迁移） ====================

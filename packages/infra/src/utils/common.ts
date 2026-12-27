@@ -79,6 +79,39 @@ export function formatDate(date: Date): string {
 }
 
 /**
+ * 生成 `YYYY-MM-DD` 日期 key。
+ * 指定 timeZone 时按该 IANA 时区计算；缺省/非法时区回退运行环境本地日期。
+ */
+export function formatDateKey(
+  date: Date = new Date(),
+  timeZone?: string
+): string {
+  const tz = timeZone?.trim();
+  if (tz) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(date);
+      const year = parts.find((part) => part.type === 'year')?.value;
+      const month = parts.find((part) => part.type === 'month')?.value;
+      const day = parts.find((part) => part.type === 'day')?.value;
+      if (year && month && day) return `${year}-${month}-${day}`;
+    } catch {
+      // @ignore-catch: 非法时区回退本地日期
+    }
+  }
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+
+
+/**
  * 统一 ID 熵源（C1，2026-10-09）
  *
  * 定义见 `core/ids.ts`（本文件顶部再导出，供既有消费者零改动使用）。

@@ -29,6 +29,8 @@ import { ENABLE_TRACE_REDESIGN } from "@/constants/ui";
 import { useLogQuery } from "../../hooks/useLogQuery";
 import { useToastStore } from "../../stores/toastStore";
 import { useSessionStore } from "../../stores/sessionStore";
+import { formatDateKeyInTimeZone } from "../../utils/format";
+import { DEFAULT_TIMEZONE } from "../../constants/locale";
 
 const logger = createLogger("components:logViewer");
 
@@ -50,6 +52,20 @@ function LogViewerPage() {
   const navigate = useNavigate();
   const addToast = useToastStore((s) => s.addToast);
   const [searchParams, setSearchParams] = useSearchParams();
+  const setUrlParam = useCallback(
+    (key: string, value: string | null) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value) next.set(key, value);
+          else next.delete(key);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
   // T2-3：Tab/筛选/搜索/Trace 以 URL query 为单一事实源，支持前进后退与深链
   const tabParam = searchParams.get("tab");
@@ -191,6 +207,18 @@ function LogViewerPage() {
     [setSearchParams],
   );
 
+  // 其余 Tab 筛选同样以 URL query 为单一事实源（刷新/前进后退/分享恢复）
+  const frontendLevelFilter = searchParams.get("frontendLevel") || "all";
+  const frontendModuleFilter = searchParams.get("frontendModule") || "";
+  const frontendSearchQuery = searchParams.get("frontendQuery") || "";
+  const sessionsSearchQuery = searchParams.get("sessionSearch") || "";
+  const configuredTimeZone =
+    typeof config.timezone === "string" ? config.timezone.trim() : "";
+  const appTimeZone = configuredTimeZone || DEFAULT_TIMEZONE;
+  const defaultRunLogDate = formatDateKeyInTimeZone(new Date(), appTimeZone);
+  const runLogDate = searchParams.get("runDate") || defaultRunLogDate;
+  const runLogSessionId = searchParams.get("runSession") || "";
+
   // 系统日志统一查询模型（请求序号/Abort/防抖/游标分页/三态）
   const [checkpointLogEnabled, setCheckpointLogEnabled] = useState(false);
   const [checkpointLogLoading, setCheckpointLogLoading] = useState(false);
@@ -203,8 +231,8 @@ function LogViewerPage() {
   const [isLoadingMoreSessions, setIsLoadingMoreSessions] = useState(false);
   const [loadingSessionId, setLoadingSessionId] = useState<string | null>(null);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
-  const [sessionsSearchInput, setSessionsSearchInput] = useState("");
-  const [sessionsSearchQuery, setSessionsSearchQuery] = useState("");
+  const [sessionsSearchInput, setSessionsSearchInput] =
+    useState(sessionsSearchQuery);
   const [selectedSession, setSelectedSession] = useState<SessionDetail | null>(
     null,
   );
@@ -213,10 +241,6 @@ function LogViewerPage() {
   const sessionDetailSeqRef = useRef(0);
 
   // 运行日志（run-logs）Tab（T2-5）
-  const [runLogDate, setRunLogDate] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
-  const [runLogSessionId, setRunLogSessionId] = useState("");
   const [runLogs, setRunLogs] = useState<Array<Record<string, unknown>>>([]);
   const [runLogsTotal, setRunLogsTotal] = useState(0);
   const [runLogsOffset, setRunLogsOffset] = useState(0);
@@ -228,9 +252,8 @@ function LogViewerPage() {
   // 前端日志相关状态
   const [frontendLogs, setFrontendLogs] = useState<FrontendLogEntry[]>([]);
   const [frontendLogsTotal, setFrontendLogsTotal] = useState(0);
-  const [frontendLevelFilter, setFrontendLevelFilter] = useState<string>("all");
-  const [frontendModuleFilter, setFrontendModuleFilter] = useState<string>("");
-  const [frontendSearchQuery, setFrontendSearchQuery] = useState("");
+  const [frontendSearchInput, setFrontendSearchInput] =
+    useState(frontendSearchQuery);
   const [frontendOffset, setFrontendOffset] = useState(0);
   // 最新值 ref：让 fetch 回调依赖稳定，避免 effect 与分页状态互相触发
   const frontendOffsetRef = useRef(0);
@@ -239,6 +262,13 @@ function LogViewerPage() {
   sessionsLengthRef.current = sessions.length;
   const isLoadingMoreSessionsRef = useRef(false);
   isLoadingMoreSessionsRef.current = isLoadingMoreSessions;
+
+  useEffect(() => {
+    setSessionsSearchInput(sessionsSearchQuery);
+  }, [sessionsSearchQuery]);
+  useEffect(() => {
+    setFrontendSearchInput(frontendSearchQuery);
+  }, [frontendSearchQuery]);
 
   const logQuery = useLogQuery<
     LogEntry,
@@ -604,7 +634,7 @@ function LogViewerPage() {
   }, [activeTab, fetchFrontendLogs, frontendLogSnapshot]);
 
   const handleFrontendSearch = () => {
-    fetchFrontendLogs(true);
+    setUrlParam("frontendQuery", frontendSearchInput.trim() || null);
   };
 
   const handleLoadMoreFrontendLogs = () => {
@@ -1083,8 +1113,11 @@ function LogViewerPage() {
               <div className="flex flex-wrap items-center gap-4">
                 <div className="flex-1 min-w-[200px]">
                   <SearchInput
-                    value={frontendSearchQuery}
-                    onChange={setFrontendSearchQuery}
+                    value={frontendSearchInput}
+                    onChange={(value) => {
+                      setFrontendSearchInput(value);
+                      if (!value) setUrlParam("frontendQuery", null);
+                    }}
                     onSearch={handleFrontendSearch}
                     placeholder={t("logs.frontendSearchPlaceholder")}
                     isDark={isDark}
@@ -1092,7 +1125,12 @@ function LogViewerPage() {
                 </div>
                 <select
                   value={frontendLevelFilter}
-                  onChange={(e) => setFrontendLevelFilter(e.target.value)}
+                  onChange={(e) =>
+                    setUrlParam(
+                      "frontendLevel",
+                      e.target.value === "all" ? null : e.target.value,
+                    )
+                  }
                   className={`px-3 py-2 text-sm rounded-lg border ${
                     isDark
                       ? "bg-gray-700 border-gray-600 text-gray-300"
@@ -1108,7 +1146,9 @@ function LogViewerPage() {
                 <input
                   type="text"
                   value={frontendModuleFilter}
-                  onChange={(e) => setFrontendModuleFilter(e.target.value)}
+                  onChange={(e) =>
+                    setUrlParam("frontendModule", e.target.value || null)
+                  }
                   placeholder={t("logs.modulePlaceholder")}
                   className={`px-3 py-2 text-sm rounded-lg border flex-1 min-w-[150px] ${
                     isDark
@@ -1274,10 +1314,13 @@ function LogViewerPage() {
                   value={sessionsSearchInput}
                   onChange={(value) => {
                     setSessionsSearchInput(value);
-                    if (!value) setSessionsSearchQuery("");
+                    if (!value) setUrlParam("sessionSearch", null);
                   }}
                   onSearch={() =>
-                    setSessionsSearchQuery(sessionsSearchInput.trim())
+                    setUrlParam(
+                      "sessionSearch",
+                      sessionsSearchInput.trim() || null,
+                    )
                   }
                   placeholder={t("logs.sessionSearchPlaceholder")}
                   isDark={isDark}
@@ -1410,14 +1453,18 @@ function LogViewerPage() {
                   <input
                     type="date"
                     value={runLogDate}
-                    onChange={(e) => setRunLogDate(e.target.value)}
+                    onChange={(e) =>
+                      setUrlParam("runDate", e.target.value || null)
+                    }
                     className={`ml-2 px-2 py-1.5 text-xs rounded-lg border ${isDark ? "bg-gray-700 border-gray-600 text-gray-200" : "bg-white border-gray-300 text-gray-700"}`}
                   />
                 </label>
                 <input
                   type="text"
                   value={runLogSessionId}
-                  onChange={(e) => setRunLogSessionId(e.target.value)}
+                  onChange={(e) =>
+                    setUrlParam("runSession", e.target.value || null)
+                  }
                   placeholder={t("logs.runLogsSessionPlaceholder")}
                   className={`flex-1 min-w-[180px] px-3 py-1.5 text-xs rounded-lg border ${isDark ? "bg-gray-700 border-gray-600 text-gray-200 placeholder-gray-500" : "bg-white border-gray-300 text-gray-700 placeholder-gray-400"}`}
                 />

@@ -901,11 +901,11 @@ export class MemoryManagerImpl
       );
     }
 
-    // 2026-12-03：顶层与 metadata updatedAt 必须同源刷新（避免双层时间漂移）
     const now = new Date();
     const updatedMemory: Memory = {
       ...existingMemory,
       ...updates,
+      id: existingMemory.id,
       metadata: {
         ...existingMemory.metadata,
         ...(updates.metadata || {}),

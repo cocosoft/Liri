@@ -343,27 +343,35 @@ function hasCaptureSignal(
   return LABELLED_LINE_PATTERN.test(`${userContent}\n${assistantContent}`);
 }
 
+function sliceCodePoints(text: string, max: number): string {
+  return Array.from(text).slice(0, max).join('');
+}
+
 function deriveTitle(userContent: string): string {
   const firstLine =
     userContent
       .split(/\r?\n/)
       .map((line) => line.trim())
       .find((line) => line.length > 0) ?? '';
-  const cleaned = firstLine
-    .replace(CAPTURE_PREFIX_PATTERN, '')
-    .replace(/^#+\s*/, '')
-    .replace(/[*_`>]/g, '')
-    .trim()
-    .slice(0, 60);
+  const cleaned = sliceCodePoints(
+    firstLine
+      .replace(CAPTURE_PREFIX_PATTERN, '')
+      .replace(/^#+\s*/, '')
+      .replace(/[*_`>]/g, '')
+      .trim(),
+    60
+  );
   return cleaned || '自动笔记';
 }
 
 function slugifyTitle(title: string): string {
-  const slug = title
-    .replace(/[\\/:*?"<>|]+/g, '-')
-    .replace(/\s+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 48);
+  const slug = sliceCodePoints(
+    title
+      .replace(/[\\/:*?"<>|]+/g, '-')
+      .replace(/\s+/g, '-')
+      .replace(/^-+|-+$/g, ''),
+    48
+  );
   return slug || 'note';
 }
 
@@ -489,8 +497,11 @@ export async function captureTurnNote(
       return { captured: false, reason: 'no-signal' };
     }
     const rawTitle = first.title?.trim() || deriveTitle(input.userContent);
-    title = redactSecrets(rawTitle.slice(0, 80)) || '自动笔记';
-    body = redactSecrets(first.content.trim()).slice(0, MAX_CAPTURE_CHARS);
+    title = redactSecrets(sliceCodePoints(rawTitle, 80)) || '自动笔记';
+    body = sliceCodePoints(
+      redactSecrets(first.content.trim()),
+      MAX_CAPTURE_CHARS
+    );
   } else {
     if (!hasCaptureSignal(input.userContent, input.assistantContent)) {
       return { captured: false, reason: 'no-signal' };
@@ -499,7 +510,7 @@ export async function captureTurnNote(
     const rawBody = [input.userContent.trim(), input.assistantContent.trim()]
       .filter((part) => part.length > 0)
       .join('\n\n---\n\n');
-    body = redactSecrets(rawBody).slice(0, MAX_CAPTURE_CHARS);
+    body = sliceCodePoints(redactSecrets(rawBody), MAX_CAPTURE_CHARS);
   }
 
   const notesDir = deps.notesDir ?? resolveDataSubDir('notebooks');

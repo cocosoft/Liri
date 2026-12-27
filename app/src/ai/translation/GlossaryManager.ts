@@ -208,7 +208,9 @@ export class GlossaryManager {
     ];
 
     for (const [sourceTerm, targetTerm] of langGlossary) {
-      lines.push(`  "${sourceTerm}" → "${targetTerm}"`);
+      lines.push(
+        `  ${JSON.stringify(sourceTerm)} → ${JSON.stringify(targetTerm)}`
+      );
     }
 
     return lines.join('\n');

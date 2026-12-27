@@ -307,6 +307,9 @@ export class PiperTTSProvider implements TTSProvider {
    * 合成语音
    */
   async speak(options: TTSSpeakOptions): Promise<TTSSpeakResult> {
+    if (!options.text || !options.text.trim()) {
+      return { success: false, error: '合成文本不能为空' };
+    }
     if (options.signal?.aborted) {
       return { success: false, error: 'Piper TTS 合成已取消' };
     }
@@ -466,6 +469,9 @@ export class PiperTTSProvider implements TTSProvider {
   async save(
     options: TTSSpeakOptions & { filename: string }
   ): Promise<TTSSpeakResult> {
+    if (!options.text || !options.text.trim()) {
+      return { success: false, error: '合成文本不能为空' };
+    }
     if (options.signal?.aborted) {
       return { success: false, error: 'Piper TTS 合成已取消' };
     }

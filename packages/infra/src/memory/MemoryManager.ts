@@ -1399,11 +1399,10 @@ export class MemoryManagerImpl
         await this.saveRelationGraph();
       }
 
-      // P0-1（2026-11-25）：启动期 / 每 6 小时的清理顺带刷新顶层索引 ——
-      // 保证注入层在"首次空闲维护"之前就有可读索引（空态仍零注入）。
-      // 复用同一份 `allMemories` 快照（不重复扫盘）。
+      // 清理顺带刷新顶层索引（复用 allMemories 快照）
       const goneIds = new Set(expired);
       for (const id of archivedIds) goneIds.add(id);
+      if (this.recentSummaryCache && goneIds.size > 0) { let cache = this.recentSummaryCache; for (const id of goneIds) cache = applyRecentSummaryCacheMutation(cache, { kind: "remove", id })!; this.recentSummaryCache = cache; }
       try {
         await this.store.updateMemoryIndex(
           allMemories.filter(

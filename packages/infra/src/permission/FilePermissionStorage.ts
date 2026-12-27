@@ -5,6 +5,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { randomBytes } from 'node:crypto';
 import { resolvePermissionsDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import type {
@@ -50,9 +51,9 @@ export class FilePermissionStorage implements PermissionStorage {
       fs.mkdirSync(this.storagePath, { recursive: true });
     }
 
-    // 初始化默认文件
+    // 初始化默认文件（原子写，不覆盖已有用户数据）
     if (!fs.existsSync(this.rulesPath)) {
-      fs.writeFileSync(this.rulesPath, JSON.stringify([], null, 2));
+      this.writeFile(this.rulesPath, []);
     }
 
     if (!fs.existsSync(this.rolesPath)) {
@@ -82,7 +83,7 @@ export class FilePermissionStorage implements PermissionStorage {
           updatedAt: Date.now(),
         },
       ];
-      fs.writeFileSync(this.rolesPath, JSON.stringify(defaultRoles, null, 2));
+      this.writeFile(this.rolesPath, defaultRoles);
     }
 
     if (!fs.existsSync(this.usersPath)) {
@@ -104,11 +105,11 @@ export class FilePermissionStorage implements PermissionStorage {
           updatedAt: Date.now(),
         },
       ];
-      fs.writeFileSync(this.usersPath, JSON.stringify(defaultUsers, null, 2));
+      this.writeFile(this.usersPath, defaultUsers);
     }
 
     if (!fs.existsSync(this.resourcesPath)) {
-      fs.writeFileSync(this.resourcesPath, JSON.stringify([], null, 2));
+      this.writeFile(this.resourcesPath, []);
     }
 
     logger.info('权限存储初始化完成', { storagePath: this.storagePath });
@@ -129,31 +130,45 @@ export class FilePermissionStorage implements PermissionStorage {
     if (!fs.existsSync(filePath)) {
       return [] as unknown as T;
     }
-    const mtimeMs = fs.statSync(filePath).mtimeMs;
+    const stat = fs.statSync(filePath);
+    const mtimeMs = stat.mtimeMs;
+    const size = stat.size;
     const cached = this._readCache.get(filePath);
-    if (cached && cached.mtimeMs === mtimeMs) {
+    if (cached && cached.mtimeMs === mtimeMs && cached.size === size) {
       return cached.data as T;
     }
     const data = JSON.parse(fs.readFileSync(filePath, 'utf8')) as T;
-    this._readCache.set(filePath, { mtimeMs, data });
+    this._readCache.set(filePath, { mtimeMs, size, data });
     return data;
   }
 
   /**
-   * 写入文件
+   * 原子写入文件：唯一临时文件 + rename；失败清理临时文件并抛出，原文件保持不变
    * @param filePath 文件路径
    * @param data 数据
    */
   private writeFile(filePath: string, data: any): void {
-    fs.writeFileSync(filePath, JSON.stringify(data, null, 2));
-    // 主动失效：同进程写入后 mtime 精度可能不足以区分，直接删缓存比依赖 stat 更稳
+    const serialized = JSON.stringify(data, null, 2);
+    const tmpPath = `${filePath}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+    try {
+      fs.writeFileSync(tmpPath, serialized);
+      fs.renameSync(tmpPath, filePath);
+    } catch (error) {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {
+        // @ignore-catch — 清理失败不覆盖原始错误
+      }
+      throw error;
+    }
+    // 主动失效：同进程写入后 mtime/size 可能不足以区分，直接删缓存更稳
     this._readCache.delete(filePath);
   }
 
-  /** 文件读取缓存（键：绝对路径；值：mtime + 解析结果） */
+  /** 文件读取缓存（键：绝对路径；值：mtime + size + 解析结果） */
   private readonly _readCache = new Map<
     string,
-    { mtimeMs: number; data: unknown }
+    { mtimeMs: number; size: number; data: unknown }
   >();
 
   /**

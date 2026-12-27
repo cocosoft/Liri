@@ -76,19 +76,27 @@ export class MCPAuthManager {
   }
 
   async initiateAuth(
-    config: MCPOAuthConfig
+    config: MCPOAuthConfig,
+    serverKey?: string
   ): Promise<{ authUrl: string; state: string }> {
     const state = randomBytes(16).toString('hex');
     const codeVerifier = randomBytes(32).toString('base64url');
     const codeChallenge = createHash('sha256')
       .update(codeVerifier)
       .digest('base64url');
+    const now = Date.now();
+    for (const [existingState, existing] of this.states) {
+      if (now - existing.timestamp > 300000) {
+        this.states.delete(existingState);
+      }
+    }
 
     const oauthState: MCPOAuthState = {
       state,
       codeVerifier,
       codeChallenge,
-      timestamp: Date.now(),
+      timestamp: now,
+      ...(serverKey ? { serverKey } : {}),
     };
 
     this.states.set(state, oauthState);
@@ -131,6 +139,16 @@ export class MCPAuthManager {
       this.states.delete(state);
       throw new AppError(
         'OAuth state expired',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        '1000'
+      );
+    }
+
+    if (oauthState.serverKey && oauthState.serverKey !== serverKey) {
+      this.states.delete(state);
+      throw new AppError(
+        'OAuth state does not match server',
         ErrorCategory.EXECUTION,
         ErrorSeverity.HIGH,
         '1000'

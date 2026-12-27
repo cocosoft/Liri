@@ -41,7 +41,8 @@ export interface McpServerManagerLike {
 export interface McpAuthManagerLike {
   hasToken(serverKey: string): boolean;
   initiateAuth(
-    config: MCPOAuthConfig
+    config: MCPOAuthConfig,
+    serverKey?: string
   ): Promise<{ authUrl: string; state: string }>;
   getAccessToken(serverKey: string, config: MCPOAuthConfig): Promise<string>;
   revokeToken(serverKey: string, config: MCPOAuthConfig): Promise<void>;
@@ -271,7 +272,8 @@ export class McpAuthTool extends BaseTool {
       };
 
     const { authUrl, state } = await this.getAuth().initiateAuth(
-      resolved.oauth
+      resolved.oauth,
+      params.serverName
     );
     logger.info('mcp_auth:login', { serverName: params.serverName });
     return {

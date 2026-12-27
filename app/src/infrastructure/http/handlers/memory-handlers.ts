@@ -395,9 +395,11 @@ export async function handleGetStats(
     const obsManager = mm as unknown as {
       getMemoryObservability?: () => unknown;
       getMemoryObservabilityAlerts?: () => unknown;
+      getMemoryRelationGraphStats?: () => unknown;
     };
     const observability = obsManager.getMemoryObservability?.();
     const alerts = obsManager.getMemoryObservabilityAlerts?.();
+    const relationGraph = obsManager.getMemoryRelationGraphStats?.();
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
@@ -419,6 +421,7 @@ export async function handleGetStats(
           },
           ...(observability ? { observability } : {}),
           ...(alerts !== undefined ? { alerts } : {}),
+          ...(relationGraph !== undefined ? { relationGraph } : {}),
         },
       })
     );

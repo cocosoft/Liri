@@ -371,7 +371,8 @@ export function formatMemoryStatsText(
     totalSize: number;
   },
   observability?: unknown,
-  alerts?: unknown
+  alerts?: unknown,
+  relationGraph?: unknown
 ): string {
   return JSON.stringify(
     {
@@ -380,6 +381,7 @@ export function formatMemoryStatsText(
         ...stats,
         ...(observability !== undefined ? { observability } : {}),
         ...(alerts !== undefined ? { alerts } : {}),
+        ...(relationGraph !== undefined ? { relationGraph } : {}),
       },
     },
     null,
@@ -800,14 +802,21 @@ export async function startMemoryMCPServer(): Promise<void> {
             const obsManager = memoryManager as unknown as {
               getMemoryObservability?: () => unknown;
               getMemoryObservabilityAlerts?: () => unknown;
+              getMemoryRelationGraphStats?: () => unknown;
             };
             const observability = obsManager.getMemoryObservability?.();
             const alerts = obsManager.getMemoryObservabilityAlerts?.();
+            const relationGraph = obsManager.getMemoryRelationGraphStats?.();
             return {
               content: [
                 {
                   type: 'text',
-                  text: formatMemoryStatsText(stats, observability, alerts),
+                  text: formatMemoryStatsText(
+                    stats,
+                    observability,
+                    alerts,
+                    relationGraph
+                  ),
                 },
               ],
             };

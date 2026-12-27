@@ -3739,17 +3739,16 @@ class ArchitectureLinter {
       if (excludePatterns.some((p) => p.test(relPath))) continue;
       if (this.isTinyFileExempt(relPath)) continue;
       const content = readFileSync(file, 'utf-8');
-      const codeLines = content
+      // 2026-12-27 R07-001 误报修复：先剥离块注释/行注释，再判断是否纯 re-export。
+      // 兼容 shim 常写成 `*/ export * from '...'`（注释结束符与导出同行），旧逻辑按行
+      // 以 `*` 开头过滤会让 codeLines 为空，从而漏掉“纯 re-export 豁免”。
+      const codeWithoutComments = content
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+      const codeLines = codeWithoutComments
         .split('\n')
         .map((l) => l.trim())
-        .filter(
-          (l) =>
-            l &&
-            !l.startsWith('//') &&
-            !l.startsWith('/*') &&
-            !l.startsWith('*') &&
-            !l.startsWith('//#')
-        );
+        .filter((l) => l.length > 0 && !l.startsWith('//#'));
       if (codeLines.length > 0 && codeLines.every((l) => reExportRe.test(l)))
         continue;
       const lines = content.split('\n').length;

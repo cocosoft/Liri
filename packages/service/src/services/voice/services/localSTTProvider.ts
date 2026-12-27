@@ -219,6 +219,8 @@ export class LocalSTTProvider implements STTProvider {
 
   /** 当前重启次数 */
   private _restartCount = 0;
+  /** 自动重启定时器（start/shutdown 时取消，避免重复 spawn） */
+  private _restartTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** 上次使用的模型配置快照（检测变更用） */
   private _lastModelConfig: {
@@ -488,8 +490,13 @@ export class LocalSTTProvider implements STTProvider {
    * 启动长驻 Python 工作进程
    */
   private async startWorker(): Promise<void> {
+    if (this._restartTimer) {
+      clearTimeout(this._restartTimer);
+      this._restartTimer = null;
+    }
     this._workerReady = false;
     this._workerStartError = null;
+    this._stdoutBuffer = '';
 
     // 写入工作进程脚本（仅首次写入，后续复用）
     this.ensureWorkerScript();
@@ -546,6 +553,12 @@ export class LocalSTTProvider implements STTProvider {
     // 处理进程退出
     proc.on('exit', (code, signal) => {
       logger.info('Whisper 工作进程已退出', { code, signal });
+      // 已被替换/主动关闭的旧进程不得影响当前 worker 或再次触发重启
+      if (this._workerProcess !== proc) return;
+
+      this._workerProcess = null;
+      this._workerReady = false;
+      this._stdoutBuffer = '';
 
       // 拒绝所有未完成的请求
       this.rejectAllPending(
@@ -558,8 +571,10 @@ export class LocalSTTProvider implements STTProvider {
         this._restartCount < LOCAL_STT_MAX_RESTART_ATTEMPTS
       ) {
         this._restartCount++;
-        setTimeout(() => {
-          if (!this._disposing) {
+        if (this._restartTimer) clearTimeout(this._restartTimer);
+        this._restartTimer = setTimeout(() => {
+          this._restartTimer = null;
+          if (!this._disposing && !this._workerProcess) {
             this.startWorker().catch((err) => {
               void handleError(err, {
                 module: 'services:voice:localSTT',
@@ -576,11 +591,11 @@ export class LocalSTTProvider implements STTProvider {
         module: 'services:voice:localSTT',
         action: '工作进程错误',
       });
+      if (this._workerProcess !== proc) return;
       this._workerStartError = err;
       this._workerReady = false;
-      if (this._workerProcess === proc) {
-        this._workerProcess = null;
-      }
+      this._workerProcess = null;
+      this._stdoutBuffer = '';
       this.rejectAllPending(
         new Error(`工作进程启动/运行失败: ${err.message}`)
       );
@@ -607,10 +622,15 @@ export class LocalSTTProvider implements STTProvider {
    * 发送 shutdown 命令，等待优雅退出，超时则强制 SIGKILL
    */
   private shutdownWorker(): void {
+    if (this._restartTimer) {
+      clearTimeout(this._restartTimer);
+      this._restartTimer = null;
+    }
     const proc = this._workerProcess;
     if (!proc || proc.exitCode !== null) {
       this._workerProcess = null;
       this._workerReady = false;
+      this._stdoutBuffer = '';
       return;
     }
 
@@ -635,6 +655,8 @@ export class LocalSTTProvider implements STTProvider {
 
     this._workerProcess = null;
     this._workerReady = false;
+    this._stdoutBuffer = '';
+    this.rejectAllPending(new Error('工作进程已关闭'));
   }
 
   /**

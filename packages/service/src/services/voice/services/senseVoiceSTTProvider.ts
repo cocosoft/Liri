@@ -22,7 +22,8 @@
  * ```
  */
 
-import { spawn, ChildProcess, execFile } from 'child_process';
+import { ChildProcess, execFile } from 'child_process';
+import { getSpawnImpl } from '@openliri/infra/utils/spawnPort';
 import { promisify } from 'util';
 import { tmpdir } from 'os';
 import { join, isAbsolute, dirname } from 'path';
@@ -165,6 +166,8 @@ export class SenseVoiceSTTProvider implements STTProvider {
 
   /** 当前重启次数 */
   private _restartCount = 0;
+  /** 自动重启定时器（start/shutdown 时取消，避免重复 spawn） */
+  private _restartTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** 上次使用的模型配置快照（检测变更用） */
   private _lastModelConfig: {
@@ -378,6 +381,10 @@ export class SenseVoiceSTTProvider implements STTProvider {
    * 启动长驻 Python 工作进程
    */
   private async startWorker(): Promise<void> {
+    if (this._restartTimer) {
+      clearTimeout(this._restartTimer);
+      this._restartTimer = null;
+    }
     this._workerReady = false;
     this._stdoutBuffer = '';
 
@@ -390,15 +397,19 @@ export class SenseVoiceSTTProvider implements STTProvider {
       download_root: resolveModelsDir(),
     });
 
-    const proc = spawn(this.config.pythonCmd!, [this._workerScriptPath!], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: {
-        ...(process.env as Record<string, string>),
-        ...(this.config.hfEndpoint
-          ? { HF_ENDPOINT: this.config.hfEndpoint }
-          : {}),
-      },
-    });
+    const proc = getSpawnImpl()(
+      this.config.pythonCmd!,
+      [this._workerScriptPath!],
+      {
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: {
+          ...(process.env as Record<string, string>),
+          ...(this.config.hfEndpoint
+            ? { HF_ENDPOINT: this.config.hfEndpoint }
+            : {}),
+        },
+      }
+    ) as unknown as ChildProcess;
 
     this._workerProcess = proc;
     this._lastModelConfig = {
@@ -422,6 +433,12 @@ export class SenseVoiceSTTProvider implements STTProvider {
     // 处理进程退出
     proc.on('exit', (code, signal) => {
       logger.info('SenseVoice 工作进程已退出', { code, signal });
+      // 已被替换/主动关闭的旧进程不得影响当前 worker 或再次触发重启
+      if (this._workerProcess !== proc) return;
+
+      this._workerProcess = null;
+      this._workerReady = false;
+      this._stdoutBuffer = '';
 
       this.rejectAllPending(
         new Error(
@@ -435,8 +452,10 @@ export class SenseVoiceSTTProvider implements STTProvider {
         this._restartCount < SENSEVOICE_MAX_RESTART_ATTEMPTS
       ) {
         this._restartCount++;
-        setTimeout(() => {
-          if (!this._disposing) {
+        if (this._restartTimer) clearTimeout(this._restartTimer);
+        this._restartTimer = setTimeout(() => {
+          this._restartTimer = null;
+          if (!this._disposing && !this._workerProcess) {
             this.startWorker().catch((err) => {
               void handleError(err, {
                 module: 'services:voice:sense',
@@ -475,10 +494,15 @@ export class SenseVoiceSTTProvider implements STTProvider {
    * 关闭工作进程
    */
   private shutdownWorker(): void {
+    if (this._restartTimer) {
+      clearTimeout(this._restartTimer);
+      this._restartTimer = null;
+    }
     const proc = this._workerProcess;
     if (!proc || proc.exitCode !== null) {
       this._workerProcess = null;
       this._workerReady = false;
+      this._stdoutBuffer = '';
       return;
     }
 
@@ -502,6 +526,8 @@ export class SenseVoiceSTTProvider implements STTProvider {
 
     this._workerProcess = null;
     this._workerReady = false;
+    this._stdoutBuffer = '';
+    this.rejectAllPending(new Error('SenseVoice 工作进程已关闭'));
   }
 
   /**

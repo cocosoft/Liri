@@ -1,11 +1,11 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-27T16:15:22.180Z",
-  "reason": "P2 切片12 (#1492)：拆分 ModelRuntimeAPI / lessonImport / config-handlers 尾部，oversized未登记 70→67",
+  "generatedAt": "2026-12-27T16:38:31.889Z",
+  "reason": "P2 切片13 (#1509)：拆分 permission-handlers / messagePersistence / notebook-store，oversized未登记 67→64",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 67,
+    "oversizedUnregistered": 64,
     "fragments": 624,
     "zombies": 74,
     "barrelOverflow": 0,

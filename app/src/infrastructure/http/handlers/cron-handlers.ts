@@ -25,7 +25,11 @@ import { sendError, readRequestBody } from './handler-utils';
 
 // C1（2026-09-30 D-101，`tasks` 域 P2）：改经服务层端口
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
-import type { CronJobRecord } from '@openliri/service/runtime/api/taskOpsPorts';
+import type {
+  CronJobRecord,
+  CronJobStorePort,
+  CronRunLogPort,
+} from '@openliri/service/runtime/api/taskOpsPorts';
 import {
   CRON_JOB_STATE,
   DEFAULT_CRON_DELIVERY_LIMITS,
@@ -40,6 +44,34 @@ import {
   canAccessCronJob,
   currentCronOwnerKey,
 } from '@openliri/infra/utils/cronOwnership';
+
+/** 统一 CronJobStore 生命周期：init 后 try/finally close（异常路径也释放连接） */
+async function withCronJobStore<T>(
+  create: () => Promise<CronJobStorePort>,
+  fn: (store: CronJobStorePort) => Promise<T>
+): Promise<T> {
+  const store = await create();
+  await store.init();
+  try {
+    return await fn(store);
+  } finally {
+    await store.close();
+  }
+}
+
+/** 统一 CronRunLog 生命周期：init 后 try/finally close */
+async function withCronRunLog<T>(
+  create: () => Promise<CronRunLogPort>,
+  fn: (runLog: CronRunLogPort) => Promise<T>
+): Promise<T> {
+  const runLog = await create();
+  await runLog.init();
+  try {
+    return await fn(runLog);
+  } finally {
+    await runLog.close();
+  }
+}
 
 /** 前端 CronTask 响应格式（`jobToCronTask` 的产物） */
 interface CronTaskResponse {
@@ -178,13 +210,14 @@ export async function handleListCron(
 ): Promise<void> {
   try {
     const taskOps = await getCoreAPI().getTaskOpsPort();
-    const store = await taskOps.createCronJobStore();
-    await store.init();
     // 多租户 P3：已认证身份只列自己的；本地身份 `canAccessCronJob` 恒真 ⇒ 仍返回全部（零变更）。
     // 在内存里过滤而非加 SQL 谓词：端口 `loadJobs()` 无过滤参数，且任务量级很小。
-    const jobs = (await store.loadJobs()).filter((j) => canAccessCronJob(j));
+    const jobs = await withCronJobStore(
+      () => taskOps.createCronJobStore(),
+      async (store) =>
+        (await store.loadJobs()).filter((j) => canAccessCronJob(j))
+    );
     const result = jobs.map((j) => jobToCronTask(j));
-    await store.close();
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(result));
   } catch (err) {
@@ -292,10 +325,10 @@ export async function handleGetCron(
 ): Promise<void> {
   try {
     const taskOps = await getCoreAPI().getTaskOpsPort();
-    const store = await taskOps.createCronJobStore();
-    await store.init();
-    const job = await store.getJob(cronId);
-    await store.close();
+    const job = await withCronJobStore(
+      () => taskOps.createCronJobStore(),
+      (store) => store.getJob(cronId)
+    );
     // 多租户 P3：越权与不存在同一 404（不泄露存在性）
     if (!job || !canAccessCronJob(job)) {
       respondCronNotFound(res);
@@ -322,20 +355,22 @@ export async function handleGetCron(
       }
     }
     try {
-      const runLog = await taskOps.createCronRunLog();
-      await runLog.init();
-      const page = (await runLog.queryPage({
-        jobId: cronId,
-        limit: 5,
-      })) as {
-        entries?: unknown[];
-        total?: number;
-      };
-      detail.historySummary = {
-        total: page.total ?? 0,
-        recent: page.entries ?? [],
-      };
-      await runLog.close();
+      detail.historySummary = await withCronRunLog(
+        () => taskOps.createCronRunLog(),
+        async (runLog) => {
+          const page = (await runLog.queryPage({
+            jobId: cronId,
+            limit: 5,
+          })) as {
+            entries?: unknown[];
+            total?: number;
+          };
+          return {
+            total: page.total ?? 0,
+            recent: page.entries ?? [],
+          };
+        }
+      );
     } catch {
       // @ignore-catch — 运行历史摘要失败不阻断任务详情响应
       detail.historySummary = null;
@@ -360,17 +395,15 @@ export async function handleUpdateCron(
     const body = await readRequestBody(req);
     const updates = JSON.parse(body);
     const taskOps = await getCoreAPI().getTaskOpsPort();
-    const store = await taskOps.createCronJobStore();
-    await store.init();
-
-    const existing = await store.getJob(cronId);
+    const existing = await withCronJobStore(
+      () => taskOps.createCronJobStore(),
+      (store) => store.getJob(cronId)
+    );
     // 多租户 P3：非归属者的更新按 404 处理（与"任务不存在"同响应）
     if (!existing || !canAccessCronJob(existing)) {
-      await store.close();
       respondCronNotFound(res);
       return;
     }
-    await store.close();
 
     const rawUpdates = updates as Record<string, unknown>;
     const patch: Record<string, unknown> = {};
@@ -439,16 +472,15 @@ export async function handleDeleteCron(
 ): Promise<void> {
   try {
     const taskOps = await getCoreAPI().getTaskOpsPort();
-    const store = await taskOps.createCronJobStore();
-    await store.init();
     // 多租户 P3：先校验归属再删（越权按 404，且**不会**误删他人任务）
-    const job = await store.getJob(cronId);
+    const job = await withCronJobStore(
+      () => taskOps.createCronJobStore(),
+      (store) => store.getJob(cronId)
+    );
     if (!job || !canAccessCronJob(job)) {
-      await store.close();
       respondCronNotFound(res);
       return;
     }
-    await store.close();
     const service = await taskOps.createCronService();
     try {
       const deleted = await service.delete(cronId);
@@ -479,17 +511,15 @@ export async function handleRunCron(
 ): Promise<void> {
   try {
     const taskOps = await getCoreAPI().getTaskOpsPort();
-    const store = await taskOps.createCronJobStore();
-    await store.init();
-
-    const job = await store.getJob(cronId);
+    const job = await withCronJobStore(
+      () => taskOps.createCronJobStore(),
+      (store) => store.getJob(cronId)
+    );
     // 多租户 P3：非归属者的"立即执行"按 404 处理（否则可借他人作业触发执行）
     if (!job || !canAccessCronJob(job)) {
-      await store.close();
       respondCronNotFound(res);
       return;
     }
-    await store.close();
 
     const service = await taskOps.createCronService();
     try {
@@ -560,10 +590,10 @@ export async function handlePauseCron(
 ): Promise<void> {
   try {
     const taskOps = await getCoreAPI().getTaskOpsPort();
-    const store = await taskOps.createCronJobStore();
-    await store.init();
-    const existing = await store.getJob(cronId);
-    await store.close();
+    const existing = await withCronJobStore(
+      () => taskOps.createCronJobStore(),
+      (store) => store.getJob(cronId)
+    );
     if (!existing || !canAccessCronJob(existing)) {
       respondCronNotFound(res);
       return;
@@ -596,10 +626,10 @@ export async function handleResumeCron(
 ): Promise<void> {
   try {
     const taskOps = await getCoreAPI().getTaskOpsPort();
-    const store = await taskOps.createCronJobStore();
-    await store.init();
-    const existing = await store.getJob(cronId);
-    await store.close();
+    const existing = await withCronJobStore(
+      () => taskOps.createCronJobStore(),
+      (store) => store.getJob(cronId)
+    );
     if (!existing || !canAccessCronJob(existing)) {
       respondCronNotFound(res);
       return;
@@ -719,10 +749,13 @@ export async function handleCronStatus(
       res.end(JSON.stringify(status));
     } else {
       // 调度器未启动，回退到静态查询
-      const store = await taskOps.createCronJobStore();
-      await store.init();
-      const stats = await store.getStats();
-      const jobs = await store.loadJobs();
+      const { stats, jobs } = await withCronJobStore(
+        () => taskOps.createCronJobStore(),
+        async (store) => ({
+          stats: await store.getStats(),
+          jobs: await store.loadJobs(),
+        })
+      );
       let activeJobs = 0;
       const nowMs = Date.now();
       let nextWakeAt: number | undefined;
@@ -744,7 +777,6 @@ export async function handleCronStatus(
           nextWakeAt = ms;
         }
       }
-      await store.close();
 
       let deliveryQueue:
         | {
@@ -759,8 +791,11 @@ export async function handleCronStatus(
         if (typeof taskOps.createCronDeliveryQueue === 'function') {
           const queue = await taskOps.createCronDeliveryQueue();
           await queue.init();
-          deliveryQueue = await queue.getStats();
-          await queue.close();
+          try {
+            deliveryQueue = await queue.getStats();
+          } finally {
+            await queue.close();
+          }
         }
       } catch (queueErr) {
         handleError(queueErr, {
@@ -813,42 +848,41 @@ export async function handleCronRuns(
       | undefined;
 
     const taskOps = await getCoreAPI().getTaskOpsPort();
-    const runLog = await taskOps.createCronRunLog();
-    await runLog.init();
+    await withCronRunLog(
+      () => taskOps.createCronRunLog(),
+      async (runLog) => {
+        let page: CronRunLogPageView;
+        if (currentCronOwnerKey() !== undefined) {
+          // 多租户 P3：运行日志正文可能含作业输出 ⇒ 已认证身份只查自己的作业，
+          // 分页 total/offset/hasMore 与过滤后的结果集同口径（不再事后裁剪 entries）。
+          const ownedIds = await withCronJobStore(
+            () => taskOps.createCronJobStore(),
+            async (jobStore) =>
+              (await jobStore.loadJobs())
+                .filter((j) => canAccessCronJob(j))
+                .map((j) => j.id)
+                .filter((id): id is string => typeof id === 'string')
+          );
+          page = (await runLog.queryPage({
+            jobId,
+            jobIds: ownedIds,
+            limit,
+            offset,
+            status,
+          })) as CronRunLogPageView;
+        } else {
+          page = (await runLog.queryPage({
+            jobId,
+            limit,
+            offset,
+            status,
+          })) as CronRunLogPageView;
+        }
 
-    try {
-      let page: CronRunLogPageView;
-      if (currentCronOwnerKey() !== undefined) {
-        // 多租户 P3：运行日志正文可能含作业输出 ⇒ 已认证身份只查自己的作业，
-        // 分页 total/offset/hasMore 与过滤后的结果集同口径（不再事后裁剪 entries）。
-        const jobStore = await taskOps.createCronJobStore();
-        await jobStore.init();
-        const ownedIds = (await jobStore.loadJobs())
-          .filter((j) => canAccessCronJob(j))
-          .map((j) => j.id)
-          .filter((id): id is string => typeof id === 'string');
-        await jobStore.close();
-        page = (await runLog.queryPage({
-          jobId,
-          jobIds: ownedIds,
-          limit,
-          offset,
-          status,
-        })) as CronRunLogPageView;
-      } else {
-        page = (await runLog.queryPage({
-          jobId,
-          limit,
-          offset,
-          status,
-        })) as CronRunLogPageView;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(page));
       }
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(page));
-    } finally {
-      await runLog.close();
-    }
+    );
   } catch (err) {
     sendError(res, err);
   }
@@ -863,10 +897,10 @@ export async function handleCronJobHistory(
 ): Promise<void> {
   try {
     const taskOps = await getCoreAPI().getTaskOpsPort();
-    const jobStore = await taskOps.createCronJobStore();
-    await jobStore.init();
-    const job = await jobStore.getJob(cronId);
-    await jobStore.close();
+    const job = await withCronJobStore(
+      () => taskOps.createCronJobStore(),
+      (store) => store.getJob(cronId)
+    );
     if (!job || !canAccessCronJob(job)) {
       respondCronNotFound(res);
       return;
@@ -883,20 +917,19 @@ export async function handleCronJobHistory(
       | 'failed'
       | undefined;
 
-    const runLog = await taskOps.createCronRunLog();
-    await runLog.init();
-    try {
-      const page = await runLog.queryPage({
-        jobId: cronId,
-        limit,
-        offset,
-        status,
-      });
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(page));
-    } finally {
-      await runLog.close();
-    }
+    await withCronRunLog(
+      () => taskOps.createCronRunLog(),
+      async (runLog) => {
+        const page = await runLog.queryPage({
+          jobId: cronId,
+          limit,
+          offset,
+          status,
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(page));
+      }
+    );
   } catch (err) {
     sendError(res, err);
   }
@@ -909,12 +942,14 @@ export async function handleDeleteEndedCron(
 ): Promise<void> {
   try {
     const taskOps = await getCoreAPI().getTaskOpsPort();
-    const store = await taskOps.createCronJobStore();
-    await store.init();
-    const ended = (await store.loadJobs()).filter(
-      (job) => job.state === CRON_JOB_STATE.completed && canAccessCronJob(job)
+    const ended = await withCronJobStore(
+      () => taskOps.createCronJobStore(),
+      async (store) =>
+        (await store.loadJobs()).filter(
+          (job) =>
+            job.state === CRON_JOB_STATE.completed && canAccessCronJob(job)
+        )
     );
-    await store.close();
 
     let deleted = 0;
     if (ended.length > 0) {

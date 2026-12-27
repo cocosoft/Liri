@@ -1519,7 +1519,13 @@ export class SessionAgentOps {
       });
     };
 
-    await persist({ status: TaskStatus.RUNNING });
+    try {
+      await persist({ status: TaskStatus.RUNNING });
+    } catch (err) {
+      // 初始持久化失败：回滚刚入队的 pending 任务，避免后续 executeAll 误执行孤儿任务
+      coordinator.stopTask(taskId);
+      throw err;
+    }
 
     if (!params.runInBackground) {
       const { results } = await coordinator.executeAll();

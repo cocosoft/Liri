@@ -114,6 +114,21 @@ export class ImageProcessor {
   ): Promise<ProcessResult> {
     const originalSize = fs.statSync(input).size;
     try {
+      // Issue #1493：格式校验先于创目录/sharp 加载，失败不产生空目录副作用
+      if (
+        format !== 'png' &&
+        format !== 'jpeg' &&
+        format !== 'webp' &&
+        format !== 'gif'
+      ) {
+        return {
+          success: false,
+          filePath: output,
+          originalSize,
+          processedSize: 0,
+          error: `Unsupported format: ${format}`,
+        };
+      }
       this.ensureOutputDir(output);
       let pipeline = getSharp()(input);
       switch (format) {

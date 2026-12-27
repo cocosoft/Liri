@@ -51,6 +51,10 @@ export class MemoryPrefetchQueue {
   private config: PrefetchQueueConfig;
   private timer: ReturnType<typeof setInterval> | null = null;
   private isProcessing = false;
+  /** GitHub #258：重试定时器纳入生命周期（stop/clear/enqueue 可取消），epoch 防止旧任务复活 */
+  private retryTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
+  private stopped = true;
+  private epoch = 0;
 
   constructor(config?: Partial<PrefetchQueueConfig>) {
     this.config = { ...DEFAULT_PREFETCH_CONFIG, ...config };
@@ -64,6 +68,11 @@ export class MemoryPrefetchQueue {
     execute: () => Promise<void>,
     priority: number = 0
   ): void {
+    const pendingRetry = this.retryTimers.get(id);
+    if (pendingRetry) {
+      clearTimeout(pendingRetry);
+      this.retryTimers.delete(id);
+    }
     if (this.running.has(id)) return;
     const existing = this.queue.findIndex((t) => t.id === id);
     if (existing !== -1) {
@@ -97,6 +106,8 @@ export class MemoryPrefetchQueue {
    */
   start(): void {
     if (this.timer) return;
+    this.stopped = false;
+    this.epoch += 1;
     this.timer = setInterval(() => {
       // @ignore-catch — 定时器内异步预取，fire-and-forget非关键路径
       this.processNext().catch(() => {});
@@ -115,6 +126,9 @@ export class MemoryPrefetchQueue {
       clearInterval(this.timer);
       this.timer = null;
     }
+    this.stopped = true;
+    this.epoch += 1;
+    this.cancelRetryTimers();
   }
 
   /**
@@ -122,6 +136,15 @@ export class MemoryPrefetchQueue {
    */
   clear(): void {
     this.queue = [];
+    this.epoch += 1;
+    this.cancelRetryTimers();
+  }
+
+  private cancelRetryTimers(): void {
+    for (const timer of this.retryTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.retryTimers.clear();
   }
 
   /**
@@ -156,11 +179,14 @@ export class MemoryPrefetchQueue {
    * 处理下一个批次
    */
   private async processNext(): Promise<void> {
-    if (this.isProcessing) return;
+    if (this.isProcessing || this.stopped) return;
     this.isProcessing = true;
+    const processEpoch = this.epoch;
 
     try {
       while (
+        !this.stopped &&
+        processEpoch === this.epoch &&
         this.queue.length > 0 &&
         this.running.size < this.config.maxConcurrency
       ) {
@@ -173,7 +199,7 @@ export class MemoryPrefetchQueue {
         if (batchSize <= 0) break;
 
         const batch = this.queue.splice(0, batchSize);
-        const promises = batch.map((task) => this.runTask(task));
+        const promises = batch.map((task) => this.runTask(task, processEpoch));
         await Promise.allSettled(promises);
       }
     } finally {
@@ -184,14 +210,18 @@ export class MemoryPrefetchQueue {
   /**
    * 执行单个预取任务
    */
-  private async runTask(task: PrefetchTask): Promise<void> {
+  private async runTask(task: PrefetchTask, taskEpoch: number): Promise<void> {
     this.running.add(task.id);
 
     try {
       await task.execute();
       logger.debug(`预取完成: ${task.id}`);
     } catch (error) {
-      if (task.retries < this.config.maxRetries) {
+      const canRetry =
+        !this.stopped &&
+        taskEpoch === this.epoch &&
+        task.retries < this.config.maxRetries;
+      if (canRetry) {
         task.retries++;
         const delay = this.config.retryDelayMs * Math.pow(2, task.retries - 1);
         logger.warn(
@@ -201,14 +231,18 @@ export class MemoryPrefetchQueue {
             error: String(error),
           }
         );
-        setTimeout(() => {
+        const timer = setTimeout(() => {
+          this.retryTimers.delete(task.id);
+          if (this.stopped || taskEpoch !== this.epoch) return;
           this.queue.push(task);
           this.sortQueue();
           // @ignore-catch — 延迟重试时异步预取，fire-and-forget非关键路径
           this.processNext().catch(() => {});
         }, delay);
+        timer.unref?.();
+        this.retryTimers.set(task.id, timer);
       } else {
-        logger.warn(`预取失败，已达最大重试次数: ${task.id}`, {
+        logger.warn(`预取失败，已达最大重试次数或被停止: ${task.id}`, {
           error: String(error),
         });
       }

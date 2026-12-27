@@ -1198,6 +1198,13 @@ export class AgentTool implements Tool {
       getInheritableToolPool: () => this.getInheritableToolPool(),
       resolveSwarmTaskDescriptors: (tasks) =>
         this.resolveSwarmTaskDescriptors(tasks),
+      // issue #627：worker 信箱与单代理共用 activeMailboxes，供 followup_task 投递
+      registerMailbox: (agentId, mailbox) => {
+        this.activeMailboxes.set(agentId, mailbox);
+      },
+      unregisterMailbox: (agentId) => {
+        this.activeMailboxes.delete(agentId);
+      },
     };
   }
 

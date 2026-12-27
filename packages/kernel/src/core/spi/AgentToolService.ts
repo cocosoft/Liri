@@ -42,6 +42,7 @@ export interface IAgentToolPort {
     description: string;
     prompt: string;
     subagent_type?: string;
+    model?: string;
   }): Promise<{
     status?: string;
     data?: unknown;

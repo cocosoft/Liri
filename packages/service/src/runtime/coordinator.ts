@@ -19,6 +19,8 @@ export interface CoordinatorTask {
   description: string;
   prompt: string;
   subagentType?: string;
+  /** 模型覆盖（透传给 AgentTool.input.model；未指定时由角色/默认模型决定） */
+  model?: string;
   priority?: number; // 任务优先级，数字越大优先级越高
   status:
     | 'pending'
@@ -73,10 +75,13 @@ export class Coordinator {
    * ⇒ core 内自洽；实现由 `entrypoints/spiWiring.ts` 在**组合根**注册（沿用注册表共享实例语义）。
    */
   private get agentTool(): IAgentToolPort {
-    return resolveAgentTool();
+    return this.agentToolOverride ?? resolveAgentTool();
   }
 
-  constructor(config?: Partial<CoordinatorConfig>) {
+  constructor(
+    config?: Partial<CoordinatorConfig>,
+    private readonly agentToolOverride?: IAgentToolPort
+  ) {
     this.config = { ...DEFAULT_CONFIG, ...config };
   }
 
@@ -242,6 +247,7 @@ export class Coordinator {
         description: task.description,
         prompt: task.prompt,
         subagent_type: task.subagentType,
+        ...(task.model ? { model: task.model } : {}),
       });
 
       if (task.timeoutId) {

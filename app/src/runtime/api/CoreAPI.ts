@@ -346,6 +346,8 @@ export interface AgentTaskParams {
   subagentType?: string;
   model?: string;
   runInBackground?: boolean;
+  priority?: 'high' | 'medium' | 'low';
+  metadata?: Record<string, unknown>;
 }
 
 /** Agent 执行进度 */

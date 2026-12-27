@@ -23,9 +23,126 @@ import type http from 'http';
 import type { HandlerCtx } from './handler-utils';
 import { sendApiError } from './handler-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
+import type { AgentTaskParams } from '@modules/runtime/api/CoreAPI';
 import { handleError } from '@openliri/infra/error';
 
 // ========== Agent1 Handlers ==========
+
+export interface ParsedAgentTaskExecuteRequest {
+  description: string;
+  prompt: string;
+  subagentType?: string;
+  model?: string;
+  runInBackground: boolean;
+  priority?: AgentTaskParams['priority'];
+  metadata?: Record<string, unknown>;
+}
+
+export type ParseAgentTaskExecuteResult =
+  | { ok: true; value: ParsedAgentTaskExecuteRequest }
+  | { ok: false; error: string };
+
+function readOptionalStringField(
+  input: Record<string, unknown>,
+  key: string
+): { ok: true; value?: string } | { ok: false; error: string } {
+  const raw = input[key];
+  if (raw === undefined || raw === null) return { ok: true };
+  if (typeof raw !== 'string') {
+    return { ok: false, error: `字段 ${key} 必须是字符串` };
+  }
+  const trimmed = raw.trim();
+  return { ok: true, ...(trimmed ? { value: trimmed } : {}) };
+}
+
+/**
+ * 解析并校验 Agent 任务执行请求（issue #135）。
+ *
+ * - 页面只提交 `name` 时，`description` 与 `prompt` 都回退为任务名；
+ * - `subagentType` 兼容旧字段 `type`；
+ * - 所有可选字段做显式类型校验，非法请求直接 400。
+ */
+export function parseAgentTaskExecuteRequest(
+  raw: unknown
+): ParseAgentTaskExecuteResult {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: '请求体必须是 JSON 对象' };
+  }
+  const input = raw as Record<string, unknown>;
+
+  const stringFields = [
+    'name',
+    'description',
+    'prompt',
+    'subagentType',
+    'type',
+    'model',
+  ] as const;
+  const parsedStrings: Partial<Record<(typeof stringFields)[number], string>> =
+    {};
+  for (const key of stringFields) {
+    const parsed = readOptionalStringField(input, key);
+    if (!parsed.ok) return parsed;
+    if (parsed.value) parsedStrings[key] = parsed.value;
+  }
+
+  let priority: AgentTaskParams['priority'];
+  if (input.priority !== undefined) {
+    if (
+      input.priority !== 'high' &&
+      input.priority !== 'medium' &&
+      input.priority !== 'low'
+    ) {
+      return { ok: false, error: '字段 priority 仅支持 high / medium / low' };
+    }
+    priority = input.priority;
+  }
+
+  let runInBackground = false;
+  if (input.runInBackground !== undefined) {
+    if (typeof input.runInBackground !== 'boolean') {
+      return { ok: false, error: '字段 runInBackground 必须是布尔值' };
+    }
+    runInBackground = input.runInBackground;
+  }
+
+  let metadata: Record<string, unknown> | undefined;
+  if (input.metadata !== undefined) {
+    if (
+      !input.metadata ||
+      typeof input.metadata !== 'object' ||
+      Array.isArray(input.metadata)
+    ) {
+      return { ok: false, error: '字段 metadata 必须是对象' };
+    }
+    metadata = input.metadata as Record<string, unknown>;
+  }
+
+  const description =
+    parsedStrings.name || parsedStrings.description || parsedStrings.prompt;
+  const prompt =
+    parsedStrings.prompt || parsedStrings.description || parsedStrings.name;
+  if (!description || !prompt) {
+    return {
+      ok: false,
+      error: '缺少任务描述：请至少提供 name / description / prompt 之一',
+    };
+  }
+
+  const subagentType = parsedStrings.subagentType || parsedStrings.type;
+  return {
+    ok: true,
+    value: {
+      description,
+      prompt,
+      ...(subagentType ? { subagentType } : {}),
+      ...(parsedStrings.model ? { model: parsedStrings.model } : {}),
+      runInBackground,
+      ...(priority ? { priority } : {}),
+      ...(metadata ? { metadata } : {}),
+    },
+  };
+}
 
 /** 任务状态 → 前端 AgentTask 形状（列表/更新共用，避免两处漂移） */
 export function mapAgentTaskState(state: {
@@ -111,17 +228,44 @@ export async function handleExecuteAgentTask(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const params = JSON.parse(body);
+    let raw: unknown = {};
+    if (body) {
+      try {
+        raw = JSON.parse(body);
+      } catch {
+        sendApiError(res, {
+          status: 400,
+          code: 'bad_request',
+          message: '请求体不是合法 JSON',
+        });
+        return;
+      }
+    }
+    const parsed = parseAgentTaskExecuteRequest(raw);
+    if (!parsed.ok) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: parsed.error,
+      });
+      return;
+    }
+
     const coreAPI = getCoreAPI();
-    const result = await coreAPI.executeAgentTask({
-      description: params.name || params.description || '',
-      prompt: params.prompt,
-      subagentType: params.type,
-      model: params.model,
-    });
+    const result = await coreAPI.executeAgentTask(parsed.value);
+    const taskOps = await coreAPI.getTaskOpsPort();
+    const state = await taskOps.getTaskState(result.agentId);
+    if (!state) {
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Agent 任务已执行但未找到持久化状态',
+      });
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(result));
-    ctx.broadcastEvent('agent:task', { taskId: result?.agentId });
+    res.end(JSON.stringify(mapAgentTaskState(state)));
+    ctx.broadcastEvent('agent:task', { taskId: result.agentId });
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {

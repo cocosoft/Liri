@@ -1434,11 +1434,28 @@ export class SessionAgentOps {
         ? configuredStrategy.trim()
         : undefined);
 
+    const taskDescription = params.description || params.prompt || 'Agent 任务';
+    // AgentTool.validateInput 限制 description <= 100；持久化仍保留完整展示名。
+    const toolDescription =
+      taskDescription.length > 100
+        ? taskDescription.slice(0, 100)
+        : taskDescription;
+    const priorityWeight =
+      params.priority === 'high'
+        ? 3
+        : params.priority === 'medium'
+          ? 2
+          : params.priority === 'low'
+            ? 1
+            : undefined;
+
     const coordinator = this.deps.getCoordinator();
     const taskId = coordinator.addTask({
-      description: params.description,
+      description: toolDescription,
       prompt: params.prompt,
       subagentType,
+      ...(params.model ? { model: params.model } : {}),
+      ...(priorityWeight !== undefined ? { priority: priorityWeight } : {}),
     });
 
     /**
@@ -1452,6 +1469,13 @@ export class SessionAgentOps {
     const { TaskType } = await import('@modules/tasks/types');
     const { TaskStatus } = await import('@openliri/kernel/taskStatus');
     const taskStore = await getSharedSqliteTaskStore();
+    const baseMetadata: Record<string, unknown> = {
+      ...(params.metadata ?? {}),
+      agentTask: true,
+      subagentType: subagentType ?? null,
+      ...(params.priority ? { priority: params.priority } : {}),
+      ...(params.model ? { model: params.model } : {}),
+    };
 
     const persist = async (patch: {
       status: TaskStatusType;
@@ -1465,7 +1489,7 @@ export class SessionAgentOps {
         id: taskId,
         type: TaskType.LOCAL_AGENT,
         status: patch.status,
-        description: params.description || params.prompt || 'Agent 任务',
+        description: taskDescription,
         startTime,
         ...(patch.endTime !== undefined ? { endTime: patch.endTime } : {}),
         toolUseCount: patch.toolUseCount ?? 0,
@@ -1475,8 +1499,7 @@ export class SessionAgentOps {
         notified: false,
         ...(patch.error ? { error: patch.error } : {}),
         metadata: {
-          agentTask: true,
-          subagentType: subagentType ?? null,
+          ...baseMetadata,
           ...(patch.result !== undefined ? { result: patch.result } : {}),
         },
       });

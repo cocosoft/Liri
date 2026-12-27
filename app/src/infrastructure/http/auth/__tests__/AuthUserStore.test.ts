@@ -12,9 +12,12 @@
 import { describe, expect, it, afterAll } from 'bun:test';
 import { createHash } from 'node:crypto';
 import {
+  existsSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -156,6 +159,56 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     expect(upgraded?.passwordHash).not.toBe(legacyHash);
     const reloaded = new AuthUserStore(filePath);
     expect(reloaded.verify('legacy', 'old-pass')).toBe(true);
+  });
+
+  it('损坏 users.json 不被 admin 播种覆盖，后续写入抛错（issue #125）', () => {
+    const prev = process.env.LIRI_ADMIN_PASSWORD;
+    process.env.LIRI_ADMIN_PASSWORD = 'TestAdmin123!';
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const filePath = join(tmpDir, 'users.json');
+    const broken = '{broken-json';
+    writeFileSync(filePath, broken);
+    try {
+      const store = new AuthUserStore(filePath);
+      expect(store.getUser('admin')).toBeUndefined();
+      expect(store.verify('admin', 'TestAdmin123!')).toBe(false);
+      expect(readFileSync(filePath, 'utf8')).toBe(broken);
+      expect(() => store.addUser('other', 'pw')).toThrow();
+      expect(readFileSync(filePath, 'utf8')).toBe(broken);
+    } finally {
+      if (prev === undefined) delete process.env.LIRI_ADMIN_PASSWORD;
+      else process.env.LIRI_ADMIN_PASSWORD = prev;
+    }
+  });
+
+  it('保存原子替换：无临时文件残留、非 Windows 权限 0600（issue #125）', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const filePath = join(tmpDir, 'users.json');
+    const store = new AuthUserStore(filePath);
+    store.addUser('atomic-user', 'pw');
+
+    expect(existsSync(filePath)).toBe(true);
+    expect(readdirSync(tmpDir).filter((name) => name.endsWith('.tmp'))).toEqual(
+      []
+    );
+    if (process.platform !== 'win32') {
+      expect(statSync(filePath).mode & 0o777).toBe(0o600);
+    }
+    expect(
+      (JSON.parse(readFileSync(filePath, 'utf8')) as Array<{ username: string }>)
+        .length
+    ).toBe(1);
+  });
+
+  it('保存失败不再静默吞错（issue #125）', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const blocker = join(tmpDir, 'blocker');
+    writeFileSync(blocker, 'not-a-dir');
+    const store = new AuthUserStore(join(blocker, 'users.json'));
+    expect(() => store.addUser('will-fail', 'pw')).toThrow();
   });
 
   it('listTenantUsers：只回已绑定租户的身份，按租户→用户排序（启动期按身份恢复用）', () => {

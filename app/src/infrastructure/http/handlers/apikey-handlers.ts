@@ -24,33 +24,22 @@ import { createHash } from 'node:crypto';
 import { sendError, readRequestBody } from './handler-utils';
 // C1（2026-10-09）：API Key 属安全凭据 ⇒ 熵源必须用 crypto（弱随机 = 可预测密钥）
 import { randomIdSuffix } from '@openliri/infra/utils/common';
+import {
+  __resetApiKeysForTest,
+  deleteApiKeyRecord,
+  listApiKeyRecords,
+  saveApiKeyRecord,
+  type ApiKeyPermission,
+  type StoredApiKeyRecord,
+} from '../auth/ApiKeyStore';
 
-type ApiKeyPermission = 'read' | 'write' | 'admin';
+export { __resetApiKeysForTest };
 
 const ALLOWED_PERMISSIONS = new Set<string>(['read', 'write', 'admin']);
 const DEFAULT_PERMISSIONS: ApiKeyPermission[] = ['read'];
 const MAX_API_KEY_NAME_LENGTH = 100;
 const MAX_API_KEY_TTL_DAYS = 3650;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-interface StoredApiKey {
-  id: string;
-  name: string;
-  /** 仅保存 SHA-256 哈希，不驻留明文密钥 */
-  keyHash: string;
-  keyPrefix: string;
-  createdAt: number;
-  expiresAt?: number;
-  permissions: ApiKeyPermission[];
-  lastUsedAt?: number;
-}
-
-const apiKeys = new Map<string, StoredApiKey>();
-
-/** 测试清理：清空内存态 API Key（生产路径不调用） */
-export function __resetApiKeysForTest(): void {
-  apiKeys.clear();
-}
 
 function writeJson(res: http.ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' });
@@ -111,7 +100,7 @@ function parseExpiresInDays(
   return { ok: true, days: value };
 }
 
-function toPublicView(key: StoredApiKey): Record<string, unknown> {
+function toPublicView(key: StoredApiKeyRecord): Record<string, unknown> {
   return {
     id: key.id,
     name: key.name,
@@ -133,7 +122,7 @@ export async function handleListApiKeys(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const apiKeyList = Array.from(apiKeys.values()).map(toPublicView);
+    const apiKeyList = listApiKeyRecords().map(toPublicView);
     writeJson(res, 200, apiKeyList);
   } catch (err) {
     sendError(res, err);
@@ -189,7 +178,7 @@ export async function handleCreateApiKey(
     const expiresAt =
       ttl.days !== undefined ? now + ttl.days * DAY_MS : undefined;
 
-    apiKeys.set(id, {
+    const storedKey: StoredApiKeyRecord = {
       id,
       name,
       keyHash,
@@ -197,10 +186,11 @@ export async function handleCreateApiKey(
       createdAt: now,
       ...(expiresAt !== undefined ? { expiresAt } : {}),
       permissions: permissions.value,
-    });
+    };
+    saveApiKeyRecord(storedKey);
 
     writeJson(res, 201, {
-      ...toPublicView(apiKeys.get(id)!),
+      ...toPublicView(storedKey),
       // 完整密钥仅创建响应返回一次
       key,
     });
@@ -218,12 +208,11 @@ export async function handleDeleteApiKey(
   keyId: string
 ): Promise<void> {
   try {
-    if (!apiKeys.has(keyId)) {
+    if (!deleteApiKeyRecord(keyId)) {
       writeJson(res, 404, { error: { message: 'API key not found' } });
       return;
     }
 
-    apiKeys.delete(keyId);
     writeJson(res, 200, {});
   } catch (err) {
     sendError(res, err);

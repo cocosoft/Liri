@@ -36,6 +36,8 @@ import {
   LOCAL_SERVICE_HOST,
 } from '@openliri/kernel';
 
+export { hasValidApiKeyRequest } from './auth/ApiKeyStore';
+
 /** `authTokens` 的 value 形状（只读消费，避免把 handlers 的类型拖成静态依赖） */
 interface AuthTokenSession {
   username: string;

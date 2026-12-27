@@ -58,7 +58,7 @@ export class LanguageDetector {
     const cached = this.cache.get(cacheKey);
 
     if (cached && cached.expiresAt > Date.now()) {
-      return cached.result;
+      return { ...cached.result };
     }
 
     // 清理过期缓存
@@ -68,11 +68,11 @@ export class LanguageDetector {
 
     const result = this.doDetect(text);
     this.cache.set(cacheKey, {
-      result,
+      result: { ...result },
       expiresAt: Date.now() + LANGUAGE_DETECTION_CACHE_TTL_MS,
     });
 
-    return result;
+    return { ...result };
   }
 
   /**

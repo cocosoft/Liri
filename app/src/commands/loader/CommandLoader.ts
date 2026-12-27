@@ -535,10 +535,19 @@ export class CommandLoaderRegistry {
 
     const results = await Promise.all(loaderPromises);
 
+    const failedSources = new Set<string>();
     for (const result of results) {
       allCommands.push(...result.commands);
       if (result.error) {
         allErrors.push({ name: result.loader, error: result.error });
+        failedSources.add(result.loader);
+      }
+    }
+
+    // 成功恢复的加载器清除历史失败记录；本次仍失败的 source 保留
+    for (const source of Array.from(this.loadErrors.keys())) {
+      if (!failedSources.has(source)) {
+        this.loadErrors.delete(source);
       }
     }
 

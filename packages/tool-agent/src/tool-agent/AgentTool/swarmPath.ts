@@ -82,6 +82,11 @@ export interface SwarmTaskDescriptor {
    * 与批次级 `deniedTools` 合取后**只收窄**该 worker 的工具集（白名单顺序不变）。
    */
   disallowedTools?: string[];
+  /**
+   * 定义侧白名单（P36 / issue #833）：该任务角色声明的 `allowedTools`。
+   * 与批次级 `allowedTools` 取交集（只收窄不扩权）；缺省/空 ⇒ 不额外限制。
+   */
+  allowedTools?: string[];
   error?: string;
 }
 
@@ -296,9 +301,26 @@ export function buildSwarmExecutor(
     { definitions: SwarmToolDefinition[]; instances: Map<string, Tool> }
   >();
 
+  // issue #833：定义侧白名单（角色约束）与批次级 allowedTools 取交集（只收窄不扩权）
+  const resolveEffectiveAllowedTools = (
+    taskAllowedTools?: string[]
+  ): string[] | undefined => {
+    const batchAllowed =
+      allowedTools && allowedTools.length > 0 ? allowedTools : undefined;
+    const taskAllowed =
+      taskAllowedTools && taskAllowedTools.length > 0
+        ? taskAllowedTools
+        : undefined;
+    if (!taskAllowed) return batchAllowed;
+    return batchAllowed
+      ? batchAllowed.filter((name) => taskAllowed.includes(name))
+      : taskAllowed;
+  };
+
   const resolveWorkerToolset = (
     categories: string[],
-    taskDisallowedTools?: string[]
+    taskDisallowedTools?: string[],
+    taskAllowedTools?: string[]
   ): { definitions: SwarmToolDefinition[]; instances: Map<string, Tool> } => {
     // D-48（2026-09-30）：**定义侧 disallowedTools 已接线** —— 与批次级 `deniedTools`
     // 合取（只收窄；白名单仍先于黑名单、位置参数不变）。取到的是**该任务自己的**禁用项
@@ -307,13 +329,15 @@ export function buildSwarmExecutor(
       deniedTools,
       taskDisallowedTools
     );
-    // memo 键**必须**含生效黑名单：否则"同类别、不同定义侧禁用项"的两个 worker 会复用
-    // 同一份工具集 ⇒ 后者的禁用项被前者的缓存吞掉（静默失效）。
+    const effectiveAllowedTools =
+      resolveEffectiveAllowedTools(taskAllowedTools);
+    // memo 键**必须**含生效白/黑名单：否则"同类别、不同定义侧约束"的两个 worker 会复用
+    // 同一份工具集 ⇒ 后者的约束被前者的缓存吞掉（静默失效）。
     const cacheKey = `${[...categories].sort().join('|')}::${[
-      ...effectiveDeniedTools,
+      ...(effectiveAllowedTools ?? []),
     ]
       .sort()
-      .join(',')}`;
+      .join(',')}::${[...effectiveDeniedTools].sort().join(',')}`;
     const cached = toolsetCache.get(cacheKey);
     if (cached) return cached;
     const allowedCategories = new Set(categories);
@@ -322,7 +346,11 @@ export function buildSwarmExecutor(
     );
     const entry = {
       definitions: deps.agentToolPool
-        .buildToolDefinitions(allowedTools, effectiveDeniedTools, categoryPool)
+        .buildToolDefinitions(
+          effectiveAllowedTools,
+          effectiveDeniedTools,
+          categoryPool
+        )
         .map((t) => ({
           type: 'function' as const,
           function: {
@@ -333,7 +361,11 @@ export function buildSwarmExecutor(
         })),
       instances: new Map(
         deps.agentToolPool
-          .filterToolPool(allowedTools, effectiveDeniedTools, categoryPool)
+          .filterToolPool(
+            effectiveAllowedTools,
+            effectiveDeniedTools,
+            categoryPool
+          )
           .map((t) => [t.name, t])
       ),
     };
@@ -354,6 +386,9 @@ export function buildSwarmExecutor(
     const isWorkerCall =
       taskKey !== undefined && (declaredCategories?.length ?? 0) > 0;
     const resolved = taskKey ? taskDescriptors?.get(taskKey) : undefined;
+    const effectiveAllowedTools = resolveEffectiveAllowedTools(
+      resolved?.allowedTools
+    );
     const ids: WorkerCallIds = { batchId, taskKey, agentType, name: taskName };
 
     // O12-1 fail-closed：解析失败 ⇒ 该任务**不执行**、落 `failed` 行（不留 running 残留）；
@@ -365,10 +400,12 @@ export function buildSwarmExecutor(
     await startWorkerRun(ids, resolved?.source);
 
     const toolset = isWorkerCall
-      ? // D-48：把**该任务**的定义侧禁用项传给工具集构造（`resolved` 已按 taskKey 取到）
+      ? // D-48 / issue #833：把**该任务**的定义侧禁用项与白名单传给工具集构造
+        // （`resolved` 已按 taskKey 取到）
         resolveWorkerToolset(
           declaredCategories ?? [],
-          resolved?.disallowedTools
+          resolved?.disallowedTools,
+          resolved?.allowedTools
         )
       : {
           definitions: [] as SwarmToolDefinition[],
@@ -382,7 +419,7 @@ export function buildSwarmExecutor(
         toolset,
         ids,
         declaredCategories,
-        allowedTools,
+        allowedTools: effectiveAllowedTools,
         deniedTools,
       });
     }

@@ -1262,6 +1262,8 @@ export class AgentTool implements Tool {
               // 修复前该字段在此被丢弃（台账 D-46 遗留的"共享池 vs 每任务禁用"歧义，
               // 现按**每任务精确**裁定：过滤点是 per-task，能取到该任务的描述符）。
               disallowedTools: descriptor.disallowedTools,
+              // issue #833：定义侧白名单随 per-task 描述符下发，worker 工具集据此收窄
+              allowedTools: descriptor.allowedTools,
             }
           : { error: descriptor.error }
       );

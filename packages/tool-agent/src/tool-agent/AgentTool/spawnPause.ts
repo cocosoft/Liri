@@ -17,12 +17,9 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { getRequestPrincipalKey } from '@openliri/kernel/identity/requestScope.js';
 
 const logger = getLogger('tools:AgentTool:spawnPause');
-
-let paused = false;
-let pausedReason: string | null = null;
-let changedAt: number | null = null;
 
 export interface SpawnPauseState {
   paused: boolean;
@@ -32,14 +29,27 @@ export interface SpawnPauseState {
   changedAt?: number;
 }
 
+/**
+ * 暂停状态按请求身份分桶（issue #615）：多租户下互不影响；
+ * 本地身份使用 LOCAL key，行为与原先进程级一致。
+ */
+const pauseStates = new Map<
+  string,
+  { paused: boolean; reason: string | null; changedAt: number }
+>();
+
 /** 切换暂停状态（传 `reason` 便于审计与错误信息） */
 export function setSpawnPaused(
   next: boolean,
   reason?: string
 ): SpawnPauseState {
-  paused = next;
-  pausedReason = next ? (reason ?? '未提供原因') : null;
-  changedAt = Date.now();
+  const key = getRequestPrincipalKey();
+  const pausedReason = next ? (reason ?? '未提供原因') : null;
+  pauseStates.set(key, {
+    paused: next,
+    reason: pausedReason,
+    changedAt: Date.now(),
+  });
   logger.warn(
     next ? '子代理 spawn 已暂停（在途不受影响）' : '子代理 spawn 已恢复',
     {
@@ -51,21 +61,21 @@ export function setSpawnPaused(
 
 /** 当前是否暂停（`executeGuard` 的判据） */
 export function isSpawnPaused(): boolean {
-  return paused;
+  return pauseStates.get(getRequestPrincipalKey())?.paused === true;
 }
 
 /** 当前状态（供 CLI / 控制面展示） */
 export function getSpawnPauseState(): SpawnPauseState {
+  const state = pauseStates.get(getRequestPrincipalKey());
+  if (!state) return { paused: false };
   return {
-    paused,
-    ...(pausedReason ? { reason: pausedReason } : {}),
-    ...(changedAt !== null ? { changedAt } : {}),
+    paused: state.paused,
+    ...(state.reason ? { reason: state.reason } : {}),
+    changedAt: state.changedAt,
   };
 }
 
-/** 复位为未暂停（仅供测试使用，避免用例间状态泄漏） */
+/** 复位所有身份的暂停状态（仅供测试使用，避免用例间状态泄漏） */
 export function resetSpawnPause(): void {
-  paused = false;
-  pausedReason = null;
-  changedAt = null;
+  pauseStates.clear();
 }

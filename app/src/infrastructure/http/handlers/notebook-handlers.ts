@@ -73,6 +73,7 @@ import {
   readMarkdownDetail,
   readSnapshot,
   readTrashItem,
+  removeSnapshotsForTrashItem,
   resolveMarkdownPath,
   SAFE_ID_PATTERN,
   snapshotKeyForId,
@@ -184,7 +185,9 @@ export async function handleListNotebooks(
     const notebooks =
       options.limit !== undefined
         ? scoped.slice(options.offset, options.offset + options.limit)
-        : scoped;
+        : options.offset > 0
+          ? scoped.slice(options.offset)
+          : scoped;
     writeJson(res, 200, { notebooks, total });
   } catch (err) {
     sendError(res, err, markdownErrorStatus(err));
@@ -1274,6 +1277,7 @@ export async function handlePurgeNotebookTrash(
       if (existsSync(trashMetaPath(trashId))) {
         await unlink(trashMetaPath(trashId));
       }
+      await removeSnapshotsForTrashItem(meta);
       await appendNoteAudit({
         timestamp: Date.now(),
         action: 'purge-trash',
@@ -1295,6 +1299,7 @@ export async function handlePurgeNotebookTrash(
         if (existsSync(trashMetaPath(meta.trashId))) {
           await unlink(trashMetaPath(meta.trashId));
         }
+        await removeSnapshotsForTrashItem(meta);
         await appendNoteAudit({
           timestamp: Date.now(),
           action: 'purge-trash',

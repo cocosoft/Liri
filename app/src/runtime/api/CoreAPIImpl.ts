@@ -30,6 +30,7 @@ import { join } from 'path';
 import { resolveScopedDataDir } from '@openliri/infra/environment';
 import {
   planSessionInputEnqueue,
+  readSessionQueueEvents,
   SessionMessageSnapshotStore,
 } from '@modules/session';
 import { configManager } from '@openliri/infra/config';
@@ -1171,9 +1172,7 @@ export class CoreAPIImpl implements CoreAPI {
     const chatManager = this.getChatManager();
     try {
       if (chatManager.isSessionStreaming(sessionId)) {
-        const { events: queueEvents } = await this.getSessionEvents(sessionId, {
-          limit: 1_000_000_000,
-        });
+        const queueEvents = await readSessionQueueEvents(this, sessionId);
         const queueCap = planSessionInputEnqueue(queueEvents);
         if (!queueCap.ok) {
           return {

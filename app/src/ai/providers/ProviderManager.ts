@@ -495,8 +495,10 @@ export class ProviderManager {
     const id = randomUUID();
     const now = Math.floor(Date.now() / 1000);
 
-    // P0 凭据迁移：密钥校验后存入独立 CredentialStore，DB 仅存占位标记
+    // P0 凭据迁移：密钥校验后**在 DB INSERT 成功后**再存入 CredentialStore，
+    // 避免 INSERT 失败留下无记录引用的孤立凭据。
     const hasKey = !!params.apiKey;
+    let apiKeyValue: string | undefined;
     if (hasKey) {
       const check = normalizeApiKey(params.apiKey!);
       if (!check.ok) {
@@ -509,7 +511,7 @@ export class ProviderManager {
           'INVALID_API_KEY'
         );
       }
-      getCredentialStore().set(id, check.value);
+      apiKeyValue = check.value;
     }
 
     await this.runAsync(
@@ -534,6 +536,10 @@ export class ProviderManager {
         this.owner(),
       ]
     );
+
+    if (apiKeyValue !== undefined) {
+      getCredentialStore().set(id, apiKeyValue);
+    }
 
     logger.info(`供应商已创建: ${params.name} (${id})`);
     return (await this.getProvider(id))!;

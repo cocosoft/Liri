@@ -26,18 +26,19 @@ interface ModelAdminState {
   savingId: string | null;
 
   loadProviders: () => Promise<void>;
-  createProvider: (data: ProviderFormData) => Promise<void>;
+  /** 写操作返回是否成功（true=成功；false=已记录 error，调用方不得按成功处理） */
+  createProvider: (data: ProviderFormData) => Promise<boolean>;
   updateProvider: (
     id: string,
     data: Partial<ProviderFormData>,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   /** 删除供应商；返回被**级联停用**的强绑定模型名（N-59，无则空数组） */
   deleteProvider: (id: string) => Promise<string[]>;
   /** N-59 后续：加载"供应商已被删除"的模型（孤儿） */
   loadOrphans: () => Promise<void>;
   /** N-59 后续：把孤儿模型重绑到现有供应商，并自动启用（仅当原为停用） */
-  rebindModel: (id: string, providerId: string) => Promise<void>;
-  toggleProvider: (id: string) => Promise<void>;
+  rebindModel: (id: string, providerId: string) => Promise<boolean>;
+  toggleProvider: (id: string) => Promise<boolean>;
   testConnection: (
     id: string,
   ) => Promise<{ success: boolean; error?: string; latencyMs?: number }>;
@@ -72,7 +73,7 @@ interface ModelAdminState {
     timeBasedPricing?: TimeBasedPrice[];
     /** 用户自定义模型标记（is_custom=1） */
     isCustom?: boolean;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
 }
 
 export const useModelAdminStore = create<ModelAdminState>((set, get) => ({
@@ -105,6 +106,7 @@ export const useModelAdminStore = create<ModelAdminState>((set, get) => ({
       await providerService.create(data);
       const providers = await providerService.list();
       set({ providers, savingId: null });
+      return true;
     } catch (e) {
       handleClientError(e, {
         module: "stores:modelAdmin",
@@ -114,6 +116,7 @@ export const useModelAdminStore = create<ModelAdminState>((set, get) => ({
         error: e instanceof Error ? e.message : "创建 Provider 失败",
         savingId: null,
       });
+      return false;
     }
   },
 
@@ -123,6 +126,7 @@ export const useModelAdminStore = create<ModelAdminState>((set, get) => ({
       await providerService.update(id, data);
       const providers = await providerService.list();
       set({ providers, savingId: null });
+      return true;
     } catch (e) {
       handleClientError(e, {
         module: "stores:modelAdmin",
@@ -132,6 +136,7 @@ export const useModelAdminStore = create<ModelAdminState>((set, get) => ({
         error: e instanceof Error ? e.message : "更新 Provider 失败",
         savingId: null,
       });
+      return false;
     }
   },
 
@@ -187,6 +192,7 @@ export const useModelAdminStore = create<ModelAdminState>((set, get) => ({
         providerService.list(),
       ]);
       set({ orphanModels, providers, savingId: null });
+      return true;
     } catch (e) {
       handleClientError(e, {
         module: "stores:modelAdmin",
@@ -196,6 +202,7 @@ export const useModelAdminStore = create<ModelAdminState>((set, get) => ({
         error: e instanceof Error ? e.message : "重绑供应商失败",
         savingId: null,
       });
+      return false;
     }
   },
 
@@ -205,6 +212,7 @@ export const useModelAdminStore = create<ModelAdminState>((set, get) => ({
       await providerService.toggle(id);
       const providers = await providerService.list();
       set({ providers, savingId: null });
+      return true;
     } catch (e) {
       handleClientError(e, {
         module: "stores:modelAdmin",
@@ -214,6 +222,7 @@ export const useModelAdminStore = create<ModelAdminState>((set, get) => ({
         error: e instanceof Error ? e.message : "切换状态失败",
         savingId: null,
       });
+      return false;
     }
   },
 
@@ -258,6 +267,7 @@ export const useModelAdminStore = create<ModelAdminState>((set, get) => ({
       // 创建成功后重新加载供应商列表（触发模型列表刷新）
       const providers = await providerService.list();
       set({ providers, savingId: null });
+      return true;
     } catch (e) {
       handleClientError(e, {
         module: "stores:modelAdmin",
@@ -267,6 +277,7 @@ export const useModelAdminStore = create<ModelAdminState>((set, get) => ({
         error: e instanceof Error ? e.message : "创建模型失败",
         savingId: null,
       });
+      return false;
     }
   },
 

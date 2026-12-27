@@ -261,6 +261,14 @@ export class MemoryAgingService {
     ) {
       return true;
     }
+    if (this.config.enableAgeCheck && this.config.maxAgeDays > 0) {
+      const now = Date.now();
+      for (const entry of this.memoryEntries.values()) {
+        const ageDays =
+          (now - entry.memory.createdAt.getTime()) / (1000 * 60 * 60 * 24);
+        if (ageDays > this.config.maxAgeDays) return true;
+      }
+    }
     return false;
   }
 
@@ -290,6 +298,21 @@ export class MemoryAgingService {
     try {
       const beforeCount = this.memoryEntries.size;
       const beforeSize = this.totalSize();
+      if (!this.needsAging()) {
+        return {
+          evicted: [],
+          kept: Array.from(this.memoryEntries.keys()),
+          reason: {},
+          stats: {
+            beforeCount,
+            afterCount: beforeCount,
+            beforeSize,
+            afterSize: beforeSize,
+            evictedCount: 0,
+            evictedSize: 0,
+          },
+        };
+      }
       const evicted: string[] = [];
       const kept: string[] = [];
       const reason: Record<string, string> = {};
@@ -311,7 +334,7 @@ export class MemoryAgingService {
       for (const [id, entry] of candidates) {
         const score = scoreCache.get(id) ?? this.calculateEvictionScore(entry);
 
-        if (score < 0.3) {
+        if (score < this.config.minRetentionScore) {
           kept.push(id);
           continue;
         }
@@ -537,8 +560,8 @@ export class MemoryAgingService {
   getExpiringMemories(threshold: number = 0.7): Memory[] {
     const expiring: Memory[] = [];
     for (const entry of this.memoryEntries.values()) {
-      const score = this.calculateEvictionScore(entry);
-      if (score >= threshold && !this.isMemoryProtected(entry.memory)) {
+      const detail = this.calculateAgingScoreDetail(entry);
+      if (detail.totalScore >= threshold && !detail.isProtected) {
         expiring.push(entry.memory);
       }
     }

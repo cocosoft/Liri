@@ -172,8 +172,18 @@ export async function handleRestoreSnapshot(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { title, snapshot } = JSON.parse(body);
+    const parsed = parseJsonObjectBody(await readRequestBody(req));
+    if (!parsed) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '请求体必须为 JSON 对象',
+      });
+      return;
+    }
+    const title = typeof parsed.title === 'string' ? parsed.title.trim() : '';
+    const snapshot =
+      typeof parsed.snapshot === 'string' ? parsed.snapshot.trim() : '';
     if (!title || !snapshot) {
       sendApiError(res, {
         status: 400,
@@ -204,8 +214,17 @@ export async function handleTrashKnowledge(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { docPath } = JSON.parse(body);
+    const parsed = parseJsonObjectBody(await readRequestBody(req));
+    if (!parsed) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '请求体必须为 JSON 对象',
+      });
+      return;
+    }
+    const docPath =
+      typeof parsed.docPath === 'string' ? parsed.docPath.trim() : '';
     if (!docPath) {
       sendApiError(res, {
         status: 400,
@@ -274,8 +293,17 @@ export async function handleRestoreTrash(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { docPath } = JSON.parse(body);
+    const parsed = parseJsonObjectBody(await readRequestBody(req));
+    if (!parsed) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '请求体必须为 JSON 对象',
+      });
+      return;
+    }
+    const docPath =
+      typeof parsed.docPath === 'string' ? parsed.docPath.trim() : '';
     if (!docPath) {
       sendApiError(res, {
         status: 400,

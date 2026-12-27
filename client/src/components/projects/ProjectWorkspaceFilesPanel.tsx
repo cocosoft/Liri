@@ -63,6 +63,7 @@ export function ProjectWorkspaceFilesPanel({
   const [searchTruncated, setSearchTruncated] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [changesTruncated, setChangesTruncated] = useState(false);
   const searchSeqRef = useRef(0);
   const previewSeqRef = useRef(0);
   const refreshSearchRef = useRef<() => void>(() => {});
@@ -96,6 +97,7 @@ export function ProjectWorkspaceFilesPanel({
     setSearchTruncated(false);
     setSearching(false);
     setSearchError(null);
+    setChangesTruncated(false);
   }, [sessionId]);
 
   useEffect(() => {
@@ -129,6 +131,7 @@ export function ProjectWorkspaceFilesPanel({
   useEffect(() => {
     if (!sessionId) return;
     versionRef.current = null;
+    setChangesTruncated(false);
     let cancelled = false;
     const pollPath = searchActive ? undefined : currentPath || undefined;
     const poll = async () => {
@@ -141,6 +144,7 @@ export function ProjectWorkspaceFilesPanel({
           versionRef.current ?? undefined
         );
         if (cancelled) return;
+        setChangesTruncated(result.truncated);
         if (versionRef.current !== null && result.changed) {
           if (searchActive) refreshSearchRef.current();
           else setRefreshTick((n) => n + 1);
@@ -367,6 +371,12 @@ export function ProjectWorkspaceFilesPanel({
           </button>
         )}
       </div>
+
+      {changesTruncated && (
+        <div className="text-[11px] text-amber-600 dark:text-amber-400">
+          {t("projects.filesChangesTruncated")}
+        </div>
+      )}
 
       {searchQuery !== null ? (
         <div className="flex flex-col gap-1">

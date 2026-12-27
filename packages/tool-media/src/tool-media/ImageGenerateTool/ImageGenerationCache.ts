@@ -106,6 +106,7 @@ export class ImageGenerationCache {
     const identity = this.buildCacheIdentity(params);
     const exactEntry = this.store.get(identity.key);
     if (exactEntry && !this.isExpired(exactEntry)) {
+      this.touch(identity.key, exactEntry);
       logger.debug('ImageGenerationCache · 精确命中', {
         prompt: params.prompt.slice(0, 50),
       });
@@ -114,12 +115,13 @@ export class ImageGenerationCache {
 
     // 语义近似匹配（P2-5: 如果开启 semanticMatch）：prompt 归一化等价且非 prompt 参数一致
     if (this.config.semanticMatch) {
-      for (const entry of this.store.values()) {
+      for (const [key, entry] of this.store.entries()) {
         if (this.isExpired(entry)) continue;
         if (
           entry.normalizedPrompt === identity.normalizedPrompt &&
           entry.paramsFingerprint === identity.paramsFingerprint
         ) {
+          this.touch(key, entry);
           logger.debug('ImageGenerationCache · 语义近似命中', {
             prompt: params.prompt.slice(0, 50),
           });
@@ -139,14 +141,23 @@ export class ImageGenerationCache {
     return Date.now() - entry.createdAt > entry.ttlMs;
   }
 
+  /** 刷新条目为最近使用（Map 插入顺序即 LRU 顺序） */
+  private touch(key: string, entry: CacheEntry): void {
+    this.store.delete(key);
+    this.store.set(key, entry);
+  }
+
   /** 写入缓存 */
   set(params: ImageGenerationParams, result: ImageGenerationResult): void {
     if (!this.config.enabled) return;
 
     const identity = this.buildCacheIdentity(params);
 
-    // 淘汰最旧条目
-    if (this.store.size >= IMAGE_GENERATION_CACHE_MAX_ENTRIES) {
+    if (this.store.has(identity.key)) {
+      // Issue #1367：覆盖已有 key 只更新自身位置，不淘汰无关条目
+      this.store.delete(identity.key);
+    } else if (this.store.size >= IMAGE_GENERATION_CACHE_MAX_ENTRIES) {
+      // 淘汰最久未使用（Map 顺序最前）的条目
       const oldest = this.store.keys().next().value;
       if (oldest) {
         this.store.delete(oldest);

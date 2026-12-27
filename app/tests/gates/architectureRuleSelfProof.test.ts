@@ -456,4 +456,30 @@ describe('R5 门禁自证 · 规则级（lint:arch）', () => {
     expect(r.code).toBe(1);
     expect(r.output).toContain('动态跨层基线已过期');
   });
+
+  // ── R10-004：id 与 schedule 间有注释不得误报（P0-5 / issue #77）──
+  it('【正向】id 与 schedule 之间有注释时仍识别定义层优先级（R10-004 不误报）', () => {
+    const dir = makeFixture('r10004-comment', {
+      'app/src/modules/ModuleDefinitions.ts': [
+        'export const MODULE_DEFINITIONS = {',
+        '  insights: {',
+        "    id: 'insights',",
+        '    // 占位元数据注释：真实引擎在 infra/analytics',
+        '    schedule: { priority: ModuleLoadPriority.DEFERRED },',
+        "    name: 'insights',",
+        '  },',
+        '};',
+        'export const MODULE_INITIALIZATION_ORDER = [',
+        '  // ==================== DEFERRED 阶段 ====================',
+        "  'insights',",
+        '];',
+        '',
+      ].join('\n'),
+    });
+    const r = runGate(dir);
+    expect(r.output).toContain(
+      '[模块阶段对齐 R10-004] 0 处错误 / 0 处缺失优先级声明'
+    );
+    expect(r.output).not.toContain('缺失优先级声明: insights');
+  });
 });

@@ -46,8 +46,27 @@ const SUPPORTED_VIDEO_EXTS = new Set([
   '.webm',
 ]);
 
-/** 字幕生成结果缓存（内存中，应用重启即丢失） */
+/** 字幕结果缓存 TTL（30 分钟） */
+export const SUBTITLE_CACHE_TTL_MS = 30 * 60 * 1000;
+/** 字幕结果缓存最大条目数 */
+export const MAX_SUBTITLE_CACHE_ENTRIES = 100;
+
+/** 字幕生成结果缓存（内存中，应用重启即丢失；按 TTL + LRU 上限清理） */
 const subtitleCache = new Map<string, SubtitleResult>();
+
+/** 清理过期字幕并按插入顺序淘汰超出上限的最旧条目 */
+function pruneSubtitleCache(now: number = Date.now()): void {
+  for (const [id, result] of subtitleCache) {
+    if (now - result.createdAt > SUBTITLE_CACHE_TTL_MS) {
+      subtitleCache.delete(id);
+    }
+  }
+  while (subtitleCache.size > MAX_SUBTITLE_CACHE_ENTRIES) {
+    const oldestId = subtitleCache.keys().next().value;
+    if (oldestId === undefined) break;
+    subtitleCache.delete(oldestId);
+  }
+}
 
 /** 字幕条目 */
 interface SubtitleEntry {
@@ -142,10 +161,11 @@ async function readMultipartBody(
  * 将秒数格式化为 SRT 时间戳格式 (HH:MM:SS,mmm)
  */
 function formatSrtTimestamp(seconds: number): string {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.floor(seconds % 60);
-  const ms = Math.floor((seconds % 1) * 1000);
+  const totalMs = Math.max(0, Math.round(seconds * 1000));
+  const h = Math.floor(totalMs / 3_600_000);
+  const m = Math.floor((totalMs % 3_600_000) / 60_000);
+  const s = Math.floor((totalMs % 60_000) / 1000);
+  const ms = totalMs % 1000;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
 }
 
@@ -341,6 +361,7 @@ export async function handleMediaSubtitleGenerate(
         createdAt: Date.now(),
       };
       subtitleCache.set(taskId, result);
+      pruneSubtitleCache();
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(
@@ -387,6 +408,7 @@ export async function handleMediaSubtitleDownload(
   id: string
 ): Promise<void> {
   try {
+    pruneSubtitleCache();
     const result = subtitleCache.get(id);
     if (!result) {
       sendApiError(res, {
@@ -396,6 +418,9 @@ export async function handleMediaSubtitleDownload(
       });
       return;
     }
+    // LRU：命中后移到末尾（最近使用）
+    subtitleCache.delete(id);
+    subtitleCache.set(id, result);
 
     // 解析 format 查询参数
     const urlObj = new URL(

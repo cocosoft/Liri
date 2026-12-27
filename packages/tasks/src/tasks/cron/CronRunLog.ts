@@ -337,7 +337,8 @@ export class CronRunLog {
     if (opts.jobId) {
       conditions.push('job_id = ?');
       params.push(opts.jobId);
-    } else if (opts.jobIds) {
+    }
+    if (opts.jobIds !== undefined) {
       if (opts.jobIds.length === 0) {
         return { entries: [], total: 0, offset, limit, hasMore: false };
       }

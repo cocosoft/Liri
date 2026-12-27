@@ -68,4 +68,22 @@ describe('LazyModuleLoader.reset 与在途加载', () => {
     await expect(p2).resolves.toEqual({ id: 1 });
     expect(loader.getSync()).toEqual({ id: 1 });
   });
+
+  it('factory 返回 null/undefined 也视为已加载并缓存', async () => {
+    let calls = 0;
+    const loader = new LazyModuleLoader<null>(() => {
+      calls++;
+      return null;
+    });
+    expect(await loader.get()).toBeNull();
+    expect(loader.isLoaded()).toBe(true);
+    expect(loader.getSync()).toBeNull();
+    expect(await loader.get()).toBeNull();
+    expect(calls).toBe(1);
+
+    const syncLoader = new LazyModuleLoader<undefined>(() => undefined);
+    expect(syncLoader.loadSync()).toBeUndefined();
+    expect(syncLoader.isLoaded()).toBe(true);
+    expect(syncLoader.getSync()).toBeUndefined();
+  });
 });

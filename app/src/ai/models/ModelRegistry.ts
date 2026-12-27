@@ -303,6 +303,13 @@ export class ModelRegistry {
     const all = await modelPricingService.getAllPricing();
 
     if (all.length === 0) {
+      // DB 为空同样是事实来源：清空当前 owner 的缓存与窗口，避免删除最后一条模型后残留
+      const cache = this.cache();
+      cache.builtinModels = new Map();
+      cache.discoveredModels = new Map();
+      cache.modelAliasIndex = new Map();
+      clearModelWindowsForOwner(getRequestPrincipalKey());
+      this._pushWindowsToCache();
       logger.debug('DB 中无模型记录');
       return false;
     }
@@ -339,8 +346,13 @@ export class ModelRegistry {
       });
     }
 
-    this.cache().builtinModels = dbModels;
-    this.cache().modelAliasIndex = buildModelAliasIndex(all);
+    const cache = this.cache();
+    // DB 重载是唯一事实来源：清掉创建/导入时 discoverModel 的临时定义与旧窗口缓存，
+    // 否则 discover 初始值会遮蔽 DB 编辑，已删除模型也会继续留在注册表/窗口缓存中。
+    clearModelWindowsForOwner(getRequestPrincipalKey());
+    cache.builtinModels = dbModels;
+    cache.discoveredModels = new Map();
+    cache.modelAliasIndex = buildModelAliasIndex(all);
     // Q2（2026-11-30）：登记 `model_registry.id`（UUID）→ `model_id` 的窗口别名 ——
     // 会话元数据可能存 UUID（真机 `session_mx1oo7p87e3cdfc741`），窗口解析据此归一。
     for (const rec of all) {

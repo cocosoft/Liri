@@ -2,7 +2,7 @@
 
 - Issue: [#146](https://github.com/cocosoft/Liri/issues/146) `[bug] ModelRegistry 重载不清 discoveredModels 与窗口缓存：编辑被初始值遮蔽、删除模型运行期残留`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/models/ModelRegistry.ts`
   - `app/tests/ai/modelRegistryDiscoverStale.test.ts`（新增）
@@ -60,6 +60,11 @@
 - 不改 `ModelConfigs.ALL_MODEL_CONFIGS` / `ContextWindowResolver` 公共接口。
 - 不改其它模型缓存或定价缓存结构。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #146）
+- `ModelRegistry.loadModelsFromDb()`：
+  - 非空：清理当前 owner 窗口缓存 → 替换 `builtinModels` → 清空 `discoveredModels` → 重建 `modelAliasIndex` → 重登记 UUID 窗口别名 → `_pushWindowsToCache()`；
+  - 空库：清空当前 owner `builtinModels` / `discoveredModels` / `modelAliasIndex` 与窗口缓存后重推 userModels 窗口，仍返回 false 供启动期回退默认模型。
+- 新增 `app/tests/ai/modelRegistryDiscoverStale.test.ts` 覆盖 discover 遮蔽 DB 值、删除残留、最后一条清空；既有 ownerScope/window 回归全通过。
+- 验证：后端定向测试 **58 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 当前被并行改动中的 `tests/agent/coordinatorAgentTask.test.ts` 5 处无关类型错误阻断。

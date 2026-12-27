@@ -1019,19 +1019,19 @@ export function parseNoteListOptions(url: string | undefined): NoteListOptions {
   let limit: number | undefined;
   if (limitRaw !== null && limitRaw !== '') {
     const value = Number(limitRaw);
-    if (!Number.isFinite(value) || value <= 0) {
+    if (!Number.isInteger(value) || value <= 0) {
       throw new MarkdownNoteError('limit must be a positive integer', 400);
     }
-    limit = Math.min(Math.floor(value), 500);
+    limit = Math.min(value, 500);
   }
   const offsetRaw = parsedUrl.searchParams.get('offset');
   let offset = 0;
   if (offsetRaw !== null && offsetRaw !== '') {
     const value = Number(offsetRaw);
-    if (!Number.isFinite(value) || value < 0) {
+    if (!Number.isInteger(value) || value < 0) {
       throw new MarkdownNoteError('offset must be a non-negative integer', 400);
     }
-    offset = Math.floor(value);
+    offset = value;
   }
   const tagRaw = parsedUrl.searchParams.get('tag');
   const tag = tagRaw?.trim() ? tagRaw.trim().toLowerCase() : undefined;

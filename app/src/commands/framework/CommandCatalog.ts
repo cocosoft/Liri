@@ -351,9 +351,25 @@ export class CommandCatalog {
         matched = false;
       }
 
+      if (options.category) {
+        const category = this.categories.get(options.category);
+        if (!category) {
+          matched = false;
+        } else {
+          const names = new Set<string>();
+          const collect = (c: CommandCategory): void => {
+            for (const n of c.commands) names.add(n);
+            for (const sub of c.subcategories ?? []) collect(sub);
+          };
+          collect(category);
+          if (!names.has(cmd.name)) matched = false;
+        }
+      }
+
       if (query) {
+        let queryMatched: boolean;
         if (options.exact) {
-          matched =
+          queryMatched =
             cmd.name.toLowerCase() === query ||
             (cmd.aliases || []).some(
               (alias: string) =>
@@ -368,8 +384,9 @@ export class CommandCatalog {
               this.commandIndex.get(a) === cmd &&
               a.toLowerCase().includes(query)
           );
-          matched = nameMatch || descMatch || aliasMatch;
+          queryMatched = nameMatch || descMatch || aliasMatch;
         }
+        matched = matched && queryMatched;
       }
 
       if (matched && !results.some((r) => r.name === cmd.name)) {

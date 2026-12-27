@@ -437,12 +437,32 @@ export async function advancedSearchMemories(
   const global = await resolveGlobal();
   if (!global) return [];
 
-  const overFetch = (options.tags?.length ?? 0) > 0 || options.type ? limit * 3 : limit;
-  let memories: Memory[] = query
-    ? ((await global.getRelevantMemories(query, Math.max(overFetch, 100))) as Memory[])
-    : global.getAllMemories
-      ? await global.getAllMemories()
-      : [];
+  const hasPostFilters = Boolean(
+    (options.tags?.length ?? 0) > 0 ||
+      options.type ||
+      options.startDate ||
+      options.endDate ||
+      options.priority
+  );
+  const overFetch = hasPostFilters ? limit * 3 : limit;
+  let memories: Memory[];
+  if (query) {
+    // GitHub #355：带后置过滤时不能固定截断 100 条；有全量端口则按全量数请求，
+    // 保留相关性顺序同时避免符合条件的记忆排在 100 名后被丢弃
+    const allForLimit =
+      hasPostFilters && global.getAllMemories
+        ? await global.getAllMemories()
+        : null;
+    const requestLimit = allForLimit
+      ? Math.max(allForLimit.length, limit)
+      : Math.max(overFetch, 100);
+    memories = (await global.getRelevantMemories(
+      query,
+      requestLimit
+    )) as Memory[];
+  } else {
+    memories = global.getAllMemories ? await global.getAllMemories() : [];
+  }
 
   if (options.tags && options.tags.length > 0) {
     const tags = options.tags;

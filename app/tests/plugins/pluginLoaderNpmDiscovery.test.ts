@@ -254,6 +254,12 @@ describe('PluginLoader 清理缺失目录条目（Issue #713）', () => {
     expect(host.getPluginInfoList().map((p) => p.id)).not.toContain(
       'stale-plugin'
     );
+    expect(
+      host
+        .getRegistry()
+        .getAllPlugins()
+        .some((p) => p.id === 'stale-plugin')
+    ).toBe(false);
     expect(existsSync(pluginDir)).toBe(false);
   });
 });

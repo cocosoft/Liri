@@ -773,7 +773,23 @@ export class PluginHost {
    * 将 LoadedPlugin 转换为轻量级 PluginInfo 用于 UI 展示
    */
   getPluginInfoList(): PluginInfo[] {
-    if (this._loader) this._loader.pruneMissingPlugins();
+    if (this._loader) {
+      const removed = this._loader.pruneMissingPlugins();
+      for (const pluginId of removed) {
+        const registration = this._registry
+          ?.getAllPlugins()
+          .find((reg) => reg.id === pluginId);
+        try {
+          this._registry?.unregisterPlugin(pluginId);
+        } catch {
+          // 有依赖方时保留注册（容错，不让展示接口抛错）
+        }
+        this._lifecycleManager?.unregisterPlugin(pluginId);
+        if (registration?.name) {
+          this._dependencyManager?.removePlugin(registration.name);
+        }
+      }
+    }
     const plugins = this.getAllPlugins();
     return plugins.map((p) => ({
       id: p.id,
@@ -1205,8 +1221,15 @@ export class PluginHost {
    * 程序化注销插件（SDK 路径）
    */
   async unregisterPluginFromSDK(pluginId: string): Promise<void> {
+    if (this._pendingSdkPlugins.has(pluginId)) {
+      this._pendingSdkPlugins.delete(pluginId);
+      this._sdkContextExtras.delete(pluginId);
+      logger.info(`Unregistered pending SDK plugin: ${pluginId}`);
+      if (!this._sdkPlugins.has(pluginId)) return;
+    }
     const plugin = this._sdkPlugins.get(pluginId);
     if (!plugin) return;
+    this._pendingSdkPlugins.delete(pluginId);
 
     // 生命周期逆序：deactivate → 释放可逆副作用(LIFO) → destroy
     const context = this._sdkContexts.get(pluginId);

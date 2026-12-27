@@ -1,4 +1,10 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import {
+  useEffect,
+  useState,
+  useCallback,
+  useRef,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useConfigStore } from "../../stores/configStore";
@@ -493,17 +499,52 @@ function LogViewerPage() {
     { key: "otel" as TabType, label: t("settings.logViewerTabOtel") },
   ];
 
+  const handleTabKeyDown = (
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % tabs.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + tabs.length) % tabs.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = tabs.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextTab = tabs[nextIndex];
+    setActiveTab(nextTab.key);
+    const buttons =
+      event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+        '[role="tab"]',
+      );
+    buttons?.[nextIndex]?.focus();
+  };
+
   return (
     <div
       className={`flex-1 overflow-y-auto ${isDark ? "bg-gray-900" : "bg-gray-50"}`}
     >
       <div className="max-w-7xl mx-auto w-full p-6">
         {/* 标签页切换 */}
-        <div className="flex gap-2 mb-6">
-          {tabs.map((tab) => (
+        <div
+          className="flex gap-2 mb-6"
+          role="tablist"
+          aria-label={t("logs.tabsLabel")}
+        >
+          {tabs.map((tab, index) => (
             <button
               key={tab.key}
+              id={`logs-tab-${tab.key}`}
+              role="tab"
+              aria-selected={activeTab === tab.key}
+              aria-controls={`logs-panel-${tab.key}`}
+              tabIndex={activeTab === tab.key ? 0 : -1}
               onClick={() => setActiveTab(tab.key)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                 activeTab === tab.key
                   ? isDark
@@ -519,339 +560,351 @@ function LogViewerPage() {
           ))}
         </div>
 
-        {/* 系统日志标签 */}
-        {activeTab === "logs" && (
-          <>
-            <LogToolbar
-              isDark={isDark}
-              className="mb-6"
-              ariaLabel={t("settings.logViewerTabLogs")}
-            >
-              <div className="flex flex-wrap items-center gap-4">
-                <div className="flex-1 min-w-[200px]">
-                  <SearchInput
-                    value={searchQuery}
-                    onChange={setSearchQuery}
-                    onSearch={handleSearch}
-                    placeholder={t("settings.logViewerSearchPlaceholder")}
-                    isDark={isDark}
-                  />
-                </div>
-                <select
-                  value={levelFilter}
-                  onChange={(e) => setLevelFilter(e.target.value)}
-                  className={`px-3 py-2 text-sm rounded-lg border ${
-                    isDark
-                      ? "bg-gray-700 border-gray-600 text-gray-300"
-                      : "bg-white border-gray-300 text-gray-700"
-                  } focus:outline-none focus:ring-2 focus:ring-blue-500`}
-                >
-                  <option value="all">{t("settings.logViewerLevelAll")}</option>
-                  <option value="debug">Debug</option>
-                  <option value="info">Info</option>
-                  <option value="warn">Warning</option>
-                  <option value="error">Error</option>
-                </select>
-                <select
-                  value={sourceFilter}
-                  onChange={(e) => setSourceFilter(e.target.value as LogSource)}
-                  className={`px-3 py-2 text-sm rounded-lg border ${
-                    isDark
-                      ? "bg-gray-700 border-gray-600 text-gray-300"
-                      : "bg-white border-gray-300 text-gray-700"
-                  } focus:outline-none focus:ring-2 focus:ring-blue-500`}
-                >
-                  <option value="all">
-                    {t("settings.logViewerSourceAll")}
-                  </option>
-                  <option value="logger">
-                    {t("settings.logViewerSourceLogger")}
-                  </option>
-                  <option value="structured">
-                    {t("settings.logViewerSourceStructured")}
-                  </option>
-                  <option value="otel">
-                    {t("settings.logViewerSourceOtel")}
-                  </option>
-                  <option value="llm">
-                    {t("settings.logViewerSourceLlm")}
-                  </option>
-                </select>
-                <input
-                  type="text"
-                  aria-label={t("logs.modulePlaceholder")}
-                  value={moduleFilter}
-                  onChange={(e) =>
-                    setUrlParam("module", e.target.value || null)
-                  }
-                  placeholder={t("logs.modulePlaceholder")}
-                  className={`px-3 py-2 text-sm rounded-lg border w-36 ${
-                    isDark
-                      ? "bg-gray-700 border-gray-600 text-gray-300 placeholder-gray-500"
-                      : "bg-white border-gray-300 text-gray-700 placeholder-gray-400"
-                  } focus:outline-none focus:ring-2 focus:ring-blue-500`}
-                />
-                <label
-                  className={`flex items-center gap-1 text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
-                >
-                  <span>{t("logs.startTime")}</span>
-                  <input
-                    type="datetime-local"
-                    aria-label={t("logs.startTime")}
-                    value={startTimeFilter}
-                    onChange={(e) =>
-                      setUrlParam("startTime", e.target.value || null)
-                    }
-                    className={`px-2 py-1.5 text-xs rounded-lg border ${
-                      isDark
-                        ? "bg-gray-700 border-gray-600 text-gray-200"
-                        : "bg-white border-gray-300 text-gray-700"
-                    }`}
-                  />
-                </label>
-                <label
-                  className={`flex items-center gap-1 text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
-                >
-                  <span>{t("logs.endTime")}</span>
-                  <input
-                    type="datetime-local"
-                    aria-label={t("logs.endTime")}
-                    value={endTimeFilter}
-                    onChange={(e) =>
-                      setUrlParam("endTime", e.target.value || null)
-                    }
-                    className={`px-2 py-1.5 text-xs rounded-lg border ${
-                      isDark
-                        ? "bg-gray-700 border-gray-600 text-gray-200"
-                        : "bg-white border-gray-300 text-gray-700"
-                    }`}
-                  />
-                </label>
-                {traceIdFilter && (
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-1 text-xs rounded-lg border ${isDark ? "border-blue-700 bg-blue-900/30 text-blue-300" : "border-blue-200 bg-blue-50 text-blue-700"}`}
-                    title={traceIdFilter}
-                  >
-                    {t("logs.traceFilter", {
-                      traceId: traceIdFilter.slice(0, 12),
-                    })}
-                    <button
-                      onClick={() => setTraceIdFilter("")}
-                      aria-label={t("logs.clearTraceFilter")}
-                      className="hover:opacity-70"
-                    >
-                      ×
-                    </button>
-                  </span>
-                )}
-                <button
-                  onClick={() => logQuery.retry()}
-                  disabled={logQuery.isLoading}
-                  className={`px-4 py-2 text-sm rounded-lg font-medium ${
-                    isDark
-                      ? "bg-blue-600 hover:bg-blue-700 text-white"
-                      : "bg-blue-600 hover:bg-blue-700 text-white"
-                  } disabled:opacity-50`}
-                >
-                  {logQuery.isLoading
-                    ? t("settings.logViewerRefreshing")
-                    : t("settings.logViewerRefresh")}
-                </button>
-                <button
-                  onClick={() => void handleExportLogs("json")}
-                  disabled={logQuery.isLoading || exportingFormat !== null}
-                  className={`px-4 py-2 text-sm rounded-lg font-medium ${
-                    isDark
-                      ? "bg-green-600 hover:bg-green-700 text-white"
-                      : "bg-green-600 hover:bg-green-700 text-white"
-                  } disabled:opacity-50`}
-                >
-                  {exportingFormat === "json"
-                    ? t("logs.exporting")
-                    : t("settings.logViewerExportJson")}
-                </button>
-                <button
-                  onClick={() => void handleExportLogs("csv")}
-                  disabled={logQuery.isLoading || exportingFormat !== null}
-                  className={`px-4 py-2 text-sm rounded-lg font-medium ${
-                    isDark
-                      ? "bg-green-600 hover:bg-green-700 text-white"
-                      : "bg-green-600 hover:bg-green-700 text-white"
-                  } disabled:opacity-50`}
-                >
-                  {exportingFormat === "csv"
-                    ? t("logs.exporting")
-                    : t("settings.logViewerExportCsv")}
-                </button>
-                <button
-                  onClick={() => void handleExportLogs("json", true)}
-                  disabled={logQuery.isLoading || exportingFormat !== null}
-                  className={`px-4 py-2 text-sm rounded-lg font-medium border ${
-                    isDark
-                      ? "border-green-600 text-green-400 hover:bg-gray-700"
-                      : "border-green-600 text-green-700 hover:bg-green-50"
-                  } disabled:opacity-50`}
-                >
-                  {exportingFormat === "json-raw"
-                    ? t("logs.exporting")
-                    : t("logs.exportRawJson")}
-                </button>
-
-                {/* P2（08-09）：检查点日志开关 */}
-                <div
-                  className={`h-8 w-px ${isDark ? "bg-gray-600" : "bg-gray-300"}`}
-                />
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <span
-                    className={`text-sm ${isDark ? "text-gray-300" : "text-gray-600"}`}
-                  >
-                    {t("settings.checkpointLogToggle")}
-                  </span>
-                  <div className="relative">
-                    <input
-                      type="checkbox"
-                      className="sr-only peer"
-                      checked={checkpointLogEnabled}
-                      disabled={checkpointLogLoading}
-                      onChange={async (e) => {
-                        const enabled = e.target.checked;
-                        setCheckpointLogEnabled(enabled);
-                        setCheckpointLogLoading(true);
-                        try {
-                          await configService.set("checkpointLog", enabled);
-                        } catch {
-                          // 回退状态
-                          setCheckpointLogEnabled(!enabled);
-                        } finally {
-                          setCheckpointLogLoading(false);
-                        }
-                      }}
-                    />
-                    <div
-                      className={`w-10 h-5 rounded-full transition-colors ${
-                        checkpointLogEnabled
-                          ? "bg-blue-600"
-                          : isDark
-                            ? "bg-gray-600"
-                            : "bg-gray-300"
-                      } ${checkpointLogLoading ? "opacity-50" : ""}`}
-                    />
-                    <div
-                      className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
-                        checkpointLogEnabled ? "left-5" : "left-0.5"
-                      }`}
+        <div
+          role="tabpanel"
+          id={`logs-panel-${activeTab}`}
+          aria-labelledby={`logs-tab-${activeTab}`}
+        >
+          {/* 系统日志标签 */}
+          {activeTab === "logs" && (
+            <>
+              <LogToolbar
+                isDark={isDark}
+                className="mb-6"
+                ariaLabel={t("settings.logViewerTabLogs")}
+              >
+                <div className="flex flex-wrap items-center gap-4">
+                  <div className="flex-1 min-w-[200px]">
+                    <SearchInput
+                      value={searchQuery}
+                      onChange={setSearchQuery}
+                      onSearch={handleSearch}
+                      placeholder={t("settings.logViewerSearchPlaceholder")}
+                      isDark={isDark}
                     />
                   </div>
-                </label>
-
-                <div
-                  className={`h-8 w-px ${isDark ? "bg-gray-600" : "bg-gray-300"}`}
-                />
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`inline-flex items-center gap-1.5 text-xs ${isDark ? "text-gray-300" : "text-gray-600"}`}
-                    title={liveError ?? undefined}
+                  <select
+                    value={levelFilter}
+                    onChange={(e) => setLevelFilter(e.target.value)}
+                    className={`px-3 py-2 text-sm rounded-lg border ${
+                      isDark
+                        ? "bg-gray-700 border-gray-600 text-gray-300"
+                        : "bg-white border-gray-300 text-gray-700"
+                    } focus:outline-none focus:ring-2 focus:ring-blue-500`}
                   >
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        liveStatus === "live"
-                          ? "bg-green-500"
-                          : liveStatus === "connecting"
-                            ? "bg-yellow-400 animate-pulse"
-                            : "bg-red-500"
+                    <option value="all">
+                      {t("settings.logViewerLevelAll")}
+                    </option>
+                    <option value="debug">Debug</option>
+                    <option value="info">Info</option>
+                    <option value="warn">Warning</option>
+                    <option value="error">Error</option>
+                  </select>
+                  <select
+                    value={sourceFilter}
+                    onChange={(e) =>
+                      setSourceFilter(e.target.value as LogSource)
+                    }
+                    className={`px-3 py-2 text-sm rounded-lg border ${
+                      isDark
+                        ? "bg-gray-700 border-gray-600 text-gray-300"
+                        : "bg-white border-gray-300 text-gray-700"
+                    } focus:outline-none focus:ring-2 focus:ring-blue-500`}
+                  >
+                    <option value="all">
+                      {t("settings.logViewerSourceAll")}
+                    </option>
+                    <option value="logger">
+                      {t("settings.logViewerSourceLogger")}
+                    </option>
+                    <option value="structured">
+                      {t("settings.logViewerSourceStructured")}
+                    </option>
+                    <option value="otel">
+                      {t("settings.logViewerSourceOtel")}
+                    </option>
+                    <option value="llm">
+                      {t("settings.logViewerSourceLlm")}
+                    </option>
+                  </select>
+                  <input
+                    type="text"
+                    aria-label={t("logs.modulePlaceholder")}
+                    value={moduleFilter}
+                    onChange={(e) =>
+                      setUrlParam("module", e.target.value || null)
+                    }
+                    placeholder={t("logs.modulePlaceholder")}
+                    className={`px-3 py-2 text-sm rounded-lg border w-36 ${
+                      isDark
+                        ? "bg-gray-700 border-gray-600 text-gray-300 placeholder-gray-500"
+                        : "bg-white border-gray-300 text-gray-700 placeholder-gray-400"
+                    } focus:outline-none focus:ring-2 focus:ring-blue-500`}
+                  />
+                  <label
+                    className={`flex items-center gap-1 text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                  >
+                    <span>{t("logs.startTime")}</span>
+                    <input
+                      type="datetime-local"
+                      aria-label={t("logs.startTime")}
+                      value={startTimeFilter}
+                      onChange={(e) =>
+                        setUrlParam("startTime", e.target.value || null)
+                      }
+                      className={`px-2 py-1.5 text-xs rounded-lg border ${
+                        isDark
+                          ? "bg-gray-700 border-gray-600 text-gray-200"
+                          : "bg-white border-gray-300 text-gray-700"
                       }`}
                     />
-                    {t(
-                      liveStatus === "live"
-                        ? "logs.liveConnected"
-                        : liveStatus === "connecting"
-                          ? "logs.liveConnecting"
-                          : "logs.liveDisconnected",
-                    )}
-                  </span>
-                  {pendingLogCount > 0 && (
-                    <button
-                      onClick={() => setLiveFollowing(true)}
-                      className={`px-2 py-1 text-xs rounded-lg font-medium ${
+                  </label>
+                  <label
+                    className={`flex items-center gap-1 text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                  >
+                    <span>{t("logs.endTime")}</span>
+                    <input
+                      type="datetime-local"
+                      aria-label={t("logs.endTime")}
+                      value={endTimeFilter}
+                      onChange={(e) =>
+                        setUrlParam("endTime", e.target.value || null)
+                      }
+                      className={`px-2 py-1.5 text-xs rounded-lg border ${
                         isDark
-                          ? "bg-blue-900/50 text-blue-300 hover:bg-blue-900"
-                          : "bg-blue-50 text-blue-700 hover:bg-blue-100"
+                          ? "bg-gray-700 border-gray-600 text-gray-200"
+                          : "bg-white border-gray-300 text-gray-700"
                       }`}
+                    />
+                  </label>
+                  {traceIdFilter && (
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-1 text-xs rounded-lg border ${isDark ? "border-blue-700 bg-blue-900/30 text-blue-300" : "border-blue-200 bg-blue-50 text-blue-700"}`}
+                      title={traceIdFilter}
                     >
-                      {t("logs.newLogs", { count: pendingLogCount })}
-                    </button>
+                      {t("logs.traceFilter", {
+                        traceId: traceIdFilter.slice(0, 12),
+                      })}
+                      <button
+                        onClick={() => setTraceIdFilter("")}
+                        aria-label={t("logs.clearTraceFilter")}
+                        className="hover:opacity-70"
+                      >
+                        ×
+                      </button>
+                    </span>
                   )}
                   <button
-                    onClick={() => setLiveFollowing((value) => !value)}
-                    className={`px-2 py-1 text-xs rounded-lg border ${
+                    onClick={() => logQuery.retry()}
+                    disabled={logQuery.isLoading}
+                    className={`px-4 py-2 text-sm rounded-lg font-medium ${
                       isDark
-                        ? "border-gray-600 text-gray-300 hover:bg-gray-700"
-                        : "border-gray-300 text-gray-600 hover:bg-gray-50"
-                    }`}
+                        ? "bg-blue-600 hover:bg-blue-700 text-white"
+                        : "bg-blue-600 hover:bg-blue-700 text-white"
+                    } disabled:opacity-50`}
                   >
-                    {liveFollowing ? t("logs.pauseLive") : t("logs.resumeLive")}
+                    {logQuery.isLoading
+                      ? t("settings.logViewerRefreshing")
+                      : t("settings.logViewerRefresh")}
                   </button>
+                  <button
+                    onClick={() => void handleExportLogs("json")}
+                    disabled={logQuery.isLoading || exportingFormat !== null}
+                    className={`px-4 py-2 text-sm rounded-lg font-medium ${
+                      isDark
+                        ? "bg-green-600 hover:bg-green-700 text-white"
+                        : "bg-green-600 hover:bg-green-700 text-white"
+                    } disabled:opacity-50`}
+                  >
+                    {exportingFormat === "json"
+                      ? t("logs.exporting")
+                      : t("settings.logViewerExportJson")}
+                  </button>
+                  <button
+                    onClick={() => void handleExportLogs("csv")}
+                    disabled={logQuery.isLoading || exportingFormat !== null}
+                    className={`px-4 py-2 text-sm rounded-lg font-medium ${
+                      isDark
+                        ? "bg-green-600 hover:bg-green-700 text-white"
+                        : "bg-green-600 hover:bg-green-700 text-white"
+                    } disabled:opacity-50`}
+                  >
+                    {exportingFormat === "csv"
+                      ? t("logs.exporting")
+                      : t("settings.logViewerExportCsv")}
+                  </button>
+                  <button
+                    onClick={() => void handleExportLogs("json", true)}
+                    disabled={logQuery.isLoading || exportingFormat !== null}
+                    className={`px-4 py-2 text-sm rounded-lg font-medium border ${
+                      isDark
+                        ? "border-green-600 text-green-400 hover:bg-gray-700"
+                        : "border-green-600 text-green-700 hover:bg-green-50"
+                    } disabled:opacity-50`}
+                  >
+                    {exportingFormat === "json-raw"
+                      ? t("logs.exporting")
+                      : t("logs.exportRawJson")}
+                  </button>
+
+                  {/* P2（08-09）：检查点日志开关 */}
+                  <div
+                    className={`h-8 w-px ${isDark ? "bg-gray-600" : "bg-gray-300"}`}
+                  />
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <span
+                      className={`text-sm ${isDark ? "text-gray-300" : "text-gray-600"}`}
+                    >
+                      {t("settings.checkpointLogToggle")}
+                    </span>
+                    <div className="relative">
+                      <input
+                        type="checkbox"
+                        className="sr-only peer"
+                        checked={checkpointLogEnabled}
+                        disabled={checkpointLogLoading}
+                        onChange={async (e) => {
+                          const enabled = e.target.checked;
+                          setCheckpointLogEnabled(enabled);
+                          setCheckpointLogLoading(true);
+                          try {
+                            await configService.set("checkpointLog", enabled);
+                          } catch {
+                            // 回退状态
+                            setCheckpointLogEnabled(!enabled);
+                          } finally {
+                            setCheckpointLogLoading(false);
+                          }
+                        }}
+                      />
+                      <div
+                        className={`w-10 h-5 rounded-full transition-colors ${
+                          checkpointLogEnabled
+                            ? "bg-blue-600"
+                            : isDark
+                              ? "bg-gray-600"
+                              : "bg-gray-300"
+                        } ${checkpointLogLoading ? "opacity-50" : ""}`}
+                      />
+                      <div
+                        className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform ${
+                          checkpointLogEnabled ? "left-5" : "left-0.5"
+                        }`}
+                      />
+                    </div>
+                  </label>
+
+                  <div
+                    className={`h-8 w-px ${isDark ? "bg-gray-600" : "bg-gray-300"}`}
+                  />
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-xs ${isDark ? "text-gray-300" : "text-gray-600"}`}
+                      title={liveError ?? undefined}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          liveStatus === "live"
+                            ? "bg-green-500"
+                            : liveStatus === "connecting"
+                              ? "bg-yellow-400 animate-pulse"
+                              : "bg-red-500"
+                        }`}
+                      />
+                      {t(
+                        liveStatus === "live"
+                          ? "logs.liveConnected"
+                          : liveStatus === "connecting"
+                            ? "logs.liveConnecting"
+                            : "logs.liveDisconnected",
+                      )}
+                    </span>
+                    {pendingLogCount > 0 && (
+                      <button
+                        onClick={() => setLiveFollowing(true)}
+                        className={`px-2 py-1 text-xs rounded-lg font-medium ${
+                          isDark
+                            ? "bg-blue-900/50 text-blue-300 hover:bg-blue-900"
+                            : "bg-blue-50 text-blue-700 hover:bg-blue-100"
+                        }`}
+                      >
+                        {t("logs.newLogs", { count: pendingLogCount })}
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setLiveFollowing((value) => !value)}
+                      className={`px-2 py-1 text-xs rounded-lg border ${
+                        isDark
+                          ? "border-gray-600 text-gray-300 hover:bg-gray-700"
+                          : "border-gray-300 text-gray-600 hover:bg-gray-50"
+                      }`}
+                    >
+                      {liveFollowing
+                        ? t("logs.pauseLive")
+                        : t("logs.resumeLive")}
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </LogToolbar>
+              </LogToolbar>
 
-            <LogDiagnosticsPanel
-              diagnostics={diagnostics}
-              loading={diagnosticsLoading}
-              error={diagnosticsError}
-              isDark={isDark}
-              cleaning={cleaningLogs}
-              onRefresh={() => void loadDiagnostics()}
-              onCleanup={() => void handleCleanupLogs()}
-            />
-
-            <LogViewer
-              logs={logQuery.logs}
-              isDark={isDark}
-              onLoadMore={logQuery.loadMore}
-              hasMore={logQuery.hasMore}
-              isLoading={logQuery.isLoading}
-              isLoadingMore={logQuery.isLoadingMore}
-              error={logQuery.error}
-              onRetry={logQuery.retry}
-              searchQuery={searchQuery}
-              onTraceClick={(traceId) => setTraceIdFilter(traceId)}
-              selectedLogId={selectedLogId}
-              onSelectLog={(log) => setSelectedLogId(log?.id ?? null)}
-              onOpenTraceInOtel={openTraceInOtel}
-              onOpenSession={(sessionId) => void openSessionInChat(sessionId)}
-            />
-          </>
-        )}
-
-        {activeTab === "frontend" && <FrontendLogsTab isDark={isDark} />}
-
-        {activeTab === "sessions" && <SessionsTab isDark={isDark} />}
-
-        {activeTab === "runlogs" && (
-          <RunLogsTab isDark={isDark} appTimeZone={appTimeZone} />
-        )}
-
-        {/* 安全日志 */}
-        {activeTab === "security" && (
-          <div className="-mx-6 -mb-6">
-            <SecurityDashboard />
-          </div>
-        )}
-
-        {/* OTEL 追踪标签 */}
-        {activeTab === "otel" && (
-          <div className="max-w-3xl">
-            {ENABLE_TRACE_REDESIGN ? (
-              <OTELTraceViewer
-                traceIdFilter={traceIdFilter || undefined}
-                onClearTraceFilter={() => setTraceIdFilter("")}
+              <LogDiagnosticsPanel
+                diagnostics={diagnostics}
+                loading={diagnosticsLoading}
+                error={diagnosticsError}
+                isDark={isDark}
+                cleaning={cleaningLogs}
+                onRefresh={() => void loadDiagnostics()}
+                onCleanup={() => void handleCleanupLogs()}
               />
-            ) : (
-              <OTELSpanViewer />
-            )}
-          </div>
-        )}
+
+              <LogViewer
+                logs={logQuery.logs}
+                isDark={isDark}
+                onLoadMore={logQuery.loadMore}
+                hasMore={logQuery.hasMore}
+                isLoading={logQuery.isLoading}
+                isLoadingMore={logQuery.isLoadingMore}
+                error={logQuery.error}
+                onRetry={logQuery.retry}
+                searchQuery={searchQuery}
+                onTraceClick={(traceId) => setTraceIdFilter(traceId)}
+                selectedLogId={selectedLogId}
+                onSelectLog={(log) => setSelectedLogId(log?.id ?? null)}
+                onOpenTraceInOtel={openTraceInOtel}
+                onOpenSession={(sessionId) => void openSessionInChat(sessionId)}
+              />
+            </>
+          )}
+
+          {activeTab === "frontend" && <FrontendLogsTab isDark={isDark} />}
+
+          {activeTab === "sessions" && <SessionsTab isDark={isDark} />}
+
+          {activeTab === "runlogs" && (
+            <RunLogsTab isDark={isDark} appTimeZone={appTimeZone} />
+          )}
+
+          {/* 安全日志 */}
+          {activeTab === "security" && (
+            <div className="-mx-6 -mb-6">
+              <SecurityDashboard />
+            </div>
+          )}
+
+          {/* OTEL 追踪标签 */}
+          {activeTab === "otel" && (
+            <div className="max-w-3xl">
+              {ENABLE_TRACE_REDESIGN ? (
+                <OTELTraceViewer
+                  traceIdFilter={traceIdFilter || undefined}
+                  onClearTraceFilter={() => setTraceIdFilter("")}
+                />
+              ) : (
+                <OTELSpanViewer />
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

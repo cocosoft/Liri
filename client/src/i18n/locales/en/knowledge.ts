@@ -973,6 +973,7 @@ const enKnowledge = {
     cleanupBytes: "Freed {{size}}",
     cleanupNone: "No expired logs to clean",
     cleanupFailed: "Failed to clean logs",
+    tabsLabel: "Log sections",
     startTime: "Start time",
     endTime: "End time",
     runLogsDate: "Date",

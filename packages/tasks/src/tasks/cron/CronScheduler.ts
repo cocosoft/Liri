@@ -359,19 +359,22 @@ export class CronScheduler implements SchedulerLifecycle {
             continue;
           }
 
-          // 重新计算下次运行时间
+          // 重新计算下次运行时间；无未来发生时点（once/repeat 耗尽等）收敛 completed
           const nextRun = this.computeNextRun(job);
           if (nextRun) {
             await this.store.updateNextRun(job.id, nextRun);
+            this.emitCalendarStateChange(job.id, 'scheduled');
+          } else {
+            await this.store.updateJobState(job.id, 'completed');
+            this.emitCalendarStateChange(job.id, 'completed');
           }
-
-          this.emitCalendarStateChange(job.id, 'scheduled');
 
           logger.info('[CronScheduler] 恢复中断作业', {
             jobId: job.id,
             name: job.name,
             durationMs,
             nextRun,
+            nextState: nextRun ? 'scheduled' : 'completed',
           });
         } catch (jobErr) {
           handleError(jobErr, {

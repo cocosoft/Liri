@@ -127,8 +127,13 @@ export function closeSessionTab(
     parentTab ??
     remaining[Math.min(index, remaining.length - 1)] ??
     remaining[0];
+  // 2026-12-27 Issue #1211：父标签可被提前关闭；若关闭的是最后一个 sidechat 标签，
+  // 仍需回到父会话，避免当前会话停留在已归档/无标签的 sidechat 上。
+  const fallbackParentId =
+    !next && closing.kind === "sidechat" ? closing.parentSessionId : undefined;
+  const nextActiveSessionId = next?.sessionId ?? fallbackParentId;
   return {
     tabs: remaining,
-    ...(next ? { nextActiveSessionId: next.sessionId } : {}),
+    ...(nextActiveSessionId ? { nextActiveSessionId } : {}),
   };
 }

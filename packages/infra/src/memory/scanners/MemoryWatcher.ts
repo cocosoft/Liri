@@ -444,20 +444,18 @@ export class MemoryWatcher {
 
     await this.pollForChanges();
 
-    const oldPaths = Array.from(oldFiles.keys());
-    for (const filename of oldPaths) {
+    // 基于旧/新 knownFiles 精确汇总：deleted / added / modified 各一条（GitHub #1227）
+    for (const [filename] of Array.from(oldFiles.entries())) {
       if (!this.knownFiles.has(filename)) {
         changes.push({
-          type: 'added',
+          type: 'deleted',
           filePath: join(this.config.memoryDir, filename),
           fileName: filename,
           timestamp: Date.now(),
         });
       }
     }
-
-    const newPaths = Array.from(this.knownFiles.keys());
-    for (const filename of newPaths) {
+    for (const [filename, mtime] of Array.from(this.knownFiles.entries())) {
       if (!oldFiles.has(filename)) {
         changes.push({
           type: 'added',
@@ -465,17 +463,12 @@ export class MemoryWatcher {
           fileName: filename,
           timestamp: Date.now(),
         });
-      }
-    }
-
-    const oldEntries = Array.from(oldFiles.entries());
-    for (const [filename, mtime] of oldEntries) {
-      if (!this.knownFiles.has(filename)) {
+      } else if (mtime > (oldFiles.get(filename) ?? 0)) {
         changes.push({
-          type: 'deleted',
+          type: 'modified',
           filePath: join(this.config.memoryDir, filename),
           fileName: filename,
-          timestamp: Date.now(),
+          timestamp: mtime,
         });
       }
     }

@@ -142,7 +142,10 @@ export async function detectWakeWord(
     return { detected: false, matchedTrigger: null, remainingText: null };
   }
 
-  const activeTriggers = triggers ?? (await loadVoiceWakeConfig()).triggers;
+  const rawTriggers = triggers ?? (await loadVoiceWakeConfig()).triggers;
+  const activeTriggers = rawTriggers
+    .map((trigger) => (typeof trigger === 'string' ? trigger.trim() : ''))
+    .filter((trigger) => trigger.length > 0);
   const trimmed = transcript.trim();
   const normalized = trimmed.toLowerCase();
 
@@ -150,7 +153,7 @@ export async function detectWakeWord(
   const sorted = [...activeTriggers].sort((a, b) => b.length - a.length);
 
   for (const trigger of sorted) {
-    const idx = normalized.indexOf(trigger);
+    const idx = normalized.indexOf(trigger.toLowerCase());
     if (idx !== -1) {
       // 提取唤醒词后的剩余文本（与匹配使用同一 trim 后字符串，避免前导空白导致下标错位）
       const afterTrigger = trimmed.slice(idx + trigger.length).trim();

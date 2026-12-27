@@ -253,6 +253,22 @@ export interface CoreApiAppDeps {
   moduleEnablementSnapshot?: () => Promise<unknown>;
   /** 2026-12-27（P1-2）：沙箱配置/探测能力只读门面（infrastructure handler 经此取数） */
   sandboxOps?: () => Promise<SandboxOpsPort>;
+  /** 2026-12-27（P1-2）：Git 上下文快照门面（runtime -> context 收口） */
+  gitContextSnapshot?: () => Promise<{
+    isGitRepo: boolean;
+    status: {
+      branch: string;
+      mainBranch: string;
+      status: string;
+      recentCommits: string;
+      userName: string | null;
+    } | null;
+  }>;
+  /** 2026-12-27（P1-2）：PathGuard 指标门面（runtime -> chat 收口其中 1 个文件） */
+  pathGuardOps?: () => Promise<{
+    getMetrics(): Promise<Record<string, unknown>>;
+    resetMetrics(): Promise<void>;
+  }>;
 }
 
 let _registeredAppDeps: CoreApiAppDeps | undefined;
@@ -634,15 +650,26 @@ export class CoreAPIImpl implements CoreAPI {
       userName: string | null;
     } | null;
   }> {
-    return this.domainSnapshotOps.getGitContextSnapshot();
+    return this.requireAppFacade(
+      'gitContextSnapshot',
+      this.appDeps.gitContextSnapshot
+    );
   }
 
   async getPathGuardMetrics(): Promise<Record<string, unknown>> {
-    return this.domainSnapshotOps.getPathGuardMetrics();
+    const facade = await this.requireAppFacade(
+      'pathGuardOps',
+      this.appDeps.pathGuardOps
+    );
+    return facade.getMetrics();
   }
 
   async resetPathGuardMetrics(): Promise<void> {
-    return this.domainSnapshotOps.resetPathGuardMetrics();
+    const facade = await this.requireAppFacade(
+      'pathGuardOps',
+      this.appDeps.pathGuardOps
+    );
+    await facade.resetMetrics();
   }
 
   /** 2026-12-27（P1-2）：未注入的组合根门面统一 fail-closed */

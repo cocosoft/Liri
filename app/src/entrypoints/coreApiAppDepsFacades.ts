@@ -219,3 +219,42 @@ export function createSandboxOpsFacade(): () => Promise<
     };
   };
 }
+/** 2026-12-27（P1-2）：Git 上下文快照门面（runtime -> context 收口） */
+export function createGitContextSnapshotFacade(): () => Promise<{
+  isGitRepo: boolean;
+  status: {
+    branch: string;
+    mainBranch: string;
+    status: string;
+    recentCommits: string;
+    userName: string | null;
+  } | null;
+}> {
+  return async () => {
+    const { getGitContextService } =
+      await import('@modules/context/GitContextService');
+    const git = getGitContextService();
+    const isGitRepo = await git.isGitRepository();
+    if (!isGitRepo) {
+      return { isGitRepo: false, status: null };
+    }
+    return { isGitRepo: true, status: await git.getGitStatus() };
+  };
+}
+
+/** 2026-12-27（P1-2）：PathGuard 指标门面（runtime -> chat 收口其中 1 个文件） */
+export function createPathGuardOpsFacade(): () => Promise<{
+  getMetrics(): Promise<Record<string, unknown>>;
+  resetMetrics(): Promise<void>;
+}> {
+  return async () => {
+    const { getPathGuardMetrics, resetPathGuardMetrics } =
+      await import('@modules/chat/services/PathGuardService');
+    return {
+      getMetrics: async () => getPathGuardMetrics(),
+      resetMetrics: async () => {
+        resetPathGuardMetrics();
+      },
+    };
+  };
+}

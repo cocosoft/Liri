@@ -1,10 +1,10 @@
 {
   "version": 1,
   "note": "R00-003 动态跨层引用棘轮基线：key=srcModule -> tgtModule，count=存量上限；只降不升，新增/增长/过期按 error 阻断。",
-  "generatedAt": "2026-12-27T09:44:26.147Z",
-  "reason": "P1-2 切片3 (#380)：infrastructure→skills 6 处动态导入收敛到 SkillsOpsPort，动态跨层 30→29 / 17→16 组",
+  "generatedAt": "2026-12-27T10:00:44.246Z",
+  "reason": "P1-2 切片4 (#472)：runtime→context 与 PathGuard 指标改 CoreApiAppDeps 组合根门面，动态跨层 29→27 / 16→15 组",
   "expiresAt": "2027-03-31",
-  "total": 29,
+  "total": 27,
   "combos": {
     "infrastructure -> ai": {
       "count": 1
@@ -19,13 +19,10 @@
       "count": 1
     },
     "runtime -> chat": {
-      "count": 3
+      "count": 2
     },
     "runtime -> tasks": {
       "count": 4
-    },
-    "runtime -> context": {
-      "count": 1
     },
     "runtime -> workspaces": {
       "count": 1

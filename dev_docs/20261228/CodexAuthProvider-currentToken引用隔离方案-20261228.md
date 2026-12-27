@@ -34,15 +34,15 @@ getToken 返回 currentToken 副本；storeToken 复制入参后保存/缓存；
 - getToken 内部设置 currentToken 时构造新对象已独立；返回副本。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage；CodexAuthProvider 私有 currentToken 重置/清理；afterEach 恢复 storage/清理 root/env）：
+- [x] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage；CodexAuthProvider 私有 currentToken 重置/清理；afterEach 恢复 storage/清理 root/env）：
   - `const input = {accessToken:'at',refreshToken:'rt',expiresAt: future, tokenType:'Bearer'}; provider.storeToken(input); input.accessToken='tampered'; input.expiresAt=1;`
   - `const got = await provider.getToken(); expect(got?.accessToken).toBe('at'); expect(got?.expiresAt).toBe(future);`（当前 input 被共享 → tampered/1 失败）
   - `got!.accessToken='evil'; got!.expiresAt=2; const again=await provider.getToken(); expect(again?.accessToken).toBe('at'); expect(again?.expiresAt).toBe(future);`（当前 getToken 返回内部引用 → 被改失败）
   - 清理当前 Provider singleton currentToken 设为 null、manager.clearAllTokens、storage restore。
-- [ ] **Step 2: 验证失败**：入参/返回值污染。
-- [ ] **Step 3: 最小实现**：storeToken 复制 + getToken 返回副本。
-- [ ] **Step 4: 验证通过**：新测试 + codexAuthProviderPersistence / OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：入参/返回值污染。
+- [x] **Step 3: 最小实现**：storeToken 复制 + getToken 返回副本。
+- [x] **Step 4: 验证通过**：新测试 + codexAuthProviderPersistence / OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

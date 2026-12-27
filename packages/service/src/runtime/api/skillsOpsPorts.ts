@@ -30,8 +30,41 @@
  * ⚠️ 端口**禁止引用 app 类型**（`R00-001` 连类型导入也计）—— 本端口无 app 类型出参，故无需投影。
  */
 
+/** 技能登记项（列表展示所需最小字段） */
+export interface SkillRegistryEntryDto {
+  name: string;
+  description: string;
+  version: string;
+  source?: string;
+}
+
+/** 内置 prompt 技能内容（`handleSystemSkillContent` 回退路径） */
+export interface BuiltinSkillPromptContentDto {
+  content: string;
+  name: string;
+  description: string;
+  version: string;
+}
+
 /** 技能运维端口 */
 export interface SkillsOpsPort {
   /** 原 `reloadUserSkills()`（用户技能写盘/导入后，重载到运行时 registry + 刷新注入服务） */
   reloadUserSkills(): Promise<void>;
+  /** 启停/切换后刷新技能注入缓存 */
+  refreshSkillInjection(): Promise<void>;
+  /** 技能质量读数（已按技能汇总的遥测行） */
+  getSkillUsageStats(): Promise<unknown[]>;
+  /** 单会话技能质量分析 */
+  analyzeSkillSessionQuality(
+    sessionId: string,
+    events: unknown
+  ): Promise<unknown>;
+  /** 列出可执行技能包（只读登记，不执行） */
+  loadExecutableSkillPacks(): Promise<unknown>;
+  /** 技能登记表条目（`skillRegistry.getAll` 的最小投影） */
+  getRegistrySkills(includeDisabled: boolean): Promise<SkillRegistryEntryDto[]>;
+  /** prompt 类内置技能正文；非 prompt / 不存在返回 null */
+  getBuiltinSkillPromptContent(
+    skillId: string
+  ): Promise<BuiltinSkillPromptContentDto | null>;
 }

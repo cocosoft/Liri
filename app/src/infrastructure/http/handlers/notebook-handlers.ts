@@ -908,7 +908,13 @@ export async function handleMoveNotebook(
       throw new MarkdownNoteError('Target folder is not a directory', 409);
     }
     const current = await readMarkdownDetail(canonicalPath);
-    const targetPath = path.resolve(targetDir, path.basename(canonicalPath));
+    const resolvedTargetDir = existsSync(targetDir)
+      ? normalizeRealPath(await realpath(targetDir))
+      : targetDir;
+    const targetPath = path.resolve(
+      resolvedTargetDir,
+      path.basename(canonicalPath)
+    );
     if (targetPath === canonicalPath) {
       writeJson(res, 200, { notebook: current });
       return;

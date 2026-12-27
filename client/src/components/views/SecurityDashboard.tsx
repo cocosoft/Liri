@@ -59,6 +59,8 @@ function SecurityDashboard() {
   const [auditReload, setAuditReload] = useState(0);
   const auditSeqRef = useRef(0);
   const AUDIT_PAGE_SIZE = 20;
+  const AUDIT_EXPORT_PAGE_SIZE = 500;
+  const AUDIT_EXPORT_MAX_PAGES = 20;
 
   useEffect(() => {
     let cancelled = false;
@@ -192,19 +194,38 @@ function SecurityDashboard() {
     if (auditExporting) return;
     setAuditExporting(true);
     try {
-      const result = await securityService.getAuditLogsPage({
-        ...auditFilterParams(),
-        limit: 5000,
-        offset: 0,
-      });
-      const blob = new Blob([JSON.stringify(result, null, 2)], {
+      const filters = auditFilterParams();
+      const events: AuditLogEvent[] = [];
+      let total = 0;
+      let pageCount = 0;
+      while (pageCount < AUDIT_EXPORT_MAX_PAGES) {
+        const result = await securityService.getAuditLogsPage({
+          ...filters,
+          limit: AUDIT_EXPORT_PAGE_SIZE,
+          offset: events.length,
+        });
+        const pageEvents = Array.isArray(result.events) ? result.events : [];
+        events.push(...pageEvents);
+        total = typeof result.total === "number" ? result.total : events.length;
+        pageCount += 1;
+        if (pageEvents.length === 0 || events.length >= total) break;
+      }
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        events,
+        total,
+        truncated: events.length < total,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
         type: "application/json",
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
       a.download = `security-audit-${Date.now()}.json`;
+      document.body.appendChild(a);
       a.click();
+      document.body.removeChild(a);
       URL.revokeObjectURL(url);
       addToast("success", t("security.auditExportSuccess"));
     } catch (err) {

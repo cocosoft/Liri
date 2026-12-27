@@ -111,7 +111,10 @@ export class SessionSpanTracer {
    * @param maxSpans 最大 Span 数
    */
   constructor(maxSpans: number = 500) {
-    this.maxSpans = maxSpans;
+    const rawMaxSpans = maxSpans;
+    this.maxSpans = Number.isFinite(rawMaxSpans)
+      ? Math.max(0, Math.floor(rawMaxSpans))
+      : 0;
   }
 
   /**

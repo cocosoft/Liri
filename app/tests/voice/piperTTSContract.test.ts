@@ -31,8 +31,8 @@ describe('PiperTTSProvider.speak contract', () => {
     const spawnCalls: string[][] = [];
     const fakeSpawn = ((_cmd: string, args: string[]) => {
       spawnCalls.push(args);
-      const outputIndex = args.indexOf('--output');
-      const outputFile = args[outputIndex + 1]!;
+      const outputIndex = args.indexOf('-f');
+      const outputFile = outputIndex >= 0 ? args[outputIndex + 1] : null;
       const proc = new EventEmitter() as EventEmitter & {
         stdin: { write: (s: string) => void; end: () => void };
         stderr: EventEmitter;
@@ -42,8 +42,12 @@ describe('PiperTTSProvider.speak contract', () => {
       proc.stderr = new EventEmitter();
       proc.stdout = new EventEmitter();
       queueMicrotask(() => {
-        writeFileSync(outputFile, Buffer.from('RIFFpiper-wav'));
-        proc.emit('close', 0);
+        if (outputFile) {
+          writeFileSync(outputFile, Buffer.from('RIFFpiper-wav'));
+          proc.emit('close', 0);
+        } else {
+          proc.emit('close', 1);
+        }
       });
       return proc;
     }) as unknown as SpawnFn;
@@ -64,6 +68,8 @@ describe('PiperTTSProvider.speak contract', () => {
     expect(result.audioFormat).toBe('wav');
     expect(result.audioData?.toString()).toBe('RIFFpiper-wav');
     expect(spawnCalls).toHaveLength(1);
+    expect(spawnCalls[0]).toContain('-f');
+    expect(spawnCalls[0]).not.toContain('--output');
   });
 
   it('已 abort 的 signal 直接返回取消且不启动 piper', async () => {

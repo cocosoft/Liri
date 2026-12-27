@@ -173,6 +173,13 @@ export async function handleRemoveProjectWorktree(
         context: { projectId },
       });
       if (!res.headersSent) {
+        try {
+          await port.projectWorktreeRemove(sandboxPath, body.path, {
+            blockedReason: 'session_check_failed',
+          });
+        } catch {
+          // @ignore-catch — 审计记录失败不影响阻塞错误响应
+        }
         json(res, 409, {
           error: '无法校验会话引用，已保留工作树',
           code: 'session_check_failed',
@@ -181,6 +188,13 @@ export async function handleRemoveProjectWorktree(
       return;
     }
     if (blockingSessionIds.length > 0) {
+      try {
+        await port.projectWorktreeRemove(sandboxPath, body.path, {
+          blockedReason: 'retained_by_active_session',
+        });
+      } catch {
+        // @ignore-catch — 审计记录失败不影响阻塞错误响应
+      }
       json(res, 409, {
         error: '工作树仍被未归档会话引用，已保留',
         code: 'retained_by_active_session',

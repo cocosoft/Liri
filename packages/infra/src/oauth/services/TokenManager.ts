@@ -291,6 +291,15 @@ export class TokenManager {
     for (const key of keys) {
       await this.revokeToken(key);
     }
+    try {
+      await this.storage.deleteAllTokens();
+    } catch (err) {
+      logger.warn(
+        `Failed to delete persisted tokens during revokeAll: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    }
     this.tokenCache.clear();
     this.refreshScheduler.clearAll();
     logger.info('All tokens revoked');

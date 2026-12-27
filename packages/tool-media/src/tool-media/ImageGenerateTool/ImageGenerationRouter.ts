@@ -85,7 +85,7 @@ export class ImageGenerationRouter {
    */
   /**
    * @param options.skipCache 跳过读/写缓存（自动补足 `n` 时必须开启）：
-   *   缓存 key 只含 prompt/format/size、不含 `n`，复用会返回**同一批图** ⇒ 补足变成重复图。
+   *   补足过程会多次请求同一 prompt，复用缓存会返回**同一批图** ⇒ 补足变成重复图。
    */
   async generate(
     params: ImageGenerationParams,

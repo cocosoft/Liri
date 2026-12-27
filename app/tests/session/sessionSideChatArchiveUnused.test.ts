@@ -90,6 +90,7 @@ describe("POST archive-if-unused handler（Issue #388）", () => {
     let payload = "";
     const ctx = {
       readRequestBody: async () => "",
+      broadcastEvent: () => {},
       sendError: () => {
         status = 500;
       },

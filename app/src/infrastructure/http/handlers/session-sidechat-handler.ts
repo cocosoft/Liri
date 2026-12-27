@@ -166,6 +166,11 @@ export async function handleArchiveUnusedSideChat(
     }
     const archivedAt = new Date().toISOString();
     await coreAPI.updateSessionMeta(sessionId, { archivedAt });
+    // 2026-12-27 Issue #787：关闭未使用 sidechat 归档后广播，其他标签页同步隐藏
+    _ctx.broadcastEvent('session:meta_updated', {
+      id: sessionId,
+      archivedAt,
+    });
     sendJsonPayload(
       req,
       res,

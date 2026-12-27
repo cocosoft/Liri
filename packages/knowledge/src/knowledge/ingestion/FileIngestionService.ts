@@ -115,6 +115,19 @@ export class FileIngestionService {
     options: IngestionOptions = {}
   ): Promise<IngestionResult> {
     const resolvedPath = resolve(filePath);
+    const sourceFileName = basename(resolvedPath);
+
+    if (isRawCompanionFile(sourceFileName)) {
+      return {
+        success: false,
+        rawPath: '',
+        fileName: sourceFileName,
+        category: 'other',
+        action: 'skipped',
+        error:
+          '保留的 raw 伴侣文件名（.meta.json/.locators.json）不能作为知识源摄取',
+      };
+    }
 
     if (shouldSkipFile(resolvedPath)) {
       return {

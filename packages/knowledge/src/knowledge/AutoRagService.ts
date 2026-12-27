@@ -65,6 +65,11 @@ export interface RagResult {
   score?: number;
 }
 
+function safePageCount(value: unknown, fallback = 3): number {
+  const n = Number(value ?? fallback);
+  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : fallback;
+}
+
 /**
  * 自动 RAG 服务
  *
@@ -146,10 +151,12 @@ export class AutoRagService {
     maxPages: number = 3
   ): Promise<RagResult[]> {
     const results: RagResult[] = [];
+    const maxCount = safePageCount(maxPages);
+    if (maxCount === 0) return [];
     const pages = await this.listMdPages();
 
     for (const filename of pages) {
-      if (results.length >= maxPages) break;
+      if (results.length >= maxCount) break;
 
       const filePath = join(this.knowledgeRoot, filename);
       let content: string;
@@ -201,6 +208,8 @@ export class AutoRagService {
    * @returns 按相似度降序排列的结果
    */
   async semanticSearch(query: string, topK: number = 3): Promise<RagResult[]> {
+    const maxCount = safePageCount(topK);
+    if (maxCount === 0) return [];
     const pages = await this.listMdPages();
     if (pages.length === 0) return [];
 
@@ -263,7 +272,7 @@ export class AutoRagService {
     }
 
     scored.sort((a, b) => b.score - a.score);
-    const top = scored.slice(0, topK);
+    const top = scored.slice(0, maxCount);
 
     return top.map((hit) => ({
       filename: hit.filename,
@@ -297,7 +306,7 @@ export class AutoRagService {
       allowSemanticFallback?: boolean;
     }
   ): Promise<RagResult[]> {
-    const maxPages = options?.maxPages ?? 3;
+    const maxPages = safePageCount(options?.maxPages ?? 3);
     const allowFallback = options?.allowSemanticFallback ?? true;
 
     // 优先 L2：关键词检索

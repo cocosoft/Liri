@@ -26,15 +26,15 @@ loadRules 返回值、getRuleById 返回值和 addRule 入参均隔离拷贝，�
 - `addRule(rule)`：`nextRules.push({ ...rule });`
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（扩展 ruleManagerGetRulesImmutability.test）：
+- [x] **Step 1: 写失败测试**（扩展 ruleManagerGetRulesImmutability.test）：
   - 构造 ruleObj 调用 manager.addRule(ruleObj)；修改 `ruleObj.behavior=DENY`, `ruleObj.contentPattern='^rm '` ⇒ getRules()/getRuleById(id) 仍 ALLOW/'^git '、磁盘不变（当前可能泄漏失败）；
   - `const byId = manager.getRuleById(id)!; byId.behavior=DENY;` ⇒ getRuleById/getRules 仍 ALLOW；
   - `const loaded = manager.loadRules(); loaded[0].behavior=DENY; loaded.push(...)` ⇒ getRules 仍原规则且长度不变；
   - 原 getRules 测试保持。
-- [ ] **Step 2: 验证失败**：修改泄漏。
-- [ ] **Step 3: 最小实现**：三处拷贝。
-- [ ] **Step 4: 验证通过**：ruleManagerGetRulesImmutability / ruleManagerReloadStale / toolRuleCrud / 权限回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：修改泄漏。
+- [x] **Step 3: 最小实现**：三处拷贝。
+- [x] **Step 4: 验证通过**：ruleManagerGetRulesImmutability / ruleManagerReloadStale / toolRuleCrud / 权限回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

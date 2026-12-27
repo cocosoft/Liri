@@ -3,6 +3,7 @@
  * 实现 RFC 6749 Section 4.1 + PKCE (RFC 7636)
  */
 
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { OAuthClient } from '../services/OAuthClient';
 import type { TokenResponse } from '../services/OAuthClient';
 import {
@@ -14,6 +15,17 @@ import type { OAuthConfig, OAuthAuthResult } from '../types/OAuthTypes';
 import { OAuthError } from '../types/OAuthTypes';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('oauth:flows:authCode');
+
+/** 协议安全参数：不允许被 additionalParams 覆盖 */
+const RESERVED_AUTHORIZATION_PARAMS = new Set([
+  'response_type',
+  'client_id',
+  'redirect_uri',
+  'state',
+  'code_challenge',
+  'code_challenge_method',
+  'scope',
+]);
 
 export interface AuthorizationCodeFlowOptions {
   state?: string;
@@ -71,6 +83,10 @@ export class AuthorizationCodeFlow {
     }
     if (options?.additionalParams) {
       for (const [key, value] of Object.entries(options.additionalParams)) {
+        if (RESERVED_AUTHORIZATION_PARAMS.has(key)) {
+          logger.warn('忽略 additionalParams 中保留的 OAuth 安全参数', { key });
+          continue;
+        }
         url.searchParams.set(key, value);
       }
     }
@@ -109,7 +125,13 @@ export class AuthorizationCodeFlow {
    * 验证 state 参数，防止 CSRF
    */
   verifyState(expectedState: string, actualState: string): void {
-    if (expectedState !== actualState) {
+    const expectedDigest = createHash('sha256')
+      .update(expectedState, 'utf8')
+      .digest();
+    const actualDigest = createHash('sha256')
+      .update(actualState, 'utf8')
+      .digest();
+    if (!timingSafeEqual(expectedDigest, actualDigest)) {
       logger.warn('OAuth state mismatch — possible CSRF', {
         expectedState: expectedState.slice(0, 8) + '...',
         actualState: actualState.slice(0, 8) + '...',

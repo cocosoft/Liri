@@ -134,4 +134,23 @@ describe('OpenAITTSProvider timeout/cancel contract', () => {
     expect(stopped).not.toBe('timeout');
     expect(created[1]?.destroyed).toBe(true);
   });
+
+  it('自定义 baseUrl 完整 URL 正确解析 hostname/port/路径前缀', async () => {
+    installFakeRequest();
+    respondOnEnd = (req) => {
+      setTimeout(() => req.destroy(new Error('mock stop')), 5);
+    };
+
+    const provider = new OpenAITTSProvider({
+      apiKey: 'test-key',
+      baseUrl: 'https://proxy.example.com:8443/openai',
+    });
+    await race(provider.speak({ text: 'hello' }));
+
+    expect(created).toHaveLength(1);
+    const options = created[0]!.options;
+    expect(options.hostname).toBe('proxy.example.com');
+    expect(options.port).toBe(8443);
+    expect(options.path).toBe('/openai/v1/audio/speech');
+  });
 });

@@ -46,6 +46,7 @@ export function flattenSession<S extends Session | null>(session: S): S {
       section?: string;
       metadataRevision?: number;
       sideChat?: boolean;
+      parentSessionId?: string;
       autoResumeMode?: string;
     };
   };
@@ -151,6 +152,10 @@ export function flattenSession<S extends Session | null>(session: S): S {
       ? { archivedAt: raw.metadata.archivedAt }
       : {}),
     ...(raw.metadata?.sideChat === true ? { sideChat: true } : {}),
+    ...(typeof raw.metadata?.parentSessionId === "string" &&
+    raw.metadata.parentSessionId.length > 0
+      ? { parentSessionId: raw.metadata.parentSessionId }
+      : {}),
     ...(autoResumeMode ? { autoResumeMode } : {}),
   };
 }

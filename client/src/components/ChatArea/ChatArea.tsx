@@ -59,6 +59,7 @@ import SessionStatusBar from "./SessionStatusBar";
 import { usePdcaAutoAppend } from "./usePdcaAutoAppend";
 import ChatPdcaDrawer from "./ChatPdcaDrawer";
 import ChatInput from "./ChatInput";
+import SessionTabBar from "./SessionTabBar";
 import QueuedInputsBar from "./QueuedInputsBar";
 // UI 期 UI-2（2026-09-23 修复计划 §十）：PDCA 入口判据（浮动栏徽标 + 展开面板共用同一来源）
 import { usePdcaEntry } from "./usePdcaEntry";
@@ -709,6 +710,7 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
 
   return (
     <div className="flex-1 relative min-w-0 bg-gray-50 dark:bg-gray-900 flex flex-col min-h-0">
+      <SessionTabBar />
       {/* X11：会话级目标条（顶栏下方、消息区上方；无 sessionId 时不渲染） */}
       {/* 矮视口折叠（2026-10-29 巡检 P2 收尾，用户裁定）：569 高时目标条占 41px，
           与输入区叠加后消息区只剩 181px。这里只折叠**目标条展示**（目标数据仍可经

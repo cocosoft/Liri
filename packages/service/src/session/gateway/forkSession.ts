@@ -30,6 +30,7 @@ import { resolveWorktreeHash } from "@openliri/infra/environment";
 
 import { EventLogStorage } from "../storage/EventLogStorage";
 import { planKernelFork } from "../kernel/SessionFork";
+import { canUseSessionAsSideChatSource } from "./sideChatPolicy";
 import { copySessionAttachmentsForFork } from "../kernel/SessionAttachments";
 import type { LiriEvent } from "../types/events.js";
 import type { SessionGatewayKernelFork } from "./kernelFork.js";
@@ -116,6 +117,15 @@ export async function forkSessionFrom(
       return {
         success: false,
         error: `source session not found: ${sourceId}`,
+      };
+    }
+
+    // 2026-12-27 Phase 38（Issue #56）：sidechat 不可作为来源再次创建 sidechat（禁止嵌套）。
+    if (options.sideChat && !canUseSessionAsSideChatSource(source)) {
+      return {
+        success: false,
+        error:
+          "a side conversation cannot be the source of another side conversation",
       };
     }
 

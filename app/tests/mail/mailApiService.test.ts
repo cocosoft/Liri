@@ -464,6 +464,25 @@ describe('A6-1-2a mailApiService', () => {
     ]);
   });
 
+  it('sendMailFromApi：空数组收件人/纯空白主题正文被拦截且不发送', async () => {
+    const cases: Array<Record<string, unknown>> = [
+      { to: [], subject: 's', body: 'b' },
+      { to: ['   '], subject: 's', body: 'b' },
+      { to: 'a@x.com', subject: '   ', body: 'b' },
+      { to: 'a@x.com', subject: 's', body: '   ' },
+    ];
+    for (const body of cases) {
+      const { deps, toolState } = makeDeps();
+      const res = await sendMailFromApi(body, deps);
+      expect(res).toEqual({
+        ok: false,
+        reason: 'missing-fields',
+        message: '收件人、主题、正文不能为空',
+      });
+      expect(toolState.sentArgs).toHaveLength(0);
+    }
+  });
+
   it('sendMailFromApi：cc/htmlBody/accountId 透传给 EmailTool.send（B3/B4）', async () => {
     const { deps, toolState } = makeDeps();
     const res = await sendMailFromApi(

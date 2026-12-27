@@ -68,6 +68,22 @@ function invalidStatusResult(value: unknown) {
   };
 }
 
+/** 解析列表范围边界：YYYY-MM-DD 按本地日（to 含当日 23:59:59.999），其余按绝对时间 */
+function parseListBoundary(value: string, endOfDay: boolean): number | null {
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (dateOnly) {
+    const year = Number(dateOnly[1]);
+    const month = Number(dateOnly[2]) - 1;
+    const day = Number(dateOnly[3]);
+    const date = endOfDay
+      ? new Date(year, month, day, 23, 59, 59, 999)
+      : new Date(year, month, day, 0, 0, 0, 0);
+    return Number.isNaN(date.getTime()) ? null : date.getTime();
+  }
+  const ms = new Date(value).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
 /** 日程列表（支持 from / to / q 过滤并按开始时间排序） */
 export async function listCalendarEvents(
   query: { from?: string; to?: string; q?: string },
@@ -76,11 +92,19 @@ export async function listCalendarEvents(
   const resolved = resolveDeps(deps);
   const cal = resolved.createCalendarTool();
   let events = await cal.list();
-  const from = query.from || '';
-  const to = query.to || '';
+  const fromRaw = query.from || '';
+  const toRaw = query.to || '';
   const q = query.q || '';
-  if (from) events = events.filter((event) => event.start >= from);
-  if (to) events = events.filter((event) => event.end <= to);
+  const fromMs = fromRaw ? parseListBoundary(fromRaw, false) : null;
+  const toMs = toRaw ? parseListBoundary(toRaw, true) : null;
+  if (fromMs !== null) {
+    events = events.filter(
+      (event) => new Date(event.start).getTime() >= fromMs
+    );
+  }
+  if (toMs !== null) {
+    events = events.filter((event) => new Date(event.end).getTime() <= toMs);
+  }
   if (q) {
     events = events.filter(
       (event) =>

@@ -110,6 +110,12 @@ describe('A6-1-2b calendarApiService', () => {
     );
     expect(ranged.map((e) => e.id)).toEqual(['b']);
 
+    const dateOnly = await listCalendarEvents(
+      { from: '2026-01-02', to: '2026-01-02' },
+      deps
+    );
+    expect(dateOnly.map((e) => e.id)).toEqual(['b']);
+
     const searched = await listCalendarEvents({ q: '重要' }, deps);
     expect(searched.map((e) => e.id)).toEqual(['a']);
   });

@@ -18,9 +18,25 @@ const LOG_LEVEL_PRIORITY: Record<LogLevel, number> = {
   error: 3,
 };
 
-const currentLevel: LogLevel =
-  (import.meta.env.VITE_LOG_LEVEL as LogLevel) ||
-  (import.meta.env.PROD ? "warn" : "info");
+function normalizeLogLevel(raw: unknown, fallback: LogLevel): LogLevel {
+  if (typeof raw !== "string") return fallback;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "warning") return "warn";
+  if (
+    normalized === "debug" ||
+    normalized === "info" ||
+    normalized === "warn" ||
+    normalized === "error"
+  ) {
+    return normalized;
+  }
+  return fallback;
+}
+
+const currentLevel: LogLevel = normalizeLogLevel(
+  import.meta.env.VITE_LOG_LEVEL,
+  import.meta.env.PROD ? "warn" : "info",
+);
 
 function shouldLog(level: LogLevel): boolean {
   return LOG_LEVEL_PRIORITY[level] >= LOG_LEVEL_PRIORITY[currentLevel];

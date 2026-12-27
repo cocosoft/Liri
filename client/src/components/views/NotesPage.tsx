@@ -151,6 +151,7 @@ export default function NotesPage() {
   const openingMdRef = useRef(false);
   const loadingMoreRef = useRef(false);
   const loadedCountRef = useRef(0);
+  const openPanelSeq = useRef(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [nextOffset, setNextOffset] = useState(0);
   const [totalNotes, setTotalNotes] = useState<number | null>(null);
@@ -736,12 +737,15 @@ export default function NotesPage() {
   }, [handleSave, mdDialogOpen, historySnapshots, trashItems, settingsOpen]);
 
   const openSettings = async () => {
+    const seq = ++openPanelSeq.current;
     setError(null);
     try {
       const settings = await notebookService.getSettings();
+      if (seq !== openPanelSeq.current) return;
       setCaptureSettings(settings.autoCapture);
       setSettingsOpen(true);
     } catch (e) {
+      if (seq !== openPanelSeq.current) return;
       setError(e instanceof Error ? e.message : String(e));
       handleClientError(e, {
         module: "views:NotesPage",
@@ -928,13 +932,14 @@ export default function NotesPage() {
   const openHistory = async () => {
     if (!selectedId || editingNew) return;
     const opSeq = requestSeq.current;
+    const seq = ++openPanelSeq.current;
     setError(null);
     try {
       const snapshots = await notebookService.listSnapshots(selectedId);
-      if (opSeq !== requestSeq.current) return;
+      if (opSeq !== requestSeq.current || seq !== openPanelSeq.current) return;
       setHistorySnapshots(snapshots);
     } catch (e) {
-      if (opSeq !== requestSeq.current) return;
+      if (opSeq !== requestSeq.current || seq !== openPanelSeq.current) return;
       setError(e instanceof Error ? e.message : String(e));
       handleClientError(e, {
         module: "views:NotesPage",
@@ -978,10 +983,14 @@ export default function NotesPage() {
   };
 
   const openTrash = async () => {
+    const seq = ++openPanelSeq.current;
     setError(null);
     try {
-      setTrashItems(await notebookService.listTrash());
+      const items = await notebookService.listTrash();
+      if (seq !== openPanelSeq.current) return;
+      setTrashItems(items);
     } catch (e) {
+      if (seq !== openPanelSeq.current) return;
       setError(e instanceof Error ? e.message : String(e));
       handleClientError(e, {
         module: "views:NotesPage",

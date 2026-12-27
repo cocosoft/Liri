@@ -114,10 +114,15 @@ export abstract class BaseOAuthProvider implements OAuthProvider {
     };
   }
 
-  async revokeToken(): Promise<void> {
+  async revokeToken(accessToken?: string): Promise<void> {
+    const token = accessToken?.trim();
+    if (!token) {
+      logger.warn('Skip remote token revocation: missing access token');
+      return;
+    }
     try {
       await this.client.revokeToken({
-        token: '',
+        token,
         tokenTypeHint: 'access_token',
       });
     } catch (err) {

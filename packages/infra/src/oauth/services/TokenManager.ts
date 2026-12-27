@@ -68,8 +68,11 @@ export class TokenManager {
 
   /** Provider 级刷新回调（按 serverKey 注册） */
   private refreshCallbacks: Map<string, TokenRefreshFn> = new Map();
-  /** Provider 级撤销回调（按 serverKey 注册） */
-  private revokeCallbacks: Map<string, () => Promise<void>> = new Map();
+  /** Provider 级撤销回调（按 serverKey 注册；接收缓存中的 accessToken） */
+  private revokeCallbacks: Map<
+    string,
+    (accessToken?: string) => Promise<void>
+  > = new Map();
 
   /** 401 去重：防止同一 serverKey 多次 401 触发重复 OAuth 流程 */
   private pending401s = new Map<string, Promise<boolean>>();
@@ -246,7 +249,10 @@ export class TokenManager {
   /**
    * 设置 Token 撤销回调
    */
-  setRevokeCallback(serverKey: string, callback: () => Promise<void>): void {
+  setRevokeCallback(
+    serverKey: string,
+    callback: (accessToken?: string) => Promise<void>
+  ): void {
     this.revokeCallbacks.set(serverKey, callback);
   }
 
@@ -255,9 +261,10 @@ export class TokenManager {
    */
   async revokeToken(serverKey: string): Promise<void> {
     const revokeCb = this.revokeCallbacks.get(serverKey);
+    const cached = this.tokenCache.get(serverKey);
     if (revokeCb) {
       try {
-        await revokeCb();
+        await revokeCb(cached?.accessToken);
         logger.info(`Token revoked remotely for ${serverKey}`);
       } catch (error) {
         logger.warn(

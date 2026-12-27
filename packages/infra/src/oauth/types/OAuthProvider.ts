@@ -85,8 +85,9 @@ export interface OAuthProvider {
 
   /**
    * 撤销Token
+   * @param accessToken 待撤销的访问令牌（缺省时跳过远程撤销）
    */
-  revokeToken(): Promise<void>;
+  revokeToken(accessToken?: string): Promise<void>;
 
   /**
    * 获取用户信息

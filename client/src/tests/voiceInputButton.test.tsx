@@ -603,6 +603,77 @@ describe("VoiceInputButton · 流式终态", () => {
     unmount();
   });
 
+  it("后端自动 final 且用户未松手时回收 MediaRecorder 与音轨", async () => {
+    resetStore(true);
+    const { stream, stop: trackStop } = makeStream();
+    const getUserMedia = vi.fn().mockImplementation(async () => stream);
+    setMediaDevices({ getUserMedia });
+
+    class StreamingFinalWebSocket {
+      static OPEN = 1;
+      readyState = 0;
+      onopen: (() => void) | null = null;
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      onclose: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(_url: string, _protocols?: string[]) {
+        queueMicrotask(() => {
+          this.readyState = 1;
+          this.onopen?.();
+        });
+      }
+      send(data: unknown) {
+        if (typeof data !== "string") return;
+        try {
+          const parsed = JSON.parse(data) as { type?: string };
+          if (parsed.type === "config") {
+            setTimeout(() => {
+              this.onmessage?.({
+                data: JSON.stringify({
+                  type: "final",
+                  text: "自动终态",
+                  segments: [],
+                }),
+              } as MessageEvent);
+            }, 20);
+          }
+        } catch {
+          // ignore
+        }
+      }
+      close() {
+        this.readyState = 3;
+        this.onclose?.();
+      }
+    }
+    vi.stubGlobal("WebSocket", StreamingFinalWebSocket);
+
+    const onTranscribed = vi.fn();
+    const { container, unmount } = render(
+      <VoiceInputButton isDark={false} onTranscribed={onTranscribed} />,
+    );
+    const button = container.querySelector("button")!;
+
+    fireEvent.mouseDown(button);
+    await waitFor(
+      () => expect(onTranscribed).toHaveBeenCalledWith("自动终态"),
+      {
+        timeout: 1500,
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const recorder = recorderInstances[0] as unknown as {
+      state: string;
+      stop: ReturnType<typeof vi.fn>;
+    };
+    expect(recorder.state).toBe("inactive");
+    expect(recorder.stop).toHaveBeenCalled();
+    expect(trackStop).toHaveBeenCalled();
+    expect(useVoiceStore.getState().isRecording).toBe(false);
+    unmount();
+  });
+
   it("松手后流式 STT 失败 ⇒ 回退已录音频文件转写并只提交一次", async () => {
     resetStore(true);
     const getUserMedia = vi

@@ -360,6 +360,7 @@ export async function searchMemory(
   // ③ transcript 兜底：仅"会话相关范围 + 记忆零命中"时，回退到原始会话记录
   if (
     hits.length === 0 &&
+    !typeFilter &&
     sessionId &&
     (scope === 'session' || scope === 'all')
   ) {

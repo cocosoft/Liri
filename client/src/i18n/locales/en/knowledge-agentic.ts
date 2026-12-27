@@ -55,6 +55,7 @@ export const enKnowledgeAgentic = {
     errorLabel: "Error:",
     subTasksLabel: "Subtasks ({{n}}):",
     logsLabel: "Logs ({{n}}):",
+    logsLoadFailed: "Failed to load logs",
     realtimeProgress: "Live progress:",
     // —— AgentAdvancedPage (advanced management) ——
     advancedTitle: "Agent Advanced Management",

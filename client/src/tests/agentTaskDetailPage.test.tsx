@@ -140,6 +140,42 @@ describe("AgentPage 详情日志与终态轮询（issue #275）", () => {
     expect(progressSpy).toHaveBeenCalledTimes(1);
   });
 
+  it("日志加载失败显示提示，重新加载成功清除（issue #617）", async () => {
+    const task = makeTask();
+    vi.spyOn(agentService, "listTasks").mockResolvedValue([task]);
+    const logsSpy = vi
+      .spyOn(agentService, "getTaskLogs")
+      .mockRejectedValueOnce(new Error("logs failed"))
+      .mockResolvedValueOnce(["恢复日志"]);
+    vi.spyOn(agentService, "getTask").mockResolvedValue({
+      agentId: task.id,
+      state: "completed",
+      progress: 100,
+      message: "done",
+    });
+    useAgentListStore.setState({ tasks: [task] });
+
+    render(
+      <MemoryRouter>
+        <AgentPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText("详情任务")).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByText("详情任务"));
+    expect(await screen.findByText(/日志加载失败/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("详情任务"));
+    fireEvent.click(screen.getByText("详情任务"));
+    await waitFor(() =>
+      expect(screen.getByText("恢复日志")).toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/日志加载失败/)).toBeNull();
+    expect(logsSpy).toHaveBeenCalledTimes(2);
+  });
+
   it("运行中任务进入终态后刷新日志", async () => {
     const running = makeTask({ status: "running" });
     vi.spyOn(agentService, "listTasks").mockResolvedValue([running]);

@@ -55,6 +55,7 @@ export const zhKnowledgeAgentic = {
     errorLabel: "错误:",
     subTasksLabel: "子任务 ({{n}}):",
     logsLabel: "日志 ({{n}}):",
+    logsLoadFailed: "日志加载失败",
     realtimeProgress: "实时进度:",
     // —— AgentAdvancedPage（高级管理）——
     advancedTitle: "Agent 高级管理",

@@ -103,6 +103,7 @@ export default function NotesPage() {
   const [tagsText, setTagsText] = useState("");
   const [baselineTagsText, setBaselineTagsText] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [activeNote, setActiveNote] = useState<NotebookDetail | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [captureSettings, setCaptureSettings] =
     useState<NoteCaptureSettings | null>(null);
@@ -113,6 +114,7 @@ export default function NotesPage() {
 
   const applyDetail = useCallback((detail: NotebookDetail) => {
     setSelectedId(detail.id);
+    setActiveNote(detail);
     setEditingNew(false);
     setTitle(detail.title);
     setContent(detail.content);
@@ -146,6 +148,7 @@ export default function NotesPage() {
   const startNewNote = useCallback(() => {
     requestSeq.current += 1;
     setSelectedId(null);
+    setActiveNote(null);
     setEditingNew(true);
     setBaselineTitle("");
     setBaselineContent("");
@@ -345,7 +348,6 @@ export default function NotesPage() {
     };
   }, [refreshList, loadDetail, startNewNote]);
 
-  const activeNote = notes.find((n) => n.id === selectedId);
   const activeIsMarkdown = activeNote?.format === "markdown";
 
   useEffect(() => {
@@ -409,11 +411,25 @@ export default function NotesPage() {
           n.preview.toLowerCase().includes(q),
       );
     }
-    if (!folderFilter) return result;
-    return result.filter(
-      (note) => extractNoteFolder(note.path) === folderFilter,
-    );
-  }, [notes, search, searchHits, folderFilter]);
+    let filtered = result;
+    if (scopeFilter) {
+      filtered = filtered.filter(
+        (note) => (note.scope ?? "user") === scopeFilter,
+      );
+    }
+    const normalizedTag = tagFilter.trim().toLowerCase();
+    if (normalizedTag) {
+      filtered = filtered.filter((note) =>
+        (note.tags ?? []).some((tag) => tag.toLowerCase() === normalizedTag),
+      );
+    }
+    if (folderFilter) {
+      filtered = filtered.filter(
+        (note) => extractNoteFolder(note.path) === folderFilter,
+      );
+    }
+    return filtered;
+  }, [notes, search, searchHits, scopeFilter, tagFilter, folderFilter]);
 
   const isDirty = editingNew
     ? title.trim().length > 0 ||

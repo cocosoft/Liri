@@ -390,6 +390,15 @@ describe("P2 工具描述摘要（toPlainSummary）", () => {
     expect(out).toContain("结尾");
   });
 
+  it("保留 snake_case 参数/工具名中的下划线（#832）", () => {
+    const out = toPlainSummary(
+      "请传 content_file 或 page_range 参数；工具 ask_user_question 支持确认。",
+    );
+    expect(out).toContain("content_file");
+    expect(out).toContain("page_range");
+    expect(out).toContain("ask_user_question");
+  });
+
   it("空串/纯空白 ⇒ 空串（渲染侧按 falsy 跳过）", () => {
     expect(toPlainSummary("")).toBe("");
     expect(toPlainSummary("  \n\n ")).toBe("");

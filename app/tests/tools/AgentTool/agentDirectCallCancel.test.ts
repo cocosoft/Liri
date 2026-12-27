@@ -6,7 +6,10 @@ import {
   AgentTool,
   setAgentToolManager,
 } from '@openliri/tool-agent/AgentTool/AgentTool';
-import { getToolAccessPort, registerToolAccessPort } from '@openliri/infra/utils/toolContract/toolAccessPort';
+import {
+  getToolAccessPort,
+  registerToolAccessPort,
+} from '@openliri/infra/utils/toolContract/toolAccessPort';
 import {
   getAiRuntimePort,
   registerAiRuntimePort,
@@ -50,10 +53,7 @@ describe('AgentTool 直调路径取消（issue #707）', () => {
     const provider = {
       id: 'fake-direct',
       displayName: 'Fake Direct',
-      chat: async (
-        _messages: unknown,
-        options?: { signal?: AbortSignal }
-      ) => {
+      chat: async (_messages: unknown, options?: { signal?: AbortSignal }) => {
         capturedSignal = options?.signal;
         startedResolve();
         await new Promise<void>((resolve, reject) => {
@@ -103,9 +103,8 @@ describe('AgentTool 直调路径取消（issue #707）', () => {
 
       // 通过 ledger/执行 id 无法直接取，用 execute 返回前的活跃 id 由 stopAgent 校验，
       // 这里从活跃台账读取（本用例只有一个 run）。
-      const { getAgentRunLedger } = await import(
-        '@openliri/tool-agent/AgentTool/AgentRunLedger'
-      );
+      const { getAgentRunLedger } =
+        await import('@openliri/tool-agent/AgentTool/AgentRunLedger');
       const active = getAgentRunLedger().listActive();
       expect(active).toHaveLength(1);
       const agentId = active[0]!.id;

@@ -115,17 +115,46 @@ class OAuthStorageImpl implements OAuthStorage {
     key: Buffer
   ): Promise<{ token: OAuthTokenData; serverKey?: string }> {
     const encrypted = await readFile(filePath);
-    const parsed = JSON.parse(this.decrypt(encrypted, key)) as Record<
-      string,
-      unknown
-    >;
+    const raw: unknown = JSON.parse(this.decrypt(encrypted, key));
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new AppError(
+        'OAuth 令牌文件载荷不是 JSON 对象',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        'OAUTH_TOKEN_STORE_CORRUPT'
+      );
+    }
+    const record = raw as Record<string, unknown>;
+    const accessToken = record['accessToken'];
+    if (typeof accessToken !== 'string' || accessToken.trim().length === 0) {
+      throw new AppError(
+        'OAuth 令牌文件缺少有效 accessToken',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        'OAUTH_TOKEN_STORE_CORRUPT'
+      );
+    }
+    const expiresAt = record['expiresAt'];
+    if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt)) {
+      throw new AppError(
+        'OAuth 令牌文件缺少有效 expiresAt',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        'OAUTH_TOKEN_STORE_CORRUPT'
+      );
+    }
     const serverKey =
-      typeof parsed['serverKey'] === 'string'
-        ? parsed['serverKey']
-        : undefined;
-    delete parsed['serverKey'];
+      typeof record['serverKey'] === 'string' ? record['serverKey'] : undefined;
+    delete record['serverKey'];
+    const refreshToken =
+      typeof record['refreshToken'] === 'string' ? record['refreshToken'] : '';
     return {
-      token: parsed as unknown as OAuthTokenData,
+      token: {
+        ...record,
+        accessToken,
+        refreshToken,
+        expiresAt,
+      } as unknown as OAuthTokenData,
       ...(serverKey !== undefined ? { serverKey } : {}),
     };
   }

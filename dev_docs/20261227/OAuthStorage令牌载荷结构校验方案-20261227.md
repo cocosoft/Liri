@@ -45,15 +45,15 @@
 - `listKeys` 既有单文件 catch 自动跳过并记录 error；`loadToken` 抛出 AppError；TokenManager.loadTokensFromStorage 因 listKeys 不含畸形 key 而不会缓存/中断。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storageDir，通过实例私有 encrypt/getEncryptionKey 生成可解密载荷写入对应 v2 文件）：
+- [x] **Step 1: 写失败测试**（临时 storageDir，通过实例私有 encrypt/getEncryptionKey 生成可解密载荷写入对应 v2 文件）：
   - 缺 accessToken（对象含 serverKey/expiresAt 或 accessToken 空串）→ `loadToken` rejects（含 OAUTH_TOKEN_STORE_CORRUPT 或 accessToken 文案）、`listKeys` 为 []；当前 loadToken 返回且 listKeys 包含 key 失败；
   - 载荷为 `null` → loadToken rejects、listKeys []（当前 null 访问属性抛 TypeError 或 listKeys 跳过但错误类型非 AppError；断言 AppError/code 与原错误区分可选，至少 loadToken reject 且 listKeys []）；
   - 合法缺 refreshToken 的载荷 → loadToken 返回 refreshToken ''、accessToken/expiresAt 保留，listKeys 包含 key；
   - 正常 saveToken/loadToken roundtrip 仍相等。
-- [ ] **Step 2: 验证失败**：畸形记录被返回/列出。
-- [ ] **Step 3: 最小实现**：readTokenFile 校验/归一。
-- [ ] **Step 4: 验证通过**：新测试 + oauthStorageReliability / oauthStorageCorruptFile / oauthStorageDeleteAll / TokenManager/OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：畸形记录被返回/列出。
+- [x] **Step 3: 最小实现**：readTokenFile 校验/归一。
+- [x] **Step 4: 验证通过**：新测试 + oauthStorageReliability / oauthStorageCorruptFile / oauthStorageDeleteAll / TokenManager/OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

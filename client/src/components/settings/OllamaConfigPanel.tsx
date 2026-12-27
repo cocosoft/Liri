@@ -108,8 +108,7 @@ function OllamaConfigPanel({ isDark }: OllamaConfigPanelProps) {
       const { providers: latestProviders } = useModelAdminStore.getState();
       const { models: latestModels } = useModelStore.getState();
       const provider = latestProviders.find((p) => p.providerType === "ollama");
-      const url =
-        provider?.baseUrl || LOCAL_PROVIDER_ENDPOINTS.ollama.hostname;
+      const url = provider?.baseUrl || LOCAL_PROVIDER_ENDPOINTS.ollama.hostname;
       setConfigUrl(url);
       const ollamaModelsCount = latestModels.filter(
         (m) => provider && m.providerId === provider.id,
@@ -213,7 +212,14 @@ function OllamaConfigPanel({ isDark }: OllamaConfigPanelProps) {
       newUrl: configUrl,
     });
     try {
-      await updateProvider(ollamaProvider.id, { baseUrl: configUrl });
+      const ok = await updateProvider(ollamaProvider.id, {
+        baseUrl: configUrl,
+      });
+      if (!ok) {
+        throw new Error(
+          useModelAdminStore.getState().error ?? t("settings.ollamaSaveFailed"),
+        );
+      }
       logger.info("Ollama 地址保存成功", { configUrl });
       setSavedMsg(t("settings.ollamaAddressSaved", { url: configUrl }));
       setTimeout(() => setSavedMsg(null), 3000);
@@ -238,7 +244,13 @@ function OllamaConfigPanel({ isDark }: OllamaConfigPanelProps) {
       currentActive: ollamaProvider.isActive,
     });
     try {
-      await toggleProvider(ollamaProvider.id);
+      const ok = await toggleProvider(ollamaProvider.id);
+      if (!ok) {
+        throw new Error(
+          useModelAdminStore.getState().error ??
+            t("settings.ollamaToggleFailed"),
+        );
+      }
       logger.info("Provider 状态切换完成");
     } catch (e) {
       logger.error("Provider 状态切换失败", {
@@ -268,7 +280,13 @@ function OllamaConfigPanel({ isDark }: OllamaConfigPanelProps) {
       return;
     }
     try {
-      await createProvider(ollamaPreset.settingsConfig);
+      const ok = await createProvider(ollamaPreset.settingsConfig);
+      if (!ok) {
+        throw new Error(
+          useModelAdminStore.getState().error ??
+            t("settings.ollamaAutoCreateFailed"),
+        );
+      }
       logger.info("Ollama Provider 自动创建成功");
       setSavedMsg(t("settings.ollamaProviderCreated"));
       setTimeout(() => setSavedMsg(null), 3000);

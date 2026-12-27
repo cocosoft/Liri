@@ -2,7 +2,7 @@
 
 - Issue: [#218](https://github.com/cocosoft/Liri/issues/218) `[bug] 设置面板未处理 modelAdminStore 写操作新的 boolean 返回：失败仍提示保存成功/静默`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/components/settings/OllamaConfigPanel.tsx`
   - `client/src/components/settings/AIConfigPanel.tsx`
@@ -58,6 +58,10 @@ Issue #121 将 store 写操作改为返回 `boolean`（失败不抛异常）。`
 - 不改 `ModelPage` 已有错误处理。
 - 不改样式/布局。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #218）
+- `OllamaConfigPanel.tsx`：`handleSaveConfig` / `handleAutoCreateProvider` / `handleToggleActive` 均检查 store 返回 boolean，`!ok` 抛错进入既有 catch（使用 `useModelAdminStore.getState().error` 或对应失败文案），成功提示仅在 `ok` 后执行。
+- `AIConfigPanel.tsx`：`handleToggleProvider` 同样检查 `ok`，失败抛错进入既有 catch 设置错误。
+- 新增 `settingsProviderMutationWiring.test.ts` 四处接线测试锁定返回值检查与成功提示顺序。
+- 验证：client 模型管理定向回归 **36 pass / 0 fail**；`client` typecheck 通过；改动文件 ESLint 0 error。

@@ -29,4 +29,15 @@ describe('模型管理编辑链路契约（Issue #83）', () => {
     expect(src).toMatch(/capabilities\?: string\[\]/);
     expect(src).toMatch(/maxOutputTokens\?: number/);
   });
+
+  it('GET /v1/models 的 context_length 直接取 DB 记录 pr.contextWindow（不得读缓存）', () => {
+    const src = read('src/ai/api/ModelRuntimeAPI.ts');
+    const start = src.indexOf('models.push({');
+    expect(start).toBeGreaterThan(-1);
+    const end = src.indexOf('});', start);
+    const entry = src.slice(start, end);
+
+    expect(entry).toContain('context_length: pr.contextWindow');
+    expect(src).not.toContain('getModelContextWindow(pr.modelId)');
+  });
 });

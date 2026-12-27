@@ -39,6 +39,16 @@ export const modelAdminService = {
   },
 
   async deleteModelOverride(modelId: string): Promise<void> {
-    await http.delete(ENDPOINTS.config.modelOverride(modelId));
+    // /v1/config 写入的是扁平键（`models.overrides.<modelId>.<field>`），
+    // 旧形态/嵌套对象则是整段 key ⇒ 先列出全部相关 key 再逐键删除。
+    const all = await http.get<Record<string, unknown>>(ENDPOINTS.config.base);
+    const exact = `models.overrides.${modelId}`;
+    const prefix = `${exact}.`;
+    const keys = Object.keys(all ?? {}).filter(
+      (k) => k === exact || k.startsWith(prefix),
+    );
+    await Promise.all(
+      keys.map((key) => http.delete(ENDPOINTS.config.byKey(key))),
+    );
   },
 };

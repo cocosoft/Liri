@@ -32,10 +32,7 @@ import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { deriveModelType } from '../models/types';
 import { trackUsage } from '@modules/ai';
-import {
-  getModelCapabilities,
-  getModelContextWindow,
-} from '../models/ModelConfigs';
+import { getModelCapabilities } from '../models/ModelConfigs';
 import { modelPricingService } from '../models/ModelPricingService.js';
 import type { AIProvider } from '../providers/AIProvider.js';
 import { parseBody, sendJson, sendError } from './utils.js';
@@ -191,7 +188,7 @@ export async function handleListModels(
         providerId: matchingProvider.id,
         requiresAuth: matchingProvider.requiresAuth,
         type: modelType,
-        context_length: getModelContextWindow(pr.modelId),
+        context_length: pr.contextWindow,
         capabilities: pr.capabilities ?? [],
         maxOutputTokens: pr.maxOutputTokens,
         enabled:

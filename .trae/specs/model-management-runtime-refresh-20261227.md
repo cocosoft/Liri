@@ -2,7 +2,7 @@
 
 - Issue: [#120](https://github.com/cocosoft/Liri/issues/120) `[bug] 模型管理运行期生效与列表联动缺口：图片预算覆盖不生效、context_length 读缓存、探测/删供应商后视图不刷新`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/models/modelImageLimits.ts`
   - `app/src/ai/api/ModelRuntimeAPI.ts`
@@ -90,6 +90,16 @@
 - 不改供应商删除级联停用逻辑、能力探测策略、模型路由。
 - 不改 `/v1/config` 通用读写语义。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出、变更文件与提交号。
+- 状态：**已完成**（Issue #120）
+- `modelImageLimits.ts`：新增 `resolveModelImageOverride(globalConfig, modelId)`，优先解析扁平键 `models.overrides.<modelId>.*`，兼容嵌套对象回退；`getModelImageLimits()` 使用该解析。
+- `modelAdminService.deleteModelOverride()`：先 `GET /v1/config` 精确匹配 `models.overrides.<modelId>` 与 `.*` 叶子键并逐键 DELETE，避免残留与误删相近前缀模型。
+- `ModelRuntimeAPI.ts`：`GET /v1/models` 的 `context_length` 改为直接使用 DB 记录 `pr.contextWindow`（移除 `getModelContextWindow(pr.modelId)` 缓存读取）。
+- `ModelPage.tsx`：能力探测写回后刷新列表；添加模型自动探测静态成功后刷新；删除/保存/启停供应商后并行刷新 `loadModels()` 与 `loadOrphans()`。
+- `modelAdminStore.ts`：`providers:changed` SSE 监听同步刷新 provider、orphan 与模型列表。
+- 验证：
+  - 后端定向测试（`visionModelImageLimits` / `modelManagementEditContract` / `modelPricingUpsert` / `visionBoundary` / `modelPricingOwnerScope`）→ **58 pass / 0 fail**；
+  - 前端定向测试（`modelAdminService.test.ts` / `modelPageRefreshWiring.test.ts` / `ModelMetaEditor.test.tsx` / `modelEditForm.test.ts` / `modelStore.test.ts`）→ **17 pass / 0 fail**；
+  - `client` typecheck 通过；改动文件 ESLint 0 error（`ModelPage` 仅存 1 条既有 hook warning）；`lint:models` PASS；
+  - `app` typecheck 当前仅剩并行改动中的 `tests/knowledge/sourceBucketScope.test.ts` 2 处无关类型错误（未由本次改动引入）。

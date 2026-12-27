@@ -14,6 +14,7 @@ import { resolveTenantDbPath } from '@openliri/infra/environment';
 // （`{ code, message }` / `{ error: string }` 混用），统一改由 `sendApiError` 产出。
 import { sendApiError } from '@modules/infrastructure';
 import { CronJobStore } from '@modules/tasks';
+import { CalendarError } from '@openliri/office/calendar/CalendarError';
 
 const logger = getLogger('doc:api');
 
@@ -1288,6 +1289,33 @@ export async function handleCalendarAdd(
 }
 
 /**
+ * 日历路由错误统一响应：CalendarError 按错误码映射 400/404（禁止文案匹配），
+ * 其它未知异常上报并返回 500 通用错误。
+ */
+async function respondCalendarRouteError(
+  res: http.ServerResponse,
+  err: unknown,
+  moduleName: string,
+  action: string,
+  fallbackMessage: string
+): Promise<void> {
+  if (err instanceof CalendarError) {
+    const status = err.code === 'NOT_FOUND' ? 404 : 400;
+    res.writeHead(status, {
+      'Content-Type': 'application/json; charset=utf-8',
+    });
+    res.end(JSON.stringify({ code: status, message: err.message }));
+    return;
+  }
+  await handleError(err, { module: moduleName, action });
+  sendApiError(res, {
+    status: 500,
+    code: 'internal_error',
+    message: fallbackMessage,
+  });
+}
+
+/**
  * 处理 PUT /v1/calendar/events/:id
  * 更新日程
  */
@@ -1313,15 +1341,13 @@ export async function handleCalendarUpdate(
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: '日程已更新', data: { id } }));
   } catch (err) {
-    await handleError(err, {
-      module: 'calendar:api',
-      action: 'calendar_update',
-    });
-    sendApiError(res, {
-      status: 500,
-      code: 'internal_error',
-      message: '更新日程失败',
-    });
+    await respondCalendarRouteError(
+      res,
+      err,
+      'calendar:api',
+      'calendar_update',
+      '更新日程失败'
+    );
   }
 }
 
@@ -1345,15 +1371,13 @@ export async function handleCalendarDelete(
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: '日程已删除', data: { id } }));
   } catch (err) {
-    await handleError(err, {
-      module: 'calendar:api',
-      action: 'calendar_delete',
-    });
-    sendApiError(res, {
-      status: 500,
-      code: 'internal_error',
-      message: '删除日程失败',
-    });
+    await respondCalendarRouteError(
+      res,
+      err,
+      'calendar:api',
+      'calendar_delete',
+      '删除日程失败'
+    );
   }
 }
 
@@ -1755,15 +1779,13 @@ export async function handleCalendarExport(
     });
     res.end(content);
   } catch (err) {
-    await handleError(err, {
-      module: 'calendar:api',
-      action: 'calendar_export',
-    });
-    sendApiError(res, {
-      status: 500,
-      code: 'internal_error',
-      message: '导出失败',
-    });
+    await respondCalendarRouteError(
+      res,
+      err,
+      'calendar:api',
+      'calendar_export',
+      '导出失败'
+    );
   }
 }
 
@@ -1798,14 +1820,13 @@ export async function handleCalendarUpdateStatus(
       })
     );
   } catch (err) {
-    await handleError(err, {
-      module: 'calendar:api',
-      action: 'calendar_update_status',
-    });
-    const msg = (err as Error).message || '';
-    const code = msg.includes('不存在') ? 404 : 500;
-    res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code, message: `更新状态失败：${msg}` }));
+    await respondCalendarRouteError(
+      res,
+      err,
+      'calendar:api',
+      'calendar_update_status',
+      '更新状态失败'
+    );
   }
 }
 

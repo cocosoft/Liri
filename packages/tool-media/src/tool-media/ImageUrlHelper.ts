@@ -18,7 +18,7 @@ const IMAGE_EXT_PATTERN = /\.(?:png|jpg|jpeg|webp|gif|bmp|svg)$/i;
 /** 从任意路径中提取文件名（含扩展名） */
 function extractFilename(input: string): string | null {
   // 匹配路径末尾的 文件名.扩展名（兼容 Windows \ 和 Unix / 分隔符）
-  const match = input.match(/[^\/\\]+\.(?:png|jpg|jpeg|webp|gif)$/i);
+  const match = input.match(/[^\/\\]+\.(?:png|jpg|jpeg|webp|gif|bmp|svg)$/i);
   return match ? match[0] : null;
 }
 
@@ -105,7 +105,7 @@ export class ImageUrlHelper {
     //    匹配 Windows 绝对路径中的图片，如 E:\...\filename.png
     //    前一字符是 ASCII 字母时视为 URL scheme 片段（如 https:// 中的 p:），跳过改写。
     content = content.replace(
-      /[A-Za-z]:[\\\/][^\s"'<>\]]*?[\\\/]([\w._-]+\.(?:png|jpg|jpeg|webp|gif))/gi,
+      /[A-Za-z]:[\\\/][^\s"'<>\]]*?[\\\/]([\w._-]+\.(?:png|jpg|jpeg|webp|gif|bmp|svg))/gi,
       (
         fullMatch: string,
         filename: string,

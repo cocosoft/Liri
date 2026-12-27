@@ -522,15 +522,18 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
 
   // ── 筛选设置 ──
 
-  setSearchQuery: (query) => set({ searchQuery: query }),
+  setSearchQuery: (query) => set({ searchQuery: query, page: 1 }),
 
-  setCategoryFilter: (category) => set({ categoryFilter: category }),
+  setCategoryFilter: (category) => set({ categoryFilter: category, page: 1 }),
 
-  setSourceFilter: (source) => set({ sourceFilter: source }),
+  setSourceFilter: (source) => set({ sourceFilter: source, page: 1 }),
 
-  setMarketSource: (source) => set({ marketSource: source }),
+  setMarketSource: (source) => set({ marketSource: source, page: 1 }),
 
-  setPage: (page) => set({ page }),
+  setPage: (page) =>
+    set({
+      page: Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1,
+    }),
 
   // ── 通用 ──
 

@@ -527,7 +527,8 @@ function MCPMarketPage() {
                                 !isEnabled(result.server.name),
                               )
                             }
-                            className={`px-3 py-1.5 text-sm rounded-lg transition-colors ${
+                            disabled={operatingId === result.server.name}
+                            className={`px-3 py-1.5 text-sm rounded-lg transition-colors disabled:opacity-50 ${
                               isEnabled(result.server.name)
                                 ? "bg-gray-200 hover:bg-gray-300 text-gray-700 dark:bg-gray-700 dark:hover:bg-gray-600 dark:text-gray-300"
                                 : "bg-blue-600 hover:bg-blue-700 text-white"
@@ -539,7 +540,8 @@ function MCPMarketPage() {
                           </button>
                           <button
                             onClick={() => promptUninstall(result.server.name)}
-                            className="px-3 py-1.5 text-sm rounded-lg bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 transition-colors"
+                            disabled={operatingId === result.server.name}
+                            className="px-3 py-1.5 text-sm rounded-lg bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 transition-colors disabled:opacity-50"
                           >
                             {t("common.uninstall")}
                           </button>

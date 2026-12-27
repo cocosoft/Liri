@@ -38,7 +38,10 @@ function makeServer(repository: string): ServerDetail {
   };
 }
 
-function renderModal(server: ServerDetail) {
+function renderModal(
+  server: ServerDetail,
+  overrides: Partial<Parameters<typeof MCPMarketDetailModal>[0]> = {},
+) {
   const props = {
     server,
     isInstalled: false,
@@ -48,6 +51,7 @@ function renderModal(server: ServerDetail) {
     onInstall: vi.fn(),
     onUninstall: vi.fn(),
     onToggle: vi.fn(),
+    ...overrides,
   };
   render(<MCPMarketDetailModal {...props} />);
   return props;
@@ -69,5 +73,21 @@ describe("MCPMarketDetailModal 仓库安全链接（Issue #292）", () => {
   it("javascript: repository 不渲染为链接", () => {
     renderModal(makeServer("javascript:alert(1)"));
     expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("操作中禁用已安装服务器的启停与卸载按钮", () => {
+    renderModal(makeServer("https://github.com/example/mcp"), {
+      isInstalled: true,
+      isEnabled: true,
+      installing: true,
+    });
+    const toggle = screen
+      .getByText("common.disable")
+      .closest("button") as HTMLButtonElement | null;
+    const uninstall = screen
+      .getByText("common.uninstall")
+      .closest("button") as HTMLButtonElement | null;
+    expect(toggle?.disabled).toBe(true);
+    expect(uninstall?.disabled).toBe(true);
   });
 });

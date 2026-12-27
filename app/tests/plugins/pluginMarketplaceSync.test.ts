@@ -178,6 +178,10 @@ describe('PluginMarketplace.searchSynced（#151）', () => {
 
     const hugeSize = marketplace.search({ page: 1, pageSize: 999 });
     expect(hugeSize.pageSize).toBe(100);
+
+    const outOfRange = marketplace.search({ page: 99, pageSize: 20 });
+    expect(outOfRange.page).toBe(1);
+    expect(outOfRange.plugins).toHaveLength(3);
   });
 
   test('再次同步后移除远端已下架插件', async () => {

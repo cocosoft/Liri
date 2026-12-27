@@ -73,4 +73,17 @@ describe("MCPInstalledList 批量卸载确认（Issue #305）", () => {
     expect(state.batchUninstall).not.toHaveBeenCalled();
     expect(screen.queryByText("mcp.confirmBatchUninstallTitle")).toBeNull();
   });
+
+  it("操作中禁用行内启停按钮", () => {
+    state.operatingId = "srv";
+    try {
+      render(<MCPInstalledList />);
+      const button = screen
+        .getByText("common.disable")
+        .closest("button") as HTMLButtonElement | null;
+      expect(button?.disabled).toBe(true);
+    } finally {
+      state.operatingId = null;
+    }
+  });
 });

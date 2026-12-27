@@ -11,7 +11,7 @@ export type ScrubState = 'normal' | 'inside_tag' | 'closing_tag';
 export class StreamingContextScrubber {
   private buffer = '';
   private state: ScrubState = 'normal';
-  private tagDepth = 0;
+  private tagStack: string[] = [];
   private stripCount = 0;
 
   /** 需要剥离的标签列表 */
@@ -33,73 +33,73 @@ export class StreamingContextScrubber {
    * 喂入流式文本 chunk，返回清理后的文本
    */
   feed(chunk: string): string {
+    if (!chunk) return '';
+    const text = this.buffer + chunk;
+    this.buffer = '';
     let output = '';
     let i = 0;
+    const tokenRe = new RegExp(
+      `<\\s*(\\/)?\\s*(${StreamingContextScrubber.STRIP_TAGS.join('|')})(?:\\s[^>]*?)?\\s*(\\/)?\\s*>`,
+      'gi'
+    );
 
-    while (i < chunk.length) {
-      const remaining = chunk.slice(i);
+    while (i < text.length) {
+      tokenRe.lastIndex = i;
+      const match = tokenRe.exec(text);
 
       if (this.state === 'normal') {
-        // Look for opening tag
-        const openMatch = remaining.match(
-          new RegExp(
-            `<(${StreamingContextScrubber.STRIP_TAGS.join('|')})[\\s>]`,
-            'i'
-          )
-        );
-        if (openMatch && remaining.startsWith(`<${openMatch[1]}`)) {
-          // Emit anything before the tag
-          if (chunk.slice(0, i).length > 0) {
-            output += chunk.slice(0, i);
+        if (!match) {
+          const rest = text.slice(i);
+          // 疑似跨 chunk 的半截标签：缓存尾部直到补齐或 flush
+          const lastLt = rest.lastIndexOf('<');
+          if (lastLt >= 0 && !rest.slice(lastLt).includes('>')) {
+            output += rest.slice(0, lastLt);
+            this.buffer = rest.slice(lastLt);
+          } else {
+            output += rest;
           }
+          break;
+        }
+        output += text.slice(i, match.index);
+        const isClosing = match[1] === '/';
+        const selfClosing = !isClosing && /\/\s*>$/.test(match[0]);
+        const tagName = match[2].toLowerCase();
+        if (isClosing) {
+          // 无配对开标签的 stray close tag 只剥标签本身
+          this.stripCount++;
+        } else if (selfClosing) {
+          this.stripCount++;
+        } else {
           this.state = 'inside_tag';
-          this.tagDepth = 1;
-          const tagName = openMatch[1].toLowerCase();
-          i += openMatch[0].length;
-
-          // Handle self-closing tag
-          if (remaining.startsWith(`<${openMatch[1]}/>`)) {
-            this.state = 'normal';
-            this.tagDepth = 0;
-            i = i - openMatch[0].length + openMatch[0].length + 3;
-            this.stripCount++;
-            continue;
-          }
-          if (remaining.startsWith(`<${openMatch[1]}>`)) {
-            i = i - openMatch[0].length + openMatch[0].length + 1;
-          }
-        } else {
-          output += chunk[i];
-          i++;
+          this.tagStack = [tagName];
         }
-      } else {
-        // Inside tag — look for closing tag
-        const closeRegex = new RegExp(
-          `</(${StreamingContextScrubber.STRIP_TAGS.join('|')})\\s*>`,
-          'i'
-        );
-        const closeMatch = remaining.match(closeRegex);
-        if (closeMatch) {
-          this.tagDepth--;
-          if (this.tagDepth <= 0) {
-            this.state = 'normal';
-            this.stripCount++;
-          }
-          i += closeMatch[0].length;
-        } else {
-          // Check for nested opening tags of the same type
-          const nestedMatch = remaining.match(
-            new RegExp(
-              `<(${StreamingContextScrubber.STRIP_TAGS.join('|')})[\\s>]`,
-              'i'
-            )
-          );
-          if (nestedMatch && remaining.startsWith(`<${nestedMatch[1]}`)) {
-            this.tagDepth++;
-          }
-          i++;
-        }
+        i = tokenRe.lastIndex;
+        continue;
       }
+
+      // inside_tag：丢弃标签内部内容，只追踪嵌套开/闭标签
+      if (!match) {
+        const rest = text.slice(i);
+        const lastLt = rest.lastIndexOf('<');
+        if (lastLt >= 0 && !rest.slice(lastLt).includes('>')) {
+          this.buffer = rest.slice(lastLt);
+        }
+        break;
+      }
+      const isClosing = match[1] === '/';
+      const selfClosing = !isClosing && /\/\s*>$/.test(match[0]);
+      const tagName = match[2].toLowerCase();
+      if (isClosing) {
+        const stackIndex = this.tagStack.lastIndexOf(tagName);
+        if (stackIndex >= 0) this.tagStack.length = stackIndex;
+        if (this.tagStack.length === 0) {
+          this.state = 'normal';
+          this.stripCount++;
+        }
+      } else if (!selfClosing) {
+        this.tagStack.push(tagName);
+      }
+      i = tokenRe.lastIndex;
     }
 
     return output;
@@ -108,17 +108,18 @@ export class StreamingContextScrubber {
   /** 刷新缓冲区 */
   flush(): string {
     const remaining = this.buffer;
+    const wasInside = this.state !== 'normal';
     this.buffer = '';
     this.state = 'normal';
-    this.tagDepth = 0;
-    return remaining;
+    this.tagStack = [];
+    return wasInside ? '' : remaining;
   }
 
   /** 重置状态 */
   reset(): void {
     this.buffer = '';
     this.state = 'normal';
-    this.tagDepth = 0;
+    this.tagStack = [];
     this.stripCount = 0;
   }
 

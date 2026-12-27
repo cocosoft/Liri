@@ -198,3 +198,24 @@ export function createModuleEnablementSnapshotFacade(): () => Promise<unknown> {
     return moduleRegistry.getModuleEnablementSnapshot();
   };
 }
+/** 2026-12-27（P1-2）：沙箱运维门面（infrastructure handler 不再动态导入 @modules/sandbox） */
+export function createSandboxOpsFacade(): () => Promise<
+  import('@openliri/service/runtime/api/sandboxOpsPorts').SandboxOpsPort
+> {
+  return async () => {
+    const sandbox = await import('@modules/sandbox');
+    return {
+      readLandlockConfig: () => sandbox.readLandlockConfig(),
+      isEvalBashLandlockForced: () => sandbox.isEvalBashLandlockForced(),
+      detectLinux: () => sandbox.LandlockDetector.detect(),
+      detectMac: () => sandbox.detectMacOSSandboxCapability(),
+      detectWindows: () => sandbox.detectWindowsSandboxCapability(),
+      resolveLandlockHelperPath: () => sandbox.resolveLandlockHelperPath(),
+      clearDetectorCaches: () => {
+        sandbox.LandlockDetector.clearCache();
+        sandbox.clearMacOSSandboxCapabilityCache();
+        sandbox.clearWindowsSandboxCapabilityCache();
+      },
+    };
+  };
+}

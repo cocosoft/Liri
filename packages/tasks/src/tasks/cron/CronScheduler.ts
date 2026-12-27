@@ -405,6 +405,7 @@ export class CronScheduler implements SchedulerLifecycle {
     return getOTelTracing().withSpan('task.cron.catchup', {}, async (span) => {
       try {
         const enabledJobs = await this.store.listEnabledJobs();
+        if (!this.running) return;
         if (enabledJobs.length === 0) return;
 
         const nowMs = Date.now();
@@ -504,6 +505,7 @@ export class CronScheduler implements SchedulerLifecycle {
           });
         }
 
+        if (!this.running) return;
         for (const { job } of toRun) {
           // 追赶执行（异步，不等待）；异常由 launchJob 统一消费
           this.launchJob(job);

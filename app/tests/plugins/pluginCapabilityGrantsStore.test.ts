@@ -45,6 +45,12 @@ function isolateHome(): string {
   return dir;
 }
 
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  temps.push(dir);
+  return dir;
+}
+
 beforeEach(() => {
   for (const key of ['LIRI_HOME', ENV_GRANTS]) {
     saved[key] = process.env[key];
@@ -92,6 +98,13 @@ describe('授权文件读写', () => {
     );
     expect(raw.version).toBe(1);
     expect(raw.grants).toEqual({ b: ['tools'] });
+  });
+
+  it('自定义嵌套路径写入自动创建父目录', () => {
+    const dir = tempDir('liri-grants-custom-');
+    const path = join(dir, 'nested', 'deep', 'grants.json');
+    writeCapabilityGrants('p', ['tools'], path);
+    expect(readCapabilityGrants(path).get('p')).toEqual(new Set(['tools']));
   });
 
   it('文件损坏 ⇒ 空表，且不覆盖原文件', () => {

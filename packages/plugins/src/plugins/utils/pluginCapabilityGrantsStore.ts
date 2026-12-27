@@ -23,7 +23,7 @@ import {
   renameSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { resolvePluginsDir } from '@openliri/infra/environment';
 
 /** 授权文件名（位于插件根目录下） */
@@ -87,7 +87,7 @@ export function writeCapabilityGrants(
   const grants: Record<string, string[]> = {};
   for (const [id, caps] of current) grants[id] = [...caps].sort();
 
-  mkdirSync(resolvePluginsDir(), { recursive: true });
+  mkdirSync(dirname(filePath), { recursive: true });
   const payload = JSON.stringify(
     { version: GRANTS_FILE_VERSION, grants },
     null,

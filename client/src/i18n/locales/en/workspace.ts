@@ -49,6 +49,7 @@ const enWorkspace = {
     capabilityUnimplemented: "Not implemented",
     capabilityNotEnforcedHint:
       "No grants configured yet: after you save, capabilities the plugin declares but you did not check will be blocked.",
+    capabilitySaveFailed: "Failed to save capabilities",
     config: "Config",
     configLoading: "Loading config…",
     noConfigItems: "No configurable items",

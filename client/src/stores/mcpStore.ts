@@ -268,12 +268,9 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
     set({ operatingId: serverId, error: null });
     try {
       await mcpMarketplaceService.uninstall(serverId);
-      set((s) => ({
-        installedServers: s.installedServers.filter(
-          (srv) => srv.name !== serverId,
-        ),
-        confirmUninstallId: null,
-      }));
+      set({ confirmUninstallId: null });
+      await get().loadInstalled();
+      await get().loadAllTools();
       return true;
     } catch (e) {
       handleClientError(e, { module: "stores:mcp", action: "uninstall" });
@@ -416,20 +413,15 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
 
     set({ batchOperating: true, error: null });
     try {
-      const names = Array.from(selectedServerNames);
-      for (const name of names) {
+      const names = Array.from(selectedServerNames).filter((name) => {
         const srv = installedServers.find((s) => s.name === name);
-        if (srv && !srv.enabled) {
-          await mcpMarketplaceService.toggleServer(name, true);
-        }
-      }
-      await get().loadInstalled();
-      set({ selectedServerNames: new Set<string>() });
-      return true;
-    } catch (e) {
-      handleClientError(e, { module: "stores:mcp", action: "batchEnable" });
-      set({ error: e instanceof Error ? e.message : "批量启用失败" });
-      return false;
+        return srv && !srv.enabled;
+      });
+      return await runMcpBatch(
+        names,
+        (name) => mcpMarketplaceService.toggleServer(name, true),
+        "批量启用失败",
+      );
     } finally {
       set({ batchOperating: false });
     }
@@ -441,20 +433,15 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
 
     set({ batchOperating: true, error: null });
     try {
-      const names = Array.from(selectedServerNames);
-      for (const name of names) {
+      const names = Array.from(selectedServerNames).filter((name) => {
         const srv = installedServers.find((s) => s.name === name);
-        if (srv && srv.enabled) {
-          await mcpMarketplaceService.toggleServer(name, false);
-        }
-      }
-      await get().loadInstalled();
-      set({ selectedServerNames: new Set<string>() });
-      return true;
-    } catch (e) {
-      handleClientError(e, { module: "stores:mcp", action: "batchDisable" });
-      set({ error: e instanceof Error ? e.message : "批量禁用失败" });
-      return false;
+        return srv && srv.enabled;
+      });
+      return await runMcpBatch(
+        names,
+        (name) => mcpMarketplaceService.toggleServer(name, false),
+        "批量禁用失败",
+      );
     } finally {
       set({ batchOperating: false });
     }
@@ -466,21 +453,11 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
 
     set({ batchOperating: true, error: null });
     try {
-      const names = Array.from(selectedServerNames);
-      for (const name of names) {
-        await mcpMarketplaceService.uninstall(name);
-      }
-      set((s) => ({
-        installedServers: s.installedServers.filter(
-          (srv) => !selectedServerNames.has(srv.name),
-        ),
-        selectedServerNames: new Set<string>(),
-      }));
-      return true;
-    } catch (e) {
-      handleClientError(e, { module: "stores:mcp", action: "batchUninstall" });
-      set({ error: e instanceof Error ? e.message : "批量卸载失败" });
-      return false;
+      return await runMcpBatch(
+        Array.from(selectedServerNames),
+        (name) => mcpMarketplaceService.uninstall(name),
+        "批量卸载失败",
+      );
     } finally {
       set({ batchOperating: false });
     }
@@ -591,3 +568,39 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
 
   setPage: (page) => set({ page }),
 }));
+
+/**
+ * MCP 批量操作统一执行器：逐项容错、始终刷新已安装与工具列表，
+ * 存在失败项时保留失败项选择并返回 false。
+ */
+async function runMcpBatch(
+  names: string[],
+  action: (name: string) => Promise<unknown>,
+  failLabel: string,
+): Promise<boolean> {
+  const failed: string[] = [];
+  let firstError: string | null = null;
+  for (const name of names) {
+    try {
+      await action(name);
+    } catch (e) {
+      failed.push(name);
+      if (!firstError) {
+        firstError = e instanceof Error ? e.message : String(e);
+      }
+      handleClientError(e, { module: "stores:mcp", action: failLabel });
+    }
+  }
+  const state = useMCPStore.getState();
+  await state.loadInstalled();
+  await state.loadAllTools();
+  if (failed.length > 0) {
+    useMCPStore.setState({
+      selectedServerNames: new Set(failed),
+      error: firstError ?? failLabel,
+    });
+    return false;
+  }
+  useMCPStore.setState({ selectedServerNames: new Set<string>() });
+  return true;
+}

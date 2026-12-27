@@ -184,6 +184,49 @@ describe('MCP 市场 handler 回归（#112）', () => {
     expect(calls.toggleTool).toEqual([[OWNER_SERVER, 'owned/tool', true]]);
   });
 
+  test('toggleTool 显式 server 校验服务器与工具存在，无效返回 404 且不落操作', async () => {
+    const manager = getMCPServerManager();
+    manager.addServer(OWNER_SERVER, { type: 'stdio', command: 'noop' });
+    manager.setProjection(OWNER_SERVER, {
+      status: MCPServerStatus.CONNECTED,
+      tools: [
+        {
+          name: 'owned/tool',
+          description: 'demo',
+          inputSchema: {},
+        },
+      ],
+    });
+
+    let { res, read } = makeRes();
+    await handleMCPToggleTool(
+      makeReq('PATCH', { enabled: false, server: OWNER_SERVER }),
+      res,
+      'owned%2Ftool'
+    );
+    expect(read().status).toBe(200);
+    expect(calls.toggleTool).toEqual([[OWNER_SERVER, 'owned/tool', false]]);
+    calls.toggleTool = [];
+
+    ({ res, read } = makeRes());
+    await handleMCPToggleTool(
+      makeReq('PATCH', { enabled: true, server: 'missing-srv' }),
+      res,
+      'owned%2Ftool'
+    );
+    expect(read().status).toBe(404);
+    expect(calls.toggleTool).toEqual([]);
+
+    ({ res, read } = makeRes());
+    await handleMCPToggleTool(
+      makeReq('PATCH', { enabled: true, server: OWNER_SERVER }),
+      res,
+      'other-tool'
+    );
+    expect(read().status).toBe(404);
+    expect(calls.toggleTool).toEqual([]);
+  });
+
   test('toggleTool enabled 非布尔返回 400；无法唯一确定归属返回 400', async () => {
     let { res, read } = makeRes();
     await handleMCPToggleTool(

@@ -46,6 +46,7 @@ const zhWorkspace = {
     capabilityUnimplemented: "未实现",
     capabilityNotEnforcedHint:
       "当前尚未设置授权：勾选并保存后，插件声明但未勾选的能力将被拦截。",
+    capabilitySaveFailed: "保存能力授权失败",
     config: "配置",
     configLoading: "配置加载中…",
     noConfigItems: "暂无可配置项",

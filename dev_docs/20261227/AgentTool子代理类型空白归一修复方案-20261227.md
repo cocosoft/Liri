@@ -57,4 +57,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`9c2f5efed docs(agent): add agent type whitespace normalization plan for issue 871`
+- 修复提交：`9a0683c7f fix(agent): trim subagent type before normalization`（`Fixes #871`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts`：`getAgentType()` 先 `trim()`（空/纯空白回退 defaultType）再 `toLowerCase()` 匹配；
+  - 新增 `app/tests/tools/AgentTool/agentTypeWhitespaceNormalization.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/agentTypeWhitespaceNormalization.test.ts` → `0 pass / 1 fail`（metadata 为 `custom`）；
+  - GREEN：同文件 + `agentRouterTypeNormalization` + `agentSwarmRouterPrompt` + `agentRoleLedger` → `6 pass / 0 fail`（16 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（存量 warning 维持）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

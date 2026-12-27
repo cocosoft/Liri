@@ -190,6 +190,8 @@ export class MemoryRelationGraph {
       { memoryId: string; depth: number; strength: number; path: string[] }
     >();
     const visited = new Set<string>();
+    // GitHub #1161：起点标记已访问，环/双向边不会把起点自己放进关联结果
+    visited.add(memoryId);
     const queue: Array<{
       id: string;
       depth: number;
@@ -255,6 +257,23 @@ export class MemoryRelationGraph {
           strength: Math.min(current.strength, relation.strength),
           path: [...current.path, relation.targetId],
         });
+      }
+      // GitHub #1161：includeReverse 时多跳同样沿反向边扩展
+      if (includeReverse) {
+        const reverseNext = this.reverseRelations.get(current.id) || [];
+        for (const relation of reverseNext) {
+          if (visited.has(relation.targetId)) continue;
+          if (relation.strength < minStrength) continue;
+          if (relationTypes && !relationTypes.includes(relation.relationType))
+            continue;
+
+          queue.push({
+            id: relation.targetId,
+            depth: current.depth + 1,
+            strength: Math.min(current.strength, relation.strength),
+            path: [...current.path, relation.targetId],
+          });
+        }
       }
     }
 

@@ -12,7 +12,7 @@ import { readdir, readFile, stat } from 'fs/promises';
 import { dirname, join, relative } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import type { AIService } from '@openliri/infra/utils/aiContract';
-import { resolveKnowledgeDir } from '@openliri/infra/environment';
+import { isPathWithin, resolveKnowledgeDir } from '@openliri/infra/environment';
 import {
   checkConsistencyWithLlm,
   checkQualityWithLlm,
@@ -286,8 +286,10 @@ export class KnowledgeLinter {
           const relTarget = join(dirname(filePath), linkFile);
 
           const [rootIsFile, relIsFile] = await Promise.all([
-            isExistingFile(rootTarget),
-            isExistingFile(relTarget),
+            isPathWithin(this.knowledgeRoot, rootTarget) &&
+              isExistingFile(rootTarget),
+            isPathWithin(this.knowledgeRoot, relTarget) &&
+              isExistingFile(relTarget),
           ]);
           if (!rootIsFile && !relIsFile) {
             issues.push({

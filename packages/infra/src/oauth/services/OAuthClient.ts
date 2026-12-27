@@ -15,6 +15,9 @@ import { OAuthError } from '../types/OAuthTypes';
 
 const logger = getLogger('oauth:services:oauthClient');
 
+/** 默认 User-Agent（GitHub REST API 等端点要求非空 User-Agent） */
+const OAUTH_CLIENT_USER_AGENT = 'Liri-OAuth-Client';
+
 /** Token 端点响应（RFC 6749 + Provider 扩展字段） */
 export interface TokenResponse {
   access_token: string;
@@ -312,6 +315,7 @@ export class OAuthClient {
         method: 'POST',
         headers: {
           'Content-Length': Buffer.byteLength(payload, 'utf8').toString(),
+          'User-Agent': OAUTH_CLIENT_USER_AGENT,
           ...headers,
         },
         timeout: this.defaultTimeout,
@@ -382,7 +386,11 @@ export class OAuthClient {
         port: parsedUrl.port || (isHttps ? 443 : 80),
         path: parsedUrl.pathname + parsedUrl.search,
         method: 'GET',
-        headers,
+        headers: {
+          'User-Agent': OAUTH_CLIENT_USER_AGENT,
+          Accept: 'application/json',
+          ...headers,
+        },
         timeout: this.defaultTimeout,
       };
 

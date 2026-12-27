@@ -63,21 +63,56 @@ type ProbeableProvider = AIProvider & {
   }>;
 };
 
+/** Provider 定位所需的最小注册表接口（便于无 DB 单测注入） */
+export interface ProbeProviderRegistry {
+  resolveModelToProviderId(model: string): string | undefined;
+  getByType(providerType: string): AIProvider | undefined;
+}
+
+/** 能力探测可选依赖（生产默认走真实同步 + 单例注册表） */
+export interface ModelCapabilityProbeDeps {
+  syncProviders?: () => Promise<unknown>;
+  registry?: ProbeProviderRegistry;
+}
+
+/**
+ * 解析模型对应的探测 Provider。
+ *
+ * `resolveModelToProviderId` 返回的是 providerType；DB 同步的 Provider 注册 key 为
+ * `db:<uuid>` ⇒ 必须通过 `getByType(providerType)`（别名/直接 id 回退）解析，
+ * 不能用会抛异常的 `get(providerType)`。
+ */
+export function resolveProbeProvider(
+  modelId: string,
+  registry: ProbeProviderRegistry
+): { providerType: string | null; provider: AIProvider | undefined } {
+  const providerType = registry.resolveModelToProviderId(modelId) ?? null;
+  const provider = providerType ? registry.getByType(providerType) : undefined;
+  return { providerType, provider };
+}
+
 export class ModelCapabilityProbe {
+  private readonly deps: ModelCapabilityProbeDeps;
+
+  constructor(deps: ModelCapabilityProbeDeps = {}) {
+    this.deps = deps;
+  }
+
   /**
    * 探测模型能力。通过 model_registry 定位 Provider，按实现分派静态探测。
    * 探测失败/不可探测返回 unknown/skipped，不抛异常（不阻断主流程）。
    */
   async probe(modelId: string): Promise<CapabilityProbeResult> {
-    const { syncDBProvidersToRegistry } =
-      await import('../providers/ProviderSyncService.js');
-    await syncDBProvidersToRegistry();
+    if (this.deps.syncProviders) {
+      await this.deps.syncProviders();
+    } else {
+      const { syncDBProvidersToRegistry } =
+        await import('../providers/ProviderSyncService.js');
+      await syncDBProvidersToRegistry();
+    }
 
-    const providerId = providerRegistry.resolveModelToProviderId(modelId);
-    const provider = providerId ? providerRegistry.get(providerId) : undefined;
-    const providerType = provider
-      ? (providerRegistry.getProviderTypeById(provider.id) ?? provider.id)
-      : null;
+    const registry = this.deps.registry ?? providerRegistry;
+    const { providerType, provider } = resolveProbeProvider(modelId, registry);
 
     if (!provider) {
       logger.debug('能力探测：模型对应 Provider 未找到', { modelId });

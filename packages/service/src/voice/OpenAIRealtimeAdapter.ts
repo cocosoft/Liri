@@ -133,6 +133,7 @@ export class OpenAIRealtimeAdapter implements VoiceProviderAdapter {
         this.ws.onopen = () => {
           this.logger.info('OpenAI Realtime WebSocket 连接已建立');
           this.sessionActive = true;
+          this.reconnect.attempt = 0;
           this.sendSessionUpdate();
           resolve();
         };

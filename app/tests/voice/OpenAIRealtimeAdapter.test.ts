@@ -76,6 +76,44 @@ describe('OpenAIRealtimeAdapter', () => {
     });
   });
 
+  it('连接成功后重置 reconnect.attempt', async () => {
+    const originalWs = globalThis.WebSocket;
+    class FakeWebSocket {
+      static OPEN = 1;
+      readyState = 1;
+      onopen: ((ev: Event) => void) | null = null;
+      onclose: ((ev: CloseEvent) => void) | null = null;
+      onerror: ((ev: Event) => void) | null = null;
+      onmessage: ((ev: MessageEvent) => void) | null = null;
+      constructor(
+        public url: string,
+        _options?: unknown
+      ) {
+        queueMicrotask(() => this.onopen?.({} as Event));
+      }
+      send(): void {}
+      close(): void {}
+    }
+    (globalThis as unknown as { WebSocket: typeof WebSocket }).WebSocket =
+      FakeWebSocket as unknown as typeof WebSocket;
+    try {
+      const adapter = new OpenAIRealtimeAdapter('test-key');
+      (
+        adapter as unknown as { reconnect: { attempt: number } }
+      ).reconnect.attempt = 2;
+      await (
+        adapter as unknown as { createConnection(): Promise<void> }
+      ).createConnection();
+      expect(
+        (adapter as unknown as { reconnect: { attempt: number } }).reconnect
+          .attempt
+      ).toBe(0);
+    } finally {
+      (globalThis as unknown as { WebSocket: typeof WebSocket }).WebSocket =
+        originalWs;
+    }
+  });
+
   it('response.done 同时发送 usage.metrics 与 turn.ended', () => {
     const events: VoiceServerEvent[] = [];
     const adapter = new OpenAIRealtimeAdapter('test-key');

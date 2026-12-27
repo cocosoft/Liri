@@ -55,6 +55,72 @@ describe('GeminiLiveAdapter', () => {
     }
   });
 
+  it('turn 事件：多 chunk 只发一次 turn.started，无 parts 的 turnComplete 仍发 turn.ended', () => {
+    const adapter = new GeminiLiveAdapter('test-key');
+    const events: VoiceServerEvent[] = [];
+    (
+      adapter as unknown as {
+        sendToClient: (e: VoiceServerEvent) => void;
+      }
+    ).sendToClient = (e) => events.push(e);
+    const handleServerContent = (
+      adapter as unknown as {
+        handleServerContent(content: Record<string, unknown>): void;
+      }
+    ).handleServerContent;
+
+    handleServerContent.call(adapter, {
+      modelTurn: { parts: [{ text: 'a' }] },
+    });
+    handleServerContent.call(adapter, {
+      modelTurn: { parts: [{ text: 'b' }] },
+    });
+    expect(events.filter((e) => e.type === 'turn.started')).toHaveLength(1);
+
+    handleServerContent.call(adapter, { turnComplete: true });
+    expect(events.filter((e) => e.type === 'turn.ended')).toHaveLength(1);
+
+    handleServerContent.call(adapter, {
+      modelTurn: { parts: [{ text: 'next' }] },
+    });
+    expect(events.filter((e) => e.type === 'turn.started')).toHaveLength(2);
+  });
+
+  it('连接成功后重置 reconnect.attempt', async () => {
+    const originalWs = globalThis.WebSocket;
+    class FakeWebSocket {
+      static OPEN = 1;
+      readyState = 1;
+      onopen: ((ev: Event) => void) | null = null;
+      onclose: ((ev: CloseEvent) => void) | null = null;
+      onerror: ((ev: Event) => void) | null = null;
+      onmessage: ((ev: MessageEvent) => void) | null = null;
+      constructor(public url: string) {
+        queueMicrotask(() => this.onopen?.({} as Event));
+      }
+      send(): void {}
+      close(): void {}
+    }
+    (globalThis as unknown as { WebSocket: typeof WebSocket }).WebSocket =
+      FakeWebSocket as unknown as typeof WebSocket;
+    try {
+      const adapter = new GeminiLiveAdapter('test-key');
+      (
+        adapter as unknown as { reconnect: { attempt: number } }
+      ).reconnect.attempt = 2;
+      await (
+        adapter as unknown as { createConnection(): Promise<void> }
+      ).createConnection();
+      expect(
+        (adapter as unknown as { reconnect: { attempt: number } }).reconnect
+          .attempt
+      ).toBe(0);
+    } finally {
+      (globalThis as unknown as { WebSocket: typeof WebSocket }).WebSocket =
+        originalWs;
+    }
+  });
+
   describe('Token 统计链路（usage.metrics）', () => {
     it('顶层 usageMetadata → 发送 usage.metrics', () => {
       const adapter = new GeminiLiveAdapter('test-key');

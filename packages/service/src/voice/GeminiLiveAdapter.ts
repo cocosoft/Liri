@@ -62,6 +62,8 @@ export class GeminiLiveAdapter implements VoiceProviderAdapter {
   private sessionActive: boolean = false;
   /** 主动 disconnect 标记：onclose 不得再安排重连/报连接丢失 */
   private intentionalDisconnect: boolean = false;
+  /** 当前响应轮次是否已发送 turn.started（避免每个音频块重复发送） */
+  private turnActive: boolean = false;
 
   constructor(apiKey: string) {
     this.config = {
@@ -86,6 +88,7 @@ export class GeminiLiveAdapter implements VoiceProviderAdapter {
     this.transcript = [];
     this.reconnect.attempt = 0;
     this.intentionalDisconnect = false;
+    this.turnActive = false;
 
     // 合并配置
     this.config.model = config.model
@@ -118,6 +121,7 @@ export class GeminiLiveAdapter implements VoiceProviderAdapter {
         this.ws.onopen = () => {
           this.logger.info('Gemini Live WebSocket 连接已建立');
           this.sessionActive = true;
+          this.reconnect.attempt = 0;
           this.sendSetupMessage();
           resolve();
         };
@@ -290,28 +294,28 @@ export class GeminiLiveAdapter implements VoiceProviderAdapter {
 
     const modelTurn = content.modelTurn as Record<string, unknown> | undefined;
     const parts = modelTurn?.parts as ModelTurnPart[] | undefined;
-    if (!parts) return;
-
     let transcriptText = '';
 
-    for (const part of parts) {
-      if (part.inlineData) {
-        // 音频数据
-        const data = part.inlineData.data;
-        if (data) {
+    if (parts) {
+      for (const part of parts) {
+        if (part.inlineData) {
+          // 音频数据
+          const data = part.inlineData.data;
+          if (data) {
+            this.sendToClient?.({
+              type: 'audio.delta',
+              data,
+            });
+          }
+        }
+
+        if (part.text) {
+          transcriptText += part.text;
           this.sendToClient?.({
-            type: 'audio.delta',
-            data,
+            type: 'transcript.delta',
+            delta: part.text,
           });
         }
-      }
-
-      if (part.text) {
-        transcriptText += part.text;
-        this.sendToClient?.({
-          type: 'transcript.delta',
-          delta: part.text,
-        });
       }
     }
 
@@ -327,10 +331,12 @@ export class GeminiLiveAdapter implements VoiceProviderAdapter {
     }
 
     if (content.turnComplete) {
+      this.turnActive = false;
       this.sendToClient?.({
         type: 'turn.ended',
       });
-    } else if (parts.length > 0) {
+    } else if (parts && parts.length > 0 && !this.turnActive) {
+      this.turnActive = true;
       this.sendToClient?.({
         type: 'turn.started',
       });
@@ -580,6 +586,7 @@ export class GeminiLiveAdapter implements VoiceProviderAdapter {
     this.logger.info('Gemini Live 断开连接');
     this.intentionalDisconnect = true;
     this.sessionActive = false;
+    this.turnActive = false;
 
     if (this.reconnect.timer) {
       clearTimeout(this.reconnect.timer);

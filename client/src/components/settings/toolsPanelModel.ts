@@ -328,11 +328,14 @@ export function summarize(
  * 列表行直接渲染会出现满屏 `**` 与 `\n`。此处把它压成单行可读摘要（仅展示用，不改原描述）。
  */
 export function toPlainSummary(md: string): string {
-  return md
-    .replace(/```[\s\S]*?```/g, " ") // 代码块整体去掉
-    .replace(/^[ \t]*[-*+]\s+/gm, "") // 无序列表符号
-    .replace(/~~|[*_`#>]/g, "") // 强调 / 标题 / 行内代码标记
-    .replace(/\s*\r?\n\s*/g, " ") // 换行压成空格
-    .replace(/\s{2,}/g, " ")
-    .trim();
+  return (
+    md
+      .replace(/```[\s\S]*?```/g, " ") // 代码块整体去掉
+      .replace(/^[ \t]*[-*+]\s+/gm, "") // 无序列表符号
+      // 强调 / 标题 / 行内代码标记；保留 `_`（snake_case 参数名/工具名，见 #832）
+      .replace(/~~|[*`#>]/g, "")
+      .replace(/\s*\r?\n\s*/g, " ") // 换行压成空格
+      .replace(/\s{2,}/g, " ")
+      .trim()
+  );
 }

@@ -35,14 +35,14 @@ TokenManager.getToken 内存无缓存时先恢复持久化令牌再判断过期/
   - 注意 loadTokenFromStorage 返回未过期 token 会写入缓存；过期 token 也会返回（但不写缓存）供刷新使用其 refreshToken；仍无则 refreshFn('') 保持初始获取语义；#1231 会在 loadTokenFromStorage 中追加自动刷新调度（同文件合并时保留该改动）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage + OAUTH_ENCRYPTION_KEY；afterEach 恢复）：
+- [x] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage + OAUTH_ENCRYPTION_KEY；afterEach 恢复）：
   - 预写未过期 token 'p' accessToken 'disk-at'；clearAllTokens；`const token = await manager.getToken('p', async () => { refreshCalled++; return {...}; })` ⇒ token === 'disk-at' 且 refreshCalled === 0（当前 refreshCalled === 1 失败）；
   - 预写过期 token 'p-exp'（refreshToken 'disk-rt'）；clearAllTokens；回调捕获 refreshToken，返回新 token；`await manager.getToken('p-exp', cb)` ⇒ captured === 'disk-rt' 且返回新 accessToken（当前 captured '' 失败）；
   - 无磁盘记录时 getToken('new', cb) 仍调用 cb('') 返回其 token；既有 oauthTokenLifecycle/tokenManagerRefreshFailure 回归。
-- [ ] **Step 2: 验证失败**：有效磁盘仍触发刷新。
-- [ ] **Step 3: 最小实现**：getToken 懒加载。
-- [ ] **Step 4: 验证通过**：新测试 + TokenManager/OAuth/EnhancedOAuthClient 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：有效磁盘仍触发刷新。
+- [x] **Step 3: 最小实现**：getToken 懒加载。
+- [x] **Step 4: 验证通过**：新测试 + TokenManager/OAuth/EnhancedOAuthClient 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

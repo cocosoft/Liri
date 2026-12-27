@@ -41,16 +41,16 @@ loadTokenFromStorage 缓存未过期 token 后若已有 provider/wildcard 回调
   - scheduleAutoRefresh 对 refreshTime<=0 会跳过调度（保持）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage + env；替换 storage；afterEach 恢复/cleanup）：
+- [x] **Step 1: 写失败测试**（临时 storage + env；替换 storage；afterEach 恢复/cleanup）：
   - token expiresAt = Date.now() + 60*60*1000（大于默认 5min buffer，refreshTime>0）；
   - 场景1：先 `manager.setProviderRefreshCallback('p', cb)`，再 `await manager.loadTokenFromStorage('p')` ⇒ `manager.getStatus().scheduledRefreshes === 1`（当前 0 失败）；
   - 场景2：先 `manager.loadTokenFromStorage('p')`（无回调无调度），再 `manager.setProviderRefreshCallback('p', cb2)` ⇒ scheduledRefreshes === 1（当前 0 失败）；
   - 场景3：clearAllTokens 后 scheduledRefreshes === 0；wildcard 场景（可选）：先 load token，再 setProviderRefreshCallback('*', cb) ⇒ 调度 1；
   - 既有 tokenManager/OAuth 测试回归。
-- [ ] **Step 2: 验证失败**：scheduledRefreshes 为 0。
-- [ ] **Step 3: 最小实现**：load 与 set 调度。
-- [ ] **Step 4: 验证通过**：新测试 + tokenManagerRefreshFailure/tokenManagerGetTokenPersistedRestore/oauthTokenLifecycle 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：scheduledRefreshes 为 0。
+- [x] **Step 3: 最小实现**：load 与 set 调度。
+- [x] **Step 4: 验证通过**：新测试 + tokenManagerRefreshFailure/tokenManagerGetTokenPersistedRestore/oauthTokenLifecycle 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

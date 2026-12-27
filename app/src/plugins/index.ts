@@ -33,7 +33,11 @@
 
 import { PluginHost } from '@openliri/plugins/host/PluginHost';
 import type { PluginHostPorts } from '@openliri/plugins/host/pluginHostPorts';
-import { registerPluginConfigManagerProvider } from '@openliri/plugins/host/pluginConfigPort';
+import {
+  registerPluginConfigManagerProvider,
+  registerPluginConfigSchemaProvider,
+} from '@openliri/plugins/host/pluginConfigPort';
+import { extractPluginConfigSchema } from '@openliri/plugins/utils/pluginConfigValues';
 import { getKernelServiceRegistry } from '@openliri/plugins/api/index.js';
 import { resolvePythonPluginConfig } from '@openliri/plugins/install/PythonPluginInstaller';
 import { PythonPluginAdapter } from '@openliri/plugins/core/PythonPluginAdapter';
@@ -87,6 +91,9 @@ export const pluginSystem = new PluginSystem();
 // 避免端口模块反向 `import('./index.js')` 成环（madge 连动态 import 一起算 ⇒ CI 判环）。
 // 注意 getter 内部仍是**懒创建**（首次访问才 new），不违反上面的「构造函数轻量」。
 registerPluginConfigManagerProvider(() => pluginSystem.getConfigManager());
+registerPluginConfigSchemaProvider((pluginId) =>
+  extractPluginConfigSchema(pluginSystem.getPlugin(pluginId)?.manifest)
+);
 
 // 将自身注入 PluginManager（DI 模式，避免循环依赖）
 import('@openliri/plugins/managers/PluginManager')

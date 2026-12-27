@@ -705,7 +705,7 @@ export class PluginHost {
     if (result.success) {
       this.registry.unregisterPlugin(pluginId);
       this.lifecycleManager.unregisterPlugin(pluginId);
-      this.dependencyManager.removePlugin(pluginId);
+      this.dependencyManager.removePlugin(result.plugin?.name ?? pluginId);
     }
 
     if (this._pythonPlugins.has(pluginId)) {

@@ -28,6 +28,7 @@ import {
 } from '@openliri/plugins/host/pluginHostProtocol';
 import {
   pluginConfigPortFromManager,
+  registerPluginConfigSchemaProvider,
   type PluginConfigManagerLike,
 } from '@openliri/plugins/host/pluginConfigPort';
 import { PluginHostSupervisor } from '@openliri/plugins/host/PluginHostSupervisor';
@@ -200,6 +201,42 @@ describe('pluginConfigPortFromManager（复用既有 manager，按 id 收窄）'
       errors: [],
     });
     expect(manager.written).toEqual([{ pluginId, key: 'lang', value: 'zh' }]);
+  });
+
+  it('有 schema provider 时拒绝未声明 key 与非法值，合法值成功写入', () => {
+    registerPluginConfigSchemaProvider((id) =>
+      id === pluginId
+        ? {
+            pluginId,
+            version: '1.0.0',
+            items: [
+              {
+                key: 'lang',
+                type: 'select',
+                label: '语言',
+                options: [{ label: '中文', value: 'zh' }],
+              },
+            ],
+          }
+        : undefined
+    );
+    try {
+      const manager = fakeManager();
+      const port = pluginConfigPortFromManager(manager);
+      const badKey = port.write(pluginId, 'unknown', 1);
+      expect(badKey.ok).toBe(false);
+      expect(badKey.errors.join()).toContain('配置项不存在');
+      const badValue = port.write(pluginId, 'lang', 'bad');
+      expect(badValue.ok).toBe(false);
+      expect(manager.written).toEqual([]);
+      expect(port.write(pluginId, 'lang', 'zh')).toEqual({
+        ok: true,
+        errors: [],
+      });
+      expect(manager.written).toEqual([{ pluginId, key: 'lang', value: 'zh' }]);
+    } finally {
+      registerPluginConfigSchemaProvider(null);
+    }
   });
 });
 

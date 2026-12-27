@@ -10,6 +10,9 @@
  * - 提供一个**唯一**的解析入口，保证不会出现第二个 `PluginConfigManager` 实例
  *   —— 两个实例各自 `persistConfigs()` 会用「自己的 Map」覆盖同一个文件 ⇒ 丢别的插件配置。
  */
+import type { PluginConfigSchema } from '../utils/pluginConfigSchema';
+import { validatePluginConfigPatch } from '../utils/pluginConfigValues';
+
 /** 一次写入的结果（回给子进程，让插件看得见失败原因） */
 export interface PluginConfigWriteResult {
   ok: boolean;
@@ -30,6 +33,19 @@ export interface PluginConfigManagerLike {
   setConfigValue(pluginId: string, key: string, value: unknown): void;
 }
 
+type PluginConfigSchemaProvider = (
+  pluginId: string
+) => PluginConfigSchema | undefined;
+
+let schemaProvider: PluginConfigSchemaProvider | null = null;
+
+/** 注册 configSchema 提供者（app 装配层注入；传 null 可清除） */
+export function registerPluginConfigSchemaProvider(
+  provider: PluginConfigSchemaProvider | null
+): void {
+  schemaProvider = provider;
+}
+
 /** 适配器（纯组合，无 IO：IO 在 manager 内部） */
 export function pluginConfigPortFromManager(
   manager: PluginConfigManagerLike
@@ -39,7 +55,17 @@ export function pluginConfigPortFromManager(
       return { ...manager.getConfig(pluginId) };
     },
     write(pluginId, key, value) {
-      // 宿主这一层**不做** schema 校验（唯一实现在 `plugins/utils/pluginConfigSchema.ts`）
+      const schema = schemaProvider?.(pluginId);
+      if (schema) {
+        const result = validatePluginConfigPatch(
+          schema,
+          manager.getConfig(pluginId),
+          { [key]: value }
+        );
+        if (!result.ok) {
+          return { ok: false, errors: result.errors };
+        }
+      }
       try {
         manager.setConfigValue(pluginId, key, value);
         return { ok: true, errors: [] };

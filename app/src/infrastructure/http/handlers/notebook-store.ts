@@ -32,7 +32,12 @@ import {
   resolveOutputDir,
   resolvePyappHome,
 } from '@openliri/infra/environment';
-import { listMarkdownNoteFiles } from '@openliri/tool-code';
+import {
+  listMarkdownNoteFiles,
+  normalizeNoteScopeValue,
+  normalizeNoteSourceValue,
+  normalizeNoteTagValues,
+} from '@openliri/tool-code';
 import type { MarkdownCell, Notebook } from '@openliri/tool-office';
 
 export const NOTE_METADATA_KEY = 'liriNote';
@@ -187,13 +192,11 @@ export function contentRevision(title: string, content: string): string {
 }
 
 export function normalizeNoteSource(raw: unknown): string {
-  return typeof raw === 'string' && NOTE_SOURCES.has(raw) ? raw : 'manual';
+  return normalizeNoteSourceValue(raw);
 }
 
 export function normalizeNoteScope(raw: unknown): NoteScope {
-  return typeof raw === 'string' && NOTE_SCOPES.has(raw)
-    ? (raw as NoteScope)
-    : 'user';
+  return normalizeNoteScopeValue(raw);
 }
 
 /** 解析 Markdown frontmatter 中的简单 key: value（仅用于来源/作用域） */
@@ -256,35 +259,7 @@ export const MAX_NOTE_TAGS = 20;
 export const MAX_TAG_LENGTH = 32;
 
 export function normalizeNoteTags(raw: unknown): string[] {
-  let parts: unknown[];
-  if (Array.isArray(raw)) {
-    parts = raw;
-  } else if (typeof raw === 'string') {
-    parts = raw.split(/[,，;；]/);
-  } else {
-    return [];
-  }
-  const tags: string[] = [];
-  const seen = new Set<string>();
-  for (const part of parts) {
-    if (typeof part !== 'string') continue;
-    let tag = part.replace(/[\u0000-\u001f\u007f]/g, '').trim();
-    if (
-      tag.length >= 2 &&
-      ((tag.startsWith('"') && tag.endsWith('"')) ||
-        (tag.startsWith("'") && tag.endsWith("'")))
-    ) {
-      tag = tag.slice(1, -1).trim();
-    }
-    tag = tag.slice(0, MAX_TAG_LENGTH);
-    if (!tag) continue;
-    const key = tag.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    tags.push(tag);
-    if (tags.length >= MAX_NOTE_TAGS) break;
-  }
-  return tags;
+  return normalizeNoteTagValues(raw);
 }
 
 export function parseMarkdownTags(

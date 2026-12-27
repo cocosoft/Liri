@@ -60,7 +60,12 @@ describe('TeamMemoryService.sync 单飞（#619）', () => {
 
     const p1 = service.sync();
     const p2 = service.sync();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    // 写锁获取为异步 fs 操作，轮询等待首轮真正进入 getAllMemories
+    for (let i = 0; i < 100 && getAllCalls === 0; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(getAllCalls).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(getAllCalls).toBe(1);
     release();
     const [r1, r2] = await Promise.all([p1, p2]);

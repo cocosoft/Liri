@@ -246,6 +246,81 @@ describe("Agent 高级管理：真实数据源接线", () => {
     expect(screen.getByTestId("current-strategy").textContent).toBe("general");
   });
 
+  it("策略保存进行中忽略重复点击（issue #480）", async () => {
+    h.get.mockImplementation((path: string) => {
+      if (path === "/v1/agents/catalog") {
+        return Promise.resolve({
+          entries: [
+            {
+              agentId: "general",
+              name: "General",
+              description: "General purpose agent",
+              source: "builtin",
+              kind: "selectable",
+              enabled: true,
+              model: null,
+              canDelegate: false,
+              supportBackground: true,
+            },
+            {
+              agentId: "explore",
+              name: "Explore",
+              description: "Explore agent",
+              source: "builtin",
+              kind: "selectable",
+              enabled: true,
+              model: null,
+              canDelegate: false,
+              supportBackground: true,
+            },
+          ],
+          defaultStrategy: "general",
+        });
+      }
+      if (path === "/v1/agents/control") {
+        return Promise.resolve({ agents: [] });
+      }
+      if (path === "/v1/soul") {
+        return Promise.resolve({ data: { content: "# SOUL" } });
+      }
+      return Promise.reject(new Error(`unexpected path: ${path}`));
+    });
+    let resolvePut!: () => void;
+    h.put.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvePut = resolve;
+        }),
+    );
+
+    render(<AgentAdvancedPage />);
+    await waitFor(() =>
+      expect(screen.getByTestId("current-strategy").textContent).toBe(
+        "general",
+      ),
+    );
+
+    fireEvent.click(screen.getByText("Explore"));
+    fireEvent.click(screen.getByText("General"));
+    expect(h.put).toHaveBeenCalledTimes(1);
+
+    resolvePut();
+    await waitFor(() =>
+      expect(screen.getByTestId("current-strategy").textContent).toBe(
+        "explore",
+      ),
+    );
+    expect(h.put).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByText("General"));
+    await waitFor(() =>
+      expect(screen.getByTestId("current-strategy").textContent).toBe(
+        "general",
+      ),
+    );
+    expect(h.put).toHaveBeenCalledTimes(2);
+  });
+
   it("Swarm 视图按 roleAgentId 识别 DB 自定义角色运行态", async () => {
     h.get.mockImplementation((path: string) => {
       if (path === "/v1/agents/catalog") {

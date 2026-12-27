@@ -1,17 +1,11 @@
 {
   "version": 1,
   "note": "R00-003 动态跨层引用棘轮基线：key=srcModule -> tgtModule，count=存量上限；只降不升，新增/增长/过期按 error 阻断。",
-  "generatedAt": "2026-12-27T10:32:30.276Z",
-  "reason": "P1-2 切片6 (#589)：runtime→project / runtime→plugins 端口改 CoreApiAppDeps 组合根门面，动态跨层 24→22 / 14→12 组",
+  "generatedAt": "2026-12-27T11:13:18.010Z",
+  "reason": "P1-2 切片7 (#758)：infrastructure→ai/chat（chat-handlers 请求归一化）改 ChatRequestOpsPort 组合根门面，动态跨层 22→20 / 12→10 组",
   "expiresAt": "2027-03-31",
-  "total": 22,
+  "total": 20,
   "combos": {
-    "infrastructure -> ai": {
-      "count": 1
-    },
-    "infrastructure -> chat": {
-      "count": 1
-    },
     "infrastructure -> doc": {
       "count": 1
     },

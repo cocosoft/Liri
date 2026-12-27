@@ -1,6 +1,7 @@
 import { promises as fs } from 'fs';
 import { basename, join } from 'path';
 import matter from 'gray-matter';
+import { normalizeMemoryTags } from '../utils/MemoryTags';
 
 /** GitHub #559：严格日期解析（非法/缺失回退有效 Date，可选非法日期忽略） */
 function parseDateValue(value: unknown, fallback: Date): Date {
@@ -176,7 +177,7 @@ export class MemoryScannerImpl implements MemoryScanner {
           type: data.type || 'user',
           createdAt,
           updatedAt,
-          tags: data.tags || [],
+          tags: normalizeMemoryTags(data.tags),
           priority: data.priority,
           importance: data.importance,
           isPinned: data.isPinned,

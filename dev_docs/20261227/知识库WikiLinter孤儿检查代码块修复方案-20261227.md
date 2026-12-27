@@ -47,3 +47,10 @@ const indexContent = rawIndexContent
 - 代码块示例不再遮蔽孤儿页；正常引用不回归；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #1583`。
+
+## 实施结果（2026-12-27）
+
+- WikiLinter.checkOrphanFiles 匹配 index 引用前剥离 fenced code 块与行内代码，代码示例中的链接不再遮蔽孤儿页；正常引用不回归。
+- 新增 `app/tests/knowledge/wikiLinterOrphanCodeBlocks.test.ts`（1 pass）。
+- 关联 issue：#1583（提交 `Fixes #1583` 后关闭）；原方案提出的 cleanupOrphans 空集合 SQL 问题经实测 SQLite 未报错，已按非缺陷替换本项。
+

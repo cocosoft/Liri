@@ -125,7 +125,7 @@ export class OpenAITTSProvider implements TTSProvider {
    * 获取支持的语音列表
    */
   getVoices(): TTSVoice[] {
-    return OPENAI_VOICES;
+    return OPENAI_VOICES.map((voice) => ({ ...voice }));
   }
 
   /**
@@ -135,8 +135,11 @@ export class OpenAITTSProvider implements TTSProvider {
     const voiceId = options.voice || 'alloy';
     const voice = OPENAI_VOICES.find((v) => v.id === voiceId);
 
-    if (!options.text) {
+    if (!options.text || !options.text.trim()) {
       return { success: false, error: '合成文本不能为空' };
+    }
+    if (!voice) {
+      return { success: false, error: `不支持的语音: "${voiceId}"` };
     }
     if (options.signal?.aborted) {
       return { success: false, error: 'TTS 合成已被用户取消' };
@@ -205,6 +208,12 @@ export class OpenAITTSProvider implements TTSProvider {
   ): Promise<TTSSpeakResult> {
     const voiceId = options.voice || 'alloy';
     const voice = OPENAI_VOICES.find((v) => v.id === voiceId);
+    if (!options.text || !options.text.trim()) {
+      return { success: false, error: '合成文本不能为空' };
+    }
+    if (!voice) {
+      return { success: false, error: `不支持的语音: "${voiceId}"` };
+    }
     if (options.signal?.aborted) {
       return { success: false, error: 'TTS 合成已被用户取消' };
     }
@@ -311,6 +320,16 @@ export class OpenAITTSProvider implements TTSProvider {
 
         res.on('data', (chunk: Buffer) => {
           chunks.push(chunk);
+        });
+
+        res.on('error', (err: Error) => {
+          cleanup();
+          reject(err);
+        });
+
+        res.on('aborted', () => {
+          cleanup();
+          reject(new Error('响应已中止'));
         });
 
         res.on('end', () => {

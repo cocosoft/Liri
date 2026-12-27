@@ -491,7 +491,7 @@ export class EdgeTTSProvider implements TTSProvider {
    * 获取支持的语音列表
    */
   getVoices(): TTSVoice[] {
-    return EDGE_VOICES;
+    return EDGE_VOICES.map((voice) => ({ ...voice }));
   }
 
   /**

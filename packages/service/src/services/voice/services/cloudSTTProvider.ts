@@ -402,6 +402,14 @@ export class CloudSTTProvider implements STTProvider {
           chunks.push(chunk);
         });
 
+        res.on('error', (err: Error) => {
+          reject(err);
+        });
+
+        res.on('aborted', () => {
+          reject(new Error('响应已中止'));
+        });
+
         res.on('end', () => {
           const buffer = Buffer.concat(chunks);
 

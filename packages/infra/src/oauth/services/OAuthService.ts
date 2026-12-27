@@ -96,7 +96,10 @@ export class OAuthService {
       );
     }
 
-    const cached = this.tokenManager.getCachedToken(providerId);
+    let cached = this.tokenManager.getCachedToken(providerId);
+    if (!cached) {
+      cached = await this.tokenManager.loadTokenFromStorage(providerId);
+    }
     if (!cached) return null;
     let token = cached;
 

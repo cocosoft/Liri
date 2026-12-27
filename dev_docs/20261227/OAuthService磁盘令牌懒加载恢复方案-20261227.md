@@ -32,15 +32,15 @@ OAuthService.getToken 在内存无缓存时从 TokenManager 持久化存储按 p
   - 未过期有效 token 不触发 provider.refreshToken。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage + OAUTH_ENCRYPTION_KEY；afterEach 恢复）：
+- [x] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage + OAUTH_ENCRYPTION_KEY；afterEach 恢复）：
   - 预写 storage provider 'p' token `{accessToken:'disk-at',refreshToken:'disk-rt',expiresAt: Date.now()+3600_000,scopes:['read','write']}`；
   - manager.clearAllTokens()；new OAuthService；registerProvider('p', mockProvider)（refreshToken 计数/抛错，若被调用则失败）；
   - `await service.getToken('p', ['read'])` 非 null、accessToken 'disk-at'、scopes 保持、refresh 未被调用（当前 null 失败）；
   - 过期无 refresh token 磁盘 token ⇒ getToken 返回 null；过期有 refresh 且 mock refresh 返回新 token ⇒ 刷新成功（可选验证既有逻辑）；
-- [ ] **Step 2: 验证失败**：返回 null。
-- [ ] **Step 3: 最小实现**：getToken 懒加载。
-- [ ] **Step 4: 验证通过**：新测试 + oauthTokenLifecycle / oauthServiceRefreshScopePreserve / codexAuthProviderPersistence / OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：返回 null。
+- [x] **Step 3: 最小实现**：getToken 懒加载。
+- [x] **Step 4: 验证通过**：新测试 + oauthTokenLifecycle / oauthServiceRefreshScopePreserve / codexAuthProviderPersistence / OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

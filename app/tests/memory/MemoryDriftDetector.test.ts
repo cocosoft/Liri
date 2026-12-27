@@ -89,7 +89,24 @@ describe('MemoryDriftDetector', () => {
     expect(result.reason).toBe('file deleted externally');
   });
 
-  it('check restores original content on drift', () => {
+  it('check 默认采纳外部修改（不回滚跨进程合法写入）并刷新快照', () => {
+    const detector = new MemoryDriftDetector();
+    const filePath = join(testDir, 'adopt.md');
+    writeFileSync(filePath, 'old content');
+
+    detector.snapshot(filePath);
+    writeFileSync(filePath, 'new content from another process');
+
+    const result = detector.check(filePath);
+    expect(result.drifted).toBe(true);
+    expect(readFileSync(filePath, 'utf-8')).toBe(
+      'new content from another process'
+    );
+    // 快照已刷新：后续读取不再判漂移
+    expect(detector.check(filePath).drifted).toBe(false);
+  });
+
+  it('check 显式 opt-in restore 时才备份并回滚原内容', () => {
     const detector = new MemoryDriftDetector();
     const filePath = join(testDir, 'restore.md');
     writeFileSync(filePath, 'original content');
@@ -97,7 +114,7 @@ describe('MemoryDriftDetector', () => {
     detector.snapshot(filePath);
     writeFileSync(filePath, 'corrupted!');
 
-    const result = detector.check(filePath);
+    const result = detector.check(filePath, { restore: true });
     expect(result.drifted).toBe(true);
 
     const restored = readFileSync(filePath, 'utf-8');

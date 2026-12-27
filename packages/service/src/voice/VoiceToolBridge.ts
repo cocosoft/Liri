@@ -52,6 +52,11 @@ export class VoiceToolBridge {
     this.timeoutMs = timeoutMs;
   }
 
+  /** 更新工具执行超时（毫秒） */
+  setTimeoutMs(timeoutMs: number): void {
+    this.timeoutMs = timeoutMs;
+  }
+
   /** 设置工具执行委托 */
   setDelegate(delegate: ToolExecutorDelegate): void {
     this.delegate = delegate;

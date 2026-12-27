@@ -69,3 +69,18 @@ export function matchesKnowledgeBase(docPath: string, base?: string): boolean {
   if (base === '根目录') return !normalized.includes('/');
   return normalized === base || normalized.startsWith(`${base}/`);
 }
+
+/** 文档 tags 是否命中任一过滤标签（大小写不敏感；空过滤不限） */
+export function matchesKnowledgeTags(
+  docTags: string[] | undefined,
+  filterTags?: string[]
+): boolean {
+  if (!filterTags || filterTags.length === 0) return true;
+  const wanted = new Set(
+    filterTags
+      .filter((t): t is string => typeof t === 'string')
+      .map((t) => t.toLowerCase())
+  );
+  if (wanted.size === 0) return true;
+  return (docTags ?? []).some((t) => wanted.has(t.toLowerCase()));
+}

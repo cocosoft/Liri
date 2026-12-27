@@ -136,6 +136,14 @@ export class KnowledgeSearchTool implements Tool {
       required: false,
     },
     {
+      name: 'tags',
+      type: 'array',
+      items: { type: 'string', description: 'Tag name' },
+      description:
+        'Limit search to documents with any of the specified tags (case-insensitive). Also accepts a comma-separated string.',
+      required: false,
+    },
+    {
       name: 'recordType',
       type: 'string',
       description:
@@ -236,6 +244,16 @@ export class KnowledgeSearchTool implements Tool {
         : 0;
       const domain = (input.domain as string) || undefined;
       const base = (input.base as string) || undefined;
+      const rawTags = input.tags;
+      const tags = (
+        Array.isArray(rawTags)
+          ? rawTags.filter((t): t is string => typeof t === 'string')
+          : typeof rawTags === 'string'
+            ? rawTags.split(',')
+            : []
+      )
+        .map((t) => t.trim())
+        .filter(Boolean);
       const recordType = (input.recordType as string) || undefined;
 
       // K2 记录检索模式：按记录类型查 knowledge_records（主键/字段精确匹配）
@@ -272,6 +290,7 @@ export class KnowledgeSearchTool implements Tool {
         offset: 0,
         domain,
         ...(base ? { base } : {}),
+        ...(tags.length > 0 ? { tags } : {}),
       });
 
       // R4 原文分块页码索引：docs 检索并入"原文块"命中（命中块携带页码，
@@ -313,6 +332,7 @@ export class KnowledgeSearchTool implements Tool {
           }
           if (!matchesKnowledgeDomain(docPath, domain)) continue;
           if (!matchesKnowledgeBase(docPath, base)) continue;
+          if (tags.length > 0) continue;
           const loc =
             hit.page !== undefined
               ? { page: hit.page, section: hit.section }

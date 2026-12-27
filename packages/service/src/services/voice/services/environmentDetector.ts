@@ -125,6 +125,7 @@ export class EnvironmentDetector {
    * @returns 如果累积了足够数据则返回环境结果，否则返回 null
    */
   process(samples: Float64Array): EnvironmentResult | null {
+    if (samples.length === 0) return null;
     const windowEnergy = this.calcWindowEnergy(samples);
     this.windowBuffer.push(windowEnergy);
 
@@ -162,6 +163,7 @@ export class EnvironmentDetector {
    * 计算一个窗口的平均能量
    */
   private calcWindowEnergy(samples: Float64Array): number {
+    if (samples.length === 0) return 0;
     let sumSq = 0;
     for (let i = 0; i < samples.length; i++) {
       sumSq += samples[i] * samples[i];

@@ -711,7 +711,22 @@ export async function handleCreateTenantUser(
   }
 
   try {
-    const payload = JSON.parse(await readRequestBody(req)) as {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await readRequestBody(req));
+    } catch {
+      json(res, 400, { error: { message: 'Invalid JSON body' } });
+      return;
+    }
+    if (
+      parsed === null ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed)
+    ) {
+      json(res, 400, { error: { message: 'Request body must be an object' } });
+      return;
+    }
+    const payload = parsed as {
       username?: unknown;
       password?: unknown;
       role?: unknown;

@@ -35,13 +35,13 @@ handleCreateTenantUser 对非法 JSON / 非对象 body 返回 400，不进入字
   - 之后 username/password/role 原逻辑不变。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（扩展 tenantUserCreateValidation.test.ts）：
+- [x] **Step 1: 写失败测试**（扩展 tenantUserCreateValidation.test.ts）：
   - 新增 `makeRawReq(raw:string)` 或直接构造 Readable 从 raw UTF-8；
   - 测试 body `JSON.stringify(null)` / raw `'{bad'` 调用 handleCreateTenantUser(...,'acme') ⇒ status === 400（当前 500 失败），且 store 无新建用户（list 长度 0/users file 无）；
-- [ ] **Step 2: 验证失败**：status 500。
-- [ ] **Step 3: 最小实现**：JSON.parse/对象形状校验。
-- [ ] **Step 4: 验证通过**：tenantUserCreateValidation + tenantUserAdmin / auth 相关回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：status 500。
+- [x] **Step 3: 最小实现**：JSON.parse/对象形状校验。
+- [x] **Step 4: 验证通过**：tenantUserCreateValidation + tenantUserAdmin / auth 相关回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

@@ -82,6 +82,8 @@ import { applyRecentSummaryCacheMutation } from "./services/MemorySummarizer";
 import {
   MemoryObservabilityTracker,
   buildMemoryObservabilityAlerts,
+  loadMemoryObservabilitySnapshot,
+  saveMemoryObservabilitySnapshot,
   type MemoryObservabilitySnapshot,
   type MemoryObservabilityAlert,
 } from "./MemoryObservability";
@@ -439,6 +441,9 @@ export class MemoryManagerImpl
   constructor(memoryDir: string = join(resolveDataDir(), "memory")) {
     this.storeDir = memoryDir;
     this.relationGraphPath = join(memoryDir, "memory-relation-graph.json");
+    this.observability.restore(
+      loadMemoryObservabilitySnapshot(join(memoryDir, "memory-observability.json")),
+    );
     this.store = new MemoryStoreImpl(memoryDir);
     this.scanner = new MemoryScannerImpl();
     // P1-1（2026-11-25）：把存储作为向量持久化端口注入检索器（SQLite `memory_vectors`）
@@ -822,6 +827,11 @@ export class MemoryManagerImpl
 
     // P0-2（2026-11-25）：冲突候选落盘 —— 结构化、只供审阅，**不自动改写**任何记忆。
     await this.writeConflictCandidates(found);
+    // GitHub #430：维护期持久化可观测快照，供重启后诊断
+    await saveMemoryObservabilitySnapshot(
+      join(this.storeDir, "memory-observability.json"),
+      this.observability.snapshot(),
+    );
 
     return {
       total: input.length,
@@ -843,10 +853,7 @@ export class MemoryManagerImpl
     return this.autoMemoryService.processConversation(conversationId, messages);
   }
 
-  /**
-   * v1.2: 获取即将过期的记忆列表（age > 80% TTL）
-   * 供 HTTP handler stats 端点使用
-   */
+  /** 获取即将过期的记忆列表（显式 expiresAt 优先，其次 80% TTL） */
   async getExpiringMemories(): Promise<Memory[]> {
     const allMemories = await this.getAllMemories();
     const now = Date.now();
@@ -1647,12 +1654,7 @@ export class MemoryManagerImpl
     }
   }
 
-  /**
-   * 根据记忆重要度计算 TTL（毫秒）
-   * 高重要度（importance >= 0.7）：180 天
-   * 中重要度（0.3 <= importance < 0.7）：90 天（默认）
-   * 低重要度（importance < 0.3）：45 天
-   */
+  /** 按重要度计算 TTL：高>=0.7 180 天 / 中 90 天 / 低<0.3 45 天 */
   private getMemoryTTL(memory: Memory): number {
     const baseTTL = 90 * 24 * 60 * 60 * 1000; // 90 天
     const importance = memory.metadata.importance ?? 0.5;
@@ -1661,12 +1663,7 @@ export class MemoryManagerImpl
     return baseTTL;
   }
 
-  /**
-   * 设置记忆过期时间
-   * @param id 记忆ID
-   * @param expiresAt 过期时间
-   * @returns 更新后的记忆
-   */
+  /** 设置记忆过期时间 */
   async setMemoryExpiry(id: string, expiresAt: Date): Promise<Memory> {
     validateMemoryId(id);
     const memory = await this.store.readMemory(id);

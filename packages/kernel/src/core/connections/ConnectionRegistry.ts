@@ -43,6 +43,7 @@ class ConnectionRegistry {
       existing.type = conn.type;
       existing.status = conn.status;
       existing.heartbeatCheck = conn.heartbeatCheck;
+      existing.docRef = conn.docRef;
       return;
     }
     this.connections.set(conn.id, {

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useSessionTabsStore } from "../../stores/sessionTabsStore";
 import { sessionService } from "../../services/sessionService";
+import { sseService } from "../../services/sseService";
 import { handleClientError } from "../../utils/handleError";
 
 /**
@@ -45,6 +46,27 @@ export default function SessionTabBar() {
     sessions,
     ensureTabs,
   ]);
+
+  // 2026-12-27 Issue #1224：会话删除/清空后清理持久化标签，避免残留失效标签
+  useEffect(() => {
+    const onDeleted = (data: unknown): void => {
+      const id = (data as { id?: unknown } | null)?.id;
+      if (typeof id !== "string" || id.length === 0) return;
+      const state = useSessionTabsStore.getState();
+      const next = state.tabs.filter((tab) => tab.sessionId !== id);
+      if (next.length !== state.tabs.length) state.setTabs(next);
+    };
+    const onCleared = (): void => {
+      const state = useSessionTabsStore.getState();
+      if (state.tabs.length > 0) state.setTabs([]);
+    };
+    sseService.on("session:deleted", onDeleted);
+    sseService.on("session:cleared", onCleared);
+    return () => {
+      sseService.off("session:deleted", onDeleted);
+      sseService.off("session:cleared", onCleared);
+    };
+  }, []);
 
   if (tabs.length === 0) return null;
 

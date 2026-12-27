@@ -84,12 +84,28 @@ export function shouldPersistStreamFallback(input: {
   return input.errorCode === undefined;
 }
 
+/** 2026-12-27（P1-2 切片 10）：chatStream 运行时能力端口（由组合根注入） */
+export interface ChatStreamRuntimePort {
+  computeUnifiedDiff(
+    oldContent: string,
+    newContent: string,
+    filePath?: string,
+    context?: number
+  ): { diff: string; additions: number; deletions: number };
+  onToolCompleted(handler: (event: { type: string; data: unknown }) => void): void;
+  offToolCompleted(
+    handler: (event: { type: string; data: unknown }) => void
+  ): void;
+}
+
 export interface ChatStreamOpsDeps {
   getChatManager(): ChatManager;
   getSessionTitling(): SessionTitling;
   getLlmChatOps(): LlmChatOps;
   /** 宿主 `_modelName` 写入端口（chatStream 解析出模型后回写） */
   setModelName(model: string): void;
+  /** 运行时能力（diff 计算 / 工具完成事件订阅） */
+  getChatStreamRuntime(): Promise<ChatStreamRuntimePort>;
 }
 
 export class ChatStreamOps {
@@ -121,10 +137,9 @@ export class ChatStreamOps {
     await this.deps.getLlmChatOps().ensureLLMClientInitialized();
     // 阶段 3 边界补齐：轮次开始时清理上一轮的净 diff 基线快照
     this._roundFileBaseCache.clear();
-    // D-227（2026-10-02）：app 层符号改为**方法内动态导入**（仅 R00-003 上报）。
-    // 同一方法内只取一次；`eventNotificationService` 在 try 内 `.on` 与 finally 内 `.off` 复用。
-    const { computeUnifiedDiff, eventNotificationService } =
-      await import('@modules/chat');
+    // 2026-12-27（P1-2 切片 10）：运行时能力经组合根注入（同一方法内只取一次）
+    const chatStreamRuntime = await this.deps.getChatStreamRuntime();
+    const { computeUnifiedDiff } = chatStreamRuntime;
     let fullContent = '';
     let finalSessionId = request.sessionId || '';
     let finalMessageId = '';
@@ -185,7 +200,7 @@ export class ChatStreamOps {
     try {
       const pendingEvents: ChatStreamChunk[] = [];
 
-      eventNotificationService.on('tool:completed', onToolCompletedFromCache);
+      chatStreamRuntime.onToolCompleted(onToolCompletedFromCache);
 
       // E-3（2026-08-23，方案 D2-B）：流式入口同样先设占位标题（LLM 调用前，不阻塞主路径）
       // 回滚开关：TITLE_STAGE='false' 时跳过占位标题（回退单阶段精化）
@@ -411,7 +426,7 @@ export class ChatStreamOps {
           assistantMessageId: request.assistantMessageId,
         })) ?? finalMessageId;
     } finally {
-      eventNotificationService.off('tool:completed', onToolCompletedFromCache);
+      chatStreamRuntime.offToolCompleted(onToolCompletedFromCache);
       // 内层生成器必须显式关闭（2026-09-25，spec §6.7「内层生成器未关闭风险」）：
       // 本层用手工 `await generator.next()` 驱动，**不是** `yield*` ⇒ 消费方
       // （chat-handlers）在我们身上调的 `.return()` **不会**自动向下传导到

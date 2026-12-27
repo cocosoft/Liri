@@ -1112,3 +1112,63 @@ export function createWorkspaceStorageOpsFacade(): () => Promise<{
     };
   };
 }
+/** 2026-12-27（P1-2 切片 10）：会话工作目录解析门面（runtime -> chat 收口） */
+export function createWorkspaceSessionInfoOpsFacade(): () => Promise<{
+  resolveRegisteredSessionWorkspaceInfo(
+    sessionId?: string
+  ):
+    | Omit<import('../runtime/api/CoreAPI').SessionWorkspaceInfo, 'isStreaming'>
+    | undefined;
+  resolveSessionWorkspaceInfoFromMetadata(input: {
+    sessionId: string;
+    metadata: Record<string, unknown> | undefined;
+  }): Omit<import('../runtime/api/CoreAPI').SessionWorkspaceInfo, 'isStreaming'>;
+}> {
+  return async () => {
+    const {
+      resolveRegisteredSessionWorkspaceInfo,
+      resolveSessionWorkspaceInfoFromMetadata,
+    } = await import('@modules/chat/manager/workspacePath');
+    return {
+      resolveRegisteredSessionWorkspaceInfo,
+      resolveSessionWorkspaceInfoFromMetadata,
+    };
+  };
+}
+
+/** 2026-12-27（P1-2 切片 10）：内核会话观测门面（runtime -> chat 收口） */
+export function createKernelObservationOpsFacade(): () => Promise<{
+  observeSession(sessionId: string): Promise<{
+    observation: import('@modules/session').SessionObservation;
+    liveTurnSnapshot: import('@modules/session').LiveTurnSnapshot | null;
+  } | null>;
+}> {
+  return async () => {
+    const { getSharedKernelRuntimeProvider } =
+      await import('@modules/chat/manager/kernelRuntimeProvider');
+    return {
+      observeSession: (sessionId) =>
+        getSharedKernelRuntimeProvider().observeSession(sessionId),
+    };
+  };
+}
+
+/** 2026-12-27（P1-2 切片 10）：chatStream 运行时能力门面（runtime -> chat 收口） */
+export function createChatStreamRuntimeFacade(): () => Promise<
+  import('../runtime/api/chatStreamOps').ChatStreamRuntimePort
+> {
+  return async () => {
+    const { computeUnifiedDiff, eventNotificationService } =
+      await import('@modules/chat');
+    return {
+      computeUnifiedDiff: (oldContent, newContent, filePath, context) =>
+        computeUnifiedDiff(oldContent, newContent, filePath, context),
+      onToolCompleted: (handler) => {
+        eventNotificationService.on('tool:completed', handler as never);
+      },
+      offToolCompleted: (handler) => {
+        eventNotificationService.off('tool:completed', handler as never);
+      },
+    };
+  };
+}

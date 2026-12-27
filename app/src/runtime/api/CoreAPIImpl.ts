@@ -70,6 +70,7 @@ import { SessionAgentOps } from './sessionAgentOps';
 // C3-S3（2026-10-09，`.trae/specs/core-api-impl-split.md`）：LLM 客户端懒初始化 / 模型解析 /
 // 非流式 `chat` —— 自本文件**纯搬迁**（只搬不改）至 `llmChatOps.ts`；此处仅薄转发。
 import { LlmChatOps } from './llmChatOps';
+import type { ChatStreamRuntimePort } from './chatStreamOps';
 // S2（2026-11-19）：流式对话（chatStream + 私有助手）**纯搬迁**至 chatStreamOps.ts → 薄转发
 import { ChatStreamOps } from './chatStreamOps';
 import type { CoreAPI } from './CoreAPI';
@@ -302,6 +303,27 @@ export interface CoreApiAppDeps {
   }>;
   /** 2026-12-27（P1-2 切片 9）：Bridge 运行时端口门面（runtime -> workspaces 收口） */
   bridgePort?: () => Promise<BridgePort>;
+  /** 2026-12-27（P1-2 切片 10）：会话工作目录解析门面（runtime -> chat 收口） */
+  workspaceSessionInfoOps?: () => Promise<{
+    resolveRegisteredSessionWorkspaceInfo(
+      sessionId?: string
+    ):
+      | Omit<SessionWorkspaceInfo, 'isStreaming'>
+      | undefined;
+    resolveSessionWorkspaceInfoFromMetadata(input: {
+      sessionId: string;
+      metadata: Record<string, unknown> | undefined;
+    }): Omit<SessionWorkspaceInfo, 'isStreaming'>;
+  }>;
+  /** 2026-12-27（P1-2 切片 10）：内核会话观测门面（runtime -> chat 收口） */
+  kernelObservationOps?: () => Promise<{
+    observeSession(sessionId: string): Promise<{
+      observation: import('@modules/session').SessionObservation;
+      liveTurnSnapshot: import('@modules/session').LiveTurnSnapshot | null;
+    } | null>;
+  }>;
+  /** 2026-12-27（P1-2 切片 10）：chatStream 运行时能力门面（runtime -> chat 收口） */
+  chatStreamRuntime?: () => Promise<ChatStreamRuntimePort>;
 }
 
 let _registeredAppDeps: CoreApiAppDeps | undefined;
@@ -456,6 +478,8 @@ export class CoreAPIImpl implements CoreAPI {
     setModelName: (model: string) => {
       this._modelName = model;
     },
+    getChatStreamRuntime: () =>
+      this.requireAppFacade('chatStreamRuntime', this.appDeps.chatStreamRuntime),
   });
 
   /** SmartRouter 智能路由实例（可选，未设置时使用 modelRouter.resolve 静态路由） */
@@ -1097,10 +1121,13 @@ export class CoreAPIImpl implements CoreAPI {
       if (!stored) return undefined;
       metadata = stored.metadata as Record<string, unknown> | undefined;
     }
-    const workspaceModule = await import('@modules/chat/manager/workspacePath');
+    const workspaceOps = await this.requireAppFacade(
+      'workspaceSessionInfoOps',
+      this.appDeps.workspaceSessionInfoOps
+    );
     const resolved =
-      workspaceModule.resolveRegisteredSessionWorkspaceInfo(sessionId) ??
-      workspaceModule.resolveSessionWorkspaceInfoFromMetadata({
+      workspaceOps.resolveRegisteredSessionWorkspaceInfo(sessionId) ??
+      workspaceOps.resolveSessionWorkspaceInfoFromMetadata({
         sessionId,
         metadata,
       });
@@ -1155,9 +1182,12 @@ export class CoreAPIImpl implements CoreAPI {
     const targetMetadata: Record<string, unknown> = { ...(metadata ?? {}) };
     if (workspacePath === null) delete targetMetadata.workspacePath;
     else targetMetadata.workspacePath = workspacePath;
-    const workspaceModule = await import('@modules/chat/manager/workspacePath');
+    const workspaceOps = await this.requireAppFacade(
+      'workspaceSessionInfoOps',
+      this.appDeps.workspaceSessionInfoOps
+    );
     const targetWorkspace: SessionWorkspaceInfo = {
-      ...workspaceModule.resolveSessionWorkspaceInfoFromMetadata({
+      ...workspaceOps.resolveSessionWorkspaceInfoFromMetadata({
         sessionId,
         metadata: targetMetadata,
       }),
@@ -1462,11 +1492,12 @@ export class CoreAPIImpl implements CoreAPI {
     observation: import('@modules/session').SessionObservation;
     liveTurnSnapshot: import('@modules/session').LiveTurnSnapshot | null;
   } | null> {
-    const { getSharedKernelRuntimeProvider } =
-      await import('@modules/chat/manager/kernelRuntimeProvider');
+    const kernelOps = await this.requireAppFacade(
+      'kernelObservationOps',
+      this.appDeps.kernelObservationOps
+    );
     await this.ensureSessionsLoaded();
-    const kernelObservation =
-      await getSharedKernelRuntimeProvider().observeSession(sessionId);
+    const kernelObservation = await kernelOps.observeSession(sessionId);
     if (kernelObservation) return kernelObservation;
     // 2026-12-25：legacy/未切内核会话回退——由同一事件读取面派生 observation，
     // 保持 /observation 对全部会话可用（不再对旧会话返回 404）。

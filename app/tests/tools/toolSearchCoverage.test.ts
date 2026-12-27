@@ -415,6 +415,26 @@ describe('tool_search 可解释性（2026-11-23 回归清单）', () => {
     // 运行期探针不在报表名字域 ⇒ 报表原因为空，但必须给出非空兜底提示
     expect(hiddenDetail?.notAutoDisclosedReasons).toEqual([]);
     expect(hiddenDetail?.notAutoDisclosedHint?.length ?? 0).toBeGreaterThan(0);
+
+    // visibleToolNames 是 wire-safe 名（冒号命名空间被转下划线）⇒ 比较时须做同一归一
+    const colonName = 'workflow:run-template';
+    const colonExisted = registry.getTool(colonName);
+    if (!colonExisted) registry.registerTool(fakeTool(colonName, 'probe'));
+    try {
+      const wireCtx = {
+        visibleToolNames: ['workflow_run-template'],
+      } as unknown as ToolUseContext;
+      const colonDetail = (
+        await new ToolSearchTool().execute(
+          { query: `select:${colonName}` },
+          wireCtx
+        )
+      ).data?.details?.find((d) => d.name === colonName);
+      expect(colonDetail?.autoDisclosed).toBe(true);
+      expect(colonDetail?.notAutoDisclosedReasons).toEqual([]);
+    } finally {
+      if (!colonExisted) registry.unregisterTool(colonName);
+    }
   });
 
   it('遗留项：项目/图像工具在工厂表与 loader 清单中真实登记', () => {

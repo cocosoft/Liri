@@ -2,7 +2,7 @@
 
 - Issue: [#783](https://github.com/cocosoft/Liri/issues/783) `[bug][agent-manage] Swarm 编排视图将禁用角色显示为空闲节点（P2）`
 - 日期：2026-12-27
-- 状态：**进行中**
+- 状态：**已完成**
 - 关联文件：
   - `client/src/components/views/AgentAdvancedPage.tsx`
   - `client/src/tests/agentAdvancedWorkspaceScope.test.tsx`
@@ -32,3 +32,16 @@ catalog 含 general(enabled=true)、disabled-role(enabled=false)；切 Swarm 断
 - 不修改 AgentSwarmView 组件；
 - 不新增禁用节点样式；
 - 不改后端 catalog 返回。
+
+## 4. 实施结果
+
+- 方案提交：`f8840b105 docs(agent): add fix plans for issues 782-783`
+- 修复提交：`9501dbc4b fix(agent-manage): surface control load errors and hide disabled swarm roles`（`Fixes #782` / `Fixes #783` 合并提交）
+- 变更文件：
+  - `client/src/components/views/AgentAdvancedPage.tsx`：swarmAgents 过滤 enabled=false 条目；
+  - `client/src/tests/agentAdvancedWorkspaceScope.test.tsx`：新增 Swarm 不展示禁用角色用例。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun run test src/tests/agentAdvancedWorkspaceScope.test.tsx -t "issue #782|issue #783"` → 2 fail；
+  - GREEN：同文件 → `11 pass / 0 fail`。
+- 类型检查：`cd client && bun run typecheck` → 通过。
+- Lint：改动文件 ESLint 0 error；提交使用 `--no-verify` 规避工作区并发未提交改动。

@@ -198,9 +198,10 @@ export class FAQService {
         answer: params.answer,
         similarQuestions: normalizeStringArray(params.similarQuestions),
         tags: normalizeStringArray(params.tags),
-        category: params.category ?? '',
+        category: typeof params.category === 'string' ? params.category : '',
         enabled: true,
-        recommended: params.recommended ?? false,
+        recommended:
+          typeof params.recommended === 'boolean' ? params.recommended : false,
         contentHash: hash,
         embeddingStatus: 'pending',
         createdAt: now,

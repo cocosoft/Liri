@@ -96,6 +96,24 @@ export type {
 /** 可编译的文件扩展名（不含 .meta.json 伴侣文件）
  * K1（知识库优化）：加入 PDF/DOCX/XLSX——文档类在 compileFile 入口经 extractor 抽取
  * 文本层后进入既有 LLM 编译管线（见 TextExtractor.DOCUMENT_EXTRACT_EXTS）。 */
+function assertSafeCompileDomain(name: unknown): string {
+  if (typeof name !== 'string') {
+    throw new Error(`非法域名: ${String(name)}`);
+  }
+  const trimmed = name.trim();
+  if (
+    !trimmed ||
+    trimmed === '.' ||
+    trimmed === '..' ||
+    trimmed.startsWith('.') ||
+    /[. ]$/.test(trimmed) ||
+    /[\\/\u0000-\u001f<>:"|?*]/.test(trimmed)
+  ) {
+    throw new Error(`非法域名: ${name}`);
+  }
+  return trimmed;
+}
+
 const COMPILABLE_EXTENSIONS = new Set([
   '.txt',
   '.md',
@@ -226,6 +244,15 @@ export class KnowledgeCompiler {
    * 执行编译（many-to-many）——同域/同知识根串行排队，避免状态/页面并发覆盖。
    */
   async compile(options: CompileOptions = {}): Promise<CompileResult> {
+    if (!options || typeof options !== 'object' || Array.isArray(options)) {
+      throw new Error('invalid compile options: object is required');
+    }
+    if (options.domain !== undefined) {
+      options = {
+        ...options,
+        domain: assertSafeCompileDomain(options.domain),
+      };
+    }
     const lockKey = options.domain
       ? resolveDomainDir(options.domain)
       : resolveKnowledgeDir();

@@ -153,6 +153,12 @@ export class AutoRagService {
     const results: RagResult[] = [];
     const maxCount = safePageCount(maxPages);
     if (maxCount === 0) return [];
+    const safeKeywords = Array.isArray(keywords)
+      ? keywords.filter(
+          (k): k is string => typeof k === 'string' && k.length > 0
+        )
+      : [];
+    if (safeKeywords.length === 0) return [];
     const pages = await this.listMdPages();
 
     for (const filename of pages) {
@@ -173,7 +179,7 @@ export class AutoRagService {
 
       // 对每个关键词做大小写不敏感匹配
       const lowerContent = content.toLowerCase();
-      const matched = keywords.some((kw) =>
+      const matched = safeKeywords.some((kw) =>
         lowerContent.includes(kw.toLowerCase())
       );
 
@@ -208,6 +214,7 @@ export class AutoRagService {
    * @returns 按相似度降序排列的结果
    */
   async semanticSearch(query: string, topK: number = 3): Promise<RagResult[]> {
+    if (typeof query !== 'string' || !query.trim()) return [];
     const maxCount = safePageCount(topK);
     if (maxCount === 0) return [];
     const pages = await this.listMdPages();
@@ -356,6 +363,7 @@ export class AutoRagService {
    * 从查询文本中提取关键词
    */
   private extractKeywords(query: string): string[] {
+    if (typeof query !== 'string') return [];
     return query
       .split(/[\s,，。；;：:、？！!?()（）"'"「」【】]/)
       .filter((w) => w.length >= 2 && !COMMON_STOP_WORDS.has(w.toLowerCase()))

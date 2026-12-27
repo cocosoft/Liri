@@ -21,7 +21,7 @@ import { setUserDataDirOverride } from '@openliri/infra/environment';
 import {
   validatePurgeableTenantId,
   type TenantPurgeReport,
-} from '../../src/runtime/tenantPurge.js';
+} from '../../src/entrypoints/tenantPurge.js';
 import { handleDeleteTenant } from '../../src/infrastructure/http/handlers/tenant-handlers';
 import { dispatchTenantRoutes } from '../../src/infrastructure/http/handlers/routes/tenant-routes';
 import type { HandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';

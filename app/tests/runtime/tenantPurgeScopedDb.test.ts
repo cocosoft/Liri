@@ -18,7 +18,7 @@ import {
   resolveDataDir,
   setUserDataDirOverride,
 } from '@openliri/infra/environment';
-import { purgeTenant } from '../../src/runtime/tenantPurge.js';
+import { purgeTenant } from '../../src/entrypoints/tenantPurge.js';
 import {
   registerScopedResource,
   resetScopedResourcesForTest,

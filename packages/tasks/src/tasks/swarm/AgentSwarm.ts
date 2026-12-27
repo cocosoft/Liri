@@ -432,10 +432,15 @@ async function retryWorkerOnce(params: {
 }): Promise<number> {
   const { worker, task } = params;
   try {
+    // issue #795：重试同样保留 tasks[].prompt 任务约束（与首轮输入格式一致）
+    const taskPrompt = task?.prompt?.trim();
+    const taskPromptSection = taskPrompt
+      ? `\n\n任务提示词:\n${taskPrompt}`
+      : '';
     const res = await params.executor({
       systemPrompt: WORKER_SYSTEM_PROMPT,
       userPrompt:
-        `${params.blackboard}\n\n你的子任务: ${worker.description}\n\n` +
+        `${params.blackboard}\n\n你的子任务: ${worker.description}${taskPromptSection}\n\n` +
         `上一轮未通过门禁，反馈：\n${worker.feedback ?? '（无具体反馈）'}\n` +
         '请据此修正并重新输出。',
       tools: ['search', 'file_read'],

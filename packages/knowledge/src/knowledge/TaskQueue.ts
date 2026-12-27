@@ -75,7 +75,11 @@ export class TaskQueue {
   private queueId?: string;
 
   constructor(options: TaskQueueOptions = {}) {
-    this.concurrency = options.concurrency ?? 1;
+    const rawConcurrency = Number(options.concurrency ?? 1);
+    this.concurrency =
+      Number.isFinite(rawConcurrency) && rawConcurrency >= 1
+        ? Math.floor(rawConcurrency)
+        : 1;
     this.onProgress = options.onProgress;
     this.onTaskDone = options.onTaskDone;
     this.queueId = options.queueId;

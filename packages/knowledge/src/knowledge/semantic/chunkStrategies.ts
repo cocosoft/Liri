@@ -8,7 +8,11 @@ export const DEFAULT_MAX_CHUNK_CHARS = 4000;
 
 /** 安全拆分过大分块 */
 function safeSplit(chunk: CodeChunk, maxChars: number): CodeChunk[] {
-  if (chunk.text.length <= maxChars) return [chunk];
+  const limit =
+    Number.isFinite(maxChars) && maxChars > 0
+      ? Math.floor(maxChars)
+      : DEFAULT_MAX_CHUNK_CHARS;
+  if (chunk.text.length <= limit) return [chunk];
   const lines = chunk.text.split('\n');
   const out: CodeChunk[] = [];
   let bufLines: string[] = [];
@@ -25,18 +29,20 @@ function safeSplit(chunk: CodeChunk, maxChars: number): CodeChunk[] {
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? '';
-    if (line.length > maxChars) {
+    if (line.length > limit) {
       flush(chunk.startLine + i - 1);
-      out.push({
-        path: chunk.path,
-        startLine: chunk.startLine + i,
-        endLine: chunk.startLine + i + 1,
-        text: line.slice(0, maxChars),
-      });
+      for (let offset = 0; offset < line.length; offset += limit) {
+        out.push({
+          path: chunk.path,
+          startLine: chunk.startLine + i,
+          endLine: chunk.startLine + i,
+          text: line.slice(offset, offset + limit),
+        });
+      }
       bufStart = chunk.startLine + i + 1;
       continue;
     }
-    if (bufLines.join('\n').length + line.length + 1 > maxChars) {
+    if (bufLines.join('\n').length + line.length + 1 > limit) {
       flush(chunk.startLine + i - 1);
       bufStart = chunk.startLine + i;
     }

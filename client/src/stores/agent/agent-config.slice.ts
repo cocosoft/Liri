@@ -13,6 +13,9 @@ import { handleClientError } from "@/utils/handleError";
 
 const logger = createLogger("stores:agentDetail");
 
+/** 日志请求序号：仅允许最新请求落 state，避免快速切换任务时旧响应覆盖新日志 */
+let logsRequestSeq = 0;
+
 // ─── 接口 ─────────────────────────────────────────
 
 export interface AgentDetailSlice {
@@ -33,19 +36,26 @@ export const useAgentDetailStore = create<AgentDetailSlice>((set, get) => ({
 
   /** 选中任务并加载日志 */
   selectTask: (task) => {
-    set({ selectedTask: task });
     if (task) {
+      set({ selectedTask: task });
       get().getTaskLogs(task.id);
+    } else {
+      logsRequestSeq += 1;
+      set({ selectedTask: null, taskLogs: [] });
     }
   },
 
   /** 获取任务日志 */
   getTaskLogs: async (id) => {
+    const seq = ++logsRequestSeq;
+    set({ taskLogs: [] });
     try {
       const logs = await agentService.getTaskLogs(id);
+      if (seq !== logsRequestSeq) return;
       set({ taskLogs: logs });
       logger.debug("任务日志加载完成", { taskId: id, logCount: logs.length });
     } catch (e) {
+      if (seq !== logsRequestSeq) return;
       handleClientError(e, {
         module: "stores:agent:config",
         action: "getTaskLogs",
@@ -56,6 +66,11 @@ export const useAgentDetailStore = create<AgentDetailSlice>((set, get) => ({
 
   /** 同步 selectedTask（external sync） */
   syncSelectedTask: (updated) => {
+    if (updated === null) {
+      logsRequestSeq += 1;
+      set({ selectedTask: null, taskLogs: [] });
+      return;
+    }
     set({ selectedTask: updated });
   },
 }));

@@ -1,0 +1,142 @@
+/**
+ * Agent 任务详情日志与终态轮询（issue #275）
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import type { AgentTask } from "../types";
+import { agentService } from "../services/agentService";
+import { useAgentListStore } from "../stores/agent/agent-list.slice";
+import { useAgentDetailStore } from "../stores/agent/agent-config.slice";
+import AgentPage from "../components/views/AgentPage";
+
+function makeTask(overrides: Partial<AgentTask> = {}): AgentTask {
+  return {
+    id: "task-detail-1",
+    name: "详情任务",
+    status: "completed",
+    created_at: Date.now(),
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  useAgentListStore.setState({
+    tasks: [],
+    isLoading: false,
+    error: null,
+    taskProgress: null,
+  });
+  useAgentDetailStore.setState({ selectedTask: null, taskLogs: [] });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("AgentDetailStore 日志请求乱序防护（issue #275）", () => {
+  it("旧任务日志晚返回时不覆盖新任务日志", async () => {
+    let resolveA!: (logs: string[]) => void;
+    let resolveB!: (logs: string[]) => void;
+    vi.spyOn(agentService, "getTaskLogs")
+      .mockImplementationOnce(
+        () =>
+          new Promise<string[]>((resolve) => {
+            resolveA = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<string[]>((resolve) => {
+            resolveB = resolve;
+          }),
+      );
+
+    const a = useAgentDetailStore.getState().getTaskLogs("task-a");
+    const b = useAgentDetailStore.getState().getTaskLogs("task-b");
+    resolveB(["B 日志"]);
+    await b;
+    resolveA(["A 日志"]);
+    await a;
+
+    expect(useAgentDetailStore.getState().taskLogs).toEqual(["B 日志"]);
+  });
+
+  it("selectTask(null) 清空日志", () => {
+    useAgentDetailStore.setState({
+      selectedTask: makeTask(),
+      taskLogs: ["旧日志"],
+    });
+    useAgentDetailStore.getState().selectTask(null);
+    expect(useAgentDetailStore.getState().taskLogs).toEqual([]);
+  });
+});
+
+describe("AgentPage 详情日志与终态轮询（issue #275）", () => {
+  it("展开任务时加载并展示日志", async () => {
+    const task = makeTask();
+    vi.spyOn(agentService, "listTasks").mockResolvedValue([task]);
+    const logsSpy = vi
+      .spyOn(agentService, "getTaskLogs")
+      .mockResolvedValue(["日志行-1", "日志行-2"]);
+    vi.spyOn(agentService, "getTask").mockResolvedValue({
+      agentId: task.id,
+      state: "completed",
+      progress: 100,
+      message: "done",
+    });
+    useAgentListStore.setState({ tasks: [task] });
+
+    render(
+      <MemoryRouter>
+        <AgentPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText("详情任务")).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByText("详情任务"));
+
+    await waitFor(() => expect(logsSpy).toHaveBeenCalledWith(task.id));
+    await waitFor(() =>
+      expect(screen.getByText("日志行-1")).toBeInTheDocument(),
+    );
+    expect(screen.getByText("日志行-2")).toBeInTheDocument();
+  });
+
+  it("终态任务展开后不持续轮询进度", async () => {
+    const task = makeTask({ status: "completed" });
+    vi.spyOn(agentService, "listTasks").mockResolvedValue([task]);
+    vi.spyOn(agentService, "getTaskLogs").mockResolvedValue([]);
+    const progressSpy = vi.spyOn(agentService, "getTask").mockResolvedValue({
+      agentId: task.id,
+      state: "completed",
+      progress: 100,
+      message: "done",
+    });
+    useAgentListStore.setState({ tasks: [task] });
+
+    render(
+      <MemoryRouter>
+        <AgentPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText("详情任务")).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByText("详情任务"));
+    await waitFor(() => expect(progressSpy).toHaveBeenCalledTimes(1));
+
+    await new Promise((resolve) => setTimeout(resolve, 2200));
+    expect(progressSpy).toHaveBeenCalledTimes(1);
+  });
+});

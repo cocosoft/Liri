@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { useAgentStore } from "../../stores/agent";
+import { useAgentListStore, useAgentStore } from "../../stores/agent";
 import { useNavigationStore } from "../../stores/navigationStore";
 import { SkeletonCard } from "../common/Skeleton";
 import { currentLocale } from "../../utils/format";
+
+const TERMINAL_AGENT_TASK_STATUSES = new Set([
+  "completed",
+  "failed",
+  "killed",
+  "lost",
+]);
 
 function AgentPage() {
   const { t } = useTranslation();
@@ -13,10 +20,12 @@ function AgentPage() {
     isLoading,
     error,
     taskProgress,
+    taskLogs,
     loadTasks,
     executeTask,
     cancelTask,
     getTaskProgress,
+    getTaskLogs,
   } = useAgentStore();
   const setActivePage = useNavigationStore((s) => s.setActivePage);
   const navigate = useNavigate();
@@ -45,12 +54,23 @@ function AgentPage() {
 
   useEffect(() => {
     stopExpandedPoll();
-    if (expandedId) {
-      getTaskProgress(expandedId);
-      expandedPollRef.current = setInterval(() => {
-        getTaskProgress(expandedId);
-      }, 2000);
-    }
+    if (!expandedId) return;
+    void getTaskLogs(expandedId);
+    const current = useAgentListStore
+      .getState()
+      .tasks.find((t) => t.id === expandedId);
+    void getTaskProgress(expandedId);
+    if (current && TERMINAL_AGENT_TASK_STATUSES.has(current.status)) return;
+    expandedPollRef.current = setInterval(() => {
+      const latest = useAgentListStore
+        .getState()
+        .tasks.find((t) => t.id === expandedId);
+      if (latest && TERMINAL_AGENT_TASK_STATUSES.has(latest.status)) {
+        stopExpandedPoll();
+        return;
+      }
+      void getTaskProgress(expandedId);
+    }, 2000);
     return stopExpandedPoll;
   }, [expandedId]);
 
@@ -264,13 +284,13 @@ function AgentPage() {
                           </ul>
                         </div>
                       )}
-                      {task.logs && task.logs.length > 0 && (
+                      {taskLogs.length > 0 && (
                         <div>
                           <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
-                            {t("agent.logsLabel", { n: task.logs.length })}
+                            {t("agent.logsLabel", { n: taskLogs.length })}
                           </span>
                           <div className="mt-1 max-h-32 overflow-y-auto space-y-0.5">
-                            {task.logs.map((log, idx) => (
+                            {taskLogs.map((log, idx) => (
                               <p
                                 key={idx}
                                 className="text-xs text-gray-500 dark:text-gray-400 font-mono"

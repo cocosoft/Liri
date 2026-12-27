@@ -9,7 +9,7 @@
  * - 模型绑定：直接编辑 `agent_roles.model`（`/v1/agent-roles`），解析链已消费。
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConfigStore } from "../../stores/configStore";
 import { httpLegacy as http } from "../../services/httpClient";
@@ -47,6 +47,7 @@ function AgentAdvancedPage() {
   const [catalog, setCatalog] = useState<AgentCatalogEntry[]>([]);
   const [activeAgents, setActiveAgents] = useState<ActiveAgent[]>([]);
   const [currentStrategy, setCurrentStrategy] = useState<string>("general");
+  const strategySavingRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<{
@@ -126,6 +127,8 @@ function AgentAdvancedPage() {
   }, [load]);
 
   const handleSelectStrategy = async (strategyId: string) => {
+    if (strategySavingRef.current) return;
+    strategySavingRef.current = true;
     setMessage(null);
     try {
       await http.put("/v1/config/agent.defaultStrategy", {
@@ -142,6 +145,8 @@ function AgentAdvancedPage() {
         type: "error",
         text: e instanceof Error ? e.message : String(e),
       });
+    } finally {
+      strategySavingRef.current = false;
     }
   };
 

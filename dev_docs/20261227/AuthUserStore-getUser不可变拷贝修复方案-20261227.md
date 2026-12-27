@@ -24,11 +24,11 @@ getUser 返回浅拷贝，不暴露内部可变记录；内部流程行为不变
   ```
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：临时 users.json；`store.addUser('immut-user','pw','user')`；取 `const user = store.getUser('immut-user')!; user.role='admin'; user.tenantId='evil'; user.passwordHash='tampered'`；再次 `store.getUser('immut-user')` 应仍 role 'user'、tenantId undefined、passwordHash 原值且 `verify('immut-user','pw')` true；当前内部对象被改导致失败。
-- [ ] **Step 2: 验证失败**：修改泄漏到内部状态。
-- [ ] **Step 3: 最小实现**：返回浅拷贝。
-- [ ] **Step 4: 验证通过**：AuthUserStore 全部测试 + 登录/注册/租户绑定回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 1: 写失败测试**：临时 users.json；`store.addUser('immut-user','pw','user')`；取 `const user = store.getUser('immut-user')!; user.role='admin'; user.tenantId='evil'; user.passwordHash='tampered'`；再次 `store.getUser('immut-user')` 应仍 role 'user'、tenantId undefined、passwordHash 原值且 `verify('immut-user','pw')` true；当前内部对象被改导致失败。
+- [x] **Step 2: 验证失败**：修改泄漏到内部状态。
+- [x] **Step 3: 最小实现**：返回浅拷贝。
+- [x] **Step 4: 验证通过**：AuthUserStore 全部测试 + 登录/注册/租户绑定回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

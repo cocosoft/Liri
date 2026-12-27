@@ -29,15 +29,15 @@ OAuthService.revokeAll 始终委托 TokenManager.revokeAll（含磁盘清理）�
   ```
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时目录 + OAUTH_ENCRYPTION_KEY；TokenManager 私有 storage 替换为临时 createOAuthStorage，afterEach 恢复）：
+- [x] **Step 1: 写失败测试**（临时目录 + OAUTH_ENCRYPTION_KEY；TokenManager 私有 storage 替换为临时 createOAuthStorage，afterEach 恢复）：
   - `await storage.saveToken('disk-only', validToken)`；`manager.clearAllTokens()`；
   - `const service = new OAuthService(); await service.revokeAll();` ⇒ `await storage.loadToken('disk-only')` 为 null（当前 OAuthService 早退残留 → 失败）；
   - 内存 token 场景：cacheToken('mem', token) + revokeCallback 注册（经 manager 私有 revokeCallbacks）后 service.revokeAll() ⇒ token 清理且回调触发（可选断言）；
   - 既有 oauthTokenLifecycle / tokenManagerRevokeAllDisk 回归。
-- [ ] **Step 2: 验证失败**：磁盘-only token 残留。
-- [ ] **Step 3: 最小实现**：移除 early return。
-- [ ] **Step 4: 验证通过**：新测试 + OAuth/TokenManager 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：磁盘-only token 残留。
+- [x] **Step 3: 最小实现**：移除 early return。
+- [x] **Step 4: 验证通过**：新测试 + OAuth/TokenManager 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

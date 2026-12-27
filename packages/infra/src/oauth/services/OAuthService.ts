@@ -228,12 +228,10 @@ export class OAuthService {
    */
   async revokeAll(): Promise<void> {
     const activeKeys = this.tokenManager.listServerKeys();
-    if (activeKeys.length === 0) {
-      logger.info('No active tokens to revoke');
-      return;
-    }
     await this.tokenManager.revokeAll();
-    logger.info(`Revoked all ${activeKeys.length} tokens`);
+    logger.info(
+      `Revoked all tokens (active cached: ${activeKeys.length}, persisted cleanup included)`
+    );
   }
 
   /**

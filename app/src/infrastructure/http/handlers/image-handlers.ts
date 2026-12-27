@@ -26,10 +26,10 @@ import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { isPathWithin } from '@openliri/infra/environment';
 // U-20（B5-2-69，2026-10-17）：三个媒体根目录收敛到 core 单一事实源
 import {
-  ATTACHMENTS_ROOT,
-  IMAGES_ROOT,
-  IMAGE_ROOTS,
-  MEDIA_IMAGES_ROOT,
+  resolveAttachmentsDir,
+  resolveImageRoots,
+  resolveImagesRoot,
+  resolveMediaImagesRoot,
 } from '@openliri/infra/environment';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
 
@@ -108,7 +108,7 @@ function getMimeType(filePath: string): string {
  * 检查指定路径是否在任意安全根目录内
  */
 function isInAnySafeRoot(absolutePath: string): boolean {
-  for (const root of IMAGE_ROOTS) {
+  for (const root of resolveImageRoots()) {
     if (isPathWithin(root, absolutePath)) return true;
   }
   return false;
@@ -124,20 +124,24 @@ function isAnyRootSafe(requestedPath: string): boolean {
     return isInAnySafeRoot(path.resolve(requestedPath));
   }
 
+  const imagesRoot = resolveImagesRoot();
+  const mediaImagesRoot = resolveMediaImagesRoot();
+  const attachmentsRoot = resolveAttachmentsDir();
+
   // 相对路径：去前缀后检查
   let resolvedPath: string;
   if (requestedPath.startsWith('media/')) {
     const subPath = requestedPath.slice('media/'.length);
-    resolvedPath = path.resolve(MEDIA_IMAGES_ROOT, subPath);
-    return isPathWithin(MEDIA_IMAGES_ROOT, resolvedPath);
+    resolvedPath = path.resolve(mediaImagesRoot, subPath);
+    return isPathWithin(mediaImagesRoot, resolvedPath);
   }
   if (requestedPath.startsWith('attachments/')) {
     const subPath = requestedPath.slice('attachments/'.length);
-    resolvedPath = path.resolve(ATTACHMENTS_ROOT, subPath);
-    return isPathWithin(ATTACHMENTS_ROOT, resolvedPath);
+    resolvedPath = path.resolve(attachmentsRoot, subPath);
+    return isPathWithin(attachmentsRoot, resolvedPath);
   }
-  resolvedPath = path.resolve(IMAGES_ROOT, requestedPath);
-  return isPathWithin(IMAGES_ROOT, resolvedPath);
+  resolvedPath = path.resolve(imagesRoot, requestedPath);
+  return isPathWithin(imagesRoot, resolvedPath);
 }
 
 /**
@@ -152,21 +156,25 @@ function resolveFullPath(requestedPath: string): string | null {
     return null;
   }
 
+  const imagesRoot = resolveImagesRoot();
+  const mediaImagesRoot = resolveMediaImagesRoot();
+  const attachmentsRoot = resolveAttachmentsDir();
+
   // 相对路径：拼接对应根目录
   if (requestedPath.startsWith('media/')) {
     const subPath = requestedPath.slice('media/'.length);
-    const p = path.resolve(MEDIA_IMAGES_ROOT, subPath);
-    if (!isPathWithin(MEDIA_IMAGES_ROOT, p)) return null;
+    const p = path.resolve(mediaImagesRoot, subPath);
+    if (!isPathWithin(mediaImagesRoot, p)) return null;
     return p;
   }
   if (requestedPath.startsWith('attachments/')) {
     const subPath = requestedPath.slice('attachments/'.length);
-    const p = path.resolve(ATTACHMENTS_ROOT, subPath);
-    if (!isPathWithin(ATTACHMENTS_ROOT, p)) return null;
+    const p = path.resolve(attachmentsRoot, subPath);
+    if (!isPathWithin(attachmentsRoot, p)) return null;
     return p;
   }
-  const p = path.resolve(IMAGES_ROOT, requestedPath);
-  if (!isPathWithin(IMAGES_ROOT, p)) return null;
+  const p = path.resolve(imagesRoot, requestedPath);
+  if (!isPathWithin(imagesRoot, p)) return null;
   return p;
 }
 
@@ -524,7 +532,8 @@ export async function handleImageUpload(
 
     // 保存到 output/images/YYYY-MM-DD/
     const today = new Date().toISOString().slice(0, 10);
-    const targetDir = path.join(IMAGES_ROOT, today);
+    const imagesRoot = resolveImagesRoot();
+    const targetDir = path.join(imagesRoot, today);
     if (!fs.existsSync(targetDir)) {
       fs.mkdirSync(targetDir, { recursive: true });
     }
@@ -533,9 +542,9 @@ export async function handleImageUpload(
     const outputPath = path.join(targetDir, safeName);
     fs.writeFileSync(outputPath, filePart.data);
 
-    // 构建相对于 IMAGES_ROOT 的路径（用于 HTTP URL）
+    // 构建相对于当前图片输出根的路径（用于 HTTP URL）
     const relativePath = path
-      .relative(IMAGES_ROOT, outputPath)
+      .relative(imagesRoot, outputPath)
       .replace(/\\/g, '/');
 
     // 返回绝对路径，确保 ChatManager / image_analysis 等下游能正确读取文件
@@ -590,13 +599,16 @@ export async function handleImageList(
       urlPrefix: string;
     }> = [];
 
-    for (const root of IMAGE_ROOTS) {
+    const imageRoots = resolveImageRoots();
+    const mediaImagesRoot = resolveMediaImagesRoot();
+    const attachmentsRoot = resolveAttachmentsDir();
+    for (const root of imageRoots) {
       if (!fs.existsSync(root)) continue;
 
       let urlPrefix = '';
-      if (root === MEDIA_IMAGES_ROOT) {
+      if (root === mediaImagesRoot) {
         urlPrefix = 'media/';
-      } else if (root === ATTACHMENTS_ROOT) {
+      } else if (root === attachmentsRoot) {
         urlPrefix = 'attachments/';
       }
 

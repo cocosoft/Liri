@@ -18,9 +18,9 @@ import { ImageUrlHelper } from './ImageUrlHelper';
 import { statSync } from 'fs';
 import path from 'path';
 import {
-  ATTACHMENTS_ROOT,
-  IMAGES_ROOT,
-  MEDIA_IMAGES_ROOT,
+  resolveAttachmentsDir,
+  resolveImagesRoot,
+  resolveMediaImagesRoot,
 } from '@openliri/infra/environment';
 import { resolveAccessibleMediaUrl, MediaRoot } from './MediaUrlResolver';
 
@@ -28,11 +28,16 @@ const logger = getLogger('tools:imageDisplay');
 
 /** 与 image-handlers.ts 共用的安全图片根目录（单一事实源：core/mediaRoots） */
 
-/** 图片可访问根映射（URL 前缀与 handleImageStatic 解析规则对应） */
-const IMAGE_MEDIA_ROOTS: MediaRoot[] = [
-  { root: IMAGES_ROOT, prefix: '/v1/images/static/' },
-  { root: ATTACHMENTS_ROOT, prefix: '/v1/images/static/attachments/' },
-];
+/** 图片可访问根映射（URL 前缀与 handleImageStatic 解析规则对应；调用时解析以跟随数据目录切换） */
+function getImageMediaRoots(): MediaRoot[] {
+  return [
+    { root: resolveImagesRoot(), prefix: '/v1/images/static/' },
+    {
+      root: resolveAttachmentsDir(),
+      prefix: '/v1/images/static/attachments/',
+    },
+  ];
+}
 
 export interface DisplayImage {
   /** 前端展示用的 URL */
@@ -167,9 +172,9 @@ export class ImageDisplayTool extends BaseTool {
       // 2026-08-12 修复：按文件实际位置生成可访问 URL（媒体库/输出/附件/复制到媒体库），
       // 不再一律拼 media/ 前缀（项目工作目录图片此前 404 → 前端占位符）
       const displayUrl = resolveAccessibleMediaUrl(resolvedPath, {
-        mediaRoot: MEDIA_IMAGES_ROOT,
+        mediaRoot: resolveMediaImagesRoot(),
         mediaPrefix: '/v1/images/static/media/',
-        extraRoots: IMAGE_MEDIA_ROOTS,
+        extraRoots: getImageMediaRoots(),
       });
       const name =
         ImageUrlHelper.extractFilename(resolvedPath) ||

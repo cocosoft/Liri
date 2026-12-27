@@ -28,7 +28,7 @@ import { lstat, readFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import {
   isPathWithin,
-  MEDIA_IMAGES_ROOT,
+  resolveMediaImagesRoot,
   resolveTempDir,
 } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -86,7 +86,7 @@ export interface ToolResultImageOffloadDecision {
 
 export interface PrepareToolResultImageOptions {
   protocol?: string;
-  /** 测试注入用：默认 `[resolveTempDir(), MEDIA_IMAGES_ROOT]` */
+  /** 测试注入用：默认 `[resolveTempDir(), resolveMediaImagesRoot()]` */
   allowedRoots?: readonly string[];
   /** 有图片被省略/拒绝时回调（供调用方落 `context/image-offload` 事件） */
   onImageOffload?: (decision: ToolResultImageOffloadDecision) => void;
@@ -489,7 +489,10 @@ export async function prepareToolResultImagesForRequest(
 
   const protocol = options?.protocol ?? 'anthropic';
   const support = await resolveToolResultImageSupport(modelId, protocol);
-  const roots = options?.allowedRoots ?? [resolveTempDir(), MEDIA_IMAGES_ROOT];
+  const roots = options?.allowedRoots ?? [
+    resolveTempDir(),
+    resolveMediaImagesRoot(),
+  ];
 
   if (!support.supported) {
     let stripped = 0;

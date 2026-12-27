@@ -15,8 +15,10 @@ import { sendApiError } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 import { resolveMediaDir, isPathWithin } from '@openliri/infra/environment';
 
-/** 音频根目录 */
-const AUDIO_ROOT = path.join(resolveMediaDir(), 'audio');
+/** 音频根目录（调用时解析以跟随运行期数据目录切换） */
+function resolveAudioRoot(): string {
+  return path.join(resolveMediaDir(), 'audio');
+}
 
 /** MIME 类型映射 */
 const AUDIO_MIME_MAP: Record<string, string> = {
@@ -36,22 +38,24 @@ function getAudioMimeType(filePath: string): string {
 }
 
 function isAudioRootSafe(requestedPath: string): boolean {
+  const audioRoot = resolveAudioRoot();
   if (path.isAbsolute(requestedPath)) {
     const resolved = path.resolve(requestedPath);
-    return isPathWithin(AUDIO_ROOT, resolved);
+    return isPathWithin(audioRoot, resolved);
   }
-  const resolved = path.resolve(AUDIO_ROOT, requestedPath);
-  return isPathWithin(AUDIO_ROOT, resolved);
+  const resolved = path.resolve(audioRoot, requestedPath);
+  return isPathWithin(audioRoot, resolved);
 }
 
 function resolveAudioPath(requestedPath: string): string | null {
+  const audioRoot = resolveAudioRoot();
   if (path.isAbsolute(requestedPath)) {
     const resolved = path.resolve(requestedPath);
-    if (isPathWithin(AUDIO_ROOT, resolved)) return resolved;
+    if (isPathWithin(audioRoot, resolved)) return resolved;
     return null;
   }
-  const resolved = path.resolve(AUDIO_ROOT, requestedPath);
-  if (!isPathWithin(AUDIO_ROOT, resolved)) return null;
+  const resolved = path.resolve(audioRoot, requestedPath);
+  if (!isPathWithin(audioRoot, resolved)) return null;
   return resolved;
 }
 

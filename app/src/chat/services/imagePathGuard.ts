@@ -21,10 +21,10 @@ import { isAbsolute, join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { getReadProtectionService } from '@openliri/infra/security';
 import {
-  ATTACHMENTS_ROOT,
   isPathWithin,
-  MEDIA_IMAGES_ROOT,
+  resolveAttachmentsDir,
   resolveDataDir,
+  resolveMediaImagesRoot,
   resolveOutputDir,
   resolveTempDir,
 } from '@openliri/infra/environment';
@@ -233,7 +233,7 @@ export async function guardImageInputPath(
   // `~/.pyapp/media/images/` 下**真实存在**的应用生成图（可能来自更早的回合/其他工具），
   // 但不在本会话 knownPaths ⇒ `image_analysis` 被自拒，只能再用 powershell 绕行确认。
   // 口径：受管媒体目录内的**既有文件**是应用自有产物，存在即可分析；不放松到任意系统路径。
-  const mediaImagesRoot = deps.mediaImagesRoot ?? MEDIA_IMAGES_ROOT;
+  const mediaImagesRoot = deps.mediaImagesRoot ?? resolveMediaImagesRoot();
   if (isExistingManagedMediaImage(inputPath, mediaImagesRoot)) {
     return { result: null, patchedArgs };
   }
@@ -245,7 +245,7 @@ export async function guardImageInputPath(
   }
 
   // 2026-12-18（session_mxt3fwyt6ff4c5c202）：受管附件 / 输出目录下的既有图片
-  const attachmentsDir = deps.attachmentsDir ?? ATTACHMENTS_ROOT;
+  const attachmentsDir = deps.attachmentsDir ?? resolveAttachmentsDir();
   if (isExistingManagedImageFile(inputPath, attachmentsDir)) {
     return { result: null, patchedArgs };
   }

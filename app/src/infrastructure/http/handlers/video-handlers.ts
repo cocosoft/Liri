@@ -45,7 +45,10 @@ export function resolveProbeDurationSeconds(
 }
 
 /** 视频根目录（AI 生成持久化） */
-const VIDEOS_ROOT = path.join(resolveMediaDir(), 'video');
+/** 视频根目录（调用时解析以跟随运行期数据目录切换） */
+function resolveVideosRoot(): string {
+  return path.join(resolveMediaDir(), 'video');
+}
 
 /** MIME 类型映射 */
 const VIDEO_MIME_MAP: Record<string, string> = {
@@ -110,27 +113,29 @@ async function getVideoMeta(absPath: string): Promise<VideoMeta> {
  * 安全检查 — 确保解析后的绝对路径在安全根目录内
  */
 function isVideoRootSafe(requestedPath: string): boolean {
+  const videosRoot = resolveVideosRoot();
   if (path.isAbsolute(requestedPath)) {
     const resolved = path.resolve(requestedPath);
-    return isPathWithin(VIDEOS_ROOT, resolved);
+    return isPathWithin(videosRoot, resolved);
   }
 
-  const resolved = path.resolve(VIDEOS_ROOT, requestedPath);
-  return isPathWithin(VIDEOS_ROOT, resolved);
+  const resolved = path.resolve(videosRoot, requestedPath);
+  return isPathWithin(videosRoot, resolved);
 }
 
 /**
  * 解析请求路径到完整文件路径
  */
 function resolveVideoPath(requestedPath: string): string | null {
+  const videosRoot = resolveVideosRoot();
   if (path.isAbsolute(requestedPath)) {
     const resolved = path.resolve(requestedPath);
-    if (isPathWithin(VIDEOS_ROOT, resolved)) return resolved;
+    if (isPathWithin(videosRoot, resolved)) return resolved;
     return null;
   }
 
-  const resolved = path.resolve(VIDEOS_ROOT, requestedPath);
-  if (!isPathWithin(VIDEOS_ROOT, resolved)) return null;
+  const resolved = path.resolve(videosRoot, requestedPath);
+  if (!isPathWithin(videosRoot, resolved)) return null;
   return resolved;
 }
 
@@ -196,7 +201,7 @@ function collectRegisteredVideos(): Array<{
     }>;
 
     for (const row of rows) {
-      const absPath = path.resolve(VIDEOS_ROOT, row.saved_name);
+      const absPath = path.resolve(resolveVideosRoot(), row.saved_name);
       if (fs.existsSync(absPath)) {
         result.push({
           relativePath: row.saved_name,
@@ -571,8 +576,9 @@ export async function handleVideoList(
 
     // 同时扫描文件系统中 DB 可能未注册的文件
     const fsFiles: string[] = [];
-    if (fs.existsSync(VIDEOS_ROOT)) {
-      collectVideoFiles(VIDEOS_ROOT, VIDEOS_ROOT, fsFiles);
+    const videosRoot = resolveVideosRoot();
+    if (fs.existsSync(videosRoot)) {
+      collectVideoFiles(videosRoot, videosRoot, fsFiles);
     }
 
     // 合并去重（按文件名）
@@ -580,7 +586,7 @@ export async function handleVideoList(
       dbVideos.map((v) => path.basename(v.absolutePath))
     );
     for (const f of fsFiles) {
-      const absPath = path.join(VIDEOS_ROOT, f);
+      const absPath = path.join(videosRoot, f);
       if (!seenNames.has(path.basename(absPath))) {
         dbVideos.push({ relativePath: f, absolutePath: absPath });
         seenNames.add(path.basename(absPath));
@@ -917,8 +923,8 @@ export async function handleVideoThumbnail(
         ? Math.min(parsedTime, 86400)
         : 1;
 
-    // 缩略图目录（视频目录下 thumbs/，与 VIDEOS_ROOT 同根）
-    const thumbsDir = path.join(VIDEOS_ROOT, 'thumbs');
+    // 缩略图目录（视频目录下 thumbs/，与当前视频根同根）
+    const thumbsDir = path.join(resolveVideosRoot(), 'thumbs');
     if (!fs.existsSync(thumbsDir)) {
       fs.mkdirSync(thumbsDir, { recursive: true });
     }

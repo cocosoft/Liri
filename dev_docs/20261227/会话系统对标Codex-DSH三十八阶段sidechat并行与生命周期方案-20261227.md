@@ -43,10 +43,10 @@
 - `closeSessionTab(tabs, sessionId)` 返回 `{ tabs, nextActiveSessionId? }`（关闭 active 时优先父会话/相邻标签）；
 - `SessionTabBar`：读取 `useSessionStore` 当前会话与 `chatSessions` 标题；当前会话为 sideChat 且有 `parentSessionId` 时自动 ensure 父/子标签；点击标签 `switchSession`；关闭当前标签时切到 nextActive 或父会话。
 
-- [ ] Step 1: 写失败测试：ensure/upsert/去重/关闭 active 回退父标签/关闭非 active 不移切；组件渲染父与 sidechat 标签、点击切换、关闭行为。
-- [ ] Step 2: `cd client && .\node_modules\.bin\vitest.exe run src/tests/sessionTabsModel.test.ts src/tests/sessionTabBar.test.tsx` 确认 RED。
-- [ ] Step 3: 实现纯模型/store/flatten/组件/挂载。
-- [ ] Step 4: GREEN + client typecheck + 相关测试 + build。
+- [x] Step 1: 写失败测试：ensure/upsert/去重/关闭 active 回退父标签/关闭非 active 不移切；组件渲染父与 sidechat 标签、点击切换、关闭行为。
+- [x] Step 2: `cd client && .\node_modules\.bin\vitest.exe run src/tests/sessionTabsModel.test.ts src/tests/sessionTabBar.test.tsx` 确认 RED。
+- [x] Step 3: 实现纯模型/store/flatten/组件/挂载。
+- [x] Step 4: GREEN + client typecheck + 相关测试 + build。
 
 ## Task 2（Issue #56）：sidechat 来源限制与默认标题序号
 
@@ -64,10 +64,10 @@
 - `forkSessionFrom` / `forkKernelSessionFrom`：`options.sideChat && source.metadata.sideChat===true` ⇒ 返回 `{ success:false, error:'a side conversation cannot be the source of another side conversation' }`；
 - `POST /v1/sessions/:id/side-chat` body 新增可选 `titlePrefix`（string，非空才生效）；来源为 sideChat ⇒ 400；未传 childTitle 使用 nextSideChatTitle。
 
-- [ ] Step 1: 写失败测试：纯函数标题序号（0/1/2、忽略已归档、自定义 prefix）；fork 拒绝 side→side；handler/回归保持普通 fork 不写 sideChat。
-- [ ] Step 2: `cd app && bun test tests/session/sessionSideChatPolicy.test.ts tests/session/kernelFork.test.ts` 确认 RED。
-- [ ] Step 3: 实现 gateway 守卫 + handler policy + client titlePrefix。
-- [ ] Step 4: GREEN + app/client typecheck + 相关回归 + build。
+- [x] Step 1: 写失败测试：纯函数标题序号（0/1/2、忽略已归档、自定义 prefix）；fork 拒绝 side→side；handler/回归保持普通 fork 不写 sideChat。
+- [x] Step 2: `cd app && bun test tests/session/sessionSideChatPolicy.test.ts tests/session/kernelFork.test.ts` 确认 RED。
+- [x] Step 3: 实现 gateway 守卫 + handler policy + client titlePrefix。
+- [x] Step 4: GREEN + app/client typecheck + 相关回归 + build。
 
 ## 执行记录
 
@@ -77,3 +77,4 @@
 | Task 2（#56）sidechat 生命周期 | done | 见紧随提交 | sessionSideChatPolicy 6 pass + kernelFork 1 pass；纯策略/fork side→side 拒绝/HTTP 400/默认标题序号/titlePrefix 覆盖；app/service typecheck 通过 |
 | 回归与门禁 | done | — | 后端 16 tests、客户端 21 tests（含 i18n/flatten/sidebar）、error-handling/complexity 门禁通过；client build 通过 |
 | 交付 | done | — | 提交推送 origin/main；关闭 GitHub issues #55/#56；运行 worktree 同步并重启 daemon 验证 health 200 |
+

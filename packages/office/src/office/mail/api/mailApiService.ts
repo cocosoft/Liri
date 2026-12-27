@@ -29,6 +29,12 @@ import type {
 
 const logger = getLogger('office:mail:api');
 
+/** 归一化邮件列表 limit：有限正数取整，否则回退默认 20 */
+function normalizeMailLimit(limit: number, fallback = 20): number {
+  const normalized = Number.isFinite(limit) ? Math.floor(limit) : NaN;
+  return Number.isFinite(normalized) && normalized > 0 ? normalized : fallback;
+}
+
 /** EmailTool 最小结构（便于单测注入 fake） */
 export interface MailEmailToolLike {
   configService: {
@@ -323,7 +329,7 @@ export async function searchMail(
 ): Promise<unknown[]> {
   const emailTool = deps.createEmailTool();
   await emailTool.configService.load();
-  return emailTool.search(query, limit);
+  return emailTool.search(query, normalizeMailLimit(limit));
 }
 
 /** 删除邮件（IMAP：优先移动到 Trash，否则打 \Deleted 标记） */
@@ -353,7 +359,7 @@ export async function listMailInbox(
 ): Promise<unknown[]> {
   const emailTool = deps.createEmailTool();
   await emailTool.configService.load();
-  return emailTool.inbox(limit);
+  return emailTool.inbox(normalizeMailLimit(limit));
 }
 
 /** 已发送邮件列表 */

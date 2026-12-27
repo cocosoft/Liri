@@ -2043,7 +2043,7 @@ const zhWorkspace = {
     faqAnonymousA:
       "未登录 = 应用默认行为（本地回环信任基线），管理写 API 放行；登录后按角色收紧——非 admin 调用管理写 API 返回 403。",
   },
-  ...zhWorkspaceOtel,
+  otel: { ...zhWorkspaceOtel },
   // 对话信息面板（ChatInspector Tab 族）—— W7a 接入 i18n
 };
 

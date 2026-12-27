@@ -227,6 +227,57 @@ describe('PluginMarketplace.searchSynced（#151）', () => {
     expect(result.plugins.map((p) => p.id)).toEqual(['remote-plugin']);
   });
 
+  test('市场查询与版本接口返回副本，修改不影响内部状态', () => {
+    const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
+    marketplace.registerPlugin({
+      ...CATALOG[0],
+      id: 'clone-plugin',
+      name: 'Original Name',
+      tags: ['demo'],
+    });
+    marketplace.registerPluginVersion('clone-plugin', {
+      version: '1.0.0',
+      publishedAt: '2026-01-01',
+      dependencies: [{ name: 'dep-a', version: '*' }],
+    });
+
+    const plugin = marketplace.getPlugin('clone-plugin')!;
+    plugin.name = 'Hacked';
+    plugin.tags.push('evil');
+    expect(marketplace.getPlugin('clone-plugin')?.name).toBe('Original Name');
+    expect(marketplace.getPlugin('clone-plugin')?.tags).toEqual(['demo']);
+
+    const versions = marketplace.getPluginVersions('clone-plugin');
+    versions[0]!.version = '9.9.9';
+    versions[0]!.dependencies![0]!.name = 'evil';
+    expect(marketplace.getLatestVersion('clone-plugin')).toBe('1.0.0');
+    expect(
+      marketplace.getPluginVersions('clone-plugin')[0]!.dependencies![0]!.name
+    ).toBe('dep-a');
+
+    const searched = marketplace.search({ query: '', page: 1, pageSize: 10 });
+    searched.plugins[0]!.name = 'Hacked Search';
+    expect(marketplace.getPlugin('clone-plugin')?.name).toBe('Original Name');
+  });
+
+  test('远端重复版本条目去重并保留后出现数据', async () => {
+    const { url } = startCatalogServer(200, () => [
+      {
+        ...CATALOG[0],
+        versions: [
+          { version: '1.0.0', publishedAt: '2026-01-01' },
+          { version: '0.9.0', publishedAt: '2025-01-01' },
+          { version: '1.0.0', publishedAt: '2026-02-01' },
+        ],
+      },
+    ]);
+    const marketplace = createMarketplace(url);
+    await marketplace.searchSynced({ query: '', page: 1, pageSize: 10 });
+    const versions = marketplace.getPluginVersions('remote-plugin');
+    expect(versions.map((v) => v.version)).toEqual(['0.9.0', '1.0.0']);
+    expect(versions[1]!.publishedAt).toBe('2026-02-01');
+  });
+
   test('publishPluginVersion 新版本同步元数据，低版本不覆盖', () => {
     const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
     marketplace.registerPlugin({

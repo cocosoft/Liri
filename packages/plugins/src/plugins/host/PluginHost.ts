@@ -344,6 +344,7 @@ export class PluginHost {
             error instanceof Error ? error.message : String(error);
           plugin.error = message;
           plugin.enabled = false;
+          plugin.state = PluginState.FAILED;
           logger.error(`Python 插件自动激活失败: ${plugin.id}`, {
             path: plugin.path,
             error: message,
@@ -664,15 +665,32 @@ export class PluginHost {
         logger.error(`Python plugin startup failed: ${plugin.id}`, {
           error: message,
         });
-        plugin.error = message;
+        await this.markPythonPluginFailed(plugin, message);
         return message;
       }
       return null;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       logger.error(`Python plugin startup failed: ${plugin.id}`, { error });
-      plugin.error = message;
+      await this.markPythonPluginFailed(plugin, message);
       return message;
+    }
+  }
+
+  private async markPythonPluginFailed(
+    plugin: LoadedPlugin,
+    message: string
+  ): Promise<void> {
+    plugin.error = message;
+    plugin.enabled = false;
+    plugin.state = PluginState.FAILED;
+    try {
+      await this.registerPlugin(plugin, false);
+    } catch (error) {
+      logger.warn(`Failed to update failed Python plugin registration`, {
+        pluginId: plugin.id,
+        error: String(error),
+      });
     }
   }
 

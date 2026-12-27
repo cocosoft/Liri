@@ -31,7 +31,11 @@ import { ENABLE_TRACE_REDESIGN } from "@/constants/ui";
 import { useLogQuery } from "../../hooks/useLogQuery";
 import { useToastStore } from "../../stores/toastStore";
 import { useSessionStore } from "../../stores/sessionStore";
-import { formatDateKeyInTimeZone, formatFileSize } from "../../utils/format";
+import {
+  currentLocale,
+  formatDateKeyInTimeZone,
+  formatFileSize,
+} from "../../utils/format";
 import { DEFAULT_TIMEZONE } from "../../constants/locale";
 
 const logger = createLogger("components:logViewer");
@@ -42,7 +46,7 @@ type TabType =
   "logs" | "frontend" | "sessions" | "runlogs" | "security" | "otel";
 
 function LogViewerPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const config = useConfigStore((s) => s.config);
   const isDark = config.theme === "dark";
   const navigate = useNavigate();
@@ -648,7 +652,7 @@ function LogViewerPage() {
 
   const formatFrontendDate = (timestamp: number): string => {
     const date = new Date(timestamp);
-    const locale = i18n.language === "en" ? "en-US" : "zh-CN";
+    const locale = currentLocale();
     return date.toLocaleString(locale, {
       month: "2-digit",
       day: "2-digit",
@@ -723,7 +727,7 @@ function LogViewerPage() {
 
   const formatDate = (dateStr: string): string => {
     const date = new Date(dateStr);
-    const locale = i18n.language === "en" ? "en-US" : "zh-CN";
+    const locale = currentLocale();
     return date.toLocaleString(locale, {
       month: "2-digit",
       day: "2-digit",

@@ -28,6 +28,7 @@ import { resolveDataSubDir } from '@openliri/infra/environment';
 import { join } from 'path';
 import { readFile, mkdir } from 'fs/promises';
 import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
+import { withMemoryWriteLock } from '@openliri/infra/memory/utils/MemoryWriteLock';
 import type {
   DreamRecord,
   DreamCycleRecord,
@@ -59,7 +60,17 @@ export class DreamPersistence {
     try {
       await mkdir(join(resolveDataSubDir('dream')), { recursive: true });
       const data = await readFile(this.storagePath, 'utf-8');
-      this.records = JSON.parse(data);
+      const parsed: unknown = JSON.parse(data);
+      // GitHub #646：合法 JSON 但非数组/非对象条目 ⇒ 回退空数组，避免后续 TypeError
+      if (Array.isArray(parsed)) {
+        this.records = parsed.filter(
+          (item): item is DreamRecord =>
+            !!item && typeof item === 'object' && !Array.isArray(item)
+        );
+      } else {
+        logger.warn('[DreamPersistence] 记录文件形状不合法，回退空数组');
+        this.records = [];
+      }
       this.loaded = true;
       logger.info(
         `[DreamPersistence] 已加载 ${this.records.length} 条梦境记录`
@@ -77,28 +88,30 @@ export class DreamPersistence {
     }
   }
 
-  /** 保存记录 */
+  /** 保存记录（GitHub #648：跨进程写锁保护 read-modify-write + 原子写） */
   async save(record: DreamRecord): Promise<void> {
-    await this.load();
-    this.records.push(record);
-    if (this.records.length > DREAM_MAX_RECORDS) {
-      this.records = this.records.slice(-DREAM_MAX_RECORDS);
-    }
-    try {
-      await writeFileAtomic(
-        this.storagePath,
-        JSON.stringify(this.records, null, 2)
-      );
-    } catch (e) {
-      void handleError(e instanceof Error ? e : new Error(String(e)), {
-        module: 'dream:persistence',
-        action: 'save',
-      });
-      logger.error(
-        '[DreamPersistence] 保存记录失败',
-        e instanceof Error ? e : new Error(String(e))
-      );
-    }
+    await withMemoryWriteLock(resolveDataSubDir('dream'), async () => {
+      await this.load();
+      this.records.push(record);
+      if (this.records.length > DREAM_MAX_RECORDS) {
+        this.records = this.records.slice(-DREAM_MAX_RECORDS);
+      }
+      try {
+        await writeFileAtomic(
+          this.storagePath,
+          JSON.stringify(this.records, null, 2)
+        );
+      } catch (e) {
+        void handleError(e instanceof Error ? e : new Error(String(e)), {
+          module: 'dream:persistence',
+          action: 'save',
+        });
+        logger.error(
+          '[DreamPersistence] 保存记录失败',
+          e instanceof Error ? e : new Error(String(e))
+        );
+      }
+    });
   }
 
   /** 获取上次梦境完成时间（毫秒时间戳），若无则返回 0 */
@@ -126,13 +139,15 @@ export class DreamPersistence {
     return join(resolveDataSubDir('dream'), CYCLES_DIR);
   }
 
-  /** 保存梦境周期记录 */
+  /** 保存梦境周期记录（GitHub #648：跨进程写锁） */
   async saveCycle(record: DreamCycleRecord): Promise<void> {
-    const cyclesDir = this.getCyclesDir();
-    await mkdir(cyclesDir, { recursive: true });
-    const filePath = this.getCyclePath(record.cycleId);
-    await writeFileAtomic(filePath, JSON.stringify(record, null, 2));
-    logger.info(`[DreamPersistence] 梦境周期记录已保存: ${record.cycleId}`);
+    await withMemoryWriteLock(resolveDataSubDir('dream'), async () => {
+      const cyclesDir = this.getCyclesDir();
+      await mkdir(cyclesDir, { recursive: true });
+      const filePath = this.getCyclePath(record.cycleId);
+      await writeFileAtomic(filePath, JSON.stringify(record, null, 2));
+      logger.info(`[DreamPersistence] 梦境周期记录已保存: ${record.cycleId}`);
+    });
   }
 
   /** 读取单个梦境周期记录 */

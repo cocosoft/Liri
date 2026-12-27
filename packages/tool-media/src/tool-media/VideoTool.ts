@@ -291,10 +291,17 @@ export class VideoTool extends BaseTool {
   private async handleExtractAudio(
     params: VideoEditInput
   ): Promise<ToolResult> {
-    const outputPath =
-      params.outputPath ||
-      params.inputPath.replace(path.extname(params.inputPath), '.mp3');
-    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+    // Issue #1413：VideoProcessor.extractAudio 固定输出 PCM WAV，默认扩展名应为 .wav；
+    // 无扩展名输入直接追加，避免 replace('', ...) 造成路径错位。
+    const inputExt = path.extname(params.inputPath);
+    const defaultOutputPath = inputExt
+      ? `${params.inputPath.slice(0, -inputExt.length)}.wav`
+      : `${params.inputPath}.wav`;
+    const outputPath = params.outputPath || defaultOutputPath;
+    const outputDir = path.dirname(outputPath);
+    if (!fs.existsSync(outputDir)) {
+      fs.mkdirSync(outputDir, { recursive: true });
+    }
 
     const success = await videoProcessor.extractAudio(
       params.inputPath,

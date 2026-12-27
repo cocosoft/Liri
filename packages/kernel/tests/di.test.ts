@@ -440,3 +440,68 @@ describe('DI · 生命周期钩子的「有无」判据（2026-10-24 复审 C）
     expect(seen).toEqual([]);
   });
 });
+
+describe('DI · 覆盖注册使旧单例缓存失效', () => {
+  it('已解析 singleton 重新 registerDescriptor 后使用新 factory', () => {
+    const container = new DIContainer();
+    let created = 0;
+    container.registerDescriptor({
+      id: 'svc',
+      scope: 'singleton',
+      factory: () => ({ seq: ++created }),
+    });
+    expect(container.resolve<{ seq: number }>('svc').seq).toBe(1);
+
+    container.registerDescriptor({
+      id: 'svc',
+      scope: 'singleton',
+      factory: () => ({ seq: ++created }),
+    });
+    expect(container.resolve<{ seq: number }>('svc').seq).toBe(2);
+  });
+
+  it('已解析服务 registerInstance 替换后返回新实例', () => {
+    const container = new DIContainer();
+    container.registerDescriptor({
+      id: 'svc',
+      scope: 'singleton',
+      factory: () => ({ gen: 1 }),
+    });
+    const oldInstance = container.resolve<{ gen?: number; fresh?: boolean }>('svc');
+
+    const replacement = { fresh: true };
+    container.registerInstance('svc', replacement);
+    const resolved = container.resolve<typeof replacement>('svc');
+
+    expect(resolved).toBe(replacement);
+    expect(resolved).not.toBe(oldInstance);
+  });
+
+  it('覆盖注册后 disposeAll 只释放新实例，不误释放旧实例', async () => {
+    const container = new DIContainer();
+    const disposed: string[] = [];
+    container.registerDescriptor({
+      id: 'svc',
+      scope: 'singleton',
+      factory: () => ({ gen: 1 }),
+      onDispose: async () => {
+        disposed.push('old');
+      },
+    });
+    container.resolve('svc');
+
+    container.registerDescriptor({
+      id: 'svc',
+      scope: 'singleton',
+      factory: () => ({ gen: 2 }),
+      onDispose: async () => {
+        disposed.push('new');
+      },
+    });
+    const fresh = container.resolve<{ gen: number }>('svc');
+    expect(fresh.gen).toBe(2);
+
+    await container.disposeAll();
+    expect(disposed).toEqual(['new']);
+  });
+});

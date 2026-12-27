@@ -79,13 +79,19 @@ function selectTopDigests(
   count: number
 ): DocDigest[] {
   const now = Date.now();
-  const maxWordCount = Math.max(...docs.map((d) => d.wordCount), 1);
+  const safeWordCount = (w: number) => (Number.isFinite(w) && w > 0 ? w : 0);
+  const maxWordCount = Math.max(
+    ...docs.map((d) => safeWordCount(d.wordCount)),
+    1
+  );
 
   const scored = docs.map((doc) => {
     const lastMod = new Date(doc.lastModified).getTime();
-    const ageDays = (now - lastMod) / (1000 * 60 * 60 * 24);
-    const freshnessScore = 1 / (ageDays + 1);
-    const importanceScore = doc.wordCount / maxWordCount;
+    const ageDays = Number.isFinite(lastMod)
+      ? Math.max(0, (now - lastMod) / (1000 * 60 * 60 * 24))
+      : Number.POSITIVE_INFINITY;
+    const freshnessScore = Number.isFinite(ageDays) ? 1 / (ageDays + 1) : 0;
+    const importanceScore = safeWordCount(doc.wordCount) / maxWordCount;
     const combinedScore =
       strategy === 'freshness'
         ? freshnessScore

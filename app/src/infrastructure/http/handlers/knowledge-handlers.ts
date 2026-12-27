@@ -168,10 +168,14 @@ export async function handleListKnowledge(
     // 与服务端分页冲突（第 1 页无匹配即空、跨页命中不可达）
     const categoryFilter = parsedUrl.searchParams.get('category');
     const sourceFilter = parsedUrl.searchParams.get('source');
-
+    const tagsFilter = new Set(
+      (parsedUrl.searchParams.get('tags') ?? '')
+        .split(',')
+        .map((t) => t.trim().toLowerCase())
+        .filter(Boolean)
+    );
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const knowledgeRoot = await kops.getDefaultKnowledgeRoot();
-
     const docs = await getCoreAPI().buildKnowledgeDocsIndex();
     // KB-P1-7（2026-08-27）：stat 并行化——原 for 内串行 await stat，
     // 文档多时列表延迟显著；先 Promise.all 并行采集元数据再组装
@@ -189,7 +193,6 @@ export async function handleListKnowledge(
           };
         } catch (err) {
           // 文件可能已被移动，使用默认值
-
           handleError(err, {
             module: 'infrastructure:http:handlers:knowledge-handlers',
             action: 'fileMovedFallback',
@@ -203,16 +206,13 @@ export async function handleListKnowledge(
     // P2#9：base 级分类/来源全量分布（跨分页返回，供前端筛选 chips）
     const categoryCount = new Map<string, number>();
     const sourceCount = new Map<string, number>();
-
     for (let i = 0; i < docs.length; i++) {
       const doc = docs[i];
       const docPath = doc.relativePath || '';
       const baseName = resolveDocBase(docPath);
-
       if (baseFilter && baseName !== baseFilter) continue;
       // KB-L2：docPath 精确过滤
       if (docPathFilter && docPath !== docPathFilter) continue;
-
       const meta = statMap.get(docPath) ?? {
         size: 0,
         updatedAt: 0,
@@ -241,6 +241,12 @@ export async function handleListKnowledge(
       // P1：分类/来源服务端过滤（与 base/docPath 同为列表查询条件）
       if (categoryFilter && category !== categoryFilter) continue;
       if (sourceFilter && source !== sourceFilter) continue;
+      if (
+        tagsFilter.size > 0 &&
+        !tags.some((t) => tagsFilter.has(t.toLowerCase()))
+      ) {
+        continue;
+      }
 
       result.push({
         id: docPath,
@@ -317,14 +323,13 @@ export async function handleGetKnowledgeDoc(
     // KB-DOC：路径校验（防 ../ 逃逸）+ 解析绝对路径
     const fullPath = await assertDocPathWithin(knowledgeRoot, docPath);
 
-    if (!existsSync(fullPath)) {
+    const fileStat = existsSync(fullPath) ? await stat(fullPath) : null;
+    if (!fileStat?.isFile()) {
       res.writeHead(404, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: { message: '文档不存在' } }));
       return;
     }
-
     const content = await readFile(fullPath, 'utf-8');
-    const fileStat = await stat(fullPath);
     const parsed = await kops.parseKnowledgeFrontmatter(content);
     const h1 = content.match(/^#\s+(.+)$/m);
 
@@ -1989,11 +1994,7 @@ export async function handleBatchTagKnowledge(
 // 维护类 handlers（健康巡检 / 快照与恢复 / 回收站 / ZIP 导出 / 知识库配置）已外迁
 // `./knowledge-maintenance-handlers.ts`（大文件拆分 spec file-size-debt-partition-plan §39）。
 // 该模块单向 import 本文件的 `assertDocPathWithin` / `publishKnowledgeChanged`（无循环）。
-
 // （快照 & 恢复 handlers 已外迁 knowledge-maintenance-handlers.ts，spec §39）
-
 // （回收站 handlers（移入/恢复/列表/永久删除）已外迁 knowledge-maintenance-handlers.ts，spec §39）
-
 // （ZIP 导出 handler 已外迁 knowledge-maintenance-handlers.ts，spec §39）
-
 // （知识库配置 handlers 已外迁 knowledge-maintenance-handlers.ts，spec §39）

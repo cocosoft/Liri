@@ -49,8 +49,7 @@ const enSettings = {
     apiKeyPermissionWrite: "Write",
     apiKeyPermissionAdmin: "Admin",
     apiKeyExpiresInDays: "Expires in (days, 1-3650)",
-    apiKeyExpiresInDaysInvalid:
-      "Expiry must be an integer between 1 and 3650",
+    apiKeyExpiresInDaysInvalid: "Expiry must be an integer between 1 and 3650",
     apiKeyColumnPermissions: "Permission",
     apiKeyColumnExpiresAt: "Expires At",
     apiKeyNeverExpires: "Never expires",
@@ -586,7 +585,7 @@ const enSettings = {
     modelBalanceTitle: "Balance — {{provider}}",
     modelBalanceQueryFailed: "Balance query failed: {{error}}",
     modelSetDefaultPrompt:
-      'Set default model ID for "{{provider}}":\nEnter the model ID (leave empty to clear the default)',
+      'Set default model ID for "{{provider}}":\nEnter the model ID',
     modelDefaultSetTo: 'Set the default model of "{{provider}}" to {{modelId}}',
     modelDefaultCleared: 'Cleared the default model of "{{provider}}"',
     modelCapToolUse: "Tool Use",

@@ -562,8 +562,7 @@ const zhSettings = {
     modelBulkImportSuccess: "成功导入 {{count}} 个模型到模型列表",
     modelBalanceTitle: "余额 — {{provider}}",
     modelBalanceQueryFailed: "余额查询失败: {{error}}",
-    modelSetDefaultPrompt:
-      '为 "{{provider}}" 设置默认模型 ID:\n输入模型 ID（留空清除默认）',
+    modelSetDefaultPrompt: '为 "{{provider}}" 设置默认模型 ID:\n输入模型 ID',
     modelDefaultSetTo: '已将 "{{provider}}" 默认模型设为 {{modelId}}',
     modelDefaultCleared: '已清除 "{{provider}}" 的默认模型',
     modelCapToolUse: "工具调用",

@@ -2,7 +2,7 @@
 
 - Issue: [#379](https://github.com/cocosoft/Liri/issues/379) `[bug] 设置默认模型提示可留空清除但后端恒 400：死路径与未 trim 输入`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/components/views/ModelPage.tsx`
   - `client/src/i18n/locales/zh/settings.ts`
@@ -70,6 +70,10 @@ Prompt 文案声称留空清除默认，但后端对空 `modelId` 恒 400；前�
 - 不改 `modelSwitchService` / 后端 handler。
 - 不改任务分工等其它 prompt。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #379）
+- `ModelPage.tsx`：`handleSetDefaultModel` 对 prompt 结果 trim，空输入直接返回（视为取消，不发必然 400 的请求）；请求与成功 toast 使用 trim 后 `trimmedModelId`；移除 `modelDefaultCleared` 死分支。
+- zh/en `modelSetDefaultPrompt` 删除「留空清除默认」/ "leave empty to clear the default" 承诺。
+- 新增 `modelPageSetDefaultWiring.test.ts`：trim/空返回/参数/无 cleared 分支 + 中英文 prompt 断言。
+- 验证：client 定向回归 **21 pass / 0 fail**；`client` typecheck 通过；改动文件 ESLint 0 error（`ModelPage` 仅存 1 条既有 hook warning）。

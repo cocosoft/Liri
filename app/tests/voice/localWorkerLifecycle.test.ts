@@ -6,6 +6,7 @@ import { EventEmitter } from 'events';
 import { spawn as realSpawn } from 'child_process';
 import { setSpawnImpl, type SpawnFn } from '@openliri/infra/utils/spawnPort';
 import { LocalSTTProvider } from '@openliri/service/services/voice/services/localSTTProvider';
+import { SenseVoiceSTTProvider } from '@openliri/service/services/voice/services/senseVoiceSTTProvider';
 
 function makeWav16(samples = 100): Buffer {
   const pcm = Buffer.alloc(samples * 2);
@@ -34,6 +35,65 @@ class FakeProcess extends EventEmitter {
   kill = () => true;
 }
 
+class RespondingProcess extends EventEmitter {
+  stdout = new EventEmitter();
+  stderr = new EventEmitter();
+  exitCode: number | null = null;
+  kill = () => true;
+  stdin = {
+    write: (chunk: Buffer | string): boolean => {
+      const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+      if (!text.startsWith('{')) return true;
+      const firstLine = text.split('\n')[0] ?? '';
+      try {
+        const req = JSON.parse(firstLine) as { id?: string };
+        if (req.id) {
+          queueMicrotask(() => {
+            this.stdout.emit(
+              'data',
+              Buffer.from(
+                JSON.stringify({
+                  id: req.id,
+                  status: 'ok',
+                  text: 'ok',
+                  segments: [],
+                  language: 'zh',
+                  duration: 0,
+                }) + '\n'
+              )
+            );
+          });
+        }
+      } catch {
+        // ignore non-request writes
+      }
+      return true;
+    },
+    end: () => {},
+  };
+}
+
+function makeAutoReadySpawn(procs: RespondingProcess[]): {
+  spawn: SpawnFn;
+  count: () => number;
+} {
+  let count = 0;
+  const spawn = (() => {
+    const proc = new RespondingProcess();
+    procs.push(proc);
+    count++;
+    const pid = count;
+    queueMicrotask(() =>
+      proc.stdout.emit(
+        'data',
+        Buffer.from(JSON.stringify({ status: 'ready', pid }) + '\n')
+      )
+    );
+    return proc;
+  }) as unknown as SpawnFn;
+  return { spawn, count: () => count };
+}
+
 let provider: LocalSTTProvider | null = null;
 
 afterEach(() => {
@@ -60,5 +120,55 @@ describe('LocalSTTProvider worker lifecycle', () => {
     });
 
     expect(result.error?.message).toContain('spawn python ENOENT');
+  });
+
+  it('Local worker 崩溃后 1s 内重试不重复 spawn', async () => {
+    const procs: RespondingProcess[] = [];
+    const fake = makeAutoReadySpawn(procs);
+    setSpawnImpl(fake.spawn);
+    const local = new LocalSTTProvider();
+    try {
+      await local.transcribe(makeWav16(), { language: 'zh-CN' });
+      expect(fake.count()).toBe(1);
+
+      const proc1 = procs[0]!;
+      proc1.exitCode = 1;
+      proc1.emit('exit', 1, null);
+
+      await local.transcribe(makeWav16(), { language: 'zh-CN' });
+      expect(fake.count()).toBe(2);
+
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      expect(fake.count()).toBe(2);
+    } finally {
+      local.dispose();
+      procs[procs.length - 1]?.emit('exit', 0, null);
+      setSpawnImpl(realSpawn);
+    }
+  });
+
+  it('SenseVoice worker 崩溃后 1s 内重试不重复 spawn', async () => {
+    const procs: RespondingProcess[] = [];
+    const fake = makeAutoReadySpawn(procs);
+    setSpawnImpl(fake.spawn);
+    const sv = new SenseVoiceSTTProvider();
+    try {
+      await sv.transcribe(makeWav16(), { language: 'zh' });
+      expect(fake.count()).toBe(1);
+
+      const proc1 = procs[0]!;
+      proc1.exitCode = 1;
+      proc1.emit('exit', 1, null);
+
+      await sv.transcribe(makeWav16(), { language: 'zh' });
+      expect(fake.count()).toBe(2);
+
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      expect(fake.count()).toBe(2);
+    } finally {
+      sv.dispose();
+      procs[procs.length - 1]?.emit('exit', 0, null);
+      setSpawnImpl(realSpawn);
+    }
   });
 });

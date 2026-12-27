@@ -62,4 +62,20 @@ describe('C2/O4 EventBus 历史快照', () => {
     expect(history).toHaveLength(2);
     expect(history.map((e) => e.data)).toEqual([3, 2]);
   });
+
+  it('getHistory limit=0/负数返回空数组，小数向下取整，缺省返回全部', () => {
+    const bus = new EventBusImpl(undefined, {
+      historyEnabled: true,
+      maxHistorySize: 10,
+    });
+    bus.publish('a', 1);
+    bus.publish('a', 2);
+    bus.publish('a', 3);
+
+    expect(bus.getHistory({ limit: 0 })).toEqual([]);
+    expect(bus.getHistory({ limit: -1 })).toEqual([]);
+    expect(bus.getHistory({ limit: 2 }).map((e) => e.data)).toEqual([3, 2]);
+    expect(bus.getHistory({ limit: 2.5 }).map((e) => e.data)).toEqual([3, 2]);
+    expect(bus.getHistory()).toHaveLength(3);
+  });
 });

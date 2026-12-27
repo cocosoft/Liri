@@ -599,8 +599,9 @@ export class EventBusImpl implements EventBus {
 
     result.reverse();
 
-    if (filter?.limit && filter.limit > 0) {
-      result = result.slice(0, filter.limit);
+    if (filter?.limit !== undefined) {
+      const limit = Math.max(0, Math.floor(filter.limit));
+      result = result.slice(0, limit);
     }
 
     return result;

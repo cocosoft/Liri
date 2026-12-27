@@ -47,12 +47,24 @@ export class MemoryDriftDetector {
     }
   }
 
-  /** 检查漂移：文件被外部修改但 checksum 不匹配 */
-  check(filePath: string): { drifted: boolean; reason: string } {
+  /**
+   * 检查漂移：文件被外部修改但 checksum 不匹配。
+   *
+   * GitHub #159：记忆目录存在主应用 / CLI / MCP / 同步任务等多个合法写入方，
+   * 外部修改通常是**更新的合法内容**而非损坏。默认只观测并采纳外部内容（刷新
+   * 快照），不得把旧快照写回覆盖新内容；仅当调用方显式传 `restore: true` 时才
+   * 备份并回滚（保留给明确需要防篡改的场景）。
+   */
+  check(
+    filePath: string,
+    options: { restore?: boolean } = {}
+  ): { drifted: boolean; reason: string } {
     const snap = this.snapshots.get(filePath);
     if (!snap) return { drifted: false, reason: 'no snapshot' };
-    if (!existsSync(filePath))
+    if (!existsSync(filePath)) {
+      this.snapshots.delete(filePath);
       return { drifted: true, reason: 'file deleted externally' };
+    }
 
     try {
       const content = readFileSync(filePath);
@@ -60,26 +72,38 @@ export class MemoryDriftDetector {
         .update(content)
         .digest('hex');
       if (currentChecksum !== snap.checksum) {
-        const bakPath = `${filePath}.bak.${Date.now()}`;
-        writeFileSync(bakPath, content);
-        // Restore from in-memory snapshot (original content)
-        try {
-          writeFileSync(filePath, snap.originalContent);
-          logger.warn('memoryDrift:restored', { filePath });
-        } catch {
-          /* best-effort */
+        if (options.restore === true) {
+          const bakPath = `${filePath}.bak.${Date.now()}`;
+          writeFileSync(bakPath, content);
+          try {
+            writeFileSync(filePath, snap.originalContent);
+            logger.warn('memoryDrift:restored', { filePath });
+          } catch {
+            /* best-effort */
+          }
+          this.snapshot(filePath);
+          logger.warn('memoryDrift:detected', {
+            filePath,
+            expected: snap.checksum.slice(0, 8),
+            actual: currentChecksum.slice(0, 8),
+            backup: bakPath,
+          });
+          return {
+            drifted: true,
+            reason: `Checksum mismatch. Backup saved to ${bakPath}`,
+          };
         }
 
-        logger.warn('memoryDrift:detected', {
+        // 默认：采纳外部新内容（跨进程合法写入），刷新快照，绝不回滚
+        this.snapshot(filePath);
+        logger.warn('memoryDrift:adoptedExternalChange', {
           filePath,
-          expected: snap.checksum.slice(0, 8),
-          actual: currentChecksum.slice(0, 8),
-          backup: bakPath,
+          previous: snap.checksum.slice(0, 8),
+          current: currentChecksum.slice(0, 8),
         });
-
         return {
           drifted: true,
-          reason: `Checksum mismatch. Backup saved to ${bakPath}`,
+          reason: 'Checksum mismatch. Adopted external content',
         };
       }
       return { drifted: false, reason: 'checksum match' };

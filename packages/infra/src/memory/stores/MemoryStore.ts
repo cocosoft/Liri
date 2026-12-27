@@ -21,6 +21,7 @@ import { Database } from "@openliri/infra/external";
 import { registerShutdownHandler } from "@openliri/infra/utils/gracefulShutdown";
 import { writeFileAtomic } from "@openliri/infra/utils/atomicFileWrite";
 import { getMemoryDriftDetector } from "../MemoryDriftDetector";
+import { assertMemoryContentHasNoSecrets } from "../scanners/MemorySecretScanner";
 
 const storeLogger = getLogger("memory:stores");
 
@@ -303,6 +304,9 @@ export class MemoryStoreImpl implements MemoryStore {
    */
   private filePathCache: Map<string, string> = new Map();
 
+  /** 缓存文件签名（mtimeMs:size）：跨进程写入后让 LRU 缓存失效（GitHub #159） */
+  private cacheFileSignatures: Map<string, string> = new Map();
+
   /**
    * 因 sessionId/目录变化而失效的旧文件路径（GitHub #92）。
    * 新路径成功落盘后清理，避免 list/read 看到同一 id 的两份副本。
@@ -501,6 +505,7 @@ export class MemoryStoreImpl implements MemoryStore {
               await this.atomicWrite(filePath, content);
 
               succeeded.add(id);
+              await this.updateCacheFileSignature(id, filePath);
               // 已落盘且没有更新的待写项 ⇒ 清理因换目录遗留的旧副本
               if (!this.pendingBatch.has(id)) {
                 await this.removeStaleFilePaths(id, filePath);
@@ -732,6 +737,7 @@ export class MemoryStoreImpl implements MemoryStore {
       const oldestKey = this.memoryCache.keys().next().value;
       if (oldestKey !== undefined) {
         this.memoryCache.delete(oldestKey);
+        this.cacheFileSignatures.delete(oldestKey);
       }
     }
     this.memoryCache.set(id, memory);
@@ -1137,19 +1143,51 @@ export class MemoryStoreImpl implements MemoryStore {
    * @param id 记忆ID
    * @returns 记忆对象或null
    */
-  async readMemory(id: string): Promise<Memory | null> {
-    // 优先从缓存读取
-    const cached = this.memoryCache.get(id);
-    if (cached) {
-      this.touchCache(id);
-      return cached;
+  private async updateCacheFileSignature(
+    id: string,
+    filePath: string,
+  ): Promise<void> {
+    try {
+      const stat = await fs.stat(filePath);
+      this.cacheFileSignatures.set(id, `${stat.mtimeMs}:${stat.size}`);
+    } catch {
+      this.cacheFileSignatures.delete(id);
     }
+  }
 
-    // 检查待刷新的批量写入队列
+  async readMemory(id: string): Promise<Memory | null> {
+    // 在与在途 flush 并发时先等其落定：否则批次已出队、文件尚未写完的窗口
+    // 会让缓存签名失效后误判“记忆不存在”（GitHub #159 缓存校验引入的竞态）。
+    if (this.pendingFlush) {
+      await this.settleInflightFlush();
+    }
+    // 待刷新批次优先于缓存/磁盘（本进程最新写入）
     const pending = this.pendingBatch.get(id);
     if (pending) {
       this.setCache(id, pending);
       return pending;
+    }
+
+    // 优先从缓存读取；命中前校验文件签名，跨进程写入后缓存失效（GitHub #159）
+    const cached = this.memoryCache.get(id);
+    if (cached) {
+      const cachedPath = this.filePathCache.get(id);
+      if (cachedPath) {
+        try {
+          const stat = await fs.stat(cachedPath);
+          if (
+            this.cacheFileSignatures.get(id) ===
+            `${stat.mtimeMs}:${stat.size}`
+          ) {
+            this.touchCache(id);
+            return cached;
+          }
+        } catch {
+          // 文件被外部删除/不可读 ⇒ 缓存失效，走磁盘查找路径
+        }
+      }
+      this.memoryCache.delete(id);
+      this.cacheFileSignatures.delete(id);
     }
 
     // 任务 4：按 session 分目录查找文件
@@ -1215,8 +1253,9 @@ export class MemoryStoreImpl implements MemoryStore {
         updatedAt: new Date(data.updatedAt),
       };
 
-      // 写入缓存
+      // 写入缓存 + 记录文件签名（跨进程变更检测基线）
       this.setCache(id, memory);
+      await this.updateCacheFileSignature(id, filePath);
 
       return memory;
     } catch (error) {
@@ -1254,6 +1293,7 @@ export class MemoryStoreImpl implements MemoryStore {
     // 与 deleteMemory 相同的收尾：缓存 + 向量
     this.filePathCache.delete(id);
     this.memoryCache.delete(id);
+    this.cacheFileSignatures.delete(id);
     await this.deleteMemoryVector(id);
     return true;
   }
@@ -1315,6 +1355,7 @@ export class MemoryStoreImpl implements MemoryStore {
     // 清理缓存
     this.filePathCache.delete(id);
     this.memoryCache.delete(id);
+    this.cacheFileSignatures.delete(id);
 
     // 删除向量索引
     await this.deleteMemoryVector(id);
@@ -1565,7 +1606,13 @@ export class MemoryStoreImpl implements MemoryStore {
         updatedAt: data.updatedAt ? new Date(data.updatedAt) : new Date(),
       };
 
-      // 保存记忆
+      // 保存记忆（导入前同样 fail-closed 扫描密钥，GitHub #160）
+      assertMemoryContentHasNoSecrets({
+        content: memory.content,
+        name: memory.metadata.name,
+        description: memory.metadata.description,
+        tags: memory.metadata.tags,
+      });
       await this.saveMemory(memory);
 
       return id;

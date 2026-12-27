@@ -231,6 +231,15 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
     try {
       const detail = await pluginMarketplaceService.getPluginDetail(pluginId);
       if (requestId !== detailRequestSeq) return;
+      if (!detail?.plugin) {
+        set({
+          error: `插件 "${pluginId}" 详情未找到`,
+          selectedPlugin: null,
+          selectedPluginVersions: [],
+          showDetail: false,
+        });
+        return;
+      }
       set({
         selectedPlugin: detail.plugin,
         selectedPluginVersions: detail.versions || [],
@@ -340,7 +349,8 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   promptUninstall: (pluginId) => set({ confirmUninstallId: pluginId }),
   cancelUninstall: () => set({ confirmUninstallId: null }),
   setPage: async (page) => {
-    set({ page: Math.max(1, page), error: null });
+    const next = Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1;
+    set({ page: next, error: null });
     await get().searchMarket(get().query);
   },
 

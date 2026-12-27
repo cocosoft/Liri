@@ -76,6 +76,14 @@ describe("PluginDetailModal（Issue #280）", () => {
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("操作中禁用已安装卸载按钮", () => {
+    renderModal({ isInstalled: true, installing: true });
+    const button = screen
+      .getByText("pluginMarket.uninstall")
+      .closest("button") as HTMLButtonElement | null;
+    expect(button?.disabled).toBe(true);
+  });
+
   it("非 http(s) 仓库地址不渲染为链接", () => {
     renderModal({
       plugin: {

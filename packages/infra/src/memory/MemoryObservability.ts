@@ -24,6 +24,66 @@ export interface MemoryObservabilitySnapshot {
   };
 }
 
+export interface MemoryObservabilityAlert {
+  code:
+    | 'SECRET_REJECTIONS'
+    | 'HIGH_DUPLICATE_RATE'
+    | 'HIGH_SEARCH_EMPTY_RATE'
+    | 'HIGH_READ_MISS_RATE';
+  severity: 'warning' | 'critical';
+  message: string;
+  count?: number;
+}
+
+/** GitHub #414：基于原始计数器生成健康告警（阈值语义固定、可测试） */
+export function buildMemoryObservabilityAlerts(
+  snapshot: MemoryObservabilitySnapshot
+): MemoryObservabilityAlert[] {
+  const alerts: MemoryObservabilityAlert[] = [];
+  if (snapshot.writes.rejectedSecrets > 0) {
+    alerts.push({
+      code: 'SECRET_REJECTIONS',
+      severity: 'critical',
+      message: `检测到 ${snapshot.writes.rejectedSecrets} 次写入因密钥扫描被拒绝`,
+      count: snapshot.writes.rejectedSecrets,
+    });
+  }
+  if (
+    snapshot.writes.attempted >= 5 &&
+    snapshot.writes.rejectedDuplicates / snapshot.writes.attempted >= 0.5
+  ) {
+    alerts.push({
+      code: 'HIGH_DUPLICATE_RATE',
+      severity: 'warning',
+      message: `写入精确去重率过高（${snapshot.writes.rejectedDuplicates}/${snapshot.writes.attempted}）`,
+      count: snapshot.writes.rejectedDuplicates,
+    });
+  }
+  if (
+    snapshot.searches.total >= 5 &&
+    snapshot.searches.empty / snapshot.searches.total >= 0.8
+  ) {
+    alerts.push({
+      code: 'HIGH_SEARCH_EMPTY_RATE',
+      severity: 'warning',
+      message: `记忆检索空结果率过高（${snapshot.searches.empty}/${snapshot.searches.total}）`,
+      count: snapshot.searches.empty,
+    });
+  }
+  if (
+    snapshot.reads.total >= 5 &&
+    snapshot.reads.misses / snapshot.reads.total >= 0.5
+  ) {
+    alerts.push({
+      code: 'HIGH_READ_MISS_RATE',
+      severity: 'warning',
+      message: `记忆读取未命中率过高（${snapshot.reads.misses}/${snapshot.reads.total}）`,
+      count: snapshot.reads.misses,
+    });
+  }
+  return alerts;
+}
+
 export class MemoryObservabilityTracker {
   private state: MemoryObservabilitySnapshot = {
     reads: { total: 0, hits: 0, misses: 0 },

@@ -626,21 +626,7 @@ export class MemoryManagerImpl
     return newMemory;
   }
 
-  /**
-   * 空闲期维护：**全库相似度去重**（D1 的落点；不在写入热路径）+ **全库冲突检测**（U3）。
-   *
-   * 依据（`.trae/specs/memory-dedup-blocking-rootfix.md`）：
-   * - 该工作原在 `createMemory` 内、每轮对话同步跑一次 ⇒ 实测 576 条库 **41.9 秒**阻塞主线程；
-   * - 现挪到空闲期，并用 `findDuplicatesChunked`（D2 分片让出，每 `chunkPairs` 次比较
-   *   `setImmediate` 让出）⇒ 单次同步块毫秒级，**不冻结事件循环**；
-   * - D2′ 预分词后全库一遍约 1 秒（原 41.9 秒），故不再需要"单轮比较数上限"。
-   *
-   * 冲突检测（U3，2026-10-06，`.trae/specs/memory-conflict-detection.md`）：
-   * - 复用**同一份** `getAllMemories()` 快照（零额外 I/O），经 `detectChunked` 分片让出；
-   * - **只检测与记录**：不改写任何记忆（不删除/不更新/不写 metadata），结果仅进返回值与日志。
-   *
-   * 调用方：`ChatOrchestrator` 的 `IdleScaleMonitor.onIdle`（复用既有空闲缝）。
-   */
+  /** 空闲期维护：全库分片去重（D1）+ 冲突检测（U3，只记录不改写）；由 IdleScaleMonitor.onIdle 调用。 */
   async runMaintenancePass(opts?: { chunkPairs?: number }): Promise<{
     total: number;
     removed: number;
@@ -676,6 +662,12 @@ export class MemoryManagerImpl
         }
       }
       await this.retriever.saveIndex();
+    }
+    // GitHub #265：维护删除重复项后同步剔除缓存中的已删条目，避免摘要/精确去重命中僵尸 id
+    if (this.recentSummaryCache && removedIds.size > 0) {
+      let cache = this.recentSummaryCache;
+      for (const id of removedIds) cache = applyRecentSummaryCacheMutation(cache, { kind: "remove", id })!;
+      this.recentSummaryCache = cache;
     }
 
     const survivors = all.filter((m) => !removedIds.has(m.id));

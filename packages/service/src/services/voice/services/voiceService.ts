@@ -1260,16 +1260,22 @@ export class VoiceService {
         return b.health.score - a.health.score;
       });
 
-    // 如果指定了优先 Provider 且可用（评分 > 0），直接使用
+    // 如果指定了优先 Provider 且非熔断打开（评分 > 0），直接使用
     if (preferredProvider) {
       const preferred = scored.find((s) => s.name === preferredProvider);
-      if (preferred && preferred.health.score > 0) {
+      if (
+        preferred &&
+        preferred.health.circuitState !== 'open' &&
+        preferred.health.score > 0
+      ) {
         return preferredProvider;
       }
     }
 
-    // 从评分最高者中选择第一个评分 > 0 的
-    const available = scored.find((s) => s.health.score > 0);
+    // 从评分最高者中选择第一个未熔断且评分 > 0 的
+    const available = scored.find(
+      (s) => s.health.circuitState !== 'open' && s.health.score > 0
+    );
     if (available) return available.name;
 
     // 所有 Provider 都不可用

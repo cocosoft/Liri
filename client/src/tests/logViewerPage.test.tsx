@@ -303,6 +303,11 @@ describe("LogViewerPage", () => {
     );
     const call = vi.mocked(monitorService.getLogs).mock.calls[0]?.[0];
     expect(call?.startTime).toBeUndefined();
+    await waitFor(() =>
+      expect(vi.mocked(monitorService.streamLogs)).toHaveBeenCalled(),
+    );
+    const streamCall = vi.mocked(monitorService.streamLogs).mock.calls[0]?.[0];
+    expect(streamCall?.startTime).toBeUndefined();
   });
 
   it("运行日志会话过滤输入防抖：连续输入只触发一次查询", async () => {
@@ -392,19 +397,21 @@ describe("LogViewerPage", () => {
     );
   });
 
-  it("从 URL 读取 Tab/级别/来源/搜索/Trace 深链并传给查询与实时流", async () => {
+  it("从 URL 读取 Tab/级别/来源/搜索/Trace/时间深链并传给查询与实时流", async () => {
     const { monitorService } = await import("../services/monitorService");
 
     render(
       <MemoryRouter
         initialEntries={[
-          "/logs?tab=logs&level=error&source=logger&q=token&traceId=trace-abc",
+          "/logs?tab=logs&level=error&source=logger&q=token&traceId=trace-abc&startTime=2026-12-26T00:00&endTime=2026-12-26T23:59",
         ]}
       >
         <LogViewerPage />
       </MemoryRouter>,
     );
 
+    const startTime = Date.parse("2026-12-26T00:00");
+    const endTime = Date.parse("2026-12-26T23:59");
     await waitFor(() => {
       expect(vi.mocked(monitorService.getLogs)).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -412,6 +419,8 @@ describe("LogViewerPage", () => {
           source: "logger",
           search: "token",
           traceId: "trace-abc",
+          startTime,
+          endTime,
         }),
       );
     });
@@ -422,6 +431,8 @@ describe("LogViewerPage", () => {
           source: "logger",
           search: "token",
           traceId: "trace-abc",
+          startTime,
+          endTime,
         }),
         expect.any(Object),
       );

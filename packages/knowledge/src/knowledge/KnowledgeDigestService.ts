@@ -14,6 +14,7 @@ import { join, relative } from 'path';
 import { existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import { resolveKnowledgeDir } from '@openliri/infra/environment';
+import { globalEventBus, type EventBus } from '@openliri/kernel';
 import { parseKnowledgeFrontmatter, parseTags } from './frontmatter';
 
 const logger = getLogger('knowledge:knowledgeDigestService');
@@ -60,11 +61,21 @@ export class KnowledgeDigestService {
   private cacheDir: string;
   private cachePath: string;
   private cached: DigestCache | null = null;
+  private building: Promise<DigestCache> | null = null;
+  /** 缓存代数：invalidate 时递增，用于丢弃构建期间已过期的结果 */
+  private generation = 0;
 
-  constructor() {
+  constructor(eventBus?: EventBus) {
     this.knowledgeRoot = resolveKnowledgeDir();
     this.cacheDir = join(this.knowledgeRoot, '.knowledge-cache');
     this.cachePath = join(this.cacheDir, DIGEST_FILENAME);
+    eventBus?.subscribe('knowledge:changed', () => this.invalidate());
+  }
+
+  /** 知识变更后使内存缓存失效；下次查询重新做陈旧检查/重建 */
+  invalidate(): void {
+    this.cached = null;
+    this.generation += 1;
   }
 
   /**
@@ -78,6 +89,7 @@ export class KnowledgeDigestService {
    * 构建或刷新摘要缓存
    */
   async buildDigest(): Promise<DigestCache> {
+    const startGeneration = this.generation;
     const docs: DocDigest[] = [];
     const files = await this.collectDocFiles();
 
@@ -93,7 +105,9 @@ export class KnowledgeDigestService {
     };
 
     await this.persistDigest(cache);
-    this.cached = cache;
+    if (this.generation === startGeneration) {
+      this.cached = cache;
+    }
 
     logger.info(`摘要缓存已构建: ${docs.length} 个文档`);
 
@@ -105,7 +119,17 @@ export class KnowledgeDigestService {
    */
   async loadDigest(): Promise<DigestCache> {
     if (this.cached) return this.cached;
+    if (this.building) return this.building;
 
+    const startGeneration = this.generation;
+    const promise = this.loadOrBuild(startGeneration).finally(() => {
+      if (this.building === promise) this.building = null;
+    });
+    this.building = promise;
+    return promise;
+  }
+
+  private async loadOrBuild(startGeneration: number): Promise<DigestCache> {
     if (existsSync(this.cachePath)) {
       try {
         const content = await readFile(this.cachePath, 'utf-8');
@@ -114,7 +138,9 @@ export class KnowledgeDigestService {
         if (cache.version === DIGEST_VERSION) {
           const needsRebuild = await this.checkStaleness(cache);
           if (!needsRebuild) {
-            this.cached = cache;
+            if (this.generation === startGeneration) {
+              this.cached = cache;
+            }
             return cache;
           }
         }
@@ -274,7 +300,7 @@ let defaultDigestService: KnowledgeDigestService | null = null;
 
 export function getDefaultDigestService(): KnowledgeDigestService {
   if (!defaultDigestService) {
-    defaultDigestService = new KnowledgeDigestService();
+    defaultDigestService = new KnowledgeDigestService(globalEventBus);
   }
   return defaultDigestService;
 }

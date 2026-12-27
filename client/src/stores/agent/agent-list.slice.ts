@@ -26,6 +26,9 @@ const SSE_GUARD_WINDOW_MS = 5000;
 /** 取消在途任务 ID（issue #395：防双击/并发重复 POST /cancel） */
 const cancellingTaskIds = new Set<string>();
 
+/** 删除在途任务 ID（issue #520：防双击/并发重复 DELETE） */
+const deletingTaskIds = new Set<string>();
+
 function isRecentlyUpdatedBySse(taskId: string): boolean {
   const ts = sseUpdatedTasks.get(taskId);
   return ts !== undefined && Date.now() - ts < SSE_GUARD_WINDOW_MS;
@@ -160,18 +163,26 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
     }
   },
 
-  /** 删除任务 */
+  /** 删除任务（同一任务在途时忽略重复调用，issue #520） */
   deleteTask: async (id) => {
+    if (deletingTaskIds.has(id)) return;
+    deletingTaskIds.add(id);
     set({ error: null });
     try {
       await agentService.deleteTask(id);
-      set({ tasks: get().tasks.filter((t) => t.id !== id) });
+      set((state) => ({
+        tasks: state.tasks.filter((t) => t.id !== id),
+        taskProgress:
+          state.taskProgress?.agentId === id ? null : state.taskProgress,
+      }));
     } catch (e) {
       handleClientError(e, {
         module: "stores:agent:list",
         action: "deleteTask",
       });
       set({ error: String(e) });
+    } finally {
+      deletingTaskIds.delete(id);
     }
   },
 

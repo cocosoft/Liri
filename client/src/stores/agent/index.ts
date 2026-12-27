@@ -41,13 +41,18 @@ async function updateTask(
   }
 }
 
-/** deleteTask 执行后清除 selectedTask */
+/** deleteTask 执行后仅在任务确实移除时清除 selectedTask（失败保留选中） */
 async function deleteTask(id: string): Promise<void> {
-  const detail = useAgentDetailStore.getState();
   await useAgentListStore.getState().deleteTask(id);
 
-  if (detail.selectedTask?.id === id) {
-    detail.syncSelectedTask(null);
+  const stillExists = useAgentListStore
+    .getState()
+    .tasks.some((t) => t.id === id);
+  if (!stillExists) {
+    const detail = useAgentDetailStore.getState();
+    if (detail.selectedTask?.id === id) {
+      detail.syncSelectedTask(null);
+    }
   }
 }
 

@@ -201,12 +201,7 @@ export class FineGrainedPermissionManager {
     const payload = stableSerialize({
       userId: context.userId || 'anonymous',
       role: context.role || 'guest',
-      resource: {
-        id: context.resource?.id,
-        type: context.resource?.type,
-        name: context.resource?.name,
-        path: context.resource?.path,
-      },
+      resource: context.resource ?? null,
       operation: context.operation,
       input: context.input ?? null,
       environment: context.environment ?? null,

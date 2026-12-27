@@ -121,11 +121,92 @@ const MEMORY_TOOLS: Tool[] = [
       properties: {
         query: { type: 'string', description: '检索查询' },
         limit: { type: 'number', description: '返回条数上限（默认 5）' },
+        scope: {
+          type: 'string',
+          enum: ['global', 'session', 'team', 'all', 'auto'],
+          description:
+            '检索范围（默认 global；session/all 建议同时提供 sessionId）',
+        },
+        sessionId: {
+          type: 'string',
+          description: 'scope 为 session/all/auto 时使用的会话 ID',
+        },
+        type: {
+          type: 'string',
+          description: '按记忆类型过滤（可选）',
+        },
       },
       required: ['query'],
     },
   },
 ];
+
+export type McpMemorySearchScope =
+  | 'global'
+  | 'session'
+  | 'team'
+  | 'all'
+  | 'auto';
+
+export interface ParsedMemorySearchArgs {
+  query: string;
+  scope: McpMemorySearchScope;
+  limit?: number;
+  sessionId?: string;
+  type?: string;
+}
+
+/**
+ * 解析 MCP memory_search 参数（GitHub #349）：默认 scope=global 保持向后兼容；
+ * 非法 scope / 空 query 给出明确错误，供 handler 与单测共用。
+ */
+export function parseMemorySearchArgs(args: unknown): ParsedMemorySearchArgs {
+  const raw =
+    args && typeof args === 'object'
+      ? (args as Record<string, unknown>)
+      : {};
+  const query = typeof raw.query === 'string' ? raw.query.trim() : '';
+  if (!query) {
+    throw new Error('memory_search 需要字符串参数 query');
+  }
+  const rawScope =
+    typeof raw.scope === 'string' && raw.scope.trim()
+      ? raw.scope.trim().toLowerCase()
+      : 'global';
+  const allowedScopes: McpMemorySearchScope[] = [
+    'global',
+    'session',
+    'team',
+    'all',
+    'auto',
+  ];
+  if (!allowedScopes.includes(rawScope as McpMemorySearchScope)) {
+    throw new Error(
+      `memory_search scope 非法: ${rawScope}（可选 global/session/team/all/auto）`
+    );
+  }
+  const limit =
+    typeof raw.limit === 'number' &&
+    Number.isFinite(raw.limit) &&
+    raw.limit > 0
+      ? Math.floor(raw.limit)
+      : undefined;
+  const sessionId =
+    typeof raw.sessionId === 'string' && raw.sessionId.trim()
+      ? raw.sessionId.trim()
+      : undefined;
+  const type =
+    typeof raw.type === 'string' && raw.type.trim()
+      ? raw.type.trim()
+      : undefined;
+  return {
+    query,
+    scope: rawScope as McpMemorySearchScope,
+    ...(limit !== undefined ? { limit } : {}),
+    ...(sessionId ? { sessionId } : {}),
+    ...(type ? { type } : {}),
+  };
+}
 
 /** `memory_write` 参数（含可选规则笔记载荷） */
 export interface MemoryWriteArgs {
@@ -306,21 +387,18 @@ export async function startMemoryMCPServer(): Promise<void> {
           }
 
           case 'memory_search': {
-            const { query, limit } = (args ?? {}) as {
-              query?: string;
-              limit?: number;
-            };
-            if (!query || typeof query !== 'string') {
-              throw new Error('memory_search 需要字符串参数 query');
-            }
-            // P1-2（2026-11-25）：与 `recall_memory` 共用同一检索实现（scope=global）
+            const parsed = parseMemorySearchArgs(args);
+            // P1-2（2026-11-25）：与 `recall_memory` 共用同一检索实现
             const { searchMemory } =
               await import('@modules/tools/memorySearchService.js');
-            const { hits } = await searchMemory({
-              scope: 'global',
-              query,
-              limit,
-            });
+            const { hits, scope: effectiveScope, fallbackReasons } =
+              await searchMemory({
+                scope: parsed.scope,
+                query: parsed.query,
+                ...(parsed.limit !== undefined ? { limit: parsed.limit } : {}),
+                ...(parsed.sessionId ? { sessionId: parsed.sessionId } : {}),
+                ...(parsed.type ? { type: parsed.type } : {}),
+              });
             const results = hits.map((hit) => ({
               id: hit.id ?? '',
               content: hit.content,
@@ -331,11 +409,16 @@ export async function startMemoryMCPServer(): Promise<void> {
                 tags: hit.tags,
               },
             }));
+            const text = formatMemorySearchResults(results);
+            const metaPrefix =
+              fallbackReasons.length > 0
+                ? `[scope: ${effectiveScope} | fallback: ${fallbackReasons.join(',')}]\n`
+                : '';
             return {
               content: [
                 {
                   type: 'text',
-                  text: formatMemorySearchResults(results),
+                  text: `${metaPrefix}${text}`,
                 },
               ],
             };

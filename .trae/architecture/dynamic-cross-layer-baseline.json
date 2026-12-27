@@ -1,10 +1,10 @@
 {
   "version": 1,
   "note": "R00-003 动态跨层引用棘轮基线：key=srcModule -> tgtModule，count=存量上限；只降不升，新增/增长/过期按 error 阻断。",
-  "generatedAt": "2026-12-27T10:17:23.621Z",
-  "reason": "P1-2 切片5 (#513)：infrastructure→query 3 个 handler 收敛到 QueryOpsPort 实现（runtime/api/ops），动态跨层 27→24 / 15→14 组",
+  "generatedAt": "2026-12-27T10:32:30.276Z",
+  "reason": "P1-2 切片6 (#589)：runtime→project / runtime→plugins 端口改 CoreApiAppDeps 组合根门面，动态跨层 24→22 / 14→12 组",
   "expiresAt": "2027-03-31",
-  "total": 24,
+  "total": 22,
   "combos": {
     "infrastructure -> ai": {
       "count": 1
@@ -24,9 +24,6 @@
     "runtime -> workspaces": {
       "count": 1
     },
-    "runtime -> plugins": {
-      "count": 1
-    },
     "runtime -> tools": {
       "count": 2
     },
@@ -37,9 +34,6 @@
       "count": 3
     },
     "runtime -> workspace": {
-      "count": 1
-    },
-    "runtime -> project": {
       "count": 1
     },
     "runtime -> query": {

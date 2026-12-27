@@ -41,6 +41,7 @@ export interface PluginInstallResultDto {
   error?: string | undefined;
   name?: string | undefined;
   version?: string | undefined;
+  path?: string | undefined;
 }
 
 /**

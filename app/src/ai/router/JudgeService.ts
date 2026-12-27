@@ -170,6 +170,57 @@ export class JudgeService {
   }
 
   /**
+   * 从响应文本中提取首个含 `tier` 的合法 JSON 对象（Issue #660）。
+   * 括号配平 + 字符串/转义感知，避免贪婪正则跨多个 JSON 对象误匹配。
+   */
+  private extractJsonObject(content: string): Record<string, unknown> | null {
+    for (
+      let start = content.indexOf('{');
+      start !== -1;
+      start = content.indexOf('{', start + 1)
+    ) {
+      let depth = 0;
+      let inString = false;
+      let escaped = false;
+      for (let i = start; i < content.length; i++) {
+        const ch = content[i];
+        if (inString) {
+          if (escaped) escaped = false;
+          else if (ch === '\\') escaped = true;
+          else if (ch === '"') inString = false;
+          continue;
+        }
+        if (ch === '"') {
+          inString = true;
+          continue;
+        }
+        if (ch === '{') {
+          depth++;
+        } else if (ch === '}') {
+          depth--;
+          if (depth === 0) {
+            try {
+              const parsed: unknown = JSON.parse(content.slice(start, i + 1));
+              if (
+                parsed &&
+                typeof parsed === 'object' &&
+                !Array.isArray(parsed) &&
+                'tier' in (parsed as Record<string, unknown>)
+              ) {
+                return parsed as Record<string, unknown>;
+              }
+            } catch {
+              // 非合法 JSON 候选：继续尝试后续 `{`
+            }
+            break;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
    * 解析 LLM 返回的 JSON
    */
   private parseResponse(content: string): {
@@ -177,20 +228,8 @@ export class JudgeService {
     confidence: number;
     reason: string;
   } {
-    try {
-      // 尝试从 JSON 块中提取
-      const jsonMatch = content.match(/\{[\s\S]*"tier"[\s\S]*\}/);
-      const json = jsonMatch ? jsonMatch[0] : content;
-      const parsed = JSON.parse(json);
-
-      const tier = this.normalizeTier(parsed.tier);
-      return {
-        tier,
-        confidence:
-          typeof parsed.confidence === 'number' ? parsed.confidence : 0.7,
-        reason: `LLM Judge 分类: ${tier}`,
-      };
-    } catch (err) {
+    const parsed = this.extractJsonObject(content);
+    if (!parsed) {
       // JSON 解析失败：按关键词启发式兜底
       return {
         tier: this.heuristicClassify(content),
@@ -198,13 +237,26 @@ export class JudgeService {
         reason: 'Judge 响应解析失败，使用启发式兜底',
       };
     }
+
+    const tier = this.normalizeTier(parsed.tier);
+    const rawConfidence = parsed.confidence;
+    const confidence =
+      typeof rawConfidence === 'number' && Number.isFinite(rawConfidence)
+        ? Math.min(1, Math.max(0, rawConfidence))
+        : 0.7;
+    return {
+      tier,
+      confidence,
+      reason: `LLM Judge 分类: ${tier}`,
+    };
   }
 
   /**
    * 归一化 tier 值
    */
-  private normalizeTier(tier: string): RouterTier {
-    const normalized = tier?.toLowerCase().trim() || '';
+  private normalizeTier(tier: unknown): RouterTier {
+    const normalized =
+      typeof tier === 'string' ? tier.toLowerCase().trim() : '';
     if (['simple', 'medium', 'complex', 'reasoning'].includes(normalized)) {
       return normalized as RouterTier;
     }

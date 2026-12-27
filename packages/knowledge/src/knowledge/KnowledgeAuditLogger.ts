@@ -73,7 +73,9 @@ export async function writeAuditLog(entry: AuditLogEntry): Promise<void> {
     typeof entry.target !== 'object' ||
     Array.isArray(entry.target) ||
     typeof entry.target.title !== 'string' ||
-    typeof entry.target.filePath !== 'string'
+    typeof entry.target.filePath !== 'string' ||
+    (entry.target.domain !== undefined &&
+      typeof entry.target.domain !== 'string')
   ) {
     logger.warning('审计日志条目非法，跳过写入', {
       action:

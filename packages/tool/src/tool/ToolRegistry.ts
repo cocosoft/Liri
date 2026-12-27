@@ -904,12 +904,11 @@ export class ToolRegistry {
       }
 
       if (searchFields.includes('aliases') && info.aliases) {
-        for (const alias of info.aliases) {
-          if (alias.toLowerCase().includes(queryLower)) {
-            relevance += 8;
-            if (alias.toLowerCase() === queryLower) relevance += 4;
-            break;
-          }
+        const aliases = info.aliases.map((alias) => alias.toLowerCase());
+        if (aliases.some((alias) => alias === queryLower)) {
+          relevance += 8 + 4;
+        } else if (aliases.some((alias) => alias.includes(queryLower))) {
+          relevance += 8;
         }
       }
 
@@ -943,7 +942,13 @@ export class ToolRegistry {
     }
 
     const tools = results.map((item) => item.tool);
-    return limit ? tools.slice(0, limit) : tools;
+    if (limit !== undefined) {
+      const normalizedLimit = Number.isFinite(limit)
+        ? Math.max(0, Math.floor(limit))
+        : 0;
+      return normalizedLimit === 0 ? [] : tools.slice(0, normalizedLimit);
+    }
+    return tools;
   }
 
   filterTools(

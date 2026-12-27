@@ -20,12 +20,16 @@ import {
   removeProjectWorktree,
   runProjectWorktreeAction,
 } from '../../src/workspace/ProjectWorktrees';
+import { resolveWorktreeCleanupLogPath } from '../../src/workspace/ProjectWorktreeCleanupLog';
 
 const roots: string[] = [];
 
 afterAll(() => {
   for (const root of roots) {
     try {
+      rmSync(resolveWorktreeCleanupLogPath(join(root, 'repo')), {
+        force: true,
+      });
       rmSync(root, { recursive: true, force: true });
     } catch {
       /* 清理失败不影响断言 */
@@ -110,11 +114,18 @@ describe('listProjectWorktrees', () => {
     const dirty = await removeProjectWorktree(repo, linked);
     expect(dirty.ok).toBe(false);
     expect(existsSync(linked)).toBe(true);
+    const afterDirty = await listProjectWorktrees(repo);
+    expect(afterDirty.cleanupHistory?.[0]?.worktreePath).toBe(linked);
+    expect(afterDirty.cleanupHistory?.[0]?.status).toBe('retained');
+    expect(afterDirty.cleanupHistory?.[0]?.reason).toContain('未提交改动');
 
     rmSync(join(linked, 'dirty.txt'));
     const clean = await removeProjectWorktree(repo, linked);
     expect(clean.ok).toBe(true);
     expect(existsSync(linked)).toBe(false);
+    const afterClean = await listProjectWorktrees(repo);
+    expect(afterClean.cleanupHistory?.[0]?.worktreePath).toBe(linked);
+    expect(afterClean.cleanupHistory?.[0]?.status).toBe('removed');
   }, 20_000);
 
   it('快照清理：提交脏改动后移除工作树并保留分支快照', async () => {
@@ -136,6 +147,8 @@ describe('listProjectWorktrees', () => {
     expect(listed.snapshots?.[0]?.hash).toBe(result.snapshot);
     expect(listed.snapshots?.[0]?.subject).toContain('linked');
     expect(listed.snapshots?.[0]?.committedAt).toBeTruthy();
+    expect(listed.cleanupHistory?.[0]?.status).toBe('removed');
+    expect(listed.cleanupHistory?.[0]?.snapshot).toBe(result.snapshot);
   }, 20_000);
 
   it('执行环境 action：未受信不执行、未知/非法名称拒绝、受信执行并记录', async () => {
@@ -235,6 +248,8 @@ describe('listProjectWorktrees', () => {
     expect(existsSync(worktree)).toBe(true);
     const listed = await listProjectWorktrees(repo);
     expect(listed.environment?.retainWorktrees).toBe(true);
+    expect(listed.cleanupHistory?.[0]?.status).toBe('retained');
+    expect(listed.cleanupHistory?.[0]?.reason).toBe('retained_by_config');
   }, 20_000);
 
   it('非 git 目录 ⇒ isGitRepo=false 且空列表', async () => {

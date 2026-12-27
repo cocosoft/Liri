@@ -632,12 +632,21 @@ export interface ProjectWorktreeSnapshotDto {
   committedAt: string;
 }
 
+export interface ProjectWorktreeCleanupRecordDto {
+  worktreePath: string;
+  status: 'removed' | 'retained' | 'failed';
+  reason?: string;
+  snapshot?: string;
+  recordedAt: number;
+}
+
 export interface ProjectWorktreesResultDto {
   repoPath: string;
   isGitRepo: boolean;
   worktrees: ProjectWorktreeEntryDto[];
   environment?: ProjectWorktreeEnvironmentDto;
   snapshots?: ProjectWorktreeSnapshotDto[];
+  cleanupHistory?: ProjectWorktreeCleanupRecordDto[];
 }
 
 /** Phase 4.3：应用内目录选择器 DTO */

@@ -9,6 +9,11 @@ import { promisify } from 'node:util';
 import { existsSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { REQUEST_TIMEOUT } from '@openliri/infra/constants';
+import {
+  listWorktreeCleanups,
+  recordWorktreeCleanup,
+  type ProjectWorktreeCleanupRecord,
+} from './ProjectWorktreeCleanupLog';
 
 const execFileAsync = promisify(execFile);
 
@@ -53,6 +58,7 @@ export interface ProjectWorktreesResult {
   worktrees: ProjectWorktreeEntry[];
   environment?: ProjectWorktreeEnvironmentSummary;
   snapshots?: ProjectWorktreeSnapshot[];
+  cleanupHistory?: ProjectWorktreeCleanupRecord[];
 }
 
 async function runGit(args: string[]): Promise<string> {
@@ -147,9 +153,22 @@ export async function removeProjectWorktree(
   worktreePath: string,
   options?: { snapshot?: boolean }
 ): Promise<ProjectWorktreeHandoffResult> {
+  const recordCleanup = (
+    status: ProjectWorktreeCleanupRecord['status'],
+    reason?: string,
+    snapshot?: string
+  ) =>
+    recordWorktreeCleanup(repoPath, {
+      worktreePath,
+      status,
+      ...(reason ? { reason: reason.slice(0, 500) } : {}),
+      ...(snapshot ? { snapshot } : {}),
+      recordedAt: Date.now(),
+    });
   try {
     const { loadWorktreeEnvironment } = await import('@modules/workspaces');
     if (loadWorktreeEnvironment(repoPath)?.retainWorktrees === true) {
+      recordCleanup('retained', 'retained_by_config');
       return {
         ok: false,
         message: '工作树被项目环境配置标记为永久保留，未清理',
@@ -158,6 +177,7 @@ export async function removeProjectWorktree(
     }
   } catch {
     // @ignore-catch — 配置非法时 fail-closed 保留工作树，不执行删除
+    recordCleanup('retained', 'invalid_environment_config');
     return {
       ok: false,
       message: '工作树环境配置非法，已保留工作树',
@@ -188,6 +208,7 @@ export async function removeProjectWorktree(
         ).trim();
       }
     } catch (error) {
+      recordCleanup('failed', 'snapshot_failed');
       return {
         ok: false,
         message: `创建快照失败，已保留工作树：${
@@ -200,6 +221,17 @@ export async function removeProjectWorktree(
   const { exitWorktree } = await import('@modules/workspaces');
   const result = await exitWorktree(slug, false, repoPath);
   const ok = result.success === true;
+  if (ok) {
+    recordCleanup('removed', undefined, snapshotCommit);
+  } else {
+    const errorText = result.error ?? result.message ?? '清理失败';
+    const retained =
+      errorText.includes('未提交改动') ||
+      errorText.includes('永久保留') ||
+      errorText.includes('cleanup') ||
+      errorText.includes('环境配置');
+    recordCleanup(retained ? 'retained' : 'failed', errorText);
+  }
   return {
     ok,
     message: snapshotCommit
@@ -432,12 +464,14 @@ export async function listProjectWorktrees(
       // @ignore-catch — 环境配置非法时不阻断工作树列表（面板不展示配置态）
     }
     const snapshots = await listWorktreeSnapshots(repoPath);
+    const cleanupHistory = listWorktreeCleanups(repoPath);
     return {
       repoPath,
       isGitRepo: true,
       worktrees,
       ...(environment ? { environment } : {}),
       ...(snapshots.length > 0 ? { snapshots } : {}),
+      ...(cleanupHistory.length > 0 ? { cleanupHistory } : {}),
     };
   } catch {
     // @ignore-catch — 非 git 仓库/命令失败按非仓库返回

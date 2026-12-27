@@ -706,6 +706,21 @@ export function createAgentControlTools(
       if (!backend || typeof backend.execute !== 'function') {
         return fail('resume_agent', 'Agent 执行面不可用', 'env_unavailable');
       }
+      // issue #919：续跑只针对已结束的历史 run；活跃目标应走 followup/wait/interrupt，
+      // 否则会派生第二个并发续跑。持久行状态与后端活跃投影任一命中都 fail-closed。
+      const activeStatus =
+        row.status === 'running' || row.status === 'cancel_requested';
+      const stillActive = (backend.getActiveAgents() ?? []).some(
+        (a) => a.id === agentId
+      );
+      if (activeStatus || stillActive) {
+        return fail(
+          'resume_agent',
+          `子代理 ${agentId} 仍在运行中，无法续跑（请先等待结束或使用 interrupt_agent/close_agent）`,
+          'invalid_input',
+          'AGENT_ALREADY_ACTIVE'
+        );
+      }
       // issue #659：台账 agentType 可能是内部伪类型（fork/custom），不是可解析的
       // subagent_type —— 回传会被描述符解析链 fail-closed 拒绝；此类运行时省略该字段。
       const rawType =

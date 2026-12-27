@@ -207,4 +207,20 @@ describe('端口顺延（core/httpPortFallback）', () => {
     ).rejects.toThrow(/EADDRINUSE: 18992/);
     expect(tried).toEqual([18990, 18991, 18992]);
   });
+
+  it('maxAttempts 为 NaN ⇒ 兜底尝试 1 次并抛出最后一次错误（不抛 undefined）', async () => {
+    const tried: number[] = [];
+    await expect(
+      startWithPortFallback({
+        port: 18990,
+        allowShift: true,
+        maxAttempts: Number.NaN,
+        start: async (port) => {
+          tried.push(port);
+          throw addrInUse(port);
+        },
+      })
+    ).rejects.toThrow(/EADDRINUSE: 18990/);
+    expect(tried).toEqual([18990]);
+  });
 });

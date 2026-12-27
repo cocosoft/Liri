@@ -59,7 +59,10 @@ export async function startWithPortFallback<T>(
   opts: PortFallbackOptions<T>
 ): Promise<PortFallbackResult<T>> {
   const isInUse = opts.isAddressInUse ?? isAddressInUseError;
-  const attempts = Math.max(1, Math.floor(opts.maxAttempts));
+  const rawAttempts = Number.isFinite(opts.maxAttempts)
+    ? Math.floor(opts.maxAttempts)
+    : 1;
+  const attempts = Math.max(1, rawAttempts);
   const lastAttempt = opts.allowShift ? attempts : 1;
 
   let lastError: unknown;

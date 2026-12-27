@@ -63,11 +63,13 @@ let _service: IInboundGatewayPort | null = null;
 
 /** 转发代理（未注册 ⇒ **未注册裁决**，不伪造接受） */
 const _proxy: IInboundGatewayPort = {
-  route: () =>
-    Promise.resolve({
-      accepted: false,
-      reason: 'inbound gateway not registered',
-    }),
+  route: (envelope) =>
+    _service
+      ? _service.route(envelope)
+      : Promise.resolve({
+          accepted: false,
+          reason: 'inbound gateway not registered',
+        }),
 };
 
 /** 获取入站网关端口（未注册时返回空操作代理） */

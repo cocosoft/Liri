@@ -71,11 +71,11 @@ export class ICalParser {
           currentEvent.tags = trimmed.substring(12).split(',');
         } else if (trimmed.startsWith('X-LIRI-REMINDER-MINUTES:')) {
           const raw = trimmed.substring('X-LIRI-REMINDER-MINUTES:'.length);
-          const minutes = raw
+          // 空值行表示显式「不提醒」([])；缺失该行才保持 undefined（旧数据默认 [15]）
+          currentEvent.reminderMinutes = raw
             .split(',')
             .map((part) => Number(part.trim()))
             .filter((value) => Number.isFinite(value) && value > 0);
-          if (minutes.length > 0) currentEvent.reminderMinutes = minutes;
         }
       }
 
@@ -116,10 +116,12 @@ export class ICalParser {
         lines.push(`X-LIRI-PRIORITY:${event.priority}`);
       if (event.tags && event.tags.length > 0)
         lines.push(`X-LIRI-TAGS:${this.escapeText(event.tags.join(','))}`);
-      if (event.reminderMinutes && event.reminderMinutes.length > 0)
-        lines.push(
-          `X-LIRI-REMINDER-MINUTES:${event.reminderMinutes.join(',')}`
+      if (event.reminderMinutes !== undefined) {
+        const validMinutes = event.reminderMinutes.filter(
+          (value) => Number.isFinite(value) && value > 0
         );
+        lines.push(`X-LIRI-REMINDER-MINUTES:${validMinutes.join(',')}`);
+      }
       lines.push('END:VEVENT');
     }
 

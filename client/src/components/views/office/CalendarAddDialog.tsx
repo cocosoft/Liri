@@ -22,8 +22,30 @@ export interface CalendarAddFormData {
   status?: EventStatus;
   priority?: number;
   tags?: string;
+  /** 提醒分钟数；[] 表示不提醒（显式无提醒），undefined 保持后端默认 */
+  reminderMinutes?: number[];
   /** 同步到消息中心待办 */
   syncToNotification?: boolean;
+}
+
+/** 提醒预设分钟数（含 1 天） */
+const REMINDER_PRESETS = [5, 15, 30, 60, 1440] as const;
+const DEFAULT_REMINDER_MINUTES = 15;
+
+/** 将已有 reminderMinutes 转为下拉选中值：undefined→默认 15，[]→不提醒，多值用逗号 */
+function reminderSelectionOf(minutes: number[] | undefined): string {
+  if (minutes === undefined) return String(DEFAULT_REMINDER_MINUTES);
+  if (minutes.length === 0) return "none";
+  return minutes.join(",");
+}
+
+/** 将下拉选中值解析为 reminderMinutes 数组 */
+function reminderMinutesOf(selection: string): number[] {
+  if (selection === "none") return [];
+  return selection
+    .split(",")
+    .map((part) => Number(part))
+    .filter((value) => Number.isFinite(value) && value > 0);
 }
 
 interface CalendarAddDialogProps {
@@ -61,8 +83,22 @@ export default function CalendarAddDialog({
   );
   const [priority, setPriority] = useState(initialData?.priority ?? 3);
   const [tags, setTags] = useState(initialData?.tags ?? "");
+  const initialReminderSelection = reminderSelectionOf(
+    initialData?.reminderMinutes,
+  );
+  const [reminderSelection, setReminderSelection] = useState(
+    initialReminderSelection,
+  );
   const [saving, setSaving] = useState(false);
   const [syncToNotification, setSyncToNotification] = useState(false);
+  const reminderOptions = Array.from(
+    new Set([
+      ...REMINDER_PRESETS,
+      ...(initialData?.reminderMinutes ?? []).filter(
+        (value) => Number.isFinite(value) && value > 0,
+      ),
+    ]),
+  ).sort((a, b) => a - b);
 
   // 重置表单
   const reset = () => {
@@ -74,6 +110,7 @@ export default function CalendarAddDialog({
     setStatus(initialData?.status ?? "pending");
     setPriority(initialData?.priority ?? 3);
     setTags(initialData?.tags ?? "");
+    setReminderSelection(initialReminderSelection);
     setSyncToNotification(false);
   };
 
@@ -90,6 +127,7 @@ export default function CalendarAddDialog({
         status,
         priority,
         tags: tags || undefined,
+        reminderMinutes: reminderMinutesOf(reminderSelection),
         syncToNotification,
       });
       if (ok !== false) {
@@ -242,6 +280,43 @@ export default function CalendarAddDialog({
               )}
               className="w-full border border-gray-200 dark:border-gray-700 rounded-lg px-2.5 py-1.5 text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
             />
+          </div>
+
+          {/* 提醒 */}
+          <div>
+            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+              {t("office.calLabelReminder", "提醒")}
+            </label>
+            <select
+              aria-label={t("office.calLabelReminder", "提醒")}
+              value={reminderSelection}
+              onChange={(e) => setReminderSelection(e.target.value)}
+              className="w-full border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1.5 text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
+            >
+              <option value="none">
+                {t("office.calReminderNone", "不提醒")}
+              </option>
+              {reminderSelection.includes(",") && (
+                <option value={reminderSelection}>
+                  {t(
+                    "office.calReminderMinutesBefore",
+                    "提前 {{minutes}} 分钟",
+                    { minutes: reminderSelection.split(",").join(" / ") },
+                  )}
+                </option>
+              )}
+              {reminderOptions.map((minutes) => (
+                <option key={minutes} value={String(minutes)}>
+                  {minutes === 1440
+                    ? t("office.calReminderOneDay", "提前 1 天")
+                    : t(
+                        "office.calReminderMinutesBefore",
+                        "提前 {{minutes}} 分钟",
+                        { minutes },
+                      )}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* 同步到消息中心待办 */}

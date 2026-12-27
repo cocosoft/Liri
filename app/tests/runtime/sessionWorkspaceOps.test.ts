@@ -132,6 +132,20 @@ describe('updateSessionWorkspace', () => {
     expect(metadata?.workspacePath).toBe(next);
   });
 
+  it('Issue #1250 expectedMetadataRevision 冲突 ⇒ 不写 workspace_changed 事件、metadata 不变', async () => {
+    const { api, metadata, appendStreamEvent, updateSession } = setup({
+      metadata: { workspacePath: live, metadataRevision: 2 },
+    });
+    await expect(
+      api.updateSessionWorkspace('sess-1', next, {
+        expectedMetadataRevision: 1,
+      })
+    ).rejects.toThrow();
+    expect(appendStreamEvent).not.toHaveBeenCalled();
+    expect(updateSession).not.toHaveBeenCalled();
+    expect(metadata?.workspacePath).toBe(live);
+  });
+
   it('suppressMetaBroadcast 时不广播；expectedMetadataRevision 透传校验', async () => {
     const broadcasts: Array<[string, Record<string, unknown> | undefined]> = [];
     setBroadcastHandler((event, data) => {

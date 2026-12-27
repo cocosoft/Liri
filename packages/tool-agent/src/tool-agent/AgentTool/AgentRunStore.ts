@@ -447,12 +447,15 @@ export class AgentRunStore {
         const parentPath =
           (parentRow['agent_path'] as string | null) ||
           String(parentRow['agent_id'] ?? parentAgentId);
-        if (!agentPath) agentPath = `${parentPath}/${record.agentId}`;
+        // 路径末段取节点主键 `toolCallId`（与 parent_agent_id 链路同源）：
+        // 单代理路径 `toolCallId === agentId` 不变；swarm worker 行 `agentId` 与批次
+        // 相同（`batchId`），若用 `agentId` 会得到非唯一路径（issue #432）。
+        if (!agentPath) agentPath = `${parentPath}/${record.toolCallId}`;
         if (depth === undefined) depth = Number(parentRow['depth'] ?? 0) + 1;
       }
     }
     if (!agentPath) {
-      agentPath = record.agentId;
+      agentPath = record.toolCallId;
       depth = depth ?? 0;
     }
     if (depth === undefined) depth = 0;

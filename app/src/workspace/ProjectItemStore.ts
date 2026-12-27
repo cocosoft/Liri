@@ -49,6 +49,11 @@ function optionalString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
+/** search limit 归一化：仅正整数有效（上限 100），其余回退默认 20 */
+function normalizeSearchLimit(limit: number): number {
+  return Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 20;
+}
+
 // ─── 类型定义 ───
 
 /** 项目内容种类 */
@@ -651,6 +656,7 @@ export class ProjectItemStore {
     const span = otel.startSpanSafe('ProjectItemStore.search');
     span?.setAttribute('projectId', this.projectId);
     try {
+      const safeLimit = normalizeSearchLimit(limit);
       // P2-1 / P3-3: FTS5 JOIN 查询，保留 rank 排序
       const tokenizedQuery = bigramTokenize(query);
       if (tokenizedQuery) {
@@ -671,7 +677,7 @@ export class ProjectItemStore {
                ORDER BY rank
                LIMIT ?`,
               safeFtsQuery,
-              limit,
+              safeLimit,
               (err: Error | null, rows: ItemRow[]) => {
                 if (err) reject(err);
                 else resolve(rows ?? []);
@@ -701,7 +707,7 @@ export class ProjectItemStore {
           likePattern,
           likePattern,
           likePattern,
-          limit,
+          safeLimit,
           (err: Error | null, rows: ItemRow[]) => {
             if (err) reject(err);
             else resolve(rows.map(rowToItem));

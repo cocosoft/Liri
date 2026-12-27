@@ -349,6 +349,9 @@ export class CronJobStore {
 
   /** 加载所有符合条件的作业 */
   async loadJobs(filter?: CronJobFilter): Promise<CronJob[]> {
+    if (filter?.ids !== undefined && filter.ids.length === 0) {
+      return [];
+    }
     const db = this.ensureDb();
     let sql = `SELECT * FROM ${TABLE_CRON_JOBS}`;
     const conditions: string[] = [];

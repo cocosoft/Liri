@@ -34,10 +34,14 @@ export default function QuickNoteModal({ open, onClose }: QuickNoteModalProps) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // 每次打开时清空并聚焦
   useEffect(() => {
-    if (open) setText("");
+    if (open) {
+      setText("");
+      setError(null);
+    }
   }, [open]);
 
   useEffect(() => {
@@ -58,6 +62,7 @@ export default function QuickNoteModal({ open, onClose }: QuickNoteModalProps) {
     const content = text.trim();
     if (!content || saving) return;
     setSaving(true);
+    setError(null);
     try {
       await knowledgeService.saveFromChat({
         base: QUICK_NOTE_BASE,
@@ -68,6 +73,8 @@ export default function QuickNoteModal({ open, onClose }: QuickNoteModalProps) {
       toastInfo(t("quickNote.saved"));
       onClose();
     } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      setError(message);
       handleClientError(e, { module: "common:QuickNoteModal", action: "save" });
     } finally {
       setSaving(false);
@@ -93,6 +100,11 @@ export default function QuickNoteModal({ open, onClose }: QuickNoteModalProps) {
             {t("quickNote.hint")}
           </span>
         </div>
+        {error && (
+          <div className="mx-4 mt-3 rounded bg-red-50 px-2 py-1.5 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-300">
+            {error}
+          </div>
+        )}
         <textarea
           autoFocus
           value={text}

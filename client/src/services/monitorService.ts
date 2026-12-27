@@ -280,6 +280,7 @@ export const monitorService = {
       sessionId?: string;
       limit?: number;
       offset?: number;
+      signal?: AbortSignal;
     } = {},
   ): Promise<{
     date: string;
@@ -295,7 +296,9 @@ export const monitorService = {
     if (params.limit) searchParams.set("limit", String(params.limit));
     if (params.offset) searchParams.set("offset", String(params.offset));
     const qs = searchParams.toString();
-    return http.get(`${ENDPOINTS.monitor.runLogs}${qs ? `?${qs}` : ""}`);
+    return http.get(`${ENDPOINTS.monitor.runLogs}${qs ? `?${qs}` : ""}`, {
+      signal: params.signal,
+    });
   },
 
   async getSystemHealth(): Promise<SystemHealth> {

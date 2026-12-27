@@ -247,6 +247,9 @@ function LogViewerPage() {
   const [runLogsLoading, setRunLogsLoading] = useState(false);
   const [runLogsError, setRunLogsError] = useState<string | null>(null);
   const runLogsSeqRef = useRef(0);
+  const runLogsAbortRef = useRef<AbortController | null>(null);
+  const runLogDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const runLogsStartedRef = useRef(false);
   const runLogsLimit = 50;
 
   // 前端日志相关状态
@@ -544,7 +547,14 @@ function LogViewerPage() {
 
   const fetchRunLogs = useCallback(
     async (offset = 0) => {
+      if (runLogDebounceRef.current) {
+        clearTimeout(runLogDebounceRef.current);
+        runLogDebounceRef.current = null;
+      }
       const seq = ++runLogsSeqRef.current;
+      runLogsAbortRef.current?.abort();
+      const controller = new AbortController();
+      runLogsAbortRef.current = controller;
       setRunLogsLoading(true);
       setRunLogsError(null);
       try {
@@ -553,13 +563,14 @@ function LogViewerPage() {
           sessionId: runLogSessionId.trim() || undefined,
           limit: runLogsLimit,
           offset,
+          signal: controller.signal,
         });
-        if (seq !== runLogsSeqRef.current) return;
+        if (seq !== runLogsSeqRef.current || controller.signal.aborted) return;
         setRunLogs(result.entries);
         setRunLogsTotal(result.total);
         setRunLogsOffset(offset);
       } catch (err) {
-        if (seq !== runLogsSeqRef.current) return;
+        if (seq !== runLogsSeqRef.current || controller.signal.aborted) return;
         const status =
           typeof err === "object" && err !== null && "status" in err
             ? (err as { status?: number }).status
@@ -579,8 +590,29 @@ function LogViewerPage() {
   );
 
   useEffect(() => {
-    if (activeTab === "runlogs") void fetchRunLogs(0);
+    if (activeTab !== "runlogs") return;
+    const delay = runLogsStartedRef.current ? 250 : 0;
+    runLogsStartedRef.current = true;
+    const timer = setTimeout(() => {
+      runLogDebounceRef.current = null;
+      void fetchRunLogs(0);
+    }, delay);
+    runLogDebounceRef.current = timer;
+    return () => {
+      clearTimeout(timer);
+      if (runLogDebounceRef.current === timer) {
+        runLogDebounceRef.current = null;
+      }
+    };
   }, [activeTab, fetchRunLogs]);
+
+  useEffect(
+    () => () => {
+      if (runLogDebounceRef.current) clearTimeout(runLogDebounceRef.current);
+      runLogsAbortRef.current?.abort();
+    },
+    [],
+  );
 
   const fetchFrontendLogs = useCallback(
     (resetOffset = false) => {

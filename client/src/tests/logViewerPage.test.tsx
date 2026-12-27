@@ -232,6 +232,33 @@ describe("LogViewerPage", () => {
     expect(screen.queryByText("页面发生错误")).not.toBeInTheDocument();
   });
 
+  it("运行日志会话过滤输入防抖：连续输入只触发一次查询", async () => {
+    const { monitorService } = await import("../services/monitorService");
+    render(
+      <MemoryRouter initialEntries={["/logs?tab=runlogs"]}>
+        <LogViewerPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(vi.mocked(monitorService.getRunLogs)).toHaveBeenCalledTimes(1),
+    );
+    vi.mocked(monitorService.getRunLogs).mockClear();
+    const input = screen.getByPlaceholderText("按会话 ID 过滤...");
+    fireEvent.change(input, { target: { value: "a" } });
+    fireEvent.change(input, { target: { value: "ab" } });
+    fireEvent.change(input, { target: { value: "abc" } });
+
+    await waitFor(
+      () => expect(vi.mocked(monitorService.getRunLogs)).toHaveBeenCalled(),
+      { timeout: 1500 },
+    );
+    expect(vi.mocked(monitorService.getRunLogs)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(monitorService.getRunLogs)).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: "abc" }),
+    );
+  });
+
   it("运行日志接口 404 时提示后端不支持而非误报空日志", async () => {
     const { monitorService } = await import("../services/monitorService");
     vi.mocked(monitorService.getRunLogs).mockRejectedValueOnce({

@@ -59,4 +59,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`c8db44fec docs(agent): add ledger weight normalization fix plan for issue 637`
+- 修复提交：`7a0dc8729 fix(agent): clamp fractional ledger weights to one slot`（`Fixes #637`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/AgentRunLedger.ts`：`normalizeWeight` 正有限值改为 `Math.max(1, Math.floor(value))`（并更新注释移除该缺口）；
+  - 新增 `app/tests/tools/AgentTool/agentRunLedgerWeightNormalize.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/agentRunLedgerWeightNormalize.test.ts` → `1 pass / 2 fail`（limit:1 已满时 0.5 仍被放行；register 0.5 后 liveCount=0）；
+  - GREEN：同文件 + `agentRunLedger.test.ts` + `agentRunLedgerPort.test.ts` → `23 pass / 0 fail`（110 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

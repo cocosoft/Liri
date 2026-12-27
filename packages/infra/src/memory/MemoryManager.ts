@@ -55,6 +55,7 @@ import { MemoryConsolidator } from "./consolidation/MemoryConsolidator";
 import { rebuildMemoryWiki } from "./services/MemoryWikiService";
 import { rebuildTagRelationGraph, upsertTagRelationsForMemory } from "./services/MemoryRelationProducer";
 import { withMemoryWriteLock } from "./utils/MemoryWriteLock";
+import { restoreMemoryDirectorySafely } from "./utils/MemoryRestore";
 import {
   appendTeamSyncHistory,
   buildTeamConflictCandidates,
@@ -1809,29 +1810,8 @@ export class MemoryManagerImpl
    * @param backupDir 备份目录
    */
   async restoreMemoryData(backupDir: string): Promise<void> {
-    // 检查备份目录是否存在
-    if (!(await pathExists(backupDir))) {
-      throw new AppError(
-        `Backup directory ${backupDir} does not exist`,
-        ErrorCategory.EXECUTION,
-        ErrorSeverity.HIGH,
-        "1000",
-      );
-    }
-
-    // 清空当前记忆目录
-    await fs.promises.rm(this.storeDir, { recursive: true, force: true });
-    await fs.promises.mkdir(this.storeDir, { recursive: true });
-
-    // 复制备份数据到当前记忆目录
-    const files = await fs.promises.readdir(backupDir);
-    for (const file of files) {
-      const srcPath = join(backupDir, file);
-      const destPath = join(this.storeDir, file);
-      await fs.promises.cp(srcPath, destPath, { recursive: true });
-    }
-
-    // 重新构建索引
+    // GitHub #696：staging + 回滚的安全替换，失败不破坏当前库
+    await restoreMemoryDirectorySafely(this.storeDir, backupDir);
     await this.buildMemoryIndex();
   }
 

@@ -300,6 +300,7 @@ export default function NotesPage() {
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
         setMdError(message);
+        setError(message);
         handleClientError(e, {
           module: "views:NotesPage",
           action: "openMarkdown",
@@ -834,7 +835,17 @@ export default function NotesPage() {
     try {
       const restored = await notebookService.restoreTrash(trashId);
       toastInfo(t("notebookNotes.trashRestored"));
-      setTrashItems(await notebookService.listTrash());
+      try {
+        setTrashItems(await notebookService.listTrash());
+      } catch (trashErr) {
+        setTrashItems((prev) =>
+          prev ? prev.filter((item) => item.trashId !== trashId) : prev,
+        );
+        handleClientError(trashErr, {
+          module: "views:NotesPage",
+          action: "listTrash",
+        });
+      }
       const list = await refreshList();
       if (opSeq !== requestSeq.current) return;
       const restoredNote = restored.notebook;
@@ -1632,7 +1643,9 @@ export default function NotesPage() {
       {settingsOpen && captureSettings && (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
-          onClick={() => setSettingsOpen(false)}
+          onClick={() => {
+            if (!settingsBusy) setSettingsOpen(false);
+          }}
           data-testid="notes-settings-dialog"
         >
           <div
@@ -1696,8 +1709,11 @@ export default function NotesPage() {
             </div>
             <div className="flex justify-end gap-2 border-t border-gray-200 px-4 py-3 dark:border-gray-700">
               <button
-                onClick={() => setSettingsOpen(false)}
-                className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
+                onClick={() => {
+                  if (!settingsBusy) setSettingsOpen(false);
+                }}
+                disabled={settingsBusy}
+                className="rounded-lg px-3 py-1.5 text-sm text-gray-600 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-gray-300 dark:hover:bg-gray-700"
               >
                 {t("notebookNotes.close")}
               </button>

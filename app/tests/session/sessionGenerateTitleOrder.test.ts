@@ -67,7 +67,7 @@ describe("POST /v1/sessions/:id/title 响应顺序（标题刷新竞态）", () 
     };
   }
 
-  test("先 rename 持久化并广播，再写响应", async () => {
+  test("先 rename（持久化/广播由 SessionTitling 单点）再写响应，不重复广播", async () => {
     const h = harness();
     await h.run();
     expect(h.getStatus()).toBe(200);
@@ -75,13 +75,8 @@ describe("POST /v1/sessions/:id/title 响应顺序（标题刷新竞态）", () 
       success: true,
       title: "新标题",
     });
-    expect(order).toEqual([
-      "ensure",
-      "generate",
-      "rename",
-      "broadcast:session:renamed",
-      "respond",
-    ]);
+    expect(order).toEqual(["ensure", "generate", "rename", "respond"]);
+    expect(order).not.toContain("broadcast:session:renamed");
   });
 
   test("rename 失败 ⇒ 500 且不返回成功响应", async () => {

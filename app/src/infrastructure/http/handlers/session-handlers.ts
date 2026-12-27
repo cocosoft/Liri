@@ -1258,13 +1258,11 @@ export async function handleRenameSession(
     if (rejectInvalidTitle(res, title)) return;
     const coreAPI = getCoreAPI();
     if (await rejectIfSessionUnavailable(coreAPI, sessionId, res)) return;
+    // 2026-12-27 Issue #917：session:renamed 由 SessionTitling.renameSession 单点广播，
+    // handler 不再重复广播（避免客户端重复刷新会话列表）。
     await coreAPI.renameSession(sessionId, title as string);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
-    ctx.broadcastEvent('session:renamed', {
-      id: sessionId,
-      title: title as string,
-    });
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
@@ -1307,8 +1305,8 @@ export async function handleGenerateTitle(
     );
     if (title) {
       // E-3（2026-08-23）：AI 生成标题 → source='ai' → titleStage='final'
+      // 2026-12-27 Issue #917：renameSession 内部已广播 session:renamed，handler 不重复广播。
       await coreAPI.renameSession(sessionId, title, 'ai');
-      ctx.broadcastEvent('session:renamed', { id: sessionId, title });
     }
     // 2026-12-27 Issue #761：先持久化并广播再响应，避免客户端立即刷新读到旧标题
     // 以及 rename 失败仍返回 success。

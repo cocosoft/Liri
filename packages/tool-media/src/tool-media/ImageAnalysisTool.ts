@@ -1495,7 +1495,10 @@ export class ImageAnalysisTool extends BaseTool {
         const svgContent = fs
           .readFileSync(filePath, 'utf-8')
           .substring(0, 4096);
-        const viewBoxMatch = svgContent.match(/viewBox=["']([^"']+)["']/i);
+        // Issue #1402：只在根 <svg ...> 起始标签内解析尺寸，忽略子元素/嵌套标签属性
+        const rootTagMatch = svgContent.match(/<svg\b[^>]*>/i);
+        const rootTag = rootTagMatch?.[0] ?? '';
+        const viewBoxMatch = rootTag.match(/viewBox=["']([^"']+)["']/i);
         if (viewBoxMatch) {
           const parts = viewBoxMatch[1].split(/[\s,]+/);
           if (parts.length >= 4) {
@@ -1507,10 +1510,10 @@ export class ImageAnalysisTool extends BaseTool {
           }
         }
         if (!dims) {
-          const wMatch = svgContent.match(
+          const wMatch = rootTag.match(
             /width=["'](\d+(?:\.\d+)?)(?:px|em|%)?["']/i
           );
-          const hMatch = svgContent.match(
+          const hMatch = rootTag.match(
             /height=["'](\d+(?:\.\d+)?)(?:px|em|%)?["']/i
           );
           if (wMatch && hMatch) {

@@ -8,7 +8,13 @@
 
 import type http from 'http';
 import { join } from 'path';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'fs';
 import { randomUUID } from 'crypto';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { getSessionOwner } from '@openliri/service/execution';
@@ -64,12 +70,20 @@ function parseJsonObjectBody(body: string): Record<string, unknown> | null {
   }
 }
 
-/** P0-3: 存储路径收敛到 resolveDataDir()/projects/ */
-const LIRI_PROJECTS_DIR = join(resolveDataDir(), 'projects');
+/** 序列化时归一化换行，保证规则/域名始终为单行 */
+function normalizeSingleLine(text: string): string {
+  return text.replace(/\r\n?|\n/g, ' ').trim();
+}
+
+/** P0-3: 存储路径收敛到 resolveDataDir()/projects/（每次动态解析，支持 override） */
+function getProjectsDir(): string {
+  return join(resolveDataDir(), 'projects');
+}
+
 /** C1（D-117）：构件存储（`project` 域；原**模块级单例**）经端口取用 */
 async function getArtifactStore() {
   return (await getCoreAPI().getProjectOpsPort()).getProjectArtifactStore(
-    LIRI_PROJECTS_DIR
+    getProjectsDir()
   );
 }
 
@@ -243,9 +257,7 @@ export async function handleSaveArtifact(
     // input 型 items.db 不承载（kind 仅 context/artifact），始终写 artifacts.json；
     // output 型已迁移（rules.md 不存在 → items.db 为当前存储）写 items.db，
     // 与 ImplicitEngineHook 的 migrated 判断一致。
-    const migrated = !existsSync(
-      join(LIRI_PROJECTS_DIR, projectId, 'rules.md')
-    );
+    const migrated = !existsSync(join(getProjectsDir(), projectId, 'rules.md'));
     if (kind === 'output' && migrated) {
       const itemStore = await getItemStore(projectId);
       try {
@@ -346,7 +358,7 @@ export async function handleGetProjectContext(
       rejectUnknownProject(res);
       return;
     }
-    const rulesPath = join(LIRI_PROJECTS_DIR, projectId, 'rules.md');
+    const rulesPath = join(getProjectsDir(), projectId, 'rules.md');
     if (existsSync(rulesPath)) {
       const entries = await (
         await getCoreAPI().getProjectOpsPort()
@@ -454,8 +466,18 @@ export async function handleSaveProjectContext(
       json(res, 400, { error: 'domain 必须是字符串' });
       return;
     }
+    const contentValue = normalizeSingleLine(content);
+    if (!contentValue) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 400, { error: 'content 不能为空' });
+      return;
+    }
+    const domainValue =
+      domain === undefined
+        ? undefined
+        : normalizeSingleLine(domain) || undefined;
 
-    const projectDir = join(LIRI_PROJECTS_DIR, projectId);
+    const projectDir = join(getProjectsDir(), projectId);
     if (!existsSync(projectDir)) {
       mkdirSync(projectDir, { recursive: true });
     }
@@ -466,15 +488,15 @@ export async function handleSaveProjectContext(
       existingLines = readFileSync(rulesPath, 'utf-8').split('\n');
     }
 
-    // 构建设计新条目
-    const marker = `### [${type}] ${content}`;
+    // 构建设计新条目（content/domain 已归一化为单行）
+    const marker = `### [${type}] ${contentValue}`;
     const lines = [...existingLines];
 
     // 找到或创建对应 domain 的 ## 节
-    if (domain) {
+    if (domainValue) {
       let domainIdx = -1;
       for (let i = 0; i < lines.length; i++) {
-        if (lines[i].trim() === `## ${domain}`) {
+        if (lines[i].trim() === `## ${domainValue}`) {
           domainIdx = i;
           break;
         }
@@ -494,7 +516,7 @@ export async function handleSaveProjectContext(
         if (lines.length > 0 && lines[lines.length - 1] !== '') {
           lines.push('');
         }
-        lines.push(`## ${domain}`);
+        lines.push(`## ${domainValue}`);
         lines.push(marker);
       }
     } else {
@@ -515,14 +537,16 @@ export async function handleSaveProjectContext(
       try {
         await itemStore.initialize();
         const existing = await itemStore.list('context');
-        if (!existing.some((i) => i.type === type && i.content === content)) {
+        if (
+          !existing.some((i) => i.type === type && i.content === contentValue)
+        ) {
           await itemStore.upsert({
             id: randomUUID(),
             projectId,
             kind: 'context',
             type,
-            title: content,
-            content,
+            title: contentValue,
+            content: contentValue,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
           });
@@ -590,7 +614,7 @@ export async function handleEngineHook(
 
     const result = await (
       await getCoreAPI().getProjectOpsPort()
-    ).persistImplicitEngine(projectId, text, LIRI_PROJECTS_DIR);
+    ).persistImplicitEngine(projectId, text, getProjectsDir());
     span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, {
       processed: result.contexts > 0 || result.deliverables > 0,
@@ -664,11 +688,36 @@ export async function handleGetSummaries(
       'summaries.json'
     );
     if (existsSync(summariesPath)) {
-      const raw = readFileSync(summariesPath, 'utf-8');
-      const summaries = JSON.parse(raw);
-      span?.setStatus({ code: SpanStatusCode.OK });
-      json(res, 200, summaries);
-      return;
+      try {
+        const raw = readFileSync(summariesPath, 'utf-8');
+        const summaries = JSON.parse(raw);
+        if (!Array.isArray(summaries)) {
+          throw new Error('summaries.json 内容不是数组');
+        }
+        span?.setStatus({ code: SpanStatusCode.OK });
+        json(res, 200, summaries);
+        return;
+      } catch (e) {
+        const backupPath = `${summariesPath}.corrupt-${Date.now()}.bak`;
+        try {
+          renameSync(summariesPath, backupPath);
+          logger.warn('摘要文件损坏，已备份原文件', {
+            path: summariesPath,
+            backupPath,
+            error: String(e),
+          });
+        } catch (backupErr) {
+          logger.warn('摘要文件损坏且备份失败', {
+            path: summariesPath,
+            error: String(e),
+            backupError: String(backupErr),
+          });
+        }
+        void handleError(e, {
+          module: 'project:artifactHandlers',
+          action: 'readSummariesJson',
+        });
+      }
     }
 
     // E-2 修复：已迁移（summaries.json 缺失）回退 items.db

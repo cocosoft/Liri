@@ -28,6 +28,47 @@ import {
 
 const logger = getLogger('project:handlers');
 
+const VALID_PROJECT_STATUSES = [
+  'active',
+  'paused',
+  'completed',
+  'archived',
+] as const;
+const WORK_ITEM_TYPES = [
+  'task',
+  'bug',
+  'feature',
+  'refactor',
+  'docs',
+  'decision',
+  'pdca',
+] as const;
+type WorkItemTemplateType = (typeof WORK_ITEM_TYPES)[number];
+
+/** 解析 JSON 对象请求体；非法 JSON / 非对象 / 数组返回 null（调用方转 400） */
+function parseJsonObjectBody(body: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(body) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((v) => typeof v === 'string');
+}
+
+function isValidTemplate(value: unknown): value is WorkItemTemplateType {
+  return (
+    typeof value === 'string' &&
+    (WORK_ITEM_TYPES as readonly string[]).includes(value)
+  );
+}
+
 /**
  * C1（D-116）：项目存储改经服务层端口取用。
  * ⚠️ 原本地**缓存单例**（`_projectStore` / `_workItemStore`）已移除 ——
@@ -83,20 +124,41 @@ export async function handleCreateProject(
   const span = otel.startSpanSafe('project:handlers:createProject');
   try {
     const body = await readBody(req);
+    const data = parseJsonObjectBody(body);
+    if (!data) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 400, { error: '请求体不是合法的 JSON 对象' });
+      return;
+    }
     const { name, description, workspaceId, tags, sandboxPath, template } =
-      JSON.parse(body);
+      data;
 
-    if (!name) {
+    if (typeof name !== 'string' || !name.trim()) {
       span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 400, { error: '缺少 name' });
+      return;
+    }
+    if (description !== undefined && typeof description !== 'string') {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 400, { error: 'description 必须是字符串' });
+      return;
+    }
+    if (workspaceId !== undefined && typeof workspaceId !== 'string') {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 400, { error: 'workspaceId 必须是字符串' });
+      return;
+    }
+    if (template !== undefined && !isValidTemplate(template)) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 400, { error: 'template 必须是合法工作项类型' });
       return;
     }
 
     // D-7 修复：tags 类型校验（原实现透传——字符串 tags 会存入 project.tags，
     // 前端 tags.map() 崩溃。update 已有校验，create 补齐）
-    if (tags !== undefined && !Array.isArray(tags)) {
+    if (tags !== undefined && !isStringArray(tags)) {
       span?.setStatus({ code: SpanStatusCode.OK });
-      json(res, 400, { error: 'tags 必须是数组' });
+      json(res, 400, { error: 'tags 必须是字符串数组' });
       return;
     }
 
@@ -124,8 +186,8 @@ export async function handleCreateProject(
       name,
       description: description || '',
       tags,
-      sandboxPath,
-      template,
+      sandboxPath: sandboxPath as string | undefined,
+      template: template as WorkItemTemplateType | undefined,
     });
 
     logger.info('项目已创建', { projectId: project.id, name });
@@ -186,8 +248,13 @@ export async function handleSetProjectAutonomy(
 ): Promise<void> {
   try {
     const body = await readBody(req);
-    const raw = JSON.parse(body || '{}') as { enabled?: unknown };
-    if (typeof raw.enabled !== 'boolean') {
+    const raw = parseJsonObjectBody(body || '{}');
+    if (!raw) {
+      json(res, 400, { error: '请求体不是合法的 JSON 对象' });
+      return;
+    }
+    const enabled = raw.enabled;
+    if (typeof enabled !== 'boolean') {
       json(res, 400, { error: 'enabled 必须是布尔值' });
       return;
     }
@@ -196,14 +263,14 @@ export async function handleSetProjectAutonomy(
       json(res, 404, { error: '项目不存在' });
       return;
     }
-    const map = setProjectAutonomyEnabled(projectId, raw.enabled);
+    const map = setProjectAutonomyEnabled(projectId, enabled);
     globalEventBus.publish('config:changed', {
       key: PROJECT_AUTONOMY_CONFIG_KEY,
       value: map,
     });
     logger.info('项目自主执行开关已更新', {
       projectId,
-      enabled: raw.enabled,
+      enabled,
     });
     json(res, 200, {
       success: true,
@@ -230,7 +297,11 @@ export async function handleUpdateProject(
   span?.setAttribute('projectId', projectId);
   try {
     const body = await readBody(req);
-    const raw = JSON.parse(body) as Record<string, unknown>;
+    const raw = parseJsonObjectBody(body);
+    if (!raw) {
+      json(res, 400, { error: '请求体不是合法的 JSON 对象' });
+      return;
+    }
     // BUG-4 修复：字段白名单——原实现直接透传请求体，`{...project, ...updates}`
     // 可注入 id/workspaceId/sandboxPath/workItemIds/pdcaIds/createdAt 等（改写到新目录、
     // 幽灵项目、篡改归属）。仅允许可编辑字段，且 tags 必须是字符串数组。
@@ -244,8 +315,40 @@ export async function handleUpdateProject(
     ] as const) {
       if (raw[key] !== undefined) updates[key] = raw[key];
     }
-    if (updates.tags !== undefined && !Array.isArray(updates.tags)) {
-      json(res, 400, { error: 'tags 必须是数组' });
+    if (
+      updates.name !== undefined &&
+      (typeof updates.name !== 'string' || !updates.name.trim())
+    ) {
+      json(res, 400, { error: 'name 必须是非空字符串' });
+      return;
+    }
+    if (
+      updates.description !== undefined &&
+      typeof updates.description !== 'string'
+    ) {
+      json(res, 400, { error: 'description 必须是字符串' });
+      return;
+    }
+    if (
+      updates.status !== undefined &&
+      (typeof updates.status !== 'string' ||
+        !(VALID_PROJECT_STATUSES as readonly string[]).includes(updates.status))
+    ) {
+      json(res, 400, {
+        error: `status 必须是 ${VALID_PROJECT_STATUSES.join('/')}`,
+      });
+      return;
+    }
+    if (updates.tags !== undefined && !isStringArray(updates.tags)) {
+      json(res, 400, { error: 'tags 必须是字符串数组' });
+      return;
+    }
+    if (
+      updates.template !== undefined &&
+      (typeof updates.template !== 'string' ||
+        !(WORK_ITEM_TYPES as readonly string[]).includes(updates.template))
+    ) {
+      json(res, 400, { error: 'template 必须是合法工作项类型' });
       return;
     }
     const store = await getProjectStore();
@@ -363,7 +466,11 @@ export async function handleRelocateProject(
   span?.setAttribute('projectId', projectId);
   try {
     const body = await readBody(req);
-    const raw = JSON.parse(body || '{}') as { sandboxPath?: unknown };
+    const raw = parseJsonObjectBody(body || '{}');
+    if (!raw) {
+      json(res, 400, { error: '请求体不是合法的 JSON 对象' });
+      return;
+    }
     const requested = raw.sandboxPath;
 
     // ── 1. 入参校验（写盘前，任一不过即 400）──
@@ -542,14 +649,18 @@ export async function handleMigrateProjects(
   const span = otel.startSpanSafe('project:handlers:migrate');
   try {
     const body = await readBody(req);
-    const { worktrees } = JSON.parse(body) as {
-      worktrees?: Array<{
-        id: string;
-        name: string;
-        path?: string;
-        description?: string;
-      }>;
-    };
+    const data = parseJsonObjectBody(body);
+    if (!data) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 400, { error: '请求体不是合法的 JSON 对象' });
+      return;
+    }
+    const worktrees = data.worktrees;
+    if (worktrees !== undefined && !Array.isArray(worktrees)) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 400, { error: 'worktrees 必须是数组' });
+      return;
+    }
 
     // 1. 文件级迁移（旧路径 → 新路径，幂等）
     const fileResult = await (
@@ -558,7 +669,7 @@ export async function handleMigrateProjects(
 
     // 2. worktree → Project 实体
     let wtResult = { created: 0, skipped: 0 };
-    if (worktrees && worktrees.length > 0) {
+    if (Array.isArray(worktrees) && worktrees.length > 0) {
       wtResult = await (
         await getCoreAPI().getProjectOpsPort()
       ).migrateWorktrees(worktrees);

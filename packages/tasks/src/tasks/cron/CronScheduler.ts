@@ -246,6 +246,19 @@ export class CronScheduler implements SchedulerLifecycle {
             pruneErr instanceof Error ? pruneErr.message : String(pruneErr),
         });
       }
+      try {
+        const recovered = await this.deliveryQueue.recoverStaleProcessing();
+        if (recovered > 0) {
+          logger.warning('[CronScheduler] 恢复超时投递占位', { recovered });
+        }
+      } catch (recoverErr) {
+        logger.warn('[CronScheduler] 恢复超时投递占位失败', {
+          error:
+            recoverErr instanceof Error
+              ? recoverErr.message
+              : String(recoverErr),
+        });
+      }
       this.retryTimer = new SafeInterval({
         name: 'tasks:cron:deliveryRetry',
         unref: true,
@@ -1555,6 +1568,19 @@ export class CronScheduler implements SchedulerLifecycle {
     }
 
     try {
+      try {
+        const recovered = await this.deliveryQueue.recoverStaleProcessing();
+        if (recovered > 0) {
+          logger.warning('[CronScheduler] 恢复超时投递占位', { recovered });
+        }
+      } catch (recoverErr) {
+        logger.warn('[CronScheduler] 恢复超时投递占位失败', {
+          error:
+            recoverErr instanceof Error
+              ? recoverErr.message
+              : String(recoverErr),
+        });
+      }
       const processed = await this.deliveryQueue.processNext(
         async (entry: DeliveryQueueEntry) => {
           const job = await this.store.getJob(entry.jobId);

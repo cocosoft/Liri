@@ -558,7 +558,12 @@ export class AgentTool implements Tool {
       return this.config.defaultType;
     }
 
-    const normalizedType = typeName.toLowerCase();
+    // issue #871：与 AgentDescriptorResolver 的 subagentType.trim() 同口径
+    const trimmedType = typeName.trim();
+    if (!trimmedType) {
+      return this.config.defaultType;
+    }
+    const normalizedType = trimmedType.toLowerCase();
 
     switch (normalizedType) {
       case 'general':

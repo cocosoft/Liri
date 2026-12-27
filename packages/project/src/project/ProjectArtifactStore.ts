@@ -21,6 +21,34 @@ const logger = getLogger('project:ArtifactStore');
 
 export type ArtifactKind = 'input' | 'output';
 
+const OPTIONAL_ARTIFACT_STRING_FIELDS = [
+  'sessionId',
+  'refId',
+  'workItemId',
+  'assignmentId',
+] as const;
+
+function isValidProjectArtifact(value: unknown): value is ProjectArtifact {
+  if (!value || typeof value !== 'object') return false;
+  const record = value as Record<string, unknown>;
+  if (
+    typeof record.id !== 'string' ||
+    typeof record.projectId !== 'string' ||
+    (record.kind !== 'input' && record.kind !== 'output') ||
+    typeof record.title !== 'string' ||
+    typeof record.content !== 'string' ||
+    typeof record.createdAt !== 'string'
+  ) {
+    return false;
+  }
+  for (const key of OPTIONAL_ARTIFACT_STRING_FIELDS) {
+    if (record[key] !== undefined && typeof record[key] !== 'string') {
+      return false;
+    }
+  }
+  return true;
+}
+
 export interface ProjectArtifact {
   /** 唯一标识 */
   id: string;
@@ -71,7 +99,14 @@ export class ProjectArtifactStore {
       if (!Array.isArray(parsed)) {
         throw new Error('artifacts.json 内容不是数组');
       }
-      return parsed as ProjectArtifact[];
+      const valid = parsed.filter(isValidProjectArtifact);
+      if (valid.length !== parsed.length) {
+        logger.warn('构件文件包含结构非法条目，已跳过', {
+          path,
+          invalid: parsed.length - valid.length,
+        });
+      }
+      return valid;
     } catch (e) {
       // 损坏文件先备份原始字节，避免下一次 save 直接覆盖丢失
       const backupPath = `${path}.corrupt-${Date.now()}.bak`;

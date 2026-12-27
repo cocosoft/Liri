@@ -179,13 +179,44 @@ export function migrateWorktrees(
   }>,
   workspaceId: string = 'default'
 ): { created: number; skipped: number } {
+  if (!Array.isArray(worktrees)) {
+    logger.warn('worktrees 入参不是数组，跳过迁移', {
+      type: typeof worktrees,
+    });
+    return { created: 0, skipped: 0 };
+  }
+
   const dataDir = resolveDataDir();
   const store = getProjectWorkspacePorts().createProjectStore(dataDir);
 
   let created = 0;
   let skipped = 0;
 
-  for (const wt of worktrees) {
+  for (const raw of worktrees as unknown[]) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      logger.warn('跳过非法的 worktree 迁移项', { reason: 'not-object' });
+      continue;
+    }
+    const candidate = raw as Record<string, unknown>;
+    if (
+      typeof candidate.name !== 'string' ||
+      (candidate.id !== undefined && typeof candidate.id !== 'string') ||
+      (candidate.path !== undefined && typeof candidate.path !== 'string') ||
+      (candidate.description !== undefined &&
+        typeof candidate.description !== 'string')
+    ) {
+      logger.warn('跳过非法的 worktree 迁移项', {
+        id: candidate.id,
+        reason: 'invalid-fields',
+      });
+      continue;
+    }
+    const wt = candidate as {
+      id?: string;
+      name: string;
+      path?: string;
+      description?: string;
+    };
     // 先校验/派生安全 id，再用它查询已有项目，避免未校验 id 参与路径拼接
     const id = resolveWorktreeProjectId(wt);
     // 检查是否已存在对应 Project

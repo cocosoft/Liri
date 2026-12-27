@@ -161,6 +161,33 @@ describe('WorkspaceFiles — 读取与边界', () => {
     expect(fileV2.version).not.toBe(fileV1.version);
   });
 
+  it('路径版本指纹跳过 .git/node_modules 子目录，但直接目标仍计算', async () => {
+    const root = makeWorkspace();
+    const depDir = join(root, 'node_modules', 'pkg');
+    mkdirSync(depDir, { recursive: true });
+    writeFileSync(join(depDir, 'a.js'), 'v1', 'utf-8');
+    const before = await getWorkspacePathVersion(root);
+
+    writeFileSync(join(depDir, 'a.js'), 'v2', 'utf-8');
+    const afterDepChange = await getWorkspacePathVersion(root);
+    expect(afterDepChange.version).toBe(before.version);
+
+    writeFileSync(join(root, 'root-change.txt'), 'x', 'utf-8');
+    const afterRootChange = await getWorkspacePathVersion(root);
+    expect(afterRootChange.version).not.toBe(before.version);
+
+    const depFileBefore = await getWorkspacePathVersion(
+      root,
+      'node_modules/pkg/a.js'
+    );
+    writeFileSync(join(depDir, 'a.js'), 'v3', 'utf-8');
+    const depFileAfter = await getWorkspacePathVersion(
+      root,
+      'node_modules/pkg/a.js'
+    );
+    expect(depFileAfter.version).not.toBe(depFileBefore.version);
+  });
+
   it('搜索默认遵循 .gitignore；respectGitignore=false 时包含忽略项', async () => {
     const root = makeWorkspace();
     writeFileSync(

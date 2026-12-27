@@ -9,7 +9,7 @@
  *   F. 关联性 — 孤立文档（无入链）
  */
 import { readdir, readFile, stat } from 'fs/promises';
-import { join, relative } from 'path';
+import { dirname, join, relative } from 'path';
 import { existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import type { AIService } from '@openliri/infra/utils/aiContract';
@@ -258,9 +258,10 @@ export class KnowledgeLinter {
 
         for (const link of links) {
           const linkFile = link.endsWith('.md') ? link : `${link}.md`;
-          const targetPath = join(this.knowledgeRoot, linkFile);
+          const rootTarget = join(this.knowledgeRoot, linkFile);
+          const relTarget = join(dirname(filePath), linkFile);
 
-          if (!existsSync(targetPath)) {
+          if (!existsSync(rootTarget) && !existsSync(relTarget)) {
             issues.push({
               category: 'broken_link',
               severity: 'error',

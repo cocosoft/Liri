@@ -4,6 +4,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { DatabaseError, handleError } from '@openliri/infra/error';
 import { resolveDbPath } from '@openliri/infra/environment';
 import { getRequestPrincipalKey } from '@openliri/kernel/identity/requestScope.js';
+import { TaskStatus } from '@openliri/kernel/taskStatus';
 import {
   TASKS_SCHEMA,
   FTS5_SCHEMA,
@@ -479,6 +480,29 @@ export class SqliteTaskStore implements ITaskStore {
         );
       });
     });
+  }
+
+  /**
+   * 恢复持久化 LOST 任务（issue #396）：仅 LOST → PENDING，清空终态字段并写审计。
+   * 语义与内存 `TaskRegistry.recoverLostTask` 保持一致。
+   */
+  async recoverLostTask(taskId: string): Promise<boolean> {
+    const existing = await this.getTaskState(taskId);
+    if (!existing || existing.status !== TaskStatus.LOST) return false;
+    await this.saveTaskState({
+      ...existing,
+      status: TaskStatus.PENDING,
+      endTime: undefined,
+      error: undefined,
+    });
+    await this.writeAuditLog({
+      taskId,
+      eventType: 'recovered',
+      oldStatus: TaskStatus.LOST,
+      newStatus: TaskStatus.PENDING,
+      timestamp: Date.now(),
+    });
+    return true;
   }
 
   async clearFinishedStates(): Promise<void> {

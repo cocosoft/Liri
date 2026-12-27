@@ -973,8 +973,11 @@ export class DomainSnapshotOps {
       removeTask: async (taskId: string) => {
         await (await registry()).remove(taskId);
       },
-      recoverLostTask: async (taskId: string) =>
-        (await registry()).recoverLostTask(taskId),
+      recoverLostTask: async (taskId: string) => {
+        if (await (await registry()).recoverLostTask(taskId)) return true;
+        // Agent 任务状态持久化在 TaskStore（内存注册表无对应 BaseTask）⇒ 回落持久化恢复
+        return (await taskStore()).recoverLostTask(taskId);
+      },
 
       // ---- Cron（P2：句柄**自持会话**，生命周期由调用方管理，与改动前一致）----
       createCronJobStore: async () => {

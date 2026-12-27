@@ -1,0 +1,116 @@
+/**
+ * 插件市场远程目录同步回归（#151）
+ */
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setUserDataDirOverride } from '@openliri/infra/environment';
+import type { PluginMarketplace as PluginMarketplaceType } from '@openliri/plugins/marketplace';
+
+interface BunServer {
+  port: number;
+  stop(closeActiveConnections?: boolean): void;
+}
+
+let root: string;
+let server: BunServer | null = null;
+let createMarketplace: (url: string) => PluginMarketplaceType;
+
+const CATALOG = [
+  {
+    id: 'remote-plugin',
+    name: 'Remote Plugin',
+    description: 'from server',
+    version: '1.0.0',
+    author: 'tester',
+    tags: ['demo'],
+    downloads: 3,
+    rating: 4,
+    updatedAt: '2026-01-01T00:00:00Z',
+  },
+];
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'liri-plugin-sync-'));
+  setUserDataDirOverride(root);
+  const { PluginMarketplace } = await import('@openliri/plugins/marketplace');
+  createMarketplace = (url) => new PluginMarketplace(url);
+});
+
+afterEach(() => {
+  setUserDataDirOverride(null);
+  try {
+    server?.stop(true);
+  } catch {
+    // 已停止
+  }
+  server = null;
+  try {
+    rmSync(root, { recursive: true, force: true });
+  } catch {
+    // 清理失败不影响断言
+  }
+});
+
+function startCatalogServer(status = 200) {
+  let requests = 0;
+  server = (
+    Bun as unknown as {
+      serve(options: {
+        port: number;
+        hostname: string;
+        fetch: () => Response | Promise<Response>;
+      }): BunServer;
+    }
+  ).serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch() {
+      requests += 1;
+      if (status !== 200) return new Response('error', { status });
+      return Response.json(CATALOG, {
+        headers: { etag: '"v1"' },
+      });
+    },
+  });
+  return {
+    url: `http://127.0.0.1:${server.port}/plugins`,
+    requests: () => requests,
+  };
+}
+
+describe('PluginMarketplace.searchSynced（#151）', () => {
+  test('首次搜索同步远程目录并返回插件，TTL 内二次搜索命中缓存', async () => {
+    const { url, requests } = startCatalogServer();
+    const marketplace = createMarketplace(url);
+
+    const first = await marketplace.searchSynced({
+      query: '',
+      page: 1,
+      pageSize: 10,
+    });
+    expect(first.plugins.map((p) => p.id)).toEqual(['remote-plugin']);
+    expect(requests()).toBe(1);
+
+    const second = await marketplace.searchSynced({
+      query: '',
+      page: 1,
+      pageSize: 10,
+    });
+    expect(second.plugins.map((p) => p.id)).toEqual(['remote-plugin']);
+    expect(requests()).toBe(1);
+  });
+
+  test('远端失败时返回本地缓存/空结果且不抛错', async () => {
+    const { url } = startCatalogServer(500);
+    const marketplace = createMarketplace(url);
+    const result = await marketplace.searchSynced({
+      query: 'demo',
+      page: 1,
+      pageSize: 10,
+    });
+    expect(result.plugins).toEqual([]);
+    expect(result.total).toBe(0);
+  });
+});

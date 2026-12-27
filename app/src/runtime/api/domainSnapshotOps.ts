@@ -281,7 +281,7 @@ export class DomainSnapshotOps {
         query: string;
         page: number;
         pageSize: number;
-      }) => pluginMarketplace.search(params),
+      }) => pluginMarketplace.searchSynced(params),
       getMarketCategories: async () => pluginMarketplace.getCategories(),
       getMarketPlugin: async (pluginId: string) =>
         pluginMarketplace.getPlugin(pluginId),

@@ -768,9 +768,13 @@ function SkillMarketPage() {
                   </button>
                   {!isBuiltin && (
                     <button
-                      onClick={(e) => {
+                      onClick={async (e) => {
                         e.stopPropagation();
-                        removeCustomSource(s);
+                        try {
+                          await removeCustomSource(s);
+                        } catch {
+                          addToast("error", t("skill.sourceRemoveFailed"));
+                        }
                       }}
                       className={`px-1 py-1 rounded-md rounded-l-none text-xs border-l-0 transition-colors ${
                         isDark
@@ -840,16 +844,20 @@ function SkillMarketPage() {
             />
             <button
               onClick={async () => {
-                if (!newSourceName.trim() || !newSourceUrl.trim()) return;
-                await addCustomSource(
-                  newSourceName.trim(),
-                  newSourceUrl.trim(),
-                );
-                setNewSourceName("");
-                setNewSourceUrl("");
-                setShowAddSource(false);
-                setBrowseActive(true);
-                await searchMarket("", undefined, newSourceName.trim());
+                const name = newSourceName.trim();
+                const url = newSourceUrl.trim();
+                if (!name || !url) return;
+                try {
+                  await addCustomSource(name, url);
+                  setNewSourceName("");
+                  setNewSourceUrl("");
+                  setShowAddSource(false);
+                  setMarketSource(name);
+                  setBrowseActive(true);
+                  await searchMarket("", undefined, name);
+                } catch {
+                  addToast("error", t("skill.sourceAddFailed"));
+                }
               }}
               disabled={!newSourceName.trim() || !newSourceUrl.trim()}
               className={`px-2.5 py-1 text-xs rounded font-medium transition-colors ${

@@ -16,6 +16,14 @@ const mcpServiceMock = vi.hoisted(() => ({
   getInstalledServers: vi.fn(),
   addServer: vi.fn(),
   updateServerConfig: vi.fn(),
+  verifyServer: vi.fn(),
+  listTools: vi.fn(),
+}));
+
+const skillServiceMock = vi.hoisted(() => ({
+  getSources: vi.fn(),
+  addSource: vi.fn(),
+  removeSource: vi.fn(),
 }));
 
 vi.mock("../../services/pluginMarketplaceService", () => ({
@@ -26,12 +34,19 @@ vi.mock("../../services/mcpMarketplaceService", () => ({
   mcpMarketplaceService: mcpServiceMock,
 }));
 
+vi.mock("../../services/skillService", () => ({
+  skillService: skillServiceMock,
+}));
+
 vi.mock("@/utils/handleError", () => ({
   handleClientError: vi.fn(),
+  extractApiErrorMessage: (error: unknown) =>
+    error instanceof Error ? error.message : String(error),
 }));
 
 import { usePluginStore } from "../pluginStore";
 import { useMCPStore } from "../mcpStore";
+import { useSkillStore } from "../skillStore";
 
 describe("插件市场 store 失败反馈", () => {
   beforeEach(() => {
@@ -171,6 +186,30 @@ describe("MCP 市场 store 结果反馈", () => {
     expect(useMCPStore.getState().selectedServerNames.has("srv")).toBe(true);
   });
 
+  it("verifyServer 成功后刷新已安装列表与工具列表，失败保留错误", async () => {
+    mcpServiceMock.verifyServer.mockResolvedValue({
+      success: true,
+      connected: true,
+      status: "connected",
+    });
+    mcpServiceMock.listTools.mockResolvedValue({ tools: [], total: 0 });
+    await useMCPStore.getState().verifyServer("srv");
+    expect(mcpServiceMock.getInstalledServers).toHaveBeenCalled();
+    expect(mcpServiceMock.listTools).toHaveBeenCalled();
+    expect(useMCPStore.getState().verifyingServer).toBeNull();
+
+    mcpServiceMock.verifyServer.mockResolvedValue({
+      success: false,
+      connected: false,
+      status: "failed",
+      error: "refused",
+    });
+    mcpServiceMock.listTools.mockClear();
+    await useMCPStore.getState().verifyServer("srv");
+    expect(mcpServiceMock.listTools).not.toHaveBeenCalled();
+    expect(useMCPStore.getState().error).toContain("refused");
+  });
+
   it("saveServerConfig 按新增/编辑调用 service，失败返回 false", async () => {
     const payload = {
       name: "manual",
@@ -228,5 +267,30 @@ describe("MCP 市场 store 结果反馈", () => {
       ),
     ).toBe(false);
     expect(useMCPStore.getState().error).toBe("保存失败");
+  });
+});
+
+describe("技能市场自定义源失败反馈", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useSkillStore.setState({
+      error: null,
+      availableSources: [],
+      marketSource: "",
+    });
+  });
+
+  it("addCustomSource/removeCustomSource 失败时抛错并写入 error", async () => {
+    skillServiceMock.addSource.mockRejectedValue(new Error("仅支持 https://"));
+    await expect(
+      useSkillStore.getState().addCustomSource("bad", "http://x"),
+    ).rejects.toThrow("仅支持 https://");
+    expect(useSkillStore.getState().error).toBe("仅支持 https://");
+
+    skillServiceMock.removeSource.mockRejectedValue(new Error("remove fail"));
+    await expect(
+      useSkillStore.getState().removeCustomSource("bad"),
+    ).rejects.toThrow("remove fail");
+    expect(useSkillStore.getState().error).toBe("remove fail");
   });
 });

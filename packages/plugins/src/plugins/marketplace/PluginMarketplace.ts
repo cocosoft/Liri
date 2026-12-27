@@ -331,6 +331,8 @@ export class PluginMarketplace {
    * 从远程同步市场数据（带本地缓存）
    */
   async syncFromRemote(force: boolean = false): Promise<boolean> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10_000);
     try {
       if (!force) {
         const meta = this.readCacheMeta();
@@ -345,7 +347,10 @@ export class PluginMarketplace {
         headers['If-None-Match'] = meta.etag;
       }
 
-      const response = await fetch(this.catalogUrl, { headers });
+      const response = await fetch(this.catalogUrl, {
+        headers,
+        signal: controller.signal,
+      });
       if (response.status === 304) {
         this.writeCacheMeta({
           cachedAt: Date.now(),
@@ -413,7 +418,19 @@ export class PluginMarketplace {
     } catch {
       // @ignore-catch — 市场操作失败返回 false（外部网络依赖，失败按不可用处理）
       return false;
+    } finally {
+      clearTimeout(timeoutId);
     }
+  }
+
+  /**
+   * 同步远程目录后搜索（远端失败时使用本地缓存/空结果，不抛错）
+   */
+  async searchSynced(
+    options: MarketplaceSearchOptions
+  ): Promise<MarketplaceSearchResult> {
+    await this.syncFromRemote();
+    return this.search(options);
   }
 
   /**

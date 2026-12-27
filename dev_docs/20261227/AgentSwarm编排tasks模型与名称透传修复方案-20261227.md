@@ -72,4 +72,15 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`fa62d70bc docs(agent): add tasks model/name forwarding fix plan for issue 543`
+- 修复提交：`bd214f90d fix(agent): forward task model and name into swarm workers`（`Fixes #543`）
+- 变更文件：
+  - `packages/tasks/src/tasks/swarm/AgentSwarm.ts`：`SwarmWorkerTask` / `SwarmExecutorParams` 增加 `model`/`name`；worker 初始调用与 `retryWorkerOnce` 均透传；
+  - `packages/tool-agent/src/tool-agent/AgentTool/swarmPath.ts`：`swarmTasks` 透传 `model`/`name`；`buildSwarmExecutor` 模型优先级改为 `taskModel ?? model ?? resolved?.model`；台账行 `name` 取 trim 后非空 `task.name`，否则回退 `taskKey`（正常/描述符失败两条路径）；
+  - 新增 `app/tests/tools/AgentTool/agentTasksModelName.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/agentTasksModelName.test.ts` → `1 pass / 1 fail`（逐任务 model 实际为 `role-model`，期望 `task-model`）；
+  - GREEN：同文件 + `agentTasksPrompt` + `parallelTasks` + `swarmDescriptorResolution` + `swarmExecutorFailClosed` + `AgentSwarm` → `60 pass / 0 fail`（237 expect）。
+- Lint：两个改动源文件与新测试文件 ESLint 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

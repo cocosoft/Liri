@@ -175,6 +175,8 @@ export class AgentRoleStore {
   private dbPath?: string;
   /** 进行中的初始化（O11：并发调用共享，避免重复打开连接） */
   private initPromise: Promise<void> | null = null;
+  /** 初始化代际：close 递增，用于作废在途初始化（issue #1214） */
+  private generation = 0;
 
   /**
    * @param dbPath 显式库路径（测试/工具注入）；缺省由 `init()` 惰性解析 ——
@@ -197,24 +199,27 @@ export class AgentRoleStore {
       return;
     }
     if (!this.initPromise) {
-      this.initPromise = this.doInit().catch((err: unknown) => {
-        // 初始化失败：释放可能已打开的连接并清空缓存 Promise，允许后续重试
-        this.initPromise = null;
-        try {
-          this.db?.close();
-        } catch {
-          // @ignore-catch — 失败清理路径，关闭异常不覆盖原始初始化错误
+      const generation = this.generation;
+      this.initPromise = this.doInit(generation).catch((err: unknown) => {
+        // 仅当代际未变时清理陈旧缓存；close 后重试的新 init 不受旧失败影响
+        if (this.generation === generation) {
+          this.initPromise = null;
+          try {
+            this.db?.close();
+          } catch {
+            // @ignore-catch — 失败清理路径，关闭异常不覆盖原始初始化错误
+          }
+          this.db = null;
         }
-        this.db = null;
         throw err;
       });
     }
     await this.initPromise;
   }
 
-  private async doInit(): Promise<void> {
+  private async doInit(generation: number): Promise<void> {
     const dbPath = this.dbPath ?? resolveDbPath();
-    this.db = await new Promise<Database>((resolve, reject) => {
+    const opened = await new Promise<Database>((resolve, reject) => {
       const db = new Database(dbPath, (err: Error | null) => {
         if (err) {
           reject(err);
@@ -223,6 +228,16 @@ export class AgentRoleStore {
         }
       });
     });
+    if (generation !== this.generation) {
+      // close 已发生：不得泄漏新打开的连接，也不得静默成功
+      try {
+        opened.close();
+      } catch {
+        // @ignore-catch — 已关闭/打开失败连接的清理异常不覆盖语义错误
+      }
+      throw new Error('AgentRoleStore closed during initialization');
+    }
+    this.db = opened;
 
     await this.createTables();
     await this.ensureColumns();
@@ -725,6 +740,7 @@ export class AgentRoleStore {
 
   /** 关闭数据库连接（同时重置 initPromise，允许 close 后重新 init，issue #675） */
   close(): void {
+    this.generation += 1;
     if (this.db) {
       this.db.close();
       this.db = null;

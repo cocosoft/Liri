@@ -87,6 +87,20 @@ describe("ProjectWorktreesPanel", () => {
           committedAt: "2026-12-27T00:00:00.000Z",
         },
       ],
+      cleanupHistory: [
+        {
+          worktreePath: "/wt",
+          status: "retained",
+          reason: "retained_by_config",
+          recordedAt: 1700000000000,
+        },
+        {
+          worktreePath: "/other",
+          status: "removed",
+          snapshot: "cafebabe12345678",
+          recordedAt: 1699999999000,
+        },
+      ],
       worktrees: [
         {
           path: "/repo",
@@ -120,6 +134,12 @@ describe("ProjectWorktreesPanel", () => {
     expect(
       screen.getByText("snapshot: worktree wt before cleanup"),
     ).toBeTruthy();
+    expect(screen.getByText("projects.worktreeCleanupHistoryTitle")).toBeTruthy();
+    expect(screen.getByText("projects.worktreeCleanupRetained")).toBeTruthy();
+    expect(screen.getByText("projects.worktreeCleanupRemoved")).toBeTruthy();
+    expect(screen.getByText("retained_by_config")).toBeTruthy();
+    expect(screen.getByText("cafebabe")).toBeTruthy();
+    expect(screen.getByText("other")).toBeTruthy();
     expect(screen.getByText("test")).toBeTruthy();
     expect(
       screen.getAllByText("projects.worktreeEnvLastRunRow").length,

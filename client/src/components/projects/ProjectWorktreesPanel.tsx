@@ -465,6 +465,71 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
           </ul>
         </div>
       )}
+      {data.cleanupHistory && data.cleanupHistory.length > 0 && (
+        <div className="rounded border border-gray-200 p-2 text-[11px] text-gray-500 dark:border-gray-700 dark:text-gray-400">
+          <div className="font-medium">
+            {t("projects.worktreeCleanupHistoryTitle")}
+          </div>
+          <ul className="mt-1 divide-y divide-gray-100 dark:divide-gray-800">
+            {data.cleanupHistory.map((record) => {
+              const statusLabel =
+                record.status === "removed"
+                  ? t("projects.worktreeCleanupRemoved")
+                  : record.status === "retained"
+                    ? t("projects.worktreeCleanupRetained")
+                    : t("projects.worktreeCleanupFailed");
+              const statusClass =
+                record.status === "removed"
+                  ? "bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-300"
+                  : record.status === "retained"
+                    ? "bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                    : "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300";
+              return (
+                <li
+                  key={`${record.worktreePath}:${record.recordedAt}`}
+                  className="py-1"
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] ${statusClass}`}
+                    >
+                      {statusLabel}
+                    </span>
+                    <span
+                      className="min-w-0 flex-1 truncate font-mono"
+                      title={record.worktreePath}
+                    >
+                      {baseName(record.worktreePath)}
+                    </span>
+                    {record.snapshot && (
+                      <span
+                        className="shrink-0 font-mono text-[10px] text-gray-400 dark:text-gray-500"
+                        title={record.snapshot}
+                      >
+                        {record.snapshot.slice(0, 8)}
+                      </span>
+                    )}
+                    <span
+                      className="shrink-0 font-mono text-[10px] text-gray-400 dark:text-gray-500"
+                      title={new Date(record.recordedAt).toISOString()}
+                    >
+                      {new Date(record.recordedAt).toISOString().slice(0, 10)}
+                    </span>
+                  </div>
+                  {record.reason && (
+                    <div
+                      className="truncate font-mono text-[10px] text-gray-400 dark:text-gray-500"
+                      title={record.reason}
+                    >
+                      {record.reason}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       {pendingRemove && (
         <ConfirmDialog
           open

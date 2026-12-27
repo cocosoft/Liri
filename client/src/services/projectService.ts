@@ -222,6 +222,14 @@ export interface ProjectWorktreeSnapshot {
   committedAt: string;
 }
 
+export interface ProjectWorktreeCleanupRecord {
+  worktreePath: string;
+  status: "removed" | "retained" | "failed";
+  reason?: string;
+  snapshot?: string;
+  recordedAt: number;
+}
+
 export interface ProjectWorktreesResult {
   projectId: string;
   repoPath: string;
@@ -229,6 +237,7 @@ export interface ProjectWorktreesResult {
   worktrees: ProjectWorktreeEntry[];
   environment?: ProjectWorktreeEnvironment;
   snapshots?: ProjectWorktreeSnapshot[];
+  cleanupHistory?: ProjectWorktreeCleanupRecord[];
 }
 
 /** Phase 4.5：项目工作树状态（Local 主工作树 + linked worktree） */

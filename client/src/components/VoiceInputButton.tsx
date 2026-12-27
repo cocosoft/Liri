@@ -315,6 +315,56 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
     };
 
     /**
+     * 录音结束后用已采集音频 Blob 走文件级 STT（流式失败/浏览器降级兜底）
+     * 与 recorder.onstop 共用，避免流式失败时丢弃已录音频。
+     */
+    const transcribeRecordedBlob = async (): Promise<void> => {
+      if (!onTranscribed) {
+        useVoiceStore.setState({ subtitleStatus: "idle" });
+        return;
+      }
+      const audioBlob = new Blob(audioChunksRef.current, {
+        type: getRecordedBlobType(),
+      });
+      audioChunksRef.current = [];
+      if (audioBlob.size === 0) {
+        useVoiceStore.setState({ subtitleStatus: "idle" });
+        return;
+      }
+      useVoiceStore.setState({ isProcessing: true });
+      try {
+        // 从设置中读取用户选择的 STT 引擎
+        const sttProviderId =
+          useVoiceStore.getState().settings?.config?.sttProviderId;
+        const result = await voiceService.transcribe(audioBlob, {
+          providerId: sttProviderId || undefined,
+        });
+        if (result.text && result.text.trim()) {
+          onTranscribed(result.text);
+          // 自动提交模式：转录完成后触发提交
+          if (autoSubmit && onShouldSubmit) {
+            onShouldSubmit(result.text);
+          }
+          useVoiceStore.setState({
+            subtitleStatus: "done",
+            finalText: result.text,
+            interimText: "",
+          });
+        } else {
+          useVoiceStore.setState({ subtitleStatus: "idle" });
+        }
+      } catch (err) {
+        logger.error("语音转录失败", err);
+        useVoiceStore.setState({
+          error: err instanceof Error ? err.message : t("voice.sttFailed"),
+          subtitleStatus: "idle",
+        });
+      } finally {
+        useVoiceStore.setState({ isProcessing: false });
+      }
+    };
+
+    /**
      * 3.4/P1-1：启动流式 STT（字幕与最终转录统一走后端）
      * 流式不可用时降级到浏览器 SpeechRecognition（保留降级开关）。
      */
@@ -403,7 +453,14 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
 
         sttStream.onError((err) => {
           if (generation !== streamGenerationRef.current) return;
-          logger.warn("流式 STT 错误，降级到浏览器识别", err);
+          const recorderActive =
+            mediaRecorderRef.current?.state === "recording";
+          logger.warn(
+            recorderActive
+              ? "流式 STT 错误，降级到浏览器识别"
+              : "流式 STT 错误，回退已录音频文件转写",
+            err,
+          );
           stopRequestedRef.current = true;
           sttStream.close();
           if (sttStreamRef.current === sttStream) {
@@ -413,7 +470,22 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
           pcmCollectorRef.current?.stop();
           pcmCollectorRef.current = null;
           useVoiceStore.setState({ isProcessing: false });
-          startSubtitleRecognition();
+          if (recorderActive) {
+            startSubtitleRecognition();
+            return;
+          }
+          if (
+            !streamingFinalizedRef.current &&
+            audioChunksRef.current.length > 0
+          ) {
+            void transcribeRecordedBlob();
+            return;
+          }
+          useVoiceStore.setState({
+            error: err.message,
+            subtitleStatus: "idle",
+            isRecording: false,
+          });
         });
 
         streamingActiveRef.current = true;
@@ -581,45 +653,7 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
             return;
           }
 
-          // 收集完整音频 Blob（格式与录音一致，供后端嗅探）
-          const audioBlob = new Blob(audioChunksRef.current, {
-            type: getRecordedBlobType(),
-          });
-          audioChunksRef.current = [];
-
-          // 有音频数据且有关联回调 → 调用后端 STT
-          if (audioBlob.size > 0 && onTranscribed) {
-            useVoiceStore.setState({ isProcessing: true });
-            try {
-              // 从设置中读取用户选择的 STT 引擎
-              const sttProviderId =
-                useVoiceStore.getState().settings?.config?.sttProviderId;
-              const result = await voiceService.transcribe(audioBlob, {
-                providerId: sttProviderId || undefined,
-              });
-              if (result.text && result.text.trim()) {
-                onTranscribed(result.text);
-                // 自动提交模式：转录完成后触发提交
-                if (autoSubmit && onShouldSubmit) {
-                  onShouldSubmit(result.text);
-                }
-                // 后端 STT 成功，标记字幕完成
-                useVoiceStore.setState({ subtitleStatus: "done" });
-              }
-            } catch (err) {
-              logger.error("语音转录失败", err);
-              useVoiceStore.setState({
-                error:
-                  err instanceof Error ? err.message : t("voice.sttFailed"),
-                subtitleStatus: "idle",
-              });
-            } finally {
-              useVoiceStore.setState({ isProcessing: false });
-            }
-          } else {
-            // 无音频数据或无回调，字幕直接结束
-            useVoiceStore.setState({ subtitleStatus: "idle" });
-          }
+          await transcribeRecordedBlob();
         };
 
         recorder.start();

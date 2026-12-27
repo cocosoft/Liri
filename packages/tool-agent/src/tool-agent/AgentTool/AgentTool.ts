@@ -2240,7 +2240,12 @@ export class AgentTool implements Tool {
     if (agent) {
       return {
         status: agent.status,
-        duration: Date.now() - agent.startTime,
+        // issue #1057：终态内存条目按 endTime 计算固定时长（与磁盘 endedAt 同口径），
+        // 活跃态才随当前时间增长。
+        duration:
+          agent.endTime !== undefined
+            ? Math.max(0, agent.endTime - agent.startTime)
+            : Date.now() - agent.startTime,
         source: 'memory',
       };
     }

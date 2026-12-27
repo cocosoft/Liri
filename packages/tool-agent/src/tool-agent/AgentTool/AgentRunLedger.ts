@@ -45,6 +45,8 @@ export interface AgentRunEntry {
   name: string;
   type: AgentType;
   startTime: number;
+  /** issue #1057：终态落定时间（settle 时写入；活跃态缺省） */
+  endTime?: number;
   status: AgentRunStatus;
   /** 归属父会话（O10a：控制面按会话校验归属用） */
   sessionId?: string;
@@ -89,6 +91,8 @@ export interface AgentRunView {
   name: string;
   type: AgentType;
   startTime: number;
+  /** issue #1057：终态落定时间（仅终态存在；活跃态缺省） */
+  endTime?: number;
   status: AgentRunStatus;
   /**
    * 注册表 `agentId`（仅当来源为「运行时注册表」且已解析时出现；缺省 ⇒ 不写该键）。
@@ -444,6 +448,7 @@ export class AgentRunLedger implements AgentRunLedgerPort {
     }
 
     agent.status = status;
+    agent.endTime = Date.now();
     this.active.delete(agentId);
     this.recent.set(agentId, agent);
     // R1 修复（2026-09-25）：终态**首次落定**即把"待认领的副作用事实"记入**不随归因表淘汰**的
@@ -571,6 +576,7 @@ export class AgentRunLedger implements AgentRunLedgerPort {
       name: agent.name,
       type: agent.type,
       startTime: agent.startTime,
+      ...(agent.endTime !== undefined ? { endTime: agent.endTime } : {}),
       status: agent.status,
       // 缺省不写该键（避免把"来源不是注册表/role-store"误读成空 agentId）
       ...(agent.registryAgentId

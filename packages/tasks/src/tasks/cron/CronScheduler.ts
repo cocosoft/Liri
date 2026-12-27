@@ -232,10 +232,13 @@ export class CronScheduler implements SchedulerLifecycle {
 
     // 启动中断恢复
     await this.recoverInterruptedJobs();
+    if (!this.running) return;
 
     // 追赶遗漏的作业
     await this.catchUpMissedJobs();
+    if (!this.running) return;
     await this.refreshTotalJobs();
+    if (!this.running) return;
 
     if (this.deliveryQueue) {
       try {
@@ -259,6 +262,7 @@ export class CronScheduler implements SchedulerLifecycle {
               : String(recoverErr),
         });
       }
+      if (!this.running) return;
       this.retryTimer = new SafeInterval({
         name: 'tasks:cron:deliveryRetry',
         unref: true,
@@ -277,6 +281,7 @@ export class CronScheduler implements SchedulerLifecycle {
     // NEW-BUG-7 fix: 给 catchUp 启动的作业一点时间到达 inFlightJobs.add，
     // 避免 timer 的第一个 tick 在 catchUp 作业 entry 之前就触发同一 job。
     await new Promise((r) => setTimeout(r, 100));
+    if (!this.running) return;
 
     // 使用动态定时器替代固定轮询
     this.timer.start(async () => {

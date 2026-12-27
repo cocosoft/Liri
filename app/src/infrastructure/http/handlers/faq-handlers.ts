@@ -25,6 +25,19 @@ function extractBaseName(url: string): string | null {
   return match ? decodeURIComponent(match[1]!) : null;
 }
 
+/** 安全解析 JSON 对象请求体；非法 JSON/非对象返回 null */
+function parseJsonObject(body: string) {
+  try {
+    const parsed = JSON.parse(body);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 /** 从 URL 路径中提取 FAQ ID */
 function extractFaqId(url: string): string | null {
   const match = url.match(/\/v1\/knowledge\/[^/]+\/faq\/([^/?]+)/);
@@ -98,7 +111,11 @@ export async function handleCreateFAQ(
     }
 
     const body = await readRequestBody(req);
-    const params = JSON.parse(body);
+    const params = parseJsonObject(body);
+    if (!params) {
+      sendError(res, '请求体必须为 JSON 对象', 400);
+      return;
+    }
 
     if (!params.question || !params.answer) {
       sendError(res, 'question and answer are required', 400);
@@ -140,7 +157,11 @@ export async function handleUpdateFAQ(
     }
 
     const body = await readRequestBody(req);
-    const params = JSON.parse(body);
+    const params = parseJsonObject(body);
+    if (!params) {
+      sendError(res, '请求体必须为 JSON 对象', 400);
+      return;
+    }
 
     const service = await getCoreAPI().getKnowledgeOpsPort();
     const entry = await service.updateFaqEntry(id, params);
@@ -186,7 +207,12 @@ export async function handleBatchDeleteFAQ(
 ): Promise<void> {
   try {
     const body = await readRequestBody(req);
-    const { ids } = JSON.parse(body);
+    const params = parseJsonObject(body);
+    if (!params) {
+      sendError(res, '请求体必须为 JSON 对象', 400);
+      return;
+    }
+    const { ids } = params;
 
     if (!Array.isArray(ids) || ids.length === 0) {
       sendError(res, 'ids array is required', 400);
@@ -219,7 +245,12 @@ export async function handleImportFAQ(
     }
 
     const body = await readRequestBody(req);
-    const { items } = JSON.parse(body);
+    const params = parseJsonObject(body);
+    if (!params) {
+      sendError(res, '请求体必须为 JSON 对象', 400);
+      return;
+    }
+    const { items } = params;
 
     if (!Array.isArray(items) || items.length === 0) {
       sendError(res, 'items array is required', 400);

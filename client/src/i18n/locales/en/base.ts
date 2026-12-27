@@ -702,6 +702,8 @@ const enBase = {
     quoteToParentSuccess: "Quoted into main conversation composer",
     quoteToParentFailed: "Failed to quote to main conversation",
     quoteToParentEmpty: "This reply has no text to quote",
+    sidechatCommandNoSession: "No active conversation to fork a side chat from",
+    sidechatCommandNested: "A side chat cannot create another side chat",
     filterPinned: "Pinned",
     /** 2026-12-07 (P2-1): additional filter chips */
     filterRunning: "Running",

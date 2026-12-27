@@ -948,6 +948,7 @@ const enWorkspace = {
     clear: "Clear chat messages",
     help: "Show available commands",
     search: "Global search (sessions / files / knowledge / messages)",
+    side: "Create a side conversation (/side)",
   },
   translate: {
     title: "Translate",

@@ -662,6 +662,8 @@ const zhBase = {
     quoteToParentSuccess: "已引用到主对话输入框",
     quoteToParentFailed: "引用到主对话失败",
     quoteToParentEmpty: "当前回复没有可引用正文",
+    sidechatCommandNoSession: "当前没有可创建侧会话的会话",
+    sidechatCommandNested: "侧会话不能再次创建侧会话",
     filterPinned: "已固定",
     /** 2026-12-07（P2-1）：新增筛选 chip */
     filterRunning: "运行中",

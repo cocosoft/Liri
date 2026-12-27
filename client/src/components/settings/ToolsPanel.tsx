@@ -214,33 +214,40 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
    * 切换**工具面档位**（C2）。保存后重拉报表 —— 后端报表按当前档位判定
    *（`not-in-minimal-surface` 等原因随之出现），不重拉会让"可见/隐藏"与真实下发面分叉。
    */
-  const commitSurface = useCallback(async (next: ToolSurfaceProfile) => {
-    setSaving(true);
-    setSaveError(false);
-    setRefreshError(false);
-    setSaved(false);
-    try {
-      await toolService.setToolSurface(next);
-      setSurface(next);
+  const commitSurface = useCallback(
+    async (next: ToolSurfaceProfile) => {
+      // #842：点击当前已选中的档位不发起无意义写入/刷新
+      if (next === surface) return;
+      setSaving(true);
+      setSaveError(false);
+      setRefreshError(false);
+      setSaved(false);
       try {
-        const fresh = await toolService.visibility();
-        if (fresh.length === 0) throw new Error("empty visibility report");
-        setEntries(fresh);
-        setSaved(true);
+        await toolService.setToolSurface(next);
+        setSurface(next);
+        try {
+          const fresh = await toolService.visibility();
+          if (fresh.length === 0) throw new Error("empty visibility report");
+          setEntries(fresh);
+          setSaved(true);
+        } catch {
+          // #544：档位已保存但报表刷新失败 ⇒ 如实提示刷新失败
+          setRefreshError(true);
+        }
       } catch {
-        // #544：档位已保存但报表刷新失败 ⇒ 如实提示刷新失败
-        setRefreshError(true);
+        setSaveError(true);
+      } finally {
+        setSaving(false);
       }
-    } catch {
-      setSaveError(true);
-    } finally {
-      setSaving(false);
-    }
-  }, []);
+    },
+    [surface],
+  );
 
   /** 三态切换入口：高风险工具"新开为可见"先要一次确认 */
   const requestChange = useCallback(
     (entry: SharedToolVisibilityEntry, value: ToolVisibilityOverrideValue) => {
+      // #842：点击当前已选中的状态不重复写入/确认
+      if (overrideValueOf(overrides, entry.name) === value) return;
       // #695：恒保留工具不可被 off（与后端 normalize 同口径）
       if (value === "off" && entry.reasons.includes("mandatory")) return;
       if (requiresRiskConfirm(entry, value)) {
@@ -250,7 +257,7 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
       setPendingConfirm(null);
       void commit(entry.name, value);
     },
-    [commit],
+    [commit, overrides],
   );
 
   const visibleEntries = useMemo(

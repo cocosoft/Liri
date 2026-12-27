@@ -104,6 +104,17 @@ class TTSCache {
     return `v2|${providerName || ''}:${textHash}:${voice}:${lang}:${speed}:${fmt}`;
   }
 
+  /** 返回结果副本，避免调用方原地修改音频 Buffer/结果对象污染缓存 */
+  private cloneResult(result: TTSSpeakResult): TTSSpeakResult {
+    return {
+      ...result,
+      ...(result.audioData
+        ? { audioData: Buffer.from(result.audioData) }
+        : {}),
+      ...(result.voice ? { voice: { ...result.voice } } : {}),
+    };
+  }
+
   /**
    * 获取缓存
    */
@@ -130,7 +141,7 @@ class TTSCache {
       key: key.slice(0, 16),
       hits: entry.hits,
     });
-    return entry.result;
+    return this.cloneResult(entry.result);
   }
 
   /**
@@ -152,7 +163,7 @@ class TTSCache {
     }
 
     this.store.set(key, {
-      result,
+      result: this.cloneResult(result),
       cachedAt: Date.now(),
       hits: 0,
     });

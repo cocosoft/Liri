@@ -2,7 +2,7 @@
 
 - Issue: [#817](https://github.com/cocosoft/Liri/issues/817) `[bug][tools] 可见性报表严格预算未使用 runtimeLoaded 实况，未加载工具占名额导致可见性错判`
 - 日期：2026-12-27
-- 状态：**实施中**
+- 状态：**已完成**（#817 已关闭）
 - 关联文件：
   - `app/src/tools/toolVisibilityReport.ts`
   - `app/tests/tools/toolVisibilityReport.test.ts`
@@ -61,4 +61,10 @@
 
 ## 7. 实施结果
 
-（完成后回填）
+- 修复提交：`4c9053da9 fix(tools): compute strict disclosure budget from runtimeLoaded tools (fixes #817)`
+- 变更文件：
+  - `app/src/tools/toolVisibilityReport.ts`：抽出 `computeKept()`；提供 `runtimeLoaded` 时用实际已加载工具集合计算 kept/严格预算，未加载条目回退静态 kept 口径；
+  - `app/tests/tools/toolVisibilityReport.test.ts`：新增 `runtimeLoaded` 排除 `mcp_tool` 后 `coding` / `agent` 全量交叉断言（`config` / `code_run` 不再被错标 hidden）。
+- 测试（TDD 先 RED 后 GREEN）：相关 5 个后端测试文件 → **76 pass / 0 fail**（2075 expect）；RED 阶段 `config` 被错标 hidden。
+- Lint：改动文件 ESLint 通过（0 error / 0 warning）；类型检查 `app` 本组文件无错误。
+- 关闭 issue：#817。

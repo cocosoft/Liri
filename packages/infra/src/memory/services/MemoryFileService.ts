@@ -266,7 +266,17 @@ export async function listMemoryFiles(memoryDir: string): Promise<
         );
         if (frontmatterMatch) {
           // GitHub #1093：用 YAML 解析器按真实引号/标量读取，避免单引号/连字符被正则截断
-          const parsed = matter(content).data as Record<string, unknown>;
+          // GitHub #1111：单文件非法 YAML 只跳过该文件，不中断其余文件遍历
+          let parsed: Record<string, unknown>;
+          try {
+            parsed = matter(content).data as Record<string, unknown>;
+          } catch (parseErr) {
+            logger.debug('跳过 frontmatter 非法的记忆文件', {
+              filename: dirent.name,
+              error: parseErr instanceof Error ? parseErr.message : String(parseErr),
+            });
+            continue;
+          }
           const asText = (value: unknown): string =>
             typeof value === 'string'
               ? value.trim()

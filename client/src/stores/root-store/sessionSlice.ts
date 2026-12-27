@@ -1248,6 +1248,9 @@ export const createSessionSlice: StateCreator<
     // G1：记录进行中的切换目标（deleteChatSession 据此精确过期）
     _activeSwitchTarget = id;
     const prevId = get().currentSessionId;
+    // Issue #1714：记录切换开始时目标是否在当前已加载分页中，用于区分“期间被删除”
+    // 与“目标本就不在已加载分页（持久化标签/深链/未加载页）”。
+    const existedInListAtStart = get().chatSessions.some((s) => s.id === id);
     // 时序日志（非 DEV 也输出，便于运行时观察并发顺序；seq 区分并发实例）
     logger.info("switchChatSession:①开始", {
       seq,
@@ -1473,13 +1476,32 @@ export const createSessionSlice: StateCreator<
       // session:deleted/cleared 触发）且目标已删，set currentSessionId 会残留幽灵。
       // 列表状态已由 loadChatSessions 纠正，直接丢弃即可。
       if (!get().chatSessions.some((s) => s.id === id)) {
-        logger.info("switchChatSession:目标会话已不在列表，丢弃切换", {
-          sessionId: id,
-          seq,
-        });
-        // E1 修复：同上，丢弃前恢复消息区一致性
-        await restoreMessagesToCurrentSession(get);
-        return;
+        if (!existedInListAtStart) {
+          // Issue #1714：目标不在当前已加载分页（持久化标签/深链/未加载页），
+          // 后端 switch 已成功且返回会话 ⇒ upsert 收录后继续切换。
+          if (session) {
+            get().upsertChatSession(session);
+            logger.info("switchChatSession:目标不在已加载分页，已 upsert 后继续切换", {
+              sessionId: id,
+              seq,
+            });
+          } else {
+            logger.info("switchChatSession:目标会话无法从后端取得，丢弃切换", {
+              sessionId: id,
+              seq,
+            });
+            await restoreMessagesToCurrentSession(get);
+            return;
+          }
+        } else {
+          logger.info("switchChatSession:目标会话已不在列表，丢弃切换", {
+            sessionId: id,
+            seq,
+          });
+          // E1 修复：同上，丢弃前恢复消息区一致性
+          await restoreMessagesToCurrentSession(get);
+          return;
+        }
       }
       const t5 = performance.now();
       // F1（SESS-21）：分页游标 + currentSessionId + 消息区连续提交 —— 先写好游标与

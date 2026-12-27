@@ -63,6 +63,86 @@ export function validateCreateBase(
   };
 }
 
+export function validateSaveFromChat(
+  body: JsonObject | null
+): ValidationResult<{
+  title: string;
+  content: string;
+  base?: string;
+  sessionId?: string;
+  source?: string;
+}> {
+  if (!body) return { ok: false, error: '请求体必须为 JSON 对象' };
+  const { title, content, base, sessionId, source } = body;
+  if (
+    typeof title !== 'string' ||
+    title.trim().length === 0 ||
+    typeof content !== 'string' ||
+    content.length === 0
+  ) {
+    return { ok: false, error: 'title and content are required' };
+  }
+  if (base !== undefined && typeof base !== 'string') {
+    return { ok: false, error: 'base must be a string' };
+  }
+  if (sessionId !== undefined && typeof sessionId !== 'string') {
+    return { ok: false, error: 'sessionId must be a string' };
+  }
+  if (source !== undefined && typeof source !== 'string') {
+    return { ok: false, error: 'source must be a string' };
+  }
+  return { ok: true, value: { title, content, base, sessionId, source } };
+}
+
+export function validateUpdateKnowledgeDoc(
+  body: JsonObject | null
+): ValidationResult<{
+  docPath: string;
+  content?: string;
+  title?: string;
+  tags?: string[];
+  category?: string;
+  base?: string;
+}> {
+  if (!body) return { ok: false, error: '请求体必须为 JSON 对象' };
+  const { docPath, content, title, tags, category, base } = body;
+  if (typeof docPath !== 'string' || docPath.trim().length === 0) {
+    return { ok: false, error: 'docPath and content are required' };
+  }
+  if (content !== undefined && typeof content !== 'string') {
+    return { ok: false, error: 'content must be a string' };
+  }
+  if (base !== undefined && typeof base !== 'string') {
+    return { ok: false, error: 'base must be a string' };
+  }
+  if (!content && !base) {
+    return { ok: false, error: 'docPath and content are required' };
+  }
+  if (title !== undefined && typeof title !== 'string') {
+    return { ok: false, error: 'title must be a string' };
+  }
+  if (category !== undefined && typeof category !== 'string') {
+    return { ok: false, error: 'category must be a string' };
+  }
+  if (
+    tags !== undefined &&
+    (!Array.isArray(tags) || tags.some((t) => typeof t !== 'string'))
+  ) {
+    return { ok: false, error: 'tags must be an array of strings' };
+  }
+  return {
+    ok: true,
+    value: {
+      docPath,
+      content,
+      title,
+      tags: tags as string[] | undefined,
+      category,
+      base,
+    },
+  };
+}
+
 export function validateImportFromFile(
   body: JsonObject | null
 ): ValidationResult<{

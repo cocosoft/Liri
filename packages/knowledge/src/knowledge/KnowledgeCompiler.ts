@@ -1274,57 +1274,61 @@ summary: 概念简介
     for (const [rawFilePath] of Object.entries(compileState.docs)) {
       // raw 文件已不存在 → 清理编译产物
       if (currentRawFiles.has(rawFilePath)) continue;
-      if (!existsSync(rawFilePath)) {
-        // 删除 .meta.json
-        const metaFile = `${rawFilePath}.meta.json`;
-        try {
-          if (existsSync(metaFile)) {
-            const metaContent = await readFile(metaFile, 'utf-8');
-            const meta = JSON.parse(metaContent);
-            const pages: string[] = meta.pages || [];
-            // 删除所有编译页面
-            for (const pagePath of pages) {
-              if (existsSync(pagePath)) {
-                await unlink(pagePath);
-              }
+      if (existsSync(rawFilePath)) continue;
+      const metaFile = `${rawFilePath}.meta.json`;
+      try {
+        if (existsSync(metaFile)) {
+          const metaContent = await readFile(metaFile, 'utf-8');
+          const meta = JSON.parse(metaContent);
+          const pages: string[] = meta.pages || [];
+          for (const pagePath of pages) {
+            if (existsSync(pagePath)) {
+              await unlink(pagePath);
             }
-            await unlink(metaFile);
-            cleaned += pages.length + 1; // pages + meta file
-            logger.info('已清理删除文件的编译产物', {
-              rawFile: rawFilePath,
-              pagesRemoved: pages.length,
-            });
           }
-          const sidecar = `${rawFilePath}.locators.json`;
-          if (existsSync(sidecar)) {
-            await unlink(sidecar);
-            cleaned += 1;
-          }
-          try {
-            const { deleteSourceChunksForRaw } =
-              await import('./source/SourceChunkStore');
-            const removedChunks = await deleteSourceChunksForRaw(rawFilePath);
-            if (removedChunks > 0) {
-              logger.info('已清理删除文件的原文块', {
-                rawFile: rawFilePath,
-                chunksRemoved: removedChunks,
-              });
-            }
-            if (this.lineage) {
-              await this.lineage.purgeByDoc(rawFilePath);
-            }
-          } catch (artifactErr) {
-            logger.warn('清理删除文件的原文块/血缘失败', {
-              rawFile: rawFilePath,
-              error:
-                artifactErr instanceof Error
-                  ? artifactErr.message
-                  : String(artifactErr),
-            });
-          }
-        } catch (_err) {
-          // 清理失败不阻塞编译
+          await unlink(metaFile);
+          cleaned += pages.length + 1; // pages + meta file
+          logger.info('已清理删除文件的编译产物', {
+            rawFile: rawFilePath,
+            pagesRemoved: pages.length,
+          });
         }
+      } catch (metaErr) {
+        logger.warn('清理损坏的 raw 元数据失败，继续清理关联产物', {
+          rawFile: rawFilePath,
+          error: metaErr instanceof Error ? metaErr.message : String(metaErr),
+        });
+        if (existsSync(metaFile)) {
+          await unlink(metaFile).catch(() => {});
+          cleaned += 1;
+        }
+      }
+      const sidecar = `${rawFilePath}.locators.json`;
+      if (existsSync(sidecar)) {
+        await unlink(sidecar).catch(() => {});
+        cleaned += 1;
+      }
+      try {
+        const { deleteSourceChunksForRaw } =
+          await import('./source/SourceChunkStore');
+        const removedChunks = await deleteSourceChunksForRaw(rawFilePath);
+        if (removedChunks > 0) {
+          logger.info('已清理删除文件的原文块', {
+            rawFile: rawFilePath,
+            chunksRemoved: removedChunks,
+          });
+        }
+        if (this.lineage) {
+          await this.lineage.purgeByDoc(rawFilePath);
+        }
+      } catch (artifactErr) {
+        logger.warn('清理删除文件的原文块/血缘失败', {
+          rawFile: rawFilePath,
+          error:
+            artifactErr instanceof Error
+              ? artifactErr.message
+              : String(artifactErr),
+        });
       }
     }
     return cleaned;

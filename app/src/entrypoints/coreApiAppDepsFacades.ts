@@ -159,3 +159,42 @@ export function createBuddyOpsFacade(): () => BuddyOpsPort {
     };
   };
 }
+/** 2026-12-27（P1-2）：AI-VFS 挂载注册表只读门面（infrastructure handler 不再动态导入 app） */
+export function createVfsMountRegistryFacade(): () => Promise<{
+  has(name: string): boolean;
+}> {
+  return async () => {
+    const { vfsMountRegistry } =
+      await import('@modules/vfs/VfsMountRegistry.js');
+    return { has: (name: string) => vfsMountRegistry.has(name) };
+  };
+}
+
+/** 2026-12-27（P1-2）：资源治理器快照门面（DTO 与既有 HTTP 字段逐字一致） */
+export function createResourceGovernorSnapshotFacade(): () => Promise<{
+  enabled: boolean;
+  limit: number;
+  inflightCount: number;
+  observedPeakInflight: number;
+  observedLimitHits: number;
+}> {
+  return async () => {
+    const { getResourceGovernor } = await import('@modules/resourceGovernor');
+    const governor = getResourceGovernor();
+    return {
+      enabled: governor.enabled,
+      limit: governor.limit,
+      inflightCount: governor.count(),
+      observedPeakInflight: governor.observedPeakInflight,
+      observedLimitHits: governor.observedLimitHits,
+    };
+  };
+}
+
+/** 2026-12-27（P1-2）：模块启停快照门面（/v1/app/info 使用） */
+export function createModuleEnablementSnapshotFacade(): () => Promise<unknown> {
+  return async () => {
+    const { moduleRegistry } = await import('../modules/ModuleRegistry');
+    return moduleRegistry.getModuleEnablementSnapshot();
+  };
+}

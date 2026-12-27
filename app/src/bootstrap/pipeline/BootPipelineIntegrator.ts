@@ -23,6 +23,9 @@ import {
   createCommandsOpsFacade,
   createDreamOpsFacade,
   createKnowledgeDocsFacade,
+  createModuleEnablementSnapshotFacade,
+  createResourceGovernorSnapshotFacade,
+  createVfsMountRegistryFacade,
 } from '../../entrypoints/coreApiAppDepsFacades';
 
 const logger = getLogger('BootPipelineIntegrator');
@@ -94,6 +97,9 @@ export async function registerCoreApiAppDeps(): Promise<void> {
     dreamOps: createDreamOpsFacade(),
     autoReplyOps: createAutoReplyOpsFacade(),
     buddyOps: createBuddyOpsFacade(),
+    vfsMountRegistry: createVfsMountRegistryFacade(),
+    resourceGovernorSnapshot: createResourceGovernorSnapshotFacade(),
+    moduleEnablementSnapshot: createModuleEnablementSnapshotFacade(),
   });
 
   // P26-1 §9.2（D6=B，2026-10-07）：跨会话抢占 = **中止并丢弃**被抢占会话的流。

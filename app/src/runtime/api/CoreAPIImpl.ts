@@ -236,6 +236,20 @@ export interface CoreApiAppDeps {
    * 内部按需动态导入 `@modules/buddy`（桶）/ `dreamLogStore` / `growthPersistence`。
    */
   buddyOps: () => BuddyOpsPort;
+  /**
+   * 2026-12-27（P1-2）：infrastructure 只读运维门面，由入口层组合根注入。
+   * 均为可选（既有测试夹具零改动）：未注入时 CoreAPI 方法 fail-closed 抛错；
+   * 实现保持“每次调用再 import”（见 entrypoints/coreApiAppDepsFacades.ts）。
+   */
+  vfsMountRegistry?: () => Promise<{ has(name: string): boolean }>;
+  resourceGovernorSnapshot?: () => Promise<{
+    enabled: boolean;
+    limit: number;
+    inflightCount: number;
+    observedPeakInflight: number;
+    observedLimitHits: number;
+  }>;
+  moduleEnablementSnapshot?: () => Promise<unknown>;
 }
 
 let _registeredAppDeps: CoreApiAppDeps | undefined;
@@ -626,6 +640,48 @@ export class CoreAPIImpl implements CoreAPI {
 
   async resetPathGuardMetrics(): Promise<void> {
     return this.domainSnapshotOps.resetPathGuardMetrics();
+  }
+
+  /** 2026-12-27（P1-2）：未注入的组合根门面统一 fail-closed */
+  private requireAppFacade<T>(
+    name: string,
+    facade: (() => Promise<T>) | undefined
+  ): Promise<T> {
+    if (!facade) {
+      throw new AppError(
+        `CoreAPIImpl: ${name} 门面未注入（组合根未调用 setCoreApiAppDeps）`,
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH
+      );
+    }
+    return facade();
+  }
+
+  async getVfsMountRegistry(): Promise<{ has(name: string): boolean }> {
+    return this.requireAppFacade(
+      'vfsMountRegistry',
+      this.appDeps.vfsMountRegistry
+    );
+  }
+
+  async getResourceGovernorSnapshot(): Promise<{
+    enabled: boolean;
+    limit: number;
+    inflightCount: number;
+    observedPeakInflight: number;
+    observedLimitHits: number;
+  }> {
+    return this.requireAppFacade(
+      'resourceGovernorSnapshot',
+      this.appDeps.resourceGovernorSnapshot
+    );
+  }
+
+  async getModuleEnablementSnapshot(): Promise<unknown> {
+    return this.requireAppFacade(
+      'moduleEnablementSnapshot',
+      this.appDeps.moduleEnablementSnapshot
+    );
   }
 
   async listWorkspaceEntries(): Promise<

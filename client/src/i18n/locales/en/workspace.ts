@@ -1661,6 +1661,8 @@ const enWorkspace = {
     worktreeMissing: "Missing",
     filesRoot: "Workspace root",
     filesBack: "Up",
+    filesPrevPage: "Prev",
+    filesNextPage: "Next",
     filesJumpLine: "Jump to line",
     filesJump: "Go",
     filesMoreLines: "Showing one page; jump to a line to continue",

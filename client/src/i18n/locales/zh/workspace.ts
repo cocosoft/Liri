@@ -1810,6 +1810,8 @@ const zhWorkspace = {
     worktreeMissing: "目录缺失",
     filesRoot: "工作区根目录",
     filesBack: "上一级",
+    filesPrevPage: "上一页",
+    filesNextPage: "下一页",
     filesJumpLine: "跳转到行",
     filesJump: "跳转",
     filesMoreLines: "仅显示当前页，可跳转到指定行继续查看",

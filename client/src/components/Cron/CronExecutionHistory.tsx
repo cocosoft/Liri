@@ -68,10 +68,20 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
   const taskSignature = tasks
     .map((task) => `${task.id}:${task.lastRun ?? ""}`)
     .join("|");
+  const selectedJobExists =
+    selectedJobId === "all" || tasks.some((task) => task.id === selectedJobId);
+  const effectiveJobId = selectedJobExists ? selectedJobId : "all";
 
   useEffect(() => {
     loadConfig();
   }, [loadConfig]);
+
+  useEffect(() => {
+    if (selectedJobId !== effectiveJobId) {
+      setSelectedJobId("all");
+      setOffset(0);
+    }
+  }, [selectedJobId, effectiveJobId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -88,9 +98,9 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
       ...(status ? { status } : {}),
     };
     const request =
-      selectedJobId === "all"
+      effectiveJobId === "all"
         ? cronService.getRuns(params)
-        : cronService.getJobHistory(selectedJobId, params);
+        : cronService.getJobHistory(effectiveJobId, params);
     request
       .then((page) => {
         if (cancelled) return;
@@ -128,7 +138,7 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
     return () => {
       cancelled = true;
     };
-  }, [taskSignature, selectedJobId, filter, offset, reloadKey]);
+  }, [taskSignature, effectiveJobId, filter, offset, reloadKey]);
 
   const records: ExecutionRecord[] = entries.map((entry) => {
     const task = tasks.find((item) => item.id === entry.jobId);
@@ -179,7 +189,7 @@ function CronExecutionHistory({ tasks }: CronExecutionHistoryProps) {
         <div className="flex items-center gap-2">
           <select
             aria-label={t("cron.filterByTask", "Task")}
-            value={selectedJobId}
+            value={effectiveJobId}
             onChange={(e) => {
               setSelectedJobId(e.target.value);
               setOffset(0);

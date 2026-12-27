@@ -27,7 +27,11 @@ import {
   getMemoryQueryProvider,
   getCurrentSessionContext,
 } from '@openliri/service/services/prompt/MemoryPromptProvider';
-import { getFrozenSnapshotService } from '@openliri/infra/memory';
+import {
+  getFrozenSnapshotService,
+  readMemoryIndexEntries,
+  filterSummariesAlreadyIndexed,
+} from '@openliri/infra/memory';
 import {
   getKnowledgeQueryProvider,
   getCurrentKnowledgeQuery,
@@ -262,9 +266,14 @@ export const BUILTIN_SECTIONS = {
       if (!provider) return null;
 
       const result = await provider.getMemorySummaries(10);
-      if (result.summaries.length === 0) return null;
+      // GitHub #507：已出现在 MEMORY.md 索引的条目不重复注入摘要
+      const filtered = filterSummariesAlreadyIndexed(
+        result.summaries,
+        readMemoryIndexEntries()
+      );
+      if (filtered.length === 0) return null;
 
-      const summaries = result.summaries
+      const summaries = filtered
         .map((s, i) => `${i + 1}. ${s}`)
         .join('\n');
 

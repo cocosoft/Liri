@@ -197,7 +197,17 @@ export class AgentRoleStore {
       return;
     }
     if (!this.initPromise) {
-      this.initPromise = this.doInit();
+      this.initPromise = this.doInit().catch((err: unknown) => {
+        // 初始化失败：释放可能已打开的连接并清空缓存 Promise，允许后续重试
+        this.initPromise = null;
+        try {
+          this.db?.close();
+        } catch {
+          // @ignore-catch — 失败清理路径，关闭异常不覆盖原始初始化错误
+        }
+        this.db = null;
+        throw err;
+      });
     }
     await this.initPromise;
   }
@@ -713,12 +723,13 @@ export class AgentRoleStore {
     return role.enabled;
   }
 
-  /** 关闭数据库连接 */
+  /** 关闭数据库连接（同时重置 initPromise，允许 close 后重新 init，issue #675） */
   close(): void {
     if (this.db) {
       this.db.close();
       this.db = null;
     }
+    this.initPromise = null;
   }
 }
 

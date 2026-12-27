@@ -7,6 +7,7 @@
 import { Logger, LogLevel } from '@openliri/infra/monitoring';
 import { EmailConfigService } from './EmailConfigService';
 import { assertKeyFingerprint, resolvePlainPassword } from './crypto';
+import { buildImapClientConfig } from './imapConfig';
 
 const logger = new Logger({
   module: 'mail:email',
@@ -407,16 +408,11 @@ export class EmailReader {
    */
   private buildImapConfig(account: any): Record<string, any> {
     assertKeyFingerprint(account);
-    return {
-      host: account.imapHost || account.smtpHost?.replace('smtp', 'imap'),
-      port: account.imapPort || 993,
-      // N-8：143 端口走 STARTTLS（secure:false），其余默认 SSL（993）
-      secure: account.imapPort === 143 ? false : true,
-      auth: {
-        user: account.user,
-        // BUG-2：存储的是密文，认证前必须解密为明文
-        pass: resolvePlainPassword(account.pass),
-      },
-    };
+    // N-8/143 STARTTLS 规则统一收敛到 buildImapClientConfig（与 testConnection 共用）
+    return buildImapClientConfig(
+      account,
+      // BUG-2：存储的是密文，认证前必须解密为明文
+      resolvePlainPassword(account.pass)
+    );
   }
 }

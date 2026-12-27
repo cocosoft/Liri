@@ -9,6 +9,8 @@ import { Logger, LogLevel } from '@openliri/infra/monitoring';
 import { EmailSender } from './EmailSender';
 import { EmailReader } from './EmailReader';
 import { EmailConfigService } from './EmailConfigService';
+import { buildImapClientConfig } from './imapConfig';
+import { resolvePlainPassword } from './crypto';
 
 import type {
   EmailSendArgs,
@@ -90,15 +92,19 @@ export class EmailTool {
       );
     }
 
-    const client = new ImapFlow({
-      host: account.imapHost || 'imap.gmail.com',
-      port: (account.imapPort as number) || 993,
-      secure: true,
-      auth: {
-        user: account.user as string,
-        pass: account.pass as string,
-      },
-    });
+    const client = new ImapFlow(
+      buildImapClientConfig(
+        {
+          imapHost:
+            (account.imapHost as string | undefined) || 'imap.gmail.com',
+          smtpHost: account.smtpHost as string | undefined,
+          imapPort: account.imapPort as number | undefined,
+          user: account.user as string | undefined,
+          pass: account.pass as string | undefined,
+        },
+        resolvePlainPassword(account.pass as string | undefined)
+      )
+    );
 
     try {
       await client.connect();

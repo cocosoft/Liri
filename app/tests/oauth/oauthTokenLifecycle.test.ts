@@ -144,6 +144,70 @@ describe('OAuthService.getToken 自动刷新（issue #154）', () => {
 
     expect(await service.getToken('p')).toBeNull();
   });
+
+  it('请求 scope 超出缓存范围返回 null 且不触发刷新（issue #203）', async () => {
+    const service = new OAuthService();
+    let refreshCalls = 0;
+    service.registerProvider(
+      'p-scope',
+      makeProvider({
+        refreshToken: async () => {
+          refreshCalls += 1;
+          throw new Error('should not refresh');
+        },
+      }) as never
+    );
+    const manager = TokenManager.getInstance();
+    await manager.cacheToken('p-scope', {
+      accessToken: 'read-only',
+      refreshToken: 'rt',
+      expiresAt: Date.now() + 60 * 60 * 1000,
+      scopes: ['read'],
+    });
+
+    expect((await service.getToken('p-scope'))?.accessToken).toBe('read-only');
+    expect((await service.getToken('p-scope', ['read']))?.accessToken).toBe(
+      'read-only'
+    );
+    expect(await service.getToken('p-scope', ['read', 'write'])).toBeNull();
+    expect(refreshCalls).toBe(0);
+  });
+
+  it('刷新后的 scopes 不满足请求时返回 null（issue #203）', async () => {
+    const service = new OAuthService();
+    let refreshCalls = 0;
+    service.registerProvider(
+      'p-scope-refresh',
+      makeProvider({
+        refreshToken: async () => {
+          refreshCalls += 1;
+          return {
+            accessToken: 'write-token',
+            refreshToken: 'rt2',
+            expiresAt: Date.now() + 60 * 60 * 1000,
+            tokenType: 'Bearer',
+            scopes: ['write'],
+          };
+        },
+      }) as never
+    );
+    const manager = TokenManager.getInstance();
+    await manager.cacheToken('p-scope-refresh', {
+      accessToken: 'old-read',
+      refreshToken: 'rt',
+      expiresAt: Date.now() - 1000,
+      scopes: ['read'],
+    });
+
+    expect(await service.getToken('p-scope-refresh', ['read'])).toBeNull();
+    expect(refreshCalls).toBe(1);
+    expect(manager.getCachedToken('p-scope-refresh')?.accessToken).toBe(
+      'write-token'
+    );
+    expect((await service.getToken('p-scope-refresh', ['write']))?.accessToken).toBe(
+      'write-token'
+    );
+  });
 });
 
 describe('OAuth 撤销令牌透传（issue #154）', () => {

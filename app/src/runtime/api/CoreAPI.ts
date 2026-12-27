@@ -958,3 +958,10 @@ export interface CoreAPI {
   /** 检测文件类型 */
   detectFileType(filePath: string): Promise<FileInfo>;
 }
+/** 代理任务执行门面契约（2026-12-27 P1-2 切片 16：入口层实现经组合根注入） */
+export interface AgentTaskOpsFacade {
+  executeAgentTask(
+    params: AgentTaskParams,
+    coordinator: import('@openliri/service/runtime/coordinator').Coordinator
+  ): Promise<AgentResult>;
+}

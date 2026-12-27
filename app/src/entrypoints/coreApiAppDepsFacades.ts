@@ -1407,3 +1407,41 @@ export function createAgentTaskOpsFacade(): () => Promise<{
     return { executeAgentTask };
   };
 }
+/** 2026-12-27（P1-2 切片 17）：AI 运维端口门面（runtime -> ai 收口） */
+export function createAiOpsFacade(): () => Promise<
+  import('@openliri/service/ports/aiOpsPorts').AiOpsPort
+> {
+  return async () => {
+    const { createAiOpsPort } = await import('./aiOpsPortImpl');
+    return createAiOpsPort();
+  };
+}
+
+/** 2026-12-27（P1-2 切片 17）：语义存储创建门面（runtime -> ai 收口） */
+export function createSemanticStoreOpsFacade(): () => Promise<{
+  createSemanticStore(
+    indexDir: string
+  ): Promise<
+    import('@openliri/service/runtime/api/knowledgeOpsPorts').SemanticStorePort
+  >;
+}> {
+  return async () => {
+    const { createSemanticStore } = await import('./semanticStoreOpsImpl');
+    return { createSemanticStore };
+  };
+}
+
+/** 2026-12-27（P1-2 切片 17）：LLM 对话 AI 依赖门面（runtime -> ai 收口） */
+export function createLlmChatAiFacade(): () => Promise<
+  import('../runtime/api/llmChatOps').LlmChatAiOps
+> {
+  return async () => {
+    const mod = await import('./llmChatAiOpsImpl');
+    return {
+      bootstrapLlmClient: mod.bootstrapLlmClient,
+      resolveQuickModel: mod.resolveQuickModel,
+      detectPhase: mod.detectPhase,
+      getChatRouteKey: mod.getChatRouteKey,
+    };
+  };
+}

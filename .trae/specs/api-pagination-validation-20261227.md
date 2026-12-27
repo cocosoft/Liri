@@ -2,7 +2,7 @@
 
 - Issue: [#812](https://github.com/cocosoft/Liri/issues/812) `[bug] 模型管理分页接口 parseInt 未校验：非法参数产生 NaN/null 与错误分页`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/utils.ts`
   - `app/src/ai/api/ProviderAPI.ts`
@@ -82,6 +82,10 @@
 - 不改 TranslateAPI/其它域分页。
 - 不新增最大 pageSize 限制（保持既有调用方可传大 pageSize）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #812）
+- `utils.ts` 新增 `PaginationParams` / `parsePaginationParams(searchParams, defaults)`：仅接受正整数（`Number.isInteger(n) && n > 0`），缺失/非法（abc/0/负数/小数/尾噪）回退默认值。
+- `ProviderAPI.handleProviderModels` 使用默认 `{page:1, pageSize:50}`；`PricingAPI.handleUsageLogs` 使用默认 `{page:1, pageSize:20}`，移除直接 parseInt 分页参数。
+- 新增 `apiPaginationParsing.test.ts`：helper 合法/缺省/非法值单测 + 两 handler 接线断言。
+- 验证：定向回归 **17 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/mcp`、`tests/memory`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

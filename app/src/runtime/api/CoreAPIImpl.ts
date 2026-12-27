@@ -49,6 +49,7 @@ import type { AutoReplyPort } from '@openliri/service/runtime/api/autoReplyPorts
 import type { A2APort } from '@openliri/service/runtime/api/a2aPorts';
 import type { BridgePort } from '@openliri/service/runtime/api/bridgePorts';
 import type { SandboxOpsPort } from '@openliri/service/runtime/api/sandboxOpsPorts';
+import type { ChatRequestOpsPort } from '@openliri/service/runtime/api/chatRequestOpsPorts';
 import type { AutoCompactServiceRefPort } from '@openliri/service/runtime/api/compactPorts';
 import type { EmbeddingRefPort } from '@openliri/service/runtime/api/embeddingPorts';
 import type { SessionCheckpointRefPort } from '@openliri/service/runtime/api/sessionCheckpointPorts';
@@ -274,6 +275,8 @@ export interface CoreApiAppDeps {
   projectOps?: () => Promise<ProjectOpsPort>;
   /** 2026-12-27（P1-2 切片 6）：插件管理端口门面（runtime -> plugins 收口） */
   pluginAdminPort?: () => Promise<PluginAdminPort>;
+  /** 2026-12-27（P1-2 切片 7）：聊天请求归一化门面（infrastructure -> ai/chat 收口） */
+  chatRequestOps?: () => Promise<ChatRequestOpsPort>;
 }
 
 let _registeredAppDeps: CoreApiAppDeps | undefined;
@@ -721,6 +724,13 @@ export class CoreAPIImpl implements CoreAPI {
 
   async getSandboxOps(): Promise<SandboxOpsPort> {
     return this.requireAppFacade('sandboxOps', this.appDeps.sandboxOps);
+  }
+
+  async getChatRequestOps(): Promise<ChatRequestOpsPort> {
+    return this.requireAppFacade(
+      'chatRequestOps',
+      this.appDeps.chatRequestOps
+    );
   }
 
   async listWorkspaceEntries(): Promise<

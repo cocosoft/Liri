@@ -478,3 +478,31 @@ export function createProjectOpsFacade(): () => Promise<ProjectOpsPort> {
     };
   };
 }
+/** 2026-12-27（P1-2 切片 7）：聊天请求归一化门面（infrastructure -> ai/chat 收口） */
+export function createChatRequestOpsFacade(): () => Promise<
+  import('@openliri/service/runtime/api/chatRequestOpsPorts').ChatRequestOpsPort
+> {
+  return async () => {
+    const { resolveModelIdentifier } =
+      await import('@modules/ai/models/resolveModelIdentifier');
+    const {
+      isWorkMode,
+      applyWorkModeToSystemPrompt,
+      isChatMode,
+      resolveChatMode,
+      isAutonomyMode,
+    } = await import('@modules/chat');
+    return {
+      resolveModelIdentifier: async (model) => {
+        const resolved = await resolveModelIdentifier(model);
+        return { model: resolved.model };
+      },
+      isWorkMode: (value) => isWorkMode(value),
+      applyWorkModeToSystemPrompt: (systemPrompt, mode) =>
+        applyWorkModeToSystemPrompt(systemPrompt, mode as never),
+      isChatMode: (value) => isChatMode(value),
+      resolveChatMode: (raw) => resolveChatMode(raw),
+      isAutonomyMode: (value) => isAutonomyMode(value),
+    };
+  };
+}

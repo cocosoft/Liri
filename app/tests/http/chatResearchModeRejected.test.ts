@@ -17,7 +17,11 @@ import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl';
 let chatCalls = 0;
 
 const coreAPIStub = {
-  chatManager: {
+  // 2026-12-27（P1-2 切片 7）：handler 经组合根门面取请求归一化能力
+  getChatRequestOps: () =>
+    import('../../src/entrypoints/coreApiAppDepsFacades').then((m) =>
+      m.createChatRequestOpsFacade()()
+    ),  chatManager: {
     canUseSession: async () => true,
     getSessions: () => [{ id: 's-1', metadata: {} }],
     getSessionGateway: () => ({

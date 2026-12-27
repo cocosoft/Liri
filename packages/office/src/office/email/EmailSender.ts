@@ -87,6 +87,49 @@ export function buildSmtpEnvelope(args: EmailSendArgs): {
   };
 }
 
+/** 构建 channels/email SmtpClient 配置：465 端口隐式 TLS，其余走 STARTTLS */
+export function buildSmtpTransportConfig(
+  account: EmailAccount
+): SmtpTransportConfig {
+  assertKeyFingerprint(account);
+  const host = account.smtpHost?.trim() ?? '';
+  if (!host) {
+    throw new MailError(
+      'SEND_FAILED',
+      'MAIL_SEND_FAILED: 邮箱账户未配置 smtpHost'
+    );
+  }
+  const port = account.smtpPort || 587;
+  const base: SmtpTransportConfig = {
+    host,
+    port,
+    secure: port === 465,
+    user: account.user ?? '',
+    fromAddress: account.user ?? '',
+    fromName: 'Liri',
+    timeout: 30000,
+  };
+  if (account.authMethod === 'oauth2') {
+    if (!account.accessToken) {
+      throw new MailError(
+        'AUTH_FAILED',
+        'MAIL_AUTH_FAILED: OAuth2 账户缺少 accessToken，请重新授权邮箱账户'
+      );
+    }
+    return {
+      ...base,
+      authMethod: 'oauth2',
+      accessToken: account.accessToken,
+    };
+  }
+  return {
+    ...base,
+    authMethod: 'login',
+    // BUG-2：存储的是密文，认证前必须解密为明文
+    pass: resolvePlainPassword(account.pass ?? ''),
+  };
+}
+
 function splitAddressList(value: string | undefined): string[] {
   return (value ?? '')
     .split(',')
@@ -130,7 +173,7 @@ export class EmailSender {
 
       // B3：附件白名单与交付面统一（与 EmailChannel 共用同一校验）
       const attachments = this.resolveAttachments(args.attachments);
-      const transportConfig = this.buildTransportConfig(account);
+      const transportConfig = buildSmtpTransportConfig(account);
       const client = new SmtpClient(transportConfig);
 
       try {
@@ -168,48 +211,6 @@ export class EmailSender {
       if (sendCountThisMinute > 0) sendCountThisMinute--;
       throw error;
     }
-  }
-
-  /**
-   * 构建 channels/email SmtpClient 配置
-   */
-  private buildTransportConfig(account: EmailAccount): SmtpTransportConfig {
-    assertKeyFingerprint(account);
-    const host = account.smtpHost?.trim() ?? '';
-    if (!host) {
-      throw new MailError(
-        'SEND_FAILED',
-        'MAIL_SEND_FAILED: 邮箱账户未配置 smtpHost'
-      );
-    }
-    const base: SmtpTransportConfig = {
-      host,
-      port: account.smtpPort || 587,
-      secure: false,
-      user: account.user ?? '',
-      fromAddress: account.user ?? '',
-      fromName: 'Liri',
-      timeout: 30000,
-    };
-    if (account.authMethod === 'oauth2') {
-      if (!account.accessToken) {
-        throw new MailError(
-          'AUTH_FAILED',
-          'MAIL_AUTH_FAILED: OAuth2 账户缺少 accessToken，请重新授权邮箱账户'
-        );
-      }
-      return {
-        ...base,
-        authMethod: 'oauth2',
-        accessToken: account.accessToken,
-      };
-    }
-    return {
-      ...base,
-      authMethod: 'login',
-      // BUG-2：存储的是密文，认证前必须解密为明文
-      pass: resolvePlainPassword(account.pass ?? ''),
-    };
   }
 
   /**

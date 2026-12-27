@@ -3,6 +3,7 @@ import {
   PLAN_MODE_READ_ONLY_CODE,
   type ToolPermissionPort,
 } from '@openliri/infra/permission';
+import { resolveWorkModeFromContext } from '@openliri/infra/utils/contracts/workMode';
 import { getSessionWorkMode } from '../../src/chat/manager/sessionAccessors';
 import {
   applyToolPermissionGate,
@@ -43,6 +44,20 @@ function gateDeps(
     ...overrides,
   };
 }
+
+describe('resolveWorkModeFromContext', () => {
+  it('优先读取 policyContext.workMode，其次顶层 workMode，非法值返回 undefined', () => {
+    expect(
+      resolveWorkModeFromContext({
+        workMode: 'do',
+        policyContext: { workMode: 'plan' },
+      })
+    ).toBe('plan');
+    expect(resolveWorkModeFromContext({ workMode: 'plan' })).toBe('plan');
+    expect(resolveWorkModeFromContext({ workMode: 'bogus' })).toBeUndefined();
+    expect(resolveWorkModeFromContext(undefined)).toBeUndefined();
+  });
+});
 
 describe('getSessionWorkMode', () => {
   const sessions = {

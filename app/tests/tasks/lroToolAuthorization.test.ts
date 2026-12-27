@@ -187,4 +187,21 @@ describe('authorizeLroToolCall：审批口径（2026-12-13）', () => {
     expect(contexts[0]?.workspaceRoots).toEqual(['/task-ws']);
     expect(contexts[0]?.workspacePath).toBe('/task-ws');
   });
+
+  it('端口给出生效 workMode ⇒ 透传（Plan Mode 只读边界）', async () => {
+    setTaskSessionPolicyPort({
+      capture: () => ({ workspaceRoots: [] }),
+      applyReplay: () => {},
+      resolveWorkMode: () => 'plan',
+    });
+
+    await authorizeLroToolCall({
+      taskId: 'task-auth',
+      sessionId: 'sess-auth',
+      toolName: 'file_write',
+      args: { file_path: 'x.txt' },
+    });
+
+    expect(contexts[0]?.workMode).toBe('plan');
+  });
 });

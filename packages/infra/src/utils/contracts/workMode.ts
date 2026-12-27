@@ -25,3 +25,19 @@ export function isWorkMode(value: unknown): value is WorkMode {
     typeof value === 'string' && (WORK_MODES as readonly string[]).includes(value)
   );
 }
+
+/**
+ * 从工具执行上下文中提取 workMode（`policyContext.workMode` 优先，其次顶层 `workMode`）。
+ * 供 ToolManager / SubAgentEngine / 内层嵌套工具共用同一口径（CS01）。
+ */
+export function resolveWorkModeFromContext(
+  context: unknown
+): WorkMode | undefined {
+  if (!context || typeof context !== 'object') return undefined;
+  const record = context as {
+    workMode?: unknown;
+    policyContext?: { workMode?: unknown };
+  };
+  const raw = record.policyContext?.workMode ?? record.workMode;
+  return isWorkMode(raw) ? raw : undefined;
+}

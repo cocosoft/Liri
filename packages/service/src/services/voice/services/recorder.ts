@@ -511,6 +511,8 @@ export class Recorder {
       onEnd();
       return true;
     } catch (err) {
+      // SoundRecorder 失败可能已创建部分输出文件，回退前 best-effort 清理
+      unlink(outputFile).catch(() => {});
       logger.warn(
         'Recorder · SoundRecorder.exe 失败，回退到 PowerShell 静音录音',
         {

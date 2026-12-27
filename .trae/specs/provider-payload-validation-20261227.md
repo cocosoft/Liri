@@ -2,7 +2,7 @@
 
 - Issue: [#1202](https://github.com/cocosoft/Liri/issues/1202) `[bug] Provider 创建/更新 API 缺少输入校验：空 name/baseUrl 与非法字段可入库或 500`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/providerPayloadValidation.ts`（新增）
   - `app/src/ai/api/ProviderAPI.ts`
@@ -70,6 +70,10 @@
 - 不改 provider 状态/测试/模型拉取接口。
 - 不改前端 ProviderEditorModal（#1182 已完成）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #1202）
+- 新增 `providerPayloadValidation.ts`：`validateProviderCreatePayload`/`validateProviderUpdatePayload` 校验顶层对象、字符串字段、布尔字段、sortIndex 整数、apiKey（create 仅 string；update string|null）、headers 字符串键值对象、create 必填 name/baseUrl 与 providerType 非空、update expectedRevision 非负整数；返回仅已知字段 payload。
+- `ProviderAPI.ts`：handleAddProvider / handleUpdateProvider 解析 body 后先校验，失败 400 且早于 createProvider/updateProvider；成功使用校验 payload（create providerType 缺省 custom，update 透传 expectedRevision 保留 409 乐观锁）。
+- 新增 `providerPayloadValidation.test.ts` 覆盖 create/update 边界与 handler 接线。
+- 验证：Provider 定向回归 **26 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/mcp`、`tests/memory`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

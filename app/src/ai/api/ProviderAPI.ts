@@ -37,7 +37,12 @@ import {
 import type {
   ProviderRecord,
   CreateProviderParams,
+  UpdateProviderParams,
 } from '../providers/ProviderManager.js';
+import {
+  validateProviderCreatePayload,
+  validateProviderUpdatePayload,
+} from './providerPayloadValidation.js';
 import {
   getCredentialStore,
   CRED_STORED_MARKER,
@@ -161,14 +166,22 @@ export async function handleAddProvider(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = (await parseBody(req)) as Record<string, unknown>;
+    const body = await parseBody(req);
+    const validation = validateProviderCreatePayload(body);
+    if (!validation.ok) {
+      sendError(res, validation.message, 400);
+      return;
+    }
     const { getProviderManager } =
       await import('../providers/ProviderManager.js');
     const providerManager = getProviderManager();
     await providerManager.initialize();
-    const created = await providerManager.createProvider(
-      toCreateProviderParams(body)
-    );
+    const created = await providerManager.createProvider({
+      ...validation.payload,
+      providerType: (validation.payload.providerType ||
+        'custom') as CreateProviderParams['providerType'],
+      apiKey: validation.payload.apiKey ?? undefined,
+    } as CreateProviderParams);
 
     // 实时间步到 ProviderRegistry
     const { registerProviderFromDB } =
@@ -194,17 +207,21 @@ export async function handleUpdateProvider(
 ): Promise<void> {
   const id = decodeURIComponent(match![1]);
   try {
-    const body = (await parseBody(req)) as Record<string, unknown>;
+    const body = await parseBody(req);
+    const validation = validateProviderUpdatePayload(body);
+    if (!validation.ok) {
+      sendError(res, validation.message, 400);
+      return;
+    }
+    const { expectedRevision, ...rest } = validation.payload;
     const { getProviderManager } =
       await import('../providers/ProviderManager.js');
     const providerManager = getProviderManager();
     await providerManager.initialize();
-    const { expectedRevision, ...rest } = body;
     const updated = await providerManager.updateProvider(id, {
       ...rest,
-      expectedRevision:
-        typeof expectedRevision === 'number' ? expectedRevision : undefined,
-    });
+      expectedRevision,
+    } as UpdateProviderParams);
     if (!updated) {
       sendError(res, '供应商不存在', 404);
       return;

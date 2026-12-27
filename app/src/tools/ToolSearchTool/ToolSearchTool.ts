@@ -133,6 +133,41 @@ export function stripNegatedSentences(text: string): string {
     .trim();
 }
 
+/** 合并族的旧名（alias-only）—— 检索结果不展示，但可解释"你查的是旧名" */
+const LEGACY_ALIAS_SET: ReadonlySet<string> = new Set(LEGACY_ALIAS_TOOL_NAMES);
+
+/**
+ * 可参与关键词检索的工具别名（#774）：排除 legacy alias-only 旧名
+ *（`read_vfs` 等仍走 `alias` 诊断，不得作为可用工具返回）。
+ */
+function searchableToolAliases(tool: Tool): string[] {
+  return (tool.aliases ?? []).filter(
+    (alias) => !LEGACY_ALIAS_SET.has(alias.toLowerCase())
+  );
+}
+
+/** 工具真名 / wire 名 / 可搜索别名的解析形式（#774；#724 冒号→下划线归一） */
+function parsedToolNames(tool: Tool): ReturnType<typeof parseToolName>[] {
+  return [tool.name, ...searchableToolAliases(tool)].map((name) =>
+    parseToolName(toWireToolName(name))
+  );
+}
+
+/** 单个名字（真名或别名）对评分词的贡献 */
+function scoreParsedNameAgainstTerm(
+  parsed: ReturnType<typeof parseToolName>,
+  term: string,
+  termSpaced: string
+): number {
+  if (parsed.parts.includes(term)) return parsed.isMcp ? 12 : 10;
+  if (parsed.parts.some((part) => part.includes(term))) {
+    return parsed.isMcp ? 6 : 5;
+  }
+  if (parsed.full === termSpaced) return parsed.isMcp ? 12 : 10;
+  if (parsed.full.includes(term) || parsed.full.includes(termSpaced)) return 3;
+  return 0;
+}
+
 /**
  * 单词对单个工具的贡献分（0 = 未命中）。
  *
@@ -144,27 +179,19 @@ function scoreTermAgainstTool(
   term: string,
   pattern: TermPattern
 ): number {
-  // #724：按 wire 安全名解析（冒号命名空间 → 下划线），使模型可见名 `calendar_add`
-  // 与真名 `calendar:add` 都能命中同一工具
-  const parsed = parseToolName(toWireToolName(tool.name));
+  // #724 / #774：对真名与可搜索别名统一按 wire 安全名解析，取最高名匹配分
+  const names = parsedToolNames(tool);
   // 2026-12-06：描述里的否定句不贡献正向命中（见 stripNegatedSentences）。
   const description = stripNegatedSentences(tool.description).toLowerCase();
   const hintNormalized = tool.searchHint?.toLowerCase() ?? '';
   const termSpaced = term.replace(/_/g, ' ');
 
   let delta = 0;
-  if (parsed.parts.includes(term)) {
-    delta += parsed.isMcp ? 12 : 10;
-  } else if (parsed.parts.some((part) => part.includes(term))) {
-    delta += parsed.isMcp ? 6 : 5;
-  } else if (parsed.full === termSpaced) {
-    delta += parsed.isMcp ? 12 : 10;
-  }
-  if (
-    delta === 0 &&
-    (parsed.full.includes(term) || parsed.full.includes(termSpaced))
-  ) {
-    delta += 3;
+  for (const parsed of names) {
+    delta = Math.max(
+      delta,
+      scoreParsedNameAgainstTerm(parsed, term, termSpaced)
+    );
   }
   if (hintNormalized && matchesPattern(pattern, hintNormalized)) delta += 4;
   if (matchesPattern(pattern, description)) delta += 2;
@@ -192,11 +219,14 @@ export async function searchToolsWithKeywords(
 ): Promise<string[]> {
   const queryLower = query.toLowerCase().trim();
 
-  // 快速路径：如果查询与工具名称（真名或 wire 安全名）完全匹配，直接返回
+  // 快速路径：如果查询与工具名称（真名 / wire 安全名 / 可搜索别名）完全匹配，直接返回
   const exactMatch = candidateTools.find(
     (t) =>
       t.name.toLowerCase() === queryLower ||
-      toWireToolName(t.name).toLowerCase() === queryLower
+      toWireToolName(t.name).toLowerCase() === queryLower ||
+      searchableToolAliases(t).some(
+        (alias) => alias.toLowerCase() === queryLower
+      )
   );
   if (exactMatch) {
     return [exactMatch.name];
@@ -242,7 +272,7 @@ export async function searchToolsWithKeywords(
   // 预过滤匹配所有必需词的工具
   if (requiredTerms.length > 0) {
     candidateTools = candidateTools.filter((tool) => {
-      const parsed = parseToolName(toWireToolName(tool.name));
+      const names = parsedToolNames(tool);
       const description = tool.description.toLowerCase();
       const hintNormalized = tool.searchHint?.toLowerCase() ?? '';
 
@@ -254,11 +284,15 @@ export async function searchToolsWithKeywords(
         // `parseToolName` 会把名字拆成单词（`doc generate`），原判据只比 `parts`，
         // 完整 snake_case 词因此恒失配（实测多词查询只剩单 token 名能召回）。
         const termSpaced = term.replace(/_/g, ' ');
+        const nameMatches = names.some(
+          (parsed) =>
+            parsed.parts.includes(term) ||
+            parsed.parts.some((part) => part.includes(term)) ||
+            parsed.full === termSpaced ||
+            parsed.full.includes(termSpaced)
+        );
         return (
-          parsed.parts.includes(term) ||
-          parsed.parts.some((part) => part.includes(term)) ||
-          parsed.full === termSpaced ||
-          parsed.full.includes(termSpaced) ||
+          nameMatches ||
           matchesPattern(pattern, description) ||
           (hintNormalized && matchesPattern(pattern, hintNormalized))
         );
@@ -339,9 +373,6 @@ export function truncateToolDescription(
     boundary >= Math.floor(max * 0.6) ? slice.slice(0, boundary + 1) : slice;
   return `${cut}…`;
 }
-
-/** 合并族的旧名（alias-only）—— 检索结果不展示，但可解释"你查的是旧名" */
-const LEGACY_ALIAS_SET: ReadonlySet<string> = new Set(LEGACY_ALIAS_TOOL_NAMES);
 
 /**
  * 解析 `select:` 目标工具（#704）：优先走注册表 `getTool()`（真实名 / 别名 / wire 安全名），
@@ -553,7 +584,7 @@ function diagnoseMissingTool(
       return {
         name,
         reason: 'feature_gate_off',
-        hint: '对应功能开关处于关闭状态（如 BROWSER / COMPUTER_USE）；开启并重启后可用',
+        hint: '对应功能开关处于关闭状态（如 BROWSER / COMPUTER_USE）；在「功能开关」中开启后下一轮即可见，无需重启',
       };
     }
     return {

@@ -27,4 +27,31 @@ describe('SessionCache 容量与更新语义', () => {
     expect(cache.get('s', 'c')).toBe(3);
     expect(cache.sessionSize('s')).toBe(2);
   });
+
+  it('已缓存 undefined 值仍视为命中（has=true，getOrSet 不重复执行 factory）', () => {
+    const cache = new SessionCache<undefined>();
+    let existingFactoryCalls = 0;
+    cache.set('s', 'k', undefined);
+    expect(cache.has('s', 'k')).toBe(true);
+    expect(cache.get('s', 'k')).toBeUndefined();
+
+    cache.getOrSet('s', 'k', () => {
+      existingFactoryCalls++;
+      return undefined;
+    });
+    expect(existingFactoryCalls).toBe(0);
+
+    const cache2 = new SessionCache<undefined>();
+    let factoryCalls = 0;
+    cache2.getOrSet('s', 'k', () => {
+      factoryCalls++;
+      return undefined;
+    });
+    cache2.getOrSet('s', 'k', () => {
+      factoryCalls++;
+      return undefined;
+    });
+    expect(factoryCalls).toBe(1);
+    expect(cache2.has('s', 'k')).toBe(true);
+  });
 });

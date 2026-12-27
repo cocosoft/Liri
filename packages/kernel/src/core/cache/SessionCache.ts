@@ -74,9 +74,12 @@ export class SessionCache<T = unknown> {
   }
 
   /**
-   * 获取缓存项
+   * 读取未过期的缓存条目（命中判定按条目存在性，不按值是否为 undefined）
    */
-  get(sessionId: string, key: string): T | undefined {
+  private getEntry(
+    sessionId: string,
+    key: string
+  ): CacheEntry<T> | undefined {
     const session = this.sessions.get(sessionId);
     if (!session) return undefined;
 
@@ -91,7 +94,14 @@ export class SessionCache<T = unknown> {
       return undefined;
     }
 
-    return entry.value;
+    return entry;
+  }
+
+  /**
+   * 获取缓存项
+   */
+  get(sessionId: string, key: string): T | undefined {
+    return this.getEntry(sessionId, key)?.value;
   }
 
   /**
@@ -171,7 +181,7 @@ export class SessionCache<T = unknown> {
    * 判断指定缓存项是否存在且未过期
    */
   has(sessionId: string, key: string): boolean {
-    return this.get(sessionId, key) !== undefined;
+    return this.getEntry(sessionId, key) !== undefined;
   }
 
   /**
@@ -206,8 +216,8 @@ export class SessionCache<T = unknown> {
     factory: () => T,
     ttlMs?: number
   ): T {
-    const existing = this.get(sessionId, key);
-    if (existing !== undefined) return existing;
+    const existing = this.getEntry(sessionId, key);
+    if (existing) return existing.value;
 
     const value = factory();
     this.set(sessionId, key, value, ttlMs);

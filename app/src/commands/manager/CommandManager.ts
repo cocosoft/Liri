@@ -68,7 +68,8 @@ export class CommandManager {
       let registeredCount = 0;
       for (const command of commands) {
         if (command && command.name) {
-          this.registry.register(command);
+          const registered = this.registry.register(command);
+          if (!registered) continue;
           try {
             this.parser.registerCommand(command);
           } catch (err) {

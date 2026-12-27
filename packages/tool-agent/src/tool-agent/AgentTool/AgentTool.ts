@@ -573,6 +573,8 @@ export class AgentTool implements Tool {
         return 'code-guide';
       case 'statusline-setup':
         return 'statusline-setup';
+      case 'router':
+        return 'router';
       default:
         return 'custom';
     }

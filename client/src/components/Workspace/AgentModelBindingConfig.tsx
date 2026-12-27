@@ -180,7 +180,10 @@ function AgentModelBindingConfig({ isDark }: AgentModelBindingConfigProps) {
               </div>
               <select
                 value={role.model ?? ""}
-                onChange={(e) => updateLocal(role.agentId, e.target.value)}
+                onChange={(e) => {
+                  updateLocal(role.agentId, e.target.value);
+                  setMessage(null);
+                }}
                 disabled={savingIds.includes(role.agentId)}
                 className={`px-2 py-1.5 text-sm rounded border ${
                   isDark

@@ -307,7 +307,10 @@ function AgentAdvancedPage() {
             <AgentIdentityConfig
               isDark={isDark}
               content={soulContent}
-              onChange={setSoulContent}
+              onChange={(value) => {
+                setSoulContent(value);
+                setSoulMessage(null);
+              }}
               onSave={() => void handleSaveSoul()}
               saving={soulSaving}
               message={soulMessage}

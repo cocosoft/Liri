@@ -276,10 +276,15 @@ export class KnowledgeBaseRegistry {
       throw new Error(`知识库 "${safeName}" 不存在`);
     }
 
-    if (updates.label !== undefined) data.bases[safeName].label = updates.label;
-    if (updates.enabled !== undefined)
+    if (typeof updates.label === 'string' && updates.label.trim().length > 0) {
+      data.bases[safeName].label = updates.label.trim();
+    }
+    if (typeof updates.enabled === 'boolean') {
       data.bases[safeName].enabled = updates.enabled;
-    if (updates.icon !== undefined) data.bases[safeName].icon = updates.icon;
+    }
+    if (typeof updates.icon === 'string' && updates.icon.trim().length > 0) {
+      data.bases[safeName].icon = updates.icon.trim();
+    }
 
     await this.persist();
     this.data = data;

@@ -238,12 +238,14 @@ export class KnowledgeDigestService {
       const { frontmatter, body } = parseKnowledgeFrontmatter(content);
       const wordCount = body.split(/\s+/).filter(Boolean).length;
       const lineCount = body.split('\n').length;
+      const fallbackSummary = body.trim().replace(/\s+/g, ' ').slice(0, 200);
+      const summary =
+        frontmatter.summary || (fallbackSummary ? `${fallbackSummary}...` : '');
 
       return {
         path: relPath,
         title: frontmatter.title || relPath.replace(/\.md$/, ''),
-        summary:
-          frontmatter.summary || body.slice(0, 200).replace(/\n/g, ' ') + '...',
+        summary,
         tags: frontmatter.tags ? parseTags(frontmatter.tags) : [],
         category: frontmatter.category || '知识库',
         wordCount,

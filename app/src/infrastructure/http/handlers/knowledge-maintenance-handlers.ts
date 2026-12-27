@@ -336,6 +336,10 @@ export async function handleListKnowledgeTrash(
   try {
     const { readdir, stat } = await import('fs/promises');
     const { join, relative, basename } = await import('path');
+    const parsedUrl = new URL(req.url || '', LOCAL_REQUEST_BASE_URL);
+    const query = (parsedUrl.searchParams.get('query') ?? '')
+      .trim()
+      .toLowerCase();
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const root = await kops.getDefaultKnowledgeRoot();
     const trashDir = join(root, '.knowledge-trash');
@@ -373,9 +377,16 @@ export async function handleListKnowledgeTrash(
     };
     await walk(trashDir);
     items.sort((a, b) => b.trashedAt - a.trashedAt);
+    const filtered = query
+      ? items.filter(
+          (i) =>
+            i.docPath.toLowerCase().includes(query) ||
+            i.fileName.toLowerCase().includes(query)
+        )
+      : items;
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ items }));
+    res.end(JSON.stringify({ items: filtered }));
   } catch (err) {
     sendError(res, err);
   }

@@ -617,13 +617,19 @@ export const knowledgeService = {
     return false;
   },
 
-  /** P2#18：列出回收站 */
-  listTrash: async (): Promise<
+  /** P2#18：列出回收站（可选 query 关键字过滤） */
+  listTrash: async (
+    query?: string,
+  ): Promise<
     Array<{ docPath: string; fileName: string; trashedAt: number }>
   > => {
+    const q = query?.trim();
+    const url: string = q
+      ? `${ENDPOINTS.knowledge.trash}?query=${encodeURIComponent(q)}`
+      : ENDPOINTS.knowledge.trash;
     const res = await http.get<{
       items: Array<{ docPath: string; fileName: string; trashedAt: number }>;
-    }>(ENDPOINTS.knowledge.trash);
+    }>(url);
     const data = unwrap(res, "KNOWLEDGE_LIST_TRASH");
     return data.items ?? [];
   },

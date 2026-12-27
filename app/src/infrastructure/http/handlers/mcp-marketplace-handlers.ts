@@ -696,6 +696,7 @@ export async function handleMCPListTools(
       server: string;
       inputSchema: Record<string, unknown>;
       enabled: boolean;
+      serverEnabled: boolean;
     }> = [];
 
     for (const info of serverInfos) {
@@ -710,6 +711,7 @@ export async function handleMCPListTools(
           server: info.name,
           inputSchema: (tool.inputSchema as Record<string, unknown>) || {},
           enabled,
+          serverEnabled,
         });
       }
     }

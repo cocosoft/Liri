@@ -93,6 +93,109 @@ interface CacheMeta {
  */
 const MARKETPLACE_CACHE_TTL_MS = 3600 * 1000;
 
+interface NormalizedCatalogEntry {
+  plugin: MarketplacePlugin;
+  versions: MarketPluginVersion[];
+}
+
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function compareVersionStrings(a: string, b: string): number {
+  const aParts = a.split('.').map((p) => {
+    const num = parseInt(p, 10);
+    return isNaN(num) ? 0 : num;
+  });
+  const bParts = b.split('.').map((p) => {
+    const num = parseInt(p, 10);
+    return isNaN(num) ? 0 : num;
+  });
+
+  for (let i = 0; i < Math.max(aParts.length, bParts.length); i++) {
+    const aVal = aParts[i] || 0;
+    const bVal = bParts[i] || 0;
+    if (aVal > bVal) return 1;
+    if (aVal < bVal) return -1;
+  }
+
+  return 0;
+}
+
+function normalizeRemoteCatalog(data: unknown): NormalizedCatalogEntry[] {
+  if (!Array.isArray(data)) {
+    throw new Error('远端插件目录格式无效');
+  }
+  const entries: NormalizedCatalogEntry[] = [];
+  for (const raw of data) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Record<string, unknown>;
+    const id = typeof item.id === 'string' ? item.id.trim() : '';
+    const name = typeof item.name === 'string' ? item.name.trim() : '';
+    const version = typeof item.version === 'string' ? item.version.trim() : '';
+    if (!id || !name || !version) continue;
+
+    const tags = Array.isArray(item.tags)
+      ? item.tags.filter((tag): tag is string => typeof tag === 'string')
+      : [];
+    const versions: MarketPluginVersion[] = [];
+    if (Array.isArray(item.versions)) {
+      for (const rawVersion of item.versions) {
+        if (!rawVersion || typeof rawVersion !== 'object') continue;
+        const v = rawVersion as Record<string, unknown>;
+        const versionStr =
+          typeof v.version === 'string' ? v.version.trim() : '';
+        const publishedAt =
+          typeof v.publishedAt === 'string' ? v.publishedAt : '';
+        if (!versionStr || !publishedAt) continue;
+        versions.push({
+          version: versionStr,
+          publishedAt,
+          ...(typeof v.releaseNotes === 'string'
+            ? { releaseNotes: v.releaseNotes }
+            : {}),
+        });
+      }
+      versions.sort((a, b) => compareVersionStrings(a.version, b.version));
+    }
+
+    const repository = optionalString(item.repository);
+    const homepage = optionalString(item.homepage);
+    const license = optionalString(item.license);
+    const type = optionalString(item.type);
+
+    entries.push({
+      plugin: {
+        id,
+        name,
+        version,
+        description:
+          typeof item.description === 'string' ? item.description : '',
+        author:
+          typeof item.author === 'string' && item.author
+            ? item.author
+            : 'unknown',
+        tags,
+        downloads:
+          typeof item.downloads === 'number' && Number.isFinite(item.downloads)
+            ? item.downloads
+            : 0,
+        rating:
+          typeof item.rating === 'number' && Number.isFinite(item.rating)
+            ? item.rating
+            : 0,
+        updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : '',
+        ...(repository !== undefined ? { repository } : {}),
+        ...(homepage !== undefined ? { homepage } : {}),
+        ...(license !== undefined ? { license } : {}),
+        ...(type !== undefined ? { type } : {}),
+      },
+      versions,
+    });
+  }
+  return entries;
+}
+
 function getCacheDir(): string {
   // 2026-08-06 路径收敛：市场缓存统一 ~/.pyapp/plugins/cache
   return resolvePluginsCacheDir();
@@ -362,57 +465,31 @@ export class PluginMarketplace {
 
       if (!response.ok) return false;
 
-      interface RemotePluginData {
-        id: string;
-        name: string;
-        description: string;
-        version: string;
-        author: string;
-        tags: string[];
-        downloads: number;
-        rating: number;
-        updatedAt: string;
-        repository?: string;
-        homepage?: string;
-        license?: string;
-        type?: string;
-        versions?: MarketPluginVersion[];
-      }
-
-      const data: RemotePluginData[] = await response.json();
-      if (!Array.isArray(data)) {
-        throw new Error('远端插件目录格式无效');
+      const rawData: unknown = await response.json();
+      const entries = normalizeRemoteCatalog(rawData);
+      if (
+        Array.isArray(rawData) &&
+        rawData.length > 0 &&
+        entries.length === 0
+      ) {
+        throw new Error('远端插件目录无有效条目');
       }
       this.plugins.clear();
       this.versions.clear();
-      for (const item of data) {
-        const plugin: MarketplacePlugin = {
-          id: item.id,
-          name: item.name,
-          description: item.description,
-          version: item.version,
-          author: item.author,
-          tags: item.tags,
-          downloads: item.downloads,
-          rating: item.rating,
-          updatedAt: item.updatedAt,
-          repository: item.repository,
-          homepage: item.homepage,
-          license: item.license,
-          type: item.type,
-        };
+      for (const { plugin, versions } of entries) {
         this.plugins.set(plugin.id, plugin);
-
-        if (item.versions && item.versions.length > 0) {
-          const sorted = [...item.versions].sort((a, b) =>
-            this.compareVersions(a.version, b.version)
-          );
-          this.versions.set(plugin.id, sorted);
+        if (versions.length > 0) {
+          this.versions.set(plugin.id, versions);
         }
       }
 
       const etag = response.headers.get('etag') || undefined;
-      this.saveCatalogToCache(data);
+      this.saveCatalogToCache(
+        entries.map(({ plugin, versions }) => ({
+          ...plugin,
+          versions,
+        }))
+      );
       this.writeCacheMeta({
         cachedAt: Date.now(),
         ttlMs: MARKETPLACE_CACHE_TTL_MS,
@@ -497,23 +574,7 @@ export class PluginMarketplace {
    * 比较两个版本号
    */
   private compareVersions(a: string, b: string): number {
-    const aParts = a.split('.').map((p) => {
-      const num = parseInt(p, 10);
-      return isNaN(num) ? 0 : num;
-    });
-    const bParts = b.split('.').map((p) => {
-      const num = parseInt(p, 10);
-      return isNaN(num) ? 0 : num;
-    });
-
-    for (let i = 0; i < Math.max(aParts.length, bParts.length); i++) {
-      const aVal = aParts[i] || 0;
-      const bVal = bParts[i] || 0;
-      if (aVal > bVal) return 1;
-      if (aVal < bVal) return -1;
-    }
-
-    return 0;
+    return compareVersionStrings(a, b);
   }
 
   /**
@@ -547,50 +608,13 @@ export class PluginMarketplace {
       if (!existsSync(filePath)) return;
 
       const raw = readFileSync(filePath, 'utf-8');
-
-      interface RemotePluginData {
-        id: string;
-        name: string;
-        description: string;
-        version: string;
-        author: string;
-        tags: string[];
-        downloads: number;
-        rating: number;
-        updatedAt: string;
-        repository?: string;
-        homepage?: string;
-        license?: string;
-        type?: string;
-        versions?: MarketPluginVersion[];
-      }
-
-      const data: RemotePluginData[] = JSON.parse(raw);
-      for (const item of data) {
-        const plugin: MarketplacePlugin = {
-          id: item.id,
-          name: item.name,
-          description: item.description,
-          version: item.version,
-          author: item.author,
-          tags: item.tags,
-          downloads: item.downloads,
-          rating: item.rating,
-          updatedAt: item.updatedAt,
-          repository: item.repository,
-          homepage: item.homepage,
-          license: item.license,
-          type: item.type,
-        };
+      const entries = normalizeRemoteCatalog(JSON.parse(raw));
+      this.plugins.clear();
+      this.versions.clear();
+      for (const { plugin, versions } of entries) {
         this.plugins.set(plugin.id, plugin);
-
-        if (item.versions && item.versions.length > 0) {
-          this.versions.set(
-            plugin.id,
-            [...item.versions].sort((a, b) =>
-              this.compareVersions(a.version, b.version)
-            )
-          );
+        if (versions.length > 0) {
+          this.versions.set(plugin.id, versions);
         }
       }
     } catch (err) {

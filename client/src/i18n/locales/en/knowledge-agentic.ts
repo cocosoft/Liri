@@ -724,6 +724,7 @@ export const enKnowledgeAgentic = {
     connected: "Connected",
     notConnected: "Not Connected",
     configFile: "Config File",
+    serverDisabledToolHint: "Enable the server before toggling its tools",
     addManual: "Add Manually",
     addServer: "Add MCP Server",
     editConfig: "Edit Config",

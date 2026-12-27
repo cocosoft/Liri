@@ -39,3 +39,10 @@ const exportData = docs.map((d) => ({
 - JSON 导出包含 relativePath，其余导出行为不回归；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #463`。
+
+## 实施结果（2026-12-27）
+
+- `KnowledgeExportTool` JSON 导出记录增加 `relativePath: d.relativePath`，其余字段/导出格式不变。
+- 新增 `app/tests/knowledge/exportJsonRelativePath.test.ts`（1 pass）。
+- 关联 issue：#463（提交 `Fixes #463` 后关闭）。
+

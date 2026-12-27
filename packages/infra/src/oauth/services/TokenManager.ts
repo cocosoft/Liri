@@ -108,7 +108,10 @@ export class TokenManager {
     serverKey: string,
     refreshFn: TokenRefreshFn
   ): Promise<string> {
-    const cached = this.tokenCache.get(serverKey);
+    let cached = this.tokenCache.get(serverKey);
+    if (!cached) {
+      cached = await this.loadTokenFromStorage(serverKey);
+    }
 
     // 如果Token未过期且不在刷新缓冲期内，直接返回
     if (cached && !this.isExpiringSoon(cached)) {
@@ -200,6 +203,12 @@ export class TokenManager {
       };
       if (cached.expiresAt > Date.now()) {
         this.tokenCache.set(serverKey, cached);
+        const refreshFn =
+          this.refreshCallbacks.get(serverKey) ??
+          this.refreshCallbacks.get('*');
+        if (refreshFn) {
+          this.scheduleAutoRefresh(serverKey, cached, refreshFn);
+        }
       }
       return cached;
     } catch (error) {
@@ -256,6 +265,18 @@ export class TokenManager {
     callback: TokenRefreshFn
   ): void {
     this.refreshCallbacks.set(serverKey, callback);
+    if (serverKey === '*') {
+      for (const [key, token] of this.tokenCache) {
+        if (!this.refreshCallbacks.has(key)) {
+          this.scheduleAutoRefresh(key, token, callback);
+        }
+      }
+    } else {
+      const token = this.tokenCache.get(serverKey);
+      if (token) {
+        this.scheduleAutoRefresh(serverKey, token, callback);
+      }
+    }
   }
 
   /**

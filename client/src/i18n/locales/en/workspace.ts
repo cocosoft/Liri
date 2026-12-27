@@ -1677,6 +1677,7 @@ const enWorkspace = {
     filesSearchEmpty: "No matching files",
     filesSearchTruncated: "Results truncated at 100 items",
     filesChangesTruncated: "Many files; automatic change detection may be incomplete. Refresh manually.",
+    filesSymlink: "Symbolic link (preview unsupported)",
     filesRefresh: "Refresh directory",
     filesLoading: "Loading...",
     filesEmpty: "Directory is empty",

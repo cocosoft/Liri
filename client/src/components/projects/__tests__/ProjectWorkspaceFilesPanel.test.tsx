@@ -636,6 +636,106 @@ describe("ProjectWorkspaceFilesPanel", () => {
     expect(screen.queryByText("projects.filesChangesTruncated")).toBeNull();
   });
 
+  it("刷新按钮重新读取当前预览文件", async () => {
+    listMock.mockResolvedValue({
+      path: "",
+      entries: [{ name: "big.txt", kind: "file" }],
+      truncated: false,
+    });
+    readMock
+      .mockResolvedValueOnce({
+        absolutePath: "/ws/big.txt",
+        version: "v1",
+        bytes: 10,
+        offset: 1,
+        text: "old",
+        lines: 1,
+        eof: true,
+      })
+      .mockResolvedValueOnce({
+        absolutePath: "/ws/big.txt",
+        version: "v2",
+        bytes: 10,
+        offset: 1,
+        text: "new",
+        lines: 1,
+        eof: true,
+      });
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("big.txt")).toBeTruthy());
+    fireEvent.click(screen.getByText("big.txt"));
+    await waitFor(() => expect(screen.getByText("old")).toBeTruthy());
+    fireEvent.click(screen.getByLabelText("projects.filesRefresh"));
+    await waitFor(() => expect(screen.getByText("new")).toBeTruthy());
+    expect(readMock).toHaveBeenLastCalledWith("s1", "big.txt", { offset: 1 });
+  });
+
+  it("changes 检测到变化时自动刷新当前预览", async () => {
+    listMock.mockResolvedValue({
+      path: "",
+      entries: [{ name: "big.txt", kind: "file" }],
+      truncated: false,
+    });
+    readMock
+      .mockResolvedValueOnce({
+        absolutePath: "/ws/big.txt",
+        version: "v1",
+        bytes: 10,
+        offset: 1,
+        text: "old",
+        lines: 1,
+        eof: true,
+      })
+      .mockResolvedValueOnce({
+        absolutePath: "/ws/big.txt",
+        version: "v2",
+        bytes: 10,
+        offset: 1,
+        text: "new",
+        lines: 1,
+        eof: true,
+      });
+    changesMock
+      .mockResolvedValueOnce({
+        path: "",
+        version: "v1",
+        changed: false,
+        truncated: false,
+      })
+      .mockResolvedValueOnce({
+        path: "",
+        version: "v2",
+        changed: true,
+        truncated: false,
+      });
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("big.txt")).toBeTruthy());
+    fireEvent.click(screen.getByText("big.txt"));
+    await waitFor(() => expect(screen.getByText("old")).toBeTruthy());
+    await waitFor(() => expect(changesMock).toHaveBeenCalledTimes(1));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(screen.getByText("new")).toBeTruthy());
+  });
+
+  it("目录中的符号链接显示链接标识且点击不触发读取/导航", async () => {
+    listMock.mockResolvedValue({
+      path: "",
+      entries: [
+        { name: "link", kind: "symlink" },
+        { name: "README.md", kind: "file" },
+      ],
+      truncated: false,
+    });
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("link")).toBeTruthy());
+    const symlinkRow = screen.getByTitle("projects.filesSymlink");
+    expect(symlinkRow.textContent).toContain("🔗");
+    fireEvent.click(screen.getByText("link"));
+    await Promise.resolve();
+    expect(readMock).not.toHaveBeenCalled();
+    expect(listMock).toHaveBeenCalledTimes(1);
+  });
+
   it("刷新失败保留已有目录并展示错误，成功刷新后清除错误", async () => {
     listMock.mockResolvedValueOnce({
       path: "",

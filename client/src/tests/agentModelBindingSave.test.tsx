@@ -3,6 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -117,6 +118,32 @@ describe("AgentModelBindingConfig 保存失败回滚（issue #233）", () => {
     const select = (await screen.findByRole("combobox")) as HTMLSelectElement;
     expect(select.value).toBe("model-a");
     expect(screen.getByText("model-a（不可用）")).toBeTruthy();
+  });
+
+  it("同一 tick 双击同一角色保存只发一次 PUT（issue #770）", async () => {
+    let resolvePut!: () => void;
+    h.put
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolvePut = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(undefined);
+    render(<AgentModelBindingConfig isDark={false} />);
+
+    const button = await screen.findByRole("button");
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(h.put).toHaveBeenCalledTimes(1);
+    expect(button).toBeDisabled();
+
+    resolvePut();
+    await waitFor(() => expect(button).not.toBeDisabled());
+    fireEvent.click(button);
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2));
   });
 
   it("多角色并发保存按钮状态互不干扰（issue #521）", async () => {

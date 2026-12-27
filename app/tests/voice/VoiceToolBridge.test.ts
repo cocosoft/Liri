@@ -178,4 +178,24 @@ describe('VoiceToolBridge', () => {
     expect(results.length).toBe(1);
     expect(results[0].output).toContain('超时');
   });
+
+  it('超时后 delegate 再次失败不会重复回调 onToolResult', async () => {
+    const bridge = new VoiceToolBridge(30);
+    const delegate: ToolExecutorDelegate = {
+      executeTool: async () => {
+        await new Promise((r) => setTimeout(r, 80));
+        throw new Error('late failure');
+      },
+      getToolDeclarations: () => [],
+    };
+
+    bridge.setDelegate(delegate);
+    const results: Array<{ id: string; output: string }> = [];
+    bridge.setOnToolResult((id, output) => results.push({ id, output }));
+
+    await bridge.onToolCall(createToolCall('call-7', 'slow-fail', '{}'));
+
+    expect(results).toHaveLength(1);
+    expect(results[0]?.output).toContain('超时');
+  });
 });

@@ -4,8 +4,8 @@
  * 目的：
  * - infrastructure 的 daily-budget / session-continue / session-recovery 三个 handler
  *   不再动态导入 `@modules/query`；
- * - 保持 `runtime -> query` 组合的文件数不变（原 domainSnapshotOps 的动态边迁到本文件，
- *   与 tenantPurge 合计仍为 2 个文件）；
+ * - 原 domainSnapshotOps 的动态边迁到本文件（P1-2 切片 13 后 tenantPurge 已迁至入口层，
+ *   本文件成为 runtime -> query 的唯一动态文件）；
  * - 当前文件动态导入 `@modules/query` 属既有 sanctioned `runtime -> query` 缝。
  */
 

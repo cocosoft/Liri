@@ -48,6 +48,7 @@ import type { SkillsOpsPort } from '@openliri/service/runtime/api/skillsOpsPorts
 import type { AutoReplyPort } from '@openliri/service/runtime/api/autoReplyPorts';
 import type { A2APort } from '@openliri/service/runtime/api/a2aPorts';
 import type { ToolsPort } from '@openliri/service/runtime/api/toolsPorts';
+import type { TenantPurgeReport } from '../tenantPurgeContract';
 import type { BridgePort } from '@openliri/service/runtime/api/bridgePorts';
 import type { SandboxOpsPort } from '@openliri/service/runtime/api/sandboxOpsPorts';
 import type { ChatRequestOpsPort } from '@openliri/service/runtime/api/chatRequestOpsPorts';
@@ -337,6 +338,10 @@ export interface CoreApiAppDeps {
       req: import('http').IncomingMessage,
       res: import('http').ServerResponse
     ): Promise<boolean>;
+  }>;
+  /** 2026-12-27（P1-2 切片 13）：租户清除编排门面（runtime -> query/skills/tasks/ai 收口） */
+  tenantPurge?: () => Promise<{
+    purgeTenant(tenantId: string): Promise<TenantPurgeReport>;
   }>;
 }
 
@@ -807,6 +812,14 @@ export class CoreAPIImpl implements CoreAPI {
       'chatRequestOps',
       this.appDeps.chatRequestOps
     );
+  }
+
+  async purgeTenant(tenantId: string): Promise<TenantPurgeReport> {
+    const facade = await this.requireAppFacade(
+      'tenantPurge',
+      this.appDeps.tenantPurge
+    );
+    return facade.purgeTenant(tenantId);
   }
 
   async dispatchOfficeRoutes(

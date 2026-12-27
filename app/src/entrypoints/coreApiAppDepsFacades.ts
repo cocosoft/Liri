@@ -1331,3 +1331,14 @@ export function createToolVisibilityOpsFacade(): () => Promise<
     };
   };
 }
+/** 2026-12-27（P1-2 切片 13）：租户清除编排门面（按需加载入口层 tenantPurge） */
+export function createTenantPurgeFacade(): () => Promise<{
+  purgeTenant(
+    tenantId: string
+  ): Promise<import('../runtime/tenantPurgeContract').TenantPurgeReport>;
+}> {
+  return async () => {
+    const { purgeTenant } = await import('./tenantPurge');
+    return { purgeTenant };
+  };
+}

@@ -15,17 +15,21 @@ import type http from 'http';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
+import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import {
-  purgeTenant,
   validatePurgeableTenantId,
   type TenantPurgeReport,
-} from '@modules/runtime/tenantPurge.js';
+} from '@modules/runtime/tenantPurgeContract.js';
 import { json, sendError } from './handler-utils';
 
 const logger = getLogger('http:tenants');
 
 /** 清除执行器（可注入 ⇒ handler 的错误分支与审计可单测，不依赖真实文件系统） */
 export type TenantPurger = (tenantId: string) => Promise<TenantPurgeReport>;
+
+/** 默认执行器：经 CoreAPI 组合根门面调用入口层 tenantPurge（2026-12-27 P1-2 切片 13） */
+const defaultPurger: TenantPurger = (tenantId) =>
+  getCoreAPI().purgeTenant(tenantId);
 
 /**
  * 删除租户 `DELETE /v1/tenants/:tenantId`
@@ -45,7 +49,7 @@ export async function handleDeleteTenant(
   _req: http.IncomingMessage,
   res: http.ServerResponse,
   rawTenantId: string,
-  purger: TenantPurger = purgeTenant
+  purger: TenantPurger = defaultPurger
 ): Promise<void> {
   const check = validatePurgeableTenantId(decodeTenantId(rawTenantId));
   if (!check.ok) {

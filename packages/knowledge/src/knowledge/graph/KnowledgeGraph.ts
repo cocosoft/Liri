@@ -381,6 +381,9 @@ export class KnowledgeGraph {
    * 查询边，支持按实体、方向、类型过滤
    */
   async queryEdges(filters: EdgeQuery): Promise<Edge[]> {
+    filters = (
+      filters && typeof filters === 'object' ? filters : {}
+    ) as EdgeQuery;
     if (!this.db) await this.init();
 
     const conditions: string[] = ['owner_key = ?'];
@@ -403,8 +406,11 @@ export class KnowledgeGraph {
     }
 
     // 按实体 slug 后缀过滤（规范 ID {domain}:{kind}:{slug} 与旧短 ID 均兼容）
-    if (filters.entitySuffix) {
-      const suffix = filters.entitySuffix.toLowerCase();
+    const suffix =
+      typeof filters.entitySuffix === 'string'
+        ? filters.entitySuffix.toLowerCase()
+        : '';
+    if (suffix) {
       const escaped = suffix.replace(/[\\%_]/g, '\\$&');
       const fromMatch =
         "(lower(from_id) = ? OR lower(from_id) LIKE ? ESCAPE '\\')";

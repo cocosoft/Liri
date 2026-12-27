@@ -35,15 +35,15 @@ OAuthService 暴露 loadPersistedTokens；CLI status/list/refresh 读取状态�
   （loadTokensFromStorage 本身容错不抛；此 try 兜底）
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage + OAUTH_ENCRYPTION_KEY；afterEach 恢复）：
+- [x] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage + OAUTH_ENCRYPTION_KEY；afterEach 恢复）：
   - 预写 storage provider 'p' 未过期 token；manager.clearAllTokens()；`const service = new OAuthService();`
   - 调用 `await service.loadPersistedTokens()`（当前方法不存在失败/无法加载），随后 `service.getTokenStatus('p')` exists true 且 `listAuthorizedProviders` 含 'p'；
   - 检查 AuthHandler 源码包含 `loadPersistedTokens()`（至少 handleStatus/List/Refresh 接线；可用读文件断言）或通过行为测试；当前不含 → 失败；
   - 既有 OAuth/CLI auth 测试不回归。
-- [ ] **Step 2: 验证失败**：状态仍 false/方法缺失。
-- [ ] **Step 3: 最小实现**：OAuthService 方法 + CLI 三处 await。
-- [ ] **Step 4: 验证通过**：新测试 + oauthServicePersistedRestore / oauthTokenLifecycle / 认证回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：状态仍 false/方法缺失。
+- [x] **Step 3: 最小实现**：OAuthService 方法 + CLI 三处 await。
+- [x] **Step 4: 验证通过**：新测试 + oauthServicePersistedRestore / oauthTokenLifecycle / 认证回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

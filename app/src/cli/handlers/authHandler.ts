@@ -185,6 +185,14 @@ export class AuthHandler {
     }
   }
 
+  private async ensurePersistedTokensLoaded(): Promise<void> {
+    try {
+      await oauthService.loadPersistedTokens();
+    } catch (error) {
+      logger.warn('加载持久化 OAuth 令牌失败，继续使用内存状态', { error });
+    }
+  }
+
   /**
    * 处理登出命令
    */
@@ -224,6 +232,7 @@ export class AuthHandler {
    * 处理状态检查命令
    */
   async handleStatus(): Promise<void> {
+    await this.ensurePersistedTokensLoaded();
     const providers = oauthService.listProviders();
 
     if (providers.length === 0) {
@@ -265,6 +274,7 @@ export class AuthHandler {
    * 处理 Provider 列表命令
    */
   async handleList(): Promise<void> {
+    await this.ensurePersistedTokensLoaded();
     const providers = oauthService.listProviders();
 
     if (providers.length === 0) {
@@ -295,6 +305,7 @@ export class AuthHandler {
    * 处理刷新 Token 命令
    */
   async handleRefresh(): Promise<void> {
+    await this.ensurePersistedTokensLoaded();
     const providers = oauthService.listProviders();
 
     if (providers.length === 0) {

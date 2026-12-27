@@ -867,6 +867,7 @@ const zhKnowledge = {
     nextMatch: "下一个",
     copyJson: "复制 JSON",
     copied: "已复制",
+    copyFailed: "复制失败",
     exporting: "导出中...",
     exportSuccess: "导出成功（{{format}}）",
     exportRawJson: "导出完整字段 JSON",

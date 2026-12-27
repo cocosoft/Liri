@@ -928,6 +928,7 @@ const enKnowledge = {
     nextMatch: "Next",
     copyJson: "Copy JSON",
     copied: "Copied",
+    copyFailed: "Copy failed",
     exporting: "Exporting...",
     exportSuccess: "Exported ({{format}})",
     exportRawJson: "Export full-field JSON",

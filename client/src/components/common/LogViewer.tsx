@@ -1,10 +1,41 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { LogEntry } from "../../types";
 import { extractInternalSource } from "./logSourceUtils";
 import { currentLocale } from "../../utils/format";
+import { copyTextWithFallback } from "../../utils/clipboard";
 import { LogDialog } from "./LogDialog";
+
+type CopyFeedback = { id: string; ok: boolean };
+
+function useCopyFeedback() {
+  const [feedback, setFeedback] = useState<CopyFeedback | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    },
+    [],
+  );
+
+  const copy = useCallback(async (id: string, text: string) => {
+    const ok = await copyTextWithFallback(text);
+    setFeedback({ id, ok });
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setFeedback(null), 1500);
+  }, []);
+
+  return { feedback, copy };
+}
 
 function parseLogDetails(details: unknown): Record<string, unknown> | null {
   if (!details) return null;
@@ -37,18 +68,6 @@ function firstScalar(...values: unknown[]): string | undefined {
       return String(value);
   }
   return undefined;
-}
-
-async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // @ignore-catch: 剪贴板不可用时返回 false，不阻塞日志查看
-  }
-  return false;
 }
 
 function highlightText(text: string, query?: string): ReactNode {
@@ -115,7 +134,7 @@ function LogDetailModal({
   const { t } = useTranslation();
   const locale = currentLocale();
   const internalSource = extractInternalSource(log);
-  const [copied, setCopied] = useState(false);
+  const { feedback, copy } = useCopyFeedback();
   const detailsObj = parseLogDetails(log.details);
   const nestedContext =
     detailsObj?.context &&
@@ -168,15 +187,15 @@ function LogDetailModal({
       headerActions={
         <button
           onClick={async () => {
-            const ok = await copyToClipboard(JSON.stringify(log, null, 2));
-            if (ok) {
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            }
+            await copy("detail", JSON.stringify(log, null, 2));
           }}
           className={`px-2 py-1 text-xs rounded border ${isDark ? "border-gray-600 text-gray-300 hover:bg-gray-700" : "border-gray-300 text-gray-600 hover:bg-gray-50"}`}
         >
-          {copied ? t("logs.copied") : t("logs.copyJson")}
+          {feedback?.id === "detail"
+            ? feedback.ok
+              ? t("logs.copied")
+              : t("logs.copyFailed")
+            : t("logs.copyJson")}
         </button>
       }
     >
@@ -487,7 +506,7 @@ function LogViewer({
     if (onSelectLog) onSelectLog(log);
     else setInternalSelectedLog(log);
   };
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const { feedback: copyFeedback, copy } = useCopyFeedback();
   const [activeMatchPos, setActiveMatchPos] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -713,18 +732,14 @@ function LogViewer({
                       <button
                         onClick={async (e) => {
                           e.stopPropagation();
-                          const ok = await copyToClipboard(
-                            JSON.stringify(log, null, 2),
-                          );
-                          if (ok) {
-                            setCopiedId(log.id);
-                            setTimeout(() => setCopiedId(null), 1500);
-                          }
+                          await copy(log.id, JSON.stringify(log, null, 2));
                         }}
                         className={`shrink-0 px-1.5 py-0.5 text-[10px] rounded border ${isDark ? "border-gray-600 text-gray-400 hover:bg-gray-700" : "border-gray-300 text-gray-500 hover:bg-gray-100"}`}
                       >
-                        {copiedId === log.id
-                          ? t("logs.copied")
+                        {copyFeedback?.id === log.id
+                          ? copyFeedback.ok
+                            ? t("logs.copied")
+                            : t("logs.copyFailed")
                           : t("common.copy")}
                       </button>
                       <span

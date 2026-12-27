@@ -140,6 +140,17 @@ export class ImageFormatDetector {
       const format = this.detectFormatFromFile(filePath);
       if (!format) return null;
 
+      // Issue #1371：JPEG 走文件句柄流式段遍历，不受 64KB 探测缓冲限制
+      if (format.format === 'jpeg') {
+        const dims = this.parseJpegDimensionsFromFile(filePath);
+        if (!dims) return null;
+        return {
+          width: dims.width,
+          height: dims.height,
+          aspectRatio: parseFloat((dims.width / dims.height).toFixed(2)),
+        };
+      }
+
       const fd = fs.openSync(filePath, 'r');
       const buffer = Buffer.alloc(65536);
       let bytesRead = 0;
@@ -204,13 +215,6 @@ export class ImageFormatDetector {
         height = buffer.readUInt32BE(20);
         break;
       }
-      case 'jpeg': {
-        const dims = this.parseJpegDimensions(buffer);
-        if (!dims) return null;
-        width = dims.width;
-        height = dims.height;
-        break;
-      }
       case 'gif': {
         if (buffer.length < 10) return null;
         width = buffer.readUInt16LE(6);
@@ -244,49 +248,83 @@ export class ImageFormatDetector {
   }
 
   /**
-   * JPEG 尺寸：遍历段结构直到 SOF（C0–CF 中除 C4/C8/CC 外的所有帧类型，
-   * 兼容渐进式 SOF2 与 EXIF/ICC 等前置大段）。
+   * JPEG 尺寸：基于文件句柄遍历段结构直到 SOF（C0–CF 中除 C4/C8/CC 外的所有帧类型，
+   * 兼容渐进式 SOF2 与 EXIF/ICC 等前置大段），不受固定 64KB 探测缓冲限制。
    */
-  private parseJpegDimensions(
-    buffer: Buffer
+  private parseJpegDimensionsFromFile(
+    filePath: string
   ): { width: number; height: number } | null {
     const SOF_MARKERS = new Set([
       0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce,
       0xcf,
     ]);
-    let offset = 2;
-    while (offset + 4 <= buffer.length) {
-      if (buffer[offset] !== 0xff) {
-        offset++;
-        continue;
+    const fd = fs.openSync(filePath, 'r');
+    try {
+      const fileSize = fs.fstatSync(fd).size;
+      const readAt = (position: number, length: number): Buffer | null => {
+        if (position < 0 || position + length > fileSize) return null;
+        const buf = Buffer.alloc(length);
+        let total = 0;
+        while (total < length) {
+          const n = fs.readSync(
+            fd,
+            buf,
+            total,
+            length - total,
+            position + total
+          );
+          if (n <= 0) return null;
+          total += n;
+        }
+        return buf;
+      };
+
+      let offset = 2;
+      while (offset + 2 <= fileSize) {
+        const prefix = readAt(offset, 2);
+        if (!prefix) break;
+        if (prefix[0] !== 0xff) {
+          offset += 1;
+          continue;
+        }
+        let marker = prefix[1]!;
+        let markerOffset = offset;
+        // 连续 0xFF 为填充字节，取最后一个作为 marker 前缀
+        while (marker === 0xff) {
+          markerOffset += 1;
+          const next = readAt(markerOffset + 1, 1);
+          if (!next) return null;
+          marker = next[0]!;
+        }
+        offset = markerOffset;
+        // 无长度字段的独立 marker
+        if (
+          marker === 0x01 ||
+          marker === 0xd8 ||
+          (marker >= 0xd0 && marker <= 0xd7)
+        ) {
+          offset += 2;
+          continue;
+        }
+        if (marker === 0xd9 || marker === 0xda) break;
+        const lenBuf = readAt(offset + 2, 2);
+        if (!lenBuf) break;
+        const segmentLength = lenBuf.readUInt16BE(0);
+        if (segmentLength < 2) break;
+        if (SOF_MARKERS.has(marker)) {
+          // 从 offset+2 读 7 字节：[lenHi,lenLo,precision,heightHi,heightLo,widthHi,widthLo]
+          const dim = readAt(offset + 2, 7);
+          if (!dim) return null;
+          const height = dim.readUInt16BE(3);
+          const width = dim.readUInt16BE(5);
+          return width > 0 && height > 0 ? { width, height } : null;
+        }
+        offset += 2 + segmentLength;
       }
-      // 连续 0xFF 为填充字节，取最后一个作为 marker 前缀
-      while (offset + 1 < buffer.length && buffer[offset + 1] === 0xff) {
-        offset++;
-      }
-      if (offset + 3 >= buffer.length) break;
-      const marker = buffer[offset + 1]!;
-      // 无长度字段的独立 marker
-      if (
-        marker === 0x01 ||
-        marker === 0xd8 ||
-        (marker >= 0xd0 && marker <= 0xd7)
-      ) {
-        offset += 2;
-        continue;
-      }
-      if (marker === 0xd9 || marker === 0xda) break;
-      const segmentLength = buffer.readUInt16BE(offset + 2);
-      if (segmentLength < 2) break;
-      if (SOF_MARKERS.has(marker)) {
-        if (offset + 9 > buffer.length) return null;
-        const height = buffer.readUInt16BE(offset + 5);
-        const width = buffer.readUInt16BE(offset + 7);
-        return width > 0 && height > 0 ? { width, height } : null;
-      }
-      offset += 2 + segmentLength;
+      return null;
+    } finally {
+      fs.closeSync(fd);
     }
-    return null;
   }
 
   /** WebP 尺寸：兼容有损 VP8 / 无损 VP8L / 扩展 VP8X 三种块 */

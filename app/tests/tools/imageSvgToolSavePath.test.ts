@@ -83,4 +83,31 @@ describe('ImageSvgTool savePath 白名单（Issue #1321）', () => {
       rmSync(outside, { force: true });
     }
   });
+
+  it('savePath 大写/混合大小写 .SVG 扩展名归一化为单 .svg', async () => {
+    for (const suffix of ['.SVG', '.Svg']) {
+      const base = `issue1369-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const savePath = join(resolveOutputDir(), `${base}${suffix}`);
+      const expectedPath = join(resolveOutputDir(), `${base}.svg`);
+      let actualPath = '';
+      try {
+        await withFakeGenerator(async () => {
+          const result = await new ImageSvgTool().execute(
+            { prompt: 'test icon', savePath },
+            {} as never
+          );
+          actualPath = String(
+            (result.data as { filePath?: string } | undefined)?.filePath ?? ''
+          );
+          expect(result.success).toBe(true);
+          expect(actualPath).toBe(expectedPath);
+          expect(existsSync(expectedPath)).toBe(true);
+        });
+      } finally {
+        for (const file of [expectedPath, savePath, actualPath]) {
+          if (file) rmSync(file, { force: true });
+        }
+      }
+    }
+  });
 });

@@ -2,7 +2,7 @@
 
 - Issue: [#192](https://github.com/cocosoft/Liri/issues/192) `[bug] 供应商写操作事务顺序缺陷：409 仍写入新凭据、删除失败前已注销运行时 Provider`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/providers/ProviderManager.ts`
   - `app/src/ai/api/ProviderAPI.ts`
@@ -65,6 +65,10 @@
 - 不改凭据文件格式/校验规则。
 - 不改供应商删除级联停用模型/清理任务分工逻辑。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #192）
+- `ProviderManager.updateProvider()`：API Key 校验通过后只登记 `pendingCredential`（set/unset），DB UPDATE 与 `expectedRevision` stale 校验成功后才应用 `CredentialStore` 变更；stale 409/校验失败零凭据副作用。
+- `ProviderAPI.handleDeleteProvider()`：移除 DB 删除前的 `unregisterProviderFromRegistry`，改为 `deleteProvider(id)` 成功后再注销运行时并广播事件；404/异常路径不再提前移除。
+- 新增 `providerMutationAtomicity.test.ts`：真实临时 DB + 独立租户凭据覆盖 stale set/clear 不落盘，源码接线锁覆盖删除后注销顺序。
+- 验证：供应商/凭据相关回归 **18 pass / 0 fail**；`app` typecheck 通过；改动文件 ESLint 0 error。

@@ -202,11 +202,6 @@ export async function handleDeleteProvider(
 ): Promise<void> {
   const id = decodeURIComponent(match![1]);
   try {
-    // 先从 Registry 中移除（防止 DB 删除后仍残留在运行时）
-    const { unregisterProviderFromRegistry } =
-      await import('../providers/ProviderSyncService.js');
-    unregisterProviderFromRegistry(id);
-
     const { getProviderManager } =
       await import('../providers/ProviderManager.js');
     const providerManager = getProviderManager();
@@ -226,6 +221,10 @@ export async function handleDeleteProvider(
       sendError(res, '供应商不存在', 404);
       return;
     }
+    // DB 删除成功后再注销运行时实例（失败路径不得提前移除仍在 DB 的 Provider）
+    const { unregisterProviderFromRegistry } =
+      await import('../providers/ProviderSyncService.js');
+    unregisterProviderFromRegistry(id);
     notifyProvidersChanged('delete', id);
     sendJson(res, { success: true, disabledModels });
   } catch (err) {

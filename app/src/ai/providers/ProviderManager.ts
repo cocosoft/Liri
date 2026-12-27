@@ -554,6 +554,10 @@ export class ProviderManager {
     const fields: string[] = [];
     const values: unknown[] = [];
     const now = Math.floor(Date.now() / 1000);
+    let pendingCredential:
+      | { kind: 'set'; value: string }
+      | { kind: 'unset' }
+      | null = null;
 
     if (params.name !== undefined) {
       fields.push('name = ?');
@@ -570,7 +574,8 @@ export class ProviderManager {
     if (params.apiKey !== undefined) {
       // P0 凭据迁移：undefined=不改；''=保留；null=清除；非空=校验后设置（存 CredentialStore）
       if (params.apiKey === null) {
-        getCredentialStore().unset(id);
+        // 凭据变更延后到 DB 更新成功后再应用：stale write 409 不得产生副作用
+        pendingCredential = { kind: 'unset' };
         fields.push('api_key = ?');
         values.push(null);
       } else if (params.apiKey !== '') {
@@ -585,7 +590,7 @@ export class ProviderManager {
             'INVALID_API_KEY'
           );
         }
-        getCredentialStore().set(id, check.value);
+        pendingCredential = { kind: 'set', value: check.value };
         fields.push('api_key = ?');
         values.push(CRED_STORED_MARKER);
       }
@@ -657,6 +662,15 @@ export class ProviderManager {
         'PROVIDER_STALE_WRITE',
         { providerId: id }
       );
+    }
+
+    if (pendingCredential) {
+      const store = getCredentialStore();
+      if (pendingCredential.kind === 'set') {
+        store.set(id, pendingCredential.value);
+      } else {
+        store.unset(id);
+      }
     }
 
     logger.info(`供应商已更新: ${id}`);

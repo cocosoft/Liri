@@ -16,7 +16,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'fs';
-import { dirname, extname, join, resolve } from 'path';
+import { dirname, extname, resolve } from 'path';
 import { createHash } from 'crypto';
 import {
   Notebook,
@@ -217,6 +217,24 @@ export class NotebookManager {
     }
   }
 
+  /** 为新笔记分配唯一 .ipynb 路径：优先标题名，冲突时追加随机后缀避免覆盖 */
+  private allocateNotebookPath(name: string): string {
+    const baseName = sanitizeFileName(name) || 'notebook';
+    const preferred = resolve(this.notebookDir, `${baseName}.ipynb`);
+    if (!existsSync(preferred) && !this.findNotebookIdByPath(preferred)) {
+      return preferred;
+    }
+    for (;;) {
+      const candidate = resolve(
+        this.notebookDir,
+        `${baseName}-${randomIdSuffix(6)}.ipynb`
+      );
+      if (!existsSync(candidate) && !this.findNotebookIdByPath(candidate)) {
+        return candidate;
+      }
+    }
+  }
+
   /**
    * 保存Notebook（P1-1: 写标准 Jupyter nbformat 4.x）
    *
@@ -228,7 +246,7 @@ export class NotebookManager {
       this.ensureLoaded();
       const path = notebook.path
         ? this.normalizeNotebookPath(notebook.path)
-        : join(this.notebookDir, `${sanitizeFileName(notebook.name)}.ipynb`);
+        : this.allocateNotebookPath(notebook.name);
       const data = JSON.stringify(
         JupyterNotebookConverter.toJupyter(notebook),
         null,

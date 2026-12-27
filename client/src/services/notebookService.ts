@@ -105,6 +105,32 @@ export const notebookService = {
     return unwrap(res, "NOTEBOOK_LIST").notebooks;
   },
 
+  listNotesPage: async (params?: {
+    scope?: NoteScope;
+    tag?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ notebooks: NotebookSummary[]; total: number }> => {
+    const search = new URLSearchParams();
+    if (params?.scope) search.set("scope", params.scope);
+    if (params?.tag) search.set("tag", params.tag);
+    if (params?.limit !== undefined) search.set("limit", String(params.limit));
+    if (params?.offset !== undefined) {
+      search.set("offset", String(params.offset));
+    }
+    const query = search.toString() ? `?${search.toString()}` : "";
+    const res = await http.get<{
+      notebooks: NotebookSummary[];
+      total?: number;
+    }>(`${ENDPOINTS.notebooks.base}${query}`);
+    const data = unwrap(res, "NOTEBOOK_LIST");
+    const notebooks = Array.isArray(data?.notebooks) ? data.notebooks : [];
+    return {
+      notebooks,
+      total: typeof data?.total === "number" ? data.total : notebooks.length,
+    };
+  },
+
   searchNotes: async (
     query: string,
     scope?: NoteScope,

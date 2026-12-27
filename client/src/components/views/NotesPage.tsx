@@ -33,6 +33,39 @@ import { triggerBlobDownload } from "../../utils/exportMessage";
 import { toastInfo } from "../../stores/toastStore";
 
 const MD_RECENT_KEY = "liri-notes-open-md-paths";
+const NOTES_PAGE_SIZE = 50;
+
+interface NotesPageParams {
+  scope?: NoteScope;
+  tag?: string;
+  limit: number;
+  offset: number;
+}
+
+interface NotesPageResult {
+  notebooks: NotebookSummary[];
+  total: number | null;
+}
+
+async function fetchNotesPage(
+  params: NotesPageParams,
+): Promise<NotesPageResult> {
+  if (typeof notebookService.listNotesPage === "function") {
+    const page = await notebookService.listNotesPage(params);
+    const notebooks = Array.isArray(page?.notebooks) ? page.notebooks : [];
+    return {
+      notebooks,
+      total: typeof page?.total === "number" ? page.total : notebooks.length,
+    };
+  }
+  const filterParams: { scope?: NoteScope; tag?: string } = {};
+  if (params.scope) filterParams.scope = params.scope;
+  if (params.tag) filterParams.tag = params.tag;
+  const list = await notebookService.listNotes(
+    Object.keys(filterParams).length > 0 ? filterParams : undefined,
+  );
+  return { notebooks: Array.isArray(list) ? list : [], total: null };
+}
 
 function detailToSummary(detail: NotebookDetail): NotebookSummary {
   return {
@@ -113,6 +146,10 @@ export default function NotesPage() {
   const listRequestSeq = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const openingMdRef = useRef(false);
+  const loadingMoreRef = useRef(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [nextOffset, setNextOffset] = useState(0);
+  const [totalNotes, setTotalNotes] = useState<number | null>(null);
 
   const applyDetail = useCallback((detail: NotebookDetail) => {
     setSelectedId(detail.id);
@@ -204,11 +241,13 @@ export default function NotesPage() {
       const params: { scope?: NoteScope; tag?: string } = {};
       if (scopeFilter) params.scope = scopeFilter;
       if (tagFilter) params.tag = tagFilter;
-      const list = await notebookService.listNotes(
-        Object.keys(params).length > 0 ? params : undefined,
-      );
+      const page = await fetchNotesPage({
+        ...params,
+        limit: NOTES_PAGE_SIZE,
+        offset: 0,
+      });
       if (seq !== listRequestSeq.current) return null;
-      let merged = list;
+      let merged = page.notebooks;
       try {
         const stored = JSON.parse(
           localStorage.getItem(MD_RECENT_KEY) ?? "[]",
@@ -249,6 +288,8 @@ export default function NotesPage() {
         })
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
       setNotes(merged);
+      setNextOffset(page.notebooks.length);
+      setTotalNotes(page.total);
       return merged;
     } catch (e) {
       if (seq !== listRequestSeq.current) return null;
@@ -262,6 +303,51 @@ export default function NotesPage() {
       if (seq === listRequestSeq.current) setLoading(false);
     }
   }, [scopeFilter, tagFilter]);
+
+  const loadMoreNotes = useCallback(async () => {
+    if (loadingMoreRef.current || loading || totalNotes === null) return;
+    if (nextOffset >= totalNotes) return;
+    const seq = listRequestSeq.current;
+    const offset = nextOffset;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    setError(null);
+    const params: { scope?: NoteScope; tag?: string } = {};
+    if (scopeFilter) params.scope = scopeFilter;
+    if (tagFilter) params.tag = tagFilter;
+    try {
+      const page = await fetchNotesPage({
+        ...params,
+        limit: NOTES_PAGE_SIZE,
+        offset,
+      });
+      if (seq !== listRequestSeq.current) return;
+      setNotes((prev) => {
+        const byId = new Map(prev.map((note) => [note.id, note]));
+        for (const note of page.notebooks) byId.set(note.id, note);
+        return Array.from(byId.values()).sort((a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt),
+        );
+      });
+      const pageTotal = page.total ?? totalNotes;
+      const nextOffsetValue =
+        page.notebooks.length > 0
+          ? offset + page.notebooks.length
+          : (pageTotal ?? offset);
+      setNextOffset(Math.min(nextOffsetValue, pageTotal ?? nextOffsetValue));
+      setTotalNotes(pageTotal);
+    } catch (e) {
+      if (seq !== listRequestSeq.current) return;
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "listMore",
+      });
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+    }
+  }, [loading, nextOffset, scopeFilter, tagFilter, totalNotes]);
 
   const openMarkdownPath = useCallback(
     async (rawPath: string) => {
@@ -357,6 +443,9 @@ export default function NotesPage() {
   }, [refreshList, loadDetail, startNewNote]);
 
   const activeIsMarkdown = activeNote?.format === "markdown";
+  const hasMoreNotes = totalNotes !== null && nextOffset < totalNotes;
+  const displayedTotal =
+    totalNotes === null ? notes.length : Math.max(totalNotes, notes.length);
 
   useEffect(() => {
     const q = search.trim();
@@ -1255,6 +1344,30 @@ export default function NotesPage() {
                   </button>
                 </div>
               ))
+            )}
+            {totalNotes !== null && (totalNotes > 0 || notes.length > 0) && (
+              <div
+                data-testid="notes-pagination-status"
+                className="px-2 pt-2 text-center text-[11px] text-gray-400 dark:text-gray-500"
+              >
+                {t("notebookNotes.loadedCount", {
+                  loaded: notes.length,
+                  total: displayedTotal,
+                })}
+              </div>
+            )}
+            {hasMoreNotes && (
+              <button
+                type="button"
+                data-testid="notes-load-more"
+                onClick={() => void loadMoreNotes()}
+                disabled={loadingMore}
+                className="mt-1 w-full rounded-md border border-gray-200 px-2 py-1.5 text-xs text-gray-600 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+              >
+                {loadingMore
+                  ? t("notebookNotes.loadingMore")
+                  : t("notebookNotes.loadMore")}
+              </button>
             )}
           </div>
         </aside>

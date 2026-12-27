@@ -1,0 +1,193 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+
+const mocks = vi.hoisted(() => ({
+  listNotes: vi.fn(),
+  listNotesPage: vi.fn(),
+  getNote: vi.fn(),
+  searchNotes: vi.fn(),
+  createNote: vi.fn(),
+  updateNote: vi.fn(),
+  openMarkdown: vi.fn(),
+  deleteNote: vi.fn(),
+  batchDeleteNotes: vi.fn(),
+  listSnapshots: vi.fn(),
+  restoreSnapshot: vi.fn(),
+  listTrash: vi.fn(),
+  restoreTrash: vi.fn(),
+  purgeTrash: vi.fn(),
+  getSettings: vi.fn(),
+  updateSettings: vi.fn(),
+  renameNote: vi.fn(),
+  moveNote: vi.fn(),
+}));
+
+vi.mock("../services/notebookService", () => ({
+  notebookService: mocks,
+  NotebookRequestError: class NotebookRequestError extends Error {
+    status: number;
+    payload?: unknown;
+    constructor(message: string, status: number, payload?: unknown) {
+      super(message);
+      this.status = status;
+      this.payload = payload;
+    }
+  },
+}));
+
+vi.mock("../components/ChatArea/MarkdownRenderer", () => ({
+  default: ({ content }: { content: string }) => (
+    <div data-testid="md-render">{content}</div>
+  ),
+}));
+
+vi.mock("../stores/toastStore", () => ({ toastInfo: vi.fn() }));
+vi.mock("@/utils/handleError", () => ({ handleClientError: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+
+import NotesPage from "../components/views/NotesPage";
+
+function makeNote(id: string, updatedAt: string) {
+  return {
+    id,
+    title: `笔记 ${id}`,
+    preview: `preview ${id}`,
+    updatedAt,
+    path: `C:/notes/${id}.ipynb`,
+    cellCount: 1,
+    editable: true,
+    isNote: true,
+    format: "notebook" as const,
+    revision: `rev-${id}`,
+    source: "manual",
+    scope: "workspace" as const,
+    tags: ["工作"],
+    content: `content ${id}`,
+  };
+}
+
+const note1 = makeNote("note-1", "2026-12-27T04:00:00.000Z");
+const note2 = makeNote("note-2", "2026-12-27T03:00:00.000Z");
+const note3 = makeNote("note-3", "2026-12-27T02:00:00.000Z");
+const noteB = makeNote("note-b", "2026-12-27T01:00:00.000Z");
+
+function baseMocks() {
+  mocks.listNotes.mockResolvedValue([note1]);
+  mocks.searchNotes.mockResolvedValue([]);
+  mocks.listSnapshots.mockResolvedValue([]);
+  mocks.listTrash.mockResolvedValue([]);
+  mocks.getSettings.mockResolvedValue({
+    autoCapture: { enabled: false, useLlm: false, maxNotes: 50 },
+  });
+  mocks.getNote.mockImplementation(async (id: string) => {
+    const all = [note1, note2, note3, noteB];
+    return all.find((n) => n.id === id) ?? note1;
+  });
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  for (const fn of Object.values(mocks)) fn.mockReset();
+  baseMocks();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("笔记列表分页/加载更多 (#1391)", () => {
+  it("首屏分页请求并加载更多追加去重，达到总数后隐藏入口", async () => {
+    mocks.listNotesPage
+      .mockResolvedValueOnce({ notebooks: [note1, note2], total: 3 })
+      .mockResolvedValueOnce({ notebooks: [note3], total: 3 });
+    render(<NotesPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId("notebook-note-note-1")).toBeInTheDocument();
+    });
+    expect(mocks.listNotesPage).toHaveBeenCalledWith({
+      limit: 50,
+      offset: 0,
+    });
+    const status = screen.getByTestId("notes-pagination-status");
+    expect(status.textContent).toContain("2");
+    expect(status.textContent).toContain("3");
+    const loadMore = screen.getByTestId("notes-load-more");
+    fireEvent.click(loadMore);
+
+    await waitFor(() => {
+      expect(mocks.listNotesPage).toHaveBeenCalledWith({
+        limit: 50,
+        offset: 2,
+      });
+      expect(screen.getByTestId("notebook-note-note-3")).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId("notes-load-more")).not.toBeInTheDocument();
+    });
+    expect(mocks.listNotes).not.toHaveBeenCalled();
+  });
+
+  it("筛选切换重置分页，旧加载更多响应被丢弃", async () => {
+    let resolveStale: (value: {
+      notebooks: (typeof note3)[];
+      total: number;
+    }) => void = () => {};
+    mocks.listNotesPage.mockImplementation(
+      (params?: { scope?: string; offset?: number }) => {
+        if (params?.scope === "workspace") {
+          return Promise.resolve({ notebooks: [noteB], total: 1 });
+        }
+        if (params?.offset && params.offset > 0) {
+          return new Promise((resolve) => {
+            resolveStale = resolve;
+          });
+        }
+        return Promise.resolve({ notebooks: [note1, note2], total: 3 });
+      },
+    );
+    render(<NotesPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId("notebook-note-note-1")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("notes-load-more"));
+    await waitFor(() => {
+      expect(mocks.listNotesPage).toHaveBeenCalledWith({
+        limit: 50,
+        offset: 2,
+      });
+    });
+
+    fireEvent.change(screen.getByTestId("notes-scope-filter"), {
+      target: { value: "workspace" },
+    });
+    await waitFor(() => {
+      expect(mocks.listNotesPage).toHaveBeenCalledWith({
+        scope: "workspace",
+        limit: 50,
+        offset: 0,
+      });
+      expect(screen.getByTestId("notebook-note-note-b")).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByTestId("notebook-note-note-1"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("notes-load-more")).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveStale({ notebooks: [note3], total: 3 });
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("notebook-note-note-3"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("notebook-note-note-b")).toBeInTheDocument();
+    });
+  });
+});

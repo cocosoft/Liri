@@ -47,11 +47,11 @@ export function previewMediaDeleteBatchApproval(
   }
   if (!Array.isArray(parsed) || parsed.length === 0) return null;
   for (const item of parsed) {
-    if (typeof item !== 'string' || item.trim() === '') continue;
-    const safe = resolveSafePath(item);
+    // Issue #1417：不跳过空串/非字符串，统一由执行期同一 resolveSafePath 判定
+    const safe = resolveSafePath(item as string);
     if (!safe.valid) {
       return {
-        message: `Path rejected: ${item} — ${safe.error ?? '路径不在允许的目录范围内'}`,
+        message: `Path rejected: ${String(item)} — ${safe.error ?? '路径不在允许的目录范围内'}`,
         failureKind: 'safety_blocked',
       };
     }

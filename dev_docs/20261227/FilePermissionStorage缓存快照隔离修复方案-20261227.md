@@ -35,16 +35,16 @@
   - 写路径仍在 `writeFile` 成功时 `_readCache.delete(filePath)`；失败时缓存保持旧快照。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（扩展 filePermissionStorageConsistency.test.ts）：
+- [x] **Step 1: 写失败测试**（扩展 filePermissionStorageConsistency.test.ts）：
   - `makeStorage`；`await storage.saveRule(r1)`；`await storage.getAllRules()` 预热缓存；
   - `spyOn(fs,'renameSync')` 抛错；`await expect(storage.saveRule(r2)).rejects.toThrow()`；
   - 断言 `(await storage.getAllRules()).map(r=>r.id)` 仍为 `['r1']`（当前缓存已被 push r2 失败）；
   - 恢复 spy 后 `await storage.saveRule(r2)`；断言 getAllRules 为 `['r1','r2']`（无重复；当前重复 r2 失败）；
   - 另测 getter 拷贝：`const list = await storage.getAllRules(); list.push(...)` 后再次 getAllRules 不包含追加项。
-- [ ] **Step 2: 验证失败**：失败变更污染缓存/重复。
-- [ ] **Step 3: 最小实现**：readFile 拷贝/缓存 clone。
-- [ ] **Step 4: 验证通过**：`filePermissionStorageConsistency` + 权限/RBAC/FineGrained 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：失败变更污染缓存/重复。
+- [x] **Step 3: 最小实现**：readFile 拷贝/缓存 clone。
+- [x] **Step 4: 验证通过**：`filePermissionStorageConsistency` + 权限/RBAC/FineGrained 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

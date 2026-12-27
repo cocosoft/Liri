@@ -321,12 +321,13 @@ function redactSecrets(text: string): string {
       /-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----/g,
       '[REDACTED]'
     )
+    .replace(/(?:^|\n)\s*(?:set-)?cookie\s*:[^\r\n]*/gi, '\n[REDACTED]')
     .replace(
       /\b(?:sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b/g,
       '[REDACTED]'
     )
     .replace(
-      /\b((?:[A-Za-z0-9_-]*)?(?:password|passwd|secret[_-]?key|secret|token|api[_-]?key|authorization)["']?\s*[:=]\s*)(?:(?:bearer|basic)\s+)?(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi,
+      /\b((?:[A-Za-z0-9_-]*)?(?:password|passwd|secret[_-]?key|secret|token|api[_-]?key|authorization|cookie)["']?\s*[:=]\s*)(?:(?:bearer|basic)\s+)?(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi,
       '$1[REDACTED]'
     );
 }

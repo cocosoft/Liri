@@ -320,7 +320,16 @@ export class ImageProcessor {
       const fontSize =
         options.fontSize ??
         Math.max(16, Math.round(Math.min(imgWidth, imgHeight) * 0.05));
-      const fontColor = options.color ?? 'rgba(255,255,255,0.5)';
+      // Issue #1075：opacity 需真实作用于渲染；有限数字钳制到 0-1，非法值按未传处理。
+      const opacity =
+        typeof options.opacity === 'number' && Number.isFinite(options.opacity)
+          ? Math.min(1, Math.max(0, options.opacity))
+          : undefined;
+      // 显式传 opacity 且未传 color 时使用不透明基础色，使 0 / 0.5 / 1 语义直观；
+      // 未传 opacity 时保持既有默认半透明色。
+      const fontColor =
+        options.color ??
+        (opacity !== undefined ? '#ffffff' : 'rgba(255,255,255,0.5)');
       const padding = fontSize;
       let x = padding,
         y = padding;
@@ -352,7 +361,9 @@ export class ImageProcessor {
           : options.position?.endsWith('right')
             ? 'end'
             : 'start';
-      const svgText = `<svg width="${imgWidth}" height="${imgHeight}" xmlns="http://www.w3.org/2000/svg"><text x="${x}" y="${y}" font-size="${fontSize}" fill="${fontColor}" text-anchor="${anchor}" font-family="sans-serif">${escapeXml(options.text)}</text></svg>`;
+      const opacityAttr =
+        opacity !== undefined ? ` fill-opacity="${opacity}"` : '';
+      const svgText = `<svg width="${imgWidth}" height="${imgHeight}" xmlns="http://www.w3.org/2000/svg"><text x="${x}" y="${y}" font-size="${fontSize}" fill="${fontColor}" text-anchor="${anchor}" font-family="sans-serif"${opacityAttr}>${escapeXml(options.text)}</text></svg>`;
       const outputBuffer = await getSharp()(input)
         .composite([{ input: Buffer.from(svgText), top: 0, left: 0 }])
         .toBuffer();

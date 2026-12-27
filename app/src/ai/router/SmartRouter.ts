@@ -55,7 +55,12 @@ import type { RetryableResponse } from './RetryPolicy.js';
 import { TaskDecomposer } from './TaskDecomposer.js';
 import { OrchEngine } from './OrchEngine.js';
 import type { OrchResult } from './OrchEngine.js';
-import type { RouterConfig, RouterTier, RouteDecision } from './types.js';
+import type {
+  RouterConfig,
+  RouterTier,
+  RouteDecision,
+  JudgeCloudConfig,
+} from './types.js';
 import { ALL_ROUTER_TIERS } from './types.js';
 // 上界保护的阈值事实源（与 PlanDrivenLoop 快路径门**同源**：core `types/fastPath`）
 import { DEFAULT_FAST_PATH_MAX_LENGTH } from '@modules/types/fastPath';
@@ -105,6 +110,11 @@ export interface SmartRouterOptions {
 export class SmartRouter {
   private config: RouterConfig;
   private judgeService: JudgeService;
+  private readonly classifyLocal:
+    | ((message: string) => Promise<RouterTier>)
+    | null;
+  private readonly explicitCloudJudgeProvider?: AIProvider;
+  private cloudJudgeProvider?: AIProvider;
   private tierResolver: TierResolver;
   private sessionStore: SessionRouterStore | null;
   private modelRouter: ModelRouter;
@@ -114,12 +124,17 @@ export class SmartRouter {
 
   constructor(options: SmartRouterOptions) {
     this.config = options.config;
-    this.judgeService = new JudgeService(
-      options.classifyLocal ?? null,
-      options.config.judge,
-      options.cloudJudgeProvider
-    );
     this.providerRegistry = options.providerRegistry;
+    this.classifyLocal = options.classifyLocal ?? null;
+    this.explicitCloudJudgeProvider = options.cloudJudgeProvider;
+    this.cloudJudgeProvider =
+      options.cloudJudgeProvider ??
+      this.resolveCloudJudgeProvider(options.config.judge);
+    this.judgeService = new JudgeService(
+      this.classifyLocal,
+      options.config.judge,
+      this.cloudJudgeProvider
+    );
     this.tierResolver = new TierResolver(
       options.config,
       options.providerRegistry
@@ -128,7 +143,7 @@ export class SmartRouter {
     this.modelRouter = ModelRouter.getInstance();
 
     // 初始化 TaskDecomposer
-    const classifyFn = options.classifyLocal
+    const classifyFn = this.classifyLocal
       ? async (msg: string) => this.judgeService.classify(msg)
       : null;
     this.taskDecomposer = new TaskDecomposer(
@@ -210,6 +225,7 @@ export class SmartRouter {
       reason = '跳过 Judge，使用默认 tier';
     } else {
       try {
+        this.ensureJudgeProvider();
         const judgeResult = await this.judgeService.classify(message);
         tier = judgeResult.tier;
         reason = judgeResult.reason;
@@ -368,6 +384,40 @@ export class SmartRouter {
   }
 
   /**
+   * 根据 config.judge 从 ProviderRegistry 解析云端 Judge Provider。
+   * 优先级：judge.model 精确映射 → provider（id/type）→ 裸 UUID 补 db: 前缀。
+   */
+  private resolveCloudJudgeProvider(
+    judge?: JudgeCloudConfig
+  ): AIProvider | undefined {
+    if (!judge) return undefined;
+    const byModel = this.providerRegistry.getByModel(judge.model);
+    if (byModel) return byModel;
+    const byProvider = this.providerRegistry.getByType(judge.provider);
+    if (byProvider) return byProvider;
+    if (judge.provider && !judge.provider.startsWith('db:')) {
+      return this.providerRegistry.getByType(`db:${judge.provider}`);
+    }
+    return undefined;
+  }
+
+  /**
+   * Issue #643：启动时 Provider 可能尚未同步到 Registry；
+   * 在真正执行 Judge 前再次尝试懒解析并重建 JudgeService。
+   */
+  private ensureJudgeProvider(): void {
+    if (!this.config.judge || this.cloudJudgeProvider) return;
+    const resolved = this.resolveCloudJudgeProvider(this.config.judge);
+    if (!resolved) return;
+    this.cloudJudgeProvider = resolved;
+    this.judgeService = new JudgeService(
+      this.classifyLocal,
+      this.config.judge,
+      resolved
+    );
+  }
+
+  /**
    * 更新配置（运行时配置变化时调用）
    *
    * Issue #626：支持部分更新（前端只传 enabled/defaultTier/sessionSticky）。
@@ -388,17 +438,13 @@ export class SmartRouter {
     };
     this.config = merged;
     this.tierResolver.updateConfig(merged);
-    // 重建 JudgeService 时需从旧实例提取 private 字段（classifyLocal、cloudProvider）
-    const oldJudge = this.judgeService;
-    type JudgeInternals = {
-      classifyLocal: ((message: string) => Promise<RouterTier>) | null;
-      cloudProvider: unknown;
-    };
-    const internals = oldJudge as unknown as JudgeInternals;
+    this.cloudJudgeProvider =
+      this.explicitCloudJudgeProvider ??
+      this.resolveCloudJudgeProvider(merged.judge);
     this.judgeService = new JudgeService(
-      internals.classifyLocal ?? null,
+      this.classifyLocal,
       merged.judge,
-      internals.cloudProvider as AIProvider | undefined
+      this.cloudJudgeProvider
     );
   }
 

@@ -2,7 +2,7 @@
 
 - Issue: [#643](https://github.com/cocosoft/Liri/issues/643) `[bug] SmartRouter 未注入云端 Judge Provider 且 JudgeService 忽略 judge.model/timeoutMs，智能分级恒回退默认档`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/router/SmartRouter.ts`
   - `app/src/ai/router/JudgeService.ts`
@@ -91,6 +91,10 @@
 - 不修改 `smartRouterStep` / `BootPipelineIntegrator` 构造参数（内部解析自动生效）。
 - 不改用户配置结构或 UI；不改 `JudgeService.parseResponse` 逻辑（#588 已修）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #643）
+- `SmartRouter.ts`：保存 `classifyLocal`/`explicitCloudJudgeProvider`；按 `config.judge` 从 ProviderRegistry 解析 provider（`getByModel(judge.model)` → `getByType(judge.provider)` → 裸 UUID 尝试 `db:<id>`）；构造时解析 + `decide()` Judge 分支前 `ensureJudgeProvider()` 懒解析；`updateConfig` 重新解析（显式注入优先）并重建 JudgeService。
+- `JudgeService.ts`：`classifyCloud` 通过 `chat(messages, { model: cloudJudge.model, signal })` 使用配置模型与超时 AbortSignal，`finally` 清理 timer；超时/失败沿用 catch 回退 medium。
+- 新增 `smartRouterJudgeWiring.test.ts`：ProviderRegistry 解析/懒解析命中 complex 并校验 model/signal；JudgeService 超时 abort 回退 medium。
+- 验证：定向回归 **28 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`tests/tools/AgentTool/*.test.ts` 既有类型错误）阻断，本次改动文件无类型报错。

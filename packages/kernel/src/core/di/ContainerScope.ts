@@ -86,6 +86,10 @@ export class ContainerScope {
         { serviceId: descriptor.id, scope: descriptor.scope }
       );
     }
+    // 覆盖注册：旧描述符对应的 singleton 缓存与 dispose 登记已失效
+    // （否则 resolve 会继续命中旧实例，registerInstance 传入的新实例也会被忽略）
+    this.singletonInstances.delete(descriptor.id);
+    this.disposeManager.unregister(descriptor.id);
     this.descriptors.set(descriptor.id, descriptor as ServiceDescriptor);
   }
 

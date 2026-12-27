@@ -165,6 +165,22 @@ describe('A6-1-2b calendarApiService', () => {
       deps
     );
     expect(calls.added[3]!.reminderMinutes).toEqual([60, 15]);
+
+    // 非法 status 拒绝且不写盘
+    const invalidStatus = await addCalendarEvent(
+      {
+        summary: '非法状态',
+        start: '2026-01-01T10:00:00Z',
+        status: 'bogus',
+      },
+      deps
+    );
+    expect(invalidStatus).toEqual({
+      ok: false,
+      reason: 'invalid-status',
+      message: '无效的状态值：bogus',
+    });
+    expect(calls.added).toHaveLength(4);
   });
 
   it('update / delete / export 透传参数', async () => {
@@ -172,6 +188,21 @@ describe('A6-1-2b calendarApiService', () => {
     const deps = { createCalendarTool: () => tool };
     await updateCalendarEvent('id-1', { summary: '改' }, deps);
     expect(calls.updated).toEqual([{ id: 'id-1', updates: { summary: '改' } }]);
+
+    // 非法 status 拒绝且不调用 update；合法 status 透传
+    expect(
+      await updateCalendarEvent('id-1', { status: 'bogus' }, deps)
+    ).toEqual({
+      ok: false,
+      reason: 'invalid-status',
+      message: '无效的状态值：bogus',
+    });
+    expect(calls.updated).toHaveLength(1);
+    expect(
+      await updateCalendarEvent('id-1', { status: EventStatus.COMPLETED }, deps)
+    ).toEqual({ ok: true });
+    expect(calls.updated).toHaveLength(2);
+    expect(calls.updated[1]!.updates.status).toBe(EventStatus.COMPLETED);
     await deleteCalendarEvent('id-1', deps);
     expect(calls.deleted).toEqual(['id-1']);
     await expect(exportCalendarIcs('id-1', deps)).resolves.toBe(
@@ -224,6 +255,16 @@ describe('A6-1-2b calendarApiService', () => {
     expect(calls.batch).toEqual([
       { ids: ['a', 'b'], status: EventStatus.CANCELLED },
     ]);
+
+    // 非法 status 批量接口同样拒绝，不调用工具
+    expect(
+      await batchUpdateCalendarStatus({ ids: ['a'], status: 'bogus' }, deps)
+    ).toEqual({
+      ok: false,
+      reason: 'invalid-status',
+      message: '无效的状态值：bogus',
+    });
+    expect(calls.batch).toHaveLength(1);
   });
 
   it('checkCalendarOverdue 返回被标记的 id 列表', async () => {

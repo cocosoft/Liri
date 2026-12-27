@@ -52,3 +52,48 @@ export function rebuildTagRelationGraph(memories: Memory[]): number {
   );
   return pairs.size;
 }
+
+function normalizeTagList(tags: string[] | undefined): Set<string> {
+  const result = new Set<string>();
+  for (const raw of tags ?? []) {
+    const tag = typeof raw === 'string' ? raw.trim() : '';
+    if (tag) result.add(tag);
+  }
+  return result;
+}
+
+/**
+ * GitHub #439：写路径增量更新某条记忆的 tag 关系边。
+ * 仅移除并重建与该 memory 相关的边，不触碰其它记忆之间的边；
+ * 候选集通常来自 recentSummaryCache，空/不全时由维护期全量重建兜底。
+ */
+export function upsertTagRelationsForMemory(
+  memory: Memory,
+  candidates: Memory[]
+): number {
+  memoryRelationGraph.removeMemory(memory.id);
+  const myTags = normalizeTagList(memory.metadata?.tags);
+  if (myTags.size === 0) return 0;
+  let added = 0;
+  const now = Date.now();
+  for (const other of candidates) {
+    if (other.id === memory.id) continue;
+    const otherTags = normalizeTagList(other.metadata?.tags);
+    let shared = 0;
+    for (const tag of myTags) {
+      if (otherTags.has(tag)) shared += 1;
+    }
+    if (shared === 0) continue;
+    const sourceId = memory.id < other.id ? memory.id : other.id;
+    const targetId = memory.id < other.id ? other.id : memory.id;
+    memoryRelationGraph.addRelation({
+      sourceId,
+      targetId,
+      relationType: 'tag',
+      strength: Math.min(1, 0.5 + 0.1 * (shared - 1)),
+      createdAt: now,
+    });
+    added += 1;
+  }
+  return added;
+}

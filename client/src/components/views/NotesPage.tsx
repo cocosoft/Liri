@@ -401,6 +401,12 @@ export default function NotesPage() {
   }, [notes]);
 
   useEffect(() => {
+    if (tagFilter && !availableTags.includes(tagFilter)) {
+      setTagFilter("");
+    }
+  }, [availableTags, tagFilter]);
+
+  useEffect(() => {
     if (folderFilter && !availableFolders.includes(folderFilter)) {
       setFolderFilter("");
     }

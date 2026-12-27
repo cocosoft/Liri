@@ -40,6 +40,9 @@ export class TeammateManager {
   private messageHistory: Map<string, Message[]> = new Map();
   private config: TeamManagerConfig;
   private globalMessageHandlers: Set<MessageHandler> = new Set();
+  /** issue #1135：在途 spawn 的名称/名额占位（避免检查与 await 之间被并发绕过） */
+  private pendingSpawnNames: Set<string> = new Set();
+  private pendingSpawnCount = 0;
 
   constructor(config: TeamManagerConfig = {}) {
     this.config = {
@@ -69,12 +72,11 @@ export class TeammateManager {
     type: TeammateBackendType,
     config: TeammateConfig
   ): Promise<TeammateHandle> {
-    if (
-      this.activeTeammates.size >=
-      (this.config.maxTeammates ?? getTaskConcurrencyLimits().maxTeammates)
-    ) {
+    const limit =
+      this.config.maxTeammates ?? getTaskConcurrencyLimits().maxTeammates;
+    if (this.activeTeammates.size + this.pendingSpawnCount >= limit) {
       throw new AppError(
-        `Maximum number of teammates (${this.config.maxTeammates}) reached`,
+        `Maximum number of teammates (${limit}) reached`,
         ErrorCategory.EXECUTION,
         ErrorSeverity.HIGH,
         '1000'
@@ -92,7 +94,7 @@ export class TeammateManager {
     }
 
     const existingTeammate = this.findTeammateByName(config.name);
-    if (existingTeammate) {
+    if (existingTeammate || this.pendingSpawnNames.has(config.name)) {
       throw new AppError(
         `Teammate with name ${config.name} already exists`,
         ErrorCategory.EXECUTION,
@@ -101,26 +103,34 @@ export class TeammateManager {
       );
     }
 
-    const handle = await backend.spawn(config);
-    this.activeTeammates.set(handle.id, handle);
+    // issue #1135：检查通过后同步占位（名称 + 名额），await 期间并发 spawn 必须被拒
+    this.pendingSpawnCount++;
+    this.pendingSpawnNames.add(config.name);
+    try {
+      const handle = await backend.spawn(config);
+      this.activeTeammates.set(handle.id, handle);
 
-    this.teamMembers.set(handle.id, {
-      handle,
-      joinedAt: Date.now(),
-      lastActiveAt: Date.now(),
-      messageCount: 0,
-    });
-
-    this.messageHistory.set(handle.id, []);
-
-    if (this.config.enableStatusTracking) {
-      backend.onStatusChange(handle, (status) => {
-        this.handleStatusChange(handle.id, status);
+      this.teamMembers.set(handle.id, {
+        handle,
+        joinedAt: Date.now(),
+        lastActiveAt: Date.now(),
+        messageCount: 0,
       });
-    }
 
-    logger.info(`Teammate ${config.name} (${type}) spawned successfully`);
-    return handle;
+      this.messageHistory.set(handle.id, []);
+
+      if (this.config.enableStatusTracking) {
+        backend.onStatusChange(handle, (status) => {
+          this.handleStatusChange(handle.id, status);
+        });
+      }
+
+      logger.info(`Teammate ${config.name} (${type}) spawned successfully`);
+      return handle;
+    } finally {
+      this.pendingSpawnCount--;
+      this.pendingSpawnNames.delete(config.name);
+    }
   }
 
   async killTeammate(teammateId: string): Promise<void> {

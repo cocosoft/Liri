@@ -164,6 +164,67 @@ describe("LogViewer", () => {
     }
   });
 
+  it("日志详情 JSON details 格式化展示并支持独立复制", async () => {
+    const originalClipboard = Object.getOwnPropertyDescriptor(
+      navigator,
+      "clipboard",
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+      configurable: true,
+    });
+    try {
+      const structuredLog: LogEntry = {
+        ...makeLog("info", "structured-details"),
+        details: JSON.stringify({ a: 1, nested: { b: 2 } }),
+      };
+      render(
+        <LogViewer
+          logs={[structuredLog]}
+          selectedLogId="log-info"
+          onSelectLog={vi.fn()}
+        />,
+      );
+      const pre = document.querySelector("pre");
+      expect(pre?.textContent).toContain('"a": 1');
+      expect(pre?.textContent).toContain('"b": 2');
+      expect(pre?.textContent).toContain("\n");
+
+      fireEvent.click(screen.getByRole("button", { name: "复制详情" }));
+      expect(
+        await screen.findByRole("button", { name: "已复制" }),
+      ).toBeInTheDocument();
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+        JSON.stringify({ a: 1, nested: { b: 2 } }, null, 2),
+      );
+    } finally {
+      if (originalClipboard) {
+        Object.defineProperty(navigator, "clipboard", originalClipboard);
+      } else {
+        delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+      }
+    }
+  });
+
+  it("日志详情非 JSON details 原样展示", () => {
+    const plainLog: LogEntry = {
+      ...makeLog("info", "plain-details"),
+      details: "raw details text",
+    };
+    render(
+      <LogViewer
+        logs={[plainLog]}
+        selectedLogId="log-info"
+        onSelectLog={vi.fn()}
+      />,
+    );
+    const pre = document.querySelector("pre");
+    expect(pre?.textContent).toBe("raw details text");
+    expect(
+      screen.getByRole("button", { name: "复制详情" }),
+    ).toBeInTheDocument();
+  });
+
   it("日志详情展示关联上下文并可跳转会话", () => {
     const onOpenSession = vi.fn();
     const sessionLog: LogEntry = {

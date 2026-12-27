@@ -1243,8 +1243,8 @@ export class MemoryStoreImpl implements MemoryStore {
       const now = new Date();
       const createdAt = parseDate(data.createdAt, now);
       const updatedAt = parseDate(data.updatedAt, createdAt);
-      const memoryId =
-        typeof data.id === "string" && data.id.trim() ? data.id : id;
+      // GitHub #403：返回 id 固定为路径主键（写回时自愈不一致的 frontmatter id）
+      const memoryId = id;
 
       // 构建记忆对象
       const memory: Memory = {

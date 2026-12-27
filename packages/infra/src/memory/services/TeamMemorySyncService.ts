@@ -16,6 +16,7 @@ import {
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { configManager } from '@openliri/infra/config';
 import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
+import { withMemoryWriteLock } from '../utils/MemoryWriteLock';
 import {
   TeamMemorySyncStateStore,
 } from './TeamMemorySyncStateStore';
@@ -427,6 +428,11 @@ export class TeamMemorySyncService {
    * 执行同步
    */
   async sync(): Promise<SyncResult> {
+    // GitHub #621：团队同步路径纳入跨进程写锁
+    return withMemoryWriteLock(this.config.localDir, () => this.syncImpl());
+  }
+
+  private async syncImpl(): Promise<SyncResult> {
     if (this.status === SyncStatus.SYNCING) {
       logger.warn('Sync already in progress');
       return inProgressSyncResult();

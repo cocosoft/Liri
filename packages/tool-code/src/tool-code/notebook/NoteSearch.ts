@@ -110,6 +110,16 @@ function parseSimpleFrontmatter(content: string): Record<string, string> {
   return fields;
 }
 
+/** 安全截断文本：长度不超过 max，且不把 emoji 代理对劈开 */
+export function truncateTextSafe(text: string, max: number): string {
+  if (max <= 0) return '';
+  if (text.length <= max) return text;
+  let end = max;
+  const code = text.charCodeAt(end - 1);
+  if (code >= 0xd800 && code <= 0xdbff) end -= 1;
+  return text.slice(0, end);
+}
+
 /** 从正文中截取命中片段（大小写不敏感；首尾按需加省略号） */
 export function noteSearchSnippet(
   content: string,
@@ -117,8 +127,16 @@ export function noteSearchSnippet(
 ): string | undefined {
   const index = content.toLowerCase().indexOf(query.toLowerCase());
   if (index < 0) return undefined;
-  const start = Math.max(0, index - 40);
-  const end = Math.min(content.length, index + query.length + 60);
+  let start = Math.max(0, index - 40);
+  if (start > 0) {
+    const code = content.charCodeAt(start);
+    if (code >= 0xdc00 && code <= 0xdfff) start -= 1;
+  }
+  let end = Math.min(content.length, index + query.length + 60);
+  if (end < content.length) {
+    const code = content.charCodeAt(end - 1);
+    if (code >= 0xd800 && code <= 0xdbff) end += 1;
+  }
   const text = content.slice(start, end).replace(/\s+/g, ' ').trim();
   return `${start > 0 ? '…' : ''}${text}${end < content.length ? '…' : ''}`;
 }

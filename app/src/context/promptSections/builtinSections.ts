@@ -273,9 +273,7 @@ export const BUILTIN_SECTIONS = {
       );
       if (filtered.length === 0) return null;
 
-      const summaries = filtered
-        .map((s, i) => `${i + 1}. ${s}`)
-        .join('\n');
+      const summaries = filtered.map((s, i) => `${i + 1}. ${s}`).join('\n');
 
       // Phase 2: hash-based 缓存保护 — 内容未变时跳过重建
       // C-2：key 经 sectionCacheKey 构造（带 locale 前缀），与 resolveSystemPromptSections 同构
@@ -538,14 +536,15 @@ ${overlay}`;
       const query = getCurrentKnowledgeQuery();
       if (!query?.trim()) return null;
       try {
-        const { searchNotesInStore } = await import('@openliri/tool-code');
+        const { searchNotesInStore, truncateTextSafe } =
+          await import('@openliri/tool-code');
         const hits = searchNotesInStore(query, 3);
         if (hits.length === 0) return null;
         const lines: string[] = ['## 相关笔记'];
         for (const hit of hits) {
           const location =
             hit.path ?? (hit.notebookId ? `notebook:${hit.notebookId}` : '');
-          const snippet = (hit.snippet ?? '').slice(0, 140);
+          const snippet = truncateTextSafe(hit.snippet ?? '', 140);
           const meta = `${hit.scope ?? 'user'}/${hit.source ?? 'manual'}`;
           lines.push(
             `- [${hit.title}]${location ? ` (${location})` : ''} [${meta}]: ${snippet}`
@@ -556,8 +555,9 @@ ${overlay}`;
         );
         const text = lines.join('\n');
         const MAX_CHARS = 1200;
-        return text.length > MAX_CHARS
-          ? `${text.slice(0, MAX_CHARS)}\n...(已截断)`
+        const truncated = truncateTextSafe(text, MAX_CHARS);
+        return truncated.length < text.length
+          ? `${truncated}\n...(已截断)`
           : text;
       } catch {
         // @ignore-catch — 笔记检索失败时省略该段，不阻断 prompt 组装

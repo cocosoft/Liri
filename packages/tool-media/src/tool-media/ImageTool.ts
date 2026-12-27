@@ -420,9 +420,20 @@ export class ImageTool extends BaseTool {
         error: 'Target format is required for convert action',
       };
     const ext = `.${params.format}`;
-    const outputPath =
-      params.outputPath ||
-      params.inputPath.replace(path.extname(params.inputPath), ext);
+    let outputPath = params.outputPath;
+    if (!outputPath) {
+      // Issue #1454：按 path.parse 生成同目录默认路径；同格式转换加 _converted 避免覆盖原图
+      const parsed = path.parse(params.inputPath);
+      const normalizeExt = (value: string): string => {
+        const lower = value.toLowerCase();
+        return lower === '.jpg' ? '.jpeg' : lower;
+      };
+      const sameFormat = normalizeExt(parsed.ext) === normalizeExt(ext);
+      outputPath = path.join(
+        parsed.dir,
+        `${parsed.name}${sameFormat ? '_converted' : ''}${ext}`
+      );
+    }
     const result = await imageProcessor.convert(
       params.inputPath,
       outputPath,

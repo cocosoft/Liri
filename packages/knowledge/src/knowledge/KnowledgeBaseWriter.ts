@@ -386,7 +386,10 @@ export class KnowledgeBaseWriter {
 
   private sanitizeFileName(name: string): string {
     // 委托统一入口处理非法字符（含全角符号），保留额外的空格→下划线和长度截断
-    return sanitizeFileNameBase(name).replace(/\s+/g, '_').slice(0, 100);
+    return (
+      sanitizeFileNameBase(name).replace(/\s+/g, '_').slice(0, 100) ||
+      '未命名文档'
+    );
   }
 
   private buildFrontmatter(metadata: Record<string, unknown>): string {

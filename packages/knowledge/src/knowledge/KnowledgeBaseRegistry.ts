@@ -290,6 +290,7 @@ export class KnowledgeBaseRegistry {
       throw new Error(`知识库 "${safeName}" 不存在`);
     }
 
+    if (!updates || typeof updates !== 'object') updates = {};
     if (typeof updates.label === 'string' && updates.label.trim().length > 0) {
       data.bases[safeName].label = updates.label.trim();
     }

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterAll, spyOn } from 'bun:test';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { SessionSummarizer } from '../../src/chat/services/SessionSummarizer';
@@ -110,5 +110,27 @@ describe('项目摘要 items.db 保留上限', () => {
     } finally {
       nowSpy.mockRestore();
     }
+  });
+
+  it('非法 projectId 直接跳过，不在项目目录外写入摘要', async () => {
+    process.env.LIRI_DATA_DIR = dataDir;
+    const evilName = `evil-summary-${Date.now()}`;
+    const evilId = `../${evilName}`;
+    const outsideDir = join(dataDir, evilName);
+    const summarizer = new SessionSummarizer(() => undefined);
+    await summarizer.summarize(
+      {
+        id: 's-evil',
+        metadata: { projectId: evilId },
+        messages: [
+          { role: 'assistant', content: '历史消息' },
+          { role: 'assistant', content: '历史消息' },
+          { role: 'user', content: '请帮我分析销售数据' },
+        ],
+      } as never,
+      { role: 'assistant', content: '好的，已生成分析结果' } as never
+    );
+    expect(existsSync(outsideDir)).toBe(false);
+    expect(existsSync(join(outsideDir, 'summaries.json'))).toBe(false);
   });
 });

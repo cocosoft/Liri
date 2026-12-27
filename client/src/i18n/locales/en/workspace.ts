@@ -1394,6 +1394,7 @@ const enWorkspace = {
       "e.g. System architecture, Module design, Scalability",
     recommendedModel: "Recommended Model",
     modelInherit: "(Use the chat model from Task Routing)",
+    modelUnavailable: "{{model}} (unavailable)",
     modelHint:
       "Once selected, this model is used when the role is delegated to; otherwise the default model from Task Routing is used.",
     allowedTools: "Tool allowlist",

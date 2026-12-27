@@ -184,6 +184,12 @@ function AgentModelBindingConfig({ isDark }: AgentModelBindingConfigProps) {
                 }`}
               >
                 <option value="">{t("council.modelInherit")}</option>
+                {role.model &&
+                  !models.some((m) => m.modelId === role.model) && (
+                    <option value={role.model}>
+                      {t("council.modelUnavailable", { model: role.model })}
+                    </option>
+                  )}
                 {models.map((m) => (
                   <option key={m.id} value={m.modelId}>
                     {m.name}

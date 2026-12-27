@@ -17,6 +17,13 @@ import type { ScopedStreamAppend } from './sessionExecutionScope';
 
 const logger = getLogger('chat:kernelRuntimeProvider');
 
+export interface KernelSessionRecoveryReport {
+  enabled: boolean;
+  scanned: number;
+  recovered: number;
+  failures: number;
+}
+
 export interface KernelProjectionHost {
   getKernelStreamAppend(): ScopedStreamAppend | null;
   getRuntime(): KernelSessionRuntime | null;

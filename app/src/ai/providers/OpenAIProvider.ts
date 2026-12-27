@@ -62,7 +62,7 @@ import {
   hasProviderVisibleImages,
   stripMultimodalImagesForRetry,
 } from '../toolResultImages';
-import { isImageInputRejection } from './imageRejection';
+import { isImageInputRejection } from './providerCircuitBreaker';
 // P3-2（2026-11-17）：流式 tool_calls 累积 / 失败分类分别外移（行为逐字不变）
 import {
   finalizeStreamToolCalls,

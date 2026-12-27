@@ -185,3 +185,5 @@ export interface PdcaCheckpointMigrationResult {
   /** 失败数（仅 warn，不抛出） */
   errors: number;
 }
+
+export const DAY_MS = 24 * 60 * 60 * 1000;

@@ -39,7 +39,10 @@ describe('M10-C 任务域双表边界', () => {
   });
 
   test('`workitems`（PDCA 执行项）只由 tasks/PdcaWorkItemBridge 写', () => {
-    const bridge = read('src/tasks/PdcaWorkItemBridge.ts');
+    const bridge = [
+      read('src/tasks/PdcaWorkItemBridge.ts'),
+      read('src/tasks/pdcaBridgeSupport.ts'),
+    ].join('\n');
     expect(bridge).toContain("const WORKITEM_TABLE = 'workitems'");
     expect(bridge).not.toMatch(/\b(tasks)\b\s*(?:\(|SET|WHERE)/);
   });

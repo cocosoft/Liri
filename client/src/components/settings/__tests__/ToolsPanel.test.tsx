@@ -406,6 +406,43 @@ describe("ToolsPanel：三态覆写（写 settings.tools）", () => {
     expect(screen.queryByText("已保存（下一轮对话即生效）")).toBeNull();
   });
 
+  /** #695：恒保留工具不可写入 off；加载时按报表清理 raw 覆写 */
+  it("mandatory 工具禁用强制不可见；加载时丢弃 raw off 与未知名", async () => {
+    const mandatory: SharedToolVisibilityEntry = {
+      name: "todo_write",
+      category: "task",
+      registration: "registered",
+      visibleByDefault: true,
+      effective: "visible",
+      reasons: ["mandatory"],
+      risk: "medium",
+    };
+    visibility.mockResolvedValue([mandatory, REPORTS[0]]);
+    getVisibilityOverrides.mockResolvedValue({
+      todo_write: "off",
+      file_read: "off",
+      stale_tool: "on",
+    });
+
+    render(<ToolsPanel isDark={false} />);
+    await waitFor(() => expect(screen.getByText("todo_write")).toBeDefined());
+
+    // 恒保留行：强制不可见按钮禁用，点击不写覆写
+    const offButtons = screen.getAllByRole("button", {
+      name: "强制不可见",
+    }) as HTMLButtonElement[];
+    const todoOff = offButtons.find((b) =>
+      b.closest("div.px-3")?.textContent?.includes("todo_write"),
+    );
+    expect(todoOff).toBeDefined();
+    expect(todoOff!.disabled).toBe(true);
+    fireEvent.click(todoOff!);
+    expect(setVisibilityOverrides).not.toHaveBeenCalled();
+
+    // raw todo_write:off / stale_tool:on 已被清理 ⇒ 仅 file_read 属于强制关闭
+    expect(screen.getByText("已强制关闭 · 1")).toBeDefined();
+  });
+
   /** #680：刷新成功后不残留旧的保存失败提示 */
   it("保存失败后刷新成功 ⇒ 清除旧保存失败提示", async () => {
     setVisibilityOverrides.mockRejectedValueOnce(new Error("save failed"));

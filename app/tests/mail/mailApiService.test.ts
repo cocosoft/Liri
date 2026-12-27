@@ -25,6 +25,7 @@ import {
   type MailEmailToolLike,
 } from '@openliri/office/mail/api/mailApiService';
 import type { EmailAccount, EmailConfig } from '@openliri/office/mail/types';
+import { EmailConfigService } from '@openliri/office/email/EmailConfigService';
 
 function makeFakeTool(overrides: Partial<MailEmailToolLike> = {}) {
   const state: {
@@ -184,7 +185,7 @@ describe('A6-1-2a mailApiService', () => {
     expect(account.pass).toBe('enc(secret)');
   });
 
-  it('saveMailConfig：outlook / custom 默认值与已有配置清空逻辑', async () => {
+  it('saveMailConfig：outlook / custom 默认值、显式主机优先与单账户覆盖', async () => {
     const { deps, toolState } = makeDeps();
     toolState.accounts = [
       {
@@ -194,7 +195,7 @@ describe('A6-1-2a mailApiService', () => {
         user: 'old@x.com',
       },
     ];
-    // 原实现条件为 `provider==='gmail' || !smtpHost`：outlook 未给 smtpHost 时落入 gmail 默认分支
+    // outlook 未传 smtpHost 时也必须使用 Office 365 默认主机，不能落入 Gmail 分支
     const legacy = await saveMailConfig(
       {
         emailAddress: 'o@x.com',
@@ -203,33 +204,32 @@ describe('A6-1-2a mailApiService', () => {
       },
       deps
     );
-    expect(legacy.ok).toBe(true);
-    expect(toolState.accounts[0]!.smtpHost).toBe('smtp.gmail.com');
+    expect(legacy).toEqual({ ok: true, accountCount: 1 });
+    expect(toolState.accounts).toHaveLength(1);
+    expect(toolState.accounts[0]!.user).toBe('o@x.com');
+    expect(toolState.accounts[0]!.smtpHost).toBe('smtp.office365.com');
+    expect(toolState.accounts[0]!.smtpPort).toBe(587);
+    expect(toolState.accounts[0]!.imapHost).toBe('outlook.office365.com');
+    expect(toolState.accounts[0]!.imapPort).toBe(993);
+    // 单账户覆盖：直接 save 最新账户列表，不存在“先写空再追加”的中间态
+    expect(toolState.savedConfig?.accounts).toHaveLength(1);
+    expect(toolState.savedConfig?.accounts[0]!.user).toBe('o@x.com');
 
-    // 提供 smtpHost 后命中 outlook 分支
-    const outlook = makeDeps();
-    outlook.toolState.accounts = [
+    // gmail 显式 host/port 优先于默认值
+    const gmail = makeDeps();
+    await saveMailConfig(
       {
-        id: 'old',
-        provider: 'custom',
-        authMethod: 'password',
-        user: 'old@x.com',
-      },
-    ];
-    const outcome = await saveMailConfig(
-      {
-        emailAddress: 'o@x.com',
+        emailAddress: 'g@x.com',
         password: 'p',
-        provider: 'outlook',
-        smtpHost: 'smtp.office365.com',
+        provider: 'gmail',
+        smtpHost: 'smtp.proxy.example',
+        smtpPort: 2525,
       },
-      outlook.deps
+      gmail.deps
     );
-    expect(outcome.ok).toBe(true);
-    // 原逻辑：先清除已有配置（load→accounts=[]→save）再追加新账户
-    expect(outlook.toolState.savedConfig?.accounts).toEqual([]);
-    expect(outlook.toolState.accounts.length).toBe(1);
-    expect(outlook.toolState.accounts[0]!.smtpHost).toBe('smtp.office365.com');
+    expect(gmail.toolState.accounts[0]!.smtpHost).toBe('smtp.proxy.example');
+    expect(gmail.toolState.accounts[0]!.smtpPort).toBe(2525);
+    expect(gmail.toolState.accounts[0]!.imapHost).toBe('imap.gmail.com');
 
     const custom = makeDeps();
     await saveMailConfig(
@@ -244,6 +244,79 @@ describe('A6-1-2a mailApiService', () => {
     );
     expect(custom.toolState.accounts[0]!.smtpPort).toBe(587);
     expect(custom.toolState.accounts[0]!.imapPort).toBe(993);
+  });
+
+  it('saveMailConfig：真实 EmailConfigService 连续保存仅保留最新账户', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'office-mail-real-'));
+    const prevHome = process.env.LIRI_HOME;
+    process.env.LIRI_HOME = home;
+    const makeRealTool = (): MailEmailToolLike => {
+      const svc = new EmailConfigService();
+      return {
+        configService: svc,
+        getAccounts: () => svc.getAccounts(),
+        config: async (account: EmailAccount) => {
+          await svc.addAccount(account);
+        },
+        testConnection: async () => ({ ok: true }),
+        reader: {
+          async markRead() {},
+          async deleteMessage() {},
+        },
+        async search() {
+          return [];
+        },
+        async inbox() {
+          return [];
+        },
+        async send() {
+          return { messageId: '', accepted: [], rejected: [] };
+        },
+      };
+    };
+    const deps: MailApiDeps = {
+      createEmailTool: makeRealTool,
+      encryptPassword: (plain) => `enc(${plain})`,
+      officeHome: () => home,
+      recordSentMail: () => {},
+      getSentMails: () => [],
+    };
+    try {
+      const first = await saveMailConfig(
+        { emailAddress: 'a@x.com', password: 'p1', provider: 'gmail' },
+        deps
+      );
+      expect(first).toEqual({ ok: true, accountCount: 1 });
+      const second = await saveMailConfig(
+        { emailAddress: 'b@x.com', password: 'p2', provider: 'gmail' },
+        deps
+      );
+      expect(second).toEqual({ ok: true, accountCount: 1 });
+
+      const cfgPath = path.join(home, 'office', 'config', 'email.json');
+      const accounts = (
+        JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as EmailConfig
+      ).accounts;
+      expect(accounts).toHaveLength(1);
+      expect(accounts[0]!.user).toBe('b@x.com');
+      expect(accounts[0]!.pass).toBe('enc(p2)');
+
+      await saveMailConfig(
+        { emailAddress: 'o@x.com', password: 'p3', provider: 'outlook' },
+        deps
+      );
+      const afterOutlook = (
+        JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as EmailConfig
+      ).accounts;
+      expect(afterOutlook).toHaveLength(1);
+      expect(afterOutlook[0]!.user).toBe('o@x.com');
+      expect(afterOutlook[0]!.smtpHost).toBe('smtp.office365.com');
+      expect(afterOutlook[0]!.imapHost).toBe('outlook.office365.com');
+    } finally {
+      if (prevHome === undefined) delete process.env.LIRI_HOME;
+      else process.env.LIRI_HOME = prevHome;
+      fs.rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it('saveMailConfig（B4-3）：带 accountId 时按多账户 upsert 保留其它账户', async () => {

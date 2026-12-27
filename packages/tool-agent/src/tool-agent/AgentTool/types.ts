@@ -67,6 +67,11 @@ export interface AgentInput {
   subagent_type?: AgentType;
   /** 模型覆盖 */
   model?: string; // 模型 ID，由配置/模型体系提供（不硬编码）
+  /**
+   * 内部执行关联标识（issue #136）：Coordinator 传入 taskId 作为台账/引擎 run id，
+   * 使任务取消能命中同一条运行；不暴露给模型工具参数 schema。
+   */
+  runId?: string;
   /** 是否后台运行 */
   run_in_background?: boolean;
   /** Agent名称 */

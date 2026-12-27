@@ -6,6 +6,7 @@
 export const enKnowledgeAgentic = {
   agent: {
     recoverTaskFailed: "Failed to recover task",
+    cancelTaskFailed: "Failed to cancel task",
     title: "Agent Management",
     create: "Create Agent",
     config: "Configuration",
@@ -580,6 +581,8 @@ export const enKnowledgeAgentic = {
     searchMarketHint: "Enter keywords to search the ClawHub skill market",
     addCustomSource: "Add Custom Source",
     addSource: "Add",
+    sourceAddFailed: "Failed to add custom source",
+    sourceRemoveFailed: "Failed to remove custom source",
     enabled: "Enabled",
     disabled: "Disabled",
     systemSkill: "System Skills",

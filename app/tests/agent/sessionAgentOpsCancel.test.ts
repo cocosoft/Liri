@@ -1,0 +1,164 @@
+/**
+ * SessionAgentOps Agent 任务取消/终态/进度回退（issue #136）
+ *
+ * 使用临时数据目录 + 真实 shared SqliteTaskStore，但 Coordinator/AgentTool 全部使用桩，
+ * 不启动真实模型。
+ */
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Coordinator } from '@openliri/service/runtime/coordinator';
+import type { IAgentToolPort } from '@openliri/kernel/spi';
+import { TaskStatus } from '@openliri/kernel/taskStatus';
+import { TaskType } from '../../src/tasks/types';
+import { SessionAgentOps } from '../../src/runtime/api/sessionAgentOps';
+import { getSharedSqliteTaskStore } from '../../src/tasks/db/sharedTaskStore';
+
+const dataDir = mkdtempSync(join(tmpdir(), 'agent-ops-cancel-'));
+let seq = 0;
+
+function fakeTool(): IAgentToolPort {
+  return {
+    stopAgent: () => true,
+    execute: async () => ({ status: 'success', data: 'ok', output: 'ok' }),
+  };
+}
+
+function makeOps(coordinator: Coordinator): SessionAgentOps {
+  return new SessionAgentOps({
+    getCoordinator: () => coordinator,
+  } as never);
+}
+
+async function saveTask(
+  id: string,
+  status: TaskStatus,
+  description = '任务'
+): Promise<void> {
+  const store = await getSharedSqliteTaskStore();
+  await store.saveTaskState({
+    id,
+    type: TaskType.LOCAL_AGENT,
+    status,
+    description,
+    startTime: Date.now(),
+    toolUseCount: 0,
+    tokenCount: 0,
+    outputFile: '',
+    outputOffset: 0,
+    notified: false,
+    metadata: { agentTask: true },
+  });
+}
+
+beforeAll(() => {
+  process.env.LIRI_DATA_DIR = dataDir;
+});
+
+beforeEach(() => {
+  seq += 1;
+});
+
+afterAll(() => {
+  delete process.env.LIRI_DATA_DIR;
+  try {
+    rmSync(dataDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 3,
+      retryDelay: 50,
+    });
+  } catch {
+    // Windows：共享单例句柄释放滞后，交给系统临时目录清理
+  }
+});
+
+describe('SessionAgentOps cancel/progress（issue #136）', () => {
+  test('取消活跃任务：stopTask 受理并将 TaskStore 更新为 KILLED', async () => {
+    const coordinator = new Coordinator({ checkIntervalMs: 1 }, fakeTool());
+    const taskId = coordinator.addTask({
+      description: '排队任务',
+      prompt: 'p',
+    });
+    await saveTask(taskId, TaskStatus.PENDING);
+    const ops = makeOps(coordinator);
+
+    expect(await ops.cancelAgentTask(taskId)).toBe(true);
+    const state = await (await getSharedSqliteTaskStore()).getTaskState(taskId);
+    expect(state?.status).toBe(TaskStatus.KILLED);
+    expect(Number.isFinite(state?.endTime)).toBe(true);
+  });
+
+  test('取消重启遗留的 running 任务：内存未命中但持久层收敛为 KILLED', async () => {
+    const taskId = `task-stale-${seq}`;
+    await saveTask(taskId, TaskStatus.RUNNING);
+    const ops = makeOps(new Coordinator({ checkIntervalMs: 1 }, fakeTool()));
+
+    expect(await ops.cancelAgentTask(taskId)).toBe(true);
+    const state = await (await getSharedSqliteTaskStore()).getTaskState(taskId);
+    expect(state?.status).toBe(TaskStatus.KILLED);
+  });
+
+  test('取消不存在/已终态任务返回 false', async () => {
+    const doneId = `task-done-${seq}`;
+    await saveTask(doneId, TaskStatus.COMPLETED);
+    const ops = makeOps(new Coordinator({ checkIntervalMs: 1 }, fakeTool()));
+
+    expect(await ops.cancelAgentTask(`missing-${seq}`)).toBe(false);
+    expect(await ops.cancelAgentTask(doneId)).toBe(false);
+    const state = await (await getSharedSqliteTaskStore()).getTaskState(doneId);
+    expect(state?.status).toBe(TaskStatus.COMPLETED);
+  });
+
+  test('executeAgentTask 将 stopped 终态持久化为 KILLED', async () => {
+    const taskId = `task-stopped-${seq}`;
+    const start = Date.now();
+    const fakeCoordinator = {
+      addTask: () => taskId,
+      executeAll: async () => ({
+        results: [
+          {
+            id: taskId,
+            description: '取消任务',
+            prompt: 'p',
+            status: 'stopped',
+            startTime: start,
+            endTime: start + 5,
+          },
+        ],
+      }),
+      getTaskStatus: () => undefined,
+    } as unknown as Coordinator;
+    const ops = makeOps(fakeCoordinator);
+
+    await ops.executeAgentTask({
+      description: '取消任务',
+      prompt: 'p',
+      runInBackground: false,
+    });
+    const state = await (await getSharedSqliteTaskStore()).getTaskState(taskId);
+    expect(state?.status).toBe(TaskStatus.KILLED);
+  });
+
+  test('getAgentProgress 内存未命中时回退 TaskStore 终态', async () => {
+    const taskId = `task-progress-${seq}`;
+    await saveTask(taskId, TaskStatus.COMPLETED, '已完成任务');
+    const ops = makeOps(new Coordinator({ checkIntervalMs: 1 }, fakeTool()));
+
+    const progress = await ops.getAgentProgress(taskId);
+    expect(progress).toEqual({
+      agentId: taskId,
+      state: TaskStatus.COMPLETED,
+      progress: 100,
+      message: '已完成任务',
+    });
+  });
+});

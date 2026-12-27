@@ -43,6 +43,8 @@ export interface IAgentToolPort {
     prompt: string;
     subagent_type?: string;
     model?: string;
+    /** 内部关联标识：作为 AgentTool run id，供任务取消命中（issue #136） */
+    runId?: string;
   }): Promise<{
     status?: string;
     data?: unknown;

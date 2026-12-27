@@ -1583,6 +1583,10 @@ export class CoreAPIImpl implements CoreAPI {
     return this.sessionAgentOps.getAgentProgress(agentId);
   }
 
+  async cancelAgentTask(taskId: string): Promise<boolean> {
+    return this.sessionAgentOps.cancelAgentTask(taskId);
+  }
+
   async convertFile(params: ConvertFileParams): Promise<ConversionResult> {
     return this.sessionAgentOps.convertFile(params);
   }

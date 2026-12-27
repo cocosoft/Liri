@@ -67,8 +67,8 @@ describe('ProjectContextService.parseLines — Markdown 代码围栏', () => {
 describe('ProjectContextService.serializeToLines — domain round-trip', () => {
   it('无 domain 条目序列化后不被归入前一个 ## 域', () => {
     const entries = [
-      { type: 'goal' as const, content: 'g', domain: 'A' },
-      { type: 'constraint' as const, content: 'c', domain: undefined },
+      { type: 'goal' as const, content: 'g', domain: 'A', line: 1 },
+      { type: 'constraint' as const, content: 'c', domain: undefined, line: 2 },
     ];
     const lines = ProjectContextService.serializeToLines(entries);
     const parsed = ProjectContextService.parseLines(lines);
@@ -83,6 +83,7 @@ describe('ProjectContextService.serializeToLines — domain round-trip', () => {
         type: 'goal' as const,
         content: '第一行\r\n第二行\n第三行',
         domain: 'A\nB',
+        line: 1,
       },
     ]);
     const parsed = ProjectContextService.parseLines(lines);
@@ -97,9 +98,9 @@ describe('ProjectContextService.serializeToLines — domain round-trip', () => {
 
   it('保留多个域及域内类型排序', () => {
     const lines = ProjectContextService.serializeToLines([
-      { type: 'scope' as const, content: 's', domain: 'A' },
-      { type: 'goal' as const, content: 'g', domain: 'A' },
-      { type: 'knowledge' as const, content: 'k', domain: 'B' },
+      { type: 'scope' as const, content: 's', domain: 'A', line: 1 },
+      { type: 'goal' as const, content: 'g', domain: 'A', line: 2 },
+      { type: 'knowledge' as const, content: 'k', domain: 'B', line: 3 },
     ]);
     const parsed = ProjectContextService.parseLines(lines);
 

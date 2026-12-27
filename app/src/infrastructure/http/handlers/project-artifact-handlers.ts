@@ -51,6 +51,19 @@ function isSafeProjectId(projectId: string): boolean {
   );
 }
 
+/** 解析 JSON 对象请求体；非法 JSON / 非对象 / 数组返回 null（调用方转 400） */
+function parseJsonObjectBody(body: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(body) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
 /** P0-3: 存储路径收敛到 resolveDataDir()/projects/ */
 const LIRI_PROJECTS_DIR = join(resolveDataDir(), 'projects');
 /** C1（D-117）：构件存储（`project` 域；原**模块级单例**）经端口取用 */
@@ -162,34 +175,60 @@ export async function handleSaveArtifact(
   projectId: string
 ): Promise<void> {
   try {
+    if (!isSafeProjectId(projectId)) {
+      json(res, 400, { error: '非法 projectId' });
+      return;
+    }
+    // G-3/F-19：不存在的项目不得触碰存储/创建幽灵目录
+    if (!(await projectExists(projectId))) {
+      rejectUnknownProject(res);
+      return;
+    }
     const body = await readBody(req);
-    const data = JSON.parse(body) as Partial<ProjectArtifactDto>;
+    const data = parseJsonObjectBody(body);
+    if (!data) {
+      json(res, 400, { error: '请求体不是合法的 JSON 对象' });
+      return;
+    }
 
-    if (!data.title || !data.content) {
+    if (
+      typeof data.title !== 'string' ||
+      !data.title ||
+      typeof data.content !== 'string' ||
+      !data.content
+    ) {
       json(res, 400, { error: '缺少 title 或 content' });
       return;
     }
 
     // BUG-10 修复：kind 白名单（原实现任意字符串可写入）
-    const kind = data.kind || 'output';
+    const kind =
+      data.kind === undefined || data.kind === '' ? 'output' : data.kind;
     if (kind !== 'input' && kind !== 'output') {
       json(res, 400, { error: 'kind 必须是 input 或 output' });
       return;
     }
-    if (!isSafeProjectId(projectId)) {
-      json(res, 400, { error: '非法 projectId' });
-      return;
+    for (const key of ['id', 'sessionId', 'refId', 'createdAt'] as const) {
+      const value = data[key];
+      if (value !== undefined && typeof value !== 'string') {
+        json(res, 400, { error: `${key} 必须是字符串` });
+        return;
+      }
     }
 
     const artifact: ProjectArtifactDto = {
-      id: data.id || randomUUID(),
+      id: typeof data.id === 'string' && data.id ? data.id : randomUUID(),
       projectId,
       kind,
       title: data.title,
       content: data.content,
-      sessionId: data.sessionId,
-      refId: data.refId,
-      createdAt: data.createdAt || new Date().toISOString(),
+      sessionId:
+        typeof data.sessionId === 'string' ? data.sessionId : undefined,
+      refId: typeof data.refId === 'string' ? data.refId : undefined,
+      createdAt:
+        typeof data.createdAt === 'string' && data.createdAt
+          ? data.createdAt
+          : new Date().toISOString(),
     };
 
     // P34（2026-11-02）：按会话反查持有者 ⇒ 构件绑定到工作项 / 派工。
@@ -253,6 +292,15 @@ export async function handleDeleteArtifact(
   projectId: string,
   artifactId: string
 ): Promise<void> {
+  if (!isSafeProjectId(projectId)) {
+    json(res, 400, { error: '非法 projectId' });
+    return;
+  }
+  // 未知项目直接 404，避免 getItemStore.initialize() 创建幽灵目录/items.db
+  if (!(await projectExists(projectId))) {
+    rejectUnknownProject(res);
+    return;
+  }
   // E-1 修复：同时删 artifacts.json 与 items.db（原实现只删 json，
   // 已迁移成果（items.db）删不掉 → 列表删了又"冒出"）。
   const artifactStore = await getArtifactStore();
@@ -372,11 +420,13 @@ export async function handleSaveProjectContext(
       return;
     }
     const body = await readBody(req);
-    const { type, content, domain } = JSON.parse(body) as {
-      type?: string;
-      content?: string;
-      domain?: string;
-    };
+    const data = parseJsonObjectBody(body);
+    if (!data) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 400, { error: '请求体不是合法的 JSON 对象' });
+      return;
+    }
+    const { type, content, domain } = data;
 
     const validTypes = [
       'goal',
@@ -385,12 +435,23 @@ export async function handleSaveProjectContext(
       'requirement',
       'knowledge',
     ];
-    if (!type || !validTypes.includes(type) || !content) {
+    if (
+      typeof type !== 'string' ||
+      !type ||
+      !validTypes.includes(type) ||
+      typeof content !== 'string' ||
+      !content
+    ) {
       span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 400, {
         error:
           '缺少或无效的 type（需为 goal/scope/constraint/requirement/knowledge）或 content',
       });
+      return;
+    }
+    if (domain !== undefined && typeof domain !== 'string') {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 400, { error: 'domain 必须是字符串' });
       return;
     }
 
@@ -508,7 +569,18 @@ export async function handleEngineHook(
     }
 
     const body = await readBody(req);
-    const { text } = JSON.parse(body) as { text?: string };
+    const data = parseJsonObjectBody(body);
+    if (!data) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 400, { error: '请求体不是合法的 JSON 对象' });
+      return;
+    }
+    if (data.text !== undefined && typeof data.text !== 'string') {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 400, { error: 'text 必须是字符串' });
+      return;
+    }
+    const text = typeof data.text === 'string' ? data.text : '';
 
     if (!text || text.length < 5) {
       span?.setStatus({ code: SpanStatusCode.OK });
@@ -846,11 +918,20 @@ export async function handleUploadProjectFile(
   span?.setAttribute('projectId', projectId);
   try {
     const body = await readBody(req);
-    const { filename, data } = JSON.parse(body) as {
-      filename?: string;
-      data?: string;
-    };
-    if (!filename || !data) {
+    const parsed = parseJsonObjectBody(body);
+    if (!parsed) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 400, { error: '请求体不是合法的 JSON 对象' });
+      return;
+    }
+    const filename = parsed.filename;
+    const data = parsed.data;
+    if (
+      typeof filename !== 'string' ||
+      !filename ||
+      typeof data !== 'string' ||
+      !data
+    ) {
       span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 400, { error: '缺少 filename 或 data 参数' });
       return;

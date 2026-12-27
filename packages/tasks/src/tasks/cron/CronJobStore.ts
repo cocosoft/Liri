@@ -457,7 +457,7 @@ export class CronJobStore {
     const terminal = nextState === CRON_JOB_STATE.completed;
     const sql = terminal
       ? `UPDATE ${TABLE_CRON_JOBS}
-      SET state = '${CRON_JOB_STATE.completed}', next_run_at = NULL, updated_at = ?
+      SET state = '${CRON_JOB_STATE.completed}', enabled = 0, next_run_at = NULL, updated_at = ?
       WHERE id = ? AND state = '${CRON_JOB_STATE.running}'`
       : `UPDATE ${TABLE_CRON_JOBS}
       SET state = '${CRON_JOB_STATE.scheduled}', updated_at = ?
@@ -516,7 +516,7 @@ export class CronJobStore {
       WHERE id = ? AND state = ?`
         : isTerminalCronState(newState)
           ? `UPDATE ${TABLE_CRON_JOBS}
-      SET state = ?, next_run_at = NULL, updated_at = ?
+      SET state = ?, enabled = 0, next_run_at = NULL, updated_at = ?
       WHERE id = ? AND state = ?`
           : `UPDATE ${TABLE_CRON_JOBS}
       SET state = ?, updated_at = ?

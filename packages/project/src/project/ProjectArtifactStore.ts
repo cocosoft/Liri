@@ -5,7 +5,13 @@
  * 存储项目资料（input）和成果（output）。
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'fs';
 import { join } from 'path';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
@@ -61,19 +67,43 @@ export class ProjectArtifactStore {
     const path = this.getPath(projectId);
     if (!existsSync(path)) return [];
     try {
-      return JSON.parse(readFileSync(path, 'utf-8')) as ProjectArtifact[];
-    } catch {
+      const parsed = JSON.parse(readFileSync(path, 'utf-8'));
+      if (!Array.isArray(parsed)) {
+        throw new Error('artifacts.json 内容不是数组');
+      }
+      return parsed as ProjectArtifact[];
+    } catch (e) {
+      // 损坏文件先备份原始字节，避免下一次 save 直接覆盖丢失
+      const backupPath = `${path}.corrupt-${Date.now()}.bak`;
+      try {
+        renameSync(path, backupPath);
+        logger.warn('构件文件损坏，已备份原文件', {
+          path,
+          backupPath,
+          error: String(e),
+        });
+      } catch (backupErr) {
+        logger.error('构件文件损坏且备份失败', {
+          path,
+          error: String(e),
+          backupError: String(backupErr),
+        });
+        throw e;
+      }
+      void handleError(e, {
+        module: 'project:ArtifactStore',
+        action: 'readAll',
+      });
       return [];
     }
   }
 
   private writeAll(projectId: string, artifacts: ProjectArtifact[]): void {
     this.ensureDir(projectId);
-    writeFileSync(
-      this.getPath(projectId),
-      JSON.stringify(artifacts, null, 2),
-      'utf-8'
-    );
+    const path = this.getPath(projectId);
+    const tmpPath = `${path}.tmp`;
+    writeFileSync(tmpPath, JSON.stringify(artifacts, null, 2), 'utf-8');
+    renameSync(tmpPath, path);
   }
 
   /** 列出指定类型的所有构件 */

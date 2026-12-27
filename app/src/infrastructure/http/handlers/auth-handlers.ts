@@ -33,6 +33,7 @@ import {
 } from '@openliri/kernel/identity/principal';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
 import { getLogger } from '@openliri/infra/monitoring';
+import { isExposedDeployment } from '../requestIdentity';
 
 const logger = getLogger('http:auth');
 
@@ -173,6 +174,18 @@ export function listTenantUserIdentities(): Array<{
  */
 export function isTenantSelfRegistrationEnabled(): boolean {
   return process.env['LIRI_TENANT_SELF_REGISTER'] === '1';
+}
+
+/**
+ * 是否允许公开注册：回环桌面/CLI 恒允许；暴露部署默认 fail-closed，
+ * 仅显式 LIRI_ALLOW_PUBLIC_REGISTER=1|true 时允许。
+ */
+export function isPublicRegistrationAllowed(): boolean {
+  if (!isExposedDeployment()) return true;
+  const raw = (process.env['LIRI_ALLOW_PUBLIC_REGISTER'] ?? '')
+    .trim()
+    .toLowerCase();
+  return raw === '1' || raw === 'true';
 }
 
 /**
@@ -340,6 +353,13 @@ export async function handleAuthRegister(
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    if (!isPublicRegistrationAllowed()) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({ error: { message: '公开注册未开启' } })
+      );
+      return;
+    }
     const parsed = parseCredentialsRequest(await readRequestBody(req));
     if (!parsed.ok) {
       writeBadRequest(res, parsed.message);

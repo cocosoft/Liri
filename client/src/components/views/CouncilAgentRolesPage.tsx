@@ -686,7 +686,10 @@ function CouncilAgentRolesPage() {
                 </h3>
               </div>
 
-              <div className="px-6 py-4 space-y-4 max-h-[70vh] overflow-y-auto">
+              <fieldset
+                disabled={saving}
+                className="px-6 py-4 space-y-4 max-h-[70vh] overflow-y-auto border-0 m-0 min-w-0"
+              >
                 {/* 表单错误 */}
                 {formError && (
                   <div className="px-3 py-2 bg-red-100 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded text-sm text-red-700 dark:text-red-400">
@@ -1004,7 +1007,7 @@ function CouncilAgentRolesPage() {
                     placeholder={t("council.systemPromptPlaceholder")}
                   />
                 </div>
-              </div>
+              </fieldset>
 
               {/* 对话框底部按钮 */}
               <div

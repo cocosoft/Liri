@@ -1208,12 +1208,20 @@ export class MemoryManagerImpl
    * @param provider 记忆提供者实例
    */
   async addProvider(provider: MemoryProvider): Promise<void> {
-    if (this.provider) {
-      await this.provider.shutdown();
-    }
-
+    // GitHub #383：先初始化新 Provider；失败时旧 Provider 保持可用（不提前 shutdown）
     await provider.initialize();
+    const previous = this.provider;
     this.provider = provider;
+    if (previous && previous !== provider) {
+      try {
+        await previous.shutdown();
+      } catch (err) {
+        await handleError(err, {
+          module: "memory:memoryManager",
+          action: "shutdownPreviousProvider",
+        });
+      }
+    }
   }
 
   /**

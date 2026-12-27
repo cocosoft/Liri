@@ -43,6 +43,26 @@ describe('sidechat 生命周期策略（Issue #56）', () => {
     expect(nextSideChatTitle({ sourceId: 'p1', sessions })).toBe(
       '侧边对话 (2)'
     );
+    // Issue #1686：used=false 的空白未使用侧会话不占标题序号（未提供 used 视为已使用）
+    expect(
+      nextSideChatTitle({
+        sourceId: 'p1',
+        sessions: [
+          {
+            id: 'blank',
+            title: '侧边对话',
+            used: false,
+            metadata: { parentSessionId: 'p1', sideChat: true },
+          },
+          {
+            id: 'used',
+            title: '侧边对话 (1)',
+            used: true,
+            metadata: { parentSessionId: 'p1', sideChat: true },
+          },
+        ],
+      })
+    ).toBe('侧边对话 (1)');
     expect(nextSideChatTitle({ sourceId: 'p1', sessions: [] })).toBe(
       '侧边对话'
     );
@@ -79,11 +99,15 @@ describe('sidechat HTTP handler（Issue #56）', () => {
   let sourceSession: unknown = { id: 'p1', metadata: {} };
   let sessions: unknown[] = [];
   let sourceEvents: unknown[] = [{ type: 'turn/start', seq: 1 }];
+  let sideEvents: Record<string, unknown[]> = {};
 
   const coreAPIStub = {
     ensureSessionsLoaded: async () => {},
     getSession: async () => sourceSession,
-    getSessionEvents: async () => ({ events: sourceEvents, tailSeq: 1 }),
+    getSessionEvents: async (id: string) => ({
+      events: id === 'p1' ? sourceEvents : (sideEvents[id] ?? []),
+      tailSeq: 1,
+    }),
     listSessions: async () => sessions,
     forkSession: async (sourceId: string, options: Record<string, unknown>) => {
       calls.push({ sourceId, options });
@@ -107,6 +131,7 @@ describe('sidechat HTTP handler（Issue #56）', () => {
     sourceSession = { id: 'p1', metadata: {} };
     sessions = [];
     sourceEvents = [{ type: 'turn/start', seq: 1 }];
+    sideEvents = {};
   });
 
   function harness(body: Record<string, unknown>) {
@@ -165,6 +190,39 @@ describe('sidechat HTTP handler（Issue #56）', () => {
         metadata: { parentSessionId: 'p1', sideChat: true },
       },
     ];
+    const h = harness({ titlePrefix: 'Side chat' });
+    await h.run();
+    expect(h.getStatus()).toBe(201);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.options).toMatchObject({
+      sideChat: true,
+      childTitle: 'Side chat (1)',
+    });
+  });
+
+  test('Issue #1686 空白未使用侧会话不占用默认标题序号，已用侧会话仍计数', async () => {
+    sessions = [
+      {
+        id: 'side-blank',
+        title: '侧边对话',
+        metadata: { parentSessionId: 'p1', sideChat: true, seedLength: 0 },
+      },
+      {
+        id: 'side-used',
+        title: '侧边对话 (1)',
+        metadata: { parentSessionId: 'p1', sideChat: true, seedLength: 0 },
+      },
+    ];
+    sideEvents = {
+      'side-blank': [],
+      'side-used': [
+        {
+          type: 'user/message',
+          seq: 1,
+          data: { content: 'hi', messageId: 'u1' },
+        },
+      ],
+    };
     const h = harness({ titlePrefix: 'Side chat' });
     await h.run();
     expect(h.getStatus()).toBe(201);

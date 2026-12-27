@@ -3,6 +3,7 @@ import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
 import type { SessionStorage } from './SessionStorage';
 import { getToolScopeDisposer } from './toolScopePort';
+import { getToolResultSessionDisposer } from './toolResultSessionPort';
 
 const logger = getLogger('session:pruner');
 
@@ -129,6 +130,7 @@ export class SessionPruner {
           // （MCP 长连接等长生命周期副作用）须在此单独回收，否则被剪枝会话的 scope
           // 与连接会永久驻留（无 TTL / 无上限）。幂等：无 scope 即 no-op。
           void this.disposeToolSessionScope(id);
+          this.clearToolResultSession(id);
           // 联动清理该会话检查点（不阻塞剪枝主流程，失败仅记录，避免孤儿检查点）
           if (this.cleanupSessionCheckpoints) {
             void this.cleanupSessionCheckpoints(id).catch((err) => {
@@ -186,6 +188,23 @@ export class SessionPruner {
       await disposer.disposeSession(sessionId);
     } catch (e) {
       logger.warn('剪枝：释放会话级工具作用域失败', {
+        sessionId,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+
+  /**
+   * 清理被剪枝会话在 `ToolResultRegistry` 中的结果与轮次计数（经注入端口）。
+   * 未注册 ⇒ 跳过；失败仅告警、不阻塞剪枝主流程。
+   */
+  private clearToolResultSession(sessionId: string): void {
+    const disposer = getToolResultSessionDisposer();
+    if (!disposer) return;
+    try {
+      disposer.clearSession(sessionId);
+    } catch (e) {
+      logger.warn('剪枝：清理会话工具结果缓存失败', {
         sessionId,
         error: e instanceof Error ? e.message : String(e),
       });

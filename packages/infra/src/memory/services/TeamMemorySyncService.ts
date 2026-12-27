@@ -352,6 +352,8 @@ export class TeamMemorySyncService {
    */
   private pendingCursor = -1;
   private syncTimer: NodeJS.Timeout | null = null;
+  /** GitHub #887：进程内单飞 promise（跨进程互斥仍由写锁保证） */
+  private syncPromise: Promise<SyncResult> | null = null;
   private lastSyncTime: number = 0;
   /** 退避重试定时器（Phase 2N-4；与周期定时器互不替代） */
   private retryTimer: NodeJS.Timeout | null = null;
@@ -428,8 +430,18 @@ export class TeamMemorySyncService {
    * 执行同步
    */
   async sync(): Promise<SyncResult> {
-    // GitHub #621：团队同步路径纳入跨进程写锁
-    return withMemoryWriteLock(this.config.localDir, () => this.syncImpl());
+    // GitHub #621/#887：进程内单飞 + 跨进程写锁
+    if (this.syncPromise) {
+      logger.warn('Sync already in progress');
+      return inProgressSyncResult();
+    }
+    const run = withMemoryWriteLock(this.config.localDir, () => this.syncImpl());
+    this.syncPromise = run;
+    try {
+      return await run;
+    } finally {
+      if (this.syncPromise === run) this.syncPromise = null;
+    }
   }
 
   private async syncImpl(): Promise<SyncResult> {
@@ -1883,7 +1895,7 @@ export class TeamMemorySyncService {
   async fullSync(): Promise<SyncResult> {
     // 2N-17：进行中的同步不能被"清状态"打断 —— 原实现先清内存基线并删持久化行，
     // 再调 `sync()`（被单飞拒绝）⇒ 正在跑的那轮基线凭空消失（结果错乱/重复下载）。
-    if (this.status === SyncStatus.SYNCING) {
+    if (this.status === SyncStatus.SYNCING || this.syncPromise) {
       logger.warn('全量同步被跳过：已有同步在跑');
       return inProgressSyncResult();
     }

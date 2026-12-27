@@ -340,3 +340,20 @@ describe('OrchestrationMetrics 全量配对表（H-2-R8）', () => {
     });
   });
 });
+
+describe('OrchestrationMetrics 延迟样本有限性', () => {
+  it('Infinity/NaN/负数延迟不进入统计，有限样本保持正确', () => {
+    const m = createOrchestrationMetrics();
+    m.recordEvent('metrics:finite', Infinity);
+    m.recordEvent('metrics:finite', 10);
+    m.recordEvent('metrics:finite', Number.NaN);
+    m.recordEvent('metrics:finite', -5);
+
+    const stats = m.getEventStats('metrics:finite');
+    expect(stats?.count).toBe(4);
+    expect(stats?.avg).toBe(10);
+    expect(stats?.p50).toBe(10);
+    expect(stats?.p95).toBe(10);
+    expect(Number.isFinite(stats?.avg)).toBe(true);
+  });
+});

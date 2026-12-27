@@ -272,7 +272,7 @@ export class OrchestrationMetrics {
    * 与 {@link recordEvent} 的区别：**不递增计数**（该事件已计数过），只追加延迟样本。
    */
   private pushLatency(eventType: string, latencyMs: number): void {
-    if (latencyMs < 0) return;
+    if (!Number.isFinite(latencyMs) || latencyMs < 0) return;
 
     let entry = this.stats.get(eventType);
     if (!entry) {
@@ -305,7 +305,11 @@ export class OrchestrationMetrics {
 
     entry.count++;
 
-    if (latencyMs !== undefined && latencyMs >= 0) {
+    if (
+      latencyMs !== undefined &&
+      Number.isFinite(latencyMs) &&
+      latencyMs >= 0
+    ) {
       entry.latencies.push(latencyMs);
       if (entry.latencies.length > SLIDING_WINDOW_SIZE) {
         entry.latencies.shift();
@@ -351,7 +355,11 @@ export class OrchestrationMetrics {
       if (dims.category) otelAttrs.category = dims.category;
 
       this.otelMetrics.incrementCounter('orch.events.total', 1, otelAttrs);
-      if (latencyMs !== undefined && latencyMs >= 0) {
+      if (
+        latencyMs !== undefined &&
+        Number.isFinite(latencyMs) &&
+        latencyMs >= 0
+      ) {
         this.otelMetrics.recordHistogram(
           'orch.events.latency',
           latencyMs,

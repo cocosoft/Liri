@@ -108,6 +108,7 @@ export class SmartRouter {
   private tierResolver: TierResolver;
   private sessionStore: SessionRouterStore | null;
   private modelRouter: ModelRouter;
+  private providerRegistry: ProviderRegistry;
   private taskDecomposer: TaskDecomposer;
   private orchEngine: OrchEngine;
 
@@ -118,6 +119,7 @@ export class SmartRouter {
       options.config.judge,
       options.cloudJudgeProvider
     );
+    this.providerRegistry = options.providerRegistry;
     this.tierResolver = new TierResolver(
       options.config,
       options.providerRegistry
@@ -310,6 +312,37 @@ export class SmartRouter {
         reason: `能力路由: ${route} → ${model}`,
         fastPath: true,
       });
+    }
+
+    // Issue #588：启用状态下消费 phaseContext —— 仅当用户存在显式阶段映射
+    // （ModelRouter.getPhaseMapping()[phase]）且置信度足够时优先于 Judge 档位；
+    // 无显式映射时保持原有 Judge/黏性路由，避免破坏未配置阶段偏好的默认行为。
+    if (options?.phaseContext) {
+      const phase = options.phaseContext.phase;
+      const confidence = options.phaseContext.confidence;
+      const hasExplicitMapping = Boolean(
+        this.modelRouter.getPhaseMapping()[phase]
+      );
+      if (hasExplicitMapping && (confidence == null || confidence >= 0.7)) {
+        const taskType = ROUTE_TO_TASK[route];
+        const model = this.modelRouter.resolveWithPhase(
+          taskType,
+          options.phaseContext
+        );
+        if (model) {
+          const provider =
+            this.providerRegistry.resolveModelToProviderId(model) ?? '';
+          const decision: RouteDecision = {
+            provider,
+            model,
+            tier: this.config.defaultTier,
+            reason: `阶段偏好: ${phase} → ${model}`,
+          };
+          lastActiveTier = decision.tier;
+          logger.debug('SmartRouter: 阶段偏好命中', { route, phase, model });
+          return Promise.resolve(decision);
+        }
+      }
     }
 
     // chat 类路由：走 decide() 进行 Judge 分级

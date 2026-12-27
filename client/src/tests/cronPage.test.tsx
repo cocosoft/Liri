@@ -198,6 +198,39 @@ describe("CronPage 冒烟", () => {
     );
   });
 
+  it("编辑已完成任务仅改名称时不提交 enabled", async () => {
+    storeState.tasks = [
+      {
+        ...task("c", "gamma", "idle"),
+        description: "done",
+        prompt: "done",
+        scheduleMode: "cron",
+        schedule: { kind: "cron", expr: "0 8 * * *", tz: "UTC" },
+        target: { kind: "new_once" },
+        updatedAt: 12345,
+        enabled: true,
+        state: "completed",
+      },
+    ];
+    render(<CronPage />);
+
+    fireEvent.click(screen.getByTitle("cron.editTask"));
+    expect(await screen.findByDisplayValue("gamma")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText("cron.taskNamePlaceholder"), {
+      target: { value: "gamma-next" },
+    });
+    fireEvent.click(screen.getByText("cron.saveChanges"));
+
+    await waitFor(() => expect(storeState.updateTask).toHaveBeenCalled());
+    const payload = storeState.updateTask.mock.calls[0]?.[1] as Record<
+      string,
+      unknown
+    >;
+    expect(payload.name).toBe("gamma-next");
+    expect(payload).not.toHaveProperty("enabled");
+  });
+
   it("新建弹窗可选 Agent 角色并随创建提交 agentId（P2-1）", async () => {
     render(<CronPage />);
     fireEvent.click(screen.getByText("cron.quickTemplate30min"));
@@ -276,6 +309,64 @@ describe("CronPage 冒烟", () => {
     );
     expect(screen.getByText("alpha")).toBeInTheDocument();
     confirmSpy.mockRestore();
+  });
+
+  it("任务移除后清理失效选中 ID，批量操作栏消失", async () => {
+    storeState.tasks = [
+      task("a", "alpha", "idle"),
+      task("b", "beta", "idle"),
+    ];
+    const { rerender } = render(<CronPage />);
+    const checkboxes = screen.getAllByRole("checkbox");
+    fireEvent.click(checkboxes[1]);
+    expect(screen.getByText("cron.batchSelected")).toBeInTheDocument();
+
+    storeState.tasks = [task("b", "beta", "idle")];
+    rerender(<CronPage />);
+    await waitFor(() =>
+      expect(screen.queryByText("cron.batchSelected")).toBeNull(),
+    );
+  });
+
+  it("已完成任务行不展示启停按钮但保留编辑", () => {
+    storeState.tasks = [
+      {
+        ...task("c", "gamma-completed", "idle"),
+        enabled: false,
+        state: "completed",
+        description: "done",
+        prompt: "done",
+        scheduleMode: "cron",
+        schedule: { kind: "cron", expr: "0 8 * * *", tz: "UTC" },
+        target: { kind: "new_once" },
+      },
+    ];
+    render(<CronPage />);
+    expect(screen.queryByTitle("cron.enable")).toBeNull();
+    expect(screen.queryByTitle("cron.disable")).toBeNull();
+    expect(screen.getByTitle("cron.editTask")).toBeInTheDocument();
+  });
+
+  it("行内立即执行失败时显示错误通知且不产生未处理拒绝", async () => {
+    storeState.tasks = [task("a", "alpha", "idle")];
+    storeState.runTaskNow.mockRejectedValueOnce(new Error("run failed"));
+    render(<CronPage />);
+    fireEvent.click(screen.getByTitle("cron.forceRun"));
+    await waitFor(() =>
+      expect(storeState.runTaskNow).toHaveBeenCalledWith("a"),
+    );
+    expect(await screen.findByText("run failed")).toBeInTheDocument();
+  });
+
+  it("行内启停失败时显示错误通知", async () => {
+    storeState.tasks = [task("a", "alpha", "idle")];
+    storeState.toggleTask.mockRejectedValueOnce(new Error("toggle failed"));
+    render(<CronPage />);
+    fireEvent.click(screen.getByTitle("cron.disable"));
+    await waitFor(() =>
+      expect(storeState.toggleTask).toHaveBeenCalledWith("a", false),
+    );
+    expect(await screen.findByText("toggle failed")).toBeInTheDocument();
   });
 
   it("new 目标冷却按 schedulerStatus.deliveryLimits 生效", () => {

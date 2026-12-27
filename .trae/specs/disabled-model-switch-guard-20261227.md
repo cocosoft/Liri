@@ -2,7 +2,7 @@
 
 - Issue: [#776](https://github.com/cocosoft/Liri/issues/776) `[bug] 已禁用模型仍可在模型切换器选择并设为当前/默认模型`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/ModelRuntimeAPI.ts`
   - `client/src/components/modelAdmin/ModelSwitcher.tsx`
@@ -71,6 +71,10 @@
 - 不改禁用模型的启用/停用切换接口。
 - 不改任务分工校验实现。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #776）
+- `ModelRuntimeAPI.ts`：`handleSwitchModel` 与 `handleSetDefaultModel` 在查到 record 后增加 `record.enabled === false` 守卫，返回 400（含已禁用提示），位置早于 `setDefaultProvider`/`setModelName`/`setCurrentModel`。
+- `ModelSwitcher.tsx`：模型列表过滤条件改为 `m.type === "chat" && m.enabled`，不再展示已禁用聊天模型。
+- 新增 `disabledModelSwitchGuard.test.ts`（后端守卫与顺序）与 `modelSwitcherEnabledFilter.test.ts`（前端过滤）。
+- 验证：后端定向回归 **13 pass / 0 fail**；前端定向回归 **5 pass / 0 fail**；`client` typecheck 通过；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/mcp`、`tests/memory`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

@@ -43,7 +43,9 @@ function ModelSwitcher({ onClose }: ModelSwitcherProps) {
   useEffect(() => {
     modelService
       .list()
-      .then((all) => setModels(all.filter((m) => m.type === "chat")))
+      .then((all) =>
+        setModels(all.filter((m) => m.type === "chat" && m.enabled)),
+      )
       .catch(() => {});
     usageService
       .batchCheckBalance()

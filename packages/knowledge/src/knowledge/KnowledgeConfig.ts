@@ -105,6 +105,18 @@ function envBool(key: string, fallback: boolean): boolean {
   return val === '1' || val.toLowerCase() === 'true';
 }
 
+function validNumber(
+  value: unknown,
+  fallback: number,
+  opts: { min?: number; max?: number; integer?: boolean } = {}
+): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  const n = opts.integer ? Math.floor(value) : value;
+  if (opts.min !== undefined && n < opts.min) return fallback;
+  if (opts.max !== undefined && n > opts.max) return fallback;
+  return n;
+}
+
 /**
  * D5：扫描件 OCR 运行时开关（同步读取，供 PDF 摄取侧使用）。
  * 优先级：env KNOWLEDGE_PDF_OCR > knowledge.json `ocrEnabled` > 默认 false。
@@ -240,23 +252,82 @@ export class KnowledgeConfig {
   /** 更新配置并持久化 */
   update(partial: Partial<KnowledgeConfigData>): KnowledgeConfigData {
     if (partial.search) {
-      this.data.search = { ...this.data.search, ...partial.search };
+      const p = partial.search;
+      const cur = this.data.search;
+      this.data.search = {
+        keywordWeight: validNumber(p.keywordWeight, cur.keywordWeight, {
+          min: 0,
+        }),
+        semanticWeight: validNumber(p.semanticWeight, cur.semanticWeight, {
+          min: 0,
+        }),
+        semanticThreshold: validNumber(
+          p.semanticThreshold,
+          cur.semanticThreshold,
+          { min: 0, max: 1 }
+        ),
+        knowledgeDocBoost: validNumber(
+          p.knowledgeDocBoost,
+          cur.knowledgeDocBoost,
+          { min: 0 }
+        ),
+      };
     }
     if (partial.linter) {
-      this.data.linter = { ...this.data.linter, ...partial.linter };
+      const p = partial.linter;
+      const cur = this.data.linter;
+      this.data.linter = {
+        staleDays: validNumber(p.staleDays, cur.staleDays, { min: 1 }),
+        maxIssues: validNumber(p.maxIssues, cur.maxIssues, {
+          min: 0,
+          integer: true,
+        }),
+      };
     }
     if (partial.scheduler) {
-      this.data.scheduler = { ...this.data.scheduler, ...partial.scheduler };
+      const p = partial.scheduler;
+      const cur = this.data.scheduler;
+      this.data.scheduler = {
+        intervalMs: validNumber(p.intervalMs, cur.intervalMs, { min: 1 }),
+        runOnStart:
+          typeof p.runOnStart === 'boolean' ? p.runOnStart : cur.runOnStart,
+      };
     }
     if (partial.compiler) {
-      this.data.compiler = { ...this.data.compiler, ...partial.compiler };
+      const p = partial.compiler;
+      const cur = this.data.compiler;
+      const minPagesPerFile = validNumber(
+        p.minPagesPerFile,
+        cur.minPagesPerFile,
+        { min: 1, integer: true }
+      );
+      const maxCandidate = validNumber(p.maxPagesPerFile, cur.maxPagesPerFile, {
+        min: 1,
+        integer: true,
+      });
+      const maxPagesPerFile =
+        maxCandidate >= minPagesPerFile
+          ? maxCandidate
+          : Math.max(cur.maxPagesPerFile, minPagesPerFile);
+      this.data.compiler = {
+        minPagesPerFile,
+        maxPagesPerFile,
+        qualityLintThreshold: validNumber(
+          p.qualityLintThreshold,
+          cur.qualityLintThreshold,
+          { min: 0, integer: true }
+        ),
+      };
     }
     if (partial.vectorStore !== undefined) {
       this.data.vectorStore = partial.vectorStore
         ? { ...partial.vectorStore }
         : undefined;
     }
-    if (partial.ocrEnabled !== undefined) {
+    if (
+      partial.ocrEnabled !== undefined &&
+      typeof partial.ocrEnabled === 'boolean'
+    ) {
       this.data.ocrEnabled = partial.ocrEnabled;
     }
     return this.data;

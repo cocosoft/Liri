@@ -337,7 +337,11 @@ export class RuleManager {
       // 读取规则文件
       if (existsSync(this.ruleSource)) {
         const rulesData = readFileSync(this.ruleSource, 'utf8');
-        this.rules = JSON.parse(rulesData);
+        const parsed: unknown = JSON.parse(rulesData);
+        if (!Array.isArray(parsed)) {
+          throw new Error('规则文件格式非法：期望规则数组');
+        }
+        this.rules = parsed as PermissionRule[];
         // P2-5: 记录文件 hash，供外部修改检测比对
         this.rulesFileHash = this.computeHash(rulesData);
         // 2026-11-26：读成功即视为"快照来自该文件" —— 必须在下方的迁移/去重回写之前置位，

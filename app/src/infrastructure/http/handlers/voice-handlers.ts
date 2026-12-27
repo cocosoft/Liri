@@ -41,6 +41,24 @@ function rejectIfVoiceDisabled(res: http.ServerResponse): boolean {
   return true;
 }
 
+/**
+ * 空注册表时懒注册默认 STT Provider（与 transcribe / providers 入口同源，
+ * 云端注册受 LIRI_ALLOW_CLOUD_STT 隐私门约束）。
+ */
+async function ensureDefaultSTTProvidersRegistered(): Promise<void> {
+  const { STTRegistry } =
+    await import('@openliri/service/services/voice/services/sttRegistry');
+  if (STTRegistry.getAllProviders().length > 0) return;
+
+  const { isCloudSttExplicitlyEnabled } =
+    await import('@openliri/service/services/voice/services/sttBootstrap');
+  const openAIApiKey = configManager.env('OPENAI_API_KEY') || undefined;
+  await STTRegistry.registerDefaults({
+    apiKey: openAIApiKey,
+    allowCloudSTT: isCloudSttExplicitlyEnabled(),
+  });
+}
+
 // ========== 语音会话内存存储 ==========
 
 /** 语音会话信息 */
@@ -638,6 +656,7 @@ export async function handleVoiceHealth(
       await import('@openliri/service/services/voice/services/sttRegistry');
 
     const ttsProviders = TTSRegistry.getProviderNames();
+    await ensureDefaultSTTProvidersRegistered();
     const sttProviders = STTRegistry.getProviderIds();
     // TTS 真实探测：Provider 如果实现 isAvailable 则询问，否则视为已配置可用
     let ttsAvailable = false;
@@ -750,6 +769,9 @@ export async function handleTestWakeWord(
       await import('@openliri/service/services/voice/services/sttRegistry');
     const { detectWakeWord } =
       await import('@openliri/service/voice/VoiceWakeManager');
+
+    // 首次直接调用时懒注册默认 STT Provider，避免空注册表误报未检测
+    await ensureDefaultSTTProvidersRegistered();
 
     // 使用该唤醒词作为 keyterms 进行 STT 转写
     const result = await STTRegistry.transcribe(audioBuffer, {

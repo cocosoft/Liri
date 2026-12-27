@@ -18,7 +18,7 @@ import {
   rmSync,
   renameSync,
 } from 'fs';
-import { isAbsolute, join } from 'path';
+import { isAbsolute, join, resolve } from 'path';
 import type {
   Project,
   ProjectBoard,
@@ -121,6 +121,16 @@ const BUILTIN_TEMPLATES: WorkItemTemplate[] = [
     riskWarnings: ['影响范围可能较大', '需团队共识'],
   },
 ];
+
+/** sandbox 路径等价比较：归一化尾部分隔符/相对段，Windows 忽略大小写 */
+function isSameSandboxPath(a: string, b: string): boolean {
+  if (!a || !b) return a === b;
+  const na = resolve(a);
+  const nb = resolve(b);
+  return process.platform === 'win32'
+    ? na.toLowerCase() === nb.toLowerCase()
+    : na === nb;
+}
 
 /** 深拷贝工作项模板及其可变数组，避免调用方污染模块级 BUILTIN_TEMPLATES */
 function cloneWorkItemTemplate(template: WorkItemTemplate): WorkItemTemplate {
@@ -476,7 +486,7 @@ export class ProjectStore {
       );
     }
     const previousPath = project.sandboxPath ?? '';
-    if (nextSandboxPath === previousPath) {
+    if (isSameSandboxPath(nextSandboxPath, previousPath)) {
       return { project, previousPath, noop: true };
     }
     if (!existsSync(nextSandboxPath)) {

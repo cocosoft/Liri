@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll } from 'bun:test';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { join, sep } from 'path';
 import { ProjectStore } from '@modules/workspace/ProjectStore';
 import { WorkItemStore } from '@modules/workspace/WorkItemStore';
 
@@ -63,6 +63,31 @@ describe('ProjectStore.removeWorkItem — 未关联 no-op', () => {
     const removed = store.removeWorkItem(p.id, 'w1');
     expect(removed?.workItemIds).toEqual([]);
     expect(store.get(p.id)?.workItemIds).toEqual([]);
+  });
+});
+
+describe('ProjectStore.relocate — 同路径归一化 noop', () => {
+  it('同目录带尾部分隔符判定 noop；真正换目录正常保存', () => {
+    const store = makeStore();
+    const dir = join(liriDir, 'sandbox-relocate');
+    const other = join(liriDir, 'sandbox-other');
+    mkdirSync(dir, { recursive: true });
+    mkdirSync(other, { recursive: true });
+    const p = store.create({
+      workspaceId: 'default',
+      name: 'p-relocate',
+      sandboxPath: dir,
+    });
+
+    const noop = store.relocate(p.id, dir + sep);
+    expect(noop?.noop).toBe(true);
+    expect(noop?.project.sandboxPath).toBe(dir);
+    expect(store.get(p.id)?.sandboxPath).toBe(dir);
+
+    const moved = store.relocate(p.id, other);
+    expect(moved?.noop).toBe(false);
+    expect(moved?.project.sandboxPath).toBe(other);
+    expect(store.get(p.id)?.sandboxPath).toBe(other);
   });
 });
 

@@ -135,6 +135,64 @@ describe("插件市场 store 失败反馈", () => {
     expect(usePluginStore.getState().showDetail).toBe(false);
   });
 
+  it("getPluginDetail 乱序响应不覆盖最新详情", async () => {
+    const detail = (id: string) => ({
+      plugin: {
+        id,
+        name: `Plugin ${id}`,
+        description: "d",
+        version: "1.0.0",
+        author: "a",
+        tags: [],
+        downloads: 0,
+        rating: 0,
+        updatedAt: "2026-01-01",
+      },
+      versions: [],
+    });
+    let resolveA!: (value: unknown) => void;
+    let resolveB!: (value: unknown) => void;
+    pluginServiceMock.getPluginDetail
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveA = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveB = resolve;
+          }),
+      );
+    const reqA = usePluginStore.getState().getPluginDetail("a");
+    const reqB = usePluginStore.getState().getPluginDetail("b");
+    resolveB(detail("b"));
+    await reqB;
+    resolveA(detail("a"));
+    await reqA;
+    expect(usePluginStore.getState().selectedPlugin?.id).toBe("b");
+    expect(usePluginStore.getState().showDetail).toBe(true);
+  });
+
+  it("install 操作中拒绝并发插件操作", async () => {
+    let resolveInstall!: (value: unknown) => void;
+    const pending = new Promise((resolve) => {
+      resolveInstall = resolve;
+    });
+    pluginServiceMock.install.mockImplementationOnce(() => pending);
+    const first = usePluginStore.getState().install("p1");
+    expect(usePluginStore.getState().operatingId).toBe("p1");
+    await expect(usePluginStore.getState().install("p2")).rejects.toThrow(
+      "操作进行中",
+    );
+    expect(pluginServiceMock.install).toHaveBeenCalledTimes(1);
+
+    resolveInstall({ success: true, name: "p1", loaded: true });
+    await expect(first).resolves.toEqual({ loaded: true });
+    expect(usePluginStore.getState().operatingId).toBeNull();
+  });
+
   it("install 透传 loaded 与 loadError", async () => {
     pluginServiceMock.install.mockResolvedValue({
       success: true,
@@ -441,6 +499,33 @@ describe("MCP 市场 store 结果反馈", () => {
       { server: { name: "new" } },
     ]);
     expect(useMCPStore.getState().error).toBeNull();
+    expect(useMCPStore.getState().isLoading).toBe(false);
+  });
+
+  it("getServerDetail 乱序响应不覆盖最新详情", async () => {
+    let resolveA!: (value: unknown) => void;
+    let resolveB!: (value: unknown) => void;
+    mcpServiceMock.getServerDetail
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveA = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveB = resolve;
+          }),
+      );
+    const reqA = useMCPStore.getState().getServerDetail("a");
+    const reqB = useMCPStore.getState().getServerDetail("b");
+    resolveB({ name: "b", title: "B" });
+    await reqB;
+    resolveA({ name: "a", title: "A" });
+    await reqA;
+    expect(useMCPStore.getState().selectedServerDetail?.name).toBe("b");
+    expect(useMCPStore.getState().showDetail).toBe(true);
     expect(useMCPStore.getState().isLoading).toBe(false);
   });
 

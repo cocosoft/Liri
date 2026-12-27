@@ -2,7 +2,7 @@
 
 - Issue: [#307](https://github.com/cocosoft/Liri/issues/307) `[bug] 凭据缺失跳过同步未注销旧运行时 Provider：失效旧密钥实例仍留在 Registry`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/providers/ProviderSyncService.ts`
   - `app/tests/ai/providerSyncIdempotent.test.ts`（追加用例）
@@ -63,6 +63,9 @@
 - 不改停用 Provider 的同步列表语义（仅同步 active；另行评估）。
 - 不改 ProviderRegistry 接口。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #307）
+- `ProviderSyncService.syncOneProvider()` 凭据缺失 catch 分支：注销旧 `db:<uuid>` 实例（`providerRegistry.unregister(registryId)`）、清除 `syncedProviderFingerprints` 与 `dbToRegistry` 映射；`unregisterProviderFromRegistry` 同步清理指纹。
+- `providerSyncIdempotent.test.ts` 追加用例：有效密钥同步注册成功 → 改占位标记且凭据缺失再次同步返回 0 且 Registry 不含旧实例。
+- 验证：后端定向回归 **20 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（2 个 memory 测试与 `NpmDistributor.ts` 既有类型错误）阻断，本次改动文件无类型报错。

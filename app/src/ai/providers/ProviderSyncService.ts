@@ -110,6 +110,9 @@ export function recordToConfig(record: ProviderRecord): ProviderConfig {
 /** 每个 DB 供应商最近一次成功同步的配置指纹（2026-12-25：读接口轮询时避免重复替换/刷屏） */
 const syncedProviderFingerprints = new Map<string, string>();
 
+/** DB provider ID → Registry ID 的双向映射，用于 provide/setModel 回写 */
+const dbToRegistry: Map<string, string> = new Map();
+
 function providerConfigFingerprint(
   record: ProviderRecord,
   config: ProviderConfig
@@ -153,6 +156,11 @@ function syncOneProvider(record: ProviderRecord): {
       '供应商凭据缺失，已跳过注册（请到 模型管理 → 供应商 重新填写 API Key）',
       { provider: record.name, providerId: record.id, error: String(err) }
     );
+    // 若此前已同步过该 Provider，旧实例（含旧密钥）必须移出 Registry，
+    // 否则凭据失效后请求仍可能命中缓存旧实例直到进程重启。
+    providerRegistry.unregister(registryId);
+    syncedProviderFingerprints.delete(record.id);
+    dbToRegistry.delete(record.id);
     return { ok: false, changed: false };
   }
   // KB-PROV-FIX（2026-08-28）：在 createProviderByType 之前把 DB 凭据写入
@@ -221,9 +229,6 @@ function syncOneProvider(record: ProviderRecord): {
   logger.debug(`DB供应商已同步: ${record.name} (${registryId})`);
   return { ok: true, changed: true };
 }
-
-/** DB provider ID → Registry ID 的双向映射，用于 provide/setModel 回写 */
-const dbToRegistry: Map<string, string> = new Map();
 
 /**
  * 全量同步：从 DB 读取所有活跃供应商 → ProviderRegistry
@@ -399,6 +404,7 @@ export function unregisterProviderFromRegistry(providerId: string): boolean {
   const registryId = `db:${providerId}`;
   // unregister() 自动清理 providerTypeToId 中的对应条目
   dbToRegistry.delete(providerId);
+  syncedProviderFingerprints.delete(providerId);
   return providerRegistry.unregister(registryId);
 }
 

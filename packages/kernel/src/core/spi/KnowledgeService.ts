@@ -91,7 +91,8 @@ const EMPTY_COMPILE: KnowledgeCompileResultDto = {
 
 /** 转发**代理**（延迟绑定，同 `resolveLogger()` 语义；注册前返回空值） */
 const _proxy: IKnowledgeService = {
-  runCompile: () => _service?.runCompile() ?? Promise.resolve(EMPTY_COMPILE),
+  runCompile: (options) =>
+    _service?.runCompile(options) ?? Promise.resolve(EMPTY_COMPILE),
   runLint: () => _service?.runLint() ?? Promise.resolve({ issues: [] }),
   buildDigest: () => _service?.buildDigest() ?? Promise.resolve(),
 };

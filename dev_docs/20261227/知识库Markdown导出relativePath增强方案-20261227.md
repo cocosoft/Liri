@@ -31,3 +31,10 @@
 - Markdown frontmatter 包含 relativePath，其他字段不回归；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #538`。
+
+## 实施结果（2026-12-27）
+
+- `KnowledgeExportTool` Markdown 导出 frontmatter 在存在 relativePath 时写入 `relativePath` 字段，其余字段/格式不变。
+- 新增 `app/tests/knowledge/exportMarkdownRelativePath.test.ts`（1 pass）。
+- 关联 issue：#538（提交 `Fixes #538` 后关闭）。
+

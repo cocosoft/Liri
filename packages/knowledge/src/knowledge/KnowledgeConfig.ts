@@ -360,9 +360,19 @@ export class KnowledgeConfig {
     ].join('\n');
   }
 
-  /** 获取原始配置数据 */
+  /** 获取原始配置数据（深一层拷贝，避免调用方污染内部状态） */
   toJSON(): KnowledgeConfigData {
-    return { ...this.data };
+    const copy: KnowledgeConfigData = {
+      ...this.data,
+      search: { ...this.data.search },
+      linter: { ...this.data.linter },
+      scheduler: { ...this.data.scheduler },
+      compiler: { ...this.data.compiler },
+    };
+    if (this.data.vectorStore) {
+      copy.vectorStore = { ...this.data.vectorStore };
+    }
+    return copy;
   }
 
   /** 更新配置并持久化 */

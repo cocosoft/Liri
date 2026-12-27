@@ -251,6 +251,9 @@ export class KnowledgeExportTool implements Tool {
             ...(tags.length > 0
               ? [`tags: [${tags.map(yamlQuote).join(', ')}]`]
               : []),
+            ...(doc.relativePath
+              ? [`relativePath: ${yamlQuote(doc.relativePath)}`]
+              : []),
             '---',
           ].join('\n');
           await writeFile(

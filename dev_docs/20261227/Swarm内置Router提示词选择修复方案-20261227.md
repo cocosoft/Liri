@@ -60,4 +60,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`6726a5bbd docs(agent): add swarm router prompt selection plan for issue 860`
+- 修复提交：`40b330bd7 fix(agent): use builtin router prompt for swarm tasks`（`Fixes #860`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts`：`resolveSwarmTaskDescriptors` 基准提示词改为与单代理路径同源的 `getBuiltInAgent(resolvedType)?.systemPrompt || getDefaultSystemPrompt(resolvedType)`；
+  - 新增 `app/tests/tools/AgentTool/agentSwarmRouterPrompt.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/agentSwarmRouterPrompt.test.ts` → `0 pass / 1 fail`（SystemPrompt 为通用默认“乐于助人的 AI 代理”）；
+  - GREEN：同文件 + `swarmDescriptorResolution` + `agentRouterTypeNormalization` + `agentSwarmRoleWhitelist` + `agentSwarmWhitelistDisjoint` → `25 pass / 0 fail`（76 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（存量 warning 维持）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

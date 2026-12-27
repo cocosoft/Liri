@@ -78,10 +78,12 @@ describe('sidechat HTTP handler（Issue #56）', () => {
     [];
   let sourceSession: unknown = { id: 'p1', metadata: {} };
   let sessions: unknown[] = [];
+  let sourceEvents: unknown[] = [{ type: 'turn/start', seq: 1 }];
 
   const coreAPIStub = {
     ensureSessionsLoaded: async () => {},
     getSession: async () => sourceSession,
+    getSessionEvents: async () => ({ events: sourceEvents, tailSeq: 1 }),
     listSessions: async () => sessions,
     forkSession: async (sourceId: string, options: Record<string, unknown>) => {
       calls.push({ sourceId, options });
@@ -104,6 +106,7 @@ describe('sidechat HTTP handler（Issue #56）', () => {
     calls.length = 0;
     sourceSession = { id: 'p1', metadata: {} };
     sessions = [];
+    sourceEvents = [{ type: 'turn/start', seq: 1 }];
   });
 
   function harness(body: Record<string, unknown>) {
@@ -131,6 +134,20 @@ describe('sidechat HTTP handler（Issue #56）', () => {
       getPayload: () => payload,
     };
   }
+
+  test('Issue #1585 空会话（无 turn/start）⇒ 409 sidechat_no_started_turn，不调用 fork', async () => {
+    sourceEvents = [];
+    const h = harness({});
+    await h.run();
+    expect(h.getStatus()).toBe(409);
+    expect(JSON.parse(h.getPayload())).toMatchObject({
+      error: {
+        code: 'sidechat_no_started_turn',
+      },
+    });
+    expect(h.getPayload()).toContain('还没有开始的轮次');
+    expect(calls).toHaveLength(0);
+  });
 
   test('来源为 sidechat ⇒ 400，不调用 fork', async () => {
     sourceSession = { id: 'p1', metadata: { sideChat: true } };

@@ -66,7 +66,11 @@ async function createSideChatAndSwitch(input: {
       { module: "components:chatInput", action: input.action },
       "warn"
     );
-    toastError(new Error(i18n.t("chat.createSideChatFailed")));
+    const message =
+      err instanceof Error && err.message.trim()
+        ? err.message
+        : i18n.t("chat.createSideChatFailed");
+    toastError(new Error(message));
     return { ok: false, reason: "create-failed" };
   }
 }

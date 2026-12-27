@@ -99,6 +99,7 @@ export const enWorkspaceOffice = {
   mailDeleteError: "Failed to delete",
   mailDeletedAsRead: "Message was not deleted (marked as read only)",
   calDeleteError: "Failed to delete event",
+  calLoadError: "Failed to load calendar",
   docCreate: "Create Document",
   docType: "Document Type",
   docTemplate: "Template (optional)",

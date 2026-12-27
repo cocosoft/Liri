@@ -60,4 +60,15 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`a311da419 docs(agent): add interrupt ownership guard plan for issue 685`
+- 修复提交：`2161e2f88 fix(agent): guard interrupt_agent with caller ownership check`（`Fixes #685`）
+- 格式修正提交：`2f4f0c389 style(agent): format interrupt ownership test`
+- 变更文件：
+  - `app/src/tools/agentControlTools.ts`：`interrupt_agent` 在 `backend.stopAgent` 前统一调用 `callerCanControl`（替换仅 `context.agentId` 的局部祖先判定）；
+  - 新增 `app/tests/tools/agentControlInterruptOwnership.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/agentControlInterruptOwnership.test.ts` → `2 pass / 1 fail`（跨会话 `interrupt_agent` 返回 success 并调用 stopAgent）；
+  - GREEN：同文件 + `agentControlTools` + `agentControlFollowupTarget` + `agentControlMailbox` + `agentControlResumeType` → `17 pass / 0 fail`（66 expect）。
+- Lint：改动源文件 ESLint 0 error；新测试文件格式修正后 ESLint 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

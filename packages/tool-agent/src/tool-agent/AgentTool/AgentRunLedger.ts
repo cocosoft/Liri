@@ -284,15 +284,13 @@ export class AgentRunLedger implements AgentRunLedgerPort {
 
   /**
    * 权重归一 —— 登记与预留**同源**（避免"判定按一个口径、占位按另一个口径"）。
-   * 非法值（`undefined` / NaN / ≤0）一律折回 1。
-   *
-   * 注：`Math.floor` 会把 (0,1) 区间的值折成 0（占位但 `liveCount` 加 0）——
-   * 现存调用方恒传整数（`plannedWeight = max(1, min(...))`）⇒ 当前不可达；
-   * 语义保留待 P2-1 一并处理。
+   * 非法值（`undefined` / NaN / ≤0）一律折回 1；(0,1) 正小数向下取整后同样下限 1
+   * （issue #637：此前被折成 0，`tryReserve` 判定按 0 放行且 `register` 记录 0 占位，
+   * 绕过并发上限）。
    */
   private static normalizeWeight(value?: number): number {
     return value !== undefined && Number.isFinite(value) && value > 0
-      ? Math.floor(value)
+      ? Math.max(1, Math.floor(value))
       : 1;
   }
 

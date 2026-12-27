@@ -33,8 +33,8 @@ describe('CommandRegistry.searchCommands 边界与别名评分', () => {
 
   it('别名精确匹配优先于首个部分匹配别名', () => {
     const registry = new CommandRegistry();
-    registry.register(makeCommand('alpha', ['foobar', 'foo']));
-    registry.register(makeCommand('beta', ['foobar']));
+    registry.register(makeCommand('alpha', ['alpha-foobar', 'foo']));
+    registry.register(makeCommand('beta', ['beta-foobar']));
 
     const results = registry.searchCommands('foo');
     expect(results[0]?.command.name).toBe('alpha');

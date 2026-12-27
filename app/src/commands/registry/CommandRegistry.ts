@@ -302,7 +302,9 @@ export class CommandRegistry {
 
       // 别名匹配（精确优先：不得被靠前的部分匹配别名短路）
       if (searchFields.includes('aliases') && command.aliases) {
-        const aliases = command.aliases.map((alias) => alias.toLowerCase());
+        const aliases = command.aliases
+          .filter((alias) => this.aliases.get(alias) === command.name)
+          .map((alias) => alias.toLowerCase());
         if (aliases.some((alias) => alias === queryLower)) {
           relevance += 15; // 别名精确匹配
         } else if (aliases.some((alias) => alias.includes(queryLower))) {

@@ -425,6 +425,7 @@ export class EnhancedMCPConfigManager {
         module: 'services:mcp:config',
         action: 'write_mcp_config',
       });
+      throw error;
     }
   }
 

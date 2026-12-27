@@ -18,10 +18,33 @@ import type {
   InstalledMCPServer,
   ThirdPartyRegistry,
 } from './types';
-import type { ScopedMcpServerConfig } from '../types';
+import type { MCPServerConfig, ScopedMcpServerConfig } from '../types';
 import { MCPServerStatus } from '../types';
 
 const logger = getLogger('services:mcp:marketplace');
+
+function toServerConfig(config: ServerInstallConfig): MCPServerConfig {
+  if (config.type === 'http' || (!config.command && config.url)) {
+    return {
+      type: 'http',
+      url: config.url ?? '',
+      ...(config.headers && Object.keys(config.headers).length > 0
+        ? { headers: config.headers }
+        : {}),
+    } as MCPServerConfig;
+  }
+  return {
+    type: 'stdio',
+    command: config.command,
+    args: config.args,
+    env: config.env,
+  } as MCPServerConfig;
+}
+
+export interface MCPServerMeta {
+  title?: string;
+  description?: string;
+}
 
 export class MCPMarketplace {
   readonly store: LocalServerStore;
@@ -170,15 +193,43 @@ export class MCPMarketplace {
     });
 
     const manager = getMCPServerManager();
-    manager.addServer(serverId, {
-      command: config.command,
-      args: config.args,
-      env: config.env,
-    });
+    manager.addServer(serverId, toServerConfig(config));
 
     logger.info(
       `MCP 服务器已安装: ${serverId}，来源: ${installedFrom}${sourceRegistry ? `(${sourceRegistry})` : ''}`
     );
+  }
+
+  /**
+   * 手动添加 MCP 服务器（用户显式配置，写 mcp.json + 本地清单 + manager）
+   */
+  async addManualServer(
+    name: string,
+    config: ServerInstallConfig,
+    meta: MCPServerMeta = {}
+  ): Promise<void> {
+    if (this.store.isInstalled(name)) {
+      throw new Error(`MCP 服务器 "${name}" 已安装`);
+    }
+    const normalized: ServerInstallConfig = { ...config, name };
+    await this.configWriter.install(name, normalized);
+    this.store.addServer({
+      name,
+      title: meta.title?.trim() || name,
+      ...(meta.description !== undefined
+        ? { description: meta.description }
+        : {}),
+      installedFrom: 'third_party',
+      sourceRegistry: 'manual',
+      installedAt: Date.now(),
+      updatedAt: Date.now(),
+      version: 'manual',
+      enabled: true,
+      autoUpdate: false,
+      config: normalized,
+    });
+    getMCPServerManager().addServer(name, toServerConfig(normalized));
+    logger.info(`MCP 服务器已手动添加: ${name}`);
   }
 
   /**
@@ -256,11 +307,12 @@ export class MCPMarketplace {
   }
 
   /**
-   * 更新服务器配置信息
+   * 更新服务器配置信息（写 mcp.json + 本地清单 + 刷新 manager 连接实例）
    */
   async updateConfig(
     name: string,
-    updates: Partial<ServerInstallConfig>
+    updates: Partial<ServerInstallConfig>,
+    meta: MCPServerMeta = {}
   ): Promise<void> {
     const existing = this.store.getServer(name);
 
@@ -268,14 +320,21 @@ export class MCPMarketplace {
       throw new Error(`服务器 "${name}" 未安装`);
     }
 
-    const newConfig = { ...existing.config, ...updates };
+    const newConfig = { ...existing.config, ...updates, name };
 
     this.store.updateServer(name, {
       config: newConfig,
+      ...(meta.title !== undefined
+        ? { title: meta.title.trim() || existing.title }
+        : {}),
+      ...(meta.description !== undefined
+        ? { description: meta.description }
+        : {}),
       updatedAt: Date.now(),
     });
 
     await this.configWriter.install(name, newConfig);
+    getMCPServerManager().addServer(name, toServerConfig(newConfig));
 
     logger.info(`MCP 服务器配置已更新: ${name}`);
   }

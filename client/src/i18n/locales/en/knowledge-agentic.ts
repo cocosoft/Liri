@@ -724,6 +724,8 @@ export const enKnowledgeAgentic = {
     addManual: "Add Manually",
     addServer: "Add MCP Server",
     editConfig: "Edit Config",
+    configSaved: "MCP server config saved",
+    configSaveFailed: "Failed to save MCP server config",
     import: "Import",
     export: "Export",
     installedServers: "Installed Servers",

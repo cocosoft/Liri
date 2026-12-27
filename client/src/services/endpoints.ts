@@ -683,6 +683,9 @@ export const ENDPOINTS = {
       `/v1/mcp/marketplace/servers/${encodeURIComponent(serverId)}/uninstall`,
     marketplaceServerToggle: (serverId: string) =>
       `/v1/mcp/marketplace/servers/${encodeURIComponent(serverId)}/toggle`,
+    servers: "/v1/mcp/servers",
+    serverConfigUpdate: (serverId: string) =>
+      `/v1/mcp/servers/${encodeURIComponent(serverId)}/config`,
     serverVerify: (serverId: string) =>
       `/v1/mcp/servers/${encodeURIComponent(serverId)}/verify`,
     tools: "/v1/mcp/tools",
@@ -723,6 +726,9 @@ export const ENDPOINTS = {
     /** T25-08 P2：能力状态（GET）/ 勾选授权（PUT）共用同一路径 */
     marketplacePluginCapabilities: (pluginId: string) =>
       `/v1/plugins/marketplace/plugins/${encodeURIComponent(pluginId)}/capabilities`,
+    /** 插件配置项：GET 读取视图 / PUT 合并写入 */
+    marketplacePluginConfig: (pluginId: string) =>
+      `/v1/plugins/marketplace/plugins/${encodeURIComponent(pluginId)}/config`,
   },
   router: {
     config: "/v1/router/config",

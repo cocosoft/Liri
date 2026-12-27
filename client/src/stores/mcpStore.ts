@@ -5,6 +5,7 @@ import {
   type InstalledMCPServer,
   type ServerDetail,
   type ThirdPartyRegistry,
+  type MCPServerConfigPayload,
 } from "../services/mcpMarketplaceService";
 import { handleClientError } from "@/utils/handleError";
 
@@ -97,6 +98,11 @@ interface MCPStore {
   toggleServer: (serverId: string, enabled: boolean) => Promise<boolean>;
   /** 验证服务器连接 */
   verifyServer: (serverId: string) => Promise<void>;
+  /** 手动添加 / 编辑保存 MCP 服务器配置（target=null 表示新增） */
+  saveServerConfig: (
+    target: InstalledMCPServer | null,
+    payload: MCPServerConfigPayload,
+  ) => Promise<boolean>;
   /** 获取服务器详情 */
   getServerDetail: (serverId: string) => Promise<void>;
   /** 更新筛选条件 */
@@ -476,6 +482,28 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
       return false;
     } finally {
       set({ batchOperating: false });
+    }
+  },
+
+  // ── 配置保存 ──
+
+  saveServerConfig: async (target, payload) => {
+    set({ error: null });
+    try {
+      if (target) {
+        await mcpMarketplaceService.updateServerConfig(target.name, payload);
+      } else {
+        await mcpMarketplaceService.addServer(payload);
+      }
+      await get().loadInstalled();
+      return true;
+    } catch (e) {
+      handleClientError(e, {
+        module: "stores:mcp",
+        action: "saveServerConfig",
+      });
+      set({ error: e instanceof Error ? e.message : "保存配置失败" });
+      return false;
     }
   },
 

@@ -6,7 +6,11 @@ import type http from 'http';
 import { sendApiError, sendError, readRequestBody } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
-import type { RegistryType, ThirdPartyRegistry } from '@openliri/mcp';
+import type {
+  RegistryType,
+  ServerInstallConfig,
+  ThirdPartyRegistry,
+} from '@openliri/mcp';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
 
 const logger = getLogger('infra:http:mcp-marketplace');
@@ -22,6 +26,117 @@ function decodePathParam(raw: string, res: http.ServerResponse): string | null {
     });
     return null;
   }
+}
+
+type ParsedServerConfigResult =
+  | {
+      ok: true;
+      name: string;
+      config: ServerInstallConfig;
+      meta: { title: string; description?: string };
+    }
+  | { ok: false; message: string };
+
+function parseStringRecord(
+  value: unknown,
+  field: string
+):
+  | { ok: true; value: Record<string, string> }
+  | { ok: false; message: string } {
+  if (value === undefined || value === null) return { ok: true, value: {} };
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    return { ok: false, message: `${field} 必须是字符串键值对象` };
+  }
+  const record: Record<string, string> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof item !== 'string') {
+      return { ok: false, message: `${field} 必须是字符串键值对象` };
+    }
+    record[key] = item;
+  }
+  return { ok: true, value: record };
+}
+
+function parseMcpServerBody(
+  body: unknown,
+  fixedName?: string
+): ParsedServerConfigResult {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { ok: false, message: '请求体必须是 JSON 对象' };
+  }
+  const record = body as Record<string, unknown>;
+  const name =
+    fixedName ?? (typeof record.name === 'string' ? record.name.trim() : '');
+  if (!name) return { ok: false, message: 'name 不能为空' };
+
+  const transportRaw = record.transport ?? record.type;
+  if (transportRaw !== 'stdio' && transportRaw !== 'http') {
+    return { ok: false, message: 'transport 必须是 stdio 或 http' };
+  }
+  const title =
+    typeof record.title === 'string' && record.title.trim()
+      ? record.title.trim()
+      : name;
+  const description =
+    typeof record.description === 'string' ? record.description : undefined;
+  const meta = {
+    title,
+    ...(description !== undefined ? { description } : {}),
+  };
+
+  if (transportRaw === 'http') {
+    const url = typeof record.url === 'string' ? record.url.trim() : '';
+    if (!url) return { ok: false, message: 'http 传输必须提供 url' };
+    try {
+      const parsedUrl = new URL(url);
+      if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+        return { ok: false, message: 'url 仅支持 http/https' };
+      }
+    } catch {
+      return { ok: false, message: 'url 格式无效' };
+    }
+    const headers = parseStringRecord(record.headers, 'headers');
+    if (!headers.ok) return headers;
+    return {
+      ok: true,
+      name,
+      config: {
+        name,
+        type: 'http',
+        url,
+        headers: headers.value,
+        command: '',
+        args: [],
+        env: {},
+      },
+      meta,
+    };
+  }
+
+  const command =
+    typeof record.command === 'string' ? record.command.trim() : '';
+  if (!command) return { ok: false, message: 'stdio 传输必须提供 command' };
+  if (
+    record.args !== undefined &&
+    (!Array.isArray(record.args) ||
+      record.args.some((arg) => typeof arg !== 'string'))
+  ) {
+    return { ok: false, message: 'args 必须是字符串数组' };
+  }
+  const env = parseStringRecord(record.env, 'env');
+  if (!env.ok) return env;
+  return {
+    ok: true,
+    name,
+    config: {
+      name,
+      type: 'stdio',
+      command,
+      args: Array.isArray(record.args) ? ([...record.args] as string[]) : [],
+      env: env.value,
+    },
+    meta,
+  };
 }
 
 /**
@@ -259,10 +374,16 @@ export async function handleMCPInstalledServers(
 
     const detailed = servers.map((s) => {
       const detail = mcpSystem.marketplace.getInstalledServerDetail(s.name);
+      const transport =
+        s.config?.type === 'http' ||
+        (Boolean(s.config?.url) && !s.config?.command)
+          ? 'http'
+          : 'stdio';
       return {
         ...s,
         connected: detail.connected,
         configInFile: detail.config ? true : false,
+        transport,
       };
     });
 
@@ -664,6 +785,137 @@ export async function handleMCPToggleTool(
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ success: true, tool: decodedTool, enabled }));
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
+/**
+ * 手动添加 MCP 服务器 POST /v1/mcp/servers（#130）
+ * body: { name, title?, description?, transport: 'stdio'|'http', url?, command?, args?, env?, headers? }
+ */
+export async function handleMCPAddServer(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const raw = await readRequestBody(req);
+    let body: unknown;
+    try {
+      body = raw ? JSON.parse(raw) : {};
+    } catch {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_body',
+        message: '请求体必须是 JSON',
+      });
+      return;
+    }
+    const parsed = parseMcpServerBody(body);
+    if (!parsed.ok) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_mcp_config',
+        message: parsed.message,
+      });
+      return;
+    }
+    const { mcpSystem } = await import('@openliri/mcp');
+    if (!mcpSystem || !mcpSystem.marketplace) {
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'MCP 市场服务未初始化',
+      });
+      return;
+    }
+    try {
+      await mcpSystem.marketplace.addManualServer(
+        parsed.name,
+        parsed.config,
+        parsed.meta
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.includes('已安装')) {
+        sendApiError(res, {
+          status: 409,
+          code: 'mcp_server_exists',
+          message,
+        });
+        return;
+      }
+      throw err;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ success: true, serverId: parsed.name }));
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
+/**
+ * 更新 MCP 服务器配置 PUT /v1/mcp/servers/:serverId/config（#130）
+ * body 同 POST /v1/mcp/servers（name 取路径参数）
+ */
+export async function handleMCPUpdateServerConfig(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  serverId: string
+): Promise<void> {
+  try {
+    const decoded = decodePathParam(serverId, res);
+    if (decoded === null) return;
+    const raw = await readRequestBody(req);
+    let body: unknown;
+    try {
+      body = raw ? JSON.parse(raw) : {};
+    } catch {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_body',
+        message: '请求体必须是 JSON',
+      });
+      return;
+    }
+    const parsed = parseMcpServerBody(body, decoded);
+    if (!parsed.ok) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_mcp_config',
+        message: parsed.message,
+      });
+      return;
+    }
+    const { mcpSystem } = await import('@openliri/mcp');
+    if (!mcpSystem || !mcpSystem.marketplace) {
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'MCP 市场服务未初始化',
+      });
+      return;
+    }
+    try {
+      await mcpSystem.marketplace.updateConfig(
+        decoded,
+        parsed.config,
+        parsed.meta
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.includes('未安装')) {
+        sendApiError(res, {
+          status: 404,
+          code: 'mcp_server_not_found',
+          message,
+        });
+        return;
+      }
+      throw err;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ success: true, serverId: decoded }));
   } catch (err) {
     sendError(res, err);
   }

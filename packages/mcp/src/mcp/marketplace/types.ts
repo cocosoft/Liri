@@ -82,14 +82,22 @@ export interface SearchResult {
 
 export interface ServerInstallConfig {
   name: string;
+  /** stdio 启动命令（http 传输时为空串） */
   command: string;
   args: string[];
   env: Record<string, string>;
+  /** 传输类型（缺省按 stdio 兼容旧配置） */
+  type?: 'stdio' | 'http';
+  /** http 传输地址 */
+  url?: string;
+  /** http 请求头（含 Authorization 等） */
+  headers?: Record<string, string>;
 }
 
 export interface InstalledMCPServer {
   name: string;
   title: string;
+  description?: string;
   installedFrom: MCPSource;
   sourceRegistry?: ThirdPartyRegistry;
   installedAt: number;

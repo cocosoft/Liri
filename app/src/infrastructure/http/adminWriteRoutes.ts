@@ -50,6 +50,10 @@ const ADMIN_READ_PATHS = [
   '/v1/monitor/logs',
   // 2026-12-26：Agent 循环运行日志（run-logs）同样纳入管理面只读诊断。
   '/v1/monitor/run-logs',
+  // 2026-12-27（issue #144）：API Key 元数据与 OAuth Provider 配置属凭据管理面，
+  // 读取权限与写接口（均已 admin-only）对齐，避免普通登录用户枚举。
+  '/v1/apikeys',
+  '/v1/oauth/providers',
 ] as const;
 
 /**
@@ -66,6 +70,7 @@ const ADMIN_READ_PATHS = [
  */
 const ADMIN_WRITE_PREFIXES = [
   '/v1/apikeys',
+  '/v1/mcp/servers',
   '/v1/oauth/providers',
   '/v1/permissions',
   '/v1/skills',

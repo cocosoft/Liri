@@ -5,6 +5,8 @@ const pluginServiceMock = vi.hoisted(() => ({
   getInstalledPlugins: vi.fn(),
   install: vi.fn(),
   uninstall: vi.fn(),
+  getConfig: vi.fn(),
+  setConfig: vi.fn(),
 }));
 
 const mcpServiceMock = vi.hoisted(() => ({
@@ -12,6 +14,8 @@ const mcpServiceMock = vi.hoisted(() => ({
   uninstall: vi.fn(),
   toggleServer: vi.fn(),
   getInstalledServers: vi.fn(),
+  addServer: vi.fn(),
+  updateServerConfig: vi.fn(),
 }));
 
 vi.mock("../../services/pluginMarketplaceService", () => ({
@@ -37,6 +41,12 @@ describe("插件市场 store 失败反馈", () => {
       operatingId: null,
       query: "",
       installedPlugins: [],
+      page: 1,
+      pageSize: 20,
+      total: 0,
+      configStates: {},
+      configLoadingId: null,
+      configSavingId: null,
     });
     pluginServiceMock.search.mockResolvedValue({
       plugins: [],
@@ -63,6 +73,51 @@ describe("插件市场 store 失败反馈", () => {
     await expect(usePluginStore.getState().uninstall("p")).rejects.toThrow();
     expect(usePluginStore.getState().operatingId).toBeNull();
     expect(usePluginStore.getState().error).toBeTruthy();
+  });
+
+  it("配置加载/保存失败返回 false 并保留错误，成功刷新缓存", async () => {
+    const view = { pluginId: "p", items: [], values: { a: 1 } };
+    pluginServiceMock.getConfig.mockResolvedValue(view);
+    await usePluginStore.getState().loadConfig("p");
+    expect(usePluginStore.getState().configStates.p).toEqual(view);
+
+    pluginServiceMock.setConfig.mockResolvedValue({
+      pluginId: "p",
+      items: [],
+      values: { a: 2 },
+    });
+    expect(await usePluginStore.getState().saveConfig("p", { a: 2 })).toBe(
+      true,
+    );
+    expect(usePluginStore.getState().configStates.p?.values).toEqual({ a: 2 });
+
+    pluginServiceMock.setConfig.mockRejectedValue(new Error("校验失败"));
+    expect(await usePluginStore.getState().saveConfig("p", { a: 3 })).toBe(
+      false,
+    );
+    expect(usePluginStore.getState().error).toBe("校验失败");
+    expect(usePluginStore.getState().configSavingId).toBeNull();
+  });
+
+  it("查询变更重置到第 1 页，setPage 触发对应页请求", async () => {
+    usePluginStore.setState({ page: 3, query: "old" });
+    usePluginStore.getState().setQuery("new");
+    expect(usePluginStore.getState().page).toBe(1);
+
+    pluginServiceMock.search.mockResolvedValue({
+      plugins: [],
+      total: 42,
+      page: 2,
+      pageSize: 20,
+      hasMore: true,
+    });
+    await usePluginStore.getState().setPage(2);
+    expect(pluginServiceMock.search).toHaveBeenCalledWith({
+      query: "new",
+      page: 2,
+      pageSize: 20,
+    });
+    expect(usePluginStore.getState().page).toBe(2);
   });
 });
 
@@ -114,5 +169,64 @@ describe("MCP 市场 store 结果反馈", () => {
     mcpServiceMock.uninstall.mockRejectedValue(new Error("batch boom"));
     expect(await useMCPStore.getState().batchUninstall()).toBe(false);
     expect(useMCPStore.getState().selectedServerNames.has("srv")).toBe(true);
+  });
+
+  it("saveServerConfig 按新增/编辑调用 service，失败返回 false", async () => {
+    const payload = {
+      name: "manual",
+      title: "Manual",
+      description: "",
+      transport: "stdio" as const,
+      command: "npx",
+      args: ["-y", "pkg"],
+      env: {},
+    };
+    mcpServiceMock.addServer.mockResolvedValue({ success: true });
+    expect(await useMCPStore.getState().saveServerConfig(null, payload)).toBe(
+      true,
+    );
+    expect(mcpServiceMock.addServer).toHaveBeenCalledWith(payload);
+    expect(mcpServiceMock.getInstalledServers).toHaveBeenCalled();
+
+    mcpServiceMock.updateServerConfig.mockResolvedValue({ success: true });
+    expect(
+      await useMCPStore.getState().saveServerConfig(
+        {
+          name: "manual",
+          title: "Manual",
+          installedFrom: "third_party",
+          installedAt: 1,
+          updatedAt: 1,
+          version: "1.0.0",
+          enabled: true,
+          autoUpdate: false,
+          config: { name: "manual", command: "npx", args: [], env: {} },
+        },
+        payload,
+      ),
+    ).toBe(true);
+    expect(mcpServiceMock.updateServerConfig).toHaveBeenCalledWith(
+      "manual",
+      payload,
+    );
+
+    mcpServiceMock.updateServerConfig.mockRejectedValue(new Error("保存失败"));
+    expect(
+      await useMCPStore.getState().saveServerConfig(
+        {
+          name: "manual",
+          title: "Manual",
+          installedFrom: "third_party",
+          installedAt: 1,
+          updatedAt: 1,
+          version: "1.0.0",
+          enabled: true,
+          autoUpdate: false,
+          config: { name: "manual", command: "npx", args: [], env: {} },
+        },
+        payload,
+      ),
+    ).toBe(false);
+    expect(useMCPStore.getState().error).toBe("保存失败");
   });
 });

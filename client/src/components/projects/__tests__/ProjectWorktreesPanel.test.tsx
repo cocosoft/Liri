@@ -75,13 +75,64 @@ describe("ProjectWorktreesPanel", () => {
     );
     expect(await screen.findByText("已移交主项目")).toBeTruthy();
 
+    expect(screen.getByText("repo")).toBeTruthy();
+
     fireEvent.click(screen.getByText("projects.worktreeRemove"));
+    expect(screen.getByText("projects.worktreeRemoveConfirmTitle")).toBeTruthy();
+    expect(screen.getAllByText(/\/wt/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/feat/).length).toBeGreaterThan(0);
+    expect(removeMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("projects.worktreeRemoveCancel"));
+    expect(removeMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("projects.worktreeRemove"));
+    fireEvent.click(screen.getByText("projects.worktreeRemoveConfirmAction"));
     await waitFor(() => expect(removeMock).toHaveBeenCalledWith("p1", "/wt"));
 
     fireEvent.click(screen.getByText("projects.worktreeSnapshotRemove"));
+    fireEvent.click(screen.getByText("projects.worktreeRemoveConfirmAction"));
     await waitFor(() =>
       expect(removeMock).toHaveBeenCalledWith("p1", "/wt", { snapshot: true }),
     );
+  });
+
+  it("lastRun 工作树路径缺失/user 列表未匹配时仍有可读兜底", async () => {
+    listMock.mockResolvedValue({
+      projectId: "p1",
+      repoPath: "/repo",
+      isGitRepo: true,
+      environment: {
+        configured: true,
+        setup: true,
+        cleanup: false,
+        actions: [],
+        retainWorktrees: false,
+        lastRun: {
+          worktreePath: "",
+          phase: "setup",
+          ok: false,
+          reason: "script_failed",
+          finishedAt: 1,
+        },
+      },
+      worktrees: [
+        {
+          path: "/repo",
+          branch: "main",
+          head: "1234567",
+          isMain: true,
+          exists: true,
+          dirty: false,
+        },
+      ],
+    });
+    render(<ProjectWorktreesPanel projectId="p1" />);
+    await waitFor(() =>
+      expect(
+        screen.getByText("projects.worktreeEnvLastRunUnknown"),
+      ).toBeTruthy(),
+    );
+    expect(screen.getByText(/script_failed/)).toBeTruthy();
   });
 
   it("移交冲突时展示错误与 diff", async () => {

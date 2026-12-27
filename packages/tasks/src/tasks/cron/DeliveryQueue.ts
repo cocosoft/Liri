@@ -178,7 +178,10 @@ export class DeliveryQueue {
     runLogEntryId?: string
   ): Promise<string> {
     const db = this.ensureDb();
-    const id = `del-${job.id}-${Date.now()}`;
+    const id = `del-${job.id}-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 8)
+      .padEnd(6, '0')}`;
     const now = new Date().toISOString();
 
     const payload: DeliveryPayload = {

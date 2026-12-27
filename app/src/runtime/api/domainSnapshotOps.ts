@@ -61,6 +61,14 @@ import type {
   ProjectArtifactStorePort,
 } from '@openliri/service/runtime/api/projectOpsPorts';
 import type { SkillsOpsPort } from '@openliri/service/runtime/api/skillsOpsPorts';
+import {
+  createSkillsOpsPort,
+  parseSkillFrontmatterViaModules,
+  resolveClawHubSkillAdapter,
+  sanitizeSkillIdViaModules,
+  skillMdRequiresApprovalViaModules,
+  validateSkillIdViaModules,
+} from './ops/skillsOpsPortImpl';
 import type { A2APort } from '@openliri/service/runtime/api/a2aPorts';
 import { isTerminalState } from '@modules/types/a2a';
 import type { BridgePort } from '@openliri/service/runtime/api/bridgePorts';
@@ -164,52 +172,27 @@ export class DomainSnapshotOps {
    * `instanceof` 需要 app 类 ⇒ 只有本文件（sanctioned 的 `service → app` 缝）能持有。
    */
   async getClawHubSkillAdapter() {
-    const { ClawHubAdapter } =
-      await import('@modules/skills/loaders/adapter/clawhub/ClawHubAdapter');
-
-    try {
-      const { thirdPartyAdapterRegistry } =
-        await import('@modules/skills/loaders/adapter/ThirdPartyAdapterRegistry');
-      const registered = thirdPartyAdapterRegistry.get('clawhub');
-      if (registered instanceof ClawHubAdapter) {
-        await registered.initialize();
-        return registered;
-      }
-    } catch {
-      // 注册表不可用时 fallback（与原实现一致：静默回退）
-    }
-
-    const adapter = ClawHubAdapter.getInstance();
-    await adapter.initialize();
-    return adapter;
+    return resolveClawHubSkillAdapter();
   }
 
   // ---- 技能 ID 安全 / 权限解析（同批；见 CoreAPI 声明处沿革 D-91）----
 
   async validateSkillId(id: string): Promise<string | null> {
-    const { validateSkillId } =
-      await import('@modules/skills/loaders/adapter/safeSkillId');
-    return validateSkillId(id);
+    return validateSkillIdViaModules(id);
   }
 
   async sanitizeSkillId(name: string): Promise<string> {
-    const { sanitizeSkillId } =
-      await import('@modules/skills/loaders/adapter/safeSkillId');
-    return sanitizeSkillId(name);
+    return sanitizeSkillIdViaModules(name);
   }
 
   async skillMdRequiresApproval(skillMdText: string): Promise<boolean> {
-    const { parseSkillPermissions, hasSensitivePermission } =
-      await import('@modules/skills/loaders/adapter/SkillPermission');
-    return hasSensitivePermission(parseSkillPermissions(skillMdText));
+    return skillMdRequiresApprovalViaModules(skillMdText);
   }
 
   async parseSkillFrontmatter(content: string): Promise<{
     frontmatter?: { description?: string | undefined } | undefined;
   }> {
-    const { parseSkillFrontmatter } =
-      await import('@modules/skills/utils/skillParser');
-    return parseSkillFrontmatter(content);
+    return parseSkillFrontmatterViaModules(content);
   }
 
   // ---- 插件管理（HTTP 等 service 侧消费；见 CoreAPI 声明处沿革 D-92）----
@@ -1901,16 +1884,8 @@ export class DomainSnapshotOps {
   }
 
   async getSkillsOpsPort(): Promise<SkillsOpsPort> {
-    return {
-      reloadUserSkills: async () => {
-        // 2026-09-30（D-126，`R00-003` P6-b/G6-a）：实现自 `constants` 迁入 `skills`（app）
-        const { reloadUserSkills } =
-          await import('@modules/skills/BuiltinSkillBootstrap');
-        await reloadUserSkills();
-      },
-    };
+    return createSkillsOpsPort();
   }
-
   async getProjectOpsPort(): Promise<ProjectOpsPort> {
     return {
       getProjectHistory: async (

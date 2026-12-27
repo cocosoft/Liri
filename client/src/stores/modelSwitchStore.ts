@@ -24,7 +24,7 @@ interface ModelSwitchState {
   error: string | null;
 
   loadCurrent: () => Promise<void>;
-  switchModel: (modelId: string) => Promise<void>;
+  switchModel: (modelId: string) => Promise<boolean>;
   loadTasks: () => Promise<void>;
   saveTasks: (tasks: TaskModelConfig) => Promise<void>;
 }
@@ -79,6 +79,7 @@ export const useModelSwitchStore = create<ModelSwitchState>((set) => ({
         currentModelName: modelName,
         tasks,
       });
+      return true;
     } catch (e) {
       handleClientError(
         e,
@@ -88,6 +89,7 @@ export const useModelSwitchStore = create<ModelSwitchState>((set) => ({
       set({ error: e instanceof Error ? e.message : "切换模型失败" });
       // 切换失败用户可见提示（如 "模型 X 的供应商未找到或未启用"）
       toastError(e);
+      return false;
     }
   },
 

@@ -76,7 +76,8 @@ function ModelSwitcher({ onClose }: ModelSwitcherProps) {
 
   const handleSwitch = useCallback(
     async (modelId: string) => {
-      await switchModel(modelId);
+      const ok = await switchModel(modelId);
+      if (!ok) return;
 
       // 【写回路径】将模型选择绑定到当前会话
       try {

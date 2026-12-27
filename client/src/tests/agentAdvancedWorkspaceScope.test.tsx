@@ -9,6 +9,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -67,7 +68,22 @@ vi.mock("../components/Agent/AgentSwarmView", () => ({
   ),
 }));
 vi.mock("../components/Agent/AgentIdentityConfig", () => ({
-  default: ({ content }: { content: string }) => <div>{content}</div>,
+  default: ({
+    content,
+    onSave,
+    saving,
+  }: {
+    content: string;
+    onSave: () => void;
+    saving: boolean;
+  }) => (
+    <div>
+      <div>{content}</div>
+      <button onClick={onSave} disabled={saving}>
+        保存身份
+      </button>
+    </div>
+  ),
 }));
 vi.mock("../components/Workspace/AgentModelBindingConfig", () => ({
   default: () => null,
@@ -319,6 +335,35 @@ describe("Agent 高级管理：真实数据源接线", () => {
       ),
     );
     expect(h.put).toHaveBeenCalledTimes(2);
+  });
+
+  it("SOUL 保存同一 tick 双击只发一次 PUT（issue #771）", async () => {
+    render(<AgentAdvancedPage />);
+    fireEvent.click(await screen.findByText("身份配置"));
+    await screen.findByText("# SOUL");
+    let resolvePut!: () => void;
+    h.put
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolvePut = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(undefined);
+
+    const saveBtn = screen.getByRole("button", { name: "保存身份" });
+    act(() => {
+      saveBtn.click();
+      saveBtn.click();
+    });
+    expect(h.put).toHaveBeenCalledTimes(1);
+    expect(h.put).toHaveBeenCalledWith("/v1/soul", { content: "# SOUL" });
+    expect(saveBtn).toBeDisabled();
+
+    resolvePut();
+    await waitFor(() => expect(saveBtn).not.toBeDisabled());
+    fireEvent.click(saveBtn);
+    await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2));
   });
 
   it("Swarm 视图按 roleAgentId 识别 DB 自定义角色运行态", async () => {

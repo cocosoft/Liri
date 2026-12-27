@@ -108,6 +108,11 @@ export class DeliveryQueue {
     this.config = { ...DEFAULT_CONFIG, ...config };
   }
 
+  /** 队列 DB 路径（用于跨进程处理锁按 DB 隔离） */
+  getDbPath(): string {
+    return this.dbPath;
+  }
+
   async init(): Promise<void> {
     return new Promise((resolve, reject) => {
       this.db = new Database(this.dbPath, (err: Error | null) => {

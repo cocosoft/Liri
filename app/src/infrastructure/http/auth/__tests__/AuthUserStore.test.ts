@@ -341,4 +341,43 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     expect(store.setUserTenant('tenant-user', 'tenant-b')).toBe(true);
     expect(store.getUser('tenant-user')?.tenantId).toBe('tenant-b');
   });
+
+  it('损坏重载后清空陈旧内存用户，修复后再 load 恢复（issue #264）', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const filePath = join(tmpDir, 'users.json');
+    const store = new AuthUserStore(filePath);
+    store.addUser('stale', 'pw', 'user', 'tenant-a');
+
+    writeFileSync(filePath, '{broken-json');
+    store.load();
+    expect(store.hasUser('stale')).toBe(false);
+    expect(store.getUser('stale')).toBeUndefined();
+    expect(store.listUsersByTenant('tenant-a')).toEqual([]);
+    expect(store.listTenantUsers()).toEqual([]);
+    expect(store.verify('stale', 'pw')).toBe(false);
+    expect(() => store.addUser('blocked', 'pw')).toThrow();
+
+    const salt = '0011223344556677';
+    const legacyHash = createHash('sha256')
+      .update(`${salt}:old-pass`)
+      .digest('hex');
+    writeFileSync(
+      filePath,
+      JSON.stringify([
+        {
+          username: 'stale',
+          passwordHash: legacyHash,
+          salt,
+          role: 'user',
+          tenantId: 'tenant-a',
+          createdAt: 1,
+        },
+      ])
+    );
+    store.load();
+    expect(store.getUser('stale')).toBeDefined();
+    expect(store.verify('stale', 'old-pass')).toBe(true);
+    expect(store.listUsersByTenant('tenant-a')).toEqual(['stale']);
+  });
 });

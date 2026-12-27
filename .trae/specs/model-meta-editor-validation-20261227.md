@@ -2,7 +2,7 @@
 
 - Issue: [#908](https://github.com/cocosoft/Liri/issues/908) `[bug] ModelMetaEditor 非法数值静默忽略/负价格可提交，非法图片预算会误删既有 override`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/components/modelAdmin/ModelMetaEditor.tsx`
   - `client/src/i18n/locales/zh/knowledge.ts`
@@ -68,6 +68,10 @@
 - 不改图片预算 override 存储格式/服务。
 - 不改其他元数据字段。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #908）
+- `ModelMetaEditor.tsx`：`handleSave` 前置校验 contextWindow/maxOutputTokens（非空须正整数）、四价格字段（空串 0，非空须 finite `>=0`）、图片预算（非空须正整数整数）；非法统一 `setError(t("model.invalidInput"))` 并在任何服务调用前 return；合法时使用预先计算的 pixelBudget/maxBytes 执行 override 删除/保存；保持仅价格变化才提交对应字段。
+- zh/en `knowledge.ts` 新增 `model.invalidInput`。
+- 扩展 `ModelMetaEditor.test.tsx`：负价格、非数字价格、非法图片预算（-1）三条校验用例替代误删路径；既有合法保存用例保持通过。
+- 验证：client 定向回归 **15 pass / 0 fail**；`client` typecheck 通过；改动文件 ESLint 0 error。

@@ -216,58 +216,105 @@ function ModelMetaEditor({ model, onClose, onSaved }: ModelMetaEditorProps) {
   };
 
   const handleSave = async () => {
-    setSaving(true);
     setError(null);
+    const contextText = form.contextWindow.trim();
+    const contextWindow = contextText ? Number(contextText) : undefined;
+    if (
+      contextText &&
+      (contextWindow === undefined ||
+        !Number.isInteger(contextWindow) ||
+        contextWindow <= 0)
+    ) {
+      setError(t("model.invalidInput"));
+      return;
+    }
+    const maxOutText = form.maxOutputTokens.trim();
+    const maxOutputTokens = maxOutText ? Number(maxOutText) : undefined;
+    if (
+      maxOutText &&
+      (maxOutputTokens === undefined ||
+        !Number.isInteger(maxOutputTokens) ||
+        maxOutputTokens <= 0)
+    ) {
+      setError(t("model.invalidInput"));
+      return;
+    }
+
+    // 仅当价格值实际变化时才提交对应字段，避免保存其它元数据时把
+    // pricingSource 误置为 manual（后端遇到价格字段即判手工配置）。
+    const priceFields: Array<{
+      key: keyof UpdateModelParams;
+      text: string;
+      original: number;
+    }> = [
+      {
+        key: "inputCostPerMillion",
+        text: form.inputPrice,
+        original: model.pricing?.inputPer1M ?? 0,
+      },
+      {
+        key: "outputCostPerMillion",
+        text: form.outputPrice,
+        original: model.pricing?.outputPer1M ?? 0,
+      },
+      {
+        key: "cacheReadCostPerMillion",
+        text: form.cacheReadPrice,
+        original: model.pricing?.cacheReadPer1M ?? 0,
+      },
+      {
+        key: "cacheWriteCostPerMillion",
+        text: form.cacheWritePrice,
+        original: model.pricing?.cacheWritePer1M ?? 0,
+      },
+    ];
+    const priceUpdates: Array<{ key: keyof UpdateModelParams; value: number }> =
+      [];
+    for (const { key, text, original } of priceFields) {
+      const trimmed = text.trim();
+      const parsed = trimmed === "" ? 0 : Number(trimmed);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        setError(t("model.invalidInput"));
+        return;
+      }
+      if (parsed !== original) priceUpdates.push({ key, value: parsed });
+    }
+
+    const pixelRaw = form.imagePixelBudget.trim();
+    const pixelBudget = pixelRaw ? parsePositiveInt(pixelRaw) : undefined;
+    if (
+      pixelRaw &&
+      (pixelBudget === undefined || !Number.isInteger(Number(pixelRaw)))
+    ) {
+      setError(t("model.invalidInput"));
+      return;
+    }
+    const maxBytesRaw = form.imageMaxBytes.trim();
+    const maxBytes = maxBytesRaw ? parsePositiveInt(maxBytesRaw) : undefined;
+    if (
+      maxBytesRaw &&
+      (maxBytes === undefined || !Number.isInteger(Number(maxBytesRaw)))
+    ) {
+      setError(t("model.invalidInput"));
+      return;
+    }
+
+    setSaving(true);
     try {
       const params: UpdateModelParams = {
         displayName: form.displayName.trim() || model.modelId,
         capabilities: form.capabilities,
       };
-      const cw = parseInt(form.contextWindow, 10);
-      if (!Number.isNaN(cw) && cw > 0) params.contextWindow = cw;
-      const mot = parseInt(form.maxOutputTokens, 10);
-      if (!Number.isNaN(mot) && mot > 0) params.maxOutputTokens = mot;
-
-      // 仅当价格值实际变化时才提交对应字段，避免保存其它元数据时把
-      // pricingSource 误置为 manual（后端遇到价格字段即判手工配置）。
-      const priceFields: Array<{
-        key: keyof UpdateModelParams;
-        text: string;
-        original: number;
-      }> = [
-        {
-          key: "inputCostPerMillion",
-          text: form.inputPrice,
-          original: model.pricing?.inputPer1M ?? 0,
-        },
-        {
-          key: "outputCostPerMillion",
-          text: form.outputPrice,
-          original: model.pricing?.outputPer1M ?? 0,
-        },
-        {
-          key: "cacheReadCostPerMillion",
-          text: form.cacheReadPrice,
-          original: model.pricing?.cacheReadPer1M ?? 0,
-        },
-        {
-          key: "cacheWriteCostPerMillion",
-          text: form.cacheWritePrice,
-          original: model.pricing?.cacheWritePer1M ?? 0,
-        },
-      ];
-      for (const { key, text, original } of priceFields) {
-        const trimmed = text.trim();
-        const parsed = trimmed === "" ? 0 : Number(trimmed);
-        if (Number.isFinite(parsed) && parsed !== original) {
-          (params as Record<string, unknown>)[key] = parsed;
-        }
+      if (contextWindow !== undefined) params.contextWindow = contextWindow;
+      if (maxOutputTokens !== undefined) {
+        params.maxOutputTokens = maxOutputTokens;
+      }
+      for (const { key, value } of priceUpdates) {
+        (params as Record<string, unknown>)[key] = value;
       }
 
       await modelService.update(model.id, params);
 
-      const pixelBudget = parsePositiveInt(form.imagePixelBudget);
-      const maxBytes = parsePositiveInt(form.imageMaxBytes);
       const imageChanged =
         pixelBudget !== initialImage.pixelBudget ||
         maxBytes !== initialImage.maxBytes;

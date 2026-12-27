@@ -1224,6 +1224,7 @@ const enKnowledge = {
     manageModels: "⚙ Manage Models",
     editModelTitle: "Edit Model: {{id}}",
     overrideHint: "Changes are saved to the model database for this model",
+    invalidInput: "Invalid numeric input. Please check and try again.",
     clearImageOverride: "Clear Image Budget Override",
     clearImageOverrideFailed: "Failed to clear image budget override",
     displayNameLabel: "Display Name",

@@ -1166,6 +1166,7 @@ const zhKnowledge = {
     manageModels: "⚙ 管理模型",
     editModelTitle: "编辑模型: {{id}}",
     overrideHint: "修改后保存到模型数据库（作为该模型当前配置）",
+    invalidInput: "存在无效的数值输入，请检查后重试",
     clearImageOverride: "清除图片预算覆盖",
     clearImageOverrideFailed: "清除图片预算覆盖失败",
     displayNameLabel: "显示名称",

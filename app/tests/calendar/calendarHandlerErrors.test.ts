@@ -104,6 +104,15 @@ describe('日历 handlers 错误映射', () => {
     expect(String(badId.body.message)).toContain('非法的事件 ID');
   });
 
+  it('handleCalendarDelete：不存在日程 ⇒ 404', async () => {
+    const missing = await callHandler(
+      handleCalendarDelete,
+      '/v1/calendar/events/no-such-event'
+    );
+    expect(missing.status).toBe(404);
+    expect(String(missing.body.message)).toContain('不存在');
+  });
+
   it('handleCalendarExport：不存在日程 ⇒ 404', async () => {
     const missing = await callHandler(
       handleCalendarExport,

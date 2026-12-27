@@ -120,6 +120,12 @@ describe('CalendarTool', () => {
     expect(events.find((e) => e.id === event.id)).toBeUndefined();
   });
 
+  test('delete 不存在的日程抛 NOT_FOUND', async () => {
+    const { CalendarTool } = await import('./CalendarTool');
+    const cal = new CalendarTool();
+    await expect(cal.delete('no-such-event')).rejects.toThrow(/不存在/);
+  });
+
   test('search 搜索日程', async () => {
     const { CalendarTool } = await import('./CalendarTool');
     const cal = new CalendarTool();

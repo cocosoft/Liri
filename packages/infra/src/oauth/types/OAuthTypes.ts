@@ -20,6 +20,8 @@ export type { OAuthTokenData };
 export interface OAuthConfig {
   authorizeUrl: string;
   tokenUrl: string;
+  /** 可选显式撤销端点；未配置时仅对以 /token 结尾的 tokenUrl 推导 /revoke */
+  revocationUrl?: string;
   profileUrl: string;
   successUrl?: string;
   manualRedirectUrl?: string;

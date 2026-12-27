@@ -18,6 +18,20 @@ const logger = getLogger('oauth:services:oauthClient');
 /** 默认 User-Agent（GitHub REST API 等端点要求非空 User-Agent） */
 const OAUTH_CLIENT_USER_AGENT = 'Liri-OAuth-Client';
 
+/** 仅对以 /token 结尾的 tokenUrl 推导同源 /revoke；其他路径返回 null */
+function deriveRevocationUrl(tokenUrl: string): string | null {
+  try {
+    const url = new URL(tokenUrl);
+    if (!url.pathname.endsWith('/token')) return null;
+    url.pathname = `${url.pathname.slice(0, -'/token'.length)}/revoke`;
+    url.search = '';
+    url.hash = '';
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 /** Token 端点响应（RFC 6749 + Provider 扩展字段） */
 export interface TokenResponse {
   access_token: string;
@@ -244,11 +258,21 @@ export class OAuthClient {
     tokenTypeHint?: string
   ): Promise<void> {
     if (typeof revocationUrlOrParams !== 'string') {
-      if (!this.config?.tokenUrl) {
+      if (!this.config?.tokenUrl && !this.config?.revocationUrl) {
         throw new OAuthError('Token URL not configured', 'NO_TOKEN_URL');
       }
+      const config = this.config!;
+      const revocationUrl =
+        config.revocationUrl ??
+        (config.tokenUrl ? deriveRevocationUrl(config.tokenUrl) : null);
+      if (!revocationUrl) {
+        throw new OAuthError(
+          'Revocation endpoint not configured',
+          'NO_REVOCATION_URL'
+        );
+      }
       return this.revokeToken(
-        this.config.tokenUrl.replace('/token', '/revoke'),
+        revocationUrl,
         revocationUrlOrParams.token,
         revocationUrlOrParams.tokenTypeHint
       );

@@ -144,6 +144,74 @@ describe('VoiceSession', () => {
     }
   });
 
+  it('会话超时只发送一次 session.ended', async () => {
+    const originalWs = (
+      globalThis as unknown as { WebSocket: typeof WebSocket }
+    ).WebSocket;
+    const originalKey = process.env.GEMINI_API_KEY;
+    const originalSetTimeout = globalThis.setTimeout;
+    process.env.GEMINI_API_KEY = 'test-key';
+    let wsCreated = 0;
+    class FakeWebSocket {
+      static OPEN = 1;
+      readyState = 0;
+      onopen: ((ev: Event) => void) | null = null;
+      onclose: ((ev: CloseEvent) => void) | null = null;
+      onerror: ((ev: Event) => void) | null = null;
+      onmessage: ((ev: MessageEvent) => void) | null = null;
+      constructor(public url: string) {
+        wsCreated++;
+        queueMicrotask(() => {
+          this.readyState = 1;
+          this.onopen?.({} as Event);
+        });
+      }
+      send(): void {}
+      close(): void {
+        this.readyState = 3;
+      }
+    }
+    (globalThis as unknown as { WebSocket: typeof WebSocket }).WebSocket =
+      FakeWebSocket as unknown as typeof WebSocket;
+
+    let timeoutFn: (() => void) | null = null;
+    globalThis.setTimeout = ((
+      fn: (...args: unknown[]) => void,
+      _ms?: number,
+      ...args: unknown[]
+    ) => {
+      timeoutFn = () => fn(...args);
+      return 1 as unknown as ReturnType<typeof setTimeout>;
+    }) as typeof setTimeout;
+
+    const events: VoiceServerEvent[] = [];
+    const conn = createMockConnection('session-gemini-timeout');
+    conn.send = (event: VoiceServerEvent) => {
+      events.push(event);
+    };
+    try {
+      const session = new VoiceSession(conn as unknown as VoiceConnection);
+      await (
+        session as unknown as {
+          handleConfig(config: unknown): Promise<void>;
+        }
+      ).handleConfig({ provider: 'gemini' });
+      expect(wsCreated).toBe(1);
+      expect(timeoutFn).not.toBeNull();
+      globalThis.setTimeout = originalSetTimeout;
+      timeoutFn!();
+
+      expect(events.filter((e) => e.type === 'session.ended')).toHaveLength(1);
+      expect(session.state).toBe('disconnected');
+    } finally {
+      globalThis.setTimeout = originalSetTimeout;
+      (globalThis as unknown as { WebSocket: typeof WebSocket }).WebSocket =
+        originalWs;
+      if (originalKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = originalKey;
+    }
+  });
+
   it('tool.call 事件驱动工具桥接执行工具', async () => {
     const conn = createMockConnection('session-tool');
     const session = new VoiceSession(conn as unknown as VoiceConnection);

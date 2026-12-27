@@ -236,12 +236,22 @@ async function dispatchAgentRoutes(
   res: http.ServerResponse,
   handlerCtx: HandlerCtx
 ): Promise<boolean> {
+  /** 解码路径参数；非法百分号编码回退原值（由 store 查无此项返回 404，不抛 500） */
+  const decodeRouteSegment = (raw: string): string => {
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  };
   if (method === 'GET' && url === '/v1/agent-roles') {
     await handleListAgentRoles(handlerCtx, req, res);
     return true;
   }
   if (method === 'GET' && url.match(/^\/v1\/agent-roles\/([^/]+)$/)) {
-    const agentId = url.match(/^\/v1\/agent-roles\/([^/]+)$/)![1];
+    const agentId = decodeRouteSegment(
+      url.match(/^\/v1\/agent-roles\/([^/]+)$/)![1]
+    );
     await handleGetAgentRole(handlerCtx, req, res, agentId);
     return true;
   }
@@ -250,12 +260,16 @@ async function dispatchAgentRoutes(
     return true;
   }
   if (method === 'PUT' && url.match(/^\/v1\/agent-roles\/([^/]+)$/)) {
-    const agentId = url.match(/^\/v1\/agent-roles\/([^/]+)$/)![1];
+    const agentId = decodeRouteSegment(
+      url.match(/^\/v1\/agent-roles\/([^/]+)$/)![1]
+    );
     await handleUpdateAgentRole(handlerCtx, req, res, agentId);
     return true;
   }
   if (method === 'DELETE' && url.match(/^\/v1\/agent-roles\/([^/]+)$/)) {
-    const agentId = url.match(/^\/v1\/agent-roles\/([^/]+)$/)![1];
+    const agentId = decodeRouteSegment(
+      url.match(/^\/v1\/agent-roles\/([^/]+)$/)![1]
+    );
     await handleDeleteAgentRole(handlerCtx, req, res, agentId);
     return true;
   }
@@ -317,7 +331,9 @@ async function dispatchAgentRoutes(
     return true;
   }
   if (method === 'POST' && url.match(/^\/v1\/agents\/([^/]+)\/stop$/)) {
-    const agentId = url.match(/^\/v1\/agents\/([^/]+)\/stop$/)![1];
+    const agentId = decodeRouteSegment(
+      url.match(/^\/v1\/agents\/([^/]+)\/stop$/)![1]
+    );
     const { handleStopAgent } = await import('../agent-control-handlers');
     await handleStopAgent(handlerCtx, req, res, agentId);
     return true;

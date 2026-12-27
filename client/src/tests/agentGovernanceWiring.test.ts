@@ -53,4 +53,14 @@ describe("Agent 治理接线守卫", () => {
     expect(service.includes("tryTauri(")).toBe(false);
     expect(service.includes("execute_agent_task")).toBe(false);
   });
+
+  it("Agent 管理页路径参数统一编码 agentId", () => {
+    const page = readFileSync(
+      join(SRC, "components/views/CouncilAgentRolesPage.tsx"),
+      "utf-8",
+    );
+    expect(page).toContain("encodeURIComponent(editingId)");
+    expect(page).toContain("encodeURIComponent(deleteTarget.agentId)");
+    expect(page).toContain("encodeURIComponent(role.agentId)");
+  });
 });

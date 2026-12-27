@@ -264,7 +264,10 @@ function CouncilAgentRolesPage() {
       };
 
       if (editingId) {
-        await http.put(`/v1/agent-roles/${editingId}`, payload);
+        await http.put(
+          `/v1/agent-roles/${encodeURIComponent(editingId)}`,
+          payload,
+        );
       } else {
         await http.post("/v1/agent-roles", payload);
       }
@@ -287,7 +290,9 @@ function CouncilAgentRolesPage() {
     }
     setDeleting(true);
     try {
-      await http.delete(`/v1/agent-roles/${deleteTarget.agentId}`);
+      await http.delete(
+        `/v1/agent-roles/${encodeURIComponent(deleteTarget.agentId)}`,
+      );
       setDeleteTarget(null);
       await loadRoles();
     } catch (err) {
@@ -300,7 +305,7 @@ function CouncilAgentRolesPage() {
   /** 切换启用/禁用 */
   const handleToggleEnabled = async (role: AgentRole) => {
     try {
-      await http.put(`/v1/agent-roles/${role.agentId}`, {
+      await http.put(`/v1/agent-roles/${encodeURIComponent(role.agentId)}`, {
         enabled: !role.enabled,
       });
       await loadRoles();

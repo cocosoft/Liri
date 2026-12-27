@@ -32,6 +32,8 @@ const logger = getLogger('dream:dreamIdleDetector');
 export class DreamIdleDetector {
   private lastActivity = Date.now();
   private checkTimer: ReturnType<typeof setInterval> | null = null;
+  /** GitHub #629：事件订阅只注册一次，避免重复 start 累积 */
+  private activitySubscribed = false;
   private checkIntervalMs: number;
   private idleThresholdMs: number;
 
@@ -61,10 +63,14 @@ export class DreamIdleDetector {
    *   可能在预算可用时触发梦境并与长任务争资源。忙碌时持续重置空闲计时。
    */
   start(onIdle: (duration: number) => void, isBusy?: () => boolean): void {
-    // 订阅用户交互事件
-    globalEventBus.subscribe(SystemEvents.USER_INTERACTION, () => {
-      this.lastActivity = Date.now();
-    });
+    // GitHub #629：重复 start 先清理旧定时器，事件只订阅一次
+    this.stop();
+    if (!this.activitySubscribed) {
+      globalEventBus.subscribe(SystemEvents.USER_INTERACTION, () => {
+        this.lastActivity = Date.now();
+      });
+      this.activitySubscribed = true;
+    }
 
     // 独立的检测循环，低频轮询
     this.checkTimer = setInterval(() => {

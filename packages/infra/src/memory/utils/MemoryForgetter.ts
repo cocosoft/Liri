@@ -236,10 +236,12 @@ export class MemoryForgetter {
    * 获取应该遗忘的记忆列表
    */
   getMemoriesToForget(): string[] {
+    if (this.config.maxForgetPerRun <= 0) return [];
     const result: string[] = [];
 
     const memoryIds = Array.from(this.memoryStore.keys());
     for (const memoryId of memoryIds) {
+      if (result.length >= this.config.maxForgetPerRun) break;
       const evaluation = this.evaluateForget(memoryId);
       if (evaluation?.shouldForget) {
         result.push(memoryId);

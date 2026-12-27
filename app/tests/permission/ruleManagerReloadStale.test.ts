@@ -62,6 +62,27 @@ describe('RuleManager 删除/损坏重载（issue #389）', () => {
     expect(manager.getRules()).toEqual([]);
   });
 
+  it('非数组 JSON 规则文件 fail-closed 且不污染内存（issue #553）', () => {
+    const { file, manager } = setup();
+    writeFileSync(file, '{}');
+    manager.loadRules();
+    expect(manager.getRules()).toEqual([]);
+
+    manager.addRule(makeRule('r2', 'file_read'));
+    expect(readFileSync(file, 'utf8')).toBe('{}');
+
+    writeFileSync(file, '"x"');
+    manager.loadRules();
+    expect(manager.getRules()).toEqual([]);
+
+    writeFileSync(
+      file,
+      JSON.stringify([makeRule('r3', 'bash')], null, 2)
+    );
+    manager.loadRules();
+    expect(manager.getRules().map((rule) => rule.id)).toEqual(['r3']);
+  });
+
   it('文件损坏后清空内存并拒绝覆盖写；修复后可恢复', () => {
     const { file, manager } = setup();
     writeFileSync(file, '{bad');

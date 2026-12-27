@@ -109,8 +109,11 @@ export class CommandCompletionManager {
   ): CompletionItem[] {
     const completions: CompletionItem[] = [];
 
-    // 根据命令类型提供不同的参数补全
-    switch (commandName) {
+    // 根据命令类型提供不同的参数补全（解析别名并统一大小写）
+    const resolvedName = (
+      this.registry.getCommand(commandName)?.name ?? commandName
+    ).toLowerCase();
+    switch (resolvedName) {
       case 'vim':
       case 'edit':
       case 'vi':

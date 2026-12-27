@@ -13,6 +13,7 @@ const calls = {
   stopped: [] as string[],
   removed: [] as string[],
   configs: [] as string[],
+  pending: [] as string[],
 };
 let removedResult = true;
 let marketPluginNull = false;
@@ -63,6 +64,16 @@ const portStub = {
     calls.removed.push(packageName);
     return removedResult;
   },
+  checkPendingSdkTimeouts: async () => {
+    calls.pending.push('check');
+  },
+  retryTimedOutPendingSdkPlugins: async () => {
+    calls.pending.push('retry');
+  },
+  getPendingSdkPlugins: async () => {
+    calls.pending.push('get');
+    return [];
+  },
 };
 
 const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
@@ -77,6 +88,7 @@ beforeEach(() => {
   calls.stopped = [];
   calls.removed = [];
   calls.configs = [];
+  calls.pending = [];
   removedResult = true;
   marketPluginNull = false;
   installShouldFail = false;
@@ -87,6 +99,7 @@ const {
   handlePluginUninstall,
   handlePluginGetConfig,
   handlePluginInstall,
+  handlePluginPendingList,
 } =
   await import('../../src/infrastructure/http/handlers/plugin-marketplace-handlers');
 
@@ -182,6 +195,13 @@ describe('插件市场 handler 回归（#111）', () => {
     expect(result.body.error).toEqual(
       expect.objectContaining({ code: 'PLUGIN_NOT_FOUND' })
     );
+  });
+
+  test('挂起列表刷新按 check→retry→get 顺序恢复超时插件', async () => {
+    const { res, read } = makeRes();
+    await handlePluginPendingList(makeReq(), res);
+    expect(read().status).toBe(200);
+    expect(calls.pending).toEqual(['check', 'retry', 'get']);
   });
 
   test('安装失败返回 409 与 PLUGIN_INSTALL_FAILED', async () => {

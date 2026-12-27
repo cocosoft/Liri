@@ -531,6 +531,7 @@ export class PluginLoader extends EventEmitter {
 
       // 更新插件状态和统计信息
       plugin.state = PluginState.LOADED;
+      plugin.enabled = true;
       plugin.loadedAt = new Date();
       if (plugin.stats) plugin.stats.loadCount++;
 
@@ -591,6 +592,7 @@ export class PluginLoader extends EventEmitter {
     try {
       // 更新插件状态
       plugin.state = PluginState.UNLOADED;
+      plugin.enabled = false;
       // T25-08 P1：子进程宿主必须一并停掉（否则进程残留、代理工具继续可调）。
       // 优先**优雅关停**（让插件跑 `destroy`，有超时），不支持则退回强杀。
       const host = plugin.hostProcess;

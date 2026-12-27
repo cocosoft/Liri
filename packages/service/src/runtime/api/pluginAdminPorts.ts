@@ -137,6 +137,7 @@ export interface PluginAdminPort {
     granted: string[]
   ): Promise<PluginCapabilityStateDto>;
   checkPendingSdkTimeouts(): Promise<void>;
+  retryTimedOutPendingSdkPlugins(): Promise<void>;
   getPendingSdkPlugins(): Promise<unknown>;
   loadPlugin(pluginId: string): Promise<PluginLoadResultDto>;
   /** 停用 + 卸载（**合成一个方法**：原实现把两步包在**同一个** try/catch 内 ⇒ 保持同语义） */

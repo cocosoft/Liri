@@ -345,6 +345,14 @@ export class DomainSnapshotOps {
       checkPendingSdkTimeouts: async () => {
         pluginSystem.checkPendingSdkTimeouts();
       },
+      retryTimedOutPendingSdkPlugins: async () => {
+        const timedOut = pluginSystem
+          .getPendingSdkPlugins()
+          .filter((plugin) => plugin.timedOut);
+        for (const plugin of timedOut) {
+          await pluginSystem.retryPendingSdkPlugin(plugin.pluginId);
+        }
+      },
       getPendingSdkPlugins: async () => pluginSystem.getPendingSdkPlugins(),
       loadPlugin: async (pluginId: string) => pluginSystem.loadPlugin(pluginId),
       stopAndUnloadPlugin: async (pluginId: string) => {
@@ -801,6 +809,7 @@ export class DomainSnapshotOps {
           limit: number;
           base?: string | undefined;
           domain?: string | undefined;
+          tags?: string[] | undefined;
         }
       ) => {
         const { getKnowledgeRouter } =
@@ -813,6 +822,7 @@ export class DomainSnapshotOps {
           limit: opts.limit,
           base: opts.base,
           domain: opts.domain,
+          tags: opts.tags,
         });
       },
 

@@ -642,15 +642,24 @@ export async function writeMarkdownFile(
   filePath: string,
   content: string
 ): Promise<void> {
-  const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  const tempPath = `${filePath}.${process.pid}.${Date.now()}.${randomIdSuffix(6)}.tmp`;
   const handle = await open(tempPath, 'w');
   try {
-    await handle.writeFile(content, 'utf8');
-    await handle.sync();
-  } finally {
-    await handle.close();
+    try {
+      await handle.writeFile(content, 'utf8');
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await rename(tempPath, filePath);
+  } catch (err) {
+    try {
+      await unlink(tempPath);
+    } catch {
+      // @ignore-catch — 清理临时文件失败不覆盖原始写入错误
+    }
+    throw err;
   }
-  await rename(tempPath, filePath);
   invalidateMarkdownDetailCache(filePath);
 }
 
@@ -745,6 +754,28 @@ export async function migrateSnapshotKey(
   }
 }
 
+function parseStoredSnapshot(raw: unknown): StoredSnapshot | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  if (
+    typeof record.title !== 'string' ||
+    typeof record.content !== 'string' ||
+    (record.format !== 'markdown' && record.format !== 'notebook') ||
+    typeof record.savedAt !== 'string' ||
+    record.savedAt.length === 0 ||
+    (record.path !== undefined && typeof record.path !== 'string')
+  ) {
+    return null;
+  }
+  return {
+    title: record.title,
+    content: record.content,
+    format: record.format,
+    savedAt: record.savedAt,
+    ...(record.path !== undefined ? { path: record.path } : {}),
+  };
+}
+
 export async function listSnapshotsForKey(
   key: string
 ): Promise<NoteSnapshotMeta[]> {
@@ -757,9 +788,11 @@ export async function listSnapshotsForKey(
   const result: NoteSnapshotMeta[] = [];
   for (const fileName of files) {
     try {
-      const stored = JSON.parse(
+      const parsed: unknown = JSON.parse(
         await readFile(path.join(dir, fileName), 'utf8')
-      ) as StoredSnapshot;
+      );
+      const stored = parseStoredSnapshot(parsed);
+      if (!stored) continue;
       result.push({
         snapshotId: fileName.slice(0, -'.json'.length),
         savedAt: stored.savedAt,
@@ -781,14 +814,26 @@ export async function readSnapshot(
     throw new MarkdownNoteError('Invalid snapshot id', 400);
   }
   const snapshotPath = path.join(snapshotsRoot(), key, `${snapshotId}.json`);
+  let raw: string;
   try {
-    return JSON.parse(await readFile(snapshotPath, 'utf8')) as StoredSnapshot;
+    raw = await readFile(snapshotPath, 'utf8');
   } catch (err) {
     if ((err as { code?: string } | null)?.code === 'ENOENT') {
       throw new MarkdownNoteError('Snapshot not found', 404);
     }
     throw err;
   }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new MarkdownNoteError('Snapshot is corrupted', 400);
+  }
+  const snapshot = parseStoredSnapshot(parsed);
+  if (!snapshot) {
+    throw new MarkdownNoteError('Snapshot is corrupted', 400);
+  }
+  return snapshot;
 }
 
 export async function moveFile(

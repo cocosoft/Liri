@@ -2,7 +2,7 @@
 
 - Issue: [#1305](https://github.com/cocosoft/Liri/issues/1305) `[bug][notes] open-md 路径包含 NUL 字节返回 500 internal_error 并泄露绝对路径，应返回 400`
 - 日期：2026-12-27
-- 状态：待实施
+- 状态：已完成
 - 关联文件：
   - `app/src/infrastructure/http/handlers/notebook-store.ts`
   - `app/tests/http/notebookOpenMarkdownPathValidation.test.ts`（新增）
@@ -56,4 +56,11 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`fbda90a82 docs(notes): add round-nine fix plans for issues 1303-1305`
+- 修复提交：`3eee67c7e fix(notes): reject NUL bytes in open markdown path with 400`（`Fixes #1305`）
+- 变更文件：
+  - `app/src/infrastructure/http/handlers/notebook-store.ts`：`resolveMarkdownPath` trim 后检测 NUL 字节并抛 `MarkdownNoteError('path contains invalid characters', 400)`；
+  - `app/tests/http/notebookOpenMarkdownPathValidation.test.ts`：新增 2 个回归测试（NUL 400 且不泄露临时目录绝对路径；非法后缀 400、不存在 404）。
+- 测试（先 RED 后 GREEN）：RED 1 fail（500）；GREEN 2 pass；全量笔记相关 app 测试 37 文件 151 pass / 0 fail。
+- 验证：目标文件 ESLint 0 error；app typecheck 改动文件无错误。
+- Issue 已关闭。

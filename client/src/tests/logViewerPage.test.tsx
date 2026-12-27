@@ -232,6 +232,79 @@ describe("LogViewerPage", () => {
     expect(screen.queryByText("页面发生错误")).not.toBeInTheDocument();
   });
 
+  it("系统日志时间范围从 URL 恢复并联动查询与导出", async () => {
+    const { monitorService } = await import("../services/monitorService");
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    const originalClick = HTMLAnchorElement.prototype.click;
+    URL.createObjectURL = vi.fn(() => "blob:test");
+    URL.revokeObjectURL = vi.fn();
+    HTMLAnchorElement.prototype.click = vi.fn();
+    vi.mocked(monitorService.exportLogs).mockResolvedValueOnce(
+      new Blob(["{}"], { type: "application/json" }),
+    );
+    try {
+      render(
+        <MemoryRouter
+          initialEntries={[
+            "/logs?startTime=2026-12-26T00:00&endTime=2026-12-26T23:59",
+          ]}
+        >
+          <LogViewerPage />
+          <LocationProbe />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() =>
+        expect(vi.mocked(monitorService.getLogs)).toHaveBeenCalledWith(
+          expect.objectContaining({
+            startTime: Date.parse("2026-12-26T00:00"),
+            endTime: Date.parse("2026-12-26T23:59"),
+          }),
+        ),
+      );
+      expect(screen.getByLabelText("开始时间")).toHaveValue("2026-12-26T00:00");
+      expect(screen.getByLabelText("结束时间")).toHaveValue("2026-12-26T23:59");
+
+      fireEvent.click(screen.getByRole("button", { name: "导出 JSON" }));
+      await waitFor(() =>
+        expect(vi.mocked(monitorService.exportLogs)).toHaveBeenCalledWith(
+          expect.objectContaining({
+            startTime: Date.parse("2026-12-26T00:00"),
+            endTime: Date.parse("2026-12-26T23:59"),
+          }),
+        ),
+      );
+
+      fireEvent.change(screen.getByLabelText("开始时间"), {
+        target: { value: "2026-12-27T01:02" },
+      });
+      await waitFor(() =>
+        expect(screen.getByTestId("location").textContent).toContain(
+          "startTime=2026-12-27T01%3A02",
+        ),
+      );
+    } finally {
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+      HTMLAnchorElement.prototype.click = originalClick;
+    }
+  });
+
+  it("系统日志非法时间参数不发送 NaN", async () => {
+    const { monitorService } = await import("../services/monitorService");
+    render(
+      <MemoryRouter initialEntries={["/logs?startTime=not-a-date"]}>
+        <LogViewerPage />
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(vi.mocked(monitorService.getLogs)).toHaveBeenCalled(),
+    );
+    const call = vi.mocked(monitorService.getLogs).mock.calls[0]?.[0];
+    expect(call?.startTime).toBeUndefined();
+  });
+
   it("运行日志会话过滤输入防抖：连续输入只触发一次查询", async () => {
     const { monitorService } = await import("../services/monitorService");
     render(

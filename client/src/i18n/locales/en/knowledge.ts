@@ -972,6 +972,8 @@ const enKnowledge = {
     cleanupBytes: "Freed {{size}}",
     cleanupNone: "No expired logs to clean",
     cleanupFailed: "Failed to clean logs",
+    startTime: "Start time",
+    endTime: "End time",
     runLogsDate: "Date",
     runLogsSessionPlaceholder: "Filter by session ID...",
     runLogsEmpty: "No run logs for this date",

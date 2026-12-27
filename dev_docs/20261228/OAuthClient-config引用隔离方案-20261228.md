@@ -27,11 +27,11 @@ OAuthClient 构造复制 config（scopes 数组拷贝）；外部修改入参不
   ```
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：config 对象含 authorizeUrl/tokenUrl/profileUrl/clientId/clientSecret/redirectUri/scopes ['read']；new OAuthClient(config)；修改 config.clientId='evil'、authorizeUrl='https://evil.test/authorize'、redirectUri='https://evil.test/cb'、scopes.push('admin')；`const url=new URL(client.getAuthorizationUrl({state:'s',codeChallenge:'c'}));` 断言 hostname 'auth.test'、client_id 'cid'、redirect_uri 'https://app.test/cb'、scope 'read'（当前被篡改失败）；未传 config 时 getAuthorizationUrl 抛 NO_CONFIG 保持。
-- [ ] **Step 2: 验证失败**：URL 使用篡改值。
-- [ ] **Step 3: 最小实现**：构造复制 config/scopes。
-- [ ] **Step 4: 验证通过**：新测试 + oauthTokenProtocol/oauthRevokeEmptyToken/OAuthClient 相关 OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 1: 写失败测试**：config 对象含 authorizeUrl/tokenUrl/profileUrl/clientId/clientSecret/redirectUri/scopes ['read']；new OAuthClient(config)；修改 config.clientId='evil'、authorizeUrl='https://evil.test/authorize'、redirectUri='https://evil.test/cb'、scopes.push('admin')；`const url=new URL(client.getAuthorizationUrl({state:'s',codeChallenge:'c'}));` 断言 hostname 'auth.test'、client_id 'cid'、redirect_uri 'https://app.test/cb'、scope 'read'（当前被篡改失败）；未传 config 时 getAuthorizationUrl 抛 NO_CONFIG 保持。
+- [x] **Step 2: 验证失败**：URL 使用篡改值。
+- [x] **Step 3: 最小实现**：构造复制 config/scopes。
+- [x] **Step 4: 验证通过**：新测试 + oauthTokenProtocol/oauthRevokeEmptyToken/OAuthClient 相关 OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

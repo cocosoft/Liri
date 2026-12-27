@@ -125,6 +125,24 @@ const MEMORY_TOOLS: Tool[] = [
     },
   },
   {
+    name: 'memory_update',
+    description:
+      '按 ID 更新一条记忆的内容或标签（content 与 tags 至少提供一个；更新后保持原 id）。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: '记忆 ID' },
+        content: { type: 'string', description: '新的记忆内容（非空）' },
+        tags: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '替换记忆标签列表（可选）',
+        },
+      },
+      required: ['id'],
+    },
+  },
+  {
     name: 'memory_search',
     description:
       '语义检索记忆，按相关性返回 top-N 结果。当历史信息可能相关时调用，用相关结果回答。',
@@ -177,6 +195,51 @@ export function parseMemoryIdArg(args: unknown, toolName: string): string {
 /** 格式化 memory_delete 结果（GitHub #393） */
 export function formatMemoryDeleteResult(id: string, deleted: boolean): string {
   return deleted ? `已删除记忆: ${id}` : `未找到记忆: ${id}`;
+}
+
+export interface ParsedMemoryUpdateArgs {
+  id: string;
+  content?: string;
+  tags?: string[];
+}
+
+/** 解析 memory_update 参数（GitHub #404）：content/tags 至少一个，非法输入明确报错 */
+export function parseMemoryUpdateArgs(args: unknown): ParsedMemoryUpdateArgs {
+  const id = parseMemoryIdArg(args, 'memory_update');
+  const raw =
+    args && typeof args === 'object'
+      ? (args as Record<string, unknown>)
+      : {};
+  let content: string | undefined;
+  if (raw.content !== undefined) {
+    if (typeof raw.content !== 'string' || !raw.content.trim()) {
+      throw new Error('memory_update content 不能为空');
+    }
+    content = raw.content;
+  }
+  let tags: string[] | undefined;
+  if (raw.tags !== undefined) {
+    if (!Array.isArray(raw.tags)) {
+      throw new Error('memory_update tags 必须是字符串数组');
+    }
+    tags = raw.tags
+      .filter((t): t is string => typeof t === 'string')
+      .map((t) => t.trim())
+      .filter(Boolean);
+  }
+  if (content === undefined && tags === undefined) {
+    throw new Error('memory_update 至少需要 content 或 tags');
+  }
+  return {
+    id,
+    ...(content !== undefined ? { content } : {}),
+    ...(tags !== undefined ? { tags } : {}),
+  };
+}
+
+/** 格式化 memory_update 结果（GitHub #404） */
+export function formatMemoryUpdateResult(id: string, updated: boolean): string {
+  return updated ? `已更新记忆: ${id}` : `未找到记忆: ${id}`;
 }
 
 /** 格式化 memory_stats 工具返回（GitHub #384） */
@@ -466,6 +529,39 @@ export async function startMemoryMCPServer(): Promise<void> {
                 {
                   type: 'text',
                   text: formatMemoryDeleteResult(id, true),
+                },
+              ],
+            };
+          }
+
+          case 'memory_update': {
+            const parsed = parseMemoryUpdateArgs(args);
+            const existing = await memoryManager.getMemory(parsed.id);
+            if (!existing) {
+              return {
+                content: [
+                  {
+                    type: 'text',
+                    text: formatMemoryUpdateResult(parsed.id, false),
+                  },
+                ],
+              };
+            }
+            await memoryManager.updateMemory(parsed.id, {
+              ...(parsed.content !== undefined
+                ? { content: parsed.content }
+                : {}),
+              ...(parsed.tags !== undefined
+                ? {
+                    metadata: { ...existing.metadata, tags: parsed.tags },
+                  }
+                : {}),
+            });
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: formatMemoryUpdateResult(parsed.id, true),
                 },
               ],
             };

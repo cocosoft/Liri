@@ -500,6 +500,7 @@ export class Recorder {
       onData(data);
       // @ignore-catch — 录制失败时清理输出文件，best-effort非关键
       unlink(outputFile).catch(() => {});
+      onEnd();
       return true;
     } catch (err) {
       logger.warn(

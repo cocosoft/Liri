@@ -586,6 +586,7 @@ export class MemoryManagerImpl
       if (cached) {
         for (const existing of cached) {
           if (existing.id === newMemory.id) continue;
+          if (!isMemoryRecallable(existing)) continue;
           const existingHash = createHash("sha256")
             .update(existing.content)
             .digest("hex");
@@ -597,7 +598,6 @@ export class MemoryManagerImpl
                 existingMemoryId: existing.id,
               },
             );
-            // 删除刚创建的新记忆（保留已有记忆）
             await this.store.deleteMemory(newMemory.id);
             this.retriever.removeFromIndex(newMemory.id);
             await this.retriever.saveIndex();

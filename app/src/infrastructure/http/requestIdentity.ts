@@ -135,15 +135,19 @@ export function isExposedDeployment(
  *   CSRF 防护由 MCPAuthManager 的一次性随机 state（5 分钟过期并消费）承担，
  *   handler 另行校验 server/code 必填。
  */
-const BEARER_EXEMPT_PREFIXES = [
-  '/v1/health',
-  '/v1/a2a',
+const BEARER_EXEMPT_PREFIXES = ['/v1/health', '/v1/a2a'] as const;
+
+/** 仅精确豁免的入口（登录/注册/浏览器回调不允许子路径继承豁免） */
+const BEARER_EXEMPT_EXACT = [
   '/v1/auth/login',
   '/v1/auth/register',
   '/v1/mcp/oauth/callback',
 ] as const;
 
 export function isBearerExemptPath(pathname: string): boolean {
+  if ((BEARER_EXEMPT_EXACT as readonly string[]).includes(pathname)) {
+    return true;
+  }
   return BEARER_EXEMPT_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );

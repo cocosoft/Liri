@@ -1631,8 +1631,10 @@ export class MemoryStoreImpl implements MemoryStore {
       // 解析frontmatter
       const { data, content: memoryContent } = matter(content);
 
-      // 生成新的记忆ID（如果文件中没有）
-      const id = data.id || `memory_${Date.now()}_${randomIdSuffix(9)}`;
+      // 生成新的记忆ID（仅接受非空字符串 id，GitHub #763）
+      const declaredId = typeof data.id === "string" ? data.id.trim() : "";
+      const id =
+        declaredId || `memory_${Date.now()}_${randomIdSuffix(9)}`;
       // GitHub #413：非法日期回退有效 Date（避免异步 flush 时 toISOString 抛错）
       const now = new Date();
       const createdAt = parseDateValue(data.createdAt, now);

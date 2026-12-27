@@ -22,6 +22,7 @@ import {
   loadWorktreeEnvironmentLastRuns,
   resolveWorktreeEnvironmentAction,
   resolveWorktreeEnvironmentCommand,
+  resolveWorktreeEnvironmentLastRunPath,
   runWorktreeEnvironmentAction,
   runWorktreeEnvironmentPhase,
 } from '../../../packages/workspaces/src/workspaces/WorktreeEnvironment';
@@ -31,6 +32,7 @@ const roots: string[] = [];
 afterAll(() => {
   for (const root of roots) {
     try {
+      rmSync(resolveWorktreeEnvironmentLastRunPath(root), { force: true });
       rmSync(root, { recursive: true, force: true });
     } catch {
       /* 清理失败不影响断言 */
@@ -148,6 +150,10 @@ describe('WorktreeEnvironment — 执行与信任门槛', () => {
     expect(result.ran).toBe(true);
     expect(result.ok).toBe(true);
     expect(readFileSync(join(worktree, 'action.txt'), 'utf-8')).toBe('test');
+    expect(
+      existsSync(join(root, '.liri', 'environments', 'last-run.json'))
+    ).toBe(false);
+    expect(existsSync(resolveWorktreeEnvironmentLastRunPath(root))).toBe(true);
     const lastRun = loadWorktreeEnvironmentLastRun(root);
     expect(lastRun?.phase).toBe('action');
     expect(lastRun?.action).toBe('test');

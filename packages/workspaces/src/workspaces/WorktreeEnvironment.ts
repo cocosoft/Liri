@@ -9,9 +9,13 @@
  * 注入 LIRI_WORKTREE_PATH / LIRI_WORKTREE_PHASE，带超时与输出上限。
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { dirname, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
-import { WORKSPACE_CONFIG_DIR_NAME } from '@openliri/infra/environment';
+import {
+  resolveDataDir,
+  WORKSPACE_CONFIG_DIR_NAME,
+} from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('workspaces:environment');
@@ -206,7 +210,22 @@ export function resolveWorktreeEnvironmentAction(
 
 const WORKTREE_LAST_RUN_MAX_ENTRIES = 20;
 
-function lastRunFilePath(workspaceRoot: string): string {
+/** 运行时 last-run 状态落在应用数据目录，避免污染仓库工作树 */
+export function resolveWorktreeEnvironmentLastRunPath(
+  workspaceRoot: string
+): string {
+  const normalized = resolve(workspaceRoot);
+  const key =
+    process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+  const hash = createHash('sha1').update(key).digest('hex');
+  return join(
+    resolveDataDir(),
+    'worktree-environments',
+    `${hash}.last-run.json`
+  );
+}
+
+function legacyLastRunFilePath(workspaceRoot: string): string {
   return join(
     workspaceRoot,
     WORKSPACE_CONFIG_DIR_NAME,
@@ -249,7 +268,10 @@ function parseLastRunRecord(raw: unknown): WorktreeEnvironmentLastRun | null {
 function readLastRunMap(
   workspaceRoot: string
 ): Map<string, WorktreeEnvironmentLastRun> {
-  const path = lastRunFilePath(workspaceRoot);
+  const dataPath = resolveWorktreeEnvironmentLastRunPath(workspaceRoot);
+  const path = existsSync(dataPath)
+    ? dataPath
+    : legacyLastRunFilePath(workspaceRoot);
   const map = new Map<string, WorktreeEnvironmentLastRun>();
   if (!existsSync(path)) return map;
   try {
@@ -287,11 +309,10 @@ function persistWorktreeEnvironmentLastRun(
       map.clear();
       for (const [key, value] of kept) map.set(key, value);
     }
-    mkdirSync(join(workspaceRoot, WORKSPACE_CONFIG_DIR_NAME, 'environments'), {
-      recursive: true,
-    });
+    const dataPath = resolveWorktreeEnvironmentLastRunPath(workspaceRoot);
+    mkdirSync(dirname(dataPath), { recursive: true });
     writeFileSync(
-      lastRunFilePath(workspaceRoot),
+      dataPath,
       JSON.stringify(
         { version: 2, byWorktree: Object.fromEntries(map) },
         null,

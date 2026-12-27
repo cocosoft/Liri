@@ -31,6 +31,7 @@ import {
   countRawToolErrorRecords,
   extractError,
   filterLogEventsByType,
+  logEventMessageId,
   summarizeResult,
   type LogEvent,
 } from "../../utils/sessionLog";
@@ -118,6 +119,27 @@ function formatTime(ts: number): string {
 }
 
 // ─── 子组件：单条事件 ─────────────────────────────
+
+/** 2026-12-28 Issue #1658：日志行定位到主对话消息（复用 highlightedRoundId 滚动/高亮链路） */
+function LocateMessageButton({ event }: { event: LogEvent }) {
+  const { t } = useTranslation();
+  const messageId = logEventMessageId(event);
+  if (!messageId) return null;
+  return (
+    <button
+      type="button"
+      data-testid={`log-locate-${event.key}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        useChatInspectorStore.getState().setHighlightedRoundId(messageId);
+      }}
+      className="px-1.5 py-0.5 rounded text-[10px] text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors shrink-0"
+      title={t("chatInspector.locateMessage")}
+    >
+      {t("chatInspector.locateMessage")}
+    </button>
+  );
+}
 
 function ToolRowImpl({
   event,
@@ -253,6 +275,7 @@ function ToolRowImpl({
         </div>
       )}
       <div className="flex gap-1 mt-1">
+        <LocateMessageButton event={event} />
         {outcome === "completed" && hasResult && (
           <button
             onClick={handleCopy}
@@ -290,34 +313,39 @@ function LogRowImpl({
   const icon = event.kind === "text" ? "💬" : isSystem ? "⚠️" : "💭";
   return (
     <div className="py-1.5 px-3">
-      <button
-        type="button"
-        onClick={isCollapsible ? onToggleExpanded : undefined}
-        className={`w-full text-left flex items-start gap-1.5 text-xs ${
-          isCollapsible
-            ? "cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/40 rounded px-1 -mx-1"
-            : ""
-        }`}
-      >
-        <span className="text-gray-400 dark:text-gray-500 font-mono text-[10px] mt-0.5 shrink-0">
-          {formatTime(event.time)}
-        </span>
-        <span className="shrink-0">{icon}</span>
-        <span
-          className={`break-all ${
-            event.kind === "text"
-              ? "font-semibold text-gray-800 dark:text-gray-200"
-              : "font-medium text-gray-700 dark:text-gray-300"
+      <div className="w-full flex items-start gap-1.5 text-xs">
+        <button
+          type="button"
+          onClick={isCollapsible ? onToggleExpanded : undefined}
+          className={`flex-1 min-w-0 text-left flex items-start gap-1.5 text-xs ${
+            isCollapsible
+              ? "cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/40 rounded px-1 -mx-1"
+              : ""
           }`}
         >
-          {event.title}
-        </span>
-        {isCollapsible && (
-          <span className="ml-auto text-gray-400 dark:text-gray-500 shrink-0 text-[10px] mt-0.5">
-            {expanded ? t("chatInspector.collapse") : t("chatInspector.expand")}
+          <span className="text-gray-400 dark:text-gray-500 font-mono text-[10px] mt-0.5 shrink-0">
+            {formatTime(event.time)}
           </span>
-        )}
-      </button>
+          <span className="shrink-0">{icon}</span>
+          <span
+            className={`break-all ${
+              event.kind === "text"
+                ? "font-semibold text-gray-800 dark:text-gray-200"
+                : "font-medium text-gray-700 dark:text-gray-300"
+            }`}
+          >
+            {event.title}
+          </span>
+          {isCollapsible && (
+            <span className="ml-auto text-gray-400 dark:text-gray-500 shrink-0 text-[10px] mt-0.5">
+              {expanded
+                ? t("chatInspector.collapse")
+                : t("chatInspector.expand")}
+            </span>
+          )}
+        </button>
+        <LocateMessageButton event={event} />
+      </div>
       {event.content && expanded && <ClampedBody text={event.content} />}
     </div>
   );

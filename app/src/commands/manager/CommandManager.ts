@@ -119,23 +119,23 @@ export class CommandManager {
       };
     }
 
-    // 检查命令是否启用（来自CC源码）
-    if (!(await this.isCommandEnabled(command))) {
-      return {
-        success: false,
-        error: `Command ${name} is not enabled`,
-      };
-    }
-
-    // 检查命令是否满足可用性要求（来自CC源码）
-    if (!this.meetsAvailabilityRequirement(command)) {
-      return {
-        success: false,
-        error: `Command ${name} is not available in current environment`,
-      };
-    }
-
     try {
+      // 检查命令是否启用（来自CC源码）
+      if (!(await this.isCommandEnabled(command))) {
+        return {
+          success: false,
+          error: `Command ${name} is not enabled`,
+        };
+      }
+
+      // 检查命令是否满足可用性要求（来自CC源码）
+      if (!this.meetsAvailabilityRequirement(command)) {
+        return {
+          success: false,
+          error: `Command ${name} is not available in current environment`,
+        };
+      }
+
       // 加载命令实现（使用缓存）
       let implementation: any = {};
       if (command.load) {

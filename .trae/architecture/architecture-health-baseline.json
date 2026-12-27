@@ -1,11 +1,11 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-27T15:51:18.128Z",
-  "reason": "P2 切片10 (#1437)：拆分 UsageStats 类型层 / toolResultPostProcess 辅助 / selection 移动函数，oversized未登记 76→73",
+  "generatedAt": "2026-12-27T16:03:01.546Z",
+  "reason": "P2 切片11 (#1464)：拆分 ProviderManager 类型 / ChatBootstrap 支持 / rbac 辅助，oversized未登记 73→70",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 73,
+    "oversizedUnregistered": 70,
     "fragments": 624,
     "zombies": 74,
     "barrelOverflow": 0,

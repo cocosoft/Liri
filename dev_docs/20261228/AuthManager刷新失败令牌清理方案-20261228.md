@@ -36,17 +36,17 @@ refreshOAuthTokens 达到最大重试时清理 TokenManager 'default' 内存缓�
   - 其余刷新成功/重试分支不变。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage + env；afterEach 恢复/cleanup）：
+- [x] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage + env；afterEach 恢复/cleanup）：
   - `const refreshSpy = spyOn(oauthService, 'refreshToken').mockRejectedValue(new Error('refresh failed'));`
   - `const auth = new DefaultAuthManager();` `auth.setOAuthTokens({accessToken:'at',refreshToken:'rt',expiresAt: Date.now()+1000, tokenType:'Bearer'})`（expiresAt 在 5min buffer 内，refreshIfNeeded 触发；scheduleTokenRefresh 无 timer）；
   - 等待 20ms 确保 cacheToken 持久化；置 `(auth as any).refreshRetryCount = 2`；
   - `await expect(auth.refreshIfNeeded()).rejects.toThrow('Token refresh failed after maximum retries');`
   - 等待 20ms；断言 `manager.getCachedToken('default')` undefined（当前残留失败）、`await storage.loadToken('default')` null（当前失败）、`await auth.getOAuthTokens()` null、auth.isAuthenticated false；
   - cleanup spy.restore; auth.clearAuth? already cleared; manager.clearAllTokens; storage restore; rm root/env。
-- [ ] **Step 2: 验证失败**：缓存/磁盘残留。
-- [ ] **Step 3: 最小实现**：max 分支追加 clearToken + revokeToken。
-- [ ] **Step 4: 验证通过**：新测试 + authManagerClearAuthTokenCleanup / authManagerCredentialImmutability / OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：缓存/磁盘残留。
+- [x] **Step 3: 最小实现**：max 分支追加 clearToken + revokeToken。
+- [x] **Step 4: 验证通过**：新测试 + authManagerClearAuthTokenCleanup / authManagerCredentialImmutability / OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

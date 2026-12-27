@@ -230,7 +230,7 @@ export function createImageResizeTool(): Tool {
             required: false,
           },
         ],
-        aliases: ['img_resize'],
+        aliases: ['img_resize', 'image_resize'],
         searchTips: ['image', 'resize'],
         enabled: true,
         readOnly: false,

@@ -203,7 +203,7 @@ export function createVideoExtractThumbnailTool(): Tool {
             required: false,
           },
         ],
-        aliases: ['video_thumbnail'],
+        aliases: ['video_thumbnail', 'video_extract_thumbnail'],
         searchTips: ['video', 'thumbnail', 'snapshot'],
         enabled: true,
         readOnly: false,

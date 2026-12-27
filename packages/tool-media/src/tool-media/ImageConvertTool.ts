@@ -187,7 +187,7 @@ export function createImageConvertTool(): Tool {
             required: true,
           },
         ],
-        aliases: ['img_convert'],
+        aliases: ['img_convert', 'image_convert'],
         searchTips: ['image', 'convert'],
         enabled: true,
         readOnly: false,

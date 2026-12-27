@@ -461,7 +461,7 @@ export class CommandCatalog {
    * 获取命令总数
    */
   getCommandCount(): number {
-    return this.commandIndex.size;
+    return new Set(this.commandIndex.values()).size;
   }
 
   /**

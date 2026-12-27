@@ -282,7 +282,7 @@ export async function handleAuthLogin(
       return;
     }
 
-    const storedUser = authUserStore.verify(username, password)
+    const storedUser = (await authUserStore.verifyAsync(username, password))
       ? authUserStore.getUser(username)
       : undefined;
     if (!storedUser) {

@@ -342,6 +342,87 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     expect(store.getUser('tenant-user')?.tenantId).toBe('tenant-b');
   });
 
+  it('verifyAsync 异步校验存在/缺失/legacy 用户且不阻塞事件循环（issue #298）', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const store = new AuthUserStore(join(tmpDir, 'users.json'));
+    store.addUser('async-user', 'async-pass');
+
+    expect(await store.verifyAsync('async-user', 'async-pass')).toBe(true);
+    expect(await store.verifyAsync('async-user', 'wrong-pass')).toBe(false);
+    expect(await store.verifyAsync('no-such-async', 'wrong-pass')).toBe(false);
+
+    let timerFired = false;
+    const pending = store.verifyAsync('no-such-async-2', 'wrong-pass');
+    setTimeout(() => {
+      timerFired = true;
+    }, 0);
+    expect(await pending).toBe(false);
+    expect(timerFired).toBe(true);
+  });
+
+  it('异步校验 legacy 记录成功后升级 scrypt（issue #298）', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const filePath = join(tmpDir, 'users.json');
+    const salt = '0011223344556677';
+    const legacyHash = createHash('sha256')
+      .update(`${salt}:old-async-pass`)
+      .digest('hex');
+    writeFileSync(
+      filePath,
+      JSON.stringify([
+        {
+          username: 'legacy-async',
+          passwordHash: legacyHash,
+          salt,
+          role: 'user',
+          createdAt: 1,
+        },
+      ])
+    );
+    const store = new AuthUserStore(filePath);
+    expect(await store.verifyAsync('legacy-async', 'old-async-pass')).toBe(
+      true
+    );
+    expect(store.getUser('legacy-async')?.passwordAlgorithm).toBe('scrypt');
+    expect(await store.verifyAsync('legacy-async', 'old-async-pass')).toBe(
+      true
+    );
+  });
+
+  it('数组内非法用户记录 fail-closed，verify 不抛错（issue #299）', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const filePath = join(tmpDir, 'users.json');
+    writeFileSync(filePath, JSON.stringify([{ username: 'bad-record' }]));
+    const store = new AuthUserStore(filePath);
+
+    expect(store.hasUser('bad-record')).toBe(false);
+    expect(store.verify('bad-record', 'any')).toBe(false);
+    expect(() => store.addUser('blocked-by-corrupt', 'pw')).toThrow();
+
+    const salt = '0011223344556677';
+    const legacyHash = createHash('sha256')
+      .update(`${salt}:fixed-pass`)
+      .digest('hex');
+    writeFileSync(
+      filePath,
+      JSON.stringify([
+        {
+          username: 'fixed-user',
+          passwordHash: legacyHash,
+          salt,
+          role: 'user',
+          createdAt: 1,
+        },
+      ])
+    );
+    store.load();
+    expect(store.getUser('fixed-user')).toBeDefined();
+    expect(await store.verifyAsync('fixed-user', 'fixed-pass')).toBe(true);
+  });
+
   it('损坏重载后清空陈旧内存用户，修复后再 load 恢复（issue #264）', () => {
     const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
     tmpDirs.push(tmpDir);

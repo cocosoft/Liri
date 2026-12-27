@@ -382,6 +382,32 @@ describe('3.4 STTStreamServer 流式 STT 端点', () => {
     expect(transcribeCalls.length).toBe(1);
   });
 
+  it('finalize 返回 final 后服务端主动关闭连接', async () => {
+    const client = await createWsClient(rawPort);
+    client.sendText(JSON.stringify({ type: 'config', language: 'zh-CN' }));
+    await client.waitFor((f) => {
+      try {
+        return JSON.parse(f.payload.toString('utf-8')).type === 'ready';
+      } catch {
+        return false;
+      }
+    });
+
+    client.sendBinary(Buffer.alloc(32000, 0x00));
+    client.sendText(JSON.stringify({ type: 'finalize' }));
+    const final = await client.waitFor((f) => {
+      try {
+        return JSON.parse(f.payload.toString('utf-8')).type === 'final';
+      } catch {
+        return false;
+      }
+    }, 5000);
+    expect(JSON.parse(final.payload.toString('utf-8')).type).toBe('final');
+
+    const closeFrame = await client.waitFor((f) => f.opcode === 8, 2000);
+    expect(closeFrame.opcode).toBe(8);
+  });
+
   it('超过 30s 音频滑窗限长，finalize 只转写最近 30s（内存保护）', async () => {
     transcribeCalls.length = 0;
     const client = await createWsClient(rawPort);

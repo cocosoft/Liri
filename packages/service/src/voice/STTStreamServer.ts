@@ -212,8 +212,10 @@ class STTStreamSession {
 
     const snapshot = this.trimSnapshot();
     const finish = (): void => {
-      void this.runTranscribe(snapshot, 'final').then(() => {
+      void this.runTranscribe(snapshot, 'final').finally(() => {
         this.remove(this.conn.id);
+        // final 发出后主动关闭连接，避免已移出 sessions 的 socket 泄漏/绕过容量限制
+        this.conn.close(1000, 'finalized');
       });
     };
 

@@ -19,15 +19,10 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/**
- * DomainSnapshotOps —— 领域只读快照 / 梦境 / 知识库文档 / 技能·插件·通道端口 / Ops 端口聚合
- * 2026-10-05（文件规模债拆分，CoreAPIImpl 批 B1）：自 `CoreAPIImpl.ts` **纯搬迁**（只搬不改）。
- * 本类实现**零宿主依赖**（不访问宿主 `this` 成员）⇒ 无 deps 对象、可无参构造。
- */
+/** DomainSnapshotOps — 只读快照/梦境/知识库/技能·插件·通道/Ops 聚合（纯搬迁；零宿主依赖）。 */
 
 import type http from 'http';
 import type { TaskOpsPort } from '@openliri/service/runtime/api/taskOpsPorts';
-// P39-b-2：驾驶舱端口实现单列（本文件已近 2000 行上限）
 import { createCockpitOps } from './cockpitOps';
 import { createKanbanTaskOpsPort } from './kanbanTaskOpsPort';
 import type {
@@ -67,7 +62,6 @@ import type { BridgePort } from '@openliri/service/runtime/api/bridgePorts';
 export class DomainSnapshotOps {
   /**
    * Git 上下文快照（只读）—— 供 HTTP 等 service 侧消费的门面。
-   *
    * 2026-09-30（台账 D-85，C1「口径 C」）：原先由 HTTP handler 自行动态导入 app 层
    * `context/GitContextService`（`service → app`，只在 `R00-003` 可见）⇒ 该导入**收敛到此处**
    * （本仓既有的 sanctioned `service → app` 缝）。**行为与 handler 原实现逐字等价**。
@@ -505,7 +499,6 @@ export class DomainSnapshotOps {
 
   /**
    * A2A 对外面端口（2026-10-01 D-204，子批 C）
-   *
    * `infrastructure/http/handlers/routes/` 下 2 个文件原静态导入 app 层 `@modules/agent`
    * （`getAgentRegistry` / `buildAgentCard` / `computeAgentCardEtag` / `a2aTaskStore` /
    * `A2A_PROTOCOL_VERSION`）⇒ `infrastructure -> app` 倒挂。现按既有模式**动态**取用
@@ -560,7 +553,6 @@ export class DomainSnapshotOps {
 
   /**
    * Bridge 域端口（2026-10-01 D-207，子批 D）
-   *
    * `bridge/BridgeMain.ts` 原静态导入 app 层 `@modules/workspaces/...`
    * （`createWorkspaceGit` · `pruneOrphanWorktrees`）⇒ `bridge -> workspaces` 倒挂。
    * 现按既有模式**动态**取用（仅 R00-003 可见），并把返回值按调用方读取面**最小投影**。
@@ -1502,10 +1494,18 @@ export class DomainSnapshotOps {
       projectWorktreeRemove: (
         repoPath: string,
         worktreePath: string,
-        options?: { snapshot?: boolean }
+        options?: { snapshot?: boolean; blockedReason?: string }
       ) =>
         import('@modules/workspace/ProjectWorktrees').then((m) =>
           m.removeProjectWorktree(repoPath, worktreePath, options)
+        ),
+      projectWorktreeAction: (
+        repoPath: string,
+        worktreePath: string,
+        action: string
+      ) =>
+        import('@modules/workspace/ProjectWorktrees').then((m) =>
+          m.runProjectWorktreeAction(repoPath, worktreePath, action)
         ),
       directoryPickerList: (targetPath?: string) =>
         import('@modules/workspace/DirectoryPicker').then((m) =>

@@ -7,7 +7,7 @@
  */
 
 import { create } from "zustand";
-import type { WorkspaceListItem } from "../services/workspaceService";
+import type { WorkspaceListItem } from "./root-store/types";
 import type { WorkItem, WorkItemStatus } from "./workStore";
 import { useRootStore } from "./root-store";
 

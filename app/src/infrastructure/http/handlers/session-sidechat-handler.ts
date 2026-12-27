@@ -155,22 +155,15 @@ export async function handleArchiveUnusedSideChat(
       return;
     }
     const seedLength =
-      typeof metadata['seedLength'] === 'number'
-        ? metadata['seedLength']
-        : 0;
+      typeof metadata['seedLength'] === 'number' ? metadata['seedLength'] : 0;
     // 2026-12-27 Issue #601：只读取分支后事件（seedLength+1 起），避免长种子被
-// 读取窗口截断后把已使用 sidechat 误判 unused。
+    // 读取窗口截断后把已使用 sidechat 误判 unused。
     const { events } = await coreAPI.getSessionEvents(sessionId, {
       fromSeq: seedLength + 1,
       limit: 1_000_000_000,
     });
     if (!isSideChatUnused(events, seedLength)) {
-      sendJsonPayload(
-        req,
-        res,
-        { archived: false, reason: 'used' },
-        200
-      );
+      sendJsonPayload(req, res, { archived: false, reason: 'used' }, 200);
       return;
     }
     const archivedAt = new Date().toISOString();

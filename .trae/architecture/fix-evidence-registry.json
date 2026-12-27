@@ -4837,7 +4837,6 @@
       "code": [
         "client/src/services/endpoints.ts",
         "client/src/services/knowledgeService.ts",
-        "client/src/services/workspaceService.ts",
         "client/src/services/skillService.ts",
         "client/src/services/sessionService.ts",
         "client/src/services/usageService.ts",

@@ -39,7 +39,7 @@ import {
   type DerivedMessage,
 } from "@modules/session/storage/EventMessageDeriver";
 import type { EventLogStorage } from "@modules/session/storage/EventLogStorage";
-import { readEventsPaged } from "@modules/session/kernel/SessionEventPaging";
+import { readEventsPaged } from "@modules/session";
 import { dedupeMessagesToolCallBlocks } from "@openliri/infra/utils/chatBlocks";
 import {
   alignPageStartToTurn,

@@ -188,20 +188,25 @@ export abstract class BaseTeammateBackend implements TeammateBackend {
   }
 
   async restart(handle: TeammateHandle): Promise<void> {
-    this.updateStatus(handle, 'stopping');
-
-    if (handle.agent) {
-      await handle.agent.stop?.();
-    }
-
-    this.updateStatus(handle, 'starting');
-
     try {
+      this.updateStatus(handle, 'stopping');
+
+      if (handle.agent) {
+        await handle.agent.stop?.();
+      }
+
+      this.updateStatus(handle, 'starting');
+
       const agent = await this.createAgent(handle.config);
       handle.agent = agent;
       this.updateStatus(handle, 'running');
     } catch (error) {
+      // issue #889：与 spawn() 失败清理同口径 —— Manager 收到 error 会移除活跃
+      // 记录，后端也必须删除句柄/处理器，否则留下无法寻址的孤儿 handle。
       this.updateStatus(handle, 'error');
+      this.handles.delete(handle.id);
+      this.messageHandlers.delete(handle.id);
+      this.statusHandlers.delete(handle.id);
       throw error;
     }
   }

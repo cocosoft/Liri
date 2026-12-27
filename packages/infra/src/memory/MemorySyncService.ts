@@ -137,8 +137,10 @@ export class MemorySyncService {
     };
 
     let lastError: Error | undefined;
+    // GitHub #1218：retryCount=0/负数表示不重试，但仍必须至少尝试一次
+    const attempts = Math.max(1, this.config.retryCount);
 
-    for (let attempt = 0; attempt < this.config.retryCount; attempt++) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
       try {
         const entries = (
           await provider.fetchAllMemories({
@@ -159,7 +161,7 @@ export class MemorySyncService {
       } catch (err) {
         lastError = err instanceof Error ? err : new Error(String(err));
 
-        if (attempt < this.config.retryCount - 1) {
+        if (attempt < attempts - 1) {
           await this.delay(this.config.retryDelayMs);
         }
       }

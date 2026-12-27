@@ -705,11 +705,20 @@ export function createAgentControlTools(
       if (!backend || typeof backend.execute !== 'function') {
         return fail('resume_agent', 'Agent 执行面不可用', 'env_unavailable');
       }
+      // issue #659：台账 agentType 可能是内部伪类型（fork/custom），不是可解析的
+      // subagent_type —— 回传会被描述符解析链 fail-closed 拒绝；此类运行时省略该字段。
+      const rawType =
+        typeof row.agentType === 'string' ? row.agentType.trim() : '';
+      const loweredType = rawType.toLowerCase();
+      const resumeType =
+        rawType && loweredType !== 'fork' && loweredType !== 'custom'
+          ? rawType
+          : undefined;
       const result = await backend.execute(
         {
           description: `resume ${row.name ?? agentId}`,
           prompt,
-          subagent_type: row.agentType,
+          ...(resumeType ? { subagent_type: resumeType } : {}),
         },
         context as ToolUseContext
       );

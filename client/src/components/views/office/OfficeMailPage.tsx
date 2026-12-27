@@ -333,7 +333,11 @@ export default function OfficeMailPage() {
     }
   }
 
-  const currentMails = activeTab === "sent" ? mailSentList : mailList;
+  const currentMails = debouncedSearch
+    ? mailList
+    : activeTab === "sent"
+      ? mailSentList
+      : mailList;
 
   return (
     <div className="h-full w-full min-h-0 flex bg-white dark:bg-gray-950">
@@ -684,7 +688,7 @@ export default function OfficeMailPage() {
         ) : (
           <div className="flex-1 flex items-center justify-center">
             <p className="text-sm text-gray-400">
-              {activeTab === "inbox"
+              {activeTab === "inbox" || debouncedSearch
                 ? t("office.mailNoInbox", "暂无邮件")
                 : t("office.mailNoSent", "暂无已发送邮件")}
             </p>

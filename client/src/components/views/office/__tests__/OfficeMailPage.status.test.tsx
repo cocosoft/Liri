@@ -106,6 +106,58 @@ describe("OfficeMailPage 已配置状态判定与错误提示", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("已发送标签页搜索：展示搜索结果而非停留在已发送列表", async () => {
+    officeServiceMock.getMailStatus.mockResolvedValue(statusEnvelope(1));
+    officeServiceMock.getMailInbox.mockResolvedValue({
+      ok: true,
+      data: { code: 200, message: "ok", data: { mails: [] } },
+    });
+    officeServiceMock.getMailSent.mockResolvedValue({
+      ok: true,
+      data: {
+        code: 200,
+        message: "ok",
+        data: {
+          mails: [
+            { subject: "旧已发送", from: "me@x.com", date: "2026-12-27" },
+          ],
+        },
+      },
+    });
+    officeServiceMock.searchMail.mockResolvedValue({
+      ok: true,
+      data: {
+        code: 200,
+        message: "ok",
+        data: {
+          mails: [{ subject: "匹配邮件", from: "a@x.com", date: "2026-12-27" }],
+        },
+      },
+    });
+    render(<OfficeMailPage />);
+
+    await waitFor(() =>
+      expect(officeServiceMock.getMailInbox).toHaveBeenCalled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /已发送/ }));
+    await waitFor(() =>
+      expect(officeServiceMock.getMailSent).toHaveBeenCalled(),
+    );
+    await waitFor(() =>
+      expect(screen.getByText("旧已发送")).toBeInTheDocument(),
+    );
+
+    fireEvent.change(screen.getByPlaceholderText("搜索邮件..."), {
+      target: { value: "匹配" },
+    });
+    await waitFor(() =>
+      expect(officeServiceMock.searchMail).toHaveBeenCalledWith("匹配"),
+    );
+    await waitFor(() =>
+      expect(screen.getByText("匹配邮件")).toBeInTheDocument(),
+    );
+  });
+
   it("列表拉取失败：展示后端错误信息而非仅显示空列表", async () => {
     officeServiceMock.getMailStatus.mockResolvedValue(statusEnvelope(1));
     officeServiceMock.getMailConfig.mockResolvedValue({

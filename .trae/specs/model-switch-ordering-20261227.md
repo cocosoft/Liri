@@ -2,7 +2,7 @@
 
 - Issue: [#1162](https://github.com/cocosoft/Liri/issues/1162) `[bug] 模型切换/设为默认持久化前修改运行态，且默认供应商可被错误 providerId 覆盖`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/ModelRuntimeAPI.ts`
   - `app/tests/ai/modelSwitchOrdering.test.ts`（新增）
@@ -64,6 +64,9 @@
 - 不改 ProviderRegistry/CoreAPI 接口。
 - 不新增响应字段。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #1162）
+- `ModelRuntimeAPI.ts`：`handleSwitchModel` 先 `await setCurrentModel(record.id, modelName)` 成功后再更新 `ProviderRegistry` 默认供应商与 CoreAPI 模型名；`handleSetDefaultModel` 校验 modelId 非空字符串与 providerId 可选字符串（400），先持久化再更新运行态，默认供应商优先使用 `record.providerId || providerId`。
+- 新增 `modelSwitchOrdering.test.ts` 锁定顺序、校验与供应商来源。
+- 验证：模型切换/路由定向回归 **21 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/mcp`、`tests/memory`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

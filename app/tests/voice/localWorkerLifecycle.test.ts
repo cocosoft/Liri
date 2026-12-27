@@ -122,6 +122,26 @@ describe('LocalSTTProvider worker lifecycle', () => {
     expect(result.error?.message).toContain('spawn python ENOENT');
   });
 
+  it('SenseVoice spawn error 立即以原始错误结束等待，不空等超时', async () => {
+    const proc = new FakeProcess();
+    const fakeSpawn = (() => {
+      queueMicrotask(() => {
+        proc.emit('error', new Error('spawn python ENOENT'));
+        proc.exitCode = 1;
+      });
+      return proc;
+    }) as unknown as SpawnFn;
+    setSpawnImpl(fakeSpawn);
+
+    const sv = new SenseVoiceSTTProvider();
+    try {
+      const result = await sv.transcribe(makeWav16(), { language: 'zh' });
+      expect(result.error?.message).toContain('spawn python ENOENT');
+    } finally {
+      sv.dispose();
+    }
+  });
+
   it('Local worker 崩溃后 1s 内重试不重复 spawn', async () => {
     const procs: RespondingProcess[] = [];
     const fake = makeAutoReadySpawn(procs);

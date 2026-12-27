@@ -372,7 +372,7 @@ export async function handleSearchKnowledge(
       .map((t) => t.trim())
       .filter(Boolean);
     const filterTags = tags ?? urlTags;
-
+    const hasPostFilter = !!(filterTags?.length || (base && base !== '根目录'));
     const { stat, open } = await import('fs/promises');
     const { join } = await import('path');
     const kops = await getCoreAPI().getKnowledgeOpsPort();
@@ -382,7 +382,7 @@ export async function handleSearchKnowledge(
     // 与工具通道同索引）。onlyKnowledge=true 保持 HTTP「仅用户知识库」语义
     // （共享单例额外含 app/docs 内置文档）
     const routes = await kops.searchKnowledgeRoutes(query, {
-      maxResults: 20,
+      maxResults: hasPostFilter ? 100 : 20,
       onlyKnowledge: true,
       ...(domain ? { domain } : {}),
     });
@@ -409,7 +409,7 @@ export async function handleSearchKnowledge(
 
     // P2-7: 补充 size/updated_at/source（stat + frontmatter 头部解析）
     const result = await Promise.all(
-      filtered.map(async (route: KnowledgeRoutePort) => {
+      filtered.slice(0, 20).map(async (route: KnowledgeRoutePort) => {
         let size = 0;
         let updatedAt = 0;
         let source = 'manual';

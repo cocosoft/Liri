@@ -266,16 +266,34 @@ export default function NotesPage() {
           localStorage.getItem(MD_RECENT_KEY) ?? "[]",
         ) as unknown;
         if (Array.isArray(stored)) {
+          const keptPaths: string[] = [];
+          let cleaned = false;
           for (const p of stored) {
             if (seq !== listRequestSeq.current) return null;
-            if (typeof p !== "string" || !p.trim()) continue;
-            if (merged.some((n) => n.path === p)) continue;
+            if (typeof p !== "string" || !p.trim()) {
+              cleaned = true;
+              continue;
+            }
+            if (merged.some((n) => n.path === p)) {
+              keptPaths.push(p);
+              continue;
+            }
             try {
               const detail = await notebookService.openMarkdown(p);
               if (seq !== listRequestSeq.current) return null;
               merged = [...merged, detailToSummary(detail)];
+              keptPaths.push(p);
             } catch {
-              // @ignore-catch — 文件已不存在或不可访问，忽略过期最近记录
+              if (seq !== listRequestSeq.current) return null;
+              // @ignore-catch — 文件已不存在或不可访问，清理过期最近记录
+              cleaned = true;
+            }
+          }
+          if (cleaned) {
+            try {
+              localStorage.setItem(MD_RECENT_KEY, JSON.stringify(keptPaths));
+            } catch {
+              // @ignore-catch — localStorage 不可用时忽略清理
             }
           }
         }

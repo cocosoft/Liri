@@ -32,6 +32,29 @@ function plainText(content: unknown): string {
  * 2026-12-27 Issue #720（对标 DSH sessionTitle.refresh）：
  * 提取标题刷新素材：首条非空用户文本 + 最新非空助手文本。
  */
+export interface ResolveTitleRefreshMaterialInput {
+  sessionId: string;
+  activeSessionId?: string | null;
+  activeMessages: readonly SessionTitleMessageLike[];
+  fetchMessages: (
+    sessionId: string
+  ) => Promise<readonly SessionTitleMessageLike[]>;
+}
+
+/**
+ * 2026-12-27 Issue #748：查看非当前会话详情时按目标 sessionId 拉取消息，
+ * 避免误用当前 chatStore 的消息生成错误标题素材。
+ */
+export async function resolveTitleRefreshMaterial(
+  input: ResolveTitleRefreshMaterialInput
+): Promise<SessionTitleMaterial> {
+  const messages =
+    input.activeSessionId === input.sessionId
+      ? input.activeMessages
+      : await input.fetchMessages(input.sessionId);
+  return buildTitleRefreshMaterial(messages);
+}
+
 export function buildTitleRefreshMaterial(
   messages: readonly SessionTitleMessageLike[]
 ): SessionTitleMaterial {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { buildTitleRefreshMaterial } from "../../utils/sessionTitleMaterial";
+import { resolveTitleRefreshMaterial } from "../../utils/sessionTitleMaterial";
 import { sessionService } from "../../services/sessionService";
 import { handleClientError } from "../../utils/handleError";
 import { createLogger } from "../../utils/logger";
@@ -754,9 +754,12 @@ export default function SessionOrganizationPanel({
     setTitleRegenerating(true);
     setTitleFeedback(null);
     try {
-      const material = buildTitleRefreshMaterial(
-        useChatStore.getState().messages,
-      );
+      const material = await resolveTitleRefreshMaterial({
+        sessionId,
+        activeSessionId: useSessionStore.getState().currentSession?.id,
+        activeMessages: useChatStore.getState().messages,
+        fetchMessages: sessionService.getMessages,
+      });
       if (!material.userMessage) {
         setTitleFeedback(t("chat.titleRefreshNoMaterial"));
         return;

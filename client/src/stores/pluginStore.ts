@@ -49,7 +49,9 @@ interface PluginStoreState {
   searchMarket: (query?: string) => Promise<void>;
   loadInstalled: () => Promise<void>;
   loadPending: () => Promise<void>;
-  install: (pluginId: string) => Promise<void>;
+  install: (
+    pluginId: string,
+  ) => Promise<{ loaded: boolean; loadError?: string }>;
   uninstall: (pluginId: string) => Promise<void>;
   getPluginDetail: (pluginId: string) => Promise<void>;
   loadCapabilities: (pluginId: string) => Promise<void>;
@@ -146,6 +148,10 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
       }
       await get().loadInstalled();
       await get().searchMarket(get().query);
+      return {
+        loaded: result.loaded !== false,
+        ...(result.loadError ? { loadError: result.loadError } : {}),
+      };
     } catch (err) {
       handleClientError(err, { module: "stores:plugins", action: "install" });
       set({ error: err instanceof Error ? err.message : String(err) });

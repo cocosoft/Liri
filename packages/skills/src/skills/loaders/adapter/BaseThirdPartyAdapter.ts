@@ -597,6 +597,15 @@ export abstract class BaseThirdPartyAdapter<
   }
 
   /**
+   * 获取远端技能详情（默认不支持；支持远端详情的适配器覆盖实现）
+   */
+  async getRemoteSkillDetail(
+    _skillId: string
+  ): Promise<ThirdPartySkillSearchResult | null> {
+    return null;
+  }
+
+  /**
    * 获取技能远端最新版本（P3-23 双形态）
    * - market 形态：向来源 API 查询远端版本
    * - repo 形态（github:/hermes:/gitee:）：拉取远端 SKILL.md 解析 frontmatter version

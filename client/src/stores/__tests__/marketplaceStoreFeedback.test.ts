@@ -24,6 +24,8 @@ const skillServiceMock = vi.hoisted(() => ({
   getSources: vi.fn(),
   addSource: vi.fn(),
   removeSource: vi.fn(),
+  getMarketInstalled: vi.fn(),
+  updateMarket: vi.fn(),
 }));
 
 vi.mock("../../services/pluginMarketplaceService", () => ({
@@ -88,6 +90,20 @@ describe("插件市场 store 失败反馈", () => {
     await expect(usePluginStore.getState().uninstall("p")).rejects.toThrow();
     expect(usePluginStore.getState().operatingId).toBeNull();
     expect(usePluginStore.getState().error).toBeTruthy();
+  });
+
+  it("install 透传 loaded 与 loadError", async () => {
+    pluginServiceMock.install.mockResolvedValue({
+      success: true,
+      name: "p",
+      loaded: false,
+      loadError: "manifest missing",
+    });
+    const result = await usePluginStore.getState().install("p");
+    expect(result).toEqual({
+      loaded: false,
+      loadError: "manifest missing",
+    });
   });
 
   it("配置加载/保存失败返回 false 并保留错误，成功刷新缓存", async () => {
@@ -292,5 +308,57 @@ describe("技能市场自定义源失败反馈", () => {
       useSkillStore.getState().removeCustomSource("bad"),
     ).rejects.toThrow("remove fail");
     expect(useSkillStore.getState().error).toBe("remove fail");
+  });
+
+  it("批量更新部分失败时抛错且刷新列表、清理 updatingIds", async () => {
+    useSkillStore.setState({
+      marketInstalled: [
+        {
+          meta: {
+            id: "skill-a",
+            name: "A",
+            version: "1.0.0",
+            description: "",
+            author: "a",
+          },
+          installPath: "/a",
+          installedAt: 1,
+          updatedAt: 1,
+          enabled: true,
+          files: [],
+          hasUpdate: true,
+        },
+        {
+          meta: {
+            id: "skill-b",
+            name: "B",
+            version: "1.0.0",
+            description: "",
+            author: "a",
+          },
+          installPath: "/b",
+          installedAt: 1,
+          updatedAt: 1,
+          enabled: true,
+          files: [],
+          hasUpdate: true,
+        },
+      ],
+      updatingIds: new Set<string>(),
+      error: null,
+    });
+    skillServiceMock.updateMarket.mockImplementation((id: string) =>
+      id === "skill-a"
+        ? Promise.resolve({ id, version: "2.0.0" })
+        : Promise.reject(new Error("update fail")),
+    );
+    skillServiceMock.getMarketInstalled.mockResolvedValue([]);
+
+    await expect(
+      useSkillStore.getState().updateAllMarketSkills(),
+    ).rejects.toThrow();
+    expect(useSkillStore.getState().error).toContain("1 个技能更新失败");
+    expect(useSkillStore.getState().updatingIds.size).toBe(0);
+    expect(skillServiceMock.getMarketInstalled).toHaveBeenCalled();
   });
 });

@@ -168,6 +168,12 @@ export class ClawHubAdapter extends BaseThirdPartyAdapter<InstalledClawHubSkill>
       category: internal.meta.category,
       tags: internal.meta.tags,
       installed: internal.enabled,
+      icon: internal.meta.icon,
+      readme: internal.meta.readme,
+      dependencies: internal.meta.dependencies,
+      permissions: internal.meta.permissions,
+      manifestVersion: internal.meta.manifestVersion,
+      source: internal.meta.source,
     };
   }
 
@@ -209,7 +215,7 @@ export class ClawHubAdapter extends BaseThirdPartyAdapter<InstalledClawHubSkill>
   /**
    * 获取 ClawHub 技能详情（从远程 API）
    */
-  async getRemoteSkillDetail(
+  override async getRemoteSkillDetail(
     skillId: string
   ): Promise<ThirdPartySkillSearchResult | null> {
     const meta = await this.apiClient.getSkillDetail(skillId);
@@ -225,6 +231,12 @@ export class ClawHubAdapter extends BaseThirdPartyAdapter<InstalledClawHubSkill>
       category: meta.category,
       tags: meta.tags,
       installed: false,
+      icon: meta.icon,
+      readme: meta.readme,
+      dependencies: meta.dependencies,
+      permissions: meta.permissions,
+      manifestVersion: meta.manifestVersion,
+      source: meta.source,
     };
   }
 

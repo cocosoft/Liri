@@ -1243,7 +1243,18 @@ export async function handleGetSkillDetail(
     const decoded = decodeSkillIdPathParam(skillId, res);
     if (decoded === null) return;
     const adapter = await getClawHubAdapter();
-    const skill = await adapter.getSkillDetail(decoded);
+    let skill = await adapter.getSkillDetail(decoded);
+    if (!skill) {
+      try {
+        skill = await adapter.getRemoteSkillDetail(decoded);
+      } catch (remoteErr) {
+        logger.debug('技能远端详情获取失败', {
+          skillId: decoded,
+          error:
+            remoteErr instanceof Error ? remoteErr.message : String(remoteErr),
+        });
+      }
+    }
 
     if (!skill) {
       res.writeHead(404, { 'Content-Type': 'application/json' });

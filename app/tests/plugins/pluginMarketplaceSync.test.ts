@@ -53,7 +53,10 @@ afterEach(() => {
   }
 });
 
-function startCatalogServer(status = 200) {
+function startCatalogServer(
+  status = 200,
+  getCatalog: () => unknown[] = () => CATALOG
+) {
   let requests = 0;
   server = (
     Bun as unknown as {
@@ -69,8 +72,8 @@ function startCatalogServer(status = 200) {
     fetch() {
       requests += 1;
       if (status !== 200) return new Response('error', { status });
-      return Response.json(CATALOG, {
-        headers: { etag: '"v1"' },
+      return Response.json(getCatalog(), {
+        headers: { etag: `"v${requests}"` },
       });
     },
   });
@@ -112,5 +115,32 @@ describe('PluginMarketplace.searchSynced（#151）', () => {
     });
     expect(result.plugins).toEqual([]);
     expect(result.total).toBe(0);
+  });
+
+  test('再次同步后移除远端已下架插件', async () => {
+    let catalog: unknown[] = [
+      ...CATALOG,
+      {
+        ...CATALOG[0],
+        id: 'removed-plugin',
+        name: 'Removed Plugin',
+      },
+    ];
+    const { url } = startCatalogServer(200, () => catalog);
+    const marketplace = createMarketplace(url);
+    const first = await marketplace.searchSynced({
+      query: '',
+      page: 1,
+      pageSize: 10,
+    });
+    expect(first.plugins.map((p) => p.id).sort()).toEqual([
+      'remote-plugin',
+      'removed-plugin',
+    ]);
+
+    catalog = CATALOG;
+    await marketplace.syncFromRemote(true);
+    const second = marketplace.search({ query: '', page: 1, pageSize: 10 });
+    expect(second.plugins.map((p) => p.id)).toEqual(['remote-plugin']);
   });
 });

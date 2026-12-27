@@ -380,6 +380,11 @@ export class PluginMarketplace {
       }
 
       const data: RemotePluginData[] = await response.json();
+      if (!Array.isArray(data)) {
+        throw new Error('远端插件目录格式无效');
+      }
+      this.plugins.clear();
+      this.versions.clear();
       for (const item of data) {
         const plugin: MarketplacePlugin = {
           id: item.id,

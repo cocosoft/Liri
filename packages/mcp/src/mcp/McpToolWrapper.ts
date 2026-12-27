@@ -37,13 +37,15 @@ export class McpToolWrapper implements Tool {
   private serverName: string;
   private toolName: string;
   private getClient: () => Client | undefined;
+  private isEnabledPredicate: () => boolean;
   /** MCP 工具注解（F1：权限派生的事实来源；缺省 ⇒ 未声明） */
   private annotations?: SerializedTool['annotations'];
 
   constructor(
     serverName: string,
     toolData: SerializedTool,
-    getClient: () => Client | undefined
+    getClient: () => Client | undefined,
+    isEnabledPredicate: () => boolean = () => true
   ) {
     this.serverName = serverName;
     this.toolName = toolData.originalToolName || toolData.name;
@@ -54,6 +56,7 @@ export class McpToolWrapper implements Tool {
     this.aliases = [this.toolName];
     this.searchHint = `MCP tool from ${serverName}`;
     this.getClient = getClient;
+    this.isEnabledPredicate = isEnabledPredicate;
     this.annotations = toolData.annotations;
 
     if (toolData.inputJSONSchema?.properties) {
@@ -73,7 +76,7 @@ export class McpToolWrapper implements Tool {
   }
 
   isEnabled(): boolean {
-    return true;
+    return this.isEnabledPredicate();
   }
 
   /**

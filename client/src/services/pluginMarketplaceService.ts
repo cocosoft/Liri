@@ -136,12 +136,14 @@ class PluginMarketplaceService {
     name: string;
     version?: string;
     loaded?: boolean;
+    loadError?: string;
   }> {
     return http.post<{
       success: boolean;
       name: string;
       version?: string;
       loaded?: boolean;
+      loadError?: string;
     }>(ENDPOINTS.plugins.marketplacePluginInstall(pluginId));
   }
 

@@ -78,6 +78,7 @@ export interface ThirdPartySkillAdapterPort {
   ): Promise<unknown[]>;
   getSearchEngine(): SkillSearchEnginePort;
   getSkillDetail(id: string): Promise<unknown>;
+  getRemoteSkillDetail(id: string): Promise<unknown>;
   getRemoteVersion(id: string): Promise<string | null>;
   getSkillRegistry(): SkillRegistryPort | null;
   installSkill(id: string, sourceUrl?: string): Promise<unknown>;

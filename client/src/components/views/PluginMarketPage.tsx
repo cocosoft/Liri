@@ -349,7 +349,17 @@ function PluginMarketPage() {
   const handleInstall = useCallback(
     async (plugin: MarketplacePlugin) => {
       try {
-        await install(plugin.id);
+        const result = await install(plugin.id);
+        if (!result.loaded) {
+          addToast(
+            "warning",
+            t("pluginMarket.installedNotLoadedToast", {
+              name: plugin.name,
+              reason: result.loadError || t("common.unknown"),
+            }),
+          );
+          return;
+        }
         addToast(
           "success",
           t("pluginMarket.installedToast", { name: plugin.name }),

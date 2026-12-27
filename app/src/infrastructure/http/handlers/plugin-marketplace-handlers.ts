@@ -346,11 +346,16 @@ export async function handlePluginInstall(
 
     // 尝试加载进插件系统（npm 包若含 plugin.json 清单则注册成功，否则仅落盘）
     let loaded = false;
+    let loadError: string | undefined;
     try {
       const loadResult = await port.loadPlugin(decoded);
       loaded = loadResult.success;
-    } catch {
+      if (!loaded) {
+        loadError = loadResult.error || '插件加载失败';
+      }
+    } catch (err) {
       loaded = false;
+      loadError = err instanceof Error ? err.message : String(err);
     }
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -360,6 +365,7 @@ export async function handlePluginInstall(
         name: installResult.name,
         version: installResult.version,
         loaded,
+        ...(loadError ? { loadError } : {}),
       })
     );
   } catch (err) {

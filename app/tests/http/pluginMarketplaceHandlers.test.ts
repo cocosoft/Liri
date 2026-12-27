@@ -17,6 +17,15 @@ const calls = {
 let removedResult = true;
 
 const portStub = {
+  installPackage: async (packageName: string) => ({
+    success: true,
+    name: packageName,
+    version: '1.0.0',
+    path: `/tmp/${packageName}`,
+  }),
+  loadPlugin: async (_pluginId: string) => {
+    throw new Error('manifest missing');
+  },
   getMarketPlugin: async (pluginId: string) => ({
     id: pluginId,
     name: 'Scoped Plugin',
@@ -61,6 +70,7 @@ const {
   handlePluginMarketplaceDetail,
   handlePluginUninstall,
   handlePluginGetConfig,
+  handlePluginInstall,
 } =
   await import('../../src/infrastructure/http/handlers/plugin-marketplace-handlers');
 
@@ -145,5 +155,18 @@ describe('插件市场 handler 回归（#111）', () => {
       expect.objectContaining({ success: true, name: DECODED_ID })
     );
     expect(calls.removed).toEqual([DECODED_ID]);
+  });
+
+  test('安装成功但加载失败返回 loaded=false 与 loadError', async () => {
+    const { res, read } = makeRes();
+    await handlePluginInstall(makeReq('POST'), res, ENCODED_ID);
+    expect(read().status).toBe(200);
+    expect(read().body).toEqual(
+      expect.objectContaining({
+        success: true,
+        loaded: false,
+        loadError: expect.stringContaining('manifest missing'),
+      })
+    );
   });
 });

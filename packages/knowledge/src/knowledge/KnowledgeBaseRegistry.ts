@@ -12,7 +12,10 @@ import { existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import { isPathWithin, resolveKnowledgeDir } from '@openliri/infra/environment';
 import { SimpleMutex } from '@openliri/kernel';
-import { assertSafeKnowledgeBaseName } from './knowledgeBaseNames';
+import {
+  assertSafeKnowledgeBaseName,
+  isReservedKnowledgeDir,
+} from './knowledgeBaseNames';
 export { assertValidKnowledgeBaseName } from './knowledgeBaseNames';
 
 export interface KnowledgeBaseMeta {
@@ -329,12 +332,18 @@ export class KnowledgeBaseRegistry {
     if (!existsSync(this.knowledgeRoot)) return;
 
     let changed = false;
+    for (const key of Object.keys(data.bases)) {
+      if (isReservedKnowledgeDir(key)) {
+        delete data.bases[key];
+        changed = true;
+      }
+    }
     const entries = await readdir(this.knowledgeRoot, { withFileTypes: true });
 
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
       if (entry.name.startsWith('.')) continue;
-      if (entry.name === 'raw') continue;
+      if (isReservedKnowledgeDir(entry.name)) continue;
       if (data.bases[entry.name]) continue;
 
       data.bases[entry.name] = {

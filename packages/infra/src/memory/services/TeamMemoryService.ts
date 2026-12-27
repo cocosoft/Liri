@@ -18,7 +18,7 @@ interface MemoryManager {
   getMemory(id: string): Promise<Memory | null>;
 }
 import * as fs from 'fs';
-import { isAbsolute, join, relative, resolve } from 'path';
+import { basename, isAbsolute, join, relative, resolve } from 'path';
 import { assertMemoryContentHasNoSecrets } from '../scanners/MemorySecretScanner';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -31,6 +31,19 @@ const logger = getLogger('memory:services:teamMemoryService');
 /** GitHub #319：远程团队记忆 id 安全校验（与团队同步/存储层同口径） */
 function isSafeTeamMemoryId(id: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id);
+}
+
+/** GitHub #578：远程 frontmatter 日期合法性回退 */
+function parseDateValue(value: unknown, fallback: Date): Date {
+  if (!value) return fallback;
+  const parsed = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(parsed.getTime()) ? fallback : parsed;
+}
+
+function parseOptionalDateValue(value: unknown): Date | undefined {
+  if (!value) return undefined;
+  const parsed = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 }
 
 function resolveSafeTeamMemoryPath(
@@ -412,14 +425,28 @@ export class TeamMemoryService {
           const filePath = join(teamMemDir, file);
           const content = fs.readFileSync(filePath, 'utf8');
           const { data, content: memoryContent } = matter(content);
-          const memoryId = data.id || file.replace('.md', '');
-          if (!isSafeTeamMemoryId(String(memoryId))) {
+          // GitHub #578：显式 id 仍需安全校验，但磁盘主键统一为文件名 basename
+          const declaredId =
+            typeof data.id === 'string' ? data.id.trim() : '';
+          if (declaredId && !isSafeTeamMemoryId(declaredId)) {
             logger.warn('团队记忆远程文件 id 不安全，已跳过', {
               file,
-              memoryId: String(memoryId),
+              memoryId: declaredId,
             });
             continue;
           }
+          const memoryId = basename(file, '.md');
+          if (!isSafeTeamMemoryId(memoryId)) {
+            logger.warn('团队记忆远程文件 id 不安全，已跳过', {
+              file,
+              memoryId,
+            });
+            continue;
+          }
+          const now = new Date();
+          const createdAt = parseDateValue(data.createdAt, now);
+          const updatedAt = parseDateValue(data.updatedAt, createdAt);
+          const expiresAt = parseOptionalDateValue(data.expiresAt);
           const memory: Memory = {
             id: memoryId,
             content: memoryContent.trim(),
@@ -427,16 +454,16 @@ export class TeamMemoryService {
               name: data.name || 'Untitled',
               description: data.description || '',
               type: data.type || 'reference',
-              createdAt: new Date(data.createdAt || Date.now()),
-              updatedAt: new Date(data.updatedAt || Date.now()),
+              createdAt,
+              updatedAt,
               tags: data.tags || [],
               priority: data.priority || 0,
-              expiresAt: data.expiresAt ? new Date(data.expiresAt) : undefined,
+              expiresAt,
               author: data.author,
               source: data.source,
             },
-            createdAt: new Date(data.createdAt || Date.now()),
-            updatedAt: new Date(data.updatedAt || Date.now()),
+            createdAt,
+            updatedAt,
           };
           memories.push(memory);
         } catch (error) {

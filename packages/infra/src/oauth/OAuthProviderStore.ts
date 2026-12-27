@@ -33,7 +33,14 @@ import {
   randomBytes,
   pbkdf2Sync,
 } from 'crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'fs';
 import { join, dirname } from 'path';
 import { resolvePyappHome } from '@openliri/infra/environment';
 import { configManager } from '@openliri/infra/config';
@@ -180,26 +187,59 @@ export class OAuthProviderStore {
   // ─── 读写 ───────────────────────────────────────────────────
 
   private readStored(): StoredProvider[] {
+    if (!existsSync(this.filePath)) return [];
+    const raw = readFileSync(this.filePath, 'utf8');
+    let data: unknown;
     try {
-      if (!existsSync(this.filePath)) return [];
-      const data = JSON.parse(readFileSync(this.filePath, 'utf8')) as
-        | StoredProvider[]
-        | null;
-      return Array.isArray(data) ? data : [];
+      data = JSON.parse(raw);
     } catch (error) {
-      logger.warn('读取 OAuth provider 配置失败，视为空', {
-        error: String(error),
-      });
-      return [];
+      // CS03：损坏配置不得静默当作空数组（否则下次写入会覆盖丢失全部 provider）
+      throw new AppError(
+        `OAuth provider 配置文件损坏: ${error instanceof Error ? error.message : String(error)}`,
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        'OAUTH_PROVIDER_STORE_CORRUPT'
+      );
     }
+    if (!Array.isArray(data)) {
+      throw new AppError(
+        'OAuth provider 配置文件格式非法：期望数组',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        'OAUTH_PROVIDER_STORE_CORRUPT'
+      );
+    }
+    return data as StoredProvider[];
   }
 
   private writeStored(providers: StoredProvider[]): void {
     const dir = dirname(this.filePath);
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-    writeFileSync(this.filePath, JSON.stringify(providers, null, 2), {
-      mode: 0o600,
-    });
+    const tmpPath = `${this.filePath}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+    try {
+      writeFileSync(tmpPath, JSON.stringify(providers, null, 2), {
+        mode: 0o600,
+      });
+      renameSync(tmpPath, this.filePath);
+    } catch (error) {
+      try {
+        if (existsSync(tmpPath)) unlinkSync(tmpPath);
+      } catch {
+        // @ignore-catch — 清理失败不覆盖原始错误
+      }
+      throw error;
+    }
+  }
+
+  /** 该 provider id 是否由环境变量托管（任一相关 env 配置即只读） */
+  private isEnvManagedProvider(id: string): boolean {
+    const def = ENV_PROVIDERS.find((provider) => provider.id === id);
+    if (!def) return false;
+    return Boolean(
+      configManager.env(def.envId) ||
+        configManager.env(def.envSecret) ||
+        configManager.env(def.envRedirect)
+    );
   }
 
   /**
@@ -260,9 +300,81 @@ export class OAuthProviderStore {
       enabled?: boolean;
     }
   ): OAuthProviderInfo {
-    if (!id || !patch) {
+    if (
+      typeof id !== 'string' ||
+      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id)
+    ) {
       throw new AppError(
-        'provider id 与更新内容必填',
+        'provider id 非法：需为 1-64 位 [A-Za-z0-9._-]，首字符为字母或数字',
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'OAUTH_PROVIDER_UPDATE_INVALID'
+      );
+    }
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+      throw new AppError(
+        'provider 更新内容必填',
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'OAUTH_PROVIDER_UPDATE_INVALID'
+      );
+    }
+    if (this.isEnvManagedProvider(id)) {
+      throw new AppError(
+        `provider ${id} 由环境变量管理，配置为只读`,
+        ErrorCategory.PERMISSION,
+        ErrorSeverity.HIGH,
+        'OAUTH_PROVIDER_ENV_READONLY'
+      );
+    }
+    if (
+      patch.clientId !== undefined &&
+      (typeof patch.clientId !== 'string' || patch.clientId.trim() === '')
+    ) {
+      throw new AppError(
+        'clientId 必须是非空字符串',
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'OAUTH_PROVIDER_UPDATE_INVALID'
+      );
+    }
+    if (
+      patch.clientSecret !== undefined &&
+      typeof patch.clientSecret !== 'string'
+    ) {
+      throw new AppError(
+        'clientSecret 必须是字符串',
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'OAUTH_PROVIDER_UPDATE_INVALID'
+      );
+    }
+    if (
+      patch.redirectUri !== undefined &&
+      typeof patch.redirectUri !== 'string'
+    ) {
+      throw new AppError(
+        'redirectUri 必须是字符串',
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'OAUTH_PROVIDER_UPDATE_INVALID'
+      );
+    }
+    if (
+      patch.scopes !== undefined &&
+      (!Array.isArray(patch.scopes) ||
+        patch.scopes.some((scope) => typeof scope !== 'string'))
+    ) {
+      throw new AppError(
+        'scopes 必须是字符串数组',
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'OAUTH_PROVIDER_UPDATE_INVALID'
+      );
+    }
+    if (patch.enabled !== undefined && typeof patch.enabled !== 'boolean') {
+      throw new AppError(
+        'enabled 必须是布尔值',
         ErrorCategory.VALIDATION,
         ErrorSeverity.HIGH,
         'OAUTH_PROVIDER_UPDATE_INVALID'
@@ -271,10 +383,22 @@ export class OAuthProviderStore {
 
     const stored = this.readStored();
     const existing = stored.find((p) => p.id === id);
+    const clientId =
+      patch.clientId !== undefined
+        ? patch.clientId.trim()
+        : (existing?.clientId ?? '');
+    if (!clientId) {
+      throw new AppError(
+        '新建或更新 provider 需要非空 clientId',
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'OAUTH_PROVIDER_UPDATE_INVALID'
+      );
+    }
     const next: StoredProvider = {
       id,
       name: existing?.name ?? id,
-      clientId: patch.clientId ?? existing?.clientId ?? '',
+      clientId,
       clientSecretEnc:
         patch.clientSecret !== undefined
           ? this.encryptSecret(patch.clientSecret)

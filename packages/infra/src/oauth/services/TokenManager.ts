@@ -160,16 +160,16 @@ export class TokenManager {
       logger.error(`Failed to persist token for ${serverKey}:`, e);
     }
 
-    // 调度自动刷新
-    this.scheduleAutoRefresh(serverKey, token, async (refreshToken) => {
-      // 这里需要外部提供刷新逻辑
-      throw new AppError(
-        'Token refresh function not provided',
-        ErrorCategory.EXECUTION,
-        ErrorSeverity.HIGH,
-        '1000'
+    // 调度自动刷新：复用已注册的 provider / wildcard 刷新回调；未注册则不调度空转任务
+    const refreshFn =
+      this.refreshCallbacks.get(serverKey) ?? this.refreshCallbacks.get('*');
+    if (refreshFn) {
+      this.scheduleAutoRefresh(serverKey, token, refreshFn);
+    } else {
+      logger.debug(
+        `No refresh callback registered for ${serverKey}, skip auto refresh scheduling`
       );
-    });
+    }
   }
 
   /**
@@ -434,24 +434,24 @@ export class TokenManager {
       token.expiresAt - this.config.refreshBufferMs - Date.now();
 
     if (refreshTime <= 0) {
-      // Token已经过期或即将过期，立即刷新
-      this.refreshTokenWithRetry(
-        serverKey,
-        token.refreshToken,
-        refreshFn
-      ).catch((error) => {
-        logger.error(`Immediate token refresh failed for ${serverKey}:`, error);
-      });
+      // 已进入刷新窗口：交给下一次 getToken() 按需刷新，避免 cacheToken → 立即刷新 → cacheToken 递归调度
+      logger.debug(
+        `Token for ${serverKey} already in refresh window, skip scheduling`
+      );
       return;
     }
 
-    // 调度定时刷新
+    // 调度定时刷新：统一走带重试的刷新路径（成功后会 cacheToken 并重新调度下一次）
     this.refreshScheduler.schedule(
       serverKey,
       async () => {
+        const latest = this.tokenCache.get(serverKey);
         try {
-          const newToken = await refreshFn(token.refreshToken);
-          await this.cacheToken(serverKey, newToken);
+          await this.refreshTokenWithRetry(
+            serverKey,
+            latest?.refreshToken ?? token.refreshToken,
+            refreshFn
+          );
           logger.debug(`Auto-refreshed token for ${serverKey}`);
         } catch (error) {
           const e = error instanceof Error ? error : new Error(String(error));
@@ -513,6 +513,8 @@ class RefreshScheduler {
     this.clear(serverKey);
 
     const timer = setTimeout(async () => {
+      // 先移除自身：刷新成功后 cacheToken 会调度下一次计时器，不能在这里误删新计时器
+      this.timers.delete(serverKey);
       try {
         await refreshFn();
       } catch (error) {
@@ -520,6 +522,7 @@ class RefreshScheduler {
         logger.error(`Scheduled token refresh failed for ${serverKey}:`, e);
       }
     }, delay);
+    timer.unref?.();
 
     this.timers.set(serverKey, timer);
     logger.debug(`Scheduled token refresh for ${serverKey} in ${delay}ms`);

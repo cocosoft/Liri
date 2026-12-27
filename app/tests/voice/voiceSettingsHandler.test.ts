@@ -7,8 +7,7 @@ import { configManager } from '@openliri/infra/config';
 import voiceService from '@openliri/service/services/voice';
 import { handleUpdateVoiceSettings } from '../../src/infrastructure/http/handlers/voice-handlers';
 
-function createJsonReq(payload: unknown): http.IncomingMessage {
-  const text = JSON.stringify(payload);
+function createRawReq(text: string): http.IncomingMessage {
   const handlers: Record<string, Array<(arg?: unknown) => void>> = {};
   return {
     method: 'PUT',
@@ -26,6 +25,10 @@ function createJsonReq(payload: unknown): http.IncomingMessage {
       }
     },
   } as unknown as http.IncomingMessage;
+}
+
+function createJsonReq(payload: unknown): http.IncomingMessage {
+  return createRawReq(JSON.stringify(payload));
 }
 
 function createRes(): {
@@ -83,5 +86,41 @@ describe('handleUpdateVoiceSettings', () => {
         sttProvider: 'cloud',
       })
     );
+  });
+
+  it('非法请求体返回 400 且不写配置/不同步运行时不产生副作用', async () => {
+    const setConfigSpy = spyOn(
+      configManager,
+      'setConfigValue'
+    ).mockImplementation(() => {});
+    const updateSpy = spyOn(voiceService, 'updateConfig').mockImplementation(
+      () => {}
+    );
+    restore = [() => setConfigSpy.mockRestore(), () => updateSpy.mockRestore()];
+
+    const invalidBodies: Array<string | unknown> = [
+      '{bad-json',
+      'null',
+      '[]',
+      '"text"',
+      { config: [] },
+      { wakeWords: 'x' },
+      { hotkeys: [] },
+    ];
+    for (const item of invalidBodies) {
+      setConfigSpy.mockClear();
+      updateSpy.mockClear();
+      const req =
+        typeof item === 'string' ? createRawReq(item) : createJsonReq(item);
+      const { res, read } = createRes();
+      await handleUpdateVoiceSettings(req, res);
+      expect(read().status).toBe(400);
+      const body = JSON.parse(read().body) as {
+        error?: { code?: string };
+      };
+      expect(body.error?.code).toBe('invalid_request');
+      expect(setConfigSpy).not.toHaveBeenCalled();
+      expect(updateSpy).not.toHaveBeenCalled();
+    }
   });
 });

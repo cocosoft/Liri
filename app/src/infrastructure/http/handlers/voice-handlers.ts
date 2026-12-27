@@ -436,7 +436,55 @@ export async function handleUpdateVoiceSettings(
 ): Promise<void> {
   try {
     const body = await readRequestBody(req);
-    const settings = JSON.parse(body);
+    const parsed = parseJsonObjectBody(body);
+    if (!parsed.ok) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_request',
+        message: parsed.message,
+      });
+      return;
+    }
+    const settings = parsed.value;
+    const configValue = settings['config'];
+    if (
+      configValue !== undefined &&
+      (!configValue ||
+        typeof configValue !== 'object' ||
+        Array.isArray(configValue))
+    ) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_request',
+        message: 'config 必须为 JSON 对象',
+      });
+      return;
+    }
+    if (
+      settings['wakeWords'] !== undefined &&
+      !Array.isArray(settings['wakeWords'])
+    ) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_request',
+        message: 'wakeWords 必须为数组',
+      });
+      return;
+    }
+    const hotkeysValue = settings['hotkeys'];
+    if (
+      hotkeysValue !== undefined &&
+      (!hotkeysValue ||
+        typeof hotkeysValue !== 'object' ||
+        Array.isArray(hotkeysValue))
+    ) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_request',
+        message: 'hotkeys 必须为 JSON 对象',
+      });
+      return;
+    }
 
     // 主存储: ConfigManager
     configManager.setConfigValue('settings.voice', settings);
@@ -444,10 +492,16 @@ export async function handleUpdateVoiceSettings(
     // 同步到默认 VoiceService 单例（保持运行时兼容，避免更新一次性实例丢失）
     const voiceModule = await import('@openliri/service/services/voice');
     const voiceService = voiceModule.default;
+    const config = settings['config'] as
+      | {
+          inputLanguage?: string;
+          outputLanguage?: string;
+          sttProviderId?: string;
+        }
+      | undefined;
     voiceService.updateConfig({
-      language:
-        settings.config?.inputLanguage || settings.config?.outputLanguage,
-      sttProvider: settings.config?.sttProviderId,
+      language: config?.inputLanguage || config?.outputLanguage,
+      sttProvider: config?.sttProviderId,
     });
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -455,7 +509,7 @@ export async function handleUpdateVoiceSettings(
       JSON.stringify({
         success: true,
         value: settings,
-        config: settings.config,
+        config: settings['config'],
       })
     );
   } catch (err) {

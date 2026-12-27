@@ -76,7 +76,9 @@ export class NpmDistributor {
       const targetDir = join(this.pluginsDir, name.replace('/', '-'));
 
       const metadataPath = join(targetDir, '.plugin-install.json');
-      if (existsSync(metadataPath)) {
+      const nodeDir = join(this.pluginsDir, 'node_modules', name);
+      const pkgPath = join(nodeDir, 'package.json');
+      if (existsSync(metadataPath) && existsSync(pkgPath)) {
         return { success: false, name, error: `插件 ${name} 已安装` };
       }
 
@@ -88,8 +90,6 @@ export class NpmDistributor {
         }
       );
 
-      const nodeDir = join(this.pluginsDir, 'node_modules', name);
-      const pkgPath = join(nodeDir, 'package.json');
       if (existsSync(pkgPath)) {
         const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'));
         mkdirSync(targetDir, { recursive: true });
@@ -119,7 +119,13 @@ export class NpmDistributor {
   async remove(name: string): Promise<boolean> {
     try {
       const nodeDir = join(this.pluginsDir, 'node_modules', name);
+      const pluginDir = join(this.pluginsDir, name.replace('/', '-'));
       if (!existsSync(nodeDir)) {
+        if (existsSync(pluginDir)) {
+          rmSync(pluginDir, { recursive: true, force: true });
+          logger.info(`已清理残留插件元数据: ${name}`);
+          return true;
+        }
         logger.warning(`插件未安装: ${name}`);
         return false;
       }
@@ -127,7 +133,6 @@ export class NpmDistributor {
         `npm uninstall ${name} --prefix "${this.pluginsDir}"`
       );
       // 清理残留目录
-      const pluginDir = join(this.pluginsDir, name.replace('/', '-'));
       if (existsSync(pluginDir)) {
         try {
           rmSync(pluginDir, { recursive: true, force: true });
@@ -228,9 +233,26 @@ export class NpmDistributor {
             packageName.replace('/', '-'),
             '.plugin-install.json'
           );
-          const installMeta = existsSync(installPath)
-            ? JSON.parse(readFileSync(installPath, 'utf-8'))
-            : { installedAt: 0 };
+          let installedAt = 0;
+          try {
+            if (existsSync(installPath)) {
+              const parsed: unknown = JSON.parse(
+                readFileSync(installPath, 'utf-8')
+              );
+              const rawInstalledAt =
+                parsed && typeof parsed === 'object'
+                  ? (parsed as { installedAt?: unknown }).installedAt
+                  : undefined;
+              if (
+                typeof rawInstalledAt === 'number' &&
+                Number.isFinite(rawInstalledAt)
+              ) {
+                installedAt = rawInstalledAt;
+              }
+            }
+          } catch {
+            installedAt = 0;
+          }
 
           info.push({
             name: packageName,
@@ -238,7 +260,7 @@ export class NpmDistributor {
             capability: pkg['Liri']?.capability || 'tool',
             description: pkg.description,
             source: 'npm',
-            installedAt: installMeta.installedAt || 0,
+            installedAt,
           });
         } catch (err) {
           /* skip invalid */

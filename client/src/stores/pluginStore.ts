@@ -97,6 +97,8 @@ function pluginPathMatchesName(
 
 let searchMarketRequestSeq = 0;
 let detailRequestSeq = 0;
+let installedRequestSeq = 0;
+let pendingRequestSeq = 0;
 let capabilityOpSeq = 0;
 const capabilityOpTokens = new Map<string, number>();
 let configOpSeq = 0;
@@ -157,11 +159,14 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   },
 
   loadInstalled: async () => {
+    const requestId = ++installedRequestSeq;
     set({ error: null });
     try {
       const plugins = await pluginMarketplaceService.getInstalledPlugins();
+      if (requestId !== installedRequestSeq) return;
       set({ installedPlugins: plugins });
     } catch (err) {
+      if (requestId !== installedRequestSeq) return;
       handleClientError(err, {
         module: "stores:plugins",
         action: "loadInstalled",
@@ -171,11 +176,14 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   },
 
   loadPending: async () => {
+    const requestId = ++pendingRequestSeq;
     set({ error: null });
     try {
       const pending = await pluginMarketplaceService.getPendingPlugins();
+      if (requestId !== pendingRequestSeq) return;
       set({ pendingPlugins: pending });
     } catch (err) {
+      if (requestId !== pendingRequestSeq) return;
       handleClientError(err, {
         module: "stores:plugins",
         action: "loadPending",

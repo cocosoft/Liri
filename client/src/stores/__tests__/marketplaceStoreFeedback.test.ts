@@ -241,6 +241,58 @@ describe("插件市场 store 失败反馈", () => {
     );
   });
 
+  it("已安装/挂起列表并发加载乱序时保留最新响应", async () => {
+    let resolveInstalled1!: (value: unknown) => void;
+    let resolveInstalled2!: (value: unknown) => void;
+    pluginServiceMock.getInstalledPlugins
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveInstalled1 = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveInstalled2 = resolve;
+          }),
+      );
+    const installed1 = usePluginStore.getState().loadInstalled();
+    const installed2 = usePluginStore.getState().loadInstalled();
+    resolveInstalled2([{ id: "new-plugin", name: "New" }]);
+    await installed2;
+    resolveInstalled1([{ id: "old-plugin", name: "Old" }]);
+    await installed1;
+    expect(usePluginStore.getState().installedPlugins.map((p) => p.id)).toEqual(
+      ["new-plugin"],
+    );
+
+    let resolvePending1!: (value: unknown) => void;
+    let resolvePending2!: (value: unknown) => void;
+    pluginServiceMock.getPendingPlugins
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolvePending1 = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolvePending2 = resolve;
+          }),
+      );
+    const pending1 = usePluginStore.getState().loadPending();
+    const pending2 = usePluginStore.getState().loadPending();
+    resolvePending2([{ pluginId: "new-pending", pluginName: "New" }]);
+    await pending2;
+    resolvePending1([{ pluginId: "old-pending", pluginName: "Old" }]);
+    await pending1;
+    expect(
+      usePluginStore.getState().pendingPlugins.map((p) => p.pluginId),
+    ).toEqual(["new-pending"]);
+  });
+
   it("能力/配置读写并发时旧读取不覆盖新保存", async () => {
     usePluginStore.setState({
       capabilityStates: {},
@@ -273,16 +325,16 @@ describe("插件市场 store 失败反馈", () => {
         }),
     );
     const capLoad = usePluginStore.getState().loadCapabilities("race-p");
-    const capSave = usePluginStore.getState().saveCapabilities("race-p", [
-      "tools",
-    ]);
+    const capSave = usePluginStore
+      .getState()
+      .saveCapabilities("race-p", ["tools"]);
     resolveCapSave(capState(["tools"]));
     await capSave;
     resolveCapLoad(capState([]));
     await capLoad;
-    expect(usePluginStore.getState().capabilityStates["race-p"]?.granted).toEqual(
-      ["tools"],
-    );
+    expect(
+      usePluginStore.getState().capabilityStates["race-p"]?.granted,
+    ).toEqual(["tools"]);
     expect(usePluginStore.getState().capabilityLoadingId).toBeNull();
 
     const configView = (a: number) => ({
@@ -305,9 +357,7 @@ describe("插件市场 store 失败反馈", () => {
         }),
     );
     const cfgLoad = usePluginStore.getState().loadConfig("race-p");
-    const cfgSave = usePluginStore
-      .getState()
-      .saveConfig("race-p", { a: 2 });
+    const cfgSave = usePluginStore.getState().saveConfig("race-p", { a: 2 });
     resolveCfgSave(configView(2));
     await cfgSave;
     resolveCfgLoad(configView(1));

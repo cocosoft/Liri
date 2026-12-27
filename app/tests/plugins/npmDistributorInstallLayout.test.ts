@@ -121,6 +121,67 @@ describe('NpmDistributor 安装目录与 scoped 包（#304）', () => {
     );
   });
 
+  test('只有残留元数据无包时 install 重新安装，remove 清理残留元数据', async () => {
+    const root = makeRoot();
+    const metaDir = join(root, 'demo-plugin');
+    mkdirSync(metaDir, { recursive: true });
+    writeFileSync(
+      join(metaDir, '.plugin-install.json'),
+      JSON.stringify({ name: 'demo-plugin', version: '0.9.0', installedAt: 1 }),
+      'utf-8'
+    );
+    const commands: string[] = [];
+    const execImpl: ExecImpl = async (command) => {
+      commands.push(command);
+      if (command.startsWith('npm install')) {
+        writePkg(root, 'demo-plugin', '2.0.0');
+      }
+      return { stdout: '', stderr: '' };
+    };
+    const distributor = new NpmDistributor(
+      root,
+      'https://registry.example.test/',
+      execImpl
+    );
+
+    const installed = await distributor.install('demo-plugin');
+    expect(installed.success).toBe(true);
+    expect(installed.version).toBe('2.0.0');
+    expect(commands.some((c) => c.startsWith('npm install'))).toBe(true);
+
+    rmSync(join(root, 'node_modules', 'demo-plugin'), {
+      recursive: true,
+      force: true,
+    });
+    expect(await distributor.remove('demo-plugin')).toBe(true);
+    expect(existsSync(join(root, 'demo-plugin'))).toBe(false);
+  });
+
+  test('安装元数据损坏不影响有效包出现在 listInstalled', async () => {
+    const root = makeRoot();
+    writePkg(root, 'demo-plugin', '1.0.0');
+    const metaDir = join(root, 'demo-plugin');
+    mkdirSync(metaDir, { recursive: true });
+    writeFileSync(
+      join(metaDir, '.plugin-install.json'),
+      '{broken-json',
+      'utf-8'
+    );
+    const distributor = new NpmDistributor(
+      root,
+      'https://registry.example.test/',
+      noopExec
+    );
+    const listed = await distributor.listInstalled();
+    expect(listed.find((p) => p.name === 'demo-plugin')).toEqual(
+      expect.objectContaining({
+        name: 'demo-plugin',
+        version: '1.0.0',
+        installedAt: 0,
+      })
+    );
+  });
+
   test('remove 清理元数据目录后可重新安装同插件', async () => {
     const root = makeRoot();
     writePkg(root, 'demo-plugin', '1.0.0');

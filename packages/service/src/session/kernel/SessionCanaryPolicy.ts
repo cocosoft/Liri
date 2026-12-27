@@ -489,7 +489,10 @@ export class SessionCanaryPolicyStore {
   }
 
   async save(policy: SessionCanaryPolicy): Promise<SessionCanaryPolicy> {
-    return withPolicyWriteLock(this.filePath, () => this.saveUnlocked(policy));
+    const normalized = normalizeSessionCanaryPolicy(policy);
+    return withPolicyWriteLock(this.filePath, () =>
+      this.saveUnlocked(normalized)
+    );
   }
 
   /** 添加回退会话（所有模式下都优先回旧事实源；同时摘除已切换标记） */

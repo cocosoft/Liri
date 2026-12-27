@@ -156,3 +156,11 @@ export function isMediaOnlyFile(filePath: string): boolean {
   const ext = extname(filePath).toLowerCase();
   return MEDIA_ONLY_EXTENSIONS.has(ext);
 }
+
+/**
+ * raw 目录中的伴侣文件（元数据 / 抽取定位缓存）：
+ * 不是源文件，不参与编译、配额统计与 raw 列表展示。
+ */
+export function isRawCompanionFile(fileName: string): boolean {
+  return fileName.endsWith('.meta.json') || fileName.endsWith('.locators.json');
+}

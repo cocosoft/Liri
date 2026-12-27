@@ -2,7 +2,7 @@
 
 - Issue: [#934](https://github.com/cocosoft/Liri/issues/934) `[bug] 批量导入模型未校验/去重 modelIds 与 providerId：空串脏记录、重复计数失真`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/modelMutationValidation.ts`
   - `app/src/ai/api/ModelAPI.ts`
@@ -68,6 +68,10 @@
 - 不改 UI 批量导入交互。
 - 不改其它模型接口。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #934）
+- `modelMutationValidation.ts` 新增 `BulkImportModelsPayload` / `validateBulkImportModelsPayload`：顶层对象、modelIds 非空数组且逐项非空字符串、trim 去重保序、providerId 可选非空字符串（trim 保存）。
+- `ModelAPI.handleBulkImportModels`：解析 body 后立即校验，失败 400 且早于 ModelRegistry import/initialize/getPricing/upsert；使用校验后的唯一 modelIds 与 providerId 循环导入计数。
+- 新增 `bulkImportValidation.test.ts` 覆盖非法/合法/去重/接线；既有 `modelBulkImportPricing` #300 契约保持通过。
+- 验证：模型管理定向回归 **26 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/infrastructure/http/webSocketUpgradeAuth.test.ts`、`tests/mcp`、`tests/memory`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

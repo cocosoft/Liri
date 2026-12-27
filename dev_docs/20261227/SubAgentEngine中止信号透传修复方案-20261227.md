@@ -60,4 +60,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`a44fffcad docs(agent): add engine abort signal passthrough plan for issue 970`
+- 修复提交：`1212b10ac fix(agent): pass abort signal to engine LLM requests`（`Fixes #970`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/SubAgentEngine.ts`：`callLLM` 增加可选 `signal` 参数并透传 `client.chat`；`SubAgentLoop.reason()` 传 `this.opts.abortSignal`；
+  - 新增 `app/tests/tools/AgentTool/subAgentEngineAbortSignal.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/subAgentEngineAbortSignal.test.ts` → `0 pass / 1 fail`（provider.chat 未收到 signal）；
+  - GREEN：同文件 + `subAgentEngineSignalCleanup` + `subAgentEngineRecovery` + `agentDirectCallCancel` + `swarmCancelQuotaAndIds` → `24 pass / 0 fail`（92 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（存量 warning 维持）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

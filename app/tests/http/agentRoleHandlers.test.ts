@@ -41,6 +41,10 @@ const coreApiStub = {
   getToolsPort: async () => ({
     refreshAvailableSubagentTypeNames: async () => {},
   }),
+  getAiOpsPort: async () => ({
+    listActiveModels: async () => [],
+    deriveModelTypeOf: async () => 'chat',
+  }),
 };
 
 const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue(
@@ -244,6 +248,26 @@ describe('Agent Role handlers（issue #137）', () => {
     const deleted = await deleteRole('代码 审查');
     expect(deleted.status).toBe(200);
     expect((await getRole('代码 审查')).status).toBe(404);
+  });
+
+  test('既有模型不可用时，仅修改其他字段不因未变更 model 被拒（issue #715）', async () => {
+    const architect = await activeStore.getByAgentId('architect');
+    await activeStore.update(architect!.id!, { model: 'old-model' });
+
+    const renamed = await updateRole('architect', {
+      name: '新架构师',
+      model: 'old-model',
+    });
+    expect(renamed.status).toBe(200);
+    const loaded = await getRole('architect');
+    expect(loaded.body.name).toBe('新架构师');
+    expect(loaded.body.model).toBe('old-model');
+
+    const rejected = await updateRole('architect', {
+      name: '再改',
+      model: 'another-unavailable',
+    });
+    expect(rejected.status).toBe(400);
   });
 
   test('坏 expertise 行不会让 listAll 抛错', async () => {

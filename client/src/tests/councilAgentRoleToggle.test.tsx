@@ -100,4 +100,26 @@ describe("CouncilAgentRolesPage 启禁用切换（issue #568）", () => {
     expect(await screen.findByText("toggle failed")).toBeTruthy();
     expect(screen.getByRole("button", { name: "启用" })).toBeTruthy();
   });
+
+  it("编辑已绑定不可用模型时保持显示并标注不可用（issue #715）", async () => {
+    h.get.mockImplementation((url: string) => {
+      if (url === "/v1/agent-roles") {
+        return Promise.resolve([{ ...disabledRole, model: "old-model" }]);
+      }
+      if (url === "/v1/agents/usage") return Promise.resolve({ entries: [] });
+      return Promise.resolve({});
+    });
+    h.list.mockResolvedValue([]);
+    render(
+      <MemoryRouter>
+        <CouncilAgentRolesPage />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("架构师");
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+    const select = screen.getByRole("combobox") as HTMLSelectElement;
+    expect(select.value).toBe("old-model");
+    expect(screen.getByText("old-model（不可用）")).toBeTruthy();
+  });
 });

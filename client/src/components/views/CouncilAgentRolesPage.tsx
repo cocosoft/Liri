@@ -778,6 +778,14 @@ function CouncilAgentRolesPage() {
                     }`}
                   >
                     <option value="">{t("council.modelInherit")}</option>
+                    {form.model &&
+                      !models.some((m) => m.modelId === form.model) && (
+                        <option value={form.model}>
+                          {t("council.modelUnavailable", {
+                            model: form.model,
+                          })}
+                        </option>
+                      )}
                     {models.map((m) => (
                       // ⚠ 值必须是**模型名**（`modelId`）：下游 `providerRegistry.getByModel()`
                       // 按模型名解析，传 UUID（`id`）会解析不到、并把 UUID 当模型名发给上游

@@ -367,6 +367,8 @@ export default function NotesPage() {
         const summary = detailToSummary(detail);
         listRequestSeq.current += 1;
         setLoading(false);
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
         setNotes((prev) => [
           summary,
           ...prev.filter((n) => n.id !== detail.id),

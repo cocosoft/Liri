@@ -11,7 +11,7 @@ const MAX_INGEST_FILE_SIZE = 50 * 1024 * 1024;
 import { readFile, mkdir, copyFile, stat, readdir } from 'fs/promises';
 import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { join, extname, basename, resolve } from 'path';
-import { existsSync } from 'fs';
+import { existsSync, createReadStream } from 'fs';
 import { createHash } from 'crypto';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -157,6 +157,7 @@ export class FileIngestionService {
       }
 
       const rawTargetPath = join(this.rawDir, fileName);
+      const overwriting = options.force === true && existsSync(rawTargetPath);
 
       if (!options.force && existsSync(rawTargetPath)) {
         return {
@@ -196,6 +197,7 @@ export class FileIngestionService {
         const entries = await readdir(this.rawDir, { withFileTypes: true });
         for (const entry of entries) {
           if (!entry.isFile() || isRawCompanionFile(entry.name)) continue;
+          if (overwriting && entry.name === fileName) continue;
           rawFiles += 1;
           const st = await stat(join(this.rawDir, entry.name)).catch(
             () => null
@@ -471,24 +473,43 @@ export class FileIngestionService {
   private async findDuplicateByContent(
     sourcePath: string
   ): Promise<string | null> {
-    const sourceBuf = await readFile(sourcePath).catch(() => null);
-    if (!sourceBuf) return null;
-    const sourceHash = createHash('sha256').update(sourceBuf).digest('hex');
-    const sourceSize = sourceBuf.length;
+    const sourceInfo = await this.hashFile(sourcePath);
+    if (!sourceInfo) return null;
 
-    const entries = await readdir(this.rawDir).catch(() => [] as string[]);
-    for (const name of entries) {
-      if (!name.endsWith('.md') && !name.endsWith('.txt')) continue;
-      const full = join(this.rawDir, name);
+    const entries = await readdir(this.rawDir, { withFileTypes: true }).catch(
+      () => []
+    );
+    for (const entry of entries) {
+      if (!entry.isFile() || isRawCompanionFile(entry.name)) continue;
+      const full = join(this.rawDir, entry.name);
+      if (resolve(full) === resolve(sourcePath)) continue;
       const st = await stat(full).catch(() => null);
-      if (!st || !st.isFile() || st.size !== sourceSize) continue;
-      const content = await readFile(full).catch(() => null);
-      if (!content || content.length !== sourceSize) continue;
-      if (createHash('sha256').update(content).digest('hex') === sourceHash) {
+      if (!st || st.size !== sourceInfo.size) continue;
+      const info = await this.hashFile(full);
+      if (info && info.hash === sourceInfo.hash) {
         return full;
       }
     }
     return null;
+  }
+
+  private async hashFile(
+    filePath: string
+  ): Promise<{ hash: string; size: number } | null> {
+    try {
+      const hash = createHash('sha256');
+      let size = 0;
+      for await (const chunk of createReadStream(filePath)) {
+        const buf = Buffer.isBuffer(chunk)
+          ? chunk
+          : Buffer.from(chunk as string);
+        size += buf.length;
+        hash.update(buf);
+      }
+      return { hash: hash.digest('hex'), size };
+    } catch {
+      return null;
+    }
   }
 
   /**

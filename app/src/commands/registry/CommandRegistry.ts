@@ -300,16 +300,13 @@ export class CommandRegistry {
         }
       }
 
-      // 别名匹配
+      // 别名匹配（精确优先：不得被靠前的部分匹配别名短路）
       if (searchFields.includes('aliases') && command.aliases) {
-        for (const alias of command.aliases) {
-          if (alias.toLowerCase() === queryLower) {
-            relevance += 15; // 别名精确匹配
-            break;
-          } else if (alias.toLowerCase().includes(queryLower)) {
-            relevance += 8; // 别名部分匹配
-            break;
-          }
+        const aliases = command.aliases.map((alias) => alias.toLowerCase());
+        if (aliases.some((alias) => alias === queryLower)) {
+          relevance += 15; // 别名精确匹配
+        } else if (aliases.some((alias) => alias.includes(queryLower))) {
+          relevance += 8; // 别名部分匹配
         }
       }
 
@@ -335,9 +332,13 @@ export class CommandRegistry {
     // 按相关性排序
     results.sort((a, b) => b.relevance - a.relevance);
 
-    // 限制结果数量
-    if (limit && limit > 0) {
-      return results.slice(0, limit);
+    // 限制结果数量（仅省略 limit 时不限制；显式 0/负数/NaN ⇒ 空结果）
+    if (limit !== undefined) {
+      const normalizedLimit = Number.isFinite(limit)
+        ? Math.max(0, Math.floor(limit))
+        : 0;
+      if (normalizedLimit === 0) return [];
+      return results.slice(0, normalizedLimit);
     }
 
     return results;

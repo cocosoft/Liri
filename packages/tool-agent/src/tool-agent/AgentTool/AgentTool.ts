@@ -2175,12 +2175,24 @@ export class AgentTool implements Tool {
 
   /** 向活跃子代理信箱投递追加消息（followup_task 直连；run 结束如实失败） */
   deliverMessage(agentId: string, content: string): MailboxDelivery {
-    return deliverToMailbox(
-      this.activeMailboxes,
-      this._ledger.listActive(),
-      agentId,
-      content
-    );
+    // issue #1184：与 getActiveAgents 同源 principal 作用域；目标必须属于当前租户
+    // 且仍在活跃表，才允许投递（避免跨租户/已结算竞态误投）。
+    const activeRuns = this._ledger.listActive(getRequestPrincipalKey());
+    // 目标可为 batch 行自身/按名称寻址，或 batch 名下活跃 worker（`<batchId>::<taskKey>`，
+    // worker 行的台账登记可能由真实引擎完成；测试假引擎仅登记 batch 行，但信箱已登记）
+    const owned =
+      activeRuns.some(
+        (item) => item.id === agentId || item.name === agentId
+      ) ||
+      activeRuns.some((item) => agentId.startsWith(`${item.id}::`));
+    if (!owned) {
+      return {
+        delivered: false,
+        queued: false,
+        reason: `未找到活跃子代理信箱: ${agentId}`,
+      };
+    }
+    return deliverToMailbox(this.activeMailboxes, activeRuns, agentId, content);
   }
 
   /**

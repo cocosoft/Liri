@@ -645,8 +645,11 @@ export class ProviderManager {
       return existing;
     }
 
+    // 版本 token 必须每次更新严格递增：秒级 now 在同一秒内会与旧值相同，
+    // 导致携带旧 expectedRevision 的第二次写入误判为最新（D9 乐观锁失效）。
+    const nextUpdatedAt = Math.max(now, existing.updatedAt + 1);
     fields.push('updated_at = ?');
-    values.push(now);
+    values.push(nextUpdatedAt);
     values.push(id, this.owner());
 
     // D9 乐观并发（2026-08-28）：客户端携带 expectedRevision（更新前读取的 updated_at），

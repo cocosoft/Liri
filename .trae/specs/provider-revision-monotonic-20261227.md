@@ -2,7 +2,7 @@
 
 - Issue: [#421](https://github.com/cocosoft/Liri/issues/421) `[bug] 同一秒内供应商乐观锁失效：updated_at 秒级不递增导致 stale 写入成功`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/providers/ProviderManager.ts`
   - `app/tests/ai/providerMutationAtomicity.test.ts`（追加用例）
@@ -66,6 +66,9 @@
 - 不改 `createProvider` 初始 `updated_at`。
 - 不改 D9 API 错误码/响应。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #421）
+- `ProviderManager.updateProvider`：`updated_at` 改为 `Math.max(now, existing.updatedAt + 1)`，每次成功更新版本严格递增，同秒旧 expectedRevision 写入被 WHERE 校验拒绝（409）。
+- `providerMutationAtomicity.test.ts` 追加用例（spy `Date.now` 冻结同一秒）：首更新版本递增、携带 rev0 第二次更新抛 `PROVIDER_STALE_WRITE` 且名称保持第一次结果。
+- 验证：定向回归 **21 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`src/entrypoints/mcp-memory.ts` 既有类型错误）阻断，本次改动文件无类型报错。

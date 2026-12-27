@@ -6,7 +6,7 @@
  * - updateProvider stale write（409）不得提前写入/清除 CredentialStore；
  * - handleDeleteProvider 不得在 DB 删除成功前注销运行时 Provider。
  */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -179,6 +179,46 @@ describe('供应商写操作事务顺序（Issue #192）', () => {
 
     const again = await as(() => manager.deleteProvider(rec.id));
     expect(again).toBe(false);
+  });
+
+  it('同一秒内 stale expectedRevision 仍必须 409（版本单调递增）', async () => {
+    const dateSpy = spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+    try {
+      const rec = await as(() =>
+        manager.createProvider({
+          name: 'Rapid Stale',
+          providerType: 'openai',
+          baseUrl: 'https://example.invalid/v1',
+        })
+      );
+      const rev0 = rec.updatedAt;
+
+      const first = await as(() =>
+        manager.updateProvider(rec.id, {
+          name: 'Rapid 1',
+          expectedRevision: rev0,
+        })
+      );
+      expect(first).toBeDefined();
+      expect(first!.updatedAt).toBeGreaterThan(rev0);
+
+      let err: unknown;
+      try {
+        await as(() =>
+          manager.updateProvider(rec.id, {
+            name: 'Rapid 2',
+            expectedRevision: rev0,
+          })
+        );
+      } catch (e) {
+        err = e;
+      }
+      expectStaleRejected(err);
+      const current = await as(() => manager.getProvider(rec.id));
+      expect(current?.name).toBe('Rapid 1');
+    } finally {
+      dateSpy.mockRestore();
+    }
   });
 
   it('ProviderAPI.deleteProvider 必须在 DB 删除成功后才注销运行时', () => {

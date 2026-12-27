@@ -651,6 +651,9 @@ export class DomainSnapshotOps {
           await import('@openliri/knowledge/KnowledgeCompiler');
         const { KnowledgeCompileScheduler } =
           await import('@openliri/knowledge/KnowledgeCompileScheduler');
+        const { KnowledgeConfig } =
+          await import('@openliri/knowledge/KnowledgeConfig');
+        const knowledgeConfig = await KnowledgeConfig.load();
         const scheduler = new KnowledgeCompileScheduler(
           // aiService 为 service 层持有对象（原 handler 亦直接透传）⇒ 边界收窄
           (force?: boolean) =>
@@ -658,7 +661,10 @@ export class DomainSnapshotOps {
               force,
               model: opts.model,
             }),
-          { runOnStart: opts.runOnStart }
+          {
+            runOnStart: opts.runOnStart && knowledgeConfig.scheduler.runOnStart,
+            intervalMs: knowledgeConfig.scheduler.intervalMs,
+          }
         );
         scheduler.start();
         registerNotifyFileChanged(scheduler.notifyFileChanged.bind(scheduler));
@@ -870,7 +876,8 @@ export class DomainSnapshotOps {
       restoreKnowledgeSnapshot: async (title: string, snapshot: string) => {
         const { KnowledgeBaseWriter } =
           await import('@openliri/knowledge/KnowledgeBaseWriter.js');
-        const writer = new KnowledgeBaseWriter();
+        const { globalEventBus } = await import('@openliri/kernel');
+        const writer = new KnowledgeBaseWriter(undefined, globalEventBus);
         return writer.restoreSnapshot(title, snapshot);
       },
       getKnowledgeConfig: async () => {

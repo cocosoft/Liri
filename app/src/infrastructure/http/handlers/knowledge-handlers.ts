@@ -1849,8 +1849,7 @@ export async function handleBatchDeleteKnowledge(
       return;
     }
 
-    const { unlink } = await import('fs/promises');
-    const { existsSync } = await import('fs');
+    const { unlink, stat } = await import('fs/promises');
 
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const knowledgeRoot = await kops.getDefaultKnowledgeRoot();
@@ -1860,12 +1859,12 @@ export async function handleBatchDeleteKnowledge(
     for (const id of ids) {
       // KB-DOC（2026-08-27）：ids 来自请求体，防 ../ 逃逸根目录批量删除
       const filePath = await assertDocPathWithin(knowledgeRoot, id);
-      if (existsSync(filePath)) {
-        await unlink(filePath);
-        deleted++;
-        deletedPaths.push(filePath);
-        broadcastEvent('knowledge:deleted', { id });
-      }
+      const fileStat = await stat(filePath).catch(() => null);
+      if (!fileStat?.isFile()) continue;
+      await unlink(filePath);
+      deleted++;
+      deletedPaths.push(filePath);
+      broadcastEvent('knowledge:deleted', { id });
     }
 
     await getCoreAPI().clearKnowledgeDocsCache();

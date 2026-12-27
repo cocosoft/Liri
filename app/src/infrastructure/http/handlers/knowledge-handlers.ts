@@ -14,6 +14,7 @@ import { searchNotesBucketSafe } from './notebook-knowledge-bridge';
 // 2026-10-01 D-186（子批 C）：`SandboxPermission` 是 core 叶子 ⇒ 相对直连，消除 `infrastructure -> app`。
 import { SandboxPermission } from '@openliri/kernel/sandboxPermission.js';
 import { sanitizeFileName } from '@openliri/service/services/file/fileNaming';
+import { randomIdSuffix } from '@openliri/infra/utils/common';
 import {
   yamlQuote,
   updateKnowledgeFrontmatter,
@@ -959,8 +960,13 @@ export async function handleSaveFromChat(
     const baseName = sanitizeBaseName(base);
     const baseDir = join(await kops.getDefaultKnowledgeRoot(), baseName);
     await mkdir(baseDir, { recursive: true });
-    const fileName = `${sanitizeFileName(title) || '未命名文档'}.md`;
-    const filePath = join(baseDir, fileName);
+    const baseFileName = sanitizeFileName(title) || '未命名文档';
+    let fileName = `${baseFileName}.md`;
+    let filePath = join(baseDir, fileName);
+    if (sourceValue === 'quick-note' && existsSync(filePath)) {
+      fileName = `${baseFileName}-${Date.now()}-${randomIdSuffix(4)}.md`;
+      filePath = join(baseDir, fileName);
+    }
     const action = existsSync(filePath) ? 'updated' : 'created';
     const now = new Date().toISOString();
     const frontmatter = [

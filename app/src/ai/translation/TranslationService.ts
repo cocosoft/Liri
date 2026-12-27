@@ -348,29 +348,34 @@ export class TranslationService {
         maxTokens: Math.max(request.text.length * 2, 256),
       });
 
+      // `chatStream` 的终态 ChatResponse（含 usage）通过生成器 return 返回，
+      // `for await` 会丢弃返回值；必须手动迭代取回（同 Chat.ts 的 T14 修复）。
+      const iterator = stream[Symbol.asyncIterator]();
       let chatResponse: ChatResponse | undefined;
-      for await (const chunk of stream) {
+      for (;;) {
+        const step = await iterator.next();
+        if (step.done) {
+          chatResponse = step.value;
+          break;
+        }
+        const chunk = step.value;
         if (typeof chunk === 'string') {
           rawOutput += chunk;
           yield { type: 'token', token: chunk };
-        } else {
-          // 非字符串 chunk（如思考过程），翻译场景忽略
-          chatResponse = chunk as unknown as ChatResponse;
         }
+        // 非字符串 chunk（如思考过程），翻译场景忽略
       }
 
-      // 从 stream 返回值获取 usage
-      if (chatResponse) {
-        if (chatResponse.usage) {
-          usage = {
-            promptTokens: chatResponse.usage.prompt_tokens,
-            completionTokens: chatResponse.usage.completion_tokens,
-            totalTokens: chatResponse.usage.total_tokens,
-          };
-          // G-2/K：流式翻译同样计入每日预算（usage 取自流终态回显）
-          // 债四「换算接线」（2026-10-13）：带上本轮模型 ⇒ 金额台账可取价换算
-          recordDailyBudgetFromUsage(chatResponse.usage, undefined, modelName);
-        }
+      // 从生成器终态返回值获取 usage
+      if (chatResponse?.usage) {
+        usage = {
+          promptTokens: chatResponse.usage.prompt_tokens,
+          completionTokens: chatResponse.usage.completion_tokens,
+          totalTokens: chatResponse.usage.total_tokens,
+        };
+        // G-2/K：流式翻译同样计入每日预算（usage 取自流终态回显）
+        // 债四「换算接线」（2026-10-13）：带上本轮模型 ⇒ 金额台账可取价换算
+        recordDailyBudgetFromUsage(chatResponse.usage, undefined, modelName);
       }
     } catch (err) {
       await handleError(err, {

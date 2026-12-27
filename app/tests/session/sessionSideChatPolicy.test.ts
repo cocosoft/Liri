@@ -111,6 +111,7 @@ describe('sidechat HTTP handler（Issue #56）', () => {
     let payload = '';
     const ctx = {
       readRequestBody: async () => JSON.stringify(body),
+      broadcastEvent: () => {},
       sendError: () => {
         status = 500;
       },

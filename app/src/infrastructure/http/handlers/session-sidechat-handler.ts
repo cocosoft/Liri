@@ -91,6 +91,8 @@ export async function handleCreateSideChat(
       });
       return;
     }
+    // 2026-12-27 Issue #971：创建侧会话后广播，其他标签页/窗口会话列表同步
+    ctx.broadcastEvent('session:created', { id: result.session.id });
     sendJsonPayload(
       req,
       res,

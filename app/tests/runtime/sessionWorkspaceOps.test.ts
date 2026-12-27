@@ -132,6 +132,31 @@ describe('updateSessionWorkspace', () => {
     expect(metadata?.workspacePath).toBe(next);
   });
 
+  it('suppressMetaBroadcast 时不广播；expectedMetadataRevision 透传校验', async () => {
+    const broadcasts: Array<[string, Record<string, unknown> | undefined]> = [];
+    setBroadcastHandler((event, data) => {
+      broadcasts.push([event, data]);
+    });
+    try {
+      const { api } = setup({ metadata: { workspacePath: live } });
+      const result = await api.updateSessionWorkspace('sess-1', next, {
+        suppressMetaBroadcast: true,
+        expectedMetadataRevision: 0,
+      });
+      expect(result.ok).toBe(true);
+      expect(broadcasts).toEqual([]);
+
+      const mismatched = setup({ metadata: { workspacePath: live } });
+      await expect(
+        mismatched.api.updateSessionWorkspace('sess-1', next, {
+          expectedMetadataRevision: 99,
+        })
+      ).rejects.toThrow();
+    } finally {
+      setBroadcastHandler(() => {});
+    }
+  });
+
   it('成功切换（含轮次内 allowDuringTurn）广播 session:meta_updated；失败不广播', async () => {
     const broadcasts: Array<[string, Record<string, unknown> | undefined]> = [];
     setBroadcastHandler((event, data) => {

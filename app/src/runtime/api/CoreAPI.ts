@@ -719,7 +719,11 @@ export interface CoreAPI {
   updateSessionWorkspace(
     sessionId: string,
     workspacePath: string | null,
-    options?: { allowDuringTurn?: boolean }
+    options?: {
+      allowDuringTurn?: boolean;
+      expectedMetadataRevision?: number;
+      suppressMetaBroadcast?: boolean;
+    }
   ): Promise<UpdateSessionWorkspaceResult>;
 
   /**

@@ -965,7 +965,11 @@ export class CoreAPIImpl implements CoreAPI {
   async updateSessionWorkspace(
     sessionId: string,
     workspacePath: string | null,
-    options?: { allowDuringTurn?: boolean }
+    options?: {
+      allowDuringTurn?: boolean;
+      expectedMetadataRevision?: number;
+      suppressMetaBroadcast?: boolean;
+    }
   ): Promise<UpdateSessionWorkspaceResult> {
     const chat = this.chatManager;
     const memory = chat.getSessions().find((s) => s.id === sessionId);
@@ -1044,10 +1048,18 @@ export class CoreAPIImpl implements CoreAPI {
       return { ok: false, reason: 'event_write_failed' };
     }
 
-    await this.sessionAgentOps.updateSessionMeta(sessionId, { workspacePath });
+    await this.sessionAgentOps.updateSessionMeta(sessionId, {
+      workspacePath,
+      ...(options?.expectedMetadataRevision !== undefined
+        ? { expectedMetadataRevision: options.expectedMetadataRevision }
+        : {}),
+    });
     // 2026-12-27 Issue #890：工具轮次内切换 cwd（allowDuringTurn）等所有调用方
     // 统一广播 metadata 变更，WorkspaceChip/会话列表经 SSE 同步。
-    broadcastEvent('session:meta_updated', { id: sessionId, workspacePath });
+    // Issue #1062：PATCH meta 合并写时由 handler 统一广播，suppressMetaBroadcast 跳过。
+    if (options?.suppressMetaBroadcast !== true) {
+      broadcastEvent('session:meta_updated', { id: sessionId, workspacePath });
+    }
     const workspace =
       (await this.getSessionWorkspaceInfo(sessionId)) ?? targetWorkspace;
     // 2026-12-26（DSH working-directory）：目录变更成功后追加 durable steering

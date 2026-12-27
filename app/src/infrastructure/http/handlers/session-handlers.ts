@@ -1551,11 +1551,34 @@ export async function handleUpdateSessionMeta(
 
     // 2026-12-05：目录变更走专用端口（流式中 / 严格边界会话 = 409；并落审计事件）。
     // 先处理它：被拒绝时直接返回，不再写其它字段。
+    const hasNonWorkspaceMeta =
+      data.model !== undefined ||
+      data.workspace_id !== undefined ||
+      data.provider_id !== undefined ||
+      data.tasks_override !== undefined ||
+      data.pinned !== undefined ||
+      data.work_mode !== undefined ||
+      data.autonomy !== undefined ||
+      data.tool_profile !== undefined ||
+      sectionValue !== undefined ||
+      autoResumeMode !== undefined ||
+      data.approval_mode !== undefined ||
+      rawPermissionMode !== undefined ||
+      data.security_tier !== undefined;
+
     let workspace: SessionWorkspaceInfo | undefined;
     if (workspaceChange) {
+      // 2026-12-27 Issue #1062：透传 optimistic revision 并暂抑制广播，
+      // 由本 handler 在所有字段写入完成后单点广播（避免 revision 双增/重复事件）。
       const result = await coreAPI.updateSessionWorkspace(
         sessionId,
-        workspaceChange.path
+        workspaceChange.path,
+        {
+          suppressMetaBroadcast: true,
+          ...(expectedMetadataRevision !== undefined
+            ? { expectedMetadataRevision }
+            : {}),
+        }
       );
       if (!result.ok) {
         if (result.reason === 'not_found') {
@@ -1603,33 +1626,54 @@ export async function handleUpdateSessionMeta(
       workspace = result.workspace;
     }
 
-    await coreAPI.updateSessionMeta(sessionId, {
-      model: data.model as string | undefined,
-      workspaceId: data.workspace_id as string | undefined,
-      providerId: data.provider_id as string | undefined,
-      tasksOverride: data.tasks_override as Record<string, string> | undefined,
-      pinned: data.pinned as boolean | undefined,
-      workMode: data.work_mode as 'plan' | 'do' | undefined,
-      autonomy: data.autonomy as 'interactive' | 'demand' | undefined,
-      toolProfile: data.tool_profile as string[] | undefined,
-      ...(sectionValue !== undefined ? { section: sectionValue } : {}),
-      ...(expectedMetadataRevision !== undefined
-        ? { expectedMetadataRevision }
-        : {}),
-      ...(autoResumeMode !== undefined ? { autoResumeMode } : {}),
-      approvalMode: tierPreset
-        ? tierPreset.approvalMode
-        : (data.approval_mode as 'ask' | 'auto-local' | undefined),
-      permissionMode: tierPreset
-        ? tierPreset.permissionMode
-        : rawPermissionMode === null
-          ? null
-          : (rawPermissionMode as PermissionMode | undefined),
-      // 2026-12-19（P0 默认安全）：会话级沙箱权限位随三档 preset 落库（缺省跟随全局配置）
-      ...(tierPreset
-        ? { sandboxPermissionLevel: tierPreset.permissionLevel }
-        : {}),
-    });
+    const nextExpectedRevision =
+      workspaceChange && expectedMetadataRevision !== undefined
+        ? expectedMetadataRevision + 1
+        : expectedMetadataRevision;
+    // 2026-12-27 Issue #1062：仅 workspace_path 时不再执行空 updateSessionMeta
+    //（此前会二次提升 revision、落盘并导致 expectedMetadataRevision 误冲突）。
+    if (!workspaceChange || hasNonWorkspaceMeta) {
+      try {
+        await coreAPI.updateSessionMeta(sessionId, {
+          model: data.model as string | undefined,
+          workspaceId: data.workspace_id as string | undefined,
+          providerId: data.provider_id as string | undefined,
+          tasksOverride: data.tasks_override as
+            | Record<string, string>
+            | undefined,
+          pinned: data.pinned as boolean | undefined,
+          workMode: data.work_mode as 'plan' | 'do' | undefined,
+          autonomy: data.autonomy as 'interactive' | 'demand' | undefined,
+          toolProfile: data.tool_profile as string[] | undefined,
+          ...(sectionValue !== undefined ? { section: sectionValue } : {}),
+          ...(nextExpectedRevision !== undefined
+            ? { expectedMetadataRevision: nextExpectedRevision }
+            : {}),
+          ...(autoResumeMode !== undefined ? { autoResumeMode } : {}),
+          approvalMode: tierPreset
+            ? tierPreset.approvalMode
+            : (data.approval_mode as 'ask' | 'auto-local' | undefined),
+          permissionMode: tierPreset
+            ? tierPreset.permissionMode
+            : rawPermissionMode === null
+              ? null
+              : (rawPermissionMode as PermissionMode | undefined),
+          // 2026-12-19（P0 默认安全）：会话级沙箱权限位随三档 preset 落库（缺省跟随全局配置）
+          ...(tierPreset
+            ? { sandboxPermissionLevel: tierPreset.permissionLevel }
+            : {}),
+        });
+      } catch (err) {
+        // workspace 变更已生效但后续字段写入失败（如冲突）⇒ 仍广播已生效的工作目录变更
+        if (workspaceChange) {
+          ctx.broadcastEvent('session:meta_updated', {
+            id: sessionId,
+            workspace_path: workspaceChange.path,
+          });
+        }
+        throw err;
+      }
+    }
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(

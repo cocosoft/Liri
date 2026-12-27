@@ -158,7 +158,7 @@ export class WikiRenderer {
           !Array.isArray(attrs) &&
           Object.keys(attrs).length > 0
         ) {
-          lines.push(`  - 属性: ${JSON.stringify(attrs)}`);
+          lines.push(`  - 属性: ${this.safeStringifyScalar(attrs)}`);
         }
       }
       lines.push('');

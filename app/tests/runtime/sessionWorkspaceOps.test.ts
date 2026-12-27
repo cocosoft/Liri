@@ -12,7 +12,19 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { randomUUID } from 'crypto';
 import type { ChatManager } from '@modules/chat';
-import { CoreAPIImpl } from '../../src/runtime/api/CoreAPIImpl.js';
+import {
+  CoreAPIImpl,
+  setCoreApiAppDeps,
+} from '../../src/runtime/api/CoreAPIImpl.js';
+import { createWorkspaceSessionInfoOpsFacade } from '../../src/entrypoints/coreApiAppDepsFacades';
+import { minimalCoreApiAppDeps } from '../helpers/coreApiAppDeps';
+
+// 2026-12-27（P1-2 切片 10）：工作目录解析经组合根门面 ⇒ 装配最小依赖
+setCoreApiAppDeps(
+  minimalCoreApiAppDeps({
+    workspaceSessionInfoOps: createWorkspaceSessionInfoOpsFacade(),
+  })
+);
 
 const base = join(tmpdir(), `session-workspace-ops-${randomUUID()}`);
 const live = join(base, 'live');

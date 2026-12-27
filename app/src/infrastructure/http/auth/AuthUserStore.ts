@@ -214,6 +214,7 @@ export class AuthUserStore {
   ): void {
     this.assertWritable();
     const salt = randomBytes(SCRYPT_SALT_BYTES).toString('hex');
+    const previous = this.users.get(username);
     this.users.set(username, {
       username,
       passwordHash: hashPasswordScrypt(password, salt),
@@ -223,7 +224,13 @@ export class AuthUserStore {
       createdAt: Date.now(),
       ...(tenantId ? { tenantId } : {}),
     });
-    this.save();
+    try {
+      this.save();
+    } catch (error) {
+      if (previous === undefined) this.users.delete(username);
+      else this.users.set(username, previous);
+      throw error;
+    }
   }
 
   /** 获取用户记录（不存在返回 undefined） */
@@ -240,12 +247,19 @@ export class AuthUserStore {
     this.assertWritable();
     const user = this.users.get(username);
     if (!user) return false;
+    const previousTenant = user.tenantId;
     if (tenantId) {
       user.tenantId = tenantId;
     } else {
       delete user.tenantId;
     }
-    this.save();
+    try {
+      this.save();
+    } catch (error) {
+      if (previousTenant === undefined) delete user.tenantId;
+      else user.tenantId = previousTenant;
+      throw error;
+    }
     return true;
   }
 
@@ -286,12 +300,26 @@ export class AuthUserStore {
    */
   unbindAllFromTenant(tenantId: string): string[] {
     const unbound: string[] = [];
+    const previousTenants = new Map<string, string | undefined>();
     for (const user of this.users.values()) {
       if (user.tenantId !== tenantId) continue;
+      previousTenants.set(user.username, user.tenantId);
       delete user.tenantId;
       unbound.push(user.username);
     }
-    if (unbound.length > 0) this.save();
+    if (unbound.length > 0) {
+      try {
+        this.save();
+      } catch (error) {
+        for (const [username, previousTenant] of previousTenants) {
+          const user = this.users.get(username);
+          if (!user) continue;
+          if (previousTenant === undefined) delete user.tenantId;
+          else user.tenantId = previousTenant;
+        }
+        throw error;
+      }
+    }
     return unbound;
   }
 

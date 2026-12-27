@@ -309,4 +309,36 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     expect(result).toBe(false);
     expect(elapsed).toBeGreaterThan(2);
   });
+
+  it('写盘失败时回滚内存用户/租户状态（issue #250）', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const store = new AuthUserStore(join(tmpDir, 'users.json'));
+    const originalSave = store.save.bind(store);
+    const failingSave = () => {
+      throw new Error('disk full');
+    };
+    const setSave = (save: () => void) => {
+      (store as unknown as { save: () => void }).save = save;
+    };
+
+    setSave(failingSave);
+    expect(() => store.addUser('ghost', 'pw')).toThrow();
+    expect(store.hasUser('ghost')).toBe(false);
+    expect(store.getUser('ghost')).toBeUndefined();
+
+    setSave(originalSave);
+    store.addUser('tenant-user', 'pw', 'user', 'tenant-a');
+
+    setSave(failingSave);
+    expect(() => store.setUserTenant('tenant-user', 'tenant-b')).toThrow();
+    expect(store.getUser('tenant-user')?.tenantId).toBe('tenant-a');
+    expect(() => store.unbindAllFromTenant('tenant-a')).toThrow();
+    expect(store.getUser('tenant-user')?.tenantId).toBe('tenant-a');
+    expect(store.listUsersByTenant('tenant-a')).toEqual(['tenant-user']);
+
+    setSave(originalSave);
+    expect(store.setUserTenant('tenant-user', 'tenant-b')).toBe(true);
+    expect(store.getUser('tenant-user')?.tenantId).toBe('tenant-b');
+  });
 });

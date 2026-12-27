@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useModelStore } from "../../stores/modelStore";
 import { useModelAdminStore } from "../../stores/modelAdminStore";
@@ -107,6 +107,7 @@ function ProviderPage() {
   const [fetchingProviderId, setFetchingProviderId] = useState<string | null>(
     null,
   );
+  const fetchModelsSeqRef = useRef(0);
   const [showAddModel, setShowAddModel] = useState(false);
   const [importing, setImporting] = useState(false);
   const [syncingPricing, setSyncingPricing] = useState(false);
@@ -313,15 +314,20 @@ function ProviderPage() {
 
   const handleFetchModels = useCallback(
     async (id: string, options?: { page?: number; search?: string }) => {
-      const currentProviderId = options?.search ? fetchingProviderId : id;
+      const seq = ++fetchModelsSeqRef.current;
+      const hasSearchOption = options !== undefined && "search" in options;
+      const currentProviderId = hasSearchOption
+        ? (fetchingProviderId ?? id)
+        : id;
       setFetchingModelsId(currentProviderId);
       setFetchedModels(null);
       try {
         const result = await store.fetchModels(id, {
-          page: options?.page || currentPage,
+          page: options?.page ?? currentPage,
           pageSize,
-          search: options?.search || modelSearchText,
+          search: options?.search ?? modelSearchText,
         });
+        if (seq !== fetchModelsSeqRef.current) return;
         if ("error" in result) {
           toastError(
             new Error(t("settings.modelFetchFailed", { error: result.error })),
@@ -335,6 +341,7 @@ function ProviderPage() {
           setFetchingProviderId(id);
         }
       } catch (e) {
+        if (seq !== fetchModelsSeqRef.current) return;
         toastError(
           new Error(
             t("settings.modelFetchFailed", {
@@ -343,7 +350,9 @@ function ProviderPage() {
           ),
         );
       } finally {
-        setFetchingModelsId(null);
+        if (seq === fetchModelsSeqRef.current) {
+          setFetchingModelsId(null);
+        }
       }
     },
     [store, currentPage, pageSize, modelSearchText, fetchingProviderId, t],

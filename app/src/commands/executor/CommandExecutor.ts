@@ -81,14 +81,7 @@ export class CommandExecutor {
     // 构建带选项的完整参数
     let fullArgs = args;
     if (options && this.enableOptions) {
-      const optionParts: string[] = [];
-      for (const [key, value] of Object.entries(options)) {
-        if (typeof value === 'string') {
-          optionParts.push(`--${key}`, value);
-        } else if (value === true) {
-          optionParts.push(`--${key}`);
-        }
-      }
+      const optionParts = this.buildOptionParts(options);
       if (optionParts.length > 0) {
         fullArgs = args
           ? `${args} ${optionParts.join(' ')}`
@@ -118,14 +111,7 @@ export class CommandExecutor {
     // 构建带选项的完整参数
     let fullArgs = args;
     if (options && Object.keys(options).length > 0 && this.enableOptions) {
-      const optionParts: string[] = [];
-      for (const [key, value] of Object.entries(options)) {
-        if (typeof value === 'string') {
-          optionParts.push(`--${key}`, value);
-        } else if (value === true) {
-          optionParts.push(`--${key}`);
-        }
-      }
+      const optionParts = this.buildOptionParts(options);
       if (optionParts.length > 0) {
         fullArgs = args.length > 0 ? [...args, ...optionParts] : optionParts;
       }
@@ -169,6 +155,21 @@ export class CommandExecutor {
     } finally {
       if (timer !== undefined) clearTimeout(timer);
     }
+  }
+
+  /**
+   * 序列化命令选项：string/number 带值，true 为开关，false/undefined 忽略
+   */
+  private buildOptionParts(options: Record<string, unknown>): string[] {
+    const optionParts: string[] = [];
+    for (const [key, value] of Object.entries(options)) {
+      if (typeof value === 'string' || typeof value === 'number') {
+        optionParts.push(`--${key}`, String(value));
+      } else if (value === true) {
+        optionParts.push(`--${key}`);
+      }
+    }
+    return optionParts;
   }
 
   /**

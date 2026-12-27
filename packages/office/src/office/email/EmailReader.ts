@@ -4,14 +4,11 @@
  * MAIL_IMAP flag 控制
  */
 
-import { Logger, LogLevel } from '@openliri/infra/monitoring';
+import { getLogger } from '@openliri/infra/monitoring';
 import { EmailConfigService } from './EmailConfigService';
 import { resolvePlainPassword } from './crypto';
 
-const logger = new Logger({
-  module: 'mail:email',
-  level: LogLevel.INFO,
-});
+const logger = getLogger('mail:email');
 
 /** 邮件摘要 */
 export interface EmailSummary {
@@ -419,3 +416,4 @@ export class EmailReader {
     };
   }
 }
+

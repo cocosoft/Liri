@@ -7,7 +7,7 @@
  */
 
 import { readFileSync } from 'fs';
-import { Logger, LogLevel } from '@openliri/infra/monitoring';
+import { getLogger } from '@openliri/infra/monitoring';
 import {
   SmtpClient,
   mimeTypeForExt,
@@ -20,10 +20,7 @@ import { EmailConfigService } from './EmailConfigService';
 import type { EmailAccount } from '../mail/types';
 import { resolvePlainPassword } from './crypto';
 
-const logger = new Logger({
-  module: 'mail:email',
-  level: LogLevel.INFO,
-});
+const logger = getLogger('mail:email');
 
 /** 频率限制：每分钟最多 10 封 */
 let sendCountThisMinute = 0;
@@ -228,3 +225,4 @@ export class EmailSender {
     sendCountThisMinute++;
   }
 }
+

@@ -45,8 +45,9 @@ export interface PackageGraphReport {
 
 /**
  * 按 TypeScript AST 提取 `packages/*` 之间的真实包级依赖（仅 `@openliri/<pkg>`）。
- * 注释与字符串中的提及不会计入；`import type` / `export type` / 纯 type 具名导入归为
- * type-only，其余（含动态 import/require）归为 runtime。
+ * 注释与字符串中的提及不会计入；带显式 `type` 语义的 `import type` / `export type` /
+ * 全 `type` 具名导入归为 type-only，其余（含动态 import/require；无类型信息的
+ * `import { SomeType }` 保守按 runtime 计）归为 runtime。
  */
 export function extractPackageImports(
   files: PackageImportFile[],

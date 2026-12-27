@@ -21,6 +21,7 @@ import { getAiModelCatalogPort } from '@openliri/infra/utils/aiContract/modelCat
 import fs from 'fs';
 import path from 'path';
 import {
+  isPathWithin,
   resolveOutputDir,
   resolveDownloadsDir,
 } from '@openliri/infra/environment';
@@ -349,20 +350,18 @@ export class ImageSvgTool extends BaseTool<ImageSvgInput, ImageSvgOutput> {
         // 1. 相对路径默认基于 output 目录解析
         // 2. 绝对路径必须在 output 或 downloads 目录下
         // 3. 对文件名部分调用 sanitizeFileName 清理非法字符（含全角符号）
-        const outputDir = resolveOutputDir();
-        const downloadsDir = resolveDownloadsDir();
+        const outputDir = path.resolve(resolveOutputDir());
+        const downloadsDir = path.resolve(resolveDownloadsDir());
 
         const resolvedPath = path.isAbsolute(input.savePath)
           ? path.resolve(input.savePath)
           : path.resolve(outputDir, input.savePath);
 
-        // 路径白名单检查：只允许保存到 output 或 downloads 目录
-        // 使用 path.sep 分隔符避免前缀误匹配（如 /a/output 误匹配 /a/output2）
+        // 路径白名单检查：只允许保存到 output 或 downloads 目录（isPathWithin 带路径边界
+        // 与 Windows 大小写归一化，避免前缀碰撞与同路径大小写差异误判）
         const isInsideAllowed =
-          resolvedPath === outputDir ||
-          resolvedPath === downloadsDir ||
-          resolvedPath.startsWith(outputDir + path.sep) ||
-          resolvedPath.startsWith(downloadsDir + path.sep);
+          isPathWithin(outputDir, resolvedPath) ||
+          isPathWithin(downloadsDir, resolvedPath);
 
         if (!isInsideAllowed) {
           logger.warn('ImageSvgTool · 拒绝非白名单路径', {

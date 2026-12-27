@@ -129,6 +129,18 @@ export function getAuthSession(
   return session;
 }
 
+/** 批量清理已过期会话（无 expiresAt 的测试/旧内存态保留），返回删除数 */
+export function pruneExpiredAuthTokens(now: number = Date.now()): number {
+  let removed = 0;
+  for (const [token, session] of [...authTokens]) {
+    if (session.expiresAt !== undefined && session.expiresAt <= now) {
+      authTokens.delete(token);
+      removed += 1;
+    }
+  }
+  return removed;
+}
+
 function extractBearerToken(req: http.IncomingMessage): string {
   const authHeader = req.headers['authorization'] || '';
   return authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
@@ -246,6 +258,7 @@ export async function handleAuthLogin(
       ? ['admin', 'read', 'write']
       : ['read', 'write'];
     const now = Date.now();
+    pruneExpiredAuthTokens(now);
     const expiresAt = now + AUTH_TOKEN_TTL_MS;
     const userId = `user_${now}`;
     const createdAt = storedUser.createdAt ?? now;
@@ -354,6 +367,7 @@ export async function handleAuthRegister(
 
     const now = Date.now();
     authUserStore.addUser(username, password, 'user', tenantId);
+    pruneExpiredAuthTokens(now);
     const expiresAt = now + AUTH_TOKEN_TTL_MS;
     const userId = `user_${now}`;
     const token = `token_${now}_${randomIdSuffix(32)}`;

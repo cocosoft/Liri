@@ -1478,7 +1478,9 @@ export class MemoryStoreImpl implements MemoryStore {
     //    让高价值（越常被召回/越被证据确认）条目优先进入注入窗口。
     const active = memories.filter(
       (m) =>
-        !m.metadata.expiresAt || new Date(m.metadata.expiresAt).getTime() > now,
+        !m.metadata.deprecatedBy &&
+        (!m.metadata.expiresAt ||
+          new Date(m.metadata.expiresAt).getTime() > now),
     );
     active.sort((a, b) => {
       const pinnedDiff =

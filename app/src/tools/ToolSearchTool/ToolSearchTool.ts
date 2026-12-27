@@ -137,18 +137,52 @@ export function stripNegatedSentences(text: string): string {
 const LEGACY_ALIAS_SET: ReadonlySet<string> = new Set(LEGACY_ALIAS_TOOL_NAMES);
 
 /**
- * 可参与关键词检索的工具别名（#774）：排除 legacy alias-only 旧名
- *（`read_vfs` 等仍走 `alias` 诊断，不得作为可用工具返回）。
+ * 计算关键词检索可用的**生效别名表**（#774 / #804），与 `ToolRegistry.registerTool()` 同口径：
+ * - 排除 legacy alias-only 旧名（`read_vfs` 等仍走 `alias` 诊断）；
+ * - 真实名 / wire 名优先：别名撞任意候选工具的真名或 wire 名 ⇒ 跳过；
+ * - 别名互撞：先到先得（调用方候选顺序 = 注册表插入顺序）。
  */
-function searchableToolAliases(tool: Tool): string[] {
-  return (tool.aliases ?? []).filter(
-    (alias) => !LEGACY_ALIAS_SET.has(alias.toLowerCase())
-  );
+function resolveActiveSearchAliases(
+  tools: readonly Tool[]
+): Map<string, string[]> {
+  const reservedNames = new Set<string>();
+  for (const tool of tools) {
+    reservedNames.add(tool.name.toLowerCase());
+    reservedNames.add(toWireToolName(tool.name).toLowerCase());
+  }
+  const aliasOwner = new Map<string, string>();
+  const active = new Map<string, string[]>();
+  for (const tool of tools) {
+    const ownNames = new Set([
+      tool.name.toLowerCase(),
+      toWireToolName(tool.name).toLowerCase(),
+    ]);
+    const list: string[] = [];
+    for (const alias of tool.aliases ?? []) {
+      const key = alias.toLowerCase();
+      if (
+        LEGACY_ALIAS_SET.has(key) ||
+        ownNames.has(key) ||
+        reservedNames.has(key)
+      ) {
+        continue;
+      }
+      const owner = aliasOwner.get(key);
+      if (owner !== undefined && owner !== tool.name) continue;
+      aliasOwner.set(key, tool.name);
+      list.push(alias);
+    }
+    active.set(tool.name, list);
+  }
+  return active;
 }
 
-/** 工具真名 / wire 名 / 可搜索别名的解析形式（#774；#724 冒号→下划线归一） */
-function parsedToolNames(tool: Tool): ReturnType<typeof parseToolName>[] {
-  return [tool.name, ...searchableToolAliases(tool)].map((name) =>
+/** 工具真名 / wire 名 / 生效别名的解析形式（#774；#724 冒号→下划线归一） */
+function parsedToolNames(
+  tool: Tool,
+  aliases: readonly string[]
+): ReturnType<typeof parseToolName>[] {
+  return [tool.name, ...aliases].map((name) =>
     parseToolName(toWireToolName(name))
   );
 }
@@ -177,10 +211,11 @@ function scoreParsedNameAgainstTerm(
 function scoreTermAgainstTool(
   tool: Tool,
   term: string,
-  pattern: TermPattern
+  pattern: TermPattern,
+  aliases: readonly string[]
 ): number {
-  // #724 / #774：对真名与可搜索别名统一按 wire 安全名解析，取最高名匹配分
-  const names = parsedToolNames(tool);
+  // #724 / #774：对真名与生效别名统一按 wire 安全名解析，取最高名匹配分
+  const names = parsedToolNames(tool, aliases);
   // 2026-12-06：描述里的否定句不贡献正向命中（见 stripNegatedSentences）。
   const description = stripNegatedSentences(tool.description).toLowerCase();
   const hintNormalized = tool.searchHint?.toLowerCase() ?? '';
@@ -218,9 +253,10 @@ export async function searchToolsWithKeywords(
   maxResults: number
 ): Promise<string[]> {
   const queryLower = query.toLowerCase().trim();
+  const aliasesByTool = resolveActiveSearchAliases(candidateTools);
 
   // 快速路径：真实名 / wire 名优先（与 findToolByName / ToolRegistry.getTool 同口径），
-  // 未命中再按可搜索别名匹配（#789）
+  // 未命中再按生效别名匹配（#789 / #804）
   const exactMatch =
     candidateTools.find(
       (t) =>
@@ -228,7 +264,7 @@ export async function searchToolsWithKeywords(
         toWireToolName(t.name).toLowerCase() === queryLower
     ) ??
     candidateTools.find((t) =>
-      searchableToolAliases(t).some(
+      (aliasesByTool.get(t.name) ?? []).some(
         (alias) => alias.toLowerCase() === queryLower
       )
     );
@@ -276,7 +312,7 @@ export async function searchToolsWithKeywords(
   // 预过滤匹配所有必需词的工具
   if (requiredTerms.length > 0) {
     candidateTools = candidateTools.filter((tool) => {
-      const names = parsedToolNames(tool);
+      const names = parsedToolNames(tool, aliasesByTool.get(tool.name) ?? []);
       const description = tool.description.toLowerCase();
       const hintNormalized = tool.searchHint?.toLowerCase() ?? '';
 
@@ -312,7 +348,13 @@ export async function searchToolsWithKeywords(
       const pattern = termPatterns.get(term);
       if (!pattern) continue;
       const df = candidateTools.filter(
-        (tool) => scoreTermAgainstTool(tool, term, pattern) > 0
+        (tool) =>
+          scoreTermAgainstTool(
+            tool,
+            term,
+            pattern,
+            aliasesByTool.get(tool.name) ?? []
+          ) > 0
       ).length;
       if (df / candidateTotal > GENERIC_TERM_RATIO) genericTerms.add(term);
     }
@@ -326,7 +368,12 @@ export async function searchToolsWithKeywords(
     for (const term of scoringTerms) {
       const pattern = termPatterns.get(term);
       if (!pattern) continue;
-      const delta = scoreTermAgainstTool(tool, term, pattern);
+      const delta = scoreTermAgainstTool(
+        tool,
+        term,
+        pattern,
+        aliasesByTool.get(tool.name) ?? []
+      );
       if (delta <= 0) continue;
       coverage += 1;
       score += delta;

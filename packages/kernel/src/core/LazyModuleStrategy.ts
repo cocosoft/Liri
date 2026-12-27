@@ -148,7 +148,10 @@ export class DeferredLoader {
    * 是否所有延迟模块已加载完成
    */
   isAllLoaded(): boolean {
-    return this.getPendingCount() === 0 && this.scheduled;
+    return (
+      this.scheduled &&
+      this.getStates().every((state) => state.status === 'loaded')
+    );
   }
 
   /**

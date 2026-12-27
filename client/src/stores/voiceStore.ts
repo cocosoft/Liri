@@ -169,7 +169,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
         }
 
         const session = await voiceService.startSession();
-        set({ currentSession: session, sessionState: "active" });
+        set({ currentSession: session, sessionState: "active", error: null });
       } catch (e) {
         handleClientError(
           e,

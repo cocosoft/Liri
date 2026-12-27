@@ -1165,6 +1165,8 @@ export async function handleSaveProviderConfig(
           (config: Record<string, unknown>) => void
         >
       ).updateConfig(config);
+      // Provider 内部配置（如 rate/pitch/model）不参与缓存键，配置变更后必须清空音频缓存
+      TTSRegistry.clearCache();
     }
 
     res.writeHead(200, { 'Content-Type': 'application/json' });

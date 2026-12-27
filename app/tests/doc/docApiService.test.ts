@@ -264,6 +264,43 @@ describe('A6-1-2c docApiService', () => {
     }
   });
 
+  it('renameDocument：目标已存在时拒绝覆盖并保留双方内容', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'office-doc-rename-'));
+    const deps = {
+      resolveOutputDir: () => dir,
+      isPathWithin,
+    };
+    try {
+      await uploadDocumentFile(
+        { filename: 'a.docx', content: Buffer.from('A') },
+        deps
+      );
+      await uploadDocumentFile(
+        { filename: 'b.docx', content: Buffer.from('B') },
+        deps
+      );
+
+      expect(
+        await renameDocument({ name: 'a.docx', newName: 'b.docx' }, deps)
+      ).toEqual({
+        ok: false,
+        reason: 'already-exists',
+        message: '目标文件名已存在',
+      });
+      // 源与目标均保持原内容，未被静默覆盖
+      expect(fs.readFileSync(path.join(dir, 'a.docx'), 'utf-8')).toBe('A');
+      expect(fs.readFileSync(path.join(dir, 'b.docx'), 'utf-8')).toBe('B');
+
+      // 同名重命名为 no-op 成功
+      expect(
+        await renameDocument({ name: 'a.docx', newName: 'a.docx' }, deps)
+      ).toEqual({ ok: true });
+      expect(fs.readFileSync(path.join(dir, 'a.docx'), 'utf-8')).toBe('A');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('prepareDocExport：路径校验、同格式导出与不支持格式错误码', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doc-export-api-'));
     try {

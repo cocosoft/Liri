@@ -279,7 +279,8 @@ export async function resolveDocPathWithin(
 export type RenameDocResult =
   | { ok: true }
   | { ok: false; reason: 'missing-name'; message: string }
-  | { ok: false; reason: 'not-found'; message: string };
+  | { ok: false; reason: 'not-found'; message: string }
+  | { ok: false; reason: 'already-exists'; message: string };
 
 /** 重命名 output 目录内文档 */
 export async function renameDocument(
@@ -299,6 +300,19 @@ export async function renameDocument(
   const dest = await resolveDocPathWithin(newName, deps);
   if (!fs.existsSync(src)) {
     return { ok: false, reason: 'not-found', message: '文档不存在' };
+  }
+  // 冲突检查：目标名已存在时拒绝覆盖（避免静默覆盖导致数据丢失）；
+  // Windows 大小写不敏感，仅大小写变化的重命名视为同一目标（no-op/改名大小写）。
+  const sameTarget =
+    process.platform === 'win32'
+      ? src.toLowerCase() === dest.toLowerCase()
+      : src === dest;
+  if (!sameTarget && fs.existsSync(dest)) {
+    return {
+      ok: false,
+      reason: 'already-exists',
+      message: '目标文件名已存在',
+    };
   }
   fs.renameSync(src, dest);
   return { ok: true };

@@ -88,6 +88,44 @@ export {
   __expireMarkdownGrantsForTest,
   __resetMarkdownSecurityForTest,
 } from './notebook-store';
+
+/** 解析笔记写接口请求体：非法 JSON 或非普通对象统一返回 400 */
+async function parseJsonObjectBody(
+  req: http.IncomingMessage
+): Promise<Record<string, unknown>> {
+  const raw = await readRequestBody(req);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new MarkdownNoteError('Invalid JSON body', 400);
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new MarkdownNoteError('Request body must be a JSON object', 400);
+  }
+  return parsed as Record<string, unknown>;
+}
+
+/** 用整篇正文替换笔记的 Markdown 单元：首个单元写入新正文，移除其余旧单元 */
+function replaceNotebookMarkdownContent(
+  notebook: NotebookImpl,
+  content: string
+): void {
+  const markdownCells = notebook.cells.filter(
+    (cell) => cell.type === 'markdown'
+  ) as MarkdownCell[];
+  const [first, ...extra] = markdownCells;
+  if (!first) {
+    notebook.addCell(
+      new MarkdownCellImpl(`cell-${Date.now()}-${randomIdSuffix(9)}`, content)
+    );
+    return;
+  }
+  first.content = content;
+  first.updatedAt = new Date();
+  for (const cell of extra) notebook.removeCell(cell.id);
+}
+
 export async function handleListNotebooks(
   req: http.IncomingMessage,
   res: http.ServerResponse
@@ -152,7 +190,7 @@ export async function handleOpenMarkdown(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = JSON.parse(await readRequestBody(req)) as { path?: unknown };
+    const body = await parseJsonObjectBody(req);
     if (typeof body.path !== 'string' || body.path.trim().length === 0) {
       throw new MarkdownNoteError('path is required', 400);
     }
@@ -179,13 +217,7 @@ export async function handleCreateNotebook(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = JSON.parse(await readRequestBody(req)) as {
-      title?: unknown;
-      content?: unknown;
-      source?: unknown;
-      scope?: unknown;
-      tags?: unknown;
-    };
+    const body = await parseJsonObjectBody(req);
     const content = typeof body.content === 'string' ? body.content : '';
     const trimmedTitle =
       typeof body.title === 'string' ? body.title.trim() : '';
@@ -215,7 +247,7 @@ export async function handleCreateNotebook(
     });
     writeJson(res, 200, { notebook: toDetail(notebook) });
   } catch (err) {
-    sendError(res, err);
+    sendError(res, err, markdownErrorStatus(err));
   }
 }
 
@@ -231,11 +263,7 @@ export async function handleUpdateNotebook(
       return;
     }
     try {
-      const body = JSON.parse(await readRequestBody(req)) as {
-        content?: unknown;
-        expectedRevision?: unknown;
-        tags?: unknown;
-      };
+      const body = await parseJsonObjectBody(req);
       if (typeof body.content !== 'string') {
         throw new MarkdownNoteError('content is required', 400);
       }
@@ -307,14 +335,7 @@ export async function handleUpdateNotebook(
       sendError(res, new Error('Notebook not found'), 404);
       return;
     }
-    const body = JSON.parse(await readRequestBody(req)) as {
-      title?: unknown;
-      content?: unknown;
-      expectedRevision?: unknown;
-      source?: unknown;
-      scope?: unknown;
-      tags?: unknown;
-    };
+    const body = await parseJsonObjectBody(req);
     const expectedRevision = assertExpectedRevision(body.expectedRevision);
     const current = toDetail(notebook);
     if (
@@ -372,20 +393,7 @@ export async function handleUpdateNotebook(
       notebook.name = body.title.trim();
     }
     if (typeof body.content === 'string') {
-      const markdownCells = notebook.cells.filter(
-        (cell) => cell.type === 'markdown'
-      ) as MarkdownCell[];
-      if (markdownCells.length > 0) {
-        markdownCells[0].content = body.content;
-        markdownCells[0].updatedAt = new Date();
-      } else {
-        notebook.addCell(
-          new MarkdownCellImpl(
-            `cell-${Date.now()}-${randomIdSuffix(9)}`,
-            body.content
-          )
-        );
-      }
+      replaceNotebookMarkdownContent(notebook, body.content);
     }
     notebook.updatedAt = new Date();
     notebookManager.saveNotebook(notebook);
@@ -403,7 +411,7 @@ export async function handleUpdateNotebook(
     });
     writeJson(res, 200, { notebook: updatedDetail });
   } catch (err) {
-    sendError(res, err);
+    sendError(res, err, markdownErrorStatus(err));
   }
 }
 
@@ -511,9 +519,7 @@ export async function handleBatchDeleteNotebooks(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = JSON.parse(await readRequestBody(req)) as {
-      ids?: unknown;
-    };
+    const body = await parseJsonObjectBody(req);
     if (
       !Array.isArray(body.ids) ||
       body.ids.length === 0 ||
@@ -620,20 +626,7 @@ export async function handleRestoreSnapshot(
       path: notebook.path,
     });
     if (snapshot.title) notebook.name = snapshot.title;
-    const markdownCells = notebook.cells.filter(
-      (cell) => cell.type === 'markdown'
-    ) as MarkdownCell[];
-    if (markdownCells.length > 0) {
-      markdownCells[0].content = snapshot.content;
-      markdownCells[0].updatedAt = new Date();
-    } else {
-      notebook.addCell(
-        new MarkdownCellImpl(
-          `cell-${Date.now()}-${randomIdSuffix(9)}`,
-          snapshot.content
-        )
-      );
-    }
+    replaceNotebookMarkdownContent(notebook, snapshot.content);
     notebook.updatedAt = new Date();
     notebookManager.saveNotebook(notebook);
     const snapshotDetail = toDetail(notebook);
@@ -669,9 +662,7 @@ export async function handleRenameNotebook(
     }
     const markdownPath = decodeMarkdownId(id);
     if (!markdownPath) throw invalidMarkdownIdError();
-    const body = JSON.parse(await readRequestBody(req)) as {
-      title?: unknown;
-    };
+    const body = await parseJsonObjectBody(req);
     if (typeof body.title !== 'string' || body.title.trim().length === 0) {
       throw new MarkdownNoteError('title is required', 400);
     }
@@ -745,6 +736,9 @@ function normalizeNoteFolder(raw: unknown): string {
   }
   const normalized = raw.replace(/\\/g, '/').trim();
   if (!normalized) return '';
+  if (normalized.startsWith('/') || /^[A-Za-z]:/.test(normalized)) {
+    throw new MarkdownNoteError('folder must be a relative path', 400);
+  }
   const parts = normalized
     .split('/')
     .map((part) => part.trim())
@@ -778,9 +772,7 @@ export async function handleMoveNotebook(
     }
     const markdownPath = decodeMarkdownId(id);
     if (!markdownPath) throw invalidMarkdownIdError();
-    const body = JSON.parse(await readRequestBody(req)) as {
-      folder?: unknown;
-    };
+    const body = await parseJsonObjectBody(req);
     const folder = normalizeNoteFolder(body.folder);
     const canonicalPath = await canonicalizeExistingMarkdown(markdownPath);
     if (canonicalPath !== markdownPath) {
@@ -949,9 +941,7 @@ export async function handleUpdateNotebookSettings(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = JSON.parse(await readRequestBody(req)) as {
-      autoCapture?: unknown;
-    };
+    const body = await parseJsonObjectBody(req);
     if (
       !body.autoCapture ||
       typeof body.autoCapture !== 'object' ||
@@ -1208,9 +1198,7 @@ export async function handleRestoreNotebookTrash(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = JSON.parse(await readRequestBody(req)) as {
-      trashId?: unknown;
-    };
+    const body = await parseJsonObjectBody(req);
     const meta = await readTrashItem(body.trashId);
     if (!existsSync(meta.trashFilePath)) {
       throw new MarkdownNoteError('Trash file not found', 404);

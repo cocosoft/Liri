@@ -297,6 +297,7 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
     }));
     try {
       await mcpMarketplaceService.toggleServer(serverId, enabled);
+      await get().loadAllTools();
       return true;
     } catch (e) {
       handleClientError(e, { module: "stores:mcp", action: "toggleServer" });

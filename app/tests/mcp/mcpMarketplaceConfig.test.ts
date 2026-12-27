@@ -157,6 +157,24 @@ describe('MCPMarketplace 手动配置（#130）', () => {
     ).rejects.toThrow();
   });
 
+  test('isServerEnabled 反映 toggleServer 状态', async () => {
+    createdNames.push('toggle-srv');
+    await marketplace.addManualServer('toggle-srv', {
+      name: 'toggle-srv',
+      type: 'stdio',
+      command: 'npx',
+      args: ['-y', 'pkg'],
+      env: {},
+    });
+    expect(marketplace.isServerEnabled('toggle-srv')).toBe(true);
+    expect(marketplace.isServerEnabled('unknown-srv')).toBe(false);
+
+    await marketplace.toggleServer('toggle-srv', false);
+    expect(marketplace.isServerEnabled('toggle-srv')).toBe(false);
+    await marketplace.toggleServer('toggle-srv', true);
+    expect(marketplace.isServerEnabled('toggle-srv')).toBe(true);
+  });
+
   test('updateConfig 刷新 store/configWriter/manager，未安装抛错', async () => {
     createdNames.push('edit-srv');
     await marketplace.addManualServer('edit-srv', {

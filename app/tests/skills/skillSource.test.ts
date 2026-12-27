@@ -94,7 +94,7 @@ function setUserDataDirCleanup(): void {
   // 本文件未覆盖 userDataDir，无需恢复
 }
 
-const { handleAddSkillSource, handleRemoveSkillSource } =
+const { handleAddSkillSource, handleRemoveSkillSource, handleSkillSources } =
   await import('../../src/infrastructure/http/handlers/skills-handlers');
 
 function makeReq(body?: unknown): http.IncomingMessage {
@@ -148,6 +148,27 @@ describe('SkillSearchEngine 来源映射（#150）', () => {
     ]);
   });
 
+  test('内置来源始终在列表中，且按内置 source 过滤结果', async () => {
+    expect(engine.getSourceNames()).toEqual(
+      expect.arrayContaining([
+        'clawhub',
+        'github',
+        'hermes',
+        'gitee',
+        'skillhub',
+      ])
+    );
+    engine.addCustomSource('my-hub', 'https://hub.example.com');
+    expect(engine.getSourceNames()).toContain('my-hub');
+    engine.removeCustomSource('my-hub');
+    expect(engine.getSourceNames()).toContain('clawhub');
+
+    const onlyGithub = await engine.searchRemote('', { source: 'github' });
+    expect(onlyGithub.map((r) => r.source)).toEqual(['github']);
+    const unknownSource = await engine.searchRemote('', { source: 'my-hub' });
+    expect(unknownSource).toHaveLength(4);
+  });
+
   test('未知/缺失适配器名保持 remote 兼容', async () => {
     const unknown = new SkillSearchEngine(
       makeAdapter('custom-adapter', [
@@ -183,6 +204,21 @@ describe('SkillSearchEngine 来源映射（#150）', () => {
 });
 
 describe('技能自定义源 HTTP 错误语义（#150）', () => {
+  test('来源列表接口返回内置来源与自定义来源', async () => {
+    const { res, read } = makeRes();
+    await handleSkillSources(makeReq(), res);
+    expect(read().status).toBe(200);
+    expect(read().body.sources).toEqual(
+      expect.arrayContaining([
+        'clawhub',
+        'github',
+        'hermes',
+        'gitee',
+        'skillhub',
+      ])
+    );
+  });
+
   test('非法 https/内网地址返回 400 机器可读错误', async () => {
     const { res, read } = makeRes();
     await handleAddSkillSource(

@@ -54,6 +54,7 @@ const enWorkspace = {
     noConfigItems: "No configurable items",
     saveConfig: "Save Config",
     configSaveFailed: "Failed to save config",
+    versionsLabel: "Versions:",
     pageIndicator: "{{page}} / {{total}}",
   },
   tts: {

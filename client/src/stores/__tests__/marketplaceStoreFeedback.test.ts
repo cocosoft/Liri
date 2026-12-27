@@ -7,6 +7,7 @@ const pluginServiceMock = vi.hoisted(() => ({
   uninstall: vi.fn(),
   getConfig: vi.fn(),
   setConfig: vi.fn(),
+  getPluginDetail: vi.fn(),
 }));
 
 const mcpServiceMock = vi.hoisted(() => ({
@@ -64,6 +65,9 @@ describe("插件市场 store 失败反馈", () => {
       configStates: {},
       configLoadingId: null,
       configSavingId: null,
+      selectedPlugin: null,
+      showDetail: false,
+      selectedPluginVersions: [],
     });
     pluginServiceMock.search.mockResolvedValue({
       plugins: [],
@@ -90,6 +94,36 @@ describe("插件市场 store 失败反馈", () => {
     await expect(usePluginStore.getState().uninstall("p")).rejects.toThrow();
     expect(usePluginStore.getState().operatingId).toBeNull();
     expect(usePluginStore.getState().error).toBeTruthy();
+  });
+
+  it("getPluginDetail 保存 versions，closeDetail 清空", async () => {
+    pluginServiceMock.getPluginDetail.mockResolvedValue({
+      plugin: {
+        id: "p",
+        name: "Plugin P",
+        description: "d",
+        version: "2.0.0",
+        author: "a",
+        tags: [],
+        downloads: 0,
+        rating: 0,
+        updatedAt: "2026-01-01",
+      },
+      versions: [
+        { version: "2.0.0", publishedAt: "2026-02-01T00:00:00Z" },
+        { version: "1.0.0", publishedAt: "2026-01-01T00:00:00Z" },
+      ],
+    });
+    await usePluginStore.getState().getPluginDetail("p");
+    expect(usePluginStore.getState().selectedPluginVersions).toEqual([
+      { version: "2.0.0", publishedAt: "2026-02-01T00:00:00Z" },
+      { version: "1.0.0", publishedAt: "2026-01-01T00:00:00Z" },
+    ]);
+    expect(usePluginStore.getState().showDetail).toBe(true);
+
+    usePluginStore.getState().closeDetail();
+    expect(usePluginStore.getState().selectedPluginVersions).toEqual([]);
+    expect(usePluginStore.getState().showDetail).toBe(false);
   });
 
   it("install 透传 loaded 与 loadError", async () => {
@@ -173,6 +207,29 @@ describe("MCP 市场 store 结果反馈", () => {
     mcpServiceMock.uninstall.mockRejectedValue(new Error("uninstall boom"));
     expect(await useMCPStore.getState().uninstall("srv")).toBe(false);
     expect(useMCPStore.getState().error).toBe("uninstall boom");
+  });
+
+  it("toggleServer 成功后刷新工具列表", async () => {
+    const server = {
+      name: "srv",
+      title: "Srv",
+      installedFrom: "official" as const,
+      installedAt: 1,
+      updatedAt: 1,
+      version: "1.0.0",
+      enabled: true,
+      autoUpdate: false,
+      config: { name: "srv", command: "noop", args: [], env: {} },
+    };
+    useMCPStore.setState({ installedServers: [server] });
+    mcpServiceMock.toggleServer.mockResolvedValue({
+      success: true,
+      serverId: "srv",
+    });
+    mcpServiceMock.listTools.mockResolvedValue({ tools: [], total: 0 });
+    mcpServiceMock.listTools.mockClear();
+    expect(await useMCPStore.getState().toggleServer("srv", false)).toBe(true);
+    expect(mcpServiceMock.listTools).toHaveBeenCalledTimes(1);
   });
 
   it("toggleServer 失败回滚并返回 false", async () => {

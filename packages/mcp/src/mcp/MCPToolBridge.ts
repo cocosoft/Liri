@@ -133,7 +133,9 @@ export class MCPToolBridge {
         serverName,
         toolData,
         () => mcpConnectionManager.getSdkClient(serverName),
-        () => !mcpMarketplace.isToolDisabled(serverName, toolData.name)
+        () =>
+          mcpMarketplace.isServerEnabled(serverName) &&
+          !mcpMarketplace.isToolDisabled(serverName, toolData.name)
       );
 
       names.push(wrapper.name);

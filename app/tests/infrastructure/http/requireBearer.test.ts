@@ -80,26 +80,39 @@ describe('暴露面判定', () => {
 });
 
 describe('豁免路径', () => {
-  it('health / a2a 及其子路径豁免；其余不豁免', () => {
+  it('health / a2a / auth 登录注册豁免；其余不豁免', () => {
     for (const p of [
       '/v1/health',
       '/v1/health/report',
       '/v1/a2a',
       '/v1/a2a/tasks',
+      '/v1/auth/login',
+      '/v1/auth/register',
     ]) {
       expect(isBearerExemptPath(p)).toBe(true);
     }
-    for (const p of ['/v1/sessions', '/v1/chat/stream', '/v1/healthz']) {
+    for (const p of [
+      '/v1/sessions',
+      '/v1/chat/stream',
+      '/v1/healthz',
+      '/v1/auth/me',
+      '/v1/auth/permissions',
+      '/v1/auth/loginx',
+    ]) {
       expect(isBearerExemptPath(p)).toBe(false);
     }
   });
 });
 
 describe('requiresBearerSession：三条件同时满足才拦截', () => {
-  it('暴露 + 默认开 + 非豁免 ⇒ 拦截', () => {
+  it('暴露 + 默认开 + 非豁免 ⇒ 拦截（登录/注册豁免）', () => {
     process.env['LIRI_HTTP_HOST'] = '0.0.0.0';
     expect(requiresBearerSession('/v1/sessions')).toBe(true);
+    expect(requiresBearerSession('/v1/auth/me')).toBe(true);
+    expect(requiresBearerSession('/v1/auth/permissions')).toBe(true);
     expect(requiresBearerSession('/v1/health/report')).toBe(false);
+    expect(requiresBearerSession('/v1/auth/login')).toBe(false);
+    expect(requiresBearerSession('/v1/auth/register')).toBe(false);
   });
 
   it('回环 ⇒ 不拦截（即使开关开着）', () => {

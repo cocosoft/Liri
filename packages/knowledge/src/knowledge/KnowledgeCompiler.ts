@@ -679,9 +679,11 @@ export class KnowledgeCompiler {
    */
   private async collectRawFiles(): Promise<string[]> {
     const files: string[] = [];
-    const rawFiles = await readdir(this.rawDir);
+    const rawEntries = await readdir(this.rawDir, { withFileTypes: true });
 
-    for (const file of rawFiles) {
+    for (const entry of rawEntries) {
+      if (!entry.isFile()) continue;
+      const file = entry.name;
       // 跳过伴侣文件（.meta.json / .locators.json）
       if (isRawCompanionFile(file)) continue;
 
@@ -1274,7 +1276,13 @@ summary: 概念简介
     const { existsSync } = await import('fs');
     let cleaned = 0;
 
+    const rawRoot = resolve(this.rawDir);
     for (const [rawFilePath] of Object.entries(compileState.docs)) {
+      const resolvedRaw = resolve(rawFilePath);
+      if (resolvedRaw === rawRoot || !isPathWithin(rawRoot, resolvedRaw)) {
+        logger.warn('清理时忽略越界 raw 路径', { rawFile: rawFilePath });
+        continue;
+      }
       // raw 文件已不存在 → 清理编译产物
       if (currentRawFiles.has(rawFilePath)) continue;
       if (existsSync(rawFilePath)) continue;

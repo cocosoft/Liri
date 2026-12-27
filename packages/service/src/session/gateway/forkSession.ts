@@ -61,6 +61,43 @@ import type { SessionSource } from "../key/SessionSource.js";
 
 const logger = getLogger("session:gateway");
 
+/** 2026-12-27 Issue #1284：fork/sidechat 子会话继承父会话工作区/项目归属（白名单校验） */
+export function inheritForkWorkspaceMetadata(
+  sourceMetadata: unknown
+): Record<string, unknown> {
+  if (
+    !sourceMetadata ||
+    typeof sourceMetadata !== "object" ||
+    Array.isArray(sourceMetadata)
+  ) {
+    return {};
+  }
+  const meta = sourceMetadata as Record<string, unknown>;
+  const inherited: Record<string, unknown> = {};
+  for (const key of [
+    "projectId",
+    "workspaceId",
+    "workspacePath",
+    "moduleType",
+  ] as const) {
+    const value = meta[key];
+    if (typeof value === "string" && value.trim().length > 0) {
+      inherited[key] = value;
+    }
+  }
+  if (meta.workspaceStrict === true) {
+    inherited.workspaceStrict = true;
+  }
+  if (Array.isArray(meta.workspaceRoots)) {
+    const roots = meta.workspaceRoots.filter(
+      (item): item is string =>
+        typeof item === "string" && item.trim().length > 0
+    );
+    if (roots.length > 0) inherited.workspaceRoots = roots;
+  }
+  return inherited;
+}
+
 /** fork 选项（与网关公开签名逐字一致） */
 export interface ForkSessionOptions {
   boundary?: number;
@@ -233,6 +270,7 @@ export async function forkSessionFrom(
       metadata: {
         parentSessionId: sourceId,
         seedLength: boundary,
+        ...inheritForkWorkspaceMetadata(source.metadata),
         ...(options.sideChat ? { sideChat: true } : {}),
         ...(forkedAttachments ? { attachments: forkedAttachments } : {}),
         ...(branchTitle
@@ -526,6 +564,7 @@ async function forkKernelSessionFrom(
       metadata: {
         parentSessionId: sourceId,
         seedLength: boundary,
+        ...inheritForkWorkspaceMetadata(source?.metadata),
         ...(options.sideChat ? { sideChat: true } : {}),
         ...(forkedAttachments ? { attachments: forkedAttachments } : {}),
         ...(branchTitle

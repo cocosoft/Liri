@@ -88,6 +88,80 @@ describe("RunLogsTab 条目复制", () => {
     }
   });
 
+  it("同 runId 多条 trace 的复制反馈互相隔离", async () => {
+    const { monitorService } = await import("../services/monitorService");
+    vi.mocked(monitorService.getRunLogs).mockResolvedValueOnce({
+      date: "2026-12-26",
+      entries: [
+        {
+          runId: "run-shared",
+          sessionId: "sess-1",
+          type: "step",
+          prompt: "first trace",
+          startedAt: "2026-12-26T10:00:00.000Z",
+        },
+        {
+          runId: "run-shared",
+          sessionId: "sess-1",
+          type: "tool",
+          prompt: "second trace",
+          startedAt: "2026-12-26T10:00:01.000Z",
+        },
+      ],
+      total: 2,
+      offset: 0,
+      limit: 50,
+      hasMore: false,
+    });
+    const originalClipboard = Object.getOwnPropertyDescriptor(
+      navigator,
+      "clipboard",
+    );
+    const originalExec = Object.getOwnPropertyDescriptor(
+      document,
+      "execCommand",
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      value: undefined,
+      configurable: true,
+    });
+    Object.defineProperty(document, "execCommand", {
+      value: vi.fn(() => true),
+      configurable: true,
+    });
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/logs?tab=runlogs&runDate=2026-12-26"]}>
+        <RunLogsTab isDark={false} appTimeZone="Asia/Shanghai" />
+      </MemoryRouter>,
+    );
+    try {
+      await waitFor(() =>
+        expect(screen.getByText("first trace")).toBeInTheDocument(),
+      );
+      expect(screen.getByText("second trace")).toBeInTheDocument();
+      const copyButtons = screen.getAllByRole("button", { name: "复制" });
+      expect(copyButtons).toHaveLength(2);
+      fireEvent.click(copyButtons[0]!);
+      expect(
+        await screen.findByRole("button", { name: "已复制" }),
+      ).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "已复制" })).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "复制" })).toBeInTheDocument();
+    } finally {
+      unmount();
+      if (originalClipboard) {
+        Object.defineProperty(navigator, "clipboard", originalClipboard);
+      } else {
+        delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+      }
+      if (originalExec) {
+        Object.defineProperty(document, "execCommand", originalExec);
+      } else {
+        delete (document as unknown as { execCommand?: unknown }).execCommand;
+      }
+    }
+  });
+
   it("复制条目 JSON 并显示成功反馈", async () => {
     const originalClipboard = Object.getOwnPropertyDescriptor(
       navigator,

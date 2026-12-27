@@ -66,7 +66,6 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
       })
       .catch((e) => {
         if (!cancelled) {
-          setData(null);
           setError(e instanceof Error ? e.message : String(e));
         }
       })
@@ -147,17 +146,21 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
     }
   };
 
-  if (loading && !data) {
-    return (
-      <div className="p-4 text-xs text-gray-400">
-        {t("projects.worktreesLoading")}
-      </div>
-    );
-  }
-  if (error) {
-    return (
-      <div className="p-4 text-xs text-red-600 dark:text-red-400">{error}</div>
-    );
+  if (!data) {
+    if (loading) {
+      return (
+        <div className="p-4 text-xs text-gray-400">
+          {t("projects.worktreesLoading")}
+        </div>
+      );
+    }
+    if (error) {
+      return (
+        <div className="p-4 text-xs text-red-600 dark:text-red-400">
+          {error}
+        </div>
+      );
+    }
   }
   if (!data || !data.isGitRepo || data.worktrees.length === 0) {
     return (
@@ -205,6 +208,11 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
       <div className="text-gray-500 dark:text-gray-400">
         {t("projects.worktreesHint")}
       </div>
+      {error && (
+        <div className="rounded bg-red-50 p-2 text-red-600 dark:bg-red-900/20 dark:text-red-400">
+          {error}
+        </div>
+      )}
       {actionError && (
         <div className="rounded bg-red-50 p-2 text-red-600 dark:bg-red-900/20 dark:text-red-400">
           <div>{actionError}</div>

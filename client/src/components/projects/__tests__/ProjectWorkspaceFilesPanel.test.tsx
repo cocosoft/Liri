@@ -636,6 +636,30 @@ describe("ProjectWorkspaceFilesPanel", () => {
     expect(screen.queryByText("projects.filesChangesTruncated")).toBeNull();
   });
 
+  it("刷新失败保留已有目录并展示错误，成功刷新后清除错误", async () => {
+    listMock.mockResolvedValueOnce({
+      path: "",
+      entries: [{ name: "README.md", kind: "file" }],
+      truncated: false,
+    });
+    listMock.mockRejectedValueOnce(new Error("refresh boom"));
+    listMock.mockResolvedValueOnce({
+      path: "",
+      entries: [{ name: "NEW.md", kind: "file" }],
+      truncated: false,
+    });
+
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("README.md")).toBeTruthy());
+    fireEvent.click(screen.getByLabelText("projects.filesRefresh"));
+    await waitFor(() => expect(screen.getByText("refresh boom")).toBeTruthy());
+    expect(screen.getByText("README.md")).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText("projects.filesRefresh"));
+    await waitFor(() => expect(screen.getByText("NEW.md")).toBeTruthy());
+    expect(screen.queryByText("refresh boom")).toBeNull();
+  });
+
   it("刷新按钮重新列举当前目录", async () => {
     listMock.mockResolvedValue({
       path: "",

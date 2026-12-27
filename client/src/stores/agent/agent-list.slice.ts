@@ -103,11 +103,7 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
         }
         return t;
       });
-      if (silent) {
-        set({ tasks: merged, isLoading: false });
-      } else {
-        set({ tasks: merged, isLoading: false, error: null });
-      }
+      set({ tasks: merged, isLoading: false, error: null });
       logger.debug("任务列表加载完成", { count: tasks.length });
     } catch (e) {
       if (seq !== listRequestSeq) return;

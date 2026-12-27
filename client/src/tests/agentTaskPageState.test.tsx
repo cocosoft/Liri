@@ -70,6 +70,18 @@ describe("Agent 任务列表轮询状态（issue #234）", () => {
     expect(useAgentListStore.getState().isLoading).toBe(false);
   });
 
+  it("静默轮询成功清除已有错误（issue #1043）", async () => {
+    useAgentListStore.setState({ error: "existing error" });
+    vi.spyOn(agentService, "listTasks").mockResolvedValue([
+      makeTask({ id: "task-polled" }),
+    ]);
+
+    await useAgentListStore.getState().loadTasks({ silent: true });
+
+    expect(useAgentListStore.getState().tasks).toHaveLength(1);
+    expect(useAgentListStore.getState().error).toBeNull();
+  });
+
   it("静默轮询失败时保留已有错误提示", async () => {
     useAgentListStore.setState({ error: "existing error" });
     vi.spyOn(agentService, "listTasks").mockRejectedValue(

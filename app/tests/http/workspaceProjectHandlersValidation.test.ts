@@ -8,6 +8,10 @@ let createCalls = 0;
 let updateCalls = 0;
 let saveRulesCalls = 0;
 let createItemCalls = 0;
+let getCalls = 0;
+let deleteCalls = 0;
+let boardCalls = 0;
+let getRulesCalls = 0;
 let updatePayloads: Array<Record<string, unknown>> = [];
 
 const fakeStore = {
@@ -15,10 +19,26 @@ const fakeStore = {
     createCalls++;
     return { id: 'proj_created', name: 'P' };
   },
+  get: () => {
+    getCalls++;
+    return { id: 'proj_x', name: 'P' };
+  },
   update: (_id: string, updates: Record<string, unknown>) => {
     updateCalls++;
     updatePayloads.push(updates);
     return { id: 'proj_x', name: 'P', sandboxPath: '/safe', ...updates };
+  },
+  delete: () => {
+    deleteCalls++;
+    return true;
+  },
+  buildBoard: () => {
+    boardCalls++;
+    return { projectId: 'proj_x', columns: [] };
+  },
+  getRules: () => {
+    getRulesCalls++;
+    return '';
   },
   saveRules: () => {
     saveRulesCalls++;
@@ -38,7 +58,11 @@ const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
 
 const {
   handleCreateProject,
+  handleGetProject,
   handleUpdateProject,
+  handleDeleteProject,
+  handleGetProjectBoard,
+  handleGetProjectRules,
   handleUpdateProjectRules,
   handleCreateProjectWorkItem,
   handleDecomposeProject,
@@ -58,6 +82,10 @@ afterEach(() => {
   updateCalls = 0;
   saveRulesCalls = 0;
   createItemCalls = 0;
+  getCalls = 0;
+  deleteCalls = 0;
+  boardCalls = 0;
+  getRulesCalls = 0;
   updatePayloads = [];
 });
 
@@ -98,6 +126,74 @@ function makeRes(): {
     }),
   };
 }
+
+describe('workspaces project handlers — 非法 projectId 纵深防御', () => {
+  test('7 个带 projectId 端点非法 projectId 返回 400 且不触碰 store', async () => {
+    const cases: Array<{
+      name: string;
+      run: (res: http.ServerResponse) => Promise<void>;
+    }> = [
+      {
+        name: 'getProject',
+        run: (res) => handleGetProject(ctx, makeReq(), res, 'ws1', '../evil'),
+      },
+      {
+        name: 'updateProject',
+        run: (res) =>
+          handleUpdateProject(ctx, makeReq('{}'), res, 'ws1', '../evil'),
+      },
+      {
+        name: 'deleteProject',
+        run: (res) =>
+          handleDeleteProject(ctx, makeReq(), res, 'ws1', '../evil'),
+      },
+      {
+        name: 'board',
+        run: (res) =>
+          handleGetProjectBoard(ctx, makeReq(), res, 'ws1', '../evil'),
+      },
+      {
+        name: 'getRules',
+        run: (res) =>
+          handleGetProjectRules(ctx, makeReq(), res, 'ws1', '../evil'),
+      },
+      {
+        name: 'updateRules',
+        run: (res) =>
+          handleUpdateProjectRules(ctx, makeReq('{}'), res, 'ws1', '../evil'),
+      },
+      {
+        name: 'createItem',
+        run: (res) =>
+          handleCreateProjectWorkItem(
+            ctx,
+            makeReq('{}'),
+            res,
+            'ws1',
+            '../evil'
+          ),
+      },
+    ];
+
+    for (const c of cases) {
+      const { res, read } = makeRes();
+      await c.run(res);
+      expect(read().status, c.name).toBe(400);
+      const body = read().body as {
+        error?: { message?: string };
+      };
+      expect(body.error?.message, c.name).toBe('非法 projectId');
+    }
+    expect(createCalls).toBe(0);
+    expect(updateCalls).toBe(0);
+    expect(saveRulesCalls).toBe(0);
+    expect(createItemCalls).toBe(0);
+    expect(getCalls).toBe(0);
+    expect(deleteCalls).toBe(0);
+    expect(boardCalls).toBe(0);
+    expect(getRulesCalls).toBe(0);
+  });
+});
 
 describe('workspaces project handlers — 非法 JSON 返回 400', () => {
   test('5 个写端点非法 JSON 均 400 且不调用 store', async () => {

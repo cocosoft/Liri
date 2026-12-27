@@ -72,6 +72,15 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((v) => typeof v === 'string');
 }
 
+function isSafeProjectId(projectId: string): boolean {
+  return (
+    projectId.length > 0 &&
+    !projectId.includes('/') &&
+    !projectId.includes('\\') &&
+    !projectId.includes('..')
+  );
+}
+
 function sendBadRequest(res: http.ServerResponse, message: string): void {
   res.writeHead(400, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ error: { message } }));
@@ -1187,6 +1196,10 @@ export async function handleGetProject(
   projectId: string
 ): Promise<void> {
   try {
+    if (!isSafeProjectId(projectId)) {
+      sendBadRequest(res, '非法 projectId');
+      return;
+    }
     const wsPath = await resolveWorkspacePath(workspaceId);
 
     if (!wsPath) {
@@ -1231,6 +1244,10 @@ export async function handleUpdateProject(
   projectId: string
 ): Promise<void> {
   try {
+    if (!isSafeProjectId(projectId)) {
+      sendBadRequest(res, '非法 projectId');
+      return;
+    }
     const body = await ctx.readRequestBody(req);
     const data = parseJsonObjectBody(body);
     if (!data) {
@@ -1326,6 +1343,10 @@ export async function handleDeleteProject(
   projectId: string
 ): Promise<void> {
   try {
+    if (!isSafeProjectId(projectId)) {
+      sendBadRequest(res, '非法 projectId');
+      return;
+    }
     const wsPath = await resolveWorkspacePath(workspaceId);
 
     if (!wsPath) {
@@ -1373,6 +1394,10 @@ export async function handleGetProjectBoard(
   projectId: string
 ): Promise<void> {
   try {
+    if (!isSafeProjectId(projectId)) {
+      sendBadRequest(res, '非法 projectId');
+      return;
+    }
     const wsPath = await resolveWorkspacePath(workspaceId);
 
     if (!wsPath) {
@@ -1417,6 +1442,10 @@ export async function handleGetProjectRules(
   projectId: string
 ): Promise<void> {
   try {
+    if (!isSafeProjectId(projectId)) {
+      sendBadRequest(res, '非法 projectId');
+      return;
+    }
     const wsPath = await resolveWorkspacePath(workspaceId);
 
     if (!wsPath) {
@@ -1463,6 +1492,10 @@ export async function handleUpdateProjectRules(
   projectId: string
 ): Promise<void> {
   try {
+    if (!isSafeProjectId(projectId)) {
+      sendBadRequest(res, '非法 projectId');
+      return;
+    }
     const body = await ctx.readRequestBody(req);
     const data = parseJsonObjectBody(body);
     if (!data) {
@@ -1562,6 +1595,10 @@ export async function handleCreateProjectWorkItem(
   projectId: string
 ): Promise<void> {
   try {
+    if (!isSafeProjectId(projectId)) {
+      sendBadRequest(res, '非法 projectId');
+      return;
+    }
     const body = await ctx.readRequestBody(req);
     const data = parseJsonObjectBody(body);
     if (!data) {

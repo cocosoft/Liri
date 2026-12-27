@@ -358,8 +358,8 @@ function escapeFrontmatter(value: string): string {
 async function collectExistingNoteTexts(
   notesDir: string,
   quickNotesDir: string
-): Promise<Array<{ path: string; text: string }>> {
-  const result: Array<{ path: string; text: string }> = [];
+): Promise<Array<{ path: string; text: string; autoMemory: boolean }>> {
+  const result: Array<{ path: string; text: string; autoMemory: boolean }> = [];
   const scan = async (dir: string): Promise<void> => {
     if (!existsSync(dir)) return;
     let names: string[];
@@ -390,9 +390,13 @@ async function collectExistingNoteTexts(
                 : (cell.source ?? '')
             )
             .join('\n\n');
-          result.push({ path: fullPath, text });
+          result.push({ path: fullPath, text, autoMemory: false });
         } else {
-          result.push({ path: fullPath, text: raw });
+          result.push({
+            path: fullPath,
+            text: raw,
+            autoMemory: parseFrontmatterValue(raw, 'source') === 'auto-memory',
+          });
         }
       } catch {
         // @ignore-catch — 单个不可读笔记跳过
@@ -402,6 +406,42 @@ async function collectExistingNoteTexts(
   await scan(notesDir);
   await scan(quickNotesDir);
   return result;
+}
+
+const CAPTURE_SECTION_SEPARATOR = /\n\n---\n\n/;
+
+function normalizeCaptureSections(text: string): string[] {
+  return stripFrontmatter(text)
+    .split(CAPTURE_SECTION_SEPARATOR)
+    .map((section) => section.replace(/\s+/g, ' ').trim())
+    .filter((section) => section.length > 0);
+}
+
+function existingNoteContainsCapture(
+  entry: { text: string; autoMemory: boolean },
+  body: string,
+  bodyHash: string
+): boolean {
+  if (hashNormalized(entry.text) === bodyHash) return true;
+  if (!entry.autoMemory) return false;
+  const bodySections = normalizeCaptureSections(body);
+  if (bodySections.length === 0) return false;
+  const existingSections = normalizeCaptureSections(entry.text);
+  for (
+    let start = 0;
+    start + bodySections.length <= existingSections.length;
+    start++
+  ) {
+    let matches = true;
+    for (let offset = 0; offset < bodySections.length; offset++) {
+      if (existingSections[start + offset] !== bodySections[offset]) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) return true;
+  }
+  return false;
 }
 
 /**
@@ -476,8 +516,8 @@ export async function captureTurnNote(
       const contentHash = hashNormalized(body);
 
       const existing = await collectExistingNoteTexts(notesDir, quickNotesDir);
-      const duplicate = existing.find(
-        (entry) => hashNormalized(entry.text) === contentHash
+      const duplicate = existing.find((entry) =>
+        existingNoteContainsCapture(entry, body, contentHash)
       );
       if (duplicate) {
         logger.debug('自动笔记与现有笔记重复，跳过', {

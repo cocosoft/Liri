@@ -1325,9 +1325,12 @@ export class AgentTool implements Tool {
     const agentModel = await getAiRuntimePort().resolveModelRoute(
       RouteKey.CHAT
     );
-    const llmClient = agentModel
-      ? getAiRuntimePort().providerRegistry.getByModel(agentModel)
-      : undefined;
+    // issue #1000：显式 model 覆盖优先按覆盖模型解析 provider；无映射（原生模型名）
+    // 再回退 route 默认模型，避免跨供应商模型被发给错误供应商。
+    const providerRegistry = getAiRuntimePort().providerRegistry;
+    const llmClient =
+      (input.model ? providerRegistry.getByModel(input.model) : undefined) ??
+      (agentModel ? providerRegistry.getByModel(agentModel) : undefined);
     if (!llmClient) {
       throw new AppError(
         `AgentTool: 任务分工中"对话"模型未配置或对应供应商未注册。请在「模型管理→任务分工」中配置。`,

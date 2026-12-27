@@ -106,8 +106,19 @@ export class MemoryIndexer implements IMemoryIndexer {
       );
     }
 
-    if (query.offset) results = results.slice(query.offset);
-    if (query.limit) results = results.slice(0, query.limit);
+    // GitHub #1261：显式 0/负值分页参数不能被 falsy 跳过或按倒数截断
+    if (query.offset !== undefined) {
+      const offset = Number.isFinite(query.offset)
+        ? Math.max(0, Math.floor(query.offset))
+        : 0;
+      results = results.slice(offset);
+    }
+    if (query.limit !== undefined) {
+      const limit = Number.isFinite(query.limit)
+        ? Math.max(0, Math.floor(query.limit))
+        : 0;
+      results = results.slice(0, limit);
+    }
 
     return results;
   }

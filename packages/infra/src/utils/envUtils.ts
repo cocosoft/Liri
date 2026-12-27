@@ -3,6 +3,7 @@
  */
 
 import { resolvePyappHome } from '@openliri/infra/environment';
+import { readUtilEnv } from './envAccess';
 
 /**
  * 检查环境变量是否为真值
@@ -42,4 +43,14 @@ export function isProdMode(): boolean {
  */
 export function getConfigHomeDir(): string {
   return resolvePyappHome();
+}
+
+/** 检查是否为 ANT 用户类型 */
+export function isAntUser(): boolean {
+  return readUtilEnv('USER_TYPE') === 'ant';
+}
+
+/** 检查是否为简单模式 */
+export function isSimpleMode(): boolean {
+  return isEnvTruthy(readUtilEnv('PYAPP_SIMPLE_MODE'));
 }

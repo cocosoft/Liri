@@ -177,10 +177,7 @@ export {
 } from './services/commandTTSProvider';
 
 // 导出音频设备类型（AudioDeviceManager 类已删除）
-export type {
-  AudioDevice,
-  AudioDeviceConfig,
-} from './services/audioDeviceManager';
+export type { AudioDevice, AudioDeviceConfig } from './services/audioUtils';
 
 // 导出运行时环境检测器
 export {

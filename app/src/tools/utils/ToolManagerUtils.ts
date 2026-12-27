@@ -9,7 +9,7 @@ import {
   type BuiltinToolFactoryKey,
 } from '../factories/builtinToolRegistry';
 import { feature as coreFeature } from '@openliri/kernel';
-import { isAntUser } from '@openliri/infra/utils/features';
+import { isAntUser } from '@openliri/infra/utils/envUtils';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { SidecarLspTool } from '../sidecar/SidecarLspTool';

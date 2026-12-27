@@ -41,6 +41,7 @@ const FILES = [
   "src/services/monitorService.ts",
   "src/services/projectArtifactService.ts",
   "src/services/sessionService.ts",
+  "src/services/sessionServiceTail.ts",
   "src/services/sttStream.ts",
   "src/services/tauriProxy.ts",
   "src/services/videoService.ts",

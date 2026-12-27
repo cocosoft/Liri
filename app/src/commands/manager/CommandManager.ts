@@ -170,24 +170,30 @@ export class CommandManager {
           success: true,
           data: result,
         };
-      } else if (
+      }
+
+      const promptBuilder =
         typeof implementation === 'object' &&
         implementation !== null &&
-        implementation.getPromptForCommand
-      ) {
-        // 对于prompt类型命令，返回提示
-        const prompt =
-          implementation.getPromptForCommand.bind(implementation)(args);
+        typeof implementation.getPromptForCommand === 'function'
+          ? implementation.getPromptForCommand.bind(implementation)
+          : typeof command.getPromptForCommand === 'function'
+            ? command.getPromptForCommand.bind(command)
+            : undefined;
+
+      if (promptBuilder) {
+        // 对于 prompt 类型命令，await 构建函数后返回提示（支持内联与 load 两种来源）
+        const prompt = await promptBuilder(args);
         return {
           success: true,
           data: { prompt },
         };
-      } else {
-        return {
-          success: false,
-          error: `Command ${name} has no implementation`,
-        };
       }
+
+      return {
+        success: false,
+        error: `Command ${name} has no implementation`,
+      };
     } catch (error) {
       logger.error(
         `Failed to execute command ${name}`,

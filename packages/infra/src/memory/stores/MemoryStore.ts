@@ -23,6 +23,7 @@ import { writeFileAtomic } from "@openliri/infra/utils/atomicFileWrite";
 import { getMemoryDriftDetector } from "../MemoryDriftDetector";
 import { assertMemoryContentHasNoSecrets } from "../scanners/MemorySecretScanner";
 import { normalizeMemoryTags } from "../utils/MemoryTags";
+import { normalizeMemorySessionId } from "../utils/MemorySessionId";
 
 const storeLogger = getLogger("memory:stores");
 
@@ -1295,7 +1296,7 @@ export class MemoryStoreImpl implements MemoryStore {
           expiresAt: parseOptionalDateValue(data.expiresAt),
           author: data.author,
           source: data.source,
-          sessionId: data.sessionId,
+          sessionId: normalizeMemorySessionId(data.sessionId),
           isPinned: data.isPinned,
           accessLevel: data.accessLevel,
           encrypted: data.encrypted,
@@ -1675,7 +1676,7 @@ export class MemoryStoreImpl implements MemoryStore {
           expiresAt,
           author: data.author,
           source: data.source,
-          sessionId: data.sessionId,
+          sessionId: normalizeMemorySessionId(data.sessionId),
           isPinned: data.isPinned,
           accessLevel: data.accessLevel,
           encrypted: data.encrypted,

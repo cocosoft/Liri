@@ -40,14 +40,30 @@ class Semaphore {
     });
   }
 
-  release(): void {
-    const next = this.queue.shift();
-    if (next) {
-      // 唤醒队列中的等待者 — current 保持不变（槽位从完成者转移给等待者）
+  /**
+   * 动态更新并发上限（issue #614）：原地更新，保留在途计数与等待队列。
+   * - 上调：立即按新容量唤醒队列中的等待者；
+   * - 下调：在途任务自然释放到低于新上限后再唤醒队列。
+   */
+  setMaxConcurrency(next: number): void {
+    this.maxConcurrency = Number.isFinite(next)
+      ? Math.max(1, Math.floor(next))
+      : this.maxConcurrency;
+    this.drainQueue();
+  }
+
+  private drainQueue(): void {
+    while (this.current < this.maxConcurrency && this.queue.length > 0) {
+      const next = this.queue.shift()!;
+      this.current++;
       next();
-    } else {
-      this.current = Math.max(0, this.current - 1);
     }
+  }
+
+  release(): void {
+    // 槽位腾出后再按当前上限唤醒队列（槽位从完成者转移给等待者）
+    this.current = Math.max(0, this.current - 1);
+    this.drainQueue();
   }
 
   async execute<T>(fn: () => Promise<T>): Promise<T> {
@@ -187,11 +203,11 @@ export class ParallelAgentScheduler {
   }
 
   /**
-   * 设置最大并发数
+   * 设置最大并发数（issue #614：原地更新信号量上限，保留在途计数与等待队列）
    */
   setMaxConcurrency(concurrency: number): void {
     this.maxConcurrency = normalizeMaxConcurrency(concurrency);
-    this.semaphore = new Semaphore(this.maxConcurrency);
+    this.semaphore.setMaxConcurrency(this.maxConcurrency);
   }
 
   /**

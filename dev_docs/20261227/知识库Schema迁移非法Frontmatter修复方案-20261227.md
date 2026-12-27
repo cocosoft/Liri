@@ -33,3 +33,9 @@
 - malformed frontmatter 不写坏文件并返回错误；正常迁移不回归；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #1674`。
+
+## 实施结果（2026-12-27）
+
+- parseFrontmatter 区分无 frontmatter 与非法 YAML（malformed），migrateKnowledgeSchema 遇到 malformed 返回 migrated:false + error 且不写文件；无 frontmatter/已最新版本正常迁移不回归。
+- 新增 `app/tests/knowledge/schemaMigrationMalformedFrontmatter.test.ts`（1 pass）。
+- 关联 issue：#1674（提交 `Fixes #1674` 后关闭）。

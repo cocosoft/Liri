@@ -176,7 +176,10 @@ export async function findRawForPage(
         const metaRaw = await readFile(join(rawDir, name), 'utf-8');
         const meta = JSON.parse(metaRaw) as { pages?: string[] };
         if (Array.isArray(meta.pages)) {
-          const hit = meta.pages.some(
+          const pages = meta.pages.filter(
+            (p): p is string => typeof p === 'string'
+          );
+          const hit = pages.some(
             (p) => p.replace(/\\/g, '/').toLowerCase() === target.toLowerCase()
           );
           if (hit) {

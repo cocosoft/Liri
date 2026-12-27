@@ -185,9 +185,16 @@ function AgentPage() {
             type="text"
             value={taskName}
             onChange={(e) => setTaskName(e.target.value)}
-            onKeyDown={(e) =>
-              e.key === "Enter" && !executing && handleExecute()
-            }
+            onKeyDown={(e) => {
+              if (
+                e.key === "Enter" &&
+                !e.nativeEvent.isComposing &&
+                e.keyCode !== 229 &&
+                !executing
+              ) {
+                handleExecute();
+              }
+            }}
             placeholder={t("agent.taskNamePlaceholder")}
             className="flex-1 p-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />

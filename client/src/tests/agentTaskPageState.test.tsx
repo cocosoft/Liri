@@ -292,6 +292,33 @@ describe("AgentPage Enter 快捷执行守卫（issue #651）", () => {
   });
 });
 
+describe("AgentPage Enter 输入法组合守卫（issue #1189）", () => {
+  it("输入法组合期间按 Enter 不提交，普通 Enter 正常提交", async () => {
+    vi.spyOn(agentService, "listTasks").mockResolvedValue([]);
+    const executeSpy = vi
+      .spyOn(agentService, "executeTask")
+      .mockResolvedValue(makeTask());
+    render(
+      <MemoryRouter>
+        <AgentPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText("暂无任务")).toBeInTheDocument(),
+    );
+    const input = screen.getByPlaceholderText(
+      "输入任务名称...",
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "组合输入任务" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(executeSpy).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(executeSpy).toHaveBeenCalledTimes(1));
+  });
+});
+
 describe("Agent 任务列表加载竞态（issue #815）", () => {
   it("旧列表响应晚返回不覆盖新列表，且 loading 收敛", async () => {
     let resolveOld!: (tasks: AgentTask[]) => void;

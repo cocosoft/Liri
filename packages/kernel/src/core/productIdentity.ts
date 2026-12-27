@@ -21,10 +21,10 @@ export interface ProductIdentity {
 }
 
 /** 默认产品身份（= 现有产品，保证零行为变更） */
-export const DEFAULT_PRODUCT_IDENTITY: ProductIdentity = {
+export const DEFAULT_PRODUCT_IDENTITY: ProductIdentity = Object.freeze({
   appName: 'pyapp',
   envPrefix: 'LIRI_',
-};
+});
 
 let productIdentity: ProductIdentity = { ...DEFAULT_PRODUCT_IDENTITY };
 
@@ -51,9 +51,9 @@ export function configureProductIdentity(
   };
 }
 
-/** 读取当前产品身份 */
+/** 读取当前产品身份（返回副本，防外部修改污染全局配置） */
 export function getProductIdentity(): ProductIdentity {
-  return productIdentity;
+  return { ...productIdentity };
 }
 
 /** 恢复默认产品身份（测试用；宿主无需调用） */

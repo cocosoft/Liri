@@ -13,6 +13,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
   AppError,
+  DEFAULT_PRODUCT_IDENTITY,
   ErrorCategory,
   ErrorSeverity,
   KERNEL_PACKAGE_NAME,
@@ -25,6 +26,7 @@ import {
   globalEventBus,
   httpPortEnvKey,
   isBuildVariantFlagsInitialized,
+  productEnvKey,
   resetBuildVariantFlags,
   resetProductIdentity,
   resolveExplicitHttpPort,
@@ -85,6 +87,37 @@ describe('产品身份注入（Q3 去产品化）', () => {
     try {
       // `ACME` 自动补成 `ACME_`
       expect(getProductIdentity().envPrefix).toBe('ACME_');
+    } finally {
+      resetProductIdentity();
+    }
+  });
+
+  it('外部修改 getProductIdentity 返回值与默认常量不影响全局身份', () => {
+    resetProductIdentity();
+    try {
+      const identity = getProductIdentity();
+      identity.appName = 'evil';
+      identity.envPrefix = 'EVIL_';
+
+      expect(getProductIdentity()).toEqual({
+        appName: 'pyapp',
+        envPrefix: 'LIRI_',
+      });
+      expect(productEnvKey('HOME')).toBe('LIRI_HOME');
+      expect(httpPortEnvKey()).toBe('LIRI_HTTP_PORT');
+
+      const defaults = DEFAULT_PRODUCT_IDENTITY as {
+        appName: string;
+        envPrefix: string;
+      };
+      try {
+        defaults.envPrefix = 'BAD_';
+      } catch {
+        /* frozen */
+      }
+      expect(DEFAULT_PRODUCT_IDENTITY.envPrefix).toBe('LIRI_');
+      resetProductIdentity();
+      expect(getProductIdentity().envPrefix).toBe('LIRI_');
     } finally {
       resetProductIdentity();
     }

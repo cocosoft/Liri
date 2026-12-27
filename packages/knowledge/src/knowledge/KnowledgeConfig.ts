@@ -154,6 +154,97 @@ export class KnowledgeConfig {
       compiler: { ...DEFAULTS.compiler, ...data?.compiler },
     };
     this.applyEnvOverrides();
+    this.data = KnowledgeConfig.sanitizeData(this.data, DEFAULTS);
+  }
+
+  private static sanitizeData(
+    data: KnowledgeConfigData,
+    fallback: KnowledgeConfigData
+  ): KnowledgeConfigData {
+    const minPagesPerFile = validNumber(
+      data.compiler?.minPagesPerFile,
+      fallback.compiler.minPagesPerFile,
+      { min: 1, integer: true }
+    );
+    const maxCandidate = validNumber(
+      data.compiler?.maxPagesPerFile,
+      fallback.compiler.maxPagesPerFile,
+      { min: 1, integer: true }
+    );
+    const maxPagesPerFile =
+      maxCandidate >= minPagesPerFile
+        ? maxCandidate
+        : Math.max(fallback.compiler.maxPagesPerFile, minPagesPerFile);
+    const result: KnowledgeConfigData = {
+      version: 1,
+      search: {
+        keywordWeight: validNumber(
+          data.search?.keywordWeight,
+          fallback.search.keywordWeight,
+          { min: 0 }
+        ),
+        semanticWeight: validNumber(
+          data.search?.semanticWeight,
+          fallback.search.semanticWeight,
+          { min: 0 }
+        ),
+        semanticThreshold: validNumber(
+          data.search?.semanticThreshold,
+          fallback.search.semanticThreshold,
+          { min: 0, max: 1 }
+        ),
+        knowledgeDocBoost: validNumber(
+          data.search?.knowledgeDocBoost,
+          fallback.search.knowledgeDocBoost,
+          { min: 0 }
+        ),
+      },
+      linter: {
+        staleDays: validNumber(
+          data.linter?.staleDays,
+          fallback.linter.staleDays,
+          {
+            min: 1,
+          }
+        ),
+        maxIssues: validNumber(
+          data.linter?.maxIssues,
+          fallback.linter.maxIssues,
+          {
+            min: 0,
+            integer: true,
+          }
+        ),
+      },
+      scheduler: {
+        intervalMs: validNumber(
+          data.scheduler?.intervalMs,
+          fallback.scheduler.intervalMs,
+          { min: 1 }
+        ),
+        runOnStart:
+          typeof data.scheduler?.runOnStart === 'boolean'
+            ? data.scheduler.runOnStart
+            : fallback.scheduler.runOnStart,
+      },
+      compiler: {
+        minPagesPerFile,
+        maxPagesPerFile,
+        qualityLintThreshold: validNumber(
+          data.compiler?.qualityLintThreshold,
+          fallback.compiler.qualityLintThreshold,
+          { min: 0, integer: true }
+        ),
+      },
+      ocrEnabled:
+        typeof data.ocrEnabled === 'boolean'
+          ? data.ocrEnabled
+          : (fallback.ocrEnabled ?? false),
+    };
+    if (data.vectorStore) {
+      result.vectorStore = { ...data.vectorStore };
+    }
+    return result;
   }
 
   static async load(): Promise<KnowledgeConfig> {
@@ -251,85 +342,22 @@ export class KnowledgeConfig {
 
   /** 更新配置并持久化 */
   update(partial: Partial<KnowledgeConfigData>): KnowledgeConfigData {
-    if (partial.search) {
-      const p = partial.search;
-      const cur = this.data.search;
-      this.data.search = {
-        keywordWeight: validNumber(p.keywordWeight, cur.keywordWeight, {
-          min: 0,
-        }),
-        semanticWeight: validNumber(p.semanticWeight, cur.semanticWeight, {
-          min: 0,
-        }),
-        semanticThreshold: validNumber(
-          p.semanticThreshold,
-          cur.semanticThreshold,
-          { min: 0, max: 1 }
-        ),
-        knowledgeDocBoost: validNumber(
-          p.knowledgeDocBoost,
-          cur.knowledgeDocBoost,
-          { min: 0 }
-        ),
-      };
-    }
-    if (partial.linter) {
-      const p = partial.linter;
-      const cur = this.data.linter;
-      this.data.linter = {
-        staleDays: validNumber(p.staleDays, cur.staleDays, { min: 1 }),
-        maxIssues: validNumber(p.maxIssues, cur.maxIssues, {
-          min: 0,
-          integer: true,
-        }),
-      };
-    }
-    if (partial.scheduler) {
-      const p = partial.scheduler;
-      const cur = this.data.scheduler;
-      this.data.scheduler = {
-        intervalMs: validNumber(p.intervalMs, cur.intervalMs, { min: 1 }),
-        runOnStart:
-          typeof p.runOnStart === 'boolean' ? p.runOnStart : cur.runOnStart,
-      };
-    }
-    if (partial.compiler) {
-      const p = partial.compiler;
-      const cur = this.data.compiler;
-      const minPagesPerFile = validNumber(
-        p.minPagesPerFile,
-        cur.minPagesPerFile,
-        { min: 1, integer: true }
-      );
-      const maxCandidate = validNumber(p.maxPagesPerFile, cur.maxPagesPerFile, {
-        min: 1,
-        integer: true,
-      });
-      const maxPagesPerFile =
-        maxCandidate >= minPagesPerFile
-          ? maxCandidate
-          : Math.max(cur.maxPagesPerFile, minPagesPerFile);
-      this.data.compiler = {
-        minPagesPerFile,
-        maxPagesPerFile,
-        qualityLintThreshold: validNumber(
-          p.qualityLintThreshold,
-          cur.qualityLintThreshold,
-          { min: 0, integer: true }
-        ),
-      };
-    }
+    const next: KnowledgeConfigData = {
+      ...this.data,
+      search: { ...this.data.search, ...partial.search },
+      linter: { ...this.data.linter, ...partial.linter },
+      scheduler: { ...this.data.scheduler, ...partial.scheduler },
+      compiler: { ...this.data.compiler, ...partial.compiler },
+    };
     if (partial.vectorStore !== undefined) {
-      this.data.vectorStore = partial.vectorStore
+      next.vectorStore = partial.vectorStore
         ? { ...partial.vectorStore }
         : undefined;
     }
-    if (
-      partial.ocrEnabled !== undefined &&
-      typeof partial.ocrEnabled === 'boolean'
-    ) {
-      this.data.ocrEnabled = partial.ocrEnabled;
+    if (partial.ocrEnabled !== undefined) {
+      next.ocrEnabled = partial.ocrEnabled;
     }
+    this.data = KnowledgeConfig.sanitizeData(next, this.data);
     return this.data;
   }
 

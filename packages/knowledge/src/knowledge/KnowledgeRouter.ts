@@ -49,6 +49,7 @@ import {
   tokenizeText,
   extractSnippet,
   matchesKnowledgeBase,
+  matchesKnowledgeTags,
 } from './search/routerText';
 import { mergeRrfResults } from './search/routerMerge';
 import { keywordSearchRoutes } from './search/routerKeyword';
@@ -565,6 +566,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
       (!domains || domains.length === 0) &&
       !onlyKnowledge &&
       !options?.base &&
+      (!options?.tags || options.tags.length === 0) &&
       (minScore === undefined || minScore <= 0)
     ) {
       return routes;
@@ -573,6 +575,9 @@ export class KnowledgeRouter implements IKnowledgeSearch {
     return routes.filter((route) => {
       if (!matchesKnowledgeBase(route.docPath, options?.base)) return false;
       const doc = docByPath.get(route.docPath);
+      if (!matchesKnowledgeTags(route.tags ?? doc?.tags, options?.tags)) {
+        return false;
+      }
       if (onlyKnowledge) {
         const isKnowledgeDoc = doc ? doc.isKnowledgeDoc : route.isKnowledgeDoc;
         if (!isKnowledgeDoc) return false;
@@ -706,7 +711,12 @@ export class KnowledgeRouter implements IKnowledgeSearch {
         .filter(Boolean)
         .sort()
         .join('\u0001');
-      const cacheKey = `${query}||${maxResults}||${minScore}||${offset}||${options?.domain ?? ''}||${options?.base ?? ''}||${options?.onlyKnowledge ?? false}||${domainsKey}`;
+      const tagsKey = [...new Set(options?.tags ?? [])]
+        .filter(Boolean)
+        .map((t) => t.toLowerCase())
+        .sort()
+        .join('\u0001');
+      const cacheKey = `${query}||${maxResults}||${minScore}||${offset}||${options?.domain ?? ''}||${options?.base ?? ''}||${tagsKey}||${options?.onlyKnowledge ?? false}||${domainsKey}`;
       const cached = this.searchCache.get(cacheKey);
       if (cached) {
         knowledgeMonitor

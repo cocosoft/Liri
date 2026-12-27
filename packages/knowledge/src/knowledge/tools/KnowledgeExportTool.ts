@@ -203,6 +203,7 @@ export class KnowledgeExportTool implements Tool {
           error: '',
           errorOutput: '',
           metadata: { exported: 0 },
+          data: { exported: 0, targetDir, format },
           executionId: `knowledge_export_${Date.now()}`,
           toolName: this.name,
           timestamp: Date.now(),

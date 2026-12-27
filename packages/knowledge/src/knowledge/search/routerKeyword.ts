@@ -7,6 +7,7 @@ import {
   extractSnippet,
   findFirstMatchLine,
   matchesKnowledgeBase,
+  matchesKnowledgeTags,
 } from './routerText';
 
 export interface KeywordSearchDoc {
@@ -74,6 +75,12 @@ export function keywordSearchRoutes(
   if (options?.base) {
     candidateDocs = candidateDocs.filter((d) =>
       matchesKnowledgeBase(d.docPath, options.base)
+    );
+  }
+
+  if (options?.tags && options.tags.length > 0) {
+    candidateDocs = candidateDocs.filter((d) =>
+      matchesKnowledgeTags(d.tags, options.tags)
     );
   }
 

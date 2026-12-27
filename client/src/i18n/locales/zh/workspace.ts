@@ -913,7 +913,7 @@ const zhWorkspace = {
     clear: "清空聊天消息",
     help: "显示可用命令",
     search: "全局搜索（会话/文件/知识库/消息）",
-    side: "创建侧边对话（/side）",
+    side: "创建侧边对话（/side 或 Ctrl+Alt+S）",
   },
   translate: {
     title: "翻译",

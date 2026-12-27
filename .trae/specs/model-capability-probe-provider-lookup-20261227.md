@@ -2,7 +2,7 @@
 
 - Issue: [#162](https://github.com/cocosoft/Liri/issues/162) `[bug] 模型能力探测 Provider 定位 id 类型错配：用 providerType 调 get() 找不到 db:uuid 并抛异常`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/services/ModelCapabilityProbe.ts`
   - `app/tests/ai/modelCapabilityProbeProviderLookup.test.ts`（新增）
@@ -58,6 +58,12 @@
 - 不改 `aiService` 的 `getOrCreate(providerType)` 路径。
 - 不改探测结果持久化（`persist`）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #162）
+- `ModelCapabilityProbe.ts`：
+  - 导出 `resolveProbeProvider(modelId, registry)`：`resolveModelToProviderId` 取 providerType，经 `getByType(providerType)` 解析 `db:<uuid>` 别名/直接 id Provider，未注册返回 undefined 不抛错；
+  - `ModelCapabilityProbe` 支持可选构造依赖 `{ syncProviders?, registry? }`，默认保持真实同步 + 单例注册表；
+  - `probe()` 改用 `resolveProbeProvider` 并保留失败分支的 `providerType`。
+- 新增 `modelCapabilityProbeProviderLookup.test.ts`：覆盖别名解析、静态探测完成、未注册 Provider 返回 failed 不抛错。
+- 验证：能力探测与相关回归 **16 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 当前被并行改动中的 `tests/http/pluginMarketplaceHandlers.test.ts` 无关类型错误阻断。

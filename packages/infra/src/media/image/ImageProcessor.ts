@@ -95,6 +95,17 @@ export interface ProcessResult {
 }
 
 export class ImageProcessor {
+  /**
+   * 仅在输出目录不存在时创建（Issue #1444：相对输出路径 dirname='.' 时，
+   * Bun/Windows 下 mkdirSync('.', {recursive:true}) 会抛 EEXIST）。
+   */
+  private ensureOutputDir(outputPath: string): void {
+    const dir = path.dirname(outputPath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+  }
+
   /** 转换图片格式 */
   async convert(
     input: string,
@@ -103,7 +114,7 @@ export class ImageProcessor {
   ): Promise<ProcessResult> {
     const originalSize = fs.statSync(input).size;
     try {
-      fs.mkdirSync(path.dirname(output), { recursive: true });
+      this.ensureOutputDir(output);
       let pipeline = getSharp()(input);
       switch (format) {
         case 'png':
@@ -170,7 +181,7 @@ export class ImageProcessor {
           error: `Unsupported format: ${fmt}`,
         };
       }
-      fs.mkdirSync(path.dirname(output), { recursive: true });
+      this.ensureOutputDir(output);
       let pipeline = getSharp()(input);
       const resizeOpts: import('sharp').ResizeOptions = {
         fit: 'inside' as const,
@@ -216,7 +227,7 @@ export class ImageProcessor {
   ): Promise<ProcessResult> {
     const originalSize = fs.statSync(input).size;
     try {
-      fs.mkdirSync(path.dirname(output), { recursive: true });
+      this.ensureOutputDir(output);
       const outputBuffer = await getSharp()(input)
         .extract({
           left: options.x,
@@ -255,7 +266,7 @@ export class ImageProcessor {
   ): Promise<ProcessResult> {
     const originalSize = fs.statSync(input).size;
     try {
-      fs.mkdirSync(path.dirname(output), { recursive: true });
+      this.ensureOutputDir(output);
       const outputBuffer = await getSharp()(input).rotate(degrees).toBuffer();
       fs.writeFileSync(output, outputBuffer);
       return {
@@ -301,7 +312,7 @@ export class ImageProcessor {
           error: `Unsupported direction: ${String(direction)}`,
         };
       }
-      fs.mkdirSync(path.dirname(output), { recursive: true });
+      this.ensureOutputDir(output);
       let pipeline = getSharp()(input);
       if (direction === 'horizontal' || direction === 'both')
         pipeline = pipeline.flop();
@@ -338,7 +349,7 @@ export class ImageProcessor {
   ): Promise<ProcessResult> {
     const originalSize = fs.statSync(input).size;
     try {
-      fs.mkdirSync(path.dirname(output), { recursive: true });
+      this.ensureOutputDir(output);
       const meta = await getSharp()(input).metadata();
       const imgWidth = meta.width ?? 800;
       const imgHeight = meta.height ?? 600;
@@ -422,7 +433,7 @@ export class ImageProcessor {
   ): Promise<ProcessResult> {
     const originalSize = fs.statSync(input).size;
     try {
-      fs.mkdirSync(path.dirname(output), { recursive: true });
+      this.ensureOutputDir(output);
       let pipeline = getSharp()(input);
       if (
         options.brightness !== undefined ||

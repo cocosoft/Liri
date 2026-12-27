@@ -235,18 +235,12 @@ export async function applyOfficialPricing(): Promise<number> {
     }
     return updated;
   } catch (err) {
-    if (err instanceof AppError) {
-      // 校验失败：这是数据表 bug，必须暴露，不能静默吞掉
-      await handleError(err, {
-        module: 'ai:pricing:official',
-        action: 'applyOfficialPricing',
-      });
-      return 0;
-    }
+    // 校验失败/同步异常都必须向上抛出：调用方（API handler / bootstrap）据此反馈失败，
+    // 不得吞成 0 让前端把失败误报为「官方价格已是最新」。
     await handleError(err, {
       module: 'ai:pricing:official',
       action: 'applyOfficialPricing',
     });
-    return 0;
+    throw err;
   }
 }

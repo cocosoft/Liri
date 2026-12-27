@@ -323,7 +323,13 @@ function SessionHistorySidebar({
         { module: "ui:session-sidebar", action: "archiveSession" },
         "warn",
       );
-      toastError(new Error(t("chat.archiveFailed", "归档操作失败")));
+      toastError(
+        new Error(
+          e instanceof Error && e.message.trim()
+            ? e.message
+            : t("chat.archiveFailed", "归档操作失败"),
+        ),
+      );
     }
   };
 

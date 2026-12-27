@@ -15,6 +15,7 @@ vi.mock("@/services/projectService", () => ({
   updateProjectWorkItem: vi.fn(),
   deleteProjectWorkItem: vi.fn(async () => true),
   updateProjectSortOrder: vi.fn(async () => {}),
+  listProjects: vi.fn(async () => []),
 }));
 
 import { useRootStore } from "@/stores/root-store";

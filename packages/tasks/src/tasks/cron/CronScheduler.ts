@@ -289,11 +289,14 @@ export class CronScheduler implements SchedulerLifecycle {
 
     // 使用动态定时器替代固定轮询
     this.timer.start(async () => {
-      await this.tick();
-      // tick 完成后计算下次唤醒时间
-      if (this.running) {
-        const nextMs = await this.computeNextWakeTime();
-        this.timer.reschedule(nextMs);
+      try {
+        await this.tick();
+      } finally {
+        // tick 即使抛出未捕获异常也要重算下次唤醒，避免 running 实例停摆
+        if (this.running) {
+          const nextMs = await this.computeNextWakeTime();
+          this.timer.reschedule(nextMs);
+        }
       }
     });
 

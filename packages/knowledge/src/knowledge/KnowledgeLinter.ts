@@ -99,11 +99,15 @@ export class KnowledgeLinter {
     }
 
     // A. 结构完整性检查
+    const config = await KnowledgeConfig.load();
     const structureIssues = await this.checkStructure(docFiles);
     issues.push(...structureIssues);
 
     // B. 新鲜度检查
-    const freshnessIssues = await this.checkFreshness(docFiles);
+    const freshnessIssues = await this.checkFreshness(
+      docFiles,
+      config.linter.staleDays
+    );
     issues.push(...freshnessIssues);
 
     // C. 断链检测
@@ -126,7 +130,11 @@ export class KnowledgeLinter {
     const isolationIssues = await this.checkIsolation(docFiles);
     issues.push(...isolationIssues);
 
-    return this.buildResult(docFiles.length, issues);
+    const result = this.buildResult(docFiles.length, issues);
+    const maxIssues = config.linter.maxIssues;
+    return maxIssues > 0
+      ? { ...result, issues: result.issues.slice(0, Math.floor(maxIssues)) }
+      : result;
   }
 
   /**
@@ -212,12 +220,16 @@ export class KnowledgeLinter {
   /**
    * B. 新鲜度检查
    */
-  private async checkFreshness(docFiles: string[]): Promise<LintIssue[]> {
+  private async checkFreshness(
+    docFiles: string[],
+    configuredStaleDays?: number
+  ): Promise<LintIssue[]> {
     const issues: LintIssue[] = [];
     const now = Date.now();
-    const config = await KnowledgeConfig.load();
     const staledDays =
-      config.linter.staleDays > 0 ? config.linter.staleDays : 90;
+      typeof configuredStaleDays === 'number' && configuredStaleDays > 0
+        ? configuredStaleDays
+        : 90;
     const staleThreshold = staledDays * 24 * 60 * 60 * 1000;
 
     for (const filePath of docFiles) {

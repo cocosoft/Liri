@@ -326,7 +326,11 @@ export class KnowledgeImportTool implements Tool {
       const entries = await readdir(dir, { withFileTypes: true });
       for (const entry of entries) {
         if (entry.isDirectory()) {
-          if (entry.name.startsWith('.') || entry.name === 'node_modules')
+          if (
+            entry.name.startsWith('.') ||
+            entry.name === 'node_modules' ||
+            entry.name.toLowerCase() === 'raw'
+          )
             continue;
           await walk(join(dir, entry.name));
         } else if (entry.isFile()) {

@@ -288,6 +288,30 @@ describe("AgentRuntimePanel —— spawn 暂停控制（issue #616）", () => {
     );
   });
 
+  it("暂停进行中刷新按钮禁用，完成后恢复（issue #985）", async () => {
+    let resolvePause!: (value: unknown) => void;
+    mockPost.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePause = resolve;
+        }),
+    );
+    render(<AgentRuntimePanel isDark={false} />);
+
+    const pauseButton = await screen.findByRole("button", {
+      name: "暂停新委派",
+    });
+    fireEvent.click(pauseButton);
+    const refresh = screen.getByRole("button", { name: "刷新" });
+    expect(refresh).toBeDisabled();
+
+    resolvePause({ spawn: { paused: true, reason: "手动暂停" } });
+    expect(
+      await screen.findByRole("button", { name: "恢复委派" }),
+    ).toBeTruthy();
+    await waitFor(() => expect(refresh).not.toBeDisabled());
+  });
+
   it("暂停按钮同一 tick 双击只发一次请求（issue #652）", async () => {
     let resolvePause!: (value: unknown) => void;
     mockPost.mockImplementation(

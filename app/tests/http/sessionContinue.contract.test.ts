@@ -15,7 +15,7 @@ import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type http from 'http';
 import type { HandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
 import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl';
-import { createQueryOpsPort } from '../../src/runtime/api/ops/queryOpsPortImpl';
+import { createQueryOpsPort } from '../../src/entrypoints/queryOpsPortImpl';
 import {
   getBudgetSuspendCoordinator,
   resetBudgetSuspendForTest,

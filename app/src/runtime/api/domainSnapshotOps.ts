@@ -36,8 +36,7 @@ import type {
   LlamaDownloadProgressDto,
   SystemPromptContextDto,
 } from '@openliri/service/ports/aiOpsPorts';
-import type { QueryOpsPort } from '@openliri/service/runtime/api/queryOpsPorts';
-import { createQueryOpsPort } from './ops/queryOpsPortImpl';
+
 import type {
   AgentRoleStorePort,
   TeamStorePort,
@@ -940,12 +939,6 @@ export class DomainSnapshotOps {
         }) as never;
       },
     };
-  }
-
-  // ---- 查询日志 / Buddy / 命令（零散单点收尾；见 CoreAPI 声明处沿革 D-111）----
-
-  async getQueryOpsPort(): Promise<QueryOpsPort> {
-    return createQueryOpsPort();
   }
 
   async getSkillsOpsPort(): Promise<SkillsOpsPort> {

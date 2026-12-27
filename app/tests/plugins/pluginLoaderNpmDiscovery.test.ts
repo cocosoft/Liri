@@ -113,6 +113,45 @@ describe('PluginLoader node_modules 包发现（Issue #712）', () => {
     expect(registered).toBe(0);
   });
 
+  it('成功加载文件插件 enabled=true，卸载后 enabled=false', async () => {
+    const root = makeRoot();
+    writeManifest(join(root, 'trusted-plugin'), 'trusted-plugin');
+    const saved = {
+      home: process.env.LIRI_HOME,
+      trusted: process.env.LIRI_PLUGIN_TRUSTED_IDS,
+      signature: process.env.LIRI_PLUGIN_REQUIRE_SIGNATURE,
+    };
+    process.env.LIRI_HOME = root;
+    process.env.LIRI_PLUGIN_TRUSTED_IDS = 'trusted-plugin';
+    process.env.LIRI_PLUGIN_REQUIRE_SIGNATURE = 'false';
+    try {
+      const host = new PluginHost(
+        { pluginDirectories: [root], autoLoad: false },
+        {},
+        stubPorts
+      );
+      hosts.push(host);
+      await host.loadInstalledPlugins();
+      expect(
+        host.getPluginInfoList().find((p) => p.id === 'trusted-plugin')?.enabled
+      ).toBe(true);
+
+      await host.unloadPlugin('trusted-plugin');
+      expect(
+        host.getPluginInfoList().find((p) => p.id === 'trusted-plugin')?.enabled
+      ).toBe(false);
+    } finally {
+      if (saved.home === undefined) delete process.env.LIRI_HOME;
+      else process.env.LIRI_HOME = saved.home;
+      if (saved.trusted === undefined)
+        delete process.env.LIRI_PLUGIN_TRUSTED_IDS;
+      else process.env.LIRI_PLUGIN_TRUSTED_IDS = saved.trusted;
+      if (saved.signature === undefined)
+        delete process.env.LIRI_PLUGIN_REQUIRE_SIGNATURE;
+      else process.env.LIRI_PLUGIN_REQUIRE_SIGNATURE = saved.signature;
+    }
+  });
+
   it('PluginHost.loadPlugin 在首次找不到时刷新发现新安装的包', async () => {
     const root = makeRoot();
     const host = new PluginHost(

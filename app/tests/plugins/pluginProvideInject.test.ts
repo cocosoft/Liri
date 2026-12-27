@@ -146,6 +146,39 @@ describe('插件 provides ↔ inject（A2b）', () => {
     expect(state.injected?.greet()).toBe('hi-2.0.0');
   });
 
+  it('部分服务注册后挂起列表仅显示仍缺失的服务', async () => {
+    const secondKey = 'plugin.acme.secondary' as KernelServiceKey;
+    const consumer = createPlugin({
+      id: 'consumer-partial',
+      name: 'Consumer Partial',
+      version: '1.0.0',
+      description: 'partial consumer',
+      author: 'test',
+      category: 'other',
+      dependencies: ['acme'],
+      inject: [SERVICE_KEY, secondKey],
+      activate: () => {},
+    });
+    await host.registerPluginFromSDK(consumer);
+    expect(
+      host.getPendingSdkPlugins().find((p) => p.pluginId === 'consumer-partial')
+        ?.missing
+    ).toEqual([SERVICE_KEY, secondKey]);
+
+    await host.registerPluginFromSDK(makeProvider());
+    await waitFor(
+      () =>
+        host
+          .getPendingSdkPlugins()
+          .find((p) => p.pluginId === 'consumer-partial')?.missing.length === 1,
+      300
+    );
+    expect(
+      host.getPendingSdkPlugins().find((p) => p.pluginId === 'consumer-partial')
+        ?.missing
+    ).toEqual([secondKey]);
+  });
+
   it('SdkPluginAdapter：未声明 provide 被拒；命名空间不匹配被拒；释放后注销', () => {
     const registry = getKernelServiceRegistry();
     const adapter = new SdkPluginAdapter(registry);

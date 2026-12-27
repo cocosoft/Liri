@@ -506,6 +506,7 @@ export class PluginHost {
     enabled = true
   ): Promise<void> {
     try {
+      plugin.enabled = enabled;
       // 从插件清单提取真实依赖（修复：原实现 dependencies 硬编码空数组）
       const manifest = (plugin.manifest ?? {}) as Record<string, unknown>;
       const manifestDeps = manifest.dependencies;
@@ -1047,6 +1048,8 @@ export class PluginHost {
             timedOut: true,
           });
         }
+      } else {
+        entry.missing = missingRequired;
       }
     }
   }
@@ -1155,6 +1158,7 @@ export class PluginHost {
       entry.plugin
     );
     if (missingRequired.length > 0) {
+      entry.missing = missingRequired;
       logger.warn(
         `SDK plugin ${pluginId} 重试仍缺服务: ${missingRequired.join(', ')}`
       );

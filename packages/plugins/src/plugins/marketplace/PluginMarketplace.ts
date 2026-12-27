@@ -583,6 +583,7 @@ export class PluginMarketplace {
    * 获取缓存是否有效
    */
   isCacheValid(): boolean {
+    if (!this.cacheAvailable) return false;
     const meta = this.readCacheMeta();
     if (!meta) return false;
     return Date.now() - meta.cachedAt < meta.ttlMs;
@@ -592,6 +593,7 @@ export class PluginMarketplace {
    * 获取缓存过期时间（剩余毫秒）
    */
   getCacheTimeToLive(): number {
+    if (!this.cacheAvailable) return 0;
     const meta = this.readCacheMeta();
     if (!meta) return 0;
     const remaining = meta.ttlMs - (Date.now() - meta.cachedAt);

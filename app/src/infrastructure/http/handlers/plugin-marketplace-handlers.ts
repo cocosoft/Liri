@@ -118,6 +118,7 @@ export async function handlePluginPendingList(
     // 刷新超时标记后返回快照（2026-09-30 D-92：改经 CoreAPI 端口）
     const port = await getCoreAPI().getPluginAdminPort();
     await port.checkPendingSdkTimeouts();
+    await port.retryTimedOutPendingSdkPlugins();
     const pending = await port.getPendingSdkPlugins();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(pending));

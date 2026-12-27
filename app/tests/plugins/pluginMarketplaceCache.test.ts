@@ -107,6 +107,50 @@ describe('PluginMarketplace.loadLocalCache（#111）', () => {
     ).toEqual([]);
   });
 
+  test('目录文件缺失/损坏时 isCacheValid=false 且 TTL=0', async () => {
+    const cacheDir = join(root, 'plugins', 'cache');
+    mkdirSync(cacheDir, { recursive: true });
+    writeFileSync(
+      join(cacheDir, 'marketplace-catalog-meta.json'),
+      JSON.stringify({ cachedAt: Date.now(), ttlMs: 3600 * 1000 }),
+      'utf-8'
+    );
+    const PluginMarketplaceClass = await loadClassName();
+    const missing = new PluginMarketplaceClass();
+    expect(missing.isCacheValid()).toBe(false);
+    expect(missing.getCacheTimeToLive()).toBe(0);
+
+    writeFileSync(
+      join(cacheDir, 'marketplace-catalog.json'),
+      '{broken-json',
+      'utf-8'
+    );
+    const corrupted = new PluginMarketplaceClass();
+    expect(corrupted.isCacheValid()).toBe(false);
+    expect(corrupted.getCacheTimeToLive()).toBe(0);
+
+    writeFileSync(
+      join(cacheDir, 'marketplace-catalog.json'),
+      JSON.stringify([
+        {
+          id: 'valid-plugin',
+          name: 'Valid Plugin',
+          description: 'cached',
+          version: '1.0.0',
+          author: 'tester',
+          tags: [],
+          downloads: 0,
+          rating: 0,
+          updatedAt: '2026-01-01T00:00:00Z',
+        },
+      ]),
+      'utf-8'
+    );
+    const valid = new PluginMarketplaceClass();
+    expect(valid.isCacheValid()).toBe(true);
+    expect(valid.getCacheTimeToLive()).toBeGreaterThan(0);
+  });
+
   test('过期缓存仍回载并在远端失败时返回', async () => {
     const cacheDir = join(root, 'plugins', 'cache');
     mkdirSync(cacheDir, { recursive: true });

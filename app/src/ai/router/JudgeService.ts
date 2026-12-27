@@ -36,6 +36,7 @@ import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error';
 import { trackUsage } from '@modules/ai';
+import { extractJsonObject } from './jsonObjectExtractor.js';
 
 const logger = getLogger('ai:judge');
 
@@ -170,57 +171,6 @@ export class JudgeService {
   }
 
   /**
-   * 从响应文本中提取首个含 `tier` 的合法 JSON 对象（Issue #660）。
-   * 括号配平 + 字符串/转义感知，避免贪婪正则跨多个 JSON 对象误匹配。
-   */
-  private extractJsonObject(content: string): Record<string, unknown> | null {
-    for (
-      let start = content.indexOf('{');
-      start !== -1;
-      start = content.indexOf('{', start + 1)
-    ) {
-      let depth = 0;
-      let inString = false;
-      let escaped = false;
-      for (let i = start; i < content.length; i++) {
-        const ch = content[i];
-        if (inString) {
-          if (escaped) escaped = false;
-          else if (ch === '\\') escaped = true;
-          else if (ch === '"') inString = false;
-          continue;
-        }
-        if (ch === '"') {
-          inString = true;
-          continue;
-        }
-        if (ch === '{') {
-          depth++;
-        } else if (ch === '}') {
-          depth--;
-          if (depth === 0) {
-            try {
-              const parsed: unknown = JSON.parse(content.slice(start, i + 1));
-              if (
-                parsed &&
-                typeof parsed === 'object' &&
-                !Array.isArray(parsed) &&
-                'tier' in (parsed as Record<string, unknown>)
-              ) {
-                return parsed as Record<string, unknown>;
-              }
-            } catch {
-              // 非合法 JSON 候选：继续尝试后续 `{`
-            }
-            break;
-          }
-        }
-      }
-    }
-    return null;
-  }
-
-  /**
    * 解析 LLM 返回的 JSON
    */
   private parseResponse(content: string): {
@@ -228,7 +178,7 @@ export class JudgeService {
     confidence: number;
     reason: string;
   } {
-    const parsed = this.extractJsonObject(content);
+    const parsed = extractJsonObject(content, 'tier');
     if (!parsed) {
       // JSON 解析失败：按关键词启发式兜底
       return {

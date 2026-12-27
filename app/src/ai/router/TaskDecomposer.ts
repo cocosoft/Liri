@@ -57,6 +57,7 @@ import { trackUsage } from '../UsageTracker.js';
 import { getTaskConcurrencyLimits } from '../../tasks/limits.js';
 // M1（2026-10-06）：分解结果结构校验（单一事实源 `decompositionSchema.ts`；CS01）
 import { validateDecompositionShape } from './decompositionSchema.js';
+import { extractJsonObject } from './jsonObjectExtractor.js';
 
 const logger = getLogger('ai:task-decomposer');
 
@@ -261,9 +262,8 @@ export class TaskDecomposer {
    */
   private parseDecomposition(content: string): DecompositionResult {
     try {
-      const jsonMatch = content.match(/\{[\s\S]*"subTasks"[\s\S]*\}/);
-      const json = jsonMatch ? jsonMatch[0] : content;
-      const rawParsed: unknown = JSON.parse(json);
+      const rawParsed: unknown =
+        extractJsonObject(content, 'subTasks') ?? JSON.parse(content);
 
       const shape = validateDecompositionShape(rawParsed, MAX_SUBTASKS);
       if (!shape.ok) {

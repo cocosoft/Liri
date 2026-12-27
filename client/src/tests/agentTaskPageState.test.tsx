@@ -280,6 +280,69 @@ describe("AgentPage Enter 快捷执行守卫（issue #651）", () => {
   });
 });
 
+describe("Agent 任务列表加载竞态（issue #815）", () => {
+  it("旧列表响应晚返回不覆盖新列表，且 loading 收敛", async () => {
+    let resolveOld!: (tasks: AgentTask[]) => void;
+    let resolveNew!: (tasks: AgentTask[]) => void;
+    vi.spyOn(agentService, "listTasks")
+      .mockImplementationOnce(
+        () =>
+          new Promise<AgentTask[]>((resolve) => {
+            resolveOld = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<AgentTask[]>((resolve) => {
+            resolveNew = resolve;
+          }),
+      );
+
+    const oldRequest = useAgentListStore.getState().loadTasks();
+    const newRequest = useAgentListStore
+      .getState()
+      .loadTasks({ silent: true });
+    resolveNew([makeTask({ id: "task-new" })]);
+    await newRequest;
+    expect(useAgentListStore.getState().isLoading).toBe(false);
+    resolveOld([makeTask({ id: "task-old" })]);
+    await oldRequest;
+
+    expect(useAgentListStore.getState().tasks[0]?.id).toBe("task-new");
+    expect(useAgentListStore.getState().isLoading).toBe(false);
+  });
+
+  it("旧列表请求失败晚返回不写入错误", async () => {
+    let rejectOld!: (error: Error) => void;
+    let resolveNew!: (tasks: AgentTask[]) => void;
+    vi.spyOn(agentService, "listTasks")
+      .mockImplementationOnce(
+        () =>
+          new Promise<AgentTask[]>((_resolve, reject) => {
+            rejectOld = reject;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<AgentTask[]>((resolve) => {
+            resolveNew = resolve;
+          }),
+      );
+
+    const oldRequest = useAgentListStore.getState().loadTasks();
+    const newRequest = useAgentListStore
+      .getState()
+      .loadTasks({ silent: true });
+    resolveNew([makeTask({ id: "task-new" })]);
+    await newRequest;
+    rejectOld(new Error("old list failed"));
+    await oldRequest;
+
+    expect(useAgentListStore.getState().error).toBeNull();
+    expect(useAgentListStore.getState().tasks[0]?.id).toBe("task-new");
+  });
+});
+
 describe("AgentPage 执行同一 tick 防重（issue #802）", () => {
   it("同一 tick 双击执行只提交一次，完成后可再次执行", async () => {
     vi.spyOn(agentService, "listTasks").mockResolvedValue([]);

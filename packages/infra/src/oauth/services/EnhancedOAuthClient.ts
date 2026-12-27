@@ -10,6 +10,10 @@ const logger = getLogger('EnhancedOAuthClient');
 import { OAuthDiscovery } from '../services/OAuthDiscovery.js';
 import type { OAuthServerMetadata } from '../types/OAuthDiscoveryTypes';
 import { TokenManager, type CachedToken } from '../services/TokenManager.js';
+import {
+  OAUTH_CLIENT_USER_AGENT,
+  parseOAuthSuccessBody,
+} from '../services/OAuthClient.js';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 
 function buildTokenForm(
@@ -175,6 +179,7 @@ export class EnhancedOAuthClient {
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
           Accept: 'application/json',
+          'User-Agent': OAUTH_CLIENT_USER_AGENT,
         },
         body: form.toString(),
         signal: AbortSignal.timeout(15000),
@@ -189,7 +194,13 @@ export class EnhancedOAuthClient {
         );
       }
 
-      const data = (await response.json()) as Record<string, unknown>;
+      const rawBody = await response.text();
+      const contentType = response.headers.get('content-type') ?? undefined;
+      const data = parseOAuthSuccessBody(
+        rawBody,
+        contentType,
+        this.metadata.tokenEndpoint
+      );
       const token = parseTokenData(data);
 
       logger.info('Token exchange successful');
@@ -230,6 +241,7 @@ export class EnhancedOAuthClient {
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
           Accept: 'application/json',
+          'User-Agent': OAUTH_CLIENT_USER_AGENT,
         },
         body: form.toString(),
         signal: AbortSignal.timeout(15000),
@@ -244,7 +256,13 @@ export class EnhancedOAuthClient {
         );
       }
 
-      const data = (await response.json()) as Record<string, unknown>;
+      const rawBody = await response.text();
+      const contentType = response.headers.get('content-type') ?? undefined;
+      const data = parseOAuthSuccessBody(
+        rawBody,
+        contentType,
+        this.metadata.tokenEndpoint
+      );
       const token = parseTokenData(data, refreshToken);
 
       logger.info('Token refresh successful');

@@ -59,6 +59,91 @@ async function ensureDefaultSTTProvidersRegistered(): Promise<void> {
   });
 }
 
+interface PersonaPayload {
+  name?: string;
+  description?: string;
+  provider?: string;
+  voice?: string;
+  speed?: number;
+  language?: string;
+  format?: string;
+}
+
+const PERSONA_FIELDS = [
+  'name',
+  'description',
+  'provider',
+  'voice',
+  'speed',
+  'language',
+  'format',
+] as const;
+
+/** 解析并校验请求体必须为 JSON 对象 */
+function parseJsonObjectBody(
+  body: string
+):
+  | { ok: true; value: Record<string, unknown> }
+  | { ok: false; message: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return { ok: false, message: '请求体不是合法 JSON' };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, message: '请求体必须是 JSON 对象' };
+  }
+  return { ok: true, value: parsed as Record<string, unknown> };
+}
+
+/** 校验人设字段（仅白名单字段，忽略 id/未知字段，防止覆盖内部字段或写入脏数据） */
+function validatePersonaPayload(
+  payload: Record<string, unknown>,
+  requireAllRequired: boolean
+): { ok: true; value: PersonaPayload } | { ok: false; message: string } {
+  const value: PersonaPayload = {};
+  const record = value as Record<string, unknown>;
+  for (const field of PERSONA_FIELDS) {
+    if (!(field in payload) || payload[field] === undefined) continue;
+    const raw = payload[field];
+    if (field === 'speed') {
+      if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) {
+        return { ok: false, message: 'speed 必须为有限正数' };
+      }
+      record[field] = raw;
+      continue;
+    }
+    if (typeof raw !== 'string') {
+      return { ok: false, message: `${field} 必须为字符串` };
+    }
+    if (
+      field !== 'description' &&
+      field !== 'format' &&
+      raw.trim().length === 0
+    ) {
+      return { ok: false, message: `${field} 不能为空字符串` };
+    }
+    record[field] = raw;
+  }
+  if (requireAllRequired) {
+    for (const field of [
+      'name',
+      'provider',
+      'voice',
+      'speed',
+      'language',
+    ] as const) {
+      if (record[field] === undefined) {
+        return { ok: false, message: `缺少必填字段: ${field}` };
+      }
+    }
+  } else if (Object.keys(record).length === 0) {
+    return { ok: false, message: '至少提供一个可更新字段' };
+  }
+  return { ok: true, value };
+}
+
 // ========== 语音会话内存存储 ==========
 
 /** 语音会话信息 */
@@ -566,7 +651,51 @@ export async function handleTTSSynthesize(
   try {
     if (rejectIfVoiceDisabled(res)) return;
     const body = await readRequestBody(req);
-    const { text, voiceId, provider, format, speed } = JSON.parse(body);
+    const parsed = parseJsonObjectBody(body);
+    if (!parsed.ok) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_request',
+        message: parsed.message,
+      });
+      return;
+    }
+    const payload = parsed.value;
+    const text = payload['text'];
+    if (typeof text !== 'string' || text.trim().length === 0) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_request',
+        message: 'text 必须为非空字符串',
+      });
+      return;
+    }
+    for (const field of ['voiceId', 'provider', 'format'] as const) {
+      if (payload[field] !== undefined && typeof payload[field] !== 'string') {
+        sendApiError(res, {
+          status: 400,
+          code: 'invalid_request',
+          message: `${field} 必须为字符串`,
+        });
+        return;
+      }
+    }
+    const speedRaw = payload['speed'];
+    if (
+      speedRaw !== undefined &&
+      (typeof speedRaw !== 'number' || !Number.isFinite(speedRaw))
+    ) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_request',
+        message: 'speed 必须为有限数字',
+      });
+      return;
+    }
+    const voiceId = payload['voiceId'] as string | undefined;
+    const provider = payload['provider'] as string | undefined;
+    const format = payload['format'] as string | undefined;
+    const speed = typeof speedRaw === 'number' ? speedRaw : undefined;
 
     const { TTSRegistry, EdgeTTSProvider } =
       await import('@openliri/service/services/voice/services/ttsProvider');
@@ -1029,12 +1158,31 @@ export async function handleCreatePersona(
 ): Promise<void> {
   try {
     const body = await readRequestBody(req);
-    const options = JSON.parse(body);
+    const parsed = parseJsonObjectBody(body);
+    if (!parsed.ok) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_request',
+        message: parsed.message,
+      });
+      return;
+    }
+    const validated = validatePersonaPayload(parsed.value, true);
+    if (!validated.ok) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_request',
+        message: validated.message,
+      });
+      return;
+    }
 
     const { TTSPersonaManager } =
       await import('@openliri/service/services/voice/services/ttsPersonaManager');
 
-    const persona = TTSPersonaManager.create(options);
+    const persona = TTSPersonaManager.create(
+      validated.value as Parameters<typeof TTSPersonaManager.create>[0]
+    );
 
     res.writeHead(201, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(persona));
@@ -1083,12 +1231,29 @@ export async function handleUpdatePersona(
 ): Promise<void> {
   try {
     const body = await readRequestBody(req);
-    const partial = JSON.parse(body);
+    const parsed = parseJsonObjectBody(body);
+    if (!parsed.ok) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_request',
+        message: parsed.message,
+      });
+      return;
+    }
+    const validated = validatePersonaPayload(parsed.value, false);
+    if (!validated.ok) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_request',
+        message: validated.message,
+      });
+      return;
+    }
 
     const { TTSPersonaManager } =
       await import('@openliri/service/services/voice/services/ttsPersonaManager');
 
-    const success = TTSPersonaManager.update(personaId, partial);
+    const success = TTSPersonaManager.update(personaId, validated.value);
     if (!success) {
       res.writeHead(404, { 'Content-Type': 'application/json' });
       res.end(

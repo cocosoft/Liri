@@ -205,7 +205,9 @@ export function decidePluginCapabilities(input: {
   }
 
   const allowedSet = input.grants?.get(input.pluginId) ?? new Set<string>();
-  const granted = parsed.declared.filter((c) => allowedSet.has(c));
+  const granted = PLUGIN_CAPABILITIES_IMPLEMENTED.filter((cap) =>
+    allowedSet.has(cap)
+  );
   const missing = parsed.declared.filter((c) => !allowedSet.has(c));
   return {
     allowed: missing.length === 0,

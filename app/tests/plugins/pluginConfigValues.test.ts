@@ -155,6 +155,43 @@ describe('validatePluginConfigPatch', () => {
     });
   });
 
+  it('array/object 类型不符被拒，正确类型通过', () => {
+    const complexSchema: PluginConfigSchema = {
+      pluginId: 'demo',
+      version: '1.0.0',
+      items: [
+        { key: 'tags', type: 'array', label: '标签' },
+        { key: 'extra', type: 'object', label: '扩展' },
+      ],
+    };
+    const bad = validatePluginConfigPatch(
+      complexSchema,
+      {},
+      {
+        tags: 'not-array',
+        extra: [],
+      }
+    );
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) {
+      expect(bad.errors.join()).toContain('标签');
+      expect(bad.errors.join()).toContain('扩展');
+    }
+    expect(
+      validatePluginConfigPatch(
+        complexSchema,
+        {},
+        {
+          tags: ['a'],
+          extra: { x: 1 },
+        }
+      )
+    ).toEqual({
+      ok: true,
+      values: { tags: ['a'], extra: { x: 1 } },
+    });
+  });
+
   it('未声明 schema ⇒ 无约束放行（与 PluginConfigManager 同口径）', () => {
     expect(validatePluginConfigPatch(undefined, {}, { anything: 1 })).toEqual({
       ok: true,

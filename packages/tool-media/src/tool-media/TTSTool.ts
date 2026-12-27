@@ -22,7 +22,7 @@ import voiceService, {
 import { configManager } from '@openliri/infra/config';
 import { globalEventBus } from '@openliri/kernel';
 import type { EventSubscription } from '@openliri/kernel';
-import { parse, join, resolve, relative, isAbsolute } from 'path';
+import { parse, join, resolve, relative, isAbsolute, dirname } from 'path';
 import { sanitizeFileName } from '@openliri/service/services/file/fileNaming';
 
 const logger = getLogger('tools:tts');
@@ -464,8 +464,9 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                       };
                     }
 
-                    // 使用 fs 保存文件
-                    const { writeFile } = await import('fs/promises');
+                    // 使用 fs 保存文件（Issue #1597：确保输出父目录存在）
+                    const { mkdir, writeFile } = await import('fs/promises');
+                    await mkdir(dirname(targetPath), { recursive: true });
                     await writeFile(targetPath, audioBuffer);
 
                     return {

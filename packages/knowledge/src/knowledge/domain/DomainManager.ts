@@ -12,11 +12,7 @@ import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { existsSync } from 'fs';
 import { load, dump } from 'js-yaml';
 import { getLogger } from '@openliri/infra/monitoring';
-import {
-  resolveDomainsRoot,
-  resolveDomainDir,
-  resolveDomainSchemaDir,
-} from '@openliri/infra/environment';
+import { resolveDomainsRoot } from '@openliri/infra/environment';
 
 const logger = getLogger('knowledge:domain:domainManager');
 
@@ -104,6 +100,33 @@ export class DomainManager {
     return this.domainsRoot;
   }
 
+  /** 校验域名（单段安全名称），非法抛错 */
+  private assertDomainName(name: unknown): string {
+    if (typeof name !== 'string') {
+      throw new Error(`非法域名: ${String(name)}`);
+    }
+    const trimmed = name.trim();
+    if (
+      !trimmed ||
+      trimmed === '.' ||
+      trimmed === '..' ||
+      trimmed.startsWith('.') ||
+      /[. ]$/.test(trimmed) ||
+      /[\\/\u0000-\u001f<>:"|?*]/.test(trimmed)
+    ) {
+      throw new Error(`非法域名: ${name}`);
+    }
+    return trimmed;
+  }
+
+  private domainDir(name: string): string {
+    return join(this.domainsRoot, this.assertDomainName(name));
+  }
+
+  private schemaDir(name: string): string {
+    return join(this.domainDir(name), '.schema');
+  }
+
   /**
    * 确保域根目录存在
    */
@@ -150,28 +173,29 @@ export class DomainManager {
     name: string,
     overrides?: Partial<Omit<DomainConfig, 'name' | 'createdAt'>>
   ): Promise<DomainConfig> {
-    const domainDir = resolveDomainDir(name);
+    const safeName = this.assertDomainName(name);
+    const domainDir = this.domainDir(safeName);
     if (existsSync(domainDir)) {
-      throw new Error(`域 "${name}" 已存在`);
+      throw new Error(`域 "${safeName}" 已存在`);
     }
 
     // 创建目录结构
     await mkdir(join(domainDir, 'wiki'), { recursive: true });
-    await mkdir(resolveDomainSchemaDir(name), { recursive: true });
+    await mkdir(this.schemaDir(safeName), { recursive: true });
 
     // 写入 .domain.yaml
     const config: DomainConfig = {
-      name,
-      label: overrides?.label || name,
+      name: safeName,
+      label: overrides?.label || safeName,
       description: overrides?.description || '',
       queryHints: overrides?.queryHints || { keywords: [] },
       allowedCrossDomainRefs: overrides?.allowedCrossDomainRefs || [],
       createdAt: Date.now(),
     };
 
-    await this.writeConfig(name, config);
+    await this.writeConfig(safeName, config);
 
-    logger.info('域已创建', { name, path: domainDir });
+    logger.info('域已创建', { name: safeName, path: domainDir });
 
     return config;
   }
@@ -180,11 +204,17 @@ export class DomainManager {
    * 获取域配置
    */
   async getConfig(name: string): Promise<DomainConfig | null> {
-    const configPath = join(resolveDomainDir(name), DOMAIN_CONFIG_FILENAME);
+    let safeName: string;
+    try {
+      safeName = this.assertDomainName(name);
+    } catch {
+      return null;
+    }
+    const configPath = join(this.domainDir(safeName), DOMAIN_CONFIG_FILENAME);
 
     if (!existsSync(configPath)) {
       // 对 default 域，不存在则返回默认配置
-      if (name === 'default') {
+      if (safeName === 'default') {
         return { ...DEFAULT_DOMAIN_CONFIG };
       }
       return null;
@@ -194,7 +224,7 @@ export class DomainManager {
       const raw = await readFile(configPath, 'utf-8');
       return this.parseYaml(raw);
     } catch (error) {
-      logger.warning('读取域配置失败', { name, error });
+      logger.warning('读取域配置失败', { name: safeName, error });
       return null;
     }
   }
@@ -203,7 +233,7 @@ export class DomainManager {
    * 获取域内 wiki 页面数量
    */
   private async countWikiPages(name: string): Promise<number> {
-    const wikiDir = join(resolveDomainDir(name), 'wiki');
+    const wikiDir = join(this.domainDir(name), 'wiki');
     if (!existsSync(wikiDir)) return 0;
 
     try {
@@ -222,7 +252,7 @@ export class DomainManager {
    * 写入域配置
    */
   private async writeConfig(name: string, config: DomainConfig): Promise<void> {
-    const configPath = join(resolveDomainDir(name), DOMAIN_CONFIG_FILENAME);
+    const configPath = join(this.domainDir(name), DOMAIN_CONFIG_FILENAME);
     const yaml = dump(config, { lineWidth: -1, noRefs: true });
     await writeFileAtomic(configPath, yaml);
   }

@@ -40,6 +40,7 @@ export function SessionsTab({ isDark }: { isDark: boolean }) {
   const [sessionsTotal, setSessionsTotal] = useState(0);
   const [isLoadingSessions, setIsLoadingSessions] = useState(false);
   const [isLoadingMoreSessions, setIsLoadingMoreSessions] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [loadingSessionId, setLoadingSessionId] = useState<string | null>(null);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
   const [sessionsSearchInput, setSessionsSearchInput] =
@@ -139,6 +140,46 @@ export function SessionsTab({ isDark }: { isDark: boolean }) {
     setSelectedSession(null);
   };
 
+  const handleExportSessions = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const search = sessionsSearchQuery.trim() || undefined;
+      const result = await monitorService.getSessions({
+        limit: 1000,
+        offset: 0,
+        search,
+      });
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        filters: { search: search ?? null },
+        total: result.total,
+        truncated: result.total > result.sessions.length,
+        sessions: result.sessions,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `llm-sessions-${Date.now()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      addToast("success", t("logs.exportSuccess", { format: "JSON" }));
+    } catch (err) {
+      addToast(
+        "error",
+        t("logs.exportFailed"),
+        err instanceof Error ? err.message : String(err),
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const formatCost = (cost: number): string => {
     return cost.toFixed(4);
   };
@@ -185,6 +226,20 @@ export function SessionsTab({ isDark }: { isDark: boolean }) {
         >
           {t("logs.runLogsCount", { count: sessionsTotal })}
         </span>
+        <button
+          onClick={() => void fetchSessions(true)}
+          disabled={isLoadingSessions || isLoadingMoreSessions}
+          className="px-4 py-2 text-sm rounded-lg font-medium bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50"
+        >
+          {isLoadingSessions ? t("common.loading") : t("security.auditRefresh")}
+        </button>
+        <button
+          onClick={() => void handleExportSessions()}
+          disabled={exporting || isLoadingSessions}
+          className="px-4 py-2 text-sm rounded-lg font-medium bg-green-600 hover:bg-green-700 text-white disabled:opacity-50"
+        >
+          {exporting ? t("logs.exporting") : t("settings.logViewerExportJson")}
+        </button>
       </div>
 
       {sessionsError && (

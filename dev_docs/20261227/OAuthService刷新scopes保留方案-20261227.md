@@ -50,16 +50,16 @@
   （非空 scopes 覆盖语义保持；缺失/undefined/[] 均保留旧 scopes。）
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage + OAUTH_ENCRYPTION_KEY；恢复 afterEach）：
+- [x] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage + OAUTH_ENCRYPTION_KEY；恢复 afterEach）：
   - mock OAuthProvider（registerProvider）：refreshToken 返回 `{accessToken:'new-at', refreshToken:'new-rt', expiresAt: Date.now()+3600_000, scopes: []}`（另测 scopes undefined）；
   - cacheToken('p', {accessToken:'old', refreshToken:'old-rt', expiresAt: Date.now()+30_000, scopes:['read','write']})（落在 5min 刷新窗口）；
   - `await service.getToken('p', ['read'])` 非 null 且 `scopes` 为 ['read','write']（当前返回 null 失败）；缓存中的 scopes 同样保留；
   - 手动 `await service.refreshToken('p')` 返回/缓存 scopes 保持 ['read','write']；
   - 刷新响应返回 ['read','write','admin'] 时正常覆盖为三者。
-- [ ] **Step 2: 验证失败**：刷新后 scope 校验失败/缓存被清空。
-- [ ] **Step 3: 最小实现**：两处合并 scopes。
-- [ ] **Step 4: 验证通过**：新测试 + oauthTokenLifecycle / oauthServiceRevokeAllDisk / OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：刷新后 scope 校验失败/缓存被清空。
+- [x] **Step 3: 最小实现**：两处合并 scopes。
+- [x] **Step 4: 验证通过**：新测试 + oauthTokenLifecycle / oauthServiceRevokeAllDisk / OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

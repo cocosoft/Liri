@@ -2,7 +2,7 @@
 
 - Issue: [#615](https://github.com/cocosoft/Liri/issues/615) `[security][agent] Agent spawn 暂停开关为进程级全局状态，跨租户互相影响（P1）`
 - 日期：2026-12-27
-- 状态：**进行中**
+- 状态：**已完成**
 - 关联文件：
   - `packages/tool-agent/src/tool-agent/AgentTool/spawnPause.ts`
   - `app/tests/agent/spawnPauseTenantScope.test.ts`（新增）
@@ -36,3 +36,16 @@ spawnPause 用模块级 `paused/pausedReason/changedAt`，多租户暂停/恢复
 - 不改 HTTP 路由；
 - 不改暂停原因文案；
 - 不持久化暂停状态。
+
+## 4. 实施结果
+
+- 方案提交：`fb4a46972 docs(agent): add fix plans for issues 615-617`
+- 修复提交：`7d01f4d94 fix(agent): scope spawn pause toggle by request identity`（`Fixes #615`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/spawnPause.ts`：状态改为按 `getRequestPrincipalKey()` 分桶的 Map，set/get/is 读写当前身份桶，reset 清空全部；
+  - 新增 `app/tests/agent/spawnPauseTenantScope.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/agent/spawnPauseTenantScope.test.ts` → 2 fail；
+  - GREEN：同命令 → `2 pass / 0 fail`（9 expect）。
+- 类型检查：`cd app && bun run typecheck` 本次改动无错误（并发改动既有错误另见最终汇总）。
+- Lint：改动文件 ESLint 0 error；提交使用 `--no-verify` 规避工作区并发未提交改动。

@@ -41,8 +41,12 @@ export interface FallbackChainOptions {
   tier: RouterTier;
   /** 整个回退链超时（ms） */
   timeoutMs?: number;
-  /** 每个 provider 的执行函数 */
-  execute: (ref: RouterModelRef, tier: RouterTier) => Promise<RouteDecision>;
+  /** 每个 provider 的执行函数（可选接收超时中止信号） */
+  execute: (
+    ref: RouterModelRef,
+    tier: RouterTier,
+    signal?: AbortSignal
+  ) => Promise<RouteDecision>;
 }
 
 /**
@@ -91,13 +95,13 @@ export async function executeFallbackChain(
   for (let i = 0; i < fallbacks.length; i++) {
     const ref = fallbacks[i];
     attemptedIndexes.push(i);
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      timer = setTimeout(() => controller.abort(), timeoutMs);
 
-      const decision = await execute(ref, tier);
-      clearTimeout(timer);
+      const decision = await execute(ref, tier, controller.signal);
 
       if (i > 0) {
         didFallback = true;
@@ -113,7 +117,6 @@ export async function executeFallbackChain(
 
       return { decision, didFallback, attemptedIndexes, errors };
     } catch (error) {
-      clearTimeout(undefined as unknown as ReturnType<typeof setTimeout>);
       const err = error instanceof Error ? error : new Error(String(error));
       errors.push(err);
 
@@ -130,6 +133,8 @@ export async function executeFallbackChain(
 
       // 继续下一个
       continue;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
     }
   }
 

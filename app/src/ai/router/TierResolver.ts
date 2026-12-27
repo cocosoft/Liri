@@ -42,17 +42,26 @@ export class TierResolver {
    * 根据 tier 解析出完整的路由决策
    */
   resolve(tier: RouterTier): RouteDecision {
-    // 从配置中获取该 tier 的模型映射
-    const tierConfig =
-      this.config.tiers[tier] || this.config.tiers[this.config.defaultTier];
+    // 仅当请求档位存在且 model 非空时使用请求档位；否则回退 defaultTier
+    const requested = this.config.tiers[tier];
+    const fallback = this.config.tiers[this.config.defaultTier];
+    const useRequested = Boolean(requested?.model);
+    const tierConfig = useRequested
+      ? requested
+      : fallback?.model
+        ? fallback
+        : (requested ?? fallback);
+    const resolvedTier: RouterTier = useRequested
+      ? tier
+      : this.config.defaultTier;
 
-    if (!tierConfig) {
+    if (!tierConfig?.model) {
       logger.warning('TierResolver: 无可用 tier 配置，使用默认', { tier });
       return {
         provider: '',
         model: '',
         tier: this.config.defaultTier,
-        reason: `无 tier=${tier} 配置，使用默认`,
+        reason: `无 tier=${tier} 可用模型配置，使用默认`,
       };
     }
 
@@ -64,16 +73,20 @@ export class TierResolver {
     }
 
     logger.debug('TierResolver: 解析完成', {
-      tier,
+      tier: resolvedTier,
+      requestedTier: tier,
       model: tierConfig.model,
       provider: providerId,
     });
 
+    const providerSuffix = providerId ? ` @ ${providerId}` : '';
     return {
       provider: providerId,
       model: tierConfig.model,
-      tier,
-      reason: `TierResolver: ${tier} → ${tierConfig.model}${providerId ? ` @ ${providerId}` : ''}`,
+      tier: resolvedTier,
+      reason: useRequested
+        ? `TierResolver: ${tier} → ${tierConfig.model}${providerSuffix}`
+        : `TierResolver: 无 tier=${tier} 可用模型，回退 ${resolvedTier} → ${tierConfig.model}${providerSuffix}`,
     };
   }
 

@@ -37,9 +37,11 @@ import {
   createProjectOpsFacade,
   createQueryOpsFacade,
   createResourceGovernorSnapshotFacade,
+  createAgentTaskOpsFacade,
   createSandboxOpsFacade,
   createSkillsHelperOpsFacade,
   createSkillsOpsFacade,
+  createTaskOpsFacade,
   createTenantPurgeFacade,
   createToolsPortFacade,
   createToolVisibilityOpsFacade,
@@ -142,6 +144,8 @@ export async function registerCoreApiAppDeps(): Promise<void> {
     queryOps: createQueryOpsFacade(),
     skillsOps: createSkillsOpsFacade(),
     skillsHelpers: createSkillsHelperOpsFacade(),
+    taskOps: createTaskOpsFacade(),
+    agentTaskOps: createAgentTaskOpsFacade(),
   });
 
   // P26-1 §9.2（D6=B，2026-10-07）：跨会话抢占 = **中止并丢弃**被抢占会话的流。

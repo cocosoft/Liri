@@ -351,6 +351,15 @@ export interface CoreApiAppDeps {
   skillsHelpers?: () => Promise<
     import('@openliri/service/runtime/api/skillsOpsPorts').SkillsHelperOps
   >;
+  /** 2026-12-27（P1-2 切片 16）：任务运维端口门面（runtime -> tasks 收口） */
+  taskOps?: () => Promise<TaskOpsPort>;
+  /** 2026-12-27（P1-2 切片 16）：代理任务执行门面（runtime -> tasks 收口） */
+  agentTaskOps?: () => Promise<{
+    executeAgentTask(
+      params: import('./CoreAPI').AgentTaskParams,
+      coordinator: import('@openliri/service/runtime/coordinator').Coordinator
+    ): Promise<import('./CoreAPI').AgentResult>;
+  }>;
 }
 
 let _registeredAppDeps: CoreApiAppDeps | undefined;
@@ -1093,7 +1102,7 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   async getTaskOpsPort(): Promise<TaskOpsPort> {
-    return this.domainSnapshotOps.getTaskOpsPort();
+    return this.requireAppFacade('taskOps', this.appDeps.taskOps);
   }
 
   async getAiOpsPort(): Promise<AiOpsPort> {
@@ -1833,7 +1842,11 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   async executeAgentTask(params: AgentTaskParams): Promise<AgentResult> {
-    return this.sessionAgentOps.executeAgentTask(params);
+    const ops = await this.requireAppFacade(
+      'agentTaskOps',
+      this.appDeps.agentTaskOps
+    );
+    return ops.executeAgentTask(params, this.coordinator);
   }
 
   async getAgentProgress(agentId: string): Promise<AgentProgress | undefined> {

@@ -1385,3 +1385,25 @@ export function createSkillsHelperOpsFacade(): () => Promise<
     };
   };
 }
+/** 2026-12-27（P1-2 切片 16）：任务运维端口门面（runtime -> tasks 收口） */
+export function createTaskOpsFacade(): () => Promise<
+  import('@openliri/service/runtime/api/taskOpsPorts').TaskOpsPort
+> {
+  return async () => {
+    const { createTaskOpsPort } = await import('./taskOpsPortImpl');
+    return createTaskOpsPort();
+  };
+}
+
+/** 2026-12-27（P1-2 切片 16）：代理任务执行门面（runtime -> tasks 收口） */
+export function createAgentTaskOpsFacade(): () => Promise<{
+  executeAgentTask(
+    params: import('../runtime/api/CoreAPI').AgentTaskParams,
+    coordinator: import('@openliri/service/runtime/coordinator').Coordinator
+  ): Promise<import('../runtime/api/CoreAPI').AgentResult>;
+}> {
+  return async () => {
+    const { executeAgentTask } = await import('./agentTaskOpsImpl');
+    return { executeAgentTask };
+  };
+}

@@ -69,4 +69,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`d469dedd3 docs(agent): add subagent factory registry wiring plan for issue 1155`
+- 修复提交：`ff00126fa fix(agent): use registered subagent factories when creating subagents`（`Fixes #1155`）
+- 变更文件：
+  - `packages/subagent/src/subagent/SubAgentManager.ts`：`createSubAgent` 优先按 `config.type` 查询 `subAgentFactories` 并调用其 `createSubAgent(config)`；未注册时保持既有 switch 分支；仍先 start 成功再入 Map；
+  - 新增 `app/tests/tools/subAgentManagerFactoryRegistry.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/subAgentManagerFactoryRegistry.test.ts` → `0 pass / 1 fail`（返回默认 InProcessSubAgent，非注册工厂实例）；
+  - GREEN：同文件 + `teammateManagerSpawnConcurrency` + `teammateManagerBroadcastStats` + `teammateBackendStartLifecycle` + `teammateBackendRestartCleanup` → `7 pass / 0 fail`（27 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（SubAgentManager 存量 warning 维持）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

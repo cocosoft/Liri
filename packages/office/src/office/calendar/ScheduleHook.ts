@@ -442,7 +442,14 @@ export class ScheduleHook {
   }): Promise<void> {
     try {
       const notice = await this._notice();
-      const startTs = Math.floor(new Date(event.start).getTime() / 1000);
+      const startDate = new Date(event.start);
+      const startTs = Math.floor(startDate.getTime() / 1000);
+      // 通知跳转日期须与日历页一致（本地日期），不能用 UTC ISO slice
+      const dateParam = Number.isNaN(startDate.getTime())
+        ? event.start.slice(0, 10)
+        : `${startDate.getFullYear()}-${String(
+            startDate.getMonth() + 1
+          ).padStart(2, '0')}-${String(startDate.getDate()).padStart(2, '0')}`;
       await notice.create({
         category: 'notice',
         priority: 'normal',
@@ -452,7 +459,7 @@ export class ScheduleHook {
         source_ref: event.id,
         link_to: {
           type: 'page',
-          id: `/office/calendar?date=${event.start.slice(0, 10)}`,
+          id: `/office/calendar?date=${dateParam}`,
           label: '查看日历',
         },
         expires_at: startTs,

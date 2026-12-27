@@ -333,6 +333,7 @@ export class FAQService {
     offset?: number;
     limit?: number;
   }): Promise<FAQEntry[]> {
+    if (!params || typeof params !== 'object') return [];
     await this.init();
     let sql = `SELECT * FROM ${FAQ_TABLE} WHERE knowledge_base = ? AND owner_key = ?`;
     const args: unknown[] = [params.knowledgeBaseName, this.owner()];
@@ -409,6 +410,7 @@ export class FAQService {
 
   /** 关键词搜索（只搜当前归属者） */
   async search(params: FAQSearchParams): Promise<FAQEntry[]> {
+    if (!params || typeof params !== 'object') return [];
     await this.init();
     if (typeof params.query !== 'string') return [];
     const tokens = params.query.toLowerCase().split(/\s+/).filter(Boolean);

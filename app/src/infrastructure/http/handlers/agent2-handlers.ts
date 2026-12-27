@@ -24,7 +24,7 @@ import type { HandlerCtx } from './handler-utils';
 import { sendApiError } from './handler-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { handleError } from '@openliri/infra/error';
-import { mapAgentTaskState } from './agent1-handlers';
+import { isAgentTaskState, mapAgentTaskState } from './agent1-handlers';
 
 // ========== Agent2 Handlers ==========
 
@@ -36,21 +36,20 @@ export async function handleCancelAgentTask(
 ): Promise<void> {
   try {
     const coreAPI = getCoreAPI();
-    const cancelled = await coreAPI.cancelAgentTask(taskId);
-    if (cancelled) {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ success: true, taskId }));
-      return;
-    }
-
     const taskOps = await coreAPI.getTaskOpsPort();
     const state = await taskOps.getTaskState(taskId);
-    if (!state) {
+    if (!state || !isAgentTaskState(state)) {
       sendApiError(res, {
         status: 404,
         code: 'not_found',
         message: 'Task not found',
       });
+      return;
+    }
+    const cancelled = await coreAPI.cancelAgentTask(taskId);
+    if (cancelled) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, taskId }));
       return;
     }
     sendApiError(res, {
@@ -97,6 +96,15 @@ export async function handleUpdateAgentTask(
       patch.metadata = params.metadata as Record<string, unknown>;
     }
     const taskOps = await getCoreAPI().getTaskOpsPort();
+    const existing = await taskOps.getTaskState(taskId);
+    if (!existing || !isAgentTaskState(existing)) {
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Task not found',
+      });
+      return;
+    }
     const updated = await taskOps.updateAgentTask?.(taskId, patch);
     if (!updated) {
       sendApiError(res, {
@@ -135,6 +143,15 @@ export async function handleDeleteAgentTask(
 ): Promise<void> {
   try {
     const taskOps = await getCoreAPI().getTaskOpsPort();
+    const existing = await taskOps.getTaskState(taskId);
+    if (!existing || !isAgentTaskState(existing)) {
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Task not found',
+      });
+      return;
+    }
     const deleted = await taskOps.deleteAgentTask?.(taskId);
     if (!deleted) {
       sendApiError(res, {
@@ -174,7 +191,7 @@ export async function handleGetAgentTaskState(
   try {
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const state = await taskOps.getTaskState(taskId);
-    if (!state) {
+    if (!state || !isAgentTaskState(state)) {
       sendApiError(res, {
         status: 404,
         code: 'not_found',
@@ -211,6 +228,15 @@ export async function handleGetAgentTaskAudit(
 ): Promise<void> {
   try {
     const taskOps = await getCoreAPI().getTaskOpsPort();
+    const state = await taskOps.getTaskState(taskId);
+    if (!state || !isAgentTaskState(state)) {
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Task not found',
+      });
+      return;
+    }
     const logs = await taskOps.queryTaskAuditLogs(taskId);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(logs));
@@ -242,7 +268,7 @@ export async function handleGetAgentTaskLogs(
   try {
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const state = await taskOps.getTaskState(taskId);
-    if (!state) {
+    if (!state || !isAgentTaskState(state)) {
       sendApiError(res, {
         status: 404,
         code: 'not_found',
@@ -300,7 +326,7 @@ export async function handleGetAgentTaskOutput(
     const fs = await import('fs');
     const taskOps = await getCoreAPI().getTaskOpsPort();
     const state = await taskOps.getTaskState(taskId);
-    if (!state) {
+    if (!state || !isAgentTaskState(state)) {
       sendApiError(res, {
         status: 404,
         code: 'not_found',
@@ -349,6 +375,15 @@ export async function handleRecoverAgentTask(
 ): Promise<void> {
   try {
     const taskOps = await getCoreAPI().getTaskOpsPort();
+    const state = await taskOps.getTaskState(taskId);
+    if (!state || !isAgentTaskState(state)) {
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Task not found',
+      });
+      return;
+    }
     const recovered = await taskOps.recoverLostTask(taskId);
     if (!recovered) {
       sendApiError(res, {

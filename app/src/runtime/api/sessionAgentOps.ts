@@ -109,6 +109,14 @@ import type { ToolManager } from '@modules/tools';
 
 const logger = getLogger('runtime:api:CoreAPIImpl');
 
+/** Agent 任务归属判定（与 HTTP 层 isAgentTaskState 同口径，issue #232） */
+function isAgentTaskRecord(state: {
+  type?: string | undefined;
+  metadata?: Record<string, unknown> | undefined;
+}): boolean {
+  return state.metadata?.agentTask === true || state.type === 'local_agent';
+}
+
 function countConversationMessages(
   messages: Array<{ role: string }> | undefined
 ): number {
@@ -1602,7 +1610,7 @@ export class SessionAgentOps {
     const { TaskStatus } = await import('@openliri/kernel/taskStatus');
     const taskStore = await getSharedSqliteTaskStore();
     const state = await taskStore.getTaskState(taskId);
-    if (!state) {
+    if (!state || !isAgentTaskRecord(state)) {
       return false;
     }
 
@@ -1673,7 +1681,7 @@ export class SessionAgentOps {
       await import('@modules/tasks/db/sharedTaskStore');
     const taskStore = await getSharedSqliteTaskStore();
     const state = await taskStore.getTaskState(agentId);
-    if (!state) {
+    if (!state || !isAgentTaskRecord(state)) {
       return undefined;
     }
     return {

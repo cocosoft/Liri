@@ -12,6 +12,7 @@ let artifactDeleted = false;
 let itemDeleteCalls = 0;
 let itemArtifacts: Array<{ id: string }> = [];
 let projectStub: { id: string; sandboxPath: string } | null = null;
+let historyCalls = 0;
 
 const itemStore = {
   initialize: async () => {},
@@ -35,6 +36,18 @@ const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
   }),
   getProjectOpsPort: async () => ({
     getProjectArtifactStore: async () => artifactStore,
+    getProjectHistory: async () => {
+      historyCalls++;
+      return [
+        {
+          sessionId: 's1',
+          dates: ['2026-12-27'],
+          itemCount: 0,
+          summary: '',
+          items: [],
+        },
+      ];
+    },
   }),
 } as never);
 
@@ -42,6 +55,8 @@ const {
   handleDeleteArtifact,
   handleUploadProjectFile,
   handleListProjectFiles,
+  handleGetProjectHistory,
+  handleDeleteProjectFile,
 } =
   await import('../../src/infrastructure/http/handlers/project-artifact-handlers');
 
@@ -51,6 +66,7 @@ afterEach(() => {
   itemDeleteCalls = 0;
   itemArtifacts = [];
   projectStub = null;
+  historyCalls = 0;
 });
 
 afterAll(() => {
@@ -139,6 +155,66 @@ describe('handleDeleteArtifact — 不存在构件 404', () => {
     );
     expect(read().status).toBe(200);
     expect(itemDeleteCalls).toBe(1);
+  });
+});
+
+describe('handleGetProjectHistory — 项目存在性校验', () => {
+  test('未知项目返回 404 且不查询历史', async () => {
+    projectStub = null;
+    const { res, read } = makeRes();
+    await handleGetProjectHistory(
+      makeReq('GET', '/v1/projects/proj_missing/history'),
+      res,
+      'proj_missing'
+    );
+    expect(read().status).toBe(404);
+    expect(historyCalls).toBe(0);
+  });
+
+  test('已有项目正常返回历史', async () => {
+    sandboxPath = makeRoot();
+    projectStub = { id: 'proj_x', sandboxPath };
+    const { res, read } = makeRes();
+    await handleGetProjectHistory(
+      makeReq('GET', '/v1/projects/proj_x/history'),
+      res,
+      'proj_x'
+    );
+    expect(read().status).toBe(200);
+    expect(historyCalls).toBe(1);
+  });
+});
+
+describe('handleDeleteProjectFile — 文件名校验', () => {
+  test('合法含连续点的文件名可正常删除', async () => {
+    sandboxPath = makeRoot();
+    projectStub = { id: 'proj_x', sandboxPath };
+    const filePath = join(sandboxPath, 'report..pdf');
+    writeFileSync(filePath, 'x');
+    const { res, read } = makeRes();
+    await handleDeleteProjectFile(
+      makeReq('DELETE', '/v1/projects/proj_x/files/report..pdf'),
+      res,
+      'proj_x',
+      'report..pdf'
+    );
+    expect(read().status).toBe(200);
+    expect(existsSync(filePath)).toBe(false);
+  });
+
+  test('冒号/控制字符文件名返回 400 且不触碰文件系统', async () => {
+    for (const filename of ['a:b.txt', 'bad\u0000.txt']) {
+      sandboxPath = makeRoot();
+      projectStub = { id: 'proj_x', sandboxPath };
+      const { res, read } = makeRes();
+      await handleDeleteProjectFile(
+        makeReq('DELETE', '/v1/projects/proj_x/files/x'),
+        res,
+        'proj_x',
+        filename
+      );
+      expect(read().status, filename).toBe(400);
+    }
   });
 });
 

@@ -23,11 +23,11 @@ OAuthClient 的 POST / GET 请求默认带 `User-Agent`；GET JSON 默认带 `Ac
 - `getUserInfo` 无需改动（继承默认头）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：本地 HTTP server 同时处理 `/token` POST 与 `/user` GET；调用 `OAuthClient.exchangeCodeForTokens` 与 `getUserInfo('/user', 'access-token')`；断言两个请求的 `user-agent` 非空、GET 的 `accept` 含 `application/json`；当前 GET 无 user-agent/accept、POST 无 user-agent 失败。
-- [ ] **Step 2: 验证失败**：断言收到 undefined。
-- [ ] **Step 3: 最小实现**：postWithBody/httpGetJson 默认头合并。
-- [ ] **Step 4: 验证通过**：`oauthTokenProtocol` / `deviceFlowAndPostHeaders` / `oauthTokenLifecycle` / `OAuthProviderStore` 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 1: 写失败测试**：本地 HTTP server 同时处理 `/token` POST 与 `/user` GET；调用 `OAuthClient.exchangeCodeForTokens` 与 `getUserInfo('/user', 'access-token')`；断言两个请求的 `user-agent` 非空、GET 的 `accept` 含 `application/json`；当前 GET 无 user-agent/accept、POST 无 user-agent 失败。
+- [x] **Step 2: 验证失败**：断言收到 undefined。
+- [x] **Step 3: 最小实现**：postWithBody/httpGetJson 默认头合并。
+- [x] **Step 4: 验证通过**：`oauthTokenProtocol` / `deviceFlowAndPostHeaders` / `oauthTokenLifecycle` / `OAuthProviderStore` 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

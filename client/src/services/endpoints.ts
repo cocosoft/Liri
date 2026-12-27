@@ -313,6 +313,8 @@ export const ENDPOINTS = {
       `/v1/sessions/${id}/workspace-files/${op}`,
     fork: (sourceId: string) => `/v1/sessions/${sourceId}/fork`,
     switchById: (id: string) => `/v1/sessions/${id}/switch`,
+    generateTitle: (id: string) =>
+      `/v1/sessions/${encodeURIComponent(id)}/title`,
     recoverStale: (id: string) =>
       `/v1/sessions/${encodeURIComponent(id)}/recover-stale`,
     trash: "/v1/sessions/trash",

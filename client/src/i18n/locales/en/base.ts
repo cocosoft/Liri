@@ -706,6 +706,12 @@ const enBase = {
     sidechatCommandNested: "A side chat cannot create another side chat",
     selectionSideChat: "Side chat",
     selectionSideChatCreating: "Creating…",
+    titleRefreshSection: "Title",
+    titleRefreshButton: "Regenerate title",
+    titleRefreshBusy: "Generating…",
+    titleRefreshSuccess: "Title updated",
+    titleRefreshFailed: "Failed to generate title",
+    titleRefreshNoMaterial: "No messages available to generate a title",
     filterPinned: "Pinned",
     /** 2026-12-07 (P2-1): additional filter chips */
     filterRunning: "Running",

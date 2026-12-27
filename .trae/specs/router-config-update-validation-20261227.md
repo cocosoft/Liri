@@ -2,7 +2,7 @@
 
 - Issue: [#711](https://github.com/cocosoft/Liri/issues/711) `[bug] PUT /v1/router/config 缺少请求校验：非法 JSON/config 返回 500 或污染运行时与持久化配置`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/infrastructure/http/handlers/router-config-validation.ts`（新增）
   - `app/src/infrastructure/http/handlers/config-handlers.ts`
@@ -71,6 +71,10 @@
 - 不改前端 `routerService`/`RouterConfigPanel` 接口形状。
 - 不新增路由配置字段。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #711）
+- 新增 `router-config-validation.ts`：`validateRouterConfigPatch` 严格校验顶层对象、已知字段（enabled/defaultTier/sessionSticky/judge/tiers/fallback/zeroUsageRetry/transientRetry/stats）、类型与枚举，拒绝未知字段，返回仅含已验证字段的 patch。
+- `handleRouterUpdateConfig`：JSON 解析失败返回 400 `invalid_json`；config 校验失败返回 400 `invalid_config`（均在 `router.updateConfig`/持久化/广播之前）；校验成功后更新运行时，并将 `router.getConfig()` 合并后的完整配置写入 GlobalConfig 与广播（顺带修复 Partial patch 无法满足 GlobalConfig router 类型的问题，持久化与运行时一致）。
+- 新增 `routerConfigUpdateValidation.test.ts`：非法 top-level/字段/未知字段、合法部分与完整配置、handler 接线顺序断言。
+- 验证：定向回归 **23 pass / 0 fail**；改动文件 ESLint 0 error（2 条 complexity warning：`handleSetDataDirectory` 既有 + 新 validator 48）；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/mcp`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

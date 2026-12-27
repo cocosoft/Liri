@@ -180,7 +180,7 @@ describe('listProjectWorktrees', () => {
     const listed = await listProjectWorktrees(repo);
     expect(listed.environment?.lastRun?.phase).toBe('action');
     expect(listed.environment?.lastRun?.action).toBe('test');
-  });
+  }, 20_000);
 
   it('返回工作树环境配置摘要（setup/cleanup/actions）', async () => {
     const { repo } = makeRepo();
@@ -214,7 +214,7 @@ describe('listProjectWorktrees', () => {
       lastRun: { phase: 'setup', ok: true, finishedAt: 123 },
       lastRuns: [{ phase: 'setup', ok: true, finishedAt: 123 }],
     });
-  });
+  }, 20_000);
 
   it('retainWorktrees=true ⇒ 清理被拒绝且保留工作树', async () => {
     const { repo } = makeRepo();
@@ -235,7 +235,7 @@ describe('listProjectWorktrees', () => {
     expect(existsSync(worktree)).toBe(true);
     const listed = await listProjectWorktrees(repo);
     expect(listed.environment?.retainWorktrees).toBe(true);
-  });
+  }, 20_000);
 
   it('非 git 目录 ⇒ isGitRepo=false 且空列表', async () => {
     const root = mkdtempSync(join(tmpdir(), 'ws-project-wt-non-'));

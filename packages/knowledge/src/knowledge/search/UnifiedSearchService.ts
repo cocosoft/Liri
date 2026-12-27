@@ -35,6 +35,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { KnowledgeRouter } from '../KnowledgeRouter';
 import { getRuleStore } from '../rule/RuleStore';
 import { getFAQService } from '../faq/FAQService';
+import { matchesKnowledgeDomain } from './routerText';
 
 const logger = getLogger('knowledge:search:unified');
 
@@ -330,9 +331,10 @@ export class UnifiedSearchService {
         await import('@openliri/infra/environment');
       const knowledgeRoot = resolveKnowledgeDir();
       const sourceStore = getSourceChunkStore();
-      const hits = await sourceStore.search(query, { limit: sourceLimit });
-      for (let idx = 0; idx < hits.length; idx++) {
-        const hit = hits[idx]!;
+      const fetchLimit = Math.min(200, Math.max(sourceLimit * 5, 20));
+      const hits = await sourceStore.search(query, { limit: fetchLimit });
+      for (const hit of hits) {
+        if (sources.length >= sourceLimit) break;
         const relRaw = relative(knowledgeRoot, hit.rawPath)
           .split('\\')
           .join('/');
@@ -355,6 +357,8 @@ export class UnifiedSearchService {
             error: err instanceof Error ? err.message : String(err),
           });
         }
+        if (!matchesKnowledgeDomain(docPath, options?.domain)) continue;
+        if (!baseMatches(docPath, options?.base)) continue;
         sources.push({
           bucket: 'source' as const,
           docPath,
@@ -363,7 +367,7 @@ export class UnifiedSearchService {
           page: hit.page,
           section: hit.section,
           text: hit.text.slice(0, 200),
-          score: Math.max(0, sourceLimit - idx),
+          score: Math.max(0, sourceLimit - sources.length),
         });
       }
     } catch (err) {

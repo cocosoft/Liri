@@ -43,6 +43,7 @@ import type {
 } from '@openliri/docs/knowledge-types';
 import { resolveKnowledgeDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
+import { matchesKnowledgeDomain } from '../search/routerText';
 const logger = getLogger('knowledge:tools:knowledgeSearchTool');
 
 /**
@@ -286,6 +287,7 @@ export class KnowledgeSearchTool implements Tool {
               error: err instanceof Error ? err.message : String(err),
             });
           }
+          if (!matchesKnowledgeDomain(docPath, domain)) continue;
           const loc =
             hit.page !== undefined
               ? { page: hit.page, section: hit.section }

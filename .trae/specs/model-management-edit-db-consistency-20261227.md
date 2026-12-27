@@ -2,7 +2,7 @@
 
 - Issue: [#83](https://github.com/cocosoft/Liri/issues/83) `[bug] 模型管理编辑链路与 DB 事实源不一致：列表卡片损坏、能力丢失、元数据假保存`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = `.trae/architecture/fix-evidence-registry.json` 与本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = `.trae/architecture/fix-evidence-registry.json` 与本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/ModelRuntimeAPI.ts`
   - `app/src/ai/api/ModelAPI.ts`
@@ -105,6 +105,17 @@
 - 不改模型路由、定价计费、Provider 管理逻辑。
 - 不新增数据库列或表结构。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出、变更文件与提交号。
+- 状态：**已完成**（Issue #83）
+- 后端 `ModelPricingService.upsertPricing`：UPDATE 写回 `is_custom/enabled`（未传保留旧值），INSERT 尊重 `params.enabled`。
+- 后端 `GET /v1/models`：新增 `capabilities`（DB 原样数组）与 `maxOutputTokens`；前端 `ModelInfo` 补齐字段。
+- 前端 `modelStore.updateModel`：保存后重新拉取 canonical 模型列表（修复卡片字段丢失）。
+- 前端内联编辑：能力从 DB `capabilities` 初始化，空输入显式传 `[]` 可清空（新增 `modelEditForm.ts`）。
+- 前端 `ModelMetaEditor`：改为读写 DB 字段（`PUT /v1/models/:id`），仅价格变化才提交价格字段；图片预算 override key 改为规范 `modelId`，标题/显示名改用模型名。
+- `.trae/docs/api-spec.md`：同步 `GET /v1/models` 新字段。
+- 验证：
+  - 后端定向测试（`modelPricingUpsert` / `modelManagementEditContract` / `modelPricingOwnerScope` / `modelRegistryOwnerScope` / `visionBoundary` / `crossDeploymentContract`）→ **73 pass / 0 fail**；
+  - 前端定向测试（`modelEditForm.test.ts` / `modelStore.test.ts` / `ModelMetaEditor.test.tsx`）→ **9 pass / 0 fail**；
+  - `app` typecheck 通过、`client` typecheck 通过、改动文件 ESLint 0 error（`ModelPage` 仅存 1 条既有 hook warning）、`lint:models` PASS；
+  - 全量套件说明：client 全量仅 `pencil.test.ts` 并发负载下超时，单独复跑 **3/3 pass**；app 全量存在既有无关 memory 测试失败，未由本改动引入。

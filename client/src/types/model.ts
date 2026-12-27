@@ -20,6 +20,10 @@ export interface ModelInfo {
   // 原先此处联合缺它 ⇒ 前端类型契约与 `/v1/models` 实际返回值不符。
   type: "chat" | "embedding" | "image" | "video" | "voice" | "reranking";
   context_length: number;
+  /** DB 能力数组（模型编辑/元数据弹窗以真实值展示与保存） */
+  capabilities?: string[];
+  /** 最大输出 token 数（DB model_registry.max_output_tokens） */
+  maxOutputTokens?: number;
   /** 生图单张最大像素数（宽×高；缺省 = 未配置，不做本地预检） */
   maxPixels?: number;
   enabled: boolean;

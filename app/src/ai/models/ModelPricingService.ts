@@ -784,7 +784,7 @@ export class ModelPricingService {
            cache_read_price = ?, cache_write_price = ?,
            cost_multiplier = ?, pricing_source = ?,
            provider_id = ?, billing_mode = ?, price_per_request = ?,
-           time_based_pricing = ?, updated_at = ?
+           time_based_pricing = ?, enabled = ?, is_custom = ?, updated_at = ?
            WHERE model_id = ? AND owner_key = ?`,
           [
             params.displayName || existing.displayName,
@@ -808,6 +808,20 @@ export class ModelPricingService {
               : existing.timeBasedPricing
                 ? JSON.stringify(existing.timeBasedPricing)
                 : '[]',
+            params.enabled !== undefined
+              ? params.enabled
+                ? 1
+                : 0
+              : existing.enabled
+                ? 1
+                : 0,
+            params.isCustom !== undefined
+              ? params.isCustom
+                ? 1
+                : 0
+              : existing.isCustom
+                ? 1
+                : 0,
             now,
             params.modelId,
             this.owner(),
@@ -873,7 +887,7 @@ export class ModelPricingService {
             cost_multiplier, pricing_source,
             provider_id, billing_mode, price_per_request, time_based_pricing,
             enabled, is_custom, created_at, updated_at, owner_key)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             id,
             params.modelId,
@@ -895,6 +909,7 @@ export class ModelPricingService {
             params.timeBasedPricing
               ? JSON.stringify(params.timeBasedPricing)
               : '[]',
+            params.enabled === undefined ? 1 : params.enabled ? 1 : 0,
             params.isCustom ? 1 : 0,
             now,
             now,

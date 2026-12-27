@@ -99,6 +99,9 @@ export async function handleListModels(
       providerId: string;
       type: string;
       context_length: number;
+      /** DB 原始能力数组（编辑弹窗据此展示/保存，禁止前端按 type 反推） */
+      capabilities: string[];
+      maxOutputTokens: number;
       enabled: boolean;
       requiresAuth: boolean;
       /** 生图单张最大像素数（0/缺省 = 未配置） */
@@ -189,6 +192,8 @@ export async function handleListModels(
         requiresAuth: matchingProvider.requiresAuth,
         type: modelType,
         context_length: getModelContextWindow(pr.modelId),
+        capabilities: pr.capabilities ?? [],
+        maxOutputTokens: pr.maxOutputTokens,
         enabled:
           pr.enabled !== undefined ? pr.enabled : matchingProvider.isActive,
         ...(pr.maxPixels ? { maxPixels: pr.maxPixels } : {}),

@@ -167,9 +167,26 @@ export class ImageDownloader {
       throw new Error(`Invalid data URI: ${url.substring(0, 50)}...`);
     }
 
-    const mimeType = match[1];
     const base64Data = match[2];
+    const estimatedSize = Math.ceil((base64Data.length * 3) / 4);
+    if (estimatedSize > this.config.maxSize!) {
+      throw new Error(
+        `图片过大（${(estimatedSize / 1024 / 1024).toFixed(1)}MB），上限 ${(this.config.maxSize! / 1024 / 1024).toFixed(0)}MB`
+      );
+    }
     const buffer = Buffer.from(base64Data, 'base64');
+    if (buffer.length > this.config.maxSize!) {
+      throw new Error(
+        `图片过大（${(buffer.length / 1024 / 1024).toFixed(1)}MB），上限 ${(this.config.maxSize! / 1024 / 1024).toFixed(0)}MB`
+      );
+    }
+
+    // Issue #1320：与 HTTP 路径同口径做 magic bytes 校验，MIME 以实际检测结果为准
+    const formatResult = imageFormatDetector.detectFormat(buffer);
+    if (!formatResult) {
+      throw new Error('下载内容不是有效的图片格式');
+    }
+    const mimeType = formatResult.mimeType;
 
     const cachePath = this.getCachePath(url, mimeType);
     fs.mkdirSync(path.dirname(cachePath), { recursive: true });
@@ -430,7 +447,11 @@ export class ImageDownloader {
   private getCachePath(url: string, mimeType: string): string {
     const cacheDir = path.join(resolveCacheDir(), CACHE_SUBDIR);
     const hash = createHash('sha256').update(url).digest('hex');
-    const ext = mimeType.split('/')[1] || 'bin';
+    // Issue #1320：扩展名仅保留安全字符，避免用户可控 MIME 引入分隔符/.. 逃出缓存目录
+    const ext =
+      (mimeType.split('/')[1] || 'bin')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '') || 'bin';
     return path.join(cacheDir, `${hash}.${ext}`);
   }
 

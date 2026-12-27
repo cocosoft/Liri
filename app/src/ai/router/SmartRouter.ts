@@ -200,6 +200,7 @@ export class SmartRouter {
     if (sessionId && this.config.sessionSticky !== false) {
       const sticky = await this.trySessionSticky(sessionId);
       if (sticky && !this.shouldRevalidateSticky(message, sticky.tier)) {
+        lastActiveTier = sticky.tier;
         otel.endSpanSafe(span, SpanStatusCode.OK);
         return sticky;
       }
@@ -307,13 +308,15 @@ export class SmartRouter {
       const model = options?.phaseContext
         ? this.modelRouter.resolveWithPhase(taskType, options.phaseContext)
         : this.modelRouter.resolve(taskType);
-      return Promise.resolve({
+      const decision: RouteDecision = {
         provider: options?.providerId ?? '',
         model,
         tier: 'medium',
         reason: `SmartRouter 关闭 → ModelRouter.${taskType} → ${model}`,
         fastPath: true,
-      });
+      };
+      lastActiveTier = decision.tier;
+      return Promise.resolve(decision);
     }
 
     // 能力路由：直接从 modelRouter 取（不需要 Judge 分级）
@@ -321,13 +324,15 @@ export class SmartRouter {
       const taskType = ROUTE_TO_TASK[route];
       const model = this.modelRouter.resolve(taskType);
       logger.debug(`SmartRouter: 能力路由 ${route} → ${model}`);
-      return Promise.resolve({
+      const decision: RouteDecision = {
         provider: options?.providerId ?? '',
         model,
         tier: 'medium',
         reason: `能力路由: ${route} → ${model}`,
         fastPath: true,
-      });
+      };
+      lastActiveTier = decision.tier;
+      return Promise.resolve(decision);
     }
 
     // Issue #588：启用状态下消费 phaseContext —— 仅当用户存在显式阶段映射
@@ -512,13 +517,15 @@ export class SmartRouter {
     const taskType = this.inferTaskType(message);
     const model = this.modelRouter.resolve(taskType);
 
-    return {
+    const decision: RouteDecision = {
       provider: '',
       model,
       tier: 'medium',
       reason: `${reason} → ModelRouter.${taskType} → ${model}`,
       fastPath: true,
     };
+    lastActiveTier = decision.tier;
+    return decision;
   }
 
   /**

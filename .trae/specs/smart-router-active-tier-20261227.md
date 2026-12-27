@@ -2,7 +2,7 @@
 
 - Issue: [#750](https://github.com/cocosoft/Liri/issues/750) `[bug] SmartRouter 早返回路径未更新 lastActiveTier（黏性/关闭/能力路由状态陈旧）`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/router/SmartRouter.ts`
   - `app/tests/ai/smartRouterActiveTier.test.ts`（新增）
@@ -64,6 +64,9 @@
 - 不改 `SessionRouterStore` / `TierResolver` 行为。
 - 不改 `execute()` / `orchestrate()`。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #750）
+- `SmartRouter.ts`：会话黏性命中、`decide()` 关闭回退（`fallbackToModelRouter`）、`resolve()` 关闭分支、`resolve()` 能力路由分支均在返回决策前写入 `lastActiveTier = decision.tier`；既有主决策与阶段偏好分支保持。
+- 新增 `smartRouterActiveTier.test.ts`：按 reasoning → 黏性命中 simple → 关闭回退 medium → 再黏性 simple → 能力路由 medium 顺序断言 `getLastActiveTier()`。
+- 验证：定向回归 **28 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/knowledge`、`tests/mcp`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

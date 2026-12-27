@@ -18,6 +18,12 @@ import { handleError } from '@openliri/infra/error/handleError';
 const logger = getLogger('services:mcp:auth:MCPAuth');
 
 /** 解析并校验 MCP OAuth token 响应（必须含非空 access_token） */
+export const MCP_OAUTH_REQUEST_TIMEOUT_MS = 15000;
+
+export interface MCPAuthManagerOptions {
+  requestTimeoutMs?: number;
+}
+
 function parseMcpTokenResponse(
   data: unknown,
   fallbackRefreshToken?: string
@@ -80,10 +86,13 @@ export class MCPAuthManager {
 
   /** 401 去重：同一 serverKey 多次 401 只触发一次 OAuth 刷新（对标 hermes handle_401） */
   private pending401s = new Map<string, Promise<boolean>>();
+  private readonly requestTimeoutMs: number;
 
-  constructor() {
+  constructor(options: MCPAuthManagerOptions = {}) {
     this.discovery = new OAuthDiscovery();
     this.storage = createOAuthStorage();
+    this.requestTimeoutMs =
+      options.requestTimeoutMs ?? MCP_OAUTH_REQUEST_TIMEOUT_MS;
     this.ready = this.loadPersistedTokens();
   }
 
@@ -258,6 +267,7 @@ export class MCPAuthManager {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: params.toString(),
+      signal: AbortSignal.timeout(this.requestTimeoutMs),
     });
 
     if (!response.ok) {
@@ -311,6 +321,7 @@ export class MCPAuthManager {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: params.toString(),
+      signal: AbortSignal.timeout(this.requestTimeoutMs),
     });
 
     if (!response.ok) {
@@ -356,6 +367,7 @@ export class MCPAuthManager {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: params.toString(),
+      signal: AbortSignal.timeout(this.requestTimeoutMs),
     });
 
     if (!response.ok) {
@@ -452,6 +464,7 @@ export class MCPAuthManager {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: params.toString(),
+        signal: AbortSignal.timeout(this.requestTimeoutMs),
       });
     } catch (err) {
       // Revocation is best-effort

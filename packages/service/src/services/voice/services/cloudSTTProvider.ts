@@ -52,6 +52,18 @@ export function prepareCloudAudioPayload(audioData: Buffer): CloudAudioPayload {
       return { data: audioData, fileName: 'audio.ogg', contentType: 'audio/ogg' };
     case 'mp4':
       return { data: audioData, fileName: 'audio.m4a', contentType: 'audio/mp4' };
+    case 'mp3':
+      return { data: audioData, fileName: 'audio.mp3', contentType: 'audio/mpeg' };
+    case 'flac':
+      return { data: audioData, fileName: 'audio.flac', contentType: 'audio/flac' };
+    case 'aac':
+      return { data: audioData, fileName: 'audio.aac', contentType: 'audio/aac' };
+    case 'wma':
+      return {
+        data: audioData,
+        fileName: 'audio.wma',
+        contentType: 'audio/x-ms-wma',
+      };
     case 'wav':
       return { data: audioData, fileName: 'audio.wav', contentType: 'audio/wav' };
     default:

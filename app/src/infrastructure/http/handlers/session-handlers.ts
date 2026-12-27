@@ -1113,6 +1113,7 @@ export async function handleBatchDeleteSessions(
     const coreAPI = getCoreAPI();
     let deleted = 0;
     let failed = 0;
+    const deletedIds: string[] = [];
     // 逐个删除，**每个 id 单独 try/catch**：单个失败不中断其余（前端已按 id 判定作用域，
     // 这里只如实计数，不因一条异常放弃整批）。
     for (const id of ids as string[]) {
@@ -1120,6 +1121,7 @@ export async function handleBatchDeleteSessions(
         await coreAPI.deleteSession(id);
         await clearSessionProjectionCache(id);
         deleted += 1;
+        deletedIds.push(id);
       } catch (e) {
         failed += 1;
         await handleError(e, { module: 'infra:http', action: 'batch-delete' });
@@ -1136,7 +1138,11 @@ export async function handleBatchDeleteSessions(
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true, deleted, failed }));
-    ctx.broadcastEvent('session:cleared', {});
+    // 2026-12-27 Issue #1266：仅对实际删除的 id 广播 session:deleted；此前广播
+    // session:cleared 会让客户端按"全量清空"处理并清掉未删除会话的标签。
+    for (const id of deletedIds) {
+      ctx.broadcastEvent('session:deleted', { id });
+    }
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {

@@ -44,6 +44,7 @@ import {
   invalidateMarkdownDetailCache,
   invalidMarkdownIdError,
   isEditableAsNote,
+  isMarkdownPath,
   isNoteNotebook,
   isWithinAllowedMarkdownRoots,
   listMarkdownDetails,
@@ -1353,6 +1354,13 @@ export async function handleRestoreNotebookTrash(
       throw new MarkdownNoteError('Original path already exists', 409);
     }
     if (meta.format === 'markdown') {
+      if (
+        !isMarkdownPath(meta.originalPath) ||
+        !path.isAbsolute(meta.originalPath) ||
+        path.resolve(meta.originalPath) !== meta.originalPath
+      ) {
+        throw new MarkdownNoteError('Invalid markdown trash entry', 400);
+      }
       await assertMarkdownAllowed(meta.originalPath, true);
       await moveFile(meta.trashFilePath, meta.originalPath);
       await unlink(trashMetaPath(meta.trashId));

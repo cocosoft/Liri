@@ -443,6 +443,27 @@ describe("ToolsPanel：三态覆写（写 settings.tools）", () => {
     expect(screen.getByText("已强制关闭 · 1")).toBeDefined();
   });
 
+  /** #842：点击已选中的三态/工具面控件不得触发冗余写入或高风险确认 */
+  it("已选中状态与工具面档位再次点击 ⇒ 不写覆写、不弹确认", async () => {
+    getVisibilityOverrides.mockResolvedValue({
+      file_read: "on",
+      bash: "on",
+    });
+    render(<ToolsPanel isDark={false} />);
+    await waitFor(() => expect(screen.getByText("file_read")).toBeDefined());
+
+    const onButtons = screen.getAllByRole("button", {
+      name: "强制可见",
+    }) as HTMLButtonElement[];
+    fireEvent.click(onButtons[0]);
+    fireEvent.click(onButtons[1]);
+    expect(setVisibilityOverrides).not.toHaveBeenCalled();
+    expect(screen.queryByText(/确认把高风险工具 bash/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "标准" }));
+    expect(setToolSurface).not.toHaveBeenCalled();
+  });
+
   /** #680：刷新成功后不残留旧的保存失败提示 */
   it("保存失败后刷新成功 ⇒ 清除旧保存失败提示", async () => {
     setVisibilityOverrides.mockRejectedValueOnce(new Error("save failed"));

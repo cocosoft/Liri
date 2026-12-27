@@ -3,7 +3,10 @@ import {
   PLAN_MODE_READ_ONLY_CODE,
   type ToolPermissionPort,
 } from '@openliri/infra/permission';
-import { resolveWorkModeFromContext } from '@openliri/infra/utils/contracts/workMode';
+import {
+  registerSessionWorkModeResolver,
+  resolveWorkModeFromContext,
+} from '@openliri/infra/utils/contracts/workMode';
 import { getSessionWorkMode } from '../../src/chat/manager/sessionAccessors';
 import {
   applyToolPermissionGate,
@@ -152,15 +155,15 @@ describe('applyToolPermissionGate 接入会话 workMode', () => {
 });
 
 describe('ToolManager 从 policyContext.workMode 透传 Plan Mode', () => {
-  it('plan 模式下变更工具被拒绝且不执行', async () => {
-    let calls = 0;
+  function writeProbe() {
+    const calls = { count: 0 };
     const tool = {
       name: 'plan_probe_tool',
       description: 'probe',
       params: [],
       isReadOnly: () => false,
       execute: async () => {
-        calls += 1;
+        calls.count += 1;
         return { success: true, data: { ok: true } };
       },
       getInfo: () => ({
@@ -169,12 +172,16 @@ describe('ToolManager 从 policyContext.workMode 透传 Plan Mode', () => {
         params: [],
       }),
     } as unknown as Tool;
-
     const manager = new ToolManager({
       loadBuiltinTools: false,
       registry: new ToolRegistry(),
     });
     manager.registerTool(tool);
+    return { manager, calls };
+  }
+
+  it('plan 模式下变更工具被拒绝且不执行', async () => {
+    const { manager, calls } = writeProbe();
 
     const result = (await manager.executeTool(
       'plan_probe_tool',
@@ -189,11 +196,41 @@ describe('ToolManager 从 policyContext.workMode 透传 Plan Mode', () => {
       metadata?: { permissionDeny?: { code?: string } };
     };
 
-    expect(calls).toBe(0);
+    expect(calls.count).toBe(0);
     expect(result.success).toBe(false);
     expect(result.failureKind).toBe('permission_denied');
     expect(result.metadata?.permissionDeny?.code).toBe(
       PLAN_MODE_READ_ONLY_CODE
     );
+  });
+
+  it('仅 sessionId 时通过会话解析器生效，且 permissionAuthorized 不可绕过', async () => {
+    registerSessionWorkModeResolver((sid) =>
+      sid === 's-plan' ? 'plan' : undefined
+    );
+    try {
+      const { manager, calls } = writeProbe();
+
+      const plain = (await manager.executeTool(
+        'plan_probe_tool',
+        {},
+        { sessionId: 's-plan' } as never
+      )) as { success?: boolean };
+      expect(plain.success).toBe(false);
+      expect(calls.count).toBe(0);
+
+      const preAuthorized = (await manager.executeTool(
+        'plan_probe_tool',
+        {},
+        {
+          sessionId: 's-plan',
+          policyContext: { permissionAuthorized: true },
+        } as never
+      )) as { success?: boolean };
+      expect(preAuthorized.success).toBe(false);
+      expect(calls.count).toBe(0);
+    } finally {
+      registerSessionWorkModeResolver(null);
+    }
   });
 });

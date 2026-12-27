@@ -44,6 +44,7 @@ import {
   validateToolOutputShape,
   buildOutputSchemaFailureResult,
 } from '@openliri/infra/utils/toolContract/outputSchemaValidation';
+import { resolveSessionWorkMode } from '@openliri/infra/utils/contracts/workMode';
 import type { AgentIsolation } from '@modules/agent';
 import {
   AppError,
@@ -760,6 +761,7 @@ export async function executeSingleStep(
                 workspacePath: deps.isolation.workspace,
                 toolName: tc.name,
                 args: tc.arguments,
+                tool,
               });
               if (auth?.kind === 'deny') {
                 logger.warn('[orchestrator] 工具权限拒绝，已阻止执行', {
@@ -773,6 +775,9 @@ export async function executeSingleStep(
                   toolCallId: tc.id,
                   toolName: tc.name,
                   error: `权限拒绝：${auth.reason ?? '该工具调用不在当前权限允许范围内'}`,
+                  ...(auth.denyInfo
+                    ? { metadata: { permissionDeny: auth.denyInfo } }
+                    : {}),
                 });
                 continue;
               }
@@ -797,12 +802,16 @@ export async function executeSingleStep(
               }
               // 显式写 false 防「上一次调用自动放行」串用；仅 allow+autoApproved 才置 true
               const policyNow = toolContext.policyContext ?? {};
+              const lroWorkMode = resolveSessionWorkMode(
+                deps.getSessionId() ?? undefined
+              );
               const callContext: ToolUseContext =
                 auth?.kind === 'allow' && auth.autoApproved
                   ? {
                       ...toolContext,
                       policyContext: {
                         ...policyNow,
+                        ...(lroWorkMode ? { workMode: lroWorkMode } : {}),
                         autoApproved: true,
                         ...(auth.permissionMode
                           ? { permissionMode: auth.permissionMode }
@@ -811,7 +820,11 @@ export async function executeSingleStep(
                     }
                   : {
                       ...toolContext,
-                      policyContext: { ...policyNow, autoApproved: false },
+                      policyContext: {
+                        ...policyNow,
+                        ...(lroWorkMode ? { workMode: lroWorkMode } : {}),
+                        autoApproved: false,
+                      },
                     };
               const executed = await runAuthorizedToolCall({
                 tc,
@@ -1451,8 +1464,11 @@ async function runAuthorizedToolCall(args: {
     }
   );
   // P2-1（2026-11-22，G5）：出参契约校验（fail-closed）——本链路直调 `tool.execute`，
-  // 此前完全不做 outputSchema 校验。
-  const outputSchemaError = validateToolOutputShape(tool, toolResult);
+  // 此前完全不做 outputSchema 校验；已失败的结果保留原失败归因，不被 schema 校验覆盖。
+  const outputSchemaError =
+    toolResult.success !== false
+      ? validateToolOutputShape(tool, toolResult)
+      : null;
   if (outputSchemaError) {
     logger.warn('[orchestrator] 工具出参不符合 outputSchema 声明（fail-closed）', {
       taskId: deps.taskId,

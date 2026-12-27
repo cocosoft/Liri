@@ -205,3 +205,38 @@ describe('authorizeLroToolCall：审批口径（2026-12-13）', () => {
     expect(contexts[0]?.workMode).toBe('plan');
   });
 });
+
+describe('authorizeLroToolCall：Plan Mode 真实边界', () => {
+  afterEach(() => {
+    setTaskSessionPolicyPort(undefined);
+  });
+
+  it('plan 下只读工具放行、写入工具结构化拒绝', async () => {
+    setTaskSessionPolicyPort({
+      capture: () => ({ permissionMode: 'bypass' }),
+      applyReplay: () => {},
+      resolveWorkMode: () => 'plan',
+    });
+
+    const read = await authorizeLroToolCall({
+      taskId: 'task-plan',
+      sessionId: 'sess-plan',
+      toolName: 'file_read',
+      args: {},
+      tool: { isReadOnly: () => true },
+    });
+    expect(read.kind).toBe('allow');
+
+    const write = await authorizeLroToolCall({
+      taskId: 'task-plan',
+      sessionId: 'sess-plan',
+      toolName: 'file_write',
+      args: {},
+      tool: { isReadOnly: () => false },
+    });
+    expect(write.kind).toBe('deny');
+    if (write.kind === 'deny') {
+      expect(write.denyInfo?.code).toBe('PLAN_MODE_READ_ONLY');
+    }
+  });
+});

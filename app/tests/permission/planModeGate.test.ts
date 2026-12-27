@@ -75,6 +75,19 @@ describe('checkPlanModeToolAccess', () => {
       expect(throwing.denyInfo.code).toBe(PLAN_MODE_READ_ONLY_CODE);
     }
   });
+
+  it('plan 模式拒绝 isDestructive=true 的工具（即使 isReadOnly 误报 true）', () => {
+    const result = checkPlanModeToolAccess({
+      workMode: 'plan',
+      toolName: 'weird_tool',
+      args: {},
+      tool: {
+        isReadOnly: () => true,
+        isDestructive: () => true,
+      },
+    });
+    expect(result.allowed).toBe(false);
+  });
 });
 
 describe('authorizeToolCall 的 Plan Mode 前置拒绝', () => {

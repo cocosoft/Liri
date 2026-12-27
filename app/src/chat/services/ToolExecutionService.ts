@@ -1045,11 +1045,14 @@ export class ToolExecutionService {
       };
     }
     const parentAbort = req.parentContext.abortController;
-    const sessionWorkMode = this.deps.getSessionWorkMode?.(req.sessionId);
+    const planWorkMode =
+      this.deps.getSessionWorkMode?.(req.sessionId) === 'plan'
+        ? ('plan' as const)
+        : undefined;
     const context: Record<string, unknown> = {
       toolUseId: req.toolCallId,
       sessionId: req.sessionId,
-      ...(effectivePermissionMode === PermissionMode.BYPASS || sessionWorkMode
+      ...(effectivePermissionMode === PermissionMode.BYPASS || planWorkMode
         ? {
             policyContext: {
               ...(effectivePermissionMode === PermissionMode.BYPASS
@@ -1059,7 +1062,7 @@ export class ToolExecutionService {
                     permissionMode: effectivePermissionMode,
                   }
                 : {}),
-              ...(sessionWorkMode ? { workMode: sessionWorkMode } : {}),
+              ...(planWorkMode ? { workMode: planWorkMode } : {}),
             },
           }
         : {}),
@@ -1711,9 +1714,10 @@ export class ToolExecutionService {
             cwdDecision.recreatedSessionWorkspace
           );
         }
-        const sessionWorkMode = this.deps.getSessionWorkMode?.(
-          toolCall.sessionId
-        );
+        const planWorkMode =
+          this.deps.getSessionWorkMode?.(toolCall.sessionId) === 'plan'
+            ? ('plan' as const)
+            : undefined;
         const context = {
           toolUseId: normalizedToolCall.id,
           sessionId: toolCall.sessionId,
@@ -1730,8 +1734,9 @@ export class ToolExecutionService {
           // Q3（2026-11-28）：`bypass` 档把"已自动放行"透传给工具 —— 工具内的 **ask 级**
           // 拦截（requireApproval）随之跳过；deny / 硬拦截一律照跑（工具侧既有实现）。
           // 其余档位不注入（`dontAsk` 不得自动执行需要确认的操作）。
-          // 2026-12-28：workMode 始终随上下文传播，供工作流内层工具复用 Plan Mode 边界。
-          ...(effectivePermissionMode === 'bypass' || sessionWorkMode
+          // 2026-12-28：仅 Plan 模式注入 workMode（供工作流内层工具复用边界）；
+          // do 模式保持原有 policyContext 形状（不改变 ToolRegistry 默认回退）。
+          ...(effectivePermissionMode === 'bypass' || planWorkMode
             ? {
                 policyContext: {
                   ...(effectivePermissionMode === 'bypass'
@@ -1741,7 +1746,7 @@ export class ToolExecutionService {
                         permissionMode: effectivePermissionMode,
                       }
                     : {}),
-                  ...(sessionWorkMode ? { workMode: sessionWorkMode } : {}),
+                  ...(planWorkMode ? { workMode: planWorkMode } : {}),
                 },
               }
             : {}),

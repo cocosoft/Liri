@@ -158,6 +158,7 @@ import {
 } from './sessionAccessors';
 // B1（2026-10-30）：会话工作区根列表（首根 = 主工作区）仍由 `workspacePath` 单一实现
 import { getSessionWorkspaceRoots as resolveSessionWorkspaceRoots } from './workspacePath';
+import { registerSessionWorkModeResolver } from '@openliri/infra/utils/contracts/workMode';
 import type { ProjectStoreLike } from './projectSandboxPath';
 import { persistTurnSummary } from '../services/context/turnSummary';
 import { assertHostSurface, type AssertNever } from './wiringHostGuard';
@@ -414,6 +415,10 @@ export type FacadeHostKeysExhaustive = AssertNever<
 export function wireChatFacades(host: FacadeWiringHost): void {
   // issue #16：装配前先校验宿主端口存在性（私有成员改名/删除 ⇒ 立即抛错并点名缺失键）
   assertHostSurface(host, FACADE_HOST_REQUIRED_KEYS, 'wireChatFacades');
+  // 2026-12-28：向 infra 注册会话 workMode 权威解析器（含仅有 sessionId 的执行入口）
+  registerSessionWorkModeResolver((sid) =>
+    sid ? getSessionWorkMode(host._chatSessions, sid) : undefined
+  );
   // 第一阶段收敛：初始化提取的服务
   // 2026-12-03：惰性读取 —— `setLLMClient()` 在装配之后才调用
   host._summarizer = new SessionSummarizer(() => host.llmClient);

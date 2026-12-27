@@ -28,7 +28,7 @@ import {
   PermissionManager,
 } from '@openliri/infra/permission';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
-import { resolveWorkModeFromContext } from '@openliri/infra/utils/contracts/workMode';
+import { resolveEffectiveWorkMode } from '@openliri/infra/utils/contracts/workMode';
 import type { AIProvider } from '@openliri/infra/utils/aiContract';
 import { estimateMessagesTokens } from '@modules/tokenBudget/tokenizer/TokenEstimator';
 import { RouteKey } from '@openliri/infra/utils/aiContract';
@@ -962,7 +962,7 @@ export class SubAgentEngine {
       }
       const result = await (async () => {
         // P0-1（2026-11-11）：逐次授权（deny / ask 一律不执行；子代理无就地审批 UI）
-        const workMode = resolveWorkModeFromContext(resolvedContext);
+        const workMode = resolveEffectiveWorkMode(resolvedContext);
         const auth = await authorizeToolCall(PermissionManager.getInstance(), {
           // F17（2026-11-22）：按**真名**授权并带上工具对象（此前用模型传入名，
           // 别名不命中按真名配置的规则，风险退回名字启发式）。

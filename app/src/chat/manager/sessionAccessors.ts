@@ -25,7 +25,7 @@ import {
 } from '@openliri/infra/permission';
 import type { SandboxPermissionLevel } from '@openliri/infra/utils/toolContract/Tool';
 import {
-  isWorkMode,
+  resolveWorkModeFromMetadata,
   type WorkMode,
 } from '@openliri/infra/utils/contracts/workMode';
 import type { ChatSession } from '@modules/session/types/session';
@@ -143,8 +143,7 @@ export function getSessionWorkMode(
   sessionId?: string
 ): WorkMode | undefined {
   if (!sessionId) return undefined;
-  const raw = metaOf(sessions.get(sessionId))?.workMode;
-  return isWorkMode(raw) ? raw : undefined;
+  return resolveWorkModeFromMetadata(metaOf(sessions.get(sessionId)));
 }
 
 /**

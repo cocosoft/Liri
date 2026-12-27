@@ -51,7 +51,7 @@ import {
   getEffectivePermissionRoles,
   PermissionManager,
 } from '@openliri/infra/permission';
-import { resolveWorkModeFromContext } from '@openliri/infra/utils/contracts/workMode';
+import { resolveEffectiveWorkMode } from '@openliri/infra/utils/contracts/workMode';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
 import type {
   ToolDefinition,
@@ -504,7 +504,7 @@ export class ToolManager extends EventEmitter {
         ? stripArgParseErrorKey(normalizedInput ?? {})
         : normalizedInput;
 
-    const workMode = resolveWorkModeFromContext(context);
+    const workMode = resolveEffectiveWorkMode(context);
     if (workMode === 'plan') {
       const planGate = checkPlanModeToolAccess({
         workMode,

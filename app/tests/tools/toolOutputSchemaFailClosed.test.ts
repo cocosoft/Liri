@@ -115,4 +115,36 @@ describe('ToolRegistry 出参契约 fail-closed', () => {
     });
     expect(typeof result.metadata?.outputSchemaError).toBe('string');
   });
+
+  it('已失败结果携带不合规 data 时保留原失败归因，不被 schema 校验覆盖', async () => {
+    const calls = { count: 0 };
+    const failedTool = {
+      ...(outputProbeTool({ count: 3 }, calls) as unknown as Record<
+        string,
+        unknown
+      >),
+      execute: async () => ({
+        success: false,
+        failureKind: 'permission_denied',
+        error: 'original deny',
+        data: { count: 'bad' },
+      }),
+    } as unknown as Tool;
+    const registry = new ToolRegistry();
+    registry.registerTool(failedTool);
+    const result = await registry.executeTool(
+      { toolName: 'output_probe_tool', input: {} },
+      {
+        sessionId: 'sess-output-failed',
+        policyContext: {
+          userId: 'user-1',
+          userRole: 'owner',
+          sessionId: 'sess-output-failed',
+        },
+      } as never
+    );
+    expect(result.success).toBe(false);
+    expect(result.failureKind).toBe('permission_denied');
+    expect(result.error).toBe('original deny');
+  });
 });

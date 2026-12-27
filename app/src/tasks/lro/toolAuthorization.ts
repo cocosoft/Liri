@@ -23,7 +23,9 @@ import {
   PermissionManager,
   PERMISSION_MODES,
   type AuthorizeOutcome,
+  type PermissionDenyInfo,
   type PermissionMode,
+  type PlanModeToolLike,
 } from '@openliri/infra/permission';
 import { getTaskSessionPolicyPort } from './taskSessionPolicyPort.js';
 // 2026-11-11：LRO 步骤工具与聊天主链同源携带身份位（本地=admin；用户级 RBAC 依赖 userId）
@@ -48,7 +50,7 @@ export type LroToolAuthDecision =
       permissionMode?: PermissionMode;
       reason?: string;
     }
-  | { kind: 'deny'; reason?: string };
+  | { kind: 'deny'; reason?: string; denyInfo?: PermissionDenyInfo };
 
 /** 归一权限模式（脏值 ⇒ undefined，不猜） */
 function normalizeMode(raw: unknown): PermissionMode | undefined {
@@ -83,6 +85,7 @@ export function classifyAuthOutcome(
   return {
     kind: 'deny',
     ...(outcome.reason ? { reason: outcome.reason } : {}),
+    ...(outcome.denyInfo ? { denyInfo: outcome.denyInfo } : {}),
   };
 }
 
@@ -104,6 +107,8 @@ export async function authorizeLroToolCall(input: {
   workspacePath?: string | null;
   toolName: string;
   args: Record<string, unknown>;
+  /** 已解析的工具对象（供 Plan Mode 只读边界按 isReadOnly/isDestructive 判定） */
+  tool?: PlanModeToolLike;
 }): Promise<LroToolAuthDecision> {
   const sessionId = input.sessionId ?? undefined;
   try {
@@ -138,6 +143,7 @@ export async function authorizeLroToolCall(input: {
       args: input.args,
       context: {
         ...(sessionId ? { sessionId } : {}),
+        ...(input.tool ? { tool: input.tool } : {}),
         taskId: input.taskId,
         userId: getRequestPrincipal().userId,
         ...(effectiveRole ? { userRole: effectiveRole } : {}),

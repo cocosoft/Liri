@@ -45,7 +45,7 @@ import {
 } from '@openliri/infra/utils/toolContract/workspaceRoots';
 import type { Coordinator } from '@openliri/service/runtime/coordinator';
 import { resolveBareSessionWorkspace } from '@openliri/infra/environment';
-import { isWorkMode } from '@openliri/infra/utils/contracts/workMode';
+import { resolveWorkModeFromMetadata } from '@openliri/infra/utils/contracts/workMode';
 import { handleError, AppError, ErrorCodes } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 // P0-4（2026-11-05）：任务分区消息（PDCA 步骤）不计入用户面计数；
@@ -492,8 +492,7 @@ export class SessionAgentOps {
       //（真机 `session_mxllit2mf23deaa552` 排查结论）。
       const session = this.deps.getSessionManager().getSession(sessionId);
       const metadata = session?.metadata as Record<string, unknown> | undefined;
-      const rawWorkMode = metadata?.workMode;
-      const workMode = isWorkMode(rawWorkMode) ? rawWorkMode : undefined;
+      const workMode = resolveWorkModeFromMetadata(metadata);
       const approvalMode = resolveSessionApprovalMode({
         declared: metadata?.approvalMode,
         sessionType: (session as { type?: unknown } | undefined)?.type,

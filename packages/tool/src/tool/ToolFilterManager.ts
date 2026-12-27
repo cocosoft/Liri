@@ -10,6 +10,7 @@
 import type { FeatureFlag } from '@openliri/kernel';
 import { Tool, ToolInfo } from '@openliri/infra/utils/toolContract/Tool';
 import { ToolRegistry } from './ToolRegistry';
+import { isDeferredTool } from './utils/toolSearch';
 
 /**
  * 过滤结果
@@ -439,13 +440,13 @@ export class ToolFilterManager {
 
     for (const tool of allTools) {
       const info = tool.getInfo();
-      if (info.deferred || tool.shouldDefer) {
-        if (
-          !this.isFilteredByFeatureFlag(tool) &&
-          !this.isFilteredByDenyRule(tool)
-        ) {
-          deferredTools.push(tool);
-        }
+      if (info.alwaysLoad || tool.alwaysLoad) continue;
+      if (!isDeferredTool(tool)) continue;
+      if (
+        !this.isFilteredByFeatureFlag(tool) &&
+        !this.isFilteredByDenyRule(tool)
+      ) {
+        deferredTools.push(tool);
       }
     }
 

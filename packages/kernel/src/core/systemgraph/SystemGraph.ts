@@ -246,7 +246,8 @@ export class SystemGraph {
       );
     }
 
-    const candidates: RootCauseCandidate[] = [];
+    // 每个节点保留其最短距离上的最优路径候选（同距离时按得分择强）
+    const candidateByNode = new Map<string, RootCauseCandidate>();
     // 记录已访问（nodeId → 最短距离），避免重复入队导致指数膨胀
     const visited = new Map<string, number>([[failedNodeId, 0]]);
     let frontier: Array<{ id: string; path: SystemEdge[] }> = [
@@ -258,25 +259,38 @@ export class SystemGraph {
       for (const { id, path } of frontier) {
         for (const edge of this.inEdges(id)) {
           const seenAt = visited.get(edge.from);
-          if (seenAt !== undefined && seenAt <= depth) continue;
-          visited.set(edge.from, depth);
+          if (seenAt !== undefined && seenAt < depth) continue;
+
           const nextPath = [...path, edge];
           const node = this.nodes.get(edge.from)!;
-          candidates.push({
+          const candidate: RootCauseCandidate = {
             nodeId: node.id,
             kind: node.kind,
             distance: depth,
             path: nextPath,
             pathEvidenceRefs: collectEvidence(nextPath),
             score: scoreOf(nextPath, depth),
-          });
+          };
+
+          if (seenAt === depth) {
+            const existing = candidateByNode.get(edge.from);
+            if (existing && candidate.score > existing.score) {
+              candidateByNode.set(edge.from, candidate);
+              const nextEntry = next.find((item) => item.id === edge.from);
+              if (nextEntry) nextEntry.path = nextPath;
+            }
+            continue;
+          }
+
+          visited.set(edge.from, depth);
+          candidateByNode.set(edge.from, candidate);
           next.push({ id: edge.from, path: nextPath });
         }
       }
       frontier = next;
     }
 
-    return candidates
+    return Array.from(candidateByNode.values())
       .sort(
         (a, b) =>
           b.score - a.score ||

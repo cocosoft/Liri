@@ -103,6 +103,31 @@ describe('S1 换算内核 — projectRegistryPricing（注册表定价 → Model
     ).toBeNull();
   });
 
+  it('纯按次计价模型（token 价为 0）仍投影并按次计费；token 模式下按次价不生效', () => {
+    const perRequest = projectRegistryPricing({
+      inputPer1M: 0,
+      outputPer1M: 0,
+      billingMode: 'per_request',
+      pricePerRequest: 0.5,
+    });
+    expect(perRequest).not.toBeNull();
+    expect(perRequest!.billingMode).toBe('per_request');
+    expect(perRequest!.pricePerRequest).toBe(0.5);
+
+    const cost = calculateCost(perRequest!, 0, 0, 0, 0, 0, 'standard', 0, 1);
+    expect(cost.perRequestCost).toBe(0.5);
+    expect(cost.total).toBe(0.5);
+
+    expect(
+      projectRegistryPricing({
+        inputPer1M: 0,
+        outputPer1M: 0,
+        billingMode: 'token',
+        pricePerRequest: 0.5,
+      })
+    ).toBeNull();
+  });
+
   it('正常映射 + 缓存启发式（cacheRead/Write 缺省 ⇒ 由核心兜底，与 calculateCost 一致）', () => {
     const p = projectRegistryPricing({
       inputPer1M: 3,

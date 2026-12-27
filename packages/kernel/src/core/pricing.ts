@@ -304,7 +304,15 @@ export function projectRegistryPricing(
   now: Date = new Date()
 ): ModelPricing | null {
   if (!source) return null;
-  if (source.inputPer1M === 0 && source.outputPer1M === 0) return null;
+  const billingMode = source.billingMode ?? 'token';
+  const perRequestPrice = source.pricePerRequest ?? 0;
+  const hasPerRequestPricing =
+    (billingMode === 'per_request' || billingMode === 'token_and_per_request') &&
+    Number.isFinite(perRequestPrice) &&
+    perRequestPrice > 0;
+  const hasTokenPricing =
+    source.inputPer1M !== 0 || source.outputPer1M !== 0;
+  if (!hasTokenPricing && !hasPerRequestPricing) return null;
 
   const cacheRead = source.cacheReadPer1M ?? 0;
   const cacheWrite = source.cacheWritePer1M ?? 0;

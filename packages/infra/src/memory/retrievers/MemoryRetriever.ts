@@ -1143,7 +1143,14 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
       const indexData = {
         version: '1.0',
         timestamp: new Date().toISOString(),
-        memories: Array.from(this.memoryIndex.values()),
+        // GitHub #187：token 数组是可重算派生数据，不落盘（索引体积与每轮写入成本显著下降）
+        memories: Array.from(this.memoryIndex.values()).map((item) => {
+          const persisted = { ...item } as Partial<MemoryIndexItem>;
+          delete persisted.nameTokens;
+          delete persisted.contentTokens;
+          delete persisted.tagTokens;
+          return persisted;
+        }),
       };
 
       await writeFileAtomic(
@@ -1258,6 +1265,16 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
               memoryData.ruleNote.testedAt
             );
           }
+          // 兼容旧索引（含 token 数组）与新索引（派生字段按需重建）
+          memoryData.nameTokens =
+            memoryData.nameTokens ?? this.tokenize(memoryData.name);
+          memoryData.contentTokens =
+            memoryData.contentTokens ?? this.tokenize(memoryData.content);
+          memoryData.tagTokens =
+            memoryData.tagTokens ??
+            (Array.isArray(memoryData.tags)
+              ? memoryData.tags.flatMap((tag: string) => this.tokenize(tag))
+              : []);
 
           if (mutatedDuringLoad) {
             // 内存中已有更新 / 已在加载期间移除的条目不得被旧索引覆盖

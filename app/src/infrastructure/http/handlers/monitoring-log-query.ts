@@ -393,7 +393,7 @@ function parseHistoryJsonLine(
       : 'logger';
 
   let data: Record<string, unknown> | undefined;
-  const rawData = parsed.data ?? parsed.meta;
+  const rawData = parsed.data !== undefined ? parsed.data : parsed.meta;
   if (rawData && typeof rawData === 'object' && !Array.isArray(rawData)) {
     data = rawData as Record<string, unknown>;
   } else if (rawData !== undefined) {

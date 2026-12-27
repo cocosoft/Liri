@@ -184,7 +184,7 @@ export async function updateMemoryIndex(
     // Update existing entry
     const updatedContent = existingContent.replace(
       new RegExp(
-        `- \\[${escapeRegExp(title)}\\]\\(${escapeRegExp(filename)}\\) — .*`
+        `- \\[${escapeRegExp(title)}\\]\\(${escapeRegExp(filename)}\\)(?: — .*)?`
       ),
       () => newEntry
     );

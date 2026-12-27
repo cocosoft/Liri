@@ -180,7 +180,21 @@ export class LineageStore {
     version: number,
     domain: string = 'knowledge'
   ): Promise<number> {
+    if (typeof docPath !== 'string' || !docPath) return 0;
     if (!Array.isArray(artifacts) || artifacts.length === 0) return 0;
+    const safeArtifacts = artifacts.filter(
+      (a): a is { artifactType: LineageArtifactType; artifactId: string } =>
+        !!a &&
+        typeof a === 'object' &&
+        typeof (a as { artifactType?: unknown }).artifactType === 'string' &&
+        (a as { artifactType: string }).artifactType.length > 0 &&
+        typeof (a as { artifactId?: unknown }).artifactId === 'string' &&
+        (a as { artifactId: string }).artifactId.length > 0
+    );
+    if (safeArtifacts.length === 0) return 0;
+    const safeVersion = Number.isFinite(version) ? version : 0;
+    const safeDomain =
+      typeof domain === 'string' && domain ? domain : 'knowledge';
     await this.init();
 
     let added = 0;
@@ -191,7 +205,7 @@ export class LineageStore {
           VALUES (?, ?, ?, ?, ?, ?, ?)`;
         const now = Date.now();
         const owner = this.owner();
-        let remaining = artifacts.length;
+        let remaining = safeArtifacts.length;
         let firstError: Error | null = null;
 
         const runNext = (): void => {
@@ -201,15 +215,15 @@ export class LineageStore {
             return;
           }
           remaining--;
-          const a = artifacts[artifacts.length - 1 - remaining];
+          const a = safeArtifacts[safeArtifacts.length - 1 - remaining]!;
           this.db!.run(
             sql,
             [
               docPath,
               a.artifactType,
               a.artifactId,
-              domain,
-              version,
+              safeDomain,
+              safeVersion,
               now,
               owner,
             ],
@@ -269,28 +283,39 @@ export class LineageStore {
     await this.init();
 
     // 归属条件字面写进模板（门禁扫描处）；其余条件动态拼接
+    const docPath = typeof filters.docPath === 'string' ? filters.docPath : '';
+    const artifactType =
+      typeof filters.artifactType === 'string' ? filters.artifactType : '';
+    const artifactId =
+      typeof filters.artifactId === 'string' ? filters.artifactId : '';
+    const domain = typeof filters.domain === 'string' ? filters.domain : '';
+    const version =
+      typeof filters.version === 'number' && Number.isFinite(filters.version)
+        ? filters.version
+        : undefined;
+
     let sql = `SELECT * FROM ${KG_LINEAGE_TABLE}
       WHERE owner_key = ?`;
     const params: unknown[] = [this.owner()];
-    if (filters.docPath) {
+    if (docPath) {
       sql += ' AND doc_path = ?';
-      params.push(filters.docPath);
+      params.push(docPath);
     }
-    if (filters.artifactType) {
+    if (artifactType) {
       sql += ' AND artifact_type = ?';
-      params.push(filters.artifactType);
+      params.push(artifactType);
     }
-    if (filters.artifactId) {
+    if (artifactId) {
       sql += ' AND artifact_id = ?';
-      params.push(filters.artifactId);
+      params.push(artifactId);
     }
-    if (filters.domain) {
+    if (domain) {
       sql += ' AND domain = ?';
-      params.push(filters.domain);
+      params.push(domain);
     }
-    if (filters.version !== undefined) {
+    if (version !== undefined) {
       sql += ' AND version = ?';
-      params.push(filters.version);
+      params.push(version);
     }
 
     sql += ' ORDER BY created_at';

@@ -534,6 +534,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
    * 按标题精确查找文档 — O(1)
    */
   findByTitle(title: string): WeightedDoc | undefined {
+    if (typeof title !== 'string') return undefined;
     return this.titleIndex.get(title.toLowerCase().trim());
   }
 
@@ -544,6 +545,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
    * 否则后续文档下标全部错位（检索错配/越界）。删除成功后清空搜索缓存。
    */
   removeFromIndex(filePath: string): void {
+    if (typeof filePath !== 'string' || !filePath) return;
     this.searchCache.clear();
     const normalizedFilePath = filePath.replace(/\\/g, '/');
     const docIdx = this.docs.findIndex((d) => {

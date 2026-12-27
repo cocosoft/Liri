@@ -62,21 +62,26 @@ export interface ToolRuleFieldHit {
  */
 export function findToolRuleField(value: unknown): ToolRuleFieldHit | null {
   const fields = new Set<string>(TOOL_RULE_ONLY_FIELDS);
+  const MAX_VISITED_NODES = 10000;
+  const stack: Array<{ node: unknown; path: string }> = [
+    { node: value, path: '' },
+  ];
+  const seen = new WeakSet<object>();
+  let visited = 0;
 
-  const walk = (
-    node: unknown,
-    path: string,
-    depth: number
-  ): ToolRuleFieldHit | null => {
-    // 深度上限：配置段是浅结构；超出即视为异常负载，不再深挖（宁可放过也不栈溢出）
-    if (depth > 8 || node === null || typeof node !== 'object') return null;
+  while (stack.length > 0) {
+    const { node, path } = stack.pop()!;
+    if (node === null || typeof node !== 'object') continue;
+    if (visited >= MAX_VISITED_NODES) return null;
+    visited += 1;
+    if (seen.has(node)) continue;
+    seen.add(node);
 
     if (Array.isArray(node)) {
-      for (let i = 0; i < node.length; i++) {
-        const hit = walk(node[i], `${path}[${i}]`, depth + 1);
-        if (hit) return hit;
+      for (let i = node.length - 1; i >= 0; i -= 1) {
+        stack.push({ node: node[i], path: `${path}[${i}]` });
       }
-      return null;
+      continue;
     }
 
     for (const [key, child] of Object.entries(
@@ -84,11 +89,9 @@ export function findToolRuleField(value: unknown): ToolRuleFieldHit | null {
     )) {
       const childPath = path ? `${path}.${key}` : key;
       if (fields.has(key)) return { field: key, path: childPath };
-      const hit = walk(child, childPath, depth + 1);
-      if (hit) return hit;
+      stack.push({ node: child, path: childPath });
     }
-    return null;
-  };
+  }
 
-  return walk(value, '', 0);
+  return null;
 }

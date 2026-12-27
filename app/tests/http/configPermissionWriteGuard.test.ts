@@ -86,6 +86,30 @@ describe('R1：permission 配置段写入口守卫（纯函数）', () => {
     expect(findToolRuleField('tool_rules')).toBeNull();
     expect(findToolRuleField(42)).toBeNull();
   });
+
+  it('深层嵌套（12 层）工具规则字段仍命中（issue #445）', () => {
+    let nested: unknown = { behavior: 'allow' };
+    for (let i = 0; i < 12; i++) nested = { level: nested };
+    expect(findToolRuleField(nested)).toEqual({
+      field: 'behavior',
+      path: `${'level.'.repeat(12)}behavior`,
+    });
+  });
+
+  it('深层嵌套数组/对象 contentPattern 命中且路径含下标', () => {
+    let nested: unknown = { contentPattern: '^rm ' };
+    for (let i = 0; i < 9; i++) nested = { items: [nested] };
+    expect(findToolRuleField(nested)).toEqual({
+      field: 'contentPattern',
+      path: `${'items[0].'.repeat(9)}contentPattern`,
+    });
+  });
+
+  it('循环引用不挂起并返回 null', () => {
+    const cyclic: Record<string, unknown> = {};
+    cyclic['self'] = cyclic;
+    expect(findToolRuleField(cyclic)).toBeNull();
+  });
 });
 
 describe('R1：PUT /v1/config/permission 的拒绝路径', () => {

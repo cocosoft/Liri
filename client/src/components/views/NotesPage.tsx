@@ -29,6 +29,7 @@ import {
   writeNoteDraft,
 } from "@/utils/notesDraft";
 import { extractNoteFolder } from "@/utils/noteFolder";
+import { triggerBlobDownload } from "../../utils/exportMessage";
 import { toastInfo } from "../../stores/toastStore";
 
 const MD_RECENT_KEY = "liri-notes-open-md-paths";
@@ -875,18 +876,16 @@ export default function NotesPage() {
   };
 
   const handleExportMarkdown = () => {
-    const safeTitle = (title.trim() || activeNote?.title || "note")
-      .replace(/[\\/:*?"<>|]+/g, "_")
-      .slice(0, 60);
+    const safeTitle = Array.from(
+      (title.trim() || activeNote?.title || "note").replace(
+        /[\\/:*?"<>|]+/g,
+        "_",
+      ),
+    )
+      .slice(0, 60)
+      .join("");
     const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `${safeTitle || "note"}.md`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
+    triggerBlobDownload(blob, `${safeTitle || "note"}.md`);
   };
 
   const applyFormat = (action: FormatAction) => {
@@ -1009,6 +1008,12 @@ export default function NotesPage() {
       )}
     </div>
   );
+
+  const errorBanner = error ? (
+    <div className="rounded bg-red-50 px-2 py-1.5 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-300">
+      {error}
+    </div>
+  ) : null;
 
   return (
     <div
@@ -1262,11 +1267,7 @@ export default function NotesPage() {
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4">
-            {error && (
-              <div className="rounded bg-red-50 px-2 py-1.5 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-300">
-                {error}
-              </div>
-            )}
+            {errorBanner}
             {conflictServerNote && (
               <div
                 data-testid="notes-conflict-banner"
@@ -1521,6 +1522,7 @@ export default function NotesPage() {
                 {t("notebookNotes.historyTitle")}
               </h2>
             </div>
+            {errorBanner && <div className="px-4 pt-3">{errorBanner}</div>}
             <div className="flex-1 overflow-y-auto p-2">
               {historySnapshots.length === 0 ? (
                 <div className="px-2 py-3 text-xs text-gray-400">
@@ -1583,6 +1585,7 @@ export default function NotesPage() {
                 {t("notebookNotes.trashTitle")}
               </h2>
             </div>
+            {errorBanner && <div className="px-4 pt-3">{errorBanner}</div>}
             <div className="flex-1 overflow-y-auto p-2">
               {trashItems.length === 0 ? (
                 <div className="px-2 py-3 text-xs text-gray-400">
@@ -1657,6 +1660,7 @@ export default function NotesPage() {
                 {t("notebookNotes.autoCaptureTitle")}
               </h2>
             </div>
+            {errorBanner && <div className="px-4 pt-3">{errorBanner}</div>}
             <div className="space-y-3 p-4 text-sm text-gray-700 dark:text-gray-200">
               <label className="flex items-center gap-2">
                 <input

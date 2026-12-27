@@ -26,7 +26,7 @@ function deriveTitle(content: string): string {
       .map((line) => line.trim())
       .find((line) => line.length > 0) ?? "";
   const cleaned = firstLine.replace(/^#+\s*/, "").replace(/[*_`]/g, "");
-  if (cleaned) return cleaned.slice(0, 20);
+  if (cleaned) return Array.from(cleaned).slice(0, 20).join("");
   return new Date().toLocaleString();
 }
 

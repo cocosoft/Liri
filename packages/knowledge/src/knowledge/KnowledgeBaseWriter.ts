@@ -358,7 +358,7 @@ export class KnowledgeBaseWriter {
   }
 
   private stripFrontmatter(content: string): string {
-    const match = content.match(/^---\n[\s\S]*?\n---\n/);
+    const match = content.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/);
     if (match) {
       return content.slice(match[0].length).trim();
     }
@@ -373,7 +373,7 @@ export class KnowledgeBaseWriter {
  */
 function normalizeForCompare(content: string, title: string): string {
   let text = content.trim();
-  const lines = text.split('\n');
+  const lines = text.split(/\r?\n/);
   if (lines.length > 1 && lines[0]) {
     const firstLineTitle = lines[0].trim().replace(/^#+\s*/, '');
     if (firstLineTitle && firstLineTitle === title.trim()) {

@@ -38,10 +38,12 @@ export interface DigestInjectConfig {
 export async function generateDigestContext(
   config: DigestInjectConfig = {}
 ): Promise<string> {
-  const { strategy = 'combined', enabled = true } = config;
+  const safeConfig: DigestInjectConfig =
+    config && typeof config === 'object' ? config : {};
+  const { strategy = 'combined', enabled = true } = safeConfig;
 
   if (!enabled) return '';
-  const rawMaxCount = Number(config.maxCount ?? 3);
+  const rawMaxCount = Number(safeConfig.maxCount ?? 3);
   const maxCount = Number.isFinite(rawMaxCount)
     ? Math.max(0, Math.floor(rawMaxCount))
     : 3;

@@ -24,6 +24,7 @@ import {
   publishKnowledgeChanged,
 } from './knowledge-handlers';
 import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
+import { parseJsonObjectBody } from './knowledge-request-validation';
 
 export async function handleKnowledgeHealth(
   req: http.IncomingMessage,
@@ -560,8 +561,8 @@ export async function handleUpdateKnowledgeConfig(
 ): Promise<void> {
   try {
     const body = await readRequestBody(req);
-    const partial = JSON.parse(body);
-    if (!partial || typeof partial !== 'object' || Array.isArray(partial)) {
+    const partial = parseJsonObjectBody(body);
+    if (!partial) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: { message: '请求体必须为 JSON 对象' } }));
       return;

@@ -63,6 +63,20 @@ export function validateCreateBase(
   };
 }
 
+export function validateExportToNotebook(
+  body: JsonObject | null
+): ValidationResult<{ docPath: string; title?: string }> {
+  if (!body) return { ok: false, error: '请求体必须为 JSON 对象' };
+  const { docPath, title } = body;
+  if (typeof docPath !== 'string' || docPath.trim().length === 0) {
+    return { ok: false, error: 'docPath is required' };
+  }
+  if (title !== undefined && typeof title !== 'string') {
+    return { ok: false, error: 'title must be a string' };
+  }
+  return { ok: true, value: { docPath: docPath.trim(), title } };
+}
+
 export function validateUpdateBase(body: JsonObject | null): ValidationResult<{
   label?: string;
   enabled?: boolean;

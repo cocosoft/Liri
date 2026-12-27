@@ -1,7 +1,6 @@
 /**
  * knowledge-handlers.ts — 知识库相关 HTTP 处理器（从 LocalHTTPService 提取）
  */
-
 import type http from 'http';
 import {
   sendApiError,
@@ -34,6 +33,7 @@ import {
   parseJsonObjectBody,
   validateCreateBase,
   validateCreateKnowledge,
+  validateExportToNotebook,
   validateUpdateBase,
 } from './knowledge-request-validation';
 /** 需要 ConverterEngine 转换的二进制文件扩展名 */
@@ -1444,13 +1444,15 @@ export async function handleExportToNotebook(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { docPath, title } = JSON.parse(body);
-    if (!docPath) {
+    const validation = validateExportToNotebook(
+      parseJsonObjectBody(await readRequestBody(req))
+    );
+    if (!validation.ok) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'docPath is required' } }));
+      res.end(JSON.stringify({ error: { message: validation.error } }));
       return;
     }
+    const { docPath, title } = validation.value;
     const { readFile, writeFile, mkdir, stat } = await import('fs/promises');
     const { join } = await import('path');
     const { resolveOutputDir } = await import('@openliri/infra/environment');

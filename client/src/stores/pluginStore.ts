@@ -128,6 +128,7 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   },
 
   loadInstalled: async () => {
+    set({ error: null });
     try {
       const plugins = await pluginMarketplaceService.getInstalledPlugins();
       set({ installedPlugins: plugins });
@@ -141,6 +142,7 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   },
 
   loadPending: async () => {
+    set({ error: null });
     try {
       const pending = await pluginMarketplaceService.getPendingPlugins();
       set({ pendingPlugins: pending });

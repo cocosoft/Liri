@@ -144,6 +144,18 @@ describe("插件市场 store 失败反馈", () => {
     });
   });
 
+  it("loadInstalled/loadPending 成功后清除残留 error", async () => {
+    usePluginStore.setState({ error: "stale" });
+    pluginServiceMock.getInstalledPlugins.mockResolvedValue([]);
+    await usePluginStore.getState().loadInstalled();
+    expect(usePluginStore.getState().error).toBeNull();
+
+    usePluginStore.setState({ error: "stale" });
+    pluginServiceMock.getPendingPlugins.mockResolvedValue([]);
+    await usePluginStore.getState().loadPending();
+    expect(usePluginStore.getState().error).toBeNull();
+  });
+
   it("install/uninstall 成功后清理能力与配置缓存并保留其它插件", async () => {
     const capability = (pluginId: string) => ({
       pluginId,
@@ -345,6 +357,18 @@ describe("MCP 市场 store 结果反馈", () => {
     expect(await useMCPStore.getState().toggleServer("srv", false)).toBe(false);
     expect(useMCPStore.getState().installedServers[0]?.enabled).toBe(true);
     expect(useMCPStore.getState().error).toBe("toggle boom");
+  });
+
+  it("loadInstalled/loadAllTools 成功后清除残留 error", async () => {
+    useMCPStore.setState({ error: "stale" });
+    mcpServiceMock.getInstalledServers.mockResolvedValue([]);
+    await useMCPStore.getState().loadInstalled();
+    expect(useMCPStore.getState().error).toBeNull();
+
+    useMCPStore.setState({ error: "stale" });
+    mcpServiceMock.listTools.mockResolvedValue({ tools: [], total: 0 });
+    await useMCPStore.getState().loadAllTools();
+    expect(useMCPStore.getState().error).toBeNull();
   });
 
   it("loadAllTools 透传 serverEnabled", async () => {

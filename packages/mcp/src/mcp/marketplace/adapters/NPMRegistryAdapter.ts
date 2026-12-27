@@ -79,7 +79,7 @@ export class NPMRegistryAdapter implements RegistryAdapter {
       }));
     } catch (error) {
       logger.warn('NPM MCP 搜索失败', error as Error);
-      return [];
+      throw error;
     }
   }
 

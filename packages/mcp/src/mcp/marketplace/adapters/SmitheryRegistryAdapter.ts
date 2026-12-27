@@ -86,7 +86,7 @@ export class SmitheryRegistryAdapter implements RegistryAdapter {
       }));
     } catch (error) {
       logger.warn('Smithery 搜索失败', error as Error);
-      return [];
+      throw error;
     }
   }
 

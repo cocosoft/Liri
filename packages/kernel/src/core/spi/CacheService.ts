@@ -20,14 +20,20 @@ interface TtlEntry<T> {
 export class TtlCache<T = unknown> {
   private cache = new Map<string, TtlEntry<T>>();
   private keysOrder: string[] = [];
+  private maxSize: number;
 
   constructor(
-    private maxSize: number = 1000,
+    maxSize: number = 1000,
     private defaultTtlMs: number = 300_000
-  ) {}
+  ) {
+    this.maxSize = Number.isFinite(maxSize)
+      ? Math.max(0, Math.floor(maxSize))
+      : 0;
+  }
 
   /** 设置缓存项 */
   set(key: string, value: T, ttlMs?: number): void {
+    if (this.maxSize <= 0) return;
     const expiresAt = Date.now() + (ttlMs ?? this.defaultTtlMs);
 
     if (this.cache.has(key)) {

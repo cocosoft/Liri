@@ -20,17 +20,7 @@
     }
   ],
   "fileSizeExceptions": [
-    {
-      "id": "FSZ-004",
-      "ruleId": "R04-001",
-      "file": "app/src/infrastructure/http/handlers/session-handlers.ts",
-      "lines": 2045,
-      "targetLines": 2000,
-      "plan": "同步最新 main 后新增会话逻辑导致再次超限；后续继续拆分 handler 后移除本例外",
-      "expiresAt": "2026-12-31",
-      "owner": "@arch-lead"
-    },
-    {
+        {
       "id": "FSZ-015",
       "ruleId": "R04-001",
       "file": "app/src/runtime/api/CoreAPIImpl.ts",

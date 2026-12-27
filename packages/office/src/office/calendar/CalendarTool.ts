@@ -11,6 +11,7 @@ import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { Logger, LogLevel } from '@openliri/infra/monitoring';
 import { ICalParser } from './ICalParser';
 import { getCalendarEventBus, CalendarEvents } from './CalendarEventBus';
+import { CalendarError } from './CalendarError';
 
 import { EventStatus } from './types';
 import type { CalendarEvent, CalendarAddArgs } from './types';
@@ -45,12 +46,12 @@ export class CalendarTool {
    */
   private resolveEventPath(id: string): string {
     if (!EVENT_ID_WHITELIST.test(id)) {
-      throw new Error(`非法的事件 ID: ${id}`);
+      throw new CalendarError('INVALID_ID', `非法的事件 ID: ${id}`);
     }
     const base = path.resolve(getCalendarDir());
     const filePath = path.resolve(path.join(base, `${id}.ics`));
     if (!isPathWithin(base, filePath)) {
-      throw new Error(`事件路径越界: ${id}`);
+      throw new CalendarError('INVALID_ID', `事件路径越界: ${id}`);
     }
     return filePath;
   }
@@ -138,7 +139,7 @@ export class CalendarTool {
   async update(id: string, updates: Partial<CalendarEvent>): Promise<void> {
     const filePath = this.resolveEventPath(id);
     if (!fs.existsSync(filePath)) {
-      throw new Error(`日程 ${id} 不存在`);
+      throw new CalendarError('NOT_FOUND', `日程 ${id} 不存在`);
     }
 
     const content = fs.readFileSync(filePath, 'utf-8');
@@ -147,7 +148,7 @@ export class CalendarTool {
     // 找到匹配的事件并合并更新
     const idx = events.findIndex((e) => e.id === id || (e as any).uid === id);
     if (idx === -1) {
-      throw new Error(`日程 ${id} 不存在于 .ics 文件中`);
+      throw new CalendarError('NOT_FOUND', `日程 ${id} 不存在于 .ics 文件中`);
     }
 
     const previousEvent = events[idx];
@@ -236,11 +237,14 @@ export class CalendarTool {
   async updateStatus(id: string, status: EventStatus): Promise<CalendarEvent> {
     // 运行时枚举守卫：绕过 API 层直接调用非法状态时 fail-closed，避免写坏 .ics
     if (!(Object.values(EventStatus) as string[]).includes(status)) {
-      throw new Error(`无效的状态值：${String(status)}`);
+      throw new CalendarError(
+        'INVALID_STATUS',
+        `无效的状态值：${String(status)}`
+      );
     }
     const filePath = this.resolveEventPath(id);
     if (!fs.existsSync(filePath)) {
-      throw new Error(`日程 ${id} 不存在`);
+      throw new CalendarError('NOT_FOUND', `日程 ${id} 不存在`);
     }
 
     // 读取该文件中的所有事件（与 update() 保持一致）
@@ -248,7 +252,7 @@ export class CalendarTool {
     const events = this.parser.parse(content);
     const idx = events.findIndex((e) => e.id === id || (e as any).uid === id);
     if (idx === -1) {
-      throw new Error(`日程 ${id} 不存在于 .ics 文件中`);
+      throw new CalendarError('NOT_FOUND', `日程 ${id} 不存在于 .ics 文件中`);
     }
 
     const previousEvent = events[idx];
@@ -342,7 +346,7 @@ export class CalendarTool {
   async export(id: string): Promise<string> {
     const filePath = this.resolveEventPath(id);
     if (!fs.existsSync(filePath)) {
-      throw new Error(`日程 ${id} 不存在`);
+      throw new CalendarError('NOT_FOUND', `日程 ${id} 不存在`);
     }
     return filePath;
   }

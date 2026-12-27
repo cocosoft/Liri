@@ -412,6 +412,17 @@ async function runWorkerVerifier(params: {
     isolation: params.isolation,
     agentType: 'verification',
   });
+  // issue #913：verifier 自身未完成/超时同样按 fail-closed 判不过，不采信其输出
+  // （否则超时/截断残留的 {"pass":true} 会被当作明确放行）。
+  if (!res.ok || res.timedOut === true) {
+    return {
+      pass: false,
+      explicit: false,
+      feedback:
+        `verifier 执行未完成（ok=${res.ok}, timedOut=${res.timedOut === true}）` +
+        '⇒ 按 fail-closed 判不过',
+    };
+  }
   return parseVerifyOutput(res.output);
 }
 

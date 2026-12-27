@@ -140,9 +140,16 @@ export class KnowledgeDigestService {
       docs,
     };
 
-    await this.persistDigest(cache);
     if (this.generation === startGeneration) {
-      this.cached = cache;
+      await this.persistDigest(cache);
+      if (this.generation === startGeneration) {
+        this.cached = cache;
+      }
+    } else {
+      logger.info('摘要构建期间发生失效，丢弃过期缓存', {
+        startGeneration,
+        currentGeneration: this.generation,
+      });
     }
 
     logger.info(`摘要缓存已构建: ${docs.length} 个文档`);

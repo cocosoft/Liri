@@ -301,18 +301,26 @@ export class KnowledgeBaseRegistry {
     }
 
     if (!updates || typeof updates !== 'object') updates = {};
+    const target = data.bases[safeName];
+    const nextMeta = { ...target };
     if (typeof updates.label === 'string' && updates.label.trim().length > 0) {
-      data.bases[safeName].label = updates.label.trim();
+      nextMeta.label = updates.label.trim();
     }
     if (typeof updates.enabled === 'boolean') {
-      data.bases[safeName].enabled = updates.enabled;
+      nextMeta.enabled = updates.enabled;
     }
     if (typeof updates.icon === 'string' && updates.icon.trim().length > 0) {
-      data.bases[safeName].icon = updates.icon.trim();
+      nextMeta.icon = updates.icon.trim();
     }
 
-    await this.persist();
-    this.data = data;
+    data.bases[safeName] = nextMeta;
+    try {
+      await this.persist();
+      this.data = data;
+    } catch (err) {
+      data.bases[safeName] = target;
+      throw err;
+    }
 
     const docCount = await this.countDocs(safeName);
 

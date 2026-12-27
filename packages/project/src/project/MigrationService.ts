@@ -98,21 +98,31 @@ export function migrateLegacyFiles(): { copied: number; skipped: number } {
       const oldDir = join(oldProjectsDir, entry.name);
       const newDir = join(newProjectsDir, entry.name);
 
-      if (existsSync(newDir)) {
-        skipped++;
-        continue;
-      }
+      const dirExistedBefore = existsSync(newDir);
+      const createdFiles: string[] = [];
+      let createdNewDir = false;
 
       try {
-        mkdirSync(newDir, { recursive: true });
+        if (!dirExistedBefore) {
+          mkdirSync(newDir, { recursive: true });
+          createdNewDir = true;
+        }
         const files = readdirSync(oldDir);
+        let copiedAny = false;
         for (const file of files) {
           const oldPath = join(oldDir, file);
           const newPath = join(newDir, file);
-          if (existsSync(oldPath)) {
-            const content = readFileSync(oldPath);
-            writeFileSync(newPath, content);
-          }
+          if (!existsSync(oldPath)) continue;
+          // 目标已有文件保留（不覆盖），仅补齐上次中断缺失的文件
+          if (existsSync(newPath)) continue;
+          const content = readFileSync(oldPath);
+          writeFileSync(newPath, content);
+          createdFiles.push(newPath);
+          copiedAny = true;
+        }
+        if (dirExistedBefore && !copiedAny) {
+          skipped++;
+          continue;
         }
         copied++;
         logger.info('项目文件已迁移', {
@@ -125,9 +135,15 @@ export function migrateLegacyFiles(): { copied: number; skipped: number } {
           projectId: entry.name,
           error: String(e),
         });
-        // 清理本次新建的半成品目录，确保下次可重试（否则 existsSync 会跳过）
+        // 仅回滚本次新建内容，保留目标目录原有文件，确保下次可重试
         try {
-          rmSync(newDir, { recursive: true, force: true });
+          if (createdNewDir) {
+            rmSync(newDir, { recursive: true, force: true });
+          } else {
+            for (const filePath of createdFiles) {
+              rmSync(filePath, { force: true });
+            }
+          }
         } catch (cleanupErr) {
           logger.warn('清理迁移失败项目目录出错', {
             projectId: entry.name,

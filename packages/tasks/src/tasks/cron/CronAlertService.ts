@@ -66,12 +66,11 @@ export class CronAlertService {
     // 冷却期内不重复告警
     if (lastAlert && now - lastAlert < this.config.cooldownMs) return;
 
-    this.lastAlertAt.set(job.id, now);
-
     const reason = `连续失败 ${totalFailures} 次${consecutiveSkipped > 0 ? ` (含 ${consecutiveSkipped} 次跳过)` : ''}`;
 
     try {
       this.onAlert(job, reason, totalFailures);
+      this.lastAlertAt.set(job.id, now);
       logger.info('[CronAlertService] 已发送失败告警', {
         jobId: job.id,
         name: job.name,

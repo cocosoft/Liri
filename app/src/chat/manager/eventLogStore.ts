@@ -65,6 +65,7 @@ import {
 } from '../turnEndRegistry';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import { CacheService } from '@openliri/infra/cache/CacheService';
 import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
 import { readAllEventLog } from '@modules/session/storage/EventLogReadAll';
 import { EventLogTextBuffer } from '@modules/session/storage/EventLogTextBuffer';
@@ -229,7 +230,11 @@ export class ChatEventLogStore {
   /** 内核承载会话的流式正文缓冲（flush 走内核 appendStreamEvent，不写旧事件日志） */
   private _kernelTextBuffers = new Map<string, EventLogTextBuffer>();
   /** 会话是否内核承载的缓存（避免逐 chunk 重读内核事件） */
-  private _kernelStreamSessionCache = new Map<string, boolean>();
+  private _kernelStreamSessionCache = new CacheService<boolean>({
+    maxSize: 1024,
+    defaultTTL: 0,
+    enableAutoCleanup: false,
+  });
   /** 事件不变量回放态缓存（按 EventLogStorage 实例；实例淘汰后自动重建） */
   private _replayStates: WeakMap<EventLogStorage, SessionReplayState> | null =
     null;

@@ -17,6 +17,7 @@ import {
   resolveWorktreeHash,
 } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
+import { CacheService } from '@openliri/infra/cache/CacheService';
 import {
   KernelSessionRuntime,
   ServerLiveTurnProjection,
@@ -93,19 +94,19 @@ export class KernelRuntimeProvider {
   private runtime: KernelSessionRuntime | null = null;
   private policyStore: SessionCanaryPolicyStore | null = null;
   private shutdownRegistered = false;
-  private sessionByIdCache = new Map<
-    string,
-    { key: string; session: UnifiedSession }
-  >();
+  private sessionByIdCache = new CacheService<{
+    key: string;
+    session: UnifiedSession;
+  }>({ maxSize: 64, defaultTTL: 0, enableAutoCleanup: false });
   private policyReadCache: {
     filePath: string;
     key: string;
     policy: SessionCanaryPolicy;
   } | null = null;
-  private projectionOverlayCache = new Map<
-    string,
-    { key: string; overlay: SessionProjectionOverlay | null }
-  >();
+  private projectionOverlayCache = new CacheService<{
+    key: string;
+    overlay: SessionProjectionOverlay | null;
+  }>({ maxSize: 128, defaultTTL: 0, enableAutoCleanup: false });
 
   constructor(private readonly options: KernelRuntimeProviderOptions = {}) {}
 
@@ -579,11 +580,6 @@ export class KernelRuntimeProvider {
     if (key) {
       this.projectionOverlayCache.delete(sessionId);
       this.projectionOverlayCache.set(sessionId, { key, overlay });
-      while (this.projectionOverlayCache.size > 128) {
-        const oldest = this.projectionOverlayCache.keys().next().value;
-        if (oldest === undefined) break;
-        this.projectionOverlayCache.delete(oldest);
-      }
     }
     return overlay;
   }
@@ -691,11 +687,6 @@ export class KernelRuntimeProvider {
     }
     this.sessionByIdCache.delete(sessionId);
     this.sessionByIdCache.set(sessionId, { key: cacheKey, session });
-    while (this.sessionByIdCache.size > 64) {
-      const oldest = this.sessionByIdCache.keys().next().value;
-      if (oldest === undefined) break;
-      this.sessionByIdCache.delete(oldest);
-    }
     return {
       ...session,
       metadata: { ...session.metadata },

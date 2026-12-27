@@ -124,7 +124,9 @@ interface IndexCacheEntry {
 }
 
 interface IndexCache {
-  version: 3;
+  version: 3 | 4;
+  /** 截断前 provider 文档总数（v4 起记录；v3 缺省按 docs.length） */
+  totalDocs?: number;
   docs: IndexCacheEntry[];
 }
 
@@ -285,17 +287,20 @@ export class KnowledgeRouter implements IKnowledgeSearch {
       }
     }
 
-    // 容量检查：超过上限时告警并截断
-    if (this.docs.length > MAX_DOCS) {
+    // 容量检查：超过上限时告警并优先保留知识库文档（用户文档不被内置文档挤掉）
+    const totalDocs = this.docs.length;
+    if (totalDocs > MAX_DOCS) {
       logger.warn('知识库文档数超过上限', {
-        total: this.docs.length,
+        total: totalDocs,
         max: MAX_DOCS,
         action: 'truncate',
       });
-      this.docs = this.docs.slice(0, MAX_DOCS);
-    } else if (this.docs.length > MAX_DOCS * DOCS_WARNING_RATIO) {
+      const knowledgeDocs = this.docs.filter((d) => d.isKnowledgeDoc);
+      const otherDocs = this.docs.filter((d) => !d.isKnowledgeDoc);
+      this.docs = [...knowledgeDocs, ...otherDocs].slice(0, MAX_DOCS);
+    } else if (totalDocs > MAX_DOCS * DOCS_WARNING_RATIO) {
       logger.warn('知识库文档数接近上限', {
-        total: this.docs.length,
+        total: totalDocs,
         warningThreshold: MAX_DOCS * DOCS_WARNING_RATIO,
       });
     }
@@ -331,7 +336,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
     }
 
     // 持久化索引缓存
-    await this.saveIndexCache(cacheEntries);
+    await this.saveIndexCache(cacheEntries, totalDocs);
     this.initialized = true;
 
     // 监控：索引构建耗时（D1：真实耗时 + 文档数，此前硬编码 0）
@@ -353,11 +358,13 @@ export class KnowledgeRouter implements IKnowledgeSearch {
 
       const raw = await readFile(this.indexCachePath, 'utf-8');
       const cache: IndexCache = JSON.parse(raw);
-      if (cache.version !== 3 || !cache.docs?.length) return false;
+      if ((cache.version !== 3 && cache.version !== 4) || !cache.docs?.length)
+        return false;
 
-      // 校验「条目数 + 每文档 mtime/size」与当前 provider 文件清单一致
+      // 校验「截断前文档总数 + 每文档 mtime/size」与当前 provider 清单一致
       const currentStats = await this.scanProviderStats();
-      if (currentStats.size !== cache.docs.length) return false;
+      const expectedTotal = cache.totalDocs ?? cache.docs.length;
+      if (currentStats.size !== expectedTotal) return false;
       for (const c of cache.docs) {
         const st = currentStats.get(c.docPath);
         if (!st || st.mtimeMs !== c.mtimeMs || st.size !== c.size) return false;
@@ -432,7 +439,10 @@ export class KnowledgeRouter implements IKnowledgeSearch {
     await this.buildIndex();
   }
 
-  private async saveIndexCache(entries: IndexCacheEntry[]): Promise<void> {
+  private async saveIndexCache(
+    entries: IndexCacheEntry[],
+    totalDocs: number
+  ): Promise<void> {
     try {
       const cacheDir = join(resolveDataSubDir(''), 'knowledge', 'cache');
       if (!existsSync(cacheDir)) {
@@ -445,7 +455,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
         return st ? { ...e, mtimeMs: st.mtimeMs, size: st.size } : e;
       });
       const tmpPath = this.indexCachePath + '.tmp';
-      const cache: IndexCache = { version: 3, docs };
+      const cache: IndexCache = { version: 4, totalDocs, docs };
       await writeFile(tmpPath, JSON.stringify(cache), 'utf-8');
       const { rename } = await import('fs/promises');
       await rename(tmpPath, this.indexCachePath);

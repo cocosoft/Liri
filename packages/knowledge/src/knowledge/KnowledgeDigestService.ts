@@ -173,7 +173,8 @@ export class KnowledgeDigestService {
     const cache = await this.loadDigest();
     const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
     if (tokens.length === 0) return [];
-    const normalizedDomain = domain?.trim();
+    const normalizedDomain =
+      typeof domain === 'string' ? domain.trim() || undefined : undefined;
     const relDomainDir = normalizedDomain
       ? `domains/${normalizedDomain}`
       : undefined;

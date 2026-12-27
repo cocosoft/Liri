@@ -335,7 +335,11 @@ export class CommandCatalog {
 
       if (query) {
         if (options.exact) {
-          matched = cmd.name === query || (cmd.aliases || []).includes(query);
+          matched =
+            cmd.name.toLowerCase() === query ||
+            (cmd.aliases || []).some(
+              (alias: string) => alias.toLowerCase() === query
+            );
         } else {
           const nameMatch = cmd.name.toLowerCase().includes(query);
           const descMatch = cmd.description.toLowerCase().includes(query);

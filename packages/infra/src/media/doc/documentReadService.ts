@@ -57,7 +57,11 @@ import {
 import type { DocumentExtractor, ExtractedDocument } from './types';
 import { ZipArchive } from './zipArchive';
 
-export type { DocContainer, DocFormat, DocFormatDetection } from './formatDetect';
+export type {
+  DocContainer,
+  DocFormat,
+  DocFormatDetection,
+} from './formatDetect';
 
 export interface DocumentHandlerCapabilities {
   /** 有进程内文本层抽取器 */
@@ -119,7 +123,12 @@ const HANDLERS: ReadonlyMap<DocFormat, DocumentHandler> = new Map<
     {
       format: 'pdf',
       extractor: new PdfDocumentExtractor(),
-      capabilities: { textLayer: true, pages: true, notes: false, markdown: true },
+      capabilities: {
+        textLayer: true,
+        pages: true,
+        notes: false,
+        markdown: true,
+      },
       dependencies: ['pdfjs-dist'],
     },
   ],
@@ -128,7 +137,12 @@ const HANDLERS: ReadonlyMap<DocFormat, DocumentHandler> = new Map<
     {
       format: 'docx',
       extractor: new DocxExtractor(),
-      capabilities: { textLayer: true, pages: false, notes: false, markdown: true },
+      capabilities: {
+        textLayer: true,
+        pages: false,
+        notes: false,
+        markdown: true,
+      },
       dependencies: ['mammoth'],
     },
   ],
@@ -137,7 +151,12 @@ const HANDLERS: ReadonlyMap<DocFormat, DocumentHandler> = new Map<
     {
       format: 'xlsx',
       extractor: new XlsxExtractor(),
-      capabilities: { textLayer: true, pages: false, notes: false, markdown: true },
+      capabilities: {
+        textLayer: true,
+        pages: false,
+        notes: false,
+        markdown: true,
+      },
       dependencies: ['xlsx'],
     },
   ],
@@ -146,7 +165,12 @@ const HANDLERS: ReadonlyMap<DocFormat, DocumentHandler> = new Map<
     {
       format: 'pptx',
       extractor: new PptxExtractor(),
-      capabilities: { textLayer: true, pages: true, notes: true, markdown: true },
+      capabilities: {
+        textLayer: true,
+        pages: true,
+        notes: true,
+        markdown: true,
+      },
       dependencies: [],
     },
   ],
@@ -155,7 +179,12 @@ const HANDLERS: ReadonlyMap<DocFormat, DocumentHandler> = new Map<
     {
       format: 'ofd',
       extractor: new OfdExtractor(),
-      capabilities: { textLayer: true, pages: true, notes: false, markdown: true },
+      capabilities: {
+        textLayer: true,
+        pages: true,
+        notes: false,
+        markdown: true,
+      },
       dependencies: [],
     },
   ],

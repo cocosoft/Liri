@@ -312,7 +312,9 @@ export function isBaseCommandRegistered(command: string): boolean {
   if (!base) return false;
   // 正向列举"已登记"档（不写 `!== 'unknown'`：避免新增状态字面量，且分类新增档位时必须显式表态）
   const kind = classifyCommand(base);
-  return kind === 'safe' || kind === 'dangerous' || kind === 'needs-confirmation';
+  return (
+    kind === 'safe' || kind === 'dangerous' || kind === 'needs-confirmation'
+  );
 }
 
 /**
@@ -331,4 +333,3 @@ export function isDangerousPrefixAmplifyingCommand(command: string): boolean {
   }
   return isDangerousApprovalCommand(trimmed);
 }
-

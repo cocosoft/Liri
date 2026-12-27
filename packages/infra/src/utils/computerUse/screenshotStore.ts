@@ -37,7 +37,11 @@ function safeSessionSegment(sessionId: string): string {
 
 /** 某会话的截图目录（不存在则创建） */
 export function resolveScreenshotDir(sessionId: string): string {
-  const dir = join(resolveTempDir(), ROOT_DIR_NAME, safeSessionSegment(sessionId));
+  const dir = join(
+    resolveTempDir(),
+    ROOT_DIR_NAME,
+    safeSessionSegment(sessionId)
+  );
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   return dir;
 }

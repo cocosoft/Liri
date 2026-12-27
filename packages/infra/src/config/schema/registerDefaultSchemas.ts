@@ -116,7 +116,6 @@ function registerThemeSettings(): void {
     defaultValue: 0,
     example: 1735000000000,
   });
-
 }
 
 function registerAiSettings(): void {

@@ -131,9 +131,7 @@ export class BackupManager {
       backupDir: config?.backupDir ?? getDefaultBackupDir(),
       maxBackups: config?.maxBackups ?? DEFAULT_MAX_BACKUPS,
       maxTotalBytes:
-        config?.maxTotalBytes ??
-        envMaxTotalBytes ??
-        DEFAULT_MAX_TOTAL_BYTES,
+        config?.maxTotalBytes ?? envMaxTotalBytes ?? DEFAULT_MAX_TOTAL_BYTES,
       enabled: config?.enabled ?? true,
       backupIntervalMs: config?.backupIntervalMs ?? DEFAULT_BACKUP_INTERVAL_MS,
     };

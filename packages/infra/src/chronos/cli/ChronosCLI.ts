@@ -5,11 +5,7 @@
 
 import { Command } from 'commander';
 import chalk from 'chalk';
-import {
-  listAllCronTasks,
-  addCronTask,
-  removeCronTasks,
-} from '../CronTasks';
+import { listAllCronTasks, addCronTask, removeCronTasks } from '../CronTasks';
 import { cronToHuman, parseCronExpression } from '../index';
 import { getLogger } from '@openliri/infra/monitoring';
 

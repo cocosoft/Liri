@@ -155,9 +155,7 @@ function splitSafely(
           continue;
         }
         const variable =
-          buf.trim().length === 0
-            ? null
-            : readWhitelistedVariable(command, i);
+          buf.trim().length === 0 ? null : readWhitelistedVariable(command, i);
         if (!variable) return { segments, forbidden: '变量/命令替换（$）' };
         buf += variable.placeholder;
         i = variable.nextIndex;
@@ -234,7 +232,8 @@ function splitSafely(
         continue;
       }
       // FIX-2：cmd.exe 下 `&` 是分隔符（单 `&`），按段切开继续逐段判定
-      if (windows) {        segments.push(buf);
+      if (windows) {
+        segments.push(buf);
         buf = '';
         continue;
       }
@@ -329,10 +328,7 @@ export function checkCompoundReadOnly(
       return { allowed: false, reason: argViolation.message, segments };
     }
 
-    if (
-      VERSION_ONLY_QUERY_PATTERN.test(probe) ||
-      isGitReadOnlyCommand(probe)
-    ) {
+    if (VERSION_ONLY_QUERY_PATTERN.test(probe) || isGitReadOnlyCommand(probe)) {
       cleaned.push(seg);
       continue;
     }

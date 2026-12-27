@@ -7,7 +7,10 @@ import { join, resolve, normalize } from 'path';
 import { handleError } from '@openliri/infra/error';
 import type { PermissionDecision } from './PermissionResult';
 import { createDenyDecision, createAskDecision } from './PermissionResult';
-import { ALL_UNIFIED_RULES, type UnifiedRulePlatform } from '@openliri/infra/security';
+import {
+  ALL_UNIFIED_RULES,
+  type UnifiedRulePlatform,
+} from '@openliri/infra/security';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('permission:PermissionPolicies');
@@ -380,7 +383,10 @@ function warnDeprecatedOnce(): void {
   process.emitWarning(
     'PermissionPolicyManager 已标记 @deprecated（零生产调用，观察期保留）：危险命令判据请使用 ' +
       'tools/bash 的 bashSecurityGate 或 security/BashSecurityAnalyzer。',
-    { type: 'DeprecationWarning', code: 'LIRI_DEPRECATED_PERMISSION_POLICY_MANAGER' }
+    {
+      type: 'DeprecationWarning',
+      code: 'LIRI_DEPRECATED_PERMISSION_POLICY_MANAGER',
+    }
   );
 }
 

@@ -41,10 +41,7 @@ import {
   type OfficeKitCli,
   type OfficeKitRunner,
 } from './officeKitAdapter';
-import {
-  DEFAULT_DOCUMENT_RENDER_DPI,
-  renderDocument,
-} from './renderService';
+import { DEFAULT_DOCUMENT_RENDER_DPI, renderDocument } from './renderService';
 import { DocumentRenderError } from './renderErrors';
 import {
   PdfPageOperationError,
@@ -756,10 +753,7 @@ function exportWorkbookSheetAsCsv(
       { format: 'xlsx', hint: `可选工作表：${names.join('、')}` }
     );
   }
-  return Buffer.from(
-    XLSX.utils.sheet_to_csv(workbook.Sheets[target]!),
-    'utf8'
-  );
+  return Buffer.from(XLSX.utils.sheet_to_csv(workbook.Sheets[target]!), 'utf8');
 }
 
 function isSliceAllPages(spec: string | undefined): boolean {
@@ -788,10 +782,14 @@ async function slicePdfByPageRange(
         );
       }
       if (err.code === 'PAGE_RANGE_INVALID') {
-        throw new DocumentRenderError('RENDER_PAGE_RANGE_INVALID', err.message, {
-          format: 'pdf',
-          hint: '支持 "1-3" / "1,4,7-9" / "3-" / "all"。',
-        });
+        throw new DocumentRenderError(
+          'RENDER_PAGE_RANGE_INVALID',
+          err.message,
+          {
+            format: 'pdf',
+            hint: '支持 "1-3" / "1,4,7-9" / "3-" / "all"。',
+          }
+        );
       }
       if (err.code === 'INVALID_ARGUMENT') {
         throw new DocumentRenderError('RENDER_INVALID_ARGUMENT', err.message, {
@@ -844,7 +842,13 @@ export async function exportOfficeDocument(
     if (ext === '.pdf') {
       if (isSliceAllPages(pagesSpec)) {
         const content = readFileSync(inputPath);
-        return { format, fileName, contentType, content, bytes: content.length };
+        return {
+          format,
+          fileName,
+          contentType,
+          content,
+          bytes: content.length,
+        };
       }
       const sliced = await slicePdfByPageRange(inputPath, pagesSpec!);
       return {
@@ -956,7 +960,10 @@ export async function exportOfficeDocument(
       throw new DocumentRenderError(
         'RENDER_UNSUPPORTED_FORMAT',
         `导出 CSV 仅支持 .xlsx / .csv 输入，收到：${ext || '(无扩展名)'}`,
-        { format: 'office', hint: '请先用 file_convert 将旧格式表格转为 xlsx。' }
+        {
+          format: 'office',
+          hint: '请先用 file_convert 将旧格式表格转为 xlsx。',
+        }
       );
     }
     const content = exportWorkbookSheetAsCsv(inputPath, options.sheet);

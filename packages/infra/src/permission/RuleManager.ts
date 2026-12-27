@@ -421,7 +421,10 @@ export class RuleManager {
     try {
       // fail-safe（2026-11-26）：整份覆盖写之前，必须确认内存快照确实来自该文件；
       // 否则跳过写入（宁可这次没落盘，也不能把他人的规则抹成空）。
-      if (!this.ensureSnapshotBeforeWrite('saveRules') && existsSync(this.ruleSource)) {
+      if (
+        !this.ensureSnapshotBeforeWrite('saveRules') &&
+        existsSync(this.ruleSource)
+      ) {
         logger.error('规则文件无法读取，拒绝整份覆盖写（保留磁盘现状）', {
           ruleSource: this.ruleSource,
           attempted: rules.length,

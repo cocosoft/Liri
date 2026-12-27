@@ -203,10 +203,7 @@ function renderChildren(node: HtmlNode, cfg: HtmlMarkdownConfig): string {
 }
 
 function escapeUri(uri: string): string {
-  return uri
-    .replace(/\(/g, '%28')
-    .replace(/\)/g, '%29')
-    .replace(/ /g, '%20');
+  return uri.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/ /g, '%20');
 }
 
 function skipNode(node: HtmlNode): boolean {
@@ -249,12 +246,16 @@ function renderNode(node: HtmlNode, cfg: HtmlMarkdownConfig): string {
     case '#root': {
       const content = renderChildren(node, cfg).trim();
       if (!content) return '';
-      return tag === 'p' || tag === 'div' ? `\n\n${content}\n\n` : `${content}\n`;
+      return tag === 'p' || tag === 'div'
+        ? `\n\n${content}\n\n`
+        : `${content}\n`;
     }
     case 'strong':
     case 'b': {
       const content = renderChildren(node, cfg).trim();
-      return content ? `${cfg.strongDelimiter}${content}${cfg.strongDelimiter}` : '';
+      return content
+        ? `${cfg.strongDelimiter}${content}${cfg.strongDelimiter}`
+        : '';
     }
     case 'em':
     case 'i': {

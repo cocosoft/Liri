@@ -83,7 +83,7 @@ export async function summarizeDirectory(
     if (sorted.length > MAX_TOP_LEVEL) {
       const rest = sorted.slice(MAX_TOP_LEVEL);
       head.push({
-        name: "(other)",
+        name: '(other)',
         bytes: rest.reduce((n, x) => n + x.bytes, 0),
         files: rest.reduce((n, x) => n + x.files, 0),
       });
@@ -98,7 +98,7 @@ export async function summarizeDirectory(
     );
   };
 
-  const stack: Array<{ dir: string; top: string }> = [{ dir: root, top: "" }];
+  const stack: Array<{ dir: string; top: string }> = [{ dir: root, top: '' }];
   while (stack.length > 0) {
     const { dir, top } = stack.pop() as { dir: string; top: string };
     let entries;
@@ -132,7 +132,7 @@ export async function summarizeDirectory(
         const st = await fs.stat(fullPath);
         stats.bytes += st.size;
         stats.files += 1;
-        bump(top || "(root)", st.size);
+        bump(top || '(root)', st.size);
       } catch (err) {
         if (stats.errors.length < MAX_ERRORS) {
           stats.errors.push(`${fullPath}: ${(err as Error).message}`);

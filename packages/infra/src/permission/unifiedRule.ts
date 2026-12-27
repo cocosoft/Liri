@@ -138,7 +138,8 @@ const REMOVABLE_VIA: Record<UnifiedRuleSourceKey, string> = {
   command: '运行时命令（不可持久化删除）',
   system: '系统内置（不可删除）',
   session: '会话级规则（结束会话即失效）',
-  commandRules: '设置 → 命令黑白名单（config.permission.customRules.commandRules）',
+  commandRules:
+    '设置 → 命令黑白名单（config.permission.customRules.commandRules）',
   standingRule: '任务作用域批准（删除任务或等待过期）',
 };
 
@@ -204,7 +205,9 @@ function sourceKeyOf(source: PermissionRuleSource): UnifiedRuleSourceKey {
  * `contentPattern` ⇒ scope=call；`inputFingerprint` ⇒ scope=call（指纹精确匹配）；
  * 两者都无 ⇒ scope=tool。
  */
-export function permissionRulesToUnified(rules: PermissionRule[]): UnifiedRule[] {
+export function permissionRulesToUnified(
+  rules: PermissionRule[]
+): UnifiedRule[] {
   return rules.map((rule) => {
     const scope: UnifiedRuleScope =
       rule.contentPattern || rule.inputFingerprint ? 'call' : 'tool';
@@ -226,9 +229,7 @@ export function permissionRulesToUnified(rules: PermissionRule[]): UnifiedRule[]
 }
 
 /** 解析 settings 规则文本：`Bash(npm run test:*)` ⇒ {toolName:'Bash', contentPattern:'npm run test:*'} */
-export function parseSettingsRuleText(
-  text: string
-): UnifiedRuleMatcher | null {
+export function parseSettingsRuleText(text: string): UnifiedRuleMatcher | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
   const match = /^([A-Za-z][A-Za-z0-9_.-]*)(?:\((.*)\))?$/.exec(trimmed);
@@ -295,8 +296,10 @@ export function commandRulesToUnified(input: CommandRulesInput): UnifiedRule[] {
     });
   };
 
-  for (const rule of input.blacklist) push(rule.pattern, 'deny', rule.matchType);
-  for (const rule of input.whitelist) push(rule.pattern, 'allow', rule.matchType);
+  for (const rule of input.blacklist)
+    push(rule.pattern, 'deny', rule.matchType);
+  for (const rule of input.whitelist)
+    push(rule.pattern, 'allow', rule.matchType);
 
   if (input.mode === 'whitelist' && input.whitelist.length > 0) {
     const matcher: UnifiedRuleMatcher = { command: '*' };

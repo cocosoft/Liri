@@ -38,10 +38,7 @@
  * 新增令牌前先自问：这条命令是否可能在**不经过用户批准**的情况下造成不可逆后果？
  */
 // P1（2026-11-12）：两档令牌均由命令语义注册表派生（单一来源）
-import {
-  approvalTokensFromSpecs,
-  denyTokensFromSpecs,
-} from './commandSpecs';
+import { approvalTokensFromSpecs, denyTokensFromSpecs } from './commandSpecs';
 
 const STRUCTURAL_HARD_DENY_TOKENS = [
   // P0 紧急新增：Remove-Item 别名全覆盖

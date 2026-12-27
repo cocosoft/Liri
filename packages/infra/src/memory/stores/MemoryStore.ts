@@ -1,30 +1,30 @@
-import { promises as fs, constants } from "fs";
-import { existsSync } from "fs";
-import { join, dirname, basename, resolve, normalize } from "path";
-import matter from "gray-matter";
+import { promises as fs, constants } from 'fs';
+import { existsSync } from 'fs';
+import { join, dirname, basename, resolve, normalize } from 'path';
+import matter from 'gray-matter';
 // C1（2026-10-09）：记忆 id 熵源改用 crypto
-import { randomIdSuffix } from "@openliri/infra/utils/common";
-import { glob } from "glob";
-import type { Memory } from "../types/Memory";
-import { createMemoryMetadata } from "../types/MemoryMetadata";
-import { formatMemoryFreshnessTag } from "../services/memoryFreshness";
-import type { RuleNote } from "../types/MemoryMetadata";
-import { AppError, ErrorCategory, ErrorSeverity } from "@openliri/infra/error";
-import { handleError } from "@openliri/infra/error";
-import { getLogger } from "@openliri/infra/monitoring";
+import { randomIdSuffix } from '@openliri/infra/utils/common';
+import { glob } from 'glob';
+import type { Memory } from '../types/Memory';
+import { createMemoryMetadata } from '../types/MemoryMetadata';
+import { formatMemoryFreshnessTag } from '../services/memoryFreshness';
+import type { RuleNote } from '../types/MemoryMetadata';
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { handleError } from '@openliri/infra/error';
+import { getLogger } from '@openliri/infra/monitoring';
 import {
   ensureDir,
   resolveMemoryDir,
   resolveDbPath,
-} from "@openliri/infra/environment";
-import { Database } from "@openliri/infra/external";
-import { registerShutdownHandler } from "@openliri/infra/utils/gracefulShutdown";
-import { getMemoryDriftDetector } from "../MemoryDriftDetector";
+} from '@openliri/infra/environment';
+import { Database } from '@openliri/infra/external';
+import { registerShutdownHandler } from '@openliri/infra/utils/gracefulShutdown';
+import { getMemoryDriftDetector } from '../MemoryDriftDetector';
 
-const storeLogger = getLogger("memory:stores");
+const storeLogger = getLogger('memory:stores');
 
 /** memory_vectors 表名 */
-const MEMORY_VECTORS_TABLE = "memory_vectors";
+const MEMORY_VECTORS_TABLE = 'memory_vectors';
 
 /**
  * 验证记忆ID安全性
@@ -33,47 +33,47 @@ const MEMORY_VECTORS_TABLE = "memory_vectors";
  * @throws AppError 如果不安全
  */
 export function validateMemoryId(id: string): void {
-  if (id.includes("..")) {
-    storeLogger.warn("Path traversal detected in memoryId", { id });
+  if (id.includes('..')) {
+    storeLogger.warn('Path traversal detected in memoryId', { id });
     throw new AppError(
-      "Invalid memory ID: path traversal detected",
+      'Invalid memory ID: path traversal detected',
       ErrorCategory.PERMISSION,
       ErrorSeverity.HIGH,
-      "MEMORY_PATH_TRAVERSAL",
-      { id },
+      'MEMORY_PATH_TRAVERSAL',
+      { id }
     );
   }
 
-  if (id.includes("/") || id.includes("\\")) {
-    storeLogger.warn("Path separator detected in memoryId", { id });
+  if (id.includes('/') || id.includes('\\')) {
+    storeLogger.warn('Path separator detected in memoryId', { id });
     throw new AppError(
-      "Invalid memory ID: contains path separator",
+      'Invalid memory ID: contains path separator',
       ErrorCategory.PERMISSION,
       ErrorSeverity.HIGH,
-      "MEMORY_ID_SEPARATOR",
-      { id },
+      'MEMORY_ID_SEPARATOR',
+      { id }
     );
   }
 
   if (/^[A-Za-z]:/.test(id)) {
-    storeLogger.warn("Drive root detected in memoryId", { id });
+    storeLogger.warn('Drive root detected in memoryId', { id });
     throw new AppError(
-      "Invalid memory ID: contains drive root",
+      'Invalid memory ID: contains drive root',
       ErrorCategory.PERMISSION,
       ErrorSeverity.HIGH,
-      "MEMORY_ID_DRIVE_ROOT",
-      { id },
+      'MEMORY_ID_DRIVE_ROOT',
+      { id }
     );
   }
 
-  if (id.includes("\0")) {
-    storeLogger.warn("Null byte detected in memoryId", { id });
+  if (id.includes('\0')) {
+    storeLogger.warn('Null byte detected in memoryId', { id });
     throw new AppError(
-      "Invalid memory ID: contains null byte",
+      'Invalid memory ID: contains null byte',
       ErrorCategory.PERMISSION,
       ErrorSeverity.HIGH,
-      "MEMORY_ID_NULL_BYTE",
-      { id },
+      'MEMORY_ID_NULL_BYTE',
+      { id }
     );
   }
 }
@@ -87,27 +87,27 @@ export function validateMemoryId(id: string): void {
  */
 export function validateMemoryPath(
   input: string,
-  fieldName: string = "path",
+  fieldName: string = 'path'
 ): void {
-  if (input.includes("..")) {
+  if (input.includes('..')) {
     storeLogger.warn(`Path traversal detected in ${fieldName}`, { input });
     throw new AppError(
       `Invalid ${fieldName}: path traversal detected`,
       ErrorCategory.PERMISSION,
       ErrorSeverity.HIGH,
-      "MEMORY_PATH_TRAVERSAL",
-      { fieldName, input },
+      'MEMORY_PATH_TRAVERSAL',
+      { fieldName, input }
     );
   }
 
-  if (input.includes("\0")) {
+  if (input.includes('\0')) {
     storeLogger.warn(`Null byte detected in ${fieldName}`, { input });
     throw new AppError(
       `Invalid ${fieldName}: null byte detected`,
       ErrorCategory.PERMISSION,
       ErrorSeverity.HIGH,
-      "MEMORY_PATH_NULL_BYTE",
-      { fieldName, input },
+      'MEMORY_PATH_NULL_BYTE',
+      { fieldName, input }
     );
   }
 }
@@ -115,8 +115,8 @@ export function validateMemoryPath(
 /** 索引行压缩：单行、去掉会破坏 Markdown 链接的方括号 */
 function toIndexLine(text: string): string {
   return text
-    .replace(/\s+/g, " ")
-    .replace(/[\[\]]/g, "")
+    .replace(/\s+/g, ' ')
+    .replace(/[\[\]]/g, '')
     .trim();
 }
 
@@ -241,7 +241,7 @@ export class MemoryStoreImpl implements MemoryStore {
    * 视为成功；否则（tmp 被并发清理且目标尚未落成）→ 重写重试（≤3 次）。
    */
   private async atomicWrite(filePath: string, content: string): Promise<void> {
-    const tmpPath = filePath + ".tmp";
+    const tmpPath = filePath + '.tmp';
 
     // 清理前次残留的 .tmp 文件
     try {
@@ -253,12 +253,12 @@ export class MemoryStoreImpl implements MemoryStore {
     for (let attempt = 1; attempt <= 3; attempt++) {
       // 写入临时文件
       try {
-        await fs.writeFile(tmpPath, content, "utf8");
+        await fs.writeFile(tmpPath, content, 'utf8');
       } catch (err) {
         // 目标目录已被并发删除（clear/清理路径移除了会话目录）→ 该记忆无需落盘，
         // 静默成功（避免 flushBatch 报错 + 后续断言误读为丢写）
         if (
-          (err as NodeJS.ErrnoException).code === "ENOENT" &&
+          (err as NodeJS.ErrnoException).code === 'ENOENT' &&
           !existsSync(dirname(filePath))
         ) {
           return;
@@ -271,7 +271,7 @@ export class MemoryStoreImpl implements MemoryStore {
         return;
       } catch (err) {
         const code = (err as NodeJS.ErrnoException).code;
-        if (code !== "ENOENT") throw err;
+        if (code !== 'ENOENT') throw err;
         // tmp 被并发方清理或已 rename → 目标已存在则视为成功
         try {
           await fs.access(filePath);
@@ -379,19 +379,19 @@ export class MemoryStoreImpl implements MemoryStore {
               }
 
               const validatedContent = this.validateMarkdownContent(
-                memory.content,
+                memory.content
               );
               // 修复（预存错误 #57-1）：gray-matter stringify 对字符串首参会先 parse（index.js L161），
               // content 首行 `---page-break---` 会被误判为 frontmatter language → engine 未注册抛错。
               // 传对象 `{ content }` 绕过 parse 副作用，正文原样保留。
               const content = matter.stringify(
                 { content: validatedContent },
-                frontmatter,
+                frontmatter
               );
               // 任务 4：按 session 分目录，使用 sessionId 确定目标路径
               const filePath = this.getMemoryFilePath(
                 id,
-                memory.metadata.sessionId,
+                memory.metadata.sessionId
               );
               await this.atomicWrite(filePath, content);
 
@@ -400,14 +400,14 @@ export class MemoryStoreImpl implements MemoryStore {
                 getMemoryDriftDetector().snapshot(filePath);
               } catch (err) {
                 await handleError(err, {
-                  module: "memory:stores",
-                  action: "driftSnapshot",
+                  module: 'memory:stores',
+                  action: 'driftSnapshot',
                 });
               }
             } catch (error) {
               await handleError(error, {
-                module: "memory:stores",
-                action: "flushBatch",
+                module: 'memory:stores',
+                action: 'flushBatch',
               });
               storeLogger.error(`批量写入失败`, { id, error });
             }
@@ -427,10 +427,10 @@ export class MemoryStoreImpl implements MemoryStore {
     this.batchTimer = setTimeout(() => {
       this.flushBatch().catch((error) => {
         handleError(error, {
-          module: "memory:stores",
-          action: "scheduleFlush",
+          module: 'memory:stores',
+          action: 'scheduleFlush',
         }).catch(() => {});
-        storeLogger.error("定时批量刷新失败", { error });
+        storeLogger.error('定时批量刷新失败', { error });
       });
     }, 1000);
   }
@@ -442,7 +442,7 @@ export class MemoryStoreImpl implements MemoryStore {
    */
   constructor(
     memoryDir: string = resolveMemoryDir(),
-    private dbPath: string = resolveDbPath(),
+    private dbPath: string = resolveDbPath()
   ) {
     this.memoryDir = memoryDir;
 
@@ -470,7 +470,7 @@ export class MemoryStoreImpl implements MemoryStore {
         (err: Error | null) => {
           if (err) reject(err);
           else resolve();
-        },
+        }
       );
     });
     return db;
@@ -534,11 +534,11 @@ export class MemoryStoreImpl implements MemoryStore {
         timestamp: string;
         model_version?: string;
       }
-    >,
+    >
   ): Promise<void> {
     const db = await this.ensureVectorTable();
     await new Promise<void>((resolve, reject) => {
-      db.run("BEGIN TRANSACTION");
+      db.run('BEGIN TRANSACTION');
       for (const [memoryId, entry] of Object.entries(vectors)) {
         db.run(
           `INSERT OR REPLACE INTO ${MEMORY_VECTORS_TABLE} (memory_id, vector, model, model_version, timestamp)
@@ -546,16 +546,16 @@ export class MemoryStoreImpl implements MemoryStore {
           memoryId,
           JSON.stringify(entry.vector),
           entry.model,
-          entry.model_version ?? "",
-          entry.timestamp,
+          entry.model_version ?? '',
+          entry.timestamp
         );
       }
-      db.run("COMMIT", (err: Error | null) => {
+      db.run('COMMIT', (err: Error | null) => {
         if (err) reject(err);
         else resolve();
       });
     });
-    storeLogger.info("向量索引已保存到 SQLite", {
+    storeLogger.info('向量索引已保存到 SQLite', {
       count: Object.keys(vectors).length,
     });
   }
@@ -582,7 +582,7 @@ export class MemoryStoreImpl implements MemoryStore {
         (err: Error | null, rows?: unknown[]) => {
           if (err) reject(err);
           else resolve(rows || []);
-        },
+        }
       );
     });
 
@@ -614,7 +614,7 @@ export class MemoryStoreImpl implements MemoryStore {
     memoryId: string,
     vector: number[],
     model: string,
-    modelVersion?: string,
+    modelVersion?: string
   ): Promise<void> {
     const db = await this.ensureVectorTable();
     await new Promise<void>((resolve, reject) => {
@@ -624,12 +624,12 @@ export class MemoryStoreImpl implements MemoryStore {
         memoryId,
         JSON.stringify(vector),
         model,
-        modelVersion ?? "",
+        modelVersion ?? '',
         new Date().toISOString(),
         (err: Error | null) => {
           if (err) reject(err);
           else resolve();
-        },
+        }
       );
     });
   }
@@ -651,7 +651,7 @@ export class MemoryStoreImpl implements MemoryStore {
         (err: Error | null, row?: unknown) => {
           if (err) reject(err);
           else resolve(row);
-        },
+        }
       );
     });
     if (!row) return null;
@@ -676,7 +676,7 @@ export class MemoryStoreImpl implements MemoryStore {
         (err: Error | null) => {
           if (err) reject(err);
           else resolve();
-        },
+        }
       );
     });
   }
@@ -687,8 +687,8 @@ export class MemoryStoreImpl implements MemoryStore {
   async ensureMemoryDirExists(): Promise<void> {
     ensureDir(this.memoryDir);
     // 任务 4：按 session 分目录，创建 global/ 和 sessions/ 子目录
-    ensureDir(join(this.memoryDir, "global"));
-    ensureDir(join(this.memoryDir, "sessions"));
+    ensureDir(join(this.memoryDir, 'global'));
+    ensureDir(join(this.memoryDir, 'sessions'));
     // 迁移旧扁平文件（仅首次执行）
     await this.migrateFlatFiles();
   }
@@ -701,9 +701,9 @@ export class MemoryStoreImpl implements MemoryStore {
   private getMemoryFilePath(id: string, sessionId?: string): string {
     validateMemoryId(id);
     if (sessionId) {
-      return join(this.memoryDir, "sessions", sessionId, `${id}.md`);
+      return join(this.memoryDir, 'sessions', sessionId, `${id}.md`);
     }
-    return join(this.memoryDir, "global", `${id}.md`);
+    return join(this.memoryDir, 'global', `${id}.md`);
   }
 
   /**
@@ -723,7 +723,7 @@ export class MemoryStoreImpl implements MemoryStore {
     }
 
     // 尝试 global/ 目录
-    const globalPath = join(this.memoryDir, "global", `${id}.md`);
+    const globalPath = join(this.memoryDir, 'global', `${id}.md`);
     try {
       await fs.access(globalPath, constants.F_OK);
       this.filePathCache.set(id, globalPath);
@@ -733,7 +733,7 @@ export class MemoryStoreImpl implements MemoryStore {
     }
 
     // 搜索 sessions/*/ 子目录
-    const sessionsDir = join(this.memoryDir, "sessions");
+    const sessionsDir = join(this.memoryDir, 'sessions');
     try {
       const sessionDirs = await fs.readdir(sessionsDir);
       for (const dir of sessionDirs) {
@@ -759,19 +759,19 @@ export class MemoryStoreImpl implements MemoryStore {
    * 仅执行一次（迁移完成后根目录不再有 .md 文件）
    */
   private async migrateFlatFiles(): Promise<void> {
-    const globalDir = join(this.memoryDir, "global");
+    const globalDir = join(this.memoryDir, 'global');
     ensureDir(globalDir);
 
     try {
       const files = await fs.readdir(this.memoryDir);
       const mdFiles = files.filter(
-        (f) => f.endsWith(".md") && f !== "MEMORY.md",
+        (f) => f.endsWith('.md') && f !== 'MEMORY.md'
       );
 
       if (mdFiles.length === 0) return;
 
       storeLogger.info(
-        `迁移 ${mdFiles.length} 个旧扁平记忆文件到 global/ 目录`,
+        `迁移 ${mdFiles.length} 个旧扁平记忆文件到 global/ 目录`
       );
 
       for (const file of mdFiles) {
@@ -780,7 +780,7 @@ export class MemoryStoreImpl implements MemoryStore {
         try {
           await fs.rename(oldPath, newPath);
         } catch (error) {
-          storeLogger.error("迁移记忆文件失败", { file, error });
+          storeLogger.error('迁移记忆文件失败', { file, error });
         }
       }
     } catch (err) {
@@ -794,7 +794,7 @@ export class MemoryStoreImpl implements MemoryStore {
    */
   private getMemoryIndexPath(): string {
     // 任务 4：索引文件存储在 global/ 子目录
-    return join(this.memoryDir, "global", "MEMORY.md");
+    return join(this.memoryDir, 'global', 'MEMORY.md');
   }
 
   /**
@@ -808,8 +808,8 @@ export class MemoryStoreImpl implements MemoryStore {
     // 任务 4：按 session 分目录，确保目标子目录存在
     const sessionId = memory.metadata.sessionId;
     const targetDir = sessionId
-      ? join(this.memoryDir, "sessions", sessionId)
-      : join(this.memoryDir, "global");
+      ? join(this.memoryDir, 'sessions', sessionId)
+      : join(this.memoryDir, 'global');
     ensureDir(targetDir);
 
     const filePath = this.getMemoryFilePath(memory.id, sessionId);
@@ -830,8 +830,8 @@ export class MemoryStoreImpl implements MemoryStore {
    */
   private validateMarkdownContent(content: string): string {
     // 基本验证，确保内容不为空
-    if (!content || content.trim() === "") {
-      return "No content provided";
+    if (!content || content.trim() === '') {
+      return 'No content provided';
     }
 
     // 可以添加更多验证逻辑，比如检查Markdown格式是否正确
@@ -867,7 +867,7 @@ export class MemoryStoreImpl implements MemoryStore {
     try {
       getMemoryDriftDetector().check(filePath);
     } catch (err) {
-      await handleError(err, { module: "memory:stores", action: "driftCheck" });
+      await handleError(err, { module: 'memory:stores', action: 'driftCheck' });
     }
 
     try {
@@ -875,7 +875,7 @@ export class MemoryStoreImpl implements MemoryStore {
       await fs.access(filePath, constants.F_OK);
 
       // 读取文件内容
-      const content = await fs.readFile(filePath, "utf-8");
+      const content = await fs.readFile(filePath, 'utf-8');
 
       // 解析frontmatter
       const { data, content: memoryContent } = matter(content);
@@ -949,9 +949,9 @@ export class MemoryStoreImpl implements MemoryStore {
     const filePath = await this.findMemoryPath(id);
     if (!filePath) return false;
 
-    const trashDir = join(this.memoryDir, ".trash");
+    const trashDir = join(this.memoryDir, '.trash');
     await fs.mkdir(trashDir, { recursive: true });
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     await fs.rename(filePath, join(trashDir, `${id}-${stamp}.md`));
 
     // 与 deleteMemory 相同的收尾：缓存 + 向量
@@ -976,7 +976,7 @@ export class MemoryStoreImpl implements MemoryStore {
       await inflight;
     } catch (error) {
       // flush 的逐条失败已在其内部记录；此处仅为"等完"，不能让它反噬删除语义
-      storeLogger.warn("删除/归档前等待在途批量写失败，继续后续文件操作", {
+      storeLogger.warn('删除/归档前等待在途批量写失败，继续后续文件操作', {
         error,
       });
     }
@@ -1027,11 +1027,11 @@ export class MemoryStoreImpl implements MemoryStore {
 
     try {
       // 扫描 global/ 目录
-      const globalDir = join(this.memoryDir, "global");
+      const globalDir = join(this.memoryDir, 'global');
       const globalFiles = await fs.readdir(globalDir);
       for (const file of globalFiles) {
-        if (file.endsWith(".md") && file !== "MEMORY.md") {
-          memoryIds.push(file.replace(".md", ""));
+        if (file.endsWith('.md') && file !== 'MEMORY.md') {
+          memoryIds.push(file.replace('.md', ''));
         }
       }
     } catch (err) {
@@ -1040,7 +1040,7 @@ export class MemoryStoreImpl implements MemoryStore {
 
     try {
       // 扫描 sessions/*/ 子目录
-      const sessionsDir = join(this.memoryDir, "sessions");
+      const sessionsDir = join(this.memoryDir, 'sessions');
       const sessionDirs = await fs.readdir(sessionsDir);
       for (const dir of sessionDirs) {
         const dirPath = join(sessionsDir, dir);
@@ -1049,8 +1049,8 @@ export class MemoryStoreImpl implements MemoryStore {
           if (stat.isDirectory()) {
             const files = await fs.readdir(dirPath);
             for (const file of files) {
-              if (file.endsWith(".md") && file !== "MEMORY.md") {
-                memoryIds.push(file.replace(".md", ""));
+              if (file.endsWith('.md') && file !== 'MEMORY.md') {
+                memoryIds.push(file.replace('.md', ''));
               }
             }
           }
@@ -1077,10 +1077,10 @@ export class MemoryStoreImpl implements MemoryStore {
       await fs.access(indexPath, constants.F_OK);
 
       // 读取文件内容
-      return await fs.readFile(indexPath, "utf-8");
+      return await fs.readFile(indexPath, 'utf-8');
     } catch (error) {
       // 文件不存在，返回空字符串
-      return "";
+      return '';
     }
   }
 
@@ -1107,7 +1107,7 @@ export class MemoryStoreImpl implements MemoryStore {
     //    让高价值（越常被召回/越被证据确认）条目优先进入注入窗口。
     const active = memories.filter(
       (m) =>
-        !m.metadata.expiresAt || new Date(m.metadata.expiresAt).getTime() > now,
+        !m.metadata.expiresAt || new Date(m.metadata.expiresAt).getTime() > now
     );
     active.sort((a, b) => {
       const pinnedDiff =
@@ -1132,32 +1132,32 @@ export class MemoryStoreImpl implements MemoryStore {
     // P0-1（2026-11-25）：改为**紧凑索引**（每条一行）。原实现每条记忆占 8+ 行，
     // 200 行上限只能装下约 25 条；而注入层（`buildMemoryIndexSection`）读的正是本文件。
     const lines = [
-      "# Memory Index",
-      "",
-      "> 自动生成，勿手改。每行 `- [标题](文件.md) — 一行钩子`；注入层只载入头部约 200 行。",
-      "> 排序：置顶 → 重要度降序 → 召回次数降序 → 证据确认 → 更新时间降序；已过期条目不上榜。",
-      "",
+      '# Memory Index',
+      '',
+      '> 自动生成，勿手改。每行 `- [标题](文件.md) — 一行钩子`；注入层只载入头部约 200 行。',
+      '> 排序：置顶 → 重要度降序 → 召回次数降序 → 证据确认 → 更新时间降序；已过期条目不上榜。',
+      '',
       `共 ${active.length} 条。`,
     ];
     for (const memory of active) {
       const title = toIndexLine(memory.metadata.name || memory.id);
       const hook = toIndexLine(
-        memory.metadata.description || memory.content || "",
+        memory.metadata.description || memory.content || ''
       ).slice(0, 120);
       const freshness = formatMemoryFreshnessTag(
         {
           verifiedAt: memory.metadata.verifiedAt,
           updatedAt: memory.metadata.updatedAt ?? memory.updatedAt,
         },
-        now,
+        now
       );
       lines.push(
-        `- [${title}](${memory.id}.md)${hook ? ` — ${hook}` : ""} ${freshness}`,
+        `- [${title}](${memory.id}.md)${hook ? ` — ${hook}` : ''} ${freshness}`
       );
     }
 
     // 原子写：注入层每轮都读该文件，避免截断时读到半份索引
-    await this.atomicWrite(this.getMemoryIndexPath(), lines.join("\n") + "\n");
+    await this.atomicWrite(this.getMemoryIndexPath(), lines.join('\n') + '\n');
   }
 
   /**
@@ -1168,10 +1168,10 @@ export class MemoryStoreImpl implements MemoryStore {
    */
   async exportMemoryAsMarkdown(
     id: string,
-    exportDir: string = "./exports",
+    exportDir: string = './exports'
   ): Promise<string> {
     validateMemoryId(id);
-    validateMemoryPath(exportDir, "exportDir");
+    validateMemoryPath(exportDir, 'exportDir');
 
     const memory = await this.readMemory(id);
     if (!memory) {
@@ -1179,7 +1179,7 @@ export class MemoryStoreImpl implements MemoryStore {
         `Memory with id ${id} not found`,
         ErrorCategory.EXECUTION,
         ErrorSeverity.HIGH,
-        "1000",
+        '1000'
       );
     }
 
@@ -1219,11 +1219,11 @@ export class MemoryStoreImpl implements MemoryStore {
    * @returns 创建的记忆ID
    */
   async importMemoryFromMarkdown(filePath: string): Promise<string> {
-    validateMemoryPath(filePath, "filePath");
+    validateMemoryPath(filePath, 'filePath');
 
     try {
       // 读取文件内容
-      const content = await fs.readFile(filePath, "utf-8");
+      const content = await fs.readFile(filePath, 'utf-8');
 
       // 解析frontmatter
       const { data, content: memoryContent } = matter(content);
@@ -1236,9 +1236,9 @@ export class MemoryStoreImpl implements MemoryStore {
         id,
         content: memoryContent.trim(),
         metadata: createMemoryMetadata({
-          name: data.name || "Imported Memory",
+          name: data.name || 'Imported Memory',
           description: data.description,
-          type: data.type || "reference",
+          type: data.type || 'reference',
           createdAt: data.createdAt ? new Date(data.createdAt) : new Date(),
           updatedAt: data.updatedAt ? new Date(data.updatedAt) : new Date(),
           tags: data.tags,
@@ -1260,7 +1260,7 @@ export class MemoryStoreImpl implements MemoryStore {
         `Failed to import memory from Markdown: ${error instanceof Error ? error.message : String(error)}`,
         ErrorCategory.EXECUTION,
         ErrorSeverity.HIGH,
-        "1000",
+        '1000'
       );
     }
   }
@@ -1277,13 +1277,13 @@ export class MemoryStoreImpl implements MemoryStore {
         `Memory with id ${id} not found`,
         ErrorCategory.EXECUTION,
         ErrorSeverity.HIGH,
-        "1000",
+        '1000'
       );
     }
 
     // 构建预览内容
     let preview = `# ${memory.metadata.name}\n\n`;
-    preview += `**Type**: ${memory.metadata.type || "unknown"}\n`;
+    preview += `**Type**: ${memory.metadata.type || 'unknown'}\n`;
     preview += `**Updated**: ${memory.updatedAt.toISOString()}\n\n`;
 
     if (memory.metadata.description) {

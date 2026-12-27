@@ -98,7 +98,10 @@ export function parseEvalDomainToolAllowlist(
     return { kind: 'invalid', reason: '必须是字符串数组' };
   }
   if (parsed.length === 0) {
-    return { kind: 'invalid', reason: '空数组（要开就给出工具名，否则请直接不设该 env）' };
+    return {
+      kind: 'invalid',
+      reason: '空数组（要开就给出工具名，否则请直接不设该 env）',
+    };
   }
   const names = new Set<string>();
   for (const [index, item] of parsed.entries()) {

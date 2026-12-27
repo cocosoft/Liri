@@ -40,9 +40,7 @@ import { join, parse, resolve } from 'node:path';
 /** 向上攀升的最大层数（超过即视为"不在仓库内"） */
 export const MAX_ASCEND_DEPTH = 12;
 
-export function findEnclosingRepoRoot(
-  dir: string | undefined
-): string | null {
+export function findEnclosingRepoRoot(dir: string | undefined): string | null {
   if (!dir?.trim()) return null;
   let current = resolve(dir);
   for (let depth = 0; depth <= MAX_ASCEND_DEPTH; depth++) {

@@ -124,7 +124,11 @@ function writeAppliedVersion(markerPath: string, version: number): void {
     mkdirSync(dirname(markerPath), { recursive: true });
     writeFileSync(
       markerPath,
-      JSON.stringify({ appliedVersion: version, appliedAt: new Date().toISOString() }, null, 2),
+      JSON.stringify(
+        { appliedVersion: version, appliedAt: new Date().toISOString() },
+        null,
+        2
+      ),
       'utf8'
     );
   } catch (err) {
@@ -137,10 +141,7 @@ function writeAppliedVersion(markerPath: string, version: number): void {
 }
 
 /** 已有规则键（与 `RuleManager.addRule` 的互斥键同口径：toolName + contentPattern） */
-function ruleKey(rule: {
-  toolName: string;
-  contentPattern?: string;
-}): string {
+function ruleKey(rule: { toolName: string; contentPattern?: string }): string {
   return `${rule.toolName}|${rule.contentPattern ?? ''}`;
 }
 
@@ -178,7 +179,9 @@ export function applyToolRuleSeed(
       createPermissionRule({
         behavior: entry.behavior as PermissionBehavior,
         toolName: entry.toolName,
-        ...(entry.contentPattern ? { contentPattern: entry.contentPattern } : {}),
+        ...(entry.contentPattern
+          ? { contentPattern: entry.contentPattern }
+          : {}),
       })
     );
     existing.add(key);

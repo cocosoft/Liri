@@ -33,10 +33,7 @@ import {
   resolveOutputDir,
   resolveTempDir,
 } from '@openliri/infra/environment/paths';
-import {
-  isDangerousFile,
-  isInDangerousDirectory,
-} from '../filesystem';
+import { isDangerousFile, isInDangerousDirectory } from '../filesystem';
 import {
   getReadProtectionReason,
   getWriteProtectionReason,

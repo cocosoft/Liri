@@ -100,10 +100,7 @@ export interface AttentionPanelFacts {
 /** 四条件**同时**满足 ⇒ 面板才提示人 */
 export function isPanelActionable(facts: AttentionPanelFacts): boolean {
   return (
-    facts.unresolved &&
-    facts.notDismissed &&
-    facts.latest &&
-    facts.threadIdle
+    facts.unresolved && facts.notDismissed && facts.latest && facts.threadIdle
   );
 }
 

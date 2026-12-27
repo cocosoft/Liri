@@ -137,7 +137,10 @@ function preservePreviousHeartbeat(dir: string): void {
     const raw = fs.readFileSync(current, 'utf-8');
     const parsed = JSON.parse(raw) as { pid?: number };
     if (parsed.pid === process.pid) return;
-    fs.appendFileSync(previousHeartbeatFile(dir), `${JSON.stringify(parsed)}\n`);
+    fs.appendFileSync(
+      previousHeartbeatFile(dir),
+      `${JSON.stringify(parsed)}\n`
+    );
   } catch (err) {
     // @ignore-catch — 转存失败只影响事后取证，不阻断探针
     logger.warn('转存上次运行时心跳失败', { error: String(err) });

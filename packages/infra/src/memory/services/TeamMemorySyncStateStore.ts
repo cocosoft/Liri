@@ -36,7 +36,9 @@ function safeParseEtags(raw: unknown): Record<string, string> {
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object') return {};
     const out: Record<string, string> = {};
-    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+    for (const [key, value] of Object.entries(
+      parsed as Record<string, unknown>
+    )) {
       if (typeof value === 'string' && value) out[key] = value;
     }
     return out;
@@ -65,7 +67,10 @@ export class TeamMemorySyncStateStore {
       );
     });
     // 2N-12：旧版本建的表没有 `local_hashes_json` ⇒ 补列（SQLite 的 ADD COLUMN 无 IF NOT EXISTS）
-    const columns = await this.all(db, `PRAGMA table_info(${SYNC_STATE_TABLE})`);
+    const columns = await this.all(
+      db,
+      `PRAGMA table_info(${SYNC_STATE_TABLE})`
+    );
     if (!columns.some((column) => column.name === 'local_hashes_json')) {
       await this.run(
         db,
@@ -98,8 +103,7 @@ export class TeamMemorySyncStateStore {
         localHashes: safeParseEtags(row.local_hashes_json),
         lastSyncAt:
           typeof row.last_sync_at === 'string' ? row.last_sync_at : null,
-        lastError:
-          typeof row.last_error === 'string' ? row.last_error : null,
+        lastError: typeof row.last_error === 'string' ? row.last_error : null,
       };
     } finally {
       db.close();

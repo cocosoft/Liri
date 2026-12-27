@@ -256,7 +256,16 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
           });
         };
 
-        recognition.onerror = () => {
+        recognition.onerror = (event) => {
+          // 致命错误（权限/设备不可用）后禁止 onend 自动重启，避免无限重启风暴
+          const error = (event as { error?: string } | undefined)?.error;
+          if (
+            error === "not-allowed" ||
+            error === "service-not-allowed" ||
+            error === "audio-capture"
+          ) {
+            recognitionStopRequestedRef.current = true;
+          }
           // SpeechRecognition 出错时不中断录音，静默降级
           useVoiceStore.setState({
             subtitleStatus: "idle",

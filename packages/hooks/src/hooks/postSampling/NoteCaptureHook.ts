@@ -322,7 +322,17 @@ function redactSecrets(text: string): string {
       '[REDACTED]'
     )
     .replace(/\b(?:set-)?cookie\s*:\s*[^\r\n'"]*/gi, '[REDACTED]')
-    .replace(/\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '[REDACTED]')
+    .replace(
+      /\b(?:bearer|basic)\s+([A-Za-z0-9._~+/=-]{8,})/gi,
+      (match, token: string) => {
+        const hasNonLetter = /[0-9._~+/=-]/.test(token);
+        const upperCount = (token.match(/[A-Z]/g) ?? []).length;
+        const lowerCount = (token.match(/[a-z]/g) ?? []).length;
+        return hasNonLetter || (upperCount >= 2 && lowerCount >= 1)
+          ? '[REDACTED]'
+          : match;
+      }
+    )
     .replace(
       /\b(?:sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b/g,
       '[REDACTED]'

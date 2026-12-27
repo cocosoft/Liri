@@ -73,6 +73,16 @@ interface PluginStoreState {
   isInstalled: (name: string) => boolean;
 }
 
+function withoutPluginKey<T>(
+  map: Record<string, T>,
+  pluginId: string,
+): Record<string, T> {
+  if (!(pluginId in map)) return map;
+  const next = { ...map };
+  delete next[pluginId];
+  return next;
+}
+
 export const usePluginStore = create<PluginStoreState>((set, get) => ({
   searchResults: [],
   total: 0,
@@ -153,6 +163,10 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
       await get().loadInstalled();
       await get().loadPending();
       await get().searchMarket(get().query);
+      set((prev) => ({
+        capabilityStates: withoutPluginKey(prev.capabilityStates, pluginId),
+        configStates: withoutPluginKey(prev.configStates, pluginId),
+      }));
       return {
         loaded: result.loaded !== false,
         ...(result.loadError ? { loadError: result.loadError } : {}),
@@ -176,7 +190,11 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
       await get().loadInstalled();
       await get().loadPending();
       await get().searchMarket(get().query);
-      set({ confirmUninstallId: null });
+      set((prev) => ({
+        confirmUninstallId: null,
+        capabilityStates: withoutPluginKey(prev.capabilityStates, pluginId),
+        configStates: withoutPluginKey(prev.configStates, pluginId),
+      }));
     } catch (err) {
       handleClientError(err, { module: "stores:plugins", action: "uninstall" });
       set({ error: err instanceof Error ? err.message : String(err) });

@@ -10,6 +10,7 @@ import MCPConfigModal, { type MCPConfigData } from "./MCPConfigModal";
 import MCPToolsPanel from "./MCPToolsPanel";
 import { MCPMarketDetailModal } from "./MCPMarketDetailModal";
 import ConfirmDialog from "../common/ConfirmDialog";
+import MarketErrorBanner from "../common/MarketErrorBanner";
 import { SkeletonCard } from "../common/Skeleton";
 import { mcpConfigDataToPayload } from "../../utils/mcpConfigForm";
 
@@ -64,6 +65,7 @@ function MCPMarketPage() {
     pageSize,
     setPage,
     saveServerConfig,
+    clearError,
   } = useMCPStore();
 
   const [browseActive, setBrowseActive] = useState(false);
@@ -331,9 +333,11 @@ function MCPMarketPage() {
 
         {/* 错误提示 */}
         {error && (
-          <div className="mb-4 p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-400">
-            {error}
-          </div>
+          <MarketErrorBanner
+            message={error}
+            onDismiss={clearError}
+            dismissLabel={t("common.close")}
+          />
         )}
 
         {/* ── 注册表源选择器 + 浏览按钮 ── */}

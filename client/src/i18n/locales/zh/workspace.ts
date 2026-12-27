@@ -33,6 +33,7 @@ const zhWorkspace = {
     pendingTimeoutHint:
       "挂起超时（可能服务级依赖死锁），请安装提供者插件后刷新",
     licenseLabel: "许可证:",
+    homepageLabel: "主页：",
     repositoryLabel: "仓库:",
     tagsLabel: "标签:",
     pluginNotInstalled: "插件未安装",

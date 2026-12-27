@@ -285,6 +285,7 @@ export class RuleStore {
 
   /** 按关键字检索规则（statement/triggers 模糊），可按类别/强度过滤 */
   async search(q: string, filters: RuleQuery = {}): Promise<StoredRule[]> {
+    if (typeof q !== 'string' || !q.trim()) return [];
     await this.init();
 
     const like = `%${escapeLikePattern(q)}%`;

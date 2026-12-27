@@ -242,8 +242,12 @@ export class KnowledgeSearchTool implements Tool {
       const offset = Number.isFinite(rawOffset)
         ? Math.min(MAX_SEARCH_OFFSET, Math.max(0, Math.floor(rawOffset)))
         : 0;
-      const domain = (input.domain as string) || undefined;
-      const base = (input.base as string) || undefined;
+      const asNonEmptyString = (value: unknown): string | undefined =>
+        typeof value === 'string' && value.trim().length > 0
+          ? value.trim()
+          : undefined;
+      const domain = asNonEmptyString(input.domain);
+      const base = asNonEmptyString(input.base);
       const rawTags = input.tags;
       const tags = (
         Array.isArray(rawTags)
@@ -254,7 +258,7 @@ export class KnowledgeSearchTool implements Tool {
       )
         .map((t) => t.trim())
         .filter(Boolean);
-      const recordType = (input.recordType as string) || undefined;
+      const recordType = asNonEmptyString(input.recordType);
 
       // K2 记录检索模式：按记录类型查 knowledge_records（主键/字段精确匹配）
       if (recordType) {
@@ -271,7 +275,7 @@ export class KnowledgeSearchTool implements Tool {
       }
 
       // K3 规则检索模式：按规则类别查 kg_rules（陈述/触发场景 + 强度标签）
-      const ruleKind = (input.ruleKind as string) || undefined;
+      const ruleKind = asNonEmptyString(input.ruleKind);
       if (ruleKind) {
         return this.searchRules(
           query.trim(),

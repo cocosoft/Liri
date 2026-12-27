@@ -173,7 +173,9 @@ export class TTSPersonaManager {
    */
   static list(): TTSPersona[] {
     this.ensureLoaded();
-    return Array.from(TTSPersonaManager.personas.values());
+    return Array.from(TTSPersonaManager.personas.values()).map((persona) => ({
+      ...persona,
+    }));
   }
 
   /**
@@ -195,7 +197,8 @@ export class TTSPersonaManager {
    */
   static get(id: string): TTSPersona | undefined {
     this.ensureLoaded();
-    return TTSPersonaManager.personas.get(id);
+    const persona = TTSPersonaManager.personas.get(id);
+    return persona ? { ...persona } : undefined;
   }
 
   /**
@@ -350,7 +353,8 @@ export class TTSPersonaManager {
       return undefined;
     }
 
-    return TTSPersonaManager.personas.get(personaId);
+    const persona = TTSPersonaManager.personas.get(personaId);
+    return persona ? { ...persona } : undefined;
   }
 
   /**
@@ -421,7 +425,10 @@ export class TTSPersonaManager {
   static getDefault(): TTSPersona | undefined {
     this.ensureLoaded();
     if (!TTSPersonaManager.defaultPersonaId) return undefined;
-    return TTSPersonaManager.personas.get(TTSPersonaManager.defaultPersonaId);
+    const persona = TTSPersonaManager.personas.get(
+      TTSPersonaManager.defaultPersonaId
+    );
+    return persona ? { ...persona } : undefined;
   }
 
   /**

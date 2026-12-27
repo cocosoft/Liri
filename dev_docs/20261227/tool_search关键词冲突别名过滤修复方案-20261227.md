@@ -2,7 +2,7 @@
 
 - Issue: [#804](https://github.com/cocosoft/Liri/issues/804) `[bug][tools] tool_search 关键词评分仍使用注册表已跳过的冲突别名，选错工具`
 - 日期：2026-12-27
-- 状态：**实施中**
+- 状态：**已完成**（#804 已关闭）
 - 关联文件：
   - `app/src/tools/ToolSearchTool/ToolSearchTool.ts`
   - `app/tests/tools/toolSearchCoverage.test.ts`
@@ -56,4 +56,10 @@
 
 ## 7. 实施结果
 
-（完成后回填）
+- 修复提交：`bd33232be fix(tools): filter conflicting aliases in tool_search keyword scoring (fixes #804)`
+- 变更文件：
+  - `app/src/tools/ToolSearchTool/ToolSearchTool.ts`：新增 `resolveActiveSearchAliases()`（真实名/wire 名占用优先、别名先到先得、排除 legacy），精确匹配 / 评分 / df / 必需词预过滤全部改用生效别名表；
+  - `app/tests/tools/toolSearchCoverage.test.ts`：新增冲突别名不参与评分的回归用例（4 候选使冲突名不为泛词，验证只返回真实工具）。
+- 测试（TDD 先 RED 后 GREEN）：`toolSearchCoverage` + 可见性报表/覆写 → **71 pass / 0 fail**（1731 expect）；修复前冲突别名持有者会被返回。
+- Lint：改动文件 ESLint 通过（0 error / 0 warning）；类型检查 `app` 本组文件无错误。
+- 关闭 issue：#804。

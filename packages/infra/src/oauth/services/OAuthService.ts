@@ -35,6 +35,13 @@ function hasRequiredScopes(
   return wanted.every((scope) => available.has(scope));
 }
 
+function cloneTokenWithScopes<T extends { scopes?: string[] }>(token: T): T {
+  return {
+    ...token,
+    ...(token.scopes ? { scopes: [...token.scopes] } : {}),
+  };
+}
+
 export class OAuthService {
   private tokenManager: TokenManager;
   private discovery: OAuthDiscovery;
@@ -61,8 +68,8 @@ export class OAuthService {
         const newToken = await provider.refreshToken(refreshToken);
         const scopes =
           newToken.scopes && newToken.scopes.length > 0
-            ? newToken.scopes
-            : (existingToken?.scopes ?? []);
+            ? [...newToken.scopes]
+            : [...(existingToken?.scopes ?? [])];
         return {
           accessToken: newToken.accessToken,
           refreshToken: newToken.refreshToken,
@@ -141,7 +148,7 @@ export class OAuthService {
     }
 
     if (!hasRequiredScopes(token.scopes, scopes)) return null;
-    return { ...token };
+    return cloneTokenWithScopes(token);
   }
 
   /**
@@ -166,14 +173,15 @@ export class OAuthService {
     }
 
     const token = await provider.authorize(options);
+    const tokenScopes = token.scopes ? [...token.scopes] : undefined;
     await this.tokenManager.cacheToken(providerId, {
       accessToken: token.accessToken,
       refreshToken: token.refreshToken,
       expiresAt: token.expiresAt,
       tokenType: token.tokenType,
-      scopes: token.scopes,
+      scopes: tokenScopes ? [...tokenScopes] : undefined,
     });
-    return token;
+    return cloneTokenWithScopes(token);
   }
 
   /**
@@ -211,15 +219,15 @@ export class OAuthService {
       newToken.scopes && newToken.scopes.length > 0
         ? newToken.scopes
         : (existingToken.scopes ?? []);
-    const mergedToken = { ...newToken, scopes: nextScopes };
+    const mergedToken = { ...newToken, scopes: [...nextScopes] };
     await this.tokenManager.cacheToken(providerId, {
       accessToken: mergedToken.accessToken,
       refreshToken: mergedToken.refreshToken,
       expiresAt: mergedToken.expiresAt,
       tokenType: mergedToken.tokenType,
-      scopes: nextScopes,
+      scopes: [...mergedToken.scopes],
     });
-    return mergedToken;
+    return cloneTokenWithScopes(mergedToken);
   }
 
   /**

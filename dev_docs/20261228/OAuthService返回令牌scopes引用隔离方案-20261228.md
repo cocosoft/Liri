@@ -54,15 +54,15 @@ authorize/getToken/refreshToken 返回的 token 与缓存不共享 scopes 数组
   - 若类型要求 scopes array，确保类型兼容（既有 nextScopes 为 string[]，使用 `scopes: [...nextScopes]`）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage + env；TokenManager 私有 storage 替换；mock provider authorize scopes ['read']、refresh scopes ['write']；afterEach 清理回调/恢复）：
+- [x] **Step 1: 写失败测试**（临时 storage + env；TokenManager 私有 storage 替换；mock provider authorize scopes ['read']、refresh scopes ['write']；afterEach 清理回调/恢复）：
   - `const auth = await service.authorize('p', {code:'c',codeVerifier:'v'})`；`auth.scopes.push('admin')`；断言 `manager.getCachedToken('p')?.scopes` 仍 ['read']（当前被污染失败）；
   - `const token = await service.getToken('p')`；`token.scopes.push('admin')`；断言缓存仍 ['read']（当前失败）；
   - 使缓存 token 过期（或直接 refreshToken）：`const refreshed = await service.refreshToken('p')`（refresh 返回 scopes ['write']）；`refreshed.scopes.push('admin')`；断言缓存 scopes ['write']（当前失败）；storage.loadToken scopes 也应为 ['write']；
   - 既有 oauthTokenLifecycle / oauthServicePersistedRestore / oauthServiceRefreshScopePreserve 回归。
-- [ ] **Step 2: 验证失败**：缓存 scopes 被 push 污染。
-- [ ] **Step 3: 最小实现**：helper/三处拷贝。
-- [ ] **Step 4: 验证通过**：新测试 + OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：缓存 scopes 被 push 污染。
+- [x] **Step 3: 最小实现**：helper/三处拷贝。
+- [x] **Step 4: 验证通过**：新测试 + OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

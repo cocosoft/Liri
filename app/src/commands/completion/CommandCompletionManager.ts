@@ -151,8 +151,25 @@ export class CommandCompletionManager {
       const pathModule = require('path');
 
       const currentPath = path || '.';
-      const dir = pathModule.dirname(currentPath);
-      const base = pathModule.basename(currentPath);
+      let dir: string;
+      let base: string;
+      if (!path) {
+        dir = '.';
+        base = '';
+      } else if (/[\\/]$/.test(currentPath)) {
+        const stripped = currentPath.replace(/[\\/]+$/, '');
+        const root = pathModule.parse(currentPath).root;
+        dir =
+          stripped === ''
+            ? root || pathModule.sep
+            : stripped === root.replace(/[\\/]+$/, '')
+              ? root
+              : stripped;
+        base = '';
+      } else {
+        dir = pathModule.dirname(currentPath);
+        base = pathModule.basename(currentPath);
+      }
       const fullDir = pathModule.resolve(dir);
 
       if (fs.existsSync(fullDir) && fs.statSync(fullDir).isDirectory()) {

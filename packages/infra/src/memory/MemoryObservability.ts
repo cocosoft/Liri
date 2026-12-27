@@ -89,6 +89,39 @@ export function buildMemoryObservabilityAlerts(
   return alerts;
 }
 
+export type MemoryObservabilityAlertSink = (
+  alerts: MemoryObservabilityAlert[],
+  snapshot: MemoryObservabilitySnapshot
+) => void | Promise<void>;
+
+/** GitHub #451：告警外部通知（无 sink 回退结构化日志；sink 失败不阻断主流程） */
+export async function dispatchMemoryObservabilityAlerts(
+  alerts: MemoryObservabilityAlert[],
+  snapshot: MemoryObservabilitySnapshot,
+  sink?: MemoryObservabilityAlertSink | null
+): Promise<void> {
+  if (alerts.length === 0) return;
+  if (sink) {
+    try {
+      await sink(alerts, snapshot);
+      return;
+    } catch (err) {
+      logger.warn('记忆健康告警 sink 执行失败，回退日志', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  logger.warn('记忆健康告警', {
+    count: alerts.length,
+    alerts: alerts.map((a) => ({
+      code: a.code,
+      severity: a.severity,
+      message: a.message,
+      count: a.count,
+    })),
+  });
+}
+
 function normalizeCount(value: unknown): number {
   const n = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(n) || n <= 0) return 0;
@@ -212,7 +245,8 @@ export function loadMemoryObservabilitySnapshot(
 /** 原子保存 snapshot（失败只 warn，不影响维护主流程） */
 export async function saveMemoryObservabilitySnapshot(
   filePath: string,
-  snapshot: MemoryObservabilitySnapshot
+  snapshot: MemoryObservabilitySnapshot,
+  alertSink?: MemoryObservabilityAlertSink | null
 ): Promise<void> {
   try {
     await writeFileAtomic(
@@ -224,5 +258,9 @@ export async function saveMemoryObservabilitySnapshot(
       filePath,
       error: err instanceof Error ? err.message : String(err),
     });
+  }
+  const alerts = buildMemoryObservabilityAlerts(snapshot);
+  if (alerts.length > 0) {
+    await dispatchMemoryObservabilityAlerts(alerts, snapshot, alertSink);
   }
 }

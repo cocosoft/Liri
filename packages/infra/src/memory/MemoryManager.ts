@@ -80,12 +80,9 @@ import {
 import { getFrozenSnapshotService } from "./FrozenSnapshotService";
 import { applyRecentSummaryCacheMutation } from "./services/MemorySummarizer";
 import {
-  MemoryObservabilityTracker,
-  buildMemoryObservabilityAlerts,
-  loadMemoryObservabilitySnapshot,
-  saveMemoryObservabilitySnapshot,
-  type MemoryObservabilitySnapshot,
-  type MemoryObservabilityAlert,
+  MemoryObservabilityTracker, buildMemoryObservabilityAlerts, loadMemoryObservabilitySnapshot,
+  saveMemoryObservabilitySnapshot, type MemoryObservabilitySnapshot,
+  type MemoryObservabilityAlert, type MemoryObservabilityAlertSink,
 } from "./MemoryObservability";
 
 // P2-6: LLM 精选记忆检索
@@ -426,13 +423,13 @@ export class MemoryManagerImpl
   /** 最近一次落盘的关系图 payload（未变化时不重写，GitHub #187） */
   private lastSavedRelationGraphPayload: string | null = null;
 
-  /**
-   * 外部记忆提供者（最多 1 个）
-   */
+  /** 外部记忆提供者（最多 1 个） */
   private provider: MemoryProvider | null = null;
 
   /** GitHub #356：运行期可观测计数器（读取/写入丢弃/检索/引用） */
   private readonly observability = new MemoryObservabilityTracker();
+  /** GitHub #451：告警外部通知 sink（维护期 dispatch） */
+  private observabilityAlertSink: MemoryObservabilityAlertSink | null = null;
 
   /**
    * 构造函数
@@ -833,6 +830,7 @@ export class MemoryManagerImpl
     await saveMemoryObservabilitySnapshot(
       join(this.storeDir, "memory-observability.json"),
       this.observability.snapshot(),
+      this.observabilityAlertSink,
     );
 
     return {
@@ -892,6 +890,13 @@ export class MemoryManagerImpl
   /** GitHub #414：基于可观测计数生成健康告警 */
   getMemoryObservabilityAlerts(): MemoryObservabilityAlert[] {
     return buildMemoryObservabilityAlerts(this.observability.snapshot());
+  }
+
+  /** GitHub #451：设置外部告警通知 sink（null 回退日志） */
+  setMemoryObservabilityAlertSink(
+    sink: MemoryObservabilityAlertSink | null,
+  ): void {
+    this.observabilityAlertSink = sink;
   }
 
   /** 更新记忆 */
@@ -1407,10 +1412,7 @@ export class MemoryManagerImpl
     }
   }
 
-  /**
-   * 落「保留上限报告」（P0-2，2026-11-25）：供审阅"将归档哪些/多少条"，
-   * **不改写任何记忆**；写入失败不阻断清理（记 handleError，下一轮再写）。
-   */
+  /** 落保留上限报告（只读审阅，不改写记忆；写入失败不阻断清理） */
   private async writeRetentionReport(input: {
     total: number;
     overflow: number;
@@ -1445,10 +1447,7 @@ export class MemoryManagerImpl
     }
   }
 
-  /**
-   * 落「冲突候选」（P0-2，2026-11-25）：结构化候选供人工审阅，
-   * **不自动改写**任何记忆（沿用 `.trae/specs/memory-conflict-detection.md` 裁定）。
-   */
+  /** 落冲突候选供人工审阅（不自动改写任何记忆） */
   private async writeConflictCandidates(
     conflicts: ConflictResult[],
   ): Promise<void> {

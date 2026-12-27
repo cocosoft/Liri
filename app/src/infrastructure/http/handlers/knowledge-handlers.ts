@@ -1676,7 +1676,7 @@ export async function handleUpdateKnowledgeDoc(
 
     if (existsSync(effectiveFilePath)) {
       const existingContent = await readFile(effectiveFilePath, 'utf-8');
-      const lines = existingContent.split('\n');
+      const lines = existingContent.replace(/\r\n?/g, '\n').split('\n');
 
       if (lines[0]?.trim() === '---') {
         const endIdx = lines.indexOf('---', 1);
@@ -1721,7 +1721,7 @@ export async function handleUpdateKnowledgeDoc(
           // 直接写入会与下方新 frontmatter 重复；若 content 自带 frontmatter 则剥离
           let bodyContent: string;
           if (content) {
-            const cLines = content.split('\n');
+            const cLines = content.replace(/\r\n?/g, '\n').split('\n');
             if (cLines[0]?.trim() === '---') {
               const cEnd = cLines.indexOf('---', 1);
               bodyContent =
@@ -1920,7 +1920,7 @@ export async function handleBatchTagKnowledge(
       if (!existsSync(filePath)) continue;
 
       const content = await readFile(filePath, 'utf-8');
-      const lines = content.split('\n');
+      const lines = content.replace(/\r\n?/g, '\n').split('\n');
 
       if (lines[0]?.trim() !== '---') continue;
 

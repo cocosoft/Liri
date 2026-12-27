@@ -66,11 +66,16 @@ interface EngineResult {
   output: string;
   completed: boolean;
   timedOut?: boolean;
+  error?: string;
   tokenUsage?: { totalTokens: number };
   attribution?: { rootCause?: string };
 }
 
-function makeDeps(opts: { pool?: Tool[]; engineResult?: EngineResult }): {
+function makeDeps(opts: {
+  pool?: Tool[];
+  engineResult?: EngineResult;
+  engineError?: Error;
+}): {
   deps: SwarmPathDeps;
   engineCalls: Array<Record<string, any>>;
 } {
@@ -99,6 +104,7 @@ function makeDeps(opts: { pool?: Tool[]; engineResult?: EngineResult }): {
     engine: {
       execute: async (params: Record<string, any>) => {
         engineCalls.push(params);
+        if (opts.engineError) throw opts.engineError;
         return (
           opts.engineResult ?? {
             output: 'worker 输出',
@@ -295,6 +301,7 @@ describe('buildSwarmExecutor 既有行为', () => {
         output: '部分产出',
         completed: false,
         timedOut: true,
+        error: '引擎未完成',
         tokenUsage: { totalTokens: 12 },
         attribution: { rootCause: 'timeout' },
       },
@@ -315,7 +322,35 @@ describe('buildSwarmExecutor 既有行为', () => {
     expect(result).toMatchObject({ ok: false, timedOut: true, tokens: 12 });
     expect(settled[0].status).toBe('failed');
     expect(settled[0].opts).toMatchObject({
+      error: '引擎未完成',
       attribution: { rootCause: 'timeout' },
+    });
+  });
+
+  it('worker 引擎抛错 ⇒ 台账落 failed 并带错误原因，原异常照常上抛', async () => {
+    const { started, settled } = installFakeStore();
+    const { deps } = makeDeps({ engineError: new Error('provider boom') });
+    const executor = buildSwarmExecutor(
+      { signal: SIGNAL, batchId: 'batch-5' },
+      deps
+    );
+
+    await expect(
+      executor({
+        systemPrompt: 'BASE',
+        userPrompt: 'P',
+        taskKey: 't5',
+        agentType: 'general',
+        tools: ['misc'],
+      })
+    ).rejects.toThrow('provider boom');
+
+    expect(started).toHaveLength(1);
+    expect(settled).toHaveLength(1);
+    expect(settled[0]).toMatchObject({
+      id: 'batch-5::t5',
+      status: 'failed',
+      opts: { error: 'provider boom' },
     });
   });
 });

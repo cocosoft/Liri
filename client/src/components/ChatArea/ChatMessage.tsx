@@ -61,6 +61,7 @@ import { saveArtifact } from "../../services/projectArtifactService";
 import { exportMessageAsFormat } from "../../utils/exportMessage";
 import { insertComposerText } from "../../lib/composerBridge";
 import { formatSessionSelectionQuote } from "../../utils/sessionQuote";
+import { buildSideChatParentQuote } from "../../utils/sideChatParentQuote";
 import { currentLocale } from "../../utils/format";
 
 const SaveKnowledgeModal = React.lazy(() => import("./SaveKnowledgeModal"));
@@ -227,6 +228,11 @@ const ChatMessageMemo = memo(
     const projectId = useRootStore((s) => s.moduleContext.projectId);
     const [showSaveModal, setShowSaveModal] = useState(false);
     const [branching, setBranching] = useState(false);
+    const [quotingToParent, setQuotingToParent] = useState(false);
+    const sideChatParentId =
+      currentSession?.sideChat === true
+        ? currentSession.parentSessionId
+        : undefined;
     const [menuOpen, setMenuOpen] = useState(false);
     // P2-5：⋯ 菜单键盘可达（Esc 关闭并归还焦点 / ↑↓ 在菜单项间移动）
     const menuRef = useRef<HTMLDivElement>(null);
@@ -507,6 +513,30 @@ const ChatMessageMemo = memo(
         logger.error("创建分支失败", err);
       } finally {
         setBranching(false);
+      }
+    };
+
+    /** 2026-12-27 Issue #75：sidechat 助手回复引用到主对话输入框 */
+    const handleQuoteToParent = async () => {
+      if (!sideChatParentId || quotingToParent) return;
+      const quote = buildSideChatParentQuote(getBodyContent(message));
+      if (!quote) {
+        toastError(new Error(t("chat.quoteToParentEmpty", "当前回复没有可引用正文")));
+        return;
+      }
+      setQuotingToParent(true);
+      try {
+        await switchSession(sideChatParentId);
+        insertComposerText(quote, sideChatParentId);
+        toastSuccess(t("chat.quoteToParentSuccess", "已引用到主对话输入框"));
+      } catch (err) {
+        handleClientError(err, {
+          module: "components:chat:ChatMessage",
+          action: "quoteToParent",
+        });
+        toastError(new Error(t("chat.quoteToParentFailed", "引用到主对话失败")));
+      } finally {
+        setQuotingToParent(false);
       }
     };
 
@@ -936,6 +966,23 @@ const ChatMessageMemo = memo(
                   aria-label={t("chat.reply")}
                 >
                   💬 {t("chat.reply")}
+                </button>
+              )}
+
+              {/* AI 消息：sidechat 回复引用到主对话（Issue #75，对齐 DSH sidechat.insert） */}
+              {!isUser && !isTool && sideChatParentId && (
+                <button
+                  type="button"
+                  onClick={() => void handleQuoteToParent()}
+                  disabled={quotingToParent}
+                  data-testid="quote-to-parent-button"
+                  className="hover:text-blue-600 dark:hover:text-blue-300 transition-colors disabled:opacity-50"
+                  aria-label={t("chat.quoteToParent", "引用到主对话")}
+                >
+                  ↗{" "}
+                  {quotingToParent
+                    ? t("chat.quotingToParent", "引用中…")
+                    : t("chat.quoteToParent", "引用到主对话")}
                 </button>
               )}
 

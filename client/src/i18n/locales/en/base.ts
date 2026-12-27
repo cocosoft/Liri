@@ -697,6 +697,11 @@ const enBase = {
     sidechatDefaultTitle: "Side chat",
     sessionTabBarLabel: "Session tabs",
     sessionTabClose: "Close tab",
+    quoteToParent: "Quote to main chat",
+    quotingToParent: "Quoting…",
+    quoteToParentSuccess: "Quoted into main conversation composer",
+    quoteToParentFailed: "Failed to quote to main conversation",
+    quoteToParentEmpty: "This reply has no text to quote",
     filterPinned: "Pinned",
     /** 2026-12-07 (P2-1): additional filter chips */
     filterRunning: "Running",

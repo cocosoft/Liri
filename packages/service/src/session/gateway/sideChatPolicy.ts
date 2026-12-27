@@ -16,6 +16,11 @@ export interface SideChatQueueCleanupEvent {
   data: Record<string, unknown>;
 }
 
+export interface SideChatTodoCleanupEvent {
+  type: "assistant/todo";
+  data: Record<string, unknown>;
+}
+
 /** 2026-12-27 Issue #63：为 sidechat 子会话生成“取消继承 queued 输入”事件 */
 export function buildSideChatQueueCleanupEvents(
   prefixEvents: readonly LiriEvent[]
@@ -38,6 +43,56 @@ export function buildSideChatQueueCleanupEvents(
       ...(item.order !== undefined ? { order: item.order } : {}),
     },
   }));
+}
+
+/**
+ * 2026-12-27 Issue #74（对标 DSH sidechat fork.ts dropInheritedState）：
+ * 若父前缀存在任务卡，生成同 title/planId 的空任务卡事件清除侧会话继承状态。
+ */
+export function buildSideChatTodoCleanupEvents(
+  prefixEvents: readonly LiriEvent[]
+): SideChatTodoCleanupEvent[] {
+  let latestTodo: LiriEvent | undefined;
+  for (let i = prefixEvents.length - 1; i >= 0; i--) {
+    const event = prefixEvents[i]!;
+    if (event.type === "assistant/todo") {
+      latestTodo = event;
+      break;
+    }
+  }
+  if (!latestTodo) return [];
+  const data = latestTodo.data as {
+    action?: unknown;
+    taskCard?: {
+      title?: unknown;
+      planId?: unknown;
+      tasks?: unknown;
+    };
+  };
+  const tasks = Array.isArray(data.taskCard?.tasks) ? data.taskCard.tasks : [];
+  if (tasks.length === 0) return [];
+  const title =
+    typeof data.taskCard?.title === "string" && data.taskCard.title.trim() !== ""
+      ? data.taskCard.title
+      : "任务";
+  const planId =
+    typeof data.taskCard?.planId === "string" && data.taskCard.planId !== ""
+      ? data.taskCard.planId
+      : undefined;
+  return [
+    {
+      type: "assistant/todo",
+      data: {
+        action: "write",
+        taskCard: {
+          title,
+          status: "done",
+          tasks: [],
+          ...(planId ? { planId } : {}),
+        },
+      },
+    },
+  ];
 }
 
 export function canUseSessionAsSideChatSource(

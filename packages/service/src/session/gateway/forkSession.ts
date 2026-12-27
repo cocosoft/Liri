@@ -32,6 +32,7 @@ import { EventLogStorage } from "../storage/EventLogStorage";
 import { planKernelFork } from "../kernel/SessionFork";
 import {
   buildSideChatQueueCleanupEvents,
+  buildSideChatTodoCleanupEvents,
   canUseSessionAsSideChatSource,
 } from "./sideChatPolicy";
 import { copySessionAttachmentsForFork } from "../kernel/SessionAttachments";
@@ -344,7 +345,10 @@ export async function forkSessionFrom(
     // queued 输入；在子日志追加 canceled 事件，避免首轮 collectDurableSteering 消费父输入。
     if (options.sideChat) {
       const prefixEvents = await readForkPrefixEvents(sourceLog, boundary);
-      const cleanupEvents = buildSideChatQueueCleanupEvents(prefixEvents);
+      const cleanupEvents = [
+        ...buildSideChatQueueCleanupEvents(prefixEvents),
+        ...buildSideChatTodoCleanupEvents(prefixEvents),
+      ];
       for (const event of cleanupEvents) {
         const appended = await childLog.append({
           ...event,
@@ -537,7 +541,10 @@ async function forkKernelSessionFrom(
     childId = child.id;
 
     const postSeedEvents = options.sideChat
-      ? buildSideChatQueueCleanupEvents(plan.prefixEvents)
+      ? [
+          ...buildSideChatQueueCleanupEvents(plan.prefixEvents),
+          ...buildSideChatTodoCleanupEvents(plan.prefixEvents),
+        ]
       : [];
     const seed = await kernelFork.seedFork({
       sourceId,

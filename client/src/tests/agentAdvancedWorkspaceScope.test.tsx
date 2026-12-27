@@ -70,18 +70,27 @@ vi.mock("../components/Agent/AgentSwarmView", () => ({
 vi.mock("../components/Agent/AgentIdentityConfig", () => ({
   default: ({
     content,
+    onChange,
     onSave,
     saving,
+    message,
   }: {
     content: string;
+    onChange: (value: string) => void;
     onSave: () => void;
     saving: boolean;
+    message: { type: "success" | "error"; text: string } | null;
   }) => (
     <div>
-      <div>{content}</div>
+      <textarea
+        data-testid="soul-editor"
+        value={content}
+        onChange={(e) => onChange(e.target.value)}
+      />
       <button onClick={onSave} disabled={saving}>
         保存身份
       </button>
+      {message && <span data-testid="soul-message">{message.text}</span>}
     </div>
   ),
 }));
@@ -340,7 +349,7 @@ describe("Agent 高级管理：真实数据源接线", () => {
   it("SOUL 保存同一 tick 双击只发一次 PUT（issue #771）", async () => {
     render(<AgentAdvancedPage />);
     fireEvent.click(await screen.findByText("身份配置"));
-    await screen.findByText("# SOUL");
+    await screen.findByTestId("soul-editor");
     let resolvePut!: () => void;
     h.put
       .mockImplementationOnce(
@@ -364,6 +373,22 @@ describe("Agent 高级管理：真实数据源接线", () => {
     await waitFor(() => expect(saveBtn).not.toBeDisabled());
     fireEvent.click(saveBtn);
     await waitFor(() => expect(h.put).toHaveBeenCalledTimes(2));
+  });
+
+  it("SOUL 保存成功后继续编辑清除旧成功提示（issue #1163）", async () => {
+    render(<AgentAdvancedPage />);
+    fireEvent.click(await screen.findByText("身份配置"));
+    await screen.findByTestId("soul-editor");
+
+    fireEvent.click(screen.getByRole("button", { name: "保存身份" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("soul-message").textContent).not.toBe(""),
+    );
+
+    fireEvent.change(screen.getByTestId("soul-editor"), {
+      target: { value: "# SOUL edited" },
+    });
+    expect(screen.queryByTestId("soul-message")).toBeNull();
   });
 
   it("Swarm 视图按 roleAgentId 识别 DB 自定义角色运行态", async () => {
@@ -562,6 +587,8 @@ describe("Agent 高级管理：真实数据源接线", () => {
 
     expect(await screen.findByText("catalog failed")).toBeTruthy();
     fireEvent.click(screen.getByText("身份配置"));
-    await waitFor(() => expect(screen.getByText("# SOUL")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByTestId("soul-editor")).toBeTruthy(),
+    );
   });
 });

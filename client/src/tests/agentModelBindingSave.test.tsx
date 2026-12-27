@@ -120,6 +120,20 @@ describe("AgentModelBindingConfig 保存失败回滚（issue #233）", () => {
     expect(screen.getByText("model-a（不可用）")).toBeTruthy();
   });
 
+  it("保存成功后继续修改模型清除旧成功提示（issue #1163）", async () => {
+    h.put.mockResolvedValue(undefined);
+    render(<AgentModelBindingConfig isDark={false} />);
+
+    const select = (await screen.findByRole("combobox")) as HTMLSelectElement;
+    fireEvent.click(screen.getByRole("button"));
+    await waitFor(() =>
+      expect(document.querySelector(".bg-green-50")).toBeTruthy(),
+    );
+
+    fireEvent.change(select, { target: { value: "model-b" } });
+    expect(document.querySelector(".bg-green-50")).toBeNull();
+  });
+
   it("保存进行中禁用该角色模型下拉（issue #880）", async () => {
     let resolvePut!: () => void;
     h.put.mockImplementationOnce(

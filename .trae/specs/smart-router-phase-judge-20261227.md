@@ -2,7 +2,7 @@
 
 - Issue: [#588](https://github.com/cocosoft/Liri/issues/588) `[bug] 智能路由忽略阶段偏好（phaseContext 断链）且 Judge 启发式将 complex 误判为 reasoning`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/router/SmartRouter.ts`
   - `app/src/ai/router/JudgeService.ts`
@@ -107,6 +107,10 @@
 - 不改阶段映射持久化/校验（#320 已修）。
 - 不改 RetryPolicy/FallbackChain/execute() 行为（execute 目前无 phaseContext 参数，若后续需要另加）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #588）
+- `SmartRouter.ts`：保存注入的 `providerRegistry`；启用状态 chat 路由在 `decide` 前消费 `phaseContext` —— 仅当 `modelRouter.getPhaseMapping()[phase]` 存在显式映射且 `confidence == null || >= 0.7` 时调用 `resolveWithPhase(taskType, phaseContext)`，返回阶段模型决策（provider 通过 `providerRegistry.resolveModelToProviderId` 推导，tier=defaultTier，reason 注明阶段偏好，更新 `lastActiveTier`）；无映射/低置信度保持原 Judge 路径不变。
+- `JudgeService.ts`：`heuristicClassify` 修正顺序（simple → reasoning → complex → medium），消除 complex 误判 reasoning 与死分支。
+- 新增 `smartRouterPhaseAndJudge.test.ts`：阶段映射命中/无映射/低置信度三分支 + Judge 非 JSON 响应 complex/reasoning/simple 三档。
+- 验证：定向回归 **46 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agentTasksValidation.test.ts`、`toolVisibilityReport.test.ts` 既有类型错误）阻断，本次改动文件无类型报错。

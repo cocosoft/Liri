@@ -202,8 +202,7 @@ export class JudgeService {
   private heuristicClassify(content: string): RouterTier {
     const lower = content.toLowerCase();
     if (lower.includes('simple')) return 'simple';
-    if (lower.includes('reasoning') || lower.includes('complex'))
-      return 'reasoning';
+    if (lower.includes('reasoning')) return 'reasoning';
     if (lower.includes('complex')) return 'complex';
     return 'medium';
   }

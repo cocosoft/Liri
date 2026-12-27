@@ -193,9 +193,18 @@ export class TeammateManager {
     }
 
     const promises = Array.from(this.activeTeammates.values()).map((handle) =>
-      handle.backend.sendMessage(handle, message).catch((error) => {
-        logger.error(`Failed to send broadcast to ${handle.name}:`, { error });
-      })
+      handle.backend
+        .sendMessage(handle, message)
+        .then(() => {
+          // issue #1140：广播成功投递与单播同口径更新成员统计/历史
+          this.updateLastActive(handle.id);
+          this.recordMessage(handle.id, message);
+        })
+        .catch((error) => {
+          logger.error(`Failed to send broadcast to ${handle.name}:`, {
+            error,
+          });
+        })
     );
 
     await Promise.allSettled(promises);
@@ -209,9 +218,18 @@ export class TeammateManager {
     const promises = Array.from(this.activeTeammates.values())
       .filter((handle) => handle.id !== excludeTeammateId)
       .map((handle) =>
-        handle.backend.sendMessage(handle, message).catch((error) => {
-          logger.error(`Failed to send message to ${handle.name}:`, { error });
-        })
+        handle.backend
+          .sendMessage(handle, message)
+          .then(() => {
+            // issue #1140：排除式广播同样只对成功接收者记账
+            this.updateLastActive(handle.id);
+            this.recordMessage(handle.id, message);
+          })
+          .catch((error) => {
+            logger.error(`Failed to send message to ${handle.name}:`, {
+              error,
+            });
+          })
       );
 
     await Promise.allSettled(promises);

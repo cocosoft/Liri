@@ -1234,16 +1234,28 @@ export class MemoryStoreImpl implements MemoryStore {
       // 解析frontmatter
       const { data, content: memoryContent } = matter(content);
 
+      // GitHub #293：旧/手工记忆文件可能缺 id 或时间戳，回退为路径 id 与合法 Date
+      const parseDate = (value: unknown, fallback: Date): Date => {
+        if (!value) return fallback;
+        const parsed = value instanceof Date ? value : new Date(String(value));
+        return Number.isNaN(parsed.getTime()) ? fallback : parsed;
+      };
+      const now = new Date();
+      const createdAt = parseDate(data.createdAt, now);
+      const updatedAt = parseDate(data.updatedAt, createdAt);
+      const memoryId =
+        typeof data.id === "string" && data.id.trim() ? data.id : id;
+
       // 构建记忆对象
       const memory: Memory = {
-        id: data.id,
+        id: memoryId,
         content: memoryContent.trim(),
         metadata: createMemoryMetadata({
           name: data.name,
           description: data.description,
           type: data.type,
-          createdAt: new Date(data.createdAt),
-          updatedAt: new Date(data.updatedAt),
+          createdAt,
+          updatedAt,
           tags: data.tags,
           priority: data.priority,
           importance: data.importance,
@@ -1272,8 +1284,8 @@ export class MemoryStoreImpl implements MemoryStore {
               } as RuleNote)
             : undefined,
         }),
-        createdAt: new Date(data.createdAt),
-        updatedAt: new Date(data.updatedAt),
+        createdAt,
+        updatedAt,
       };
 
       // 写入缓存 + 记录文件签名（跨进程变更检测基线）

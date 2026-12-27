@@ -51,41 +51,47 @@ export class SubAgentManager {
     }
 
     // 创建子agent
+    // issue #1155：优先使用 registerSubAgentType 注册的工厂，避免注册表成为死扩展点
+    const registeredFactory = this.subAgentFactories.get(config.type);
     let subAgent: SubAgent;
-    switch (config.type) {
-      case SubAgentType.IN_PROCESS:
-        subAgent = this.factory.createInProcessSubAgent(
-          config as InProcessSubAgentConfig
-        );
-        break;
-      case SubAgentType.PROCESS:
-        subAgent = this.factory.createProcessSubAgent(
-          config as ProcessSubAgentConfig
-        );
-        break;
-      case SubAgentType.TMUX:
-        subAgent = this.factory.createTmuxSubAgent(
-          config as TmuxSubAgentConfig
-        );
-        break;
-      case SubAgentType.ITERM:
-        subAgent = this.factory.createITermSubAgent(
-          config as ITermSubAgentConfig
-        );
-        break;
-      case SubAgentType.CUSTOM:
-        subAgent = this.factory.createCustomSubAgent(
-          config.type,
-          config as CustomSubAgentConfig
-        );
-        break;
-      default:
-        throw new AppError(
-          `Unknown subagent type: ${config.type}`,
-          ErrorCategory.EXECUTION,
-          ErrorSeverity.HIGH,
-          '1000'
-        );
+    if (registeredFactory) {
+      subAgent = registeredFactory.createSubAgent(config);
+    } else {
+      switch (config.type) {
+        case SubAgentType.IN_PROCESS:
+          subAgent = this.factory.createInProcessSubAgent(
+            config as InProcessSubAgentConfig
+          );
+          break;
+        case SubAgentType.PROCESS:
+          subAgent = this.factory.createProcessSubAgent(
+            config as ProcessSubAgentConfig
+          );
+          break;
+        case SubAgentType.TMUX:
+          subAgent = this.factory.createTmuxSubAgent(
+            config as TmuxSubAgentConfig
+          );
+          break;
+        case SubAgentType.ITERM:
+          subAgent = this.factory.createITermSubAgent(
+            config as ITermSubAgentConfig
+          );
+          break;
+        case SubAgentType.CUSTOM:
+          subAgent = this.factory.createCustomSubAgent(
+            config.type,
+            config as CustomSubAgentConfig
+          );
+          break;
+        default:
+          throw new AppError(
+            `Unknown subagent type: ${config.type}`,
+            ErrorCategory.EXECUTION,
+            ErrorSeverity.HIGH,
+            '1000'
+          );
+      }
     }
 
     // B 修复（2026-08-27）：先启动成功再入 Map——原 set 在 start() 前，

@@ -71,3 +71,45 @@ describe("modelStore.updateModel — 保持 ModelInfo 契约", () => {
     expect(result.context_length).toBe(128000);
   });
 });
+
+describe("modelStore toggle/delete 错误清理（Issue #1061）", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useModelStore.setState({
+      models: [baseModel],
+      isLoading: false,
+      error: null,
+    });
+  });
+
+  it("toggle 重试成功清除旧 error", async () => {
+    useModelStore.setState({ error: "old error" });
+    modelServiceMock.toggle.mockResolvedValue(false);
+
+    await useModelStore.getState().toggleModel("uuid-1");
+
+    const state = useModelStore.getState();
+    expect(state.error).toBeNull();
+    expect(state.models[0].enabled).toBe(false);
+  });
+
+  it("delete 成功清除旧 error", async () => {
+    useModelStore.setState({ error: "old error" });
+    modelServiceMock.remove.mockResolvedValue(undefined);
+
+    await useModelStore.getState().deleteModel("uuid-1");
+
+    const state = useModelStore.getState();
+    expect(state.error).toBeNull();
+    expect(state.models).toEqual([]);
+  });
+
+  it("toggle 失败仍写入 error 并抛出", async () => {
+    modelServiceMock.toggle.mockRejectedValue(new Error("toggle failed"));
+
+    await expect(
+      useModelStore.getState().toggleModel("uuid-1"),
+    ).rejects.toThrow("toggle failed");
+    expect(useModelStore.getState().error).toBe("toggle failed");
+  });
+});

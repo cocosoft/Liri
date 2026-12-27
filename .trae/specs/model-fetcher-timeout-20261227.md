@@ -2,7 +2,7 @@
 
 - Issue: [#1098](https://github.com/cocosoft/Liri/issues/1098) `[bug] ModelFetcher 云拉取超时定时器失败路径不清理且不覆盖响应体读取`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/providers/ModelFetcher.ts`
   - `app/tests/ai/modelFetcherTimeoutCleanup.test.ts`（新增）
@@ -72,6 +72,9 @@
 - 不改 ModelFetcher 搜索/分页/候选构建逻辑。
 - 不改 ProviderAPI handler。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #1098）
+- `ModelFetcher.ts`：云候选循环将 `timeoutId` 提升到 try 外，移除 fetch 后立即 `clearTimeout`，改为 `finally` 统一清理；超时定时器覆盖 fetch、状态判断、`response.text()/json()` 全流程。
+- 新增 `modelFetcherTimeoutCleanup.test.ts`：stub 全局 timer/fetch，断言 fetch 抛错时清理、clearTimeout 在 json 之后。
+- 验证：ModelFetcher/Provider 定向回归 **10 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`project-artifact-handlers.ts`、`tests/mcp`、`tests/memory`、`tests/project`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

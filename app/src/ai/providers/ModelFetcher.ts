@@ -320,10 +320,11 @@ export async function fetchModels(
 
   for (const url of candidates) {
     logger.debug(`[ModelFetch] Trying: ${url}`);
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+      timeoutId = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
 
       const response = await fetch(url, {
         method: 'GET',
@@ -333,7 +334,6 @@ export async function fetchModels(
         },
         signal: controller.signal,
       });
-      clearTimeout(timeoutId);
 
       if (response.status === 404 || response.status === 405) {
         lastError = `HTTP ${response.status} at ${url}`;
@@ -381,6 +381,8 @@ export async function fetchModels(
       } else {
         lastError = msg;
       }
+    } finally {
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
     }
   }
 

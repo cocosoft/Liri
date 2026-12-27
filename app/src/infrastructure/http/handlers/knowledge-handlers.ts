@@ -30,6 +30,12 @@ import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 // C1（2026-09-30 D-97，`knowledge` 域 P3）：类型位改为服务层端口类型
 // （原文由 docs 域提供；此处**故意不写完整导入路径** —— 门禁不剥离注释，写了会让「对」复活，见台账 D-77）
 import type { KnowledgeRoutePort } from '@openliri/service/runtime/api/knowledgeOpsPorts';
+import {
+  parseJsonObjectBody,
+  validateCreateBase,
+  validateCreateKnowledge,
+  validateUpdateBase,
+} from './knowledge-request-validation';
 /** 需要 ConverterEngine 转换的二进制文件扩展名 */
 // B5-2⑳（2026-10-14）：原为本文件**两处函数级同名副本**（内容逐字相同）⇒ 合一为模块级单一真源
 const KNOWLEDGE_CONVERT_BINARY_EXTENSIONS = new Set([
@@ -45,14 +51,12 @@ const KNOWLEDGE_CONVERT_BINARY_EXTENSIONS = new Set([
   '.rss',
   '.atom',
 ]);
-
 /**
  * B4（2026-09-08）：HTTP 知识搜索复用共享单例 getKnowledgeRouter()，
  * 不再自建 KnowledgeRouter——此前 KB-SEARCH-REUSE 仅收敛为"模块级私有单例"，
  * 与 AI 工具通道的共享单例构成双实例（双份全量倒排重建 + HTTP 无语义/图谱）。
  * 复用后能力对齐工具通道；语义/图谱由 init.ts 属性注入。
  */
-
 /**
  * KB-SEM（2026-08-27）：发布全局 knowledge:changed 事件，驱动语义索引增量更新。
  * broadcastEvent 仅走 websocket 通知（前端刷新用），进不了 globalEventBus；
@@ -111,7 +115,6 @@ export async function assertDocPathWithin(
   }
   return resolved;
 }
-
 // KB-P2-13（2026-08-27）：digest 全量重建 debounce——原每次保存串行 await 全量重建，
 // 文档多时保存变慢；合并 500ms 内多次写操作（连续保存/标签/移动）为一次重建
 let digestTimer: ReturnType<typeof setTimeout> | null = null;
@@ -575,13 +578,19 @@ export async function handleCreateKnowledge(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { title, content, category } = JSON.parse(body);
-    if (!title) {
+    const validation = validateCreateKnowledge(
+      parseJsonObjectBody(await readRequestBody(req))
+    );
+    if (!validation.ok) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'title is required' } }));
+      res.end(JSON.stringify({ error: { message: validation.error } }));
       return;
     }
+    const {
+      title: titleText,
+      content: contentText,
+      category: categoryText,
+    } = validation.value;
     const { writeFile, mkdir } = await import('fs/promises');
     const { existsSync } = await import('fs');
     const { join, relative } = await import('path');
@@ -590,12 +599,12 @@ export async function handleCreateKnowledge(
     // P2-3: 与列表 docPath 语义统一（相对路径）；"根目录"不建子目录
     // KB-P0-3（2026-08-27）：category 为自由文本（前端可手动输入），
     // 直接 join(knowledgeRoot, category) 可注入 ../../xxx 逃逸根目录——统一走 sanitizeBaseName
-    const useRootDir = !category || category === '根目录';
+    const useRootDir = !categoryText || categoryText === '根目录';
     const targetDir = useRootDir
       ? knowledgeRoot
-      : join(knowledgeRoot, sanitizeBaseName(category));
+      : join(knowledgeRoot, sanitizeBaseName(categoryText));
     await mkdir(targetDir, { recursive: true });
-    const fileName = `${sanitizeFileName(title) || '未命名文档'}.md`;
+    const fileName = `${sanitizeFileName(titleText) || '未命名文档'}.md`;
     const filePath = join(targetDir, fileName);
     // KB-UNIQUE（2026-08-29 导出复核）：同名文档禁止静默覆盖——前端新建前未查重时，
     // writeFile 会直接覆盖旧文档正文（数据丢失）。返回 409 冲突让前端提示改标题。
@@ -604,16 +613,16 @@ export async function handleCreateKnowledge(
       res.end(
         JSON.stringify({
           error: {
-            message: `文档 "${title}" 已存在，请更换标题后再试`,
+            message: `文档 "${titleText}" 已存在，请更换标题后再试`,
             code: 'KNOWLEDGE_DUPLICATE_TITLE',
           },
         })
       );
       return;
     }
-    const fileContent = content
-      ? `# ${title}\n\n${content}\n`
-      : `# ${title}\n\n`;
+    const fileContent = contentText
+      ? `# ${titleText}\n\n${contentText}\n`
+      : `# ${titleText}\n\n`;
     await writeFile(filePath, fileContent, 'utf-8');
     // KB-P0-2（2026-08-27）：创建后清缓存，否则新建文档要等其它操作触发清缓存才出现在列表
     await getCoreAPI().clearKnowledgeDocsCache();
@@ -622,15 +631,15 @@ export async function handleCreateKnowledge(
     res.end(
       JSON.stringify({
         id: docPath,
-        title,
-        content: content || '',
-        category: category || '根目录',
+        title: titleText,
+        content: contentText,
+        category: categoryText || '根目录',
         docPath,
         created_at: Date.now(),
         updated_at: Date.now(),
       })
     );
-    broadcastEvent('knowledge:created', { id: docPath, title });
+    broadcastEvent('knowledge:created', { id: docPath, title: titleText });
     publishKnowledgeChanged('created', filePath);
   } catch (err) {
     sendError(res, err);
@@ -647,8 +656,8 @@ export async function handleUpdateKnowledge(
 ): Promise<void> {
   try {
     const body = await readRequestBody(req);
-    const parsed = JSON.parse(body);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    const parsed = parseJsonObjectBody(body);
+    if (!parsed) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: { message: '请求体必须为 JSON 对象' } }));
       return;
@@ -771,15 +780,15 @@ export async function handleCreateKnowledgeBase(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { name, label, icon } = JSON.parse(body);
-    if (!name || !label) {
+    const validation = validateCreateBase(
+      parseJsonObjectBody(await readRequestBody(req))
+    );
+    if (!validation.ok) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: 'name and label are required' } })
-      );
+      res.end(JSON.stringify({ error: { message: validation.error } }));
       return;
     }
+    const { name, label, icon } = validation.value;
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const base = await kops.createKnowledgeBase(name, label, icon);
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -803,14 +812,16 @@ export async function handleUpdateKnowledgeBase(
   baseName: string
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { label, enabled, icon } = JSON.parse(body);
+    const validation = validateUpdateBase(
+      parseJsonObjectBody(await readRequestBody(req))
+    );
+    if (!validation.ok) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: validation.error } }));
+      return;
+    }
     const kops = await getCoreAPI().getKnowledgeOpsPort();
-    const base = await kops.updateKnowledgeBase(baseName, {
-      label,
-      enabled,
-      icon,
-    });
+    const base = await kops.updateKnowledgeBase(baseName, validation.value);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(base));
   } catch (err) {
@@ -847,7 +858,6 @@ export async function handleDeleteKnowledgeBase(
     sendError(res, err);
   }
 }
-
 /**
  * 克隆知识库（含所有文件） POST /v1/knowledge/bases/:name/clone
  */
@@ -859,13 +869,11 @@ export async function handleCloneKnowledgeBase(
   try {
     const body = await readRequestBody(req);
     const { target } = JSON.parse(body);
-
     if (!target) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: { message: '缺少 target 名称' } }));
       return;
     }
-
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const result = await kops.cloneKnowledgeBase(baseName, target);
     await getCoreAPI().clearKnowledgeDocsCache();
@@ -879,7 +887,6 @@ export async function handleCloneKnowledgeBase(
     res.end(JSON.stringify({ error: { message } }));
   }
 }
-
 /**
  * 复制知识库配置 POST /v1/knowledge/bases/:name/duplicate
  */
@@ -891,16 +898,13 @@ export async function handleDuplicateKnowledgeBase(
   try {
     const body = await readRequestBody(req);
     const { target } = JSON.parse(body);
-
     if (!target) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: { message: '缺少 target 名称' } }));
       return;
     }
-
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const result = await kops.duplicateKnowledgeBaseConfig(baseName, target);
-
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(result));
   } catch (err) {
@@ -911,7 +915,6 @@ export async function handleDuplicateKnowledgeBase(
     res.end(JSON.stringify({ error: { message } }));
   }
 }
-
 /**
  * 处理聊天保存到知识库请求 POST /v1/knowledge/save-from-chat
  */
@@ -922,7 +925,6 @@ export async function handleSaveFromChat(
   try {
     const body = await readRequestBody(req);
     const { base, title, content, sessionId, source } = JSON.parse(body);
-
     if (!title || !content) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(
@@ -980,9 +982,7 @@ export async function handleSaveFromChat(
     sendError(res, err);
   }
 }
-
 // ========== Knowledge Upload & Compile Handlers ==========
-
 /**
  * 处理知识库文件上传请求 POST /v1/knowledge/upload
  *
@@ -1031,7 +1031,6 @@ export async function handleKnowledgeUpload(
     let docRelativePath: string;
     let uploadAction: 'created' | 'updated' = 'created';
     const rawBuffer = Buffer.from(data, 'base64');
-
     if (ext === '.md') {
       docRelativePath = join(baseName, safeName);
       const fullPath = join(knowledgeRoot, docRelativePath);

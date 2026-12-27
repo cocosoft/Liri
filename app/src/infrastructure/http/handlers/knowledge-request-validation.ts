@@ -1,0 +1,86 @@
+/** 知识库 HTTP 请求体解析与字段校验（knowledge-handlers 拆分） */
+
+export type JsonObject = Record<string, unknown>;
+export type ValidationResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; error: string };
+
+/** 安全解析 JSON 请求体：仅接受普通对象；非法 JSON/非对象返回 null */
+export function parseJsonObjectBody(raw: string): JsonObject | null {
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as JsonObject)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function validateCreateKnowledge(
+  body: JsonObject | null
+): ValidationResult<{ title: string; content: string; category: string }> {
+  if (!body) return { ok: false, error: '请求体必须为 JSON 对象' };
+  const { title, content, category } = body;
+  if (typeof title !== 'string' || title.trim().length === 0) {
+    return { ok: false, error: 'title is required' };
+  }
+  if (content !== undefined && typeof content !== 'string') {
+    return { ok: false, error: 'content must be a string' };
+  }
+  if (category !== undefined && typeof category !== 'string') {
+    return { ok: false, error: 'category must be a string' };
+  }
+  return {
+    ok: true,
+    value: {
+      title: title.trim(),
+      content: content ?? '',
+      category: category ?? '',
+    },
+  };
+}
+
+export function validateCreateBase(
+  body: JsonObject | null
+): ValidationResult<{ name: string; label: string; icon?: string }> {
+  if (!body) return { ok: false, error: '请求体必须为 JSON 对象' };
+  const { name, label, icon } = body;
+  if (
+    typeof name !== 'string' ||
+    !name.trim() ||
+    typeof label !== 'string' ||
+    !label.trim()
+  ) {
+    return { ok: false, error: 'name and label are required' };
+  }
+  if (icon !== undefined && typeof icon !== 'string') {
+    return { ok: false, error: 'icon must be a string' };
+  }
+  return {
+    ok: true,
+    value: { name: name.trim(), label: label.trim(), icon },
+  };
+}
+
+export function validateUpdateBase(body: JsonObject | null): ValidationResult<{
+  label?: string;
+  enabled?: boolean;
+  icon?: string;
+}> {
+  if (!body) return { ok: false, error: '请求体必须为 JSON 对象' };
+  const { label, enabled, icon } = body;
+  if (label !== undefined && typeof label !== 'string') {
+    return { ok: false, error: 'label must be a string' };
+  }
+  if (enabled !== undefined && typeof enabled !== 'boolean') {
+    return { ok: false, error: 'enabled must be a boolean' };
+  }
+  if (icon !== undefined && typeof icon !== 'string') {
+    return { ok: false, error: 'icon must be a string' };
+  }
+  return {
+    ok: true,
+    value: { label, enabled, icon },
+  };
+}

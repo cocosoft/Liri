@@ -65,7 +65,8 @@ export class KnowledgeSummarizer {
     // 2) **digest 链**：`DocDigest` 没有 domain 字段 ⇒ 由 `KnowledgeDigestService.searchDigest(query, domain)`
     //    在**该服务内**按域目录前缀过滤（判定逻辑与其数据同处，避免跨层重复实现）。
     // 语义：给了合法域 ⇒ 只返回该域结果（可能为空）；未给 ⇒ 全局（默认行为不变）。
-    const domainName = domain?.trim() || undefined;
+    const domainName =
+      typeof domain === 'string' ? domain.trim() || undefined : undefined;
     if (domainName) logger.debug('知识检索按域限缩', { domain: domainName });
     const rawLimit = Number(limit);
     const safeLimit = Number.isFinite(rawLimit)

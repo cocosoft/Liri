@@ -306,6 +306,14 @@ export {
   getEffectivePermissionRoles,
 } from './localIdentity';
 
+// 2026-12-28：Plan Mode 只读边界（WorkMode=plan，先于规则/权限档判定）
+export {
+  checkPlanModeToolAccess,
+  PLAN_MODE_READ_ONLY_CODE,
+  type PlanModeGateResult,
+  type PlanModeToolLike,
+} from './planModeGate';
+
 // P1（2026-11-03）：工具授权**单一入口**（Agent 主链 + HTTP/CoreAPI 路径共用）
 export { authorizeToolCall } from './authorizeToolCall';
 export type {

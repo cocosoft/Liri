@@ -20,6 +20,11 @@
 
 import type { PermissionDenyInfo } from './types/PermissionDecision';
 import type { PermissionMode } from './PermissionMode';
+import type { WorkMode } from '../utils/contracts/workMode';
+import {
+  checkPlanModeToolAccess,
+  type PlanModeToolLike,
+} from './planModeGate';
 
 /** 工具授权上下文（与 `PermissionManager.checkPermissionForTool` 的 `context` 同构） */
 export interface ToolAuthorizeContext {
@@ -35,6 +40,8 @@ export interface ToolAuthorizeContext {
    * `goalText` 供语义护栏；其余键（如 `source`）仅留证，不参与判定。
    */
   metadata?: Record<string, unknown>;
+  /** 会话工作模式（`metadata.workMode`）；`plan` 时只读边界在授权前硬拒绝 */
+  workMode?: WorkMode;
   /** 会话级审批模式（缺省 ⇒ 权限层按 `ask` 处理） */
   approvalMode?: 'ask' | 'auto-local';
   /** P1（2026-11-04）：会话级权限模式（缺省 ⇒ 权限层的进程默认档） */
@@ -144,6 +151,26 @@ export async function authorizeToolCall(
   port: ToolPermissionPort,
   request: AuthorizeToolCallRequest
 ): Promise<AuthorizeOutcome> {
+  // Plan Mode 只读边界是硬 deny：先于规则/钩子/权限档判定，任何 allow 面不得绕过（TG01）。
+  const planMode = checkPlanModeToolAccess({
+    ...(request.context?.workMode
+      ? { workMode: request.context.workMode }
+      : {}),
+    toolName: request.toolName,
+    args: request.args,
+    ...(request.context?.tool
+      ? { tool: request.context.tool as PlanModeToolLike }
+      : {}),
+  });
+  if (!planMode.allowed) {
+    return {
+      allowed: false,
+      kind: 'deny',
+      reason: planMode.reason,
+      denyInfo: planMode.denyInfo,
+    };
+  }
+
   const result = await port.checkPermissionForTool(
     request.toolName,
     request.args,

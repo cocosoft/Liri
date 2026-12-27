@@ -193,11 +193,15 @@ export class MemoryPriorityManager implements IPriorityManager {
       }
 
       const newTier = scoreToTier(newScore, this.config);
-      if (newTier !== priority.tier) {
+      const tierChanged = newTier !== priority.tier;
+      if (tierChanged) {
         priority.tier = newTier;
+        count++;
+      }
+      // GitHub #256：同档分数变化也必须回写，否则 getEffectiveScore/排序持续用旧高分
+      if (tierChanged || priority.score !== newScore) {
         priority.score = newScore;
         priority.lastUpdated = Date.now();
-        count++;
       }
     }
     return count;

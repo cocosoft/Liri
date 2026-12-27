@@ -92,7 +92,15 @@ describe("PluginMarketPage 已安装卡片（Issue #598）", () => {
     const button = screen
       .getByText("pluginMarket.uninstall")
       .closest("button") as HTMLButtonElement | null;
+    const capability = screen
+      .getByText("pluginMarket.capabilities")
+      .closest("button") as HTMLButtonElement | null;
+    const config = screen
+      .getByText("pluginMarket.config")
+      .closest("button") as HTMLButtonElement | null;
     expect(button?.disabled).toBe(true);
+    expect(capability?.disabled).toBe(true);
+    expect(config?.disabled).toBe(true);
   });
 
   it("非操作中点击卸载按钮触发确认", async () => {

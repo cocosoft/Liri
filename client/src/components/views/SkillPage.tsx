@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useConfigStore } from "../../stores/configStore";
 import { useSkillStore } from "../../stores/skillStore";
 import type {
@@ -54,6 +54,7 @@ function SkillPage() {
   const [editingSkill, setEditingSkill] = useState<Skill | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Skill | null>(null);
   const [skillContent, setSkillContent] = useState<SkillContent | null>(null);
+  const contentRequestRef = useRef(0);
 
   useEffect(() => {
     // Bug 1: Tab 切换时同步更新 sourceFilter 并清除 selectedSkill
@@ -125,13 +126,16 @@ function SkillPage() {
     setEditingSkill(null);
 
     // 异步加载技能内容
+    const requestId = ++contentRequestRef.current;
     setSkillContent(null);
     skillService
       .getContent(skill.id)
       .then((content) => {
+        if (contentRequestRef.current !== requestId) return;
         setSkillContent(content);
       })
       .catch(() => {
+        if (contentRequestRef.current !== requestId) return;
         setSkillContent(null);
       });
   };

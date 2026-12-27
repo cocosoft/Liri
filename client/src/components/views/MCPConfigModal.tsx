@@ -73,11 +73,12 @@ function MCPConfigModal({
   useEffect(() => {
     if (!show) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape" || saving) return;
+      onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [show, onClose]);
+  }, [show, onClose, saving]);
 
   const update = useCallback(
     (partial: Partial<MCPConfigData>) =>
@@ -166,7 +167,12 @@ function MCPConfigModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <div
+        className="absolute inset-0 bg-black/50"
+        onClick={() => {
+          if (!saving) onClose();
+        }}
+      />
       <div
         className={`relative w-full max-w-lg mx-4 rounded-lg shadow-xl border max-h-[90vh] flex flex-col ${
           isDark ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"
@@ -198,7 +204,8 @@ function MCPConfigModal({
             </button>
             <button
               onClick={onClose}
-              className={`p-1 rounded-lg transition-colors ${isDark ? "hover:bg-gray-700 text-gray-400" : "hover:bg-gray-100 text-gray-500"}`}
+              disabled={saving}
+              className={`p-1 rounded-lg transition-colors disabled:opacity-50 ${isDark ? "hover:bg-gray-700 text-gray-400" : "hover:bg-gray-100 text-gray-500"}`}
             >
               <svg
                 className="w-5 h-5"
@@ -525,9 +532,9 @@ function MCPConfigModal({
           {onVerify && (
             <button
               onClick={onVerify}
-              disabled={verifying}
+              disabled={verifying || saving}
               className={`px-4 py-2 text-sm rounded-lg border transition-colors ${
-                verifying ? "opacity-50 cursor-not-allowed" : ""
+                verifying || saving ? "opacity-50 cursor-not-allowed" : ""
               } ${
                 isDark
                   ? "border-green-700 text-green-400 hover:bg-green-900/20"
@@ -539,7 +546,8 @@ function MCPConfigModal({
           )}
           <button
             onClick={onClose}
-            className={`px-4 py-2 text-sm rounded-lg transition-colors ${
+            disabled={saving}
+            className={`px-4 py-2 text-sm rounded-lg transition-colors disabled:opacity-50 ${
               isDark
                 ? "bg-gray-700 hover:bg-gray-600 text-gray-300"
                 : "bg-gray-100 hover:bg-gray-200 text-gray-700"

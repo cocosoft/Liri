@@ -264,8 +264,14 @@ export class TranslateHistoryStore {
   async query(params: TranslateHistoryQuery): Promise<TranslateHistoryPage> {
     await this.initialize();
 
-    const page = params.page || 1;
-    const pageSize = Math.min(params.pageSize || 20, 100);
+    const rawPage = Number(params.page);
+    const page =
+      Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+    const rawPageSize = Number(params.pageSize);
+    const pageSize =
+      Number.isFinite(rawPageSize) && rawPageSize >= 1
+        ? Math.min(Math.floor(rawPageSize), 100)
+        : 20;
     const offset = (page - 1) * pageSize;
 
     // 归属过滤**必须**是第一个条件（漏掉即租户内跨用户越权）
@@ -281,8 +287,12 @@ export class TranslateHistoryStore {
       bindParams.push(params.targetLang);
     }
     if (params.search) {
-      conditions.push('(source_text LIKE ? OR translated_text LIKE ?)');
-      const pattern = `%${params.search}%`;
+      // 转义 LIKE 通配符，确保搜索 % / _ / \ 按字面匹配
+      const escaped = params.search.replace(/[\\%_]/g, '\\$&');
+      conditions.push(
+        "(source_text LIKE ? ESCAPE '\\' OR translated_text LIKE ? ESCAPE '\\')"
+      );
+      const pattern = `%${escaped}%`;
       bindParams.push(pattern, pattern);
     }
     if (params.starred) {

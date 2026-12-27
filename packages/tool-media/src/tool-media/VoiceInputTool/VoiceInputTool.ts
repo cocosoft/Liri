@@ -150,6 +150,8 @@ export class VoiceInputTool implements Tool {
   description: string = '语音输入工具，用于将语音转换为文本';
   params = VOICE_INPUT_PARAMS;
   private isActive: boolean = false;
+  /** 录音器已停止但仍有待 stop 识别/消费的缓冲音频（自然结束场景） */
+  private hasPendingRecording: boolean = false;
   private audioChunks: Buffer[] = [];
   /** 已缓存录音字节数（用于录音大小上限） */
   private recordedBytes: number = 0;
@@ -219,7 +221,7 @@ export class VoiceInputTool implements Tool {
     try {
       const language = (input.language as string) || 'zh-CN';
 
-      if (this.isActive) {
+      if (this.isActive || this.hasPendingRecording) {
         logger.warn('VoiceInputTool · 录音已在进行中');
         return {
           status: ToolExecutionStatus.FAILURE,
@@ -237,6 +239,7 @@ export class VoiceInputTool implements Tool {
 
       // 先占用状态再 await，避免 onEnd 先回调后又被置回 active（竞态）
       this.isActive = true;
+      this.hasPendingRecording = false;
       this.audioChunks = [];
       this.recordedBytes = 0;
       this.recordingTruncated = false;
@@ -278,6 +281,8 @@ export class VoiceInputTool implements Tool {
         };
       }
 
+      // 录音已成功启动：缓冲音频在 stop 前始终可被消费（即使录音器随后自然结束）
+      this.hasPendingRecording = true;
       logger.info('VoiceInputTool · 录音已启动', { language });
 
       return {
@@ -319,7 +324,7 @@ export class VoiceInputTool implements Tool {
     input: Record<string, unknown>
   ): Promise<ToolResult> {
     try {
-      if (!this.isActive) {
+      if (!this.isActive && !this.hasPendingRecording) {
         logger.warn('VoiceInputTool · 没有正在进行的录音');
         return {
           status: ToolExecutionStatus.FAILURE,
@@ -335,10 +340,13 @@ export class VoiceInputTool implements Tool {
         };
       }
 
-      voiceService.stopRecording();
-      this.isActive = false;
+      if (this.isActive) {
+        voiceService.stopRecording();
+        this.isActive = false;
+      }
 
       const audioData = Buffer.concat(this.audioChunks);
+      this.hasPendingRecording = false;
       // G3（2026-12-16 修复）：start→stop 路径此前直接 recognize 未 bootstrap
       // ⇒ 默认 STT Provider 未注册时永远失败（与 transcribeFile/check 不同源）。
       const readiness = await ensureSTTProvidersReady();
@@ -392,6 +400,8 @@ export class VoiceInputTool implements Tool {
         timestamp: Date.now(),
       };
     } catch (error) {
+      this.hasPendingRecording = false;
+      this.audioChunks = [];
       const errorMsg = error instanceof Error ? error.message : String(error);
       void handleError(error, {
         module: 'tools:voiceInput',
@@ -627,7 +637,7 @@ export class VoiceInputTool implements Tool {
     input: Record<string, unknown>
   ): Promise<ToolResult> {
     try {
-      if (!this.isActive) {
+      if (!this.isActive && !this.hasPendingRecording) {
         return this.failResult(
           'No recording in progress',
           '没有正在进行的录音（请先调用 start）'
@@ -649,7 +659,7 @@ export class VoiceInputTool implements Tool {
             action: 'partial',
             text: '',
             language,
-            recording: true,
+            recording: this.isActive,
             isFinal: false,
             pending: true,
           },
@@ -674,7 +684,7 @@ export class VoiceInputTool implements Tool {
       const data = {
         action: 'partial',
         ...pickRecognitionData(result, language),
-        recording: true,
+        recording: this.isActive,
         isFinal: false,
         pending: text.length === 0,
       };

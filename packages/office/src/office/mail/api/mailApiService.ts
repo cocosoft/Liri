@@ -53,7 +53,11 @@ export interface MailApiDeps {
   encryptPassword: (plaintext: string) => string;
   /** 应用主目录（默认 `~/.pyapp`；清除配置时定位 office/config/email.json 与 sent.json） */
   officeHome: () => string;
-  recordSentMail: (entry: { to: string; subject: string }) => void;
+  recordSentMail: (entry: {
+    to: string;
+    subject: string;
+    messageId?: string;
+  }) => void;
   getSentMails: () => SentMailEntry[];
 }
 
@@ -291,6 +295,7 @@ export async function sendMailFromApi(
     deps.recordSentMail({
       to: String(toValue),
       subject: String(body['subject']),
+      messageId: result.messageId,
     });
   } catch (recordErr) {
     logger.warn('已发送记录写入失败', { error: String(recordErr) });

@@ -280,6 +280,22 @@ function CouncilAgentRolesPage() {
         await http.post("/v1/agent-roles", payload);
       }
 
+      // 保存成功先本地应用结果，避免后续重载失败仍显示旧数据/缺少新角色（issue #864）
+      const savedRole: AgentRole = {
+        ...payload,
+        id: editingId
+          ? roles.find((r) => r.agentId === editingId)?.id
+          : undefined,
+      };
+      if (editingId) {
+        setRoles((prev) =>
+          prev.map((r) =>
+            r.agentId === editingId ? { ...r, ...savedRole } : r,
+          ),
+        );
+      } else {
+        setRoles((prev) => [savedRole, ...prev]);
+      }
       setShowForm(false);
       await loadRoles();
     } catch (err) {

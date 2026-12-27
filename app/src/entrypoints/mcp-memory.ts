@@ -113,6 +113,18 @@ const MEMORY_TOOLS: Tool[] = [
     },
   },
   {
+    name: 'memory_delete',
+    description:
+      '按 ID 物理删除一条记忆（不可恢复；用于清理过期/错误记忆）。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: '记忆 ID' },
+      },
+      required: ['id'],
+    },
+  },
+  {
     name: 'memory_search',
     description:
       '语义检索记忆，按相关性返回 top-N 结果。当历史信息可能相关时调用，用相关结果回答。',
@@ -149,6 +161,23 @@ const MEMORY_TOOLS: Tool[] = [
     },
   },
 ];
+
+/** 解析 memory_read/memory_delete 的 id 参数（GitHub #393） */
+export function parseMemoryIdArg(args: unknown, toolName: string): string {
+  const id =
+    args && typeof args === 'object'
+      ? (args as Record<string, unknown>).id
+      : undefined;
+  if (typeof id !== 'string' || !id.trim()) {
+    throw new Error(`${toolName} 需要参数 id`);
+  }
+  return id.trim();
+}
+
+/** 格式化 memory_delete 结果（GitHub #393） */
+export function formatMemoryDeleteResult(id: string, deleted: boolean): string {
+  return deleted ? `已删除记忆: ${id}` : `未找到记忆: ${id}`;
+}
 
 /** 格式化 memory_stats 工具返回（GitHub #384） */
 export function formatMemoryStatsText(
@@ -413,6 +442,30 @@ export async function startMemoryMCPServer(): Promise<void> {
                   text: memory
                     ? JSON.stringify(memory, null, 2)
                     : `未找到记忆: ${id}`,
+                },
+              ],
+            };
+          }
+
+          case 'memory_delete': {
+            const id = parseMemoryIdArg(args, 'memory_delete');
+            const existing = await memoryManager.getMemory(id);
+            if (!existing) {
+              return {
+                content: [
+                  {
+                    type: 'text',
+                    text: formatMemoryDeleteResult(id, false),
+                  },
+                ],
+              };
+            }
+            await memoryManager.deleteMemory(id);
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: formatMemoryDeleteResult(id, true),
                 },
               ],
             };

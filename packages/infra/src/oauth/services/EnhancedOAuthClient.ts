@@ -84,7 +84,13 @@ export class EnhancedOAuthClient {
   private readonly cacheKey: string;
 
   constructor(config: EnhancedOAuthConfig) {
-    this.config = config;
+    this.config = {
+      ...config,
+      ...(config.scopes ? { scopes: [...config.scopes] } : {}),
+      ...(config.metadata
+        ? { metadata: structuredClone(config.metadata) }
+        : {}),
+    };
     this.discovery = new OAuthDiscovery();
     this.tokenManager = TokenManager.getInstance();
     this.cacheKey = `enhanced_${createHash('sha256')
@@ -100,7 +106,7 @@ export class EnhancedOAuthClient {
   async initialize(): Promise<void> {
     if (this.config.metadata) {
       // 使用提供的元数据
-      this.metadata = this.config.metadata;
+      this.metadata = structuredClone(this.config.metadata);
       logger.info('Using provided OAuth metadata');
     } else {
       // 自动发现元数据

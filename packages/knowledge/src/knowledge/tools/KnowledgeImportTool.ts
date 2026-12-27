@@ -243,6 +243,7 @@ export class KnowledgeImportTool implements Tool {
       content: string;
       category?: string;
       tags?: string[];
+      source?: string;
     }> = JSON.parse(raw);
 
     if (!Array.isArray(docs)) {
@@ -272,7 +273,7 @@ export class KnowledgeImportTool implements Tool {
         content: doc.content,
         category: doc.category || '知识库',
         tags: doc.tags || [],
-        source: 'import',
+        source: doc.source || 'import',
       });
       if (writeResult.success && writeResult.action !== 'skipped') {
         imported++;
@@ -391,7 +392,7 @@ export class KnowledgeImportTool implements Tool {
           content,
           category,
           tags,
-          source: 'import',
+          source: frontmatter.source || 'import',
         });
         if (writeResult.success && writeResult.action !== 'skipped') {
           imported++;

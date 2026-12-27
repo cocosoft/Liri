@@ -46,7 +46,7 @@ import {
 } from '@openliri/infra/environment';
 import { sanitizeFileName } from '@openliri/service/services/file/fileNaming';
 import { writeAuditLog } from '../KnowledgeAuditLogger';
-import { yamlQuote } from '../frontmatter';
+import { parseKnowledgeFrontmatter, yamlQuote } from '../frontmatter';
 
 const logger = getLogger('knowledge:tools:knowledgeExportTool');
 
@@ -173,6 +173,9 @@ export class KnowledgeExportTool implements Tool {
           title: d.title,
           content: d.content,
           category: d.category,
+          tags: d.tags ?? [],
+          source:
+            parseKnowledgeFrontmatter(d.content).frontmatter.source ?? 'manual',
         }));
         const jsonPath = join(targetDir, 'knowledge-export.json');
         await writeFile(jsonPath, JSON.stringify(exportData, null, 2), 'utf-8');
@@ -181,13 +184,29 @@ export class KnowledgeExportTool implements Tool {
           count: docs.length,
         });
       } else {
+        const usedStems = new Set<string>();
         for (const doc of docs) {
-          const safeName = sanitizeFileName(doc.title).slice(0, 100);
+          const baseStem =
+            sanitizeFileName(doc.title).slice(0, 100) || 'untitled';
+          let safeName = baseStem;
+          let suffix = 2;
+          while (usedStems.has(safeName.toLowerCase())) {
+            safeName = `${baseStem}_${suffix++}`;
+          }
+          usedStems.add(safeName.toLowerCase());
           const filePath = join(targetDir, `${safeName}.md`);
+          const source =
+            parseKnowledgeFrontmatter(doc.content).frontmatter.source ??
+            'manual';
+          const tags = doc.tags ?? [];
           const frontmatter = [
             '---',
             `title: ${yamlQuote(doc.title)}`,
             `category: ${yamlQuote(doc.category)}`,
+            `source: ${yamlQuote(source)}`,
+            ...(tags.length > 0
+              ? [`tags: [${tags.map(yamlQuote).join(', ')}]`]
+              : []),
             '---',
           ].join('\n');
           await writeFile(

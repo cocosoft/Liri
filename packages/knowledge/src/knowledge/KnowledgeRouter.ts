@@ -92,6 +92,7 @@ interface HybridConfig {
   semanticWeight?: number; // default 0.6
   semanticThreshold?: number; // default 0.3
   keywordFetchMultiplier?: number; // default 3
+  knowledgeDocBoost?: number; // default 0.5
 }
 
 const DEFAULT_HYBRID_CONFIG: Required<HybridConfig> = {
@@ -99,6 +100,7 @@ const DEFAULT_HYBRID_CONFIG: Required<HybridConfig> = {
   semanticWeight: 0.6,
   semanticThreshold: 0.3,
   keywordFetchMultiplier: 3,
+  knowledgeDocBoost: 0.5,
 };
 
 /** 索引用 content 截断长度 */
@@ -201,6 +203,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
             keywordWeight: configSearch.keywordWeight,
             semanticWeight: configSearch.semanticWeight,
             semanticThreshold: configSearch.semanticThreshold,
+            knowledgeDocBoost: configSearch.knowledgeDocBoost,
           }
         : {}),
     };
@@ -235,12 +238,27 @@ export class KnowledgeRouter implements IKnowledgeSearch {
     vectorStore?: IVectorStore;
     knowledgeGraph?: KnowledgeGraph;
     rerankService?: RerankService;
+    knowledgeConfig?: KnowledgeConfig;
   }): void {
     if (deps.providers) this.providers = deps.providers;
     if (deps.embeddingManager) this._embeddingManager = deps.embeddingManager;
     if (deps.vectorStore) this.vectorStore = deps.vectorStore;
     if (deps.knowledgeGraph) this.knowledgeGraph = deps.knowledgeGraph;
     if (deps.rerankService) this.rerankService = deps.rerankService;
+    if (deps.knowledgeConfig) this.applyKnowledgeConfig(deps.knowledgeConfig);
+    this.searchCache.clear();
+  }
+
+  /** 应用 KnowledgeConfig.search 的四项配置并清空搜索缓存 */
+  private applyKnowledgeConfig(config: KnowledgeConfig): void {
+    const search = config.search;
+    this.hybridConfig = {
+      ...this.hybridConfig,
+      keywordWeight: search.keywordWeight,
+      semanticWeight: search.semanticWeight,
+      semanticThreshold: search.semanticThreshold,
+      knowledgeDocBoost: search.knowledgeDocBoost,
+    };
     this.searchCache.clear();
   }
 
@@ -719,6 +737,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
             docs: this.docs,
             tokenIndex: this.tokenIndex,
             knownUsernames: this.knownUsernames,
+            knowledgeDocBoost: this.hybridConfig.knowledgeDocBoost,
           },
           query,
           fetchCount,
@@ -1054,8 +1073,10 @@ export const knowledgeRouter = new KnowledgeRouter([]);
 export async function getKnowledgeRouter(): Promise<KnowledgeRouter> {
   const { fileDocsProvider, knowledgeDocsProvider } =
     await import('@openliri/docs/FileDocsProvider');
+  const { KnowledgeConfig } = await import('./KnowledgeConfig');
   knowledgeRouter.configure({
     providers: [fileDocsProvider, knowledgeDocsProvider],
+    knowledgeConfig: await KnowledgeConfig.load(),
   });
   await knowledgeRouter.ensureIndex();
   return knowledgeRouter;

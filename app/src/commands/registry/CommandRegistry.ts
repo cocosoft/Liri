@@ -66,6 +66,29 @@ export class CommandRegistry {
       });
     }
 
+    // 命令名不得占用其他命令的别名（onConflict=error；先校验，失败不修改状态）
+    const aliasOwner = this.aliases.get(command.name);
+    if (aliasOwner !== undefined && aliasOwner !== command.name) {
+      logger.error(
+        '命令名与已注册别名冲突 ⇒ 拒绝登记（onConflict=error，不覆盖已注册命令）',
+        {
+          command: command.name,
+          alias: command.name,
+          occupiedBy: aliasOwner,
+          incomingFrom: command.loadedFrom ?? '(unknown)',
+          incomingSource: command.source ?? 'builtin',
+        }
+      );
+      return false;
+    }
+
+    // 同加载器幂等重载 / 历史残留：先清理归属当前命令名的旧别名，再按新声明重建
+    for (const [alias, owner] of this.aliases) {
+      if (owner === command.name) {
+        this.aliases.delete(alias);
+      }
+    }
+
     this.commands.set(command.name, command);
 
     // 注册别名（冲突 ⇒ 拒绝该别名，不覆盖他人）
@@ -170,17 +193,14 @@ export class CommandRegistry {
    * @param name 命令名
    */
   removeCommand(name: string): void {
-    const command = this.commands.get(name);
-    if (command) {
-      // 移除别名
-      if (command.aliases) {
-        for (const alias of command.aliases) {
-          this.aliases.delete(alias);
-        }
+    if (!this.commands.has(name)) return;
+    // 只移除确实归属该命令的别名，避免误删其他命令（含被冲突拒绝的声明别名）
+    for (const [alias, owner] of this.aliases) {
+      if (owner === name) {
+        this.aliases.delete(alias);
       }
-      // 移除命令
-      this.commands.delete(name);
     }
+    this.commands.delete(name);
   }
 
   /**

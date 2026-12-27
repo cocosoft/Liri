@@ -1657,6 +1657,13 @@ export class MemoryStoreImpl implements MemoryStore {
 
       return id;
     } catch (error) {
+      // GitHub #348：保留密钥拒收等策略性 AppError 错误码，避免被包装成通用 1000
+      if (
+        error instanceof AppError &&
+        error.code === "MEMORY_SECRET_REJECTED"
+      ) {
+        throw error;
+      }
       throw new AppError(
         `Failed to import memory from Markdown: ${error instanceof Error ? error.message : String(error)}`,
         ErrorCategory.EXECUTION,

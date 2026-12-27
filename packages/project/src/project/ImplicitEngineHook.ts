@@ -541,6 +541,7 @@ export class ImplicitEngineHook {
                 projectId,
                 kind: 'artifact',
                 type: 'artifact',
+                requirementId: primaryRequirementId,
                 title: del.slice(0, 80),
                 content: del,
                 createdAt: new Date().toISOString(),

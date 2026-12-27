@@ -44,6 +44,7 @@ export interface ProjectArtifactDto {
   /** P34：产物所属工作项 / 派工（写入点按会话反查；缺省 = 普通对话产物） */
   workItemId?: string | undefined;
   assignmentId?: string | undefined;
+  requirementId?: string | undefined;
   title: string;
   content: string;
   createdAt: string;

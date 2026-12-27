@@ -26,6 +26,7 @@ const OPTIONAL_ARTIFACT_STRING_FIELDS = [
   'refId',
   'workItemId',
   'assignmentId',
+  'requirementId',
 ] as const;
 
 function isValidProjectArtifact(value: unknown): value is ProjectArtifact {
@@ -69,6 +70,8 @@ export interface ProjectArtifact {
   workItemId?: string;
   /** P34：产出该产物的**派工**（`ticket_assignments.assignment_id`） */
   assignmentId?: string;
+  /** D3/M5：关联的需求 ID */
+  requirementId?: string;
   /** 标题 */
   title: string;
   /** 内容摘要 */

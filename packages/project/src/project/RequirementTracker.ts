@@ -310,7 +310,7 @@ export class RequirementTracker {
             id: i.id,
             title: i.title,
             content: i.content,
-            requirementId: undefined,
+            requirementId: i.requirementId,
           });
         }
       } finally {

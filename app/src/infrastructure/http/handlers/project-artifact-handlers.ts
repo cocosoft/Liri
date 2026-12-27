@@ -218,6 +218,7 @@ async function listArtifactsFromItemsDb(
       kind: 'output' as const,
       sessionId: item.sessionId,
       refId: item.messageId,
+      ...(item.requirementId ? { requirementId: item.requirementId } : {}),
       title: item.title,
       content: item.content,
       createdAt: item.createdAt,
@@ -271,7 +272,13 @@ export async function handleSaveArtifact(
       json(res, 400, { error: 'kind 必须是 input 或 output' });
       return;
     }
-    for (const key of ['id', 'sessionId', 'refId', 'createdAt'] as const) {
+    for (const key of [
+      'id',
+      'sessionId',
+      'refId',
+      'requirementId',
+      'createdAt',
+    ] as const) {
       const value = data[key];
       if (value !== undefined && typeof value !== 'string') {
         json(res, 400, { error: `${key} 必须是字符串` });
@@ -288,6 +295,9 @@ export async function handleSaveArtifact(
       sessionId:
         typeof data.sessionId === 'string' ? data.sessionId : undefined,
       refId: typeof data.refId === 'string' ? data.refId : undefined,
+      ...(typeof data.requirementId === 'string' && data.requirementId
+        ? { requirementId: data.requirementId }
+        : {}),
       createdAt:
         typeof data.createdAt === 'string' && data.createdAt
           ? data.createdAt
@@ -320,6 +330,9 @@ export async function handleSaveArtifact(
           content: artifact.content,
           sessionId: artifact.sessionId,
           messageId: artifact.refId,
+          ...(artifact.requirementId
+            ? { requirementId: artifact.requirementId }
+            : {}),
           ...(artifact.workItemId ? { workItemId: artifact.workItemId } : {}),
           ...(artifact.assignmentId
             ? { assignmentId: artifact.assignmentId }

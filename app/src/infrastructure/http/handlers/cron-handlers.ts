@@ -816,37 +816,39 @@ export async function handleCronRuns(
     const runLog = await taskOps.createCronRunLog();
     await runLog.init();
 
-    let page: CronRunLogPageView;
-    if (currentCronOwnerKey() !== undefined) {
-      // 多租户 P3：运行日志正文可能含作业输出 ⇒ 已认证身份只查自己的作业，
-      // 分页 total/offset/hasMore 与过滤后的结果集同口径（不再事后裁剪 entries）。
-      const jobStore = await taskOps.createCronJobStore();
-      await jobStore.init();
-      const ownedIds = (await jobStore.loadJobs())
-        .filter((j) => canAccessCronJob(j))
-        .map((j) => j.id)
-        .filter((id): id is string => typeof id === 'string');
-      await jobStore.close();
-      page = (await runLog.queryPage({
-        jobId,
-        jobIds: ownedIds,
-        limit,
-        offset,
-        status,
-      })) as CronRunLogPageView;
-    } else {
-      page = (await runLog.queryPage({
-        jobId,
-        limit,
-        offset,
-        status,
-      })) as CronRunLogPageView;
+    try {
+      let page: CronRunLogPageView;
+      if (currentCronOwnerKey() !== undefined) {
+        // 多租户 P3：运行日志正文可能含作业输出 ⇒ 已认证身份只查自己的作业，
+        // 分页 total/offset/hasMore 与过滤后的结果集同口径（不再事后裁剪 entries）。
+        const jobStore = await taskOps.createCronJobStore();
+        await jobStore.init();
+        const ownedIds = (await jobStore.loadJobs())
+          .filter((j) => canAccessCronJob(j))
+          .map((j) => j.id)
+          .filter((id): id is string => typeof id === 'string');
+        await jobStore.close();
+        page = (await runLog.queryPage({
+          jobId,
+          jobIds: ownedIds,
+          limit,
+          offset,
+          status,
+        })) as CronRunLogPageView;
+      } else {
+        page = (await runLog.queryPage({
+          jobId,
+          limit,
+          offset,
+          status,
+        })) as CronRunLogPageView;
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(page));
+    } finally {
+      await runLog.close();
     }
-
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(page));
-
-    await runLog.close();
   } catch (err) {
     sendError(res, err);
   }

@@ -42,70 +42,12 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { setConfigValue } from '@openliri/infra/config';
 import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 import { readBody, json } from './handler-utils';
-// 仅**类型位**（R00-001 口径：type-only 跨层引用不计违规）
-import type { DailyBudgetManager } from '@modules/query';
+import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 
 const logger = getLogger('http:dailyBudget');
 
 /** SSE 事件名（前端 useNotificationSSE 订阅后刷新面板） */
 export const DAILY_BUDGET_SSE_EVENT = 'cost:dailyBudgetUpdated';
-
-/**
- * 动态取用 `query` 模块（避免 service → app 静态倒挂）。
- *
- * 走**模块桶** `@modules/query`（R03-002：禁止子路径直连），与 `chat-handlers` 的
- * `await import('@modules/chat')` 同构；仅在实际命中端点时才加载该桶。
- */
-async function loadQueryModule(): Promise<typeof import('@modules/query')> {
-  return import('@modules/query');
-}
-
-/** 取进程级日预算单例 */
-async function loadBudget(): Promise<DailyBudgetManager> {
-  const { getDailyBudget } = await loadQueryModule();
-  return getDailyBudget();
-}
-
-/** 供前端渲染的日预算快照（把内部状态与生效配置拉平为一个 DTO） */
-function budgetSnapshot(budget: DailyBudgetManager): Record<string, unknown> {
-  const state = budget.getMode();
-  const cfg = budget.getConfigSnapshot();
-  const usd = budget.getUsdState();
-  return {
-    date: budget.currentDate(),
-    mode: state.mode,
-    /**
-     * 债四 **S3**（2026-10-15）：`unit` = **主口径**（`'usd'` ⇔ USD 闸门启用）。
-     * 其下的 `used` / `dailyLimit` / `percentUsed` / `remaining` **均为主口径值**；
-     * `todayUsed` 恒为 **Token 口径**（辅助系数，供参考展示），前端须按 `unit` 分别格式化。
-     */
-    unit: state.unit,
-    /** 主口径已用量（`'usd'` ⇒ 已结算金额；`'tokens'` ⇒ 当日 Token） */
-    used: state.used,
-    todayUsed: state.todayUsed,
-    /**
-     * **Token 轨基数上限**（配置键 `costControl.dailyTokenBudget`）—— 恒为 Token 口径，
-     * 供"观测行"展示（`todayUsed / tokenLimit`）。主口径为 USD 时它与 `dailyLimit` **不同源**。
-     */
-    tokenLimit: cfg.dailyLimit,
-    projectedUsed: state.projectedUsed,
-    dailyLimit: state.dailyLimit,
-    percentUsed: state.percentUsed,
-    remaining: state.remaining,
-    warningThreshold: cfg.warningThreshold,
-    lockThreshold: cfg.lockThreshold,
-    killSwitch: budget.isKillSwitchEnabled(),
-    // D-b/D-d（2026-10-11）：放行与透支欠账（Spec §5-B / §5-E）
-    relief: budget.getRelief(),
-    debt: budget.getDebtTokens(),
-    // 债四 S5 / 方案 §6.3 **USD-1**（2026-10-13）：USD 口径**只读**暴露。
-    // `limitUsd` 未配置 ⇒ **显式 `null`**：**不臆造 `0`**（`0` 会被误读为"上限=0 ⇒ 全额拒发"），
-    // 也让前端无需区分"字段缺席 / null"两种"未配置"形态。
-    usedUsd: usd.usedUsd,
-    debtUsd: usd.debtUsd,
-    limitUsd: usd.limitUsd ?? null,
-  };
-}
 
 /** 放行请求体（**结构等价**于 `ReliefInput`，避免依赖 query 桶的具名导出）。 */
 type ReliefBody = (
@@ -212,9 +154,9 @@ export async function handleSetDailyBudgetRelief(
     // `sessionId` 是**唤醒范围**而非额度语义 ⇒ 拆出来单独传（`applyRelief` 的入参保持
     // "额度定义"的纯净：`ReliefInput` 不含跨域字段）。
     const { sessionId: targetSessionId, ...reliefInput } = input;
-    const budget = await loadBudget();
-    const relief = budget.applyRelief(reliefInput, targetSessionId);
-    const snapshot = budgetSnapshot(budget);
+    const { snapshot, relief } = await (
+      await getCoreAPI().getQueryOpsPort()
+    ).applyDailyBudgetRelief(reliefInput, targetSessionId);
     broadcastEvent(DAILY_BUDGET_SSE_EVENT, snapshot);
     json(res, 200, { ...snapshot, relief });
   } catch (err) {
@@ -239,9 +181,9 @@ export async function handleClearDailyBudgetRelief(
   broadcastEvent: (event: string, data: unknown) => void
 ): Promise<void> {
   try {
-    const budget = await loadBudget();
-    budget.clearRelief();
-    const snapshot = budgetSnapshot(budget);
+    const snapshot = await (
+      await getCoreAPI().getQueryOpsPort()
+    ).clearDailyBudgetRelief();
     broadcastEvent(DAILY_BUDGET_SSE_EVENT, snapshot);
     json(res, 200, { ...snapshot, relief: null });
   } catch (err) {
@@ -281,8 +223,7 @@ export async function handleEstimateTurnCost(
       json(res, 400, { error: { message: 'model 必填' } });
       return;
     }
-    const { estimateTurnCostUsd, resolveModelPricing } =
-      await loadQueryModule();
+    const queryOps = await getCoreAPI().getQueryOpsPort();
 
     const usdRaw = url.searchParams.get('usd');
     if (usdRaw !== null) {
@@ -291,7 +232,8 @@ export async function handleEstimateTurnCost(
         json(res, 400, { error: { message: 'usd 必须为非负数' } });
         return;
       }
-      const { pricing, unknownModel } = resolveModelPricing(model);
+      const { pricing, unknownModel } =
+        await queryOps.resolveModelPricing(model);
       // 反推：token = usd / (单价/百万) × 100 万。单价 <= 0 ⇒ 无法反推 ⇒ 0（不臆造）。
       const toTokens = (pricePerMillion: number): number =>
         pricePerMillion > 0
@@ -327,7 +269,11 @@ export async function handleEstimateTurnCost(
       });
       return;
     }
-    json(res, 200, estimateTurnCostUsd(model, { inputTokens, outputTokens }));
+    json(
+      res,
+      200,
+      await queryOps.estimateTurnCostUsd(model, { inputTokens, outputTokens })
+    );
   } catch (err) {
     await handleError(err, { module: 'http:dailyBudget', action: 'estimate' });
     if (!res.headersSent) {
@@ -343,8 +289,10 @@ export async function handleGetDailyBudget(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const budget = await loadBudget();
-    json(res, 200, budgetSnapshot(budget));
+    const snapshot = await (
+      await getCoreAPI().getQueryOpsPort()
+    ).getDailyBudgetSnapshot();
+    json(res, 200, snapshot);
   } catch (err) {
     await handleError(err, { module: 'http:dailyBudget', action: 'get' });
     if (!res.headersSent) {
@@ -366,20 +314,19 @@ export async function handleGetDailyBudgetSuspends(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { getBudgetSuspendCoordinator } = await loadQueryModule();
-    const sessions = getBudgetSuspendCoordinator()
-      .list()
-      .map((e) => ({
-        sessionId: e.sessionId,
-        chain: e.chain,
-        suspendedAt: e.suspendedAt,
-        reason: e.reason,
-        // T3-12（2026-10-13）：如实带出挂起类别（`'budget'` 缺省 / `'guard'`）——
-        // **仅新增字段**，不改既有字段语义（既有契约测试零破坏）。
-        kind: e.kind ?? 'budget',
-        expired: e.expired,
-        checkpointRef: e.checkpointRef ?? null,
-      }));
+    const sessions = (
+      await (await getCoreAPI().getQueryOpsPort()).listBudgetSuspends()
+    ).map((e) => ({
+      sessionId: e.sessionId,
+      chain: e.chain,
+      suspendedAt: e.suspendedAt,
+      reason: e.reason,
+      // T3-12（2026-10-13）：如实带出挂起类别（`'budget'` 缺省 / `'guard'`）——
+      // **仅新增字段**，不改既有字段语义（既有契约测试零破坏）。
+      kind: e.kind ?? 'budget',
+      expired: e.expired,
+      checkpointRef: e.checkpointRef ?? null,
+    }));
     json(res, 200, { sessions, count: sessions.length });
   } catch (err) {
     await handleError(err, {
@@ -419,13 +366,7 @@ export async function handleUpdateDailyBudget(
       return;
     }
 
-    const {
-      isValidDailyLimit,
-      isValidDailyLimitUsd,
-      isValidBudgetRatio,
-      DAILY_BUDGET_CONFIG_KEY,
-      DAILY_BUDGET_USD_CONFIG_KEY,
-    } = await loadQueryModule();
+    const queryOps = await getCoreAPI().getQueryOpsPort();
 
     const { dailyLimit, warningThreshold, lockThreshold, dailyLimitUSD } = body;
     if (
@@ -442,7 +383,10 @@ export async function handleUpdateDailyBudget(
       });
       return;
     }
-    if (dailyLimit !== undefined && !isValidDailyLimit(dailyLimit)) {
+    if (
+      dailyLimit !== undefined &&
+      !(await queryOps.isValidDailyLimit(dailyLimit))
+    ) {
       json(res, 400, { error: { message: 'dailyLimit 必须为正整数' } });
       return;
     }
@@ -452,8 +396,8 @@ export async function handleUpdateDailyBudget(
       limitUsdPatch = undefined; // 缺省 ⇒ 保持现值（不臆造、不回填默认）
     } else if (dailyLimitUSD === null) {
       limitUsdPatch = null; // 清空 ⇒ 解除（回到"未配置"）
-    } else if (isValidDailyLimitUsd(dailyLimitUSD)) {
-      limitUsdPatch = dailyLimitUSD; // 金额允许小数（与 Token 正整数口径不同）
+    } else if (await queryOps.isValidDailyLimitUsd(dailyLimitUSD)) {
+      limitUsdPatch = dailyLimitUSD as number; // 金额允许小数（与 Token 正整数口径不同）
     } else {
       json(res, 400, {
         error: { message: 'dailyLimitUSD 必须为正数，或传 null 以解除' },
@@ -462,34 +406,40 @@ export async function handleUpdateDailyBudget(
     }
     if (
       warningThreshold !== undefined &&
-      !isValidBudgetRatio(warningThreshold)
+      !(await queryOps.isValidBudgetRatio(warningThreshold))
     ) {
       json(res, 400, {
         error: { message: 'warningThreshold 必须为 (0, 1] 的比值' },
       });
       return;
     }
-    if (lockThreshold !== undefined && !isValidBudgetRatio(lockThreshold)) {
+    if (
+      lockThreshold !== undefined &&
+      !(await queryOps.isValidBudgetRatio(lockThreshold))
+    ) {
       json(res, 400, {
         error: { message: 'lockThreshold 必须为 (0, 1] 的比值' },
       });
       return;
     }
 
-    const budget = await loadBudget();
-    budget.applyConfig({
-      ...(dailyLimit !== undefined ? { dailyLimit } : {}),
-      ...(warningThreshold !== undefined ? { warningThreshold } : {}),
-      ...(lockThreshold !== undefined ? { lockThreshold } : {}),
-    });
-    // 债四 USD-2：**仅在显式提供时**改动 USD 上限（缺省 ⇒ 保持现值）
-    if (limitUsdPatch !== undefined) {
-      budget.setLimitUsd(limitUsdPatch);
-    }
+    const { snapshot, config: cfg } =
+      await queryOps.updateDailyBudgetConfig({
+        ...(dailyLimit !== undefined
+          ? { dailyLimit: dailyLimit as number }
+          : {}),
+        ...(warningThreshold !== undefined
+          ? { warningThreshold: warningThreshold as number }
+          : {}),
+        ...(lockThreshold !== undefined
+          ? { lockThreshold: lockThreshold as number }
+          : {}),
+        ...(limitUsdPatch !== undefined ? { limitUsdPatch } : {}),
+      });
 
     // 持久化**合并后的生效配置**（避免只传一项时抹掉其余字段）⇒ 重启后仍生效（D1）。
-    const cfg = budget.getConfigSnapshot();
-    setConfigValue(DAILY_BUDGET_CONFIG_KEY, {
+    const { tokenKey, usdKey } = await queryOps.getDailyBudgetConfigKeys();
+    setConfigValue(tokenKey, {
       dailyLimit: cfg.dailyLimit,
       warningThreshold: cfg.warningThreshold,
       lockThreshold: cfg.lockThreshold,
@@ -498,7 +448,7 @@ export async function handleUpdateDailyBudget(
     // 清空 ⇒ 写 `null`：ConfigManager **无删除 API**，而解析侧 `typeof null !== 'number'`
     // ⇒ 视同"未配置"（`resolveDailyBudgetConfig()` 的既有口径，无需改解析）。
     if (limitUsdPatch !== undefined) {
-      setConfigValue(DAILY_BUDGET_USD_CONFIG_KEY, limitUsdPatch);
+      setConfigValue(usdKey, limitUsdPatch);
     }
     logger.info('日 Token 预算配置已更新', {
       dailyLimit: cfg.dailyLimit,
@@ -507,7 +457,6 @@ export async function handleUpdateDailyBudget(
       ...(limitUsdPatch !== undefined ? { limitUsd: limitUsdPatch } : {}),
     });
 
-    const snapshot = budgetSnapshot(budget);
     broadcastEvent(DAILY_BUDGET_SSE_EVENT, snapshot);
     json(res, 200, snapshot);
   } catch (err) {
@@ -526,10 +475,10 @@ export async function handleResetDailyBudget(
   broadcastEvent: (event: string, data: unknown) => void
 ): Promise<void> {
   try {
-    const budget = await loadBudget();
-    budget.reset();
+    const snapshot = await (
+      await getCoreAPI().getQueryOpsPort()
+    ).resetDailyBudget();
     logger.info('日 Token 预算已重置');
-    const snapshot = budgetSnapshot(budget);
     broadcastEvent(DAILY_BUDGET_SSE_EVENT, snapshot);
     json(res, 200, snapshot);
   } catch (err) {
@@ -564,15 +513,11 @@ export async function handleSetDailyBudgetKillSwitch(
       return;
     }
 
-    const budget = await loadBudget();
-    if (body.enabled) {
-      budget.enableKillSwitch();
-    } else {
-      budget.disableKillSwitch();
-    }
+    const snapshot = await (
+      await getCoreAPI().getQueryOpsPort()
+    ).setDailyBudgetKillSwitch(body.enabled);
     logger.info('日 Token 预算 kill switch 已切换', { enabled: body.enabled });
 
-    const snapshot = budgetSnapshot(budget);
     broadcastEvent(DAILY_BUDGET_SSE_EVENT, snapshot);
     json(res, 200, snapshot);
   } catch (err) {

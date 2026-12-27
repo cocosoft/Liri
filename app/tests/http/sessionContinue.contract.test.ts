@@ -15,6 +15,7 @@ import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import type http from 'http';
 import type { HandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
 import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl';
+import { createQueryOpsPort } from '../../src/runtime/api/ops/queryOpsPortImpl';
 import {
   getBudgetSuspendCoordinator,
   resetBudgetSuspendForTest,
@@ -36,6 +37,7 @@ const chatManagerStub = {
 
 const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
   chatManager: chatManagerStub,
+  getQueryOpsPort: async () => createQueryOpsPort(),
 } as never);
 
 afterAll(() => {

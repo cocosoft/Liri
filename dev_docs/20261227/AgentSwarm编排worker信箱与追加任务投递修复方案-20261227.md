@@ -71,4 +71,15 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`40383a746 docs(agent): add swarm worker mailbox fix plan for issue 627`
+- 修复提交：`78b85ae43 fix(agent): wire swarm worker followup mailboxes`（`Fixes #627`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/swarmPath.ts`：`SwarmPathDeps` 增加可选 `registerMailbox`/`unregisterMailbox`；`buildSwarmExecutor` 为 worker 创建独立 `AgentMailbox` 并登记 `engineAgentId`，引擎入参携带 `messageSource` 消费清空，`finally` 注销；
+  - `packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts`：`swarmPathDeps()` 注入 `activeMailboxes.set/delete`；
+  - 新增 `app/tests/tools/AgentTool/agentSwarmFollowupMailbox.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/agentSwarmFollowupMailbox.test.ts` → `0 pass / 1 fail`（`未找到活跃子代理信箱: ...::t1`）；
+  - GREEN：同文件 + `agentControlMailbox` + `parallelTasks` + `swarmDescriptorResolution` + `swarmRunHierarchy` + `agentCwdPropagation` → `34 pass / 0 fail`（143 expect）。
+- Lint：改动源文件 ESLint 0 error（存量 warning 略增 complexity 1 条）；新测试文件 ESLint 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

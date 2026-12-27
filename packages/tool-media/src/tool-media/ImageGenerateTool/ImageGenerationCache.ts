@@ -1,14 +1,15 @@
 /**
  * ImageGenerationCache
- * 图像生成精确匹配缓存（基于 prompt + provider + size 的 hash）
+ * 图像生成精确匹配缓存（基于归一化 prompt + 全部请求参数指纹的 SHA-256 hash）
  *
  * 缓存策略：
- *   - 精确匹配：hash(prompt + provider + size) 完全一致才命中
+ *   - 精确匹配：sha256(归一化 prompt + 全部请求参数指纹) 完全一致才命中
  *   - Prompt 归一化：trim + 多空格压缩 + 小写 + 去除中文标点
  *   - TTL：默认 3600 秒（1 小时），可配置
  *   - 内存 LRU：最多 100 条，超出后淘汰最旧条目
  */
 
+import { createHash } from 'crypto';
 import type {
   ImageGenerationParams,
   ImageGenerationResult,
@@ -26,6 +27,10 @@ interface CacheEntry {
   result: ImageGenerationResult;
   createdAt: number;
   ttlMs: number;
+  /** 归一化 prompt（供 semanticMatch 比较） */
+  normalizedPrompt: string;
+  /** 非 prompt 参数指纹（model/size/aspectRatio/quality/style/format/negativePrompt/n） */
+  paramsFingerprint: string;
 }
 
 const IMAGE_GENERATION_CACHE_MAX_ENTRIES = 100;
@@ -47,15 +52,36 @@ export class ImageGenerationCache {
     }
   }
 
+  /** 计算缓存身份（无碰撞 SHA-256 key + 归一化 prompt + 参数指纹） */
+  private buildCacheIdentity(params: ImageGenerationParams): {
+    key: string;
+    normalizedPrompt: string;
+    paramsFingerprint: string;
+  } {
+    const normalizedPrompt = this.normalizePrompt(params.prompt);
+    const paramsFingerprint = createHash('sha256')
+      .update(
+        JSON.stringify({
+          negativePrompt: this.normalizePrompt(params.negativePrompt ?? ''),
+          model: params.model ?? '',
+          size: params.size ?? '1024x1024',
+          aspectRatio: params.aspectRatio ?? '',
+          quality: params.quality ?? '',
+          style: params.style ?? '',
+          format: params.format ?? '',
+          n: params.n ?? 1,
+        })
+      )
+      .digest('hex');
+    const key = createHash('sha256')
+      .update(`${normalizedPrompt}\u0000${paramsFingerprint}`)
+      .digest('hex');
+    return { key, normalizedPrompt, paramsFingerprint };
+  }
+
   /** 计算缓存 key */
   private computeKey(params: ImageGenerationParams): string {
-    const prompt = this.normalizePrompt(params.prompt);
-    const provider = params.format ?? 'default';
-    const size = params.size ?? '1024x1024';
-
-    // 简单 hash：拼接后取前 64 字符
-    const raw = `${prompt}|${provider}|${size}`;
-    return raw.slice(0, 128);
+    return this.buildCacheIdentity(params).key;
   }
 
   /**
@@ -77,8 +103,8 @@ export class ImageGenerationCache {
     if (!this.config.enabled) return null;
 
     // 精确匹配
-    const exactKey = this.computeKey(params);
-    const exactEntry = this.store.get(exactKey);
+    const identity = this.buildCacheIdentity(params);
+    const exactEntry = this.store.get(identity.key);
     if (exactEntry && !this.isExpired(exactEntry)) {
       logger.debug('ImageGenerationCache · 精确命中', {
         prompt: params.prompt.slice(0, 50),
@@ -86,14 +112,14 @@ export class ImageGenerationCache {
       return exactEntry.result;
     }
 
-    // 语义近似匹配（P2-5: 如果开启 semanticMatch）
+    // 语义近似匹配（P2-5: 如果开启 semanticMatch）：prompt 归一化等价且非 prompt 参数一致
     if (this.config.semanticMatch) {
-      const normalized = this.normalizePrompt(params.prompt);
-      for (const [key, entry] of this.store) {
+      for (const entry of this.store.values()) {
         if (this.isExpired(entry)) continue;
-        // 提取已缓存条目的归一化 prompt（存在 key 的前半部分）
-        const cachedNormalized = key.split('|')[0];
-        if (cachedNormalized === normalized) {
+        if (
+          entry.normalizedPrompt === identity.normalizedPrompt &&
+          entry.paramsFingerprint === identity.paramsFingerprint
+        ) {
           logger.debug('ImageGenerationCache · 语义近似命中', {
             prompt: params.prompt.slice(0, 50),
           });
@@ -117,7 +143,7 @@ export class ImageGenerationCache {
   set(params: ImageGenerationParams, result: ImageGenerationResult): void {
     if (!this.config.enabled) return;
 
-    const key = this.computeKey(params);
+    const identity = this.buildCacheIdentity(params);
 
     // 淘汰最旧条目
     if (this.store.size >= IMAGE_GENERATION_CACHE_MAX_ENTRIES) {
@@ -130,10 +156,12 @@ export class ImageGenerationCache {
       }
     }
 
-    this.store.set(key, {
+    this.store.set(identity.key, {
       result,
       createdAt: Date.now(),
       ttlMs: (this.config.ttlSeconds || 3600) * 1000,
+      normalizedPrompt: identity.normalizedPrompt,
+      paramsFingerprint: identity.paramsFingerprint,
     });
 
     logger.debug('ImageGenerationCache · 写入缓存', {

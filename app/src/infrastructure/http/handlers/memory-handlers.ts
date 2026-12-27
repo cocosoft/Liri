@@ -392,6 +392,11 @@ export async function handleGetStats(
     const vectorCacheSize = allMemories.filter(
       (m) => !!(m.metadata as unknown as Record<string, unknown>).vectorId
     ).length;
+    const observability = (
+      mm as unknown as {
+        getMemoryObservability?: () => unknown;
+      }
+    ).getMemoryObservability?.();
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
@@ -411,6 +416,7 @@ export async function handleGetStats(
             indexedCount,
             vectorCacheSize,
           },
+          ...(observability ? { observability } : {}),
         },
       })
     );

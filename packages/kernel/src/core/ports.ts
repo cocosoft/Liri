@@ -55,8 +55,7 @@ export const HTTP_PORT_SHIFT_ATTEMPTS = 20;
 export function resolveExplicitHttpPort(
   env: NodeJS.ProcessEnv = process.env
 ): number | undefined {
-  const raw = Number.parseInt(env[httpPortEnvKey()] ?? '', 10);
-  return isValidPort(raw) ? raw : undefined;
+  return parsePortString(env[httpPortEnvKey()]);
 }
 
 /**
@@ -85,16 +84,25 @@ export function parseHttpPortFromArgs(
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? '';
     if (arg === '--http-port') {
-      const next = Number.parseInt(args[i + 1] ?? '', 10);
-      if (isValidPort(next)) return next;
+      const next = parsePortString(args[i + 1]);
+      if (next !== undefined) return next;
     }
     if (arg.startsWith('--http-port=')) {
-      const inline = Number.parseInt(arg.slice('--http-port='.length), 10);
-      if (isValidPort(inline)) return inline;
+      const inline = parsePortString(arg.slice('--http-port='.length));
+      if (inline !== undefined) return inline;
     }
   }
 
   return undefined;
+}
+
+/** 严格解析端口字符串：仅接受 trim 后的纯十进制数字（拒绝 parseInt 宽松截断） */
+function parsePortString(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return undefined;
+  const port = Number(trimmed);
+  return isValidPort(port) ? port : undefined;
 }
 
 function isValidPort(port: number): boolean {

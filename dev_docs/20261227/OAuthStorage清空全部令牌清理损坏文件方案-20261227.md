@@ -42,14 +42,14 @@
 - 保留 listKeys #491 单文件跳过与目录错误语义。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 dir storage）：
+- [x] **Step 1: 写失败测试**（临时 dir storage）：
   - `saveToken('good', validToken)`；手工写入损坏 `v2_00000000000000000000000000000000.token.enc`（'not-a-ciphertext'）与 legacy `github.token.enc`（任意内容）；调用 `deleteAllTokens()`；断言目录中以 `.token.enc` 结尾文件为空、`listKeys()` 返回 []；当前损坏 v2 残留失败；
   - 目录不存在：`createOAuthStorage(join(dir,'missing')).deleteAllTokens()` 不抛错；
   - 存储路径为普通文件：`deleteAllTokens()` 抛错（不吞目录级错误）。
-- [ ] **Step 2: 验证失败**：损坏文件残留。
-- [ ] **Step 3: 最小实现**：readdir + unlink 所有 .token.enc。
-- [ ] **Step 4: 验证通过**：新测试 + `oauthStorageReliability` / `oauthStorageCorruptFile` / MCPAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：损坏文件残留。
+- [x] **Step 3: 最小实现**：readdir + unlink 所有 .token.enc。
+- [x] **Step 4: 验证通过**：新测试 + `oauthStorageReliability` / `oauthStorageCorruptFile` / MCPAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

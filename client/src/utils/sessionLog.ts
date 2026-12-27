@@ -51,6 +51,8 @@ export interface LogEvent {
   rawType?: string;
   /** 2026-12-28 Issue #1658：原始事件 messageId（供日志行定位到主对话消息） */
   messageId?: string;
+  /** 2026-12-28 Issue #1710：事件 seq（供分组视图按 turn/start 归属排序） */
+  seq?: number;
   /** 近似时序：同消息内按数组序，跨消息用 message.timestamp */
   time: number;
   status?: "running" | "completed" | "failed" | "canceled";
@@ -117,6 +119,7 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
       key: `evt-${pending.firstSeq}-${pending.kind}`,
       kind: pending.kind,
       rawType: pending.rawType,
+      seq: pending.firstSeq,
       ...(pending.messageId ? { messageId: pending.messageId } : {}),
       time: pending.time,
       title: firstLine(content),
@@ -137,6 +140,7 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
           key: `evt-${event.seq}-user`,
           kind: "user",
           rawType: event.type,
+          seq: event.seq,
           ...(d.messageId ? { messageId: d.messageId } : {}),
           time: event.time,
           title: firstLine(content),
@@ -193,6 +197,7 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
           key: `tool-${d.toolCallId}`,
           kind: "tool",
           rawType: event.type,
+          seq: event.seq,
           ...(d.messageId ? { messageId: d.messageId } : {}),
           time: event.time,
           status: "running",
@@ -269,6 +274,7 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
           key: `evt-${event.seq}-status`,
           kind: "system",
           rawType: event.type,
+          seq: event.seq,
           ...(d.messageId ? { messageId: d.messageId } : {}),
           time: event.time,
           title: firstLine(content),
@@ -284,6 +290,33 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
   }
   flushPending();
   return logEvents;
+}
+
+/**
+ * 2026-12-28 Issue #1710：按事件 seq 把 turn/start 之前的 orphan 日志分配到对应 turn。
+ * 实际事件序 user/message 多在 turn/start 前，分组视图据此保持时间归属；剩余归 trailing。
+ */
+export function partitionOrphanLogEventsBeforeTurns<
+  T extends { seq?: number },
+>(
+  orphanLogs: readonly T[],
+  turns: ReadonlyArray<{ startSeq: number }>
+): { leadingByTurn: T[][]; trailing: T[] } {
+  const leadingByTurn: T[][] = turns.map(() => []);
+  let cursor = 0;
+  for (let i = 0; i < turns.length; i++) {
+    const startSeq = turns[i]?.startSeq ?? 0;
+    while (cursor < orphanLogs.length) {
+      const log = orphanLogs[cursor]!;
+      if (typeof log.seq === "number" && log.seq < startSeq) {
+        leadingByTurn[i]!.push(log);
+        cursor++;
+      } else {
+        break;
+      }
+    }
+  }
+  return { leadingByTurn, trailing: orphanLogs.slice(cursor) };
 }
 
 /** 2026-12-28 Issue #1658：日志事件可定位的对话 messageId（优先事件级，回退工具记录） */

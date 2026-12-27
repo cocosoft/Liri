@@ -46,6 +46,19 @@ export async function handleRevertSessionTurn(
       sendNotFound(res, 'Session not found');
       return;
     }
+    // 2026-12-27 Issue #1116：流式中的 turn 事件仍在持续写入，回退区间会隐藏其前半段
+    // 却保留后续 seq 事件 ⇒ 派生历史与运行态不一致。与工作目录变更同口径 fail-closed。
+    const streamProbe = coreAPI.getChatManager() as unknown as
+      | { isSessionStreaming?: (sid: string) => boolean }
+      | undefined;
+    if (streamProbe?.isSessionStreaming?.(sessionId) === true) {
+      sendApiError(res, {
+        status: 409,
+        code: 'SESSION_STREAMING',
+        message: '会话正在输出中，结束后才能回退历史',
+      });
+      return;
+    }
     const { events } = await coreAPI.getSessionEvents(sessionId, {
       limit: 1_000_000_000,
     });

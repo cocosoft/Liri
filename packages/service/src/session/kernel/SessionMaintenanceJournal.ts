@@ -4,13 +4,13 @@
  * 仅记录可恢复的维护元数据，不改变事件事实源；写入采用唯一临时文件 +
  * fsync + 原子 rename + 父目录同步。
  */
-import fs from "fs/promises";
-import path from "path";
-import { randomUUID } from "crypto";
-import { getLogger } from "@openliri/infra/monitoring";
-import { syncDirectoryBestEffort } from "./DurableDirectory";
+import fs from 'fs/promises';
+import path from 'path';
+import { randomUUID } from 'crypto';
+import { getLogger } from '@openliri/infra/monitoring';
+import { syncDirectoryBestEffort } from './DurableDirectory';
 
-const logger = getLogger("session:kernel:maintenance");
+const logger = getLogger('session:kernel:maintenance');
 
 export const MAINTENANCE_JOURNAL_KIND = {
   rollback: 1,
@@ -44,30 +44,30 @@ export interface MaintenanceJournalEntry {
 
 export function rollbackMaintenanceJournalPath(
   sessionId: string,
-  legacyFilePath: string,
+  legacyFilePath: string
 ): string {
   return path.join(
     path.dirname(legacyFilePath),
-    `.kernel-rollback-${encodeURIComponent(sessionId)}.journal.json`,
+    `.kernel-rollback-${encodeURIComponent(sessionId)}.journal.json`
   );
 }
 
 async function syncParentDir(dir: string): Promise<void> {
   await syncDirectoryBestEffort(dir, {
-    label: "maintenanceJournal",
+    label: 'maintenanceJournal',
     logDebug: (message, meta) => logger.debug(message, meta),
   });
 }
 
 async function writeJsonDurable(
   filePath: string,
-  payload: unknown,
+  payload: unknown
 ): Promise<void> {
   const tmpPath = `${filePath}.tmp.${randomUUID()}`;
   let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
   try {
-    handle = await fs.open(tmpPath, "w");
-    await handle.writeFile(JSON.stringify(payload, null, 2), "utf-8");
+    handle = await fs.open(tmpPath, 'w');
+    await handle.writeFile(JSON.stringify(payload, null, 2), 'utf-8');
     await handle.sync();
     await handle.close();
     handle = null;
@@ -79,7 +79,7 @@ async function writeJsonDurable(
         await handle.close();
       } catch (closeErr) {
         // @ignore-catch — 清理失败不掩盖原始写入错误
-        logger.debug("maintenanceJournal: 关闭临时句柄失败", {
+        logger.debug('maintenanceJournal: 关闭临时句柄失败', {
           tmpPath,
           error:
             closeErr instanceof Error ? closeErr.message : String(closeErr),
@@ -90,7 +90,7 @@ async function writeJsonDurable(
       await fs.rm(tmpPath, { force: true });
     } catch (rmErr) {
       // @ignore-catch — 清理失败不掩盖原始写入错误
-      logger.debug("maintenanceJournal: 清理临时文件失败", {
+      logger.debug('maintenanceJournal: 清理临时文件失败', {
         tmpPath,
         error: rmErr instanceof Error ? rmErr.message : String(rmErr),
       });
@@ -101,30 +101,30 @@ async function writeJsonDurable(
 
 export function deleteMaintenanceJournalPath(
   sessionId: string,
-  kernelRoot: string,
+  kernelRoot: string
 ): string {
   return path.join(
     kernelRoot,
-    `.kernel-delete-${encodeURIComponent(sessionId)}.journal.json`,
+    `.kernel-delete-${encodeURIComponent(sessionId)}.journal.json`
   );
 }
 
 export async function writeMaintenanceJournal(
   journalPath: string,
-  entry: MaintenanceJournalEntry,
+  entry: MaintenanceJournalEntry
 ): Promise<void> {
   await fs.mkdir(path.dirname(journalPath), { recursive: true });
   await writeJsonDurable(journalPath, entry);
 }
 
 export async function clearMaintenanceJournal(
-  journalPath: string,
+  journalPath: string
 ): Promise<void> {
   await fs.rm(journalPath, { force: true });
 }
 
 export async function scanPendingKernelMaintenanceJournals(
-  kernelSessionsDir: string,
+  kernelSessionsDir: string
 ): Promise<{
   pending: MaintenanceJournalEntry[];
   corrupt: string[];
@@ -135,27 +135,27 @@ export async function scanPendingKernelMaintenanceJournals(
   try {
     entries = await fs.readdir(kernelSessionsDir);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
       return { pending, corrupt };
     }
     throw err;
   }
   for (const name of entries) {
     if (
-      !name.startsWith(".kernel-delete-") ||
-      !name.endsWith(".journal.json")
+      !name.startsWith('.kernel-delete-') ||
+      !name.endsWith('.journal.json')
     ) {
       continue;
     }
     const journalPath = path.join(kernelSessionsDir, name);
     try {
-      const raw = await fs.readFile(journalPath, "utf-8");
+      const raw = await fs.readFile(journalPath, 'utf-8');
       const parsed = JSON.parse(raw) as Partial<MaintenanceJournalEntry>;
       if (
         parsed.version !== 1 ||
-        typeof parsed.kind !== "number" ||
-        typeof parsed.phase !== "number" ||
-        typeof parsed.sessionId !== "string"
+        typeof parsed.kind !== 'number' ||
+        typeof parsed.phase !== 'number' ||
+        typeof parsed.sessionId !== 'string'
       ) {
         corrupt.push(journalPath);
         continue;
@@ -163,7 +163,7 @@ export async function scanPendingKernelMaintenanceJournals(
       pending.push(parsed as MaintenanceJournalEntry);
     } catch (err) {
       // @ignore-catch — 损坏 journal 记录为待诊断项，不阻断 doctor/soak
-      logger.warn("maintenanceJournal: 读取待恢复 delete journal 失败", {
+      logger.warn('maintenanceJournal: 读取待恢复 delete journal 失败', {
         journalPath,
         error: err instanceof Error ? err.message : String(err),
       });
@@ -174,7 +174,7 @@ export async function scanPendingKernelMaintenanceJournals(
 }
 
 export async function scanPendingMaintenanceJournals(
-  legacySessionsDir: string,
+  legacySessionsDir: string
 ): Promise<{
   pending: MaintenanceJournalEntry[];
   corrupt: string[];
@@ -185,7 +185,7 @@ export async function scanPendingMaintenanceJournals(
   try {
     entries = await fs.readdir(legacySessionsDir, { withFileTypes: true });
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
       return { pending, corrupt };
     }
     throw err;
@@ -197,25 +197,25 @@ export async function scanPendingMaintenanceJournals(
     try {
       files = await fs.readdir(dir);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') continue;
       throw err;
     }
     for (const name of files) {
       if (
-        !name.startsWith(".kernel-rollback-") ||
-        !name.endsWith(".journal.json")
+        !name.startsWith('.kernel-rollback-') ||
+        !name.endsWith('.journal.json')
       ) {
         continue;
       }
       const journalPath = path.join(dir, name);
       try {
-        const raw = await fs.readFile(journalPath, "utf-8");
+        const raw = await fs.readFile(journalPath, 'utf-8');
         const parsed = JSON.parse(raw) as Partial<MaintenanceJournalEntry>;
         if (
           parsed.version !== 1 ||
-          typeof parsed.kind !== "number" ||
-          typeof parsed.phase !== "number" ||
-          typeof parsed.sessionId !== "string"
+          typeof parsed.kind !== 'number' ||
+          typeof parsed.phase !== 'number' ||
+          typeof parsed.sessionId !== 'string'
         ) {
           corrupt.push(journalPath);
           continue;
@@ -223,7 +223,7 @@ export async function scanPendingMaintenanceJournals(
         pending.push(parsed as MaintenanceJournalEntry);
       } catch (err) {
         // @ignore-catch — 损坏 journal 记录为待诊断项，不阻断 doctor/soak
-        logger.warn("maintenanceJournal: 读取待恢复 journal 失败", {
+        logger.warn('maintenanceJournal: 读取待恢复 journal 失败', {
           journalPath,
           error: err instanceof Error ? err.message : String(err),
         });

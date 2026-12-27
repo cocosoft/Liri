@@ -192,7 +192,10 @@ export class ContainerScope {
       });
       return { found: false, instance: undefined };
     }
-    return { found: true, instance: this.resolve(id, desc.factory, desc.scope) };
+    return {
+      found: true,
+      instance: this.resolve(id, desc.factory, desc.scope),
+    };
   }
 
   /**

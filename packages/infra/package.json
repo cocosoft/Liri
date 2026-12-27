@@ -204,6 +204,7 @@
   },
   "dependencies": {
     "@napi-rs/canvas": "^0.1.100",
+    "@openliri/kernel": "file:../kernel",
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/context-async-hooks": "^2.7.0",
     "@opentelemetry/core": "^2.7.0",

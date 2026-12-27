@@ -45,10 +45,7 @@ export type { _MCPEvent as MCPEvent };
 export type { _MCPTransport as MCPTransport };
 export type { _MCPServerConnectionInfo as MCPServerConnectionInfo };
 
-export type {
-  ConfigScope,
-  MCPServerType,
-} from '@openliri/mcp/types/index';
+export type { ConfigScope, MCPServerType } from '@openliri/mcp/types/index';
 
 /**
  * MCP客户端接口

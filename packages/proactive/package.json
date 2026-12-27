@@ -11,7 +11,6 @@
     }
   },
   "dependencies": {
-    "@openliri/channels": "file:../channels",
     "@openliri/infra": "file:../infra",
     "@openliri/kernel": "file:../kernel",
     "@openliri/service": "file:../service"

@@ -39,14 +39,24 @@ export function requireInt(
   name: string,
   opts?: { min?: number; max?: number }
 ): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || !Number.isInteger(value)) {
-    throw new UnsafeComputerInputError(`${name} 必须是整数（收到 ${JSON.stringify(value)}）`);
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    !Number.isInteger(value)
+  ) {
+    throw new UnsafeComputerInputError(
+      `${name} 必须是整数（收到 ${JSON.stringify(value)}）`
+    );
   }
   if (opts?.min !== undefined && value < opts.min) {
-    throw new UnsafeComputerInputError(`${name} 不得小于 ${opts.min}（收到 ${value}）`);
+    throw new UnsafeComputerInputError(
+      `${name} 不得小于 ${opts.min}（收到 ${value}）`
+    );
   }
   if (opts?.max !== undefined && value > opts.max) {
-    throw new UnsafeComputerInputError(`${name} 不得大于 ${opts.max}（收到 ${value}）`);
+    throw new UnsafeComputerInputError(
+      `${name} 不得大于 ${opts.max}（收到 ${value}）`
+    );
   }
   return value;
 }
@@ -58,13 +68,19 @@ export function requireNumber(
   opts?: { min?: number; max?: number }
 ): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
-    throw new UnsafeComputerInputError(`${name} 必须是有限数字（收到 ${JSON.stringify(value)}）`);
+    throw new UnsafeComputerInputError(
+      `${name} 必须是有限数字（收到 ${JSON.stringify(value)}）`
+    );
   }
   if (opts?.min !== undefined && value < opts.min) {
-    throw new UnsafeComputerInputError(`${name} 不得小于 ${opts.min}（收到 ${value}）`);
+    throw new UnsafeComputerInputError(
+      `${name} 不得小于 ${opts.min}（收到 ${value}）`
+    );
   }
   if (opts?.max !== undefined && value > opts.max) {
-    throw new UnsafeComputerInputError(`${name} 不得大于 ${opts.max}（收到 ${value}）`);
+    throw new UnsafeComputerInputError(
+      `${name} 不得大于 ${opts.max}（收到 ${value}）`
+    );
   }
   return value;
 }
@@ -136,7 +152,8 @@ export function toSendKeysToken(raw: string): string {
   if (!key) throw new UnsafeComputerInputError('按键名不能为空');
   const named = SENDKEYS_NAMED[key.toLowerCase()];
   if (named) return named;
-  if (key.length === 1 && SENDKEYS_SAFE_CHAR.test(key)) return key.toUpperCase();
+  if (key.length === 1 && SENDKEYS_SAFE_CHAR.test(key))
+    return key.toUpperCase();
   throw new UnsafeComputerInputError(
     `不支持的按键名 ${JSON.stringify(raw)}（仅允许字母数字、常用符号与 F1–F16/方向键/编辑键等命名键）`
   );
@@ -197,7 +214,9 @@ export function buildSendKeysCombination(raw: string): string {
 export function escapeAppleScriptString(value: string): string {
   const text = typeof value === 'string' ? value : '';
   if (/[\r\n]/.test(text)) {
-    throw new UnsafeComputerInputError('字符串不能包含换行（会被解释为脚本换行）');
+    throw new UnsafeComputerInputError(
+      '字符串不能包含换行（会被解释为脚本换行）'
+    );
   }
   return text.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }

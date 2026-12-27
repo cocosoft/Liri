@@ -1,5 +1,5 @@
 /**
- * tenantPurge.ts — 删除租户的数据清除（多租户 P5，方案 §2.7.7 最后一项）
+ * tenantPurge.ts — 删除租户的数据清除（多租户 P5；2026-12-27 P1-2 切片 13 迁至入口层）
  *
  * **目标**：`删除租户 ⇒ 数据、预算、事件、凭据全量清除`。
  *
@@ -26,58 +26,17 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { resolveDataDir, resolveDbPath } from '@openliri/infra/environment';
 import { safePathSegment } from '@openliri/infra/security/identity';
-// 本地身份的租户标识（永远不允许被"删除租户"清掉）—— 单一真源在 identity/principal
-import { LOCAL_TENANT_ID } from '@openliri/kernel/identity/principal.js';
+import {
+  validatePurgeableTenantId,
+  type TenantPurgeReport,
+} from '../runtime/tenantPurgeContract';
+export { validatePurgeableTenantId } from '../runtime/tenantPurgeContract';
+export type {
+  PurgeTenantIdCheck,
+  TenantPurgeReport,
+} from '../runtime/tenantPurgeContract';
 
 const logger = getLogger('runtime:tenantPurge');
-
-export interface TenantPurgeReport {
-  tenantId: string;
-  /** 归属键前缀（`<tenantId>:`） */
-  ownerPrefix: string;
-  removed: {
-    /** 租户分区目录是否已删除 */
-    tenantDataDir: boolean;
-    /** `channel_configs` 删除的行数 */
-    channelConfigs: number;
-    /** `cron_jobs` 删除的行数 */
-    cronJobs: number;
-    /** `task_flow` 删除的行数 */
-    taskFlows: number;
-    /** `usage_records` 删除的行数 */
-    usageRecords: number;
-    /** `model_usage_logs` 删除的行数 */
-    modelUsageLogs: number;
-    /** `skill_usage_records` 删除的行数 */
-    skillUsageRecords: number;
-    /** `data/projects/<id>` 删除的目录数 */
-    projects: number;
-    /** 关闭的 SSE 连接数 */
-    sseConnections: number;
-    /** 断开的租户通道实例数 */
-    tenantChannels: number;
-    /**
-     * 关闭的**按身份缓存的数据库连接**数（审批库 / 成本 / 执行 / 查询日志 / 供应商 /
-     * LLM 跟踪 / 检查点 …；由 `core/identity/scopedResources` 登记器统一关闭）
-     */
-    scopedConnections: number;
-    /** 丢弃的日预算账本数 */
-    dailyBudgets: number;
-    /**
-     * 丢弃的**非 DB** 按身份内存缓存数（凭据实例 / 会话存储实例 / 成本累计桶 /
-     * 自主运行配额 / 分析工具调用桶 / trace 统计桶）
-     */
-    scopedCaches: number;
-    /** 清除的危险命令放行记录数 */
-    approvedCommands: number;
-  };
-  /** 删除失败（通常是被文件句柄占用），重启后重跑即可 */
-  blocked: Array<{ path: string; error: string }>;
-  /**
-   * **无法按租户定位**的数据面（如实登记，不做"看起来删了"的假动作）
-   */
-  notPurged: string[];
-}
 
 /** 明确不在本模块能力内、需要另行治理的数据面（常量，便于文档与告警对齐） */
 const KNOWN_UNPURGEABLE = [
@@ -93,23 +52,6 @@ const KNOWN_UNPURGEABLE = [
  * 单独抽出的原因：HTTP 侧要据此区隔 **400（请求不合法）** 与 **500（清除过程失败）**，
  * 而"读错误文案做判断"属 CS02 禁止的字符串匹配 ⇒ 判定必须是返回结构化结果的纯函数。
  */
-export type PurgeTenantIdCheck =
-  | { ok: true; tenantId: string }
-  | { ok: false; message: string };
-
-export function validatePurgeableTenantId(
-  tenantId: string
-): PurgeTenantIdCheck {
-  const normalized = tenantId.trim();
-  if (!normalized) {
-    return { ok: false, message: '删除租户失败：tenantId 不能为空' };
-  }
-  if (normalized === LOCAL_TENANT_ID) {
-    return { ok: false, message: '删除租户失败：local 是宿主身份，不允许清除' };
-  }
-  return { ok: true, tenantId: normalized };
-}
-
 /**
  * 删除一个租户的全部可定位数据（幂等、可重跑）
  *
@@ -358,6 +300,7 @@ function purgeOwnedProjects(
       rmSync(projectDir, { recursive: true, force: true });
       removed++;
     } catch (error) {
+      /* @ignore-catch — 失败路径记入 blocked 列表返回给调用方 */
       blocked.push({ path: projectDir, error: String(error) });
     }
   }

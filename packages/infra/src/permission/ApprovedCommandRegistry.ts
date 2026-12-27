@@ -134,11 +134,7 @@ const GIT_GLOBAL_OPTS_WITH_VALUE = new Set([
 ]);
 
 /** git 危险全局选项：可注入 pager / 别名 / 外部程序 ⇒ 不给前缀 */
-const GIT_UNSAFE_GLOBAL_FLAGS = new Set([
-  '-c',
-  '--config-env',
-  '--exec-path',
-]);
+const GIT_UNSAFE_GLOBAL_FLAGS = new Set(['-c', '--config-env', '--exec-path']);
 
 /**
  * git 的会话级前缀 = `git <子命令>`（2026-12-08）。
@@ -578,10 +574,7 @@ export class ApprovedCommandRegistry {
    * 2026-11-24（P4）：范围**收紧**（见 {@link SessionToolAllow}）——只覆盖
    * 「只读命令」与「批准时那条命令的前缀」，不再对整个工具无条件放行。
    */
-  private sessionToolAllows = new Map<
-    string,
-    Map<string, SessionToolAllow>
-  >();
+  private sessionToolAllows = new Map<string, Map<string, SessionToolAllow>>();
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
   private ttlMs: number;
 

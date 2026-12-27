@@ -17,6 +17,7 @@ import {
   resolveWorktreeHash,
 } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
+import { CacheService } from '@openliri/infra/cache/CacheService';
 import {
   KernelSessionRuntime,
   ServerLiveTurnProjection,
@@ -68,6 +69,14 @@ export const KERNEL_SESSIONS_DIR_NAME = 'session-kernel';
 
 const logger = getLogger('chat:kernelRuntimeProvider');
 
+import {
+  appendProjectionEventImpl,
+  readProjectionOverlayImpl,
+  readEventsForForkImpl,
+  readSessionEventsForKernelImpl,
+  deleteForkSessionImpl,
+  type KernelProjectionHost,
+} from './kernelProjectionOps';
 export interface KernelSessionRecoveryReport {
   enabled: boolean;
   scanned: number;
@@ -93,19 +102,19 @@ export class KernelRuntimeProvider {
   private runtime: KernelSessionRuntime | null = null;
   private policyStore: SessionCanaryPolicyStore | null = null;
   private shutdownRegistered = false;
-  private sessionByIdCache = new Map<
-    string,
-    { key: string; session: UnifiedSession }
-  >();
+  private sessionByIdCache = new CacheService<{
+    key: string;
+    session: UnifiedSession;
+  }>({ maxSize: 64, defaultTTL: 0, enableAutoCleanup: false });
   private policyReadCache: {
     filePath: string;
     key: string;
     policy: SessionCanaryPolicy;
   } | null = null;
-  private projectionOverlayCache = new Map<
-    string,
-    { key: string; overlay: SessionProjectionOverlay | null }
-  >();
+  private projectionOverlayCache = new CacheService<{
+    key: string;
+    overlay: SessionProjectionOverlay | null;
+  }>({ maxSize: 128, defaultTTL: 0, enableAutoCleanup: false });
 
   constructor(private readonly options: KernelRuntimeProviderOptions = {}) {}
 
@@ -220,7 +229,7 @@ export class KernelRuntimeProvider {
       readSessionMessages: async (sessionId) => {
         const events = await readEventsForSession(sessionId);
         if (events === null) return null;
-        const overlay = await this.readLegacyProjectionOverlay(sessionId);
+        const overlay = await this.readProjectionOverlay(sessionId);
         const lastSeq = events.length > 0 ? events[events.length - 1].seq : 0;
         const key = `${events.length}:${lastSeq}:${overlay ? JSON.stringify(overlay) : ''}`;
         const cached = messageCache.get(sessionId);
@@ -379,29 +388,6 @@ export class KernelRuntimeProvider {
     return decision.source === SESSION_FACT_SOURCE.kernel;
   }
 
-  async readEventsForFork(sessionId: string): Promise<LiriEvent[] | null> {
-    if (!this.getKernelStreamAppend() || !this.runtime) return null;
-    try {
-      return await this.runtime.readAllEvents(sessionId);
-    } catch (err) {
-      if (err instanceof SessionNotFoundError) return null;
-      throw err;
-    }
-  }
-
-  /** 统一内核读取：仅内核事实源会话返回事件；非内核/未启用返回 null 供旧链回退。 */
-  async readSessionEventsForKernel(
-    sessionId: string
-  ): Promise<LiriEvent[] | null> {
-    if (!(await this.isKernelSession(sessionId))) return null;
-    try {
-      return await this.runtime!.readAllEvents(sessionId);
-    } catch (err) {
-      if (err instanceof SessionNotFoundError) return null;
-      throw err;
-    }
-  }
-
   async seedForkSession(
     childId: string,
     events: readonly LiriEvent[],
@@ -476,124 +462,58 @@ export class KernelRuntimeProvider {
     }
   }
 
-  async deleteForkSession(childId: string): Promise<void> {
-    try {
-      await this.deleteKernelSession(childId);
-    } catch (err) {
-      logger.warn('kernel fork 回滚删除内核子会话失败', {
-        childId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
+  async readEventsForFork(sessionId: string): Promise<LiriEvent[] | null> {
+    const events = await readEventsForForkImpl(
+      this._projectionHost(),
+      sessionId
+    );
+    return events;
   }
 
-  /**
-   * 把删除墓碑/消息编辑覆盖追加为内核事件快照（事件化投影事实源）；
-   * 非内核承载会话返回 skipped，旧链 metadata 仍为权威。
-   */
+  async readSessionEventsForKernel(
+    sessionId: string
+  ): Promise<LiriEvent[] | null> {
+    const events = await readSessionEventsForKernelImpl(
+      this._projectionHost(),
+      sessionId
+    );
+    return events;
+  }
+
+  async deleteForkSession(childId: string): Promise<void> {
+    await deleteForkSessionImpl(this._projectionHost(), childId);
+  }
+  private _projectionHost(): KernelProjectionHost {
+    return {
+      getKernelStreamAppend: () => this.getKernelStreamAppend(),
+      getRuntime: () => this.runtime,
+      isKernelSession: (sessionId) => this.isKernelSession(sessionId),
+      deleteKernelSession: (sessionId) => this.deleteKernelSession(sessionId),
+      resolveContext: () => this.resolveContext(),
+      getProjectionOverlayCache: () => this.projectionOverlayCache,
+    };
+  }
+
   async appendProjectionEvent(
     sessionId: string,
     overlay: SessionProjectionOverlay
   ): Promise<{ ok: boolean; skipped?: boolean; reason?: string }> {
-    if (!this.getKernelStreamAppend() || !this.runtime) {
-      return { ok: true, skipped: true };
-    }
-    try {
-      if (!(await this.isKernelSession(sessionId))) {
-        return {
-          ok: true,
-          skipped: true,
-          reason: 'FACT_SOURCE_LEGACY',
-        };
-      }
-      // 合并事件日志内已有投影快照：避免冷会话/旧 metadata 缺失时用不完整快照
-      // 覆盖掉之前的删除墓碑/编辑覆盖（事件日志是事实源，墓碑并集、编辑后写优先）。
-      let existingOverlay: SessionProjectionOverlay | null = null;
-      try {
-        const existingEvents = await this.runtime.readAllEvents(sessionId);
-        existingOverlay =
-          extractSessionProjectionOverlayFromEvents(existingEvents);
-      } catch (err) {
-        if (!(err instanceof SessionNotFoundError)) throw err;
-      }
-      const mergedOverlay = mergeSessionProjectionOverlays(
-        existingOverlay,
-        overlay
-      );
-      const result = await this.runtime.append(
-        sessionId,
-        {
-          type: 'session/message_projection',
-          time: Date.now(),
-          data: {
-            deletedMessageRanges: mergedOverlay.deletedMessageRanges ?? [],
-            messageOverrides: mergedOverlay.messageOverrides ?? {},
-          },
-        },
-        { isNewSession: false, forceKernel: true }
-      );
-      if (result.ok) {
-        await this.runtime.flush(sessionId);
-        return { ok: true };
-      }
-      if (result.code === 'FACT_SOURCE_LEGACY') {
-        return { ok: true, skipped: true, reason: result.code };
-      }
-      return { ok: false, reason: result.code };
-    } catch (err) {
-      logger.warn('kernel 投影事件追加失败', {
-        sessionId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return {
-        ok: false,
-        reason: err instanceof Error ? err.message : String(err),
-      };
-    }
+    const result = await appendProjectionEventImpl(
+      this._projectionHost(),
+      sessionId,
+      overlay
+    );
+    return result;
   }
 
   async readProjectionOverlay(
     sessionId: string
   ): Promise<SessionProjectionOverlay | null> {
-    const { dataDir, hash } = this.resolveContext();
-    const metadataPath = join(
-      dataDir,
-      'sessions',
-      hash,
-      sessionId,
-      'session.json'
+    const overlay = await readProjectionOverlayImpl(
+      this._projectionHost(),
+      sessionId
     );
-    let key: string | null = null;
-    try {
-      const st = await fsStat(metadataPath);
-      key = `${st.mtimeMs}:${st.size}`;
-    } catch (err) {
-      // @ignore-catch — 元数据不可读（缺失/非目录）时降级为不缓存投影，由后续读取兜底
-      const code = (err as NodeJS.ErrnoException).code;
-      if (code === 'ENOENT' || code === 'ENOTDIR') key = 'missing';
-    }
-    if (key) {
-      const cached = this.projectionOverlayCache.get(sessionId);
-      if (cached && cached.key === key) return cached.overlay;
-    }
-    const overlay =
-      await readSessionProjectionOverlayFromMetadataFile(metadataPath);
-    if (key) {
-      this.projectionOverlayCache.delete(sessionId);
-      this.projectionOverlayCache.set(sessionId, { key, overlay });
-      while (this.projectionOverlayCache.size > 128) {
-        const oldest = this.projectionOverlayCache.keys().next().value;
-        if (oldest === undefined) break;
-        this.projectionOverlayCache.delete(oldest);
-      }
-    }
     return overlay;
-  }
-
-  private async readLegacyProjectionOverlay(
-    sessionId: string
-  ): Promise<SessionProjectionOverlay | null> {
-    return this.readProjectionOverlay(sessionId);
   }
 
   private async loadPolicyCached(): Promise<SessionCanaryPolicy> {
@@ -652,8 +572,7 @@ export class KernelRuntimeProvider {
     if (!this.getKernelStreamAppend() || !this.kernelPort) return null;
     const disabled = await this.getKernelDisabledSessionIds();
     return searchKernelSessionList(this.kernelPort, query, {
-      overlayForSession: (sessionId) =>
-        this.readLegacyProjectionOverlay(sessionId),
+      overlayForSession: (sessionId) => this.readProjectionOverlay(sessionId),
       sessionFilter: async (sessionId) => !disabled.has(sessionId),
     });
   }
@@ -665,7 +584,7 @@ export class KernelRuntimeProvider {
     const disabled = await this.getKernelDisabledSessionIds();
     if (disabled.has(sessionId)) return null;
     const port = this.kernelPort;
-    const overlay = await this.readLegacyProjectionOverlay(sessionId);
+    const overlay = await this.readProjectionOverlay(sessionId);
     let stat: Awaited<ReturnType<JsonlSessionPersistence['stat']>>;
     try {
       stat = await port.stat(sessionId);
@@ -693,11 +612,6 @@ export class KernelRuntimeProvider {
     }
     this.sessionByIdCache.delete(sessionId);
     this.sessionByIdCache.set(sessionId, { key: cacheKey, session });
-    while (this.sessionByIdCache.size > 64) {
-      const oldest = this.sessionByIdCache.keys().next().value;
-      if (oldest === undefined) break;
-      this.sessionByIdCache.delete(oldest);
-    }
     return {
       ...session,
       metadata: { ...session.metadata },
@@ -753,8 +667,7 @@ export class KernelRuntimeProvider {
     const disabled = await this.getKernelDisabledSessionIds();
     return searchKernelMessages(this.kernelPort, query, {
       ...options,
-      overlayForSession: (sessionId) =>
-        this.readLegacyProjectionOverlay(sessionId),
+      overlayForSession: (sessionId) => this.readProjectionOverlay(sessionId),
       sessionFilter: async (sessionId) => !disabled.has(sessionId),
     });
   }

@@ -249,9 +249,7 @@ export const MAX_ACTIVE_STT_STREAM_SESSIONS = 32;
 export const STT_STREAM_SESSION_IDLE_TTL_MS = 5 * 60 * 1000;
 
 /** 关闭超过空闲 TTL 的会话，返回关闭数量 */
-export function pruneIdleSTTStreamSessions(
-  now: number = Date.now()
-): number {
+export function pruneIdleSTTStreamSessions(now: number = Date.now()): number {
   let closed = 0;
   for (const [, session] of sessions) {
     if (session.isIdle(now, STT_STREAM_SESSION_IDLE_TTL_MS)) {

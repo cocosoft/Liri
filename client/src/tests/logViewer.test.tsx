@@ -90,6 +90,80 @@ describe("LogViewer", () => {
     expect(onOpenTraceInOtel).toHaveBeenCalledWith("trace-deep-1");
   });
 
+  it("复制失败时显示本地化失败反馈", async () => {
+    const originalClipboard = Object.getOwnPropertyDescriptor(
+      navigator,
+      "clipboard",
+    );
+    const originalExec = Object.getOwnPropertyDescriptor(
+      document,
+      "execCommand",
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      value: undefined,
+      configurable: true,
+    });
+    Object.defineProperty(document, "execCommand", {
+      value: vi.fn(() => false),
+      configurable: true,
+    });
+    try {
+      render(<LogViewer logs={[makeLog("info", "copy-fail-line")]} />);
+      fireEvent.click(screen.getByRole("button", { name: "复制" }));
+      expect(
+        await screen.findByRole("button", { name: "复制失败" }),
+      ).toBeInTheDocument();
+    } finally {
+      if (originalClipboard) {
+        Object.defineProperty(navigator, "clipboard", originalClipboard);
+      } else {
+        delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+      }
+      if (originalExec) {
+        Object.defineProperty(document, "execCommand", originalExec);
+      } else {
+        delete (document as unknown as { execCommand?: unknown }).execCommand;
+      }
+    }
+  });
+
+  it("Clipboard API 不可用时通过回退复制成功", async () => {
+    const originalClipboard = Object.getOwnPropertyDescriptor(
+      navigator,
+      "clipboard",
+    );
+    const originalExec = Object.getOwnPropertyDescriptor(
+      document,
+      "execCommand",
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      value: undefined,
+      configurable: true,
+    });
+    Object.defineProperty(document, "execCommand", {
+      value: vi.fn(() => true),
+      configurable: true,
+    });
+    try {
+      render(<LogViewer logs={[makeLog("info", "copy-fallback-line")]} />);
+      fireEvent.click(screen.getByRole("button", { name: "复制" }));
+      expect(
+        await screen.findByRole("button", { name: "已复制" }),
+      ).toBeInTheDocument();
+    } finally {
+      if (originalClipboard) {
+        Object.defineProperty(navigator, "clipboard", originalClipboard);
+      } else {
+        delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+      }
+      if (originalExec) {
+        Object.defineProperty(document, "execCommand", originalExec);
+      } else {
+        delete (document as unknown as { execCommand?: unknown }).execCommand;
+      }
+    }
+  });
+
   it("日志详情展示关联上下文并可跳转会话", () => {
     const onOpenSession = vi.fn();
     const sessionLog: LogEntry = {

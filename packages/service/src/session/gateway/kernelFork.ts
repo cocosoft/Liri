@@ -4,11 +4,11 @@
  * 未注册或提供器返回 null 时，`SessionGateway.forkSession` 继续走旧事件日志实现；
  * 内核承载会话必须由提供器完成前缀复制，避免源/子事件落到旧分区导致分叉丢失。
  */
-import type { LiriEvent } from "../types/events.js";
+import type { LiriEvent } from '../types/events.js';
 import type {
   KernelForkPostSeedEvent,
   KernelForkSyntheticCloser,
-} from "../kernel/SessionFork.js";
+} from '../kernel/SessionFork.js';
 
 export interface SessionGatewayKernelFork {
   isKernelSession(sessionId: string): Promise<boolean>;
@@ -28,7 +28,7 @@ type KernelForkProvider = () => SessionGatewayKernelFork | null;
 let globalProvider: KernelForkProvider | null = null;
 
 export function setSessionGatewayKernelForkProvider(
-  provider: KernelForkProvider | null,
+  provider: KernelForkProvider | null
 ): void {
   globalProvider = provider;
 }

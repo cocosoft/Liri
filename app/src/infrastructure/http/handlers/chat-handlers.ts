@@ -454,22 +454,22 @@ export async function handleChatCompletions(
   // 2026-10-04：`model` 允许按 `GET /v1/models` 的 `id`（DB UUID）传 —— 边界处解析为 modelId，
   // 否则 UUID 会被原样下发到供应商（实测 DeepSeek 400）。非 UUID 零行为变化。
   // 2026-12-06：解析实现已收敛到 `resolveModelIdentifier`（与审批续跑同一实现）。
-  const { resolveModelIdentifier } =
-    await import('@modules/ai/models/resolveModelIdentifier');
-  const resolvedModel = await resolveModelIdentifier(request.model);
+  // 2026-12-27（P1-2 切片 7）：请求归一化经组合根门面取能力，service 不再动态跨层导入
+  const chatRequestOps = await getCoreAPI().getChatRequestOps();
+  const resolvedModel = await chatRequestOps.resolveModelIdentifier(
+    request.model
+  );
   request.model = resolvedModel.model ?? request.model;
 
   // work_mode 边界校验 + 语义应用（Spec: .trae/specs/plan-do-mode.md §5.3）
   // 纪律：外部输入非法则 fail loud（400 + ErrorTracker），禁止静默忽略。
-  // chat 归属 app 层、本文件属 service 层 ⇒ 按本文件既有 `await import('@modules/ai')`
-  // 模式动态导入，避免 service -> app 静态倒挂。
   const {
     isWorkMode,
     applyWorkModeToSystemPrompt,
     isChatMode,
     resolveChatMode,
     isAutonomyMode,
-  } = await import('@modules/chat');
+  } = chatRequestOps;
   const workMode = request.work_mode;
   if (workMode !== undefined && !isWorkMode(workMode)) {
     const error = new AppError(

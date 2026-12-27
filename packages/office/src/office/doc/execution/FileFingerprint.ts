@@ -5,6 +5,7 @@
  * 保存前复检；不一致说明文件在编辑期间被其他程序/轮次修改，必须失败
  * `file_changed`，不覆盖、不半写。
  */
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 
@@ -36,11 +37,16 @@ export function isSameFileFingerprint(
 }
 
 /** 编辑期间源文件被外部修改（工具失败归因 `file_changed`） */
-export class OfficeFileChangedError extends Error {
+export class OfficeFileChangedError extends AppError {
   readonly failureKind = 'file_changed' as const;
 
   constructor(filePath: string) {
-    super(`文件在编辑期间被其他程序/轮次修改，请重新读取后再改：${filePath}`);
+    super(
+      `文件在编辑期间被其他程序/轮次修改，请重新读取后再改：${filePath}`,
+      ErrorCategory.OPERATION,
+      ErrorSeverity.MEDIUM,
+      'file_changed'
+    );
     this.name = 'OfficeFileChangedError';
   }
 }

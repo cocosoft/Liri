@@ -95,9 +95,7 @@ export function redactSensitiveText(
   );
   out = out.replace(URL_CREDENTIAL_PATTERN, `$1${placeholder}@`);
   out = out.replace(LONG_HEX_PATTERN, (match) => truncateRandomToken(match));
-  out = out.replace(LONG_BASE64_PATTERN, (match) =>
-    truncateRandomToken(match)
-  );
+  out = out.replace(LONG_BASE64_PATTERN, (match) => truncateRandomToken(match));
 
   return { text: out, hit: out !== text };
 }

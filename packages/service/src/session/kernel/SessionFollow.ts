@@ -5,9 +5,9 @@
  * 截断/去重，缺口或 generation 变化时要求重新同步完整 opening snapshot。
  * 本模块不读写磁盘，也不持有传输层连接。
  */
-import type { LiriEvent } from "../types/events";
-import type { SessionObservation } from "./SessionObservation";
-import type { LiveTurnSnapshot } from "./SessionLiveProjection";
+import type { LiriEvent } from '../types/events';
+import type { SessionObservation } from './SessionObservation';
+import type { LiveTurnSnapshot } from './SessionLiveProjection';
 
 export interface SessionFollowOpening {
   observation: SessionObservation;
@@ -42,7 +42,7 @@ export class SessionFollowBuffer {
 
   accept(
     event: LiriEvent,
-    generation: number = this.generation,
+    generation: number = this.generation
   ): SessionFollowAcceptResult {
     if (!Number.isInteger(event.seq) || event.seq <= 0) {
       return {
@@ -109,10 +109,7 @@ export class SessionFollowBuffer {
     ) {
       return;
     }
-    if (
-      generation === this.generation &&
-      openingLastSeq < this.cursorSeq
-    ) {
+    if (generation === this.generation && openingLastSeq < this.cursorSeq) {
       return;
     }
     this.cursorSeq = openingLastSeq;

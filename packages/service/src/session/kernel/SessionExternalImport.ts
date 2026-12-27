@@ -99,7 +99,8 @@ function parseJsonlRecord(record: Record<string, unknown>): {
   const timestamp =
     typeof timestampRaw === 'number' && Number.isFinite(timestampRaw)
       ? timestampRaw
-      : typeof timestampRaw === 'string' && !Number.isNaN(Date.parse(timestampRaw))
+      : typeof timestampRaw === 'string' &&
+          !Number.isNaN(Date.parse(timestampRaw))
         ? Date.parse(timestampRaw)
         : undefined;
   const title =

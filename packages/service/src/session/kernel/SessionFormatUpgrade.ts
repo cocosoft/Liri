@@ -125,10 +125,7 @@ export async function upgradeKernelSessionFormats(
         });
         continue;
       }
-      if (
-        options.limit !== undefined &&
-        attemptsThisRun >= options.limit
-      ) {
+      if (options.limit !== undefined && attemptsThisRun >= options.limit) {
         totals.remaining += 1;
         continue;
       }

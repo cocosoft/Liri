@@ -295,7 +295,12 @@ export function validateOoxmlBuffer(
       const id = attrs.Id;
       if (id) {
         if (ids.has(id)) {
-          addIssue('RELS_DUPLICATE_ID', `关系 Id 重复：${id}`, name, 'advisory');
+          addIssue(
+            'RELS_DUPLICATE_ID',
+            `关系 Id 重复：${id}`,
+            name,
+            'advisory'
+          );
         }
         ids.add(id);
       }

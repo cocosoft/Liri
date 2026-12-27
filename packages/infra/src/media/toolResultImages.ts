@@ -304,7 +304,11 @@ export async function cleanupToolResultImagesForSession(
   let kept = 0;
 
   const walk = async (current: string): Promise<void> => {
-    let entries: Array<{ isDirectory(): boolean; isFile(): boolean; name: string }>;
+    let entries: Array<{
+      isDirectory(): boolean;
+      isFile(): boolean;
+      name: string;
+    }>;
     try {
       entries = await readdir(current, { withFileTypes: true });
     } catch (e) {

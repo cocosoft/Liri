@@ -20,7 +20,7 @@ import {
 } from '@openliri/infra/utils/toolContract/Tool';
 import { pickTaskText } from '@openliri/tool-base/utils/ToolUtils';
 import { feature } from '@openliri/kernel';
-import { VERIFICATION_AGENT_TYPE } from '@openliri/tool-agent';
+import { VERIFICATION_AGENT_TYPE } from '@openliri/infra/constants/agentTypes';
 import { Database } from '@openliri/infra/external';
 import { resolveDbPath, ensureDir } from '@openliri/infra/environment';
 import { dirname } from 'path';

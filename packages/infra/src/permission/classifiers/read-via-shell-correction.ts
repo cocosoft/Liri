@@ -27,8 +27,10 @@ import { configManager } from '@openliri/infra/config';
 /** 灰度开关（默认关）：只认显式 `true`（拼写错误按关） */
 export function isReadViaShellCorrectionEnabled(): boolean {
   return (
-    configManager.env('PERMISSION_READ_VIA_SHELL_CORRECTION')?.trim().toLowerCase() ===
-    'true'
+    configManager
+      .env('PERMISSION_READ_VIA_SHELL_CORRECTION')
+      ?.trim()
+      .toLowerCase() === 'true'
   );
 }
 

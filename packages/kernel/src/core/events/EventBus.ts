@@ -406,10 +406,7 @@ export class EventBusImpl implements EventBus {
             );
           }
           nextCalled = true;
-          return run(
-            index + 1,
-            nextValue === undefined ? current : nextValue
-          );
+          return run(index + 1, nextValue === undefined ? current : nextValue);
         };
 
         try {

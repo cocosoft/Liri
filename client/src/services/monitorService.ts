@@ -103,6 +103,40 @@ export interface AnalyticsDashboardData {
   generatedAt: number;
 }
 
+export interface LogDiagnosticCheck {
+  name: string;
+  status: "pass" | "warn" | "fail";
+  message: string;
+  value?: unknown;
+}
+
+export interface LogDiagnostics {
+  logsDir: string;
+  files: Array<{ name: string; size: number; mtimeMs: number }>;
+  totalBytes: number;
+  rotatedCount: number;
+  retention: {
+    maxRotatedLogs: number;
+    maxFileSizeBytes: number;
+    maxTotalBytes?: number;
+    rotationIntervalMs?: number;
+    retentionDays?: number;
+  };
+  diagnostic: {
+    timestamp: number;
+    overall: "healthy" | "degraded" | "unhealthy";
+    checks: LogDiagnosticCheck[];
+    stats: {
+      totalLines: number;
+      errorCount: number;
+      warnCount: number;
+      infoCount: number;
+      oldestEntry: number;
+      newestEntry: number;
+    };
+  };
+}
+
 export const monitorService = {
   async getMetrics(timeRange: number = 3600000): Promise<MetricsData> {
     return http.get<MetricsData>(
@@ -214,56 +248,10 @@ export const monitorService = {
     });
   },
 
-  async getLogDiagnostics(): Promise<{
-    logsDir: string;
-    files: Array<{ name: string; size: number; mtimeMs: number }>;
-    totalBytes: number;
-    rotatedCount: number;
-    retention: { maxRotatedLogs: number; maxFileSizeBytes: number };
-    diagnostic: {
-      timestamp: number;
-      overall: "healthy" | "degraded" | "unhealthy";
-      checks: Array<{
-        name: string;
-        status: "pass" | "warn" | "fail";
-        message: string;
-        value?: unknown;
-      }>;
-      stats: {
-        totalLines: number;
-        errorCount: number;
-        warnCount: number;
-        infoCount: number;
-        oldestEntry: number;
-        newestEntry: number;
-      };
-    };
-  }> {
-    const result = await http.get<{
-      logsDir: string;
-      files: Array<{ name: string; size: number; mtimeMs: number }>;
-      totalBytes: number;
-      rotatedCount: number;
-      retention: { maxRotatedLogs: number; maxFileSizeBytes: number };
-      diagnostic: {
-        timestamp: number;
-        overall: "healthy" | "degraded" | "unhealthy";
-        checks: Array<{
-          name: string;
-          status: "pass" | "warn" | "fail";
-          message: string;
-          value?: unknown;
-        }>;
-        stats: {
-          totalLines: number;
-          errorCount: number;
-          warnCount: number;
-          infoCount: number;
-          oldestEntry: number;
-          newestEntry: number;
-        };
-      };
-    }>(`${ENDPOINTS.monitor.logsDiagnostics}`);
+  async getLogDiagnostics(): Promise<LogDiagnostics> {
+    const result = await http.get<LogDiagnostics>(
+      `${ENDPOINTS.monitor.logsDiagnostics}`,
+    );
     if (
       !result ||
       typeof result !== "object" ||

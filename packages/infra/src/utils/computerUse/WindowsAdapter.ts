@@ -96,10 +96,22 @@ export class WindowsComputerUseAdapter implements ComputerUseAdapter {
     });
     const region = options?.region
       ? {
-          x: requireInt(options.region.x, 'region.x', { min: -100_000, max: 100_000 }),
-          y: requireInt(options.region.y, 'region.y', { min: -100_000, max: 100_000 }),
-          width: requireInt(options.region.width, 'region.width', { min: 1, max: 100_000 }),
-          height: requireInt(options.region.height, 'region.height', { min: 1, max: 100_000 }),
+          x: requireInt(options.region.x, 'region.x', {
+            min: -100_000,
+            max: 100_000,
+          }),
+          y: requireInt(options.region.y, 'region.y', {
+            min: -100_000,
+            max: 100_000,
+          }),
+          width: requireInt(options.region.width, 'region.width', {
+            min: 1,
+            max: 100_000,
+          }),
+          height: requireInt(options.region.height, 'region.height', {
+            min: 1,
+            max: 100_000,
+          }),
         }
       : undefined;
     const displayId = options?.displayId ?? 0;

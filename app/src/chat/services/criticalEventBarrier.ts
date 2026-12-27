@@ -1,3 +1,4 @@
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 /**
  * P1-9（2026-12-22）：会话状态迁移类关键事件的写入屏障。
  *
@@ -5,8 +6,8 @@
  * `turn/start`、`turn/end`、`session/suspension` 是回放与恢复的状态边界，写入失败后若继续执行，
  * 会产生"执行已发生但事件缺失"的静默数据缺口；这些写入必须显式失败而不是被吞掉。
  */
-export class CriticalEventWriteError extends Error {
-  readonly code = 'CRITICAL_EVENT_WRITE_FAILED';
+export class CriticalEventWriteError extends AppError {
+  override code: 'CRITICAL_EVENT_WRITE_FAILED' = 'CRITICAL_EVENT_WRITE_FAILED';
   constructor(
     readonly sessionId: string,
     readonly eventType: string,
@@ -14,7 +15,10 @@ export class CriticalEventWriteError extends Error {
     readonly violation?: unknown
   ) {
     super(
-      `关键会话事件写入失败: type=${eventType} session=${sessionId} reason=${reason}`
+      `关键会话事件写入失败: type=${eventType} session=${sessionId} reason=${reason}`,
+      ErrorCategory.OPERATION,
+      ErrorSeverity.HIGH,
+      'CRITICAL_EVENT_WRITE_FAILED'
     );
     this.name = 'CriticalEventWriteError';
   }

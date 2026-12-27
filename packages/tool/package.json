@@ -11,7 +11,11 @@
     }
   },
   "dependencies": {
-    "@openliri/infra": "file:../infra"
+    "@openliri/infra": "file:../infra",
+    "@openliri/kernel": "file:../kernel",
+    "@openliri/service": "file:../service",
+    "@openliri/tool-base": "file:../tool-base",
+    "@openliri/tool-runtime": "file:../tool-runtime"
   },
   "scripts": {
     "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json"

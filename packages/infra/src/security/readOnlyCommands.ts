@@ -327,94 +327,96 @@ export const BASH_QUICK_READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
  * PowerShell 安全命令白名单（F3）—— 仅允许以这些动词/命令开头执行。
  * 消费方：`PowerShellTool`
  */
-export const POWERSHELL_ALLOWED_COMMAND_PREFIXES: ReadonlySet<string> = new Set([
-  // 查询类（只读）
-  'get-',
-  'test-',
-  'resolve-',
-  'measure-',
-  'compare-',
-  'select-',
-  'where-',
-  // 2026-12-01：`ForEach-Object` 的**全名**。此前只靠 `%` 别名在首词位置间接放行
-  // （`Get-Content x | % { … }` 首词是 `Get-Content`），变量开头的管道（`$in | ForEach-Object …`）
-  // 反而被当"纯赋值"误杀 ⇒ 与别名口径不一致。全名与 `%` 为同一 cmdlet，放行不扩大执行面。
-  'foreach-',
-  'group-',
-  'sort-',
-  'format-',
-  'out-',
-  'export-',
-  'write-',
-  'read-',
-  'convertto-',
-  'convertfrom-',
-  // 诊断类
-  'debug-',
-  'trace-',
-  // 安全辅助
-  'checkpoint-',
-  'diff-',
-  // G4（2026-11-03）：纯只读路径拼接（无 I/O 副作用）
-  'join-path',
-  // 允许的文件操作
-  'new-item',
-  'mkdir',
-  'md',
-  'copy-item',
-  'copy',
-  'cpi',
-  'move-item',
-  'move',
-  'mi',
-  'mv',
-  'rename-item',
-  'rename',
-  'ren',
-  'rni',
-  // 解压类（zip/tar，低危文件操作）
-  'expand-archive',
-  'tar',
-  // 环境变量
-  'get-variable',
-  'set-variable',
-  // 进程信息（只读）
-  'get-process',
-  'get-service',
-  // 帮助
-  'get-help',
-  'help',
-  'man',
-  // 构建工具相关
-  'npm',
-  'node',
-  'bun',
-  'yarn',
-  'pnpm',
-  // 包执行器
-  'npx',
-  'bunx',
-  'pnpx',
-  'git',
-  'python',
-  'python3',
-  'pip',
-  'cargo',
-  'rustc',
-  // 目录导航（每次调用都是新进程 ⇒ 无持久副作用）
-  'cd',
-  'set-location',
-  'push-location',
-  'pop-location',
-  'get-location',
-  'pwd',
-  // 基本命令
-  'echo',
-  'write-host',
-  'write-output',
-  // 方案八 8b：只读文本搜索放行
-  'findstr',
-]);
+export const POWERSHELL_ALLOWED_COMMAND_PREFIXES: ReadonlySet<string> = new Set(
+  [
+    // 查询类（只读）
+    'get-',
+    'test-',
+    'resolve-',
+    'measure-',
+    'compare-',
+    'select-',
+    'where-',
+    // 2026-12-01：`ForEach-Object` 的**全名**。此前只靠 `%` 别名在首词位置间接放行
+    // （`Get-Content x | % { … }` 首词是 `Get-Content`），变量开头的管道（`$in | ForEach-Object …`）
+    // 反而被当"纯赋值"误杀 ⇒ 与别名口径不一致。全名与 `%` 为同一 cmdlet，放行不扩大执行面。
+    'foreach-',
+    'group-',
+    'sort-',
+    'format-',
+    'out-',
+    'export-',
+    'write-',
+    'read-',
+    'convertto-',
+    'convertfrom-',
+    // 诊断类
+    'debug-',
+    'trace-',
+    // 安全辅助
+    'checkpoint-',
+    'diff-',
+    // G4（2026-11-03）：纯只读路径拼接（无 I/O 副作用）
+    'join-path',
+    // 允许的文件操作
+    'new-item',
+    'mkdir',
+    'md',
+    'copy-item',
+    'copy',
+    'cpi',
+    'move-item',
+    'move',
+    'mi',
+    'mv',
+    'rename-item',
+    'rename',
+    'ren',
+    'rni',
+    // 解压类（zip/tar，低危文件操作）
+    'expand-archive',
+    'tar',
+    // 环境变量
+    'get-variable',
+    'set-variable',
+    // 进程信息（只读）
+    'get-process',
+    'get-service',
+    // 帮助
+    'get-help',
+    'help',
+    'man',
+    // 构建工具相关
+    'npm',
+    'node',
+    'bun',
+    'yarn',
+    'pnpm',
+    // 包执行器
+    'npx',
+    'bunx',
+    'pnpx',
+    'git',
+    'python',
+    'python3',
+    'pip',
+    'cargo',
+    'rustc',
+    // 目录导航（每次调用都是新进程 ⇒ 无持久副作用）
+    'cd',
+    'set-location',
+    'push-location',
+    'pop-location',
+    'get-location',
+    'pwd',
+    // 基本命令
+    'echo',
+    'write-host',
+    'write-output',
+    // 方案八 8b：只读文本搜索放行
+    'findstr',
+  ]
+);
 
 /**
  * PowerShell 只读命令判定（`PowerShellTool.isReadOnly` / `isConcurrencySafe`）。
@@ -577,32 +579,34 @@ export const AUTO_MODE_GIT_READONLY_SUBCOMMANDS: ReadonlySet<string> = new Set([
  * 的 `CANONICAL_FILES.readOnly`）。命令语义注册表 `commandSpecs.ts` 只**引用**这些常量，
  * 不再复制字面量。
  */
-export const AUTO_MODE_KUBECTL_READONLY_SUBCOMMANDS: ReadonlySet<string> = new Set([
-  'get',
-  'describe',
-  'logs',
-  'top',
-  'explain',
-  'api-resources',
-  'api-versions',
-  'version',
-  'cluster-info',
-  'events',
-]);
+export const AUTO_MODE_KUBECTL_READONLY_SUBCOMMANDS: ReadonlySet<string> =
+  new Set([
+    'get',
+    'describe',
+    'logs',
+    'top',
+    'explain',
+    'api-resources',
+    'api-versions',
+    'version',
+    'cluster-info',
+    'events',
+  ]);
 
-export const AUTO_MODE_DOCKER_READONLY_SUBCOMMANDS: ReadonlySet<string> = new Set([
-  'ps',
-  'images',
-  'logs',
-  'inspect',
-  'version',
-  'info',
-  'stats',
-  'top',
-  'port',
-  'diff',
-  'search',
-]);
+export const AUTO_MODE_DOCKER_READONLY_SUBCOMMANDS: ReadonlySet<string> =
+  new Set([
+    'ps',
+    'images',
+    'logs',
+    'inspect',
+    'version',
+    'info',
+    'stats',
+    'top',
+    'port',
+    'diff',
+    'search',
+  ]);
 
 // ─── 只读命令的「参数级禁区」（P0，2026-11-22）──────────────────
 //
@@ -720,7 +724,9 @@ function isShellBoundaryToken(token: string): boolean {
 function splitHeadAndArgs(command: string): { name: string; args: string[] } {
   const tokens = command.trim().split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return { name: '', args: [] };
-  const head = (tokens[0] ?? '').replace(/^["']|["']$/g, '').replace(/[\\/]$/, '');
+  const head = (tokens[0] ?? '')
+    .replace(/^["']|["']$/g, '')
+    .replace(/[\\/]$/, '');
   const base = head.split(/[\\/]/).pop() ?? head;
   const args: string[] = [];
   for (const token of tokens.slice(1)) {
@@ -748,7 +754,10 @@ export function findReadonlyArgViolation(
   if (!name) return null;
   const lower = args.map((a) => a.toLowerCase());
 
-  const violation = (flags: string[], message: string): ReadonlyArgViolation => ({
+  const violation = (
+    flags: string[],
+    message: string
+  ): ReadonlyArgViolation => ({
     command: name,
     flags,
     message,

@@ -5,16 +5,16 @@
  * 输出是固定顺序的 closer 规格：tool/result → request/end → turn/end。
  * 本模块只做纯逻辑，不读写磁盘、不分配 seq/time/sessionId。
  */
-import { isAwaitingApprovalPayload } from "@openliri/infra/utils/toolContract";
-import type { LiriEvent } from "../types/events";
-import { REQUEST_END_OUTCOME } from "../types/eventPayloads";
-import { SUSPENSION_PHASE } from "../state/sessionInvariant";
+import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
+import type { LiriEvent } from '../types/events';
+import { REQUEST_END_OUTCOME } from '../types/eventPayloads';
+import { SUSPENSION_PHASE } from '../state/sessionInvariant';
 
 export const INTERRUPTED_TOOL_RESULT_TEXT =
-  "工具调用在记录开始后中断，未持久化结果。请先确认外部状态；仅对只读或幂等操作可直接重试。";
-export const RECOVERY_TURN_FINISH_REASON = "canceled";
-export const RECOVERY_TERMINATION_REASON = "interrupted";
-export const INTERRUPTED_TOOL_FAILURE_KIND = "tool_error";
+  '工具调用在记录开始后中断，未持久化结果。请先确认外部状态；仅对只读或幂等操作可直接重试。';
+export const RECOVERY_TURN_FINISH_REASON = 'canceled';
+export const RECOVERY_TERMINATION_REASON = 'interrupted';
+export const INTERRUPTED_TOOL_FAILURE_KIND = 'tool_error';
 
 export interface OpenToolCallInfo {
   seq: number;
@@ -39,18 +39,18 @@ export interface RecoveryCloserInput {
 }
 
 export interface RecoveryCloserSpec {
-  type: "tool/result" | "request/end" | "turn/end";
+  type: 'tool/result' | 'request/end' | 'turn/end';
   data: Record<string, unknown>;
 }
 
 function removeMatchingOpenCall(
   calls: Map<number, OpenToolCallInfo>,
-  data: { toolCallId?: unknown; callSeq?: unknown },
+  data: { toolCallId?: unknown; callSeq?: unknown }
 ): void {
   const toolCallId =
-    typeof data.toolCallId === "string" ? data.toolCallId : undefined;
+    typeof data.toolCallId === 'string' ? data.toolCallId : undefined;
   const callSeq =
-    typeof data.callSeq === "number" && data.callSeq > 0
+    typeof data.callSeq === 'number' && data.callSeq > 0
       ? data.callSeq
       : undefined;
   for (const [seq, call] of calls) {
@@ -75,8 +75,8 @@ export class RecoveryEventTracker {
 
   applyEvent(event: LiriEvent): void {
     const data = (event.data ?? {}) as Record<string, unknown>;
-    if (event.type === "turn/start") {
-      const turn = typeof data.turn === "number" ? data.turn : null;
+    if (event.type === 'turn/start') {
+      const turn = typeof data.turn === 'number' ? data.turn : null;
       if (turn !== null) {
         this.openTurns.add(turn);
         this.activeTurn = turn;
@@ -87,8 +87,8 @@ export class RecoveryEventTracker {
       this.openCalls.clear();
       return;
     }
-    if (event.type === "turn/end") {
-      const turn = typeof data.turn === "number" ? data.turn : null;
+    if (event.type === 'turn/end') {
+      const turn = typeof data.turn === 'number' ? data.turn : null;
       if (turn !== null) {
         this.openTurns.delete(turn);
         this.suspendedTurns.delete(turn);
@@ -97,18 +97,18 @@ export class RecoveryEventTracker {
       this.openCalls.clear();
       return;
     }
-    if (event.type === "request/start") {
+    if (event.type === 'request/start') {
       this.openRequests.set(event.seq, this.activeTurn);
       return;
     }
-    if (event.type === "request/end") {
+    if (event.type === 'request/end') {
       const requestId = Number(data.requestId);
       if (Number.isFinite(requestId)) this.openRequests.delete(requestId);
       return;
     }
-    if (event.type === "session/suspension") {
-      const phase = typeof data.phase === "string" ? data.phase : "";
-      const turn = typeof data.turn === "number" ? data.turn : 0;
+    if (event.type === 'session/suspension') {
+      const phase = typeof data.phase === 'string' ? data.phase : '';
+      const turn = typeof data.turn === 'number' ? data.turn : 0;
       if (turn <= 0) return;
       if (phase === SUSPENSION_PHASE.suspended) this.suspendedTurns.add(turn);
       else if (
@@ -120,21 +120,21 @@ export class RecoveryEventTracker {
       }
       return;
     }
-    if (event.type === "assistant/tool_call") {
+    if (event.type === 'assistant/tool_call') {
       const toolCallId =
-        typeof data.toolCallId === "string" ? data.toolCallId : "";
+        typeof data.toolCallId === 'string' ? data.toolCallId : '';
       if (!toolCallId) return;
       this.openCalls.set(event.seq, {
         seq: event.seq,
         toolCallId,
-        ...(typeof data.name === "string" ? { toolName: data.name } : {}),
-        ...(typeof data.messageId === "string"
+        ...(typeof data.name === 'string' ? { toolName: data.name } : {}),
+        ...(typeof data.messageId === 'string'
           ? { messageId: data.messageId }
           : {}),
       });
       return;
     }
-    if (event.type === "tool/result") {
+    if (event.type === 'tool/result') {
       if (isAwaitingApprovalPayload(data.result)) return;
       removeMatchingOpenCall(this.openCalls, {
         toolCallId: data.toolCallId,
@@ -142,7 +142,7 @@ export class RecoveryEventTracker {
       });
       return;
     }
-    if (event.type === "tool/canceled") {
+    if (event.type === 'tool/canceled') {
       removeMatchingOpenCall(this.openCalls, {
         toolCallId: data.toolCallId,
         callSeq: data.callSeq,
@@ -180,12 +180,12 @@ export class RecoveryEventTracker {
 }
 
 export function planRecoveryClosers(
-  input: RecoveryCloserInput,
+  input: RecoveryCloserInput
 ): RecoveryCloserSpec[] {
   const plan: RecoveryCloserSpec[] = [];
   for (const call of [...input.openToolCalls].sort((a, b) => a.seq - b.seq)) {
     plan.push({
-      type: "tool/result",
+      type: 'tool/result',
       data: {
         callSeq: call.seq,
         toolCallId: call.toolCallId,
@@ -198,11 +198,11 @@ export function planRecoveryClosers(
     });
   }
   const requests = [...input.openRequests].sort(
-    (a, b) => a.requestId - b.requestId,
+    (a, b) => a.requestId - b.requestId
   );
   for (const request of requests) {
     plan.push({
-      type: "request/end",
+      type: 'request/end',
       data: {
         outcome: REQUEST_END_OUTCOME.aborted,
         requestId: request.requestId,
@@ -212,7 +212,7 @@ export function planRecoveryClosers(
   }
   for (const turn of [...input.openTurns].sort((a, b) => a - b)) {
     plan.push({
-      type: "turn/end",
+      type: 'turn/end',
       data: {
         turn,
         finishReason: input.turnFinishReason,

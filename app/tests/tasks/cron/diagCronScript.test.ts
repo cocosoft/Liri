@@ -129,6 +129,33 @@ function seed(): void {
     'not-a-date',
     validSchedule
   );
+  insertJob.run(
+    'drift-tz',
+    '时区漂移',
+    'scheduled',
+    null,
+    null,
+    new Date(now + 3_600_000).toISOString(),
+    JSON.stringify({
+      kind: 'cron',
+      expr: '0 9 * * *',
+      tz: 'Asia/Shanghai',
+      display: 'x',
+    })
+  );
+  insertJob.run(
+    'missing-rrule-tz',
+    'RRULE 缺时区',
+    'scheduled',
+    null,
+    null,
+    new Date(now + 3_600_000).toISOString(),
+    JSON.stringify({
+      kind: 'rrule',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      display: 'x',
+    })
+  );
 
   const insertReplay = db.prepare(
     `INSERT INTO channel_delivery_replays (delivery_id, replayed_at, claimed_at, owner_token)
@@ -189,7 +216,17 @@ function seed(): void {
 function runDiag(extra: string[] = []) {
   const proc = spawnSync(
     process.execPath,
-    ['run', 'scripts/diag-cron.ts', '--db', dbPath, '--limit', '10', ...extra],
+    [
+      'run',
+      'scripts/diag-cron.ts',
+      '--db',
+      dbPath,
+      '--limit',
+      '10',
+      '--app-timezone',
+      'UTC',
+      ...extra,
+    ],
     { cwd: repoRoot, encoding: 'utf8' }
   );
   const stdout = proc.stdout ?? '';
@@ -199,6 +236,14 @@ function runDiag(extra: string[] = []) {
     report: JSON.parse(stdout) as {
       ok: boolean;
       summary: Record<string, number>;
+      options?: { appTimezone?: string };
+      checks?: {
+        timezoneAnomalies?: Array<{
+          id: string;
+          issues: string[];
+          expectedTimezone?: string;
+        }>;
+      };
     },
   };
 }
@@ -231,15 +276,27 @@ describe('scripts/diag-cron.ts（只读诊断）', () => {
     expect(report.summary.deliveryQueueBacklog).toBe(0);
     expect(report.summary.deliveryRetryExhausted).toBe(1);
     expect(report.summary.deliveryStaleProcessing).toBe(1);
-    expect(report.summary.timezoneAnomalies).toBe(2);
-    expect(report.summary.totalIssues).toBe(8);
+    expect(report.summary.timezoneAnomalies).toBe(4);
+    expect(report.summary.totalIssues).toBe(10);
+  });
+
+  it('时区漂移与 rrule 缺时区按应用时区口径检出', () => {
+    const { report } = runDiag();
+    expect(report.options?.appTimezone).toBe('UTC');
+    expect(report.summary.timezoneAnomalies).toBe(4);
+    const anomalies = report.checks?.timezoneAnomalies ?? [];
+    const drift = anomalies.find((item) => item.id === 'drift-tz');
+    expect(drift?.issues).toContain('timezone_mismatch');
+    expect(drift?.expectedTimezone).toBe('UTC');
+    const missing = anomalies.find((item) => item.id === 'missing-rrule-tz');
+    expect(missing?.issues).toContain('missing_timezone');
   });
 
   it('队列积压阈值可配置并计入 issues', () => {
     const { exitCode, report } = runDiag(['--queue-backlog-threshold', '1']);
     expect(exitCode).toBe(0);
     expect(report.summary.deliveryQueueBacklog).toBe(1);
-    expect(report.summary.totalIssues).toBe(9);
+    expect(report.summary.totalIssues).toBe(11);
   });
 
   it('--fail-on-issues 且有异常 ⇒ 退出码 2', () => {

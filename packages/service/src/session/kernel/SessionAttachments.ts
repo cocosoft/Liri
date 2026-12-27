@@ -230,7 +230,10 @@ export function copySessionAttachmentsForFork(
   if (attachments.length === 0) return undefined;
   return attachments.map((item) => ({
     ...item,
-    payload: JSON.parse(JSON.stringify(item.payload)) as Record<string, unknown>,
+    payload: JSON.parse(JSON.stringify(item.payload)) as Record<
+      string,
+      unknown
+    >,
   }));
 }
 

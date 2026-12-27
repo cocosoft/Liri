@@ -4,37 +4,37 @@
  * 读取旧 messages.jsonl 投影与新内核事件日志，调用 `compareLegacyMessagesWithKernelEvents`
  * 产出可定位 mismatch 报告；全程只读（不修复、不写入、不改盘）。
  */
-import fs from "fs/promises";
-import path from "path";
+import fs from 'fs/promises';
+import path from 'path';
 
-import { getLogger } from "@openliri/infra/monitoring";
-import type { LiriEvent } from "../types/events";
-import type { UnifiedMessage } from "../types/UnifiedMessage";
-import type { SessionPersistencePort } from "../contracts/sessionPersistenceContract";
-import { SessionNotFoundError } from "../contracts/sessionPersistenceContract";
-import { parseLegacyMessagesJsonl } from "./LegacyMessagesMigration";
-import { parseLegacyEventsJsonl } from "./LegacyEventsMigration";
-import { deriveSessionSurface } from "./SessionSurfaceProjection";
+import { getLogger } from '@openliri/infra/monitoring';
+import type { LiriEvent } from '../types/events';
+import type { UnifiedMessage } from '../types/UnifiedMessage';
+import type { SessionPersistencePort } from '../contracts/sessionPersistenceContract';
+import { SessionNotFoundError } from '../contracts/sessionPersistenceContract';
+import { parseLegacyMessagesJsonl } from './LegacyMessagesMigration';
+import { parseLegacyEventsJsonl } from './LegacyEventsMigration';
+import { deriveSessionSurface } from './SessionSurfaceProjection';
 import {
   compareLegacyMessagesWithKernelEvents,
   type ShadowComparisonReport,
-} from "./SessionShadowCompare";
+} from './SessionShadowCompare';
 import {
   applySessionProjectionOverlay,
   readSessionProjectionOverlayFromMetadataFile,
   type SessionProjectionOverlay,
-} from "./SessionMessageProjectionOverlay";
-import { listLegacySessionSources } from "./LegacySessionLayout";
+} from './SessionMessageProjectionOverlay';
+import { listLegacySessionSources } from './LegacySessionLayout';
 
-const logger = getLogger("session:kernel:shadowScanner");
+const logger = getLogger('session:kernel:shadowScanner');
 
 /** 2026-12-26：同进程内 missing-* 告警按 sessionId+status 去重，避免每轮扫描刷屏 */
 const warnedMissingKeys = new Set<string>();
 function warnMissingOnce(
-  status: "missing-legacy" | "missing-kernel",
+  status: 'missing-legacy' | 'missing-kernel',
   sessionId: string,
   message: string,
-  meta: Record<string, unknown>,
+  meta: Record<string, unknown>
 ): void {
   const key = `${status}:${sessionId}`;
   if (warnedMissingKeys.has(key)) {
@@ -57,7 +57,10 @@ export function resetShadowScannerWarnState(): void {
 }
 
 export type ShadowScanStatus =
-  "compared" | "missing-legacy" | "missing-kernel" | "empty-legacy";
+  | 'compared'
+  | 'missing-legacy'
+  | 'missing-kernel'
+  | 'empty-legacy';
 
 export interface ShadowScanResult {
   sessionId: string;
@@ -83,35 +86,35 @@ export interface ShadowScanOptions {
 
 async function readLegacyProjectionOverlay(
   legacyFilePath: string,
-  explicitPath?: string,
+  explicitPath?: string
 ): Promise<SessionProjectionOverlay | null> {
   const metadataPath =
-    explicitPath ?? path.join(path.dirname(legacyFilePath), "session.json");
+    explicitPath ?? path.join(path.dirname(legacyFilePath), 'session.json');
   return readSessionProjectionOverlayFromMetadataFile(metadataPath);
 }
 
 export async function scanSessionShadow(
-  options: ShadowScanOptions,
+  options: ShadowScanOptions
 ): Promise<ShadowScanResult> {
   const { sessionId, legacyFilePath, port } = options;
 
   let raw: string;
   try {
-    raw = await fs.readFile(legacyFilePath, "utf-8");
+    raw = await fs.readFile(legacyFilePath, 'utf-8');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
       warnMissingOnce(
-        "missing-legacy",
+        'missing-legacy',
         sessionId,
-        "shadowScanner: 旧投影文件不存在，跳过对比",
+        'shadowScanner: 旧投影文件不存在，跳过对比',
         {
           sessionId,
           legacyFilePath,
-        },
+        }
       );
       return {
         sessionId,
-        status: "missing-legacy",
+        status: 'missing-legacy',
         legacyPath: legacyFilePath,
         legacyMessages: 0,
         kernelEvents: 0,
@@ -125,7 +128,7 @@ export async function scanSessionShadow(
   // 旧数据源：messages.jsonl（v0 投影）或 events.jsonl（v1 事件日志）
   let legacyMessages: unknown[];
   let badLines: number;
-  if (path.basename(legacyFilePath) === "events.jsonl") {
+  if (path.basename(legacyFilePath) === 'events.jsonl') {
     const parsedEvents = parseLegacyEventsJsonl(raw);
     badLines = parsedEvents.badLines;
     legacyMessages = deriveSessionSurface(parsedEvents.events)
@@ -138,7 +141,7 @@ export async function scanSessionShadow(
   if (legacyMessages.length === 0) {
     return {
       sessionId,
-      status: "empty-legacy",
+      status: 'empty-legacy',
       legacyPath: legacyFilePath,
       legacyMessages: 0,
       kernelEvents: 0,
@@ -150,7 +153,7 @@ export async function scanSessionShadow(
   // 否则已删除/改写的消息会被误判为内核多出或内容不一致。
   const overlay = await readLegacyProjectionOverlay(
     legacyFilePath,
-    options.sessionMetadataPath,
+    options.sessionMetadataPath
   );
   legacyMessages = applySessionProjectionOverlay(
     legacyMessages as Array<{
@@ -158,7 +161,7 @@ export async function scanSessionShadow(
       lastEventSeq?: number;
       blocks?: unknown;
     }>,
-    overlay,
+    overlay
   ) as unknown[];
 
   let events: LiriEvent[];
@@ -175,14 +178,14 @@ export async function scanSessionShadow(
   } catch (err) {
     if (err instanceof SessionNotFoundError) {
       warnMissingOnce(
-        "missing-kernel",
+        'missing-kernel',
         sessionId,
-        "shadowScanner: 新内核会话不存在，无法对比",
-        { sessionId },
+        'shadowScanner: 新内核会话不存在，无法对比',
+        { sessionId }
       );
       return {
         sessionId,
-        status: "missing-kernel",
+        status: 'missing-kernel',
         legacyPath: legacyFilePath,
         legacyMessages: legacyMessages.length,
         kernelEvents: 0,
@@ -196,11 +199,11 @@ export async function scanSessionShadow(
   const report = compareLegacyMessagesWithKernelEvents(
     legacyMessages as UnifiedMessage[],
     events,
-    overlay,
+    overlay
   );
   return {
     sessionId,
-    status: "compared",
+    status: 'compared',
     legacyPath: legacyFilePath,
     legacyMessages: legacyMessages.length,
     kernelEvents: events.length,
@@ -225,14 +228,14 @@ export interface ShadowScanBatchResult {
 }
 
 export function summarizeShadowResults(
-  results: ShadowScanResult[],
+  results: ShadowScanResult[]
 ): ShadowScanBatchResult {
-  const okCount = results.filter((r) => r.status === "compared" && r.ok).length;
+  const okCount = results.filter((r) => r.status === 'compared' && r.ok).length;
   const mismatchCount = results.filter(
-    (r) => r.status === "compared" && !r.ok,
+    (r) => r.status === 'compared' && !r.ok
   ).length;
   const missingCount = results.filter(
-    (r) => r.status === "missing-legacy" || r.status === "missing-kernel",
+    (r) => r.status === 'missing-legacy' || r.status === 'missing-kernel'
   ).length;
   return {
     total: results.length,
@@ -244,7 +247,7 @@ export function summarizeShadowResults(
 }
 
 export async function scanSessionsShadowBatch(
-  options: ShadowScanBatchOptions,
+  options: ShadowScanBatchOptions
 ): Promise<ShadowScanBatchResult> {
   const results: ShadowScanResult[] = [];
   for (const target of options.targets) {
@@ -253,7 +256,7 @@ export async function scanSessionsShadowBatch(
         sessionId: target.sessionId,
         legacyFilePath: target.legacyFilePath,
         port: options.port,
-      }),
+      })
     );
   }
   return summarizeShadowResults(results);
@@ -268,7 +271,7 @@ export interface ShadowDirectoryScanOptions {
  * 旧会话目录批量只读影子扫描：目录约定 `<legacySessionsDir>/<sessionId>/messages.jsonl`。
  */
 export async function scanLegacySessionsDirectoryShadow(
-  options: ShadowDirectoryScanOptions,
+  options: ShadowDirectoryScanOptions
 ): Promise<ShadowScanBatchResult> {
   const { legacySessionsDir, port } = options;
   const sources = await listLegacySessionSources(legacySessionsDir);
@@ -283,7 +286,7 @@ export async function scanLegacySessionsDirectoryShadow(
         sessionId: source.sessionId,
         legacyFilePath,
         port,
-      }),
+      })
     );
   }
   results.sort((a, b) => a.sessionId.localeCompare(b.sessionId));

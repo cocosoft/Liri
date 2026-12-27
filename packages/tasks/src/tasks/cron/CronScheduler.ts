@@ -3,6 +3,7 @@
  * 基于 SQLite 持久化实现跨进程安全的任务调度与执行
  */
 
+import { createHash } from 'crypto';
 import { getLogger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { CRON_RUNNING_JOB_STALE_MS } from '@openliri/infra/constants';
@@ -28,7 +29,7 @@ import {
   getCalendarEventBus,
   CalendarEvents,
 } from '@openliri/office/calendar/CalendarEventBus';
-import type { CronRunLog } from './CronRunLog';
+import { cronRunLogEntryId, type CronRunLog } from './CronRunLog';
 import type { DeliveryQueue, DeliveryQueueEntry } from './DeliveryQueue';
 // 2026-10-01 D-161（`R00-001`）：cron 求值工具已整模块搬迁至 `utils/cron.ts`（infra）
 import {
@@ -911,21 +912,29 @@ export class CronScheduler implements SchedulerLifecycle {
         result.durationMs
       );
       let deliveryError: string | undefined;
+      let deliveryStatus = 'skipped';
       if (!shadowed && this.callbacks.dispatchDelivery && !job.silent) {
         try {
           await this.dispatchDeliveryWithSpan(job, result);
+          deliveryStatus = 'ok';
         } catch (deliveryError_) {
           deliveryError =
             deliveryError_ instanceof Error
               ? deliveryError_.message
               : String(deliveryError_);
+          deliveryStatus = 'failed';
           handleError(deliveryError_, {
             module: 'tasks:cron:scheduler',
             action: '手动执行投递失败',
             context: { jobId: job.id },
           });
           if (this.deliveryQueue) {
-            await this.deliveryQueue.enqueue(job, result, deliveryError);
+            await this.deliveryQueue.enqueue(
+              job,
+              result,
+              deliveryError,
+              cronRunLogEntryId(job.id, startTime)
+            );
           }
         }
       }
@@ -942,7 +951,8 @@ export class CronScheduler implements SchedulerLifecycle {
             undefined,
             job.sessionKey,
             deliveryError,
-            scheduledAtMs
+            scheduledAtMs,
+            deliveryStatus
           )
           .catch((logErr) => {
             logger.warning('[CronScheduler] 记录手动运行日志失败', {
@@ -1078,6 +1088,7 @@ export class CronScheduler implements SchedulerLifecycle {
 
       // 投递结果（静默任务跳过通知）
       let deliveryError: string | undefined;
+      let deliveryStatus = 'skipped';
       let nextRunAtMs: number | undefined;
       if (job.silent) {
         logger.info('[CronScheduler] 静默任务完成（跳过通知）', {
@@ -1088,11 +1099,13 @@ export class CronScheduler implements SchedulerLifecycle {
       if (!shadowed && this.callbacks.dispatchDelivery && !job.silent) {
         try {
           await this.dispatchDeliveryWithSpan(job, result);
+          deliveryStatus = 'ok';
         } catch (deliveryError_) {
           deliveryError =
             deliveryError_ instanceof Error
               ? deliveryError_.message
               : String(deliveryError_);
+          deliveryStatus = 'failed';
           handleError(deliveryError_, {
             module: 'tasks:cron:scheduler',
             action: '投递失败',
@@ -1109,7 +1122,12 @@ export class CronScheduler implements SchedulerLifecycle {
           // 将失败投递加入重试队列
           if (this.deliveryQueue) {
             try {
-              await this.deliveryQueue.enqueue(job, result, deliveryError);
+              await this.deliveryQueue.enqueue(
+                job,
+                result,
+                deliveryError,
+                cronRunLogEntryId(job.id, startTime)
+              );
               logger.info('[CronScheduler] 投递已加入重试队列', {
                 jobId: job.id,
               });
@@ -1149,7 +1167,8 @@ export class CronScheduler implements SchedulerLifecycle {
             undefined,
             job.sessionKey,
             deliveryError,
-            scheduledAt
+            scheduledAt,
+            deliveryStatus
           )
           .catch((logErr) => {
             logger.warning('[CronScheduler] 记录运行日志失败', {
@@ -1490,31 +1509,73 @@ export class CronScheduler implements SchedulerLifecycle {
   async processDeliveries(): Promise<number> {
     if (!this.deliveryQueue) return 0;
 
-    return this.deliveryQueue.processNext(async (entry: DeliveryQueueEntry) => {
-      const job = await this.store.getJob(entry.jobId);
-      if (!job) {
-        logger.warning('[CronScheduler] 投递重试：作业已不存在', {
-          jobId: entry.jobId,
-        });
-        return false;
-      }
+    let rawDbPath: unknown;
+    try {
+      rawDbPath =
+        typeof this.deliveryQueue.getDbPath === 'function'
+          ? this.deliveryQueue.getDbPath()
+          : '';
+    } catch {
+      // @ignore-catch — 测试假队列未暴露路径时回退共享内存锁名
+      rawDbPath = '';
+    }
+    const dbLockKey =
+      typeof rawDbPath === 'string' && rawDbPath.trim() ? rawDbPath : 'memory';
+    const lockHash = createHash('sha1')
+      .update(dbLockKey)
+      .digest('hex')
+      .slice(0, 16);
+    const { createCronLock } = await import('../CrossProcessLock');
+    const lock = createCronLock(`delivery-retry-${lockHash}`);
+    if (!lock.tryAcquire()) {
+      return 0;
+    }
 
-      if (!this.callbacks.dispatchDelivery) {
-        logger.warning('[CronScheduler] 投递重试：未设置投递处理器');
-        return false;
-      }
+    try {
+      return await this.deliveryQueue.processNext(
+        async (entry: DeliveryQueueEntry) => {
+          const job = await this.store.getJob(entry.jobId);
+          if (!job) {
+            logger.warning('[CronScheduler] 投递重试：作业已不存在', {
+              jobId: entry.jobId,
+            });
+            return false;
+          }
 
-      const payload = entry.payload;
-      await this.dispatchDeliveryWithSpan(job, {
-        success: payload.result.success,
-        output: payload.result.output,
-        finalResponse: payload.result.finalResponse,
-        error: payload.result.error,
-        durationMs: payload.result.durationMs,
-      });
+          if (!this.callbacks.dispatchDelivery) {
+            logger.warning('[CronScheduler] 投递重试：未设置投递处理器');
+            return false;
+          }
 
-      return true;
-    });
+          const payload = entry.payload;
+          await this.dispatchDeliveryWithSpan(job, {
+            success: payload.result.success,
+            output: payload.result.output,
+            finalResponse: payload.result.finalResponse,
+            error: payload.result.error,
+            durationMs: payload.result.durationMs,
+          });
+
+          const runLogEntryId = payload.runLogEntryId;
+          if (runLogEntryId && this.runLog) {
+            try {
+              await this.runLog.updateDeliveryStatus(runLogEntryId, 'ok');
+            } catch (logErr) {
+              logger.warning('[CronScheduler] 回写投递成功日志失败', {
+                jobId: entry.jobId,
+                runLogEntryId,
+                error:
+                  logErr instanceof Error ? logErr.message : String(logErr),
+              });
+            }
+          }
+
+          return true;
+        }
+      );
+    } finally {
+      lock.release();
+    }
   }
 
   /** Task 3-2：投递 OTel span（不改变投递语义/错误传播） */

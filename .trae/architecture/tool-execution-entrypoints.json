@@ -80,11 +80,11 @@
       "note": "G6：内层工具固定（image_generate :58 / doc_generate :108）。残余风险：内层不再单独授权 ⇒ 对这两个工具的独立 deny/ask 规则不生效（仅受外层工具决策约束），已记录于治理计划。"
     },
     {
-      "file": "src/runtime/api/domainSnapshotOps.ts",
+      "file": "src/entrypoints/coreApiAppDepsFacades.ts",
       "status": "caller-authorized",
       "authorizedBy": "video-task-handlers.ts:96 authorizeToolCall（:111-119 !allowed ⇒ 403）",
       "occurrences": 1,
-      "note": "G6：本函数仅在授权后调用固定 video_generate（:517-521）。"
+      "note": "G6：video 门面仅在授权后调用固定 video_generate（自 domainSnapshotOps.ts 迁入本文件）。"
     },
     {
       "file": "src/infrastructure/http/handlers/kanban-handlers.ts",

@@ -12,7 +12,10 @@
  * 现在改为缓存**无范围**的那一次聚合，由调用方按日桶切窗口 ⇒ 缓存真正生效且只剩一次扫描。
  */
 
-import type { CostRecordRepository, DailyModelCost } from './CostRecordRepository.js';
+import type {
+  CostRecordRepository,
+  DailyModelCost,
+} from './CostRecordRepository.js';
 
 interface CacheEntry {
   data: DailyModelCost[];

@@ -46,6 +46,12 @@ const { setSelfWakeResumeHandler } =
   await import('../../src/tasks/selfwake/SelfWakeService');
 const { resolvePendingWake } =
   await import('../../src/infrastructure/http/handlers/sessionWaitFields');
+// P1-2 切片 16：getTaskOpsPort 经组合根门面 fail-closed ⇒ 装配最小依赖
+const { setCoreApiAppDeps } = await import('../../src/runtime/api/CoreAPIImpl');
+const { createTaskOpsFacade } =
+  await import('../../src/entrypoints/coreApiAppDepsFacades');
+const { minimalCoreApiAppDeps } = await import('../helpers/coreApiAppDeps');
+setCoreApiAppDeps(minimalCoreApiAppDeps({ taskOps: createTaskOpsFacade() }));
 
 describe('resolvePendingWake（会话待触发唤醒只读字段）', () => {
   beforeAll(() => {

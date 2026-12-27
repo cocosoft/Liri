@@ -42,7 +42,12 @@ import {
 // A 批外移（2026-11-05）：8 个构造期 helper 的装配收敛到单一工厂
 import { buildChatManagerHelpers } from './manager/assembly';
 // P2-1（2026-11-15）：会话级瞬时状态（工具轮次 / 状态机 / 续跑意图）外移
-import { SessionRuntimeState } from './manager/sessionRuntimeState';
+import {
+  SessionRuntimeState,
+  TAOR_MULTIPLIER_KEY_SEP,
+  shouldPersistRecalculatedTotal,
+} from './manager/sessionRuntimeState';
+export { shouldPersistRecalculatedTotal } from './manager/sessionRuntimeState';
 // C 批外移（2026-11-05）：退出前 flush / cleanShutdown 钩子注册表（main 信号链同源）
 import {
   registerCleanShutdownHandler,
@@ -183,7 +188,10 @@ import { cleanupHost } from './manager/shutdown';
 // issue #19 · Cut H（2026-10-29）：计划步骤单步执行外移
 import { executeStepPrompt } from './manager/stepExecution';
 // issue #19 · Cut H（2026-10-29）：会话流中止判定外移（契约方法保留）
-import { abortSessionStream as abortSessionStreamImpl } from './manager/streamAbort';
+import {
+  abortSessionStream as abortSessionStreamImpl,
+  waitForAbortSettled,
+} from './manager/streamAbort';
 // issue #17 · D2 / D3（2026-10-29）：对话记忆抽取、按模型名选客户端外移
 import { extractMemoryFromChat as extractMemoryFromChatImpl } from './manager/memoryExtract';
 import { getClientForModel as getClientForModelImpl } from './manager/modelClient';
@@ -272,33 +280,6 @@ import { TaskStatus } from '@modules/tasks/types';
 
 import { RollbackIntegration } from '@openliri/infra/security';
 import type { FileOperation } from '@openliri/infra/security';
-
-/**
- * 崩溃恢复重算 `totalMessages` 是否应**落盘**？（纯判据，2026-09-26）
- *
- * 落盘目的是修正"崩溃前残留在 `metadata` 里的旧计数"。可修正的前提是**本次确实读到了消息**：
- * 去重后为空时，无法区分"会话本就无消息"与"`messages.jsonl` 已丢失"，落盘只会把丢失
- * 固化成 `totalMessages: 0` 并掩盖真相；而旧实现还会借 `persistSession` 的
- * `mkdir(recursive)` 把**已被软删的会话目录重建**出来 ⇒ 与 K-6 自愈构成无终止循环
- * （实测单会话被删 **533 次**、`.trash` 累积 **7002 项**）。
- *
- * @param previous 磁盘上残存的旧计数（可为 undefined）
- * @param recalculated 本次去重后的真实条数
- */
-export function shouldPersistRecalculatedTotal(
-  previous: number | undefined,
-  recalculated: number
-): boolean {
-  return recalculated > 0 && previous !== recalculated;
-}
-
-/**
- * 扩容续跑的缓存键分隔符（`${sessionId}::turnsX${multiplier}`）。
- *
- * 2026-10-19（会话级对象生命周期修复）：键的生成与「按会话回收/去重」必须同源，
- * 禁止各处再写字面量 `'::turnsX'`（否则回收逻辑会与键格式悄悄漂移）。
- */
-const TAOR_MULTIPLIER_KEY_SEP = '::turnsX';
 
 /**
  * 聊天管理器实现
@@ -410,24 +391,17 @@ export class ChatManagerImpl implements ChatManager {
     );
   }
 
-  /**
-   * P1-4: 确定性等待旧流中止后的清理（替代硬编码 setTimeout 100ms）
-   * abort() 同步设置 signal.aborted，旧流在下一个 await 点感知并进入清理
-   * （Provider 层取消 reader → 抛错 → finally 释放锁 → _finalizeStreamMessage 删 controller）。
-   * 轮询 _sessionAbortControllers 直到旧流被移除；500ms 兜底——若 Provider 不响应
-   * signal（仅靠 60s 无数据超时），不再无限等待，新流直接开始（互不阻塞，锁独立）。
-   */
+  /** P1-4：确定性等待旧流中止后的清理（实现外移至 `manager/streamAbort.ts`） */
   private async _waitForAbortSettled(
     sessionId: string,
     controller: AbortController
   ): Promise<void> {
-    const deadline = Date.now() + 500;
-    while (Date.now() < deadline) {
-      if (this._sessionAbortControllers.get(sessionId) !== controller) return;
-      await new Promise((r) => setTimeout(r, 20));
-    }
+    await waitForAbortSettled(
+      (sid) => this._sessionAbortControllers.get(sid),
+      sessionId,
+      controller
+    );
   }
-
   /**
    * 传统工具循环最大轮次（防止无 TAORLoop 保护时的死循环）
    * 基础阈值解析统一入口：loopTurnLimits.resolveBaseToolTurns（调用方分级基础，

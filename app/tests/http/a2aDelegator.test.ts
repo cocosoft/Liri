@@ -14,6 +14,16 @@ import {
   createCoreApiDelegator,
   type A2ADelegationCore,
 } from '../../src/infrastructure/http/handlers/routes/a2a-delegator';
+import { setCoreApiAppDeps } from '../../src/runtime/api/CoreAPIImpl';
+import { createA2APortFacade } from '../../src/entrypoints/coreApiAppDepsFacades';
+import { minimalCoreApiAppDeps } from '../helpers/coreApiAppDeps';
+
+// P1-2 切片 8/17：A2A 人格查询经 getCoreAPI().getA2APort() fail-closed ⇒ 装配最小依赖
+setCoreApiAppDeps(
+  minimalCoreApiAppDeps({
+    a2aPort: createA2APortFacade(),
+  })
+);
 
 interface Recorded {
   sessions: { title?: string; mode?: string; metadata?: unknown }[];

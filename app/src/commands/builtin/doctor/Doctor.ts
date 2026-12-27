@@ -10,7 +10,16 @@
  */
 
 import type { CommandContext, CommandResult } from '@modules/commands';
-import { DoctorCheck, runDoctorChecks } from './DoctorCheck.js';
+import {
+  analyzeDiagnosisResults,
+  formatDetailedResults,
+  formatDiagnosisOverview,
+  getDoctorCheckResults,
+  getHealthStatusText,
+  getStatusIcon,
+  type DiagnosisResult,
+  type SystemDiagnosis,
+} from './DoctorDiagnostics.js';
 import { detectUnifiedProviders } from '@modules/ai';
 
 import { getLogger } from '@openliri/infra/monitoring';
@@ -21,32 +30,6 @@ const logger = getLogger('commands:builtin:doctor:Doctor');
  */
 function hasAnyApiKey(): boolean {
   return detectUnifiedProviders().length > 0;
-}
-
-/**
- * 诊断检查结果
- */
-interface DiagnosisResult {
-  check: string;
-  status: 'pass' | 'warning' | 'fail';
-  message: string;
-  suggestion?: string;
-  fixCommand?: string;
-}
-
-/**
- * 系统诊断数据
- */
-interface SystemDiagnosis {
-  overallHealth: 'healthy' | 'warning' | 'critical';
-  checks: DiagnosisResult[];
-  stats: {
-    totalChecks: number;
-    passedChecks: number;
-    warningChecks: number;
-    failedChecks: number;
-  };
-  recommendations: string[];
 }
 
 /**
@@ -146,106 +129,6 @@ async function handleHelp(): Promise<CommandResult> {
       '别名: /diagnose, /health-check',
     ].join('\n'),
   };
-}
-
-/**
- * 获取健康状态图标
- */
-function getStatusIcon(status: string): string {
-  switch (status) {
-    case 'pass':
-      return '✅';
-    case 'warning':
-      return '⚠️';
-    case 'fail':
-      return '❌';
-    default:
-      return '❓';
-  }
-}
-
-/**
- * 获取健康状态文本
- */
-function getHealthStatusText(status: string): string {
-  switch (status) {
-    case 'healthy':
-      return '健康';
-    case 'warning':
-      return '警告';
-    case 'critical':
-      return '严重';
-    default:
-      return '未知';
-  }
-}
-
-/**
- * 生成状态概览文本
- */
-function formatDiagnosisOverview(diagnosis: SystemDiagnosis): string {
-  return [
-    `总体健康状态: ${getHealthStatusText(diagnosis.overallHealth)}`,
-    `检查项总数: ${diagnosis.stats.totalChecks}`,
-    `通过: ${diagnosis.stats.passedChecks} | 警告: ${diagnosis.stats.warningChecks} | 失败: ${diagnosis.stats.failedChecks}`,
-  ].join('\n');
-}
-
-/**
- * 生成详细结果文本
- */
-function formatDetailedResults(checks: DiagnosisResult[]): string {
-  return checks
-    .map((check) => {
-      const line = `${getStatusIcon(check.status)} ${check.check}: ${check.message}`;
-      if (check.suggestion) {
-        return line + `\n   建议: ${check.suggestion}`;
-      }
-      return line;
-    })
-    .join('\n');
-}
-
-/**
- * 分析诊断结果
- */
-function analyzeDiagnosisResults(checks: DiagnosisResult[]): SystemDiagnosis {
-  const stats = {
-    totalChecks: checks.length,
-    passedChecks: checks.filter((c) => c.status === 'pass').length,
-    warningChecks: checks.filter((c) => c.status === 'warning').length,
-    failedChecks: checks.filter((c) => c.status === 'fail').length,
-  };
-
-  let overallHealth: 'healthy' | 'warning' | 'critical' = 'healthy';
-  if (stats.failedChecks > 0) {
-    overallHealth = 'critical';
-  } else if (stats.warningChecks > 0) {
-    overallHealth = 'warning';
-  }
-
-  const recommendations = checks
-    .filter((c) => c.status !== 'pass' && c.suggestion)
-    .map((c) => c.suggestion!);
-
-  return { overallHealth, checks, stats, recommendations };
-}
-
-/**
- * 基于 DoctorCheck.ts 获取真实系统基础数据
- */
-function getDoctorCheckResults(): DiagnosisResult[] {
-  return runDoctorChecks().map((check: DoctorCheck) => ({
-    check: check.name,
-    status:
-      check.status === 'ok'
-        ? 'pass'
-        : check.status === 'warning'
-          ? 'warning'
-          : 'fail',
-    message: check.message,
-    suggestion: check.suggestion,
-  }));
 }
 
 /**

@@ -73,112 +73,19 @@ import { withPhase } from '@openliri/infra/diagnostics';
 
 const logger = getLogger('chat:pipeline');
 
-/**
- * S4/B3（2026-11-30，INV-EC-B3）：一次上下文截断的可对账记录。
- *
- * 由 `_truncateApiMessages` 产出、`compactContext()` 透出；流式路径
- * （`streamMessageFlow`）据此落 `context/compaction{phase:'truncated'}` 事件——
- * 修复前截断只有 `logger.debug('截断消息')`，用户与模型都无法知道"丢了几条、丢了多少 token"。
- */
-export interface ContextTruncationRecord {
-  /** 实际丢弃的消息条数 */
-  droppedMessages: number;
-  /** 截断前 token（与 afterTokens 同一估值器，可直接相减） */
-  beforeTokens: number;
-  /** 截断后 token */
-  afterTokens: number;
-  /** 归因（写入事件的 `truncateReason`） */
-  reason: NonNullable<LiriEventMap['context/compaction']['truncateReason']>;
-}
-
-/** 消息内容 → 保留度探针用纯文本（非字符串按 JSON 展平；空 ⇒ ''） */
-function messageText(message: unknown): string {
-  const content = (message as { content?: unknown } | null | undefined)
-    ?.content;
-  if (typeof content === 'string') return content;
-  if (content === undefined || content === null) return '';
-  return JSON.stringify(content);
-}
-
-/* ===================================================================
- *  PipelineContext — 管线共享上下文
- * =================================================================== */
-
-export interface PipelineContext {
-  content: string;
-  session: ChatSession;
-  options?: StreamMessageOptions;
-  imageContextService: ImageContextService;
-  llmClient: {
-    chat(
-      messages: ChatMessage[],
-      options?: Record<string, unknown>
-    ): Promise<ChatResponse>;
-    streamMessage(
-      messages: ChatMessage[],
-      options: Record<string, unknown>
-    ): AsyncGenerator<
-      string | import('@modules/ai').ThinkingProviderChunk,
-      ChatResponse
-    >;
-    getProviderId(): string;
-    /**
-     * provider 级默认模型（纯读；2026-09-27 用于发送前解析"本轮实际会用的模型"）。
-     * 可选：测试替身可不实现 ⇒ 解析链自动跳过该步。
-     */
-    getConfiguredModel?: () => string | undefined;
-  };
-  activeClient: PipelineContext['llmClient'];
-  unifiedTracker: {
-    resetStreamTokens(): void;
-    recordCompaction(before: number, after: number): void;
-  };
-  hookChainManager: {
-    execute(domain: string, payload: Record<string, unknown>): Promise<void>;
-  };
-  extractFilePathsFromText: (text: string) => string[];
-  /** S0（2026-12-11）：只投递投影事件（写盘细节由订阅者决定） */
-  emitMessageProjection: (event: MessageProjectionEvent) => Promise<void>;
-  /**
-   * 用量记账（P2-2，2026-09-23：新增可选 `requestId` 透传，**不改用量字段口径**）。
-   * `requestId` = 同请求 `request/start` 的 seq ⇒ 用量条与延迟条可归并为同一请求区间；
-   * 缺省（工具轮 / 非流式路径等拿不到时）**不写**该字段。
-   *
-   * 债四「换算接线」（2026-10-13）：新增可选 `model`（本轮实际模型）⇒ 供**金额**台账
-   * （`usedUsd`）取价换算；缺失 ⇒ 只记 token、不记金额（**不臆造金额**）。
-   */
-  recordChatResponseUsage: (
-    sessionId: string,
-    usage: unknown,
-    requestId?: number,
-    model?: string
-  ) => void;
-  extractMemoryFromChat: (
-    userMsg: string,
-    aiMsg: string,
-    sessionId: string
-  ) => Promise<void>;
-  messageService: {
-    createAssistantMessage(
-      content: string,
-      opts: { sessionId: string; id?: string }
-    ): Message;
-  };
-
-  // 管线中间数据
-  apiMessages: Record<string, unknown>[];
-  toolDefinitions: ToolDefinition[];
-  accumulatedContent: string;
-  finalResponse: ChatResponse | null;
-  /**
-   * 本次请求的 requestId（= 同请求 `request/start` 的 seq）。
-   * 由 `streamMessageFlow` 在 `recordUsage()` 前赋值（与 `finalResponse` 同一手法）；
-   * 缺省 ⇒ 用量条不带 requestId（旧行为，读端视为无可配对区间）。
-   */
-  requestId?: number;
-  assistantMessage?: Message;
-}
-
+export type {
+  ContextTruncationRecord,
+  PipelineContext,
+} from './streamPipelineTypes';
+import {
+  messageText,
+  type ContextTruncationRecord,
+  type PipelineContext,
+} from './streamPipelineTypes';
+import {
+  compactContextImpl,
+  truncateApiMessages,
+} from './streamPipelineCompact';
 /* ===================================================================
  *  StreamPipeline
  * =================================================================== */
@@ -337,7 +244,6 @@ export class StreamPipeline {
     );
   }
 
-  /** 上下文压缩（S4/B3：发生有损丢弃时额外透出 `truncated` 供调用方落事件） */
   async compactContext(): Promise<{
     applied: boolean;
     beforeTokens: number;
@@ -345,306 +251,25 @@ export class StreamPipeline {
     savedPercent: number;
     truncated?: ContextTruncationRecord;
   }> {
-    const otel = getOTelTracing();
-    const span = otel.startSpanSafe('chat:pipeline:compactContext', {
-      'session.id': this.ctx.session.id,
+    return compactContextImpl({
+      ctx: this.ctx,
+      getEffectiveModel: () => this._effectiveModel(),
     });
-    // 注：`options` 在本方法尾部仍用于进度回调（`options?.onProgress`），不可删
-    const { session, options } = this.ctx;
-    // 2026-09-27（服务端自发轮次的模型归属）：本轮**实际会用的模型** —— 自发轮次不带
-    // `options.model`，若此处只读它，`resolveMaxContextTokens('')` 会回落硬编码 128k，
-    // 导致按错误窗口压缩/截断（过压或欠保护）。此处解析一次，本方法内**全程复用**
-    // （日志 / compact 决策 / 三处窗口判定），零额外模型调用（见 `resolveEffectiveTurnModel`）。
-    const model = await this._effectiveModel();
-    const beforeCompact = estimateMessagesTokens(this.ctx.apiMessages);
-    // 耗时日志：发送路径压缩入口（skipTier3Sync 模式应毫秒级返回，不含 Tier3）
-    const ctxStart = Date.now();
-    logger.info('compaction:ctx_start — 发送路径压缩开始', {
-      sessionId: session.id,
-      model,
-      messageCount: this.ctx.apiMessages.length,
-      estimatedTokens: beforeCompact,
-      skipTier3Sync: true,
-      // INV-EC-B4（2026-12-01）：本路径按**模型窗口**判定（`resolveMaxContextTokens`），
-      // 不是 45K 分层工作集窗口；两者不得混算节省率。
-      windowBasis: 'model',
-    });
-
-    // 压缩结果（try 内赋值，供完成日志引用）；B3-3：含可选 `failure` 归因
-    let compResult: CompactionOutcome | undefined;
-    // S4/B3：本次调用是否发生**有损截断**（四条路径至多命中一条）
-    let truncated: ContextTruncationRecord | null = null;
-
-    try {
-      compResult = await compactionOrchestrator.compact(
-        this.ctx.apiMessages as unknown as ChatMessage[],
-        { model, sessionId: session.id },
-        // 异步压缩（2026-08-14 补充落地）：发送路径不阻塞等待 Tier3（LLM 摘要），
-        // 仅同步 Tier1/2；Tier3 由发送后 compactSessionInBackground 后台执行写回
-        { skipTier3Sync: true }
-      );
-      if (compResult.applied) {
-        span?.addEvent('compaction.applied', {
-          before: beforeCompact,
-          after: estimateMessagesTokens(
-            compResult.messages as unknown as ChatMessage[]
-          ),
-        });
-        this.ctx.apiMessages = compResult.messages as unknown as Record<
-          string,
-          unknown
-        >[];
-        // C5 修复（压缩链路排查 2026-08-13）：压缩 applied 后仍校验是否 ≤ 窗口——
-        // 与 sendMessageFlow 一致。Tier3 内部仅保证 afterTokens < beforeTokens，
-        // 压缩后仍超限直接发送会 400 context 超限，追加截断兜底。
-        const postAfter = estimateMessagesTokens(this.ctx.apiMessages);
-        const postMaxCtx = resolveMaxContextTokens(model);
-        if (postMaxCtx > 0 && postAfter > postMaxCtx) {
-          logger.warn('compaction:post_check — 压缩后仍超窗口，追加截断', {
-            sessionId: session.id,
-            afterTokens: postAfter,
-            maxCtx: postMaxCtx,
-          });
-          truncated =
-            (await this._truncateApiMessages(
-              postMaxCtx,
-              session.id,
-              'post_compaction_overflow'
-            )) ?? truncated;
-        }
-      } else {
-        // B3-3（2026-09-23）：压缩**失败**（编排器已结构化归因，`CompactionOutcome.failure`）
-        // ⇒ 走本方法**既有**的失败通道（span 事件 `compaction.failed` + WARN，与下方 catch
-        // 分支同口径），**不再误报为 skipped**。兜底行为不变：照旧转入截断策略。
-        if (compResult.failure) {
-          span?.addEvent('compaction.failed', {
-            reason: compResult.failure.reason,
-            error: compResult.failure.message,
-            probePhase: compResult.failure.probePhase ?? '',
-          });
-          logger.warn('compaction:failed — 降级到截断策略（结构化归因）', {
-            sessionId: session.id,
-            reason: compResult.failure.reason,
-            error: compResult.failure.message,
-            probePhase: compResult.failure.probePhase,
-            elapsedMs: compResult.failure.elapsedMs,
-          });
-        } else {
-          span?.addEvent('compaction.skipped', {
-            reason: 'orchestrator_not_applied',
-          });
-          logger.info('compaction:skipped — 未压缩，转入截断策略', {
-            sessionId: session.id,
-            beforeTokens: beforeCompact,
-            afterTokens: estimateMessagesTokens(this.ctx.apiMessages),
-            reason: 'orchestrator_not_applied',
-          });
-        }
-        const maxCtx = resolveMaxContextTokens(model);
-        const afterTokens = estimateMessagesTokens(this.ctx.apiMessages);
-        // P1-4（2026-08-27）：context-overflow 强触发——常规评估未压缩但确认超窗口时，
-        // 以 trigger 决策强制再跑一次 Tier1/2（毫秒级，仍 skipTier3Sync），
-        // 截断仅作最后兜底，避免"确认溢出却只截断丢信息"（对标 dsh context-overflow trigger）。
-        if (maxCtx > 0 && afterTokens > maxCtx) {
-          const forced = await compactionOrchestrator.compact(
-            this.ctx.apiMessages as unknown as ChatMessage[],
-            { model, sessionId: session.id },
-            {
-              skipTier3Sync: true,
-              preEvaluated: {
-                decision: 'trigger' as const,
-                // G2（2026-11-18）：本处 afterTokens 为原始估算，三值同源（未过 tracker）
-                rawInputTokens: afterTokens,
-                uncalibratedTotal: afterTokens,
-                calibratedTotal: afterTokens,
-                estimateLowerBound: false,
-                maxTokens: maxCtx,
-                ratio: maxCtx > 0 ? afterTokens / maxCtx : 0,
-              },
-            }
-          );
-          if (forced.applied) {
-            this.ctx.apiMessages = forced.messages as unknown as Record<
-              string,
-              unknown
-            >[];
-            logger.warn(
-              'compaction:context_overflow — 强制压缩生效（截断前压缩）',
-              {
-                sessionId: session.id,
-                beforeTokens: afterTokens,
-                afterTokens: estimateMessagesTokens(this.ctx.apiMessages),
-                maxCtx,
-              }
-            );
-          } else {
-            logger.warn(
-              'compaction:context_overflow — 强制压缩仍无效，执行截断兜底',
-              {
-                sessionId: session.id,
-                tokens: afterTokens,
-                maxCtx,
-              }
-            );
-            truncated =
-              (await this._truncateApiMessages(
-                maxCtx,
-                session.id,
-                'forced_compaction_ineffective'
-              )) ?? truncated;
-          }
-        } else {
-          truncated =
-            (await this._truncateApiMessages(
-              maxCtx,
-              session.id,
-              'compaction_not_applied'
-            )) ?? truncated;
-        }
-      }
-    } catch (compErr) {
-      span?.addEvent('compaction.failed', {
-        error: compErr instanceof Error ? compErr.message : String(compErr),
-      });
-      logger.warn('compaction:failed — 降级到截断策略', {
-        sessionId: session.id,
-        error: compErr instanceof Error ? compErr.message : String(compErr),
-      });
-      const maxCtx = resolveMaxContextTokens(model);
-      truncated =
-        (await this._truncateApiMessages(
-          maxCtx,
-          session.id,
-          'compaction_exception'
-        )) ?? truncated;
-      handleError(compErr, {
-        module: 'chat:manager',
-        action: 'compaction',
-        context: { sessionId: session.id },
-      }).catch(() => {});
-    } finally {
-      try {
-        otel.endSpanSafe(span);
-      } catch {
-        /* span 可能已结束 */
-      }
-    }
-
-    const applied = compResult?.applied ?? false;
-    const afterTokens = estimateMessagesTokens(this.ctx.apiMessages);
-    const savedPercent =
-      afterTokens > 0 ? Math.round((1 - afterTokens / beforeCompact) * 100) : 0;
-    if (savedPercent > 0) {
-      // B19 P1-A：与 ctx_done 同源字段（applied/savedPercent/truncated 同值），
-      // 消除"completed 省 91% + ctx_done applied:false"的自相矛盾日志。
-      logger.info('compaction:completed', {
-        sessionId: session.id,
-        before: beforeCompact,
-        after: afterTokens,
-        savedPercent,
-        applied,
-        truncated: truncated !== null,
-      });
-      options?.onProgress?.({
-        stage: 'generating',
-        message: `上下文已压缩: ${beforeCompact} → ${afterTokens} tokens（节省 ${savedPercent}%）`,
-      });
-      // 1.8 修复：压缩提示不再落盘为系统消息（context_state 仅作流式进度提示，
-      // 落盘会污染会话内容与导出文件）；压缩记录由 logger + unifiedTracker 保留。
-      this.ctx.unifiedTracker.recordCompaction(beforeCompact, afterTokens);
-    }
-
-    // 耗时日志：发送路径压缩完成——elapsedMs 应毫秒级（Tier1/2 同步）；
-    // 若接近 60s 说明 skipTier3Sync 未生效（Tier3 仍同步阻塞），据此确认异步化效果
-    const ctxElapsed = Date.now() - ctxStart;
-    logger.info('compaction:ctx_done — 发送路径压缩完成', {
-      sessionId: session.id,
-      elapsedMs: ctxElapsed,
-      applied,
-      savedPercent,
-      beforeTokens: beforeCompact,
-      afterTokens: estimateMessagesTokens(this.ctx.apiMessages),
-      skipTier3Sync: true,
-      tier3SyncBlocked: ctxElapsed > 5000,
-    });
-
-    // 返回压缩信息（供 streamMessageFlow 发射前端可见的压缩状态块）
-    return {
-      applied,
-      beforeTokens: beforeCompact,
-      afterTokens: estimateMessagesTokens(this.ctx.apiMessages),
-      savedPercent,
-      // S4/B3：有损丢弃必须可被上层落事件（无丢弃 ⇒ 不带该键，保持既有载荷形状）
-      ...(truncated ? { truncated } : {}),
-    };
   }
 
-  /**
-   * 把 apiMessages 丢到 `maxTokens` 以内（保留 system + 最新消息）。
-   *
-   * S4/B3（2026-11-30）：返回**可对账记录**（丢了几条 / 前后 token / 归因），
-   * 由 `compactContext()` 透出、调用方落 `context/compaction{phase:'truncated'}`；
-   * 无丢弃 ⇒ `null`（不产生噪音事件）。
-   */
   private async _truncateApiMessages(
     maxTokens: number,
     sessionId: string,
     reason: ContextTruncationRecord['reason']
   ): Promise<ContextTruncationRecord | null> {
-    const beforeTokens = estimateMessagesTokens(this.ctx.apiMessages);
-    let totalTokens = beforeTokens;
-    // 2026-10-17（M5 收口）：记录被丢弃消息原文，用于**保留度探针**（此前只有 token 体积，
-    // 无法回答"关键文件路径/工具名是否被截没了"）。
-    const removedTexts: string[] = [];
-    while (totalTokens > maxTokens && this.ctx.apiMessages.length > 2) {
-      // BUG-C 修复：从 index 1 起跳过 role === 'system' 的消息，
-      // 避免截断误删系统提示（角色设定/工具定义/压缩摘要）。
-      // 仅当头部之后全是 system 时（findIndex 返回 -1）停止截断。
-      const idx = this.ctx.apiMessages.findIndex(
-        (m, i) => i > 0 && (m as Record<string, unknown>).role !== 'system'
-      );
-      if (idx === -1) break;
-      const [removed] = this.ctx.apiMessages.splice(idx, 1);
-      removedTexts.push(messageText(removed));
-      logger.debug('截断消息', {
-        sessionId,
-        removedRole: (removed as Record<string, unknown>)?.role,
-        remainingTokens: estimateMessagesTokens(this.ctx.apiMessages),
-      });
-      totalTokens = estimateMessagesTokens(this.ctx.apiMessages);
-    }
-    // S4/B3：没有真的丢消息 ⇒ 不产生截断记录（也不落事件，避免噪音）
-    if (removedTexts.length === 0) return null;
-
-    // 保留度探针：只告警、不改行为（阈值与折叠区口径同源）
-    const retention = measureRetention(
-      removedTexts.join('\n'),
-      this.ctx.apiMessages.map(messageText).join('\n')
-    );
-    if (retention.total > 0 && retention.ratio < DEFAULT_RETENTION_WARN_RATIO) {
-      logger.warn('truncate:low_retention', {
-        sessionId,
-        removedCount: removedTexts.length,
-        ratio: Number(retention.ratio.toFixed(3)),
-        total: retention.total,
-        retained: retention.retained,
-        missing: retention.missing,
-      });
-    }
-
-    const record: ContextTruncationRecord = {
-      droppedMessages: removedTexts.length,
-      beforeTokens,
-      afterTokens: estimateMessagesTokens(this.ctx.apiMessages),
-      reason,
-    };
-    logger.warn('truncate:applied — 上下文已显式截断', {
+    const record = await truncateApiMessages(
+      this.ctx,
+      maxTokens,
       sessionId,
-      ...record,
-    });
+      reason
+    );
     return record;
   }
-
   /** Pre-stream hook */
   async preStreamHook(): Promise<void> {
     await this.ctx.hookChainManager.execute('chat', {

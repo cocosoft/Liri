@@ -21,6 +21,7 @@ import {
   requestGracefulShutdown,
 } from '../../shutdownRequest';
 import { handleError } from '@openliri/infra/error';
+import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import {
   handleDirectoryPickerList,
   handleDirectoryPickerMkdir,
@@ -171,8 +172,7 @@ async function handleAppInfo(
   _req: http.IncomingMessage,
   res: http.ServerResponse
 ): Promise<void> {
-  const { moduleRegistry } = await import('../../../../modules/ModuleRegistry');
-  const modules = moduleRegistry.getModuleEnablementSnapshot();
+  const modules = await getCoreAPI().getModuleEnablementSnapshot();
   json(res, 200, {
     version: APP_VERSION,
     dataDir: resolveDataDir(),

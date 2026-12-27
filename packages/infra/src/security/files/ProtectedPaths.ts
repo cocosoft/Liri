@@ -292,7 +292,9 @@ export function getReadProtectedDirectoryPrefixes(): string[] {
 /** 读保护文件（从 `getCrossPlatformProtectedFiles` 筛出凭据存储） */
 export function getReadProtectedFiles(): string[] {
   const sysRoot = configManager.env('SystemRoot') || 'C:\\Windows';
-  const wanted = new Set<string>(READ_PROTECTED_FILES.map((p) => normalizePath(p)));
+  const wanted = new Set<string>(
+    READ_PROTECTED_FILES.map((p) => normalizePath(p))
+  );
   for (const hive of READ_PROTECTED_WINDOWS_HIVES) {
     wanted.add(normalizePath(path.join(sysRoot, 'System32', 'config', hive)));
   }

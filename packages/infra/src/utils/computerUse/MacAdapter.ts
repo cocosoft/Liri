@@ -21,11 +21,7 @@ import { execFile, spawn } from 'child_process';
 import { promisify } from 'util';
 
 // 2026-11-21（P0）：AppleScript / JXA 字符串转义 + 数字范围校验
-import {
-  escapeAppleScriptString,
-  requireInt,
-  requireNumber,
-} from './safety';
+import { escapeAppleScriptString, requireInt, requireNumber } from './safety';
 
 import { getLogger } from '@openliri/kernel/loggerFacade';
 const logger = getLogger('utils:computerUse:MacAdapter');
@@ -202,10 +198,22 @@ export class MacComputerUseAdapter implements ComputerUseAdapter {
     });
     const region = options?.region
       ? {
-          x: requireInt(options.region.x, 'region.x', { min: -100_000, max: 100_000 }),
-          y: requireInt(options.region.y, 'region.y', { min: -100_000, max: 100_000 }),
-          width: requireInt(options.region.width, 'region.width', { min: 1, max: 100_000 }),
-          height: requireInt(options.region.height, 'region.height', { min: 1, max: 100_000 }),
+          x: requireInt(options.region.x, 'region.x', {
+            min: -100_000,
+            max: 100_000,
+          }),
+          y: requireInt(options.region.y, 'region.y', {
+            min: -100_000,
+            max: 100_000,
+          }),
+          width: requireInt(options.region.width, 'region.width', {
+            min: 1,
+            max: 100_000,
+          }),
+          height: requireInt(options.region.height, 'region.height', {
+            min: 1,
+            max: 100_000,
+          }),
         }
       : undefined;
     const displayId = requireInt(options?.displayId ?? 0, 'displayId', {
@@ -432,8 +440,14 @@ export class MacComputerUseAdapter implements ComputerUseAdapter {
     }
 
     // P0：坐标必须是有限整数（否则会以字符串形式进 AppleScript）
-    const x = action.x === undefined ? undefined : requireInt(action.x, 'x', { min: -100_000, max: 100_000 });
-    const y = action.y === undefined ? undefined : requireInt(action.y, 'y', { min: -100_000, max: 100_000 });
+    const x =
+      action.x === undefined
+        ? undefined
+        : requireInt(action.x, 'x', { min: -100_000, max: 100_000 });
+    const y =
+      action.y === undefined
+        ? undefined
+        : requireInt(action.y, 'y', { min: -100_000, max: 100_000 });
     const posOr = (value: number | undefined, fallback: string): string =>
       value === undefined ? fallback : String(value);
 
@@ -488,8 +502,14 @@ export class MacComputerUseAdapter implements ComputerUseAdapter {
       }
       case 'scroll': {
         // P0：滚动量必须是有限整数（JXA 脚本里同样是字符串插值位）
-        const deltaY = requireInt(action.deltaY ?? 0, 'deltaY', { min: -10_000, max: 10_000 });
-        const deltaX = requireInt(action.deltaX ?? 0, 'deltaX', { min: -10_000, max: 10_000 });
+        const deltaY = requireInt(action.deltaY ?? 0, 'deltaY', {
+          min: -10_000,
+          max: 10_000,
+        });
+        const deltaX = requireInt(action.deltaX ?? 0, 'deltaX', {
+          min: -10_000,
+          max: 10_000,
+        });
         // macOS 使用 CGEvent 进行滚动，通过 JXA 实现
         const scrollScript = `
           ObjC.import('CoreGraphics');

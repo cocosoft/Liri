@@ -3,10 +3,10 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**489** ｜ 后端路径：**595**
+> 客户端端点：**491** ｜ 后端路径：**596**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
-## 客户端端点（489）
+## 客户端端点（491）
 
 | key | 路径 |
 |---|---|
@@ -364,8 +364,10 @@
 | `session.revertTurn` | `/v1/sessions/%3Ap/revert-turn` |
 | `session.searchOccurrences` | `/v1/sessions/%3Ap/search/occurrences` |
 | `session.sideChat` | `/v1/sessions/%3Ap/side-chat` |
+| `session.sideChatArchiveUnused` | `/v1/sessions/%3Ap/side-chat/archive-if-unused` |
 | `session.sessionTelemetry` | `/v1/sessions/%3Ap/telemetry` |
 | `session.timeline` | `/v1/sessions/%3Ap/timeline` |
+| `session.generateTitle` | `/v1/sessions/%3Ap/title` |
 | `session.sessionAttachmentOwners` | `/v1/sessions/attachments/owners` |
 | `session.batchDelete` | `/v1/sessions/batch-delete` |
 | `session.current` | `/v1/sessions/current` |
@@ -500,7 +502,7 @@
 | `workspace.teamMemberById` | `/v1/workspaces/:p/teams/undefined/members/undefined` |
 | `workspace.teamMemberRole` | `/v1/workspaces/:p/teams/undefined/members/undefined/role` |
 
-## 后端路由（595）
+## 后端路由（596）
 
 | 路径 | 方法 | 路由来源 |
 |---|---|---|
@@ -869,6 +871,7 @@
 | `/v1/projects/:p/relocate` | `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/:p/summaries` | `GET` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/:p/worktrees` | `GET` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
+| `/v1/projects/:p/worktrees/actions` | — | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/:p/worktrees/handoff` | — | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/:p/worktrees/remove` | — | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/migrate` | `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
@@ -1176,13 +1179,13 @@
 - `/v1/projects/:p/history`
 - `/v1/projects/:p/relocate`
 - `/v1/projects/:p/summaries`
+- `/v1/projects/:p/worktrees/actions`
 - `/v1/projects/:p/worktrees/handoff`
 - `/v1/projects/:p/worktrees/remove`
 - `/v1/sandbox/integrity`
 - `/v1/sandbox/integrity/repair`
 - `/v1/sessions/:p/continue`
 - `/v1/sessions/:p/events/search:p`
-- `/v1/sessions/:p/title`
 - `/v1/sessions/attachments/owners:p`
 - `/v1/sessions/import-external/candidates:p`
 - `/v1/sessions/recovery/candidates:p`

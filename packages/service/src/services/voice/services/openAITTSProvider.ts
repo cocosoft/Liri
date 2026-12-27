@@ -5,7 +5,10 @@
  */
 
 import { request as httpRequest, RequestOptions } from 'http';
-import { request as httpsRequest, type RequestOptions as HttpsRequestOptions } from 'https';
+import {
+  request as httpsRequest,
+  type RequestOptions as HttpsRequestOptions,
+} from 'https';
 
 type HttpsRequestFn = typeof httpsRequest;
 let requestImpl: HttpsRequestFn = httpsRequest;
@@ -249,7 +252,10 @@ export class OpenAITTSProvider implements TTSProvider {
       const onExternalAbort = (): void => controller.abort();
       if (externalSignal) {
         if (externalSignal.aborted) controller.abort();
-        else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+        else
+          externalSignal.addEventListener('abort', onExternalAbort, {
+            once: true,
+          });
       }
 
       const cleanup = (): void => {

@@ -134,8 +134,8 @@ import { runGoalConvergenceGate } from './lro/goalConvergence.js';
 import { settleGoalById } from './goal/goalRunBinding.js';
 import { finalizeEscalation } from './lro/escalationFinalize.js';
 // U-22（2026-12-03）：步骤 TAORLoop 工厂注册点外移（守 R04-001 行数上限）
-import { getStepLoopFactory } from './lro/stepLoopFactory.js';
-import type { StepLoopFactory } from './lro/stepLoopFactory.js';
+import { getStepLoopFactory } from './lro/stepLoopSupport.js';
+import type { StepLoopFactory } from './lro/stepLoopSupport.js';
 import {
   recordGoalStageMetric,
   runAdaptationEvolutionHook,
@@ -205,7 +205,7 @@ import { takeOneShotDegradation } from './lro/failureRecovery.js';
 // B8（2026-11-09，设计稿 §5-3）：日预算耗尽 ⇒ 立即停止（与步骤侧共用终止原因真源）
 import { budgetStopped } from './lro/failureRecovery.js';
 import { stopPlanWithError } from './lro/planStop.js';
-import { flushSupplements } from './lro/supplementQueue.js';
+import { flushSupplements } from './lro/stepLoopSupport.js';
 import {
   planTurnsExtensionDecision,
   shouldReRollExtendedStep,
@@ -1966,7 +1966,7 @@ setInterval(
 export {
   setStepLoopFactory,
   type StepLoopFactory,
-} from './lro/stepLoopFactory.js';
+} from './lro/stepLoopSupport.js';
 
 export function getOrCreateOrchestrator(
   taskId: string

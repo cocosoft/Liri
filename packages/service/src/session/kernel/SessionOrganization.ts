@@ -23,9 +23,7 @@ export function advanceReadState(
     Number.isInteger(currentReadSeq) && currentReadSeq >= 0
       ? Math.min(currentReadSeq, Math.max(0, lastSeq))
       : 0;
-  const requested = validateReadSeq(nextReadSeq, lastSeq)
-    ? nextReadSeq
-    : base;
+  const requested = validateReadSeq(nextReadSeq, lastSeq) ? nextReadSeq : base;
   const lastReadSeq = Math.max(base, requested);
   return {
     lastReadSeq,

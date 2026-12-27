@@ -22,6 +22,7 @@
 import type http from 'http';
 import { statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
+import { sendApiError } from './handler-utils';
 
 // ========== 输入解析辅助（P2-23 修复） ==========
 
@@ -129,4 +130,12 @@ export function normalizeTimestamp(raw: unknown): number | string | undefined {
     return raw < 1e12 ? raw * 1000 : raw;
   }
   return raw as number | string | undefined;
+}
+/** 内部错误统一响应（P2 切片 6 自 session-handlers.ts 下沉，供多 handler 复用） */
+export function sendInternalError(res: http.ServerResponse): void {
+  sendApiError(res, {
+    status: 500,
+    code: 'internal_error',
+    message: 'Internal server error',
+  });
 }

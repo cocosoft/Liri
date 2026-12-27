@@ -4,7 +4,7 @@
  * 无 manifest 的旧 format.json 继续兼容；只要出现任一 manifest 字段，
  * 就要求与扫描得到的事件计数/lastSeq 及 checksum 完全一致。
  */
-import { createHash } from "crypto";
+import { createHash } from 'crypto';
 
 export interface SessionFormatManifest {
   lastSeq: number;
@@ -15,11 +15,11 @@ export interface SessionFormatManifest {
 export function sessionFormatManifestChecksum(
   generation: number,
   eventCount: number,
-  lastSeq: number,
+  lastSeq: number
 ): string {
-  return createHash("sha256")
+  return createHash('sha256')
     .update(`${generation}:${eventCount}:${lastSeq}`)
-    .digest("hex");
+    .digest('hex');
 }
 
 export type FormatManifestVerification =
@@ -42,7 +42,7 @@ export function verifyFormatManifest(params: {
     parsed = JSON.parse(params.formatRaw) as typeof parsed;
   } catch {
     // @ignore-catch — 纯校验函数以结果对象表达损坏，不抛解析异常
-    return { present: true, valid: false, reason: "invalid format.json" };
+    return { present: true, valid: false, reason: 'invalid format.json' };
   }
   const hasAny =
     parsed.lastSeq !== undefined ||
@@ -50,14 +50,14 @@ export function verifyFormatManifest(params: {
     parsed.checksum !== undefined;
   if (!hasAny) return { present: false, valid: true };
   if (
-    typeof parsed.lastSeq !== "number" ||
-    typeof parsed.eventCount !== "number" ||
-    typeof parsed.checksum !== "string"
+    typeof parsed.lastSeq !== 'number' ||
+    typeof parsed.eventCount !== 'number' ||
+    typeof parsed.checksum !== 'string'
   ) {
     return {
       present: true,
       valid: false,
-      reason: "incomplete format manifest",
+      reason: 'incomplete format manifest',
     };
   }
   if (parsed.lastSeq !== params.lastSeq) {
@@ -77,13 +77,13 @@ export function verifyFormatManifest(params: {
   const expected = sessionFormatManifestChecksum(
     params.generation,
     params.eventCount,
-    params.lastSeq,
+    params.lastSeq
   );
   if (parsed.checksum !== expected) {
     return {
       present: true,
       valid: false,
-      reason: "manifest checksum mismatch",
+      reason: 'manifest checksum mismatch',
     };
   }
   return { present: true, valid: true };

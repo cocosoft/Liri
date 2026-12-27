@@ -82,7 +82,7 @@ const WORD_COM_SCRIPT = [
   '  if ($doc) { try { $doc.Close($false) } catch {} }',
   '  if ($word) { try { $word.Quit() } catch {} }',
   '}',
-  "$utf8 = New-Object System.Text.UTF8Encoding($false)",
+  '$utf8 = New-Object System.Text.UTF8Encoding($false)',
   'if ($ok) { [System.IO.File]::WriteAllText($StatusPath, "OK", $utf8); exit 0 }',
   'if (-not $msg) { $msg = "Word COM export failed" }',
   '[System.IO.File]::WriteAllText($StatusPath, $msg, $utf8)',
@@ -373,9 +373,7 @@ export async function convertWordToPdfWithCom(
       // @ignore-catch — 状态文件读取失败时退回 stderr/退出码归因
     }
     const ok =
-      result.code === 0 &&
-      existsSync(pdfPath) &&
-      statSync(pdfPath).size > 0;
+      result.code === 0 && existsSync(pdfPath) && statSync(pdfPath).size > 0;
     if (!ok) {
       const detail =
         statusText || result.stderr?.trim() || `退出码 ${String(result.code)}`;

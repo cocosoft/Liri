@@ -180,7 +180,8 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
     audit: {
       mode: 'session-event',
       event: 'state/transition',
-      evidence: 'packages/service/src/execution/ExecutionManager.ts#auditToolCall',
+      evidence:
+        'packages/service/src/execution/ExecutionManager.ts#auditToolCall',
     },
     crossEnd: {
       clientFile: 'client/src/stores/chat/toolOutcome.ts',
@@ -408,7 +409,8 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
       strategy: 'startup-reset',
       // 2026-11-24（P2）：原指向 `SessionStateBridge`（无事件发布方的死轨）⇒ 改为**真实**持有
       // 机器实例的唯一处（`ChatManager` 经 `SessionRuntimeState` 取/建）。
-      evidence: 'app/src/chat/manager/sessionRuntimeState.ts#SessionRuntimeState',
+      evidence:
+        'app/src/chat/manager/sessionRuntimeState.ts#SessionRuntimeState',
     },
     audit: {
       mode: 'session-event',
@@ -525,8 +527,7 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
     audit: {
       mode: 'session-event',
       event: 'state/transition',
-      evidence:
-        'packages/tasks/src/tasks/selfwake/WakeStore.ts#updateEntry',
+      evidence: 'packages/tasks/src/tasks/selfwake/WakeStore.ts#updateEntry',
     },
     note: '2026-11-24（批次 2 / A3）登记：转移实现集中在 `WakeStore`（`tryMarkFiring` / `requeueAfterFailure` / `expireStale` / `recoverStaleFiring`）。`pending|due` = 待触发（`pendingWake` 投影只认这两态）；`firing` = 单进程 CAS 中间态（防 tick 重扫与短时 timer 双续跑，崩溃后启动期复位）；`fired|failed|expired` = 终态（`gc` 按 `firedAt/failedAt/expiredAt` 裁剪）。',
   },

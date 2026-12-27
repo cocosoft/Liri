@@ -7,16 +7,16 @@
  * - 挂起轮（等待审批/操作）不补 closer；
  * - 应用后再扫描应为空（幂等，不重复追加 closer）。
  */
-import type { LiriEvent } from "../types/events";
+import type { LiriEvent } from '../types/events';
 import type {
   SessionAppendResult,
   SessionEventInput,
   SessionHandle,
   SessionPersistencePort,
-} from "../contracts/sessionPersistenceContract";
-import { replaySessionEvents } from "../state/sessionInvariant";
-import { SessionFormatUnsupportedError } from "../contracts/sessionPersistenceContract";
-import { broadcastSessionEvent } from "./SessionEventBroadcast";
+} from '../contracts/sessionPersistenceContract';
+import { replaySessionEvents } from '../state/sessionInvariant';
+import { SessionFormatUnsupportedError } from '../contracts/sessionPersistenceContract';
+import { broadcastSessionEvent } from './SessionEventBroadcast';
 import {
   INTERRUPTED_TOOL_FAILURE_KIND,
   INTERRUPTED_TOOL_RESULT_TEXT,
@@ -24,13 +24,13 @@ import {
   RECOVERY_TURN_FINISH_REASON,
   planRecoveryClosers,
   RecoveryEventTracker,
-} from "../recovery/RecoveryCloserSemantics";
+} from '../recovery/RecoveryCloserSemantics';
 export {
   INTERRUPTED_TOOL_FAILURE_KIND,
   INTERRUPTED_TOOL_RESULT_TEXT,
   RECOVERY_TERMINATION_REASON,
   RECOVERY_TURN_FINISH_REASON,
-} from "../recovery/RecoveryCloserSemantics";
+} from '../recovery/RecoveryCloserSemantics';
 
 export interface RecoveryPlanOptions {
   now?: number;
@@ -45,7 +45,7 @@ export interface RecoveryPlanOptions {
  */
 export function planInterruptedTurnRecovery(
   events: readonly LiriEvent[],
-  options: RecoveryPlanOptions = {},
+  options: RecoveryPlanOptions = {}
 ): SessionEventInput[] {
   const replay = replaySessionEvents(events);
   const openTurnId = replay.state.openTurnId;
@@ -68,12 +68,10 @@ export function planInterruptedTurnRecovery(
   const specs = planRecoveryClosers({
     openTurns: openTurnId !== null ? [openTurnId] : [],
     openRequests,
-    openToolCalls:
-      openTurnId !== null ? tracker.getOpenToolCalls() : [],
+    openToolCalls: openTurnId !== null ? tracker.getOpenToolCalls() : [],
     toolResultText: options.toolResultText ?? INTERRUPTED_TOOL_RESULT_TEXT,
     turnFinishReason: RECOVERY_TURN_FINISH_REASON,
-    terminationReason:
-      options.terminationReason ?? RECOVERY_TERMINATION_REASON,
+    terminationReason: options.terminationReason ?? RECOVERY_TERMINATION_REASON,
     toolFailureKind: INTERRUPTED_TOOL_FAILURE_KIND,
   });
   return specs.map((spec) => ({
@@ -85,7 +83,7 @@ export function planInterruptedTurnRecovery(
 
 export async function applyRecoveryPlan(
   handle: SessionHandle,
-  plan: readonly SessionEventInput[],
+  plan: readonly SessionEventInput[]
 ): Promise<SessionAppendResult[]> {
   const results: SessionAppendResult[] = [];
   for (const event of plan) {
@@ -106,7 +104,7 @@ export interface RecoveryExecutionResult {
 export async function recoverInterruptedTurns(
   port: SessionPersistencePort,
   sessionId: string,
-  options: RecoveryPlanOptions = {},
+  options: RecoveryPlanOptions = {}
 ): Promise<RecoveryExecutionResult> {
   const reader = await port.openReadOnly(sessionId);
   const events: LiriEvent[] = [];
@@ -128,7 +126,7 @@ export async function recoverInterruptedTurns(
     const appended = results.filter((r) => r.ok).length;
     if (appended !== plan.length) {
       throw new SessionFormatUnsupportedError(
-        `recovery closer append failed: ${JSON.stringify(results)}`,
+        `recovery closer append failed: ${JSON.stringify(results)}`
       );
     }
     for (let i = 0; i < plan.length; i += 1) {

@@ -11,10 +11,7 @@ export interface SessionProjectionContext {
 export interface SessionProjectionDefinition<T> {
   key: string;
   stateVersion: number;
-  derive(
-    events: readonly LiriEvent[],
-    context?: SessionProjectionContext
-  ): T;
+  derive(events: readonly LiriEvent[], context?: SessionProjectionContext): T;
 }
 
 const KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*$/;
@@ -34,7 +31,9 @@ export class SessionProjectionRegistry {
       typeof definition.key !== 'string' ||
       !KEY_PATTERN.test(definition.key)
     ) {
-      throw new Error(`invalid session projection key: ${String(definition.key)}`);
+      throw new Error(
+        `invalid session projection key: ${String(definition.key)}`
+      );
     }
     if (
       !Number.isInteger(definition.stateVersion) ||

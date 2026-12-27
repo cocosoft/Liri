@@ -36,7 +36,19 @@ import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 
 import { configManager } from '@openliri/infra/config';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-import { CoreAPIImpl } from '../../src/runtime/api/CoreAPIImpl.js';
+import {
+  CoreAPIImpl,
+  setCoreApiAppDeps,
+} from '../../src/runtime/api/CoreAPIImpl.js';
+import { createChatStreamRuntimeFacade } from '../../src/entrypoints/coreApiAppDepsFacades';
+import { minimalCoreApiAppDeps } from '../helpers/coreApiAppDeps';
+
+// 2026-12-27（P1-2 切片 10）：chatStream 运行时能力经组合根门面 ⇒ 装配最小依赖
+setCoreApiAppDeps(
+  minimalCoreApiAppDeps({
+    chatStreamRuntime: createChatStreamRuntimeFacade(),
+  })
+);
 import type {
   ChatRequest,
   ChatStreamChunk,

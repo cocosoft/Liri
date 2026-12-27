@@ -8,7 +8,6 @@
  * 支持中断恢复（checkpoint/resume）机制。
  */
 
-import { configManager } from '@openliri/infra/config';
 // C1（2026-10-09）：taor id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -25,18 +24,15 @@ import { registerYieldFromResults } from '@modules/session/yield';
 import { RoundProgressTracker } from './taor/roundProgress.js';
 import { guardFileIoAccesses, hasAwaitingApproval } from './taor/helpers.js';
 import { messageProjector } from '@modules/context-engine/projection/MessageProjector';
-import { resolveContextWindow } from '@openliri/infra/utils/ContextWindowResolver';
 import {
   createFragment,
   renderFragment,
   FRAGMENT_KIND_FIELD,
 } from '@modules/context-engine/fragments/ContextualFragment';
-import { resolveToolParamNames } from '@openliri/tool/ToolRegistry';
 import {
   TokenBudgetController,
   TokenBudgetStatus,
   type TokenBudgetState,
-  getDefaultTokenBudget,
 } from '@modules/tokenBudget';
 // 2026-10-01 D-144：core 的 TokenBudgetController 改为 DI ⇒ 由本层注入精确估算器
 import { estimateTokens } from '@modules/tokenBudget/tokenizer/TokenEstimator.js';
@@ -52,24 +48,17 @@ import type {
   TAORCheckpointKind,
   TAORCheckpointStorage,
 } from './types.js';
-import { createLoopDetector } from './LoopDetector.js';
 import type { LoopDetector } from './LoopDetector.js';
-import { createErrorRecoveryManager } from './ErrorRecoveryManager.js';
 import type { ErrorRecoveryManager } from './ErrorRecoveryManager.js';
-import { createCircuitBreaker } from './CircuitBreaker.js';
 import type { CircuitBreaker } from './CircuitBreaker.js';
-import { createRunLogger, RunLogger } from './RunLogger.js';
-import { createPathGuard } from './PathGuard.js';
+import { RunLogger } from './RunLogger.js';
 import type { PathGuard } from './PathGuard.js';
-import { createFileIOLoopDetector } from './FileIOLoopDetector.js';
 import type { FileIOLoopDetector } from './FileIOLoopDetector.js';
+import { DailyBudgetManager, getDailyBudget } from './DailyBudgetManager.js';
 import {
-  DailyBudgetManager,
-  createDailyBudgetManager,
-  getDailyBudget,
-} from './DailyBudgetManager.js';
-import { VerifierAgent, createVerifierAgent } from './VerifierAgent.js';
-import type { VerifierAgentConfig } from './VerifierAgent.js';
+  type VerifierAgent,
+  type VerifierAgentConfig,
+} from './VerifierAgent.js';
 import { FileTAORCheckpointStorage } from './FileTAORCheckpointStorage.js';
 import * as ckptLifecycle from './checkpointStorageLifecycle.js';
 import type { ChatMessage } from '@openliri/infra/utils/aiContract';
@@ -116,6 +105,12 @@ import {
   truncateMessagesHead,
 } from './taor/helpers.js';
 import { registerDefaultStopHooks, runStopHooks } from './taor/stopHooks.js';
+import {
+  createTaorLoopRuntime,
+  resolveMaxTurns,
+  resolveTaorConfig,
+  type TaorLoopRuntime,
+} from './taor/loopSetup.js';
 import { extractPendingToolCallsFromMessages } from './taor/pendingToolCalls.js';
 import {
   handleTaorBudgetExhaustion,
@@ -133,21 +128,16 @@ export { createTAORLoopDeps } from './taor/types.js';
 export { MemoryCheckpointStorage } from './taor/MemoryCheckpointStorage.js';
 export { mapTaorStopReasonToTermination } from './taor/helpers.js';
 const logger = getLogger('query:taorLoop');
-// （回合质量重试指令常量 `TAOR_EMPTY_RETRY_INSTRUCTION` /
-//  `TAOR_PLANNING_ONLY_RETRY_INSTRUCTION` / `TAOR_PLANNING_ONLY_RE`、`truncateForTrace`
-//  与 `mapTaorStopReasonToTermination` 已外迁 `./taor/helpers`，spec §42）
-// （`TAORLoopDeps` 契约与工厂 `createTAORLoopDeps`、`TAORInput` / `TAORPhaseInfo` /
-//  `TAORLoopConfig` / `TAORLoopResult` / `TAORPhaseCallback` 类型已外迁 `./taor/types`，
-//  并由本文件顶部 re-export 保持公开面，spec §42）
-// （`MemoryCheckpointStorage` 已外迁 `./taor/MemoryCheckpointStorage`，并由顶部
-//  re-export 保持公开面，spec §42）
+
 export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
   private queryEngine: QueryEngine;
+  /** 构造期装配的运行期组件（P2 切片 5 / issue #1354 统一收敛） */
+  private readonly runtime: TaorLoopRuntime;
   private tokenBudget: TokenBudgetController;
-  private stopHookManager: StopHookManager;
-  /** TAORLoop 配置（与骨架 ReActLoopConfig 区分命名，避免字段冲突） */
+  private dailyBudget: DailyBudgetManager;
+  private circuitBreaker: CircuitBreaker;
+  private pathGuard: PathGuard; /** TAORLoop 配置（与骨架 ReActLoopConfig 区分命名，避免字段冲突） */
   private taorConfig: Required<TAORLoopConfig>;
-  private abortController: AbortController;
   private phaseCallbacks: TAORPhaseCallback;
   private turnCount: number = 0;
   private startTime: number = 0;
@@ -187,25 +177,11 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
   private conversationSummary: string = '';
   private resumedFromCheckpoint: boolean = false;
   private resumedCheckpointId: string | null = null;
-  private contextTracker: ContextTracker;
-  // Phase 2 新增
-  private loopDetector: LoopDetector;
-  private errorRecovery: ErrorRecoveryManager;
-  private circuitBreaker: CircuitBreaker;
-  private runLogger: RunLogger;
   private lastRunLog?: Record<string, unknown>;
   /** 当前 run 的唯一 ID（trace 持久化关联） */
   private runId: string = '';
-  // Phase 1: 路径安全守卫
-  private pathGuard: PathGuard;
-  // Phase 2: 文件IO循环检测
-  private fileIOLoopDetector: FileIOLoopDetector;
   /** 2026-11-07：已就"同一目标重复读"提醒过模型的路径（每次 run 重置） */
   private ioWarnedTargets = new Set<string>();
-  // Phase 3: 日预算管理（收益递减 + 优雅最后一调）
-  private dailyBudget: DailyBudgetManager;
-  // Phase 4: 验证器代理（制造者/检查者分离）
-  private verifier: VerifierAgent;
   // Steering 队列已下沉到骨架（2026-09-01：ReActLoop.steeringQueue + onSteering）
   /** M4：本次 run 的消息历史（骨架化后由 reason/act 共享，替代 _runModern 局部变量） */
   private messages: ChatMessage[] = [];
@@ -235,9 +211,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     phaseCallbacks: TAORPhaseCallback = {}
   ) {
     super({
-      maxIterations:
-        config.maxTurns ??
-        (parseInt(configManager.env('MAX_TAOR_TURNS') || '') || 300),
+      maxIterations: resolveMaxTurns(config),
       maxConsecutiveInvalidTurns: 0,
       // 可诊断性（2026-09-26）：预算相关日志需能对到会话
       sessionId: config.sessionId,
@@ -245,81 +219,16 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       steeringMessages: config.steeringMessages ?? [],
     });
     this.queryEngine = queryEngine;
-    this.taorConfig = {
-      maxTurns:
-        config.maxTurns ??
-        (parseInt(configManager.env('MAX_TAOR_TURNS') || '') || 300),
-      budgetConfig: config.budgetConfig || {},
-      sessionId: config.sessionId || '',
-      // P1-1 补线：空串表示"不归属角色"（写台账时按 falsy 省略）
-      roleId: config.roleId || '',
-      enableCheckpoint: config.enableCheckpoint !== false,
-      checkpointInterval: config.checkpointInterval || 5,
-      checkpointStorage:
-        config.checkpointStorage || ckptLifecycle.createOwned(),
-      enableVerifier: config.enableVerifier !== false,
-      verifierConfig: config.verifierConfig ?? {},
-      verifyStrategy: config.verifyStrategy ?? 'AND',
-      verifierModel: config.verifierModel ?? null,
-      enableAutoVerify: config.enableAutoVerify ?? false,
-      autoVerifyMaxRetries: config.autoVerifyMaxRetries ?? 3,
-      autoVerifyTimeoutMs: config.autoVerifyTimeoutMs ?? 15000,
-      steeringMessages: config.steeringMessages ?? [],
-    };
-    const model = this.taorConfig.budgetConfig.modelName || 'default';
-    // 2026-09-26 已修（与流式路径**同批**；两处口径缺一不可）：
-    //  ① 量纲：`_observeRound` 现记 provider **真实** `prompt_tokens`（原用 `_estimateTokens`
-    //     估算，实测可高估 6× ⇒ 92% 阈值必然误杀长任务）；
-    //  ② 窗口：total 原取**价格表**（`getDefaultTokenBudget`，实测 200,000），与
-    //     `UnifiedTokenTracker` 的 `resolveContextWindow`（实测 128,000）不一致 ⇒ 阈值线失准。
-    // ⚠️ 若将来只回退其一：**只改窗口**会让阈值线从 184k 降到 118k，在估算未修时只会放大误杀。
-    const defaultBudget = getDefaultTokenBudget(model);
-    const windowTokens = resolveContextWindow(model).tokens;
-    // 用户显式配置优先（`budgetConfig.maxTokens`）；否则取与 unified **同源**的真实窗口。
-    const totalTokens =
-      this.taorConfig.budgetConfig.maxTokens ||
-      (Number.isFinite(windowTokens) && windowTokens > 0
-        ? windowTokens
-        : defaultBudget.total);
-    this.tokenBudget = new TokenBudgetController(
-      model,
-      {
-        total: totalTokens,
-        remaining: totalTokens,
-        maxOutputTokens: this.taorConfig.budgetConfig.maxOutputTokens,
-      },
-      totalTokens,
-      undefined,
-      estimateTokens
-    );
-    this.stopHookManager = new StopHookManager();
-    this.abortController = new AbortController();
+    this.taorConfig = resolveTaorConfig(config);
+    const runtime = createTaorLoopRuntime(this.taorConfig, config);
+    this.runtime = runtime;
+    this.tokenBudget = runtime.tokenBudget;
+    this.dailyBudget = runtime.dailyBudget;
+    this.circuitBreaker = runtime.circuitBreaker;
+    this.pathGuard = runtime.pathGuard;
     this.phaseCallbacks = phaseCallbacks;
-    this.checkpointStorage = this.taorConfig.checkpointStorage;
-    // 默认使用 MemoryCheckpointStorage（FileCheckpointStorage 接口不兼容 TAORCheckpoint，后续迁移）
-    this.contextTracker = new ContextTracker();
-    // Phase 2: 初始化可插拔守卫
-    this.loopDetector = createLoopDetector();
-    this.errorRecovery = createErrorRecoveryManager();
-    this.circuitBreaker = createCircuitBreaker();
-    // Phase 1: 路径安全守卫
-    // 2026-09-29：注入运行期注册表派生解析器 ⇒ 覆盖静态名单外的工具（含 MCP 动态工具）
-    this.pathGuard = createPathGuard({
-      resolvePathArgKeys: resolveToolParamNames,
-    });
-    // Phase 2: 文件IO循环检测
-    this.fileIOLoopDetector = createFileIOLoopDetector();
-    // Phase 3: 日预算管理
-    this.dailyBudget = createDailyBudgetManager();
-    // Phase 4: 验证器代理（默认启用，可通过 config.set verifier.enabled=false 关闭）
-    this.verifier = createVerifierAgent({
-      ...config.verifierConfig,
-      enabled: config.enableVerifier !== false,
-    });
-    // Phase 2: 运行日志记录器（默认激活，确保长程任务日志落盘）
-    this.runLogger = createRunLogger();
-    // spec §42：注册逻辑外迁 `./taor/stopHooks`；仅注入两处只读宿主状态。
-    registerDefaultStopHooks(this.stopHookManager, {
+    this.checkpointStorage = this.taorConfig.checkpointStorage; // spec §42：注册逻辑外迁 `./taor/stopHooks`；仅注入两处只读宿主状态。
+    registerDefaultStopHooks(this.runtime.stopHookManager, {
       getTurnCount: () => this.turnCount,
       getStartTime: () => this.startTime,
     });
@@ -330,16 +239,16 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
    * 只改既有 `VerifierAgent` 的配置，不新建/替换运行时；不重置 `cycleCount`。
    */
   applyVerifierConfig(partial: Partial<VerifierAgentConfig>): void {
-    this.verifier.configure(partial);
+    this.runtime.verifier.configure(partial);
   }
 
   /** 2026-11-03：撤销 Pattern 配方（门控关闭时）⇒ 回到构造期验证器配置。 */
   resetVerifierConfig(): void {
-    this.verifier.resetConfig();
+    this.runtime.verifier.resetConfig();
   }
 
   registerStopHook(hook: StopHook): void {
-    this.stopHookManager.registerHook(hook);
+    this.runtime.stopHookManager.registerHook(hook);
   }
 
   getTokenBudget(): TokenBudgetController {
@@ -347,7 +256,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
   }
 
   getStopHookManager(): StopHookManager {
-    return this.stopHookManager;
+    return this.runtime.stopHookManager;
   }
 
   getTurnCount(): number {
@@ -419,7 +328,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     }
 
     // 中止/停止/超限保护
-    if (this.stopped || this.abortController.signal.aborted) {
+    if (this.stopped || this.runtime.abortController.signal.aborted) {
       return {
         text: '',
         toolCalls: [],
@@ -462,7 +371,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
           sessionId: this.taorConfig.sessionId,
         },
       });
-      const recovery = this.errorRecovery.assess(error as Error, {
+      const recovery = this.runtime.errorRecovery.assess(error as Error, {
         turnCount: this.turnCount,
         tokenUsage: this.tokenBudget.getCurrentBudgetState().currentTokens,
       });
@@ -578,8 +487,8 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     const effectiveToolCalls = toolCalls ?? fallbackToolCalls;
 
     // 轮次检测（原 OBSERVE 拆到 reason 内：与 toolCalls 判定同处）
-    this.loopDetector.recordTurn((effectiveToolCalls?.length ?? 0) > 0);
-    const noToolCallResult = this.loopDetector.detectNoToolCallLoop();
+    this.runtime.loopDetector.recordTurn((effectiveToolCalls?.length ?? 0) > 0);
+    const noToolCallResult = this.runtime.loopDetector.detectNoToolCallLoop();
     if (noToolCallResult.stuck && noToolCallResult.level === 'critical') {
       logger.warn('no_tool_call 死循环检测触发', {
         message: noToolCallResult.message,
@@ -652,7 +561,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     //（对齐 `ReActToolLoop.act()`）；循环检测 critical / 文件 IO 仍整批终止（有意语义）。
     const blocked: Array<{ id: string; name: string; reason: string }> = [];
     for (const tc of calls) {
-      const loopResult = this.loopDetector.detect(tc.name, tc.input);
+      const loopResult = this.runtime.loopDetector.detect(tc.name, tc.input);
       if (loopResult.stuck && loopResult.level === 'critical') {
         logger.warn('Loop detected in TAORLoop: critical', {
           toolName: tc.name,
@@ -684,7 +593,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     // `blocked` ⇒ 整批终止（原口径）；`warnings` ⇒ 就地 steer 模型收敛（此前 never surfaced）。
     const ioGuard = guardFileIoAccesses(
       calls,
-      this.fileIOLoopDetector,
+      this.runtime.fileIOLoopDetector,
       this.ioWarnedTargets
     );
     blocked.push(...ioGuard.blocked);
@@ -703,7 +612,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     try {
       await this.deps.persistMessages(
         this.messages,
-        this.abortController.signal
+        this.runtime.abortController.signal
       );
     } catch (e) {
       await handleError(e, {
@@ -716,7 +625,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     // trace tool enter
     const toolStartTs = Date.now();
     for (const tc of calls) {
-      void this.runLogger.recordTrace({
+      void this.runtime.runLogger.recordTrace({
         type: 'tool',
         runId: this.runId,
         sessionId: this.taorConfig.sessionId,
@@ -740,7 +649,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
           name: tc.name,
           arguments: tc.input,
         })),
-        this.abortController.signal
+        this.runtime.abortController.signal
       );
     } catch (execErr) {
       await handleError(execErr, {
@@ -790,7 +699,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       const tc = calls[i];
       const r = rawResults[i];
       this.roundProgress.record(tc.name, !!r?.error, this.toolCallStats);
-      void this.runLogger.recordTrace({
+      void this.runtime.runLogger.recordTrace({
         type: 'tool',
         runId: this.runId,
         sessionId: this.taorConfig.sessionId,
@@ -813,7 +722,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       const tc = calls[i];
       const r = rawResults[i];
       if (r) {
-        this.loopDetector.recordToolCallOutcome(
+        this.runtime.loopDetector.recordToolCallOutcome(
           tc.name,
           tc.input,
           r.result ?? r,
@@ -909,7 +818,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       toolVerifyPassed
     ) {
       // Tool verify 通过，跳过 VerifierAgent（原 continue L1084）
-    } else if (this.verifier) {
+    } else if (this.runtime.verifier) {
       const verificationInput = {
         messages: this.messages.map((m) => ({
           role: m.role,
@@ -929,16 +838,16 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
         turnCount: this.turnCount,
         sessionId: this.taorConfig.sessionId,
       };
-      const verification = await this.verifier.verify(
+      const verification = await this.runtime.verifier.verify(
         verificationInput,
-        this.abortController.signal
+        this.runtime.abortController.signal
       );
       if (!verification.passed) {
         if (verification.verdict === 'ESCALATE') {
           logger.warn('验证器升级：无法确定修改正确性', {
             sessionId: this.taorConfig.sessionId,
             feedback: verification.feedback,
-            cycleCount: this.verifier.getCycleCount(),
+            cycleCount: this.runtime.verifier.getCycleCount(),
           });
           this.stopReason = 'verifier_escalate';
           this.stopped = true;
@@ -948,7 +857,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
           logger.warn('验证器拒绝：修改未通过审查', {
             sessionId: this.taorConfig.sessionId,
             feedback: verification.feedback,
-            cycleCount: this.verifier.getCycleCount(),
+            cycleCount: this.runtime.verifier.getCycleCount(),
           });
           if (verification.feedback) {
             this.messages.push({
@@ -1007,7 +916,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       if (this.messages.length > 0) {
         await this.deps.persistMessages(
           this.messages,
-          this.abortController.signal
+          this.runtime.abortController.signal
         );
       }
       // 落盘为 fire-and-forget，显式 flush 确保 assistant/tool_call 事件先于补发写入
@@ -1236,7 +1145,10 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       this.phaseCallbacks.onBudgetWarning?.(
         currentBudgetState.percentUsed || 0
       );
-      if (this.taorConfig.sessionId && !this.abortController.signal.aborted) {
+      if (
+        this.taorConfig.sessionId &&
+        !this.runtime.abortController.signal.aborted
+      ) {
         await this.queryEngine.compactIfNeeded(this.taorConfig.sessionId);
       }
     }
@@ -1255,7 +1167,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     try {
       await this.deps.persistMessages(
         this.messages,
-        this.abortController.signal
+        this.runtime.abortController.signal
       );
     } catch (e) {
       await handleError(e, {
@@ -1269,7 +1181,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       try {
         await this.deps.persistMessages(
           this.messages,
-          this.abortController.signal
+          this.runtime.abortController.signal
         );
       } catch (e2) {
         await handleError(e2, {
@@ -1339,7 +1251,8 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     _context?: unknown
   ): Promise<boolean> {
     // 已停/中止/超限（observe 熔断、diminishing、abort）→ 不重试，正常收尾
-    if (this.stopped || this.abortController.signal.aborted) return false;
+    if (this.stopped || this.runtime.abortController.signal.aborted)
+      return false;
     if (this.isTurnLimitReached()) return false;
     if (result.toolCalls.length > 0) return false; // 有工具调用不属"不完整回合"（双保险）
     const text = (result.text ?? '').trim();
@@ -1380,7 +1293,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
 
     this.currentPhase = TAORPhase.COMPLETED;
     this.emitPhase(TAORPhase.COMPLETED, this.turnCount, this.stopReason);
-    void this.runLogger.recordTrace({
+    void this.runtime.runLogger.recordTrace({
       type: 'loop',
       runId: this.runId,
       sessionId: this.taorConfig.sessionId,
@@ -1397,7 +1310,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     }
 
     // P1-1（批次4）：执行已注册的停止钩子（观测/清理面；reason 与 stopReason 同源）。
-    runStopHooks(this.stopHookManager, {
+    runStopHooks(this.runtime.stopHookManager, {
       sessionId: this.taorConfig.sessionId,
       reason: this.stopReason,
       turnCount: this.turnCount,
@@ -1429,7 +1342,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     );
     for await (const chunk of this.deps.callModel(
       this.messages,
-      this.abortController.signal,
+      this.runtime.abortController.signal,
       { maxOutputTokens }
     )) {
       chunks.push(chunk);
@@ -1521,8 +1434,8 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       // 读取侧宽容：历史存量缺省按 chat 处理（见 DBTAORCheckpointStorage.rowToCheckpoint）。
       kind: this._runKind,
       breakerState: this.circuitBreaker.getState(),
-      loopDetectorState: this.loopDetector.getState(),
-      errorRecoveryState: this.errorRecovery.serialize(),
+      loopDetectorState: this.runtime.loopDetector.getState(),
+      errorRecoveryState: this.runtime.errorRecovery.serialize(),
       // Phase 3: 检查点扩展字段（F1：落盘真实未完成工具，此前恒为 undefined）
       pendingToolCalls: extractPendingToolCallsFromMessages(this.messages),
       messageCount: this.turnCount,
@@ -1617,13 +1530,13 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     }
     // 恢复循环检测器状态
     if (checkpoint.loopDetectorState) {
-      this.loopDetector.restoreState(checkpoint.loopDetectorState);
+      this.runtime.loopDetector.restoreState(checkpoint.loopDetectorState);
     }
     // 恢复错误恢复管理器状态
     if (checkpoint.errorRecoveryState) {
-      this.errorRecovery.restore(
+      this.runtime.errorRecovery.restore(
         checkpoint.errorRecoveryState as Parameters<
-          typeof this.errorRecovery.restore
+          typeof this.runtime.errorRecovery.restore
         >[0]
       );
     }
@@ -1776,17 +1689,17 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     this.stopReason = 'completed';
     this._promptFallbackWarned = false;
     this.runId = RunLogger.generateRunId(this.taorConfig.sessionId);
-    void this.runLogger.recordTrace({
+    void this.runtime.runLogger.recordTrace({
       type: 'loop',
       runId: this.runId,
       sessionId: this.taorConfig.sessionId,
       ts: new Date().toISOString(),
       event: 'start',
     });
-    if (this.verifier) {
+    if (this.runtime.verifier) {
       const modelFn = this.taorConfig.verifierModel ?? null;
       if (modelFn) {
-        this.verifier.setCallModel(
+        this.runtime.verifier.setCallModel(
           modelFn as (
             messages: Array<{ role: string; content: string }>,
             signal: AbortSignal
@@ -1794,7 +1707,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
         );
       }
     }
-    this.verifier.reset();
+    this.runtime.verifier.reset();
     logger.info('TAOR loop started', {
       sessionId: this.taorConfig.sessionId,
     });
@@ -1841,7 +1754,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
   }
 
   private shouldStop(): boolean {
-    if (this.abortController.signal.aborted) {
+    if (this.runtime.abortController.signal.aborted) {
       this.stopReason = 'aborted';
       this.stopped = true;
       return true;
@@ -1871,7 +1784,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     this.phaseCallbacks.onPhase?.({ phase, round, description });
     // trace：每个阶段步骤记录（持久化，fire-and-forget 不阻塞主循环）
     if (this.runId) {
-      void this.runLogger.recordTrace({
+      void this.runtime.runLogger.recordTrace({
         type: 'step',
         runId: this.runId,
         sessionId: this.taorConfig.sessionId,
@@ -1925,7 +1838,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
         error: error instanceof Error ? error.message : String(error),
       });
     } finally {
-      this.abortController.abort();
+      this.runtime.abortController.abort();
       this.stopReason = 'aborted';
       this.stopped = true;
       logger.info('TAOR loop aborted', { turns: this.turnCount });
@@ -1981,7 +1894,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
    * 用于检查压缩历史、平均压缩比等指标
    */
   getContextTracker(): ContextTracker {
-    return this.contextTracker;
+    return this.runtime.contextTracker;
   }
 
   /**
@@ -2033,7 +1946,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     // A1：reset 同时复位入账基线——新 run 首轮按当前上下文全量入账一次。
     // 注：budget 与基线的"清/保留"语义与 P1-A2/A3 联动评审（字段级清单见方案文档）。
     this._lastBudgetedTokens = 0;
-    this.abortController = new AbortController();
+    this.runtime.abortController = new AbortController();
     this.lastCheckpointId = null;
     // A 阶段一（2026-09-05）：新 run 归属复位为 chat——避免上一条 goal run 的标记
     // 污染后续 checkpoint 保存（PDL 快路径在下一次 runCollect 时重新置 goal）。
@@ -2048,12 +1961,12 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     // 记录不再污染下一条消息；守卫复位在确定路径完成（不依赖 stopHook）。
     // 决策：loopDetector/errorRecovery/circuitBreaker/fileIOLoopDetector/verifier
     // 为 run 级噪音 → reset；dailyBudget 为跨 run 总量护栏 → 保留。
-    this.loopDetector.reset();
-    this.errorRecovery.resetAll();
+    this.runtime.loopDetector.reset();
+    this.runtime.errorRecovery.resetAll();
     this.circuitBreaker.reset();
-    this.fileIOLoopDetector.reset();
+    this.runtime.fileIOLoopDetector.reset();
     this.ioWarnedTargets.clear();
-    this.verifier.reset();
+    this.runtime.verifier.reset();
     this.toolCallStats.clear();
     this.roundProgress.reset();
     this._lastRoundHadToolErrors = false;

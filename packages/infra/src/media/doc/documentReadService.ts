@@ -31,6 +31,7 @@
  * - 失败一律抛 {@link DocumentReadError}（带结构化 `code`），由工具层转成模型可见提示；
  *   文案不包含 `npm install ...` 这类端用户无法照做的建议。
  */
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { open, readFile } from 'fs/promises';
 import { extname } from 'node:path';
 import { getExternalRequire } from '../../utils/externalDeps';
@@ -56,7 +57,11 @@ import {
 import type { DocumentExtractor, ExtractedDocument } from './types';
 import { ZipArchive } from './zipArchive';
 
-export type { DocContainer, DocFormat, DocFormatDetection } from './formatDetect';
+export type {
+  DocContainer,
+  DocFormat,
+  DocFormatDetection,
+} from './formatDetect';
 
 export interface DocumentHandlerCapabilities {
   /** 有进程内文本层抽取器 */
@@ -93,14 +98,19 @@ export type DocumentReadErrorCode =
   | 'DOC_TOO_LARGE'
   | 'DOC_ENCRYPTED';
 
-export class DocumentReadError extends Error {
+export class DocumentReadError extends AppError {
+  override code: DocumentReadErrorCode;
+  readonly format?: DocFormat;
+
   constructor(
-    readonly code: DocumentReadErrorCode,
+    code: DocumentReadErrorCode,
     message: string,
-    readonly format?: DocFormat
+    format?: DocFormat
   ) {
-    super(message);
+    super(message, ErrorCategory.DATA, ErrorSeverity.MEDIUM, code);
     this.name = 'DocumentReadError';
+    this.code = code;
+    this.format = format;
   }
 }
 
@@ -113,7 +123,12 @@ const HANDLERS: ReadonlyMap<DocFormat, DocumentHandler> = new Map<
     {
       format: 'pdf',
       extractor: new PdfDocumentExtractor(),
-      capabilities: { textLayer: true, pages: true, notes: false, markdown: true },
+      capabilities: {
+        textLayer: true,
+        pages: true,
+        notes: false,
+        markdown: true,
+      },
       dependencies: ['pdfjs-dist'],
     },
   ],
@@ -122,7 +137,12 @@ const HANDLERS: ReadonlyMap<DocFormat, DocumentHandler> = new Map<
     {
       format: 'docx',
       extractor: new DocxExtractor(),
-      capabilities: { textLayer: true, pages: false, notes: false, markdown: true },
+      capabilities: {
+        textLayer: true,
+        pages: false,
+        notes: false,
+        markdown: true,
+      },
       dependencies: ['mammoth'],
     },
   ],
@@ -131,7 +151,12 @@ const HANDLERS: ReadonlyMap<DocFormat, DocumentHandler> = new Map<
     {
       format: 'xlsx',
       extractor: new XlsxExtractor(),
-      capabilities: { textLayer: true, pages: false, notes: false, markdown: true },
+      capabilities: {
+        textLayer: true,
+        pages: false,
+        notes: false,
+        markdown: true,
+      },
       dependencies: ['xlsx'],
     },
   ],
@@ -140,7 +165,12 @@ const HANDLERS: ReadonlyMap<DocFormat, DocumentHandler> = new Map<
     {
       format: 'pptx',
       extractor: new PptxExtractor(),
-      capabilities: { textLayer: true, pages: true, notes: true, markdown: true },
+      capabilities: {
+        textLayer: true,
+        pages: true,
+        notes: true,
+        markdown: true,
+      },
       dependencies: [],
     },
   ],
@@ -149,7 +179,12 @@ const HANDLERS: ReadonlyMap<DocFormat, DocumentHandler> = new Map<
     {
       format: 'ofd',
       extractor: new OfdExtractor(),
-      capabilities: { textLayer: true, pages: true, notes: false, markdown: true },
+      capabilities: {
+        textLayer: true,
+        pages: true,
+        notes: false,
+        markdown: true,
+      },
       dependencies: [],
     },
   ],

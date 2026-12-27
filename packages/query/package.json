@@ -16,5 +16,13 @@
   },
   "scripts": {
     "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""
+  },
+  "dependencies": {
+    "@openliri/agent": "file:../agent",
+    "@openliri/hooks": "file:../hooks",
+    "@openliri/infra": "file:../infra",
+    "@openliri/kernel": "file:../kernel",
+    "@openliri/service": "file:../service",
+    "@openliri/tool": "file:../tool"
   }
 }

@@ -17,10 +17,16 @@ import {
 import type { ToolCallEntry } from '@modules/query/ReActLoop.js';
 import { standardizeCommand } from '@openliri/tool-runtime/bash/commandNormalization';
 
-const POST_PROCESS_SRC = readFileSync(
-  new URL('../../src/chat/toolResultPostProcess.ts', import.meta.url),
-  'utf8'
-);
+const POST_PROCESS_SRC = [
+  readFileSync(
+    new URL('../../src/chat/toolResultPostProcess.ts', import.meta.url),
+    'utf8'
+  ),
+  readFileSync(
+    new URL('../../src/chat/toolResultPostProcessSupport.ts', import.meta.url),
+    'utf8'
+  ),
+].join('\n');
 const EXEC_SERVICE_SRC = readFileSync(
   new URL('../../src/chat/services/ToolExecutionService.ts', import.meta.url),
   'utf8'

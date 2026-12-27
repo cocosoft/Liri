@@ -73,9 +73,10 @@ function stringifyToolInput(input: unknown): string {
   }
 }
 
-function extractVisibleContent(
-  message: TranscriptMessageInput
-): { text: string; redactedCount: number } {
+function extractVisibleContent(message: TranscriptMessageInput): {
+  text: string;
+  redactedCount: number;
+} {
   const parts: string[] = [];
   if (Array.isArray(message.blocks)) {
     for (const block of message.blocks) {

@@ -13,6 +13,7 @@ import { monitorService } from "../../services/monitorService";
 import { configService } from "../../services/configService";
 import type { LogEntry, LogSource } from "../../types";
 import type {
+  LogDiagnostics,
   SessionSummary,
   SessionDetail,
 } from "../../services/monitorService";
@@ -20,6 +21,7 @@ import { logStore, type FrontendLogEntry } from "../../utils/logStore";
 import SearchInput from "../common/SearchInput";
 import LogViewer from "../common/LogViewer";
 import { LogDialog } from "../common/LogDialog";
+import { LogDiagnosticsPanel } from "../common/LogDiagnosticsPanel";
 import { LogToolbar } from "../common/LogToolbar";
 import { OTELSpanViewer } from "../common/OTELSpanViewer";
 import { OTELTraceViewer } from "../common/OTELTraceViewer";
@@ -29,27 +31,41 @@ import { ENABLE_TRACE_REDESIGN } from "@/constants/ui";
 import { useLogQuery } from "../../hooks/useLogQuery";
 import { useToastStore } from "../../stores/toastStore";
 import { useSessionStore } from "../../stores/sessionStore";
+import {
+  currentLocale,
+  formatDateKeyInTimeZone,
+  formatFileSize,
+} from "../../utils/format";
+import { DEFAULT_TIMEZONE } from "../../constants/locale";
 
 const logger = createLogger("components:logViewer");
 
 const FRONTEND_LOGS_LIMIT = 50;
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
 type TabType =
   "logs" | "frontend" | "sessions" | "runlogs" | "security" | "otel";
 
 function LogViewerPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const config = useConfigStore((s) => s.config);
   const isDark = config.theme === "dark";
   const navigate = useNavigate();
   const addToast = useToastStore((s) => s.addToast);
   const [searchParams, setSearchParams] = useSearchParams();
+  const setUrlParam = useCallback(
+    (key: string, value: string | null) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value) next.set(key, value);
+          else next.delete(key);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
   // T2-3：Tab/筛选/搜索/Trace 以 URL query 为单一事实源，支持前进后退与深链
   const tabParam = searchParams.get("tab");
@@ -191,6 +207,18 @@ function LogViewerPage() {
     [setSearchParams],
   );
 
+  // 其余 Tab 筛选同样以 URL query 为单一事实源（刷新/前进后退/分享恢复）
+  const frontendLevelFilter = searchParams.get("frontendLevel") || "all";
+  const frontendModuleFilter = searchParams.get("frontendModule") || "";
+  const frontendSearchQuery = searchParams.get("frontendQuery") || "";
+  const sessionsSearchQuery = searchParams.get("sessionSearch") || "";
+  const configuredTimeZone =
+    typeof config.timezone === "string" ? config.timezone.trim() : "";
+  const appTimeZone = configuredTimeZone || DEFAULT_TIMEZONE;
+  const defaultRunLogDate = formatDateKeyInTimeZone(new Date(), appTimeZone);
+  const runLogDate = searchParams.get("runDate") || defaultRunLogDate;
+  const runLogSessionId = searchParams.get("runSession") || "";
+
   // 系统日志统一查询模型（请求序号/Abort/防抖/游标分页/三态）
   const [checkpointLogEnabled, setCheckpointLogEnabled] = useState(false);
   const [checkpointLogLoading, setCheckpointLogLoading] = useState(false);
@@ -203,8 +231,8 @@ function LogViewerPage() {
   const [isLoadingMoreSessions, setIsLoadingMoreSessions] = useState(false);
   const [loadingSessionId, setLoadingSessionId] = useState<string | null>(null);
   const [sessionsError, setSessionsError] = useState<string | null>(null);
-  const [sessionsSearchInput, setSessionsSearchInput] = useState("");
-  const [sessionsSearchQuery, setSessionsSearchQuery] = useState("");
+  const [sessionsSearchInput, setSessionsSearchInput] =
+    useState(sessionsSearchQuery);
   const [selectedSession, setSelectedSession] = useState<SessionDetail | null>(
     null,
   );
@@ -213,10 +241,6 @@ function LogViewerPage() {
   const sessionDetailSeqRef = useRef(0);
 
   // 运行日志（run-logs）Tab（T2-5）
-  const [runLogDate, setRunLogDate] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
-  const [runLogSessionId, setRunLogSessionId] = useState("");
   const [runLogs, setRunLogs] = useState<Array<Record<string, unknown>>>([]);
   const [runLogsTotal, setRunLogsTotal] = useState(0);
   const [runLogsOffset, setRunLogsOffset] = useState(0);
@@ -228,9 +252,8 @@ function LogViewerPage() {
   // 前端日志相关状态
   const [frontendLogs, setFrontendLogs] = useState<FrontendLogEntry[]>([]);
   const [frontendLogsTotal, setFrontendLogsTotal] = useState(0);
-  const [frontendLevelFilter, setFrontendLevelFilter] = useState<string>("all");
-  const [frontendModuleFilter, setFrontendModuleFilter] = useState<string>("");
-  const [frontendSearchQuery, setFrontendSearchQuery] = useState("");
+  const [frontendSearchInput, setFrontendSearchInput] =
+    useState(frontendSearchQuery);
   const [frontendOffset, setFrontendOffset] = useState(0);
   // 最新值 ref：让 fetch 回调依赖稳定，避免 effect 与分页状态互相触发
   const frontendOffsetRef = useRef(0);
@@ -239,6 +262,13 @@ function LogViewerPage() {
   sessionsLengthRef.current = sessions.length;
   const isLoadingMoreSessionsRef = useRef(false);
   isLoadingMoreSessionsRef.current = isLoadingMoreSessions;
+
+  useEffect(() => {
+    setSessionsSearchInput(sessionsSearchQuery);
+  }, [sessionsSearchQuery]);
+  useEffect(() => {
+    setFrontendSearchInput(frontendSearchQuery);
+  }, [frontendSearchQuery]);
 
   const logQuery = useLogQuery<
     LogEntry,
@@ -284,9 +314,7 @@ function LogViewerPage() {
   logQueryRef.current = logQuery;
   const pendingLogsRef = useRef<LogEntry[]>([]);
   const { isLoading: logsLoading, prependLiveLogs } = logQuery;
-  const [diagnostics, setDiagnostics] = useState<Awaited<
-    ReturnType<typeof monitorService.getLogDiagnostics>
-  > | null>(null);
+  const [diagnostics, setDiagnostics] = useState<LogDiagnostics | null>(null);
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
   const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
   const [cleaningLogs, setCleaningLogs] = useState(false);
@@ -328,7 +356,7 @@ function LogViewerPage() {
         addToast(
           "success",
           t("logs.cleanupDone", { count: result.deleted }),
-          t("logs.cleanupBytes", { size: formatBytes(result.bytesFreed) }),
+          t("logs.cleanupBytes", { size: formatFileSize(result.bytesFreed) }),
         );
       } else {
         addToast("info", t("logs.cleanupNone"), "");
@@ -604,7 +632,7 @@ function LogViewerPage() {
   }, [activeTab, fetchFrontendLogs, frontendLogSnapshot]);
 
   const handleFrontendSearch = () => {
-    fetchFrontendLogs(true);
+    setUrlParam("frontendQuery", frontendSearchInput.trim() || null);
   };
 
   const handleLoadMoreFrontendLogs = () => {
@@ -624,7 +652,7 @@ function LogViewerPage() {
 
   const formatFrontendDate = (timestamp: number): string => {
     const date = new Date(timestamp);
-    const locale = i18n.language === "en" ? "en-US" : "zh-CN";
+    const locale = currentLocale();
     return date.toLocaleString(locale, {
       month: "2-digit",
       day: "2-digit",
@@ -699,7 +727,7 @@ function LogViewerPage() {
 
   const formatDate = (dateStr: string): string => {
     const date = new Date(dateStr);
-    const locale = i18n.language === "en" ? "en-US" : "zh-CN";
+    const locale = currentLocale();
     return date.toLocaleString(locale, {
       month: "2-digit",
       day: "2-digit",
@@ -969,91 +997,15 @@ function LogViewerPage() {
               </div>
             </LogToolbar>
 
-            {(diagnostics || diagnosticsLoading || diagnosticsError) && (
-              <div
-                className={`mb-4 p-3 rounded-lg border flex flex-wrap items-center gap-3 text-xs ${
-                  isDark
-                    ? "border-gray-700 bg-gray-800 text-gray-300"
-                    : "border-gray-200 bg-white text-gray-600"
-                }`}
-              >
-                <span className="font-medium">
-                  {t("logs.diagnosticsTitle")}
-                </span>
-                {diagnosticsLoading && <span>{t("common.loading")}</span>}
-                {diagnosticsError && (
-                  <span className={isDark ? "text-red-400" : "text-red-600"}>
-                    {diagnosticsError}
-                  </span>
-                )}
-                {diagnostics && diagnostics.diagnostic ? (
-                  <>
-                    <span
-                      className={
-                        diagnostics.diagnostic.overall === "healthy"
-                          ? "text-green-600 dark:text-green-400"
-                          : diagnostics.diagnostic.overall === "degraded"
-                            ? "text-yellow-600 dark:text-yellow-400"
-                            : "text-red-600 dark:text-red-400"
-                      }
-                    >
-                      {t(
-                        diagnostics.diagnostic.overall === "healthy"
-                          ? "logs.diagnosticsHealthy"
-                          : diagnostics.diagnostic.overall === "degraded"
-                            ? "logs.diagnosticsDegraded"
-                            : "logs.diagnosticsUnhealthy",
-                      )}
-                    </span>
-                    <span>
-                      {t("logs.diagnosticsFiles", {
-                        count: diagnostics.files?.length ?? 0,
-                      })}
-                    </span>
-                    <span>
-                      {t("logs.diagnosticsSize", {
-                        size: formatBytes(diagnostics.totalBytes ?? 0),
-                      })}
-                    </span>
-                    <span>
-                      {t("logs.diagnosticsErrors", {
-                        count: diagnostics.diagnostic.stats?.errorCount ?? 0,
-                      })}
-                    </span>
-                    <span>
-                      {t("logs.diagnosticsRotated", {
-                        count: diagnostics.rotatedCount ?? 0,
-                        max: diagnostics.retention?.maxRotatedLogs ?? 0,
-                      })}
-                    </span>
-                  </>
-                ) : (
-                  diagnostics && (
-                    <span
-                      className={isDark ? "text-yellow-400" : "text-yellow-600"}
-                    >
-                      {t("logs.diagnosticsUnavailable")}
-                    </span>
-                  )
-                )}
-                <button
-                  onClick={() => void handleCleanupLogs()}
-                  disabled={cleaningLogs || diagnosticsLoading}
-                  className={`ml-auto px-2 py-1 rounded border disabled:opacity-50 ${isDark ? "border-red-700 text-red-300 hover:bg-gray-700" : "border-red-200 text-red-600 hover:bg-red-50"}`}
-                >
-                  {cleaningLogs
-                    ? t("logs.cleanupRunning")
-                    : t("logs.cleanupExpired")}
-                </button>
-                <button
-                  onClick={() => void loadDiagnostics()}
-                  disabled={diagnosticsLoading}
-                  className={`px-2 py-1 rounded border disabled:opacity-50 ${isDark ? "border-gray-600 hover:bg-gray-700" : "border-gray-300 hover:bg-gray-50"}`}
-                >
-                  {t("security.auditRefresh")}
-                </button>
-              </div>
-            )}
+            <LogDiagnosticsPanel
+              diagnostics={diagnostics}
+              loading={diagnosticsLoading}
+              error={diagnosticsError}
+              isDark={isDark}
+              cleaning={cleaningLogs}
+              onRefresh={() => void loadDiagnostics()}
+              onCleanup={() => void handleCleanupLogs()}
+            />
 
             <LogViewer
               logs={logQuery.logs}
@@ -1083,8 +1035,11 @@ function LogViewerPage() {
               <div className="flex flex-wrap items-center gap-4">
                 <div className="flex-1 min-w-[200px]">
                   <SearchInput
-                    value={frontendSearchQuery}
-                    onChange={setFrontendSearchQuery}
+                    value={frontendSearchInput}
+                    onChange={(value) => {
+                      setFrontendSearchInput(value);
+                      if (!value) setUrlParam("frontendQuery", null);
+                    }}
                     onSearch={handleFrontendSearch}
                     placeholder={t("logs.frontendSearchPlaceholder")}
                     isDark={isDark}
@@ -1092,7 +1047,12 @@ function LogViewerPage() {
                 </div>
                 <select
                   value={frontendLevelFilter}
-                  onChange={(e) => setFrontendLevelFilter(e.target.value)}
+                  onChange={(e) =>
+                    setUrlParam(
+                      "frontendLevel",
+                      e.target.value === "all" ? null : e.target.value,
+                    )
+                  }
                   className={`px-3 py-2 text-sm rounded-lg border ${
                     isDark
                       ? "bg-gray-700 border-gray-600 text-gray-300"
@@ -1108,7 +1068,9 @@ function LogViewerPage() {
                 <input
                   type="text"
                   value={frontendModuleFilter}
-                  onChange={(e) => setFrontendModuleFilter(e.target.value)}
+                  onChange={(e) =>
+                    setUrlParam("frontendModule", e.target.value || null)
+                  }
                   placeholder={t("logs.modulePlaceholder")}
                   className={`px-3 py-2 text-sm rounded-lg border flex-1 min-w-[150px] ${
                     isDark
@@ -1274,10 +1236,13 @@ function LogViewerPage() {
                   value={sessionsSearchInput}
                   onChange={(value) => {
                     setSessionsSearchInput(value);
-                    if (!value) setSessionsSearchQuery("");
+                    if (!value) setUrlParam("sessionSearch", null);
                   }}
                   onSearch={() =>
-                    setSessionsSearchQuery(sessionsSearchInput.trim())
+                    setUrlParam(
+                      "sessionSearch",
+                      sessionsSearchInput.trim() || null,
+                    )
                   }
                   placeholder={t("logs.sessionSearchPlaceholder")}
                   isDark={isDark}
@@ -1410,14 +1375,18 @@ function LogViewerPage() {
                   <input
                     type="date"
                     value={runLogDate}
-                    onChange={(e) => setRunLogDate(e.target.value)}
+                    onChange={(e) =>
+                      setUrlParam("runDate", e.target.value || null)
+                    }
                     className={`ml-2 px-2 py-1.5 text-xs rounded-lg border ${isDark ? "bg-gray-700 border-gray-600 text-gray-200" : "bg-white border-gray-300 text-gray-700"}`}
                   />
                 </label>
                 <input
                   type="text"
                   value={runLogSessionId}
-                  onChange={(e) => setRunLogSessionId(e.target.value)}
+                  onChange={(e) =>
+                    setUrlParam("runSession", e.target.value || null)
+                  }
                   placeholder={t("logs.runLogsSessionPlaceholder")}
                   className={`flex-1 min-w-[180px] px-3 py-1.5 text-xs rounded-lg border ${isDark ? "bg-gray-700 border-gray-600 text-gray-200 placeholder-gray-500" : "bg-white border-gray-300 text-gray-700 placeholder-gray-400"}`}
                 />

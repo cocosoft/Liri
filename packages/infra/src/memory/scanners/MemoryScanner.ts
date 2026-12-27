@@ -51,21 +51,34 @@ export class MemoryScannerImpl implements MemoryScanner {
         return memories;
       }
 
-      // 读取目录内容
-      const files = await fs.readdir(directory);
-
-      // 过滤出.md文件并排除MEMORY.md
-      const memoryFiles = files.filter(
-        (file) => file.endsWith('.md') && file !== 'MEMORY.md'
+      // 兼容两种布局：
+      // ① 扁平目录（旧布局）：`<directory>/*.md`
+      // ② nested 布局（任务 4）：`<directory>/global/*.md` 与
+      //    `<directory>/sessions/<sessionId>/*.md`
+      // 仅扫描这些明确的目录层级，不递归 wiki / .trash 等非记忆目录。
+      const seenIds = new Set<string>();
+      await this.collectFromDirectory(directory, memories, seenIds);
+      await this.collectFromDirectory(
+        join(directory, 'global'),
+        memories,
+        seenIds
       );
 
-      // 解析每个记忆文件
-      for (const file of memoryFiles) {
-        const filePath = join(directory, file);
-        const memory = await this.parseMemoryFile(filePath);
-        if (memory && this.validateMemory(memory)) {
-          memories.push(memory);
+      const sessionsDir = join(directory, 'sessions');
+      try {
+        const sessionDirs = await fs.readdir(sessionsDir, {
+          withFileTypes: true,
+        });
+        for (const entry of sessionDirs) {
+          if (!entry.isDirectory()) continue;
+          await this.collectFromDirectory(
+            join(sessionsDir, entry.name),
+            memories,
+            seenIds
+          );
         }
+      } catch {
+        // sessions/ 不存在或不可读 ⇒ 无需扫描
       }
     } catch (error) {
       await handleError(error, {
@@ -75,6 +88,32 @@ export class MemoryScannerImpl implements MemoryScanner {
     }
 
     return memories;
+  }
+
+  /**
+   * 读取单个目录下的直接 `.md` 记忆文件（不递归子目录），跳过 MEMORY.md。
+   */
+  private async collectFromDirectory(
+    directory: string,
+    memories: Memory[],
+    seenIds: Set<string>
+  ): Promise<void> {
+    let files: string[];
+    try {
+      files = await fs.readdir(directory);
+    } catch {
+      // 目录不存在或不可读 ⇒ 跳过
+      return;
+    }
+
+    for (const file of files) {
+      if (!file.endsWith('.md') || file === 'MEMORY.md') continue;
+      const memory = await this.parseMemoryFile(join(directory, file));
+      if (memory && this.validateMemory(memory) && !seenIds.has(memory.id)) {
+        seenIds.add(memory.id);
+        memories.push(memory);
+      }
+    }
   }
 
   /**
@@ -113,9 +152,17 @@ export class MemoryScannerImpl implements MemoryScanner {
           updatedAt: data.updatedAt ? new Date(data.updatedAt) : new Date(),
           tags: data.tags || [],
           priority: data.priority,
+          importance: data.importance,
+          isPinned: data.isPinned,
           expiresAt: data.expiresAt ? new Date(data.expiresAt) : undefined,
           author: data.author,
           source: data.source,
+          sessionId: data.sessionId,
+          deprecatedBy: data.deprecatedBy,
+          deprecatedAt: data.deprecatedAt,
+          supersedes: data.supersedes,
+          verifiedAt: data.verifiedAt ? new Date(data.verifiedAt) : undefined,
+          accessCount: data.accessCount,
         }),
         createdAt: data.createdAt ? new Date(data.createdAt) : new Date(),
         updatedAt: data.updatedAt ? new Date(data.updatedAt) : new Date(),

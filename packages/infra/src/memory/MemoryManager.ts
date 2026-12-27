@@ -22,7 +22,7 @@ import {
   MemoryStore,
 } from "./stores/MemoryStore";
 import { MemoryScannerImpl } from "./scanners/MemoryScanner";
-import { MemoryRetrieverImpl } from "./retrievers/MemoryRetriever";
+import { MemoryRetrieverImpl, isMemoryRecallable } from "./retrievers/MemoryRetriever";
 import { MemoryType } from "./types/MemoryType";
 import {
   MemoryPromptService,
@@ -513,7 +513,10 @@ export class MemoryManagerImpl
   /** 重建顶层索引 `MEMORY.md`（失败不抛给写入方，下一轮维护/清理会再重建） */
   private async rebuildTopLevelIndex(): Promise<void> {
     try {
-      await this.store.updateMemoryIndex();
+      const active = (await this.getAllMemories()).filter((m) =>
+        isMemoryRecallable(m),
+      );
+      await this.store.updateMemoryIndex(active);
     } catch (err) {
       await handleError(err, {
         module: "memory:memoryManager",
@@ -660,7 +663,7 @@ export class MemoryManagerImpl
       logger.info(`记忆维护：发现 ${result.totalRemoved} 条重复记忆`, {
         total: input.length,
       });
-      // 删除重复记忆（保留每组第一条）
+      // 删除重复记忆（保留每组第一条 = createdAt 最新，见 DedupResult 契约）
       for (const group of result.duplicates) {
         for (let i = 1; i < group.length; i++) {
           await this.store.deleteMemory(group[i]);
@@ -670,20 +673,21 @@ export class MemoryManagerImpl
       await this.retriever.saveIndex();
     }
 
+    const survivors = all.filter((m) => !removedIds.has(m.id));
+    const activeSurvivors = survivors.filter((m) => isMemoryRecallable(m));
+
     // P2-1 Validate（2026-11-25）：仅当 app 侧注入证据提供者时运行；
     // 放在索引重建**之前** ⇒ 新确认的条目立即参与"价值排序"。
-    await this.validateMemories(all);
+    await this.validateMemories(survivors);
 
     // P2-2（2026-11-25）：规则笔记完整性报告（「失败→理论→验证→规则」的评估侧）；
     // 放在 Validate 之后 ⇒ 本轮刚写入的 `testedAt` 立即计入完整率。
-    await this.evaluateRuleNotes(all.filter((m) => !removedIds.has(m.id)));
+    await this.evaluateRuleNotes(survivors);
 
     // P0-1（2026-11-25）：重建顶层索引 `MEMORY.md` —— 注入层只读该文件（≤200 行）。
     // 放在去重之后：索引反映的是**最终存活集合**。失败不阻断维护（下一轮空闲期再试）。
     try {
-      await this.store.updateMemoryIndex(
-        all.filter((m) => !removedIds.has(m.id)),
-      );
+      await this.store.updateMemoryIndex(activeSurvivors);
     } catch (err) {
       await handleError(err, {
         module: "memory:memoryManager",
@@ -697,7 +701,7 @@ export class MemoryManagerImpl
       try {
         const report = await rebuildMemoryWiki(
           this.storeDir,
-          all.filter((m) => !removedIds.has(m.id)),
+          activeSurvivors,
         );
         logger.info("记忆表示层已重建", { ...report });
       } catch (err) {
@@ -788,9 +792,9 @@ export class MemoryManagerImpl
 
     // U3（2026-10-06，`.trae/specs/memory-conflict-detection.md`）：冲突检测接线。
     // **只检测与记录** —— 不删除/不更新/不写 metadata（用户裁定）。
-    // 复用同一次 `all` 快照（零额外 I/O）；`detectChunked` 分片让出 ⇒ 不冻结事件循环。
+    // 复用同一次 `all` 快照（零额外 I/O）；只喂幸存记忆（issue #100）。
     const found = await this.conflictDetector.detectChunked(
-      all,
+      survivors,
       opts?.chunkPairs,
     );
     if (found.length > 0) {
@@ -842,7 +846,7 @@ export class MemoryManagerImpl
     const allMemories = await this.getAllMemories();
     const now = Date.now();
     return allMemories.filter((m) => {
-      const ageMs = now - m.createdAt.getTime();
+      const ageMs = now - Math.max(m.createdAt.getTime(), m.updatedAt.getTime());
       const ttlMs = this.getMemoryTTL(m);
       return ageMs > ttlMs * 0.8;
     });
@@ -1035,7 +1039,7 @@ export class MemoryManagerImpl
     if (relatedIds.size > 0) {
       for (const id of relatedIds) {
         const memory = await this.store.readMemory(id);
-        if (memory) combined.push(memory);
+        if (memory && isMemoryRecallable(memory)) combined.push(memory);
       }
     }
 
@@ -1262,7 +1266,7 @@ export class MemoryManagerImpl
 
       for (const memory of allMemories) {
         const ttlMs = this.getMemoryTTL(memory);
-        const ageMs = now.getTime() - memory.createdAt.getTime();
+        const ageMs = now.getTime() - Math.max(memory.createdAt.getTime(), memory.updatedAt.getTime());
 
         // 优先检查显式 expiresAt，其次根据 TTL 判断是否过期
         const isExpired =
@@ -1360,7 +1364,9 @@ export class MemoryManagerImpl
       }
       try {
         await this.store.updateMemoryIndex(
-          allMemories.filter((m) => !goneIds.has(m.id)),
+          allMemories.filter(
+            (m) => !goneIds.has(m.id) && isMemoryRecallable(m),
+          ),
         );
       } catch (err) {
         await handleError(err, {
@@ -1685,6 +1691,7 @@ export class MemoryManagerImpl
    * 构建记忆索引
    */
   async buildMemoryIndex(): Promise<void> {
+    await this.store.flushBatch();
     await this.retriever.buildMemoryIndex();
     await this.retriever.saveIndex();
   }

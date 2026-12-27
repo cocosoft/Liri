@@ -49,33 +49,49 @@ const DEFAULT_CONFIG: ConflictDetectionConfig = {
  */
 const DEFAULT_CONFLICT_CHUNK_PAIRS = 5000;
 
+/**
+ * 主语/宾语词元（Unicode 感知，issue #100）。
+ *
+ * 旧实现用 `\b\w+` 只匹配 ASCII 单词，中文主语（如「用户 是 前端开发者」）完全
+ * 抽不出事实；这里改用 Unicode 属性转义，ASCII 与中文均能作为主语/宾语。
+ */
+const WORD_TOKEN = String.raw`[\p{L}\p{N}_]+`;
+
 const FACT_PATTERNS = [
-  /(?:\b\w+\s+)(?:是|为|叫|属于|位于|来自|拥有|包含)(?:\s+\w+)/g,
-  /(?:\b\w+\s+)(?:is|was|are|were|has|have|belongs? to|located in|comes? from)\s+\w+/g,
+  new RegExp(
+    String.raw`(?:^|[^\p{L}\p{N}_])(${WORD_TOKEN})\s*(?:是|为|叫|属于|位于|来自|拥有|包含)\s*(${WORD_TOKEN})`,
+    'gu'
+  ),
+  new RegExp(
+    String.raw`(?:^|[^\p{L}\p{N}_])(${WORD_TOKEN})\s+(?:is|was|are|were|has|have|belongs? to|located in|comes? from)\s+(${WORD_TOKEN})`,
+    'giu'
+  ),
 ];
 
+/**
+ * 否定词模式（无 `g` 标志，issue #100）。
+ *
+ * 原实现带 `g` 并复用同一常量正则调用 `test()` ⇒ `lastIndex` 在多次调用之间累积，
+ * 后续记忆可能漏判否定；去掉 `g` 后 `test()` 无状态。
+ */
 const NEGATION_PATTERNS = [
-  /不(?:是|会|能|在|有|属于)/g,
-  /(?:not|never|no|without|except)\s+\w+/gi,
+  /不(?:是|会|能|在|有|属于)/,
+  /(?:not|never|no|without|except)\s+[\p{L}\p{N}_]+/iu,
 ];
 
 function extractFacts(content: string): Map<string, string[]> {
   const facts = new Map<string, string[]>();
 
   for (const pattern of FACT_PATTERNS) {
+    pattern.lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = pattern.exec(content)) !== null) {
-      const parts = match[0].split(
-        /[是为叫属于位于来自拥有包含]|is|was|are|were|has|have|belongs?\s*to|located\sin|comes?\s*from/
-      );
-      if (parts.length >= 2) {
-        const subject = parts[0].trim().toLowerCase();
-        const obj = parts[1].trim().toLowerCase();
-        if (subject && obj) {
-          const existing = facts.get(subject) || [];
-          existing.push(obj);
-          facts.set(subject, existing);
-        }
+      const subject = (match[1] ?? '').trim().toLowerCase();
+      const obj = (match[2] ?? '').trim().toLowerCase();
+      if (subject && obj) {
+        const existing = facts.get(subject) || [];
+        existing.push(obj);
+        facts.set(subject, existing);
       }
     }
   }
@@ -84,12 +100,7 @@ function extractFacts(content: string): Map<string, string[]> {
 }
 
 function hasNegation(content: string): boolean {
-  for (const pattern of NEGATION_PATTERNS) {
-    if (pattern.test(content)) {
-      return true;
-    }
-  }
-  return false;
+  return NEGATION_PATTERNS.some((pattern) => pattern.test(content));
 }
 
 /**

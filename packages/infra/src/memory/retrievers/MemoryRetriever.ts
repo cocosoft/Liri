@@ -35,6 +35,24 @@ export function cosineSimilarity(a: number[], b: number[]): number {
 }
 
 /**
+ * 生命周期过滤（issue #107）：记忆是否仍可被召回/注入。
+ *
+ * - 已弃用（`metadata.deprecatedBy` 非空）⇒ 不召回；
+ * - 已过期（`metadata.expiresAt <= now`）⇒ 不召回。
+ *
+ * 缺省字段（无 expiresAt / 未弃用）视为有效，保持旧数据行为不变。
+ */
+export function isMemoryRecallable(
+  memory: Pick<Memory, 'metadata'>,
+  now: number = Date.now()
+): boolean {
+  if (memory.metadata?.deprecatedBy) return false;
+  const expiresAt = memory.metadata?.expiresAt;
+  if (expiresAt && new Date(expiresAt).getTime() <= now) return false;
+  return true;
+}
+
+/**
  * MMR（最大边界相关）多样化配置
  * 在搜索结果中平衡相关性与多样性
  */
@@ -234,6 +252,8 @@ interface MemoryIndexItem {
   expiresAt?: Date;
   author?: string;
   source?: string;
+  deprecatedBy?: string;
+  deprecatedAt?: number;
   createdAt: Date;
   updatedAt: Date;
   // 预计算的索引数据
@@ -272,9 +292,31 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
   private memoryIndex: Map<string, MemoryIndexItem>;
 
   /**
-   * 词干映射（用于模糊匹配）
+   * 索引变更代次（issue #86）：`updateIndex` / `removeFromIndex` 等内存变更会自增。
+   * 异步 `loadIndex()` 完成时若代次已变化，只合并未冲突条目，避免覆盖在途更新。
    */
-  private stemMap: Map<string, string[]>;
+  private indexMutationGeneration: number = 0;
+
+  /**
+   * 全量重建代次（issue #86）：加载期间若发生 `buildMemoryIndex`，内存索引已按
+   * 最新磁盘状态重建，旧索引文件快照整体作废，不再合并。
+   */
+  private indexRebuildGeneration: number = 0;
+
+  /**
+   * 索引加载期间被移除的 id（issue #86）：加载完成合并时跳过，避免复活已删除条目。
+   */
+  private removedIndexIdsDuringLoad: Set<string> = new Set();
+
+  /**
+   * 在途索引加载数（用于判断 `removeFromIndex` 是否需要记录 removal）。
+   */
+  private indexLoadsInFlight: number = 0;
+
+  /**
+   * 进行中的 `loadIndex()` Promise（并发调用共享同一次加载，issue #86）。
+   */
+  private indexLoadPromise: Promise<void> | null = null;
 
   /**
    * 索引是否已加载
@@ -320,7 +362,6 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
     this.indexFilePath = path.join(memoryDir, 'memory-index.json');
     this.scanner = new MemoryScannerImpl();
     this.memoryIndex = new Map();
-    this.stemMap = new Map();
     this.searchConfig = searchConfig ?? loadMemorySearchConfig();
     this.vectorPersistence = vectorPersistence;
 
@@ -577,7 +618,9 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
     lambda: number,
     limit: number
   ): Promise<SimilarMemoryResult[]> {
-    if (!lambda || results.length <= limit) return results;
+    // issue #104：lambda=0（纯多样性）是合法值，不能因 falsy 跳过；
+    // 仅在无需重排或 lambda 非法（非有限数）时原样返回。
+    if (results.length <= limit || !Number.isFinite(lambda)) return results;
 
     const selected: SimilarMemoryResult[] = [];
     const candidateIndices = new Set(results.keys());
@@ -599,20 +642,33 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
       embedOne(text: string): Promise<number[]>;
     } | null;
 
+    // issue #104：单次 MMR 内按记忆 id 缓存 embedding，避免 `候选 × 已选`
+    // 反复 `embedOne` 造成的大量重复调用。
+    const embeddingCache = new Map<string, Promise<number[]>>();
+    const embedMemory = (memory: Memory): Promise<number[]> => {
+      const cached = embeddingCache.get(memory.id);
+      if (cached) return cached;
+      const pending = (async () => {
+        if (!em) return [];
+        const text = `${memory.content} ${memory.metadata.name}`;
+        return (await em.embedOne(text)) ?? [];
+      })();
+      embeddingCache.set(memory.id, pending);
+      return pending;
+    };
+
     while (selected.length < limit && candidateIndices.size > 0) {
       let bestCandidateIdx = -1;
       let bestMMRScore = -Infinity;
 
       for (const i of candidateIndices) {
         const relevanceScore = results[i].similarity;
-        const textA = `${results[i].memory.content} ${results[i].memory.metadata.name}`;
-        const textAEmb = (await em?.embedOne(textA)) ?? [];
+        const candidateEmb = await embedMemory(results[i].memory);
         let maxSimilarity = 0;
 
         for (const sel of selected) {
-          const textB = `${sel.memory.content} ${sel.memory.metadata.name}`;
-          const textBEmb = (await em?.embedOne(textB)) ?? [];
-          const sim = cosineSimilarity(textAEmb, textBEmb);
+          const selectedEmb = await embedMemory(sel.memory);
+          const sim = cosineSimilarity(candidateEmb, selectedEmb);
           if (sim > maxSimilarity) maxSimilarity = sim;
         }
 
@@ -648,6 +704,8 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
         expiresAt: item.expiresAt,
         author: item.author,
         source: item.source,
+        deprecatedBy: item.deprecatedBy,
+        deprecatedAt: item.deprecatedAt,
         createdAt: item.createdAt,
         updatedAt: item.updatedAt,
       },
@@ -657,11 +715,38 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
   }
 
   /**
+   * 索引项是否仍可被召回（生命周期过滤，issue #107）。
+   */
+  private static isIndexItemRecallable(
+    item: MemoryIndexItem,
+    now: number = Date.now()
+  ): boolean {
+    if (item.deprecatedBy) return false;
+    if (item.expiresAt && item.expiresAt.getTime() <= now) return false;
+    return true;
+  }
+
+  /**
    * 扫描记忆目录
    */
   async scanMemoryDirectory(): Promise<void> {
     const memories = await this.scanner.scan(this.memoryDir);
-    this.buildMemoryIndexFromMemories(memories);
+    // issue #86：扫描为 0 时，若当前索引非空或索引仍在从磁盘加载，不要清空 /
+    // 覆盖既有索引（防止目录布局失配 / 启动时序把历史索引覆盖成空）。
+    if (
+      memories.length === 0 &&
+      (this.memoryIndex.size > 0 || this.indexLoadPromise !== null)
+    ) {
+      logger.warn(
+        '记忆扫描未发现任何记忆文件，保留现有索引（避免布局失配清空）',
+        { memoryDir: this.memoryDir, indexed: this.memoryIndex.size }
+      );
+      return;
+    }
+    // issue #107：过期 / 已弃用的记忆不进入检索索引。
+    this.buildMemoryIndexFromMemories(
+      memories.filter((memory) => isMemoryRecallable(memory))
+    );
     await this.saveIndex();
   }
 
@@ -677,8 +762,10 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
    * @param memories 记忆列表
    */
   private buildMemoryIndexFromMemories(memories: Memory[]): void {
+    // 重建也是一次索引变更：防止在途的 loadIndex 完成后覆盖本次重建结果。
+    this.indexMutationGeneration += 1;
+    this.indexRebuildGeneration += 1;
     this.memoryIndex.clear();
-    this.stemMap.clear();
 
     for (const memory of memories) {
       this.updateIndex(memory);
@@ -703,6 +790,8 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
       expiresAt: memory.metadata.expiresAt,
       author: memory.metadata.author,
       source: memory.metadata.source,
+      deprecatedBy: memory.metadata.deprecatedBy,
+      deprecatedAt: memory.metadata.deprecatedAt,
       createdAt: memory.createdAt,
       updatedAt: memory.updatedAt,
       nameTokens: this.tokenize(memory.metadata.name),
@@ -713,9 +802,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
     };
 
     this.memoryIndex.set(memory.id, indexItem);
-
-    // 更新词干映射
-    this.updateStemMap(indexItem);
+    this.indexMutationGeneration += 1;
   }
 
   /**
@@ -724,6 +811,11 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
    */
   removeFromIndex(memoryId: string): void {
     this.memoryIndex.delete(memoryId);
+    this.indexMutationGeneration += 1;
+    // 加载在途 ⇒ 记录移除，加载完成合并时不得把该 id 从旧索引文件复活
+    if (this.indexLoadsInFlight > 0) {
+      this.removedIndexIdsDuringLoad.add(memoryId);
+    }
     // P1-1（2026-11-25）：同步清掉进程内向量与持久层行 —— 否则删除/归档后，
     // 旧向量会在重启时被恢复（同 id 重建时会命中过期向量）。
     this.vectorCache.delete(memoryId);
@@ -786,26 +878,6 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
     }
 
     return [...new Set(tokens)];
-  }
-
-  /**
-   * 更新词干映射
-   * @param memory 记忆索引项
-   */
-  private updateStemMap(memory: MemoryIndexItem): void {
-    const allTokens = [
-      ...memory.nameTokens,
-      ...memory.contentTokens,
-      ...memory.tagTokens,
-    ];
-
-    for (const token of allTokens) {
-      const stem = this.getStem(token);
-      if (!this.stemMap.has(stem)) {
-        this.stemMap.set(stem, []);
-      }
-      this.stemMap.get(stem)?.push(memory.id);
-    }
   }
 
   /**
@@ -928,6 +1000,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
     const scoredMemories: { memory: MemoryIndexItem; score: number }[] = [];
 
     for (const memory of this.memoryIndex.values()) {
+      if (!MemoryRetrieverImpl.isIndexItemRecallable(memory)) continue;
       const score = this.calculateRelevanceScore(memory, query);
       if (score > minScore) {
         scoredMemories.push({ memory, score });
@@ -954,6 +1027,8 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
           expiresAt: memory.expiresAt,
           author: memory.author,
           source: memory.source,
+          deprecatedBy: memory.deprecatedBy,
+          deprecatedAt: memory.deprecatedAt,
         },
         createdAt: memory.createdAt,
         updatedAt: memory.updatedAt,
@@ -977,7 +1052,10 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
     const typedMemories: Memory[] = [];
 
     for (const memory of this.memoryIndex.values()) {
-      if (memory.type === type) {
+      if (
+        memory.type === type &&
+        MemoryRetrieverImpl.isIndexItemRecallable(memory)
+      ) {
         typedMemories.push({
           id: memory.id,
           content: memory.content,
@@ -992,6 +1070,8 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
             expiresAt: memory.expiresAt,
             author: memory.author,
             source: memory.source,
+            deprecatedBy: memory.deprecatedBy,
+            deprecatedAt: memory.deprecatedAt,
           },
           createdAt: memory.createdAt,
           updatedAt: memory.updatedAt,
@@ -1019,6 +1099,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
     const matchingMemories: Memory[] = [];
 
     for (const memory of this.memoryIndex.values()) {
+      if (!MemoryRetrieverImpl.isIndexItemRecallable(memory)) continue;
       if (
         regex.test(memory.name) ||
         regex.test(memory.description) ||
@@ -1039,6 +1120,8 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
             expiresAt: memory.expiresAt,
             author: memory.author,
             source: memory.source,
+            deprecatedBy: memory.deprecatedBy,
+            deprecatedAt: memory.deprecatedAt,
           },
           createdAt: memory.createdAt,
           updatedAt: memory.updatedAt,
@@ -1088,14 +1171,29 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
   }
 
   /**
-   * 从文件加载索引
+   * 从文件加载索引（并发调用共享同一次在途加载）
    */
-  async loadIndex(): Promise<void> {
-    // 如果内存索引已通过扫描加载，跳过加载以避免覆盖
+  loadIndex(): Promise<void> {
+    if (!this.indexLoadPromise) {
+      this.indexLoadPromise = this.doLoadIndex().finally(() => {
+        this.indexLoadPromise = null;
+      });
+    }
+    return this.indexLoadPromise;
+  }
+
+  private async doLoadIndex(): Promise<void> {
+    // 如果内存索引已通过扫描/增量写入加载，跳过加载以避免覆盖
     if (this.memoryIndex.size > 0) {
       this.indexLoaded = true;
       return;
     }
+
+    // issue #86：记录加载开始时的变更代次；读盘期间若有 updateIndex /
+    // removeFromIndex，则改为"合并"而非清空覆盖。
+    const startGeneration = this.indexMutationGeneration;
+    const startRebuildGeneration = this.indexRebuildGeneration;
+    this.indexLoadsInFlight += 1;
 
     try {
       try {
@@ -1115,8 +1213,16 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
       const indexData = JSON.parse(result.payload);
 
       if (indexData.memories && Array.isArray(indexData.memories)) {
-        this.memoryIndex.clear();
-        this.stemMap.clear();
+        // 加载期间发生过全量重建 ⇒ 内存索引已是最新，忽略旧索引文件快照
+        if (this.indexRebuildGeneration !== startRebuildGeneration) {
+          this.indexLoaded = true;
+          return;
+        }
+        const mutatedDuringLoad =
+          this.indexMutationGeneration !== startGeneration;
+        if (!mutatedDuringLoad) {
+          this.memoryIndex.clear();
+        }
 
         for (const memoryData of indexData.memories) {
           memoryData.createdAt = new Date(memoryData.createdAt);
@@ -1125,8 +1231,22 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
             memoryData.expiresAt = new Date(memoryData.expiresAt);
           }
 
+          if (mutatedDuringLoad) {
+            // 内存中已有更新 / 已在加载期间移除的条目不得被旧索引覆盖
+            if (
+              this.memoryIndex.has(memoryData.id) ||
+              this.removedIndexIdsDuringLoad.has(memoryData.id)
+            ) {
+              continue;
+            }
+          }
+
+          // issue #107：过期 / 已弃用条目不进入检索索引
+          if (!MemoryRetrieverImpl.isIndexItemRecallable(memoryData)) {
+            continue;
+          }
+
           this.memoryIndex.set(memoryData.id, memoryData);
-          this.updateStemMap(memoryData);
         }
 
         this.indexLoaded = true;
@@ -1137,6 +1257,11 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
         action: 'load_index',
       });
       this.indexLoaded = false;
+    } finally {
+      this.indexLoadsInFlight -= 1;
+      if (this.indexLoadsInFlight === 0) {
+        this.removedIndexIdsDuringLoad.clear();
+      }
     }
   }
 
@@ -1153,7 +1278,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
    */
   clearMemoryIndex(): void {
     this.memoryIndex.clear();
-    this.stemMap.clear();
+    this.indexMutationGeneration += 1;
     this.indexLoaded = false;
   }
 
@@ -1188,17 +1313,29 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
 
     // Phase 3: 关键词预筛选 — 先用关键词评分筛选 top-30，减少 embedding API 调用量
     const PRESCREEN_LIMIT = 30;
-    const allItems = Array.from(this.memoryIndex.values());
+    const allItems = Array.from(this.memoryIndex.values()).filter((item) =>
+      MemoryRetrieverImpl.isIndexItemRecallable(item)
+    );
     const scoredItems = allItems.map((item) => ({
       item,
       kwScore: this.calculateRelevanceScore(item, query),
     }));
     scoredItems.sort((a, b) => b.kwScore - a.kwScore);
     const prescreenedItems = scoredItems.slice(0, PRESCREEN_LIMIT);
+    // issue #104：已有缓存向量（含从 SQLite 恢复的）不受关键词 top-30 预筛限制——
+    // 否则与查询语义相关但无词面重合的记忆永远不进入向量计算。仅对**未缓存**条目
+    // 保留 top-30 预筛以限制 embedding API 调用量。
+    const prescreenedIds = new Set(prescreenedItems.map(({ item }) => item.id));
+    const cachedVectorItems = scoredItems.filter(({ item }) => {
+      if (prescreenedIds.has(item.id)) return false;
+      const cached = this.vectorCache.get(item.id);
+      return !!cached && cached.model === currentModel && cached.vector.length > 0;
+    });
+    const semanticItems = [...prescreenedItems, ...cachedVectorItems];
 
     const results: SimilarMemoryResult[] = [];
 
-    for (const { item } of prescreenedItems) {
+    for (const { item } of semanticItems) {
       const memory = this.indexItemToMemory(item);
       const textToEmbed =
         `${item.name} ${item.description} ${item.content}`.substring(0, 8000);
@@ -1227,8 +1364,8 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
       const resultIds = new Set(results.map((r) => r.memory.id));
       // 从预筛选之外的项目中补充
       const remaining = scoredItems.slice(PRESCREEN_LIMIT);
-      // 也检查预筛选中被 embedding 过滤掉的
-      const preselectedButNotInResults = prescreenedItems.filter(
+      // 也检查参与语义计算的条目中被 embedding 阈值过滤掉的
+      const preselectedButNotInResults = semanticItems.filter(
         ({ item }) => !resultIds.has(item.id)
       );
       const allFallbackCandidates = [

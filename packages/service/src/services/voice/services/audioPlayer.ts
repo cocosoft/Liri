@@ -196,9 +196,13 @@ export class PCMAudioPlayer {
    * @param pcmData PCM16 音频数据
    */
   interrupt(pcmData: Buffer): void {
+    if (this.closed) return;
     this.stopInternal();
     this.queue = [];
     this.queue.push({ data: pcmData, priority: 'high' });
+    if (this._state === 'paused') {
+      this.setState('idle');
+    }
     this.scheduleProcessQueue();
   }
 

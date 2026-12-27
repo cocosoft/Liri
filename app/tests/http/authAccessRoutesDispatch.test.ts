@@ -109,6 +109,23 @@ describe('dispatchAuthAccessRoutes：路由接线与顺序（特征化）', () =
     expect(get.mock.calls[0]![3]).toBe('agent-9');
   });
 
+  it('③-b 编码的 agentId 路径参数解码后再传给 GET/PUT/DELETE handler', async () => {
+    const get = stub(agentRoleHandlers, 'handleGetAgentRole');
+    const put = stub(agentRoleHandlers, 'handleUpdateAgentRole');
+    const del = stub(agentRoleHandlers, 'handleDeleteAgentRole');
+    const encoded = encodeURIComponent('代码 审查');
+    const decoded = '代码 审查';
+
+    expect(await dispatch(`/v1/agent-roles/${encoded}`, 'GET')).toBe(true);
+    expect(get.mock.calls[0]![3]).toBe(decoded);
+
+    expect(await dispatch(`/v1/agent-roles/${encoded}`, 'PUT')).toBe(true);
+    expect(put.mock.calls[0]![3]).toBe(decoded);
+
+    expect(await dispatch(`/v1/agent-roles/${encoded}`, 'DELETE')).toBe(true);
+    expect(del.mock.calls[0]![3]).toBe(decoded);
+  });
+
   it('④ handlerCtx 透传到文件类 handler', async () => {
     const paths = stub(fileAccessHandlers, 'handleFilePaths');
 

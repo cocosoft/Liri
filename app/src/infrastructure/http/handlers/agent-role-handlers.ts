@@ -47,6 +47,138 @@ function parseToolNameList(value: unknown): {
   };
 }
 
+/** 创建/更新共用字段（issue #137） */
+export interface AgentRoleWriteFields {
+  agentId?: string;
+  name?: string;
+  expertise?: string[];
+  weight?: number;
+  systemPrompt?: string;
+  icon?: string;
+  sortOrder?: number;
+  enabled?: boolean;
+  canDelegate?: boolean;
+}
+
+export type ParseAgentRoleWriteResult =
+  | { ok: true; value: AgentRoleWriteFields }
+  | { ok: false; error: string };
+
+/**
+ * 解析并校验 Agent 角色创建/更新字段（issue #137）。
+ *
+ * - 创建必须提供非空 `agentId` 与 `name`；更新只校验显式提交的字段；
+ * - 拒绝空白名称、非字符串数组 expertise、非有限数值 weight、非整数 sortOrder 等坏输入；
+ * - `model` / `allowedTools` / `disallowedTools` 仍由独立校验函数处理。
+ */
+export function parseAgentRoleWritePayload(
+  raw: unknown,
+  mode: 'create' | 'update'
+): ParseAgentRoleWriteResult {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, error: '请求体必须是 JSON 对象' };
+  }
+  const input = raw as Record<string, unknown>;
+  const out: AgentRoleWriteFields = {};
+
+  if (mode === 'create') {
+    const rawId = input.agentId;
+    if (typeof rawId !== 'string' || !rawId.trim()) {
+      return { ok: false, error: '缺少必要参数：agentId（非空字符串）' };
+    }
+    const agentId = rawId.trim();
+    if (agentId.length > 100) {
+      return { ok: false, error: '字段 agentId 长度不能超过 100' };
+    }
+    out.agentId = agentId;
+  }
+
+  if (input.name !== undefined || mode === 'create') {
+    if (typeof input.name !== 'string' || !input.name.trim()) {
+      return { ok: false, error: '缺少必要参数：name（非空字符串）' };
+    }
+    out.name = input.name.trim();
+  }
+
+  if (input.expertise !== undefined) {
+    if (
+      !Array.isArray(input.expertise) ||
+      !input.expertise.every((item) => typeof item === 'string')
+    ) {
+      return { ok: false, error: '字段 expertise 必须是字符串数组' };
+    }
+    out.expertise = input.expertise
+      .map((item) => (item as string).trim())
+      .filter(Boolean);
+  }
+
+  if (input.weight !== undefined) {
+    if (typeof input.weight !== 'number' || !Number.isFinite(input.weight)) {
+      return { ok: false, error: '字段 weight 必须是有限数值' };
+    }
+    out.weight = input.weight;
+  }
+
+  if (input.sortOrder !== undefined) {
+    if (
+      typeof input.sortOrder !== 'number' ||
+      !Number.isInteger(input.sortOrder)
+    ) {
+      return { ok: false, error: '字段 sortOrder 必须是整数' };
+    }
+    out.sortOrder = input.sortOrder;
+  }
+
+  if (input.systemPrompt !== undefined) {
+    if (typeof input.systemPrompt !== 'string') {
+      return { ok: false, error: '字段 systemPrompt 必须是字符串' };
+    }
+    out.systemPrompt = input.systemPrompt;
+  }
+
+  if (input.icon !== undefined) {
+    if (typeof input.icon !== 'string') {
+      return { ok: false, error: '字段 icon 必须是字符串' };
+    }
+    out.icon = input.icon;
+  }
+
+  if (input.enabled !== undefined) {
+    if (typeof input.enabled !== 'boolean') {
+      return { ok: false, error: '字段 enabled 必须是布尔值' };
+    }
+    out.enabled = input.enabled;
+  }
+
+  if (input.canDelegate !== undefined) {
+    if (typeof input.canDelegate !== 'boolean') {
+      return { ok: false, error: '字段 canDelegate 必须是布尔值' };
+    }
+    out.canDelegate = input.canDelegate;
+  }
+
+  return { ok: true, value: out };
+}
+
+function isUniqueConstraintError(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && code.startsWith('SQLITE_CONSTRAINT');
+}
+
+function parseJsonObjectBody(
+  body: string
+): { ok: true; value: Record<string, unknown> } | { ok: false } {
+  try {
+    const parsed: unknown = body ? JSON.parse(body) : {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false };
+    }
+    return { ok: true, value: parsed as Record<string, unknown> };
+  } catch {
+    return { ok: false };
+  }
+}
+
 /**
  * 角色可用模型的最小信息（校验用；取自 `model_registry`）
  */
@@ -222,16 +354,26 @@ export async function handleCreateAgentRole(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const data = JSON.parse(body);
-
-    if (!data.agentId || !data.name) {
+    const parsedBody = parseJsonObjectBody(body);
+    if (!parsedBody.ok) {
       sendApiError(res, {
         status: 400,
         code: 'bad_request',
-        message: '缺少必要参数：agentId, name',
+        message: '请求体不是合法 JSON 对象',
       });
       return;
     }
+    const data = parsedBody.value;
+    const parsed = parseAgentRoleWritePayload(data, 'create');
+    if (!parsed.ok) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: parsed.error,
+      });
+      return;
+    }
+    const fields = parsed.value;
 
     // T5：`model` 必须是可用模型（模型名口径）；空/未提供 ⇒ 沿用任务分工默认
     const modelError = await validateAgentRoleModel(data.model);
@@ -264,25 +406,48 @@ export async function handleCreateAgentRole(
     const store = await (
       await getCoreAPI().getWorkspaceOpsPort()
     ).getAgentRoleStore();
-    const id = await store.insert({
-      agentId: data.agentId,
-      name: data.name,
-      expertise: data.expertise || [],
-      weight: data.weight ?? 1.0,
-      systemPrompt: data.systemPrompt || '',
-      // O11-2：推荐模型可空（空 = 沿用默认/任务分工）；T5：入库前 trim
-      model:
-        typeof data.model === 'string'
-          ? data.model.trim() || undefined
-          : undefined,
-      icon: data.icon || '🤖',
-      sortOrder: data.sortOrder ?? 0,
-      enabled: data.enabled !== false,
-      // T9：策略位（缺省 false = 不可再委派）
-      canDelegate: data.canDelegate === true,
-      allowedTools: allowedTools.value,
-      disallowedTools: disallowedTools.value,
-    });
+    const duplicate = await store.getByAgentId(fields.agentId!);
+    if (duplicate) {
+      sendApiError(res, {
+        status: 409,
+        code: 'conflict',
+        message: `Agent 角色已存在：${fields.agentId}`,
+      });
+      return;
+    }
+
+    let id: unknown;
+    try {
+      id = await store.insert({
+        agentId: fields.agentId!,
+        name: fields.name!,
+        expertise: fields.expertise ?? [],
+        weight: fields.weight ?? 1.0,
+        systemPrompt: fields.systemPrompt ?? '',
+        // O11-2：推荐模型可空（空 = 沿用默认/任务分工）；T5：入库前 trim
+        model:
+          typeof data.model === 'string'
+            ? data.model.trim() || undefined
+            : undefined,
+        icon: fields.icon || '🤖',
+        sortOrder: fields.sortOrder ?? 0,
+        enabled: fields.enabled !== false,
+        // T9：策略位（缺省 false = 不可再委派）
+        canDelegate: fields.canDelegate === true,
+        allowedTools: allowedTools.value,
+        disallowedTools: disallowedTools.value,
+      });
+    } catch (err) {
+      if (isUniqueConstraintError(err)) {
+        sendApiError(res, {
+          status: 409,
+          code: 'conflict',
+          message: `Agent 角色已存在：${fields.agentId}`,
+        });
+        return;
+      }
+      throw err;
+    }
     await refreshAgentRoleSchema();
 
     res.writeHead(201, { 'Content-Type': 'application/json' });
@@ -304,7 +469,26 @@ export async function handleUpdateAgentRole(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const data = JSON.parse(body);
+    const parsedBody = parseJsonObjectBody(body);
+    if (!parsedBody.ok) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '请求体不是合法 JSON 对象',
+      });
+      return;
+    }
+    const data = parsedBody.value;
+    const parsed = parseAgentRoleWritePayload(data, 'update');
+    if (!parsed.ok) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: parsed.error,
+      });
+      return;
+    }
+    const fields = parsed.value;
 
     const store = await (
       await getCoreAPI().getWorkspaceOpsPort()
@@ -348,17 +532,16 @@ export async function handleUpdateAgentRole(
     }
 
     await store.update(existing.id!, {
-      name: data.name,
-      expertise: data.expertise,
-      weight: data.weight,
-      systemPrompt: data.systemPrompt,
+      name: fields.name,
+      expertise: fields.expertise,
+      weight: fields.weight,
+      systemPrompt: fields.systemPrompt,
       model: typeof data.model === 'string' ? data.model.trim() : undefined,
-      icon: data.icon,
-      sortOrder: data.sortOrder,
-      enabled: data.enabled,
+      icon: fields.icon,
+      sortOrder: fields.sortOrder,
+      enabled: fields.enabled,
       // T9：仅当显式提交布尔值才改（`undefined` ⇒ 不动该字段）
-      canDelegate:
-        typeof data.canDelegate === 'boolean' ? data.canDelegate : undefined,
+      canDelegate: fields.canDelegate,
       allowedTools: allowedTools.provided ? allowedTools.value : undefined,
       disallowedTools: disallowedTools.provided
         ? disallowedTools.value

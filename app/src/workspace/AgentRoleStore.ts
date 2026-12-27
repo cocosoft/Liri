@@ -103,6 +103,26 @@ function parseToolList(value: string | null | undefined): string[] | undefined {
   }
 }
 
+/** 安全解析 expertise：坏 JSON/非数组回退空数组，避免单条坏行拖垮目录接口（issue #137） */
+function parseExpertiseList(value: string | null | undefined): string[] {
+  if (!value) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) {
+      logger.warn('AgentRoleStore expertise 不是数组，按空列表处理', {
+        valueType: typeof parsed,
+      });
+      return [];
+    }
+    return parsed.filter((item): item is string => typeof item === 'string');
+  } catch (err) {
+    logger.warn('AgentRoleStore expertise 解析失败，按空列表处理', {
+      error: String(err),
+    });
+    return [];
+  }
+}
+
 /**
  * 将数据行转为业务对象
  */
@@ -111,7 +131,7 @@ function rowToConfig(row: AgentRoleRow): AgentRoleConfig {
     id: row.id,
     agentId: row.agent_id,
     name: row.name,
-    expertise: JSON.parse(row.expertise || '[]'),
+    expertise: parseExpertiseList(row.expertise),
     weight: row.weight,
     systemPrompt: row.system_prompt,
     model: row.model ?? undefined,

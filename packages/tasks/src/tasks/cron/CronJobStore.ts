@@ -860,8 +860,9 @@ export class CronJobStore {
     const db = this.ensureDb();
     return new Promise((resolve, reject) => {
       db.run(
-        `DELETE FROM ${TABLE_CRON_JOBS} WHERE owner_key LIKE ?`,
-        [`${prefix}%`],
+        `DELETE FROM ${TABLE_CRON_JOBS}
+         WHERE substr(owner_key, 1, length(?)) = ?`,
+        [prefix, prefix],
         function (this: { changes?: number }, err: Error | null) {
           if (err) {
             handleError(err, {

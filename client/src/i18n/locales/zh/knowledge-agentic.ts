@@ -74,6 +74,7 @@ export const zhKnowledgeAgentic = {
     // —— AgentRuntimePanel（运行态面板）——
     runtime: {
       title: "运行态",
+      loadFailed: "运行态加载失败，请稍后重试",
       pausedSuffix: "（已暂停新委派）",
       refreshing: "刷新中...",
       activeLabel: "活跃: {{n}}",
@@ -775,6 +776,8 @@ export const zhKnowledgeAgentic = {
     batchEnable: "批量启用",
     batchDisable: "批量禁用",
     batchUninstall: "批量卸载",
+    confirmBatchUninstallTitle: "卸载选中的 MCP 服务器？",
+    confirmBatchUninstallMsg: "确定卸载选中的 {{count}} 个 MCP 服务器？",
     clearSelection: "取消选择",
     operating: "操作中...",
     selectedCount: "已选 {{count}}",

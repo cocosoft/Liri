@@ -304,4 +304,60 @@ describe("Agent 高级管理：真实数据源接线", () => {
       ).toBe("running");
     });
   });
+
+  it("SOUL 加载失败不影响策略管理", async () => {
+    h.get.mockImplementation((path: string) => {
+      if (path === "/v1/agents/catalog") {
+        return Promise.resolve({
+          entries: [
+            {
+              agentId: "general",
+              name: "General",
+              description: "General purpose agent",
+              source: "builtin",
+              kind: "selectable",
+              enabled: true,
+              model: null,
+              canDelegate: false,
+              supportBackground: true,
+            },
+          ],
+          defaultStrategy: "general",
+        });
+      }
+      if (path === "/v1/agents/control") {
+        return Promise.resolve({ agents: [] });
+      }
+      if (path === "/v1/soul") {
+        return Promise.reject(new Error("soul read failed"));
+      }
+      return Promise.reject(new Error(`unexpected path: ${path}`));
+    });
+
+    render(<AgentAdvancedPage />);
+
+    await waitFor(() => expect(screen.getByText("General")).toBeTruthy());
+    expect(screen.queryByText("soul read failed")).toBeNull();
+  });
+
+  it("目录加载失败显示错误但身份配置仍可用", async () => {
+    h.get.mockImplementation((path: string) => {
+      if (path === "/v1/agents/catalog") {
+        return Promise.reject(new Error("catalog failed"));
+      }
+      if (path === "/v1/agents/control") {
+        return Promise.resolve({ agents: [] });
+      }
+      if (path === "/v1/soul") {
+        return Promise.resolve({ data: { content: "# SOUL" } });
+      }
+      return Promise.reject(new Error(`unexpected path: ${path}`));
+    });
+
+    render(<AgentAdvancedPage />);
+
+    expect(await screen.findByText("catalog failed")).toBeTruthy();
+    fireEvent.click(screen.getByText("身份配置"));
+    await waitFor(() => expect(screen.getByText("# SOUL")).toBeTruthy());
+  });
 });

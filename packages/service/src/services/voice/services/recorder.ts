@@ -145,15 +145,23 @@ export class Recorder {
   ): Promise<boolean> {
     this.stop();
 
+    // error+close / FFmpeg 回退等异常组合下 onEnd 仅允许触发一次
+    let ended = false;
+    const finish = (): void => {
+      if (ended) return;
+      ended = true;
+      onEnd();
+    };
+
     switch (method) {
       case 'ffmpeg':
-        return this.startFFmpegStream(onData, onEnd, options);
+        return this.startFFmpegStream(onData, finish, options);
       case 'sox':
-        return this.startSoxStream(onData, onEnd, options);
+        return this.startSoxStream(onData, finish, options);
       case 'arecord':
-        return this.startArecordStream(onData, onEnd, options);
+        return this.startArecordStream(onData, finish, options);
       case 'powershell':
-        return this.startPowerShellStream(onData, onEnd, options);
+        return this.startPowerShellStream(onData, finish, options);
       default:
         void handleError(new Error(`未知的录音方法: ${method}`), {
           module: 'services:voice:recorder',

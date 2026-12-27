@@ -416,23 +416,27 @@ export class VideoProcessor {
    */
   async extractAudio(inputPath: string, outputPath: string): Promise<boolean> {
     try {
-      // BUG-3 修复：-acodec copy 仅做容器级转封装，不能把视频音频转为 WAV。
-      // 转码为 16kHz 单声道 PCM（语音识别/ASR 的常用输入格式），否则 ffmpeg 必然失败。
-      const args = [
-        '-i',
-        inputPath,
-        '-vn',
-        '-acodec',
-        'pcm_s16le',
-        '-ar',
-        '16000',
-        '-ac',
-        '1',
-        '-y',
-        outputPath,
-      ];
+      // Issue #1498：编码参数按输出扩展名选择，且统一走注入的 ffmpeg 端口
+      const ext = path.extname(outputPath).toLowerCase();
+      let args: string[];
+      if (ext === '' || ext === '.wav') {
+        // 默认/ WAV：16kHz 单声道 PCM（语音识别/ASR 的常用输入格式）
+        args = ['-vn', '-acodec', 'pcm_s16le', '-ar', '16000', '-ac', '1'];
+      } else if (ext === '.mp3') {
+        args = ['-vn', '-acodec', 'libmp3lame', '-b:a', '128k'];
+      } else if (ext === '.m4a' || ext === '.aac') {
+        args = ['-vn', '-acodec', 'aac', '-b:a', '128k'];
+      } else {
+        args = ['-vn'];
+      }
 
-      return await this.runFfmpeg(args);
+      const result = await this.ffmpeg.run({
+        input: inputPath,
+        output: outputPath,
+        args,
+        timeout: FFMPEG_TIMEOUT_MS,
+      });
+      return result.success;
     } catch {
       void handleError(new Error('Failed to extract audio'), {
         module: 'media:video',

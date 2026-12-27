@@ -84,7 +84,12 @@ class FakeImapFlow {
       typeof options === 'object' &&
       options !== null &&
       (options as { uid?: boolean }).uid === true;
-    return { bodyParts: uidMode ? { '1': 'hello body' } : {} };
+    // 与 imapflow@1.7.8 真实返回一致：Map<string, Buffer>
+    return {
+      bodyParts: uidMode
+        ? new Map([['1', Buffer.from('hello body')]])
+        : new Map(),
+    };
   }
 }
 

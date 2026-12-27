@@ -235,10 +235,15 @@ export function normalizeNoteTags(raw: unknown): string[] {
   const seen = new Set<string>();
   for (const part of parts) {
     if (typeof part !== 'string') continue;
-    const tag = part
-      .replace(/[\u0000-\u001f\u007f]/g, '')
-      .trim()
-      .slice(0, MAX_TAG_LENGTH);
+    let tag = part.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+    if (
+      tag.length >= 2 &&
+      ((tag.startsWith('"') && tag.endsWith('"')) ||
+        (tag.startsWith("'") && tag.endsWith("'")))
+    ) {
+      tag = tag.slice(1, -1).trim();
+    }
+    tag = tag.slice(0, MAX_TAG_LENGTH);
     if (!tag) continue;
     const key = tag.toLowerCase();
     if (seen.has(key)) continue;
@@ -826,6 +831,44 @@ export async function moveToTrash(
   return full;
 }
 
+function parseTrashNoteMeta(
+  raw: unknown,
+  expectedTrashId?: string
+): TrashNoteMeta | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  if (
+    typeof record.trashId !== 'string' ||
+    !SAFE_ID_PATTERN.test(record.trashId) ||
+    (expectedTrashId !== undefined && record.trashId !== expectedTrashId)
+  ) {
+    return null;
+  }
+  if (record.format !== 'markdown' && record.format !== 'notebook') {
+    return null;
+  }
+  if (
+    typeof record.title !== 'string' ||
+    record.title.length === 0 ||
+    typeof record.originalPath !== 'string' ||
+    record.originalPath.length === 0 ||
+    typeof record.trashFilePath !== 'string' ||
+    record.trashFilePath.length === 0 ||
+    typeof record.deletedAt !== 'string' ||
+    record.deletedAt.length === 0
+  ) {
+    return null;
+  }
+  if (
+    record.notebookId !== undefined &&
+    typeof record.notebookId !== 'string'
+  ) {
+    return null;
+  }
+  if (!isPathWithin(trashRoot(), record.trashFilePath)) return null;
+  return record as unknown as TrashNoteMeta;
+}
+
 export async function listTrashItems(): Promise<TrashNoteMeta[]> {
   if (!existsSync(trashRoot())) return [];
   const entries = (await readdir(trashRoot())).filter((name) =>
@@ -833,33 +876,48 @@ export async function listTrashItems(): Promise<TrashNoteMeta[]> {
   );
   const items: TrashNoteMeta[] = [];
   for (const fileName of entries) {
+    const trashId = fileName.slice(0, -'.json'.length);
     try {
-      items.push(
-        JSON.parse(
-          await readFile(path.join(trashRoot(), fileName), 'utf8')
-        ) as TrashNoteMeta
+      const parsed: unknown = JSON.parse(
+        await readFile(path.join(trashRoot(), fileName), 'utf8')
       );
+      const meta = parseTrashNoteMeta(parsed, trashId);
+      if (meta) items.push(meta);
     } catch {
       // @ignore-catch — 损坏的回收站元数据跳过，不影响其它条目
     }
   }
-  return items.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+  return items.sort(
+    (a, b) =>
+      b.deletedAt.localeCompare(a.deletedAt) ||
+      a.trashId.localeCompare(b.trashId)
+  );
 }
 
 export async function readTrashItem(trashId: unknown): Promise<TrashNoteMeta> {
   if (typeof trashId !== 'string' || !SAFE_ID_PATTERN.test(trashId)) {
     throw new MarkdownNoteError('trashId is required', 400);
   }
+  let raw: string;
   try {
-    return JSON.parse(
-      await readFile(trashMetaPath(trashId), 'utf8')
-    ) as TrashNoteMeta;
+    raw = await readFile(trashMetaPath(trashId), 'utf8');
   } catch (err) {
     if ((err as { code?: string } | null)?.code === 'ENOENT') {
       throw new MarkdownNoteError('Trash item not found', 404);
     }
     throw err;
   }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new MarkdownNoteError('Trash item is corrupted', 400);
+  }
+  const meta = parseTrashNoteMeta(parsed, trashId);
+  if (!meta) {
+    throw new MarkdownNoteError('Trash item is corrupted', 400);
+  }
+  return meta;
 }
 
 export function writeConflict(

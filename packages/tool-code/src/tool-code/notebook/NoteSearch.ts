@@ -53,11 +53,27 @@ function normalizeScopeValue(raw: unknown): NoteScopeValue {
 
 function parseInlineTags(raw: string | undefined): string[] {
   if (!raw) return [];
-  return raw
-    .split(/[,\s]+/)
-    .map((tag) => tag.replace(/^#/, '').trim())
-    .filter((tag) => tag.length > 0)
-    .slice(0, 20);
+  const stripped = raw.trim().replace(/^\[|\]$/g, '');
+  const tags: string[] = [];
+  const seen = new Set<string>();
+  for (const part of stripped.split(/[,，;；]/)) {
+    let tag = part.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+    if (
+      tag.length >= 2 &&
+      ((tag.startsWith('"') && tag.endsWith('"')) ||
+        (tag.startsWith("'") && tag.endsWith("'")))
+    ) {
+      tag = tag.slice(1, -1).trim();
+    }
+    tag = tag.replace(/^#/, '').trim().slice(0, 32);
+    if (!tag) continue;
+    const key = tag.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    tags.push(tag);
+    if (tags.length >= 20) break;
+  }
+  return tags;
 }
 
 function parseSimpleFrontmatter(content: string): Record<string, string> {

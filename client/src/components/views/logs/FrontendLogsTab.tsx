@@ -11,12 +11,14 @@ import SearchInput from "../../common/SearchInput";
 import { logStore, type FrontendLogEntry } from "../../../utils/logStore";
 import { currentLocale } from "../../../utils/format";
 import { useToastStore } from "../../../stores/toastStore";
+import { useCopyFeedback } from "../../../hooks/useCopyFeedback";
 
 const FRONTEND_LOGS_LIMIT = 50;
 
 export function FrontendLogsTab({ isDark }: { isDark: boolean }) {
   const { t } = useTranslation();
   const addToast = useToastStore((s) => s.addToast);
+  const { feedback: copyFeedback, copy } = useCopyFeedback();
   const [searchParams, setSearchParams] = useSearchParams();
   const setUrlParam = useCallback(
     (key: string, value: string | null) => {
@@ -335,6 +337,18 @@ export function FrontendLogsTab({ isDark }: { isDark: boolean }) {
                   >
                     {formatFrontendDate(log.timestamp)}
                   </span>
+                  <button
+                    onClick={() =>
+                      void copy(log.id, JSON.stringify(log, null, 2))
+                    }
+                    className={`ml-auto shrink-0 px-1.5 py-0.5 text-[10px] rounded border ${isDark ? "border-gray-600 text-gray-400 hover:bg-gray-700" : "border-gray-300 text-gray-500 hover:bg-gray-100"}`}
+                  >
+                    {copyFeedback?.id === log.id
+                      ? copyFeedback.ok
+                        ? t("logs.copied")
+                        : t("logs.copyFailed")
+                      : t("common.copy")}
+                  </button>
                 </div>
                 <div
                   className={`mt-1 text-sm ${isDark ? "text-gray-200" : "text-gray-800"}`}

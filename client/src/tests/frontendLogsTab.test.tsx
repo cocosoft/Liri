@@ -17,6 +17,49 @@ describe("FrontendLogsTab 前端日志导出", () => {
     vi.restoreAllMocks();
   });
 
+  it("条目复制成功/失败反馈", async () => {
+    const originalClipboard = Object.getOwnPropertyDescriptor(
+      navigator,
+      "clipboard",
+    );
+    const originalExec = Object.getOwnPropertyDescriptor(
+      document,
+      "execCommand",
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      value: undefined,
+      configurable: true,
+    });
+    Object.defineProperty(document, "execCommand", {
+      value: vi.fn(() => true),
+      configurable: true,
+    });
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/logs"]}>
+        <FrontendLogsTab isDark={false} />
+      </MemoryRouter>,
+    );
+    try {
+      const copyButtons = screen.getAllByRole("button", { name: "复制" });
+      fireEvent.click(copyButtons[0]!);
+      expect(
+        await screen.findByRole("button", { name: "已复制" }),
+      ).toBeInTheDocument();
+    } finally {
+      unmount();
+      if (originalClipboard) {
+        Object.defineProperty(navigator, "clipboard", originalClipboard);
+      } else {
+        delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+      }
+      if (originalExec) {
+        Object.defineProperty(document, "execCommand", originalExec);
+      } else {
+        delete (document as unknown as { execCommand?: unknown }).execCommand;
+      }
+    }
+  });
+
   it("导出当前筛选结果的 JSON 并清理下载资源", async () => {
     const originalCreate = URL.createObjectURL;
     const originalRevoke = URL.revokeObjectURL;

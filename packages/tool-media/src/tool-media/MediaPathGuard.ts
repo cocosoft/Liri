@@ -10,6 +10,7 @@
 
 import { resolve } from 'path';
 import {
+  containsPathTraversal,
   isPathWithin,
   resolveManagedMediaAllowedDirs,
 } from '@openliri/infra/environment';
@@ -20,9 +21,11 @@ export function getManagedMediaAllowedDirs(): readonly string[] {
   return resolveManagedMediaAllowedDirs();
 }
 
-/** 禁止的路径模式 */
+/** 路径穿越可读标签（Issue #1235：按路径段识别，避免误伤合法文件名中的连续点） */
+const PATH_TRAVERSAL_LABEL = '路径穿越 (../)';
+
+/** 禁止的系统目录模式 */
 const FORBIDDEN_PATTERNS = [
-  /\.\./, // 路径穿越
   /^[A-Z]:\\(Windows|System32|Program Files)/i, // Windows 系统目录
   /\/etc\//, // Unix 系统目录
   /\/dev\//, // Unix 设备
@@ -35,13 +38,22 @@ export interface PathCheckResult {
   error?: string;
 }
 
+/** 原始输入是否包含路径穿越（复用统一判据 + 路径段级 `..` 检测） */
+function hasPathTraversalSegment(inputPath: string): boolean {
+  if (containsPathTraversal(inputPath)) return true;
+  return inputPath.split(/[\\/]/).some((segment) => segment === '..');
+}
+
 /** 系统目录/穿越黑名单命中（两个入口共用，避免两份判据漂移） */
 function findForbiddenPattern(
   inputPath: string,
   normalized: string
-): RegExp | null {
+): string | null {
+  if (hasPathTraversalSegment(inputPath)) return PATH_TRAVERSAL_LABEL;
   for (const pattern of FORBIDDEN_PATTERNS) {
-    if (pattern.test(normalized) || pattern.test(inputPath)) return pattern;
+    if (pattern.test(normalized) || pattern.test(inputPath)) {
+      return String(pattern);
+    }
   }
   return null;
 }

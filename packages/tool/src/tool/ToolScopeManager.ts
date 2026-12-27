@@ -44,6 +44,8 @@ const logger = getLogger('tool:scope');
 export class ToolScopeManager {
   private sessionScopes = new Map<string, EffectScope>();
   private currentScope = new AsyncLocalStorage<EffectScope | undefined>();
+  /** 每个工具级 scope 进入前的当前作用域（用于嵌套结束后恢复外层） */
+  private previousScopes = new WeakMap<EffectScope, EffectScope | undefined>();
 
   /**
    * 获取（或惰性创建）会话级 scope。
@@ -65,7 +67,9 @@ export class ToolScopeManager {
    * 工具执行结束必须调用 endToolScope()。
    */
   startToolScope(sessionId: string): EffectScope {
+    const previous = this.currentScope.getStore();
     const toolScope = this.getSessionScope(sessionId).child();
+    this.previousScopes.set(toolScope, previous);
     this.currentScope.enterWith(toolScope);
     return toolScope;
   }
@@ -75,7 +79,11 @@ export class ToolScopeManager {
    * dispose 失败仅上报，不阻断工具结果返回。
    */
   async endToolScope(toolScope: EffectScope): Promise<void> {
-    this.currentScope.enterWith(undefined);
+    if (this.previousScopes.has(toolScope)) {
+      const previous = this.previousScopes.get(toolScope);
+      this.previousScopes.delete(toolScope);
+      this.currentScope.enterWith(previous);
+    }
     try {
       await toolScope.dispose();
     } catch (error) {

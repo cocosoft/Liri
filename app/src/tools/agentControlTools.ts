@@ -437,16 +437,15 @@ export function createAgentControlTools(
       if (!backend || typeof backend.stopAgent !== 'function') {
         return fail('interrupt_agent', 'Agent 控制面不可用', 'env_unavailable');
       }
-      if (context?.agentId) {
-        const allowed = await isAncestorAgent(deps, context.agentId, agentId);
-        if (!allowed) {
-          return fail(
-            'interrupt_agent',
-            `调用者 ${context.agentId} 不是 ${agentId} 的祖先，拒绝中断`,
-            'permission_denied',
-            'AGENT_INTERRUPT_FORBIDDEN'
-          );
-        }
+      // issue #685：与其他控制工具同源 —— 嵌套走祖先链、根会话走目标 run 归属会话校验；
+      // 拒绝时不得触达 backend.stopAgent。
+      if (!(await callerCanControl(deps, agentId, context))) {
+        return fail(
+          'interrupt_agent',
+          `调用者无权中断 ${agentId}（非其后代或归属会话不一致）`,
+          'permission_denied',
+          'AGENT_INTERRUPT_FORBIDDEN'
+        );
       }
       const stopped = await backend.stopAgent(agentId, {
         ...(callerSessionId(context)

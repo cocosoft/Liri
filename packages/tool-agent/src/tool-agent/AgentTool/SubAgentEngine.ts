@@ -307,17 +307,20 @@ export class SubAgentEngine {
     // ParallelOrchestrator 的 abortAll，该文件已随 B-4 删除）通过 request.signal 取消任务时，联动中止
     // 内部 abortController，使循环检测与工具调用中断路径生效
     const externalSignal = request.signal;
+    const onExternalAbort = (): void => abortController.abort();
     if (externalSignal) {
       if (externalSignal.aborted) {
         abortController.abort();
       } else {
-        externalSignal.addEventListener(
-          'abort',
-          () => abortController.abort(),
-          { once: true }
-        );
+        externalSignal.addEventListener('abort', onExternalAbort, {
+          once: true,
+        });
       }
     }
+    // issue #850：正常完成/异常出口都必须解绑，避免 Swarm 共享 signal 残留监听器
+    const detachExternalAbort = (): void => {
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+    };
 
     // P2-13: 注册子代理到事件泵（500ms 轮询 + 2s 心跳）
     let eventPumpStarted = false;
@@ -530,6 +533,7 @@ export class SubAgentEngine {
             });
           }
         }
+        detachExternalAbort();
         return {
           agentId,
           completed: true,
@@ -592,6 +596,7 @@ export class SubAgentEngine {
         request.assignedRole,
         stepFacts
       );
+      detachExternalAbort();
       return attribution
         ? { ...incompleteResult, attribution }
         : incompleteResult;
@@ -661,6 +666,7 @@ export class SubAgentEngine {
         request.assignedRole,
         stepFacts
       );
+      detachExternalAbort();
       return attribution ? { ...failedResult, attribution } : failedResult;
     }
   }

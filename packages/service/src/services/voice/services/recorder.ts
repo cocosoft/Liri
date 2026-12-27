@@ -715,11 +715,15 @@ $stdout.Close()
         stderr += chunk.toString();
       });
 
-      child.on('close', (code) => {
+      child.on('close', (code, signal) => {
         this.process = null;
         if (code === 0) {
           resolve();
-        } else if (code !== null) {
+        } else if (code === null) {
+          reject(
+            new Error(`sox recording interrupted (signal ${signal ?? 'unknown'})`)
+          );
+        } else {
           // 分类设备级错误 vs 录音中断
           const trimmedStderr = stderr.trim();
           if (this.isSoxDeviceError(trimmedStderr)) {
@@ -794,11 +798,17 @@ $stdout.Close()
         stderr += chunk.toString();
       });
 
-      child.on('close', (code) => {
+      child.on('close', (code, signal) => {
         this.process = null;
         if (code === 0) {
           resolve();
-        } else if (code !== null) {
+        } else if (code === null) {
+          reject(
+            new Error(
+              `arecord recording interrupted (signal ${signal ?? 'unknown'})`
+            )
+          );
+        } else {
           const trimmedStderr = stderr.trim();
           if (this.isArecordDeviceError(trimmedStderr)) {
             reject(

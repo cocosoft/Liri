@@ -50,14 +50,14 @@ BaseOAuthProvider.refreshToken 对刷新响应做字段校验/归一，缺失/�
   ```
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：定义测试子类继承 BaseOAuthProvider（实现 parseUserInfo 返回最小 UserInfo）；本地 server：
+- [x] **Step 1: 写失败测试**：定义测试子类继承 BaseOAuthProvider（实现 parseUserInfo 返回最小 UserInfo）；本地 server：
   - `/empty/token` 返回 200 `{}` → `await expect(provider.refreshToken('rt')).rejects.toThrow('access_token')`（当前 resolve 出 undefined 失败）；
   - `/blank/token` 返回 `{access_token:'   '}` → 同样 rejects；
   - `/ok/token` 返回 `{access_token:'new-at', token_type:'Bearer', expires_in:3600, scope:'read write'}` → 返回 accessToken 'new-at'、refreshToken 回退 'rt'、scopes ['read','write']、expiresAt > now；
-- [ ] **Step 2: 验证失败**：空响应未拒绝。
-- [ ] **Step 3: 最小实现**：校验与归一。
-- [ ] **Step 4: 验证通过**：新测试 + `oauthTokenProtocol` / `oauthTokenLifecycle` / `oauthClientHeaders` / `oauthServiceScopes` 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：空响应未拒绝。
+- [x] **Step 3: 最小实现**：校验与归一。
+- [x] **Step 4: 验证通过**：新测试 + `oauthTokenProtocol` / `oauthTokenLifecycle` / `oauthClientHeaders` / `oauthServiceScopes` 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

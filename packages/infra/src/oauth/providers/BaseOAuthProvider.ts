@@ -105,12 +105,39 @@ export abstract class BaseOAuthProvider implements OAuthProvider {
       refreshToken
     );
 
+    const accessToken = raw.access_token;
+    if (
+      typeof accessToken !== 'string' ||
+      accessToken.trim().length === 0
+    ) {
+      logger.error('Token refresh response missing access_token');
+      throw new OAuthError(
+        'Token 刷新响应缺少 access_token',
+        'OAUTH_NO_ACCESS_TOKEN'
+      );
+    }
+    const expiresIn =
+      typeof raw.expires_in === 'number' &&
+      Number.isFinite(raw.expires_in) &&
+      raw.expires_in > 0
+        ? raw.expires_in
+        : 3600;
+    const refresh = raw.refresh_token;
+    const tokenType = raw.token_type;
+    const scope = raw.scope;
     return {
-      accessToken: raw.access_token,
-      refreshToken: raw.refresh_token || refreshToken,
-      expiresAt: Date.now() + (raw.expires_in || 3600) * 1000,
-      tokenType: raw.token_type || 'Bearer',
-      scopes: (raw.scope || '').split(/\s+/).filter(Boolean),
+      accessToken,
+      refreshToken:
+        typeof refresh === 'string' && refresh.length > 0
+          ? refresh
+          : refreshToken,
+      expiresAt: Date.now() + expiresIn * 1000,
+      tokenType:
+        typeof tokenType === 'string' && tokenType ? tokenType : 'Bearer',
+      scopes:
+        typeof scope === 'string'
+          ? scope.split(/\s+/).filter(Boolean)
+          : [],
     };
   }
 

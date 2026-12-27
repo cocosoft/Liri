@@ -1623,8 +1623,8 @@ export class MemoryStoreImpl implements MemoryStore {
     // 修复（预存错误 #57-1）：传对象绕过 gray-matter stringify 的字符串 parse 副作用
     const content = matter.stringify({ content: memory.content }, frontmatter);
 
-    // 写入导出文件
-    await fs.writeFile(exportPath, content);
+    // 写入导出文件（GitHub #910：原子写避免失败截断已有导出）
+    await writeFileAtomic(exportPath, content);
 
     return exportPath;
   }

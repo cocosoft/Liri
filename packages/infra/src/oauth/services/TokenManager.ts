@@ -64,7 +64,6 @@ export class TokenManager {
   private storage: OAuthStorage;
   private config: TokenRefreshConfig;
   private isRefreshing: boolean = false;
-  private refreshRetryCount: number = 0;
 
   /** Provider 级刷新回调（按 serverKey 注册） */
   private refreshCallbacks: Map<string, TokenRefreshFn> = new Map();
@@ -395,22 +394,30 @@ export class TokenManager {
     try {
       const newToken = await refreshFn(refreshToken);
       await this.cacheToken(serverKey, newToken);
-      this.refreshRetryCount = 0; // 重置重试计数
       logger.info(`Token refreshed successfully for ${serverKey}`);
       return newToken.accessToken;
     } catch (error) {
-      this.refreshRetryCount++;
+      const attempt = retryCount + 1;
       const e = error instanceof Error ? error : new Error(String(error));
       logger.error(
-        `Token refresh failed for ${serverKey} (attempt ${this.refreshRetryCount}/${this.config.maxRetries}):`,
+        `Token refresh failed for ${serverKey} (attempt ${attempt}/${this.config.maxRetries}):`,
         e
       );
 
-      if (this.refreshRetryCount >= this.config.maxRetries) {
+      if (attempt >= this.config.maxRetries) {
         logger.error(
           `Max refresh retries reached for ${serverKey}, clearing token`
         );
         this.clearToken(serverKey);
+        try {
+          await this.storage.deleteToken(serverKey);
+        } catch (err) {
+          logger.warn(
+            `Failed to delete persisted token for ${serverKey}: ${
+              err instanceof Error ? err.message : String(err)
+            }`
+          );
+        }
         throw new AppError(
           `Token refresh failed after ${this.config.maxRetries} retries`,
           ErrorCategory.EXECUTION,
@@ -421,7 +428,7 @@ export class TokenManager {
 
       // 指数退避重试
       const delay = Math.min(
-        this.config.retryBaseDelayMs * Math.pow(2, this.refreshRetryCount),
+        this.config.retryBaseDelayMs * Math.pow(2, attempt),
         this.config.maxRetryDelayMs
       );
       logger.info(`Retrying token refresh in ${delay}ms`);
@@ -431,7 +438,7 @@ export class TokenManager {
         serverKey,
         refreshToken,
         refreshFn,
-        retryCount + 1
+        attempt
       );
     }
   }
@@ -500,7 +507,6 @@ export class TokenManager {
     this.tokenCache.clear();
     this.refreshScheduler.clearAll();
     this.isRefreshing = false;
-    this.refreshRetryCount = 0;
   }
 }
 

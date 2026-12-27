@@ -70,15 +70,15 @@
 - 成功路径不再重置全局字段（不存在共享状态）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage；临时改 config 为 `{maxRetries:2, refreshBufferMs:5*60*1000, retryBaseDelayMs:1, maxRetryDelayMs:2}` 并在 afterEach 恢复原 config）：
+- [x] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage；临时改 config 为 `{maxRetries:2, refreshBufferMs:5*60*1000, retryBaseDelayMs:1, maxRetryDelayMs:2}` 并在 afterEach 恢复原 config）：
   - cacheToken('a', expiresAt now+1000), getToken('a', rejectingFn) 计数 attemptsA；期望 rejects after 2 次 attempts 且 storage.loadToken('a') null（当前磁盘残留失败）；
   - cacheToken('b', expiresAt now+1000), getToken('b', rejectingFn) 计数 attemptsB；期望 2 次（当前因共享计数残留仅 1 次失败）；storage.loadToken('b') null；
   - 成功刷新路径（refreshFn 返回 new token）仍缓存/返回 accessToken；
   - 既有 tokenManagerRefresh / oauthTokenLifecycle 回归。
-- [ ] **Step 2: 验证失败**：B 提前失败/A 磁盘残留。
-- [ ] **Step 3: 最小实现**：本地计数 + deleteToken。
-- [ ] **Step 4: 验证通过**：新测试 + TokenManager/OAuthService/OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：B 提前失败/A 磁盘残留。
+- [x] **Step 3: 最小实现**：本地计数 + deleteToken。
+- [x] **Step 4: 验证通过**：新测试 + TokenManager/OAuthService/OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

@@ -147,7 +147,10 @@ export function canUseSessionAsSideChatSource(
 }
 
 export interface SideChatTitleCandidate {
+  id?: string;
   title?: string;
+  /** 2026-12-28 Issue #1686：空白未使用侧会话不占标题序号（未提供视为已使用） */
+  used?: boolean;
   metadata?: unknown;
 }
 
@@ -166,7 +169,8 @@ export function nextSideChatTitle(params: {
     return (
       meta['parentSessionId'] === params.sourceId &&
       meta['sideChat'] === true &&
-      !meta['archivedAt']
+      !meta['archivedAt'] &&
+      session.used !== false
     );
   }).length;
   return count === 0 ? prefix : `${prefix} (${count})`;

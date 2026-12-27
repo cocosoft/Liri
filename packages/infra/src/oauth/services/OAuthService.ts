@@ -22,6 +22,19 @@ import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('oauth:services:OAuthService');
 
+/** 请求 scopes 是否全部被令牌已授予 scopes 覆盖（空请求视为不限制） */
+function hasRequiredScopes(
+  granted: string[] | undefined,
+  requested?: string[]
+): boolean {
+  const wanted = (requested ?? []).filter(
+    (scope) => typeof scope === 'string' && scope.trim().length > 0
+  );
+  if (wanted.length === 0) return true;
+  const available = new Set(granted ?? []);
+  return wanted.every((scope) => available.has(scope));
+}
+
 export class OAuthService {
   private tokenManager: TokenManager;
   private discovery: OAuthDiscovery;
@@ -85,32 +98,39 @@ export class OAuthService {
 
     const cached = this.tokenManager.getCachedToken(providerId);
     if (!cached) return null;
-    if (!this.tokenManager.isExpiringSoon(cached)) return { ...cached };
-    if (!cached.refreshToken) {
-      return cached.expiresAt > Date.now() ? { ...cached } : null;
+    let token = cached;
+
+    if (this.tokenManager.isExpiringSoon(cached)) {
+      if (!cached.refreshToken) {
+        if (cached.expiresAt <= Date.now()) return null;
+      } else {
+        try {
+          const refreshed = await provider.refreshToken(cached.refreshToken);
+          const next = {
+            accessToken: refreshed.accessToken,
+            refreshToken: refreshed.refreshToken || cached.refreshToken,
+            expiresAt: refreshed.expiresAt,
+            tokenType: refreshed.tokenType ?? cached.tokenType,
+            scopes: refreshed.scopes ?? cached.scopes,
+          };
+          await this.tokenManager.cacheToken(providerId, next);
+          token = next;
+        } catch (error) {
+          if (cached.expiresAt > Date.now()) {
+            logger.warn(
+              `OAuth token refresh failed for ${providerId}, using still-valid cached token`,
+              { error: String(error) }
+            );
+            token = cached;
+          } else {
+            throw error;
+          }
+        }
+      }
     }
 
-    try {
-      const refreshed = await provider.refreshToken(cached.refreshToken);
-      const next = {
-        accessToken: refreshed.accessToken,
-        refreshToken: refreshed.refreshToken || cached.refreshToken,
-        expiresAt: refreshed.expiresAt,
-        tokenType: refreshed.tokenType ?? cached.tokenType,
-        scopes: refreshed.scopes ?? cached.scopes,
-      };
-      await this.tokenManager.cacheToken(providerId, next);
-      return next;
-    } catch (error) {
-      if (cached.expiresAt > Date.now()) {
-        logger.warn(
-          `OAuth token refresh failed for ${providerId}, using still-valid cached token`,
-          { error: String(error) }
-        );
-        return { ...cached };
-      }
-      throw error;
-    }
+    if (!hasRequiredScopes(token.scopes, scopes)) return null;
+    return { ...token };
   }
 
   /**

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 
 interface SearchInputProps {
@@ -8,6 +8,7 @@ interface SearchInputProps {
   placeholder?: string;
   isDark?: boolean;
   className?: string;
+  inputRef?: Ref<HTMLInputElement>;
 }
 
 function SearchInput({
@@ -17,6 +18,7 @@ function SearchInput({
   placeholder,
   isDark = false,
   className = "",
+  inputRef,
 }: SearchInputProps) {
   const { t } = useTranslation();
   const placeholderText = placeholder ?? t("common.searchPlaceholder");
@@ -44,6 +46,7 @@ function SearchInput({
         />
       </svg>
       <input
+        ref={inputRef}
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}

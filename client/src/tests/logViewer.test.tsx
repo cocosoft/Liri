@@ -90,6 +90,22 @@ describe("LogViewer", () => {
     expect(onOpenTraceInOtel).toHaveBeenCalledWith("trace-deep-1");
   });
 
+  it("F3 / Shift+F3 切换搜索匹配位置", () => {
+    render(
+      <LogViewer
+        logs={[makeLog("info", "token-first"), makeLog("info", "token-second")]}
+        searchQuery="token"
+      />,
+    );
+    expect(screen.getByText("1/2")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "F3" });
+    expect(screen.getByText("2/2")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "F3" });
+    expect(screen.getByText("1/2")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "F3", shiftKey: true });
+    expect(screen.getByText("2/2")).toBeInTheDocument();
+  });
+
   it("复制失败时显示本地化失败反馈", async () => {
     const originalClipboard = Object.getOwnPropertyDescriptor(
       navigator,

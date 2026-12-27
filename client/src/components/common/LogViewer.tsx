@@ -554,6 +554,19 @@ function LogViewer({
     setActiveMatchPos(next);
     rowVirtualizer.scrollToIndex(matchingIndexes[next], { align: "center" });
   };
+  const goToMatchRef = useRef(goToMatch);
+  goToMatchRef.current = goToMatch;
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "F3") return;
+      if (matchingIndexes.length === 0) return;
+      event.preventDefault();
+      goToMatchRef.current(event.shiftKey ? -1 : 1);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [matchingIndexes.length]);
 
   const formatTime = (timestamp: number) => {
     return new Date(timestamp).toLocaleString(locale, {

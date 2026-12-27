@@ -9,6 +9,7 @@ import type { StateCreator } from "zustand";
 import type {
   Workspace,
   WorkspaceLayout,
+  WorkspaceListItem,
   WorkspaceTransition,
   WorkItem as RootWorkItem,
 } from "./types";
@@ -18,7 +19,6 @@ import {
   createDefaultWorkspaceLayout,
 } from "./types";
 import type { RootState } from "./index";
-import type { WorkspaceListItem } from "@/services/workspaceService";
 import type {
   WorkItem as OldWorkItem,
   WorkItemStatus,
@@ -27,6 +27,7 @@ import {
   createProjectWorkItem,
   deleteProjectWorkItem,
   listProjectWorkItems,
+  listProjects,
   renameProject,
   updateProjectPin,
   updateProjectSortOrder,
@@ -781,8 +782,19 @@ export const createWorkspaceSlice: StateCreator<
 
   listWorkspaces: async () => {
     try {
-      const { workspaceService } = await import("@/services/workspaceService");
-      const list = await workspaceService.listWorkspaces();
+      const projects = await listProjects();
+      const toTs = (value: string | undefined): number => {
+        if (!value) return 0;
+        const ts = Date.parse(value);
+        return Number.isFinite(ts) ? ts : 0;
+      };
+      const list: WorkspaceListItem[] = projects.map((project) => ({
+        id: project.id,
+        name: project.name,
+        description: project.description ?? "",
+        createdAt: toTs(project.createdAt),
+        updatedAt: toTs(project.updatedAt),
+      }));
       list.sort((a, b) => b.updatedAt - a.updatedAt);
       set({ workspaceList: list });
     } catch (err) {
@@ -793,11 +805,19 @@ export const createWorkspaceSlice: StateCreator<
 
   openWorkspace: async (workspaceId: string) => {
     set({ isLoading: true, error: null });
+    const wtId = workspaceId;
+    const existing = get().worktrees[wtId];
+    if (!existing) {
+      set({
+        currentWorkspaceId: wtId,
+        isLoading: false,
+        error: `工作空间 ${wtId} 不存在`,
+      });
+      return;
+    }
     try {
-      const wtId = workspaceId;
-      const existing = get().worktrees[wtId];
-      let items: OldWorkItem[];
-      if (existing?.workspaceSource === "user") {
+      let items: OldWorkItem[] = [];
+      if (existing.workspaceSource === "user") {
         // Phase 0.6：项目工作项走 /v1/projects/:id/items
         const records = await listProjectWorkItems(wtId);
         items = records.map((record) => ({
@@ -811,18 +831,6 @@ export const createWorkspaceSlice: StateCreator<
             ? { updatedAt: Date.parse(record.updatedAt) || Date.now() }
             : {}),
         }));
-      } else {
-        const { workspaceService } = await import("@/services/workspaceService");
-        const ws = await workspaceService.getWorkspace(workspaceId);
-        items = await workspaceService.getWorkItems(workspaceId);
-
-        // 确保 worktree 存在
-        if (!get().worktrees[wtId]) {
-          get().createWorkspace({
-            name: ws?.path ?? "工作空间",
-            path: ws?.path ?? workspaceId,
-          });
-        }
       }
 
       // 映射 workItems 到 RootWorkItem
@@ -836,7 +844,6 @@ export const createWorkspaceSlice: StateCreator<
         updatedAt: item.updatedAt ?? item.createdAt,
       }));
 
-      // 使用 set 更新当前 worktree 的 workItems
       set((s) => {
         const wt = s.worktrees[wtId];
         if (!wt) return s;
@@ -850,10 +857,6 @@ export const createWorkspaceSlice: StateCreator<
         } as Partial<RootState>;
       });
     } catch (err) {
-      // F-17b（2026-10-28）：**不再**为"后端不存在的 workspace"补一个本地幽灵 worktree。
-      // 原实现在失败时 `createWorkspace({ name: workspaceId, path: workspaceId })`，
-      // 把 404/不存在的旧 id 变成 `wt-*` 幽灵项并永久留在侧栏（真机复现：5 条
-      // name/path 均等于 id 的无主项，且后端与磁盘都没有对应实体）。
       logger.warn("打开工作空间失败（不创建本地幽灵项）", {
         workspaceId,
         error: String(err),
@@ -869,6 +872,9 @@ export const createWorkspaceSlice: StateCreator<
   createWorkItem: async (title: string) => {
     const wtId = get().currentWorkspaceId;
     if (!wtId) return;
+    if (get().worktrees[wtId]?.workspaceSource !== "user") {
+      throw new Error("仅项目工作区支持工作项");
+    }
 
     set({ isLoading: true, error: null });
 
@@ -879,32 +885,18 @@ export const createWorkspaceSlice: StateCreator<
       /* ignore */
     }
 
-    const isUserProject =
-      get().worktrees[wtId]?.workspaceSource === "user";
-    let item: OldWorkItem;
-    if (isUserProject) {
-      const record = await createProjectWorkItem(wtId, {
-        title,
-        sessionId,
-      });
-      item = {
-        id: record.id,
-        title: record.title,
-        description: record.description ?? "",
-        status: record.status,
-        workspaceId: record.workspaceId ?? wtId,
-        createdAt: Date.parse(record.createdAt) || Date.now(),
-        ...(record.updatedAt
-          ? { updatedAt: Date.parse(record.updatedAt) || Date.now() }
-          : {}),
-      };
-    } else {
-      const { workspaceService } = await import("@/services/workspaceService");
-      item = await workspaceService.createWorkItem(wtId, {
-        title,
-        sessionId,
-      });
-    }
+    const record = await createProjectWorkItem(wtId, { title, sessionId });
+    const item: OldWorkItem = {
+      id: record.id,
+      title: record.title,
+      description: record.description ?? "",
+      status: record.status,
+      workspaceId: record.workspaceId ?? wtId,
+      createdAt: Date.parse(record.createdAt) || Date.now(),
+      ...(record.updatedAt
+        ? { updatedAt: Date.parse(record.updatedAt) || Date.now() }
+        : {}),
+    };
 
     set((s) => {
       const wt = s.worktrees[wtId];
@@ -936,6 +928,9 @@ export const createWorkspaceSlice: StateCreator<
   updateWorkItemStatus: async (itemId: string, status: WorkItemStatus) => {
     const wtId = get().currentWorkspaceId;
     if (!wtId) return;
+    if (get().worktrees[wtId]?.workspaceSource !== "user") {
+      throw new Error("仅项目工作区支持工作项");
+    }
 
     // 乐观更新本地
     set((s) => {
@@ -963,36 +958,20 @@ export const createWorkspaceSlice: StateCreator<
       };
     });
 
-    if (get().worktrees[wtId]?.workspaceSource === "user") {
-      await updateProjectWorkItem(wtId, itemId, { status });
-    } else {
-      const { workspaceService } = await import("@/services/workspaceService");
-      await workspaceService.updateWorkItem(wtId, itemId, { status });
-    }
+    await updateProjectWorkItem(wtId, itemId, { status });
   },
 
   deleteWorkItem: async (itemId: string) => {
     const wtId = get().currentWorkspaceId;
     if (!wtId) return;
+    if (get().worktrees[wtId]?.workspaceSource !== "user") {
+      throw new Error("仅项目工作区支持工作项");
+    }
 
-    if (get().worktrees[wtId]?.workspaceSource === "user") {
-      const deleted = await deleteProjectWorkItem(wtId, itemId);
-      if (!deleted) {
-        throw new Error(`删除工作项失败（projectId=${wtId}, itemId=${itemId}）`);
-      }
-    } else {
-      const { workspaceService } = await import("@/services/workspaceService");
-      const backendWsId =
-        await workspaceService.resolveBackendWorkspaceId(wtId);
-      if (!backendWsId) {
-        throw new Error(
-          `无法解析项目所属工作空间（projectId=${wtId}），工作项未删除`,
-        );
-      }
-
-      // 删除不可回滚，故与状态更新的"乐观更新"不同：**先等后端确认删除成功再改本地**，
-      // 避免出现"UI 里已消失、后端仍在"的假象（失败时本地不动，由调用方提示）
-      await workspaceService.deleteWorkItem(backendWsId, itemId);
+    // 删除不可回滚：先等后端确认删除成功再改本地
+    const deleted = await deleteProjectWorkItem(wtId, itemId);
+    if (!deleted) {
+      throw new Error(`删除工作项失败（projectId=${wtId}, itemId=${itemId}）`);
     }
 
     set((s) => {
@@ -1014,9 +993,13 @@ export const createWorkspaceSlice: StateCreator<
   },
 
   checkBackendReady: async () => {
-    const { workspaceService } = await import("@/services/workspaceService");
-    const ready = await workspaceService.isBackendReady();
-    set({ backendReady: ready });
+    try {
+      await listProjects();
+      set({ backendReady: true });
+    } catch (err) {
+      logger.warn("后端工作区探测失败", err);
+      set({ backendReady: false });
+    }
   },
 
   resetWorkspace: () => {

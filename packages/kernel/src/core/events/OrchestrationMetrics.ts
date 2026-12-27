@@ -435,6 +435,9 @@ export class OrchestrationMetrics {
    */
   reset(): void {
     this.stats.clear();
+    this.roleCounts.clear();
+    this.categoryCounts.clear();
+    this.errorCounts.clear();
     this.pairer.reset();
     this.startTime = Date.now();
   }

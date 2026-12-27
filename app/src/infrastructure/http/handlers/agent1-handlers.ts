@@ -167,6 +167,12 @@ export function mapAgentTaskState(state: {
   error?: string | undefined;
   metadata?: Record<string, unknown> | undefined;
 }): Record<string, unknown> {
+  const result =
+    state.status === 'completed' &&
+    typeof state.metadata?.result === 'string' &&
+    state.metadata.result.trim()
+      ? state.metadata.result
+      : undefined;
   return {
     id: state.id,
     name: state.description || state.id,
@@ -174,13 +180,7 @@ export function mapAgentTaskState(state: {
     priority: (state.metadata?.priority as string) || 'medium',
     progress:
       state.status === 'completed' ? 100 : state.status === 'running' ? 50 : 0,
-    result:
-      state.status === 'completed'
-        ? state.outputFile ||
-          (typeof state.metadata?.result === 'string'
-            ? state.metadata.result
-            : undefined)
-        : undefined,
+    result,
     error: state.error,
     created_at: state.startTime,
     type: state.type,

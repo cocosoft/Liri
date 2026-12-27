@@ -1344,6 +1344,7 @@ const zhWorkspace = {
     expertisePlaceholder: "如：系统架构, 模块设计, 扩展性",
     recommendedModel: "推荐模型",
     modelInherit: "（沿用「任务分工」的对话模型）",
+    modelUnavailable: "{{model}}（不可用）",
     modelHint:
       "选定后，该角色被委派时使用此模型；未指定则用任务分工中的默认模型",
     allowedTools: "工具白名单",

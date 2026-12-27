@@ -102,6 +102,23 @@ describe("AgentModelBindingConfig 保存失败回滚（issue #233）", () => {
     expect(await screen.findByText("models failed")).toBeTruthy();
   });
 
+  it("模型列表不含已绑定模型时保持显示并标注不可用（issue #676）", async () => {
+    h.list.mockResolvedValue([
+      {
+        id: "2",
+        modelId: "model-b",
+        name: "Model B",
+        type: "chat",
+        enabled: true,
+      },
+    ]);
+    render(<AgentModelBindingConfig isDark={false} />);
+
+    const select = (await screen.findByRole("combobox")) as HTMLSelectElement;
+    expect(select.value).toBe("model-a");
+    expect(screen.getByText("model-a（不可用）")).toBeTruthy();
+  });
+
   it("多角色并发保存按钮状态互不干扰（issue #521）", async () => {
     h.get.mockResolvedValue([
       { agentId: "architect", name: "架构师", model: "model-a" },

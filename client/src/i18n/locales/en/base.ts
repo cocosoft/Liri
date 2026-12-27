@@ -704,6 +704,8 @@ const enBase = {
     quoteToParentEmpty: "This reply has no text to quote",
     sidechatCommandNoSession: "No active conversation to fork a side chat from",
     sidechatCommandNested: "A side chat cannot create another side chat",
+    selectionSideChat: "Side chat",
+    selectionSideChatCreating: "Creating…",
     filterPinned: "Pinned",
     /** 2026-12-07 (P2-1): additional filter chips */
     filterRunning: "Running",

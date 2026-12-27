@@ -306,6 +306,29 @@ describe('CalendarTool', () => {
     }
   });
 
+  test('updateStatus 重复完成保留 completedAt，重新完成才刷新', async () => {
+    const { CalendarTool } = await import('./CalendarTool');
+    const cal = new CalendarTool();
+    const event = await cal.add({
+      summary: '完成时间幂等',
+      start: '2026-07-20T09:00:00Z',
+      end: '2026-07-20T10:00:00Z',
+    });
+
+    const first = await cal.updateStatus(event.id, EventStatus.COMPLETED);
+    expect(first.completedAt).toBeTruthy();
+    // .ics 持久化精确到秒（解析后不保留毫秒）
+    const persisted = first.completedAt!.replace(/\.\d{3}Z$/, 'Z');
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    const second = await cal.updateStatus(event.id, EventStatus.COMPLETED);
+    expect(second.completedAt).toBe(persisted);
+
+    const pending = await cal.updateStatus(event.id, EventStatus.PENDING);
+    expect(pending.completedAt).toBeUndefined();
+    const third = await cal.updateStatus(event.id, EventStatus.COMPLETED);
+    expect(third.completedAt).toBeTruthy();
+  });
+
   test('update 改状态：completed 写 completedAt，切离 completed 清空', async () => {
     const { CalendarTool } = await import('./CalendarTool');
     const cal = new CalendarTool();

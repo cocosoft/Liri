@@ -281,7 +281,12 @@ export class CalendarTool {
       statusUpdatedAt: now,
     };
     if (status === EventStatus.COMPLETED) {
-      nextEvent.completedAt = now;
+      // 已完成且已有完成时间时保留原时间（重复完成/批量完成不得篡改完成时间戳）
+      nextEvent.completedAt =
+        previousEvent.status === EventStatus.COMPLETED &&
+        previousEvent.completedAt
+          ? previousEvent.completedAt
+          : now;
     } else {
       delete nextEvent.completedAt;
     }

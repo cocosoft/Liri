@@ -299,7 +299,17 @@ export class CanvasTool extends BaseTool {
   private async handleCreate(input: CanvasOperation): Promise<ToolResult> {
     const width = input.width ?? 800;
     const height = input.height ?? 600;
-    if (width <= 0 || height <= 0 || width > 8192 || height > 8192) {
+    // Issue #1663：宽高必须为有限整数，NaN/小数/字符串不得绕过范围比较
+    if (
+      typeof width !== 'number' ||
+      typeof height !== 'number' ||
+      !Number.isInteger(width) ||
+      !Number.isInteger(height) ||
+      width < 1 ||
+      height < 1 ||
+      width > 8192 ||
+      height > 8192
+    ) {
       return canvasFailure('Width and height must be 1-8192');
     }
 

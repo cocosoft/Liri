@@ -237,11 +237,17 @@ export class KnowledgeBaseRegistry {
       throw new Error(`知识库目录 "${baseDir}" 已存在`);
     }
     await mkdir(baseDir, { recursive: true });
+    const safeLabel =
+      typeof label === 'string' && label.trim().length > 0
+        ? label.trim()
+        : safeName;
+    const safeIcon =
+      typeof icon === 'string' && icon.trim().length > 0 ? icon.trim() : '📁';
 
     data.bases[safeName] = {
-      label,
+      label: safeLabel,
       enabled: true,
-      icon: icon || '📁',
+      icon: safeIcon,
       createdAt: Date.now(),
       source: 'user',
     };
@@ -253,10 +259,10 @@ export class KnowledgeBaseRegistry {
 
     return {
       name: safeName,
-      label,
+      label: safeLabel,
       enabled: true,
       docCount,
-      icon: icon || '📁',
+      icon: safeIcon,
       createdAt: data.bases[safeName].createdAt,
       source: 'user',
     };

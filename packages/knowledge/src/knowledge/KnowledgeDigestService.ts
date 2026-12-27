@@ -53,6 +53,15 @@ function isUnderDir(filePath: string, rootDir: string): boolean {
   return file === root || file.startsWith(root + '/');
 }
 
+function countWords(text: string): number {
+  const cjkCount = (text.match(/[\u3400-\u9FFF\uF900-\uFAFF]/g) ?? []).length;
+  const nonCjkCount = text
+    .replace(/[\u3400-\u9FFF\uF900-\uFAFF]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean).length;
+  return cjkCount + nonCjkCount;
+}
+
 /**
  * 预编译摘要服务
  */
@@ -236,7 +245,7 @@ export class KnowledgeDigestService {
       const stats = await stat(filePath);
 
       const { frontmatter, body } = parseKnowledgeFrontmatter(content);
-      const wordCount = body.split(/\s+/).filter(Boolean).length;
+      const wordCount = countWords(body);
       const lineCount = body.split('\n').length;
       const fallbackSummary = body.trim().replace(/\s+/g, ' ').slice(0, 200);
       const summary =

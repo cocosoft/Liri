@@ -345,6 +345,12 @@ export interface CoreApiAppDeps {
   }>;
   /** 2026-12-27（P1-2 切片 14）：查询运维端口门面（runtime -> query 收口） */
   queryOps?: () => Promise<QueryOpsPort>;
+  /** 2026-12-27（P1-2 切片 15）：技能运维端口门面（runtime -> skills 收口） */
+  skillsOps?: () => Promise<SkillsOpsPort>;
+  /** 2026-12-27（P1-2 切片 15）：技能辅助能力门面（runtime -> skills 收口） */
+  skillsHelpers?: () => Promise<
+    import('@openliri/service/runtime/api/skillsOpsPorts').SkillsHelperOps
+  >;
 }
 
 let _registeredAppDeps: CoreApiAppDeps | undefined;
@@ -922,25 +928,45 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   async getClawHubSkillAdapter() {
-    return this.domainSnapshotOps.getClawHubSkillAdapter();
+    const helpers = await this.requireAppFacade(
+      'skillsHelpers',
+      this.appDeps.skillsHelpers
+    );
+    return helpers.getClawHubSkillAdapter();
   }
 
   async validateSkillId(id: string): Promise<string | null> {
-    return this.domainSnapshotOps.validateSkillId(id);
+    const helpers = await this.requireAppFacade(
+      'skillsHelpers',
+      this.appDeps.skillsHelpers
+    );
+    return helpers.validateSkillId(id);
   }
 
   async sanitizeSkillId(name: string): Promise<string> {
-    return this.domainSnapshotOps.sanitizeSkillId(name);
+    const helpers = await this.requireAppFacade(
+      'skillsHelpers',
+      this.appDeps.skillsHelpers
+    );
+    return helpers.sanitizeSkillId(name);
   }
 
   async skillMdRequiresApproval(skillMdText: string): Promise<boolean> {
-    return this.domainSnapshotOps.skillMdRequiresApproval(skillMdText);
+    const helpers = await this.requireAppFacade(
+      'skillsHelpers',
+      this.appDeps.skillsHelpers
+    );
+    return helpers.skillMdRequiresApproval(skillMdText);
   }
 
   async parseSkillFrontmatter(content: string): Promise<{
     frontmatter?: { description?: string | undefined } | undefined;
   }> {
-    return this.domainSnapshotOps.parseSkillFrontmatter(content);
+    const helpers = await this.requireAppFacade(
+      'skillsHelpers',
+      this.appDeps.skillsHelpers
+    );
+    return helpers.parseSkillFrontmatter(content);
   }
 
   async getPluginAdminPort(): Promise<PluginAdminPort> {
@@ -1093,7 +1119,7 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   async getSkillsOpsPort(): Promise<SkillsOpsPort> {
-    return this.domainSnapshotOps.getSkillsOpsPort();
+    return this.requireAppFacade('skillsOps', this.appDeps.skillsOps);
   }
 
   async getProjectOpsPort(): Promise<ProjectOpsPort> {

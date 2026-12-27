@@ -1,19 +1,16 @@
 {
   "version": 1,
   "note": "R00-003 动态跨层引用棘轮基线：key=srcModule -> tgtModule，count=存量上限；只降不升，新增/增长/过期按 error 阻断。",
-  "generatedAt": "2026-12-27T13:53:27.069Z",
-  "reason": "P1-2 切片14 (#1286)：runtime→query 端口实现迁至入口层（CoreApiAppDeps.queryOps），动态跨层 7→6 / 4→3 组",
+  "generatedAt": "2026-12-27T14:01:16.696Z",
+  "reason": "P1-2 切片15 (#1299)：runtime→skills 端口/辅助实现迁至入口层（CoreApiAppDeps.skillsOps/skillsHelpers），动态跨层 6→5 / 3→2 组",
   "expiresAt": "2027-03-31",
-  "total": 6,
+  "total": 5,
   "combos": {
     "runtime -> tasks": {
       "count": 3
     },
     "runtime -> ai": {
       "count": 2
-    },
-    "runtime -> skills": {
-      "count": 1
     }
   }
 }

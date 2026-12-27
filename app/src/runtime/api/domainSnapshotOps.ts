@@ -51,15 +51,6 @@ import type {
   WorkflowTemplateRunOutcomeDto,
 } from '@openliri/service/runtime/api/workspaceOpsPorts';
 
-import type { SkillsOpsPort } from '@openliri/service/runtime/api/skillsOpsPorts';
-import {
-  createSkillsOpsPort,
-  parseSkillFrontmatterViaModules,
-  resolveClawHubSkillAdapter,
-  sanitizeSkillIdViaModules,
-  skillMdRequiresApprovalViaModules,
-  validateSkillIdViaModules,
-} from './ops/skillsOpsPortImpl';
 
 export class DomainSnapshotOps {
   // ---- 梦境（HTTP 等 service 侧消费；见 CoreAPI 声明处沿革 D-87）----
@@ -69,38 +60,6 @@ export class DomainSnapshotOps {
   // ---- 知识库文档（HTTP 等 service 侧消费；见 CoreAPI 声明处沿革 D-88）----
   // 2026-11-24（R00-003 收口）：buildKnowledgeDocsIndex / clearKnowledgeDocsCache 已移入
   // `CoreAPIImpl` 并经组合根注入的惰性门面取值（`CoreApiAppDeps.knowledgeDocsProvider`）。
-
-  // ---- 第三方技能适配器（HTTP 等 service 侧消费；见 CoreAPI 声明处沿革 D-90）----
-
-  /**
-   * 取得 ClawHub 适配器 —— **编排自 `skills-handlers.ts` 原 `getClawHubAdapter()` 等价搬迁**
-   * （逻辑与调用顺序逐字一致，仅 `catch` 形参省略）：
-   * 优先从第三方注册表取（`instanceof` 收窄到真实类型 + `initialize()` 幂等），否则回退单例。
-   * `instanceof` 需要 app 类 ⇒ 只有本文件（sanctioned 的 `service → app` 缝）能持有。
-   */
-  async getClawHubSkillAdapter() {
-    return resolveClawHubSkillAdapter();
-  }
-
-  // ---- 技能 ID 安全 / 权限解析（同批；见 CoreAPI 声明处沿革 D-91）----
-
-  async validateSkillId(id: string): Promise<string | null> {
-    return validateSkillIdViaModules(id);
-  }
-
-  async sanitizeSkillId(name: string): Promise<string> {
-    return sanitizeSkillIdViaModules(name);
-  }
-
-  async skillMdRequiresApproval(skillMdText: string): Promise<boolean> {
-    return skillMdRequiresApprovalViaModules(skillMdText);
-  }
-
-  async parseSkillFrontmatter(content: string): Promise<{
-    frontmatter?: { description?: string | undefined } | undefined;
-  }> {
-    return parseSkillFrontmatterViaModules(content);
-  }
 
   // ---- 插件管理（HTTP 等 service 侧消费；见 CoreAPI 声明处沿革 D-92）----
 
@@ -941,7 +900,4 @@ export class DomainSnapshotOps {
     };
   }
 
-  async getSkillsOpsPort(): Promise<SkillsOpsPort> {
-    return createSkillsOpsPort();
-  }
 }

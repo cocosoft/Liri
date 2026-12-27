@@ -30,6 +30,19 @@
  * ⚠️ 端口**禁止引用 app 类型**（`R00-001` 连类型导入也计）—— 本端口无 app 类型出参，故无需投影。
  */
 
+import type { ThirdPartySkillAdapterPort } from './thirdPartySkillPorts';
+
+/** 技能辅助能力端口（2026-12-27 P1-2 切片 15，由组合根注入） */
+export interface SkillsHelperOps {
+  getClawHubSkillAdapter(): Promise<ThirdPartySkillAdapterPort>;
+  validateSkillId(id: string): Promise<string | null>;
+  sanitizeSkillId(name: string): Promise<string>;
+  skillMdRequiresApproval(skillMdText: string): Promise<boolean>;
+  parseSkillFrontmatter(content: string): Promise<{
+    frontmatter?: { description?: string | undefined } | undefined;
+  }>;
+}
+
 /** 技能登记项（列表展示所需最小字段） */
 export interface SkillRegistryEntryDto {
   name: string;

@@ -173,6 +173,35 @@ describe("CouncilAgentRolesPage 启禁用切换（issue #568）", () => {
     expect(await screen.findByText(/reload failed/)).toBeTruthy();
   });
 
+  it("角色保存成功后列表重载失败仍显示已保存内容（issue #864）", async () => {
+    let roleGets = 0;
+    h.get.mockImplementation((url: string) => {
+      if (url === "/v1/agent-roles") {
+        roleGets += 1;
+        return roleGets === 1
+          ? Promise.resolve([disabledRole])
+          : Promise.reject(new Error("reload failed"));
+      }
+      if (url === "/v1/agents/usage") return Promise.resolve({ entries: [] });
+      return Promise.resolve({});
+    });
+    h.put.mockResolvedValue(undefined);
+    render(
+      <MemoryRouter>
+        <CouncilAgentRolesPage />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("架构师");
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+    const nameInput = screen.getByDisplayValue("架构师");
+    fireEvent.change(nameInput, { target: { value: "架构师2" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(screen.getByText("架构师2")).toBeTruthy());
+    expect(await screen.findByText(/reload failed/)).toBeTruthy();
+  });
+
   it("编辑已绑定不可用模型时保持显示并标注不可用（issue #715）", async () => {
     h.get.mockImplementation((url: string) => {
       if (url === "/v1/agent-roles") {

@@ -1351,3 +1351,37 @@ export function createQueryOpsFacade(): () => Promise<
     return createQueryOpsPort();
   };
 }
+/** 2026-12-27（P1-2 切片 15）：技能运维端口门面（runtime -> skills 收口） */
+export function createSkillsOpsFacade(): () => Promise<
+  import('@openliri/service/runtime/api/skillsOpsPorts').SkillsOpsPort
+> {
+  return async () => {
+    const { createSkillsOpsPort } = await import('./skillsOpsPortImpl');
+    return createSkillsOpsPort();
+  };
+}
+
+/** 2026-12-27（P1-2 切片 15）：技能辅助能力门面（runtime -> skills 收口） */
+export function createSkillsHelperOpsFacade(): () => Promise<
+  import('@openliri/service/runtime/api/skillsOpsPorts').SkillsHelperOps
+> {
+  return async () => {
+    const {
+      resolveClawHubSkillAdapter,
+      validateSkillIdViaModules,
+      sanitizeSkillIdViaModules,
+      skillMdRequiresApprovalViaModules,
+      parseSkillFrontmatterViaModules,
+    } = await import('./skillsOpsPortImpl');
+    return {
+      getClawHubSkillAdapter: () =>
+        resolveClawHubSkillAdapter() as never,
+      validateSkillId: (id) => validateSkillIdViaModules(id),
+      sanitizeSkillId: (name) => sanitizeSkillIdViaModules(name),
+      skillMdRequiresApproval: (text) =>
+        skillMdRequiresApprovalViaModules(text),
+      parseSkillFrontmatter: (content) =>
+        parseSkillFrontmatterViaModules(content),
+    };
+  };
+}

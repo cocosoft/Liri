@@ -94,6 +94,25 @@ describe('PCMAudioPlayer', () => {
     expect(child.killed).toBe(true);
     expect(player.state).toBe('stopped');
   });
+
+  it('stop 后 enqueue 仍能重新调度播放，close 后不再调度', async () => {
+    const player = makePlayer();
+    player.stop();
+    expect(player.state).toBe('stopped');
+
+    player.enqueue(Buffer.alloc(3200, 1));
+    await delay(50);
+    expect(spawnCalls).toHaveLength(1);
+    children[0]!.emit('close', 0);
+    await delay(20);
+    expect(player.state).toBe('idle');
+
+    player.close();
+    spawnCalls.length = 0;
+    player.enqueue(Buffer.alloc(3200, 1));
+    await delay(30);
+    expect(spawnCalls).toHaveLength(0);
+  });
 });
 
 function wavWithSamples(

@@ -133,6 +133,8 @@ export class PCMAudioPlayer {
   private isProcessing: boolean = false;
   /** 队列代际：stop/重新播放使旧队列循环失效，避免旧循环消费新队列 */
   private queueRunId: number = 0;
+  /** 是否已 close 销毁（close 后 enqueue 不再启动播放，需重新创建实例） */
+  private closed: boolean = false;
 
   /** 当前播放器状态 */
   get state(): AudioPlayerState {
@@ -207,8 +209,9 @@ export class PCMAudioPlayer {
    * @param priority 播放优先级，默认 'normal'
    */
   enqueue(pcmData: Buffer, priority: PlayPriority = 'normal'): void {
+    if (this.closed) return;
     this.insertByPriority({ data: pcmData, priority });
-    if (this._state === 'idle') {
+    if (this._state === 'idle' || this._state === 'stopped') {
       this.scheduleProcessQueue();
     }
   }
@@ -288,6 +291,7 @@ export class PCMAudioPlayer {
    * 之后需要重新创建实例才能播放。
    */
   close(): void {
+    this.closed = true;
     this.stopInternal();
     this.queue = [];
     this.cleanupTempDir();

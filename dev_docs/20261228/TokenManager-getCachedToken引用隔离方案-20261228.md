@@ -28,16 +28,16 @@ getCachedToken 返回浅拷贝 CachedToken 且 scopes 数组拷贝；内部缓�
   - 内部所有 `this.tokenCache.get(...)` 读取保持原实现（getToken/refresh/401/revoke/缓存命中检查等），不受返回副本影响。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage；afterEach 恢复）：
+- [x] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage；afterEach 恢复）：
   - `await manager.cacheToken('p', {accessToken:'at',refreshToken:'rt',expiresAt: future, scopes:['read','write']})`；
   - `const cached = manager.getCachedToken('p')!; cached.accessToken='evil'; cached.expiresAt=1; cached.scopes?.push('admin');`
   - 重新 `getCachedToken('p')` 断言 accessToken 'at'、expiresAt future、scopes ['read','write']（当前被污染失败）；
   - 断言 `manager.getToken('p', async()=>{throw new Error('no-refresh')})` 返回 'at'（有效缓存不被篡改）；
   - 无缓存 key 返回 undefined。
-- [ ] **Step 2: 验证失败**：缓存被修改。
-- [ ] **Step 3: 最小实现**：返回浅拷贝 + scopes 拷贝。
-- [ ] **Step 4: 验证通过**：新测试 + tokenManagerGetTokenPersistedRestore / tokenManagerAutoRefreshScheduling / oauthServiceTokenImmutability / TokenManager/OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：缓存被修改。
+- [x] **Step 3: 最小实现**：返回浅拷贝 + scopes 拷贝。
+- [x] **Step 4: 验证通过**：新测试 + tokenManagerGetTokenPersistedRestore / tokenManagerAutoRefreshScheduling / oauthServiceTokenImmutability / TokenManager/OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

@@ -181,7 +181,12 @@ export class TokenManager {
    * 从缓存获取Token
    */
   getCachedToken(serverKey: string): CachedToken | undefined {
-    return this.tokenCache.get(serverKey);
+    const token = this.tokenCache.get(serverKey);
+    if (!token) return undefined;
+    return {
+      ...token,
+      ...(token.scopes ? { scopes: [...token.scopes] } : {}),
+    };
   }
 
   /**

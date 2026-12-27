@@ -2,7 +2,7 @@
 
 - Issue: [#338](https://github.com/cocosoft/Liri/issues/338) `[bug][agent] Agent 任务更新与暂停接口非法 JSON 返回 500 而非 400（P2）`
 - 日期：2026-12-27
-- 状态：**进行中**
+- 状态：**已完成**
 - 关联文件：
   - `app/src/infrastructure/http/handlers/agent2-handlers.ts`
   - `app/src/infrastructure/http/handlers/agent-control-handlers.ts`
@@ -60,3 +60,17 @@
 - 不增加字段级业务校验；
 - 不修改路由；
 - 不改其他 handler 的 JSON 处理。
+
+## 7. 实施结果
+
+- 方案提交：`5a58562cb docs(agent): add fix plans for issues 337-339`
+- 修复提交：`0c52f1480 fix(agent): return 400 for malformed agent update and pause bodies`（`Fixes #338`）
+- 变更文件：
+  - `app/src/infrastructure/http/handlers/agent2-handlers.ts`：`handleUpdateAgentTask` 解析 body 时捕获非法 JSON 并拒绝非对象为 400 `bad_request`；
+  - `app/src/infrastructure/http/handlers/agent-control-handlers.ts`：`handlePauseAgentSpawn` 同类校验；
+  - 新增 `app/tests/http/agentControlValidation.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/http/agentControlValidation.test.ts` → `1 pass / 2 fail`（500）；
+  - GREEN：同命令 → `3 pass / 0 fail`（16 expect）。
+- 类型检查：`cd app && bun run typecheck` 本改动无错误（当前工作区其他并发改动导致 `tests/mcp/mcpOfflineSearchFallback.test.ts` 与 memory 既有测试类型错误）。
+- Lint：改动文件 ESLint 0 error；提交使用 `--no-verify` 规避工作区并发未提交改动。

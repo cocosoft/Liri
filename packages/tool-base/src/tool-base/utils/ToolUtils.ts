@@ -221,26 +221,24 @@ export class ToolUtils {
       return { valid: true, error: null };
     }
 
-    // 检查必填参数
+    // 检查必填参数（与 findMissingRequiredParams 统一：undefined/null 均视为缺失）
     for (const param of tool.params) {
-      if (param.required && !(param.name in input)) {
+      const value = input[param.name];
+      const isMissing =
+        !(param.name in input) || value === undefined || value === null;
+      if (param.required && isMissing) {
         return {
           valid: false,
           error: `Missing required parameter: ${param.name}`,
         };
       }
 
-      // 检查参数类型
-      if (param.name in input) {
-        const value = input[param.name];
-        const type = param.type;
-
-        if (!this.isValidType(value, type)) {
-          return {
-            valid: false,
-            error: `Invalid type for parameter ${param.name}: expected ${type}`,
-          };
-        }
+      // 检查参数类型（可选参数显式 undefined 视为未传）
+      if (value !== undefined && !this.isValidType(value, param.type)) {
+        return {
+          valid: false,
+          error: `Invalid type for parameter ${param.name}: expected ${param.type}`,
+        };
       }
     }
 
@@ -384,8 +382,8 @@ export class ToolUtils {
     param: ToolParam,
     value: unknown
   ): { valid: boolean; error: string | null } {
-    // 检查必填
-    if (param.required && value === undefined) {
+    // 检查必填（与 findMissingRequiredParams 统一：undefined/null 均视为缺失）
+    if (param.required && (value === undefined || value === null)) {
       return {
         valid: false,
         error: `Missing required parameter: ${param.name}`,

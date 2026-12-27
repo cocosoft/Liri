@@ -146,6 +146,22 @@ describe('插件 provides ↔ inject（A2b）', () => {
     expect(state.injected?.greet()).toBe('hi-2.0.0');
   });
 
+  it('挂起中的 SDK 插件注销后不再被自动激活', async () => {
+    const state = { activations: 0, deactivations: 0 };
+    await host.registerPluginFromSDK(makeConsumer(state));
+    expect(
+      host.getPendingSdkPlugins().some((p) => p.pluginId === 'consumer')
+    ).toBe(true);
+    await host.unregisterPluginFromSDK('consumer');
+    expect(
+      host.getPendingSdkPlugins().some((p) => p.pluginId === 'consumer')
+    ).toBe(false);
+
+    await host.registerPluginFromSDK(makeProvider());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(state.activations).toBe(0);
+  });
+
   it('重试激活失败保留挂起条目并返回 false', async () => {
     const failing = createPlugin({
       id: 'failing-consumer',

@@ -227,6 +227,24 @@ describe('PluginMarketplace.searchSynced（#151）', () => {
     expect(result.plugins.map((p) => p.id)).toEqual(['remote-plugin']);
   });
 
+  test('搜索 query 与 author 自动 trim', () => {
+    const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
+    marketplace.registerPlugin({
+      ...CATALOG[0],
+      author: 'tester',
+    });
+    expect(
+      marketplace
+        .search({ query: ' remote ', page: 1, pageSize: 10 })
+        .plugins.map((p) => p.id)
+    ).toEqual(['remote-plugin']);
+    expect(
+      marketplace
+        .search({ author: ' tester ', page: 1, pageSize: 10 })
+        .plugins.map((p) => p.id)
+    ).toEqual(['remote-plugin']);
+  });
+
   test('远端标签规范化且标签过滤大小写不敏感', async () => {
     const { url } = startCatalogServer(200, () => [
       { ...CATALOG[0], tags: [' demo ', 'demo', '', '  '] },

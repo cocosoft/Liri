@@ -282,14 +282,16 @@ export class PluginMarketplace {
     let results = Array.from(this.plugins.values());
 
     if (options.query) {
-      const q = options.query.toLowerCase();
-      results = results.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.description.toLowerCase().includes(q) ||
-          p.tags.some((t) => t.toLowerCase().includes(q)) ||
-          p.author.toLowerCase().includes(q)
-      );
+      const q = options.query.trim().toLowerCase();
+      if (q) {
+        results = results.filter(
+          (p) =>
+            p.name.toLowerCase().includes(q) ||
+            p.description.toLowerCase().includes(q) ||
+            p.tags.some((t) => t.toLowerCase().includes(q)) ||
+            p.author.toLowerCase().includes(q)
+        );
+      }
     }
 
     if (options.tags && options.tags.length > 0) {
@@ -304,9 +306,12 @@ export class PluginMarketplace {
     }
 
     if (options.author) {
-      results = results.filter((p) =>
-        p.author.toLowerCase().includes(options.author!.toLowerCase())
-      );
+      const authorQuery = options.author.trim().toLowerCase();
+      if (authorQuery) {
+        results = results.filter((p) =>
+          p.author.toLowerCase().includes(authorQuery)
+        );
+      }
     }
 
     const sortBy = options.sortBy || 'downloads';

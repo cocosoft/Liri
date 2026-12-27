@@ -102,6 +102,16 @@ function optionalString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
+function clampInt(
+  value: number | undefined,
+  fallback: number,
+  min: number,
+  max: number
+): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.floor(value)));
+}
+
 function compareVersionStrings(a: string, b: string): number {
   const aParts = a.split('.').map((p) => {
     const num = parseInt(p, 10);
@@ -289,8 +299,8 @@ export class PluginMarketplace {
       return sortOrder === 'desc' ? -cmp : cmp;
     });
 
-    const page = options.page || 1;
-    const pageSize = options.pageSize || 20;
+    const page = clampInt(options.page, 1, 1, Number.MAX_SAFE_INTEGER);
+    const pageSize = clampInt(options.pageSize, 20, 1, 100);
     const total = results.length;
     const start = (page - 1) * pageSize;
     const paged = results.slice(start, start + pageSize);

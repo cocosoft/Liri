@@ -365,6 +365,32 @@ describe("MCP 市场 store 结果反馈", () => {
     expect(useMCPStore.getState().allTools[0]?.serverEnabled).toBe(false);
   });
 
+  it("install 成功后刷新已安装列表与工具列表", async () => {
+    mcpServiceMock.install.mockResolvedValue({ success: true });
+    mcpServiceMock.getInstalledServers.mockClear();
+    mcpServiceMock.listTools.mockClear();
+    expect(await useMCPStore.getState().install("srv")).toBe(true);
+    expect(mcpServiceMock.getInstalledServers).toHaveBeenCalled();
+    expect(mcpServiceMock.listTools).toHaveBeenCalled();
+  });
+
+  it("saveServerConfig 成功后刷新工具列表", async () => {
+    mcpServiceMock.addServer.mockResolvedValue({ success: true });
+    mcpServiceMock.listTools.mockClear();
+    expect(
+      await useMCPStore.getState().saveServerConfig(null, {
+        name: "manual",
+        title: "Manual",
+        description: "",
+        transport: "stdio",
+        command: "npx",
+        args: ["-y", "pkg"],
+        env: {},
+      }),
+    ).toBe(true);
+    expect(mcpServiceMock.listTools).toHaveBeenCalled();
+  });
+
   it("uninstall 成功后刷新已安装列表与工具列表", async () => {
     useMCPStore.setState({
       installedServers: [

@@ -358,7 +358,15 @@ export class ImplicitEngineHook {
       const userGoalHit =
         !!userText && ImplicitEngineHook.hasGoalIntent(userText);
       const { contexts, deliverables } = this.process(text);
-      if (contexts.length === 0 && deliverables.length === 0 && !userGoalHit) {
+      // 无上下文/产物可写：仅返回 goal 信号，不创建目录/items.db（含仅 userGoalHit 场景）
+      if (contexts.length === 0 && deliverables.length === 0) {
+        result.hasGoal = userGoalHit;
+        if (userGoalHit) {
+          logger.info('隐性引擎无写入内容（仅用户目标信号）', {
+            projectId,
+            hasGoal: true,
+          });
+        }
         span?.setStatus({ code: SpanStatusCode.OK });
         return result;
       }

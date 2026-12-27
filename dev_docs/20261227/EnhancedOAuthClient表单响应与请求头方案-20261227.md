@@ -31,16 +31,16 @@ EnhancedOAuthClient 复用 OAuthClient 的默认 User-Agent 常量与响应体�
 - 旧 JSON 响应走同一 helper 保持字段解析一致；HTML/坏 JSON 抛 INVALID_RESPONSE（AppError/OAuthError 由 helper 抛出）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（stub globalThis.fetch 并在 afterEach 恢复原值）：
+- [x] **Step 1: 写失败测试**（stub globalThis.fetch 并在 afterEach 恢复原值）：
   - stub 返回 200 `Content-Type: application/x-www-form-urlencoded` body `access_token=form-at&refresh_token=form-rt&expires_in=7200&scope=read+write`；
   - `exchangeCodeForToken` 返回 accessToken form-at/refreshToken form-rt/scopes ['read','write']（当前 response.json() 抛 SyntaxError 失败）；
   - 记录 fetch calls：headers 含 `User-Agent: Liri-OAuth-Client` 与 `Accept: application/json`（当前无 UA 失败）；
   - 刷新同样成功且请求头含 UA；
   - stub 200 `text/html` `<html>oops</html>` ⇒ rejects INVALID_RESPONSE/Invalid JSON（保持）。
-- [ ] **Step 2: 验证失败**：表单响应失败/缺 UA。
-- [ ] **Step 3: 最小实现**：导出复用 + headers + text 解析。
-- [ ] **Step 4: 验证通过**：新测试 + `oauthTokenProtocol`（JSON） / `enhancedOAuthClientCacheIsolation` / `oauthClientHeaders` / OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：表单响应失败/缺 UA。
+- [x] **Step 3: 最小实现**：导出复用 + headers + text 解析。
+- [x] **Step 4: 验证通过**：新测试 + `oauthTokenProtocol`（JSON） / `enhancedOAuthClientCacheIsolation` / `oauthClientHeaders` / OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

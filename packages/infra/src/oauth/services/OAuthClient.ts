@@ -16,7 +16,7 @@ import { OAuthError } from '../types/OAuthTypes';
 const logger = getLogger('oauth:services:oauthClient');
 
 /** 默认 User-Agent（GitHub REST API 等端点要求非空 User-Agent） */
-const OAUTH_CLIENT_USER_AGENT = 'Liri-OAuth-Client';
+export const OAUTH_CLIENT_USER_AGENT = 'Liri-OAuth-Client';
 
 /** 仅对以 /token 结尾的 tokenUrl 推导同源 /revoke；其他路径返回 null */
 export function deriveOAuthRevocationUrl(tokenUrl: string): string | null {
@@ -36,7 +36,7 @@ export function deriveOAuthRevocationUrl(tokenUrl: string): string | null {
  * 解析 OAuth 2xx 响应体：支持 JSON 与 application/x-www-form-urlencoded
  * （RFC 6749 允许表单响应；兼容未带正确 Content-Type 的裸 key=value）。
  */
-function parseOAuthSuccessBody(
+export function parseOAuthSuccessBody(
   data: string,
   contentType: string | undefined,
   url: string

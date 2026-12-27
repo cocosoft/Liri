@@ -70,8 +70,12 @@ export function validateRecordSchema(
     };
   }
 
+  const safeData =
+    data && typeof data === 'object' && !Array.isArray(data)
+      ? data
+      : ({} as Record<string, unknown>);
   for (const [fieldName, fieldDef] of Object.entries(schema.fields)) {
-    const value = data[fieldName];
+    const value = safeData[fieldName];
     const required = fieldDef.required || fieldName === schema.primaryKey;
     if (required && (value === undefined || value === null || value === '')) {
       errors.push(`${schema.type}.${fieldName}: 必填字段缺失`);
@@ -106,8 +110,12 @@ export function validateEntitySchema(
   }
 
   const errors: string[] = [];
+  const safeData =
+    data && typeof data === 'object' && !Array.isArray(data)
+      ? data
+      : ({} as Record<string, unknown>);
   for (const [fieldName, fieldDef] of Object.entries(schema.fields)) {
-    const value = data[fieldName];
+    const value = safeData[fieldName];
     if (
       fieldDef.required &&
       (value === undefined || value === null || value === '')

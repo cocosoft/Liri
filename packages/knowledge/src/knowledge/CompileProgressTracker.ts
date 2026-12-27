@@ -57,6 +57,7 @@ function idleProgress(): CompileProgress {
 
 let currentProgress: CompileProgress = idleProgress();
 let hydrated = false;
+let hydratedPath: string | null = null;
 
 function getProgressStatePath(): string {
   return join(resolveDataSubDir(''), 'knowledge-compile-progress.json');
@@ -93,9 +94,10 @@ function parseProgress(raw: unknown): CompileProgress | null {
 
 /** 读取持久化状态；若上次进程停在 compiling，降级为 done 并标注中断 */
 function hydrateProgress(): void {
-  if (hydrated) return;
-  hydrated = true;
   const statePath = getProgressStatePath();
+  if (hydrated && hydratedPath === statePath) return;
+  hydrated = true;
+  hydratedPath = statePath;
   if (!existsSync(statePath)) return;
   try {
     const parsed = parseProgress(JSON.parse(readFileSync(statePath, 'utf-8')));
@@ -153,13 +155,19 @@ export function shouldBroadcastProgress(args: {
   return args.now - args.lastBroadcastAt >= interval;
 }
 
+function safeNonNegativeInt(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+}
+
 /** 开始新一轮编译 */
 export function startCompileProgress(total: number): void {
   hydrated = true;
+  hydratedPath = getProgressStatePath();
   currentProgress = {
     status: 'compiling',
     current: 0,
-    total,
+    total: safeNonNegativeInt(total),
     startedAt: Date.now(),
     lastError: null,
     result: null,
@@ -178,12 +186,13 @@ export function startCompileProgress(total: number): void {
 /** 更新进度 */
 export function updateCompileProgress(current: number, error?: string): void {
   hydrateProgress();
-  currentProgress.current = current;
+  const safeCurrent = safeNonNegativeInt(current);
+  currentProgress.current = safeCurrent;
   if (error) currentProgress.lastError = error;
 
   const now = Date.now();
   const shouldBroadcast = shouldBroadcastProgress({
-    current,
+    current: safeCurrent,
     total: currentProgress.total,
     lastBroadcastAt,
     now,
@@ -195,7 +204,7 @@ export function updateCompileProgress(current: number, error?: string): void {
 
   try {
     getKnowledgeRuntime().broadcastEvent('knowledge:compile:progress', {
-      current,
+      current: safeCurrent,
       total: currentProgress.total,
       error: error ?? null,
     });

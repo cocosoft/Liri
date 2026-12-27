@@ -347,7 +347,8 @@ export class FileIngestionService {
     }
 
     const { readdir } = await import('fs/promises');
-    const files = await readdir(this.rawDir);
+    const entries = await readdir(this.rawDir, { withFileTypes: true });
+    const files = entries.filter((e) => e.isFile()).map((e) => e.name);
     const metaFiles = files.filter((f) => f.endsWith('.meta.json'));
     const categories: Record<string, number> = {};
 

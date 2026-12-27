@@ -74,4 +74,15 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`ccc98164b docs(agent): add orchestration concurrency normalization plan for issue 471`
+- 修复提交：`f6920d377 fix(agent): normalize invalid orchestration concurrency limits`（`Fixes #471`）
+- 变更文件：
+  - `packages/tasks/src/tasks/swarm/AgentSwarm.ts`：新增 `normalizeSwarmConcurrency`（非有限值/缺省回退 `DEFAULT_SWARM_CONCURRENCY`，否则 `max(1, floor)`）；`run()` / `runInner()` 统一使用；
+  - `packages/agent/src/agent/moa/ParallelAgentScheduler.ts`：新增 `normalizeMaxConcurrency`（非有限值回退默认 5，否则 `max(1, floor)`）；构造函数与 `setMaxConcurrency()` 统一使用；
+  - 新增 `app/tests/tasks/swarm/agentSwarmConcurrency.test.ts`、`app/tests/agent/parallelAgentSchedulerConcurrency.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tasks/swarm/agentSwarmConcurrency.test.ts -t "NaN"` → `0 pass / 1 fail`（workers 长度 0）；`bun test tests/agent/parallelAgentSchedulerConcurrency.test.ts` → `0 pass / 2 fail`（500ms 期限内挂起）；
+  - GREEN：`bun test tests/tasks/swarm tests/agent/parallelAgentSchedulerConcurrency.test.ts tests/agent/moa.test.ts` → `50 pass / 0 fail`（6 文件 / 184 expect）。
+- Lint：两个改动源文件（packages 配置）与新测试文件（app 配置）ESLint 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

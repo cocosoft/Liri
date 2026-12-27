@@ -231,6 +231,14 @@ export class KnowledgeGraph {
     domain?: string;
     attributes?: Record<string, unknown>;
   }): Promise<Edge> {
+    if (!edge || typeof edge !== 'object') {
+      throw new Error('invalid edge: edge object is required');
+    }
+    const from = typeof edge.from === 'string' ? edge.from.trim() : '';
+    const to = typeof edge.to === 'string' ? edge.to.trim() : '';
+    if (!from || !to) {
+      throw new Error('invalid edge: from and to must be non-empty strings');
+    }
     if (!this.db) await this.init();
 
     // 关系名规范化（D8）：别名/大小写/空格/连字符统一到规范名 ⇒ 同一事实只有一种写法
@@ -240,7 +248,7 @@ export class KnowledgeGraph {
     if (this.edgeSchemas) {
       const verdict = validateEdgeAgainstSchemas(
         this.edgeSchemas,
-        { type, from: edge.from, to: edge.to },
+        { type, from, to },
         this.entityKinds
       );
       if (!verdict.ok) {
@@ -257,12 +265,17 @@ export class KnowledgeGraph {
     const now = Date.now();
     const fullEdge: Edge = {
       id: `edge_${randomUUID().slice(0, 8)}_${now}`,
-      from: edge.from,
-      to: edge.to,
+      from,
+      to,
       type,
       direction: edge.direction === 'symmetric' ? 'symmetric' : 'directed',
-      domain: edge.domain || '',
-      attributes: edge.attributes || {},
+      domain: typeof edge.domain === 'string' ? edge.domain : '',
+      attributes:
+        edge.attributes &&
+        typeof edge.attributes === 'object' &&
+        !Array.isArray(edge.attributes)
+          ? edge.attributes
+          : {},
       createdAt: now,
       updatedAt: now,
     };
@@ -389,20 +402,27 @@ export class KnowledgeGraph {
 
     const conditions: string[] = ['owner_key = ?'];
     const params: unknown[] = [this.owner()];
+    const entityId =
+      typeof filters.entityId === 'string' ? filters.entityId : '';
+    const fromFilter = typeof filters.from === 'string' ? filters.from : '';
+    const toFilter = typeof filters.to === 'string' ? filters.to : '';
+    const typeFilter = typeof filters.type === 'string' ? filters.type : '';
+    const domainFilter =
+      typeof filters.domain === 'string' ? filters.domain : '';
 
     // 按实体 ID + 方向过滤
-    if (filters.entityId) {
+    if (entityId) {
       if (
         filters.direction === 'outgoing' ||
         !filters.direction ||
         filters.direction === 'both'
       ) {
         conditions.push('from_id = ?');
-        params.push(filters.entityId);
+        params.push(entityId);
       }
       if (filters.direction === 'incoming' || filters.direction === 'both') {
         conditions.push('to_id = ?');
-        params.push(filters.entityId);
+        params.push(entityId);
       }
     }
 
@@ -429,27 +449,27 @@ export class KnowledgeGraph {
     }
 
     // 按源实体过滤
-    if (filters.from) {
+    if (fromFilter) {
       conditions.push('from_id = ?');
-      params.push(filters.from);
+      params.push(fromFilter);
     }
 
     // 按目标实体过滤
-    if (filters.to) {
+    if (toFilter) {
       conditions.push('to_id = ?');
-      params.push(filters.to);
+      params.push(toFilter);
     }
 
     // 按关系类型过滤（与写入同口径规范化：用别名/大小写查询也能命中规范名）
-    if (filters.type) {
+    if (typeFilter) {
       conditions.push('edge_type = ?');
-      params.push(normalizeRelationType(filters.type));
+      params.push(normalizeRelationType(typeFilter));
     }
 
     // 按域过滤
-    if (filters.domain) {
+    if (domainFilter) {
       conditions.push('domain = ?');
-      params.push(filters.domain);
+      params.push(domainFilter);
     }
 
     const whereClause =

@@ -328,11 +328,13 @@ export class FileIngestionService {
     if (!existsSync(this.rawDir)) return [];
 
     const { readdir } = await import('fs/promises');
-    const files = await readdir(this.rawDir);
+    const entries = await readdir(this.rawDir, { withFileTypes: true });
 
-    return files
-      .filter((f) => f.endsWith('.txt') || f.endsWith('.md'))
-      .map((f) => join(this.rawDir, f));
+    return entries
+      .filter(
+        (e) => e.isFile() && (e.name.endsWith('.txt') || e.name.endsWith('.md'))
+      )
+      .map((e) => join(this.rawDir, e.name));
   }
 
   /**

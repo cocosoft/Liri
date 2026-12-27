@@ -74,6 +74,16 @@ import { getRuntimeCoreApi } from './api/coreApiProvider.js';
 import type { RuntimePdcaOrchestratorPort } from './api/coreApiProvider.js';
 // 2026-11-07（隐藏缺陷 #3）：Inbox 与 CLI `/goal approve` 并发续跑时只跑一个循环
 import { resumePdcaOnce } from './resumeSingleFlight.js';
+import {
+  isAllowlistReply,
+  isSessionScopeReply,
+  isFingerprintAllowReply,
+  isWorkspaceCommandAllowReply,
+  isSessionToolAllowReply,
+  isSessionToolAllowAllReply,
+} from './approvalReplyPredicates.js';
+import { resolveWorkspaceTrustRoot } from './workspaceTrustApproval.js';
+export { resolveWorkspaceTrustRoot } from './workspaceTrustApproval.js';
 
 const logger = getLogger('runtime:inboxApproval');
 
@@ -185,73 +195,6 @@ function validateApprovalReply(
     }
   }
   return null;
-}
-
-function isAllowlistReply(reply: string, selectedOption?: string): boolean {
-  return (
-    reply === 'allowlist_tool' ||
-    selectedOption === 'allowlist_tool' ||
-    reply === 'allowlist_command' ||
-    selectedOption === 'allowlist_command'
-  );
-}
-
-/** PR-2：「本会话都允许」——放行缓存记录不过期，随会话生命周期清除 */
-function isSessionScopeReply(reply: string, selectedOption?: string): boolean {
-  return reply === 'approve_session' || selectedOption === 'approve_session';
-}
-
-/** PR-2：「始终允许」——持久化为「工具 + 参数指纹」规则（重启后仍生效） */
-function isFingerprintAllowReply(
-  reply: string,
-  selectedOption?: string
-): boolean {
-  return reply === 'allowlist_call' || selectedOption === 'allowlist_call';
-}
-
-/** G3：「本工作区永久信任」——精确命令 + 工作区作用域（仅命令类审批卡下发该档） */
-function isWorkspaceCommandAllowReply(
-  reply: string,
-  selectedOption?: string
-): boolean {
-  return (
-    reply === 'allowlist_workspace_command' ||
-    selectedOption === 'allowlist_workspace_command'
-  );
-}
-
-/**
- * 2026-11-24：「本会话内该工具都允许」——按**工具名**放行（内存，随会话清理）。
- *
- * 与 `approve_session` 的区别：后者按命令哈希放行（同一条命令不再重复问），
- * 本档位覆盖本会话内该工具的**所有**命令 —— 模型连续换写法探测时只批一次。
- * 不写持久化规则；硬拦截（危险命令 / 路径 / 沙箱）仍在执行层逐条生效。
- */
-function isSessionToolAllowReply(
-  reply: string,
-  selectedOption?: string
-): boolean {
-  return (
-    reply === 'allowlist_tool_session' ||
-    selectedOption === 'allowlist_tool_session'
-  );
-}
-
-/**
- * 2026-11-26（用户裁定）：**显式高风险档** —— 本会话内该工具的**全部**命令都放行
- * （含危险命令 / 内联代码；仅内存、随会话清理，不落持久化规则）。
- *
- * 与 `allowlist_tool_session`（只放行只读 + 同前缀命令）的区别就在这里：
- * 后者对 `python -c …` 这类命令不可兑现，故两者并存、文案区分「高风险」。
- */
-function isSessionToolAllowAllReply(
-  reply: string,
-  selectedOption?: string
-): boolean {
-  return (
-    reply === 'allowlist_tool_session_all' ||
-    selectedOption === 'allowlist_tool_session_all'
-  );
 }
 
 /**
@@ -1933,22 +1876,6 @@ async function persistAllowlistRule(
     contentPattern,
     sessionId: current.sessionId,
   });
-}
-
-/**
- * P1-6（2026-12-05）：解析「本工作区永久信任」要写入的作用域根。
- *
- * 优先级：会话**生效 cwd**（与工具执行同源）→ 会话工作区根 → `process.cwd()` 兜底。
- * 修复前恒用 `process.cwd()` ⇒ 编译版把安装目录写成信任根，匹配用的会话根永远不命中。
- */
-export function resolveWorkspaceTrustRoot(input: {
-  effectiveCwd?: string;
-  workspaceRoots?: readonly string[];
-}): string {
-  const primary = input.effectiveCwd?.trim();
-  if (primary) return primary;
-  const root = input.workspaceRoots?.find((r) => r.trim().length > 0)?.trim();
-  return root || process.cwd();
 }
 
 /**

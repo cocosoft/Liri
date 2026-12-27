@@ -58,6 +58,18 @@ import { EventLogRepair, trackTurnLifecycle } from './EventLogRepair';
 import { broadcastSessionEvent } from '../kernel/SessionEventBroadcast';
 // P1-3（2026-11-04）：文件级单写者队列（同一 events.jsonl 的多实例串行）
 import { enqueueFileWrite } from './fileWriteQueue';
+import type {
+  EventIdxEntry,
+  EventLogQuery,
+  EventLogAppendResult,
+  EventLogAppendBatchResult,
+} from './eventLogStorageTypes';
+export type {
+  EventIdxEntry,
+  EventLogQuery,
+  EventLogAppendResult,
+  EventLogAppendBatchResult,
+} from './eventLogStorageTypes';
 import { reportInvalidAppend } from './eventAppendRejection';
 import {
   eventFilePathsInOrder,
@@ -119,62 +131,6 @@ const SNAPSHOT_COOLDOWN_MS = 5_000;
 const IDX_BATCH_SIZE = 256;
 /** UTF-8 字节偏移累计基数（写事件前的文件起始偏移，append-only 下恒定） */
 const IDX_INIT_OFFSET = 0;
-
-/** 事件字节索引区间条目（持久化为 .idx 文件行） */
-export interface EventIdxEntry {
-  /** 区间起始 seq（包含） */
-  fromSeq: number;
-  /** 区间结束 seq（包含） */
-  toSeq: number;
-  /** 区间首行在 events.jsonl 中的 UTF-8 字节偏移（G-4：seek 偏移不允许近似） */
-  byteOffset: number;
-  /** 区间内事件数 */
-  count: number;
-}
-
-// ─── 类型定义 ───────────────────────────────────────────────────────────────
-
-/** 事件日志查询参数 */
-export interface EventLogQuery {
-  /** 起始 seq（包含），默认 1 */
-  fromSeq?: number;
-  /** 结束 seq（包含），默认 Infinity */
-  toSeq?: number;
-  /** 类型过滤（白名单），默认不过滤 */
-  types?: LiriEventType[];
-  /** 类型排除（黑名单，行级快速跳过，不 parse——用于载入跳过 thinking 等高频细节事件） */
-  excludeTypes?: LiriEventType[];
-  /** 最大返回数，默认 1000，上限 10000 */
-  limit?: number;
-}
-
-/** append 操作返回结果 */
-export interface EventLogAppendResult {
-  /** 是否成功 */
-  ok: boolean;
-  /** 失败原因（`duplicate-seq` / `out-of-order` 已不存在：seq 冲突走自动纠正，不拒绝） */
-  reason?:
-    | 'write-error'
-    | 'invalid-event'
-    /** TB-14/E1-a：会话目录已不存在（被外部进程软删除）⇒ 主动放弃落盘，非真实写失败 */
-    | 'session-dir-missing';
-  /** 当前 tailSeq */
-  tailSeq: number;
-  /** H11：本次写入发生 seq 冲突纠正时的纠正后 seq（供调用方同步 data.callSeq 等派生字段） */
-  correctedSeq?: number;
-}
-
-/** 批量 append 结果 */
-export interface EventLogAppendBatchResult {
-  /** 成功追加数 */
-  appended: number;
-  /** 拒绝数 */
-  rejected: number;
-  /** 当前 tailSeq */
-  tailSeq: number;
-  /** 第一条被拒绝的事件（若有） */
-  firstRejected?: { seq: number; reason: EventLogAppendResult['reason'] };
-}
 
 // ─── 损坏行拆分恢复 / 快照过滤（大文件拆分 spec §37）：已外迁 `./eventLineParse.ts` ───
 // 宿主**再导出** ⇒ 既有 import 路径不变（`app/scripts/verify-derive.ts` 仍从本文件取 `splitJsonLine`）。

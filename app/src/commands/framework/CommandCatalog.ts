@@ -53,6 +53,16 @@ function normalizeLimit(limit: number): number {
   return Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
 }
 
+function cloneCategory(category: CommandCategory): CommandCategory {
+  return {
+    ...category,
+    commands: [...category.commands],
+    ...(category.subcategories
+      ? { subcategories: category.subcategories.map(cloneCategory) }
+      : {}),
+  };
+}
+
 export class CommandCatalog {
   private categories: Map<string, CommandCategory> = new Map();
   private tags: Map<string, CommandTag> = new Map();
@@ -301,28 +311,30 @@ export class CommandCatalog {
    * 获取所有分类
    */
   getCategories(): CommandCategory[] {
-    return Array.from(this.categories.values());
+    return Array.from(this.categories.values()).map(cloneCategory);
   }
 
   /**
    * 获取指定分类
    */
   getCategory(name: string): CommandCategory | undefined {
-    return this.categories.get(name);
+    const category = this.categories.get(name);
+    return category ? cloneCategory(category) : undefined;
   }
 
   /**
    * 注册相关命令（关联推荐）
    */
   registerRelated(source: string, related: string[]): void {
-    this.relatedCommands.set(source, related);
+    this.relatedCommands.set(source, [...related]);
   }
 
   /**
    * 获取相关命令推荐
    */
   getRelated(name: string): string[] {
-    return this.relatedCommands.get(name) || [];
+    const related = this.relatedCommands.get(name);
+    return related ? [...related] : [];
   }
 
   /**
@@ -391,9 +403,9 @@ export class CommandCatalog {
    * 获取命令统计
    */
   getUsageStats(): CommandUsageStats[] {
-    return Array.from(this.usageStats.values()).sort(
-      (a, b) => b.invokeCount - a.invokeCount
-    );
+    return Array.from(this.usageStats.values())
+      .sort((a, b) => b.invokeCount - a.invokeCount)
+      .map((stats) => ({ ...stats }));
   }
 
   /**
@@ -464,7 +476,9 @@ export class CommandCatalog {
    * 获取收藏命令
    */
   getFavorites(): CommandUsageStats[] {
-    return Array.from(this.usageStats.values()).filter((s) => s.favorite);
+    return Array.from(this.usageStats.values())
+      .filter((s) => s.favorite)
+      .map((stats) => ({ ...stats }));
   }
 
   /**

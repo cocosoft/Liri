@@ -89,7 +89,29 @@ export class ChatSessionTeardown {
     this.clearApprovedCommands(sessionId);
     void this.dismissSessionInboxItems(sessionId);
     void this.disposeToolSessionScope(sessionId);
+    void this.clearToolResultRegistrySession(sessionId);
     this.cleanupToolResultImages(sessionId);
+  }
+
+  /**
+   * 清理会话级工具结果注册表（内存 store + 轮次计数），避免会话删除后永久驻留。
+   *
+   * 动态 import：沿用本文件对 tool 层依赖的既有惯例（避免新增 chat → tool 静态边）；
+   * 失败仅告警、不阻塞删除主流程。
+   */
+  private async clearToolResultRegistrySession(
+    sessionId: string
+  ): Promise<void> {
+    try {
+      const { toolResultRegistry } =
+        await import('@modules/tool/ToolResultRegistry.js');
+      toolResultRegistry.clearSession(sessionId);
+    } catch (e) {
+      logger.warn('deleteSession:清理工具结果缓存失败', {
+        sessionId,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
   }
 
   /**

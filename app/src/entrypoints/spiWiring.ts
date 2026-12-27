@@ -1069,6 +1069,17 @@ export async function registerAllSpis(
     registerToolScopeDisposer(toolScopeManager);
   }
 
+  // ---- session 工具结果缓存端口（2026-12-27，issue #290）----
+  // 剪枝路径在 service 层删除会话后需清理 ToolResultRegistry 的会话级结果/轮次；
+  // 同 toolScopePort 经推送注入，避免 service → app/tool 反向依赖。
+  {
+    const { registerToolResultSessionDisposer } =
+      await import('@modules/session/toolResultSessionPort');
+    const { toolResultRegistry } =
+      await import('@modules/tool/ToolResultRegistry.js');
+    registerToolResultSessionDisposer(toolResultRegistry);
+  }
+
   // ---- project workspace 存储端口（2026-12-01，packages 独立化 P2）----
   // `packages/project` 的隐式引擎 / 需求追踪 / 迁移需要 app/src/workspace 的存储实现；
   // 经端口推送注入（测试期由 `app/tests/setupProjectWorkspacePorts.ts` 做同一映射）。

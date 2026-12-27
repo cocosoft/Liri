@@ -68,12 +68,13 @@ export class MemoryPerformanceMonitor {
   ): MemoryOperationRecord[] {
     let records = this.operationRecords;
 
-    if (timeWindowMs) {
+    if (timeWindowMs !== undefined && timeWindowMs > 0) {
       const cutoffTime = new Date(Date.now() - timeWindowMs);
       records = records.filter((r) => r.timestamp >= cutoffTime);
     }
 
-    if (limit) {
+    if (limit !== undefined) {
+      if (limit <= 0) return [];
       return records.slice(-limit);
     }
 
@@ -116,8 +117,11 @@ export class MemoryPerformanceMonitor {
 
     const timeRange =
       records.length > 1
-        ? records[records.length - 1].timestamp.getTime() -
-          records[0].timestamp.getTime()
+        ? Math.max(
+            1,
+            records[records.length - 1].timestamp.getTime() -
+              records[0].timestamp.getTime()
+          )
         : 1;
     const operationsPerSecond = (records.length / timeRange) * 1000;
 
@@ -207,6 +211,7 @@ export class MemoryPerformanceMonitor {
     operations: number;
     successRate: number;
   }> {
+    if (timeWindowMs <= 0 || bucketCount <= 0) return [];
     const now = Date.now();
     const bucketSize = timeWindowMs / bucketCount;
     const buckets: Array<{

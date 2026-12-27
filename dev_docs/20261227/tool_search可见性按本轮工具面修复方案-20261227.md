@@ -63,11 +63,11 @@
 
 ## 7. 实施结果
 
-- 修复提交：`be065cba7 fix(tools): use context visibleToolNames for tool_search visibility details (fixes #650)`
+- 修复提交：`be065cba7 fix(tools): use context visibleToolNames for tool_search visibility details (fixes #650)`；复核补丁：`353b4a42a fix(tools): normalize tool names when matching tool_search visibleToolNames (fixes #650)`（`context.visibleToolNames` 是 wire-safe 名，比较前须 `toWireToolName(tool.name)` 归一，否则 `workflow:run-template` 等冒号命名空间工具误判）
 - 变更文件：
   - `app/src/tools/ToolSearchTool/ToolSearchTool.ts`：`buildToolDetail()` 接收 `context.visibleToolNames`；提供时以本轮真实工具面判定 `autoDisclosed`，未提供时回落既有报表口径；隐藏且报表原因为空时给出非空兜底提示；select / keyword 两处 details 均透传；
-  - `app/tests/tools/toolSearchCoverage.test.ts`：新增 #650 回归用例（上下文含工具 ⇒ `autoDisclosed=true`；上下文为空 ⇒ `false` 且有非空提示）。
-- 测试（TDD 先 RED 后 GREEN）：`bun test tests/tools/toolSearchCoverage.test.ts tests/tools/toolVisibilityReport.test.ts tests/tools/toolVisibilityOverrides.test.ts` → **65 pass / 0 fail**（1714 expect）；RED 阶段 `image_generate` 用例失败（实际 `autoDisclosed=false`）。
+  - `app/tests/tools/toolSearchCoverage.test.ts`：新增 #650 回归用例（上下文含工具 ⇒ `autoDisclosed=true`；上下文为空 ⇒ `false` 且有非空提示；冒号命名空间 `workflow:run-template` 对应 wire 名 `workflow_run-template` ⇒ `true`）。
+- 测试（TDD 先 RED 后 GREEN）：`bun test tests/tools/toolSearchCoverage.test.ts tests/tools/toolVisibilityReport.test.ts tests/tools/toolVisibilityOverrides.test.ts` → **65 pass / 0 fail**（1716 expect）；RED 阶段 `image_generate` 用例失败（实际 `autoDisclosed=false`），复核补丁的冒号工具用例亦先 RED 后 GREEN。
 - Lint：`ToolSearchTool.ts` 与 `toolSearchCoverage.test.ts` ESLint 通过（0 error / 0 warning）。
 - 类型检查：`app` `tsc --noEmit` 本组文件无错误（工作区其他并发任务既有错误不属本方案）。
 - 关闭 issue：#650。

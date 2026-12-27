@@ -61,6 +61,8 @@ import {
   normalizeNoteTags,
   normalizeRealPath,
   NOTE_AUDIT_FILE,
+  NOTE_SCOPES,
+  NOTE_SOURCES,
   notebooksDataRoot,
   NOTE_METADATA_KEY,
   NotebookSummary,
@@ -125,6 +127,37 @@ function replaceNotebookMarkdownContent(
   first.content = content;
   first.updatedAt = new Date();
   for (const cell of extra) notebook.removeCell(cell.id);
+}
+
+function validateNoteWriteFields(body: Record<string, unknown>): void {
+  if (body.title !== undefined && typeof body.title !== 'string') {
+    throw new MarkdownNoteError('title must be a string', 400);
+  }
+  if (body.content !== undefined && typeof body.content !== 'string') {
+    throw new MarkdownNoteError('content must be a string', 400);
+  }
+  if (
+    body.tags !== undefined &&
+    typeof body.tags !== 'string' &&
+    !(
+      Array.isArray(body.tags) &&
+      body.tags.every((tag) => typeof tag === 'string')
+    )
+  ) {
+    throw new MarkdownNoteError('tags must be a string or string array', 400);
+  }
+  if (
+    body.source !== undefined &&
+    (typeof body.source !== 'string' || !NOTE_SOURCES.has(body.source))
+  ) {
+    throw new MarkdownNoteError('Invalid source', 400);
+  }
+  if (
+    body.scope !== undefined &&
+    (typeof body.scope !== 'string' || !NOTE_SCOPES.has(body.scope))
+  ) {
+    throw new MarkdownNoteError('Invalid scope', 400);
+  }
 }
 
 export async function handleListNotebooks(
@@ -219,6 +252,7 @@ export async function handleCreateNotebook(
 ): Promise<void> {
   try {
     const body = await parseJsonObjectBody(req);
+    validateNoteWriteFields(body);
     const content = typeof body.content === 'string' ? body.content : '';
     const trimmedTitle =
       typeof body.title === 'string' ? body.title.trim() : '';
@@ -265,6 +299,7 @@ export async function handleUpdateNotebook(
     }
     try {
       const body = await parseJsonObjectBody(req);
+      validateNoteWriteFields(body);
       if (typeof body.content !== 'string') {
         throw new MarkdownNoteError('content is required', 400);
       }
@@ -337,6 +372,7 @@ export async function handleUpdateNotebook(
       return;
     }
     const body = await parseJsonObjectBody(req);
+    validateNoteWriteFields(body);
     const expectedRevision = assertExpectedRevision(body.expectedRevision);
     const current = toDetail(notebook);
     if (

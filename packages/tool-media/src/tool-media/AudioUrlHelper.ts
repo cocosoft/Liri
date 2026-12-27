@@ -16,14 +16,23 @@ function extractFilename(input: string): string | null {
 
 const AUDIO_DISPLAY_PREFIX = '/v1/audio/static/';
 
+/** 外部 URL（Issue #1518：不应当作本地磁盘路径改写） */
+const EXTERNAL_AUDIO_URL_PATTERN = /^(?:https?:\/\/|data:|blob:|\/\/)/i;
+
+function isExternalAudioUrl(input: string): boolean {
+  return EXTERNAL_AUDIO_URL_PATTERN.test(input.trimStart());
+}
+
 export class AudioUrlHelper {
   static toDisplayUrl(input: string): string {
+    if (isExternalAudioUrl(input)) return input;
     const filename = extractFilename(input);
     if (!filename) return input;
     return `${AUDIO_DISPLAY_PREFIX}${filename}`;
   }
 
   static toDisplayUrlOrNull(input: string): string | null {
+    if (isExternalAudioUrl(input)) return null;
     const filename = extractFilename(input);
     if (!filename) return null;
     return `${AUDIO_DISPLAY_PREFIX}${filename}`;

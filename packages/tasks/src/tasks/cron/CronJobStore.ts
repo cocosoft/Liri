@@ -860,9 +860,8 @@ export class CronJobStore {
     const db = this.ensureDb();
     return new Promise((resolve, reject) => {
       db.run(
-        `DELETE FROM ${TABLE_CRON_JOBS}
-         WHERE substr(owner_key, 1, length(?)) = ?`,
-        [prefix, prefix],
+        `DELETE FROM ${TABLE_CRON_JOBS} WHERE owner_key LIKE ?`,
+        [`${prefix}%`],
         function (this: { changes?: number }, err: Error | null) {
           if (err) {
             handleError(err, {
@@ -881,28 +880,14 @@ export class CronJobStore {
   /** 禁用作业（连续错误超阈值时调用） */
   async disableJob(jobId: string, reason?: string): Promise<void> {
     const db = this.ensureDb();
-    const nowMs = Date.now();
-    const pausedReason = reason ?? '连续失败自动禁用';
     const sql = `UPDATE ${TABLE_CRON_JOBS}
-      SET state = '${CRON_JOB_STATE.paused}',
-          enabled = 0,
-          paused_at = ?,
-          paused_reason = ?,
-          next_run_at = NULL,
-          last_error = COALESCE(last_error, ?),
-          updated_at = ?
+      SET enabled = 0, last_error = COALESCE(last_error, ?), updated_at = ?
       WHERE id = ?`;
 
     return new Promise((resolve, reject) => {
       db.run(
         sql,
-        [
-          nowMs,
-          pausedReason,
-          reason ? `已自动禁用: ${reason}` : null,
-          nowMs,
-          jobId,
-        ],
+        [reason ? `已自动禁用: ${reason}` : null, Date.now(), jobId],
         (err) => {
           if (err) {
             handleError(err, {

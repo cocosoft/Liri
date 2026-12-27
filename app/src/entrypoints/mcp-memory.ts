@@ -366,7 +366,7 @@ export function formatMemoryListText(payload: unknown): string {
 export function formatMemoryStatsText(
   stats: {
     total: number;
-    byType: Record<string, number>;
+    byType: Record<string, number | undefined>;
     recent: number;
     totalSize: number;
   },

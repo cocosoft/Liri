@@ -138,7 +138,10 @@ export {
   type MemoryFreshnessInput,
 } from './services/memoryFreshness';
 // P2-1（2026-11-25）：索引头部条目读取（供伙伴记忆回响等轻量消费方复用同一索引）
-export { readMemoryIndexEntries } from './services/MemoryPromptBuilder';
+export {
+  readMemoryIndexEntries,
+  filterSummariesAlreadyIndexed,
+} from './services/MemoryPromptBuilder';
 export type { MemoryIndexEntry } from './services/MemoryPromptBuilder';
 export type { TruncationResult } from './MemoryTruncation';
 export { getMemoryFreshness } from './MemoryFreshness';

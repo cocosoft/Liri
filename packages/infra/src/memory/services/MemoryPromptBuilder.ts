@@ -241,6 +241,26 @@ export function readMemoryIndexEntries(opts?: {
 }
 
 /**
+ * GitHub #507：摘要与索引重复注入收敛。
+ * MemorySummarizer 输出格式为 `[name] content`；name 已出现在 MEMORY.md 索引时跳过该摘要，
+ * 无 `[name]` 前缀无法判重则保留。
+ */
+export function filterSummariesAlreadyIndexed(
+  summaries: string[],
+  entries: MemoryIndexEntry[]
+): string[] {
+  const indexedNames = new Set(
+    entries.map((entry) => entry.name.trim()).filter(Boolean)
+  );
+  if (indexedNames.size === 0) return [...summaries];
+  return summaries.filter((summary) => {
+    const match = /^\[([^\]]+)\]\s/.exec(summary.trim());
+    if (!match) return true;
+    return !indexedNames.has(match[1].trim());
+  });
+}
+
+/**
  * 确保记忆目录存在
  */
 export function ensureMemoryDirExists(memoryDir: string): void {

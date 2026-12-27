@@ -35,13 +35,13 @@ loadRules 记录级校验 behavior 必须为 PermissionBehavior 合法枚举（a
   - 校验位于 loadRules 解析后、hash/sourceLoaded/迁移前（复用 #553/#580 的 fail-closed 分支）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（扩展 ruleManagerReloadStale.test）：
+- [x] **Step 1: 写失败测试**（扩展 ruleManagerReloadStale.test）：
   - 临时规则文件写入 `[{"id":"bad","behavior":"deny ","toolName":"bash","priority":1,...}]`；loadRules 后 `getRules()` []、`addRule` 不覆盖文件；
   - 写 behavior `'bogus'` 同样 []；修复为合法 allow/deny/ask 规则后 loadRules 恢复；当前非法行为加载成功 → 失败。
-- [ ] **Step 2: 验证失败**：非法 behavior 被加载。
-- [ ] **Step 3: 最小实现**：behavior 枚举校验。
-- [ ] **Step 4: 验证通过**：ruleManagerReloadStale / ruleManagerAtomicWrite / toolRuleCrud / 权限回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：非法 behavior 被加载。
+- [x] **Step 3: 最小实现**：behavior 枚举校验。
+- [x] **Step 4: 验证通过**：ruleManagerReloadStale / ruleManagerAtomicWrite / toolRuleCrud / 权限回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

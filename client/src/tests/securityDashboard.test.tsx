@@ -126,6 +126,72 @@ describe("SecurityDashboard", () => {
     expect(screen.queryByText("页面发生错误")).not.toBeInTheDocument();
   });
 
+  it("审计导出按 500 条分页拉取全部事件并释放下载资源", async () => {
+    getDashboard.mockResolvedValueOnce(dashboardData(1));
+    const allEvents = Array.from({ length: 501 }, (_, index) => ({
+      timestamp: `2026-12-26T10:${String(index % 60).padStart(2, "0")}:00.000Z`,
+      command: `cmd-${index}`,
+      originalCommand: `cmd-${index}`,
+      truncatedResult: `cmd-${index}`,
+      decision: "auto_allowed",
+      riskLevel: "low",
+    }));
+    getAuditLogsPage.mockImplementation(async (params) => {
+      const limit = params?.limit ?? 50;
+      const offset = params?.offset ?? 0;
+      return {
+        events: allEvents.slice(offset, offset + limit),
+        total: allEvents.length,
+      };
+    });
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    const originalClick = HTMLAnchorElement.prototype.click;
+    const createMock = vi.fn((_blob: Blob) => "blob:audit");
+    const revokeMock = vi.fn();
+    URL.createObjectURL = createMock;
+    URL.revokeObjectURL = revokeMock;
+    HTMLAnchorElement.prototype.click = vi.fn();
+
+    const { unmount } = render(<SecurityDashboard />);
+    try {
+      await waitFor(() =>
+        expect(screen.getByText("权限规则数")).toBeInTheDocument(),
+      );
+      const exportButton = await screen.findByRole("button", {
+        name: "导出审计日志",
+      });
+      await waitFor(() => expect(exportButton).toBeEnabled());
+      fireEvent.click(exportButton);
+
+      await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+      const blob = createMock.mock.calls[0]?.[0];
+      const payload = JSON.parse(await blob!.text()) as {
+        exportedAt: string;
+        events: Array<{ command: string }>;
+        total: number;
+        truncated: boolean;
+      };
+      expect(payload.exportedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      expect(payload.total).toBe(501);
+      expect(payload.events).toHaveLength(501);
+      expect(payload.events[500]?.command).toBe("cmd-500");
+      expect(payload.truncated).toBe(false);
+      expect(getAuditLogsPage).toHaveBeenCalledWith(
+        expect.objectContaining({ limit: 500, offset: 0 }),
+      );
+      expect(getAuditLogsPage).toHaveBeenCalledWith(
+        expect.objectContaining({ limit: 500, offset: 500 }),
+      );
+      expect(revokeMock).toHaveBeenCalledWith("blob:audit");
+      unmount();
+    } finally {
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+      HTMLAnchorElement.prototype.click = originalClick;
+    }
+  });
+
   it("加载失败显示错误态和重试，而不是伪装成未激活空态", async () => {
     getDashboard
       .mockRejectedValueOnce(new Error("network down"))

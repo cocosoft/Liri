@@ -157,13 +157,6 @@ export default function OfficeCalendarPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
-  // D-12 深化修复：从 URL 读取 date 参数（通知「查看日历」跳转），定位到具体日期
-  useEffect(() => {
-    const dateParam = searchParams.get("date");
-    if (dateParam) {
-      setSelectedDate(dateParam);
-    }
-  }, [searchParams]);
   const [showAddDialog, setShowAddDialog] = useState(false);
   /** 正在编辑的手动日程（null 表示未打开编辑弹窗） */
   const [editingEvent, setEditingEvent] = useState<CalendarEventItem | null>(
@@ -179,6 +172,49 @@ export default function OfficeCalendarPage() {
   const [viewMonth, setViewMonth] = useState(today.getMonth());
   /** 周视图偏移量（0=当前周，-1=上周，1=下周） */
   const [weekOffset, setWeekOffset] = useState(0);
+
+  // D-12 深化修复：从 URL 读取 date 参数（通知「查看日历」跳转），定位到具体日期
+  // 同时把月/周/年视图切到目标日期所在范围，避免跨月/跨周深链只选中日期却看不到日期格
+  useEffect(() => {
+    const dateParam = searchParams.get("date");
+    if (!dateParam) return;
+    setSelectedDate(dateParam);
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateParam);
+    if (!match) return;
+    const year = Number(match[1]);
+    const month = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    const target = new Date(year, month, day);
+    if (
+      Number.isNaN(target.getTime()) ||
+      target.getFullYear() !== year ||
+      target.getMonth() !== month ||
+      target.getDate() !== day
+    ) {
+      return;
+    }
+    if (viewMode === "year") {
+      setViewYear(year);
+      return;
+    }
+    if (viewMode === "week") {
+      const mondayOf = (d: Date) => {
+        const monday = new Date(d);
+        const dow = monday.getDay();
+        monday.setDate(monday.getDate() - dow + (dow === 0 ? -6 : 1));
+        monday.setHours(0, 0, 0, 0);
+        return monday;
+      };
+      const diffDays = Math.round(
+        (mondayOf(target).getTime() - mondayOf(new Date()).getTime()) /
+          86_400_000,
+      );
+      setWeekOffset(Math.round(diffDays / 7));
+      return;
+    }
+    setViewYear(year);
+    setViewMonth(month);
+  }, [searchParams, viewMode]);
 
   /** D-13 修复：周视图标题按 weekOffset 计算实际年月（原固定用 viewYear/viewMonth 显示错误月份） */
   const weekTitle = useMemo(() => {
@@ -358,6 +394,8 @@ export default function OfficeCalendarPage() {
     }),
     restore: (ctx) => {
       if (ctx.moduleType !== "calendar") return;
+      // 通知/深链显式 date 参数优先，不被会话上次视图覆盖
+      if (searchParams.get("date")) return;
       const parsed = parseCalendarViewSnapshot(ctx);
       if (parsed.view) setViewMode(parsed.view);
       if (parsed.viewYear !== undefined && parsed.viewMonth !== undefined) {

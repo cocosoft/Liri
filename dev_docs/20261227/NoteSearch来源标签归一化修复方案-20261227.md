@@ -2,7 +2,7 @@
 
 - Issue: [#1316](https://github.com/cocosoft/Liri/issues/1316) `[bug][notes] NoteSearch 的 source/scope/tags 未复用归一化逻辑，与列表/详情不一致`
 - 日期：2026-12-27
-- 状态：待实施
+- 状态：已完成
 - 关联文件：
   - `packages/tool-code/src/tool-code/notebook/noteMetadata.ts`（新增）
   - `packages/tool-code/src/tool-code/notebook/NoteSearch.ts`
@@ -63,4 +63,13 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`28e9695cd docs(notes): add round-ten fix plans for issues 1316-1318`
+- 修复提交：`7a6d87054 fix(notes): share metadata normalization across lists and note search`（`Fixes #1316`）
+- 变更文件：
+  - 新增 `packages/tool-code/src/tool-code/notebook/noteMetadata.ts`（normalizeNoteSourceValue/ScopeValue/TagValues）并从 notebook/index.ts 导出；
+  - `packages/tool-code/src/tool-code/notebook/NoteSearch.ts`：笔记与 Markdown 的 source/scope/tags 统一使用共享归一化，Markdown tags 不再额外剥离 #；
+  - `app/src/infrastructure/http/handlers/notebook-store.ts`：normalizeNoteSource/Scope/Tags 委托共享实现，保持行为；
+  - `app/tests/http/notebookSearchNormalization.test.ts`：新增 1 个回归测试（legacy ipynb/md 的列表与搜索 source/scope/tags 一致）。
+- 测试（先 RED 后 GREEN）：RED 1 fail；GREEN 1 pass；全量笔记相关 app 测试 38 文件 152 pass / 0 fail。
+- 验证：目标文件 ESLint 0 error；app/tool-code 相关 typecheck 无改动文件错误。
+- Issue 已关闭。

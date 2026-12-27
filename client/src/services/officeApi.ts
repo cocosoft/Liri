@@ -172,6 +172,11 @@ export const officeApi = {
     const res = await http.get<{
       data: { documents?: DocItem[] };
     }>(ENDPOINTS.doc.status);
+    // httpClient 失败以 { ok:false, error } 返回不抛错；此处显式抛出，
+    // 让 officeStore.refreshFileList 的 catch 真正保留旧列表/选中项（而非误清空）
+    if (!res.ok) {
+      throw new Error(res.error?.message || "获取文档列表失败");
+    }
     const resp = res as unknown as {
       data?: { data?: { documents?: DocItem[] } };
     };

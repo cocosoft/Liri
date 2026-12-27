@@ -137,6 +137,30 @@ describe('供应商写操作事务顺序（Issue #192）', () => {
     expect(as(() => getCredentialStore().list().length)).toBe(beforeIds);
   });
 
+  it('createProvider 尊重 isActive 与 sortIndex，缺省保持启用/0', async () => {
+    const inactive = await as(() =>
+      manager.createProvider({
+        name: 'Inactive Provider',
+        providerType: 'openai',
+        baseUrl: 'https://example.invalid/v1',
+        isActive: false,
+        sortIndex: 7,
+      })
+    );
+    expect(inactive.isActive).toBe(false);
+    expect(inactive.sortIndex).toBe(7);
+
+    const defaults = await as(() =>
+      manager.createProvider({
+        name: 'Default Provider',
+        providerType: 'openai',
+        baseUrl: 'https://example.invalid/v1',
+      })
+    );
+    expect(defaults.isActive).toBe(true);
+    expect(defaults.sortIndex).toBe(0);
+  });
+
   it('ProviderAPI.deleteProvider 必须在 DB 删除成功后才注销运行时', () => {
     const src = readFileSync(
       new URL('../../src/ai/api/ProviderAPI.ts', import.meta.url),

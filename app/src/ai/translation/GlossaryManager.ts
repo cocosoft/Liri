@@ -8,8 +8,8 @@
  * 支持 JSON/CSV 导入导出，内存存储 + JSON 文件持久化。
  */
 
-import { writeFileSync, readFileSync, existsSync } from 'fs';
-import { join } from 'path';
+import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'fs';
+import { dirname, join } from 'path';
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
@@ -81,7 +81,8 @@ export class GlossaryManager {
 
     const langGlossary = this.glossaries.get(pairKey)!;
 
-    if (langGlossary.size >= MAX_GLOSSARY_ENTRIES) {
+    const isUpdate = langGlossary.has(entry.sourceTerm);
+    if (!isUpdate && langGlossary.size >= MAX_GLOSSARY_ENTRIES) {
       logger.warning(`术语表已满 (${MAX_GLOSSARY_ENTRIES} 条)，忽略新条目`);
       return;
     }
@@ -207,6 +208,7 @@ export class GlossaryManager {
     try {
       const entries = this.getAllEntries();
       const filePath = this.getStoragePath();
+      mkdirSync(dirname(filePath), { recursive: true });
       writeFileSync(filePath, JSON.stringify(entries, null, 2), 'utf-8');
       logger.info(`术语表已保存: ${entries.length} 条`);
     } catch (err) {

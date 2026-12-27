@@ -60,6 +60,7 @@ const enMisc = {
     expand: "Expand",
     completed: "Completed",
     filterAll: "All",
+    filterUser: "User",
     filterReply: "Replies",
     filterTool: "Tools",
     filterThinking: "Thinking",

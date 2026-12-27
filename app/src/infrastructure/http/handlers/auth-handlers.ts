@@ -726,6 +726,22 @@ export async function handleCreateTenantUser(
       });
       return;
     }
+    if (username.length > MAX_AUTH_USERNAME_LENGTH) {
+      json(res, 400, {
+        error: {
+          message: `username must be at most ${MAX_AUTH_USERNAME_LENGTH} characters`,
+        },
+      });
+      return;
+    }
+    if (password.length > MAX_AUTH_PASSWORD_LENGTH) {
+      json(res, 400, {
+        error: {
+          message: `password must be at most ${MAX_AUTH_PASSWORD_LENGTH} characters`,
+        },
+      });
+      return;
+    }
     const role = payload.role ?? 'user';
     if (role !== 'user' && role !== 'admin') {
       json(res, 400, { error: { message: "role must be 'user' or 'admin'" } });

@@ -1371,10 +1371,10 @@ export class ModelRouter {
           source: 'user',
         });
         this._taskCache.set(taskType, modelId);
-      } else if (modelId === '' && taskType !== 'default') {
-        // Teamwork P3 收尾（2026-09-07，预存问题 K 补充 2-B）：空串值 = 清除该任务配置
-        //（前端清空下拉保存 → role/任务恢复"未设置/跟随默认"）；default 空串跳过
-        //（deleteConfig 禁止删 default，保持静默）；body 缺失键不处理（现状语义不变）。
+      } else if (taskType !== 'default') {
+        // Teamwork P3 收尾（2026-09-07，预存问题 K 补充 2-B）：空串 / null / undefined
+        // 均视为清除该任务配置（前端清空下拉保存 → role/任务恢复"未设置/跟随默认"）；
+        // default 空值跳过（deleteConfig 禁止删 default，保持静默）；body 缺失键不处理。
         await appModelConfigService.deleteConfig(taskType);
         this._taskCache.delete(taskType);
       }

@@ -179,6 +179,8 @@ function rowToRecord(row: Record<string, unknown>): ModelPricingRecord {
     /* 静默忽略 */
   }
 
+  const rawPricingSource = (row.pricing_source as string) || 'default';
+
   return {
     id: row.id as string,
     modelId: row.model_id as string,
@@ -193,7 +195,8 @@ function rowToRecord(row: Record<string, unknown>): ModelPricingRecord {
     cacheReadCostPerMillion: (row.cache_read_price as number) || 0,
     cacheWriteCostPerMillion: (row.cache_write_price as number) || 0,
     costMultiplier: (row.cost_multiplier as number) ?? 1.0,
-    pricingSource: (row.pricing_source as string) || 'default',
+    // 历史定价面板写入的非法值 'custom' 归一为规范值 'manual'
+    pricingSource: rawPricingSource === 'custom' ? 'manual' : rawPricingSource,
     isCustom: (row.is_custom as number) === 1,
     providerId: (row.provider_id as string) || '',
     enabled: (row.enabled as number) !== 0,

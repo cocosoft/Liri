@@ -26,7 +26,7 @@ const emptyForm: FormData = {
   cacheReadCost: "",
   cacheWriteCost: "",
   costMultiplier: "1.0",
-  pricingSource: "custom",
+  pricingSource: "manual",
 };
 
 function PricingPanel() {
@@ -63,21 +63,25 @@ function PricingPanel() {
 
   const handleSave = async () => {
     if (!form.modelId.trim()) return;
+    const modelId = form.modelId.trim();
     const inputPerM = parseFloat(form.inputCost);
     const outputPerM = parseFloat(form.outputCost);
     if (isNaN(inputPerM) || isNaN(outputPerM)) return;
+    const exists = records.some((r) => r.modelId === modelId);
 
     setSaving(true);
     try {
       await usageService.upsertPricing({
-        modelId: form.modelId.trim(),
+        modelId,
         displayName: form.displayName.trim() || undefined,
         inputCostPerMillion: inputPerM,
         outputCostPerMillion: outputPerM,
         cacheReadCostPerMillion: parseFloat(form.cacheReadCost) || 0,
         cacheWriteCostPerMillion: parseFloat(form.cacheWriteCost) || 0,
         costMultiplier: parseFloat(form.costMultiplier) || 1.0,
-        pricingSource: form.pricingSource || "custom",
+        // 定价面板保存 = 用户手工配置：必须标记 manual，官方同步才不会覆盖
+        pricingSource: "manual",
+        ...(exists ? {} : { isCustom: true }),
       });
       setForm(emptyForm);
       setShowForm(false);
@@ -118,7 +122,7 @@ function PricingPanel() {
       cacheReadCost: String(r.cacheReadCostPerMillion || ""),
       cacheWriteCost: String(r.cacheWriteCostPerMillion || ""),
       costMultiplier: String(r.costMultiplier ?? 1.0),
-      pricingSource: r.pricingSource ?? "custom",
+      pricingSource: r.pricingSource ?? "manual",
     });
     setShowForm(true);
   };

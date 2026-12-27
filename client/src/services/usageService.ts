@@ -427,6 +427,7 @@ export const usageService = {
     cacheWriteCostPerMillion?: number;
     costMultiplier?: number;
     pricingSource?: string;
+    isCustom?: boolean;
   }): Promise<ModelPricingRecord> {
     return getOTelTracing().asyncWrap(
       "services:usage:upsertPricing",

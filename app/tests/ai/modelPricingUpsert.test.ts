@@ -90,4 +90,17 @@ describe('ModelPricingService.upsertPricing — isCustom / enabled', () => {
     expect(updated.isCustom).toBe(true);
     expect(updated.enabled).toBe(false);
   });
+
+  it('历史 pricingSource=custom 读取时归一为 manual', async () => {
+    const modelId = 'upsert-test-legacy-custom-source';
+    await svc.upsertPricing({
+      modelId,
+      inputCostPerMillion: 1,
+      outputCostPerMillion: 2,
+      pricingSource: 'custom',
+    });
+
+    const record = await svc.getPricing(modelId);
+    expect(record?.pricingSource).toBe('manual');
+  });
 });

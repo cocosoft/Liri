@@ -100,11 +100,12 @@ function makeDeps(overrides: Partial<MailApiDeps> = {}): {
   deps: MailApiDeps;
   toolState: ReturnType<typeof makeFakeTool>['state'];
   encrypted: string[];
-  recorded: Array<{ to: string; subject: string }>;
+  recorded: Array<{ to: string; subject: string; messageId?: string }>;
 } {
   const fake = makeFakeTool();
   const encrypted: string[] = [];
-  const recorded: Array<{ to: string; subject: string }> = [];
+  const recorded: Array<{ to: string; subject: string; messageId?: string }> =
+    [];
   const deps: MailApiDeps = {
     createEmailTool: () => fake.tool,
     encryptPassword: (plain: string) => {
@@ -440,7 +441,9 @@ describe('A6-1-2a mailApiService', () => {
         attachments: [{ path: '/tmp/a.pdf' }],
       },
     ]);
-    expect(recorded).toEqual([{ to: 'a@x.com, b@y.com', subject: '主题' }]);
+    expect(recorded).toEqual([
+      { to: 'a@x.com, b@y.com', subject: '主题', messageId: 'mid-1' },
+    ]);
   });
 
   it('sendMailFromApi：cc/htmlBody/accountId 透传给 EmailTool.send（B3/B4）', async () => {

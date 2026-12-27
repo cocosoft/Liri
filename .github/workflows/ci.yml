@@ -604,6 +604,7 @@ jobs:
       run: |
         bun run lint:infra
         bun run lint:package-independence
+        bun run lint:package-graph
         bun run lint:startup-graph
         bun run lint:critical-modules
         bun run lint:kernel-surface

@@ -77,9 +77,17 @@ export class MCPOAuthProvider implements OAuthProvider {
   /**
    * 撤销Token
    */
-  async revokeToken(): Promise<void> {
+  async revokeToken(accessToken?: string): Promise<void> {
+    const token = accessToken?.trim();
+    if (!token) {
+      logger.warn('Skip MCP OAuth token revocation: missing access token');
+      return;
+    }
     try {
-      await this.client.revokeToken({ token: '' });
+      await this.client.revokeToken({
+        token,
+        tokenTypeHint: 'access_token',
+      });
     } catch (err) {
       logger.warn('MCP OAuth token revocation failed (non-critical)', {
         error: err instanceof Error ? err.message : String(err),

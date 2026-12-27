@@ -5,18 +5,17 @@
 
 import type { ToolUseBlock } from '@openliri/service/session/types/ToolUseBlock';
 import type { ToolCallPartition } from './types';
-import {
-  isReadOnlyTool,
-  needsSerialExecution,
-  isConcurrencySafe,
-} from './types';
+import { isConcurrencySafe } from './types';
 
 /**
  * 工具调用分区器
  */
 export class ToolCallPartitioner {
   /**
-   * 将工具调用分区为并发安全组和串行执行组
+   * 将工具调用分区为并发安全组和串行执行组。
+   *
+   * 分区顺序严格保持输入顺序：仅连续的并发安全（只读/搜索）调用会合并为同一
+   * 并发分区；串行/写入/其它调用保持原相对位置，避免读写依赖被重排。
    * @param toolUseMessages 工具调用消息列表
    * @param context 工具使用上下文
    * @returns 分区列表
@@ -27,43 +26,17 @@ export class ToolCallPartitioner {
   ): ToolCallPartition[] {
     const partitions: ToolCallPartition[] = [];
 
-    if (toolUseMessages.length === 0) {
-      return partitions;
-    }
-
-    const readTools: ToolUseBlock[] = [];
-    const writeTools: ToolUseBlock[] = [];
-    const otherTools: ToolUseBlock[] = [];
-
     for (const block of toolUseMessages) {
-      if (isReadOnlyTool(block.name)) {
-        readTools.push(block);
-      } else if (needsSerialExecution(block.name)) {
-        writeTools.push(block);
+      const concurrencySafe = isConcurrencySafe(block.name);
+      const last = partitions[partitions.length - 1];
+      if (last && last.isConcurrencySafe === concurrencySafe) {
+        last.blocks.push(block);
       } else {
-        otherTools.push(block);
+        partitions.push({
+          isConcurrencySafe: concurrencySafe,
+          blocks: [block],
+        });
       }
-    }
-
-    if (readTools.length > 0) {
-      partitions.push({
-        isConcurrencySafe: true,
-        blocks: readTools,
-      });
-    }
-
-    if (writeTools.length > 0) {
-      partitions.push({
-        isConcurrencySafe: false,
-        blocks: writeTools,
-      });
-    }
-
-    if (otherTools.length > 0) {
-      partitions.push({
-        isConcurrencySafe: false,
-        blocks: otherTools,
-      });
     }
 
     return partitions;

@@ -8,6 +8,7 @@
  * 不依赖外部 API，零网络开销。
  */
 
+import { createHash } from 'crypto';
 import type { LanguageCode, LanguageDetectionResult } from './types';
 
 /** 语言检测器配置 */
@@ -189,10 +190,11 @@ export class LanguageDetector {
     return { detectedLanguage: sourceLang, confidence: 1, autoDetected: false };
   }
 
-  /** 生成缓存 key（短文本直接用原文，长文本取前 100 字 + 长度 hash） */
+  /** 生成缓存 key（短文本直接用原文，长文本对完整内容取 SHA-256 摘要避免碰撞） */
   private getCacheKey(text: string): string {
     if (text.length <= 200) return text;
-    return text.substring(0, 100) + '_' + text.length;
+    const digest = createHash('sha256').update(text).digest('hex').slice(0, 32);
+    return `${text.length}_${digest}`;
   }
 
   /** 清理过期缓存条目 */

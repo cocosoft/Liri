@@ -244,6 +244,76 @@ describe("VoiceInputButton · 可访问性", () => {
   });
 });
 
+describe("VoiceInputButton · 流式启动失败清理", () => {
+  it("pcm collector 启动失败时关闭已建立的 sttStream", async () => {
+    resetStore(true);
+    const getUserMedia = vi
+      .fn()
+      .mockImplementation(async () => makeStream().stream);
+    setMediaDevices({ getUserMedia });
+
+    let closeCalls = 0;
+    class FakeStreamWebSocket {
+      static OPEN = 1;
+      readyState = 0;
+      onopen: (() => void) | null = null;
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      onclose: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(_url: string, _protocols?: string[]) {
+        queueMicrotask(() => {
+          this.readyState = 1;
+          this.onopen?.();
+        });
+      }
+      send(): void {}
+      close(): void {
+        this.readyState = 3;
+        closeCalls++;
+        this.onclose?.();
+      }
+    }
+    vi.stubGlobal("WebSocket", FakeStreamWebSocket);
+
+    let audioContextCount = 0;
+    class CollectorFailAudioContext extends FakeAudioContext {
+      constructor(...args: unknown[]) {
+        super();
+        void args;
+        audioContextCount++;
+      }
+      createMediaStreamSource() {
+        if (audioContextCount >= 3) {
+          throw new Error("collector init failed");
+        }
+        return super.createMediaStreamSource();
+      }
+    }
+    vi.stubGlobal("AudioContext", CollectorFailAudioContext);
+
+    const { container, unmount } = render(
+      <VoiceInputButton isDark={false} onTranscribed={vi.fn()} />,
+    );
+    const button = container.querySelector("button")!;
+
+    fireEvent.mouseDown(button);
+    await waitFor(
+      () => {
+        expect(recorderInstances).toHaveLength(1);
+        expect(useVoiceStore.getState().isRecording).toBe(true);
+      },
+      { timeout: 1500 },
+    );
+    await waitFor(
+      () => {
+        expect(closeCalls).toBeGreaterThanOrEqual(1);
+      },
+      { timeout: 1500 },
+    );
+    unmount();
+  });
+});
+
 describe("VoiceInputButton · 流式终态", () => {
   it("onFinal 先于松手到达时，不重复文件转写/重复提交", async () => {
     resetStore(true);

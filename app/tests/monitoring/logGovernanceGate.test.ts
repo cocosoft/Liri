@@ -38,12 +38,11 @@ describe('日志治理门禁', () => {
   test('系统日志页统一经 useLogQuery/LogDialog/LogToolbar，详情弹窗走共享 LogDialog', () => {
     const page = read('client/src/components/views/LogViewerPage.tsx');
     expect(page).toContain('useLogQuery');
-    expect(page).toContain('LogDialog');
     expect(page).toContain('LogToolbar');
 
     for (const rel of [
       'client/src/components/common/LogViewer.tsx',
-      'client/src/components/views/LogViewerPage.tsx',
+      'client/src/components/views/logs/SessionDetailDialog.tsx',
       'client/src/components/ChatArea/SessionDetailModal.tsx',
       'client/src/components/Cron/RunLogDetailModal.tsx',
     ]) {

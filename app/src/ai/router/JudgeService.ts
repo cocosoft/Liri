@@ -132,9 +132,24 @@ export class JudgeService {
     const prompt = CLASSIFY_PROMPT_TEMPLATE.replace('{MESSAGE}', message);
 
     const _trackStart = Date.now();
-    const response = await this.cloudProvider!.chat([
-      { role: 'user', content: prompt },
-    ]);
+    const timeoutMs = this.cloudJudge?.timeoutMs;
+    const controller = new AbortController();
+    const timer =
+      timeoutMs && timeoutMs > 0
+        ? setTimeout(() => controller.abort(), timeoutMs)
+        : undefined;
+    let response;
+    try {
+      response = await this.cloudProvider!.chat(
+        [{ role: 'user', content: prompt }],
+        {
+          model: this.cloudJudge?.model,
+          signal: controller.signal,
+        }
+      );
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
 
     trackUsage(response, {
       model: response.model || 'unknown',

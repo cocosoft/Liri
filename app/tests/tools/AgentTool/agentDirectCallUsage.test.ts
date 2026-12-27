@@ -78,9 +78,7 @@ describe('简单任务直调 tokenUsage（issue #1209）', () => {
     });
 
     expect(result.status).toBe(ToolExecutionStatus.SUCCESS);
-    expect(
-      (result.metadata as Record<string, unknown>)['tokenUsage']
-    ).toEqual({
+    expect((result.metadata as Record<string, unknown>)['tokenUsage']).toEqual({
       promptTokens: 5,
       completionTokens: 7,
       totalTokens: 12,
@@ -95,9 +93,7 @@ describe('简单任务直调 tokenUsage（issue #1209）', () => {
       prompt: '做个简单事',
     });
 
-    expect(
-      (result.metadata as Record<string, unknown>)['tokenUsage']
-    ).toEqual({
+    expect((result.metadata as Record<string, unknown>)['tokenUsage']).toEqual({
       promptTokens: 4,
       completionTokens: 6,
       totalTokens: 10,

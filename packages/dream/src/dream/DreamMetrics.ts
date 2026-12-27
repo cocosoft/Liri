@@ -29,6 +29,7 @@ import { resolveDataSubDir } from '@openliri/infra/environment';
 import { join } from 'path';
 import { readFile, mkdir } from 'fs/promises';
 import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
+import { withMemoryWriteLock } from '@openliri/infra/memory/utils/MemoryWriteLock';
 import { handleError } from '@openliri/infra/error';
 import type { DreamCycleStatus, DreamTriggerSource } from './types.js';
 
@@ -73,14 +74,40 @@ function getMetricsPath(): string {
   return join(resolveDataSubDir('dream'), 'metrics.json');
 }
 
+/** GitHub #649：每次返回独立默认对象，避免嵌套 cycle.total 被调用方/全局共享污染 */
+function createDefaultMetrics(): DreamMetricsData {
+  return {
+    ...DEFAULT_METRICS,
+    'dream.cycle.total': { ...DEFAULT_METRICS['dream.cycle.total'] },
+  };
+}
+
 /**
  * 读取当前指标
  */
 export async function readMetrics(): Promise<DreamMetricsData> {
   try {
     const data = await readFile(getMetricsPath(), 'utf-8');
-    const parsed = JSON.parse(data);
-    return { ...DEFAULT_METRICS, ...parsed };
+    const parsed: unknown = JSON.parse(data);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return createDefaultMetrics();
+    }
+    const base = createDefaultMetrics();
+    const raw = parsed as Partial<DreamMetricsData>;
+    const cycleTotal =
+      raw['dream.cycle.total'] &&
+      typeof raw['dream.cycle.total'] === 'object' &&
+      !Array.isArray(raw['dream.cycle.total'])
+        ? raw['dream.cycle.total']
+        : {};
+    return {
+      ...base,
+      ...raw,
+      'dream.cycle.total': {
+        ...base['dream.cycle.total'],
+        ...cycleTotal,
+      },
+    };
   } catch (e) {
     // 2026-11-22（Windows 纯新装真机验证）：首次启动还没有 metrics.json 属**正常状态**，
     // 原实现把所有异常都当错误上报 ⇒ 每次新装首启必刷一条
@@ -92,7 +119,7 @@ export async function readMetrics(): Promise<DreamMetricsData> {
         action: 'readMetrics',
       });
     }
-    return { ...DEFAULT_METRICS };
+    return createDefaultMetrics();
   }
 }
 
@@ -122,43 +149,46 @@ export function recordCycleMetrics(params: {
   userProfileUpdated: boolean;
   soulConflicts: number;
 }): Promise<void> {
-  const run = metricsUpdateQueue.then(async () => {
-    const metrics = await readMetrics();
+  const run = metricsUpdateQueue.then(() =>
+    // GitHub #648：进程内队列 + 跨进程写锁，避免并发 read-modify-write 丢计数
+    withMemoryWriteLock(resolveDataSubDir('dream'), async () => {
+      const metrics = await readMetrics();
 
-    // 累计周期数
-    const sourceKey = params.source;
-    metrics['dream.cycle.total'][sourceKey] =
-      (metrics['dream.cycle.total'][sourceKey] || 0) + 1;
+      // 累计周期数
+      const sourceKey = params.source;
+      metrics['dream.cycle.total'][sourceKey] =
+        (metrics['dream.cycle.total'][sourceKey] || 0) + 1;
 
-    // 失败统计
-    if (params.status === 'failed') {
-      metrics['dream.cycle.errors_total']++;
-    }
+      // 失败统计
+      if (params.status === 'failed') {
+        metrics['dream.cycle.errors_total']++;
+      }
 
-    // 成功时间戳（2026-11-25：`skipped` 既非失败也非成功 ⇒ 不刷新"最近成功"）
-    if (params.status === 'completed' || params.status === 'partial') {
-      metrics['dream.cycle.last_success_timestamp'] = Date.now();
-    }
+      // 成功时间戳（2026-11-25：`skipped` 既非失败也非成功 ⇒ 不刷新"最近成功"）
+      if (params.status === 'completed' || params.status === 'partial') {
+        metrics['dream.cycle.last_success_timestamp'] = Date.now();
+      }
 
-    // 最近耗时
-    metrics['dream.cycle.last_duration_ms'] = params.durationMs;
+      // 最近耗时
+      metrics['dream.cycle.last_duration_ms'] = params.durationMs;
 
-    // 记忆统计
-    metrics['dream.memories.created_total'] += params.memoriesCreated;
-    metrics['dream.memories.refined_total'] += params.memoriesRefined;
-    metrics['dream.memories.cold_archived_total'] += params.coldArchived;
+      // 记忆统计
+      metrics['dream.memories.created_total'] += params.memoriesCreated;
+      metrics['dream.memories.refined_total'] += params.memoriesRefined;
+      metrics['dream.memories.cold_archived_total'] += params.coldArchived;
 
-    // SOUL/USER 纠偏
-    if (params.soulUpdated) {
-      metrics['dream.soul.patches_applied_total']++;
-    }
-    if (params.userProfileUpdated) {
-      metrics['dream.user.patches_applied_total']++;
-    }
-    metrics['dream.soul.conflicts_total'] += params.soulConflicts;
+      // SOUL/USER 纠偏
+      if (params.soulUpdated) {
+        metrics['dream.soul.patches_applied_total']++;
+      }
+      if (params.userProfileUpdated) {
+        metrics['dream.user.patches_applied_total']++;
+      }
+      metrics['dream.soul.conflicts_total'] += params.soulConflicts;
 
-    await writeMetrics(metrics);
-  });
+      await writeMetrics(metrics);
+    })
+  );
   metricsUpdateQueue = run.catch(() => {});
   return run;
 }

@@ -2,10 +2,7 @@
  * agents_list capacity 并发权重回归（issue #1070）。
  */
 import { describe, expect, test } from 'bun:test';
-import {
-  shapeAgentsList,
-  type AgentEntry,
-} from '@openliri/tool-agent';
+import { shapeAgentsList, type AgentEntry } from '@openliri/tool-agent';
 import { getAgentRunLedger } from '@openliri/tool-agent/AgentTool/AgentRunLedger';
 
 describe('agents_list capacity 权重统计（issue #1070）', () => {

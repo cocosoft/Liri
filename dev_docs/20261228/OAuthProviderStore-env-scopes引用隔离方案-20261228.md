@@ -18,11 +18,11 @@ listProviders/resolveProvider 返回 scopes 新数组（env 与 configured），
 - `updateProvider` 返回：`scopes: next.scopes ? [...next.scopes] : undefined`（原 `scopes: next.scopes`）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：临时 env OAUTH_GITHUB_CLIENT_ID='env-cid'（保存/恢复）；临时 providers.json 路径；store.listProviders() 找 github，`scopes.push('admin')`；再次 listProviders github.scopes 不含 admin（当前含 admin 失败）；store.resolveProvider('github')!.scopes.push('repo')；再次 resolve scopes 不含 repo（当前失败）；可选 configured provider update/list/resolve 返回 scopes 修改不影响下一次读取。
-- [ ] **Step 2: 验证失败**：全局 scopes 被污染。
-- [ ] **Step 3: 最小实现**：各分支 scopes 拷贝。
-- [ ] **Step 4: 验证通过**：新测试 + OAuthProviderStore/oauthProviderRuntimeConfig/oauthProviderStoreRecordValidation/OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 1: 写失败测试**：临时 env OAUTH_GITHUB_CLIENT_ID='env-cid'（保存/恢复）；临时 providers.json 路径；store.listProviders() 找 github，`scopes.push('admin')`；再次 listProviders github.scopes 不含 admin（当前含 admin 失败）；store.resolveProvider('github')!.scopes.push('repo')；再次 resolve scopes 不含 repo（当前失败）；可选 configured provider update/list/resolve 返回 scopes 修改不影响下一次读取。
+- [x] **Step 2: 验证失败**：全局 scopes 被污染。
+- [x] **Step 3: 最小实现**：各分支 scopes 拷贝。
+- [x] **Step 4: 验证通过**：新测试 + OAuthProviderStore/oauthProviderRuntimeConfig/oauthProviderStoreRecordValidation/OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

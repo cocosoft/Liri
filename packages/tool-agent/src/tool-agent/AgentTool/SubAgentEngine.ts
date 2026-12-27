@@ -833,7 +833,8 @@ export class SubAgentEngine {
     messages: ChatMessage[],
     tools: ToolDefinition[],
     model?: string,
-    sessionId?: string
+    sessionId?: string,
+    signal?: AbortSignal
   ): Promise<ChatResponse> {
     const resolvedModel =
       model ||
@@ -861,6 +862,8 @@ export class SubAgentEngine {
           client.chat(messages, {
             tools: tools.length > 0 ? tools : undefined,
             model: resolvedModel,
+            // issue #970：取消/超时必须中断在途 LLM 请求（与直调路径 #707 同源）
+            ...(signal ? { signal } : {}),
           }),
         { maxRetries: 2 }
       );
@@ -1236,7 +1239,9 @@ class SubAgentLoop extends ReActLoop<
       this.opts.tools,
       this.opts.model,
       // G-01：会话归因（预算判定 + 记账）；无上下文时由 callLLM 兜底为 'subagent'
-      this.opts.toolContext?.sessionId
+      this.opts.toolContext?.sessionId,
+      // issue #970：把引擎 abortSignal 透传给在途 LLM 请求
+      this.opts.abortSignal
     );
     this.opts.onUsage?.(response.usage);
     if (response.content) {

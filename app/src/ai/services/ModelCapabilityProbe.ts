@@ -67,6 +67,8 @@ type ProbeableProvider = AIProvider & {
 export interface ProbeProviderRegistry {
   resolveModelToProviderId(model: string): string | undefined;
   getByType(providerType: string): AIProvider | undefined;
+  /** 精确模型→Provider 映射（可选：同类型多实例时优先于 getByType） */
+  getByModel?(model: string): AIProvider | undefined;
 }
 
 /** 能力探测可选依赖（生产默认走真实同步 + 单例注册表） */
@@ -87,7 +89,10 @@ export function resolveProbeProvider(
   registry: ProbeProviderRegistry
 ): { providerType: string | null; provider: AIProvider | undefined } {
   const providerType = registry.resolveModelToProviderId(modelId) ?? null;
-  const provider = providerType ? registry.getByType(providerType) : undefined;
+  // 同类型多 Provider 时 getByType 只返回最后同步的实例；优先精确模型映射
+  const exact = registry.getByModel?.(modelId);
+  const provider =
+    exact ?? (providerType ? registry.getByType(providerType) : undefined);
   return { providerType, provider };
 }
 

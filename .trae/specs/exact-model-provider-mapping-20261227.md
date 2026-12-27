@@ -2,7 +2,7 @@
 
 - Issue: [#387](https://github.com/cocosoft/Liri/issues/387) `[bug] 同类型多 Provider 时模型映射只存 providerType：getByModel/能力探测命中错误 Provider`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/providers/ProviderRegistry.ts`
   - `app/src/ai/providers/ProviderSyncService.ts`
@@ -84,6 +84,11 @@
 - 不改 `ProviderRegistry.setProviderTypeAlias` 的既有“最后一个同类型”语义（兼容兼容硬编码 Provider 回退）；
 - 不改 `aiService` / `modelClient` 调用链（优先 `getByModel` 已可受益）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #387）
+- `ProviderRegistry.ts`：新增 `modelToRegistryId` + `setModelRegistryMappings`；`getByModel` 精确映射优先（命中但未注册返回 undefined，不回退同类型其他实例）；`clear()` 清空精确映射；`resolveModelToProviderId` 语义不变。
+- `ProviderSyncService.ts`：`syncModelToProviderMappings` 按 DB Provider UUID 构建 `registryIdById`，写入 `setModelRegistryMappings`（`db:<uuid>`）。
+- `ModelCapabilityProbe.ts`：`ProbeProviderRegistry.getByModel?` 可选，`resolveProbeProvider` 优先精确映射再回退 `getByType`。
+- 新增 `providerExactModelMapping.test.ts`：精确映射优先/未注册不回退、probe 优先/回退、Sync/Registry 接线断言。
+- 验证：定向回归 **24 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`src/entrypoints/mcp-memory.ts:470` 既有类型错误）阻断，本次改动文件无类型报错。

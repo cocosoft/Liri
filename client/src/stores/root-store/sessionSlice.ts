@@ -1619,8 +1619,19 @@ export const createSessionSlice: StateCreator<
           const { staleSessionCache } =
             await import("@/stores/chat/chat-history.slice");
           staleSessionCache(id);
-        } catch {
-          /* 缓存清理失败不影响 */
+          // 2026-12-28 Issue #1713：404 降级同步清理持久化标签，避免失效标签残留
+          const { useSessionTabsStore } =
+            await import("@/stores/sessionTabsStore");
+          const tabsState = useSessionTabsStore.getState();
+          const nextTabs = tabsState.tabs.filter((tab) => tab.sessionId !== id);
+          if (nextTabs.length !== tabsState.tabs.length) {
+            tabsState.setTabs(nextTabs);
+          }
+        } catch (err) {
+          logger.warn("switchChatSession:404 清理缓存/标签失败", {
+            sessionId: id,
+            error: String(err),
+          });
         }
         if (next) {
           try {

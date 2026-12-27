@@ -242,6 +242,12 @@ export function findDuplicateRules(
 /**
  * 规则管理器类
  */
+const VALID_RULE_BEHAVIORS: readonly string[] = [
+  PermissionBehavior.ALLOW,
+  PermissionBehavior.DENY,
+  PermissionBehavior.ASK,
+];
+
 function isValidRuleRecord(value: unknown): value is PermissionRule {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return false;
@@ -254,7 +260,7 @@ function isValidRuleRecord(value: unknown): value is PermissionRule {
     typeof id === 'string' &&
     id.length > 0 &&
     typeof behavior === 'string' &&
-    behavior.length > 0 &&
+    VALID_RULE_BEHAVIORS.includes(behavior) &&
     typeof toolName === 'string' &&
     toolName.length > 0
   );

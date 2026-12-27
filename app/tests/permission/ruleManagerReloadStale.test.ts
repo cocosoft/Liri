@@ -100,6 +100,23 @@ describe('RuleManager 删除/损坏重载（issue #389）', () => {
     expect(manager.getRules().map((rule) => rule.id)).toEqual(['r-ok']);
   });
 
+  it('非法 behavior 枚举规则 fail-closed（issue #1145）', () => {
+    const { file, manager } = setup();
+    for (const bad of ['deny ', 'bogus']) {
+      const payload = JSON.stringify([
+        { ...makeRule('r-bad', 'bash'), behavior: bad },
+      ]);
+      writeFileSync(file, payload);
+      manager.loadRules();
+      expect(manager.getRules()).toEqual([]);
+      manager.addRule(makeRule('r-add2', 'file_read'));
+      expect(readFileSync(file, 'utf8')).toBe(payload);
+    }
+    writeFileSync(file, JSON.stringify([makeRule('r-ok2', 'bash')]));
+    manager.loadRules();
+    expect(manager.getRules().map((rule) => rule.id)).toEqual(['r-ok2']);
+  });
+
   it('文件损坏后清空内存并拒绝覆盖写；修复后可恢复', () => {
     const { file, manager } = setup();
     writeFileSync(file, '{bad');

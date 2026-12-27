@@ -15,6 +15,7 @@ import { resolveTenantDbPath } from '@openliri/infra/environment';
 import { sendApiError } from '@modules/infrastructure';
 import { CronJobStore } from '@modules/tasks';
 import { CalendarError } from '@openliri/office/calendar/CalendarError';
+import { DocError } from '@openliri/office/doc/DocError';
 
 const logger = getLogger('doc:api');
 
@@ -1446,6 +1447,33 @@ export async function handleDocCreate(
 }
 
 /**
+ * 文档路由错误统一响应：DocError 按错误码映射 400（禁止文案匹配），
+ * 其它未知异常上报并返回 500 通用错误。
+ */
+async function respondDocRouteError(
+  res: http.ServerResponse,
+  err: unknown,
+  moduleName: string,
+  action: string,
+  fallbackMessage: string
+): Promise<void> {
+  if (err instanceof DocError) {
+    const status = 400;
+    res.writeHead(status, {
+      'Content-Type': 'application/json; charset=utf-8',
+    });
+    res.end(JSON.stringify({ code: status, message: err.message }));
+    return;
+  }
+  await handleError(err, { module: moduleName, action });
+  sendApiError(res, {
+    status: 500,
+    code: 'internal_error',
+    message: fallbackMessage,
+  });
+}
+
+/**
  * 处理 POST /v1/doc/rename
  * BUG-1 修复：重命名 output 目录内的文档
  */
@@ -1485,12 +1513,7 @@ export async function handleDocRename(
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: '文档已重命名' }));
   } catch (err) {
-    await handleError(err, { module: 'doc:api', action: 'doc_rename' });
-    sendApiError(res, {
-      status: 500,
-      code: 'internal_error',
-      message: '重命名失败',
-    });
+    await respondDocRouteError(res, err, 'doc:api', 'doc_rename', '重命名失败');
   }
 }
 
@@ -1522,12 +1545,7 @@ export async function handleDocDelete(
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: '文档已删除' }));
   } catch (err) {
-    await handleError(err, { module: 'doc:api', action: 'doc_delete' });
-    sendApiError(res, {
-      status: 500,
-      code: 'internal_error',
-      message: '删除失败',
-    });
+    await respondDocRouteError(res, err, 'doc:api', 'doc_delete', '删除失败');
   }
 }
 
@@ -1580,12 +1598,7 @@ export async function handleDocUpload(
       })
     );
   } catch (err) {
-    await handleError(err, { module: 'doc:api', action: 'doc_upload' });
-    sendApiError(res, {
-      status: 500,
-      code: 'internal_error',
-      message: '上传失败',
-    });
+    await respondDocRouteError(res, err, 'doc:api', 'doc_upload', '上传失败');
   }
 }
 

@@ -22,6 +22,7 @@ import {
   resolveOfficeHistoryRoot,
 } from '../execution/OfficeHistoryStore';
 import type { OfficeCLIInfo } from '../types';
+import { DocError } from '../DocError';
 
 export interface DocApiDeps {
   resolveOutputDir: () => string;
@@ -271,7 +272,7 @@ export async function resolveDocPathWithin(
   const base = path.resolve(resolved.resolveOutputDir());
   const target = path.resolve(path.join(base, fileName));
   if (!resolved.isPathWithin(base, target)) {
-    throw new Error('非法路径');
+    throw new DocError('INVALID_PATH', '非法路径');
   }
   return target;
 }

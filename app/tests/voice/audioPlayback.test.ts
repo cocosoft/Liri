@@ -119,6 +119,22 @@ describe('PCMAudioPlayer', () => {
     player.close();
   });
 
+  it('paused 状态 interrupt 立即调度播放高优先级音频', async () => {
+    const player = makePlayer();
+    player.pause();
+    expect(player.state).toBe('paused');
+
+    player.interrupt(Buffer.alloc(3200));
+    await delay(50);
+    expect(spawnCalls).toHaveLength(1);
+    expect(player.state).toBe('playing');
+
+    children[0]!.emit('close', 0);
+    await delay(20);
+    expect(player.state).toBe('idle');
+    player.close();
+  });
+
   it('stop 后 enqueue 仍能重新调度播放，close 后不再调度', async () => {
     const player = makePlayer();
     player.stop();

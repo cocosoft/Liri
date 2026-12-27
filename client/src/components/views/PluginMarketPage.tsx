@@ -492,7 +492,8 @@ function PluginMarketPage() {
                   <div className="mt-3 flex items-center gap-2">
                     <button
                       onClick={() => toggleCapabilityPanel(plugin.id)}
-                      className={`text-xs px-2.5 py-1 rounded-md transition-colors ${
+                      disabled={operatingId === plugin.id}
+                      className={`text-xs px-2.5 py-1 rounded-md transition-colors disabled:opacity-50 ${
                         isDark
                           ? "text-gray-300 hover:bg-gray-700"
                           : "text-gray-600 hover:bg-gray-100"
@@ -502,7 +503,8 @@ function PluginMarketPage() {
                     </button>
                     <button
                       onClick={() => toggleConfigPanel(plugin.id)}
-                      className={`text-xs px-2.5 py-1 rounded-md transition-colors ${
+                      disabled={operatingId === plugin.id}
+                      className={`text-xs px-2.5 py-1 rounded-md transition-colors disabled:opacity-50 ${
                         isDark
                           ? "text-gray-300 hover:bg-gray-700"
                           : "text-gray-600 hover:bg-gray-100"

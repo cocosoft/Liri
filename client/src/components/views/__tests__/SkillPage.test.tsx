@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useSyncExternalStore } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
 const tMock = vi.hoisted(() => (key: string) => key);
@@ -8,10 +9,12 @@ const skillServiceMock = vi.hoisted(() => ({
   getFileContent: vi.fn(),
 }));
 const storeMock = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  const emit = () => listeners.forEach((listener) => listener());
   const state = {
-    skills: [],
+    skills: [] as Array<Record<string, unknown>>,
     total: 0,
-    selectedSkill: null,
+    selectedSkill: null as Record<string, unknown> | null,
     categories: ["dev"],
     error: null as string | null,
     loadSkills: vi.fn(async () => {}),
@@ -21,11 +24,19 @@ const storeMock = vi.hoisted(() => {
     deleteSkill: vi.fn(async () => false),
     enableSkill: vi.fn(async () => false),
     disableSkill: vi.fn(async () => false),
-    setSelectedSkill: vi.fn(),
+    setSelectedSkill: vi.fn((skill: Record<string, unknown> | null) => {
+      state.selectedSkill = skill;
+      emit();
+    }),
   };
-  const hook = Object.assign(() => state, {
-    getState: () => state,
-  });
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+  const hook = Object.assign(
+    () => useSyncExternalStore(subscribe, () => state),
+    { getState: () => state },
+  );
   return { state, hook };
 });
 
@@ -45,7 +56,17 @@ vi.mock("../../../stores/skillStore", () => ({
 vi.mock("../../../services/skillService", () => ({
   skillService: skillServiceMock,
 }));
-vi.mock("../../Skill/SkillDetail", () => ({ default: () => null }));
+vi.mock("../../Skill/SkillDetail", async () => {
+  const React = await import("react");
+  return {
+    default: (props: { skill: { name: string }; content?: string }) =>
+      React.createElement(
+        "div",
+        null,
+        `${props.skill.name}|${props.content ?? ""}`,
+      ),
+  };
+});
 vi.mock("../SkillMarketModal", () => ({ default: () => null }));
 
 import SkillPage from "../SkillPage";
@@ -74,6 +95,8 @@ async function openEditorAndSubmit() {
 describe("SkillPage 本地技能保存失败反馈（Issue #638）", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    storeMock.state.skills = [];
+    storeMock.state.selectedSkill = null;
     storeMock.state.createSkill.mockResolvedValue(false);
   });
 
@@ -89,5 +112,49 @@ describe("SkillPage 本地技能保存失败反馈（Issue #638）", () => {
     await openEditorAndSubmit();
     expect(screen.queryByPlaceholderText("skill.namePlaceholder")).toBeNull();
     expect(storeMock.state.loadSkills.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it("快速切换技能时旧内容响应不覆盖当前技能正文", async () => {
+    const makeSkill = (id: string, name: string) => ({
+      id,
+      name,
+      description: "",
+      category: "dev",
+      status: "enabled",
+      source: "user",
+      parameters: [],
+      createdAt: 1,
+      updatedAt: 1,
+      usageCount: 0,
+    });
+    storeMock.state.skills = [
+      makeSkill("skill-a", "Skill A"),
+      makeSkill("skill-b", "Skill B"),
+    ];
+    let resolveA!: (value: unknown) => void;
+    let resolveB!: (value: unknown) => void;
+    skillServiceMock.getContent
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveA = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveB = resolve;
+          }),
+      );
+    render(<SkillPage />);
+    await flush();
+    fireEvent.click(screen.getByText("Skill A"));
+    fireEvent.click(screen.getByText("Skill B"));
+    resolveB({ content: "B content" });
+    await flush();
+    resolveA({ content: "A content" });
+    await flush();
+    expect(screen.getByText("Skill B|B content")).toBeTruthy();
+    expect(screen.queryByText("Skill B|A content")).toBeNull();
   });
 });

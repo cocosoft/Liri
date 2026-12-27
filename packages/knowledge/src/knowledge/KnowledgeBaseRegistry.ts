@@ -459,6 +459,9 @@ export class KnowledgeBaseRegistry {
     if (!existsSync(sourceDir)) {
       throw new Error(`源知识库目录 "${sourceDir}" 不存在`);
     }
+    if (existsSync(targetDir)) {
+      throw new Error(`目标知识库目录 "${targetDir}" 已存在`);
+    }
 
     // 复制目录及其全部内容
     await cp(sourceDir, targetDir, { recursive: true });

@@ -920,24 +920,18 @@ export async function handleSaveFromChat(
       );
       return;
     }
-
     // source 白名单：聊天保存 / 速记（Ctrl+Shift+N 全局速记复用本端点）
     const ALLOWED_SOURCES = new Set(['chat-save', 'quick-note']);
     const sourceValue = ALLOWED_SOURCES.has(source) ? source : 'chat-save';
-
     const { writeFile, mkdir } = await import('fs/promises');
     const { join } = await import('path');
-
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     // B-D1 修复：baseName 必须经路径穿越清洗（base 为自由文本，可注入 ../../xxx）
     const baseName = sanitizeBaseName(base);
     const baseDir = join(await kops.getDefaultKnowledgeRoot(), baseName);
-
     await mkdir(baseDir, { recursive: true });
-
     const fileName = `${sanitizeFileName(title) || '未命名文档'}.md`;
     const filePath = join(baseDir, fileName);
-
     const now = new Date().toISOString();
     const frontmatter = [
       '---',
@@ -958,7 +952,8 @@ export async function handleSaveFromChat(
     const fileContent = `${frontmatter}\n\n${content}\n`;
     await writeFile(filePath, fileContent, 'utf-8');
     await getCoreAPI().clearKnowledgeDocsCache();
-
+    broadcastEvent('knowledge:created', { id: join(baseName, fileName) });
+    publishKnowledgeChanged('created', filePath);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -1166,7 +1161,8 @@ export async function handleKnowledgeUpload(
     }
 
     await getCoreAPI().clearKnowledgeDocsCache();
-
+    broadcastEvent('knowledge:created', { id: docRelativePath });
+    publishKnowledgeChanged('created', join(knowledgeRoot, docRelativePath));
     if (ext !== '.md') {
       notifyFileChanged();
     }
@@ -1580,7 +1576,8 @@ export async function handleImportFromFile(
     }
 
     await getCoreAPI().clearKnowledgeDocsCache();
-
+    broadcastEvent('knowledge:created', { id: docPath });
+    publishKnowledgeChanged('created', fullPath);
     // P1-2：登记原文件「已入知识库」（原文件在 FileRegistry 登记过才命中；失败不影响导入）
     try {
       const { FileRegistry } =

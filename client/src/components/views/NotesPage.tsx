@@ -654,17 +654,18 @@ export default function NotesPage() {
     try {
       const result = await notebookService.batchDeleteNotes(selectedIds);
       for (const id of result.deleted) clearNoteDraft(id);
-      setSelectedIds([]);
+      setSelectedIds((prev) =>
+        prev.filter((id) => !result.deleted.includes(id)),
+      );
       toastInfo(
         t("notebookNotes.batchDeleted", { count: result.deleted.length }),
       );
-      if (result.failed.length > 0 && opSeq === requestSeq.current) {
-        setError(
-          `${t("notebookNotes.batchPartialFailed")}: ${result.failed
-            .map((item) => item.message)
-            .join("; ")}`,
-        );
-      }
+      const failedMessage =
+        result.failed.length > 0
+          ? `${t("notebookNotes.batchPartialFailed")}: ${result.failed
+              .map((item) => item.message)
+              .join("; ")}`
+          : null;
       const list = await refreshList();
       if (list === null || opSeq !== requestSeq.current) return;
       const currentDeleted =
@@ -674,6 +675,9 @@ export default function NotesPage() {
         else startNewNote();
       } else if (list.length === 0) {
         startNewNote();
+      }
+      if (failedMessage) {
+        setError(failedMessage);
       }
     } catch (e) {
       if (opSeq === requestSeq.current) {
@@ -803,11 +807,22 @@ export default function NotesPage() {
     setPanelBusy(true);
     setError(null);
     try {
-      await notebookService.restoreTrash(trashId);
+      const restored = await notebookService.restoreTrash(trashId);
       toastInfo(t("notebookNotes.trashRestored"));
       setTrashItems(await notebookService.listTrash());
       const list = await refreshList();
-      if (list !== null && list.length > 0 && opSeq === requestSeq.current) {
+      if (opSeq !== requestSeq.current) return;
+      const restoredNote = restored.notebook;
+      if (restoredNote) {
+        requestSeq.current += 1;
+        setNotes((prev) =>
+          prev.some((n) => n.id === restoredNote.id)
+            ? prev
+            : [detailToSummary(restoredNote), ...prev],
+        );
+        applyDetail(restoredNote);
+        applyDraftIfAny(restoredNote);
+      } else if (list !== null && list.length > 0) {
         void loadDetail(list[0].id);
       }
     } catch (e) {

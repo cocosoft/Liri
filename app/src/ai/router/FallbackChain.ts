@@ -92,14 +92,20 @@ export async function executeFallbackChain(
     throw new Error('FallbackChain: 无可用的回退供应商');
   }
 
+  const deadline = Date.now() + timeoutMs;
   for (let i = 0; i < fallbacks.length; i++) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      errors.push(new Error(`FallbackChain: 超过回退链总超时 ${timeoutMs}ms`));
+      break;
+    }
     const ref = fallbacks[i];
     attemptedIndexes.push(i);
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     try {
       const controller = new AbortController();
-      timer = setTimeout(() => controller.abort(), timeoutMs);
+      timer = setTimeout(() => controller.abort(), remaining);
 
       const decision = await execute(ref, tier, controller.signal);
 

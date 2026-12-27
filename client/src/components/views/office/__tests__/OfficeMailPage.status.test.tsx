@@ -130,10 +130,18 @@ describe("OfficeMailPage 已配置状态判定与错误提示", () => {
         code: 200,
         message: "ok",
         data: {
-          mails: [{ subject: "匹配邮件", from: "a@x.com", date: "2026-12-27" }],
+          mails: [
+            {
+              uid: 42,
+              subject: "匹配邮件",
+              from: "a@x.com",
+              date: "2026-12-27",
+            },
+          ],
         },
       },
     });
+    officeServiceMock.patchMailRead.mockResolvedValue({ ok: true });
     render(<OfficeMailPage />);
 
     await waitFor(() =>
@@ -156,6 +164,12 @@ describe("OfficeMailPage 已配置状态判定与错误提示", () => {
     await waitFor(() =>
       expect(screen.getByText("匹配邮件")).toBeInTheDocument(),
     );
+
+    fireEvent.click(screen.getByText("匹配邮件"));
+    await waitFor(() =>
+      expect(officeServiceMock.patchMailRead).toHaveBeenCalledWith("42", true),
+    );
+    expect(screen.getByRole("button", { name: "删除" })).toBeInTheDocument();
   });
 
   it("列表拉取失败：展示后端错误信息而非仅显示空列表", async () => {

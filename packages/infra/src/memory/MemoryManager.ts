@@ -1120,6 +1120,7 @@ export class MemoryManagerImpl
         if (!memory) continue;
         memory.metadata.accessCount = (memory.metadata.accessCount ?? 0) + 1;
         await this.store.saveMemory(memory);
+        this.retriever.updateIndex(memory);
       } catch (err) {
         await handleError(err, {
           module: "memory:memoryManager",
@@ -1137,10 +1138,7 @@ export class MemoryManagerImpl
     // 刷新待写入批次，确保磁盘与运行时一致
     await this.store.flushBatch();
 
-    // 获取所有记忆ID
     const memoryIds = await this.store.listMemories();
-
-    // 读取每个记忆
     const memories: Memory[] = [];
     for (const id of memoryIds) {
       const memory = await this.store.readMemory(id);
@@ -1524,6 +1522,7 @@ export class MemoryManagerImpl
       }
     }
 
+    if (verifiedIds.length > 0) { await this.store.flushBatch(); await this.retriever.saveIndex(); }
     if (verifiedIds.length > 0 || unverifiedIds.length > 0) {
       logger.info(
         `记忆验证：抽样 ${candidates.length} 条，确认 ${verifiedIds.length} 条`,

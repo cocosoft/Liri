@@ -114,6 +114,8 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
     const recognitionRef = useRef<InstanceType<
       typeof SpeechRecognition
     > | null>(null);
+    /** 主动停止 SpeechRecognition 标记：阻止 onend 在停止/卸载后自动重启 */
+    const recognitionStopRequestedRef = useRef(false);
     const [micWarning, setMicWarning] = useState<string | null>(null);
     /** 按住说话已录制秒数（电平可视化增强） */
     const [recordingSeconds, setRecordingSeconds] = useState(0);
@@ -228,6 +230,7 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
         const SpeechRecognitionAPI =
           window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SpeechRecognitionAPI) return;
+        recognitionStopRequestedRef.current = false;
         const recognition = new SpeechRecognitionAPI() as SpeechRecognition;
         recognition.continuous = true;
         recognition.interimResults = true;
@@ -261,8 +264,11 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
         };
 
         recognition.onend = () => {
-          // 自动重连：如果还在录音中，重启识别
-          if (useVoiceStore.getState().isRecording) {
+          // 自动重连：仅意外 end 且仍在录音时重启；主动停止/卸载后不得重启
+          if (
+            !recognitionStopRequestedRef.current &&
+            useVoiceStore.getState().isRecording
+          ) {
             try {
               recognition.start();
             } catch (e) {
@@ -291,6 +297,7 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
      * 停止浏览器 SpeechRecognition
      */
     const stopSubtitleRecognition = useCallback(() => {
+      recognitionStopRequestedRef.current = true;
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();

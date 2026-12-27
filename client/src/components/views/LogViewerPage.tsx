@@ -656,6 +656,20 @@ function LogViewerPage() {
                         : "bg-white border-gray-300 text-gray-700 placeholder-gray-400"
                     } focus:outline-none focus:ring-2 focus:ring-blue-500`}
                   />
+                  <input
+                    type="text"
+                    aria-label={t("logs.traceIdPlaceholder")}
+                    value={traceIdFilter}
+                    onChange={(e) =>
+                      setUrlParam("traceId", e.target.value || null)
+                    }
+                    placeholder={t("logs.traceIdPlaceholder")}
+                    className={`px-3 py-2 text-sm rounded-lg border w-36 ${
+                      isDark
+                        ? "bg-gray-700 border-gray-600 text-gray-300 placeholder-gray-500"
+                        : "bg-white border-gray-300 text-gray-700 placeholder-gray-400"
+                    } focus:outline-none focus:ring-2 focus:ring-blue-500`}
+                  />
                   <label
                     className={`flex items-center gap-1 text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
                   >

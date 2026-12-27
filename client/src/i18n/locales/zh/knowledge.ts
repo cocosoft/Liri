@@ -910,6 +910,7 @@ const zhKnowledge = {
     cleanupNone: "没有需要清理的过期日志",
     cleanupFailed: "清理日志失败",
     tabsLabel: "日志分类",
+    traceIdPlaceholder: "Trace ID",
     startTime: "开始时间",
     endTime: "结束时间",
     runLogsDate: "日期",

@@ -1,12 +1,19 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AgentRuntimePanel } from "../components/views/agent-runtime/AgentRuntimePanel";
 
 // 与既有 client 组件测试同一套 mock（`http` / `httpLegacy` 都指向同一 stub）
 const mockGet = vi.fn();
+const mockPost = vi.fn();
 vi.mock("../services/httpClient", () => ({
-  http: { get: (...args: unknown[]) => mockGet(...args) },
-  httpLegacy: { get: (...args: unknown[]) => mockGet(...args) },
+  http: {
+    get: (...args: unknown[]) => mockGet(...args),
+    post: (...args: unknown[]) => mockPost(...args),
+  },
+  httpLegacy: {
+    get: (...args: unknown[]) => mockGet(...args),
+    post: (...args: unknown[]) => mockPost(...args),
+  },
 }));
 
 /** 一条运行台账行（字段与 `/v1/agents/runs` 响应一致） */
@@ -194,7 +201,7 @@ describe("AgentRuntimePanel —— 加载容错与活跃角色展示（issue #31
       await waitFor(() =>
         expect(screen.getByText("暂无运行记录。")).toBeTruthy(),
       );
-      const button = screen.getByRole("button");
+      const button = screen.getByRole("button", { name: "刷新" });
       expect(button).not.toBeDisabled();
 
       mockGet.mockImplementation(
@@ -207,10 +214,61 @@ describe("AgentRuntimePanel —— 加载容错与活跃角色展示（issue #31
       });
       await Promise.resolve();
 
-      expect(screen.getByRole("button")).not.toBeDisabled();
+      expect(screen.getByRole("button", { name: "刷新" })).not.toBeDisabled();
       expect(screen.queryByText("刷新中...")).toBeNull();
     } finally {
       intervalSpy.mockRestore();
     }
+  });
+});
+
+describe("AgentRuntimePanel —— spawn 暂停控制（issue #616）", () => {
+  beforeEach(() => {
+    mockGet.mockReset();
+    mockPost.mockReset();
+    mockEndpoints([]);
+  });
+
+  it("暂停与恢复 spawn 调用对应接口并同步状态", async () => {
+    mockPost.mockImplementation((url: string) =>
+      url === "/v1/agents/pause"
+        ? Promise.resolve({ spawn: { paused: true, reason: "手动暂停" } })
+        : Promise.resolve({ spawn: { paused: false } }),
+    );
+    render(<AgentRuntimePanel isDark={false} />);
+
+    const pauseButton = await screen.findByRole("button", {
+      name: "暂停新委派",
+    });
+    fireEvent.click(pauseButton);
+
+    await waitFor(() =>
+      expect(mockPost).toHaveBeenCalledWith("/v1/agents/pause", {
+        reason: "手动暂停",
+      }),
+    );
+    expect(await screen.findByText(/已暂停新委派/)).toBeTruthy();
+    const resumeButton = await screen.findByRole("button", { name: "恢复委派" });
+    fireEvent.click(resumeButton);
+
+    await waitFor(() =>
+      expect(mockPost).toHaveBeenCalledWith("/v1/agents/resume"),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "暂停新委派" })).toBeTruthy(),
+    );
+  });
+
+  it("暂停请求失败显示错误且状态保持未暂停", async () => {
+    mockPost.mockRejectedValue(new Error("pause failed"));
+    render(<AgentRuntimePanel isDark={false} />);
+
+    const pauseButton = await screen.findByRole("button", {
+      name: "暂停新委派",
+    });
+    fireEvent.click(pauseButton);
+
+    expect(await screen.findByText(/操作失败/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "暂停新委派" })).toBeTruthy();
   });
 });

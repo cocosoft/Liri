@@ -154,6 +154,8 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
   const [runs, setRuns] = useState<AgentRunItem[]>([]);
   const [runtimeLoading, setRuntimeLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [actionError, setActionError] = useState(false);
   /** 请求序号：仅最新一轮响应可落 state（防并发/轮询乱序覆盖，issue #337） */
   const requestSeqRef = useRef(0);
   const manualLoadsRef = useRef(0);
@@ -202,6 +204,36 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
     void loadRuntime();
   }, [loadRuntime]);
 
+  /** 暂停/恢复新 spawn（issue #616）：成功后以响应 spawn 状态为准 */
+  const toggleSpawnPaused = async () => {
+    if (actionLoading) return;
+    const paused = control?.spawn.paused === true;
+    setActionLoading(true);
+    setActionError(false);
+    try {
+      const response = paused
+        ? await http.post<{ spawn: AgentControlInfo["spawn"] }>(
+            "/v1/agents/resume",
+          )
+        : await http.post<{ spawn: AgentControlInfo["spawn"] }>(
+            "/v1/agents/pause",
+            { reason: t("agent.runtime.pauseReason") },
+          );
+      setControl((prev) =>
+        prev
+          ? {
+              ...prev,
+              spawn: response?.spawn ?? { ...prev.spawn, paused: !paused },
+            }
+          : prev,
+      );
+    } catch {
+      setActionError(true);
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   /**
    * N-70（2026-09-25）：面板打开期间**自动刷新**运行态。
    *
@@ -228,17 +260,38 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
           {t("agent.runtime.title")}
           {control?.spawn.paused ? t("agent.runtime.pausedSuffix") : ""}
         </h3>
-        <button
-          onClick={() => void loadRuntime()}
-          disabled={runtimeLoading}
-          className={`px-2 py-1 text-xs rounded transition-colors disabled:opacity-50 ${
-            isDark
-              ? "bg-gray-700 text-gray-300 hover:bg-gray-600"
-              : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-          }`}
-        >
-          {runtimeLoading ? t("agent.runtime.refreshing") : t("common.refresh")}
-        </button>
+        <div className="flex items-center gap-2">
+          {control && (
+            <button
+              onClick={() => void toggleSpawnPaused()}
+              disabled={runtimeLoading || actionLoading}
+              className={`px-2 py-1 text-xs rounded transition-colors disabled:opacity-50 ${
+                control.spawn.paused
+                  ? isDark
+                    ? "bg-green-700 text-green-100 hover:bg-green-600"
+                    : "bg-green-100 text-green-700 hover:bg-green-200"
+                  : isDark
+                    ? "bg-amber-700 text-amber-100 hover:bg-amber-600"
+                    : "bg-amber-100 text-amber-700 hover:bg-amber-200"
+              }`}
+            >
+              {control.spawn.paused
+                ? t("agent.runtime.resumeSpawn")
+                : t("agent.runtime.pauseSpawn")}
+            </button>
+          )}
+          <button
+            onClick={() => void loadRuntime()}
+            disabled={runtimeLoading}
+            className={`px-2 py-1 text-xs rounded transition-colors disabled:opacity-50 ${
+              isDark
+                ? "bg-gray-700 text-gray-300 hover:bg-gray-600"
+                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            }`}
+          >
+            {runtimeLoading ? t("agent.runtime.refreshing") : t("common.refresh")}
+          </button>
+        </div>
       </div>
 
       {loadError && (
@@ -247,6 +300,14 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
           role="alert"
         >
           {t("agent.runtime.loadFailed")}
+        </div>
+      )}
+      {actionError && (
+        <div
+          className={`mb-2 text-xs ${isDark ? "text-red-300" : "text-red-600"}`}
+          role="alert"
+        >
+          {t("agent.runtime.actionFailed")}
         </div>
       )}
 

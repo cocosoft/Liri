@@ -77,6 +77,10 @@ export const zhKnowledgeAgentic = {
     runtime: {
       title: "运行态",
       loadFailed: "运行态加载失败，请稍后重试",
+      actionFailed: "操作失败，请稍后重试",
+      pauseSpawn: "暂停新委派",
+      resumeSpawn: "恢复委派",
+      pauseReason: "手动暂停",
       pausedSuffix: "（已暂停新委派）",
       refreshing: "刷新中...",
       activeLabel: "活跃: {{n}}",

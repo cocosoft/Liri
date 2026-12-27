@@ -118,6 +118,24 @@ describe('PATCH meta workspace_path 与 metadataRevision（Issue #1062）', () =
     expect(broadcasts).toHaveLength(1);
   });
 
+  test('Issue #1716 空 PATCH 不写/不广播；仅 expectedMetadataRevision 校验但不广播', async () => {
+    const h1 = harness({});
+    await handleUpdateSessionMeta(h1.ctx, h1.req, h1.res, 's1');
+    expect(h1.getStatus()).toBe(200);
+    expect(calls).toHaveLength(0);
+    expect(broadcasts).toHaveLength(0);
+
+    const h2 = harness({ expectedMetadataRevision: 3 });
+    await handleUpdateSessionMeta(h2.ctx, h2.req, h2.res, 's1');
+    expect(h2.getStatus()).toBe(200);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      fn: 'meta',
+      meta: { expectedMetadataRevision: 3 },
+    });
+    expect(broadcasts).toHaveLength(0);
+  });
+
   test('workspace_path + 其它字段：第二次写入使用递增后的 expectedRevision，广播一次', async () => {
     const h = harness({
       workspace_path: workspacePath,

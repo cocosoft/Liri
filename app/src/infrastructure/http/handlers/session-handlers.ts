@@ -1628,7 +1628,12 @@ export async function handleUpdateSessionMeta(
         : expectedMetadataRevision;
     // 2026-12-27 Issue #1062：仅 workspace_path 时不再执行空 updateSessionMeta
     //（此前会二次提升 revision、落盘并导致 expectedMetadataRevision 误冲突）。
-    if (!workspaceChange || hasNonWorkspaceMeta) {
+    // Issue #1716：无实际字段且无 expected 校验需求时不调用 updateSessionMeta；
+    // 仅 expectedMetadataRevision 时仍调用以保留 409 冲突校验。
+    if (
+      hasNonWorkspaceMeta ||
+      (!workspaceChange && expectedMetadataRevision !== undefined)
+    ) {
       try {
         await coreAPI.updateSessionMeta(sessionId, {
           model: data.model as string | undefined,
@@ -1679,7 +1684,9 @@ export async function handleUpdateSessionMeta(
         ...(tierPreset ? { security_preset: tierPreset } : {}),
       })
     );
-    ctx.broadcastEvent('session:meta_updated', { id: sessionId, ...data });
+    if (hasNonWorkspaceMeta || workspaceChange) {
+      ctx.broadcastEvent('session:meta_updated', { id: sessionId, ...data });
+    }
   } catch (err) {
     // 2026-11-11：`autonomy` × `permission_mode` 互斥（许愿式 × 逐次询问档）
     // 是**调用方组合错误**，按 400 回传（带可执行的修复指引），不能伪装成 500。

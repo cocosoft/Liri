@@ -91,6 +91,8 @@ function resamplePcm16(
  */
 export class PlaybackManager {
   private player: PCMAudioPlayer;
+  /** 播放代际：stop/destroy/新 play 使旧 play 的结束/错误事件失效 */
+  private playGeneration = 0;
 
   /** 外部事件回调，由 VoiceService 注入 */
   onEvent: PlaybackEventCallback | null = null;
@@ -118,6 +120,7 @@ export class PlaybackManager {
    * @param audioFormat 音频格式（'wav' | 'pcm' | 'mp3' | 'opus' 等）
    */
   async play(audioData: Buffer, audioFormat?: string): Promise<void> {
+    const generation = ++this.playGeneration;
     const otel = getOTelTracing();
     return otel.wrap(
       {
@@ -130,22 +133,29 @@ export class PlaybackManager {
       async () => {
         if (!audioData || audioData.length === 0) {
           logger.warn('PlaybackManager · 无音频数据，跳过播放');
-          this.emit('playback:end', { success: false, reason: '无音频数据' });
+          if (generation === this.playGeneration) {
+            this.emit('playback:end', { success: false, reason: '无音频数据' });
+          }
           return;
         }
 
         try {
           const pcmData = await this.toPcm(audioData, audioFormat);
+          if (generation !== this.playGeneration) return;
           await this.player.play(pcmData);
-          this.emit('playback:end', { success: true });
+          if (generation === this.playGeneration) {
+            this.emit('playback:end', { success: true });
+          }
         } catch (error) {
-          void handleError(error, {
-            module: 'services:voice:playbackManager',
-            action: 'play',
-          });
-          this.emit('playback:error', {
-            error: error instanceof Error ? error.message : String(error),
-          });
+          if (generation === this.playGeneration) {
+            void handleError(error, {
+              module: 'services:voice:playbackManager',
+              action: 'play',
+            });
+            this.emit('playback:error', {
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
           throw error;
         }
       }
@@ -229,6 +239,7 @@ export class PlaybackManager {
    * 立即停止当前播放并清空队列
    */
   stop(): void {
+    this.playGeneration++;
     this.player.stop();
     this.emit('playback:end', { success: false, reason: 'stopped' });
   }
@@ -237,6 +248,7 @@ export class PlaybackManager {
    * 销毁播放管理器，释放资源
    */
   destroy(): void {
+    this.playGeneration++;
     logger.debug('PlaybackManager · 销毁');
     this.player.close();
     this.onEvent = null;

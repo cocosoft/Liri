@@ -328,3 +328,46 @@ describe('根因候选：同距离选择最高因果权重路径', () => {
     expect(zCandidates[0].pathEvidenceRefs).toEqual(['strong-path']);
   });
 });
+
+describe('attrs 嵌套值深拷贝隔离', () => {
+  it('修改快照/读取返回的嵌套数组与对象不污染内部 attrs', () => {
+    const g = projectAgentGraph([
+      {
+        id: 'a',
+        role: 'reviewer',
+        capabilities: ['cap1'],
+        expertise: ['ts'],
+      },
+    ]);
+    const snap = g.snapshot();
+    const snapAttrs = snap.nodes[0]!.attrs as {
+      capabilities: string[];
+      expertise: string[];
+    };
+    snapAttrs.capabilities.push('hacked');
+    snapAttrs.expertise.push('js');
+    expect(g.getNode('a')!.attrs).toEqual({
+      capabilities: ['cap1'],
+      expertise: ['ts'],
+    });
+
+    const view = g.getNode('a')!;
+    (view.attrs as { capabilities: string[] }).capabilities.push('x');
+    expect(g.getNode('a')!.attrs).toEqual({
+      capabilities: ['cap1'],
+      expertise: ['ts'],
+    });
+  });
+
+  it('addNode 传入嵌套 attrs 后修改原对象不污染内部', () => {
+    const attrs = { nested: { k: 'v' }, list: ['a'] };
+    const g = new SystemGraph();
+    g.addNode({ id: 'n', kind: 'task', attrs });
+    attrs.list.push('b');
+    (attrs.nested as { k: string }).k = 'x';
+    expect(g.getNode('n')!.attrs).toEqual({
+      nested: { k: 'v' },
+      list: ['a'],
+    });
+  });
+});

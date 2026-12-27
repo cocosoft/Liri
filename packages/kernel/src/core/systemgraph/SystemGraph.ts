@@ -59,10 +59,38 @@ export const DEFAULT_ROOT_CAUSE_MAX_DEPTH = 5;
 /** 根因候选默认上限（按得分截断） */
 export const DEFAULT_ROOT_CAUSE_LIMIT = 20;
 
-/** 节点防御性拷贝：顶层 + attrs 浅拷贝，避免读取/快照返回值污染内部状态 */
+/** 递归克隆 attrs 中的数组/普通对象（WeakMap 处理循环引用；非普通对象原样保留） */
+function cloneValue<T>(value: T, seen = new WeakMap<object, unknown>()): T {
+  if (Array.isArray(value)) {
+    const existing = seen.get(value);
+    if (existing !== undefined) return existing as T;
+    const copy: unknown[] = [];
+    seen.set(value, copy);
+    for (const item of value) copy.push(cloneValue(item, seen));
+    return copy as T;
+  }
+  if (value !== null && typeof value === 'object') {
+    const proto = Object.getPrototypeOf(value);
+    if (proto === Object.prototype || proto === null) {
+      const existing = seen.get(value as object);
+      if (existing !== undefined) return existing as T;
+      const copy: Record<string, unknown> = {};
+      seen.set(value as object, copy);
+      for (const [key, entry] of Object.entries(
+        value as Record<string, unknown>
+      )) {
+        copy[key] = cloneValue(entry, seen);
+      }
+      return copy as T;
+    }
+  }
+  return value;
+}
+
+/** 节点防御性拷贝：顶层 + attrs 递归克隆，避免读取/快照返回值或输入对象污染内部状态 */
 function cloneNode(node: SystemNode): SystemNode {
   const copy: SystemNode = { ...node };
-  if (node.attrs) copy.attrs = { ...node.attrs };
+  if (node.attrs) copy.attrs = cloneValue(node.attrs);
   return copy;
 }
 

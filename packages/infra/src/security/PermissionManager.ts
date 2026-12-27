@@ -426,7 +426,7 @@ export class SecurityPermissionView {
    */
   getRules(): PermissionRule[] {
     this.ensureRulesSynced();
-    return Array.from(this.rules.values());
+    return Array.from(this.rules.values()).map((rule) => ({ ...rule }));
   }
 
   /**
@@ -443,7 +443,8 @@ export class SecurityPermissionView {
    */
   getRule(ruleId: string): PermissionRule | undefined {
     this.ensureRulesSynced();
-    return this.rules.get(ruleId);
+    const rule = this.rules.get(ruleId);
+    return rule ? { ...rule } : undefined;
   }
 
   /**
@@ -478,7 +479,7 @@ export class SecurityPermissionView {
    */
   exportRules(): PermissionRule[] {
     this.ensureRulesSynced();
-    return Array.from(this.rules.values());
+    return Array.from(this.rules.values()).map((rule) => ({ ...rule }));
   }
 
   /**

@@ -23,17 +23,17 @@
 - `addRule/updateRule/removeRule/importRules/clearRules/syncRulesFromMainModule` 内部不变。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：
+- [x] **Step 1: 写失败测试**：
   - `const view = new SecurityPermissionView(true, 0)`（可注入 main source 或直接 addRule deny bash）；
   - `view.addRule({id:'deny-bash', type: PermissionType.TOOL, name:'bash', allowed:false, createdAt:new Date()})`；
   - `expect(view.checkToolPermission('bash')).toBe(false)`；
   - `const rule = view.getRule('deny-bash')!; rule.allowed = true; rule.name = 'other'; rule.condition = () => true;`
   - `expect(view.checkToolPermission('bash')).toBe(false)`（当前内部对象被改 allowed true/name other 可能变 true/默认 true 失败）；
   - 同样 `view.getRules()[0].allowed = true` / `view.exportRules()[0].allowed = true` 后仍 false；返回值修改不影响后续 getRule 读取。
-- [ ] **Step 2: 验证失败**：返回值修改穿透内部规则。
-- [ ] **Step 3: 最小实现**：三处返回浅拷贝。
-- [ ] **Step 4: 验证通过**：新测试 + securityPermissionViewRefresh / securityPermissionViewLazySync / 权限回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：返回值修改穿透内部规则。
+- [x] **Step 3: 最小实现**：三处返回浅拷贝。
+- [x] **Step 4: 验证通过**：新测试 + securityPermissionViewRefresh / securityPermissionViewLazySync / 权限回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

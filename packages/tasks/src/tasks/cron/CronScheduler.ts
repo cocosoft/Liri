@@ -911,14 +911,17 @@ export class CronScheduler implements SchedulerLifecycle {
         result.durationMs
       );
       let deliveryError: string | undefined;
+      let deliveryStatus = 'skipped';
       if (!shadowed && this.callbacks.dispatchDelivery && !job.silent) {
         try {
           await this.dispatchDeliveryWithSpan(job, result);
+          deliveryStatus = 'ok';
         } catch (deliveryError_) {
           deliveryError =
             deliveryError_ instanceof Error
               ? deliveryError_.message
               : String(deliveryError_);
+          deliveryStatus = 'failed';
           handleError(deliveryError_, {
             module: 'tasks:cron:scheduler',
             action: '手动执行投递失败',
@@ -942,7 +945,8 @@ export class CronScheduler implements SchedulerLifecycle {
             undefined,
             job.sessionKey,
             deliveryError,
-            scheduledAtMs
+            scheduledAtMs,
+            deliveryStatus
           )
           .catch((logErr) => {
             logger.warning('[CronScheduler] 记录手动运行日志失败', {
@@ -1078,6 +1082,7 @@ export class CronScheduler implements SchedulerLifecycle {
 
       // 投递结果（静默任务跳过通知）
       let deliveryError: string | undefined;
+      let deliveryStatus = 'skipped';
       let nextRunAtMs: number | undefined;
       if (job.silent) {
         logger.info('[CronScheduler] 静默任务完成（跳过通知）', {
@@ -1088,11 +1093,13 @@ export class CronScheduler implements SchedulerLifecycle {
       if (!shadowed && this.callbacks.dispatchDelivery && !job.silent) {
         try {
           await this.dispatchDeliveryWithSpan(job, result);
+          deliveryStatus = 'ok';
         } catch (deliveryError_) {
           deliveryError =
             deliveryError_ instanceof Error
               ? deliveryError_.message
               : String(deliveryError_);
+          deliveryStatus = 'failed';
           handleError(deliveryError_, {
             module: 'tasks:cron:scheduler',
             action: '投递失败',
@@ -1149,7 +1156,8 @@ export class CronScheduler implements SchedulerLifecycle {
             undefined,
             job.sessionKey,
             deliveryError,
-            scheduledAt
+            scheduledAt,
+            deliveryStatus
           )
           .catch((logErr) => {
             logger.warning('[CronScheduler] 记录运行日志失败', {

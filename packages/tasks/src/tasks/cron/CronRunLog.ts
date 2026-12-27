@@ -237,7 +237,8 @@ export class CronRunLog {
     sessionId?: string,
     sessionKey?: string,
     deliveryError?: string,
-    scheduledAtMs?: number
+    scheduledAtMs?: number,
+    deliveryStatus?: string
   ): CronRunLogEntry {
     const id = `cron:${job.id}:${startedAt}`;
     return {
@@ -261,7 +262,7 @@ export class CronRunLog {
       provider: result.provider || job.provider,
       inputTokens: result.inputTokens,
       outputTokens: result.outputTokens,
-      deliveryStatus: deliveryError ? 'failed' : 'pending',
+      deliveryStatus: deliveryStatus ?? (deliveryError ? 'failed' : 'pending'),
       deliveryError,
     };
   }
@@ -277,7 +278,8 @@ export class CronRunLog {
     sessionId?: string,
     sessionKey?: string,
     deliveryError?: string,
-    scheduledAtMs?: number
+    scheduledAtMs?: number,
+    deliveryStatus?: string
   ): Promise<void> {
     const entry = this.buildEntry(
       job,
@@ -287,7 +289,8 @@ export class CronRunLog {
       sessionId,
       sessionKey,
       deliveryError,
-      scheduledAtMs
+      scheduledAtMs,
+      deliveryStatus
     );
     await this.appendEntry(entry);
     await this.prune(job.id);

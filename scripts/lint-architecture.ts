@@ -4429,7 +4429,7 @@ class ArchitectureLinter {
     const defCode = this.stripComments(defContent);
     const strategy = new Map<string, { priority: string; loadMode?: string }>();
     const declRe =
-      /id:\s*'([^']+)',(?:(?!\bid:\s*')[\s\S])*?schedule:\s*\{([^}]*)\}/g;
+      /id:\s*['"]([^'"]+)['"],(?:(?!\bid:\s*['"])[\s\S])*?schedule:\s*\{([^}]*)\}/g;
     let m: RegExpExecArray | null;
     while ((m = declRe.exec(defCode)) !== null) {
       const prio = /priority:\s*ModuleLoadPriority\.(\w+)/.exec(m[2]);

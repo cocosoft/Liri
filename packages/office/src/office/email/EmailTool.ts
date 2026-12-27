@@ -5,7 +5,7 @@
  * 注册到 ToolManager，供 AI Agent 调用
  */
 
-import { Logger, LogLevel } from '@openliri/infra/monitoring';
+import { getLogger } from '@openliri/infra/monitoring';
 import { EmailSender } from './EmailSender';
 import { EmailReader } from './EmailReader';
 import { EmailConfigService } from './EmailConfigService';
@@ -16,10 +16,7 @@ import type {
   EmailAccount,
 } from '../mail/types';
 
-const logger = new Logger({
-  module: 'mail:tool',
-  level: LogLevel.INFO,
-});
+const logger = getLogger('mail:tool');
 
 /**
  * EmailTool
@@ -114,3 +111,4 @@ export class EmailTool {
     }
   }
 }
+

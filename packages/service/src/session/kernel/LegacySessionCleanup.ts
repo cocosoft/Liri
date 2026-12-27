@@ -9,6 +9,7 @@ import { createReadStream } from "fs";
 import path from "path";
 import { createHash, randomUUID } from "crypto";
 import { getLogger } from "@openliri/infra/monitoring";
+import { configManager } from '@openliri/infra/config';
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
@@ -409,7 +410,7 @@ export async function executeLegacyCleanup(options: {
     version: 1,
     createdAt: new Date().toISOString(),
     environment: {
-      user: process.env.USERNAME ?? process.env.USER ?? "",
+      user: configManager.env('USERNAME') ?? configManager.env('USER') ?? '',
       platform: process.platform,
       cwd: process.cwd(),
     },
@@ -553,3 +554,4 @@ export async function executeLegacyCleanup(options: {
     items,
   };
 }
+

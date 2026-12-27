@@ -311,6 +311,25 @@ describe("CronPage 冒烟", () => {
     confirmSpy.mockRestore();
   });
 
+  it("已完成任务行不展示启停按钮但保留编辑", () => {
+    storeState.tasks = [
+      {
+        ...task("c", "gamma-completed", "idle"),
+        enabled: false,
+        state: "completed",
+        description: "done",
+        prompt: "done",
+        scheduleMode: "cron",
+        schedule: { kind: "cron", expr: "0 8 * * *", tz: "UTC" },
+        target: { kind: "new_once" },
+      },
+    ];
+    render(<CronPage />);
+    expect(screen.queryByTitle("cron.enable")).toBeNull();
+    expect(screen.queryByTitle("cron.disable")).toBeNull();
+    expect(screen.getByTitle("cron.editTask")).toBeInTheDocument();
+  });
+
   it("行内立即执行失败时显示错误通知且不产生未处理拒绝", async () => {
     storeState.tasks = [task("a", "alpha", "idle")];
     storeState.runTaskNow.mockRejectedValueOnce(new Error("run failed"));

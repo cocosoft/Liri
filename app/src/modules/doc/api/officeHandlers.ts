@@ -18,6 +18,7 @@ import { CalendarError } from '@openliri/office/calendar/CalendarError';
 import { DocError } from '@openliri/office/doc/DocError';
 import { MailError } from '@openliri/office/mail/MailError';
 import { mapDocExportFailureToHttp } from './docExportErrorMapping';
+import { extractCalendarRouteId } from './calendarRouteId';
 
 const logger = getLogger('doc:api');
 
@@ -1228,13 +1229,19 @@ export async function handleMailInbox(
  * 已发送邮件列表
  */
 export async function handleMailSent(
-  _req: http.IncomingMessage,
+  req: http.IncomingMessage,
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    const url = new URL(
+      req.url!,
+      `http://${req.headers.host ?? LOCAL_SERVICE_HOST}`
+    );
+    const rawLimit = Number.parseInt(url.searchParams.get('limit') ?? '', 10);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 20;
     const { listSentMails } =
       await import('@openliri/office/mail/api/mailApiService');
-    const mails = await listSentMails();
+    const mails = await listSentMails(undefined, limit);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: 'ok', data: { mails } }));
@@ -1317,27 +1324,6 @@ export async function handleCalendarAdd(
       message: '添加日程失败',
     });
   }
-}
-
-/**
- * 从 URL.pathname 提取日历路由 ID（忽略 query，去尾斜杠，可选剥离固定后缀）。
- * 禁止直接切 req.url，避免 query/尾斜杠污染 ID。
- */
-function extractCalendarRouteId(
-  req: http.IncomingMessage,
-  prefix: string,
-  suffix = ''
-): string {
-  const url = new URL(
-    req.url!,
-    `http://${req.headers.host ?? LOCAL_SERVICE_HOST}`
-  );
-  let rest = url.pathname.split(prefix)[1] ?? '';
-  rest = rest.replace(/\/+$/, '');
-  if (suffix && rest.endsWith(suffix)) {
-    rest = rest.slice(0, -suffix.length);
-  }
-  return rest;
 }
 
 /**

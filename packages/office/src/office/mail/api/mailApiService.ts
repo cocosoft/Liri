@@ -378,11 +378,14 @@ export async function listMailInbox(
 
 /** 已发送邮件列表（补充与 MailItem 对齐的 from/date 展示字段，保留原 to/sentAt） */
 export async function listSentMails(
-  deps: MailApiDeps = defaultDeps
+  deps: MailApiDeps = defaultDeps,
+  limit?: number
 ): Promise<Array<SentMailEntry & { from: string; date: string }>> {
-  return deps.getSentMails().map((entry) => ({
+  const entries = deps.getSentMails().map((entry) => ({
     ...entry,
     from: entry.to,
     date: entry.sentAt,
   }));
+  if (limit === undefined) return entries;
+  return entries.slice(0, normalizeMailLimit(limit));
 }

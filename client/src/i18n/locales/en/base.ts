@@ -718,6 +718,9 @@ const enBase = {
     sidechatStatusDone: "Done",
     sidechatCopyId: "Copy ID",
     sidechatArchive: "Archive",
+    sidechatRename: "Rename",
+    sidechatRenameEmpty: "Title cannot be empty",
+    sidechatRenameFailed: "Failed to rename side conversation",
     filterPinned: "Pinned",
     /** 2026-12-07 (P2-1): additional filter chips */
     filterRunning: "Running",

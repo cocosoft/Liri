@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   revertSessionToTurn: vi.fn(),
   createSideChatSession: vi.fn(),
   archive: vi.fn(),
+  rename: vi.fn(),
   staleSessionCache: vi.fn(),
   loadSessions: vi.fn(),
   switchSession: vi.fn(),
@@ -47,6 +48,7 @@ vi.mock("../services/sessionService", () => ({
     updateSection: vi.fn(),
     createSideChatSession: mocks.createSideChatSession,
     archive: mocks.archive,
+    rename: mocks.rename,
     getSessionTelemetry: vi.fn(),
     searchSessionOccurrences: vi.fn(),
     searchEvents: vi.fn(),
@@ -341,6 +343,44 @@ describe("SessionOrganizationPanel 线程附件", () => {
 
     fireEvent.click(screen.getByTestId("sidechat-activity-archive-side-done"));
     await waitFor(() => expect(mocks.archive).toHaveBeenCalledWith("side-done"));
+    await waitFor(() => expect(mocks.loadSessions).toHaveBeenCalled());
+  });
+
+  it("Issue #1708 侧边对话活动行支持行内重命名与空标题校验", async () => {
+    mocks.getLineage.mockResolvedValue({
+      ancestors: [],
+      children: [
+        {
+          id: "side-done",
+          title: "旧标题",
+          sideChat: true,
+          used: true,
+          status: "completed",
+        },
+      ],
+    });
+    mocks.rename.mockResolvedValue(undefined);
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByTestId("sidechat-activity-section");
+    fireEvent.click(screen.getByTestId("sidechat-activity-rename-side-done"));
+    const input = screen.getByTestId(
+      "sidechat-activity-rename-input-side-done"
+    ) as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: "   " } });
+    fireEvent.click(screen.getByTestId("sidechat-activity-rename-save-side-done"));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("sidechat-activity-section").textContent
+      ).toContain("标题不能为空")
+    );
+    expect(mocks.rename).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: "新标题" } });
+    fireEvent.click(screen.getByTestId("sidechat-activity-rename-save-side-done"));
+    await waitFor(() =>
+      expect(mocks.rename).toHaveBeenCalledWith("side-done", "新标题")
+    );
     await waitFor(() => expect(mocks.loadSessions).toHaveBeenCalled());
   });
 

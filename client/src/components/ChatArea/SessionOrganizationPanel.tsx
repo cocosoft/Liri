@@ -255,6 +255,11 @@ export default function SessionOrganizationPanel({
   const [sideChatActionError, setSideChatActionError] = useState<string | null>(
     null,
   );
+  const [sideChatRenamingId, setSideChatRenamingId] = useState<string | null>(
+    null,
+  );
+  const [sideChatRenameDraft, setSideChatRenameDraft] = useState("");
+  const [sideChatRenameSaving, setSideChatRenameSaving] = useState(false);
   const [titleRegenerating, setTitleRegenerating] = useState(false);
   const [titleFeedback, setTitleFeedback] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<
@@ -816,6 +821,50 @@ export default function SessionOrganizationPanel({
     }
   };
 
+  // 2026-12-28 Issue #1708（对标 DSH sidechat 行操作）：活动行内重命名
+  const handleStartRenameSideChat = (id: string, title: string) => {
+    setSideChatActionError(null);
+    setSideChatRenamingId(id);
+    setSideChatRenameDraft(title);
+  };
+
+  const handleCancelRenameSideChat = () => {
+    setSideChatRenamingId(null);
+    setSideChatRenameDraft("");
+  };
+
+  const handleSaveRenameSideChat = async () => {
+    const id = sideChatRenamingId;
+    if (!id) return;
+    const title = sideChatRenameDraft.trim();
+    if (!title) {
+      setSideChatActionError(t("chat.sidechatRenameEmpty"));
+      return;
+    }
+    setSideChatRenameSaving(true);
+    setSideChatActionError(null);
+    try {
+      await sessionService.rename(id, title);
+      await useSessionStore.getState().loadSessions();
+      setReloadKey((value) => value + 1);
+      setSideChatRenamingId(null);
+      setSideChatRenameDraft("");
+    } catch (err) {
+      setSideChatActionError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : t("chat.sidechatRenameFailed"),
+      );
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "renameSideChat" },
+        "warn",
+      );
+    } finally {
+      setSideChatRenameSaving(false);
+    }
+  };
+
   /** 2026-12-27 Issue #720：显式重新生成标题（DSH sessionTitle.refresh 对标） */
   const handleRegenerateTitle = async () => {
     if (titleRegenerating) return;
@@ -1215,50 +1264,121 @@ export default function SessionOrganizationPanel({
                 status === "attention";
               return (
                 <div key={item.id} className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    data-testid={`sidechat-activity-item-${item.id}`}
-                    onClick={() =>
-                      void useSessionStore.getState().switchSession(item.id)
-                    }
-                    className="flex min-w-0 flex-1 items-center gap-1 text-left text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-300"
-                    title={item.title || item.id}
-                  >
-                    <span
-                      data-testid={`sidechat-activity-status-${item.id}`}
-                      className={`shrink-0 rounded px-1 text-[10px] ${
-                        status === "running"
-                          ? "bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-300"
-                          : status === "attention"
-                            ? "bg-amber-100 text-amber-600 dark:bg-amber-900/40 dark:text-amber-300"
-                            : "bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400"
-                      }`}
-                    >
-                      {statusLabel}
-                    </span>
-                    <span className="truncate">{item.title || item.id}</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid={`sidechat-activity-copy-${item.id}`}
-                    onClick={() => handleCopySideChatId(item.id)}
-                    className="shrink-0 rounded px-1 py-0.5 text-[10px] text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700"
-                    title={t("chat.sidechatCopyId")}
-                  >
-                    {t("chat.sidechatCopyId")}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid={`sidechat-activity-archive-${item.id}`}
-                    disabled={archiveDisabled}
-                    onClick={() => void handleArchiveSideChat(item.id)}
-                    className="shrink-0 rounded px-1 py-0.5 text-[10px] text-gray-400 hover:bg-gray-200 disabled:opacity-40 dark:hover:bg-gray-700"
-                    title={t("chat.sidechatArchive")}
-                  >
-                    {sideChatArchivingId === item.id
-                      ? "…"
-                      : t("chat.sidechatArchive")}
-                  </button>
+                  {sideChatRenamingId === item.id ? (
+                    <div className="flex min-w-0 flex-1 items-center gap-1">
+                      <span
+                        data-testid={`sidechat-activity-status-${item.id}`}
+                        className={`shrink-0 rounded px-1 text-[10px] ${
+                          status === "running"
+                            ? "bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-300"
+                            : status === "attention"
+                              ? "bg-amber-100 text-amber-600 dark:bg-amber-900/40 dark:text-amber-300"
+                              : "bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400"
+                        }`}
+                      >
+                        {statusLabel}
+                      </span>
+                      <input
+                        data-testid={`sidechat-activity-rename-input-${item.id}`}
+                        value={sideChatRenameDraft}
+                        onChange={(event) =>
+                          setSideChatRenameDraft(event.target.value)
+                        }
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            void handleSaveRenameSideChat();
+                          } else if (event.key === "Escape") {
+                            handleCancelRenameSideChat();
+                          }
+                        }}
+                        aria-label={t("chat.sidechatRename")}
+                        className="min-w-0 flex-1 rounded border border-gray-200 bg-transparent px-1 py-0.5 text-[11px] text-gray-700 dark:border-gray-600 dark:text-gray-200"
+                      />
+                      <button
+                        type="button"
+                        data-testid={`sidechat-activity-rename-save-${item.id}`}
+                        disabled={sideChatRenameSaving}
+                        onClick={() => void handleSaveRenameSideChat()}
+                        className="shrink-0 rounded px-1 py-0.5 text-[10px] text-blue-500 hover:bg-blue-50 disabled:opacity-40 dark:hover:bg-blue-900/30"
+                      >
+                        {t("common.save")}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`sidechat-activity-rename-cancel-${item.id}`}
+                        disabled={sideChatRenameSaving}
+                        onClick={handleCancelRenameSideChat}
+                        className="shrink-0 rounded px-1 py-0.5 text-[10px] text-gray-400 hover:bg-gray-200 disabled:opacity-40 dark:hover:bg-gray-700"
+                      >
+                        {t("common.cancel")}
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        data-testid={`sidechat-activity-item-${item.id}`}
+                        onClick={() =>
+                          void useSessionStore
+                            .getState()
+                            .switchSession(item.id)
+                        }
+                        className="flex min-w-0 flex-1 items-center gap-1 text-left text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-300"
+                        title={item.title || item.id}
+                      >
+                        <span
+                          data-testid={`sidechat-activity-status-${item.id}`}
+                          className={`shrink-0 rounded px-1 text-[10px] ${
+                            status === "running"
+                              ? "bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-300"
+                              : status === "attention"
+                                ? "bg-amber-100 text-amber-600 dark:bg-amber-900/40 dark:text-amber-300"
+                                : "bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400"
+                          }`}
+                        >
+                          {statusLabel}
+                        </span>
+                        <span className="truncate">
+                          {item.title || item.id}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`sidechat-activity-rename-${item.id}`}
+                        onClick={() =>
+                          handleStartRenameSideChat(
+                            item.id,
+                            item.title || item.id,
+                          )
+                        }
+                        className="shrink-0 rounded px-1 py-0.5 text-[10px] text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700"
+                        title={t("chat.sidechatRename")}
+                      >
+                        {t("chat.sidechatRename")}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`sidechat-activity-copy-${item.id}`}
+                        onClick={() => handleCopySideChatId(item.id)}
+                        className="shrink-0 rounded px-1 py-0.5 text-[10px] text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700"
+                        title={t("chat.sidechatCopyId")}
+                      >
+                        {t("chat.sidechatCopyId")}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`sidechat-activity-archive-${item.id}`}
+                        disabled={archiveDisabled}
+                        onClick={() => void handleArchiveSideChat(item.id)}
+                        className="shrink-0 rounded px-1 py-0.5 text-[10px] text-gray-400 hover:bg-gray-200 disabled:opacity-40 dark:hover:bg-gray-700"
+                        title={t("chat.sidechatArchive")}
+                      >
+                        {sideChatArchivingId === item.id
+                          ? "…"
+                          : t("chat.sidechatArchive")}
+                      </button>
+                    </>
+                  )}
                 </div>
               );
             })}

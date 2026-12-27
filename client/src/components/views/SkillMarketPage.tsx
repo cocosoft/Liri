@@ -1338,7 +1338,10 @@ function SkillMarketPage() {
                             </button>
                             <button
                               onClick={() => handleClone(s.meta.id)}
-                              disabled={operatingId === s.meta.id}
+                              disabled={
+                                operatingId === s.meta.id ||
+                                cloningId === s.meta.id
+                              }
                               title={t("skill.clone")}
                               className="px-2 py-1 text-xs rounded bg-purple-100 hover:bg-purple-200 text-purple-700 dark:bg-purple-900/30 dark:hover:bg-purple-900/50 dark:text-purple-400 transition-colors disabled:opacity-50"
                             >

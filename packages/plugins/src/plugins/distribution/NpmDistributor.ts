@@ -75,7 +75,8 @@ export class NpmDistributor {
       const spec = version ? `${name}@${version}` : name;
       const targetDir = join(this.pluginsDir, name.replace('/', '-'));
 
-      if (existsSync(targetDir)) {
+      const metadataPath = join(targetDir, '.plugin-install.json');
+      if (existsSync(metadataPath)) {
         return { success: false, name, error: `插件 ${name} 已安装` };
       }
 

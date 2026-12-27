@@ -336,6 +336,8 @@ export class MCPMarketplace {
 
     const newConfig = { ...existing.config, ...updates, name };
 
+    await this.configWriter.install(name, newConfig);
+
     this.store.updateServer(name, {
       config: newConfig,
       ...(meta.title !== undefined
@@ -347,7 +349,6 @@ export class MCPMarketplace {
       updatedAt: Date.now(),
     });
 
-    await this.configWriter.install(name, newConfig);
     getMCPServerManager().addServer(name, toServerConfig(newConfig));
 
     logger.info(`MCP 服务器配置已更新: ${name}`);

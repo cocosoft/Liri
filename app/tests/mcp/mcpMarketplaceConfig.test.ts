@@ -4,7 +4,7 @@
  * 锁住：ConfigWriter 支持 stdio/http 且保留 disabled、手动添加落盘并注册 manager、
  * 更新配置刷新 manager 连接实例、未安装更新报错。
  */
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -179,6 +179,42 @@ describe('MCPMarketplace 手动配置（#130）', () => {
     expect(marketplace.isServerEnabled('toggle-srv')).toBe(false);
     await marketplace.toggleServer('toggle-srv', true);
     expect(marketplace.isServerEnabled('toggle-srv')).toBe(true);
+  });
+
+  test('updateConfig 写配置失败时保持 store 与 manager 旧配置', async () => {
+    createdNames.push('fail-edit-srv');
+    await marketplace.addManualServer('fail-edit-srv', {
+      name: 'fail-edit-srv',
+      type: 'stdio',
+      command: 'npx',
+      args: ['old'],
+      env: {},
+    });
+    const installSpy = spyOn(
+      marketplace.configWriter,
+      'install'
+    ).mockRejectedValueOnce(new Error('write boom'));
+    try {
+      await expect(
+        marketplace.updateConfig(
+          'fail-edit-srv',
+          { type: 'stdio', command: 'bun', args: ['new'], env: {} },
+          { title: '新标题' }
+        )
+      ).rejects.toThrow('write boom');
+    } finally {
+      installSpy.mockRestore();
+    }
+    const stored = marketplace
+      .getInstalledServers()
+      .find((s) => s.name === 'fail-edit-srv');
+    expect(stored?.title).not.toBe('新标题');
+    expect(stored?.config).toEqual(
+      expect.objectContaining({ command: 'npx', args: ['old'] })
+    );
+    expect(manager.getServer('fail-edit-srv')?.getConfig()).toEqual(
+      expect.objectContaining({ command: 'npx', args: ['old'] })
+    );
   });
 
   test('updateConfig 刷新 store/configWriter/manager，未安装抛错', async () => {

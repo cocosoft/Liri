@@ -31,6 +31,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { modelPricingService } from '../models/ModelPricingService.js';
 import type { UpsertPricingParams } from '../models/ModelPricingService.js';
 import { collectOrphanModels } from '../models/orphanModels.js';
+import { clearModelImageOverride } from '../models/modelImageLimits.js';
 import { parseBody, sendJson, sendError } from './utils.js';
 
 const logger = getLogger('ai:model-api');
@@ -400,10 +401,24 @@ export async function handleDeleteModel(
   const id = decodeURIComponent(match![1]); // UUID
   try {
     await modelPricingService.initialize();
+    const existing = await modelPricingService.getPricingById(id);
+    if (!existing) {
+      sendError(res, '模型不存在', 404);
+      return;
+    }
     const ok = await modelPricingService.deleteModelById(id);
     if (!ok) {
       sendError(res, '模型不存在', 404);
       return;
+    }
+    // 删除成功后清理该模型专属图片预算 override（失败不阻断删除主流程）
+    try {
+      clearModelImageOverride(existing.modelId);
+    } catch (err) {
+      logger.warning('清理模型图片预算 override 失败', {
+        modelId: existing.modelId,
+        error: (err as Error).message,
+      });
     }
     // 刷新 ModelRegistry 定价缓存
     const { ModelRegistry } = await import('../models/ModelRegistry.js');

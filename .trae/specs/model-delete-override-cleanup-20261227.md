@@ -2,7 +2,7 @@
 
 - Issue: [#361](https://github.com/cocosoft/Liri/issues/361) `[bug] 删除模型未清理图片预算 override：重新添加同名模型继承旧限制、配置残留`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/models/modelImageLimits.ts`
   - `app/src/ai/api/ModelAPI.ts`
@@ -109,6 +109,10 @@
 - 不改前端 `deleteModelOverride`。
 - 不改 `ModelMetaEditor` 文案/按钮（另有优化建议）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #361）
+- `modelImageLimits.ts`：新增 `collectModelOverrideKeys(globalConfig, modelId)`（raw/encoded 精确键+点前缀，不误伤相似前缀）与 `clearModelImageOverride(modelId)`（`configManager.mutateConfigFile` 删除扁平键与历史嵌套 `models.overrides[id]`）。
+- `ModelAPI.ts`：`handleDeleteModel` 删除前 `getPricingById(id)` 取 existing（404 语义不变），DB 删除成功后 best-effort `clearModelImageOverride(existing.modelId)`，失败仅 warning 不阻断删除。
+- 新增 `modelOverrideCleanup.test.ts`：原始/编码键收集、相似前缀不误删、扁平+嵌套清理（spy 假 draft）、handler 顺序接线。
+- 验证：定向回归 **14 pass / 0 fail**；`app` typecheck 通过；改动文件 ESLint 0 error。

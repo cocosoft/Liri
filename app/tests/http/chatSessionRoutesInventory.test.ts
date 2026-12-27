@@ -9,13 +9,31 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-const ROUTES = readFileSync(
+const MAIN_ROUTES = readFileSync(
   new URL(
     '../../src/infrastructure/http/handlers/routes/chat-session-routes.ts',
     import.meta.url
   ),
   'utf8'
 );
+const OBSERVABILITY_ROUTES = readFileSync(
+  new URL(
+    '../../src/infrastructure/http/handlers/routes/session-observability-routes.ts',
+    import.meta.url
+  ),
+  'utf8'
+);
+// P2 切片 16：可观测路由分组迁至独立文件；按实际分发顺序插回转向段之前。
+const STEER_SECTION = '/**\n * 转向（Steering）段';
+const steerAt = MAIN_ROUTES.indexOf(STEER_SECTION);
+const ROUTES =
+  steerAt >= 0
+    ? MAIN_ROUTES.slice(0, steerAt) +
+      '\n' +
+      OBSERVABILITY_ROUTES +
+      '\n' +
+      MAIN_ROUTES.slice(steerAt)
+    : MAIN_ROUTES + '\n' + OBSERVABILITY_ROUTES;
 
 const at = (handler: string) => ROUTES.indexOf(`await ${handler}(`);
 const countCalls = (handler: string) =>

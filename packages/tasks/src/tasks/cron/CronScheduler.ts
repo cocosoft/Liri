@@ -226,7 +226,11 @@ export class CronScheduler implements SchedulerLifecycle {
     if (this.config.enableLock) {
       this.lock = acquireLock(this.config.lockIdentity);
       if (!this.lock.acquired) {
-        logger.warning('[CronScheduler] 锁已被其他实例持有，降级为只读模式');
+        logger.warning('[CronScheduler] 锁已被其他实例持有，跳过启动');
+        this.lock = null;
+        this.running = false;
+        this.startTime = 0;
+        return;
       }
     }
 
@@ -306,10 +310,10 @@ export class CronScheduler implements SchedulerLifecycle {
     this.retryTimer = null;
     // NEW-BUG-6 fix: 清理 inFlightJobs，避免重启时残留 ID 阻止 catchUp
     this.inFlightJobs.clear();
-    if (this.lock) {
+    if (this.lock?.acquired) {
       releaseLock(this.config.lockIdentity);
-      this.lock = null;
     }
+    this.lock = null;
     logger.info('[CronScheduler] 调度器已停止');
   }
 

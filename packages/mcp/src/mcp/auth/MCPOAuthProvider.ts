@@ -11,8 +11,52 @@ import {
   UserInfo,
 } from '@openliri/infra/oauth';
 import { OAuthClient } from '@openliri/infra/oauth';
+import { OAuthError } from '@openliri/infra/oauth/types/OAuthTypes';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('mcp:auth:oauthProvider');
+
+function normalizeTokenResponse(
+  result: Record<string, unknown>,
+  fallbackRefreshToken: string,
+  fallbackScopes: string[]
+): OAuthToken {
+  const accessToken = result['access_token'];
+  if (typeof accessToken !== 'string' || accessToken.trim().length === 0) {
+    throw new OAuthError(
+      'Token 响应缺少 access_token',
+      'OAUTH_NO_ACCESS_TOKEN'
+    );
+  }
+  const rawExpiresIn = result['expires_in'];
+  const expiresIn =
+    typeof rawExpiresIn === 'number' &&
+    Number.isFinite(rawExpiresIn) &&
+    rawExpiresIn > 0
+      ? rawExpiresIn
+      : 3600;
+  const rawRefresh = result['refresh_token'];
+  const refreshToken =
+    typeof rawRefresh === 'string' && rawRefresh
+      ? rawRefresh
+      : fallbackRefreshToken;
+  const rawTokenType = result['token_type'];
+  const tokenType =
+    typeof rawTokenType === 'string' && rawTokenType
+      ? rawTokenType
+      : 'Bearer';
+  const rawScope = result['scope'];
+  const scopes =
+    typeof rawScope === 'string' && rawScope.trim().length > 0
+      ? rawScope.split(/\s+/).filter(Boolean)
+      : fallbackScopes;
+  return {
+    accessToken,
+    refreshToken,
+    expiresAt: Date.now() + expiresIn * 1000,
+    tokenType,
+    scopes,
+  };
+}
 
 export class MCPOAuthProvider implements OAuthProvider {
   id: string;
@@ -50,13 +94,7 @@ export class MCPOAuthProvider implements OAuthProvider {
       redirectUri: options.redirectUri || this.config.redirectUri,
     });
 
-    return {
-      accessToken: result.access_token as string,
-      refreshToken: result.refresh_token as string,
-      expiresAt: Date.now() + ((result.expires_in as number) || 3600) * 1000,
-      tokenType: (result.token_type as string) || 'Bearer',
-      scopes: (result.scope as string)?.split(' ') || this.config.scopes,
-    };
+    return normalizeTokenResponse(result, '', this.config.scopes);
   }
 
   /**
@@ -65,13 +103,7 @@ export class MCPOAuthProvider implements OAuthProvider {
   async refreshToken(refreshToken: string): Promise<OAuthToken> {
     const result = await this.client.refreshToken({ refreshToken });
 
-    return {
-      accessToken: result.access_token as string,
-      refreshToken: result.refresh_token as string,
-      expiresAt: Date.now() + ((result.expires_in as number) || 3600) * 1000,
-      tokenType: (result.token_type as string) || 'Bearer',
-      scopes: (result.scope as string)?.split(' ') || this.config.scopes,
-    };
+    return normalizeTokenResponse(result, refreshToken, this.config.scopes);
   }
 
   /**

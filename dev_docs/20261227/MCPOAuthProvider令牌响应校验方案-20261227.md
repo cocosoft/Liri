@@ -29,15 +29,15 @@ MCPOAuthProvider.authorize/refreshToken 统一做令牌字段校验与归一；�
 - 引入 `OAuthError`（来自 `@openliri/infra/oauth/types/OAuthTypes` 或包导出）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（本地 server /empty/token `{}`、/blank/token `{access_token:'  '}`、/ok/token 正常、/ok-no-refresh/token 仅 access_token）：
+- [x] **Step 1: 写失败测试**（本地 server /empty/token `{}`、/blank/token `{access_token:'  '}`、/ok/token 正常、/ok-no-refresh/token 仅 access_token）：
   - `authorize({code:'c',codeVerifier:'v'})` 空/空白 ⇒ rejects 'access_token'（当前 resolve undefined 失败）；
   - `refreshToken('old-rt')` 空/空白 ⇒ rejects；
   - authorize 正常 ⇒ accessToken/refreshToken/scopes(['read','write']) 正确；
   - `/ok-no-refresh/token` 刷新 ⇒ accessToken 新值、refreshToken 回退 'old-rt'、scopes 回退 config.scopes（当前 undefined 失败）。
-- [ ] **Step 2: 验证失败**：缺失未拒绝/无回退。
-- [ ] **Step 3: 最小实现**：helper + 两处替换。
-- [ ] **Step 4: 验证通过**：新测试 + `mcpOAuthProviderRevoke` / `oauthTokenLifecycle` / `oauthTokenProtocol` / OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：缺失未拒绝/无回退。
+- [x] **Step 3: 最小实现**：helper + 两处替换。
+- [x] **Step 4: 验证通过**：新测试 + `mcpOAuthProviderRevoke` / `oauthTokenLifecycle` / `oauthTokenProtocol` / OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

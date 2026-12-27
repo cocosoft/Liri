@@ -27,7 +27,7 @@
 
 import type http from 'http';
 import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
-import { handleError, AppError } from '@openliri/infra/error';
+import { handleError, AppError, ErrorCategory } from '@openliri/infra/error';
 import {
   parseBody,
   sendJson,
@@ -46,6 +46,15 @@ import { broadcastEvent } from '@modules/infrastructure';
 
 /** 掩码常量：已配置凭据时不泄露任何密钥字符 */
 const MASKED_KEY = '••••••••';
+
+/** Provider 写接口错误状态码映射（Issue #886）：校验错误 400、stale write 409、其它 500 */
+export function mapProviderWriteErrorStatus(err: unknown): number {
+  if (err instanceof AppError) {
+    if (err.code === 'PROVIDER_STALE_WRITE') return 409;
+    if (err.category === ErrorCategory.VALIDATION) return 400;
+  }
+  return 500;
+}
 
 /** 广播 Provider 拓扑变更（对齐 dsh llm/adapters-updated，前端订阅刷新） */
 function notifyProvidersChanged(action: string, providerId: string): void {
@@ -169,11 +178,12 @@ export async function handleAddProvider(
 
     sendJson(res, { data: sanitizeProvider(created) }, 201);
   } catch (err) {
+    const status = mapProviderWriteErrorStatus(err);
     await handleError(err, {
       module: 'ai:modelManagement',
       action: 'createProvider',
     });
-    sendError(res, `添加供应商失败: ${(err as Error).message}`, 500);
+    sendError(res, `添加供应商失败: ${(err as Error).message}`, status);
   }
 }
 
@@ -208,9 +218,14 @@ export async function handleUpdateProvider(
 
     sendJson(res, { data: sanitizeProvider(updated) });
   } catch (err) {
-    if (err instanceof AppError && err.code === 'PROVIDER_STALE_WRITE') {
+    const status = mapProviderWriteErrorStatus(err);
+    if (status === 409) {
       // D9 乐观并发：stale write 冲突 → 409，前端提示刷新
-      sendError(res, err.message, 409);
+      sendError(res, (err as Error).message, 409);
+      return;
+    }
+    if (status === 400) {
+      sendError(res, (err as Error).message, 400);
       return;
     }
     await handleError(err, {

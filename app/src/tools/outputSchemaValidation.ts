@@ -7,4 +7,8 @@
  *
  * 保留本路径使 `ToolExecutor` / `ToolRegistry` / 既有单测 import 零改动。
  */
-export { validateToolOutputShape } from '@openliri/infra/utils/toolContract/outputSchemaValidation';
+export {
+  validateToolOutputShape,
+  buildOutputSchemaFailureResult,
+  TOOL_OUTPUT_SCHEMA_ERROR_CODE,
+} from '@openliri/infra/utils/toolContract/outputSchemaValidation';

@@ -105,11 +105,16 @@ function formFromTask(task: CronTask): CronFormState {
   };
 }
 
-function buildCronPayload(form: CronFormState): Record<string, unknown> {
+function buildCronPayload(
+  form: CronFormState,
+  options?: { includeEnabled?: boolean },
+): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     name: form.name.trim(),
     prompt: form.prompt.trim(),
-    enabled: form.enabled,
+    ...(options?.includeEnabled !== false
+      ? { enabled: form.enabled }
+      : {}),
     scheduleMode: form.scheduleMode,
     silent: form.silent,
     agentId: form.agentId.trim(),
@@ -396,7 +401,12 @@ function CronPage() {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      const payload = buildCronPayload(form);
+      const payload = buildCronPayload(
+        form,
+        editingTask
+          ? { includeEnabled: form.enabled !== editingTask.enabled }
+          : undefined,
+      );
       if (editingTask) {
         await updateTask(editingTask.id, {
           ...payload,

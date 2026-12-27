@@ -6,7 +6,7 @@
  *   - beforeGenerate：生成前检测 prompt 内容
  *   - afterGenerate：生成后检测图片内容
  *
- * 默认策略：基于关键词的黑白名单过滤（最低成本）
+ * 默认策略：基于关键词的黑名单过滤（最低成本；白名单词不豁免黑名单）
  *
  * ⚠️ 2026-10-31（用户口径「先如实标注未审核」）：**生成后**审核**尚无真实审核器**
  * ——`afterGenerate()` 只复用 prompt 关键词前置检查、不看图片，且该方法的返回值
@@ -79,17 +79,6 @@ const BLOCKED_KEYWORDS: Record<SafetyStrictness, string[]> = {
   ],
 };
 
-/** 白名单（始终允许的关键词） */
-const ALLOWLIST: string[] = [
-  'medical',
-  'educational',
-  'anatomy',
-  'art',
-  'historical',
-  'documentary',
-  'scientific',
-];
-
 export class ImageSafetyFilter {
   private config: SafetyFilterConfig;
 
@@ -122,13 +111,7 @@ export class ImageSafetyFilter {
 
     const lowerPrompt = prompt.toLowerCase();
 
-    // 检查白名单
-    const hasAllowlist = ALLOWLIST.some((kw) => lowerPrompt.includes(kw));
-    if (hasAllowlist) {
-      return { passed: true };
-    }
-
-    // 检查黑名单
+    // 检查黑名单（Issue #1322：白名单词不得豁免黑名单，避免 medical/art 等常见词绕过拦截）
     const keywords = BLOCKED_KEYWORDS[this.config.strictness];
     const blocked = keywords.filter((kw) => lowerPrompt.includes(kw));
 

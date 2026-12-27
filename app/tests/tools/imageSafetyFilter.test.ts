@@ -48,4 +48,21 @@ describe('ImageSafetyFilter.afterGenerate：未审核必须如实标注', () => 
     const filter = new ImageSafetyFilter({ strictness: 'high' });
     expect(filter.beforeGenerate('medical anatomy art').passed).toBe(true);
   });
+
+  it('白名单词不能绕过黑名单关键词拦截', () => {
+    const high = new ImageSafetyFilter({ strictness: 'high' });
+    for (const prompt of [
+      'medical child abuse',
+      'art violence',
+      'scientific suicide',
+      'educational porn',
+    ]) {
+      const result = high.beforeGenerate(prompt);
+      expect(result.passed).toBe(false);
+      expect(result.blockedKeywords?.length ?? 0).toBeGreaterThan(0);
+    }
+
+    const medium = new ImageSafetyFilter({ strictness: 'medium' });
+    expect(medium.beforeGenerate('documentary gore').passed).toBe(false);
+  });
 });

@@ -17,6 +17,8 @@
  *  10. queuePrefetch  — 异步预取（非阻塞）
  */
 
+import { getContextFence } from './ContextFence';
+
 export interface MemoryProviderConfig {
   /** 唯一标识 */
   id: string;
@@ -136,7 +138,7 @@ export class MemoryProviderEngine {
       }
     }
     return blocks.length > 0
-      ? `<memory-context>\n${blocks.join('\n\n')}\n</memory-context>`
+      ? getContextFence().wrap(blocks.join('\n\n'))
       : '';
   }
 
@@ -176,15 +178,21 @@ async function withTimeout<T>(
   promise: Promise<T>,
   ms: number
 ): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
   try {
     const result = await Promise.race([
       promise,
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), ms);
+        timer.unref?.();
+      }),
     ]);
     return result;
   } catch {
     // @ignore-catch: 失败与超时统一返回 null 是工具函数的预期语义（无 logger 依赖，
     // 调用方拿到 null 后自行区分/记录）
     return null;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }

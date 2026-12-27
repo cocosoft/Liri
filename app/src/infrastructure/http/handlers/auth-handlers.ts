@@ -24,6 +24,7 @@ import { sendError, readRequestBody, json } from './handler-utils';
 // C1（2026-10-09）：认证令牌属安全凭据 ⇒ 熵源改用 crypto（并提升到 32 位十六进制 ≈128bit）
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { AuthUserStore } from '../auth/AuthUserStore';
+import { verifyApiKey } from '../auth/ApiKeyStore';
 import { RoleType } from '@openliri/infra/permission';
 // 多租户 P3：租户是**账号属性**，注册时按开关绑定，登录后随 token 传递
 import {
@@ -34,6 +35,58 @@ import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('http:auth');
+
+const MAX_AUTH_USERNAME_LENGTH = 100;
+const MAX_AUTH_PASSWORD_LENGTH = 1024;
+
+type ParsedCredentials =
+  | {
+      ok: true;
+      payload: Record<string, unknown>;
+      username: string;
+      password: string;
+    }
+  | { ok: false; message: string };
+
+/** 登录/注册统一输入校验：JSON 对象 + 非空字符串凭据 + 长度上限 */
+function parseCredentialsRequest(raw: string): ParsedCredentials {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, message: 'Invalid JSON body' };
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, message: 'Request body must be an object' };
+  }
+  const payload = parsed as Record<string, unknown>;
+  const username = payload['username'];
+  const password = payload['password'];
+  if (typeof username !== 'string' || typeof password !== 'string') {
+    return { ok: false, message: 'username and password must be strings' };
+  }
+  if (!username.trim() || !password) {
+    return { ok: false, message: 'username and password are required' };
+  }
+  if (username.length > MAX_AUTH_USERNAME_LENGTH) {
+    return {
+      ok: false,
+      message: `username must be at most ${MAX_AUTH_USERNAME_LENGTH} characters`,
+    };
+  }
+  if (password.length > MAX_AUTH_PASSWORD_LENGTH) {
+    return {
+      ok: false,
+      message: `password must be at most ${MAX_AUTH_PASSWORD_LENGTH} characters`,
+    };
+  }
+  return { ok: true, payload, username, password };
+}
+
+function writeBadRequest(res: http.ServerResponse, message: string): void {
+  res.writeHead(400, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: { message } }));
+}
 
 // 演进项（真实用户体系基础）：用户持久化到 {data}/auth/users.json（密码哈希），
 // tokens 保持内存（重启后需重新登录）
@@ -136,11 +189,28 @@ export function resolveRoleFromPermissions(
 export type AdminCheckResult = 'ok' | 'unauthorized' | 'forbidden';
 export function checkAdminRequest(req: http.IncomingMessage): AdminCheckResult {
   const authHeader = req.headers['authorization'] || '';
-  if (!authHeader.startsWith('Bearer ')) return 'ok';
-  const token = authHeader.slice(7);
-  const session = getAuthSession(token);
-  if (!session) return 'unauthorized';
-  return session.permissions.includes('admin') ? 'ok' : 'forbidden';
+  if (authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7);
+    const session = getAuthSession(token);
+    if (session) {
+      return session.permissions.includes('admin') ? 'ok' : 'forbidden';
+    }
+    if (token.startsWith('sk-')) {
+      const apiKey = verifyApiKey(token);
+      if (!apiKey) return 'unauthorized';
+      return apiKey.permissions.includes('admin') ? 'ok' : 'forbidden';
+    }
+    return 'unauthorized';
+  }
+
+  const rawApiKey = req.headers['x-api-key'];
+  const xApiKey = Array.isArray(rawApiKey) ? rawApiKey[0] : rawApiKey;
+  if (typeof xApiKey === 'string' && xApiKey.trim()) {
+    const apiKey = verifyApiKey(xApiKey.trim());
+    if (!apiKey) return 'unauthorized';
+    return apiKey.permissions.includes('admin') ? 'ok' : 'forbidden';
+  }
+  return 'ok';
 }
 
 /**
@@ -151,18 +221,12 @@ export async function handleAuthLogin(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { username, password } = JSON.parse(body);
-
-    if (!username || !password) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'username and password are required' },
-        })
-      );
+    const parsed = parseCredentialsRequest(await readRequestBody(req));
+    if (!parsed.ok) {
+      writeBadRequest(res, parsed.message);
       return;
     }
+    const { username, password } = parsed;
 
     const storedUser = authUserStore.verify(username, password)
       ? authUserStore.getUser(username)
@@ -263,25 +327,14 @@ export async function handleAuthRegister(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const payload = JSON.parse(body) as {
-      username?: string;
-      password?: string;
-      tenantId?: unknown;
-    };
-    const { username, password } = payload;
-
-    if (!username || !password) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'username and password are required' },
-        })
-      );
+    const parsed = parseCredentialsRequest(await readRequestBody(req));
+    if (!parsed.ok) {
+      writeBadRequest(res, parsed.message);
       return;
     }
+    const { payload, username, password } = parsed;
 
-    const tenantDecision = decideRegistrationTenant(payload.tenantId);
+    const tenantDecision = decideRegistrationTenant(payload['tenantId']);
     if (!tenantDecision.ok) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: { message: tenantDecision.reason } }));
@@ -413,12 +466,17 @@ export async function handleAuthPermissions(
       return;
     }
 
-    const permissionList = session.permissions.map((p: string) => ({
-      scope: p === 'read' ? 'read' : p === 'write' ? 'write' : 'admin',
-      description:
-        p === 'read' ? '读取权限' : p === 'write' ? '写入权限' : '管理权限',
-      level: p as 'none' | 'read' | 'write' | 'admin',
-    }));
+    const permissionList = session.permissions
+      .filter(
+        (p): p is 'read' | 'write' | 'admin' =>
+          p === 'read' || p === 'write' || p === 'admin'
+      )
+      .map((p) => ({
+        scope: p,
+        description:
+          p === 'read' ? '读取权限' : p === 'write' ? '写入权限' : '管理权限',
+        level: p,
+      }));
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(permissionList));

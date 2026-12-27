@@ -33,11 +33,23 @@ import {
   scryptSync,
   timingSafeEqual,
 } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, dirname } from 'node:path';
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
-import { handleError } from '@openliri/infra/error';
+import {
+  AppError,
+  ErrorCategory,
+  ErrorSeverity,
+  handleError,
+} from '@openliri/infra/error';
 
 const logger = getLogger('http:authUserStore');
 
@@ -90,6 +102,8 @@ function hashesEqual(actualHex: string, expectedHex: string): boolean {
 export class AuthUserStore {
   private readonly filePath: string;
   private users = new Map<string, StoredAuthUser>();
+  /** users.json 读取/解析失败；置位后禁止任何写入覆盖（需人工修复或移除损坏文件） */
+  private loadFailed = false;
 
   constructor(filePath?: string) {
     this.filePath = filePath ?? join(resolveDataSubDir('auth'), 'users.json');
@@ -104,10 +118,18 @@ export class AuthUserStore {
       const data = JSON.parse(readFileSync(this.filePath, 'utf8')) as
         | StoredAuthUser[]
         | null;
-      if (!Array.isArray(data)) return;
+      if (!Array.isArray(data)) {
+        this.loadFailed = true;
+        void handleError(new Error('users.json 格式非法：期望数组'), {
+          module: 'http:auth',
+          action: 'load_users',
+        });
+        return;
+      }
       this.users = new Map(data.map((u) => [u.username, u]));
       logger.info('auth:usersLoaded', { count: this.users.size });
     } catch (error) {
+      this.loadFailed = true;
       void handleError(error, {
         module: 'http:auth',
         action: 'load_users',
@@ -115,33 +137,52 @@ export class AuthUserStore {
     }
   }
 
+  /** 写入前检查：损坏文件不可被覆盖 */
+  private assertWritable(): void {
+    if (!this.loadFailed) return;
+    throw new AppError(
+      'users.json 已损坏，拒绝覆盖；请备份并修复或移除损坏文件后重启',
+      ErrorCategory.EXECUTION,
+      ErrorSeverity.HIGH,
+      'AUTH_USER_STORE_CORRUPT'
+    );
+  }
+
   /**
    * 首次启动播种 admin（仅当 LIRI_ADMIN_PASSWORD 环境变量设置且尚无任何用户时）。
-   * 不设置环境变量则不播种——不引入默认口令安全风险。
+   * 不设置环境变量则不播种——不引入默认口令安全风险；损坏文件时不播种也不覆盖。
    */
   private seedAdminFromEnv(): void {
     const password = process.env['LIRI_ADMIN_PASSWORD'];
-    if (!password || this.users.size > 0) return;
+    if (this.loadFailed || !password || this.users.size > 0) return;
     this.addUser('admin', password, 'admin');
     logger.info('auth:adminSeeded', { username: 'admin' });
   }
 
-  /** 保存用户到磁盘 */
+  /** 原子保存用户到磁盘（唯一临时文件 + rename，0600） */
   save(): void {
+    this.assertWritable();
+    const dir = dirname(this.filePath);
+    if (!existsSync(dir)) {
+      mkdirSync(dir, { recursive: true });
+    }
+    const tmpPath = `${this.filePath}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
     try {
-      const dir = dirname(this.filePath);
-      if (!existsSync(dir)) {
-        mkdirSync(dir, { recursive: true });
-      }
-      writeFileSync(
-        this.filePath,
-        JSON.stringify([...this.users.values()], null, 2)
-      );
+      writeFileSync(tmpPath, JSON.stringify([...this.users.values()], null, 2), {
+        mode: 0o600,
+      });
+      renameSync(tmpPath, this.filePath);
     } catch (error) {
+      try {
+        if (existsSync(tmpPath)) unlinkSync(tmpPath);
+      } catch {
+        // @ignore-catch — 清理失败不覆盖原始错误
+      }
       void handleError(error, {
         module: 'http:auth',
         action: 'save_users',
       });
+      throw error;
     }
   }
 
@@ -156,6 +197,7 @@ export class AuthUserStore {
     role: AuthUserRole = 'user',
     tenantId?: string
   ): void {
+    this.assertWritable();
     const salt = randomBytes(SCRYPT_SALT_BYTES).toString('hex');
     this.users.set(username, {
       username,
@@ -180,6 +222,7 @@ export class AuthUserStore {
    * @returns 用户不存在 ⇒ `false`（不写盘、不改任何数据）
    */
   setUserTenant(username: string, tenantId?: string): boolean {
+    this.assertWritable();
     const user = this.users.get(username);
     if (!user) return false;
     if (tenantId) {
@@ -237,8 +280,9 @@ export class AuthUserStore {
     return unbound;
   }
 
-  /** 校验用户密码（不存在返回 false）；存量 sha256 记录验证成功后自动升级为 scrypt */
+  /** 校验用户密码（不存在/损坏存储返回 false）；存量 sha256 记录验证成功后自动升级为 scrypt */
   verify(username: string, password: string): boolean {
+    if (this.loadFailed) return false;
     const user = this.users.get(username);
     if (!user) return false;
 

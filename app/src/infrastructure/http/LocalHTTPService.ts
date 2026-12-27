@@ -48,6 +48,7 @@ import {
 import { broadcastEvent, stopSSE } from './LocalHTTPServiceSSE';
 // 多租户 P0 阶段 2：每请求解析身份 + 建立请求作用域（详见两个模块头注释）
 import {
+  hasValidApiKeyRequest,
   hasValidBearerSession,
   requiresBearerSession,
   withRequestIdentity,
@@ -428,6 +429,11 @@ export class LocalHTTPService {
       sessionOk ??= await hasValidBearerSession(req);
       return sessionOk;
     };
+    let apiKeyOk: boolean | undefined;
+    const resolveApiKey = (): boolean => {
+      apiKeyOk ??= hasValidApiKeyRequest(req);
+      return apiKeyOk;
+    };
 
     // 共享密钥校验：确保请求来自被授权的 Tauri 客户端；
     // 兼容登录会话：携带有效 Bearer 登录 token 的请求同样放行（M0d）。
@@ -438,7 +444,8 @@ export class LocalHTTPService {
     if (
       !this.verifyRequestAuth(req) &&
       !(await resolveSession()) &&
-      !(await this.verifyMobileDeviceToken(req, url))
+      !(await this.verifyMobileDeviceToken(req, url)) &&
+      !resolveApiKey()
     ) {
       sendUnauthorized();
       return;
@@ -448,7 +455,11 @@ export class LocalHTTPService {
     // 共享密钥为空时 `verifyRequestAuth` 对任何请求都通过 ⇒ 无本检查则远端调用方
     // 直接以 `LOCAL_PRINCIPAL` 拿到本机特权身份。桌面/CLI（127.0.0.1）不受影响；
     // `/v1/health*`（容器探活）与 `/v1/a2a*`（自带 A2A_API_KEYS）豁免。
-    if (requiresBearerSession(url) && !(await resolveSession())) {
+    if (
+      requiresBearerSession(url) &&
+      !(await resolveSession()) &&
+      !resolveApiKey()
+    ) {
       logger.warn('暴露面请求缺少有效登录态（fail-closed 401）', { url });
       sendUnauthorized();
       return;

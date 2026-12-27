@@ -9,7 +9,11 @@ import type { HandlerCtx } from './handler-utils';
 import { checkAdminRequest } from './auth-handlers';
 import { requiresAdminApi } from '../adminWriteRoutes';
 // P1-1（2026-11-11）：暴露部署下管理面**恒**要求有效 Bearer（不受灰度开关影响）
-import { hasValidBearerSession, isExposedDeployment } from '../requestIdentity';
+import {
+  hasValidApiKeyRequest,
+  hasValidBearerSession,
+  isExposedDeployment,
+} from '../requestIdentity';
 import { dispatchChatSessionRoutes } from './routes/chat-session-routes';
 import { dispatchPlanFlowRoutes } from './routes/plan-flow-routes';
 import { dispatchToolMediaRoutes } from './routes/tool-media-routes';
@@ -66,7 +70,11 @@ export async function dispatchRoute(
     // 暴露部署（非回环绑定 / headless）：管理面**恒**要求有效 Bearer。
     // 与 `requiresBearerSession` 的差异：后者受 `FEATURE_REQUIRE_BEARER` 灰度开关控制，
     // 而管理面不应因灰度回退重新对远端匿名开放 ⇒ 这里独立 fail-closed（桌面回环不受影响）。
-    if (isExposedDeployment() && !(await hasValidBearerSession(req))) {
+    if (
+      isExposedDeployment() &&
+      !(await hasValidBearerSession(req)) &&
+      !hasValidApiKeyRequest(req)
+    ) {
       res.writeHead(401, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({

@@ -364,9 +364,10 @@ export class AuthUserStore {
     }
   }
 
-  /** 获取用户记录（不存在返回 undefined） */
+  /** 获取用户记录拷贝（不存在返回 undefined；修改返回值不影响内部状态） */
   getUser(username: string): StoredAuthUser | undefined {
-    return this.users.get(username);
+    const user = this.users.get(username);
+    return user ? { ...user } : undefined;
   }
 
   /**

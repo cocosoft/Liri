@@ -415,6 +415,24 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     );
   });
 
+  it('getUser 返回拷贝，修改返回值不污染内部记录（issue #857）', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const store = new AuthUserStore(join(tmpDir, 'users.json'));
+    store.addUser('immut-user', 'pw', 'user');
+
+    const user = store.getUser('immut-user')!;
+    user.role = 'admin';
+    user.tenantId = 'evil';
+    user.passwordHash = 'tampered';
+
+    const again = store.getUser('immut-user')!;
+    expect(again.role).toBe('user');
+    expect(again.tenantId).toBeUndefined();
+    expect(again.passwordHash).not.toBe('tampered');
+    expect(store.verify('immut-user', 'pw')).toBe(true);
+  });
+
   it('重复用户名记录 fail-closed，不静默覆盖身份（issue #423）', () => {
     const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
     tmpDirs.push(tmpDir);

@@ -308,33 +308,28 @@ export class CommandManager {
 
   /**
    * 检查命令是否满足可用性要求（来自CC源码）
+   * availability 声明命令支持的环境集合：任一环境当前可用即可（与数组顺序无关）
    * @param command 命令对象
    * @returns 是否满足可用性要求
    */
   meetsAvailabilityRequirement(command: Command): boolean {
     if (!command.availability) return true;
 
-    // 检查auth/provider状态（简化实现，后续可根据实际需求扩展）
-    for (const a of command.availability) {
+    return command.availability.some((a) => {
       switch (a) {
         case 'console':
-          // 检查控制台可用性
           return this.checkConsoleAvailability();
         case 'desktop':
-          // 检查桌面应用可用性
           return this.checkDesktopAvailability();
         case 'mobile':
-          // 检查移动端可用性
           return this.checkMobileAvailability();
         case 'bridge':
-          // 检查Bridge模式可用性
           return this.checkBridgeAvailability();
         default:
           // 未知的可用性要求，默认返回false
           return false;
       }
-    }
-    return false;
+    });
   }
 
   /**

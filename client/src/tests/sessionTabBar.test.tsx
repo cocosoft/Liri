@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import SessionTabBar from "../components/ChatArea/SessionTabBar";
 import { useSessionStore } from "../stores/sessionStore";
 import { resetSessionTabsForTest } from "../stores/sessionTabsStore";
 import { sessionService } from "../services/sessionService";
+import { sseService } from "../services/sseService";
 
 function session(partial: Record<string, unknown>) {
   return {
@@ -92,5 +93,38 @@ describe("SessionTabBar（Issue #55）", () => {
       expect(screen.queryByTestId("session-tab-p1")).toBeNull()
     );
     expect(archiveUnusedSpy).not.toHaveBeenCalled();
+  });
+
+  it("Issue #1224：会话删除/清空 SSE 清理持久化标签", async () => {
+    const onSpy = vi.spyOn(sseService, "on");
+    const offSpy = vi.spyOn(sseService, "off");
+    try {
+      render(<SessionTabBar />);
+      await waitFor(() =>
+        expect(screen.getByTestId("session-tab-p1")).toBeTruthy()
+      );
+      const deletedHandler = onSpy.mock.calls.find(
+        ([event]) => event === "session:deleted"
+      )?.[1] as ((data: unknown) => void) | undefined;
+      const clearedHandler = onSpy.mock.calls.find(
+        ([event]) => event === "session:cleared"
+      )?.[1] as (() => void) | undefined;
+      expect(deletedHandler).toBeTypeOf("function");
+      expect(clearedHandler).toBeTypeOf("function");
+
+      act(() => deletedHandler?.({ id: "p1" }));
+      await waitFor(() =>
+        expect(screen.queryByTestId("session-tab-p1")).toBeNull()
+      );
+      expect(screen.getByTestId("session-tab-s1")).toBeTruthy();
+
+      act(() => clearedHandler?.());
+      await waitFor(() =>
+        expect(screen.queryByTestId("session-tab-bar")).toBeNull()
+      );
+    } finally {
+      onSpy.mockRestore();
+      offSpy.mockRestore();
+    }
   });
 });

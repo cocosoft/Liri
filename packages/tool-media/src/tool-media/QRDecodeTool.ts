@@ -62,13 +62,32 @@ export function createQRDecodeTool(): Tool {
         };
       }
 
-      if (!fs.existsSync(safeInput.path!)) {
+      // Issue #1534：必须校验常规文件；目录输入不应传给 zbarimg 解码
+      let inputStat: fs.Stats;
+      try {
+        inputStat = fs.statSync(safeInput.path!);
+      } catch {
         return {
           status: ToolExecutionStatus.FAILURE,
           error: MEDIA_ERROR_MESSAGES[MediaErrorCode.FILE_NOT_FOUND],
           executionTime: Date.now() - startTime,
           output: '',
           errorOutput: MEDIA_ERROR_MESSAGES[MediaErrorCode.FILE_NOT_FOUND],
+          metadata: { errorCode: MediaErrorCode.FILE_NOT_FOUND },
+          executionId: `qr_dec_${Date.now()}`,
+          toolName: 'media_qr_decode',
+          timestamp: Date.now(),
+        };
+      }
+      if (!inputStat.isFile()) {
+        const message = `不是文件：${safeInput.path}`;
+        return {
+          status: ToolExecutionStatus.FAILURE,
+          failureKind: 'not_found',
+          error: message,
+          executionTime: Date.now() - startTime,
+          output: '',
+          errorOutput: message,
           metadata: { errorCode: MediaErrorCode.FILE_NOT_FOUND },
           executionId: `qr_dec_${Date.now()}`,
           toolName: 'media_qr_decode',

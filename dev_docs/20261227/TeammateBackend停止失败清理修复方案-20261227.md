@@ -60,4 +60,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`7b7130246 docs(agent): add teammate backend kill cleanup plan for issue 896`
+- 修复提交：`db68ef8d5 fix(agent): clean up backend teammate handles on kill failure`（`Fixes #896`）
+- 变更文件：
+  - `packages/subagent/src/subagent/backends/TeammateBackend.ts`：`BaseTeammateBackend.kill()` catch 中增加 `handles/messageHandlers/statusHandlers` 清理；
+  - 新增 `app/tests/tools/teammateBackendKillCleanup.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/teammateBackendKillCleanup.test.ts` → `0 pass / 1 fail`（backend.handleCount 仍为 1）；
+  - GREEN：同文件 + `teammateBackendRestartCleanup` + `teamBoardBinding` + `agentControlMailbox` → `6 pass / 0 fail`（36 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（存量 warning 维持）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

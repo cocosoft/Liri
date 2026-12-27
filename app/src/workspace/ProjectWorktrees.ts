@@ -240,35 +240,29 @@ export async function listProjectWorktrees(
     }
     let environment: ProjectWorktreeEnvironmentSummary | undefined;
     try {
-      const { loadWorktreeEnvironment, loadWorktreeEnvironmentLastRun } =
+      const { loadWorktreeEnvironment, loadWorktreeEnvironmentLastRuns } =
         await import('@modules/workspaces');
       const config = loadWorktreeEnvironment(repoPath);
       if (config) {
-        const lastRun = loadWorktreeEnvironmentLastRun(repoPath);
+        const runs = loadWorktreeEnvironmentLastRuns(repoPath).map((run) => ({
+          worktreePath: run.worktreePath,
+          phase: run.phase,
+          ...(run.action ? { action: run.action } : {}),
+          ok: run.ok,
+          ...(run.reason ? { reason: run.reason } : {}),
+          ...(run.exitCode !== undefined ? { exitCode: run.exitCode } : {}),
+          ...(run.timedOut !== undefined ? { timedOut: run.timedOut } : {}),
+          finishedAt: run.finishedAt,
+        }));
+        const lastRun = runs[0];
         environment = {
           configured: true,
           setup: config.setup !== undefined,
           cleanup: config.cleanup !== undefined,
           actions: Object.keys(config.actions ?? {}),
           retainWorktrees: config.retainWorktrees === true,
-          ...(lastRun
-            ? {
-                lastRun: {
-                  worktreePath: lastRun.worktreePath,
-                  phase: lastRun.phase,
-                  ...(lastRun.action ? { action: lastRun.action } : {}),
-                  ok: lastRun.ok,
-                  ...(lastRun.reason ? { reason: lastRun.reason } : {}),
-                  ...(lastRun.exitCode !== undefined
-                    ? { exitCode: lastRun.exitCode }
-                    : {}),
-                  ...(lastRun.timedOut !== undefined
-                    ? { timedOut: lastRun.timedOut }
-                    : {}),
-                  finishedAt: lastRun.finishedAt,
-                },
-              }
-            : {}),
+          ...(lastRun ? { lastRun } : {}),
+          ...(runs.length > 0 ? { lastRuns: runs } : {}),
         };
       }
     } catch {

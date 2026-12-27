@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import {
   loadWorktreeEnvironment,
   loadWorktreeEnvironmentLastRun,
+  loadWorktreeEnvironmentLastRuns,
   resolveWorktreeEnvironmentAction,
   resolveWorktreeEnvironmentCommand,
   runWorktreeEnvironmentAction,
@@ -152,6 +153,49 @@ describe('WorktreeEnvironment — 执行与信任门槛', () => {
     expect(lastRun?.action).toBe('test');
     expect(lastRun?.ok).toBe(true);
     expect(lastRun?.worktreePath).toBe(worktree);
+  });
+
+  it('按工作树保留最近执行结果，并兼容旧单条格式', async () => {
+    const cmd = `node -e "require('fs').writeFileSync('action.txt', process.env.LIRI_WORKTREE_ACTION || '')"`;
+    const { root, worktree } = makeWorkspace({ actions: { test: cmd } });
+    const worktree2 = join(root, 'wt2');
+    mkdirSync(worktree2, { recursive: true });
+    await runWorktreeEnvironmentAction({
+      workspaceRoot: root,
+      worktreePath: worktree,
+      action: 'test',
+      trusted: true,
+    });
+    await runWorktreeEnvironmentAction({
+      workspaceRoot: root,
+      worktreePath: worktree2,
+      action: 'test',
+      trusted: true,
+    });
+    const all = loadWorktreeEnvironmentLastRuns(root);
+    expect(all.length).toBe(2);
+    expect(loadWorktreeEnvironmentLastRun(root, worktree)?.worktreePath).toBe(
+      worktree
+    );
+    expect(loadWorktreeEnvironmentLastRun(root, worktree2)?.worktreePath).toBe(
+      worktree2
+    );
+
+    const legacy = makeWorkspace({});
+    writeFileSync(
+      join(legacy.root, '.liri', 'environments', 'last-run.json'),
+      JSON.stringify({
+        worktreePath: legacy.worktree,
+        phase: 'setup',
+        ok: true,
+        finishedAt: 42,
+      }),
+      'utf-8'
+    );
+    expect(
+      loadWorktreeEnvironmentLastRun(legacy.root, legacy.worktree)?.phase
+    ).toBe('setup');
+    expect(loadWorktreeEnvironmentLastRuns(legacy.root).length).toBe(1);
   });
 
   it('未受信/未知 action ⇒ 不执行', async () => {

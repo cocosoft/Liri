@@ -131,6 +131,7 @@ import {
 // T3 stage 3（2026-11-17）：权限闸门（注入断言 / authorizeToolCall / 四条出口）已外移
 // `./permissionGate`；审批结果整形与指纹计算外移 `./toolApprovalOutcome`。
 import type { ToolPermissionPort } from '@openliri/infra/permission';
+import type { WorkMode } from '@openliri/infra/utils/contracts/workMode';
 
 /**
  * **工具执行瞬态**状态（状态机方案 阶段 1.3 取证抽出；消除裸字面量，CS02）。
@@ -408,6 +409,8 @@ export interface ToolExecutionDeps {
    * 以**每次调用传参**的方式生效，不改全局单例（并发会话不串档）。
    */
   getSessionPermissionMode?: (sessionId?: string) => PermissionMode | undefined;
+  /** 2026-12-28：会话工作模式（`metadata.workMode`；`plan` 在授权前硬拒绝变更工具） */
+  getSessionWorkMode?: (sessionId?: string) => WorkMode | undefined;
   /** 2026-12-19（P0 默认安全）：会话级沙箱权限位（缺省 ⇒ 全局 `sandbox.permissionLevel`） */
   getSessionSandboxPermissionLevel?: (
     sessionId?: string
@@ -793,6 +796,7 @@ export class ToolExecutionService {
         resolveRegisteredTool: (name) => this._resolveRegisteredTool(name),
         getSessionApprovalMode: this.deps.getSessionApprovalMode,
         getSessionPermissionMode: this.deps.getSessionPermissionMode,
+        getSessionWorkMode: this.deps.getSessionWorkMode,
         getSessionSandboxPermissionLevel:
           this.deps.getSessionSandboxPermissionLevel,
         getCurrentTurn: this.deps.getCurrentTurn,
@@ -1041,15 +1045,21 @@ export class ToolExecutionService {
       };
     }
     const parentAbort = req.parentContext.abortController;
+    const sessionWorkMode = this.deps.getSessionWorkMode?.(req.sessionId);
     const context: Record<string, unknown> = {
       toolUseId: req.toolCallId,
       sessionId: req.sessionId,
-      ...(effectivePermissionMode === PermissionMode.BYPASS
+      ...(effectivePermissionMode === PermissionMode.BYPASS || sessionWorkMode
         ? {
             policyContext: {
-              permissionAuthorized: true,
-              autoApproved: true,
-              permissionMode: effectivePermissionMode,
+              ...(effectivePermissionMode === PermissionMode.BYPASS
+                ? {
+                    permissionAuthorized: true,
+                    autoApproved: true,
+                    permissionMode: effectivePermissionMode,
+                  }
+                : {}),
+              ...(sessionWorkMode ? { workMode: sessionWorkMode } : {}),
             },
           }
         : {}),
@@ -1701,6 +1711,9 @@ export class ToolExecutionService {
             cwdDecision.recreatedSessionWorkspace
           );
         }
+        const sessionWorkMode = this.deps.getSessionWorkMode?.(
+          toolCall.sessionId
+        );
         const context = {
           toolUseId: normalizedToolCall.id,
           sessionId: toolCall.sessionId,
@@ -1717,12 +1730,18 @@ export class ToolExecutionService {
           // Q3（2026-11-28）：`bypass` 档把"已自动放行"透传给工具 —— 工具内的 **ask 级**
           // 拦截（requireApproval）随之跳过；deny / 硬拦截一律照跑（工具侧既有实现）。
           // 其余档位不注入（`dontAsk` 不得自动执行需要确认的操作）。
-          ...(effectivePermissionMode === 'bypass'
+          // 2026-12-28：workMode 始终随上下文传播，供工作流内层工具复用 Plan Mode 边界。
+          ...(effectivePermissionMode === 'bypass' || sessionWorkMode
             ? {
                 policyContext: {
-                  permissionAuthorized: true,
-                  autoApproved: true,
-                  permissionMode: effectivePermissionMode,
+                  ...(effectivePermissionMode === 'bypass'
+                    ? {
+                        permissionAuthorized: true,
+                        autoApproved: true,
+                        permissionMode: effectivePermissionMode,
+                      }
+                    : {}),
+                  ...(sessionWorkMode ? { workMode: sessionWorkMode } : {}),
                 },
               }
             : {}),

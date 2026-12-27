@@ -921,6 +921,8 @@ export class CronScheduler implements SchedulerLifecycle {
     } finally {
       this.activeJobs--;
       this.inFlightJobs.delete(jobId);
+      // 释放并发槽后立即唤醒调度器，处理因容量不足暂缓的到期任务
+      if (this.running) this.wake();
     }
   }
 

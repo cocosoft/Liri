@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "note": "ESLint legacy 包存量基线（issue #78）：strict 集合由 lint:packages 覆盖；legacy 包按规则 error/warning 计数只降不升，基线带到期日。",
+  "generatedAt": "2026-12-27T01:10:01.957Z",
+  "reason": "P0-4 (#78)：收编 infra/service/kernel 三包 ESLint 存量（prettier 等 6332 项），严格包仍 0 error 阻断；P1-3 统一配置并按规则清零 legacy 基线",
+  "expiresAt": "2027-03-31",
+  "packages": {
+    "infra": {
+      "errors": 2291,
+      "warnings": 737,
+      "rules": {
+        "@typescript-eslint/no-explicit-any": {
+          "errors": 0,
+          "warnings": 175
+        },
+        "@typescript-eslint/no-unused-vars": {
+          "errors": 0,
+          "warnings": 545
+        },
+        "complexity": {
+          "errors": 0,
+          "warnings": 17
+        },
+        "no-console": {
+          "errors": 225,
+          "warnings": 0
+        },
+        "prettier/prettier": {
+          "errors": 2066,
+          "warnings": 0
+        }
+      }
+    },
+    "kernel": {
+      "errors": 15,
+      "warnings": 39,
+      "rules": {
+        "@typescript-eslint/no-explicit-any": {
+          "errors": 0,
+          "warnings": 15
+        },
+        "@typescript-eslint/no-unused-vars": {
+          "errors": 0,
+          "warnings": 24
+        },
+        "prettier/prettier": {
+          "errors": 15,
+          "warnings": 0
+        }
+      }
+    },
+    "service": {
+      "errors": 2985,
+      "warnings": 265,
+      "rules": {
+        "@typescript-eslint/no-explicit-any": {
+          "errors": 0,
+          "warnings": 35
+        },
+        "@typescript-eslint/no-unused-vars": {
+          "errors": 0,
+          "warnings": 210
+        },
+        "complexity": {
+          "errors": 0,
+          "warnings": 20
+        },
+        "no-console": {
+          "errors": 40,
+          "warnings": 0
+        },
+        "prettier/prettier": {
+          "errors": 2945,
+          "warnings": 0
+        }
+      }
+    }
+  }
+}

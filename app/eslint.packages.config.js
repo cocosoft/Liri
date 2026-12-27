@@ -29,6 +29,8 @@ import cfg_dream from './eslint.dream.config.js';
 import cfg_evals from './eslint.evals.config.js';
 import cfg_governance from './eslint.governance.config.js';
 import cfg_hooks from './eslint.hooks.config.js';
+import cfg_infra from './eslint.infra.config.js';
+import cfg_kernel from './eslint.kernel.config.js';
 import cfg_knowledge from './eslint.knowledge.config.js';
 import cfg_office from './eslint.office.config.js';
 import cfg_plugins from './eslint.plugins.config.js';
@@ -39,6 +41,7 @@ import cfg_project from './eslint.project.config.js';
 import cfg_query from './eslint.query.config.js';
 import cfg_resourceGovernor from './eslint.resourceGovernor.config.js';
 import cfg_sandbox from './eslint.sandbox.config.js';
+import cfg_service from './eslint.service.config.js';
 import cfg_skills from './eslint.skills.config.js';
 import cfg_subagent from './eslint.subagent.config.js';
 import cfg_tasks from './eslint.tasks.config.js';
@@ -73,6 +76,8 @@ export default [
   ...cfg_evals,
   ...cfg_governance,
   ...cfg_hooks,
+  ...cfg_infra,
+  ...cfg_kernel,
   ...cfg_knowledge,
   ...cfg_office,
   ...cfg_plugins,
@@ -83,6 +88,7 @@ export default [
   ...cfg_query,
   ...cfg_resourceGovernor,
   ...cfg_sandbox,
+  ...cfg_service,
   ...cfg_skills,
   ...cfg_subagent,
   ...cfg_tasks,

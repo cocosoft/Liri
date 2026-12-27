@@ -395,6 +395,7 @@ export async function handleUpsertPricing(
         | undefined,
       costMultiplier: body.costMultiplier as number | undefined,
       pricingSource: body.pricingSource as string | undefined,
+      isCustom: body.isCustom as boolean | undefined,
     });
     // 刷新 ModelRegistry 定价缓存
     const { ModelRegistry } = await import('../models/ModelRegistry.js');

@@ -2,7 +2,7 @@
 
 - Issue: [#229](https://github.com/cocosoft/Liri/issues/229) `[bug] 定价面板手工定价写入 pricingSource=custom 且未标记 isCustom：官方同步覆盖手工价、记录无法删除`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/components/usage/PricingPanel.tsx`
   - `client/src/services/usageService.ts`
@@ -66,6 +66,12 @@
 - 不改 PricingPanel UI 结构/文案键。
 - 不清理历史 DB 中 `custom` 值（读取归一兼容即可）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #229）
+- `PricingPanel.tsx`：保存统一提交 `pricingSource:"manual"`；按当前列表判断新增/编辑，新增附带 `isCustom:true`，编辑不传 `isCustom`（保留原值）；`emptyForm`/`handleEdit` 同步 manual。
+- `usageService.ts`：`upsertPricing` 参数类型补 `isCustom?: boolean`。
+- `PricingAPI.ts`：`handleUpsertPricing` 透传 `isCustom: body.isCustom as boolean | undefined`。
+- `ModelPricingService.ts`：`rowToRecord` 将历史 `pricingSource='custom'` 归一为 `manual`（官方同步保护 + 徽标 + 可删）。
+- 测试：`PricingPanel.test.tsx`（新增 manual+isCustom / 编辑 manual 不传 isCustom）、`modelPricingUpsert.test.ts`（历史 custom 归一）、契约测试（PricingAPI 透传 isCustom）。
+- 验证：前端定向回归 **26 pass / 0 fail**；后端定向回归 **13 pass / 0 fail**；`app`/`client` typecheck 通过；改动文件 ESLint 0 error（PricingPanel 仅存 1 条既有 hook warning）。

@@ -40,4 +40,12 @@ describe('模型管理编辑链路契约（Issue #83）', () => {
     expect(entry).toContain('context_length: pr.contextWindow');
     expect(src).not.toContain('getModelContextWindow(pr.modelId)');
   });
+
+  it('PricingAPI.handleUpsertPricing 透传 isCustom 与 pricingSource', () => {
+    const src = read('src/ai/api/PricingAPI.ts');
+    expect(src).toContain(
+      'pricingSource: body.pricingSource as string | undefined'
+    );
+    expect(src).toContain('isCustom: body.isCustom as boolean | undefined');
+  });
 });

@@ -16,6 +16,8 @@ import { isMailConfiguredFromStatus } from "./officeStatus";
 import { sessionService } from "../../../services/sessionService";
 import { sseService } from "../../../services/sseService";
 import type { Message } from "../../../types";
+import type { CalendarEventItem } from "../../../types/office";
+import { pickUpcomingCalendarEvents } from "./officeCalendarPreview";
 import { useOfficeHotkeys } from "../../../hooks/useOfficeHotkeys";
 import { LeftPanel } from "./LeftPanel";
 import { CenterPanel } from "./CenterPanel";
@@ -57,7 +59,10 @@ function extractAssistantBlockText(message: Message): string {
 }
 
 /** 助手消息展示正文：优先 content，其次交互/文本块，最后退回占位文案 */
-function resolveAssistantContent(message: Message, placeholder: string): string {
+function resolveAssistantContent(
+  message: Message,
+  placeholder: string,
+): string {
   const content = message.content?.trim();
   if (content) return content;
   return extractAssistantBlockText(message) || placeholder;
@@ -243,12 +248,9 @@ export default function OfficePage() {
             ((calData?.data as unknown as Record<string, unknown>)
               ?.events as Array<Record<string, unknown>>) ?? [];
           setCalendarEvents(
-            events as unknown as Array<{
-              id: string;
-              summary: string;
-              start: string;
-              end: string;
-            }>,
+            pickUpcomingCalendarEvents(
+              events as unknown as CalendarEventItem[],
+            ),
           );
         } catch (err) {
           handleClientError(err, {
@@ -474,9 +476,7 @@ export default function OfficePage() {
         });
 
         if (targetFile) {
-          const referencedIds = new Set(
-            contextRefs.map((ref) => ref.file.id),
-          );
+          const referencedIds = new Set(contextRefs.map((ref) => ref.file.id));
           const beforeSelectedId = officeStore.selectedFile?.id;
           const isReferencedFile =
             referencedIds.has(targetFile.name) ||
@@ -595,8 +595,7 @@ export default function OfficePage() {
             id: message.id,
             role: "assistant",
             content:
-              content ||
-              t("office.docEditedPlaceholder", "(文档已更新)"),
+              content || t("office.docEditedPlaceholder", "(文档已更新)"),
             timestamp: message.timestamp ?? Date.now(),
             ...(editCards.length > 0 ? { editCards } : {}),
           });

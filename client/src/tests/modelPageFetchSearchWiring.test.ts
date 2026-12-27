@@ -47,3 +47,20 @@ describe("ModelPage 获取模型搜索与并发（Issue #186）", () => {
     expect(block).toContain("seq === fetchModelsSeqRef.current");
   });
 });
+
+describe("ModelPage 切换供应商获取模型（Issue #216）", () => {
+  it("切换 Provider 时重置搜索词/页码并显式请求第 1 页", () => {
+    expect(modelPage).toContain("const handleStartFetchModels = useCallback(");
+    const block = sliceBetween(
+      modelPage,
+      "const handleStartFetchModels = useCallback(",
+      "const handleSearchChange",
+    );
+    expect(block).toContain("fetchingProviderId !== id");
+    expect(block).toContain('setModelSearchText("")');
+    expect(block).toContain("setCurrentPage(1)");
+    expect(block).toContain('handleFetchModels(id, { search: "", page: 1 })');
+    expect(modelPage).toContain("onClick={() => handleStartFetchModels(p.id)}");
+    expect(modelPage).not.toContain("onClick={() => handleFetchModels(p.id)}");
+  });
+});

@@ -2,7 +2,7 @@
 
 - Issue: [#216](https://github.com/cocosoft/Liri/issues/216) `[bug] 切换供应商获取模型沿用旧搜索词与页码：可能显示 0 个模型且分页入口消失`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/components/views/ModelPage.tsx`
   - `client/src/tests/modelPageFetchSearchWiring.test.ts`（追加用例）
@@ -58,6 +58,9 @@ Provider 卡片「模型」按钮调用 `handleFetchModels(p.id)` 不传 options
 - 不改 `handleFetchModels` 的请求序号/搜索清空语义（#186 已修）。
 - 不改后端 `ProviderAPI` / `ModelFetcher`。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #216）
+- `ModelPage.tsx` 新增 `handleStartFetchModels(id)`：当 `fetchingProviderId && fetchingProviderId !== id`（切换供应商）时 `setModelSearchText("")`、`setCurrentPage(1)` 并以 `handleFetchModels(id, { search: "", page: 1 })` 拉取；首次/同 Provider 保持原行为。Provider 卡片「模型」按钮改接该方法。
+- `modelPageFetchSearchWiring.test.ts` 追加切换 Provider 重置搜索词/页码接线测试。
+- 验证：client 模型管理定向回归 **32 pass / 0 fail**；`client` typecheck 通过；改动文件 ESLint 0 error（`ModelPage` 仅剩 1 条既有 hook warning）。

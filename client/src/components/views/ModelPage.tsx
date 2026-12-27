@@ -358,6 +358,20 @@ function ProviderPage() {
     [store, currentPage, pageSize, modelSearchText, fetchingProviderId, t],
   );
 
+  const handleStartFetchModels = useCallback(
+    (id: string) => {
+      if (fetchingProviderId && fetchingProviderId !== id) {
+        // 切换供应商：清空上一个供应商遗留的搜索词/页码，避免旧 page 让新供应商返回空列表
+        setModelSearchText("");
+        setCurrentPage(1);
+        handleFetchModels(id, { search: "", page: 1 });
+        return;
+      }
+      handleFetchModels(id);
+    },
+    [fetchingProviderId, handleFetchModels],
+  );
+
   const handleSearchChange = useCallback(
     (text: string) => {
       setModelSearchText(text);
@@ -746,7 +760,7 @@ function ProviderPage() {
                       </div>
                       <div className="flex items-center gap-2 ml-4 shrink-0">
                         <button
-                          onClick={() => handleFetchModels(p.id)}
+                          onClick={() => handleStartFetchModels(p.id)}
                           disabled={
                             fetchingModelsId === p.id ||
                             (p.requiresAuth && !p.apiKey)

@@ -64,4 +64,26 @@ describe('SessionCache 容量与更新语义', () => {
     expect(factoryCalls).toBe(1);
     expect(cache2.has('s', 'k')).toBe(true);
   });
+
+  it('ttlMs 为 NaN 时回退默认 TTL，不产生永不过期条目', () => {
+    const originalNow = Date.now;
+    let now = 1_000_000;
+    Date.now = () => now;
+    try {
+      const cache = new SessionCache<string>({ ttlMs: Number.NaN });
+      cache.set('s', 'k', 'v');
+      expect(cache.has('s', 'k')).toBe(true);
+      now += 5 * 60 * 1000 + 1;
+      expect(cache.has('s', 'k')).toBe(false);
+
+      const perEntry = new SessionCache<string>({ ttlMs: 1000 });
+      perEntry.set('s', 'k', 'v', Number.NaN);
+      expect(perEntry.has('s', 'k')).toBe(true);
+      now += 1500;
+      expect(perEntry.has('s', 'k')).toBe(false);
+      expect(perEntry.get('s', 'k')).toBeUndefined();
+    } finally {
+      Date.now = originalNow;
+    }
+  });
 });

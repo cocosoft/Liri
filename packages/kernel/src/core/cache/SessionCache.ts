@@ -42,8 +42,9 @@ export class SessionCache<T = unknown> {
   constructor(options: SessionCacheOptions = {}) {
     const rawMaxEntries =
       options.maxEntriesPerSession ?? SESSION_CACHE_MAX_ENTRIES;
+    const rawTtlMs = options.ttlMs ?? SESSION_CACHE_TTL_MS;
     this.options = {
-      ttlMs: options.ttlMs ?? SESSION_CACHE_TTL_MS,
+      ttlMs: Number.isNaN(rawTtlMs) ? SESSION_CACHE_TTL_MS : rawTtlMs,
       maxEntriesPerSession: Number.isFinite(rawMaxEntries)
         ? Math.max(0, Math.floor(rawMaxEntries))
         : 0,
@@ -73,7 +74,11 @@ export class SessionCache<T = unknown> {
       }
     }
 
-    const expiresAt = Date.now() + (ttlMs ?? this.options.ttlMs);
+    const rawTtlMs = ttlMs ?? this.options.ttlMs;
+    const effectiveTtlMs = Number.isNaN(rawTtlMs)
+      ? this.options.ttlMs
+      : rawTtlMs;
+    const expiresAt = Date.now() + effectiveTtlMs;
     session.set(key, { value, expiresAt });
   }
 

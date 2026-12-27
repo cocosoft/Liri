@@ -311,6 +311,28 @@ describe("CronPage 冒烟", () => {
     confirmSpy.mockRestore();
   });
 
+  it("行内立即执行失败时显示错误通知且不产生未处理拒绝", async () => {
+    storeState.tasks = [task("a", "alpha", "idle")];
+    storeState.runTaskNow.mockRejectedValueOnce(new Error("run failed"));
+    render(<CronPage />);
+    fireEvent.click(screen.getByTitle("cron.forceRun"));
+    await waitFor(() =>
+      expect(storeState.runTaskNow).toHaveBeenCalledWith("a"),
+    );
+    expect(await screen.findByText("run failed")).toBeInTheDocument();
+  });
+
+  it("行内启停失败时显示错误通知", async () => {
+    storeState.tasks = [task("a", "alpha", "idle")];
+    storeState.toggleTask.mockRejectedValueOnce(new Error("toggle failed"));
+    render(<CronPage />);
+    fireEvent.click(screen.getByTitle("cron.disable"));
+    await waitFor(() =>
+      expect(storeState.toggleTask).toHaveBeenCalledWith("a", false),
+    );
+    expect(await screen.findByText("toggle failed")).toBeInTheDocument();
+  });
+
   it("new 目标冷却按 schedulerStatus.deliveryLimits 生效", () => {
     storeState.schedulerStatus = {
       running: true,

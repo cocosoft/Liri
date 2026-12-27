@@ -1265,6 +1265,7 @@ const zhSettings = {
     createFailed: "创建定时任务失败",
     executeSuccess: "已手动执行任务",
     executeFailed: "执行定时任务失败",
+    toggleFailed: "切换任务状态失败",
     deleteSuccess: "成功删除任务",
     deleteFailed: "删除定时任务失败",
     description: "描述",

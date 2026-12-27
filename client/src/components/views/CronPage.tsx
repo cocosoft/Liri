@@ -380,6 +380,36 @@ function CronPage() {
     }
   };
 
+  const handleRunTaskNow = async (taskId: string) => {
+    try {
+      await runTaskNow(taskId);
+      showNotification(
+        t("cron.executeSuccess", "Executed successfully"),
+        "success",
+      );
+    } catch (e) {
+      showNotification(
+        e instanceof Error
+          ? e.message
+          : t("cron.executeFailed", "Execution failed"),
+        "error",
+      );
+    }
+  };
+
+  const handleToggleTask = async (taskId: string, enabled: boolean) => {
+    try {
+      await toggleTask(taskId, enabled);
+    } catch (e) {
+      showNotification(
+        e instanceof Error
+          ? e.message
+          : t("cron.toggleFailed", "Failed to toggle task status"),
+        "error",
+      );
+    }
+  };
+
   const handleCreateCronTask = async () => {
     const form = newCronForm;
     const missingSchedule =
@@ -624,9 +654,11 @@ function CronPage() {
                               ?.minDeliveryIntervalMs ?? 60_000)
                       }
                       onToggleSelect={() => toggleSelectTask(task.id)}
-                      onRunNow={() => runTaskNow(task.id)}
+                      onRunNow={() => void handleRunTaskNow(task.id)}
                       onEdit={() => openEditModal(task)}
-                      onToggleEnabled={() => toggleTask(task.id, !task.enabled)}
+                      onToggleEnabled={() =>
+                        void handleToggleTask(task.id, !task.enabled)
+                      }
                       onDelete={() => handleDeleteTask(task.id)}
                       onToggleExpand={() =>
                         setExpandedTaskId(

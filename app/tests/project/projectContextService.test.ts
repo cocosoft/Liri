@@ -26,6 +26,30 @@ describe('ProjectContextService.parseLines — Markdown 代码围栏', () => {
     ]);
   });
 
+  it('~~~ 围栏同样跳过代码块内列表/纯文本/标题行', () => {
+    const entries = ProjectContextService.parseLines([
+      '## A',
+      '### [goal] g',
+      '~~~ts',
+      '- not a rule',
+      'plain code line',
+      '## fake-domain',
+      '### [scope] fake-scope',
+      '~~~',
+      '- real constraint',
+    ]);
+
+    expect(entries).toEqual([
+      { type: 'goal', content: 'g', domain: 'A', line: 2 },
+      {
+        type: 'constraint',
+        content: 'real constraint',
+        domain: 'A',
+        line: 9,
+      },
+    ]);
+  });
+
   it('未闭合代码围栏后的内容也按代码块忽略', () => {
     const entries = ProjectContextService.parseLines([
       '### [goal] visible',

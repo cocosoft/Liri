@@ -50,18 +50,31 @@ export class ProjectContextService {
   static parseLines(lines: string[]): ProjectContext[] {
     const entries: ProjectContext[] = [];
     let currentDomain: string | undefined;
-    let inCodeFence = false;
+    let fenceChar: '`' | '~' | null = null;
+    let fenceLen = 0;
 
     for (let i = 0; i < lines.length; i++) {
       const raw = lines[i];
       const trimmed = raw.trim();
 
-      // Markdown 代码围栏：围栏内（含未闭合围栏）不解析为项目上下文
-      if (trimmed.startsWith('```')) {
-        inCodeFence = !inCodeFence;
-        continue;
+      // Markdown 代码围栏（``` / ~~~）：围栏内（含未闭合围栏）不解析为项目上下文
+      const fenceMatch = trimmed.match(/^(`{3,}|~{3,})/);
+      if (fenceMatch) {
+        const marker = fenceMatch[1];
+        const char = marker[0] as '`' | '~';
+        if (fenceChar === null) {
+          fenceChar = char;
+          fenceLen = marker.length;
+          continue;
+        }
+        const rest = trimmed.slice(marker.length).trim();
+        if (char === fenceChar && marker.length >= fenceLen && rest === '') {
+          fenceChar = null;
+          fenceLen = 0;
+          continue;
+        }
       }
-      if (inCodeFence) continue;
+      if (fenceChar !== null) continue;
 
       if (!trimmed) continue;
 

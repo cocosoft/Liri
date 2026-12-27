@@ -282,6 +282,25 @@ export interface ParsedMemorySearchArgs {
   type?: string;
 }
 
+/** GitHub #465：MCP 只读模式（LIRI_MCP_MEMORY_READ_ONLY=1/true/yes/on 禁止写/改/删） */
+export function isMcpMemoryReadOnly(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  const raw = env.LIRI_MCP_MEMORY_READ_ONLY;
+  if (typeof raw !== 'string') return false;
+  return ['1', 'true', 'yes', 'on'].includes(raw.trim().toLowerCase());
+}
+
+export function assertMcpMemoryWriteAllowed(
+  env: Record<string, string | undefined> = process.env
+): void {
+  if (isMcpMemoryReadOnly(env)) {
+    throw new Error(
+      'MCP 记忆服务处于只读模式（LIRI_MCP_MEMORY_READ_ONLY），禁止写入/修改/删除'
+    );
+  }
+}
+
 export const ALL_MCP_MEMORY_SCOPES: McpMemorySearchScope[] = [
   'global',
   'session',
@@ -508,6 +527,7 @@ export async function startMemoryMCPServer(): Promise<void> {
       try {
         switch (name) {
           case 'memory_write': {
+            assertMcpMemoryWriteAllowed();
             const writeArgs = (args ?? {}) as MemoryWriteArgs;
             const { content } = writeArgs;
             if (!content || typeof content !== 'string') {
@@ -545,6 +565,7 @@ export async function startMemoryMCPServer(): Promise<void> {
           }
 
           case 'memory_delete': {
+            assertMcpMemoryWriteAllowed();
             const id = parseMemoryIdArg(args, 'memory_delete');
             const existing = await memoryManager.getMemory(id);
             if (!existing) {
@@ -569,6 +590,7 @@ export async function startMemoryMCPServer(): Promise<void> {
           }
 
           case 'memory_update': {
+            assertMcpMemoryWriteAllowed();
             const parsed = parseMemoryUpdateArgs(args);
             const existing = await memoryManager.getMemory(parsed.id);
             if (!existing) {

@@ -206,7 +206,9 @@ export class CalendarMerger {
       if (!expr) continue;
 
       const occurrences: Array<{ date: string; time: string }> = [];
-      let cursorMs = startMs;
+      // computeNextCronRunMs 返回严格晚于 nowMs 的下一次触发；游标前移 1ms 以包含
+      // 恰好落在查询范围起点（如月/周视图 00:00）的实例，区间仍保持 [start, end)
+      let cursorMs = startMs - 1;
       let truncated = false;
       const tz = job.schedule?.tz ?? timezone;
 

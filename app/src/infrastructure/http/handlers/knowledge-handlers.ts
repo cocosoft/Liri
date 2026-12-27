@@ -379,7 +379,7 @@ export async function handleSearchKnowledge(
       .map((t) => t.trim())
       .filter(Boolean);
     const filterTags = tags ?? urlTags;
-    const hasPostFilter = !!(filterTags?.length || (base && base !== '根目录'));
+    const hasPostFilter = !!(filterTags?.length || base);
     const { stat, open } = await import('fs/promises');
     const { join } = await import('path');
     const kops = await getCoreAPI().getKnowledgeOpsPort();
@@ -397,8 +397,9 @@ export async function handleSearchKnowledge(
     // KB-SEARCH-BASE（2026-08-29 导出复核）：前端 hybridSearch 传 base 期望库内搜索，
     // 原 _base 解析后未使用（死变量）→ 结果混入其他库文档。按 docPath 前缀过滤。
     const inBase = (route: KnowledgeRoutePort): boolean => {
-      if (!base || base === '根目录') return true;
+      if (!base) return true;
       const dp: string = route.docPath ?? '';
+      if (base === '根目录') return !dp.includes('/') && !dp.includes('\\');
       return dp === base || dp.startsWith(`${base}/`);
     };
     // P2-2: 按标签过滤（大小写不敏感）+ base 过滤

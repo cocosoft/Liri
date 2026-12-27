@@ -238,13 +238,7 @@ export class KnowledgeImportTool implements Tool {
     startTime: number
   ): Promise<ToolResult> {
     const raw = await readFile(source, 'utf-8');
-    const docs: Array<{
-      title: string;
-      content: string;
-      category?: string;
-      tags?: string[];
-      source?: string;
-    }> = JSON.parse(raw);
+    const docs: unknown[] = JSON.parse(raw);
 
     if (!Array.isArray(docs)) {
       return {
@@ -263,8 +257,24 @@ export class KnowledgeImportTool implements Tool {
     let imported = 0;
     let skipped = 0;
 
-    for (const doc of docs) {
-      if (!doc.title || !doc.content) {
+    for (const candidate of docs) {
+      if (
+        !candidate ||
+        typeof candidate !== 'object' ||
+        typeof (candidate as Record<string, unknown>).title !== 'string' ||
+        typeof (candidate as Record<string, unknown>).content !== 'string'
+      ) {
+        skipped++;
+        continue;
+      }
+      const doc = candidate as {
+        title: string;
+        content: string;
+        category?: string;
+        tags?: string[];
+        source?: string;
+      };
+      if (doc.title.trim().length === 0 || doc.content.trim().length === 0) {
         skipped++;
         continue;
       }

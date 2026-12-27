@@ -31,26 +31,6 @@
       "owner": "@arch-lead"
     },
     {
-      "id": "FSZ-012",
-      "ruleId": "R04-001",
-      "file": "packages/service/src/session/SessionGateway.ts",
-      "lines": 2033,
-      "targetLines": 2000,
-      "plan": "同步最新 main 后 pre-existing 超限；由 session 域拆分后移除本例外",
-      "expiresAt": "2026-12-31",
-      "owner": "@arch-lead"
-    },
-    {
-      "id": "FSZ-013",
-      "ruleId": "R04-001",
-      "file": "packages/service/src/session/storage/FileSystemUnifiedStorage.ts",
-      "lines": 2200,
-      "targetLines": 2000,
-      "plan": "同步最新 main 后 pre-existing 超限；由 storage 域拆分后移除本例外",
-      "expiresAt": "2026-12-31",
-      "owner": "@arch-lead"
-    },
-    {
       "id": "FSZ-015",
       "ruleId": "R04-001",
       "file": "app/src/runtime/api/CoreAPIImpl.ts",

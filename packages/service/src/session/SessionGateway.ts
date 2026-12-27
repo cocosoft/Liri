@@ -178,6 +178,12 @@ import {
   type SessionGatewayKernelRead,
 } from './gateway/kernelRead.js';
 import { getSessionGatewayKernelForkProvider } from './gateway/kernelFork.js';
+import {
+  deleteSessionFromGateway,
+  listTrashSessionsFromGateway,
+  restoreTrashSessionFromGateway,
+  type SessionRemovalHost,
+} from './gateway/sessionRemovalOps.js';
 /**
  * 网关配置
  */
@@ -836,15 +842,11 @@ export class SessionGateway {
     this.crashRecoveryManager.setTurnOpenProbe(probe);
   }
 
-  /**
-   * 删除会话
-   */
   /** 2026-12-26（Phase 35）：列出会话回收站条目 */
   async listTrashSessions(): Promise<
     import('./storage/UnifiedStorage.js').TrashSessionEntry[]
   > {
-    const store = await this.store();
-    return store.listTrashSessions ? await store.listTrashSessions() : [];
+    return listTrashSessionsFromGateway(this.sessionRemovalHost());
   }
 
   /** 2026-12-26（Phase 35）：从回收站恢复最近删除的会话 */
@@ -852,106 +854,28 @@ export class SessionGateway {
     sessionId: string,
     trashId?: string
   ): Promise<import('./storage/UnifiedStorage.js').RestoreTrashResult> {
-    const store = await this.store();
-    if (!store.restoreTrashSession) {
-      return { ok: false, sessionId, reason: 'not_found' };
-    }
-    const result = await store.restoreTrashSession(sessionId, trashId);
-    if (result.ok) {
-      this.sessionStore?.invalidate(sessionId);
-      this.eventBus?.emit(
-        createSessionLifecycleEvent('session:created', sessionId, {
-          sessionKey: sessionId,
-          metadata: { restoredFromTrash: true },
-        })
-      );
-    }
-    return result;
+    return restoreTrashSessionFromGateway(
+      this.sessionRemovalHost(),
+      sessionId,
+      trashId
+    );
   }
 
+  /** 删除会话 */
   async deleteSession(sessionId: string): Promise<void> {
-    const startedAt = Date.now();
-    logger.debug('deleteSession:入口，新链存储', { sessionId });
+    return deleteSessionFromGateway(this.sessionRemovalHost(), sessionId);
+  }
 
-    const store = await this.store();
-    // 2026-12-26（Phase 34）：删除前仅取 messageIds 供 FTS 清理；空会话缺 messages.jsonl
-    // 属预期态，不落 loadMessages 告警/不触发 K-6 自愈。
-    const messages = await store.getMessages(sessionId, {
-      skipMissingReconciliation: true,
-    });
-    // BUG-3 修复：删除前记录 messageIds，供 FTS5 索引清理使用——
-    // 原实现监听器在删除后重新 getMessages 得到空数组，导致索引残留（幽灵数据）。
-    const messageIds = messages.map((m) => m.id);
-    logger.debug('deleteSession:已读取消息（删除前）', {
-      sessionId,
-      messageCount: messages.length,
-      messageIds,
-    });
-
-    await store.deleteSession(sessionId);
-    logger.debug('deleteSession:storage.deleteSession 完成', {
-      sessionId,
-      costMs: Date.now() - startedAt,
-    });
-    // 新内核承载会话的数据独立存放在内核根目录；必须一并删除，否则列表/读取会复活。
-    const kernelDelete =
-      this.config.kernelRead?.deleteSession ??
-      getSessionGatewayKernelReadProvider()?.deleteSession;
-    if (kernelDelete) {
-      await kernelDelete(sessionId);
-      logger.debug('deleteSession:内核会话数据已删除', { sessionId });
-    }
-    // M2：直写 storage 删除后失效 SessionStore 缓存对应 key
-    this.sessionStore?.invalidate(sessionId);
-
-    await this.transcriptManager.deleteTranscript(sessionId);
-    logger.debug('deleteSession:transcript 已删除', {
-      sessionId,
-    });
-
-    // BUG-3 修复：事件名统一为复数 messages:deleted（原单数 message:deleted 孤发无人消费），
-    // 携带 messageIds 供 :456 监听器清理 FTS5 索引。
-    this.eventBus?.emit(
-      createSessionLifecycleEvent('messages:deleted', sessionId, {
-        sessionKey: sessionId,
-        metadata: { messageIds, messageCount: messages.length },
-      })
-    );
-    logger.debug('deleteSession:已 emit messages:deleted 事件', {
-      sessionId,
-      messageCount: messages.length,
-    });
-
-    this.eventBus?.emit(
-      createSessionLifecycleEvent('session:deleted', sessionId, {
-        sessionKey: sessionId,
-        metadata: { messageIds, messageCount: messages.length },
-      })
-    );
-    logger.debug('deleteSession:已 emit session:deleted 事件', {
-      sessionId,
-      messageCount: messages.length,
-    });
-
-    const remoteSession = this.remoteSessions.get(sessionId);
-    if (remoteSession) {
-      remoteSession.disconnect();
-      this.remoteSessions.delete(sessionId);
-      logger.info('deleteSession:已断开远程会话连接', { sessionId });
-    }
-
-    const ws = this.webSockets.get(sessionId);
-    if (ws) {
-      ws.close();
-      this.webSockets.delete(sessionId);
-      logger.info('deleteSession:已关闭 WebSocket 订阅', { sessionId });
-    }
-
-    logger.info('deleteSession:完成', {
-      sessionId,
-      messageCount: messages.length,
-      costMs: Date.now() - startedAt,
-    });
+  private sessionRemovalHost(): SessionRemovalHost {
+    return {
+      store: () => this.store(),
+      config: this.config,
+      sessionStore: this.sessionStore,
+      eventBus: this.eventBus,
+      transcriptManager: this.transcriptManager,
+      remoteSessions: this.remoteSessions,
+      webSockets: this.webSockets,
+    };
   }
 
   /**

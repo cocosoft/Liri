@@ -133,95 +133,18 @@ import type { ThinkingProviderChunk } from '@modules/ai';
 import type { ToolAwareClient, ToolDefinition } from '@modules/ai';
 import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
 
+import {
+  buildRequestEndPayload,
+  persistStreamStatusNotice,
+  recordAttemptTiming,
+  warnRequestEndAppendFailure,
+  type StepAttemptInput,
+  type StepAttemptOutcome,
+} from './stepAttemptSupport';
+export { createStreamOwnership } from './stepAttemptSupport';
+export type * from './stepAttemptSupport';
+
 const logger = getLogger('chat:streamFlow');
-
-type PreparedStreamCtx = Awaited<
-  ReturnType<ChatOrchestratorHost['_prepareStreamSession']>
->;
-
-/** 互斥锁 / 资源治理准入：跨 `try/finally` 共享（中止时返回值不交付，故原地写入） */
-export interface StreamAttemptOwnership {
-  mutexHeld: boolean;
-  governorAdmitted: boolean;
-  /** L3（2026-12-12）：尝试收口追踪（同一对象，收尾据此补写 `request/end`） */
-  attempt: StreamAttemptTrace;
-}
-
-/**
- * 创建跨 `try/finally` 共享的所有权对象（**唯一构造点**）。
- *
- * 为什么把尝试收口追踪也放进来：`streamMessageFlow` 的函数行数受棘轮约束
- * （`function-size-baseline.json`：只允许缩小）⇒ 复用既有对象，不新增顶层 `const`。
- */
-export function createStreamOwnership(): StreamAttemptOwnership {
-  return {
-    mutexHeld: false,
-    governorAdmitted: false,
-    attempt: { open: false, settled: false, threw: false },
-  };
-}
-
-/** `turn/start` ↔ `turn/end` 配对追踪（中止补齐用；与调用方共享同一对象） */
-export interface StreamTurnTrace {
-  started: boolean;
-  turnNo: number;
-  ended: boolean;
-}
-
-/**
- * 尝试收口追踪（L3「尝试收口契约」，2026-12-12；`INV-EC-O6`）
- *
- * **为什么与调用方共享同一对象**：客户端中止时消费方 `.return()` 关闭本生成器 ⇒
- * 返回值不交付、`request/end` 也不会被本函数写到 ⇒ 事件流会留下"有 `request/start`
- * 无 `request/end`"的悬空尝试。共享对象让 `finalizeStreamFlow` 在收尾时补写一条
- * （归因 `aborted` / `error`，由 `threw` 区分）。
- */
-export interface StreamAttemptTrace {
-  /** 当前有已发出、尚未收口的请求 */
-  open: boolean;
-  /** 当前尝试已由本函数收口（正常出口写过 `request/end`） */
-  settled: boolean;
-  /** 调用方是否观察到异常穿透（决定补写归因为 `error` 还是 `aborted`） */
-  threw: boolean;
-  /** 当前尝试的 requestId（能拿才写） */
-  requestId?: number;
-  /** 当前尝试归属的 turn（能拿才写） */
-  turn?: number;
-}
-
-/** 一次 step 尝试（含其重试）的入参：turn 边界准备 + 共享所有权 */
-export interface StepAttemptInput {
-  host: ChatOrchestratorHost;
-  session: ChatSession;
-  options?: StreamMessageOptions;
-  turnModel?: string;
-  assistantMessageId: string;
-  streamSpan: PreparedStreamCtx['streamSpan'];
-  streamAbortController: AbortController;
-  mutex: PreparedStreamCtx['mutex'];
-  activeClient: ToolAwareClient;
-  toolDefinitions: ToolDefinition[];
-  /** 本轮 API 消息（循环内可能被截断/追加续写消息而替换） */
-  apiMessages: Array<Record<string, unknown>>;
-  emitEvent: ReturnType<typeof makeEventEmitter>;
-  turnTrace: StreamTurnTrace;
-  ownership: StreamAttemptOwnership;
-  /** P1 策略契约（由 turn 边界按 preset 解析后传入；本文件只读） */
-  policy: AttemptPolicy;
-}
-
-/** step 尝试的终态交付（turn 边界据此做结果整形，不重新判定任何分支） */
-export interface StepAttemptOutcome {
-  finalResponse: ChatResponse | null;
-  accumulatedContent: string;
-  /** 循环内可能被替换（截断续写 / 降级指令注入 / 上下文截断）后的最终消息 */
-  apiMessages: Array<Record<string, unknown>>;
-  retryState: MaxOutputRetryState;
-  streamErrorDetail?: string;
-  currentTurnNo: number;
-  currentRequestId?: number;
-  streamStats: ReturnType<typeof createStreamLoopStats>;
-}
 
 export async function* runStepAttempt(
   input: StepAttemptInput
@@ -284,22 +207,9 @@ export async function* runStepAttempt(
   // **声明在 while 外**：成功分支之后（`pipeline.recordUsage()`）仍需用它写用量条；
   // 重试轮会整体覆盖为新一轮的 requestId。取不到 ⇒ undefined（完成侧不写该字段）。
   let currentRequestId: number | undefined;
-  /**
-   * 重试/终态提示落盘（P0 落盘缺口 2026-08-25：重试类提示写 `assistant/status`，
-   * 刷新后回放可见）。P2-1c：单一 append 入口（失败不阻断主流程 · CS03）——
-   * `yield` 侧仍留在各分支（生成器内不能经函数转发 `yield`）。
-   */
-  const persistStatusNotice = async (notice: RetryNotice): Promise<void> => {
-    await emitEvent({
-      // P3-7a: seq 由 append 原子分配（seq: 0）
-      type: 'assistant/status',
-      schemaVersion: 1,
-      seq: 0,
-      time: Date.now(),
-      sessionId: session.id,
-      data: notice.eventData,
-    });
-  };
+  const persistStatusNotice = (notice: RetryNotice): Promise<void> =>
+    persistStreamStatusNotice(emitEvent, session.id, notice);
+
   // L3（2026-12-12）：本次尝试是否已收口（幂等守卫）+ 本尝试起点（`durationMs` 用）。
   // **未用 try/finally 包裹循环体** —— 与 `endLlmRequestSpan` 同一先例（整体包裹会给既有
   // 数百行带来大范围缩进，违反"外科手术式修改"）⇒ 各退出路径显式调用 + 守护幂等；
@@ -324,24 +234,16 @@ export async function* runStepAttempt(
       (sid, event) => host.appendStreamEvent(sid, event),
       session.id,
       currentRequestId,
-      {
+      buildRequestEndPayload(
         outcome,
-        turn: currentTurnNo > 0 ? currentTurnNo : undefined,
+        currentTurnNo > 0 ? currentTurnNo : undefined,
         stopReason,
-        durationMs:
-          attemptStartedAt > 0
-            ? Math.max(0, Date.now() - attemptStartedAt)
-            : undefined,
-      }
+        attemptStartedAt
+      )
     );
-    if (!appended || !appended.ok) {
-      logger.warn('request/end 事件追加失败（尝试结局归因）', {
-        sessionId: session.id,
-        outcome,
-        reason: appended?.reason ?? 'append-threw',
-      });
-    }
+    warnRequestEndAppendFailure(appended, session.id, outcome);
   };
+
   // P2 修复（AB-1）：mutex 仅首轮获取（重试轮重复 acquire 会因 release 未执行而 30s 超时）
   // （`ownership.mutexHeld` 由调用方在 try 外持有 ⇒ 本生成器中止时外层 finally 仍可释放）
   while (true) {
@@ -777,44 +679,14 @@ export async function* runStepAttempt(
       finalResponse = result.value as unknown as ChatResponse;
       logFinalRawResponse(session.id, finalResponse);
 
-      // TTFT 接线（2026-09-22）：本轮请求的延迟指标**汇总为一条**事件落盘。
-      //
-      // **口径如实**：`ttfb` = 端到端**首块（字节）**延迟；`ttft` = 端到端**首个内容
-      // chunk**（正文擦洗后非空 / thinking 有内容）延迟。两者**均含准备阶段**
-      // （API 消息构建 / 压缩估算等），**不等于纯模型生成延迟** —— provider 侧的真值
-      // 见 TR-20（D5 切换后该属性名为 `liri.ttft_ms`；其语义仍为 TTFB，需另行修正）。
-      //
-      // **只对成功请求落盘**：失败请求已有 `system/error` 事件（catch 块），且 catch 内
-      // 存在 `continue`（上下文降级重试）等多条退出路径，避免重复埋点。
-      // **纯 tool_call 响应可能无内容 chunk** ⇒ `ttft` 缺省不写（不拿 ttfb 冒充 ttft）。
-      //
-      // P2-2（2026-09-23）：携带本请求的 `requestId`（= 同请求 `request/start` 的 seq）
-      // ⇒ 与**用量条**（`ChatManager.recordChatResponseUsage`）归并到同一请求区间。
-      // 拿不到（start 落盘失败）⇒ 不写该字段，读端如实视为"无可配对区间"。
-      if (firstChunkElapsedMs !== null) {
-        // P2-1m（2026-10-10）：载荷构造外移为**纯函数**（`buildRequestTimingPayload`；
-        // `ttfb`/`ttft`/`requestId` 三字段的"有值才写"口径见其头注）。
-        const requestTiming = buildRequestTimingPayload({
-          ttfbMs: firstChunkElapsedMs,
-          ttftAt: pumpState.firstContentChunkAt,
-          requestStartAt,
-          requestId: currentRequestId,
-        });
-        const timingAppend = await host.appendStreamEvent(session.id, {
-          type: 'metric/timing',
-          seq: 0, // seq 由 append 原子分配
-          time: Date.now(),
-          sessionId: session.id,
-          data: requestTiming,
-        });
-        if (!timingAppend.ok) {
-          logger.warn('metric/timing 事件追加失败（请求延迟）', {
-            sessionId: session.id,
-            reason: timingAppend.reason,
-          });
-        }
-      }
-
+      await recordAttemptTiming({
+        host,
+        sessionId: session.id,
+        firstChunkElapsedMs,
+        firstContentChunkAt: pumpState.firstContentChunkAt,
+        requestStartAt,
+        requestId: currentRequestId,
+      });
       // TR-20：本轮成功 ⇒ 结束 span（含真 TTFT；无内容 chunk 时不带 ttftMs）
       endLlmRequestSpan();
     } else {

@@ -38,6 +38,28 @@ const logger = getLogger('http:config');
 
 // ========== Config Handlers ==========
 
+/** 按顶层 key 或点号嵌套路径从（已脱敏）配置对象读取值 */
+function readConfigValueByKey(
+  config: Record<string, unknown>,
+  key: string
+): unknown {
+  if (key in config) return config[key];
+  let current: unknown = config;
+  for (const segment of key.split('.')) {
+    if (
+      current === null ||
+      typeof current !== 'object' ||
+      Array.isArray(current)
+    ) {
+      return undefined;
+    }
+    const record = current as Record<string, unknown>;
+    if (!(segment in record)) return undefined;
+    current = record[segment];
+  }
+  return current;
+}
+
 export async function handleListConfig(
   ctx: HandlerCtx,
   req: http.IncomingMessage,
@@ -45,7 +67,7 @@ export async function handleListConfig(
 ): Promise<void> {
   try {
     const { configManager } = await import('@openliri/infra/config');
-    const globalConfig = configManager.getGlobalConfig();
+    const globalConfig = configManager.getRedactedGlobalConfig();
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(globalConfig || {}));
   } catch {
@@ -65,7 +87,11 @@ export async function handleGetConfig(
 ): Promise<void> {
   try {
     const { configManager } = await import('@openliri/infra/config');
-    const value = configManager.getConfigValue(key);
+    const redacted = configManager.getRedactedGlobalConfig() as unknown as Record<
+      string,
+      unknown
+    >;
+    const value = readConfigValueByKey(redacted, key);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ key, value }));
   } catch {

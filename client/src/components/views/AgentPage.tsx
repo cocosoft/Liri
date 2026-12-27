@@ -26,6 +26,7 @@ function AgentPage() {
     error,
     taskProgress,
     taskLogs,
+    taskLogsError,
     loadTasks,
     executeTask,
     deleteTask,
@@ -324,6 +325,14 @@ function AgentPage() {
                             ))}
                           </ul>
                         </div>
+                      )}
+                      {taskLogsError && (
+                        <p
+                          className="text-xs text-red-500 dark:text-red-400"
+                          role="alert"
+                        >
+                          {t("agent.logsLoadFailed")}
+                        </p>
                       )}
                       {taskLogs.length > 0 && (
                         <div>

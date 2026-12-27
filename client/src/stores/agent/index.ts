@@ -101,6 +101,7 @@ export function useAgentStore(): AgentStore {
     // ─── AgentDetailStore ───
     selectedTask: detailState.selectedTask,
     taskLogs: detailState.taskLogs,
+    taskLogsError: detailState.taskLogsError,
     selectTask: detailState.selectTask,
     getTaskLogs: detailState.getTaskLogs,
 
@@ -120,6 +121,7 @@ export function getAgentStoreState(): AgentStore {
     ...list,
     selectedTask: detail.selectedTask,
     taskLogs: detail.taskLogs,
+    taskLogsError: detail.taskLogsError,
     selectTask: detail.selectTask,
     getTaskLogs: detail.getTaskLogs,
     syncSelectedTask: detail.syncSelectedTask,

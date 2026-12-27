@@ -21,6 +21,7 @@ let logsRequestSeq = 0;
 export interface AgentDetailSlice {
   selectedTask: AgentTask | null;
   taskLogs: string[];
+  taskLogsError: string | null;
 
   selectTask: (task: AgentTask | null) => void;
   getTaskLogs: (id: string) => Promise<void>;
@@ -33,6 +34,7 @@ export interface AgentDetailSlice {
 export const useAgentDetailStore = create<AgentDetailSlice>((set, get) => ({
   selectedTask: null,
   taskLogs: [],
+  taskLogsError: null,
 
   /** 选中任务并加载日志 */
   selectTask: (task) => {
@@ -41,18 +43,18 @@ export const useAgentDetailStore = create<AgentDetailSlice>((set, get) => ({
       get().getTaskLogs(task.id);
     } else {
       logsRequestSeq += 1;
-      set({ selectedTask: null, taskLogs: [] });
+      set({ selectedTask: null, taskLogs: [], taskLogsError: null });
     }
   },
 
   /** 获取任务日志 */
   getTaskLogs: async (id) => {
     const seq = ++logsRequestSeq;
-    set({ taskLogs: [] });
+    set({ taskLogs: [], taskLogsError: null });
     try {
       const logs = await agentService.getTaskLogs(id);
       if (seq !== logsRequestSeq) return;
-      set({ taskLogs: logs });
+      set({ taskLogs: logs, taskLogsError: null });
       logger.debug("任务日志加载完成", { taskId: id, logCount: logs.length });
     } catch (e) {
       if (seq !== logsRequestSeq) return;
@@ -61,6 +63,7 @@ export const useAgentDetailStore = create<AgentDetailSlice>((set, get) => ({
         action: "getTaskLogs",
       });
       logger.error("任务日志加载失败", { taskId: id, error: String(e) });
+      set({ taskLogsError: e instanceof Error ? e.message : String(e) });
     }
   },
 
@@ -68,7 +71,7 @@ export const useAgentDetailStore = create<AgentDetailSlice>((set, get) => ({
   syncSelectedTask: (updated) => {
     if (updated === null) {
       logsRequestSeq += 1;
-      set({ selectedTask: null, taskLogs: [] });
+      set({ selectedTask: null, taskLogs: [], taskLogsError: null });
       return;
     }
     set({ selectedTask: updated });

@@ -1176,7 +1176,9 @@ export class CronService {
         if (existing.state === CRON_JOB_STATE.completed) {
           throw new CronValidationError('已完成任务不能暂停');
         }
-        validateCronTransition(existing.state, CRON_JOB_STATE.paused);
+        if (existing.state !== CRON_JOB_STATE.paused) {
+          validateCronTransition(existing.state, CRON_JOB_STATE.paused);
+        }
         updated.state = CRON_JOB_STATE.paused;
         updated.enabled = false;
         updated.nextRunAt = undefined;
@@ -1192,7 +1194,10 @@ export class CronService {
         if (isRepeatExhausted(updated.repeat)) {
           throw new CronValidationError(REPEAT_EXHAUSTED_MESSAGE);
         }
-        if (existing.state !== CRON_JOB_STATE.completed) {
+        if (
+          existing.state !== CRON_JOB_STATE.completed &&
+          existing.state !== CRON_JOB_STATE.scheduled
+        ) {
           validateCronTransition(existing.state, CRON_JOB_STATE.scheduled);
         }
         const next =

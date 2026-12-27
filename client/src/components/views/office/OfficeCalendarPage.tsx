@@ -276,6 +276,9 @@ export default function OfficeCalendarPage() {
           statusWrapped?.error?.message ||
             t("office.calLoadError", "加载日历失败"),
         );
+        // 避免旧时间范围日程在新月份/视图标题下继续展示
+        setMergedCalendar(null);
+        setCalendarEvents([]);
         return;
       }
       const { start, end } = getCalendarViewRange({
@@ -303,11 +306,15 @@ export default function OfficeCalendarPage() {
           resWrapped?.error?.message ||
             t("office.calLoadError", "加载日历失败"),
         );
+        setMergedCalendar(null);
+        setCalendarEvents([]);
         return;
       }
       const envelope = resWrapped.data;
       if (!envelope?.data) {
         setError(t("office.calLoadError", "加载日历失败"));
+        setMergedCalendar(null);
+        setCalendarEvents([]);
         return;
       }
       setError(null);
@@ -325,6 +332,8 @@ export default function OfficeCalendarPage() {
         action: "refreshMerged",
       });
       setError(t("office.calLoadError", "加载日历失败"));
+      setMergedCalendar(null);
+      setCalendarEvents([]);
     } finally {
       setCalendarLoading(false);
     }

@@ -293,6 +293,25 @@ describe("OfficeCalendarPage 拖拽改期与右键编辑", () => {
     );
   });
 
+  it("切换月份后加载失败：清除旧范围事件并展示错误", async () => {
+    await renderPage([makeEvent()]);
+    officeServiceMock.getCalendarMerged.mockResolvedValue({
+      ok: false,
+      error: { code: 500, message: "聚合失败" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /下月/ }));
+
+    await waitFor(() =>
+      expect(screen.getByText("聚合失败")).toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(useOfficeStore.getState().mergedCalendar).toBeNull(),
+    );
+    expect(useOfficeStore.getState().calendarEvents).toEqual([]);
+    expect(document.querySelector('[data-cal-event-id="ev-1"]')).toBeNull();
+  });
+
   it("右键编辑日程：按完整事件预填弹窗，保存时清空字段传空串并解析标签", async () => {
     officeServiceMock.updateCalendarEvent.mockResolvedValue({ ok: true });
     const event = makeEvent();

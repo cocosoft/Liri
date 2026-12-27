@@ -20,6 +20,7 @@ import * as dns from 'dns';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createHash } from 'crypto';
+import { fileURLToPath } from 'node:url';
 
 const logger = getLogger('tool-media:ImageDownloader');
 
@@ -212,18 +213,12 @@ export class ImageDownloader {
    * 处理 file:// URI
    */
   private handleFileUri(url: string, traceId: string): ImageDownloadResult {
+    // Issue #1326：使用标准 fileURLToPath 解析（跨平台处理盘符/UNC/百分号编码/中文路径）
     let filePath: string;
-    if (url.startsWith('file:///')) {
-      filePath = url.substring(8);
-    } else if (url.startsWith('file://')) {
-      filePath = url.substring(7);
-    } else {
+    try {
+      filePath = fileURLToPath(url);
+    } catch {
       throw new Error(`Invalid file URI: ${url}`);
-    }
-
-    // Windows 路径处理
-    if (process.platform === 'win32' && filePath.match(/^[a-zA-Z]:/)) {
-      filePath = filePath.replace(/^\//, '');
     }
 
     if (!fs.existsSync(filePath)) {
@@ -231,9 +226,27 @@ export class ImageDownloader {
     }
 
     const stat = fs.statSync(filePath);
+    if (!stat.isFile()) {
+      throw new Error(`Not a regular file: ${filePath}`);
+    }
+    if (stat.size > this.config.maxSize!) {
+      throw new Error(
+        `图片过大（${(stat.size / 1024 / 1024).toFixed(1)}MB），上限 ${(this.config.maxSize! / 1024 / 1024).toFixed(0)}MB`
+      );
+    }
+
     const buffer = fs.readFileSync(filePath);
+    if (buffer.length > this.config.maxSize!) {
+      throw new Error(
+        `图片过大（${(buffer.length / 1024 / 1024).toFixed(1)}MB），上限 ${(this.config.maxSize! / 1024 / 1024).toFixed(0)}MB`
+      );
+    }
+
     const formatResult = imageFormatDetector.detectFormat(buffer);
-    const mimeType = formatResult?.mimeType || 'application/octet-stream';
+    if (!formatResult) {
+      throw new Error('下载内容不是有效的图片格式');
+    }
+    const mimeType = formatResult.mimeType;
 
     logger.info('file:// URI 已读取', {
       traceId,

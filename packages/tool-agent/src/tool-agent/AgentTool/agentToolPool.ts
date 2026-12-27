@@ -22,6 +22,7 @@
 import type {
   Tool,
   ToolCallProgress,
+  ToolParam,
 } from '@openliri/infra/utils/toolContract/Tool';
 import type { AgentToolProgress } from '@openliri/infra/utils/toolContract/ToolProgress';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
@@ -37,6 +38,70 @@ import { isValidMcpName } from '@openliri/mcp/normalization';
 import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('tools:agentTool');
+
+/**
+ * ToolParam → JSON Schema 投影（issue #567）。
+ *
+ * 与 `ToolRegistry.getToolSchemas()` 的 U-03 字段集对齐：`type/description/default`
+ * 之外透传 `enum/minimum/maximum/items/minLength/maxLength`；数组 `items` 支持
+ * `type/description/properties/required`，嵌套子字段透传 `enum/minimum/maximum`。
+ * （主聊天链路与子代理链路的工具 schema 必须同口径，避免模型对枚举/边界/数组结构失明。）
+ */
+function toToolParamSchema(param: ToolParam): Record<string, unknown> {
+  const schema: Record<string, unknown> = {
+    type: param.type,
+    description: param.description,
+  };
+  if (param.default !== undefined) schema.default = param.default;
+  if (Array.isArray(param.enum) && param.enum.length > 0) {
+    schema.enum = param.enum;
+  }
+  if (typeof param.minimum === 'number') schema.minimum = param.minimum;
+  if (typeof param.maximum === 'number') schema.maximum = param.maximum;
+
+  if (param.type === 'array') {
+    if (param.items) {
+      const itemsSchema: Record<string, unknown> = { type: param.items.type };
+      if (param.items.description) {
+        itemsSchema.description = param.items.description;
+      }
+      if (
+        param.items.properties &&
+        Object.keys(param.items.properties).length > 0
+      ) {
+        const properties: Record<string, unknown> = {};
+        const required: string[] = [];
+        for (const [key, subParam] of Object.entries(param.items.properties)) {
+          const subSchema: Record<string, unknown> = {
+            type: subParam.type,
+            description: subParam.description,
+          };
+          if (Array.isArray(subParam.enum) && subParam.enum.length > 0) {
+            subSchema.enum = subParam.enum;
+          }
+          if (typeof subParam.minimum === 'number') {
+            subSchema.minimum = subParam.minimum;
+          }
+          if (typeof subParam.maximum === 'number') {
+            subSchema.maximum = subParam.maximum;
+          }
+          properties[key] = subSchema;
+          if (subParam.required) required.push(key);
+        }
+        itemsSchema.properties = properties;
+        if (required.length > 0) itemsSchema.required = required;
+      }
+      schema.items = itemsSchema;
+    }
+    if (typeof param.minLength === 'number') {
+      schema.minLength = param.minLength;
+    }
+    if (typeof param.maxLength === 'number') {
+      schema.maxLength = param.maxLength;
+    }
+  }
+  return schema;
+}
 
 /**
  * `AgentToolPool` 的宿主依赖（全部 getter/闭包：宿主状态在 run 期内可变）。
@@ -327,13 +392,7 @@ export class AgentToolPool {
           type: 'object' as const,
           properties: info.params.reduce(
             (acc, param) => {
-              acc[param.name] = {
-                type: param.type,
-                description: param.description,
-              };
-              if (param.default !== undefined) {
-                (acc[param.name] as any).default = param.default;
-              }
+              acc[param.name] = toToolParamSchema(param);
               return acc;
             },
             {} as Record<string, unknown>

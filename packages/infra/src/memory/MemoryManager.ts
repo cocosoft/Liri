@@ -1132,23 +1132,25 @@ export class MemoryManagerImpl
 
   /** 记录召回：仅自增 metadata.accessCount 并保存（不改正文/updatedAt；单条失败不影响检索） */
   async recordMemoryAccess(ids: string[]): Promise<void> {
-    let recorded = 0;
-    for (const id of new Set(ids)) {
-      try {
-        const memory = await this.store.readMemory(id);
-        if (!memory) continue;
-        memory.metadata.accessCount = (memory.metadata.accessCount ?? 0) + 1;
-        await this.store.saveMemory(memory);
-        this.retriever.updateIndex(memory);
-        recorded += 1;
-      } catch (err) {
-        await handleError(err, {
-          module: "memory:memoryManager",
-          action: "recordMemoryAccess",
-        });
+    await withMemoryWriteLock(this.storeDir, async () => {
+      let recorded = 0;
+      for (const id of new Set(ids)) {
+        try {
+          const memory = await this.store.readMemory(id);
+          if (!memory) continue;
+          memory.metadata.accessCount = (memory.metadata.accessCount ?? 0) + 1;
+          await this.store.saveMemory(memory);
+          this.retriever.updateIndex(memory);
+          recorded += 1;
+        } catch (err) {
+          await handleError(err, {
+            module: "memory:memoryManager",
+            action: "recordMemoryAccess",
+          });
+        }
       }
-    }
-    this.observability.recordAccess(recorded);
+      this.observability.recordAccess(recorded);
+    });
   }
 
   /** GitHub #497：关系图统计（节点/边/类型分布） */ getMemoryRelationGraphStats(): RelationNetworkStats { return memoryRelationGraph.getStats(); }

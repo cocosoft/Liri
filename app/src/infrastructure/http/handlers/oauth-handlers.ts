@@ -27,6 +27,7 @@
 import type http from 'http';
 import { sendError, readRequestBody } from './handler-utils';
 import { createOAuthProviderStore } from '@openliri/infra/oauth';
+import { AppError } from '@openliri/infra/error';
 
 const providerStore = createOAuthProviderStore();
 
@@ -57,21 +58,47 @@ export async function handleUpdateOAuthProvider(
   res: http.ServerResponse,
   providerId: string
 ): Promise<void> {
+  let parsed: unknown;
   try {
     const body = await readRequestBody(req);
-    const { clientId, clientSecret, redirectUri, scopes, enabled } =
-      JSON.parse(body);
+    parsed = JSON.parse(body);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: { message: 'Invalid JSON body' } }));
+    return;
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    res.writeHead(400, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({ error: { message: 'Request body must be an object' } })
+    );
+    return;
+  }
 
+  try {
+    const { clientId, clientSecret, redirectUri, scopes, enabled } =
+      parsed as Record<string, unknown>;
     const updated = providerStore.updateProvider(providerId, {
-      clientId,
-      clientSecret,
-      redirectUri,
-      scopes,
-      enabled,
+      clientId: clientId as string | undefined,
+      clientSecret: clientSecret as string | undefined,
+      redirectUri: redirectUri as string | undefined,
+      scopes: scopes as string[] | undefined,
+      enabled: enabled as boolean | undefined,
     });
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(updated));
   } catch (err) {
+    if (
+      err instanceof AppError &&
+      (err.code === 'OAUTH_PROVIDER_UPDATE_INVALID' ||
+        err.code === 'OAUTH_PROVIDER_ENV_READONLY')
+    ) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({ error: { message: err.message, code: err.code } })
+      );
+      return;
+    }
     sendError(res, err);
   }
 }

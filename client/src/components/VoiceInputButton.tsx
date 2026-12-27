@@ -706,7 +706,19 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
         logger.error("无法启动录音", e);
         startingRef.current = false;
         stopAudioAnalysis();
+        const recorder = mediaRecorderRef.current;
         mediaRecorderRef.current = null;
+        if (recorder && recorder.state !== "inactive") {
+          // 启动失败清理：阻止 onstop 触发转写/状态更新，再停止仍活跃的 MediaRecorder
+          recorder.onstop = null;
+          recorder.ondataavailable = null;
+          try {
+            recorder.stop();
+          } catch (stopErr) {
+            logger.warn("停止失败的 MediaRecorder 异常", stopErr);
+          }
+        }
+        audioChunksRef.current = [];
         cleanupStream();
         useVoiceStore.setState({ isRecording: false, isProcessing: false });
         setMicWarning(t("voice.micAccessFailed"));

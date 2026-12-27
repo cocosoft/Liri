@@ -265,7 +265,8 @@ export class KnowledgeSearchTool implements Tool {
           offset,
           minScore,
           domain,
-          base
+          base,
+          tags
         );
       }
 
@@ -279,7 +280,8 @@ export class KnowledgeSearchTool implements Tool {
           offset,
           minScore,
           domain,
-          base
+          base,
+          tags
         );
       }
 
@@ -395,6 +397,42 @@ export class KnowledgeSearchTool implements Tool {
   }
 
   /**
+   * 按 tags 解析命中标签的文档路径集合（相对 knowledgeRoot，正斜杠）。
+   * tags 为空返回 null（不过滤）。
+   */
+  private async resolveTaggedPaths(
+    tags: string[]
+  ): Promise<Set<string> | null> {
+    if (tags.length === 0) return null;
+    const { getDefaultDigestService } =
+      await import('../KnowledgeDigestService');
+    const digests = await getDefaultDigestService().getAllDigests();
+    const lower = new Set(tags.map((t) => t.toLowerCase()));
+    const paths = new Set<string>();
+    for (const d of digests) {
+      if (d.tags.some((t) => lower.has(t.toLowerCase()))) {
+        paths.add(d.path.replace(/\\/g, '/').replace(/^\/+/, ''));
+      }
+    }
+    return paths;
+  }
+
+  private sourceMatchesTaggedPaths(
+    sourceFile: string,
+    paths: Set<string>
+  ): boolean {
+    if (paths.size === 0) return false;
+    const norm = (sourceFile || '').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!norm) return false;
+    for (const p of paths) {
+      if (norm === p || norm.endsWith(`/${p}`) || p.endsWith(`/${norm}`)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * K2 记录检索：查 knowledge_records 结构化记录（主键/字段级）
    */
   private async searchRecords(
@@ -404,20 +442,31 @@ export class KnowledgeSearchTool implements Tool {
     offset: number,
     minScore: number,
     domain?: string,
-    base?: string
+    base?: string,
+    tags: string[] = []
   ): Promise<ToolResult<KnowledgeRoute[]>> {
     const startTime = Date.now();
     const executionId = `knowledge_search_${Date.now()}`;
     const { getRecordStore } = await import('../record/RecordStore');
     const store = getRecordStore();
+    const taggedPaths = await this.resolveTaggedPaths(tags);
+    const fetchLimit = taggedPaths
+      ? Math.min(500, (offset + limit) * 5)
+      : offset + limit;
     const rows = await store.search(query, {
       type: recordType,
       domain,
-      limit: offset + limit,
+      limit: fetchLimit,
     });
     const results: KnowledgeRoute[] = [];
     for (const r of rows) {
       if (!matchesKnowledgeBase(r.sourceFile, base)) continue;
+      if (
+        taggedPaths &&
+        !this.sourceMatchesTaggedPaths(r.sourceFile, taggedPaths)
+      ) {
+        continue;
+      }
       const quote = Object.values(r.evidence).find(
         (v): v is string => typeof v === 'string' && v.length > 0
       );
@@ -470,20 +519,31 @@ export class KnowledgeSearchTool implements Tool {
     offset: number,
     minScore: number,
     domain?: string,
-    base?: string
+    base?: string,
+    tags: string[] = []
   ): Promise<ToolResult<KnowledgeRoute[]>> {
     const startTime = Date.now();
     const executionId = `knowledge_search_${Date.now()}`;
     const { getRuleStore } = await import('../rule/RuleStore');
     const store = getRuleStore();
+    const taggedPaths = await this.resolveTaggedPaths(tags);
+    const fetchLimit = taggedPaths
+      ? Math.min(500, (offset + limit) * 5)
+      : offset + limit;
     const rows = await store.search(query, {
       kind: ruleKind as 'policy' | 'guideline' | 'tip',
       domain,
-      limit: offset + limit,
+      limit: fetchLimit,
     });
     const results: KnowledgeRoute[] = [];
     for (const r of rows) {
       if (!matchesKnowledgeBase(r.sourceFile, base)) continue;
+      if (
+        taggedPaths &&
+        !this.sourceMatchesTaggedPaths(r.sourceFile, taggedPaths)
+      ) {
+        continue;
+      }
       const quote = r.evidence.statement ?? '';
       const deco = await this.decorateCitation(
         r.sourceFile,

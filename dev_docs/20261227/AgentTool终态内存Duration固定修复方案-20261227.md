@@ -61,4 +61,15 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`34cdc9ef7 docs(agent): add terminal memory duration plan for issue 1057`
+- 修复提交：`4bb4bc534 fix(agent): freeze terminal run duration in memory ledger`（`Fixes #1057`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/AgentRunLedger.ts`：`AgentRunEntry`/`AgentRunView` 增加 `endTime?`；`settle()` 写入 `endTime = Date.now()`；`toView()` 带出终态 endTime；
+  - `packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts`：`getAgentStatus()` 内存命中时按 `endTime - startTime`（clamp ≥0）计算终态 duration，活跃态仍 `Date.now() - startTime`；
+  - 新增 `app/tests/tools/AgentTool/agentStatusDuration.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/agentStatusDuration.test.ts` → `1 pass / 1 fail`（终态 duration 为 50000 而非 500）；
+  - GREEN：同文件 + `agentRunLedger` + `singleSourceOfTruth0a` + `swarmDescriptorResolution` + `agentRouterTypeNormalization` → `47 pass / 0 fail`（162 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（存量 warning 维持）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

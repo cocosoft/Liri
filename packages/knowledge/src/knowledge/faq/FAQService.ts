@@ -352,10 +352,11 @@ export class FAQService {
     limit?: number;
   }): Promise<FAQEntry[]> {
     if (!params || typeof params !== 'object') return [];
+    if (typeof params.knowledgeBaseName !== 'string') return [];
     await this.init();
     let sql = `SELECT * FROM ${FAQ_TABLE} WHERE knowledge_base = ? AND owner_key = ?`;
     const args: unknown[] = [params.knowledgeBaseName, this.owner()];
-    if (params.category) {
+    if (typeof params.category === 'string' && params.category) {
       sql += ' AND category = ?';
       args.push(params.category);
     }
@@ -372,6 +373,7 @@ export class FAQService {
 
   /** 统计数量（只统计当前归属者） */
   async count(knowledgeBaseName: string, enabledOnly = false): Promise<number> {
+    if (typeof knowledgeBaseName !== 'string') return 0;
     await this.init();
     let sql = `SELECT COUNT(*) as cnt FROM ${FAQ_TABLE} WHERE knowledge_base = ? AND owner_key = ?`;
     const args: unknown[] = [knowledgeBaseName, this.owner()];
@@ -532,6 +534,7 @@ export class FAQService {
 
   /** 获取分类列表（只列当前归属者） */
   async getCategories(knowledgeBaseName: string): Promise<string[]> {
+    if (typeof knowledgeBaseName !== 'string') return [];
     await this.init();
     const rows = await dbAll<{ category: string }>(
       this.db!,

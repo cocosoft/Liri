@@ -36,7 +36,10 @@ export function RunLogsTab({
   );
 
   const defaultRunLogDate = formatDateKeyInTimeZone(new Date(), appTimeZone);
-  const runLogDate = searchParams.get("runDate") || defaultRunLogDate;
+  const runDateParam = searchParams.get("runDate") || "";
+  const runLogDate = /^\d{4}-\d{2}-\d{2}$/.test(runDateParam)
+    ? runDateParam
+    : defaultRunLogDate;
   const runLogSessionId = searchParams.get("runSession") || "";
 
   const [runLogs, setRunLogs] = useState<Array<Record<string, unknown>>>([]);

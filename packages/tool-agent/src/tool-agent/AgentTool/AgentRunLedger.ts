@@ -93,6 +93,8 @@ export interface AgentRunView {
   startTime: number;
   /** issue #1057：终态落定时间（仅终态存在；活跃态缺省） */
   endTime?: number;
+  /** issue #1070：并发槽位权重（worker 行 0、单代理 1、批次按预留量） */
+  weight?: number;
   status: AgentRunStatus;
   /**
    * 注册表 `agentId`（仅当来源为「运行时注册表」且已解析时出现；缺省 ⇒ 不写该键）。
@@ -577,6 +579,7 @@ export class AgentRunLedger implements AgentRunLedgerPort {
       type: agent.type,
       startTime: agent.startTime,
       ...(agent.endTime !== undefined ? { endTime: agent.endTime } : {}),
+      weight: agent.weight ?? 1,
       status: agent.status,
       // 缺省不写该键（避免把"来源不是注册表/role-store"误读成空 agentId）
       ...(agent.registryAgentId

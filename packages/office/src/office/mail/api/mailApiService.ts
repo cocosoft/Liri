@@ -253,7 +253,25 @@ export async function sendMailFromApi(
   body: Record<string, unknown>,
   deps: MailApiDeps = defaultDeps
 ): Promise<SendMailApiResult> {
-  if (!body['to'] || !body['subject'] || !body['body']) {
+  const toValue = body['to'];
+  const toList =
+    typeof toValue === 'string'
+      ? toValue
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean)
+      : Array.isArray(toValue)
+        ? toValue.map((item) => String(item).trim()).filter(Boolean)
+        : [];
+  const subjectValue =
+    body['subject'] === undefined || body['subject'] === null
+      ? ''
+      : String(body['subject']);
+  const bodyValue =
+    body['body'] === undefined || body['body'] === null
+      ? ''
+      : String(body['body']);
+  if (toList.length === 0 || !subjectValue.trim() || !bodyValue.trim()) {
     return {
       ok: false,
       reason: 'missing-fields',
@@ -261,7 +279,6 @@ export async function sendMailFromApi(
     };
   }
 
-  const toValue = body['to'];
   const emailTool = deps.createEmailTool();
   await emailTool.configService.load();
 
@@ -284,12 +301,9 @@ export async function sendMailFromApi(
       : undefined;
 
   const result = await emailTool.send({
-    to:
-      typeof toValue === 'string'
-        ? toValue.split(',').map((item) => item.trim())
-        : (toValue as string[]),
-    subject: String(body['subject']),
-    body: String(body['body']),
+    to: toList,
+    subject: subjectValue,
+    body: bodyValue,
     attachments: body['attachments'] as EmailSendArgs['attachments'],
     ...(ccList.length > 0 ? { cc: ccList } : {}),
     ...(htmlBody ? { htmlBody } : {}),
@@ -300,7 +314,7 @@ export async function sendMailFromApi(
   try {
     deps.recordSentMail({
       to: String(toValue),
-      subject: String(body['subject']),
+      subject: subjectValue,
       messageId: result.messageId,
     });
   } catch (recordErr) {

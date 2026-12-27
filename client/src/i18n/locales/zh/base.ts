@@ -657,6 +657,11 @@ const zhBase = {
     sidechatDefaultTitle: "侧边对话",
     sessionTabBarLabel: "会话标签",
     sessionTabClose: "关闭标签",
+    quoteToParent: "引用到主对话",
+    quotingToParent: "引用中…",
+    quoteToParentSuccess: "已引用到主对话输入框",
+    quoteToParentFailed: "引用到主对话失败",
+    quoteToParentEmpty: "当前回复没有可引用正文",
     filterPinned: "已固定",
     /** 2026-12-07（P2-1）：新增筛选 chip */
     filterRunning: "运行中",

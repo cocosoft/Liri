@@ -26,9 +26,9 @@ export interface KernelForkSyntheticCloser {
   };
 }
 
-/** 2026-12-27 Issue #63：fork 后追加的清理事件（不计入 copied，仅追加到子日志尾） */
+/** 2026-12-27 Issue #63/#74：fork 后追加的清理事件（不计入 copied，仅追加到子日志尾） */
 export interface KernelForkPostSeedEvent {
-  type: "context/steering";
+  type: "context/steering" | "assistant/todo";
   data: Record<string, unknown>;
 }
 

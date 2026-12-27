@@ -40,10 +40,13 @@ export class SessionCache<T = unknown> {
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: SessionCacheOptions = {}) {
+    const rawMaxEntries =
+      options.maxEntriesPerSession ?? SESSION_CACHE_MAX_ENTRIES;
     this.options = {
       ttlMs: options.ttlMs ?? SESSION_CACHE_TTL_MS,
-      maxEntriesPerSession:
-        options.maxEntriesPerSession ?? SESSION_CACHE_MAX_ENTRIES,
+      maxEntriesPerSession: Number.isFinite(rawMaxEntries)
+        ? Math.max(0, Math.floor(rawMaxEntries))
+        : 0,
       cleanupIntervalMs: options.cleanupIntervalMs ?? DEFAULT_CLEANUP_INTERVAL,
     };
   }
@@ -52,6 +55,7 @@ export class SessionCache<T = unknown> {
    * 设置缓存项
    */
   set(sessionId: string, key: string, value: T, ttlMs?: number): void {
+    if (this.options.maxEntriesPerSession <= 0) return;
     let session = this.sessions.get(sessionId);
     if (!session) {
       session = new Map();

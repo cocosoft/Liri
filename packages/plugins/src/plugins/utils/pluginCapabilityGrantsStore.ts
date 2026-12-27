@@ -64,15 +64,22 @@ function parseCapabilityGrantsFile(filePath: string): {
   if (!grants || typeof grants !== 'object' || Array.isArray(grants)) {
     return { grants: out, corrupt: true };
   }
+  let corrupt = false;
   for (const [pluginId, caps] of Object.entries(
     grants as Record<string, unknown>
   )) {
-    if (!pluginId || !Array.isArray(caps)) continue;
+    if (!pluginId || !Array.isArray(caps)) {
+      corrupt = true;
+      continue;
+    }
     const set = new Set<string>();
-    for (const cap of caps) if (typeof cap === 'string' && cap) set.add(cap);
+    for (const cap of caps) {
+      if (typeof cap === 'string' && cap) set.add(cap);
+      else corrupt = true;
+    }
     out.set(pluginId, set);
   }
-  return { grants: out, corrupt: false };
+  return { grants: out, corrupt };
 }
 
 export function readCapabilityGrants(

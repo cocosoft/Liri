@@ -117,6 +117,23 @@ describe('授权文件读写', () => {
     expect(readFileSync(path, 'utf-8')).toBe('{broken');
   });
 
+  it('grants 条目形状非法视为损坏并备份', () => {
+    const path = resolveCapabilityGrantsPath();
+    mkdirSync(join(path, '..'), { recursive: true });
+    const original = JSON.stringify({
+      version: 1,
+      grants: { p: 'oops', good: ['tools'] },
+    });
+    writeFileSync(path, original, 'utf-8');
+
+    writeCapabilityGrants('new', ['config']);
+    const grants = readCapabilityGrants(path);
+    expect(grants.get('good')).toEqual(new Set(['tools']));
+    expect(grants.get('new')).toEqual(new Set(['config']));
+    expect(grants.get('p')).toBeUndefined();
+    expect(readFileSync(`${path}.corrupt`, 'utf-8')).toBe(original);
+  });
+
   it('损坏文件上写入前备份为 .corrupt 并保留原内容', () => {
     const path = resolveCapabilityGrantsPath();
     mkdirSync(join(path, '..'), { recursive: true });

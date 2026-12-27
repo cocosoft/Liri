@@ -134,7 +134,8 @@ export function PluginDetailModal({
           {isInstalled ? (
             <button
               onClick={onUninstall}
-              className="px-3 py-1.5 text-sm rounded-lg bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 transition-colors"
+              disabled={installing}
+              className="px-3 py-1.5 text-sm rounded-lg bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 transition-colors disabled:opacity-50"
             >
               {t("pluginMarket.uninstall")}
             </button>

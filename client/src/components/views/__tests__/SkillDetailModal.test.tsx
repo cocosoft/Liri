@@ -56,6 +56,18 @@ describe("SkillDetailModal 卸载确认（Issue #340）", () => {
     expect(screen.queryByText("skill.uninstallSkillTitle")).toBeNull();
   });
 
+  it("操作中禁用已安装启停与卸载按钮", () => {
+    renderModal({ installing: true });
+    const toggle = screen
+      .getByText("common.disable")
+      .closest("button") as HTMLButtonElement | null;
+    const uninstall = screen
+      .getByText("skill.uninstall")
+      .closest("button") as HTMLButtonElement | null;
+    expect(toggle?.disabled).toBe(true);
+    expect(uninstall?.disabled).toBe(true);
+  });
+
   it("确认框打开时 Escape 仅关闭确认框，再按才关闭详情", () => {
     const props = renderModal();
     fireEvent.click(screen.getByText("skill.uninstall"));

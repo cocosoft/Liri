@@ -135,6 +135,22 @@ describe("插件市场 store 失败反馈", () => {
     expect(usePluginStore.getState().showDetail).toBe(false);
   });
 
+  it("getPluginDetail 为空设置错误且不打开详情", async () => {
+    usePluginStore.setState({
+      showDetail: false,
+      selectedPlugin: null,
+      selectedPluginVersions: [],
+    });
+    pluginServiceMock.getPluginDetail.mockResolvedValue({
+      plugin: null,
+      versions: [],
+    });
+    await usePluginStore.getState().getPluginDetail("missing");
+    expect(usePluginStore.getState().error).toContain("未找到");
+    expect(usePluginStore.getState().showDetail).toBe(false);
+    expect(usePluginStore.getState().selectedPlugin).toBeNull();
+  });
+
   it("getPluginDetail 乱序响应不覆盖最新详情", async () => {
     const detail = (id: string) => ({
       plugin: {
@@ -309,6 +325,32 @@ describe("插件市场 store 失败反馈", () => {
     expect(usePluginStore.getState().capabilityLoadingId).toBeNull();
   });
 
+  it("setPage 归一化非法页码并使用归一化值请求", async () => {
+    pluginServiceMock.search.mockResolvedValue({
+      plugins: [],
+      total: 0,
+      page: 1,
+      pageSize: 20,
+      hasMore: false,
+    });
+    const cases: Array<[number, number]> = [
+      [0, 1],
+      [-5, 1],
+      [2.9, 2],
+      [Number.NaN, 1],
+      [Number.POSITIVE_INFINITY, 1],
+    ];
+    for (const [input, expected] of cases) {
+      await usePluginStore.getState().setPage(input);
+      expect(usePluginStore.getState().page).toBe(expected);
+      expect(pluginServiceMock.search).toHaveBeenLastCalledWith({
+        query: "",
+        page: expected,
+        pageSize: 20,
+      });
+    }
+  });
+
   it("searchMarket 乱序响应不覆盖最新查询结果", async () => {
     let resolveOld!: (value: unknown) => void;
     const oldPromise = new Promise((resolve) => {
@@ -404,6 +446,20 @@ describe("MCP 市场 store 结果反馈", () => {
     });
     mcpServiceMock.getInstalledServers.mockResolvedValue([]);
     mcpServiceMock.listTools.mockResolvedValue({ tools: [], total: 0 });
+  });
+
+  it("setPage 归一化非法页码", () => {
+    const cases: Array<[number, number]> = [
+      [0, 1],
+      [-5, 1],
+      [2.9, 2],
+      [Number.NaN, 1],
+      [Number.POSITIVE_INFINITY, 1],
+    ];
+    for (const [input, expected] of cases) {
+      useMCPStore.getState().setPage(input);
+      expect(useMCPStore.getState().page).toBe(expected);
+    }
   });
 
   it("install / uninstall 失败返回 false 并保留错误", async () => {

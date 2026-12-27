@@ -614,7 +614,10 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
     return computeStats(get().installedServers);
   },
 
-  setPage: (page) => set({ page }),
+  setPage: (page) =>
+    set({
+      page: Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1,
+    }),
 }));
 
 /**

@@ -2,13 +2,18 @@
  * auth login 授权码单次交换回归（issue #167）
  */
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   AuthorizationCodeFlow,
   oauthService,
 } from '@openliri/infra/oauth';
+import { createOAuthProviderStore } from '@openliri/infra/oauth/OAuthProviderStore';
 import { AuthHandler } from '../../src/cli/handlers/authHandler.js';
 
 const envKeys = [
+  'OAUTH_ENCRYPTION_KEY',
   'OAUTH_GITHUB_CLIENT_ID',
   'OAUTH_GITHUB_CLIENT_SECRET',
   'OAUTH_GITHUB_REDIRECT_URI',
@@ -89,6 +94,41 @@ describe('AuthHandler OAuth 登录（issue #167）', () => {
       getUrlSpy.mockRestore();
       flowExchangeSpy.mockRestore();
       authorizeSpy.mockRestore();
+    }
+  });
+
+  it('AuthHandler 从 configured providerStore 注册 provider（issue #189）', () => {
+    delete process.env['OAUTH_GITHUB_CLIENT_ID'];
+    delete process.env['OAUTH_GITHUB_CLIENT_SECRET'];
+    delete process.env['OAUTH_GITHUB_REDIRECT_URI'];
+    process.env['OAUTH_ENCRYPTION_KEY'] =
+      'test-key-1234567890abcdef1234567890abcdef';
+    const dir = mkdtempSync(join(tmpdir(), 'liri-authhandler-cfg-'));
+    const store = createOAuthProviderStore(join(dir, 'providers.json'));
+    store.updateProvider('github', {
+      clientId: 'cfg-cid',
+      clientSecret: 'cfg-secret',
+      redirectUri: 'http://localhost/cb2',
+      scopes: ['read:user'],
+    });
+    const registerSpy = spyOn(oauthService, 'registerProvider');
+    try {
+      new AuthHandler({ providerStore: store } as never);
+      const call = registerSpy.mock.calls.find((entry) => entry[0] === 'github');
+      expect(call).toBeDefined();
+      const provider = call![1] as unknown as {
+        config: { clientId: string; clientSecret?: string; redirectUri: string };
+      };
+      expect(provider.config.clientId).toBe('cfg-cid');
+      expect(provider.config.clientSecret).toBe('cfg-secret');
+      expect(provider.config.redirectUri).toBe('http://localhost/cb2');
+    } finally {
+      registerSpy.mockRestore();
+      try {
+        rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+      } catch {
+        // 忽略清理失败
+      }
     }
   });
 });

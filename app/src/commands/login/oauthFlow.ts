@@ -3,10 +3,11 @@
  */
 import {
   AuthorizationCodeFlow,
+  createOAuthProviderStore,
   type OAuthAuthResult,
   type OAuthConfig,
+  type OAuthProviderStore,
 } from '@openliri/infra/oauth';
-import { configManager } from '@openliri/infra/config';
 import {
   DEFAULT_OAUTH_REDIRECT_URI,
   GOOGLE_ACCOUNTS_BASE_URL,
@@ -16,44 +17,37 @@ import {
 import { GITHUB_API_BASE } from '@openliri/infra/constants';
 
 /**
- * 按 provider 解析 OAuth 配置（env：OAUTH_{GITHUB,GOOGLE}_CLIENT_ID/SECRET/REDIRECT_URI）。
+ * 按 provider 解析 OAuth 配置：env 优先，否则读取 OAuthProviderStore 的 configured provider。
  * 未知 provider 或缺少 clientId 返回 null，由调用方给出明确错误。
  */
-export function resolveOAuthLoginConfig(provider: string): OAuthConfig | null {
+export function resolveOAuthLoginConfig(
+  provider: string,
+  providerStore: OAuthProviderStore = createOAuthProviderStore()
+): OAuthConfig | null {
   const normalized = provider.trim().toLowerCase();
-  if (normalized === 'github') {
-    const clientId = configManager.env('OAUTH_GITHUB_CLIENT_ID');
-    if (!clientId) return null;
-    const clientSecret = configManager.env('OAUTH_GITHUB_CLIENT_SECRET');
-    return {
-      authorizeUrl: 'https://github.com/login/oauth/authorize',
-      tokenUrl: 'https://github.com/login/oauth/access_token',
-      profileUrl: `${GITHUB_API_BASE}/user`,
-      clientId,
-      ...(clientSecret ? { clientSecret } : {}),
-      redirectUri:
-        configManager.env('OAUTH_GITHUB_REDIRECT_URI') ||
-        DEFAULT_OAUTH_REDIRECT_URI,
-      scopes: ['read:user', 'user:email'],
-    };
-  }
-  if (normalized === 'google') {
-    const clientId = configManager.env('OAUTH_GOOGLE_CLIENT_ID');
-    if (!clientId) return null;
-    const clientSecret = configManager.env('OAUTH_GOOGLE_CLIENT_SECRET');
-    return {
-      authorizeUrl: `${GOOGLE_ACCOUNTS_BASE_URL}/o/oauth2/v2/auth`,
-      tokenUrl: `${GOOGLE_OAUTH2_BASE_URL}/token`,
-      profileUrl: `${GOOGLE_API_BASE_URL}/oauth2/v3/userinfo`,
-      clientId,
-      ...(clientSecret ? { clientSecret } : {}),
-      redirectUri:
-        configManager.env('OAUTH_GOOGLE_REDIRECT_URI') ||
-        DEFAULT_OAUTH_REDIRECT_URI,
-      scopes: ['openid', 'email', 'profile'],
-    };
-  }
-  return null;
+  if (normalized !== 'github' && normalized !== 'google') return null;
+  const runtime = providerStore.resolveProvider(normalized);
+  if (!runtime || !runtime.clientId) return null;
+
+  const isGithub = normalized === 'github';
+  const defaultScopes = isGithub
+    ? ['read:user', 'user:email']
+    : ['openid', 'email', 'profile'];
+  return {
+    authorizeUrl: isGithub
+      ? 'https://github.com/login/oauth/authorize'
+      : `${GOOGLE_ACCOUNTS_BASE_URL}/o/oauth2/v2/auth`,
+    tokenUrl: isGithub
+      ? 'https://github.com/login/oauth/access_token'
+      : `${GOOGLE_OAUTH2_BASE_URL}/token`,
+    profileUrl: isGithub
+      ? `${GITHUB_API_BASE}/user`
+      : `${GOOGLE_API_BASE_URL}/oauth2/v3/userinfo`,
+    clientId: runtime.clientId,
+    ...(runtime.clientSecret ? { clientSecret: runtime.clientSecret } : {}),
+    redirectUri: runtime.redirectUri || DEFAULT_OAUTH_REDIRECT_URI,
+    scopes: runtime.scopes?.length ? runtime.scopes : defaultScopes,
+  };
 }
 
 export interface ExchangeOAuthLoginParams {

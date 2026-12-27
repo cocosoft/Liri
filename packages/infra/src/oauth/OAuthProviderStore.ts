@@ -79,6 +79,18 @@ export interface OAuthProviderInfo {
   updatedAt?: number;
 }
 
+/** 运行时解析结果（仅服务端内部使用，含解密后的 clientSecret，勿直接返回 HTTP） */
+export interface OAuthProviderRuntimeInfo {
+  id: string;
+  name: string;
+  clientId: string;
+  clientSecret?: string;
+  redirectUri?: string;
+  scopes?: string[];
+  enabled: boolean;
+  source: 'env' | 'configured';
+}
+
 /** 落盘形态（clientSecret 加密为 iv+authTag+ciphertext 的 base64） */
 interface StoredProvider {
   id: string;
@@ -286,6 +298,47 @@ export class OAuthProviderStore {
   }
 
   /**
+   * 解析运行时 provider 配置（env 优先；否则读取 enabled 的 configured 记录并解密 secret）。
+   * env 命中时立即返回，不读取/触碰 providers.json。
+   */
+  resolveProvider(id: string): OAuthProviderRuntimeInfo | null {
+    const def = ENV_PROVIDERS.find((provider) => provider.id === id);
+    if (def) {
+      const clientId = configManager.env(def.envId);
+      if (clientId) {
+        const clientSecret = configManager.env(def.envSecret) || undefined;
+        const redirectUri = configManager.env(def.envRedirect) || undefined;
+        return {
+          id,
+          name: def.name,
+          clientId,
+          ...(clientSecret ? { clientSecret } : {}),
+          ...(redirectUri ? { redirectUri } : {}),
+          scopes: def.scopes,
+          enabled: true,
+          source: 'env',
+        };
+      }
+    }
+
+    const stored = this.readStored().find((p) => p.id === id);
+    if (!stored || !stored.enabled || !stored.clientId) return null;
+    const clientSecret = stored.clientSecretEnc
+      ? this.decryptSecret(stored.clientSecretEnc)
+      : undefined;
+    return {
+      id: stored.id,
+      name: stored.name,
+      clientId: stored.clientId,
+      ...(clientSecret !== undefined ? { clientSecret } : {}),
+      ...(stored.redirectUri ? { redirectUri: stored.redirectUri } : {}),
+      ...(stored.scopes ? { scopes: stored.scopes } : {}),
+      enabled: stored.enabled,
+      source: 'configured',
+    };
+  }
+
+  /**
    * 更新持久化 provider（clientSecret 加密落盘，0o600）
    * @param id provider id
    * @param patch { clientId?, clientSecret?, redirectUri?, scopes?, enabled? }
@@ -401,7 +454,9 @@ export class OAuthProviderStore {
       clientId,
       clientSecretEnc:
         patch.clientSecret !== undefined
-          ? this.encryptSecret(patch.clientSecret)
+          ? patch.clientSecret === ''
+            ? ''
+            : this.encryptSecret(patch.clientSecret)
           : (existing?.clientSecretEnc ?? ''),
       redirectUri: patch.redirectUri ?? existing?.redirectUri,
       scopes: patch.scopes ?? existing?.scopes,

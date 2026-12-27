@@ -8,12 +8,16 @@ import * as readline from 'readline';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { ErrorCodes } from '@openliri/infra/error';
-import { oauthService } from '@openliri/infra/oauth';
-import { createGitHubOAuthProvider } from '@openliri/infra/oauth';
-import { createGoogleOAuthProvider } from '@openliri/infra/oauth';
-import { AuthorizationCodeFlow } from '@openliri/infra/oauth';
+import {
+  oauthService,
+  createOAuthProviderStore,
+  createGitHubOAuthProvider,
+  createGoogleOAuthProvider,
+  AuthorizationCodeFlow,
+  type OAuthProviderRuntimeInfo,
+  type OAuthProviderStore,
+} from '@openliri/infra/oauth';
 import type { OAuthConfig } from '@openliri/infra/oauth/types';
-import { configManager } from '@openliri/infra/config';
 import {
   GOOGLE_ACCOUNTS_BASE_URL,
   GOOGLE_API_BASE_URL,
@@ -26,49 +30,58 @@ const logger = getLogger('authHandler');
 
 export interface AuthHandlerOptions {
   verbose?: boolean;
+  /** 测试/多实例注入；缺省使用默认 providers.json 存储 */
+  providerStore?: OAuthProviderStore;
 }
 
 export class AuthHandler {
   private options: AuthHandlerOptions;
+  private readonly providerStore: OAuthProviderStore;
 
   constructor(options?: AuthHandlerOptions) {
     this.options = { verbose: false, ...options };
+    this.providerStore = options?.providerStore ?? createOAuthProviderStore();
     this.registerBuiltinProviders();
   }
 
+  /** 解析 provider 配置；单 provider 解密/读盘失败仅告警跳过，不影响其他 provider */
+  private tryResolveProvider(id: string): OAuthProviderRuntimeInfo | null {
+    try {
+      return this.providerStore.resolveProvider(id);
+    } catch (error) {
+      logger.warn('解析 OAuth Provider 配置失败', {
+        provider: id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
   /**
-   * 注册内置 OAuth Provider
+   * 注册内置 OAuth Provider（env 优先，其次 configured providers.json）
    */
   private registerBuiltinProviders(): void {
-    // Provider 注册需要 clientId/clientSecret，运行时从环境变量动态读取
-    const githubClientId = configManager.env('OAUTH_GITHUB_CLIENT_ID') || '';
-    const githubClientSecret =
-      configManager.env('OAUTH_GITHUB_CLIENT_SECRET') || '';
-    const googleClientId = configManager.env('OAUTH_GOOGLE_CLIENT_ID') || '';
-    const googleClientSecret =
-      configManager.env('OAUTH_GOOGLE_CLIENT_SECRET') || '';
-
-    if (githubClientId && githubClientSecret) {
-      const redirectUri =
-        configManager.env('OAUTH_GITHUB_REDIRECT_URI') ||
-        DEFAULT_OAUTH_REDIRECT_URI;
+    const github = this.tryResolveProvider('github');
+    if (github?.clientId) {
+      const redirectUri = github.redirectUri || DEFAULT_OAUTH_REDIRECT_URI;
       const provider = createGitHubOAuthProvider(
-        githubClientId,
-        githubClientSecret,
-        redirectUri
+        github.clientId,
+        github.clientSecret || '',
+        redirectUri,
+        github.scopes
       );
       oauthService.registerProvider('github', provider);
       logger.debug('GitHub OAuth provider registered');
     }
 
-    if (googleClientId && googleClientSecret) {
-      const redirectUri =
-        configManager.env('OAUTH_GOOGLE_REDIRECT_URI') ||
-        DEFAULT_OAUTH_REDIRECT_URI;
+    const google = this.tryResolveProvider('google');
+    if (google?.clientId) {
+      const redirectUri = google.redirectUri || DEFAULT_OAUTH_REDIRECT_URI;
       const provider = createGoogleOAuthProvider(
-        googleClientId,
-        googleClientSecret,
-        redirectUri
+        google.clientId,
+        google.clientSecret || '',
+        redirectUri,
+        google.scopes
       );
       oauthService.registerProvider('google', provider);
       logger.debug('Google OAuth provider registered');
@@ -100,30 +113,33 @@ export class AuthHandler {
         return;
       }
 
-      const oauthConfig: OAuthConfig = {
-        authorizeUrl: '',
-        tokenUrl: '',
-        profileUrl: '',
-        clientId: '',
-        scopes: [],
-        redirectUri: DEFAULT_OAUTH_REDIRECT_URI,
-      };
-
-      if (provider === 'github') {
-        oauthConfig.authorizeUrl = 'https://github.com/login/oauth/authorize';
-        oauthConfig.tokenUrl = 'https://github.com/login/oauth/access_token';
-        oauthConfig.profileUrl = `${GITHUB_API_BASE}/user`;
-        oauthConfig.clientId =
-          configManager.env('OAUTH_GITHUB_CLIENT_ID') || '';
-        oauthConfig.scopes = ['read:user', 'user:email'];
-      } else if (provider === 'google') {
-        oauthConfig.authorizeUrl = `${GOOGLE_ACCOUNTS_BASE_URL}/o/oauth2/v2/auth`;
-        oauthConfig.tokenUrl = `${GOOGLE_OAUTH2_BASE_URL}/token`;
-        oauthConfig.profileUrl = `${GOOGLE_API_BASE_URL}/oauth2/v3/userinfo`;
-        oauthConfig.clientId =
-          configManager.env('OAUTH_GOOGLE_CLIENT_ID') || '';
-        oauthConfig.scopes = ['openid', 'email', 'profile'];
+      const resolved = this.tryResolveProvider(provider);
+      if (!resolved?.clientId || !['github', 'google'].includes(provider)) {
+        throw new Error(`未配置或不支持 OAuth Provider: ${provider}`);
       }
+      const oauthConfig: OAuthConfig = {
+        authorizeUrl:
+          provider === 'github'
+            ? 'https://github.com/login/oauth/authorize'
+            : `${GOOGLE_ACCOUNTS_BASE_URL}/o/oauth2/v2/auth`,
+        tokenUrl:
+          provider === 'github'
+            ? 'https://github.com/login/oauth/access_token'
+            : `${GOOGLE_OAUTH2_BASE_URL}/token`,
+        profileUrl:
+          provider === 'github'
+            ? `${GITHUB_API_BASE}/user`
+            : `${GOOGLE_API_BASE_URL}/oauth2/v3/userinfo`,
+        clientId: resolved.clientId,
+        ...(resolved.clientSecret ? { clientSecret: resolved.clientSecret } : {}),
+        redirectUri: resolved.redirectUri || DEFAULT_OAUTH_REDIRECT_URI,
+        scopes:
+          resolved.scopes?.length
+            ? resolved.scopes
+            : provider === 'github'
+              ? ['read:user', 'user:email']
+              : ['openid', 'email', 'profile'],
+      };
 
       const flow = new AuthorizationCodeFlow(oauthConfig);
       const { authorizeUrl, state, codeVerifier } = flow.getAuthorizationUrl({

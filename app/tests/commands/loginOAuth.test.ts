@@ -9,7 +9,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { CommandContext, CommandResult } from '@modules/commands';
+import { createOAuthProviderStore } from '@openliri/infra/oauth/OAuthProviderStore';
 import {
   exchangeOAuthLoginCode,
   resolveOAuthLoginConfig,
@@ -26,12 +30,16 @@ const envKeys = [
   'Liri_API_KEY',
 ];
 const envSnapshot = new Map<string, string | undefined>();
+let tempDir = '';
+let testStore: ReturnType<typeof createOAuthProviderStore>;
 
 beforeEach(() => {
   for (const key of envKeys) {
     envSnapshot.set(key, process.env[key]);
     delete process.env[key];
   }
+  tempDir = mkdtempSync(join(tmpdir(), 'liri-login-oauth-'));
+  testStore = createOAuthProviderStore(join(tempDir, 'providers.json'));
 });
 
 afterEach(() => {
@@ -40,22 +48,27 @@ afterEach(() => {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
+  try {
+    rmSync(tempDir, { recursive: true, force: true, maxRetries: 3 });
+  } catch {
+    // 忽略清理失败
+  }
 });
 
 describe('OAuth 登录配置解析（issue #167）', () => {
   it('按 provider 读取 env 配置，未知/缺 clientId 返回 null', () => {
-    expect(resolveOAuthLoginConfig('github')).toBeNull();
+    expect(resolveOAuthLoginConfig('github', testStore)).toBeNull();
 
     process.env['OAUTH_GITHUB_CLIENT_ID'] = 'gh-cid';
     process.env['OAUTH_GITHUB_CLIENT_SECRET'] = 'gh-secret';
     process.env['OAUTH_GITHUB_REDIRECT_URI'] = 'http://localhost/cb';
-    const github = resolveOAuthLoginConfig('github');
+    const github = resolveOAuthLoginConfig('github', testStore);
     expect(github?.clientId).toBe('gh-cid');
     expect(github?.clientSecret).toBe('gh-secret');
     expect(github?.redirectUri).toBe('http://localhost/cb');
     expect(github?.authorizeUrl).toContain('github.com');
 
-    expect(resolveOAuthLoginConfig('unknown')).toBeNull();
+    expect(resolveOAuthLoginConfig('unknown', testStore)).toBeNull();
   });
 });
 

@@ -2,7 +2,7 @@
 
 - Issue: [#288](https://github.com/cocosoft/Liri/issues/288) `[bug] 删除 Provider 未清理 CredentialStore：凭据文件残留已删除供应商的 API Key`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/providers/ProviderManager.ts`
   - `app/tests/ai/providerMutationAtomicity.test.ts`（追加用例）
@@ -60,6 +60,9 @@
 - 不改 `deleteProvider` 的级联停用/任务引用清理逻辑。
 - 不自动清理历史已孤立凭据（无 DB 记录可关联，另行评估）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #288）
+- `ProviderManager.deleteProvider()`：DB `DELETE` 成功后调用 `getCredentialStore().unset(id)`，删除供应商同时清除凭据文件条目；失败/不存在路径不提前清理。
+- `providerMutationAtomicity.test.ts` 追加用例：创建带 key Provider → 删除成功 → 凭据 get undefined / list 不含 id → 重复删除 false。
+- 验证：后端定向回归 **20 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`tests/memory/memoryMaintenanceSummaryCache.test.ts:44` 的 `flushBatch` 类型错误）阻断，本次改动文件无类型报错。

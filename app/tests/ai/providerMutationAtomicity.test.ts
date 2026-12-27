@@ -161,6 +161,26 @@ describe('供应商写操作事务顺序（Issue #192）', () => {
     expect(defaults.sortIndex).toBe(0);
   });
 
+  it('deleteProvider 成功后清除 CredentialStore 中该供应商的 API Key', async () => {
+    const rec = await as(() =>
+      manager.createProvider({
+        name: 'Delete Cred',
+        providerType: 'openai',
+        baseUrl: 'https://example.invalid/v1',
+        apiKey: 'sk-delete-me',
+      })
+    );
+    expect(as(() => getCredentialStore().get(rec.id))).toBe('sk-delete-me');
+
+    const ok = await as(() => manager.deleteProvider(rec.id));
+    expect(ok).toBe(true);
+    expect(as(() => getCredentialStore().get(rec.id))).toBeUndefined();
+    expect(as(() => getCredentialStore().list())).not.toContain(rec.id);
+
+    const again = await as(() => manager.deleteProvider(rec.id));
+    expect(again).toBe(false);
+  });
+
   it('ProviderAPI.deleteProvider 必须在 DB 删除成功后才注销运行时', () => {
     const src = readFileSync(
       new URL('../../src/ai/api/ProviderAPI.ts', import.meta.url),

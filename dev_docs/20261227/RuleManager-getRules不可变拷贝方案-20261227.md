@@ -27,15 +27,15 @@ getRules 返回数组及规则浅拷贝，调用方修改不污染内部规则/�
   - 其他过滤/排序/外部变化检查逻辑不变。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：
+- [x] **Step 1: 写失败测试**：
   - 临时 ruleSource 文件；manager.loadRules；`manager.addRule({... allow bash contentPattern '^git ', priority 1 ...})`；读取磁盘原内容；
   - `const rules = manager.getRules(); rules[0].behavior = PermissionBehavior.DENY; rules[0].contentPattern='^rm '; rules[0].priority=999;`
   - 断言再次 `manager.getRules()[0]` 仍 behavior allow、contentPattern '^git '、priority 1；磁盘内容不变；规则行为判定（如 `isRuleMatch`/`manager` 相关读取）不受影响；
   - `getRules(PermissionRuleSource.RULE_STORE)` 同样返回拷贝。
-- [ ] **Step 2: 验证失败**：修改泄漏到内部规则。
-- [ ] **Step 3: 最小实现**：返回 map 拷贝。
-- [ ] **Step 4: 验证通过**：新测试 + ruleManagerReloadStale/ruleManagerAtomicWrite/RuleManager/规则 CRUD/权限判定回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：修改泄漏到内部规则。
+- [x] **Step 3: 最小实现**：返回 map 拷贝。
+- [x] **Step 4: 验证通过**：新测试 + ruleManagerReloadStale/ruleManagerAtomicWrite/RuleManager/规则 CRUD/权限判定回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

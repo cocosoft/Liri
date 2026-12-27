@@ -631,7 +631,7 @@ export class RuleManager {
     // P2-5: 读取前检测外部文件修改（30s 惰性轮询），保证决策/列表使用最新规则
     this.checkExternalChanges();
 
-    let filteredRules = [...this.rules];
+    let filteredRules = this.rules.map((rule) => ({ ...rule }));
 
     if (source) {
       filteredRules = filteredRules.filter((rule) => rule.source === source);

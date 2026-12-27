@@ -91,6 +91,13 @@ export class KnowledgeExportTool implements Tool {
         'Target directory path for exported files. Must be inside ~/.pyapp/exports/ or the managed output directory. Defaults to ~/.pyapp/exports/knowledge/.',
       required: false,
     },
+    {
+      name: 'base',
+      type: 'string',
+      description:
+        "Optional knowledge base name filter. '根目录' exports only root-level documents. Omit to export all.",
+      required: false,
+    },
   ];
   public aliases: string[] = ['knowledge_backup', 'kb_export'];
   public searchTips: string[] = ['knowledge', 'export', 'backup', 'save'];
@@ -144,7 +151,14 @@ export class KnowledgeExportTool implements Tool {
 
     try {
       await mkdir(targetDir, { recursive: true });
-      const docs = await knowledgeDocsProvider.buildIndex();
+      const baseFilter =
+        typeof input.base === 'string' ? input.base.trim() : '';
+      const docs = (await knowledgeDocsProvider.buildIndex()).filter((d) => {
+        if (!baseFilter) return true;
+        const p = (d.relativePath || '').replace(/\\/g, '/');
+        if (baseFilter === '根目录') return !p.includes('/');
+        return p === baseFilter || p.startsWith(`${baseFilter}/`);
+      });
 
       if (docs.length === 0) {
         await writeAuditLog({

@@ -132,7 +132,8 @@ export function strengthLabel(s: string): string {
 
 /** B8：base 前缀过滤（"根目录"/缺省视为不限），与 handler 层 inBase 语义一致 */
 function baseMatches(value: string, base?: string): boolean {
-  if (!base || base === '根目录') return true;
+  if (!base) return true;
+  if (base === '根目录') return !value.includes('/') && !value.includes('\\');
   return value === base || value.startsWith(`${base}/`);
 }
 
@@ -219,7 +220,7 @@ export class UnifiedSearchService {
     const faqLimit = options?.faqLimit ?? 5;
     const recordLimit = options?.recordLimit ?? 5;
     const sourceLimit = options?.sourceLimit ?? 5;
-    const needsBaseFilter = !!(options?.base && options.base !== '根目录');
+    const needsBaseFilter = !!options?.base;
     const expandForBase = (n: number): number =>
       needsBaseFilter ? Math.min(200, Math.max(n * 5, 20)) : n;
 

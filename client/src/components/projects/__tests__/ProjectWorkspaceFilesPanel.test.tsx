@@ -170,6 +170,63 @@ describe("ProjectWorkspaceFilesPanel", () => {
     expect(readMock).not.toHaveBeenCalled();
   });
 
+  it("跳转行后高亮目标行，翻页清除高亮", async () => {
+    listMock.mockResolvedValue({
+      path: "",
+      entries: [{ name: "a.ts", kind: "file" }],
+      truncated: false,
+    });
+    readMock
+      .mockResolvedValueOnce({
+        absolutePath: "/ws/a.ts",
+        version: "v1",
+        bytes: 10,
+        offset: 1,
+        text: "line1",
+        lines: 1,
+        eof: false,
+      })
+      .mockResolvedValueOnce({
+        absolutePath: "/ws/a.ts",
+        version: "v1",
+        bytes: 10,
+        offset: 10,
+        text: "line10\nline11",
+        lines: 2,
+        eof: false,
+      })
+      .mockResolvedValueOnce({
+        absolutePath: "/ws/a.ts",
+        version: "v1",
+        bytes: 10,
+        offset: 12,
+        text: "line12",
+        lines: 1,
+        eof: true,
+      });
+
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("a.ts")).toBeTruthy());
+    fireEvent.click(screen.getByText("a.ts"));
+    await waitFor(() => expect(screen.getByText("line1")).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText("projects.filesJumpLine"), {
+      target: { value: "10" },
+    });
+    fireEvent.click(screen.getByText("projects.filesJump"));
+    await waitFor(() => expect(screen.getByText("line10")).toBeTruthy());
+    expect(
+      screen.getByText("line10").closest('[data-highlighted="true"]'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("line11").closest('[data-highlighted="true"]'),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByText("projects.filesNextPage"));
+    await waitFor(() => expect(screen.getByText("line12")).toBeTruthy());
+    expect(document.querySelector('[data-highlighted="true"]')).toBeNull();
+  });
+
   it("搜索文件并直接预览，展示截断提示", async () => {
     listMock.mockResolvedValue({
       path: "",

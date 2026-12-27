@@ -185,6 +185,10 @@ export async function handleRestoreSnapshot(
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const content = await kops.restoreKnowledgeSnapshot(title, snapshot);
     const restored = content !== null;
+    if (restored) {
+      await getCoreAPI().clearKnowledgeDocsCache();
+      broadcastEvent('knowledge:updated', { id: title });
+    }
     res.writeHead(restored ? 200 : 404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ restored, content }));
   } catch (err) {

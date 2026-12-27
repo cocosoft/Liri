@@ -876,7 +876,7 @@ export class ToolExecutor {
    * @returns 是否正在执行
    */
   isRunning(): boolean {
-    return this.isExecuting;
+    return this.concurrentExecutions.size > 0;
   }
 
   /**

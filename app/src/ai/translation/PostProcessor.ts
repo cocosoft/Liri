@@ -4,7 +4,7 @@
  *
  * 翻译后处理器
  *
- * 4 策略管道，按序执行，任一命中即停止后续策略。
+ * 4 策略管道，按序执行并记录命中的策略（含不改写文本的判定型策略）。
  */
 
 import type { PostProcessResult } from './types';
@@ -44,9 +44,9 @@ export class PostProcessor {
 
     for (const { name, fn } of this.strategies) {
       const { modified, result } = fn(current, sourceText);
-      if (modified && result !== current) {
-        current = result;
+      if (modified) {
         appliedStrategies.push(name);
+        current = result;
       }
     }
 

@@ -462,8 +462,9 @@ export class MonitoringService {
         if (stats.size > this.config.maxLogSize) {
           const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
           const rotatedFile = path.join(logDir, `${file}.${timestamp}`);
-          // 只 rename 旧文件；不主动 writeFile('')，避免与并发新日志 append 竞态被截断。
           await fs.promises.rename(filePath, rotatedFile);
+          // 安全地确保当前日志文件存在：appendFile('') 不存在时创建，已存在时不截断并发写入。
+          await fs.promises.appendFile(filePath, '');
           this.log('info', `日志已轮换: ${file} -> ${rotatedFile}`);
         }
       }

@@ -28,6 +28,22 @@ describe('日志轮转并发写入', () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
+  it('轮转后无后续写入时 app.log 仍存在且为空（避免诊断误报）', async () => {
+    const logsDir = join(tempDir, 'logs');
+    const logPath = join(logsDir, 'app.log');
+    writeFileSync(logPath, 'old-log-content-exceeds-limit\n');
+
+    const service = new MonitoringService({ maxLogSize: 5, maxRotatedLogs: 10 });
+    await (
+      service as unknown as { rotateLogs(): Promise<void> }
+    ).rotateLogs();
+
+    const names = readdirSync(logsDir);
+    expect(names.some((name) => name.startsWith('app.log.'))).toBe(true);
+    expect(names).toContain('app.log');
+    expect(readFileSync(logPath, 'utf-8')).toBe('');
+  });
+
   it('rename 后并发写入的新日志不会被轮转清空', async () => {
     const logsDir = join(tempDir, 'logs');
     const logPath = join(logsDir, 'app.log');

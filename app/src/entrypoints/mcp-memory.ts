@@ -143,6 +143,20 @@ const MEMORY_TOOLS: Tool[] = [
     },
   },
   {
+    name: 'memory_list',
+    description:
+      '分页浏览记忆（按 type/tag 过滤，按更新时间倒序返回 id/name/type/tags/description/updatedAt）。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number', description: '每页条数（默认 20，最大 100）' },
+        offset: { type: 'number', description: '偏移量（默认 0）' },
+        type: { type: 'string', description: '按记忆类型过滤（可选）' },
+        tag: { type: 'string', description: '按标签过滤（可选）' },
+      },
+    },
+  },
+  {
     name: 'memory_search',
     description:
       '语义检索记忆，按相关性返回 top-N 结果。当历史信息可能相关时调用，用相关结果回答。',
@@ -240,6 +254,112 @@ export function parseMemoryUpdateArgs(args: unknown): ParsedMemoryUpdateArgs {
 /** 格式化 memory_update 结果（GitHub #404） */
 export function formatMemoryUpdateResult(id: string, updated: boolean): string {
   return updated ? `已更新记忆: ${id}` : `未找到记忆: ${id}`;
+}
+
+export interface ParsedMemoryListArgs {
+  limit: number;
+  offset: number;
+  type?: string;
+  tag?: string;
+}
+
+/** 解析 memory_list 参数（GitHub #486）：limit clamp 1..100、offset>=0 */
+export function parseMemoryListArgs(args: unknown): ParsedMemoryListArgs {
+  const raw =
+    args && typeof args === 'object'
+      ? (args as Record<string, unknown>)
+      : {};
+  const rawLimit =
+    typeof raw.limit === 'number' && Number.isFinite(raw.limit)
+      ? Math.floor(raw.limit)
+      : 20;
+  const limit = Math.min(100, Math.max(1, rawLimit));
+  const rawOffset =
+    typeof raw.offset === 'number' && Number.isFinite(raw.offset)
+      ? Math.floor(raw.offset)
+      : 0;
+  const offset = Math.max(0, rawOffset);
+  const type =
+    typeof raw.type === 'string' && raw.type.trim()
+      ? raw.type.trim()
+      : undefined;
+  const tag =
+    typeof raw.tag === 'string' && raw.tag.trim()
+      ? raw.tag.trim()
+      : undefined;
+  return {
+    limit,
+    offset,
+    ...(type ? { type } : {}),
+    ...(tag ? { tag } : {}),
+  };
+}
+
+export interface MemoryListInput {
+  id: string;
+  updatedAt: Date;
+  metadata: {
+    name?: string;
+    type?: string;
+    tags?: string[];
+    description?: string;
+    expiresAt?: Date | string;
+    deprecatedBy?: string;
+  };
+}
+
+/** 构建 memory_list 返回（GitHub #486）：过滤可召回 + type/tag + updatedAt 倒序 + 分页 */
+export function buildMemoryListPayload(
+  memories: MemoryListInput[],
+  args: ParsedMemoryListArgs,
+  now: number = Date.now()
+): {
+  success: true;
+  total: number;
+  limit: number;
+  offset: number;
+  items: Array<{
+    id: string;
+    name: string;
+    type: string;
+    tags: string[];
+    description: string;
+    updatedAt: string;
+  }>;
+} {
+  const filtered = memories
+    .filter((memory) => {
+      if (memory.metadata.deprecatedBy) return false;
+      const expiresAt = memory.metadata.expiresAt
+        ? new Date(memory.metadata.expiresAt).getTime()
+        : NaN;
+      if (Number.isFinite(expiresAt) && expiresAt <= now) return false;
+      if (args.type && memory.metadata.type !== args.type) return false;
+      if (args.tag && !(memory.metadata.tags ?? []).includes(args.tag)) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  const page = filtered.slice(args.offset, args.offset + args.limit);
+  return {
+    success: true,
+    total: filtered.length,
+    limit: args.limit,
+    offset: args.offset,
+    items: page.map((memory) => ({
+      id: memory.id,
+      name: memory.metadata.name ?? memory.id,
+      type: memory.metadata.type ?? 'unknown',
+      tags: memory.metadata.tags ?? [],
+      description: memory.metadata.description ?? '',
+      updatedAt: memory.updatedAt.toISOString(),
+    })),
+  };
+}
+
+export function formatMemoryListText(payload: unknown): string {
+  return JSON.stringify(payload, null, 2);
 }
 
 /** 格式化 memory_stats 工具返回（GitHub #384） */
@@ -619,6 +739,17 @@ export async function startMemoryMCPServer(): Promise<void> {
                   type: 'text',
                   text: formatMemoryUpdateResult(parsed.id, true),
                 },
+              ],
+            };
+          }
+
+          case 'memory_list': {
+            const parsed = parseMemoryListArgs(args);
+            const all = await memoryManager.getAllMemories();
+            const payload = buildMemoryListPayload(all, parsed);
+            return {
+              content: [
+                { type: 'text', text: formatMemoryListText(payload) },
               ],
             };
           }

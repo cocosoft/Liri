@@ -130,6 +130,20 @@ describe('VideoGenerateTool — 基础单元测试', () => {
     expect(result.error).toContain('prompt is required');
   });
 
+  test('图生视频省略 prompt 不抛未捕获异常（返回 ToolResult）', async () => {
+    const outcome = await tool
+      .execute(
+        { imagePath: '/tmp/photo.png', provider: 'nonexistent-provider' },
+        mockContext
+      )
+      .then(
+        (result) => result,
+        (error) => error as Error
+      );
+    expect(outcome).not.toBeInstanceOf(Error);
+    expect((outcome as { success: boolean }).success).toBe(false);
+  });
+
   test('imagePath 参数存在且非必填', () => {
     const param = tool.params.find((p) => p.name === 'imagePath');
     expect(param).toBeDefined();

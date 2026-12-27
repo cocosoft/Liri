@@ -42,6 +42,8 @@ interface PublishResult {
 }
 
 const WATERFALL_REENTRANT_CODE = 'EVENTBUS_WATERFALL_REENTRANT';
+/** Node/Bun setTimeout 最大可表示延时（32 位有符号整数）；超出会被钳制为 1ms */
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 function createWaterfallReentrantError(event: string): Error {
   const error = new Error(
@@ -381,7 +383,13 @@ export class EventBusImpl implements EventBus {
     options?: WaterfallOptions
   ): Promise<T> {
     const failClosed = options?.failClosed ?? false;
-    const timeoutMs = options?.timeoutMs;
+    const rawTimeoutMs = options?.timeoutMs;
+    const effectiveTimeoutMs =
+      typeof rawTimeoutMs === 'number' &&
+      Number.isFinite(rawTimeoutMs) &&
+      rawTimeoutMs > 0
+        ? Math.min(rawTimeoutMs, MAX_TIMER_DELAY_MS)
+        : undefined;
     const handlers = this.waterfallHandlers.get(event);
     if (!handlers || handlers.length === 0) return value;
 
@@ -442,7 +450,7 @@ export class EventBusImpl implements EventBus {
 
         const execute = (): Promise<T> => run(0, value);
 
-        if (typeof timeoutMs === 'number' && timeoutMs > 0) {
+        if (effectiveTimeoutMs !== undefined) {
           let timer: ReturnType<typeof setTimeout> | undefined;
           try {
             const timeoutPromise = new Promise<never>((_, reject) => {
@@ -450,10 +458,10 @@ export class EventBusImpl implements EventBus {
                 timedOut = true;
                 reject(
                   new Error(
-                    `[EventBus] waterfall timed out after ${timeoutMs}ms for event "${event}"`
+                    `[EventBus] waterfall timed out after ${effectiveTimeoutMs}ms for event "${event}"`
                   )
                 );
-              }, timeoutMs);
+              }, effectiveTimeoutMs);
             });
             return await Promise.race([execute(), timeoutPromise]);
           } finally {

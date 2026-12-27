@@ -8,6 +8,7 @@ import type {
 import { LOCAL_PROVIDER_ENDPOINTS } from "../../services/endpoints";
 import {
   initialMCPConfigFrom,
+  parseMCPConfigImport,
   type MCPConfigData,
 } from "../../utils/mcpConfigForm";
 
@@ -57,12 +58,14 @@ function MCPConfigModal({
     initialMCPConfigFrom(server),
   );
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
 
   // 当 server 变化时重置表单
   useEffect(() => {
     if (show) {
       setForm(initialMCPConfigFrom(server));
       setShowAdvanced(false);
+      setImportError(null);
     }
   }, [show, server]);
 
@@ -125,30 +128,16 @@ function MCPConfigModal({
 
       const reader = new FileReader();
       reader.onload = (event) => {
-        try {
-          const data = JSON.parse(
-            event.target?.result as string,
-          ) as MCPConfigData;
-          if (data && typeof data === "object") {
-            setForm({
-              title: data.title || "",
-              description: data.description || "",
-              transport: data.transport || "http",
-              url: data.url || "",
-              command: data.command || "",
-              args: data.args || "",
-              authType: data.authType || "none",
-              apiKey: data.apiKey || "",
-              headers: data.headers || "",
-              envVars:
-                Array.isArray(data.envVars) && data.envVars.length > 0
-                  ? data.envVars
-                  : [{ name: "", value: "" }],
-            });
-          }
-        } catch {
-          // 格式错误，静默忽略
+        const result = parseMCPConfigImport(String(event.target?.result ?? ""));
+        if (result.ok) {
+          setForm(result.data);
+          setImportError(null);
+        } else {
+          setImportError(result.error);
         }
+      };
+      reader.onerror = () => {
+        setImportError("读取导入文件失败");
       };
       reader.readAsText(file);
     };
@@ -230,6 +219,11 @@ function MCPConfigModal({
 
         {/* 表单内容 */}
         <div className="px-5 py-4 space-y-4 overflow-y-auto flex-1">
+          {importError && (
+            <p className="text-xs text-red-600 dark:text-red-400">
+              {importError}
+            </p>
+          )}
           {/* 名称 */}
           <div className="flex gap-3">
             <div className="flex-1">

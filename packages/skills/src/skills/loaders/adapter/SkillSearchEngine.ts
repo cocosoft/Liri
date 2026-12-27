@@ -221,9 +221,15 @@ export class SkillSearchEngine {
   }
 
   removeCustomSource(name: string): void {
-    if (this.sources.delete(name)) {
-      this.saveSources();
-      logger.info(`已移除自定义搜索源: ${name}`);
+    const trimmed = name.trim();
+    if (KNOWN_SKILL_SOURCES.has(trimmed.toLowerCase())) {
+      throw skillSourceValidationError('内置来源不可移除');
     }
+    if (!this.sources.has(trimmed)) {
+      throw skillSourceValidationError(`自定义源不存在: ${trimmed}`);
+    }
+    this.sources.delete(trimmed);
+    this.saveSources();
+    logger.info(`已移除自定义搜索源: ${trimmed}`);
   }
 }

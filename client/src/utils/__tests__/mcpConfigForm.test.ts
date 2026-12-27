@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { initialMCPConfigFrom, mcpConfigDataToPayload } from "../mcpConfigForm";
+import {
+  initialMCPConfigFrom,
+  mcpConfigDataToPayload,
+  parseMCPConfigImport,
+} from "../mcpConfigForm";
 import type { MCPConfigData } from "../../components/views/MCPConfigModal";
 
 function baseForm(overrides: Partial<MCPConfigData> = {}): MCPConfigData {
@@ -149,5 +153,55 @@ describe("mcpConfigForm（#130）", () => {
 
     const noName = mcpConfigDataToPayload(baseForm({ title: "  " }));
     expect(noName.ok).toBe(false);
+  });
+
+  it("parseMCPConfigImport 归一化合法对象字段", () => {
+    const result = parseMCPConfigImport(
+      JSON.stringify({
+        title: 123,
+        transport: "invalid",
+        authType: "weird",
+        url: "https://example.com/mcp",
+        envVars: [
+          { name: "A", value: 2 },
+          null,
+          "bad",
+          { name: "B", value: "v" },
+        ],
+      }),
+    );
+    expect(result).toEqual({
+      ok: true,
+      data: {
+        title: "",
+        description: "",
+        transport: "http",
+        url: "https://example.com/mcp",
+        command: "",
+        args: "",
+        authType: "none",
+        apiKey: "",
+        headers: "",
+        envVars: [
+          { name: "A", value: "" },
+          { name: "B", value: "v" },
+        ],
+      },
+    });
+  });
+
+  it("parseMCPConfigImport 拒绝坏 JSON 与非对象", () => {
+    expect(parseMCPConfigImport("{bad")).toEqual({
+      ok: false,
+      error: "导入文件不是合法 JSON",
+    });
+    expect(parseMCPConfigImport("[]")).toEqual({
+      ok: false,
+      error: "导入文件必须是 JSON 对象",
+    });
+    expect(parseMCPConfigImport('"str"')).toEqual({
+      ok: false,
+      error: "导入文件必须是 JSON 对象",
+    });
   });
 });

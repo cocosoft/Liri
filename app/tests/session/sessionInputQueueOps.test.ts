@@ -202,6 +202,66 @@ describe('输入队列编辑/重排/提前开始', () => {
     });
   });
 
+  it('readSessionQueueEvents 按 context/steering 分页读取，避免长会话 10000 事件窗口截断', async () => {
+    const { readSessionQueueEvents } = await import(
+      '@modules/session/kernel/SessionInputQueue'
+    );
+    const queries: Array<Record<string, unknown>> = [];
+    const pages = [
+      {
+        events: [
+          ev(1, {
+            message: 'older',
+            source: 'user',
+            inputId: 'i1',
+            status: 'queued',
+            createdAt: 1,
+          }),
+          ev(2, {
+            message: 'older2',
+            source: 'user',
+            inputId: 'i2',
+            status: 'queued',
+            createdAt: 2,
+          }),
+        ],
+        tailSeq: 5,
+        hasMore: true,
+        hasEarlier: false,
+      },
+      {
+        events: [
+          ev(5, {
+            message: 'latest',
+            source: 'user',
+            inputId: 'i3',
+            status: 'queued',
+            createdAt: 5,
+          }),
+        ],
+        tailSeq: 5,
+        hasMore: false,
+        hasEarlier: true,
+      },
+    ];
+    let index = 0;
+    const reader = {
+      getSessionEvents: async (
+        _sessionId: string,
+        query?: Record<string, unknown>
+      ) => {
+        queries.push(query ?? {});
+        return pages[index++] ?? { events: [], tailSeq: 5, hasMore: false };
+      },
+    };
+    const events = await readSessionQueueEvents(reader, 's1');
+    expect(queries).toEqual([
+      { fromSeq: 1, types: ['context/steering'], limit: 10000 },
+      { fromSeq: 3, types: ['context/steering'], limit: 10000 },
+    ]);
+    expect(events.map((e) => e.seq)).toEqual([1, 2, 5]);
+  });
+
   it('planUpdate/planReorder/planStart 校验并给出明确失败原因', () => {
     const update = planSessionInputUpdate(baseEvents, 'i1', ' edited ');
     expect(update).toMatchObject({

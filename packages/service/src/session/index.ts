@@ -371,6 +371,8 @@ export {
   MAX_SESSION_INPUT_QUEUE_ITEMS,
   countQueuedSessionInputs,
   planSessionInputEnqueue,
+  readSessionQueueEvents,
+  type SessionQueueEventsReader,
 } from "./kernel/SessionInputQueue.js";
 export {
   buildSessionTelemetryExport,

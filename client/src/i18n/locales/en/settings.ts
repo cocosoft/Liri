@@ -616,6 +616,9 @@ const enSettings = {
     modelSyncOfficialPricing: "Sync Official Pricing",
     modelAddModel: "Add Model",
     modelNoModelsAvailable: "No models available",
+    modelListSearchPlaceholder:
+      "Search model name / ID / provider / capability",
+    modelListNoMatch: "No matching models",
     modelAddProviderHint: "Add a provider on the Provider Management page",
     modelProbeResultTitle: "Latest capability detection result",
     // eslint-disable-next-line no-template-curly-in-string -- 值内 "$" 为字面量前缀，{ {input} } 才是 i18next 插值

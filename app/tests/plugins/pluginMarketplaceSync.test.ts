@@ -227,6 +227,78 @@ describe('PluginMarketplace.searchSynced（#151）', () => {
     expect(result.plugins.map((p) => p.id)).toEqual(['remote-plugin']);
   });
 
+  test('publishPluginVersion 新版本同步元数据，低版本不覆盖', () => {
+    const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
+    marketplace.registerPlugin({
+      ...CATALOG[0],
+      id: 'pub-plugin',
+      name: 'Old Name',
+      description: 'old',
+      author: 'old-author',
+      tags: ['old'],
+    });
+    expect(
+      marketplace.publishPluginVersion(
+        'pub-plugin',
+        'New Name',
+        'new desc',
+        'new-author',
+        [' new ', 'new', ''],
+        { version: '2.0.0', publishedAt: '2026-02-01' }
+      )
+    ).toBe(true);
+    expect(marketplace.getPlugin('pub-plugin')).toEqual(
+      expect.objectContaining({
+        name: 'New Name',
+        description: 'new desc',
+        author: 'new-author',
+        tags: ['new'],
+        version: '2.0.0',
+        updatedAt: '2026-02-01',
+      })
+    );
+
+    marketplace.publishPluginVersion(
+      'pub-plugin',
+      'Lower Name',
+      'lower desc',
+      'lower-author',
+      ['lower'],
+      { version: '1.5.0', publishedAt: '2026-01-15' }
+    );
+    expect(marketplace.getPlugin('pub-plugin')).toEqual(
+      expect.objectContaining({
+        name: 'New Name',
+        description: 'new desc',
+        tags: ['new'],
+        version: '2.0.0',
+      })
+    );
+  });
+
+  test('重复远端 id 不残留旧条目 versions', async () => {
+    const { url } = startCatalogServer(200, () => [
+      {
+        ...CATALOG[0],
+        id: 'dup-plugin',
+        name: 'Old Dup',
+        version: '1.0.0',
+        versions: [{ version: '1.0.0', publishedAt: '2026-01-01' }],
+      },
+      {
+        ...CATALOG[0],
+        id: 'dup-plugin',
+        name: 'New Dup',
+        version: '2.0.0',
+      },
+    ]);
+    const marketplace = createMarketplace(url);
+    await marketplace.searchSynced({ query: '', page: 1, pageSize: 10 });
+    expect(marketplace.getPlugin('dup-plugin')?.name).toBe('New Dup');
+    expect(marketplace.getPluginVersions('dup-plugin')).toEqual([]);
+    expect(marketplace.getLatestVersion('dup-plugin')).toBe('2.0.0');
+  });
+
   test('搜索 query 与 author 自动 trim', () => {
     const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
     marketplace.registerPlugin({

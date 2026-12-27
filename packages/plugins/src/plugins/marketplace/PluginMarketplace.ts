@@ -151,6 +151,18 @@ function compareVersionStrings(a: string, b: string): number {
   });
 }
 
+function normalizeTags(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return [
+    ...new Set(
+      raw
+        .filter((tag): tag is string => typeof tag === 'string')
+        .map((tag) => tag.trim())
+        .filter(Boolean)
+    ),
+  ];
+}
+
 function normalizeRemoteCatalog(data: unknown): NormalizedCatalogEntry[] {
   if (!Array.isArray(data)) {
     throw new Error('远端插件目录格式无效');
@@ -164,16 +176,7 @@ function normalizeRemoteCatalog(data: unknown): NormalizedCatalogEntry[] {
     const version = typeof item.version === 'string' ? item.version.trim() : '';
     if (!id || !name || !version) continue;
 
-    const tags = Array.isArray(item.tags)
-      ? [
-          ...new Set(
-            item.tags
-              .filter((tag): tag is string => typeof tag === 'string')
-              .map((tag) => tag.trim())
-              .filter(Boolean)
-          ),
-        ]
-      : [];
+    const tags = normalizeTags(item.tags);
     const versions: MarketPluginVersion[] = [];
     if (Array.isArray(item.versions)) {
       for (const rawVersion of item.versions) {
@@ -540,9 +543,7 @@ export class PluginMarketplace {
       this.versions.clear();
       for (const { plugin, versions } of entries) {
         this.plugins.set(plugin.id, plugin);
-        if (versions.length > 0) {
-          this.versions.set(plugin.id, versions);
-        }
+        this.versions.set(plugin.id, versions);
       }
 
       const etag = response.headers.get('etag') || undefined;
@@ -597,7 +598,7 @@ export class PluginMarketplace {
         description,
         version: version.version,
         author,
-        tags,
+        tags: normalizeTags(tags),
         downloads: 0,
         rating: 0,
         updatedAt: version.publishedAt,
@@ -607,6 +608,10 @@ export class PluginMarketplace {
       if (this.compareVersions(version.version, existing.version) > 0) {
         existing.version = version.version;
         existing.updatedAt = version.publishedAt;
+        existing.name = name;
+        existing.description = description;
+        existing.author = author;
+        existing.tags = normalizeTags(tags);
       }
     }
 
@@ -675,9 +680,7 @@ export class PluginMarketplace {
       this.versions.clear();
       for (const { plugin, versions } of entries) {
         this.plugins.set(plugin.id, plugin);
-        if (versions.length > 0) {
-          this.versions.set(plugin.id, versions);
-        }
+        this.versions.set(plugin.id, versions);
       }
       this.cacheAvailable = true;
     } catch (err) {

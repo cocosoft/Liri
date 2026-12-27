@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -111,6 +112,66 @@ describe('PluginLoader node_modules 包发现（Issue #712）', () => {
     });
     await loader.refreshDiscovery();
     expect(registered).toBe(0);
+  });
+
+  it('初次能力未授权注册为未加载，授权后 loadPlugin 可成功', async () => {
+    const root = makeRoot();
+    const pluginDir = join(root, 'cap-plugin');
+    writeManifest(pluginDir, 'cap-plugin');
+    const manifestPath = join(pluginDir, 'plugin.json');
+    const parsed = JSON.parse(readFileSync(manifestPath, 'utf-8'));
+    writeFileSync(
+      manifestPath,
+      JSON.stringify({ ...parsed, capabilities: ['tools'] }),
+      'utf-8'
+    );
+    const saved = {
+      home: process.env.LIRI_HOME,
+      trusted: process.env.LIRI_PLUGIN_TRUSTED_IDS,
+      signature: process.env.LIRI_PLUGIN_REQUIRE_SIGNATURE,
+      grants: process.env.LIRI_PLUGIN_CAPABILITY_GRANTS,
+    };
+    process.env.LIRI_HOME = root;
+    process.env.LIRI_PLUGIN_TRUSTED_IDS = 'cap-plugin';
+    process.env.LIRI_PLUGIN_REQUIRE_SIGNATURE = 'false';
+    process.env.LIRI_PLUGIN_CAPABILITY_GRANTS = 'other-plugin:tools';
+    try {
+      const host = new PluginHost(
+        { pluginDirectories: [root], autoLoad: false },
+        {},
+        stubPorts
+      );
+      hosts.push(host);
+      await host.loadInstalledPlugins();
+      expect(
+        host
+          .getRegistry()
+          .getAllPlugins()
+          .some((p) => p.id === 'cap-plugin')
+      ).toBe(true);
+
+      process.env.LIRI_PLUGIN_CAPABILITY_GRANTS = 'cap-plugin:tools';
+      const loaded = await host.loadPlugin('cap-plugin');
+      expect(loaded.success).toBe(true);
+      expect(
+        host
+          .getRegistry()
+          .getAllPlugins()
+          .find((p) => p.id === 'cap-plugin')?.state
+      ).toBe('loaded');
+    } finally {
+      if (saved.home === undefined) delete process.env.LIRI_HOME;
+      else process.env.LIRI_HOME = saved.home;
+      if (saved.trusted === undefined)
+        delete process.env.LIRI_PLUGIN_TRUSTED_IDS;
+      else process.env.LIRI_PLUGIN_TRUSTED_IDS = saved.trusted;
+      if (saved.signature === undefined)
+        delete process.env.LIRI_PLUGIN_REQUIRE_SIGNATURE;
+      else process.env.LIRI_PLUGIN_REQUIRE_SIGNATURE = saved.signature;
+      if (saved.grants === undefined)
+        delete process.env.LIRI_PLUGIN_CAPABILITY_GRANTS;
+      else process.env.LIRI_PLUGIN_CAPABILITY_GRANTS = saved.grants;
+    }
   });
 
   it('scoped manifest id (@scope/pkg) 可被发现', async () => {

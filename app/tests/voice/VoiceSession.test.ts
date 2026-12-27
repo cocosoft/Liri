@@ -74,4 +74,46 @@ describe('VoiceSession', () => {
     expect(session1.state).toBe('idle');
     expect(session2.state).toBe('idle');
   });
+
+  it('重复 close 只发送一次 session.ended', () => {
+    const events: VoiceServerEvent[] = [];
+    const conn = createMockConnection('session-close');
+    conn.send = (event: VoiceServerEvent) => {
+      events.push(event);
+    };
+    const session = new VoiceSession(conn as unknown as VoiceConnection);
+
+    session.close();
+    session.close();
+
+    expect(events.filter((e) => e.type === 'session.ended')).toHaveLength(1);
+    expect(session.state).toBe('disconnected');
+  });
+
+  it('tool.call 事件驱动工具桥接执行工具', async () => {
+    const conn = createMockConnection('session-tool');
+    const session = new VoiceSession(conn as unknown as VoiceConnection);
+    let executeCalls = 0;
+    session.tools.setDelegate({
+      executeTool: async () => {
+        executeCalls++;
+        return JSON.stringify({ ok: true });
+      },
+      getToolDeclarations: () => [],
+    });
+
+    (
+      session as unknown as {
+        handleProviderEvent(event: VoiceServerEvent): void;
+      }
+    ).handleProviderEvent({
+      type: 'tool.call',
+      id: 'call-1',
+      name: 'test_tool',
+      arguments: '{}',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(executeCalls).toBe(1);
+  });
 });

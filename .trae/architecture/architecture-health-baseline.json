@@ -1,11 +1,11 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-27T14:24:42.029Z",
-  "reason": "P2 切片 1 (#1334)：建立架构健康度趋势基线（oversized>800/fragments/zombies/barrels 只降不升）",
+  "generatedAt": "2026-12-27T14:36:53.618Z",
+  "reason": "P2 切片 2 (#1338)：拆分 ProjectStore（805→737，oversized未登记 86→85）与 JsonlSessionPersistence（2019→1933，移除 FSZ-006）；zombie 保持 74",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 86,
+    "oversizedUnregistered": 85,
     "fragments": 624,
     "zombies": 74,
     "barrelOverflow": 0,

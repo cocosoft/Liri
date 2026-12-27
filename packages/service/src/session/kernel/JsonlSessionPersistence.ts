@@ -45,7 +45,14 @@ import {
   type SessionFormatMigration,
 } from './SessionFormatChain';
 import { KERNEL_METRIC, kernelMetrics } from './SessionKernelMetrics';
-import { syncDirectoryBestEffort } from './DurableDirectory';
+import {
+  eventsFileNameForGeneration,
+  readMaybeCompressedBuffer,
+  resolveEventsReadPath,
+  syncDirectory,
+  writeFileDurable,
+} from './jsonlSessionFs';
+export { eventsFileNameForGeneration } from './jsonlSessionFs';
 import {
   MAINTENANCE_JOURNAL_KIND,
   MAINTENANCE_JOURNAL_PHASE,
@@ -66,101 +73,6 @@ export interface JsonlSessionPersistenceOptions {
   migrations?: readonly SessionFormatMigration[];
   /** 可选 fs 适配器（默认 node:fs/promises；测试/故障注入可替换） */
   fs?: typeof fs;
-}
-
-async function syncDirectory(dir: string, fsImpl: typeof fs): Promise<void> {
-  await syncDirectoryBestEffort(dir, {
-    fsImpl,
-    label: 'kernel',
-    logDebug: (message, meta) => logger.debug(message, meta),
-  });
-}
-
-async function writeFileDurable(
-  fsImpl: typeof fs,
-  finalPath: string,
-  data: string,
-  dir: string
-): Promise<void> {
-  const tmpPath = `${finalPath}.tmp.${randomUUID()}`;
-  let handle: Awaited<ReturnType<typeof fsImpl.open>> | null = null;
-  try {
-    handle = await fsImpl.open(tmpPath, 'w');
-    await handle.writeFile(data, 'utf-8');
-    await handle.sync();
-    await handle.close();
-    handle = null;
-    await fsImpl.rename(tmpPath, finalPath);
-    await syncDirectory(dir, fsImpl);
-  } catch (err) {
-    if (handle) {
-      try {
-        await handle.close();
-      } catch (closeErr) {
-        // @ignore-catch — 清理失败不掩盖原始写入错误，已记录 debug
-        logger.debug('kernel: 关闭耐久写入临时句柄失败', {
-          tmpPath,
-          error:
-            closeErr instanceof Error ? closeErr.message : String(closeErr),
-        });
-      }
-    }
-    try {
-      await fsImpl.rm(tmpPath, { force: true });
-    } catch (rmErr) {
-      // @ignore-catch — 清理失败不掩盖原始写入错误，已记录 debug
-      logger.debug('kernel: 清理耐久写入临时文件失败', {
-        tmpPath,
-        error: rmErr instanceof Error ? rmErr.message : String(rmErr),
-      });
-    }
-    throw err;
-  }
-}
-
-/** 代际文件名：v1 保持历史 `events.jsonl`，v2+ 使用 `events.vN.jsonl`（旧代文件不可变） */
-export function eventsFileNameForGeneration(generation: number): string {
-  return generation === 1 ? 'events.jsonl' : `events.v${generation}.jsonl`;
-}
-
-async function resolveEventsReadPath(
-  fsImpl: typeof fs,
-  dir: string,
-  generation: number
-): Promise<{ path: string; compressed: boolean }> {
-  const plain = path.join(dir, eventsFileNameForGeneration(generation));
-  try {
-    await fsImpl.access(plain);
-    return { path: plain, compressed: false };
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-  }
-  const gz = `${plain}.gz`;
-  try {
-    await fsImpl.access(gz);
-    return { path: gz, compressed: true };
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-  }
-  return { path: plain, compressed: false };
-}
-
-async function readMaybeCompressedBuffer(
-  fsImpl: typeof fs,
-  filePath: string
-): Promise<Buffer> {
-  const plain = await fsImpl.readFile(filePath).catch((err) => {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw err;
-  });
-  if (plain !== null) return plain;
-  const chunks: Buffer[] = [];
-  for await (const chunk of createReadStream(`${filePath}.gz`).pipe(
-    createGunzip()
-  )) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  }
-  return Buffer.concat(chunks);
 }
 
 /** 进程内同会话写句柄占用表（跨句柄同进程也不能双写） */

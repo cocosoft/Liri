@@ -10,6 +10,8 @@ import { createToolResult } from './types/ToolResult';
 import {
   applyAliasInputDefaults,
   findMissingRequiredParams,
+  ToolUtils,
+  TOOL_INPUT_INVALID_ERROR_CODE,
 } from '@openliri/tool-base/utils/ToolUtils';
 // 2026-10-27：缺参文案与诊断共用（含"参数 JSON 被截断"的可操作建议）
 import {
@@ -384,7 +386,27 @@ export class ToolManager extends EventEmitter {
       tool.params,
       normalizedInput
     );
-    if (missingParams.length === 0) return null;
+    if (missingParams.length === 0) {
+      // 2026-12-28（#1617）：无缺参后继续按声明 schema 校验枚举/边界/items 等约束；
+      // 预检与执行入口共用该结果（schema 违规不必先发审批卡）。
+      const schemaValidation = ToolUtils.validateInput(
+        tool,
+        (normalizedInput ?? {}) as Record<string, unknown>
+      );
+      if (schemaValidation.valid) return null;
+      const message = schemaValidation.error ?? 'Invalid tool input';
+      logger.warn('工具调用入参不符合声明 schema，拒绝执行（HTTP/CoreAPI 路径）', {
+        toolName: name,
+        error: message,
+      });
+      return createToolResult(null, {
+        success: false,
+        failureKind: 'tool_error',
+        error: message,
+        metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
+        newMessages: [{ role: 'system', content: `Error: ${message}` }],
+      });
+    }
     // BUG-F（2026-10-27）：与 `ToolRegistry` 共用同一文案（含"参数被截断"的可操作建议）
     const detail = describeMissingRequiredParams(
       input as Record<string, unknown>,
@@ -408,6 +430,7 @@ export class ToolManager extends EventEmitter {
       // 事件层只能靠兜底；INV-EC-O2 要求如实归因）。
       failureKind: 'tool_error',
       error: detail.error,
+      metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
       newMessages: [{ role: 'system', content: detail.systemContent }],
     });
   }

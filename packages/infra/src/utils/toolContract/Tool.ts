@@ -65,6 +65,12 @@ export interface ToolParam {
     description?: string;
     properties?: Record<string, ToolParam>;
     required?: string[];
+    /** 2026-12-28（#1617）：数组元素为标量时的约束（与模型 schema 同源） */
+    enum?: string[];
+    minimum?: number;
+    maximum?: number;
+    minLength?: number;
+    maxLength?: number;
   };
   /** 数组最小长度（当 type === 'array' 时使用） */
   minLength?: number;

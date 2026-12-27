@@ -11,9 +11,19 @@ const skillServiceMock = vi.hoisted(() => ({
   cloneSkill: vi.fn(),
 }));
 const storeState = vi.hoisted(() => ({
-  searchResults: [],
+  searchResults: [] as Array<{
+    skill: {
+      id: string;
+      name: string;
+      description: string;
+      version: string;
+      author: string;
+      category: string;
+    };
+    source: string;
+  }>,
   recommended: [],
-  marketInstalled: [],
+  marketInstalled: [] as unknown[],
   marketCategories: [{ id: "dev", capability: "dev", count: 1 }],
   availableSources: ["clawhub"],
   marketSource: "",
@@ -91,6 +101,12 @@ describe("SkillMarketPage 浏览分类（Issue #597）", () => {
     storeState.marketSource = "";
     storeState.isLoading = false;
     storeState.availableSources = ["clawhub"];
+    storeState.searchResults = [];
+    storeState.marketInstalled = [];
+    storeState.updatingIds = new Set();
+    storeState.isMarketInstalled.mockReturnValue(false);
+    storeState.isMarketEnabled.mockReturnValue(false);
+    storeState.hasMarketUpdates.mockReturnValue(false);
   });
 
   afterEach(() => {
@@ -161,6 +177,64 @@ describe("SkillMarketPage 浏览分类（Issue #597）", () => {
     expect(storeState.removeCustomSource).toHaveBeenCalledTimes(1);
     resolveRemove();
     await flush();
+  });
+
+  it("克隆请求进行中按钮禁用且只克隆一次", async () => {
+    storeState.searchResults = [
+      {
+        skill: {
+          id: "s1",
+          name: "Skill S1",
+          description: "demo",
+          version: "1.0.0",
+          author: "tester",
+          category: "dev",
+        },
+        source: "clawhub",
+      },
+    ];
+    storeState.isMarketInstalled.mockReturnValue(true);
+    storeState.isMarketEnabled.mockReturnValue(true);
+    let resolveClone!: () => void;
+    skillServiceMock.cloneSkill.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveClone = resolve;
+        }),
+    );
+    render(<SkillMarketPage />);
+    await flush();
+    fireEvent.click(screen.getByText("skill.browseMarket"));
+    await flush();
+    fireEvent.click(screen.getByText("skill.clone"));
+    const cloneButton = screen
+      .getByText("skill.clone")
+      .closest("button") as HTMLButtonElement | null;
+    expect(cloneButton?.disabled).toBe(true);
+    fireEvent.click(screen.getByText("skill.clone"));
+    expect(skillServiceMock.cloneSkill).toHaveBeenCalledTimes(1);
+    resolveClone();
+    await flush();
+    const after = screen
+      .getByText("skill.clone")
+      .closest("button") as HTMLButtonElement | null;
+    expect(after?.disabled).toBe(false);
+  });
+
+  it("批量更新进行中禁用全部更新按钮", async () => {
+    storeState.hasMarketUpdates.mockReturnValue(true);
+    storeState.updatingIds = new Set(["s1"]);
+    try {
+      render(<SkillMarketPage />);
+      await flush();
+      const button = screen
+        .getByText("skill.updateAll")
+        .closest("button") as HTMLButtonElement | null;
+      expect(button?.disabled).toBe(true);
+    } finally {
+      storeState.updatingIds = new Set();
+      storeState.hasMarketUpdates.mockReturnValue(false);
+    }
   });
 
   it("浏览态切换分类时重新请求远端", async () => {

@@ -55,11 +55,11 @@ interface UnifiedSkillStore {
   // ── 本地技能操作 ──
   loadSkills: (params?: SkillListParams) => Promise<void>;
   getSkill: (id: string) => Promise<void>;
-  createSkill: (data: SkillCreateData) => Promise<void>;
-  updateSkill: (id: string, updates: Partial<Skill>) => Promise<void>;
-  deleteSkill: (id: string) => Promise<void>;
-  enableSkill: (id: string) => Promise<void>;
-  disableSkill: (id: string) => Promise<void>;
+  createSkill: (data: SkillCreateData) => Promise<boolean>;
+  updateSkill: (id: string, updates: Partial<Skill>) => Promise<boolean>;
+  deleteSkill: (id: string) => Promise<boolean>;
+  enableSkill: (id: string) => Promise<boolean>;
+  disableSkill: (id: string) => Promise<boolean>;
   loadCategories: () => Promise<void>;
   setSelectedSkill: (skill: Skill | null) => void;
 
@@ -262,8 +262,10 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await skillService.create(data);
+      return true;
     } catch (e) {
       set({ error: extractApiErrorMessage(e) });
+      return false;
     } finally {
       set({ isLoading: false });
     }
@@ -273,8 +275,10 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await skillService.update(id, updates);
+      return true;
     } catch (e) {
       set({ error: extractApiErrorMessage(e) });
+      return false;
     } finally {
       set({ isLoading: false });
     }
@@ -284,8 +288,10 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await skillService.delete(id);
+      return true;
     } catch (e) {
       set({ error: extractApiErrorMessage(e) });
+      return false;
     } finally {
       set({ isLoading: false });
     }
@@ -295,8 +301,10 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await skillService.enable(id);
+      return true;
     } catch (e) {
       set({ error: extractApiErrorMessage(e) });
+      return false;
     } finally {
       set({ isLoading: false });
     }
@@ -306,8 +314,10 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await skillService.disable(id);
+      return true;
     } catch (e) {
       set({ error: extractApiErrorMessage(e) });
+      return false;
     } finally {
       set({ isLoading: false });
     }
@@ -460,6 +470,7 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
   },
 
   updateAllMarketSkills: async () => {
+    if (get().updatingIds.size > 0) return;
     const { marketInstalled } = get();
     const updatable = marketInstalled.filter((s) => s.hasUpdate);
     if (updatable.length === 0) return;

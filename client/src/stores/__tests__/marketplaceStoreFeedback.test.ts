@@ -1212,6 +1212,19 @@ describe("技能市场自定义源失败反馈", () => {
     expect(useSkillStore.getState().error).toBe("remove fail");
   });
 
+  it("批量更新进行中忽略重复触发", async () => {
+    skillServiceMock.getMarketInstalled.mockResolvedValue([]);
+    useSkillStore.setState({
+      marketInstalled: [
+        { meta: { id: "s1" }, enabled: true, hasUpdate: true },
+      ] as never,
+      updatingIds: new Set(["s1"]),
+    });
+    skillServiceMock.updateMarket.mockClear();
+    await useSkillStore.getState().updateAllMarketSkills();
+    expect(skillServiceMock.updateMarket).not.toHaveBeenCalled();
+  });
+
   it("批量更新部分失败时抛错且刷新列表、清理 updatingIds", async () => {
     useSkillStore.setState({
       marketInstalled: [

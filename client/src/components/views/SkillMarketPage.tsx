@@ -110,6 +110,7 @@ function SkillMarketPage() {
   const [newSourceUrl, setNewSourceUrl] = useState("");
   const [isAddingSource, setIsAddingSource] = useState(false);
   const [removingSource, setRemovingSource] = useState<string | null>(null);
+  const [cloningId, setCloningId] = useState<string | null>(null);
   const isMounted = useRef(false);
   const [isLoadingHome, setIsLoadingHome] = useState(true);
 
@@ -385,15 +386,19 @@ function SkillMarketPage() {
 
   const handleClone = useCallback(
     async (skillId: string) => {
+      if (cloningId) return;
+      setCloningId(skillId);
       try {
         await skillService.cloneSkill(skillId);
         await loadInstalled();
         addToast("success", t("skill.cloneSuccess"));
       } catch {
         addToast("error", t("skill.cloneFailed"));
+      } finally {
+        setCloningId(null);
       }
     },
-    [addToast, loadInstalled, t],
+    [cloningId, addToast, loadInstalled, t],
   );
 
   // ── 获取技能状态标签 ──────────────────────────────
@@ -537,7 +542,9 @@ function SkillMarketPage() {
             </button>
             <button
               onClick={() => handleClone(result.skill.id)}
-              disabled={operatingId === result.skill.id}
+              disabled={
+                operatingId === result.skill.id || cloningId === result.skill.id
+              }
               title={t("skill.cloneTooltip")}
               className="px-3 py-1.5 text-sm rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-700 dark:bg-purple-900/30 dark:hover:bg-purple-900/50 dark:text-purple-400 transition-colors disabled:opacity-50"
             >
@@ -621,7 +628,8 @@ function SkillMarketPage() {
             {updatable && (
               <button
                 onClick={handleBatchUpdate}
-                className={`px-3 py-1.5 text-sm rounded-lg font-medium transition-colors ${
+                disabled={updatingIds.size > 0}
+                className={`px-3 py-1.5 text-sm rounded-lg font-medium transition-colors disabled:opacity-50 ${
                   isDark
                     ? "bg-yellow-900/30 text-yellow-400 hover:bg-yellow-800/30 border border-yellow-600/30"
                     : "bg-yellow-50 text-yellow-700 hover:bg-yellow-100 border border-yellow-200"

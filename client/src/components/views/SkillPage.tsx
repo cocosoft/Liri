@@ -150,11 +150,10 @@ function SkillPage() {
   };
 
   const handleSave = async (data: SkillCreateData | Partial<Skill>) => {
-    if (editingSkill) {
-      await updateSkill(editingSkill.id, data);
-    } else {
-      await createSkill(data as SkillCreateData);
-    }
+    const ok = editingSkill
+      ? await updateSkill(editingSkill.id, data)
+      : await createSkill(data as SkillCreateData);
+    if (!ok) return;
     setShowEditor(false);
     setEditingSkill(null);
     loadSkills({ sortBy, sortOrder });
@@ -168,7 +167,8 @@ function SkillPage() {
 
   const handleDeleteConfirm = async () => {
     if (deleteTarget) {
-      await deleteSkill(deleteTarget.id);
+      const ok = await deleteSkill(deleteTarget.id);
+      if (!ok) return;
       setDeleteTarget(null);
       setSelectedSkill(null);
       loadSkills({ sortBy, sortOrder });
@@ -177,11 +177,11 @@ function SkillPage() {
 
   const handleToggleStatus = async () => {
     if (selectedSkill) {
-      if (selectedSkill.status === "enabled") {
-        await disableSkill(selectedSkill.id);
-      } else {
-        await enableSkill(selectedSkill.id);
-      }
+      const ok =
+        selectedSkill.status === "enabled"
+          ? await disableSkill(selectedSkill.id)
+          : await enableSkill(selectedSkill.id);
+      if (!ok) return;
       await loadSkills({ sortBy, sortOrder });
       // Bug 3: 刷新 selectedSkill 而非清除，保持详情面板可见
       const updated = useSkillStore

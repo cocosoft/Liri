@@ -118,6 +118,18 @@ const IMAGE_EDIT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
   required: ['action', 'inputPath'],
 };
 
+/** batch 并发上限（Issue #1359） */
+export const IMAGE_BATCH_MAX_CONCURRENCY = 16;
+
+/**
+ * 归一化 batch 并发数：非 number / 非有限值回退 4，有限值 floor 后夹到 [1,16]。
+ * 避免 0/负数/字符串导致 `i += concurrency` 无限循环，以及 NaN 静默跳过所有操作。
+ */
+export function normalizeBatchConcurrency(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 4;
+  return Math.max(1, Math.min(IMAGE_BATCH_MAX_CONCURRENCY, Math.floor(value)));
+}
+
 export class ImageTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.image;
 
@@ -608,7 +620,7 @@ export class ImageTool extends BaseTool {
       };
     }
 
-    const concurrency = params.concurrency ?? 4;
+    const concurrency = normalizeBatchConcurrency(params.concurrency);
     const stopOnError = params.stopOnError ?? 'continue';
     const results: ImageEditOutput[] = [];
     const errors: string[] = [];

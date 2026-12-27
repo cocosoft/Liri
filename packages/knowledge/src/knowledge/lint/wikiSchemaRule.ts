@@ -105,13 +105,15 @@ export async function checkSchemaFieldMatch(
 
     const content = readFileSync(join(wikiDir, file), 'utf-8');
     const trimmed = content.trim();
+    const lines = trimmed.split(/\r?\n/);
+    if (lines[0]?.trim() !== '---') continue;
 
-    if (!trimmed.startsWith('---')) continue;
+    const endIdx = lines.findIndex(
+      (line, idx) => idx > 0 && line.trim() === '---'
+    );
+    if (endIdx === -1) continue;
 
-    const fmEnd = trimmed.indexOf('---', 3);
-    if (fmEnd === -1) continue;
-
-    const fmLines = trimmed.slice(3, fmEnd).split('\n').filter(Boolean);
+    const fmLines = lines.slice(1, endIdx).filter(Boolean);
     const fmFields = new Map<string, string>();
     let kind = '';
 

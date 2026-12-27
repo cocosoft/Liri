@@ -50,3 +50,10 @@ const fmLines = lines.slice(1, endIdx).filter(Boolean);
 - 字段值含 `---` 不再误截断；合法/缺字段/未知 kind 行为不回归；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #1281`。
+
+## 实施结果（2026-12-27）
+
+- `wikiSchemaRule.ts` 的 schema-mismatch 改为按行严格解析 frontmatter：首行 trim === '---'，后续找到独立 '---' 闭合行，字段值内 `---` 不再截断；缺必填字段与未知 kind 仍报错。
+- 新增 `app/tests/knowledge/wikiSchemaFrontmatterParse.test.ts`（1 pass）。
+- 关联 issue：#1281（提交 `Fixes #1281` 后关闭）。
+

@@ -377,19 +377,32 @@ export class KnowledgeConfig {
 
   /** 更新配置并持久化 */
   update(partial: Partial<KnowledgeConfigData>): KnowledgeConfigData {
+    if (!partial || typeof partial !== 'object' || Array.isArray(partial)) {
+      return this.toJSON();
+    }
+    const mergeSection = <T extends object>(base: T, patch: unknown): T =>
+      patch && typeof patch === 'object' && !Array.isArray(patch)
+        ? { ...base, ...(patch as Partial<T>) }
+        : { ...base };
     const next: KnowledgeConfigData = {
       ...this.data,
-      search: { ...this.data.search, ...partial.search },
-      linter: { ...this.data.linter, ...partial.linter },
-      scheduler: { ...this.data.scheduler, ...partial.scheduler },
-      compiler: { ...this.data.compiler, ...partial.compiler },
+      search: mergeSection(this.data.search, partial.search),
+      linter: mergeSection(this.data.linter, partial.linter),
+      scheduler: mergeSection(this.data.scheduler, partial.scheduler),
+      compiler: mergeSection(this.data.compiler, partial.compiler),
     };
     if (partial.vectorStore !== undefined) {
-      next.vectorStore = partial.vectorStore
-        ? { ...partial.vectorStore }
-        : undefined;
+      if (
+        partial.vectorStore &&
+        typeof partial.vectorStore === 'object' &&
+        !Array.isArray(partial.vectorStore)
+      ) {
+        next.vectorStore = { ...partial.vectorStore };
+      } else if (!partial.vectorStore) {
+        next.vectorStore = undefined;
+      }
     }
-    if (partial.ocrEnabled !== undefined) {
+    if (typeof partial.ocrEnabled === 'boolean') {
       next.ocrEnabled = partial.ocrEnabled;
     }
     this.data = KnowledgeConfig.sanitizeData(next, this.data);

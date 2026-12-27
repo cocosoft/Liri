@@ -158,6 +158,15 @@ export class FAQService {
     category?: string;
     recommended?: boolean;
   }): Promise<FAQEntry> {
+    if (
+      !params ||
+      typeof params !== 'object' ||
+      typeof params.knowledgeBaseName !== 'string' ||
+      typeof params.question !== 'string' ||
+      typeof params.answer !== 'string'
+    ) {
+      throw new Error('knowledgeBaseName, question and answer are required');
+    }
     await this.init();
     const otel = getOTelTracing();
     const span = otel.startSpanSafe('knowledge.faq.create');
@@ -253,6 +262,7 @@ export class FAQService {
       >
     >
   ): Promise<FAQEntry | null> {
+    if (!params || typeof params !== 'object') return this.getById(id);
     await this.init();
     const owner = this.owner();
     const existing = await dbGet<Record<string, unknown>>(

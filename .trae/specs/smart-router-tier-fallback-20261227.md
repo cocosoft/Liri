@@ -2,7 +2,7 @@
 
 - Issue: [#607](https://github.com/cocosoft/Liri/issues/607) `[bug] 智能路由 TierResolver 回退档位标签错误与 FallbackChain 超时定时器泄漏/信号未传递`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/router/TierResolver.ts`
   - `app/src/ai/router/FallbackChain.ts`
@@ -102,6 +102,10 @@
 - 不改 `FallbackChain` 抛 AggregateError 语义。
 - 不改 `TierResolver` providerHint/inferProvider 语义。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #607）
+- `TierResolver.ts`：仅请求档位存在且 `model` 非空时使用请求档位；缺失/空串回退 `defaultTier`（要求其 model 非空），返回实际 `tier` 与明确回退 reason；全部模型为空返回空 model + `tier=defaultTier`；日志记录 `tier/resolvedTier/model/provider`。
+- `FallbackChain.ts`：`execute` 可选接收 `AbortSignal` 并传入 `controller.signal`；try/catch/finally 统一 `clearTimeout(timer)`，移除 `clearTimeout(undefined ...)`；超时 abort 可通知执行函数。
+- 新增 `tierResolverFallbackAndChain.test.ts`：TierResolver 缺档/空模型/正常/全空 4 用例 + FallbackChain 超时 AbortSignal/AggregateError 与失败路径定时器清理 2 用例。
+- 验证：定向回归 **35 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`tests/tools/AgentTool/*.test.ts` 既有类型错误）阻断，本次改动文件无类型报错。

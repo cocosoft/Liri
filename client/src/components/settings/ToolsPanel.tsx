@@ -144,6 +144,10 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
     setLoading(true);
     setLoadError(false);
     setRefreshError(false);
+    // #680：刷新时清理旧保存反馈与待确认状态，避免陈旧提示/确认框常驻
+    setSaveError(false);
+    setSaved(false);
+    setPendingConfirm(null);
     try {
       const [report, current, currentSurface] = await Promise.all([
         toolService.visibility(),

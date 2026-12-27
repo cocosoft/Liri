@@ -48,9 +48,9 @@ export class ToolOrchestration {
 
     for (const toolCall of toolCalls) {
       const tool = toolRegistry.get(toolCall.name);
-      if (!tool) continue;
-
-      const toolInfo = (tool as any).getInfo?.() || {};
+      // 未注册工具不得丢弃：按无依赖调用纳入分组，交给 execute() 的缺失工具分支
+      // 生成 `Tool not found: <name>` 错误结果，保证结果数量与调用数一致。
+      const toolInfo = tool ? (tool as any).getInfo?.() || {} : {};
       const dependencies = toolInfo.dependencies || [];
 
       if (dependencies.length === 0) {

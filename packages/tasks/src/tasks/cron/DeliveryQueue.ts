@@ -485,7 +485,7 @@ export class DeliveryQueue {
     return new Promise((resolve, reject) => {
       db.run(
         `UPDATE ${TABLE_DELIVERY_QUEUE}
-          SET status = 'pending', next_retry_at = ?, updated_at = ?
+          SET status = 'pending', attempts = 0, next_retry_at = ?, last_error = NULL, updated_at = ?
           WHERE status = 'failed'`,
         [now, Date.now()],
         function (this: any, err) {

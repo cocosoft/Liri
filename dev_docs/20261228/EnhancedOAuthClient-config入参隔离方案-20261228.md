@@ -36,7 +36,7 @@
   - this.metadata 内部对象后续 getMetadata 继续 structuredClone 返回（#1641）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：
+- [x] **Step 1: 写失败测试**：
   - 构造 metadata（issuer/authorizationEndpoint/tokenEndpoint/responseTypesSupported ['code']/scopesSupported ['openid'] 等）
   - config {issuer:'https://issuer.test', clientId:'cid', clientSecret:'sec', redirectUri:'https://app.test/callback', scopes:['read'], metadata}
   - `const client = createEnhancedOAuthClient(config); await client.initialize();`
@@ -44,10 +44,10 @@
   - `const url = new URL(client.getAuthorizationUrl({state:'s',codeChallenge:'c'}));` 断言 client_id 'cid'、redirect_uri 原值、scope 'read'（当前被篡改失败）
   - `expect(client.getMetadata()?.tokenEndpoint).toBe('https://issuer.test/token')`（当前 initialize 共享 config.metadata 被篡改失败）
   - 未传 metadata 且未初始化 getMetadata null；既有 metadata 引用隔离测试（#1641）保持。
-- [ ] **Step 2: 验证失败**：clientId/redirect/endpoint 被篡改。
-- [ ] **Step 3: 最小实现**：构造复制 config/scopes/metadata + initialize structuredClone。
-- [ ] **Step 4: 验证通过**：新测试 + enhancedOAuthClientMetadataImmutability / EnhancedOAuthClient/OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：clientId/redirect/endpoint 被篡改。
+- [x] **Step 3: 最小实现**：构造复制 config/scopes/metadata + initialize structuredClone。
+- [x] **Step 4: 验证通过**：新测试 + enhancedOAuthClientMetadataImmutability / EnhancedOAuthClient/OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

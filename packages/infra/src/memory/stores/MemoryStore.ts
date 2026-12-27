@@ -362,8 +362,12 @@ export class MemoryStoreImpl implements MemoryStore {
       if (resolve(stalePath) === resolve(currentPath)) continue;
       try {
         await fs.unlink(stalePath);
+        getMemoryDriftDetector().remove(stalePath);
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+          getMemoryDriftDetector().remove(stalePath);
+          continue;
+        }
         remaining.add(stalePath);
         await handleError(err, {
           module: "memory:stores",
@@ -601,6 +605,7 @@ export class MemoryStoreImpl implements MemoryStore {
         storeLogger.error("批量写重试失败", { error });
       });
     }, delay);
+    this.flushRetryTimer.unref?.();
   }
 
   private clearBatchRetryTimer(): void {
@@ -621,6 +626,7 @@ export class MemoryStoreImpl implements MemoryStore {
         storeLogger.error("定时批量刷新失败", { error });
       });
     }, 1000);
+    this.batchTimer.unref?.();
   }
 
   /**
@@ -1308,6 +1314,7 @@ export class MemoryStoreImpl implements MemoryStore {
     for (let i = 0; i < paths.length; i++) {
       const suffix = i === 0 ? "" : `-${i}`;
       await fs.rename(paths[i], join(trashDir, `${id}-${stamp}${suffix}.md`));
+      getMemoryDriftDetector().remove(paths[i]);
     }
 
     // 与 deleteMemory 相同的收尾：缓存 + 向量
@@ -1367,6 +1374,7 @@ export class MemoryStoreImpl implements MemoryStore {
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       }
+      getMemoryDriftDetector().remove(target);
     }
     this.staleFilePaths.delete(id);
 

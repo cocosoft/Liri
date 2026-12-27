@@ -4,7 +4,6 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { spawn } from 'child_process';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
 import { ffmpegWrapper, type FFmpegWrapper } from '../ffmpeg/FFmpegWrapper';
@@ -455,18 +454,14 @@ export class VideoProcessor {
     time: number = 1
   ): Promise<boolean> {
     try {
-      const args = [
-        '-i',
-        inputPath,
-        '-ss',
-        String(time),
-        '-vframes',
-        '1',
-        '-y',
-        outputPath,
-      ];
-
-      return await this.runFfmpeg(args);
+      // Issue #1502：统一走注入的 ffmpeg 端口（参数不含 -i/-y，由 wrapper 添加）
+      const result = await this.ffmpeg.run({
+        input: inputPath,
+        output: outputPath,
+        args: ['-ss', String(time), '-vframes', '1'],
+        timeout: FFMPEG_TIMEOUT_MS,
+      });
+      return result.success;
     } catch {
       void handleError(new Error('Failed to extract thumbnail'), {
         module: 'media:video',
@@ -474,39 +469,6 @@ export class VideoProcessor {
       });
       return false;
     }
-  }
-
-  /**
-   * 运行 ffmpeg
-   */
-  private async runFfmpeg(args: string[]): Promise<boolean> {
-    return new Promise((resolve) => {
-      const ffmpeg = spawn('ffmpeg', args, {
-        stdio: ['ignore', 'ignore', 'pipe'],
-      });
-
-      // BUG-8 修复：stderr 必须持续消费，否则管道缓冲区写满后 ffmpeg 会阻塞死锁。
-      ffmpeg.stderr.on('data', (chunk: Buffer) => {
-        const text = chunk.toString().trim();
-        if (text) logger.debug(`ffmpeg: ${text}`);
-      });
-
-      // 超时保护：ffmpeg 挂死后强制 kill，防止 HTTP 请求永久挂起
-      const timer = setTimeout(() => {
-        logger.warn(`ffmpeg 超时（>${FFMPEG_TIMEOUT_MS}ms），强制终止`);
-        ffmpeg.kill('SIGKILL');
-      }, FFMPEG_TIMEOUT_MS);
-
-      ffmpeg.on('close', (code) => {
-        clearTimeout(timer);
-        resolve(code === 0);
-      });
-
-      ffmpeg.on('error', () => {
-        clearTimeout(timer);
-        resolve(false);
-      });
-    });
   }
 }
 

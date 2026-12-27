@@ -46,6 +46,7 @@ import {
 } from '@openliri/infra/environment';
 import { sanitizeFileName } from '@openliri/service/services/file/fileNaming';
 import { writeAuditLog } from '../KnowledgeAuditLogger';
+import { yamlQuote } from '../frontmatter';
 
 const logger = getLogger('knowledge:tools:knowledgeExportTool');
 
@@ -185,8 +186,8 @@ export class KnowledgeExportTool implements Tool {
           const filePath = join(targetDir, `${safeName}.md`);
           const frontmatter = [
             '---',
-            `title: "${doc.title}"`,
-            `category: "${doc.category}"`,
+            `title: ${yamlQuote(doc.title)}`,
+            `category: ${yamlQuote(doc.category)}`,
             '---',
           ].join('\n');
           await writeFile(

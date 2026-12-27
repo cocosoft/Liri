@@ -227,22 +227,16 @@ export class WorkflowTemplateStore {
     // 预热同步快照（P1-19 ②）：`listSync()` 是**同步**契约，若调用方未先 `list()` 就取用，
     // 会静默拿到空列表（"模板看似不可执行"的隐性错误）⇒ 在建表后立即填充一次。
     this.snapshotByOwner.set(
-      this.owner(),
-      await this.queryAllForOwner(this.owner())
+      getRequestPrincipalKey(),
+      await this.queryAllForOwner(getRequestPrincipalKey())
     );
 
     logger.info('工作流模板表就绪', { table: WORKFLOW_TEMPLATES_TABLE });
   }
-
-  /** 当前身份归属键（本地 ⇒ `local:local`；租户 ⇒ `<tenant>:<user>`） */
-  private owner(): string {
-    return getRequestPrincipalKey();
-  }
-
   /** 列出当前用户模板（按更新时间倒序）；**同时刷新当前身份的同步快照** */
   async list(): Promise<WorkflowTemplate[]> {
     await this.init();
-    const owner = this.owner();
+    const owner = getRequestPrincipalKey();
     const mapped = await this.queryAllForOwner(owner);
     this.snapshotByOwner.set(owner, mapped);
     return mapped;
@@ -273,7 +267,7 @@ export class WorkflowTemplateStore {
    * 同步维护）；他人桶与本桶物理隔离，不会串读。
    */
   listSync(): WorkflowTemplate[] {
-    return this.snapshotByOwner.get(this.owner()) ?? [];
+    return this.snapshotByOwner.get(getRequestPrincipalKey()) ?? [];
   }
 
   /** 按 id 取当前用户模板（不存在 / 他人的 ⇒ `null`） */
@@ -282,7 +276,7 @@ export class WorkflowTemplateStore {
     return await new Promise<WorkflowTemplate | null>((resolve, reject) => {
       this.db!.get(
         `SELECT * FROM ${WORKFLOW_TEMPLATES_TABLE} WHERE id = ? AND owner_key = ?`,
-        [id, this.owner()],
+        [id, getRequestPrincipalKey()],
         (err: Error | null, row: WorkflowTemplateRow | undefined) => {
           if (err) {
             reject(err);
@@ -297,7 +291,7 @@ export class WorkflowTemplateStore {
   /** 新增或覆盖（handler 的 create / update 均走此处） */
   async upsert(template: WorkflowTemplate): Promise<WorkflowTemplate> {
     await this.init();
-    const owner = this.owner();
+    const owner = getRequestPrincipalKey();
     await new Promise<void>((resolve, reject) => {
       this.db!.run(
         `INSERT INTO ${WORKFLOW_TEMPLATES_TABLE}
@@ -362,7 +356,7 @@ export class WorkflowTemplateStore {
     expectedUpdatedAt: string
   ): Promise<boolean> {
     await this.init();
-    const owner = this.owner();
+    const owner = getRequestPrincipalKey();
     const changes = await new Promise<number>((resolve, reject) => {
       this.db!.run(
         `UPDATE ${WORKFLOW_TEMPLATES_TABLE}
@@ -419,7 +413,7 @@ export class WorkflowTemplateStore {
    */
   async incrementUsage(id: string): Promise<boolean> {
     await this.init();
-    const owner = this.owner();
+    const owner = getRequestPrincipalKey();
     const lastRunAt = new Date().toISOString();
     const changes = await new Promise<number>((resolve, reject) => {
       this.db!.run(
@@ -455,7 +449,7 @@ export class WorkflowTemplateStore {
   /** 删除；返回**是否确有删除**（供 handler 的 404 判定，替代原 `has()` + `delete()` 两次访问） */
   async remove(id: string): Promise<boolean> {
     await this.init();
-    const owner = this.owner();
+    const owner = getRequestPrincipalKey();
     const store = this;
     return await new Promise<boolean>((resolve, reject) => {
       this.db!.run(

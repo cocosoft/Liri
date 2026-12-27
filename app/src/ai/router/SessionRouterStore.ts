@@ -162,12 +162,6 @@ export class SessionRouterStore {
       });
     }
   }
-
-  /** 当前写入/查询的归属键（本地 ⇒ `local:local`） */
-  private owner(): string {
-    return getRequestPrincipalKey();
-  }
-
   /**
    * 获取会话的上次路由决策（可能已过期）
    */
@@ -178,7 +172,7 @@ export class SessionRouterStore {
       this.db!.get(
         `SELECT * FROM ${SESSION_ROUTER_TABLE_NAME}
           WHERE session_id = ? AND owner_key = ?`,
-        [sessionId, this.owner()],
+        [sessionId, getRequestPrincipalKey()],
         (err: Error | null, row: unknown) => {
           if (err) reject(err);
           else if (!row) resolve(null);
@@ -231,7 +225,7 @@ export class SessionRouterStore {
            model = excluded.model,
            updated_at = excluded.updated_at,
            hit_count = hit_count + 1`,
-        [sessionId, tier, provider, model, now, now, this.owner()],
+        [sessionId, tier, provider, model, now, now, getRequestPrincipalKey()],
         (err: Error | null) => {
           if (err) reject(err);
           else resolve();
@@ -247,7 +241,7 @@ export class SessionRouterStore {
     return new Promise((resolve, reject) => {
       this.db!.run(
         `DELETE FROM ${SESSION_ROUTER_TABLE_NAME} WHERE session_id = ? AND owner_key = ?`,
-        [sessionId, this.owner()],
+        [sessionId, getRequestPrincipalKey()],
         (err: Error | null) => {
           if (err) reject(err);
           else resolve();

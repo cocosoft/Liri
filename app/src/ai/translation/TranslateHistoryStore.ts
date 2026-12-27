@@ -87,12 +87,6 @@ export class TranslateHistoryStore {
     }
     return TranslateHistoryStore.instance;
   }
-
-  /** 当前身份归属键（本地 ⇒ `local:local`） */
-  private owner(): string {
-    return getRequestPrincipalKey();
-  }
-
   /** 关闭连接（幂等；租户 closer / 测试使用） */
   close(): void {
     try {
@@ -237,7 +231,7 @@ export class TranslateHistoryStore {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
         [
           id,
-          this.owner(),
+          getRequestPrincipalKey(),
           record.groupId,
           record.sourceText,
           record.translatedText,
@@ -270,7 +264,7 @@ export class TranslateHistoryStore {
 
     // 归属过滤**必须**是第一个条件（漏掉即租户内跨用户越权）
     const conditions: string[] = ['owner_key = ?'];
-    const bindParams: unknown[] = [this.owner()];
+    const bindParams: unknown[] = [getRequestPrincipalKey()];
 
     if (params.sourceLang) {
       conditions.push('source_lang = ?');
@@ -362,7 +356,7 @@ export class TranslateHistoryStore {
       (resolve, reject) => {
         this.db!.get(
           `SELECT starred FROM ${TRANSLATE_HISTORY_TABLE_NAME} WHERE id = ? AND owner_key = ?`,
-          [id, this.owner()],
+          [id, getRequestPrincipalKey()],
           (err: Error | null, row: { starred: number } | undefined) => {
             if (err) reject(err);
             else resolve(row);
@@ -385,7 +379,7 @@ export class TranslateHistoryStore {
     await new Promise<void>((resolve, reject) => {
       this.db!.run(
         `UPDATE ${TRANSLATE_HISTORY_TABLE_NAME} SET starred = ? WHERE id = ? AND owner_key = ?`,
-        [newVal, id, this.owner()],
+        [newVal, id, getRequestPrincipalKey()],
         (err: Error | null) => {
           if (err) reject(err);
           else resolve();
@@ -405,7 +399,7 @@ export class TranslateHistoryStore {
     return new Promise<boolean>((resolve, reject) => {
       this.db!.run(
         `DELETE FROM ${TRANSLATE_HISTORY_TABLE_NAME} WHERE id = ? AND owner_key = ?`,
-        [id, this.owner()],
+        [id, getRequestPrincipalKey()],
         function (this: SqliteRunContext, err: Error | null) {
           if (err) reject(err);
           else resolve(this.changes > 0);
@@ -429,7 +423,7 @@ export class TranslateHistoryStore {
     return new Promise<number>((resolve, reject) => {
       this.db!.run(
         `DELETE FROM ${TRANSLATE_HISTORY_TABLE_NAME} WHERE id IN (${placeholders}) AND owner_key = ?`,
-        [...ids, this.owner()],
+        [...ids, getRequestPrincipalKey()],
         function (this: SqliteRunContext, err: Error | null) {
           if (err) reject(err);
           else resolve(this.changes);
@@ -447,7 +441,7 @@ export class TranslateHistoryStore {
     await new Promise<void>((resolve, reject) => {
       this.db!.run(
         `DELETE FROM ${TRANSLATE_HISTORY_TABLE_NAME} WHERE owner_key = ?`,
-        [this.owner()],
+        [getRequestPrincipalKey()],
         (err: Error | null) => {
           if (err) reject(err);
           else resolve();

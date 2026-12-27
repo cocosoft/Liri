@@ -152,6 +152,13 @@ describe('detectWakeWord', () => {
     expect(result.remainingText).toBe('open file');
   });
 
+  it('带前导空白的转录正确提取剩余文本', async () => {
+    const result = await detectWakeWord('  pyapp open settings', ['pyapp']);
+    expect(result.detected).toBe(true);
+    expect(result.matchedTrigger).toBe('pyapp');
+    expect(result.remainingText).toBe('open settings');
+  });
+
   it('唤醒词位于文本中间', async () => {
     const result = await detectWakeWord('please assistant help', ['assistant']);
     expect(result.detected).toBe(true);

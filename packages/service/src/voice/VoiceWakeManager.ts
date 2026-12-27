@@ -143,7 +143,8 @@ export async function detectWakeWord(
   }
 
   const activeTriggers = triggers ?? (await loadVoiceWakeConfig()).triggers;
-  const normalized = transcript.trim().toLowerCase();
+  const trimmed = transcript.trim();
+  const normalized = trimmed.toLowerCase();
 
   // 按长度降序排列，优先匹配较长（更精确）的唤醒词
   const sorted = [...activeTriggers].sort((a, b) => b.length - a.length);
@@ -151,8 +152,8 @@ export async function detectWakeWord(
   for (const trigger of sorted) {
     const idx = normalized.indexOf(trigger);
     if (idx !== -1) {
-      // 提取唤醒词后的剩余文本
-      const afterTrigger = transcript.slice(idx + trigger.length).trim();
+      // 提取唤醒词后的剩余文本（与匹配使用同一 trim 后字符串，避免前导空白导致下标错位）
+      const afterTrigger = trimmed.slice(idx + trigger.length).trim();
       logger.info('VoiceWakeManager · 检测到唤醒词', {
         trigger,
         remainingText: afterTrigger?.slice(0, 80),

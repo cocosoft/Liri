@@ -28,7 +28,7 @@ const pillSrc = readClient("../SecurityTierPill.tsx");
 const inputSrc = readClient("../ChatInput.tsx");
 const toolbarSrc = readClient("../ChatInputToolbar.tsx");
 const inputUiSrc = `${inputSrc}\n${toolbarSrc}`;
-const serviceSrc = readClient("../../../services/sessionService.ts");
+const serviceSrc = `${readClient("../../../services/sessionService.ts")}\n${readClient("../../../services/sessionServiceTail.ts")}`;
 const flattenSrc = readClient("../../../services/sessionFlatten.ts");
 const typesSrc = readClient("../../../types/session.ts");
 

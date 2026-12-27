@@ -176,6 +176,9 @@ function removeEntry(startEvent: string, entry: ActiveSpanEntry): void {
 /** 最大 Span 嵌套深度 */
 const MAX_SPAN_DEPTH = 4;
 
+/** 是否已注册全局事件监听（initEventBusOTelBridge 幂等守卫） */
+let initialized = false;
+
 /**
  * 初始化 EventBus ↔ OTel Span 桥接
  *
@@ -183,6 +186,9 @@ const MAX_SPAN_DEPTH = 4;
  * 应在应用启动时调用一次。
  */
 export function initEventBusOTelBridge(): void {
+  if (initialized) return;
+  initialized = true;
+
   // 订阅所有 Start 型事件
   for (const eventType of Object.keys(START_EVENT_SPAN_MAP)) {
     const config = START_EVENT_SPAN_MAP[eventType];

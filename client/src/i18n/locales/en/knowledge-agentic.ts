@@ -79,6 +79,10 @@ export const enKnowledgeAgentic = {
     runtime: {
       title: "Runtime",
       loadFailed: "Failed to load runtime data. Please try again.",
+      actionFailed: "Operation failed. Please try again.",
+      pauseSpawn: "Pause new delegations",
+      resumeSpawn: "Resume delegations",
+      pauseReason: "Manual pause",
       pausedSuffix: " (new delegations paused)",
       refreshing: "Refreshing...",
       activeLabel: "Active: {{n}}",

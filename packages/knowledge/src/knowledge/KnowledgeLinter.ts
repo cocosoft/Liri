@@ -142,6 +142,8 @@ export class KnowledgeLinter {
         return;
       }
       for (const entry of entries) {
+        if (entry.name.startsWith('.')) continue;
+        if (entry.isDirectory() && entry.name.toLowerCase() === 'raw') continue;
         const fullPath = join(dir, entry.name);
         if (entry.isDirectory()) {
           await walk(fullPath);

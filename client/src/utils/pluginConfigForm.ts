@@ -90,6 +90,10 @@ export function buildPluginConfigPatch(
       case "string":
       case "select":
       default: {
+        if (item.required && trimmed === "") {
+          errors.push(`${item.label}: 必填`);
+          break;
+        }
         values[item.key] = raw;
         break;
       }

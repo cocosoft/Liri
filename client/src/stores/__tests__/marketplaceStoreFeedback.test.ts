@@ -241,6 +241,22 @@ describe("插件市场 store 失败反馈", () => {
     );
   });
 
+  it("搜索响应同步后端归一化页码", async () => {
+    usePluginStore.setState({ page: 5, pageSize: 20, total: 100 });
+    pluginServiceMock.search.mockResolvedValueOnce({
+      plugins: [{ id: "p1", name: "P1" }],
+      total: 10,
+      page: 1,
+      pageSize: 20,
+      hasMore: false,
+    });
+    await usePluginStore.getState().searchMarket("x");
+    expect(usePluginStore.getState().page).toBe(1);
+    expect(usePluginStore.getState().searchResults.map((p) => p.id)).toEqual([
+      "p1",
+    ]);
+  });
+
   it("已安装/挂起列表并发加载乱序时保留最新响应", async () => {
     let resolveInstalled1!: (value: unknown) => void;
     let resolveInstalled2!: (value: unknown) => void;
@@ -640,13 +656,15 @@ describe("插件市场 store 失败反馈", () => {
   });
 
   it("setPage 归一化非法页码并使用归一化值请求", async () => {
-    pluginServiceMock.search.mockResolvedValue({
-      plugins: [],
-      total: 0,
-      page: 1,
-      pageSize: 20,
-      hasMore: false,
-    });
+    pluginServiceMock.search.mockImplementation(
+      async (params: { page?: number }) => ({
+        plugins: [],
+        total: 100,
+        page: params.page ?? 1,
+        pageSize: 20,
+        hasMore: false,
+      }),
+    );
     const cases: Array<[number, number]> = [
       [0, 1],
       [-5, 1],

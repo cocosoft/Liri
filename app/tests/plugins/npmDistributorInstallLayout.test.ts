@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -180,6 +181,52 @@ describe('NpmDistributor 安装目录与 scoped 包（#304）', () => {
         installedAt: 0,
       })
     );
+  });
+
+  test('update 未安装插件返回失败，更新成功同步元数据版本', async () => {
+    const root = makeRoot();
+    const commands: string[] = [];
+    const execImpl: ExecImpl = async (command) => {
+      commands.push(command);
+      if (command.startsWith('npm update demo-plugin')) {
+        writePkg(root, 'demo-plugin', '2.0.0');
+      }
+      return { stdout: '', stderr: '' };
+    };
+    const distributor = new NpmDistributor(
+      root,
+      'https://registry.example.test/',
+      execImpl
+    );
+
+    const missing = await distributor.update('missing-plugin');
+    expect(missing).toHaveLength(1);
+    expect(missing[0]?.success).toBe(false);
+    expect(missing[0]?.error).toContain('未安装');
+    expect(commands).toHaveLength(0);
+
+    writePkg(root, 'demo-plugin', '1.0.0');
+    const metaDir = join(root, 'demo-plugin');
+    mkdirSync(metaDir, { recursive: true });
+    writeFileSync(
+      join(metaDir, '.plugin-install.json'),
+      JSON.stringify({
+        name: 'demo-plugin',
+        version: '1.0.0',
+        installedAt: 123,
+      }),
+      'utf-8'
+    );
+
+    const updated = await distributor.update('demo-plugin');
+    expect(updated).toEqual([
+      { name: 'demo-plugin', success: true, version: '2.0.0' },
+    ]);
+    const meta = JSON.parse(
+      readFileSync(join(metaDir, '.plugin-install.json'), 'utf-8')
+    );
+    expect(meta.version).toBe('2.0.0');
+    expect(meta.installedAt).toBe(123);
   });
 
   test('remove 清理元数据目录后可重新安装同插件', async () => {

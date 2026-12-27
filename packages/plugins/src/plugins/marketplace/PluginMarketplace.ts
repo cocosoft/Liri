@@ -613,9 +613,6 @@ export class PluginMarketplace {
    */
   private loadLocalCache(): void {
     try {
-      const meta = this.readCacheMeta();
-      if (!meta || Date.now() - meta.cachedAt >= meta.ttlMs) return;
-
       const filePath = getCacheFilePath();
       if (!existsSync(filePath)) return;
 

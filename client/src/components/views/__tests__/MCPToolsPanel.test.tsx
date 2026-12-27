@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   loadAllTools: vi.fn(),
   toggleTool: vi.fn(),
   setToolSearch: vi.fn(),
+  toolOperatingKey: null as string | null,
 }));
 
 vi.mock("../../../stores/mcpStore", () => ({
@@ -43,5 +44,27 @@ describe("MCPToolsPanel 禁用服务器工具（Issue #259）", () => {
     expect(button).toHaveAttribute("title", "mcp.serverDisabledToolHint");
     fireEvent.click(button);
     expect(state.toggleTool).not.toHaveBeenCalled();
+  });
+
+  it("工具操作中禁用启停按钮", () => {
+    const previousTools = state.allTools;
+    state.allTools = [
+      {
+        ...previousTools[0]!,
+        enabled: true,
+        serverEnabled: true,
+      },
+    ];
+    state.toolOperatingKey = "srv:tool-a";
+    try {
+      render(<MCPToolsPanel />);
+      const button = screen
+        .getByText("mcp.enabled")
+        .closest("button") as HTMLButtonElement | null;
+      expect(button?.disabled).toBe(true);
+    } finally {
+      state.toolOperatingKey = null;
+      state.allTools = previousTools;
+    }
   });
 });

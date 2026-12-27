@@ -12,6 +12,11 @@ import type { PluginMarketplace } from '@openliri/plugins/marketplace';
 
 let root: string;
 
+interface BunServer {
+  port: number;
+  stop(closeActiveConnections?: boolean): void;
+}
+
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'liri-plugin-cache-'));
   setUserDataDirOverride(root);
@@ -100,5 +105,66 @@ describe('PluginMarketplace.loadLocalCache（#111）', () => {
     expect(
       marketplace.search({ query: 'zzz', page: 1, pageSize: 10 }).plugins
     ).toEqual([]);
+  });
+
+  test('过期缓存仍回载并在远端失败时返回', async () => {
+    const cacheDir = join(root, 'plugins', 'cache');
+    mkdirSync(cacheDir, { recursive: true });
+    writeFileSync(
+      join(cacheDir, 'marketplace-catalog-meta.json'),
+      JSON.stringify({
+        cachedAt: Date.now() - 2 * 3600 * 1000,
+        ttlMs: 3600 * 1000,
+      }),
+      'utf-8'
+    );
+    writeFileSync(
+      join(cacheDir, 'marketplace-catalog.json'),
+      JSON.stringify([
+        {
+          id: 'stale-plugin',
+          name: 'Stale Plugin',
+          description: 'cached',
+          version: '1.0.0',
+          author: 'tester',
+          tags: ['demo'],
+          downloads: 1,
+          rating: 4,
+          updatedAt: '2026-01-01T00:00:00Z',
+        },
+      ]),
+      'utf-8'
+    );
+
+    const PluginMarketplaceClass = await loadClassName();
+    const offline = new PluginMarketplaceClass();
+    expect(offline.getPlugin('stale-plugin')).toBeDefined();
+
+    const server = (
+      Bun as unknown as {
+        serve(options: {
+          port: number;
+          hostname: string;
+          fetch: () => Response;
+        }): BunServer;
+      }
+    ).serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: () => new Response('error', { status: 500 }),
+    });
+    try {
+      const remote = new PluginMarketplaceClass(
+        `http://127.0.0.1:${server.port}/plugins`
+      );
+      const result = await remote.searchSynced({
+        query: '',
+        page: 1,
+        pageSize: 10,
+      });
+      expect(result.plugins.map((p) => p.id)).toEqual(['stale-plugin']);
+    } finally {
+      server.stop(true);
+    }
   });
 });

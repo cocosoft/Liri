@@ -76,6 +76,8 @@ interface MCPStore {
   toolsLoading: boolean;
   /** 工具搜索文本 */
   toolSearch: string;
+  /** 正在切换启用状态的工具 key（server:tool） */
+  toolOperatingKey: string | null;
 
   /** 搜索市场 */
   searchMarket: (query?: string, registry?: RegistryFilter) => Promise<void>;
@@ -196,6 +198,7 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
   allTools: [],
   toolsLoading: false,
   toolSearch: "",
+  toolOperatingKey: null,
   page: 1,
   pageSize: 10,
 
@@ -550,6 +553,9 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
   },
 
   toggleTool: async (toolName, serverName, enabled) => {
+    if (get().toolOperatingKey) return;
+    const key = `${serverName}:${toolName}`;
+    set({ toolOperatingKey: key, error: null });
     try {
       await mcpMarketplaceService.toggleTool(toolName, enabled, serverName);
       set({
@@ -562,6 +568,8 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
     } catch (e) {
       handleClientError(e, { module: "stores:mcp", action: "toggleTool" });
       set({ error: e instanceof Error ? e.message : "切换工具状态失败" });
+    } finally {
+      set({ toolOperatingKey: null });
     }
   },
 

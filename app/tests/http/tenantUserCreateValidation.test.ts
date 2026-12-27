@@ -49,6 +49,15 @@ function createRes(): {
   };
 }
 
+function makeRawReq(raw: string): http.IncomingMessage {
+  const buf = Buffer.from(raw, 'utf8');
+  const stream = Readable.from([buf]);
+  return Object.assign(stream, {
+    method: 'POST',
+    headers: { 'content-length': String(buf.length) },
+  }) as unknown as http.IncomingMessage;
+}
+
 async function createTenantUser(payload: unknown) {
   const { res, read } = createRes();
   await handleCreateTenantUser(
@@ -56,6 +65,12 @@ async function createTenantUser(payload: unknown) {
     res,
     'acme'
   );
+  return read();
+}
+
+async function createTenantUserRaw(raw: string) {
+  const { res, read } = createRes();
+  await handleCreateTenantUser(makeRawReq(raw), res, 'acme');
   return read();
 }
 
@@ -74,6 +89,13 @@ afterEach(() => {
 });
 
 describe('租户建号凭据长度校验（issue #503）', () => {
+  it('非法 JSON 或非对象 body 返回 400（issue #1269）', async () => {
+    for (const raw of ['null', '{bad']) {
+      const result = await createTenantUserRaw(raw);
+      expect(result.status).toBe(400);
+    }
+  });
+
   it('超长用户名返回 400 且不建用户', async () => {
     const longName = 'u'.repeat(101);
     const result = await createTenantUser({

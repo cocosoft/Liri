@@ -224,6 +224,8 @@ export class EmailReader {
         bodyOkCount,
         bodyFallbackCount,
       });
+      // 统一最新在前（与已发送列表/常见邮件列表一致）；fetch 升序 yields 旧→新
+      messages.reverse();
       await client.logout();
       return messages;
     } catch (error) {
@@ -343,6 +345,7 @@ export class EmailReader {
         bodyOkCount,
         bodyFallbackCount,
       });
+      messages.reverse();
       await client.logout();
       return messages;
     } catch (error) {

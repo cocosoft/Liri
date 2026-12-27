@@ -25,6 +25,8 @@ function makeConfigService(): EmailConfigService {
 
 class FakeImapFlow {
   static instances: FakeImapFlow[] = [];
+  static fetchUids: number[] = [42];
+  static searchUids: number[] = [42];
   fetchCalls: Array<{
     range: unknown;
     query: unknown;
@@ -57,21 +59,23 @@ class FakeImapFlow {
 
   async search(query: unknown, options: unknown) {
     this.searchCalls.push({ query, options });
-    return [42];
+    return [...FakeImapFlow.searchUids];
   }
 
   async *fetch(range: unknown, query: unknown, options?: unknown) {
     this.fetchCalls.push({ range, query, options });
-    yield {
-      uid: 42,
-      envelope: {
-        from: [{ address: 'sender@example.com' }],
-        subject: '搜索结果',
-        messageId: 'm-1',
-        date: new Date('2026-01-01T00:00:00Z'),
-      },
-      bodyStructure: { type: 'text/plain', part: '1' },
-    };
+    for (const uid of FakeImapFlow.fetchUids) {
+      yield {
+        uid,
+        envelope: {
+          from: [{ address: 'sender@example.com' }],
+          subject: `邮件-${uid}`,
+          messageId: `m-${uid}`,
+          date: new Date('2026-01-01T00:00:00Z'),
+        },
+        bodyStructure: { type: 'text/plain', part: '1' },
+      };
+    }
   }
 
   async fetchOne(seq: unknown, query: unknown, options?: unknown) {
@@ -86,6 +90,8 @@ class FakeImapFlow {
 
 function makeReader(): EmailReader {
   FakeImapFlow.instances = [];
+  FakeImapFlow.fetchUids = [42];
+  FakeImapFlow.searchUids = [42];
   return new EmailReader(makeConfigService(), async () => ({
     ImapFlow: FakeImapFlow,
   }));
@@ -103,6 +109,18 @@ describe('EmailReader IMAP UID 语义', () => {
     expect(instance.fetchCalls[0]!.options).toEqual({ uid: true });
     expect(instance.fetchOneCalls[0]!.seq).toBe(42);
     expect(instance.fetchOneCalls[0]!.options).toEqual({ uid: true });
+  });
+
+  it('收件箱/搜索结果按最新在前返回', async () => {
+    const reader = makeReader();
+    FakeImapFlow.fetchUids = [10, 11];
+    const inbox = await reader.inbox(2);
+    expect(inbox.map((m) => m.uid)).toEqual([11, 10]);
+
+    FakeImapFlow.searchUids = [20, 21];
+    FakeImapFlow.fetchUids = [20, 21];
+    const searched = await reader.search('hello', 10);
+    expect(searched.map((m) => m.uid)).toEqual([21, 20]);
   });
 
   it('markRead/deleteMessage：先 logout 再 close 结束 IMAP 会话', async () => {

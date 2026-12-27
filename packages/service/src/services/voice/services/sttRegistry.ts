@@ -1464,14 +1464,16 @@ export class STTRegistry {
       const provider = this.providers.get(providerId);
       if (!provider) {
         this.degradedProviderIds.delete(providerId);
+        this.degradedTimestamps.delete(providerId);
+        this.failureCounts.delete(providerId);
         continue;
       }
 
       if (await provider.isAvailable()) {
-        this.degradedProviderIds.delete(providerId);
+        // 统一恢复：清除降级时间戳与失败计数，确保选路时 isProviderDegraded 不再跳过
+        this.recordProviderSuccess(providerId);
         // 恢复为默认提供者
         this.defaultProviderId = providerId;
-        this.emitInstance('provider_recovered', providerId);
       }
     }
 

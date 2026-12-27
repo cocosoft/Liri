@@ -132,6 +132,25 @@ describe('updateSessionWorkspace', () => {
     expect(metadata?.workspacePath).toBe(next);
   });
 
+  it('Issue #1307 空 metadata 更新不提升 revision/不写盘；失配 expected 仍抛错', async () => {
+    const { api, metadata, updateSession } = setup({
+      metadata: { workspacePath: live, metadataRevision: 2 },
+    });
+    await api.updateSessionMeta('sess-1', {});
+    expect(metadata?.metadataRevision).toBe(2);
+    expect(updateSession).not.toHaveBeenCalled();
+
+    await api.updateSessionMeta('sess-1', { expectedMetadataRevision: 2 });
+    expect(metadata?.metadataRevision).toBe(2);
+    expect(updateSession).not.toHaveBeenCalled();
+
+    await expect(
+      api.updateSessionMeta('sess-1', { expectedMetadataRevision: 99 })
+    ).rejects.toThrow();
+    expect(metadata?.metadataRevision).toBe(2);
+    expect(updateSession).not.toHaveBeenCalled();
+  });
+
   it('Issue #1250 expectedMetadataRevision 冲突 ⇒ 不写 workspace_changed 事件、metadata 不变', async () => {
     const { api, metadata, appendStreamEvent, updateSession } = setup({
       metadata: { workspacePath: live, metadataRevision: 2 },

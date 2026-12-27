@@ -541,6 +541,14 @@ export class SessionTitling {
       );
     }
 
+    // 2026-12-27 Issue #1307：空 metadata 更新（仅 expectedMetadataRevision 或 {}）
+    // 不得提升 metadataRevision / 写盘 / touch updatedAt；expected 失配仍在校验处抛错。
+    const hasAnyUpdateField = Object.entries(meta).some(
+      ([key, value]) =>
+        key !== "expectedMetadataRevision" && value !== undefined
+    );
+    if (!hasAnyUpdateField) return;
+
     // M1-T1.3（2026-08-31）：pinned 仅改列表分组标记，**不 touch updatedAt**——
     // 对齐 openworker conversations.py set_flags 语义：置顶/取消置顶不应导致
     // 会话在列表中因"最近更新"而重排（标题自动生成同理，由 rename 路径单独控制）。

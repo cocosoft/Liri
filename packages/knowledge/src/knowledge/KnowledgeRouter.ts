@@ -107,6 +107,13 @@ const DEFAULT_HYBRID_CONFIG: Required<HybridConfig> = {
   knowledgeDocBoost: 0.5,
 };
 
+function cloneRoutes(routes: KnowledgeRoute[]): KnowledgeRoute[] {
+  return routes.map((route) => ({
+    ...route,
+    ...(Array.isArray(route.tags) ? { tags: [...route.tags] } : {}),
+  }));
+}
+
 /** 索引用 content 截断长度 */
 const INDEX_CONTENT_MAX_LEN = 2000;
 /** 文档数上限 */
@@ -754,7 +761,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
           .catch(() => {});
         span?.setAttribute('knowledge.cache', 'hit');
         otel.endSpanSafe(span);
-        return cached;
+        return cloneRoutes(cached);
       }
 
       const multiplier = this.hybridConfig.keywordFetchMultiplier;
@@ -876,8 +883,8 @@ export class KnowledgeRouter implements IKnowledgeSearch {
 
       const result = enriched.slice(offset, offset + maxResults);
 
-      // 写入搜索缓存（缓存自身负责 TTL/容量淘汰）
-      this.searchCache.set(cacheKey, result);
+      // 写入搜索缓存（缓存自身负责 TTL/容量淘汰；存副本避免返回值修改污染缓存）
+      this.searchCache.set(cacheKey, cloneRoutes(result));
 
       span?.setAttribute('knowledge.cache', 'miss');
       span?.setAttribute('knowledge.result.count', result.length);

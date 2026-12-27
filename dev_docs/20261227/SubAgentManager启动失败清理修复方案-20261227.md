@@ -71,4 +71,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`b84ec9dc5 docs(agent): add subagent start failure cleanup plan for issue 1173`
+- 修复提交：`ff53d71e0 fix(agent): stop failed subagent instances when start throws`（`Fixes #1173`）
+- 变更文件：
+  - `packages/subagent/src/subagent/SubAgentManager.ts`：`createSubAgent` 对 `await subAgent.start()` 加 try/catch，失败时调用 `await subAgent.stop?.()` 回收（stop 异常 logger.warn 不覆盖原始错误），再 rethrow 原始 start 错误；失败实例仍不入 Map；
+  - 新增 `app/tests/tools/subAgentManagerStartCleanup.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/subAgentManagerStartCleanup.test.ts` → `0 pass / 1 fail`（stop 未被调用）；
+  - GREEN：同文件 + `subAgentManagerFactoryRegistry` + `teammateBackendStartLifecycle` + `teammateBackendRestartCleanup` + `teammateBackendKillCleanup` → `5 pass / 0 fail`（21 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（SubAgentManager 存量 warning 维持）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

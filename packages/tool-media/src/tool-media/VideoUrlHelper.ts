@@ -14,14 +14,23 @@ function extractFilename(input: string): string | null {
 
 const VIDEO_DISPLAY_PREFIX = '/v1/videos/static/';
 
+/** 外部 URL（Issue #1518：不应当作本地磁盘路径改写） */
+const EXTERNAL_VIDEO_URL_PATTERN = /^(?:https?:\/\/|data:|blob:|\/\/)/i;
+
+function isExternalVideoUrl(input: string): boolean {
+  return EXTERNAL_VIDEO_URL_PATTERN.test(input.trimStart());
+}
+
 export class VideoUrlHelper {
   static toDisplayUrl(input: string): string {
+    if (isExternalVideoUrl(input)) return input;
     const filename = extractFilename(input);
     if (!filename) return input;
     return `${VIDEO_DISPLAY_PREFIX}${filename}`;
   }
 
   static toDisplayUrlOrNull(input: string): string | null {
+    if (isExternalVideoUrl(input)) return null;
     const filename = extractFilename(input);
     if (!filename) return null;
     return `${VIDEO_DISPLAY_PREFIX}${filename}`;

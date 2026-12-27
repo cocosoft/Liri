@@ -41,6 +41,8 @@ export class EmailConfigService {
     try {
       const configPath = getConfigPath();
       if (!fs.existsSync(configPath)) {
+        // 清空内存缓存：否则长生命周期实例 getAccounts() 仍返回已删除文件的旧账户
+        this.config = null;
         logger.info('邮箱配置文件不存在，返回空配置');
         return { accounts: [] };
       }
@@ -60,6 +62,8 @@ export class EmailConfigService {
       });
       return this.config;
     } catch (error) {
+      // 配置不可用（损坏/读取失败）时清空内存缓存，避免 getAccounts() 继续返回旧账户
+      this.config = null;
       // D-6 修复：JSON 损坏时备份原文件，避免下次 save 直接覆盖丢失
       try {
         const configPath = getConfigPath();

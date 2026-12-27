@@ -109,4 +109,19 @@ export class MailModule {
       imapEnabled: feature('MAIL_IMAP'),
     };
   }
+
+  /**
+   * 刷新邮箱账户配置后返回最新能力报告：
+   * 配置保存/删除发生在运行期，不能复用启动时加载的缓存账户数。
+   */
+  async refreshCapabilities() {
+    if (this.emailTool) {
+      try {
+        await this.emailTool.configService.load();
+      } catch (error) {
+        logger.warn('刷新邮箱配置失败，保留现有状态', { error: String(error) });
+      }
+    }
+    return this.getCapabilities();
+  }
 }

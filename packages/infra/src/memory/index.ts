@@ -55,6 +55,8 @@ export { MemorySanitizer } from './MemorySanitizer';
 export type { SanitizeLevel, SanitizeResult } from './MemorySanitizer';
 export { MemorySyncService, getMemorySyncService } from './MemorySyncService';
 export type { SyncStatus, SyncRecord, SyncConfig } from './MemorySyncService';
+export { MemoryObservabilityTracker } from './MemoryObservability';
+export type { MemoryObservabilitySnapshot } from './MemoryObservability';
 export * from './providers';
 
 // 导出Liri集成服务

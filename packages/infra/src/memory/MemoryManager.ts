@@ -78,6 +78,10 @@ import {
 } from "@openliri/infra/utils/MemoryFileEnvelope";
 import { getFrozenSnapshotService } from "./FrozenSnapshotService";
 import { applyRecentSummaryCacheMutation } from "./services/MemorySummarizer";
+import {
+  MemoryObservabilityTracker,
+  type MemoryObservabilitySnapshot,
+} from "./MemoryObservability";
 
 // P2-6: LLM 精选记忆检索
 import {
@@ -422,6 +426,9 @@ export class MemoryManagerImpl
    */
   private provider: MemoryProvider | null = null;
 
+  /** GitHub #356：运行期可观测计数器（读取/写入丢弃/检索/引用） */
+  private readonly observability = new MemoryObservabilityTracker();
+
   /**
    * 构造函数
    * @param memoryDir 记忆目录路径
@@ -564,8 +571,14 @@ export class MemoryManagerImpl
     }
 
     // 创建记忆对象
+    this.observability.recordWriteAttempt();
     const newMemory = createMemory(memory);
-    assertMemoryContentHasNoSecrets({ content: newMemory.content, name: newMemory.metadata.name, description: newMemory.metadata.description, tags: newMemory.metadata.tags });
+    try {
+      assertMemoryContentHasNoSecrets({ content: newMemory.content, name: newMemory.metadata.name, description: newMemory.metadata.description, tags: newMemory.metadata.tags });
+    } catch (err) {
+      this.observability.recordRejectedSecret();
+      throw err;
+    }
 
     // 保存到存储
     await this.store.saveMemory(newMemory);
@@ -605,6 +618,7 @@ export class MemoryManagerImpl
             await this.store.deleteMemory(newMemory.id);
             this.retriever.removeFromIndex(newMemory.id);
             await this.retriever.saveIndex();
+            this.observability.recordRejectedDuplicate();
             return existing;
           }
         }
@@ -622,6 +636,7 @@ export class MemoryManagerImpl
 
     // P0-1 补全：写入即失效冻结快照并重建顶层索引（注入层下一轮可读到新条目）
     this.markMemoriesChanged();
+    this.observability.recordWriteSucceeded();
 
     return newMemory;
   }
@@ -854,29 +869,25 @@ export class MemoryManagerImpl
     });
   }
 
-  /**
-   * v1.2: 获取最近一次清理时间戳（供 stats 端点使用）
-   */
+  /** v1.2: 获取最近一次清理时间戳（供 stats 端点使用） */
   getLastCleanupAt(): number | null {
     return this.lastCleanupAt;
   }
 
-  /**
-   * 获取记忆
-   * @param id 记忆ID
-   * @returns 记忆对象或null
-   */
+  /** 获取记忆（并记录读取命中/未命中指标） */
   async getMemory(id: string): Promise<Memory | null> {
     validateMemoryId(id);
-    return this.store.readMemory(id);
+    const memory = await this.store.readMemory(id);
+    this.observability.recordRead(!!memory);
+    return memory;
   }
 
-  /**
-   * 更新记忆
-   * @param id 记忆ID
-   * @param updates 更新数据
-   * @returns 更新后的记忆
-   */
+  /** GitHub #356：运行期记忆可观测指标快照（深拷贝） */
+  getMemoryObservability(): MemoryObservabilitySnapshot {
+    return this.observability.snapshot();
+  }
+
+  /** 更新记忆 */
   async updateMemory(id: string, updates: Partial<Memory>): Promise<Memory> {
     validateMemoryId(id);
 
@@ -890,9 +901,7 @@ export class MemoryManagerImpl
       );
     }
 
-    // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：顶层与 metadata 的 `updatedAt`
-    // 必须同源刷新 —— 落盘 frontmatter 与内存态各读一份，只刷一份会出现
-    // "内容已更新、文件头时间冻结"的双轨漂移。
+    // 2026-12-03：顶层与 metadata updatedAt 必须同源刷新（避免双层时间漂移）
     const now = new Date();
     const updatedMemory: Memory = {
       ...existingMemory,
@@ -905,7 +914,13 @@ export class MemoryManagerImpl
       updatedAt: now,
     };
 
-    assertMemoryContentHasNoSecrets({ content: updatedMemory.content, name: updatedMemory.metadata.name, description: updatedMemory.metadata.description, tags: updatedMemory.metadata.tags });
+    this.observability.recordWriteAttempt();
+    try {
+      assertMemoryContentHasNoSecrets({ content: updatedMemory.content, name: updatedMemory.metadata.name, description: updatedMemory.metadata.description, tags: updatedMemory.metadata.tags });
+    } catch (err) {
+      this.observability.recordRejectedSecret();
+      throw err;
+    }
     // 保存到存储
     await this.store.saveMemory(updatedMemory);
 
@@ -922,6 +937,7 @@ export class MemoryManagerImpl
 
     // P0-1 补全：更新即失效冻结快照并重建顶层索引
     this.markMemoriesChanged();
+    this.observability.recordWriteSucceeded();
 
     return updatedMemory;
   }
@@ -998,6 +1014,7 @@ export class MemoryManagerImpl
     });
     try {
       const top = await this.searchRelevantMemoriesImpl(query, limit);
+      this.observability.recordSearch(top.length);
       span?.setAttribute("memory.results", top.length);
       otel.endSpanSafe(span, SpanStatusCode.OK);
       return top;
@@ -1104,14 +1121,9 @@ export class MemoryManagerImpl
     return top;
   }
 
-  /**
-   * 记录一次召回（P0-2-4，2026-11-25）：命中的长期记忆 `accessCount` 自增并落盘。
-   *
-   * 只动 `metadata.accessCount` —— **不**改写正文、**不**刷新 `updatedAt`
-   * （避免污染"最近更新"语义与索引的 updatedAt 排序）。
-   * 由 `getRelevantMemories` 在返回前调用：单条失败只记日志，不影响检索结果。
-   */
+  /** 记录召回：仅自增 metadata.accessCount 并保存（不改正文/updatedAt；单条失败不影响检索） */
   async recordMemoryAccess(ids: string[]): Promise<void> {
+    let recorded = 0;
     for (const id of new Set(ids)) {
       try {
         const memory = await this.store.readMemory(id);
@@ -1119,6 +1131,7 @@ export class MemoryManagerImpl
         memory.metadata.accessCount = (memory.metadata.accessCount ?? 0) + 1;
         await this.store.saveMemory(memory);
         this.retriever.updateIndex(memory);
+        recorded += 1;
       } catch (err) {
         await handleError(err, {
           module: "memory:memoryManager",
@@ -1126,12 +1139,10 @@ export class MemoryManagerImpl
         });
       }
     }
+    this.observability.recordAccess(recorded);
   }
 
-  /**
-   * 获取所有记忆
-   * @returns 记忆列表
-   */
+  /** 获取所有记忆（先 flush 待写入批次确保磁盘与运行时一致） */
   async getAllMemories(): Promise<Memory[]> {
     // 刷新待写入批次，确保磁盘与运行时一致
     await this.store.flushBatch();

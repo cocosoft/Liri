@@ -170,6 +170,36 @@ describe('handleSaveProjectContext — 换行归一化', () => {
     });
   });
 
+  test('legacy rules.md 重复 POST 同一上下文不重复写入', async () => {
+    useTempHome();
+    const { projectId, dir } = makeProjectDir('p-ctx-dedupe');
+    const rulesPath = join(dir, 'rules.md');
+    writeFileSync(rulesPath, '', 'utf8');
+    const body = JSON.stringify({
+      type: 'goal',
+      content: '去重目标',
+      domain: 'A',
+    });
+
+    for (let i = 0; i < 2; i++) {
+      const { res, read } = makeRes();
+      await handleSaveProjectContext(
+        makeReq('POST', `/v1/projects/${projectId}/context`, body),
+        res,
+        projectId
+      );
+      expect(read().status).toBe(200);
+    }
+
+    const entries = ProjectContextService.parseRulesFile(rulesPath);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      type: 'goal',
+      content: '去重目标',
+      domain: 'A',
+    });
+  });
+
   test('归一化后 content 为空返回 400 且不写入', async () => {
     useTempHome();
     const { projectId, dir } = makeProjectDir('p-ctx-empty');

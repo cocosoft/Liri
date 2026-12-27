@@ -72,6 +72,19 @@ function isSafeUploadFilename(filename: string): boolean {
   return true;
 }
 
+/** 删除文件路径校验：允许正斜杠相对子路径，拒绝绝对路径/穿越段/冒号/控制字符等 */
+function isSafeDeleteFilename(filename: string): boolean {
+  if (!filename) return false;
+  if (filename.startsWith('/') || filename.startsWith('\\')) return false;
+  if (/^[a-zA-Z]:/.test(filename)) return false;
+  if (filename.includes('\\') || filename.includes(':')) return false;
+  if (/[\x00-\x1f]/.test(filename)) return false;
+  if (filename.endsWith('.') || filename.endsWith(' ')) return false;
+  const segments = filename.split('/');
+  if (segments.some((s) => !s || s === '.' || s === '..')) return false;
+  return true;
+}
+
 /** 解析 JSON 对象请求体；非法 JSON / 非对象 / 数组返回 null（调用方转 400） */
 function parseJsonObjectBody(body: string): Record<string, unknown> | null {
   try {
@@ -497,52 +510,50 @@ export async function handleSaveProjectContext(
     }
 
     const rulesPath = join(projectDir, 'rules.md');
-    let existingLines: string[] = [];
-    if (existsSync(rulesPath)) {
-      existingLines = readFileSync(rulesPath, 'utf-8').split('\n');
-    }
-
     // 构建设计新条目（content/domain 已归一化为单行）
     const marker = `### [${type}] ${contentValue}`;
-    const lines = [...existingLines];
-
-    // 找到或创建对应 domain 的 ## 节
-    if (domainValue) {
-      let domainIdx = -1;
-      for (let i = 0; i < lines.length; i++) {
-        if (lines[i].trim() === `## ${domainValue}`) {
-          domainIdx = i;
-          break;
-        }
-      }
-      if (domainIdx >= 0) {
-        // 在 domain 节的末尾插入（下一个 ## 或文件末尾之前）
-        let insertIdx = domainIdx + 1;
-        while (
-          insertIdx < lines.length &&
-          !lines[insertIdx].trim().startsWith('## ')
-        ) {
-          insertIdx++;
-        }
-        lines.splice(insertIdx, 0, marker);
-      } else {
-        // 新建 domain 节
-        if (lines.length > 0 && lines[lines.length - 1] !== '') {
-          lines.push('');
-        }
-        lines.push(`## ${domainValue}`);
-        lines.push(marker);
-      }
-    } else {
-      // 无 domain，追加到文件末尾
-      if (lines.length > 0 && lines[lines.length - 1] !== '') {
-        lines.push('');
-      }
-      lines.push(marker);
-    }
 
     if (existsSync(rulesPath)) {
-      writeFileSync(rulesPath, lines.join('\n') + '\n', 'utf-8');
+      const existingLines = readFileSync(rulesPath, 'utf-8').split('\n');
+      // 与 migrated 分支/ImplicitEngineHook 同口径去重：已存在相同 marker 不重复写入
+      if (!existingLines.some((line) => line.trim() === marker)) {
+        const lines = [...existingLines];
+        // 找到或创建对应 domain 的 ## 节
+        if (domainValue) {
+          let domainIdx = -1;
+          for (let i = 0; i < lines.length; i++) {
+            if (lines[i].trim() === `## ${domainValue}`) {
+              domainIdx = i;
+              break;
+            }
+          }
+          if (domainIdx >= 0) {
+            // 在 domain 节的末尾插入（下一个 ## 或文件末尾之前）
+            let insertIdx = domainIdx + 1;
+            while (
+              insertIdx < lines.length &&
+              !lines[insertIdx].trim().startsWith('## ')
+            ) {
+              insertIdx++;
+            }
+            lines.splice(insertIdx, 0, marker);
+          } else {
+            // 新建 domain 节
+            if (lines.length > 0 && lines[lines.length - 1] !== '') {
+              lines.push('');
+            }
+            lines.push(`## ${domainValue}`);
+            lines.push(marker);
+          }
+        } else {
+          // 无 domain，追加到文件末尾
+          if (lines.length > 0 && lines[lines.length - 1] !== '') {
+            lines.push('');
+          }
+          lines.push(marker);
+        }
+        writeFileSync(rulesPath, lines.join('\n') + '\n', 'utf-8');
+      }
     } else {
       // BUG-5 修复：S2 迁移后直写 rules.md 会重建文件 → needsMigration 复发 → 重复迁移。
       // 已迁移（rules.md 不存在）时写入 items.db（kind=context），保持与 ImplicitEngineHook 一致。
@@ -657,6 +668,14 @@ export async function handleGetProjectHistory(
   const span = otel.startSpanSafe('project:artifactHandlers:getHistory');
   span?.setAttribute('projectId', projectId);
   try {
+    if (!isSafeProjectId(projectId)) {
+      json(res, 400, { error: '非法 projectId' });
+      return;
+    }
+    if (!(await projectExists(projectId))) {
+      rejectUnknownProject(res);
+      return;
+    }
     const url = new URL(
       req.url || '/',
       `http://${req.headers.host || LOCAL_SERVICE_HOST}`
@@ -786,17 +805,10 @@ export async function handleDeleteProjectFile(
   span?.setAttribute('projectId', projectId);
   span?.setAttribute('filename', filename);
   try {
-    // 安全校验：拒绝路径穿越 / 绝对路径 / 反斜杠；允许正斜杠相对路径（子目录文件）
-    if (
-      !filename ||
-      filename.includes('..') ||
-      filename.startsWith('/') ||
-      filename.startsWith('\\') ||
-      /^[a-zA-Z]:/.test(filename) ||
-      filename.includes('\\')
-    ) {
+    // 安全校验：拒绝绝对路径/穿越段/反斜杠/冒号/控制字符；允许正斜杠相对子路径
+    if (!isSafeDeleteFilename(filename)) {
       span?.setStatus({ code: SpanStatusCode.OK });
-      json(res, 400, { error: '文件名不允许包含路径' });
+      json(res, 400, { error: '文件名不合法' });
       return;
     }
 

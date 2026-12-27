@@ -161,4 +161,33 @@ describe('SessionAgentOps cancel/progress（issue #136）', () => {
       message: '已完成任务',
     });
   });
+
+  test('后台任务结果缺项时收敛为 FAILED 而非永久 RUNNING', async () => {
+    const taskId = `task-bg-missing-${seq}`;
+    const fakeCoordinator = {
+      addTask: () => taskId,
+      executeAll: async () => ({ results: [] }),
+      getTaskStatus: () => undefined,
+    } as unknown as Coordinator;
+    const ops = makeOps(fakeCoordinator);
+
+    const result = await ops.executeAgentTask({
+      description: '后台缺结果任务',
+      prompt: 'p',
+      runInBackground: true,
+    });
+    expect(result.state).toBe('running');
+
+    const store = await getSharedSqliteTaskStore();
+    const deadline = Date.now() + 1000;
+    let state = await store.getTaskState(taskId);
+    while (state?.status === TaskStatus.RUNNING && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      state = await store.getTaskState(taskId);
+    }
+
+    expect(state?.status).toBe(TaskStatus.FAILED);
+    expect(Number.isFinite(state?.endTime)).toBe(true);
+    expect(state?.error).toContain('未返回');
+  });
 });

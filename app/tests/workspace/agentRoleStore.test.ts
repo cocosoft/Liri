@@ -62,6 +62,20 @@ async function createLegacyDb(path: string): Promise<void> {
   db.close();
 }
 
+describe('AgentRoleStore：生命周期（issue #675）', () => {
+  test('close 后可重新 init 并继续读写', async () => {
+    const path = makeDbPath();
+    const store = new AgentRoleStore(path);
+    await store.init();
+    expect(await store.listAll()).toHaveLength(5);
+
+    store.close();
+    await store.init();
+    expect(await store.listAll()).toHaveLength(5);
+    store.close();
+  });
+});
+
 describe('AgentRoleStore：播种判据（O11-2）', () => {
   test('空库 init ⇒ 播种 5 个默认角色', async () => {
     const store = new AgentRoleStore(makeDbPath());

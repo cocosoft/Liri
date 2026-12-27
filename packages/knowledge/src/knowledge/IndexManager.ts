@@ -43,6 +43,11 @@ import type { EventBus } from '@openliri/kernel';
 
 const logger = getLogger('knowledge:indexManager');
 
+function safeCount(value: unknown, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : fallback;
+}
+
 /** 单次活动记录 */
 export interface LogEntry {
   /** 时间戳 */
@@ -214,9 +219,10 @@ export class IndexManager {
     entries.push(`页面数: ${pages.length}`);
     entries.push('');
 
+    const safeMaxEntries = safeCount(maxEntries, 50);
     let count = 0;
     for (const page of pages) {
-      if (count >= maxEntries) break;
+      if (count >= safeMaxEntries) break;
       const filePath = join(this.knowledgeRoot, page);
       let title = page.replace(/\.md$/, '');
       let summary = '';
@@ -331,8 +337,10 @@ export class IndexManager {
     try {
       const content = await readFile(logFile, 'utf-8');
       const lines = content.split('\n').filter((l) => l.startsWith('- **'));
+      const safeCountValue = safeCount(count, 20);
+      if (safeCountValue === 0) return [];
 
-      return lines.slice(-count);
+      return lines.slice(-safeCountValue);
     } catch (_err) {
       return [];
     }

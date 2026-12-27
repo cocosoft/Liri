@@ -57,6 +57,26 @@ function getAuditLogPath(): string {
  * 写入一条审计日志（JSONL 追加）
  */
 export async function writeAuditLog(entry: AuditLogEntry): Promise<void> {
+  if (
+    !entry ||
+    typeof entry !== 'object' ||
+    Array.isArray(entry) ||
+    typeof entry.action !== 'string' ||
+    !entry.action ||
+    !entry.target ||
+    typeof entry.target !== 'object' ||
+    Array.isArray(entry.target) ||
+    typeof entry.target.title !== 'string' ||
+    typeof entry.target.filePath !== 'string'
+  ) {
+    logger.warning('审计日志条目非法，跳过写入', {
+      action:
+        entry && typeof entry === 'object' && typeof entry.action === 'string'
+          ? entry.action
+          : 'unknown',
+    });
+    return;
+  }
   try {
     const auditPath = getAuditLogPath();
     const dir = dirname(auditPath);
@@ -78,7 +98,8 @@ export async function writeAuditLog(entry: AuditLogEntry): Promise<void> {
     await appendFile(auditPath, line, 'utf-8');
   } catch (error) {
     logger.warning('审计日志写入失败', {
-      action: entry.action,
+      action:
+        entry && typeof entry.action === 'string' ? entry.action : 'unknown',
       error: String(error),
     });
   }

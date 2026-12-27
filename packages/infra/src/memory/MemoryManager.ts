@@ -1826,9 +1826,10 @@ export class MemoryManagerImpl
    * @param backupDir 备份目录
    */
   async restoreMemoryData(backupDir: string): Promise<void> {
-    // GitHub #696/#801：写锁内 staging+回滚安全替换，成功后失效冻结快照
     await withMemoryWriteLock(this.storeDir, async () => {
       await restoreMemoryDirectorySafely(this.storeDir, backupDir);
+      this.recentSummaryCache = null;
+      await this.loadRelationGraph();
       getFrozenSnapshotService().unfreezeAll();
       await this.buildMemoryIndex();
     });

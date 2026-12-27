@@ -232,6 +232,8 @@ interface TTSQueueItem {
   resolve: (result: TTSSpeakResult) => void;
   /** 失败回调 */
   reject: (error: Error) => void;
+  /** 等待期间取消信号的监听句柄（出队/清理时移除） */
+  abortHandler?: () => void;
 }
 
 /**
@@ -283,6 +285,13 @@ class TTSPriorityQueue {
    * @param item 队列条目
    */
   enqueue(item: TTSQueueItem): void {
+    const signal = item.options.signal;
+    if (signal?.aborted) {
+      item.reject(new Error('TTS 合成已被用户取消'));
+      this.totalFailed++;
+      return;
+    }
+
     const priority = item.options.priority ?? TTSQueuePriority.NORMAL;
     const queue = this.queues.get(priority);
     if (queue) {
@@ -290,8 +299,43 @@ class TTSPriorityQueue {
     } else {
       this.queues.set(priority, [item]);
     }
+
+    if (signal) {
+      const onAbort = (): void => {
+        this.detachAbort(item);
+        if (this.removeQueuedItem(item)) {
+          item.reject(new Error('TTS 合成已被用户取消'));
+          this.totalFailed++;
+        }
+      };
+      item.abortHandler = onAbort;
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
     this.totalEnqueued++;
     this.processNext();
+  }
+
+  /** 移除条目的 abort 监听，避免出队/清理后误触发或泄漏 */
+  private detachAbort(item: TTSQueueItem): void {
+    const signal = item.options.signal;
+    if (signal && item.abortHandler) {
+      signal.removeEventListener('abort', item.abortHandler);
+    }
+    item.abortHandler = undefined;
+  }
+
+  /** 从等待队列移除指定条目；已出队/处理中返回 false */
+  private removeQueuedItem(item: TTSQueueItem): boolean {
+    for (const [priority, queue] of this.queues) {
+      const index = queue.indexOf(item);
+      if (index !== -1) {
+        queue.splice(index, 1);
+        if (queue.length === 0) this.queues.delete(priority);
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -315,7 +359,10 @@ class TTSPriorityQueue {
     for (const p of priorities) {
       const queue = this.queues.get(p)!;
       if (queue.length > 0) {
-        return queue.shift();
+        const item = queue.shift()!;
+        if (queue.length === 0) this.queues.delete(p);
+        this.detachAbort(item);
+        return item;
       }
       // 空队列清理
       this.queues.delete(p);
@@ -380,6 +427,7 @@ class TTSPriorityQueue {
   clear(): void {
     for (const queue of this.queues.values()) {
       for (const item of queue) {
+        this.detachAbort(item);
         item.reject(new Error('TTS 队列已清空'));
       }
     }

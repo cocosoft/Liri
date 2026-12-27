@@ -83,6 +83,7 @@ import {
   trashMetaPath,
   trashRoot,
   upsertMarkdownTags,
+  upsertMarkdownTitle,
   writeConflict,
   writeJson,
   writeMarkdownFile,
@@ -730,8 +731,13 @@ export async function handleRenameNotebook(
       writeJson(res, 200, { notebook: current });
       return;
     }
+    let caseOnlyRename = false;
     if (existsSync(targetPath)) {
-      throw new MarkdownNoteError('Target note already exists', 409);
+      const existingTarget = await canonicalizeExistingMarkdown(targetPath);
+      if (existingTarget.toLowerCase() !== canonicalPath.toLowerCase()) {
+        throw new MarkdownNoteError('Target note already exists', 409);
+      }
+      caseOnlyRename = true;
     }
     await writeSnapshot(noteKeyFor('md', canonicalPath), {
       title: current.title,
@@ -739,7 +745,29 @@ export async function handleRenameNotebook(
       format: 'markdown',
       path: canonicalPath,
     });
-    await rename(canonicalPath, targetPath);
+    if (caseOnlyRename) {
+      const tempPath = path.resolve(
+        path.dirname(canonicalPath),
+        `.rename-${Date.now()}-${randomIdSuffix(6)}${ext}`
+      );
+      await rename(canonicalPath, tempPath);
+      try {
+        await rename(tempPath, targetPath);
+      } catch (err) {
+        try {
+          await rename(tempPath, canonicalPath);
+        } catch {
+          // @ignore-catch — 回滚失败不覆盖原始重命名错误
+        }
+        throw err;
+      }
+    } else {
+      await rename(canonicalPath, targetPath);
+    }
+    const nextContent = upsertMarkdownTitle(current.content, safeTitle);
+    if (nextContent !== current.content) {
+      await writeMarkdownFile(targetPath, nextContent);
+    }
     invalidateMarkdownDetailCache(canonicalPath);
     invalidateMarkdownDetailCache(targetPath);
     await migrateSnapshotKey(
@@ -1005,18 +1033,20 @@ export async function handleUpdateNotebookSettings(
       throw new MarkdownNoteError('autoCapture settings are required', 400);
     }
     const raw = body.autoCapture as Record<string, unknown>;
-    const { configManager } = await import('@openliri/infra/config');
+    let enabled: boolean | undefined;
+    let useLlm: boolean | undefined;
+    let maxNotes: number | undefined;
     if (raw.enabled !== undefined) {
       if (typeof raw.enabled !== 'boolean') {
         throw new MarkdownNoteError('autoCapture.enabled must be boolean', 400);
       }
-      configManager.setConfigValue('notes.autoCapture.enabled', raw.enabled);
+      enabled = raw.enabled;
     }
     if (raw.useLlm !== undefined) {
       if (typeof raw.useLlm !== 'boolean') {
         throw new MarkdownNoteError('autoCapture.useLlm must be boolean', 400);
       }
-      configManager.setConfigValue('notes.autoCapture.useLlm', raw.useLlm);
+      useLlm = raw.useLlm;
     }
     if (raw.maxNotes !== undefined) {
       if (
@@ -1031,7 +1061,17 @@ export async function handleUpdateNotebookSettings(
           400
         );
       }
-      configManager.setConfigValue('notes.autoCapture.maxNotes', raw.maxNotes);
+      maxNotes = raw.maxNotes;
+    }
+    const { configManager } = await import('@openliri/infra/config');
+    if (enabled !== undefined) {
+      configManager.setConfigValue('notes.autoCapture.enabled', enabled);
+    }
+    if (useLlm !== undefined) {
+      configManager.setConfigValue('notes.autoCapture.useLlm', useLlm);
+    }
+    if (maxNotes !== undefined) {
+      configManager.setConfigValue('notes.autoCapture.maxNotes', maxNotes);
     }
     writeJson(res, 200, {
       settings: { autoCapture: await readAutoCaptureSettings() },

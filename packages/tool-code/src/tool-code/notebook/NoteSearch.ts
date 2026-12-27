@@ -76,23 +76,56 @@ function parseInlineTags(raw: string | undefined): string[] {
   return tags;
 }
 
+function stripSimpleFrontmatterQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 function parseSimpleFrontmatter(content: string): Record<string, string> {
   if (!content.startsWith('---')) return {};
   const end = content.indexOf('\n---', 3);
   if (end < 0) return {};
   const fields: Record<string, string> = {};
-  for (const line of content.slice(3, end).split(/\r?\n/)) {
-    const match = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line.trim());
-    if (!match) continue;
-    let value = match[2].trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
+  let pendingKey: string | null = null;
+  let pendingItems: string[] = [];
+  const flushPending = () => {
+    if (pendingKey && pendingItems.length > 0) {
+      fields[pendingKey] = pendingItems.join(',');
     }
-    if (value) fields[match[1]] = value;
+    pendingKey = null;
+    pendingItems = [];
+  };
+  for (const line of content.slice(3, end).split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      flushPending();
+      continue;
+    }
+    const listMatch = /^-\s+(.*)$/.exec(trimmed);
+    if (listMatch && pendingKey) {
+      const item = stripSimpleFrontmatterQuotes(listMatch[1]);
+      if (item) pendingItems.push(item);
+      continue;
+    }
+    flushPending();
+    const match = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(trimmed);
+    if (!match) continue;
+    const rawValue = stripSimpleFrontmatterQuotes(match[2]);
+    if (!rawValue) {
+      pendingKey = match[1];
+      pendingItems = [];
+      continue;
+    }
+    fields[match[1]] = rawValue;
   }
+  flushPending();
   return fields;
 }
 
@@ -285,10 +318,13 @@ export function searchNotesInStore(
     try {
       const content = readFileSync(filePath, 'utf8');
       const frontmatter = parseSimpleFrontmatter(content);
+      const frontmatterTitle = frontmatter.title?.trim();
       entries.push({
         kind: 'markdown',
         path: filePath,
-        title: basename(filePath).replace(/\.(md|markdown)$/i, ''),
+        title:
+          frontmatterTitle ||
+          basename(filePath).replace(/\.(md|markdown)$/i, ''),
         content,
         scope: normalizeScopeValue(frontmatter.scope),
         source: frontmatter.source ?? 'manual',

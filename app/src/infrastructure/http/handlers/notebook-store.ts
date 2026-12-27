@@ -197,6 +197,18 @@ export function normalizeNoteScope(raw: unknown): NoteScope {
 }
 
 /** 解析 Markdown frontmatter 中的简单 key: value（仅用于来源/作用域） */
+function stripFrontmatterQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 export function parseFrontmatterFields(
   content: string
 ): Record<string, string> {
@@ -204,18 +216,39 @@ export function parseFrontmatterFields(
   const end = content.indexOf('\n---', 3);
   if (end < 0) return {};
   const fields: Record<string, string> = {};
-  for (const line of content.slice(3, end).split(/\r?\n/)) {
-    const match = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line.trim());
-    if (!match) continue;
-    let value = match[2].trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
+  let pendingKey: string | null = null;
+  let pendingItems: string[] = [];
+  const flushPending = () => {
+    if (pendingKey && pendingItems.length > 0) {
+      fields[pendingKey] = pendingItems.join(',');
     }
-    if (value) fields[match[1]] = value;
+    pendingKey = null;
+    pendingItems = [];
+  };
+  for (const line of content.slice(3, end).split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      flushPending();
+      continue;
+    }
+    const listMatch = /^-\s+(.*)$/.exec(trimmed);
+    if (listMatch && pendingKey) {
+      const item = stripFrontmatterQuotes(listMatch[1]);
+      if (item) pendingItems.push(item);
+      continue;
+    }
+    flushPending();
+    const match = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(trimmed);
+    if (!match) continue;
+    const rawValue = stripFrontmatterQuotes(match[2]);
+    if (!rawValue) {
+      pendingKey = match[1];
+      pendingItems = [];
+      continue;
+    }
+    fields[match[1]] = rawValue;
   }
+  flushPending();
   return fields;
 }
 
@@ -273,10 +306,21 @@ export function upsertMarkdownTags(content: string, tags: string[]): string {
   if (content.startsWith('---')) {
     const end = content.indexOf('\n---', 3);
     if (end >= 0) {
-      const lines = content
-        .slice(3, end)
-        .split(/\r?\n/)
-        .filter((line) => !/^tags\s*:/.test(line.trim()));
+      const lines: string[] = [];
+      let skippingTagBlock = false;
+      for (const line of content.slice(3, end).split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (/^tags\s*:/.test(trimmed)) {
+          skippingTagBlock =
+            trimmed.replace(/^tags\s*:/, '').trim().length === 0;
+          continue;
+        }
+        if (skippingTagBlock) {
+          if (/^-\s+/.test(trimmed)) continue;
+          skippingTagBlock = false;
+        }
+        lines.push(line);
+      }
       if (tagsLine) lines.push(tagsLine);
       const nonEmpty = lines.filter((line) => line.trim().length > 0);
       const afterIndex = content.indexOf('\n', end + 4);
@@ -287,6 +331,28 @@ export function upsertMarkdownTags(content: string, tags: string[]): string {
   }
   if (!tagsLine) return content;
   return `---\n${tagsLine}\n---\n\n${content}`;
+}
+
+/** 仅在 Markdown frontmatter 已存在 title 行时同步更新标题 */
+export function upsertMarkdownTitle(content: string, title: string): string {
+  if (!content.startsWith('---')) return content;
+  const end = content.indexOf('\n---', 3);
+  if (end < 0) return content;
+  let found = false;
+  const lines = content
+    .slice(3, end)
+    .split(/\r?\n/)
+    .map((line) => {
+      if (/^title\s*:/.test(line.trim())) {
+        found = true;
+        return `title: "${title.replace(/"/g, '\\"')}"`;
+      }
+      return line;
+    });
+  if (!found) return content;
+  const afterIndex = content.indexOf('\n', end + 4);
+  const body = afterIndex < 0 ? '' : content.slice(afterIndex + 1);
+  return `---\n${lines.join('\n')}\n---\n${body}`;
 }
 
 export const NOTE_AUDIT_MAX_BYTES = 1024 * 1024;
@@ -549,10 +615,13 @@ export async function readMarkdownDetail(
   }
   markdownDetailCacheMisses++;
   const content = await readFile(canonicalPath, 'utf8');
-  const title = path.basename(canonicalPath).replace(/\.(md|markdown)$/i, '');
   const quickNoteDir = path.join(resolveKnowledgeDir(), 'quick-notes');
   const isQuickNote = isPathWithin(quickNoteDir, canonicalPath);
   const frontmatter = parseFrontmatterFields(content);
+  const frontmatterTitle = frontmatter.title?.trim();
+  const title =
+    frontmatterTitle ||
+    path.basename(canonicalPath).replace(/\.(md|markdown)$/i, '');
   const source = isQuickNote
     ? 'quick-note'
     : normalizeNoteSource(frontmatter.source);

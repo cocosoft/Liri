@@ -84,10 +84,19 @@ export async function pullTeamMemoriesFromSharedDir(params: {
     try {
       const raw = await fs.readFile(join(sharedDir, file), 'utf-8');
       const parsed = matter(raw);
-      const id =
-        (typeof parsed.data.id === 'string' && parsed.data.id) ||
-        basename(file, '.md');
-
+      // GitHub #438：磁盘主键是文件名，不被不一致 frontmatter id 覆盖；
+      // 但 frontmatter 显式声明的 id 仍必须通过安全校验（#92），非法则拒收该文件
+      const declaredId =
+        typeof parsed.data.id === 'string' ? parsed.data.id.trim() : '';
+      if (declaredId && !isSafeMemorySyncId(declaredId)) {
+        report.errors.push(`${file}: 非法记忆 id（已跳过）`);
+        logger.warn('共享目录记忆 id 不合法，已跳过', {
+          file,
+          id: declaredId,
+        });
+        continue;
+      }
+      const id = basename(file, '.md');
       if (!isSafeMemorySyncId(id)) {
         report.errors.push(`${file}: 非法记忆 id（已跳过）`);
         logger.warn('共享目录记忆 id 不合法，已跳过', { file, id });
@@ -185,10 +194,18 @@ export async function pushTeamMemoriesToSharedDir(params: {
     try {
       const raw = await fs.readFile(join(localDir, file), 'utf-8');
       const parsed = matter(raw);
-      const id =
-        (typeof parsed.data.id === 'string' && parsed.data.id) ||
-        basename(file, '.md');
-
+      // GitHub #438：磁盘主键是文件名；frontmatter 显式 id 仍需通过 #92 安全校验
+      const declaredId =
+        typeof parsed.data.id === 'string' ? parsed.data.id.trim() : '';
+      if (declaredId && !isSafeMemorySyncId(declaredId)) {
+        report.errors.push(`${file}: 非法记忆 id（已跳过）`);
+        logger.warn('本地团队记忆 id 不合法，已跳过', {
+          file,
+          id: declaredId,
+        });
+        continue;
+      }
+      const id = basename(file, '.md');
       if (!isSafeMemorySyncId(id)) {
         report.errors.push(`${file}: 非法记忆 id（已跳过）`);
         logger.warn('本地团队记忆 id 不合法，已跳过', { file, id });

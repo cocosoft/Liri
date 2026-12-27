@@ -54,6 +54,52 @@ describe('Logger JSON 输出 source 字段', () => {
     expect(getLogEntryId(memoryEntry)).toBe(getLogEntryId(historyEquivalent));
   });
 
+  it('非对象 meta 内存规范化为 {meta}，JSON 输出保留原值契约', () => {
+    const written: string[] = [];
+    const logger = new Logger({
+      module: 'test:logger-json-meta',
+      format: 'json',
+      consoleOutput: false,
+      fileOutput: false,
+    });
+    const target = logger as unknown as {
+      writeToOutputs: (text: string) => void;
+    };
+    target.writeToOutputs = (text: string) => {
+      written.push(text);
+    };
+
+    logger.info('primitive-meta', 'world');
+
+    expect(JSON.parse(written[0]!).meta).toBe('world');
+    const memoryEntry = MODULE_LOG_MEMORY[0]!;
+    expect(memoryEntry.data).toEqual({ meta: 'world' });
+  });
+
+  it('数组与 null meta 内存与 JSON 输出保持一致', () => {
+    const written: string[] = [];
+    const logger = new Logger({
+      module: 'test:logger-json-meta-complex',
+      format: 'json',
+      consoleOutput: false,
+      fileOutput: false,
+    });
+    const target = logger as unknown as {
+      writeToOutputs: (text: string) => void;
+    };
+    target.writeToOutputs = (text: string) => {
+      written.push(text);
+    };
+
+    logger.info('array-meta', [1, 2]);
+    expect(JSON.parse(written[0]!).meta).toEqual([1, 2]);
+    expect(MODULE_LOG_MEMORY[0]!.data).toEqual({ meta: [1, 2] });
+
+    logger.info('null-meta', null);
+    expect(JSON.parse(written[1]!).meta).toBeNull();
+    expect(MODULE_LOG_MEMORY[1]!.data).toEqual({ meta: null });
+  });
+
   it('默认 source 也显式写入 JSON 文件输出', () => {
     const written: string[] = [];
     const logger = new Logger({

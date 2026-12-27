@@ -370,7 +370,10 @@ export class Logger {
     const spanId =
       typeof metaObj?.spanId === 'string' ? metaObj.spanId : undefined;
 
-    // 将日志条目写入内存，供日志查询接口使用
+    const isPlainObjectMeta =
+      meta !== null && typeof meta === 'object' && !Array.isArray(meta);
+    // 将日志条目写入内存，供日志查询接口使用。
+    // 非普通对象 meta 规范化为 { meta }，与历史 JSON 解析表示保持一致。
     const logEntry: StructuredLogEntry = {
       timestamp,
       level,
@@ -380,11 +383,9 @@ export class Logger {
       ...(spanId ? { spanId } : {}),
       data:
         meta !== undefined
-          ? typeof meta === 'object'
+          ? isPlainObjectMeta
             ? (meta as Record<string, unknown>)
-            : // 原始值 meta 直接透传（utils/log.test 契约：parsed.meta === 'world'）；
-              // 写入前仍会经 redactJsonValue 处理，JSON 输出合法。
-              (meta as unknown as Record<string, unknown>)
+            : ({ meta } as Record<string, unknown>)
           : undefined,
       source: this.logSource,
       tenantId: getCurrentLogTenantId(),
@@ -402,7 +403,13 @@ export class Logger {
             module: safeEntry.module,
             message: safeEntry.message,
             source: safeEntry.source,
-            ...(safeEntry.data !== undefined ? { meta: safeEntry.data } : {}),
+            ...(safeEntry.data !== undefined
+              ? {
+                  meta: isPlainObjectMeta
+                    ? safeEntry.data
+                    : safeEntry.data.meta,
+                }
+              : {}),
             ...(safeEntry.tenantId ? { tenantId: safeEntry.tenantId } : {}),
             ...(safeEntry.traceId ? { traceId: safeEntry.traceId } : {}),
             ...(safeEntry.spanId ? { spanId: safeEntry.spanId } : {}),

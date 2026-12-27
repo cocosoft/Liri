@@ -358,6 +358,41 @@ describe('monitoring logs handlers（Phase 0 查询/导出/隔离）', () => {
     ).toHaveLength(3);
   });
 
+  it('合并 app.log 历史与内存时，非对象 meta 日志身份一致只保留一条', async () => {
+    const logsDir = join(tempDir, 'logs');
+    const written: string[] = [];
+    const logger = new Logger({
+      module: 'file:primitive-meta',
+      format: 'json',
+      consoleOutput: false,
+      fileOutput: false,
+    });
+    const target = logger as unknown as {
+      writeToOutputs: (text: string) => void;
+    };
+    target.writeToOutputs = (text: string) => {
+      written.push(text);
+    };
+    logger.info('primitive-meta-line', 'world');
+    writeFileSync(join(logsDir, 'app.log'), written[0]!);
+
+    const { res, captured } = makeRes();
+    await handleMonitorLogs(
+      ctx,
+      makeReq('/v1/monitor/logs?module=file:primitive-meta'),
+      res
+    );
+    expect(captured.status).toBe(200);
+    const body = JSON.parse(captured.body) as {
+      logs: Array<{ message: string; details?: string }>;
+    };
+    expect(body.logs).toHaveLength(1);
+    expect(body.logs[0]?.message).toBe('primitive-meta-line');
+    expect(JSON.parse(body.logs[0]?.details ?? '{}')).toEqual({
+      meta: 'world',
+    });
+  });
+
   it('T0-4：合并 app.log 与轮转文件历史，并优先内存条目去重', async () => {
     const logsDir = join(tempDir, 'logs');
     writeFileSync(

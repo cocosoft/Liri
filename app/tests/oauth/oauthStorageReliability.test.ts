@@ -8,10 +8,12 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import {
+  copyFileSync,
   mkdtempSync,
   readdirSync,
   rmSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -63,11 +65,70 @@ describe('OAuthStorage 原子保存与错误传播（issue #127）', () => {
     expect(
       readdirSync(storageDir).filter((name) => name.endsWith('.tmp'))
     ).toEqual([]);
+    const tokenFiles = readdirSync(storageDir).filter((name) =>
+      name.endsWith('.token.enc')
+    );
+    expect(tokenFiles).toHaveLength(1);
     if (process.platform !== 'win32') {
-      expect(statSync(join(storageDir, 'github.token.enc')).mode & 0o777).toBe(
+      expect(statSync(join(storageDir, tokenFiles[0]!)).mode & 0o777).toBe(
         0o600
       );
     }
+  });
+
+  it('不同 serverKey 不碰撞：a.b 与 a_b 各自保存/加载/删除', async () => {
+    const dir = makeTmpDir();
+    const storage = createOAuthStorage(join(dir, 'tokens'));
+    const tokenA = {
+      accessToken: 'a',
+      refreshToken: 'ra',
+      expiresAt: 1,
+      scopes: ['a'],
+    };
+    const tokenB = {
+      accessToken: 'b',
+      refreshToken: 'rb',
+      expiresAt: 2,
+      scopes: ['b'],
+    };
+
+    await storage.saveToken('a.b', tokenA);
+    await storage.saveToken('a_b', tokenB);
+
+    expect((await storage.listKeys()).sort()).toEqual(['a.b', 'a_b']);
+    expect(await storage.loadToken('a.b')).toEqual(tokenA);
+    expect(await storage.loadToken('a_b')).toEqual(tokenB);
+
+    await storage.deleteToken('a.b');
+    expect(await storage.loadToken('a.b')).toBeNull();
+    expect(await storage.loadToken('a_b')).toEqual(tokenB);
+    expect(await storage.listKeys()).toEqual(['a_b']);
+  });
+
+  it('兼容旧命名文件：load/delete 回退 legacy 路径', async () => {
+    const dir = makeTmpDir();
+    const storageDir = join(dir, 'tokens');
+    const storage = createOAuthStorage(storageDir);
+    const token = {
+      accessToken: 'legacy-a',
+      refreshToken: 'legacy-r',
+      expiresAt: 3,
+      scopes: [],
+    };
+    await storage.saveToken('github', token);
+    const newFiles = readdirSync(storageDir).filter((name) =>
+      name.endsWith('.token.enc')
+    );
+    expect(newFiles).toHaveLength(1);
+    const legacyPath = join(storageDir, 'github.token.enc');
+    copyFileSync(join(storageDir, newFiles[0]!), legacyPath);
+    unlinkSync(join(storageDir, newFiles[0]!));
+
+    expect(await storage.loadToken('github')).toEqual(token);
+    expect(await storage.listKeys()).toEqual(['github']);
+
+    await storage.deleteToken('github');
+    expect(await storage.loadToken('github')).toBeNull();
   });
 
   it('目录不存在时 listKeys 返回 []', async () => {

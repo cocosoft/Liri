@@ -10,7 +10,12 @@
  * TokenManager 是唯一的 Token 管理入口，本存储是唯一的持久化实现。
  */
 
-import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  randomBytes,
+} from 'crypto';
 import {
   access,
   mkdir,
@@ -18,6 +23,7 @@ import {
   readdir,
   rename,
   rm,
+  unlink,
   writeFile,
 } from 'fs/promises';
 import { join } from 'path';
@@ -85,16 +91,52 @@ class OAuthStorageImpl implements OAuthStorage {
     await mkdir(this.storageDir, { recursive: true });
   }
 
-  /** 获取 Token 文件路径（安全化文件名） */
+  /**
+   * 获取 Token 文件路径：`v2_<sha256(serverKey) 前 32 位>`，不同 serverKey 永不碰撞。
+   * 原始 serverKey 加密保存在载荷内（供 listKeys 还原）。
+   */
   private filePath(serverKey: string): string {
+    const digest = createHash('sha256')
+      .update(serverKey, 'utf8')
+      .digest('hex')
+      .slice(0, 32);
+    return join(this.storageDir, `v2_${digest}.token.enc`);
+  }
+
+  /** 旧版清洗命名（仅用于兼容既有令牌文件） */
+  private legacyFilePath(serverKey: string): string {
     const safe = serverKey.replace(/[^a-zA-Z0-9_-]/g, '_');
     return join(this.storageDir, `${safe}.token.enc`);
+  }
+
+  /** 解密并解析令牌文件；剥离内部 serverKey 字段后返回 OAuthTokenData */
+  private async readTokenFile(
+    filePath: string,
+    key: Buffer
+  ): Promise<{ token: OAuthTokenData; serverKey?: string }> {
+    const encrypted = await readFile(filePath);
+    const parsed = JSON.parse(this.decrypt(encrypted, key)) as Record<
+      string,
+      unknown
+    >;
+    const serverKey =
+      typeof parsed['serverKey'] === 'string'
+        ? parsed['serverKey']
+        : undefined;
+    delete parsed['serverKey'];
+    return {
+      token: parsed as unknown as OAuthTokenData,
+      ...(serverKey !== undefined ? { serverKey } : {}),
+    };
   }
 
   async saveToken(serverKey: string, token: OAuthTokenData): Promise<void> {
     await this.ensureDir();
     const key = await this.getEncryptionKey();
-    const encrypted = this.encrypt(JSON.stringify(token), key);
+    const encrypted = this.encrypt(
+      JSON.stringify({ ...token, serverKey }),
+      key
+    );
     const targetPath = this.filePath(serverKey);
     const tmpPath = `${targetPath}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
     try {
@@ -111,12 +153,27 @@ class OAuthStorageImpl implements OAuthStorage {
 
   async loadToken(serverKey: string): Promise<OAuthTokenData | null> {
     try {
-      const filePath = this.filePath(serverKey);
-      await access(filePath);
-      const encrypted = await readFile(filePath);
+      let filePath = this.filePath(serverKey);
+      try {
+        await access(filePath);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        const legacyPath = this.legacyFilePath(serverKey);
+        try {
+          await access(legacyPath);
+          filePath = legacyPath;
+        } catch (legacyError) {
+          if (
+            (legacyError as NodeJS.ErrnoException).code === 'ENOENT'
+          ) {
+            return null;
+          }
+          throw legacyError;
+        }
+      }
       const key = await this.getEncryptionKey();
-      const decrypted = this.decrypt(encrypted, key);
-      return JSON.parse(decrypted) as OAuthTokenData;
+      const { token } = await this.readTokenFile(filePath, key);
+      return token;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
       logger.error(`Failed to load token for ${serverKey}:`, error);
@@ -125,23 +182,58 @@ class OAuthStorageImpl implements OAuthStorage {
   }
 
   async deleteToken(serverKey: string): Promise<void> {
-    try {
-      const { unlink } = await import('fs/promises');
-      await unlink(this.filePath(serverKey));
-      logger.debug(`Token deleted for ${serverKey}`);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    const paths = new Set([
+      this.filePath(serverKey),
+      this.legacyFilePath(serverKey),
+    ]);
+    for (const filePath of paths) {
+      try {
+        await unlink(filePath);
+        logger.debug(`Token deleted for ${serverKey}`);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
     }
   }
 
   async listKeys(): Promise<string[]> {
+    let files: string[];
     try {
-      const files = await readdir(this.storageDir);
-      return files
-        .filter((f) => f.endsWith('.token.enc'))
-        .map((f) => f.replace('.token.enc', ''));
+      files = await readdir(this.storageDir);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      logger.error('Failed to list OAuth token storage:', error);
+      throw error;
+    }
+
+    try {
+      const keys: string[] = [];
+      let key: Buffer | null = null;
+      for (const file of files) {
+        if (!file.endsWith('.token.enc')) continue;
+        const base = file.slice(0, -'.token.enc'.length);
+        if (!base.startsWith('v2_')) {
+          // 旧版文件无法反推原始 serverKey，保持历史行为返回清洗后的文件名
+          keys.push(base);
+          continue;
+        }
+        key ??= await this.getEncryptionKey();
+        const { serverKey } = await this.readTokenFile(
+          join(this.storageDir, file),
+          key
+        );
+        if (!serverKey) {
+          throw new AppError(
+            `OAuth 令牌文件缺少 serverKey 元数据: ${file}`,
+            ErrorCategory.EXECUTION,
+            ErrorSeverity.HIGH,
+            'OAUTH_TOKEN_STORE_CORRUPT'
+          );
+        }
+        keys.push(serverKey);
+      }
+      return keys;
+    } catch (error) {
       logger.error('Failed to list OAuth token storage:', error);
       throw error;
     }

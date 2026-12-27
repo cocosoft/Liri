@@ -367,7 +367,7 @@ export class VoiceSession {
             toolOptions
           );
         }
-      );
+      )();
 
       this.setState('connected');
       this.logger.info('会话配置 · 成功', {
@@ -459,6 +459,8 @@ export class VoiceSession {
 
   /** 处理来自 Provider 的事件 */
   private handleProviderEvent(event: VoiceServerEvent): void {
+    // 断开过程中适配器上报的 session.ended 与 handleDisconnect 自身发送重复，过滤之
+    if (event.type === 'session.ended' && this._state === 'disconnected') return;
     if (event.type === 'error') {
       this.logger.error('Provider 错误事件', {
         sessionId: this.id,

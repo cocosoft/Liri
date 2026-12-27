@@ -30,6 +30,12 @@ const logger = new Logger({
 let sendCountThisMinute = 0;
 let minuteWindow = Date.now();
 
+/** 测试隔离：重置发送限流状态 */
+export function resetEmailSendRateLimitForTests(): void {
+  sendCountThisMinute = 0;
+  minuteWindow = Date.now();
+}
+
 /** B4：多账户选择（未指定时保持旧行为用第一个账户；指定时按 id/user 精确匹配） */
 export function selectEmailAccount(
   accounts: EmailAccount[],
@@ -111,52 +117,56 @@ export class EmailSender {
       hasAttachments: !!args.attachments?.length,
     });
 
-    // 获取配置（B4：支持按 accountId 选择账户；缺省沿用第一个账户）
-    const accounts = this.configService.getAccounts();
-    const account = selectEmailAccount(accounts, args.accountId);
-    const envelope = buildSmtpEnvelope(args);
-    const toList = splitAddressList(envelope.to);
-    const ccList = splitAddressList(envelope.cc);
-    if (toList.length === 0) {
-      throw new MailError('SEND_FAILED', 'MAIL_SEND_FAILED: 收件人不能为空');
-    }
-
-    // B3：附件白名单与交付面统一（与 EmailChannel 共用同一校验）
-    const attachments = this.resolveAttachments(args.attachments);
-    const transportConfig = this.buildTransportConfig(account);
-    const client = new SmtpClient(transportConfig);
-
     try {
-      await client.connect();
-      const messageId = await client.sendMail({
-        to: toList,
-        ...(ccList.length > 0 ? { cc: ccList } : {}),
-        subject: envelope.subject,
-        body: envelope.text,
-        ...(envelope.html ? { htmlBody: envelope.html } : {}),
-        attachments,
-      });
+      // 获取配置（B4：支持按 accountId 选择账户；缺省沿用第一个账户）
+      const accounts = this.configService.getAccounts();
+      const account = selectEmailAccount(accounts, args.accountId);
+      const envelope = buildSmtpEnvelope(args);
+      const toList = splitAddressList(envelope.to);
+      const ccList = splitAddressList(envelope.cc);
+      if (toList.length === 0) {
+        throw new MailError('SEND_FAILED', 'MAIL_SEND_FAILED: 收件人不能为空');
+      }
 
-      return {
-        messageId: messageId ?? '',
-        accepted: Array.from(new Set([...toList, ...ccList])),
-        rejected: [],
-      };
-    } catch (error) {
-      // G-17：发送失败释放占位配额（checkRateLimit 已同步占位递增）
-      if (sendCountThisMinute > 0) sendCountThisMinute--;
-      throw new MailError(
-        'SEND_FAILED',
-        `MAIL_SEND_FAILED: ${error instanceof Error ? error.message : String(error)}`
-      );
-    } finally {
-      if (client.connected) {
-        try {
-          await client.quit();
-        } catch {
-          // @ignore-catch: 关闭连接失败不覆盖发送结果（SmtpClient.quit 内部已记录）
+      // B3：附件白名单与交付面统一（与 EmailChannel 共用同一校验）
+      const attachments = this.resolveAttachments(args.attachments);
+      const transportConfig = this.buildTransportConfig(account);
+      const client = new SmtpClient(transportConfig);
+
+      try {
+        await client.connect();
+        const messageId = await client.sendMail({
+          to: toList,
+          ...(ccList.length > 0 ? { cc: ccList } : {}),
+          subject: envelope.subject,
+          body: envelope.text,
+          ...(envelope.html ? { htmlBody: envelope.html } : {}),
+          attachments,
+        });
+
+        return {
+          messageId: messageId ?? '',
+          accepted: Array.from(new Set([...toList, ...ccList])),
+          rejected: [],
+        };
+      } catch (error) {
+        throw new MailError(
+          'SEND_FAILED',
+          `MAIL_SEND_FAILED: ${error instanceof Error ? error.message : String(error)}`
+        );
+      } finally {
+        if (client.connected) {
+          try {
+            await client.quit();
+          } catch {
+            // @ignore-catch: 关闭连接失败不覆盖发送结果（SmtpClient.quit 内部已记录）
+          }
         }
       }
+    } catch (error) {
+      // G-17：任何失败（含前置校验/账户选择/附件校验/发送失败）释放本次占位配额
+      if (sendCountThisMinute > 0) sendCountThisMinute--;
+      throw error;
     }
   }
 

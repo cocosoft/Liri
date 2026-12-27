@@ -155,4 +155,23 @@ describe('EventBusOTelBridge progress 父 span 归属', () => {
     expect(rootW2!.ended).toBe(true);
     resetOTelBridge();
   });
+
+  it('重复调用 initEventBusOTelBridge 不重复注册监听（幂等）', async () => {
+    const { tracing, spans } = createFakeTracing();
+    await registerOTelSpi(new DIContainer(), {
+      getTracing: () => tracing,
+    });
+    initEventBusOTelBridge();
+    initEventBusOTelBridge();
+    resetOTelBridge();
+    spans.length = 0;
+
+    globalEventBus.publish(E.ORCH_START, { workItemId: 'dup' });
+    globalEventBus.publish(E.ORCH_END, { workItemId: 'dup' });
+
+    const roots = spans.filter((s) => s.name === 'dag.execute');
+    expect(roots).toHaveLength(1);
+    expect(roots[0]!.ended).toBe(true);
+    resetOTelBridge();
+  });
 });

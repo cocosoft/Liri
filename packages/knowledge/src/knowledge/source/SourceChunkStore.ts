@@ -288,7 +288,10 @@ export class SourceChunkStore {
   ): Promise<StoredSourceChunk[]> {
     await this.init();
     const owner = this.owner();
-    const limit = filters.limit ?? 10;
+    const rawLimit = Number(filters.limit ?? 10);
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(200, Math.max(1, Math.floor(rawLimit)))
+      : 10;
     const like = `%${escapeLikePattern(q)}%`;
 
     return new Promise((resolve, reject) => {

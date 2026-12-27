@@ -291,7 +291,9 @@ export class KnowledgeCompileScheduler implements SchedulerLifecycle {
         action: 'compile',
       });
     } finally {
-      this.state = 'idle';
+      if (this.getState() !== 'stopped') {
+        this.state = 'idle';
+      }
     }
   }
 }

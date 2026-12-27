@@ -42,6 +42,9 @@ function AgentPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const expandedPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const executingRef = useRef(false);
+  const expandedStatus = expandedId
+    ? tasks.find((task) => task.id === expandedId)?.status
+    : undefined;
 
   const stopExpandedPoll = () => {
     if (expandedPollRef.current) {
@@ -70,12 +73,13 @@ function AgentPage() {
   useEffect(() => {
     stopExpandedPoll();
     if (!expandedId) return;
-    void getTaskLogs(expandedId);
     const current = useAgentListStore
       .getState()
       .tasks.find((t) => t.id === expandedId);
+    if (!current) return;
+    void getTaskLogs(expandedId);
     void getTaskProgress(expandedId);
-    if (current && TERMINAL_AGENT_TASK_STATUSES.has(current.status)) return;
+    if (TERMINAL_AGENT_TASK_STATUSES.has(current.status)) return;
     expandedPollRef.current = setInterval(() => {
       const latest = useAgentListStore
         .getState()
@@ -93,7 +97,7 @@ function AgentPage() {
       void getTaskProgress(expandedId);
     }, 2000);
     return stopExpandedPoll;
-  }, [expandedId]);
+  }, [expandedId, expandedStatus]);
 
   const handleExecute = async () => {
     const name = taskName.trim();

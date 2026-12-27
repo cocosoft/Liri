@@ -2,7 +2,7 @@
 
 - Issue: [#199](https://github.com/cocosoft/Liri/issues/199) `[bug] 供应商创建失败仍写入凭据：createProvider 在 DB INSERT 前写 CredentialStore 留下孤立密钥`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/providers/ProviderManager.ts`
   - `app/tests/ai/providerMutationAtomicity.test.ts`（追加用例）
@@ -57,6 +57,9 @@
 - 不改 `CredentialStore` 文件格式/清理机制（历史孤儿密钥不自动清理）。
 - 不改供应商创建接口/预设播种路径。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #199）
+- `ProviderManager.createProvider()`：API Key 校验通过后暂存 `apiKeyValue`（不提前写 store），DB INSERT 成功后才 `getCredentialStore().set(id, apiKeyValue)`；INSERT 失败无孤立凭据。
+- `providerMutationAtomicity.test.ts` 追加用例：替换 `runAsync` 模拟 INSERT 失败 ⇒ 调用 reject 且凭据列表数量不变；成功路径仍写凭据。
+- 验证：供应商/凭据相关回归 **16 pass / 0 fail**；`app` typecheck 通过；改动文件 ESLint 0 error。

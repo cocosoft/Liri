@@ -104,6 +104,39 @@ describe('供应商写操作事务顺序（Issue #192）', () => {
     expect(as(() => getCredentialStore().get(id))).toBe('sk-old-key');
   });
 
+  it('createProvider 的 DB INSERT 失败时不得留下孤立凭据', async () => {
+    const internals = manager as unknown as {
+      runAsync: (sql: string, params?: unknown[]) => Promise<number>;
+    };
+    const originalRunAsync = internals.runAsync;
+    const beforeIds = as(() => getCredentialStore().list().length);
+
+    try {
+      internals.runAsync = async () => {
+        throw new Error('simulated insert failure');
+      };
+      let err: unknown;
+      try {
+        await as(() =>
+          manager.createProvider({
+            name: 'Insert Fail',
+            providerType: 'openai',
+            baseUrl: 'https://example.invalid/v1',
+            apiKey: 'sk-orphan-key',
+          })
+        );
+      } catch (e) {
+        err = e;
+      }
+      expect(err).toBeInstanceOf(Error);
+      expect((err as Error).message).toContain('simulated insert failure');
+    } finally {
+      internals.runAsync = originalRunAsync;
+    }
+
+    expect(as(() => getCredentialStore().list().length)).toBe(beforeIds);
+  });
+
   it('ProviderAPI.deleteProvider 必须在 DB 删除成功后才注销运行时', () => {
     const src = readFileSync(
       new URL('../../src/ai/api/ProviderAPI.ts', import.meta.url),

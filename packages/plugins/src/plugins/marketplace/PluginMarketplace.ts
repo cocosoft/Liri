@@ -112,6 +112,11 @@ function clampInt(
   return Math.min(max, Math.max(min, Math.floor(value)));
 }
 
+function clampLimit(value: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(100, Math.max(1, Math.floor(value)));
+}
+
 function compareVersionStrings(a: string, b: string): number {
   const aParts = a.split('.').map((p) => {
     const num = parseInt(p, 10);
@@ -412,7 +417,7 @@ export class PluginMarketplace {
   getTopPlugins(limit: number = 10): MarketplacePlugin[] {
     return Array.from(this.plugins.values())
       .sort((a, b) => b.downloads - a.downloads)
-      .slice(0, limit);
+      .slice(0, clampLimit(limit, 10));
   }
 
   /**
@@ -421,7 +426,7 @@ export class PluginMarketplace {
   getRecommendedPlugins(limit: number = 5): MarketplacePlugin[] {
     return Array.from(this.plugins.values())
       .sort((a, b) => b.rating - a.rating)
-      .slice(0, limit);
+      .slice(0, clampLimit(limit, 5));
   }
 
   /**

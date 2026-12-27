@@ -31,11 +31,12 @@ export function PluginDetailModal({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape" || installing) return;
+      onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  }, [onClose, installing]);
 
   const repositoryUrl = safeExternalHttpUrl(plugin.repository);
   const homepageUrl = safeExternalHttpUrl(plugin.homepage);
@@ -43,7 +44,9 @@ export function PluginDetailModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={onClose}
+      onClick={() => {
+        if (!installing) onClose();
+      }}
     >
       <div
         className={`w-full max-w-md rounded-xl p-6 ${
@@ -62,7 +65,8 @@ export function PluginDetailModal({
           </div>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+            disabled={installing}
+            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 disabled:opacity-50"
           >
             ✕
           </button>

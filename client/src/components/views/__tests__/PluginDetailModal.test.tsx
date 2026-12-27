@@ -45,8 +45,8 @@ function renderModal(
     onUninstall: vi.fn(),
     ...overrides,
   };
-  render(<PluginDetailModal {...props} />);
-  return props;
+  const { container } = render(<PluginDetailModal {...props} />);
+  return { ...props, container };
 }
 
 describe("PluginDetailModal（Issue #280）", () => {
@@ -82,6 +82,19 @@ describe("PluginDetailModal（Issue #280）", () => {
       .getByText("pluginMarket.uninstall")
       .closest("button") as HTMLButtonElement | null;
     expect(button?.disabled).toBe(true);
+  });
+
+  it("操作中忽略 Escape/遮罩并禁用关闭按钮", () => {
+    const props = renderModal({ installing: true });
+    const closeButton = screen
+      .getByText("✕")
+      .closest("button") as HTMLButtonElement | null;
+    expect(closeButton?.disabled).toBe(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+    const overlay = props.container.firstElementChild as HTMLElement | null;
+    expect(overlay).toBeTruthy();
+    fireEvent.click(overlay!);
+    expect(props.onClose).not.toHaveBeenCalled();
   });
 
   it("非 http(s) 仓库地址不渲染为链接", () => {

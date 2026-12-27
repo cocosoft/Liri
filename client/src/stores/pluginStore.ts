@@ -83,6 +83,18 @@ function withoutPluginKey<T>(
   return next;
 }
 
+function pluginPathMatchesName(
+  pluginPath: string | undefined,
+  name: string,
+): boolean {
+  if (!pluginPath || !name) return false;
+  const normalized = pluginPath.replace(/\\/g, "/").replace(/\/+$/, "");
+  return (
+    normalized.endsWith(`/node_modules/${name}`) ||
+    normalized.endsWith(`/${name}`)
+  );
+}
+
 let searchMarketRequestSeq = 0;
 let detailRequestSeq = 0;
 let capabilityLoadSeq = 0;
@@ -400,6 +412,7 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
 
   isInstalled: (name) =>
     get().installedPlugins.some(
-      (p) => p.name === name || p.id === name || (p.path || "").includes(name),
+      (p) =>
+        p.name === name || p.id === name || pluginPathMatchesName(p.path, name),
     ),
 }));

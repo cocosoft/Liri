@@ -1,8 +1,9 @@
 /**
- * GitHub #90：知识文件同步水位线只能推进到“已成功处理”的文件 mtime。
+ * GitHub #90 + #147：知识文件同步水位线只能推进到“已成功处理”的文件 mtime。
  *
- * 回归点：旧实现循环结束后写 `Date.now()` ⇒ 失败的、同步期间被修改的文件
- * 都会被水位线越过，下一轮不再同步。
+ * 回归点：
+ * - 旧实现循环结束后写 `Date.now()` ⇒ 失败的、同步期间被修改的文件都会被越过；
+ * - 单数值水位会让失败文件回退整个水位，导致成功文件重复回写；现改为 per-file 水位。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
 import {
@@ -72,9 +73,18 @@ function createManager(
   };
 }
 
-function readWatermark(path: string): number | null {
+function readState(path: string): { files: Record<string, number> } | null {
   if (!existsSync(path)) return null;
-  return Number.parseInt(readFileSync(path, 'utf-8').trim(), 10);
+  const raw = readFileSync(path, 'utf-8').trim();
+  if (!raw) return { files: {} };
+  if (raw.startsWith('{')) {
+    const parsed = JSON.parse(raw) as {
+      version?: number;
+      files?: Record<string, number>;
+    };
+    return { files: parsed.files ?? {} };
+  }
+  return null;
 }
 
 afterEach(() => {
@@ -83,7 +93,7 @@ afterEach(() => {
   }
 });
 
-describe('syncKnowledgeFiles 水位线', () => {
+describe('syncKnowledgeFiles 水位线（per-file）', () => {
   const base = 1_700_000_000_000;
 
   it('失败文件不会被水位线越过，下一轮会重试', async () => {
@@ -113,19 +123,21 @@ describe('syncKnowledgeFiles 水位线', () => {
     expect(fake.created).toHaveLength(1);
     expect(fake.created[0]).toContain('OK content');
 
-    const watermark = readWatermark(lastSyncFilePath);
-    expect(watermark).not.toBeNull();
-    expect(watermark!).toBeLessThan(base + 1000);
+    const state1 = readState(lastSyncFilePath);
+    expect(state1).not.toBeNull();
+    expect(state1!.files['ok.md']).toBe(base + 2000);
+    expect(state1!.files['fail.md']).toBeUndefined();
 
-    // 失败文件修复后，下一轮必须被重新处理
+    // 失败文件修复后，下一轮必须被重新处理，且成功文件不会重复回写
     failure.active = false;
     const second = await syncKnowledgeFiles(fake.impl, options);
-    expect(second).toBeGreaterThanOrEqual(1);
+    expect(second).toBe(1);
     expect(fake.created.some((content) => content.includes('FAIL'))).toBe(true);
-    expect(readWatermark(lastSyncFilePath)).toBe(base + 2000);
+    expect(fake.created).toHaveLength(2);
+    expect(readState(lastSyncFilePath)?.files['fail.md']).toBe(base + 1000);
   });
 
-  it('只有失败文件时不推进水位线', async () => {
+  it('只有失败文件时不写水位线', async () => {
     const dir = tempDir();
     const lastSyncFilePath = join(dir, 'last_sync');
     const knowledgeDir = join(dir, 'knowledge');
@@ -143,10 +155,10 @@ describe('syncKnowledgeFiles 水位线', () => {
     });
 
     expect(synced).toBe(0);
-    expect(readWatermark(lastSyncFilePath)).toBeNull();
+    expect(readState(lastSyncFilePath)).toBeNull();
   });
 
-  it('没有新文件时不推进水位线', async () => {
+  it('没有新文件时水位不变且不重复回写', async () => {
     const dir = tempDir();
     const lastSyncFilePath = join(dir, 'last_sync');
     const knowledgeDir = join(dir, 'knowledge');
@@ -155,15 +167,15 @@ describe('syncKnowledgeFiles 水位线', () => {
     const options = { knowledgeDir, lastSyncFilePath };
 
     expect(await syncKnowledgeFiles(fake.impl, options)).toBe(1);
-    expect(readWatermark(lastSyncFilePath)).toBe(base);
+    expect(readState(lastSyncFilePath)?.files['ok.md']).toBe(base);
     expect(fake.created).toHaveLength(1);
 
     expect(await syncKnowledgeFiles(fake.impl, options)).toBe(0);
     expect(fake.created).toHaveLength(1);
-    expect(readWatermark(lastSyncFilePath)).toBe(base);
+    expect(readState(lastSyncFilePath)?.files['ok.md']).toBe(base);
   });
 
-  it('同步期间被修改的文件：水位线只到读取前 stat 的 mtime，下一轮重同步', async () => {
+  it('同步期间被修改的文件：水位只到读取前 stat 的 mtime，下一轮重同步', async () => {
     const dir = tempDir();
     const lastSyncFilePath = join(dir, 'last_sync');
     const knowledgeDir = join(dir, 'knowledge');
@@ -190,12 +202,12 @@ describe('syncKnowledgeFiles 水位线', () => {
 
     expect(await syncKnowledgeFiles(fake.impl, options)).toBe(1);
     // 读取前 stat 是 base ⇒ 水位线为 base，而不是修改后的 base+1000
-    expect(readWatermark(lastSyncFilePath)).toBe(base);
+    expect(readState(lastSyncFilePath)?.files['changed.md']).toBe(base);
 
     expect(await syncKnowledgeFiles(fake.impl, options)).toBe(1);
     expect(fake.created).toHaveLength(2);
     expect(fake.created[1]).toContain('NEW body');
-    expect(readWatermark(lastSyncFilePath)).toBe(base + 1000);
+    expect(readState(lastSyncFilePath)?.files['changed.md']).toBe(base + 1000);
   });
 
   it('过短文件视为已处理（推进水位线但不导入），后续变长可重新同步', async () => {
@@ -208,7 +220,7 @@ describe('syncKnowledgeFiles 水位线', () => {
 
     expect(await syncKnowledgeFiles(fake.impl, options)).toBe(0);
     expect(fake.created).toEqual([]);
-    expect(readWatermark(lastSyncFilePath)).toBe(base);
+    expect(readState(lastSyncFilePath)?.files['short.md']).toBe(base);
     expect(fake.buildIndexCount).toBe(0);
 
     writeKnowledgeFile(
@@ -219,7 +231,77 @@ describe('syncKnowledgeFiles 水位线', () => {
     );
     expect(await syncKnowledgeFiles(fake.impl, options)).toBe(1);
     expect(fake.created).toHaveLength(1);
-    expect(readWatermark(lastSyncFilePath)).toBe(base + 1000);
+    expect(readState(lastSyncFilePath)?.files['short.md']).toBe(base + 1000);
     expect(fake.buildIndexCount).toBe(1);
+  });
+
+  it('旧失败文件不影响新成功文件，也只会回写失败文件（#147）', async () => {
+    const dir = tempDir();
+    const lastSyncFilePath = join(dir, 'last_sync');
+    const knowledgeDir = join(dir, 'knowledge');
+    writeKnowledgeFile(
+      knowledgeDir,
+      'a-fail.md',
+      'FAIL long enough content',
+      base + 1000
+    );
+    writeKnowledgeFile(
+      knowledgeDir,
+      'b-ok.md',
+      'OK long enough content',
+      base + 2000
+    );
+    const failure = { active: true };
+    const fake = createManager({
+      failWhen: (content) => failure.active && content.includes('FAIL'),
+    });
+    const options = { knowledgeDir, lastSyncFilePath };
+
+    expect(await syncKnowledgeFiles(fake.impl, options)).toBe(1);
+    expect(readState(lastSyncFilePath)?.files['b-ok.md']).toBe(base + 2000);
+
+    // A 仍失败、B 未变化 ⇒ B 不重复回写
+    expect(await syncKnowledgeFiles(fake.impl, options)).toBe(0);
+    expect(fake.created).toHaveLength(1);
+
+    // A 修复后只回写 A
+    failure.active = false;
+    expect(await syncKnowledgeFiles(fake.impl, options)).toBe(1);
+    expect(fake.created).toHaveLength(2);
+    expect(fake.created[1]).toContain('FAIL');
+    expect(readState(lastSyncFilePath)?.files['a-fail.md']).toBe(base + 1000);
+  });
+
+  it('兼容旧版单数值水位：旧文件不重复回写，新文件可同步', async () => {
+    const dir = tempDir();
+    const lastSyncFilePath = join(dir, 'last_sync');
+    const knowledgeDir = join(dir, 'knowledge');
+    writeFileSync(lastSyncFilePath, String(base + 500), 'utf-8');
+    writeKnowledgeFile(knowledgeDir, 'old.md', 'OLD long enough content', base);
+    writeKnowledgeFile(
+      knowledgeDir,
+      'new.md',
+      'NEW long enough content',
+      base + 1000
+    );
+    const fake = createManager({});
+
+    expect(
+      await syncKnowledgeFiles(fake.impl, {
+        knowledgeDir,
+        lastSyncFilePath,
+      })
+    ).toBe(1);
+    expect(fake.created).toHaveLength(1);
+    expect(fake.created[0]).toContain('NEW');
+
+    // 迁移后旧文件基线保留：下一轮不再回写旧文件
+    expect(
+      await syncKnowledgeFiles(fake.impl, {
+        knowledgeDir,
+        lastSyncFilePath,
+      })
+    ).toBe(0);
+    expect(fake.created).toHaveLength(1);
   });
 });

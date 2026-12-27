@@ -111,8 +111,9 @@ export class AuthUserStore {
     this.seedAdminFromEnv();
   }
 
-  /** 从磁盘加载用户（文件不存在视为无用户） */
+  /** 从磁盘加载用户（文件不存在视为无用户）；每次重载重新评估健康状态 */
   load(): void {
+    this.loadFailed = false;
     try {
       if (!existsSync(this.filePath)) return;
       const data = JSON.parse(readFileSync(this.filePath, 'utf8')) as

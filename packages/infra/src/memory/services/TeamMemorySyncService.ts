@@ -1330,19 +1330,22 @@ export class TeamMemorySyncService {
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.config.timeout);
-
-    const response = await fetch(url, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({
-        content,
-        contentHash: hashMemoryContent(content),
-        accessLevel: this.config.accessLevel,
-      }),
-      signal: controller.signal,
-    });
-
-    clearTimeout(timeout);
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          content,
+          contentHash: hashMemoryContent(content),
+          accessLevel: this.config.accessLevel,
+        }),
+        signal: controller.signal,
+      });
+    } finally {
+      // GitHub #605：fetch 异常也必须清理超时定时器
+      clearTimeout(timeout);
+    }
 
     if (!response.ok) {
       // Phase 2N-2：412/409 ⇒ 记录冲突（不覆盖）；其它错误照旧分类抛出

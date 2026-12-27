@@ -219,7 +219,23 @@ export class AgentsListTool extends BaseTool {
   async execute(input: unknown, _context: ToolUseContext): Promise<ToolResult> {
     const filter = (input ?? {}) as AgentsListFilter;
 
-    const agentTool = getToolAccessPort().resolveAgentToolInstance();
+    // issue #813：端口未注册/解析抛错同样按 env_unavailable 结构化返回，不向外抛异常
+    let agentTool: ReturnType<
+      ReturnType<typeof getToolAccessPort>['resolveAgentToolInstance']
+    > = null;
+    try {
+      agentTool = getToolAccessPort().resolveAgentToolInstance();
+    } catch (error) {
+      logger.warn('agents_list 不可用：解析 AgentTool 失败', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return {
+        failureKind: 'env_unavailable',
+        success: false,
+        error:
+          'agents_list 暂不可用：Agent 控制面（AgentTool）未注册或尚未加载。请稍后重试。',
+      };
+    }
     if (!agentTool) {
       logger.warn('agents_list 不可用：AgentTool 真身未就绪');
       return {

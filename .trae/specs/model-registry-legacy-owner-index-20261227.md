@@ -2,7 +2,7 @@
 
 - Issue: [#238](https://github.com/cocosoft/Liri/issues/238) `[bug] 旧库 model_registry 缺 (model_id, owner_key) 唯一约束：reSeedFromYaml ON CONFLICT 失败`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/models/ModelPricingService.ts`
   - `app/tests/ai/modelPricingLegacyPk.test.ts`（新增）
@@ -73,6 +73,9 @@
 - 不改 `upsertPricing` / `reSeedFromYaml` SQL 语义。
 - 不改其他表迁移逻辑。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #238）
+- `ModelPricingService.createRegistryTable()`：补 `owner_key` 后读取 `PRAGMA table_info(model_registry)`；旧库主键不含 `owner_key` 时创建 `ux_model_registry_owner (model_id, owner_key)` 唯一索引（`IF NOT EXISTS`），新库复合主键不额外建索引。
+- 新增 `modelPricingLegacyPk.test.ts`：旧版 schema 夹具（PRIMARY KEY model_id）→ initialize → reSeedFromYaml 成功（原报 ON CONFLICT 约束不匹配），种子行被更新且索引存在。
+- 验证：后端定向回归 **17 pass / 0 fail**；`app` typecheck 通过；改动文件 ESLint 0 error。

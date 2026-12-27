@@ -138,6 +138,11 @@ export class KnowledgeBaseWriter {
     }
     const fileName = this.sanitizeFileName(entry.title) + '.md';
     const filePath = this.resolveEntryPath(entry.title);
+    const tags = Array.isArray(entry.tags)
+      ? entry.tags.filter((t): t is string => typeof t === 'string')
+      : [];
+    const category = typeof entry.category === 'string' ? entry.category : '';
+    const source = typeof entry.source === 'string' ? entry.source : '';
 
     try {
       await this.ensureDir();
@@ -154,11 +159,11 @@ export class KnowledgeBaseWriter {
       }
       const frontmatter = this.buildFrontmatter({
         title: entry.title,
-        tags: entry.tags,
-        category: entry.category,
+        tags,
+        category,
         createdAt,
         updatedAt: nowIso,
-        source: entry.source,
+        source,
       });
 
       const fullContent = `${frontmatter}\n\n${entry.content}\n`;
@@ -186,12 +191,12 @@ export class KnowledgeBaseWriter {
           .map((t) => t.trim().replace(/^["']|["']$/g, ''))
           .filter(Boolean);
         const tagsEqual =
-          existingTags.length === entry.tags.length &&
-          existingTags.every((t, i) => t === entry.tags[i]);
+          existingTags.length === tags.length &&
+          existingTags.every((t, i) => t === tags[i]);
         const metadataEqual =
           (existingFm.title ?? '') === entry.title &&
-          (existingFm.category ?? '') === entry.category &&
-          (existingFm.source ?? '') === entry.source &&
+          (existingFm.category ?? '') === category &&
+          (existingFm.source ?? '') === source &&
           tagsEqual;
 
         // P5（2026-09-01）：内容归一化比较——模型常对同一文档做"格式微调"

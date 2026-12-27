@@ -52,6 +52,10 @@ export async function rerankDocs(
   topN?: number
 ): Promise<RerankDocument[]> {
   if (docs.length === 0) return [];
+  const safeTopN = Number.isFinite(topN)
+    ? Math.min(docs.length, Math.max(0, Math.floor(topN as number)))
+    : Math.min(docs.length, 10);
+  if (safeTopN === 0) return [];
 
   const otel = getOTelTracing();
   const span = otel.startSpanSafe('knowledge.rerank', {
@@ -87,7 +91,7 @@ export async function rerankDocs(
       model: modelKey, // 模型名（resolve 已解析 UUID → 模型名）
       query,
       documents: contents,
-      topN: topN ?? Math.min(docs.length, 10),
+      topN: safeTopN,
       returnDocuments: false,
     };
 
@@ -100,11 +104,27 @@ export async function rerankDocs(
 
     span?.setAttribute('knowledge.rerank.result_count', result.results.length);
 
-    // 4. 按 relevanceScore 重新排序
-    return result.results
+    // 4. 按 relevanceScore 重新排序（仅保留合法且去重的索引）
+    const rawResults = Array.isArray(result?.results) ? result.results : [];
+    const seen = new Set<number>();
+    return rawResults
+      .filter((r) => {
+        if (
+          !r ||
+          typeof r.index !== 'number' ||
+          !Number.isInteger(r.index) ||
+          r.index < 0 ||
+          r.index >= docs.length ||
+          seen.has(r.index)
+        ) {
+          return false;
+        }
+        seen.add(r.index);
+        return true;
+      })
       .sort((a, b) => b.relevanceScore - a.relevanceScore)
       .map((r) => ({
-        ...docs[r.index],
+        ...docs[r.index]!,
         score: r.relevanceScore,
       }));
   } catch (err) {

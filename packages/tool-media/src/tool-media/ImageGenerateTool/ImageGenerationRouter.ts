@@ -255,11 +255,27 @@ export class ImageGenerationRouter {
 
         if (result.success) {
           otel.endSpanSafe(providerSpan, SpanStatusCode.OK);
+          // Issue #1381：费用估算失败不得让已成功生成被外层 catch 误判为 Provider 失败
+          let estimatedCostUsd = 0;
+          try {
+            const cost = await candidate.estimateCost(currentParams);
+            if (Number.isFinite(cost.estimatedUsd) && cost.estimatedUsd > 0) {
+              estimatedCostUsd = cost.estimatedUsd;
+            }
+          } catch (costError) {
+            logger.warning('ImageGenerationRouter · 费用估算失败，按 0 记录', {
+              provider: candidate.name,
+              error:
+                costError instanceof Error
+                  ? costError.message
+                  : String(costError),
+            });
+          }
+          totalCostUsd += estimatedCostUsd;
           costBreakdown.push({
             provider: candidate.name,
             status: 'success',
-            estimatedCostUsd: (await candidate.estimateCost(currentParams))
-              .estimatedUsd,
+            estimatedCostUsd,
             latencyMs,
           });
 

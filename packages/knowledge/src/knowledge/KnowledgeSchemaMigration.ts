@@ -30,20 +30,21 @@ function parseFrontmatter(content: string): {
   frontmatter: KnowledgeFrontmatter | null;
   body: string;
 } {
-  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
-  if (!match) return { frontmatter: null, body: content };
+  const normalized = content.replace(/^\uFEFF/, '');
+  const match = normalized.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+  if (!match) return { frontmatter: null, body: normalized };
 
   try {
     const parsed = load(match[1]!) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { frontmatter: null, body: content };
+      return { frontmatter: null, body: normalized };
     }
     return {
       frontmatter: parsed as KnowledgeFrontmatter,
       body: match[2] ?? '',
     };
   } catch {
-    return { frontmatter: null, body: content };
+    return { frontmatter: null, body: normalized };
   }
 }
 

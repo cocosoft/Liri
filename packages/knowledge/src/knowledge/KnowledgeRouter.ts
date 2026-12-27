@@ -143,6 +143,26 @@ interface IndexCache {
   docs: IndexCacheEntry[];
 }
 
+function isValidIndexCacheEntry(value: unknown): value is IndexCacheEntry {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const c = value as Record<string, unknown>;
+  return (
+    typeof c.docPath === 'string' &&
+    typeof c.title === 'string' &&
+    typeof c.category === 'string' &&
+    typeof c.isKnowledgeDoc === 'boolean' &&
+    typeof c.contentPreview === 'string' &&
+    Array.isArray(c.tokens) &&
+    c.tokens.every((t) => typeof t === 'string') &&
+    (c.tags === undefined ||
+      (Array.isArray(c.tags) && c.tags.every((t) => typeof t === 'string'))) &&
+    (c.mtimeMs === undefined || typeof c.mtimeMs === 'number') &&
+    (c.size === undefined || typeof c.size === 'number')
+  );
+}
+
 /**
  * 统一知识路由
  */
@@ -386,9 +406,24 @@ export class KnowledgeRouter implements IKnowledgeSearch {
       if (!existsSync(this.indexCachePath)) return false;
 
       const raw = await readFile(this.indexCachePath, 'utf-8');
-      const cache: IndexCache = JSON.parse(raw);
-      if ((cache.version !== 3 && cache.version !== 4) || !cache.docs?.length)
+      const cache = JSON.parse(raw) as Partial<IndexCache>;
+      if (
+        !cache ||
+        (cache.version !== 3 && cache.version !== 4) ||
+        !Array.isArray(cache.docs) ||
+        cache.docs.length === 0 ||
+        !cache.docs.every(isValidIndexCacheEntry)
+      ) {
         return false;
+      }
+      if (
+        cache.totalDocs !== undefined &&
+        (typeof cache.totalDocs !== 'number' ||
+          !Number.isFinite(cache.totalDocs) ||
+          cache.totalDocs < 0)
+      ) {
+        return false;
+      }
 
       // 校验「截断前文档总数 + 每文档 mtime/size」与当前 provider 清单一致
       const currentStats = await this.scanProviderStats();

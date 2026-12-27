@@ -175,6 +175,8 @@ function computeStats(servers: InstalledMCPServer[]): MCPStats {
 
 let searchMarketRequestSeq = 0;
 let detailRequestSeq = 0;
+let installedRequestSeq = 0;
+let toolsRequestSeq = 0;
 
 export const useMCPStore = create<MCPStore>((set, get) => ({
   searchResults: [],
@@ -243,11 +245,14 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
   // ── 已安装服务器 ──
 
   loadInstalled: async () => {
+    const requestId = ++installedRequestSeq;
     set({ error: null });
     try {
       const servers = await mcpMarketplaceService.getInstalledServers();
+      if (requestId !== installedRequestSeq) return;
       set({ installedServers: servers });
     } catch (e) {
+      if (requestId !== installedRequestSeq) return;
       handleClientError(e, { module: "stores:mcp", action: "loadInstalled" });
       // P3-2 统一错误态：加载失败不再静默
       set({ error: e instanceof Error ? e.message : "加载已安装列表失败" });
@@ -552,9 +557,11 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
   // ── 工具管理 ──
 
   loadAllTools: async () => {
+    const requestId = ++toolsRequestSeq;
     set({ toolsLoading: true, error: null });
     try {
       const result = await mcpMarketplaceService.listTools();
+      if (requestId !== toolsRequestSeq) return;
       set({
         allTools: result.tools.map((t) => ({
           name: t.name,
@@ -566,11 +573,14 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
         })),
       });
     } catch (e) {
+      if (requestId !== toolsRequestSeq) return;
       handleClientError(e, { module: "stores:mcp", action: "loadAllTools" });
       // P3-2 统一错误态：工具列表加载失败不再静默
       set({ error: e instanceof Error ? e.message : "加载 MCP 工具列表失败" });
     } finally {
-      set({ toolsLoading: false });
+      if (requestId === toolsRequestSeq) {
+        set({ toolsLoading: false });
+      }
     }
   },
 

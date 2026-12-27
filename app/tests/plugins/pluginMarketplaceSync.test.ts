@@ -278,6 +278,13 @@ describe('PluginMarketplace.searchSynced（#151）', () => {
     expect(versions[1]!.publishedAt).toBe('2026-02-01');
   });
 
+  test('getCategories 大小写不敏感聚合', () => {
+    const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
+    marketplace.registerPlugin({ ...CATALOG[0], id: 'a', tags: ['Tools'] });
+    marketplace.registerPlugin({ ...CATALOG[0], id: 'b', tags: ['tools'] });
+    expect(marketplace.getCategories()).toEqual([{ name: 'Tools', count: 2 }]);
+  });
+
   test('publishPluginVersion 新版本同步元数据，低版本不覆盖', () => {
     const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
     marketplace.registerPlugin({

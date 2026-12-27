@@ -454,15 +454,22 @@ export class PluginMarketplace {
    * 获取分类列表
    */
   getCategories(): Array<{ name: string; count: number }> {
-    const tagCount = new Map<string, number>();
+    const tagCount = new Map<string, { name: string; count: number }>();
     for (const plugin of this.plugins.values()) {
       for (const tag of plugin.tags) {
-        tagCount.set(tag, (tagCount.get(tag) || 0) + 1);
+        const key = tag.trim().toLowerCase();
+        if (!key) continue;
+        const existing = tagCount.get(key);
+        if (existing) {
+          existing.count++;
+        } else {
+          tagCount.set(key, { name: tag.trim(), count: 1 });
+        }
       }
     }
-    return Array.from(tagCount.entries())
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count);
+    return Array.from(tagCount.values()).sort(
+      (a, b) => b.count - a.count || a.name.localeCompare(b.name)
+    );
   }
 
   /**

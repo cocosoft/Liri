@@ -116,6 +116,9 @@ describe('PluginHost Python 动态生命周期（Issues #1025/#1026）', () => {
     expect(unloaded.success).toBe(true);
     expect(destroyed).toEqual(['py-plugin']);
     expect(host.getPythonPlugin('py-plugin')).toBeUndefined();
+    expect(
+      host.getDependencyManager().getAvailablePlugins().has('Py Plugin')
+    ).toBe(false);
   });
 
   test('运行期缺少 Python 运行时配置时 loadPlugin 返回失败', async () => {

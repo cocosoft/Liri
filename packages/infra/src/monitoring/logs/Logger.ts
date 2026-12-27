@@ -401,6 +401,7 @@ export class Logger {
             level: safeEntry.level,
             module: safeEntry.module,
             message: safeEntry.message,
+            source: safeEntry.source,
             ...(safeEntry.data !== undefined ? { meta: safeEntry.data } : {}),
             ...(safeEntry.tenantId ? { tenantId: safeEntry.tenantId } : {}),
             ...(safeEntry.traceId ? { traceId: safeEntry.traceId } : {}),

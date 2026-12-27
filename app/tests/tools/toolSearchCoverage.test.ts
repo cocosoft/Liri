@@ -385,6 +385,38 @@ describe('tool_search 可解释性（2026-11-23 回归清单）', () => {
     }
   });
 
+  /**
+   * #650：执行上下文已提供本轮真实可见工具面（`visibleToolNames`）时，
+   * `autoDisclosed` 必须以其为准，而不是默认 taskType 的可见性报表。
+   */
+  it('#650：可见性解释优先使用 context.visibleToolNames', async () => {
+    const visibleCtx = {
+      visibleToolNames: ['image_generate'],
+    } as unknown as ToolUseContext;
+    const visibleDetail = (
+      await new ToolSearchTool().execute(
+        { query: 'select:image_generate' },
+        visibleCtx
+      )
+    ).data?.details?.find((d) => d.name === 'image_generate');
+    expect(visibleDetail?.autoDisclosed).toBe(true);
+    expect(visibleDetail?.notAutoDisclosedReasons).toEqual([]);
+
+    const emptyCtx = {
+      visibleToolNames: [],
+    } as unknown as ToolUseContext;
+    const hiddenDetail = (
+      await new ToolSearchTool().execute(
+        { query: `select:${PROBE_NAME}` },
+        emptyCtx
+      )
+    ).data?.details?.find((d) => d.name === PROBE_NAME);
+    expect(hiddenDetail?.autoDisclosed).toBe(false);
+    // 运行期探针不在报表名字域 ⇒ 报表原因为空，但必须给出非空兜底提示
+    expect(hiddenDetail?.notAutoDisclosedReasons).toEqual([]);
+    expect(hiddenDetail?.notAutoDisclosedHint?.length ?? 0).toBeGreaterThan(0);
+  });
+
   it('遗留项：项目/图像工具在工厂表与 loader 清单中真实登记', () => {
     const keys = new Set<string>(getBuiltinToolFactoryKeys());
     const factories = BUILTIN_TOOL_FACTORIES as Record<string, unknown>;

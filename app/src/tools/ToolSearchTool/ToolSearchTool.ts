@@ -400,7 +400,8 @@ export function describeHiddenReasons(
 /** 命中工具的可读详情（描述截断 + 必填参数 + 条件必填 + 族工具判别字段 + 本轮可见性） */
 function buildToolDetail(
   tool: Tool,
-  visibility: Map<string, ToolVisibilityReport>
+  visibility: Map<string, ToolVisibilityReport>,
+  visibleToolNames?: readonly string[]
 ): ToolSearchDetail {
   const info = tool.getInfo();
   const report = visibility.get(tool.name);
@@ -415,10 +416,20 @@ function buildToolDetail(
     hint && !raw.toLowerCase().includes(hint.toLowerCase())
       ? `${raw}（检索词：${hint}）`
       : raw;
-  const reasons = (report?.reasons ?? []).filter((r) => r !== 'mandatory');
+  const reportReasons = (report?.reasons ?? []).filter(
+    (r) => r !== 'mandatory'
+  );
   // 2026-11-23（会话复测 P3）：字段语义正名 —— 它只表示"本轮是否**自动下发**"，
   // 不代表"能否调用"（预算收窄/任务裁剪时仍可按名调用）。
-  const autoDisclosed = report ? report.effective === 'visible' : true;
+  // #650：执行上下文已给出本轮真实可见工具面时，以其为唯一事实源（任务面/渠道收敛
+  // 等上下文裁剪无法从默认 taskType 报表反推）；未提供时保留既有报表兜底口径。
+  const autoDisclosed =
+    visibleToolNames !== undefined
+      ? visibleToolNames.includes(tool.name)
+      : report
+        ? report.effective === 'visible'
+        : true;
+  const reasons = autoDisclosed ? [] : reportReasons;
   const callableByName = !reasons.some((r) => NON_CALLABLE_REASONS.has(r));
   const params = info.params ?? [];
   // 2026-11-23（会话复测）：族工具的 discriminator `required: false`（兼容旧名调用）
@@ -460,9 +471,10 @@ function buildToolDetail(
     ...(autoDisclosed
       ? {}
       : {
-          notAutoDisclosedHint: describeHiddenReasons(reasons, {
-            callableByName,
-          }),
+          notAutoDisclosedHint:
+            reasons.length > 0
+              ? describeHiddenReasons(reasons, { callableByName })
+              : '当前会话的可见工具集不含该工具；仍可按名 / select 直接调用',
         }),
   };
 }
@@ -787,7 +799,7 @@ export class ToolSearchTool extends BaseTool<
       const details = found
         .map((name) => searchableTools.find((t) => t.name === name))
         .filter((t): t is Tool => Boolean(t))
-        .map((t) => buildToolDetail(t, visibility));
+        .map((t) => buildToolDetail(t, visibility, context.visibleToolNames));
 
       // A 项（2026-08-30）：未命中时给出候选提示——模型反复换词搜索同一目标
       //（如 select:skills_list 连续 40+ 轮全空）是工具死循环的放大器。返回
@@ -921,7 +933,7 @@ export class ToolSearchTool extends BaseTool<
     const details = toolMatches
       .map((name) => searchableTools.find((t) => t.name === name))
       .filter((t): t is Tool => Boolean(t))
-      .map((t) => buildToolDetail(t, visibility));
+      .map((t) => buildToolDetail(t, visibility, context.visibleToolNames));
 
     // 2026-11-07（方案 §6.4）：只登记**真实工具名**（`matches` 里还混有 `skill:` 引导项）
     recordDiscoveredTools(context.sessionId, toolMatches);

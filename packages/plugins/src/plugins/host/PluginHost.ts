@@ -518,19 +518,35 @@ export class PluginHost {
         : [];
 
       // 评审修订 v4（P1-3）：PluginRegistry 内部图喂真实依赖（原为空数组导致图恒为空）
-      this.registry.registerPlugin({
-        id: plugin.id,
-        name: plugin.name,
-        version: plugin.version,
-        path: plugin.path,
-        state: plugin.state,
-        registeredAt: new Date(),
-        enabled,
-        dependencies: rawDeps,
-        dependents: [],
-      });
+      const registry = this.registry;
+      const existingRegistration = registry
+        .getAllPlugins()
+        .find((reg) => reg.id === plugin.id);
+      if (existingRegistration) {
+        existingRegistration.name = plugin.name;
+        existingRegistration.version = plugin.version;
+        existingRegistration.path = plugin.path;
+        existingRegistration.state = plugin.state;
+        existingRegistration.enabled = enabled;
+        existingRegistration.dependencies = rawDeps;
+      } else {
+        registry.registerPlugin({
+          id: plugin.id,
+          name: plugin.name,
+          version: plugin.version,
+          path: plugin.path,
+          state: plugin.state,
+          registeredAt: new Date(),
+          enabled,
+          dependencies: rawDeps,
+          dependents: [],
+        });
+      }
 
-      this.lifecycleManager.registerPlugin(plugin);
+      const lifecycleManager = this.lifecycleManager;
+      if (!lifecycleManager.getPlugin(plugin.id)) {
+        lifecycleManager.registerPlugin(plugin);
+      }
 
       const dependencies: PluginDependency[] = rawDeps.map((name) => ({
         name,
@@ -549,7 +565,10 @@ export class PluginHost {
         type: PluginType.TOOL,
         dependencies,
       };
-      this.dependencyManager.addPlugin(metadata);
+      const dependencyManager = this.dependencyManager;
+      if (!dependencyManager.getAvailablePlugins().has(plugin.name)) {
+        dependencyManager.addPlugin(metadata);
+      }
 
       // 授予插件对受控内核服务和API的访问权限
       if (this._kernelRegistry) {

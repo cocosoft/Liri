@@ -98,7 +98,7 @@ describe("LogViewerPage", () => {
     expect(root).not.toHaveClass("overflow-hidden");
 
     const content = root.firstElementChild as HTMLElement;
-    fireEvent.click(screen.getByRole("button", { name: "OTEL 追踪" }));
+    fireEvent.click(screen.getByRole("tab", { name: "OTEL 追踪" }));
 
     const otelViewer = await screen.findByTestId("otel-trace-viewer");
     expect(otelViewer).toBeInTheDocument();
@@ -230,6 +230,54 @@ describe("LogViewerPage", () => {
       expect(screen.getByPlaceholderText(/搜索/)).toBeInTheDocument(),
     );
     expect(screen.queryByText("页面发生错误")).not.toBeInTheDocument();
+  });
+
+  it("Tab 具备无障碍语义并支持方向键/Home/End 切换", async () => {
+    render(
+      <MemoryRouter initialEntries={["/logs"]}>
+        <LogViewerPage />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("健康");
+    const tablist = screen.getByRole("tablist");
+    expect(tablist).toHaveAttribute("aria-label", "日志分类");
+    const systemTab = screen.getByRole("tab", { name: "系统日志" });
+    expect(systemTab).toHaveAttribute("aria-selected", "true");
+    expect(systemTab).toHaveAttribute("tabindex", "0");
+    expect(screen.getByRole("tabpanel")).toHaveAttribute(
+      "aria-labelledby",
+      "logs-tab-logs",
+    );
+
+    systemTab.focus();
+    fireEvent.keyDown(systemTab, { key: "ArrowRight" });
+    const frontendTab = await screen.findByRole("tab", { name: "前端日志" });
+    await waitFor(() => {
+      expect(frontendTab).toHaveAttribute("aria-selected", "true");
+      expect(frontendTab).toHaveFocus();
+      expect(screen.getByTestId("location").textContent).toContain(
+        "tab=frontend",
+      );
+    });
+
+    fireEvent.keyDown(frontendTab, { key: "End" });
+    const otelTab = await screen.findByRole("tab", { name: "OTEL 追踪" });
+    await waitFor(() =>
+      expect(otelTab).toHaveAttribute("aria-selected", "true"),
+    );
+    fireEvent.keyDown(otelTab, { key: "ArrowRight" });
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "系统日志" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    expect(screen.getByRole("tabpanel")).toHaveAttribute(
+      "aria-labelledby",
+      "logs-tab-logs",
+    );
   });
 
   it("系统日志时间范围从 URL 恢复并联动查询与导出", async () => {

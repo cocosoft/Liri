@@ -285,6 +285,9 @@ export class MCPMarketplace {
    * 切换服务器启用/禁用
    */
   async toggleServer(name: string, enabled: boolean): Promise<void> {
+    if (!this.store.getServer(name)) {
+      throw new Error(`服务器 "${name}" 未安装`);
+    }
     this.store.toggleServer(name, enabled);
     await this.configWriter.toggle(name, enabled);
   }

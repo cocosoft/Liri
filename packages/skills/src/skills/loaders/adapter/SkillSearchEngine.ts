@@ -52,11 +52,42 @@ const SOURCES_FILE = 'sources.json';
  * 适配器最小接口（避免引入泛型耦合）
  */
 export interface SearchEngineAdapter {
+  readonly name?: string;
   searchSkills(
     query: string,
     opts?: { category?: string; tags?: string[]; source?: string }
   ): Promise<ThirdPartySkillSearchResult[]>;
   getLocalStore(): { getSkillsPath(): string };
+}
+
+const KNOWN_SKILL_SOURCES = new Set([
+  'clawhub',
+  'github',
+  'hermes',
+  'gitee',
+  'skillhub',
+]);
+
+export type SkillSourceValidationError = Error & {
+  code: 'SKILL_SOURCE_VALIDATION';
+};
+
+function skillSourceValidationError(
+  message: string
+): SkillSourceValidationError {
+  const error = new Error(message) as SkillSourceValidationError;
+  error.code = 'SKILL_SOURCE_VALIDATION';
+  return error;
+}
+
+function resolveResultSource(
+  id: string,
+  adapterName: string | undefined
+): string {
+  const repoPrefix = /^(github|hermes|gitee):/i.exec(id);
+  if (repoPrefix) return repoPrefix[1].toLowerCase();
+  if (adapterName && KNOWN_SKILL_SOURCES.has(adapterName)) return adapterName;
+  return 'remote';
 }
 
 /**
@@ -124,7 +155,7 @@ export class SkillSearchEngine {
         category: r.category,
         tags: r.tags,
       },
-      source: 'remote',
+      source: resolveResultSource(r.id, this.adapter.name),
       installed: r.installed,
     }));
   }
@@ -140,14 +171,19 @@ export class SkillSearchEngine {
     const trimmedUrl = apiBaseUrl.trim();
 
     if (!trimmedName || !trimmedUrl) {
-      throw new Error('源名称与地址不能为空');
+      throw skillSourceValidationError('源名称与地址不能为空');
     }
 
     // SSRF 校验（v1.5 阶段 4 强化，修复 P3-5）：
     // 仅 https + 禁内网/回环段
-    const url = new URL(trimmedUrl);
+    let url: URL;
+    try {
+      url = new URL(trimmedUrl);
+    } catch {
+      throw skillSourceValidationError('自定义源地址格式无效');
+    }
     if (url.protocol !== 'https:') {
-      throw new Error('自定义源仅支持 https:// 地址');
+      throw skillSourceValidationError('自定义源仅支持 https:// 地址');
     }
     const hostname = url.hostname.toLowerCase();
     const isPrivate =
@@ -164,7 +200,7 @@ export class SkillSearchEngine {
       hostname === '[::1]' ||
       hostname === '::1';
     if (isPrivate) {
-      throw new Error('自定义源不能指向内网或回环地址');
+      throw skillSourceValidationError('自定义源不能指向内网或回环地址');
     }
 
     this.sources.set(trimmedName, trimmedUrl);

@@ -513,7 +513,10 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
     set({ verifyingServer: serverId, error: null });
     try {
       const result = await mcpMarketplaceService.verifyServer(serverId);
-      if (!result.connected) {
+      await get().loadInstalled();
+      if (result.connected) {
+        await get().loadAllTools();
+      } else {
         set({
           error: `服务器 "${serverId}" 连接失败: ${result.error || result.status}`,
         });

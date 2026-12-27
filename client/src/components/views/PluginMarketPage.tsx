@@ -17,6 +17,7 @@ import {
   initialPluginConfigDraft,
   type PluginConfigDraft,
 } from "../../utils/pluginConfigForm";
+import { safeExternalHttpUrl } from "../../utils/externalUrl";
 import ConfirmDialog from "../common/ConfirmDialog";
 
 /**
@@ -381,6 +382,9 @@ function PluginMarketPage() {
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(page, totalPages);
+  const selectedPluginRepositoryUrl = safeExternalHttpUrl(
+    selectedPlugin?.repository,
+  );
 
   return (
     <div
@@ -776,16 +780,16 @@ function PluginMarketPage() {
                     {t("pluginMarket.licenseLabel")} {selectedPlugin.license}
                   </div>
                 )}
-                {selectedPlugin.repository && (
+                {selectedPluginRepositoryUrl && (
                   <div>
                     {t("pluginMarket.repositoryLabel")}{" "}
                     <a
-                      href={selectedPlugin.repository}
+                      href={selectedPluginRepositoryUrl}
                       target="_blank"
                       rel="noreferrer"
                       className="text-blue-500 hover:underline"
                     >
-                      {selectedPlugin.repository}
+                      {selectedPluginRepositoryUrl}
                     </a>
                   </div>
                 )}

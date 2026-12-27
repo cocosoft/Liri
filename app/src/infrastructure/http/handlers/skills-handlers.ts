@@ -1120,7 +1120,21 @@ export async function handleAddSkillSource(
 ): Promise<void> {
   try {
     const body = await readRequestBody(req);
-    const { name, apiBaseUrl } = JSON.parse(body || '{}');
+    let parsed: { name?: unknown; apiBaseUrl?: unknown };
+    try {
+      parsed = JSON.parse(body || '{}') as {
+        name?: unknown;
+        apiBaseUrl?: unknown;
+      };
+    } catch {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_body',
+        message: '请求体必须是 JSON',
+      });
+      return;
+    }
+    const { name, apiBaseUrl } = parsed;
 
     if (
       !name ||
@@ -1128,18 +1142,31 @@ export async function handleAddSkillSource(
       typeof name !== 'string' ||
       typeof apiBaseUrl !== 'string'
     ) {
-      res.writeHead(400, {
-        'Content-Type': 'application/json; charset=utf-8',
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_skill_source',
+        message: '需要 name 和 apiBaseUrl 字段',
       });
-      res.end(
-        JSON.stringify({ error: { message: '需要 name 和 apiBaseUrl 字段' } })
-      );
       return;
     }
 
     const adapter = await getClawHubAdapter();
     const searchEngine = adapter.getSearchEngine();
-    searchEngine.addCustomSource(name.trim(), apiBaseUrl.trim());
+    try {
+      searchEngine.addCustomSource(name.trim(), apiBaseUrl.trim());
+    } catch (err) {
+      if (
+        (err as { code?: unknown } | null)?.code === 'SKILL_SOURCE_VALIDATION'
+      ) {
+        sendApiError(res, {
+          status: 400,
+          code: 'invalid_skill_source',
+          message: err instanceof Error ? err.message : String(err),
+        });
+        return;
+      }
+      throw err;
+    }
 
     const sources = searchEngine.getSourceNames() as string[];
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -1155,9 +1182,20 @@ export async function handleRemoveSkillSource(
   name: string
 ): Promise<void> {
   try {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(name);
+    } catch {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_skill_source',
+        message: '技能源名称编码非法',
+      });
+      return;
+    }
     const adapter = await getClawHubAdapter();
     const searchEngine = adapter.getSearchEngine();
-    searchEngine.removeCustomSource(decodeURIComponent(name));
+    searchEngine.removeCustomSource(decoded);
 
     const sources = searchEngine.getSourceNames() as string[];
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });

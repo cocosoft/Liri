@@ -531,7 +531,21 @@ export async function handleMCPToggleServer(
       return;
     }
 
-    await mcpSystem.marketplace.toggleServer(decodedId, enabled);
+    try {
+      await mcpSystem.marketplace.toggleServer(decodedId, enabled);
+    } catch (toggleErr) {
+      const message =
+        toggleErr instanceof Error ? toggleErr.message : String(toggleErr);
+      if (message.includes('未安装')) {
+        sendApiError(res, {
+          status: 404,
+          code: 'mcp_server_not_found',
+          message,
+        });
+        return;
+      }
+      throw toggleErr;
+    }
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ success: true, serverId: decodedId, enabled }));

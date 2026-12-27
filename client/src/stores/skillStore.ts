@@ -391,6 +391,7 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
       set({ availableSources: sources });
     } catch (e) {
       set({ error: extractApiErrorMessage(e) });
+      throw e;
     }
   },
 
@@ -400,6 +401,7 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
       set({ availableSources: sources, marketSource: "" });
     } catch (e) {
       set({ error: extractApiErrorMessage(e) });
+      throw e;
     }
   },
 

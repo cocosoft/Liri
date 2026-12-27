@@ -20,9 +20,11 @@ export class SearchCache<T> {
   }
 
   set(key: string, value: T): void {
+    const maxSize = Number.isNaN(this.maxSize) ? 0 : Math.floor(this.maxSize);
+    if (maxSize <= 0) return;
     if (this.entries.has(key)) {
       this.entries.delete(key);
-    } else if (this.entries.size >= this.maxSize) {
+    } else if (this.entries.size >= maxSize) {
       const oldest = this.entries.keys().next().value;
       if (oldest !== undefined) this.entries.delete(oldest);
     }

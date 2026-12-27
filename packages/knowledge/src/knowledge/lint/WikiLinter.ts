@@ -113,10 +113,13 @@ async function checkOrphanFiles(wikiDir: string): Promise<LintResult[]> {
 
   for (const file of files) {
     const pageName = basename(file, '.md');
-    // 检查是否被 index.md 以 [[pageName]] 形式引用
+    const relNoExt = file.replace(/\\/g, '/').replace(/\.md$/, '');
+    const candidates = [...new Set([pageName, relNoExt])];
+    const alt = candidates.map(escapeRegex).join('|');
+    // 检查是否被 index.md 以 basename 或相对路径引用
     // 允许 [[页面|别名]] / [[页面#锚点]] 以及目标两侧空白
     const linkPattern = new RegExp(
-      `\\[\\[\\s*${escapeRegex(pageName)}\\s*(?:[|#][^\\]]*)?\\]\\]`
+      `\\[\\[\\s*(?:${alt})\\s*(?:[|#][^\\]]*)?\\]\\]`
     );
     if (!linkPattern.test(indexContent)) {
       results.push({
@@ -140,8 +143,12 @@ async function checkBrokenLinks(wikiDir: string): Promise<LintResult[]> {
 
   const files = listMarkdownFiles(wikiDir);
 
-  // 收集所有现有页面名
-  const existingPages = new Set(files.map((f) => basename(f, '.md')));
+  // 收集所有现有页面名（basename 与相对路径两种引用形式）
+  const existingPages = new Set<string>();
+  for (const f of files) {
+    existingPages.add(basename(f, '.md'));
+    existingPages.add(f.replace(/\\/g, '/').replace(/\.md$/, ''));
+  }
 
   for (const file of files) {
     const content = readFileSync(join(wikiDir, file), 'utf-8');

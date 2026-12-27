@@ -41,3 +41,10 @@ async getBase(name: string): Promise<KnowledgeBase | null> {
 - 名称空白/合法规范化命中；非法/缺失返回 null；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #1431`。
+
+## 实施结果（2026-12-27）
+
+- KnowledgeBaseRegistry.getBase 使用 assertSafeKnowledgeBaseName 规范化名称后匹配；非法名称捕获返回 null 不抛错；`getBase(' notes ')` 命中 notes，正常查询/缺失不变。
+- 新增 `app/tests/knowledge/registryGetBaseTrim.test.ts`（1 pass）。
+- 关联 issue：#1431（提交 `Fixes #1431` 后关闭）。
+

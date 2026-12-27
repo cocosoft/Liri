@@ -46,3 +46,10 @@ const linkPattern = new RegExp(
 - 嵌套路径引用不误报；真实断链/孤儿不丢失；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #1430`。
+
+## 实施结果（2026-12-27）
+
+- WikiLinter.checkBrokenLinks existingPages 同时收录 basename 与相对路径（去 .md）；checkOrphanFiles 对 basename/相对路径任一形式匹配 index 引用；嵌套页 `[[sub/a]]` 不再误报断链/孤儿，真实缺失仍报错。
+- 新增 `app/tests/knowledge/wikiLinterNestedPaths.test.ts`（1 pass）。
+- 关联 issue：#1430（提交 `Fixes #1430` 后关闭）。
+

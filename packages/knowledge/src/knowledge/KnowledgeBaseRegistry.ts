@@ -221,8 +221,14 @@ export class KnowledgeBaseRegistry {
    * 获取单个知识库
    */
   async getBase(name: string): Promise<KnowledgeBase | null> {
+    let safeName: string;
+    try {
+      safeName = assertSafeKnowledgeBaseName(this.knowledgeRoot, name);
+    } catch {
+      return null;
+    }
     const all = await this.listBases();
-    return all.find((b) => b.name === name) || null;
+    return all.find((b) => b.name === safeName) || null;
   }
 
   /**

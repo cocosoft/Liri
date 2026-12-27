@@ -29,12 +29,19 @@ export class TtlCache<T = unknown> {
     this.maxSize = Number.isFinite(maxSize)
       ? Math.max(0, Math.floor(maxSize))
       : 0;
+    if (Number.isNaN(this.defaultTtlMs)) {
+      this.defaultTtlMs = 300_000;
+    }
   }
 
   /** 设置缓存项 */
   set(key: string, value: T, ttlMs?: number): void {
     if (this.maxSize <= 0) return;
-    const expiresAt = Date.now() + (ttlMs ?? this.defaultTtlMs);
+    const rawTtlMs = ttlMs ?? this.defaultTtlMs;
+    const effectiveTtlMs = Number.isNaN(rawTtlMs)
+      ? this.defaultTtlMs
+      : rawTtlMs;
+    const expiresAt = Date.now() + effectiveTtlMs;
 
     if (this.cache.has(key)) {
       this.delete(key);

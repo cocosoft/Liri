@@ -2,7 +2,7 @@
 
 - Issue: [#1355](https://github.com/cocosoft/Liri/issues/1355) `[bug][notes] 列表摘要 preview 包含 Markdown frontmatter，且按 UTF-16 截断可能劈开 emoji`
 - 日期：2026-12-27
-- 状态：待实施
+- 状态：已完成
 - 关联文件：
   - `app/src/infrastructure/http/handlers/notebook-store.ts`
   - `app/tests/http/notebookPreviewSummary.test.ts`（新增）
@@ -59,4 +59,11 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`502fff8e3 docs(notes): add round-twenty fix plan for issue 1355`
+- 修复提交：`85782d7d6 fix(notes): strip markdown frontmatter from preview and truncate preview by code point`（`Fixes #1355`）
+- 变更文件：
+  - `app/src/infrastructure/http/handlers/notebook-store.ts`：新增 stripMarkdownFrontmatter / truncatePreview；readMarkdownDetail preview 剥离 frontmatter 后码点截断，toSummary preview 码点截断；
+  - `app/tests/http/notebookPreviewSummary.test.ts`：新增 1 个回归测试（frontmatter 不进入 preview；Markdown/notebook 119 字符 + emoji 摘要保留完整 emoji）。
+- 测试（先 RED 后 GREEN）：RED 1 fail（preview 含 title:/source:/tags:）；GREEN 1 pass；全量 app 测试 47 文件 161 pass / 0 fail；client 30 文件 52 pass / 0 fail。
+- 验证：目标文件 ESLint 0 error；app typecheck 改动文件无错误；client typecheck 通过。
+- Issue 已关闭。

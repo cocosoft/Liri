@@ -268,24 +268,20 @@ export class MemoryWatcher {
 
     if (eventType === 'rename') {
       try {
-        await stat(filePath);
+        // GitHub #1243：tmp+rename 原子覆盖已知文件应判 modified，而非 renamed(自身)
         const { mtimeMs } = await stat(filePath);
         const knownMtime = this.knownFiles.get(filename);
 
-        if (knownMtime) {
-          this.emitEvent({
-            type: 'renamed',
-            filePath,
-            fileName: filename,
-            timestamp: Date.now(),
-            oldFilePath: join(
-              this.config.memoryDir,
-              this.findFileByMtime(knownMtime) ?? ''
-            ),
-          });
-        } else {
+        if (knownMtime === undefined) {
           this.emitEvent({
             type: 'added',
+            filePath,
+            fileName: filename,
+            timestamp: mtimeMs,
+          });
+        } else if (mtimeMs > knownMtime) {
+          this.emitEvent({
+            type: 'modified',
             filePath,
             fileName: filename,
             timestamp: mtimeMs,
@@ -295,7 +291,7 @@ export class MemoryWatcher {
         this.knownFiles.set(filename, mtimeMs);
       } catch (err) {
         const oldMtime = this.knownFiles.get(filename);
-        if (oldMtime) {
+        if (oldMtime !== undefined) {
           this.emitEvent({
             type: 'deleted',
             filePath,
@@ -332,19 +328,6 @@ export class MemoryWatcher {
         }
       }
     }
-  }
-
-  /**
-   * 根据mtime查找文件
-   */
-  private findFileByMtime(mtime: number): string | undefined {
-    const entries = Array.from(this.knownFiles.entries());
-    for (const [path, fileMtime] of entries) {
-      if (fileMtime === mtime) {
-        return path;
-      }
-    }
-    return undefined;
   }
 
   /**

@@ -185,4 +185,58 @@ describe("Agent 高级管理：真实数据源接线", () => {
     expect(screen.getByText("General")).toBeTruthy();
     expect(screen.queryByText("禁用角色")).toBeNull();
   });
+
+  it("策略保存失败时保持原选中策略并展示错误", async () => {
+    h.get.mockImplementation((path: string) => {
+      if (path === "/v1/agents/catalog") {
+        return Promise.resolve({
+          entries: [
+            {
+              agentId: "general",
+              name: "General",
+              description: "General purpose agent",
+              source: "builtin",
+              kind: "selectable",
+              enabled: true,
+              model: null,
+              canDelegate: false,
+              supportBackground: true,
+            },
+            {
+              agentId: "explore",
+              name: "Explore",
+              description: "Explore agent",
+              source: "builtin",
+              kind: "selectable",
+              enabled: true,
+              model: null,
+              canDelegate: false,
+              supportBackground: true,
+            },
+          ],
+          defaultStrategy: "general",
+        });
+      }
+      if (path === "/v1/agents/control") {
+        return Promise.resolve({ agents: [] });
+      }
+      if (path === "/v1/soul") {
+        return Promise.resolve({ data: { content: "# SOUL" } });
+      }
+      return Promise.reject(new Error(`unexpected path: ${path}`));
+    });
+    h.put.mockRejectedValueOnce(new Error("save failed"));
+
+    render(<AgentAdvancedPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("current-strategy").textContent).toBe(
+        "general",
+      );
+    });
+    fireEvent.click(screen.getByText("Explore"));
+
+    expect(await screen.findByText("save failed")).toBeTruthy();
+    expect(screen.getByTestId("current-strategy").textContent).toBe("general");
+  });
 });

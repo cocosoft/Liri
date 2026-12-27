@@ -26,6 +26,7 @@ export const zhKnowledgeAgentic = {
     restartAgent: "重启 Agent",
     deleteAgent: "删除 Agent",
     confirmDelete: "确定删除此 Agent？",
+    confirmDeleteTask: "确定删除此任务？",
     noAgents: "暂无 Agent",
     identityConfig: "身份配置",
     strategySelector: "策略选择",

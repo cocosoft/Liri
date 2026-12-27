@@ -30,6 +30,7 @@ function AgentModelBindingConfig({ isDark }: AgentModelBindingConfigProps) {
   const savedModelsRef = useRef<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [savingIds, setSavingIds] = useState<string[]>([]);
+  const savingIdsRef = useRef<Set<string>>(new Set());
   const [message, setMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -97,6 +98,8 @@ function AgentModelBindingConfig({ isDark }: AgentModelBindingConfigProps) {
   };
 
   const save = async (role: AgentRoleRow) => {
+    if (savingIdsRef.current.has(role.agentId)) return;
+    savingIdsRef.current.add(role.agentId);
     setSavingIds((prev) =>
       prev.includes(role.agentId) ? prev : [...prev, role.agentId],
     );
@@ -120,6 +123,7 @@ function AgentModelBindingConfig({ isDark }: AgentModelBindingConfigProps) {
         text: e instanceof Error ? e.message : String(e),
       });
     } finally {
+      savingIdsRef.current.delete(role.agentId);
       setSavingIds((prev) => prev.filter((id) => id !== role.agentId));
     }
   };

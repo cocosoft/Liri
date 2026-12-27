@@ -73,4 +73,32 @@ describe('PluginMarketplace.loadLocalCache（#111）', () => {
       marketplace.getPluginVersions('py-plugin').map((v) => v.version)
     ).toEqual(['1.2.0', '1.10.0', '2.0.0']);
   });
+
+  test('坏缓存条目被跳过，缺字段条目补默认值且搜索不崩溃', async () => {
+    const cacheDir = join(root, 'plugins', 'cache');
+    mkdirSync(cacheDir, { recursive: true });
+    writeFileSync(
+      join(cacheDir, 'marketplace-catalog-meta.json'),
+      JSON.stringify({ cachedAt: Date.now(), ttlMs: 3600 * 1000 }),
+      'utf-8'
+    );
+    writeFileSync(
+      join(cacheDir, 'marketplace-catalog.json'),
+      JSON.stringify([
+        { id: 'broken' },
+        { id: 'partial', name: 'Partial', version: '1.0.0' },
+      ]),
+      'utf-8'
+    );
+
+    const PluginMarketplaceClass = await loadClassName();
+    const marketplace = new PluginMarketplaceClass();
+
+    expect(marketplace.getPlugin('broken')).toBeUndefined();
+    expect(marketplace.getPlugin('partial')?.description).toBe('');
+    expect(marketplace.getPlugin('partial')?.tags).toEqual([]);
+    expect(
+      marketplace.search({ query: 'zzz', page: 1, pageSize: 10 }).plugins
+    ).toEqual([]);
+  });
 });

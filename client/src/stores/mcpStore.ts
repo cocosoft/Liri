@@ -17,6 +17,7 @@ interface MCPToolEntry {
   server: string;
   inputSchema: Record<string, unknown>;
   enabled: boolean;
+  serverEnabled: boolean;
 }
 
 // ─── 筛选类型 ──────────────────────────────────────────
@@ -520,6 +521,7 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
           server: t.server,
           inputSchema: t.inputSchema,
           enabled: t.enabled,
+          serverEnabled: t.serverEnabled !== false,
         })),
       });
     } catch (e) {

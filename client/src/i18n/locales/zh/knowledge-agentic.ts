@@ -710,6 +710,7 @@ export const zhKnowledgeAgentic = {
     connected: "已连接",
     notConnected: "未连接",
     configFile: "配置文件",
+    serverDisabledToolHint: "请先启用所属服务器再切换工具",
     addManual: "手动添加",
     addServer: "添加 MCP 服务器",
     editConfig: "编辑配置",

@@ -305,6 +305,24 @@ describe("MCP 市场 store 结果反馈", () => {
     expect(useMCPStore.getState().error).toBe("toggle boom");
   });
 
+  it("loadAllTools 透传 serverEnabled", async () => {
+    mcpServiceMock.listTools.mockResolvedValue({
+      tools: [
+        {
+          name: "tool-a",
+          description: "demo",
+          server: "srv",
+          inputSchema: {},
+          enabled: false,
+          serverEnabled: false,
+        },
+      ],
+      total: 1,
+    });
+    await useMCPStore.getState().loadAllTools();
+    expect(useMCPStore.getState().allTools[0]?.serverEnabled).toBe(false);
+  });
+
   it("uninstall 成功后刷新已安装列表与工具列表", async () => {
     useMCPStore.setState({
       installedServers: [

@@ -144,7 +144,9 @@ describe('McpToolWrapper 启用判定（#175 / #221）', () => {
         read: () =>
           ({ status, body: text ? JSON.parse(text) : {} }) as {
             status: number;
-            body: { tools: Array<{ enabled: boolean }> };
+            body: {
+              tools: Array<{ enabled: boolean; serverEnabled: boolean }>;
+            };
           },
       };
     };
@@ -152,11 +154,13 @@ describe('McpToolWrapper 启用判定（#175 / #221）', () => {
       let { res, read } = makeRes();
       await handleMCPListTools({ method: 'GET', headers: {} }, res);
       expect(read().body.tools[0]?.enabled).toBe(false);
+      expect(read().body.tools[0]?.serverEnabled).toBe(false);
 
       serverEnabled = true;
       ({ res, read } = makeRes());
       await handleMCPListTools({ method: 'GET', headers: {} }, res);
       expect(read().body.tools[0]?.enabled).toBe(true);
+      expect(read().body.tools[0]?.serverEnabled).toBe(true);
     } finally {
       infoSpy.mockRestore();
       disabledSpy.mockRestore();

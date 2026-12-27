@@ -149,6 +149,7 @@ class MCPMarketplaceService {
       server: string;
       inputSchema: Record<string, unknown>;
       enabled: boolean;
+      serverEnabled: boolean;
     }>;
     total: number;
   }> {
@@ -159,6 +160,7 @@ class MCPMarketplaceService {
         server: string;
         inputSchema: Record<string, unknown>;
         enabled: boolean;
+        serverEnabled: boolean;
       }>;
       total: number;
     }>(ENDPOINTS.mcp.tools);

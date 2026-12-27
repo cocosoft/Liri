@@ -117,6 +117,40 @@ describe('PluginMarketplace.searchSynced（#151）', () => {
     expect(result.total).toBe(0);
   });
 
+  test('坏条目与缺字段条目被归一化/过滤，不导致搜索崩溃', async () => {
+    let catalog: unknown[] = [
+      { id: 'broken' },
+      {
+        id: 'partial',
+        name: 'Partial Plugin',
+        version: '1.0.0',
+        versions: [
+          { version: '2.0.0', publishedAt: '2026-03-01T00:00:00Z' },
+          { version: 'bad' },
+        ],
+      },
+      CATALOG[0],
+    ];
+    const { url } = startCatalogServer(200, () => catalog);
+    const marketplace = createMarketplace(url);
+
+    const result = await marketplace.searchSynced({
+      query: 'zzz',
+      page: 1,
+      pageSize: 10,
+    });
+    expect(result.plugins).toEqual([]);
+    expect(marketplace.getPlugin('broken')).toBeUndefined();
+    const partial = marketplace.getPlugin('partial');
+    expect(partial?.description).toBe('');
+    expect(partial?.tags).toEqual([]);
+    expect(marketplace.getLatestVersion('partial')).toBe('2.0.0');
+    expect(marketplace.getPlugin('remote-plugin')).toBeDefined();
+    expect(
+      marketplace.search({ query: 'partial', page: 1, pageSize: 10 }).plugins
+    ).toHaveLength(1);
+  });
+
   test('再次同步后移除远端已下架插件', async () => {
     let catalog: unknown[] = [
       ...CATALOG,

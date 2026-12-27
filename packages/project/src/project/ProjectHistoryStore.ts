@@ -127,7 +127,39 @@ export class ProjectHistoryStore {
         const lines = content.split('\n').filter(Boolean);
         for (const line of lines) {
           try {
-            const entry = JSON.parse(line) as HistoryEntry;
+            const raw = JSON.parse(line) as unknown;
+            if (!raw || typeof raw !== 'object') {
+              logger.warn('跳过结构非法的历史记录', { file });
+              continue;
+            }
+            const record = raw as Record<string, unknown>;
+            if (
+              typeof record.ts !== 'string' ||
+              typeof record.sessionId !== 'string' ||
+              typeof record.type !== 'string' ||
+              typeof record.summary !== 'string'
+            ) {
+              logger.warn('跳过结构非法的历史记录', { file });
+              continue;
+            }
+            const entry: HistoryEntry = {
+              ts: record.ts,
+              sessionId: record.sessionId,
+              type: record.type as HistoryEntryType,
+              summary: record.summary,
+              ...(typeof record.detail === 'string'
+                ? { detail: record.detail }
+                : {}),
+              ...(typeof record.messageId === 'string'
+                ? { messageId: record.messageId }
+                : {}),
+              ...(typeof record.pdcaPhase === 'string'
+                ? { pdcaPhase: record.pdcaPhase }
+                : {}),
+              ...(typeof record.internal === 'boolean'
+                ? { internal: record.internal }
+                : {}),
+            };
             if (since) {
               const entryMs = Date.parse(entry.ts);
               if (hasSinceMs && !Number.isNaN(entryMs)) {

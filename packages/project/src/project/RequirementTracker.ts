@@ -55,6 +55,27 @@ export interface RequirementCoverage {
 
 const REQUIREMENTS_FILE = 'requirements.json';
 
+const VALID_REQUIREMENT_TYPES: readonly RequirementType[] = [
+  'goal',
+  'requirement',
+  'scope',
+  'constraint',
+  'knowledge',
+];
+
+function isRequirementEntry(value: unknown): value is Requirement {
+  if (!value || typeof value !== 'object') return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.id === 'string' &&
+    typeof record.content === 'string' &&
+    typeof record.createdAt === 'string' &&
+    typeof record.type === 'string' &&
+    (VALID_REQUIREMENT_TYPES as readonly string[]).includes(record.type) &&
+    (record.sessionId === undefined || typeof record.sessionId === 'string')
+  );
+}
+
 /** 确定性 ID：内容 sha1 前 12 位 → 稳定跨重启 + 内容去重友好 */
 function requirementIdOf(content: string): string {
   return `req_${createHash('sha1').update(content).digest('hex').slice(0, 12)}`;
@@ -100,7 +121,14 @@ export class RequirementTracker {
       if (!Array.isArray(parsed)) {
         throw new Error('requirements.json 内容不是数组');
       }
-      return parsed as Requirement[];
+      const valid = parsed.filter(isRequirementEntry);
+      if (valid.length !== parsed.length) {
+        logger.warn('需求文件包含结构非法条目，已跳过', {
+          path: this.filePath,
+          invalid: parsed.length - valid.length,
+        });
+      }
+      return valid;
     } catch (e) {
       // 损坏文件先备份原始字节，避免下一次 save 直接覆盖丢失
       const backupPath = `${this.filePath}.corrupt-${Date.now()}.bak`;

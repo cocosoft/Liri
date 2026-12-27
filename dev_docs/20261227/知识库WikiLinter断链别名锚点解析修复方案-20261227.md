@@ -37,3 +37,10 @@ if (!target) continue;
 - 别名/锚点不再误报；真实断链不丢失；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #1241`。
+
+## 实施结果（2026-12-27）
+
+- WikiLinter broken-links 目标解析改为 `match[1].split('|')[0].split('#')[0].trim()` 并跳过空目标；与 KnowledgeLinter 口径一致，`[[目标|别名]]`/`[[目标#锚点]]` 不再误报，真实断链仍报告。
+- 新增 `app/tests/knowledge/wikiLinterLinkAlias.test.ts`（1 pass）。
+- 关联 issue：#1241（提交 `Fixes #1241` 后关闭）。
+

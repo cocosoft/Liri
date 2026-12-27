@@ -7,7 +7,15 @@
  */
 
 import { join, resolve } from 'path';
-import { readFile, writeFile, mkdir, readdir, rename, cp } from 'fs/promises';
+import {
+  readFile,
+  writeFile,
+  mkdir,
+  readdir,
+  rename,
+  cp,
+  rm,
+} from 'fs/promises';
 import { existsSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import { isPathWithin, resolveKnowledgeDir } from '@openliri/infra/environment';
@@ -466,6 +474,7 @@ export class KnowledgeBaseRegistry {
       throw new Error(`目标知识库目录 "${targetDir}" 已存在`);
     }
 
+    await this.ensureDir(safeTarget);
     const sourceMeta = data.bases[safeSource]!;
     data.bases[safeTarget] = {
       label: `${sourceMeta.label} (副本)`,
@@ -475,9 +484,14 @@ export class KnowledgeBaseRegistry {
       source: 'user',
     };
 
-    await this.persist();
-    this.data = data;
-    await this.ensureDir(safeTarget);
+    try {
+      await this.persist();
+      this.data = data;
+    } catch (err) {
+      delete data.bases[safeTarget];
+      await rm(targetDir, { recursive: true, force: true }).catch(() => {});
+      throw err;
+    }
 
     logger.info('知识库配置复制完成', {
       source: safeSource,
@@ -514,21 +528,27 @@ export class KnowledgeBaseRegistry {
       throw new Error(`目标知识库目录 "${targetDir}" 已存在`);
     }
 
-    // 复制目录及其全部内容
-    await cp(sourceDir, targetDir, { recursive: true });
+    try {
+      // 复制目录及其全部内容
+      await cp(sourceDir, targetDir, { recursive: true });
 
-    // 注册新知识库
-    const sourceMeta = data.bases[safeSource]!;
-    data.bases[safeTarget] = {
-      label: `${sourceMeta.label} (克隆)`,
-      enabled: sourceMeta.enabled,
-      icon: sourceMeta.icon,
-      createdAt: Date.now(),
-      source: 'user',
-    };
+      // 注册新知识库
+      const sourceMeta = data.bases[safeSource]!;
+      data.bases[safeTarget] = {
+        label: `${sourceMeta.label} (克隆)`,
+        enabled: sourceMeta.enabled,
+        icon: sourceMeta.icon,
+        createdAt: Date.now(),
+        source: 'user',
+      };
 
-    await this.persist();
-    this.data = data;
+      await this.persist();
+      this.data = data;
+    } catch (err) {
+      delete data.bases[safeTarget];
+      await rm(targetDir, { recursive: true, force: true }).catch(() => {});
+      throw err;
+    }
 
     logger.info('知识库克隆完成', { source: safeSource, target: safeTarget });
     return (await this.getBase(safeTarget))!;

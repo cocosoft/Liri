@@ -175,7 +175,7 @@ export class ImageTool extends BaseTool {
     {
       name: 'format',
       type: 'string',
-      enum: ['png', 'jpeg', 'webp', 'gif', 'bmp'],
+      enum: ['png', 'jpeg', 'webp', 'gif'],
       description: 'Target image format for convert action',
       required: false,
     },

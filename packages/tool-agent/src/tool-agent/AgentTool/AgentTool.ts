@@ -1396,7 +1396,7 @@ export class AgentTool implements Tool {
       });
       // O5 seam `executeDispatch`：并行批次路径（tasks 非空时统一路由到 AgentSwarm）
       if (agentInput.tasks && agentInput.tasks.length > 0) {
-        return await this.runSwarmPath({
+        const swarmParams: RunSwarmPathParams = {
           tasks: agentInput.tasks,
           agentInput,
           agentId,
@@ -1407,7 +1407,11 @@ export class AgentTool implements Tool {
           // 缺陷 4（2026-09-22）：准入预留量同时作为**执行层并发上限** ——
           // 只改准入不改执行会"准入占 2、实际在飞 3"，上限从准入层挪到执行层被突破。
           maxConcurrency: plannedWeight,
-        });
+        };
+        // issue #731：tasks[] + run_in_background 不再静默忽略后台标志
+        return isBackground
+          ? await this.runSwarmBackgroundPath(swarmParams, isFork)
+          : await this.runSwarmPath(swarmParams);
       }
 
       const builtInAgent = this.getBuiltInAgent(effectiveType);
@@ -1632,6 +1636,97 @@ export class AgentTool implements Tool {
     params: RunSwarmPathParams
   ): Promise<ToolResult<unknown>> {
     return runSwarmPath(params, this.swarmPathDeps());
+  }
+
+  /**
+   * issue #731：并行批次的后台路径包装（`tasks[]` + `run_in_background:true`）。
+   * 立即返回 taskId；`runSwarmPath` 的结算/通知仍由其自身完成，回调只同步后台任务展示状态。
+   */
+  private async runSwarmBackgroundPath(
+    params: RunSwarmPathParams,
+    isFork: boolean
+  ): Promise<ToolResult<unknown>> {
+    const { agentId, effectiveType, agentInput, context, startTime } = params;
+    if (!this.config.allowBackground) {
+      logger.warning('Background execution disabled', { agentId });
+      await this.agentLedgerLifecycle.settleRun(agentId, 'failed');
+      return this.agentLedgerLifecycle.failureResult(
+        'Background execution is disabled',
+        agentId
+      );
+    }
+
+    const taskId = `bg-${randomUUID().replace(/-/g, '').substring(0, 12)}`;
+    const bgInfo: BackgroundTaskInfo = {
+      taskId,
+      agentName: agentInput.name || agentId,
+      agentType: effectiveType,
+      description: agentInput.description || 'Background agent task',
+      status: 'running',
+      createdAt: Date.now(),
+      startedAt: Date.now(),
+    };
+    const bgTask = new BackgroundAgentTask(bgInfo, taskId);
+    taskRegistry.register(bgTask, taskId);
+
+    this.runSwarmPath(params)
+      .then((swarmResult) => {
+        const meta = swarmResult.metadata as
+          | Record<string, unknown>
+          | undefined;
+        const completed = meta?.['completed'] === true;
+        bgTask.syncFromBgInfo({
+          ...bgInfo,
+          status: completed ? 'completed' : 'failed',
+          result: swarmResult.output,
+          error: completed
+            ? undefined
+            : swarmResult.error || 'Swarm batch failed',
+          tokenUsage: {
+            promptTokens: 0,
+            completionTokens: 0,
+            totalTokens: 0,
+          },
+          completedAt: Date.now(),
+          durationMs: Date.now() - bgInfo.createdAt,
+        });
+        logger.info('Background swarm completed', { agentId, taskId });
+      })
+      .catch(async (error) => {
+        handleError(error, {
+          module: 'tools:agent',
+          action: '后台Swarm任务异常',
+        });
+        bgTask.syncFromBgInfo({
+          ...bgInfo,
+          status: 'failed',
+          error: error instanceof Error ? error.message : String(error),
+          completedAt: Date.now(),
+          durationMs: Date.now() - bgInfo.createdAt,
+        });
+        await this.agentLedgerLifecycle.settleRun(agentId, 'failed');
+        logger.info('Background swarm failed', { agentId, taskId });
+      });
+
+    return {
+      status: ToolExecutionStatus.SUCCESS,
+      data: `Background agent task started (ID: ${taskId}). Use /agent status ${taskId} to check progress.`,
+      error: undefined,
+      executionTime: Math.max(0, Date.now() - startTime),
+      output: `Background agent task started (ID: ${taskId})`,
+      errorOutput: '',
+      metadata: {
+        agentId,
+        agentType: effectiveType,
+        taskId,
+        background: true,
+        isFork,
+        ...(context?.sessionId ? { sessionId: context.sessionId } : {}),
+      },
+      executionId: agentId,
+      toolName: this.name,
+      timestamp: Date.now(),
+    };
   }
 
   /**

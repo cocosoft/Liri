@@ -17,8 +17,9 @@ function ev(seq: number, type: string, data: Record<string, unknown>): LiriEvent
   } as LiriEvent;
 }
 
-describe("ChatInspector 日志行定位消息（Issue #1658）", () => {
+describe("ChatInspector 日志行定位消息与用户消息（Issue #1658 / #1705）", () => {
   const events = [
+    ev(0, "user/message", { content: "hello user", messageId: "m0" }),
     ev(1, "assistant/thinking", { content: "think", messageId: "m1" }),
     ev(2, "assistant/text", { content: "answer", messageId: "m1" }),
     ev(3, "assistant/tool_call", {
@@ -33,6 +34,13 @@ describe("ChatInspector 日志行定位消息（Issue #1658）", () => {
 
   it("buildLogEventsFromEvents 保留 messageId，工具卡可回退 record.messageId", () => {
     const logs = buildLogEventsFromEvents(events);
+    const userLog = logs.find((l) => l.kind === "user");
+    expect(userLog).toMatchObject({
+      rawType: "user/message",
+      messageId: "m0",
+      content: "hello user",
+    });
+    expect(logEventMessageId(userLog!)).toBe("m0");
     expect(logs.find((l) => l.kind === "thinking")?.messageId).toBe("m1");
     expect(logs.find((l) => l.kind === "text")?.messageId).toBe("m1");
     expect(logs.find((l) => l.kind === "tool")?.messageId).toBe("m2");
@@ -56,7 +64,7 @@ describe("ChatInspector 日志行定位消息（Issue #1658）", () => {
     ).toBe("m2");
   });
 
-  it("LogTab 接线：使用 logEventMessageId 并写入 highlightedRoundId", () => {
+  it("LogTab 接线：使用 logEventMessageId 并写入 highlightedRoundId，包含用户过滤器", () => {
     const src = readFileSync(
       resolve(process.cwd(), "src/components/ChatInspector/LogTab.tsx"),
       "utf8"
@@ -64,5 +72,7 @@ describe("ChatInspector 日志行定位消息（Issue #1658）", () => {
     expect(src).toContain("logEventMessageId(");
     expect(src).toContain("setHighlightedRoundId(");
     expect(src).toContain('chatInspector.locateMessage');
+    expect(src).toContain('chatInspector.filterUser');
+    expect(src).toContain('case "user"');
   });
 });

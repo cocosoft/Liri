@@ -60,6 +60,7 @@ const zhMisc = {
     expand: "展开",
     completed: "已完成",
     filterAll: "全部",
+    filterUser: "用户",
     filterReply: "回复",
     filterTool: "工具",
     filterThinking: "思考",

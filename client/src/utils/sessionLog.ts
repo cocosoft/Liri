@@ -41,7 +41,7 @@ export interface ToolCallRecord {
 
 // ─── 会话日志事件 ─────────────────────────────────
 
-export type LogEventKind = "thinking" | "text" | "tool" | "system";
+export type LogEventKind = "thinking" | "text" | "tool" | "system" | "user";
 
 export interface LogEvent {
   /** 稳定 React key（block.id / toolCall.id，streaming 不重排） */
@@ -127,6 +127,23 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
 
   for (const event of events) {
     switch (event.type) {
+      case "user/message": {
+        // 2026-12-28 Issue #1705（对标 DSH session-inspector 原始日志）：用户提示词也进入日志
+        flushPending();
+        const d = event.data as { content?: string; messageId?: string };
+        const content = typeof d.content === "string" ? d.content : "";
+        if (!content) break;
+        logEvents.push({
+          key: `evt-${event.seq}-user`,
+          kind: "user",
+          rawType: event.type,
+          ...(d.messageId ? { messageId: d.messageId } : {}),
+          time: event.time,
+          title: firstLine(content),
+          content,
+        });
+        break;
+      }
       case "assistant/thinking":
       case "assistant/text":
       // F-2（2026-09-02）：text-batch（聚合批）与逐条 text 同语义展示

@@ -43,7 +43,7 @@ import {
   type TrajectoryTurn,
 } from "../../stores/chat/deriveTrajectoryLayout";
 
-type LogView = "all" | "thinking" | "text" | "tool" | "system" | "failed";
+type LogView = "all" | "user" | "thinking" | "text" | "tool" | "system" | "failed";
 
 /** P1-E：日志视图模式——分组（默认，按 Turn 归组）/ 平铺（现状逐条） */
 type LogViewMode = "group" | "flat";
@@ -61,6 +61,7 @@ type LogFlatRow =
 
 /** Turn 统计徽标数据 */
 interface TurnCounts {
+  user: number;
   thinking: number;
   text: number;
   tool: number;
@@ -71,6 +72,7 @@ interface TurnCounts {
 /** 按事件类型统计 Turn 内事件数（单一数据源：turn.steps → cells → event） */
 function countTurnEvents(turn: TrajectoryTurn): TurnCounts {
   const counts: TurnCounts = {
+    user: 0,
     thinking: 0,
     text: 0,
     tool: 0,
@@ -81,6 +83,9 @@ function countTurnEvents(turn: TrajectoryTurn): TurnCounts {
     for (const cell of step.cells) {
       const e = cell.event;
       switch (e.type) {
+        case "user/message":
+          counts.user++;
+          break;
         case "assistant/thinking":
           counts.thinking++;
           break;
@@ -310,7 +315,14 @@ function LogRowImpl({
   if (event.kind === "tool" && event.record) {
     return <ToolRow event={event} isStreaming={isStreaming} />;
   }
-  const icon = event.kind === "text" ? "💬" : isSystem ? "⚠️" : "💭";
+  const icon =
+    event.kind === "user"
+      ? "👤"
+      : event.kind === "text"
+        ? "💬"
+        : isSystem
+          ? "⚠️"
+          : "💭";
   return (
     <div className="py-1.5 px-3">
       <div className="w-full flex items-start gap-1.5 text-xs">
@@ -385,6 +397,11 @@ function TurnHeaderRow({
         {counts.text > 0 && (
           <span className="text-gray-500 dark:text-gray-400 shrink-0">
             💬 {counts.text}
+          </span>
+        )}
+        {counts.user > 0 && (
+          <span className="text-gray-500 dark:text-gray-400 shrink-0">
+            👤 {counts.user}
           </span>
         )}
         {counts.tool > 0 && (
@@ -482,6 +499,8 @@ function LogTab() {
         return false;
       }
       switch (view) {
+        case "user":
+          return e.kind === "user";
         case "thinking":
           return e.kind === "thinking";
         case "text":
@@ -598,6 +617,7 @@ function LogTab() {
 
   const FILTERS: { id: LogView; labelKey: string }[] = [
     { id: "all", labelKey: "chatInspector.filterAll" },
+    { id: "user", labelKey: "chatInspector.filterUser" },
     { id: "text", labelKey: "chatInspector.filterReply" },
     { id: "tool", labelKey: "chatInspector.filterTool" },
     { id: "thinking", labelKey: "chatInspector.filterThinking" },

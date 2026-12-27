@@ -51,6 +51,8 @@ export function ProjectWorkspaceFilesPanel({
   const [previewEof, setPreviewEof] = useState(true);
   const [previewPageLines, setPreviewPageLines] = useState(0);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [highlightLine, setHighlightLine] = useState<number | null>(null);
+  const highlightRef = useRef<HTMLDivElement | null>(null);
   const [lineInput, setLineInput] = useState("1");
   const [truncated, setTruncated] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -89,6 +91,7 @@ export function ProjectWorkspaceFilesPanel({
     setPreviewEof(true);
     setPreviewPageLines(0);
     setPreviewLoading(false);
+    setHighlightLine(null);
     setLineInput("1");
     previewSeqRef.current += 1;
     searchSeqRef.current += 1;
@@ -100,6 +103,11 @@ export function ProjectWorkspaceFilesPanel({
     setSearchError(null);
     setChangesTruncated(false);
   }, [sessionId]);
+
+  useEffect(() => {
+    if (highlightLine === null) return;
+    highlightRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [highlightLine]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -182,6 +190,7 @@ export function ProjectWorkspaceFilesPanel({
     targetPath: string,
     offset: number,
     seq: number = ++previewSeqRef.current,
+    highlightTarget?: number,
   ) => {
     setError(null);
     setPreviewLoading(true);
@@ -195,6 +204,15 @@ export function ProjectWorkspaceFilesPanel({
       setPreviewPageLines(Math.max(1, page.lines));
       setLineInput(String(page.offset));
       setPreviewText(page.text);
+      if (
+        highlightTarget !== undefined &&
+        highlightTarget >= page.offset &&
+        highlightTarget < page.offset + page.lines
+      ) {
+        setHighlightLine(highlightTarget);
+      } else {
+        setHighlightLine(null);
+      }
       setPreviewLoading(false);
     } catch (e) {
       if (seq !== previewSeqRef.current) return;
@@ -293,7 +311,7 @@ export function ProjectWorkspaceFilesPanel({
     if (!sessionId || !previewPath) return;
     const target = Number.parseInt(lineInput, 10);
     if (!Number.isFinite(target) || target < 1) return;
-    await loadPreviewPage(previewPath, target);
+    await loadPreviewPage(previewPath, target, undefined, target);
   };
 
   const goPrevPage = () => {
@@ -540,16 +558,30 @@ export function ProjectWorkspaceFilesPanel({
             </pre>
           ) : (
             <div className="max-h-72 overflow-auto p-2 font-mono text-[11px] leading-5 text-gray-700 dark:text-gray-300">
-              {previewText.split("\n").map((line, index) => (
-                <div key={index} className="flex">
-                  <span className="w-9 shrink-0 select-none pr-2 text-right text-gray-400 dark:text-gray-500">
-                    {previewOffset + index}
-                  </span>
-                  <span className="whitespace-pre-wrap break-words">
-                    {line || " "}
-                  </span>
-                </div>
-              ))}
+              {previewText.split("\n").map((line, index) => {
+                const lineNumber = previewOffset + index;
+                const isHighlighted = lineNumber === highlightLine;
+                return (
+                  <div
+                    key={index}
+                    data-line-number={lineNumber}
+                    data-highlighted={isHighlighted ? "true" : undefined}
+                    ref={isHighlighted ? highlightRef : undefined}
+                    className={`flex ${
+                      isHighlighted
+                        ? "-mx-1 rounded bg-amber-100 px-1 dark:bg-amber-900/30"
+                        : ""
+                    }`}
+                  >
+                    <span className="w-9 shrink-0 select-none pr-2 text-right text-gray-400 dark:text-gray-500">
+                      {lineNumber}
+                    </span>
+                    <span className="whitespace-pre-wrap break-words">
+                      {line || " "}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           )}
           {!previewImage && !previewEof && (

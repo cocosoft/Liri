@@ -13,11 +13,36 @@ import type { MCPOAuthConfig } from '@openliri/mcp/auth/types';
 import type { McpOAuthConfig } from '@openliri/mcp/types';
 import { readMcpConfig } from '@openliri/service/mcp';
 import { configManager } from '@openliri/infra/config';
+import { getLogger } from '@openliri/infra/monitoring';
 import {
   DEFAULT_HTTP_PORT,
   LOCAL_HTTP_HOST,
   LOCAL_SERVICE_HOST,
 } from '@openliri/kernel';
+
+const logger = getLogger('http:mcp-oauth');
+
+/**
+ * 按请求 Host 与 x-forwarded-proto 推导回调基址；无 Host 时回退本地默认端口。
+ */
+export function resolveMcpOAuthCallbackBase(
+  req: http.IncomingMessage,
+  parsedUrl: URL
+): string {
+  const rawHost = req.headers.host;
+  const host =
+    typeof rawHost === 'string' && rawHost.trim()
+      ? parsedUrl.host
+      : `${LOCAL_HTTP_HOST}:${parsedUrl.port || String(DEFAULT_HTTP_PORT)}`;
+  const rawProto = req.headers['x-forwarded-proto'];
+  const rawProtoValue = Array.isArray(rawProto) ? rawProto[0] : rawProto;
+  const proto =
+    typeof rawProtoValue === 'string' &&
+    rawProtoValue.split(',')[0]?.trim().toLowerCase() === 'https'
+      ? 'https'
+      : 'http';
+  return `${proto}://${host}`;
+}
 
 /**
  * 通过 OAuth Discovery 将 McpOAuthConfig 解析为 MCPOAuthConfig
@@ -97,7 +122,7 @@ export async function handleMCPOAuthCallback(
     }
 
     // 通过 Discovery 解析 OAuth 端点
-    const callbackBase = `http://${LOCAL_HTTP_HOST}:${parsedUrl.port || String(DEFAULT_HTTP_PORT)}`;
+    const callbackBase = resolveMcpOAuthCallbackBase(req, parsedUrl);
     const oauthConfig = await resolveOAuthConfig(mcpConfig.oauth, callbackBase);
 
     const token = await mcpAuthManager.handleCallback(
@@ -114,7 +139,10 @@ export async function handleMCPOAuthCallback(
       scopes: token.scopes,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    sendJson(500, { error: { message } });
+    logger.error(
+      'MCP OAuth callback failed',
+      err instanceof Error ? err : new Error(String(err))
+    );
+    sendJson(500, { error: { message: 'MCP OAuth callback failed' } });
   }
 }

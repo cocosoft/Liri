@@ -150,6 +150,7 @@ export default function NotesPage() {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const openingMdRef = useRef(false);
   const loadingMoreRef = useRef(false);
+  const loadedCountRef = useRef(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [nextOffset, setNextOffset] = useState(0);
   const [totalNotes, setTotalNotes] = useState<number | null>(null);
@@ -242,107 +243,121 @@ export default function NotesPage() {
     [applyDetail, applyDraftIfAny],
   );
 
-  const refreshList = useCallback(async (): Promise<
-    NotebookSummary[] | null
-  > => {
-    const seq = ++listRequestSeq.current;
-    loadingMoreRef.current = false;
-    setLoadingMore(false);
-    setLoading(true);
-    setError(null);
-    try {
-      const params: { scope?: NoteScope; tag?: string } = {};
-      if (scopeFilter) params.scope = scopeFilter;
-      if (tagFilter) params.tag = tagFilter;
-      const page = await fetchNotesPage({
-        ...params,
-        limit: NOTES_PAGE_SIZE,
-        offset: 0,
-      });
-      if (seq !== listRequestSeq.current) return null;
-      let merged = page.notebooks;
+  const refreshList = useCallback(
+    async (options?: {
+      preserveLoaded?: boolean;
+    }): Promise<NotebookSummary[] | null> => {
+      const seq = ++listRequestSeq.current;
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+      if (!options?.preserveLoaded) {
+        loadedCountRef.current = 0;
+      }
+      const fetchLimit = Math.min(
+        500,
+        Math.max(
+          NOTES_PAGE_SIZE,
+          options?.preserveLoaded ? loadedCountRef.current : 0,
+        ),
+      );
+      setLoading(true);
+      setError(null);
       try {
-        const stored = JSON.parse(
-          localStorage.getItem(MD_RECENT_KEY) ?? "[]",
-        ) as unknown;
-        if (Array.isArray(stored)) {
-          const keptPaths: string[] = [];
-          let cleaned = false;
-          for (const p of stored) {
-            if (seq !== listRequestSeq.current) return null;
-            if (typeof p !== "string" || !p.trim()) {
-              cleaned = true;
-              continue;
-            }
-            if (merged.some((n) => n.path === p)) {
-              keptPaths.push(p);
-              continue;
-            }
-            try {
-              const detail = await notebookService.openMarkdown(p);
+        const params: { scope?: NoteScope; tag?: string } = {};
+        if (scopeFilter) params.scope = scopeFilter;
+        if (tagFilter) params.tag = tagFilter;
+        const page = await fetchNotesPage({
+          ...params,
+          limit: fetchLimit,
+          offset: 0,
+        });
+        if (seq !== listRequestSeq.current) return null;
+        let merged = page.notebooks;
+        try {
+          const stored = JSON.parse(
+            localStorage.getItem(MD_RECENT_KEY) ?? "[]",
+          ) as unknown;
+          if (Array.isArray(stored)) {
+            const keptPaths: string[] = [];
+            let cleaned = false;
+            for (const p of stored) {
               if (seq !== listRequestSeq.current) return null;
-              merged = [...merged, detailToSummary(detail)];
-              keptPaths.push(p);
-            } catch (e) {
-              if (seq !== listRequestSeq.current) return null;
-              const isDefinitiveFailure =
-                !(e instanceof NotebookRequestError) ||
-                e.status === 400 ||
-                e.status === 404;
-              if (isDefinitiveFailure) {
-                // @ignore-catch — 文件已不存在或路径非法，清理过期最近记录
+              if (typeof p !== "string" || !p.trim()) {
                 cleaned = true;
-              } else {
+                continue;
+              }
+              if (merged.some((n) => n.path === p)) {
                 keptPaths.push(p);
+                continue;
+              }
+              try {
+                const detail = await notebookService.openMarkdown(p);
+                if (seq !== listRequestSeq.current) return null;
+                merged = [...merged, detailToSummary(detail)];
+                keptPaths.push(p);
+              } catch (e) {
+                if (seq !== listRequestSeq.current) return null;
+                const isDefinitiveFailure =
+                  !(e instanceof NotebookRequestError) ||
+                  e.status === 400 ||
+                  e.status === 404;
+                if (isDefinitiveFailure) {
+                  // @ignore-catch — 文件已不存在或路径非法，清理过期最近记录
+                  cleaned = true;
+                } else {
+                  keptPaths.push(p);
+                }
+              }
+            }
+            if (cleaned) {
+              try {
+                localStorage.setItem(MD_RECENT_KEY, JSON.stringify(keptPaths));
+              } catch {
+                // @ignore-catch — localStorage 不可用时忽略清理
               }
             }
           }
-          if (cleaned) {
-            try {
-              localStorage.setItem(MD_RECENT_KEY, JSON.stringify(keptPaths));
-            } catch {
-              // @ignore-catch — localStorage 不可用时忽略清理
-            }
-          }
+        } catch {
+          // @ignore-catch — localStorage 不可用时不阻断笔记列表
         }
-      } catch {
-        // @ignore-catch — localStorage 不可用时不阻断笔记列表
+        if (seq !== listRequestSeq.current) return null;
+        const normalizedTag = tagFilter.trim().toLowerCase();
+        merged = merged
+          .filter((note) => {
+            if (scopeFilter && (note.scope ?? "user") !== scopeFilter) {
+              return false;
+            }
+            if (
+              normalizedTag &&
+              !(note.tags ?? []).some(
+                (tag) => tag.toLowerCase() === normalizedTag,
+              )
+            ) {
+              return false;
+            }
+            return true;
+          })
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+        setNotes(merged);
+        loadedCountRef.current = page.notebooks.length;
+        setNextOffset(page.notebooks.length);
+        setTotalNotes(page.total);
+        setFacets(page.facets ?? null);
+        return merged;
+      } catch (e) {
+        if (seq !== listRequestSeq.current) return null;
+        setError(e instanceof Error ? e.message : String(e));
+        handleClientError(e, {
+          module: "views:NotesPage",
+          action: "list",
+        });
+        return [];
+      } finally {
+        if (seq === listRequestSeq.current) setLoading(false);
       }
-      if (seq !== listRequestSeq.current) return null;
-      const normalizedTag = tagFilter.trim().toLowerCase();
-      merged = merged
-        .filter((note) => {
-          if (scopeFilter && (note.scope ?? "user") !== scopeFilter) {
-            return false;
-          }
-          if (
-            normalizedTag &&
-            !(note.tags ?? []).some(
-              (tag) => tag.toLowerCase() === normalizedTag,
-            )
-          ) {
-            return false;
-          }
-          return true;
-        })
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-      setNotes(merged);
-      setNextOffset(page.notebooks.length);
-      setTotalNotes(page.total);
-      setFacets(page.facets ?? null);
-      return merged;
-    } catch (e) {
-      if (seq !== listRequestSeq.current) return null;
-      setError(e instanceof Error ? e.message : String(e));
-      handleClientError(e, {
-        module: "views:NotesPage",
-        action: "list",
-      });
-      return [];
-    } finally {
-      if (seq === listRequestSeq.current) setLoading(false);
-    }
-  }, [scopeFilter, tagFilter]);
+    },
+    [scopeFilter, tagFilter],
+  );
 
   const loadMoreNotes = useCallback(async () => {
     if (loadingMoreRef.current || loading || totalNotes === null) return;
@@ -374,7 +389,12 @@ export default function NotesPage() {
         page.notebooks.length > 0
           ? offset + page.notebooks.length
           : (pageTotal ?? offset);
-      setNextOffset(Math.min(nextOffsetValue, pageTotal ?? nextOffsetValue));
+      const resolvedNextOffset = Math.min(
+        nextOffsetValue,
+        pageTotal ?? nextOffsetValue,
+      );
+      setNextOffset(resolvedNextOffset);
+      loadedCountRef.current = resolvedNextOffset;
       setTotalNotes(pageTotal);
     } catch (e) {
       if (seq !== listRequestSeq.current) return;
@@ -658,7 +678,7 @@ export default function NotesPage() {
           applyDetail(saved);
         }
         toastInfo(t("notebookNotes.saved"));
-        await refreshList();
+        await refreshList({ preserveLoaded: true });
       } catch (e) {
         if (e instanceof NotebookRequestError && e.status === 409) {
           const payload = e.payload as
@@ -769,7 +789,7 @@ export default function NotesPage() {
         applyDetail(moved);
         toastInfo(t("notebookNotes.moved"));
       }
-      await refreshList();
+      await refreshList({ preserveLoaded: true });
     } catch (e) {
       if (opSeq === requestSeq.current) {
         setError(e instanceof Error ? e.message : String(e));
@@ -801,7 +821,7 @@ export default function NotesPage() {
         applyDetail(renamed);
         toastInfo(t("notebookNotes.renamed"));
       }
-      await refreshList();
+      await refreshList({ preserveLoaded: true });
     } catch (e) {
       if (opSeq === requestSeq.current) {
         setError(e instanceof Error ? e.message : String(e));
@@ -848,7 +868,7 @@ export default function NotesPage() {
               .map((item) => item.message)
               .join("; ")}`
           : null;
-      const list = await refreshList();
+      const list = await refreshList({ preserveLoaded: true });
       if (list === null || opSeq !== requestSeq.current) return;
       const currentDeleted =
         selectedId !== null && result.deleted.includes(selectedId);
@@ -885,7 +905,7 @@ export default function NotesPage() {
       clearNoteDraft(selectedId);
       setSelectedIds((prev) => prev.filter((id) => id !== selectedId));
       toastInfo(t("notebookNotes.deleted"));
-      const list = await refreshList();
+      const list = await refreshList({ preserveLoaded: true });
       if (list === null || opSeq !== requestSeq.current) return;
       if (list.length > 0) {
         void loadDetail(list[0].id);
@@ -943,7 +963,7 @@ export default function NotesPage() {
           setHistorySnapshots((prev) => (prev === null ? null : snapshots));
         }
       }
-      await refreshList();
+      await refreshList({ preserveLoaded: true });
     } catch (e) {
       if (opSeq === requestSeq.current) {
         setError(e instanceof Error ? e.message : String(e));
@@ -1010,7 +1030,7 @@ export default function NotesPage() {
           action: "listTrash",
         });
       }
-      const list = await refreshList();
+      const list = await refreshList({ preserveLoaded: true });
       if (opSeq !== requestSeq.current) return;
       const restoredNote = restored.notebook;
       if (restoredNote) {
@@ -1227,7 +1247,7 @@ export default function NotesPage() {
             {t("notebookNotes.trash")}
           </button>
           <button
-            onClick={() => void refreshList()}
+            onClick={() => void refreshList({ preserveLoaded: true })}
             disabled={loading}
             className="rounded-md px-2.5 py-1.5 text-xs text-gray-500 transition-colors hover:bg-gray-100 disabled:opacity-50 dark:text-gray-400 dark:hover:bg-gray-700"
           >

@@ -532,6 +532,7 @@ const enSettings = {
     modelDisabled: "Disabled",
     modelNeedsApiKey: "API Key required",
     modelFetchModels: "Fetch available models",
+    modelFetchFailed: "Failed to fetch model list: {{error}}",
     modelFetchBtn: "Models",
     modelTestLatency: "Test latency",
     modelEnable: "Enable",

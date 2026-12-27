@@ -2,7 +2,7 @@
 
 - Issue: [#134](https://github.com/cocosoft/Liri/issues/134) `[bug] 模型管理边界缺陷：获取可用模型失败无反馈 + 含特殊字符模型 ID 的图片预算覆盖失效`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/components/views/ModelPage.tsx`
   - `client/src/i18n/locales/zh/settings.ts`
@@ -72,6 +72,15 @@
 - 不迁移历史配置键（兼容读取已有两种形态即可）。
 - 不改 `/v1/config` 通用键语义。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #134）
+- 获取模型失败反馈：`ModelPage.handleFetchModels` 处理 `"error" in result` 与 catch，统一 `toastError` 展示 `settings.modelFetchFailed`；zh/en 文案键同批补齐；deps 补 `t`。
+- 特殊字符模型 ID 覆盖键兼容：
+  - `modelImageLimits.resolveModelImageOverride` 同时匹配原始与 `encodeURIComponent(modelId)` 两种扁平键前缀，嵌套回退也兼容两者；
+  - `modelAdminService.deleteModelOverride` 同时匹配原始与编码的 exact/prefix 键；
+  - `ModelMetaEditor` 加载图片覆盖同时匹配原始与编码前缀。
+- 验证：
+  - 后端定向测试（`visionModelImageLimits` / `visionBoundary` / `modelManagementEditContract` / `modelPricingUpsert`）→ **54 pass / 0 fail**；
+  - 前端定向测试（8 个模型管理测试文件）→ **34 pass / 0 fail**；i18n 键一致/覆盖测试 → **6 pass / 0 fail**；
+  - `app` / `client` typecheck 通过；改动文件 ESLint 0 error（`ModelPage` 仅剩 1 条既有 hook warning）。

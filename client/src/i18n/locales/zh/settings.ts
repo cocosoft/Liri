@@ -512,6 +512,7 @@ const zhSettings = {
     modelDisabled: "已停用",
     modelNeedsApiKey: "需要先配置 API Key",
     modelFetchModels: "获取可用模型列表",
+    modelFetchFailed: "获取模型列表失败: {{error}}",
     modelFetchBtn: "模型",
     modelTestLatency: "测试端点延迟",
     modelEnable: "启用",

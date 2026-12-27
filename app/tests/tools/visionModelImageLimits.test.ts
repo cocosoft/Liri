@@ -88,4 +88,25 @@ describe('模型级视觉图片预算', () => {
     });
     expect(resolveModelImageOverride(config, 'missing')).toBeUndefined();
   });
+
+  it('解析 URL 编码模型名（冒号/斜杠）的扁平覆盖键', () => {
+    const config = {
+      'models.overrides.qwen3-vl%3Alatest.imagePixelBudget': 400000,
+      'models.overrides.registry.ollama.ai%2Flibrary%2Fqwen3-vl%3Alatest.imageMaxBytes':
+        '300000',
+      'models.overrides.qwen3-vl%3Alatest2.imagePixelBudget': 999,
+    };
+    expect(resolveModelImageOverride(config, 'qwen3-vl:latest')).toEqual({
+      imagePixelBudget: 400000,
+    });
+    expect(
+      resolveModelImageOverride(
+        config,
+        'registry.ollama.ai/library/qwen3-vl:latest'
+      )
+    ).toEqual({ imageMaxBytes: '300000' });
+    expect(resolveModelImageOverride(config, 'qwen3-vl:latest2')).toEqual({
+      imagePixelBudget: 999,
+    });
+  });
 });

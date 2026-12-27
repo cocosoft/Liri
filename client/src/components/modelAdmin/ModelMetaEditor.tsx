@@ -91,11 +91,15 @@ function ModelMetaEditor({ model, onClose, onSaved }: ModelMetaEditorProps) {
   useEffect(() => {
     const loadImageOverrides = async () => {
       try {
-        const prefix = `models.overrides.${model.modelId}.`;
+        const ids = Array.from(
+          new Set([model.modelId, encodeURIComponent(model.modelId)]),
+        );
+        const prefixes = ids.map((id) => `models.overrides.${id}.`);
         const all = await configService.list();
         const existing: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(all)) {
-          if (k.startsWith(prefix)) {
+          const prefix = prefixes.find((p) => k.startsWith(p));
+          if (prefix) {
             existing[k.slice(prefix.length)] = v;
           }
         }

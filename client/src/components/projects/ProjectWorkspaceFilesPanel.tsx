@@ -67,6 +67,7 @@ export function ProjectWorkspaceFilesPanel({
   const searchSeqRef = useRef(0);
   const previewSeqRef = useRef(0);
   const refreshSearchRef = useRef<() => void>(() => {});
+  const refreshPreviewRef = useRef<() => void>(() => {});
   const pollInFlightRef = useRef(false);
 
   const clearSearch = () => {
@@ -147,6 +148,7 @@ export function ProjectWorkspaceFilesPanel({
         if (versionRef.current !== null && result.changed) {
           if (searchActive) refreshSearchRef.current();
           else setRefreshTick((n) => n + 1);
+          refreshPreviewRef.current();
         }
         versionRef.current = result.version;
       } catch {
@@ -306,6 +308,22 @@ export function ProjectWorkspaceFilesPanel({
     void loadPreviewPage(previewPath, previewOffset + step);
   };
 
+  const reloadCurrentPreview = () => {
+    if (!previewPath) return;
+    if (previewImage !== null) {
+      void openFilePreview(previewPath);
+    } else {
+      void loadPreviewPage(previewPath, previewOffset);
+    }
+  };
+  refreshPreviewRef.current = reloadCurrentPreview;
+
+  const handleRefresh = () => {
+    if (searchQuery !== null) void runSearch(searchQuery);
+    else setRefreshTick((n) => n + 1);
+    reloadCurrentPreview();
+  };
+
   return (
     <div className="flex flex-col gap-2 p-2 text-xs">
       <div className="flex items-center justify-between gap-2">
@@ -317,10 +335,7 @@ export function ProjectWorkspaceFilesPanel({
             type="button"
             aria-label={t("projects.filesRefresh")}
             title={t("projects.filesRefresh")}
-            onClick={() => {
-              if (searchQuery !== null) void runSearch(searchQuery);
-              else setRefreshTick((n) => n + 1);
-            }}
+            onClick={handleRefresh}
             className="rounded border border-gray-200 px-1.5 py-0.5 text-gray-500 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
           >
             ↻
@@ -429,20 +444,33 @@ export function ProjectWorkspaceFilesPanel({
           )}
 
           <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-            {entries.map((entry) => (
-              <li key={`${entry.kind}:${entry.name}`}>
-                <button
-                  type="button"
-                  onClick={() => void handleEntryClick(entry)}
-                  className="flex w-full items-center gap-2 px-1 py-1.5 text-left text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
-                >
-                  <span className="shrink-0 text-gray-400">
-                    {entry.kind === "directory" ? "📁" : "📄"}
-                  </span>
-                  <span className="truncate">{entry.name}</span>
-                </button>
-              </li>
-            ))}
+            {entries.map((entry) =>
+              entry.kind === "symlink" ? (
+                <li key={`${entry.kind}:${entry.name}`}>
+                  <div
+                    title={t("projects.filesSymlink")}
+                    aria-label={`${t("projects.filesSymlink")}: ${entry.name}`}
+                    className="flex w-full cursor-not-allowed items-center gap-2 px-1 py-1.5 text-left text-gray-400 dark:text-gray-500"
+                  >
+                    <span className="shrink-0">🔗</span>
+                    <span className="truncate">{entry.name}</span>
+                  </div>
+                </li>
+              ) : (
+                <li key={`${entry.kind}:${entry.name}`}>
+                  <button
+                    type="button"
+                    onClick={() => void handleEntryClick(entry)}
+                    className="flex w-full items-center gap-2 px-1 py-1.5 text-left text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                  >
+                    <span className="shrink-0 text-gray-400">
+                      {entry.kind === "directory" ? "📁" : "📄"}
+                    </span>
+                    <span className="truncate">{entry.name}</span>
+                  </button>
+                </li>
+              ),
+            )}
           </ul>
 
           {truncated && (

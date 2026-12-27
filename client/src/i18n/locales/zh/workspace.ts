@@ -1826,6 +1826,7 @@ const zhWorkspace = {
     filesSearchEmpty: "未找到匹配文件",
     filesSearchTruncated: "结果已截断，仅显示前 100 项",
     filesChangesTruncated: "文件较多，自动变更检测可能不完整，可手动刷新",
+    filesSymlink: "符号链接（不支持预览）",
     filesRefresh: "刷新目录",
     filesLoading: "加载中...",
     filesEmpty: "目录为空",

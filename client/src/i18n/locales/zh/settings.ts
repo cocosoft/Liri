@@ -898,6 +898,7 @@ const zhSettings = {
     routerSticky: "会话黏性",
     routerJudgeModel: "Judge 模型:",
     routerJudgeModelDesc: "使用云端 Judge 模型判定（未配置时回退默认等级）",
+    routerUpdateFailed: "更新智能路由配置失败",
     fastPathMaxLength: "快速路径长度阈值",
     fastPathMaxLengthHint: "不超过该长度且无危险意图 ⇒ 走快速路径（默认 60）",
     fastPathPatterns: "危险意图正则（每行一条）",

@@ -946,6 +946,7 @@ const enSettings = {
     routerJudgeModel: "Judge Model:",
     routerJudgeModelDesc:
       "Judged by a cloud Judge model (falls back to the default tier when unconfigured)",
+    routerUpdateFailed: "Failed to update smart router configuration",
     fastPathMaxLength: "Fast Path Length Threshold",
     fastPathMaxLengthHint:
       "Messages within this length and without dangerous intent use the fast path (default 60)",

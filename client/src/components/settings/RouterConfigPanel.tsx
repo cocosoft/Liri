@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfigSection, ConfigItem, ToggleConfig } from "./ConfigComponents";
 import { routerService } from "../../services/routerService";
+import { handleClientError } from "../../utils/handleError";
 
 /** 智能路由配置内容 */
 function RouterConfigPanel({
@@ -16,10 +17,11 @@ function RouterConfigPanel({
 }: {
   isDark: boolean;
   config: Record<string, unknown>;
-  setConfig: (key: string, value: unknown) => void;
+  setConfig: (key: string, value: unknown) => void | Promise<void>;
 }) {
   const { t } = useTranslation();
   const [routerExpanded, setRouterExpanded] = useState(false);
+  const [routerError, setRouterError] = useState<string | null>(null);
 
   const smartRouter = (config["models.router"] as {
     enabled: boolean;
@@ -29,15 +31,16 @@ function RouterConfigPanel({
 
   // U-23（2026-10-17，T-②05 遗留）：快速路径判据可视化配置。
   // 默认值单一事实源在后端 `types/fastPath.ts`（60 / 7 条意图正则）⇒ 前端只做编辑面。
-  const fastPath = (config["fastPath"] as {
-    maxSimpleTaskLength?: number;
-    dangerousIntentPatterns?: string[];
-  }) || {};
+  const fastPath =
+    (config["fastPath"] as {
+      maxSimpleTaskLength?: number;
+      dangerousIntentPatterns?: string[];
+    }) || {};
   const [maxLength, setMaxLength] = useState(
-    String(fastPath.maxSimpleTaskLength ?? 60)
+    String(fastPath.maxSimpleTaskLength ?? 60),
   );
   const [patternsText, setPatternsText] = useState(
-    (fastPath.dangerousIntentPatterns ?? []).join("\n")
+    (fastPath.dangerousIntentPatterns ?? []).join("\n"),
   );
   const [fastPathSaved, setFastPathSaved] = useState(false);
 
@@ -58,35 +61,44 @@ function RouterConfigPanel({
     setFastPathSaved(true);
   };
 
-  // 同步路由配置到后端运行时
-  const syncRouterConfig = async (updated: typeof smartRouter) => {
+  // 先更新运行时/后端持久化，成功后再同步本地 config store；失败留痕并提示
+  const applyRouterConfig = async (updated: typeof smartRouter) => {
+    setRouterError(null);
     try {
       await routerService.updateConfig(updated);
-    } catch {
-      // 后端不可用时静默失败，配置仍保留在本地
+      await setConfig("models.router", updated);
+    } catch (e) {
+      handleClientError(e, {
+        module: "settings:router",
+        action: "update_router_config",
+      });
+      setRouterError(
+        e instanceof Error && e.message
+          ? e.message
+          : t("settings.routerUpdateFailed"),
+      );
     }
   };
 
   const handleToggleEnabled = (checked: boolean) => {
-    const updated = { ...smartRouter, enabled: checked };
-    setConfig("models.router", updated);
-    syncRouterConfig(updated);
+    void applyRouterConfig({ ...smartRouter, enabled: checked });
   };
 
   const handleChangeDefaultTier = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const updated = { ...smartRouter, defaultTier: e.target.value };
-    setConfig("models.router", updated);
-    syncRouterConfig(updated);
+    void applyRouterConfig({ ...smartRouter, defaultTier: e.target.value });
   };
 
   const handleToggleSticky = (checked: boolean) => {
-    const updated = { ...smartRouter, sessionSticky: checked };
-    setConfig("models.router", updated);
-    syncRouterConfig(updated);
+    void applyRouterConfig({ ...smartRouter, sessionSticky: checked });
   };
 
   return (
     <div>
+      {routerError && (
+        <div className="mx-6 mt-4 rounded bg-red-50 dark:bg-red-900/20 p-2 text-xs text-red-600 dark:text-red-300">
+          {routerError}
+        </div>
+      )}
       <ConfigSection isDark={isDark}>
         <ConfigItem label={t("settings.routerEnable")} isDark={isDark}>
           <ToggleConfig

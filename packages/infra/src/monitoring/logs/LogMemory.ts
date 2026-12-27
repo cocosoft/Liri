@@ -29,17 +29,31 @@ export function getCurrentLogTenantId(): string | undefined {
   return isLocalPrincipal(principal) ? undefined : principal.tenantId;
 }
 
-/** 生成日志条目的稳定去重/查询 ID（跨请求一致） */
+function serializeLogData(data: unknown): string {
+  if (data === undefined) return '';
+  try {
+    return JSON.stringify(data) ?? '';
+  } catch {
+    // @ignore-catch: 非法 data 使用稳定占位符参与身份计算
+    return '[unserializable]';
+  }
+}
+
+/** 生成日志条目的稳定去重/查询 ID（跨请求一致；含模块/来源/级别/data/error） */
 export function getLogEntryId(entry: StructuredLogEntry): string {
-  const traceId = entry.traceId ?? '';
-  const spanId = entry.spanId ?? '';
-  const msg = entry.message;
-  return createHash('sha256')
-    .update(
-      `${entry.tenantId ?? ''}:${traceId}:${spanId}:${entry.timestamp}:${msg}`
-    )
-    .digest('hex')
-    .substring(0, 16);
+  const identity = JSON.stringify([
+    entry.tenantId ?? '',
+    entry.level,
+    entry.module ?? '',
+    entry.source ?? '',
+    entry.traceId ?? '',
+    entry.spanId ?? '',
+    entry.timestamp,
+    entry.message,
+    serializeLogData(entry.data),
+    entry.error?.message ?? '',
+  ]);
+  return createHash('sha256').update(identity).digest('hex').substring(0, 16);
 }
 
 /**

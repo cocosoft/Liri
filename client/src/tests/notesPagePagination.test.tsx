@@ -255,4 +255,82 @@ describe("笔记列表分页/加载更多 (#1391)", () => {
       expect(screen.getByTestId("notebook-note-note-c")).toBeInTheDocument();
     });
   });
+
+  it("加载更多挂起时打开外部 MD，新列表加载更多不被旧状态卡住", async () => {
+    const noteOld = makeNote("note-old", "2026-12-27T00:00:00.000Z");
+    const externalDetail = {
+      ...makeNote("md:external", "2026-12-27T05:00:00.000Z"),
+      id: "md:external",
+      title: "外部笔记",
+      path: "/tmp/external.md",
+      format: "markdown" as const,
+      isNote: false,
+      cellCount: 0,
+      editable: true,
+      scope: "user" as const,
+      tags: [] as string[],
+      content: "external content",
+      revision: "rev-external",
+    };
+    mocks.openMarkdown.mockResolvedValue(externalDetail);
+    let loadMoreCalls = 0;
+    let resolveOld: (value: {
+      notebooks: (typeof noteOld)[];
+      total: number;
+    }) => void = () => {};
+    mocks.listNotesPage.mockImplementation(
+      (params?: { limit?: number; offset?: number }) => {
+        if (params?.offset && params.offset > 0) {
+          loadMoreCalls += 1;
+          if (loadMoreCalls === 1) {
+            return new Promise((resolve) => {
+              resolveOld = resolve;
+            });
+          }
+          return Promise.resolve({ notebooks: [note3], total: 3 });
+        }
+        return Promise.resolve({ notebooks: [note1, note2], total: 3 });
+      },
+    );
+    render(<NotesPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId("notebook-note-note-1")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("notes-load-more"));
+    await waitFor(() => {
+      expect(mocks.listNotesPage).toHaveBeenCalledWith({
+        limit: 50,
+        offset: 2,
+      });
+    });
+
+    fireEvent.click(screen.getByTestId("notes-open-md"));
+    fireEvent.change(screen.getByTestId("notes-open-md-path"), {
+      target: { value: "/tmp/external.md" },
+    });
+    fireEvent.click(screen.getByTestId("notes-open-md-confirm"));
+    await waitFor(() => {
+      expect(screen.getByTestId("notebook-notes-content")).toHaveValue(
+        "external content",
+      );
+    });
+    const loadMore = screen.getByTestId("notes-load-more");
+    expect(loadMore).toBeEnabled();
+    fireEvent.click(loadMore);
+    await waitFor(() => {
+      expect(screen.getByTestId("notebook-note-note-3")).toBeInTheDocument();
+    });
+    expect(loadMoreCalls).toBe(2);
+
+    await act(async () => {
+      resolveOld({ notebooks: [noteOld], total: 4 });
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("notebook-note-note-old"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("notebook-note-note-3")).toBeInTheDocument();
+    });
+  });
 });

@@ -245,6 +245,7 @@ export class PluginMarketplace {
   private versions: Map<string, MarketPluginVersion[]> = new Map();
   private catalogUrl: string;
   private cacheDir: string;
+  private cacheAvailable = false;
 
   constructor(catalogUrl?: string) {
     this.catalogUrl = catalogUrl || 'https://registry.openliri.com/plugins';
@@ -460,14 +461,18 @@ export class PluginMarketplace {
     try {
       if (!force) {
         const meta = this.readCacheMeta();
-        if (meta && Date.now() - meta.cachedAt < meta.ttlMs) {
+        if (
+          meta &&
+          Date.now() - meta.cachedAt < meta.ttlMs &&
+          this.cacheAvailable
+        ) {
           return true;
         }
       }
 
       const headers: Record<string, string> = {};
       const meta = this.readCacheMeta();
-      if (meta?.etag && !force) {
+      if (meta?.etag && !force && this.cacheAvailable) {
         headers['If-None-Match'] = meta.etag;
       }
 
@@ -476,6 +481,7 @@ export class PluginMarketplace {
         signal: controller.signal,
       });
       if (response.status === 304) {
+        if (!this.cacheAvailable) return false;
         this.writeCacheMeta({
           cachedAt: Date.now(),
           ttlMs: MARKETPLACE_CACHE_TTL_MS,
@@ -516,6 +522,7 @@ export class PluginMarketplace {
         ttlMs: MARKETPLACE_CACHE_TTL_MS,
         etag,
       });
+      this.cacheAvailable = true;
 
       return true;
     } catch {
@@ -635,6 +642,7 @@ export class PluginMarketplace {
           this.versions.set(plugin.id, versions);
         }
       }
+      this.cacheAvailable = true;
     } catch (err) {
       // 缓存加载失败不中断
 

@@ -2,7 +2,7 @@
  * 插件市场远程目录同步回归（#151）
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setUserDataDirOverride } from '@openliri/infra/environment';
@@ -182,6 +182,49 @@ describe('PluginMarketplace.searchSynced（#151）', () => {
     const outOfRange = marketplace.search({ page: 99, pageSize: 20 });
     expect(outOfRange.page).toBe(1);
     expect(outOfRange.plugins).toHaveLength(3);
+  });
+
+  test('新鲜缓存元数据但目录缺失时仍请求远端', async () => {
+    const cacheDir = join(root, 'plugins', 'cache');
+    mkdirSync(cacheDir, { recursive: true });
+    writeFileSync(
+      join(cacheDir, 'marketplace-catalog-meta.json'),
+      JSON.stringify({ cachedAt: Date.now(), ttlMs: 3600 * 1000 }),
+      'utf-8'
+    );
+    const { url, requests } = startCatalogServer();
+    const marketplace = createMarketplace(url);
+    const result = await marketplace.searchSynced({
+      query: '',
+      page: 1,
+      pageSize: 10,
+    });
+    expect(requests()).toBe(1);
+    expect(result.plugins.map((p) => p.id)).toEqual(['remote-plugin']);
+  });
+
+  test('新鲜缓存元数据但目录 JSON 损坏时仍请求远端', async () => {
+    const cacheDir = join(root, 'plugins', 'cache');
+    mkdirSync(cacheDir, { recursive: true });
+    writeFileSync(
+      join(cacheDir, 'marketplace-catalog-meta.json'),
+      JSON.stringify({ cachedAt: Date.now(), ttlMs: 3600 * 1000 }),
+      'utf-8'
+    );
+    writeFileSync(
+      join(cacheDir, 'marketplace-catalog.json'),
+      '{broken-json',
+      'utf-8'
+    );
+    const { url, requests } = startCatalogServer();
+    const marketplace = createMarketplace(url);
+    const result = await marketplace.searchSynced({
+      query: '',
+      page: 1,
+      pageSize: 10,
+    });
+    expect(requests()).toBe(1);
+    expect(result.plugins.map((p) => p.id)).toEqual(['remote-plugin']);
   });
 
   test('热门与推荐插件 limit 归一化', () => {

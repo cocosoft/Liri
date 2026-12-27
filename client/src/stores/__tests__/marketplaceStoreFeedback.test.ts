@@ -241,6 +241,84 @@ describe("插件市场 store 失败反馈", () => {
     );
   });
 
+  it("能力/配置读写并发时旧读取不覆盖新保存", async () => {
+    usePluginStore.setState({
+      capabilityStates: {},
+      capabilityLoadingId: null,
+      configStates: {},
+      configLoadingId: null,
+      configSavingId: null,
+    });
+    const capState = (granted: string[]) => ({
+      pluginId: "race-p",
+      declared: ["tools"],
+      granted,
+      missing: [],
+      unimplemented: [],
+      available: ["tools"],
+      enforced: true,
+    });
+    let resolveCapLoad!: (value: unknown) => void;
+    let resolveCapSave!: (value: unknown) => void;
+    pluginServiceMock.getCapabilities.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCapLoad = resolve;
+        }),
+    );
+    pluginServiceMock.setCapabilities.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCapSave = resolve;
+        }),
+    );
+    const capLoad = usePluginStore.getState().loadCapabilities("race-p");
+    const capSave = usePluginStore.getState().saveCapabilities("race-p", [
+      "tools",
+    ]);
+    resolveCapSave(capState(["tools"]));
+    await capSave;
+    resolveCapLoad(capState([]));
+    await capLoad;
+    expect(usePluginStore.getState().capabilityStates["race-p"]?.granted).toEqual(
+      ["tools"],
+    );
+    expect(usePluginStore.getState().capabilityLoadingId).toBeNull();
+
+    const configView = (a: number) => ({
+      pluginId: "race-p",
+      items: [],
+      values: { a },
+    });
+    let resolveCfgLoad!: (value: unknown) => void;
+    let resolveCfgSave!: (value: unknown) => void;
+    pluginServiceMock.getConfig.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCfgLoad = resolve;
+        }),
+    );
+    pluginServiceMock.setConfig.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveCfgSave = resolve;
+        }),
+    );
+    const cfgLoad = usePluginStore.getState().loadConfig("race-p");
+    const cfgSave = usePluginStore
+      .getState()
+      .saveConfig("race-p", { a: 2 });
+    resolveCfgSave(configView(2));
+    await cfgSave;
+    resolveCfgLoad(configView(1));
+    await cfgLoad;
+    expect(usePluginStore.getState().configStates["race-p"]?.values).toEqual({
+      a: 2,
+    });
+    expect(usePluginStore.getState().configLoadingId).toBeNull();
+    expect(usePluginStore.getState().configSavingId).toBeNull();
+  });
+
   it("getPluginDetail 为空设置错误且不打开详情", async () => {
     usePluginStore.setState({
       showDetail: false,

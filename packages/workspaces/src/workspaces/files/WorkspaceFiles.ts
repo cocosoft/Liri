@@ -61,6 +61,8 @@ export interface WorkspacePathVersion {
  * Phase 2.1 changes：计算路径版本指纹（目录递归 mtime/size/相对路径；文件 stat），
  * 供客户端轮询 `changes` 判断是否需要刷新；超过条目上限返回 truncated（不假装完整）。
  */
+const SEARCH_IGNORED_DIRS = new Set(['.git', 'node_modules']);
+
 export async function getWorkspacePathVersion(
   rootDir: string,
   targetPath = ''
@@ -106,6 +108,7 @@ export async function getWorkspacePathVersion(
         return;
       }
       if (entry.isDirectory()) {
+        if (SEARCH_IGNORED_DIRS.has(entry.name)) continue;
         hash.update(`d:${rel}\n`);
         await walk(full, rel);
       } else if (entry.isFile()) {
@@ -403,8 +406,6 @@ export async function listWorkspaceDirectory(
     truncated,
   };
 }
-
-const SEARCH_IGNORED_DIRS = new Set(['.git', 'node_modules']);
 
 interface ScopedIgnoreRule {
   baseDir: string;

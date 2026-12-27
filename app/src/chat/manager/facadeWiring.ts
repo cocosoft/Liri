@@ -507,6 +507,8 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     // 与聊天主链同一判定；`capture().approvalMode` 仍是快照用的声明值。
     resolveApprovalMode: (sid) =>
       getSessionApprovalMode(host._chatSessions, sid),
+    // 2026-12-28：LRO 步骤工具的 Plan Mode 只读边界
+    resolveWorkMode: (sid) => getSessionWorkMode(host._chatSessions, sid),
   });
 
   // P0-A 残留（2026-12-07）：计划在批次边界让位同会话的用户回合。

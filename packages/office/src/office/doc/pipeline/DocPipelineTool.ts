@@ -34,6 +34,7 @@ import {
   ErrorSeverity,
 } from '@openliri/infra/error/types';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
+import { resolveWorkModeFromContext } from '@openliri/infra/utils/contracts/workMode';
 // F23（2026-11-22）：内层工具（image_generate / doc_generate）单独授权
 import {
   authorizeToolCall,
@@ -77,11 +78,13 @@ async function pipelineGenerateImage(
   }
   // F23（2026-11-22）：内层工具单独授权（外层只授权了 `office:doc-pipeline`）
   const imageArgs = { prompt };
+  const workMode = resolveWorkModeFromContext(context);
   const auth = await authorizeToolCall(PermissionManager.getInstance(), {
     toolName: tool.name,
     args: imageArgs,
     context: {
       ...(context.sessionId ? { sessionId: context.sessionId } : {}),
+      ...(workMode ? { workMode } : {}),
       tool,
       userId: getRequestPrincipal().userId,
       userRoles: getEffectivePermissionRoles(),
@@ -148,11 +151,13 @@ async function pipelineGenerateDoc(
   }
   // F23（2026-11-22）：内层工具单独授权（同 image 分支）
   const docArgs = { title, content, type: format };
+  const workMode = resolveWorkModeFromContext(context);
   const auth = await authorizeToolCall(PermissionManager.getInstance(), {
     toolName: tool.name,
     args: docArgs,
     context: {
       ...(context.sessionId ? { sessionId: context.sessionId } : {}),
+      ...(workMode ? { workMode } : {}),
       tool,
       userId: getRequestPrincipal().userId,
       userRoles: getEffectivePermissionRoles(),

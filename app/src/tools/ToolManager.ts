@@ -51,7 +51,7 @@ import {
   getEffectivePermissionRoles,
   PermissionManager,
 } from '@openliri/infra/permission';
-import { isWorkMode, type WorkMode } from '@openliri/infra/utils/contracts/workMode';
+import { resolveWorkModeFromContext } from '@openliri/infra/utils/contracts/workMode';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
 import type {
   ToolDefinition,
@@ -62,17 +62,6 @@ import type {
 import { getLogger } from '@openliri/infra/monitoring';
 import { setToolInstanceResolver } from './toolInstanceResolver';
 const logger = getLogger('tools:ToolManager');
-
-/** 从工具执行上下文读取会话工作模式（显式 policyContext 优先，其次顶层 workMode） */
-function readToolContextWorkMode(context: unknown): WorkMode | undefined {
-  if (!context || typeof context !== 'object') return undefined;
-  const record = context as {
-    workMode?: unknown;
-    policyContext?: { workMode?: unknown };
-  };
-  const raw = record.policyContext?.workMode ?? record.workMode;
-  return isWorkMode(raw) ? raw : undefined;
-}
 
 // 2026-10-23（madge 断环）：反向登记"按名取真身"的解析器。
 // 下游 `resolveAgentToolInstance` 不再静态 import 本模块（原静态环：
@@ -515,7 +504,7 @@ export class ToolManager extends EventEmitter {
         ? stripArgParseErrorKey(normalizedInput ?? {})
         : normalizedInput;
 
-    const workMode = readToolContextWorkMode(context);
+    const workMode = resolveWorkModeFromContext(context);
     if (workMode === 'plan') {
       const planGate = checkPlanModeToolAccess({
         workMode,

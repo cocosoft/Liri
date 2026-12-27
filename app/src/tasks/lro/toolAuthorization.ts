@@ -118,6 +118,9 @@ export async function authorizeLroToolCall(input: {
         sessionPolicy?.approvalMode)
       : undefined;
     const permissionMode = normalizeMode(sessionPolicy?.permissionMode);
+    const workMode = sessionId
+      ? policyPort?.resolveWorkMode?.(sessionId)
+      : undefined;
     const taskWorkspace =
       typeof input.workspacePath === 'string' && input.workspacePath.trim()
         ? input.workspacePath.trim()
@@ -140,6 +143,7 @@ export async function authorizeLroToolCall(input: {
         ...(effectiveRole ? { userRole: effectiveRole } : {}),
         ...(effectiveRoles.length > 0 ? { userRoles: effectiveRoles } : {}),
         ...(permissionMode ? { permissionMode } : {}),
+        ...(workMode ? { workMode } : {}),
         ...(approvalMode === 'auto-local'
           ? { approvalMode: 'auto-local' as const }
           : {}),

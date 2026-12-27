@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import {
   workspaceFilesService,
   type WorkspaceDirectoryEntry,
+  type WorkspaceFileSearchResult,
 } from "@/services/workspaceFilesService";
 
 function joinPath(base: string, name: string): string {
@@ -52,6 +53,25 @@ export function ProjectWorkspaceFilesPanel({
   const [truncated, setTruncated] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const versionRef = useRef<string | null>(null);
+  const [searchInput, setSearchInput] = useState("");
+  const [searchQuery, setSearchQuery] = useState<string | null>(null);
+  const [searchResults, setSearchResults] = useState<
+    WorkspaceFileSearchResult["matches"]
+  >([]);
+  const [searchTruncated, setSearchTruncated] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const searchSeqRef = useRef(0);
+
+  const clearSearch = () => {
+    searchSeqRef.current += 1;
+    setSearchInput("");
+    setSearchQuery(null);
+    setSearchResults([]);
+    setSearchTruncated(false);
+    setSearching(false);
+    setSearchError(null);
+  };
 
   useEffect(() => {
     setCurrentPath("");
@@ -61,6 +81,13 @@ export function ProjectWorkspaceFilesPanel({
     setPreviewOffset(1);
     setPreviewEof(true);
     setLineInput("1");
+    searchSeqRef.current += 1;
+    setSearchInput("");
+    setSearchQuery(null);
+    setSearchResults([]);
+    setSearchTruncated(false);
+    setSearching(false);
+    setSearchError(null);
   }, [sessionId]);
 
   useEffect(() => {
@@ -125,16 +152,7 @@ export function ProjectWorkspaceFilesPanel({
     );
   }
 
-  const handleEntryClick = async (entry: WorkspaceDirectoryEntry) => {
-    if (entry.kind === "directory") {
-      setPreviewPath(null);
-      setPreviewText(null);
-      setPreviewImage(null);
-      setCurrentPath((p) => joinPath(p, entry.name));
-      return;
-    }
-    if (entry.kind !== "file") return;
-    const target = joinPath(currentPath, entry.name);
+  const openFilePreview = async (target: string) => {
     setPreviewPath(target);
     setPreviewText(null);
     setPreviewImage(null);
@@ -159,6 +177,57 @@ export function ProjectWorkspaceFilesPanel({
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
+  };
+
+  const handleEntryClick = async (entry: WorkspaceDirectoryEntry) => {
+    if (entry.kind === "directory") {
+      setPreviewPath(null);
+      setPreviewText(null);
+      setPreviewImage(null);
+      setCurrentPath((p) => joinPath(p, entry.name));
+      return;
+    }
+    if (entry.kind !== "file") return;
+    await openFilePreview(joinPath(currentPath, entry.name));
+  };
+
+  const runSearch = async () => {
+    const query = searchInput.trim();
+    if (!query) {
+      clearSearch();
+      return;
+    }
+    const seq = ++searchSeqRef.current;
+    setSearchQuery(query);
+    setSearchResults([]);
+    setSearchTruncated(false);
+    setSearching(true);
+    setSearchError(null);
+    try {
+      const result = await workspaceFilesService.search(sessionId, query);
+      if (seq !== searchSeqRef.current) return;
+      setSearchResults(result.matches);
+      setSearchTruncated(result.truncated);
+    } catch (e) {
+      if (seq !== searchSeqRef.current) return;
+      setSearchError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (seq === searchSeqRef.current) setSearching(false);
+    }
+  };
+
+  const handleSearchResultClick = async (
+    match: WorkspaceFileSearchResult["matches"][number],
+  ) => {
+    if (match.kind === "directory") {
+      clearSearch();
+      setPreviewPath(null);
+      setPreviewText(null);
+      setPreviewImage(null);
+      setCurrentPath(match.path);
+      return;
+    }
+    await openFilePreview(match.path);
   };
 
   const jumpToLine = async () => {
@@ -212,39 +281,109 @@ export function ProjectWorkspaceFilesPanel({
         </div>
       </div>
 
-      {loading && (
-        <div className="text-gray-400">{t("projects.filesLoading")}</div>
-      )}
-      {error && (
-        <div className="rounded bg-red-50 p-2 text-red-600 dark:bg-red-900/20 dark:text-red-400">
-          {error}
-        </div>
-      )}
-      {!loading && entries.length === 0 && !error && (
-        <div className="text-gray-400">{t("projects.filesEmpty")}</div>
-      )}
+      <div className="flex items-center gap-1">
+        <input
+          aria-label={t("projects.filesSearchPlaceholder")}
+          placeholder={t("projects.filesSearchPlaceholder")}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") void runSearch();
+          }}
+          className="min-w-0 flex-1 rounded border border-gray-200 bg-white px-2 py-1 text-[11px] text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
+        />
+        <button
+          type="button"
+          onClick={() => void runSearch()}
+          className="shrink-0 rounded border border-gray-200 px-2 py-1 text-[11px] text-gray-600 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+        >
+          {t("projects.filesSearch")}
+        </button>
+        {searchQuery !== null && (
+          <button
+            type="button"
+            onClick={clearSearch}
+            className="shrink-0 rounded border border-gray-200 px-2 py-1 text-[11px] text-gray-500 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
+          >
+            {t("projects.filesClearSearch")}
+          </button>
+        )}
+      </div>
 
-      <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-        {entries.map((entry) => (
-          <li key={`${entry.kind}:${entry.name}`}>
-            <button
-              type="button"
-              onClick={() => void handleEntryClick(entry)}
-              className="flex w-full items-center gap-2 px-1 py-1.5 text-left text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
-            >
-              <span className="shrink-0 text-gray-400">
-                {entry.kind === "directory" ? "📁" : "📄"}
-              </span>
-              <span className="truncate">{entry.name}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      {truncated && (
-        <div className="text-[11px] text-amber-600 dark:text-amber-400">
-          {t("projects.filesTruncated")}
+      {searchQuery !== null ? (
+        <div className="flex flex-col gap-1">
+          {searching && (
+            <div className="text-gray-400">{t("projects.filesSearching")}</div>
+          )}
+          {searchError && (
+            <div className="rounded bg-red-50 p-2 text-red-600 dark:bg-red-900/20 dark:text-red-400">
+              {searchError}
+            </div>
+          )}
+          {!searching && !searchError && searchResults.length === 0 && (
+            <div className="text-gray-400">{t("projects.filesSearchEmpty")}</div>
+          )}
+          {searchResults.length > 0 && (
+            <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+              {searchResults.map((match) => (
+                <li key={`${match.kind}:${match.path}`}>
+                  <button
+                    type="button"
+                    onClick={() => void handleSearchResultClick(match)}
+                    className="flex w-full items-center gap-2 px-1 py-1.5 text-left text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                  >
+                    <span className="shrink-0 text-gray-400">
+                      {match.kind === "directory" ? "📁" : "📄"}
+                    </span>
+                    <span className="truncate">{match.path}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {searchTruncated && (
+            <div className="text-[11px] text-amber-600 dark:text-amber-400">
+              {t("projects.filesSearchTruncated")}
+            </div>
+          )}
         </div>
+      ) : (
+        <>
+          {loading && (
+            <div className="text-gray-400">{t("projects.filesLoading")}</div>
+          )}
+          {error && (
+            <div className="rounded bg-red-50 p-2 text-red-600 dark:bg-red-900/20 dark:text-red-400">
+              {error}
+            </div>
+          )}
+          {!loading && entries.length === 0 && !error && (
+            <div className="text-gray-400">{t("projects.filesEmpty")}</div>
+          )}
+
+          <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+            {entries.map((entry) => (
+              <li key={`${entry.kind}:${entry.name}`}>
+                <button
+                  type="button"
+                  onClick={() => void handleEntryClick(entry)}
+                  className="flex w-full items-center gap-2 px-1 py-1.5 text-left text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                >
+                  <span className="shrink-0 text-gray-400">
+                    {entry.kind === "directory" ? "📁" : "📄"}
+                  </span>
+                  <span className="truncate">{entry.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          {truncated && (
+            <div className="text-[11px] text-amber-600 dark:text-amber-400">
+              {t("projects.filesTruncated")}
+            </div>
+          )}
+        </>
       )}
 
       {previewPath && (

@@ -11,6 +11,7 @@ vi.mock("react-i18next", () => ({
 const listMock = vi.hoisted(() => vi.fn());
 const readMock = vi.hoisted(() => vi.fn());
 const readBytesMock = vi.hoisted(() => vi.fn());
+const searchMock = vi.hoisted(() => vi.fn());
 const changesMock = vi.hoisted(() =>
   vi.fn(async () => ({ path: "", version: "v1", changed: false, truncated: false })),
 );
@@ -19,6 +20,7 @@ vi.mock("@/services/workspaceFilesService", () => ({
     list: listMock,
     read: readMock,
     readBytes: readBytesMock,
+    search: searchMock,
     changes: changesMock,
   },
   WorkspaceFilesError: class extends Error {},
@@ -31,6 +33,7 @@ describe("ProjectWorkspaceFilesPanel", () => {
     listMock.mockReset();
     readMock.mockReset();
     readBytesMock.mockReset();
+    searchMock.mockReset();
     changesMock.mockClear();
   });
 
@@ -159,6 +162,108 @@ describe("ProjectWorkspaceFilesPanel", () => {
       "data:image/png;base64,iVBORw0KGgo=",
     );
     expect(readMock).not.toHaveBeenCalled();
+  });
+
+  it("搜索文件并直接预览，展示截断提示", async () => {
+    listMock.mockResolvedValue({
+      path: "",
+      entries: [{ name: "README.md", kind: "file" }],
+      truncated: false,
+    });
+    searchMock.mockResolvedValue({
+      matches: [
+        { path: "src/a.ts", kind: "file" },
+        { path: "src", kind: "directory" },
+      ],
+      truncated: true,
+    });
+    readMock.mockResolvedValue({
+      absolutePath: "/ws/src/a.ts",
+      version: "v1",
+      bytes: 5,
+      offset: 1,
+      text: "found",
+      lines: 1,
+      eof: true,
+    });
+
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("README.md")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("projects.filesSearchPlaceholder"), {
+      target: { value: "a" },
+    });
+    fireEvent.click(screen.getByText("projects.filesSearch"));
+    await waitFor(() => expect(screen.getByText("src/a.ts")).toBeTruthy());
+    expect(searchMock).toHaveBeenCalledWith("s1", "a");
+    expect(screen.getByText("projects.filesSearchTruncated")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("src/a.ts"));
+    await waitFor(() => expect(screen.getByText("found")).toBeTruthy());
+    expect(readMock).toHaveBeenCalledWith("s1", "src/a.ts", { offset: 1 });
+  });
+
+  it("点击目录搜索结果进入目录，清空搜索回到浏览", async () => {
+    listMock.mockImplementation(async (_sid: string, path?: string) =>
+      path === "src"
+        ? {
+            path: "src",
+            entries: [{ name: "a.ts", kind: "file" }],
+            truncated: false,
+          }
+        : {
+            path: "",
+            entries: [{ name: "README.md", kind: "file" }],
+            truncated: false,
+          },
+    );
+    searchMock.mockResolvedValue({
+      matches: [{ path: "src", kind: "directory" }],
+      truncated: false,
+    });
+
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("README.md")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("projects.filesSearchPlaceholder"), {
+      target: { value: "src" },
+    });
+    fireEvent.click(screen.getByText("projects.filesSearch"));
+    await waitFor(() => expect(screen.getByText("src")).toBeTruthy());
+    fireEvent.click(screen.getByText("src"));
+    await waitFor(() => expect(screen.getByText("a.ts")).toBeTruthy());
+    expect(listMock).toHaveBeenLastCalledWith("s1", "src");
+
+    fireEvent.change(screen.getByLabelText("projects.filesSearchPlaceholder"), {
+      target: { value: "src" },
+    });
+    fireEvent.click(screen.getByText("projects.filesSearch"));
+    await waitFor(() =>
+      expect(screen.queryByText("a.ts")).toBeNull(),
+    );
+    fireEvent.click(screen.getByText("projects.filesClearSearch"));
+    await waitFor(() => expect(screen.getByText("a.ts")).toBeTruthy());
+  });
+
+  it("搜索无结果与搜索失败态", async () => {
+    listMock.mockResolvedValue({
+      path: "",
+      entries: [{ name: "README.md", kind: "file" }],
+      truncated: false,
+    });
+    searchMock.mockResolvedValueOnce({ matches: [], truncated: false });
+
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("README.md")).toBeTruthy());
+    const input = screen.getByLabelText("projects.filesSearchPlaceholder");
+    fireEvent.change(input, { target: { value: "zzz" } });
+    fireEvent.click(screen.getByText("projects.filesSearch"));
+    await waitFor(() =>
+      expect(screen.getByText("projects.filesSearchEmpty")).toBeTruthy(),
+    );
+
+    searchMock.mockRejectedValueOnce(new Error("search boom"));
+    fireEvent.change(input, { target: { value: "boom" } });
+    fireEvent.click(screen.getByText("projects.filesSearch"));
+    await waitFor(() => expect(screen.getByText("search boom")).toBeTruthy());
   });
 
   it("刷新按钮重新列举当前目录", async () => {

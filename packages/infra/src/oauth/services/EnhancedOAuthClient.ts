@@ -294,7 +294,7 @@ export class EnhancedOAuthClient {
    * 获取OAuth元数据
    */
   getMetadata(): OAuthServerMetadata | null {
-    return this.metadata;
+    return this.metadata ? structuredClone(this.metadata) : null;
   }
 
   /**

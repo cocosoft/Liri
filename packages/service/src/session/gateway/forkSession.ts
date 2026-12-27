@@ -30,7 +30,10 @@ import { resolveWorktreeHash } from "@openliri/infra/environment";
 
 import { EventLogStorage } from "../storage/EventLogStorage";
 import { planKernelFork } from "../kernel/SessionFork";
-import { canUseSessionAsSideChatSource } from "./sideChatPolicy";
+import {
+  buildSideChatQueueCleanupEvents,
+  canUseSessionAsSideChatSource,
+} from "./sideChatPolicy";
 import { copySessionAttachmentsForFork } from "../kernel/SessionAttachments";
 import type { LiriEvent } from "../types/events.js";
 import type { SessionGatewayKernelFork } from "./kernelFork.js";
@@ -47,6 +50,7 @@ import {
   resolveBoundaryBeforeMessage,
   findOpenTurnInPrefix,
   comparePrefixIsomorphic,
+  readForkPrefixEvents,
 } from "./ForkBoundary.js";
 import type {
   CreateSessionParams,
@@ -336,6 +340,31 @@ export async function forkSessionFrom(
       }
     }
 
+    // 2026-12-27 Issue #63（对标 DSH sidechat inbox.clear）：sidechat 不继承父会话
+    // queued 输入；在子日志追加 canceled 事件，避免首轮 collectDurableSteering 消费父输入。
+    if (options.sideChat) {
+      const prefixEvents = await readForkPrefixEvents(sourceLog, boundary);
+      const cleanupEvents = buildSideChatQueueCleanupEvents(prefixEvents);
+      for (const event of cleanupEvents) {
+        const appended = await childLog.append({
+          ...event,
+          seq: 0,
+          time: Date.now(),
+          sessionId: child.id,
+        } as LiriEvent);
+        if (!appended.ok) {
+          await rollbackForkedChild(deps, child.id, "cleanup-failed");
+          return {
+            success: false,
+            session: child,
+            boundary,
+            copied: copy.copied,
+            error: `fork queue cleanup failed: ${appended.reason ?? "unknown"}`,
+          };
+        }
+      }
+    }
+
     // O10b / **M-2（2026-09-22）**：血缘登记**后置到复制成功之后**。
     //
     // 修复前登记在 `copyPrefixTo` **之前**（原 `:746`），而失败分支只 `deleteSession(child.id)`
@@ -507,6 +536,9 @@ async function forkKernelSessionFrom(
     });
     childId = child.id;
 
+    const postSeedEvents = options.sideChat
+      ? buildSideChatQueueCleanupEvents(plan.prefixEvents)
+      : [];
     const seed = await kernelFork.seedFork({
       sourceId,
       childId: child.id,
@@ -514,6 +546,7 @@ async function forkKernelSessionFrom(
       ...(plan.syntheticClosers.length > 0
         ? { syntheticClosers: plan.syntheticClosers }
         : {}),
+      ...(postSeedEvents.length > 0 ? { postSeedEvents } : {}),
     });
     if (!seed.ok || seed.copied !== boundary) {
       await rollbackKernelForkedChild(

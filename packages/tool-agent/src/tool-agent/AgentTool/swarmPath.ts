@@ -64,6 +64,7 @@ import {
   SUMMARY_MIN_CHARS,
 } from './summaryTrim';
 import type { AgentInput, AgentType, SubTask } from './types';
+import type { AgentMailbox } from './agentMailbox';
 
 const logger = getLogger('tools:AgentTool');
 
@@ -124,6 +125,12 @@ export interface SwarmPathDeps {
   resolveSwarmTaskDescriptors: (
     tasks: Array<{ id: string; agentType?: string }>
   ) => Promise<Map<string, SwarmTaskDescriptor>>;
+  /**
+   * issue #627：worker 信箱登记/注销（宿主 `activeMailboxes` 注入；可选以兼容
+   * 直接构造 deps 的既有测试）。
+   */
+  registerMailbox?: (agentId: string, mailbox: AgentMailbox) => void;
+  unregisterMailbox?: (agentId: string) => void;
 }
 
 export interface BuildSwarmExecutorOptions {
@@ -392,10 +399,22 @@ export function buildSwarmExecutor(
       batchId && taskKey
         ? `${batchId}::${taskKey}`
         : `swarm-${randomUUID().substring(0, 8)}`;
+    // issue #627：活跃 worker 接入 followup_task 信箱（独立数组 + messageSource 消费）。
+    const workerMailbox: AgentMailbox | undefined =
+      batchId && taskKey ? [] : undefined;
+    if (workerMailbox) {
+      deps.registerMailbox?.(engineAgentId, workerMailbox);
+    }
     let result: Awaited<ReturnType<SubAgentEngine['execute']>>;
     try {
       result = await deps.engine.execute({
         agentId: engineAgentId,
+        ...(workerMailbox
+          ? {
+              messageSource: () =>
+                workerMailbox.splice(0, workerMailbox.length),
+            }
+          : {}),
         // O12-1：角色提示词**前置**于 swarm 的 worker 框架（后者承载黑板/只读契约，不可丢）
         systemPrompt: resolved?.systemPrompt
           ? `${resolved.systemPrompt}\n\n${systemPrompt}`
@@ -449,6 +468,10 @@ export function buildSwarmExecutor(
         }
       }
       throw error;
+    } finally {
+      if (workerMailbox) {
+        deps.unregisterMailbox?.(engineAgentId);
+      }
     }
 
     if (batchId && taskKey) {

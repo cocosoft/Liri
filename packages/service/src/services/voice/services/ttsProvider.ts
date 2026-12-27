@@ -1540,6 +1540,8 @@ export class TTSRegistry {
     for (const provider of TTSRegistry.providers.values()) {
       provider.stop?.();
     }
+    // 停止时同步清空等待队列，避免活跃任务结束后继续合成后续排队任务
+    ttsQueue.clear();
   }
 
   /**

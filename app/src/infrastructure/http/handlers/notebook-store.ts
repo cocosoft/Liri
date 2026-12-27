@@ -353,19 +353,26 @@ export async function rotateNoteAuditIfNeeded(
   }
 }
 
+let noteAuditWriteQueue: Promise<void> = Promise.resolve();
+
 export async function appendNoteAudit(entry: NoteAuditEntry): Promise<void> {
-  try {
-    const dir = resolveDataSubDir('');
-    await mkdir(dir, { recursive: true });
-    const auditPath = path.join(dir, NOTE_AUDIT_FILE);
-    await rotateNoteAuditIfNeeded(auditPath);
-    await appendFile(auditPath, `${JSON.stringify(entry)}\n`, 'utf8');
-  } catch (error) {
-    logger.warning('笔记审计日志写入失败', {
-      action: entry.action,
-      error: String(error),
-    });
-  }
+  const run = async (): Promise<void> => {
+    try {
+      const dir = resolveDataSubDir('');
+      await mkdir(dir, { recursive: true });
+      const auditPath = path.join(dir, NOTE_AUDIT_FILE);
+      await rotateNoteAuditIfNeeded(auditPath);
+      await appendFile(auditPath, `${JSON.stringify(entry)}\n`, 'utf8');
+    } catch (error) {
+      logger.warning('笔记审计日志写入失败', {
+        action: entry.action,
+        error: String(error),
+      });
+    }
+  };
+  const task = noteAuditWriteQueue.then(run, run).catch(() => {});
+  noteAuditWriteQueue = task;
+  await task;
 }
 
 export function toSummary(notebook: Notebook): NotebookSummary {

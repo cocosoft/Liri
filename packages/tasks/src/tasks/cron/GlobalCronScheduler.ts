@@ -62,6 +62,7 @@ export function notifyCronFailureAttention(
 
 let instance: CronScheduler | null = null;
 let store: CronJobStore | null = null;
+let runLog: CronRunLog | null = null;
 let initialized = false;
 
 /** 获取或初始化调度器存储 */
@@ -115,6 +116,7 @@ export async function ensureGlobalCronSchedulerStarted(
   const { resolveDbPath } = await import('@openliri/infra/environment');
   const rl = new CronRunLog(resolveDbPath());
   await rl.init();
+  runLog = rl;
 
   // P1-4（2026-12-03）：告警不只写日志 —— 有归属会话时提交结构化 attention，
   // 让用户能看到「哪个任务连续失败、要不要重试/禁用」。
@@ -144,7 +146,7 @@ export async function ensureGlobalCronSchedulerStarted(
   };
   const baseExecutor = callbacks?.executeJob ?? defaultExecutor;
 
-  instance = new CronScheduler(
+  const scheduler = new CronScheduler(
     s,
     {
       // 多租户 P3：租户作业在**归属者身份作用域**内执行 —— 工具 cwd（P3）、存储（P1）、
@@ -161,8 +163,31 @@ export async function ensureGlobalCronSchedulerStarted(
     rl,
     alertService
   );
+  instance = scheduler;
 
-  await instance.start();
+  try {
+    await scheduler.start();
+  } catch (err) {
+    scheduler.stop();
+    instance = null;
+    try {
+      await rl.close();
+    } catch (closeErr) {
+      logger.warn('CronRunLog 关闭失败（启动清理）', {
+        error: closeErr instanceof Error ? closeErr.message : String(closeErr),
+      });
+    }
+    runLog = null;
+    try {
+      await s.close();
+    } catch (closeErr) {
+      logger.warn('CronJobStore 关闭失败（启动清理）', {
+        error: closeErr instanceof Error ? closeErr.message : String(closeErr),
+      });
+    }
+    store = null;
+    throw err;
+  }
   initialized = true;
   // A（2026-11-19 真机根因）：CG3 自唤醒的"到期扫描"挂在统一 tick 源上，而 `startCg3` 在
   // 初始化管线里执行、**早于**本调度器启动 ⇒ 彼时接线必失败且无重试 ⇒ 过期 `pending` 自唤醒
@@ -202,9 +227,22 @@ export async function stopGlobalCronScheduler(): Promise<void> {
     instance.stop();
     instance = null;
   }
+  if (runLog) {
+    try {
+      await runLog.close();
+    } catch (err) {
+      logger.warn('CronRunLog 关闭失败', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    runLog = null;
+  }
   if (store) {
-    await store.close();
-    store = null;
+    try {
+      await store.close();
+    } finally {
+      store = null;
+    }
   }
   initialized = false;
 }

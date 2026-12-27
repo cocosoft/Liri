@@ -373,6 +373,34 @@ describe("LogViewerPage", () => {
     expect(streamCall?.startTime).toBeUndefined();
   });
 
+  it("系统日志搜索输入防抖：实时流只按最终过滤值重连一次", async () => {
+    const { monitorService } = await import("../services/monitorService");
+    render(
+      <MemoryRouter initialEntries={["/logs"]}>
+        <LogViewerPage />
+      </MemoryRouter>,
+    );
+    await screen.findByText("健康");
+    await waitFor(() =>
+      expect(vi.mocked(monitorService.streamLogs)).toHaveBeenCalledTimes(1),
+    );
+    vi.mocked(monitorService.streamLogs).mockClear();
+    const input = screen.getByPlaceholderText(/搜索/);
+    fireEvent.change(input, { target: { value: "a" } });
+    fireEvent.change(input, { target: { value: "ab" } });
+    fireEvent.change(input, { target: { value: "abc" } });
+
+    await waitFor(
+      () =>
+        expect(vi.mocked(monitorService.streamLogs)).toHaveBeenCalledWith(
+          expect.objectContaining({ search: "abc" }),
+          expect.any(Object),
+        ),
+      { timeout: 1500 },
+    );
+    expect(vi.mocked(monitorService.streamLogs)).toHaveBeenCalledTimes(1);
+  });
+
   it("运行日志会话过滤输入防抖：连续输入只触发一次查询", async () => {
     const { monitorService } = await import("../services/monitorService");
     render(

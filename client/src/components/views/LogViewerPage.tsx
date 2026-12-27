@@ -35,6 +35,16 @@ const logger = createLogger("components:logViewer");
 type TabType =
   "logs" | "frontend" | "sessions" | "runlogs" | "security" | "otel";
 
+interface LiveLogFilters {
+  level: string;
+  source: LogSource;
+  search: string;
+  traceId: string;
+  module: string;
+  startTime: string;
+  endTime: string;
+}
+
 function parseTimeParam(value: string): number | undefined {
   if (!value) return undefined;
   const ms = Date.parse(value);
@@ -274,6 +284,44 @@ function LogViewerPage() {
   const logQueryRef = useRef(logQuery);
   logQueryRef.current = logQuery;
   const pendingLogsRef = useRef<LogEntry[]>([]);
+  const currentLiveFilters: LiveLogFilters = {
+    level: levelFilter,
+    source: sourceFilter,
+    search: searchQuery,
+    traceId: traceIdFilter,
+    module: moduleFilter,
+    startTime: startTimeFilter,
+    endTime: endTimeFilter,
+  };
+  const [liveFilters, setLiveFilters] =
+    useState<LiveLogFilters>(currentLiveFilters);
+  const liveFilterKey = JSON.stringify(currentLiveFilters);
+  const liveFilterKeyRef = useRef(liveFilterKey);
+  useEffect(() => {
+    if (liveFilterKeyRef.current === liveFilterKey) return;
+    const timer = setTimeout(() => {
+      liveFilterKeyRef.current = liveFilterKey;
+      setLiveFilters({
+        level: levelFilter,
+        source: sourceFilter,
+        search: searchQuery,
+        traceId: traceIdFilter,
+        module: moduleFilter,
+        startTime: startTimeFilter,
+        endTime: endTimeFilter,
+      });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [
+    liveFilterKey,
+    levelFilter,
+    sourceFilter,
+    searchQuery,
+    traceIdFilter,
+    moduleFilter,
+    startTimeFilter,
+    endTimeFilter,
+  ]);
   const { isLoading: logsLoading, prependLiveLogs } = logQuery;
   const [diagnostics, setDiagnostics] = useState<LogDiagnostics | null>(null);
   const [diagnosticsLoading, setDiagnosticsLoading] = useState(false);
@@ -351,13 +399,16 @@ function LogViewerPage() {
       if (disposed) return;
       setLiveStatus("connecting");
       const level =
-        levelFilter !== "all" ? (levelFilter as LogEntry["level"]) : undefined;
-      const source = sourceFilter !== "all" ? sourceFilter : undefined;
-      const search = searchQuery || undefined;
-      const traceId = traceIdFilter || undefined;
-      const module = moduleFilter.trim() || undefined;
-      const startTime = parseTimeParam(startTimeFilter);
-      const endTime = parseTimeParam(endTimeFilter);
+        liveFilters.level !== "all"
+          ? (liveFilters.level as LogEntry["level"])
+          : undefined;
+      const source =
+        liveFilters.source !== "all" ? liveFilters.source : undefined;
+      const search = liveFilters.search || undefined;
+      const traceId = liveFilters.traceId || undefined;
+      const module = liveFilters.module.trim() || undefined;
+      const startTime = parseTimeParam(liveFilters.startTime);
+      const endTime = parseTimeParam(liveFilters.endTime);
       monitorService
         .streamLogs(
           { level, source, search, traceId, module, startTime, endTime },
@@ -414,16 +465,7 @@ function LogViewerPage() {
       if (retryTimer) clearTimeout(retryTimer);
       controller?.abort();
     };
-  }, [
-    activeTab,
-    levelFilter,
-    sourceFilter,
-    searchQuery,
-    traceIdFilter,
-    moduleFilter,
-    startTimeFilter,
-    endTimeFilter,
-  ]);
+  }, [activeTab, liveFilters]);
 
   useEffect(() => {
     if (logsLoading || !liveFollowing) return;

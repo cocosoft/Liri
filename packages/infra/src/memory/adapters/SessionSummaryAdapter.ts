@@ -338,14 +338,7 @@ export async function rebuildForSession(
       current.map((m) => [m.metadata.name ?? '', m])
     );
 
-    // C − E：长期库有、events 无 → 删除
-    for (const [key, mem] of currentByKey) {
-      if (!expect.has(key)) {
-        await mm.deleteMemory(mem.id);
-        result.deleted++;
-      }
-    }
-    // E 对齐（E−C 新建；E∩C 覆盖）
+    // E 对齐（E−C 新建；E∩C 覆盖）——GitHub #840：先写新内容再删旧，失败不丢旧摘要
     for (const [key, record] of expect) {
       const built = buildSessionSummaryMemoryInput(record);
       if (!built) {
@@ -369,6 +362,24 @@ export async function rebuildForSession(
           metadata: built.metadata,
         });
         result.created++;
+      }
+    }
+    // C − E：长期库有、events 无 → 删除（放在写入成功之后；单条删除失败不阻断其余）
+    for (const [key, mem] of currentByKey) {
+      if (!expect.has(key)) {
+        try {
+          await mm.deleteMemory(mem.id);
+          result.deleted++;
+        } catch (deleteErr) {
+          result.skipped++;
+          logger.warn('session_summary 重建：删除过期摘要失败（保留旧条避免丢失）', {
+            sessionId,
+            memoryId: mem.id,
+            key,
+            error:
+              deleteErr instanceof Error ? deleteErr.message : String(deleteErr),
+          });
+        }
       }
     }
     logger.info('session_summary 重建完成（全量对齐）', {

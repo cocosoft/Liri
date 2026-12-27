@@ -578,6 +578,15 @@ export class ToolRegistry {
                     ...(typeof subParam.maximum === 'number'
                       ? { maximum: subParam.maximum }
                       : {}),
+                    ...(subParam.default !== undefined
+                      ? { default: subParam.default }
+                      : {}),
+                    ...(typeof subParam.minLength === 'number'
+                      ? { minLength: subParam.minLength }
+                      : {}),
+                    ...(typeof subParam.maxLength === 'number'
+                      ? { maxLength: subParam.maxLength }
+                      : {}),
                   };
                   if (subParam.required) required.push(key);
                 }

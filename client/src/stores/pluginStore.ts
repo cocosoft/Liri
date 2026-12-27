@@ -125,12 +125,16 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   install: async (pluginId) => {
     set({ operatingId: pluginId, error: null });
     try {
-      await pluginMarketplaceService.install(pluginId);
+      const result = await pluginMarketplaceService.install(pluginId);
+      if (!result?.success) {
+        throw new Error(result?.name || pluginId);
+      }
       await get().loadInstalled();
       await get().searchMarket(get().query);
     } catch (err) {
       handleClientError(err, { module: "stores:plugins", action: "install" });
-      set({ error: String(err) });
+      set({ error: err instanceof Error ? err.message : String(err) });
+      throw err;
     } finally {
       set({ operatingId: null });
     }
@@ -139,13 +143,17 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   uninstall: async (pluginId) => {
     set({ operatingId: pluginId, error: null });
     try {
-      await pluginMarketplaceService.uninstall(pluginId);
+      const result = await pluginMarketplaceService.uninstall(pluginId);
+      if (!result?.success) {
+        throw new Error(`Uninstall failed: ${pluginId}`);
+      }
       await get().loadInstalled();
       await get().searchMarket(get().query);
       set({ confirmUninstallId: null });
     } catch (err) {
       handleClientError(err, { module: "stores:plugins", action: "uninstall" });
-      set({ error: String(err) });
+      set({ error: err instanceof Error ? err.message : String(err) });
+      throw err;
     } finally {
       set({ operatingId: null });
     }

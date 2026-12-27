@@ -11,6 +11,19 @@ import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
 
 const logger = getLogger('infra:http:mcp-marketplace');
 
+function decodePathParam(raw: string, res: http.ServerResponse): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    sendApiError(res, {
+      status: 400,
+      code: 'invalid_mcp_id',
+      message: 'MCP 标识编码非法',
+    });
+    return null;
+  }
+}
+
 /**
  * 处理 MCP 市场搜索请求 GET /v1/mcp/marketplace/search?query=xx&category=xx
  */
@@ -181,6 +194,8 @@ export async function handleMCPMarketplaceServerDetail(
   serverId: string
 ): Promise<void> {
   try {
+    const decodedId = decodePathParam(serverId, res);
+    if (decodedId === null) return;
     const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
@@ -192,7 +207,7 @@ export async function handleMCPMarketplaceServerDetail(
       return;
     }
 
-    const detail = await mcpSystem.marketplace.getServerDetail(serverId);
+    const detail = await mcpSystem.marketplace.getServerDetail(decodedId);
 
     if (!detail) {
       res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -276,6 +291,8 @@ export async function handleMCPInstallServer(
   serverId: string
 ): Promise<void> {
   try {
+    const decodedId = decodePathParam(serverId, res);
+    if (decodedId === null) return;
     const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
@@ -287,10 +304,10 @@ export async function handleMCPInstallServer(
       return;
     }
 
-    await mcpSystem.marketplace.install(serverId);
+    await mcpSystem.marketplace.install(decodedId);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ success: true, serverId }));
+    res.end(JSON.stringify({ success: true, serverId: decodedId }));
   } catch (err) {
     await handleError(err, {
       module: 'infra:http',
@@ -315,6 +332,8 @@ export async function handleMCPUninstallServer(
   serverId: string
 ): Promise<void> {
   try {
+    const decodedId = decodePathParam(serverId, res);
+    if (decodedId === null) return;
     const { mcpSystem } = await import('@openliri/mcp');
 
     if (!mcpSystem || !mcpSystem.marketplace) {
@@ -326,10 +345,10 @@ export async function handleMCPUninstallServer(
       return;
     }
 
-    await mcpSystem.marketplace.uninstall(serverId);
+    await mcpSystem.marketplace.uninstall(decodedId);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ success: true, serverId }));
+    res.end(JSON.stringify({ success: true, serverId: decodedId }));
   } catch (err) {
     await handleError(err, {
       module: 'infra:handler:mcp',
@@ -354,11 +373,23 @@ export async function handleMCPToggleServer(
   serverId: string
 ): Promise<void> {
   try {
+    const decodedId = decodePathParam(serverId, res);
+    if (decodedId === null) return;
     const body = await readRequestBody(req);
-    const parsedBody = body ? JSON.parse(body) : {};
+    let parsedBody: { enabled?: unknown };
+    try {
+      parsedBody = body ? (JSON.parse(body) as { enabled?: unknown }) : {};
+    } catch {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_body',
+        message: '请求体必须是 JSON',
+      });
+      return;
+    }
     const enabled = parsedBody.enabled;
 
-    if (enabled === undefined) {
+    if (typeof enabled !== 'boolean') {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
@@ -379,10 +410,10 @@ export async function handleMCPToggleServer(
       return;
     }
 
-    await mcpSystem.marketplace.toggleServer(serverId, enabled);
+    await mcpSystem.marketplace.toggleServer(decodedId, enabled);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ success: true, serverId, enabled }));
+    res.end(JSON.stringify({ success: true, serverId: decodedId, enabled }));
   } catch (err) {
     await handleError(err, {
       module: 'infra:http',
@@ -407,25 +438,35 @@ export async function handleMCPVerifyServer(
   serverId: string
 ): Promise<void> {
   try {
+    const decodedId = decodePathParam(serverId, res);
+    if (decodedId === null) return;
     const { getMCPServerManager } =
       await import('@openliri/mcp/MCPServerManager');
     const { mcpSystem } = await import('@openliri/mcp');
+    if (!mcpSystem || !mcpSystem.marketplace) {
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'MCP 市场服务未初始化',
+      });
+      return;
+    }
 
     const manager = getMCPServerManager();
-    const detail = mcpSystem.marketplace.getInstalledServerDetail(serverId);
+    const detail = mcpSystem.marketplace.getInstalledServerDetail(decodedId);
 
     if (!detail.metadata) {
       res.writeHead(404, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
           success: false,
-          error: `服务器 "${serverId}" 未安装`,
+          error: `服务器 "${decodedId}" 未安装`,
         })
       );
       return;
     }
 
-    const server = manager.getServer(serverId);
+    const server = manager.getServer(decodedId);
     if (!server) {
       res.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8',
@@ -495,6 +536,14 @@ export async function handleMCPListTools(
     const { getMCPServerManager } =
       await import('@openliri/mcp/MCPServerManager');
     const { mcpSystem } = await import('@openliri/mcp');
+    if (!mcpSystem || !mcpSystem.marketplace) {
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'MCP 市场服务未初始化',
+      });
+      return;
+    }
     const manager = getMCPServerManager();
     const { infos: serverInfos, degraded } = readMcpServerInfos(manager);
     if (degraded) {
@@ -547,12 +596,24 @@ export async function handleMCPToggleTool(
   toolName: string
 ): Promise<void> {
   try {
+    const decodedTool = decodePathParam(toolName, res);
+    if (decodedTool === null) return;
     const body = await readRequestBody(req);
-    const parsedBody = body ? JSON.parse(body) : {};
+    let parsedBody: { enabled?: unknown; server?: unknown };
+    try {
+      parsedBody = body
+        ? (JSON.parse(body) as { enabled?: unknown; server?: unknown })
+        : {};
+    } catch {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_body',
+        message: '请求体必须是 JSON',
+      });
+      return;
+    }
     const enabled = parsedBody.enabled;
-    const serverName = parsedBody.server as string | undefined;
-
-    if (enabled === undefined) {
+    if (typeof enabled !== 'boolean') {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
@@ -562,16 +623,47 @@ export async function handleMCPToggleTool(
       return;
     }
 
+    let serverName =
+      typeof parsedBody.server === 'string' && parsedBody.server.trim()
+        ? parsedBody.server.trim()
+        : undefined;
+    if (!serverName) {
+      const { getMCPServerManager } =
+        await import('@openliri/mcp/MCPServerManager');
+      const { infos } = readMcpServerInfos(getMCPServerManager());
+      const owners = infos
+        .filter((info) =>
+          (info.tools || []).some((tool) => tool.name === decodedTool)
+        )
+        .map((info) => info.name);
+      if (owners.length !== 1) {
+        sendApiError(res, {
+          status: 400,
+          code: 'server_required',
+          message:
+            owners.length === 0
+              ? `无法确定工具 "${decodedTool}" 所属服务器（未找到）`
+              : `工具 "${decodedTool}" 属于多个服务器，请指定 server`,
+        });
+        return;
+      }
+      serverName = owners[0];
+    }
+
     // 工具级启用/禁用通过 marketplace 的 tool toggle 实现
     const { mcpSystem } = await import('@openliri/mcp');
-    await mcpSystem.marketplace.toggleTool(
-      serverName || toolName,
-      toolName,
-      enabled
-    );
+    if (!mcpSystem || !mcpSystem.marketplace) {
+      sendApiError(res, {
+        status: 503,
+        code: 'service_unavailable',
+        message: 'MCP 市场服务未初始化',
+      });
+      return;
+    }
+    await mcpSystem.marketplace.toggleTool(serverName, decodedTool, enabled);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ success: true, tool: toolName, enabled }));
+    res.end(JSON.stringify({ success: true, tool: decodedTool, enabled }));
   } catch (err) {
     sendError(res, err);
   }

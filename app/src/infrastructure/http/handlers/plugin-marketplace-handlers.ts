@@ -7,11 +7,27 @@
  */
 
 import type http from 'http';
-import { json, readBody, sendError } from './handler-utils';
+import { json, readBody, sendApiError, sendError } from './handler-utils';
 import { handleError } from '@openliri/infra/error';
 // C1（2026-09-30 D-92）：插件管理改经服务层端口（消除 service → app 跨层引用）
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
+
+function decodePluginId(
+  rawId: string,
+  res: http.ServerResponse
+): string | null {
+  try {
+    return decodeURIComponent(rawId);
+  } catch {
+    sendApiError(res, {
+      status: 400,
+      code: 'invalid_plugin_id',
+      message: '插件 ID 编码非法',
+    });
+    return null;
+  }
+}
 
 /**
  * 处理插件市场搜索 GET /v1/plugins/marketplace/search?query=xx&page=1&pageSize=20
@@ -125,9 +141,11 @@ export async function handlePluginCapabilityState(
   pluginId: string
 ): Promise<void> {
   try {
+    const decoded = decodePluginId(pluginId, res);
+    if (decoded === null) return;
     const state = await (
       await getCoreAPI().getPluginAdminPort()
-    ).getPluginCapabilityState(pluginId);
+    ).getPluginCapabilityState(decoded);
     json(res, 200, state);
   } catch (err) {
     await handleError(err, {
@@ -151,6 +169,8 @@ export async function handlePluginSetCapabilityGrants(
   pluginId: string
 ): Promise<void> {
   try {
+    const decoded = decodePluginId(pluginId, res);
+    if (decoded === null) return;
     const raw = await readBody(req);
     let body: unknown;
     try {
@@ -171,7 +191,7 @@ export async function handlePluginSetCapabilityGrants(
     }
 
     const port = await getCoreAPI().getPluginAdminPort();
-    const current = await port.getPluginCapabilityState(pluginId);
+    const current = await port.getPluginCapabilityState(decoded);
     const available = new Set(current.available);
     const invalid = (granted as string[]).filter((cap) => !available.has(cap));
     if (invalid.length > 0) {
@@ -184,7 +204,7 @@ export async function handlePluginSetCapabilityGrants(
     }
 
     const next = await port.setPluginCapabilityGrants(
-      pluginId,
+      decoded,
       granted as string[]
     );
     json(res, 200, next);
@@ -210,8 +230,10 @@ export async function handlePluginGetConfig(
   pluginId: string
 ): Promise<void> {
   try {
+    const decoded = decodePluginId(pluginId, res);
+    if (decoded === null) return;
     const port = await getCoreAPI().getPluginAdminPort();
-    json(res, 200, await port.getPluginConfig(pluginId));
+    json(res, 200, await port.getPluginConfig(decoded));
   } catch (err) {
     await handleError(err, {
       module: 'infra:http',
@@ -234,6 +256,8 @@ export async function handlePluginSetConfig(
   pluginId: string
 ): Promise<void> {
   try {
+    const decoded = decodePluginId(pluginId, res);
+    if (decoded === null) return;
     const raw = await readBody(req);
     let body: unknown;
     try {
@@ -252,7 +276,7 @@ export async function handlePluginSetConfig(
 
     const port = await getCoreAPI().getPluginAdminPort();
     const result = await port.setPluginConfig(
-      pluginId,
+      decoded,
       values as Record<string, unknown>
     );
     if (!result.ok) {
@@ -281,9 +305,11 @@ export async function handlePluginMarketplaceDetail(
   pluginId: string
 ): Promise<void> {
   try {
+    const decoded = decodePluginId(pluginId, res);
+    if (decoded === null) return;
     const port = await getCoreAPI().getPluginAdminPort();
-    const plugin = await port.getMarketPlugin(pluginId);
-    const versions = await port.getMarketPluginVersions(pluginId);
+    const plugin = await port.getMarketPlugin(decoded);
+    const versions = await port.getMarketPluginVersions(decoded);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ plugin: plugin ?? null, versions }));
@@ -307,8 +333,10 @@ export async function handlePluginInstall(
   pluginId: string
 ): Promise<void> {
   try {
+    const decoded = decodePluginId(pluginId, res);
+    if (decoded === null) return;
     const port = await getCoreAPI().getPluginAdminPort();
-    const installResult = await port.installPackage(pluginId);
+    const installResult = await port.installPackage(decoded);
 
     if (!installResult.success) {
       res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -319,7 +347,7 @@ export async function handlePluginInstall(
     // 尝试加载进插件系统（npm 包若含 plugin.json 清单则注册成功，否则仅落盘）
     let loaded = false;
     try {
-      const loadResult = await port.loadPlugin(pluginId);
+      const loadResult = await port.loadPlugin(decoded);
       loaded = loadResult.success;
     } catch {
       loaded = false;
@@ -354,18 +382,28 @@ export async function handlePluginUninstall(
   pluginId: string
 ): Promise<void> {
   try {
+    const decoded = decodePluginId(pluginId, res);
+    if (decoded === null) return;
     const port = await getCoreAPI().getPluginAdminPort();
 
     try {
-      await port.stopAndUnloadPlugin(pluginId);
+      await port.stopAndUnloadPlugin(decoded);
     } catch {
       // @ignore-catch: 插件未加载时忽略（卸载不存在的插件为预期场景）
     }
 
-    const removed = await port.removePackage(pluginId);
+    const removed = await port.removePackage(decoded);
+    if (!removed) {
+      sendApiError(res, {
+        status: 409,
+        code: 'PLUGIN_UNINSTALL_FAILED',
+        message: `插件卸载失败: ${decoded}`,
+      });
+      return;
+    }
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ success: removed, name: pluginId }));
+    res.end(JSON.stringify({ success: true, name: decoded }));
   } catch (err) {
     await handleError(err, {
       module: 'infra:http',

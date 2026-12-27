@@ -1,0 +1,76 @@
+/**
+ * 插件市场本地缓存回载回归（#111）
+ *
+ * 缓存回载不得丢失 `type`，且版本必须按语义版本升序（getLatestVersion 依赖末项最新）。
+ */
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setUserDataDirOverride } from '@openliri/infra/environment';
+import type { PluginMarketplace } from '@openliri/plugins/marketplace';
+
+let root: string;
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'liri-plugin-cache-'));
+  setUserDataDirOverride(root);
+});
+
+afterEach(() => {
+  setUserDataDirOverride(null);
+  try {
+    rmSync(root, { recursive: true, force: true });
+  } catch {
+    // 清理失败不影响断言
+  }
+});
+
+async function loadClassName(): Promise<typeof PluginMarketplace> {
+  const mod = await import('@openliri/plugins/marketplace');
+  return mod.PluginMarketplace;
+}
+
+describe('PluginMarketplace.loadLocalCache（#111）', () => {
+  test('回载保留 type，且乱序 versions 按语义版本排序', async () => {
+    const cacheDir = join(root, 'plugins', 'cache');
+    mkdirSync(cacheDir, { recursive: true });
+    writeFileSync(
+      join(cacheDir, 'marketplace-catalog-meta.json'),
+      JSON.stringify({ cachedAt: Date.now(), ttlMs: 3600 * 1000 }),
+      'utf-8'
+    );
+    writeFileSync(
+      join(cacheDir, 'marketplace-catalog.json'),
+      JSON.stringify([
+        {
+          id: 'py-plugin',
+          name: 'Python Plugin',
+          description: 'demo',
+          version: '1.0.0',
+          author: 'tester',
+          tags: ['python'],
+          downloads: 1,
+          rating: 4,
+          updatedAt: '2026-01-01T00:00:00Z',
+          type: 'python',
+          versions: [
+            { version: '2.0.0', publishedAt: '2026-02-01T00:00:00Z' },
+            { version: '1.10.0', publishedAt: '2026-01-10T00:00:00Z' },
+            { version: '1.2.0', publishedAt: '2026-01-02T00:00:00Z' },
+          ],
+        },
+      ]),
+      'utf-8'
+    );
+
+    const PluginMarketplaceClass = await loadClassName();
+    const marketplace = new PluginMarketplaceClass();
+
+    expect(marketplace.getPlugin('py-plugin')?.type).toBe('python');
+    expect(marketplace.getLatestVersion('py-plugin')).toBe('2.0.0');
+    expect(
+      marketplace.getPluginVersions('py-plugin').map((v) => v.version)
+    ).toEqual(['1.2.0', '1.10.0', '2.0.0']);
+  });
+});

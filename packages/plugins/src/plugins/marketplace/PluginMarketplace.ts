@@ -539,6 +539,7 @@ export class PluginMarketplace {
         repository?: string;
         homepage?: string;
         license?: string;
+        type?: string;
         versions?: MarketPluginVersion[];
       }
 
@@ -557,11 +558,17 @@ export class PluginMarketplace {
           repository: item.repository,
           homepage: item.homepage,
           license: item.license,
+          type: item.type,
         };
         this.plugins.set(plugin.id, plugin);
 
         if (item.versions && item.versions.length > 0) {
-          this.versions.set(plugin.id, item.versions);
+          this.versions.set(
+            plugin.id,
+            [...item.versions].sort((a, b) =>
+              this.compareVersions(a.version, b.version)
+            )
+          );
         }
       }
     } catch (err) {

@@ -737,7 +737,11 @@ export default function SessionOrganizationPanel({
       await useSessionStore.getState().loadSessions();
       await useSessionStore.getState().switchSession(result.sessionId);
     } catch (err) {
-      setSideChatError("创建侧会话失败");
+      setSideChatError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "创建侧会话失败",
+      );
       handleClientError(
         err,
         { module: "ui:session-organization", action: "createSideChat" },

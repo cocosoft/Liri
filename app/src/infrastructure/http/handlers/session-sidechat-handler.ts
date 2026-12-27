@@ -72,6 +72,20 @@ export async function handleCreateSideChat(
       );
       return;
     }
+    // 2026-12-28 Issue #1585（对标 DSH sidechat.fork）：没有已开始轮次的空会话明确拒绝，
+    // 不把底层 `invalid boundary` 泄漏给用户。
+    const { events: turnStarts } = await coreAPI.getSessionEvents(sessionId, {
+      types: ['turn/start'],
+      limit: 1,
+    });
+    if (turnStarts.length === 0) {
+      sendApiError(res, {
+        status: 409,
+        code: 'sidechat_no_started_turn',
+        message: '当前会话还没有开始的轮次，请先发送消息后再创建侧边对话',
+      });
+      return;
+    }
     if (!childTitle) {
       const sessions = await coreAPI.listSessions();
       childTitle = nextSideChatTitle({

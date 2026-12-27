@@ -72,7 +72,9 @@ describe("sidechat /side 命令（Issue #459）", () => {
     try {
       const result = await executeSideChatSlashCommand({ id: "s1" });
       expect(result).toEqual({ ok: false, reason: "create-failed" });
-      expect(toastError).toHaveBeenCalled();
+      expect(toastError).toHaveBeenCalledWith(
+        expect.objectContaining({ message: "boom" })
+      );
     } finally {
       create.mockRestore();
     }

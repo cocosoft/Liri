@@ -42,10 +42,6 @@ export interface TenantPurgeReport {
     channelConfigs: number;
     /** `cron_jobs` 删除的行数 */
     cronJobs: number;
-    /** `cron_run_logs` 删除的行数 */
-    cronRunLogs: number;
-    /** `delivery_queue` 删除的行数 */
-    cronDeliveryQueue: number;
     /** `task_flow` 删除的行数 */
     taskFlows: number;
     /** `usage_records` 删除的行数 */
@@ -136,8 +132,6 @@ export async function purgeTenant(
       tenantDataDir: false,
       channelConfigs: 0,
       cronJobs: 0,
-      cronRunLogs: 0,
-      cronDeliveryQueue: 0,
       taskFlows: 0,
       usageRecords: 0,
       modelUsageLogs: 0,
@@ -238,29 +232,9 @@ export async function purgeTenant(
 
   await runStep(report, 'cronJobs', async () => {
     const { CronJobStore } = await import('../tasks/cron/CronJobStore.js');
-    const { CronRunLog } = await import('../tasks/cron/CronRunLog.js');
-    const { DeliveryQueue } = await import('../tasks/cron/DeliveryQueue.js');
-    const dbPath = resolveDbPath();
-    const store = new CronJobStore(dbPath);
+    const store = new CronJobStore(resolveDbPath());
     try {
       await store.init();
-      const jobIds = await store.getJobIdsByOwnerPrefix(ownerPrefix);
-      if (jobIds.length > 0) {
-        const runLog = new CronRunLog(dbPath);
-        try {
-          await runLog.init();
-          report.removed.cronRunLogs = await runLog.deleteByJobIds(jobIds);
-        } finally {
-          await runLog.close();
-        }
-        const queue = new DeliveryQueue(dbPath);
-        try {
-          await queue.init();
-          report.removed.cronDeliveryQueue = await queue.deleteByJobIds(jobIds);
-        } finally {
-          await queue.close();
-        }
-      }
       report.removed.cronJobs = await store.deleteByOwnerPrefix(ownerPrefix);
     } finally {
       await store.close();

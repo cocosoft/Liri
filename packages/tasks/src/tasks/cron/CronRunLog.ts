@@ -364,14 +364,8 @@ export class CronRunLog {
     status?: CronRunStatus;
   }): Promise<CronRunLogPage> {
     const db = this.ensureDb();
-    const limit =
-      opts.limit !== undefined && Number.isFinite(opts.limit)
-        ? Math.max(1, Math.min(500, Math.trunc(opts.limit)))
-        : 50;
-    const offset =
-      opts.offset !== undefined && Number.isFinite(opts.offset)
-        ? Math.max(0, Math.trunc(opts.offset))
-        : 0;
+    const limit = Math.max(1, Math.min(500, opts.limit ?? 50));
+    const offset = Math.max(0, opts.offset ?? 0);
 
     const conditions: string[] = [];
     const params: unknown[] = [];
@@ -466,37 +460,6 @@ export class CronRunLog {
         }
       );
     });
-  }
-
-  /** 按作业 ID 批量删除运行日志（IN 分块，避免 SQLite 变量上限） */
-  async deleteByJobIds(jobIds: string[]): Promise<number> {
-    if (jobIds.length === 0) return 0;
-    const db = this.ensureDb();
-    let deleted = 0;
-    const CHUNK = 500;
-    for (let i = 0; i < jobIds.length; i += CHUNK) {
-      const chunk = jobIds.slice(i, i + CHUNK);
-      const placeholders = chunk.map(() => '?').join(', ');
-      const changes = await new Promise<number>((resolve, reject) => {
-        db.run(
-          `DELETE FROM ${TABLE_CRON_RUN_LOGS} WHERE job_id IN (${placeholders})`,
-          chunk,
-          function (this: { changes?: number }, err: Error | null) {
-            if (err) {
-              handleError(err, {
-                module: 'tasks:cron:runlog',
-                action: '删除作业运行日志失败',
-              });
-              reject(err);
-              return;
-            }
-            resolve(this.changes ?? 0);
-          }
-        );
-      });
-      deleted += changes;
-    }
-    return deleted;
   }
 
   /** 设置传入 db 实例（用于复用已有数据库连接） */

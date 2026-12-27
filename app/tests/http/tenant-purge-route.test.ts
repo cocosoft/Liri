@@ -85,8 +85,6 @@ function makeReport(tenantId: string): TenantPurgeReport {
       tenantDataDir: true,
       channelConfigs: 1,
       cronJobs: 2,
-      cronRunLogs: 2,
-      cronDeliveryQueue: 2,
       taskFlows: 3,
       usageRecords: 4,
       modelUsageLogs: 5,

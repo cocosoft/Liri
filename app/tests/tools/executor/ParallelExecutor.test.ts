@@ -116,4 +116,82 @@ describe('ParallelExecutor', () => {
       clearTimeoutSpy.mockRestore();
     }
   });
+
+  test('单任务 timeout 生效且不影响同批其他任务', async () => {
+    const executor = new ParallelExecutor({
+      maxConcurrency: 2,
+      defaultTimeout: 0,
+    });
+    const results = await executor.execute([
+      {
+        execute: async () => {
+          await sleep(30);
+          return 'slow';
+        },
+        timeout: 10,
+      },
+      { execute: async () => 'fast' },
+    ]);
+
+    expect(results[0].error?.message).toContain('timed out after 10ms');
+    expect(results[1].data).toBe('fast');
+  });
+
+  test('单任务 timeout 覆盖 executor 默认超时', async () => {
+    const executor = new ParallelExecutor({
+      maxConcurrency: 2,
+      defaultTimeout: 5000,
+    });
+    const results = await executor.execute([
+      {
+        execute: async () => {
+          await sleep(40);
+          return 'slow';
+        },
+        timeout: 10,
+      },
+      { execute: async () => 'fast' },
+    ]);
+
+    expect(results[0].error?.message).toContain('timed out after 10ms');
+    expect(results[1].data).toBe('fast');
+  });
+
+  test('单任务 timeout=0 不使用默认超时', async () => {
+    const executor = new ParallelExecutor({
+      maxConcurrency: 2,
+      defaultTimeout: 10,
+    });
+    const results = await executor.execute([
+      {
+        execute: async () => {
+          await sleep(30);
+          return 'slow';
+        },
+        timeout: 0,
+      },
+      { execute: async () => 'fast' },
+    ]);
+
+    expect(results[0].data).toBe('slow');
+    expect(results[0].error).toBeUndefined();
+    expect(results[1].data).toBe('fast');
+  });
+
+  test('executeAllSettled 保留返回 undefined 的成功任务并过滤失败任务', async () => {
+    const executor = new ParallelExecutor();
+    const results = await executor.executeAllSettled<string | undefined>([
+      { execute: async () => 'ok' },
+      { execute: async () => undefined },
+      {
+        execute: async () => {
+          throw new Error('fail');
+        },
+      },
+    ]);
+
+    expect(results).toHaveLength(2);
+    expect(results[0]).toBe('ok');
+    expect(results[1]).toBeUndefined();
+  });
 });

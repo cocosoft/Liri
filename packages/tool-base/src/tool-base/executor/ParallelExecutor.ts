@@ -64,18 +64,21 @@ export class ParallelExecutor {
       index: number
     ): Promise<void> => {
       const startTime = Date.now();
+      const taskTimeout = task.timeout ?? timeout;
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const execution = task.execute();
         const timedPromise =
-          timeout > 0
+          taskTimeout > 0
             ? Promise.race([
                 execution,
                 new Promise<never>((_, reject) => {
                   timer = setTimeout(
                     () =>
-                      reject(new Error(`Task timed out after ${timeout}ms`)),
-                    timeout
+                      reject(
+                        new Error(`Task timed out after ${taskTimeout}ms`)
+                      ),
+                    taskTimeout
                   );
                 }),
               ])
@@ -130,7 +133,7 @@ export class ParallelExecutor {
   ): Promise<T[]> {
     const results = await this.execute(tasks, options);
     return results
-      .filter((r): r is TaskResult<T> & { data: T } => r.data !== undefined)
+      .filter((r): r is TaskResult<T> & { data: T } => r.error === undefined)
       .map((r) => r.data);
   }
 

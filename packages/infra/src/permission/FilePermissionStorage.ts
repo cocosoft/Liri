@@ -157,6 +157,29 @@ export class FilePermissionStorage implements PermissionStorage {
   >();
 
   /**
+   * 权限存储版本：四份 JSON 文件的 mtime+size 摘要，供判定缓存跨实例失效。
+   * 文件缺失不抛错（用 `-` 占位），避免拦截权限判定。
+   */
+  async getCacheVersion(): Promise<string> {
+    const files = [
+      this.rulesPath,
+      this.rolesPath,
+      this.usersPath,
+      this.resourcesPath,
+    ];
+    return files
+      .map((filePath) => {
+        try {
+          const stat = fs.statSync(filePath);
+          return `${stat.mtimeMs}:${stat.size}`;
+        } catch {
+          return '-';
+        }
+      })
+      .join('|');
+  }
+
+  /**
    * 保存权限规则
    * @param rule 权限规则
    * @returns 规则ID

@@ -132,6 +132,11 @@ export interface PermissionDecision {
  * 权限存储接口
  */
 export interface PermissionStorage {
+  /**
+   * 可选存储版本（mtime/size 等）；变化时判定缓存立即失效。
+   * 内存/测试存储可不实现。
+   */
+  getCacheVersion?(): Promise<string> | string;
   saveRule(rule: PermissionRule): Promise<string>;
   getRule(id: string): Promise<PermissionRule | null>;
   /** 全量规则（快照/面板用；按资源/角色/用户分别查会漏掉悬空绑定） */

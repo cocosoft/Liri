@@ -88,8 +88,11 @@ export class FineGrainedPermissionManager {
   async checkPermission(
     context: PermissionContext
   ): Promise<PermissionDecision> {
-    // 生成缓存键
-    const cacheKey = this.generateCacheKey(context);
+    // 生成缓存键：纳入存储版本 ⇒ 文件被其他实例/进程修改后立即失效
+    const storageVersion = this.storage.getCacheVersion
+      ? await this.storage.getCacheVersion()
+      : '';
+    const cacheKey = `${this.generateCacheKey(context)}:${storageVersion}`;
 
     // 检查缓存
     const cached = this.cache.get(cacheKey);
@@ -266,7 +269,9 @@ export class FineGrainedPermissionManager {
    * @returns 资源ID
    */
   async addResource(resource: Resource): Promise<string> {
-    return await this.storage.saveResource(resource);
+    const id = await this.storage.saveResource(resource);
+    this.clearCache();
+    return id;
   }
 
   /**
@@ -297,7 +302,9 @@ export class FineGrainedPermissionManager {
    * @returns 用户ID
    */
   async addUser(user: User): Promise<string> {
-    return await this.storage.saveUser(user);
+    const id = await this.storage.saveUser(user);
+    this.clearCache();
+    return id;
   }
 
   /**
@@ -315,7 +322,9 @@ export class FineGrainedPermissionManager {
    * @returns 角色ID
    */
   async addRole(role: Role): Promise<string> {
-    return await this.storage.saveRole(role);
+    const id = await this.storage.saveRole(role);
+    this.clearCache();
+    return id;
   }
 
   /**

@@ -77,6 +77,24 @@ describe('ProjectContextService.serializeToLines — domain round-trip', () => {
     expect(parsed.find((e) => e.content === 'g')?.domain).toBe('A');
   });
 
+  it('内容/域名中的换行归一化为单行，不拆分类型', () => {
+    const lines = ProjectContextService.serializeToLines([
+      {
+        type: 'goal' as const,
+        content: '第一行\r\n第二行\n第三行',
+        domain: 'A\nB',
+      },
+    ]);
+    const parsed = ProjectContextService.parseLines(lines);
+
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0]).toMatchObject({
+      type: 'goal',
+      content: '第一行 第二行 第三行',
+      domain: 'A B',
+    });
+  });
+
   it('保留多个域及域内类型排序', () => {
     const lines = ProjectContextService.serializeToLines([
       { type: 'scope' as const, content: 's', domain: 'A' },

@@ -173,6 +173,33 @@ describe("CouncilAgentRolesPage 启禁用切换（issue #568）", () => {
     expect(await screen.findByText(/reload failed/)).toBeTruthy();
   });
 
+  it("保存进行中取消按钮禁用且不关闭弹窗（issue #927）", async () => {
+    let resolvePut!: () => void;
+    h.put.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvePut = resolve;
+        }),
+    );
+    render(
+      <MemoryRouter>
+        <CouncilAgentRolesPage />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("架构师");
+    fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+    const cancel = screen.getByRole("button", { name: "取消" });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(cancel).toBeDisabled();
+    expect(screen.getByDisplayValue("架构师")).toBeTruthy();
+
+    resolvePut();
+    await waitFor(() =>
+      expect(screen.queryByDisplayValue("架构师")).toBeNull(),
+    );
+  });
+
   it("角色保存成功后列表重载失败仍显示已保存内容（issue #864）", async () => {
     let roleGets = 0;
     h.get.mockImplementation((url: string) => {

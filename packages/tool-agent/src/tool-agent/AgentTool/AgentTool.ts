@@ -1666,7 +1666,12 @@ export class AgentTool implements Tool {
       createdAt: Date.now(),
       startedAt: Date.now(),
     };
-    const bgTask = new BackgroundAgentTask(bgInfo, taskId);
+    const bgTask = new BackgroundAgentTask(bgInfo, taskId, async () => {
+      // issue #754：task_stop / taskRegistry.kill 必须真正中止底层 run
+      if (!this.stopAgent(agentId, { privileged: true })) {
+        throw new Error(`后台 Agent run 不可取消: ${agentId}`);
+      }
+    });
     taskRegistry.register(bgTask, taskId);
 
     this.runSwarmPath(params)
@@ -1791,7 +1796,12 @@ export class AgentTool implements Tool {
       createdAt: Date.now(),
       startedAt: Date.now(),
     };
-    const bgTask = new BackgroundAgentTask(bgInfo, taskId);
+    const bgTask = new BackgroundAgentTask(bgInfo, taskId, async () => {
+      // issue #754：task_stop / taskRegistry.kill 必须真正中止底层 run
+      if (!this.stopAgent(agentId, { privileged: true })) {
+        throw new Error(`后台 Agent run 不可取消: ${agentId}`);
+      }
+    });
     taskRegistry.register(bgTask, taskId);
 
     this.runWithEngine(

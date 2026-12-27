@@ -360,15 +360,24 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
 
               const lang =
                 language || selectedVoice.split('-').slice(0, 2).join('-');
-              const spd = speed || 1.0;
-              if (spd < 0.5 || spd > 2.0) {
-                logger.warn('TTSTool · 语速超出范围', { speed: spd });
+              // Issue #1581：0 不能当 falsy 回退默认；NaN/非数值不能绕过范围校验
+              const rawSpeed: unknown = speed ?? 1.0;
+              if (
+                typeof rawSpeed !== 'number' ||
+                !Number.isFinite(rawSpeed) ||
+                rawSpeed < 0.5 ||
+                rawSpeed > 2.0
+              ) {
+                logger.warn('TTSTool · 语速非法或超出范围', {
+                  speed: rawSpeed,
+                });
                 return {
                   failureKind: 'tool_error',
                   success: false,
                   error: 'speed must be between 0.5 and 2.0',
                 };
               }
+              const spd = rawSpeed;
 
               if (this.isSynthesizing) {
                 logger.warn('TTSTool · 正在合成中，拒绝并发请求');

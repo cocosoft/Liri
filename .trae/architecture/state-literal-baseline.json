@@ -2616,6 +2616,7 @@
       "packages/service/src/session/models/SessionTokenUsage.ts",
       "packages/service/src/session/remote/RemoteSessionManager.ts",
       "packages/service/src/session/state/sessionInvariant.ts",
+      "packages/service/src/session/storage/eventLineParse.ts",
       "packages/service/src/session/StorageAdapter.ts",
       "packages/service/src/session/TokenTracker.ts",
       "packages/service/src/streaming/IncrementalRetry.ts",
@@ -2648,8 +2649,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "merge integrate branch into main: sync state literal baseline for merged session/cron/log changes",
-  "generatedAt": "2026-12-26T23:12:24.123Z",
+  "reason": "sync pre-existing main eventLineParse unknown literal baseline while untracking dev_docs",
+  "generatedAt": "2026-12-27T00:11:42.541Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

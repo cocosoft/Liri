@@ -29,6 +29,21 @@ function RunLogDetailModal({
     return sec > 0 ? `${m}m ${sec}s` : `${m}m`;
   };
 
+  const deliveryStatusLabel = (status: string): string => {
+    switch (status) {
+      case "ok":
+        return t("cron.deliveryStatusOk", "Delivered");
+      case "failed":
+        return t("cron.deliveryStatusFailed", "Failed");
+      case "skipped":
+        return t("cron.deliveryStatusSkipped", "Skipped");
+      case "pending":
+        return t("cron.deliveryStatusPending", "Pending");
+      default:
+        return status;
+    }
+  };
+
   const getStatusStyle = (status?: string) => {
     if (status === "ok")
       return "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400";
@@ -76,6 +91,16 @@ function RunLogDetailModal({
 
         {/* 时间与耗时 */}
         <div className="grid grid-cols-2 gap-4">
+          {entry.scheduledAtMs !== undefined && (
+            <div>
+              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
+                {t("cron.scheduledAt", "Scheduled At")}
+              </label>
+              <p className="text-sm text-gray-900 dark:text-gray-100">
+                {formatTs(entry.scheduledAtMs)}
+              </p>
+            </div>
+          )}
           <div>
             <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
               {t("cron.runAt", "Run At")}
@@ -152,7 +177,7 @@ function RunLogDetailModal({
               {t("cron.deliveryStatus", "Delivery")}
             </label>
             <p className="text-sm text-gray-900 dark:text-gray-100">
-              {entry.deliveryStatus}
+              {deliveryStatusLabel(entry.deliveryStatus)}
               {entry.deliveryError && (
                 <span className="text-red-500 ml-2">
                   ({entry.deliveryError})

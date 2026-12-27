@@ -59,6 +59,7 @@ import {
 } from './CompileProgressTracker';
 import { RAW_STAT_CONCURRENCY } from './defaults';
 import { callKnowledgeLlm } from './llmCall';
+import { KnowledgeConfig } from './KnowledgeConfig';
 import { resolveGeneratedPagePath } from './generatedPagePath';
 import { writeAuditLog } from './KnowledgeAuditLogger';
 import {
@@ -1002,6 +1003,14 @@ export class KnowledgeCompiler {
     targetPath: string,
     model?: string
   ): Promise<Array<{ filePath: string; content: string }>> {
+    const compilerConfig = (await KnowledgeConfig.load()).compiler;
+    const minRaw = Math.floor(Number(compilerConfig.minPagesPerFile));
+    const maxRaw = Math.floor(Number(compilerConfig.maxPagesPerFile));
+    const minPages = Number.isFinite(minRaw) && minRaw >= 1 ? minRaw : 2;
+    const maxPages =
+      Number.isFinite(maxRaw) && maxRaw >= minPages
+        ? maxRaw
+        : Math.max(8, minPages);
     const systemPrompt = `你是一个知识库编译助手。采用 "many-to-many" 编译范型：
 一条源文件应产出多个独立 wiki 页面（摘要页 + 相关概念页）。
 
@@ -1057,7 +1066,7 @@ summary: 概念简介
 注意：
 - 所有页面使用 [[]] Wiki 链接互相引用
 - 如果已有相关概念页面存在，在末尾添加 "## 更新记录" 备注变更
-- 输出必须包含至少 2 页，最多 8 页`;
+- 输出必须包含至少 ${minPages} 页，最多 ${maxPages} 页`;
 
     const messages: AIMessage[] = [
       {

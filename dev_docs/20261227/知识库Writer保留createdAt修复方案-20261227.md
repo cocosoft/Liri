@@ -40,3 +40,10 @@ if (exists) {
 - 更新保留 createdAt、刷新 updatedAt；新建文档 createdAt 正常；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #317`。
+
+## 实施结果（2026-12-27）
+
+- `KnowledgeBaseWriter.writeEntry` 读取既有 frontmatter 的 createdAt（存在时保留），更新时复用既有内容，`updatedAt` 刷新为当前时间。
+- 新增 `app/tests/knowledge/writerPreserveCreatedAt.test.ts`（1 pass）。
+- 关联 issue：#317（提交 `Fixes #317` 后关闭）。
+

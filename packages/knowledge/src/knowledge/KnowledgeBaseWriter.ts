@@ -37,7 +37,7 @@ import { isPathWithin, resolveKnowledgeDir } from '@openliri/infra/environment';
 import { sanitizeFileName as sanitizeFileNameBase } from '@openliri/service/services/file/fileNaming';
 import type { EventBus } from '@openliri/kernel';
 import { KnowledgeDedupStrategy } from './KnowledgeDedupStrategy';
-import { yamlQuote } from './frontmatter';
+import { parseKnowledgeFrontmatter, yamlQuote } from './frontmatter';
 
 export interface KnowledgeBaseEntry {
   title: string;
@@ -125,18 +125,26 @@ export class KnowledgeBaseWriter {
     try {
       await this.ensureDir();
 
+      const exists = existsSync(filePath);
+      const nowIso = new Date().toISOString();
+      let existing: string | null = null;
+      let createdAt = nowIso;
+      if (exists) {
+        existing = await readFile(filePath, 'utf-8');
+        const parsedCreatedAt =
+          parseKnowledgeFrontmatter(existing).frontmatter.createdAt;
+        if (parsedCreatedAt) createdAt = parsedCreatedAt;
+      }
       const frontmatter = this.buildFrontmatter({
         title: entry.title,
         tags: entry.tags,
         category: entry.category,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        createdAt,
+        updatedAt: nowIso,
         source: entry.source,
       });
 
       const fullContent = `${frontmatter}\n\n${entry.content}\n`;
-
-      const exists = existsSync(filePath);
       let action: WriteResult['action'] = 'skipped';
 
       // 去重检查：写入新文件时检测是否与已有文档重复
@@ -153,8 +161,7 @@ export class KnowledgeBaseWriter {
         }
       }
 
-      if (exists) {
-        const existing = await readFile(filePath, 'utf-8');
+      if (exists && existing !== null) {
         const existingContent = this.stripFrontmatter(existing);
 
         // P5（2026-09-01）：内容归一化比较——模型常对同一文档做"格式微调"

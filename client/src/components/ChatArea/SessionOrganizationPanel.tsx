@@ -249,6 +249,12 @@ export default function SessionOrganizationPanel({
   const [busy, setBusy] = useState(false);
   const [sideChatCreating, setSideChatCreating] = useState(false);
   const [sideChatError, setSideChatError] = useState<string | null>(null);
+  const [sideChatArchivingId, setSideChatArchivingId] = useState<
+    string | null
+  >(null);
+  const [sideChatActionError, setSideChatActionError] = useState<string | null>(
+    null,
+  );
   const [titleRegenerating, setTitleRegenerating] = useState(false);
   const [titleFeedback, setTitleFeedback] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<
@@ -779,6 +785,37 @@ export default function SessionOrganizationPanel({
     }
   };
 
+  // 2026-12-28 Issue #1703（对标 DSH sidechat 行操作）：复制侧会话 ID / 归档已用侧会话
+  const handleCopySideChatId = (id: string) => {
+    const writing = navigator.clipboard?.writeText?.(id);
+    void writing?.catch((err: unknown) => {
+      logger.warn("复制侧会话 ID 失败", { sessionId: id, error: String(err) });
+    });
+  };
+
+  const handleArchiveSideChat = async (id: string) => {
+    setSideChatArchivingId(id);
+    setSideChatActionError(null);
+    try {
+      await sessionService.archive(id);
+      await useSessionStore.getState().loadSessions();
+      setReloadKey((value) => value + 1);
+    } catch (err) {
+      setSideChatActionError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : t("chat.archiveFailed"),
+      );
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "archiveSideChat" },
+        "warn",
+      );
+    } finally {
+      setSideChatArchivingId(null);
+    }
+  };
+
   /** 2026-12-27 Issue #720：显式重新生成标题（DSH sessionTitle.refresh 对标） */
   const handleRegenerateTitle = async () => {
     if (titleRegenerating) return;
@@ -1172,34 +1209,65 @@ export default function SessionOrganizationPanel({
                   : status === "attention"
                     ? t("chat.sidechatStatusAttention")
                     : t("chat.sidechatStatusDone");
+              const archiveDisabled =
+                sideChatArchivingId === item.id ||
+                status === "running" ||
+                status === "attention";
               return (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-testid={`sidechat-activity-item-${item.id}`}
-                  onClick={() =>
-                    void useSessionStore.getState().switchSession(item.id)
-                  }
-                  className="flex w-full items-center gap-1 text-left text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-300"
-                  title={item.title || item.id}
-                >
-                  <span
-                    data-testid={`sidechat-activity-status-${item.id}`}
-                    className={`shrink-0 rounded px-1 text-[10px] ${
-                      status === "running"
-                        ? "bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-300"
-                        : status === "attention"
-                          ? "bg-amber-100 text-amber-600 dark:bg-amber-900/40 dark:text-amber-300"
-                          : "bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400"
-                    }`}
+                <div key={item.id} className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    data-testid={`sidechat-activity-item-${item.id}`}
+                    onClick={() =>
+                      void useSessionStore.getState().switchSession(item.id)
+                    }
+                    className="flex min-w-0 flex-1 items-center gap-1 text-left text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-300"
+                    title={item.title || item.id}
                   >
-                    {statusLabel}
-                  </span>
-                  <span className="truncate">{item.title || item.id}</span>
-                </button>
+                    <span
+                      data-testid={`sidechat-activity-status-${item.id}`}
+                      className={`shrink-0 rounded px-1 text-[10px] ${
+                        status === "running"
+                          ? "bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-300"
+                          : status === "attention"
+                            ? "bg-amber-100 text-amber-600 dark:bg-amber-900/40 dark:text-amber-300"
+                            : "bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400"
+                      }`}
+                    >
+                      {statusLabel}
+                    </span>
+                    <span className="truncate">{item.title || item.id}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid={`sidechat-activity-copy-${item.id}`}
+                    onClick={() => handleCopySideChatId(item.id)}
+                    className="shrink-0 rounded px-1 py-0.5 text-[10px] text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700"
+                    title={t("chat.sidechatCopyId")}
+                  >
+                    {t("chat.sidechatCopyId")}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid={`sidechat-activity-archive-${item.id}`}
+                    disabled={archiveDisabled}
+                    onClick={() => void handleArchiveSideChat(item.id)}
+                    className="shrink-0 rounded px-1 py-0.5 text-[10px] text-gray-400 hover:bg-gray-200 disabled:opacity-40 dark:hover:bg-gray-700"
+                    title={t("chat.sidechatArchive")}
+                  >
+                    {sideChatArchivingId === item.id
+                      ? "…"
+                      : t("chat.sidechatArchive")}
+                  </button>
+                </div>
               );
             })}
           </div>
+          {sideChatActionError && (
+            <div className="mt-1 text-[10px] text-red-500">
+              {sideChatActionError}
+            </div>
+          )}
         </div>
       )}
 

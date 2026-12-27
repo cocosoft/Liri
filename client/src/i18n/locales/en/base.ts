@@ -716,6 +716,8 @@ const enBase = {
     sidechatStatusRunning: "Running",
     sidechatStatusAttention: "Needs attention",
     sidechatStatusDone: "Done",
+    sidechatCopyId: "Copy ID",
+    sidechatArchive: "Archive",
     filterPinned: "Pinned",
     /** 2026-12-07 (P2-1): additional filter chips */
     filterRunning: "Running",

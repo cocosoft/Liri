@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   updateSessionMeta: vi.fn(),
   revertSessionToTurn: vi.fn(),
   createSideChatSession: vi.fn(),
+  archive: vi.fn(),
   staleSessionCache: vi.fn(),
   loadSessions: vi.fn(),
   switchSession: vi.fn(),
@@ -45,6 +46,7 @@ vi.mock("../services/sessionService", () => ({
     revertSessionToTurn: mocks.revertSessionToTurn,
     updateSection: vi.fn(),
     createSideChatSession: mocks.createSideChatSession,
+    archive: mocks.archive,
     getSessionTelemetry: vi.fn(),
     searchSessionOccurrences: vi.fn(),
     searchEvents: vi.fn(),
@@ -298,6 +300,48 @@ describe("SessionOrganizationPanel 线程附件", () => {
     expect(src).not.toMatch(
       /createSideChatSession\([\s\S]{0,160}"侧边对话"/
     );
+  });
+
+  it("Issue #1703 侧边对话活动行支持复制 ID 与归档，运行中禁用归档", async () => {
+    mocks.getLineage.mockResolvedValue({
+      ancestors: [],
+      children: [
+        {
+          id: "side-done",
+          title: "已完成侧会话",
+          sideChat: true,
+          used: true,
+          status: "completed",
+        },
+        {
+          id: "side-run",
+          title: "运行侧会话",
+          sideChat: true,
+          used: true,
+          status: "running",
+        },
+      ],
+    });
+    mocks.archive.mockResolvedValue({ ok: true });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByTestId("sidechat-activity-section");
+
+    const runArchive = screen.getByTestId(
+      "sidechat-activity-archive-side-run"
+    ) as HTMLButtonElement;
+    expect(runArchive.disabled).toBe(true);
+
+    fireEvent.click(screen.getByTestId("sidechat-activity-copy-side-done"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("side-done"));
+
+    fireEvent.click(screen.getByTestId("sidechat-activity-archive-side-done"));
+    await waitFor(() => expect(mocks.archive).toHaveBeenCalledWith("side-done"));
+    await waitFor(() => expect(mocks.loadSessions).toHaveBeenCalled());
   });
 
   it("支持修改自动续跑策略", async () => {

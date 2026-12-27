@@ -2,7 +2,7 @@
 
 - Issue: [#678](https://github.com/cocosoft/Liri/issues/678) `[bug] TaskDecomposer 贪婪正则跨 JSON 对象导致分解解析失败并静默降级为单步`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/router/jsonObjectExtractor.ts`（新增，共享 helper）
   - `app/src/ai/router/TaskDecomposer.ts`
@@ -70,6 +70,10 @@
 - 不改 `OrchEngine` 执行与合成逻辑。
 - 不新增依赖。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #678）
+- 新增 `jsonObjectExtractor.ts` 共享 `extractJsonObject(content, requiredKey?)`（括号配平 + 字符串/转义感知、逐个 `{` 候选、可要求必需键）。
+- `JudgeService.ts` 改用共享 helper（删除私有实现，`extractJsonObject(content, 'tier')`）；`TaskDecomposer.ts` 改用 `extractJsonObject(content, 'subTasks') ?? JSON.parse(content)`，移除贪婪正则；shape 校验/归一化/截断逻辑不变。
+- 新增 `taskDecomposerJsonParsing.test.ts`：目标后带示例对象、前置其它 JSON、纯 JSON 回归。
+- 验证：定向回归 **47 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

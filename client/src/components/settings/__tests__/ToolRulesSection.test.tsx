@@ -551,9 +551,7 @@ describe("ToolRulesSection — F2：暂停粒度（全局 / 会话 / 工作区�
     });
 
     render(<ToolRulesSection isDark={false} />);
-    const label = String(
-      i18n.t("settings.toolsRulesTimeoutAutoApproveLabel"),
-    );
+    const label = String(i18n.t("settings.toolsRulesTimeoutAutoApproveLabel"));
     const box = (await screen.findByLabelText(label)) as HTMLInputElement;
     expect(box.checked).toBe(false);
     expect(box.disabled).toBe(false);
@@ -683,5 +681,35 @@ describe("ToolRulesSection — 规则健康：观察期未满不出「未命中�
     await waitFor(() => {
       expect(screen.getByText("近 90 天没有长期未命中的规则")).toBeDefined();
     });
+  });
+});
+
+describe("ToolRulesSection — 工具名单刷新失败不误报保存失败（#765）", () => {
+  it("规则写入成功后 visibility reject ⇒ 不显示保存失败", async () => {
+    listRules.mockResolvedValue({
+      rules: [
+        {
+          id: "r1",
+          behavior: "allow",
+          toolName: "bash",
+          source: "user",
+          priority: 0,
+        },
+      ],
+      summary: { ...SUMMARY, total: 1, allow: 1 },
+    });
+    render(<ToolRulesSection isDark={false} />);
+
+    const select = await waitFor(() =>
+      screen.getByLabelText("bash 的权限行为"),
+    );
+    visibility.mockRejectedValue(new Error("visibility down"));
+    fireEvent.change(select, { target: { value: "deny" } });
+
+    await waitFor(() => {
+      expect(updateRule).toHaveBeenCalledWith("r1", { behavior: "deny" });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(screen.queryByText("保存失败")).toBeNull();
   });
 });

@@ -106,11 +106,22 @@ export default function ToolRulesSection({ isDark }: Props) {
   const [search, setSearch] = useState("");
 
   const reload = async () => {
-    const [nextEntries, nextRules] = await Promise.all([
-      toolService.visibility(),
+    // #765：工具名单是辅助数据（来自可见性报表），读取失败不得让已成功的规则写入误报失败
+    const [entriesResult, nextRules] = await Promise.all([
+      toolService.visibility().then(
+        (value) => ({ ok: true as const, value }),
+        (error) => ({ ok: false as const, error }),
+      ),
       permissionService.listRules(),
     ]);
-    setEntries(nextEntries);
+    if (entriesResult.ok) {
+      setEntries(entriesResult.value);
+    } else {
+      handleClientError(entriesResult.error, {
+        module: "components:settings:ToolRules",
+        action: "visibility",
+      });
+    }
     setRules(nextRules.rules ?? []);
     setApprovalPause(nextRules.approvalPause ?? null);
     setTimeoutAutoApprove(

@@ -1077,8 +1077,9 @@ export class MemoryManagerImpl
           });
 
           const selectedIds = parseSelectionResult(chatResult.content);
-          if (selectedIds.length > 0) {
-            const selected = applySelection(items, selectedIds);
+          const selected = applySelection(items, selectedIds);
+          if (selectedIds.length > 0 && selected.length === 0) logger.warn("LLM 精选返回无效 ID，降级为 top-K", { candidates: combined.length });
+          if (selected.length > 0) {
             const selectedIdSet = new Set(selected.map((s) => s.id));
             const refined = combined.filter((m) => selectedIdSet.has(m.id));
             logger.info("LLM 精选记忆完成", {

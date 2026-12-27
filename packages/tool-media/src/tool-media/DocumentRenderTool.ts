@@ -297,10 +297,22 @@ export function createDocumentRenderTool(): Tool {
         typeof input.dpi === 'number' && Number.isFinite(input.dpi)
           ? input.dpi
           : undefined;
-      const format =
-        input.format === 'jpeg' || input.format === 'png'
-          ? input.format
+      // Issue #1538：format 运行期白名单（jpeg/png），非法值不得静默回退默认 jpeg
+      const rawFormat =
+        typeof input.format === 'string' && input.format.trim() !== ''
+          ? input.format.trim().toLowerCase()
           : undefined;
+      let format: 'jpeg' | 'png' | undefined;
+      if (rawFormat !== undefined) {
+        if (rawFormat !== 'jpeg' && rawFormat !== 'png') {
+          return failure(
+            `Unsupported format: ${String(input.format)}`,
+            MediaErrorCode.FORMAT_UNSUPPORTED,
+            'tool_error'
+          );
+        }
+        format = rawFormat;
+      }
       const attachToContext = input.attachToContext === true;
 
       try {

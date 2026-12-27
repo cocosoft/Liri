@@ -30,14 +30,14 @@ start(port) 固定端口绑定成功后启动空闲超时 timer；绑定失败�
   - tryBind 失败时异常直接抛出，不启动 timer。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：
+- [x] **Step 1: 写失败测试**：
   - 获取空闲端口；`const listener = new AuthCodeListener('/callback', port); await listener.start(port);`
   - 断言 `(listener as unknown as { idleTimer: unknown }).idleTimer` 非 null（当前固定端口分支未启动 timer 失败）；`listener.close()` 后 idleTimer 已清（clearTimeout；可置 null 更好）；
   - 既有状态校验/回调测试（authCodeListenerStateCompare）回归。
-- [ ] **Step 2: 验证失败**：idleTimer 为 null。
-- [ ] **Step 3: 最小实现**：分支绑定成功设置 preferredPort + startIdleTimer。
-- [ ] **Step 4: 验证通过**：新测试 + authCodeListenerStateCompare + 认证回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：idleTimer 为 null。
+- [x] **Step 3: 最小实现**：分支绑定成功设置 preferredPort + startIdleTimer。
+- [x] **Step 4: 验证通过**：新测试 + authCodeListenerStateCompare + 认证回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

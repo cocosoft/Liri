@@ -102,10 +102,12 @@ export function normalizeSegmentPoints(
   rawLabels?: unknown
 ): { points: number[][]; labels: number[] } {
   if (!Array.isArray(rawPoints)) return { points: [], labels: [] };
+  const normalizedLabels = Array.isArray(rawLabels) ? rawLabels : [];
   const points: number[][] = [];
   const labels: number[] = [];
-  for (const raw of rawPoints) {
+  for (let rawIndex = 0; rawIndex < rawPoints.length; rawIndex += 1) {
     if (points.length >= MAX_SEGMENT_POINTS) break;
+    const raw = rawPoints[rawIndex];
     let x = Number.NaN;
     let y = Number.NaN;
     if (
@@ -129,11 +131,8 @@ export function normalizeSegmentPoints(
       continue;
     }
     points.push([x, y]);
-  }
-  const normalizedLabels = Array.isArray(rawLabels) ? rawLabels : [];
-  for (let i = 0; i < points.length; i += 1) {
-    const label = normalizedLabels[i];
-    labels.push(label === 0 ? 0 : 1);
+    // Issue #1362：按原始 rawPoints 下标取 label，非法点被过滤时其 label 一并丢弃
+    labels.push(normalizedLabels[rawIndex] === 0 ? 0 : 1);
   }
   return { points, labels };
 }

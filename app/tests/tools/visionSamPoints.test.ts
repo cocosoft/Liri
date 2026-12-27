@@ -66,4 +66,34 @@ describe('SAM 点提示归一化', () => {
       'array'
     );
   });
+
+  it('过滤非法点后标签按原始点位置对齐', () => {
+    expect(
+      normalizeSegmentPoints(
+        [[-1, 10], [100, 200], 'bad', [300, 400]],
+        [0, 1, 1, 0]
+      )
+    ).toEqual({
+      points: [
+        [100, 200],
+        [300, 400],
+      ],
+      labels: [1, 0],
+    });
+  });
+
+  it('首个点非法时后续有效点标签不被错配', () => {
+    expect(
+      normalizeSegmentPoints(
+        [
+          [-1, 10],
+          [5, 6],
+        ],
+        [0, 1]
+      )
+    ).toEqual({
+      points: [[5, 6]],
+      labels: [1],
+    });
+  });
 });

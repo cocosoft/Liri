@@ -628,13 +628,15 @@ export const knowledgeService = {
     return data.items ?? [];
   },
 
-  /** P2#18：永久删除回收站条目 */
-  purgeTrash: async (docPath: string): Promise<boolean> => {
-    const params = new URLSearchParams();
-    params.set("docPath", docPath);
-    const res = await http.delete<{ purged: boolean }>(
-      `${ENDPOINTS.knowledge.trash}?${params.toString()}`,
-    );
+  /** P2#18：永久删除回收站条目（不传 docPath 清空全部） */
+  purgeTrash: async (docPath?: string): Promise<boolean> => {
+    let url: string = ENDPOINTS.knowledge.trash;
+    if (docPath) {
+      const params = new URLSearchParams();
+      params.set("docPath", docPath);
+      url = `${url}?${params.toString()}`;
+    }
+    const res = await http.delete<{ purged: boolean }>(url);
     if (res.ok) return true;
     handleClientError(
       new Error(res.error?.message ?? i18n.t("knowledge.purgeFailed")),

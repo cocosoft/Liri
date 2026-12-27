@@ -34,6 +34,7 @@ import {
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
 import { getLogger } from '@openliri/infra/monitoring';
 import { isExposedDeployment } from '../requestIdentity';
+import { loginAttemptLimiter } from '../auth/LoginAttemptLimiter';
 
 const logger = getLogger('http:auth');
 
@@ -87,6 +88,14 @@ function parseCredentialsRequest(raw: string): ParsedCredentials {
 function writeBadRequest(res: http.ServerResponse, message: string): void {
   res.writeHead(400, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ error: { message } }));
+}
+
+/** 登录限流的客户端地址（来自 socket；测试 mock/缺失时回落 unknown） */
+function getLoginClientAddress(req: http.IncomingMessage): string {
+  const address = req.socket?.remoteAddress;
+  return typeof address === 'string' && address.length > 0
+    ? address
+    : 'unknown';
 }
 
 // 演进项（真实用户体系基础）：用户持久化到 {data}/auth/users.json（密码哈希），
@@ -253,10 +262,31 @@ export async function handleAuthLogin(
     }
     const { username, password } = parsed;
 
+    const throttleKey = `${username}\u0000${getLoginClientAddress(req)}`;
+    const throttleState = loginAttemptLimiter.check(throttleKey);
+    if (throttleState.blocked) {
+      res.writeHead(429, {
+        'Content-Type': 'application/json',
+        'Retry-After': String(
+          Math.max(1, Math.ceil(throttleState.retryAfterMs / 1000))
+        ),
+      });
+      res.end(
+        JSON.stringify({
+          error: {
+            message: '登录尝试过于频繁，请稍后再试',
+            retry_after_ms: throttleState.retryAfterMs,
+          },
+        })
+      );
+      return;
+    }
+
     const storedUser = authUserStore.verify(username, password)
       ? authUserStore.getUser(username)
       : undefined;
     if (!storedUser) {
+      loginAttemptLimiter.recordFailure(throttleKey);
       res.writeHead(401, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
@@ -265,6 +295,7 @@ export async function handleAuthLogin(
       );
       return;
     }
+    loginAttemptLimiter.reset(throttleKey);
 
     const isAdmin = storedUser.role === 'admin';
     const permissions = isAdmin

@@ -44,6 +44,28 @@ describe('ProjectStore — 模板返回值隔离', () => {
   });
 });
 
+describe('ProjectStore.removeWorkItem — 未关联 no-op', () => {
+  it('移除未关联工作项不刷新 updatedAt 且不写盘；已关联正常移除', () => {
+    const store = makeStore();
+    const p = store.create({
+      workspaceId: 'default',
+      name: 'p-remove',
+      delaySandbox: true,
+    });
+    store.save({ ...p, updatedAt: '2020-01-01T00:00:00.000Z' });
+
+    const noop = store.removeWorkItem(p.id, 'missing-work-item');
+    expect(noop?.updatedAt).toBe('2020-01-01T00:00:00.000Z');
+    expect(store.get(p.id)?.updatedAt).toBe('2020-01-01T00:00:00.000Z');
+
+    store.addWorkItem(p.id, 'w1');
+    expect(store.get(p.id)?.workItemIds).toEqual(['w1']);
+    const removed = store.removeWorkItem(p.id, 'w1');
+    expect(removed?.workItemIds).toEqual([]);
+    expect(store.get(p.id)?.workItemIds).toEqual([]);
+  });
+});
+
 describe('ProjectStore.update — completedAt 生命周期', () => {
   it('completed 改为 paused 时清理 completedAt；仅改名保持原值', () => {
     const store = makeStore();

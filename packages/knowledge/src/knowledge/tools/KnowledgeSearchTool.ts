@@ -45,6 +45,7 @@ import { resolveKnowledgeDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { matchesKnowledgeDomain } from '../search/routerText';
 const logger = getLogger('knowledge:tools:knowledgeSearchTool');
+const MAX_SEARCH_OFFSET = 5000;
 
 /**
  * 合并主检索（router）与补齐来源（原文块）结果：
@@ -221,7 +222,7 @@ export class KnowledgeSearchTool implements Tool {
         : 0.1;
       const rawOffset = Number(input.offset ?? 0);
       const offset = Number.isFinite(rawOffset)
-        ? Math.max(0, Math.floor(rawOffset))
+        ? Math.min(MAX_SEARCH_OFFSET, Math.max(0, Math.floor(rawOffset)))
         : 0;
       const domain = (input.domain as string) || undefined;
       const recordType = (input.recordType as string) || undefined;

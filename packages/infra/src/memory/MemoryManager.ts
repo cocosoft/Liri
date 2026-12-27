@@ -1725,12 +1725,20 @@ export class MemoryManagerImpl
    */
   async importMemoryFromMarkdown(filePath: string): Promise<string> {
     validateMemoryPath(filePath, "filePath");
-    const id = await this.store.importMemoryFromMarkdown(filePath);
-
-    // 重新构建索引
-    await this.buildMemoryIndex();
-
-    return id;
+    return withMemoryWriteLock(this.storeDir, async () => {
+      const id = await this.store.importMemoryFromMarkdown(filePath);
+      await this.buildMemoryIndex();
+      // GitHub #772：与普通写路径一致收口（缓存/关系/顶索引/冻结快照）
+      const imported = await this.store.readMemory(id);
+      if (imported) {
+        this.recentSummaryCache = applyRecentSummaryCacheMutation(this.recentSummaryCache, { kind: "upsert", memory: imported });
+        const relCandidates = this.recentSummaryCache?.memories;
+        if (relCandidates) upsertTagRelationsForMemory(imported, relCandidates);
+      }
+      await this.store.updateMemoryIndex(await this.getAllMemories());
+      getFrozenSnapshotService().unfreezeAll();
+      return id;
+    });
   }
 
   /**

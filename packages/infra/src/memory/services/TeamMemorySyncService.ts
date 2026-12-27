@@ -591,6 +591,13 @@ export class TeamMemorySyncService {
           await this.downloadMemory(task.memoryId, task.content);
           result.downloaded++;
         } catch (error) {
+          if (error instanceof TeamMemorySyncSecretRejectedError) {
+            result.rejected += 1;
+            logger.warn('团队记忆下载被密钥扫描拒绝（拒收该条）', {
+              memoryId: task.memoryId,
+            });
+            continue;
+          }
           downloadFailures += 1;
           result.errors.push(`Download failed for ${task.memoryId}: ${error}`);
           if (isRetriableTeamMemorySyncError(error)) {
@@ -849,7 +856,15 @@ export class TeamMemorySyncService {
       this.localBaselines.delete(memoryId);
     } else {
       // `downloadMemory` 会同时刷新本地正文基线（2N-12）
-      await this.downloadMemory(memoryId);
+      try {
+        await this.downloadMemory(memoryId);
+      } catch (error) {
+        if (error instanceof TeamMemorySyncSecretRejectedError) {
+          logger.warn('网络团队记忆冲突采纳被密钥扫描拒绝', { memoryId });
+          return false;
+        }
+        throw error;
+      }
     }
 
     // 基线变化（删基线 / 下载刷新）落库，避免重启后回到旧基线
@@ -1452,6 +1467,13 @@ export class TeamMemorySyncService {
         ErrorSeverity.MEDIUM,
         'DOWNLOAD_CONTENT_MISSING'
       );
+    }
+    // GitHub #230：远端输入与上传/共享目录同口径，落盘前密钥扫描 fail-closed
+    if (this.config.enableSecretScan) {
+      const validation = this.secretScanner.validate(body);
+      if (!validation.valid) {
+        throw new TeamMemorySyncSecretRejectedError(memoryId);
+      }
     }
     await this.writeLocalMemory(memoryId, body);
 

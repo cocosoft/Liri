@@ -713,4 +713,37 @@ describe('团队记忆网络版 2N-5 全链（Bun.serve mock）', () => {
       'REMOTE-V1'
     );
   });
+
+  it('远端下载内容命中密钥 ⇒ 拒收不落盘（#230）', async () => {
+    const { baseUrl, putRemote } = startServer();
+    const localDir = makeDir('team-net-local-');
+    putRemote('net-secret', 'key sk-proj-abcdefghijklmnopqrstuvwxyz123456');
+    const service = makeService(baseUrl, localDir, 'tok');
+
+    const result = await service.sync();
+
+    expect(result.downloaded).toBe(0);
+    expect(result.rejected).toBe(1);
+    expect(existsSync(join(localDir, 'net-secret.md'))).toBe(false);
+  });
+
+  it('keep_shared 采纳远端密钥内容 ⇒ 返回 false 且本地不变（#230）', async () => {
+    const { baseUrl, putRemote } = startServer();
+    const localDir = makeDir('team-net-local-');
+    putRemote('net-m1', 'REMOTE-V1');
+    const service = await makeConflict(baseUrl, localDir);
+    putRemote('net-m1', 'key sk-proj-abcdefghijklmnopqrstuvwxyz123456');
+
+    const conflicted = await service.sync();
+    expect(conflicted.conflicts).toContain('net-m1');
+
+    const resolved = await service.resolveNetworkConflict(
+      'net-m1',
+      'keep_shared'
+    );
+    expect(resolved).toBe(false);
+    expect(readFileSync(join(localDir, 'net-m1.md'), 'utf-8').trim()).toBe(
+      'LOCAL-EDIT'
+    );
+  });
 });

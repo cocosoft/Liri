@@ -2,7 +2,7 @@
 
 - Issue: [#487](https://github.com/cocosoft/Liri/issues/487) `[bug] 模型增删改/批量导入后未即时刷新 ProviderRegistry 模型映射：最长 5 秒陈旧`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/ModelAPI.ts`
   - `app/tests/ai/modelMutationProviderSync.test.ts`（新增）
@@ -62,6 +62,9 @@
 - 不改 `syncDBProvidersToRegistry` 实现。
 - 不改定价面板 `PricingAPI.handleDeletePricing`（已动态调用 `cleanupDeletedModelArtifacts`，间接覆盖）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #487）
+- `ModelAPI.ts`：新增 `refreshProviderModelMappings()`（动态调用 `syncDBProvidersToRegistry()`，失败 warning）；`handleCreateCustomModel` / `handleUpdateModel` / `handleBulkImportModels` / `cleanupDeletedModelArtifacts` 在 DB 写入成功后调用，响应前即时重建 ProviderRegistry 模型→Provider 映射。
+- 新增 `modelMutationProviderSync.test.ts`：helper 实现与四处写路径接线顺序断言（upsert 之后、删除 helper 内）。
+- 验证：定向回归 **17 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`src/entrypoints/mcp-memory.ts` 既有类型错误）阻断，本次改动文件无类型报错。

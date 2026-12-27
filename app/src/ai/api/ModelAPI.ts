@@ -36,6 +36,22 @@ import { parseBody, sendJson, sendError } from './utils.js';
 
 const logger = getLogger('ai:model-api');
 
+/**
+ * 模型 DB 写操作后即时重建 ProviderRegistry 的模型→Provider 映射，
+ * 避免最长 5 秒依赖 TopologyWatcher 轮询导致即时路由失败/误路由。
+ */
+async function refreshProviderModelMappings(): Promise<void> {
+  try {
+    const { syncDBProvidersToRegistry } =
+      await import('../providers/ProviderSyncService.js');
+    await syncDBProvidersToRegistry();
+  } catch (er) {
+    logger.warning('同步模型→Provider 映射失败', {
+      error: (er as Error).message,
+    });
+  }
+}
+
 export async function handleCreateCustomModel(
   req: http.IncomingMessage,
   res: http.ServerResponse
@@ -127,6 +143,7 @@ export async function handleCreateCustomModel(
         error: (er as Error).message,
       });
     });
+    await refreshProviderModelMappings();
 
     logger.info('创建自定义模型成功', { modelId });
     sendJson(res, { data: record }, 201);
@@ -213,6 +230,7 @@ export async function handleBulkImportModels(
         error: (er as Error).message,
       });
     });
+    await refreshProviderModelMappings();
 
     sendJson(res, { data: { imported } }, 201);
   } catch (err) {
@@ -382,6 +400,7 @@ export async function handleUpdateModel(
         error: (er as Error).message,
       });
     });
+    await refreshProviderModelMappings();
 
     sendJson(res, { data: record });
   } catch (err) {
@@ -432,6 +451,7 @@ export async function cleanupDeletedModelArtifacts(model: {
       error: (er as Error).message,
     });
   });
+  await refreshProviderModelMappings();
 }
 
 export async function handleDeleteModel(

@@ -748,16 +748,54 @@ export class AgentRunStore {
  * 由 `JSON.stringify(AgentRunAttribution)` 写入；损坏时**不抛**（一行坏数据不应让整个
  * run 列表接口失败），但**记 warn** —— 回退不得掩盖错误（CS03-002）。
  */
+function isValidAttributionCandidate(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.nodeId === 'string' &&
+    candidate.nodeId.trim() !== '' &&
+    typeof candidate.kind === 'string' &&
+    typeof candidate.distance === 'number' &&
+    Number.isFinite(candidate.distance) &&
+    typeof candidate.score === 'number' &&
+    Number.isFinite(candidate.score) &&
+    Array.isArray(candidate.pathEvidenceRefs) &&
+    candidate.pathEvidenceRefs.every((ref) => typeof ref === 'string')
+  );
+}
+
 function parseAttribution(value: unknown): AgentRunAttribution | undefined {
   if (typeof value !== 'string' || value.length === 0) return undefined;
+  let parsed: unknown;
   try {
-    return JSON.parse(value) as AgentRunAttribution;
+    parsed = JSON.parse(value);
   } catch (error) {
     logger.warn('attribution_json 解析失败（该行按无归因处理）', {
       error: String(error),
     });
     return undefined;
   }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    logger.warn('attribution_json 形状不合法（该行按无归因处理）', {
+      reason: 'not_object',
+    });
+    return undefined;
+  }
+  const record = parsed as Record<string, unknown>;
+  if (
+    typeof record.failedNodeId !== 'string' ||
+    record.failedNodeId.trim() === '' ||
+    !Array.isArray(record.candidates) ||
+    !record.candidates.every(isValidAttributionCandidate)
+  ) {
+    logger.warn('attribution_json 形状不合法（该行按无归因处理）', {
+      reason: 'invalid_fields',
+    });
+    return undefined;
+  }
+  return parsed as AgentRunAttribution;
 }
 
 /**

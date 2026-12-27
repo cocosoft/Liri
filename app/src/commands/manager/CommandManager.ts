@@ -458,17 +458,23 @@ export class CommandManager {
 
     const partialName = partial.slice(1).toLowerCase();
     const suggestions: string[] = [];
+    const seen = new Set<string>();
+    const push = (value: string): void => {
+      if (seen.has(value)) return;
+      seen.add(value);
+      suggestions.push(value);
+    };
 
     for (const cmd of this.registry.getVisible()) {
       if (cmd.name.toLowerCase().startsWith(partialName)) {
-        suggestions.push(`/${cmd.name}`);
+        push(`/${cmd.name}`);
       }
 
       if (cmd.aliases) {
         for (const alias of cmd.aliases) {
-          if (alias.toLowerCase().startsWith(partialName)) {
-            suggestions.push(`/${alias}`);
-          }
+          if (!alias.toLowerCase().startsWith(partialName)) continue;
+          if (this.registry.getCommand(alias) !== cmd) continue;
+          push(`/${alias}`);
         }
       }
     }

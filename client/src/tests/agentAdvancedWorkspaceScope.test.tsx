@@ -425,6 +425,90 @@ describe("Agent 高级管理：真实数据源接线", () => {
     });
   });
 
+  it("控制面加载失败显示错误提示（issue #782）", async () => {
+    h.get.mockImplementation((path: string) => {
+      if (path === "/v1/agents/catalog") {
+        return Promise.resolve({
+          entries: [
+            {
+              agentId: "general",
+              name: "General",
+              description: "General purpose agent",
+              source: "builtin",
+              kind: "selectable",
+              enabled: true,
+              model: null,
+              canDelegate: false,
+              supportBackground: true,
+            },
+          ],
+          defaultStrategy: "general",
+        });
+      }
+      if (path === "/v1/agents/control") {
+        return Promise.reject(new Error("control failed"));
+      }
+      if (path === "/v1/soul") {
+        return Promise.resolve({ data: { content: "# SOUL" } });
+      }
+      return Promise.reject(new Error(`unexpected path: ${path}`));
+    });
+
+    render(<AgentAdvancedPage />);
+
+    expect(await screen.findByText(/control failed/)).toBeTruthy();
+    expect(screen.getByText("General")).toBeTruthy();
+  });
+
+  it("Swarm 编排视图不展示禁用角色（issue #783）", async () => {
+    h.get.mockImplementation((path: string) => {
+      if (path === "/v1/agents/catalog") {
+        return Promise.resolve({
+          entries: [
+            {
+              agentId: "general",
+              name: "General",
+              description: "General purpose agent",
+              source: "builtin",
+              kind: "selectable",
+              enabled: true,
+              model: null,
+              canDelegate: false,
+              supportBackground: true,
+            },
+            {
+              agentId: "disabled-role",
+              name: "禁用角色",
+              description: "被禁用的数据库角色",
+              source: "db",
+              kind: "selectable",
+              enabled: false,
+              model: null,
+              canDelegate: false,
+              supportBackground: false,
+            },
+          ],
+          defaultStrategy: "general",
+        });
+      }
+      if (path === "/v1/agents/control") {
+        return Promise.resolve({ agents: [] });
+      }
+      if (path === "/v1/soul") {
+        return Promise.resolve({ data: { content: "# SOUL" } });
+      }
+      return Promise.reject(new Error(`unexpected path: ${path}`));
+    });
+
+    render(<AgentAdvancedPage />);
+    fireEvent.click(await screen.findByText("Swarm编排"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("swarm-general")).toBeTruthy(),
+    );
+    expect(screen.queryByTestId("swarm-disabled-role")).toBeNull();
+  });
+
   it("SOUL 加载失败不影响策略管理", async () => {
     h.get.mockImplementation((path: string) => {
       if (path === "/v1/agents/catalog") {

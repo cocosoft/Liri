@@ -97,11 +97,16 @@ function AgentAdvancedPage() {
       if (controlResult.status === "fulfilled") {
         setActiveAgents(controlResult.value.agents ?? []);
       } else {
-        handleClientError(controlResult.reason, {
+        const err = controlResult.reason;
+        handleClientError(err, {
           module: "views:AgentAdvanced",
           action: "loadControl",
         });
         setActiveAgents([]);
+        const controlError = err instanceof Error ? err.message : String(err);
+        setError((prev) =>
+          prev ? `${prev}; ${controlError}` : controlError,
+        );
       }
 
       if (soulResult.status === "fulfilled") {
@@ -181,26 +186,28 @@ function AgentAdvancedPage() {
   // PDCA 角色不是合法 `subagent_type`，不能作为默认执行策略（选择后会被解析链拒绝）。
   const strategies = buildStrategyOptions(catalog);
 
-  const swarmAgents = catalog.map((entry) => {
-    const running = activeAgents.some(
-      (a) =>
-        a.roleAgentId === entry.agentId ||
-        a.type === entry.agentId ||
-        a.id === entry.agentId,
-    );
-    return {
-      id: entry.agentId,
-      name: entry.name,
-      role:
-        entry.source === "db"
-          ? t("agent.customRole")
-          : entry.source === "pdca"
-            ? t("agent.pdcaRole")
-            : t("agent.builtinRole"),
-      status: running ? ("running" as const) : ("idle" as const),
-      connections: entry.canDelegate ? ["delegate"] : [],
-    };
-  });
+  const swarmAgents = catalog
+    .filter((entry) => entry.enabled !== false)
+    .map((entry) => {
+      const running = activeAgents.some(
+        (a) =>
+          a.roleAgentId === entry.agentId ||
+          a.type === entry.agentId ||
+          a.id === entry.agentId,
+      );
+      return {
+        id: entry.agentId,
+        name: entry.name,
+        role:
+          entry.source === "db"
+            ? t("agent.customRole")
+            : entry.source === "pdca"
+              ? t("agent.pdcaRole")
+              : t("agent.builtinRole"),
+        status: running ? ("running" as const) : ("idle" as const),
+        connections: entry.canDelegate ? ["delegate"] : [],
+      };
+    });
 
   const tabs: { key: AgentTab; labelKey: string }[] = [
     { key: "strategy", labelKey: "agent.strategySelector" },

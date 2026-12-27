@@ -108,6 +108,51 @@ describe('A3 EventBus.waterfall', () => {
     ).resolves.toBe('v');
   });
 
+  it('超时（fail-open）后迟到 handler 的 next 不再执行后续处理器', async () => {
+    const bus = new EventBusImpl();
+    let secondRan = false;
+    bus.onWaterfall<string>('slow-open-chain', async (value, next) => {
+      await sleep(40);
+      return next(`${value}-1`);
+    });
+    bus.onWaterfall<string>('slow-open-chain', async (value, next) => {
+      secondRan = true;
+      return next(`${value}-2`);
+    });
+
+    const result = await bus.waterfall('slow-open-chain', 'v', {
+      failClosed: false,
+      timeoutMs: 5,
+    });
+    expect(result).toBe('v');
+
+    await sleep(60);
+    expect(secondRan).toBe(false);
+  });
+
+  it('超时（fail-closed）后迟到 handler 的 next 不再执行后续处理器', async () => {
+    const bus = new EventBusImpl();
+    let secondRan = false;
+    bus.onWaterfall<string>('slow-closed-chain', async (value, next) => {
+      await sleep(40);
+      return next(`${value}-1`);
+    });
+    bus.onWaterfall<string>('slow-closed-chain', async (value, next) => {
+      secondRan = true;
+      return next(`${value}-2`);
+    });
+
+    await expect(
+      bus.waterfall('slow-closed-chain', 'v', {
+        failClosed: true,
+        timeoutMs: 5,
+      })
+    ).rejects.toThrow(/timed out/);
+
+    await sleep(60);
+    expect(secondRan).toBe(false);
+  });
+
   it('禁止同 event 链内重入（即便 failClosed=false 也抛错）', async () => {
     const bus = new EventBusImpl();
     bus.onWaterfall<string>('loop', async (value) => {

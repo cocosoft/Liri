@@ -40,6 +40,7 @@ import {
   groupOf,
   overrideValueOf,
   primaryReasonOf,
+  reconcileOverridesWithReport,
   requiresRiskConfirm,
   riskBadgeOf,
   summarize,
@@ -95,6 +96,36 @@ describe("P3 分组判据（派生，不按类别手写）", () => {
     expect(groupOf(e, {})).toBe("unwired");
     // 即便历史覆写里残留 on，也仍归未接线组（该组不渲染三态开关）
     expect(groupOf(e, { pdf: "on" })).toBe("unwired");
+  });
+});
+
+describe("覆写表按报表归一（#695）", () => {
+  const entries = [
+    entry({
+      name: "todo_write",
+      category: "task",
+      reasons: ["mandatory"],
+      risk: "medium",
+    }),
+    entry({ name: "file_read" }),
+  ];
+
+  it("丢弃未知工具名与 mandatory off；保留合法覆写与 mandatory on", () => {
+    expect(
+      reconcileOverridesWithReport(entries, {
+        file_read: "off",
+        todo_write: "off",
+        stale_tool: "on",
+        removed_tool: "off",
+      }),
+    ).toEqual({ file_read: "off" });
+    expect(
+      reconcileOverridesWithReport(entries, {
+        file_read: "on",
+        todo_write: "on",
+      }),
+    ).toEqual({ file_read: "on", todo_write: "on" });
+    expect(reconcileOverridesWithReport(entries, {})).toEqual({});
   });
 });
 

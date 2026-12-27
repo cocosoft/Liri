@@ -219,6 +219,26 @@ export function withOverride(
 }
 
 /**
+ * 按可见性报表归一原始覆写表（#695，与后端 `normalizeToolVisibilityOverrides` 同口径）：
+ * - 丢弃报表中不存在的未知 / 已移除工具名；
+ * - 丢弃恒保留工具（`reasons` 含 `mandatory`）的 `off`（保留其 `on`）。
+ */
+export function reconcileOverridesWithReport(
+  entries: readonly SharedToolVisibilityEntry[],
+  overrides: ToolVisibilityOverrides,
+): ToolVisibilityOverrides {
+  const byName = new Map(entries.map((e) => [e.name, e]));
+  const out: ToolVisibilityOverrides = {};
+  for (const [name, value] of Object.entries(overrides)) {
+    const entry = byName.get(name);
+    if (!entry) continue;
+    if (value === "off" && entry.reasons.includes("mandatory")) continue;
+    out[name] = value;
+  }
+  return out;
+}
+
+/**
  * 是否需要**二次确认**：把**高风险**工具**新开为可见**时要求确认。
  *
  * 文案必须含"可见不代表放行，写操作仍需审批"（方案 §3.5 第 3 件 / 风险 R1）——

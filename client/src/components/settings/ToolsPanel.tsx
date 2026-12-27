@@ -65,6 +65,7 @@ import {
   groupOf,
   overrideValueOf,
   primaryReasonOf,
+  reconcileOverridesWithReport,
   requiresRiskConfirm,
   riskBadgeOf,
   summarize,
@@ -160,7 +161,8 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
         return;
       }
       setEntries(report);
-      setOverrides(current);
+      // #695：按报表归一原始覆写（丢弃未知名与 mandatory off），避免 UI 与后端 effective 矛盾
+      setOverrides(reconcileOverridesWithReport(report, current));
       setSurface(currentSurface);
     } catch {
       // #544：任一项读取失败 ⇒ 报加载失败，且不更新局部 overrides/surface/entries
@@ -239,6 +241,8 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
   /** 三态切换入口：高风险工具"新开为可见"先要一次确认 */
   const requestChange = useCallback(
     (entry: SharedToolVisibilityEntry, value: ToolVisibilityOverrideValue) => {
+      // #695：恒保留工具不可被 off（与后端 normalize 同口径）
+      if (value === "off" && entry.reasons.includes("mandatory")) return;
       if (requiresRiskConfirm(entry, value)) {
         setPendingConfirm(entry.name);
         return;
@@ -280,6 +284,7 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
 
   function renderStateButtons(entry: SharedToolVisibilityEntry) {
     const current = overrideValueOf(overrides, entry.name);
+    const mandatory = entry.reasons.includes("mandatory");
     const options: Array<{
       value: ToolVisibilityOverrideValue;
       label: string;
@@ -294,11 +299,17 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
       >
         {options.map((opt) => {
           const active = opt.value === current;
+          const disabled = saving || (mandatory && opt.value === "off");
           return (
             <button
               key={opt.value}
               type="button"
-              disabled={saving}
+              disabled={disabled}
+              title={
+                mandatory && opt.value === "off"
+                  ? t("settings.toolsReasonMandatory")
+                  : undefined
+              }
               aria-pressed={active}
               onClick={() => requestChange(entry, opt.value)}
               className={`px-2 py-1 text-xs border-r last:border-r-0 ${rowBorder} ${
@@ -307,7 +318,7 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
                   : isDark
                     ? "hover:bg-gray-800 text-gray-300"
                     : "hover:bg-gray-50 text-gray-600"
-              } ${saving ? "opacity-60 cursor-not-allowed" : ""}`}
+              } ${disabled ? "opacity-60 cursor-not-allowed" : ""}`}
             >
               {opt.label}
             </button>

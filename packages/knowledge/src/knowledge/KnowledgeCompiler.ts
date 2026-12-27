@@ -49,6 +49,7 @@ import {
   extractDocument,
   DOCUMENT_EXTRACT_EXTS,
 } from './ingestion/extractors/TextExtractor';
+import { isRawCompanionFile } from './ingestion/ingestionRules';
 // 内存水位（2026-09-02）：非关键后台任务在压力下暂停（OS kswapd 式分级回收）
 import {
   startCompileProgress,
@@ -679,8 +680,8 @@ export class KnowledgeCompiler {
     const rawFiles = await readdir(this.rawDir);
 
     for (const file of rawFiles) {
-      // 跳过伴侣元数据文件
-      if (file.endsWith('.meta.json')) continue;
+      // 跳过伴侣文件（.meta.json / .locators.json）
+      if (isRawCompanionFile(file)) continue;
 
       const ext = file.slice(file.lastIndexOf('.')).toLowerCase();
       if (COMPILABLE_EXTENSIONS.has(ext)) {
@@ -1284,6 +1285,11 @@ summary: 概念简介
               rawFile: rawFilePath,
               pagesRemoved: pages.length,
             });
+          }
+          const sidecar = `${rawFilePath}.locators.json`;
+          if (existsSync(sidecar)) {
+            await unlink(sidecar);
+            cleaned += 1;
           }
         } catch (_err) {
           // 清理失败不阻塞编译

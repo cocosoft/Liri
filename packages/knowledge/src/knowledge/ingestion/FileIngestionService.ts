@@ -27,6 +27,7 @@ import {
   isEditableTextFile,
   shouldSkipFile,
   isMediaOnlyFile,
+  isRawCompanionFile,
 } from './ingestionRules';
 import {
   evaluateKnowledgeRawQuota,
@@ -192,10 +193,13 @@ export class FileIngestionService {
       let rawFiles = 0;
       let rawBytes = 0;
       try {
-        for (const name of await readdir(this.rawDir)) {
-          if (name.endsWith('.meta.json')) continue;
+        const entries = await readdir(this.rawDir, { withFileTypes: true });
+        for (const entry of entries) {
+          if (!entry.isFile() || isRawCompanionFile(entry.name)) continue;
           rawFiles += 1;
-          const st = await stat(join(this.rawDir, name)).catch(() => null);
+          const st = await stat(join(this.rawDir, entry.name)).catch(
+            () => null
+          );
           if (st) rawBytes += st.size;
         }
       } catch {
@@ -344,7 +348,7 @@ export class FileIngestionService {
     }
 
     return {
-      totalFiles: files.filter((f) => !f.endsWith('.meta.json')).length,
+      totalFiles: files.filter((f) => !isRawCompanionFile(f)).length,
       categories,
     };
   }

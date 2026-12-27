@@ -1378,9 +1378,11 @@ export async function handleGetRawFiles(
       return;
     }
 
+    const { isRawCompanionFile } =
+      await import('@openliri/knowledge/ingestion/ingestionRules');
     const entries = await readdir(rawDir);
     const metaFiles = entries.filter((f) => f.endsWith('.meta.json'));
-    const dataFiles = entries.filter((f) => !f.endsWith('.meta.json'));
+    const dataFiles = entries.filter((f) => !isRawCompanionFile(f));
 
     const files = [];
     for (const file of dataFiles) {

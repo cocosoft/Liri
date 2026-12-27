@@ -78,6 +78,7 @@ export type { MemorySessionContext } from './types/SessionContext';
 // P2-5: 记忆类型扩展（FEEDBACK/REFERENCE + XML 模板）
 export {
   MemoryType,
+  RULE_MEMORY_TYPE,
   getTypeSemantics,
   getAllTypeSemantics,
   isValidMemoryType,

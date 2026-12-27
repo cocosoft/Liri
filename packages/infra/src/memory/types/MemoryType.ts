@@ -136,6 +136,13 @@ export function isAllowedMemoryContent(content: string): boolean {
 
 const customTypeRegistry = new Map<string, MemoryTypeSemantics>();
 
+/** MCP 规则笔记载荷使用的自定义记忆类型（GitHub #223：必须注册，否则扫描/重建索引会丢弃） */
+export const RULE_MEMORY_TYPE = 'rule';
+customTypeRegistry.set(RULE_MEMORY_TYPE, {
+  whenToSave: '可执行的失败→理论→验证→规则经验（MCP memory_write 带 rule 参数）',
+  howToUse: '遇到同类任务时作为可执行规则参考，并保留 ruleNote 证据与陷阱',
+});
+
 /**
  * 注册自定义记忆类型（插件扩展用）
  * @param type 自定义类型名称

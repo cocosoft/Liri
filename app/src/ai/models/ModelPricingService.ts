@@ -463,6 +463,33 @@ export class ModelPricingService {
       );
     });
 
+    // 旧库主键仍是单列 `model_id`（SQLite ALTER 改不了主键）⇒ 补建与
+    // `ON CONFLICT(model_id, owner_key)` 匹配的唯一索引（同 SessionRouterStore 修法），
+    // 否则旧库 reSeedFromYaml 会报 ON CONFLICT 约束不匹配。新库复合主键已满足。
+    const tableColumns = await new Promise<Array<{ name: string; pk: number }>>(
+      (resolve, reject) => {
+        this.db!.all(
+          `PRAGMA table_info(${REGISTRY_TABLE})`,
+          (err: Error | null, rows: unknown) => {
+            if (err) reject(err);
+            else resolve((rows ?? []) as Array<{ name: string; pk: number }>);
+          }
+        );
+      }
+    );
+    const pkColumns = new Set(
+      tableColumns.filter((c) => c.pk > 0).map((c) => c.name)
+    );
+    if (!pkColumns.has('owner_key')) {
+      await new Promise<void>((resolve, reject) => {
+        this.db!.run(
+          `CREATE UNIQUE INDEX IF NOT EXISTS ux_${REGISTRY_TABLE}_owner
+             ON ${REGISTRY_TABLE}(model_id, owner_key)`,
+          (err: Error | null) => (err ? reject(err) : resolve())
+        );
+      });
+    }
+
     logger.info('model_registry 表创建/验证完成');
   }
 

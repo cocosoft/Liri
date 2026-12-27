@@ -61,6 +61,12 @@ function AgentPage() {
   }, []);
 
   useEffect(() => {
+    if (expandedId && !tasks.some((task) => task.id === expandedId)) {
+      setExpandedId(null);
+    }
+  }, [tasks, expandedId]);
+
+  useEffect(() => {
     stopExpandedPoll();
     if (!expandedId) return;
     void getTaskLogs(expandedId);
@@ -73,7 +79,11 @@ function AgentPage() {
       const latest = useAgentListStore
         .getState()
         .tasks.find((t) => t.id === expandedId);
-      if (latest && TERMINAL_AGENT_TASK_STATUSES.has(latest.status)) {
+      if (!latest) {
+        stopExpandedPoll();
+        return;
+      }
+      if (TERMINAL_AGENT_TASK_STATUSES.has(latest.status)) {
         void getTaskLogs(expandedId);
         void getTaskProgress(expandedId);
         stopExpandedPoll();

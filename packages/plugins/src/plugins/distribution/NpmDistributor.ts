@@ -278,6 +278,7 @@ export class NpmDistributor {
             packageName.replace('/', '-'),
             '.plugin-install.json'
           );
+          if (!existsSync(installPath)) continue;
           let installedAt = 0;
           try {
             if (existsSync(installPath)) {

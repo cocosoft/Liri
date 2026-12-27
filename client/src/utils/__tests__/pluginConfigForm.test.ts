@@ -114,6 +114,32 @@ describe("pluginConfigForm（#129）", () => {
     }
   });
 
+  it("select 未设置且无默认值时草稿取首个选项", () => {
+    const selectView: PluginConfigView = {
+      ...view,
+      items: [
+        {
+          key: "theme",
+          type: "select",
+          label: "主题",
+          required: false,
+          value: undefined,
+          isSet: false,
+          options: [
+            { label: "深色", value: "dark" },
+            { label: "浅色", value: "light" },
+          ],
+        },
+      ],
+    };
+    const draft = initialPluginConfigDraft(selectView);
+    expect(draft.theme).toBe("dark");
+    expect(buildPluginConfigPatch(selectView.items, draft)).toEqual({
+      ok: true,
+      values: { theme: "dark" },
+    });
+  });
+
   it("必填字符串为空白时报错", () => {
     const draft = initialPluginConfigDraft(view);
     const missing = buildPluginConfigPatch(view.items, {

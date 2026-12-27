@@ -50,6 +50,7 @@ export function ProjectWorkspaceFilesPanel({
   const [previewOffset, setPreviewOffset] = useState(1);
   const [previewEof, setPreviewEof] = useState(true);
   const [previewPageLines, setPreviewPageLines] = useState(0);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [lineInput, setLineInput] = useState("1");
   const [truncated, setTruncated] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -85,6 +86,7 @@ export function ProjectWorkspaceFilesPanel({
     setPreviewOffset(1);
     setPreviewEof(true);
     setPreviewPageLines(0);
+    setPreviewLoading(false);
     setLineInput("1");
     previewSeqRef.current += 1;
     searchSeqRef.current += 1;
@@ -177,6 +179,7 @@ export function ProjectWorkspaceFilesPanel({
     seq: number = ++previewSeqRef.current,
   ) => {
     setError(null);
+    setPreviewLoading(true);
     try {
       const page = await workspaceFilesService.read(sessionId, targetPath, {
         offset,
@@ -187,9 +190,11 @@ export function ProjectWorkspaceFilesPanel({
       setPreviewPageLines(Math.max(1, page.lines));
       setLineInput(String(page.offset));
       setPreviewText(page.text);
+      setPreviewLoading(false);
     } catch (e) {
       if (seq !== previewSeqRef.current) return;
       setError(e instanceof Error ? e.message : String(e));
+      setPreviewLoading(false);
     }
   };
 
@@ -201,6 +206,7 @@ export function ProjectWorkspaceFilesPanel({
     setPreviewOffset(1);
     setPreviewEof(true);
     setPreviewPageLines(0);
+    setPreviewLoading(true);
     setLineInput("1");
     setError(null);
     const imageMime = imageMimeFor(target);
@@ -209,9 +215,11 @@ export function ProjectWorkspaceFilesPanel({
         const payload = await workspaceFilesService.readBytes(sessionId, target);
         if (seq !== previewSeqRef.current) return;
         setPreviewImage(`data:${imageMime};base64,${payload.dataBase64}`);
+        setPreviewLoading(false);
       } catch (e) {
         if (seq !== previewSeqRef.current) return;
         setError(e instanceof Error ? e.message : String(e));
+        setPreviewLoading(false);
       }
       return;
     }
@@ -224,6 +232,7 @@ export function ProjectWorkspaceFilesPanel({
       setPreviewPath(null);
       setPreviewText(null);
       setPreviewImage(null);
+      setPreviewLoading(false);
       setCurrentPath((p) => joinPath(p, entry.name));
       return;
     }
@@ -268,6 +277,7 @@ export function ProjectWorkspaceFilesPanel({
       setPreviewPath(null);
       setPreviewText(null);
       setPreviewImage(null);
+      setPreviewLoading(false);
       setCurrentPath(match.path);
       return;
     }
@@ -440,9 +450,14 @@ export function ProjectWorkspaceFilesPanel({
             <span className="truncate">{previewPath}</span>
             {!previewImage && (
               <span className="flex shrink-0 items-center gap-1">
+                {previewLoading && previewText !== null && (
+                  <span className="text-gray-400">
+                    {t("projects.filesLoading")}
+                  </span>
+                )}
                 <button
                   type="button"
-                  disabled={previewOffset <= 1}
+                  disabled={previewLoading || previewOffset <= 1}
                   onClick={goPrevPage}
                   className="rounded border border-gray-200 px-1.5 py-0.5 hover:bg-gray-100 disabled:opacity-40 dark:border-gray-700 dark:hover:bg-gray-800"
                 >
@@ -450,7 +465,7 @@ export function ProjectWorkspaceFilesPanel({
                 </button>
                 <button
                   type="button"
-                  disabled={previewEof}
+                  disabled={previewLoading || previewEof}
                   onClick={goNextPage}
                   className="rounded border border-gray-200 px-1.5 py-0.5 hover:bg-gray-100 disabled:opacity-40 dark:border-gray-700 dark:hover:bg-gray-800"
                 >
@@ -461,14 +476,15 @@ export function ProjectWorkspaceFilesPanel({
                   value={lineInput}
                   onChange={(e) => setLineInput(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") void jumpToLine();
+                    if (e.key === "Enter" && !previewLoading) void jumpToLine();
                   }}
                   className="w-12 rounded border border-gray-200 px-1 py-0.5 text-right text-[11px] dark:border-gray-700 dark:bg-gray-800"
                 />
                 <button
                   type="button"
+                  disabled={previewLoading}
                   onClick={() => void jumpToLine()}
-                  className="rounded border border-gray-200 px-1.5 py-0.5 hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-800"
+                  className="rounded border border-gray-200 px-1.5 py-0.5 hover:bg-gray-100 disabled:opacity-40 dark:border-gray-700 dark:hover:bg-gray-800"
                 >
                   {t("projects.filesJump")}
                 </button>

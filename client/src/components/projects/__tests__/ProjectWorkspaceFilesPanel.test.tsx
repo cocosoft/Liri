@@ -508,6 +508,104 @@ describe("ProjectWorkspaceFilesPanel", () => {
     }
   });
 
+  it("翻页读取期间显示加载态并禁用翻页/跳转按钮", async () => {
+    listMock.mockResolvedValue({
+      path: "",
+      entries: [{ name: "big.txt", kind: "file" }],
+      truncated: false,
+    });
+    let resolveSecond!: (value: unknown) => void;
+    readMock
+      .mockResolvedValueOnce({
+        absolutePath: "/ws/big.txt",
+        version: "v1",
+        bytes: 10,
+        offset: 1,
+        text: "l1\nl2",
+        lines: 2,
+        eof: false,
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("big.txt")).toBeTruthy());
+    fireEvent.click(screen.getByText("big.txt"));
+    await waitFor(() => expect(screen.getByText("l1")).toBeTruthy());
+
+    const next = screen.getByText("projects.filesNextPage") as HTMLButtonElement;
+    fireEvent.click(next);
+    await waitFor(() =>
+      expect(screen.getByText("projects.filesLoading")).toBeTruthy(),
+    );
+    expect(
+      (screen.getByText("projects.filesNextPage") as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByText("projects.filesPrevPage") as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByText("projects.filesJump") as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    await act(async () => {
+      resolveSecond({
+        absolutePath: "/ws/big.txt",
+        version: "v1",
+        bytes: 10,
+        offset: 3,
+        text: "l3",
+        lines: 1,
+        eof: true,
+      });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.getByText("l3")).toBeTruthy());
+    expect(screen.queryByText("projects.filesLoading")).toBeNull();
+    expect(
+      (screen.getByText("projects.filesPrevPage") as HTMLButtonElement).disabled,
+    ).toBe(false);
+  });
+
+  it("图片读取期间显示加载态", async () => {
+    listMock.mockResolvedValue({
+      path: "",
+      entries: [{ name: "logo.png", kind: "file" }],
+      truncated: false,
+    });
+    let resolveBytes!: (value: unknown) => void;
+    readBytesMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveBytes = resolve;
+        }),
+    );
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("logo.png")).toBeTruthy());
+    fireEvent.click(screen.getByText("logo.png"));
+    await waitFor(() =>
+      expect(screen.getByText("projects.filesLoading")).toBeTruthy(),
+    );
+    await act(async () => {
+      resolveBytes({
+        absolutePath: "/ws/logo.png",
+        version: "v1",
+        bytes: 8,
+        offset: 0,
+        eof: true,
+        encoding: "base64",
+        dataBase64: "iVBORw0KGgo=",
+      });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.queryByText("projects.filesLoading")).toBeNull());
+    expect(screen.getByRole("img", { name: "logo.png" })).toBeTruthy();
+  });
+
   it("刷新按钮重新列举当前目录", async () => {
     listMock.mockResolvedValue({
       path: "",

@@ -490,13 +490,11 @@ export class ToolFilterManager {
         continue;
       }
 
-      if (info.searchTips) {
-        for (const tip of info.searchTips) {
-          if (tip.toLowerCase().includes(queryLower)) {
-            results.push(tool);
-            break;
-          }
-        }
+      if (
+        info.searchTips?.some((tip) => tip.toLowerCase().includes(queryLower))
+      ) {
+        results.push(tool);
+        continue;
       }
 
       if (tool.searchHint) {

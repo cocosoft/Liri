@@ -254,24 +254,38 @@ export class MusicTool extends BaseTool {
     }
 
     const audioStream = probing.streams.find((s) => s.codec_type === 'audio');
-    const size = probing.format.size;
+    // Issue #1475：ffprobe JSON 的 duration/size/bit_rate 实际为字符串，需归一化为有限数值
+    const toNonNegativeNumber = (value: unknown): number => {
+      const numeric = typeof value === 'number' ? value : Number(value);
+      return Number.isFinite(numeric) && numeric >= 0 ? numeric : 0;
+    };
+    const size = toNonNegativeNumber(probing.format.size);
+    const duration = toNonNegativeNumber(probing.format.duration);
+    const rawBitRate =
+      typeof probing.format.bit_rate === 'number'
+        ? probing.format.bit_rate
+        : Number(probing.format.bit_rate);
+    const bitrate =
+      Number.isFinite(rawBitRate) && rawBitRate > 0
+        ? `${(rawBitRate / 1000).toFixed(0)}kbps`
+        : undefined;
 
     const data: MusicEditOutput = {
       action: 'info',
       inputPath: params.inputPath,
       originalSize: size,
-      duration: probing.format.duration,
+      duration,
       format: path.extname(params.inputPath).slice(1) || 'unknown',
       codec: audioStream?.codec_name,
-      bitrate: `${(probing.format.bit_rate / 1000).toFixed(0)}kbps`,
+      ...(bitrate !== undefined ? { bitrate } : {}),
     };
 
     const lines = [
       `File: ${params.inputPath}`,
       `Size: ${(size / 1024 / 1024).toFixed(1)} MB`,
-      `Duration: ${probing.format.duration.toFixed(1)}s`,
+      `Duration: ${duration.toFixed(1)}s`,
       `Codec: ${audioStream?.codec_name || 'unknown'}`,
-      `Bitrate: ${data.bitrate}`,
+      `Bitrate: ${bitrate ?? 'unknown'}`,
     ];
 
     return {

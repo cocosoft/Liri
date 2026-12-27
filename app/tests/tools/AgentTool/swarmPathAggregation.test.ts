@@ -100,6 +100,7 @@ describe('buildSwarmFailureReason', () => {
         ...base,
         failedCount: 2,
         cancelledCount: 1,
+        cancelledFact: true,
         gateIncomplete: true,
         verifySkipped: 1,
       })
@@ -209,9 +210,21 @@ describe('formatSwarmProgressMessage', () => {
     );
   });
 
-  it('投递缺口 > 0 ⇒ 追加已取消句', () => {
-    expect(formatSwarmProgressMessage({ ...base, cancelledCount: 1 })).toBe(
+  it('投递缺口 > 0 且取消事实为真 ⇒ 追加已取消句', () => {
+    expect(
+      formatSwarmProgressMessage({
+        ...base,
+        cancelledCount: 1,
+        cancelledFact: true,
+      })
+    ).toBe(
       'Parallel execution completed: 2/3 tasks succeeded（已取消：1 个任务未投递）'
+    );
+  });
+
+  it('投递缺口 > 0 但非取消（预算熔断）⇒ 追加未完成句', () => {
+    expect(formatSwarmProgressMessage({ ...base, cancelledCount: 1 })).toBe(
+      'Parallel execution completed: 2/3 tasks succeeded（未完成：1 个任务未投递）'
     );
   });
 

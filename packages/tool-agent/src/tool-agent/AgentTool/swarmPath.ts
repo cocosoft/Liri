@@ -880,7 +880,17 @@ export async function runSwarmPath(
       cancelled: cancelledFact,
       ...(partialFailure
         ? {
-            partialFailure: `${failedCount}/${workers.length} 个 worker 未通过`,
+            // issue #1029：未投递任务不是 worker 失败；分别按已投递失败与投递缺口计数
+            partialFailure:
+              [
+                ...(failedCount > 0
+                  ? [`${failedCount}/${workers.length} 个 worker 未通过`]
+                  : []),
+                ...(cancelledCount > 0
+                  ? [`${cancelledCount}/${tasks.length} 个任务未投递`]
+                  : []),
+              ].join('；') ||
+              `批次未通过（完成 ${okCount}/${tasks.length}）`,
           }
         : {}),
     },
@@ -957,7 +967,12 @@ export function buildSwarmFailureReason(input: {
     );
   }
   if (input.cancelledCount > 0) {
-    reasonParts.push(`${input.cancelledCount} 个任务未投递（批次被取消）`);
+    // issue #1029：投递缺口 ≠ 取消事实（预算熔断也会留下缺口）
+    reasonParts.push(
+      input.cancelledFact
+        ? `${input.cancelledCount} 个任务未投递（批次被取消）`
+        : `${input.cancelledCount} 个任务未投递（批次未完成）`
+    );
   } else if (input.cancelledFact) {
     // 收尾阶段（门禁/合成）被取消：任务已全部投递 ⇒ 投递缺口为 0，但取消事实为真
     // ⇒ 必须单独成句，否则"取消"在归因里彻底不可见（Liri v1.4 D2）
@@ -1197,7 +1212,7 @@ export function formatSwarmProgressMessage(input: {
 }): string {
   return (
     `Parallel execution completed: ${input.okCount}/${input.workerCount} tasks succeeded` +
-    `${input.cancelledCount > 0 ? `（已取消：${input.cancelledCount} 个任务未投递）` : ''}` +
+    `${input.cancelledCount > 0 ? `（${input.cancelledFact ? '已取消' : '未完成'}：${input.cancelledCount} 个任务未投递）` : ''}` +
     // 收尾阶段被取消（缺口为 0）也要如实说 —— 否则用户看到"全部成功"却不知批次已被中止
     `${input.cancelledCount === 0 && input.cancelledFact ? '（批次被取消：任务已全部投递，收尾阶段中止）' : ''}` +
     `${input.gated ? `（allPassed: ${input.allPassed}）` : ''}`

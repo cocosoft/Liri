@@ -2,7 +2,7 @@
 
 - Issue: [#209](https://github.com/cocosoft/Liri/issues/209) `[bug] 模型连通性测试 Provider 定位错配：DB UUID 查不到 db:uuid 注册项，新手指引完成步恒失败`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/ModelRuntimeAPI.ts`
   - `app/tests/ai/modelTestProviderLookup.test.ts`（新增）
@@ -61,6 +61,9 @@
 - 不改 chat 测试请求参数/ping 内容。
 - 不改 `ProviderRegistry` / `ProviderSyncService` 注册语义。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #209）
+- `ModelRuntimeAPI.ts`：导出 `resolveModelTestProvider(providerId, modelId, registry)`，按 `db:<uuid>` → 直接 id → `getByType(providerType)` → `getByModel(modelId)` 四级解析；`handleTestModel` 改用该函数，未找到仍返回 400 错误信封。
+- 新增 `modelTestProviderLookup.test.ts`：真实 `ProviderRegistry` 覆盖 DB UUID、providerType、仅 modelId、legacy 直接 id 与未知回退。
+- 验证：相关定向回归 **15 pass / 0 fail**；`app` typecheck 通过；改动文件 ESLint 0 error。

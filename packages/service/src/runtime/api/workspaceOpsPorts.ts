@@ -626,11 +626,18 @@ export interface ProjectWorktreeEnvironmentDto {
   lastRuns?: ProjectWorktreeEnvironmentLastRunDto[];
 }
 
+export interface ProjectWorktreeSnapshotDto {
+  hash: string;
+  subject: string;
+  committedAt: string;
+}
+
 export interface ProjectWorktreesResultDto {
   repoPath: string;
   isGitRepo: boolean;
   worktrees: ProjectWorktreeEntryDto[];
   environment?: ProjectWorktreeEnvironmentDto;
+  snapshots?: ProjectWorktreeSnapshotDto[];
 }
 
 /** Phase 4.3：应用内目录选择器 DTO */

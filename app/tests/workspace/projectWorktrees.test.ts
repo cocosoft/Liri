@@ -131,6 +131,11 @@ describe('listProjectWorktrees', () => {
       encoding: 'utf-8',
     });
     expect(content.trim()).toBe('snap');
+    const listed = await listProjectWorktrees(repo);
+    expect(listed.snapshots?.length).toBe(1);
+    expect(listed.snapshots?.[0]?.hash).toBe(result.snapshot);
+    expect(listed.snapshots?.[0]?.subject).toContain('linked');
+    expect(listed.snapshots?.[0]?.committedAt).toBeTruthy();
   }, 20_000);
 
   it('执行环境 action：未受信不执行、未知/非法名称拒绝、受信执行并记录', async () => {

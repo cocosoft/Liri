@@ -41,11 +41,18 @@ export interface ProjectWorktreeEnvironmentSummary {
   lastRun?: ProjectWorktreeEnvironmentLastRun;
 }
 
+export interface ProjectWorktreeSnapshot {
+  hash: string;
+  subject: string;
+  committedAt: string;
+}
+
 export interface ProjectWorktreesResult {
   repoPath: string;
   isGitRepo: boolean;
   worktrees: ProjectWorktreeEntry[];
   environment?: ProjectWorktreeEnvironmentSummary;
+  snapshots?: ProjectWorktreeSnapshot[];
 }
 
 async function runGit(args: string[]): Promise<string> {
@@ -327,6 +334,38 @@ export async function runProjectWorktreeAction(
   }
 }
 
+async function listWorktreeSnapshots(
+  repoPath: string
+): Promise<ProjectWorktreeSnapshot[]> {
+  try {
+    const stdout = await runGit([
+      '-C',
+      repoPath,
+      'log',
+      '--all',
+      '--grep=^snapshot: worktree ',
+      '--format=%H%x09%cI%x09%s',
+      '-n',
+      '10',
+    ]);
+    return stdout
+      .split(/\r?\n/)
+      .map((line) => {
+        const [hash, committedAt, ...rest] = line.split('\t');
+        if (!hash || !committedAt) return null;
+        return {
+          hash,
+          committedAt,
+          subject: rest.join('\t'),
+        };
+      })
+      .filter((item): item is ProjectWorktreeSnapshot => item !== null);
+  } catch {
+    // @ignore-catch — 无提交/查询失败按无快照处理，不阻断列表
+    return [];
+  }
+}
+
 export async function listProjectWorktrees(
   repoPath: string
 ): Promise<ProjectWorktreesResult> {
@@ -392,11 +431,13 @@ export async function listProjectWorktrees(
     } catch {
       // @ignore-catch — 环境配置非法时不阻断工作树列表（面板不展示配置态）
     }
+    const snapshots = await listWorktreeSnapshots(repoPath);
     return {
       repoPath,
       isGitRepo: true,
       worktrees,
       ...(environment ? { environment } : {}),
+      ...(snapshots.length > 0 ? { snapshots } : {}),
     };
   } catch {
     // @ignore-catch — 非 git 仓库/命令失败按非仓库返回

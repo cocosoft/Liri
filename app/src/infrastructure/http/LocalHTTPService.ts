@@ -43,6 +43,7 @@ import {
   extractBearerToken,
   isMobileDeviceTokenPath,
   isExposedAuthSatisfied,
+  isWebSocketUpgradeAuthorized,
   seedKnowledgeBaseIfEmpty,
   startCompileScheduler,
 } from './LocalHTTPServiceHelpers';
@@ -208,26 +209,46 @@ export class LocalHTTPService {
 
     // 3.4/P1-1：流式 STT WebSocket 升级分发（/v1/voice/stt）
     this.server.on('upgrade', (req, socket, head) => {
-      try {
-        const url = (req.url ?? '').split('?')[0];
-        if (url !== '/v1/voice/stt') {
-          socket.destroy();
-          return;
-        }
+      void (async () => {
+        try {
+          const url = (req.url ?? '').split('?')[0];
+          if (url !== '/v1/voice/stt') {
+            socket.destroy();
+            return;
+          }
 
-        // WS 握手鉴权（加固部署专项，2026-08-30）：浏览器 WebSocket API 无法携带
-        // 自定义 header，密钥通过 Sec-WebSocket-Protocol 子协议（liri-auth-<secret>）
-        // 或标准 X-API-Key/Bearer 头传递。apiSecret 未配置（非加固部署）时放行。
-        if (this.apiSecret) {
+          // WS 握手鉴权：共享密钥（subprotocol liri-auth-<secret> 或标准头）
+          // / 登录 session / API Key 任一满足；暴露部署无凭据拒绝。
           const clientProtocols =
             (req.headers['sec-websocket-protocol'] as string | undefined)
               ?.split(',')
               .map((s) => s.trim()) ?? [];
-          const viaSubProtocol = clientProtocols.includes(
-            `liri-auth-${this.apiSecret}`
-          );
-          const viaHeader = verifyRequestAuth(req, this.apiSecret);
-          if (!viaSubProtocol && !viaHeader) {
+          const viaSubProtocol = this.apiSecret
+            ? clientProtocols.includes(`liri-auth-${this.apiSecret}`)
+            : false;
+          const viaHeader = this.apiSecret
+            ? verifyRequestAuth(req, this.apiSecret)
+            : false;
+          const viaSharedSecret = viaSubProtocol || viaHeader;
+          const needsFallback =
+            !viaSharedSecret &&
+            (Boolean(this.apiSecret) || requiresBearerSession(url));
+          const hasSession = needsFallback
+            ? await hasValidBearerSession(req)
+            : false;
+          const hasApiKey =
+            needsFallback && !hasSession
+              ? verifyApiKeyRequest(req) !== null
+              : false;
+
+          if (
+            !isWebSocketUpgradeAuthorized(url, {
+              apiSecretConfigured: Boolean(this.apiSecret),
+              viaSharedSecret,
+              hasSession,
+              hasApiKey,
+            })
+          ) {
             logger.warn('WS 升级鉴权失败', { url: req.url });
             socket.write(
               'HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'
@@ -235,28 +256,28 @@ export class LocalHTTPService {
             socket.destroy();
             return;
           }
+
+          // 将 upgrade 首包放回 socket 缓冲，保证首个 WS 帧不丢失
+          if (head && head.length > 0) {
+            socket.unshift(head);
+          }
+
+          // upgradeToVoiceConnection 需要 ServerResponse 形态对象（res.writeHead/res.socket）
+          const fakeRes = {
+            writeHead: () => socket,
+            end: () => socket,
+            socket,
+          } as unknown as ServerResponse;
+
+          upgradeSTTStreamConnection(req, fakeRes);
+        } catch (err) {
+          void handleError(err, {
+            module: 'infra:http',
+            action: 'upgrade_stt_stream',
+          });
+          socket.destroy();
         }
-
-        // 将 upgrade 首包放回 socket 缓冲，保证首个 WS 帧不丢失
-        if (head && head.length > 0) {
-          socket.unshift(head);
-        }
-
-        // upgradeToVoiceConnection 需要 ServerResponse 形态对象（res.writeHead/res.socket）
-        const fakeRes = {
-          writeHead: () => socket,
-          end: () => socket,
-          socket,
-        } as unknown as ServerResponse;
-
-        upgradeSTTStreamConnection(req, fakeRes);
-      } catch (err) {
-        void handleError(err, {
-          module: 'infra:http',
-          action: 'upgrade_stt_stream',
-        });
-        socket.destroy();
-      }
+      })();
     });
 
     // P3-2: 超时事件监听 — 审计用。虽 server.timeout=0，但 socket 层仍可能触发

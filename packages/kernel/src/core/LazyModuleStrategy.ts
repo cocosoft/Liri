@@ -120,7 +120,7 @@ export class DeferredLoader {
    * 获取所有延迟加载模块的状态
    */
   getStates(): DeferredLoadState[] {
-    return Array.from(this.states.values());
+    return Array.from(this.states.values(), (state) => ({ ...state }));
   }
 
   /**

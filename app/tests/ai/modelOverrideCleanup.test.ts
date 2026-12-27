@@ -87,7 +87,7 @@ describe('模型删除清理图片预算 override（Issue #361）', () => {
     }
   });
 
-  it('handleDeleteModel 先取 existing、删除成功后调用 override 清理并容错', () => {
+  it('handleDeleteModel 先取 existing、删除成功后调用共享清理 helper', () => {
     const src = readFileSync(
       new URL('../../src/ai/api/ModelAPI.ts', import.meta.url),
       'utf8'
@@ -103,11 +103,22 @@ describe('模型删除清理图片预算 override（Issue #361）', () => {
 
     const existingAt = block.indexOf('getPricingById(id)');
     const deleteAt = block.indexOf('deleteModelById(id)');
-    const clearAt = block.indexOf('clearModelImageOverride(existing.modelId)');
+    const cleanupAt = block.indexOf('cleanupDeletedModelArtifacts(existing)');
     expect(existingAt).toBeGreaterThan(-1);
     expect(deleteAt).toBeGreaterThan(existingAt);
-    expect(clearAt).toBeGreaterThan(deleteAt);
-    expect(block).toContain('try {');
-    expect(block).toContain('logger.warning');
+    expect(cleanupAt).toBeGreaterThan(deleteAt);
+
+    const helperStart = src.indexOf(
+      'export async function cleanupDeletedModelArtifacts'
+    );
+    expect(helperStart).toBeGreaterThan(-1);
+    const helperEnd = src.indexOf(
+      'export async function handleDeleteModel',
+      helperStart
+    );
+    expect(helperEnd).toBeGreaterThan(helperStart);
+    const helper = src.slice(helperStart, helperEnd);
+    expect(helper).toContain('clearModelImageOverride(model.modelId)');
+    expect(helper).toContain('logger.warning');
   });
 });

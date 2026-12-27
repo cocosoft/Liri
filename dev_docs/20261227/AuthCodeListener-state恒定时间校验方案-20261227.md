@@ -32,14 +32,14 @@ AuthCodeListener 回调 state 使用 SHA-256 摘要 + timingSafeEqual 恒定时�
 - `validateAndRespond`：`if (!this.isStateValid(state))` 分支保持 400 Invalid state + reject。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：
+- [x] **Step 1: 写失败测试**：
   - 读取源码断言包含 `timingSafeEqual`（当前不含 → 失败）；
   - 行为测试：用随机空闲端口（先 listen(0) 获取空闲端口后关闭）启动 `new AuthCodeListener('/callback', port).start(port)`，`waitForAuthorization('state-abc', onReady)`；onReady 发起 HTTP GET `/callback?code=c&state=wrong`；断言 waitForAuthorization rejects 'Invalid state parameter'；随后 close；
   - 正确 state 测试（可新 listener）：GET `state=state-abc` ⇒ wait resolve 'c'；close。
-- [ ] **Step 2: 验证失败**：源码不含 timingSafeEqual。
-- [ ] **Step 3: 最小实现**：crypto 导入 + isStateValid。
-- [ ] **Step 4: 验证通过**：新测试 + 认证/OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：源码不含 timingSafeEqual。
+- [x] **Step 3: 最小实现**：crypto 导入 + isStateValid。
+- [x] **Step 4: 验证通过**：新测试 + 认证/OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

@@ -18,6 +18,9 @@ import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:utils:ToolUtils');
 
+/** 工具入参不符合 `ToolParam` 声明 schema 时的稳定错误码（metadata.errorCode） */
+export const TOOL_INPUT_INVALID_ERROR_CODE = 'TOOL_INPUT_INVALID';
+
 /**
  * 归一化工具路径，确保跨平台兼容
  *
@@ -221,25 +224,9 @@ export class ToolUtils {
       return { valid: true, error: null };
     }
 
-    // 检查必填参数（与 findMissingRequiredParams 统一：undefined/null 均视为缺失）
     for (const param of tool.params) {
-      const value = input[param.name];
-      const isMissing =
-        !(param.name in input) || value === undefined || value === null;
-      if (param.required && isMissing) {
-        return {
-          valid: false,
-          error: `Missing required parameter: ${param.name}`,
-        };
-      }
-
-      // 检查参数类型（可选参数显式 undefined 视为未传）
-      if (value !== undefined && !this.isValidType(value, param.type)) {
-        return {
-          valid: false,
-          error: `Invalid type for parameter ${param.name}: expected ${param.type}`,
-        };
-      }
+      const result = this.validateParamValue(param, input[param.name]);
+      if (!result.valid) return result;
     }
 
     return { valid: true, error: null };
@@ -257,6 +244,9 @@ export class ToolUtils {
         return typeof value === 'string';
       case 'number':
         return typeof value === 'number' && !isNaN(value);
+      case 'integer':
+      case 'int':
+        return typeof value === 'number' && Number.isInteger(value);
       case 'boolean':
         return typeof value === 'boolean';
       case 'object':
@@ -389,13 +379,108 @@ export class ToolUtils {
         error: `Missing required parameter: ${param.name}`,
       };
     }
+    if (value === undefined) return { valid: true, error: null };
 
-    // 检查类型
-    if (value !== undefined && !this.isValidType(value, param.type)) {
+    // 检查类型（可选参数显式 undefined 视为未传；null 仍走类型校验，保持既有语义）
+    if (!this.isValidType(value, param.type)) {
       return {
         valid: false,
         error: `Invalid type for parameter ${param.name}: expected ${param.type}`,
       };
+    }
+
+    if (Array.isArray(param.enum) && param.enum.length > 0) {
+      if (!(param.enum as unknown[]).includes(value)) {
+        return {
+          valid: false,
+          error: `Invalid value for parameter ${param.name}: expected one of ${param.enum.join(', ')}`,
+        };
+      }
+    }
+
+    if (typeof value === 'number') {
+      if (typeof param.minimum === 'number' && value < param.minimum) {
+        return {
+          valid: false,
+          error: `Parameter ${param.name} must be >= ${param.minimum}`,
+        };
+      }
+      if (typeof param.maximum === 'number' && value > param.maximum) {
+        return {
+          valid: false,
+          error: `Parameter ${param.name} must be <= ${param.maximum}`,
+        };
+      }
+    }
+
+    if (typeof value === 'string' || Array.isArray(value)) {
+      if (
+        typeof param.minLength === 'number' &&
+        value.length < param.minLength
+      ) {
+        return {
+          valid: false,
+          error: `Parameter ${param.name} must have length >= ${param.minLength}`,
+        };
+      }
+      if (
+        typeof param.maxLength === 'number' &&
+        value.length > param.maxLength
+      ) {
+        return {
+          valid: false,
+          error: `Parameter ${param.name} must have length <= ${param.maxLength}`,
+        };
+      }
+    }
+
+    if (Array.isArray(value) && param.items) {
+      for (let i = 0; i < value.length; i++) {
+        const item = value[i];
+        const itemParam = {
+          ...param.items,
+          name: `${param.name}[${i}]`,
+          description: param.items.description ?? '',
+          required: false,
+        } as ToolParam;
+        const itemResult = this.validateParamValue(itemParam, item);
+        if (!itemResult.valid) return itemResult;
+
+        if (
+          param.items.type === 'object' &&
+          param.items.properties &&
+          item &&
+          typeof item === 'object' &&
+          !Array.isArray(item)
+        ) {
+          const record = item as Record<string, unknown>;
+          for (const [key, subParam] of Object.entries(
+            param.items.properties
+          )) {
+            const namedSub = {
+              ...subParam,
+              name: `${param.name}[${i}].${key}`,
+            };
+            const required =
+              namedSub.required ||
+              param.items.required?.includes(key) === true;
+            if (!(key in record)) {
+              if (required) {
+                return {
+                  valid: false,
+                  error: `Missing required parameter: ${namedSub.name}`,
+                };
+              }
+              continue;
+            }
+            const subResult = this.validateParamValue(
+              namedSub,
+              record[key]
+            );
+            if (!subResult.valid) return subResult;
+          }
+        }
+      }
     }
 
     return { valid: true, error: null };

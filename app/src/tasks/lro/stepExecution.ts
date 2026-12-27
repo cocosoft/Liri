@@ -54,6 +54,10 @@ import {
 } from '@openliri/infra/error';
 import { createTAORLoopDeps } from '@modules/query';
 import type { TAORLoop } from '@modules/query';
+import {
+  ToolUtils,
+  TOOL_INPUT_INVALID_ERROR_CODE,
+} from '@openliri/tool-base/utils/ToolUtils';
 
 import {
   getToolRegistry,
@@ -724,6 +728,31 @@ export async function executeSingleStep(
                   toolCallId: tc.id,
                   toolName: tc.name,
                   error: detail.error,
+                });
+                continue;
+              }
+              // 2026-12-28（#1617）：与模型可见 schema 同源的统一入参约束校验
+              const schemaValidation = ToolUtils.validateInput(
+                tool,
+                (tc.arguments ?? {}) as Record<string, unknown>
+              );
+              if (!schemaValidation.valid) {
+                const message = schemaValidation.error ?? 'Invalid tool input';
+                logger.warn(
+                  '[orchestrator] 工具入参不符合声明 schema，已拒绝执行',
+                  {
+                    taskId: deps.taskId,
+                    stepId: step.id,
+                    toolName: tc.name,
+                    toolCallId: tc.id,
+                    error: message,
+                  }
+                );
+                results.push({
+                  toolCallId: tc.id,
+                  toolName: tc.name,
+                  error: message,
+                  metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
                 });
                 continue;
               }

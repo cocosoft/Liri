@@ -28,6 +28,8 @@ import { ToolDefinitionAdapter } from './utils/ToolDefinitionAdapter';
 import {
   applyAliasInputDefaults,
   findMissingRequiredParams,
+  ToolUtils,
+  TOOL_INPUT_INVALID_ERROR_CODE,
 } from '@openliri/tool-base/utils/ToolUtils';
 // 2026-10-27：参数 JSON 解析失败的保留键诊断（适配器写入，缺参分支读取后剥除）
 import {
@@ -555,6 +557,24 @@ export class ToolRegistry {
                 );
               }
               if (
+                Array.isArray(param.items.enum) &&
+                param.items.enum.length > 0
+              ) {
+                itemsSchema.enum = param.items.enum;
+              }
+              if (typeof param.items.minimum === 'number') {
+                itemsSchema.minimum = param.items.minimum;
+              }
+              if (typeof param.items.maximum === 'number') {
+                itemsSchema.maximum = param.items.maximum;
+              }
+              if (typeof param.items.minLength === 'number') {
+                itemsSchema.minLength = param.items.minLength;
+              }
+              if (typeof param.items.maxLength === 'number') {
+                itemsSchema.maxLength = param.items.maxLength;
+              }
+              if (
                 param.items.properties &&
                 Object.keys(param.items.properties).length > 0
               ) {
@@ -763,6 +783,28 @@ export class ToolRegistry {
       ARG_PARSE_ERROR_KEY in (normalizedInput ?? {})
         ? stripArgParseErrorKey(normalizedInput ?? {})
         : normalizedInput;
+
+    // 2026-12-28（#1617）：按 ToolParam 声明做统一 schema 校验（type/enum/min/max/length/items），
+    // 与模型可见 schema 同源；违规 fail-closed，不进入工具执行。
+    const schemaValidation = ToolUtils.validateInput(
+      tool,
+      (execInput ?? {}) as Record<string, unknown>
+    );
+    if (!schemaValidation.valid) {
+      const message = schemaValidation.error ?? 'Invalid tool input';
+      logger.warn('工具调用入参不符合声明 schema，拒绝执行', {
+        toolName: toolCall.toolName,
+        sessionId: policyContext.sessionId,
+        error: message,
+      });
+      return createToolResult(null, {
+        success: false,
+        failureKind: 'tool_error',
+        error: message,
+        metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
+        newMessages: [{ role: 'system', content: `Error: ${message}` }],
+      });
+    }
 
     // 工具自定义输入校验（与 ToolExecutor.validateInput 同源）
     if (typeof tool.validateInput === 'function') {

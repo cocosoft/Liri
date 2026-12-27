@@ -70,10 +70,12 @@ function AgentAdvancedPage() {
         http.get<{ data: { content: string } }>("/v1/soul"),
       ]);
       setCatalog(catalogRes.entries ?? []);
+      const validStrategies = buildStrategyOptions(catalogRes.entries ?? []);
+      const preferred = catalogRes.defaultStrategy;
       setCurrentStrategy(
-        catalogRes.defaultStrategy ||
-          catalogRes.entries?.[0]?.agentId ||
-          "general",
+        preferred && validStrategies.some((s) => s.id === preferred)
+          ? preferred
+          : validStrategies[0]?.id || "general",
       );
       setActiveAgents(controlRes.agents ?? []);
       setSoulContent(soulRes.data?.content ?? "");

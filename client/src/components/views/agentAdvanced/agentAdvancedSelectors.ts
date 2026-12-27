@@ -28,14 +28,20 @@ export interface AgentStrategyOption {
 }
 
 /**
- * 策略候选：PDCA 角色与 `kind=internal` 的内部编排角色**都不是**合法 `subagent_type`，
- * 选择后会被解析链 fail-closed 拒绝，因此从默认执行策略中排除；DB 角色与内置子代理保留。
+ * 策略候选：PDCA 角色、`kind=internal` 的内部编排角色、以及 `enabled=false` 的禁用角色
+ * **都不是**合法可用的 `subagent_type`（选择后会被解析链 fail-closed 拒绝），因此从默认
+ * 执行策略中排除；启用的 DB 角色与内置子代理保留。
  */
 export function buildStrategyOptions(
   catalog: readonly AgentCatalogEntry[],
 ): AgentStrategyOption[] {
   return catalog
-    .filter((entry) => entry.kind !== "internal" && entry.source !== "pdca")
+    .filter(
+      (entry) =>
+        entry.kind !== "internal" &&
+        entry.source !== "pdca" &&
+        entry.enabled !== false,
+    )
     .map((entry) => ({
       id: entry.agentId,
       name: entry.name,

@@ -67,7 +67,8 @@ export function findActiveWorktreeSessionIds(
 export async function handleHandoffProjectWorktree(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  projectId: string
+  projectId: string,
+  broadcastEvent?: (event: string, data: unknown) => void
 ): Promise<void> {
   try {
     const raw = await readBody(req);
@@ -104,6 +105,10 @@ export async function handleHandoffProjectWorktree(
       });
       return;
     }
+    broadcastEvent?.('project:worktrees_changed', {
+      projectId,
+      action: 'handoff',
+    });
     json(res, 200, result);
   } catch (error) {
     await handleError(error, {
@@ -123,7 +128,8 @@ export async function handleHandoffProjectWorktree(
 export async function handleRemoveProjectWorktree(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  projectId: string
+  projectId: string,
+  broadcastEvent?: (event: string, data: unknown) => void
 ): Promise<void> {
   try {
     const raw = await readBody(req);
@@ -192,6 +198,10 @@ export async function handleRemoveProjectWorktree(
       });
       return;
     }
+    broadcastEvent?.('project:worktrees_changed', {
+      projectId,
+      action: 'remove',
+    });
     json(res, 200, result);
   } catch (error) {
     await handleError(error, {
@@ -211,7 +221,8 @@ export async function handleRemoveProjectWorktree(
 export async function handleRunProjectWorktreeAction(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  projectId: string
+  projectId: string,
+  broadcastEvent?: (event: string, data: unknown) => void
 ): Promise<void> {
   try {
     const raw = await readBody(req);
@@ -266,6 +277,12 @@ export async function handleRunProjectWorktreeAction(
       body.path,
       body.action
     );
+    if (result.ok || result.ran) {
+      broadcastEvent?.('project:worktrees_changed', {
+        projectId,
+        action: 'action',
+      });
+    }
     if (!result.ok) {
       json(res, 409, {
         ...result,

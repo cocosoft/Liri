@@ -265,12 +265,6 @@ export class TaskStore {
       );
     });
   }
-
-  /** 当前写入/查询的归属键（本地 ⇒ `local:local`） */
-  private owner(): string {
-    return getRequestPrincipalKey();
-  }
-
   private ensureDb(): Database {
     if (!this.db) {
       throw new AppError(
@@ -291,7 +285,7 @@ export class TaskStore {
       db.all(
         `SELECT * FROM ${TASKS_TABLE_NAME}
           WHERE workspace_id = ? AND owner_key = ? ORDER BY created_at DESC`,
-        [workspaceId, this.owner()],
+        [workspaceId, getRequestPrincipalKey()],
         (err: Error | null, rows: TaskRow[]) => {
           if (err) {
             handleError(err, {
@@ -314,7 +308,7 @@ export class TaskStore {
       db.all(
         `SELECT * FROM ${TASKS_TABLE_NAME}
           WHERE project_id = ? AND owner_key = ? ORDER BY created_at DESC`,
-        [projectId, this.owner()],
+        [projectId, getRequestPrincipalKey()],
         (err: Error | null, rows: TaskRow[]) => {
           if (err) {
             handleError(err, {
@@ -336,7 +330,7 @@ export class TaskStore {
       const db = this.ensureDb();
       db.get(
         `SELECT * FROM ${TASKS_TABLE_NAME} WHERE id = ? AND owner_key = ?`,
-        [id, this.owner()],
+        [id, getRequestPrincipalKey()],
         (err: Error | null, row: TaskRow | undefined) => {
           if (err || !row) {
             resolve(null);
@@ -381,7 +375,7 @@ export class TaskStore {
           node.completedAt ?? null,
           node.createdAt,
           node.updatedAt,
-          this.owner(),
+          getRequestPrincipalKey(),
         ],
         (err: Error | null) => {
           if (err) {
@@ -512,7 +506,7 @@ export class TaskStore {
         params.push(new Date().toISOString());
       }
 
-      params.push(id, this.owner());
+      params.push(id, getRequestPrincipalKey());
 
       db.run(
         `UPDATE ${TASKS_TABLE_NAME} SET ${setClauses.join(', ')}
@@ -541,7 +535,7 @@ export class TaskStore {
       const db = this.ensureDb();
       db.run(
         `DELETE FROM ${TASKS_TABLE_NAME} WHERE id = ? AND owner_key = ?`,
-        [id, this.owner()],
+        [id, getRequestPrincipalKey()],
         (err: Error | null) => {
           if (err) {
             handleError(err, {
@@ -565,7 +559,7 @@ export class TaskStore {
         `SELECT * FROM ${TASKS_TABLE_NAME}
           WHERE workspace_id = ? AND status = ? AND owner_key = ?
           ORDER BY created_at DESC`,
-        [workspaceId, status, this.owner()],
+        [workspaceId, status, getRequestPrincipalKey()],
         (err: Error | null, rows: TaskRow[]) => {
           if (err) {
             handleError(err, {
@@ -589,7 +583,7 @@ export class TaskStore {
         `SELECT * FROM ${TASKS_TABLE_NAME}
           WHERE project_id = ? AND parent_id IS NULL AND owner_key = ?
           ORDER BY created_at ASC`,
-        [projectId, this.owner()],
+        [projectId, getRequestPrincipalKey()],
         (err: Error | null, rows: TaskRow[]) => {
           if (err) {
             handleError(err, {
@@ -612,7 +606,7 @@ export class TaskStore {
       db.all(
         `SELECT * FROM ${TASKS_TABLE_NAME}
           WHERE parent_id = ? AND owner_key = ? ORDER BY created_at ASC`,
-        [parentId, this.owner()],
+        [parentId, getRequestPrincipalKey()],
         (err: Error | null, rows: TaskRow[]) => {
           if (err) {
             handleError(err, {

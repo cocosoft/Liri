@@ -266,12 +266,6 @@ export class ModelPricingService {
     }
     return ModelPricingService.instance;
   }
-
-  /** 当前写入/查询的归属键（本地 ⇒ `local:local`） */
-  private owner(): string {
-    return getRequestPrincipalKey();
-  }
-
   /** 关闭连接（幂等；仅 scoped 实例与测试使用） */
   close(): void {
     try {
@@ -303,7 +297,7 @@ export class ModelPricingService {
 
   /** 为当前归属者补种子（幂等：同一 owner 每进程一次；`INSERT OR IGNORE` 兜底） */
   private async ensureSeededForCurrentOwner(): Promise<void> {
-    const owner = this.owner();
+    const owner = getRequestPrincipalKey();
     if (this.seededOwners.has(owner)) return;
     await this.seedFromYamlIfEmpty();
     this.seededOwners.add(owner);
@@ -611,7 +605,7 @@ export class ModelPricingService {
               old.is_custom ?? 0,
               old.created_at || Math.floor(Date.now() / 1000),
               old.updated_at || Math.floor(Date.now() / 1000),
-              this.owner(),
+              getRequestPrincipalKey(),
             ],
             (err: Error | null) => {
               if (err) reject(err);
@@ -646,7 +640,7 @@ export class ModelPricingService {
     const count = await new Promise<number>((resolve, reject) => {
       this.db!.get(
         `SELECT COUNT(*) as cnt FROM ${REGISTRY_TABLE} WHERE owner_key = ?`,
-        [this.owner()],
+        [getRequestPrincipalKey()],
         (err: Error | null, row: unknown) => {
           if (err) reject(err);
           else resolve((row as Record<string, number>).cnt);
@@ -702,7 +696,7 @@ export class ModelPricingService {
                 '',
               now,
               now,
-              this.owner(),
+              getRequestPrincipalKey(),
             ],
             (err: Error | null) => {
               if (err) reject(err);
@@ -810,7 +804,7 @@ export class ModelPricingService {
                 : '[]',
             now,
             params.modelId,
-            this.owner(),
+            getRequestPrincipalKey(),
           ],
           (err: Error | null) => {
             if (err) reject(err);
@@ -898,7 +892,7 @@ export class ModelPricingService {
             params.isCustom ? 1 : 0,
             now,
             now,
-            this.owner(),
+            getRequestPrincipalKey(),
           ],
           (err: Error | null) => {
             if (err) reject(err);
@@ -949,7 +943,7 @@ export class ModelPricingService {
     return new Promise<ModelPricingRecord | undefined>((resolve, reject) => {
       this.db!.get(
         `SELECT * FROM ${REGISTRY_TABLE} WHERE model_id = ? AND owner_key = ?`,
-        [modelId, this.owner()],
+        [modelId, getRequestPrincipalKey()],
         (err: Error | null, row: unknown) => {
           if (err) reject(err);
           else if (!row) resolve(undefined);
@@ -966,7 +960,7 @@ export class ModelPricingService {
     return new Promise<ModelPricingRecord[]>((resolve, reject) => {
       this.db!.all(
         `SELECT * FROM ${REGISTRY_TABLE} WHERE owner_key = ? ORDER BY model_id ASC`,
-        [this.owner()],
+        [getRequestPrincipalKey()],
         (err: Error | null, rows: unknown[]) => {
           if (err) reject(err);
           else {
@@ -984,7 +978,7 @@ export class ModelPricingService {
     return new Promise<ModelPricingRecord[]>((resolve, reject) => {
       this.db!.all(
         `SELECT * FROM ${REGISTRY_TABLE} WHERE enabled = 1 AND owner_key = ? ORDER BY model_id ASC`,
-        [this.owner()],
+        [getRequestPrincipalKey()],
         (err: Error | null, rows: unknown[]) => {
           if (err) reject(err);
           else {
@@ -1003,7 +997,7 @@ export class ModelPricingService {
       this.db!.run(
         `DELETE FROM ${REGISTRY_TABLE}
           WHERE model_id = ? AND is_custom = 1 AND owner_key = ?`,
-        [modelId, this.owner()],
+        [modelId, getRequestPrincipalKey()],
         function (this: SqliteRunContext, err: Error | null) {
           if (err) reject(err);
           else resolve(this.changes > 0);
@@ -1024,7 +1018,12 @@ export class ModelPricingService {
       this.db!.run(
         `UPDATE ${REGISTRY_TABLE} SET enabled = ?, updated_at = ?
           WHERE model_id = ? AND owner_key = ?`,
-        [newEnabled, Math.floor(Date.now() / 1000), modelId, this.owner()],
+        [
+          newEnabled,
+          Math.floor(Date.now() / 1000),
+          modelId,
+          getRequestPrincipalKey(),
+        ],
         (err: Error | null) => {
           if (err) reject(err);
           else resolve();
@@ -1042,7 +1041,7 @@ export class ModelPricingService {
 
     await this.runAsync(
       `DELETE FROM ${REGISTRY_TABLE} WHERE model_id = ? AND owner_key = ?`,
-      [modelId, this.owner()]
+      [modelId, getRequestPrincipalKey()]
     );
     return true;
   }
@@ -1054,7 +1053,7 @@ export class ModelPricingService {
     return new Promise<ModelPricingRecord | undefined>((resolve, reject) => {
       this.db!.get(
         `SELECT * FROM ${REGISTRY_TABLE} WHERE id = ? AND owner_key = ?`,
-        [id, this.owner()],
+        [id, getRequestPrincipalKey()],
         (err: Error | null, row: unknown) => {
           if (err) reject(err);
           else if (!row) resolve(undefined);
@@ -1077,7 +1076,12 @@ export class ModelPricingService {
       this.db!.run(
         `UPDATE ${REGISTRY_TABLE} SET enabled = ?, updated_at = ?
           WHERE id = ? AND owner_key = ?`,
-        [newEnabled, Math.floor(Date.now() / 1000), id, this.owner()],
+        [
+          newEnabled,
+          Math.floor(Date.now() / 1000),
+          id,
+          getRequestPrincipalKey(),
+        ],
         (err: Error | null) => {
           if (err) reject(err);
           else resolve();
@@ -1106,7 +1110,7 @@ export class ModelPricingService {
       this.db!.all(
         `SELECT id, model_id, display_name, enabled FROM ${REGISTRY_TABLE}
           WHERE provider_id = ? AND owner_key = ?`,
-        [providerId, this.owner()],
+        [providerId, getRequestPrincipalKey()],
         (err: Error | null, rows: unknown[]) => {
           if (err) reject(err);
           else
@@ -1138,7 +1142,12 @@ export class ModelPricingService {
     await this.runAsync(
       `UPDATE ${REGISTRY_TABLE} SET enabled = ?, updated_at = ?
         WHERE id = ? AND owner_key = ?`,
-      [enabled ? 1 : 0, Math.floor(Date.now() / 1000), id, this.owner()]
+      [
+        enabled ? 1 : 0,
+        Math.floor(Date.now() / 1000),
+        id,
+        getRequestPrincipalKey(),
+      ]
     );
     return { modelId: record.modelId, enabled };
   }
@@ -1151,7 +1160,7 @@ export class ModelPricingService {
 
     await this.runAsync(
       `DELETE FROM ${REGISTRY_TABLE} WHERE id = ? AND owner_key = ?`,
-      [id, this.owner()]
+      [id, getRequestPrincipalKey()]
     );
     return true;
   }
@@ -1163,7 +1172,7 @@ export class ModelPricingService {
     return new Promise<number>((resolve, reject) => {
       this.db!.get(
         `SELECT COUNT(*) as cnt FROM ${REGISTRY_TABLE} WHERE owner_key = ?`,
-        [this.owner()],
+        [getRequestPrincipalKey()],
         (err: Error | null, row: unknown) => {
           if (err) reject(err);
           else resolve((row as Record<string, number>).cnt);
@@ -1226,7 +1235,7 @@ export class ModelPricingService {
               ) || '',
               now,
               now,
-              this.owner(),
+              getRequestPrincipalKey(),
             ],
             function (this: { changes: number }, err: Error | null) {
               if (err) reject(err);

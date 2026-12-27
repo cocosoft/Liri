@@ -209,12 +209,6 @@ export class BalanceStore {
 
     logger.debug('BalanceStore: 表已就绪');
   }
-
-  /** 当前写入/查询的归属键（本地 ⇒ `local:local`） */
-  private owner(): string {
-    return getRequestPrincipalKey();
-  }
-
   /** 确保数据库已初始化 */
   private ensureDb(): Database {
     if (!this.db) {
@@ -237,7 +231,7 @@ export class BalanceStore {
         `SELECT provider_id, remaining, total, used, unit, queried_at, is_supported, below_threshold
          FROM ${BALANCES_TABLE}
          WHERE provider_id = ? AND owner_key = ?`,
-        [providerId, this.owner()],
+        [providerId, getRequestPrincipalKey()],
         (err: Error | null, row: unknown) => {
           if (err) reject(err);
           else if (row) {
@@ -270,7 +264,7 @@ export class BalanceStore {
          FROM ${BALANCES_TABLE}
          WHERE owner_key = ?
          ORDER BY provider_id`,
-        [this.owner()],
+        [getRequestPrincipalKey()],
         (err: Error | null, rows: unknown[]) => {
           if (err) reject(err);
           else {
@@ -321,7 +315,7 @@ export class BalanceStore {
           now,
           data.isSupported ? 1 : 0,
           data.belowThreshold ? 1 : 0,
-          this.owner(),
+          getRequestPrincipalKey(),
         ],
         (err: Error | null) => {
           if (err) reject(err);
@@ -338,7 +332,7 @@ export class BalanceStore {
     return new Promise<void>((resolve, reject) => {
       db.run(
         `DELETE FROM ${BALANCES_TABLE} WHERE provider_id = ? AND owner_key = ?`,
-        [providerId, this.owner()],
+        [providerId, getRequestPrincipalKey()],
         (err: Error | null) => {
           if (err) reject(err);
           else resolve();

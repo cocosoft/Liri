@@ -336,18 +336,12 @@ export class ProviderManager {
   }
 
   // ─── CRUD 操作 ────────────────────────────────────────
-
-  /** 当前写入/查询的归属键（本地 ⇒ `local:local`） */
-  private owner(): string {
-    return getRequestPrincipalKey();
-  }
-
   /** 获取所有供应商（支持过滤） */
   async listProviders(filter?: ProviderListFilter): Promise<ProviderRecord[]> {
     this.ensureInitialized();
 
     let sql = `SELECT * FROM ${PROVIDERS_TABLE} WHERE owner_key = ?`;
-    const params: unknown[] = [this.owner()];
+    const params: unknown[] = [getRequestPrincipalKey()];
 
     if (filter?.providerType) {
       sql += ' AND provider_type = ?';
@@ -377,7 +371,7 @@ export class ProviderManager {
 
     const row = await this.getAsync<Record<string, unknown>>(
       `SELECT * FROM ${PROVIDERS_TABLE} WHERE id = ? AND owner_key = ?`,
-      [id, this.owner()]
+      [id, getRequestPrincipalKey()]
     );
     return row ? this.rowToProvider(row) : undefined;
   }
@@ -425,7 +419,7 @@ export class ProviderManager {
         params.category || null,
         now,
         now,
-        this.owner(),
+        getRequestPrincipalKey(),
       ]
     );
 
@@ -528,7 +522,7 @@ export class ProviderManager {
 
     fields.push('updated_at = ?');
     values.push(now);
-    values.push(id, this.owner());
+    values.push(id, getRequestPrincipalKey());
 
     // D9 乐观并发（2026-08-28）：客户端携带 expectedRevision（更新前读取的 updated_at），
     // 写入时 WHERE 版本校验，stale write（0 行受影响）拒绝
@@ -577,7 +571,7 @@ export class ProviderManager {
 
     await this.runAsync(
       `DELETE FROM ${PROVIDERS_TABLE} WHERE id = ? AND owner_key = ?`,
-      [id, this.owner()]
+      [id, getRequestPrincipalKey()]
     );
 
     const disabledModelIds: string[] = [];
@@ -652,7 +646,7 @@ export class ProviderManager {
        WHERE owner_key = ?
        GROUP BY provider_type
        ORDER BY count DESC`,
-      [this.owner()]
+      [getRequestPrincipalKey()]
     );
 
     return rows.map((r) => ({

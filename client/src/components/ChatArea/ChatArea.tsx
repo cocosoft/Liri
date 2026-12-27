@@ -11,6 +11,7 @@ import { useConfigStore } from "../../stores/configStore";
 import { useModelSwitchStore } from "../../stores/modelSwitchStore";
 import { useAutoScroll } from "../../hooks/useAutoScroll";
 import { useSessionContextSync } from "../../hooks/useSessionContextSync";
+import { useSideChatShortcut } from "../../hooks/useSideChatShortcut";
 import { voiceService } from "../../services/voiceService";
 // P0-1（2026-11-05）：按需补拉会话详情里的 workspaceStatus（列表接口不返回该字段）
 import { sessionService } from "../../services/sessionService";
@@ -77,6 +78,7 @@ import { useNavigate } from "react-router-dom";
 const logger = createLogger("components:chatArea");
 
 function ChatArea({ fluid = false }: { fluid?: boolean }) {
+  useSideChatShortcut();
   const { t } = useTranslation();
   // P0-5 修复：精准 selector 订阅，避免流式 chunk / voice audioLevel 变化导致整树重渲染
   const messages = useChatStore((s) => s.messages);

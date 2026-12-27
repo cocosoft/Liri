@@ -373,26 +373,36 @@ export function resolveToolVisibilityReport(
     ]),
   ].filter((name) => !LEGACY_ALIAS_TOOL_NAME_SET.has(name));
 
+  const computeKept = (names: readonly string[]): ReadonlySet<string> =>
+    new Set(
+      filterToolsByTask(
+        names.map((name) => ({ name })),
+        options.taskType,
+        [...extraCategories],
+        { skipDefaultDisclosure: surface === 'full' }
+      ).map((t) => t.name ?? '')
+    );
+
   // #541：`standard` / `full` 档的基线可见性必须与**完整候选集**走同一次 `filterToolsByTask`
   // （含严格披露预算截断）。逐工具单独调用时 `kept.length <= budget` 恒成立 ⇒ 预算永不生效，
   // 会把被截断的工具谎报为可见。
+  const staticCandidateNames = nameDomain.filter(
+    (name) =>
+      (registered.has(name) || getRuntimeToolMeta(name) !== undefined) &&
+      isToolEnabledByGate(name)
+  );
+  const staticKeptNames: ReadonlySet<string> | undefined = coreNames
+    ? undefined
+    : computeKept(staticCandidateNames);
+  // #817：提供 runtimeLoaded 时，严格预算按**实际已加载工具**计算（未加载静态工具不占名额，
+  // 动态 MCP 等已加载工具也正确参与）；未加载条目仍回退静态 kept 口径。
   const keptNames: ReadonlySet<string> | undefined = coreNames
     ? undefined
-    : new Set(
-        filterToolsByTask(
-          nameDomain
-            .filter(
-              (name) =>
-                (registered.has(name) ||
-                  getRuntimeToolMeta(name) !== undefined) &&
-                isToolEnabledByGate(name)
-            )
-            .map((name) => ({ name })),
-          options.taskType,
-          [...extraCategories],
-          { skipDefaultDisclosure: surface === 'full' }
-        ).map((t) => t.name ?? '')
-      );
+    : options.runtimeLoaded
+      ? computeKept(
+          [...options.runtimeLoaded].filter((name) => name.length > 0)
+        )
+      : staticKeptNames;
   const packageGating =
     options.taskType === undefined ||
     PACK_GATED_TASK_TYPES.has(options.taskType);
@@ -413,6 +423,12 @@ export function resolveToolVisibilityReport(
       // I-4（2026-10-18）：可见性**单一判定内核** = `filterToolsByTask`（真实裁剪同源）；
       // 解释由 `explainBaselineVisibility` 统一给出，不再各写一套判定（防两套口径漂移）。
       const gatedOff = !isToolEnabledByGate(name);
+      const entryKeptNames =
+        coreNames !== undefined
+          ? undefined
+          : options.runtimeLoaded && !options.runtimeLoaded.has(name)
+            ? staticKeptNames
+            : keptNames;
       const { visible, reasons } = explainBaselineVisibility({
         name,
         category,
@@ -421,7 +437,7 @@ export function resolveToolVisibilityReport(
         extraCategories,
         allowed,
         coreNames,
-        keptNames,
+        keptNames: entryKeptNames,
         packageGating,
         conditional,
         gatedOff,

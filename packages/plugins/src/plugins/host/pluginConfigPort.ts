@@ -10,7 +10,10 @@
  * - 提供一个**唯一**的解析入口，保证不会出现第二个 `PluginConfigManager` 实例
  *   —— 两个实例各自 `persistConfigs()` 会用「自己的 Map」覆盖同一个文件 ⇒ 丢别的插件配置。
  */
-import type { PluginConfigSchema } from '../utils/pluginConfigSchema';
+import {
+  mergeWithDefaults,
+  type PluginConfigSchema,
+} from '../utils/pluginConfigSchema';
 import { validatePluginConfigPatch } from '../utils/pluginConfigValues';
 
 /** 一次写入的结果（回给子进程，让插件看得见失败原因） */
@@ -52,7 +55,9 @@ export function pluginConfigPortFromManager(
 ): PluginConfigPort {
   return {
     read(pluginId) {
-      return { ...manager.getConfig(pluginId) };
+      const stored = manager.getConfig(pluginId);
+      const schema = schemaProvider?.(pluginId);
+      return schema ? mergeWithDefaults(schema, stored) : { ...stored };
     },
     write(pluginId, key, value) {
       const schema = schemaProvider?.(pluginId);

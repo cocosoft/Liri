@@ -42,6 +42,34 @@ describe('extractPluginConfigSchema', () => {
       extractPluginConfigSchema({ configSchema: { items: 'not-array' } })
     ).toBeUndefined();
   });
+
+  it('items 含非法条目（null/缺 label/非法 type）⇒ 返回 undefined 且视图不崩', () => {
+    expect(
+      extractPluginConfigSchema({ configSchema: { items: [null] } })
+    ).toBeUndefined();
+    expect(
+      extractPluginConfigSchema({
+        configSchema: { items: [{ key: 'a', type: 'string' }] },
+      })
+    ).toBeUndefined();
+    expect(
+      extractPluginConfigSchema({
+        configSchema: {
+          items: [{ key: 'a', type: 'weird', label: 'A' }],
+        },
+      })
+    ).toBeUndefined();
+    expect(
+      extractPluginConfigSchema({
+        configSchema: {
+          items: [{ key: 'a', type: 'string', label: 'A' }],
+        },
+      })
+    ).toBeDefined();
+    const view = buildPluginConfigView('demo', undefined, { a: 1 });
+    expect(view.items).toEqual([]);
+    expect(view.values).toEqual({ a: 1 });
+  });
 });
 
 describe('buildPluginConfigView', () => {

@@ -43,13 +43,38 @@ export interface PluginConfigView {
  * 参数用 `unknown` 是为了让调用方（CLI / 运行时端口）不必各自做一次 cast；
  * 形状校验集中在这里，只有 `items` 是数组才认。
  */
+const CONFIG_ITEM_TYPES = new Set([
+  'string',
+  'number',
+  'boolean',
+  'select',
+  'array',
+  'object',
+]);
+
 export function extractPluginConfigSchema(
   manifest: unknown
 ): PluginConfigSchema | undefined {
   if (!manifest || typeof manifest !== 'object') return undefined;
   const raw = (manifest as { configSchema?: unknown }).configSchema;
-  if (!raw || typeof raw !== 'object') return undefined;
-  if (!Array.isArray((raw as { items?: unknown }).items)) return undefined;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const items = (raw as { items?: unknown }).items;
+  if (!Array.isArray(items)) return undefined;
+  for (const item of items) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return undefined;
+    }
+    const entry = item as Record<string, unknown>;
+    if (typeof entry.key !== 'string' || entry.key.trim().length === 0) {
+      return undefined;
+    }
+    if (typeof entry.label !== 'string' || entry.label.trim().length === 0) {
+      return undefined;
+    }
+    if (typeof entry.type !== 'string' || !CONFIG_ITEM_TYPES.has(entry.type)) {
+      return undefined;
+    }
+  }
   return raw as PluginConfigSchema;
 }
 

@@ -496,7 +496,7 @@ export class PluginMarketplace {
    * 注册插件到市场
    */
   registerPlugin(plugin: MarketplacePlugin): void {
-    this.plugins.set(plugin.id, plugin);
+    this.plugins.set(plugin.id, cloneMarketplacePlugin(plugin));
   }
 
   /**
@@ -504,11 +504,12 @@ export class PluginMarketplace {
    */
   registerPluginVersion(id: string, version: MarketPluginVersion): void {
     const existing = this.versions.get(id) || [];
-    const idx = existing.findIndex((v) => v.version === version.version);
+    const cloned = cloneMarketVersion(version);
+    const idx = existing.findIndex((v) => v.version === cloned.version);
     if (idx >= 0) {
-      existing[idx] = version;
+      existing[idx] = cloned;
     } else {
-      existing.push(version);
+      existing.push(cloned);
     }
     existing.sort((a, b) => this.compareVersions(a.version, b.version));
     this.versions.set(id, existing);

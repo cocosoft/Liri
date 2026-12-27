@@ -1383,6 +1383,10 @@ export async function handleRestoreNotebookTrash(
     if (!existsSync(meta.trashFilePath)) {
       throw new MarkdownNoteError('Trash file not found', 404);
     }
+    const trashFileInfo = await stat(meta.trashFilePath);
+    if (!trashFileInfo.isFile()) {
+      throw new MarkdownNoteError('Trash file is not a file', 400);
+    }
     if (existsSync(meta.originalPath)) {
       throw new MarkdownNoteError('Original path already exists', 409);
     }

@@ -127,7 +127,8 @@ async function setup(
   manualRunner?: (job: unknown) => Promise<CronJobResult>,
   queryPageOverride?: (
     opts: Record<string, unknown>
-  ) => Promise<Record<string, unknown>>
+  ) => Promise<Record<string, unknown>>,
+  onRunLogClose?: () => void
 ) {
   const dbPath = join(dir, `cron-${dbSeq++}.db`);
   const store = new CronJobStore(dbPath);
@@ -156,7 +157,9 @@ async function setup(
           limit: opts.limit ?? 50,
           hasMore: false,
         })),
-      close: async () => {},
+      close: async () => {
+        onRunLogClose?.();
+      },
     }),
     createCronDeliveryQueue: async () => ({
       init: async () => {},
@@ -340,6 +343,28 @@ describe('cron handlers（统一 CronService 入口）', () => {
     expect(res.status).toBe(200);
     expect(captured[0]?.jobId).toBe(aliceJob.id);
     expect(captured[0]?.jobIds).toEqual([bobJob.id]);
+  });
+
+  test('GET /v1/cron/runs queryPage 抛错时仍关闭 runLog 并返回错误', async () => {
+    let closeCalls = 0;
+    await setup(
+      undefined,
+      async () => {
+        throw new Error('runs query failed');
+      },
+      () => {
+        closeCalls += 1;
+      }
+    );
+    const res = makeRes();
+    await handleCronRuns(
+      makeReq('GET', '/v1/cron/runs'),
+      res.res,
+      '/v1/cron/runs'
+    );
+
+    expect(closeCalls).toBe(1);
+    expect(res.status).toBe(500);
   });
 
   test('POST /v1/cron：非法 cron 表达式 400 且不落库', async () => {

@@ -800,13 +800,17 @@ export class CronScheduler implements SchedulerLifecycle {
 
     this.activeJobs++;
     this.inFlightJobs.add(job.id);
+    let result: CronJobResult | undefined;
     try {
-      return await this.runJobInner(job);
+      result = await this.runJobInner(job);
+      return result;
     } finally {
       this.activeJobs--;
       this.inFlightJobs.delete(job.id);
       // Phase 1 / Task 1-3：容量释放立即唤醒调度器，避免等待未来唤醒或 100ms 轮询
-      if (this.running) this.wake();
+      // execution-pending（锁被占用）不触发 wake，避免持锁期间 100ms 抖动重试
+      if (this.running && result?.code !== 'cron/execution-pending')
+        this.wake();
     }
   }
 
@@ -1038,6 +1042,17 @@ export class CronScheduler implements SchedulerLifecycle {
           jobId: job.id,
           name: job.name,
         });
+        const restored = await this.store.finishJobRun(
+          job.id,
+          CRON_JOB_STATE.scheduled
+        );
+        if (restored) {
+          this.emitCalendarStateChange(job.id, 'scheduled');
+        } else {
+          logger.warn('[CronScheduler] 跨进程锁失败后回滚 running 未命中', {
+            jobId: job.id,
+          });
+        }
         return {
           success: false,
           output: '',

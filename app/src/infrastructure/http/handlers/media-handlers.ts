@@ -90,9 +90,11 @@ interface SubtitleResult {
 /**
  * 读取请求体（multipart 解析简化版）
  */
-async function readMultipartBody(
-  req: http.IncomingMessage
-): Promise<{ fileName: string; data: Buffer } | null> {
+async function readMultipartBody(req: http.IncomingMessage): Promise<{
+  fileName: string;
+  data: Buffer;
+  fields: Record<string, string>;
+} | null> {
   return new Promise((resolve) => {
     const chunks: Buffer[] = [];
     let received = 0;
@@ -133,7 +135,9 @@ async function readMultipartBody(
       }
       const boundaryBuffer = Buffer.from(`--${boundary}`);
 
-      // 查找文件部分
+      // 遍历所有 part：提取文件与普通文本字段（如 language）
+      let fileResult: { fileName: string; data: Buffer } | null = null;
+      const fields: Record<string, string> = {};
       let startIdx = raw.indexOf(boundaryBuffer);
       while (startIdx !== -1) {
         const headerEnd = raw.indexOf('\r\n\r\n', startIdx);
@@ -144,23 +148,40 @@ async function readMultipartBody(
         const bodyEnd = nextBoundary !== -1 ? nextBoundary - 2 : raw.length - 2;
 
         if (headerSection.includes('filename=')) {
-          // 提取文件名（兼容 filename="x" 与非引号 filename=x）
-          const filenameMatch = headerSection.match(
-            /filename="([^"]*)"|filename=([^;\r\n]+)/i
-          );
-          const fileName =
-            (filenameMatch?.[1] ?? filenameMatch?.[2] ?? '').trim() ||
-            'unknown';
+          if (!fileResult) {
+            // 提取文件名（兼容 filename="x" 与非引号 filename=x）
+            const filenameMatch = headerSection.match(
+              /filename="([^"]*)"|filename=([^;\r\n]+)/i
+            );
+            const fileName =
+              (filenameMatch?.[1] ?? filenameMatch?.[2] ?? '').trim() ||
+              'unknown';
 
-          const fileData = raw.slice(headerEnd + 4, bodyEnd);
-          resolve({ fileName, data: fileData });
-          return;
+            const fileData = raw.slice(headerEnd + 4, bodyEnd);
+            fileResult = { fileName, data: fileData };
+          }
+        } else {
+          const nameMatch = headerSection.match(
+            /name="([^"]+)"|name=([^;\r\n]+)/i
+          );
+          const fieldName = (nameMatch?.[1] ?? nameMatch?.[2] ?? '').trim();
+          if (fieldName) {
+            fields[fieldName] = raw
+              .slice(headerEnd + 4, bodyEnd)
+              .toString('utf8')
+              .trim();
+          }
         }
 
-        startIdx = raw.indexOf(boundaryBuffer, bodyEnd);
+        if (nextBoundary === -1) break;
+        startIdx = nextBoundary;
       }
 
-      resolve(null);
+      if (fileResult) {
+        resolve({ ...fileResult, fields });
+      } else {
+        resolve(null);
+      }
     });
 
     req.on('error', () => resolve(null));
@@ -268,7 +289,7 @@ export async function handleMediaSubtitleGenerate(
       return;
     }
 
-    const { fileName, data } = parsed;
+    const { fileName, data, fields } = parsed;
     const ext = extname(fileName).toLowerCase();
 
     if (!isAudioFile(fileName) && !isVideoFile(fileName)) {
@@ -334,9 +355,13 @@ export async function handleMediaSubtitleGenerate(
       const { STTRegistry } =
         await import('@openliri/service/services/voice/services/sttRegistry');
 
-      const sttResult = await STTRegistry.transcribe(audioData, {
-        language: 'zh',
-      });
+      const requestedLanguage = fields.language?.trim();
+      const language = requestedLanguage || 'zh';
+      const sttResult = await STTRegistry.transcribe(
+        audioData,
+        language === 'auto' ? {} : { language }
+      );
+      const fallbackLanguage = language === 'auto' ? 'zh' : language;
 
       // 全部 Provider 失败时返回空结果（provider 为空）；Provider 内部失败以
       // result.error 表达。两种情况都必须显式失败，不能当成功空字幕返回。
@@ -368,7 +393,7 @@ export async function handleMediaSubtitleGenerate(
         id: taskId,
         fileName,
         text: sttResult.text,
-        language: sttResult.language || 'zh',
+        language: sttResult.language || fallbackLanguage,
         duration: sttResult.duration || 0,
         segments,
         createdAt: Date.now(),

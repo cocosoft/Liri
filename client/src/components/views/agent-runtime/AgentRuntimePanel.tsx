@@ -223,6 +223,8 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
             "/v1/agents/pause",
             { reason: t("agent.runtime.pauseReason") },
           );
+      // 作废操作完成前发起的在途加载，避免旧 spawn 快照覆盖本次操作结果（issue #985）
+      requestSeqRef.current += 1;
       setControl((prev) =>
         prev
           ? {
@@ -287,7 +289,7 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
           )}
           <button
             onClick={() => void loadRuntime()}
-            disabled={runtimeLoading}
+            disabled={runtimeLoading || actionLoading}
             className={`px-2 py-1 text-xs rounded transition-colors disabled:opacity-50 ${
               isDark
                 ? "bg-gray-700 text-gray-300 hover:bg-gray-600"

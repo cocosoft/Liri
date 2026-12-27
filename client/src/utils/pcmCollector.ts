@@ -29,67 +29,81 @@ export async function startPcmCollector(
   const audioContext = new AudioContext({
     sampleRate: options.sampleRate ?? 16000,
   });
-  const source = audioContext.createMediaStreamSource(stream);
+  let source: MediaStreamAudioSourceNode | null = null;
   const stopTracks = () => {
     if (options.stopTracks) {
       stream.getTracks().forEach((t) => t.stop());
     }
   };
 
-  const workletUrl = getPcmWorkletUrl();
-  if (workletUrl) {
-    try {
-      await audioContext.audioWorklet.addModule(workletUrl);
-      const node = new AudioWorkletNode(
-        audioContext,
-        PCM_WORKLET_PROCESSOR,
-      );
-      node.port.onmessage = (e: MessageEvent) => {
-        options.onPcm(new Uint8Array(e.data));
-      };
-      source.connect(node);
-      logger.debug("PCM 采集使用 AudioWorklet");
-      return {
-        stop: () => {
-          try {
-            node.port.close();
-            node.disconnect();
-            source.disconnect();
-            audioContext.close();
-            stopTracks();
-          } catch {
-            // @ignore-catch — 停止采集失败不影响主流程
-          }
-        },
-      };
-    } catch (err) {
-      logger.warn("AudioWorklet 初始化失败，降级 ScriptProcessorNode", err);
-    }
-  }
+  try {
+    source = audioContext.createMediaStreamSource(stream);
+    const mediaSource = source;
 
-  const processor = audioContext.createScriptProcessor(4096, 1, 1);
-  source.connect(processor);
-  processor.connect(audioContext.destination);
-  processor.onaudioprocess = (e) => {
-    const input = e.inputBuffer.getChannelData(0);
-    const pcm = new Int16Array(input.length);
-    for (let i = 0; i < input.length; i++) {
-      const s = Math.max(-1, Math.min(1, input[i]));
-      pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-    }
-    options.onPcm(new Uint8Array(pcm.buffer));
-  };
-
-  return {
-    stop: () => {
+    const workletUrl = getPcmWorkletUrl();
+    if (workletUrl) {
       try {
-        processor.disconnect();
-        source.disconnect();
-        audioContext.close();
-        stopTracks();
-      } catch {
-        // @ignore-catch — 停止采集失败不影响主流程
+        await audioContext.audioWorklet.addModule(workletUrl);
+        const node = new AudioWorkletNode(audioContext, PCM_WORKLET_PROCESSOR);
+        node.port.onmessage = (e: MessageEvent) => {
+          options.onPcm(new Uint8Array(e.data));
+        };
+        mediaSource.connect(node);
+        logger.debug("PCM 采集使用 AudioWorklet");
+        return {
+          stop: () => {
+            try {
+              node.port.close();
+              node.disconnect();
+              mediaSource.disconnect();
+              audioContext.close();
+              stopTracks();
+            } catch {
+              // @ignore-catch — 停止采集失败不影响主流程
+            }
+          },
+        };
+      } catch (err) {
+        logger.warn("AudioWorklet 初始化失败，降级 ScriptProcessorNode", err);
       }
-    },
-  };
+    }
+
+    const processor = audioContext.createScriptProcessor(4096, 1, 1);
+    mediaSource.connect(processor);
+    processor.connect(audioContext.destination);
+    processor.onaudioprocess = (e) => {
+      const input = e.inputBuffer.getChannelData(0);
+      const pcm = new Int16Array(input.length);
+      for (let i = 0; i < input.length; i++) {
+        const s = Math.max(-1, Math.min(1, input[i]));
+        pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      }
+      options.onPcm(new Uint8Array(pcm.buffer));
+    };
+
+    return {
+      stop: () => {
+        try {
+          processor.disconnect();
+          mediaSource.disconnect();
+          audioContext.close();
+          stopTracks();
+        } catch {
+          // @ignore-catch — 停止采集失败不影响主流程
+        }
+      },
+    };
+  } catch (err) {
+    try {
+      source?.disconnect();
+    } catch {
+      // @ignore-catch — 初始化失败清理阶段忽略 disconnect 错误
+    }
+    try {
+      await audioContext.close();
+    } catch {
+      // @ignore-catch — 初始化失败清理阶段忽略 close 错误
+    }
+    throw err;
+  }
 }

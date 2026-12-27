@@ -2,7 +2,7 @@
 
 - Issue: [#320](https://github.com/cocosoft/Liri/issues/320) `[bug] 阶段映射保存缺少形状与模型可用性校验：可存坏值/不可用模型，非字符串导致 500`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/ModelRuntimeAPI.ts`
   - `app/tests/ai/phaseMappingValidation.test.ts`（新增）
@@ -83,6 +83,9 @@
 - 不改任务分工校验口径。
 - 不改前端 TaskAssignment UI。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #320）
+- `ModelRuntimeAPI.ts`：导出 `validatePhaseMappingSave(body, current, deps?)`（形状校验 → 仅校验改动键的可用性）；`handleSavePhaseMapping` 接入该函数，非法形状/不可用目标返回 400 可读错误，全部通过才 `setPhaseMapping`。
+- 新增 `phaseMappingValidation.test.ts`：形状错误短路、三类不可用目标、有效目标、历史坏值不阻断、handler 顺序接线。
+- 验证：定向回归 **35 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（2 个 memory 测试与 `tests/plugins/npmDistributorInstallLayout.test.ts` 既有类型错误）阻断，本次改动文件无类型报错。

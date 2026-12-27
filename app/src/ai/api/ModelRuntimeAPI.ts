@@ -902,6 +902,25 @@ export async function handleGetPhaseMapping(
 }
 
 /**
+ * 校验阶段映射保存入参：
+ * 1. 形状校验（非字符串值直接拒绝，避免 SQLite 绑定对象导致 500）；
+ * 2. 只校验**本次改动**阶段键的目标可用性（与任务分工 P2-6 口径一致）。
+ */
+export async function validatePhaseMappingSave(
+  body: Record<string, unknown>,
+  current: object,
+  deps?: TaskRoutingValidationDeps
+): Promise<{ shapeErrors: string[]; routingProblems: string[] }> {
+  const shapeErrors = findInvalidTaskAssignmentValues(body);
+  if (shapeErrors.length > 0) {
+    return { shapeErrors, routingProblems: [] };
+  }
+  const changed = pickChangedTaskAssignments(body, current);
+  const routingProblems = await validateTaskRoutingTargets(changed, deps);
+  return { shapeErrors: [], routingProblems };
+}
+
+/**
  * S3: PUT /v1/models/phase-mapping — 保存阶段→模型直配映射
  */
 export async function handleSavePhaseMapping(
@@ -910,9 +929,37 @@ export async function handleSavePhaseMapping(
   _match: RegExpMatchArray | null
 ): Promise<void> {
   try {
-    const body = (await parseBody(req)) as Record<string, string>;
+    const body = (await parseBody(req)) as Record<string, unknown>;
     const { modelRouter } = await import('../modelRouter.js');
-    await modelRouter.setPhaseMapping(body);
+    const { shapeErrors, routingProblems } = await validatePhaseMappingSave(
+      body,
+      modelRouter.getPhaseMapping()
+    );
+    if (shapeErrors.length > 0) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(
+        JSON.stringify({
+          error:
+            `阶段偏好格式错误：${shapeErrors.join('、')} 的值必须是字符串` +
+            '（期望扁平映射 `{phase: "<模型ID>"}`）',
+          invalidKeys: shapeErrors,
+        })
+      );
+      return;
+    }
+    if (routingProblems.length > 0) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(
+        JSON.stringify({
+          error: `阶段偏好未保存：${routingProblems.join('；')}`,
+          details: routingProblems,
+        })
+      );
+      return;
+    }
+    await modelRouter.setPhaseMapping(
+      body as unknown as Parameters<typeof modelRouter.setPhaseMapping>[0]
+    );
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ success: true }));
   } catch (err) {

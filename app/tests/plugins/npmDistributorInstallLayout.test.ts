@@ -104,6 +104,23 @@ describe('NpmDistributor 安装目录与 scoped 包（#304）', () => {
     ]);
   });
 
+  test('存在无元数据的残留目标目录时仍可安装', async () => {
+    const root = makeRoot();
+    mkdirSync(join(root, 'demo-plugin'), { recursive: true });
+    writePkg(root, 'demo-plugin', '1.0.0');
+    const distributor = new NpmDistributor(
+      root,
+      'https://registry.example.test/',
+      noopExec
+    );
+
+    const installed = await distributor.install('demo-plugin');
+    expect(installed.success).toBe(true);
+    expect(existsSync(join(root, 'demo-plugin', '.plugin-install.json'))).toBe(
+      true
+    );
+  });
+
   test('remove 清理元数据目录后可重新安装同插件', async () => {
     const root = makeRoot();
     writePkg(root, 'demo-plugin', '1.0.0');

@@ -22,14 +22,14 @@
 - 不修改 `requiresBearerSession` 逻辑。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：
+- [x] **Step 1: 写失败测试**：
   - `isBearerExemptPath('/v1/mcp/oauth/callback') === true`（含 query 已剥离后的精确路径；也可测尾部子路径）；
   - 暴露部署（`LIRI_HTTP_HOST=0.0.0.0`）下 `requiresBearerSession('/v1/mcp/oauth/callback') === false`，而 `/v1/mcp/tools`、`/v1/mcp/servers` 仍为 true；
   - 既有豁免/非豁免断言保持。
-- [ ] **Step 2: 验证失败**：当前回调路径返回 false/需 Bearer。
-- [ ] **Step 3: 最小实现**：加入豁免清单与注释。
-- [ ] **Step 4: 验证通过**：`requireBearer.test.ts` + `marketplaceMcpRoutes.test.ts` + `mcpServerConfigHandlers.test.ts`。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：当前回调路径返回 false/需 Bearer。
+- [x] **Step 3: 最小实现**：加入豁免清单与注释。
+- [x] **Step 4: 验证通过**：`requireBearer.test.ts` + `marketplaceMcpRoutes.test.ts` + `mcpServerConfigHandlers.test.ts`。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

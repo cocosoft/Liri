@@ -1281,7 +1281,10 @@ export class AgentTool implements Tool {
     };
     if (parentSignal) {
       if (parentSignal.aborted) bridgeParentAbort();
-      else parentSignal.addEventListener('abort', bridgeParentAbort, { once: true });
+      else
+        parentSignal.addEventListener('abort', bridgeParentAbort, {
+          once: true,
+        });
     }
     let response: Awaited<ReturnType<typeof llmClient.chat>>;
     try {

@@ -376,6 +376,14 @@ describe('ChatHelper — repairImageUrls', () => {
     expect(repairImageUrls(input)).toBe(input);
   });
 
+  it('外部 Markdown 图片链接不被改写，本地错误 URL 继续修复', () => {
+    const input =
+      '![cat](https://example.com/cat.png)\n![local](/v1/images//media/a.png)';
+    expect(repairImageUrls(input)).toBe(
+      '![cat](https://example.com/cat.png)\n![local](/v1/images/static/media/a.png)'
+    );
+  });
+
   it('含下划线和连字符的文件名正确处理', () => {
     const input =
       '![图](/1/images/static/media/f_mr9y0j_19ef68_generated_1783386072592.png)';

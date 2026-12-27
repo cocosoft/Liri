@@ -144,6 +144,48 @@ describe("插件市场 store 失败反馈", () => {
     });
   });
 
+  it("install/uninstall 成功后清理能力与配置缓存并保留其它插件", async () => {
+    const capability = (pluginId: string) => ({
+      pluginId,
+      declared: [],
+      granted: [],
+      missing: [],
+      unimplemented: [],
+      available: [],
+      enforced: false,
+    });
+    const config = (pluginId: string) => ({
+      pluginId,
+      items: [],
+      values: {},
+    });
+    usePluginStore.setState({
+      capabilityStates: { p: capability("p"), p2: capability("p2") },
+      configStates: { p: config("p"), p2: config("p2") },
+    });
+    pluginServiceMock.uninstall.mockResolvedValue({ success: true, name: "p" });
+    await usePluginStore.getState().uninstall("p");
+    expect(usePluginStore.getState().capabilityStates.p).toBeUndefined();
+    expect(usePluginStore.getState().configStates.p).toBeUndefined();
+    expect(usePluginStore.getState().capabilityStates.p2).toBeDefined();
+    expect(usePluginStore.getState().configStates.p2).toBeDefined();
+
+    usePluginStore.setState({
+      capabilityStates: { p: capability("p"), p2: capability("p2") },
+      configStates: { p: config("p"), p2: config("p2") },
+    });
+    pluginServiceMock.install.mockResolvedValue({
+      success: true,
+      name: "p",
+      loaded: true,
+    });
+    await usePluginStore.getState().install("p");
+    expect(usePluginStore.getState().capabilityStates.p).toBeUndefined();
+    expect(usePluginStore.getState().configStates.p).toBeUndefined();
+    expect(usePluginStore.getState().capabilityStates.p2).toBeDefined();
+    expect(usePluginStore.getState().configStates.p2).toBeDefined();
+  });
+
   it("install/uninstall 成功后刷新挂起列表", async () => {
     pluginServiceMock.getPendingPlugins.mockClear();
     pluginServiceMock.install.mockResolvedValue({

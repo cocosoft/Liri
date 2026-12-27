@@ -35,6 +35,7 @@ const enWorkspace = {
     pendingTimeoutHint:
       "Pending timed out (possible service-level dependency deadlock). Install the provider plugin and refresh.",
     licenseLabel: "License:",
+    homepageLabel: "Homepage:",
     repositoryLabel: "Repository:",
     tagsLabel: "Tags:",
     pluginNotInstalled: "Plugin Not Installed",

@@ -17,8 +17,9 @@ import {
   initialPluginConfigDraft,
   type PluginConfigDraft,
 } from "../../utils/pluginConfigForm";
-import { safeExternalHttpUrl } from "../../utils/externalUrl";
+import { PluginDetailModal } from "./PluginDetailModal";
 import ConfirmDialog from "../common/ConfirmDialog";
+import MarketErrorBanner from "../common/MarketErrorBanner";
 
 /**
  * 能力勾选面板（T25-08 P2）。
@@ -394,6 +395,18 @@ function PluginMarketPage() {
         pluginId;
       try {
         await uninstall(pluginId);
+        setCapabilityOpen((prev) => {
+          if (!(pluginId in prev)) return prev;
+          const next = { ...prev };
+          delete next[pluginId];
+          return next;
+        });
+        setConfigOpen((prev) => {
+          if (!(pluginId in prev)) return prev;
+          const next = { ...prev };
+          delete next[pluginId];
+          return next;
+        });
         addToast("success", t("pluginMarket.uninstalledToast", { name }));
       } catch {
         addToast("error", t("pluginMarket.uninstallFailedToast", { name }));
@@ -404,9 +417,6 @@ function PluginMarketPage() {
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(page, totalPages);
-  const selectedPluginRepositoryUrl = safeExternalHttpUrl(
-    selectedPlugin?.repository,
-  );
 
   return (
     <div
@@ -632,12 +642,11 @@ function PluginMarketPage() {
 
         {/* 错误提示 */}
         {error && (
-          <div className="mb-4 p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-400">
-            {error}
-            <button onClick={clearError} className="float-right">
-              ✕
-            </button>
-          </div>
+          <MarketErrorBanner
+            message={error}
+            onDismiss={clearError}
+            dismissLabel={t("common.close")}
+          />
         )}
 
         {/* 搜索结果 */}
@@ -763,85 +772,20 @@ function PluginMarketPage() {
 
         {/* 详情弹窗 */}
         {showDetail && selectedPlugin && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-            onClick={closeDetail}
-          >
-            <div
-              className={`w-full max-w-md rounded-xl p-6 ${
-                isDark ? "bg-gray-800" : "bg-white"
-              }`}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-start justify-between">
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-                    {selectedPlugin.name}
-                  </h3>
-                  <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    v{selectedPlugin.version} · {selectedPlugin.author}
-                  </div>
-                </div>
-                <button
-                  onClick={closeDetail}
-                  className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-                >
-                  ✕
-                </button>
-              </div>
-              {selectedPlugin.description && (
-                <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">
-                  {selectedPlugin.description}
-                </p>
-              )}
-              <div className="mt-4 text-xs text-gray-500 dark:text-gray-400 space-y-1">
-                {selectedPlugin.license && (
-                  <div>
-                    {t("pluginMarket.licenseLabel")} {selectedPlugin.license}
-                  </div>
-                )}
-                {selectedPluginRepositoryUrl && (
-                  <div>
-                    {t("pluginMarket.repositoryLabel")}{" "}
-                    <a
-                      href={selectedPluginRepositoryUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-blue-500 hover:underline"
-                    >
-                      {selectedPluginRepositoryUrl}
-                    </a>
-                  </div>
-                )}
-                {selectedPlugin.tags && selectedPlugin.tags.length > 0 && (
-                  <div>
-                    {t("pluginMarket.tagsLabel")}{" "}
-                    {selectedPlugin.tags.join(", ")}
-                  </div>
-                )}
-              </div>
-              {selectedPluginVersions.length > 0 && (
-                <div className="mt-4">
-                  <div className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1">
-                    {t("pluginMarket.versionsLabel")}
-                  </div>
-                  <div className="max-h-40 overflow-y-auto space-y-1">
-                    {selectedPluginVersions.map((version) => (
-                      <div
-                        key={version.version}
-                        className="flex items-center justify-between gap-3 text-xs text-gray-600 dark:text-gray-300"
-                      >
-                        <span className="font-mono">v{version.version}</span>
-                        <span className="text-gray-400 dark:text-gray-500">
-                          {version.publishedAt}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
+          <PluginDetailModal
+            plugin={selectedPlugin}
+            versions={selectedPluginVersions}
+            isDark={isDark}
+            isInstalled={isInstalled(selectedPlugin.id)}
+            installing={operatingId === selectedPlugin.id}
+            onClose={closeDetail}
+            onInstall={() => handleInstall(selectedPlugin)}
+            onUninstall={() => {
+              const pluginId = selectedPlugin.id;
+              closeDetail();
+              promptUninstall(pluginId);
+            }}
+          />
         )}
 
         {/* 卸载确认 */}

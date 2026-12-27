@@ -7,6 +7,7 @@ import type { ClawHubSkillMeta } from "../../services/skillService";
 import { skillService } from "../../services/skillService";
 import { SkillDetailModal } from "./SkillDetailModal";
 import ConfirmDialog from "../common/ConfirmDialog";
+import MarketErrorBanner from "../common/MarketErrorBanner";
 
 /** 来源过滤选项 */
 const SOURCE_OPTIONS: {
@@ -83,6 +84,7 @@ function SkillMarketPage() {
     checkUpdates,
     checkingUpdates,
     enableSkill,
+    clearError,
   } = useSkillStore();
 
   const sourceFilter = useSkillStore((s) => s.sourceFilter);
@@ -951,11 +953,11 @@ function SkillMarketPage() {
 
         {/* ── 错误提示 ── */}
         {error && (
-          <div
-            className={`mb-4 p-3 rounded-lg text-sm ${isDark ? "bg-red-900/30 text-red-400 border border-red-800" : "bg-red-50 text-red-600 border border-red-200"}`}
-          >
-            {error}
-          </div>
+          <MarketErrorBanner
+            message={error}
+            onDismiss={clearError}
+            dismissLabel={t("common.close")}
+          />
         )}
 
         {/* ── 主内容区 ── */}

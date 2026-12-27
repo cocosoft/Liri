@@ -54,9 +54,25 @@ export async function startPcmCollector(
           stop: () => {
             try {
               node.port.close();
+            } catch {
+              // @ignore-catch — 停止采集失败不影响主流程
+            }
+            try {
               node.disconnect();
+            } catch {
+              // @ignore-catch — 停止采集失败不影响主流程
+            }
+            try {
               mediaSource.disconnect();
+            } catch {
+              // @ignore-catch — 停止采集失败不影响主流程
+            }
+            try {
               audioContext.close();
+            } catch {
+              // @ignore-catch — 停止采集失败不影响主流程
+            }
+            try {
               stopTracks();
             } catch {
               // @ignore-catch — 停止采集失败不影响主流程
@@ -85,8 +101,20 @@ export async function startPcmCollector(
       stop: () => {
         try {
           processor.disconnect();
+        } catch {
+          // @ignore-catch — 停止采集失败不影响主流程
+        }
+        try {
           mediaSource.disconnect();
+        } catch {
+          // @ignore-catch — 停止采集失败不影响主流程
+        }
+        try {
           audioContext.close();
+        } catch {
+          // @ignore-catch — 停止采集失败不影响主流程
+        }
+        try {
           stopTracks();
         } catch {
           // @ignore-catch — 停止采集失败不影响主流程

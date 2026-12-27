@@ -493,7 +493,9 @@ export class VadDetector {
     const clampedSNR = Math.max(0, Math.min(25, snr));
     const ratio = 1 - clampedSNR / 25; // 0（高 SNR）→ 1（低 SNR）
 
-    return Math.round(minMs + ratio * (maxMs - minMs));
+    const dynamicMs = Math.round(minMs + ratio * (maxMs - minMs));
+    // silenceHoldMs 作为基础下限，避免调用方显式要求的静音保持时间被动态 hangover 缩短
+    return Math.max(this.options.silenceHoldMs, dynamicMs);
   }
 
   /**

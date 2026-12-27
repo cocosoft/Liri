@@ -367,15 +367,19 @@ export class FAQService {
 
   /** 批量删除（只删当前归属者） */
   async deleteBatch(ids: string[]): Promise<number> {
+    if (!Array.isArray(ids)) return 0;
+    const safeIds = ids.filter(
+      (id): id is string => typeof id === 'string' && id.length > 0
+    );
+    if (safeIds.length === 0) return 0;
     await this.init();
-    if (ids.length === 0) return 0;
-    const placeholders = ids.map(() => '?').join(',');
+    const placeholders = safeIds.map(() => '?').join(',');
     let changes = 0;
     await this.dbMutex.run<void>(() => {
       return new Promise((resolve, reject) => {
         this.db!.run(
           `DELETE FROM ${FAQ_TABLE} WHERE id IN (${placeholders}) AND owner_key = ?`,
-          [...ids, this.owner()],
+          [...safeIds, this.owner()],
           function (this: { changes?: number }, err: Error | null) {
             if (err) reject(err);
             else {
@@ -433,17 +437,33 @@ export class FAQService {
       category?: string;
     }>
   ): Promise<FAQImportReport> {
-    await this.init();
+    const rawRows: unknown[] = Array.isArray(rows) ? rows : [];
     const report: FAQImportReport = {
-      total: rows.length,
+      total: rawRows.length,
       imported: 0,
       skipped: 0,
       failed: 0,
       errors: [],
     };
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i]!;
+    if (rawRows.length === 0) return report;
+    await this.init();
+    for (let i = 0; i < rawRows.length; i++) {
+      const r = rawRows[i] as {
+        question: string;
+        similar_questions?: string;
+        answer: string;
+        tags?: string;
+        category?: string;
+      } | null;
+      if (!r || typeof r !== 'object') {
+        report.failed++;
+        report.errors.push({ row: i + 1, error: '行格式非法' });
+        continue;
+      }
       try {
+        if (typeof r.question !== 'string' || typeof r.answer !== 'string') {
+          throw new Error('question and answer are required');
+        }
         await this.create({
           knowledgeBaseName,
           question: r.question,

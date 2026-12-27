@@ -137,6 +137,20 @@ function baseMatches(value: string, base?: string): boolean {
   return value === base || value.startsWith(`${base}/`);
 }
 
+/** 分页/分桶条数收敛：有限数 floor 后钳制 [1,200]，非法值回退默认 */
+function safeLimit(value: unknown, fallback: number): number {
+  const n = Number(value ?? fallback);
+  return Number.isFinite(n)
+    ? Math.min(200, Math.max(1, Math.floor(n)))
+    : fallback;
+}
+
+/** 分页偏移收敛：有限数 floor 后 >=0，非法值回退 0 */
+function safeOffset(value: unknown): number {
+  const n = Number(value ?? 0);
+  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+}
+
 /**
  * 知识源搜索融合服务
  *
@@ -182,8 +196,8 @@ export class UnifiedSearchService {
       tags?: string[];
     }
   ): Promise<UnifiedSearchResult[]> {
-    const limit = options?.limit ?? 10;
-    const offset = options?.offset ?? 0;
+    const limit = safeLimit(options?.limit, 10);
+    const offset = safeOffset(options?.offset);
     const results = await this.router.search(query, {
       maxResults: limit,
       minScore: 0.05,
@@ -263,11 +277,12 @@ export class UnifiedSearchService {
       tags?: string[];
     }
   ): Promise<BucketedSearchResult> {
-    const limit = options?.limit ?? 5;
-    const ruleLimit = options?.ruleLimit ?? 5;
-    const faqLimit = options?.faqLimit ?? 5;
-    const recordLimit = options?.recordLimit ?? 5;
-    const sourceLimit = options?.sourceLimit ?? 5;
+    const limit = safeLimit(options?.limit, 5);
+    const offset = safeOffset(options?.offset);
+    const ruleLimit = safeLimit(options?.ruleLimit, 5);
+    const faqLimit = safeLimit(options?.faqLimit, 5);
+    const recordLimit = safeLimit(options?.recordLimit, 5);
+    const sourceLimit = safeLimit(options?.sourceLimit, 5);
     const needsBaseFilter = !!options?.base;
     let taggedPaths: Set<string> | null = null;
     try {
@@ -289,7 +304,7 @@ export class UnifiedSearchService {
     try {
       docs = await this.searchInternal(query, {
         limit: expandForFilters(limit),
-        offset: options?.offset ?? 0,
+        offset,
         domain: options?.domain,
         tags: options?.tags,
       });

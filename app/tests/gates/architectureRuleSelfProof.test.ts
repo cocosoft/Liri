@@ -308,6 +308,20 @@ describe('R5 门禁自证 · 规则级（lint:arch）', () => {
     expect(r.output).toContain('R07-001');
   });
 
+  it('【正向对照】块注释结束符与 export 同行的纯 re-export shim ⇒ 不计入 R07-001', () => {
+    const dir = makeFixture('r07001-shim', {
+      'app/src/context/compaction/shim.ts': [
+        '/**',
+        ' * 迁移兼容 re-export shim',
+        " */ export * from '@modules/context-engine/compaction/x';",
+        '',
+      ].join('\n'),
+    });
+    const r = runGate(dir);
+    expect(r.code).toBe(0);
+    expect(r.output).not.toContain('shim.ts');
+  });
+
   // ── 边界：恰好 2000 行不触发 R04-001 ───────────────────
   it('【边界样例】拆分后恰好 2000 行 ⇒ 退出 0（上限是"超过"才拦）', () => {
     // 注意：门禁按 `content.split('\n').length` 计数 ⇒ N 行正文 + 结尾换行 = N+1。

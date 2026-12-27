@@ -153,6 +153,7 @@ export class TTSConfigOverlay {
     const resolved = this.resolve(callOptions, providerName);
 
     return {
+      ...callOptions,
       text: callOptions.text,
       voice: resolved.voice,
       speed: resolved.speed,

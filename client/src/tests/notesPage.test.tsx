@@ -248,4 +248,37 @@ describe("NotesPage", () => {
       );
     });
   });
+
+  it("移动 Markdown 笔记时弹窗默认值为根相对文件夹", async () => {
+    const nested = {
+      ...baseNote,
+      id: "note-md",
+      title: "项目笔记",
+      format: "markdown" as const,
+      editable: true,
+      isNote: false,
+      path: "C:/Users/a/.pyapp/data/notebooks/工作/项目/n.md",
+      content: "nested content",
+    };
+    mocks.listNotes.mockResolvedValue([nested]);
+    mocks.getNote.mockResolvedValue(nested);
+    mocks.moveNote.mockResolvedValue({
+      ...nested,
+      path: "C:/Users/a/.pyapp/data/notebooks/归档/n.md",
+    });
+    const promptSpy = vi
+      .spyOn(window, "prompt")
+      .mockImplementation(
+        (_message?: string, defaultValue?: string) => defaultValue ?? null,
+      );
+    render(<NotesPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId("notes-move")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("notes-move"));
+    await waitFor(() => {
+      expect(mocks.moveNote).toHaveBeenCalledWith("note-md", "工作/项目");
+    });
+    expect(promptSpy).toHaveBeenCalledWith(expect.any(String), "工作/项目");
+  });
 });

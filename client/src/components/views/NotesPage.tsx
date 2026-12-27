@@ -538,9 +538,7 @@ export default function NotesPage() {
     if (activeNote?.format !== "markdown") return;
     const folder = window.prompt(
       t("notebookNotes.movePrompt"),
-      activeNote.path?.includes("/")
-        ? activeNote.path.slice(0, activeNote.path.lastIndexOf("/"))
-        : "",
+      extractNoteFolder(activeNote.path),
     );
     if (folder === null) return;
     setSaving(true);

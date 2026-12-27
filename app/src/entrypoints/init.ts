@@ -994,9 +994,8 @@ async function startDeferredPrefetches(): Promise<void> {
             await import('@openliri/infra/memory/AutoMemoryHeartbeat');
           const { memoryAgeManager, startAutoArchive, stopAutoArchive } =
             await import('@openliri/infra/memory/utils/MemoryAgeManager');
-          const { getMemoryManager } = await import(
-            '@openliri/infra/memory/MemoryManager'
-          );
+          const { getMemoryManager } =
+            await import('@openliri/infra/memory/MemoryManager');
           const autoArchiveMm = getMemoryManager();
           // 自动归档来源与落盘回调：此前未注入 ⇒ findArchiveCandidates 恒返回 []，
           // 定时器空转且无候选。归档走 store.archiveMemory（软归档到 .trash，可恢复）。
@@ -1093,9 +1092,12 @@ async function startDeferredPrefetches(): Promise<void> {
           // 使用共享单例 knowledgeRouter，确保 KnowledgeDeleteTool 等模块可共享索引
           const { knowledgeRouter } =
             await import('@openliri/knowledge/KnowledgeRouter.js');
+          const { KnowledgeConfig } =
+            await import('@openliri/knowledge/KnowledgeConfig.js');
           knowledgeRouter.configure({
             providers: [fileDocsProvider, knowledgeDocsProvider],
             vectorStore,
+            knowledgeConfig: await KnowledgeConfig.load(),
           });
 
           // 注入 KnowledgeGraph 用于 GraphRAG 增强

@@ -18,6 +18,7 @@ export interface KeywordSearchContext {
   docs: KeywordSearchDoc[];
   tokenIndex: Map<string, Set<number>>;
   knownUsernames: string[];
+  knowledgeDocBoost?: number;
 }
 
 /**
@@ -83,7 +84,7 @@ export function keywordSearchRoutes(
           lowerCategory.includes(t)
       );
       if (hasMatch) {
-        bestScore = 0.5;
+        bestScore = ctx.knowledgeDocBoost ?? 0.5;
         bestMatchType = 'knowledge';
       }
     }

@@ -40,10 +40,14 @@ interface PluginStoreState {
   pageSize: number;
   /** 已加载的能力状态（按插件 id 缓存；T25-08 P2 勾选授权） */
   capabilityStates: Record<string, PluginCapabilityState>;
+  /** 能力状态加载失败信息（按插件 id） */
+  capabilityErrors: Record<string, string>;
   /** 正在读写能力状态的插件 id */
   capabilityLoadingId: string | null;
   /** 已加载的插件配置视图（按插件 id 缓存） */
   configStates: Record<string, PluginConfigView>;
+  /** 配置视图加载失败信息（按插件 id） */
+  configErrors: Record<string, string>;
   /** 正在读取配置的插件 id */
   configLoadingId: string | null;
   /** 正在保存配置的插件 id */
@@ -124,8 +128,10 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   page: 1,
   pageSize: 20,
   capabilityStates: {},
+  capabilityErrors: {},
   capabilityLoadingId: null,
   configStates: {},
+  configErrors: {},
   configLoadingId: null,
   configSavingId: null,
 
@@ -216,7 +222,9 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
       await get().searchMarket(get().query);
       set((prev) => ({
         capabilityStates: withoutPluginKey(prev.capabilityStates, pluginId),
+        capabilityErrors: withoutPluginKey(prev.capabilityErrors, pluginId),
         configStates: withoutPluginKey(prev.configStates, pluginId),
+        configErrors: withoutPluginKey(prev.configErrors, pluginId),
       }));
       return {
         loaded: result.loaded !== false,
@@ -249,7 +257,9 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
       set((prev) => ({
         confirmUninstallId: null,
         capabilityStates: withoutPluginKey(prev.capabilityStates, pluginId),
+        capabilityErrors: withoutPluginKey(prev.capabilityErrors, pluginId),
         configStates: withoutPluginKey(prev.configStates, pluginId),
+        configErrors: withoutPluginKey(prev.configErrors, pluginId),
       }));
     } catch (err) {
       handleClientError(err, { module: "stores:plugins", action: "uninstall" });
@@ -293,12 +303,17 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   loadCapabilities: async (pluginId) => {
     const token = ++capabilityOpSeq;
     capabilityOpTokens.set(pluginId, token);
-    set({ capabilityLoadingId: pluginId, error: null });
+    set((prev) => ({
+      capabilityLoadingId: pluginId,
+      error: null,
+      capabilityErrors: withoutPluginKey(prev.capabilityErrors, pluginId),
+    }));
     try {
       const state = await pluginMarketplaceService.getCapabilities(pluginId);
       if (capabilityOpTokens.get(pluginId) !== token) return;
       set((prev) => ({
         capabilityStates: { ...prev.capabilityStates, [pluginId]: state },
+        capabilityErrors: withoutPluginKey(prev.capabilityErrors, pluginId),
       }));
     } catch (err) {
       if (capabilityOpTokens.get(pluginId) !== token) return;
@@ -307,7 +322,14 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
         action: "loadCapabilities",
         meta: { pluginId },
       });
-      set({ error: String(err) });
+      const message = String(err);
+      set((prev) => ({
+        error: message,
+        capabilityErrors: {
+          ...prev.capabilityErrors,
+          [pluginId]: message,
+        },
+      }));
     } finally {
       if (capabilityOpTokens.get(pluginId) === token) {
         capabilityOpTokens.delete(pluginId);
@@ -356,12 +378,17 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
     configLoadTokens.set(pluginId, loadToken);
     const opToken = ++configOpSeq;
     configOpTokens.set(pluginId, opToken);
-    set({ configLoadingId: pluginId, error: null });
+    set((prev) => ({
+      configLoadingId: pluginId,
+      error: null,
+      configErrors: withoutPluginKey(prev.configErrors, pluginId),
+    }));
     try {
       const view = await pluginMarketplaceService.getConfig(pluginId);
       if (configOpTokens.get(pluginId) !== opToken) return;
       set((prev) => ({
         configStates: { ...prev.configStates, [pluginId]: view },
+        configErrors: withoutPluginKey(prev.configErrors, pluginId),
       }));
     } catch (err) {
       if (configOpTokens.get(pluginId) !== opToken) return;
@@ -370,7 +397,11 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
         action: "loadConfig",
         meta: { pluginId },
       });
-      set({ error: err instanceof Error ? err.message : String(err) });
+      const message = err instanceof Error ? err.message : String(err);
+      set((prev) => ({
+        error: message,
+        configErrors: { ...prev.configErrors, [pluginId]: message },
+      }));
     } finally {
       if (configLoadTokens.get(pluginId) === loadToken) {
         configLoadTokens.delete(pluginId);

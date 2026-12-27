@@ -28,8 +28,10 @@ const storeState = vi.hoisted(() => ({
   page: 1,
   pageSize: 20,
   capabilityStates: {},
+  capabilityErrors: {},
   capabilityLoadingId: null,
   configStates: {},
+  configErrors: {},
   configLoadingId: null,
   configSavingId: null,
   selectedPluginVersions: [],
@@ -79,6 +81,10 @@ describe("PluginMarketPage 已安装卡片（Issue #598）", () => {
     vi.useFakeTimers();
     vi.clearAllMocks();
     storeState.operatingId = null;
+    storeState.capabilityStates = {};
+    storeState.capabilityErrors = {};
+    storeState.configStates = {};
+    storeState.configErrors = {};
   });
 
   afterEach(() => {
@@ -108,5 +114,27 @@ describe("PluginMarketPage 已安装卡片（Issue #598）", () => {
     await flush();
     fireEvent.click(screen.getByText("pluginMarket.uninstall"));
     expect(storeState.promptUninstall).toHaveBeenCalledWith("p1");
+  });
+
+  it("能力/配置加载失败显示错误并可点击重试", async () => {
+    storeState.capabilityStates = {};
+    storeState.capabilityErrors = { p1: "cap boom" };
+    storeState.configStates = {};
+    storeState.configErrors = { p1: "cfg boom" };
+    render(<PluginMarketPage />);
+    await flush();
+
+    fireEvent.click(screen.getByText("pluginMarket.capabilities"));
+    const capError = screen.getByText("pluginMarket.capabilitiesLoadFailed");
+    expect(capError).toBeTruthy();
+    fireEvent.click(capError.parentElement!.querySelector("button")!);
+    expect(storeState.loadCapabilities).toHaveBeenCalledWith("p1");
+
+    fireEvent.click(screen.getByText("pluginMarket.config"));
+    const cfgError = screen.getByText("pluginMarket.configLoadFailed");
+    expect(cfgError).toBeTruthy();
+    expect(screen.queryByText("pluginMarket.noConfigItems")).toBeNull();
+    fireEvent.click(cfgError.parentElement!.querySelector("button")!);
+    expect(storeState.loadConfig).toHaveBeenCalledWith("p1");
   });
 });

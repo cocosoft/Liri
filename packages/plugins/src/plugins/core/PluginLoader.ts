@@ -197,9 +197,10 @@ export class PluginLoader extends EventEmitter {
   }
 
   /** 重新扫描插件目录（清理缺失条目 + 发现新安装包；不覆盖已存在插件） */
-  async refreshDiscovery(): Promise<void> {
-    this.pruneMissingPlugins();
+  async refreshDiscovery(): Promise<string[]> {
+    const removed = this.pruneMissingPlugins();
     await this.discoverPlugins();
+    return removed;
   }
 
   /**

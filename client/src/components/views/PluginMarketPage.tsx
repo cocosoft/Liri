@@ -31,13 +31,17 @@ import MarketErrorBanner from "../common/MarketErrorBanner";
 function PluginCapabilityPanel({
   isDark,
   state,
+  loadError,
   loading,
   onSave,
+  onRetry,
 }: {
   isDark: boolean;
   state: PluginCapabilityState | undefined;
+  loadError?: string | null;
   loading: boolean;
   onSave: (granted: string[]) => Promise<boolean>;
+  onRetry: () => void;
 }) {
   const { t } = useTranslation();
   const [error, setError] = useState<string | null>(null);
@@ -57,9 +61,27 @@ function PluginCapabilityPanel({
       }`}
     >
       {!state ? (
-        <span className="text-gray-500 dark:text-gray-400">
-          {t("pluginMarket.capabilitiesLoading")}
-        </span>
+        loading ? (
+          <span className="text-gray-500 dark:text-gray-400">
+            {t("pluginMarket.capabilitiesLoading")}
+          </span>
+        ) : loadError ? (
+          <div className="space-y-1">
+            <p className="text-red-600 dark:text-red-400">
+              {t("pluginMarket.capabilitiesLoadFailed")}
+            </p>
+            <button
+              onClick={onRetry}
+              className="px-2 py-0.5 rounded bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200"
+            >
+              {t("common.retry")}
+            </button>
+          </div>
+        ) : (
+          <span className="text-gray-500 dark:text-gray-400">
+            {t("pluginMarket.capabilitiesLoading")}
+          </span>
+        )
       ) : (
         <>
           {buildCapabilityOptions(state).map((option) => (
@@ -110,15 +132,19 @@ function PluginCapabilityPanel({
 function PluginConfigPanel({
   isDark,
   state,
+  error,
   loading,
   saving,
   onSave,
+  onRetry,
 }: {
   isDark: boolean;
   state: PluginConfigView | undefined;
+  error?: string | null;
   loading: boolean;
   saving: boolean;
   onSave: (values: Record<string, unknown>) => Promise<boolean>;
+  onRetry: () => void;
 }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<PluginConfigDraft>({});
@@ -161,6 +187,18 @@ function PluginConfigPanel({
         <span className="text-gray-500 dark:text-gray-400">
           {t("pluginMarket.configLoading")}
         </span>
+      ) : !state && error ? (
+        <div className="space-y-1">
+          <p className="text-red-600 dark:text-red-400">
+            {t("pluginMarket.configLoadFailed")}
+          </p>
+          <button
+            onClick={onRetry}
+            className="px-2 py-0.5 rounded bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200"
+          >
+            {t("common.retry")}
+          </button>
+        </div>
       ) : !state || state.items.length === 0 ? (
         <span className="text-gray-500 dark:text-gray-400">
           {t("pluginMarket.noConfigItems")}
@@ -300,10 +338,12 @@ function PluginMarketPage() {
     uninstall,
     getPluginDetail,
     capabilityStates,
+    capabilityErrors,
     capabilityLoadingId,
     loadCapabilities,
     saveCapabilities,
     configStates,
+    configErrors,
     configLoadingId,
     configSavingId,
     loadConfig,
@@ -528,17 +568,21 @@ function PluginMarketPage() {
                     <PluginCapabilityPanel
                       isDark={isDark}
                       state={capabilityStates[plugin.id]}
+                      loadError={capabilityErrors?.[plugin.id]}
                       loading={capabilityLoadingId === plugin.id}
                       onSave={(granted) => saveCapabilities(plugin.id, granted)}
+                      onRetry={() => void loadCapabilities(plugin.id)}
                     />
                   )}
                   {configOpen[plugin.id] && (
                     <PluginConfigPanel
                       isDark={isDark}
                       state={configStates[plugin.id]}
+                      error={configErrors?.[plugin.id]}
                       loading={configLoadingId === plugin.id}
                       saving={configSavingId === plugin.id}
                       onSave={(values) => saveConfig(plugin.id, values)}
+                      onRetry={() => void loadConfig(plugin.id)}
                     />
                   )}
                 </div>

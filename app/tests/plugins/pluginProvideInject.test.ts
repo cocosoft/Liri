@@ -146,6 +146,15 @@ describe('插件 provides ↔ inject（A2b）', () => {
     expect(state.injected?.greet()).toBe('hi-2.0.0');
   });
 
+  it('destroy 逆序注销已激活 SDK 插件', async () => {
+    const state = { activations: 0, deactivations: 0 };
+    await host.registerPluginFromSDK(makeConsumer(state));
+    await host.registerPluginFromSDK(makeProvider());
+    await waitFor(() => state.activations === 1);
+    await host.destroy();
+    expect(state.deactivations).toBeGreaterThanOrEqual(1);
+  });
+
   it('挂起中的 SDK 插件注销后不再被自动激活', async () => {
     const state = { activations: 0, deactivations: 0 };
     await host.registerPluginFromSDK(makeConsumer(state));

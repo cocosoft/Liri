@@ -309,6 +309,48 @@ describe("插件市场 store 失败反馈", () => {
     ).toEqual(["new-pending"]);
   });
 
+  it("能力/配置加载失败记录按插件错误并在重试成功后清除", async () => {
+    usePluginStore.setState({
+      capabilityErrors: {},
+      configErrors: {},
+      capabilityLoadingId: null,
+      configLoadingId: null,
+    });
+    pluginServiceMock.getCapabilities.mockRejectedValueOnce(
+      new Error("cap load boom"),
+    );
+    await usePluginStore.getState().loadCapabilities("pe");
+    expect(usePluginStore.getState().capabilityErrors.pe).toContain(
+      "cap load boom",
+    );
+    pluginServiceMock.getCapabilities.mockResolvedValueOnce({
+      pluginId: "pe",
+      declared: [],
+      granted: [],
+      missing: [],
+      unimplemented: [],
+      available: [],
+      enforced: false,
+    });
+    await usePluginStore.getState().loadCapabilities("pe");
+    expect(usePluginStore.getState().capabilityErrors.pe).toBeUndefined();
+
+    pluginServiceMock.getConfig.mockRejectedValueOnce(
+      new Error("cfg load boom"),
+    );
+    await usePluginStore.getState().loadConfig("pe");
+    expect(usePluginStore.getState().configErrors.pe).toContain(
+      "cfg load boom",
+    );
+    pluginServiceMock.getConfig.mockResolvedValueOnce({
+      pluginId: "pe",
+      items: [],
+      values: {},
+    });
+    await usePluginStore.getState().loadConfig("pe");
+    expect(usePluginStore.getState().configErrors.pe).toBeUndefined();
+  });
+
   it("能力/配置读写并发时旧读取不覆盖新保存", async () => {
     usePluginStore.setState({
       capabilityStates: {},

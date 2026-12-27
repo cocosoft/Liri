@@ -43,6 +43,7 @@ import type { BuddyOpsPort } from '@openliri/service/runtime/api/buddyOpsPorts';
 import type { CommandsOpsPort } from '@openliri/service/runtime/api/commandsOpsPorts';
 import type { WorkspaceOpsPort } from '@openliri/service/runtime/api/workspaceOpsPorts';
 import type { ProjectOpsPort } from '@openliri/service/runtime/api/projectOpsPorts';
+import type { PluginAdminPort } from '@openliri/service/runtime/api/pluginAdminPorts';
 import type { SkillsOpsPort } from '@openliri/service/runtime/api/skillsOpsPorts';
 import type { AutoReplyPort } from '@openliri/service/runtime/api/autoReplyPorts';
 import type { A2APort } from '@openliri/service/runtime/api/a2aPorts';
@@ -269,6 +270,10 @@ export interface CoreApiAppDeps {
     getMetrics(): Promise<Record<string, unknown>>;
     resetMetrics(): Promise<void>;
   }>;
+  /** 2026-12-27（P1-2 切片 6）：项目运维端口门面（runtime -> project 收口） */
+  projectOps?: () => Promise<ProjectOpsPort>;
+  /** 2026-12-27（P1-2 切片 6）：插件管理端口门面（runtime -> plugins 收口） */
+  pluginAdminPort?: () => Promise<PluginAdminPort>;
 }
 
 let _registeredAppDeps: CoreApiAppDeps | undefined;
@@ -812,8 +817,11 @@ export class CoreAPIImpl implements CoreAPI {
     return this.domainSnapshotOps.parseSkillFrontmatter(content);
   }
 
-  async getPluginAdminPort() {
-    return this.domainSnapshotOps.getPluginAdminPort();
+  async getPluginAdminPort(): Promise<PluginAdminPort> {
+    return this.requireAppFacade(
+      'pluginAdminPort',
+      this.appDeps.pluginAdminPort
+    );
   }
 
   async getToolsPort() {
@@ -963,7 +971,7 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   async getProjectOpsPort(): Promise<ProjectOpsPort> {
-    return this.domainSnapshotOps.getProjectOpsPort();
+    return this.requireAppFacade('projectOps', this.appDeps.projectOps);
   }
 
   /** 实现已外迁 `sessionAgentOps.ts`（C3-S1，2026-10-09） */

@@ -29,6 +29,7 @@ import {
   handleMonitorLogs,
   handleMonitorLogsStream,
   handleMonitorRunLogs,
+  handleMonitorSessions,
 } from '../../src/infrastructure/http/handlers/monitoring-handlers';
 import type { HandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
 
@@ -614,6 +615,24 @@ describe('monitoring logs handlers（Phase 0 查询/导出/隔离）', () => {
     expect(body.bytesFreed).toBeGreaterThan(0);
     expect(existsSync(oldFile)).toBe(false);
     expect(existsSync(newFile)).toBe(true);
+  });
+
+  it('会话列表校验非法 limit/offset 参数', async () => {
+    for (const [query, expectedMessage] of [
+      ['limit=abc', 'limit 必须是正整数'],
+      ['limit=0', 'limit 必须是正整数'],
+      ['offset=-1', 'offset 必须是非负整数'],
+    ] as const) {
+      const { res, captured } = makeRes();
+      await handleMonitorSessions(
+        ctx,
+        makeReq(`/v1/monitor/sessions?${query}`),
+        res
+      );
+      expect(captured.status).toBe(400);
+      expect(captured.body).toContain('invalid_request_error');
+      expect(captured.body).toContain(expectedMessage);
+    }
   });
 
   it('T2-5：run-logs 按日/session 查询并脱敏，纳入管理面', async () => {

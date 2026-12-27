@@ -1348,10 +1348,13 @@ export class MemoryManagerImpl
       });
 
       let archived = 0;
+      // GitHub #740：只记录真正归档成功的 id，失败者仍保留在顶层索引
+      const archivedIds = new Set<string>();
       if (enforce) {
         for (const id of evictions) {
           if (await this.store.archiveMemory(id)) {
             this.retriever.removeFromIndex(id);
+            archivedIds.add(id);
             archived += 1;
           }
         }
@@ -1387,9 +1390,7 @@ export class MemoryManagerImpl
       // 保证注入层在"首次空闲维护"之前就有可读索引（空态仍零注入）。
       // 复用同一份 `allMemories` 快照（不重复扫盘）。
       const goneIds = new Set(expired);
-      if (enforce) {
-        for (const m of evictedMemories) goneIds.add(m.id);
-      }
+      for (const id of archivedIds) goneIds.add(id);
       try {
         await this.store.updateMemoryIndex(
           allMemories.filter(

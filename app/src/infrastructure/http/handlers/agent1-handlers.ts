@@ -144,6 +144,17 @@ export function parseAgentTaskExecuteRequest(
   };
 }
 
+/**
+ * 是否为 Agent 任务状态（列表与所有单条接口共用，issue #232）。
+ * `metadata.agentTask` 是执行侧写入的标记；`local_agent` 兼容既有后台代理任务。
+ */
+export function isAgentTaskState(state: {
+  type?: string | undefined;
+  metadata?: Record<string, unknown> | undefined;
+}): boolean {
+  return state.metadata?.agentTask === true || state.type === 'local_agent';
+}
+
 /** 任务状态 → 前端 AgentTask 形状（列表/更新共用，避免两处漂移） */
 export function mapAgentTaskState(state: {
   id: string;
@@ -190,11 +201,8 @@ export async function handleListAgentTasks(
 
     const tasks = taskStates
       // 2026-12-03（Agent 治理 P0-2）：本页只展示 Agent 任务，不混入项目任务。
-      // `metadata.agentTask` 是执行侧写入的标记；`local_agent` 兼容既有后台代理任务。
-      .filter(
-        (state) =>
-          state.metadata?.agentTask === true || state.type === 'local_agent'
-      )
+      // 过滤判定统一收口到 isAgentTaskState，单条接口复用同一口径。
+      .filter(isAgentTaskState)
       .map(mapAgentTaskState);
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -297,12 +305,16 @@ export async function handleGetAgentProgress(
   try {
     const coreAPI = getCoreAPI();
     const progress = await coreAPI.getAgentProgress(agentId);
+    if (!progress) {
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Agent task not found',
+      });
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify(
-        progress || { agentId, state: 'unknown', progress: 0, message: '' }
-      )
-    );
+    res.end(JSON.stringify(progress));
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {

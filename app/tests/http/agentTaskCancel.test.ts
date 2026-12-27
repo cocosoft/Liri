@@ -75,7 +75,12 @@ const ctx = { readRequestBody: async () => '' } as never;
 describe('handleCancelAgentTask（issue #136）', () => {
   test('取消成功返回 200 与 success:true', async () => {
     cancelResult = true;
-    stateById.set('task-136', { id: 'task-136', status: 'running' });
+    stateById.set('task-136', {
+      id: 'task-136',
+      type: 'local_agent',
+      status: 'running',
+      metadata: { agentTask: true },
+    });
     const captured = makeRes();
     await handleCancelAgentTask(ctx, makeReq(), captured.res, 'task-136');
 
@@ -96,7 +101,12 @@ describe('handleCancelAgentTask（issue #136）', () => {
   });
 
   test('已终态/不可取消任务返回 409', async () => {
-    stateById.set('task-136', { id: 'task-136', status: 'completed' });
+    stateById.set('task-136', {
+      id: 'task-136',
+      type: 'local_agent',
+      status: 'completed',
+      metadata: { agentTask: true },
+    });
     const captured = makeRes();
     await handleCancelAgentTask(ctx, makeReq(), captured.res, 'task-136');
 

@@ -214,7 +214,7 @@ export async function handleTrashKnowledge(
       return;
     }
 
-    const { rename, mkdir } = await import('fs/promises');
+    const { rename, mkdir, stat } = await import('fs/promises');
     const { join, relative } = await import('path');
 
     const kops = await getCoreAPI().getKnowledgeOpsPort();
@@ -226,6 +226,15 @@ export async function handleTrashKnowledge(
         status: 404,
         code: 'KNOWLEDGE_NOT_FOUND',
         message: `文档不存在：${docPath}`,
+      });
+      return;
+    }
+    const srcStat = await stat(src);
+    if (!srcStat.isFile() || !src.toLowerCase().endsWith('.md')) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: `仅支持将 Markdown 文档移入回收站：${docPath}`,
       });
       return;
     }
@@ -382,16 +391,17 @@ export async function handlePurgeKnowledgeTrash(
   try {
     const parsedUrl = new URL(req.url || '', LOCAL_REQUEST_BASE_URL);
     const docPath = parsedUrl.searchParams.get('docPath');
-    if (!docPath) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'docPath required' } }));
-      return;
-    }
-    const { unlink } = await import('fs/promises');
+    const { unlink, rm, stat } = await import('fs/promises');
     const { join, resolve, sep } = await import('path');
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const root = await kops.getDefaultKnowledgeRoot();
     const trashDir = resolve(join(root, '.knowledge-trash'));
+    if (!docPath) {
+      await rm(trashDir, { recursive: true, force: true });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ purged: true }));
+      return;
+    }
     const target = resolve(join(trashDir, docPath));
 
     // 防逃逸：目标必须位于回收站目录内
@@ -401,6 +411,15 @@ export async function handlePurgeKnowledgeTrash(
       return;
     }
     if (!existsSync(target)) {
+      sendApiError(res, {
+        status: 404,
+        code: 'KNOWLEDGE_NOT_FOUND',
+        message: `回收站文档不存在：${docPath}`,
+      });
+      return;
+    }
+    const targetStat = await stat(target);
+    if (!targetStat.isFile()) {
       sendApiError(res, {
         status: 404,
         code: 'KNOWLEDGE_NOT_FOUND',

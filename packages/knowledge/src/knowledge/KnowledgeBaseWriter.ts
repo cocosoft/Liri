@@ -163,14 +163,28 @@ export class KnowledgeBaseWriter {
 
       if (exists && existing !== null) {
         const existingContent = this.stripFrontmatter(existing);
+        const existingFm = parseKnowledgeFrontmatter(existing).frontmatter;
+        const existingTags = (existingFm.tags ?? '')
+          .split(',')
+          .map((t) => t.trim().replace(/^["']|["']$/g, ''))
+          .filter(Boolean);
+        const tagsEqual =
+          existingTags.length === entry.tags.length &&
+          existingTags.every((t, i) => t === entry.tags[i]);
+        const metadataEqual =
+          (existingFm.title ?? '') === entry.title &&
+          (existingFm.category ?? '') === entry.category &&
+          (existingFm.source ?? '') === entry.source &&
+          tagsEqual;
 
         // P5（2026-09-01）：内容归一化比较——模型常对同一文档做"格式微调"
         // （正文开头加 "# {title}" 标题、增删空行/空格）触发 updated 反复覆盖
         // 文件（实测 25-30 轮 skipped↔updated 交替）。剥离同名标题前缀 + 去空白后
         // 实质相同 → 视为 skipped（不覆盖），防文件被格式微调污染。
         if (
+          metadataEqual &&
           normalizeForCompare(existingContent, entry.title) ===
-          normalizeForCompare(entry.content, entry.title)
+            normalizeForCompare(entry.content, entry.title)
         ) {
           return { success: true, filePath, action: 'skipped' };
         }

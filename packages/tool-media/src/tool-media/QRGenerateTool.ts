@@ -16,6 +16,7 @@ import { qrCodeManager } from '@openliri/infra/media/qr/QRCodeManager';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import fs from 'fs';
+import { dirname } from 'path';
 
 const logger = getLogger('media:tool:qr-generate');
 
@@ -126,6 +127,12 @@ export function createQRGenerateTool(): Tool {
           (safeOutput.path!.toLowerCase().endsWith('.svg') ? 'svg' : 'png');
         const options: Record<string, unknown> = { format };
         if (input.size !== undefined) options.size = input.size as number;
+
+        // Issue #1528：qrencode 不会自动创建父目录，生成前先确保输出目录存在
+        const outputDir = dirname(safeOutput.path!);
+        if (!fs.existsSync(outputDir)) {
+          fs.mkdirSync(outputDir, { recursive: true });
+        }
 
         const success = await qrCodeManager.generate(
           text,

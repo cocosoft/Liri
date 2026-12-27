@@ -381,47 +381,75 @@ export function buildSwarmExecutor(
       batchId && taskKey
         ? `${batchId}::${taskKey}`
         : `swarm-${randomUUID().substring(0, 8)}`;
-    const result = await deps.engine.execute({
-      agentId: engineAgentId,
-      // O12-1：角色提示词**前置**于 swarm 的 worker 框架（后者承载黑板/只读契约，不可丢）
-      systemPrompt: resolved?.systemPrompt
-        ? `${resolved.systemPrompt}\n\n${systemPrompt}`
-        : systemPrompt,
-      messages: [{ role: 'user' as const, content: userPrompt }],
-      // O12-2：只读检索工具集（修复前恒空 ⇒ worker 无任何工具可用）
-      tools: toolset.definitions,
-      toolInstances: toolset.instances,
-      // 批次 worker 与单代理/Fork 共用同一单一事实源（不再自定义 20）
-      maxTurns: DEFAULT_SUBAGENT_MAX_TURNS,
-      // 批次显式模型优先；未指定 ⇒ 用角色推荐模型（与单代理路径同优先级）
-      model: model ?? resolved?.model,
-      // 接线期③ ③-A：该 worker **被指派的类型**（未声明 ⇒ 无分配边，不臆测为 'general'）
-      assignedRole: agentType,
-      signal,
-      // O14-2：透传父级工具上下文 ⇒ 引擎侧登记该 worker 的**归属会话**，
-      // 使控制面能对 worker（P1-E 后 id = `${batchId}::${taskKey}`）做归属校验
-      //（否则 owner 恒 undefined ⇒ 越权口子）；
-      // issue #432：与单代理路径（`runWithEngine`）同源，`agentId` 改写为本 worker 的
-      // 引擎 id ⇒ worker 内嵌套子代理记录的 `parentAgentId` 指向 worker 行，而不是
-      // 缺失（成为孤儿）或继承外层祖辈（跳过 worker）。
-      // `subagentDepth` 递增与单代理路径同源，避免嵌套深度漏计。
-      toolContext: context
-        ? {
-            ...context,
-            agentId: engineAgentId,
-            subagentDepth: (context.subagentDepth ?? 0) + 1,
-          }
-        : undefined,
-    });
+    let result: Awaited<ReturnType<SubAgentEngine['execute']>>;
+    try {
+      result = await deps.engine.execute({
+        agentId: engineAgentId,
+        // O12-1：角色提示词**前置**于 swarm 的 worker 框架（后者承载黑板/只读契约，不可丢）
+        systemPrompt: resolved?.systemPrompt
+          ? `${resolved.systemPrompt}\n\n${systemPrompt}`
+          : systemPrompt,
+        messages: [{ role: 'user' as const, content: userPrompt }],
+        // O12-2：只读检索工具集（修复前恒空 ⇒ worker 无任何工具可用）
+        tools: toolset.definitions,
+        toolInstances: toolset.instances,
+        // 批次 worker 与单代理/Fork 共用同一单一事实源（不再自定义 20）
+        maxTurns: DEFAULT_SUBAGENT_MAX_TURNS,
+        // 批次显式模型优先；未指定 ⇒ 用角色推荐模型（与单代理路径同优先级）
+        model: model ?? resolved?.model,
+        // 接线期③ ③-A：该 worker **被指派的类型**（未声明 ⇒ 无分配边，不臆测为 'general'）
+        assignedRole: agentType,
+        signal,
+        // O14-2：透传父级工具上下文 ⇒ 引擎侧登记该 worker 的**归属会话**，
+        // 使控制面能对 worker（P1-E 后 id = `${batchId}::${taskKey}`）做归属校验
+        //（否则 owner 恒 undefined ⇒ 越权口子）；
+        // issue #432：与单代理路径（`runWithEngine`）同源，`agentId` 改写为本 worker 的
+        // 引擎 id ⇒ worker 内嵌套子代理记录的 `parentAgentId` 指向 worker 行，而不是
+        // 缺失（成为孤儿）或继承外层祖辈（跳过 worker）。
+        // `subagentDepth` 递增与单代理路径同源，避免嵌套深度漏计。
+        toolContext: context
+          ? {
+              ...context,
+              agentId: engineAgentId,
+              subagentDepth: (context.subagentDepth ?? 0) + 1,
+            }
+          : undefined,
+      });
+    } catch (error) {
+      // issue #457：引擎抛错也必须落终态 —— 上层 `AgentSwarm` 会捕获异常记为 worker 失败，
+      // 但若此处不结算，持久化行会停在 `running`（verify 重试复用同 key 时还会把已
+      // `completed` 的行重置回 `running`）。落盘失败不掩盖原始执行异常。
+      if (batchId && taskKey) {
+        try {
+          await getAgentRunStore().settleRun(
+            `${batchId}::${taskKey}`,
+            'failed',
+            {
+              error: error instanceof Error ? error.message : String(error),
+            }
+          );
+        } catch (settleError) {
+          logger.warn('swarm worker 异常终态落盘失败（原始错误照常上抛）', {
+            batchId,
+            taskKey,
+            error: String(error),
+            settleError: String(settleError),
+          });
+        }
+      }
+      throw error;
+    }
 
     if (batchId && taskKey) {
       // 逐任务写回终态：崩溃只丢"未完成的那几个"，而非整批状态未知
       // 接线期③ ③-A：worker 未完成时把**失败归因**（图快照 + 根因候选）一并落盘
+      // issue #457：失败原因（引擎返回的 error）同样落盘
       await getAgentRunStore().settleRun(
         `${batchId}::${taskKey}`,
         result.completed ? 'completed' : 'failed',
         {
           ...(result.attribution ? { attribution: result.attribution } : {}),
+          ...(!result.completed && result.error ? { error: result.error } : {}),
         }
       );
     }

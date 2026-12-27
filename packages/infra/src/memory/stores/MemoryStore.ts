@@ -993,13 +993,41 @@ export class MemoryStoreImpl implements MemoryStore {
   }
 
   /**
+   * 枚举同一 id 在所有合法目录（global/ 与 sessions/<sessionId>/）中的全部文件路径。
+   * GitHub #166：旧数据/手工复制可能产生同 id 多副本，读取/删除/归档不能只看第一份。
+   */
+  private async findAllMemoryPaths(id: string): Promise<string[]> {
+    validateMemoryId(id);
+    const paths: string[] = [];
+    const candidates: string[] = [
+      join(this.memoryDir, "global", `${id}.md`),
+    ];
+    try {
+      const sessionsDir = join(this.memoryDir, "sessions");
+      const sessionDirs = await fs.readdir(sessionsDir);
+      for (const dir of sessionDirs) {
+        candidates.push(join(sessionsDir, dir, `${id}.md`));
+      }
+    } catch {
+      // sessions/ 不存在
+    }
+    for (const candidate of candidates) {
+      try {
+        await fs.access(candidate, constants.F_OK);
+        paths.push(candidate);
+      } catch {
+        // 不存在则跳过
+      }
+    }
+    return paths;
+  }
+
+  /**
    * 查找记忆文件路径（任务4：按session分目录）
-   * 按 global/ -> sessions/ 子目录顺序搜索，找到后写入缓存加速
+   * 多副本时选择 mtime 最新的一份并写入缓存加速。
    */
   private async findMemoryPath(id: string): Promise<string | null> {
-    // GitHub #92：id 同属外部输入，禁止拼出根目录之外
-    validateMemoryId(id);
-    // 优先查缓存
+    // 优先查缓存（正常单副本场景避免每次 stat/readdir）
     const cached = this.filePathCache.get(id);
     if (cached) {
       try {
@@ -1010,35 +1038,24 @@ export class MemoryStoreImpl implements MemoryStore {
       }
     }
 
-    // 尝试 global/ 目录
-    const globalPath = join(this.memoryDir, "global", `${id}.md`);
-    try {
-      await fs.access(globalPath, constants.F_OK);
-      this.filePathCache.set(id, globalPath);
-      return globalPath;
-    } catch (err) {
-      // 不存在则继续搜索
-    }
+    const paths = await this.findAllMemoryPaths(id);
+    if (paths.length === 0) return null;
 
-    // 搜索 sessions/*/ 子目录
-    const sessionsDir = join(this.memoryDir, "sessions");
-    try {
-      const sessionDirs = await fs.readdir(sessionsDir);
-      for (const dir of sessionDirs) {
-        const path = join(sessionsDir, dir, `${id}.md`);
-        try {
-          await fs.access(path, constants.F_OK);
-          this.filePathCache.set(id, path);
-          return path;
-        } catch (err) {
-          // 该子目录下不存在，继续搜索
+    let bestPath = paths[0];
+    let bestMtime = -Infinity;
+    for (const candidate of paths) {
+      try {
+        const stat = await fs.stat(candidate);
+        if (stat.mtimeMs > bestMtime) {
+          bestMtime = stat.mtimeMs;
+          bestPath = candidate;
         }
+      } catch {
+        // stat 失败则跳过该副本
       }
-    } catch (err) {
-      // sessions/ 目录不存在
     }
-
-    return null;
+    this.filePathCache.set(id, bestPath);
+    return bestPath;
   }
 
   /**
@@ -1102,8 +1119,8 @@ export class MemoryStoreImpl implements MemoryStore {
     // GitHub #92：记录因换目录而失效的旧路径（缓存 / 待写 / 磁盘找到的都算），
     // 待新路径成功落盘后由 flushBatch 清理，避免 list/read 看到重复副本。
     const previousCachedPath = this.filePathCache.get(memory.id);
-    const foundPath = await this.findMemoryPath(memory.id);
-    for (const previousPath of [previousCachedPath, foundPath]) {
+    const foundPaths = await this.findAllMemoryPaths(memory.id);
+    for (const previousPath of [previousCachedPath, ...foundPaths]) {
       if (!previousPath) continue;
       if (resolve(previousPath) === resolve(filePath)) continue;
       const staleSet =
@@ -1282,13 +1299,16 @@ export class MemoryStoreImpl implements MemoryStore {
     await this.settleInflightFlush();
     this.pendingBatch.delete(id);
 
-    const filePath = await this.findMemoryPath(id);
-    if (!filePath) return false;
+    const paths = await this.findAllMemoryPaths(id);
+    if (paths.length === 0) return false;
 
     const trashDir = join(this.memoryDir, ".trash");
     await fs.mkdir(trashDir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    await fs.rename(filePath, join(trashDir, `${id}-${stamp}.md`));
+    for (let i = 0; i < paths.length; i++) {
+      const suffix = i === 0 ? "" : `-${i}`;
+      await fs.rename(paths[i], join(trashDir, `${id}-${stamp}${suffix}.md`));
+    }
 
     // 与 deleteMemory 相同的收尾：缓存 + 向量
     this.filePathCache.delete(id);
@@ -1333,10 +1353,8 @@ export class MemoryStoreImpl implements MemoryStore {
     // 在途批次可能因写失败把条目放回队列（GitHub #94），再次移除避免稍后重试写回
     this.pendingBatch.delete(id);
 
-    // 任务 4：按 session 分目录查找文件
-    const filePath = await this.findMemoryPath(id);
-    const targets = new Set<string>();
-    if (filePath) targets.add(filePath);
+    // 任务 4：清除该 id 在 global/ 与 sessions/*/ 的全部副本
+    const targets = new Set<string>(await this.findAllMemoryPaths(id));
     for (const stalePath of this.staleFilePaths.get(id) ?? []) {
       targets.add(stalePath);
     }
@@ -1368,7 +1386,7 @@ export class MemoryStoreImpl implements MemoryStore {
   async listMemories(): Promise<string[]> {
     await this.ensureMemoryDirExists();
 
-    const memoryIds: string[] = [];
+    const memoryIds = new Set<string>();
 
     try {
       // 扫描 global/ 目录
@@ -1376,7 +1394,7 @@ export class MemoryStoreImpl implements MemoryStore {
       const globalFiles = await fs.readdir(globalDir);
       for (const file of globalFiles) {
         if (file.endsWith(".md") && file !== "MEMORY.md") {
-          memoryIds.push(file.replace(".md", ""));
+          memoryIds.add(file.slice(0, -3));
         }
       }
     } catch (err) {
@@ -1395,7 +1413,7 @@ export class MemoryStoreImpl implements MemoryStore {
             const files = await fs.readdir(dirPath);
             for (const file of files) {
               if (file.endsWith(".md") && file !== "MEMORY.md") {
-                memoryIds.push(file.replace(".md", ""));
+                memoryIds.add(file.slice(0, -3));
               }
             }
           }
@@ -1407,7 +1425,7 @@ export class MemoryStoreImpl implements MemoryStore {
       // sessions/ 目录为空，忽略
     }
 
-    return memoryIds;
+    return [...memoryIds];
   }
 
   /**

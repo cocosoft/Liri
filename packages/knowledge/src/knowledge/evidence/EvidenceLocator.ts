@@ -97,8 +97,13 @@ export function locateQuote(
   const locators = sidecar.locators ?? [];
   const pageLocators = locators.filter((l) => l.page === page && l.section);
   let section: string | undefined;
-  if (pageLocators.length === 1) {
-    section = pageLocators[0].section;
+  const sections = new Set(
+    pageLocators
+      .map((l) => l.section)
+      .filter((s): s is string => typeof s === 'string' && s.length > 0)
+  );
+  if (sections.size === 1) {
+    section = [...sections][0];
   }
   return section ? { page, section } : { page };
 }

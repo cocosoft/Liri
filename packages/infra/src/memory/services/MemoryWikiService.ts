@@ -14,6 +14,7 @@
 import { promises as fs } from 'fs';
 import { join } from 'path';
 import { existsSync } from 'fs';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import type { Memory } from '../types/Memory';
 
 /** 生成物标记（用于安全清理旧页面：只删自己生成的） */
@@ -66,7 +67,8 @@ async function writeIfChanged(filePath: string, content: string): Promise<void> 
   } catch {
     // 不存在 ⇒ 直接写
   }
-  await fs.writeFile(filePath, content, 'utf-8');
+  // GitHub #593：原子写，避免失败时留下半截 wiki 页面
+  await writeFileAtomic(filePath, content);
 }
 
 /**
@@ -184,6 +186,11 @@ export async function rebuildMemoryWiki(
   await writeIfChanged(join(wikiDir, 'INDEX.md'), indexContent);
   bytes += Buffer.byteLength(indexContent, 'utf-8');
 
+  // GitHub #593：先写新页面，成功后再清理旧生成页（写失败时保留旧页面）
+  for (const [file, content] of built.pages) {
+    await writeIfChanged(join(wikiDir, file), content);
+  }
+
   // 链接完整性（二遍）：清理本服务生成的、已无对应类型的旧页面
   const generated = new Set([...built.pages.keys(), 'INDEX.md']);
   const existing = await fs.readdir(wikiDir).catch(() => [] as string[]);
@@ -198,10 +205,6 @@ export async function rebuildMemoryWiki(
     } catch {
       // 读取失败 ⇒ 不动它（可能是用户文件）
     }
-  }
-
-  for (const [file, content] of built.pages) {
-    await writeIfChanged(join(wikiDir, file), content);
   }
 
   return {

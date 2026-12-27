@@ -211,9 +211,18 @@ export class KnowledgeSearchTool implements Tool {
     }
 
     try {
-      const limit = Math.max(1, (input.limit as number) ?? 5);
-      const minScore = (input.minScore as number) ?? 0.1;
-      const offset = Math.max(0, (input.offset as number) ?? 0);
+      const rawLimit = Number(input.limit ?? 5);
+      const limit = Number.isFinite(rawLimit)
+        ? Math.min(50, Math.max(1, Math.floor(rawLimit)))
+        : 5;
+      const rawMinScore = Number(input.minScore ?? 0.1);
+      const minScore = Number.isFinite(rawMinScore)
+        ? Math.max(0, rawMinScore)
+        : 0.1;
+      const rawOffset = Number(input.offset ?? 0);
+      const offset = Number.isFinite(rawOffset)
+        ? Math.max(0, Math.floor(rawOffset))
+        : 0;
       const domain = (input.domain as string) || undefined;
       const recordType = (input.recordType as string) || undefined;
 

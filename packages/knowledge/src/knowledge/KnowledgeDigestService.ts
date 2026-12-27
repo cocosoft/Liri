@@ -161,17 +161,17 @@ export class KnowledgeDigestService {
    */
   async searchDigest(query: string, domain?: string): Promise<DocDigest[]> {
     const cache = await this.loadDigest();
-    const lowerQuery = query.toLowerCase();
+    const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+    if (tokens.length === 0) return [];
     const relDomainDir = domain ? `domains/${domain}` : undefined;
 
-    return cache.docs.filter(
-      (doc) =>
-        (!relDomainDir || isUnderDir(doc.path, relDomainDir)) &&
-        (doc.title.toLowerCase().includes(lowerQuery) ||
-          doc.summary.toLowerCase().includes(lowerQuery) ||
-          doc.tags.some((tag) => tag.toLowerCase().includes(lowerQuery)) ||
-          doc.category.toLowerCase().includes(lowerQuery))
-    );
+    return cache.docs.filter((doc) => {
+      if (relDomainDir && !isUnderDir(doc.path, relDomainDir)) return false;
+      const haystack = [doc.title, doc.summary, ...doc.tags, doc.category]
+        .join('\n')
+        .toLowerCase();
+      return tokens.every((token) => haystack.includes(token));
+    });
   }
 
   /**

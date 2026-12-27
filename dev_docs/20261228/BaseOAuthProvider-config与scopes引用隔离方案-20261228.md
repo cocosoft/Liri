@@ -41,14 +41,14 @@ BaseOAuthProvider 构造时复制 scopes 为独立数组分别传入内部 confi
   ```
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：`const scopes=['read']; const provider = createGitHubOAuthProvider('cid','sec','https://app.test/cb', scopes); scopes.push('admin');`；修改 `const cfg = provider.config; cfg.clientId='evil'; cfg.scopes.push('admin');`；
+- [x] **Step 1: 写失败测试**：`const scopes=['read']; const provider = createGitHubOAuthProvider('cid','sec','https://app.test/cb', scopes); scopes.push('admin');`；修改 `const cfg = provider.config; cfg.clientId='evil'; cfg.scopes.push('admin');`；
   - `const url = new URL(provider.getAuthorizationUrl({state:'s'}));` 断言 client_id 'cid'、scope 'read'（当前 scopes 共享导致 scope 'read admin' 失败）；
   - `expect(provider.config.clientId).toBe('cid'); expect(provider.config.scopes).toEqual(['read']);`（当前被篡改失败）
   - 未传 scopes 的默认？createGitHubOAuthProvider 签名 scopes optional? 按实际参数；既有 provider 测试回归。
-- [ ] **Step 2: 验证失败**：scopes/config 被污染。
-- [ ] **Step 3: 最小实现**：私有 providerConfig + getter + 构造复制 scopes。
-- [ ] **Step 4: 验证通过**：新测试 + GitHub/GoogleOAuthProvider/OAuth 回归 + typecheck。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：scopes/config 被污染。
+- [x] **Step 3: 最小实现**：私有 providerConfig + getter + 构造复制 scopes。
+- [x] **Step 4: 验证通过**：新测试 + GitHub/GoogleOAuthProvider/OAuth 回归 + typecheck。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

@@ -25,9 +25,16 @@ export abstract class BaseOAuthProvider implements OAuthProvider {
   abstract id: string;
   abstract name: string;
 
-  config: OAuthProviderConfig;
+  private readonly providerConfig: OAuthProviderConfig;
   protected flow: AuthorizationCodeFlow;
   protected client: OAuthClient;
+
+  get config(): OAuthProviderConfig {
+    return {
+      ...this.providerConfig,
+      scopes: [...this.providerConfig.scopes],
+    };
+  }
 
   constructor(
     authorizeUrl: string,
@@ -38,14 +45,15 @@ export abstract class BaseOAuthProvider implements OAuthProvider {
     redirectUri: string,
     scopes: string[]
   ) {
-    this.config = {
+    const copiedScopes = [...scopes];
+    this.providerConfig = {
       authorizeUrl,
       tokenUrl,
       profileUrl,
       clientId,
       clientSecret,
       redirectUri,
-      scopes,
+      scopes: copiedScopes,
     };
 
     this.client = new OAuthClient({
@@ -54,7 +62,7 @@ export abstract class BaseOAuthProvider implements OAuthProvider {
       profileUrl,
       clientId,
       clientSecret,
-      scopes,
+      scopes: [...copiedScopes],
       redirectUri,
     });
     this.flow = new AuthorizationCodeFlow({
@@ -63,7 +71,7 @@ export abstract class BaseOAuthProvider implements OAuthProvider {
       profileUrl,
       clientId,
       clientSecret,
-      scopes,
+      scopes: [...copiedScopes],
       redirectUri,
     });
   }
@@ -75,7 +83,7 @@ export abstract class BaseOAuthProvider implements OAuthProvider {
     return this.flow.exchangeCode(
       options.code,
       options.codeVerifier,
-      options.redirectUri || this.config.redirectUri
+      options.redirectUri || this.providerConfig.redirectUri
     );
   }
 
@@ -95,12 +103,12 @@ export abstract class BaseOAuthProvider implements OAuthProvider {
 
     const raw = await this.client.refreshToken(
       {
-        clientId: this.config.clientId,
-        clientSecret: this.config.clientSecret || '',
-        authorizeUrl: this.config.authorizeUrl,
-        tokenUrl: this.config.tokenUrl,
-        profileUrl: this.config.profileUrl || '',
-        scopes: this.config.scopes,
+        clientId: this.providerConfig.clientId,
+        clientSecret: this.providerConfig.clientSecret || '',
+        authorizeUrl: this.providerConfig.authorizeUrl,
+        tokenUrl: this.providerConfig.tokenUrl,
+        profileUrl: this.providerConfig.profileUrl || '',
+        scopes: this.providerConfig.scopes,
       },
       refreshToken
     );
@@ -161,7 +169,7 @@ export abstract class BaseOAuthProvider implements OAuthProvider {
 
   async getUserInfo(accessToken: string): Promise<UserInfo> {
     const raw = await this.client.getUserInfo(
-      this.config.profileUrl || '',
+      this.providerConfig.profileUrl || '',
       accessToken
     );
     return this.parseUserInfo(raw as unknown as Record<string, unknown>);

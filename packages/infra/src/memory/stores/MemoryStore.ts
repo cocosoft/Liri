@@ -261,6 +261,19 @@ export interface MemoryStore {
   findBySourceId(sourceId: string): Promise<Memory[]>;
 }
 
+/** GitHub #413：严格日期解析（无效/缺失回退 fallback，避免 Invalid Date 落盘抛错） */
+function parseDateValue(value: unknown, fallback: Date): Date {
+  if (!value) return fallback;
+  const parsed = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(parsed.getTime()) ? fallback : parsed;
+}
+
+function parseOptionalDateValue(value: unknown): Date | undefined {
+  if (!value) return undefined;
+  const parsed = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+}
+
 /**
  * 记忆存储实现
  */
@@ -1235,14 +1248,9 @@ export class MemoryStoreImpl implements MemoryStore {
       const { data, content: memoryContent } = matter(content);
 
       // GitHub #293：旧/手工记忆文件可能缺 id 或时间戳，回退为路径 id 与合法 Date
-      const parseDate = (value: unknown, fallback: Date): Date => {
-        if (!value) return fallback;
-        const parsed = value instanceof Date ? value : new Date(String(value));
-        return Number.isNaN(parsed.getTime()) ? fallback : parsed;
-      };
       const now = new Date();
-      const createdAt = parseDate(data.createdAt, now);
-      const updatedAt = parseDate(data.updatedAt, createdAt);
+      const createdAt = parseDateValue(data.createdAt, now);
+      const updatedAt = parseDateValue(data.updatedAt, createdAt);
       // GitHub #403：返回 id 固定为路径主键（写回时自愈不一致的 frontmatter id）
       const memoryId = id;
 
@@ -1603,6 +1611,15 @@ export class MemoryStoreImpl implements MemoryStore {
 
       // 生成新的记忆ID（如果文件中没有）
       const id = data.id || `memory_${Date.now()}_${randomIdSuffix(9)}`;
+      // GitHub #413：非法日期回退有效 Date（避免异步 flush 时 toISOString 抛错）
+      const now = new Date();
+      const createdAt = parseDateValue(data.createdAt, now);
+      const updatedAt = parseDateValue(data.updatedAt, createdAt);
+      const expiresAt = parseOptionalDateValue(data.expiresAt);
+      const verifiedAt = parseOptionalDateValue(data.verifiedAt);
+      const ruleTestedAt = data.ruleNote
+        ? parseOptionalDateValue(data.ruleNote.testedAt)
+        : undefined;
 
       // 构建记忆对象
       const memory: Memory = {
@@ -1612,12 +1629,12 @@ export class MemoryStoreImpl implements MemoryStore {
           name: data.name || "Imported Memory",
           description: data.description,
           type: data.type || "reference",
-          createdAt: data.createdAt ? new Date(data.createdAt) : new Date(),
-          updatedAt: data.updatedAt ? new Date(data.updatedAt) : new Date(),
+          createdAt,
+          updatedAt,
           tags: data.tags,
           priority: data.priority,
           importance: data.importance,
-          expiresAt: data.expiresAt ? new Date(data.expiresAt) : undefined,
+          expiresAt,
           author: data.author,
           source: data.source,
           sessionId: data.sessionId,
@@ -1631,19 +1648,17 @@ export class MemoryStoreImpl implements MemoryStore {
           deprecatedBy: data.deprecatedBy,
           deprecatedAt: data.deprecatedAt,
           supersedes: data.supersedes,
-          verifiedAt: data.verifiedAt ? new Date(data.verifiedAt) : undefined,
+          verifiedAt,
           accessCount: data.accessCount,
           ruleNote: data.ruleNote
             ? ({
                 ...(data.ruleNote as Record<string, unknown>),
-                testedAt: data.ruleNote.testedAt
-                  ? new Date(data.ruleNote.testedAt)
-                  : undefined,
+                testedAt: ruleTestedAt,
               } as RuleNote)
             : undefined,
         }),
-        createdAt: data.createdAt ? new Date(data.createdAt) : new Date(),
-        updatedAt: data.updatedAt ? new Date(data.updatedAt) : new Date(),
+        createdAt,
+        updatedAt,
       };
 
       // 保存记忆（导入前同样 fail-closed 扫描密钥，GitHub #160）

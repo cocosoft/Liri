@@ -90,9 +90,13 @@ const SECRET_RULES: SecretRule[] = [
   },
 
   // SSH
+  // GitHub #93：匹配**整块** PEM 私钥（头行 + 密钥材料 + END 行），脱敏时整段移除；
+  // END 段可选 ⇒ 截断/未闭合的私钥头仍按原头行规则识别（fail-closed），且不新增
+  // 第二条规则造成同一把密钥重复命中。
   {
     id: 'ssh-private-key',
-    source: '-----BEGIN (?:RSA |DSA |EC |OPENSSH |PGP )?PRIVATE KEY-----',
+    source:
+      '-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----(?:[\\s\\S]*?-----END (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----)?',
   },
   {
     id: 'ssh-password',

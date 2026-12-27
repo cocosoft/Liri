@@ -38,6 +38,16 @@ function normalize(raw: string): string {
 }
 
 /**
+ * 记忆 id 是否可安全作为 `<dir>/<id>.md` 的路径段（GitHub #92）。
+ *
+ * frontmatter `id` 与冲突清单均属**外部输入**：与 `TeamMemorySyncService` 同口径，
+ * 只允许字母数字开头、其后为 `A-Za-z0-9._-`，排除 `../`、分隔符、盘符与空字节。
+ */
+function isSafeMemorySyncId(id: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id);
+}
+
+/**
  * 从共享目录拉取团队记忆到本地团队目录（只读合并，幂等）。
  */
 export async function pullTeamMemoriesFromSharedDir(params: {
@@ -76,8 +86,15 @@ export async function pullTeamMemoriesFromSharedDir(params: {
         (typeof parsed.data.id === 'string' && parsed.data.id) ||
         basename(file, '.md');
 
-      // 安全：命中密钥 ⇒ 拒收（fail-closed），不写入本地
-      if (scanMemoryContent(parsed.content).hasSecrets) {
+      if (!isSafeMemorySyncId(id)) {
+        report.errors.push(`${file}: 非法记忆 id（已跳过）`);
+        logger.warn('共享目录记忆 id 不合法，已跳过', { file, id });
+        continue;
+      }
+
+      // 安全：命中密钥 ⇒ 拒收（fail-closed），不写入本地。
+      // GitHub #93：扫描**整份原文**（含 frontmatter），密钥不只在正文。
+      if (scanMemoryContent(raw).hasSecrets) {
         report.rejectedSecrets.push(id);
         continue;
       }
@@ -168,8 +185,15 @@ export async function pushTeamMemoriesToSharedDir(params: {
         (typeof parsed.data.id === 'string' && parsed.data.id) ||
         basename(file, '.md');
 
-      // 安全：上行前命中密钥 ⇒ 拒发（fail-closed）
-      if (scanMemoryContent(parsed.content).hasSecrets) {
+      if (!isSafeMemorySyncId(id)) {
+        report.errors.push(`${file}: 非法记忆 id（已跳过）`);
+        logger.warn('本地团队记忆 id 不合法，已跳过', { file, id });
+        continue;
+      }
+
+      // 安全：上行前命中密钥 ⇒ 拒发（fail-closed）。
+      // GitHub #93：扫描**整份原文**（含 frontmatter），密钥不只在正文。
+      if (scanMemoryContent(raw).hasSecrets) {
         report.rejectedSecrets.push(id);
         continue;
       }
@@ -409,6 +433,10 @@ export async function resolveTeamConflict(params: {
   resolution: TeamConflictResolution;
 }): Promise<boolean> {
   const { id, teamDir, sharedDir, resolution } = params;
+  if (!isSafeMemorySyncId(id)) {
+    logger.warn('团队记忆冲突取舍被拒（非法 id）', { id, resolution });
+    return false;
+  }
   const localFile = join(teamDir, `${id}.md`);
   const sharedFile = join(sharedDir, `${id}.md`);
   if (!existsSync(localFile) || !existsSync(sharedFile)) return false;
@@ -419,7 +447,8 @@ export async function resolveTeamConflict(params: {
       : [sharedFile, localFile];
 
   const raw = await fs.readFile(from, 'utf-8');
-  if (scanMemoryContent(matter(raw).content).hasSecrets) {
+  // GitHub #93：整份原文扫描（含 frontmatter）
+  if (scanMemoryContent(raw).hasSecrets) {
     logger.warn('团队记忆冲突取舍被拒（源内容命中密钥）', { id, resolution });
     return false;
   }
@@ -542,6 +571,8 @@ export async function buildTeamConflictCandidates(params: {
 
   const candidates: TeamConflictCandidate[] = [];
   for (const id of [...directions.keys()].sort()) {
+    // GitHub #92：冲突清单里的 id 同属外部输入，非法 id 不得拼出目录外路径
+    if (!isSafeMemorySyncId(id)) continue;
     const localFile = join(teamDir, `${id}.md`);
     const sharedFile = join(sharedDir, `${id}.md`);
     candidates.push({

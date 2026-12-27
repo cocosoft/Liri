@@ -265,13 +265,15 @@ export class DomainSnapshotOps {
       const declared = await declaredCapabilitiesOf(pluginId);
       const decision = resolvePluginCapabilities(pluginId, declared);
       const grantedSet = readMergedCapabilityGrants(pluginId);
+      const available = [...PLUGIN_CAPABILITIES_IMPLEMENTED] as string[];
+      const displayOrder = [...new Set([...decision.declared, ...available])];
       return {
         pluginId,
         declared: [...decision.declared],
-        granted: decision.declared.filter((cap) => grantedSet.has(cap)),
+        granted: displayOrder.filter((cap) => grantedSet.has(cap)),
         missing: [...decision.missing],
         unimplemented: [...decision.unimplemented],
-        available: [...PLUGIN_CAPABILITIES_IMPLEMENTED] as string[],
+        available,
         enforced: decision.enforced,
       };
     };

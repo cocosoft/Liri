@@ -228,6 +228,25 @@ export function validatePluginConfig(
       });
     }
 
+    if (item.type === 'array' && !Array.isArray(value)) {
+      errors.push({
+        key: item.key,
+        message: `${item.label} 必须是数组`,
+        value,
+      });
+    }
+
+    if (
+      item.type === 'object' &&
+      (typeof value !== 'object' || value === null || Array.isArray(value))
+    ) {
+      errors.push({
+        key: item.key,
+        message: `${item.label} 必须是对象`,
+        value,
+      });
+    }
+
     if (item.type === 'select' && item.options) {
       const validValues = item.options.map((o) => o.value);
       if (!validValues.includes(value as string)) {

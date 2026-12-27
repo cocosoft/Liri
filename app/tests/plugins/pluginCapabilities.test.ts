@@ -139,6 +139,28 @@ describe('T25-08 P2 · 判定矩阵', () => {
     expect(d).toMatchObject({ allowed: true, missing: [], enforced: true });
   });
 
+  it('启用门控时允许授权未声明的已实现能力并传给运行时', () => {
+    const allowed = decidePluginCapabilities({
+      pluginId: 'p',
+      manifestCapabilities: ['tools'],
+      grants: new Map([['p', new Set(['tools', 'config'])]]),
+      enforce: true,
+    });
+    expect(allowed.allowed).toBe(true);
+    expect(allowed.missing).toEqual([]);
+    expect(allowed.granted).toEqual(['tools', 'config']);
+
+    const denied = decidePluginCapabilities({
+      pluginId: 'p',
+      manifestCapabilities: ['tools'],
+      grants: new Map([['p', new Set(['config'])]]),
+      enforce: true,
+    });
+    expect(denied.allowed).toBe(false);
+    expect(denied.missing).toEqual(['tools']);
+    expect(denied.granted).toEqual(['config']);
+  });
+
   it('未知能力 ⇒ 无论是否启用门控一律拒绝（清单非法）', () => {
     for (const enforce of [false, true]) {
       const d = decidePluginCapabilities({

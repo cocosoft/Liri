@@ -44,21 +44,26 @@ export function resolveCapabilityGrantsPath(
  *
  * 文件不存在 / JSON 坏 / 形状不符 ⇒ 返回空表（**不抛**：调用方据此走"未配置门控"）。
  */
-export function readCapabilityGrants(
-  filePath: string = resolveCapabilityGrantsPath()
-): Map<string, Set<string>> {
+function parseCapabilityGrantsFile(filePath: string): {
+  grants: Map<string, Set<string>>;
+  corrupt: boolean;
+} {
   const out = new Map<string, Set<string>>();
-  if (!existsSync(filePath)) return out;
+  if (!existsSync(filePath)) return { grants: out, corrupt: false };
   let parsed: unknown;
   try {
     parsed = JSON.parse(readFileSync(filePath, 'utf-8'));
   } catch {
     // @ignore-catch — 坏文件按空表处理（见文件头"失败语义"），不在此处覆盖用户数据
-    return out;
+    return { grants: out, corrupt: true };
   }
-  const grants = (parsed as { grants?: unknown } | null)?.grants;
-  if (!grants || typeof grants !== 'object' || Array.isArray(grants))
-    return out;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { grants: out, corrupt: true };
+  }
+  const grants = (parsed as { grants?: unknown }).grants;
+  if (!grants || typeof grants !== 'object' || Array.isArray(grants)) {
+    return { grants: out, corrupt: true };
+  }
   for (const [pluginId, caps] of Object.entries(
     grants as Record<string, unknown>
   )) {
@@ -67,7 +72,13 @@ export function readCapabilityGrants(
     for (const cap of caps) if (typeof cap === 'string' && cap) set.add(cap);
     out.set(pluginId, set);
   }
-  return out;
+  return { grants: out, corrupt: false };
+}
+
+export function readCapabilityGrants(
+  filePath: string = resolveCapabilityGrantsPath()
+): Map<string, Set<string>> {
+  return parseCapabilityGrantsFile(filePath).grants;
 }
 
 /**
@@ -80,7 +91,10 @@ export function writeCapabilityGrants(
   capabilities: readonly string[],
   filePath: string = resolveCapabilityGrantsPath()
 ): void {
-  const current = readCapabilityGrants(filePath);
+  const { grants: current, corrupt } = parseCapabilityGrantsFile(filePath);
+  if (corrupt && existsSync(filePath)) {
+    renameSync(filePath, `${filePath}.corrupt`);
+  }
   if (capabilities.length === 0) current.delete(pluginId);
   else current.set(pluginId, new Set(capabilities));
 

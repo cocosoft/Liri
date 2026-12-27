@@ -11,6 +11,7 @@
 //  ⑤ 展示视角 `readMergedCapabilityGrants` 与门控结论 `decision.granted` 区分开。
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -114,6 +115,16 @@ describe('授权文件读写', () => {
 
     expect(readCapabilityGrants(path).size).toBe(0);
     expect(readFileSync(path, 'utf-8')).toBe('{broken');
+  });
+
+  it('损坏文件上写入前备份为 .corrupt 并保留原内容', () => {
+    const path = resolveCapabilityGrantsPath();
+    mkdirSync(join(path, '..'), { recursive: true });
+    writeFileSync(path, '{broken', 'utf-8');
+    writeCapabilityGrants('p', ['tools']);
+    expect(readCapabilityGrants(path).get('p')).toEqual(new Set(['tools']));
+    expect(existsSync(`${path}.corrupt`)).toBe(true);
+    expect(readFileSync(`${path}.corrupt`, 'utf-8')).toBe('{broken');
   });
 });
 

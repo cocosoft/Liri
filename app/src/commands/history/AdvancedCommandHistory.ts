@@ -97,9 +97,12 @@ export class AdvancedCommandHistory implements IAdvancedCommandHistory {
         e.command.toLowerCase().includes(lower)
       );
     }
-    if (q.fromDate)
+    if (q.fromDate !== undefined) {
       filtered = filtered.filter((e) => e.timestamp >= q.fromDate!);
-    if (q.toDate) filtered = filtered.filter((e) => e.timestamp <= q.toDate!);
+    }
+    if (q.toDate !== undefined) {
+      filtered = filtered.filter((e) => e.timestamp <= q.toDate!);
+    }
     if (q.success !== undefined)
       filtered = filtered.filter((e) => e.success === q.success);
     if (q.tags && q.tags.length > 0) {

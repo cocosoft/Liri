@@ -623,19 +623,21 @@ export function createAgentControlTools(
           'AGENT_FOLLOWUP_FORBIDDEN'
         );
       }
-      const result = await deps.deliverMessage(agentId, prompt, context);
+      // issue #670：统一投递到已通过归属校验的 matched.id（避免按 name 二次解析落到
+      // 另一个同名/未校验的活跃 run）
+      const result = await deps.deliverMessage(matched.id, prompt, context);
       if (!result.delivered) {
         return fail(
           'followup_task',
-          result.reason ?? `无法投递到 ${agentId}`,
+          result.reason ?? `无法投递到 ${matched.id}`,
           'env_unavailable',
           'AGENT_DELIVERY_FAILED'
         );
       }
       return ok(
         'followup_task',
-        { agentId, delivered: true, queued: result.queued },
-        `followup_task ${agentId}: ${result.queued ? 'queued' : 'delivered'}`
+        { agentId: matched.id, delivered: true, queued: result.queued },
+        `followup_task ${matched.id}: ${result.queued ? 'queued' : 'delivered'}`
       );
     },
     getInfo() {

@@ -67,6 +67,27 @@ describe("useNotificationSSE：session:meta_updated 订阅", () => {
     expect(src).toContain("nudgeRuntimeProbe()");
   });
 
+  it("session:compacted ⇒ 当前会话消息重取，注册与解绑成对", () => {
+    expect(src).toMatch(
+      /sseService\.on\("session:compacted", onSessionCompacted\)/,
+    );
+    expect(src).toMatch(
+      /sseService\.off\("session:compacted", onSessionCompacted\)/,
+    );
+    expect(src).toMatch(
+      /const onSessionCompacted = \(data: unknown\): void =>\s*refreshSessionIfActive\(/,
+    );
+  });
+
+  it("session:pruned ⇒ useInitApp 刷新会话列表，注册与解绑成对", () => {
+    const initSrc = readFileSync(
+      resolve(__dirname, "../useInitApp.ts"),
+      "utf-8",
+    );
+    expect(initSrc).toContain('sseService.on("session:pruned", refreshSessions)');
+    expect(initSrc).toContain('sseService.off("session:pruned", refreshSessions)');
+  });
+
   it("session:approval_expired（审批过期收口）⇒ 刷新当前会话消息与运行态，注册与解绑成对", () => {
     expect(src).toMatch(
       /sseService\.on\("session:approval_expired", onSessionApprovalExpired\)/,

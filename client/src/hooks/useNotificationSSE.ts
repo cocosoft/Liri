@@ -206,6 +206,10 @@ export function useNotificationSSE() {
     const onSessionMetaUpdated = (data: unknown): void =>
       refreshSessionMeta((data as { id?: string }).id);
 
+    // 2026-12-27 Issue #1006：压缩应用广播 ⇒ 当前会话重取消息（摘要/折叠视图同步）
+    const onSessionCompacted = (data: unknown): void =>
+      refreshSessionIfActive((data as { id?: string }).id);
+
     // 休眠检测：后端推送后弹出"是否继续执行积压任务"提示
     const onSleepDetected = (data: unknown): void => {
       const d = data as {
@@ -259,6 +263,7 @@ export function useNotificationSSE() {
     sseService.on("session:approval_expired", onSessionApprovalExpired);
     sseService.on("session:resumed", onSessionResumed);
     sseService.on("session:meta_updated", onSessionMetaUpdated);
+    sseService.on("session:compacted", onSessionCompacted);
     sseService.on("messages:updated", onMessagesUpdated);
     sseService.on("system:sleep_detected", onSleepDetected);
     sseService.on("system:estop_changed", onEstopChanged);
@@ -279,6 +284,7 @@ export function useNotificationSSE() {
       sseService.off("session:approval_expired", onSessionApprovalExpired);
       sseService.off("session:resumed", onSessionResumed);
       sseService.off("session:meta_updated", onSessionMetaUpdated);
+      sseService.off("session:compacted", onSessionCompacted);
       sseService.off("messages:updated", onMessagesUpdated);
       sseService.off("system:sleep_detected", onSleepDetected);
       sseService.off("system:estop_changed", onEstopChanged);

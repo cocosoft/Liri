@@ -2,7 +2,7 @@
 
 - Issue: [#1030](https://github.com/cocosoft/Liri/issues/1030) `[bug] app-config 写入未标记 source=user 且 getAllConfigs 漏返回 source，显式任务路由不生效`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/models/AppModelConfigService.ts`
   - `app/src/ai/api/ConfigAPI.ts`
@@ -65,6 +65,10 @@
 - 不改 `setConfig` 默认 source。
 - 不新增 app-config 请求体校验（另案）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #1030）
+- `AppModelConfigService.ts`：新增共享 `rowToAppModelConfig(row)` 映射（含 `source: r.source === 'user' ? 'user' : 'seed'`）；`getConfig` 与 `getAllConfigs` 均复用，列表接口补齐 `source`。
+- `ConfigAPI.ts` `handleSetAppConfig`：`setConfig` 显式传 `source: 'user'`，经 HTTP API 保存的任务模型在 chat 类 route 上按 N-46 显式配置优先生效。
+- 新增 `appConfigSource.test.ts` 锁定共享映射与 API source 接线。
+- 验证：模型配置/路由定向回归 **17 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/mcp`、`tests/memory`、`tests/project`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

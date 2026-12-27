@@ -99,6 +99,8 @@ export async function handleSetAppConfig(
       providerId: body.providerId as string | undefined,
       fallbackModel: body.fallbackModel as string | undefined,
       fallbackProviderId: body.fallbackProviderId as string | undefined,
+      // Issue #1030：经 HTTP API 显式写入即用户配置，chat 类 route 上优先于 SmartRouter 档位
+      source: 'user',
     });
     sendJson(res, { data: config });
   } catch (err) {

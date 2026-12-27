@@ -399,6 +399,22 @@ describe('ScheduleHook 提醒过期守卫', () => {
     });
   });
 
+  test('删除 ev-1 不会误删前缀相同日程 ev-10 的提醒', async () => {
+    await withHook(async ({ hook, store }) => {
+      await hook.onCalendarCreated(createdPayload('ev-1', 180 * MINUTE, [15]));
+      await hook.onCalendarCreated(createdPayload('ev-10', 180 * MINUTE, [15]));
+      expect((await store.loadJobs({})).map((j) => j.id).sort()).toEqual([
+        'cal-reminder-ev-1-15m',
+        'cal-reminder-ev-10-15m',
+      ]);
+
+      await hook.onCalendarDeleted({ id: 'ev-1', summary: '日程 ev-1' });
+      expect((await store.loadJobs({})).map((j) => j.id)).toEqual([
+        'cal-reminder-ev-10-15m',
+      ]);
+    });
+  });
+
   test('通知中心走注入端口：标题为「日程: …」，不写真实库', async () => {
     await withHook(async ({ hook, notices }) => {
       await hook.onCalendarCreated(

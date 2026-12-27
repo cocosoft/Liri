@@ -387,157 +387,156 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                   error: 'A TTS synthesis is already in progress. Please wait.',
                 };
               }
+              // Issue #1588：检查与置位必须同步完成于任何 await 之前；finally 统一复位
+              this.isSynthesizing = true;
+              try {
+                // 令牌桶限流 — 必须在 speak 调用之前，否则限流不生效
+                await this.tokenBucket.consume();
 
-              // 令牌桶限流 — 必须在 speak 调用之前，否则限流不生效
-              await this.tokenBucket.consume();
-
-              if (action === 'save') {
-                if (!filename) {
-                  logger.warn('TTSTool · 缺少文件名');
-                  return {
-                    failureKind: 'tool_error',
-                    success: false,
-                    error: 'filename is required for save action',
-                  };
-                }
-
-                // 清理文件名中的非法字符（含全角符号），保留路径结构
-                // filename 可能是完整路径或仅文件名，分离后只清理文件名部分
-                const pathInfo = parse(filename);
-                const safeFilename = pathInfo.dir
-                  ? join(
-                      pathInfo.dir,
-                      sanitizeFileName(pathInfo.name) + pathInfo.ext
-                    )
-                  : sanitizeFileName(pathInfo.name) + pathInfo.ext;
-                // 路径守卫：只允许写入当前工作目录（或上下文 cwd）内
-                const workspaceRoot = resolve(
-                  context?.options?.cwd || process.cwd()
-                );
-                const targetPath = resolve(workspaceRoot, safeFilename);
-                const rel = relative(workspaceRoot, targetPath);
-                if (rel.startsWith('..') || isAbsolute(rel)) {
-                  logger.warn('TTSTool · 拒绝写入工作区外路径', {
-                    filename,
-                    workspaceRoot,
-                  });
-                  return {
-                    failureKind: 'tool_error',
-                    success: false,
-                    error: `filename must be within the workspace: ${workspaceRoot}`,
-                  };
-                }
-
-                const targetFormat = formatFromExtension(pathInfo.ext);
-                if (pathInfo.ext && !targetFormat) {
-                  logger.warn('TTSTool · 不支持的保存音频格式', {
-                    filename,
-                    ext: pathInfo.ext,
-                  });
-                  return {
-                    failureKind: 'tool_error',
-                    success: false,
-                    error: `Unsupported audio format "${pathInfo.ext}". Supported: .wav, .mp3, .opus, .ogg, .pcm`,
-                  };
-                }
-
-                this.isSynthesizing = true;
-                try {
-                  logger.info('TTSTool · 语音保存', {
-                    filename: safeFilename,
-                    voice: selectedVoice,
-                  });
-
-                  // 通过 voiceService.synthesizeSpeech 获取音频数据（透传音色/语速/目标格式）
-                  const audioBuffer = await voiceService.synthesizeSpeech(
-                    text,
-                    targetFormat,
-                    { voice: selectedVoice, speed: spd }
-                  );
-
-                  if (!audioBuffer) {
+                if (action === 'save') {
+                  if (!filename) {
+                    logger.warn('TTSTool · 缺少文件名');
                     return {
                       failureKind: 'tool_error',
                       success: false,
-                      error: 'TTS synthesis returned no audio data',
+                      error: 'filename is required for save action',
                     };
                   }
 
-                  // 使用 fs 保存文件
-                  const { writeFile } = await import('fs/promises');
-                  await writeFile(targetPath, audioBuffer);
+                  // 清理文件名中的非法字符（含全角符号），保留路径结构
+                  // filename 可能是完整路径或仅文件名，分离后只清理文件名部分
+                  const pathInfo = parse(filename);
+                  const safeFilename = pathInfo.dir
+                    ? join(
+                        pathInfo.dir,
+                        sanitizeFileName(pathInfo.name) + pathInfo.ext
+                      )
+                    : sanitizeFileName(pathInfo.name) + pathInfo.ext;
+                  // 路径守卫：只允许写入当前工作目录（或上下文 cwd）内
+                  const workspaceRoot = resolve(
+                    context?.options?.cwd || process.cwd()
+                  );
+                  const targetPath = resolve(workspaceRoot, safeFilename);
+                  const rel = relative(workspaceRoot, targetPath);
+                  if (rel.startsWith('..') || isAbsolute(rel)) {
+                    logger.warn('TTSTool · 拒绝写入工作区外路径', {
+                      filename,
+                      workspaceRoot,
+                    });
+                    return {
+                      failureKind: 'tool_error',
+                      success: false,
+                      error: `filename must be within the workspace: ${workspaceRoot}`,
+                    };
+                  }
+
+                  const targetFormat = formatFromExtension(pathInfo.ext);
+                  if (pathInfo.ext && !targetFormat) {
+                    logger.warn('TTSTool · 不支持的保存音频格式', {
+                      filename,
+                      ext: pathInfo.ext,
+                    });
+                    return {
+                      failureKind: 'tool_error',
+                      success: false,
+                      error: `Unsupported audio format "${pathInfo.ext}". Supported: .wav, .mp3, .opus, .ogg, .pcm`,
+                    };
+                  }
+
+                  try {
+                    logger.info('TTSTool · 语音保存', {
+                      filename: safeFilename,
+                      voice: selectedVoice,
+                    });
+
+                    // 通过 voiceService.synthesizeSpeech 获取音频数据（透传音色/语速/目标格式）
+                    const audioBuffer = await voiceService.synthesizeSpeech(
+                      text,
+                      targetFormat,
+                      { voice: selectedVoice, speed: spd }
+                    );
+
+                    if (!audioBuffer) {
+                      return {
+                        failureKind: 'tool_error',
+                        success: false,
+                        error: 'TTS synthesis returned no audio data',
+                      };
+                    }
+
+                    // 使用 fs 保存文件
+                    const { writeFile } = await import('fs/promises');
+                    await writeFile(targetPath, audioBuffer);
+
+                    return {
+                      success: true,
+                      data: {
+                        filename: targetPath,
+                        voice: selectedVoice,
+                        language: lang,
+                        textLength: text.length,
+                        audioDurationSec: Math.round(text.length / 15),
+                      },
+                      output: `Speech saved to "${targetPath}". Voice: ${selectedVoice}.`,
+                    };
+                  } catch (error) {
+                    const errorMsg =
+                      error instanceof Error ? error.message : String(error);
+                    void handleError(error, {
+                      module: 'tools:tts',
+                      action: 'save',
+                      context: { filename: targetPath, voice: selectedVoice },
+                    });
+                    return {
+                      failureKind: 'tool_error',
+                      success: false,
+                      error: `TTS save failed: ${errorMsg}`,
+                    };
+                  }
+                }
+
+                // speak 分支 — 真实调用 voiceService
+                try {
+                  logger.info('TTSTool · 语音生成', {
+                    voice: selectedVoice,
+                    speed: spd,
+                    textLength: text.length,
+                  });
+
+                  await voiceService.speak({
+                    text,
+                    voice: selectedVoice,
+                    speed: spd,
+                  });
 
                   return {
                     success: true,
                     data: {
-                      filename: targetPath,
                       voice: selectedVoice,
                       language: lang,
                       textLength: text.length,
-                      audioDurationSec: Math.round(text.length / 15),
+                      speed: spd,
                     },
-                    output: `Speech saved to "${targetPath}". Voice: ${selectedVoice}.`,
+                    output: `Spoken ${text.length} characters. Voice: ${selectedVoice}, Language: ${lang}, Speed: ${spd}x.`,
                   };
                 } catch (error) {
                   const errorMsg =
                     error instanceof Error ? error.message : String(error);
                   void handleError(error, {
                     module: 'tools:tts',
-                    action: 'save',
-                    context: { filename: targetPath, voice: selectedVoice },
+                    action: 'speak',
+                    context: {
+                      voice: selectedVoice,
+                      speed: spd,
+                      textLength: text.length,
+                    },
                   });
                   return {
                     failureKind: 'tool_error',
                     success: false,
-                    error: `TTS save failed: ${errorMsg}`,
+                    error: `TTS synthesis failed: ${errorMsg}`,
                   };
-                } finally {
-                  this.isSynthesizing = false;
                 }
-              }
-
-              // speak 分支 — 真实调用 voiceService
-              this.isSynthesizing = true;
-              try {
-                logger.info('TTSTool · 语音生成', {
-                  voice: selectedVoice,
-                  speed: spd,
-                  textLength: text.length,
-                });
-
-                await voiceService.speak({
-                  text,
-                  voice: selectedVoice,
-                  speed: spd,
-                });
-
-                return {
-                  success: true,
-                  data: {
-                    voice: selectedVoice,
-                    language: lang,
-                    textLength: text.length,
-                    speed: spd,
-                  },
-                  output: `Spoken ${text.length} characters. Voice: ${selectedVoice}, Language: ${lang}, Speed: ${spd}x.`,
-                };
-              } catch (error) {
-                const errorMsg =
-                  error instanceof Error ? error.message : String(error);
-                void handleError(error, {
-                  module: 'tools:tts',
-                  action: 'speak',
-                  context: {
-                    voice: selectedVoice,
-                    speed: spd,
-                    textLength: text.length,
-                  },
-                });
-                return {
-                  failureKind: 'tool_error',
-                  success: false,
-                  error: `TTS synthesis failed: ${errorMsg}`,
-                };
               } finally {
                 this.isSynthesizing = false;
               }

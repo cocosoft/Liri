@@ -226,7 +226,7 @@ export const agentService = {
         module: "services:agent",
         action: "sendChatMessage",
       });
-      return "";
+      throw e;
     }
   },
 };

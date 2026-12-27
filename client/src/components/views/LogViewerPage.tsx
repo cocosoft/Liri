@@ -24,7 +24,7 @@ import { ENABLE_TRACE_REDESIGN } from "@/constants/ui";
 import { useLogQuery } from "../../hooks/useLogQuery";
 import { useToastStore } from "../../stores/toastStore";
 import { useSessionStore } from "../../stores/sessionStore";
-import { formatFileSize } from "../../utils/format";
+import { formatFileSize, parseDateTimeParam } from "../../utils/format";
 import { DEFAULT_TIMEZONE } from "../../constants/locale";
 import { FrontendLogsTab } from "./logs/FrontendLogsTab";
 import { SessionsTab } from "./logs/SessionsTab";
@@ -43,12 +43,6 @@ interface LiveLogFilters {
   module: string;
   startTime: string;
   endTime: string;
-}
-
-function parseTimeParam(value: string): number | undefined {
-  if (!value) return undefined;
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) ? ms : undefined;
 }
 
 function LogViewerPage() {
@@ -259,8 +253,8 @@ function LogViewerPage() {
         search: filters.search || undefined,
         traceId: filters.traceId || undefined,
         module: filters.module.trim() || undefined,
-        startTime: parseTimeParam(filters.startTime),
-        endTime: parseTimeParam(filters.endTime),
+        startTime: parseDateTimeParam(filters.startTime),
+        endTime: parseDateTimeParam(filters.endTime),
         limit,
         offset,
         cursor,
@@ -407,8 +401,8 @@ function LogViewerPage() {
       const search = liveFilters.search || undefined;
       const traceId = liveFilters.traceId || undefined;
       const module = liveFilters.module.trim() || undefined;
-      const startTime = parseTimeParam(liveFilters.startTime);
-      const endTime = parseTimeParam(liveFilters.endTime);
+      const startTime = parseDateTimeParam(liveFilters.startTime);
+      const endTime = parseDateTimeParam(liveFilters.endTime);
       monitorService
         .streamLogs(
           { level, source, search, traceId, module, startTime, endTime },
@@ -509,8 +503,8 @@ function LogViewerPage() {
         search: searchQuery || undefined,
         traceId: traceIdFilter || undefined,
         module: moduleFilter.trim() || undefined,
-        startTime: parseTimeParam(startTimeFilter),
-        endTime: parseTimeParam(endTimeFilter),
+        startTime: parseDateTimeParam(startTimeFilter),
+        endTime: parseDateTimeParam(endTimeFilter),
         ...(raw ? { raw: true, confirmRaw: true } : {}),
       });
 

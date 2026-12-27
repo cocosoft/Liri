@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import SearchInput from "../../common/SearchInput";
 import { logStore, type FrontendLogEntry } from "../../../utils/logStore";
-import { currentLocale } from "../../../utils/format";
+import { currentLocale, parseDateTimeParam } from "../../../utils/format";
 import { useToastStore } from "../../../stores/toastStore";
 import { useCopyFeedback } from "../../../hooks/useCopyFeedback";
 
@@ -38,6 +38,8 @@ export function FrontendLogsTab({ isDark }: { isDark: boolean }) {
   const frontendLevelFilter = searchParams.get("frontendLevel") || "all";
   const frontendModuleFilter = searchParams.get("frontendModule") || "";
   const frontendSearchQuery = searchParams.get("frontendQuery") || "";
+  const frontendStartFilter = searchParams.get("frontendStart") || "";
+  const frontendEndFilter = searchParams.get("frontendEnd") || "";
 
   const [frontendLogs, setFrontendLogs] = useState<FrontendLogEntry[]>([]);
   const [frontendLogsTotal, setFrontendLogsTotal] = useState(0);
@@ -71,6 +73,8 @@ export function FrontendLogsTab({ isDark }: { isDark: boolean }) {
             : undefined,
         module: frontendModuleFilter || undefined,
         search: frontendSearchQuery || undefined,
+        startTime: parseDateTimeParam(frontendStartFilter),
+        endTime: parseDateTimeParam(frontendEndFilter),
         limit: FRONTEND_LOGS_LIMIT,
         offset: resetOffset ? 0 : frontendOffsetRef.current,
       };
@@ -86,7 +90,13 @@ export function FrontendLogsTab({ isDark }: { isDark: boolean }) {
       }
       setFrontendLogsTotal(result.total);
     },
-    [frontendLevelFilter, frontendModuleFilter, frontendSearchQuery],
+    [
+      frontendLevelFilter,
+      frontendModuleFilter,
+      frontendSearchQuery,
+      frontendStartFilter,
+      frontendEndFilter,
+    ],
   );
 
   useEffect(() => {
@@ -121,6 +131,8 @@ export function FrontendLogsTab({ isDark }: { isDark: boolean }) {
             : undefined,
         module: frontendModuleFilter || undefined,
         search: frontendSearchQuery || undefined,
+        startTime: parseDateTimeParam(frontendStartFilter),
+        endTime: parseDateTimeParam(frontendEndFilter),
         limit: Number.MAX_SAFE_INTEGER,
         offset: 0,
       });
@@ -130,6 +142,8 @@ export function FrontendLogsTab({ isDark }: { isDark: boolean }) {
           level: frontendLevelFilter === "all" ? null : frontendLevelFilter,
           module: frontendModuleFilter || null,
           search: frontendSearchQuery || null,
+          startTime: frontendStartFilter || null,
+          endTime: frontendEndFilter || null,
         },
         total: result.total,
         logs: result.logs,
@@ -218,6 +232,42 @@ export function FrontendLogsTab({ isDark }: { isDark: boolean }) {
                 : "bg-white border-gray-300 text-gray-700 placeholder-gray-400"
             } focus:outline-none focus:ring-2 focus:ring-blue-500`}
           />
+          <label
+            className={`flex items-center gap-1 text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
+          >
+            <span>{t("logs.startTime")}</span>
+            <input
+              type="datetime-local"
+              aria-label={t("logs.startTime")}
+              value={frontendStartFilter}
+              onChange={(e) =>
+                setUrlParam("frontendStart", e.target.value || null)
+              }
+              className={`px-2 py-1.5 text-xs rounded-lg border ${
+                isDark
+                  ? "bg-gray-700 border-gray-600 text-gray-200"
+                  : "bg-white border-gray-300 text-gray-700"
+              }`}
+            />
+          </label>
+          <label
+            className={`flex items-center gap-1 text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
+          >
+            <span>{t("logs.endTime")}</span>
+            <input
+              type="datetime-local"
+              aria-label={t("logs.endTime")}
+              value={frontendEndFilter}
+              onChange={(e) =>
+                setUrlParam("frontendEnd", e.target.value || null)
+              }
+              className={`px-2 py-1.5 text-xs rounded-lg border ${
+                isDark
+                  ? "bg-gray-700 border-gray-600 text-gray-200"
+                  : "bg-white border-gray-300 text-gray-700"
+              }`}
+            />
+          </label>
           <button
             onClick={() => fetchFrontendLogs(true)}
             className={`px-4 py-2 text-sm rounded-lg font-medium ${

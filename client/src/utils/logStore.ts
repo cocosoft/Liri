@@ -269,11 +269,21 @@ export const logStore = {
       level?: LogLevel;
       module?: string;
       search?: string;
+      startTime?: number;
+      endTime?: number;
       limit?: number;
       offset?: number;
     } = {},
   ): { logs: FrontendLogEntry[]; total: number } {
     let logs = readSnapshot();
+    if (options.startTime !== undefined) {
+      const startTime = options.startTime;
+      logs = logs.filter((log) => log.timestamp >= startTime);
+    }
+    if (options.endTime !== undefined) {
+      const endTime = options.endTime;
+      logs = logs.filter((log) => log.timestamp <= endTime);
+    }
     if (options.level) {
       logs = logs.filter((log) => log.level === options.level);
     }

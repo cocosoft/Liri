@@ -203,6 +203,13 @@ export function formatCommentTime(raw?: string): string {
   });
 }
 
+/** 解析 datetime-local 等时间参数为毫秒时间戳；空值/非法值返回 undefined */
+export function parseDateTimeParam(value: string): number | undefined {
+  if (!value) return undefined;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : undefined;
+}
+
 // ── 文件读取（由 fileUtils.ts 归并） ──
 
 /**

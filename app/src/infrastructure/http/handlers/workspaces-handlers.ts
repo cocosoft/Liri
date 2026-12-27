@@ -40,6 +40,43 @@ import { LOCAL_REQUEST_BASE_URL, globalEventBus } from '@openliri/kernel';
 
 const logger = getLogger('http:workspaces');
 
+const VALID_PROJECT_STATUSES = [
+  'active',
+  'paused',
+  'completed',
+  'archived',
+] as const;
+const WORK_ITEM_TYPES = [
+  'task',
+  'bug',
+  'feature',
+  'refactor',
+  'docs',
+  'decision',
+  'pdca',
+] as const;
+
+function parseJsonObjectBody(body: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(body || '{}') as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((v) => typeof v === 'string');
+}
+
+function sendBadRequest(res: http.ServerResponse, message: string): void {
+  res.writeHead(400, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: { message } }));
+}
+
 /** C1（D-115）：工作空间上下文（配置 + 各 Store，**同一实例**耦合）经端口取用 */
 async function getWorkspaceContext(wsPath: string) {
   return (await getCoreAPI().getWorkspaceOpsPort()).getWorkspaceContext(wsPath);
@@ -1078,11 +1115,31 @@ export async function handleCreateProject(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const { name, description, template, tags } = JSON.parse(body || '{}');
+    const data = parseJsonObjectBody(body);
+    if (!data) {
+      sendBadRequest(res, 'Invalid JSON body');
+      return;
+    }
+    const { name, description, template, tags } = data;
 
-    if (!name) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'name is required' } }));
+    if (typeof name !== 'string' || !name.trim()) {
+      sendBadRequest(res, 'name is required');
+      return;
+    }
+    if (description !== undefined && typeof description !== 'string') {
+      sendBadRequest(res, 'description must be a string');
+      return;
+    }
+    if (
+      template !== undefined &&
+      (typeof template !== 'string' ||
+        !(WORK_ITEM_TYPES as readonly string[]).includes(template))
+    ) {
+      sendBadRequest(res, 'template must be a valid work item type');
+      return;
+    }
+    if (tags !== undefined && !isStringArray(tags)) {
+      sendBadRequest(res, 'tags must be a string array');
       return;
     }
 
@@ -1175,7 +1232,55 @@ export async function handleUpdateProject(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const updates = JSON.parse(body || '{}');
+    const data = parseJsonObjectBody(body);
+    if (!data) {
+      sendBadRequest(res, 'Invalid JSON body');
+      return;
+    }
+    const updates: Record<string, unknown> = {};
+    for (const key of [
+      'name',
+      'description',
+      'status',
+      'tags',
+      'template',
+    ] as const) {
+      if (data[key] !== undefined) updates[key] = data[key];
+    }
+    if (
+      updates.name !== undefined &&
+      (typeof updates.name !== 'string' || !updates.name.trim())
+    ) {
+      sendBadRequest(res, 'name must be a non-empty string');
+      return;
+    }
+    if (
+      updates.description !== undefined &&
+      typeof updates.description !== 'string'
+    ) {
+      sendBadRequest(res, 'description must be a string');
+      return;
+    }
+    if (
+      updates.status !== undefined &&
+      (typeof updates.status !== 'string' ||
+        !(VALID_PROJECT_STATUSES as readonly string[]).includes(updates.status))
+    ) {
+      sendBadRequest(res, 'status is invalid');
+      return;
+    }
+    if (updates.tags !== undefined && !isStringArray(updates.tags)) {
+      sendBadRequest(res, 'tags must be a string array');
+      return;
+    }
+    if (
+      updates.template !== undefined &&
+      (typeof updates.template !== 'string' ||
+        !(WORK_ITEM_TYPES as readonly string[]).includes(updates.template))
+    ) {
+      sendBadRequest(res, 'template must be a valid work item type');
+      return;
+    }
 
     const wsPath = await resolveWorkspacePath(workspaceId);
 
@@ -1359,11 +1464,15 @@ export async function handleUpdateProjectRules(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const { content } = JSON.parse(body || '{}');
+    const data = parseJsonObjectBody(body);
+    if (!data) {
+      sendBadRequest(res, 'Invalid JSON body');
+      return;
+    }
+    const content = data.content;
 
-    if (content === undefined) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'content is required' } }));
+    if (typeof content !== 'string') {
+      sendBadRequest(res, 'content (string) is required');
       return;
     }
 
@@ -1454,11 +1563,27 @@ export async function handleCreateProjectWorkItem(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const { title, description, type } = JSON.parse(body || '{}');
+    const data = parseJsonObjectBody(body);
+    if (!data) {
+      sendBadRequest(res, 'Invalid JSON body');
+      return;
+    }
+    const { title, description, type } = data;
 
-    if (!title) {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'title is required' } }));
+    if (typeof title !== 'string' || !title.trim()) {
+      sendBadRequest(res, 'title is required');
+      return;
+    }
+    if (description !== undefined && typeof description !== 'string') {
+      sendBadRequest(res, 'description must be a string');
+      return;
+    }
+    if (
+      type !== undefined &&
+      (typeof type !== 'string' ||
+        !(WORK_ITEM_TYPES as readonly string[]).includes(type))
+    ) {
+      sendBadRequest(res, 'type must be a valid work item type');
       return;
     }
 
@@ -1538,15 +1663,15 @@ export async function handleDecomposeProject(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const { requirements, model } = JSON.parse(body || '{}');
+    const data = parseJsonObjectBody(body);
+    if (!data) {
+      sendBadRequest(res, 'Invalid JSON body');
+      return;
+    }
+    const { requirements, model } = data;
 
     if (!requirements || typeof requirements !== 'string') {
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          error: { message: 'requirements (string) is required' },
-        })
-      );
+      sendBadRequest(res, 'requirements (string) is required');
       return;
     }
 

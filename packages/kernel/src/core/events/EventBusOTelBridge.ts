@@ -76,6 +76,20 @@ const PROGRESS_EVENTS = new Set<string>([
   OrchestrationEventType.SWARM_AGENT_STATUS,
 ]);
 
+/** Progress 事件 → 应挂载的父 Start 事件（显式映射，避免首个前缀误匹配/非 :start 事件丢失） */
+const PROGRESS_PARENT_START: Record<string, string> = {
+  [OrchestrationEventType.ORCH_TASK_PROGRESS]:
+    OrchestrationEventType.ORCH_TASK_START,
+  [OrchestrationEventType.RULE_CHECK_PROGRESS]:
+    OrchestrationEventType.RULE_CHECK_START,
+  [OrchestrationEventType.COUNCIL_DETAIL]:
+    OrchestrationEventType.COUNCIL_START,
+  [OrchestrationEventType.CONTEXT_RULE_INJECT]:
+    OrchestrationEventType.CONTEXT_LAYER_LOAD,
+  [OrchestrationEventType.SWARM_AGENT_STATUS]:
+    OrchestrationEventType.SWARM_DISPATCH,
+};
+
 /** 活跃 Span 追踪（startEventType → { span, depth }） */
 const activeSpanMap = new Map<string, { span: Span; depth: number }>();
 
@@ -201,13 +215,22 @@ function recordSpanEvent(eventType: string, payload: unknown): void {
  * 查找 Progress 事件对应的父 Start 事件
  */
 function findParentStartEvent(progressEvent: string): string | undefined {
-  // 尝试直接从 END_EVENT_TO_START 中查找
-  for (const [startKey] of activeSpanMap) {
-    if (progressEvent.startsWith(startKey.replace(/:start$/, ''))) {
-      return startKey;
+  const mapped = PROGRESS_PARENT_START[progressEvent];
+  if (mapped && activeSpanMap.has(mapped)) {
+    return mapped;
+  }
+
+  // 未知 progress 事件回退：取最长前缀匹配的最具体活跃父 span
+  let bestStartKey: string | undefined;
+  let bestPrefixLength = -1;
+  for (const startKey of activeSpanMap.keys()) {
+    const base = startKey.replace(/:start$/, '');
+    if (progressEvent.startsWith(base) && base.length > bestPrefixLength) {
+      bestStartKey = startKey;
+      bestPrefixLength = base.length;
     }
   }
-  return undefined;
+  return bestStartKey;
 }
 
 /**

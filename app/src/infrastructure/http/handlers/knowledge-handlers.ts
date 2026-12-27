@@ -1647,24 +1647,22 @@ export async function handleUpdateKnowledgeDoc(
     const filePath = await assertDocPathWithin(knowledgeRoot, docPath);
     // P2-4: 移动文档到目标知识库（base 语义与 list 的 baseName 一致）
     if (base !== undefined) {
-      const sepIdx = Math.max(
-        docPath.lastIndexOf('/'),
-        docPath.lastIndexOf('\\')
-      );
-      const currentBase = sepIdx === -1 ? '' : docPath.slice(0, sepIdx);
+      const firstSep = docPath.search(/[/\\]/);
+      const currentBaseDir = firstSep === -1 ? '' : docPath.slice(0, firstSep);
+      const innerPath =
+        currentBaseDir === '' ? docPath : docPath.slice(firstSep + 1);
       // KB-P0-3（2026-08-27）：base 移动目标为自由文本，防路径穿越逃逸根目录
       const targetBase =
         !base || base === '根目录' ? '' : sanitizeBaseName(base);
-      if (targetBase !== currentBase && existsSync(filePath)) {
-        const fileName = basename(docPath);
+      if (targetBase !== currentBaseDir && existsSync(filePath)) {
         const newPath = targetBase
-          ? join(knowledgeRoot, targetBase, fileName)
-          : join(knowledgeRoot, fileName);
+          ? join(knowledgeRoot, targetBase, innerPath)
+          : join(knowledgeRoot, innerPath);
         if (newPath !== filePath && existsSync(newPath)) {
           sendApiError(res, {
             status: 409,
             code: 'KNOWLEDGE_DUPLICATE_TITLE',
-            message: `目标知识库已存在同名文档：${fileName}`,
+            message: `目标知识库已存在同名文档：${basename(innerPath)}`,
           });
           return;
         }

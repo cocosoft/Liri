@@ -16,6 +16,7 @@ import { videoProcessor } from '@openliri/infra/media/video/VideoProcessor';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import fs from 'fs';
+import path from 'path';
 
 const logger = getLogger('media:tool:extract-thumbnail');
 
@@ -105,6 +106,12 @@ export function createVideoExtractThumbnailTool(): Tool {
       }
 
       try {
+        // Issue #1629：ffmpeg 不自动创建输出父目录，嵌套受管路径需先建目录
+        const outputDir = path.dirname(safeOutput.path!);
+        if (!fs.existsSync(outputDir)) {
+          fs.mkdirSync(outputDir, { recursive: true });
+        }
+
         const success = await videoProcessor.extractThumbnail(
           safeInput.path!,
           safeOutput.path!,

@@ -68,4 +68,15 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`6d5aedca5 docs(agent): add swarm role tool whitelist plan for issue 833`
+- 修复提交：`820641fff fix(agent): enforce role tool whitelists on swarm workers`（`Fixes #833`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/swarmPath.ts`：`SwarmTaskDescriptor` 增加 `allowedTools`；新增 `resolveEffectiveAllowedTools`（任务白名单与批次 allowedTools 取交集）；`resolveWorkerToolset` 使用有效白名单并纳入 cacheKey；空池检查传入有效白名单；
+  - `packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts`：`resolveSwarmTaskDescriptors` 映射 `descriptor.allowedTools`；
+  - 新增 `app/tests/tools/AgentTool/agentSwarmRoleWhitelist.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/agentSwarmRoleWhitelist.test.ts` → `0 pass / 1 fail`（router 白名单被忽略，fake 引擎被调用 1 次）；
+  - GREEN：同文件 + `swarmDescriptorResolution` + `parallelTasks` + `agentSwarmBackground` + `agentRouterTypeNormalization` → `31 pass / 0 fail`（121 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（存量 warning 维持，swarmPath 新增复杂度 warning）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

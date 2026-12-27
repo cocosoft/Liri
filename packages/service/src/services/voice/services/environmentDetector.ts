@@ -97,7 +97,7 @@ const ENVIRONMENT_VAD_PRESETS: Record<EnvironmentType, VadOptions> = {
  */
 export class EnvironmentDetector {
   private options: Required<EnvironmentDetectorOptions>;
-  private windowBuffer: number[] = [];
+  private sampleBuffer: Float64Array = new Float64Array(0);
   private windowCount: number = 0;
   private accumulatedEnergy: number = 0;
   private accumulatedEnergySq: number = 0;
@@ -111,7 +111,7 @@ export class EnvironmentDetector {
    * 重置检测器状态
    */
   reset(): void {
-    this.windowBuffer = [];
+    this.sampleBuffer = new Float64Array(0);
     this.windowCount = 0;
     this.accumulatedEnergy = 0;
     this.accumulatedEnergySq = 0;
@@ -126,23 +126,38 @@ export class EnvironmentDetector {
    */
   process(samples: Float64Array): EnvironmentResult | null {
     if (samples.length === 0) return null;
-    const windowEnergy = this.calcWindowEnergy(samples);
-    this.windowBuffer.push(windowEnergy);
+    const windowSize = Math.max(1, Math.floor(this.options.windowSize));
+    this.sampleBuffer = this.concatBuffer(this.sampleBuffer, samples);
 
-    if (this.windowBuffer.length >= this.options.windowSize) {
-      this.windowBuffer = [];
+    let result: EnvironmentResult | null = null;
+    while (this.sampleBuffer.length >= windowSize) {
+      const window = this.sampleBuffer.slice(0, windowSize);
+      this.sampleBuffer = this.sampleBuffer.slice(windowSize);
 
+      const windowEnergy = this.calcWindowEnergy(window);
       this.windowCount++;
       this.accumulatedEnergy += windowEnergy;
       this.accumulatedEnergySq += windowEnergy * windowEnergy;
       this.energyHistory.push(windowEnergy);
 
       if (this.windowCount >= this.options.requiredWindows) {
-        return this.classify();
+        result = this.classify();
       }
     }
 
-    return null;
+    return result;
+  }
+
+  /** 合并样本缓冲 */
+  private concatBuffer(
+    existing: Float64Array,
+    newData: Float64Array
+  ): Float64Array {
+    if (existing.length === 0) return newData.slice();
+    const merged = new Float64Array(existing.length + newData.length);
+    merged.set(existing);
+    merged.set(newData, existing.length);
+    return merged;
   }
 
   /**
@@ -188,7 +203,7 @@ export class EnvironmentDetector {
       confidence,
       avgNoiseEnergy: avgEnergy,
       energyStdDev: stdDev,
-      recommendedVadOptions: ENVIRONMENT_VAD_PRESETS[environment],
+      recommendedVadOptions: { ...ENVIRONMENT_VAD_PRESETS[environment] },
     };
   }
 
@@ -257,6 +272,12 @@ export class EnvironmentDetector {
    * 获取所有环境的 VAD 预设
    */
   static getAllPresets(): Record<EnvironmentType, VadOptions> {
-    return { ...ENVIRONMENT_VAD_PRESETS };
+    const presets = {} as Record<EnvironmentType, VadOptions>;
+    for (const environment of Object.keys(
+      ENVIRONMENT_VAD_PRESETS
+    ) as EnvironmentType[]) {
+      presets[environment] = { ...ENVIRONMENT_VAD_PRESETS[environment] };
+    }
+    return presets;
   }
 }

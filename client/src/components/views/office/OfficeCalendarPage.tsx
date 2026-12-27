@@ -269,35 +269,62 @@ export default function OfficeCalendarPage() {
     setCalendarLoading(true);
     try {
       const statusRes = await officeService.getCalendarStatus();
-      const ok =
-        (statusRes as unknown as Record<string, unknown>)?.ok !== false;
-      if (ok) {
-        const { start, end } = getCalendarViewRange({
-          viewMode,
-          viewYear,
-          viewMonth,
-          weekOffset,
-        });
-        const res = await officeService.getCalendarMerged(
-          start,
-          end,
-          configTimezone,
+      const statusWrapped = statusRes as
+        { ok?: boolean; error?: { message?: string } } | null | undefined;
+      if (!statusWrapped || statusWrapped.ok === false) {
+        setError(
+          statusWrapped?.error?.message ||
+            t("office.calLoadError", "加载日历失败"),
         );
-        const envelope = (res as unknown as Record<string, unknown>)
-          ?.data as Record<string, unknown>;
-        if (envelope?.data) {
-          setMergedCalendar(
-            envelope.data as Parameters<typeof setMergedCalendar>[0],
-          );
-          // 同步传统 calendarEvents（向后兼容）
-          const evts =
-            (envelope.data as { calendarEvents?: CalendarEventItem[] })
-              .calendarEvents ?? [];
-          setCalendarEvents(evts);
-        }
+        return;
       }
-    } catch {
-      // @ignore-catch — 加载失败保留已有日历数据，loading 在 finally 统一复位
+      const { start, end } = getCalendarViewRange({
+        viewMode,
+        viewYear,
+        viewMonth,
+        weekOffset,
+      });
+      const res = await officeService.getCalendarMerged(
+        start,
+        end,
+        configTimezone,
+      );
+      const resWrapped = res as
+        | {
+            ok?: boolean;
+            error?: { message?: string };
+            data?: { data?: unknown };
+          }
+        | null
+        | undefined;
+      // httpClient 对非 2xx 返回 { ok:false, error } 而非抛错，必须显式判断
+      if (!resWrapped || resWrapped.ok === false) {
+        setError(
+          resWrapped?.error?.message ||
+            t("office.calLoadError", "加载日历失败"),
+        );
+        return;
+      }
+      const envelope = resWrapped.data;
+      if (!envelope?.data) {
+        setError(t("office.calLoadError", "加载日历失败"));
+        return;
+      }
+      setError(null);
+      setMergedCalendar(
+        envelope.data as Parameters<typeof setMergedCalendar>[0],
+      );
+      // 同步传统 calendarEvents（向后兼容）
+      const evts =
+        (envelope.data as { calendarEvents?: CalendarEventItem[] })
+          .calendarEvents ?? [];
+      setCalendarEvents(evts);
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:CalendarPage",
+        action: "refreshMerged",
+      });
+      setError(t("office.calLoadError", "加载日历失败"));
     } finally {
       setCalendarLoading(false);
     }
@@ -313,7 +340,12 @@ export default function OfficeCalendarPage() {
   const { scheduleSave } = useSessionContextSync("calendar", {
     save: () => ({
       moduleType: "calendar" as const,
-      ...buildCalendarViewSnapshot({ viewMode, viewYear, viewMonth, weekOffset }),
+      ...buildCalendarViewSnapshot({
+        viewMode,
+        viewYear,
+        viewMonth,
+        weekOffset,
+      }),
     }),
     restore: (ctx) => {
       if (ctx.moduleType !== "calendar") return;
@@ -1044,7 +1076,8 @@ export default function OfficeCalendarPage() {
               // F-02（2026-10-28）：空白格（本月之前）的 `dateStr` 是 `null`，
               // 原判定 `cell.dateStr === selectedDate` 在「未选日期」（也是 null）时会成立
               // ⇒ 首行空白格被染成选中态（浅蓝 bg，真机实测 4 格）。必须先要求非空。
-              const isSelected = !!cell.dateStr && cell.dateStr === selectedDate;
+              const isSelected =
+                !!cell.dateStr && cell.dateStr === selectedDate;
               return (
                 <div
                   key={i}

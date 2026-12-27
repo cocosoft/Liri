@@ -85,6 +85,7 @@ export const zhWorkspaceOffice = {
   mailDeleteError: "删除失败",
   mailDeletedAsRead: "邮件未被真正删除（当前仅标记为已读）",
   calDeleteError: "删除日程失败",
+  calLoadError: "加载日历失败",
   docCreate: "创建文档",
   docType: "文档类型",
   docTemplate: "模板（可选）",

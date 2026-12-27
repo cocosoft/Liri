@@ -5,7 +5,13 @@
  * OfficeCalendarPage 拖拽改期 / 右键编辑日程 组件级回归测试。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 
 const officeServiceMock = vi.hoisted(() => ({
   getCalendarStatus: vi.fn(),
@@ -85,7 +91,9 @@ vi.mock("../CalendarAddDialog", () => ({
       <span data-testid="dlg-desc">{initialData?.description ?? ""}</span>
       <span data-testid="dlg-location">{initialData?.location ?? ""}</span>
       <span data-testid="dlg-tags">{initialData?.tags ?? ""}</span>
-      <span data-testid="dlg-priority">{String(initialData?.priority ?? "")}</span>
+      <span data-testid="dlg-priority">
+        {String(initialData?.priority ?? "")}
+      </span>
       <span data-testid="dlg-status">{initialData?.status ?? ""}</span>
       <button
         onClick={() =>
@@ -110,7 +118,10 @@ vi.mock("../CalendarAddDialog", () => ({
 }));
 
 import { useOfficeStore } from "../../../../stores/officeStore";
-import type { CalendarEventItem, MergedCalendarResponse } from "../../../../types/office";
+import type {
+  CalendarEventItem,
+  MergedCalendarResponse,
+} from "../../../../types/office";
 import OfficeCalendarPage from "../OfficeCalendarPage";
 
 const now = new Date();
@@ -120,7 +131,9 @@ const mm = String(now.getMonth() + 1).padStart(2, "0");
 const D1 = `${y}-${mm}-10`;
 const D2 = `${y}-${mm}-11`;
 
-function makeEvent(overrides: Partial<CalendarEventItem> = {}): CalendarEventItem {
+function makeEvent(
+  overrides: Partial<CalendarEventItem> = {},
+): CalendarEventItem {
   return {
     id: "ev-1",
     summary: "评审会",
@@ -199,7 +212,8 @@ describe("OfficeCalendarPage 拖拽改期与右键编辑", () => {
     fireEvent.dragOver(targetCell, { dataTransfer: { dropEffect: "" } });
     expect(targetCell.className).toContain("bg-blue-100/70");
 
-    const mergedCallsBefore = officeServiceMock.getCalendarMerged.mock.calls.length;
+    const mergedCallsBefore =
+      officeServiceMock.getCalendarMerged.mock.calls.length;
     fireEvent.drop(targetCell, {
       dataTransfer: {
         getData: () => JSON.stringify({ id: "ev-1", date: D1 }),
@@ -207,10 +221,13 @@ describe("OfficeCalendarPage 拖拽改期与右键编辑", () => {
     });
 
     await waitFor(() => {
-      expect(officeServiceMock.updateCalendarEvent).toHaveBeenCalledWith("ev-1", {
-        start: `${D2}T09:00:00.000Z`,
-        end: `${D2}T10:00:00.000Z`,
-      });
+      expect(officeServiceMock.updateCalendarEvent).toHaveBeenCalledWith(
+        "ev-1",
+        {
+          start: `${D2}T09:00:00.000Z`,
+          end: `${D2}T10:00:00.000Z`,
+        },
+      );
     });
     await waitFor(() => {
       expect(screen.getByText(`已移动到 ${D2}`)).toBeInTheDocument();
@@ -240,6 +257,42 @@ describe("OfficeCalendarPage 拖拽改期与右键编辑", () => {
     expect(screen.queryByText(`已移动到 ${D2}`)).toBeNull();
   });
 
+  it("聚合日历加载失败：展示后端错误信息而非静默空白", async () => {
+    officeServiceMock.getCalendarStatus.mockResolvedValue({ ok: true });
+    officeServiceMock.getCalendarMerged.mockResolvedValue({
+      ok: false,
+      error: { code: 500, message: "聚合失败" },
+    });
+    useOfficeStore.setState({
+      mergedCalendar: null,
+      mergedErrors: [],
+      calendarLoading: false,
+    });
+    render(<OfficeCalendarPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("聚合失败")).toBeInTheDocument(),
+    );
+  });
+
+  it("聚合日历加载失败且无 message：展示回退文案", async () => {
+    officeServiceMock.getCalendarStatus.mockResolvedValue({ ok: true });
+    officeServiceMock.getCalendarMerged.mockResolvedValue({
+      ok: false,
+      error: { code: 500 },
+    });
+    useOfficeStore.setState({
+      mergedCalendar: null,
+      mergedErrors: [],
+      calendarLoading: false,
+    });
+    render(<OfficeCalendarPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("加载日历失败")).toBeInTheDocument(),
+    );
+  });
+
   it("右键编辑日程：按完整事件预填弹窗，保存时清空字段传空串并解析标签", async () => {
     officeServiceMock.updateCalendarEvent.mockResolvedValue({ ok: true });
     const event = makeEvent();
@@ -262,20 +315,24 @@ describe("OfficeCalendarPage 拖拽改期与右键编辑", () => {
     expect(screen.getByTestId("dlg-priority")).toHaveTextContent("2");
     expect(screen.getByTestId("dlg-status")).toHaveTextContent("pending");
 
-    const mergedCallsBefore = officeServiceMock.getCalendarMerged.mock.calls.length;
+    const mergedCallsBefore =
+      officeServiceMock.getCalendarMerged.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: "模拟保存" }));
 
     await waitFor(() => {
-      expect(officeServiceMock.updateCalendarEvent).toHaveBeenCalledWith("ev-1", {
-        summary: "评审会 改",
-        start: "2026-12-11T01:00:00.000Z",
-        end: "2026-12-11T02:00:00.000Z",
-        description: "",
-        location: "",
-        status: "in_progress",
-        priority: 4,
-        tags: ["t1", "t2"],
-      });
+      expect(officeServiceMock.updateCalendarEvent).toHaveBeenCalledWith(
+        "ev-1",
+        {
+          summary: "评审会 改",
+          start: "2026-12-11T01:00:00.000Z",
+          end: "2026-12-11T02:00:00.000Z",
+          description: "",
+          location: "",
+          status: "in_progress",
+          priority: 4,
+          tags: ["t1", "t2"],
+        },
+      );
     });
     await waitFor(() => {
       expect(officeServiceMock.getCalendarMerged.mock.calls.length).toBe(

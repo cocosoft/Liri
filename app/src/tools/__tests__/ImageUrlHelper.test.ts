@@ -78,6 +78,19 @@ describe('ImageUrlHelper.toDisplayUrl', () => {
     );
   });
 
+  it('外部图片 URL 返回原值，不当作磁盘路径', () => {
+    const urls = [
+      'https://example.com/cat.png',
+      'HTTP://example.com/dog.jpg',
+      '//cdn.example.com/a.webp',
+      'data:image/png;base64,AAAA',
+      'blob:https://example.com/123',
+    ];
+    for (const url of urls) {
+      expect(ImageUrlHelper.toDisplayUrl(url)).toBe(url);
+    }
+  });
+
   it('空格包围路径仍正确处理', () => {
     expect(ImageUrlHelper.toDisplayUrl('  /v1/images//media/abc.png  ')).toBe(
       '  /v1/images//media/abc.png  '
@@ -94,6 +107,15 @@ describe('ImageUrlHelper.toDisplayUrlOrNull', () => {
 
   it('非图片返回 null', () => {
     expect(ImageUrlHelper.toDisplayUrlOrNull('/some/path')).toBeNull();
+  });
+
+  it('外部 URL 返回 null（交由 repairAll 保留原引用）', () => {
+    expect(
+      ImageUrlHelper.toDisplayUrlOrNull('https://example.com/cat.png')
+    ).toBeNull();
+    expect(
+      ImageUrlHelper.toDisplayUrlOrNull('//cdn.example.com/a.jpg')
+    ).toBeNull();
   });
 });
 
@@ -149,6 +171,30 @@ describe('ImageUrlHelper.repairAll', () => {
 
   it('非图片链接不受影响', () => {
     const input = '[链接](/v1/chat) and [文档](/docs)';
+    expect(ImageUrlHelper.repairAll(input)).toBe(input);
+  });
+
+  it('外部 Markdown 图片链接原样保留', () => {
+    const input = [
+      '![a](https://example.com/cat.png)',
+      '![b](http://example.com/dog.jpg?w=100)',
+      '![c](//cdn.example.com/c.webp)',
+      '![d](data:image/png;base64,iVBORw0KGgo=)',
+    ].join('\n');
+    expect(ImageUrlHelper.repairAll(input)).toBe(input);
+  });
+
+  it('外链与本地错误 URL 混排时只修本地', () => {
+    const input =
+      '![ext](https://example.com/cat.png) ![local](/v1/images//media/a.png)';
+    expect(ImageUrlHelper.repairAll(input)).toBe(
+      `![ext](https://example.com/cat.png) ![local](${CORRECT_URL}a.png)`
+    );
+  });
+
+  it('裸外部 URL 不被 Windows 盘符正则误改写', () => {
+    const input =
+      'see https://example.com/cat.png and http://example.com/dog.jpg?w=100';
     expect(ImageUrlHelper.repairAll(input)).toBe(input);
   });
 });

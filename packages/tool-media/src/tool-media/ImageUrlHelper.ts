@@ -22,6 +22,13 @@ function extractFilename(input: string): string | null {
   return match ? match[0] : null;
 }
 
+/** 外部图片 URL（不应当作本地磁盘路径改写） */
+const EXTERNAL_IMAGE_URL_PATTERN = /^(?:https?:\/\/|data:|blob:|\/\/)/i;
+
+function isExternalImageUrl(input: string): boolean {
+  return EXTERNAL_IMAGE_URL_PATTERN.test(input.trimStart());
+}
+
 /** /v1/images/static/ 前缀 */
 const IMAGE_DISPLAY_PREFIX = '/v1/images/static/media/';
 
@@ -42,6 +49,7 @@ export class ImageUrlHelper {
    * // => '/v1/images/static/media/abc.png'  (幂等)
    */
   static toDisplayUrl(input: string): string {
+    if (isExternalImageUrl(input)) return input;
     const filename = extractFilename(input);
     if (!filename) return input;
     return `${IMAGE_DISPLAY_PREFIX}${filename}`;
@@ -51,6 +59,7 @@ export class ImageUrlHelper {
    * 从任意路径生成规范的展示 URL，无法识别时返回 null
    */
   static toDisplayUrlOrNull(input: string): string | null {
+    if (isExternalImageUrl(input)) return null;
     const filename = extractFilename(input);
     if (!filename) return null;
     return `${IMAGE_DISPLAY_PREFIX}${filename}`;
@@ -94,10 +103,19 @@ export class ImageUrlHelper {
 
     // 2. 修复裸磁盘路径（未被 Markdown 语法包裹的）
     //    匹配 Windows 绝对路径中的图片，如 E:\...\filename.png
+    //    前一字符是 ASCII 字母时视为 URL scheme 片段（如 https:// 中的 p:），跳过改写。
     content = content.replace(
       /[A-Za-z]:[\\\/][^\s"'<>\]]*?[\\\/]([\w._-]+\.(?:png|jpg|jpeg|webp|gif))/gi,
-      (_fullMatch: string, filename: string) =>
-        `${IMAGE_DISPLAY_PREFIX}${filename}`
+      (
+        fullMatch: string,
+        filename: string,
+        offset: number,
+        whole: string
+      ): string => {
+        const prev = offset > 0 ? whole[offset - 1] : '';
+        if (prev && /[A-Za-z]/.test(prev)) return fullMatch;
+        return `${IMAGE_DISPLAY_PREFIX}${filename}`;
+      }
     );
 
     return content;

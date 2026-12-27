@@ -431,19 +431,51 @@ export class ImageDownloader {
 
     // 检查缓存是否过期
     const stat = fs.statSync(cachePath);
+    if (!stat.isFile()) return null;
     const age = Date.now() - stat.mtimeMs;
     if (age > this.config.cacheTtlMs!) {
       logger.info('缓存已过期，重新下载', {
         url,
         age: `${(age / 1000 / 60).toFixed(0)}min`,
       });
-      fs.unlinkSync(cachePath);
+      this.discardCacheFile(cachePath);
+      return null;
+    }
+
+    // Issue #1392：缓存文件必须满足当前 maxSize 且是有效图片，否则删除并重新下载
+    if (stat.size > this.config.maxSize!) {
+      logger.warn('缓存文件超过大小上限，删除并重新下载', {
+        url,
+        cachePath,
+        size: stat.size,
+        maxSize: this.config.maxSize,
+      });
+      this.discardCacheFile(cachePath);
       return null;
     }
 
     const buffer = fs.readFileSync(cachePath);
+    if (buffer.length > this.config.maxSize!) {
+      logger.warn('缓存文件超过大小上限，删除并重新下载', {
+        url,
+        cachePath,
+        size: buffer.length,
+        maxSize: this.config.maxSize,
+      });
+      this.discardCacheFile(cachePath);
+      return null;
+    }
+
     const formatResult = imageFormatDetector.detectFormat(buffer);
-    const mimeType = formatResult?.mimeType || 'application/octet-stream';
+    if (!formatResult) {
+      logger.warn('缓存文件损坏或不是有效图片，删除并重新下载', {
+        url,
+        cachePath,
+      });
+      this.discardCacheFile(cachePath);
+      return null;
+    }
+    const mimeType = formatResult.mimeType;
 
     return {
       traceId: crypto.randomUUID(),
@@ -452,6 +484,18 @@ export class ImageDownloader {
       size: stat.size,
       fromCache: true,
     };
+  }
+
+  /** 删除无效缓存文件（失败仅告警，不影响重新下载流程） */
+  private discardCacheFile(cachePath: string): void {
+    try {
+      fs.unlinkSync(cachePath);
+    } catch (err) {
+      logger.warn('缓存文件删除失败', {
+        cachePath,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
 
   /**

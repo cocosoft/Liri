@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import SessionOrganizationPanel from "../components/ChatArea/SessionOrganizationPanel";
 
@@ -18,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   removeSessionAttachment: vi.fn(),
   updateSessionMeta: vi.fn(),
   revertSessionToTurn: vi.fn(),
+  createSideChatSession: vi.fn(),
   staleSessionCache: vi.fn(),
   loadSessions: vi.fn(),
   switchSession: vi.fn(),
@@ -41,7 +44,7 @@ vi.mock("../services/sessionService", () => ({
     updateSessionMeta: mocks.updateSessionMeta,
     revertSessionToTurn: mocks.revertSessionToTurn,
     updateSection: vi.fn(),
-    createSideChatSession: vi.fn(),
+    createSideChatSession: mocks.createSideChatSession,
     getSessionTelemetry: vi.fn(),
     searchSessionOccurrences: vi.fn(),
     searchEvents: vi.fn(),
@@ -283,6 +286,17 @@ describe("SessionOrganizationPanel 线程附件", () => {
     fireEvent.click(screen.getByTestId("sidechat-activity-item-side-run"));
     await waitFor(() =>
       expect(mocks.switchSession).toHaveBeenCalledWith("side-run")
+    );
+  });
+
+  it("Issue #1675 组织面板创建侧会话使用 i18n 默认标题（不硬编码中文）", () => {
+    const src = readFileSync(
+      resolve(process.cwd(), "src/components/ChatArea/SessionOrganizationPanel.tsx"),
+      "utf8"
+    );
+    expect(src).toContain('t("chat.sidechatDefaultTitle")');
+    expect(src).not.toMatch(
+      /createSideChatSession\([\s\S]{0,160}"侧边对话"/
     );
   });
 

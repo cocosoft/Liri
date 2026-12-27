@@ -759,7 +759,7 @@ export default function SessionOrganizationPanel({
       const result = await sessionService.createSideChatSession(
         sessionId,
         undefined,
-        "侧边对话",
+        t("chat.sidechatDefaultTitle"),
       );
       await useSessionStore.getState().loadSessions();
       await useSessionStore.getState().switchSession(result.sessionId);

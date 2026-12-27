@@ -1215,12 +1215,10 @@ export class CronService {
           existing.state === CRON_JOB_STATE.completed ||
           existing.state === CRON_JOB_STATE.failed
         ) {
-          if (!nextFromSchedule) {
-            throw new CronValidationError('任务没有未来发生时点');
-          }
-          updated.state = CRON_JOB_STATE.scheduled;
-          updated.enabled = true;
-          updated.nextRunAt = nextFromSchedule;
+          // 仅更新调度规则不静默重新启用；需显式 enabled=true 走 wantResume
+          updated.state = existing.state;
+          updated.enabled = false;
+          updated.nextRunAt = undefined;
           updated.pausedAt = undefined;
           updated.pausedReason = undefined;
         } else if (existing.state === CRON_JOB_STATE.paused) {

@@ -81,9 +81,7 @@ export function deriveSessionInputQueue(
     const existing = byId.get(inputId);
     if (!validateQueueTransition(existing?.status, status, operation)) continue;
     const text =
-      typeof data.message === 'string'
-        ? data.message
-        : (existing?.text ?? '');
+      typeof data.message === 'string' ? data.message : (existing?.text ?? '');
     const source =
       typeof data.source === 'string'
         ? data.source
@@ -133,16 +131,19 @@ export function countQueuedSessionInputs(events: readonly LiriEvent[]): number {
 export function planSessionInputEnqueue(
   events: readonly LiriEvent[],
   limit: number = MAX_SESSION_INPUT_QUEUE_ITEMS
-): { ok: true; queued: number; limit: number } | {
-  ok: false;
-  reason: 'queue_full';
-  queued: number;
-  limit: number;
-} {
+):
+  | { ok: true; queued: number; limit: number }
+  | {
+      ok: false;
+      reason: 'queue_full';
+      queued: number;
+      limit: number;
+    } {
   const queued = countQueuedSessionInputs(events);
-  const effectiveLimit = Number.isInteger(limit) && limit > 0
-    ? limit
-    : MAX_SESSION_INPUT_QUEUE_ITEMS;
+  const effectiveLimit =
+    Number.isInteger(limit) && limit > 0
+      ? limit
+      : MAX_SESSION_INPUT_QUEUE_ITEMS;
   if (queued >= effectiveLimit) {
     return {
       ok: false,
@@ -175,15 +176,22 @@ export function findQueuedInputByIdempotencyKey(
   );
 }
 
-export type QueueOperationFailure = 'not_found' | 'not_queued' | 'invalid_order';
+export type QueueOperationFailure =
+  | 'not_found'
+  | 'not_queued'
+  | 'invalid_order';
 
 export function planSessionInputUpdate(
   events: readonly LiriEvent[],
   inputId: string,
   text: string
-): { ok: true; item: QueuedSessionInput; data: Record<string, unknown> } | { ok: false; reason: QueueOperationFailure } {
+):
+  | { ok: true; item: QueuedSessionInput; data: Record<string, unknown> }
+  | { ok: false; reason: QueueOperationFailure } {
   const trimmed = text.trim();
-  const item = deriveSessionInputQueue(events).find((i) => i.inputId === inputId);
+  const item = deriveSessionInputQueue(events).find(
+    (i) => i.inputId === inputId
+  );
   if (!item) return { ok: false, reason: 'not_found' };
   if (item.status !== SESSION_INPUT_STATUS.queued) {
     return { ok: false, reason: 'not_queued' };
@@ -210,7 +218,11 @@ export function planSessionInputReorder(
   events: readonly LiriEvent[],
   inputIds: readonly string[]
 ):
-  | { ok: true; items: QueuedSessionInput[]; updates: Array<{ inputId: string; order: number }> }
+  | {
+      ok: true;
+      items: QueuedSessionInput[];
+      updates: Array<{ inputId: string; order: number }>;
+    }
   | { ok: false; reason: QueueOperationFailure } {
   const queued = deriveSessionInputQueue(events).filter(
     (item) => item.status === SESSION_INPUT_STATUS.queued

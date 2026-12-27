@@ -8,8 +8,8 @@
 import {
   SESSION_FORMAT_ERROR_KIND,
   SessionFormatUnsupportedError,
-} from "../contracts/sessionPersistenceContract";
-import type { LiriEvent } from "../types/events";
+} from '../contracts/sessionPersistenceContract';
+import type { LiriEvent } from '../types/events';
 
 export const SESSION_KERNEL_BASE_GENERATION = 1;
 
@@ -25,29 +25,29 @@ function assertGeneration(value: number, label: string): void {
   if (!Number.isInteger(value) || value < SESSION_KERNEL_BASE_GENERATION) {
     throw new SessionFormatUnsupportedError(
       `${label} must be an integer >= ${SESSION_KERNEL_BASE_GENERATION}: ${String(value)}`,
-      SESSION_FORMAT_ERROR_KIND.migrationConfig,
+      SESSION_FORMAT_ERROR_KIND.migrationConfig
     );
   }
 }
 
 export function defineSessionFormatMigration(
-  migration: SessionFormatMigration,
+  migration: SessionFormatMigration
 ): SessionFormatMigration {
-  if (typeof migration.name !== "string" || migration.name.length === 0) {
+  if (typeof migration.name !== 'string' || migration.name.length === 0) {
     throw new SessionFormatUnsupportedError(
-      "Session format migration name must be a non-empty string",
-      SESSION_FORMAT_ERROR_KIND.migrationConfig,
+      'Session format migration name must be a non-empty string',
+      SESSION_FORMAT_ERROR_KIND.migrationConfig
     );
   }
   assertGeneration(
     migration.fromGeneration,
-    `${migration.name} fromGeneration`,
+    `${migration.name} fromGeneration`
   );
   assertGeneration(migration.toGeneration, `${migration.name} toGeneration`);
   if (migration.toGeneration !== migration.fromGeneration + 1) {
     throw new SessionFormatUnsupportedError(
       `${migration.name} must declare adjacent v${migration.fromGeneration}->v${migration.fromGeneration + 1}`,
-      SESSION_FORMAT_ERROR_KIND.migrationConfig,
+      SESSION_FORMAT_ERROR_KIND.migrationConfig
     );
   }
   return Object.freeze({ ...migration });
@@ -59,9 +59,9 @@ export class SessionFormatChain {
 
   constructor(
     currentGeneration: number,
-    migrations: readonly SessionFormatMigration[] = [],
+    migrations: readonly SessionFormatMigration[] = []
   ) {
-    assertGeneration(currentGeneration, "current Session format generation");
+    assertGeneration(currentGeneration, 'current Session format generation');
     this.currentGeneration = currentGeneration;
     const byFrom = new Map<number, SessionFormatMigration>();
     const names = new Set<string>();
@@ -70,13 +70,13 @@ export class SessionFormatChain {
       if (byFrom.has(migration.fromGeneration)) {
         throw new SessionFormatUnsupportedError(
           `Session migration v${migration.fromGeneration}->v${migration.toGeneration} is duplicated`,
-          SESSION_FORMAT_ERROR_KIND.migrationConfig,
+          SESSION_FORMAT_ERROR_KIND.migrationConfig
         );
       }
       if (names.has(migration.name)) {
         throw new SessionFormatUnsupportedError(
           `Session migration name ${JSON.stringify(migration.name)} is duplicated`,
-          SESSION_FORMAT_ERROR_KIND.migrationConfig,
+          SESSION_FORMAT_ERROR_KIND.migrationConfig
         );
       }
       byFrom.set(migration.fromGeneration, migration);
@@ -92,48 +92,48 @@ export class SessionFormatChain {
       if (!migration) {
         throw new SessionFormatUnsupportedError(
           `Session migration v${generation}->v${generation + 1} is missing`,
-          SESSION_FORMAT_ERROR_KIND.migrationConfig,
+          SESSION_FORMAT_ERROR_KIND.migrationConfig
         );
       }
       ordered.push(migration);
     }
     if (byFrom.size !== ordered.length) {
       const invalid = [...byFrom.keys()].find(
-        (generation) => generation >= currentGeneration,
+        (generation) => generation >= currentGeneration
       );
       throw new SessionFormatUnsupportedError(
         `Session migration from v${String(invalid)} does not lead to current v${currentGeneration}`,
-        SESSION_FORMAT_ERROR_KIND.migrationConfig,
+        SESSION_FORMAT_ERROR_KIND.migrationConfig
       );
     }
     this.migrations = Object.freeze(ordered);
   }
 
   plan(fromGeneration: number): readonly SessionFormatMigration[] {
-    assertGeneration(fromGeneration, "stored Session format generation");
+    assertGeneration(fromGeneration, 'stored Session format generation');
     if (fromGeneration > this.currentGeneration) {
       throw new SessionFormatUnsupportedError(
         `future format generation: ${fromGeneration}`,
-        SESSION_FORMAT_ERROR_KIND.futureFormat,
+        SESSION_FORMAT_ERROR_KIND.futureFormat
       );
     }
     return this.migrations.slice(
-      fromGeneration - SESSION_KERNEL_BASE_GENERATION,
+      fromGeneration - SESSION_KERNEL_BASE_GENERATION
     );
   }
 
   migrateEvents(
     events: readonly LiriEvent[],
-    fromGeneration: number,
+    fromGeneration: number
   ): LiriEvent[] {
     let current = [...events];
     for (const migration of this.plan(fromGeneration)) {
       current = current.map((event) => {
         const migrated = migration.migrateEvent(event);
-        if (!migrated || typeof migrated !== "object") {
+        if (!migrated || typeof migrated !== 'object') {
           throw new SessionFormatUnsupportedError(
             `${migration.name} returned invalid event at seq ${event.seq}`,
-            SESSION_FORMAT_ERROR_KIND.migrationConfig,
+            SESSION_FORMAT_ERROR_KIND.migrationConfig
           );
         }
         if (
@@ -142,7 +142,7 @@ export class SessionFormatChain {
         ) {
           throw new SessionFormatUnsupportedError(
             `${migration.name} changed event identity at seq ${event.seq}`,
-            SESSION_FORMAT_ERROR_KIND.migrationConfig,
+            SESSION_FORMAT_ERROR_KIND.migrationConfig
           );
         }
         return migrated;
@@ -154,7 +154,7 @@ export class SessionFormatChain {
 
 export function compileSessionFormatChain(
   currentGeneration: number,
-  migrations: readonly SessionFormatMigration[] = [],
+  migrations: readonly SessionFormatMigration[] = []
 ): SessionFormatChain {
   return new SessionFormatChain(currentGeneration, migrations);
 }

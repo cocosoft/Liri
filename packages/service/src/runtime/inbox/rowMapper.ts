@@ -28,8 +28,7 @@ export function mapInboxRow(row: Record<string, unknown>): InboxItem {
     repliedAt: row.replied_at as number | undefined,
     channelId: (row.channel_id as string) || undefined,
     channelSessionId: (row.channel_session_id as string) || undefined,
-    channelConversationId:
-      (row.channel_conversation_id as string) || undefined,
+    channelConversationId: (row.channel_conversation_id as string) || undefined,
     traceId: (row.trace_id as string) || undefined,
   };
 }

@@ -332,7 +332,12 @@ export async function resolveInboxApproval(
     INBOX_STATUS_PROCESSING
   );
   if (!locked) return { kind: 'concurrent_conflict' };
-  auditInboxTransition(current, INBOX_STATUS_PENDING, INBOX_STATUS_PROCESSING, 'inbox_cas_lock');
+  auditInboxTransition(
+    current,
+    INBOX_STATUS_PENDING,
+    INBOX_STATUS_PROCESSING,
+    'inbox_cas_lock'
+  );
 
   const updated = await inboxManager.reply(id, reply, selectedOption);
   if (!updated) {
@@ -647,15 +652,14 @@ async function applyRejectionSideEffects(
   // PTC 子调用审批：拒绝由子调用轮询读取 markToolCallDenied；不触发会话续跑
   if (current.metadata?.ptcSubcall === true) return;
   if (options?.deferResume) return;
-  void triggerResumeWithBinding(
-    sessionId,
-    bindingFromInboxItem(current)
-  ).catch((resumeErr: unknown) => {
-    logger.warn('审批被拒后续跑失败（前端可兜底续跑）', {
-      sessionId,
-      error: String(resumeErr),
-    });
-  });
+  void triggerResumeWithBinding(sessionId, bindingFromInboxItem(current)).catch(
+    (resumeErr: unknown) => {
+      logger.warn('审批被拒后续跑失败（前端可兜底续跑）', {
+        sessionId,
+        error: String(resumeErr),
+      });
+    }
+  );
 }
 
 /**
@@ -1813,7 +1817,10 @@ export type AllowlistWriteTarget =
   | { kind: 'tool'; toolName: string }
   | { kind: 'command'; toolName: string; contentPattern: string }
   | { kind: 'fingerprint'; toolName: string; inputFingerprint: string }
-  | { kind: 'skip'; reason: 'missing_tool_name' | 'missing_command_and_fingerprint' };
+  | {
+      kind: 'skip';
+      reason: 'missing_tool_name' | 'missing_command_and_fingerprint';
+    };
 
 export function resolveAllowlistWriteTarget(
   metadata: Record<string, unknown> | undefined,
@@ -1827,7 +1834,11 @@ export function resolveAllowlistWriteTarget(
   const command =
     typeof metadata?.command === 'string' ? metadata.command.trim() : '';
   if (command) {
-    return { kind: 'command', toolName, contentPattern: buildCommandContentPattern(command) };
+    return {
+      kind: 'command',
+      toolName,
+      contentPattern: buildCommandContentPattern(command),
+    };
   }
   const inputFingerprint =
     typeof metadata?.approvalFingerprintHash === 'string'
@@ -1861,10 +1872,13 @@ async function persistAllowlistRule(
     return;
   }
   if (target.kind === 'fingerprint') {
-    logger.warn('命令级白名单缺少命令文本，改按参数指纹放行（不写整工具放行）', {
-      toolName: target.toolName,
-      sessionId: current.sessionId,
-    });
+    logger.warn(
+      '命令级白名单缺少命令文本，改按参数指纹放行（不写整工具放行）',
+      {
+        toolName: target.toolName,
+        sessionId: current.sessionId,
+      }
+    );
     await persistFingerprintRule(current);
     return;
   }
@@ -1879,12 +1893,15 @@ async function persistAllowlistRule(
   if (contentPattern?.endsWith('.*')) {
     const dangerous = findDangerousCommandHead(contentPattern);
     if (dangerous) {
-      logger.warn('审批生成的命令级规则命中危险命令头，跳过持久化（仅本次放行生效）', {
-        toolName,
-        dangerous,
-        contentPattern,
-        sessionId: current.sessionId,
-      });
+      logger.warn(
+        '审批生成的命令级规则命中危险命令头，跳过持久化（仅本次放行生效）',
+        {
+          toolName,
+          dangerous,
+          contentPattern,
+          sessionId: current.sessionId,
+        }
+      );
       return;
     }
   }

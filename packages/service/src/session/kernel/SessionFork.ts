@@ -5,13 +5,13 @@
  * - 复制 [1..boundary] 前缀事件到子会话（保留内容，seq 重新从 1 连续分配，sessionId 重写为子会话）；
  * - 复制失败/已有内容时 fail-closed，由调用方回滚子会话。
  */
-import type { LiriEvent } from "../types/events";
+import type { LiriEvent } from '../types/events';
 import type {
   SessionEventInput,
   SessionHandle,
   SessionPersistencePort,
-} from "../contracts/sessionPersistenceContract";
-import { SessionNotFoundError } from "../contracts/sessionPersistenceContract";
+} from '../contracts/sessionPersistenceContract';
+import { SessionNotFoundError } from '../contracts/sessionPersistenceContract';
 
 export interface KernelForkOptions {
   boundary?: number;
@@ -19,10 +19,10 @@ export interface KernelForkOptions {
 }
 
 export interface KernelForkSyntheticCloser {
-  type: "turn/end";
+  type: 'turn/end';
   data: {
     turn: number;
-    finishReason: "canceled";
+    finishReason: 'canceled';
   };
 }
 
@@ -38,38 +38,38 @@ export type KernelForkPlan =
 
 function resolveBoundaryBeforeMessage(
   events: readonly LiriEvent[],
-  messageId: string,
+  messageId: string
 ): number | null {
   let boundary = 0;
   for (const event of events) {
     const mid = (event.data as { messageId?: unknown } | undefined)?.messageId;
-    if (typeof mid === "string" && mid === messageId) {
+    if (typeof mid === 'string' && mid === messageId) {
       return boundary;
     }
-    if (event.type === "turn/end") boundary = event.seq;
+    if (event.type === 'turn/end') boundary = event.seq;
   }
   return null;
 }
 
 function findOpenTurnsInPrefix(
   events: readonly LiriEvent[],
-  boundary: number,
+  boundary: number
 ): Array<{ seq: number; turnNo: number }> {
   const stack: Array<{ seq: number; turnNo: number }> = [];
   let turnCounter = 0;
   for (const event of events) {
     if (event.seq > boundary) break;
-    if (event.type === "turn/start") {
+    if (event.type === 'turn/start') {
       turnCounter += 1;
       const data = event.data as { turn?: unknown } | undefined;
       const turnNo =
-        typeof data?.turn === "number" &&
+        typeof data?.turn === 'number' &&
         Number.isInteger(data.turn) &&
         data.turn > 0
           ? data.turn
           : turnCounter;
       stack.push({ seq: event.seq, turnNo });
-    } else if (event.type === "turn/end") {
+    } else if (event.type === 'turn/end') {
       stack.pop();
     }
   }
@@ -78,14 +78,14 @@ function findOpenTurnsInPrefix(
 
 export function planKernelFork(
   events: readonly LiriEvent[],
-  options: KernelForkOptions = {},
+  options: KernelForkOptions = {}
 ): KernelForkPlan {
   const tailSeq = events.length > 0 ? events[events.length - 1].seq : 0;
   let boundary: number;
   if (options.truncateBeforeMessageId) {
     const resolved = resolveBoundaryBeforeMessage(
       events,
-      options.truncateBeforeMessageId,
+      options.truncateBeforeMessageId
     );
     if (resolved === null) {
       return {
@@ -105,7 +105,7 @@ export function planKernelFork(
   }
 
   const prefixEvents = events.filter(
-    (event) => event.seq >= 1 && event.seq <= boundary,
+    (event) => event.seq >= 1 && event.seq <= boundary
   );
   if (
     boundary > 0 &&
@@ -121,12 +121,12 @@ export function planKernelFork(
   // 子会话复制前缀后补 turn/end closer 收尾（倒序关闭所有开放 turn）。
   const syntheticClosers: KernelForkSyntheticCloser[] = findOpenTurnsInPrefix(
     prefixEvents,
-    boundary,
+    boundary
   )
     .reverse()
     .map((open) => ({
-      type: "turn/end" as const,
-      data: { turn: open.turnNo, finishReason: "canceled" as const },
+      type: 'turn/end' as const,
+      data: { turn: open.turnNo, finishReason: 'canceled' as const },
     }));
   return { ok: true, boundary, tailSeq, prefixEvents, syntheticClosers };
 }
@@ -144,7 +144,7 @@ export async function seedKernelFork(
   port: SessionPersistencePort,
   childId: string,
   prefixEvents: readonly LiriEvent[],
-  syntheticClosers: readonly KernelForkSyntheticCloser[] = [],
+  syntheticClosers: readonly KernelForkSyntheticCloser[] = []
 ): Promise<KernelForkSeedResult> {
   try {
     const reader = await port.openReadOnly(childId);
@@ -161,7 +161,7 @@ export async function seedKernelFork(
       return {
         ok: false,
         copied: 0,
-        error: "child session already has kernel events",
+        error: 'child session already has kernel events',
       };
     }
   } catch (err) {

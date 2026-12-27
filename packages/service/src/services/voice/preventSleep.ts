@@ -53,7 +53,7 @@ export function buildSleepInhibitorSpec(
   }
   if (platform === 'win32') {
     const script = [
-      "Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public static class LiriNativeSleep { [DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint esFlags); }'",
+      'Add-Type -TypeDefinition \'using System.Runtime.InteropServices; public static class LiriNativeSleep { [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags); }\'',
       `[void][LiriNativeSleep]::SetThreadExecutionState([uint32]${WINDOWS_ES_FLAGS})`,
       `Start-Sleep -Seconds ${timeoutSeconds}`,
     ].join('; ');

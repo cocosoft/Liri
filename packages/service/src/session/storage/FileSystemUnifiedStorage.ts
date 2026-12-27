@@ -418,7 +418,11 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
           continue;
         }
         copied.push(
-          ...(await this.mergeSessionArtifacts(sessionId, keeperRoot, donorRoot))
+          ...(await this.mergeSessionArtifacts(
+            sessionId,
+            keeperRoot,
+            donorRoot
+          ))
         );
         await this.moveSessionDirToTrash(donorRoot, sessionId);
       }
@@ -433,7 +437,10 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     }
 
     if (consolidated > 0) {
-      logger.info('启动期副本合并完成', { consolidated, copiedFiles: copiedTotal });
+      logger.info('启动期副本合并完成', {
+        consolidated,
+        copiedFiles: copiedTotal,
+      });
     }
   }
 
@@ -617,7 +624,8 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
       pending = this.loadMessages(sessionId);
       this.messageLoads.set(sessionId, pending);
       void pending.finally(() => {
-        if (this.messageLoads.get(sessionId) === pending) this.messageLoads.delete(sessionId);
+        if (this.messageLoads.get(sessionId) === pending)
+          this.messageLoads.delete(sessionId);
       });
     }
     await pending;
@@ -1164,28 +1172,32 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
   }
 
   async createSession(session: UnifiedSession): Promise<string> {
-    await this.enqueueWrite(session.id, async () => {
-      // TB-14（2026-09-24）：**先落盘、后入内存** —— 建立"内存 Map ⊆ 磁盘目录"不变式，
-      // 使 getSession/listSessions 新增的磁盘回查不会与创建过程竞争（§1.6 写前持久化）。
-      await this.persistSession(session);
-      // KB-SESSION-INIT（2026-08-29）：创建即建空 messages.jsonl——原懒创建（首条消息
-      // append 才建文件）使"新建未发消息"的合法空会话无消息文件，被 K-6 误判为僵尸会话
-      // 软删除（重启后用户新建的空会话消失）。与 Write-Ahead 一致：元数据与消息文件同时
-      // 落盘；真正的僵尸（文件确实丢失）仍由 K-6 防护保留。
-      const root = this.rootFor(session.id); // A：与 persistSession 同分区
-      const msgPath = messagesFilePath(root, session.id);
-      if (!existsSync(msgPath)) {
-        await fs.mkdir(sessionDir(root, session.id), {
-          recursive: true,
-        });
-        await fs.writeFile(msgPath, '', 'utf-8');
-      }
-      this.sessions.set(session.id, { ...session });
-      this.messages.set(session.id, []);
-      // P1-4（2026-12-22）：同 id 重建（渠道确定性 id / 恢复重建）必须清除删除墓碑，
-      // 否则该会话在本进程内永久无法写入（updateSession/addMessage/enqueueWrite 被拦）。
-      this.deletedSessionIds.delete(session.id);
-    }, true);
+    await this.enqueueWrite(
+      session.id,
+      async () => {
+        // TB-14（2026-09-24）：**先落盘、后入内存** —— 建立"内存 Map ⊆ 磁盘目录"不变式，
+        // 使 getSession/listSessions 新增的磁盘回查不会与创建过程竞争（§1.6 写前持久化）。
+        await this.persistSession(session);
+        // KB-SESSION-INIT（2026-08-29）：创建即建空 messages.jsonl——原懒创建（首条消息
+        // append 才建文件）使"新建未发消息"的合法空会话无消息文件，被 K-6 误判为僵尸会话
+        // 软删除（重启后用户新建的空会话消失）。与 Write-Ahead 一致：元数据与消息文件同时
+        // 落盘；真正的僵尸（文件确实丢失）仍由 K-6 防护保留。
+        const root = this.rootFor(session.id); // A：与 persistSession 同分区
+        const msgPath = messagesFilePath(root, session.id);
+        if (!existsSync(msgPath)) {
+          await fs.mkdir(sessionDir(root, session.id), {
+            recursive: true,
+          });
+          await fs.writeFile(msgPath, '', 'utf-8');
+        }
+        this.sessions.set(session.id, { ...session });
+        this.messages.set(session.id, []);
+        // P1-4（2026-12-22）：同 id 重建（渠道确定性 id / 恢复重建）必须清除删除墓碑，
+        // 否则该会话在本进程内永久无法写入（updateSession/addMessage/enqueueWrite 被拦）。
+        this.deletedSessionIds.delete(session.id);
+      },
+      true
+    );
     return session.id;
   }
 
@@ -1245,12 +1257,15 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     this.partitionRootCache.set(sessionId, best.root);
     // 只在"同一会话在多个分区各有一份目录"（真实分裂）时留痕，避免正常跨分区读取刷日志
     if (candidateCount > 1 && best.root !== this.basePath) {
-      logger.info('partitionRootOf:会话存在多分区副本,按消息载荷/更新时间为准', {
-        sessionId,
-        chosen: best.root,
-        basePath: this.basePath,
-        candidateCount,
-      });
+      logger.info(
+        'partitionRootOf:会话存在多分区副本,按消息载荷/更新时间为准',
+        {
+          sessionId,
+          chosen: best.root,
+          basePath: this.basePath,
+          candidateCount,
+        }
+      );
     }
     return best.root;
   }
@@ -1443,10 +1458,7 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
         // I3：多分区部分已移走时必须还原，否则内存态仍声称会话在原分区但磁盘实体已进 .trash
         for (const item of moved.reverse()) {
           try {
-            await fs.rename(
-              item.trashDir,
-              sessionDir(item.root, sessionId)
-            );
+            await fs.rename(item.trashDir, sessionDir(item.root, sessionId));
           } catch (restoreErr) {
             void handleError(restoreErr, {
               module: 'session:storage',

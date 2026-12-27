@@ -122,11 +122,7 @@ export function convertLegacyMessagesToEvents(
     const message = messages[i];
     try {
       const baseTime = resolveLegacyMessageTimeMs(message) ?? 1700000000000;
-      const converted = migrator.convertMessage(
-        message,
-        nextSeq,
-        baseTime
-      );
+      const converted = migrator.convertMessage(message, nextSeq, baseTime);
       for (const event of converted.events) {
         events.push({
           type: event.type,
@@ -216,10 +212,7 @@ export async function migrateLegacyMessagesToKernel(
           : [],
     };
   }
-  const converted = convertLegacyMessagesToEvents(
-    parsed.messages,
-    sessionId
-  );
+  const converted = convertLegacyMessagesToEvents(parsed.messages, sessionId);
   const warnings = [
     ...converted.warnings,
     ...(parsed.badLines > 0

@@ -571,9 +571,7 @@ export class PCMAudioPlayer {
           this.activeProcess = null;
         }
         reject(
-          new Error(
-            `播放超时（${timeoutMs}ms，音频可能未被系统播放器结束）`
-          )
+          new Error(`播放超时（${timeoutMs}ms，音频可能未被系统播放器结束）`)
         );
       }, timeoutMs);
 

@@ -4,26 +4,26 @@
  * 列表/摘要不再依赖旧 metadata 缓存：枚举内核端口中的会话，逐会话只读回放事件并按
  * `projectSessionSummary` 派生标题/工作目录/状态/计数；按最近活动时间倒序排列。
  */
-import type { SessionPersistencePort } from "../contracts/sessionPersistenceContract";
+import type { SessionPersistencePort } from '../contracts/sessionPersistenceContract';
 import {
   SessionNotFoundError,
   type SessionFormatGeneration,
-} from "../contracts/sessionPersistenceContract";
-import type { LiriEvent } from "../types/events";
-import { getLogger } from "@openliri/infra/monitoring";
+} from '../contracts/sessionPersistenceContract';
+import type { LiriEvent } from '../types/events';
+import { getLogger } from '@openliri/infra/monitoring';
 import {
   projectSessionSummary,
   type SessionSummaryProjection,
-} from "./SessionQueryProjection";
-import { deriveSessionSurface } from "./SessionSurfaceProjection";
-import type { SessionProjectionOverlay } from "./SessionMessageProjectionOverlay";
+} from './SessionQueryProjection';
+import { deriveSessionSurface } from './SessionSurfaceProjection';
+import type { SessionProjectionOverlay } from './SessionMessageProjectionOverlay';
 import {
   SessionStatus,
   SessionType,
   type UnifiedSession,
-} from "../types/UnifiedSession";
+} from '../types/UnifiedSession';
 
-const logger = getLogger("session:kernel:catalog");
+const logger = getLogger('session:kernel:catalog');
 
 export interface KernelCatalogEntry {
   sessionId: string;
@@ -33,7 +33,7 @@ export interface KernelCatalogEntry {
   lastActivityAt: number;
   messageCount: number;
   roundCount: number;
-  sessionStatus: SessionSummaryProjection["sessionStatus"];
+  sessionStatus: SessionSummaryProjection['sessionStatus'];
   openTurnId: number | null;
   suspendedTurnId: number | null;
   title?: string;
@@ -41,11 +41,11 @@ export interface KernelCatalogEntry {
 }
 
 const SESSION_STATUS_BY_VALUE = new Map<string, SessionStatus>(
-  Object.values(SessionStatus).map((status) => [String(status), status]),
+  Object.values(SessionStatus).map((status) => [String(status), status])
 );
 
 export function catalogEntryToUnifiedSession(
-  entry: KernelCatalogEntry,
+  entry: KernelCatalogEntry
 ): UnifiedSession {
   const status =
     SESSION_STATUS_BY_VALUE.get(entry.sessionStatus) ?? SessionStatus.ACTIVE;
@@ -81,7 +81,7 @@ export interface ProjectKernelCatalogOptions {
   includeEmpty?: boolean;
   /** 可选：按会话读取旧 metadata 读时投影覆盖（删除墓碑/消息编辑） */
   overlayForSession?: (
-    sessionId: string,
+    sessionId: string
   ) => Promise<SessionProjectionOverlay | null>;
   /** 可选：仅纳入满足条件的会话（false = 已回退/非内核事实源，不进入内核目录） */
   sessionFilter?: (sessionId: string) => Promise<boolean>;
@@ -89,7 +89,7 @@ export interface ProjectKernelCatalogOptions {
 
 async function readAllEvents(
   port: SessionPersistencePort,
-  sessionId: string,
+  sessionId: string
 ): Promise<LiriEvent[]> {
   const reader = await port.openReadOnly(sessionId);
   const events: LiriEvent[] = [];
@@ -103,11 +103,11 @@ async function readAllEvents(
 
 export async function projectKernelSessionCatalog(
   port: SessionPersistencePort,
-  options: ProjectKernelCatalogOptions = {},
+  options: ProjectKernelCatalogOptions = {}
 ): Promise<KernelCatalogReport> {
   const listed = await port.list();
   const entries: KernelCatalogEntry[] = [];
-  const keyword = options.keyword?.trim().toLowerCase() ?? "";
+  const keyword = options.keyword?.trim().toLowerCase() ?? '';
 
   for (const item of listed) {
     if (
@@ -122,7 +122,7 @@ export async function projectKernelSessionCatalog(
     } catch (err) {
       if (err instanceof SessionNotFoundError) {
         // 列举与读取之间会话被删除：跳过即可（下次列表自然消失）
-        logger.warn("catalog: 会话在列举后消失，跳过", {
+        logger.warn('catalog: 会话在列举后消失，跳过', {
           sessionId: item.sessionId,
         });
         continue;
@@ -151,10 +151,10 @@ export async function projectKernelSessionCatalog(
     if (keyword) {
       const haystack = [
         entry.sessionId,
-        entry.title ?? "",
-        entry.workspacePath ?? "",
+        entry.title ?? '',
+        entry.workspacePath ?? '',
       ]
-        .join("\n")
+        .join('\n')
         .toLowerCase();
       if (!haystack.includes(keyword)) continue;
     }
@@ -164,7 +164,7 @@ export async function projectKernelSessionCatalog(
   entries.sort(
     (a, b) =>
       b.lastActivityAt - a.lastActivityAt ||
-      a.sessionId.localeCompare(b.sessionId),
+      a.sessionId.localeCompare(b.sessionId)
   );
   return { total: entries.length, entries };
 }
@@ -172,7 +172,7 @@ export async function projectKernelSessionCatalog(
 /** 内核会话目录 → UnifiedSession 列表（供 SessionGateway.listSessions 钩子合并） */
 export async function projectKernelSessionList(
   port: SessionPersistencePort,
-  options: ProjectKernelCatalogOptions = {},
+  options: ProjectKernelCatalogOptions = {}
 ): Promise<UnifiedSession[]> {
   const report = await projectKernelSessionCatalog(port, options);
   return report.entries.map(catalogEntryToUnifiedSession);
@@ -185,7 +185,7 @@ export async function projectKernelSessionList(
 export async function projectKernelSessionById(
   port: SessionPersistencePort,
   sessionId: string,
-  options: Pick<ProjectKernelCatalogOptions, "overlayForSession"> = {},
+  options: Pick<ProjectKernelCatalogOptions, 'overlayForSession'> = {}
 ): Promise<UnifiedSession | null> {
   let events: LiriEvent[];
   try {
@@ -198,7 +198,7 @@ export async function projectKernelSessionById(
   const overlay = (await options.overlayForSession?.(sessionId)) ?? null;
   const summary = projectSessionSummary(events, overlay);
   let generation: SessionFormatGeneration = 1;
-  if (typeof port.stat === "function") {
+  if (typeof port.stat === 'function') {
     try {
       generation = (await port.stat(sessionId)).generation;
     } catch (err) {
@@ -233,8 +233,8 @@ export async function searchKernelSessionList(
   query: string,
   options: Pick<
     ProjectKernelCatalogOptions,
-    "overlayForSession" | "sessionFilter"
-  > = {},
+    'overlayForSession' | 'sessionFilter'
+  > = {}
 ): Promise<UnifiedSession[]> {
   const keyword = query.trim().toLowerCase();
   if (!keyword) return [];
@@ -265,16 +265,16 @@ export async function searchKernelSessionList(
     const summary = projectSessionSummary(events, overlay);
     const haystack = [
       item.sessionId,
-      summary.title ?? "",
-      summary.workspacePath ?? "",
+      summary.title ?? '',
+      summary.workspacePath ?? '',
     ]
-      .join("\n")
+      .join('\n')
       .toLowerCase();
     let matched = haystack.includes(keyword);
     if (!matched) {
       const messages = deriveSessionSurface(events, overlay).messages;
       matched = messages.some((message) =>
-        (message.content ?? "").toLowerCase().includes(keyword),
+        (message.content ?? '').toLowerCase().includes(keyword)
       );
     }
     if (!matched) continue;
@@ -294,13 +294,13 @@ export async function searchKernelSessionList(
         ...(summary.workspacePath != null
           ? { workspacePath: summary.workspacePath }
           : {}),
-      }),
+      })
     );
   }
   sessions.sort(
     (a, b) =>
       (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0) ||
-      a.id.localeCompare(b.id),
+      a.id.localeCompare(b.id)
   );
   return sessions;
 }

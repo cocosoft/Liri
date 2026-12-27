@@ -14,23 +14,23 @@ import type {
   SessionPersistencePort,
   SessionReader,
   SessionSummaryView,
-} from "../contracts/sessionPersistenceContract";
+} from '../contracts/sessionPersistenceContract';
 import {
   SESSION_FORMAT_ERROR_KIND,
   SessionFormatUnsupportedError,
   SessionNotFoundError,
-} from "../contracts/sessionPersistenceContract";
-import type { LiriEvent } from "../types/events";
+} from '../contracts/sessionPersistenceContract';
+import type { LiriEvent } from '../types/events';
 import {
   createInitialSessionReplayState,
   reduceSessionReplayState,
   validateSessionEvent,
   type SessionReplayState,
-} from "../state/sessionInvariant";
-import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
+} from '../state/sessionInvariant';
+import { KERNEL_METRIC, kernelMetrics } from './SessionKernelMetrics';
 
 export class InvariantSessionPersistence implements SessionPersistencePort {
-  readonly stat?: NonNullable<SessionPersistencePort["stat"]>;
+  readonly stat?: NonNullable<SessionPersistencePort['stat']>;
 
   constructor(private readonly delegate: SessionPersistencePort) {
     const statImpl = delegate.stat;
@@ -41,19 +41,19 @@ export class InvariantSessionPersistence implements SessionPersistencePort {
 
   withSessionWriteLease<T>(
     sessionId: string,
-    fn: () => Promise<T>,
+    fn: () => Promise<T>
   ): Promise<T> {
     const impl = this.delegate.withSessionWriteLease;
     if (!impl) {
       return Promise.reject(
-        new Error(`session port does not support write lease: ${sessionId}`),
+        new Error(`session port does not support write lease: ${sessionId}`)
       );
     }
     return impl.call(this.delegate, sessionId, fn) as Promise<T>;
   }
 
   private async loadReplayState(
-    sessionId: string,
+    sessionId: string
   ): Promise<SessionReplayState> {
     let reader: SessionReader | null = null;
     try {
@@ -78,7 +78,7 @@ export class InvariantSessionPersistence implements SessionPersistencePort {
       if (violation) {
         throw new SessionFormatUnsupportedError(
           `existing event log has invariant violation: ${violation.code}`,
-          SESSION_FORMAT_ERROR_KIND.invariantViolation,
+          SESSION_FORMAT_ERROR_KIND.invariantViolation
         );
       }
       state = reduceSessionReplayState(state, event);
@@ -88,7 +88,7 @@ export class InvariantSessionPersistence implements SessionPersistencePort {
 
   async openForWrite(
     sessionId: string,
-    options?: { create?: boolean },
+    options?: { create?: boolean }
   ): Promise<SessionHandle> {
     const handle = await this.delegate.openForWrite(sessionId, options);
     let state: SessionReplayState;
@@ -114,11 +114,11 @@ export class InvariantSessionPersistence implements SessionPersistencePort {
             this.appendChecked(handle, sessionId, state, input).then((r) => {
               if (r.result.ok) state = r.state;
               return r.result;
-            }),
+            })
         );
         tail = task.then(
           () => undefined,
-          () => undefined,
+          () => undefined
         );
         return task;
       },
@@ -132,7 +132,7 @@ export class InvariantSessionPersistence implements SessionPersistencePort {
     handle: SessionHandle,
     sessionId: string,
     state: SessionReplayState,
-    input: SessionEventInput,
+    input: SessionEventInput
   ): Promise<{ result: SessionAppendResult; state: SessionReplayState }> {
     const nextSeq = state.lastSeq + 1;
     const candidate = {
@@ -147,9 +147,9 @@ export class InvariantSessionPersistence implements SessionPersistencePort {
       return {
         result: {
           ok: false,
-          code: "SESSION_INVARIANT_VIOLATION",
+          code: 'SESSION_INVARIANT_VIOLATION',
           message: `${violation.code}${
-            violation.turn !== undefined ? ` (turn=${violation.turn})` : ""
+            violation.turn !== undefined ? ` (turn=${violation.turn})` : ''
           }`,
         },
         state,

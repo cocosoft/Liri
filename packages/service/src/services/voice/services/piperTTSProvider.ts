@@ -602,7 +602,9 @@ export class PiperTTSProvider implements TTSProvider {
       this.abortController = controller;
       const { signal } = controller;
       const onExternalAbort = (): void => controller.abort();
-      externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+      externalSignal?.addEventListener('abort', onExternalAbort, {
+        once: true,
+      });
       const cleanup = (): void => {
         externalSignal?.removeEventListener('abort', onExternalAbort);
         if (this.abortController === controller) {

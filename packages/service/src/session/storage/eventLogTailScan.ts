@@ -64,7 +64,9 @@ export function maxSeqInTailText(
  *
  * 窗口从 64KB 起；若整个窗口只覆盖一条超大事件的中间（解析不出任何事件），按 ×4 扩容重试。
  */
-export async function scanTailMaxSeqFromFile(filePath: string): Promise<number> {
+export async function scanTailMaxSeqFromFile(
+  filePath: string
+): Promise<number> {
   const stat = await fs.stat(filePath);
   if (stat.size === 0) return 0;
   let window = Math.min(TAIL_SCAN_WINDOW_BYTES, stat.size);

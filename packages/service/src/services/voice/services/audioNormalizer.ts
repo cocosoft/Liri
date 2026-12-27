@@ -189,9 +189,7 @@ export function ffmpegPipeConvert(
       } catch {
         // @ignore-catch — 进程可能已退出
       }
-      finish(() =>
-        reject(new Error(`ffmpeg 转码超时（${timeoutMs}ms）`))
-      );
+      finish(() => reject(new Error(`ffmpeg 转码超时（${timeoutMs}ms）`)));
     }, timeoutMs);
 
     const chunks: Buffer[] = [];
@@ -216,10 +214,7 @@ export function ffmpegPipeConvert(
           const chunk =
             offset === 0 && input.length <= FFMPEG_PIPE_CHUNK_BYTES
               ? input
-              : input.subarray(
-                  offset,
-                  offset + FFMPEG_PIPE_CHUNK_BYTES
-                );
+              : input.subarray(offset, offset + FFMPEG_PIPE_CHUNK_BYTES);
           offset += chunk.length;
           const ok = proc.stdin.write(chunk);
           if (ok === false && typeof proc.stdin.once === 'function') {
@@ -235,9 +230,7 @@ export function ffmpegPipeConvert(
         writeNext();
       }
     } catch (err) {
-      finish(() =>
-        reject(err instanceof Error ? err : new Error(String(err)))
-      );
+      finish(() => reject(err instanceof Error ? err : new Error(String(err))));
     }
   });
 }

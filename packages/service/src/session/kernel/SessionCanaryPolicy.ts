@@ -4,14 +4,14 @@
  * 目标：逐步将事实源从旧存储切到新内核（先测试会话 → 新会话 → 低风险用户会话），
  * 并保留按会话回退（disableList 优先于一切启用规则）。
  */
-import fs from "fs/promises";
-import path from "path";
-import { randomUUID } from "crypto";
-import { getLogger } from "@openliri/infra/monitoring";
-import { AppError, ErrorCategory, ErrorSeverity } from "@openliri/infra/error";
-import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
+import fs from 'fs/promises';
+import path from 'path';
+import { randomUUID } from 'crypto';
+import { getLogger } from '@openliri/infra/monitoring';
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { KERNEL_METRIC, kernelMetrics } from './SessionKernelMetrics';
 
-const logger = getLogger("session:kernel:canary");
+const logger = getLogger('session:kernel:canary');
 
 export class SessionCanaryPolicyCorruptionError extends AppError {
   readonly filePath: string;
@@ -20,10 +20,10 @@ export class SessionCanaryPolicyCorruptionError extends AppError {
       `session canary policy corrupt: ${filePath}: ${reason}`,
       ErrorCategory.EXECUTION,
       ErrorSeverity.HIGH,
-      "SESSION_POLICY_CORRUPT",
-      { filePath, reason },
+      'SESSION_POLICY_CORRUPT',
+      { filePath, reason }
     );
-    this.name = "SessionCanaryPolicyCorruptionError";
+    this.name = 'SessionCanaryPolicyCorruptionError';
     this.filePath = filePath;
   }
 }
@@ -45,18 +45,18 @@ export interface PolicyLoadStatusSnapshot {
 }
 
 export const SESSION_FACT_SOURCE = {
-  legacy: "legacy",
-  kernel: "kernel",
+  legacy: 'legacy',
+  kernel: 'kernel',
 } as const;
 
 export type SessionFactSource =
   (typeof SESSION_FACT_SOURCE)[keyof typeof SESSION_FACT_SOURCE];
 
 export const SESSION_CANARY_MODE = {
-  off: "off",
-  allowlist: "allowlist",
-  newSessions: "new-sessions",
-  all: "all",
+  off: 'off',
+  allowlist: 'allowlist',
+  newSessions: 'new-sessions',
+  all: 'all',
 } as const;
 
 export type SessionCanaryMode =
@@ -88,25 +88,25 @@ function normalizeStringList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
   for (const item of value) {
-    if (typeof item === "string" && item.length > 0) seen.add(item);
+    if (typeof item === 'string' && item.length > 0) seen.add(item);
   }
   return [...seen].sort();
 }
 
 function parseStoredSessionCanaryPolicy(raw: unknown): SessionCanaryPolicy {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    throw new Error("invalid policy payload: expected object");
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('invalid policy payload: expected object');
   }
   const record = raw as Record<string, unknown>;
-  if (typeof record.mode !== "string" || !VALID_MODES.has(record.mode)) {
+  if (typeof record.mode !== 'string' || !VALID_MODES.has(record.mode)) {
     throw new Error(`invalid policy mode: ${String(record.mode)}`);
   }
-  for (const field of ["allowlist", "disableList", "switched"] as const) {
+  for (const field of ['allowlist', 'disableList', 'switched'] as const) {
     const value = record[field];
     if (value === undefined) continue;
     if (
       !Array.isArray(value) ||
-      value.some((item) => typeof item !== "string")
+      value.some((item) => typeof item !== 'string')
     ) {
       throw new Error(`invalid policy ${field}: expected string array`);
     }
@@ -115,14 +115,14 @@ function parseStoredSessionCanaryPolicy(raw: unknown): SessionCanaryPolicy {
 }
 
 export function normalizeSessionCanaryPolicy(
-  raw: unknown,
+  raw: unknown
 ): SessionCanaryPolicy {
-  if (!raw || typeof raw !== "object") {
+  if (!raw || typeof raw !== 'object') {
     return { ...DEFAULT_SESSION_CANARY_POLICY };
   }
   const record = raw as Record<string, unknown>;
   const mode =
-    typeof record.mode === "string" && VALID_MODES.has(record.mode)
+    typeof record.mode === 'string' && VALID_MODES.has(record.mode)
       ? (record.mode as SessionCanaryMode)
       : SESSION_CANARY_MODE.off;
   return {
@@ -141,7 +141,7 @@ export interface ResolveFactSourceOptions {
 export function resolveSessionFactSource(
   policy: SessionCanaryPolicy,
   sessionId: string,
-  options: ResolveFactSourceOptions = {},
+  options: ResolveFactSourceOptions = {}
 ): SessionFactSource {
   if (!sessionId) return SESSION_FACT_SOURCE.legacy;
   // 回退优先：已回退会话即使在全量/allowlist 模式也走旧事实源
@@ -168,7 +168,7 @@ export function resolveSessionFactSource(
 
 const policyWriteLocks = new Map<string, Promise<void>>();
 const POLICY_LOCK_WAIT_TIMEOUT_MS = 30_000;
-const POLICY_BACKUP_SUFFIX = ".last-good.json";
+const POLICY_BACKUP_SUFFIX = '.last-good.json';
 
 function isPolicyProcessAlive(pid: number): boolean {
   try {
@@ -177,26 +177,26 @@ function isPolicyProcessAlive(pid: number): boolean {
   } catch (err) {
     // @ignore-catch — 进程探测失败按 EPERM 规则区分存活/不存在
     const code = (err as NodeJS.ErrnoException).code;
-    return code === "EPERM";
+    return code === 'EPERM';
   }
 }
 
 async function writePolicyFileDurable(
   filePath: string,
-  payload: unknown,
+  payload: unknown
 ): Promise<void> {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   const tmpPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
   try {
-    handle = await fs.open(tmpPath, "w");
-    await handle.writeFile(JSON.stringify(payload, null, 2), "utf-8");
+    handle = await fs.open(tmpPath, 'w');
+    await handle.writeFile(JSON.stringify(payload, null, 2), 'utf-8');
     await handle.sync();
     await handle.close();
     handle = null;
     await fs.rename(tmpPath, filePath);
     try {
-      const dirHandle = await fs.open(path.dirname(filePath), "r");
+      const dirHandle = await fs.open(path.dirname(filePath), 'r');
       try {
         await dirHandle.sync();
       } finally {
@@ -205,14 +205,14 @@ async function writePolicyFileDurable(
     } catch (dirErr) {
       const code = (dirErr as NodeJS.ErrnoException).code;
       if (
-        code === "EISDIR" ||
-        code === "EPERM" ||
-        code === "EACCES" ||
-        code === "ENOTSUP" ||
-        code === "EINVAL"
+        code === 'EISDIR' ||
+        code === 'EPERM' ||
+        code === 'EACCES' ||
+        code === 'ENOTSUP' ||
+        code === 'EINVAL'
       ) {
         // @ignore-catch — 平台不支持目录 fsync 的显式降级，已记录 debug
-        logger.debug("canaryPolicy: 当前平台不支持目录 fsync", {
+        logger.debug('canaryPolicy: 当前平台不支持目录 fsync', {
           filePath,
           code,
         });
@@ -226,7 +226,7 @@ async function writePolicyFileDurable(
         await handle.close();
       } catch (closeErr) {
         // @ignore-catch — 清理失败不掩盖原始写入错误
-        logger.debug("canaryPolicy: 关闭策略临时句柄失败", {
+        logger.debug('canaryPolicy: 关闭策略临时句柄失败', {
           tmpPath,
           error:
             closeErr instanceof Error ? closeErr.message : String(closeErr),
@@ -237,7 +237,7 @@ async function writePolicyFileDurable(
       await fs.rm(tmpPath, { force: true });
     } catch (rmErr) {
       // @ignore-catch — 清理失败不掩盖原始写入错误
-      logger.debug("canaryPolicy: 清理策略临时文件失败", {
+      logger.debug('canaryPolicy: 清理策略临时文件失败', {
         tmpPath,
         error: rmErr instanceof Error ? rmErr.message : String(rmErr),
       });
@@ -248,10 +248,10 @@ async function writePolicyFileDurable(
 
 async function withPolicyFileLock<T>(
   filePath: string,
-  fn: () => Promise<T>,
+  fn: () => Promise<T>
 ): Promise<T> {
   const lockDir = `${filePath}.lock`;
-  const ownerPath = path.join(lockDir, "owner.json");
+  const ownerPath = path.join(lockDir, 'owner.json');
   const owner = {
     pid: process.pid,
     processStartedAt: Math.round(Date.now() - process.uptime() * 1000),
@@ -263,30 +263,30 @@ async function withPolicyFileLock<T>(
   for (;;) {
     try {
       await fs.mkdir(lockDir);
-      await fs.writeFile(ownerPath, ownerRaw, "utf-8");
+      await fs.writeFile(ownerPath, ownerRaw, 'utf-8');
       break;
     } catch (err) {
       // @ignore-catch — 非 EEXIST 显式重抛，EEXIST 进入等待/陈旧锁回收
-      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
       let stale = false;
       try {
-        const raw = await fs.readFile(ownerPath, "utf-8");
+        const raw = await fs.readFile(ownerPath, 'utf-8');
         const parsed = JSON.parse(raw) as {
           pid?: unknown;
           processStartedAt?: unknown;
         };
-        if (typeof parsed.pid !== "number" || parsed.pid <= 0) {
+        if (typeof parsed.pid !== 'number' || parsed.pid <= 0) {
           stale = false;
         } else if (parsed.pid === process.pid) {
           stale =
-            typeof parsed.processStartedAt === "number" &&
+            typeof parsed.processStartedAt === 'number' &&
             Math.abs(parsed.processStartedAt - owner.processStartedAt) > 2000;
         } else {
           stale = !isPolicyProcessAlive(parsed.pid);
         }
       } catch (readErr) {
         // @ignore-catch — owner 不可读时按仍被占有处理（超时/陈旧回收）
-        if ((readErr as NodeJS.ErrnoException).code === "ENOENT") {
+        if ((readErr as NodeJS.ErrnoException).code === 'ENOENT') {
           try {
             const st = await fs.stat(lockDir);
             stale = Date.now() - st.mtimeMs > POLICY_LOCK_WAIT_TIMEOUT_MS;
@@ -304,7 +304,7 @@ async function withPolicyFileLock<T>(
           continue;
         } catch (renameErr) {
           // @ignore-catch — 回收竞争失败继续等待
-          logger.debug("canaryPolicy: 回收陈旧策略锁失败", {
+          logger.debug('canaryPolicy: 回收陈旧策略锁失败', {
             filePath,
             error:
               renameErr instanceof Error
@@ -315,7 +315,7 @@ async function withPolicyFileLock<T>(
       }
       if (Date.now() > deadline) {
         throw new Error(
-          `canaryPolicy: timed out waiting for policy lock: ${filePath}`,
+          `canaryPolicy: timed out waiting for policy lock: ${filePath}`
         );
       }
       await new Promise<void>((resolve) => setTimeout(resolve, 20));
@@ -325,14 +325,14 @@ async function withPolicyFileLock<T>(
     return await fn();
   } finally {
     try {
-      const current = await fs.readFile(ownerPath, "utf-8");
+      const current = await fs.readFile(ownerPath, 'utf-8');
       if (current === ownerRaw) {
         await fs.rm(lockDir, { recursive: true, force: true });
       }
     } catch (err) {
       // @ignore-catch — 锁释放失败不掩盖业务结果，已记录 warn
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-        logger.warn("canaryPolicy: 释放策略协调锁失败", {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        logger.warn('canaryPolicy: 释放策略协调锁失败', {
           filePath,
           error: err instanceof Error ? err.message : String(err),
         });
@@ -343,7 +343,7 @@ async function withPolicyFileLock<T>(
 
 async function withPolicyWriteLock<T>(
   filePath: string,
-  fn: () => Promise<T>,
+  fn: () => Promise<T>
 ): Promise<T> {
   const previous = policyWriteLocks.get(filePath) ?? Promise.resolve();
   let release!: () => void;
@@ -381,11 +381,11 @@ export class SessionCanaryPolicyStore {
   private async readBackupPolicy(): Promise<SessionCanaryPolicy | null> {
     const backupPath = `${this.filePath}${POLICY_BACKUP_SUFFIX}`;
     try {
-      const raw = await fs.readFile(backupPath, "utf-8");
+      const raw = await fs.readFile(backupPath, 'utf-8');
       return parseStoredSessionCanaryPolicy(JSON.parse(raw));
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-      logger.warn("canaryPolicy: 读取 last-good 备份失败", {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      logger.warn('canaryPolicy: 读取 last-good 备份失败', {
         filePath: this.filePath,
         error: err instanceof Error ? err.message : String(err),
       });
@@ -396,10 +396,10 @@ export class SessionCanaryPolicyStore {
   async load(): Promise<SessionCanaryPolicy> {
     let raw: string;
     try {
-      raw = await fs.readFile(this.filePath, "utf-8");
+      raw = await fs.readFile(this.filePath, 'utf-8');
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
-      if (code === "ENOENT") {
+      if (code === 'ENOENT') {
         this.lastLoadStatus = {
           status: POLICY_LOAD_STATUS.missing,
           degraded: false,
@@ -414,7 +414,7 @@ export class SessionCanaryPolicyStore {
         filePath: this.filePath,
       };
       const reason = err instanceof Error ? err.message : String(err);
-      logger.warn("canaryPolicy: 读取策略文件失败，按损坏 fail-closed", {
+      logger.warn('canaryPolicy: 读取策略文件失败，按损坏 fail-closed', {
         filePath: this.filePath,
         error: reason,
       });
@@ -438,7 +438,7 @@ export class SessionCanaryPolicyStore {
           degraded: true,
           filePath: this.filePath,
         };
-        logger.warn("canaryPolicy: 策略主文件损坏，已从 last-good 备份恢复", {
+        logger.warn('canaryPolicy: 策略主文件损坏，已从 last-good 备份恢复', {
           filePath: this.filePath,
           error: reason,
         });
@@ -451,30 +451,30 @@ export class SessionCanaryPolicyStore {
         filePath: this.filePath,
       };
       logger.warn(
-        "canaryPolicy: 策略主文件与 last-good 备份均损坏，fail-closed",
+        'canaryPolicy: 策略主文件与 last-good 备份均损坏，fail-closed',
         {
           filePath: this.filePath,
           error: reason,
-        },
+        }
       );
       throw new SessionCanaryPolicyCorruptionError(this.filePath, reason);
     }
   }
 
   private async saveUnlocked(
-    policy: SessionCanaryPolicy,
+    policy: SessionCanaryPolicy
   ): Promise<SessionCanaryPolicy> {
     const normalized = normalizeSessionCanaryPolicy(policy);
     await writePolicyFileDurable(this.filePath, normalized);
     try {
       await writePolicyFileDurable(
         `${this.filePath}${POLICY_BACKUP_SUFFIX}`,
-        normalized,
+        normalized
       );
     } catch (backupErr) {
       // @ignore-catch — 主策略已成功发布；备份失败显式降级并记录，不掩盖主结果
       kernelMetrics.inc(KERNEL_METRIC.policyDegraded);
-      logger.warn("canaryPolicy: 写入 last-good 备份失败", {
+      logger.warn('canaryPolicy: 写入 last-good 备份失败', {
         filePath: this.filePath,
         error:
           backupErr instanceof Error ? backupErr.message : String(backupErr),

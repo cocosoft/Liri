@@ -2,7 +2,7 @@
 
 - Issue: [#626](https://github.com/cocosoft/Liri/issues/626) `[bug] 智能路由部分配置更新丢失 tiers/fallback 等字段导致运行时失效`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/router/SmartRouter.ts`
   - `app/tests/ai/smartRouterUpdateConfig.test.ts`（新增）
@@ -77,6 +77,9 @@
 - 不改 `handleRouterUpdateConfig` 持久化与路由契约。
 - 不改前端 RouterConfigPanel（仍发 partial）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #626）
+- `SmartRouter.updateConfig(config: Partial<RouterConfig>)`：过滤 undefined 字段；`enabled/defaultTier/sessionSticky` 用 `??` 保留旧值；`tiers` 与旧 tiers 浅合并；其余可选字段（judge/fallback/retry/stats 等）仅显式提供时覆盖；merged config 用于 `this.config`、`tierResolver.updateConfig`、重建 JudgeService（保留旧 classifyLocal/cloudProvider）。
+- 新增 `smartRouterUpdateConfig.test.ts`：模拟前端只传 enabled/defaultTier/sessionSticky 保留 tiers/fallback/retry/stats 且可正常 resolve；部分 tiers 合并；显式 fallback: [] 清空与 enabled:false 关闭分支。
+- 验证：定向回归 **25 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`tests/oauth/baseOAuthProviderRefreshValidation.test.ts`、`tests/tools/AgentTool/*.test.ts` 既有类型错误）阻断，本次改动文件无类型报错。

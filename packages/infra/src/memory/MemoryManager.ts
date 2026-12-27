@@ -53,6 +53,7 @@ import { memoryRelationGraph } from "./utils/MemoryRelationGraph";
 import { writeFileAtomic } from "@openliri/infra/utils/atomicFileWrite";
 import { MemoryConsolidator } from "./consolidation/MemoryConsolidator";
 import { rebuildMemoryWiki } from "./services/MemoryWikiService";
+import { rebuildTagRelationGraph } from "./services/MemoryRelationProducer";
 import {
   appendTeamSyncHistory,
   buildTeamConflictCandidates,
@@ -537,11 +538,7 @@ export class MemoryManagerImpl
     }
   }
 
-  /**
-   * 创建记忆
-   * @param memory 记忆数据
-   * @returns 创建的记忆
-   */
+  /** 创建记忆 */
   async createMemory(
     memory: Omit<Memory, "id" | "createdAt" | "updatedAt">,
   ): Promise<Memory> {
@@ -707,8 +704,11 @@ export class MemoryManagerImpl
       });
     }
 
-    // P2-1 Represent（2026-11-25）：重建 wiki 表示层（按类型分组 + 链接完整性 + 体积上限）。
-    // 门禁：`memory.wiki.enabled`（默认 true）；内容未变不重写。
+    // GitHub #370：维护期按 tags 重建关系图（仅可召回存活记忆），供检索关联扩展使用
+    rebuildTagRelationGraph(activeSurvivors);
+    await this.saveRelationGraph();
+
+    // P2-1 Represent：重建 wiki 表示层（按类型分组 + 链接完整性 + 体积上限）。
     if (configManager.getValue<boolean>("memory.wiki.enabled", true) === true) {
       try {
         const report = await rebuildMemoryWiki(
@@ -955,6 +955,7 @@ export class MemoryManagerImpl
     await this.retriever.saveIndex();
 
     // 持久化关联图
+    memoryRelationGraph.removeMemory(id);
     await this.saveRelationGraph();
 
     // 摘要缓存增量移除（无缓存时异步预热，GitHub #198）
@@ -980,6 +981,7 @@ export class MemoryManagerImpl
 
     if (count > 0) {
       await this.retriever.saveIndex();
+      memoryRelationGraph.clear();
       await this.saveRelationGraph();
     }
 
@@ -993,15 +995,7 @@ export class MemoryManagerImpl
     return count;
   }
 
-  /**
-   * 检索相关记忆
-   * 使用混合搜索（关键词+语义），优先利用 EmbeddingService 提升检索准确度，
-   * 同时利用关联图扩展关联记忆（联想记忆），
-   * 最后通过 LLM 精选（P2-6）从候选中选出最相关条目。
-   * @param query 查询字符串
-   * @param limit 返回数量限制
-   * @returns 相关记忆列表
-   */
+  /** 检索相关记忆（混合搜索 + 关联图扩展 + LLM 精选） */
   async getRelevantMemories(
     query: string,
     limit: number = 5,
@@ -1303,6 +1297,7 @@ export class MemoryManagerImpl
       for (const id of expired) {
         await this.store.deleteMemory(id);
         this.retriever.removeFromIndex(id);
+        memoryRelationGraph.removeMemory(id);
       }
 
       // 超限条目**归档**（软停用：移动到 `.trash`）而非物理删除；

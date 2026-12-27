@@ -587,6 +587,27 @@ describe('AgentRunStore：并发写入（P0-2 验收判据，2026-09-28）', () 
     expect(await store.listRuns('running')).toHaveLength(0);
   });
 
+  test('init 在途时 close 会让旧 init 失败且可重新 init（issue #1020）', async () => {
+    const path = makeDbPath();
+    const store = new AgentRunStore(path);
+    openedStores.push(store);
+
+    const pending = store.init();
+    store.close();
+    await expect(pending).rejects.toThrow(/closed/i);
+
+    await store.init();
+    await store.startRun({
+      toolCallId: 'run-after-close',
+      agentId: 'a',
+      name: '重新初始化后写入',
+      agentType: 'general',
+      status: 'running',
+      startedAt: Date.now(),
+    });
+    expect((await store.getRun('run-after-close'))?.status).toBe('running');
+  });
+
   test('两个连接同库并发写 ⇒ 不报 BUSY、不丢行（多连接场景的兜底验证）', async () => {
     const path = makeDbPath();
     const a = new AgentRunStore(path);

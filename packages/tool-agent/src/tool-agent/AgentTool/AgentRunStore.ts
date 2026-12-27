@@ -197,6 +197,8 @@ export class AgentRunStore {
   private db: Database | null = null;
   private dbPath: string;
   private initPromise: Promise<void> | null = null;
+  /** 初始化代际：close 递增，用于作废在途初始化（issue #1020） */
+  private generation = 0;
 
   constructor(dbPath: string = resolveTenantDbPath()) {
     this.dbPath = dbPath;
@@ -208,17 +210,40 @@ export class AgentRunStore {
       return;
     }
     if (!this.initPromise) {
-      this.initPromise = this.doInit();
+      const generation = this.generation;
+      this.initPromise = this.doInit(generation).catch((err: unknown) => {
+        // 仅当代际未变时清理陈旧缓存；close 后重试的新 init 不受旧失败影响
+        if (this.generation === generation) {
+          this.initPromise = null;
+          try {
+            this.db?.close();
+          } catch {
+            // @ignore-catch — 失败清理路径，关闭异常不覆盖原始初始化错误
+          }
+          this.db = null;
+        }
+        throw err;
+      });
     }
     await this.initPromise;
   }
 
-  private async doInit(): Promise<void> {
-    this.db = await new Promise<Database>((resolve, reject) => {
+  private async doInit(generation: number): Promise<void> {
+    const opened = await new Promise<Database>((resolve, reject) => {
       const db = new Database(this.dbPath, (err: Error | null) =>
         err ? reject(err) : resolve(db)
       );
     });
+    if (generation !== this.generation) {
+      // close 已发生：不得泄漏新打开的连接，也不得静默成功
+      try {
+        opened.close();
+      } catch {
+        // @ignore-catch — 已关闭/打开失败连接的清理异常不覆盖语义错误
+      }
+      throw new Error('AgentRunStore closed during initialization');
+    }
+    this.db = opened;
 
     await this.createTables();
     await this.ensureColumns();
@@ -676,13 +701,14 @@ export class AgentRunStore {
     return rows.map(AgentRunStore.toRow);
   }
 
-  /** 释放连接（不泄漏） */
+  /** 释放连接（不泄漏；同时作废在途初始化，issue #1020） */
   close(): void {
+    this.generation += 1;
     if (this.db) {
       this.db.close();
       this.db = null;
-      this.initPromise = null;
     }
+    this.initPromise = null;
   }
 
   // ==================== 内部：sqlite 回调封装 ====================

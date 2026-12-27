@@ -53,7 +53,10 @@ const PLAN_PATTERNS: Array<{ regex: RegExp; type: ProjectContextType }> = [
   { regex: /任务[是为：:]\s*(.+)/, type: 'goal' },
   { regex: /目的[是为：:]\s*(.+)/, type: 'goal' },
   { regex: /范围[是为：:]\s*(.+)/, type: 'scope' },
-  { regex: /不[包括含做]|只做|仅限[于]?(\S+)/, type: 'scope' },
+  // 不包含/只做：捕获完整限定短语，保留否定/限定语义（原合并正则仅"仅限"带捕获组）
+  { regex: /((?:不[包括含做]|只做)\s*[：:]?\s*.+)/, type: 'scope' },
+  // 仅限：保持既有提取——仅取关键词后的内容
+  { regex: /仅限[于]?\s*[：:]?\s*(\S+)/, type: 'scope' },
   { regex: /约束[是为：:]\s*(.+)/, type: 'constraint' },
   { regex: /限制[是为：:]\s*(.+)/, type: 'constraint' },
   { regex: /需求[是为：:]\s*(.+)/, type: 'requirement' },
@@ -93,18 +96,18 @@ const CHECK_PATTERNS = [/检查|验证|对照|审核|比对|核实/];
 // ──── Act 检测规则 ────
 const ACT_PATTERNS = [/调整|修改|改进|优化|纠正|修复/];
 
-/** 迁移态：将本次解析出的上下文去重写入 items.db，返回实际新增条数 */
+/** 迁移态：将本次解析出的上下文去重写入 items.db，返回实际新增条目 */
 async function writeContextsToItemsDb(
   itemStore: ProjectItemStoreLike,
   projectId: string,
   contexts: Array<{ type: ProjectContextType; content: string }>
-): Promise<number> {
+): Promise<Array<{ type: ProjectContextType; content: string }>> {
   await itemStore.initialize();
   const existingItems = await itemStore.list('context');
   const existingKeys = new Set(
     existingItems.map((i) => `${i.type ?? ''}\0${i.content}`)
   );
-  let written = 0;
+  const written: Array<{ type: ProjectContextType; content: string }> = [];
   for (const ctx of contexts) {
     const key = `${ctx.type}\0${ctx.content}`;
     if (existingKeys.has(key)) continue;
@@ -119,7 +122,7 @@ async function writeContextsToItemsDb(
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
-    written++;
+    written.push(ctx);
   }
   return written;
 }
@@ -355,6 +358,11 @@ export class ImplicitEngineHook {
       // 改为：legacy 文件存在（未迁移）写 rules.md；不存在（已迁移或全新项目）写 items.db。
       const rulesPath = join(projectDir, 'rules.md');
       const migrated = !existsSync(rulesPath);
+      let writtenContexts: Array<{
+        type: ProjectContextType;
+        content: string;
+      }> = [];
+      let writtenDeliverables: string[] = [];
 
       if (migrated) {
         // D-1 修复：SQLite 连接用毕必须关闭。
@@ -363,11 +371,12 @@ export class ImplicitEngineHook {
           resolveDataDir()
         );
         try {
-          result.contexts = await writeContextsToItemsDb(
+          writtenContexts = await writeContextsToItemsDb(
             itemStore,
             projectId,
             contexts
           );
+          result.contexts = writtenContexts.length;
         } finally {
           await itemStore.close().catch(() => {});
         }
@@ -380,6 +389,7 @@ export class ImplicitEngineHook {
           const marker = `### [${ctx.type}] ${ctx.content}`;
           if (!existingLines.some((l) => l.trim() === marker)) {
             existingLines.push(marker);
+            writtenContexts.push(ctx);
             result.contexts++;
           }
         }
@@ -412,6 +422,7 @@ export class ImplicitEngineHook {
                 createdAt: new Date().toISOString(),
                 updatedAt: new Date().toISOString(),
               });
+              writtenDeliverables.push(del);
               result.deliverables++;
             }
           }
@@ -450,6 +461,7 @@ export class ImplicitEngineHook {
               createdAt: new Date().toISOString(),
               requirementId: primaryRequirementId,
             });
+            writtenDeliverables.push(del);
             result.deliverables++;
           }
         }
@@ -463,10 +475,13 @@ export class ImplicitEngineHook {
         }
       }
 
-      // 记录讨论历史
-      if (sessionId && (result.contexts > 0 || result.deliverables > 0)) {
+      // 记录讨论历史（只记录本次实际新增条目，避免把去重跳过的旧上下文写成更新）
+      if (
+        sessionId &&
+        (writtenContexts.length > 0 || writtenDeliverables.length > 0)
+      ) {
         const history = createProjectHistoryStore(projectId);
-        for (const ctx of contexts) {
+        for (const ctx of writtenContexts) {
           history.append({
             sessionId,
             type: 'context_change',
@@ -475,7 +490,7 @@ export class ImplicitEngineHook {
             internal: true,
           });
         }
-        for (const del of deliverables) {
+        for (const del of writtenDeliverables) {
           history.append({
             sessionId,
             type: 'decision',

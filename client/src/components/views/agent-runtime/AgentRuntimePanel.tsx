@@ -156,6 +156,7 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
   const [loadError, setLoadError] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState(false);
+  const spawnActionInFlightRef = useRef(false);
   /** 请求序号：仅最新一轮响应可落 state（防并发/轮询乱序覆盖，issue #337） */
   const requestSeqRef = useRef(0);
   const manualLoadsRef = useRef(0);
@@ -204,9 +205,10 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
     void loadRuntime();
   }, [loadRuntime]);
 
-  /** 暂停/恢复新 spawn（issue #616）：成功后以响应 spawn 状态为准 */
+  /** 暂停/恢复新 spawn（issue #616）：成功后以响应 spawn 状态为准；同步 ref 锁防双击（#652） */
   const toggleSpawnPaused = async () => {
-    if (actionLoading) return;
+    if (spawnActionInFlightRef.current) return;
+    spawnActionInFlightRef.current = true;
     const paused = control?.spawn.paused === true;
     setActionLoading(true);
     setActionError(false);
@@ -230,6 +232,7 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
     } catch {
       setActionError(true);
     } finally {
+      spawnActionInFlightRef.current = false;
       setActionLoading(false);
     }
   };

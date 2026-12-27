@@ -36,6 +36,8 @@ export class SimpleMutex {
       }, effectiveTimeout);
       const onAcquired = () => {
         clearTimeout(timer);
+        // 排队等待者获锁：重置本次持有开始时间（否则包含前一持有者/等待期）
+        this.createdAt = Date.now();
         resolve();
       };
       this.queue.push(onAcquired);

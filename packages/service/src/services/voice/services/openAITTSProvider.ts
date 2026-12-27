@@ -345,26 +345,38 @@ export class OpenAITTSProvider implements TTSProvider {
         });
       };
 
-      const req =
-        endpoint.protocol === 'http:'
-          ? httpRequest(options, onResponse)
-          : requestImpl(options, onResponse);
+      let createdReq: import('http').ClientRequest | null = null;
+      try {
+        const req =
+          endpoint.protocol === 'http:'
+            ? httpRequest(options, onResponse)
+            : requestImpl(options, onResponse);
+        createdReq = req;
 
-      req.on('timeout', () => {
-        req.destroy(new Error('OpenAI TTS 请求超时'));
-      });
+        req.on('timeout', () => {
+          req.destroy(new Error('OpenAI TTS 请求超时'));
+        });
 
-      req.on('error', (error) => {
+        req.on('error', (error) => {
+          cleanup();
+          if (error.name === 'AbortError' || controller.signal.aborted) {
+            reject(new Error('请求已取消'));
+          } else {
+            reject(error);
+          }
+        });
+
+        req.write(bodyStr);
+        req.end();
+      } catch (error) {
         cleanup();
-        if (error.name === 'AbortError' || controller.signal.aborted) {
-          reject(new Error('请求已取消'));
-        } else {
-          reject(error);
+        try {
+          createdReq?.destroy();
+        } catch {
+          // 忽略 destroy 失败
         }
-      });
-
-      req.write(bodyStr);
-      req.end();
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
     });
   }
 

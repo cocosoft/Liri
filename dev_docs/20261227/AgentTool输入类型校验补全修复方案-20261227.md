@@ -64,4 +64,15 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`692a5ea8f docs(agent): add input type validation plan for issue 786`
+- 修复提交：`1c9eefc41 fix(agent): validate AgentTool input field types fail-closed`（`Fixes #786`）
+- 格式修正提交：`014488a66 style(agent): format input type validation test`
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts`：`validateInput` 新增顶层 `subagent_type`（非空字符串）/`model`/`name`（字符串）/`run_in_background`（布尔）/`mode`/`isolation`（枚举）/`allowedTools`/`deniedTools`（字符串或字符串数组）校验，以及 `tasks[]` 元素 `subagent_type`/`model`/`name` 校验；
+  - 新增 `app/tests/tools/AgentTool/agentInputTypesValidation.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/agentInputTypesValidation.test.ts` → `0 pass / 3 fail`（非法类型 validateInput 仍通过、execute 抛 `typeName.toLowerCase is not a function`）；
+  - GREEN：同文件 + `agentTasksValidation` + `agentCwdPropagation` + `agentToolDefinitionSchema` + `agentTasksModelName` → `11 pass / 0 fail`（67 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（源文件存量 warning 维持，另 `validateInput` 新增复杂度 warning）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

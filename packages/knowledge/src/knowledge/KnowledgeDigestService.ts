@@ -221,7 +221,8 @@ export class KnowledgeDigestService {
         return;
       }
       for (const entry of entries) {
-        if (entry.name.startsWith('.') || entry.name === 'raw') continue;
+        if (entry.name.startsWith('.') || entry.name.toLowerCase() === 'raw')
+          continue;
         const fullPath = join(dir, entry.name);
         if (entry.isDirectory()) {
           await walk(fullPath);

@@ -86,7 +86,7 @@ export class FileDocsProvider {
         continue;
       }
       // 与 buildIndex 的扫描规则一致：跳过隐藏目录与 raw/ 源目录
-      if (entry.startsWith('.') || entry === 'raw') continue;
+      if (entry.startsWith('.') || entry.toLowerCase() === 'raw') continue;
       if (stats.isDirectory()) {
         await this.scanStatsDir(fullPath, sourceRoot, out);
       } else if (entry.endsWith('.md')) {
@@ -302,7 +302,7 @@ export class FileDocsProvider {
 
       // KB-P0-1（2026-08-27）：跳过隐藏目录（回收站 .knowledge-trash/）与 raw/ 源目录，
       // 避免回收站文档与上传伴侣文件混入正式知识列表
-      if (entry.startsWith('.') || entry === 'raw') continue;
+      if (entry.startsWith('.') || entry.toLowerCase() === 'raw') continue;
 
       if (stats.isDirectory()) {
         await this.scanDirectory(fullPath, sourceRoot, entries);

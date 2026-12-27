@@ -1793,18 +1793,21 @@ export class MemoryManagerImpl
     );
 
     try {
-      // 检查源目录是否存在
-      const sourceExists = await pathExists(this.storeDir);
-      if (!sourceExists) {
-        throw new AppError(
-          `Source memory directory ${this.storeDir} does not exist`,
-          ErrorCategory.EXECUTION,
-          ErrorSeverity.HIGH,
-          "1000",
-        );
-      }
+      // GitHub #807：备份与写路径互斥，保证多文件快照一致
+      await withMemoryWriteLock(this.storeDir, async () => {
+        // 检查源目录是否存在
+        const sourceExists = await pathExists(this.storeDir);
+        if (!sourceExists) {
+          throw new AppError(
+            `Source memory directory ${this.storeDir} does not exist`,
+            ErrorCategory.EXECUTION,
+            ErrorSeverity.HIGH,
+            "1000",
+          );
+        }
 
-      await fs.promises.cp(this.storeDir, backupPath, { recursive: true });
+        await fs.promises.cp(this.storeDir, backupPath, { recursive: true });
+      });
     } catch (error) {
       if (error instanceof AppError) {
         throw error;

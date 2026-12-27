@@ -570,6 +570,11 @@ class ArchitectureLinter {
         //   退避与次数也与 withRetry 的指数+抖动语义不同（此处刻意保持线性，避免锁竞争期拉长）。
         'query\\QueryLogStore.ts',
         'query/QueryLogStore.ts',
+        // 2026-12-27 R01-003 治理：纯截断重试判定（无重试循环/无执行动作）
+        //   `planRetryStep` 只依据 stopReason/正文/重试预算计算下一步动作与消息，真正的重试由调用方
+        //   循环驱动，不涉及单请求线性重试；函数名含 Retry + maxRetries 字段导致误报。
+        'chat\\orchestrator\\streamMessageRetryDecision.ts',
+        'chat/orchestrator/streamMessageRetryDecision.ts',
       ];
       if (skipExceptions.some((e) => file.includes(e))) continue;
 
@@ -1398,6 +1403,13 @@ class ArchitectureLinter {
       'src\\tool-agent\\memory\\',
       'src\\tool-code\\notebook\\',
       'src\\tool-code\\repl\\',
+      // 2026-12-27 R05-005 治理：包根 / 子域公共 API barrel（不在整个包目录范围放宽）
+      'src\\office\\index.ts',
+      'src/office/index.ts',
+      'src\\mcp\\marketplace\\adapters\\index.ts',
+      'src/mcp/marketplace/adapters/index.ts',
+      'src\\tool\\orchestration\\index.ts',
+      'src/tool/orchestration/index.ts',
     ];
 
     for (const file of this.allFiles) {

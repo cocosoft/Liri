@@ -558,6 +558,10 @@ class StreamSTTConnectionImpl implements STTStreamConnection {
   private finalized = false;
   private finalizing = false;
   private upgradeRejected = false;
+  /** 握手完成前缓冲的音频块，onopen 后按顺序 flush（避免 CONNECTING 期间丢帧） */
+  private pendingChunks: Buffer[] = [];
+  /** 握手完成前调用 finalize 时挂起的 CloseStream 标记 */
+  private pendingCloseStream = false;
 
   private resolveFinalize: ((source: FinalizeSource) => void) | null = null;
   private cancelNoDataTimer: (() => void) | null = null;
@@ -594,6 +598,19 @@ class StreamSTTConnectionImpl implements STTStreamConnection {
       this.connected = true;
 
       ws.send(JSON.stringify({ type: 'KeepAlive' }));
+
+      // flush 握手期间缓冲的音频块，顺序与调用 send 一致
+      if (this.pendingChunks.length > 0) {
+        const chunks = this.pendingChunks;
+        this.pendingChunks = [];
+        for (const chunk of chunks) {
+          ws.send(chunk);
+        }
+      }
+      if (this.pendingCloseStream) {
+        this.pendingCloseStream = false;
+        ws.send(JSON.stringify({ type: 'CloseStream' }));
+      }
 
       // 连接重建时先回收旧句柄，避免叠加定时器
       this.clearKeepalive();
@@ -660,6 +677,8 @@ class StreamSTTConnectionImpl implements STTStreamConnection {
 
     ws.onclose = () => {
       this.connected = false;
+      this.pendingChunks = [];
+      this.pendingCloseStream = false;
       this.clearKeepalive();
 
       if (this.lastTranscriptText) {
@@ -680,16 +699,23 @@ class StreamSTTConnectionImpl implements STTStreamConnection {
    * @param chunk 音频数据块
    */
   send(chunk: Buffer): void {
-    const ws = this.ws;
-    if (!ws || ws.readyState !== WebSocket.OPEN) {
-      return;
-    }
-
     if (this.finalized) {
       return;
     }
 
-    ws.send(Buffer.from(chunk));
+    const ws = this.ws;
+    if (!ws) {
+      return;
+    }
+
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(Buffer.from(chunk));
+      return;
+    }
+
+    if (ws.readyState === WebSocket.CONNECTING) {
+      this.pendingChunks.push(Buffer.from(chunk));
+    }
   }
 
   /**
@@ -750,6 +776,8 @@ class StreamSTTConnectionImpl implements STTStreamConnection {
         this.finalized = true;
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ type: 'CloseStream' }));
+        } else if (ws.readyState === WebSocket.CONNECTING) {
+          this.pendingCloseStream = true;
         }
       }, 0);
     }).then((source) => source);
@@ -760,6 +788,8 @@ class StreamSTTConnectionImpl implements STTStreamConnection {
    */
   close(): void {
     this.finalized = true;
+    this.pendingChunks = [];
+    this.pendingCloseStream = false;
     this.clearKeepalive();
     this.connected = false;
 

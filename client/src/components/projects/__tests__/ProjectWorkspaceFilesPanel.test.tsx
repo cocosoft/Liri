@@ -413,6 +413,49 @@ describe("ProjectWorkspaceFilesPanel", () => {
     expect(screen.getByText("inner.ts")).toBeTruthy();
   });
 
+  it("搜索模式下刷新重跑当前搜索，变更轮询切回工作区根", async () => {
+    listMock.mockImplementation(async (_sid: string, path?: string) =>
+      path === "src"
+        ? {
+            path: "src",
+            entries: [{ name: "a.ts", kind: "file" }],
+            truncated: false,
+          }
+        : {
+            path: "",
+            entries: [{ name: "src", kind: "directory" }],
+            truncated: false,
+          },
+    );
+    searchMock.mockResolvedValue({
+      matches: [{ path: "src/a.ts", kind: "file" }],
+      truncated: false,
+    });
+
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("src")).toBeTruthy());
+    fireEvent.click(screen.getByText("src"));
+    await waitFor(() => expect(screen.getByText("a.ts")).toBeTruthy());
+    await waitFor(() =>
+      expect(changesMock).toHaveBeenCalledWith("s1", "src", undefined),
+    );
+    changesMock.mockClear();
+
+    fireEvent.change(screen.getByLabelText("projects.filesSearchPlaceholder"), {
+      target: { value: "a" },
+    });
+    fireEvent.click(screen.getByText("projects.filesSearch"));
+    await waitFor(() => expect(searchMock).toHaveBeenCalledWith("s1", "a"));
+    await waitFor(() =>
+      expect(changesMock).toHaveBeenCalledWith("s1", undefined, undefined),
+    );
+    expect(changesMock).not.toHaveBeenCalledWith("s1", "src", undefined);
+
+    fireEvent.click(screen.getByLabelText("projects.filesRefresh"));
+    await waitFor(() => expect(searchMock).toHaveBeenCalledTimes(2));
+    expect(searchMock).toHaveBeenLastCalledWith("s1", "a");
+  });
+
   it("刷新按钮重新列举当前目录", async () => {
     listMock.mockResolvedValue({
       path: "",

@@ -191,21 +191,46 @@ export class SecurityPermissionView {
         this.rules.delete(id);
       }
       this.syncedRuleIds.clear();
-      for (const rule of mainRules) {
-        if (rule.behavior === PermissionBehavior.DENY && rule.toolName) {
-          const id = `deny:${rule.toolName}`;
-          this.rules.set(id, {
-            id,
-            type: PermissionType.TOOL,
-            name: rule.toolName,
-            allowed: false,
-            description: rule.contentPattern
-              ? `Deny ${rule.toolName} (pattern: ${rule.contentPattern})`
-              : `Deny ${rule.toolName}`,
-            createdAt: new Date(),
-          });
-          this.syncedRuleIds.add(id);
+      for (const [index, rule] of mainRules.entries()) {
+        if (rule.behavior !== PermissionBehavior.DENY || !rule.toolName) {
+          continue;
         }
+        // 指纹/工作区限定规则无法在本补充视图安全求值：跳过而非降级成工具级 deny
+        if (rule.inputFingerprint || rule.workspaceRoot) continue;
+
+        const pattern = rule.contentPattern;
+        const id = pattern
+          ? `deny:${rule.toolName}:pattern:${index}`
+          : `deny:${rule.toolName}`;
+        const condition = pattern
+          ? (context: PermissionContext): boolean => {
+              try {
+                const regex = new RegExp(pattern);
+                const command = (
+                  context as { command?: unknown } | undefined
+                )?.command;
+                const text =
+                  typeof command === 'string'
+                    ? command
+                    : JSON.stringify(context ?? {});
+                return regex.test(text);
+              } catch {
+                return false;
+              }
+            }
+          : undefined;
+        this.rules.set(id, {
+          id,
+          type: PermissionType.TOOL,
+          name: rule.toolName,
+          allowed: false,
+          description: pattern
+            ? `Deny ${rule.toolName} (pattern: ${pattern})`
+            : `Deny ${rule.toolName}`,
+          ...(condition ? { condition } : {}),
+          createdAt: new Date(),
+        });
+        this.syncedRuleIds.add(id);
       }
       if (this.rules.size > 0) {
         logger.info(`已从主权限模块同步 ${this.rules.size} 条 deny 规则`);

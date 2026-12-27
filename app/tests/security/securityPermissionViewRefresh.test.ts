@@ -18,11 +18,12 @@ import {
 const NOW = new Date('2026-12-27T00:00:00.000Z');
 let disposeSource: (() => void) | null = null;
 
-function denyRule(toolName: string): PermissionRule {
+function denyRule(toolName: string, contentPattern?: string): PermissionRule {
   return {
-    id: `deny-${toolName}`,
+    id: `deny-${toolName}${contentPattern ? `-${contentPattern}` : ''}`,
     behavior: PermissionBehavior.DENY,
     toolName,
+    ...(contentPattern ? { contentPattern } : {}),
     source: PermissionRuleSource.SYSTEM,
     priority: 100,
     createdAt: NOW,
@@ -79,5 +80,53 @@ describe('SecurityPermissionView 规则刷新（issue #155）', () => {
     disposeSource();
     disposeSource = null;
     expect(view.checkToolPermission('bash')).toBe(false);
+  });
+
+  it('内容级 deny 只拦截匹配命令，同工具其他命令放行', () => {
+    const rules: PermissionRule[] = [denyRule('bash', '^cat ')];
+    disposeSource = setMainPermissionRuleSource(() => rules);
+    const view = new SecurityPermissionView(true, 0);
+
+    expect(view.checkToolPermission('bash', { command: 'cat /etc/passwd' })).toBe(
+      false
+    );
+    expect(view.checkToolPermission('bash', { command: 'ls -la' })).toBe(true);
+  });
+
+  it('同工具多条内容级 deny 互不覆盖', () => {
+    const rules: PermissionRule[] = [
+      denyRule('bash', '^cat '),
+      denyRule('bash', '^rm '),
+    ];
+    disposeSource = setMainPermissionRuleSource(() => rules);
+    const view = new SecurityPermissionView(true, 0);
+
+    expect(view.checkToolPermission('bash', { command: 'cat a.txt' })).toBe(
+      false
+    );
+    expect(view.checkToolPermission('bash', { command: 'rm a.txt' })).toBe(
+      false
+    );
+    expect(view.checkToolPermission('bash', { command: 'ls' })).toBe(true);
+  });
+
+  it('工具级 deny 拦全部输入；inputFingerprint 规则不降级为工具级', () => {
+    let rules: PermissionRule[] = [denyRule('bash')];
+    disposeSource = setMainPermissionRuleSource(() => rules);
+    const toolLevel = new SecurityPermissionView(true, 0);
+    expect(toolLevel.checkToolPermission('bash', { command: 'ls' })).toBe(
+      false
+    );
+    disposeSource();
+
+    rules = [{ ...denyRule('bash'), inputFingerprint: 'fp-123' }];
+    disposeSource = setMainPermissionRuleSource(() => rules);
+    const fingerprinted = new SecurityPermissionView(true, 0);
+    expect(
+      fingerprinted.checkToolPermission('bash', { command: 'ls' })
+    ).toBe(true);
+    expect(
+      fingerprinted.checkToolPermission('bash', { command: 'cat a' })
+    ).toBe(true);
   });
 });

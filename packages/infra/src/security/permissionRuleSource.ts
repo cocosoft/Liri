@@ -20,6 +20,10 @@ export interface MainPermissionRuleLike {
   toolName?: string;
   /** 内容匹配模式（可空） */
   contentPattern?: string;
+  /** 参数指纹（非空表示仅按指纹匹配，补充视图不降级为工具级 deny） */
+  inputFingerprint?: string;
+  /** 工作区限定根（非空时补充视图不降级为工具级 deny） */
+  workspaceRoot?: string;
 }
 
 /** 规则来源实现：返回主权限模块的全部规则（同步、只读） */

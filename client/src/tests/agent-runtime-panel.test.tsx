@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { AgentRuntimePanel } from "../components/views/agent-runtime/AgentRuntimePanel";
 
 // 与既有 client 组件测试同一套 mock（`http` / `httpLegacy` 都指向同一 stub）
@@ -168,5 +168,49 @@ describe("AgentRuntimePanel —— 加载容错与活跃角色展示（issue #31
     });
     expect(screen.queryByText(/custom/)).toBeNull();
     expect(screen.getByText(/加载失败/)).toBeTruthy();
+  });
+
+  it("自动轮询不进入 loading，刷新按钮保持可用", async () => {
+    const intervals: Array<() => void> = [];
+    const realSetInterval = globalThis.setInterval.bind(globalThis);
+    const intervalSpy = vi
+      .spyOn(globalThis, "setInterval")
+      .mockImplementation(((
+        cb: TimerHandler,
+        ms?: number,
+        ...args: unknown[]
+      ) => {
+        if (typeof cb === "function" && (ms === 5000 || ms === 15000)) {
+          intervals.push(cb as () => void);
+          return 999 as unknown as ReturnType<typeof setInterval>;
+        }
+        return realSetInterval(cb, ms, ...args);
+      }) as typeof setInterval);
+
+    try {
+      mockEndpoints([]);
+      render(<AgentRuntimePanel isDark={false} />);
+
+      await waitFor(() =>
+        expect(screen.getByText("暂无运行记录。")).toBeTruthy(),
+      );
+      const button = screen.getByRole("button");
+      expect(button).not.toBeDisabled();
+
+      mockGet.mockImplementation(
+        () => new Promise(() => {}) as Promise<unknown>,
+      );
+      const poll = intervals[intervals.length - 1];
+      expect(poll).toBeTruthy();
+      act(() => {
+        poll?.();
+      });
+      await Promise.resolve();
+
+      expect(screen.getByRole("button")).not.toBeDisabled();
+      expect(screen.queryByText("刷新中...")).toBeNull();
+    } finally {
+      intervalSpy.mockRestore();
+    }
   });
 });

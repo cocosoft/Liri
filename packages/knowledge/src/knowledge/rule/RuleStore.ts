@@ -53,6 +53,13 @@ const logger = getLogger('knowledge:rule:store');
 /** kg_rules 表名 */
 export const KG_RULES_TABLE = 'kg_rules';
 
+function safeLimit(value: unknown, fallback = 20): number {
+  const n = Number(value ?? fallback);
+  return Number.isFinite(n)
+    ? Math.min(200, Math.max(1, Math.floor(n)))
+    : fallback;
+}
+
 /** 存储行（RuleRecord 去掉内存专属字段后基本同构） */
 export type StoredRule = RuleRecord;
 
@@ -310,7 +317,7 @@ export class RuleStore {
     }
 
     sql += ' ORDER BY updated_at DESC LIMIT ?';
-    params.push(filters.limit ?? 20);
+    params.push(safeLimit(filters.limit));
 
     return new Promise((resolve, reject) => {
       this.db!.all(sql, params, (err: Error | null, rows: unknown[]) => {

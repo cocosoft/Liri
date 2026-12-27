@@ -147,7 +147,8 @@ async function checkBrokenLinks(wikiDir: string): Promise<LintResult[]> {
     let match: RegExpExecArray | null;
 
     while ((match = linkRegex.exec(content)) !== null) {
-      const target = match[1].trim();
+      const target = match[1].split('|')[0].split('#')[0].trim();
+      if (!target) continue;
       // 跳过 index 引用
       if (target === 'index') continue;
       if (!existingPages.has(target)) {

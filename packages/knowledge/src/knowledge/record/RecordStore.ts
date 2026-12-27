@@ -53,6 +53,13 @@ const logger = getLogger('knowledge:record:store');
 /** 记录表名 */
 export const RECORDS_TABLE = 'knowledge_records';
 
+function safeLimit(value: unknown, fallback = 20): number {
+  const n = Number(value ?? fallback);
+  return Number.isFinite(n)
+    ? Math.min(200, Math.max(1, Math.floor(n)))
+    : fallback;
+}
+
 /** 单条业务记录（带元数据） */
 export interface StoredRecord {
   /** 记录 ID：{record_type}:{record_key} */
@@ -330,7 +337,7 @@ export class RecordStore {
     }
 
     sql += ' ORDER BY updated_at DESC LIMIT ?';
-    params.push(filters.limit ?? 20);
+    params.push(safeLimit(filters.limit));
 
     return new Promise((resolve, reject) => {
       this.db!.all(sql, params, (err: Error | null, rows: unknown[]) => {

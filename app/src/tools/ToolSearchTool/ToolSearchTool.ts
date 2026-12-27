@@ -219,15 +219,19 @@ export async function searchToolsWithKeywords(
 ): Promise<string[]> {
   const queryLower = query.toLowerCase().trim();
 
-  // 快速路径：如果查询与工具名称（真名 / wire 安全名 / 可搜索别名）完全匹配，直接返回
-  const exactMatch = candidateTools.find(
-    (t) =>
-      t.name.toLowerCase() === queryLower ||
-      toWireToolName(t.name).toLowerCase() === queryLower ||
+  // 快速路径：真实名 / wire 名优先（与 findToolByName / ToolRegistry.getTool 同口径），
+  // 未命中再按可搜索别名匹配（#789）
+  const exactMatch =
+    candidateTools.find(
+      (t) =>
+        t.name.toLowerCase() === queryLower ||
+        toWireToolName(t.name).toLowerCase() === queryLower
+    ) ??
+    candidateTools.find((t) =>
       searchableToolAliases(t).some(
         (alias) => alias.toLowerCase() === queryLower
       )
-  );
+    );
   if (exactMatch) {
     return [exactMatch.name];
   }

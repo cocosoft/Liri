@@ -489,6 +489,16 @@ describe('tool_search 可解释性（2026-11-23 回归清单）', () => {
     expect(await searchToolsWithKeywords('read_vfs', [vfsTool], 5)).toEqual([]);
   });
 
+  it('#789：关键词精确匹配真实名优先于别名（与 findToolByName 同口径）', async () => {
+    const aliasHolder = Object.assign(fakeTool('alias_holder', 'holds alias'), {
+      aliases: ['shared_name'],
+    });
+    const realTool = fakeTool('shared_name', 'real tool');
+    expect(
+      await searchToolsWithKeywords('shared_name', [aliasHolder, realTool], 5)
+    ).toEqual(['shared_name']);
+  });
+
   it('#775：功能开关关闭诊断提示无需重启、下一轮生效', async () => {
     const prev = process.env.FEATURE_BROWSER;
     process.env.FEATURE_BROWSER = 'false';

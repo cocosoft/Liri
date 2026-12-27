@@ -38,9 +38,7 @@ describe('AgentTool 输入字段类型校验（issue #786）', () => {
     for (const [patch, field] of cases) {
       const result = tool.validateInput({
         ...base,
-        tasks: [
-          { description: '子任务', prompt: 'p', ...patch },
-        ],
+        tasks: [{ description: '子任务', prompt: 'p', ...patch }],
       });
       expect(result.result).toBe(false);
       expect(String(result.message)).toContain(field);

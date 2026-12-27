@@ -543,20 +543,21 @@ function ProviderPage() {
 
   const handleSetDefaultModel = useCallback(
     async (provider: ProviderInfo) => {
-      const modelId = prompt(
+      const rawModelId = prompt(
         t("settings.modelSetDefaultPrompt", { provider: provider.name }),
         "",
       );
-      if (modelId === null) return;
+      if (rawModelId === null) return;
+      const trimmedModelId = rawModelId.trim();
+      // 空输入视为取消：后端要求 modelId 非空，不发起必然 400 的请求
+      if (!trimmedModelId) return;
       try {
-        await modelSwitchService.setDefaultModel(provider.id, modelId);
+        await modelSwitchService.setDefaultModel(provider.id, trimmedModelId);
         toastInfo(
-          modelId
-            ? t("settings.modelDefaultSetTo", {
-                provider: provider.name,
-                modelId,
-              })
-            : t("settings.modelDefaultCleared", { provider: provider.name }),
+          t("settings.modelDefaultSetTo", {
+            provider: provider.name,
+            modelId: trimmedModelId,
+          }),
         );
       } catch (e) {
         toastError(

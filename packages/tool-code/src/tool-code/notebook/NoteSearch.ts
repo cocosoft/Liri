@@ -261,7 +261,7 @@ export function searchNotesInStore(
 ): NoteSearchHit[] {
   const entries: NoteSearchCandidate[] = [];
 
-  for (const notebook of notebookManager.getNotebooks()) {
+  for (const notebook of notebookManager.getRefreshedNotebooks()) {
     entries.push({
       kind: 'notebook',
       notebookId: notebook.id,

@@ -219,7 +219,12 @@ export class NotebookManager {
 
   /** 为新笔记分配唯一 .ipynb 路径：优先标题名，冲突时追加随机后缀避免覆盖 */
   private allocateNotebookPath(name: string): string {
-    const baseName = sanitizeFileName(name) || 'notebook';
+    const truncated = Array.from(sanitizeFileName(name))
+      .slice(0, 80)
+      .join('')
+      .trim()
+      .replace(/[. ]+$/g, '');
+    const baseName = truncated || 'notebook';
     const preferred = resolve(this.notebookDir, `${baseName}.ipynb`);
     if (!existsSync(preferred) && !this.findNotebookIdByPath(preferred)) {
       return preferred;
@@ -307,8 +312,11 @@ export class NotebookManager {
   refreshNotebook(id: string): Notebook | undefined {
     this.ensureLoaded();
     const existing = this.notebooks.get(id);
-    if (!existing || !existing.path || !existsSync(existing.path)) {
-      return existing;
+    if (!existing) return undefined;
+    if (!existing.path) return existing;
+    if (!existsSync(existing.path)) {
+      this.notebooks.delete(id);
+      return undefined;
     }
     try {
       const data = readFileSync(existing.path, 'utf8');
@@ -363,6 +371,17 @@ export class NotebookManager {
   getNotebooks(): Notebook[] {
     this.ensureLoaded();
     return Array.from(this.notebooks.values());
+  }
+
+  /** 逐个刷新已加载 notebook，以磁盘状态为准（缺失文件从缓存移除） */
+  getRefreshedNotebooks(): Notebook[] {
+    this.ensureLoaded();
+    const refreshed: Notebook[] = [];
+    for (const id of Array.from(this.notebooks.keys())) {
+      const notebook = this.refreshNotebook(id);
+      if (notebook) refreshed.push(notebook);
+    }
+    return refreshed;
   }
 
   /**

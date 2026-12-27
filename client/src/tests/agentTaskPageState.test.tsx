@@ -1,0 +1,131 @@
+/**
+ * Agent 任务页轮询与提交状态（issue #234）
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import type { AgentTask } from "../types";
+import { agentService } from "../services/agentService";
+import { useAgentListStore } from "../stores/agent/agent-list.slice";
+import AgentPage from "../components/views/AgentPage";
+
+function makeTask(overrides: Partial<AgentTask> = {}): AgentTask {
+  return {
+    id: "task-1",
+    name: "测试任务",
+    status: "completed",
+    created_at: Date.now(),
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  useAgentListStore.setState({
+    tasks: [],
+    isLoading: false,
+    error: null,
+    taskProgress: null,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("Agent 任务列表轮询状态（issue #234）", () => {
+  it("静默轮询不置 isLoading，非静默加载仍显示 loading", async () => {
+    let resolveList!: (tasks: AgentTask[]) => void;
+    vi.spyOn(agentService, "listTasks").mockReturnValue(
+      new Promise<AgentTask[]>((resolve) => {
+        resolveList = resolve;
+      }),
+    );
+
+    const silentPromise = useAgentListStore
+      .getState()
+      .loadTasks({ silent: true });
+    expect(useAgentListStore.getState().isLoading).toBe(false);
+    resolveList([]);
+    await silentPromise;
+    expect(useAgentListStore.getState().isLoading).toBe(false);
+
+    let resolveManual!: (tasks: AgentTask[]) => void;
+    vi.spyOn(agentService, "listTasks").mockReturnValue(
+      new Promise<AgentTask[]>((resolve) => {
+        resolveManual = resolve;
+      }),
+    );
+    const manualPromise = useAgentListStore.getState().loadTasks();
+    expect(useAgentListStore.getState().isLoading).toBe(true);
+    resolveManual([]);
+    await manualPromise;
+    expect(useAgentListStore.getState().isLoading).toBe(false);
+  });
+
+  it("静默轮询失败时保留已有错误提示", async () => {
+    useAgentListStore.setState({ error: "existing error" });
+    vi.spyOn(agentService, "listTasks").mockRejectedValue(
+      new Error("network down"),
+    );
+
+    await useAgentListStore.getState().loadTasks({ silent: true });
+
+    expect(useAgentListStore.getState().error).toBe("existing error");
+  });
+
+  it("executeTask 返回成功/失败结果", async () => {
+    const task = makeTask();
+    const executeSpy = vi
+      .spyOn(agentService, "executeTask")
+      .mockResolvedValueOnce(task);
+
+    const ok = await useAgentListStore.getState().executeTask("任务");
+    expect(ok).toBe(true);
+    expect(useAgentListStore.getState().tasks[0]?.id).toBe(task.id);
+
+    executeSpy.mockRejectedValueOnce(new Error("boom"));
+    const failed = await useAgentListStore.getState().executeTask("任务2");
+    expect(failed).toBe(false);
+    expect(useAgentListStore.getState().tasks).toHaveLength(1);
+    expect(useAgentListStore.getState().error).toContain("boom");
+  });
+});
+
+describe("AgentPage 提交失败保留输入（issue #234）", () => {
+  it("执行失败时输入框不被清空并展示错误", async () => {
+    vi.spyOn(agentService, "listTasks").mockResolvedValue([]);
+    vi.spyOn(agentService, "executeTask").mockRejectedValue(
+      new Error("execute failed"),
+    );
+
+    render(
+      <MemoryRouter>
+        <AgentPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText("暂无任务")).toBeInTheDocument(),
+    );
+    const input = screen.getByPlaceholderText(
+      "输入任务名称...",
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "保留任务名" } });
+    fireEvent.click(screen.getByText("执行"));
+
+    await waitFor(() =>
+      expect(agentService.executeTask).toHaveBeenCalledTimes(1),
+    );
+    await waitFor(() =>
+      expect(screen.getByText(/execute failed/)).toBeInTheDocument(),
+    );
+    expect(input.value).toBe("保留任务名");
+  });
+});

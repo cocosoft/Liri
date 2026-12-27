@@ -36,7 +36,7 @@ export interface AgentListSlice {
   error: string | null;
   taskProgress: AgentProgress | null;
 
-  loadTasks: () => Promise<void>;
+  loadTasks: (options?: { silent?: boolean }) => Promise<void>;
   createTask: (params: {
     name: string;
     description?: string;
@@ -47,7 +47,7 @@ export interface AgentListSlice {
   executeTask: (
     name: string,
     params?: Record<string, unknown>,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   updateTask: (
     id: string,
     params: { name?: string; description?: string },
@@ -65,9 +65,10 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
   error: null,
   taskProgress: null,
 
-  /** 加载任务列表 */
-  loadTasks: async () => {
-    set({ isLoading: true, error: null });
+  /** 加载任务列表（silent=true 用于后台轮询：不置 loading、不清空错误） */
+  loadTasks: async (options) => {
+    const silent = options?.silent === true;
+    if (!silent) set({ isLoading: true, error: null });
     try {
       const tasks = await agentService.listTasks();
       // P3：合并 SSE 已更新的任务（5s 窗口内不覆盖）
@@ -79,15 +80,24 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
         }
         return t;
       });
-      set({ tasks: merged, isLoading: false });
+      if (silent) {
+        set({ tasks: merged });
+      } else {
+        set({ tasks: merged, isLoading: false, error: null });
+      }
       logger.debug("任务列表加载完成", { count: tasks.length });
     } catch (e) {
       handleClientError(e, {
         module: "stores:agent:list",
         action: "loadTasks",
       });
-      set({ error: String(e), isLoading: false });
-      logger.error("任务列表加载失败", { error: String(e) });
+      const error = String(e);
+      if (silent) {
+        set((state) => ({ error: state.error ?? error }));
+      } else {
+        set({ error, isLoading: false });
+      }
+      logger.error("任务列表加载失败", { error });
     }
   },
 
@@ -112,19 +122,21 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
     }
   },
 
-  /** 执行任务 */
+  /** 执行任务（返回是否成功受理，供页面决定是否清空输入） */
   executeTask: async (name, params) => {
     set({ error: null });
     try {
       const task = await agentService.executeTask(name, params);
       // W14 修复：去重——SSE 兜底可能已把执行中任务插入列表头，直接插头会产生重复项
       set({ tasks: [task, ...get().tasks.filter((t) => t.id !== task.id)] });
+      return true;
     } catch (e) {
       handleClientError(e, {
         module: "stores:agent:list",
         action: "executeTask",
       });
       set({ error: String(e) });
+      return false;
     }
   },
 

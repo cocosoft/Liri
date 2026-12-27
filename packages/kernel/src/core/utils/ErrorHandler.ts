@@ -131,33 +131,35 @@ export class ErrorHandler {
         // 记录错误
         this.logError('Error occurred', e, logLevel);
 
-        // 如果需要重新抛出错误
-        if (rethrow) {
-          throw e;
-        }
-
-        // 处理恢复策略
+        // 处理恢复策略：重试优先（即使声明 rethrow，也先按 maxRetries 重试）
         if (recoveryStrategy === 'retry' && retries < maxRetries) {
           retries++;
           this.logError(`Retrying (${retries}/${maxRetries})...`, e, 'debug');
           // 同步重试，实际应用中可能需要异步
           continue;
-        } else if (recoveryStrategy === 'fallback') {
+        }
+
+        // 重试次数用尽（或非重试策略）且要求重新抛出 ⇒ 抛出当前错误
+        if (rethrow) {
+          throw e;
+        }
+
+        if (recoveryStrategy === 'fallback') {
           this.logError('Using fallback value', e, 'debug');
           return {
             success: true,
             result: fallbackValue as T,
             retries,
           };
-        } else {
-          // 'ignore' 策略
-          this.logError('Ignoring error', e, 'debug');
-          return {
-            success: false,
-            error: e,
-            retries,
-          };
         }
+
+        // 'ignore' 策略
+        this.logError('Ignoring error', e, 'debug');
+        return {
+          success: false,
+          error: e,
+          retries,
+        };
       }
     }
 
@@ -236,34 +238,36 @@ export class ErrorHandler {
         // 记录错误
         this.logError('Error occurred', e, logLevel);
 
-        // 如果需要重新抛出错误
-        if (rethrow) {
-          throw e;
-        }
-
-        // 处理恢复策略
+        // 处理恢复策略：重试优先（即使声明 rethrow，也先按 maxRetries 重试）
         if (recoveryStrategy === 'retry' && retries < maxRetries) {
           retries++;
           this.logError(`Retrying (${retries}/${maxRetries})...`, e, 'debug');
           // 等待重试间隔
           await new Promise((resolve) => setTimeout(resolve, retryInterval));
           continue;
-        } else if (recoveryStrategy === 'fallback') {
+        }
+
+        // 重试次数用尽（或非重试策略）且要求重新抛出 ⇒ 抛出当前错误
+        if (rethrow) {
+          throw e;
+        }
+
+        if (recoveryStrategy === 'fallback') {
           this.logError('Using fallback value', e, 'debug');
           return {
             success: true,
             result: fallbackValue as T,
             retries,
           };
-        } else {
-          // 'ignore' 策略
-          this.logError('Ignoring error', e, 'debug');
-          return {
-            success: false,
-            error: e,
-            retries,
-          };
         }
+
+        // 'ignore' 策略
+        this.logError('Ignoring error', e, 'debug');
+        return {
+          success: false,
+          error: e,
+          retries,
+        };
       }
     }
 

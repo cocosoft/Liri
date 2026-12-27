@@ -157,6 +157,8 @@ export interface VoiceOutputOptions {
   pitch?: number;
   /** 人设 ID（通过 TTSPersonaManager 解析语音配置） */
   personaId?: string;
+  /** 外部取消信号（如 speakText 焦点去抖），abort 时中断本次合成/播放 */
+  signal?: AbortSignal;
 }
 
 // ===================================================================

@@ -441,6 +441,7 @@ export class TTSPersonaManager {
         voice: persona.voice,
         speed: persona.speed,
         language: persona.language,
+        ...(persona.format ? { format: persona.format } : {}),
       });
 
       logger.info('TTSPersonaManager · 应用人设到配置覆盖', {

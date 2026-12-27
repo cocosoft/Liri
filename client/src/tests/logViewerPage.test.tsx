@@ -232,6 +232,18 @@ describe("LogViewerPage", () => {
     expect(screen.queryByText("页面发生错误")).not.toBeInTheDocument();
   });
 
+  it("Ctrl/Cmd+F 在系统日志 Tab 聚焦并选中搜索框", async () => {
+    render(
+      <MemoryRouter initialEntries={["/logs"]}>
+        <LogViewerPage />
+      </MemoryRouter>,
+    );
+    await screen.findByText("健康");
+    const search = screen.getByPlaceholderText(/搜索/);
+    fireEvent.keyDown(window, { key: "f", ctrlKey: true });
+    expect(search).toHaveFocus();
+  });
+
   it("Tab 具备无障碍语义并支持方向键/Home/End 切换", async () => {
     render(
       <MemoryRouter initialEntries={["/logs"]}>

@@ -48,6 +48,7 @@ function LogViewerPage() {
   const navigate = useNavigate();
   const addToast = useToastStore((s) => s.addToast);
   const [searchParams, setSearchParams] = useSearchParams();
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const setUrlParam = useCallback(
     (key: string, value: string | null) => {
       setSearchParams(
@@ -499,6 +500,19 @@ function LogViewerPage() {
     { key: "otel" as TabType, label: t("settings.logViewerTabOtel") },
   ];
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (activeTab !== "logs") return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeTab]);
+
   const handleTabKeyDown = (
     event: ReactKeyboardEvent<HTMLButtonElement>,
     index: number,
@@ -576,6 +590,7 @@ function LogViewerPage() {
                 <div className="flex flex-wrap items-center gap-4">
                   <div className="flex-1 min-w-[200px]">
                     <SearchInput
+                      inputRef={searchInputRef}
                       value={searchQuery}
                       onChange={setSearchQuery}
                       onSearch={handleSearch}

@@ -18,7 +18,6 @@ import {
   yamlQuote,
   updateKnowledgeFrontmatter,
 } from '@openliri/knowledge/frontmatter';
-
 import { handleError } from '@openliri/infra/error';
 import {
   globalEventBus,
@@ -34,6 +33,7 @@ import {
   validateCreateBase,
   validateCreateKnowledge,
   validateExportToNotebook,
+  validateImportFromFile,
   validateUpdateBase,
 } from './knowledge-request-validation';
 /** 需要 ConverterEngine 转换的二进制文件扩展名 */
@@ -1498,15 +1498,15 @@ export async function handleImportFromFile(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { filePath, baseName, tags } = JSON.parse(body);
-
-    if (!filePath) {
+    const validation = validateImportFromFile(
+      parseJsonObjectBody(await readRequestBody(req))
+    );
+    if (!validation.ok) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'filePath is required' } }));
+      res.end(JSON.stringify({ error: { message: validation.error } }));
       return;
     }
-
+    const { filePath, baseName, tags } = validation.value;
     // 沙箱权限检查
     if (!checkFilePathPermission(filePath, SandboxPermission.READ_FILE)) {
       res.writeHead(403, { 'Content-Type': 'application/json' });

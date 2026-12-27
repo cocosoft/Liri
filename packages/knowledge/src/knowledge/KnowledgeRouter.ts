@@ -693,10 +693,22 @@ export class KnowledgeRouter implements IKnowledgeSearch {
     if (typeof query !== 'string' || !query.trim()) {
       return [];
     }
+    const rawMax = Number(options?.maxResults ?? 10);
+    const maxResults = Number.isFinite(rawMax)
+      ? Math.min(200, Math.max(1, Math.floor(rawMax)))
+      : 10;
+    const rawOffset = Number(options?.offset ?? 0);
+    const offset = Number.isFinite(rawOffset)
+      ? Math.max(0, Math.floor(rawOffset))
+      : 0;
+    const rawMinScore = Number(options?.minScore ?? 0);
+    const minScore = Number.isFinite(rawMinScore)
+      ? Math.max(0, rawMinScore)
+      : 0;
     const otel = getOTelTracing();
     const span = otel.startSpanSafe('knowledge.router.search', {
       'knowledge.query': query.substring(0, 200),
-      'knowledge.max_results': options?.maxResults ?? 10,
+      'knowledge.max_results': maxResults,
     });
     const startTime = performance.now();
 
@@ -704,10 +716,6 @@ export class KnowledgeRouter implements IKnowledgeSearch {
       if (!this.initialized) {
         await this.ensureIndex();
       }
-
-      const maxResults = options?.maxResults ?? 10;
-      const minScore = options?.minScore ?? 0;
-      const offset = options?.offset ?? 0;
 
       // 查搜索缓存（B4：onlyKnowledge 纳入 key，避免工具/HTTP 两通道结果串缓存）
       const domainsKey = [...new Set(options?.domains ?? [])]

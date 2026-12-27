@@ -63,6 +63,33 @@ export function validateCreateBase(
   };
 }
 
+export function validateImportFromFile(
+  body: JsonObject | null
+): ValidationResult<{
+  filePath: string;
+  baseName?: string;
+  tags?: string[];
+}> {
+  if (!body) return { ok: false, error: '请求体必须为 JSON 对象' };
+  const { filePath, baseName, tags } = body;
+  if (typeof filePath !== 'string' || filePath.trim().length === 0) {
+    return { ok: false, error: 'filePath is required' };
+  }
+  if (baseName !== undefined && typeof baseName !== 'string') {
+    return { ok: false, error: 'baseName must be a string' };
+  }
+  if (
+    tags !== undefined &&
+    (!Array.isArray(tags) || tags.some((t) => typeof t !== 'string'))
+  ) {
+    return { ok: false, error: 'tags must be an array of strings' };
+  }
+  return {
+    ok: true,
+    value: { filePath, baseName, tags: tags as string[] | undefined },
+  };
+}
+
 export function validateExportToNotebook(
   body: JsonObject | null
 ): ValidationResult<{ docPath: string; title?: string }> {

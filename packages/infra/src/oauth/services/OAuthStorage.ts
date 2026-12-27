@@ -236,14 +236,14 @@ class OAuthStorageImpl implements OAuthStorage {
     }
 
     try {
-      const keys: string[] = [];
+      const keys = new Set<string>();
       let key: Buffer | null = null;
       for (const file of files) {
         if (!file.endsWith('.token.enc')) continue;
         const base = file.slice(0, -'.token.enc'.length);
         if (!base.startsWith('v2_')) {
           // 旧版文件无法反推原始 serverKey，保持历史行为返回清洗后的文件名
-          keys.push(base);
+          keys.add(base);
           continue;
         }
         if (key === null) {
@@ -261,13 +261,13 @@ class OAuthStorageImpl implements OAuthStorage {
             );
             continue;
           }
-          keys.push(serverKey);
+          keys.add(serverKey);
         } catch (error) {
           logger.error(`跳过无法读取的 OAuth 令牌文件 ${file}:`, error);
           continue;
         }
       }
-      return keys;
+      return Array.from(keys);
     } catch (error) {
       logger.error('Failed to list OAuth token storage:', error);
       throw error;

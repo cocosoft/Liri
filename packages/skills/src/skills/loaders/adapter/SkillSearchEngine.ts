@@ -60,13 +60,15 @@ export interface SearchEngineAdapter {
   getLocalStore(): { getSkillsPath(): string };
 }
 
-const KNOWN_SKILL_SOURCES = new Set([
+export const BUILTIN_SKILL_SOURCES = [
   'clawhub',
   'github',
   'hermes',
   'gitee',
   'skillhub',
-]);
+] as const;
+
+const KNOWN_SKILL_SOURCES = new Set<string>(BUILTIN_SKILL_SOURCES);
 
 export type SkillSourceValidationError = Error & {
   code: 'SKILL_SOURCE_VALIDATION';
@@ -144,7 +146,7 @@ export class SkillSearchEngine {
     opts?: { category?: string; tags?: string[]; source?: string }
   ): Promise<LocalSkillSearchResult[]> {
     const results = await this.adapter.searchSkills(query, opts);
-    return results.map((r) => ({
+    const mapped = results.map((r) => ({
       skill: {
         id: r.id,
         name: r.name,
@@ -158,12 +160,19 @@ export class SkillSearchEngine {
       source: resolveResultSource(r.id, this.adapter.name),
       installed: r.installed,
     }));
+    if (opts?.source && KNOWN_SKILL_SOURCES.has(opts.source)) {
+      return mapped.filter((r) => r.source === opts.source);
+    }
+    return mapped;
   }
 
   // ── 源管理 ────────────────────────────────────────
 
   getSourceNames(): string[] {
-    return Array.from(this.sources.keys());
+    const custom = Array.from(this.sources.keys()).filter(
+      (name) => !KNOWN_SKILL_SOURCES.has(name)
+    );
+    return [...BUILTIN_SKILL_SOURCES, ...custom];
   }
 
   addCustomSource(name: string, apiBaseUrl: string): void {

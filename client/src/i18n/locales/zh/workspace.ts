@@ -51,6 +51,7 @@ const zhWorkspace = {
     noConfigItems: "暂无可配置项",
     saveConfig: "保存配置",
     configSaveFailed: "保存配置失败",
+    versionsLabel: "版本记录：",
     pageIndicator: "{{page}} / {{total}}",
   },
   tts: {

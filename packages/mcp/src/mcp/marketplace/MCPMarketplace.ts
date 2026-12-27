@@ -282,6 +282,14 @@ export class MCPMarketplace {
   }
 
   /**
+   * 服务器是否启用（未安装返回 false）
+   */
+  isServerEnabled(name: string): boolean {
+    const server = this.store.getServer(name);
+    return server ? server.enabled : false;
+  }
+
+  /**
    * 切换服务器启用/禁用
    */
   async toggleServer(name: string, enabled: boolean): Promise<void> {

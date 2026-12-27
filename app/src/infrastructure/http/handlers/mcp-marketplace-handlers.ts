@@ -699,11 +699,11 @@ export async function handleMCPListTools(
     }> = [];
 
     for (const info of serverInfos) {
+      const serverEnabled = mcpSystem.marketplace.isServerEnabled(info.name);
       for (const tool of info.tools || []) {
-        const enabled = !mcpSystem.marketplace.isToolDisabled(
-          info.name,
-          tool.name
-        );
+        const enabled =
+          serverEnabled &&
+          !mcpSystem.marketplace.isToolDisabled(info.name, tool.name);
         tools.push({
           name: tool.name,
           description: tool.description || '',

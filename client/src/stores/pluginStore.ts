@@ -6,6 +6,7 @@ import {
   type PendingPlugin,
   type PluginCapabilityState,
   type PluginConfigView,
+  type MarketplacePluginVersion,
 } from "../services/pluginMarketplaceService";
 import { handleClientError } from "@/utils/handleError";
 
@@ -28,6 +29,8 @@ interface PluginStoreState {
   error: string | null;
   /** 当前详情 */
   selectedPlugin: MarketplacePlugin | null;
+  /** 当前插件版本列表 */
+  selectedPluginVersions: MarketplacePluginVersion[];
   /** 详情弹窗 */
   showDetail: boolean;
   /** 卸载确认 */
@@ -80,6 +83,7 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   operatingId: null,
   error: null,
   selectedPlugin: null,
+  selectedPluginVersions: [],
   showDetail: false,
   confirmUninstallId: null,
   page: 1,
@@ -184,7 +188,11 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
     set({ error: null });
     try {
       const detail = await pluginMarketplaceService.getPluginDetail(pluginId);
-      set({ selectedPlugin: detail.plugin, showDetail: true });
+      set({
+        selectedPlugin: detail.plugin,
+        selectedPluginVersions: detail.versions || [],
+        showDetail: true,
+      });
     } catch (err) {
       handleClientError(err, {
         module: "stores:plugins",
@@ -277,7 +285,12 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
 
   setQuery: (query) => set({ query, page: 1 }),
   clearError: () => set({ error: null }),
-  closeDetail: () => set({ showDetail: false, selectedPlugin: null }),
+  closeDetail: () =>
+    set({
+      showDetail: false,
+      selectedPlugin: null,
+      selectedPluginVersions: [],
+    }),
   promptUninstall: (pluginId) => set({ confirmUninstallId: pluginId }),
   cancelUninstall: () => set({ confirmUninstallId: null }),
   setPage: async (page) => {

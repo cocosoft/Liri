@@ -304,6 +304,7 @@ function PluginMarketPage() {
     promptUninstall,
     cancelUninstall,
     isInstalled,
+    selectedPluginVersions,
   } = usePluginStore();
   const { addToast } = useToastStore();
 
@@ -810,6 +811,26 @@ function PluginMarketPage() {
                   </div>
                 )}
               </div>
+              {selectedPluginVersions.length > 0 && (
+                <div className="mt-4">
+                  <div className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1">
+                    {t("pluginMarket.versionsLabel")}
+                  </div>
+                  <div className="max-h-40 overflow-y-auto space-y-1">
+                    {selectedPluginVersions.map((version) => (
+                      <div
+                        key={version.version}
+                        className="flex items-center justify-between gap-3 text-xs text-gray-600 dark:text-gray-300"
+                      >
+                        <span className="font-mono">v{version.version}</span>
+                        <span className="text-gray-400 dark:text-gray-500">
+                          {version.publishedAt}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

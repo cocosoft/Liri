@@ -46,6 +46,12 @@ export interface PendingPlugin {
   state: string;
 }
 
+export interface MarketplacePluginVersion {
+  version: string;
+  publishedAt: string;
+  releaseNotes?: string;
+}
+
 export interface PluginMarketplaceSearchResult {
   plugins: MarketplacePlugin[];
   total: number;
@@ -123,11 +129,11 @@ class PluginMarketplaceService {
 
   async getPluginDetail(pluginId: string): Promise<{
     plugin: MarketplacePlugin | null;
-    versions: Array<{ version: string; publishedAt: string }>;
+    versions: MarketplacePluginVersion[];
   }> {
     return http.get<{
       plugin: MarketplacePlugin | null;
-      versions: Array<{ version: string; publishedAt: string }>;
+      versions: MarketplacePluginVersion[];
     }>(ENDPOINTS.plugins.marketplacePlugin(pluginId));
   }
 

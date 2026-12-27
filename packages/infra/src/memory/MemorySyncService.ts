@@ -79,7 +79,12 @@ export class MemorySyncService {
    * @returns 预取的记忆条目
    */
   async prefetchAll(limit?: number): Promise<ExternalMemoryEntry[]> {
-    const maxEntries = limit || this.config.maxEntriesPerSync;
+    // GitHub #1246：显式 0/负值不能被 || 当成默认上限；非有限数回退默认
+    const rawLimit = limit ?? this.config.maxEntriesPerSync;
+    const maxEntries =
+      typeof rawLimit === 'number' && Number.isFinite(rawLimit)
+        ? Math.max(0, Math.floor(rawLimit))
+        : Math.max(0, Math.floor(this.config.maxEntriesPerSync));
 
     if (
       this.prefetchCache.length > 0 &&

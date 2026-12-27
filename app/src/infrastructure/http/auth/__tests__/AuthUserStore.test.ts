@@ -10,7 +10,13 @@
  */
 
 import { describe, expect, it, afterAll } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AuthUserStore } from '../AuthUserStore';
@@ -90,6 +96,66 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     expect(carol).toBeDefined();
     expect(carol!.role).toBe('user');
     expect(carol!.passwordHash).not.toContain('secret-pass');
+  });
+
+  it('addUser 使用 scrypt 版本化哈希（issue #113）', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const filePath = join(tmpDir, 'users.json');
+    const store = new AuthUserStore(filePath);
+    store.addUser('dave', 'secret-pass');
+
+    const raw = JSON.parse(readFileSync(filePath, 'utf8')) as Array<{
+      username: string;
+      passwordHash: string;
+      salt: string;
+      passwordAlgorithm?: string;
+    }>;
+    const dave = raw.find((u) => u.username === 'dave');
+    expect(dave?.passwordAlgorithm).toBe('scrypt');
+    const legacyHash = createHash('sha256')
+      .update(`${dave!.salt}:secret-pass`)
+      .digest('hex');
+    expect(dave?.passwordHash).not.toBe(legacyHash);
+    expect(store.verify('dave', 'secret-pass')).toBe(true);
+    expect(store.verify('dave', 'wrong-pass')).toBe(false);
+  });
+
+  it('legacy sha256 记录仍可登录，并在成功后自动升级为 scrypt（issue #113）', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const filePath = join(tmpDir, 'users.json');
+    const salt = '0011223344556677';
+    const legacyHash = createHash('sha256')
+      .update(`${salt}:old-pass`)
+      .digest('hex');
+    writeFileSync(
+      filePath,
+      JSON.stringify([
+        {
+          username: 'legacy',
+          passwordHash: legacyHash,
+          salt,
+          role: 'user',
+          createdAt: 1,
+        },
+      ])
+    );
+
+    const store = new AuthUserStore(filePath);
+    expect(store.verify('legacy', 'old-pass')).toBe(true);
+    expect(store.verify('legacy', 'wrong-pass')).toBe(false);
+
+    const reloadedRaw = JSON.parse(readFileSync(filePath, 'utf8')) as Array<{
+      username: string;
+      passwordHash: string;
+      passwordAlgorithm?: string;
+    }>;
+    const upgraded = reloadedRaw.find((u) => u.username === 'legacy');
+    expect(upgraded?.passwordAlgorithm).toBe('scrypt');
+    expect(upgraded?.passwordHash).not.toBe(legacyHash);
+    const reloaded = new AuthUserStore(filePath);
+    expect(reloaded.verify('legacy', 'old-pass')).toBe(true);
   });
 
   it('listTenantUsers：只回已绑定租户的身份，按租户→用户排序（启动期按身份恢复用）', () => {

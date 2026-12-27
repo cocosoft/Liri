@@ -27,7 +27,12 @@
  * tokens 保持内存（会话令牌重启失效属合理安全语义，需重新登录）。
  */
 
-import { createHash, randomBytes } from 'node:crypto';
+import {
+  createHash,
+  randomBytes,
+  scryptSync,
+  timingSafeEqual,
+} from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { resolveDataSubDir } from '@openliri/infra/environment';
@@ -44,6 +49,8 @@ export interface StoredAuthUser {
   username: string;
   passwordHash: string;
   salt: string;
+  /** 口令哈希算法；缺省（存量 users.json）⇒ 旧 sha256(salt:password) */
+  passwordAlgorithm?: 'scrypt' | 'sha256';
   role: AuthUserRole;
   createdAt: number;
   /**
@@ -55,8 +62,28 @@ export interface StoredAuthUser {
   tenantId?: string;
 }
 
-function hashPassword(password: string, salt: string): string {
+const SCRYPT_KEY_LENGTH = 64;
+const SCRYPT_SALT_BYTES = 16;
+
+/** 旧算法：仅用于验证存量 users.json 记录（成功后升级为 scrypt） */
+function hashPasswordLegacy(password: string, salt: string): string {
   return createHash('sha256').update(`${salt}:${password}`).digest('hex');
+}
+
+/** 新算法：scrypt 慢哈希（64 字节派生密钥） */
+function hashPasswordScrypt(password: string, salt: string): string {
+  return scryptSync(password, salt, SCRYPT_KEY_LENGTH, {
+    N: 16384,
+    r: 8,
+    p: 1,
+  }).toString('hex');
+}
+
+/** 恒定时间比较两个十六进制摘要（长度不等直接 false，不抛异常） */
+function hashesEqual(actualHex: string, expectedHex: string): boolean {
+  const actual = Buffer.from(actualHex, 'hex');
+  const expected = Buffer.from(expectedHex, 'hex');
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
 /** auth 用户存储：加载/保存 users.json */
@@ -129,10 +156,11 @@ export class AuthUserStore {
     role: AuthUserRole = 'user',
     tenantId?: string
   ): void {
-    const salt = randomBytes(8).toString('hex');
+    const salt = randomBytes(SCRYPT_SALT_BYTES).toString('hex');
     this.users.set(username, {
       username,
-      passwordHash: hashPassword(password, salt),
+      passwordHash: hashPasswordScrypt(password, salt),
+      passwordAlgorithm: 'scrypt',
       salt,
       role,
       createdAt: Date.now(),
@@ -209,11 +237,31 @@ export class AuthUserStore {
     return unbound;
   }
 
-  /** 校验用户密码（不存在返回 false） */
+  /** 校验用户密码（不存在返回 false）；存量 sha256 记录验证成功后自动升级为 scrypt */
   verify(username: string, password: string): boolean {
     const user = this.users.get(username);
     if (!user) return false;
-    return hashPassword(password, user.salt) === user.passwordHash;
+
+    if (user.passwordAlgorithm === 'scrypt') {
+      return hashesEqual(
+        hashPasswordScrypt(password, user.salt),
+        user.passwordHash
+      );
+    }
+
+    const legacyOk = hashesEqual(
+      hashPasswordLegacy(password, user.salt),
+      user.passwordHash
+    );
+    if (!legacyOk) return false;
+
+    const newSalt = randomBytes(SCRYPT_SALT_BYTES).toString('hex');
+    user.salt = newSalt;
+    user.passwordHash = hashPasswordScrypt(password, newSalt);
+    user.passwordAlgorithm = 'scrypt';
+    this.save();
+    logger.info('auth:passwordHashUpgraded', { username });
+    return true;
   }
 
   get size(): number {

@@ -43,10 +43,43 @@ let authUserStore = new AuthUserStore();
  *
  * `tenantId` 来自**账号属性**（`users.json`），不是请求自报；缺省 ⇒ `'local'`。
  */
-export const authTokens = new Map<
-  string,
-  { username: string; permissions: string[]; tenantId?: string }
->();
+export interface AuthTokenSession {
+  username: string;
+  permissions: string[];
+  tenantId?: string;
+  /** 过期时间（ms）；缺省仅用于测试注入/旧内存态兼容 */
+  expiresAt?: number;
+  role?: 'admin' | 'user';
+  userId?: string;
+  createdAt?: number;
+}
+
+/** 登录会话有效期：24 小时（与登录响应 expires_at 同源） */
+export const AUTH_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+
+export const authTokens = new Map<string, AuthTokenSession>();
+
+/**
+ * 读取有效会话（唯一入口）：过期会话立即从 Map 清理并返回 undefined。
+ */
+export function getAuthSession(
+  token: string,
+  now: number = Date.now()
+): AuthTokenSession | undefined {
+  if (!token) return undefined;
+  const session = authTokens.get(token);
+  if (!session) return undefined;
+  if (session.expiresAt !== undefined && session.expiresAt <= now) {
+    authTokens.delete(token);
+    return undefined;
+  }
+  return session;
+}
+
+function extractBearerToken(req: http.IncomingMessage): string {
+  const authHeader = req.headers['authorization'] || '';
+  return authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+}
 
 /** 测试注入：替换用户存储（避免写真实 `{data}/auth/users.json`）；生产路径不调用 */
 export function __setAuthUserStoreForTest(store: AuthUserStore): void {
@@ -105,7 +138,7 @@ export function checkAdminRequest(req: http.IncomingMessage): AdminCheckResult {
   const authHeader = req.headers['authorization'] || '';
   if (!authHeader.startsWith('Bearer ')) return 'ok';
   const token = authHeader.slice(7);
-  const session = authTokens.get(token);
+  const session = getAuthSession(token);
   if (!session) return 'unauthorized';
   return session.permissions.includes('admin') ? 'ok' : 'forbidden';
 }
@@ -148,29 +181,36 @@ export async function handleAuthLogin(
     const permissions = isAdmin
       ? ['admin', 'read', 'write']
       : ['read', 'write'];
-    const token = `token_${Date.now()}_${randomIdSuffix(32)}`;
+    const now = Date.now();
+    const expiresAt = now + AUTH_TOKEN_TTL_MS;
+    const userId = `user_${now}`;
+    const createdAt = storedUser.createdAt ?? now;
+    const token = `token_${now}_${randomIdSuffix(32)}`;
     authTokens.set(token, {
       username,
       permissions,
       // 租户取自**账号属性**（老用户无该字段 ⇒ 空 ⇒ 解析时回落 `'local'`）
       tenantId: storedUser.tenantId,
+      expiresAt,
+      role: isAdmin ? 'admin' : 'user',
+      userId,
+      createdAt,
     });
     // 权限只随 Bearer 进入请求级身份（`requestIdentity`）；不写进程级角色（2026-11-03）。
 
-    const now = Date.now();
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
         token,
         user: {
-          id: `user_${now}`,
+          id: userId,
           username,
           email: '',
           role: isAdmin ? 'admin' : 'user',
           trustLevel: 2,
-          created_at: now,
+          created_at: createdAt,
         },
-        expires_at: now + 86400000,
+        expires_at: expiresAt,
       })
     );
   } catch (err) {
@@ -259,29 +299,35 @@ export async function handleAuthRegister(
       return;
     }
 
+    const now = Date.now();
     authUserStore.addUser(username, password, 'user', tenantId);
-    const token = `token_${Date.now()}_${randomIdSuffix(32)}`;
+    const expiresAt = now + AUTH_TOKEN_TTL_MS;
+    const userId = `user_${now}`;
+    const token = `token_${now}_${randomIdSuffix(32)}`;
     authTokens.set(token, {
       username,
       permissions: ['read', 'write'],
       tenantId,
+      expiresAt,
+      role: 'user',
+      userId,
+      createdAt: now,
     });
     // 权限只随 Bearer 进入请求级身份；不写进程级角色（2026-11-03）。
 
-    const now = Date.now();
     res.writeHead(201, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
         token,
         user: {
-          id: `user_${now}`,
+          id: userId,
           username,
           email: '',
           role: 'user',
           trustLevel: 2,
           created_at: now,
         },
-        expires_at: now + 86400000,
+        expires_at: expiresAt,
       })
     );
   } catch (err) {
@@ -297,8 +343,7 @@ export async function handleAuthLogout(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const authHeader = req.headers['authorization'] || '';
-    const token = authHeader.replace('Bearer ', '');
+    const token = extractBearerToken(req);
 
     if (token) {
       authTokens.delete(token);
@@ -319,26 +364,29 @@ export async function handleAuthMe(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const authHeader = req.headers['authorization'] || '';
-    const token = authHeader.replace('Bearer ', '');
-
-    const session = authTokens.get(token);
+    const token = extractBearerToken(req);
+    const session = getAuthSession(token);
     if (!session) {
       res.writeHead(401, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: { message: 'Not authenticated' } }));
       return;
     }
 
+    const storedUser = authUserStore.getUser(session.username);
     const now = Date.now();
+    const role =
+      session.role ??
+      storedUser?.role ??
+      (session.permissions.includes('admin') ? 'admin' : 'user');
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
-        id: `user_${now}`,
+        id: session.userId ?? `user_${session.username}`,
         username: session.username,
         email: '',
-        role: 'user',
+        role,
         trustLevel: 2,
-        created_at: now,
+        created_at: session.createdAt ?? storedUser?.createdAt ?? now,
         permissions: session.permissions,
         // 多租户 P3：当前会话生效的租户（缺省 / 老 token ⇒ local）
         tenantId: session.tenantId ?? LOCAL_TENANT_ID,
@@ -357,10 +405,8 @@ export async function handleAuthPermissions(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const authHeader = req.headers['authorization'] || '';
-    const token = authHeader.replace('Bearer ', '');
-
-    const session = authTokens.get(token);
+    const token = extractBearerToken(req);
+    const session = getAuthSession(token);
     if (!session) {
       res.writeHead(401, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: { message: 'Not authenticated' } }));

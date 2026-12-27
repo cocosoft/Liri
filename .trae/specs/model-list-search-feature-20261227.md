@@ -2,7 +2,7 @@
 
 - Issue: [#469](https://github.com/cocosoft/Liri/issues/469) `[feature] 模型列表支持关键词搜索（名称/模型ID/供应商/能力）`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/components/modelAdmin/modelListFilter.ts`（新增）
   - `client/src/components/modelAdmin/__tests__/modelListFilter.test.ts`（新增）
@@ -83,6 +83,11 @@
 - 不改 Provider/Task Tab 搜索。
 - 不做能力多选/供应商下拉高级筛选（后续可扩展）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #469）
+- 新增 `modelListFilter.ts` `filterModels(models, query)`：匹配 name/modelId/provider/type/capabilities，大小写不敏感、trim、空查询返回原引用。
+- `ModelPage.tsx`：新增 `modelListQuery` state、`visibleModels` useMemo、列表上方搜索输入；渲染按 `visibleModels`，模型存在但无匹配时显示 `modelListNoMatch` 空态。
+- zh/en 新增 `modelListSearchPlaceholder` / `modelListNoMatch`。
+- 新增 `modelListFilter.test.ts`（字段/大小写/边界）与 `modelPageModelSearchWiring.test.ts`（UI 接线/空态/i18n）。
+- 验证：client 定向回归 **17 pass / 0 fail**；`client` typecheck 通过；改动文件 ESLint 0 error（`ModelPage` 仅存 1 条既有 hook warning）。

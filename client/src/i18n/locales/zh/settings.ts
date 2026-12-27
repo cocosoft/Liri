@@ -591,6 +591,8 @@ const zhSettings = {
     modelSyncOfficialPricing: "同步官方价格",
     modelAddModel: "添加模型",
     modelNoModelsAvailable: "暂无可用模型",
+    modelListSearchPlaceholder: "搜索模型名称 / 模型 ID / 供应商 / 能力",
+    modelListNoMatch: "没有匹配的模型",
     modelAddProviderHint: "请在 Provider 管理页面添加供应商",
     modelProbeResultTitle: "最近一次能力检测结果",
     // eslint-disable-next-line no-template-curly-in-string -- 值内 "$" 为字面量前缀，{ {input} } 才是 i18next 插值

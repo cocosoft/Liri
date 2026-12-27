@@ -18,6 +18,7 @@ import {
   buildInlineModelUpdate,
   formatCapabilities,
 } from "../modelAdmin/modelEditForm";
+import { filterModels } from "../modelAdmin/modelListFilter";
 import {
   modelService,
   type CapabilityProbeResult,
@@ -101,6 +102,7 @@ function ProviderPage() {
     null,
   );
   const [modelSearchText, setModelSearchText] = useState("");
+  const [modelListQuery, setModelListQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 50;
   const [totalModels, setTotalModels] = useState(0);
@@ -169,6 +171,11 @@ function ProviderPage() {
   const activeProviders = useMemo(
     () => store.providers.filter((p) => p.isActive),
     [store.providers],
+  );
+
+  const visibleModels = useMemo(
+    () => filterModels(models, modelListQuery),
+    [models, modelListQuery],
   );
 
   const openEditor = useCallback((provider?: ProviderInfo) => {
@@ -933,6 +940,18 @@ function ProviderPage() {
               </button>
             </div>
 
+            {models.length > 0 && (
+              <div className="mb-4">
+                <input
+                  type="text"
+                  value={modelListQuery}
+                  onChange={(e) => setModelListQuery(e.target.value)}
+                  placeholder={t("settings.modelListSearchPlaceholder")}
+                  className="w-full px-4 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-sm"
+                />
+              </div>
+            )}
+
             {/* N-59 后续：供应商已被删除的模型（孤儿）—— 仅在有孤儿时渲染。
                 这些模型因无匹配供应商不会出现在下方主列表中，此处给出重绑/删除入口。 */}
             {store.orphanModels.length > 0 && (
@@ -1030,9 +1049,15 @@ function ProviderPage() {
                   {t("settings.modelAddProviderHint")}
                 </p>
               </div>
+            ) : visibleModels.length === 0 ? (
+              <div className="text-center py-16">
+                <p className="text-gray-400 dark:text-gray-500 text-sm">
+                  {t("settings.modelListNoMatch")}
+                </p>
+              </div>
             ) : (
               <div className="space-y-2">
-                {models.map((model) => (
+                {visibleModels.map((model) => (
                   <div
                     key={model.id}
                     className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4 hover:border-gray-300 dark:hover:border-gray-600 transition-colors"

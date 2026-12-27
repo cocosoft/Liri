@@ -195,7 +195,7 @@ export function createQRGenerateTool(): Tool {
             required: false,
           },
         ],
-        aliases: ['qr_generate'],
+        aliases: ['qr_generate', 'qr_create'],
         searchTips: ['qr', 'generate', 'barcode'],
         enabled: true,
         readOnly: false,

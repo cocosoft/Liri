@@ -218,7 +218,7 @@ export function createImageCropTool(): Tool {
             required: true,
           },
         ],
-        aliases: ['img_crop'],
+        aliases: ['img_crop', 'image_crop'],
         searchTips: ['image', 'crop'],
         enabled: true,
         readOnly: false,

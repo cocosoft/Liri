@@ -233,7 +233,7 @@ export function createImageWatermarkTool(): Tool {
             required: false,
           },
         ],
-        aliases: ['img_watermark'],
+        aliases: ['img_watermark', 'image_watermark'],
         searchTips: ['image', 'watermark'],
         enabled: true,
         readOnly: false,

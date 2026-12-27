@@ -219,7 +219,7 @@ export function createImageAdjustTool(): Tool {
             required: false,
           },
         ],
-        aliases: ['img_adjust'],
+        aliases: ['img_adjust', 'image_adjust'],
         searchTips: ['image', 'adjust'],
         enabled: true,
         readOnly: false,

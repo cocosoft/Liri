@@ -208,7 +208,7 @@ export function createMediaDeleteBatchTool(): Tool {
         enabled: true,
         readOnly: false,
         destructive: true,
-        concurrencySafe: true,
+        concurrencySafe: false,
         deferred: false,
         alwaysLoad: false,
         interruptBehavior: 'block',

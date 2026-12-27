@@ -176,7 +176,7 @@ export function createImageRotateTool(): Tool {
             required: true,
           },
         ],
-        aliases: ['img_rotate'],
+        aliases: ['img_rotate', 'image_rotate'],
         searchTips: ['image', 'rotate'],
         enabled: true,
         readOnly: false,

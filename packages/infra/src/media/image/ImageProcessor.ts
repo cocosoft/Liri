@@ -287,6 +287,20 @@ export class ImageProcessor {
   ): Promise<ProcessResult> {
     const originalSize = fs.statSync(input).size;
     try {
+      // Issue #1384：非法方向必须在写盘前明确失败，不能静默输出未翻转原图并报成功
+      if (
+        direction !== 'horizontal' &&
+        direction !== 'vertical' &&
+        direction !== 'both'
+      ) {
+        return {
+          success: false,
+          filePath: output,
+          originalSize,
+          processedSize: 0,
+          error: `Unsupported direction: ${String(direction)}`,
+        };
+      }
       fs.mkdirSync(path.dirname(output), { recursive: true });
       let pipeline = getSharp()(input);
       if (direction === 'horizontal' || direction === 'both')

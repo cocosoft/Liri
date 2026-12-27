@@ -162,6 +162,22 @@ describe('A3 EventBus.waterfall', () => {
     await expect(bus.waterfall('loop', 'v')).rejects.toThrow(/Reentrant/);
   });
 
+  it('并发的独立 waterfall 调用（同 event）互不阻塞，均成功返回', async () => {
+    const bus = new EventBusImpl();
+    bus.onWaterfall<string>('concurrent', async (value, next) => {
+      await sleep(20);
+      return next(`${value}!`);
+    });
+
+    const [r1, r2] = await Promise.all([
+      bus.waterfall('concurrent', 'a'),
+      bus.waterfall('concurrent', 'b'),
+    ]);
+
+    expect(r1).toBe('a!');
+    expect(r2).toBe('b!');
+  });
+
   it('与 publish/subscribe 监听器隔离（互不调用）', async () => {
     const bus = new EventBusImpl();
     let publishListenerCalled = false;

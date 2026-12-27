@@ -7,6 +7,7 @@ import {
   getLogger as resolveCoreLogger,
   type ILogger,
 } from '../loggerFacade.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
 
 let _logger: ILogger | null = null;
 function getLogger(): ILogger {
@@ -160,8 +161,10 @@ export class EventBusImpl implements EventBus {
     Array<{ handler: WaterfallHandler<any>; priority: number; seq: number }>
   >();
   private waterfallSeq = 0;
-  /** A3：防同 event 链内重入 */
-  private activeWaterfalls = new Set<string>();
+  /** A3：按异步调用链记录活动 waterfall（并发独立调用互不阻塞，仅同链重入被拒） */
+  private waterfallContext = new AsyncLocalStorage<
+    Map<string, { active: boolean }>
+  >();
   private eventLogger?: (message: string) => void;
   #historyEnabled: boolean;
   #maxHistorySize: number;
@@ -382,89 +385,94 @@ export class EventBusImpl implements EventBus {
     const handlers = this.waterfallHandlers.get(event);
     if (!handlers || handlers.length === 0) return value;
 
-    if (this.activeWaterfalls.has(event)) {
+    const store = this.waterfallContext.getStore();
+    if (store?.get(event)?.active) {
       throw createWaterfallReentrantError(event);
     }
-    this.activeWaterfalls.add(event);
+    const nextStore = new Map(store ?? []);
+    const marker = { active: true };
+    nextStore.set(event, marker);
 
-    try {
-      const sorted = [...handlers].sort(
-        (a, b) => a.priority - b.priority || a.seq - b.seq
-      );
-      let timedOut = false;
+    return this.waterfallContext.run(nextStore, async () => {
+      try {
+        const sorted = [...handlers].sort(
+          (a, b) => a.priority - b.priority || a.seq - b.seq
+        );
+        let timedOut = false;
 
-      const run = async (index: number, current: T): Promise<T> => {
-        if (timedOut) return current;
-        if (index >= sorted.length) return current;
-        const entry = sorted[index]!;
-        let nextCalled = false;
+        const run = async (index: number, current: T): Promise<T> => {
+          if (timedOut) return current;
+          if (index >= sorted.length) return current;
+          const entry = sorted[index]!;
+          let nextCalled = false;
 
-        const next = (nextValue?: T): Promise<T> => {
-          if (timedOut) return Promise.resolve(current);
-          if (nextCalled) {
-            return Promise.reject(
-              new Error(
-                `[EventBus] next() called multiple times in waterfall "${event}"`
-              )
-            );
-          }
-          nextCalled = true;
-          return run(
-            index + 1,
-            nextValue === undefined ? current : nextValue
-          );
-        };
-
-        try {
-          const returned = await entry.handler(current, next);
-          // 未调用 next ⇒ 短路；调用 next 时由 handler 返回 next 的结果
-          return returned as T;
-        } catch (error) {
-          if (failClosed || isWaterfallReentrantError(error)) throw error;
-          getLogger().warning(
-            `[EventBus] waterfall handler failed (fail-open) for "${event}"`,
-            { error: String(error) }
-          );
-          if (timedOut || nextCalled) {
-            // 已推进过后续链/已超时后失败 ⇒ 无法安全重放，降级为当前输入值
-            return current;
-          }
-          return run(index + 1, current);
-        }
-      };
-
-      const execute = (): Promise<T> => run(0, value);
-
-      if (typeof timeoutMs === 'number' && timeoutMs > 0) {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        try {
-          const timeoutPromise = new Promise<never>((_, reject) => {
-            timer = setTimeout(() => {
-              timedOut = true;
-              reject(
+          const next = (nextValue?: T): Promise<T> => {
+            if (timedOut) return Promise.resolve(current);
+            if (nextCalled) {
+              return Promise.reject(
                 new Error(
-                  `[EventBus] waterfall timed out after ${timeoutMs}ms for event "${event}"`
+                  `[EventBus] next() called multiple times in waterfall "${event}"`
                 )
               );
-            }, timeoutMs);
-          });
-          return await Promise.race([execute(), timeoutPromise]);
-        } finally {
-          if (timer !== undefined) clearTimeout(timer);
-        }
-      }
+            }
+            nextCalled = true;
+            return run(
+              index + 1,
+              nextValue === undefined ? current : nextValue
+            );
+          };
 
-      return await execute();
-    } catch (error) {
-      if (failClosed || isWaterfallReentrantError(error)) throw error;
-      getLogger().warning(
-        `[EventBus] waterfall failed (fail-open), fallback to original value for "${event}"`,
-        { error: String(error) }
-      );
-      return value;
-    } finally {
-      this.activeWaterfalls.delete(event);
-    }
+          try {
+            const returned = await entry.handler(current, next);
+            // 未调用 next ⇒ 短路；调用 next 时由 handler 返回 next 的结果
+            return returned as T;
+          } catch (error) {
+            if (failClosed || isWaterfallReentrantError(error)) throw error;
+            getLogger().warning(
+              `[EventBus] waterfall handler failed (fail-open) for "${event}"`,
+              { error: String(error) }
+            );
+            if (timedOut || nextCalled) {
+              // 已推进过后续链/已超时后失败 ⇒ 无法安全重放，降级为当前输入值
+              return current;
+            }
+            return run(index + 1, current);
+          }
+        };
+
+        const execute = (): Promise<T> => run(0, value);
+
+        if (typeof timeoutMs === 'number' && timeoutMs > 0) {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            const timeoutPromise = new Promise<never>((_, reject) => {
+              timer = setTimeout(() => {
+                timedOut = true;
+                reject(
+                  new Error(
+                    `[EventBus] waterfall timed out after ${timeoutMs}ms for event "${event}"`
+                  )
+                );
+              }, timeoutMs);
+            });
+            return await Promise.race([execute(), timeoutPromise]);
+          } finally {
+            if (timer !== undefined) clearTimeout(timer);
+          }
+        }
+
+        return await execute();
+      } catch (error) {
+        if (failClosed || isWaterfallReentrantError(error)) throw error;
+        getLogger().warning(
+          `[EventBus] waterfall failed (fail-open), fallback to original value for "${event}"`,
+          { error: String(error) }
+        );
+        return value;
+      } finally {
+        marker.active = false;
+      }
+    });
   }
 
   /**

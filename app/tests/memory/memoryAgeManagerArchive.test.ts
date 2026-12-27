@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   MemoryAgeManager,
   type ArchiveCandidate,
+  type ArchiveMemoryInput,
 } from '@openliri/infra/memory/utils/MemoryAgeManager';
 
 type CheckableManager = {
@@ -11,7 +12,7 @@ type CheckableManager = {
 
 function makeManager(overrides: {
   archiveHour: number;
-  getMemories?: () => Promise<Array<{ id: string; createdAt: number }>>;
+  getMemories?: () => Promise<ArchiveMemoryInput[]>;
   onArchive?: (candidates: ArchiveCandidate[]) => Promise<void>;
 }): MemoryAgeManager {
   return new MemoryAgeManager({
@@ -64,6 +65,28 @@ describe('MemoryAgeManager 自动归档调度（#98）', () => {
     expect(getCalls).toBe(1);
     expect(archived.map((c) => c.memoryId)).toEqual(['stale-1']);
     expect(scheduleCalls).toBe(1);
+  });
+
+  it('近期活跃/置顶/高重要度记忆不进入自动归档候选（#145）', async () => {
+    const manager = new MemoryAgeManager();
+    const day = 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    const candidates = await manager.findArchiveCandidates([
+      {
+        id: 'recently-used',
+        createdAt: now - 200 * day,
+        updatedAt: now - day,
+      },
+      { id: 'pinned', createdAt: now - 200 * day, isPinned: true },
+      {
+        id: 'important',
+        createdAt: now - 200 * day,
+        importance: 0.8,
+      },
+      { id: 'normal-old', createdAt: now - 200 * day },
+    ]);
+
+    expect(candidates.map((c) => c.memoryId)).toEqual(['normal-old']);
   });
 
   it('未提供记忆来源时不把无候选当作已归档成功', async () => {

@@ -1006,6 +1006,9 @@ async function startDeferredPrefetches(): Promise<void> {
                 (await autoArchiveMm.getAllMemories()).map((m) => ({
                   id: m.id,
                   createdAt: m.createdAt.getTime(),
+                  updatedAt: m.updatedAt.getTime(),
+                  isPinned: m.metadata.isPinned === true,
+                  importance: m.metadata.importance,
                 })),
               onArchive: async (candidates) => {
                 for (const candidate of candidates) {

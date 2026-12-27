@@ -61,21 +61,30 @@ export function resolveModelImageOverride(
 ): unknown {
   if (!globalConfig || !modelId) return undefined;
 
-  const prefix = `models.overrides.${modelId}.`;
+  // 写入端经 encodeURIComponent(modelId) 生成 config 键（如 qwen3-vl:latest →
+  // qwen3-vl%3Alatest）；兼容原始与编码两种形态的扁平键。
+  const ids = Array.from(new Set([modelId, encodeURIComponent(modelId)]));
+  const prefixes = ids.map((id) => `models.overrides.${id}.`);
   const flat: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(globalConfig)) {
-    if (key.startsWith(prefix)) {
+    const prefix = prefixes.find((p) => key.startsWith(p));
+    if (prefix) {
       flat[key.slice(prefix.length)] = value;
     }
   }
   if (Object.keys(flat).length > 0) return flat;
 
-  const nested = (
+  const overrides = (
     globalConfig as {
       models?: { overrides?: Record<string, unknown> };
     }
-  ).models?.overrides?.[modelId];
-  return nested && typeof nested === 'object' ? nested : undefined;
+  ).models?.overrides;
+  if (!overrides) return undefined;
+  for (const id of ids) {
+    const nested = overrides[id];
+    if (nested && typeof nested === 'object') return nested;
+  }
+  return undefined;
 }
 
 function readOverrideRecord(modelId: string): unknown {

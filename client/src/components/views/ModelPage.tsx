@@ -322,19 +322,31 @@ function ProviderPage() {
           pageSize,
           search: options?.search || modelSearchText,
         });
+        if ("error" in result) {
+          toastError(
+            new Error(t("settings.modelFetchFailed", { error: result.error })),
+          );
+          return;
+        }
         if ("models" in result) {
           setFetchedModels(result.models);
           setTotalModels(result.total);
           setCurrentPage(result.page);
           setFetchingProviderId(id);
         }
-      } catch {
-        // 静默
+      } catch (e) {
+        toastError(
+          new Error(
+            t("settings.modelFetchFailed", {
+              error: e instanceof Error ? e.message : String(e),
+            }),
+          ),
+        );
       } finally {
         setFetchingModelsId(null);
       }
     },
-    [store, currentPage, pageSize, modelSearchText, fetchingProviderId],
+    [store, currentPage, pageSize, modelSearchText, fetchingProviderId, t],
   );
 
   const handleSearchChange = useCallback(

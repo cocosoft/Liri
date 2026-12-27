@@ -50,4 +50,21 @@ describe("modelAdminService.deleteModelOverride", () => {
       "/v1/config/models.overrides.qwen2.5-vl.imageMaxBytes",
     ]);
   });
+
+  it("删除含特殊字符模型 ID 的 URL 编码键", async () => {
+    httpMock.get.mockResolvedValue({
+      "models.overrides.qwen3-vl%3Alatest.imagePixelBudget": 1,
+      "models.overrides.qwen3-vl%3Alatest.imageMaxBytes": 2,
+      "models.overrides.registry.ollama.ai%2Flibrary%2Fqwen3-vl%3Alatest.imagePixelBudget": 3,
+      "models.overrides.other.imagePixelBudget": 4,
+    });
+
+    await modelAdminService.deleteModelOverride("qwen3-vl:latest");
+
+    const deleted = httpMock.delete.mock.calls.map((c) => c[0]).sort();
+    expect(deleted).toEqual([
+      "/v1/config/models.overrides.qwen3-vl%3Alatest.imageMaxBytes",
+      "/v1/config/models.overrides.qwen3-vl%3Alatest.imagePixelBudget",
+    ]);
+  });
 });

@@ -70,14 +70,14 @@ beforeEach(() => {
   ]);
 });
 
-async function renderEditor() {
+async function renderEditor(target: ModelInfo = model) {
   const onClose = vi.fn();
   const onSaved = vi.fn();
   const utils = render(
-    <ModelMetaEditor model={model} onClose={onClose} onSaved={onSaved} />,
+    <ModelMetaEditor model={target} onClose={onClose} onSaved={onSaved} />,
   );
   await waitFor(() => {
-    expect(screen.getByDisplayValue("My Model")).toBeTruthy();
+    expect(screen.getByDisplayValue(target.name)).toBeTruthy();
   });
   return { ...utils, onClose, onSaved };
 }
@@ -165,5 +165,20 @@ describe("ModelMetaEditor — DB 事实源", () => {
       mocks.modelAdminService.deleteModelOverride,
     ).not.toHaveBeenCalledWith("uuid-1");
     expect(onSaved).toHaveBeenCalled();
+  });
+
+  it("配置键为 URL 编码模型名时仍回显图片预算", async () => {
+    mocks.configService.list.mockResolvedValue({
+      "models.overrides.qwen3-vl%3Alatest.imagePixelBudget": 2048,
+    });
+    await renderEditor({
+      ...model,
+      modelId: "qwen3-vl:latest",
+      name: "Qwen3 VL",
+    });
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("2048")).toBeTruthy();
+    });
   });
 });

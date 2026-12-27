@@ -313,6 +313,19 @@ export class ImageSvgTool extends BaseTool<ImageSvgInput, ImageSvgOutput> {
         };
       }
 
+      // Issue #1142：安全扫描与 validate 开关解耦，含脚本的 SVG 一律拒绝且不落盘。
+      const securityErrors = this.findUnsafeSvgContent(svgCode);
+      if (securityErrors.length > 0) {
+        logger.warn('ImageSvgTool · SVG 安全校验未通过', {
+          errors: securityErrors,
+        });
+        return {
+          failureKind: 'safety_blocked',
+          success: false,
+          error: `SVG 包含不安全内容，已拒绝：${securityErrors.join('；')}`,
+        };
+      }
+
       // SVG 语法校验
       const shouldValidate = input.validate !== false;
       const validation = shouldValidate ? this.validateSvg(svgCode) : undefined;
@@ -322,6 +335,11 @@ export class ImageSvgTool extends BaseTool<ImageSvgInput, ImageSvgOutput> {
           errors: validation.errors,
           warnings: validation.warnings,
         });
+        return {
+          failureKind: 'tool_error',
+          success: false,
+          error: `SVG 校验未通过：${validation.errors.join('；')}`,
+        };
       }
 
       let filePath: string | undefined;
@@ -446,6 +464,17 @@ export class ImageSvgTool extends BaseTool<ImageSvgInput, ImageSvgOutput> {
   }
 
   /**
+   * SVG 安全扫描（与结构校验解耦）：命中脚本注入时返回错误列表。
+   */
+  private findUnsafeSvgContent(svgCode: string): string[] {
+    const errors: string[] = [];
+    if (/<script\b/i.test(svgCode)) {
+      errors.push('SVG 包含 <script> 标签，已拒绝');
+    }
+    return errors;
+  }
+
+  /**
    * SVG 语法校验
    * 进行基础的结构性检查，不依赖外部库
    */
@@ -518,10 +547,8 @@ export class ImageSvgTool extends BaseTool<ImageSvgInput, ImageSvgOutput> {
     }
 
     // 5. 检查是否注入了不安全的脚本
-    if (/<script/i.test(svgCode)) {
-      errors.push('SVG 包含 <script> 标签，已拒绝');
-    }
-    if (/on\w+\s*=/i.test(svgCode) && !/onclick|onerror/i.test(svgCode)) {
+    errors.push(...this.findUnsafeSvgContent(svgCode));
+    if (/\bon\w+\s*=/i.test(svgCode)) {
       warnings.push('SVG 包含事件处理器属性，可能存在 XSS 风险');
     }
 

@@ -985,7 +985,15 @@ export async function handleListNoteAudit(
     const lines = raw.split(/\r?\n/).filter((line) => line.trim().length > 0);
     for (let i = lines.length - 1; i >= 0 && entries.length < limit; i--) {
       try {
-        entries.push(JSON.parse(lines[i]));
+        const parsed: unknown = JSON.parse(lines[i]);
+        if (
+          parsed === null ||
+          typeof parsed !== 'object' ||
+          Array.isArray(parsed)
+        ) {
+          continue;
+        }
+        entries.push(parsed);
       } catch {
         // @ignore-catch — 损坏的审计行跳过
       }

@@ -100,6 +100,8 @@ export abstract class BaseTeammateBackend implements TeammateBackend {
 
     try {
       const agent = await this.createAgent(config);
+      // issue #1013：与 SubAgentManager 同口径 —— start 成功后才置 running/入表
+      await agent.start?.();
       handle.agent = agent;
       this.updateStatus(handle, 'running');
       return handle;
@@ -203,6 +205,8 @@ export abstract class BaseTeammateBackend implements TeammateBackend {
       this.updateStatus(handle, 'starting');
 
       const agent = await this.createAgent(handle.config);
+      // issue #1013：重启后的新 agent 同样必须 start 才能进入 RUNNING
+      await agent.start?.();
       handle.agent = agent;
       this.updateStatus(handle, 'running');
     } catch (error) {

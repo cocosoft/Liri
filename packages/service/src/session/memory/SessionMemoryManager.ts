@@ -412,7 +412,13 @@ export class SessionMemoryManager implements SessionMemoryPort {
       await this.ensureIndexed(sessionId, memory.items);
 
       const queryVec = await this.embeddingManager.embedOne(query);
-      const entries = this.vectorIndex.get(sessionId) || [];
+      // GitHub #196：只使用当前 memory.md 仍存在的条目，过滤压缩/删除后的幽灵向量
+      const currentKeys = new Set(
+        memory.items.map((item) => `${item.type}:${item.content}`)
+      );
+      const entries = (this.vectorIndex.get(sessionId) || []).filter((entry) =>
+        currentKeys.has(`${entry.item.type}:${entry.item.content}`)
+      );
 
       // 余弦相似度排序
       const scored = entries.map((entry) => ({
@@ -462,7 +468,21 @@ export class SessionMemoryManager implements SessionMemoryPort {
           seen.add(key);
         }
       }
-      this.vectorIndex.set(sessionId, merged);
+      try {
+        const current = this._readMemoryOrThrow(sessionId);
+        const currentKeys = new Set(
+          current.items.map((item) => `${item.type}:${item.content}`)
+        );
+        this.vectorIndex.set(
+          sessionId,
+          merged.filter((entry) =>
+            currentKeys.has(`${entry.item.type}:${entry.item.content}`)
+          )
+        );
+      } catch {
+        // 无法读取当前记忆时保守保留合并结果（不破坏已有索引）
+        this.vectorIndex.set(sessionId, merged);
+      }
     } catch (err) {
       logger.warn('记忆向量化失败，不影响主流程', {
         sessionId,
@@ -912,8 +932,15 @@ export class SessionMemoryManager implements SessionMemoryPort {
     sessionId: string,
     items: MemoryItem[]
   ): Promise<void> {
-    if (this.vectorIndex.has(sessionId)) return;
-    await this.indexMemoryItems(sessionId, items);
+    const existing = this.vectorIndex.get(sessionId) ?? [];
+    const existingKeys = new Set(
+      existing.map((entry) => `${entry.item.type}:${entry.item.content}`)
+    );
+    const missing = items.filter(
+      (item) => !existingKeys.has(`${item.type}:${item.content}`)
+    );
+    if (existing.length > 0 && missing.length === 0) return;
+    await this.indexMemoryItems(sessionId, missing.length > 0 ? missing : items);
   }
 
   /**

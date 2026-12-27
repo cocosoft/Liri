@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runWithPrincipal } from '@openliri/kernel/identity/requestScope.js';
+import { closeScopedResourcesForTenant } from '@openliri/kernel/identity/scopedResources.js';
 import type { Principal } from '@openliri/kernel/identity/principal';
 import {
   getAgentRunStore,
@@ -71,5 +72,19 @@ describe('Agent 运行台账多租户隔离（issue #366）', () => {
 
     storeA.close();
     storeB.close();
+  });
+
+  test('租户清理关闭运行台账连接并摘除缓存（issue #962）', async () => {
+    const store = as(principalA, () => getAgentRunStore());
+    const closed = await closeScopedResourcesForTenant(principalA.tenantId);
+
+    expect(closed.failed).toEqual([]);
+    expect(closed.closed).toBeGreaterThanOrEqual(1);
+
+    const reopened = as(principalA, () => getAgentRunStore());
+    expect(reopened).not.toBe(store);
+    const cleanup = await closeScopedResourcesForTenant(principalA.tenantId);
+    expect(cleanup.failed).toEqual([]);
+    expect(cleanup.closed).toBeGreaterThanOrEqual(1);
   });
 });

@@ -24,7 +24,14 @@ import type { HandlerCtx } from './handler-utils';
 import { sendApiError } from './handler-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { handleError } from '@openliri/infra/error';
+import { TaskStatus } from '@openliri/kernel/taskStatus';
 import { isAgentTaskState, mapAgentTaskState } from './agent1-handlers';
+
+const ACTIVE_AGENT_TASK_STATUSES = new Set<string>([
+  TaskStatus.PENDING,
+  TaskStatus.RUNNING,
+  TaskStatus.BLOCKED,
+]);
 
 // ========== Agent2 Handlers ==========
 
@@ -170,6 +177,14 @@ export async function handleDeleteAgentTask(
         status: 404,
         code: 'not_found',
         message: 'Task not found',
+      });
+      return;
+    }
+    if (ACTIVE_AGENT_TASK_STATUSES.has(existing.status)) {
+      sendApiError(res, {
+        status: 409,
+        code: 'conflict',
+        message: '运行中的 Agent 任务不可删除，请先取消或等待任务结束',
       });
       return;
     }

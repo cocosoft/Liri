@@ -147,11 +147,18 @@ export class CommandExecutor {
     timeout?: number
   ): Promise<CommandResult> {
     const timeoutMs = timeout || this.timeout;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
     try {
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`Command execution timeout (${timeoutMs}ms)`)),
+          timeoutMs
+        );
+      });
       const result = await Promise.race([
         this.execute(commandString, context),
-        this.createTimeout(timeoutMs),
+        timeoutPromise,
       ]);
       return result;
     } catch (error) {
@@ -159,6 +166,8 @@ export class CommandExecutor {
         success: false,
         error: error instanceof Error ? error.message : String(error),
       };
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
     }
   }
 
@@ -175,18 +184,6 @@ export class CommandExecutor {
     const args = parts.slice(1).join(' ');
 
     return { name, args };
-  }
-
-  /**
-   * 创建超时 Promise
-   */
-  private createTimeout(ms: number): Promise<never> {
-    return new Promise((_, reject) => {
-      setTimeout(
-        () => reject(new Error(`Command execution timeout (${ms}ms)`)),
-        ms
-      );
-    });
   }
 
   /**

@@ -103,6 +103,8 @@ export interface GlobalMemorySource {
     limit?: number
   ): Promise<
     Array<{
+      /** 全局记忆 id（供 memory_read 回读；窄端口可缺省） */
+      id?: string;
       content: string;
       createdAt: Date;
       metadata?: {
@@ -319,6 +321,8 @@ export async function searchMemory(
           memories
             .filter((m) => !typeFilter || m.metadata?.type === typeFilter)
             .map((m) => ({
+              // GitHub #106：全局命中同样带稳定 id，MCP memory_search 才能把 id 传回 memory_read
+              ...(m.id ? { id: m.id } : {}),
               content: m.content || '',
               timestamp: m.createdAt ? m.createdAt.toISOString() : '',
               source:

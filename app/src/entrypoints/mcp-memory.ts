@@ -192,7 +192,7 @@ export function buildMemoryWriteMetadata(
  *  - 命中标注：会话阶段摘要附"来源会话/区间"定位提示（区间在 content 尾部 [来源] 行）
  * 召回层不按 type 隔离（v5 P0-⑦），消歧只发生在展示层。
  */
-function formatMemorySearchResults(
+export function formatMemorySearchResults(
   results: Array<{
     id: string;
     content: string;
@@ -223,7 +223,13 @@ function formatMemorySearchResults(
           : '';
       const preview =
         m.content.length > 300 ? `${m.content.slice(0, 300)}…` : m.content;
-      return `${head}${head ? ' ' : ''}${m.metadata.name ?? m.id}\n${preview}`;
+      // GitHub #106：稳定 id 必须出现在结果里，调用方才能用 id 调 memory_read。
+      // 有 name 时也不能用 name 顶掉 id（同名记忆会无法回读）。
+      const idLabel = `id: ${m.id || '未知'}`;
+      const title = m.metadata.name
+        ? `${m.metadata.name} (${idLabel})`
+        : idLabel;
+      return `${head}${head ? ' ' : ''}${title}\n${preview}`;
     })
     .join('\n\n');
 }

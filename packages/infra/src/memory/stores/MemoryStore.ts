@@ -1,6 +1,6 @@
 import { promises as fs, constants } from "fs";
 import { existsSync } from "fs";
-import { join, dirname, basename, resolve, normalize } from "path";
+import { join, dirname, resolve, relative, isAbsolute } from "path";
 import matter from "gray-matter";
 // C1（2026-10-09）：记忆 id 熵源改用 crypto
 import { randomIdSuffix } from "@openliri/infra/utils/common";
@@ -19,12 +19,33 @@ import {
 } from "@openliri/infra/environment";
 import { Database } from "@openliri/infra/external";
 import { registerShutdownHandler } from "@openliri/infra/utils/gracefulShutdown";
+import { writeFileAtomic } from "@openliri/infra/utils/atomicFileWrite";
 import { getMemoryDriftDetector } from "../MemoryDriftDetector";
 
 const storeLogger = getLogger("memory:stores");
 
 /** memory_vectors 表名 */
 const MEMORY_VECTORS_TABLE = "memory_vectors";
+
+/** 批量写失败后的重试退避上限（毫秒）：失败项保留待重试，但避免高频空转 */
+const BATCH_RETRY_BASE_DELAY_MS = 1000;
+const BATCH_RETRY_MAX_DELAY_MS = 30_000;
+
+/** 批量写入的可观测状态（GitHub #94） */
+export interface MemoryStoreFlushState {
+  /** 仍在等待写盘的条数（含失败后保留待重试的条目） */
+  pendingCount: number;
+  /** 是否已调度重试 */
+  retryScheduled: boolean;
+  /** 连续重试轮次（成功后归零） */
+  retryAttempt: number;
+  /** 最近一次批量写入失败摘要；全部成功后为 null */
+  lastFailure: {
+    at: string;
+    ids: string[];
+    message: string;
+  } | null;
+}
 
 /**
  * 验证记忆ID安全性
@@ -74,6 +95,58 @@ export function validateMemoryId(id: string): void {
       ErrorSeverity.HIGH,
       "MEMORY_ID_NULL_BYTE",
       { id },
+    );
+  }
+}
+
+/**
+ * 验证 sessionId 安全性（GitHub #92：按会话分目录的路径段）。
+ * 仅在提供非空值时调用；空串保持既有 global/ 语义。
+ * 拒绝 `..`、路径分隔符、Windows 盘符根、空字节与单独的 `.`。
+ * @throws AppError 如果不安全
+ */
+export function validateMemorySessionId(sessionId: string): void {
+  if (sessionId === "." || sessionId.includes("..")) {
+    storeLogger.warn("Path traversal detected in sessionId", { sessionId });
+    throw new AppError(
+      "Invalid session ID: path traversal detected",
+      ErrorCategory.PERMISSION,
+      ErrorSeverity.HIGH,
+      "MEMORY_SESSION_TRAVERSAL",
+      { sessionId },
+    );
+  }
+
+  if (sessionId.includes("/") || sessionId.includes("\\")) {
+    storeLogger.warn("Path separator detected in sessionId", { sessionId });
+    throw new AppError(
+      "Invalid session ID: contains path separator",
+      ErrorCategory.PERMISSION,
+      ErrorSeverity.HIGH,
+      "MEMORY_SESSION_SEPARATOR",
+      { sessionId },
+    );
+  }
+
+  if (/^[A-Za-z]:/.test(sessionId)) {
+    storeLogger.warn("Drive root detected in sessionId", { sessionId });
+    throw new AppError(
+      "Invalid session ID: contains drive root",
+      ErrorCategory.PERMISSION,
+      ErrorSeverity.HIGH,
+      "MEMORY_SESSION_DRIVE_ROOT",
+      { sessionId },
+    );
+  }
+
+  if (sessionId.includes("\0")) {
+    storeLogger.warn("Null byte detected in sessionId", { sessionId });
+    throw new AppError(
+      "Invalid session ID: contains null byte",
+      ErrorCategory.PERMISSION,
+      ErrorSeverity.HIGH,
+      "MEMORY_SESSION_NULL_BYTE",
+      { sessionId },
     );
   }
 }
@@ -231,58 +304,152 @@ export class MemoryStoreImpl implements MemoryStore {
   private filePathCache: Map<string, string> = new Map();
 
   /**
-   * 原子写入文件
-   * 先写入 .tmp 临时文件，再 rename 为最终路径，避免写入中断导致文件半残
-   * 每次写入前清理同名的旧 .tmp 文件
+   * 因 sessionId/目录变化而失效的旧文件路径（GitHub #92）。
+   * 新路径成功落盘后清理，避免 list/read 看到同一 id 的两份副本。
+   */
+  private staleFilePaths: Map<string, Set<string>> = new Map();
+
+  /** 批量写入失败状态与有界重试（GitHub #94） */
+  private lastFlushFailure: MemoryStoreFlushState["lastFailure"] = null;
+  private flushRetryAttempt = 0;
+  private flushRetryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** 向量索引连接（GitHub #102）：每个实例惰性打开一次并复用 */
+  private vectorDb: Database | null = null;
+  private vectorDbReady: Promise<Database> | null = null;
+
+  /**
+   * 原子写入文件（GitHub #94）。
+   * 复用 `writeFileAtomic`（每次唯一临时名 + rename），取代旧的固定 `.tmp` 实现：
+   * 旧实现在跨实例并发时会互相删除 `.tmp`，且 rename ENOENT 时把"旧目标已存在"
+   * 误判为本次写入成功。唯一临时名让 rename 的目标只可能由本次写入消费。
    *
-   * 2026-09-02 健壮化：跨实例并发（不同 MemoryStoreImpl 共享同一目录）时，一方
-   * 的"清理旧 .tmp"会删掉另一方刚写入的 .tmp → rename ENOENT（SessionSummaryAdapter
-   * 测试间歇失败实证）。处理：rename ENOENT 时若最终路径已存在（并发方已完成）→
-   * 视为成功；否则（tmp 被并发清理且目标尚未落成）→ 重写重试（≤3 次）。
+   * 保留既有语义：目标父目录已被并发删除（clear/清理路径移除了会话目录）⇒ 该记忆
+   * 无需落盘，静默跳过（避免 flushBatch 报错 + 后续断言误读为丢写）。
    */
   private async atomicWrite(filePath: string, content: string): Promise<void> {
-    const tmpPath = filePath + ".tmp";
-
-    // 清理前次残留的 .tmp 文件
+    if (!existsSync(dirname(filePath))) return;
     try {
-      await fs.unlink(tmpPath);
+      await writeFileAtomic(filePath, content);
     } catch (err) {
-      // 不存在则忽略
-    }
-
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      // 写入临时文件
-      try {
-        await fs.writeFile(tmpPath, content, "utf8");
-      } catch (err) {
-        // 目标目录已被并发删除（clear/清理路径移除了会话目录）→ 该记忆无需落盘，
-        // 静默成功（避免 flushBatch 报错 + 后续断言误读为丢写）
-        if (
-          (err as NodeJS.ErrnoException).code === "ENOENT" &&
-          !existsSync(dirname(filePath))
-        ) {
-          return;
-        }
-        throw err;
-      }
-      try {
-        // 原子替换
-        await fs.rename(tmpPath, filePath);
+      if (
+        (err as NodeJS.ErrnoException).code === "ENOENT" &&
+        !existsSync(dirname(filePath))
+      ) {
         return;
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * 移除同一 id 因目录变化遗留的旧文件（GitHub #92）。
+   * 仅在本次写入是当前最新路径时调用，避免删除已被后续保存取代但尚未落成的新路径。
+   */
+  private async removeStaleFilePaths(
+    id: string,
+    currentPath: string,
+  ): Promise<void> {
+    const stale = this.staleFilePaths.get(id);
+    if (!stale || stale.size === 0) return;
+
+    const remaining = new Set<string>();
+    for (const stalePath of stale) {
+      if (resolve(stalePath) === resolve(currentPath)) continue;
+      try {
+        await fs.unlink(stalePath);
       } catch (err) {
-        const code = (err as NodeJS.ErrnoException).code;
-        if (code !== "ENOENT") throw err;
-        // tmp 被并发方清理或已 rename → 目标已存在则视为成功
-        try {
-          await fs.access(filePath);
-          return;
-        } catch {
-          // 目标尚不存在：重写重试（并发清理窗口内）
-          if (attempt < 3) continue;
-          throw err;
-        }
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
+        remaining.add(stalePath);
+        await handleError(err, {
+          module: "memory:stores",
+          action: "removeStaleFile",
+          context: { id, stalePath },
+        });
+        storeLogger.warn("清理旧路径记忆文件失败", {
+          id,
+          stalePath,
+          error: err,
+        });
       }
     }
+    if (remaining.size > 0) this.staleFilePaths.set(id, remaining);
+    else this.staleFilePaths.delete(id);
+  }
+
+  /**
+   * 构建记忆 frontmatter（唯一事实源：落盘与导出共用，GitHub #95）。
+   */
+  private buildMemoryFrontmatter(memory: Memory): Record<string, unknown> {
+    const frontmatter: Record<string, unknown> = {};
+
+    if (memory.id !== undefined) frontmatter.id = memory.id;
+    if (memory.metadata.name !== undefined)
+      frontmatter.name = memory.metadata.name;
+    if (memory.metadata.description !== undefined)
+      frontmatter.description = memory.metadata.description;
+    if (memory.metadata.type !== undefined)
+      frontmatter.type = memory.metadata.type;
+    frontmatter.createdAt =
+      memory.metadata.createdAt?.toISOString() ?? new Date().toISOString();
+    // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：**顶层 `updatedAt` 才是
+    // 唯一事实源** —— `updateMemory` 只刷新顶层字段；旧实现取 `metadata.updatedAt`
+    // ⇒ 会话记忆的 frontmatter 时间永远冻结在创建时刻（索引"更新时间降序"失效）。
+    // 兼容旧对象：顶层缺失时再退回 metadata。
+    frontmatter.updatedAt =
+      memory.updatedAt?.toISOString() ??
+      memory.metadata.updatedAt?.toISOString() ??
+      new Date().toISOString();
+    if (memory.metadata.tags && memory.metadata.tags.length > 0)
+      frontmatter.tags = memory.metadata.tags;
+    if (memory.metadata.priority !== undefined)
+      frontmatter.priority = memory.metadata.priority;
+    if (memory.metadata.importance !== undefined)
+      frontmatter.importance = memory.metadata.importance;
+    if (memory.metadata.expiresAt)
+      frontmatter.expiresAt = memory.metadata.expiresAt.toISOString();
+    if (memory.metadata.author) frontmatter.author = memory.metadata.author;
+    if (memory.metadata.source) frontmatter.source = memory.metadata.source;
+    if (memory.metadata.sessionId)
+      frontmatter.sessionId = memory.metadata.sessionId;
+    // GitHub #95：固定/访问级别/加密状态此前未落盘 ⇒ 重启后丢失
+    if (memory.metadata.isPinned !== undefined)
+      frontmatter.isPinned = memory.metadata.isPinned;
+    if (memory.metadata.accessLevel !== undefined)
+      frontmatter.accessLevel = memory.metadata.accessLevel;
+    if (memory.metadata.encrypted !== undefined)
+      frontmatter.encrypted = memory.metadata.encrypted;
+
+    // 新字段: 梦境追踪
+    if (memory.metadata.schemaVersion !== undefined)
+      frontmatter.schemaVersion = memory.metadata.schemaVersion;
+    if (memory.metadata.dreamProcessedAt !== undefined)
+      frontmatter.dreamProcessedAt = memory.metadata.dreamProcessedAt;
+    if (memory.metadata.dreamSource)
+      frontmatter.dreamSource = memory.metadata.dreamSource;
+    if (memory.metadata.dreamRefined !== undefined)
+      frontmatter.dreamRefined = memory.metadata.dreamRefined;
+    if (memory.metadata.deprecatedBy)
+      frontmatter.deprecatedBy = memory.metadata.deprecatedBy;
+    if (memory.metadata.deprecatedAt !== undefined)
+      frontmatter.deprecatedAt = memory.metadata.deprecatedAt;
+    if (memory.metadata.supersedes)
+      frontmatter.supersedes = memory.metadata.supersedes;
+    // P2-1 Validate（2026-11-25）：证据确认时间（缺省 = 从未验证）
+    if (memory.metadata.verifiedAt)
+      frontmatter.verifiedAt = memory.metadata.verifiedAt.toISOString();
+    // P0-2-4（2026-11-25）：召回次数（缺省 = 0）
+    if (memory.metadata.accessCount !== undefined)
+      frontmatter.accessCount = memory.metadata.accessCount;
+    // P2-2（2026-11-25）：规则笔记（testedAt 转 ISO，保证 frontmatter 往返）
+    if (memory.metadata.ruleNote) {
+      const { testedAt, ...rest } = memory.metadata.ruleNote;
+      frontmatter.ruleNote = {
+        ...rest,
+        ...(testedAt ? { testedAt: testedAt.toISOString() } : {}),
+      };
+    }
+    return frontmatter;
   }
 
   /**
@@ -298,6 +465,11 @@ export class MemoryStoreImpl implements MemoryStore {
     this.batchFlushing = true;
     const flushTask = (async () => {
       try {
+        // GitHub #94：失败项保留到本轮结束再合并回 pendingBatch（同轮不重复处理，避免死循环）
+        const failed = new Map<string, Memory>();
+        const succeeded = new Set<string>();
+        let failureMessage: string | null = null;
+
         do {
           if (this.pendingBatch.size === 0) break;
 
@@ -311,73 +483,6 @@ export class MemoryStoreImpl implements MemoryStore {
 
           for (const [id, memory] of batch) {
             try {
-              // 构建 frontmatter 元数据
-              const frontmatter: Record<string, unknown> = {};
-
-              if (memory.id !== undefined) frontmatter.id = memory.id;
-              if (memory.metadata.name !== undefined)
-                frontmatter.name = memory.metadata.name;
-              if (memory.metadata.description !== undefined)
-                frontmatter.description = memory.metadata.description;
-              if (memory.metadata.type !== undefined)
-                frontmatter.type = memory.metadata.type;
-              frontmatter.createdAt =
-                memory.metadata.createdAt?.toISOString() ??
-                new Date().toISOString();
-              // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：**顶层 `updatedAt` 才是
-              // 唯一事实源** —— `updateMemory` 只刷新顶层字段；旧实现取 `metadata.updatedAt`
-              // ⇒ 会话记忆的 frontmatter 时间永远冻结在创建时刻（索引"更新时间降序"失效）。
-              // 兼容旧对象：顶层缺失时再退回 metadata。
-              frontmatter.updatedAt =
-                memory.updatedAt?.toISOString() ??
-                memory.metadata.updatedAt?.toISOString() ??
-                new Date().toISOString();
-              if (memory.metadata.tags && memory.metadata.tags.length > 0)
-                frontmatter.tags = memory.metadata.tags;
-              if (memory.metadata.priority !== undefined)
-                frontmatter.priority = memory.metadata.priority;
-              if (memory.metadata.importance !== undefined)
-                frontmatter.importance = memory.metadata.importance;
-              if (memory.metadata.expiresAt)
-                frontmatter.expiresAt = memory.metadata.expiresAt.toISOString();
-              if (memory.metadata.author)
-                frontmatter.author = memory.metadata.author;
-              if (memory.metadata.source)
-                frontmatter.source = memory.metadata.source;
-              if (memory.metadata.sessionId)
-                frontmatter.sessionId = memory.metadata.sessionId;
-
-              // 新字段: 梦境追踪
-              if (memory.metadata.schemaVersion !== undefined)
-                frontmatter.schemaVersion = memory.metadata.schemaVersion;
-              if (memory.metadata.dreamProcessedAt !== undefined)
-                frontmatter.dreamProcessedAt = memory.metadata.dreamProcessedAt;
-              if (memory.metadata.dreamSource)
-                frontmatter.dreamSource = memory.metadata.dreamSource;
-              if (memory.metadata.dreamRefined !== undefined)
-                frontmatter.dreamRefined = memory.metadata.dreamRefined;
-              if (memory.metadata.deprecatedBy)
-                frontmatter.deprecatedBy = memory.metadata.deprecatedBy;
-              if (memory.metadata.deprecatedAt !== undefined)
-                frontmatter.deprecatedAt = memory.metadata.deprecatedAt;
-              if (memory.metadata.supersedes)
-                frontmatter.supersedes = memory.metadata.supersedes;
-              // P2-1 Validate（2026-11-25）：证据确认时间（缺省 = 从未验证）
-              if (memory.metadata.verifiedAt)
-                frontmatter.verifiedAt =
-                  memory.metadata.verifiedAt.toISOString();
-              // P0-2-4（2026-11-25）：召回次数（缺省 = 0）
-              if (memory.metadata.accessCount !== undefined)
-                frontmatter.accessCount = memory.metadata.accessCount;
-              // P2-2（2026-11-25）：规则笔记（testedAt 转 ISO，保证 frontmatter 往返）
-              if (memory.metadata.ruleNote) {
-                const { testedAt, ...rest } = memory.metadata.ruleNote;
-                frontmatter.ruleNote = {
-                  ...rest,
-                  ...(testedAt ? { testedAt: testedAt.toISOString() } : {}),
-                };
-              }
-
               const validatedContent = this.validateMarkdownContent(
                 memory.content,
               );
@@ -386,7 +491,7 @@ export class MemoryStoreImpl implements MemoryStore {
               // 传对象 `{ content }` 绕过 parse 副作用，正文原样保留。
               const content = matter.stringify(
                 { content: validatedContent },
-                frontmatter,
+                this.buildMemoryFrontmatter(memory),
               );
               // 任务 4：按 session 分目录，使用 sessionId 确定目标路径
               const filePath = this.getMemoryFilePath(
@@ -394,6 +499,12 @@ export class MemoryStoreImpl implements MemoryStore {
                 memory.metadata.sessionId,
               );
               await this.atomicWrite(filePath, content);
+
+              succeeded.add(id);
+              // 已落盘且没有更新的待写项 ⇒ 清理因换目录遗留的旧副本
+              if (!this.pendingBatch.has(id)) {
+                await this.removeStaleFilePaths(id, filePath);
+              }
 
               // P2-7: 写入后重新拍快照，保护文件不被外部意外修改
               try {
@@ -405,6 +516,11 @@ export class MemoryStoreImpl implements MemoryStore {
                 });
               }
             } catch (error) {
+              failed.set(id, memory);
+              if (failureMessage === null) {
+                failureMessage =
+                  error instanceof Error ? error.message : String(error);
+              }
               await handleError(error, {
                 module: "memory:stores",
                 action: "flushBatch",
@@ -413,6 +529,32 @@ export class MemoryStoreImpl implements MemoryStore {
             }
           }
         } while (this.pendingBatch.size > 0);
+
+        // 同 id 后续成功写入 ⇒ 本轮旧的失败记录作废（不覆盖更新内容）
+        for (const id of succeeded) failed.delete(id);
+
+        if (failed.size > 0) {
+          for (const [id, memory] of failed) {
+            if (!this.pendingBatch.has(id)) this.pendingBatch.set(id, memory);
+          }
+          const failedIds = [...failed.keys()];
+          this.lastFlushFailure = {
+            at: new Date().toISOString(),
+            ids: failedIds,
+            message: failureMessage ?? "unknown error",
+          };
+          this.flushRetryAttempt += 1;
+          storeLogger.warn("批量写入存在失败项，已保留待重试", {
+            ids: failedIds,
+            retryAttempt: this.flushRetryAttempt,
+            message: this.lastFlushFailure.message,
+          });
+          this.scheduleBatchRetry();
+        } else {
+          this.lastFlushFailure = null;
+          this.flushRetryAttempt = 0;
+          this.clearBatchRetryTimer();
+        }
       } finally {
         this.batchFlushing = false;
         this.pendingFlush = null;
@@ -420,6 +562,47 @@ export class MemoryStoreImpl implements MemoryStore {
     })();
     this.pendingFlush = flushTask;
     return flushTask;
+  }
+
+  /**
+   * 当前批量写入状态（GitHub #94）：失败项保留情况 + 重试调度可观测。
+   */
+  getFlushState(): MemoryStoreFlushState {
+    return {
+      pendingCount: this.pendingBatch.size,
+      retryScheduled: this.flushRetryTimer !== null,
+      retryAttempt: this.flushRetryAttempt,
+      lastFailure: this.lastFlushFailure
+        ? { ...this.lastFlushFailure, ids: [...this.lastFlushFailure.ids] }
+        : null,
+    };
+  }
+
+  /** 调度批量写失败项的有界退避重试（GitHub #94：失败不丢、不空转） */
+  private scheduleBatchRetry(): void {
+    if (this.flushRetryTimer) return;
+    const exponent = Math.max(0, this.flushRetryAttempt - 1);
+    const delay = Math.min(
+      BATCH_RETRY_MAX_DELAY_MS,
+      BATCH_RETRY_BASE_DELAY_MS * 2 ** exponent,
+    );
+    this.flushRetryTimer = setTimeout(() => {
+      this.flushRetryTimer = null;
+      this.flushBatch().catch((error) => {
+        handleError(error, {
+          module: "memory:stores",
+          action: "batchRetry",
+        }).catch(() => {});
+        storeLogger.error("批量写重试失败", { error });
+      });
+    }, delay);
+  }
+
+  private clearBatchRetryTimer(): void {
+    if (this.flushRetryTimer) {
+      clearTimeout(this.flushRetryTimer);
+      this.flushRetryTimer = null;
+    }
   }
 
   private scheduleFlush(): void {
@@ -450,16 +633,33 @@ export class MemoryStoreImpl implements MemoryStore {
     // 进程正常退出（SIGINT/SIGTERM/uncaughtException）时若 1s 窗口未到，
     // 内存队列中的记忆会静默丢失。注册退出钩子兜底 flush。
     // 多实例时各注册一个 handler，flushBatch 空队列时直接返回，无副作用。
-    registerShutdownHandler(() => this.flushBatch());
+    // GitHub #102：退出时同时关闭缓存的向量库连接，避免句柄泄漏 / Windows 文件占用。
+    registerShutdownHandler(async () => {
+      await this.flushBatch();
+      await this.close();
+    });
   }
 
   /**
-   * 惰性初始化 SQLite 数据库和 memory_vectors 表
+   * 惰性初始化 SQLite 数据库和 memory_vectors 表（GitHub #102）。
+   * 每个实例只打开一次连接并复用；建表也只执行一次（并发调用共享同一 Promise）。
    */
-  private async ensureVectorTable(): Promise<Database> {
+  private ensureVectorTable(): Promise<Database> {
+    if (!this.vectorDbReady) {
+      this.vectorDbReady = this.openVectorDatabase().catch((error) => {
+        this.vectorDbReady = null;
+        throw error;
+      });
+    }
+    return this.vectorDbReady;
+  }
+
+  private async openVectorDatabase(): Promise<Database> {
     const db = new Database(this.dbPath);
-    await new Promise<void>((resolve, reject) => {
-      db.run(
+    this.vectorDb = db;
+    try {
+      await this.runDatabaseSql(
+        db,
         `CREATE TABLE IF NOT EXISTS ${MEMORY_VECTORS_TABLE} (
           memory_id TEXT PRIMARY KEY,
           vector TEXT NOT NULL,
@@ -467,13 +667,46 @@ export class MemoryStoreImpl implements MemoryStore {
           model_version TEXT DEFAULT '' NOT NULL,
           timestamp TEXT NOT NULL
         )`,
-        (err: Error | null) => {
-          if (err) reject(err);
-          else resolve();
-        },
       );
-    });
+    } catch (error) {
+      this.vectorDb = null;
+      await new Promise<void>((resolve) => db.close(() => resolve()));
+      throw error;
+    }
     return db;
+  }
+
+  /** 以 Promise 包装单条 SQL，保证异步/同步错误都不会被静默忽略 */
+  private runDatabaseSql(
+    db: Database,
+    sql: string,
+    params: unknown[] = [],
+  ): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      db.run(sql, params, (err: Error | null) => {
+        if (err) reject(err);
+        else resolve();
+      });
+    });
+  }
+
+  /**
+   * 关闭缓存的向量库连接（幂等）。关闭后再次使用向量能力会重新惰性打开。
+   */
+  async close(): Promise<void> {
+    const ready = this.vectorDbReady;
+    this.vectorDbReady = null;
+    if (ready) {
+      try {
+        await ready;
+      } catch {
+        // 打开失败路径已自行关闭连接
+      }
+    }
+    const db = this.vectorDb;
+    this.vectorDb = null;
+    if (!db) return;
+    await new Promise<void>((resolve) => db.close(() => resolve()));
   }
 
   /**
@@ -537,24 +770,42 @@ export class MemoryStoreImpl implements MemoryStore {
     >,
   ): Promise<void> {
     const db = await this.ensureVectorTable();
-    await new Promise<void>((resolve, reject) => {
-      db.run("BEGIN TRANSACTION");
+    // GitHub #102：全量覆盖语义 —— 先清空再写入同一事务；任一步失败都回滚并上抛，
+    // 不再静默忽略无回调 db.run 的错误（旧实现失败后会留下半个索引）。
+    await this.runDatabaseSql(db, "BEGIN TRANSACTION");
+    try {
+      await this.runDatabaseSql(db, `DELETE FROM ${MEMORY_VECTORS_TABLE}`);
       for (const [memoryId, entry] of Object.entries(vectors)) {
-        db.run(
+        await this.runDatabaseSql(
+          db,
           `INSERT OR REPLACE INTO ${MEMORY_VECTORS_TABLE} (memory_id, vector, model, model_version, timestamp)
            VALUES (?, ?, ?, ?, ?)`,
-          memoryId,
-          JSON.stringify(entry.vector),
-          entry.model,
-          entry.model_version ?? "",
-          entry.timestamp,
+          [
+            memoryId,
+            JSON.stringify(entry.vector),
+            entry.model,
+            entry.model_version ?? "",
+            entry.timestamp,
+          ],
         );
       }
-      db.run("COMMIT", (err: Error | null) => {
-        if (err) reject(err);
-        else resolve();
+      await this.runDatabaseSql(db, "COMMIT");
+    } catch (error) {
+      try {
+        await this.runDatabaseSql(db, "ROLLBACK");
+      } catch (rollbackError) {
+        await handleError(rollbackError, {
+          module: "memory:stores",
+          action: "saveVectorIndexRollback",
+        });
+        storeLogger.error("向量索引事务回滚失败", { error: rollbackError });
+      }
+      await handleError(error, {
+        module: "memory:stores",
+        action: "saveVectorIndex",
       });
-    });
+      throw error;
+    }
     storeLogger.info("向量索引已保存到 SQLite", {
       count: Object.keys(vectors).length,
     });
@@ -695,15 +946,44 @@ export class MemoryStoreImpl implements MemoryStore {
 
   /**
    * 获取记忆文件路径（任务 4：按 session 分目录）
+   * GitHub #92：校验 id 与 sessionId，并用 `resolve + relative` 验证最终路径仍在
+   * 对应根目录（global/ 或 sessions/）之内 —— 不依赖字符串前缀判断。
    * @param id 记忆ID
    * @param sessionId 会话ID（可选），有值时存入 sessions/{sessionId}/，无值时存入 global/
    */
   private getMemoryFilePath(id: string, sessionId?: string): string {
     validateMemoryId(id);
-    if (sessionId) {
-      return join(this.memoryDir, "sessions", sessionId, `${id}.md`);
+    if (sessionId !== undefined && sessionId !== "") {
+      validateMemorySessionId(sessionId);
     }
-    return join(this.memoryDir, "global", `${id}.md`);
+    const root = resolve(this.memoryDir);
+    const baseDir = sessionId
+      ? resolve(root, "sessions", sessionId)
+      : resolve(root, "global");
+    const filePath = resolve(baseDir, `${id}.md`);
+    const rootRel = relative(root, filePath);
+    const rel = relative(baseDir, filePath);
+    if (
+      !rootRel ||
+      rootRel.startsWith("..") ||
+      isAbsolute(rootRel) ||
+      !rel ||
+      rel.startsWith("..") ||
+      isAbsolute(rel)
+    ) {
+      storeLogger.warn("Memory path escapes storage root", {
+        id,
+        sessionId,
+      });
+      throw new AppError(
+        "Invalid memory path: escapes storage root",
+        ErrorCategory.PERMISSION,
+        ErrorSeverity.HIGH,
+        "MEMORY_PATH_ESCAPE",
+        { id, sessionId },
+      );
+    }
+    return filePath;
   }
 
   /**
@@ -711,6 +991,8 @@ export class MemoryStoreImpl implements MemoryStore {
    * 按 global/ -> sessions/ 子目录顺序搜索，找到后写入缓存加速
    */
   private async findMemoryPath(id: string): Promise<string | null> {
+    // GitHub #92：id 同属外部输入，禁止拼出根目录之外
+    validateMemoryId(id);
     // 优先查缓存
     const cached = this.filePathCache.get(id);
     if (cached) {
@@ -803,16 +1085,27 @@ export class MemoryStoreImpl implements MemoryStore {
    * @param memory 记忆对象
    */
   async saveMemory(memory: Memory): Promise<void> {
-    await this.ensureMemoryDirExists();
-
-    // 任务 4：按 session 分目录，确保目标子目录存在
+    // GitHub #92：先校验 sessionId 并解析/约束目标路径，**再**做任何 ensureDir；
+    // 旧实现先按原始 sessionId 建目录，`../` 可在记忆根外建目录后才校验。
     const sessionId = memory.metadata.sessionId;
-    const targetDir = sessionId
-      ? join(this.memoryDir, "sessions", sessionId)
-      : join(this.memoryDir, "global");
-    ensureDir(targetDir);
-
     const filePath = this.getMemoryFilePath(memory.id, sessionId);
+
+    await this.ensureMemoryDirExists();
+    ensureDir(dirname(filePath));
+
+    // GitHub #92：记录因换目录而失效的旧路径（缓存 / 待写 / 磁盘找到的都算），
+    // 待新路径成功落盘后由 flushBatch 清理，避免 list/read 看到重复副本。
+    const previousCachedPath = this.filePathCache.get(memory.id);
+    const foundPath = await this.findMemoryPath(memory.id);
+    for (const previousPath of [previousCachedPath, foundPath]) {
+      if (!previousPath) continue;
+      if (resolve(previousPath) === resolve(filePath)) continue;
+      const staleSet =
+        this.staleFilePaths.get(memory.id) ?? new Set<string>();
+      staleSet.add(previousPath);
+      this.staleFilePaths.set(memory.id, staleSet);
+    }
+
     this.filePathCache.set(memory.id, filePath);
 
     // 加入批量写入队列（1 秒窗口内合并写入）
@@ -897,6 +1190,9 @@ export class MemoryStoreImpl implements MemoryStore {
           author: data.author,
           source: data.source,
           sessionId: data.sessionId,
+          isPinned: data.isPinned,
+          accessLevel: data.accessLevel,
+          encrypted: data.encrypted,
           schemaVersion: data.schemaVersion ?? 1,
           dreamProcessedAt: data.dreamProcessedAt ?? null,
           dreamSource: data.dreamSource,
@@ -945,6 +1241,7 @@ export class MemoryStoreImpl implements MemoryStore {
     // 否则 `findMemoryPath` 可能查无文件（误返回 false），而稍后 flush 又把文件写回。
     this.pendingBatch.delete(id);
     await this.settleInflightFlush();
+    this.pendingBatch.delete(id);
 
     const filePath = await this.findMemoryPath(id);
     if (!filePath) return false;
@@ -988,25 +1285,32 @@ export class MemoryStoreImpl implements MemoryStore {
    * @param id 记忆ID
    */
   async deleteMemory(id: string): Promise<void> {
+    validateMemoryId(id);
     // 从批量写入队列中移除
     this.pendingBatch.delete(id);
     // 2026-11-19（FLAKE-2）：在途批次已出队，须等它写完再 unlink，否则被写回
     await this.settleInflightFlush();
+    // 在途批次可能因写失败把条目放回队列（GitHub #94），再次移除避免稍后重试写回
+    this.pendingBatch.delete(id);
 
     // 任务 4：按 session 分目录查找文件
     const filePath = await this.findMemoryPath(id);
+    const targets = new Set<string>();
+    if (filePath) targets.add(filePath);
+    for (const stalePath of this.staleFilePaths.get(id) ?? []) {
+      targets.add(stalePath);
+    }
 
-    if (filePath) {
+    // GitHub #94：只吞 ENOENT；其它 unlink 失败必须上抛，且此时不得清缓存/向量
+    // （否则内存态显示已删除、磁盘仍留文件，读回又出现）。
+    for (const target of targets) {
       try {
-        // 检查文件是否存在
-        await fs.access(filePath, constants.F_OK);
-
-        // 删除文件
-        await fs.unlink(filePath);
+        await fs.unlink(target);
       } catch (error) {
-        // 文件不存在，忽略错误
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       }
     }
+    this.staleFilePaths.delete(id);
 
     // 清理缓存
     this.filePathCache.delete(id);
@@ -1189,20 +1493,8 @@ export class MemoryStoreImpl implements MemoryStore {
     // 生成导出文件路径
     const exportPath = join(exportDir, `${memory.id}.md`);
 
-    // 构建frontmatter元数据
-    const frontmatter: Record<string, unknown> = {
-      id: memory.id,
-      name: memory.metadata.name,
-      description: memory.metadata.description,
-      type: memory.metadata.type,
-      createdAt: memory.createdAt.toISOString(),
-      updatedAt: memory.updatedAt.toISOString(),
-      tags: memory.metadata.tags,
-      priority: memory.metadata.priority,
-      expiresAt: memory.metadata.expiresAt?.toISOString(),
-      author: memory.metadata.author,
-      source: memory.metadata.source,
-    };
+    // 构建frontmatter元数据（GitHub #95：与落盘共用同一构建器，保留全部元数据字段）
+    const frontmatter = this.buildMemoryFrontmatter(memory);
 
     // 修复（预存错误 #57-1）：传对象绕过 gray-matter stringify 的字符串 parse 副作用
     const content = matter.stringify({ content: memory.content }, frontmatter);
@@ -1243,9 +1535,31 @@ export class MemoryStoreImpl implements MemoryStore {
           updatedAt: data.updatedAt ? new Date(data.updatedAt) : new Date(),
           tags: data.tags,
           priority: data.priority,
+          importance: data.importance,
           expiresAt: data.expiresAt ? new Date(data.expiresAt) : undefined,
           author: data.author,
           source: data.source,
+          sessionId: data.sessionId,
+          isPinned: data.isPinned,
+          accessLevel: data.accessLevel,
+          encrypted: data.encrypted,
+          schemaVersion: data.schemaVersion,
+          dreamProcessedAt: data.dreamProcessedAt,
+          dreamSource: data.dreamSource,
+          dreamRefined: data.dreamRefined,
+          deprecatedBy: data.deprecatedBy,
+          deprecatedAt: data.deprecatedAt,
+          supersedes: data.supersedes,
+          verifiedAt: data.verifiedAt ? new Date(data.verifiedAt) : undefined,
+          accessCount: data.accessCount,
+          ruleNote: data.ruleNote
+            ? ({
+                ...(data.ruleNote as Record<string, unknown>),
+                testedAt: data.ruleNote.testedAt
+                  ? new Date(data.ruleNote.testedAt)
+                  : undefined,
+              } as RuleNote)
+            : undefined,
         }),
         createdAt: data.createdAt ? new Date(data.createdAt) : new Date(),
         updatedAt: data.updatedAt ? new Date(data.updatedAt) : new Date(),

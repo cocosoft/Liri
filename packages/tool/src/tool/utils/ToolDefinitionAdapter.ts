@@ -42,7 +42,7 @@ function mapToolParam(p: ToolParameter): ToolParam {
 
 function buildToolExecutionContext(
   input: unknown,
-  _context: ToolUseContext,
+  context: ToolUseContext,
   definition: ToolDefinition
 ): ToolExecutionContext {
   const params =
@@ -51,10 +51,10 @@ function buildToolExecutionContext(
       : {};
   return {
     executionId: `exec_${Date.now()}_${randomIdSuffix(9)}`,
-    userId: '',
-    sessionId: 'default',
-    workingDirectory: process.cwd(),
-    environment: {},
+    userId: context.policyContext?.userId ?? '',
+    sessionId: context.sessionId ?? 'default',
+    workingDirectory: context.options?.cwd ?? process.cwd(),
+    environment: context.options?.environment ?? {},
     parameters: params,
     config: definition.config ?? {},
     options: {

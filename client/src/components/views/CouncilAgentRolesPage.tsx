@@ -1009,8 +1009,12 @@ function CouncilAgentRolesPage() {
                 className={`px-6 py-3 border-t flex justify-end gap-2 ${isDark ? "border-gray-700" : "border-gray-200"}`}
               >
                 <button
-                  onClick={() => setShowForm(false)}
-                  className={`px-4 py-2 text-sm rounded transition-colors ${
+                  onClick={() => {
+                    if (savingRef.current) return;
+                    setShowForm(false);
+                  }}
+                  disabled={saving}
+                  className={`px-4 py-2 text-sm rounded transition-colors disabled:opacity-50 ${
                     isDark
                       ? "bg-gray-700 text-gray-300 hover:bg-gray-600"
                       : "bg-gray-100 text-gray-600 hover:bg-gray-200"

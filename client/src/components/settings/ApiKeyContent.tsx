@@ -15,6 +15,10 @@ function ApiKeyContent() {
   const isDark = config.theme === "dark";
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newKeyName, setNewKeyName] = useState("");
+  const [newKeyPermission, setNewKeyPermission] = useState<
+    "read" | "write" | "admin"
+  >("read");
+  const [newKeyExpiresDays, setNewKeyExpiresDays] = useState("90");
   const [newKeyValue, setNewKeyValue] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -28,11 +32,26 @@ function ApiKeyContent() {
       setCreateError(t("settings.apiKeyNameRequired"));
       return;
     }
+    const expiresDays = Number(newKeyExpiresDays);
+    if (
+      !Number.isInteger(expiresDays) ||
+      expiresDays < 1 ||
+      expiresDays > 3650
+    ) {
+      setCreateError(t("settings.apiKeyExpiresInDaysInvalid"));
+      return;
+    }
     setCreateError(null);
     try {
-      const key = await createApiKey(newKeyName, ["read"], 90);
+      const key = await createApiKey(
+        newKeyName,
+        [newKeyPermission],
+        expiresDays,
+      );
       setNewKeyValue(key);
       setNewKeyName("");
+      setNewKeyPermission("read");
+      setNewKeyExpiresDays("90");
     } catch (e) {
       setCreateError(
         e instanceof Error ? e.message : t("settings.apiKeyCreateFailed"),
@@ -147,6 +166,12 @@ function ApiKeyContent() {
                   {t("settings.apiKeyColumnKey")}
                 </th>
                 <th className="px-4 py-3 font-medium">
+                  {t("settings.apiKeyColumnPermissions")}
+                </th>
+                <th className="px-4 py-3 font-medium">
+                  {t("settings.apiKeyColumnExpiresAt")}
+                </th>
+                <th className="px-4 py-3 font-medium">
                   {t("settings.createdAt")}
                 </th>
                 <th className="px-4 py-3 font-medium">
@@ -163,6 +188,29 @@ function ApiKeyContent() {
                   <td className="px-4 py-3 font-medium">{key.name}</td>
                   <td className="px-4 py-3 font-mono text-sm">
                     {key.key_prefix}...****
+                  </td>
+                  <td className="px-4 py-3 text-sm">
+                    <span className="flex flex-wrap gap-1">
+                      {key.permissions.map((permission) => (
+                        <span
+                          key={permission}
+                          className="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-xs"
+                        >
+                          {permission === "read"
+                            ? t("settings.apiKeyPermissionRead")
+                            : permission === "write"
+                              ? t("settings.apiKeyPermissionWrite")
+                              : permission === "admin"
+                                ? t("settings.apiKeyPermissionAdmin")
+                                : permission}
+                        </span>
+                      ))}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-sm">
+                    {key.expires_at
+                      ? formatDate(key.expires_at)
+                      : t("settings.apiKeyNeverExpires")}
                   </td>
                   <td className="px-4 py-3 text-sm">
                     {formatDate(key.created_at)}
@@ -230,6 +278,47 @@ function ApiKeyContent() {
                   placeholder={t("settings.apiKeyName")}
                   className="w-full px-3 py-2 text-sm border rounded bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 mb-4"
                   autoFocus
+                />
+                <label
+                  htmlFor="api-key-permission"
+                  className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
+                >
+                  {t("settings.apiKeyPermission")}
+                </label>
+                <select
+                  id="api-key-permission"
+                  value={newKeyPermission}
+                  onChange={(e) =>
+                    setNewKeyPermission(
+                      e.target.value as "read" | "write" | "admin",
+                    )
+                  }
+                  className="w-full px-3 py-2 text-sm border rounded bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 mb-4"
+                >
+                  <option value="read">
+                    {t("settings.apiKeyPermissionRead")}
+                  </option>
+                  <option value="write">
+                    {t("settings.apiKeyPermissionWrite")}
+                  </option>
+                  <option value="admin">
+                    {t("settings.apiKeyPermissionAdmin")}
+                  </option>
+                </select>
+                <label
+                  htmlFor="api-key-expires-days"
+                  className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
+                >
+                  {t("settings.apiKeyExpiresInDays")}
+                </label>
+                <input
+                  id="api-key-expires-days"
+                  type="number"
+                  min={1}
+                  max={3650}
+                  value={newKeyExpiresDays}
+                  onChange={(e) => setNewKeyExpiresDays(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border rounded bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 mb-4"
                 />
                 <div className="flex gap-2">
                   <button

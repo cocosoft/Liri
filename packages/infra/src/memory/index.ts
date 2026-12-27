@@ -53,7 +53,10 @@ export * from './priority';
 export { ContextFence, getContextFence, CONTEXT_FENCE } from './ContextFence';
 export { MemorySanitizer } from './MemorySanitizer';
 export type { SanitizeLevel, SanitizeResult } from './MemorySanitizer';
-export { rebuildTagRelationGraph } from './services/MemoryRelationProducer';
+export {
+  rebuildTagRelationGraph,
+  upsertTagRelationsForMemory,
+} from './services/MemoryRelationProducer';
 export { MemorySyncService, getMemorySyncService } from './MemorySyncService';
 export type { SyncStatus, SyncRecord, SyncConfig } from './MemorySyncService';
 export {

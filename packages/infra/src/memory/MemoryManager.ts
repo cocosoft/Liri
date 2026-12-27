@@ -53,7 +53,7 @@ import { memoryRelationGraph } from "./utils/MemoryRelationGraph";
 import { writeFileAtomic } from "@openliri/infra/utils/atomicFileWrite";
 import { MemoryConsolidator } from "./consolidation/MemoryConsolidator";
 import { rebuildMemoryWiki } from "./services/MemoryWikiService";
-import { rebuildTagRelationGraph } from "./services/MemoryRelationProducer";
+import { rebuildTagRelationGraph, upsertTagRelationsForMemory } from "./services/MemoryRelationProducer";
 import {
   appendTeamSyncHistory,
   buildTeamConflictCandidates,
@@ -628,6 +628,8 @@ export class MemoryManagerImpl
     // 摘要缓存增量更新（无缓存时异步预热，GitHub #198）
     this.recentSummaryCache = applyRecentSummaryCacheMutation(this.recentSummaryCache, { kind: "upsert", memory: newMemory });
     if (!this.recentSummaryCache) this.refreshSummaryCache().catch(() => {});
+    const relCandidates = this.recentSummaryCache?.memories;
+    if (relCandidates) upsertTagRelationsForMemory(newMemory, relCandidates);
 
     // P0-1 补全：写入即失效冻结快照并重建顶层索引（注入层下一轮可读到新条目）
     this.markMemoriesChanged();
@@ -939,6 +941,8 @@ export class MemoryManagerImpl
     // 摘要缓存增量更新（无缓存时异步预热，GitHub #198）
     this.recentSummaryCache = applyRecentSummaryCacheMutation(this.recentSummaryCache, { kind: "upsert", memory: updatedMemory });
     if (!this.recentSummaryCache) this.refreshSummaryCache().catch(() => {});
+    const relCandidates = this.recentSummaryCache?.memories;
+    if (relCandidates) upsertTagRelationsForMemory(updatedMemory, relCandidates);
 
     // P0-1 补全：更新即失效冻结快照并重建顶层索引
     this.markMemoriesChanged();

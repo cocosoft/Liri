@@ -175,6 +175,32 @@ describe("VoiceInputButton · 快速点按", () => {
   });
 });
 
+describe("VoiceInputButton · 健康检测资源释放", () => {
+  it("AudioContext 构造失败时仍停止麦克风音轨", async () => {
+    const { stream, stop } = makeStream();
+    const getUserMedia = vi.fn().mockResolvedValue(stream);
+    setMediaDevices({ getUserMedia });
+    class ThrowingAudioContext {
+      constructor() {
+        throw new Error("audio context unavailable");
+      }
+    }
+    vi.stubGlobal("AudioContext", ThrowingAudioContext);
+
+    const { container, unmount } = render(
+      <VoiceInputButton isDark={false} onTranscribed={vi.fn()} />,
+    );
+    const button = container.querySelector("button")!;
+
+    fireEvent.mouseDown(button);
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(stop).toHaveBeenCalled();
+    unmount();
+  });
+});
+
 describe("VoiceInputButton · 可访问性", () => {
   it("提供 aria 属性，并支持空格键按下/松开触发录音", async () => {
     const getUserMedia = vi

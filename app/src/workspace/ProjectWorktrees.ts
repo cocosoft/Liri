@@ -203,6 +203,130 @@ export async function removeProjectWorktree(
   };
 }
 
+export interface ProjectWorktreeActionResult {
+  ok: boolean;
+  ran: boolean;
+  reason?: string;
+  message: string;
+  exitCode?: number | null;
+  timedOut?: boolean;
+}
+
+/**
+ * Issue #217：执行环境配置中的命名 action（仅受信工作区实际运行）。
+ */
+export async function runProjectWorktreeAction(
+  repoPath: string,
+  worktreePath: string,
+  action: string,
+  options?: { trusted?: boolean }
+): Promise<ProjectWorktreeActionResult> {
+  if (!/^[A-Za-z0-9_-]+$/.test(action)) {
+    return {
+      ok: false,
+      ran: false,
+      reason: 'invalid_action',
+      message: 'action 名称不合法，只允许字母、数字、连字符和下划线',
+    };
+  }
+  const tail = (text?: string): string => {
+    const trimmed = (text ?? '').trim();
+    return trimmed.length > 1000 ? `...${trimmed.slice(-1000)}` : trimmed;
+  };
+  try {
+    const mod = await import('@modules/workspaces');
+    let config: ReturnType<typeof mod.loadWorktreeEnvironment>;
+    try {
+      config = mod.loadWorktreeEnvironment(repoPath);
+    } catch (error) {
+      // @ignore-catch — 非法配置显式返回 invalid_config
+      return {
+        ok: false,
+        ran: false,
+        reason: 'invalid_config',
+        message: `工作树环境配置非法：${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      };
+    }
+    if (!config) {
+      return {
+        ok: false,
+        ran: false,
+        reason: 'no_config',
+        message: '工作树环境配置不存在',
+      };
+    }
+    if (!config.actions || !(action in config.actions)) {
+      return {
+        ok: false,
+        ran: false,
+        reason: 'no_action',
+        message: `未配置 action: ${action}`,
+      };
+    }
+    const trusted =
+      options?.trusted ?? (await mod.isWorktreeEnvironmentTrusted(repoPath));
+    const result = await mod.runWorktreeEnvironmentAction({
+      workspaceRoot: repoPath,
+      worktreePath,
+      action,
+      trusted,
+    });
+    const output = [tail(result.stdout), tail(result.stderr)]
+      .filter((part) => part.length > 0)
+      .join('\n');
+    if (!result.ran) {
+      const reason = result.reason ?? 'script_failed';
+      return {
+        ok: false,
+        ran: false,
+        reason,
+        message:
+          reason === 'untrusted'
+            ? '工作区未受信，已跳过执行 action'
+            : reason === 'no_script'
+              ? 'action 未配置可执行命令'
+              : (result.error ?? `action 未执行（${reason}）`),
+      };
+    }
+    if (!result.ok) {
+      const reason = result.reason ?? 'script_failed';
+      const detail = result.timedOut
+        ? '超时'
+        : result.exitCode !== undefined && result.exitCode !== null
+          ? `exit=${result.exitCode}`
+          : (result.error ?? '执行失败');
+      return {
+        ok: false,
+        ran: true,
+        reason,
+        ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
+        ...(result.timedOut !== undefined ? { timedOut: result.timedOut } : {}),
+        message: `Action "${action}" 执行失败（${detail}）${
+          output ? `\n${output}` : ''
+        }`,
+      };
+    }
+    return {
+      ok: true,
+      ran: true,
+      ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
+      ...(result.timedOut !== undefined ? { timedOut: result.timedOut } : {}),
+      message: `Action "${action}" 执行成功${output ? `\n${output}` : ''}`,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      ran: false,
+      reason: 'script_failed',
+      message: `执行 action 失败：${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    };
+  }
+}
+
 export async function listProjectWorktrees(
   repoPath: string
 ): Promise<ProjectWorktreesResult> {

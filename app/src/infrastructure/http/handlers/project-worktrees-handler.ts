@@ -207,6 +207,87 @@ export async function handleRemoveProjectWorktree(
   }
 }
 
+/** POST /v1/projects/:id/worktrees/actions —— 执行工作树环境配置中的命名 action */
+export async function handleRunProjectWorktreeAction(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  projectId: string
+): Promise<void> {
+  try {
+    const raw = await readBody(req);
+    let body: { path?: unknown; action?: unknown };
+    try {
+      body = JSON.parse(raw || '{}') as typeof body;
+    } catch {
+      // @ignore-catch — 解析失败已显式返回 400
+      json(res, 400, { error: '请求体不是合法 JSON' });
+      return;
+    }
+    if (typeof body.path !== 'string' || body.path.length === 0) {
+      json(res, 400, { error: '缺少工作树 path' });
+      return;
+    }
+    if (
+      typeof body.action !== 'string' ||
+      !/^[A-Za-z0-9_-]+$/.test(body.action)
+    ) {
+      json(res, 400, { error: 'action 名称不合法' });
+      return;
+    }
+    const port = await getCoreAPI().getWorkspaceOpsPort();
+    const store = await port.getProjectStore();
+    const project = store.get(projectId);
+    if (!project) {
+      json(res, 404, { error: '项目不存在' });
+      return;
+    }
+    const sandboxPath = project.sandboxPath;
+    if (typeof sandboxPath !== 'string' || sandboxPath.length === 0) {
+      json(res, 400, { error: '项目缺少 sandboxPath' });
+      return;
+    }
+    const normalize = (value: string): string => {
+      const normalized = resolve(value).replace(/\\/g, '/');
+      return process.platform === 'win32'
+        ? normalized.toLowerCase()
+        : normalized;
+    };
+    const list = await port.projectWorktrees(sandboxPath);
+    const target = normalize(body.path);
+    if (!list.worktrees.some((w) => normalize(w.path) === target)) {
+      json(res, 404, {
+        error: '工作树不存在或不属于该项目',
+        code: 'worktree_not_found',
+      });
+      return;
+    }
+    const result = await port.projectWorktreeAction(
+      sandboxPath,
+      body.path,
+      body.action
+    );
+    if (!result.ok) {
+      json(res, 409, {
+        ...result,
+        error: result.reason ?? 'action_failed',
+      });
+      return;
+    }
+    json(res, 200, result);
+  } catch (error) {
+    await handleError(error, {
+      module: 'infra:http',
+      action: 'project_worktree_action',
+      context: { projectId },
+    });
+    if (!res.headersSent) {
+      json(res, 500, {
+        error: { code: 'internal_error', message: '执行工作树环境动作失败' },
+      });
+    }
+  }
+}
+
 export async function handleListProjectWorktrees(
   _req: http.IncomingMessage,
   res: http.ServerResponse,

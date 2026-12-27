@@ -18,6 +18,7 @@ import {
   handoffProjectWorktree,
   listProjectWorktrees,
   removeProjectWorktree,
+  runProjectWorktreeAction,
 } from '../../src/workspace/ProjectWorktrees';
 
 const roots: string[] = [];
@@ -131,6 +132,50 @@ describe('listProjectWorktrees', () => {
     });
     expect(content.trim()).toBe('snap');
   }, 20_000);
+
+  it('执行环境 action：未受信不执行、未知/非法名称拒绝、受信执行并记录', async () => {
+    const { repo, linked } = makeRepo();
+    mkdirSync(join(repo, '.liri', 'environments'), { recursive: true });
+    writeFileSync(
+      join(repo, '.liri', 'environments', 'worktree.json'),
+      JSON.stringify({
+        actions: {
+          test: `node -e "require('fs').writeFileSync('action.txt','ok')"`,
+        },
+      }),
+      'utf-8'
+    );
+
+    const untrusted = await runProjectWorktreeAction(repo, linked, 'test', {
+      trusted: false,
+    });
+    expect(untrusted.ok).toBe(false);
+    expect(untrusted.ran).toBe(false);
+    expect(untrusted.reason).toBe('untrusted');
+    expect(existsSync(join(linked, 'action.txt'))).toBe(false);
+
+    const unknown = await runProjectWorktreeAction(repo, linked, 'missing', {
+      trusted: true,
+    });
+    expect(unknown.ok).toBe(false);
+    expect(unknown.reason).toBe('no_action');
+
+    const invalid = await runProjectWorktreeAction(repo, linked, 'bad name', {
+      trusted: true,
+    });
+    expect(invalid.ok).toBe(false);
+    expect(invalid.reason).toBe('invalid_action');
+
+    const ok = await runProjectWorktreeAction(repo, linked, 'test', {
+      trusted: true,
+    });
+    expect(ok.ok).toBe(true);
+    expect(ok.ran).toBe(true);
+    expect(readFileSync(join(linked, 'action.txt'), 'utf-8')).toBe('ok');
+    const listed = await listProjectWorktrees(repo);
+    expect(listed.environment?.lastRun?.phase).toBe('action');
+    expect(listed.environment?.lastRun?.action).toBe('test');
+  });
 
   it('返回工作树环境配置摘要（setup/cleanup/actions）', async () => {
     const { repo } = makeRepo();

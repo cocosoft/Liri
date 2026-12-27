@@ -162,6 +162,48 @@ describe('SessionAgentOps cancel/progress（issue #136）', () => {
     });
   });
 
+  test('后台任务取消后完成回调不覆盖 KILLED（issue #1110）', async () => {
+    const taskId = `task-bg-cancel-${seq}`;
+    const start = Date.now();
+    let resolveExecute!: (value: { results: unknown[] }) => void;
+    const fakeCoordinator = {
+      addTask: () => taskId,
+      executeAll: () =>
+        new Promise<{ results: unknown[] }>((resolve) => {
+          resolveExecute = resolve;
+        }),
+      stopTask: () => true,
+      getTaskStatus: () => undefined,
+    } as unknown as Coordinator;
+    const ops = makeOps(fakeCoordinator);
+
+    const result = await ops.executeAgentTask({
+      description: '后台取消任务',
+      prompt: 'p',
+      runInBackground: true,
+    });
+    expect(result.state).toBe('running');
+    expect(await ops.cancelAgentTask(taskId)).toBe(true);
+
+    resolveExecute({
+      results: [
+        {
+          id: taskId,
+          description: '后台取消任务',
+          prompt: 'p',
+          status: 'completed',
+          result: 'late success',
+          startTime: start,
+          endTime: Date.now(),
+        },
+      ],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    const state = await (await getSharedSqliteTaskStore()).getTaskState(taskId);
+    expect(state?.status).toBe(TaskStatus.KILLED);
+  });
+
   test('后台任务结果缺项时收敛为 FAILED 而非永久 RUNNING', async () => {
     const taskId = `task-bg-missing-${seq}`;
     const fakeCoordinator = {

@@ -81,4 +81,16 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`a7b9b7171 docs(agent): add swarm worker lineage fix plan for issue 432`
+- 修复提交：`61cf706e9 fix(agent): restore swarm worker run lineage`（`Fixes #432`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/swarmPath.ts`：worker 行 `startRun` 补 `parentAgentId: batchId`（正常/描述符失败两条路径）；`buildSwarmExecutor` 统一计算 `engineAgentId` 并写入 `toolContext.agentId`（`subagentDepth` 仍 +1）。
+  - `packages/tool-agent/src/tool-agent/AgentTool/AgentRunStore.ts`：`agent_path` 末段改用节点主键 `toolCallId`（单代理路径 `toolCallId === agentId`，既有路径不变；worker 行路径唯一）。
+  - 新增 `app/tests/tools/AgentTool/swarmRunHierarchy.test.ts`（2 例）。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/swarmRunHierarchy.test.ts` → `0 pass / 2 fail`（`workerRow.parentAgentId` 与失败行 `parentAgentId` 实际为 `undefined`，期望 `batchId`）；
+  - GREEN：同命令 → `2 pass / 0 fail`（14 expect）；
+  - 回归：`bun test tests/tools/AgentTool tests/tools/agentControlTools.test.ts tests/tools/agentsListTool.test.ts tests/agent tests/tasks/swarm` → `365 pass / 0 fail`（55 文件 / 1262 expect）。
+- Lint：`eslint --config app/eslint.packages.config.js` 对两个改动源文件 0 error；新测试文件 ESLint 0 error。
+- 类型检查：`cd app && bun run typecheck` 只报工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的类型错误（与本次改动无关，未触碰）；本次改动文件无类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

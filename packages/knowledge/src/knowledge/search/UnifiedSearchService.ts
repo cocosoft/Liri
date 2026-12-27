@@ -219,15 +219,23 @@ export class UnifiedSearchService {
     const faqLimit = options?.faqLimit ?? 5;
     const recordLimit = options?.recordLimit ?? 5;
     const sourceLimit = options?.sourceLimit ?? 5;
+    const needsBaseFilter = !!(options?.base && options.base !== '根目录');
+    const expandForBase = (n: number): number =>
+      needsBaseFilter ? Math.min(200, Math.max(n * 5, 20)) : n;
 
     const degraded: string[] = [];
     let docs: UnifiedSearchResult[] = [];
     try {
       docs = await this.searchInternal(query, {
-        limit,
+        limit: expandForBase(limit),
         offset: options?.offset ?? 0,
         domain: options?.domain,
       });
+      if (needsBaseFilter) {
+        docs = docs
+          .filter((d) => baseMatches(d.docPath ?? '', options?.base))
+          .slice(0, limit);
+      }
     } catch (err) {
       degraded.push('docs');
       logger.warn('检索桶 docs 降级为空结果', {
@@ -240,11 +248,12 @@ export class UnifiedSearchService {
     let rules: BucketedRuleItem[] = [];
     try {
       const rows = await getRuleStore().search(query, {
-        limit: ruleLimit,
+        limit: expandForBase(ruleLimit),
         domain: options?.domain,
       });
       rules = rows
         .filter((r) => baseMatches(r.sourceFile, options?.base))
+        .slice(0, ruleLimit)
         .map((r, idx) => ({
           bucket: 'rule' as const,
           ruleId: r.id,
@@ -297,11 +306,12 @@ export class UnifiedSearchService {
     try {
       const { getRecordStore } = await import('../record/RecordStore');
       const rows = await getRecordStore().search(query, {
-        limit: recordLimit,
+        limit: expandForBase(recordLimit),
         domain: options?.domain,
       });
       records = rows
         .filter((r) => baseMatches(r.sourceFile, options?.base))
+        .slice(0, recordLimit)
         .map((r, idx) => ({
           bucket: 'record' as const,
           recordId: r.id,

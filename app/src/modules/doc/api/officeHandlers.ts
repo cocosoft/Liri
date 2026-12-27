@@ -17,6 +17,7 @@ import { CronJobStore } from '@modules/tasks';
 import { CalendarError } from '@openliri/office/calendar/CalendarError';
 import { DocError } from '@openliri/office/doc/DocError';
 import { MailError } from '@openliri/office/mail/MailError';
+import { mapDocExportFailureToHttp } from './docExportErrorMapping';
 
 const logger = getLogger('doc:api');
 
@@ -1730,28 +1731,7 @@ async function handleDocExportOrPrint(
         });
         return;
       }
-      const passwordProtected = /password|encrypt|密码|加密/i.test(
-        outcome.message
-      );
-      const mapping: Record<string, { status: number; code: string }> = {
-        RENDER_BACKEND_UNAVAILABLE: { status: 503, code: 'engine_unavailable' },
-        RENDER_TIMEOUT: { status: 504, code: 'timeout' },
-        RENDER_UNSUPPORTED_FORMAT: { status: 400, code: 'unsupported_format' },
-        RENDER_INVALID_ARGUMENT: { status: 400, code: 'invalid_argument' },
-        RENDER_PAGE_RANGE_INVALID: { status: 400, code: 'invalid_argument' },
-        RENDER_FILE_NOT_FOUND: { status: 404, code: 'not_found' },
-        RENDER_INPUT_TOO_LARGE: { status: 413, code: 'file_too_large' },
-        RENDER_OUTPUT_TOO_LARGE: { status: 413, code: 'file_too_large' },
-        RENDER_CORRUPT: { status: 422, code: 'corrupt_file' },
-      };
-      const mapped = passwordProtected
-        ? { status: 422, code: 'password_protected' }
-        : (mapping[outcome.code] ?? { status: 500, code: 'export_failed' });
-      sendApiError(res, {
-        status: mapped.status,
-        code: mapped.code,
-        message: outcome.message,
-      });
+      sendApiError(res, mapDocExportFailureToHttp(outcome));
       return;
     }
     const safeName = outcome.fileName.replace(/["\\\r\n]/g, '_');

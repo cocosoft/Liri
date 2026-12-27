@@ -88,8 +88,14 @@ export function backgroundTaskInfoToTaskState(
 export class BackgroundAgentTask extends BaseTask {
   readonly type = TaskType.BACKGROUND_AGENT;
   private bgInfo: BackgroundTaskInfo;
+  private readonly onKill?: () => Promise<void> | void;
+  private killRequested = false;
 
-  constructor(info: BackgroundTaskInfo, taskId?: string) {
+  constructor(
+    info: BackgroundTaskInfo,
+    taskId?: string,
+    onKill?: () => Promise<void> | void
+  ) {
     const state = backgroundTaskInfoToTaskState(info, taskId);
     super(
       state.id,
@@ -99,6 +105,7 @@ export class BackgroundAgentTask extends BaseTask {
     );
     this.state = state;
     this.bgInfo = info;
+    this.onKill = onKill;
   }
 
   get backgroundInfo(): BackgroundTaskInfo {
@@ -110,6 +117,9 @@ export class BackgroundAgentTask extends BaseTask {
   }
 
   async kill(): Promise<void> {
+    // issue #754：先联动底层 AgentTool run 中止（失败向上抛，不伪装成功）
+    if (this.onKill) await this.onKill();
+    this.killRequested = true;
     this.setStatus(TaskStatus.KILLED);
     this.bgInfo.status = 'aborted';
   }
@@ -119,7 +129,10 @@ export class BackgroundAgentTask extends BaseTask {
    */
   syncFromBgInfo(info: BackgroundTaskInfo): void {
     this.bgInfo = info;
-    this.state.status = mapStatus(info.status);
+    // issue #754：run 收尾回调不得把已 kill 的任务状态覆盖回 completed/failed
+    this.state.status = this.killRequested
+      ? TaskStatus.KILLED
+      : mapStatus(info.status);
     this.state.description = info.description || info.agentName;
     this.state.endTime = info.completedAt;
     this.state.tokenCount = info.tokenUsage?.totalTokens || 0;

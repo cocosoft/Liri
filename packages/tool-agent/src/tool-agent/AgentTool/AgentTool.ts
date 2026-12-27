@@ -1292,6 +1292,14 @@ export class AgentTool implements Tool {
       if (descriptor.registryAgentId) {
         this._ledger.setRegistryAgentId(agentId, descriptor.registryAgentId);
       }
+      // issue #272：DB 角色解析为 custom 类型后补写角色稳定 agentId，
+      // 供 Swarm/控制面把活跃 run 关联回 catalog 条目。
+      if (descriptor.source === 'role-store' && agentInput.subagent_type) {
+        const roleAgentId = agentInput.subagent_type.trim().toLowerCase();
+        if (roleAgentId) {
+          this._ledger.setRoleAgentId(agentId, roleAgentId);
+        }
+      }
 
       // T9：授权位 = 角色策略（用户配置）× 父侧深度上限（双判据合取，模型不可自选）
       const canDelegate = this.resolveDelegationGrant(
@@ -1813,6 +1821,8 @@ export class AgentTool implements Tool {
     type: AgentType;
     startTime: number;
     status: AgentRunStatus;
+    registryAgentId?: string;
+    roleAgentId?: string;
   }> {
     return this._ledger.listActive();
   }

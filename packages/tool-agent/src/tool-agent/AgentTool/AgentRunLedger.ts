@@ -70,6 +70,11 @@ export interface AgentRunEntry {
    * 故由 `setRegistryAgentId()` 在解析命中「运行时注册表」来源后补写。
    */
   registryAgentId?: string;
+  /**
+   * DB 角色 `agentId`（issue #272）：仅当描述符来源为 `role-store` 时补写，
+   * 供控制面/Swarm 视图把 `type='custom'` 的活跃 run 关联回用户选择的角色。
+   */
+  roleAgentId?: string;
 }
 
 /** 对外查询投影（**不含** `sessionId` 等专有字段；每次新建，调用方改写不影响台账） */
@@ -85,6 +90,8 @@ export interface AgentRunView {
    * 负载路由据此把在跑数**按 agent 聚合**（`collectAgentLoads`），不能拿运行 `id` 代替。
    */
   registryAgentId?: string;
+  /** DB 角色 `agentId`（仅 role-store 来源出现；缺省不写该键） */
+  roleAgentId?: string;
 }
 
 /** 默认归因保留上限 */
@@ -196,6 +203,11 @@ export interface AgentRunMutatePort {
     agentId: string,
     registryAgentId: string
   ): ReturnType<AgentRunLedger['setRegistryAgentId']>;
+  /** 补写 DB 角色 `agentId`（issue #272；幂等） */
+  setRoleAgentId(
+    agentId: string,
+    roleAgentId: string
+  ): ReturnType<AgentRunLedger['setRoleAgentId']>;
 }
 
 /** P2-6：消费方统一依赖的台账契约（判据面 + 变更面） */
@@ -499,6 +511,14 @@ export class AgentRunLedger implements AgentRunLedgerPort {
     return true;
   }
 
+  /** 补写 DB 角色 `agentId`（描述符命中 role-store 后调用；幂等） */
+  setRoleAgentId(agentId: string, roleAgentId: string): boolean {
+    const entry = this.active.get(agentId) ?? this.recent.get(agentId);
+    if (!entry) return false;
+    entry.roleAgentId = roleAgentId;
+    return true;
+  }
+
   /** 活跃条目投影（无命中返回 undefined） */
   viewActive(agentId: string): AgentRunView | undefined {
     const agent = this.active.get(agentId);
@@ -538,10 +558,11 @@ export class AgentRunLedger implements AgentRunLedgerPort {
       type: agent.type,
       startTime: agent.startTime,
       status: agent.status,
-      // 缺省不写该键（避免把"来源不是注册表"误读成空 agentId）
+      // 缺省不写该键（避免把"来源不是注册表/role-store"误读成空 agentId）
       ...(agent.registryAgentId
         ? { registryAgentId: agent.registryAgentId }
         : {}),
+      ...(agent.roleAgentId ? { roleAgentId: agent.roleAgentId } : {}),
     };
   }
 }

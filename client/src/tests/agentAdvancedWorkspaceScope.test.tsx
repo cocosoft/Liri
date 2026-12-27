@@ -52,10 +52,16 @@ vi.mock("../components/Agent/AgentStrategySelector", () => ({
   ),
 }));
 vi.mock("../components/Agent/AgentSwarmView", () => ({
-  default: ({ agents }: { agents: Array<{ id: string; name: string }> }) => (
+  default: ({
+    agents,
+  }: {
+    agents: Array<{ id: string; name: string; status?: string }>;
+  }) => (
     <div>
       {agents.map((a) => (
-        <span key={a.id}>{a.name}</span>
+        <span key={a.id} data-testid={`swarm-${a.id}`} data-status={a.status}>
+          {a.name}
+        </span>
       ))}
     </div>
   ),
@@ -238,5 +244,64 @@ describe("Agent 高级管理：真实数据源接线", () => {
 
     expect(await screen.findByText("save failed")).toBeTruthy();
     expect(screen.getByTestId("current-strategy").textContent).toBe("general");
+  });
+
+  it("Swarm 视图按 roleAgentId 识别 DB 自定义角色运行态", async () => {
+    h.get.mockImplementation((path: string) => {
+      if (path === "/v1/agents/catalog") {
+        return Promise.resolve({
+          entries: [
+            {
+              agentId: "general",
+              name: "General",
+              description: "General purpose agent",
+              source: "builtin",
+              kind: "selectable",
+              enabled: true,
+              model: null,
+              canDelegate: false,
+              supportBackground: true,
+            },
+            {
+              agentId: "architect",
+              name: "架构师",
+              description: "DB 自定义角色",
+              source: "db",
+              kind: "selectable",
+              enabled: true,
+              model: null,
+              canDelegate: false,
+              supportBackground: false,
+            },
+          ],
+          defaultStrategy: "general",
+        });
+      }
+      if (path === "/v1/agents/control") {
+        return Promise.resolve({
+          agents: [
+            {
+              id: "x-role-run-272",
+              type: "custom",
+              status: "running",
+              roleAgentId: "architect",
+            },
+          ],
+        });
+      }
+      if (path === "/v1/soul") {
+        return Promise.resolve({ data: { content: "# SOUL" } });
+      }
+      return Promise.reject(new Error(`unexpected path: ${path}`));
+    });
+
+    render(<AgentAdvancedPage />);
+    fireEvent.click(await screen.findByText("Swarm编排"));
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("swarm-architect").getAttribute("data-status"),
+      ).toBe("running");
+    });
   });
 });

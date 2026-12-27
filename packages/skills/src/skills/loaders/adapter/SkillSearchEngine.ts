@@ -160,7 +160,7 @@ export class SkillSearchEngine {
       source: resolveResultSource(r.id, this.adapter.name),
       installed: r.installed,
     }));
-    if (opts?.source && KNOWN_SKILL_SOURCES.has(opts.source)) {
+    if (opts?.source) {
       return mapped.filter((r) => r.source === opts.source);
     }
     return mapped;

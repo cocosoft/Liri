@@ -611,6 +611,38 @@ describe('VoiceInputTool', () => {
       expect(result.error).toContain('pip install faster-whisper');
       expect(mockVoiceService.recognize).not.toHaveBeenCalled();
     });
+
+    it('录音自然结束后 stop 仍应识别缓冲音频，不报没有正在进行的录音', async () => {
+      let onDataCb: ((chunk: Buffer) => void) | undefined;
+      let onEndCb: (() => void) | undefined;
+      mockVoiceService.startRecording.mockImplementationOnce(
+        (
+          onData: (chunk: Buffer) => void,
+          onEnd: () => void
+        ): Promise<boolean> => {
+          onDataCb = onData;
+          onEndCb = onEnd;
+          return Promise.resolve(true);
+        }
+      );
+
+      await tool.execute({ action: 'start' });
+      onDataCb?.(Buffer.alloc(3200, 0x11));
+      onEndCb?.();
+
+      const result = await tool.execute({ action: 'stop' });
+
+      expect(result.status).toBe('success');
+      expect(mockVoiceService.recognize).toHaveBeenCalledTimes(1);
+      const audioArg = mockVoiceService.recognize.mock.calls[0]?.[0];
+      expect(Buffer.isBuffer(audioArg)).toBe(true);
+      expect((audioArg as Buffer).length).toBe(3200);
+
+      // 缓冲已消费，再次 stop 应恢复“没有录音”失败
+      const again = await tool.execute({ action: 'stop' });
+      expect(again.status).toBe('failure');
+      expect(again.error).toBe('No recording in progress');
+    });
   });
 
   describe('execute() — action=check', () => {

@@ -126,6 +126,35 @@ describe('STTRegistry cache', () => {
     expect(calls).toHaveLength(3);
   });
 
+  it('全局 setSkipCache(true) 期间不写缓存，恢复后同一音频仍重新调用 Provider', async () => {
+    registerProvider('cache-global-skip');
+    const audio = uniqueAudio();
+
+    STTRegistry.setSkipCache(true);
+    try {
+      await STTRegistry.transcribe(
+        audio,
+        { language: 'zh-CN' },
+        'cache-global-skip'
+      );
+      await STTRegistry.transcribe(
+        audio,
+        { language: 'zh-CN' },
+        'cache-global-skip'
+      );
+    } finally {
+      STTRegistry.setSkipCache(false);
+    }
+
+    await STTRegistry.transcribe(
+      audio,
+      { language: 'zh-CN' },
+      'cache-global-skip'
+    );
+
+    expect(calls).toHaveLength(3);
+  });
+
   it('缓存命中返回副本，调用方修改不影响缓存内容', async () => {
     registerProvider('cache-clone');
     const audio = uniqueAudio();

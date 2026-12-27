@@ -217,9 +217,19 @@ export class ProjectStore {
     const legacyPath = this.getLegacyFilePath(id);
     if (existsSync(legacyPath)) {
       try {
-        const project = JSON.parse(
-          readFileSync(legacyPath, 'utf-8')
-        ) as Project;
+        const parsed = JSON.parse(readFileSync(legacyPath, 'utf-8')) as unknown;
+        if (
+          !parsed ||
+          typeof parsed !== 'object' ||
+          Array.isArray(parsed) ||
+          (parsed as { id?: unknown }).id !== id
+        ) {
+          logger.warn('跳过 id 与文件名不一致的旧格式项目文件', {
+            file: `${id}.json`,
+          });
+          return null;
+        }
+        const project = parsed as Project;
         // 补足可能缺失的 phase 字段
         if (!project.phase) {
           project.phase =
@@ -256,6 +266,15 @@ export class ProjectStore {
       const entries = readdirSync(this.storeDir, { withFileTypes: true });
       const projects: Project[] = [];
       const seen = new Set<string>();
+      const existingNewDirs = new Set(
+        entries
+          .filter(
+            (entry) =>
+              entry.isDirectory() &&
+              existsSync(join(this.storeDir, entry.name, 'project.json'))
+          )
+          .map((entry) => entry.name)
+      );
       const inWorkspace = (project: Project): boolean =>
         !workspaceId || project.workspaceId === workspaceId;
 
@@ -268,7 +287,11 @@ export class ProjectStore {
               const content = readFileSync(projectPath, 'utf-8');
               const project = JSON.parse(content) as Project;
               // 多租户 P3：已认证身份看不到他人项目（本地身份 `canAccessOwnerKey` 恒真）
-              if (inWorkspace(project) && canAccessOwnerKey(project.ownerKey)) {
+              if (
+                inWorkspace(project) &&
+                canAccessOwnerKey(project.ownerKey) &&
+                !seen.has(project.id)
+              ) {
                 projects.push(project);
                 seen.add(project.id);
               }
@@ -281,11 +304,24 @@ export class ProjectStore {
         else if (entry.isFile() && entry.name.endsWith('.json')) {
           const legacyPath = join(this.storeDir, entry.name);
           const id = entry.name.replace(/\.json$/, '');
-          if (seen.has(id)) continue; // 新路径已有
+          // 新路径已有（即使新路径损坏/不可见也不允许旧文件覆盖）或已迁移
+          if (existingNewDirs.has(id) || seen.has(id)) continue;
 
           try {
             const content = readFileSync(legacyPath, 'utf-8');
-            const project = JSON.parse(content) as Project;
+            const parsed = JSON.parse(content) as unknown;
+            if (
+              !parsed ||
+              typeof parsed !== 'object' ||
+              Array.isArray(parsed) ||
+              (parsed as { id?: unknown }).id !== id
+            ) {
+              logger.warn('跳过 id 与文件名不一致的旧格式项目文件', {
+                file: entry.name,
+              });
+              continue;
+            }
+            const project = parsed as Project;
             if (inWorkspace(project) && canAccessOwnerKey(project.ownerKey)) {
               // 补足缺失字段并迁移
               if (!project.phase) {

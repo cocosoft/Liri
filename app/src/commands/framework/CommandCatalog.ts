@@ -49,6 +49,10 @@ export interface CommandSearchOptions {
  * 命令目录管理器
  * 提供命令的聚合、分类、搜索与统计功能
  */
+function normalizeLimit(limit: number): number {
+  return Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
+}
+
 export class CommandCatalog {
   private categories: Map<string, CommandCategory> = new Map();
   private tags: Map<string, CommandTag> = new Map();
@@ -404,16 +408,20 @@ export class CommandCatalog {
    * 获取最常用命令
    */
   getMostUsedCommands(limit: number = 10): CommandUsageStats[] {
-    return this.getUsageStats().slice(0, limit);
+    const normalizedLimit = normalizeLimit(limit);
+    if (normalizedLimit === 0) return [];
+    return this.getUsageStats().slice(0, normalizedLimit);
   }
 
   /**
    * 获取最近使用命令
    */
   getRecentCommands(limit: number = 10): CommandUsageStats[] {
+    const normalizedLimit = normalizeLimit(limit);
+    if (normalizedLimit === 0) return [];
     return this.getUsageStats()
       .sort((a, b) => b.lastUsed - a.lastUsed)
-      .slice(0, limit);
+      .slice(0, normalizedLimit);
   }
 
   /**

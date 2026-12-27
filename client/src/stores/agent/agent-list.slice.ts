@@ -211,7 +211,7 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
     }
   },
 
-  /** 获取任务进度 */
+  /** 获取任务进度（失败只记录日志并收敛旧快照，不污染全局 error，issue #522） */
   getTaskProgress: async (id) => {
     try {
       const progress = await agentService.getTask(id);
@@ -222,7 +222,10 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
         module: "stores:agent:list",
         action: "getTaskProgress",
       });
-      set({ error: String(e) });
+      set((state) => ({
+        taskProgress:
+          state.taskProgress?.agentId === id ? null : state.taskProgress,
+      }));
       return null;
     }
   },

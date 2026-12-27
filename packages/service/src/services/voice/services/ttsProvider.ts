@@ -1109,7 +1109,7 @@ export class TTSRegistry {
     return Array.from(TTSRegistry.providers.entries()).map(
       ([name, provider]) => ({
         name,
-        supportedFormats: provider.supportedFormats,
+        supportedFormats: [...provider.supportedFormats],
       })
     );
   }
@@ -1119,7 +1119,7 @@ export class TTSRegistry {
    */
   static getSupportedFormats(providerName: string): string[] | undefined {
     const provider = TTSRegistry.providers.get(providerName);
-    return provider?.supportedFormats;
+    return provider ? [...provider.supportedFormats] : undefined;
   }
 
   /**

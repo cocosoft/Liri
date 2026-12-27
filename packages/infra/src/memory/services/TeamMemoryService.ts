@@ -20,6 +20,7 @@ interface MemoryManager {
 import * as fs from 'fs';
 import { basename, isAbsolute, join, relative, resolve } from 'path';
 import { assertMemoryContentHasNoSecrets } from '../scanners/MemorySecretScanner';
+import { withMemoryWriteLock } from '../utils/MemoryWriteLock';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -235,6 +236,8 @@ export class TeamMemoryService {
   private syncStatus: TeamMemorySyncStatus = TeamMemorySyncStatus.NOT_SYNCED;
   private lastSyncTime: Date | null = null;
   private syncRecords: TeamMemorySyncRecord[] = [];
+  /** GitHub #619：进行中的同步 promise（单飞） */
+  private syncPromise: Promise<TeamMemorySyncRecord> | null = null;
   private syncIntervalId: NodeJS.Timeout | null = null;
   private securityIntegration: SecurityIntegration | null = null;
 
@@ -317,10 +320,20 @@ export class TeamMemoryService {
   }
 
   /**
-   * 执行同步
+   * 执行同步（GitHub #619 单飞 + #621 跨进程写锁）
    * @returns 同步记录
    */
   async sync(): Promise<TeamMemorySyncRecord> {
+    if (this.syncPromise) return this.syncPromise;
+    this.syncPromise = withMemoryWriteLock(this.config.teamMemoryDir, () =>
+      this.syncImpl()
+    ).finally(() => {
+      this.syncPromise = null;
+    });
+    return this.syncPromise;
+  }
+
+  private async syncImpl(): Promise<TeamMemorySyncRecord> {
     if (!this.config.enabled) {
       const record: TeamMemorySyncRecord = {
         timestamp: new Date(),

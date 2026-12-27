@@ -3,9 +3,7 @@ import { ImplicitEngineHook } from '@modules/project/ImplicitEngineHook';
 
 describe('ImplicitEngineHook — 产物路径提取', () => {
   it('含空格的 Windows 路径完整提取', () => {
-    const result = ImplicitEngineHook.process(
-      '产出：E:\\My Docs\\report.pdf'
-    );
+    const result = ImplicitEngineHook.process('产出：E:\\My Docs\\report.pdf');
     expect(result.deliverables).toEqual(['E:\\My Docs\\report.pdf']);
   });
 
@@ -21,6 +19,16 @@ describe('ImplicitEngineHook — 产物路径提取', () => {
       '先说明一下。\n生成报告\n产出：E:\\out\\invoice.pdf'
     );
     expect(result.deliverables).toEqual(['E:\\out\\invoice.pdf']);
+  });
+
+  it('目录名含扩展名时路径不被提前截断', () => {
+    const result = ImplicitEngineHook.process('产出：E:\\notes.md\\report.pdf');
+    expect(result.deliverables).toEqual(['E:\\notes.md\\report.pdf']);
+
+    const nested = ImplicitEngineHook.process(
+      '产出：D:\\backup.pdf\\files\\a.docx'
+    );
+    expect(nested.deliverables).toEqual(['D:\\backup.pdf\\files\\a.docx']);
   });
 
   it('同一产物多次命中时去重', () => {

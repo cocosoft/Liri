@@ -115,7 +115,7 @@ const DO_PATTERNS_GLOBAL = DO_PATTERNS.map(
 const BACKTICK_DELIVERABLE_RE =
   /`([^`\r\n]+?\.(?:docx|pptx|pdf|html|xlsx|md|png|jpe?g|svg))`/i;
 const WINDOWS_DELIVERABLE_RE =
-  /([A-Za-z]:[\\/][^`（）()\r\n]*?\.(?:docx|pptx|pdf|html|xlsx|md|png|jpe?g|svg))/i;
+  /([A-Za-z]:[\\/][^`（）()\r\n]*?\.(?:docx|pptx|pdf|html|xlsx|md|png|jpe?g|svg))(?![.\w/\\-])/i;
 const FALLBACK_DELIVERABLE_RE =
   /([^\s`（）()]*\.(?:docx|pptx|pdf|html|xlsx|md|png|jpe?g|svg))/i;
 

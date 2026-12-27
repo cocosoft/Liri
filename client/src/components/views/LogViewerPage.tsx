@@ -45,6 +45,12 @@ const FRONTEND_LOGS_LIMIT = 50;
 type TabType =
   "logs" | "frontend" | "sessions" | "runlogs" | "security" | "otel";
 
+function parseTimeParam(value: string): number | undefined {
+  if (!value) return undefined;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : undefined;
+}
+
 function LogViewerPage() {
   const { t } = useTranslation();
   const config = useConfigStore((s) => s.config);
@@ -191,6 +197,9 @@ function LogViewerPage() {
     [addToast, navigate, t],
   );
 
+  const startTimeFilter = searchParams.get("startTime") || "";
+  const endTimeFilter = searchParams.get("endTime") || "";
+
   const traceIdFilter = searchParams.get("traceId") || "";
   const setTraceIdFilter = useCallback(
     (value: string) => {
@@ -275,7 +284,14 @@ function LogViewerPage() {
 
   const logQuery = useLogQuery<
     LogEntry,
-    { level: string; source: LogSource; search: string; traceId: string }
+    {
+      level: string;
+      source: LogSource;
+      search: string;
+      traceId: string;
+      startTime: string;
+      endTime: string;
+    }
   >({
     enabled: activeTab === "logs",
     filters: {
@@ -283,6 +299,8 @@ function LogViewerPage() {
       source: sourceFilter,
       search: searchQuery,
       traceId: traceIdFilter,
+      startTime: startTimeFilter,
+      endTime: endTimeFilter,
     },
     fetchPage: async ({ filters, limit, offset, cursor, signal }) => {
       return monitorService.getLogs({
@@ -293,6 +311,8 @@ function LogViewerPage() {
         source: filters.source !== "all" ? filters.source : undefined,
         search: filters.search || undefined,
         traceId: filters.traceId || undefined,
+        startTime: parseTimeParam(filters.startTime),
+        endTime: parseTimeParam(filters.endTime),
         limit,
         offset,
         cursor,
@@ -724,6 +744,8 @@ function LogViewerPage() {
         source: sourceFilter !== "all" ? sourceFilter : undefined,
         search: searchQuery || undefined,
         traceId: traceIdFilter || undefined,
+        startTime: parseTimeParam(startTimeFilter),
+        endTime: parseTimeParam(endTimeFilter),
         ...(raw ? { raw: true, confirmRaw: true } : {}),
       });
 
@@ -861,6 +883,42 @@ function LogViewerPage() {
                     {t("settings.logViewerSourceLlm")}
                   </option>
                 </select>
+                <label
+                  className={`flex items-center gap-1 text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                >
+                  <span>{t("logs.startTime")}</span>
+                  <input
+                    type="datetime-local"
+                    aria-label={t("logs.startTime")}
+                    value={startTimeFilter}
+                    onChange={(e) =>
+                      setUrlParam("startTime", e.target.value || null)
+                    }
+                    className={`px-2 py-1.5 text-xs rounded-lg border ${
+                      isDark
+                        ? "bg-gray-700 border-gray-600 text-gray-200"
+                        : "bg-white border-gray-300 text-gray-700"
+                    }`}
+                  />
+                </label>
+                <label
+                  className={`flex items-center gap-1 text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                >
+                  <span>{t("logs.endTime")}</span>
+                  <input
+                    type="datetime-local"
+                    aria-label={t("logs.endTime")}
+                    value={endTimeFilter}
+                    onChange={(e) =>
+                      setUrlParam("endTime", e.target.value || null)
+                    }
+                    className={`px-2 py-1.5 text-xs rounded-lg border ${
+                      isDark
+                        ? "bg-gray-700 border-gray-600 text-gray-200"
+                        : "bg-white border-gray-300 text-gray-700"
+                    }`}
+                  />
+                </label>
                 {traceIdFilter && (
                   <span
                     className={`inline-flex items-center gap-1 px-2 py-1 text-xs rounded-lg border ${isDark ? "border-blue-700 bg-blue-900/30 text-blue-300" : "border-blue-200 bg-blue-50 text-blue-700"}`}

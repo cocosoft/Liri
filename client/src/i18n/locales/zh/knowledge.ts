@@ -908,6 +908,8 @@ const zhKnowledge = {
     cleanupBytes: "释放 {{size}}",
     cleanupNone: "没有需要清理的过期日志",
     cleanupFailed: "清理日志失败",
+    startTime: "开始时间",
+    endTime: "结束时间",
     runLogsDate: "日期",
     runLogsSessionPlaceholder: "按会话 ID 过滤...",
     runLogsEmpty: "该日期没有运行日志",

@@ -91,6 +91,40 @@ describe("CalendarAddDialog 保存与关闭行为", () => {
     );
   });
 
+  it("编辑 overdue 日程：状态下拉回显超时并可保持/修改", async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    render(
+      <CalendarAddDialog
+        open
+        onClose={vi.fn()}
+        onSave={onSave}
+        initialData={{
+          summary: "逾期任务",
+          start: "2026-12-22T09:00",
+          end: "2026-12-22T10:00",
+          status: "overdue",
+        }}
+      />,
+    );
+
+    const statusSelect = screen.getByLabelText("状态");
+    expect(statusSelect).toHaveValue("overdue");
+    expect(screen.getByRole("option", { name: "超时" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "overdue" }),
+    );
+
+    fireEvent.change(statusSelect, { target: { value: "completed" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: "completed" }),
+    );
+  });
+
   it("编辑：回显已有提醒并可修改", async () => {
     const onSave = vi.fn().mockResolvedValue(true);
     render(

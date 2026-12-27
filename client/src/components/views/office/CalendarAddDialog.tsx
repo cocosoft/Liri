@@ -226,6 +226,7 @@ export default function CalendarAddDialog({
               {t("office.calLabelStatus", "状态")}
             </label>
             <select
+              aria-label={t("office.calLabelStatus", "状态")}
               value={status}
               onChange={(e) => setStatus(e.target.value as EventStatus)}
               className="w-full border border-gray-200 dark:border-gray-700 rounded-lg px-2.5 py-1.5 text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
@@ -241,6 +242,9 @@ export default function CalendarAddDialog({
               </option>
               <option value="cancelled">
                 {t("office.calStatCancelled", "已取消")}
+              </option>
+              <option value="overdue">
+                {t("office.calStatOverdue", "超时")}
               </option>
             </select>
           </div>

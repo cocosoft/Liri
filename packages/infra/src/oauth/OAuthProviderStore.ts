@@ -130,6 +130,52 @@ const ENV_PROVIDERS: Array<{
   },
 ];
 
+function isValidStoredProvider(value: unknown): value is StoredProvider {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  const id = record['id'];
+  const name = record['name'];
+  const clientId = record['clientId'];
+  const clientSecretEnc = record['clientSecretEnc'];
+  const enabled = record['enabled'];
+  if (
+    typeof id !== 'string' ||
+    id.length === 0 ||
+    typeof name !== 'string' ||
+    typeof clientId !== 'string' ||
+    clientId.length === 0 ||
+    typeof clientSecretEnc !== 'string' ||
+    typeof enabled !== 'boolean'
+  ) {
+    return false;
+  }
+  if (
+    record['redirectUri'] !== undefined &&
+    typeof record['redirectUri'] !== 'string'
+  ) {
+    return false;
+  }
+  if (record['scopes'] !== undefined) {
+    const scopes = record['scopes'];
+    if (
+      !Array.isArray(scopes) ||
+      !scopes.every((scope) => typeof scope === 'string')
+    ) {
+      return false;
+    }
+  }
+  if (
+    record['updatedAt'] !== undefined &&
+    (typeof record['updatedAt'] !== 'number' ||
+      !Number.isFinite(record['updatedAt']))
+  ) {
+    return false;
+  }
+  return true;
+}
+
 /**
  * OAuth Provider 配置存储
  */
@@ -221,7 +267,15 @@ export class OAuthProviderStore {
         'OAUTH_PROVIDER_STORE_CORRUPT'
       );
     }
-    return data as StoredProvider[];
+    if (!data.every(isValidStoredProvider)) {
+      throw new AppError(
+        'OAuth provider 配置文件存在非法记录',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        'OAUTH_PROVIDER_STORE_CORRUPT'
+      );
+    }
+    return data;
   }
 
   private writeStored(providers: StoredProvider[]): void {

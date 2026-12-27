@@ -2,7 +2,7 @@
 
 - Issue: [#738](https://github.com/cocosoft/Liri/issues/738) `[bug] 智能路由设置面板更新失败被静默吞掉，界面与运行时可能不一致`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/components/settings/RouterConfigPanel.tsx`
   - `client/src/i18n/locales/zh/settings.ts`
@@ -91,6 +91,10 @@
 - 不改智能路由业务逻辑或后端配置 API。
 - 不调整 fastPath 配置区行为（另行评估）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #738）
+- `RouterConfigPanel.tsx`：新增 `routerError` state；`applyRouterConfig` 串行 `await routerService.updateConfig(updated)` → `await setConfig("models.router", updated)`；失败调用 `handleClientError` 并 `setRouterError`（优先 Error.message，否则 `settings.routerUpdateFailed`），不调用 setConfig；三个 handler 改为 `void applyRouterConfig(...)`；面板顶部渲染错误提示；`setConfig` prop 类型放宽兼容异步实现。
+- zh/en settings 新增 `routerUpdateFailed`。
+- 新增 `routerConfigPanelFeedbackWiring.test.ts` 锁定 async 顺序、无静默空 catch、错误 UI 与 i18n。
+- 验证：client 定向回归 **8 pass / 0 fail**；`client` typecheck 通过；改动文件 ESLint 0 error。

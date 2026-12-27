@@ -181,6 +181,7 @@ function LogViewerPage() {
     [addToast, navigate, t],
   );
 
+  const moduleFilter = searchParams.get("module") || "";
   const startTimeFilter = searchParams.get("startTime") || "";
   const endTimeFilter = searchParams.get("endTime") || "";
 
@@ -216,6 +217,7 @@ function LogViewerPage() {
       source: LogSource;
       search: string;
       traceId: string;
+      module: string;
       startTime: string;
       endTime: string;
     }
@@ -226,6 +228,7 @@ function LogViewerPage() {
       source: sourceFilter,
       search: searchQuery,
       traceId: traceIdFilter,
+      module: moduleFilter,
       startTime: startTimeFilter,
       endTime: endTimeFilter,
     },
@@ -238,6 +241,7 @@ function LogViewerPage() {
         source: filters.source !== "all" ? filters.source : undefined,
         search: filters.search || undefined,
         traceId: filters.traceId || undefined,
+        module: filters.module.trim() || undefined,
         startTime: parseTimeParam(filters.startTime),
         endTime: parseTimeParam(filters.endTime),
         limit,
@@ -344,11 +348,12 @@ function LogViewerPage() {
       const source = sourceFilter !== "all" ? sourceFilter : undefined;
       const search = searchQuery || undefined;
       const traceId = traceIdFilter || undefined;
+      const module = moduleFilter.trim() || undefined;
       const startTime = parseTimeParam(startTimeFilter);
       const endTime = parseTimeParam(endTimeFilter);
       monitorService
         .streamLogs(
-          { level, source, search, traceId, startTime, endTime },
+          { level, source, search, traceId, module, startTime, endTime },
           {
             onConnected: () => {
               if (disposed) return;
@@ -408,6 +413,7 @@ function LogViewerPage() {
     sourceFilter,
     searchQuery,
     traceIdFilter,
+    moduleFilter,
     startTimeFilter,
     endTimeFilter,
   ]);
@@ -453,6 +459,7 @@ function LogViewerPage() {
         source: sourceFilter !== "all" ? sourceFilter : undefined,
         search: searchQuery || undefined,
         traceId: traceIdFilter || undefined,
+        module: moduleFilter.trim() || undefined,
         startTime: parseTimeParam(startTimeFilter),
         endTime: parseTimeParam(endTimeFilter),
         ...(raw ? { raw: true, confirmRaw: true } : {}),
@@ -570,6 +577,20 @@ function LogViewerPage() {
                     {t("settings.logViewerSourceLlm")}
                   </option>
                 </select>
+                <input
+                  type="text"
+                  aria-label={t("logs.modulePlaceholder")}
+                  value={moduleFilter}
+                  onChange={(e) =>
+                    setUrlParam("module", e.target.value || null)
+                  }
+                  placeholder={t("logs.modulePlaceholder")}
+                  className={`px-3 py-2 text-sm rounded-lg border w-36 ${
+                    isDark
+                      ? "bg-gray-700 border-gray-600 text-gray-300 placeholder-gray-500"
+                      : "bg-white border-gray-300 text-gray-700 placeholder-gray-400"
+                  } focus:outline-none focus:ring-2 focus:ring-blue-500`}
+                />
                 <label
                   className={`flex items-center gap-1 text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}
                 >

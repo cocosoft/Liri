@@ -247,7 +247,7 @@ describe("LogViewerPage", () => {
       render(
         <MemoryRouter
           initialEntries={[
-            "/logs?startTime=2026-12-26T00:00&endTime=2026-12-26T23:59",
+            "/logs?startTime=2026-12-26T00:00&endTime=2026-12-26T23:59&module=api",
           ]}
         >
           <LogViewerPage />
@@ -260,9 +260,11 @@ describe("LogViewerPage", () => {
           expect.objectContaining({
             startTime: Date.parse("2026-12-26T00:00"),
             endTime: Date.parse("2026-12-26T23:59"),
+            module: "api",
           }),
         ),
       );
+      expect(screen.getByLabelText("模块名称")).toHaveValue("api");
       expect(screen.getByLabelText("开始时间")).toHaveValue("2026-12-26T00:00");
       expect(screen.getByLabelText("结束时间")).toHaveValue("2026-12-26T23:59");
 
@@ -272,6 +274,7 @@ describe("LogViewerPage", () => {
           expect.objectContaining({
             startTime: Date.parse("2026-12-26T00:00"),
             endTime: Date.parse("2026-12-26T23:59"),
+            module: "api",
           }),
         ),
       );
@@ -403,7 +406,7 @@ describe("LogViewerPage", () => {
     render(
       <MemoryRouter
         initialEntries={[
-          "/logs?tab=logs&level=error&source=logger&q=token&traceId=trace-abc&startTime=2026-12-26T00:00&endTime=2026-12-26T23:59",
+          "/logs?tab=logs&level=error&source=logger&q=token&traceId=trace-abc&module=api&startTime=2026-12-26T00:00&endTime=2026-12-26T23:59",
         ]}
       >
         <LogViewerPage />
@@ -419,6 +422,7 @@ describe("LogViewerPage", () => {
           source: "logger",
           search: "token",
           traceId: "trace-abc",
+          module: "api",
           startTime,
           endTime,
         }),
@@ -431,6 +435,7 @@ describe("LogViewerPage", () => {
           source: "logger",
           search: "token",
           traceId: "trace-abc",
+          module: "api",
           startTime,
           endTime,
         }),

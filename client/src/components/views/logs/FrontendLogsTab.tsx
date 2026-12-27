@@ -10,11 +10,13 @@ import { useSearchParams } from "react-router-dom";
 import SearchInput from "../../common/SearchInput";
 import { logStore, type FrontendLogEntry } from "../../../utils/logStore";
 import { currentLocale } from "../../../utils/format";
+import { useToastStore } from "../../../stores/toastStore";
 
 const FRONTEND_LOGS_LIMIT = 50;
 
 export function FrontendLogsTab({ isDark }: { isDark: boolean }) {
   const { t } = useTranslation();
+  const addToast = useToastStore((s) => s.addToast);
   const [searchParams, setSearchParams] = useSearchParams();
   const setUrlParam = useCallback(
     (key: string, value: string | null) => {
@@ -108,6 +110,49 @@ export function FrontendLogsTab({ isDark }: { isDark: boolean }) {
     fetchFrontendLogs(true);
   };
 
+  const handleExportFrontendLogs = () => {
+    try {
+      const result = logStore.query({
+        level:
+          frontendLevelFilter !== "all"
+            ? (frontendLevelFilter as FrontendLogEntry["level"])
+            : undefined,
+        module: frontendModuleFilter || undefined,
+        search: frontendSearchQuery || undefined,
+        limit: Number.MAX_SAFE_INTEGER,
+        offset: 0,
+      });
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        filters: {
+          level: frontendLevelFilter === "all" ? null : frontendLevelFilter,
+          module: frontendModuleFilter || null,
+          search: frontendSearchQuery || null,
+        },
+        total: result.total,
+        logs: result.logs,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `frontend-logs-${Date.now()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      addToast("success", t("logs.exportSuccess", { format: "JSON" }));
+    } catch (err) {
+      addToast(
+        "error",
+        t("logs.exportFailed"),
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  };
+
   const formatFrontendDate = (timestamp: number): string => {
     const date = new Date(timestamp);
     const locale = currentLocale();
@@ -190,6 +235,16 @@ export function FrontendLogsTab({ isDark }: { isDark: boolean }) {
             }`}
           >
             {t("logs.clear")}
+          </button>
+          <button
+            onClick={handleExportFrontendLogs}
+            className={`px-4 py-2 text-sm rounded-lg font-medium ${
+              isDark
+                ? "bg-green-600 hover:bg-green-700 text-white"
+                : "bg-green-600 hover:bg-green-700 text-white"
+            }`}
+          >
+            {t("settings.logViewerExportJson")}
           </button>
         </div>
         <div className="flex flex-wrap gap-4 mt-3 text-xs">

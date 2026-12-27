@@ -58,3 +58,39 @@ describe("Agent Store cancelTask 跨 Store 同步（issue #180）", () => {
     expect(useAgentListStore.getState().error).toContain("cancel failed");
   });
 });
+
+describe("Agent Store cancelTask 在途防重（issue #395）", () => {
+  beforeEach(() => {
+    useAgentListStore.setState({ tasks: [], error: null });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("同一任务取消在途时忽略重复调用，完成后可再次调用", async () => {
+    let resolveFirst!: () => void;
+    const cancelSpy = vi
+      .spyOn(agentService, "cancelTask")
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(undefined);
+    const task = makeTask();
+    useAgentListStore.setState({ tasks: [task], error: null });
+
+    const first = useAgentListStore.getState().cancelTask(task.id);
+    const second = useAgentListStore.getState().cancelTask(task.id);
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+
+    resolveFirst();
+    await Promise.all([first, second]);
+    expect(useAgentListStore.getState().tasks[0]?.status).toBe("killed");
+
+    await useAgentListStore.getState().cancelTask(task.id);
+    expect(cancelSpy).toHaveBeenCalledTimes(2);
+  });
+});

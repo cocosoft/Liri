@@ -1176,8 +1176,7 @@ export class MemoryManagerImpl
   async getMemoryStats(): Promise<MemoryStats> {
     const memories = await this.getAllMemories();
 
-    // 按类型统计（2026-09-02，D-P1）：枚举键必填 + string 索引可选——自定义注册类型
-    // （registerMemoryType，如 session_summary）可计入，不再只统计内置枚举 7 类
+    // 枚举键必填 + string 索引可选：含自定义注册类型（registerMemoryType）
     const byType: { [K in MemoryType]: number } & Record<
       string,
       number | undefined
@@ -1280,7 +1279,8 @@ export class MemoryManagerImpl
    * TTL 按重要度差异化：高重要度（>=0.7）TTL×2，低重要度（<0.3）TTL×0.5
    * @returns 被清理的记忆数量
    */
-  async cleanupExpiredMemories(): Promise<number> {
+  async cleanupExpiredMemories(): Promise<number> { return withMemoryWriteLock(this.storeDir, () => this.cleanupExpiredMemoriesImpl()); }
+  private async cleanupExpiredMemoriesImpl(): Promise<number> {
     // 防并发：已有清理任务正在执行则跳过
     if (this.isCleaning) return 0;
     this.isCleaning = true;

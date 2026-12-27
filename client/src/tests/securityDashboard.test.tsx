@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 
 vi.mock("../stores/configStore", () => ({
   useConfigStore: () => ({ config: { theme: "light" } }),
@@ -19,6 +20,14 @@ vi.mock("../services/securityService", () => ({
 
 import { securityService } from "../services/securityService";
 import SecurityDashboard from "../components/views/SecurityDashboard";
+
+function renderSecurity(initialEntry = "/logs") {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <SecurityDashboard />
+    </MemoryRouter>,
+  );
+}
 
 function dashboardData(auditEventCount = 1) {
   const hasEvents = auditEventCount > 0;
@@ -70,7 +79,7 @@ describe("SecurityDashboard", () => {
     getDashboard.mockResolvedValueOnce(dashboardData(1));
     const fetchSpy = vi.spyOn(globalThis, "fetch");
 
-    render(<SecurityDashboard />);
+    renderSecurity();
 
     await waitFor(() => expect(getDashboard).toHaveBeenCalledTimes(1));
     await waitFor(() =>
@@ -103,7 +112,7 @@ describe("SecurityDashboard", () => {
       total: 1,
     });
 
-    render(<SecurityDashboard />);
+    renderSecurity();
 
     expect(await screen.findByText("echo audit")).toBeInTheDocument();
     fireEvent.click(screen.getByText("echo audit"));
@@ -119,7 +128,7 @@ describe("SecurityDashboard", () => {
       total: undefined,
     } as never);
 
-    render(<SecurityDashboard />);
+    renderSecurity();
 
     expect(await screen.findByText("权限规则数")).toBeInTheDocument();
     await waitFor(() => expect(getAuditLogsPage).toHaveBeenCalled());
@@ -153,7 +162,7 @@ describe("SecurityDashboard", () => {
     URL.revokeObjectURL = revokeMock;
     HTMLAnchorElement.prototype.click = vi.fn();
 
-    const { unmount } = render(<SecurityDashboard />);
+    const { unmount } = renderSecurity();
     try {
       await waitFor(() =>
         expect(screen.getByText("权限规则数")).toBeInTheDocument(),
@@ -192,12 +201,34 @@ describe("SecurityDashboard", () => {
     }
   });
 
+  it("审计筛选条件与分页从 URL 深链恢复", async () => {
+    getDashboard.mockResolvedValueOnce(dashboardData(1));
+    const { container } = renderSecurity(
+      "/logs?auditSearch=echo&auditDecision=auto_allowed&auditRisk=low&auditFrom=2026-12-01&auditTo=2026-12-31&auditOffset=20",
+    );
+
+    await waitFor(() =>
+      expect(getAuditLogsPage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          search: "echo",
+          decision: "auto_allowed",
+          riskLevel: "low",
+          offset: 20,
+          limit: 20,
+          from: new Date("2026-12-01T00:00:00").toISOString(),
+          to: new Date("2026-12-31T23:59:59.999").toISOString(),
+        }),
+      ),
+    );
+    expect(container.querySelector('input[type="text"]')).toHaveValue("echo");
+  });
+
   it("加载失败显示错误态和重试，而不是伪装成未激活空态", async () => {
     getDashboard
       .mockRejectedValueOnce(new Error("network down"))
       .mockResolvedValueOnce(dashboardData(1));
 
-    render(<SecurityDashboard />);
+    renderSecurity();
 
     expect(await screen.findByText("network down")).toBeInTheDocument();
     expect(

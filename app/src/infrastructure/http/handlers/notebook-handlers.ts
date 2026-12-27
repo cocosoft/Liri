@@ -1383,10 +1383,12 @@ export async function handleRestoreNotebookTrash(
       });
       return;
     }
-    if (path.extname(meta.originalPath).toLowerCase() !== '.ipynb') {
-      throw new MarkdownNoteError('Invalid notebook trash entry', 400);
-    }
-    if (!isPathWithin(notebooksDataRoot(), meta.originalPath)) {
+    if (
+      path.extname(meta.originalPath).toLowerCase() !== '.ipynb' ||
+      !path.isAbsolute(meta.originalPath) ||
+      path.resolve(meta.originalPath) !== meta.originalPath ||
+      !isPathWithin(notebooksDataRoot(), meta.originalPath)
+    ) {
       throw new MarkdownNoteError('Invalid notebook trash entry', 400);
     }
     await moveFile(meta.trashFilePath, meta.originalPath);

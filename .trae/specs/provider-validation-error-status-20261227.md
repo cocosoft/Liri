@@ -2,7 +2,7 @@
 
 - Issue: [#886](https://github.com/cocosoft/Liri/issues/886) `[bug] Provider 添加/更新非法 API Key 返回 500 而非 400（校验错误映射缺失）`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/ProviderAPI.ts`
   - `app/tests/ai/providerErrorStatus.test.ts`（新增）
@@ -75,6 +75,9 @@
 - 不改其它 Provider API（删除/切换/测试等无 VALIDATION 抛出路径）。
 - 不新增响应错误码字段。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #886）
+- `ProviderAPI.ts`：导出 `mapProviderWriteErrorStatus`（`PROVIDER_STALE_WRITE`→409、`ErrorCategory.VALIDATION`→400、其它→500）；`handleAddProvider` 按映射状态码返回（保留 handleError）；`handleUpdateProvider` 按映射返回（409 保留原 message、400 返回校验 message、其它 handleError+500）。
+- 新增 `providerErrorStatus.test.ts`：400/409/500 映射单测 + 两 handler 源码接线。
+- 验证：Provider 定向回归 **17 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/mcp`、`tests/memory`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

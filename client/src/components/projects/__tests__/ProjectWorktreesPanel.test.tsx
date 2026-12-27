@@ -322,6 +322,54 @@ describe("ProjectWorktreesPanel", () => {
     ).toBeTruthy();
   });
 
+  it("刷新失败保留已有工作树并展示错误，成功刷新后清除", async () => {
+    listMock.mockClear();
+    const payload = {
+      projectId: "p1",
+      repoPath: "/repo",
+      isGitRepo: true,
+      environment: {
+        configured: true,
+        setup: false,
+        cleanup: false,
+        actions: ["test"],
+        retainWorktrees: false,
+      },
+      worktrees: [
+        {
+          path: "/repo",
+          branch: "main",
+          head: "1234567",
+          isMain: true,
+          exists: true,
+          dirty: false,
+        },
+      ],
+    };
+    listMock.mockResolvedValueOnce(payload);
+    render(<ProjectWorktreesPanel projectId="p1" />);
+    await waitFor(() => expect(screen.getByText("main")).toBeTruthy());
+
+    listMock.mockRejectedValueOnce(new Error("refresh boom"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(screen.getByText("refresh boom")).toBeTruthy());
+    expect(screen.getByText("main")).toBeTruthy();
+    expect(screen.getByText("▶ test")).toBeTruthy();
+
+    listMock.mockResolvedValueOnce(payload);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(screen.queryByText("refresh boom")).toBeNull());
+    expect(screen.getByText("main")).toBeTruthy();
+  });
+
+  it("首次加载失败显示整页错误", async () => {
+    listMock.mockClear();
+    listMock.mockRejectedValueOnce(new Error("initial boom"));
+    render(<ProjectWorktreesPanel projectId="p1" />);
+    await waitFor(() => expect(screen.getByText("initial boom")).toBeTruthy());
+    expect(screen.queryByText("main")).toBeNull();
+  });
+
   it("非 git 仓库 ⇒ 空态", async () => {
     listMock.mockResolvedValue({
       projectId: "p1",

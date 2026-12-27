@@ -114,7 +114,6 @@ export function ProjectWorkspaceFilesPanel({
       })
       .catch((e) => {
         if (cancelled) return;
-        setEntries([]);
         setError(e instanceof Error ? e.message : String(e));
       })
       .finally(() => {

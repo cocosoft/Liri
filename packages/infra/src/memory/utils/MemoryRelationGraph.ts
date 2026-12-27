@@ -61,31 +61,54 @@ export class MemoryRelationGraph {
     if (!this.relations.has(sourceId)) {
       this.relations.set(sourceId, []);
     }
+    if (!this.reverseRelations.has(targetId)) {
+      this.reverseRelations.set(targetId, []);
+    }
     const sourceRelations = this.relations.get(sourceId)!;
+    const targetReverseRelations = this.reverseRelations.get(targetId)!;
 
     const existingIndex = sourceRelations.findIndex(
       (r) => r.targetId === targetId && r.relationType === relationType
     );
+    const existingReverseIndex = targetReverseRelations.findIndex(
+      (r) => r.targetId === sourceId && r.relationType === relationType
+    );
 
+    // GitHub #237：正向/反向对称限流；正向拒绝时不再单边写反向边
+    if (
+      existingIndex < 0 &&
+      sourceRelations.length >= this.maxRelationsPerMemory
+    ) {
+      logger.warn(`Memory ${sourceId} has reached max relations limit`);
+      return;
+    }
+    if (
+      existingReverseIndex < 0 &&
+      targetReverseRelations.length >= this.maxRelationsPerMemory
+    ) {
+      logger.warn(`Memory ${targetId} has reached max relations limit`);
+      return;
+    }
+
+    const now = Date.now();
     if (existingIndex >= 0) {
       sourceRelations[existingIndex].strength = strength;
-      sourceRelations[existingIndex].createdAt = Date.now();
+      sourceRelations[existingIndex].createdAt = now;
     } else {
-      if (sourceRelations.length < this.maxRelationsPerMemory) {
-        sourceRelations.push(relation);
-      } else {
-        logger.warn(`Memory ${sourceId} has reached max relations limit`);
-      }
+      sourceRelations.push(relation);
     }
 
-    if (!this.reverseRelations.has(targetId)) {
-      this.reverseRelations.set(targetId, []);
-    }
-    this.reverseRelations.get(targetId)!.push({
+    const reverseRelation = {
       ...relation,
       sourceId: targetId,
       targetId: sourceId,
-    });
+    };
+    if (existingReverseIndex >= 0) {
+      targetReverseRelations[existingReverseIndex].strength = strength;
+      targetReverseRelations[existingReverseIndex].createdAt = now;
+    } else {
+      targetReverseRelations.push(reverseRelation);
+    }
   }
 
   /**
@@ -371,8 +394,9 @@ export class MemoryRelationGraph {
     const relationValues = Array.from(this.relations.values());
     for (const relations of relationValues) {
       for (const rel of relations) {
-        const key1 = `${rel.sourceId}||${rel.targetId}`;
-        const key2 = `${rel.targetId}||${rel.sourceId}`;
+        // GitHub #237：去重键包含 relationType，同对节点的不同类型关系都保留
+        const key1 = `${rel.sourceId}||${rel.targetId}||${rel.relationType}`;
+        const key2 = `${rel.targetId}||${rel.sourceId}||${rel.relationType}`;
         if (seen.has(key1) || seen.has(key2)) continue;
         seen.add(key1);
         result.push(rel);

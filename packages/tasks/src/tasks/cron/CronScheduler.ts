@@ -738,6 +738,13 @@ export class CronScheduler implements SchedulerLifecycle {
         });
       }
 
+      const executionJob =
+        manualScheduledAt !== undefined
+          ? {
+              ...job,
+              nextRunAt: new Date(manualScheduledAt).toISOString(),
+            }
+          : job;
       const result = await getOTelTracing().withSpan(
         'task.cron.run',
         {
@@ -746,7 +753,7 @@ export class CronScheduler implements SchedulerLifecycle {
           'task.scheduled_at': scheduledAt ?? startTime,
         },
         async (span) => {
-          const executed = await this.executeWithTimeout(job);
+          const executed = await this.executeWithTimeout(executionJob);
           span?.setAttribute('task.success', executed.success);
           span?.setAttribute('task.duration_ms', executed.durationMs ?? 0);
           return executed;

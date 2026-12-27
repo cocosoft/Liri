@@ -33,4 +33,5 @@ export {
   OAuthProviderStore,
   createOAuthProviderStore,
   type OAuthProviderInfo,
+  type OAuthProviderRuntimeInfo,
 } from './OAuthProviderStore';

@@ -25,11 +25,11 @@
 - `updateProvider`：`patch.clientSecret === ''` ⇒ `clientSecretEnc = ''`（清除密钥，`hasClientSecret=false`）；非空字符串照旧加密；未提供保持旧值。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：临时 store + `OAUTH_ENCRYPTION_KEY`；update configured github（secret/redirectUri/scopes）→ `resolveProvider('github')` 返回解密后的 secret 等；disabled 返回 null；空 clientSecret 更新后 `hasClientSecret=false` 且 resolveProvider 无 secret；env 设置时 resolveProvider 返回 env 且不读取损坏文件可验证 env 优先。
-- [ ] **Step 2: 验证失败**：当前无 resolveProvider，空 secret 仍 hasClientSecret true。
-- [ ] **Step 3: 最小实现**：resolveProvider + 空 secret 清除。
-- [ ] **Step 4: 验证通过**：OAuthProviderStore 测试。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 1: 写失败测试**：临时 store + `OAUTH_ENCRYPTION_KEY`；update configured github（secret/redirectUri/scopes）→ `resolveProvider('github')` 返回解密后的 secret 等；disabled 返回 null；空 clientSecret 更新后 `hasClientSecret=false` 且 resolveProvider 无 secret；env 设置时 resolveProvider 返回 env 且不读取损坏文件可验证 env 优先。
+- [x] **Step 2: 验证失败**：当前无 resolveProvider，空 secret 仍 hasClientSecret true。
+- [x] **Step 3: 最小实现**：resolveProvider + 空 secret 清除。
+- [x] **Step 4: 验证通过**：OAuthProviderStore 测试。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ### Task 2（TDD）：运行时入口消费 configured provider
 
@@ -46,11 +46,11 @@
 - 更新已有测试调用时传入临时 store 以隔离真实数据目录。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：临时 store 配置 github（env 清空）→ `resolveOAuthLoginConfig('github', store)` 返回 configured clientId/secret/redirectUri/scopes；`new AuthHandler({providerStore: store})` 后 `handleLogin(['github'])` 能走完流程并调用 `oauthService.authorize`（prompt/authorize spy）。
-- [ ] **Step 2: 验证失败**：当前只读 env，返回 null/未配置。
-- [ ] **Step 3: 最小实现**：两入口接入 resolveProvider。
-- [ ] **Step 4: 验证通过**：`loginOAuth` / `authHandlerOAuth` / OAuth 既有测试。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 1: 写失败测试**：临时 store 配置 github（env 清空）→ `resolveOAuthLoginConfig('github', store)` 返回 configured clientId/secret/redirectUri/scopes；`new AuthHandler({providerStore: store})` 后 `handleLogin(['github'])` 能走完流程并调用 `oauthService.authorize`（prompt/authorize spy）。
+- [x] **Step 2: 验证失败**：当前只读 env，返回 null/未配置。
+- [x] **Step 3: 最小实现**：两入口接入 resolveProvider。
+- [x] **Step 4: 验证通过**：`loginOAuth` / `authHandlerOAuth` / OAuth 既有测试。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

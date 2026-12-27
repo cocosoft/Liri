@@ -65,6 +65,7 @@ import {
 import { withRetry } from '@openliri/infra/utils/withRetry';
 import { globalEventBus } from '@openliri/kernel/events/EventBus.js';
 import { AgentEventType } from '@openliri/agent';
+import { toWireToolName } from '../toolNameCodec';
 // 接线期③ ③-A（2026-09-24）：子代理 run 的分配落图 + 失败归因
 import {
   attributeAgentRun,
@@ -919,7 +920,17 @@ export class SubAgentEngine {
     toolInstances: Map<string, Tool>,
     toolContext?: ToolUseContext
   ): Promise<{ ok: boolean; content: string; failureKind?: ToolFailureKind }> {
-    const tool = toolInstances.get(toolCall.name);
+    // issue #1229：模型回传的是 wire 安全名（如 calendar_add），而 toolInstances
+    // 以真名（calendar:add）为键；未精确命中时按 wire 名反查真实工具实例。
+    let tool = toolInstances.get(toolCall.name);
+    if (!tool) {
+      for (const candidate of toolInstances.values()) {
+        if (toWireToolName(candidate.name) === toolCall.name) {
+          tool = candidate;
+          break;
+        }
+      }
+    }
     if (!tool) {
       return {
         ok: false,

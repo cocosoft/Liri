@@ -96,6 +96,14 @@ const CRON_JOB_DATA_MIGRATIONS: readonly string[] = [
     WHERE execution_mode IS NULL
       AND target IS NULL
       AND (agent_id IS NULL OR agent_id = '')`,
+  `UPDATE cron_jobs
+      SET enabled = 0, next_run_at = NULL
+    WHERE state = 'completed'
+      AND (enabled != 0 OR next_run_at IS NOT NULL)`,
+  `UPDATE cron_jobs
+      SET enabled = 0, next_run_at = NULL
+    WHERE state = 'failed'
+      AND (enabled != 0 OR next_run_at IS NOT NULL)`,
 ];
 
 function rowToCronJob(row: any): CronJob {

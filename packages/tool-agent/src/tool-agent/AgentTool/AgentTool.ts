@@ -672,6 +672,62 @@ export class AgentTool implements Tool {
       return { result: false, message: 'cwd must be a non-empty string' };
     }
 
+    // issue #786：其余可执行字段必须先做类型/枚举 fail-closed 校验，避免非法值
+    // 穿透到 getAgentType()/resolveDescriptorChain() 抛 TypeError 或静默被忽略。
+    if (input.subagent_type !== undefined) {
+      if (
+        typeof input.subagent_type !== 'string' ||
+        input.subagent_type.trim().length === 0
+      ) {
+        return {
+          result: false,
+          message: 'subagent_type must be a non-empty string',
+        };
+      }
+    }
+    if (input.model !== undefined && typeof input.model !== 'string') {
+      return { result: false, message: 'model must be a string' };
+    }
+    if (input.name !== undefined && typeof input.name !== 'string') {
+      return { result: false, message: 'name must be a string' };
+    }
+    if (
+      input.run_in_background !== undefined &&
+      typeof input.run_in_background !== 'boolean'
+    ) {
+      return {
+        result: false,
+        message: 'run_in_background must be a boolean',
+      };
+    }
+    if (
+      input.mode !== undefined &&
+      input.mode !== 'plan' &&
+      input.mode !== 'bypass'
+    ) {
+      return {
+        result: false,
+        message: 'mode must be "plan" or "bypass"',
+      };
+    }
+    if (input.isolation !== undefined && input.isolation !== 'worktree') {
+      return { result: false, message: 'isolation must be "worktree"' };
+    }
+    for (const field of ['allowedTools', 'deniedTools'] as const) {
+      const value = input[field];
+      if (value === undefined) continue;
+      const valid =
+        typeof value === 'string' ||
+        (Array.isArray(value) &&
+          value.every((item) => typeof item === 'string'));
+      if (!valid) {
+        return {
+          result: false,
+          message: `${field} must be a string or an array of strings`,
+        };
+      }
+    }
+
     // issue #582：tasks 为模型可见并行入口，必须在派发前 fail-closed 校验结构，
     // 避免非数组静默落入单代理、元素缺失导致 worker 读到 undefined、重复 id 台账错配。
     if (input.tasks !== undefined) {
@@ -688,6 +744,29 @@ export class AgentTool implements Tool {
           };
         }
         const task = raw as Record<string, unknown>;
+        if (task.subagent_type !== undefined) {
+          if (
+            typeof task.subagent_type !== 'string' ||
+            task.subagent_type.trim().length === 0
+          ) {
+            return {
+              result: false,
+              message: `tasks[${i}].subagent_type must be a non-empty string`,
+            };
+          }
+        }
+        if (task.model !== undefined && typeof task.model !== 'string') {
+          return {
+            result: false,
+            message: `tasks[${i}].model must be a string`,
+          };
+        }
+        if (task.name !== undefined && typeof task.name !== 'string') {
+          return {
+            result: false,
+            message: `tasks[${i}].name must be a string`,
+          };
+        }
         if (
           typeof task.description !== 'string' ||
           task.description.trim().length === 0

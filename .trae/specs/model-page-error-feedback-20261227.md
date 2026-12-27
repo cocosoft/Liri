@@ -2,7 +2,7 @@
 
 - Issue: [#1004](https://github.com/cocosoft/Liri/issues/1004) `[bug] ModelPage 模型启停/删除/行内编辑失败静默无提示（modelStore.error 从未渲染）`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/components/views/ModelPage.tsx`
   - `client/src/tests/modelPageMutationErrorWiring.test.ts`（新增）
@@ -65,6 +65,9 @@
 - 不改模型列表/按钮布局与 i18n 文案。
 - 不改其他页面错误处理。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #1004）
+- `ModelPage.tsx`：`useModelStore()` 解构 `error: modelError` / `clearError: clearModelError`，在 `store.error` 横幅后渲染等价 `modelError` 横幅（关闭调用 `clearModelError`）；`handleSaveEditModel`、启停按钮 catch 改为 `toastError(e)`；删除调用 `.catch((e) => toastError(e))`。
+- 新增 `modelPageMutationErrorWiring.test.ts` 锁定解构/横幅/三处 toast 接线。
+- 验证：client 定向回归 **10 pass / 0 fail**；`client` typecheck 通过；改动文件 ESLint 0 error（`ModelPage` 仅存 1 条既有 useEffect 依赖 warning）。

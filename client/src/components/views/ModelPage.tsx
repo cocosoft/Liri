@@ -71,6 +71,8 @@ function ProviderPage() {
     toggleModel,
     deleteModel,
     updateModel,
+    error: modelError,
+    clearError: clearModelError,
   } = useModelStore();
   const store = useModelAdminStore();
   const config = useConfigStore((s) => s.config);
@@ -314,8 +316,8 @@ function ProviderPage() {
         buildInlineModelUpdate(editCaps, editMaxPixels),
       );
       setEditingModelId(null);
-    } catch {
-      // error handled by store
+    } catch (e) {
+      toastError(e);
     } finally {
       setSavingModel(false);
     }
@@ -663,6 +665,14 @@ function ProviderPage() {
           <div className="mb-4 px-4 py-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-red-700 dark:text-red-400 text-sm">
             {store.error}
             <button onClick={store.clearError} className="ml-2 underline">
+              {t("common.close")}
+            </button>
+          </div>
+        )}
+        {modelError && (
+          <div className="mb-4 px-4 py-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg text-red-700 dark:text-red-400 text-sm">
+            {modelError}
+            <button onClick={clearModelError} className="ml-2 underline">
               {t("common.close")}
             </button>
           </div>
@@ -1153,8 +1163,8 @@ function ProviderPage() {
                           onClick={async () => {
                             try {
                               await toggleModel(model.id);
-                            } catch {
-                              // error handled by store
+                            } catch (e) {
+                              toastError(e);
                             }
                           }}
                           className={`inline-flex items-center gap-1 px-2 py-0.5 text-xs rounded-full border transition-colors cursor-pointer ${
@@ -1211,7 +1221,9 @@ function ProviderPage() {
                                 }),
                               )
                             ) {
-                              deleteModel(model.id).catch(() => {});
+                              deleteModel(model.id).catch((e) => {
+                                toastError(e);
+                              });
                             }
                           }}
                           className="px-2 py-1 text-xs bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 rounded shrink-0"

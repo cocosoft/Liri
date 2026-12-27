@@ -81,7 +81,10 @@ export async function rebuildMemoryWiki(
 ): Promise<MemoryWikiReport> {
   const now = Date.now();
   const active = memories.filter(
-    (m) => !m.metadata.expiresAt || new Date(m.metadata.expiresAt).getTime() > now
+    (m) =>
+      !m.metadata.deprecatedBy &&
+      (!m.metadata.expiresAt ||
+        new Date(m.metadata.expiresAt).getTime() > now)
   );
   const sourceBytes = active.reduce(
     (sum, m) => sum + Buffer.byteLength(m.content ?? '', 'utf-8'),

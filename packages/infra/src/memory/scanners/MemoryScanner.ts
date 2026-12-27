@@ -2,6 +2,7 @@ import { promises as fs } from 'fs';
 import { basename, join } from 'path';
 import matter from 'gray-matter';
 import { normalizeMemoryTags } from '../utils/MemoryTags';
+import { normalizeMemorySessionId } from '../utils/MemorySessionId';
 
 /** GitHub #559：严格日期解析（非法/缺失回退有效 Date，可选非法日期忽略） */
 function parseDateValue(value: unknown, fallback: Date): Date {
@@ -184,7 +185,7 @@ export class MemoryScannerImpl implements MemoryScanner {
           expiresAt,
           author: data.author,
           source: data.source,
-          sessionId: data.sessionId,
+          sessionId: normalizeMemorySessionId(data.sessionId),
           accessLevel: data.accessLevel,
           encrypted: data.encrypted,
           schemaVersion: data.schemaVersion,

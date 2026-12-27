@@ -53,12 +53,14 @@
 import {
   ARCHIVED_MISC_TOOLS,
   CAPABILITY_PACKS,
+  PACK_GATED_TASK_TYPES,
   filterToolsByTask,
   getCapabilityPackOf,
   getTaskToolCategories,
   getToolCategory,
   isMandatoryTool,
   isOutsideDefaultDisclosure,
+  isToolInDisabledCapabilityPack,
 } from './toolCategories';
 import type {
   CapabilityPack,
@@ -240,6 +242,109 @@ const LEGACY_ALIAS_TOOL_NAME_SET: ReadonlySet<string> = new Set(
   LEGACY_ALIAS_TOOL_NAMES
 );
 
+interface BaselineVisibilityContext {
+  name: string;
+  category: ToolCategory;
+  surface: ToolSurfaceProfile;
+  taskType: string | undefined;
+  extraCategories: readonly ToolCategory[];
+  allowed: ReadonlySet<ToolCategory>;
+  coreNames: ReadonlySet<string> | undefined;
+  keptNames: ReadonlySet<string> | undefined;
+  packageGating: boolean;
+  conditional: boolean;
+  gatedOff: boolean;
+}
+
+/**
+ * 解释工具在**未叠加用户覆写**时的基线可见性与原因（#541）。
+ *
+ * 判定结果与完整候选集上的 `filterToolsByTask` 同源：`keptNames` 由该函数一次算出；
+ * 本函数只负责把「为什么没被保留」映射成结构化原因（不再各写一套过滤逻辑）。
+ */
+function explainBaselineVisibility(ctx: BaselineVisibilityContext): {
+  visible: boolean;
+  reasons: ToolVisibilityReason[];
+} {
+  const {
+    name,
+    category,
+    surface,
+    taskType,
+    extraCategories,
+    allowed,
+    coreNames,
+    keptNames,
+    packageGating,
+    conditional,
+    gatedOff,
+  } = ctx;
+  const reasons: ToolVisibilityReason[] = [];
+  let visible: boolean;
+  if (coreNames) {
+    // C2 `minimal`：不看任务白名单，只看 L0 核心集
+    if (isMandatoryTool(name)) {
+      reasons.push('mandatory');
+      // `minimal` 下恒集**不在**核心面（如 AGENT 开启时的 `agent`）⇒ 另给可见性原因
+      if (!coreNames.has(name)) reasons.push('not-in-minimal-surface');
+    } else if (ARCHIVED_MISC_TOOLS.has(name)) {
+      reasons.push('archived');
+    } else if (!coreNames.has(name)) {
+      reasons.push('not-in-minimal-surface');
+    }
+    visible = coreNames.has(name);
+  } else {
+    if (isMandatoryTool(name)) {
+      // 恒保留：即使类别不在白名单（如 todo_write 属 'task'）也仍可见
+      reasons.push('mandatory');
+    } else if (ARCHIVED_MISC_TOOLS.has(name)) {
+      reasons.push('archived');
+    } else if (category === 'misc') {
+      reasons.push('unregistered-category');
+    } else if (!allowed.has(category)) {
+      reasons.push('not-in-task-whitelist');
+    } else if (
+      surface === 'standard' &&
+      isOutsideDefaultDisclosure(name, taskType, extraCategories)
+    ) {
+      // AC-16（P4，2026-10-28）：类别命中却被**默认披露面白名单**收窄 ⇒ 如实给出原因
+      // （否则该工具 hidden 但 reasons 为空，违反"hidden 必带原因"的界面契约）
+      reasons.push('not-in-default-disclosure');
+    } else if (
+      packageGating &&
+      !extraCategories.includes(category) &&
+      isToolInDisabledCapabilityPack(name)
+    ) {
+      // #541：能力包总开关关闭（仍注册可调用，可经 tool_search 检索）
+      reasons.push('capability-pack-off');
+    } else if (
+      !conditional &&
+      !gatedOff &&
+      keptNames !== undefined &&
+      !keptNames.has(name)
+    ) {
+      // #541：通过前面各道门但被严格披露预算截断（仍注册可调用，可经 tool_search 检索）
+      reasons.push('not-in-disclosure-budget');
+    }
+    visible =
+      !conditional &&
+      !gatedOff &&
+      keptNames !== undefined &&
+      keptNames.has(name);
+  }
+  // 2026-11-21：功能开关关闭 ⇒ 一律不可见（能力级总闸；用户 `on` 覆写也不得绕过）
+  if (gatedOff) {
+    visible = false;
+    reasons.push('feature-gate-off');
+  }
+  // 未进生成物 ⇒ 无论类别是否命中白名单，**都不会出现在工具清单里**
+  if (conditional) {
+    visible = false;
+    reasons.push('conditional');
+  }
+  return { visible, reasons };
+}
+
 /**
  * 产出**全量**工具（名字域 = 常量表去除 alias-only 旧名）的可见性报表；按名字升序（稳定、可 diff）。
  *
@@ -266,120 +371,107 @@ export function resolveToolVisibilityReport(
       ...Object.values(TOOL_NAME_CONSTANTS),
       ...listRuntimeToolNames(),
     ]),
-  ];
+  ].filter((name) => !LEGACY_ALIAS_TOOL_NAME_SET.has(name));
 
-  return (
-    nameDomain
-      // P1（2026-10-30，工具族合并）：**alias-only 旧名不进报表** —— 它们不是"待处置的影子工具"，
-      // 而是合并工具的可解析别名（`vfs` 的 `read_vfs` 等）；报表服务设置页的"工具开关"，
-      // 展示一个"点了也没用的旧名"只会误导（`conditional` ⇒ 覆写 `on` 也无力）。
-      .filter((name) => !LEGACY_ALIAS_TOOL_NAME_SET.has(name))
-      .map<ToolVisibilityReport>((name) => {
-        const category = getToolCategory(name);
-        const runtimeMeta = getRuntimeToolMeta(name);
-        // C3：运行期登记的工具**不是** conditional（它们真实存在于注册表，只是不在生成物里）
-        const conditional = !registered.has(name) && runtimeMeta === undefined;
-        // P2（2026-11-21）：所属能力包与档位归属（报表供设置页分组/徽标，不参与判定）
-        const pack = runtimeMeta?.pack ?? getCapabilityPackOf(name);
-        const inProfiles: ToolPackProfile[] = runtimeMeta
-          ? ['standard', 'full']
-          : pack
-            ? [...CAPABILITY_PACKS[pack as CapabilityPack].defaultIn]
-            : [];
-        const reasons: ToolVisibilityReason[] = [];
+  // #541：`standard` / `full` 档的基线可见性必须与**完整候选集**走同一次 `filterToolsByTask`
+  // （含严格披露预算截断）。逐工具单独调用时 `kept.length <= budget` 恒成立 ⇒ 预算永不生效，
+  // 会把被截断的工具谎报为可见。
+  const keptNames: ReadonlySet<string> | undefined = coreNames
+    ? undefined
+    : new Set(
+        filterToolsByTask(
+          nameDomain
+            .filter(
+              (name) =>
+                (registered.has(name) ||
+                  getRuntimeToolMeta(name) !== undefined) &&
+                isToolEnabledByGate(name)
+            )
+            .map((name) => ({ name })),
+          options.taskType,
+          [...extraCategories],
+          { skipDefaultDisclosure: surface === 'full' }
+        ).map((t) => t.name ?? '')
+      );
+  const packageGating =
+    options.taskType === undefined ||
+    PACK_GATED_TASK_TYPES.has(options.taskType);
 
-        // I-4（2026-10-18）：可见性**单一判定内核** = `filterToolsByTask`（真实裁剪同源）；
-        // 下面的分支只负责**解释原因**，不再各写一套判定（防两套口径漂移）。
-        if (isMandatoryTool(name)) {
-          // 恒保留：即使类别不在白名单（如 todo_write 属 'task'）也仍可见
-          reasons.push('mandatory');
-          // `minimal` 下恒集**不在**核心面（如 AGENT 开启时的 `agent`）⇒ 另给可见性原因
-          if (coreNames && !coreNames.has(name)) {
-            reasons.push('not-in-minimal-surface');
-          }
-        } else if (ARCHIVED_MISC_TOOLS.has(name)) {
-          reasons.push('archived');
-        } else if (coreNames) {
-          // C2 `minimal`：不看任务白名单，只看 L0 核心集
-          if (!coreNames.has(name)) reasons.push('not-in-minimal-surface');
-        } else if (category === 'misc') {
-          reasons.push('unregistered-category');
-        } else if (!allowed.has(category)) {
-          reasons.push('not-in-task-whitelist');
-        } else if (
-          surface === 'standard' &&
-          isOutsideDefaultDisclosure(name, options.taskType, extraCategories)
-        ) {
-          // AC-16（P4，2026-10-28）：类别命中却被**默认披露面白名单**收窄 ⇒ 如实给出原因
-          // （否则该工具 hidden 但 reasons 为空，违反"hidden 必带原因"的界面契约）
-          reasons.push('not-in-default-disclosure');
-        }
-        let visible = coreNames
-          ? coreNames.has(name)
-          : filterToolsByTask(
-              [{ name }],
-              options.taskType,
-              [...extraCategories],
-              { skipDefaultDisclosure: surface === 'full' }
-            ).length === 1;
-        // 2026-11-21：功能开关关闭 ⇒ 一律不可见（能力级总闸；用户 `on` 覆写也不得绕过）
-        const gatedOff = !isToolEnabledByGate(name);
-        if (gatedOff) {
-          visible = false;
-          reasons.push('feature-gate-off');
-        }
-        // 未进生成物 ⇒ 无论类别是否命中白名单，**都不会出现在工具清单里**
-        if (conditional) {
-          visible = false;
-          reasons.push('conditional');
-        }
+  return nameDomain
+    .map<ToolVisibilityReport>((name) => {
+      const category = getToolCategory(name);
+      const runtimeMeta = getRuntimeToolMeta(name);
+      // C3：运行期登记的工具**不是** conditional（它们真实存在于注册表，只是不在生成物里）
+      const conditional = !registered.has(name) && runtimeMeta === undefined;
+      // P2（2026-11-21）：所属能力包与档位归属（报表供设置页分组/徽标，不参与判定）
+      const pack = runtimeMeta?.pack ?? getCapabilityPackOf(name);
+      const inProfiles: ToolPackProfile[] = runtimeMeta
+        ? ['standard', 'full']
+        : pack
+          ? [...CAPABILITY_PACKS[pack as CapabilityPack].defaultIn]
+          : [];
+      // I-4（2026-10-18）：可见性**单一判定内核** = `filterToolsByTask`（真实裁剪同源）；
+      // 解释由 `explainBaselineVisibility` 统一给出，不再各写一套判定（防两套口径漂移）。
+      const gatedOff = !isToolEnabledByGate(name);
+      const { visible, reasons } = explainBaselineVisibility({
+        name,
+        category,
+        surface,
+        taskType: options.taskType,
+        extraCategories,
+        allowed,
+        coreNames,
+        keptNames,
+        packageGating,
+        conditional,
+        gatedOff,
+      });
 
-        // P2：叠加用户覆写（**只影响 `effective` 与原因，不改 `visibleByDefault`**）。
-        // ⚠️ `on` 对 `conditional`（未进生成物 ⇒ 根本不在注册表）**无能为力** —— 覆写层只能
-        // 改变"可见性判定"，无法凭空实例化工具 ⇒ 如实保持 hidden（不给假承诺）。
-        let effective = visible;
-        const override = options.overrides?.[name];
-        if (override === 'off') {
-          effective = false;
-          reasons.push('user-off');
-        } else if (override === 'on' && !conditional && !gatedOff) {
-          effective = true;
-          if (!visible) reasons.push('user-on-bypass');
-        }
+      // P2：叠加用户覆写（**只影响 `effective` 与原因，不改 `visibleByDefault`**）。
+      // ⚠️ `on` 对 `conditional`（未进生成物 ⇒ 根本不在注册表）**无能为力** —— 覆写层只能
+      // 改变"可见性判定"，无法凭空实例化工具 ⇒ 如实保持 hidden（不给假承诺）。
+      let effective = visible;
+      const override = options.overrides?.[name];
+      if (override === 'off') {
+        effective = false;
+        reasons.push('user-off');
+      } else if (override === 'on' && !conditional && !gatedOff) {
+        effective = true;
+        if (!visible) reasons.push('user-on-bypass');
+      }
 
-        // PR-4：影子工具带出"未接线原因 + 处置方向"（来自登记表；未登记则留空由门禁报错）
-        const shadow = conditional ? getShadowToolDisposition(name) : undefined;
+      // PR-4：影子工具带出"未接线原因 + 处置方向"（来自登记表；未登记则留空由门禁报错）
+      const shadow = conditional ? getShadowToolDisposition(name) : undefined;
 
-        return {
-          name,
-          category,
-          registration: conditional ? 'conditional' : 'registered',
-          visibleByDefault: visible,
-          effective: effective ? 'visible' : 'hidden',
-          reasons,
-          risk: deriveRiskOf(name),
-          // 2026-12-02：内建按操作工具（生成物）+ 运行期登记声明（如 workflow:run-template）
-          ...(TOOL_RISK_PER_ACTION.has(name) ||
-          runtimeMeta?.riskPerAction === true
-            ? { riskPerAction: true }
-            : {}),
-          // P2：包与档位归属（`pack` 缺省 = 不在任何包）
-          ...(pack ? { pack } : {}),
-          // 2026-12-02：本进程是否真的注册（与生成物口径分离，供设置页标注"当前未加载"）
-          ...(options.runtimeLoaded
-            ? { runtimeLoaded: options.runtimeLoaded.has(name) }
-            : {}),
-          inProfiles,
-          ...(shadow
-            ? {
-                conditionalReason: shadow.reason,
-                disposition: shadow.disposition,
-              }
-            : {}),
-        };
-      })
-      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-  );
+      return {
+        name,
+        category,
+        registration: conditional ? 'conditional' : 'registered',
+        visibleByDefault: visible,
+        effective: effective ? 'visible' : 'hidden',
+        reasons,
+        risk: deriveRiskOf(name),
+        // 2026-12-02：内建按操作工具（生成物）+ 运行期登记声明（如 workflow:run-template）
+        ...(TOOL_RISK_PER_ACTION.has(name) ||
+        runtimeMeta?.riskPerAction === true
+          ? { riskPerAction: true }
+          : {}),
+        // P2：包与档位归属（`pack` 缺省 = 不在任何包）
+        ...(pack ? { pack } : {}),
+        // 2026-12-02：本进程是否真的注册（与生成物口径分离，供设置页标注"当前未加载"）
+        ...(options.runtimeLoaded
+          ? { runtimeLoaded: options.runtimeLoaded.has(name) }
+          : {}),
+        inProfiles,
+        ...(shadow
+          ? {
+              conditionalReason: shadow.reason,
+              disposition: shadow.disposition,
+            }
+          : {}),
+      };
+    })
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
 /**

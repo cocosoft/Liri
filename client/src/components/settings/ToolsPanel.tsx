@@ -99,11 +99,12 @@ const GROUP_TITLE_KEYS: Record<ToolVisibilityGroupId, string> = {
 const GROUP_COLLAPSE_THRESHOLD = 30;
 
 /** C2（2026-11-21）：工具面档位选项（顺序 = 由紧到松） */
-const SURFACE_OPTIONS: Array<{ value: ToolSurfaceProfile; labelKey: string }> = [
-  { value: "minimal", labelKey: "settings.toolsSurfaceMinimal" },
-  { value: "standard", labelKey: "settings.toolsSurfaceStandard" },
-  { value: "full", labelKey: "settings.toolsSurfaceFull" },
-];
+const SURFACE_OPTIONS: Array<{ value: ToolSurfaceProfile; labelKey: string }> =
+  [
+    { value: "minimal", labelKey: "settings.toolsSurfaceMinimal" },
+    { value: "standard", labelKey: "settings.toolsSurfaceStandard" },
+    { value: "full", labelKey: "settings.toolsSurfaceFull" },
+  ];
 
 const TONE_CLASS: Record<ToolReasonTone, string> = {
   ok: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300",
@@ -121,6 +122,7 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const [refreshError, setRefreshError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [query, setQuery] = useState("");
@@ -134,22 +136,35 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
     Partial<Record<ToolVisibilityGroupId, boolean>>
   >({});
   /** P2：分组视图（默认「按可见性」= 既有行为，不改三态/统计口径） */
-  const [groupMode, setGroupMode] = useState<"visibility" | "pack">("visibility");
+  const [groupMode, setGroupMode] = useState<"visibility" | "pack">(
+    "visibility",
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(false);
-    const [report, current, currentSurface] = await Promise.all([
-      toolService.visibility(),
-      toolService.getVisibilityOverrides(),
-      toolService.getToolSurface(),
-    ]);
-    // 报表为空 ⇒ 后端不可达 / 未就绪（不臆造数据：CS04/CS06）
-    if (report.length === 0) setLoadError(true);
-    setEntries(report);
-    setOverrides(current);
-    setSurface(currentSurface);
-    setLoading(false);
+    setRefreshError(false);
+    try {
+      const [report, current, currentSurface] = await Promise.all([
+        toolService.visibility(),
+        toolService.getVisibilityOverrides(),
+        toolService.getToolSurface(),
+      ]);
+      // 报表为空 ⇒ 后端不可达 / 未就绪（不臆造数据：CS04/CS06）
+      if (report.length === 0) {
+        setLoadError(true);
+        return;
+      }
+      setEntries(report);
+      setOverrides(current);
+      setSurface(currentSurface);
+    } catch {
+      // #544：任一项读取失败 ⇒ 报加载失败，且不更新局部 overrides/surface/entries
+      //（避免基于「空覆写表」编辑，保存时覆盖 settings.tools 里已有覆写）
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -161,17 +176,25 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
       const next = withOverride(overrides, name, value);
       setSaving(true);
       setSaveError(false);
+      setRefreshError(false);
+      setSaved(false);
       try {
         await toolService.setVisibilityOverrides(next);
+        setOverrides(next);
         // BUG-2（2026-10-16 P3 真机复验）：保存后**必须重拉报表** —— `entry.effective` 是
         // **后端**判定的权威结果（本地无法从 overrides 推出"是否真的生效"，`conditional`
         // 情况下 `on` 不生效）。此前只 `setOverrides` ⇒ 分组/徽标按陈旧的 `effective` 渲染，
         // 出现"已开启但无效"的错标，需手动刷新才正确。
         // 落盘是同步内存写（`ConfigManager.setConfigValue`）⇒ 紧接着的读即已是最新。
-        const fresh = await toolService.visibility();
-        if (fresh.length > 0) setEntries(fresh);
-        setOverrides(next);
-        setSaved(true);
+        try {
+          const fresh = await toolService.visibility();
+          if (fresh.length === 0) throw new Error("empty visibility report");
+          setEntries(fresh);
+          setSaved(true);
+        } catch {
+          // #544：保存已成功但刷新失败 ⇒ 不得谎报「已保存」并保留陈旧报表
+          setRefreshError(true);
+        }
       } catch {
         setSaveError(true);
       } finally {
@@ -188,12 +211,20 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
   const commitSurface = useCallback(async (next: ToolSurfaceProfile) => {
     setSaving(true);
     setSaveError(false);
+    setRefreshError(false);
+    setSaved(false);
     try {
       await toolService.setToolSurface(next);
-      const fresh = await toolService.visibility();
-      if (fresh.length > 0) setEntries(fresh);
       setSurface(next);
-      setSaved(true);
+      try {
+        const fresh = await toolService.visibility();
+        if (fresh.length === 0) throw new Error("empty visibility report");
+        setEntries(fresh);
+        setSaved(true);
+      } catch {
+        // #544：档位已保存但报表刷新失败 ⇒ 如实提示刷新失败
+        setRefreshError(true);
+      }
     } catch {
       setSaveError(true);
     } finally {
@@ -631,7 +662,8 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
           <div key={group.pack || "__none__"} className="mb-4">
             <h4 className={`text-xs font-semibold mb-1 ${textMuted}`}>
               {t("settings.toolsPackLabel")}:{" "}
-              {group.pack || t("settings.toolsPackNone")} · {group.entries.length}
+              {group.pack || t("settings.toolsPackNone")} ·{" "}
+              {group.entries.length}
             </h4>
             <div className={`rounded border ${rowBorder}`}>
               {group.entries.map(renderRow)}
@@ -644,7 +676,12 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
           {t("settings.toolsSaveFailed")}
         </p>
       )}
-      {!saveError && saved && (
+      {!saveError && refreshError && (
+        <p className="text-xs text-amber-600 dark:text-amber-400 mt-2">
+          {t("settings.toolsRefreshFailed")}
+        </p>
+      )}
+      {!saveError && !refreshError && saved && (
         <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-2">
           {t("settings.toolsSaved")}
         </p>

@@ -773,8 +773,9 @@ const zhSettings = {
     toolsLoading: "正在读取工具可见性…",
     toolsLoadFailed: "读取工具可见性失败（后端未就绪或接口不可达）",
     toolsSaveFailed: "保存失败：覆写未生效，请重试",
+    toolsRefreshFailed: "已保存，但刷新工具可见性失败，请点击刷新",
     toolsSaved: "已保存（下一轮对话即生效）",
-    toolsSearchPlaceholder: "搜索工具名 / 类别 / 原因",
+    toolsSearchPlaceholder: "搜索工具名 / 类别 / 原因 / 描述 / 能力包",
     toolsEmpty: "没有匹配的工具",
     toolsSummary:
       "共 {{total}} 项：对模型可见 {{visible}} 项，其中被强制开启 {{forcedOn}} 项，未接线（覆写无效）{{conditional}} 项",
@@ -834,6 +835,9 @@ const zhSettings = {
       "默认不下发（可用 tool_search 检索后调用）",
     toolsReasonNotInMinimalSurface:
       "精简档不下发（可用 tool_search 检索后调用）",
+    toolsReasonCapabilityPackOff: "所属能力包未开启（可在「功能开关」中打开）",
+    toolsReasonNotInDisclosureBudget:
+      "超出严格披露预算（可用 tool_search 检索后调用）",
     toolsReasonConditional: "未进生效工具面",
     toolsReasonFeatureGateOff: "功能开关未开启（可在「功能开关」中打开）",
     toolsReasonUserOff: "已被你强制不可见",

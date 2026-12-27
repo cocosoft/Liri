@@ -36,6 +36,16 @@ export type SharedToolVisibilityReason =
    * 仍注册可调用，可经 `tool_search select:` 拉入下一轮；用户 `on` 覆写同样可放开。
    */
   | "not-in-minimal-surface"
+  /**
+   * 所属**能力包**关闭（`CAPABILITY_PACKS` 的 `FEATURE_TOOL_PACK_*` 总开关关闭）
+   * ⇒ 本轮不下发；工具仍注册可调用，可经 `tool_search` 检索后按名 / select 调用。
+   */
+  | "capability-pack-off"
+  /**
+   * 超出**严格披露预算**（`coding` / `agent` 面，按优先级截断）⇒ 本轮不下发；
+   * 工具仍注册可调用，可经 `tool_search` 检索后按名 / select 调用。
+   */
+  | "not-in-disclosure-budget"
   /** ∉ 生效工具面（未接线 / 工厂内 flag 门控关闭）⇒ 覆写也无效 */
   | "conditional"
   /**

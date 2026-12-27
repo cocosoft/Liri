@@ -42,6 +42,7 @@ import {
   filterToolsByTask,
 } from '../../src/tools/toolCategories';
 import { registerRuntimeToolMeta } from '../../src/tools/runtimeToolMeta';
+import { isToolEnabledByGate } from '@openliri/tool-runtime';
 import {
   LEGACY_ALIAS_TOOL_NAMES,
   TOOL_NAME_CONSTANTS,
@@ -98,6 +99,63 @@ describe('P1 工具可见性报表', () => {
     }
   });
 
+  /**
+   * #541：编码 / 代理面默认开启严格披露预算（25 项）⇒ 报表必须按**完整候选集**做同一裁剪，
+   * 不能逐工具单测（单工具永远不会触发预算截断，导致被截断的工具被谎报为可见）。
+   */
+  it('严格披露预算：coding / agent 下与完整候选集 filterToolsByTask 全量一致', () => {
+    const candidates = TOOL_NAMES.filter((n) => isToolEnabledByGate(n)).map(
+      (name) => ({ name })
+    );
+    for (const taskType of ['coding', 'agent']) {
+      const kept = new Set(
+        filterToolsByTask(candidates, taskType).map((t) => t.name)
+      );
+      const taskReport = resolveToolVisibilityReport({ taskType });
+      for (const name of TOOL_NAMES) {
+        if (!isToolEnabledByGate(name)) continue;
+        const entry = taskReport.find((r) => r.name === name);
+        expect(entry).toBeDefined();
+        expect({ taskType, name, visible: entry!.visibleByDefault }).toEqual({
+          taskType,
+          name,
+          visible: kept.has(name),
+        });
+        if (!kept.has(name)) {
+          expect(entry!.effective).toBe('hidden');
+          expect(entry!.reasons.length).toBeGreaterThan(0);
+        }
+      }
+      const droppedByBudget = taskReport.filter((r) =>
+        r.reasons.includes('not-in-disclosure-budget')
+      );
+      expect(droppedByBudget.length).toBeGreaterThan(0);
+      for (const r of droppedByBudget) {
+        expect(r.visibleByDefault).toBe(false);
+        expect(r.effective).toBe('hidden');
+      }
+    }
+  });
+
+  /** #541：能力包关闭造成 hidden 时必须给出结构化原因（hidden 不得为空原因）。 */
+  it('能力包关闭 ⇒ hidden 且原因为 capability-pack-off（不再空原因）', () => {
+    const prev = process.env.FEATURE_TOOL_PACK_KNOWLEDGE;
+    process.env.FEATURE_TOOL_PACK_KNOWLEDGE = 'false';
+    try {
+      const entry = resolveToolVisibilityReport({ taskType: 'coding' }).find(
+        (r) => r.name === 'knowledge_save'
+      );
+      expect(entry).toBeDefined();
+      expect(entry!.visibleByDefault).toBe(false);
+      expect(entry!.effective).toBe('hidden');
+      expect(entry!.reasons).toContain('capability-pack-off');
+      expect(entry!.reasons.length).toBeGreaterThan(0);
+    } finally {
+      if (prev === undefined) delete process.env.FEATURE_TOOL_PACK_KNOWLEDGE;
+      else process.env.FEATURE_TOOL_PACK_KNOWLEDGE = prev;
+    }
+  });
+
   it('恒保留集 ⇒ 可见且原因为 mandatory（即便类别不在白名单）', () => {
     for (const name of getMandatoryTools()) {
       const entry = byName.get(name);
@@ -134,8 +192,20 @@ describe('P1 工具可见性报表', () => {
   });
 
   it('任务白名单会改判：code 类在 coding 可见、在 default 不可见（类别从报表自取）', () => {
+    // #541：coding 面受严格披露预算截断，须选一个预算内保留的 code 类工具作样本
+    const codingKept = new Set<string>(
+      filterToolsByTask(
+        TOOL_NAMES.filter((n) => isToolEnabledByGate(n)).map((name) => ({
+          name,
+        })),
+        'coding'
+      ).map((t) => t.name ?? '')
+    );
     const codeTool = resolveToolVisibilityReport().find(
-      (r) => r.category === 'code' && r.registration === 'registered'
+      (r) =>
+        r.category === 'code' &&
+        r.registration === 'registered' &&
+        codingKept.has(r.name)
     );
     expect(codeTool).toBeDefined();
     expect(codeTool!.effective).toBe('hidden'); // default 白名单无 'code'

@@ -24,6 +24,7 @@ import {
   isToolInDisabledCapabilityPack,
 } from '../toolCategories';
 import { readToolVisibilityOverrides } from '../toolVisibilityOverrides';
+import { readToolSurfaceProfile } from '../toolSurfaceProfile';
 // 2026-11-23：空结果/裁剪可解释性 —— 复用可见性报表（CS01），不再各写一套判定
 import {
   resolveToolVisibilityReport,
@@ -342,7 +343,9 @@ function buildVisibilityIndex(
   overrides: ReturnType<typeof readToolVisibilityOverrides>
 ): Map<string, ToolVisibilityReport> {
   const index = new Map<string, ToolVisibilityReport>();
-  for (const entry of resolveToolVisibilityReport({ overrides })) {
+  // #542：报表与真实下发面同源读取 `settings.toolSurface`（minimal/standard/full）
+  const surface = readToolSurfaceProfile();
+  for (const entry of resolveToolVisibilityReport({ overrides, surface })) {
     index.set(entry.name, entry);
   }
   return index;
@@ -362,6 +365,8 @@ const HIDDEN_REASON_TEXT: Readonly<Record<string, string>> = {
   'not-in-task-whitelist': '当前任务类别的白名单不含该工具类别',
   'not-in-default-disclosure': '不在 AC-16 默认披露白名单（预算收窄）',
   'not-in-minimal-surface': '当前工具面档位为 minimal（仅 L0 核心可见）',
+  'capability-pack-off': '所属能力包当前关闭',
+  'not-in-disclosure-budget': '超出当前任务面的严格披露预算（按优先级截断）',
   'user-off': '用户在工具设置里显式关闭',
   'feature-gate-off': '对应功能开关关闭',
   archived: '已归档（默认不可见）',

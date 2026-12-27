@@ -57,6 +57,8 @@ export const TOOL_VISIBILITY_REASON_KEYS: Record<
   "not-in-task-whitelist": "settings.toolsReasonNotInTaskWhitelist",
   "not-in-default-disclosure": "settings.toolsReasonNotInDefaultDisclosure",
   "not-in-minimal-surface": "settings.toolsReasonNotInMinimalSurface",
+  "capability-pack-off": "settings.toolsReasonCapabilityPackOff",
+  "not-in-disclosure-budget": "settings.toolsReasonNotInDisclosureBudget",
   conditional: "settings.toolsReasonConditional",
   "feature-gate-off": "settings.toolsReasonFeatureGateOff",
   "user-off": "settings.toolsReasonUserOff",
@@ -76,6 +78,8 @@ export const TOOL_VISIBILITY_REASON_TONES: Record<
   "not-in-task-whitelist": "neutral",
   "not-in-default-disclosure": "neutral",
   "not-in-minimal-surface": "neutral",
+  "capability-pack-off": "warn",
+  "not-in-disclosure-budget": "neutral",
   conditional: "warn",
   "feature-gate-off": "warn",
   "user-off": "danger",
@@ -91,6 +95,8 @@ const PRIMARY_REASON_PRIORITY: readonly SharedToolVisibilityReason[] = [
   "not-in-task-whitelist",
   "not-in-default-disclosure",
   "not-in-minimal-surface",
+  "capability-pack-off",
+  "not-in-disclosure-budget",
   "user-off",
   "user-on-bypass",
   "mandatory",
@@ -112,11 +118,7 @@ export function primaryReasonOf(
 
 /** 状态分组（`on` = 用户强制开启且**确实生效**；`unwired` = 未进生效工具面，PR-4） */
 export type ToolVisibilityGroupId =
-  | "on"
-  | "default"
-  | "off"
-  | "hidden"
-  | "unwired";
+  "on" | "default" | "off" | "hidden" | "unwired";
 
 /**
  * 分组判据（**派生**；顺序即优先级）。
@@ -242,9 +244,7 @@ export function requiresRiskConfirm(
  * （状态词汇唯一事实源在 `stateMachineCatalog.ts`，见 `lint:state-ratchet`）。
  */
 export type ToolRiskBadge =
-  | Exclude<SharedToolVisibilityRisk, "low">
-  | "per-action"
-  | null;
+  Exclude<SharedToolVisibilityRisk, "low"> | "per-action" | null;
 
 export function riskBadgeOf(entry: SharedToolVisibilityEntry): ToolRiskBadge {
   // 低风险不打扰（含全部动作只读的 `sleep`：按操作也没有需要提醒的写档）
@@ -254,7 +254,7 @@ export function riskBadgeOf(entry: SharedToolVisibilityEntry): ToolRiskBadge {
   return entry.risk;
 }
 
-/** 搜索过滤（名字 / 类别 / 原因词 命中即保留；大小写不敏感） */
+/** 搜索过滤（名字 / 类别 / 原因词 / 描述 / 能力包 命中即保留；大小写不敏感） */
 export function filterEntries(
   entries: readonly SharedToolVisibilityEntry[],
   query: string,
@@ -265,7 +265,9 @@ export function filterEntries(
     (e) =>
       e.name.toLowerCase().includes(q) ||
       e.category.toLowerCase().includes(q) ||
-      e.reasons.some((r) => r.includes(q)),
+      e.reasons.some((r) => r.toLowerCase().includes(q)) ||
+      (e.description?.toLowerCase().includes(q) ?? false) ||
+      (e.pack?.toLowerCase().includes(q) ?? false),
   );
 }
 

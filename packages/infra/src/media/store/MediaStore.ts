@@ -36,22 +36,24 @@ export interface MediaFileInfo {
  */
 export class MediaStore {
   private config: MediaStoreConfig;
+  private readonly explicitBasePath?: string;
 
   constructor(config?: Partial<MediaStoreConfig>) {
+    this.explicitBasePath = config?.basePath;
     this.config = {
-      basePath: config?.basePath || resolveMediaDir(),
+      basePath: this.explicitBasePath || resolveMediaDir(),
       maxSize: config?.maxSize || 1024 * 1024 * 1024,
       organizeByDate: config?.organizeByDate !== false,
     };
 
-    fs.mkdirSync(this.config.basePath, { recursive: true });
+    fs.mkdirSync(this.getBasePath(), { recursive: true });
   }
 
   /**
    * 获取存储路径
    */
   getPath(category: string, fileName: string): string {
-    let dir = this.config.basePath;
+    let dir = this.getBasePath();
 
     if (this.config.organizeByDate) {
       const now = new Date();
@@ -164,7 +166,7 @@ export class MediaStore {
 
     try {
       this.walkDir(
-        this.config.basePath,
+        this.getBasePath(),
         stats as {
           totalFiles: number;
           totalSize: number;
@@ -189,7 +191,7 @@ export class MediaStore {
     let cleaned = 0;
 
     try {
-      cleaned = this.removeEmptyDirs(this.config.basePath);
+      cleaned = this.removeEmptyDirs(this.getBasePath());
     } catch (err) {
       void handleError(err, { module: 'media:store', action: 'catch_error' });
     }
@@ -198,10 +200,10 @@ export class MediaStore {
   }
 
   /**
-   * 获取存储路径
+   * 获取当前生效的存储基目录（Issue #1253：未显式配置时跟随运行期数据目录切换）
    */
   getBasePath(): string {
-    return this.config.basePath;
+    return this.explicitBasePath || resolveMediaDir();
   }
 
   /**
@@ -255,7 +257,7 @@ export class MediaStore {
 
     const remaining = fs.readdirSync(dir);
 
-    if (remaining.length === 0 && dir !== this.config.basePath) {
+    if (remaining.length === 0 && dir !== this.getBasePath()) {
       fs.rmdirSync(dir);
       count++;
     }

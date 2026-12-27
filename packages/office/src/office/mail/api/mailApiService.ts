@@ -103,9 +103,13 @@ export async function saveMailConfig(
     return { ok: false, reason: 'missing-password', message: '密码不能为空' };
   }
 
+  const provider: EmailAccount['provider'] =
+    body['provider'] === 'outlook' || body['provider'] === 'custom'
+      ? body['provider']
+      : 'gmail';
   const account: EmailAccount = {
     id: `acct-${Date.now()}`,
-    provider: (body['provider'] as EmailAccount['provider']) || 'gmail',
+    provider,
     authMethod:
       (body['authMethod'] as EmailAccount['authMethod']) || 'password',
     user: emailAddress,
@@ -113,22 +117,36 @@ export async function saveMailConfig(
   // 明文密码先用于下方 IMAP 连通性测试，通过后再加密落盘（BUG-2/G-7）
   account.pass = String(password);
 
-  // 填充 SMTP/IMAP 默认值（保持与历史接口一致）
-  if (body['provider'] === 'gmail' || !body['smtpHost']) {
+  const explicitHost = (value: unknown): string | undefined =>
+    typeof value === 'string' && value.trim() ? value.trim() : undefined;
+  const explicitPort = (value: unknown, fallback: number): number => {
+    const port = Number(value);
+    return Number.isFinite(port) && port > 0 ? port : fallback;
+  };
+
+  // 填充 SMTP/IMAP 默认值：按 provider 明确分支（outlook 必须 Office 365，不能落入 Gmail 兜底），
+  // 显式传入的主机/端口优先生效；custom 未填 smtpHost 时保留历史 Gmail 兜底。
+  if (provider === 'gmail') {
+    account.smtpHost = explicitHost(body['smtpHost']) ?? 'smtp.gmail.com';
+    account.smtpPort = explicitPort(body['smtpPort'], 587);
+    account.imapHost = explicitHost(body['imapHost']) ?? 'imap.gmail.com';
+    account.imapPort = explicitPort(body['imapPort'], 993);
+  } else if (provider === 'outlook') {
+    account.smtpHost = explicitHost(body['smtpHost']) ?? 'smtp.office365.com';
+    account.smtpPort = explicitPort(body['smtpPort'], 587);
+    account.imapHost =
+      explicitHost(body['imapHost']) ?? 'outlook.office365.com';
+    account.imapPort = explicitPort(body['imapPort'], 993);
+  } else if (!explicitHost(body['smtpHost'])) {
     account.smtpHost = 'smtp.gmail.com';
-    account.smtpPort = 587;
-    account.imapHost = 'imap.gmail.com';
-    account.imapPort = 993;
-  } else if (body['provider'] === 'outlook') {
-    account.smtpHost = 'smtp.office365.com';
-    account.smtpPort = 587;
-    account.imapHost = 'outlook.office365.com';
-    account.imapPort = 993;
+    account.smtpPort = explicitPort(body['smtpPort'], 587);
+    account.imapHost = explicitHost(body['imapHost']) ?? 'imap.gmail.com';
+    account.imapPort = explicitPort(body['imapPort'], 993);
   } else {
-    account.smtpHost = String(body['smtpHost'] || '');
-    account.smtpPort = Number(body['smtpPort']) || 587;
-    account.imapHost = String(body['imapHost'] || '');
-    account.imapPort = Number(body['imapPort']) || 993;
+    account.smtpHost = explicitHost(body['smtpHost'])!;
+    account.smtpPort = explicitPort(body['smtpPort'], 587);
+    account.imapHost = explicitHost(body['imapHost']) ?? '';
+    account.imapPort = explicitPort(body['imapPort'], 993);
   }
 
   const emailTool = deps.createEmailTool();
@@ -173,15 +191,13 @@ export async function saveMailConfig(
     return { ok: true, accountCount: config.accounts.length };
   }
 
-  // 幂等：先清除已有配置，再写入（BUG-7：避免每次保存堆积账户）
-  const existingAccounts = emailTool.getAccounts();
-  if (existingAccounts.length > 0) {
-    const config = await emailTool.configService.load();
-    config.accounts = [];
-    await emailTool.configService.save(config);
-  }
-  await emailTool.config(account);
-  return { ok: true, accountCount: emailTool.getAccounts().length };
+  // 幂等单账户覆盖：读取现有配置后直接写为 [account]。
+  // 不能依赖 getAccounts()：每次请求新建 EmailTool 尚未 load()，getAccounts() 恒为 []，
+  // 随后 config(account)→addAccount() 会读旧文件再 push，导致重复保存累积重复账户。
+  const config = await emailTool.configService.load();
+  config.accounts = [account];
+  await emailTool.configService.save(config);
+  return { ok: true, accountCount: config.accounts.length };
 }
 
 /** 读取邮箱配置（脱敏） */

@@ -414,6 +414,10 @@ export class KnowledgeBaseRegistry {
     if (data.bases[safeTarget]) {
       throw new Error(`目标知识库 "${safeTarget}" 已存在`);
     }
+    const targetDir = join(this.knowledgeRoot, safeTarget);
+    if (existsSync(targetDir)) {
+      throw new Error(`目标知识库目录 "${targetDir}" 已存在`);
+    }
 
     const sourceMeta = data.bases[safeSource]!;
     data.bases[safeTarget] = {

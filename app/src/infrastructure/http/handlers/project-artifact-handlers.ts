@@ -57,6 +57,21 @@ function isSafeProjectId(projectId: string): boolean {
   );
 }
 
+/** 上传文件名校验：拒绝路径分隔、冒号、控制字符、. / .. 与 Windows 末尾点/空格 */
+function isSafeUploadFilename(filename: string): boolean {
+  if (!filename || filename === '.' || filename === '..') return false;
+  if (
+    filename.includes('/') ||
+    filename.includes('\\') ||
+    filename.includes(':')
+  ) {
+    return false;
+  }
+  if (/[\x00-\x1f]/.test(filename)) return false;
+  if (filename.endsWith('.') || filename.endsWith(' ')) return false;
+  return true;
+}
+
 /** 解析 JSON 对象请求体；非法 JSON / 非对象 / 数组返回 null（调用方转 400） */
 function parseJsonObjectBody(body: string): Record<string, unknown> | null {
   try {
@@ -321,14 +336,13 @@ export async function handleDeleteArtifact(
   const itemStore = await getItemStore(projectId);
   try {
     await itemStore.initialize();
-    try {
+    const existingArtifacts = await itemStore.list('artifact');
+    if (existingArtifacts.some((item) => item.id === artifactId)) {
       await itemStore.delete(artifactId);
       dbDeleted = true;
-    } catch {
-      // @ignore-catch items.db 无此 id 属正常（未迁移项目只存在于 artifacts.json）
     }
   } catch {
-    // @ignore-catch itemStore 初始化失败不影响 artifacts.json 删除结果
+    // @ignore-catch itemStore 初始化/读取失败不影响 artifacts.json 删除结果
   } finally {
     await itemStore.close().catch(() => {});
   }
@@ -920,10 +934,11 @@ export async function handleListProjectFiles(
         const full = join(dir, e.name);
         const relPath = rel ? `${rel}/${e.name}` : e.name;
         if (e.isDirectory()) {
-          if (rel === '' && !e.name.startsWith('.')) {
+          const hiddenOrTemp = e.name.startsWith('.') || e.name.startsWith('_');
+          if (rel === '' && !hiddenOrTemp) {
             dirs.push({ name: e.name, type: 'dir' });
           }
-          if (!e.name.startsWith('_')) walk(full, relPath, depth + 1);
+          if (!hiddenOrTemp) walk(full, relPath, depth + 1);
         } else if (e.isFile()) {
           let size = 0;
           try {
@@ -986,14 +1001,10 @@ export async function handleUploadProjectFile(
       return;
     }
 
-    // 安全：拒绝含路径穿越的文件名
-    if (
-      filename.includes('..') ||
-      filename.includes('/') ||
-      filename.includes('\\')
-    ) {
+    // 安全：拒绝路径分隔/冒号/控制字符/./.. 与 Windows 末尾点空格
+    if (!isSafeUploadFilename(filename)) {
       span?.setStatus({ code: SpanStatusCode.OK });
-      json(res, 400, { error: '文件名不允许包含路径' });
+      json(res, 400, { error: '文件名不合法' });
       return;
     }
 

@@ -6,9 +6,6 @@
 /**
  * 并行任务选项
  */
-import { getLogger } from '@openliri/infra/monitoring';
-const logger = getLogger('tools:executor:ParallelExecutor');
-
 export interface ParallelTask<T> {
   execute: () => Promise<T>;
   timeout?: number;
@@ -54,11 +51,12 @@ export class ParallelExecutor {
     tasks: Array<ParallelTask<T>>,
     options?: { maxConcurrency?: number; defaultTimeout?: number }
   ): Promise<TaskResult<T>[]> {
-    const concurrency = options?.maxConcurrency ?? this.maxConcurrency;
+    const requestedConcurrency = options?.maxConcurrency ?? this.maxConcurrency;
+    const concurrency = Number.isFinite(requestedConcurrency)
+      ? Math.max(1, Math.floor(requestedConcurrency))
+      : Math.max(1, tasks.length);
     const timeout = options?.defaultTimeout ?? this.defaultTimeout;
-    const results: TaskResult<T>[] = [];
-    const executing: Promise<void>[] = [];
-    const taskQueue = [...tasks];
+    const results: TaskResult<T>[] = new Array(tasks.length);
     let nextIndex = 0;
 
     const runTask = async (
@@ -66,55 +64,57 @@ export class ParallelExecutor {
       index: number
     ): Promise<void> => {
       const startTime = Date.now();
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const execution = task.execute();
         const timedPromise =
           timeout > 0
             ? Promise.race([
                 execution,
-                new Promise<never>((_, reject) =>
-                  setTimeout(
+                new Promise<never>((_, reject) => {
+                  timer = setTimeout(
                     () =>
                       reject(new Error(`Task timed out after ${timeout}ms`)),
                     timeout
-                  )
-                ),
+                  );
+                }),
               ])
             : execution;
 
         const data = await timedPromise;
-        results.push({ index, data, executionTime: Date.now() - startTime });
+        results[index] = {
+          index,
+          data,
+          executionTime: Date.now() - startTime,
+        };
       } catch (error) {
-        results.push({
+        results[index] = {
           index,
           error: error instanceof Error ? error : new Error(String(error)),
           executionTime: Date.now() - startTime,
-        });
+        };
+      } finally {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
       }
     };
 
-    const scheduleNext = (): Promise<void> | null => {
-      if (taskQueue.length === 0) return null;
-      const task = taskQueue.shift()!;
-      const index = nextIndex++;
-      const promise = runTask(task, index).finally(() => {
-        const idx = executing.indexOf(promise);
-        if (idx !== -1) executing.splice(idx, 1);
-        scheduleNext();
-      });
-      executing.push(promise);
-      return promise;
-    };
-
-    const initialCount = Math.min(concurrency, taskQueue.length);
-    const initialPromises: Promise<void>[] = [];
-    for (let i = 0; i < initialCount; i++) {
-      const promise = scheduleNext();
-      if (promise) initialPromises.push(promise);
+    const workerCount = Math.min(concurrency, tasks.length);
+    const workers: Promise<void>[] = [];
+    for (let i = 0; i < workerCount; i++) {
+      workers.push(
+        (async () => {
+          while (true) {
+            const index = nextIndex++;
+            if (index >= tasks.length) return;
+            await runTask(tasks[index], index);
+          }
+        })()
+      );
     }
 
-    await Promise.all(initialPromises);
-    results.sort((a, b) => a.index - b.index);
+    await Promise.all(workers);
     return results;
   }
 

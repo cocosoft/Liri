@@ -108,7 +108,7 @@ export async function setVoiceWakeTriggers(
   const sanitized = sanitizeTriggers(triggers);
   const configPath = getConfigPath();
 
-  writeLock = writeLock.then(async () => {
+  const task = writeLock.then(async () => {
     await ensureConfigDir();
     const config: VoiceWakeConfig = {
       triggers: sanitized,
@@ -116,8 +116,9 @@ export async function setVoiceWakeTriggers(
     };
     await writeFile(configPath, JSON.stringify(config, null, 2), 'utf-8');
   });
-
-  await writeLock;
+  // 保持锁链可继续：本次调用者仍收到真实失败，但不让 writeLock 永久 rejected
+  writeLock = task.catch(() => {});
+  await task;
   logger.info('VoiceWakeManager · 唤醒词已保存', { triggers: sanitized });
 
   // 如果引擎正在运行，同步更新触发词

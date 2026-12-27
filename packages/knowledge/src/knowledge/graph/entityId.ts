@@ -15,6 +15,7 @@ export function generateEntityId(
 export function parseEntityId(
   entityId: string
 ): { domain: string; kind: string; slug: string } | null {
+  if (typeof entityId !== 'string') return null;
   const parts = entityId.split(':');
   if (parts.length < 3) return null;
   return {

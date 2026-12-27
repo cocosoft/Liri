@@ -254,7 +254,11 @@ export class WikiRenderer {
       return `${key}: ${JSON.stringify(value)}`;
     }
 
-    if (typeof value === 'number' || typeof value === 'boolean') {
+    if (typeof value === 'number') {
+      return `${key}: ${Number.isFinite(value) ? value : 'null'}`;
+    }
+
+    if (typeof value === 'boolean') {
       return `${key}: ${value}`;
     }
 

@@ -992,8 +992,30 @@ async function startDeferredPrefetches(): Promise<void> {
         try {
           const { AutoMemoryHeartbeat } =
             await import('@openliri/infra/memory/AutoMemoryHeartbeat');
-          const { startAutoArchive, stopAutoArchive } =
+          const { memoryAgeManager, startAutoArchive, stopAutoArchive } =
             await import('@openliri/infra/memory/utils/MemoryAgeManager');
+          const { getMemoryManager } = await import(
+            '@openliri/infra/memory/MemoryManager'
+          );
+          const autoArchiveMm = getMemoryManager();
+          // 自动归档来源与落盘回调：此前未注入 ⇒ findArchiveCandidates 恒返回 []，
+          // 定时器空转且无候选。归档走 store.archiveMemory（软归档到 .trash，可恢复）。
+          memoryAgeManager.updateConfig({
+            autoArchive: {
+              getMemories: async () =>
+                (await autoArchiveMm.getAllMemories()).map((m) => ({
+                  id: m.id,
+                  createdAt: m.createdAt.getTime(),
+                })),
+              onArchive: async (candidates) => {
+                for (const candidate of candidates) {
+                  await autoArchiveMm
+                    .getStore()
+                    .archiveMemory(candidate.memoryId);
+                }
+              },
+            },
+          });
           const heartbeat = new AutoMemoryHeartbeat(async (action) => {
             try {
               switch (action.type) {

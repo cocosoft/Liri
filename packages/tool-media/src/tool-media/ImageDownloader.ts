@@ -77,6 +77,34 @@ export interface ImageDownloadConfig {
   cacheTtlMs?: number;
 }
 
+/** DNS rebinding 判定输入（Issue #1314） */
+export interface DnsRebindingCheckInput {
+  originalHostname: string;
+  originalIps: readonly string[];
+  finalHostname: string;
+  finalIps: readonly string[];
+}
+
+/**
+ * 是否疑似 DNS rebinding。
+ *
+ * 仅在**同主机**（大小写不敏感）且前后两次解析 IP 列表非空且完全无交集时判定为疑似；
+ * 跨主机重定向（CDN/签名 URL）由 `checkSsrf(finalUrl)` 校验最终地址，不在此处误判。
+ */
+export function isDnsRebindingSuspected(
+  input: DnsRebindingCheckInput
+): boolean {
+  if (
+    input.originalHostname.toLowerCase() !== input.finalHostname.toLowerCase()
+  ) {
+    return false;
+  }
+  if (input.originalIps.length === 0 || input.finalIps.length === 0) {
+    return false;
+  }
+  return !input.originalIps.some((ip) => input.finalIps.includes(ip));
+}
+
 export class ImageDownloader {
   private config: ImageDownloadConfig;
 
@@ -270,12 +298,15 @@ export class ImageDownloader {
         const finalUrl = response.url;
         const finalHostname = new URL(finalUrl).hostname;
 
-        // DNS rebinding：下载后解析
+        // DNS rebinding：同主机重定向才比较前后解析结果；跨主机由下方 checkSsrf 校验
         const postResolve = await this.resolveHostname(finalHostname);
         if (
-          preResolve.length > 0 &&
-          postResolve.length > 0 &&
-          !preResolve.some((ip) => postResolve.includes(ip))
+          isDnsRebindingSuspected({
+            originalHostname: new URL(url).hostname,
+            originalIps: preResolve,
+            finalHostname,
+            finalIps: postResolve,
+          })
         ) {
           throw new Error('DNS 解析异常，下载被拦截（DNS rebinding 检测）');
         }

@@ -50,6 +50,19 @@ export interface AuthManager {
   clearAuth(): void;
 }
 
+function cloneOAuthTokens(tokens: OAuthTokens): OAuthTokens {
+  return {
+    ...tokens,
+    ...(tokens.scopes ? { scopes: [...tokens.scopes] } : {}),
+  };
+}
+
+function cloneCloudCredentials(
+  credentials: CloudCredentials
+): CloudCredentials {
+  return { ...credentials };
+}
+
 export class DefaultAuthManager implements AuthManager {
   private apiKey: string | null = null;
   private oauthTokens: OAuthTokens | null = null;
@@ -236,22 +249,25 @@ export class DefaultAuthManager implements AuthManager {
   }
 
   async getOAuthTokens(): Promise<OAuthTokens | null> {
-    return this.oauthTokens;
+    return this.oauthTokens ? cloneOAuthTokens(this.oauthTokens) : null;
   }
 
   async getCloudCredentials(
     provider: CloudProvider
   ): Promise<CloudCredentials | null> {
-    if (this.cloudCredentials.has(provider)) {
-      return this.cloudCredentials.get(provider)!;
+    const cached = this.cloudCredentials.get(provider);
+    if (cached) {
+      return cloneCloudCredentials(cached);
     }
 
     const credentials = await this.loadCloudCredentialsFromEnv(provider);
     if (credentials) {
-      this.cloudCredentials.set(provider, credentials);
+      const stored = cloneCloudCredentials(credentials);
+      this.cloudCredentials.set(provider, stored);
+      return cloneCloudCredentials(stored);
     }
 
-    return credentials;
+    return null;
   }
 
   private async loadCloudCredentialsFromEnv(
@@ -314,16 +330,17 @@ export class DefaultAuthManager implements AuthManager {
   }
 
   setOAuthTokens(tokens: OAuthTokens): void {
-    this.oauthTokens = tokens;
+    const stored = cloneOAuthTokens(tokens);
+    this.oauthTokens = stored;
     this.authConfig.type = 'oauth';
-    this.authConfig.oauth = tokens;
+    this.authConfig.oauth = stored;
 
     // 使用TokenManager缓存Token
     const cachedToken: CachedToken = {
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-      expiresAt: tokens.expiresAt,
-      scopes: tokens.scopes || [],
+      accessToken: stored.accessToken,
+      refreshToken: stored.refreshToken,
+      expiresAt: stored.expiresAt,
+      scopes: stored.scopes ? [...stored.scopes] : [],
     };
     this.tokenManager.cacheToken('default', cachedToken).catch((err) => {
       logger.error('Failed to cache OAuth tokens:', err);
@@ -336,12 +353,30 @@ export class DefaultAuthManager implements AuthManager {
     provider: CloudProvider,
     credentials: CloudCredentials
   ): void {
-    this.cloudCredentials.set(provider, credentials);
+    this.cloudCredentials.set(provider, cloneCloudCredentials(credentials));
     this.authConfig.cloudCredentials = this.cloudCredentials;
   }
 
   getAuthConfig(): AuthConfig {
-    return { ...this.authConfig };
+    const oauth = this.authConfig.oauth
+      ? cloneOAuthTokens(this.authConfig.oauth)
+      : this.authConfig.oauth;
+    const cloudCredentials = this.authConfig.cloudCredentials
+      ? new Map<CloudProvider, CloudCredentials>(
+          Array.from(this.authConfig.cloudCredentials.entries()).map(
+            ([provider, credentials]) =>
+              [provider, cloneCloudCredentials(credentials)] as [
+                CloudProvider,
+                CloudCredentials,
+              ]
+          )
+        )
+      : this.authConfig.cloudCredentials;
+    return {
+      ...this.authConfig,
+      ...(oauth !== undefined ? { oauth } : {}),
+      ...(cloudCredentials !== undefined ? { cloudCredentials } : {}),
+    };
   }
 
   getRefreshStatus(): {

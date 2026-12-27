@@ -4424,11 +4424,14 @@ class ArchitectureLinter {
     const criticalSet = new Set(critical);
     const orderAll = new Set([...critical, ...deferred]);
 
-    // 解析定义层 schedule：`id: 'xxx',` 后紧跟 `schedule: { priority: ..., ... }`
+    // 解析定义层 schedule：`id: 'xxx',` 与 `schedule: { priority: ..., ... }` 之间允许注释/空行
+    // （P0-5：`insights` 在 id 后有说明注释，旧正则要求紧跟 schedule 导致误报；先剥离注释再匹配）
+    const defCode = this.stripComments(defContent);
     const strategy = new Map<string, { priority: string; loadMode?: string }>();
-    const declRe = /id:\s*'([^']+)',\s*\n\s*schedule:\s*\{([\s\S]*?)\}/g;
+    const declRe =
+      /id:\s*'([^']+)',(?:(?!\bid:\s*')[\s\S])*?schedule:\s*\{([^}]*)\}/g;
     let m: RegExpExecArray | null;
-    while ((m = declRe.exec(defContent)) !== null) {
+    while ((m = declRe.exec(defCode)) !== null) {
       const prio = /priority:\s*ModuleLoadPriority\.(\w+)/.exec(m[2]);
       const loadMode = /loadMode:\s*DynamicLoadMode\.(\w+)/.exec(m[2]);
       if (prio)

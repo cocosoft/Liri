@@ -475,6 +475,7 @@ describe("LogViewerPage", () => {
 
     const startTime = Date.parse("2026-12-26T00:00");
     const endTime = Date.parse("2026-12-26T23:59");
+    expect(screen.getByLabelText("Trace ID")).toHaveValue("trace-abc");
     await waitFor(() => {
       expect(vi.mocked(monitorService.getLogs)).toHaveBeenCalledWith(
         expect.objectContaining({

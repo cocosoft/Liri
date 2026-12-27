@@ -974,6 +974,7 @@ const enKnowledge = {
     cleanupNone: "No expired logs to clean",
     cleanupFailed: "Failed to clean logs",
     tabsLabel: "Log sections",
+    traceIdPlaceholder: "Trace ID",
     startTime: "Start time",
     endTime: "End time",
     runLogsDate: "Date",

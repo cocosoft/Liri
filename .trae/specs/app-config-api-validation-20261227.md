@@ -2,7 +2,7 @@
 
 - Issue: [#1076](https://github.com/cocosoft/Liri/issues/1076) `[bug] app-config API 写入未校验字段类型且删除 default 返回 500`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/appConfigValidation.ts`（新增）
   - `app/src/ai/api/ConfigAPI.ts`
@@ -64,6 +64,10 @@
 - 不校验 model 是否存在/启用（另案）。
 - 不改其他 ConfigAPI 端点。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #1076）
+- 新增 `appConfigValidation.ts`：`validateAppConfigPayload` 校验顶层对象与 model/providerId/fallbackModel/fallbackProviderId 可选字符串，仅返回已知字段。
+- `ConfigAPI.ts`：`handleSetAppConfig` 解析 body 后先校验失败 400（早于 setConfig），成功用 `validation.payload` + source user；`handleDeleteAppConfig` 对 default 直接返回 400（早于 deleteConfig）。
+- 新增 `appConfigApiValidation.test.ts` 覆盖纯校验与 handler 接线。
+- 验证：模型配置/路由定向回归 **21 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/mcp`、`tests/memory`、`tests/project`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

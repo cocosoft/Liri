@@ -343,6 +343,55 @@ describe("Agent 任务列表加载竞态（issue #815）", () => {
   });
 });
 
+describe("Agent 任务本地写与列表加载竞态（issue #838）", () => {
+  it("在途旧列表响应不覆盖新执行任务", async () => {
+    let resolveList!: (tasks: AgentTask[]) => void;
+    vi.spyOn(agentService, "listTasks").mockImplementationOnce(
+      () =>
+        new Promise<AgentTask[]>((resolve) => {
+          resolveList = resolve;
+        }),
+    );
+    const newTask = makeTask({ id: "task-new", name: "新任务" });
+    vi.spyOn(agentService, "executeTask").mockResolvedValue(newTask);
+    useAgentListStore.setState({ tasks: [], isLoading: false });
+
+    const loadPromise = useAgentListStore
+      .getState()
+      .loadTasks({ silent: true });
+    await useAgentListStore
+      .getState()
+      .executeTask("新任务", { runInBackground: true });
+    resolveList([makeTask({ id: "task-old", name: "旧任务" })]);
+    await loadPromise;
+
+    const tasks = useAgentListStore.getState().tasks;
+    expect(tasks.some((t) => t.id === "task-new")).toBe(true);
+  });
+
+  it("在途旧列表响应不复活已删除任务", async () => {
+    const task = makeTask({ id: "task-del", name: "待删除" });
+    useAgentListStore.setState({ tasks: [task], isLoading: false });
+    let resolveList!: (tasks: AgentTask[]) => void;
+    vi.spyOn(agentService, "listTasks").mockImplementationOnce(
+      () =>
+        new Promise<AgentTask[]>((resolve) => {
+          resolveList = resolve;
+        }),
+    );
+    vi.spyOn(agentService, "deleteTask").mockResolvedValue(undefined);
+
+    const loadPromise = useAgentListStore
+      .getState()
+      .loadTasks({ silent: true });
+    await useAgentListStore.getState().deleteTask(task.id);
+    resolveList([task]);
+    await loadPromise;
+
+    expect(useAgentListStore.getState().tasks).toHaveLength(0);
+  });
+});
+
 describe("AgentPage 执行同一 tick 防重（issue #802）", () => {
   it("同一 tick 双击执行只提交一次，完成后可再次执行", async () => {
     vi.spyOn(agentService, "listTasks").mockResolvedValue([]);

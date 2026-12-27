@@ -59,6 +59,9 @@ export type { SyncStatus, SyncRecord, SyncConfig } from './MemorySyncService';
 export {
   MemoryObservabilityTracker,
   buildMemoryObservabilityAlerts,
+  normalizeObservabilitySnapshot,
+  loadMemoryObservabilitySnapshot,
+  saveMemoryObservabilitySnapshot,
 } from './MemoryObservability';
 export type {
   MemoryObservabilitySnapshot,

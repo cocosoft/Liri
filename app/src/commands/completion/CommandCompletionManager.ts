@@ -185,17 +185,19 @@ export class CommandCompletionManager {
    */
   private getHistoryCompletions(input: string): CompletionItem[] {
     const completions: CompletionItem[] = [];
+    const seen = new Set<string>();
     const history = commandHistoryManager.getHistory(50);
 
     for (const item of history) {
       const fullCommand = `/${item.command} ${item.args}`.trim();
-      if (fullCommand.toLowerCase().includes(input.toLowerCase())) {
-        completions.push({
-          value: fullCommand,
-          label: fullCommand,
-          description: `历史命令`,
-        });
-      }
+      if (!fullCommand.toLowerCase().includes(input.toLowerCase())) continue;
+      if (seen.has(fullCommand)) continue;
+      seen.add(fullCommand);
+      completions.push({
+        value: fullCommand,
+        label: fullCommand,
+        description: `历史命令`,
+      });
     }
 
     return completions;
@@ -207,10 +209,13 @@ export class CommandCompletionManager {
    */
   getRecentCommands(): CompletionItem[] {
     const completions: CompletionItem[] = [];
+    const seen = new Set<string>();
     const history = commandHistoryManager.getHistory(10);
 
     for (const item of history.reverse()) {
       const fullCommand = `/${item.command} ${item.args}`.trim();
+      if (seen.has(fullCommand)) continue;
+      seen.add(fullCommand);
       completions.push({
         value: fullCommand,
         label: fullCommand,

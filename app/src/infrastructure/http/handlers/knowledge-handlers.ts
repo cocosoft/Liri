@@ -1386,31 +1386,29 @@ export async function handleGetRawFiles(
 
     const { isRawCompanionFile } =
       await import('@openliri/knowledge/ingestion/ingestionRules');
-    const entries = await readdir(rawDir);
+    const entries = (await readdir(rawDir, { withFileTypes: true }))
+      .filter((d) => d.isFile())
+      .map((d) => d.name);
     const metaFiles = entries.filter((f) => f.endsWith('.meta.json'));
     const dataFiles = entries.filter((f) => !isRawCompanionFile(f));
-
     const files = [];
     for (const file of dataFiles) {
       const filePath = join(rawDir, file);
       const fileStat = await stat(filePath);
       const metaFile = `${file}.meta.json`;
       let meta = null;
-
       if (metaFiles.includes(metaFile)) {
         try {
           const metaContent = readFileSync(join(rawDir, metaFile), 'utf-8');
           meta = JSON.parse(metaContent);
         } catch (err) {
           // 元数据文件损坏，忽略
-
           handleError(err, {
             module: 'infrastructure:http:handlers:knowledge-handlers',
             action: 'metaFileCorrupted',
           });
         }
       }
-
       files.push({
         fileName: file,
         ext: extname(file).toLowerCase(),
@@ -1599,7 +1597,6 @@ export async function handleImportFromFile(
     } catch (_markErr) {
       // @ignore-catch 标记失败不阻断导入主流程（登记/缺失均可接受）
     }
-
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -1770,12 +1767,10 @@ export async function handleUpdateKnowledgeDoc(
             bodyContent,
             '',
           ].join('\n');
-
           await writeFile(effectiveFilePath, newContent, 'utf-8');
           await getCoreAPI().clearKnowledgeDocsCache();
           // KB-P2-13（2026-08-27）：digest 重建改为 debounce（500ms 合并），不再每次串行全量
           scheduleDigestRebuild();
-
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(
             JSON.stringify({
@@ -1797,10 +1792,16 @@ export async function handleUpdateKnowledgeDoc(
     if (!content && existsSync(effectiveFilePath)) {
       bodyContent = (await readFile(effectiveFilePath, 'utf-8')).trim();
     }
-
+    const fallbackFm = [
+      ...(category !== undefined ? [`category: ${yamlQuote(category)}`] : []),
+      ...(Array.isArray(tags)
+        ? [`tags: [${tags.map(yamlQuote).join(', ')}]`]
+        : []),
+    ];
     const newContent = [
       '---',
       title ? `title: ${yamlQuote(title)}` : 'title: "未命名文档"',
+      ...fallbackFm,
       // KB-P2-14（2026-08-27）：新建分支时间戳与主分支 KB-P1-6 统一为
       // `updated_at: 数字`，避免 frontmatter 里 updatedAt: "ISO" 与数字格式并存
       `updated_at: ${Date.now()}`,
@@ -1809,12 +1810,10 @@ export async function handleUpdateKnowledgeDoc(
       bodyContent,
       '',
     ].join('\n');
-
     await writeFile(effectiveFilePath, newContent, 'utf-8');
     await getCoreAPI().clearKnowledgeDocsCache();
     // KB-P2-13（2026-08-27）：digest 重建改为 debounce（500ms 合并），不再每次串行全量
     scheduleDigestRebuild();
-
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -1828,7 +1827,6 @@ export async function handleUpdateKnowledgeDoc(
     sendError(res, err);
   }
 }
-
 /**
  * 处理批量删除知识文档请求 POST /v1/knowledge/batch-delete
  *

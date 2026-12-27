@@ -393,7 +393,7 @@ export class KnowledgeConfig {
       next.ocrEnabled = partial.ocrEnabled;
     }
     this.data = KnowledgeConfig.sanitizeData(next, this.data);
-    return this.data;
+    return this.toJSON();
   }
 
   /** 持久化配置到磁盘 */

@@ -41,3 +41,10 @@ if (Array.isArray(tags)) {
 - 兜底分支保留分类/标签元数据且不丢转义；handler 行数 ≤2000；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #572`。
+
+## 实施结果（2026-12-27）
+
+- `handleUpdateKnowledgeDoc` 兜底分支新增可选 category/tags frontmatter 行，使用 yamlQuote 转义；`knowledge-handlers.ts` 保持 ≤2000 行。
+- 新增 `app/tests/knowledge/updateDocFallbackMeta.test.ts`（1 pass）。
+- 关联 issue：#572（提交 `Fixes #572` 后关闭）。
+

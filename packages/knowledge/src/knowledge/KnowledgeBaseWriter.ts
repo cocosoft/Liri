@@ -118,10 +118,24 @@ export class KnowledgeBaseWriter {
    * 供覆盖判断等调用方复用，避免各自清洗文件名导致审批判断与真实写入不一致。
    */
   resolveEntryPath(title: string): string {
-    return join(this.baseDir, `${this.sanitizeFileName(title)}.md`);
+    const safeTitle = typeof title === 'string' ? title : '';
+    return join(this.baseDir, `${this.sanitizeFileName(safeTitle)}.md`);
   }
 
   async writeEntry(entry: KnowledgeBaseEntry): Promise<WriteResult> {
+    if (
+      !entry ||
+      typeof entry !== 'object' ||
+      typeof entry.title !== 'string' ||
+      typeof entry.content !== 'string'
+    ) {
+      return {
+        success: false,
+        filePath: '',
+        action: 'skipped',
+        error: 'invalid entry: title and content must be strings',
+      };
+    }
     const fileName = this.sanitizeFileName(entry.title) + '.md';
     const filePath = this.resolveEntryPath(entry.title);
 
@@ -241,6 +255,7 @@ export class KnowledgeBaseWriter {
    * 列出文档的所有快照文件
    */
   async listSnapshots(title: string): Promise<string[]> {
+    if (typeof title !== 'string') return [];
     const snapDir = this.getSnapshotDir(title);
     if (!existsSync(snapDir)) return [];
     try {
@@ -266,6 +281,10 @@ export class KnowledgeBaseWriter {
     title: string,
     snapshotFileName: string
   ): Promise<string | null> {
+    if (typeof title !== 'string') {
+      this.logger.warning('文档标题非法，拒绝恢复', { title });
+      return null;
+    }
     // 快照名只允许 listSnapshots 产出的单段安全文件名，禁止 ../ 或分隔符
     if (!/^snapshot_[A-Za-z0-9._-]+\.md$/.test(snapshotFileName)) {
       this.logger.warning('快照名非法，拒绝恢复', {

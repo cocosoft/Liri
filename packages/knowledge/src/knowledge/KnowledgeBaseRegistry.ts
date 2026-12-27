@@ -244,24 +244,34 @@ export class KnowledgeBaseRegistry {
     if (existsSync(baseDir)) {
       throw new Error(`知识库目录 "${baseDir}" 已存在`);
     }
-    await mkdir(baseDir, { recursive: true });
     const safeLabel =
       typeof label === 'string' && label.trim().length > 0
         ? label.trim()
         : safeName;
     const safeIcon =
       typeof icon === 'string' && icon.trim().length > 0 ? icon.trim() : '📁';
+    let createdDir = false;
+    try {
+      await mkdir(baseDir, { recursive: true });
+      createdDir = true;
 
-    data.bases[safeName] = {
-      label: safeLabel,
-      enabled: true,
-      icon: safeIcon,
-      createdAt: Date.now(),
-      source: 'user',
-    };
+      data.bases[safeName] = {
+        label: safeLabel,
+        enabled: true,
+        icon: safeIcon,
+        createdAt: Date.now(),
+        source: 'user',
+      };
 
-    await this.persist();
-    this.data = data;
+      await this.persist();
+      this.data = data;
+    } catch (err) {
+      delete data.bases[safeName];
+      if (createdDir) {
+        await rm(baseDir, { recursive: true, force: true }).catch(() => {});
+      }
+      throw err;
+    }
 
     const docCount = await this.countDocs(safeName);
 
@@ -338,16 +348,26 @@ export class KnowledgeBaseRegistry {
     }
 
     const baseDir = join(this.knowledgeRoot, safeName);
+    const entry = data.bases[safeName]!;
+    let trashPath: string | null = null;
     if (existsSync(baseDir)) {
       const trashDir = join(this.knowledgeRoot, TRASH_DIRNAME);
       await mkdir(trashDir, { recursive: true });
-      await rename(baseDir, join(trashDir, `${safeName}-${Date.now()}`));
+      trashPath = join(trashDir, `${safeName}-${Date.now()}`);
+      await rename(baseDir, trashPath);
     }
 
     delete data.bases[safeName];
-
-    await this.persist();
-    this.data = data;
+    try {
+      await this.persist();
+      this.data = data;
+    } catch (err) {
+      data.bases[safeName] = entry;
+      if (trashPath && existsSync(trashPath)) {
+        await rename(trashPath, baseDir).catch(() => {});
+      }
+      throw err;
+    }
   }
 
   /**

@@ -112,6 +112,7 @@ export default function NotesPage() {
   const requestSeq = useRef(0);
   const listRequestSeq = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const openingMdRef = useRef(false);
 
   const applyDetail = useCallback((detail: NotebookDetail) => {
     setSelectedId(detail.id);
@@ -264,8 +265,10 @@ export default function NotesPage() {
 
   const openMarkdownPath = useCallback(
     async (rawPath: string) => {
+      if (openingMdRef.current) return;
       const trimmed = rawPath.trim();
       if (!trimmed) return;
+      openingMdRef.current = true;
       setOpeningMd(true);
       setMdError(null);
       setError(null);
@@ -307,6 +310,7 @@ export default function NotesPage() {
           action: "openMarkdown",
         });
       } finally {
+        openingMdRef.current = false;
         setOpeningMd(false);
       }
     },

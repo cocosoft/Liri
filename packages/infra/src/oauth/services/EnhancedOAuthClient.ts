@@ -11,6 +11,50 @@ import type { OAuthServerMetadata } from '../types/OAuthDiscoveryTypes';
 import { TokenManager, type CachedToken } from '../services/TokenManager.js';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 
+function buildTokenForm(
+  entries: Record<string, string | undefined>
+): URLSearchParams {
+  const form = new URLSearchParams();
+  for (const [key, value] of Object.entries(entries)) {
+    if (value === undefined) continue;
+    form.set(key, value);
+  }
+  return form;
+}
+
+function parseTokenData(
+  data: Record<string, unknown>,
+  fallbackRefreshToken = ''
+): CachedToken {
+  const accessToken =
+    typeof data['access_token'] === 'string' ? data['access_token'] : '';
+  if (!accessToken) {
+    throw new AppError(
+      'Token response missing access_token',
+      ErrorCategory.EXECUTION,
+      ErrorSeverity.HIGH,
+      'OAUTH_NO_ACCESS_TOKEN'
+    );
+  }
+  const expiresIn =
+    typeof data['expires_in'] === 'number' &&
+    Number.isFinite(data['expires_in']) &&
+    data['expires_in'] > 0
+      ? data['expires_in']
+      : 3600;
+  const refreshToken =
+    typeof data['refresh_token'] === 'string' && data['refresh_token']
+      ? data['refresh_token']
+      : fallbackRefreshToken;
+  const scope = typeof data['scope'] === 'string' ? data['scope'] : '';
+  return {
+    accessToken,
+    refreshToken,
+    expiresAt: Date.now() + expiresIn * 1000,
+    scopes: scope.split(' ').filter(Boolean),
+  };
+}
+
 /**
  * 增强版OAuth客户端配置
  */
@@ -106,17 +150,14 @@ export class EnhancedOAuthClient {
       );
     }
 
-    const requestBody: Record<string, string> = {
+    const form = buildTokenForm({
       grant_type: 'authorization_code',
       code: params.code,
       redirect_uri: this.config.redirectUri,
       client_id: this.config.clientId,
       code_verifier: params.codeVerifier,
-    };
-
-    if (this.config.clientSecret) {
-      requestBody['client_secret'] = this.config.clientSecret;
-    }
+      client_secret: this.config.clientSecret,
+    });
 
     logger.info(
       `Exchanging authorization code for token at ${this.metadata.tokenEndpoint}`
@@ -126,9 +167,10 @@ export class EnhancedOAuthClient {
       const response = await fetch(this.metadata.tokenEndpoint, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/json',
         },
-        body: JSON.stringify(requestBody),
+        body: form.toString(),
         signal: AbortSignal.timeout(15000),
       });
 
@@ -141,14 +183,8 @@ export class EnhancedOAuthClient {
         );
       }
 
-      const data = await response.json();
-
-      const token: CachedToken = {
-        accessToken: data.access_token,
-        refreshToken: data.refresh_token,
-        expiresAt: Date.now() + data.expires_in * 1000,
-        scopes: data.scope?.split(' ') || [],
-      };
+      const data = (await response.json()) as Record<string, unknown>;
+      const token = parseTokenData(data);
 
       logger.info('Token exchange successful');
       return token;
@@ -173,15 +209,12 @@ export class EnhancedOAuthClient {
       );
     }
 
-    const requestBody: Record<string, string> = {
+    const form = buildTokenForm({
       grant_type: 'refresh_token',
       refresh_token: refreshToken,
       client_id: this.config.clientId,
-    };
-
-    if (this.config.clientSecret) {
-      requestBody['client_secret'] = this.config.clientSecret;
-    }
+      client_secret: this.config.clientSecret,
+    });
 
     logger.info(`Refreshing token at ${this.metadata.tokenEndpoint}`);
 
@@ -189,9 +222,10 @@ export class EnhancedOAuthClient {
       const response = await fetch(this.metadata.tokenEndpoint, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/json',
         },
-        body: JSON.stringify(requestBody),
+        body: form.toString(),
         signal: AbortSignal.timeout(15000),
       });
 
@@ -204,14 +238,8 @@ export class EnhancedOAuthClient {
         );
       }
 
-      const data = await response.json();
-
-      const token: CachedToken = {
-        accessToken: data.access_token,
-        refreshToken: data.refresh_token || refreshToken,
-        expiresAt: Date.now() + data.expires_in * 1000,
-        scopes: data.scope?.split(' ') || [],
-      };
+      const data = (await response.json()) as Record<string, unknown>;
+      const token = parseTokenData(data, refreshToken);
 
       logger.info('Token refresh successful');
       return token;

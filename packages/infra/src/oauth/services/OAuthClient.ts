@@ -142,22 +142,19 @@ export class OAuthClient {
     codeVerifier: string,
     redirectUri: string
   ): Promise<TokenResponse> {
-    const requestBody: Record<string, unknown> = {
+    const requestBody: Record<string, string | undefined> = {
       grant_type: 'authorization_code',
       code: authorizationCode,
       redirect_uri: redirectUri,
       client_id: config.clientId,
       code_verifier: codeVerifier,
+      client_secret: config.clientSecret,
     };
-
-    if (config.clientSecret) {
-      requestBody.client_secret = config.clientSecret;
-    }
 
     logger.debug(
       `Exchanging authorization code for tokens at ${config.tokenUrl}`
     );
-    return (await this.httpPostJson(
+    return (await this.httpPostForm(
       config.tokenUrl,
       requestBody
     )) as unknown as TokenResponse;
@@ -178,22 +175,19 @@ export class OAuthClient {
       }
       const config = this.config;
       const params = configOrParams;
-      const requestBody: Record<string, unknown> = {
+      const requestBody: Record<string, string | undefined> = {
         grant_type: 'refresh_token',
         refresh_token: params.refreshToken,
         client_id: config.clientId,
+        scope:
+          params.scopes && params.scopes.length > 0
+            ? params.scopes.join(' ')
+            : undefined,
+        client_secret: config.clientSecret,
       };
 
-      if (params.scopes && params.scopes.length > 0) {
-        requestBody.scope = params.scopes.join(' ');
-      }
-
-      if (config.clientSecret) {
-        requestBody.client_secret = config.clientSecret;
-      }
-
       logger.debug(`Refreshing token at ${config.tokenUrl}`);
-      return (await this.httpPostJson(
+      return (await this.httpPostForm(
         config.tokenUrl,
         requestBody
       )) as unknown as TokenResponse;
@@ -201,22 +195,16 @@ export class OAuthClient {
 
     // 旧API方式
     const config = configOrParams;
-    const requestBody: Record<string, unknown> = {
+    const requestBody: Record<string, string | undefined> = {
       grant_type: 'refresh_token',
       refresh_token: refreshToken!,
       client_id: config.clientId,
+      scope: scopes && scopes.length > 0 ? scopes.join(' ') : undefined,
+      client_secret: config.clientSecret,
     };
 
-    if (scopes && scopes.length > 0) {
-      requestBody.scope = scopes.join(' ');
-    }
-
-    if (config.clientSecret) {
-      requestBody.client_secret = config.clientSecret;
-    }
-
     logger.debug(`Refreshing token at ${config.tokenUrl}`);
-    return (await this.httpPostJson(
+    return (await this.httpPostForm(
       config.tokenUrl,
       requestBody
     )) as unknown as TokenResponse;
@@ -264,25 +252,53 @@ export class OAuthClient {
     }
 
     const revocationUrl = revocationUrlOrParams;
-    const requestBody: Record<string, unknown> = {
+    const requestBody: Record<string, string | undefined> = {
       token: token!,
+      token_type_hint: tokenTypeHint,
     };
 
-    if (tokenTypeHint) {
-      requestBody.token_type_hint = tokenTypeHint;
-    }
-
     logger.debug(`Revoking token at ${revocationUrl}`);
-    await this.httpPostJson(revocationUrl, requestBody);
+    await this.httpPostForm(revocationUrl, requestBody);
   }
 
   /**
-   * HTTP POST请求（公共方法，供 DynamicClientReg 等使用）
+   * HTTP POST 表单请求（RFC 6749 token / revoke 端点）
+   */
+  public async httpPostForm(
+    url: string,
+    body: Record<string, string | number | boolean | undefined>,
+    headers: Record<string, string> = {}
+  ): Promise<Record<string, unknown>> {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(body)) {
+      if (value === undefined) continue;
+      params.append(key, String(value));
+    }
+    return this.postWithBody(url, params.toString(), {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Accept: 'application/json',
+      ...headers,
+    });
+  }
+
+  /**
+   * HTTP POST JSON请求（公共方法，供 DynamicClientReg 等使用）
    */
   public async httpPostJson(
     url: string,
     body: Record<string, unknown>,
     headers: Record<string, string> = {}
+  ): Promise<Record<string, unknown>> {
+    return this.postWithBody(url, JSON.stringify(body), {
+      'Content-Type': 'application/json',
+      ...headers,
+    });
+  }
+
+  private postWithBody(
+    url: string,
+    payload: string,
+    headers: Record<string, string>
   ): Promise<Record<string, unknown>> {
     return new Promise((resolve, reject) => {
       const parsedUrl = new URL(url);
@@ -294,10 +310,7 @@ export class OAuthClient {
         port: parsedUrl.port || (isHttps ? 443 : 80),
         path: parsedUrl.pathname + parsedUrl.search,
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...headers,
-        },
+        headers,
         timeout: this.defaultTimeout,
       };
 
@@ -344,7 +357,7 @@ export class OAuthClient {
         );
       });
 
-      req.write(JSON.stringify(body));
+      req.write(payload);
       req.end();
     });
   }

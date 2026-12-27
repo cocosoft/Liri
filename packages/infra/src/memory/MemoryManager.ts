@@ -581,9 +581,6 @@ export class MemoryManagerImpl
     this.retriever.updateIndex(newMemory);
     await this.retriever.saveIndex();
 
-    // 持久化关联图
-    await this.saveRelationGraph();
-
     // D1：热路径只保留 O(1) 精确去重（全量相似度去重在空闲维护 runMaintenancePass）
     try {
       const contentHash = createHash("sha256")
@@ -625,6 +622,8 @@ export class MemoryManagerImpl
     if (!this.recentSummaryCache) this.refreshSummaryCache().catch(() => {});
     const relCandidates = this.recentSummaryCache?.memories;
     if (relCandidates) upsertTagRelationsForMemory(newMemory, relCandidates);
+    // 持久化关联图（GitHub #1201：必须在 tag 边 upsert 之后）
+    await this.saveRelationGraph();
 
     // P0-1 补全：写入即失效冻结快照并重建顶层索引（注入层下一轮可读到新条目）
     this.markMemoriesChanged();
@@ -952,14 +951,13 @@ export class MemoryManagerImpl
     this.retriever.updateIndex(updatedMemory);
     await this.retriever.saveIndex();
 
-    // 持久化关联图
-    await this.saveRelationGraph();
-
     // 摘要缓存增量更新（无缓存时异步预热，GitHub #198）
     this.recentSummaryCache = applyRecentSummaryCacheMutation(this.recentSummaryCache, { kind: "upsert", memory: updatedMemory });
     if (!this.recentSummaryCache) this.refreshSummaryCache().catch(() => {});
     const relCandidates = this.recentSummaryCache?.memories;
     if (relCandidates) upsertTagRelationsForMemory(updatedMemory, relCandidates);
+    // 持久化关联图（GitHub #1201：必须在 tag 边 upsert 之后）
+    await this.saveRelationGraph();
 
     // P0-1 补全：更新即失效冻结快照并重建顶层索引
     this.markMemoriesChanged();

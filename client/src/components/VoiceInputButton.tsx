@@ -523,13 +523,17 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
       ok: boolean;
       warning?: string;
     }> => {
+      let stream: MediaStream | null = null;
+      let audioContext: AudioContext | null = null;
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
+        const mediaStream = await navigator.mediaDevices.getUserMedia({
           audio: true,
         });
-        const audioContext = new AudioContext();
-        const source = audioContext.createMediaStreamSource(stream);
-        const analyser = audioContext.createAnalyser();
+        stream = mediaStream;
+        const ctx = new AudioContext();
+        audioContext = ctx;
+        const source = ctx.createMediaStreamSource(mediaStream);
+        const analyser = ctx.createAnalyser();
         analyser.fftSize = 256;
         source.connect(analyser);
 
@@ -543,10 +547,6 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
           samples.push(dataArray.reduce((a, b) => a + b, 0) / dataArray.length);
         }
         const avgLevel = samples.reduce((a, b) => a + b, 0) / samples.length;
-
-        // 停止测试流
-        stream.getTracks().forEach((t) => t.stop());
-        audioContext.close();
 
         useVoiceStore.setState({
           micStatus: {
@@ -580,6 +580,10 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
           micStatus: { status: "no_device", audioLevel: 0 },
         });
         return { ok: false, warning: t("voice.micNoDevice") };
+      } finally {
+        // 成功/异常路径都释放测试流音轨并关闭 AudioContext
+        stream?.getTracks().forEach((track) => track.stop());
+        if (audioContext) void audioContext.close();
       }
     }, [t]);
 

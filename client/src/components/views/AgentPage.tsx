@@ -21,6 +21,7 @@ function AgentPage() {
   const setActivePage = useNavigationStore((s) => s.setActivePage);
   const navigate = useNavigate();
   const [taskName, setTaskName] = useState("");
+  const [executing, setExecuting] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const expandedPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -52,9 +53,15 @@ function AgentPage() {
   }, [expandedId]);
 
   const handleExecute = async () => {
-    if (!taskName.trim()) return;
-    await executeTask(taskName.trim());
-    setTaskName("");
+    const name = taskName.trim();
+    if (!name || executing) return;
+    setExecuting(true);
+    try {
+      await executeTask(name, { runInBackground: true });
+      setTaskName("");
+    } finally {
+      setExecuting(false);
+    }
   };
 
   const statusColor: Record<string, string> = {
@@ -115,13 +122,15 @@ function AgentPage() {
             type="text"
             value={taskName}
             onChange={(e) => setTaskName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleExecute()}
+            onKeyDown={(e) =>
+              e.key === "Enter" && !executing && handleExecute()
+            }
             placeholder={t("agent.taskNamePlaceholder")}
             className="flex-1 p-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
           <button
             onClick={handleExecute}
-            disabled={!taskName.trim() || isLoading}
+            disabled={!taskName.trim() || isLoading || executing}
             className="px-4 py-2 text-sm bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 dark:disabled:bg-gray-600 text-white rounded-lg disabled:cursor-not-allowed"
           >
             {t("agent.runTask")}

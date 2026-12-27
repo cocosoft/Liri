@@ -60,6 +60,7 @@ import {
 import { paginateSessions } from './sessionPagination';
 import { truncateMessagesPayloadForTransport } from './sessionMessageBlockTransport';
 import { sendJsonPayload } from './jsonResponse';
+import { updateWorkspaceSessionLedger } from './workspaceSessionLedger';
 import {
   clearSessionProjectionCache,
   getSessionProjectionPersistentCache,
@@ -372,37 +373,6 @@ export async function handleListSessions(
 /**
  * 处理创建会话请求
  */
-/**
- * Phase 0.D：把会话挂入/移出所属工作区的有序账本。
- *
- * 账本是显式归属记录（对标 DSH Workspace.sessionIds）；项目记录不存在时静默跳过
- * （自动建项目等路径会在后续补写 projectId，不阻断会话创建/删除主流程）。
- */
-async function updateWorkspaceSessionLedger(
-  sessionId: string,
-  metadata: Record<string, unknown> | undefined,
-  op: 'attach' | 'detach'
-): Promise<void> {
-  if (!sessionId || !metadata) return;
-  const raw = metadata.projectId ?? metadata.workspaceId;
-  const projectId = typeof raw === 'string' ? raw.trim() : '';
-  if (!projectId) return;
-  try {
-    const port = await getCoreAPI().getWorkspaceOpsPort();
-    const store = await port.getProjectStore();
-    if (!store.get(projectId)) return;
-    if (op === 'attach') store.attachSession(projectId, sessionId);
-    else store.detachSession(projectId, sessionId);
-  } catch (e) {
-    // @ignore-catch — 账本维护失败不得阻断会话创建/删除主流程，记录后可排查
-    void handleError(e, {
-      module: 'infrastructure:http:handlers:session-handlers',
-      action: `workspaceSessionLedger:${op}`,
-      context: { sessionId, projectId },
-    });
-  }
-}
-
 export async function handleCreateSession(
   ctx: HandlerCtx,
   req: http.IncomingMessage,
@@ -2113,8 +2083,14 @@ export async function handleForkSession(
       return;
     }
 
-    // 2026-12-27 Issue #971：fork 新建会话后广播，其他标签页/窗口会话列表同步
+    // 2026-12-27 Issue #1297：fork 子会话继承项目归属后挂入项目 session ledger
     if (result.session?.id) {
+      await updateWorkspaceSessionLedger(
+        result.session.id,
+        result.session.metadata as Record<string, unknown> | undefined,
+        'attach'
+      );
+      // 2026-12-27 Issue #971：fork 新建会话后广播，其他标签页/窗口会话列表同步
       ctx.broadcastEvent('session:created', { id: result.session.id });
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });

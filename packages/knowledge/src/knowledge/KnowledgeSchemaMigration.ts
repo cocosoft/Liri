@@ -7,7 +7,7 @@
  * 检测 frontmatter 中的 schema_version 字段，不匹配时触发迁移。
  */
 
-import { readFile } from 'fs/promises';
+import { readFile, stat } from 'fs/promises';
 import { existsSync } from 'fs';
 import { basename, join } from 'path';
 import { dump, load } from 'js-yaml';
@@ -118,6 +118,15 @@ export async function migrateDirectory(
     for (const entry of entries) {
       if (typeof entry !== 'string' || !entry.endsWith('.md')) continue;
       const fullPath = join(dirPath, entry);
+      try {
+        const stats = await stat(fullPath);
+        if (!stats.isFile()) continue;
+      } catch (err) {
+        errors.push(
+          `${entry}: ${err instanceof Error ? err.message : String(err)}`
+        );
+        continue;
+      }
       const result = await migrateKnowledgeSchema(fullPath);
       if (result.migrated) migrated++;
       if (result.error) errors.push(`${entry}: ${result.error}`);

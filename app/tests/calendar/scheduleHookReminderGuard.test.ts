@@ -32,6 +32,7 @@ interface NoticeRecord {
   title: string;
   source: string;
   sourceRef: string;
+  linkId?: string;
 }
 
 /**
@@ -60,6 +61,7 @@ async function withHook(
         title: input.title,
         source: input.source,
         sourceRef: input.source_ref,
+        linkId: input.link_to?.id,
       });
       return { id: `notice-${input.source_ref}` };
     },
@@ -454,6 +456,23 @@ describe('ScheduleHook 提醒过期守卫', () => {
     });
   });
 
+  test('通知跳转链接日期使用本地日期而非 UTC slice', async () => {
+    await withHook(async ({ hook, notices }) => {
+      const payload = createdPayload('ev-tz-notice', 180 * MINUTE, [15]);
+      const start = '2027-01-15T00:30:00+14:00';
+      payload.event.start = start;
+      payload.event.end = '2027-01-15T01:30:00+14:00';
+      await hook.onCalendarCreated(payload);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const local = new Date(start);
+      const expectedDate = `${local.getFullYear()}-${String(
+        local.getMonth() + 1
+      ).padStart(2, '0')}-${String(local.getDate()).padStart(2, '0')}`;
+      expect(notices[0]!.linkId).toBe(`/office/calendar?date=${expectedDate}`);
+    });
+  });
+
   test('通知中心走注入端口：标题为「日程: …」，不写真实库', async () => {
     await withHook(async ({ hook, notices }) => {
       await hook.onCalendarCreated(
@@ -467,6 +486,9 @@ describe('ScheduleHook 提醒过期守卫', () => {
         title: '日程: 日程 ev-notice',
         source: 'calendar',
         sourceRef: 'ev-notice',
+        linkId: expect.stringMatching(
+          /^\/office\/calendar\?date=\d{4}-\d{2}-\d{2}$/
+        ),
       });
     });
   });

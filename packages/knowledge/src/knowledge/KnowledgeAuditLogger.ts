@@ -63,6 +63,12 @@ export async function writeAuditLog(entry: AuditLogEntry): Promise<void> {
     Array.isArray(entry) ||
     typeof entry.action !== 'string' ||
     !entry.action ||
+    typeof entry.timestamp !== 'number' ||
+    !Number.isFinite(entry.timestamp) ||
+    (entry.result !== 'success' && entry.result !== 'failure') ||
+    (entry.sessionId !== undefined && typeof entry.sessionId !== 'string') ||
+    (entry.toolCallId !== undefined && typeof entry.toolCallId !== 'string') ||
+    (entry.reason !== undefined && typeof entry.reason !== 'string') ||
     !entry.target ||
     typeof entry.target !== 'object' ||
     Array.isArray(entry.target) ||

@@ -252,11 +252,34 @@ export class WikiRenderer {
     }
 
     if (Array.isArray(value)) {
-      const items = value.map((v) => JSON.stringify(String(v))).join(', ');
+      const items = value
+        .map((v) => JSON.stringify(this.safeStringValue(v)))
+        .join(', ');
       return `${key}: [${items}]`;
     }
 
-    return `${key}: ${JSON.stringify(value)}`;
+    return `${key}: ${this.safeStringifyScalar(value)}`;
+  }
+
+  private safeStringValue(value: unknown): string {
+    try {
+      return String(value);
+    } catch {
+      return '[unserializable]';
+    }
+  }
+
+  private safeStringifyScalar(value: unknown): string {
+    let serialized: string | undefined;
+    try {
+      serialized = JSON.stringify(value);
+    } catch {
+      serialized = undefined;
+    }
+    if (serialized === undefined) {
+      return JSON.stringify(this.safeStringValue(value));
+    }
+    return serialized;
   }
 
   /**

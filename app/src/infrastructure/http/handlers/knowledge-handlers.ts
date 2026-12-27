@@ -364,8 +364,8 @@ export async function handleSearchKnowledge(
 ): Promise<void> {
   try {
     const body = await readRequestBody(req);
-    const { query, tags } = JSON.parse(body);
-    if (!query) {
+    const { query, tags } = JSON.parse(body) ?? {};
+    if (typeof query !== 'string' || !query.trim()) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify([]));
       return;
@@ -1864,15 +1864,13 @@ export async function handleBatchDeleteKnowledge(
         await unlink(filePath);
         deleted++;
         deletedPaths.push(filePath);
+        broadcastEvent('knowledge:deleted', { id });
       }
     }
 
     await getCoreAPI().clearKnowledgeDocsCache();
     // KB-P2-11（2026-08-27）：批量删除广播事件，多窗口/托盘场景同步；
     // KB-SEM：同步发布 knowledge:changed 驱动语义索引清理
-    for (const id of ids) {
-      broadcastEvent('knowledge:deleted', { id });
-    }
     for (const p of deletedPaths) {
       publishKnowledgeChanged('deleted', p);
     }
@@ -1972,14 +1970,12 @@ export async function handleBatchTagKnowledge(
       await writeFile(filePath, newContent, 'utf-8');
       updated++;
       updatedPaths.push(filePath);
+      broadcastEvent('knowledge:updated', { id });
     }
 
     await getCoreAPI().clearKnowledgeDocsCache();
     // KB-P2-11（2026-08-27）：批量标签更新广播事件，多窗口/托盘场景同步；
     // KB-SEM：同步发布 knowledge:changed 驱动语义索引增量更新
-    for (const id of ids) {
-      broadcastEvent('knowledge:updated', { id });
-    }
     for (const p of updatedPaths) {
       publishKnowledgeChanged('updated', p);
     }

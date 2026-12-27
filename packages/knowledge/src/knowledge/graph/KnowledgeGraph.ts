@@ -448,7 +448,14 @@ export class KnowledgeGraph {
     const whereClause =
       conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    const limitClause = filters.limit ? `LIMIT ${filters.limit}` : '';
+    const rawLimit = filters.limit;
+    const limit =
+      rawLimit === undefined
+        ? undefined
+        : Number.isFinite(Number(rawLimit))
+          ? Math.min(200, Math.max(1, Math.floor(Number(rawLimit))))
+          : 10;
+    const limitClause = limit === undefined ? '' : `LIMIT ${limit}`;
 
     const sql = `SELECT * FROM ${KG_EDGES_TABLE} ${whereClause} ORDER BY created_at DESC ${limitClause}`;
 

@@ -120,6 +120,58 @@ describe("Agent 任务列表轮询状态（issue #234）", () => {
   });
 });
 
+describe("Agent 任务进度轮询错误处理（issue #522）", () => {
+  it("进度查询失败不写入 error 且清空对应 taskProgress", async () => {
+    useAgentListStore.setState({
+      error: null,
+      taskProgress: {
+        agentId: "task-1",
+        state: "running",
+        progress: 50,
+        message: "running",
+      },
+    });
+    vi.spyOn(agentService, "getTask").mockRejectedValue(
+      new Error("progress failed"),
+    );
+
+    const result = await useAgentListStore
+      .getState()
+      .getTaskProgress("task-1");
+
+    expect(result).toBeNull();
+    expect(useAgentListStore.getState().error).toBeNull();
+    expect(useAgentListStore.getState().taskProgress).toBeNull();
+  });
+
+  it("已有错误时进度失败不覆盖既有 error", async () => {
+    useAgentListStore.setState({ error: "existing error", taskProgress: null });
+    vi.spyOn(agentService, "getTask").mockRejectedValue(
+      new Error("progress failed"),
+    );
+
+    await useAgentListStore.getState().getTaskProgress("task-1");
+
+    expect(useAgentListStore.getState().error).toBe("existing error");
+  });
+
+  it("进度查询成功更新 taskProgress 且不触碰既有 error", async () => {
+    const progress = {
+      agentId: "task-1",
+      state: "completed",
+      progress: 100,
+      message: "done",
+    };
+    useAgentListStore.setState({ error: "existing error", taskProgress: null });
+    vi.spyOn(agentService, "getTask").mockResolvedValue(progress);
+
+    await useAgentListStore.getState().getTaskProgress("task-1");
+
+    expect(useAgentListStore.getState().taskProgress).toEqual(progress);
+    expect(useAgentListStore.getState().error).toBe("existing error");
+  });
+});
+
 describe("AgentPage 提交失败保留输入（issue #234）", () => {
   it("执行失败时输入框不被清空并展示错误", async () => {
     vi.spyOn(agentService, "listTasks").mockResolvedValue([]);

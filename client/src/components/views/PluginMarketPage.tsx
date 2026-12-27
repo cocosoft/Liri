@@ -35,9 +35,17 @@ function PluginCapabilityPanel({
   isDark: boolean;
   state: PluginCapabilityState | undefined;
   loading: boolean;
-  onSave: (granted: string[]) => void;
+  onSave: (granted: string[]) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
+  const [error, setError] = useState<string | null>(null);
+
+  const handleToggle = async (granted: string[]) => {
+    setError(null);
+    const ok = await onSave(granted);
+    if (!ok) setError(t("pluginMarket.capabilitySaveFailed"));
+  };
+
   return (
     <div
       className={`mt-2 p-2.5 rounded-md text-xs ${
@@ -59,7 +67,7 @@ function PluginCapabilityPanel({
                 checked={option.checked}
                 disabled={!option.selectable || loading}
                 onChange={(event) =>
-                  onSave(
+                  void handleToggle(
                     toggleCapabilityGrant(
                       state.granted,
                       option.name,
@@ -79,6 +87,9 @@ function PluginCapabilityPanel({
               )}
             </label>
           ))}
+          {error && (
+            <p className="mt-1 text-red-600 dark:text-red-400">{error}</p>
+          )}
           {!state.enforced && (
             <p className="mt-1 text-gray-400 dark:text-gray-500">
               {t("pluginMarket.capabilityNotEnforcedHint")}
@@ -504,9 +515,7 @@ function PluginMarketPage() {
                       isDark={isDark}
                       state={capabilityStates[plugin.id]}
                       loading={capabilityLoadingId === plugin.id}
-                      onSave={(granted) =>
-                        void saveCapabilities(plugin.id, granted)
-                      }
+                      onSave={(granted) => saveCapabilities(plugin.id, granted)}
                     />
                   )}
                   {configOpen[plugin.id] && (

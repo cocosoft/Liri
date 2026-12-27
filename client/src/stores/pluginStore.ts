@@ -58,7 +58,7 @@ interface PluginStoreState {
   uninstall: (pluginId: string) => Promise<void>;
   getPluginDetail: (pluginId: string) => Promise<void>;
   loadCapabilities: (pluginId: string) => Promise<void>;
-  saveCapabilities: (pluginId: string, granted: string[]) => Promise<void>;
+  saveCapabilities: (pluginId: string, granted: string[]) => Promise<boolean>;
   loadConfig: (pluginId: string) => Promise<void>;
   saveConfig: (
     pluginId: string,
@@ -151,6 +151,7 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
         throw new Error(result?.name || pluginId);
       }
       await get().loadInstalled();
+      await get().loadPending();
       await get().searchMarket(get().query);
       return {
         loaded: result.loaded !== false,
@@ -173,6 +174,7 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
         throw new Error(`Uninstall failed: ${pluginId}`);
       }
       await get().loadInstalled();
+      await get().loadPending();
       await get().searchMarket(get().query);
       set({ confirmUninstallId: null });
     } catch (err) {
@@ -231,13 +233,15 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
       set((prev) => ({
         capabilityStates: { ...prev.capabilityStates, [pluginId]: state },
       }));
+      return true;
     } catch (err) {
       handleClientError(err, {
         module: "stores:plugins",
         action: "saveCapabilities",
         meta: { pluginId },
       });
-      set({ error: String(err) });
+      set({ error: err instanceof Error ? err.message : String(err) });
+      return false;
     } finally {
       set({ capabilityLoadingId: null });
     }

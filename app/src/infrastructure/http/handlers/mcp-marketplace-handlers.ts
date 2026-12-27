@@ -762,10 +762,10 @@ export async function handleMCPToggleTool(
       typeof parsedBody.server === 'string' && parsedBody.server.trim()
         ? parsedBody.server.trim()
         : undefined;
+    const { getMCPServerManager } =
+      await import('@openliri/mcp/MCPServerManager');
+    const { infos } = readMcpServerInfos(getMCPServerManager());
     if (!serverName) {
-      const { getMCPServerManager } =
-        await import('@openliri/mcp/MCPServerManager');
-      const { infos } = readMcpServerInfos(getMCPServerManager());
       const owners = infos
         .filter((info) =>
           (info.tools || []).some((tool) => tool.name === decodedTool)
@@ -783,6 +783,24 @@ export async function handleMCPToggleTool(
         return;
       }
       serverName = owners[0];
+    } else {
+      const info = infos.find((item) => item.name === serverName);
+      if (!info) {
+        sendApiError(res, {
+          status: 404,
+          code: 'mcp_server_not_found',
+          message: `MCP 服务器未找到: ${serverName}`,
+        });
+        return;
+      }
+      if (!(info.tools || []).some((tool) => tool.name === decodedTool)) {
+        sendApiError(res, {
+          status: 404,
+          code: 'mcp_tool_not_found',
+          message: `MCP 工具未找到: ${serverName}/${decodedTool}`,
+        });
+        return;
+      }
     }
 
     // 工具级启用/禁用通过 marketplace 的 tool toggle 实现

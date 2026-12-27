@@ -83,4 +83,36 @@ describe('DeferredLoader.isAllLoaded 判定', () => {
       'end:deferred:bad-profile',
     ]);
   });
+
+  it('batchSize=0 时兜底为 1，不进入空转调度循环', async () => {
+    const originalSetImmediate = globalThis.setImmediate;
+    const queued: Array<() => void | Promise<void>> = [];
+    globalThis.setImmediate = ((fn: () => void | Promise<void>) => {
+      queued.push(fn);
+      return 0 as unknown as ReturnType<typeof setImmediate>;
+    }) as unknown as typeof setImmediate;
+    try {
+      const loader = new DeferredLoader();
+      let called = 0;
+      loader.schedule(
+        ['m1-batch-zero'],
+        async () => {
+          called += 1;
+        },
+        0
+      );
+
+      for (let i = 0; i < 5 && queued.length > 0; i++) {
+        const fn = queued.shift()!;
+        await fn();
+      }
+
+      expect(called).toBe(1);
+      expect(loader.getLoadedCount()).toBe(1);
+      expect(loader.getStates()[0]?.status).toBe('loaded');
+      expect(queued).toHaveLength(0);
+    } finally {
+      globalThis.setImmediate = originalSetImmediate;
+    }
+  });
 });

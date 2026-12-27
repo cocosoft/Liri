@@ -1666,16 +1666,10 @@ export class MemoryManagerImpl
         "1000",
       );
     }
-
-    memory.metadata.expiresAt = expiresAt;
-    memory.updatedAt = new Date();
-
-    await this.store.saveMemory(memory);
-    this.retriever.updateIndex(memory);
-    await this.retriever.saveIndex();
-    await this.saveRelationGraph();
-
-    return memory;
+    // GitHub #301：复用 updateMemory 统一刷新双层 updatedAt、摘要缓存/索引与冻结快照
+    return this.updateMemory(id, {
+      metadata: { ...memory.metadata, expiresAt },
+    });
   }
 
   /**

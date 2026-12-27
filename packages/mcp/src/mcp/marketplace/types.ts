@@ -127,6 +127,8 @@ export interface RegistryAdapter {
   readonly registryType: RegistryType;
   readonly sourceRegistry?: ThirdPartyRegistry;
   readonly displayName: string;
+  /** 是否依赖远程网络搜索（false=本地数据/纯入口占位，不参与离线失败判定） */
+  readonly networkSearch?: boolean;
 
   search(params: SearchParams): Promise<SearchResult[]>;
   getServerDetail(serverId: string): Promise<ServerDetail | null>;

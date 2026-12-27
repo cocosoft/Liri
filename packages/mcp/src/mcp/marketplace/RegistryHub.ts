@@ -146,11 +146,18 @@ export class RegistryHub {
 
     const allResults: SearchResult[] = [];
     const seen = new Set<string>();
+    let networkTargets = 0;
+    let rejectedNetwork = 0;
 
-    for (const result of results) {
+    results.forEach((result, index) => {
+      const adapter = targetAdapters[index];
+      const isNetwork = adapter?.networkSearch !== false;
+      if (isNetwork) networkTargets += 1;
+
       if (result.status === 'rejected') {
         logger.warn('注册表搜索失败', result.reason as Error);
-        continue;
+        if (isNetwork) rejectedNetwork += 1;
+        return;
       }
 
       for (const item of result.value) {
@@ -161,6 +168,14 @@ export class RegistryHub {
           allResults.push(item);
         }
       }
+    });
+
+    if (
+      networkTargets > 0 &&
+      rejectedNetwork === networkTargets &&
+      allResults.length === 0
+    ) {
+      throw new Error('所有 MCP 注册表搜索失败');
     }
 
     allResults.sort((a, b) => {

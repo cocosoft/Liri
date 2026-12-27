@@ -47,6 +47,7 @@ export class RegistryPresetAdapter implements RegistryAdapter {
   readonly registryType = 'third_party' as const;
   readonly sourceRegistry: ThirdPartyRegistry;
   readonly displayName: string;
+  readonly networkSearch = false;
   /** 市场官网（用于前端展示/用户手动浏览） */
   readonly websiteUrl: string;
 

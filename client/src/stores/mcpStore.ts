@@ -232,6 +232,7 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
   // ── 已安装服务器 ──
 
   loadInstalled: async () => {
+    set({ error: null });
     try {
       const servers = await mcpMarketplaceService.getInstalledServers();
       set({ installedServers: servers });
@@ -513,7 +514,7 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
   // ── 工具管理 ──
 
   loadAllTools: async () => {
-    set({ toolsLoading: true });
+    set({ toolsLoading: true, error: null });
     try {
       const result = await mcpMarketplaceService.listTools();
       set({

@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConfigStore } from "../../stores/configStore";
 import type { ClawHubSkillMeta } from "../../services/skillService";
+import ConfirmDialog from "../common/ConfirmDialog";
 
 interface SkillDetailModalProps {
   skill: ClawHubSkillMeta;
@@ -37,6 +38,7 @@ export function SkillDetailModal({
   const { t } = useTranslation();
   const { config } = useConfigStore();
   const isDark = config.theme === "dark";
+  const [confirmUninstallOpen, setConfirmUninstallOpen] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -234,7 +236,7 @@ export function SkillDetailModal({
                 {isEnabled ? t("common.disable") : t("common.enable")}
               </button>
               <button
-                onClick={onUninstall}
+                onClick={() => setConfirmUninstallOpen(true)}
                 className="px-4 py-2 text-sm rounded-lg bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 transition-colors"
               >
                 {t("skill.uninstall")}
@@ -255,6 +257,18 @@ export function SkillDetailModal({
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmUninstallOpen}
+        title={t("skill.uninstallSkillTitle")}
+        message={t("skill.uninstallMarketSkillConfirm", { name: skill.name })}
+        confirmText={t("common.uninstall")}
+        variant="danger"
+        onConfirm={() => {
+          setConfirmUninstallOpen(false);
+          onUninstall();
+        }}
+        onCancel={() => setConfirmUninstallOpen(false)}
+      />
     </div>
   );
 }

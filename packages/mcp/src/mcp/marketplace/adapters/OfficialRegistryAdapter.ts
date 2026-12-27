@@ -28,6 +28,7 @@ export class OfficialRegistryAdapter implements RegistryAdapter {
   readonly id = 'official';
   readonly registryType = 'official' as const;
   readonly displayName = '官方注册表';
+  readonly networkSearch = false;
   private timeout = 10000;
 
   async search(params: SearchParams): Promise<SearchResult[]> {

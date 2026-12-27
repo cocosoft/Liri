@@ -52,7 +52,7 @@ export class GitHubRegistryAdapter implements RegistryAdapter {
       return this.parseResponse(data, cacheKey);
     } catch (error) {
       logger.warn('GitHub MCP 搜索失败', error as Error);
-      return [];
+      throw error;
     }
   }
 

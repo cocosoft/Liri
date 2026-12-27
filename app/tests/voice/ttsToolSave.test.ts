@@ -55,6 +55,30 @@ describe('TTSTool.save', () => {
     expect(readFileSync(outputFile, 'utf8')).toBe('audio-bytes');
   });
 
+  it('相对 filename 按 context.options.cwd 解析并写入工作区', async () => {
+    const synthSpy = spyOn(voiceService, 'synthesizeSpeech').mockResolvedValue(
+      Buffer.from('audio-bytes')
+    );
+    restore = () => synthSpy.mockRestore();
+
+    tempDir = mkdtempSync(join(tmpdir(), 'liri-tts-tool-'));
+    const outputFile = join(tempDir, 'out.mp3');
+    const tool = new TTSTool();
+
+    const result = await tool.execute(
+      {
+        action: 'save',
+        text: 'hello',
+        filename: 'out.mp3',
+      },
+      { options: { cwd: tempDir } } as never
+    );
+
+    expect(result.success).toBe(true);
+    expect(existsSync(outputFile)).toBe(true);
+    expect(readFileSync(outputFile, 'utf8')).toBe('audio-bytes');
+  });
+
   it('拒绝写入工作区之外的路径', async () => {
     const synthSpy = spyOn(voiceService, 'synthesizeSpeech').mockResolvedValue(
       Buffer.from('audio-bytes')

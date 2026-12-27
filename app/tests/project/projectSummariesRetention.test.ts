@@ -1,5 +1,5 @@
-import { describe, it, expect, afterAll } from 'bun:test';
-import { rmSync } from 'fs';
+import { describe, it, expect, afterAll, spyOn } from 'bun:test';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { SessionSummarizer } from '../../src/chat/services/SessionSummarizer';
@@ -76,6 +76,39 @@ describe('项目摘要 items.db 保留上限', () => {
       expect(summaries.map((s) => s.id)).toContain('s50');
     } finally {
       await verify.close().catch(() => {});
+    }
+  });
+
+  it('summaries.json 损坏且备份失败时不覆盖原文件', async () => {
+    process.env.LIRI_DATA_DIR = dataDir;
+    const projectId = `p-summary-corrupt-${Date.now()}`;
+    const projDir = join(dataDir, 'projects', projectId);
+    mkdirSync(projDir, { recursive: true });
+    const summariesPath = join(projDir, 'summaries.json');
+    writeFileSync(summariesPath, 'not-json', 'utf8');
+    const fixedNow = 1766800000001;
+    mkdirSync(`${summariesPath}.corrupt-${fixedNow}.bak`, {
+      recursive: true,
+    });
+
+    const nowSpy = spyOn(Date, 'now').mockReturnValue(fixedNow);
+    try {
+      const summarizer = new SessionSummarizer(() => undefined);
+      await summarizer.summarize(
+        {
+          id: 's-corrupt',
+          metadata: { projectId },
+          messages: [
+            { role: 'assistant', content: '历史消息' },
+            { role: 'assistant', content: '历史消息' },
+            { role: 'user', content: '请帮我分析销售数据' },
+          ],
+        } as never,
+        { role: 'assistant', content: '好的，已生成分析结果' } as never
+      );
+      expect(readFileSync(summariesPath, 'utf8')).toBe('not-json');
+    } finally {
+      nowSpy.mockRestore();
     }
   });
 });

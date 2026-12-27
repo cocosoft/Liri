@@ -338,12 +338,33 @@ ${llmPhaseSummary}`;
     projectId: string,
     summariesPath: string
   ): Promise<SummaryEntry[]> {
-    const { existsSync, readFileSync } = await import('fs');
+    const { existsSync, readFileSync, renameSync } = await import('fs');
     if (existsSync(summariesPath)) {
       try {
-        return JSON.parse(readFileSync(summariesPath, 'utf-8'));
+        const parsed = JSON.parse(readFileSync(summariesPath, 'utf-8'));
+        if (!Array.isArray(parsed)) {
+          throw new Error('summaries.json 内容不是数组');
+        }
+        return parsed;
       } catch (readErr) {
-        // KB-SUMM-LOAD（2026-08-29）：summaries.json 损坏 → 摘要数据静默丢失
+        // 损坏文件先备份原始字节，避免后续写入直接覆盖丢失
+        const backupPath = `${summariesPath}.corrupt-${Date.now()}.bak`;
+        try {
+          renameSync(summariesPath, backupPath);
+          logger.warn('摘要文件损坏，已备份原文件', {
+            summariesPath,
+            backupPath,
+            error: readErr instanceof Error ? readErr.message : String(readErr),
+          });
+        } catch (backupErr) {
+          logger.error('摘要文件损坏且备份失败', {
+            summariesPath,
+            error: readErr instanceof Error ? readErr.message : String(readErr),
+            backupError: String(backupErr),
+          });
+          throw readErr;
+        }
+        // KB-SUMM-LOAD（2026-08-29）：summaries.json 损坏 → 摘要数据降级为空
         logger.warn('摘要文件读取/解析失败，返回空', {
           summariesPath,
           error: readErr instanceof Error ? readErr.message : String(readErr),

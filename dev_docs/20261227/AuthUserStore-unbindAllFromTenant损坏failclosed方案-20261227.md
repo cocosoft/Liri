@@ -20,11 +20,11 @@
 - `unbindAllFromTenant(tenantId)` 方法开头（进入循环前）增加 `this.assertWritable();`。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：临时 users.json 写入 `{}`；`new AuthUserStore(file)`（loadFailed=true）；调用 `store.unbindAllFromTenant('acme')` 捕获错误，断言 `error.code === 'AUTH_USER_STORE_CORRUPT'`（当前返回 [] 无异常失败）；另行合法 store 无绑定返回 []、有绑定正常解绑（已有/补充）。
-- [ ] **Step 2: 验证失败**：未抛错。
-- [ ] **Step 3: 最小实现**：方法开头 assertWritable。
-- [ ] **Step 4: 验证通过**：AuthUserStore 全部测试 + 租户/认证回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 1: 写失败测试**：临时 users.json 写入 `{}`；`new AuthUserStore(file)`（loadFailed=true）；调用 `store.unbindAllFromTenant('acme')` 捕获错误，断言 `error.code === 'AUTH_USER_STORE_CORRUPT'`（当前返回 [] 无异常失败）；另行合法 store 无绑定返回 []、有绑定正常解绑（已有/补充）。
+- [x] **Step 2: 验证失败**：未抛错。
+- [x] **Step 3: 最小实现**：方法开头 assertWritable。
+- [x] **Step 4: 验证通过**：AuthUserStore 全部测试 + 租户/认证回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

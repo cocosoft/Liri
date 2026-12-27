@@ -415,6 +415,26 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     );
   });
 
+  it('损坏存储下 unbindAllFromTenant fail-closed 抛 AUTH_USER_STORE_CORRUPT（issue #879）', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const filePath = join(tmpDir, 'users.json');
+    writeFileSync(filePath, '{}');
+    const store = new AuthUserStore(filePath);
+    let caught: unknown;
+    try {
+      store.unbindAllFromTenant('acme');
+    } catch (error) {
+      caught = error;
+    }
+    expect((caught as { code?: string } | undefined)?.code).toBe(
+      'AUTH_USER_STORE_CORRUPT'
+    );
+
+    const validStore = new AuthUserStore(join(tmpDir, 'valid-users.json'));
+    expect(validStore.unbindAllFromTenant('acme')).toEqual([]);
+  });
+
   it('getUser 返回拷贝，修改返回值不污染内部记录（issue #857）', () => {
     const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
     tmpDirs.push(tmpDir);

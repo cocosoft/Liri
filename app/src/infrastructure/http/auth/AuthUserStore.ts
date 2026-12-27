@@ -431,6 +431,7 @@ export class AuthUserStore {
    * @returns 被解绑的用户名（空数组 ⇒ 未写盘）
    */
   unbindAllFromTenant(tenantId: string): string[] {
+    this.assertWritable();
     const unbound: string[] = [];
     const previousTenants = new Map<string, string | undefined>();
     for (const user of this.users.values()) {

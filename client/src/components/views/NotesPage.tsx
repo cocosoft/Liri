@@ -646,7 +646,7 @@ export default function NotesPage() {
           .replace(/^>\s*/, "")
           .replace(/^[-*+]\s+/, "")
           .replace(/^\d+\.\s+/, "")
-          .replace(/[*_`~]/g, "")
+          .replace(/[*`~]/g, "")
           .trim(),
       )
         .slice(0, 30)

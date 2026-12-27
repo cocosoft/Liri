@@ -47,6 +47,37 @@ describe("sidechat 未使用判定（Issue #388）", () => {
       expect(isSideChatUnused([...seed, used], 1)).toBe(false);
     }
   });
+
+  test("分支后队列中的用户 steering 属于使用；取消清理与 workspace 通知不算使用", () => {
+    const seed = [ev(1, "turn/start", { turn: 1 })];
+    const queued = ev(2, "context/steering", {
+      message: "queued question",
+      text: "queued question",
+      source: "user",
+      inputId: "in_q1",
+      status: "queued",
+      createdAt: 1700000000002,
+    });
+    expect(isSideChatUnused([...seed, queued], 1)).toBe(false);
+
+    const canceledCleanup = ev(3, "context/steering", {
+      message: "inherited",
+      source: "user",
+      inputId: "in_old",
+      status: "canceled",
+      createdAt: 1700000000003,
+    });
+    const workspaceNotice = ev(4, "context/steering", {
+      message: "[工作目录] notice",
+      source: "workspace",
+      inputId: "workspace_notice_1",
+      status: "queued",
+      createdAt: 1700000000004,
+    });
+    expect(
+      isSideChatUnused([...seed, canceledCleanup, workspaceNotice], 1)
+    ).toBe(true);
+  });
 });
 
 describe("POST archive-if-unused handler（Issue #388）", () => {

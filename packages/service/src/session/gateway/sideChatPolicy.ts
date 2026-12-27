@@ -33,6 +33,26 @@ const SIDE_CHAT_USAGE_EVENT_TYPES: ReadonlySet<LiriEvent["type"]> = new Set([
   "tool/result",
 ]);
 
+/** 2026-12-27 Issue #1234：分支后 usage 事件判定（含排队中的用户 steering，排除清理/workspace 通知） */
+function isSideChatUsageEvent(event: LiriEvent): boolean {
+  if (SIDE_CHAT_USAGE_EVENT_TYPES.has(event.type)) return true;
+  if (event.type !== "context/steering") return false;
+  const data = (event.data ?? {}) as {
+    status?: unknown;
+    source?: unknown;
+    inputId?: unknown;
+  };
+  if (data.status === "canceled") return false;
+  if (data.source === "workspace") return false;
+  if (
+    typeof data.inputId === "string" &&
+    data.inputId.startsWith("workspace_notice_")
+  ) {
+    return false;
+  }
+  return true;
+}
+
 /** 分支后（seq > seedLength）没有任何 usage 事件 ⇒ 未使用，可静默归档（DSH archiveUnused） */
 export function isSideChatUnused(
   events: readonly LiriEvent[],
@@ -40,8 +60,7 @@ export function isSideChatUnused(
 ): boolean {
   const seed = Number.isFinite(seedLength) && seedLength > 0 ? seedLength : 0;
   return !events.some(
-    (event) =>
-      event.seq > seed && SIDE_CHAT_USAGE_EVENT_TYPES.has(event.type)
+    (event) => event.seq > seed && isSideChatUsageEvent(event)
   );
 }
 

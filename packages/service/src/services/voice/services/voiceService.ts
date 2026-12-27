@@ -727,14 +727,22 @@ export class VoiceService {
           defaultPersona && TTSRegistry.getProvider(defaultPersona.provider)
             ? defaultPersona.provider
             : undefined;
+        const targetProviderName =
+          personaProvider ?? TTSRegistry.getDefaultProvider()?.name;
         const overlay = getDefaultConfigOverlay();
         const resolved = overlay.resolve(
           {
             text,
             voice: speakOptions?.voice ?? defaultPersona?.voice,
             speed: speakOptions?.speed ?? defaultPersona?.speed,
+            ...(defaultPersona?.language
+              ? { language: defaultPersona.language }
+              : {}),
+            ...(defaultPersona?.format
+              ? { format: defaultPersona.format }
+              : {}),
           },
-          personaProvider
+          targetProviderName
         );
         const result = await TTSRegistry.speak(
           {
@@ -744,8 +752,9 @@ export class VoiceService {
               ? { speed: resolved.speed }
               : {}),
             language: resolved.language,
+            ...(resolved.format ? { format: resolved.format } : {}),
           },
-          personaProvider
+          targetProviderName
         );
 
         if (!result.success || !result.audioData) {
@@ -851,12 +860,26 @@ export class VoiceService {
         const abortController = new AbortController();
         this.speakAbortController = abortController;
         const signal = abortController.signal;
+        const externalSignal = options.signal;
+        const onExternalAbort = (): void => abortController.abort();
+        if (externalSignal) {
+          if (externalSignal.aborted) abortController.abort();
+          else
+            externalSignal.addEventListener('abort', onExternalAbort, {
+              once: true,
+            });
+        }
 
         let metricsStarted = false;
         try {
           // 解析人设 → Provider + 熔断检查 + 故障转移（方案 4 + 方案 24）
-          const { providerName, resolvedVoice, resolvedSpeed } =
-            this.resolveSpeakConfig(options);
+          const {
+            providerName,
+            resolvedVoice,
+            resolvedSpeed,
+            resolvedLanguage,
+            resolvedFormat,
+          } = this.resolveSpeakConfig(options);
 
           this.metricsCollector.startHook(MetricsHook.TTS_SYNTHESIS, {
             provider: providerName,
@@ -868,6 +891,8 @@ export class VoiceService {
             text: options.text,
             voice: resolvedVoice,
             speed: resolvedSpeed,
+            ...(resolvedLanguage ? { language: resolvedLanguage } : {}),
+            ...(resolvedFormat ? { format: resolvedFormat } : {}),
             priority: TTSQueuePriority.NORMAL,
             signal,
           };
@@ -907,6 +932,7 @@ export class VoiceService {
             );
           }
         } finally {
+          externalSignal?.removeEventListener('abort', onExternalAbort);
           if (metricsStarted) {
             this.metricsCollector.endHook(MetricsHook.TTS_SYNTHESIS);
           }
@@ -932,10 +958,14 @@ export class VoiceService {
     providerName: string;
     resolvedVoice?: string;
     resolvedSpeed?: number;
+    resolvedLanguage?: string;
+    resolvedFormat?: string;
   } {
     let resolvedVoice = options.voice;
     let resolvedSpeed = options.speed;
     let resolvedProvider: string | undefined;
+    let resolvedLanguage: string | undefined;
+    let resolvedFormat: string | undefined;
 
     const explicitPersona = Boolean(options.personaId);
     const persona = explicitPersona
@@ -950,6 +980,8 @@ export class VoiceService {
       resolvedVoice = options.voice ?? persona.voice;
       resolvedSpeed = options.speed ?? persona.speed;
       resolvedProvider = persona.provider;
+      resolvedLanguage = persona.language;
+      resolvedFormat = persona.format;
       // 默认人设指向已卸载 Provider 时不阻断默认 Provider 兜底
       if (
         !explicitPersona &&
@@ -981,6 +1013,8 @@ export class VoiceService {
           text: options.text,
           voice: resolvedVoice,
           speed: resolvedSpeed,
+          ...(resolvedLanguage ? { language: resolvedLanguage } : {}),
+          ...(resolvedFormat ? { format: resolvedFormat } : {}),
         },
         providerName
       );
@@ -988,6 +1022,8 @@ export class VoiceService {
         providerName,
         resolvedVoice: resolved.voice,
         resolvedSpeed: resolved.speed,
+        resolvedLanguage: resolved.language,
+        resolvedFormat: resolved.format,
       };
     };
 
@@ -1092,13 +1128,14 @@ export class VoiceService {
 
     try {
       await this.speak({
+        ...(options ?? {}),
         text,
-        voice: options?.voice,
-        speed: options?.speed,
-        personaId: options?.personaId,
+        signal: controller.signal,
       });
     } finally {
-      this.pendingSpeaks.delete(text);
+      if (this.pendingSpeaks.get(text) === controller) {
+        this.pendingSpeaks.delete(text);
+      }
     }
   }
 

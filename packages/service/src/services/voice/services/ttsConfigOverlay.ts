@@ -47,6 +47,7 @@ export interface ResolvedTTSConfig {
   voice?: string;
   speed: number;
   language: string;
+  format?: string;
   textPreprocessing: boolean;
 }
 
@@ -139,6 +140,7 @@ export class TTSConfigOverlay {
         callOptions.language ??
         providerDefaults?.language ??
         this.globalConfig.defaultLanguage,
+      format: callOptions.format ?? providerDefaults?.format,
       textPreprocessing: this.globalConfig.textPreprocessing,
     };
   }
@@ -158,6 +160,7 @@ export class TTSConfigOverlay {
       voice: resolved.voice,
       speed: resolved.speed,
       language: resolved.language,
+      ...(resolved.format !== undefined ? { format: resolved.format } : {}),
     };
   }
 }

@@ -93,4 +93,37 @@ describe('VoiceService persona & overlay wiring', () => {
     expect(lastOptions?.speed).toBe(0.8);
     service.destroy();
   });
+
+  it('speak 传递默认人设与 overlay 的 language/format 到 Provider', async () => {
+    const persona = TTSPersonaManager.create({
+      name: 'English',
+      provider: providerName,
+      voice: 'persona-voice',
+      speed: 1.2,
+      language: 'en-US',
+      format: 'wav',
+    });
+    expect(TTSPersonaManager.setDefault(persona.id)).toBe(true);
+    const service = new VoiceService();
+
+    await service.speak({ text: 'hello persona fields' });
+    expect(lastOptions?.language).toBe('en-US');
+    expect(lastOptions?.format).toBe('wav');
+    service.destroy();
+
+    TTSPersonaManager.delete(persona.id);
+    resetDefaultConfigOverlay();
+    getDefaultConfigOverlay().setProviderDefaults(providerName, {
+      language: 'ja-JP',
+      format: 'wav',
+    });
+    const overlayService = new VoiceService();
+    await overlayService.speak({ text: 'hello overlay fields' });
+    expect(lastOptions?.language).toBe('ja-JP');
+    expect(lastOptions?.format).toBe('wav');
+
+    await overlayService.synthesizeSpeech('hello synth fields');
+    expect(lastOptions?.format).toBe('wav');
+    overlayService.destroy();
+  });
 });

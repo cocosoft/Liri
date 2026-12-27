@@ -74,7 +74,10 @@ export class KnowledgeBaseWriter {
     this.baseDir = baseDir || resolveKnowledgeDir();
     this.logger = getLogger('knowledge:writer');
     this.eventBus = eventBus;
-    this.maxSnapshots = maxSnapshots;
+    const rawMax = Number(maxSnapshots);
+    this.maxSnapshots = Number.isFinite(rawMax)
+      ? Math.max(0, Math.floor(rawMax))
+      : 10;
     // 默认接入精确内容去重（K17 回潮项：之前仅作为可选策略从未被调用）
     this.dedup = new KnowledgeDedupStrategy(this.baseDir);
   }
@@ -343,11 +346,14 @@ export class KnowledgeBaseWriter {
       const entries = (await readdir(snapDir))
         .filter((e) => e.startsWith('snapshot_') && e.endsWith('.md'))
         .sort(); // 最旧的在前
-      while (entries.length > this.maxSnapshots) {
+      while (
+        this.maxSnapshots >= 0 &&
+        entries.length > this.maxSnapshots &&
+        entries.length > 0
+      ) {
         const oldest = entries.shift();
-        if (oldest) {
-          await unlink(join(snapDir, oldest));
-        }
+        if (!oldest) break;
+        await unlink(join(snapDir, oldest));
       }
     } catch (err) {
       // 清理失败不影响主流程，但需留痕便于排查快照堆积

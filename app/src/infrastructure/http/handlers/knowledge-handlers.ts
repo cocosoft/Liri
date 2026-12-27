@@ -1527,11 +1527,11 @@ export async function handleImportFromFile(
       return;
     }
 
-    const { readFile, writeFile, mkdir } = await import('fs/promises');
+    const { readFile, writeFile, mkdir, stat } = await import('fs/promises');
     const { join, basename, extname } = await import('path');
     const { existsSync } = await import('fs');
-
-    if (!existsSync(filePath)) {
+    const sourceStat = await stat(filePath).catch(() => null);
+    if (!sourceStat?.isFile()) {
       res.writeHead(404, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({ error: { message: `File not found: ${filePath}` } })

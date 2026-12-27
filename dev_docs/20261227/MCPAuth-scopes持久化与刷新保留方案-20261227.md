@@ -39,16 +39,16 @@ obtainNewToken/refreshToken 保存持久化时携带 scopes；刷新响应 scope
   - parseMcpTokenResponse 返回类型 MCPOAuthToken（scopes 可选）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（本地 http server 模拟 token endpoint；临时 storage 替换 MCPAuthManager 私有 storage；设置 FEATURE_MCP_OAUTH='true' 与 OAUTH_ENCRYPTION_KEY；afterEach 恢复/close）：
+- [x] **Step 1: 写失败测试**（本地 http server 模拟 token endpoint；临时 storage 替换 MCPAuthManager 私有 storage；设置 FEATURE_MCP_OAUTH='true' 与 OAUTH_ENCRYPTION_KEY；afterEach 恢复/close）：
   - 创建 `const manager = new MCPAuthManager(); await (manager as any).ready;` 然后 cast internals 替换 storage/temp 并 `tokens.clear()`；
   - 启动 http server 解析 urlencoded body：grant_type=refresh_token 返回 `{access_token:'new-at',expires_in:3600,token_type:'Bearer'}`（无 scope/refresh_token）；client_credentials 返回 `{access_token:'cc-at',expires_in:3600,scope:'read admin'}`；
   - refresh 场景：tokens.set('srv',{accessToken:'old-at',refreshToken:'old-rt',expiresAt:Date.now()-1000,scopes:['read','write']})；`await manager.getAccessToken('srv', config)` ⇒ 'new-at'；`tokens.get('srv')?.scopes` 为 ['read','write']；`(await storage.loadToken('srv'))?.scopes` 为 ['read','write']（当前 undefined/失败）；
   - obtainNewToken 场景：`await manager.getAccessToken('cli', config)` ⇒ 'cc-at'；`(await storage.loadToken('cli'))?.scopes` 为 ['read','admin']（当前缺失失败）；
   - 既有 mcpAuthExpiredTokenCleanup / MCP 认证/撤销测试不回归。
-- [ ] **Step 2: 验证失败**：scopes 缺失。
-- [ ] **Step 3: 最小实现**：两处 saveToken 加 scopes + refresh 保留 previous。
-- [ ] **Step 4: 验证通过**：新测试 + MCP OAuth 相关测试回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：scopes 缺失。
+- [x] **Step 3: 最小实现**：两处 saveToken 加 scopes + refresh 保留 previous。
+- [x] **Step 4: 验证通过**：新测试 + MCP OAuth 相关测试回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

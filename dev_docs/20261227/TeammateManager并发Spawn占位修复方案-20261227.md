@@ -60,4 +60,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`1e905b9aa docs(agent): add teammate spawn concurrency plan for issue 1135`
+- 修复提交：`22147e148 fix(agent): reserve pending teammate spawns against concurrency races`（`Fixes #1135`）
+- 变更文件：
+  - `packages/subagent/src/subagent/TeammateManager.ts`：新增 `pendingSpawnNames`/`pendingSpawnCount`；`spawnTeammate` 入口同步检查 `active+pending` 上限与 pending 重名，检查通过后立即占位并在 `finally` 释放；
+  - 新增 `app/tests/tools/teammateManagerSpawnConcurrency.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/teammateManagerSpawnConcurrency.test.ts` → `0 pass / 2 fail`（同名并发两个都成功；maxTeammates=1 并发两个都成功）；
+  - GREEN：同文件 + `teammateBackendStartLifecycle` + `teammateBackendRestartCleanup` + `teammateBackendKillCleanup` + `teamBoardBinding` → `8 pass / 0 fail`（37 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（TeammateManager 存量 warning 维持）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

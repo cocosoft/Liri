@@ -29,15 +29,15 @@ loadRules 每次重载以磁盘为准：文件不存在 ⇒ 空规则；文件�
 - 不改变 `saveRules` 原子写/失败传播（#201）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：
+- [x] **Step 1: 写失败测试**：
   - 加载并 addRule 一条规则后删除文件 → `loadRules()` → `getRules()` 为空（当前保留旧规则）；
   - 加载并 addRule 后写入 `{bad` → `loadRules()` → `getRules()` 为空；再 `addRule` 不覆盖磁盘（文件内容仍 `{bad`）；当前返回旧规则且覆盖文件；
   - 修复文件为合法数组 → `loadRules()` 恢复规则；
   - 正常 load/add/clear 回归。
-- [ ] **Step 2: 验证失败**：删除/损坏断言失败。
-- [ ] **Step 3: 最小实现**：入口清空 rules 与 sourceLoaded。
-- [ ] **Step 4: 验证通过**：新测试 + `ruleManagerAtomicWrite` / `toolRuleParity` / `toolRuleCrud` / `PermissionCheckerInbox` / RBAC 判定回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：删除/损坏断言失败。
+- [x] **Step 3: 最小实现**：入口清空 rules 与 sourceLoaded。
+- [x] **Step 4: 验证通过**：新测试 + `ruleManagerAtomicWrite` / `toolRuleParity` / `toolRuleCrud` / `PermissionCheckerInbox` / RBAC 判定回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

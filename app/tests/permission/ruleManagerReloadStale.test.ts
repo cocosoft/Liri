@@ -1,0 +1,81 @@
+/**
+ * RuleManager loadRules 删除/损坏重载回归（issue #389）
+ */
+import { afterEach, describe, expect, it } from 'bun:test';
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { RuleManager } from '@openliri/infra/permission/RuleManager';
+import {
+  PermissionBehavior,
+  PermissionRuleSource,
+  type PermissionRule,
+} from '@openliri/infra/permission/types/PermissionRule';
+
+const tmpDirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of tmpDirs.splice(0)) {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    } catch {
+      // 忽略清理失败
+    }
+  }
+});
+
+function makeRule(id: string, toolName: string): PermissionRule {
+  return {
+    id,
+    behavior: PermissionBehavior.ALLOW,
+    toolName,
+    source: PermissionRuleSource.RULE_STORE,
+    priority: 1,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+}
+
+function setup(): { file: string; manager: RuleManager } {
+  const dir = mkdtempSync(join(tmpdir(), 'liri-rule-reload-'));
+  tmpDirs.push(dir);
+  const file = join(dir, 'tool_rules.json');
+  const manager = new RuleManager();
+  manager.setRuleSource(file);
+  manager.loadRules();
+  manager.addRule(makeRule('r1', 'bash'));
+  return { file, manager };
+}
+
+describe('RuleManager 删除/损坏重载（issue #389）', () => {
+  it('文件被删除后 loadRules 清空内存规则', () => {
+    const { file, manager } = setup();
+    expect(manager.getRules()).toHaveLength(1);
+
+    rmSync(file, { force: true });
+    manager.loadRules();
+    expect(manager.getRules()).toEqual([]);
+  });
+
+  it('文件损坏后清空内存并拒绝覆盖写；修复后可恢复', () => {
+    const { file, manager } = setup();
+    writeFileSync(file, '{bad');
+    manager.loadRules();
+    expect(manager.getRules()).toEqual([]);
+
+    manager.addRule(makeRule('r2', 'file_read'));
+    expect(readFileSync(file, 'utf8')).toBe('{bad');
+
+    writeFileSync(
+      file,
+      JSON.stringify([makeRule('r3', 'bash')], null, 2)
+    );
+    manager.loadRules();
+    expect(manager.getRules().map((rule) => rule.id)).toEqual(['r3']);
+  });
+});

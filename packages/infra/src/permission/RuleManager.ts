@@ -324,6 +324,9 @@ export class RuleManager {
    * @returns 权限规则数组
    */
   loadRules(): PermissionRule[] {
+    // 每次重载以磁盘为准：先清空内存规则并复位快照标记，避免删除/损坏后继续使用陈旧规则
+    this.rules = [];
+    this.sourceLoaded = false;
     try {
       // 确保数据目录存在
       const dataDir = dirname(this.ruleSource);

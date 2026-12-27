@@ -245,7 +245,7 @@ export function RunLogsTab({
           className={`space-y-2 ${isDark ? "bg-gray-900" : "bg-white"} rounded-lg border ${isDark ? "border-gray-700" : "border-gray-200"} p-3`}
         >
           {runLogs.map((entry, index) => {
-            const entryKey = String(entry.runId ?? `${runLogDate}-${index}`);
+            const entryKey = `${String(entry.runId ?? runLogDate)}-${index}`;
             return (
               <div
                 key={entryKey}

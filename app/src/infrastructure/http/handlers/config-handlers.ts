@@ -33,6 +33,7 @@ import { globalEventBus } from '@openliri/kernel';
 import { findToolRuleField } from './config-permission-guard';
 // S3（2026-11-17）：沙箱 landlock 四项的写入校验（绝对路径 / 根目录 / app home 保护）
 import { applyLandlockConfigPatch } from './sandbox-config-guard';
+import { validateRouterConfigPatch } from './router-config-validation';
 
 const logger = getLogger('http:config');
 
@@ -87,10 +88,11 @@ export async function handleGetConfig(
 ): Promise<void> {
   try {
     const { configManager } = await import('@openliri/infra/config');
-    const redacted = configManager.getRedactedGlobalConfig() as unknown as Record<
-      string,
-      unknown
-    >;
+    const redacted =
+      configManager.getRedactedGlobalConfig() as unknown as Record<
+        string,
+        unknown
+      >;
     const value = readConfigValueByKey(redacted, key);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ key, value }));
@@ -386,7 +388,32 @@ export async function handleRouterUpdateConfig(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const { config } = JSON.parse(body);
+    let parsedBody: unknown;
+    try {
+      parsedBody = JSON.parse(body);
+    } catch {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_json',
+        message: '请求体不是合法 JSON',
+      });
+      return;
+    }
+    const configValue =
+      parsedBody && typeof parsedBody === 'object' && !Array.isArray(parsedBody)
+        ? (parsedBody as Record<string, unknown>).config
+        : undefined;
+    const validation = validateRouterConfigPatch(configValue);
+    if (!validation.ok) {
+      sendApiError(res, {
+        status: 400,
+        code: 'invalid_config',
+        message: validation.message,
+      });
+      return;
+    }
+    const config = validation.config;
+
     const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl');
     const core = getCoreAPI();
     const router = core.getSmartRouter();
@@ -402,20 +429,24 @@ export async function handleRouterUpdateConfig(
 
     // 更新运行时
     router.updateConfig(config);
+    const mergedConfig = router.getConfig();
 
-    // 持久化到 GlobalConfig.models.router，使重启后配置不丢失
+    // 持久化到 GlobalConfig.models.router（写入合并后的完整配置，与运行时一致）
     const { configManager } = await import('@openliri/infra/config');
     configManager.saveGlobalConfig((globalCfg) => ({
       ...globalCfg,
       models: {
         ...globalCfg.models,
-        router: { ...globalCfg.models?.router, ...config },
+        router: {
+          ...globalCfg.models?.router,
+          ...mergedConfig,
+        } as NonNullable<NonNullable<typeof globalCfg.models>['router']>,
       },
     }));
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
-    broadcastEvent('router:updated', { config });
+    broadcastEvent('router:updated', { config: mergedConfig });
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {

@@ -75,6 +75,8 @@ export class MCPAuthManager {
   private states: Map<string, MCPOAuthState> = new Map();
   private discovery: OAuthDiscovery;
   private storage: ReturnType<typeof createOAuthStorage>;
+  /** 启动期持久化 token 异步加载完成信号 */
+  private readonly ready: Promise<void>;
 
   /** 401 去重：同一 serverKey 多次 401 只触发一次 OAuth 刷新（对标 hermes handle_401） */
   private pending401s = new Map<string, Promise<boolean>>();
@@ -82,7 +84,7 @@ export class MCPAuthManager {
   constructor() {
     this.discovery = new OAuthDiscovery();
     this.storage = createOAuthStorage();
-    this.loadPersistedTokens();
+    this.ready = this.loadPersistedTokens();
   }
 
   private async loadPersistedTokens(): Promise<void> {
@@ -120,6 +122,7 @@ export class MCPAuthManager {
       );
     }
 
+    await this.ready;
     const cached = this.tokens.get(serverKey);
     if (cached && cached.expiresAt > Date.now() + 60000) {
       return cached.accessToken;
@@ -182,6 +185,7 @@ export class MCPAuthManager {
     state: string,
     config: MCPOAuthConfig
   ): Promise<MCPOAuthToken> {
+    await this.ready;
     const oauthState = this.states.get(state);
     if (!oauthState) {
       throw new AppError(
@@ -375,6 +379,7 @@ export class MCPAuthManager {
   }
 
   async revokeToken(serverKey: string, config: MCPOAuthConfig): Promise<void> {
+    await this.ready;
     const token = this.tokens.get(serverKey);
     if (!token) return;
 

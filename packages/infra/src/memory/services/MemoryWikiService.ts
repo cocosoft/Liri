@@ -46,6 +46,18 @@ function oneLine(text: string, maxChars: number): string {
   return compact.length > maxChars ? `${compact.slice(0, maxChars)}…` : compact;
 }
 
+/** GitHub #960：路径段安全校验（防止 sessionId/id 路径穿越） */
+function isSafePathSegment(value: string): boolean {
+  return (
+    !!value &&
+    value !== '.' &&
+    !value.includes('..') &&
+    !value.includes('/') &&
+    !value.includes('\\') &&
+    !value.includes('\0')
+  );
+}
+
 /** 记忆文件相对 wiki 目录的链接路径（`global/wiki/` ⇒ `../`；会话记忆在 `sessions/<id>/`） */
 function linkFor(memory: Memory): string {
   return memory.metadata.sessionId
@@ -53,11 +65,19 @@ function linkFor(memory: Memory): string {
     : `../${memory.id}.md`;
 }
 
-/** 目标文件绝对路径（用于链接完整性检查） */
-function targetPath(memoryDir: string, memory: Memory): string {
-  return memory.metadata.sessionId
-    ? join(memoryDir, 'sessions', memory.metadata.sessionId, `${memory.id}.md`)
-    : join(memoryDir, 'global', `${memory.id}.md`);
+/** 目标文件绝对路径（用于链接完整性检查）；非法路径段返回 null */
+function targetPath(memoryDir: string, memory: Memory): string | null {
+  if (!isSafePathSegment(memory.id)) return null;
+  if (memory.metadata.sessionId) {
+    if (!isSafePathSegment(memory.metadata.sessionId)) return null;
+    return join(
+      memoryDir,
+      'sessions',
+      memory.metadata.sessionId,
+      `${memory.id}.md`
+    );
+  }
+  return join(memoryDir, 'global', `${memory.id}.md`);
 }
 
 async function writeIfChanged(filePath: string, content: string): Promise<void> {
@@ -135,8 +155,9 @@ export async function rebuildMemoryWiki(
           truncated = true;
           break;
         }
-        // 链接完整性：目标文件不存在 ⇒ 不写该链接
-        if (!existsSync(targetPath(memoryDir, memory))) {
+        // 链接完整性：目标文件不存在或路径段非法 ⇒ 不写该链接
+        const target = targetPath(memoryDir, memory);
+        if (!target || !existsSync(target)) {
           droppedLinks += 1;
           continue;
         }

@@ -1,10 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   closeSessionTab,
   ensureSideChatTabs,
+  parsePersistedSessionTabs,
+  serializeSessionTabs,
   upsertSessionTab,
+  SESSION_TABS_STORAGE_KEY,
   type SessionTab,
 } from "../utils/sessionTabsModel";
+import {
+  readPersistedSessionTabs,
+  resetSessionTabsForTest,
+  useSessionTabsStore,
+} from "../stores/sessionTabsStore";
+
+beforeEach(() => {
+  resetSessionTabsForTest();
+});
 
 describe("sessionTabsModel（Issue #55）", () => {
   it("upsert 去重并更新标题/类型，不改变已有顺序", () => {
@@ -53,6 +65,64 @@ describe("sessionTabsModel（Issue #55）", () => {
       parent: { id: "p1", title: "父会话" },
     });
     expect(again.map((t) => t.sessionId)).toEqual(["p1", "s1"]);
+  });
+
+  it("持久化解析：合法项恢复、非法/损坏 JSON 过滤回退、去重并限量", () => {
+    const tabs: SessionTab[] = [
+      { sessionId: "p1", title: "父会话", kind: "main" },
+      {
+        sessionId: "s1",
+        title: "侧边对话",
+        kind: "sidechat",
+        parentSessionId: "p1",
+      },
+    ];
+    const raw = serializeSessionTabs(tabs);
+    expect(parsePersistedSessionTabs(raw)).toEqual(tabs);
+
+    expect(parsePersistedSessionTabs(null)).toEqual([]);
+    expect(parsePersistedSessionTabs("{broken")).toEqual([]);
+    expect(parsePersistedSessionTabs('{"not":"array"}')).toEqual([]);
+    expect(
+      parsePersistedSessionTabs(
+        JSON.stringify([
+          { sessionId: "ok", title: "OK", kind: "main" },
+          { sessionId: "", title: "bad", kind: "main" },
+          { sessionId: "bad-kind", title: "x", kind: "weird" },
+          { sessionId: "ok", title: "dup", kind: "sidechat" },
+          null,
+        ])
+      )
+    ).toEqual([{ sessionId: "ok", title: "OK", kind: "main" }]);
+
+    const many = Array.from({ length: 25 }, (_, i) => ({
+      sessionId: `s${i}`,
+      title: `t${i}`,
+      kind: "sidechat" as const,
+    }));
+    expect(parsePersistedSessionTabs(JSON.stringify(many))).toHaveLength(20);
+  });
+
+  it("store 每次变更写回 localStorage，可从 storage 读取恢复", () => {
+    useSessionTabsStore.getState().ensureSideChatTabs({
+      child: { id: "s1", title: "侧边对话", parentSessionId: "p1" },
+      parent: { id: "p1", title: "父会话" },
+    });
+    const stored = localStorage.getItem(SESSION_TABS_STORAGE_KEY);
+    expect(stored).not.toBeNull();
+    expect(parsePersistedSessionTabs(stored).map((t) => t.sessionId)).toEqual([
+      "p1",
+      "s1",
+    ]);
+    expect(readPersistedSessionTabs().map((t) => t.sessionId)).toEqual([
+      "p1",
+      "s1",
+    ]);
+
+    useSessionTabsStore.getState().closeTab("s1", "s1");
+    expect(parsePersistedSessionTabs(localStorage.getItem(SESSION_TABS_STORAGE_KEY))).toEqual([
+      { sessionId: "p1", title: "父会话", kind: "main" },
+    ]);
   });
 
   it("关闭当前 sidechat 标签回退父标签，关闭非当前标签不切换", () => {

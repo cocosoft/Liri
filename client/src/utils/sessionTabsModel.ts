@@ -12,6 +12,60 @@ export interface SessionTab {
   parentSessionId?: string;
 }
 
+/** 2026-12-27（Issue #67）：标签条持久化 key 与上限（刷新后恢复，对齐 DSH 已保存 tab） */
+export const SESSION_TABS_STORAGE_KEY = "liri.session-tabs.v1";
+export const MAX_PERSISTED_SESSION_TABS = 20;
+
+export function parsePersistedSessionTabs(raw: string | null): SessionTab[] {
+  if (!raw) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    // @ignore-catch — 损坏的 localStorage 数据按无标签回退
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  const result: SessionTab[] = [];
+  const seen = new Set<string>();
+  for (const item of parsed) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    const sessionId = record["sessionId"];
+    const kind = record["kind"];
+    if (
+      typeof sessionId !== "string" ||
+      sessionId.trim() === "" ||
+      (kind !== "main" && kind !== "sidechat") ||
+      seen.has(sessionId)
+    ) {
+      continue;
+    }
+    seen.add(sessionId);
+    const title =
+      typeof record["title"] === "string" && record["title"].trim() !== ""
+        ? record["title"]
+        : sessionId;
+    const parentSessionId =
+      typeof record["parentSessionId"] === "string" &&
+      record["parentSessionId"].trim() !== ""
+        ? record["parentSessionId"]
+        : undefined;
+    result.push({
+      sessionId,
+      title,
+      kind,
+      ...(parentSessionId ? { parentSessionId } : {}),
+    });
+    if (result.length >= MAX_PERSISTED_SESSION_TABS) break;
+  }
+  return result;
+}
+
+export function serializeSessionTabs(tabs: readonly SessionTab[]): string {
+  return JSON.stringify(tabs.slice(0, MAX_PERSISTED_SESSION_TABS));
+}
+
 export function upsertSessionTab(
   tabs: readonly SessionTab[],
   tab: SessionTab

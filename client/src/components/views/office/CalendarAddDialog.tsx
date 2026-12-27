@@ -117,7 +117,11 @@ export default function CalendarAddDialog({
   };
 
   const handleSave = async () => {
-    if (!summary || !start) return;
+    if (!summary) return;
+    if (!start) {
+      setFormError(t("office.calInvalidTime", "请输入有效的时间"));
+      return;
+    }
     const startDate = new Date(start);
     const endDate = new Date(end || start);
     if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {

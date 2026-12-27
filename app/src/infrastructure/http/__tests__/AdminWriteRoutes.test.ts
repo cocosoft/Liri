@@ -99,8 +99,8 @@ describe('isAdminWriteRoute（管理写 API 段边界判定）', () => {
       expect(isAdminWriteRoute('GET', '/v1/skills')).toBe(false);
     });
 
-    it('`PATCH /v1/skills` ⇒ 不是管理写（写方法白名单未含 PATCH，保持既有语义）', () => {
-      expect(isAdminWriteRoute('PATCH', '/v1/skills')).toBe(false);
+    it('`PATCH /v1/skills` ⇒ 管理写（PATCH 已纳入写方法白名单，管理前缀下 fail-closed）', () => {
+      expect(isAdminWriteRoute('PATCH', '/v1/skills')).toBe(true);
     });
 
     it('方法大小写不敏感：`post /v1/skills` ⇒ 管理写', () => {
@@ -110,6 +110,38 @@ describe('isAdminWriteRoute（管理写 API 段边界判定）', () => {
     it('业务接口 `POST /v1/sessions` ⇒ 不是管理写', () => {
       expect(isAdminWriteRoute('POST', '/v1/sessions')).toBe(false);
     });
+  });
+});
+
+describe('MCP 写路由纳入管理面（issue #249）', () => {
+  it('PATCH 工具切换与市场 install/uninstall/toggle ⇒ 管理写', () => {
+    expect(requiresAdminApi('PATCH', '/v1/mcp/tools/bash/toggle')).toBe(true);
+    expect(
+      requiresAdminApi(
+        'POST',
+        '/v1/mcp/marketplace/servers/s1/install'
+      )
+    ).toBe(true);
+    expect(
+      requiresAdminApi(
+        'POST',
+        '/v1/mcp/marketplace/servers/s1/uninstall'
+      )
+    ).toBe(true);
+    expect(
+      requiresAdminApi('POST', '/v1/mcp/marketplace/servers/s1/toggle')
+    ).toBe(true);
+  });
+
+  it('MCP 读接口与前缀撞车不误判', () => {
+    expect(requiresAdminApi('GET', '/v1/mcp/tools')).toBe(false);
+    expect(requiresAdminApi('GET', '/v1/mcp/marketplace/installed')).toBe(
+      false
+    );
+    expect(requiresAdminApi('PATCH', '/v1/mcp/toolsx/foo')).toBe(false);
+    expect(
+      requiresAdminApi('POST', '/v1/mcp/marketplace/serversx/s1/install')
+    ).toBe(false);
   });
 });
 

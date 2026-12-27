@@ -38,6 +38,10 @@ export interface HistoryTrend {
   avgDuration: number;
 }
 
+function normalizeNonNegativeInt(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+}
+
 export interface IAdvancedCommandHistory {
   record(entry: HistoryEntry): void;
   query(q: HistoryQuery, limit?: number, offset?: number): HistoryEntry[];
@@ -56,10 +60,14 @@ export class AdvancedCommandHistory implements IAdvancedCommandHistory {
   private maxEntries: number;
 
   constructor(maxEntries: number = 10000) {
-    this.maxEntries = maxEntries;
+    this.maxEntries = normalizeNonNegativeInt(maxEntries);
   }
 
   record(entry: HistoryEntry): void {
+    if (this.maxEntries === 0) {
+      this.entries = [];
+      return;
+    }
     this.entries.push(entry);
     if (this.entries.length > this.maxEntries) {
       this.entries = this.entries.slice(-this.maxEntries);
@@ -71,6 +79,9 @@ export class AdvancedCommandHistory implements IAdvancedCommandHistory {
     limit: number = 50,
     offset: number = 0
   ): HistoryEntry[] {
+    const normalizedLimit = normalizeNonNegativeInt(limit);
+    if (normalizedLimit === 0) return [];
+    const normalizedOffset = normalizeNonNegativeInt(offset);
     let filtered = [...this.entries];
 
     if (q.command) {
@@ -100,7 +111,7 @@ export class AdvancedCommandHistory implements IAdvancedCommandHistory {
       );
     }
 
-    return filtered.slice(offset, offset + limit);
+    return filtered.slice(normalizedOffset, normalizedOffset + normalizedLimit);
   }
 
   getStats(command?: string): CommandStats[] {

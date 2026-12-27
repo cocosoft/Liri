@@ -224,6 +224,18 @@ export class AuthUserStore {
         });
         return;
       }
+      const seenUsernames = new Set<string>();
+      for (const user of data) {
+        if (seenUsernames.has(user.username)) {
+          this.loadFailed = true;
+          void handleError(new Error('users.json 存在重复用户名记录'), {
+            module: 'http:auth',
+            action: 'load_users',
+          });
+          return;
+        }
+        seenUsernames.add(user.username);
+      }
       this.users = new Map(data.map((u) => [u.username, u]));
       logger.info('auth:usersLoaded', { count: this.users.size });
     } catch (error) {

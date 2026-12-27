@@ -485,6 +485,7 @@ export class TTSPersonaManager {
     const bindCount = TTSPersonaManager.bindings.size;
     TTSPersonaManager.personas.clear();
     TTSPersonaManager.bindings.clear();
+    TTSPersonaManager.personaContexts.clear();
     TTSPersonaManager.defaultPersonaId = null;
     TTSPersonaManager.nextId = 1;
     TTSPersonaManager.loaded = false;

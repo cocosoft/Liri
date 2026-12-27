@@ -682,6 +682,33 @@ export class CronJobStore {
     });
   }
 
+  /** 仅更新任务最近投递错误（null 清除），不触碰执行记录 */
+  async updateDeliveryError(
+    jobId: string,
+    deliveryError: string | null
+  ): Promise<void> {
+    const db = this.ensureDb();
+    return new Promise((resolve, reject) => {
+      db.run(
+        `UPDATE ${TABLE_CRON_JOBS}
+         SET last_delivery_error = ?, updated_at = ?
+         WHERE id = ?`,
+        [deliveryError, Date.now(), jobId],
+        (err) => {
+          if (err) {
+            handleError(err, {
+              module: 'tasks:cron:store',
+              action: '更新投递错误失败',
+            });
+            reject(err);
+            return;
+          }
+          resolve();
+        }
+      );
+    });
+  }
+
   /** 更新下次运行时间 */
   async updateNextRun(jobId: string, nextRunAt: string | null): Promise<void> {
     const db = this.ensureDb();
@@ -860,8 +887,9 @@ export class CronJobStore {
     const db = this.ensureDb();
     return new Promise((resolve, reject) => {
       db.run(
-        `DELETE FROM ${TABLE_CRON_JOBS} WHERE owner_key LIKE ?`,
-        [`${prefix}%`],
+        `DELETE FROM ${TABLE_CRON_JOBS}
+         WHERE substr(owner_key, 1, length(?)) = ?`,
+        [prefix, prefix],
         function (this: { changes?: number }, err: Error | null) {
           if (err) {
             handleError(err, {
@@ -880,14 +908,28 @@ export class CronJobStore {
   /** 禁用作业（连续错误超阈值时调用） */
   async disableJob(jobId: string, reason?: string): Promise<void> {
     const db = this.ensureDb();
+    const nowMs = Date.now();
+    const pausedReason = reason ?? '连续失败自动禁用';
     const sql = `UPDATE ${TABLE_CRON_JOBS}
-      SET enabled = 0, last_error = COALESCE(last_error, ?), updated_at = ?
+      SET state = '${CRON_JOB_STATE.paused}',
+          enabled = 0,
+          paused_at = ?,
+          paused_reason = ?,
+          next_run_at = NULL,
+          last_error = COALESCE(last_error, ?),
+          updated_at = ?
       WHERE id = ?`;
 
     return new Promise((resolve, reject) => {
       db.run(
         sql,
-        [reason ? `已自动禁用: ${reason}` : null, Date.now(), jobId],
+        [
+          nowMs,
+          pausedReason,
+          reason ? `已自动禁用: ${reason}` : null,
+          nowMs,
+          jobId,
+        ],
         (err) => {
           if (err) {
             handleError(err, {

@@ -269,34 +269,26 @@ export function searchNoteKnowledgeBucket(
   filterTags?: string[],
   limit: number = 5
 ): NoteKnowledgeBucketEntry[] {
-  const lowerTags = (filterTags ?? [])
-    .map((tag) => tag.toLowerCase())
-    .filter(Boolean);
-  return searchNotesInStore(query, limit)
-    .filter(
-      (hit) =>
-        lowerTags.length === 0 ||
-        (hit.tags ?? []).some((tag) => lowerTags.includes(tag.toLowerCase()))
-    )
-    .map((hit, index) => ({
-      id: `note-${hit.notebookId ?? hit.path ?? index}`,
-      title: hit.title,
-      content: hit.snippet ?? '',
-      category: '笔记',
-      score: 0.5,
-      matchType: 'keyword',
-      docPath: hit.path ?? hit.notebookId ?? '',
-      tags: hit.tags ?? [],
-      source: 'note',
-      scope: hit.scope ?? 'user',
-      kind: hit.kind,
-    }));
+  return searchNotesInStore(query, limit, filterTags).map((hit, index) => ({
+    id: `note-${hit.notebookId ?? hit.path ?? index}`,
+    title: hit.title,
+    content: hit.snippet ?? '',
+    category: '笔记',
+    score: 0.5,
+    matchType: 'keyword',
+    docPath: hit.path ?? hit.notebookId ?? '',
+    tags: hit.tags ?? [],
+    source: 'note',
+    scope: hit.scope ?? 'user',
+    kind: hit.kind,
+  }));
 }
 
 /** 检索 NotebookManager 笔记 + 允许根 Markdown + 知识库速记（供模型工具调用） */
 export function searchNotesInStore(
   query: string,
-  limit: number = DEFAULT_LIMIT
+  limit: number = DEFAULT_LIMIT,
+  filterTags?: string[]
 ): NoteSearchHit[] {
   const entries: NoteSearchCandidate[] = [];
 
@@ -337,7 +329,18 @@ export function searchNotesInStore(
     }
   }
 
-  const ordered = [...entries].sort(
+  const lowerTags = (filterTags ?? [])
+    .map((tag) => tag.trim().toLowerCase())
+    .filter(Boolean);
+  const eligible =
+    lowerTags.length === 0
+      ? entries
+      : entries.filter((entry) =>
+          (entry.tags ?? []).some((tag) =>
+            lowerTags.includes(tag.toLowerCase())
+          )
+        );
+  const ordered = [...eligible].sort(
     (a, b) => noteScopePriority(b.scope) - noteScopePriority(a.scope)
   );
   return filterNoteSearch(query, ordered, limit).map(toSearchHit);

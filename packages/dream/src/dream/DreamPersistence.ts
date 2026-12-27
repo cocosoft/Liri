@@ -26,7 +26,8 @@
 
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import { join } from 'path';
-import { readFile, writeFile, mkdir } from 'fs/promises';
+import { readFile, mkdir } from 'fs/promises';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import type {
   DreamRecord,
   DreamCycleRecord,
@@ -84,10 +85,9 @@ export class DreamPersistence {
       this.records = this.records.slice(-DREAM_MAX_RECORDS);
     }
     try {
-      await writeFile(
+      await writeFileAtomic(
         this.storagePath,
-        JSON.stringify(this.records, null, 2),
-        'utf-8'
+        JSON.stringify(this.records, null, 2)
       );
     } catch (e) {
       void handleError(e instanceof Error ? e : new Error(String(e)), {
@@ -131,7 +131,7 @@ export class DreamPersistence {
     const cyclesDir = this.getCyclesDir();
     await mkdir(cyclesDir, { recursive: true });
     const filePath = this.getCyclePath(record.cycleId);
-    await writeFile(filePath, JSON.stringify(record, null, 2), 'utf-8');
+    await writeFileAtomic(filePath, JSON.stringify(record, null, 2));
     logger.info(`[DreamPersistence] 梦境周期记录已保存: ${record.cycleId}`);
   }
 

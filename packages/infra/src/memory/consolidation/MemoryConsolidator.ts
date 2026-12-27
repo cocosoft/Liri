@@ -18,6 +18,11 @@ export interface ConsolidationResult {
 }
 
 export interface DedupResult {
+  /**
+   * 重复分组；**每组首项为幸存者**（`createdAt` 最新，平局按 id 升序），
+   * 其余为待删除项（issue #100：`MemoryManager.runMaintenancePass` 与
+   * HTTP consolidate 均按"保留第一条、删除其余"消费）。
+   */
   duplicates: string[][];
   totalRemoved: number;
   spaceSaved: number;
@@ -277,6 +282,8 @@ export class MemoryConsolidator implements IConsolidator {
     const groups: string[][] = [];
     const processed = new Set<string>();
     const tokenSets = this.buildTokenSets(memories);
+    // issue #100：分组后按 createdAt 降序排列，确保每组的幸存者（首项）是最新条目
+    const createdAtById = new Map(memories.map((m) => [m.id, m.createdAt]));
     let compared = 0;
 
     for (let i = 0; i < memories.length; i++) {
@@ -293,7 +300,15 @@ export class MemoryConsolidator implements IConsolidator {
         }
         if (chunkPairs > 0 && compared % chunkPairs === 0) yield compared;
       }
-      if (group.length > 1) groups.push(group);
+      if (group.length > 1) {
+        group.sort((a, b) => {
+          const createdAtDiff =
+            (createdAtById.get(b) ?? 0) - (createdAtById.get(a) ?? 0);
+          if (createdAtDiff !== 0) return createdAtDiff;
+          return a < b ? -1 : a > b ? 1 : 0;
+        });
+        groups.push(group);
+      }
     }
 
     const totalRemoved = groups.reduce((s, g) => s + g.length - 1, 0);

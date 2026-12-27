@@ -107,6 +107,54 @@ describe('Validate（P2-1）', () => {
     expect(index.indexOf('[a](')).toBeLessThan(index.indexOf('[b]('));
   });
 
+  it('维护期去重后，Validate 只处理幸存记忆（不复活被删除的重复项）', async () => {
+    const { root } = makeDirs();
+    const store = new MemoryStoreImpl(root);
+    const sharedContent = '重复记忆正文：维护期去重后不应被验证阶段复活。';
+    const createdAt = new Date('2026-01-01T00:00:00.000Z');
+    const newerUpdatedAt = new Date('2026-01-02T00:00:00.000Z');
+    const olderUpdatedAt = new Date('2026-01-01T00:00:00.000Z');
+
+    await store.saveMemory({
+      id: 'dup-a',
+      content: sharedContent,
+      metadata: createMemoryMetadata({
+        name: 'dup-a',
+        sessionId: 's1',
+        createdAt,
+        updatedAt: newerUpdatedAt,
+      }),
+      createdAt,
+      updatedAt: newerUpdatedAt,
+    });
+    await store.saveMemory({
+      id: 'dup-b',
+      content: sharedContent,
+      metadata: createMemoryMetadata({
+        name: 'dup-b',
+        sessionId: 's1',
+        createdAt,
+        updatedAt: olderUpdatedAt,
+      }),
+      createdAt,
+      updatedAt: olderUpdatedAt,
+    });
+    await store.flushBatch();
+
+    setMemoryEvidenceProvider(async (_sessionId, query) => [
+      { role: 'user', content: query },
+    ]);
+
+    const manager = new MemoryManagerImpl(root);
+    const result = await manager.runMaintenancePass();
+
+    expect(result.removed).toBe(1);
+    const remaining = await manager.getAllMemories();
+    expect(remaining).toHaveLength(1);
+    // 新条目幸存；被删除的旧重复项不得被 Validate 写回
+    expect(remaining[0].id).toBe('dup-a');
+  });
+
   it('无证据提供者 ⇒ 不扫描、不落报告（零行为变更）', async () => {
     const { root } = makeDirs();
     const manager = new MemoryManagerImpl(root);

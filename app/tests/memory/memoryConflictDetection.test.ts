@@ -56,6 +56,34 @@ describe('MemoryConflictDetector（检出）', () => {
     expect(c.confidence).toBe(0.5);
   });
 
+  it('fact_value：中文主语可被识别（Unicode 主语匹配）', () => {
+    const detector = new MemoryConflictDetector();
+    const conflicts = detector.detect([
+      mem('a', '用户 是 前端开发者'),
+      mem('b', '用户 是 后端开发者'),
+    ]);
+
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0].conflictType).toBe('fact_value');
+    expect(conflicts[0].subject).toBe('用户');
+    expect(conflicts[0].valueA).toBe('前端开发者');
+    expect(conflicts[0].valueB).toBe('后端开发者');
+    expect(conflicts[0].confidence).toBe(0.5);
+  });
+
+  it('双方都含否定（negation 状态相同）⇒ conflictType=fact_value，confidence 0.5', () => {
+    const detector = new MemoryConflictDetector();
+    const conflicts = detector.detect([
+      mem('a', 'Alice 是 manager, not intern'),
+      mem('b', 'Alice 是 engineer, not intern'),
+    ]);
+
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0].conflictType).toBe('fact_value');
+    expect(conflicts[0].subject).toBe('alice');
+    expect(conflicts[0].confidence).toBe(0.5);
+  });
+
   it('negation：一肯定一否定 ⇒ conflictType=negation，confidence 0.6', () => {
     const detector = new MemoryConflictDetector();
     const conflicts = detector.detect([
@@ -174,6 +202,40 @@ describe('runMaintenancePass 接线（只记录不改写）', () => {
     expect(report.candidates[0].memoryIdA).toBeTruthy();
     expect(report.candidates[0].memoryIdB).toBeTruthy();
     expect(report.candidates[0].confidence).toBeGreaterThan(0);
+  });
+
+  it('去重后冲突检测与候选落盘只基于幸存记忆（不引用已删除 id）', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'liri-conflict-survivor-'));
+    createdDirs.push(dir);
+    const mm = new MemoryManagerImpl(dir);
+    // 唯一 token 尾部：抬高词级 Jaccard 相似度，确保命中 0.85 去重阈值
+    const tail = Array.from(
+      { length: 60 },
+      (_, i) => `sharedtoken${i}`
+    ).join(' ');
+    const createdAtOld = new Date(Date.now() - 10_000);
+    const createdAtNew = new Date();
+
+    await mm.createMemory({
+      content: `Alice 是 manager ${tail}`,
+      metadata: createMemoryMetadata({ createdAt: createdAtOld }),
+    });
+    await mm.createMemory({
+      content: `Alice 是 engineer ${tail}`,
+      metadata: createMemoryMetadata({ createdAt: createdAtNew }),
+    });
+
+    const result = await mm.runMaintenancePass();
+
+    expect(result.removed).toBe(1);
+    expect(result.conflicts).toBe(0);
+    expect(result.conflictSamples).toEqual([]);
+
+    const report = JSON.parse(
+      readFileSync(join(dir, 'conflict-candidates.json'), 'utf-8')
+    ) as { total: number; candidates: Array<{ memoryIdA: string; memoryIdB: string }> };
+    expect(report.total).toBe(0);
+    expect(report.candidates).toEqual([]);
   });
 
   it('无冲突库 ⇒ conflicts=0 且样本为空', async () => {

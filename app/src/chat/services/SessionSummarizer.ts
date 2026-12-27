@@ -402,6 +402,14 @@ ${llmPhaseSummary}`;
       const itemStore = new ProjectItemStore(projectId);
       try {
         await itemStore.initialize();
+        // 全量覆盖语义：先删除本次列表之外的旧 summary 行（保留裁剪上限）
+        const nextSummaryIds = new Set(summaries.map((s) => s.sessionId));
+        const existingItems = await itemStore.list('context');
+        for (const item of existingItems) {
+          if (item.type === 'summary' && !nextSummaryIds.has(item.id)) {
+            await itemStore.delete(item.id);
+          }
+        }
         await itemStore.upsertBatch(
           summaries.map((s) => ({
             id: s.sessionId,

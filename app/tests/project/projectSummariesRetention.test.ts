@@ -1,0 +1,81 @@
+import { describe, it, expect, afterAll } from 'bun:test';
+import { rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { SessionSummarizer } from '../../src/chat/services/SessionSummarizer';
+import { ProjectItemStore } from '@modules/workspace/ProjectItemStore';
+
+const dataDir = join(
+  tmpdir(),
+  `project-summaries-retention-${Date.now()}-${Math.random().toString(16).slice(2)}`
+);
+const previousDataDir = process.env.LIRI_DATA_DIR;
+
+afterAll(() => {
+  if (previousDataDir === undefined) delete process.env.LIRI_DATA_DIR;
+  else process.env.LIRI_DATA_DIR = previousDataDir;
+  try {
+    rmSync(dataDir, { force: true, recursive: true });
+  } catch {
+    /* 清理失败不阻断 */
+  }
+});
+
+describe('项目摘要 items.db 保留上限', () => {
+  it('裁剪后删除旧 summary 行，维持 50 条上限', async () => {
+    process.env.LIRI_DATA_DIR = dataDir;
+    const projectId = `p-summary-retention-${Date.now()}`;
+    const oldTime = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const store = new ProjectItemStore(projectId);
+    try {
+      await store.initialize();
+      for (let i = 0; i < 50; i++) {
+        const sessionId = `s${String(i).padStart(2, '0')}`;
+        await store.upsert({
+          id: sessionId,
+          projectId,
+          kind: 'context',
+          type: 'summary',
+          title: `old ${i}`,
+          content: JSON.stringify({
+            sessionId,
+            summary: `旧摘要 ${i}`,
+            messageCount: 3,
+            createdAt: oldTime,
+          }),
+          createdAt: oldTime,
+          updatedAt: oldTime,
+        });
+      }
+    } finally {
+      await store.close().catch(() => {});
+    }
+
+    const summarizer = new SessionSummarizer(() => undefined);
+    await summarizer.summarize(
+      {
+        id: 's50',
+        metadata: { projectId },
+        messages: [
+          { role: 'assistant', content: '历史消息' },
+          { role: 'assistant', content: '历史消息' },
+          { role: 'user', content: '请帮我统计本季度报表' },
+        ],
+      } as never,
+      { role: 'assistant', content: '好的，已生成统计结果' } as never
+    );
+
+    const verify = new ProjectItemStore(projectId);
+    try {
+      await verify.initialize();
+      const summaries = (await verify.list('context')).filter(
+        (i) => i.type === 'summary'
+      );
+      expect(summaries).toHaveLength(50);
+      expect(summaries.map((s) => s.id)).not.toContain('s00');
+      expect(summaries.map((s) => s.id)).toContain('s50');
+    } finally {
+      await verify.close().catch(() => {});
+    }
+  });
+});

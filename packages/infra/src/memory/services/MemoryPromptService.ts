@@ -315,9 +315,7 @@ export class MemoryPromptService {
     averageMemorySize: number;
   }> {
     const stats = await this.memoryManager.getMemoryStats();
-    const allMemories = await this.memoryManager.getAllMemories();
-
-    // 计算平均记忆大小
+    // GitHub #703：getMemoryStats 已统计 totalSize，无需再全量 getAllMemories
     const totalSize = stats.totalSize;
     const averageSize = stats.total > 0 ? totalSize / stats.total : 0;
 

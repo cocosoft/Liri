@@ -204,6 +204,7 @@ const voiceService = {
       }
 
       // L4/L5: 优先使用二进制传输（FormData / multipart）
+      let serverError: Error | null = null;
       try {
         const formData = new FormData();
         formData.append("audio", audioBlob, "recording.wav");
@@ -222,16 +223,17 @@ const voiceService = {
         );
 
         if (!res.ok) {
-          throw new Error(
+          // 服务端明确错误：记录后跳出 try 直接抛出，不得当作传输失败触发 base64 重试
+          serverError = new Error(
             i18n.t("voice.serverResponseAbnormal", {
               error: res.error?.message || i18n.t("errors.unknown"),
             }),
           );
+        } else {
+          return res.data as STTResult;
         }
-
-        return res.data as STTResult;
       } catch {
-        // 降级：二进制传输失败时回退到 JSON + base64
+        // 降级：仅二进制传输异常时回退到 JSON + base64
         return new Promise((resolve, reject) => {
           const reader = new FileReader();
 
@@ -258,6 +260,7 @@ const voiceService = {
           reader.readAsDataURL(audioBlob);
         });
       }
+      throw serverError ?? new Error(i18n.t("errors.unknown"));
     });
   },
 

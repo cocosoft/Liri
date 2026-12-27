@@ -30,7 +30,6 @@ import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 // C1（2026-09-30 D-97，`knowledge` 域 P3）：类型位改为服务层端口类型
 // （原文由 docs 域提供；此处**故意不写完整导入路径** —— 门禁不剥离注释，写了会让「对」复活，见台账 D-77）
 import type { KnowledgeRoutePort } from '@openliri/service/runtime/api/knowledgeOpsPorts';
-
 /** 需要 ConverterEngine 转换的二进制文件扩展名 */
 // B5-2⑳（2026-10-14）：原为本文件**两处函数级同名副本**（内容逐字相同）⇒ 合一为模块级单一真源
 const KNOWLEDGE_CONVERT_BINARY_EXTENSIONS = new Set([
@@ -60,14 +59,12 @@ const KNOWLEDGE_CONVERT_BINARY_EXTENSIONS = new Set([
  * SemanticIndexUpdater 只订阅 knowledge:changed——此前前端所有写操作都不触发
  * 语义索引更新（事件断链）。此处统一补发全局事件。
  */
-
 export function publishKnowledgeChanged(
   action: 'created' | 'updated' | 'deleted',
   filePath: string
 ): void {
   globalEventBus.publish('knowledge:changed', { action, filePath });
 }
-
 /**
  * B-D1 修复：知识库 baseName 防路径穿越。
  * base 输入框为自由文本（SaveKnowledgeModal 可手动输入），若直接
@@ -133,7 +130,6 @@ function scheduleDigestRebuild(): void {
     }
   }, 500);
 }
-
 export async function handleListKnowledge(
   req: http.IncomingMessage,
   res: http.ServerResponse
@@ -141,7 +137,6 @@ export async function handleListKnowledge(
   try {
     const { stat } = await import('fs/promises');
     const { join } = await import('path');
-
     const parsedUrl = new URL(req.url || '', LOCAL_REQUEST_BASE_URL);
     const baseFilter = parsedUrl.searchParams.get('base');
     // KB-P1-7.5（2026-08-27）：includeContent=false 时裁剪 content（列表场景用），
@@ -222,7 +217,6 @@ export async function handleListKnowledge(
       const updatedAt = meta.updatedAt;
       const createdAt = meta.createdAt;
       let source = 'manual';
-
       const content = doc.content || '';
       // KB-P1-8（2026-08-27）：使用公共 frontmatter parser，收敛重复手写解析
       const parsed = await kops.parseKnowledgeFrontmatter(content);
@@ -233,11 +227,9 @@ export async function handleListKnowledge(
         if (parsed.category) category = parsed.category;
         if (parsed.tags.length > 0) tags = parsed.tags;
       }
-
       // P2#9：分类/来源分布聚合（不受当前 category/source 筛选影响，跨页完整）
       categoryCount.set(category, (categoryCount.get(category) ?? 0) + 1);
       sourceCount.set(source, (sourceCount.get(source) ?? 0) + 1);
-
       // P1：分类/来源服务端过滤（与 base/docPath 同为列表查询条件）
       if (categoryFilter && category !== categoryFilter) continue;
       if (sourceFilter && source !== sourceFilter) continue;
@@ -247,7 +239,6 @@ export async function handleListKnowledge(
       ) {
         continue;
       }
-
       result.push({
         id: docPath,
         title: doc.title || '',
@@ -265,7 +256,6 @@ export async function handleListKnowledge(
         base: baseName,
       });
     }
-
     const total = result.length;
     // KB-C6：全局排序后再分页（默认最近更新倒序；title 中文感知；created 按创建倒序）
     const sorted = [...result].sort((a, b) => {
@@ -274,11 +264,9 @@ export async function handleListKnowledge(
       return b.updated_at - a.updated_at;
     });
     const paged = sorted.slice(offset, offset + limit);
-
     // P2#9：跨页分类/来源全量清单（按名称排序；前端筛选 chips 直接消费）
     const categoryNames = [...categoryCount.keys()].sort();
     const sourceNames = [...sourceCount.keys()].sort();
-
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -294,7 +282,6 @@ export async function handleListKnowledge(
     sendError(res, err);
   }
 }
-
 /**
  * 处理单文档读取请求 GET /v1/knowledge/doc?docPath=<相对路径>
  *
@@ -314,15 +301,12 @@ export async function handleGetKnowledgeDoc(
       res.end(JSON.stringify({ error: { message: 'docPath required' } }));
       return;
     }
-
     const { readFile, stat } = await import('fs/promises');
     const { existsSync } = await import('fs');
-
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const knowledgeRoot = await kops.getDefaultKnowledgeRoot();
     // KB-DOC：路径校验（防 ../ 逃逸）+ 解析绝对路径
     const fullPath = await assertDocPathWithin(knowledgeRoot, docPath);
-
     const fileStat = existsSync(fullPath) ? await stat(fullPath) : null;
     if (!fileStat?.isFile()) {
       res.writeHead(404, { 'Content-Type': 'application/json' });
@@ -332,7 +316,6 @@ export async function handleGetKnowledgeDoc(
     const content = await readFile(fullPath, 'utf-8');
     const parsed = await kops.parseKnowledgeFrontmatter(content);
     const h1 = content.match(/^#\s+(.+)$/m);
-
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -353,7 +336,6 @@ export async function handleGetKnowledgeDoc(
     sendError(res, err);
   }
 }
-
 /**
  * 处理搜索知识请求
  * 使用 HybridKnowledgeRouter 进行混合搜索
@@ -499,14 +481,12 @@ export async function handleSearchKnowledge(
       );
       return;
     }
-
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(result));
   } catch (err) {
     sendError(res, err);
   }
 }
-
 /**
  * F5：原文（raw）文件预览 GET /v1/knowledge/raw-preview?file=<相对 KB 根路径>
  *
@@ -521,8 +501,7 @@ export async function handleKnowledgeRawPreview(
 ): Promise<void> {
   try {
     const { resolve, sep, extname, basename } = await import('path');
-    const { realpath, readFile } = await import('fs/promises');
-
+    const { realpath, readFile, stat } = await import('fs/promises');
     const url = new URL(
       req.url!,
       `http://${req.headers.host ?? LOCAL_SERVICE_HOST}`
@@ -545,10 +524,8 @@ export async function handleKnowledgeRawPreview(
       );
       return;
     }
-
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const knowledgeRoot = await kops.getDefaultKnowledgeRoot();
-
     // 路径穿越防护：realpath 后必须仍位于 knowledgeRoot 内
     // （解析基准=知识库根而非根/raw——file 已含 base/raw 前缀，见函数头注记）
     let realRoot: string;
@@ -572,7 +549,12 @@ export async function handleKnowledgeRawPreview(
       res.end(JSON.stringify({ error: { message: '不允许访问该路径' } }));
       return;
     }
-
+    const targetStat = await stat(realTarget).catch(() => null);
+    if (!targetStat?.isFile()) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: '文件不存在' } }));
+      return;
+    }
     const data = await readFile(realTarget);
     res.writeHead(200, {
       'Content-Type': 'application/pdf',
@@ -584,7 +566,6 @@ export async function handleKnowledgeRawPreview(
     sendError(res, err);
   }
 }
-
 /**
  * 处理创建知识条目请求
  * 将新知识写入用户知识库目录（~/.pyapp/knowledge/）
@@ -604,7 +585,6 @@ export async function handleCreateKnowledge(
     const { writeFile, mkdir } = await import('fs/promises');
     const { existsSync } = await import('fs');
     const { join, relative } = await import('path');
-
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const knowledgeRoot = await kops.getDefaultKnowledgeRoot();
     // P2-3: 与列表 docPath 语义统一（相对路径）；"根目录"不建子目录
@@ -656,7 +636,6 @@ export async function handleCreateKnowledge(
     sendError(res, err);
   }
 }
-
 /**
  * 处理更新知识条目请求
  * knowledgeId 为 docPath（相对路径），从知识库根目录查找文件
@@ -668,22 +647,55 @@ export async function handleUpdateKnowledge(
 ): Promise<void> {
   try {
     const body = await readRequestBody(req);
-    const { title, content } = JSON.parse(body);
-    const { writeFile, readFile } = await import('fs/promises');
+    const parsed = JSON.parse(body);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: '请求体必须为 JSON 对象' } }));
+      return;
+    }
+    const { title, content } = parsed as {
+      title?: unknown;
+      content?: unknown;
+    };
+    const hasTitle = typeof title === 'string' && title.trim().length > 0;
+    const hasContent = typeof content === 'string' && content.trim().length > 0;
+    if (!hasTitle && !hasContent) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({ error: { message: 'title or content is required' } })
+      );
+      return;
+    }
+    const titleText = hasTitle ? (title as string) : '';
+    const contentText = hasContent ? (content as string) : '';
+    const { writeFile, readFile, stat } = await import('fs/promises');
+    const { existsSync } = await import('fs');
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     // KB-DOC（2026-08-27）：knowledgeId 来自 URL，补 assertDocPathWithin 防 ../ 逃逸
     const filePath = await assertDocPathWithin(
       await kops.getDefaultKnowledgeRoot(),
       knowledgeId
     );
+    if (
+      existsSync(filePath) &&
+      !(await stat(filePath).catch(() => null))?.isFile()
+    ) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: '文档不存在' } }));
+      return;
+    }
     let fileContent: string;
-    if (title && content) {
+    if (hasTitle && hasContent) {
       const existing = await readFile(filePath, 'utf-8').catch(() => null);
-      fileContent = updateKnowledgeFrontmatter(existing, title, content);
-    } else if (content) {
-      fileContent = content;
+      fileContent = updateKnowledgeFrontmatter(
+        existing,
+        titleText,
+        contentText
+      );
+    } else if (hasContent) {
+      fileContent = contentText;
     } else {
-      fileContent = `# ${title}\n\n`;
+      fileContent = `# ${titleText}\n\n`;
     }
     await writeFile(filePath, fileContent, 'utf-8');
     await getCoreAPI().clearKnowledgeDocsCache();
@@ -691,8 +703,8 @@ export async function handleUpdateKnowledge(
     res.end(
       JSON.stringify({
         id: knowledgeId,
-        title: title || '',
-        content: content || '',
+        title: titleText,
+        content: contentText,
         updated_at: Date.now(),
       })
     );
@@ -735,7 +747,6 @@ export async function handleDeleteKnowledge(
     sendError(res, err);
   }
 }
-
 /**
  * 处理列出知识库请求 GET /v1/knowledge/bases
  */
@@ -752,7 +763,6 @@ export async function handleListKnowledgeBases(
     sendError(res, err);
   }
 }
-
 /**
  * 处理创建知识库请求 POST /v1/knowledge/bases
  */
@@ -763,7 +773,6 @@ export async function handleCreateKnowledgeBase(
   try {
     const body = await readRequestBody(req);
     const { name, label, icon } = JSON.parse(body);
-
     if (!name || !label) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(
@@ -771,10 +780,8 @@ export async function handleCreateKnowledgeBase(
       );
       return;
     }
-
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const base = await kops.createKnowledgeBase(name, label, icon);
-
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(base));
   } catch (err) {
@@ -787,7 +794,6 @@ export async function handleCreateKnowledgeBase(
     sendError(res, err);
   }
 }
-
 /**
  * 处理更新知识库请求 PUT /v1/knowledge/bases/:name
  */
@@ -799,14 +805,12 @@ export async function handleUpdateKnowledgeBase(
   try {
     const body = await readRequestBody(req);
     const { label, enabled, icon } = JSON.parse(body);
-
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const base = await kops.updateKnowledgeBase(baseName, {
       label,
       enabled,
       icon,
     });
-
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(base));
   } catch (err) {
@@ -819,7 +823,6 @@ export async function handleUpdateKnowledgeBase(
     sendError(res, err);
   }
 }
-
 /**
  * 处理删除知识库请求 DELETE /v1/knowledge/bases/:name
  */

@@ -158,6 +158,18 @@ export class ImageProcessor {
   ): Promise<ProcessResult> {
     const originalSize = fs.statSync(input).size;
     try {
+      // Issue #1298：resize 仅支持 png/jpeg/webp，未支持格式必须在写盘前明确失败，
+      // 不能静默回退 PNG 造成扩展名与内容不一致。
+      const fmt = options.format ?? 'png';
+      if (fmt !== 'png' && fmt !== 'jpeg' && fmt !== 'webp') {
+        return {
+          success: false,
+          filePath: output,
+          originalSize,
+          processedSize: 0,
+          error: `Unsupported format: ${fmt}`,
+        };
+      }
       fs.mkdirSync(path.dirname(output), { recursive: true });
       let pipeline = getSharp()(input);
       const resizeOpts: import('sharp').ResizeOptions = {
@@ -168,7 +180,6 @@ export class ImageProcessor {
       if (options.maxHeight) resizeOpts.height = options.maxHeight;
       pipeline = pipeline.resize(resizeOpts);
       if (options.grayscale) pipeline = pipeline.grayscale();
-      const fmt = options.format ?? 'png';
       if (fmt === 'jpeg')
         pipeline = pipeline.jpeg({ quality: options.quality ?? 90 });
       else if (fmt === 'webp')

@@ -39,7 +39,7 @@ export function createImageConvertTool(): Tool {
       {
         name: 'format',
         type: 'string',
-        description: 'Target format (png, jpeg, webp, gif, bmp)',
+        description: 'Target format (png, jpeg, webp, gif)',
         required: true,
       },
     ],

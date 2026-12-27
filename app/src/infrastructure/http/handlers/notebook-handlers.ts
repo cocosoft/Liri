@@ -61,6 +61,7 @@ import {
   normalizeNoteTags,
   normalizeRealPath,
   NOTE_AUDIT_FILE,
+  notebooksDataRoot,
   NOTE_METADATA_KEY,
   NotebookSummary,
   noteContent,
@@ -796,11 +797,15 @@ export async function handleMoveNotebook(
     if (!isPathWithin(rootReal, targetDir)) {
       throw new MarkdownNoteError('Invalid folder path', 400);
     }
-    if (existsSync(targetDir)) {
-      const targetDirReal = normalizeRealPath(await realpath(targetDir));
-      if (!isPathWithin(rootReal, targetDirReal)) {
-        throw new MarkdownNoteError('Invalid folder path', 403);
-      }
+    let existingDir = targetDir;
+    while (!existsSync(existingDir)) {
+      const parent = path.dirname(existingDir);
+      if (parent === existingDir) break;
+      existingDir = parent;
+    }
+    const existingDirReal = normalizeRealPath(await realpath(existingDir));
+    if (!isPathWithin(rootReal, existingDirReal)) {
+      throw new MarkdownNoteError('Invalid folder path', 403);
     }
     const current = await readMarkdownDetail(canonicalPath);
     const targetPath = path.resolve(targetDir, path.basename(canonicalPath));
@@ -812,6 +817,10 @@ export async function handleMoveNotebook(
       throw new MarkdownNoteError('Target note already exists', 409);
     }
     await mkdir(targetDir, { recursive: true });
+    const targetDirReal = normalizeRealPath(await realpath(targetDir));
+    if (!isPathWithin(rootReal, targetDirReal)) {
+      throw new MarkdownNoteError('Invalid folder path', 403);
+    }
     await writeSnapshot(noteKeyFor('md', canonicalPath), {
       title: current.title,
       content: current.content,
@@ -1230,6 +1239,9 @@ export async function handleRestoreNotebookTrash(
       return;
     }
     if (path.extname(meta.originalPath).toLowerCase() !== '.ipynb') {
+      throw new MarkdownNoteError('Invalid notebook trash entry', 400);
+    }
+    if (!isPathWithin(notebooksDataRoot(), meta.originalPath)) {
       throw new MarkdownNoteError('Invalid notebook trash entry', 400);
     }
     await moveFile(meta.trashFilePath, meta.originalPath);

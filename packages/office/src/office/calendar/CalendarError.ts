@@ -4,6 +4,7 @@
 export type CalendarErrorCode =
   | 'INVALID_ID'
   | 'NOT_FOUND'
+  | 'INVALID_SUMMARY'
   | 'INVALID_STATUS'
   | 'INVALID_TIME'
   | 'INVALID_RANGE';

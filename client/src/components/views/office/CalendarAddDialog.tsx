@@ -117,7 +117,8 @@ export default function CalendarAddDialog({
   };
 
   const handleSave = async () => {
-    if (!summary) return;
+    const trimmedSummary = summary.trim();
+    if (!trimmedSummary) return;
     if (!start) {
       setFormError(t("office.calInvalidTime", "请输入有效的时间"));
       return;
@@ -136,7 +137,7 @@ export default function CalendarAddDialog({
     setSaving(true);
     try {
       const ok = await onSave({
-        summary,
+        summary: trimmedSummary,
         start: new Date(start).toISOString(),
         end: end ? new Date(end).toISOString() : new Date(start).toISOString(),
         description: description || undefined,
@@ -369,7 +370,7 @@ export default function CalendarAddDialog({
           </button>
           <button
             onClick={handleSave}
-            disabled={saving || !summary}
+            disabled={saving || !summary.trim()}
             className="px-4 py-1.5 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
           >
             {saving

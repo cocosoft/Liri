@@ -101,7 +101,9 @@ export async function addCalendarEvent(
   body: Record<string, unknown>,
   deps?: Partial<CalendarApiDeps>
 ): Promise<AddCalendarEventResult> {
-  if (!body['summary']) {
+  const summary =
+    typeof body['summary'] === 'string' ? body['summary'].trim() : '';
+  if (!summary) {
     return {
       ok: false,
       reason: 'missing-summary',
@@ -146,7 +148,7 @@ export async function addCalendarEvent(
       ? [minutesBefore]
       : undefined;
   const event = await cal.add({
-    summary: String(body['summary']),
+    summary,
     start,
     end,
     description: body['description'] as string | undefined,
@@ -166,9 +168,13 @@ export async function addCalendarEvent(
 
 export type UpdateCalendarEventResult =
   | { ok: true }
-  | { ok: false; reason: 'invalid-status'; message: string };
+  | {
+      ok: false;
+      reason: 'invalid-status' | 'missing-summary';
+      message: string;
+    };
 
-/** 更新日程（若携带 status 则必须是 EventStatus 枚举值） */
+/** 更新日程（若携带 status 则必须是 EventStatus 枚举值；标题不得为空白） */
 export async function updateCalendarEvent(
   id: string,
   updates: Record<string, unknown>,
@@ -180,9 +186,22 @@ export async function updateCalendarEvent(
   ) {
     return invalidStatusResult(updates['status']);
   }
+  let normalizedUpdates = updates;
+  if (updates['summary'] !== undefined) {
+    const summary =
+      typeof updates['summary'] === 'string' ? updates['summary'].trim() : '';
+    if (!summary) {
+      return {
+        ok: false,
+        reason: 'missing-summary',
+        message: '日程标题不能为空',
+      };
+    }
+    normalizedUpdates = { ...updates, summary };
+  }
   const resolved = resolveDeps(deps);
   const cal = resolved.createCalendarTool();
-  await cal.update(id, updates as Partial<CalendarEvent>);
+  await cal.update(id, normalizedUpdates as Partial<CalendarEvent>);
   return { ok: true };
 }
 

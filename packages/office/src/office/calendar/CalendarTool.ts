@@ -79,6 +79,10 @@ export class CalendarTool {
    * 添加日程事件
    */
   async add(args: CalendarAddArgs): Promise<CalendarEvent> {
+    const summary = typeof args.summary === 'string' ? args.summary.trim() : '';
+    if (!summary) {
+      throw new CalendarError('INVALID_SUMMARY', '日程标题不能为空');
+    }
     // G-1 唯一 ID：时间戳 + 随机后缀，避免同毫秒并发覆盖
     const id = `event-${Date.now()}-${randomIdSuffix(6)}`;
     // D-5 end 为空时回退到 start（避免生成空 DTEND 行写坏数据）
@@ -90,7 +94,7 @@ export class CalendarTool {
       (args.reminder ? [args.reminder.minutesBefore] : undefined);
     const event: CalendarEvent = {
       id,
-      summary: args.summary,
+      summary,
       start: args.start,
       end,
       description: args.description,
@@ -131,7 +135,7 @@ export class CalendarTool {
       logger.warn('事件发布失败（非阻塞）', { error: String(err) });
     }
 
-    logger.info('日程已添加', { id: event.id, summary: args.summary });
+    logger.info('日程已添加', { id: event.id, summary: event.summary });
     return event;
   }
 
@@ -154,10 +158,20 @@ export class CalendarTool {
     }
 
     const previousEvent = events[idx];
+    const summary =
+      updates.summary !== undefined
+        ? typeof updates.summary === 'string'
+          ? updates.summary.trim()
+          : ''
+        : previousEvent.summary;
+    if (!summary) {
+      throw new CalendarError('INVALID_SUMMARY', '日程标题不能为空');
+    }
     const merged: CalendarEvent = {
       ...previousEvent,
       ...updates,
       id: previousEvent.id,
+      summary,
     };
     if (updates.status !== undefined) {
       const now = new Date().toISOString();

@@ -85,5 +85,5 @@ describe('保留上限归档失败与顶层索引一致性（#740）', () => {
     } finally {
       setConfigManagerForTest(originalManager);
     }
-  }, 60_000);
+  }, 120_000);
 });

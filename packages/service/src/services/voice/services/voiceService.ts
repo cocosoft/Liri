@@ -438,6 +438,16 @@ export class VoiceService {
       });
     }
 
+    /** 录音结束一次性守卫：VAD 自动停止 / stopRecording / 子进程 error+close 均只触发一次 onEnd */
+    let recordingFinished = false;
+    const finishRecording = (): void => {
+      if (recordingFinished) return;
+      recordingFinished = true;
+      this.isRecording = false;
+      this.emit('stop');
+      onEnd();
+    };
+
     /**
      * 包装 onData 回调，集成环境检测、VAD 静音检测和电平测量
      */
@@ -469,7 +479,7 @@ export class VoiceService {
           if (wasSpeaking && !vadResult.isSpeech) {
             logger.info('VAD silence detected, stopping recording');
             this.stopRecording();
-            onEnd();
+            finishRecording();
             return;
           }
           if (vadResult.isSpeech) {
@@ -483,7 +493,7 @@ export class VoiceService {
                 'VAD no speech detected from start, stopping recording'
               );
               this.stopRecording();
-              onEnd();
+              finishRecording();
               return;
             }
           }
@@ -497,11 +507,7 @@ export class VoiceService {
     const started = await this.recorder.startStream(
       method,
       wrappedOnData,
-      () => {
-        this.isRecording = false;
-        this.emit('stop');
-        onEnd();
-      },
+      finishRecording,
       options
     );
 
@@ -614,7 +620,11 @@ export class VoiceService {
       !normalized.converted &&
       (normalized.container === 'webm' ||
         normalized.container === 'ogg' ||
-        normalized.container === 'mp4');
+        normalized.container === 'mp4' ||
+        normalized.container === 'mp3' ||
+        normalized.container === 'flac' ||
+        normalized.container === 'aac' ||
+        normalized.container === 'wma');
     if (!isUnconvertedContainer) {
       try {
         const pipeline = AudioPipeline.fromBuffer(

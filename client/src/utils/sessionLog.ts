@@ -49,6 +49,8 @@ export interface LogEvent {
   kind: LogEventKind;
   /** 2026-12-27 Issue #697：原始事件 type（供日志类型子串筛选；thinking/text 合并保留来源 type） */
   rawType?: string;
+  /** 2026-12-28 Issue #1658：原始事件 messageId（供日志行定位到主对话消息） */
+  messageId?: string;
   /** 近似时序：同消息内按数组序，跨消息用 message.timestamp */
   time: number;
   status?: "running" | "completed" | "failed" | "canceled";
@@ -115,6 +117,7 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
       key: `evt-${pending.firstSeq}-${pending.kind}`,
       kind: pending.kind,
       rawType: pending.rawType,
+      ...(pending.messageId ? { messageId: pending.messageId } : {}),
       time: pending.time,
       title: firstLine(content),
       content,
@@ -159,18 +162,21 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
           toolCallId: string;
           name: string;
           args?: unknown;
+          messageId?: string;
         };
         const rec: ToolCallRecord = {
           id: d.toolCallId,
           name: d.name,
           arguments: (d.args as Record<string, unknown>) || {},
           status: "running",
+          ...(d.messageId ? { messageId: d.messageId } : {}),
         };
         toolIdxById.set(d.toolCallId, logEvents.length);
         logEvents.push({
           key: `tool-${d.toolCallId}`,
           kind: "tool",
           rawType: event.type,
+          ...(d.messageId ? { messageId: d.messageId } : {}),
           time: event.time,
           status: "running",
           title: toolEventTitle(rec),
@@ -239,12 +245,14 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
       }
       case "assistant/status": {
         flushPending();
-        const content = (event.data as { content?: string }).content ?? "";
+        const d = event.data as { content?: string; messageId?: string };
+        const content = d.content ?? "";
         if (!content) break;
         logEvents.push({
           key: `evt-${event.seq}-status`,
           kind: "system",
           rawType: event.type,
+          ...(d.messageId ? { messageId: d.messageId } : {}),
           time: event.time,
           title: firstLine(content),
           content,
@@ -259,6 +267,11 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
   }
   flushPending();
   return logEvents;
+}
+
+/** 2026-12-28 Issue #1658：日志事件可定位的对话 messageId（优先事件级，回退工具记录） */
+export function logEventMessageId(event: LogEvent): string | undefined {
+  return event.messageId ?? event.record?.messageId;
 }
 
 /** 2026-12-27 Issue #697（对标 DSH session-inspector）：按原始事件类型子串筛选（大小写不敏感） */

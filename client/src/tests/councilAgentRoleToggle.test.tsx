@@ -1,0 +1,103 @@
+/**
+ * Agent 角色启禁用切换防重与本地更新（issue #568）
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+
+const h = vi.hoisted(() => ({
+  get: vi.fn(),
+  put: vi.fn(),
+  list: vi.fn(),
+}));
+
+vi.mock("../services/httpClient", () => ({
+  httpLegacy: { get: h.get, put: h.put, post: vi.fn(), delete: vi.fn() },
+  http: { get: h.get, put: h.put, post: vi.fn(), delete: vi.fn() },
+}));
+vi.mock("../services/modelService", () => ({
+  modelService: { list: h.list },
+}));
+vi.mock("../stores/configStore", () => ({
+  useConfigStore: (selector: (s: unknown) => unknown) =>
+    selector({ config: { theme: "light" } }),
+}));
+vi.mock("../components/views/agent-runtime/AgentRuntimePanel", () => ({
+  AgentRuntimePanel: () => null,
+}));
+
+import CouncilAgentRolesPage from "../components/views/CouncilAgentRolesPage";
+
+const disabledRole = {
+  id: "1",
+  agentId: "architect",
+  name: "架构师",
+  expertise: ["架构"],
+  weight: 1,
+  systemPrompt: "",
+  icon: "🏗️",
+  sortOrder: 0,
+  enabled: false,
+};
+
+beforeEach(() => {
+  h.get.mockReset();
+  h.put.mockReset();
+  h.list.mockReset();
+  h.get.mockImplementation((url: string) => {
+    if (url === "/v1/agent-roles") return Promise.resolve([disabledRole]);
+    if (url === "/v1/agents/usage") return Promise.resolve({ entries: [] });
+    return Promise.resolve({});
+  });
+  h.list.mockResolvedValue([]);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("CouncilAgentRolesPage 启禁用切换（issue #568）", () => {
+  it("双击只发一次 PUT，成功后本地更新且不整页 loading", async () => {
+    let resolvePut!: () => void;
+    h.put.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvePut = resolve;
+        }),
+    );
+    render(
+      <MemoryRouter>
+        <CouncilAgentRolesPage />
+      </MemoryRouter>,
+    );
+
+    const toggle = await screen.findByRole("button", { name: "启用" });
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+    expect(h.put).toHaveBeenCalledTimes(1);
+    expect(toggle).toBeDisabled();
+    expect(screen.queryByText("加载中...")).toBeNull();
+
+    resolvePut();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "禁用" })).toBeTruthy(),
+    );
+    expect(h.put).toHaveBeenCalledTimes(1);
+  });
+
+  it("切换失败保持原状态并展示错误", async () => {
+    h.put.mockRejectedValue(new Error("toggle failed"));
+    render(
+      <MemoryRouter>
+        <CouncilAgentRolesPage />
+      </MemoryRouter>,
+    );
+
+    const toggle = await screen.findByRole("button", { name: "启用" });
+    fireEvent.click(toggle);
+
+    expect(await screen.findByText("toggle failed")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "启用" })).toBeTruthy();
+  });
+});

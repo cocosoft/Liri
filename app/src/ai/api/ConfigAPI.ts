@@ -38,6 +38,7 @@ import {
   ensureDefaultUserMd,
 } from '@openliri/service/services/soul/UserReader';
 import { parseBody, sendJson, sendError } from './utils.js';
+import { validateAppConfigPayload } from './appConfigValidation.js';
 
 export async function handleListAppConfigs(
   _req: http.IncomingMessage,
@@ -90,15 +91,17 @@ export async function handleSetAppConfig(
 ): Promise<void> {
   const appType = decodeURIComponent(match![1]);
   try {
-    const body = (await parseBody(req)) as Record<string, unknown>;
+    const body = await parseBody(req);
+    const validation = validateAppConfigPayload(body);
+    if (!validation.ok) {
+      sendError(res, validation.message, 400);
+      return;
+    }
     const { appModelConfigService } =
       await import('../models/AppModelConfigService.js');
     await appModelConfigService.initialize();
     const config = await appModelConfigService.setConfig(appType, {
-      model: body.model as string | undefined,
-      providerId: body.providerId as string | undefined,
-      fallbackModel: body.fallbackModel as string | undefined,
-      fallbackProviderId: body.fallbackProviderId as string | undefined,
+      ...validation.payload,
       // Issue #1030：经 HTTP API 显式写入即用户配置，chat 类 route 上优先于 SmartRouter 档位
       source: 'user',
     });
@@ -118,6 +121,10 @@ export async function handleDeleteAppConfig(
   match: RegExpMatchArray | null
 ): Promise<void> {
   const appType = decodeURIComponent(match![1]);
+  if (appType === 'default') {
+    sendError(res, 'default 配置不允许删除', 400);
+    return;
+  }
   try {
     const { appModelConfigService } =
       await import('../models/AppModelConfigService.js');

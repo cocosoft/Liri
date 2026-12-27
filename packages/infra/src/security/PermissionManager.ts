@@ -126,11 +126,16 @@ export class SecurityPermissionView {
   private defaultAllow: boolean = true;
   /** 主模块 deny 规则是否已同步成功 */
   private rulesSynced = false;
-  /** 是否已尝试过同步（失败不重复重试，避免每次判定刷日志） */
   private rulesSyncAttempted = false;
+  private lastSyncAt = 0;
+  /** 上一次由主模块同步写入的规则 id（重同步时先移除，避免撤销残留） */
+  private syncedRuleIds = new Set<string>();
+  private warnedMissingSource = false;
+  private readonly resyncIntervalMs: number;
 
-  constructor(defaultAllow: boolean = true) {
+  constructor(defaultAllow: boolean = true, resyncIntervalMs: number = 5000) {
     this.defaultAllow = defaultAllow;
+    this.resyncIntervalMs = resyncIntervalMs;
     // P0-3：从主权限模块（permission_rules.json）同步 deny 规则，消除"空壳恒放行"。
     //
     // ⚠️ 历史上这里是**构造期**同步，而 `security ↔ permission` 是循环依赖 ⇒ 成败取决于
@@ -148,9 +153,19 @@ export class SecurityPermissionView {
    * 失败时只尝试一次（与改造前的"构造期一次性尝试"同口径），不每次判定都刷 warn。
    */
   private ensureRulesSynced(): void {
-    if (this.rulesSynced || this.rulesSyncAttempted) return;
+    const now = Date.now();
+    if (this.rulesSynced && now - this.lastSyncAt < this.resyncIntervalMs) {
+      return;
+    }
     this.rulesSyncAttempted = true;
-    this.rulesSynced = this.syncRulesFromMainModule();
+    const ok = this.syncRulesFromMainModule();
+    if (ok) {
+      this.rulesSynced = true;
+      this.lastSyncAt = now;
+    } else {
+      // 失败/缺失源：保留上一次成功同步的 deny 规则，并允许下次检查重试
+      this.rulesSynced = false;
+    }
   }
 
   /**
@@ -162,16 +177,25 @@ export class SecurityPermissionView {
     try {
       const mainRules = readMainPermissionRules();
       if (mainRules === null) {
-        // 未注入 ⇒ 显式披露（幂等：rulesSyncAttempted 保证只告警一次）
-        logger.warn(
-          '主权限模块规则源未接入 ⇒ 保持默认行为（请确认 bootstrap 的 wireSecurityDeps 已执行）'
-        );
+        // 未注入 ⇒ 显式披露（仅首次告警；保留上一次成功同步的 deny 规则）
+        if (!this.warnedMissingSource) {
+          logger.warn(
+            '主权限模块规则源未接入 ⇒ 保持默认行为（请确认 bootstrap 的 wireSecurityDeps 已执行）'
+          );
+          this.warnedMissingSource = true;
+        }
         return false;
       }
+      this.warnedMissingSource = false;
+      for (const id of this.syncedRuleIds) {
+        this.rules.delete(id);
+      }
+      this.syncedRuleIds.clear();
       for (const rule of mainRules) {
         if (rule.behavior === PermissionBehavior.DENY && rule.toolName) {
-          this.rules.set(`deny:${rule.toolName}`, {
-            id: `deny:${rule.toolName}`,
+          const id = `deny:${rule.toolName}`;
+          this.rules.set(id, {
+            id,
             type: PermissionType.TOOL,
             name: rule.toolName,
             allowed: false,
@@ -180,6 +204,7 @@ export class SecurityPermissionView {
               : `Deny ${rule.toolName}`,
             createdAt: new Date(),
           });
+          this.syncedRuleIds.add(id);
         }
       }
       if (this.rules.size > 0) {

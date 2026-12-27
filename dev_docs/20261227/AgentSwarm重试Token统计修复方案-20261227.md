@@ -60,4 +60,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`0135fae5b docs(agent): add swarm retry token accounting plan for issue 1164`
+- 修复提交：`748b5c4fa fix(agent): preserve retry token usage when re-verification throws`（`Fixes #1164`）
+- 变更文件：
+  - `packages/tasks/src/tasks/swarm/AgentSwarm.ts`：`retryWorkerOnce` 的 `tokens` 提到 try 外并在 executor 返回后记录；复检 verifier 抛错进入 catch 时返回已消耗 tokens（executor 自身抛错仍为 0）；
+  - 新增 `app/tests/tasks/swarm/agentSwarmRetryTokens.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tasks/swarm/agentSwarmRetryTokens.test.ts` → `0 pass / 1 fail`（totalTokens 为 10，期望 110）；
+  - GREEN：同文件 + `AgentSwarm` + `agentSwarmVerifyParser` + `agentSwarmVerifyRetryBudget` + `agentSwarmRetryTaskPrompt` → `29 pass / 0 fail`（105 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

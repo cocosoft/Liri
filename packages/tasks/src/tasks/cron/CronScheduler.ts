@@ -1285,6 +1285,7 @@ export class CronScheduler implements SchedulerLifecycle {
       threats: threatList,
     });
     await this.store.updateJobState(job.id, 'failed');
+    this.emitCalendarStateChange(job.id, 'failed');
     return {
       success: false,
       output: '',

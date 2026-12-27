@@ -509,11 +509,16 @@ export class CronJobStore {
     const db = this.ensureDb();
     // 进入终止态时同批清空 next_run_at —— 否则 completed 的一次性作业仍带着
     // 过去的 nextRunAt，每次调度器启动都会被当成"过期作业"重复标记并刷日志。
-    const sql = isTerminalCronState(newState)
-      ? `UPDATE ${TABLE_CRON_JOBS}
+    const sql =
+      newState === CRON_JOB_STATE.failed
+        ? `UPDATE ${TABLE_CRON_JOBS}
+      SET state = ?, enabled = 0, next_run_at = NULL, updated_at = ?
+      WHERE id = ? AND state = ?`
+        : isTerminalCronState(newState)
+          ? `UPDATE ${TABLE_CRON_JOBS}
       SET state = ?, next_run_at = NULL, updated_at = ?
       WHERE id = ? AND state = ?`
-      : `UPDATE ${TABLE_CRON_JOBS}
+          : `UPDATE ${TABLE_CRON_JOBS}
       SET state = ?, updated_at = ?
       WHERE id = ? AND state = ?`;
 

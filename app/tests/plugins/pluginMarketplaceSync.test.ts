@@ -184,6 +184,30 @@ describe('PluginMarketplace.searchSynced（#151）', () => {
     expect(outOfRange.plugins).toHaveLength(3);
   });
 
+  test('热门与推荐插件 limit 归一化', () => {
+    const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
+    const mk = (id: string, downloads: number, rating: number) => ({
+      id,
+      name: id,
+      description: '',
+      version: '1.0.0',
+      author: 'a',
+      tags: [],
+      downloads,
+      rating,
+      updatedAt: '2026-01-01',
+    });
+    marketplace.registerPlugin(mk('top-a', 10, 1));
+    marketplace.registerPlugin(mk('top-b', 20, 2));
+    marketplace.registerPlugin(mk('top-c', 30, 3));
+
+    expect(marketplace.getTopPlugins(-1)).toHaveLength(1);
+    expect(marketplace.getTopPlugins(Number.NaN)).toHaveLength(3);
+    expect(marketplace.getTopPlugins(999)).toHaveLength(3);
+    expect(marketplace.getRecommendedPlugins(-1)).toHaveLength(1);
+    expect(marketplace.getRecommendedPlugins(Number.NaN)).toHaveLength(3);
+  });
+
   test('updated 排序对非法日期安全', () => {
     const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
     const base = {

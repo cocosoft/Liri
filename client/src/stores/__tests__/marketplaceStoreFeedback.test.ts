@@ -91,6 +91,33 @@ describe("插件市场 store 失败反馈", () => {
     pluginServiceMock.getPendingPlugins.mockResolvedValue([]);
   });
 
+  it("isInstalled 不按路径子串误判", () => {
+    usePluginStore.setState({
+      installedPlugins: [
+        {
+          id: "foo-bar",
+          name: "Foo Bar",
+          path: "/plugins/installed/node_modules/foo-bar",
+        },
+      ] as never,
+    });
+    const store = usePluginStore.getState();
+    expect(store.isInstalled("foo-bar")).toBe(true);
+    expect(store.isInstalled("bar")).toBe(false);
+    expect(store.isInstalled("plugin")).toBe(false);
+
+    usePluginStore.setState({
+      installedPlugins: [
+        {
+          id: "manifest-id",
+          name: "Manifest Name",
+          path: "/plugins/installed/node_modules/pkg-name",
+        },
+      ] as never,
+    });
+    expect(usePluginStore.getState().isInstalled("pkg-name")).toBe(true);
+  });
+
   it("install 响应 success:false 时抛错而不是当作成功", async () => {
     pluginServiceMock.install.mockResolvedValue({ success: false, name: "p" });
     await expect(usePluginStore.getState().install("p")).rejects.toThrow();

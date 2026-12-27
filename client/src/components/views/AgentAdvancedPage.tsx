@@ -30,6 +30,7 @@ interface ActiveAgent {
   id: string;
   type: string;
   status: string;
+  roleAgentId?: string;
 }
 
 interface CatalogResponse {
@@ -140,7 +141,10 @@ function AgentAdvancedPage() {
 
   const swarmAgents = catalog.map((entry) => {
     const running = activeAgents.some(
-      (a) => a.type === entry.agentId || a.id === entry.agentId,
+      (a) =>
+        a.roleAgentId === entry.agentId ||
+        a.type === entry.agentId ||
+        a.id === entry.agentId,
     );
     return {
       id: entry.agentId,

@@ -87,31 +87,10 @@ export class ProjectStore {
   }
 
   /**
-   * 获取项目文件路径（v3.1: 目录结构 <id>/project.json）
-   */
-  private getFilePath(id: string): string {
-    return join(this.storeDir, id, 'project.json');
-  }
-
-  /**
-   * 获取旧版项目文件路径（<id>.json，惰性迁移用）
-   */
-  private getLegacyFilePath(id: string): string {
-    return join(this.storeDir, `${id}.json`);
-  }
-
-  /**
-   * 获取项目规则文件路径
-   */
-  private getRulesPath(id: string): string {
-    return join(this.storeDir, id, 'rules.md');
-  }
-
-  /**
    * 读取项目（兼容旧路径，惰性迁移到新路径）
    */
   private _readProject(id: string): Project | null {
-    const newPath = this.getFilePath(id);
+    const newPath = join(this.storeDir, id, 'project.json');
     if (existsSync(newPath)) {
       try {
         return JSON.parse(readFileSync(newPath, 'utf-8')) as Project;
@@ -122,7 +101,7 @@ export class ProjectStore {
     }
 
     // 惰性迁移：旧路径存在则迁移到新路径
-    const legacyPath = this.getLegacyFilePath(id);
+    const legacyPath = join(this.storeDir, `${id}.json`);
     if (existsSync(legacyPath)) {
       try {
         const project = JSON.parse(
@@ -261,7 +240,7 @@ export class ProjectStore {
     if (!existsSync(dirPath)) {
       mkdirSync(dirPath, { recursive: true });
     }
-    const filePath = this.getFilePath(project.id);
+    const filePath = join(this.storeDir, project.id, 'project.json');
     // D-5 修复：原子写（临时文件 + rename）。原实现直接 writeFileSync，
     // 写一半崩溃 → project.json 损坏 → _readProject 返回 null → 项目静默"消失"。
     const tmpPath = `${filePath}.tmp`;
@@ -544,7 +523,7 @@ export class ProjectStore {
       // BUG-4 修复：兼容旧格式（仅 <id>.json 未迁移的项目）。
       // 原实现只删目录，legacy-only 项目返回 false → 404 且文件残留 → 项目永远删不掉。
       try {
-        const legacyPath = this.getLegacyFilePath(id);
+        const legacyPath = join(this.storeDir, `${id}.json`);
         if (existsSync(legacyPath)) {
           unlinkSync(legacyPath);
           deleted = true;
@@ -689,7 +668,7 @@ export class ProjectStore {
    * 获取项目级规则内容
    */
   getRules(projectId: string): string {
-    const rulesPath = this.getRulesPath(projectId);
+    const rulesPath = join(this.storeDir, projectId, 'rules.md');
     if (!existsSync(rulesPath)) return '';
 
     try {
@@ -704,7 +683,7 @@ export class ProjectStore {
    * 保存项目级规则
    */
   saveRules(projectId: string, content: string): void {
-    const rulesPath = this.getRulesPath(projectId);
+    const rulesPath = join(this.storeDir, projectId, 'rules.md');
     const rulesDir = join(this.storeDir, projectId);
 
     if (!existsSync(rulesDir)) {

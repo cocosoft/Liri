@@ -192,10 +192,6 @@ export class LearningCandidateStore {
     return this.dir;
   }
 
-  private filePath(id: string): string {
-    return join(this.dir, `${CANDIDATE_FILE_PREFIX}${id}.json`);
-  }
-
   /** 列出全部候选：待决优先，其次按创建时间倒序 */
   list(): LearningCandidate[] {
     if (!existsSync(this.dir)) return [];
@@ -237,7 +233,7 @@ export class LearningCandidateStore {
     content: LearningCandidateContent,
     now: number = Date.now()
   ): LearningCandidateSaveResult {
-    const path = this.filePath(content.id);
+    const path = join(this.dir, `${CANDIDATE_FILE_PREFIX}${content.id}.json`);
     if (existsSync(path)) return 'existing';
     mkdirSync(this.dir, { recursive: true });
     this.writeFile(path, {
@@ -261,7 +257,10 @@ export class LearningCandidateStore {
       decidedAt: Date.now(),
       ...(note && note.trim() ? { note: note.trim() } : {}),
     };
-    this.writeFile(this.filePath(candidate.id), next);
+    this.writeFile(
+      join(this.dir, `${CANDIDATE_FILE_PREFIX}${candidate.id}.json`),
+      next
+    );
     return next;
   }
 
@@ -283,7 +282,10 @@ export class LearningCandidateStore {
       decidedAt: now,
       gate: { checkedAt: now, kind: 'structural' },
     };
-    this.writeFile(this.filePath(candidate.id), next);
+    this.writeFile(
+      join(this.dir, `${CANDIDATE_FILE_PREFIX}${candidate.id}.json`),
+      next
+    );
     return next;
   }
 
@@ -320,7 +322,10 @@ export class LearningCandidateStore {
       decidedAt: now,
       expiresAt,
     };
-    this.writeFile(this.filePath(candidate.id), next);
+    this.writeFile(
+      join(this.dir, `${CANDIDATE_FILE_PREFIX}${candidate.id}.json`),
+      next
+    );
     return next;
   }
 
@@ -424,7 +429,10 @@ export class LearningCandidateStore {
       decidedAt: now,
       note,
     };
-    this.writeFile(this.filePath(candidate.id), next);
+    this.writeFile(
+      join(this.dir, `${CANDIDATE_FILE_PREFIX}${candidate.id}.json`),
+      next
+    );
     return next;
   }
 

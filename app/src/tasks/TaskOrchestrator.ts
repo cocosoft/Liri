@@ -446,10 +446,6 @@ export class TaskOrchestrator implements ISnapshotCapable {
     return Number.isFinite(raw) && raw > 0 ? raw : 10 * 60_000;
   }
 
-  private getPlanFilePath(planId: string): string {
-    return join(this.plansDir, `plan_${planId}.json`);
-  }
-
   /** 构建 stepId → Plan 索引 */
   private buildStepIndex(plan: Plan): void {
     for (const step of plan.steps) {
@@ -475,7 +471,7 @@ export class TaskOrchestrator implements ISnapshotCapable {
     }
     // U-02（2026-10-17）：任何持久化都视为一次心跳（状态推进/重试/决策均会 save）。
     plan.lastHeartbeatAt = new Date().toISOString();
-    const filePath = this.getPlanFilePath(plan.id);
+    const filePath = join(this.plansDir, `plan_${plan.id}.json`);
     const tmpPath = filePath + '.tmp';
     try {
       // 原子写入：先写临时文件，再重命名，防止写一半时进程崩溃导致文件损坏
@@ -493,7 +489,7 @@ export class TaskOrchestrator implements ISnapshotCapable {
   }
 
   private deletePlanFile(planId: string): void {
-    const filePath = this.getPlanFilePath(planId);
+    const filePath = join(this.plansDir, `plan_${planId}.json`);
     try {
       if (existsSync(filePath)) {
         unlinkSync(filePath);

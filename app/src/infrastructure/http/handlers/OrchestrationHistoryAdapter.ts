@@ -225,13 +225,6 @@ export class OrchestrationHistoryAdapter {
     }
   }
 
-  /**
-   * 获取历史文件路径
-   */
-  getHistoryFilePath(itemDir: string, itemId: string): string {
-    return join(itemDir, `${itemId}${HISTORY_FILE_SUFFIX}`);
-  }
-
   // ========== 私有方法 ==========
 
   /**
@@ -242,7 +235,7 @@ export class OrchestrationHistoryAdapter {
     itemId: string,
     record: OrchestrationHistoryRecord
   ): void {
-    const filePath = this.getHistoryFilePath(itemDir, itemId);
+    const filePath = join(itemDir, `${itemId}${HISTORY_FILE_SUFFIX}`);
 
     try {
       appendFileSync(filePath, JSON.stringify(record) + '\n', 'utf-8');

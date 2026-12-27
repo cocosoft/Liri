@@ -12,6 +12,7 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { randomUUID } from 'crypto';
 import type { ChatManager } from '@modules/chat';
+import { setBroadcastHandler } from '@openliri/infra/utils/eventBroadcast';
 import { CoreAPIImpl } from '../../src/runtime/api/CoreAPIImpl.js';
 
 const base = join(tmpdir(), `session-workspace-ops-${randomUUID()}`);
@@ -24,6 +25,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
+  setBroadcastHandler(() => {});
   try {
     rmSync(base, { recursive: true, force: true });
   } catch {
@@ -128,6 +130,38 @@ describe('updateSessionWorkspace', () => {
     });
     expect(result.ok).toBe(true);
     expect(metadata?.workspacePath).toBe(next);
+  });
+
+  it('成功切换（含轮次内 allowDuringTurn）广播 session:meta_updated；失败不广播', async () => {
+    const broadcasts: Array<[string, Record<string, unknown> | undefined]> = [];
+    setBroadcastHandler((event, data) => {
+      broadcasts.push([event, data]);
+    });
+    try {
+      const { api } = setup({
+        metadata: { workspacePath: live },
+        streaming: true,
+      });
+      const result = await api.updateSessionWorkspace('sess-1', next, {
+        allowDuringTurn: true,
+      });
+      expect(result.ok).toBe(true);
+      expect(broadcasts).toContainEqual([
+        'session:meta_updated',
+        { id: 'sess-1', workspacePath: next },
+      ]);
+
+      broadcasts.length = 0;
+      const failed = setup({ metadata: { workspacePath: live } });
+      const bad = await failed.api.updateSessionWorkspace(
+        'sess-1',
+        join(base, 'missing-dir')
+      );
+      expect(bad.ok).toBe(false);
+      expect(broadcasts).toEqual([]);
+    } finally {
+      setBroadcastHandler(() => {});
+    }
   });
 
   it('严格边界会话 ⇒ 拒绝（任务隔离区管理）', async () => {

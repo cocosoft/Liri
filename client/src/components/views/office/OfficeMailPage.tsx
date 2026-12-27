@@ -285,7 +285,7 @@ export default function OfficeMailPage() {
   /** 打开邮件详情，并在收件箱中标记为已读（失败仅上报，不阻塞阅读） */
   async function handleOpenMail(mail: MailItem) {
     setSelectedMail(mail);
-    if (activeTab !== "inbox" || typeof mail.uid !== "number") return;
+    if (!isInboxResult || typeof mail.uid !== "number") return;
     try {
       const res = await officeService.patchMailRead(String(mail.uid), true);
       if ((res as { ok?: boolean })?.ok === false) {
@@ -332,6 +332,9 @@ export default function OfficeMailPage() {
       setError(t("office.mailDeleteError", "删除失败"));
     }
   }
+
+  /** 搜索接口只查收件箱，因此搜索结果按收件箱邮件处理动作 */
+  const isInboxResult = activeTab === "inbox" || Boolean(debouncedSearch);
 
   const currentMails = debouncedSearch
     ? mailList
@@ -634,7 +637,7 @@ export default function OfficeMailPage() {
             <div className="border-t border-gray-200 dark:border-gray-700 pt-3 text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap">
               {selectedMail.snippet ?? selectedMail.subject}
             </div>
-            {activeTab === "inbox" && (
+            {isInboxResult && (
               <button
                 onClick={() =>
                   handleDeleteMail(
@@ -667,7 +670,7 @@ export default function OfficeMailPage() {
                       {mail.from} · {mail.date}
                     </div>
                   </div>
-                  {activeTab === "inbox" && (
+                  {isInboxResult && (
                     <span
                       onClick={(e) => {
                         e.stopPropagation();

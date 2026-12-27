@@ -42,10 +42,9 @@ function setup() {
 describe('interrupt_agent 工具层归属校验（issue #685）', () => {
   it('根会话跨会话中断 ⇒ fail-closed 且不调用 stopAgent', async () => {
     const { interrupt, stopped } = setup();
-    const res = await interrupt.execute(
-      { agentId: 'victim' },
-      { sessionId: 'sess-stranger' } as never
-    );
+    const res = await interrupt.execute({ agentId: 'victim' }, {
+      sessionId: 'sess-stranger',
+    } as never);
     expect(res.success).toBe(false);
     expect(res.error).toContain('AGENT_INTERRUPT_FORBIDDEN');
     expect(stopped).toEqual([]);
@@ -53,10 +52,9 @@ describe('interrupt_agent 工具层归属校验（issue #685）', () => {
 
   it('归属会话调用 ⇒ 放行并透传 requesterSessionId', async () => {
     const { interrupt, stopped } = setup();
-    const res = await interrupt.execute(
-      { agentId: 'victim' },
-      { sessionId: 'sess-owner' } as never
-    );
+    const res = await interrupt.execute({ agentId: 'victim' }, {
+      sessionId: 'sess-owner',
+    } as never);
     expect(res.success).toBe(true);
     expect(stopped[0]?.id).toBe('victim');
     expect(stopped[0]?.opts).toMatchObject({

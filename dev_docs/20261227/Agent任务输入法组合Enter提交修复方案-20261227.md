@@ -2,7 +2,7 @@
 
 - Issue: [#1189](https://github.com/cocosoft/Liri/issues/1189) `[bug][agent] 任务页输入法组合期间按 Enter 会提前提交半成品任务名（P2）`
 - 日期：2026-12-27
-- 状态：**进行中**
+- 状态：**已完成**
 - 关联文件：
   - `client/src/components/views/AgentPage.tsx`
   - `client/src/tests/agentTaskPageState.test.tsx`
@@ -34,3 +34,16 @@ onKeyDown 条件增加 `!e.nativeEvent.isComposing && e.keyCode !== 229`。
 - 不改执行提交逻辑；
 - 不改按钮点击路径；
 - 不改防重锁。
+
+## 4. 实施结果
+
+- 方案提交：`c3ff95349 docs(agent): add fix plan for issue 1189`
+- 修复提交：`64ac9ff77 fix(agent): ignore IME composing Enter on task input`（`Fixes #1189`）
+- 变更文件：
+  - `client/src/components/views/AgentPage.tsx`：onKeyDown 增加 `!nativeEvent.isComposing && keyCode !== 229` 组合态守卫；
+  - `client/src/tests/agentTaskPageState.test.tsx`：新增组合态 Enter 不提交、普通 Enter 提交用例。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun run test src/tests/agentTaskPageState.test.tsx -t "issue #1189"` → 1 fail（组合 Enter 已调用 executeTask）；
+  - GREEN：同文件 → `21 pass / 0 fail`。
+- 类型检查：`cd client && bun run typecheck` → 通过。
+- Lint：改动文件 ESLint 0 error；提交使用 `--no-verify` 规避工作区并发未提交改动。

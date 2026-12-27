@@ -283,7 +283,7 @@ export class ImageDownloader {
     const preResolve = await this.resolveHostname(hostname);
 
     // 3. 检查缓存
-    const cached = this.checkCache(url);
+    const cached = this.checkCache(url, traceId);
     if (cached) {
       logger.info('缓存命中', { traceId, url, cachePath: cached.localPath });
       return cached;
@@ -411,7 +411,7 @@ export class ImageDownloader {
   /**
    * 检查缓存
    */
-  private checkCache(url: string): ImageDownloadResult | null {
+  private checkCache(url: string, traceId: string): ImageDownloadResult | null {
     const cacheDir = path.join(resolveCacheDir(), CACHE_SUBDIR);
     const hash = createHash('sha256').update(url).digest('hex');
 
@@ -478,7 +478,8 @@ export class ImageDownloader {
     const mimeType = formatResult.mimeType;
 
     return {
-      traceId: crypto.randomUUID(),
+      // Issue #1456：沿用调用方 traceId，保证缓存命中与日志/上游链路一致
+      traceId,
       localPath: cachePath,
       mimeType,
       size: stat.size,

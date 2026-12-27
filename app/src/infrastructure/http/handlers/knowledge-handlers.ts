@@ -1423,7 +1423,6 @@ export async function handleGetRawFiles(
     }
 
     files.sort((a, b) => b.modifiedAt - a.modifiedAt);
-
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -1435,7 +1434,6 @@ export async function handleGetRawFiles(
     sendError(res, err);
   }
 }
-
 /**
  * 导出知识文档到 Notebook 兼容格式
  * POST /v1/knowledge/export-to-notebook
@@ -1449,20 +1447,23 @@ export async function handleExportToNotebook(
   try {
     const body = await readRequestBody(req);
     const { docPath, title } = JSON.parse(body);
-
     if (!docPath) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: { message: 'docPath is required' } }));
       return;
     }
-
-    const { readFile, writeFile, mkdir } = await import('fs/promises');
+    const { readFile, writeFile, mkdir, stat } = await import('fs/promises');
     const { join } = await import('path');
     const { resolveOutputDir } = await import('@openliri/infra/environment');
-
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const knowledgeRoot = await kops.getDefaultKnowledgeRoot();
     const sourcePath = await assertDocPathWithin(knowledgeRoot, docPath);
+    const sourceStat = await stat(sourcePath).catch(() => null);
+    if (!sourceStat?.isFile()) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: '文档不存在' } }));
+      return;
+    }
     const content = await readFile(sourcePath, 'utf-8');
     const notebooksDir = join(resolveOutputDir(), 'notebooks');
     await mkdir(notebooksDir, { recursive: true });
@@ -1485,7 +1486,6 @@ export async function handleExportToNotebook(
     sendError(res, err);
   }
 }
-
 /**
  * 从外部文件导入知识文档
  * POST /v1/knowledge/import-from-file

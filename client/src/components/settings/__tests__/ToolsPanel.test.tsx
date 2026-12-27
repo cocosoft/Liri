@@ -405,4 +405,23 @@ describe("ToolsPanel：三态覆写（写 settings.tools）", () => {
     expect(setVisibilityOverrides).toHaveBeenCalledWith({ file_read: "on" });
     expect(screen.queryByText("已保存（下一轮对话即生效）")).toBeNull();
   });
+
+  /** #680：刷新成功后不残留旧的保存失败提示 */
+  it("保存失败后刷新成功 ⇒ 清除旧保存失败提示", async () => {
+    setVisibilityOverrides.mockRejectedValueOnce(new Error("save failed"));
+
+    render(<ToolsPanel isDark={false} />);
+    await waitFor(() => expect(screen.getByText("file_read")).toBeDefined());
+
+    fireEvent.click(screen.getAllByRole("button", { name: "强制可见" })[0]);
+    await waitFor(() => {
+      expect(screen.getByText("保存失败：覆写未生效，请重试")).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "刷新状态" }));
+    await waitFor(() => {
+      expect(screen.queryByText("保存失败：覆写未生效，请重试")).toBeNull();
+    });
+    expect(screen.getByText("file_read")).toBeDefined();
+  });
 });

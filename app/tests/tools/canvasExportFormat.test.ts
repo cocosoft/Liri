@@ -52,7 +52,7 @@ describe('Canvas 导出格式校验（Issue #1370）', () => {
     const tool = new CanvasTool();
     const canvasId = await createCanvas(tool);
 
-    for (const format of ['png', 'jpeg', 'webp', 'svg']) {
+    for (const format of ['png', 'jpeg', 'webp', 'svg'] as const) {
       const ext = format === 'jpeg' ? 'jpg' : format;
       const outputPath = join(
         tmpdir(),

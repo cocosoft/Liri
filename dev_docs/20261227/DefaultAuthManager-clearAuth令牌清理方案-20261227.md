@@ -38,7 +38,7 @@ clearAuth 同时清理 TokenManager `default` 令牌缓存与持久化；内存�
   - clearToken 同步清内存缓存/刷新调度；revokeToken 无 'default' 撤销回调（若有则 remote best-effort）随后删除持久化；失败仅 warn。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时目录 + OAUTH_ENCRYPTION_KEY；TokenManager 私有 storage 替换为临时 createOAuthStorage，afterEach 恢复）：
+- [x] **Step 1: 写失败测试**（临时目录 + OAUTH_ENCRYPTION_KEY；TokenManager 私有 storage 替换为临时 createOAuthStorage，afterEach 恢复）：
   - `const auth = new DefaultAuthManager();`
   - `auth.setOAuthTokens({accessToken:'at',refreshToken:'rt',expiresAt:Date.now()+3600_000,tokenType:'Bearer'})`（setOAuthTokens 异步 cache，等待约 20ms）；
   - 断言 `TokenManager.getInstance().getCachedToken('default')` 存在 且 `await storage.loadToken('default')` 非 null；
@@ -46,10 +46,10 @@ clearAuth 同时清理 TokenManager `default` 令牌缓存与持久化；内存�
   - 立即断言 `getCachedToken('default')` 为 undefined（当前仍存在 → 失败）；
   - 等待约 20ms 后 `await storage.loadToken('default')` 为 null（当前残留）；
   - 断言 auth.getOAuthTokens() null / isAuthenticated false；清理恢复。
-- [ ] **Step 2: 验证失败**：TokenManager 缓存/磁盘残留。
-- [ ] **Step 3: 最小实现**：clearAuth 追加 clearToken + revokeToken。
-- [ ] **Step 4: 验证通过**：新测试 + AuthManager/认证/OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：TokenManager 缓存/磁盘残留。
+- [x] **Step 3: 最小实现**：clearAuth 追加 clearToken + revokeToken。
+- [x] **Step 4: 验证通过**：新测试 + AuthManager/认证/OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

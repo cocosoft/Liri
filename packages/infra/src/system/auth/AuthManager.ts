@@ -297,6 +297,14 @@ export class DefaultAuthManager implements AuthManager {
     this.oauthTokens = null;
     this.cloudCredentials.clear();
     this.refreshRetryCount = 0;
+    this.tokenManager.clearToken('default');
+    void this.tokenManager.revokeToken('default').catch((err) => {
+      logger.warn(
+        `Failed to delete persisted OAuth token during clearAuth: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    });
   }
 
   setApiKey(apiKey: string): void {

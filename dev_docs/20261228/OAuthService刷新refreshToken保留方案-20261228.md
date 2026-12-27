@@ -33,16 +33,16 @@
   - cacheToken 使用 mergedToken.refreshToken（保留值）；返回 cloneTokenWithScopes(mergedToken) 保留。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage + env；mock provider authorize refreshToken 'old-rt' scopes ['read']、refreshToken 返回 {accessToken:'new-at', refreshToken:'', expiresAt: future, scopes:[]}；afterEach 清理回调/恢复 storage）：
+- [x] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage + env；mock provider authorize refreshToken 'old-rt' scopes ['read']、refreshToken 返回 {accessToken:'new-at', refreshToken:'', expiresAt: future, scopes:[]}；afterEach 清理回调/恢复 storage）：
   - `const auth = await service.authorize('p', {code:'c',codeVerifier:'v'})`（缓存 old-rt）；
   - `const callback = internals.refreshCallbacks.get('p'); const cbRes = await callback('old-rt'); expect(cbRes.refreshToken).toBe('old-rt');`（当前 '' 失败）；注意 callback 返回包含 accessToken/refreshToken/expiresAt/tokenType/scopes；
   - 重新 authorize 或 cacheToken old-rt 保证缓存 refreshToken old-rt；`const refreshed = await service.refreshToken('p'); expect(refreshed.refreshToken).toBe('old-rt'); expect(manager.getCachedToken('p')?.refreshToken).toBe('old-rt'); expect((await storage.loadToken('p'))?.refreshToken).toBe('old-rt');`（当前空串失败）；
   - 另一个测试/同一 provider 切换 refresh 返回 'new-rt' 时覆盖为 'new-rt'；
   - 既有 oauthTokenLifecycle / oauthServiceRefreshTokenRestore / oauthServiceAutoRefreshScopePreserve / OAuth 测试回归。
-- [ ] **Step 2: 验证失败**：refreshToken 变 ''。
-- [ ] **Step 3: 最小实现**：回调与手动合并回退。
-- [ ] **Step 4: 验证通过**：新测试 + OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：refreshToken 变 ''。
+- [x] **Step 3: 最小实现**：回调与手动合并回退。
+- [x] **Step 4: 验证通过**：新测试 + OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

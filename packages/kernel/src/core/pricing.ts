@@ -162,15 +162,8 @@ export function calculateCost(
   const safeInput = safeTokens(inputTokens);
   const safeOutput = safeTokens(outputTokens);
   const safeCacheRead = safeTokens(cacheReadTokens);
+  const safeFiveMinuteCacheCreation = safeTokens(cacheCreationTokens);
   const safeOneHourCacheCreation = safeTokens(oneHourCacheCreationTokens);
-  const totalCacheCreation = Math.max(
-    safeTokens(cacheCreationTokens),
-    safeOneHourCacheCreation
-  );
-  const safeFiveMinuteCacheCreation = Math.max(
-    0,
-    totalCacheCreation - safeOneHourCacheCreation
-  );
   const safeWebSearch = safeTokens(webSearchRequests);
 
   // 安全 clamp 定价

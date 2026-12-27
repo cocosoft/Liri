@@ -70,6 +70,16 @@ describe('S1 换算内核 — calculateTotalCost（定价 + 用量 → 金额 US
     expect(b.cacheReadCost).toBe(0.0002); // 200 * (10*0.1)/1M
     expect(b.cacheCreationCost).toBe(0.00125); // 100 * (10*1.25)/1M
   });
+
+  it('5 分钟与 1 小时缓存写桶分别计费（双桶并存不丢失 token）', () => {
+    const both = calculateCost(PRICING, 0, 0, 100, 0, 0, 'standard', 50);
+    // 100 * 3.75/M + 50 * 3.75/M * 1.6 = 0.000675
+    expect(both.cacheCreationCost).toBeCloseTo(0.000675, 10);
+
+    const oneHourOnly = calculateCost(PRICING, 0, 0, 0, 0, 0, 'standard', 100);
+    // 100 * 3.75/M * 1.6 = 0.0006
+    expect(oneHourOnly.cacheCreationCost).toBeCloseTo(0.0006, 10);
+  });
 });
 
 describe('S1 换算内核 — 未知定价兜底（Q-U5 数值口径）', () => {

@@ -125,12 +125,19 @@ export function idempotencyKey(input: SessionSummaryAdapterInput): string {
   return `${sessionId}#c${hash}`;
 }
 
-function trimBudget(raw: string): string {
-  const trimmed = raw.trim();
-  if (trimmed.length <= CONTENT_BUDGET) return trimmed;
-  // 正文截断使总长 ≤ 预算：前缀 + 来源行固定，可截部分在 content 段——
-  // 这里以整体超限即截断尾部（来源行在尾，退而截断正文：改为从内容头部回算）。
-  return trimmed.slice(0, CONTENT_BUDGET).trimEnd();
+/** GitHub #751：按固定前缀+来源行预留预算，只截断正文，保留溯源来源行 */
+function fitSummaryBudget(
+  prefix: string,
+  rawContent: string,
+  source: string
+): string {
+  const fixedLength = prefix.length + source.length;
+  const bodyBudget = Math.max(0, CONTENT_BUDGET - fixedLength);
+  const body =
+    rawContent.length > bodyBudget
+      ? rawContent.slice(0, bodyBudget).trimEnd()
+      : rawContent;
+  return `${prefix}${body}${source}`.slice(0, CONTENT_BUDGET).trimEnd();
 }
 
 /**
@@ -153,7 +160,7 @@ export function buildSessionSummaryMemoryInput(
   const source = `\n[来源] 会话 ${sessionId} · 事件区间 ${
     compactedRange ? `${compactedRange.startSeq}-${compactedRange.endSeq}` : '-'
   }${summarySeq !== undefined && summarySeq > 0 ? ` · 摘要事件 seq ${summarySeq}` : ''}`;
-  const built = trimBudget(prefix + rawContent + source);
+  const built = fitSummaryBudget(prefix, rawContent, source).trim();
   if (built.length < CONTENT_MIN) return null;
   const now = new Date();
   return {

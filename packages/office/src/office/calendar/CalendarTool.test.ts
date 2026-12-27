@@ -102,6 +102,60 @@ describe('CalendarTool', () => {
     expect(r2.length).toBe(0);
   });
 
+  test('add + list 往返保留 reminderMinutes', async () => {
+    const { CalendarTool } = await import('./CalendarTool');
+    const cal = new CalendarTool();
+
+    const event = await cal.add({
+      summary: '提醒往返',
+      start: '2026-07-20T09:00:00Z',
+      end: '2026-07-20T10:00:00Z',
+      reminderMinutes: [30, 1440],
+    });
+
+    expect(event.reminderMinutes).toEqual([30, 1440]);
+    const listed = (await cal.list()).find((e) => e.id === event.id);
+    expect(listed?.reminderMinutes).toEqual([30, 1440]);
+  });
+
+  test('仅传 reminder 时派生 reminderMinutes', async () => {
+    const { CalendarTool } = await import('./CalendarTool');
+    const cal = new CalendarTool();
+
+    const event = await cal.add({
+      summary: 'reminder 派生',
+      start: '2026-07-20T09:00:00Z',
+      end: '2026-07-20T10:00:00Z',
+      reminder: { minutesBefore: 45, method: 'push' },
+    });
+
+    expect(event.reminderMinutes).toEqual([45]);
+    const listed = (await cal.list()).find((e) => e.id === event.id);
+    expect(listed?.reminderMinutes).toEqual([45]);
+  });
+
+  test('update 修改标题/时间后保留已持久化的 reminderMinutes', async () => {
+    const { CalendarTool } = await import('./CalendarTool');
+    const cal = new CalendarTool();
+
+    const event = await cal.add({
+      summary: '改期前',
+      start: '2026-07-20T09:00:00Z',
+      end: '2026-07-20T10:00:00Z',
+      reminderMinutes: [30],
+    });
+
+    await cal.update(event.id, {
+      summary: '改期后',
+      start: '2026-07-21T09:00:00Z',
+      end: '2026-07-21T10:00:00Z',
+    });
+
+    const listed = (await cal.list()).find((e) => e.id === event.id);
+    expect(listed?.summary).toBe('改期后');
+    expect(listed?.reminderMinutes).toEqual([30]);
+  });
+
   test('list 按文件系统遍历（无排序保证），handler 层应自行排序', async () => {
     const { CalendarTool } = await import('./CalendarTool');
     const cal = new CalendarTool();

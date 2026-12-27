@@ -81,6 +81,10 @@ export class CalendarTool {
     const id = `event-${Date.now()}-${randomIdSuffix(6)}`;
     // D-5 end 为空时回退到 start（避免生成空 DTEND 行写坏数据）
     const end = args.end || args.start;
+    // 兼容只传 reminder 的调用方：派生 reminderMinutes，供 .ics 持久化与 ScheduleHook 调度
+    const reminderMinutes =
+      args.reminderMinutes ??
+      (args.reminder ? [args.reminder.minutesBefore] : undefined);
     const event: CalendarEvent = {
       id,
       summary: args.summary,
@@ -92,7 +96,7 @@ export class CalendarTool {
       statusUpdatedAt: new Date().toISOString(),
       priority: args.priority,
       tags: args.tags,
-      reminderMinutes: args.reminderMinutes,
+      reminderMinutes,
     };
 
     // 写入 .ics 文件
@@ -100,10 +104,7 @@ export class CalendarTool {
     const filePath = this.resolveEventPath(event.id);
     fs.writeFileSync(filePath, icsContent, 'utf-8');
 
-    // 注册 Chronos reminder（如果配置了提醒）
-    if (args.reminder) {
-      this.registerReminder(event, args.reminder);
-    }
+    // 提醒统一由 ScheduleHook 按事件总线 payload 的 reminderMinutes 创建（无独立调度器）
 
     // 发布事件到 CalendarEventBus
     try {
@@ -120,7 +121,7 @@ export class CalendarTool {
         sessionId: args.sessionId,
         toolCallId: args.toolCallId,
         snippet: args.snippet,
-        reminderMinutes: args.reminderMinutes,
+        reminderMinutes,
       });
     } catch (err) {
       logger.warn('事件发布失败（非阻塞）', { error: String(err) });
@@ -148,31 +149,19 @@ export class CalendarTool {
       throw new Error(`日程 ${id} 不存在于 .ics 文件中`);
     }
 
-    events[idx] = { ...events[idx], ...updates, id: events[idx].id };
+    const previousEvent = events[idx];
+    events[idx] = { ...previousEvent, ...updates, id: previousEvent.id };
 
     // 重新导出并写入
     const icsContent = this.parser.export(events);
     fs.writeFileSync(filePath, icsContent, 'utf-8');
 
-    // 发布更新事件
+    // 发布更新事件（携带提醒分钟数/描述/地点，供 ScheduleHook 重建提醒与刷新标题）
     try {
-      const oldEvent = this.parseEventFromContent(content, id);
-      if (oldEvent) {
-        getCalendarEventBus().publish(CalendarEvents.EVENT_UPDATED, {
-          prevEvent: {
-            id: oldEvent.id,
-            summary: oldEvent.summary,
-            start: oldEvent.start,
-            end: oldEvent.end,
-          },
-          newEvent: {
-            id: events[idx].id,
-            summary: events[idx].summary,
-            start: events[idx].start,
-            end: events[idx].end,
-          },
-        });
-      }
+      getCalendarEventBus().publish(CalendarEvents.EVENT_UPDATED, {
+        prevEvent: this.toUpdatedEventPayload(previousEvent),
+        newEvent: this.toUpdatedEventPayload(events[idx]),
+      });
     } catch (err) {
       logger.warn('更新事件发布失败（非阻塞）', { error: String(err) });
     }
@@ -318,18 +307,18 @@ export class CalendarTool {
   }
 
   /**
-   * 注册 Chronos 提醒
+   * 事件更新总线载荷（只投影 ScheduleHook 需要的字段）
    */
-  private registerReminder(
-    event: CalendarEvent,
-    reminder: { minutesBefore: number; method: 'push' | 'log' }
-  ): void {
-    logger.info('日程提醒已注册', {
-      event: event.summary,
-      minutesBefore: reminder.minutesBefore,
-      method: reminder.method,
-    });
-    // TODO: Chronos.schedule(() => { ... }, new Date(event.start) - minutesBefore)
+  private toUpdatedEventPayload(event: CalendarEvent) {
+    return {
+      id: event.id,
+      summary: event.summary,
+      start: event.start,
+      end: event.end,
+      description: event.description,
+      location: event.location,
+      reminderMinutes: event.reminderMinutes,
+    };
   }
 
   /**

@@ -256,26 +256,37 @@ export class ScheduleHook {
     const { prevEvent, newEvent } = payload;
 
     try {
-      // 仅当时间变化时才重建提醒
       const timeChanged =
         prevEvent.start !== newEvent.start || prevEvent.end !== newEvent.end;
+      const summaryChanged = prevEvent.summary !== newEvent.summary;
+      const reminderChanged = !this.sameReminderMinutes(
+        prevEvent.reminderMinutes,
+        newEvent.reminderMinutes
+      );
 
-      if (timeChanged) {
+      // 时间 / 标题 / 提醒分钟数任一变化都重建提醒，避免旧作业名称或分钟数残留
+      if (timeChanged || summaryChanged || reminderChanged) {
         // 删除旧提醒
         await this.deleteRemindersForEvent(prevEvent.id);
 
-        // 按新时间发布创建事件（让 onCalendarCreated 处理）
+        // 按新事件发布创建事件（让 onCalendarCreated 处理），透传提醒分钟数
         getCalendarEventBus().publish(CalendarEvents.EVENT_CREATED, {
           event: newEvent,
+          reminderMinutes: newEvent.reminderMinutes,
         } as CalendarEventCreatedPayload);
 
-        // 同时更新通知中心的到期时间
-        void this._pushCalendarNotice(newEvent);
+        if (timeChanged) {
+          // 同时更新通知中心的到期时间
+          void this._pushCalendarNotice(newEvent);
+        }
 
-        logger.info('日程时间变更，已重建提醒', {
+        logger.info('日程变更，已重建提醒', {
           eventId: newEvent.id,
           oldStart: prevEvent.start,
           newStart: newEvent.start,
+          timeChanged,
+          summaryChanged,
+          reminderChanged,
         });
       }
     } catch (err) {
@@ -284,6 +295,16 @@ export class ScheduleHook {
         eventId: newEvent.id,
       });
     }
+  }
+
+  /** 比较两个提醒分钟数数组是否等价（undefined 与 undefined 视为相同） */
+  private sameReminderMinutes(
+    prev: number[] | undefined,
+    next: number[] | undefined
+  ): boolean {
+    if (!prev && !next) return true;
+    if (!prev || !next || prev.length !== next.length) return false;
+    return prev.every((value, index) => value === next[index]);
   }
 
   /**

@@ -105,8 +105,8 @@ export async function addCalendarEvent(
     reminder: minutesBefore
       ? { minutesBefore: Number(minutesBefore), method: 'push' as const }
       : undefined,
-    // N-4：ScheduleHook 通过 reminderMinutes 兜底创建提醒（registerReminder 仍是 TODO），
-    // 不传则永远走默认 [15] 分钟，用户设置"提前 N 分钟"静默失效
+    // N-4：提醒统一由 ScheduleHook 按 reminderMinutes 创建，
+    // 不传则走默认 [15] 分钟，用户设置"提前 N 分钟"会静默失效
     reminderMinutes: minutesBefore ? [Number(minutesBefore)] : undefined,
   });
   return { ok: true, event };

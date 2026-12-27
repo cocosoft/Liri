@@ -121,6 +121,76 @@ describe('ModelRouter.setTasks 空串清除语义（K 补充 2-B）', () => {
     delSpy.mockRestore();
   });
 
+  test('null 值按契约清除任务配置（与空串一致）', async () => {
+    const initSpy = spyOn(
+      appModelConfigService,
+      'initialize'
+    ).mockResolvedValue(undefined);
+    const setSpy = spyOn(appModelConfigService, 'setConfig').mockResolvedValue(
+      undefined
+    );
+    const delSpy = spyOn(
+      appModelConfigService,
+      'deleteConfig'
+    ).mockResolvedValue(true);
+
+    try {
+      seed({ tasks: { generator: 'c04a930f-0e02-498c-9427-8b43f1548f22' } });
+      await router.setTasks({ generator: null } as unknown as TaskModelConfig);
+
+      expect(delSpy).toHaveBeenCalledWith('generator');
+      expect(setSpy).not.toHaveBeenCalled();
+      const r = router as unknown as { _taskCache: Map<string, string> };
+      expect(r._taskCache.has('generator')).toBe(false);
+      expect(router.resolveRole('generator')).toBe('');
+    } finally {
+      initSpy.mockRestore();
+      setSpy.mockRestore();
+      delSpy.mockRestore();
+    }
+  });
+
+  test('混合提交：null 清空 + 有值 upsert 同时生效', async () => {
+    const initSpy = spyOn(
+      appModelConfigService,
+      'initialize'
+    ).mockResolvedValue(undefined);
+    const setSpy = spyOn(appModelConfigService, 'setConfig').mockResolvedValue(
+      undefined
+    );
+    const delSpy = spyOn(
+      appModelConfigService,
+      'deleteConfig'
+    ).mockResolvedValue(true);
+
+    try {
+      seed({
+        tasks: {
+          chat: 'old-chat',
+          verifier: 'f7b9d835-8587-4f53-8c24-1a0ab86a6ff6',
+        },
+      });
+      await router.setTasks({
+        chat: 'new-chat',
+        verifier: null,
+      } as unknown as TaskModelConfig);
+
+      expect(setSpy).toHaveBeenCalledWith('chat', {
+        model: 'new-chat',
+        source: 'user',
+      });
+      expect(delSpy).toHaveBeenCalledWith('verifier');
+      const r = router as unknown as { _taskCache: Map<string, string> };
+      expect(r._taskCache.get('chat')).toBe('new-chat');
+      expect(r._taskCache.has('verifier')).toBe(false);
+      expect(router.resolveRole('verifier')).toBe('');
+    } finally {
+      initSpy.mockRestore();
+      setSpy.mockRestore();
+      delSpy.mockRestore();
+    }
+  });
+
   test('default 空串跳过（deleteConfig 禁止删 default，保持静默不 500）', async () => {
     const initSpy = spyOn(
       appModelConfigService,

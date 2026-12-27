@@ -2,7 +2,7 @@
 
 - Issue: [#343](https://github.com/cocosoft/Liri/issues/343) `[bug] 任务分工保存 null 清空路由被静默忽略：setTasks 只处理空串`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/modelRouter.ts`
   - `app/tests/ai/ModelRouterSetTasks.test.ts`（追加用例）
@@ -66,6 +66,9 @@
 - 不改前端 TaskAssignment（已用空串清空）。
 - 不改 `default` 不可删除策略。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #343）
+- `modelRouter.ts`：`setTasks()` 的清除分支放宽为 `else if (taskType !== 'default')`，`''` / `null` / `undefined` 均调用 `deleteConfig` + `_taskCache.delete`；非空值仍 `setConfig source='user'`；`default` 仍跳过。
+- `ModelRouterSetTasks.test.ts` 追加 null 清空与混合提交用例。
+- 验证：定向回归 **31 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`tests/mcp/mcpOfflineSearchFallback.test.ts` 与 2 个 memory 测试既有类型错误）阻断，本次改动文件无类型报错。

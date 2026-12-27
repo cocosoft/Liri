@@ -12,11 +12,11 @@ export function parsePluginIdentifier(pluginId: string): {
   name: string | undefined;
   marketplace: string | undefined;
 } {
-  const parts = pluginId.split('@');
-  if (parts.length === 2) {
+  const atIndex = pluginId.lastIndexOf('@');
+  if (atIndex > 0 && atIndex < pluginId.length - 1) {
     return {
-      name: parts[0],
-      marketplace: parts[1],
+      name: pluginId.slice(0, atIndex),
+      marketplace: pluginId.slice(atIndex + 1),
     };
   }
   return {
@@ -47,7 +47,8 @@ export function buildPluginIdentifier(
  * @returns 是否有效
  */
 export function validatePluginIdentifier(pluginId: string): boolean {
-  // 插件标识符不能包含空格或特殊字符
-  const validPattern = /^[a-zA-Z0-9\-_]+(@[a-zA-Z0-9\-_]+)?$/;
+  // 插件标识符不能包含空格或特殊字符；支持 @scope/name 与可选 @marketplace
+  const validPattern =
+    /^(?:@[a-zA-Z0-9\-_]+\/)?[a-zA-Z0-9\-_]+(@[a-zA-Z0-9\-_]+)?$/;
   return validPattern.test(pluginId);
 }

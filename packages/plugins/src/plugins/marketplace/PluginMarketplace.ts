@@ -764,9 +764,11 @@ export class PluginMarketplace {
             );
           }
         } else if (result.ok && result.closure.length > 1) {
+          const { parsePluginIdentifier } =
+            await import('../utils/pluginIdentifier.js');
           for (const depId of result.closure) {
             if (depId === qualifiedId) continue;
-            const rawName = depId.split('@')[0];
+            const rawName = parsePluginIdentifier(depId).name ?? depId;
             const depPlugin = this.plugins.get(rawName);
             if (depPlugin) {
               resolvedDependencies.push({

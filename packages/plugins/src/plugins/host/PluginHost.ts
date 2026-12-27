@@ -506,7 +506,10 @@ export class PluginHost {
     enabled = true
   ): Promise<void> {
     try {
-      plugin.enabled = enabled;
+      plugin.enabled =
+        enabled &&
+        plugin.state !== PluginState.UNLOADED &&
+        plugin.state !== PluginState.FAILED;
       // 从插件清单提取真实依赖（修复：原实现 dependencies 硬编码空数组）
       const manifest = (plugin.manifest ?? {}) as Record<string, unknown>;
       const manifestDeps = manifest.dependencies;
@@ -1166,12 +1169,21 @@ export class PluginHost {
     }
 
     this._pendingSdkPlugins.delete(pluginId);
-    await this.finalizeSdkPluginRegistration(
-      entry.plugin,
-      services,
-      entry.contextExtras
-    );
-    return true;
+    try {
+      await this.finalizeSdkPluginRegistration(
+        entry.plugin,
+        services,
+        entry.contextExtras
+      );
+      return true;
+    } catch (error) {
+      logger.error(`SDK plugin ${pluginId} 重试激活失败`, { error });
+      this._pendingSdkPlugins.set(pluginId, {
+        ...entry,
+        timedOut: true,
+      });
+      return false;
+    }
   }
 
   /**

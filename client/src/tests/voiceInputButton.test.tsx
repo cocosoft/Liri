@@ -244,6 +244,57 @@ describe("VoiceInputButton · 可访问性", () => {
   });
 });
 
+describe("VoiceInputButton · 语音识别卸载清理", () => {
+  it("组件卸载后 SpeechRecognition 的 onend 不再自动重启", async () => {
+    resetStore(false);
+    const getUserMedia = vi
+      .fn()
+      .mockImplementation(async () => makeStream().stream);
+    setMediaDevices({ getUserMedia });
+
+    let startCalls = 0;
+    let stopCalls = 0;
+    class FakeSpeechRecognition {
+      continuous = false;
+      interimResults = false;
+      lang = "";
+      onresult: ((event: unknown) => void) | null = null;
+      onerror: ((event: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      start(): void {
+        startCalls++;
+      }
+      stop(): void {
+        stopCalls++;
+        this.onend?.();
+      }
+      abort(): void {}
+    }
+    vi.stubGlobal("SpeechRecognition", FakeSpeechRecognition);
+
+    const { container, unmount } = render(
+      <VoiceInputButton isDark={false} onTranscribed={vi.fn()} />,
+    );
+    const button = container.querySelector("button")!;
+
+    fireEvent.mouseDown(button);
+    await waitFor(
+      () => {
+        expect(recorderInstances).toHaveLength(1);
+        expect(useVoiceStore.getState().isRecording).toBe(true);
+      },
+      { timeout: 1500 },
+    );
+    await waitFor(() => expect(startCalls).toBe(1));
+
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(stopCalls).toBeGreaterThanOrEqual(1);
+    expect(startCalls).toBe(1);
+  });
+});
+
 describe("VoiceInputButton · 流式启动失败清理", () => {
   it("pcm collector 启动失败时关闭已建立的 sttStream", async () => {
     resetStore(true);

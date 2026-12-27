@@ -712,10 +712,11 @@ export async function handleRenameNotebook(
     if (typeof body.title !== 'string' || body.title.trim().length === 0) {
       throw new MarkdownNoteError('title is required', 400);
     }
-    const safeTitle = body.title
-      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '')
-      .trim()
-      .slice(0, 80);
+    const safeTitle = Array.from(
+      body.title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim()
+    )
+      .slice(0, 80)
+      .join('');
     if (!safeTitle) throw new MarkdownNoteError('Invalid title', 400);
 
     const canonicalPath = await canonicalizeExistingMarkdown(markdownPath);
@@ -1230,7 +1231,8 @@ export async function handleSearchNotebooks(
     const hits: NoteSearchHit[] = filterNoteSearch(
       query,
       candidates,
-      options.limit ?? 20
+      options.limit ?? 20,
+      options.offset ?? 0
     ).map(({ summary, snippet }) => ({
       ...summary,
       ...(snippet ? { snippet } : {}),

@@ -1320,6 +1320,27 @@ export async function handleCalendarAdd(
 }
 
 /**
+ * 从 URL.pathname 提取日历路由 ID（忽略 query，去尾斜杠，可选剥离固定后缀）。
+ * 禁止直接切 req.url，避免 query/尾斜杠污染 ID。
+ */
+function extractCalendarRouteId(
+  req: http.IncomingMessage,
+  prefix: string,
+  suffix = ''
+): string {
+  const url = new URL(
+    req.url!,
+    `http://${req.headers.host ?? LOCAL_SERVICE_HOST}`
+  );
+  let rest = url.pathname.split(prefix)[1] ?? '';
+  rest = rest.replace(/\/+$/, '');
+  if (suffix && rest.endsWith(suffix)) {
+    rest = rest.slice(0, -suffix.length);
+  }
+  return rest;
+}
+
+/**
  * 日历路由错误统一响应：CalendarError 按错误码映射 400/404（禁止文案匹配），
  * 其它未知异常上报并返回 500 通用错误。
  */
@@ -1356,8 +1377,7 @@ export async function handleCalendarUpdate(
 ): Promise<void> {
   try {
     // N-9：用 URL.pathname 提取 id，避免 query/尾斜杠污染（否则白名单校验 500）
-    const url = new URL(req.url!, `http://${req.headers.host}`);
-    const id = url.pathname.split('/v1/calendar/events/')[1];
+    const id = extractCalendarRouteId(req, '/v1/calendar/events/');
     const body = JSON.parse(await readBody(req));
 
     const { updateCalendarEvent } =
@@ -1392,8 +1412,7 @@ export async function handleCalendarDelete(
 ): Promise<void> {
   try {
     // N-9：用 URL.pathname 提取 id，避免 query 污染
-    const url = new URL(req.url!, `http://${req.headers.host}`);
-    const id = url.pathname.split('/v1/calendar/events/')[1];
+    const id = extractCalendarRouteId(req, '/v1/calendar/events/');
 
     const { deleteCalendarEvent } =
       await import('@openliri/office/calendar/api/calendarApiService');
@@ -1786,7 +1805,7 @@ export async function handleCalendarExport(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const id = req.url!.split('/v1/calendar/export/')[1];
+    const id = extractCalendarRouteId(req, '/v1/calendar/export/');
 
     const { exportCalendarIcs } =
       await import('@openliri/office/calendar/api/calendarApiService');
@@ -1820,7 +1839,7 @@ export async function handleCalendarUpdateStatus(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const id = req.url!.split('/v1/calendar/events/')[1].split('/status')[0];
+    const id = extractCalendarRouteId(req, '/v1/calendar/events/', '/status');
     const body = JSON.parse(await readBody(req));
 
     const { updateCalendarEventStatus } =

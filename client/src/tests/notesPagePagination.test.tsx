@@ -356,4 +356,51 @@ describe("笔记列表分页/加载更多 (#1391)", () => {
     ).map((option) => option.value);
     expect(folderOptions).toContain("未加载目录");
   });
+
+  it("刷新按钮保留已加载页数，当前页外选中笔记不消失", async () => {
+    const many = Array.from({ length: 51 }, (_, index) =>
+      makeNote(
+        `note-${index + 1}`,
+        new Date(
+          Date.UTC(2026, 11, 27, 4, 0, 0) - index * 60_000,
+        ).toISOString(),
+      ),
+    );
+    mocks.listNotesPage.mockImplementation(
+      (params?: { limit?: number; offset?: number }) => {
+        const offset = params?.offset ?? 0;
+        const limit = params?.limit ?? 50;
+        return Promise.resolve({
+          notebooks: many.slice(offset, offset + limit),
+          total: many.length,
+        });
+      },
+    );
+    mocks.getNote.mockImplementation(async (id: string) => {
+      return many.find((note) => note.id === id) ?? many[0];
+    });
+    render(<NotesPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId("notebook-note-note-1")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("notes-load-more"));
+    await waitFor(() => {
+      expect(screen.getByTestId("notebook-note-note-51")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("notebook-note-note-51"));
+    await waitFor(() => {
+      expect(screen.getByTestId("notebook-notes-content")).toHaveValue(
+        "content note-51",
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+    await waitFor(() => {
+      expect(mocks.listNotesPage).toHaveBeenCalledWith({
+        limit: 51,
+        offset: 0,
+      });
+      expect(screen.getByTestId("notebook-note-note-51")).toBeInTheDocument();
+    });
+  });
 });

@@ -15,6 +15,7 @@ import { searchNotesBucketSafe } from './notebook-knowledge-bridge';
 // 2026-10-01 D-186（子批 C）：`SandboxPermission` 是 core 叶子 ⇒ 相对直连，消除 `infrastructure -> app`。
 import { SandboxPermission } from '@openliri/kernel/sandboxPermission.js';
 import { sanitizeFileName } from '@openliri/service/services/file/fileNaming';
+import { yamlQuote } from '@openliri/knowledge/frontmatter';
 
 import { handleError } from '@openliri/infra/error';
 import {
@@ -666,7 +667,7 @@ export async function handleUpdateKnowledge(
 
     let fileContent: string;
     if (title && content) {
-      fileContent = `---\ntitle: "${title}"\nupdated_at: ${Date.now()}\n---\n\n${content}\n`;
+      fileContent = `---\ntitle: ${yamlQuote(title)}\nupdated_at: ${Date.now()}\n---\n\n${content}\n`;
     } else if (content) {
       fileContent = content;
     } else {
@@ -940,9 +941,9 @@ export async function handleSaveFromChat(
     const now = new Date().toISOString();
     const frontmatter = [
       '---',
-      `title: "${title.replace(/"/g, '\\"')}"`,
+      `title: ${yamlQuote(title)}`,
       `source: "${sourceValue}"`,
-      sessionId ? `savedFrom: "${sessionId}"` : '',
+      sessionId ? `savedFrom: ${yamlQuote(sessionId)}` : '',
       `savedAt: "${now}"`,
       '---',
       '',
@@ -1036,12 +1037,12 @@ export async function handleKnowledgeUpload(
       const rawContent = rawBuffer.toString('utf-8');
       const frontmatter = [
         '---',
-        `title: "${safeName.replace(/\.md$/i, '')}"`,
+        `title: ${yamlQuote(safeName.replace(/\.md$/i, ''))}`,
         `source: "upload"`,
         `uploadedAt: "${now}"`,
-        category ? `category: "${category}"` : '',
+        category ? `category: ${yamlQuote(category)}` : '',
         tagList.length > 0
-          ? `tags: [${tagList.map((t: string) => `"${t}"`).join(', ')}]`
+          ? `tags: [${tagList.map(yamlQuote).join(', ')}]`
           : '',
         '---',
         '',
@@ -1104,15 +1105,15 @@ export async function handleKnowledgeUpload(
       const fullPath = join(knowledgeRoot, docRelativePath);
       const docContent = [
         '---',
-        `title: "${nameStem}"`,
+        `title: ${yamlQuote(nameStem)}`,
         `source: "upload-extracted"`,
         `uploadedAt: "${now}"`,
-        category ? `category: "${category}"` : '',
+        category ? `category: ${yamlQuote(category)}` : '',
         tagList.length > 0
-          ? `tags: [${tagList.map((t: string) => `"${t}"`).join(', ')}]`
+          ? `tags: [${tagList.map(yamlQuote).join(', ')}]`
           : '',
-        `originalFile: "${baseName}/raw/${originalRawName}"`,
-        `originalFormat: "${ext}"`,
+        `originalFile: ${yamlQuote(`${baseName}/raw/${originalRawName}`)}`,
+        `originalFormat: ${yamlQuote(ext)}`,
         '---',
         '',
         extractedContent,
@@ -1141,14 +1142,14 @@ export async function handleKnowledgeUpload(
 
       const frontmatter = [
         '---',
-        `title: "${safeName}"`,
+        `title: ${yamlQuote(safeName)}`,
         `source: "upload"`,
         `uploadedAt: "${now}"`,
-        category ? `category: "${category}"` : '',
+        category ? `category: ${yamlQuote(category)}` : '',
         tagList.length > 0
-          ? `tags: [${tagList.map((t: string) => `"${t}"`).join(', ')}]`
+          ? `tags: [${tagList.map(yamlQuote).join(', ')}]`
           : '',
-        `originalFormat: "${ext}"`,
+        `originalFormat: ${yamlQuote(ext)}`,
         `needsCompile: true`,
         '---',
         '',
@@ -1558,17 +1559,17 @@ export async function handleImportFromFile(
     if (!rawContent.startsWith('---')) {
       const frontmatter = [
         '---',
-        `title: "${originalName.replace(/\.md$/i, '')}"`,
+        `title: ${yamlQuote(originalName.replace(/\.md$/i, ''))}`,
         `source: "import"`,
         `importedAt: "${now}"`,
         tagList.length > 0
-          ? `tags: [${tagList.map((t: string) => `"${t}"`).join(', ')}]`
+          ? `tags: [${tagList.map(yamlQuote).join(', ')}]`
           : '',
         KNOWLEDGE_CONVERT_BINARY_EXTENSIONS.has(ext)
-          ? `originalFormat: "${ext}"`
+          ? `originalFormat: ${yamlQuote(ext)}`
           : '',
         KNOWLEDGE_CONVERT_BINARY_EXTENSIONS.has(ext)
-          ? `originalFile: "${filePath}"`
+          ? `originalFile: ${yamlQuote(filePath)}`
           : '',
         '---',
         '',
@@ -1687,8 +1688,7 @@ export async function handleUpdateKnowledgeDoc(
 
           for (const line of fmLines) {
             if (title && line.startsWith('title:')) {
-              const escapedTitle = title.replace(/"/g, '\\"');
-              frontmatterLines.push(`title: "${escapedTitle}"`);
+              frontmatterLines.push(`title: ${yamlQuote(title)}`);
             } else if (hasTags && line.startsWith('tags:')) {
               continue;
             } else if (hasCategory && line.startsWith('category:')) {
@@ -1705,11 +1705,11 @@ export async function handleUpdateKnowledgeDoc(
           }
 
           if (hasTags) {
-            const tagStr = tags.map((t: string) => `"${t}"`).join(', ');
+            const tagStr = tags.map(yamlQuote).join(', ');
             frontmatterLines.push(`tags: [${tagStr}]`);
           }
           if (hasCategory) {
-            frontmatterLines.push(`category: "${category}"`);
+            frontmatterLines.push(`category: ${yamlQuote(category)}`);
           }
           // KB-P1-6（2026-08-27）：保存/标签更新时刷新 frontmatter 时间戳，
           // 统一 updated_at 数字格式（旧文件 updatedAt: "ISO" 一并收敛）
@@ -1796,7 +1796,7 @@ export async function handleUpdateKnowledgeDoc(
 
     const newContent = [
       '---',
-      title ? `title: "${title.replace(/"/g, '\\"')}"` : 'title: "未命名文档"',
+      title ? `title: ${yamlQuote(title)}` : 'title: "未命名文档"',
       // KB-P2-14（2026-08-27）：新建分支时间戳与主分支 KB-P1-6 统一为
       // `updated_at: 数字`，避免 frontmatter 里 updatedAt: "ISO" 与数字格式并存
       `updated_at: ${Date.now()}`,
@@ -1943,7 +1943,7 @@ export async function handleBatchTagKnowledge(
       }
 
       const mergedTags = [...new Set([...existingTags, ...tags])];
-      const tagStr = mergedTags.map((t) => `"${t}"`).join(', ');
+      const tagStr = mergedTags.map(yamlQuote).join(', ');
 
       // KB-BT（2026-08-27）：批量打标签同步刷新 updated_at（与 update-doc 分支
       // KB-P1-6 一致，旧文件 updatedAt: ISO 一并收敛为数字格式）

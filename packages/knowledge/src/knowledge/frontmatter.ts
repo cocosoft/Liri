@@ -19,6 +19,11 @@ export interface KnowledgeFrontmatterResult {
   body: string;
 }
 
+/** 将任意标量序列化为 YAML 双引号安全字符串（兼容引号、反斜杠、换行） */
+export function yamlQuote(value: unknown): string {
+  return JSON.stringify(String(value ?? ''));
+}
+
 export function parseKnowledgeFrontmatter(
   content: string
 ): KnowledgeFrontmatterResult {

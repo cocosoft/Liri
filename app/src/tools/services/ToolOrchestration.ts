@@ -183,42 +183,65 @@ export class ToolOrchestration {
       );
     }
 
-    return new Promise((resolve) => {
-      const timeout = setTimeout(() => {
-        resolve(this.createErrorResult(toolCall.id, 'Tool execution timeout'));
-      }, this.config.timeout);
+    if (signal?.aborted) {
+      return this.createErrorResult(toolCall.id, 'Tool execution aborted');
+    }
 
-      const abortHandler = () => {
-        clearTimeout(timeout);
-        resolve(this.createErrorResult(toolCall.id, 'Tool execution aborted'));
+    return new Promise((resolve) => {
+      let settled = false;
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      let abortHandler: () => void = () => {};
+
+      const resolveOnce = (result: ToolResult) => {
+        if (settled) return;
+        settled = true;
+        if (timeout !== undefined) clearTimeout(timeout);
+        if (signal) signal.removeEventListener('abort', abortHandler);
+        resolve(result);
+      };
+      abortHandler = () => {
+        resolveOnce(
+          this.createErrorResult(toolCall.id, 'Tool execution aborted')
+        );
       };
 
+      timeout = setTimeout(() => {
+        resolveOnce(
+          this.createErrorResult(toolCall.id, 'Tool execution timeout')
+        );
+      }, this.config.timeout);
+
       if (signal) {
-        signal.addEventListener('abort', abortHandler);
+        signal.addEventListener('abort', abortHandler, { once: true });
       }
 
-      tool
-        .execute(toolCall.input, context as unknown as ToolUseContext)
-        .then((result) => {
-          clearTimeout(timeout);
-          if (signal) signal.removeEventListener('abort', abortHandler);
-          resolve(
-            createToolResult(result.content, {
-              executionId: toolCall.id,
-              error: result.error,
-            })
-          );
-        })
-        .catch((error) => {
-          clearTimeout(timeout);
-          if (signal) signal.removeEventListener('abort', abortHandler);
-          resolve(
-            this.createErrorResult(
-              toolCall.id,
-              error instanceof Error ? error.message : String(error)
-            )
-          );
-        });
+      try {
+        tool
+          .execute(toolCall.input, context as unknown as ToolUseContext)
+          .then((result) => {
+            resolveOnce(
+              createToolResult(result.content, {
+                executionId: toolCall.id,
+                error: result.error,
+              })
+            );
+          })
+          .catch((error) => {
+            resolveOnce(
+              this.createErrorResult(
+                toolCall.id,
+                error instanceof Error ? error.message : String(error)
+              )
+            );
+          });
+      } catch (error) {
+        resolveOnce(
+          this.createErrorResult(
+            toolCall.id,
+            error instanceof Error ? error.message : String(error)
+          )
+        );
+      }
     });
   }
 

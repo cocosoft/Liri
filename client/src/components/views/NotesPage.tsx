@@ -480,11 +480,14 @@ export default function NotesPage() {
           .split("\n")
           .map((line) => line.trim())
           .find((line) => line.length > 0) ?? "";
-      const derivedTitle = firstLine
-        .replace(/^#+\s*/, "")
-        .replace(/[*_`>~-]/g, "")
-        .trim()
-        .slice(0, 30);
+      const derivedTitle = Array.from(
+        firstLine
+          .replace(/^#+\s*/, "")
+          .replace(/[*_`>~-]/g, "")
+          .trim(),
+      )
+        .slice(0, 30)
+        .join("");
       const trimmedTitle = title.trim() || derivedTitle;
       if (!trimmedTitle && trimmedContent.trim().length === 0) return;
       setSaving(true);
@@ -835,7 +838,7 @@ export default function NotesPage() {
     setError(null);
     try {
       await notebookService.purgeTrash();
-      setTrashItems([]);
+      setTrashItems((prev) => (prev === null ? null : []));
       toastInfo(t("notebookNotes.trashCleared"));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

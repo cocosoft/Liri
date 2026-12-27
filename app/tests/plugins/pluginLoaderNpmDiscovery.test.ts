@@ -1,0 +1,170 @@
+import { afterEach, describe, expect, it } from 'bun:test';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PluginLoader } from '@openliri/plugins/core/PluginLoader';
+import { PluginHost } from '@openliri/plugins/host/PluginHost';
+import type { PluginHostPorts } from '@openliri/plugins/host/pluginHostPorts';
+import { resetKernelServiceRegistry } from '@openliri/plugins/api/KernelServiceRegistry';
+
+const stubPorts: PluginHostPorts = {
+  bundled: { scan: () => [] },
+  skillsFallback: {
+    createFallbackLoader: () => () => undefined,
+    attachPluginRegistry: () => {},
+  },
+  python: {
+    create: async () => {
+      throw new Error('python runtime not used');
+    },
+    resolveConfig: () => null,
+  },
+};
+
+const temps: string[] = [];
+const hosts: PluginHost[] = [];
+
+function makeRoot(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'liri-npm-discovery-'));
+  temps.push(dir);
+  return dir;
+}
+
+function writeManifest(dir: string, id: string): void {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, 'plugin.json'),
+    JSON.stringify({
+      id,
+      name: id,
+      version: '1.0.0',
+      description: 'probe plugin',
+    }),
+    'utf8'
+  );
+}
+
+afterEach(async () => {
+  for (const host of hosts.splice(0)) {
+    try {
+      await host.destroy();
+    } catch {
+      // cleanup best effort
+    }
+  }
+  resetKernelServiceRegistry();
+  for (const dir of temps.splice(0)) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // cleanup best effort
+    }
+  }
+});
+
+describe('PluginLoader node_modules 包发现（Issue #712）', () => {
+  it('发现 node_modules 普通包与 scoped 包中的 plugin.json', async () => {
+    const root = makeRoot();
+    writeManifest(join(root, 'node_modules', 'demo-plugin'), 'demo-plugin');
+    writeManifest(
+      join(root, 'node_modules', '@scope', 'scoped-plugin'),
+      'scoped-plugin'
+    );
+    const loader = new PluginLoader({
+      pluginDirectories: [root],
+      autoLoad: false,
+    });
+    await loader.initialize();
+
+    const plain = loader.getPlugin('demo-plugin');
+    expect(plain).toBeDefined();
+    expect(plain?.path).toBe(join(root, 'node_modules', 'demo-plugin'));
+    const scoped = loader.getPlugin('scoped-plugin');
+    expect(scoped).toBeDefined();
+    expect(scoped?.path).toBe(
+      join(root, 'node_modules', '@scope', 'scoped-plugin')
+    );
+  });
+
+  it('refreshDiscovery 发现初始化后新安装的包且不重复注册', async () => {
+    const root = makeRoot();
+    const loader = new PluginLoader({
+      pluginDirectories: [root],
+      autoLoad: false,
+    });
+    await loader.initialize();
+    expect(loader.getPlugin('late-plugin')).toBeUndefined();
+
+    writeManifest(join(root, 'node_modules', 'late-plugin'), 'late-plugin');
+    await loader.refreshDiscovery();
+    expect(loader.getPlugin('late-plugin')).toBeDefined();
+
+    let registered = 0;
+    loader.on('registered', () => {
+      registered += 1;
+    });
+    await loader.refreshDiscovery();
+    expect(registered).toBe(0);
+  });
+
+  it('PluginHost.loadPlugin 在首次找不到时刷新发现新安装的包', async () => {
+    const root = makeRoot();
+    const host = new PluginHost(
+      { pluginDirectories: [root], autoLoad: false },
+      {},
+      stubPorts
+    );
+    hosts.push(host);
+    const first = await host.loadPlugin('late-plugin');
+    expect(first.success).toBe(false);
+
+    writeManifest(join(root, 'node_modules', 'late-plugin'), 'late-plugin');
+    await host.loadPlugin('late-plugin');
+    expect(host.getPlugin('late-plugin')).toBeDefined();
+    expect(host.getPluginInfoList().map((p) => p.id)).toContain('late-plugin');
+  });
+});
+
+describe('PluginLoader 清理缺失目录条目（Issue #713）', () => {
+  it('refreshDiscovery 删除磁盘目录已不存在的插件条目', async () => {
+    const root = makeRoot();
+    const pluginDir = join(root, 'stale-plugin');
+    writeManifest(pluginDir, 'stale-plugin');
+    const loader = new PluginLoader({
+      pluginDirectories: [root],
+      autoLoad: false,
+    });
+    await loader.initialize();
+    expect(loader.getPlugin('stale-plugin')).toBeDefined();
+
+    rmSync(pluginDir, { recursive: true, force: true });
+    await loader.refreshDiscovery();
+    expect(loader.getPlugin('stale-plugin')).toBeUndefined();
+  });
+
+  it('PluginHost.getPluginInfoList 不返回目录已删除的插件', async () => {
+    const root = makeRoot();
+    const pluginDir = join(root, 'stale-plugin');
+    writeManifest(pluginDir, 'stale-plugin');
+    const host = new PluginHost(
+      { pluginDirectories: [root], autoLoad: false },
+      {},
+      stubPorts
+    );
+    hosts.push(host);
+    await host.loadPlugin('stale-plugin');
+    expect(host.getPluginInfoList().map((p) => p.id)).toContain('stale-plugin');
+
+    rmSync(pluginDir, { recursive: true, force: true });
+    expect(host.getPluginInfoList().map((p) => p.id)).not.toContain(
+      'stale-plugin'
+    );
+    expect(existsSync(pluginDir)).toBe(false);
+  });
+});

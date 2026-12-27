@@ -120,19 +120,8 @@ export class PluginLoader extends EventEmitter {
       }
 
       try {
-        const items = readdirSync(dir, { withFileTypes: true });
-
-        for (const item of items) {
-          if (!item.isDirectory()) {
-            continue;
-          }
-
-          const pluginPath = join(dir, item.name);
-          const manifestPath = join(pluginPath, 'plugin.json');
-
-          if (existsSync(manifestPath)) {
-            await this.registerPlugin(pluginPath);
-          }
+        for (const pluginPath of this.collectPluginPaths(dir)) {
+          await this.registerPlugin(pluginPath);
         }
       } catch (error) {
         this.emit('error', {
@@ -144,6 +133,73 @@ export class PluginLoader extends EventEmitter {
     }
 
     this.emit('discovered', { count: this.plugins.size });
+  }
+
+  /**
+   * 收集某插件根目录下的插件目录：
+   * - 顶层子目录（带 plugin.json）
+   * - `<dir>/node_modules` 下普通包与 `@scope/pkg` 包（带 plugin.json）
+   */
+  private collectPluginPaths(dir: string): string[] {
+    const paths: string[] = [];
+    const items = readdirSync(dir, { withFileTypes: true });
+
+    for (const item of items) {
+      if (!item.isDirectory() || item.name.startsWith('.')) {
+        continue;
+      }
+
+      if (item.name === 'node_modules') {
+        const nodeModules = join(dir, 'node_modules');
+        const packages = readdirSync(nodeModules, { withFileTypes: true });
+        for (const pkg of packages) {
+          if (!pkg.isDirectory() || pkg.name.startsWith('.')) {
+            continue;
+          }
+          const pkgPath = join(nodeModules, pkg.name);
+          if (pkg.name.startsWith('@')) {
+            const scoped = readdirSync(pkgPath, { withFileTypes: true });
+            for (const sub of scoped) {
+              if (!sub.isDirectory() || sub.name.startsWith('.')) continue;
+              const scopedPath = join(pkgPath, sub.name);
+              if (existsSync(join(scopedPath, 'plugin.json'))) {
+                paths.push(scopedPath);
+              }
+            }
+            continue;
+          }
+          if (existsSync(join(pkgPath, 'plugin.json'))) {
+            paths.push(pkgPath);
+          }
+        }
+        continue;
+      }
+
+      const pluginPath = join(dir, item.name);
+      if (existsSync(join(pluginPath, 'plugin.json'))) {
+        paths.push(pluginPath);
+      }
+    }
+
+    return paths;
+  }
+
+  /** 清理磁盘路径已不存在的插件条目（卸载/删除目录后避免残留） */
+  pruneMissingPlugins(): string[] {
+    const removed: string[] = [];
+    for (const [id, plugin] of this.plugins) {
+      if (!existsSync(plugin.path)) {
+        this.plugins.delete(id);
+        removed.push(id);
+      }
+    }
+    return removed;
+  }
+
+  /** 重新扫描插件目录（清理缺失条目 + 发现新安装包；不覆盖已存在插件） */
+  async refreshDiscovery(): Promise<void> {
+    this.pruneMissingPlugins();
+    await this.discoverPlugins();
   }
 
   /**
@@ -163,6 +219,12 @@ export class PluginLoader extends EventEmitter {
           errors: validationResult.errors,
         });
         return;
+      }
+
+      const existing = this.plugins.get(manifest.id);
+      if (existing) {
+        if (existsSync(existing.path)) return;
+        this.plugins.delete(manifest.id);
       }
 
       // 创建插件实例

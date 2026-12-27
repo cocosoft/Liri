@@ -45,6 +45,7 @@ export function createQRGenerateTool(): Tool {
       {
         name: 'format',
         type: 'string',
+        enum: ['png', 'svg'],
         description: 'Output format (png, svg)',
         required: false,
       },
@@ -96,9 +97,35 @@ export function createQRGenerateTool(): Tool {
       }
 
       try {
-        const options: Record<string, unknown> = {};
+        // Issue #1525：format 运行期白名单（png/svg），未传时按输出扩展名推断
+        const rawFormat =
+          typeof input.format === 'string' && input.format.trim() !== ''
+            ? input.format.trim().toLowerCase()
+            : undefined;
+        if (
+          rawFormat !== undefined &&
+          rawFormat !== 'png' &&
+          rawFormat !== 'svg'
+        ) {
+          const message = `Unsupported format: ${String(input.format)}`;
+          return {
+            status: ToolExecutionStatus.FAILURE,
+            failureKind: 'tool_error',
+            error: message,
+            executionTime: Date.now() - startTime,
+            output: '',
+            errorOutput: message,
+            metadata: { errorCode: MediaErrorCode.PROCESS_FAILED },
+            executionId: `qr_gen_${Date.now()}`,
+            toolName: 'media_qr_generate',
+            timestamp: Date.now(),
+          };
+        }
+        const format =
+          rawFormat ??
+          (safeOutput.path!.toLowerCase().endsWith('.svg') ? 'svg' : 'png');
+        const options: Record<string, unknown> = { format };
         if (input.size !== undefined) options.size = input.size as number;
-        if (input.format !== undefined) options.format = input.format as string;
 
         const success = await qrCodeManager.generate(
           text,
@@ -191,6 +218,7 @@ export function createQRGenerateTool(): Tool {
           {
             name: 'format',
             type: 'string',
+            enum: ['png', 'svg'],
             description: 'Output format (png, svg)',
             required: false,
           },

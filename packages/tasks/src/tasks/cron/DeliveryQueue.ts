@@ -30,12 +30,15 @@ CREATE TABLE IF NOT EXISTS delivery_queue (
 CREATE INDEX IF NOT EXISTS idx_delivery_status ON delivery_queue(status);
 CREATE INDEX IF NOT EXISTS idx_delivery_retry ON delivery_queue(next_retry_at);
 CREATE INDEX IF NOT EXISTS idx_delivery_job ON delivery_queue(job_id);
+CREATE INDEX IF NOT EXISTS idx_delivery_finished_retention ON delivery_queue(status, updated_at);
 `;
 
 export interface DeliveryQueueConfig {
   baseRetryDelayMs: number;
   maxRetryDelayMs: number;
   defaultMaxAttempts: number;
+  /** completed/failed 历史记录保留期（毫秒，默认 7 天） */
+  finishedRetentionMs: number;
 }
 
 export interface DeliveryQueueEntry {
@@ -77,10 +80,13 @@ export interface DeliveryQueueStats {
   total: number;
 }
 
+const DEFAULT_FINISHED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
 const DEFAULT_CONFIG: DeliveryQueueConfig = {
   baseRetryDelayMs: 1000,
   maxRetryDelayMs: 60000,
   defaultMaxAttempts: 5,
+  finishedRetentionMs: DEFAULT_FINISHED_RETENTION_MS,
 };
 
 function rowToEntry(row: any): DeliveryQueueEntry {
@@ -106,6 +112,11 @@ export class DeliveryQueue {
   constructor(dbPath: string, config?: Partial<DeliveryQueueConfig>) {
     this.dbPath = dbPath;
     this.config = { ...DEFAULT_CONFIG, ...config };
+  }
+
+  /** 队列 DB 路径（用于跨进程处理锁按 DB 隔离） */
+  getDbPath(): string {
+    return this.dbPath;
   }
 
   async init(): Promise<void> {
@@ -337,6 +348,35 @@ export class DeliveryQueue {
   }
 
   /** 获取统计信息 */
+  /** 清理超过保留期的 completed/failed 历史记录（pending/processing 永不清理） */
+  async pruneFinished(nowMs: number = Date.now()): Promise<number> {
+    const db = this.ensureDb();
+    const retentionMs =
+      Number.isFinite(this.config.finishedRetentionMs) &&
+      this.config.finishedRetentionMs > 0
+        ? this.config.finishedRetentionMs
+        : DEFAULT_FINISHED_RETENTION_MS;
+    const cutoff = nowMs - retentionMs;
+    return new Promise((resolve, reject) => {
+      db.run(
+        `DELETE FROM ${TABLE_DELIVERY_QUEUE}
+         WHERE status IN ('completed', 'failed') AND updated_at < ?`,
+        [cutoff],
+        function (this: { changes?: number }, err: Error | null) {
+          if (err) {
+            handleError(err, {
+              module: 'tasks:cron:delivery',
+              action: '清理投递历史失败',
+            });
+            reject(err);
+            return;
+          }
+          resolve(this.changes ?? 0);
+        }
+      );
+    });
+  }
+
   async getStats(): Promise<DeliveryQueueStats> {
     const db = this.ensureDb();
     return new Promise((resolve, reject) => {

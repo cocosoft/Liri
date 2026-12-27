@@ -312,6 +312,50 @@ describe('A6-1-2b calendarApiService', () => {
     ).resolves.toEqual(['a', 'b']);
   });
 
+  it('getMergedCalendarEvents：手动日程源失败降级为 errors[calendar]，仍查询 Cron/AI', async () => {
+    const baseTool = makeFakeTool([]).tool;
+    const failingTool: CalendarToolLike = {
+      ...baseTool,
+      async list() {
+        throw new Error('calendar dir broken');
+      },
+    };
+    let gotEvents: CalendarEvent[] | null = null;
+    const merger: CalendarMergerLike = {
+      async init() {},
+      async getMergedEvents(_range, events) {
+        gotEvents = events;
+        return {
+          data: { calendarEvents: events, cronEvents: [], aiSchedules: [] },
+          errors: [
+            { source: 'ai', code: 'AI_INDEX_ERROR', message: 'ai fail' },
+          ],
+          timestamp: 't',
+        };
+      },
+      async close() {},
+    };
+    const result = await getMergedCalendarEvents(
+      { start: '2026-01-01', end: '2026-01-02' },
+      {
+        createCalendarTool: () => failingTool,
+        createCronJobStore: () => fakeStore,
+        createMerger: () => merger,
+      }
+    );
+    expect(gotEvents).toEqual([]);
+    expect(result).toMatchObject({
+      errors: [
+        {
+          source: 'calendar',
+          code: 'CALENDAR_LOAD_ERROR',
+          message: '手动日程数据加载失败，请稍后重试',
+        },
+        { source: 'ai', code: 'AI_INDEX_ERROR', message: 'ai fail' },
+      ],
+    });
+  });
+
   it('getMergedCalendarEvents：注入 CronJobStore 端口；异常时仍关闭连接', async () => {
     const { tool } = makeFakeTool([evt('a', '2026-01-01', '2026-01-01')]);
     let closed = 0;

@@ -164,7 +164,7 @@ export function pruneExpiredAuthTokens(now: number = Date.now()): number {
 
 function extractBearerToken(req: http.IncomingMessage): string {
   const authHeader = req.headers['authorization'] || '';
-  return authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+  return authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
 }
 
 /** 测试注入：替换用户存储（避免写真实 `{data}/auth/users.json`）；生产路径不调用 */
@@ -235,7 +235,7 @@ export type AdminCheckResult = 'ok' | 'unauthorized' | 'forbidden';
 export function checkAdminRequest(req: http.IncomingMessage): AdminCheckResult {
   const authHeader = req.headers['authorization'] || '';
   if (authHeader.startsWith('Bearer ')) {
-    const token = authHeader.slice(7);
+    const token = authHeader.slice(7).trim();
     const session = getAuthSession(token);
     if (session) {
       return session.permissions.includes('admin') ? 'ok' : 'forbidden';

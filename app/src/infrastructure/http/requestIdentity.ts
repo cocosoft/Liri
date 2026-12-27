@@ -52,7 +52,7 @@ export async function resolveRequestPrincipal(
   const header = req.headers['authorization'] ?? '';
   if (!header.startsWith('Bearer ')) return LOCAL_PRINCIPAL;
 
-  const token = header.slice(7);
+  const token = header.slice(7).trim();
   if (!token) return LOCAL_PRINCIPAL;
 
   const { getAuthSession, resolveRoleFromPermissions } =

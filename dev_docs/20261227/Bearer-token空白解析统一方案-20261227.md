@@ -24,17 +24,17 @@
 - （LocalHTTPServiceHelpers.extractBearerToken 已 trim，无需改。）
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（注入 authTokens，afterEach 清理；保存恢复 env LIRI_HTTP_HOST 等如需要）：
+- [x] **Step 1: 写失败测试**（注入 authTokens，afterEach 清理；保存恢复 env LIRI_HTTP_HOST 等如需要）：
   - `authTokens.set('tok-1', {username:'alice', permissions:['read','write'], tenantId:'acme', expiresAt: Date.now()+60_000})`；
   - req headers `{authorization: 'Bearer  tok-1'}`（Bearer 后两个空格）：`hasValidBearerSession` true 且 `resolveRequestPrincipal(req)` 返回 tenantId 'acme'、userId 'alice'（当前返回 local/local 失败）；
   - 尾随空格 `'Bearer tok-1  '` 同样正确；
   - `checkAdminRequest` 对 `Bearer  <admin-token>`（admin session）返回 'ok'（当前 401/unauthorized 失败）；
   - `handleAuthLogout`/`extractBearerToken` 空白变体能删除 token（可选）；
   - 空/仅空白 Bearer：hasValidBearerSession false、resolveRequestPrincipal 返回 LOCAL_PRINCIPAL、checkAdminRequest 'unauthorized'（既有语义保持）。
-- [ ] **Step 2: 验证失败**：身份回落/checkAdmin 不一致。
-- [ ] **Step 3: 最小实现**：四处 trim 统一。
-- [ ] **Step 4: 验证通过**：新测试 + requestIdentity/requireBearer/authSessionSecurity/AuthAdminCheck 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：身份回落/checkAdmin 不一致。
+- [x] **Step 3: 最小实现**：四处 trim 统一。
+- [x] **Step 4: 验证通过**：新测试 + requestIdentity/requireBearer/authSessionSecurity/AuthAdminCheck 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

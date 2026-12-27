@@ -2,7 +2,7 @@
 
 - Issue: [#953](https://github.com/cocosoft/Liri/issues/953) `[bug] FallbackChain timeoutMs 按单个供应商重复计时，回退链总超时预算不生效`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/router/FallbackChain.ts`
   - `app/tests/ai/fallbackChainTimeoutBudget.test.ts`（新增）
@@ -68,6 +68,9 @@
 - 不改 SmartRouter/RetryPolicy 的回退编排顺序。
 - 不新增可配置每项超时字段。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #953）
+- `FallbackChain.ts`：循环前设置共享 `deadline = Date.now() + timeoutMs`；每轮计算 `remaining = deadline - Date.now()`，`<=0` 时记录 `FallbackChain: 超过回退链总超时 ${timeoutMs}ms` 并 break；否则以 remaining 设置 abort timer；保留 catch/finally/AggregateError 行为。
+- 新增 `fallbackChainTimeoutBudget.test.ts`：两供应商挂起场景断言只尝试第一个（预算耗尽不启动后续）；单 fallback AbortSignal 回归。
+- 验证：智能路由定向回归 **27 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/mcp`、`tests/memory`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

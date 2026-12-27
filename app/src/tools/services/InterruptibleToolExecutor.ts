@@ -145,5 +145,11 @@ export class InterruptibleToolExecutor {
    */
   updateConfig(config: Partial<InterruptibleExecutorConfig>): void {
     this.config = { ...this.config, ...config };
+    this.orchestration.updateConfig({
+      maxConcurrency: this.config.maxConcurrency,
+      timeout: this.config.timeout,
+      maxRetries: this.config.maxRetries,
+      enableInterruption: this.config.enableInterruption,
+    });
   }
 }

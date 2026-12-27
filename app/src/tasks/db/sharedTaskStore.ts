@@ -16,24 +16,50 @@
  * - 已认证身份 ⇒ `<data>/tenants/<tenantId>/app.db`，任务状态/审计不跨租户串用。
  */
 import { resolveTenantDbPath } from '@openliri/infra/environment';
+import {
+  getRequestPrincipal,
+  isLocalPrincipal,
+  principalKeyOf,
+} from '@openliri/kernel/identity/requestScope.js';
+import { registerScopedResource } from '@openliri/kernel/identity/scopedResources.js';
 
 import { SqliteTaskStore } from './SqliteTaskStore';
 
 const sharedStores = new Map<string, Promise<SqliteTaskStore>>();
+const scopedDisposers = new Map<string, () => void>();
 
 export function getSharedSqliteTaskStore(
-  dbPath: string = resolveTenantDbPath()
+  dbPath?: string
 ): Promise<SqliteTaskStore> {
-  const cached = sharedStores.get(dbPath);
+  const resolvedPath = dbPath ?? resolveTenantDbPath();
+  const cached = sharedStores.get(resolvedPath);
   if (cached) return cached;
 
+  const principal = getRequestPrincipal();
   const created = (async () => {
-    const store = new SqliteTaskStore(dbPath);
+    const store = new SqliteTaskStore(resolvedPath);
     await store.init();
     return store;
   })();
   // 初始化失败不留在缓存里，否则一次瞬时失败会固化成"永久不可用"
-  created.catch(() => sharedStores.delete(dbPath));
-  sharedStores.set(dbPath, created);
+  created.catch(() => {
+    sharedStores.delete(resolvedPath);
+    const dispose = scopedDisposers.get(resolvedPath);
+    if (dispose) {
+      dispose();
+      scopedDisposers.delete(resolvedPath);
+    }
+  });
+  sharedStores.set(resolvedPath, created);
+  if (dbPath === undefined && !isLocalPrincipal(principal)) {
+    // 删租户 / 退出时释放连接并摘除缓存，否则 Windows 上租户分区目录删不掉（issue #1087）
+    const dispose = registerScopedResource(principalKeyOf(principal), async () => {
+      const store = await created;
+      await store.close();
+      sharedStores.delete(resolvedPath);
+      scopedDisposers.delete(resolvedPath);
+    });
+    scopedDisposers.set(resolvedPath, dispose);
+  }
   return created;
 }

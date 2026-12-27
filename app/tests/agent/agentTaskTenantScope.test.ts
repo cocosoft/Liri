@@ -10,6 +10,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runWithPrincipal } from '@openliri/kernel/identity/requestScope.js';
+import { closeScopedResourcesForTenant } from '@openliri/kernel/identity/scopedResources.js';
 import type { Principal } from '@openliri/kernel/identity/principal';
 import { resolveDbPath } from '@openliri/infra/environment';
 import { TaskStatus } from '@openliri/kernel/taskStatus';
@@ -74,6 +75,20 @@ describe('Agent 任务状态多租户隔离（issue #179）', () => {
     expect((await as(principalA, () => storeA.getTaskState(taskId)))?.id).toBe(
       taskId
     );
+  });
+
+  test('租户清理关闭共享任务库连接并摘除缓存（issue #1087）', async () => {
+    const store = await as(principalA, () => getSharedSqliteTaskStore());
+    const closed = await closeScopedResourcesForTenant(principalA.tenantId);
+
+    expect(closed.failed).toEqual([]);
+    expect(closed.closed).toBeGreaterThanOrEqual(1);
+
+    const reopened = await as(principalA, () => getSharedSqliteTaskStore());
+    expect(reopened).not.toBe(store);
+    const cleanup = await closeScopedResourcesForTenant(principalA.tenantId);
+    expect(cleanup.failed).toEqual([]);
+    expect(cleanup.closed).toBeGreaterThanOrEqual(1);
   });
 
   test('本地身份默认路径与 resolveDbPath 相同（桌面/CLI 零变更）', async () => {

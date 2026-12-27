@@ -117,6 +117,18 @@ describe("FrontendLogsTab 前端日志导出", () => {
     }
   });
 
+  it("非法 frontendLevel 回退 all 并显示全部日志", async () => {
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/logs?frontendLevel=verbose"]}>
+        <FrontendLogsTab isDark={false} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("combobox")).toHaveValue("all");
+    expect(screen.getByText("共 3 条日志")).toBeInTheDocument();
+    expect(screen.getByText("hello other-level")).toBeInTheDocument();
+    unmount();
+  });
+
   it("按 URL 时间范围过滤并恢复输入值", async () => {
     const { unmount } = render(
       <MemoryRouter

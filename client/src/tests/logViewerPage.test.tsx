@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import { formatDateKeyInTimeZone } from "../utils/format";
+
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{location.search}</div>;
+}
 
 vi.mock("../stores/configStore", () => ({
   useConfigStore: <T,>(selector: (state: { config: { theme: string } }) => T) =>
@@ -132,6 +138,86 @@ describe("LogViewerPage", () => {
     });
     expect(await screen.findByText("run prompt")).toBeInTheDocument();
     expect(screen.getByText("sess-1")).toBeInTheDocument();
+  });
+
+  it("前端日志筛选从 URL 恢复并在变更时写回 URL", async () => {
+    render(
+      <MemoryRouter
+        initialEntries={[
+          "/logs?tab=frontend&frontendLevel=warn&frontendModule=api&frontendQuery=boom",
+        ]}
+      >
+        <LogViewerPage />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    const levelSelect = await screen.findByRole("combobox");
+    await waitFor(() => expect(levelSelect).toHaveValue("warn"));
+    expect(screen.getByDisplayValue("api")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("boom")).toBeInTheDocument();
+
+    fireEvent.change(levelSelect, {
+      target: { value: "error" },
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("location").textContent).toContain(
+        "frontendLevel=error",
+      ),
+    );
+  });
+
+  it("LLM 会话搜索从 URL 深链恢复并传给 getSessions", async () => {
+    const { monitorService } = await import("../services/monitorService");
+    render(
+      <MemoryRouter initialEntries={["/logs?tab=sessions&sessionSearch=alpha"]}>
+        <LogViewerPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(vi.mocked(monitorService.getSessions)).toHaveBeenCalledWith(
+        expect.objectContaining({ search: "alpha" }),
+      ),
+    );
+  });
+
+  it("运行日志 date/sessionId 从 URL 深链恢复", async () => {
+    const { monitorService } = await import("../services/monitorService");
+    render(
+      <MemoryRouter
+        initialEntries={[
+          "/logs?tab=runlogs&runDate=2026-12-26&runSession=sess-1",
+        ]}
+      >
+        <LogViewerPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(vi.mocked(monitorService.getRunLogs)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          date: "2026-12-26",
+          sessionId: "sess-1",
+        }),
+      ),
+    );
+  });
+
+  it("运行日志默认日期按应用时区（Asia/Shanghai）而不是 UTC", async () => {
+    const { monitorService } = await import("../services/monitorService");
+    const expected = formatDateKeyInTimeZone(new Date(), "Asia/Shanghai");
+    render(
+      <MemoryRouter initialEntries={["/logs?tab=runlogs"]}>
+        <LogViewerPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(vi.mocked(monitorService.getRunLogs)).toHaveBeenCalledWith(
+        expect.objectContaining({ date: expected }),
+      ),
+    );
   });
 
   it("前端日志 Tab 正常渲染且不触发无限更新", async () => {

@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { RunLogger } from '@modules/query/RunLogger';
+import { formatApplicationDateKey } from '@openliri/infra/config';
 
 describe('RunLogger 自定义目录', () => {
   it('构造时传 dir ⇒ trace 写入该目录（不再走默认 run-logs）', async () => {
@@ -27,7 +28,7 @@ describe('RunLogger 自定义目录', () => {
         status: 'ok',
       });
 
-      const today = new Date().toISOString().slice(0, 10);
+      const today = formatApplicationDateKey();
       const file = join(dir, `${today}.jsonl`);
       expect(existsSync(file)).toBe(true);
       expect(readFileSync(file, 'utf-8')).toContain('"runId":"run-test"');

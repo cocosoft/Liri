@@ -59,6 +59,18 @@ export const DEFAULT_ROOT_CAUSE_MAX_DEPTH = 5;
 /** 根因候选默认上限（按得分截断） */
 export const DEFAULT_ROOT_CAUSE_LIMIT = 20;
 
+/** 节点防御性拷贝：顶层 + attrs 浅拷贝，避免读取/快照返回值污染内部状态 */
+function cloneNode(node: SystemNode): SystemNode {
+  const copy: SystemNode = { ...node };
+  if (node.attrs) copy.attrs = { ...node.attrs };
+  return copy;
+}
+
+/** 边防御性拷贝：避免调用方修改原对象或读取返回值污染内部索引 */
+function cloneEdge(edge: SystemEdge): SystemEdge {
+  return { ...edge };
+}
+
 /** 得分公式：`max(路径边权重) / distance` —— 优先"边更强且更近"的上游 */
 function scoreOf(path: readonly SystemEdge[], distance: number): number {
   const maxWeight = path.reduce(
@@ -90,7 +102,7 @@ export class SystemGraph {
         'SYSTEM_GRAPH_DUPLICATE_NODE'
       );
     }
-    this.nodes.set(node.id, { ...node });
+    this.nodes.set(node.id, cloneNode(node));
     return this;
   }
 
@@ -112,10 +124,11 @@ export class SystemGraph {
         'SYSTEM_GRAPH_DANGLING_EDGE'
       );
     }
-    this.edges.push({ ...edge });
-    const list = this.inIndex.get(edge.to);
-    if (list) list.push(edge);
-    else this.inIndex.set(edge.to, [edge]);
+    const storedEdge = cloneEdge(edge);
+    this.edges.push(storedEdge);
+    const list = this.inIndex.get(storedEdge.to);
+    if (list) list.push(storedEdge);
+    else this.inIndex.set(storedEdge.to, [storedEdge]);
     return this;
   }
 
@@ -124,30 +137,34 @@ export class SystemGraph {
   }
 
   getNode(id: string): SystemNode | undefined {
-    return this.nodes.get(id);
+    const node = this.nodes.get(id);
+    return node ? cloneNode(node) : undefined;
   }
 
   /** 全部节点（按 id 升序，保证确定性） */
   listNodes(kind?: SystemNodeKind): SystemNode[] {
-    const all = [...this.nodes.values()].filter(
-      (n) => kind === undefined || n.kind === kind
-    );
+    const all = [...this.nodes.values()]
+      .filter((n) => kind === undefined || n.kind === kind)
+      .map(cloneNode);
     return all.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   }
 
   /** 全部边（按 from/kind/to 升序，保证确定性） */
   listEdges(): SystemEdge[] {
-    return [...this.edges].sort(compareEdges);
+    return this.edges.map(cloneEdge).sort(compareEdges);
   }
 
   /** `from` 的出边（下游） */
   outEdges(from: string): SystemEdge[] {
-    return this.edges.filter((e) => e.from === from).sort(compareEdges);
+    return this.edges
+      .filter((e) => e.from === from)
+      .map(cloneEdge)
+      .sort(compareEdges);
   }
 
   /** `to` 的入边（**上游**，根因回溯方向） */
   inEdges(to: string): SystemEdge[] {
-    return [...(this.inIndex.get(to) ?? [])].sort(compareEdges);
+    return (this.inIndex.get(to) ?? []).map(cloneEdge).sort(compareEdges);
   }
 
   /**
@@ -205,7 +222,7 @@ export class SystemGraph {
         'SYSTEM_GRAPH_CYCLE'
       );
     }
-    return ordered.map((id) => this.nodes.get(id)!);
+    return ordered.map((id) => cloneNode(this.nodes.get(id)!));
   }
 
   /**

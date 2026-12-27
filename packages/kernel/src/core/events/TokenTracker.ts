@@ -70,7 +70,10 @@ export class TokenTracker {
    * @param maxTokensPerSession 每 session 最大 token 预算（默认 100,000）
    */
   constructor(maxTokensPerSession: number = DEFAULT_MAX_TOKENS_PER_SESSION) {
-    this.maxTokensPerSession = maxTokensPerSession;
+    this.maxTokensPerSession =
+      Number.isFinite(maxTokensPerSession) && maxTokensPerSession >= 0
+        ? Math.floor(maxTokensPerSession)
+        : DEFAULT_MAX_TOKENS_PER_SESSION;
   }
 
   /**

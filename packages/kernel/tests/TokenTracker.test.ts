@@ -89,4 +89,25 @@ describe('TokenTracker 追踪生命周期', () => {
       costTracker.resetSession('tt-invalid-cost');
     }
   });
+
+  it('非法预算配置回退默认预算，预算控制仍生效', () => {
+    for (const budget of [Number.NaN, -1, Infinity]) {
+      const tracker = createTokenTracker(budget);
+      try {
+        tracker.recordUsage('tt-budget', 1);
+        expect(tracker.getUsage('tt-budget').budgetRemaining).toBe(99_999);
+        expect(tracker.isOverBudget('tt-budget')).toBe(false);
+      } finally {
+        tracker.resetSession('tt-budget');
+      }
+    }
+
+    const bounded = createTokenTracker(10);
+    try {
+      bounded.recordUsage('tt-budget-bounded', 10);
+      expect(bounded.isOverBudget('tt-budget-bounded')).toBe(true);
+    } finally {
+      bounded.resetSession('tt-budget-bounded');
+    }
+  });
 });

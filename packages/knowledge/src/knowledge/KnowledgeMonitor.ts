@@ -45,11 +45,22 @@ export class KnowledgeMonitor {
       await this.ensureDir();
       const metricsPath = this.getMetricsPath();
       await this.rotateIfNeeded(metricsPath);
+      const safeValue =
+        typeof value === 'number' && Number.isFinite(value) ? value : 0;
+      const safeName = typeof name === 'string' ? name : String(name ?? '');
+      const safeTags =
+        tags && typeof tags === 'object' && !Array.isArray(tags)
+          ? Object.fromEntries(
+              Object.entries(tags).filter(([, v]) => typeof v === 'string')
+            )
+          : undefined;
       const event: MetricEvent = {
         ts: new Date().toISOString(),
-        name,
-        value,
-        ...(tags ? { tags } : {}),
+        name: safeName,
+        value: safeValue,
+        ...(safeTags && Object.keys(safeTags).length > 0
+          ? { tags: safeTags }
+          : {}),
       };
       await appendFile(metricsPath, JSON.stringify(event) + '\n', 'utf-8');
     } catch (err) {

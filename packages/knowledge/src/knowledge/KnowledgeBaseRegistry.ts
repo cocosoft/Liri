@@ -376,7 +376,13 @@ export class KnowledgeBaseRegistry {
     if (existsSync(baseDir)) {
       const trashDir = join(this.knowledgeRoot, TRASH_DIRNAME);
       await mkdir(trashDir, { recursive: true });
-      trashPath = join(trashDir, `${safeName}-${Date.now()}`);
+      const baseTrashPath = join(trashDir, `${safeName}-${Date.now()}`);
+      let candidate = baseTrashPath;
+      let suffix = 1;
+      while (existsSync(candidate)) {
+        candidate = `${baseTrashPath}-${suffix++}`;
+      }
+      trashPath = candidate;
       await rename(baseDir, trashPath);
     }
 

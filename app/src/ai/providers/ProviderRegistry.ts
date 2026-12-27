@@ -21,6 +21,8 @@ export class ProviderRegistry {
    * 精确匹配，不做前缀推断。
    */
   private modelToProviderType: Map<string, string> = new Map();
+  /** 模型 → 精确注册 id（db:<uuid>），用于同类型多 Provider 时精确路由 */
+  private modelToRegistryId: Map<string, string> = new Map();
   /** 模型 → 供应商显示名（providers 表 name；仅用于报错文案） */
   private modelToProviderLabel: Map<string, string> = new Map();
 
@@ -100,7 +102,15 @@ export class ProviderRegistry {
    *   3. providerType → providerTypeToId 别名匹配（DB 同步的 Provider）
    */
   getByModel(model: string): AIProvider | undefined {
-    const providerType = this.modelToProviderType.get(model.toLowerCase());
+    const key = model.toLowerCase();
+    // 精确映射优先：强绑定到 DB Provider UUID 的模型必须命中同一实例；
+    // 命中但该 Provider 未注册时返回 undefined，不得回退到同类型其他 Provider。
+    const exactId = this.modelToRegistryId.get(key);
+    if (exactId) {
+      return this.providers.get(exactId);
+    }
+
+    const providerType = this.modelToProviderType.get(key);
     if (!providerType) return undefined;
 
     // 优先：直接 ID 匹配
@@ -220,6 +230,7 @@ export class ProviderRegistry {
     this.defaultProviderId = null;
     this.providerTypeToId.clear();
     this.modelToProviderType.clear();
+    this.modelToRegistryId.clear();
     this.modelToProviderLabel.clear();
     logger.info('All providers cleared');
   }
@@ -231,6 +242,12 @@ export class ProviderRegistry {
   setModelMappings(mappings: Map<string, string>): void {
     this.modelToProviderType = mappings;
     logger.debug(`模型→Provider 映射已更新: ${mappings.size} 条`);
+  }
+
+  /** 设置模型→Provider 精确注册 id 映射（UUID 强绑定模型） */
+  setModelRegistryMappings(mappings: Map<string, string>): void {
+    this.modelToRegistryId = mappings;
+    logger.debug(`模型→Provider 精确映射已更新: ${mappings.size} 条`);
   }
 
   /**

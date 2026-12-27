@@ -5,6 +5,7 @@ import { monitorService } from "../../../services/monitorService";
 import { LogToolbar } from "../../common/LogToolbar";
 import { formatDateKeyInTimeZone } from "../../../utils/format";
 import { useCopyFeedback } from "../../../hooks/useCopyFeedback";
+import { useToastStore } from "../../../stores/toastStore";
 
 const RUN_LOGS_LIMIT = 50;
 
@@ -16,6 +17,7 @@ export function RunLogsTab({
   appTimeZone: string;
 }) {
   const { t } = useTranslation();
+  const addToast = useToastStore((s) => s.addToast);
   const { feedback: copyFeedback, copy } = useCopyFeedback();
   const [searchParams, setSearchParams] = useSearchParams();
   const setUrlParam = useCallback(
@@ -41,6 +43,7 @@ export function RunLogsTab({
   const [runLogsTotal, setRunLogsTotal] = useState(0);
   const [runLogsOffset, setRunLogsOffset] = useState(0);
   const [runLogsLoading, setRunLogsLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [runLogsError, setRunLogsError] = useState<string | null>(null);
   const runLogsSeqRef = useRef(0);
   const runLogsAbortRef = useRef<AbortController | null>(null);
@@ -115,6 +118,58 @@ export function RunLogsTab({
     [],
   );
 
+  const handleExportRunLogs = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const sessionId = runLogSessionId.trim() || undefined;
+      const result = await monitorService.getRunLogs({
+        date: runLogDate,
+        sessionId,
+        limit: 1000,
+        offset: 0,
+      });
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        filters: {
+          date: runLogDate,
+          sessionId: sessionId ?? null,
+        },
+        total: result.total,
+        truncated: result.total > result.entries.length,
+        entries: result.entries,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `run-logs-${runLogDate}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      addToast("success", t("logs.exportSuccess", { format: "JSON" }));
+    } catch (err) {
+      const status =
+        typeof err === "object" && err !== null && "status" in err
+          ? (err as { status?: number }).status
+          : undefined;
+      addToast(
+        "error",
+        t("logs.runLogsLoadFailed"),
+        status === 404
+          ? t("logs.runLogsUnsupported")
+          : err instanceof Error
+            ? err.message
+            : String(err),
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <>
       <LogToolbar
@@ -147,6 +202,15 @@ export function RunLogsTab({
             className="px-4 py-2 text-sm rounded-lg font-medium bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50"
           >
             {runLogsLoading ? t("common.loading") : t("security.auditRefresh")}
+          </button>
+          <button
+            onClick={() => void handleExportRunLogs()}
+            disabled={exporting || runLogsLoading}
+            className="px-4 py-2 text-sm rounded-lg font-medium bg-green-600 hover:bg-green-700 text-white disabled:opacity-50"
+          >
+            {exporting
+              ? t("logs.exporting")
+              : t("settings.logViewerExportJson")}
           </button>
           <span
             className={`text-xs ${isDark ? "text-gray-400" : "text-gray-500"}`}

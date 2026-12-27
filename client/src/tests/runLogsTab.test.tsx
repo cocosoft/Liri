@@ -30,6 +30,64 @@ describe("RunLogsTab 条目复制", () => {
     vi.restoreAllMocks();
   });
 
+  it("导出当前筛选的运行日志 JSON 并清理下载资源", async () => {
+    const { monitorService } = await import("../services/monitorService");
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    const originalClick = HTMLAnchorElement.prototype.click;
+    const createMock = vi.fn((_blob: Blob) => "blob:runlogs");
+    const revokeMock = vi.fn();
+    URL.createObjectURL = createMock;
+    URL.revokeObjectURL = revokeMock;
+    HTMLAnchorElement.prototype.click = vi.fn();
+    const { unmount } = render(
+      <MemoryRouter
+        initialEntries={[
+          "/logs?tab=runlogs&runDate=2026-12-26&runSession=sess-1",
+        ]}
+      >
+        <RunLogsTab isDark={false} appTimeZone="Asia/Shanghai" />
+      </MemoryRouter>,
+    );
+    try {
+      await waitFor(() =>
+        expect(screen.getByText("run prompt")).toBeInTheDocument(),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "导出 JSON" }));
+      await waitFor(() => expect(createMock).toHaveBeenCalledTimes(1));
+      const blob = createMock.mock.calls[0]?.[0];
+      const payload = JSON.parse(await blob!.text()) as {
+        exportedAt: string;
+        filters: { date: string; sessionId: string | null };
+        total: number;
+        truncated: boolean;
+        entries: Array<{ runId: string }>;
+      };
+      expect(payload.exportedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      expect(payload.filters).toEqual({
+        date: "2026-12-26",
+        sessionId: "sess-1",
+      });
+      expect(payload.total).toBe(1);
+      expect(payload.truncated).toBe(false);
+      expect(payload.entries[0]?.runId).toBe("run-1");
+      expect(revokeMock).toHaveBeenCalledWith("blob:runlogs");
+      expect(vi.mocked(monitorService.getRunLogs)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          date: "2026-12-26",
+          sessionId: "sess-1",
+          limit: 1000,
+          offset: 0,
+        }),
+      );
+      unmount();
+    } finally {
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+      HTMLAnchorElement.prototype.click = originalClick;
+    }
+  });
+
   it("复制条目 JSON 并显示成功反馈", async () => {
     const originalClipboard = Object.getOwnPropertyDescriptor(
       navigator,

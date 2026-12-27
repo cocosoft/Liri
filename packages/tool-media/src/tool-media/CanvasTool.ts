@@ -405,21 +405,14 @@ export class CanvasTool extends BaseTool {
     const instance = this.getOrError(input.canvasId);
     if (!instance) return this.noInstanceError(input.canvasId);
 
-    // 重新创建实例替换旧的
-    const newInstance = new CanvasInstance({
-      width: instance.width,
-      height: instance.height,
-    });
-    // 保留原 canvasId
-    (newInstance as unknown as Record<string, unknown>)['canvasId'] =
-      instance.canvasId;
-    canvasRegistry.set(instance.canvasId, newInstance);
+    // Issue #1244：原地清空元素，保留 canvasId / 尺寸 / backgroundColor / 创建时间
+    instance.clear();
 
     const result: CanvasResult = {
-      canvasId: newInstance.canvasId,
-      width: newInstance.width,
-      height: newInstance.height,
-      elementCount: 0,
+      canvasId: instance.canvasId,
+      width: instance.width,
+      height: instance.height,
+      elementCount: instance.elementCount,
       format: 'png',
     };
     return {

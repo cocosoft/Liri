@@ -192,6 +192,12 @@ export class CanvasInstance {
     this.touch();
   }
 
+  /** 清空画布元素，保留画布配置（ID/尺寸/背景色）与创建时间 */
+  clear(): void {
+    this.elements = [];
+    this.touch();
+  }
+
   /** 获取元素数量 */
   get elementCount(): number {
     return this.elements.length;

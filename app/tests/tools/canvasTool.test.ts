@@ -290,6 +290,70 @@ describe('CanvasTool', () => {
       expect(result.failureKind).toBe('workspace_escape');
     });
 
+    /**
+     * Issue #1244：clear 重建 CanvasInstance 时未继承 backgroundColor，
+     * 导致清空后背景被重置为默认白色且 cast 改写 readonly canvasId。
+     */
+    it('clear 保留创建时的 backgroundColor 并清空已绘制元素', async () => {
+      const tool = new CanvasTool();
+      const createRes = await tool.execute(
+        {
+          action: 'create',
+          width: 20,
+          height: 20,
+          backgroundColor: '#000000',
+        } as CanvasOperation,
+        {} as any
+      );
+      const canvasId = (createRes.data as any).canvasId;
+      await tool.execute(
+        {
+          action: 'draw',
+          canvasId,
+          elements: [
+            {
+              type: 'rect',
+              x: 0,
+              y: 0,
+              width: 5,
+              height: 5,
+              fillColor: '#ff0000',
+            },
+          ],
+        } as CanvasOperation,
+        {} as any
+      );
+      const clearRes = await tool.execute(
+        { action: 'clear', canvasId } as CanvasOperation,
+        {} as any
+      );
+      expect(clearRes.success).toBe(true);
+      expect((clearRes.data as any).canvasId).toBe(canvasId);
+      expect((clearRes.data as any).elementCount).toBe(0);
+
+      const outPath = join(
+        tmpdir(),
+        `liri-canvas-clear-${Date.now()}-${Math.random().toString(36).slice(2)}.svg`
+      );
+      try {
+        const exportRes = await tool.execute(
+          {
+            action: 'export',
+            canvasId,
+            format: 'svg',
+            outputPath: outPath,
+          } as CanvasOperation,
+          {} as any
+        );
+        expect(exportRes.success).toBe(true);
+        const svg = readFileSync(outPath, 'utf8');
+        expect(svg).toContain('fill="#000000"');
+        expect(svg).not.toContain('#ff0000');
+      } finally {
+        rmSync(outPath, { force: true });
+      }
+    });
+
     it('默认宽高应为 800x600', async () => {
       const tool = new CanvasTool();
       const input: CanvasOperation = { action: 'create' };

@@ -45,3 +45,10 @@ const withoutCode = content
 - 代码块/行内代码不误报断链；真实断链不丢失；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #1263`。
+
+## 实施结果（2026-12-27）
+
+- WikiLinter.checkBrokenLinks 扫描前剥离 fenced code（```/~~~）与行内代码（`...`），仅对剥离后的正文匹配 [[target]]；示例链接不再误报，真实断链与别名/锚点解析不回归。
+- 新增 `app/tests/knowledge/wikiLinterBrokenLinksCode.test.ts`（1 pass）。
+- 关联 issue：#1263（提交 `Fixes #1263` 后关闭）。
+

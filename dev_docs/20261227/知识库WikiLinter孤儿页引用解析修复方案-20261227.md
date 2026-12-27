@@ -35,3 +35,10 @@ const linkPattern = new RegExp(
 - 别名/锚点引用不再误报孤儿页；真实孤儿仍报告；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #1262`。
+
+## 实施结果（2026-12-27）
+
+- WikiLinter.checkOrphanFiles 的 index 链接正则改为允许目标两侧空白、可选 `|别名` 与 `#锚点`；被引用页面不再误报 orphan-files，真实未引用页面仍报告。
+- 新增 `app/tests/knowledge/wikiLinterOrphanAlias.test.ts`（1 pass）。
+- 关联 issue：#1262（提交 `Fixes #1262` 后关闭）。
+

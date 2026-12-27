@@ -15,6 +15,7 @@
 
 /** 条目读取面的最小结构（`ProjectItem` 直接满足） */
 export interface ProjectItemRecordLike {
+  id?: string;
   type?: string;
   title: string;
   content: string;

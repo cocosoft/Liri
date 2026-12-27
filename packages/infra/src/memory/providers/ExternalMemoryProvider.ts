@@ -132,6 +132,10 @@ export class ExternalMemoryProviderRegistry {
     }
 
     results.sort((a, b) => b.priority - a.priority);
+    // GitHub #252：聚合后强制执行调用方 limit，不能只依赖各 provider 自觉
+    if (query?.limit !== undefined) {
+      return results.slice(0, Math.max(0, query.limit));
+    }
 
     return results;
   }

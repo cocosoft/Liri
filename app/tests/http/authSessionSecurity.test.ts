@@ -22,6 +22,7 @@ import {
   handleAuthLogin,
   handleAuthMe,
   handleAuthPermissions,
+  handleAuthRegister,
 } from '../../src/infrastructure/http/handlers/auth-handlers.js';
 import {
   hasValidBearerSession,
@@ -160,5 +161,62 @@ describe('GET /v1/auth/me 身份字段（issue #113）', () => {
     expect(bodyA.created_at).toBe(bodyB.created_at);
     expect(typeof bodyA.id).toBe('string');
     expect(bodyA.id).not.toBe('');
+  });
+});
+
+describe('用户身份 id/created_at 跨入口稳定（issue #412）', () => {
+  it('同一用户多次登录与 /auth/me 的 id/created_at 一致', async () => {
+    const first = await login('root', 'AdminPass123!');
+    const second = await login('root', 'AdminPass123!');
+    const userA = first.body.user as { id: string; created_at: number };
+    const userB = second.body.user as { id: string; created_at: number };
+    expect(userA.id).toBe(userB.id);
+    expect(userA.created_at).toBe(userB.created_at);
+    expect(store.getUser('root')?.createdAt).toBe(userA.created_at);
+
+    const me = createRes();
+    await handleAuthMe(
+      makeReq({}, first.body.token as string, 'GET'),
+      me.res
+    );
+    const meBody = me.read().body as Record<string, unknown>;
+    expect(meBody.id).toBe(userA.id);
+    expect(meBody.created_at).toBe(userA.created_at);
+  });
+
+  it('注册响应与随后登录及 /auth/me 的 id/created_at 一致', async () => {
+    const prevHost = process.env['LIRI_HTTP_HOST'];
+    delete process.env['LIRI_HTTP_HOST'];
+    try {
+      const reg = createRes();
+      await handleAuthRegister(
+        makeReq({ username: 'stable-user', password: 'pw' }),
+        reg.res
+      );
+      const regResult = reg.read();
+      expect(regResult.status).toBe(201);
+      const regBody = regResult.body as {
+        token: string;
+        user: { id: string; created_at: number };
+      };
+      createdTokens.push(regBody.token);
+
+      const meReg = createRes();
+      await handleAuthMe(makeReq({}, regBody.token, 'GET'), meReg.res);
+      const meRegBody = meReg.read().body as Record<string, unknown>;
+      expect(meRegBody.id).toBe(regBody.user.id);
+      expect(meRegBody.created_at).toBe(regBody.user.created_at);
+
+      const loginResult = await login('stable-user', 'pw');
+      const loginUser = loginResult.body.user as {
+        id: string;
+        created_at: number;
+      };
+      expect(loginUser.id).toBe(regBody.user.id);
+      expect(loginUser.created_at).toBe(regBody.user.created_at);
+    } finally {
+      if (prevHost === undefined) delete process.env['LIRI_HTTP_HOST'];
+      else process.env['LIRI_HTTP_HOST'] = prevHost;
+    }
   });
 });

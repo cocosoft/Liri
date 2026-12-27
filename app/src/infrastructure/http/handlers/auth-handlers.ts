@@ -20,6 +20,7 @@
 // SOFTWARE.
 
 import type http from 'http';
+import { createHash } from 'node:crypto';
 import { sendError, readRequestBody, json } from './handler-utils';
 import { AppError } from '@openliri/infra/error';
 // C1（2026-10-09）：认证令牌属安全凭据 ⇒ 熵源改用 crypto（并提升到 32 位十六进制 ≈128bit）
@@ -41,6 +42,15 @@ const logger = getLogger('http:auth');
 
 const MAX_AUTH_USERNAME_LENGTH = 100;
 const MAX_AUTH_PASSWORD_LENGTH = 1024;
+
+/** 稳定用户 ID：由持久化 createdAt + 用户名摘要确定，跨登录/注册/me 一致 */
+export function stableAuthUserId(username: string, createdAt: number): string {
+  const digest = createHash('sha256')
+    .update(username)
+    .digest('hex')
+    .slice(0, 12);
+  return `user_${createdAt}_${digest}`;
+}
 
 type ParsedCredentials =
   | {
@@ -305,8 +315,8 @@ export async function handleAuthLogin(
     const now = Date.now();
     pruneExpiredAuthTokens(now);
     const expiresAt = now + AUTH_TOKEN_TTL_MS;
-    const userId = `user_${now}`;
     const createdAt = storedUser.createdAt ?? now;
+    const userId = stableAuthUserId(username, createdAt);
     const token = `token_${now}_${randomIdSuffix(32)}`;
     authTokens.set(token, {
       username,
@@ -432,7 +442,9 @@ export async function handleAuthRegister(
     }
     pruneExpiredAuthTokens(now);
     const expiresAt = now + AUTH_TOKEN_TTL_MS;
-    const userId = `user_${now}`;
+    const createdUser = authUserStore.getUser(username);
+    const createdAt = createdUser?.createdAt ?? now;
+    const userId = stableAuthUserId(username, createdAt);
     const token = `token_${now}_${randomIdSuffix(32)}`;
     authTokens.set(token, {
       username,
@@ -441,7 +453,7 @@ export async function handleAuthRegister(
       expiresAt,
       role: 'user',
       userId,
-      createdAt: now,
+      createdAt,
     });
     // 权限只随 Bearer 进入请求级身份；不写进程级角色（2026-11-03）。
 
@@ -455,7 +467,7 @@ export async function handleAuthRegister(
           email: '',
           role: 'user',
           trustLevel: 2,
-          created_at: now,
+          created_at: createdAt,
         },
         expires_at: expiresAt,
       })
@@ -508,15 +520,19 @@ export async function handleAuthMe(
       session.role ??
       storedUser?.role ??
       (session.permissions.includes('admin') ? 'admin' : 'user');
+    const createdAt = storedUser?.createdAt ?? session.createdAt ?? now;
+    const identityId = storedUser
+      ? stableAuthUserId(session.username, createdAt)
+      : session.userId ?? `user_${session.username}`;
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
-        id: session.userId ?? `user_${session.username}`,
+        id: identityId,
         username: session.username,
         email: '',
         role,
         trustLevel: 2,
-        created_at: session.createdAt ?? storedUser?.createdAt ?? now,
+        created_at: createdAt,
         permissions: session.permissions,
         // 多租户 P3：当前会话生效的租户（缺省 / 老 token ⇒ local）
         tenantId: session.tenantId ?? LOCAL_TENANT_ID,

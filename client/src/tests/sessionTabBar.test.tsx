@@ -95,6 +95,44 @@ describe("SessionTabBar（Issue #55）", () => {
     expect(archiveUnusedSpy).not.toHaveBeenCalled();
   });
 
+  it("Issue #1693：归档 SSE 移除对应标签，当前 sidechat 归档回退父会话；取消归档忽略", async () => {
+    const onSpy = vi.spyOn(sseService, "on");
+    const offSpy = vi.spyOn(sseService, "off");
+    try {
+      const { unmount } = render(<SessionTabBar />);
+      await waitFor(() =>
+        expect(screen.getByTestId("session-tab-s1")).toBeTruthy()
+      );
+      const metaHandler = onSpy.mock.calls.find(
+        ([event]) => event === "session:meta_updated"
+      )?.[1] as ((data: unknown) => void) | undefined;
+      expect(metaHandler).toBeTypeOf("function");
+
+      act(() =>
+        metaHandler?.({
+          id: "s1",
+          archivedAt: "2026-12-28T02:00:00.000Z",
+        })
+      );
+      await waitFor(() =>
+        expect(screen.queryByTestId("session-tab-s1")).toBeNull()
+      );
+      expect(screen.getByTestId("session-tab-p1")).toBeTruthy();
+      expect(switchSession).toHaveBeenCalledWith("p1");
+
+      act(() => metaHandler?.({ id: "p1", archivedAt: null }));
+      expect(screen.getByTestId("session-tab-p1")).toBeTruthy();
+
+      unmount();
+      expect(
+        offSpy.mock.calls.some(([event]) => event === "session:meta_updated")
+      ).toBe(true);
+    } finally {
+      onSpy.mockRestore();
+      offSpy.mockRestore();
+    }
+  });
+
   it("Issue #1224：会话删除/清空 SSE 清理持久化标签", async () => {
     const onSpy = vi.spyOn(sseService, "on");
     const offSpy = vi.spyOn(sseService, "off");

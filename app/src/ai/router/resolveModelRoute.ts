@@ -81,8 +81,9 @@ export async function resolveModelRoute(
   options?: { message?: string; sessionId?: string; skipJudge?: boolean }
 ): Promise<string> {
   // 层 1（N-46）：用户显式配置优先 —— 仅 chat 类 route，且仅当该任务被**用户**保存过。
-  // 未命中/解析不出模型名（UUID 未预载）时不返回 UUID，落到下方档位解析，避免下游
-  // `getByModel(UUID)` 匹配失败（与 ModelRouter.resolve 的口径一致）。
+  // Issue #760：使用 resolveAsync 解析（UUID 缓存未命中时走 DB 兜底），避免首个请求
+  // 因缓存未预载返回空而绕过显式配置；仍解析不出模型名时落到下方档位解析，
+  // 不返回 UUID 原文（避免下游 getByModel(UUID) 匹配失败）。
   if (EXPLICIT_CONFIG_PREFERRED_ROUTES.has(route)) {
     try {
       const taskType = ROUTE_TO_TASK[route];
@@ -92,7 +93,7 @@ export async function resolveModelRoute(
       const cfg = await appModelConfigService.getConfig(taskType);
       if (cfg?.source === 'user' && cfg.model) {
         const mr = await getModelRouter();
-        const configured = mr.resolve(taskType);
+        const configured = await mr.resolveAsync(taskType);
         if (configured) return configured;
       }
     } catch (err) {

@@ -2,7 +2,7 @@
 
 - Issue: [#760](https://github.com/cocosoft/Liri/issues/760) `[bug] resolveModelRoute 显式任务配置用同步 resolve，UUID 缓存未命中时首请求绕过用户配置`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/router/resolveModelRoute.ts`
   - `app/tests/ai/resolveModelRouteExplicitAsync.test.ts`（新增）
@@ -65,6 +65,9 @@
 - 不改 SmartRouter / 档位解析逻辑。
 - 不改显式配置持久化/读取逻辑。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #760）
+- `resolveModelRoute.ts`：层 1 显式配置（source='user'）分支改为 `const configured = await mr.resolveAsync(taskType)`，UUID 缓存未命中时走 DB 兜底并直接返回，不落到 SmartRouter；仍解析不出时保持回落下方逻辑；更新注释。
+- 新增 `resolveModelRouteExplicitAsync.test.ts`：fake resolve 返回空 + resolveAsync 返回 `deepseek-explicit` ⇒ 返回显式模型且不调用 SmartRouter。
+- 验证：定向回归 **29 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/mcp`、`tests/memory`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

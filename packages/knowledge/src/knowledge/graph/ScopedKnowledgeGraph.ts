@@ -48,21 +48,28 @@ export class ScopedKnowledgeGraph {
     if (existing) return existing;
 
     const opening = (async () => {
-      const graph = new KnowledgeGraph(resolveTenantDbPath(principal));
-      if (this.edgeSchemas) graph.setEdgeSchemas(this.edgeSchemas);
-      await graph.init();
-      if (key === '') this.local = graph;
-      else {
-        this.scoped.set(key, graph);
-        // 多租户 P5：登记 closer（关连接 + 摘除本实例缓存），删租户时统一释放文件句柄。
-        // 登记键用**创建者**的 `<tenant>:<user>`（purge 按 `<tenant>:` 前缀关闭）。
-        registerScopedResource(principalKeyOf(principal), async () => {
-          await graph.close();
-          this.scoped.delete(key);
-        });
+      let graph: Graph | null = null;
+      try {
+        graph = new KnowledgeGraph(resolveTenantDbPath(principal));
+        if (this.edgeSchemas) graph.setEdgeSchemas(this.edgeSchemas);
+        await graph.init();
+        if (key === '') this.local = graph;
+        else {
+          this.scoped.set(key, graph);
+          // 多租户 P5：登记 closer（关连接 + 摘除本实例缓存），删租户时统一释放文件句柄。
+          // 登记键用**创建者**的 `<tenant>:<user>`（purge 按 `<tenant>:` 前缀关闭）。
+          registerScopedResource(principalKeyOf(principal), async () => {
+            await graph!.close();
+            this.scoped.delete(key);
+          });
+        }
+        return graph;
+      } catch (err) {
+        if (graph) await graph.close().catch(() => {});
+        throw err;
+      } finally {
+        this.pending.delete(key);
       }
-      this.pending.delete(key);
-      return graph;
     })();
 
     this.pending.set(key, opening);

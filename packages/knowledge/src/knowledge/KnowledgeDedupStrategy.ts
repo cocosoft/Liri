@@ -134,8 +134,9 @@ export class KnowledgeDedupStrategy {
 
   /** 简单标题相似度（Jaccard on words） */
   private titleSimilarity(a: string, b: string): number {
-    const wordsA = new Set(a.split(/[\s\-_]+/));
-    const wordsB = new Set(b.split(/[\s\-_]+/));
+    const wordsA = new Set(a.split(/[\s\-_]+/).filter(Boolean));
+    const wordsB = new Set(b.split(/[\s\-_]+/).filter(Boolean));
+    if (wordsA.size === 0 || wordsB.size === 0) return 0;
     let intersection = 0;
     for (const w of wordsA) {
       if (wordsB.has(w)) intersection++;

@@ -341,6 +341,8 @@ function CouncilAgentRolesPage() {
       await http.put(`/v1/agent-roles/${encodeURIComponent(role.agentId)}`, {
         enabled: !role.enabled,
       });
+      // 成功后旧错误不再成立（issue #1138）
+      setError(null);
       setRoles((prev) =>
         prev.map((r) =>
           r.agentId === role.agentId

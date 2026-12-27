@@ -96,6 +96,26 @@ describe("CouncilAgentRolesPage 启禁用切换（issue #568）", () => {
     expect(h.put).toHaveBeenCalledTimes(1);
   });
 
+  it("启禁用重试成功后清除旧错误横幅（issue #1138）", async () => {
+    h.put
+      .mockRejectedValueOnce(new Error("toggle failed"))
+      .mockResolvedValueOnce(undefined);
+    render(
+      <MemoryRouter>
+        <CouncilAgentRolesPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "启用" }));
+    expect(await screen.findByText("toggle failed")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "启用" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "禁用" })).toBeTruthy(),
+    );
+    expect(screen.queryByText("toggle failed")).toBeNull();
+  });
+
   it("切换失败保持原状态并展示错误", async () => {
     h.put.mockRejectedValue(new Error("toggle failed"));
     render(

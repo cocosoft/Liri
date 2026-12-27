@@ -27,11 +27,11 @@
 - `loadToken`/`deleteToken`/`deleteAllTokens` 不变。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：临时 dir storage；`saveToken('good', token)`；手工写入 `v2_00000000000000000000000000000000.token.enc`，内容为无法解密的文本/坏 JSON；`await storage.listKeys()` 返回 `['good']`（当前抛错失败）；`loadToken('good')` 仍等于原 token；目录路径为普通文件仍 rejects（#127 契约）。
-- [ ] **Step 2: 验证失败**：listKeys 抛错。
-- [ ] **Step 3: 最小实现**：单文件 try/catch 跳过 + 日志。
-- [ ] **Step 4: 验证通过**：新测试 + `oauthStorageReliability` / `oauthProviderStoreHardening` / `mcpAuthTokenValidation` 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 1: 写失败测试**：临时 dir storage；`saveToken('good', token)`；手工写入 `v2_00000000000000000000000000000000.token.enc`，内容为无法解密的文本/坏 JSON；`await storage.listKeys()` 返回 `['good']`（当前抛错失败）；`loadToken('good')` 仍等于原 token；目录路径为普通文件仍 rejects（#127 契约）。
+- [x] **Step 2: 验证失败**：listKeys 抛错。
+- [x] **Step 3: 最小实现**：单文件 try/catch 跳过 + 日志。
+- [x] **Step 4: 验证通过**：新测试 + `oauthStorageReliability` / `oauthProviderStoreHardening` / `mcpAuthTokenValidation` 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

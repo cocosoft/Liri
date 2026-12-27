@@ -607,9 +607,7 @@ export function createAgentControlTools(
       // issue #1220：id 精确命中优先；按名称寻址必须唯一，多义 fail-closed 防误投
       const byId = activeAgents.filter((a) => a.id === agentId);
       const matches =
-        byId.length > 0
-          ? byId
-          : activeAgents.filter((a) => a.name === agentId);
+        byId.length > 0 ? byId : activeAgents.filter((a) => a.name === agentId);
       if (matches.length === 0) {
         return fail(
           'followup_task',

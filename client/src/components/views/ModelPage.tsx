@@ -181,14 +181,25 @@ function ProviderPage() {
 
   const handleSave = useCallback(
     async (data: ProviderFormData) => {
+      let ok = false;
       if (editingId) {
         // D9 乐观并发：携带编辑前读取的 updatedAt 作为版本 token，stale write 会被后端 409 拒绝
-        await store.updateProvider(editingId, {
+        ok = await store.updateProvider(editingId, {
           ...data,
           expectedRevision: editorProvider?.updatedAt,
         });
       } else {
-        await store.createProvider(data);
+        ok = await store.createProvider(data);
+      }
+      if (!ok) {
+        // 保存失败（如校验/409 乐观并发）保留弹窗与用户输入
+        toastError(
+          new Error(
+            useModelAdminStore.getState().error ??
+              t("settings.modelUnknownError"),
+          ),
+        );
+        return;
       }
       // 供应商名称/状态变化会影响模型列表展示与可绑定关系
       await Promise.all([loadModels(), store.loadOrphans()]);
@@ -197,7 +208,7 @@ function ProviderPage() {
       setEditingId(null);
       setInitialFormData(undefined);
     },
-    [editingId, editorProvider, store, loadModels],
+    [editingId, editorProvider, store, loadModels, t],
   );
 
   const handleDelete = useCallback(
@@ -227,7 +238,8 @@ function ProviderPage() {
   /** 启停供应商后刷新模型列表（requiresAuth/可用性随供应商状态变化） */
   const handleToggleProvider = useCallback(
     async (id: string) => {
-      await store.toggleProvider(id);
+      const ok = await store.toggleProvider(id);
+      if (!ok) return;
       await Promise.all([loadModels(), store.loadOrphans()]);
     },
     [store, loadModels],
@@ -237,7 +249,8 @@ function ProviderPage() {
   const handleRebindOrphan = useCallback(
     async (modelId: string, providerId: string, name: string) => {
       const provider = store.providers.find((p) => p.id === providerId);
-      await store.rebindModel(modelId, providerId);
+      const ok = await store.rebindModel(modelId, providerId);
+      if (!ok) return;
       // 重绑后该模型回到**主列表**；主列表是本地 state（非 store 字段），
       // 必须重新拉取才能就地可见（否则要刷新页面才出现 —— 实测缺陷）
       await loadModels();
@@ -363,7 +376,16 @@ function ProviderPage() {
     }) => {
       try {
         // 用户通过 UI 添加的模型 = 自定义模型（is_custom=1，官方价格同步不覆盖）
-        await store.createModel({ ...form, isCustom: true });
+        const ok = await store.createModel({ ...form, isCustom: true });
+        if (!ok) {
+          toastError(
+            new Error(
+              useModelAdminStore.getState().error ??
+                t("settings.modelUnknownError"),
+            ),
+          );
+          return;
+        }
         setShowAddModel(false);
         await loadModels();
         // 添加后自动探测能力（tool_use/vision）并写回 DB；云端模型返回 skipped，不打扰

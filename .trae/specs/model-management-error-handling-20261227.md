@@ -2,7 +2,7 @@
 
 - Issue: [#121](https://github.com/cocosoft/Liri/issues/121) `[bug] 模型管理前端写操作吞错导致假成功：供应商/模型保存失败仍关弹窗，孤儿重绑失败仍提示成功`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/stores/modelAdminStore.ts`
   - `client/src/components/views/ModelPage.tsx`
@@ -67,6 +67,15 @@
 - 不改后端错误文案与状态码。
 - 不改 ProviderEditorModal 表单字段/校验逻辑。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #121）
+- `modelAdminStore.ts`：`createProvider` / `updateProvider` / `createModel` / `rebindModel` / `toggleProvider` 返回 `Promise<boolean>`；保留原错误日志与 `error` 状态，失败返回 `false` 且 `savingId` 复位。
+- `ModelPage.tsx`：
+  - `handleSave` 仅成功时刷新列表并关闭供应商弹窗；失败 toast 错误并保留弹窗内容；
+  - `handleAddModel` 仅创建成功时关闭弹窗/刷新/探测；失败 toast 错误并保留表单；
+  - `handleRebindOrphan` 仅重绑成功时刷新并 toast 成功；
+  - `handleToggleProvider` 仅启停成功时刷新模型/孤儿列表。
+- 验证：
+  - 前端定向测试（`modelAdminStore.test.ts` 9 + `modelPageFailureHandlingWiring.test.ts` 4 + `modelPageRefreshWiring.test.ts` 6）→ **19 pass / 0 fail**；
+  - `client` typecheck 通过、`app` typecheck 通过；改动文件 ESLint 0 error（`ModelPage` 仅剩 1 条既有 hook warning）。

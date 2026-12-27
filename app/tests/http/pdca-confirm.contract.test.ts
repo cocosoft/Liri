@@ -92,6 +92,18 @@ afterEach(async () => {
   }
 });
 
+// 2026-12-27（P1-2 切片 16）：TaskOpsPort 经组合根门面注入 ⇒ 装配最小依赖
+const { setCoreApiAppDeps } = await import('../../src/runtime/api/CoreAPIImpl');
+const { createTaskOpsFacade, createAgentTaskOpsFacade } = await import(
+  '../../src/entrypoints/coreApiAppDepsFacades'
+);
+const { minimalCoreApiAppDeps } = await import('../helpers/coreApiAppDeps');
+setCoreApiAppDeps(
+  minimalCoreApiAppDeps({
+    taskOps: createTaskOpsFacade(),
+    agentTaskOps: createAgentTaskOpsFacade(),
+  })
+);
 describe('POST /v1/pdca/:taskId/confirm 契约（不再假成功）', () => {
   test('任务不存在 ⇒ 404 {error:{code:not_found}}（原实现回 200）', async () => {
     const { status, body } = await call('pdca_confirm_missing_xyz');

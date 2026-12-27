@@ -708,6 +708,9 @@ export class ProviderManager {
       [id, this.owner()]
     );
 
+    // DB 删除成功后再清理独立凭据，避免凭据文件残留已删除供应商的 API Key
+    getCredentialStore().unset(id);
+
     const disabledModelIds: string[] = [];
     for (const m of boundModels) {
       if (!m.enabled) continue; // 幂等：已停用不重复写

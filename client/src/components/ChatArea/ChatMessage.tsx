@@ -64,6 +64,7 @@ import { formatSessionSelectionQuote } from "../../utils/sessionQuote";
 import { currentLocale } from "../../utils/format";
 
 const SaveKnowledgeModal = React.lazy(() => import("./SaveKnowledgeModal"));
+import { TokenInfoSection } from "./ChatMessageTokenInfo";
 // 2026-08-24 中断提示链路：中断提示文案常量（3.4）
 // P2-1（2026-09-27）：改为 i18n 键的**中文兜底默认值**，渲染处经 t() 取当前语言
 const INTERRUPTED_HINT_INTERRUPTED =
@@ -1370,76 +1371,6 @@ const ChatMessageMemo = memo(
     return true;
   },
 );
-
-/**
- * Token/成本信息折叠组件
- * 默认隐藏，点击 📊 图标展开；Cache 信息仅 VITE_SHOW_DEBUG 时显示
- */
-function TokenInfoSection({
-  sessionUsage,
-  isUser,
-  formatCost,
-}: {
-  sessionUsage: {
-    inputTokens: number;
-    outputTokens: number;
-    totalTokens: number;
-    estimatedCostUsd?: number;
-    cacheReadTokens?: number;
-    cacheCreationTokens?: number;
-  };
-  isUser: boolean;
-  formatCost: (costUsd?: number) => string | null;
-}) {
-  const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
-  const showDebug = import.meta.env.VITE_SHOW_DEBUG === "true";
-
-  return (
-    <div className="mt-1">
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className={`text-xs ${isUser ? "text-blue-200" : "text-gray-400"} hover:opacity-80`}
-        aria-expanded={expanded}
-        aria-label={t("chat.tokenInfo")}
-      >
-        📊{" "}
-        {expanded ? "" : sessionUsage.totalTokens.toLocaleString() + " tokens"}
-      </button>
-      {expanded && (
-        <div
-          className={`mt-1 text-xs space-y-0.5 ${isUser ? "text-blue-200" : "text-gray-400 dark:text-gray-500"}`}
-        >
-          <div>💬 {sessionUsage.totalTokens.toLocaleString()} tokens</div>
-          <div>
-            📥 {t("chat.usageInput")}:{" "}
-            {sessionUsage.inputTokens.toLocaleString()}
-          </div>
-          <div>
-            📤 {t("chat.usageOutput")}:{" "}
-            {sessionUsage.outputTokens.toLocaleString()}
-          </div>
-          {sessionUsage.estimatedCostUsd != null &&
-            sessionUsage.estimatedCostUsd > 0 && (
-              <div>💰 {formatCost(sessionUsage.estimatedCostUsd)}</div>
-            )}
-          {showDebug &&
-            sessionUsage.cacheReadTokens != null &&
-            sessionUsage.cacheReadTokens > 0 && (
-              <div>📖 CR: {sessionUsage.cacheReadTokens.toLocaleString()}</div>
-            )}
-          {showDebug &&
-            sessionUsage.cacheCreationTokens != null &&
-            sessionUsage.cacheCreationTokens > 0 && (
-              <div>
-                ✏️ CW: {sessionUsage.cacheCreationTokens.toLocaleString()}
-              </div>
-            )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 /**
  * 2026-12-06：压缩摘要消息识别（`session/summary` 事件派生 / 压缩提交写入）。

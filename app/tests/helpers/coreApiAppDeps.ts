@@ -5,6 +5,11 @@
  * 只填必需字段的最小忠实桩，并按用例覆盖所需门面（如 `a2aPort` / `fastModeState`）。
  */
 import type { CoreApiAppDeps } from '../../src/runtime/api/CoreAPIImpl';
+import {
+  createAiOpsFacade,
+  createLlmChatAiFacade,
+  createSemanticStoreOpsFacade,
+} from '../../src/entrypoints/coreApiAppDepsFacades';
 
 export function minimalCoreApiAppDeps(
   overrides: Partial<CoreApiAppDeps> = {}
@@ -38,6 +43,9 @@ export function minimalCoreApiAppDeps(
     },
     autoReplyOps: async () => ({}) as never,
     buddyOps: () => ({}) as never,
+    aiOps: createAiOpsFacade(),
+    semanticStoreOps: createSemanticStoreOpsFacade(),
+    llmChatAi: createLlmChatAiFacade(),
     ...overrides,
   } as unknown as CoreApiAppDeps;
 }

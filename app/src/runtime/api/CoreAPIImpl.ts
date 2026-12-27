@@ -35,6 +35,10 @@ import {
 import { configManager } from '@openliri/infra/config';
 // C1（2026-09-30 D-98/D-101）：任务运维**服务层端口**（用于给 `getTaskOpsPort()` 显式标注返回类型）
 import type { TaskOpsPort } from '@openliri/service/runtime/api/taskOpsPorts';
+import type {
+  KnowledgeOpsPort,
+  SemanticStoreOpsPort,
+} from '@openliri/service/runtime/api/knowledgeOpsPorts';
 // C1（2026-09-30 D-106）：AI 运维**服务层端口**（用于给 `getAiOpsPort()` 显式标注返回类型）
 import type { AiOpsPort } from '@openliri/service/ports/aiOpsPorts';
 // C1（2026-09-30 D-111）：三个小域**服务层端口**（用于给 `getXxxOpsPort()` 显式标注返回类型）
@@ -71,7 +75,7 @@ import { SessionTitling } from '@openliri/service/runtime/api/sessionTitling';
 import { SessionAgentOps, type ToolVisibilityOps } from './sessionAgentOps';
 // C3-S3（2026-10-09，`.trae/specs/core-api-impl-split.md`）：LLM 客户端懒初始化 / 模型解析 /
 // 非流式 `chat` —— 自本文件**纯搬迁**（只搬不改）至 `llmChatOps.ts`；此处仅薄转发。
-import { LlmChatOps } from './llmChatOps';
+import { LlmChatOps, type LlmChatAiOps } from './llmChatOps';
 import type { ChatStreamRuntimePort } from './chatStreamOps';
 // S2（2026-11-19）：流式对话（chatStream + 私有助手）**纯搬迁**至 chatStreamOps.ts → 薄转发
 import { ChatStreamOps } from './chatStreamOps';
@@ -354,12 +358,13 @@ export interface CoreApiAppDeps {
   /** 2026-12-27（P1-2 切片 16）：任务运维端口门面（runtime -> tasks 收口） */
   taskOps?: () => Promise<TaskOpsPort>;
   /** 2026-12-27（P1-2 切片 16）：代理任务执行门面（runtime -> tasks 收口） */
-  agentTaskOps?: () => Promise<{
-    executeAgentTask(
-      params: import('./CoreAPI').AgentTaskParams,
-      coordinator: import('@openliri/service/runtime/coordinator').Coordinator
-    ): Promise<import('./CoreAPI').AgentResult>;
-  }>;
+  agentTaskOps?: () => Promise<import('./CoreAPI').AgentTaskOpsFacade>;
+  /** 2026-12-27（P1-2 切片 17）：AI 运维端口门面（runtime -> ai 收口） */
+  aiOps?: () => Promise<AiOpsPort>;
+  /** 2026-12-27（P1-2 切片 17）：语义存储创建门面（runtime -> ai 收口） */
+  semanticStoreOps?: () => Promise<SemanticStoreOpsPort>;
+  /** 2026-12-27（P1-2 切片 17）：LLM 对话 AI 依赖门面（runtime -> ai 收口） */
+  llmChatAi?: () => Promise<LlmChatAiOps>;
 }
 
 let _registeredAppDeps: CoreApiAppDeps | undefined;
@@ -507,6 +512,8 @@ export class CoreAPIImpl implements CoreAPI {
       }
       return facade(input);
     },
+    getAiOps: () =>
+      this.requireAppFacade('llmChatAi', this.appDeps.llmChatAi),
   });
   /** S2（2026-11-19）：流式对话实现（外迁 `chatStreamOps.ts`） */
   private readonly chatStreamOps: ChatStreamOps = new ChatStreamOps({
@@ -1097,8 +1104,18 @@ export class CoreAPIImpl implements CoreAPI {
   // ---- B1 纯搬迁（2026-10-05）：以下 9 个 Ops 端口聚合实现已外迁至同目录 `domainSnapshotOps.ts`；
   // 此处仅保留与被迁实现逐字等价的薄转发。
 
-  async getKnowledgeOpsPort() {
-    return this.domainSnapshotOps.getKnowledgeOpsPort();
+  async getKnowledgeOpsPort(): Promise<KnowledgeOpsPort> {
+    const port = await this.domainSnapshotOps.getKnowledgeOpsPort();
+    return {
+      ...port,
+      createSemanticStore: async (indexDir: string) => {
+        const ops = await this.requireAppFacade(
+          'semanticStoreOps',
+          this.appDeps.semanticStoreOps
+        );
+        return ops.createSemanticStore(indexDir);
+      },
+    };
   }
 
   async getTaskOpsPort(): Promise<TaskOpsPort> {
@@ -1106,7 +1123,7 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   async getAiOpsPort(): Promise<AiOpsPort> {
-    return this.domainSnapshotOps.getAiOpsPort();
+    return this.requireAppFacade('aiOps', this.appDeps.aiOps);
   }
 
   async getQueryOpsPort(): Promise<QueryOpsPort> {

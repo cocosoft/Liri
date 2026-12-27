@@ -37,6 +37,7 @@ import {
   parseSecondsParam,
   parsePaginationParams,
 } from './utils.js';
+import { validatePricingUpsertPayload } from './pricingValidation.js';
 import {
   getCredentialStore,
   CRED_STORED_MARKER,
@@ -387,24 +388,15 @@ export async function handleUpsertPricing(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = (await parseBody(req)) as Record<string, unknown>;
+    const body = await parseBody(req);
+    const validation = validatePricingUpsertPayload(body);
+    if (!validation.ok) {
+      sendError(res, validation.message, 400);
+      return;
+    }
     // modelPricingService 已通过顶部静态 import 引入
     await modelPricingService.initialize();
-    const record = await modelPricingService.upsertPricing({
-      modelId: body.modelId as string,
-      displayName: body.displayName as string | undefined,
-      inputCostPerMillion: body.inputCostPerMillion as number,
-      outputCostPerMillion: body.outputCostPerMillion as number,
-      cacheReadCostPerMillion: body.cacheReadCostPerMillion as
-        | number
-        | undefined,
-      cacheWriteCostPerMillion: body.cacheWriteCostPerMillion as
-        | number
-        | undefined,
-      costMultiplier: body.costMultiplier as number | undefined,
-      pricingSource: body.pricingSource as string | undefined,
-      isCustom: body.isCustom as boolean | undefined,
-    });
+    const record = await modelPricingService.upsertPricing(validation.payload);
     // 刷新 ModelRegistry 定价缓存
     const { ModelRegistry } = await import('../models/ModelRegistry.js');
     ModelRegistry.getInstance()

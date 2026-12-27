@@ -93,6 +93,26 @@ export function isExposedAuthSatisfied(
   return isMobileDeviceTokenPath(pathname) && auth.hasMobileDeviceToken;
 }
 
+export interface WebSocketAuthSnapshot {
+  apiSecretConfigured: boolean;
+  viaSharedSecret: boolean;
+  hasSession: boolean;
+  hasApiKey: boolean;
+}
+
+/**
+ * WebSocket 升级鉴权判定：共享密钥/session/API Key 任一满足；
+ * 否则暴露部署拒绝；非暴露回环且未配置 apiSecret 保持放行基线。
+ */
+export function isWebSocketUpgradeAuthorized(
+  pathname: string,
+  auth: WebSocketAuthSnapshot
+): boolean {
+  if (auth.viaSharedSecret || auth.hasSession || auth.hasApiKey) return true;
+  if (requiresBearerSession(pathname)) return false;
+  return !auth.apiSecretConfigured;
+}
+
 /**
  * 种子知识库：若用户知识库目录为空，从源码或内建默认文档初始化
  */

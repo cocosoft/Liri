@@ -44,13 +44,13 @@ WS 升级鉴权与 HTTP 门禁口径统一：共享密钥/session/API Key 任一
 - 注意 upgrade 回调需保证异步异常不会漏到 uncaught。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（保存/恢复 env LIRI_HTTP_HOST、FEATURE_REQUIRE_BEARER）：
+- [x] **Step 1: 写失败测试**（保存/恢复 env LIRI_HTTP_HOST、FEATURE_REQUIRE_BEARER）：
   - 暴露（0.0.0.0）：仅无凭据 ⇒ false（当前旧逻辑未接入，测试 helper 缺失失败）；session/apiKey/共享密钥任一 ⇒ true；
   - 回环（127.0.0.1）未配置 apiSecret 无凭据 ⇒ true；配置 apiSecret 且无共享密钥/会话/API key ⇒ false；配置 apiSecret + viaSharedSecret ⇒ true；
-- [ ] **Step 2: 验证失败**：helper 缺失/判定不符。
-- [ ] **Step 3: 最小实现**：helper + upgrade 接线。
-- [ ] **Step 4: 验证通过**：新测试 + requireBearer/exposedAuthSatisfied/认证回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：helper 缺失/判定不符。
+- [x] **Step 3: 最小实现**：helper + upgrade 接线。
+- [x] **Step 4: 验证通过**：新测试 + requireBearer/exposedAuthSatisfied/认证回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

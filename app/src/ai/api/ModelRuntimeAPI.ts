@@ -509,8 +509,13 @@ export async function handleSwitchModel(
   _match: RegExpMatchArray | null
 ): Promise<void> {
   try {
-    const body = (await parseBody(req)) as Record<string, string>;
-    const { modelId } = body; // 可能是 UUID，也可能是模型名（会话 metadata.model 存模型名）
+    const body = (await parseBody(req)) as Record<string, unknown>;
+    const rawModelId = body.modelId; // 可能是 UUID，也可能是模型名（会话 metadata.model 存模型名）
+    const modelId = typeof rawModelId === 'string' ? rawModelId.trim() : '';
+    if (!modelId) {
+      sendError(res, 'modelId 不能为空', 400);
+      return;
+    }
     await modelPricingService.initialize();
     // 兼容两种标识：先按 UUID 查，查不到再按 model_id（模型名）查
     let record = await modelPricingService.getPricingById(modelId);
@@ -572,8 +577,8 @@ export async function handleSwitchModel(
     const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl.js');
     getCoreAPI().setModelName(modelName);
 
-    // 持久化到 DB（current + default），同时更新 UUID→模型名 缓存
-    await modelRouter.setCurrentModel(modelId, modelName);
+    // 持久化到 DB（current + default）统一存 UUID，同时更新 UUID→模型名 缓存
+    await modelRouter.setCurrentModel(record.id, modelName);
 
     // data.modelId 统一返回 UUID（model_registry.id），前端 currentModelId 恒为 UUID
     sendJson(res, { data: { modelId: record.id, modelName } });

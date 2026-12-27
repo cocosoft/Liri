@@ -2,7 +2,7 @@
 
 - Issue: [#1139](https://github.com/cocosoft/Liri/issues/1139) `[bug] POST /v1/models/switch 按模型名切换时把模型名而非 UUID 写入 current/default 配置`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/ModelRuntimeAPI.ts`
   - `app/tests/ai/switchModelUuidStorage.test.ts`（新增）
@@ -63,6 +63,9 @@
 - 不改 `handleSetDefaultModel`（已传 record.id）。
 - 不迁移历史以模型名存储的配置行。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #1139）
+- `ModelRuntimeAPI.ts`：`handleSwitchModel` 解析 body 后校验 `modelId` 非空字符串（trim）否则 400；持久化改为 `setCurrentModel(record.id, modelName)`（统一 UUID），响应仍返回 `record.id`。
+- 新增 `switchModelUuidStorage.test.ts` 锁定 UUID 持久化与 400 校验接线。
+- 验证：模型切换/路由定向回归 **19 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/mcp`、`tests/memory`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

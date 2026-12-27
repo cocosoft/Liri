@@ -2,7 +2,7 @@
 
 - Issue: [#186](https://github.com/cocosoft/Liri/issues/186) `[bug] 模型管理获取可用模型：清空搜索仍带旧关键词，且并发响应可能乱序覆盖最新结果`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/components/views/ModelPage.tsx`
   - `client/src/tests/modelPageFetchSearchWiring.test.ts`（新增）
@@ -62,6 +62,12 @@
 - 不改 `providerService.fetchModels` / 后端分页语义。
 - 不改 `FetchedModelList` UI。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #186）
+- `ModelPage.tsx`：
+  - `handleFetchModels` 请求参数改为 `page: options?.page ?? currentPage`、`search: options?.search ?? modelSearchText`（空搜索串保留，不再回退旧闭包值）；
+  - 新增 `fetchModelsSeqRef` 单调序号：每次请求递增，await/catch 后若 `seq !== ref.current` 直接丢弃过期响应/错误，`finally` 仅最新序号清理 `fetchingModelsId`；
+  - `currentProviderId` 按是否显式带 `search` 选项判定。
+- 新增 `modelPageFetchSearchWiring.test.ts` 锁定 `??` 语义与请求序号守卫。
+- 验证：client 模型管理定向回归 **39 pass / 0 fail**；`client` typecheck 通过；改动文件 ESLint 0 error（`ModelPage` 仅剩 1 条既有 hook warning）。

@@ -668,6 +668,21 @@ class ChunkedSynthesizer {
         }
       }
 
+      // 避免硬切点劈开 UTF-16 代理对（emoji 等增补平面字符）
+      if (splitPos < remaining.length && splitPos > pos) {
+        const prev = remaining.charCodeAt(splitPos - 1);
+        const next = remaining.charCodeAt(splitPos);
+        if (
+          prev >= 0xd800 &&
+          prev <= 0xdbff &&
+          next >= 0xdc00 &&
+          next <= 0xdfff
+        ) {
+          if (splitPos - 1 > pos) splitPos -= 1;
+          else splitPos += 1;
+        }
+      }
+
       let chunk = remaining.slice(pos, splitPos);
 
       // 语义边界修补只在“后面还有内容”时执行；修补裁掉的尾部必须留给下一片

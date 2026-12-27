@@ -243,13 +243,28 @@ export async function handleTranslateExport(
     const store = TranslateHistoryStore.getInstance();
     await store.initialize();
 
-    const result = await store.query({
+    // query() 单页上限 100；导出需按页拉取全部记录，避免静默截断
+    const pageSize = 100;
+    const first = await store.query({
       page: 1,
-      pageSize: 500,
+      pageSize,
       sourceLang,
       targetLang,
     });
-    sendJson(res, { data: result.records });
+    const records = [...first.records];
+    let page = 2;
+    while (records.length < first.total) {
+      const next = await store.query({
+        page,
+        pageSize,
+        sourceLang,
+        targetLang,
+      });
+      if (next.records.length === 0) break;
+      records.push(...next.records);
+      page++;
+    }
+    sendJson(res, { data: records });
   } catch (err) {
     await handleError(err, { module: 'ai:translation', action: 'export' });
     sendError(res, `导出失败: ${(err as Error).message}`, 500);

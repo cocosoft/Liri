@@ -50,6 +50,11 @@ export interface ExportOptions {
   quality?: number;
 }
 
+/** 属性值转义（Issue #1265）：防止引号/尖括号逃逸出 SVG 标签或生成事件属性 */
+function attrValue(value: unknown): string {
+  return escapeXml(String(value ?? ''));
+}
+
 /**
  * 将 CanvasElement 转换为 SVG 元素字符串
  * 通过嵌入 SVG 片段到 Sharp 管道实现渲染
@@ -57,7 +62,7 @@ export interface ExportOptions {
 function elementToSvg(elem: CanvasElement): string {
   const { type } = elem;
   const opacity =
-    elem.opacity !== undefined ? ` opacity="${elem.opacity}"` : '';
+    elem.opacity !== undefined ? ` opacity="${attrValue(elem.opacity)}"` : '';
 
   switch (type) {
     case 'rect': {
@@ -66,7 +71,7 @@ function elementToSvg(elem: CanvasElement): string {
       const fill = elem.fillColor ?? 'none';
       const stroke = elem.strokeColor ?? 'none';
       const sw = elem.strokeWidth ?? 0;
-      return `<rect x="${elem.x}" y="${elem.y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${opacity} />`;
+      return `<rect x="${attrValue(elem.x)}" y="${attrValue(elem.y)}" width="${attrValue(w)}" height="${attrValue(h)}" fill="${attrValue(fill)}" stroke="${attrValue(stroke)}" stroke-width="${attrValue(sw)}"${opacity} />`;
     }
 
     case 'circle': {
@@ -74,7 +79,7 @@ function elementToSvg(elem: CanvasElement): string {
       const fill = elem.fillColor ?? 'none';
       const stroke = elem.strokeColor ?? 'none';
       const sw = elem.strokeWidth ?? 0;
-      return `<circle cx="${elem.x}" cy="${elem.y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${opacity} />`;
+      return `<circle cx="${attrValue(elem.x)}" cy="${attrValue(elem.y)}" r="${attrValue(r)}" fill="${attrValue(fill)}" stroke="${attrValue(stroke)}" stroke-width="${attrValue(sw)}"${opacity} />`;
     }
 
     case 'line': {
@@ -83,15 +88,15 @@ function elementToSvg(elem: CanvasElement): string {
       const y2 = pts.length >= 2 ? pts[1].y : elem.y;
       const color = elem.strokeColor ?? elem.color ?? '#000';
       const sw = elem.strokeWidth ?? 1;
-      return `<line x1="${elem.x}" y1="${elem.y}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${sw}"${opacity} />`;
+      return `<line x1="${attrValue(elem.x)}" y1="${attrValue(elem.y)}" x2="${attrValue(x2)}" y2="${attrValue(y2)}" stroke="${attrValue(color)}" stroke-width="${attrValue(sw)}"${opacity} />`;
     }
 
     case 'text': {
       const fill = elem.fillColor ?? elem.color ?? '#000';
       const fs = elem.fontSize ?? 16;
       const ff = elem.fontFamily ?? 'sans-serif';
-      const text = escapeXml(elem.text ?? '');
-      return `<text x="${elem.x}" y="${elem.y}" fill="${fill}" font-size="${fs}" font-family="${ff}"${opacity}>${text}</text>`;
+      const text = escapeXml(String(elem.text ?? ''));
+      return `<text x="${attrValue(elem.x)}" y="${attrValue(elem.y)}" fill="${attrValue(fill)}" font-size="${attrValue(fs)}" font-family="${attrValue(ff)}"${opacity}>${text}</text>`;
     }
 
     case 'path': {
@@ -103,7 +108,7 @@ function elementToSvg(elem: CanvasElement): string {
       const fill = elem.fillColor ?? 'none';
       const stroke = elem.strokeColor ?? 'none';
       const sw = elem.strokeWidth ?? 1;
-      return `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${opacity} />`;
+      return `<path d="${attrValue(d)}" fill="${attrValue(fill)}" stroke="${attrValue(stroke)}" stroke-width="${attrValue(sw)}"${opacity} />`;
     }
 
     case 'image': {
@@ -113,7 +118,7 @@ function elementToSvg(elem: CanvasElement): string {
       if (!elem.src || typeof elem.src !== 'string') return '';
       const w = elem.width ?? 100;
       const h = elem.height ?? 100;
-      return `<image x="${elem.x}" y="${elem.y}" width="${w}" height="${h}" href="${escapeXml(elem.src)}"${opacity} />`;
+      return `<image x="${attrValue(elem.x)}" y="${attrValue(elem.y)}" width="${attrValue(w)}" height="${attrValue(h)}" href="${attrValue(elem.src)}"${opacity} />`;
     }
 
     default:
@@ -331,8 +336,8 @@ export class CanvasInstance {
   /** 生成完整 SVG 字符串（用于 SVG 格式导出） */
   toSvgString(): string {
     const elements = this.elements.map(elementToSvg).join('\n');
-    return `<svg width="${this.width}" height="${this.height}" xmlns="http://www.w3.org/2000/svg">
-  <rect width="100%" height="100%" fill="${this.backgroundColor}" />
+    return `<svg width="${attrValue(this.width)}" height="${attrValue(this.height)}" xmlns="http://www.w3.org/2000/svg">
+  <rect width="100%" height="100%" fill="${attrValue(this.backgroundColor)}" />
   ${elements}
 </svg>`;
   }

@@ -354,6 +354,72 @@ describe('CanvasTool', () => {
       }
     });
 
+    /**
+     * Issue #1265：SVG 导出时背景色/元素属性未转义，模型可控字符串可逃逸出
+     * `<script>` 或 `onload`/`onerror` 事件属性。
+     */
+    it('SVG 导出转义属性，阻断 backgroundColor/fillColor/fontFamily 注入', async () => {
+      const tool = new CanvasTool();
+      const createRes = await tool.execute(
+        {
+          action: 'create',
+          width: 20,
+          height: 20,
+          backgroundColor: '#fff"><script>alert(1)</script><rect fill="#fff',
+        } as CanvasOperation,
+        {} as any
+      );
+      const canvasId = (createRes.data as any).canvasId;
+      await tool.execute(
+        {
+          action: 'draw',
+          canvasId,
+          elements: [
+            {
+              type: 'rect',
+              x: 0,
+              y: 0,
+              width: 5,
+              height: 5,
+              fillColor: '#f00" onload="alert(2)',
+            },
+            {
+              type: 'text',
+              x: 1,
+              y: 10,
+              text: 'x',
+              fontFamily: 'sans-serif" onerror="alert(3)',
+            },
+          ],
+        } as unknown as CanvasOperation,
+        {} as any
+      );
+      const outPath = join(
+        tmpdir(),
+        `liri-canvas-xss-${Date.now()}-${Math.random().toString(36).slice(2)}.svg`
+      );
+      try {
+        const exportRes = await tool.execute(
+          {
+            action: 'export',
+            canvasId,
+            format: 'svg',
+            outputPath: outPath,
+          } as CanvasOperation,
+          {} as any
+        );
+        expect(exportRes.success).toBe(true);
+        const svg = readFileSync(outPath, 'utf8');
+        expect(svg).not.toContain('<script');
+        expect(svg).not.toContain(' onload="alert(2)"');
+        expect(svg).not.toContain(' onerror="alert(3)"');
+        expect(svg).toContain('&lt;script&gt;');
+        expect(svg).toContain('&quot;');
+      } finally {
+        rmSync(outPath, { force: true });
+      }
+    });
+
     it('默认宽高应为 800x600', async () => {
       const tool = new CanvasTool();
       const input: CanvasOperation = { action: 'create' };

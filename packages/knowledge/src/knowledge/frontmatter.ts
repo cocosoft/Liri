@@ -24,6 +24,44 @@ export function yamlQuote(value: unknown): string {
   return JSON.stringify(String(value ?? ''));
 }
 
+/**
+ * 更新文档标题/正文并保留其余 frontmatter 字段（legacy PUT 更新路径复用）。
+ * 兼容 CRLF 与无 frontmatter/文件不存在（existingContent=null）。
+ */
+export function updateKnowledgeFrontmatter(
+  existingContent: string | null,
+  title: string,
+  body: string,
+  updatedAt: number = Date.now()
+): string {
+  const normalized = (existingContent ?? '').replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
+  let keptFmLines: string[] = [];
+  if (lines[0]?.trim() === '---') {
+    const endIdx = lines.indexOf('---', 1);
+    if (endIdx !== -1) {
+      keptFmLines = lines
+        .slice(1, endIdx)
+        .filter(
+          (l) =>
+            !l.startsWith('title:') &&
+            !l.startsWith('updated_at:') &&
+            !l.startsWith('updatedAt:')
+        );
+    }
+  }
+  return [
+    '---',
+    `title: ${yamlQuote(title)}`,
+    ...keptFmLines,
+    `updated_at: ${updatedAt}`,
+    '---',
+    '',
+    body,
+    '',
+  ].join('\n');
+}
+
 export function parseKnowledgeFrontmatter(
   content: string
 ): KnowledgeFrontmatterResult {

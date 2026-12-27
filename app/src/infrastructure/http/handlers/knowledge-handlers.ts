@@ -15,7 +15,10 @@ import { searchNotesBucketSafe } from './notebook-knowledge-bridge';
 // 2026-10-01 D-186（子批 C）：`SandboxPermission` 是 core 叶子 ⇒ 相对直连，消除 `infrastructure -> app`。
 import { SandboxPermission } from '@openliri/kernel/sandboxPermission.js';
 import { sanitizeFileName } from '@openliri/service/services/file/fileNaming';
-import { yamlQuote } from '@openliri/knowledge/frontmatter';
+import {
+  yamlQuote,
+  updateKnowledgeFrontmatter,
+} from '@openliri/knowledge/frontmatter';
 
 import { handleError } from '@openliri/infra/error';
 import {
@@ -656,27 +659,24 @@ export async function handleUpdateKnowledge(
   try {
     const body = await readRequestBody(req);
     const { title, content } = JSON.parse(body);
-    const { writeFile } = await import('fs/promises');
-
+    const { writeFile, readFile } = await import('fs/promises');
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     // KB-DOC（2026-08-27）：knowledgeId 来自 URL，补 assertDocPathWithin 防 ../ 逃逸
     const filePath = await assertDocPathWithin(
       await kops.getDefaultKnowledgeRoot(),
       knowledgeId
     );
-
     let fileContent: string;
     if (title && content) {
-      fileContent = `---\ntitle: ${yamlQuote(title)}\nupdated_at: ${Date.now()}\n---\n\n${content}\n`;
+      const existing = await readFile(filePath, 'utf-8').catch(() => null);
+      fileContent = updateKnowledgeFrontmatter(existing, title, content);
     } else if (content) {
       fileContent = content;
     } else {
       fileContent = `# ${title}\n\n`;
     }
-
     await writeFile(filePath, fileContent, 'utf-8');
     await getCoreAPI().clearKnowledgeDocsCache();
-
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -1526,7 +1526,7 @@ export async function handleImportFromFile(
 
     const originalName = basename(filePath);
     const ext = extname(originalName).toLowerCase();
-
+    const stem = originalName.replace(/\.[^.]+$/, '') || originalName;
     let rawContent: string;
 
     if (KNOWLEDGE_CONVERT_BINARY_EXTENSIONS.has(ext)) {
@@ -1547,7 +1547,7 @@ export async function handleImportFromFile(
 
     await mkdir(baseDir, { recursive: true });
 
-    const docPath = join(targetBase, originalName);
+    const docPath = join(targetBase, `${stem}.md`);
     const fullPath = join(knowledgeRoot, docPath);
 
     const tagList = Array.isArray(tags) ? tags : [];
@@ -1556,7 +1556,7 @@ export async function handleImportFromFile(
     if (!rawContent.startsWith('---')) {
       const frontmatter = [
         '---',
-        `title: ${yamlQuote(originalName.replace(/\.md$/i, ''))}`,
+        `title: ${yamlQuote(stem)}`,
         `source: "import"`,
         `importedAt: "${now}"`,
         tagList.length > 0
@@ -1598,7 +1598,7 @@ export async function handleImportFromFile(
     res.end(
       JSON.stringify({
         docPath,
-        title: originalName.replace(/\.\w+$/, ''),
+        title: stem,
         size: rawContent.length,
       })
     );

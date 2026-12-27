@@ -1328,8 +1328,9 @@ export class CronScheduler implements SchedulerLifecycle {
     );
 
     if (result.success) {
-      // 成功：重置连续错误计数
+      // 成功：重置连续错误计数与失败告警冷却
       await this.store.updateConsecutiveErrors(job.id, 0, 0, 0);
+      this.alertService?.resetCooldown(job.id);
 
       // BUG-3 fix: 成功后计算并更新下次运行时间（was: 执行前提前更新，失败时会错过调度）
       // 运行期间已被暂停：保持 paused 且不写回 nextRunAt

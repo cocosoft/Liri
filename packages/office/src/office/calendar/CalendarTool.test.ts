@@ -57,6 +57,20 @@ describe('CalendarTool', () => {
     expect(events.some((e) => e.summary === '测试会议')).toBe(true);
   });
 
+  test('带时区偏移的 ISO 时间导出后按同一瞬间 UTC 读回', async () => {
+    const { CalendarTool } = await import('./CalendarTool');
+    const cal = new CalendarTool();
+    const event = await cal.add({
+      summary: '跨时区会议',
+      start: '2026-07-20T09:00:00-05:00',
+      end: '2026-07-20T10:00:00-05:00',
+    });
+
+    const listed = (await cal.list()).find((e) => e.id === event.id);
+    expect(listed?.start).toBe('2026-07-20T14:00:00Z');
+    expect(listed?.end).toBe('2026-07-20T15:00:00Z');
+  });
+
   test('update 修改日程', async () => {
     const { CalendarTool } = await import('./CalendarTool');
     const cal = new CalendarTool();

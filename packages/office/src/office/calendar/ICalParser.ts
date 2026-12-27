@@ -228,6 +228,14 @@ export class ICalParser {
    * ISO 8601 → iCal 日期格式
    */
   private formatICalDate(isoStr: string): string {
-    return isoStr.replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+    const date = new Date(isoStr);
+    if (Number.isNaN(date.getTime())) {
+      return isoStr.replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+    }
+    // 统一换算为 UTC 再写 Z 形式；直接删字符会保留非法数字偏移并丢失瞬间语义
+    return date
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d{3}Z$/, 'Z');
   }
 }

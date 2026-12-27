@@ -8,6 +8,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { getProviderManager } from '../../src/ai/providers/ProviderManager';
 import { providerRegistry } from '../../src/ai/providers/ProviderRegistry';
 import { syncDBProvidersToRegistry } from '../../src/ai/providers/ProviderSyncService';
+import { CRED_STORED_MARKER } from '../../src/ai/credentials/CredentialStore';
 import type { ProviderRecord } from '../../src/ai/providers/ProviderManager';
 import type { AIProvider } from '../../src/ai/providers/AIProvider';
 
@@ -53,6 +54,42 @@ describe('syncDBProvidersToRegistry 幂等（避免轮询刷屏/重复替换）'
     } finally {
       infoSpy.mockRestore();
       replaceSpy.mockRestore();
+      listSpy.mockRestore();
+      initSpy.mockRestore();
+      providerRegistry.unregister(`db:${id}`);
+    }
+  });
+
+  it('凭据缺失时注销已同步的旧运行时 Provider 并返回 0', async () => {
+    const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const id = `test-provider-missing-cred-${suffix}`;
+    const record = {
+      id,
+      name: `TestMissingCred-${suffix}`,
+      providerType: 'openai',
+      baseUrl: 'http://127.0.0.1:1',
+      apiKey: 'sk-test-sync',
+      isActive: true,
+    } as unknown as ProviderRecord;
+
+    const pm = getProviderManager();
+    const initSpy = spyOn(pm, 'initialize').mockResolvedValue(undefined);
+    const listSpy = spyOn(pm, 'listProviders').mockResolvedValue([record]);
+    const syncLogger = getLogger('ai:provider-sync');
+    const infoSpy = spyOn(syncLogger, 'info').mockImplementation(() => {});
+    try {
+      expect(await syncDBProvidersToRegistry()).toBe(1);
+      expect(providerRegistry.has(`db:${id}`)).toBe(true);
+
+      const missingCred = {
+        ...record,
+        apiKey: CRED_STORED_MARKER,
+      } as unknown as ProviderRecord;
+      listSpy.mockResolvedValue([missingCred]);
+      expect(await syncDBProvidersToRegistry()).toBe(0);
+      expect(providerRegistry.has(`db:${id}`)).toBe(false);
+    } finally {
+      infoSpy.mockRestore();
       listSpy.mockRestore();
       initSpy.mockRestore();
       providerRegistry.unregister(`db:${id}`);

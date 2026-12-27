@@ -334,6 +334,12 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
   private indexLoadPromise: Promise<void> | null = null;
 
   /**
+   * 最近一次加载/保存的 `memory-index.json` 签名（mtimeMs:size）。
+   * GitHub #177：跨进程（主应用 / MCP / CLI）写入后，检索入口据此刷新索引。
+   */
+  private lastIndexFileStamp: string | null = null;
+
+  /**
    * 索引是否已加载
    */
   private indexLoaded: boolean = false;
@@ -1032,6 +1038,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
    * @returns 相关记忆列表
    */
   async retrieve(query: string, limit?: number): Promise<Memory[]> {
+    await this.refreshIndexIfChanged();
     if (this.memoryIndex.size === 0 && !this.indexLoaded) {
       await this.scanMemoryDirectory();
     }
@@ -1062,6 +1069,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
    * @returns 指定类型的记忆列表
    */
   async retrieveByType(type: string, limit: number = 10): Promise<Memory[]> {
+    await this.refreshIndexIfChanged();
     if (this.memoryIndex.size === 0 && !this.indexLoaded) {
       await this.scanMemoryDirectory();
     }
@@ -1088,6 +1096,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
    * @returns 匹配的记忆列表
    */
   async searchMemories(pattern: string): Promise<Memory[]> {
+    await this.refreshIndexIfChanged();
     // 如果索引为空，先扫描目录
     if (this.memoryIndex.size === 0 && !this.indexLoaded) {
       await this.scanMemoryDirectory();
@@ -1141,6 +1150,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
         this.indexFilePath,
         encodePayload(JSON.stringify(indexData))
       );
+      await this.recordIndexFileStamp();
     } catch (error) {
       await handleError(error, {
         module: 'memory:retriever',
@@ -1149,21 +1159,48 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
     }
   }
 
+  private async recordIndexFileStamp(): Promise<void> {
+    try {
+      const stat = await fs.stat(this.indexFilePath);
+      this.lastIndexFileStamp = `${stat.mtimeMs}:${stat.size}`;
+    } catch {
+      this.lastIndexFileStamp = null;
+    }
+  }
+
+  /**
+   * 若磁盘索引文件签名变化（另一进程写入/删除），强制重载索引（GitHub #177）。
+   */
+  private async refreshIndexIfChanged(): Promise<void> {
+    let stamp: string;
+    try {
+      const stat = await fs.stat(this.indexFilePath);
+      stamp = `${stat.mtimeMs}:${stat.size}`;
+    } catch {
+      return;
+    }
+    if (stamp === this.lastIndexFileStamp) return;
+    await this.loadIndexInternal(true);
+  }
+
   /**
    * 从文件加载索引（并发调用共享同一次在途加载）
    */
   loadIndex(): Promise<void> {
-    if (!this.indexLoadPromise) {
-      this.indexLoadPromise = this.doLoadIndex().finally(() => {
-        this.indexLoadPromise = null;
-      });
-    }
+    return this.loadIndexInternal(false);
+  }
+
+  private loadIndexInternal(force: boolean): Promise<void> {
+    if (this.indexLoadPromise) return this.indexLoadPromise;
+    this.indexLoadPromise = this.doLoadIndex(force).finally(() => {
+      this.indexLoadPromise = null;
+    });
     return this.indexLoadPromise;
   }
 
-  private async doLoadIndex(): Promise<void> {
+  private async doLoadIndex(force: boolean = false): Promise<void> {
     // 如果内存索引已通过扫描/增量写入加载，跳过加载以避免覆盖
-    if (this.memoryIndex.size > 0) {
+    if (!force && this.memoryIndex.size > 0) {
       this.indexLoaded = true;
       return;
     }
@@ -1175,8 +1212,10 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
     this.indexLoadsInFlight += 1;
 
     try {
+      let stamp: string;
       try {
-        await fs.access(this.indexFilePath);
+        const stat = await fs.stat(this.indexFilePath);
+        stamp = `${stat.mtimeMs}:${stat.size}`;
       } catch {
         return;
       }
@@ -1184,6 +1223,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
       const content = await fs.readFile(this.indexFilePath, 'utf8');
       const result = decodePayload(content);
       if (result.status === 'corrupt') {
+        this.lastIndexFileStamp = stamp;
         logger.warn('记忆索引文件校验失败（checksum 不匹配），已忽略', {
           path: this.indexFilePath,
         });
@@ -1195,6 +1235,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
         // 加载期间发生过全量重建 ⇒ 内存索引已是最新，忽略旧索引文件快照
         if (this.indexRebuildGeneration !== startRebuildGeneration) {
           this.indexLoaded = true;
+          await this.recordIndexFileStamp();
           return;
         }
         const mutatedDuringLoad =
@@ -1237,6 +1278,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
         }
 
         this.indexLoaded = true;
+        this.lastIndexFileStamp = stamp;
       }
     } catch (error) {
       await handleError(error, {
@@ -1289,6 +1331,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
     limit?: number,
     threshold?: number
   ): Promise<SimilarMemoryResult[]> {
+    await this.refreshIndexIfChanged();
     if (this.memoryIndex.size === 0 && !this.indexLoaded) {
       await this.scanMemoryDirectory();
     }

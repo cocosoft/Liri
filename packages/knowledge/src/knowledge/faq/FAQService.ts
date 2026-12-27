@@ -32,7 +32,7 @@ import {
 import { registerScopedResource } from '@openliri/kernel/identity/scopedResources.js';
 import type { FAQEntry, FAQSearchParams, FAQImportReport } from './types';
 import { ensureFaqSchema } from './faqSchema';
-import { parseFaqRow } from './faqRows';
+import { parseFaqRow, parseFaqStringArray } from './faqRows';
 
 const logger = getLogger('knowledge:faq');
 
@@ -269,9 +269,9 @@ export class FAQService {
             answer,
             JSON.stringify(
               params.similarQuestions ??
-                JSON.parse(existing.similar_questions as string)
+                parseFaqStringArray(existing.similar_questions)
             ),
-            JSON.stringify(params.tags ?? JSON.parse(existing.tags as string)),
+            JSON.stringify(params.tags ?? parseFaqStringArray(existing.tags)),
             params.category ?? existing.category,
             params.enabled !== undefined
               ? params.enabled

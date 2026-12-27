@@ -286,6 +286,7 @@ export class SourceChunkStore {
     q: string,
     filters: SourceChunkQuery = {}
   ): Promise<StoredSourceChunk[]> {
+    if (typeof q !== 'string' || !q.trim()) return [];
     await this.init();
     const owner = this.owner();
     const rawLimit = Number(filters.limit ?? 10);

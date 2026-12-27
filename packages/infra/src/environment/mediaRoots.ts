@@ -35,21 +35,30 @@ import {
   resolveTempDir,
 } from './paths';
 
-/** 图片输出根目录（上传落盘） */
-export const IMAGES_ROOT = join(resolveOutputDir(), 'images');
+/** 图片输出根目录（上传落盘）；运行期解析以跟随数据目录切换 */
+export function resolveImagesRoot(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveOutputDir(env), 'images');
+}
 
-/** 图片媒体根目录（AI 生成持久化） */
-export const MEDIA_IMAGES_ROOT = join(resolveMediaDir(), 'images');
+/** 图片媒体根目录（AI 生成持久化）；运行期解析以跟随数据目录切换 */
+export function resolveMediaImagesRoot(
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  return join(resolveMediaDir(env), 'images');
+}
 
-/** 附件根目录（文件上传保存位置） */
-export const ATTACHMENTS_ROOT = resolveAttachmentsDir();
-
-/** 静态服务/展示允许的全部图片根目录 */
-export const IMAGE_ROOTS = [
-  IMAGES_ROOT,
-  MEDIA_IMAGES_ROOT,
-  ATTACHMENTS_ROOT,
-] as const;
+/** 静态服务/展示允许的全部图片根目录（运行期解析） */
+export function resolveImageRoots(
+  env: NodeJS.ProcessEnv = process.env
+): string[] {
+  return [
+    resolveImagesRoot(env),
+    resolveMediaImagesRoot(env),
+    resolveAttachmentsDir(env),
+  ];
+}
 
 /**
  * 受管媒体工具的允许目录（唯一事实源，B19 P1-D 2026-12-15）。

@@ -15,12 +15,9 @@ import {
 } from '@openliri/infra/environment';
 import { logSecurityBlock } from '@openliri/infra/security/SecurityAuditLogger';
 
-/** 允许的基础目录（与审批提示/路径预检同源：`resolveManagedMediaAllowedDirs`） */
-const ALLOWED_BASE_DIRS = resolveManagedMediaAllowedDirs();
-
-/** 读取本模块实际生效的允许目录（预检/执行期校验同一份，供测试与诊断使用） */
+/** 读取当前生效的允许目录（调用时解析，跟随运行期数据目录切换；与审批提示同源） */
 export function getManagedMediaAllowedDirs(): readonly string[] {
-  return ALLOWED_BASE_DIRS;
+  return resolveManagedMediaAllowedDirs();
 }
 
 /** 禁止的路径模式 */
@@ -101,10 +98,11 @@ export function resolveSafePath(inputPath: string): PathCheckResult {
     return { valid: false, error: `路径包含禁止模式: ${forbidden}` };
   }
 
-  // 2. 校验是否在允许的基础目录内
+  // 2. 校验是否在允许的基础目录内（调用时解析，跟随运行期数据目录切换）
   // BUG-4 修复：startsWith(resolve(base)) 无路径边界，base="media" 会误放行
   // "media2/x"（前缀碰撞）。改用 isPathWithin（带分隔符边界保护）。
-  const isAllowed = ALLOWED_BASE_DIRS.some((base) =>
+  const allowedBaseDirs = resolveManagedMediaAllowedDirs();
+  const isAllowed = allowedBaseDirs.some((base) =>
     isPathWithin(base, normalized)
   );
 
@@ -121,7 +119,7 @@ export function resolveSafePath(inputPath: string): PathCheckResult {
       // 模型只能反复换路径试（真机 session_mwz477wj251057474e 即因此空转）。
       error:
         `路径不在允许的目录范围内: ${normalized}\n` +
-        `允许目录: ${ALLOWED_BASE_DIRS.join('、')}\n` +
+        `允许目录: ${allowedBaseDirs.join('、')}\n` +
         '提示: 生成图片请用 image_svg_generate / image_generate（产物落在允许目录）；工作区内文件可用 image 工具处理。',
     };
   }

@@ -17,7 +17,7 @@ const roots: string[] = [];
 let sandboxPath = '';
 let artifactDeleted = false;
 let itemDeleteCalls = 0;
-let itemArtifacts: Array<{ id: string }> = [];
+let itemArtifacts: Array<Record<string, unknown> & { id: string }> = [];
 let projectStub: { id: string; sandboxPath: string } | null = null;
 let historyCalls = 0;
 
@@ -40,6 +40,7 @@ const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
   getWorkspaceOpsPort: async () => ({
     getProjectStore: async () => ({ get: () => projectStub }),
     getProjectItemStore: async () => itemStore,
+    listProjectItemArtifacts: async () => itemArtifacts,
   }),
   getProjectOpsPort: async () => ({
     getProjectArtifactStore: async () => artifactStore,
@@ -60,6 +61,7 @@ const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
 
 const {
   handleDeleteArtifact,
+  handleListArtifacts,
   handleUploadProjectFile,
   handleListProjectFiles,
   handleGetProjectHistory,
@@ -295,6 +297,61 @@ describe('handleUploadProjectFile — 文件名校验', () => {
       );
       expect(read().status, filename).toBe(400);
     }
+  });
+});
+
+describe('handleListArtifacts — items.db input/output 分类', () => {
+  test('kind=input 仅返回 input，kind=output 仅返回 output', async () => {
+    sandboxPath = makeRoot();
+    projectStub = { id: 'proj_x', sandboxPath };
+    itemArtifacts = [
+      {
+        id: 'in1',
+        projectId: 'proj_x',
+        kind: 'artifact',
+        type: 'artifact_input',
+        title: '输入资料',
+        content: 'c1',
+        createdAt: '2026-12-27T00:00:00.000Z',
+      },
+      {
+        id: 'out1',
+        projectId: 'proj_x',
+        kind: 'artifact',
+        type: 'artifact',
+        title: '输出成果',
+        content: 'c2',
+        createdAt: '2026-12-27T00:00:00.000Z',
+      },
+    ];
+
+    const inputRes = makeRes();
+    await handleListArtifacts(
+      makeReq('GET', '/v1/projects/proj_x/artifacts?kind=input'),
+      inputRes.res,
+      'proj_x'
+    );
+    expect(inputRes.read().status).toBe(200);
+    const inputItems = inputRes.read().body as unknown as Array<{
+      id: string;
+      kind: string;
+    }>;
+    expect(inputItems.map((i) => i.id)).toEqual(['in1']);
+    expect(inputItems[0].kind).toBe('input');
+
+    const outputRes = makeRes();
+    await handleListArtifacts(
+      makeReq('GET', '/v1/projects/proj_x/artifacts?kind=output'),
+      outputRes.res,
+      'proj_x'
+    );
+    expect(outputRes.read().status).toBe(200);
+    const outputItems = outputRes.read().body as unknown as Array<{
+      id: string;
+      kind: string;
+    }>;
+    expect(outputItems.map((i) => i.id)).toEqual(['out1']);
+    expect(outputItems[0].kind).toBe('output');
   });
 });
 

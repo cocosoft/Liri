@@ -137,6 +137,14 @@ describe('ProjectItemStore.migrateFromLegacy — legacy 数据完整性', () => 
           description: 'desc content',
           createdAt: '2026-12-27T00:00:00.000Z',
         },
+        {
+          id: 'a3',
+          projectId,
+          kind: 'input',
+          title: '会议纪要',
+          content: '用户上传资料',
+          createdAt: '2026-12-27T00:00:00.000Z',
+        },
       ]),
       'utf8'
     );
@@ -159,7 +167,7 @@ describe('ProjectItemStore.migrateFromLegacy — legacy 数据完整性', () => 
     try {
       await store.initialize();
       const result = await store.migrateFromLegacy();
-      expect(result.migrated).toBe(6);
+      expect(result.migrated).toBe(7);
     } finally {
       await store.close();
     }
@@ -200,9 +208,16 @@ describe('ProjectItemStore.migrateFromLegacy — legacy 数据完整性', () => 
         workItemId: 'w1',
         assignmentId: 'as1',
         requirementId: 'req_legacy01',
+        type: 'artifact',
       });
       const a2 = artifacts.find((a) => a.id === 'a2');
       expect(a2?.content).toBe('desc content');
+      const a3 = artifacts.find((a) => a.id === 'a3');
+      expect(a3).toMatchObject({
+        title: '会议纪要',
+        content: '用户上传资料',
+        type: 'artifact_input',
+      });
     } finally {
       await verify.close();
     }

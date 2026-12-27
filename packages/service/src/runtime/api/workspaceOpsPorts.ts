@@ -34,6 +34,7 @@
 export interface ProjectItemBriefDto {
   id: string;
   projectId: string;
+  type?: string | undefined;
   sessionId?: string | undefined;
   messageId?: string | undefined;
   requirementId?: string | undefined;

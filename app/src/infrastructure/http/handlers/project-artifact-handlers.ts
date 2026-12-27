@@ -179,31 +179,27 @@ export async function handleListArtifacts(
 
   // E-1 修复：合并两处来源（artifacts.json 旧格式 + items.db 已迁移成果）。
   // 原实现"优先 artifacts.json、仅当空才回退 items.db"——双写时某一侧数据被隐藏，
-  // 且"保存→迁移→保存"无限循环。input 型 items.db 不承载（kind 仅 context/artifact），
-  // 仅用于 output/全部场景合并。
+  // 且"保存→迁移→保存"无限循环。items.db 通过 type=artifact_input 区分 input，
+  // input/output/全部查询都需合并并按 effectiveKind 过滤。
   const artifactStore = await getArtifactStore();
   const jsonArtifacts = artifactStore.list(projectId, effectiveKind);
-  if (effectiveKind !== 'input') {
-    const dbArtifacts = await listArtifactsFromItemsDb(projectId);
-    const merged = [...jsonArtifacts];
-    const seen = new Set(merged.map((a) => a.id));
-    for (const a of dbArtifacts) {
-      if (!seen.has(a.id)) {
-        merged.push(a);
-        seen.add(a.id);
-      }
+  const dbArtifacts = await listArtifactsFromItemsDb(projectId);
+  const merged = [...jsonArtifacts];
+  const seen = new Set(merged.map((a) => a.id));
+  for (const a of dbArtifacts) {
+    if (effectiveKind && a.kind !== effectiveKind) continue;
+    if (!seen.has(a.id)) {
+      merged.push(a);
+      seen.add(a.id);
     }
-    json(res, 200, merged);
-    return;
   }
-  json(res, 200, jsonArtifacts);
+  json(res, 200, merged);
 }
 
 /**
- * P0-1 修复：从 items.db（S2 迁移目标存储）回退读取成果。
- * S2 迁移把旧格式 artifacts.json（均为 output 型成果）迁入
- * project_items kind='artifact'，此处映射回 ProjectArtifact 返回。
- * 注：db 中无 input 型成果（input 为 context 类），故仅用于 output/全部场景。
+ * P0-1 修复：从 items.db（S2 迁移目标存储）回退读取构件。
+ * S2 迁移把旧格式 artifacts.json 迁入 project_items kind='artifact'，
+ * type='artifact_input' 保留 input 分类，其余映射为 output。
  */
 async function listArtifactsFromItemsDb(
   projectId: string
@@ -215,7 +211,10 @@ async function listArtifactsFromItemsDb(
     return items.map((item) => ({
       id: item.id,
       projectId: item.projectId,
-      kind: 'output' as const,
+      kind:
+        item.type === 'artifact_input'
+          ? ('input' as const)
+          : ('output' as const),
       sessionId: item.sessionId,
       refId: item.messageId,
       ...(item.requirementId ? { requirementId: item.requirementId } : {}),

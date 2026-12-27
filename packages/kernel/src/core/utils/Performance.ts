@@ -93,7 +93,10 @@ export class PerformanceProfiler {
   constructor(options: PerformanceProfilerOptions = {}) {
     this.enabled = options.enabled ?? true;
     this.samplingInterval = options.samplingInterval ?? 100;
-    this.maxEvents = options.maxEvents ?? 1000;
+    const rawMaxEvents = options.maxEvents ?? 1000;
+    this.maxEvents = Number.isFinite(rawMaxEvents)
+      ? Math.max(0, Math.floor(rawMaxEvents))
+      : 0;
     this.slowThreshold = options.slowThreshold ?? 100;
     this.verySlowThreshold = options.verySlowThreshold ?? 1000;
     this.logLevel = options.logLevel ?? 'info';

@@ -44,6 +44,16 @@ const enSettings = {
     apiKeyName: "Key Name",
     apiKeyNamePlaceholder: "e.g. My app key",
     apiKeyNameRequired: "Please enter a key name",
+    apiKeyPermission: "Permission",
+    apiKeyPermissionRead: "Read",
+    apiKeyPermissionWrite: "Write",
+    apiKeyPermissionAdmin: "Admin",
+    apiKeyExpiresInDays: "Expires in (days, 1-3650)",
+    apiKeyExpiresInDaysInvalid:
+      "Expiry must be an integer between 1 and 3650",
+    apiKeyColumnPermissions: "Permission",
+    apiKeyColumnExpiresAt: "Expires At",
+    apiKeyNeverExpires: "Never expires",
     apiKeys: "API Keys",
     // 2026-10-22: "Office" in Settings is the **integration switch**; the product page lives in Workbench
     office: "Office Integration",

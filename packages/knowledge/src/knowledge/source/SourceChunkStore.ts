@@ -52,6 +52,7 @@ import type { EvidenceSidecar } from '../evidence/EvidenceLocator';
 import { loadSidecar } from '../evidence/EvidenceLocator';
 import type { ExtractedDocument } from '@openliri/infra/media/doc/types';
 import { buildSourceChunks, type SourceChunk } from './sourceChunker';
+import { escapeLikePattern } from '../search/routerText';
 
 const logger = getLogger('knowledge:source:store');
 
@@ -285,12 +286,12 @@ export class SourceChunkStore {
     await this.init();
     const owner = this.owner();
     const limit = filters.limit ?? 10;
-    const like = `%${q}%`;
+    const like = `%${escapeLikePattern(q)}%`;
 
     return new Promise((resolve, reject) => {
       this.db!.all(
         `SELECT * FROM ${SOURCE_CHUNKS_TABLE}
-         WHERE owner_key = ? AND text LIKE ?
+         WHERE owner_key = ? AND text LIKE ? ESCAPE '\\'
          ORDER BY LENGTH(text) ASC, seq ASC
          LIMIT ?`,
         [owner, like, limit],
@@ -404,6 +405,19 @@ export async function refreshSourceChunksForRaw(
     }
     await store.replaceForRaw(rawFile, chunks);
     return chunks.length;
+  } finally {
+    await store.close();
+  }
+}
+
+/** 删除单个 raw 的全部原文块（raw 被删除/清理时使用；只删当前归属） */
+export async function deleteSourceChunksForRaw(
+  rawFile: string,
+  dbPath?: string
+): Promise<number> {
+  const store = new SourceChunkStore(dbPath);
+  try {
+    return await store.deleteByRaw(rawFile);
   } finally {
     await store.close();
   }

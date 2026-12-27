@@ -1291,6 +1291,28 @@ summary: 概念简介
             await unlink(sidecar);
             cleaned += 1;
           }
+          try {
+            const { deleteSourceChunksForRaw } =
+              await import('./source/SourceChunkStore');
+            const removedChunks = await deleteSourceChunksForRaw(rawFilePath);
+            if (removedChunks > 0) {
+              logger.info('已清理删除文件的原文块', {
+                rawFile: rawFilePath,
+                chunksRemoved: removedChunks,
+              });
+            }
+            if (this.lineage) {
+              await this.lineage.purgeByDoc(rawFilePath);
+            }
+          } catch (artifactErr) {
+            logger.warn('清理删除文件的原文块/血缘失败', {
+              rawFile: rawFilePath,
+              error:
+                artifactErr instanceof Error
+                  ? artifactErr.message
+                  : String(artifactErr),
+            });
+          }
         } catch (_err) {
           // 清理失败不阻塞编译
         }

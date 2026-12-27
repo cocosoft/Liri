@@ -263,23 +263,32 @@ export class KnowledgeCompiler {
         compiledRaws: [],
       };
 
-      if (!existsSync(this.rawDir)) {
+      const hasRawDir = existsSync(this.rawDir);
+      let rawFiles: string[] = [];
+      if (hasRawDir) {
+        await mkdir(this.knowledgeRoot, { recursive: true });
+        rawFiles = await this.collectRawFiles();
+      }
+      result.totalFound = rawFiles.length;
+
+      // 加载编译状态快照（清理已删除 raw 产物即使在无 raw 文件时也需执行）
+      const compileState = await readCompileState();
+      const cleanedCount = await this.cleanupDeletedRawFiles(
+        new Set(rawFiles),
+        compileState
+      );
+      if (cleanedCount > 0) {
+        logger.info('已清理已删除 raw 文件的编译产物', { cleanedCount });
+      }
+
+      if (!hasRawDir) {
         logger.info('raw 目录不存在，跳过编译', { rawDir: this.rawDir });
         return result;
       }
-
-      await mkdir(this.knowledgeRoot, { recursive: true });
-
-      const rawFiles = await this.collectRawFiles();
-      result.totalFound = rawFiles.length;
-
       if (rawFiles.length === 0) return result;
 
       // W9: 开始编译进度追踪
       startCompileProgress(rawFiles.length);
-
-      // 加载编译状态快照，用于跳过无变更文件
-      const compileState = await readCompileState();
       // K5.3：编译轮次版本（血缘/快照绑定，每次运行 +1）
       const version = (compileState?.lastVersion ?? 0) + 1;
       this.compileVersion = version;
@@ -302,15 +311,6 @@ export class KnowledgeCompiler {
         }
         return digest;
       };
-
-      // 清理已删除 raw 文件的编译产物
-      const cleanedCount = await this.cleanupDeletedRawFiles(
-        new Set(rawFiles),
-        compileState
-      );
-      if (cleanedCount > 0) {
-        logger.info('已清理已删除 raw 文件的编译产物', { cleanedCount });
-      }
 
       // 检查是否有可用 Provider：options.model 显式指定时不检查
       if (!resolvedModel && getKnowledgeRuntime().providerCount() === 0) {

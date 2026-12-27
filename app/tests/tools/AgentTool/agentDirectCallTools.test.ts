@@ -52,10 +52,8 @@ describe('简单任务直调路径 tools/tool_calls（issue #1113）', () => {
     const provider = {
       id: 'fake-provider',
       displayName: 'fake-provider',
-      chat: async (
-        _messages: unknown,
-        options?: Record<string, unknown>
-      ) => chat(options ?? {}),
+      chat: async (_messages: unknown, options?: Record<string, unknown>) =>
+        chat(options ?? {}),
       chatStream: async function* () {
         return { content: '' } as ChatResponse;
       },

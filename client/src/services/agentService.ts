@@ -167,9 +167,13 @@ export const agentService = {
   },
 
   /** 恢复 LOST 任务 */
-  recoverTask: async (taskId: string): Promise<AgentTask> => {
+  recoverTask: async (
+    taskId: string,
+  ): Promise<{ success: boolean; taskId: string }> => {
     try {
-      return await http.post(ENDPOINTS.agentTasks.recover(taskId));
+      return await http.post<{ success: boolean; taskId: string }>(
+        ENDPOINTS.agentTasks.recover(taskId),
+      );
     } catch (e) {
       handleClientError(e, { module: "services:agent", action: "recoverTask" });
       throw new Error(i18n.t("agent.recoverTaskFailed"));

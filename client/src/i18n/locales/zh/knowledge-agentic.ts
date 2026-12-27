@@ -6,6 +6,7 @@
 export const zhKnowledgeAgentic = {
   agent: {
     recoverTaskFailed: "无法恢复任务",
+    recoverTask: "恢复",
     cancelTaskFailed: "取消任务失败",
     title: "Agent 管理",
     create: "创建 Agent",

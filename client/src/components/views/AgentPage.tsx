@@ -29,6 +29,7 @@ function AgentPage() {
     loadTasks,
     executeTask,
     deleteTask,
+    recoverTask,
     cancelTask,
     getTaskProgress,
     getTaskLogs,
@@ -236,6 +237,17 @@ function AgentPage() {
                           className="text-xs px-2 py-1 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 rounded hover:bg-red-50 dark:hover:bg-red-900/30"
                         >
                           {t("common.cancel")}
+                        </button>
+                      )}
+                      {task.status === "lost" && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void recoverTask(task.id);
+                          }}
+                          className="text-xs px-2 py-1 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800 rounded hover:bg-blue-50 dark:hover:bg-blue-900/30"
+                        >
+                          {t("agent.recoverTask")}
                         </button>
                       )}
                       {TERMINAL_AGENT_TASK_STATUSES.has(task.status) && (

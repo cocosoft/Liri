@@ -300,6 +300,13 @@ export class ToolRegistry {
       );
     }
 
+    // 同名覆盖/重载：先清理归属当前工具名的旧别名，再按新声明重建
+    for (const [alias, owner] of this.aliases) {
+      if (owner === tool.name) {
+        this.aliases.delete(alias);
+      }
+    }
+
     this.tools.set(tool.name, tool);
 
     if (tool.aliases) {
@@ -382,24 +389,16 @@ export class ToolRegistry {
    * @param name 工具名
    */
   unregisterTool(name: string): void {
-    const tool = this.tools.get(name);
-    if (!tool) return;
+    if (!this.tools.has(name)) return;
 
     this.tools.delete(name);
     this.usageStats.delete(name);
     this.disabledTools.delete(name);
 
-    if (tool.aliases) {
-      for (const alias of tool.aliases) {
+    // 仅移除确实归属该工具的别名（含自动 wire 别名），避免误删被冲突跳过的其他工具别名
+    for (const [alias, owner] of this.aliases) {
+      if (owner === name) {
         this.aliases.delete(alias);
-      }
-    }
-
-    // wire codec：清理自动登记的 wire 安全别名（仅当仍指向本工具）
-    if (!isWireSafeToolName(tool.name)) {
-      const wireName = toWireToolName(tool.name);
-      if (this.aliases.get(wireName) === tool.name) {
-        this.aliases.delete(wireName);
       }
     }
   }

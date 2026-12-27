@@ -68,6 +68,37 @@ describe('FilePermissionStorage 一致性（issue #190）', () => {
     expect(rules[0]!.id).toBe('r1');
   });
 
+  it('写盘失败不污染读缓存，重试不重复写入（issue #900）', async () => {
+    const { storage } = makeStorage();
+    await storage.saveRule(makeRule('r1'));
+    await storage.getAllRules();
+
+    const renameSpy = spyOn(fs, 'renameSync').mockImplementation(() => {
+      throw new Error('rename-fail');
+    });
+    try {
+      await expect(storage.saveRule(makeRule('r2'))).rejects.toThrow();
+      expect((await storage.getAllRules()).map((rule) => rule.id)).toEqual([
+        'r1',
+      ]);
+    } finally {
+      renameSpy.mockRestore();
+    }
+
+    await storage.saveRule(makeRule('r2'));
+    expect((await storage.getAllRules()).map((rule) => rule.id)).toEqual([
+      'r1',
+      'r2',
+    ]);
+
+    const list = await storage.getAllRules();
+    list.push(makeRule('r3'));
+    expect((await storage.getAllRules()).map((rule) => rule.id)).toEqual([
+      'r1',
+      'r2',
+    ]);
+  });
+
   it('写入失败保留原文件且无临时残留', async () => {
     const { dir, storage } = makeStorage();
     const rulesPath = join(dir, 'rules.json');

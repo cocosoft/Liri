@@ -135,10 +135,14 @@ export class FilePermissionStorage implements PermissionStorage {
     const size = stat.size;
     const cached = this._readCache.get(filePath);
     if (cached && cached.mtimeMs === mtimeMs && cached.size === size) {
-      return cached.data as T;
+      return structuredClone(cached.data) as T;
     }
     const data = JSON.parse(fs.readFileSync(filePath, 'utf8')) as T;
-    this._readCache.set(filePath, { mtimeMs, size, data });
+    this._readCache.set(filePath, {
+      mtimeMs,
+      size,
+      data: structuredClone(data),
+    });
     return data;
   }
 

@@ -292,6 +292,10 @@ export * from "./lock/index.js";
  * 跨 Agent 聚合网关
  */
 export * from "./gateway/index.js";
+export {
+  canUseSessionAsSideChatSource,
+  nextSideChatTitle,
+} from "./gateway/sideChatPolicy.js";
 
 /**
  * 多平台路由系统

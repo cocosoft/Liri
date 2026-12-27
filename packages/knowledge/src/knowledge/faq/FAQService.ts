@@ -370,19 +370,23 @@ export class FAQService {
     await this.init();
     if (ids.length === 0) return 0;
     const placeholders = ids.map(() => '?').join(',');
+    let changes = 0;
     await this.dbMutex.run<void>(() => {
       return new Promise((resolve, reject) => {
         this.db!.run(
           `DELETE FROM ${FAQ_TABLE} WHERE id IN (${placeholders}) AND owner_key = ?`,
           [...ids, this.owner()],
-          (err: Error | null) => {
+          function (this: { changes?: number }, err: Error | null) {
             if (err) reject(err);
-            else resolve();
+            else {
+              changes = Number(this?.changes ?? 0);
+              resolve();
+            }
           }
         );
       });
     });
-    return ids.length;
+    return changes;
   }
 
   /** 关键词搜索（只搜当前归属者） */

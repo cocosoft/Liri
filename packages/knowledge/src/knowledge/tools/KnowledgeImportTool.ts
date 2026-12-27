@@ -366,7 +366,7 @@ export class KnowledgeImportTool implements Tool {
         if (entry.isDirectory()) {
           if (
             entry.name.startsWith('.') ||
-            entry.name === 'node_modules' ||
+            entry.name.toLowerCase() === 'node_modules' ||
             entry.name.toLowerCase() === 'raw'
           )
             continue;

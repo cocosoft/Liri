@@ -1105,10 +1105,10 @@ export async function handleMailSend(
   } catch (err) {
     await handleError(err, { module: 'mail:api', action: 'mail_send' });
     const message = (err as Error).message || '';
-    const code = message.includes('MAIL_AUTH_FAILED')
-      ? 400
-      : message.includes('MAIL_SEND_FAILED')
-        ? 500
+    const code =
+      err instanceof MailError &&
+      (err.code === 'AUTH_FAILED' || err.code === 'NOT_CONFIGURED')
+        ? 400
         : 500;
     res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code, message: `发送失败：${message}` }));
@@ -1198,9 +1198,11 @@ export async function handleMailInbox(
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: 'ok', data: { mails } }));
   } catch (err) {
-    // 未配置邮箱账户时返回空收件箱（非错误状态）
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes('未配置邮箱账户') || msg.includes('MAIL_AUTH_FAILED')) {
+    // 未配置邮箱账户时返回空收件箱（非错误状态）；按 MailError.code 分类而非文案
+    const notConfigured =
+      err instanceof MailError &&
+      (err.code === 'NOT_CONFIGURED' || err.code === 'AUTH_FAILED');
+    if (notConfigured) {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(
         JSON.stringify({

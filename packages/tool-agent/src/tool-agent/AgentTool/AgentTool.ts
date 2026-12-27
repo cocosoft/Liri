@@ -1315,10 +1315,6 @@ export class AgentTool implements Tool {
     input: AgentInput,
     agentId: string,
     systemPrompt: string,
-    /** T9：该子代理是否被授权再委派（角色策略 × 深度） */
-    allowDelegation = false,
-    /** P36：定义侧白名单（`descriptor.allowedTools`）；空 ⇒ 不限制 */
-    definitionAllowedTools: string[] = [],
     /** issue #707：父级工具上下文（用于联动 abort signal） */
     context?: ToolUseContext
   ): Promise<{ result: string; completed: true }> {
@@ -1340,26 +1336,7 @@ export class AgentTool implements Tool {
       );
     }
 
-    // O7①：与 `runWithEngine` 共用**同一**可继承池（修复前此处传的是全量池，
-    // 含 `agent`/`Task`/`sessions_yield` ⇒ 简单任务路径会把委派入口暴露给子代理）
-    const toolDefinitions = this.agentToolPool
-      .buildToolDefinitions(
-        input.allowedTools,
-        input.deniedTools,
-        this.getInheritableToolPool({
-          allowDelegation,
-          allowedTools: definitionAllowedTools,
-        })
-      )
-      .map((t) => ({
-        type: 'function' as const,
-        function: {
-          name: t.name,
-          description: t.description,
-          parameters: t.parameters,
-        },
-      }));
-
+    // issue #1113：直调路径没有工具执行循环，不再向模型暴露 tools（避免虚假工具能力）
     const messages = [
       { role: 'system' as const, content: systemPrompt },
       { role: 'user' as const, content: input.prompt },
@@ -1384,7 +1361,6 @@ export class AgentTool implements Tool {
     try {
       const startTime = Date.now();
       response = await llmClient.chat(messages, {
-        tools: toolDefinitions.length > 0 ? toolDefinitions : undefined,
         model: input.model,
         signal: abortRegistration.signal,
       });
@@ -1420,15 +1396,14 @@ export class AgentTool implements Tool {
     const toolCalls = response.tool_calls;
 
     if (toolCalls && toolCalls.length > 0) {
-      return {
-        completed: true,
-        result:
-          `Agent [${agentId}] completed task with tool calls:\n\n` +
-          `Type: ${input.subagent_type || 'general'}\n` +
-          `Prompt: ${input.prompt}\n\n` +
-          `Tool Calls: ${JSON.stringify(toolCalls, null, 2)}\n\n` +
-          `Content: ${content}`,
-      };
+      // issue #1113：直调路径不执行工具；模型仍返回 tool_calls 时 fail-closed，
+      // 不得把未执行的工具调用报告为 completed=true 假成功。
+      throw new AppError(
+        `AgentTool 简单任务直调路径不支持工具执行：模型返回了 ${toolCalls.length} 个 tool_calls，但该路径不会执行工具。请改用完整子代理引擎路径或重试。`,
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        '1000'
+      );
     }
 
     return {
@@ -2041,9 +2016,6 @@ export class AgentTool implements Tool {
         agentInput,
         agentId,
         systemPrompt,
-        canDelegate,
-        // P36：直调路径同样按角色白名单收窄（否则简单任务会把全量工具暴露给 router）
-        definitionAllowedTools ?? [],
         worktreeContext ?? context
       );
       logger.info('Agent direct call completed', {

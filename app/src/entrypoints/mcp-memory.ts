@@ -282,11 +282,45 @@ export interface ParsedMemorySearchArgs {
   type?: string;
 }
 
+export const ALL_MCP_MEMORY_SCOPES: McpMemorySearchScope[] = [
+  'global',
+  'session',
+  'team',
+  'all',
+  'auto',
+];
+
+/**
+ * 解析 MCP 允许查询的 scope 集合（GitHub #420）：
+ * - 未配置 `LIRI_MCP_MEMORY_ALLOWED_SCOPES` ⇒ 全部允许（向后兼容）；
+ * - 已配置但无合法值 ⇒ fail-closed 仅允许 global；
+ * - 非法项忽略、去重。
+ */
+export function resolveAllowedMcpScopes(
+  env: Record<string, string | undefined> = process.env
+): McpMemorySearchScope[] {
+  const raw = env.LIRI_MCP_MEMORY_ALLOWED_SCOPES;
+  if (raw === undefined || !raw.trim()) {
+    return [...ALL_MCP_MEMORY_SCOPES];
+  }
+  const parsed = raw
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s): s is McpMemorySearchScope =>
+      (ALL_MCP_MEMORY_SCOPES as string[]).includes(s)
+    );
+  const unique = Array.from(new Set(parsed));
+  return unique.length > 0 ? unique : ['global'];
+}
+
 /**
  * 解析 MCP memory_search 参数（GitHub #349）：默认 scope=global 保持向后兼容；
  * 非法 scope / 空 query 给出明确错误，供 handler 与单测共用。
  */
-export function parseMemorySearchArgs(args: unknown): ParsedMemorySearchArgs {
+export function parseMemorySearchArgs(
+  args: unknown,
+  allowedScopes: readonly McpMemorySearchScope[] = ALL_MCP_MEMORY_SCOPES
+): ParsedMemorySearchArgs {
   const raw =
     args && typeof args === 'object'
       ? (args as Record<string, unknown>)
@@ -299,16 +333,14 @@ export function parseMemorySearchArgs(args: unknown): ParsedMemorySearchArgs {
     typeof raw.scope === 'string' && raw.scope.trim()
       ? raw.scope.trim().toLowerCase()
       : 'global';
-  const allowedScopes: McpMemorySearchScope[] = [
-    'global',
-    'session',
-    'team',
-    'all',
-    'auto',
-  ];
-  if (!allowedScopes.includes(rawScope as McpMemorySearchScope)) {
+  if (!ALL_MCP_MEMORY_SCOPES.includes(rawScope as McpMemorySearchScope)) {
     throw new Error(
       `memory_search scope 非法: ${rawScope}（可选 global/session/team/all/auto）`
+    );
+  }
+  if (!allowedScopes.includes(rawScope as McpMemorySearchScope)) {
+    throw new Error(
+      `memory_search scope 不在允许范围: ${rawScope}（允许: ${allowedScopes.join('/')}）`
     );
   }
   const limit =
@@ -570,7 +602,10 @@ export async function startMemoryMCPServer(): Promise<void> {
           }
 
           case 'memory_search': {
-            const parsed = parseMemorySearchArgs(args);
+            const parsed = parseMemorySearchArgs(
+              args,
+              resolveAllowedMcpScopes()
+            );
             // P1-2（2026-11-25）：与 `recall_memory` 共用同一检索实现
             const { searchMemory } =
               await import('@modules/tools/memorySearchService.js');

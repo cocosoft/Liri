@@ -26,6 +26,12 @@ export interface KernelForkSyntheticCloser {
   };
 }
 
+/** 2026-12-27 Issue #63/#74：fork 后追加的清理事件（不计入 copied，仅追加到子日志尾） */
+export interface KernelForkPostSeedEvent {
+  type: "context/steering" | "assistant/todo";
+  data: Record<string, unknown>;
+}
+
 export type KernelForkPlan =
   | {
       ok: true;
@@ -144,7 +150,8 @@ export async function seedKernelFork(
   port: SessionPersistencePort,
   childId: string,
   prefixEvents: readonly LiriEvent[],
-  syntheticClosers: readonly KernelForkSyntheticCloser[] = []
+  syntheticClosers: readonly KernelForkSyntheticCloser[] = [],
+  postSeedEvents: readonly KernelForkPostSeedEvent[] = [],
 ): Promise<KernelForkSeedResult> {
   try {
     const reader = await port.openReadOnly(childId);
@@ -205,6 +212,21 @@ export async function seedKernelFork(
         type: closer.type,
         time: Date.now(),
         data: closer.data,
+      };
+      const result = await writer.append(input as unknown as SessionEventInput);
+      if (!result.ok) {
+        return {
+          ok: false,
+          copied,
+          error: `${result.code}: ${result.message}`,
+        };
+      }
+    }
+    for (const post of postSeedEvents) {
+      const input: Record<string, unknown> = {
+        type: post.type,
+        time: Date.now(),
+        data: post.data,
       };
       const result = await writer.append(input as unknown as SessionEventInput);
       if (!result.ok) {

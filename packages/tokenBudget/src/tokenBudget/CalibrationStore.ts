@@ -15,6 +15,15 @@ import { resolveDataDir } from '@openliri/infra/environment';
 
 const CALIBRATION_FILE = 'calibration.json';
 
+/**
+ * 2026-12-27（Phase 38）：校准文件格式版本。
+ * v1 为纯 `{ model: factor }` map；旧估算器漏算 assistant tool_calls，导致因子把工具参数
+ * 开销吸收为乘性比例并污染到 1.9~2.13，打开/继续会话时误触发压缩。
+ * v2 改为 `{ version: 2, factors: {...} }`，加载时忽略 v1 旧值，启动回落默认 1.2，
+ * 避免一次性受污染因子跨重启继续生效。
+ */
+const CALIBRATION_FORMAT_VERSION = 2;
+
 /** 内存缓存（避免每次读盘） */
 let cached: Record<string, number> | null = null;
 
@@ -22,12 +31,36 @@ function filePath(): string {
   return join(resolveDataDir(), CALIBRATION_FILE);
 }
 
+/** 测试隔离：清空内存缓存与待落盘队列 */
+export function resetCalibrationStoreCacheForTest(): void {
+  cached = null;
+  pendingWrites.clear();
+  if (writeTimer) {
+    clearTimeout(writeTimer);
+    writeTimer = null;
+  }
+}
+
 function loadAll(): Record<string, number> {
   if (cached) return cached;
   try {
     const p = filePath();
     if (existsSync(p)) {
-      cached = JSON.parse(readFileSync(p, 'utf8')) as Record<string, number>;
+      const parsed = JSON.parse(readFileSync(p, 'utf8')) as unknown;
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        !Array.isArray(parsed) &&
+        (parsed as { version?: unknown }).version ===
+          CALIBRATION_FORMAT_VERSION &&
+        (parsed as { factors?: unknown }).factors &&
+        typeof (parsed as { factors?: unknown }).factors === 'object' &&
+        !Array.isArray((parsed as { factors?: unknown }).factors)
+      ) {
+        cached = {
+          ...((parsed as { factors: Record<string, number> }).factors ?? {}),
+        };
+      }
     }
   } catch {
     // @ignore-catch: 文件损坏/不可读 → 空缓存，不影响运行时（重新学习）
@@ -64,7 +97,15 @@ export function persistCalibrationFactor(model: string, factor: number): void {
       pendingWrites.clear();
       const dir = resolveDataDir();
       mkdirSync(dir, { recursive: true });
-      writeFileSync(filePath(), JSON.stringify(all, null, 2), 'utf8');
+      writeFileSync(
+        filePath(),
+        JSON.stringify(
+          { version: CALIBRATION_FORMAT_VERSION, factors: all },
+          null,
+          2
+        ),
+        'utf8'
+      );
     } catch {
       // @ignore-catch: 持久化失败不影响运行时（下次仍可学习）
     }

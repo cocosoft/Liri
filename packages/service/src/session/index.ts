@@ -124,6 +124,7 @@ export {
   type SessionFollowOpening,
   type SessionFollowAcceptResult,
 } from './kernel/SessionFollow.js';
+export { readEventsPaged } from './kernel/SessionEventPaging.js';
 export {
   KERNEL_HEALTH_LEVEL,
   KERNEL_METRIC,
@@ -292,6 +293,11 @@ export * from './lock/index.js';
  * 跨 Agent 聚合网关
  */
 export * from './gateway/index.js';
+export {
+  canUseSessionAsSideChatSource,
+  isSideChatUnused,
+  nextSideChatTitle,
+} from './gateway/sideChatPolicy.js';
 
 /**
  * 多平台路由系统
@@ -366,6 +372,8 @@ export {
   MAX_SESSION_INPUT_QUEUE_ITEMS,
   countQueuedSessionInputs,
   planSessionInputEnqueue,
+  readSessionQueueEvents,
+  type SessionQueueEventsReader,
 } from './kernel/SessionInputQueue.js';
 export {
   buildSessionTelemetryExport,

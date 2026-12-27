@@ -29,7 +29,10 @@ export interface ActiveProjectPdcaTaskRef extends ProjectPdcaTaskRef {
 }
 
 /** 项目级中止原因（写入 checkpoint 的 `abortedBy`，供审计区分） */
-export type ProjectPdcaAbortReason = 'project_deleted' | 'project_completed';
+export type ProjectPdcaAbortReason =
+  | 'project_deleted'
+  | 'project_completed'
+  | 'project_archived';
 
 /**
  * 纯选择器：从检查点索引中挑出该项目下**非终态**的 PDCA 任务。

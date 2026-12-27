@@ -713,6 +713,34 @@ export function wireChatFacades(host: FacadeWiringHost): void {
       ),
     getSessionWorkspaceId: (sid) =>
       getSessionWorkspaceId(host._chatSessions, sid),
+    // Phase 1.2：工具（create_worktree）在轮次内请求切换会话 cwd；
+    // 经 CoreAPI 统一走事件优先写入 + metadata 更新 + durable steering 通知。
+    updateSessionWorkspace: async (sid, workspacePath) => {
+      try {
+        const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl');
+        const result = await getCoreAPI().updateSessionWorkspace(
+          sid,
+          workspacePath,
+          { allowDuringTurn: true }
+        );
+        if (!result.ok) {
+          logger.warn('工具切换会话工作目录失败', {
+            sessionId: sid,
+            workspacePath,
+            reason: result.reason,
+          });
+        }
+        return result.ok;
+      } catch (e) {
+        // @ignore-catch — 切换失败返回 false，由工具向模型如实报告
+        logger.warn('工具切换会话工作目录异常', {
+          sessionId: sid,
+          workspacePath,
+          error: e instanceof Error ? e.message : String(e),
+        });
+        return false;
+      }
+    },
     isSessionWorkspaceStrict: (sid) =>
       isSessionWorkspaceStrict(host._chatSessions, sid),
     // B1（2026-10-30，issue #35）：多根工作区（仅 FEATURE_WORKSPACE_MULTI_ROOT 开启时消费）

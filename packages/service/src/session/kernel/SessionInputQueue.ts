@@ -121,11 +121,56 @@ export function deriveSessionInputQueue(
   );
 }
 
+export interface SessionQueueEventsReader {
+  getSessionEvents(
+    sessionId: string,
+    query?: { fromSeq?: number; types?: Array<string>; limit?: number }
+  ): Promise<{
+    events: LiriEvent[];
+    hasMore?: boolean;
+    tailSeq?: number;
+  }>;
+}
+
+/**
+ * 2026-12-27 Issue #634：按 context/steering 类型分页读取队列事件。
+ * 长会话下一次性 getSessionEvents(limit=1e9) 会被 legacy 10000 条窗口截断，
+ * 导致近期 queued 输入不可见；此处在匹配事件上从 fromSeq 递增翻页。
+ */
+export async function readSessionQueueEvents(
+  reader: SessionQueueEventsReader,
+  sessionId: string
+): Promise<LiriEvent[]> {
+  const events: LiriEvent[] = [];
+  let fromSeq = 1;
+  for (let page = 0; page < 1000; page++) {
+    const result = await reader.getSessionEvents(sessionId, {
+      fromSeq,
+      types: ['context/steering'],
+      limit: 10000,
+    });
+    const batch = result.events ?? [];
+    if (batch.length === 0) break;
+    events.push(...batch);
+    const lastSeq = batch[batch.length - 1]!.seq;
+    if (result.hasMore === false) break;
+    if (batch.length < 10000 && result.hasMore !== true) break;
+    const nextFrom = lastSeq + 1;
+    if (nextFrom <= fromSeq) break;
+    fromSeq = nextFrom;
+  }
+  return events;
+}
+
 /** 2026-12-26（Codex MAX_QUEUE_ITEMS=100）：单会话待消费输入上限 */
 export const MAX_SESSION_INPUT_QUEUE_ITEMS = 100;
 
 export function countQueuedSessionInputs(events: readonly LiriEvent[]): number {
-  return deriveSessionInputQueue(events).length;
+  // 2026-12-27 Issue #570（对标 Codex MAX_QUEUE_ITEMS）：只统计当前 queued；
+  // admitted/canceled 是历史终态，不得占用队列容量（否则累计 100 条后永久 queue_full）。
+  return deriveSessionInputQueue(events).filter(
+    (item) => item.status === SESSION_INPUT_STATUS.queued
+  ).length;
 }
 
 export function planSessionInputEnqueue(

@@ -20,8 +20,11 @@ import { persistCalibrationFactor } from './CalibrationStore';
 
 const logger = getLogger('tokenBudget:calibration');
 
-/** EMA 平滑因子：新样本权重 30%（原为 `UnifiedTokenTracker.CALIBRATION_ALPHA`） */
-const CALIBRATION_ALPHA = 0.3;
+/**
+ * EMA 平滑因子：新样本权重 20%（2026-12-26 Phase 35：0.3 → 0.2，降低单批样本
+ * 造成的校准因子抖动；会话 my28 日志曾出现 2.13→1.15→1.34 反复摆动）。
+ */
+const CALIBRATION_ALPHA = 0.2;
 
 /**
  * 单个样本的比值合理区间（2026-11-26，真机 `session_mwwb2nt8807735cdf4`）。
@@ -38,14 +41,18 @@ const CALIBRATION_ALPHA = 0.3;
  * 只计数、不改因子。
  */
 const MIN_PLAUSIBLE_RAW = 0.1;
-const MAX_PLAUSIBLE_RAW = 10;
+/**
+ * 2026-12-26（Phase 35）：上界 10 → 5。会话 my28 日志因子曾持久化到 7.44，
+ * 重启恢复后放大 calibratedTotal 触发压缩空转；真实大误差样本约 4.09 仍覆盖。
+ */
+const MAX_PLAUSIBLE_RAW = 5;
 
 /**
- * 持久化因子的可用区间（2026-11-26）：恢复时越界 ⇒ 视为被污染的历史值，回落默认。
- * 与 raw 区间同源（因子是 raw 的 EMA，长期应落在同一量级）。
+ * 持久化因子的可用区间（2026-11-26，Phase 35 收紧上界）：恢复时越界 ⇒ 视为被污染
+ * 的历史值，回落默认。与 raw 区间同源（因子是 raw 的 EMA，长期应落在同一量级）。
  */
 const MIN_PLAUSIBLE_FACTOR = 0.25;
-const MAX_PLAUSIBLE_FACTOR = 10;
+const MAX_PLAUSIBLE_FACTOR = 5;
 
 /** 持久化因子是否可用（越界/非有限 ⇒ false；调用方回落默认 1.2） */
 export function isPlausibleCalibrationFactor(factor: number): boolean {
@@ -178,12 +185,15 @@ export function applyUsageSample(
     return;
   }
   const oldFactor = state.factor;
-  state.factor =
-    CALIBRATION_ALPHA * raw + (1 - CALIBRATION_ALPHA) * state.factor;
+  state.factor = Math.min(
+    MAX_PLAUSIBLE_FACTOR,
+    CALIBRATION_ALPHA * raw + (1 - CALIBRATION_ALPHA) * state.factor
+  );
   state.applied++;
   // 持久化校准因子（按模型，重启后直接恢复，无需重新学习）
   persistCalibrationFactor(model || host.currentModel(), state.factor);
-  logger.info('unified:calibration updated', {
+  // 2026-12-26（Phase 35）：每样本 info 会造成日志噪声（my28 段 121 条），降为 debug。
+  logger.debug('unified:calibration updated', {
     source: 'metric/timing',
     oldFactor: Math.round(oldFactor * 100) / 100,
     newFactor: Math.round(state.factor * 100) / 100,

@@ -135,6 +135,7 @@ export function notifyUsage(
             u.cache_read_input_tokens ?? 0
           );
         } catch {
+          /* @ignore-catch — 计费估算失败返回 0，不影响消息发送 */
           return 0;
         }
       })(),

@@ -8,6 +8,7 @@ import { sessionService } from "../../services/sessionService";
 import { researchService } from "../../services/planService";
 import { APP_EVENTS } from "../../constants/events";
 import { SLASH_COMMANDS } from "./SlashCommandMenu";
+import { executeSideChatSlashCommand } from "../../utils/sideChatCommand";
 import { toChatMode, type ReplyMode } from "./replyModeOptions";
 import { handleClientError } from "../../utils/handleError";
 import { toastError, toastWarning } from "../../stores/toastStore";
@@ -122,6 +123,12 @@ export function useChatInputSubmit({
         return;
       }
       // 命令由 ChatInput 执行（因为涉及 createSession、setActivePage 等 store 调用）
+      if (matched.key === "/side") {
+        setInput("");
+        setShowCommands(false);
+        void executeSideChatSlashCommand(currentSession);
+        return;
+      } // Issue #459
       if (matched.key === "/clear") {
         // R-A 修复：同步清空后端，避免切回会话"消息复活"
         void clearSessionMessages();

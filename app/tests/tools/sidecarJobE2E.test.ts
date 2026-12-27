@@ -190,8 +190,10 @@ describe('T1-2② C₁：侧车作业跨进程端到端', () => {
 
   it('侧车**永不回推** ⇒ 超时兜底 reject（绝不永久悬挂）', async () => {
     await withSidecar(3_000, async (sup) => {
+      // 2026-12-26（Phase 31）：60ms 在满载全量回归下可能早于 rejects 断言挂载
+      // ⇒ 提前 reject 被 Bun 记未处理；放宽到 500ms（仍远短于测试超时）。
       const { completion } = await sup.submitJob('never', undefined, {
-        timeoutMs: 60,
+        timeoutMs: 500,
       });
       await expect(completion).rejects.toThrow(/超时/);
       expect(sup.pendingJobCount).toBe(0);

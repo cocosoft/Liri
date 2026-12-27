@@ -82,6 +82,7 @@ export async function handleListProjectFiles(
       try {
         entries = _readdir(dir, { withFileTypes: true });
       } catch {
+        /* @ignore-catch — 子目录不可读时跳过该目录（ENOENT/权限等） */
         return;
       }
       for (const e of entries) {

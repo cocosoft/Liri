@@ -8,14 +8,14 @@ import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { handleError } from '@openliri/infra/error';
 import { APP_VERSION } from '@openliri/infra/constants';
 import { getLogger } from '@openliri/infra/monitoring';
-import type {
-  ModelCapabilityDefinition,
-  TaskCapabilityMapping,
+import {
+  CAPABILITIES_TABLE,
+  TASK_MAPPINGS_TABLE,
+  type ModelCapabilityDefinition,
+  type TaskCapabilityMapping,
 } from './capabilityTypes';
 
 const logger = getLogger('ai:capabilities');
-const CAPABILITIES_TABLE = 'model_capabilities';
-const TASK_MAPPINGS_TABLE = 'task_capability_mappings';
 
 export interface CapabilityYamlDeps {
   getDb(): Database | null;

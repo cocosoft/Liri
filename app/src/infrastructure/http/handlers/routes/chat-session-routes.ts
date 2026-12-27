@@ -64,6 +64,11 @@ import {
 } from '../message-handlers';
 import { handleGetSessionMessageBlocks } from '../session-message-blocks-handler';
 import { handleGetSessionWorkspace } from '../session-workspace-handlers';
+import {
+  handleListSessionTrash,
+  handleRestoreSessionTrash,
+} from '../session-trash-handler';
+import { WORKSPACE_FILE_HANDLERS } from '../session-workspace-files-handler';
 import { handleSteerSession } from '../steer-handlers';
 import {
   handleDeleteLatestCheckpoint,
@@ -123,6 +128,10 @@ async function dispatchSessionBasicRoutes(
     await handleGetCurrentSession(handlerCtx, req, res);
     return true;
   }
+  if (method === 'GET' && url === '/v1/sessions/trash') {
+    await handleListSessionTrash(req, res);
+    return true;
+  }
   return false;
 }
 
@@ -161,6 +170,13 @@ async function dispatchSessionMessageRoutes(
   handlerCtx: HandlerCtx
 ): Promise<boolean> {
   const method = req.method || 'GET';
+  // 2026-12-26（Phase 35）：从回收站恢复软删除会话（须在带 :id 的通用 POST 前）
+  if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/restore$/)) {
+    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/restore$/, res);
+    if (sid === null) return true;
+    await handleRestoreSessionTrash(req, res, sid);
+    return true;
+  }
   // 2026-11-11：立即复位启动期崩溃恢复标记（failed_stale ⇒ ERROR）
   if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/recover-stale$/)) {
     const sid = requireSessionId(
@@ -276,6 +292,19 @@ async function dispatchSessionMessageRoutes(
     if (sid === null) return true;
     await handleGetSessionWorkspace(handlerCtx, req, res, sid);
     return true;
+  }
+  // Phase 2.1：会话工作区只读文件（stat/read/read-bytes/list/search）
+  if (method === 'GET') {
+    const workspaceFilesRoute =
+      /^\/v1\/sessions\/(.+)\/workspace-files\/(stat|read|read-bytes|list|search|changes)$/;
+    const match = url.match(workspaceFilesRoute);
+    if (match) {
+      const sid = requireSessionId(url, workspaceFilesRoute, res);
+      if (sid === null) return true;
+      const op = match[2] as keyof typeof WORKSPACE_FILE_HANDLERS;
+      await WORKSPACE_FILE_HANDLERS[op](handlerCtx, req, res, sid);
+      return true;
+    }
   }
   // 2026-12-02（B4）：停止后端该会话的回复（含审批后续跑 —— 本页无本地 controller）
   if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/stop$/)) {

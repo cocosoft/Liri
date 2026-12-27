@@ -781,12 +781,12 @@ export async function handleExportLogs(
     getLogger('audit:logs-export').info(
       rawExport ? 'logs export completed (raw)' : 'logs export completed',
       {
-      format,
-      filters: parsedQuery.query.filters,
-      count: exportEntries.length,
-      offset: parsedQuery.query.offset,
-      raw: rawExport,
-      sha256,
+        format,
+        filters: parsedQuery.query.filters,
+        count: exportEntries.length,
+        offset: parsedQuery.query.offset,
+        raw: rawExport,
+        sha256,
         requester: principal.userId,
         tenantId: principal.tenantId,
       }

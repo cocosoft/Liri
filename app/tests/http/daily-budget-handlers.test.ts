@@ -20,9 +20,8 @@ import { createQueryOpsFacade } from '../../src/entrypoints/coreApiAppDepsFacade
 import { minimalCoreApiAppDeps } from '../helpers/coreApiAppDeps';
 
 // 2026-12-27（P1-2 切片 14）：QueryOpsPort 经组合根门面注入 ⇒ 装配最小依赖
-setCoreApiAppDeps(
-  minimalCoreApiAppDeps({ queryOps: createQueryOpsFacade() })
-);import { getConfigManager } from '@openliri/infra/config';
+setCoreApiAppDeps(minimalCoreApiAppDeps({ queryOps: createQueryOpsFacade() }));
+import { getConfigManager } from '@openliri/infra/config';
 import {
   getDailyBudget,
   resetDailyBudgetForTest,

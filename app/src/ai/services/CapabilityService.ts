@@ -41,6 +41,8 @@ const logger = getLogger('ai:capabilities');
 import {
   CapabilityCategory,
   CATEGORY_ORDER,
+  CAPABILITIES_TABLE,
+  TASK_MAPPINGS_TABLE,
   type ModelCapabilityDefinition,
   type CapabilityCategoryDefinition,
   type TaskCapabilityMapping,
@@ -54,10 +56,6 @@ export type {
   TaskCapabilityMapping,
   ValidationIssue,
 } from './capabilityTypes';
-
-/** 数据库表名 */
-const CAPABILITIES_TABLE = 'model_capabilities';
-const TASK_MAPPINGS_TABLE = 'task_capability_mappings';
 
 /** YAML 配置文件路径 */
 const YAML_CONFIG_PATH = path.join(

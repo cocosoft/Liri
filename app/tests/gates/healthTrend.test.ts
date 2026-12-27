@@ -115,7 +115,9 @@ describe('健康度趋势核心', () => {
       baseline(),
       '2026-12-27'
     );
-    expect(badActual.violations.some((v) => v.includes('fragments'))).toBe(true);
+    expect(badActual.violations.some((v) => v.includes('fragments'))).toBe(
+      true
+    );
   });
 
   it('parseHealthBaseline：合法通过；JSON 损坏 / 缺字段 / 非数字 ⇒ fail-closed', () => {

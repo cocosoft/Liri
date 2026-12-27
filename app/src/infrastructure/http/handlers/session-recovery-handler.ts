@@ -180,6 +180,8 @@ export async function handleSetRecoveryDecision(
       expectedMetadataRevision: expected,
     };
     await coreAPI.updateSessionMeta(sessionId, patch);
+    // 2026-12-27 Issue #825：广播 metadata 变更，其他窗口恢复策略/revision 同步
+    ctx.broadcastEvent('session:meta_updated', { id: sessionId });
     const nextMetadata = {
       ...(session.metadata as Record<string, unknown> | undefined),
       ...(mode !== undefined ? { autoResumeMode: mode } : {}),

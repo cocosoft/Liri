@@ -71,7 +71,7 @@ export async function resolveClawHubSkillAdapter() {
       return registered;
     }
   } catch {
-    // 注册表不可用时 fallback（与原实现一致：静默回退）
+    /* @ignore-catch — 注册表不可用时回退到 getInstance()，与原实现一致 */
   }
 
   const adapter = ClawHubAdapter.getInstance();
@@ -105,7 +105,9 @@ export async function skillMdRequiresApprovalViaModules(
 }
 
 /** 解析技能 frontmatter */
-export async function parseSkillFrontmatterViaModules(content: string): Promise<{
+export async function parseSkillFrontmatterViaModules(
+  content: string
+): Promise<{
   frontmatter?: { description?: string | undefined } | undefined;
 }> {
   const { parseSkillFrontmatter } =

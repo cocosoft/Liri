@@ -92,7 +92,9 @@ export interface ChatStreamRuntimePort {
     filePath?: string,
     context?: number
   ): { diff: string; additions: number; deletions: number };
-  onToolCompleted(handler: (event: { type: string; data: unknown }) => void): void;
+  onToolCompleted(
+    handler: (event: { type: string; data: unknown }) => void
+  ): void;
   offToolCompleted(
     handler: (event: { type: string; data: unknown }) => void
   ): void;

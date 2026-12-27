@@ -36,7 +36,6 @@ export type {
   TenantPurgeReport,
 } from '../runtime/tenantPurgeContract';
 
-
 const logger = getLogger('runtime:tenantPurge');
 
 /** 明确不在本模块能力内、需要另行治理的数据面（常量，便于文档与告警对齐） */
@@ -301,6 +300,7 @@ function purgeOwnedProjects(
       rmSync(projectDir, { recursive: true, force: true });
       removed++;
     } catch (error) {
+      /* @ignore-catch — 失败路径记入 blocked 列表返回给调用方 */
       blocked.push({ path: projectDir, error: String(error) });
     }
   }

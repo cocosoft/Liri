@@ -12,7 +12,11 @@ import {
 } from '@openliri/infra/utils/toolContract/ToolResult';
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import type { ToolCallProgress } from '@openliri/infra/utils/toolContract/Tool';
-import { exitWorktree, isInsideGitRepo } from '@modules/workspaces';
+import {
+  exitWorktree,
+  handoffWorktree,
+  isInsideGitRepo,
+} from '@modules/workspaces';
 import {
   ExitWorktreeOutputSchema,
   ExitWorktreeOutputJsonSchema,
@@ -34,6 +38,11 @@ export interface ExitWorktreeInput {
    * 是否强制移除（含未提交 / ignored 文件）；默认仅干净时移除
    */
   remove?: boolean;
+
+  /**
+   * Phase 1.6：handoff to Local——回灌改动到主项目并切回主仓库，保留工作树
+   */
+  handoff?: boolean;
 }
 
 /**
@@ -91,6 +100,14 @@ export class ExitWorktreeTool extends BaseTool<
       required: false,
       default: false,
     },
+    {
+      name: 'handoff',
+      type: 'boolean',
+      description:
+        '先回灌改动到主项目并切换回主仓库（保留工作树与分支）；与 remove 互斥',
+      required: false,
+      default: false,
+    },
   ];
 
   override searchHint = 'exit git worktree and return to main branch';
@@ -120,7 +137,7 @@ export class ExitWorktreeTool extends BaseTool<
     context: ToolUseContext,
     _onProgress?: ToolCallProgress
   ): Promise<ToolResult<ExitWorktreeOutput>> {
-    const { slug, remove = false } = input;
+    const { slug, remove = false, handoff = false } = input;
 
     // 验证输入
     if (!slug || slug.trim().length === 0) {
@@ -140,25 +157,66 @@ export class ExitWorktreeTool extends BaseTool<
       );
     }
 
+    if (handoff && remove) {
+      return createToolResult(
+        {
+          success: false,
+          message: 'handoff 与 remove 互斥：handoff 会保留工作树',
+        },
+        {
+          newMessages: [
+            { role: 'system', content: 'handoff 与 remove 互斥：handoff 会保留工作树' },
+          ],
+        }
+      );
+    }
+
     try {
       // P1-2（2026-12-05）：与进入时同一 cwd（工具实际执行目录），避免操作错误仓库
-      const result = await exitWorktree(
-        slug,
-        remove,
-        context.options?.cwd ?? process.cwd()
-      );
+      const result = handoff
+        ? await handoffWorktree(slug, context.options?.cwd ?? process.cwd())
+        : await exitWorktree(
+            slug,
+            remove,
+            context.options?.cwd ?? process.cwd()
+          );
 
       if (result.success) {
+        const bindData = result.data as Record<string, unknown> | undefined;
+        // Phase 1.2/1.6：退出/移交成功后把会话 cwd 切回主仓库（若可解析）。
+        const targetPath = bindData?.main_repo_path as string | undefined;
+        if (targetPath && typeof context.updateSessionWorkspace === 'function') {
+          const switched = await context.updateSessionWorkspace(targetPath);
+          if (!switched) {
+            return createToolResult(
+              {
+                success: false,
+                message: `已创建/保留工作树，但切换会话工作目录到主仓库失败: ${targetPath}`,
+              },
+              {
+                newMessages: [
+                  {
+                    role: 'system',
+                    content: `切换会话工作目录到主仓库失败: ${targetPath}`,
+                  },
+                ],
+              }
+            );
+          }
+        }
         return createToolResult(
           {
             success: true,
-            message: result.message || 'Worktree removed',
-            previous_branch: (result.data as Record<string, unknown>)
-              ?.previous_branch as string,
+            message: result.message || (handoff ? 'Worktree handed off' : 'Worktree removed'),
+            previous_branch: bindData?.previous_branch as string | undefined,
           },
           {
             newMessages: [
-              { role: 'system', content: result.message || 'Worktree removed' },
+              {
+                role: 'system',
+                content:
+                  result.message || (handoff ? 'Worktree handed off' : 'Worktree removed'),
+              },
             ],
           }
         );

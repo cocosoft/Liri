@@ -114,6 +114,10 @@ export function isWithinAllowedMarkdownRoots(canonicalPath: string): boolean {
   );
 }
 
+/** 外部 `.md`（Tauri 对话框/用户显式打开）短期授权：默认 30 分钟 */
+export const DEFAULT_EXTERNAL_MD_GRANT_TTL_MS = 30 * 60 * 1000;
+export const externalMdGrantTtlMs = DEFAULT_EXTERNAL_MD_GRANT_TTL_MS;
+
 export function pruneExpiredMarkdownGrants(now: number): void {
   for (const [grantPath, expiresAt] of externalMarkdownGrants) {
     if (expiresAt <= now) externalMarkdownGrants.delete(grantPath);
@@ -627,7 +631,6 @@ export * from './notebookStoreSupport';
 import {
   contentRevision,
   externalMarkdownGrants,
-  externalMdGrantTtlMs,
   MARKDOWN_ID_PREFIX,
   MARKDOWN_ID_SECRET,
   MarkdownNoteError,

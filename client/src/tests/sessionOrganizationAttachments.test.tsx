@@ -1,0 +1,342 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import SessionOrganizationPanel from "../components/ChatArea/SessionOrganizationPanel";
+
+const mocks = vi.hoisted(() => ({
+  getReadState: vi.fn(),
+  getLineage: vi.fn(),
+  getSessionStats: vi.fn(),
+  getTurnOutline: vi.fn(),
+  getMemory: vi.fn(),
+  getObservation: vi.fn(),
+  getSessionTimeline: vi.fn(),
+  listSessionProjections: vi.fn(),
+  getSessionProjection: vi.fn(),
+  listSessionAttachments: vi.fn(),
+  upsertSessionAttachment: vi.fn(),
+  findSessionAttachmentOwners: vi.fn(),
+  removeSessionAttachment: vi.fn(),
+  updateSessionMeta: vi.fn(),
+  revertSessionToTurn: vi.fn(),
+  staleSessionCache: vi.fn(),
+  loadSessions: vi.fn(),
+  switchSession: vi.fn(),
+}));
+
+vi.mock("../services/sessionService", () => ({
+  sessionService: {
+    getReadState: mocks.getReadState,
+    getLineage: mocks.getLineage,
+    getSessionStats: mocks.getSessionStats,
+    getTurnOutline: mocks.getTurnOutline,
+    getMemory: mocks.getMemory,
+    getObservation: mocks.getObservation,
+    getSessionTimeline: mocks.getSessionTimeline,
+    listSessionProjections: mocks.listSessionProjections,
+    getSessionProjection: mocks.getSessionProjection,
+    listSessionAttachments: mocks.listSessionAttachments,
+    upsertSessionAttachment: mocks.upsertSessionAttachment,
+    findSessionAttachmentOwners: mocks.findSessionAttachmentOwners,
+    removeSessionAttachment: mocks.removeSessionAttachment,
+    updateSessionMeta: mocks.updateSessionMeta,
+    revertSessionToTurn: mocks.revertSessionToTurn,
+    updateSection: vi.fn(),
+    createSideChatSession: vi.fn(),
+    getSessionTelemetry: vi.fn(),
+    searchSessionOccurrences: vi.fn(),
+    searchEvents: vi.fn(),
+    markRead: vi.fn(),
+    switch: vi.fn(),
+  },
+}));
+vi.mock("../stores/sessionStore", () => ({
+  useSessionStore: {
+    getState: () => ({
+      sessions: [],
+      currentSession: null,
+      loadSessions: mocks.loadSessions,
+      switchSession: mocks.switchSession,
+    }),
+  },
+}));
+vi.mock("../stores/chat", () => ({
+  useChatStore: {
+    getState: () => ({ messages: [] }),
+  },
+}));
+vi.mock("../stores/chat/chat-history.slice", () => ({
+  staleSessionCache: mocks.staleSessionCache,
+}));
+vi.mock("../stores/chatInspectorStore", () => ({
+  useChatInspectorStore: {
+    getState: () => ({ setHighlightedRoundId: vi.fn() }),
+  },
+}));
+vi.mock("../utils/handleError", () => ({ handleClientError: vi.fn() }));
+vi.mock("../utils/exportMessage", () => ({
+  sanitizeFilename: (value: string) => value,
+  triggerBlobDownload: vi.fn(),
+}));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.getReadState.mockResolvedValue({
+    lastReadSeq: 0,
+    lastSeq: 0,
+    hasUnread: false,
+  });
+  mocks.getLineage.mockResolvedValue({
+    ancestors: [],
+    children: [],
+  });
+  mocks.getSessionStats.mockResolvedValue({
+    turns: 0,
+    steps: 0,
+    llmRequests: 0,
+    toolCalls: 0,
+    toolErrorCount: 0,
+    llmErrorCount: 0,
+    llmAbortedCount: 0,
+    llmWallMs: 0,
+    toolWallMs: 0,
+    totalTokens: 0,
+    promptTokens: 0,
+    completionTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreationTokens: 0,
+    compactionCount: 0,
+    eventCount: 0,
+    lastSeq: 0,
+  });
+  mocks.getTurnOutline.mockResolvedValue({ turns: [] });
+  mocks.getMemory.mockResolvedValue({
+    sessionId: "s1",
+    items: [{ id: "m1", type: "preference", content: "记住用户偏好深色主题" }],
+  });
+  mocks.getObservation.mockResolvedValue({
+    observation: {
+      sessionId: "s1",
+      generation: 2,
+      lastSeq: 10,
+      eventCount: 10,
+      eventRevision: "2:10:10",
+    },
+    liveTurnSnapshot: null,
+  });
+  mocks.listSessionProjections.mockResolvedValue({
+    projections: [{ key: "stats", stateVersion: 1 }],
+  });
+  mocks.getSessionTimeline.mockResolvedValue({
+    sessionId: "s1",
+    untilSeq: null,
+    tailSeq: 12,
+    eventCount: 12,
+    isHistoricalSlice: false,
+    messages: [{ id: "m1", role: "user", content: "你好" }],
+  });
+  mocks.getSessionProjection.mockResolvedValue({
+    key: "stats",
+    stateVersion: 1,
+    eventRevision: "2:10:10",
+    value: { turns: 3 },
+  });
+  mocks.listSessionAttachments.mockResolvedValue({
+    items: [
+      {
+        type: "file",
+        identityKey: "src/main.ts",
+        payload: { path: "src/main.ts" },
+        createdAt: 1,
+        updatedAt: 2,
+      },
+    ],
+    total: 1,
+  });
+  mocks.removeSessionAttachment.mockResolvedValue({ removed: true });
+  mocks.updateSessionMeta.mockResolvedValue(true);
+  mocks.upsertSessionAttachment.mockResolvedValue({
+    attachment: {
+      type: "component",
+      identityKey: "card-1",
+      payload: { path: "src/card.tsx" },
+      createdAt: 3,
+      updatedAt: 4,
+    },
+    created: true,
+  });
+  mocks.findSessionAttachmentOwners.mockResolvedValue({
+    sessionIds: ["s1", "s2"],
+  });
+  mocks.revertSessionToTurn.mockResolvedValue({ ok: true });
+  mocks.loadSessions.mockResolvedValue(undefined);
+});
+
+describe("SessionOrganizationPanel 线程附件", () => {
+  it("加载并展示线程附件，支持移除", async () => {
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText("线程附件");
+    expect(screen.getAllByText(/src\/main\.ts/).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByTestId("remove-attachment-file-src/main.ts"));
+    await waitFor(() =>
+      expect(mocks.removeSessionAttachment).toHaveBeenCalledWith(
+        "s1",
+        "file",
+        "src/main.ts",
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryAllByText(/src\/main\.ts/)).toHaveLength(0),
+    );
+  });
+
+  it("血缘父会话/祖先可点击切换返回", async () => {
+    mocks.getLineage.mockResolvedValue({
+      parentSessionId: "parent-1",
+      seedLength: 3,
+      ancestors: [{ id: "anc-1", title: "祖先会话" }],
+      children: [],
+    });
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText(/父会话：parent-1/);
+    fireEvent.click(screen.getByText(/父会话：parent-1/));
+    await waitFor(() =>
+      expect(mocks.switchSession).toHaveBeenCalledWith("parent-1"),
+    );
+    fireEvent.click(screen.getByText(/祖先会话/));
+    await waitFor(() =>
+      expect(mocks.switchSession).toHaveBeenCalledWith("anc-1"),
+    );
+  });
+
+  it("支持修改自动续跑策略", async () => {
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText("自动续跑");
+    fireEvent.change(screen.getByTestId("auto-resume-select"), {
+      target: { value: "ask" },
+    });
+    await waitFor(() =>
+      expect(mocks.updateSessionMeta).toHaveBeenCalledWith("s1", {
+        autoResumeMode: "ask",
+      }),
+    );
+    expect(mocks.loadSessions).toHaveBeenCalled();
+  });
+
+  it("支持加载当前与历史时点回放", async () => {
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText("历史时点");
+    fireEvent.click(screen.getByTestId("timeline-load-button"));
+    await waitFor(() =>
+      expect(mocks.getSessionTimeline).toHaveBeenCalledWith("s1", undefined),
+    );
+    await screen.findByText(/tailSeq 12/);
+    expect(screen.getByText(/你好/)).toBeTruthy();
+
+    mocks.getSessionTimeline.mockResolvedValueOnce({
+      sessionId: "s1",
+      untilSeq: 42,
+      tailSeq: 50,
+      eventCount: 42,
+      isHistoricalSlice: true,
+      messages: [{ id: "m2", role: "assistant", content: "历史时刻回答" }],
+    });
+    fireEvent.change(screen.getByTestId("timeline-seq-input"), {
+      target: { value: "42" },
+    });
+    fireEvent.click(screen.getByTestId("timeline-load-button"));
+    await waitFor(() =>
+      expect(mocks.getSessionTimeline).toHaveBeenCalledWith("s1", 42),
+    );
+    await screen.findByText(/历史切片 是/);
+  });
+
+  it("展示会话观测并可按需加载投影详情", async () => {
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText("观测与投影");
+    await screen.findByText(/generation 2/);
+    expect(screen.getByText(/revision 2:10:10/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("projection-stats"));
+    await waitFor(() =>
+      expect(mocks.getSessionProjection).toHaveBeenCalledWith("s1", "stats"),
+    );
+    await screen.findByText(/"turns": 3/);
+  });
+
+  it("支持加载全部会话记忆与关键词搜索", async () => {
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText("会话记忆");
+    fireEvent.click(screen.getByTestId("memory-load-button"));
+    await waitFor(() =>
+      expect(mocks.getMemory).toHaveBeenCalledWith("s1", undefined, undefined),
+    );
+    await screen.findByText("记住用户偏好深色主题");
+
+    mocks.getMemory.mockResolvedValueOnce({
+      sessionId: "s1",
+      items: [{ id: "m2", type: "fact", content: "项目使用 Bun" }],
+    });
+    fireEvent.change(screen.getByTestId("memory-query-input"), {
+      target: { value: "项目" },
+    });
+    fireEvent.click(screen.getByTestId("memory-load-button"));
+    await waitFor(() =>
+      expect(mocks.getMemory).toHaveBeenCalledWith("s1", "项目", 5),
+    );
+    await screen.findByText("项目使用 Bun");
+  });
+
+  it("支持新增附件并查询所属会话", async () => {
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText("线程附件");
+    fireEvent.click(screen.getByTestId("add-attachment-button"));
+    fireEvent.change(screen.getByTestId("attachment-form-type"), {
+      target: { value: "component" },
+    });
+    fireEvent.change(screen.getByTestId("attachment-form-key"), {
+      target: { value: "card-1" },
+    });
+    fireEvent.change(screen.getByTestId("attachment-form-payload"), {
+      target: { value: '{"path":"src/card.tsx"}' },
+    });
+    fireEvent.click(screen.getByTestId("attachment-form-save"));
+    await waitFor(() =>
+      expect(mocks.upsertSessionAttachment).toHaveBeenCalledWith("s1", {
+        type: "component",
+        identityKey: "card-1",
+        payload: { path: "src/card.tsx" },
+      }),
+    );
+    await screen.findByText(/card-1/);
+
+    fireEvent.click(screen.getByTestId("owners-attachment-file-src/main.ts"));
+    await waitFor(() =>
+      expect(mocks.findSessionAttachmentOwners).toHaveBeenCalledWith(
+        "file",
+        "src/main.ts",
+      ),
+    );
+    await screen.findByText(/所属会话：s1, s2/);
+  });
+
+  it("轮次 outline 支持回退到此轮之前", async () => {
+    mocks.getTurnOutline.mockResolvedValue({
+      turns: [
+        { turnIndex: 1, startSeq: 1, status: "settled" },
+        { turnIndex: 2, startSeq: 5, status: "open" },
+      ],
+    });
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText("最近轮次");
+    fireEvent.click(screen.getByTestId("revert-turn-2"));
+    await waitFor(() =>
+      expect(mocks.revertSessionToTurn).toHaveBeenCalledWith("s1", {
+        beforeTurnIndex: 2,
+      }),
+    );
+    expect(mocks.staleSessionCache).toHaveBeenCalledWith("s1");
+    expect(mocks.loadSessions).toHaveBeenCalled();
+    confirmSpy.mockRestore();
+  });
+});

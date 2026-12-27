@@ -159,10 +159,7 @@ export class LlmChatOps {
     try {
       // 2026-12-27（P1-2 切片 17）：@modules/ai 装配段迁至入口层 llmChatAiOpsImpl，经组合根门面注入
       const aiOps = await this.deps.getAiOps();
-      await aiOps.bootstrapLlmClient(
-        chatManager,
-        this.deps.getToolManager()
-      );
+      await aiOps.bootstrapLlmClient(chatManager, this.deps.getToolManager());
 
       this.deps.setLlmReady(true);
       logger.info('LLM 客户端已通过 CoreAPIImpl 延迟初始化');

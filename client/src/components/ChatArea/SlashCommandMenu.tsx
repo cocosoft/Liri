@@ -128,6 +128,12 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     descriptionKey: "slashCommands.search",
     action: () => {},
   },
+  {
+    key: "/side",
+    label: "/side",
+    descriptionKey: "slashCommands.side",
+    action: () => {},
+  },
 ];
 
 export type { SlashCommand };

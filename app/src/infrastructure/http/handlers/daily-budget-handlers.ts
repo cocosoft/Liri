@@ -423,19 +423,16 @@ export async function handleUpdateDailyBudget(
       return;
     }
 
-    const { snapshot, config: cfg } =
-      await queryOps.updateDailyBudgetConfig({
-        ...(dailyLimit !== undefined
-          ? { dailyLimit: dailyLimit as number }
-          : {}),
-        ...(warningThreshold !== undefined
-          ? { warningThreshold: warningThreshold as number }
-          : {}),
-        ...(lockThreshold !== undefined
-          ? { lockThreshold: lockThreshold as number }
-          : {}),
-        ...(limitUsdPatch !== undefined ? { limitUsdPatch } : {}),
-      });
+    const { snapshot, config: cfg } = await queryOps.updateDailyBudgetConfig({
+      ...(dailyLimit !== undefined ? { dailyLimit: dailyLimit as number } : {}),
+      ...(warningThreshold !== undefined
+        ? { warningThreshold: warningThreshold as number }
+        : {}),
+      ...(lockThreshold !== undefined
+        ? { lockThreshold: lockThreshold as number }
+        : {}),
+      ...(limitUsdPatch !== undefined ? { limitUsdPatch } : {}),
+    });
 
     // 持久化**合并后的生效配置**（避免只传一项时抹掉其余字段）⇒ 重启后仍生效（D1）。
     const { tokenKey, usdKey } = await queryOps.getDailyBudgetConfigKeys();

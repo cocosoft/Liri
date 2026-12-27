@@ -176,8 +176,6 @@ export interface PdcaCheckpointPruneResult {
   errors: number;
 }
 
-export const DAY_MS = 24 * 60 * 60 * 1000;
-
 /** 检查点一次性迁移结果 */
 export interface PdcaCheckpointMigrationResult {
   /** 成功导入数 */

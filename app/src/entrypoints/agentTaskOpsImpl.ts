@@ -93,9 +93,7 @@ export async function executeAgentTask(
 
     await persist({
       status:
-        task.status === 'completed'
-          ? TaskStatus.COMPLETED
-          : TaskStatus.FAILED,
+        task.status === 'completed' ? TaskStatus.COMPLETED : TaskStatus.FAILED,
       endTime: task.endTime ?? Date.now(),
       tokenCount: task.usage?.totalTokens ?? 0,
       toolUseCount: task.usage?.toolUses ?? 0,

@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { resolveTitleRefreshMaterial } from "../../utils/sessionTitleMaterial";
 import { sessionService } from "../../services/sessionService";
 import { handleClientError } from "../../utils/handleError";
 import { createLogger } from "../../utils/logger";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useChatStore } from "../../stores/chat";
+import { staleSessionCache } from "../../stores/chat/chat-history.slice";
 import { useChatInspectorStore } from "../../stores/chatInspectorStore";
 import { isSessionMetadataConflictError } from "../../utils/sessionMetadataConflict";
 import {
@@ -79,6 +82,104 @@ interface EventHit {
   score: number;
 }
 
+interface SessionAttachmentItem {
+  type: string;
+  identityKey: string;
+  payload: Record<string, unknown>;
+  createdAt: number;
+  updatedAt: number;
+}
+
+interface SessionObservationPayload {
+  observation?: {
+    sessionId?: string;
+    generation?: number;
+    lastSeq?: number;
+    eventCount?: number;
+    eventRevision?: string;
+    summary?: Record<string, unknown>;
+    surface?: Record<string, unknown>;
+  };
+  liveTurnSnapshot?: unknown;
+}
+
+interface SessionProjectionMeta {
+  key: string;
+  stateVersion?: number;
+}
+
+interface SessionProjectionDetail {
+  key: string;
+  stateVersion?: number;
+  eventRevision?: string;
+  value: unknown;
+}
+
+interface SessionTimelineResult {
+  sessionId: string;
+  untilSeq: number | null;
+  tailSeq: number;
+  eventCount: number;
+  isHistoricalSlice: boolean;
+  messages: Array<{
+    id?: string;
+    role?: string;
+    content?: unknown;
+  }>;
+}
+
+function summarizeTimelineMessage(message: {
+  role?: string;
+  content?: unknown;
+}): string {
+  if (typeof message.content === "string") return message.content.slice(0, 160);
+  try {
+    return JSON.stringify(message.content ?? "").slice(0, 160);
+  } catch {
+    // @ignore-catch — 仅用于历史时点消息摘要降级展示
+    return "";
+  }
+}
+
+interface SessionMemoryItem {
+  id?: string;
+  type?: string;
+  category?: string;
+  content?: string;
+  text?: string;
+  summary?: string;
+  memory?: string;
+  createdAt?: number;
+  timestamp?: number;
+  [key: string]: unknown;
+}
+
+function summarizeMemoryItem(item: SessionMemoryItem): string {
+  for (const key of ["content", "text", "summary", "memory"] as const) {
+    const value = item[key];
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  try {
+    return JSON.stringify(item).slice(0, 200);
+  } catch {
+    // @ignore-catch — 仅用于记忆摘要降级展示
+    return "";
+  }
+}
+
+function summarizeAttachmentPayload(payload: Record<string, unknown>): string {
+  for (const key of ["path", "filePath", "url", "name", "title"]) {
+    const value = payload[key];
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  try {
+    return JSON.stringify(payload).slice(0, 120);
+  } catch {
+    // @ignore-catch — 仅用于附件摘要降级展示，失败返回空摘要
+    return "";
+  }
+}
+
 /**
  * 2026-12-25：会话详情内嵌的读状态 / 血缘 / 全日志事件搜索面板。
  * 仅消费服务端 API，不复制本地事实源。
@@ -86,6 +187,7 @@ interface EventHit {
 export default function SessionOrganizationPanel({
   sessionId,
 }: SessionOrganizationPanelProps) {
+  const { t } = useTranslation();
   const [readState, setReadState] = useState<ReadState | null>(null);
   const [lineage, setLineage] = useState<Lineage | null>(null);
   const [stats, setStats] = useState<SessionStatsSummary | null>(null);
@@ -120,6 +222,58 @@ export default function SessionOrganizationPanel({
   const [busy, setBusy] = useState(false);
   const [sideChatCreating, setSideChatCreating] = useState(false);
   const [sideChatError, setSideChatError] = useState<string | null>(null);
+  const [titleRegenerating, setTitleRegenerating] = useState(false);
+  const [titleFeedback, setTitleFeedback] = useState<string | null>(null);
+  const [attachments, setAttachments] = useState<
+    SessionAttachmentItem[] | null
+  >(null);
+  const [attachmentBusyKey, setAttachmentBusyKey] = useState<string | null>(
+    null,
+  );
+  const [attachmentFormOpen, setAttachmentFormOpen] = useState(false);
+  const [attachmentFormType, setAttachmentFormType] = useState("");
+  const [attachmentFormKey, setAttachmentFormKey] = useState("");
+  const [attachmentFormPayload, setAttachmentFormPayload] = useState("{}");
+  const [attachmentFormError, setAttachmentFormError] = useState<string | null>(
+    null,
+  );
+  const [attachmentSaving, setAttachmentSaving] = useState(false);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [attachmentOwners, setAttachmentOwners] = useState<
+    Record<string, string[]>
+  >({});
+  const [memoryQuery, setMemoryQuery] = useState("");
+  const [memoryItems, setMemoryItems] = useState<SessionMemoryItem[] | null>(
+    null,
+  );
+  const [memoryLoading, setMemoryLoading] = useState(false);
+  const [memoryError, setMemoryError] = useState<string | null>(null);
+  const memorySeqRef = useRef(0);
+  const [observation, setObservation] =
+    useState<SessionObservationPayload | null>(null);
+  const [projections, setProjections] = useState<
+    SessionProjectionMeta[] | null
+  >(null);
+  const [projectionDetail, setProjectionDetail] =
+    useState<SessionProjectionDetail | null>(null);
+  const [projectionLoadingKey, setProjectionLoadingKey] = useState<
+    string | null
+  >(null);
+  const [diagnosticsError, setDiagnosticsError] = useState<string | null>(
+    null,
+  );
+  const [autoResumeMode, setAutoResumeMode] = useState<
+    "resume" | "ask" | "off"
+  >("resume");
+  const [autoResumeSaving, setAutoResumeSaving] = useState(false);
+  const [autoResumeError, setAutoResumeError] = useState<string | null>(null);
+  const [timelineSeqInput, setTimelineSeqInput] = useState("");
+  const [timeline, setTimeline] = useState<SessionTimelineResult | null>(null);
+  const [timelineLoading, setTimelineLoading] = useState(false);
+  const [timelineError, setTimelineError] = useState<string | null>(null);
+  const timelineSeqRef = useRef(0);
+  const [revertBusyTurn, setRevertBusyTurn] = useState<number | null>(null);
+  const [revertError, setRevertError] = useState<string | null>(null);
   const [exportingTelemetry, setExportingTelemetry] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -135,16 +289,28 @@ export default function SessionOrganizationPanel({
     setSectionInput(currentSession?.section ?? "");
     setSectionRevision(currentSession?.metadataRevision ?? 0);
     setSectionError(null);
+    setAutoResumeMode(currentSession?.autoResumeMode ?? "resume");
+    setAutoResumeError(null);
     setLoadError(null);
     let cancelled = false;
     void (async () => {
-      const [readOutcome, lineageOutcome, statsOutcome, outlineOutcome] =
-        await Promise.allSettled([
-          sessionService.getReadState(sessionId),
-          sessionService.getLineage(sessionId),
-          sessionService.getSessionStats(sessionId),
-          sessionService.getTurnOutline(sessionId, 5),
-        ]);
+      const [
+        readOutcome,
+        lineageOutcome,
+        statsOutcome,
+        outlineOutcome,
+        attachmentsOutcome,
+        observationOutcome,
+        projectionsOutcome,
+      ] = await Promise.allSettled([
+        sessionService.getReadState(sessionId),
+        sessionService.getLineage(sessionId),
+        sessionService.getSessionStats(sessionId),
+        sessionService.getTurnOutline(sessionId, 5),
+        sessionService.listSessionAttachments(sessionId),
+        sessionService.getObservation(sessionId),
+        sessionService.listSessionProjections(sessionId),
+      ]);
       if (cancelled) return;
       if (readOutcome.status === "fulfilled") {
         setReadState(readOutcome.value);
@@ -182,6 +348,38 @@ export default function SessionOrganizationPanel({
           "warn",
         );
       }
+      if (attachmentsOutcome.status === "fulfilled") {
+        setAttachments(attachmentsOutcome.value.items);
+      } else {
+        setAttachments([]);
+        handleClientError(
+          attachmentsOutcome.reason,
+          { module: "ui:session-organization", action: "loadAttachments" },
+          "warn",
+        );
+      }
+      if (observationOutcome.status === "fulfilled") {
+        setObservation(
+          (observationOutcome.value ?? null) as SessionObservationPayload | null,
+        );
+      } else {
+        setObservation(null);
+        handleClientError(
+          observationOutcome.reason,
+          { module: "ui:session-organization", action: "loadObservation" },
+          "warn",
+        );
+      }
+      if (projectionsOutcome.status === "fulfilled") {
+        setProjections(projectionsOutcome.value.projections ?? []);
+      } else {
+        setProjections([]);
+        handleClientError(
+          projectionsOutcome.reason,
+          { module: "ui:session-organization", action: "loadProjections" },
+          "warn",
+        );
+      }
       const failed = [
         readOutcome,
         lineageOutcome,
@@ -200,6 +398,275 @@ export default function SessionOrganizationPanel({
       cancelled = true;
     };
   }, [sessionId, reloadKey]);
+
+  const handleRevertTurn = async (turnIndex: number) => {
+    if (!window.confirm("回退到此轮之前将隐藏此轮及后续内容（旧事件保留，可审计）。继续？")) {
+      return;
+    }
+    setRevertBusyTurn(turnIndex);
+    setRevertError(null);
+    try {
+      await sessionService.revertSessionToTurn(sessionId, {
+        beforeTurnIndex: turnIndex,
+      });
+      staleSessionCache(sessionId);
+      if (useSessionStore.getState().currentSession?.id === sessionId) {
+        await useSessionStore.getState().switchSession(sessionId);
+      }
+      await useSessionStore.getState().loadSessions();
+    } catch (err) {
+      setRevertError("轮次回退失败");
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "revertTurn" },
+        "warn",
+      );
+    } finally {
+      setRevertBusyTurn(null);
+    }
+  };
+
+  const openAttachmentForm = (item?: SessionAttachmentItem) => {
+    setAttachmentFormError(null);
+    setAttachmentError(null);
+    if (item) {
+      setAttachmentFormType(item.type);
+      setAttachmentFormKey(item.identityKey);
+      setAttachmentFormPayload(JSON.stringify(item.payload ?? {}, null, 2));
+    } else {
+      setAttachmentFormType("");
+      setAttachmentFormKey("");
+      setAttachmentFormPayload("{}");
+    }
+    setAttachmentFormOpen(true);
+  };
+
+  const handleAutoResumeChange = async (value: "resume" | "ask" | "off") => {
+    const previous = autoResumeMode;
+    setAutoResumeMode(value);
+    setAutoResumeSaving(true);
+    setAutoResumeError(null);
+    try {
+      const ok = await sessionService.updateSessionMeta(sessionId, {
+        autoResumeMode: value,
+      });
+      if (!ok) throw new Error("保存自动续跑设置失败");
+      await useSessionStore.getState().loadSessions();
+    } catch (err) {
+      setAutoResumeMode(previous);
+      setAutoResumeError("保存自动续跑设置失败");
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "updateAutoResumeMode" },
+        "warn",
+      );
+    } finally {
+      setAutoResumeSaving(false);
+    }
+  };
+
+  const handleLoadTimeline = async () => {
+    const raw = timelineSeqInput.trim();
+    let untilSeq: number | undefined;
+    if (raw) {
+      const parsed = Number(raw);
+      if (!Number.isInteger(parsed) || parsed < 0) {
+        setTimelineError("untilSeq 必须是非负整数");
+        return;
+      }
+      untilSeq = parsed;
+    }
+    const seq = ++timelineSeqRef.current;
+    setTimelineLoading(true);
+    setTimelineError(null);
+    try {
+      const result = await sessionService.getSessionTimeline(
+        sessionId,
+        untilSeq,
+      );
+      if (seq !== timelineSeqRef.current) return;
+      setTimeline(result);
+    } catch (err) {
+      if (seq !== timelineSeqRef.current) return;
+      setTimelineError("加载历史时点失败");
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "loadTimeline" },
+        "warn",
+      );
+    } finally {
+      if (seq === timelineSeqRef.current) setTimelineLoading(false);
+    }
+  };
+
+  const handleLoadProjection = async (key: string) => {
+    setProjectionLoadingKey(key);
+    setDiagnosticsError(null);
+    try {
+      const detail = await sessionService.getSessionProjection(sessionId, key);
+      setProjectionDetail({
+        key: detail.key,
+        stateVersion: detail.stateVersion,
+        eventRevision: detail.eventRevision,
+        value: detail.value,
+      });
+    } catch (err) {
+      setDiagnosticsError("加载会话投影失败");
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "loadProjection" },
+        "warn",
+      );
+    } finally {
+      setProjectionLoadingKey(null);
+    }
+  };
+
+  const handleLoadMemory = async () => {
+    const seq = ++memorySeqRef.current;
+    const q = memoryQuery.trim();
+    setMemoryLoading(true);
+    setMemoryError(null);
+    try {
+      const result = await sessionService.getMemory(
+        sessionId,
+        q || undefined,
+        q ? 5 : undefined,
+      );
+      if (seq !== memorySeqRef.current) return;
+      if (!result) {
+        setMemoryError("加载会话记忆失败");
+        setMemoryItems([]);
+        return;
+      }
+      setMemoryItems((result.items ?? []) as SessionMemoryItem[]);
+    } catch (err) {
+      if (seq !== memorySeqRef.current) return;
+      setMemoryError("加载会话记忆失败");
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "loadMemory" },
+        "warn",
+      );
+    } finally {
+      if (seq === memorySeqRef.current) setMemoryLoading(false);
+    }
+  };
+
+  const handleSaveAttachment = async () => {
+    const type = attachmentFormType.trim();
+    const identityKey = attachmentFormKey.trim();
+    if (!type || !identityKey) {
+      setAttachmentFormError("请填写附件类型与 identityKey");
+      return;
+    }
+    let payload: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(attachmentFormPayload || "{}");
+      if (
+        parsed === null ||
+        typeof parsed !== "object" ||
+        Array.isArray(parsed)
+      ) {
+        setAttachmentFormError("payload 必须是 JSON 对象");
+        return;
+      }
+      payload = parsed as Record<string, unknown>;
+    } catch {
+      // @ignore-catch — JSON 解析失败已转为可见表单错误提示
+      setAttachmentFormError("payload 不是合法 JSON");
+      return;
+    }
+    setAttachmentSaving(true);
+    setAttachmentFormError(null);
+    setAttachmentError(null);
+    try {
+      const result = await sessionService.upsertSessionAttachment(sessionId, {
+        type,
+        identityKey,
+        payload,
+      });
+      setAttachments((prev) => {
+        const list = prev ?? [];
+        const index = list.findIndex(
+          (att) => att.type === type && att.identityKey === identityKey,
+        );
+        if (index >= 0) {
+          const next = [...list];
+          next[index] = result.attachment;
+          return next;
+        }
+        return [...list, result.attachment];
+      });
+      setAttachmentFormOpen(false);
+      setAttachmentFormError(null);
+    } catch (err) {
+      setAttachmentFormError("保存附件失败");
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "upsertAttachment" },
+        "warn",
+      );
+    } finally {
+      setAttachmentSaving(false);
+    }
+  };
+
+  const handleFindAttachmentOwners = async (item: SessionAttachmentItem) => {
+    const key = `${item.type}:${item.identityKey}`;
+    setAttachmentBusyKey(key);
+    setAttachmentError(null);
+    try {
+      const result = await sessionService.findSessionAttachmentOwners(
+        item.type,
+        item.identityKey,
+      );
+      setAttachmentOwners((prev) => ({
+        ...prev,
+        [key]: result.sessionIds ?? [],
+      }));
+    } catch (err) {
+      setAttachmentError("查询附件所属会话失败");
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "findAttachmentOwners" },
+        "warn",
+      );
+    } finally {
+      setAttachmentBusyKey(null);
+    }
+  };
+
+  const handleRemoveAttachment = async (item: SessionAttachmentItem) => {
+    const key = `${item.type}:${item.identityKey}`;
+    setAttachmentBusyKey(key);
+    try {
+      await sessionService.removeSessionAttachment(
+        sessionId,
+        item.type,
+        item.identityKey,
+      );
+      setAttachments((prev) =>
+        prev
+          ? prev.filter(
+              (att) =>
+                !(
+                  att.type === item.type &&
+                  att.identityKey === item.identityKey
+                ),
+            )
+          : prev,
+      );
+    } catch (err) {
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "removeAttachment" },
+        "warn",
+      );
+    } finally {
+      setAttachmentBusyKey(null);
+    }
+  };
 
   const handleSaveSection = async () => {
     setSectionSaving(true);
@@ -262,7 +729,11 @@ export default function SessionOrganizationPanel({
     setSideChatCreating(true);
     setSideChatError(null);
     try {
-      const result = await sessionService.createSideChatSession(sessionId);
+      const result = await sessionService.createSideChatSession(
+        sessionId,
+        undefined,
+        "侧边对话",
+      );
       await useSessionStore.getState().loadSessions();
       await useSessionStore.getState().switchSession(result.sessionId);
     } catch (err) {
@@ -274,6 +745,45 @@ export default function SessionOrganizationPanel({
       );
     } finally {
       setSideChatCreating(false);
+    }
+  };
+
+  /** 2026-12-27 Issue #720：显式重新生成标题（DSH sessionTitle.refresh 对标） */
+  const handleRegenerateTitle = async () => {
+    if (titleRegenerating) return;
+    setTitleRegenerating(true);
+    setTitleFeedback(null);
+    try {
+      const material = await resolveTitleRefreshMaterial({
+        sessionId,
+        activeSessionId: useSessionStore.getState().currentSession?.id,
+        activeMessages: useChatStore.getState().messages,
+        fetchMessages: sessionService.getMessages,
+      });
+      if (!material.userMessage) {
+        setTitleFeedback(t("chat.titleRefreshNoMaterial"));
+        return;
+      }
+      const title = await sessionService.generateTitle(
+        sessionId,
+        material.userMessage,
+        material.assistantResponse,
+      );
+      if (!title) {
+        setTitleFeedback(t("chat.titleRefreshFailed"));
+        return;
+      }
+      await useSessionStore.getState().loadSessions();
+      setTitleFeedback(t("chat.titleRefreshSuccess"));
+    } catch (err) {
+      setTitleFeedback(t("chat.titleRefreshFailed"));
+      handleClientError(
+        err,
+        { module: "ui:session-organization", action: "regenerateTitle" },
+        "warn",
+      );
+    } finally {
+      setTitleRegenerating(false);
     }
   };
 
@@ -507,27 +1017,63 @@ export default function SessionOrganizationPanel({
 
       <div>
         <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+          {t("chat.titleRefreshSection")}
+        </div>
+        <button
+          type="button"
+          data-testid="regenerate-title-button"
+          disabled={titleRegenerating}
+          onClick={() => void handleRegenerateTitle()}
+          className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-[10px] disabled:opacity-40"
+        >
+          {titleRegenerating
+            ? t("chat.titleRefreshBusy")
+            : t("chat.titleRefreshButton")}
+        </button>
+        {titleFeedback && (
+          <span className="ml-1 text-[10px] text-gray-500 dark:text-gray-400">
+            {titleFeedback}
+          </span>
+        )}
+      </div>
+
+      <div>
+        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
           血缘
         </div>
         {lineage ? (
           <div className="space-y-1 text-gray-500 dark:text-gray-400">
             {lineage.parentSessionId && (
-              <div>
-                父会话：
-                {lineage.parentSessionId}
+              <button
+                type="button"
+                onClick={() =>
+                  void useSessionStore
+                    .getState()
+                    .switchSession(lineage.parentSessionId as string)
+                }
+                className="block w-full text-left truncate hover:text-blue-600 dark:hover:text-blue-300"
+              >
+                父会话：{lineage.parentSessionId}
                 {lineage.seedLength !== undefined
                   ? `（继承 ${lineage.seedLength} 事件）`
                   : ""}
-              </div>
+              </button>
             )}
             <div>
               祖先 {lineage.ancestors.length} 个 / 子会话{" "}
               {lineage.children.length} 个
             </div>
             {lineage.ancestors.map((item) => (
-              <div key={`a-${item.id}`} className="truncate">
+              <button
+                key={`a-${item.id}`}
+                type="button"
+                onClick={() =>
+                  void useSessionStore.getState().switchSession(item.id)
+                }
+                className="block w-full text-left truncate hover:text-blue-600 dark:hover:text-blue-300"
+              >
                 ↑ {item.title || item.id}
-              </div>
+              </button>
             ))}
             {lineage.children.map((item) => (
               <button
@@ -565,6 +1111,356 @@ export default function SessionOrganizationPanel({
         )}
       </div>
 
+      <div>
+        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+          自动续跑
+        </div>
+        <select
+          value={autoResumeMode}
+          disabled={autoResumeSaving}
+          onChange={(e) =>
+            void handleAutoResumeChange(
+              e.target.value as "resume" | "ask" | "off",
+            )
+          }
+          className="w-full px-2 py-1 rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-700 dark:text-gray-200 disabled:opacity-40"
+          data-testid="auto-resume-select"
+        >
+          <option value="resume">自动恢复（默认）</option>
+          <option value="ask">询问后恢复</option>
+          <option value="off">关闭自动恢复</option>
+        </select>
+        {autoResumeError && (
+          <div className="mt-1 text-[10px] text-red-500">{autoResumeError}</div>
+        )}
+      </div>
+
+      <div>
+        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+          历史时点
+        </div>
+        <div className="flex gap-1">
+          <input
+            value={timelineSeqInput}
+            onChange={(e) => setTimelineSeqInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void handleLoadTimeline();
+            }}
+            placeholder="untilSeq（留空=当前尾部）"
+            className="flex-1 min-w-0 px-2 py-1 rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-700 dark:text-gray-200"
+            data-testid="timeline-seq-input"
+          />
+          <button
+            type="button"
+            disabled={timelineLoading}
+            onClick={() => void handleLoadTimeline()}
+            className="px-2 py-1 rounded bg-gray-100 dark:bg-gray-700 disabled:opacity-40"
+            data-testid="timeline-load-button"
+          >
+            {timelineLoading ? "加载中" : "加载时点"}
+          </button>
+        </div>
+        {timelineError && (
+          <div className="mt-1 text-[10px] text-red-500">{timelineError}</div>
+        )}
+        {timeline && (
+          <div className="mt-1 space-y-1">
+            <div
+              className="text-[10px] text-gray-400"
+              data-testid="timeline-summary"
+            >
+              untilSeq {timeline.untilSeq ?? "—"} / tailSeq {timeline.tailSeq} ·
+              events {timeline.eventCount} · 历史切片{" "}
+              {timeline.isHistoricalSlice ? "是" : "否"}
+            </div>
+            <div className="max-h-40 overflow-auto space-y-1">
+              {timeline.messages.slice(0, 10).map((msg, index) => (
+                <div
+                  key={msg.id || `${index}-${msg.role ?? "msg"}`}
+                  className="p-1.5 rounded bg-gray-50 dark:bg-gray-700/40 text-[10px] text-gray-600 dark:text-gray-300"
+                >
+                  <span className="text-gray-400">{msg.role ?? "message"}：</span>
+                  {summarizeTimelineMessage(msg)}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div>
+        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+          观测与投影
+        </div>
+        {observation ? (
+          <div className="space-y-0.5 text-[10px] text-gray-500 dark:text-gray-400">
+            <div>
+              generation {observation.observation?.generation ?? "—"} · lastSeq{" "}
+              {observation.observation?.lastSeq ?? "—"} · events{" "}
+              {observation.observation?.eventCount ?? "—"}
+            </div>
+            <div className="truncate">
+              revision {observation.observation?.eventRevision ?? "—"} · 在途回合快照{" "}
+              {observation.liveTurnSnapshot ? "有" : "无"}
+            </div>
+          </div>
+        ) : (
+          <div className="text-gray-400">加载中…</div>
+        )}
+        {diagnosticsError && (
+          <div className="mt-1 text-[10px] text-red-500">{diagnosticsError}</div>
+        )}
+        {projections === null ? null : projections.length === 0 ? (
+          <div className="mt-1 text-[10px] text-gray-400">暂无已注册投影</div>
+        ) : (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {projections.map((projection) => (
+              <button
+                key={projection.key}
+                type="button"
+                disabled={projectionLoadingKey !== null}
+                onClick={() => void handleLoadProjection(projection.key)}
+                className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-[10px] disabled:opacity-40"
+                data-testid={`projection-${projection.key}`}
+              >
+                {projectionLoadingKey === projection.key
+                  ? `${projection.key}…`
+                  : projection.key}
+              </button>
+            ))}
+          </div>
+        )}
+        {projectionDetail && (
+          <div className="mt-1 p-1.5 rounded bg-gray-50 dark:bg-gray-700/40">
+            <div className="text-[10px] text-gray-400">
+              {projectionDetail.key} · eventRevision{" "}
+              {projectionDetail.eventRevision ?? "—"}
+            </div>
+            <pre
+              className="mt-1 max-h-40 overflow-auto text-[10px] text-gray-600 dark:text-gray-300 whitespace-pre-wrap break-all"
+              data-testid="projection-detail"
+            >
+              {JSON.stringify(projectionDetail.value, null, 2)}
+            </pre>
+          </div>
+        )}
+      </div>
+
+      <div>
+        <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+          会话记忆
+        </div>
+        <div className="flex gap-1">
+          <input
+            value={memoryQuery}
+            onChange={(e) => setMemoryQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void handleLoadMemory();
+            }}
+            placeholder="搜索会话记忆（留空加载全部）"
+            className="flex-1 min-w-0 px-2 py-1 rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-700 dark:text-gray-200"
+            data-testid="memory-query-input"
+          />
+          <button
+            type="button"
+            disabled={memoryLoading}
+            onClick={() => void handleLoadMemory()}
+            className="px-2 py-1 rounded bg-gray-100 dark:bg-gray-700 disabled:opacity-40"
+            data-testid="memory-load-button"
+          >
+            {memoryLoading
+              ? "加载中"
+              : memoryQuery.trim()
+                ? "搜索记忆"
+                : "加载记忆"}
+          </button>
+        </div>
+        {memoryError && (
+          <div className="mt-1 text-[10px] text-red-500">{memoryError}</div>
+        )}
+        {memoryItems === null ? (
+          <div className="mt-1 text-gray-400">
+            点击“加载记忆”查看当前会话记忆
+          </div>
+        ) : memoryItems.length === 0 ? (
+          <div className="mt-1 text-gray-400">暂无匹配的记忆条目</div>
+        ) : (
+          <div className="mt-1 space-y-1 max-h-40 overflow-auto">
+            {memoryItems.slice(0, 20).map((item, index) => {
+              const label = item.type || item.category || "memory";
+              const ts =
+                typeof item.timestamp === "number"
+                  ? item.timestamp
+                  : typeof item.createdAt === "number"
+                    ? item.createdAt
+                    : undefined;
+              return (
+                <div
+                  key={item.id || `${index}-${label}`}
+                  className="p-1.5 rounded bg-gray-50 dark:bg-gray-700/40 text-[10px] text-gray-600 dark:text-gray-300"
+                >
+                  <div className="text-gray-400">
+                    {label}
+                    {ts !== undefined
+                      ? ` · ${new Date(ts).toLocaleString()}`
+                      : ""}
+                  </div>
+                  <div className="break-words">
+                    {summarizeMemoryItem(item)}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between mb-1">
+          <span className="font-medium text-gray-700 dark:text-gray-300">
+            线程附件
+          </span>
+          <button
+            type="button"
+            disabled={isSideChat}
+            onClick={() => openAttachmentForm()}
+            className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-[10px] disabled:opacity-40"
+            data-testid="add-attachment-button"
+          >
+            {attachmentFormOpen ? "取消编辑" : "添加/更新"}
+          </button>
+        </div>
+        {attachmentFormOpen && !isSideChat && (
+          <div className="mb-2 p-2 rounded border border-gray-100 dark:border-gray-700 space-y-1">
+            <input
+              value={attachmentFormType}
+              onChange={(e) => setAttachmentFormType(e.target.value)}
+              placeholder="类型（如 component）"
+              className="w-full px-2 py-1 rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-700 dark:text-gray-200"
+              data-testid="attachment-form-type"
+            />
+            <input
+              value={attachmentFormKey}
+              onChange={(e) => setAttachmentFormKey(e.target.value)}
+              placeholder="identityKey"
+              className="w-full px-2 py-1 rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-700 dark:text-gray-200"
+              data-testid="attachment-form-key"
+            />
+            <textarea
+              value={attachmentFormPayload}
+              onChange={(e) => setAttachmentFormPayload(e.target.value)}
+              rows={3}
+              placeholder="payload JSON 对象"
+              className="w-full px-2 py-1 rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-700 dark:text-gray-200 font-mono"
+              data-testid="attachment-form-payload"
+            />
+            {attachmentFormError && (
+              <div className="text-[10px] text-red-500">
+                {attachmentFormError}
+              </div>
+            )}
+            <div className="flex gap-1">
+              <button
+                type="button"
+                disabled={attachmentSaving}
+                onClick={() => void handleSaveAttachment()}
+                className="px-2 py-0.5 rounded bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300 disabled:opacity-40"
+                data-testid="attachment-form-save"
+              >
+                {attachmentSaving ? "保存中…" : "保存附件"}
+              </button>
+              <button
+                type="button"
+                disabled={attachmentSaving}
+                onClick={() => {
+                  setAttachmentFormOpen(false);
+                  setAttachmentFormError(null);
+                }}
+                className="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700"
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        )}
+        {attachmentError && (
+          <div className="mb-1 text-[10px] text-red-500">{attachmentError}</div>
+        )}
+        {attachments === null ? (
+          <div className="text-gray-400">加载中…</div>
+        ) : attachments.length === 0 ? (
+          <div className="text-gray-400">暂无附件</div>
+        ) : (
+          <div className="space-y-1">
+            {attachments.map((item) => {
+              const key = `${item.type}:${item.identityKey}`;
+              const summary = summarizeAttachmentPayload(item.payload);
+              const owners = attachmentOwners[key];
+              return (
+                <div
+                  key={key}
+                  className="text-gray-500 dark:text-gray-400"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate">
+                        <span className="font-mono text-[10px] text-gray-400">
+                          {item.type}
+                        </span>{" "}
+                        {item.identityKey}
+                      </div>
+                      {summary && (
+                        <div className="truncate text-[10px] text-gray-400">
+                          {summary}
+                        </div>
+                      )}
+                      {owners && (
+                        <div
+                          className="truncate text-[10px] text-gray-400"
+                          data-testid={`attachment-owners-${item.type}-${item.identityKey}`}
+                        >
+                          所属会话：
+                          {owners.length > 0 ? owners.join(", ") : "无"}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      <button
+                        type="button"
+                        disabled={isSideChat || attachmentBusyKey === key}
+                        onClick={() => openAttachmentForm(item)}
+                        className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 disabled:opacity-40"
+                        data-testid={`edit-attachment-${item.type}-${item.identityKey}`}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        disabled={attachmentBusyKey === key}
+                        onClick={() => void handleFindAttachmentOwners(item)}
+                        className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 disabled:opacity-40"
+                        data-testid={`owners-attachment-${item.type}-${item.identityKey}`}
+                      >
+                        {attachmentBusyKey === key ? "查询中" : "所属会话"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSideChat || attachmentBusyKey === key}
+                        onClick={() => void handleRemoveAttachment(item)}
+                        className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-red-500 disabled:opacity-40"
+                        data-testid={`remove-attachment-${item.type}-${item.identityKey}`}
+                      >
+                        {attachmentBusyKey === key ? "移除中" : "移除"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       {turnOutline && turnOutline.length > 0 && (
         <div>
           <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -583,10 +1479,24 @@ export default function SessionOrganizationPanel({
                     {turn.status === "open" ? "进行中" : "已结算"}
                   </span>
                   {parts.length > 0 && <span>{parts.join(" · ")}</span>}
+                  <button
+                    type="button"
+                    disabled={
+                      revertBusyTurn !== null || turn.turnIndex < 1
+                    }
+                    onClick={() => void handleRevertTurn(turn.turnIndex)}
+                    className="ml-auto px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-red-500 disabled:opacity-40"
+                    data-testid={`revert-turn-${turn.turnIndex}`}
+                  >
+                    {revertBusyTurn === turn.turnIndex ? "回退中…" : "回退到此轮之前"}
+                  </button>
                 </div>
               );
             })}
           </div>
+          {revertError && (
+            <div className="mt-1 text-[10px] text-red-500">{revertError}</div>
+          )}
         </div>
       )}
 

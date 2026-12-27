@@ -165,6 +165,12 @@ describe('新内核 fork（W4 对齐 DSH）', () => {
       lastActivityAt: 1,
       status: 'active',
       metadata: {
+        projectId: 'proj-1',
+        workspaceId: 'ws-1',
+        workspacePath: 'E:\\proj',
+        moduleType: 'project',
+        workspaceStrict: true,
+        workspaceRoots: ['E:\\proj', 'E:\\extra'],
         attachments: [
           {
             type: 'file',
@@ -252,6 +258,12 @@ describe('新内核 fork（W4 对齐 DSH）', () => {
     expect((childSession as UnifiedSession | null)?.metadata).toMatchObject({
       parentSessionId: 's-src',
       seedLength: 7,
+      projectId: 'proj-1',
+      workspaceId: 'ws-1',
+      workspacePath: 'E:\\proj',
+      moduleType: 'project',
+      workspaceStrict: true,
+      workspaceRoots: ['E:\\proj', 'E:\\extra'],
       titleStage: 'manual',
       titleLocked: true,
       attachments: [

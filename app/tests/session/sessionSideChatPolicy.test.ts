@@ -1,0 +1,166 @@
+import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import type http from 'http';
+import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl';
+import type { HandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
+import { forkSessionFrom } from '@modules/session/gateway/forkSession';
+import {
+  canUseSessionAsSideChatSource,
+  nextSideChatTitle,
+} from '@modules/session/gateway/sideChatPolicy';
+import type { UnifiedSession } from '@modules/session/types/UnifiedSession';
+import { handleCreateSideChat } from '../../src/infrastructure/http/handlers/session-sidechat-handler';
+
+describe('sidechat 生命周期策略（Issue #56）', () => {
+  test('允许普通会话作为来源，拒绝 sideChat 来源', () => {
+    expect(canUseSessionAsSideChatSource({ metadata: {} })).toBe(true);
+    expect(canUseSessionAsSideChatSource(null)).toBe(false);
+    expect(
+      canUseSessionAsSideChatSource({ metadata: { sideChat: true } })
+    ).toBe(false);
+  });
+
+  test('默认标题按父会话未归档侧会话数量递增，忽略已归档/其他父会话', () => {
+    const sessions = [
+      {
+        title: '侧边对话',
+        metadata: { parentSessionId: 'p1', sideChat: true },
+      },
+      {
+        title: '侧边对话 (1)',
+        metadata: { parentSessionId: 'p1', sideChat: true },
+      },
+      {
+        title: '归档的',
+        metadata: {
+          parentSessionId: 'p1',
+          sideChat: true,
+          archivedAt: '2026-12-27T00:00:00Z',
+        },
+      },
+      { title: '别的父', metadata: { parentSessionId: 'p2', sideChat: true } },
+      { title: '普通分支', metadata: { parentSessionId: 'p1' } },
+    ];
+    expect(nextSideChatTitle({ sourceId: 'p1', sessions })).toBe(
+      '侧边对话 (2)'
+    );
+    expect(nextSideChatTitle({ sourceId: 'p1', sessions: [] })).toBe(
+      '侧边对话'
+    );
+    expect(
+      nextSideChatTitle({
+        sourceId: 'p1',
+        sessions: [],
+        titlePrefix: 'Side chat',
+      })
+    ).toBe('Side chat');
+  });
+
+  test('forkSessionFrom 拒绝从 sidechat 嵌套创建侧会话', async () => {
+    const result = await forkSessionFrom(
+      's-side',
+      { sideChat: true },
+      {
+        getSession: async () =>
+          ({ id: 's-side', metadata: { sideChat: true } }) as UnifiedSession,
+        createSession: async () => {
+          throw new Error('should not create child');
+        },
+        deleteSession: async () => {},
+      }
+    );
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('side conversation');
+  });
+});
+
+describe('sidechat HTTP handler（Issue #56）', () => {
+  const calls: Array<{ sourceId: string; options: Record<string, unknown> }> =
+    [];
+  let sourceSession: unknown = { id: 'p1', metadata: {} };
+  let sessions: unknown[] = [];
+
+  const coreAPIStub = {
+    ensureSessionsLoaded: async () => {},
+    getSession: async () => sourceSession,
+    listSessions: async () => sessions,
+    forkSession: async (sourceId: string, options: Record<string, unknown>) => {
+      calls.push({ sourceId, options });
+      return {
+        success: true,
+        session: { id: 'child-1', title: options.childTitle },
+        boundary: 3,
+        copied: 3,
+      };
+    },
+  };
+  const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue(
+    coreAPIStub as never
+  );
+
+  afterAll(() => {
+    getCoreAPISpy.mockRestore();
+  });
+  beforeEach(() => {
+    calls.length = 0;
+    sourceSession = { id: 'p1', metadata: {} };
+    sessions = [];
+  });
+
+  function harness(body: Record<string, unknown>) {
+    let status = 0;
+    let payload = '';
+    const ctx = {
+      readRequestBody: async () => JSON.stringify(body),
+      broadcastEvent: () => {},
+      sendError: () => {
+        status = 500;
+      },
+    } as unknown as HandlerCtx;
+    const req = { method: 'POST', headers: {} } as http.IncomingMessage;
+    const res = {
+      writeHead: (code: number) => {
+        status = code;
+      },
+      end: (chunk?: string) => {
+        payload = chunk ?? '';
+      },
+    } as unknown as http.ServerResponse;
+    return {
+      run: () => handleCreateSideChat(ctx, req, res, 'p1'),
+      getStatus: () => status,
+      getPayload: () => payload,
+    };
+  }
+
+  test('来源为 sidechat ⇒ 400，不调用 fork', async () => {
+    sourceSession = { id: 'p1', metadata: { sideChat: true } };
+    const h = harness({});
+    await h.run();
+    expect(h.getStatus()).toBe(400);
+    expect(h.getPayload()).toContain('sidechat');
+    expect(calls).toHaveLength(0);
+  });
+
+  test('未传 childTitle ⇒ 按现有侧会话序号生成默认标题', async () => {
+    sessions = [
+      {
+        title: '侧边对话',
+        metadata: { parentSessionId: 'p1', sideChat: true },
+      },
+    ];
+    const h = harness({ titlePrefix: 'Side chat' });
+    await h.run();
+    expect(h.getStatus()).toBe(201);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.options).toMatchObject({
+      sideChat: true,
+      childTitle: 'Side chat (1)',
+    });
+  });
+
+  test('显式 childTitle 优先于默认标题', async () => {
+    const h = harness({ childTitle: '自定义侧会话' });
+    await h.run();
+    expect(calls[0]?.options.childTitle).toBe('自定义侧会话');
+  });
+});

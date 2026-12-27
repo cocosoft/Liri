@@ -493,6 +493,19 @@ export function createProjectOpsFacade(): () => Promise<ProjectOpsPort> {
           await import('@modules/project/MigrationService');
         return migrateWorktrees(worktrees as never, workspaceId);
       },
+      migrateLegacyWorkspaces: async () => {
+        const { createProjectStore } =
+          await import('@modules/workspace/ProjectStore');
+        const { WorkItemStore } =
+          await import('@modules/workspace/WorkItemStore');
+        const { migrateLegacyWorkspaces } =
+          await import('@modules/workspace/LegacyWorkspaceMigration');
+        const { resolveDataDir } = await import('@openliri/infra/environment');
+        const dataDir = resolveDataDir();
+        return migrateLegacyWorkspaces({
+          store: createProjectStore(dataDir, new WorkItemStore(dataDir)),
+        });
+      },
     };
   };
 }
@@ -626,6 +639,17 @@ export function createWorkspaceOpsFacade(): () => Promise<WorkspaceOpsPort> {
           // P0-1（2026-12-05）：`pdcaIds` 唯一写入口（同步读改写）
           addPdca: (projectId: string, pdcaId: string) =>
             store.addPdca(projectId, pdcaId),
+          attachSession: (projectId: string, sessionId: string) =>
+            store.attachSession(projectId, sessionId),
+          detachSession: (projectId: string, sessionId: string) =>
+            store.detachSession(projectId, sessionId),
+          insertSessionBefore: (
+            projectId: string,
+            sessionId: string,
+            beforeSessionId?: string
+          ) => store.insertSessionBefore(projectId, sessionId, beforeSessionId),
+          listSessionIds: (projectId: string) =>
+            store.listSessionIds(projectId),
           // §九（2026-11-03）：只改指向，不搬文件；最小投影供 handler 用
           relocate: (projectId: string, sandboxPath: string) => {
             const result = store.relocate(projectId, sandboxPath);
@@ -638,6 +662,78 @@ export function createWorkspaceOpsFacade(): () => Promise<WorkspaceOpsPort> {
           },
         };
       },
+      workspaceFileStat: async (rootDir: string, targetPath: string) => {
+        const mod = await import('@modules/workspaces');
+        return mod.statWorkspaceFile(rootDir, targetPath);
+      },
+      workspaceFileReadText: async (
+        rootDir: string,
+        targetPath: string,
+        options?: { offset?: number; limit?: number }
+      ) => {
+        const mod = await import('@modules/workspaces');
+        return mod.readWorkspaceFileText(rootDir, targetPath, options);
+      },
+      workspaceFileReadBytes: async (
+        rootDir: string,
+        targetPath: string,
+        options?: { offset?: number; length?: number }
+      ) => {
+        const mod = await import('@modules/workspaces');
+        return mod.readWorkspaceFileBytes(rootDir, targetPath, options);
+      },
+      listWorkspaceDirectory: async (rootDir: string, targetPath?: string) => {
+        const mod = await import('@modules/workspaces');
+        return mod.listWorkspaceDirectory(rootDir, targetPath);
+      },
+      searchWorkspaceFiles: async (
+        rootDir: string,
+        request: {
+          query: string;
+          limit?: number;
+          includeHidden?: boolean;
+          respectGitignore?: boolean;
+        }
+      ) => {
+        const mod = await import('@modules/workspaces');
+        return mod.searchWorkspaceFiles(rootDir, request);
+      },
+      workspacePathVersion: (rootDir: string, targetPath?: string) =>
+        import('@modules/workspaces').then((m) =>
+          m.getWorkspacePathVersion(rootDir, targetPath)
+        ),
+      projectWorktrees: (repoPath: string) =>
+        import('@modules/workspace/ProjectWorktrees').then((m) =>
+          m.listProjectWorktrees(repoPath)
+        ),
+      projectWorktreeHandoff: (repoPath: string, worktreePath: string) =>
+        import('@modules/workspace/ProjectWorktrees').then((m) =>
+          m.handoffProjectWorktree(repoPath, worktreePath)
+        ),
+      projectWorktreeRemove: (
+        repoPath: string,
+        worktreePath: string,
+        options?: { snapshot?: boolean; blockedReason?: string }
+      ) =>
+        import('@modules/workspace/ProjectWorktrees').then((m) =>
+          m.removeProjectWorktree(repoPath, worktreePath, options)
+        ),
+      projectWorktreeAction: (
+        repoPath: string,
+        worktreePath: string,
+        action: string
+      ) =>
+        import('@modules/workspace/ProjectWorktrees').then((m) =>
+          m.runProjectWorktreeAction(repoPath, worktreePath, action)
+        ),
+      directoryPickerList: (targetPath?: string) =>
+        import('@modules/workspace/DirectoryPicker').then((m) =>
+          m.listDirectories(targetPath)
+        ),
+      directoryPickerCreate: (parentPath: string, name: string) =>
+        import('@modules/workspace/DirectoryPicker').then((m) =>
+          m.createDirectory(parentPath, name)
+        ),
 
       // ---- P4（2 文件；2026-09-30 台账 D-116）----
       getProjectItemStore: async (
@@ -1123,7 +1219,10 @@ export function createWorkspaceSessionInfoOpsFacade(): () => Promise<{
   resolveSessionWorkspaceInfoFromMetadata(input: {
     sessionId: string;
     metadata: Record<string, unknown> | undefined;
-  }): Omit<import('../runtime/api/CoreAPI').SessionWorkspaceInfo, 'isStreaming'>;
+  }): Omit<
+    import('../runtime/api/CoreAPI').SessionWorkspaceInfo,
+    'isStreaming'
+  >;
 }> {
   return async () => {
     const {
@@ -1374,8 +1473,7 @@ export function createSkillsHelperOpsFacade(): () => Promise<
       parseSkillFrontmatterViaModules,
     } = await import('./skillsOpsPortImpl');
     return {
-      getClawHubSkillAdapter: () =>
-        resolveClawHubSkillAdapter() as never,
+      getClawHubSkillAdapter: () => resolveClawHubSkillAdapter() as never,
       validateSkillId: (id) => validateSkillIdViaModules(id),
       sanitizeSkillId: (name) => sanitizeSkillIdViaModules(name),
       skillMdRequiresApproval: (text) =>

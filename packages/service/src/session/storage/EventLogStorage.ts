@@ -71,6 +71,7 @@ export type {
   EventLogAppendBatchResult,
 } from './eventLogStorageTypes';
 import { reportInvalidAppend } from './eventAppendRejection';
+import { serializeEventLineForAppend } from './eventSizeGuard';
 import {
   eventFilePathsInOrder,
   hasEventData,
@@ -400,21 +401,10 @@ export class EventLogStorage {
       );
       for await (const line of rl) {
         if (!line.trim()) continue;
-        try {
-          const event = JSON.parse(line) as LiriEvent;
-          if (typeof event.seq === 'number' && event.seq > maxSeq) {
-            maxSeq = event.seq;
-          }
-        } catch {
-          // 损坏行：拆分恢复 seq（防 tailSeq 少算，2026-08-24 根因修复）
-          for (const obj of splitJsonLine(line)) {
-            if (
-              typeof (obj as { seq?: unknown }).seq === 'number' &&
-              (obj as { seq: number }).seq > maxSeq
-            ) {
-              maxSeq = (obj as { seq: number }).seq;
-            }
-          }
+        // 2026-12-27 P1：统一走 splitJsonLine（含超大行前置判定 + 损坏行恢复）
+        for (const obj of splitJsonLine(line)) {
+          const seq = (obj as { seq?: unknown }).seq;
+          if (typeof seq === 'number' && seq > maxSeq) maxSeq = seq;
         }
       }
     } catch (e) {
@@ -459,26 +449,20 @@ export class EventLogStorage {
       const rl = this.createReadlineInterface();
       for await (const line of rl) {
         if (!line.trim()) continue;
-        try {
-          const event = JSON.parse(line) as LiriEvent;
-          if (event.type === 'turn/start' || event.type === 'turn/end') {
-            const data = event.data as { turn?: unknown } | undefined;
-            const turn = data?.turn;
-            if (
-              typeof turn === 'number' &&
-              Number.isFinite(turn) &&
-              turn > maxTurn
-            ) {
-              maxTurn = turn;
-            }
+        // 2026-12-27 P1：统一走 splitJsonLine（超大行前置拦截 + 损坏行恢复）
+        for (const obj of splitJsonLine(line)) {
+          const event = obj as LiriEvent;
+          if (event.type !== 'turn/start' && event.type !== 'turn/end')
+            continue;
+          const data = event.data as { turn?: unknown } | undefined;
+          const turn = data?.turn;
+          if (
+            typeof turn === 'number' &&
+            Number.isFinite(turn) &&
+            turn > maxTurn
+          ) {
+            maxTurn = turn;
           }
-        } catch (parseErr) {
-          // KB-EVENTLOG-BADLINE（2026-08-29）：损坏行静默跳过 → 数据损坏不可感知
-          logger.warn('事件日志损坏行跳过（getMaxTurn）', {
-            sessionId: this.sessionId,
-            error:
-              parseErr instanceof Error ? parseErr.message : String(parseErr),
-          });
         }
       }
     } catch (e) {
@@ -696,7 +680,10 @@ export class EventLogStorage {
               tailSeq: this.tailSeq,
             };
           }
-          const line = JSON.stringify(toWrite) + '\n';
+          const line = serializeEventLineForAppend(this.sessionId, toWrite);
+          if (!line) {
+            return { ok: false, reason: 'event-too-large', tailSeq: this.tailSeq };
+          }
           await fs.appendFile(this.filePath, line, 'utf-8');
           this.tailSeq = toWrite.seq as number;
           // P10（2026-11-12）：maxTurn 缓存随写入前进，否则 turn/end 取到旧最大值（start/end 编号错位）

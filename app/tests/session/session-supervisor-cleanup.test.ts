@@ -111,6 +111,34 @@ describe('SessionSupervisor 联动清理检查点', () => {
     }
   });
 
+  it('多个空闲超阈值会话在同一轮检查中合并为一条 warn', async () => {
+    const logger = getLogger('session:supervisor');
+    const warnSpy = spyOn(logger, 'warn').mockImplementation(() => {});
+    const now = Date.now();
+    const store: SessionStore = {
+      listSessions: async () =>
+        Array.from({ length: 5 }, (_, i) => ({
+          id: `s_idle_batch_${i}`,
+          lastActivityAt: now - 3 * 60 * 60 * 1000,
+          status: 'idle' as const,
+          createdAt: now - 24 * 60 * 60 * 1000,
+        })),
+      markIdle: async () => {},
+      deleteSession: async () => {},
+    };
+    const supervisor = new SessionSupervisor(
+      store,
+      { forceRecycleThreshold: 2 * 60 * 60 * 1000 },
+      async () => {}
+    );
+    try {
+      await supervisor.check();
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   it('单会话故障被隔离：一条抛错不影响其余会话监管', async () => {
     const marked: string[] = [];
     const store: SessionStore = {

@@ -41,7 +41,8 @@ setCoreApiAppDeps(
     a2aPort: createA2APortFacade(),
     fastModeState: createFastModeStateFacade(),
   })
-);import { createHandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
+);
+import { createHandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
 import { a2aTaskStore } from '@openliri/agent/a2a/taskStore';
 
 const RPC_PATH = '/v1/a2a/rpc';

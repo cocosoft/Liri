@@ -146,67 +146,66 @@ export class SessionSupervisor {
       const now = Date.now();
       const sessions = await this.store.listSessions();
       const aliveIds = new Set<string>();
+      const idleOverThreshold: Array<{
+        sessionId: string;
+        status: string;
+        idleMinutes: number;
+      }> = [];
 
       for (const session of sessions) {
         aliveIds.add(session.id);
         try {
-          const idleTime = now - session.lastActivityAt;
+        const idleTime = now - session.lastActivityAt;
 
-          if (session.status === 'idle' || session.status === 'ended') {
-            if (idleTime >= this.config.forceRecycleThreshold) {
-              // H1 修复（2026-08-13）：空闲/结束会话不再物理删除——原实现
-              // store.deleteSession 是 fs.rm 会话目录（session.json + messages.jsonl），
-              // 2h 无活动的 idle/ended 会话会被静默物理删除，数据不可恢复。
-              // 单机桌面场景回收是纯负收益，改为仅记录日志（会话数据保留，
-              // 状态仍为 idle，用户可随时重新打开）。
-              // 2026-12-25：告警按会话去重（原实现每 5min 对每个 idle 会话重复 warn）。
-              if (!this.warnedIdleSessionIds.has(session.id)) {
-                this.warnedIdleSessionIds.add(session.id);
-                logger.warn(
-                  '[SessionSupervisor] 会话空闲超限，跳过物理删除（数据保留）',
-                  {
-                    sessionId: session.id,
-                    status: session.status,
-                    idleMinutes: Math.round(idleTime / 60000),
-                    thresholdMinutes: Math.round(
-                      this.config.forceRecycleThreshold / 60000
-                    ),
-                  }
-                );
-              }
-            } else {
-              this.warnedIdleSessionIds.delete(session.id);
-            }
-            continue;
-          }
-          this.warnedIdleSessionIds.delete(session.id);
-
-          if (this.policyDecider && this.config.resetPolicy) {
-            const action = this.policyDecider.evaluate(
-              {
-                id: session.id,
-                lastActivityAt: session.lastActivityAt,
-                createdAt: session.createdAt,
+        if (session.status === 'idle' || session.status === 'ended') {
+          if (idleTime >= this.config.forceRecycleThreshold) {
+            // H1 修复（2026-08-13）：空闲/结束会话不再物理删除——原实现
+            // store.deleteSession 是 fs.rm 会话目录（session.json + messages.jsonl），
+            // 2h 无活动的 idle/ended 会话会被静默物理删除，数据不可恢复。
+            // 单机桌面场景回收是纯负收益，改为仅记录日志（会话数据保留，
+            // 状态仍为 idle，用户可随时重新打开）。
+            // 2026-12-25：告警按会话去重（原实现每 5min 对每个 idle 会话重复 warn）。
+            if (!this.warnedIdleSessionIds.has(session.id)) {
+              this.warnedIdleSessionIds.add(session.id);
+              idleOverThreshold.push({
+                sessionId: session.id,
                 status: session.status,
-              },
-              this.config.resetPolicy
-            );
-
-            if (action.action === 'mark_idle') {
-              await this.store.markIdle(session.id);
-            } else if (action.action === 'reset') {
-              await this.store.markIdle(session.id);
-              if (!this.config.resetPolicy.preserveMetadata) {
-                logger.warn(
-                  `[SessionSupervisor] 会话 ${session.id} 每日重置触发`
-                );
-              }
+                idleMinutes: Math.round(idleTime / 60000),
+              });
             }
           } else {
-            if (idleTime >= this.config.staleThreshold) {
-              await this.store.markIdle(session.id);
+            this.warnedIdleSessionIds.delete(session.id);
+          }
+          continue;
+        }
+        this.warnedIdleSessionIds.delete(session.id);
+
+        if (this.policyDecider && this.config.resetPolicy) {
+          const action = this.policyDecider.evaluate(
+            {
+              id: session.id,
+              lastActivityAt: session.lastActivityAt,
+              createdAt: session.createdAt,
+              status: session.status,
+            },
+            this.config.resetPolicy
+          );
+
+          if (action.action === 'mark_idle') {
+            await this.store.markIdle(session.id);
+          } else if (action.action === 'reset') {
+            await this.store.markIdle(session.id);
+            if (!this.config.resetPolicy.preserveMetadata) {
+              logger.warn(
+                `[SessionSupervisor] 会话 ${session.id} 每日重置触发`
+              );
             }
           }
+        } else {
+          if (idleTime >= this.config.staleThreshold) {
+            await this.store.markIdle(session.id);
+          }
+        }
         } catch (sessionErr) {
           // 2026-12-26（根因隔离）：单会话坏数据不得中止整轮监管扫描。
           await handleError(sessionErr, {
@@ -216,6 +215,21 @@ export class SessionSupervisor {
             rethrow: false,
           });
         }
+      }
+
+      // 2026-12-26（Phase 34）：同轮新超阈的 idle 会话合并为一条 warn，避免重启时
+      // 每个 idle 会话逐条刷屏（实测一次启动 25 条）；按会话去重语义保持不变。
+      if (idleOverThreshold.length > 0) {
+        logger.warn(
+          '[SessionSupervisor] 会话空闲超限，跳过物理删除（数据保留）',
+          {
+            count: idleOverThreshold.length,
+            thresholdMinutes: Math.round(
+              this.config.forceRecycleThreshold / 60000
+            ),
+            sessions: idleOverThreshold,
+          }
+        );
       }
 
       // 清理已不存在/已删除会话的告警去重记录，避免集合长期增长

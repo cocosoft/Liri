@@ -27,10 +27,11 @@ function makeOps(options: {
     messages: session.messages,
   };
   return new SessionAgentOps({
-      getToolVisibilityOps: () =>
-        import('../../src/entrypoints/coreApiAppDepsFacades').then((m) =>
-          m.createToolVisibilityOpsFacade()()
-        ),    getSessionManager: () => ({ getSession: () => session }) as never,
+    getToolVisibilityOps: () =>
+      import('../../src/entrypoints/coreApiAppDepsFacades').then((m) =>
+        m.createToolVisibilityOpsFacade()()
+      ),
+    getSessionManager: () => ({ getSession: () => session }) as never,
     getChatManager: () =>
       ({
         getSessionGateway: () => ({

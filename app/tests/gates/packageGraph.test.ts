@@ -40,11 +40,13 @@ describe('extractPackageImports', () => {
       },
     ];
     const hits = extractPackageImports(files, packages);
-    const byEdge = new Map(
-      hits.map((h) => [`${h.from}->${h.to}`, h]),
+    const byEdge = new Map(hits.map((h) => [`${h.from}->${h.to}`, h]));
+    expect(byEdge.get('@openliri/agent->@openliri/tool-agent')?.runtime).toBe(
+      1
     );
-    expect(byEdge.get('@openliri/agent->@openliri/tool-agent')?.runtime).toBe(1);
-    expect(byEdge.get('@openliri/agent->@openliri/knowledge')?.typeOnly).toBe(1);
+    expect(byEdge.get('@openliri/agent->@openliri/knowledge')?.typeOnly).toBe(
+      1
+    );
     expect(byEdge.get('@openliri/agent->@openliri/infra')?.runtime).toBe(1);
     expect(byEdge.get('@openliri/agent->@openliri/tool-task')?.runtime).toBe(1);
     // export type + 纯 type-only 具名 import 均算 type-only
@@ -56,26 +58,64 @@ describe('extractPackageImports', () => {
 describe('findPackageCycles', () => {
   it('运行时 SCC 只含运行时边；type-inclusive SCC 额外含类型边', () => {
     const edges = [
-      { from: '@openliri/agent', to: '@openliri/tool-agent', runtime: 1, typeOnly: 0 },
-      { from: '@openliri/tool-agent', to: '@openliri/agent', runtime: 1, typeOnly: 0 },
-      { from: '@openliri/tool-agent', to: '@openliri/knowledge', runtime: 1, typeOnly: 0 },
-      { from: '@openliri/knowledge', to: '@openliri/docs', runtime: 0, typeOnly: 1 },
-      { from: '@openliri/docs', to: '@openliri/tool-agent', runtime: 0, typeOnly: 1 },
+      {
+        from: '@openliri/agent',
+        to: '@openliri/tool-agent',
+        runtime: 1,
+        typeOnly: 0,
+      },
+      {
+        from: '@openliri/tool-agent',
+        to: '@openliri/agent',
+        runtime: 1,
+        typeOnly: 0,
+      },
+      {
+        from: '@openliri/tool-agent',
+        to: '@openliri/knowledge',
+        runtime: 1,
+        typeOnly: 0,
+      },
+      {
+        from: '@openliri/knowledge',
+        to: '@openliri/docs',
+        runtime: 0,
+        typeOnly: 1,
+      },
+      {
+        from: '@openliri/docs',
+        to: '@openliri/tool-agent',
+        runtime: 0,
+        typeOnly: 1,
+      },
     ];
     const runtime = findPackageCycles(edges, 'runtime');
     const combined = findPackageCycles(edges, 'type-inclusive');
-    expect(runtime).toEqual([
-      ['@openliri/agent', '@openliri/tool-agent'],
-    ]);
+    expect(runtime).toEqual([['@openliri/agent', '@openliri/tool-agent']]);
     expect(combined).toEqual([
-      ['@openliri/agent', '@openliri/docs', '@openliri/knowledge', '@openliri/tool-agent'],
+      [
+        '@openliri/agent',
+        '@openliri/docs',
+        '@openliri/knowledge',
+        '@openliri/tool-agent',
+      ],
     ]);
   });
 
   it('无环返回空数组', () => {
     const edges = [
-      { from: '@openliri/agent', to: '@openliri/infra', runtime: 1, typeOnly: 0 },
-      { from: '@openliri/tool-agent', to: '@openliri/agent', runtime: 1, typeOnly: 0 },
+      {
+        from: '@openliri/agent',
+        to: '@openliri/infra',
+        runtime: 1,
+        typeOnly: 0,
+      },
+      {
+        from: '@openliri/tool-agent',
+        to: '@openliri/agent',
+        runtime: 1,
+        typeOnly: 0,
+      },
     ];
     expect(findPackageCycles(edges, 'runtime')).toEqual([]);
     expect(findPackageCycles(edges, 'type-inclusive')).toEqual([]);
@@ -98,7 +138,12 @@ describe('comparePackageGraph 棘轮', () => {
     ],
     typeInclusiveCycles: [
       {
-        packages: ['@openliri/agent', '@openliri/docs', '@openliri/knowledge', '@openliri/tool-agent'],
+        packages: [
+          '@openliri/agent',
+          '@openliri/docs',
+          '@openliri/knowledge',
+          '@openliri/tool-agent',
+        ],
         reason: 'existing type cycle',
         issue: 76,
         expiresAt: '2099-12-31',
@@ -109,14 +154,22 @@ describe('comparePackageGraph 棘轮', () => {
   const actual = {
     runtimeCycles: [['@openliri/agent', '@openliri/tool-agent']],
     typeInclusiveCycles: [
-      ['@openliri/agent', '@openliri/docs', '@openliri/knowledge', '@openliri/tool-agent'],
+      [
+        '@openliri/agent',
+        '@openliri/docs',
+        '@openliri/knowledge',
+        '@openliri/tool-agent',
+      ],
     ],
     edges: [
-      { from: '@openliri/agent', to: '@openliri/infra', runtime: 1, typeOnly: 0 },
+      {
+        from: '@openliri/agent',
+        to: '@openliri/infra',
+        runtime: 1,
+        typeOnly: 0,
+      },
     ],
-    declared: new Map<string, Set<string>>([
-      ['@openliri/agent', new Set([])],
-    ]),
+    declared: new Map<string, Set<string>>([['@openliri/agent', new Set([])]]),
   };
 
   it('与基线一致 ⇒ 无违规', () => {
@@ -134,14 +187,16 @@ describe('comparePackageGraph 棘轮', () => {
         ],
       },
       base,
-      '2026-12-27',
+      '2026-12-27'
     );
-    expect(report.violations.some((v) => v.includes('新增运行时环'))).toBe(true);
+    expect(report.violations.some((v) => v.includes('新增运行时环'))).toBe(
+      true
+    );
 
     const shrunk = comparePackageGraph(
       { ...actual, runtimeCycles: [] },
       base,
-      '2026-12-27',
+      '2026-12-27'
     );
     expect(shrunk.violations).toEqual([]);
     expect(shrunk.hints.some((h) => h.includes('可下调基线'))).toBe(true);
@@ -162,16 +217,21 @@ describe('comparePackageGraph 棘轮', () => {
         ...actual,
         edges: [
           ...actual.edges,
-          { from: '@openliri/agent', to: '@openliri/tool-task', runtime: 1, typeOnly: 0 },
+          {
+            from: '@openliri/agent',
+            to: '@openliri/tool-task',
+            runtime: 1,
+            typeOnly: 0,
+          },
         ],
       },
       base,
-      '2026-12-27',
+      '2026-12-27'
     );
     expect(
       newUndeclared.violations.some((v) =>
-        v.includes('@openliri/agent -> @openliri/tool-task'),
-      ),
+        v.includes('@openliri/agent -> @openliri/tool-task')
+      )
     ).toBe(true);
 
     const declared = comparePackageGraph(
@@ -179,14 +239,19 @@ describe('comparePackageGraph 棘轮', () => {
         ...actual,
         edges: [
           ...actual.edges,
-          { from: '@openliri/agent', to: '@openliri/tool-task', runtime: 1, typeOnly: 0 },
+          {
+            from: '@openliri/agent',
+            to: '@openliri/tool-task',
+            runtime: 1,
+            typeOnly: 0,
+          },
         ],
         declared: new Map([
           ['@openliri/agent', new Set(['@openliri/tool-task'])],
         ]),
       },
       base,
-      '2026-12-27',
+      '2026-12-27'
     );
     expect(declared.violations).toEqual([]);
   });

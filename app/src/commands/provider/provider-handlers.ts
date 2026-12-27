@@ -16,7 +16,7 @@ import {
   formatEnvProviderName,
 } from '@modules/ai';
 
-const logger = getLogger('provider');
+const logger = getLogger('commands:provider:provider-handlers');
 // ─── 预置供应商 ────────────────────────────────────────
 
 /** 导出所有供应商到 JSON 文件 */
@@ -123,6 +123,7 @@ export async function handleImport(filePath: string): Promise<CommandResult> {
       existingBaseUrls.add(`${created.name}:${created.baseUrl}`);
       imported++;
     } catch (err) {
+      /* @ignore-catch — 导入失败计入 skipped 并随结果返回给用户 */
       skipped++;
     }
   }

@@ -126,15 +126,7 @@ export class GitWorktreeProvider implements WorkspaceProvider {
   ): Promise<void> {
     if (options.keep) return;
     await this.git.removeWorktree(handle.runId);
-    // 清理 worktree 分支（WorkspaceGit 创建了 bridge/{name}）
-    const branch = handle.metadata.worktreeBranch as string | undefined;
-    if (branch) {
-      try {
-        await this.runGit(['-C', handle.projectKey, 'branch', '-D', branch]);
-      } catch {
-        // @ignore-catch — 分支删除失败不阻断（worktree 已移除）
-      }
-    }
+    // Phase 1.5：分支默认保留（对齐 DSH/Codex：清理检出不删除分支/提交）。
   }
 
   private runGit(args: string[]): Promise<{

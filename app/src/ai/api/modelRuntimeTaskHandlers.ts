@@ -249,6 +249,10 @@ export async function handleGetPhaseMapping(
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(mapping));
   } catch (err) {
+    await handleError(err, {
+      module: 'ai:modelManagement',
+      action: 'getPhaseMapping',
+    });
     sendApiError(res, {
       status: 500,
       code: 'internal_error',
@@ -273,6 +277,10 @@ export async function handleSavePhaseMapping(
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ success: true }));
   } catch (err) {
+    await handleError(err, {
+      module: 'ai:modelManagement',
+      action: 'savePhaseMapping',
+    });
     sendApiError(res, {
       status: 500,
       code: 'internal_error',
@@ -354,7 +362,7 @@ export async function handleSetDefaultModel(
       try {
         providerRegistry.setDefaultProvider(providerId);
       } catch {
-        // provider 不在 Registry 中，跳过（不影响模型设置）
+        /* @ignore-catch — provider 不在 Registry 中，跳过（不影响模型设置） */
       }
     }
 

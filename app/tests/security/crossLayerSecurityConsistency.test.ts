@@ -52,6 +52,7 @@ import {
   BashSecurityAnalyzer,
   getBashAnalyzerStats,
   resetBashAnalyzerForTest,
+  setNativeBashAnalyzerLoader,
 } from '@openliri/infra/security/BashSecurityAnalyzer';
 import {
   parseForSecurity,
@@ -163,6 +164,19 @@ describe('专项 A #7-① 原生桥哨兵一致性（BashAST + BashSecurityAnaly
 // ─────────────────────────────────────────────────────────────
 
 describe('专项 A #7-② 降级状态诚实性（getNativeStatus 不得谎报）', () => {
+  it('loader 返回 null 时降级原因说明未加载/导出缺失（不误称仅缺导出）', () => {
+    resetBashAnalyzerForTest();
+    setNativeBashAnalyzerLoader(() => null);
+    try {
+      new BashSecurityAnalyzer().analyze('ls -la');
+      const stats = getBashAnalyzerStats();
+      expect(stats.degradeReason).toContain('未加载或导出缺少');
+    } finally {
+      setNativeBashAnalyzerLoader(null);
+      resetBashAnalyzerForTest();
+    }
+  });
+
   it('`degraded` 必须与真实加载状态一致；`degraded` 为真时 reason 必非空', () => {
     resetBashAnalyzerForTest();
     const analyzer = new BashSecurityAnalyzer();

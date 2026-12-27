@@ -14,6 +14,15 @@ export type WorkItemStatus =
   "pending" | "running" | "paused" | "review" | "done" | "failed";
 
 /** 工作项 */
+/** 旧 workspaceStore 列表兼容项（由项目列表映射，不再调用旧 /v1/workspaces） */
+export interface WorkspaceListItem {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface WorkItem {
   id: string;
   title: string;
@@ -45,11 +54,17 @@ export interface Workspace {
   path: string;
   description?: string;
 
-  /** 项目状态：active=活跃, completed=已完成 */
-  status?: "active" | "completed";
+  /** 项目状态：active=活跃, completed=已完成, archived=已归档 */
+  status?: "active" | "completed" | "archived";
 
   /** 置顶标记 */
   pinned?: boolean;
+
+  /** 手动排序权重（越小越靠前；持久化到后端） */
+  sortOrder?: number;
+
+  /** Phase 0.5：后端最近一次返回的 updatedAt（乐观并发基线） */
+  remoteUpdatedAt?: string;
 
   /** 自动创建时间戳（用于30分钟撤销） */
   autoCreatedAt?: number;
@@ -86,8 +101,12 @@ export interface Workspace {
 }
 
 /** 项目状态终态取值（唯一字面量来源；消费方用常量，避免新增状态字面量出现点） */
+export const WORKSPACE_STATUS_ACTIVE: NonNullable<Workspace["status"]> =
+  "active";
 export const WORKSPACE_STATUS_COMPLETED: NonNullable<Workspace["status"]> =
   "completed";
+export const WORKSPACE_STATUS_ARCHIVED: NonNullable<Workspace["status"]> =
+  "archived";
 
 export interface WorkspaceLayout {
   activeModuleId: string | null;

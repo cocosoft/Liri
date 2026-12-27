@@ -135,7 +135,7 @@ export async function* runStreamToolLoop(
     // 2026-09-02 修复：仅写操作工具轮次启动文件回滚基线扫描。
     // P2-1k（2026-10-10）：判据（只读性）与动作（启动/跳过 + 失败留痕）一并外移为
     // `maybeStartRollbackRound`（事故背景与 fail-safe 口径见其头注）。
-    await maybeStartRollbackRound({
+    const rollbackRoundStarted = await maybeStartRollbackRound({
       host,
       sessionId: session.id,
       toolCalls: finalResponse.tool_calls ?? [],
@@ -415,15 +415,17 @@ export async function* runStreamToolLoop(
       ...(assistantMessage.metadata ?? {}),
       __streamedEventsWritten: true,
     };
-    await host
-      .endRollbackRound(session.id, pipelineContent, firstAssistantContent)
-      .catch((err) => {
-        logger.warn('回滚轮次结束失败', { error: String(err) });
-        handleError(err, {
-          module: 'chat:ChatManager',
-          action: 'rollback:endRound',
-        }).catch(() => {});
-      });
+    if (rollbackRoundStarted) {
+      await host
+        .endRollbackRound(session.id, pipelineContent, firstAssistantContent)
+        .catch((err) => {
+          logger.warn('回滚轮次结束失败', { error: String(err) });
+          handleError(err, {
+            module: 'chat:ChatManager',
+            action: 'rollback:endRound',
+          }).catch(() => {});
+        });
+    }
     void currentMessages;
     void currentAssistantMsg;
   } catch (toolExecErr) {

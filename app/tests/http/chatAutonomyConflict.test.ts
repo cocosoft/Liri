@@ -31,7 +31,8 @@ const coreAPIStub = {
   getChatRequestOps: () =>
     import('../../src/entrypoints/coreApiAppDepsFacades').then((m) =>
       m.createChatRequestOpsFacade()()
-    ),  chatManager: {
+    ),
+  chatManager: {
     canUseSession: async () => true,
     getSessions: () =>
       inMemory ? [{ id: 's-1', metadata: sessionMetadata }] : [],

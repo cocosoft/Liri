@@ -29,8 +29,8 @@ import {
   isCompactionSummaryMessage,
   isSnipBoundaryMessage,
   stripSnipBoundaryTags,
-  stripSystemInfoTags,
-} from "./messageBoundaryTags";
+} from "../../utils/messageBoundaryTags";
+import CompactionSummaryBubble from "./CompactionSummaryBubble";
 import { getBodyContent, hashString } from "./chatMessageText";
 // 2026-12-08：过程旁白折叠判据外移（守 lint:size 的 2000 行上限）
 import * as msgFold from "@/utils/chatMessageFold";
@@ -61,6 +61,8 @@ import { saveArtifact } from "../../services/projectArtifactService";
 import { exportMessageAsFormat } from "../../utils/exportMessage";
 import { insertComposerText } from "../../lib/composerBridge";
 import { formatSessionSelectionQuote } from "../../utils/sessionQuote";
+import { buildSideChatParentQuote } from "../../utils/sideChatParentQuote";
+import { executeSideChatSelectionCommand } from "../../utils/sideChatCommand";
 import { currentLocale } from "../../utils/format";
 
 const SaveKnowledgeModal = React.lazy(() => import("./SaveKnowledgeModal"));
@@ -228,6 +230,12 @@ const ChatMessageMemo = memo(
     const projectId = useRootStore((s) => s.moduleContext.projectId);
     const [showSaveModal, setShowSaveModal] = useState(false);
     const [branching, setBranching] = useState(false);
+    const [quotingToParent, setQuotingToParent] = useState(false);
+    const [selectionSideChatBusy, setSelectionSideChatBusy] = useState(false);
+    const sideChatParentId =
+      currentSession?.sideChat === true
+        ? currentSession.parentSessionId
+        : undefined;
     const [menuOpen, setMenuOpen] = useState(false);
     // P2-5：⋯ 菜单键盘可达（Esc 关闭并归还焦点 / ↑↓ 在菜单项间移动）
     const menuRef = useRef<HTMLDivElement>(null);
@@ -511,6 +519,30 @@ const ChatMessageMemo = memo(
       }
     };
 
+    /** 2026-12-27 Issue #75：sidechat 助手回复引用到主对话输入框 */
+    const handleQuoteToParent = async () => {
+      if (!sideChatParentId || quotingToParent) return;
+      const quote = buildSideChatParentQuote(getBodyContent(message));
+      if (!quote) {
+        toastError(new Error(t("chat.quoteToParentEmpty", "当前回复没有可引用正文")));
+        return;
+      }
+      setQuotingToParent(true);
+      try {
+        await switchSession(sideChatParentId);
+        insertComposerText(quote, sideChatParentId);
+        toastSuccess(t("chat.quoteToParentSuccess", "已引用到主对话输入框"));
+      } catch (err) {
+        handleClientError(err, {
+          module: "components:chat:ChatMessage",
+          action: "quoteToParent",
+        });
+        toastError(new Error(t("chat.quoteToParentFailed", "引用到主对话失败")));
+      } finally {
+        setQuotingToParent(false);
+      }
+    };
+
     /** 确认删除 */
     const handleConfirmDelete = async () => {
       setConfirmAction(null);
@@ -614,6 +646,24 @@ const ChatMessageMemo = memo(
       insertComposerText(quote);
       window.getSelection()?.removeAllRanges();
       setSelectedQuote("");
+    };
+
+    /** 2026-12-27 Issue #488：选区直接创建 sidechat，预填引用块到子会话草稿 */
+    const handleQuoteSelectionToSideChat = async () => {
+      if (!selectedQuote || selectionSideChatBusy) return;
+      setSelectionSideChatBusy(true);
+      try {
+        const result = await executeSideChatSelectionCommand(
+          currentSession,
+          selectedQuote
+        );
+        if (result.ok) {
+          window.getSelection()?.removeAllRanges();
+          setSelectedQuote("");
+        }
+      } finally {
+        setSelectionSideChatBusy(false);
+      }
     };
 
     return (
@@ -805,15 +855,32 @@ const ChatMessageMemo = memo(
               className={`flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[10px] text-gray-400 dark:text-gray-500 [&>button]:whitespace-nowrap [&>button]:shrink-0 ${isUser ? "justify-end flex-row-reverse" : "justify-start"}`}
             >
               {selectedQuote && (
-                <button
-                  type="button"
-                  onClick={handleQuoteSelection}
-                  className="hover:text-blue-600 dark:hover:text-blue-300 transition-colors"
-                  aria-label="引用选中文本"
-                  data-testid="quote-selection-button"
-                >
-                  💬 引用选中
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={handleQuoteSelection}
+                    className="hover:text-blue-600 dark:hover:text-blue-300 transition-colors"
+                    aria-label="引用选中文本"
+                    data-testid="quote-selection-button"
+                  >
+                    💬 引用选中
+                  </button>
+                  {currentSession && currentSession.sideChat !== true && (
+                    <button
+                      type="button"
+                      onClick={() => void handleQuoteSelectionToSideChat()}
+                      disabled={selectionSideChatBusy}
+                      className="hover:text-blue-600 dark:hover:text-blue-300 transition-colors disabled:opacity-50"
+                      aria-label={t("chat.selectionSideChat", "侧边对话")}
+                      data-testid="selection-sidechat-button"
+                    >
+                      🧵{" "}
+                      {selectionSideChatBusy
+                        ? t("chat.selectionSideChatCreating", "创建中…")
+                        : t("chat.selectionSideChat", "侧边对话")}
+                    </button>
+                  )}
+                </>
               )}
 
               {/* 时间戳 */}
@@ -937,6 +1004,23 @@ const ChatMessageMemo = memo(
                   aria-label={t("chat.reply")}
                 >
                   💬 {t("chat.reply")}
+                </button>
+              )}
+
+              {/* AI 消息：sidechat 回复引用到主对话（Issue #75，对齐 DSH sidechat.insert） */}
+              {!isUser && !isTool && sideChatParentId && (
+                <button
+                  type="button"
+                  onClick={() => void handleQuoteToParent()}
+                  disabled={quotingToParent}
+                  data-testid="quote-to-parent-button"
+                  className="hover:text-blue-600 dark:hover:text-blue-300 transition-colors disabled:opacity-50"
+                  aria-label={t("chat.quoteToParent", "引用到主对话")}
+                >
+                  ↗{" "}
+                  {quotingToParent
+                    ? t("chat.quotingToParent", "引用中…")
+                    : t("chat.quoteToParent", "引用到主对话")}
                 </button>
               )}
 
@@ -1381,26 +1465,10 @@ const ChatMessageMemo = memo(
  * 判据见 `messageBoundaryTags.isCompactionSummaryMessage`（本文件已到 lint:size 上限）。
  */
 
-/** 压缩摘要折叠块：默认只显示一行入口，点开可查看摘要正文（排障/追溯用） */
-function CompactionSummaryBubble({ message }: { message: Message }) {
-  const { t } = useTranslation();
-  const text = useMemo(
-    () => stripSystemInfoTags(message.content ?? ""),
-    [message.content],
-  );
-  return (
-    <div className="text-sm break-words max-w-none">
-      <details className="rounded-[10px] border border-gray-400/20 bg-gray-400/[0.04] px-2.5 py-1.5">
-        <summary className="cursor-pointer select-none text-[11px] text-gray-500 dark:text-gray-400">
-          📦 {t("chat.compactionSummary", "历史摘要（已压缩）")}
-        </summary>
-        <pre className="mt-1 max-h-[320px] overflow-y-auto whitespace-pre-wrap break-words text-[11px] leading-relaxed text-gray-600 dark:text-gray-300">
-          {text}
-        </pre>
-      </details>
-    </div>
-  );
-}
+/**
+ * 压缩摘要折叠块：默认只显示一行入口，点开可查看摘要正文（排障/追溯用）。
+ * 2026-12-27（Phase 39）：拆到独立组件，支持按摘要 seq 区间查看被折叠的原始事件（只读）。
+ */
 
 /**
  * Tier2 中间轮次裁剪（`<snip-boundary>`）识别。

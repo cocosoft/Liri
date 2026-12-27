@@ -55,9 +55,8 @@ const METRIC_KEYS = [
 
 // 2026-12-27（P1-2 切片 16）：TaskOpsPort 经组合根门面注入 ⇒ 装配最小依赖
 const { setCoreApiAppDeps } = await import('../../src/runtime/api/CoreAPIImpl');
-const { createTaskOpsFacade, createAgentTaskOpsFacade } = await import(
-  '../../src/entrypoints/coreApiAppDepsFacades'
-);
+const { createTaskOpsFacade, createAgentTaskOpsFacade } =
+  await import('../../src/entrypoints/coreApiAppDepsFacades');
 const { minimalCoreApiAppDeps } = await import('../helpers/coreApiAppDeps');
 setCoreApiAppDeps(
   minimalCoreApiAppDeps({

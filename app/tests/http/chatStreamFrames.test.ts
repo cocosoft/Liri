@@ -65,7 +65,8 @@ const coreAPIStub = {
   getChatRequestOps: () =>
     import('../../src/entrypoints/coreApiAppDepsFacades').then((m) =>
       m.createChatRequestOpsFacade()()
-    ),  chatManager: chatManagerStub,
+    ),
+  chatManager: chatManagerStub,
   getChatManager: () => chatManagerStub,
   chat: async () => ({ content: '' }),
   chatStream: () => chatStreamImpl(),

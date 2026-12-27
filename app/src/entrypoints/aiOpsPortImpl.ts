@@ -86,9 +86,7 @@ export async function createAiOpsPort(): Promise<AiOpsPort> {
       model?: string | undefined;
     }) => {
       // sourceLang/targetLang 原为语言码联合（无端口侧静态类型可依）⇒ 边界收窄
-      return (await aiModule()).translationService.translate(
-        request as never
-      );
+      return (await aiModule()).translationService.translate(request as never);
     },
 
     // ---- llama.cpp 本地模型（P4）----

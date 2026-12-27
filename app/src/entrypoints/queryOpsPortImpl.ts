@@ -162,8 +162,7 @@ export function createQueryOpsPort(): QueryOpsPort {
         usage
       ) as unknown as Record<string, unknown>,
     scanPendingResumeCandidates: async () => {
-      const { resumeManager } =
-        await import('@modules/query/ResumeManager.js');
+      const { resumeManager } = await import('@modules/query/ResumeManager.js');
       return (await resumeManager.scanPending()) as unknown as RecoveryCandidateDto[];
     },
   };

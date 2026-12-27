@@ -7,8 +7,7 @@ import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
  * 会产生"执行已发生但事件缺失"的静默数据缺口；这些写入必须显式失败而不是被吞掉。
  */
 export class CriticalEventWriteError extends AppError {
-  override code: 'CRITICAL_EVENT_WRITE_FAILED' =
-    'CRITICAL_EVENT_WRITE_FAILED';
+  override code: 'CRITICAL_EVENT_WRITE_FAILED' = 'CRITICAL_EVENT_WRITE_FAILED';
   constructor(
     readonly sessionId: string,
     readonly eventType: string,

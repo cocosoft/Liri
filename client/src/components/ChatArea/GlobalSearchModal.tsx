@@ -17,6 +17,11 @@ import { createLogger } from "@/utils/logger";
 
 const logger = createLogger("GlobalSearchModal");
 import { handleClientError } from "../../utils/handleError";
+import {
+  appendEventSearchHits,
+  mergeEventSearchHits,
+} from "../../utils/eventSearchResults";
+import { requestEventSearchStreamPage } from "../../utils/eventSearchStreamPage";
 import type { Session } from "../../types";
 
 /** 搜索结果会话：Session + 模块类型（用于跳转正确页面，Session 类型本身无此字段） */
@@ -46,6 +51,13 @@ type EventSearchResult = {
   toolName?: string;
   snippet: string;
   score: number;
+};
+
+/** 事件搜索分页元信息（Phase 12） */
+type EventSearchMeta = {
+  total?: number;
+  nextCursor?: string;
+  staleCursor?: boolean;
 };
 
 /** M4 修复：扁平化搜索结果项（键盘导航用，判别联合类型） */
@@ -108,6 +120,12 @@ export default function GlobalSearchModal({
     [],
   );
   const [eventResults, setEventResults] = useState<EventSearchResult[]>([]);
+  const [eventSearchMeta, setEventSearchMeta] =
+    useState<EventSearchMeta | null>(null);
+  const [eventLoadingMore, setEventLoadingMore] = useState(false);
+  const [eventLoadMoreError, setEventLoadMoreError] = useState<string | null>(
+    null,
+  );
   const [messageSearchMeta, setMessageSearchMeta] = useState<{
     skippedShards: number;
     timedOut: boolean;
@@ -115,6 +133,8 @@ export default function GlobalSearchModal({
   const [searching, setSearching] = useState(false);
   // M4 修复：请求序号，旧请求晚返回时丢弃（防抖竞态）
   const searchSeqRef = useRef(0);
+  const eventStreamRef = useRef<AbortController | null>(null);
+  const eventLoadMoreStreamRef = useRef<AbortController | null>(null);
   // M4 修复：键盘导航选中项（扁平化结果列表下标）
   const [activeIndex, setActiveIndex] = useState(-1);
   // P1-10: 搜索源从 chatSessions 改为 SessionHub 全量（含 media/office 等模块会话）
@@ -162,6 +182,9 @@ export default function GlobalSearchModal({
       setKnowledgeResults([]);
       setMessageResults([]);
       setEventResults([]);
+      setEventSearchMeta(null);
+      setEventLoadingMore(false);
+      setEventLoadMoreError(null);
       setMessageSearchMeta(null);
       setTimeout(() => inputRef.current?.focus(), 50);
     }
@@ -171,17 +194,26 @@ export default function GlobalSearchModal({
   useEffect(() => {
     if (!query.trim()) {
       searchSeqRef.current += 1; // 使在途请求全部失效
+      eventStreamRef.current?.abort();
+      eventStreamRef.current = null;
+      eventLoadMoreStreamRef.current?.abort();
+      eventLoadMoreStreamRef.current = null;
       setSearching(false);
       setFileResults([]);
       setKnowledgeResults([]);
       setMessageResults([]);
       setEventResults([]);
+      setEventSearchMeta(null);
+      setEventLoadingMore(false);
+      setEventLoadMoreError(null);
       setMessageSearchMeta(null);
       return;
     }
 
     const timer = setTimeout(async () => {
       setSearching(true);
+      setEventSearchMeta(null);
+      setEventLoadMoreError(null);
       const q = query.trim();
       const seq = ++searchSeqRef.current;
       // 竞态排查：本次请求序号——若后续"stale:drop"日志与完成日志交错，
@@ -190,12 +222,75 @@ export default function GlobalSearchModal({
 
       // 2026-12-07：三路远程搜索**并行**（此前串行 await，总延迟 = 三段之和）。
       // 会话标题命中已改为纯客户端 useMemo，不再参与本次防抖。
+      // 2026-12-26（Phase 9 补齐）：事件搜索走 SSE partial 增量 + final 权威结果；
+      // 流失败/不可用时回退同步端点，保证功能不退化。
+      eventStreamRef.current?.abort();
+      eventStreamRef.current = null;
+      const eventStreamPromise = new Promise<{
+        hits: EventSearchResult[];
+        total?: number;
+        nextCursor?: string;
+        staleCursor?: boolean;
+      }>((resolve, reject) => {
+        let settled = false;
+        const finish = (payload: {
+          hits: EventSearchResult[];
+          total?: number;
+          nextCursor?: string;
+          staleCursor?: boolean;
+        }) => {
+          if (settled) return;
+          settled = true;
+          resolve(payload);
+        };
+        const fail = (err: unknown) => {
+          if (settled) return;
+          settled = true;
+          reject(err);
+        };
+        void sessionService
+          .searchAllEventsStream(
+            { q, limit: 5 },
+            {
+              onPartial: (payload) => {
+                if (seq !== searchSeqRef.current) return;
+                setEventResults((prev) =>
+                  mergeEventSearchHits(prev, payload.hits ?? [], 5),
+                );
+              },
+              onFinal: (payload) => {
+                const hits = payload.hits ?? [];
+                const result = {
+                  hits,
+                  total: payload.total,
+                  nextCursor: payload.nextCursor,
+                  staleCursor: payload.staleCursor,
+                };
+                if (seq === searchSeqRef.current) {
+                  setEventResults(hits);
+                  setEventSearchMeta({
+                    total: payload.total,
+                    nextCursor: payload.nextCursor,
+                    staleCursor: payload.staleCursor,
+                  });
+                }
+                finish(result);
+              },
+              onError: fail,
+            },
+          )
+          .then((controller) => {
+            eventStreamRef.current = controller;
+            if (seq !== searchSeqRef.current) controller.abort();
+          })
+          .catch(fail);
+      });
       const [fileOutcome, knowledgeOutcome, messageOutcome, eventOutcome] =
         await Promise.allSettled([
           fileService.searchFiles({ query: q, limit: 5 }),
           knowledgeService.search(q),
           sessionService.searchMessagesWithMeta(q, 20),
-          sessionService.searchAllEvents({ q, limit: 5 }),
+          eventStreamPromise,
         ]);
 
       if (seq !== searchSeqRef.current) {
@@ -243,12 +338,34 @@ export default function GlobalSearchModal({
 
       if (eventOutcome.status === "fulfilled") {
         setEventResults(eventOutcome.value.hits ?? []);
-      } else {
-        handleClientError(eventOutcome.reason, {
-          module: "components:chat:GlobalSearch",
-          action: "searchAllEvents",
+        setEventSearchMeta({
+          total: eventOutcome.value.total,
+          nextCursor: eventOutcome.value.nextCursor,
+          staleCursor: eventOutcome.value.staleCursor,
         });
-        setEventResults([]);
+      } else if (seq !== searchSeqRef.current) {
+        // 已被新请求取代，不触发回退同步搜索
+      } else {
+        try {
+          const fallback = await sessionService.searchAllEvents({ q, limit: 5 });
+          if (seq === searchSeqRef.current) {
+            setEventResults(fallback.hits ?? []);
+            setEventSearchMeta({
+              total: fallback.total,
+              nextCursor: fallback.nextCursor,
+              staleCursor: fallback.staleCursor,
+            });
+          }
+        } catch (err) {
+          if (seq === searchSeqRef.current) {
+            handleClientError(err, {
+              module: "components:chat:GlobalSearch",
+              action: "searchAllEvents",
+            });
+            setEventResults([]);
+            setEventSearchMeta(null);
+          }
+        }
       }
 
       // 竞态排查：请求完成（未被新请求取代）——与 search:start 成对出现；
@@ -272,7 +389,12 @@ export default function GlobalSearchModal({
       setSearching(false);
     }, 300);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      eventStreamRef.current?.abort();
+      eventLoadMoreStreamRef.current?.abort();
+      eventStreamRef.current = null;
+    };
   }, [query]);
 
   /** M4 修复：扁平化结果列表，供键盘导航定位（顺序 = 会话 → 文件 → 知识库 → 消息） */
@@ -481,6 +603,85 @@ export default function GlobalSearchModal({
   };
 
   if (!isOpen) return null;
+
+  const handleLoadMoreEvents = async () => {
+    const cursor = eventSearchMeta?.nextCursor;
+    const q = query.trim();
+    if (!cursor || !q || eventLoadingMore) return;
+    const seq = searchSeqRef.current;
+    setEventLoadingMore(true);
+    setEventLoadMoreError(null);
+    eventLoadMoreStreamRef.current?.abort();
+    eventLoadMoreStreamRef.current = null;
+    try {
+      let next: {
+        hits: EventSearchResult[];
+        total: number;
+        nextCursor?: string;
+        staleCursor?: boolean;
+      };
+      try {
+        // 2026-12-27（Phase 37）：翻页优先走 SSE 流式端点（携带 cursor），
+        // 流失败回退同步接口，保持结果可用性。
+        next = await requestEventSearchStreamPage<EventSearchResult>({
+          q,
+          cursor,
+          limit: 5,
+          searchAllEventsStream:
+            sessionService.searchAllEventsStream as unknown as Parameters<
+              typeof requestEventSearchStreamPage<EventSearchResult>
+            >[0]["searchAllEventsStream"],
+          onController: (controller) => {
+            eventLoadMoreStreamRef.current = controller;
+            if (seq !== searchSeqRef.current) controller.abort();
+          },
+        });
+      } catch (streamErr) {
+        if (seq !== searchSeqRef.current) return;
+        logger.warn("search:loadMoreStreamFallback", {
+          error: streamErr instanceof Error ? streamErr.message : String(streamErr),
+        });
+        next = await sessionService.searchAllEvents({
+          q,
+          limit: 5,
+          cursor,
+        });
+      }
+      if (seq !== searchSeqRef.current) return;
+      if (next.staleCursor) {
+        setEventSearchMeta({
+          total: next.total,
+          nextCursor: undefined,
+          staleCursor: true,
+        });
+        setEventLoadMoreError(
+          t("chat.eventsCursorStale", "搜索结果已更新，请重新搜索"),
+        );
+        return;
+      }
+      setEventResults((prev) =>
+        appendEventSearchHits(prev, next.hits ?? []),
+      );
+      setEventSearchMeta({
+        total: next.total,
+        nextCursor: next.nextCursor,
+        staleCursor: next.staleCursor,
+      });
+    } catch (err) {
+      if (seq === searchSeqRef.current) {
+        setEventLoadMoreError(
+          t("chat.loadMoreEventsFailed", "加载更多事件失败"),
+        );
+        handleClientError(err, {
+          module: "components:chat:GlobalSearch",
+          action: "loadMoreEvents",
+        });
+      }
+    } finally {
+      eventLoadMoreStreamRef.current = null;
+      if (seq === searchSeqRef.current) setEventLoadingMore(false);
+    }
+  };
 
   const hasResults =
     sessionResults.length > 0 ||
@@ -721,6 +922,36 @@ export default function GlobalSearchModal({
                 <div className="px-4 py-2 text-[10px] font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wider border-t border-gray-100 dark:border-gray-700">
                   {t("chat.events", "事件")}
                 </div>
+                {(eventSearchMeta ||
+                  eventLoadingMore ||
+                  eventLoadMoreError) && (
+                  <div className="px-4 pb-2 flex items-center gap-2 text-[10px] text-gray-400">
+                    {typeof eventSearchMeta?.total === "number" && (
+                      <span data-testid="event-result-count">
+                        {t("chat.eventsShownCount", "已显示 {{shown}} / {{total}}", {
+                          shown: eventResults.length,
+                          total: eventSearchMeta.total,
+                        })}
+                      </span>
+                    )}
+                    {eventSearchMeta?.nextCursor && (
+                      <button
+                        type="button"
+                        disabled={eventLoadingMore}
+                        onClick={() => void handleLoadMoreEvents()}
+                        className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 text-blue-600 dark:text-blue-300 disabled:opacity-40"
+                        data-testid="load-more-events"
+                      >
+                        {eventLoadingMore
+                          ? t("chat.loadingMoreEvents", "加载中…")
+                          : t("chat.loadMoreEvents", "加载更多事件")}
+                      </button>
+                    )}
+                    {eventLoadMoreError && (
+                      <span className="text-red-500">{eventLoadMoreError}</span>
+                    )}
+                  </div>
+                )}
                 {eventResults.map((event, i) => {
                   const globalIdx =
                     sessionResults.length +

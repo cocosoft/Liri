@@ -64,6 +64,7 @@ const enMisc = {
     filterTool: "Tools",
     filterThinking: "Thinking",
     filterSystem: "System",
+    typeFilterPlaceholder: "Filter event type…",
     sessionLog: "Session Log",
     sessionLogDesc:
       "Shows AI thinking, tool calls and system events — a timeline of what AI did behind the scenes.",

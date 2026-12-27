@@ -61,6 +61,7 @@ import {
 import { paginateSessions } from './sessionPagination';
 import { truncateMessagesPayloadForTransport } from './sessionMessageBlockTransport';
 import { sendJsonPayload } from './jsonResponse';
+import { updateWorkspaceSessionLedger } from './workspaceSessionLedger';
 import {
   clearSessionProjectionCache,
   getSessionProjectionPersistentCache,
@@ -384,12 +385,18 @@ export async function handleCreateSession(
       workspace_path,
       moduleType,
       projectId,
+      work_mode,
       temporary,
     } = data;
     // L4-fix: title 类型校验 —— 原实现直接 `title as string | undefined` 硬断言，
     // 传入非 string（对象/数组/数字）会被静默写入，导致前端展示异常。
     if (title !== undefined && typeof title !== 'string') {
       sendBadRequest(res, 'title must be a string');
+      return;
+    }
+    // Phase 0.E：创建时支持 plan/do 模式（旧 /v1/workspaces/:id/sessions 的 mode 迁入）
+    if (work_mode !== undefined && !isWorkMode(work_mode)) {
+      sendBadRequest(res, 'work_mode must be "plan" | "do"');
       return;
     }
     const coreAPI = getCoreAPI();
@@ -402,6 +409,7 @@ export async function handleCreateSession(
     if (workspace_path) metadata.workspacePath = workspace_path as string;
     if (moduleType) metadata.moduleType = moduleType as string;
     if (projectId) metadata.projectId = projectId as string;
+    if (work_mode) metadata.workMode = work_mode as 'plan' | 'do';
     // A1 临时对话：temporary=true 写入 metadata 持久化标记（CS02，禁止字符串匹配）
     if (temporary === true) metadata.temporary = true;
     // 2026-10-31（隔离缺陷 §七裁定 2，写侧补写）：调用方没给 moduleType 时按
@@ -421,6 +429,9 @@ export async function handleCreateSession(
       title: title as string | undefined,
       metadata,
     });
+    if (typeof session?.id === 'string') {
+      await updateWorkspaceSessionLedger(session.id, metadata, 'attach');
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(session));
     ctx.broadcastEvent('session:created', { id: session?.id });
@@ -939,8 +950,18 @@ export async function handleDeleteSession(
 ): Promise<void> {
   try {
     const coreAPI = getCoreAPI();
+    const existing = await coreAPI.getSession(sessionId, {
+      skipMessageCounts: true,
+    });
     await coreAPI.deleteSession(sessionId);
     await clearSessionProjectionCache(sessionId);
+    if (existing?.metadata) {
+      await updateWorkspaceSessionLedger(
+        sessionId,
+        existing.metadata as Record<string, unknown>,
+        'detach'
+      );
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
     ctx.broadcastEvent('session:deleted', { id: sessionId });
@@ -1055,13 +1076,25 @@ export async function handleBatchDeleteSessions(
     const coreAPI = getCoreAPI();
     let deleted = 0;
     let failed = 0;
+    const deletedIds: string[] = [];
     // 逐个删除，**每个 id 单独 try/catch**：单个失败不中断其余（前端已按 id 判定作用域，
     // 这里只如实计数，不因一条异常放弃整批）。
     for (const id of ids as string[]) {
       try {
+        const existing = await coreAPI.getSession(id, {
+          skipMessageCounts: true,
+        });
         await coreAPI.deleteSession(id);
         await clearSessionProjectionCache(id);
+        if (existing?.metadata) {
+          await updateWorkspaceSessionLedger(
+            id,
+            existing.metadata as Record<string, unknown>,
+            'detach'
+          );
+        }
         deleted += 1;
+        deletedIds.push(id);
       } catch (e) {
         failed += 1;
         await handleError(e, { module: 'infra:http', action: 'batch-delete' });
@@ -1078,7 +1111,11 @@ export async function handleBatchDeleteSessions(
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true, deleted, failed }));
-    ctx.broadcastEvent('session:cleared', {});
+    // 2026-12-27 Issue #1266：仅对实际删除的 id 广播 session:deleted；此前广播
+    // session:cleared 会让客户端按"全量清空"处理并清掉未删除会话的标签。
+    for (const id of deletedIds) {
+      ctx.broadcastEvent('session:deleted', { id });
+    }
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
@@ -1200,13 +1237,11 @@ export async function handleRenameSession(
     if (rejectInvalidTitle(res, title)) return;
     const coreAPI = getCoreAPI();
     if (await rejectIfSessionUnavailable(coreAPI, sessionId, res)) return;
+    // 2026-12-27 Issue #917：session:renamed 由 SessionTitling.renameSession 单点广播，
+    // handler 不再重复广播（避免客户端重复刷新会话列表）。
     await coreAPI.renameSession(sessionId, title as string);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
-    ctx.broadcastEvent('session:renamed', {
-      id: sessionId,
-      title: title as string,
-    });
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
@@ -1233,27 +1268,46 @@ export async function handleGenerateTitle(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const data = tryParseJson(body);
-    if (!data) {
+    const parsed = tryParseJson(body);
+    // 2026-12-27 Issue #1313：校验 body/userMessage 并检查会话存在与归属，避免空/非法
+    // 请求或不存在会话仍调用 LLM 并返回假成功。
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       sendBadRequest(res, 'invalid JSON body');
       return;
     }
-    const { userMessage, assistantResponse } = data;
+    const data = parsed as Record<string, unknown>;
+    const userMessage = data.userMessage;
+    if (typeof userMessage !== 'string' || userMessage.trim().length === 0) {
+      sendBadRequest(res, 'userMessage must be a non-empty string');
+      return;
+    }
+    if (
+      data.assistantResponse !== undefined &&
+      typeof data.assistantResponse !== 'string'
+    ) {
+      sendBadRequest(res, 'assistantResponse must be a string');
+      return;
+    }
+    const assistantResponse =
+      typeof data.assistantResponse === 'string' ? data.assistantResponse : '';
     const coreAPI = getCoreAPI();
     // P1-21：启动后首个请求若命中本 handler，确保会话已加载
     await coreAPI.ensureSessionsLoaded();
+    if (await rejectIfSessionUnavailable(coreAPI, sessionId, res)) return;
     const title = await coreAPI.generateSessionTitle(
       sessionId,
-      userMessage as string,
-      assistantResponse as string
+      userMessage,
+      assistantResponse
     );
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ success: true, title }));
     if (title) {
       // E-3（2026-08-23）：AI 生成标题 → source='ai' → titleStage='final'
+      // 2026-12-27 Issue #917：renameSession 内部已广播 session:renamed，handler 不重复广播。
       await coreAPI.renameSession(sessionId, title, 'ai');
-      ctx.broadcastEvent('session:renamed', { id: sessionId, title });
     }
+    // 2026-12-27 Issue #761：先持久化并广播再响应，避免客户端立即刷新读到旧标题
+    // 以及 rename 失败仍返回 success。
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ success: true, title }));
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {
@@ -1493,11 +1547,34 @@ export async function handleUpdateSessionMeta(
 
     // 2026-12-05：目录变更走专用端口（流式中 / 严格边界会话 = 409；并落审计事件）。
     // 先处理它：被拒绝时直接返回，不再写其它字段。
+    const hasNonWorkspaceMeta =
+      data.model !== undefined ||
+      data.workspace_id !== undefined ||
+      data.provider_id !== undefined ||
+      data.tasks_override !== undefined ||
+      data.pinned !== undefined ||
+      data.work_mode !== undefined ||
+      data.autonomy !== undefined ||
+      data.tool_profile !== undefined ||
+      sectionValue !== undefined ||
+      autoResumeMode !== undefined ||
+      data.approval_mode !== undefined ||
+      rawPermissionMode !== undefined ||
+      data.security_tier !== undefined;
+
     let workspace: SessionWorkspaceInfo | undefined;
     if (workspaceChange) {
+      // 2026-12-27 Issue #1062：透传 optimistic revision 并暂抑制广播，
+      // 由本 handler 在所有字段写入完成后单点广播（避免 revision 双增/重复事件）。
       const result = await coreAPI.updateSessionWorkspace(
         sessionId,
-        workspaceChange.path
+        workspaceChange.path,
+        {
+          suppressMetaBroadcast: true,
+          ...(expectedMetadataRevision !== undefined
+            ? { expectedMetadataRevision }
+            : {}),
+        }
       );
       if (!result.ok) {
         if (result.reason === 'not_found') {
@@ -1545,33 +1622,54 @@ export async function handleUpdateSessionMeta(
       workspace = result.workspace;
     }
 
-    await coreAPI.updateSessionMeta(sessionId, {
-      model: data.model as string | undefined,
-      workspaceId: data.workspace_id as string | undefined,
-      providerId: data.provider_id as string | undefined,
-      tasksOverride: data.tasks_override as Record<string, string> | undefined,
-      pinned: data.pinned as boolean | undefined,
-      workMode: data.work_mode as 'plan' | 'do' | undefined,
-      autonomy: data.autonomy as 'interactive' | 'demand' | undefined,
-      toolProfile: data.tool_profile as string[] | undefined,
-      ...(sectionValue !== undefined ? { section: sectionValue } : {}),
-      ...(expectedMetadataRevision !== undefined
-        ? { expectedMetadataRevision }
-        : {}),
-      ...(autoResumeMode !== undefined ? { autoResumeMode } : {}),
-      approvalMode: tierPreset
-        ? tierPreset.approvalMode
-        : (data.approval_mode as 'ask' | 'auto-local' | undefined),
-      permissionMode: tierPreset
-        ? tierPreset.permissionMode
-        : rawPermissionMode === null
-          ? null
-          : (rawPermissionMode as PermissionMode | undefined),
-      // 2026-12-19（P0 默认安全）：会话级沙箱权限位随三档 preset 落库（缺省跟随全局配置）
-      ...(tierPreset
-        ? { sandboxPermissionLevel: tierPreset.permissionLevel }
-        : {}),
-    });
+    const nextExpectedRevision =
+      workspaceChange && expectedMetadataRevision !== undefined
+        ? expectedMetadataRevision + 1
+        : expectedMetadataRevision;
+    // 2026-12-27 Issue #1062：仅 workspace_path 时不再执行空 updateSessionMeta
+    //（此前会二次提升 revision、落盘并导致 expectedMetadataRevision 误冲突）。
+    if (!workspaceChange || hasNonWorkspaceMeta) {
+      try {
+        await coreAPI.updateSessionMeta(sessionId, {
+          model: data.model as string | undefined,
+          workspaceId: data.workspace_id as string | undefined,
+          providerId: data.provider_id as string | undefined,
+          tasksOverride: data.tasks_override as
+            | Record<string, string>
+            | undefined,
+          pinned: data.pinned as boolean | undefined,
+          workMode: data.work_mode as 'plan' | 'do' | undefined,
+          autonomy: data.autonomy as 'interactive' | 'demand' | undefined,
+          toolProfile: data.tool_profile as string[] | undefined,
+          ...(sectionValue !== undefined ? { section: sectionValue } : {}),
+          ...(nextExpectedRevision !== undefined
+            ? { expectedMetadataRevision: nextExpectedRevision }
+            : {}),
+          ...(autoResumeMode !== undefined ? { autoResumeMode } : {}),
+          approvalMode: tierPreset
+            ? tierPreset.approvalMode
+            : (data.approval_mode as 'ask' | 'auto-local' | undefined),
+          permissionMode: tierPreset
+            ? tierPreset.permissionMode
+            : rawPermissionMode === null
+              ? null
+              : (rawPermissionMode as PermissionMode | undefined),
+          // 2026-12-19（P0 默认安全）：会话级沙箱权限位随三档 preset 落库（缺省跟随全局配置）
+          ...(tierPreset
+            ? { sandboxPermissionLevel: tierPreset.permissionLevel }
+            : {}),
+        });
+      } catch (err) {
+        // workspace 变更已生效但后续字段写入失败（如冲突）⇒ 仍广播已生效的工作目录变更
+        if (workspaceChange) {
+          ctx.broadcastEvent('session:meta_updated', {
+            id: sessionId,
+            workspace_path: workspaceChange.path,
+          });
+        }
+        throw err;
+      }
+    }
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(

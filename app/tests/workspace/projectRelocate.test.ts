@@ -191,6 +191,7 @@ describe('followSessionsToRelocatedPath — 会话跟随（§9.4-3）', () => {
     expect(result.updated).toBe(1);
     expect(result.failed).toBe(0);
     expect(calls).toEqual([['s-hit', NEW]]);
+    expect(result.updatedSessionIds).toEqual(['s-hit']);
   });
 
   it('单条失败计入 warnings/failed，不影响其他会话继续', async () => {
@@ -208,6 +209,7 @@ describe('followSessionsToRelocatedPath — 会话跟随（§9.4-3）', () => {
     expect(result.failed).toBe(1);
     expect(result.warnings[0]).toContain('s-a');
     expect(calls).toEqual([['s-b', NEW]]);
+    expect(result.updatedSessionIds).toEqual(['s-b']);
   });
 
   it('Windows 大小写差异视为同一路径（避免漏改）', async () => {

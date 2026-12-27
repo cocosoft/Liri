@@ -957,6 +957,13 @@ const enKnowledge = {
     diagnosticsUnhealthy: "Unhealthy",
     diagnosticsUnavailable:
       "Log diagnostics unavailable (backend may be outdated)",
+    diagnosticsTimestamp: "Diagnosis time {{time}}",
+    diagnosticsChecks: "Checks ({{count}})",
+    diagnosticsPolicy:
+      "Retention: per file {{maxFile}} · total {{maxTotal}} · keep {{days}} days",
+    diagnosticsCheckPass: "Pass",
+    diagnosticsCheckWarn: "Warn",
+    diagnosticsCheckFail: "Fail",
     cleanupExpired: "Clean expired rotated logs",
     cleanupConfirm: "Delete rotated log files older than the retention period?",
     cleanupRunning: "Cleaning...",

@@ -893,6 +893,13 @@ const zhKnowledge = {
     diagnosticsDegraded: "降级",
     diagnosticsUnhealthy: "异常",
     diagnosticsUnavailable: "日志诊断数据不可用（后端版本可能较旧）",
+    diagnosticsTimestamp: "诊断时间 {{time}}",
+    diagnosticsChecks: "检查项（{{count}}）",
+    diagnosticsPolicy:
+      "保留策略：单文件 {{maxFile}} · 总量 {{maxTotal}} · 保留 {{days}} 天",
+    diagnosticsCheckPass: "通过",
+    diagnosticsCheckWarn: "警告",
+    diagnosticsCheckFail: "失败",
     cleanupExpired: "清理过期轮转日志",
     cleanupConfirm: "确定清理超过保留期的轮转日志吗？",
     cleanupRunning: "清理中...",

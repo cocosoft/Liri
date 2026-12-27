@@ -40,6 +40,7 @@ import {
   resolveDomainDir,
 } from '@openliri/infra/environment';
 import type { EventBus } from '@openliri/kernel';
+import { parseKnowledgeFrontmatter } from './frontmatter';
 
 const logger = getLogger('knowledge:indexManager');
 
@@ -142,22 +143,11 @@ export class IndexManager {
 
       try {
         const content = await readFile(filePath, 'utf-8');
-        const kindMatch = content.match(/^kind:\s*(.+)$/m);
-        if (kindMatch) {
-          kind = kindMatch[1].trim().replace(/["'"]/g, '');
-        }
-        const titleMatch = content.match(/^title:\s*(.+)$/m);
-        if (titleMatch) {
-          title = titleMatch[1].trim().replace(/["'"]/g, '');
-        }
-        const idMatch = content.match(/^id:\s*(.+)$/m);
-        if (idMatch) {
-          id = idMatch[1].trim().replace(/["'"]/g, '');
-        }
-        const summaryMatch = content.match(/^summary:\s*(.+)$/m);
-        if (summaryMatch) {
-          summary = summaryMatch[1].trim().replace(/["'"]/g, '');
-        }
+        const fm = parseKnowledgeFrontmatter(content).frontmatter;
+        if (fm.kind) kind = fm.kind;
+        if (fm.title) title = fm.title;
+        if (fm.id) id = fm.id;
+        if (fm.summary) summary = fm.summary;
       } catch (_err) {
         // 无法读取时使用默认值
       }
@@ -230,13 +220,10 @@ export class IndexManager {
 
       try {
         const content = await readFile(filePath, 'utf-8');
-        const titleMatch = content.match(/^title:\s*(.+)$/m);
-        if (titleMatch) title = titleMatch[1].trim().replace(/["'"]/g, '');
-        const summaryMatch = content.match(/^summary:\s*(.+)$/m);
-        if (summaryMatch)
-          summary = summaryMatch[1].trim().replace(/["'"]/g, '');
-        const kindMatch = content.match(/^kind:\s*(.+)$/m);
-        if (kindMatch) kind = kindMatch[1].trim().replace(/["'"]/g, '');
+        const fm = parseKnowledgeFrontmatter(content).frontmatter;
+        if (fm.title) title = fm.title;
+        if (fm.summary) summary = fm.summary;
+        if (fm.kind) kind = fm.kind;
       } catch (_err) {
         /* 忽略 */
       }

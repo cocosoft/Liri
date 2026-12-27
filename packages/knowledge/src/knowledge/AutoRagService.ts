@@ -43,6 +43,7 @@ import {
   resolveDomainDir,
 } from '@openliri/infra/environment';
 import { getKnowledgeRuntime, type KnowledgeEmbeddingManager } from './runtime';
+import { parseKnowledgeFrontmatter } from './frontmatter';
 import { IndexManager } from './IndexManager';
 import { cosineSimilarity } from './semantic/store';
 import { COMMON_STOP_WORDS } from './stopwords';
@@ -350,12 +351,10 @@ export class AutoRagService {
     title: string;
     kind: string;
   } {
-    const titleMatch = content.match(/^title:\s*(.+)$/m);
-    const kindMatch = content.match(/^kind:\s*(.+)$/m);
-
+    const fm = parseKnowledgeFrontmatter(content).frontmatter;
     return {
-      title: titleMatch ? titleMatch[1].trim().replace(/["'"]/g, '') : '',
-      kind: kindMatch ? kindMatch[1].trim().replace(/["'"]/g, '') : '其他',
+      title: typeof fm.title === 'string' ? fm.title : '',
+      kind: typeof fm.kind === 'string' && fm.kind ? fm.kind : '其他',
     };
   }
 

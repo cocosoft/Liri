@@ -122,6 +122,7 @@ export function buildDocCitation(
   docPath: string,
   loc: LocatedEvidence | null | undefined
 ): string {
+  if (typeof docPath !== 'string' || !docPath) return '';
   const base = basename(docPath);
   if (!loc) return base;
   if (loc.page !== undefined) {
@@ -157,6 +158,7 @@ export async function findRawForPage(
   rawDir: string,
   indexCache?: Map<string, string>
 ): Promise<string | null> {
+  if (typeof pageFile !== 'string' || !pageFile) return null;
   if (indexCache) {
     const cached = indexCache.get(pageFile);
     if (cached !== undefined) return cached || null;

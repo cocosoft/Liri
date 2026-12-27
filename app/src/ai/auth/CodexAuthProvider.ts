@@ -51,7 +51,7 @@ export class CodexAuthProvider {
    */
   async getToken(): Promise<CodexToken | null> {
     if (this.currentToken && !this.isExpired()) {
-      return this.currentToken;
+      return { ...this.currentToken };
     }
 
     try {
@@ -68,7 +68,7 @@ export class CodexAuthProvider {
           expiresAt: cached.expiresAt,
           tokenType: cached.tokenType ?? 'bearer',
         };
-        return this.currentToken;
+        return { ...this.currentToken };
       }
     } catch (err) {
       // 无有效存储
@@ -81,13 +81,14 @@ export class CodexAuthProvider {
    * 存储令牌（从 OAuth 回调获取）
    */
   storeToken(token: CodexToken): void {
-    this.currentToken = token;
+    const storedToken = { ...token };
+    this.currentToken = storedToken;
     this.tokenManager
       .cacheToken(TOKEN_SERVER_KEY, {
-        accessToken: token.accessToken,
-        refreshToken: token.refreshToken ?? '',
-        expiresAt: token.expiresAt,
-        tokenType: token.tokenType ?? 'bearer',
+        accessToken: storedToken.accessToken,
+        refreshToken: storedToken.refreshToken ?? '',
+        expiresAt: storedToken.expiresAt,
+        tokenType: storedToken.tokenType ?? 'bearer',
       })
       .catch((err) => {
         logger.warn('CodexAuthProvider · 令牌持久化失败', {
@@ -96,7 +97,7 @@ export class CodexAuthProvider {
       });
 
     logger.info('CodexAuthProvider · 令牌已存储', {
-      expiresAt: new Date(token.expiresAt).toISOString(),
+      expiresAt: new Date(storedToken.expiresAt).toISOString(),
     });
   }
 

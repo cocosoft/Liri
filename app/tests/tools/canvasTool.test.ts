@@ -3,9 +3,10 @@
  * 验证执行逻辑、类型安全、UI 渲染方法
  */
 import { describe, it, expect } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { resolveProjectRoot } from '@openliri/infra/environment';
 import { CanvasTool, createCanvasTool } from '@openliri/tool-media';
 import type { CanvasOperation } from '@openliri/tool-media';
 
@@ -209,6 +210,84 @@ describe('CanvasTool', () => {
       const center = (20 * info.width + 20) * info.channels;
       expect(data[center]).toBeGreaterThan(200); // R
       expect(data[center + 1]).toBeLessThan(60); // G
+    });
+
+    /**
+     * Issue #1010：export 的 outputPath 此前完全不做白名单校验，可向任意路径写盘；
+     * 修复后越界必须返回 workspace_escape 且不落盘。
+     */
+    it('export outputPath 越界 ⇒ workspace_escape 且不写盘', async () => {
+      const tool = new CanvasTool();
+      const createRes = await tool.execute(
+        { action: 'create', width: 10, height: 10 } as CanvasOperation,
+        {} as any
+      );
+      const canvasId = (createRes.data as any).canvasId;
+      const escapePath = join(
+        homedir(),
+        `liri-canvas-escape-${Date.now()}-${Math.random().toString(36).slice(2)}.png`
+      );
+      try {
+        const result = await tool.execute(
+          {
+            action: 'export',
+            canvasId,
+            format: 'png',
+            outputPath: escapePath,
+          } as CanvasOperation,
+          {} as any
+        );
+        expect(result.success).toBe(false);
+        expect(result.failureKind).toBe('workspace_escape');
+        expect(existsSync(escapePath)).toBe(false);
+      } finally {
+        rmSync(escapePath, { force: true });
+      }
+    });
+
+    it('export outputPath 位于允许目录（temp）⇒ 成功写盘', async () => {
+      const tool = new CanvasTool();
+      const createRes = await tool.execute(
+        { action: 'create', width: 10, height: 10 } as CanvasOperation,
+        {} as any
+      );
+      const canvasId = (createRes.data as any).canvasId;
+      const okPath = join(
+        tmpdir(),
+        `liri-canvas-ok-${Date.now()}-${Math.random().toString(36).slice(2)}.png`
+      );
+      try {
+        const result = await tool.execute(
+          {
+            action: 'export',
+            canvasId,
+            format: 'png',
+            outputPath: okPath,
+          } as CanvasOperation,
+          {} as any
+        );
+        expect(result.success).toBe(true);
+        expect(existsSync(okPath)).toBe(true);
+      } finally {
+        rmSync(okPath, { force: true });
+      }
+    });
+
+    /**
+     * Issue #1010：导入白名单原先用 startsWith，兄弟目录 `<projectRoot>_evil` 会误命中。
+     */
+    it('import 前缀碰撞的兄弟目录 ⇒ workspace_escape', async () => {
+      const tool = new CanvasTool();
+      const siblingPath = join(`${resolveProjectRoot()}_evil`, 'x.png');
+      const result = await tool.execute(
+        {
+          action: 'import',
+          elements: [{ type: 'image', x: 0, y: 0, src: siblingPath }],
+        } as unknown as CanvasOperation,
+        {} as any
+      );
+      expect(result.success).toBe(false);
+      expect(result.failureKind).toBe('workspace_escape');
     });
 
     it('默认宽高应为 800x600', async () => {

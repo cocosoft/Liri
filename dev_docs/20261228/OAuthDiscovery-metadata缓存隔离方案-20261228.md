@@ -29,16 +29,16 @@ discoverMetadata 缓存命中返回克隆；首次发现缓存存储克隆且返
   - 注意 validateMetadata 在克隆前验证；MetadataCache 类型/实现无需改动。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（本地 http server 监听 0；server 返回 JSON：issuer=`http://127.0.0.1:<port>`、authorization_endpoint=`${issuer}/authorize`、token_endpoint=`${issuer}/token`、response_types_supported:['code']、scopes_supported:['openid']；记录请求计数；afterEach closeAllConnections/close）：
+- [x] **Step 1: 写失败测试**（本地 http server 监听 0；server 返回 JSON：issuer=`http://127.0.0.1:<port>`、authorization_endpoint=`${issuer}/authorize`、token_endpoint=`${issuer}/token`、response_types_supported:['code']、scopes_supported:['openid']；记录请求计数；afterEach closeAllConnections/close）：
   - `const discovery = new OAuthDiscovery(); const md = await discovery.discoverMetadata(issuer);`
   - 断言 md.tokenEndpoint 原值；
   - 修改 `md.tokenEndpoint='https://evil.test/token'; md.scopesSupported?.push('admin');`
   - `const again = await discovery.discoverMetadata(issuer);` 断言 again.tokenEndpoint 原值、again.scopesSupported ['openid']（当前缓存对象被污染失败）；请求计数仍为 1（走缓存）；
   - `const fresh = new OAuthDiscovery(); const md2 = await fresh.discoverMetadata(issuer);` 修改第一个 discover 不影响新实例（可省）。
-- [ ] **Step 2: 验证失败**：缓存被污染。
-- [ ] **Step 3: 最小实现**：缓存读写均 structuredClone。
-- [ ] **Step 4: 验证通过**：新测试 + EnhancedOAuthClient metadata/config 测试/OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：缓存被污染。
+- [x] **Step 3: 最小实现**：缓存读写均 structuredClone。
+- [x] **Step 4: 验证通过**：新测试 + EnhancedOAuthClient metadata/config 测试/OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

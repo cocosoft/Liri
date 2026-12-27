@@ -34,15 +34,15 @@ export class OAuthDiscovery {
     const cached = await this.metadataCache.get(issuer);
     if (cached) {
       logger.debug(`Using cached OAuth metadata for ${issuer}`);
-      return cached;
+      return structuredClone(cached);
     }
 
     logger.info(`Discovering OAuth metadata for ${issuer}`);
     const raw = await this.fetchRawMetadata(issuer);
     const metadata = this.normalizeMetadata(raw);
     this.validateMetadata(metadata);
-    await this.metadataCache.set(issuer, metadata);
-    return metadata;
+    await this.metadataCache.set(issuer, structuredClone(metadata));
+    return structuredClone(metadata);
   }
 
   /** 从 .well-known 端点获取原始响应（server 返回 snake_case） */

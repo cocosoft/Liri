@@ -18,7 +18,8 @@ interface MemoryManager {
   getMemory(id: string): Promise<Memory | null>;
 }
 import * as fs from 'fs';
-import { join } from 'path';
+import { isAbsolute, join, relative, resolve } from 'path';
+import { assertMemoryContentHasNoSecrets } from '../scanners/MemorySecretScanner';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -26,6 +27,23 @@ import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import matter from 'gray-matter';
 
 const logger = getLogger('memory:services:teamMemoryService');
+
+/** GitHub #319：远程团队记忆 id 安全校验（与团队同步/存储层同口径） */
+function isSafeTeamMemoryId(id: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(id);
+}
+
+function resolveSafeTeamMemoryPath(
+  teamMemDir: string,
+  id: string
+): string | null {
+  if (!isSafeTeamMemoryId(id)) return null;
+  const root = resolve(teamMemDir);
+  const target = resolve(root, `${id}.md`);
+  const rel = relative(root, target);
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) return null;
+  return target;
+}
 
 /**
  * 记忆路径类型枚举
@@ -394,8 +412,16 @@ export class TeamMemoryService {
           const filePath = join(teamMemDir, file);
           const content = fs.readFileSync(filePath, 'utf8');
           const { data, content: memoryContent } = matter(content);
+          const memoryId = data.id || file.replace('.md', '');
+          if (!isSafeTeamMemoryId(String(memoryId))) {
+            logger.warn('团队记忆远程文件 id 不安全，已跳过', {
+              file,
+              memoryId: String(memoryId),
+            });
+            continue;
+          }
           const memory: Memory = {
-            id: data.id || file.replace('.md', ''),
+            id: memoryId,
             content: memoryContent.trim(),
             metadata: {
               name: data.name || 'Untitled',
@@ -432,41 +458,84 @@ export class TeamMemoryService {
    */
   private saveRemoteTeamMemories(memories: Memory[]): void {
     const teamMemDir = this.config.teamMemoryDir;
+    fs.mkdirSync(teamMemDir, { recursive: true });
 
-    // 清空目录
-    if (fs.existsSync(teamMemDir)) {
-      const files = fs.readdirSync(teamMemDir);
-      for (const file of files) {
-        if (file.endsWith('.md') && file !== 'MEMORY.md') {
-          fs.unlinkSync(join(teamMemDir, file));
-        }
-      }
-    } else {
-      fs.mkdirSync(teamMemDir, { recursive: true });
-    }
-
-    // 保存记忆
+    // GitHub #319：先校验/序列化全部条目（安全 id + fail-closed 密钥扫描），再原子写，
+    // 最后才清理旧文件；失败时保留既有团队记忆文件，避免先清空丢数据。
+    const prepared: Array<{ filePath: string; content: string }> = [];
     for (const memory of memories) {
-      const filePath = join(teamMemDir, `${memory.id}.md`);
-      const frontmatter: Record<string, unknown> = {
-        id: memory.id,
-        name: memory.metadata.name,
-        description: memory.metadata.description,
-        type: memory.metadata.type,
-        createdAt: memory.createdAt.toISOString(),
-        updatedAt: memory.updatedAt.toISOString(),
-        tags: memory.metadata.tags,
-        priority: memory.metadata.priority,
-        expiresAt: memory.metadata.expiresAt?.toISOString(),
-        author: memory.metadata.author,
-        source: memory.metadata.source,
-      };
+      const filePath = resolveSafeTeamMemoryPath(teamMemDir, memory.id);
+      if (!filePath) {
+        logger.warn('团队记忆同步 id 不安全，拒绝写入', { id: memory.id });
+        continue;
+      }
+      try {
+        assertMemoryContentHasNoSecrets({
+          content: memory.content,
+          name: memory.metadata.name,
+          description: memory.metadata.description,
+          tags: memory.metadata.tags,
+        });
+      } catch (error) {
+        logger.warn('团队记忆同步命中密钥扫描，拒绝落盘该条', {
+          id: memory.id,
+          error: String(error),
+        });
+        continue;
+      }
+      // GitHub #319：gray-matter/js-yaml 不接受 undefined 值，过滤后再 stringify
+      const frontmatter: Record<string, unknown> = Object.fromEntries(
+        Object.entries({
+          id: memory.id,
+          name: memory.metadata.name,
+          description: memory.metadata.description,
+          type: memory.metadata.type,
+          createdAt: memory.createdAt.toISOString(),
+          updatedAt: memory.updatedAt.toISOString(),
+          tags: memory.metadata.tags,
+          priority: memory.metadata.priority,
+          expiresAt: memory.metadata.expiresAt?.toISOString(),
+          author: memory.metadata.author,
+          source: memory.metadata.source,
+        }).filter(([, value]) => value !== undefined)
+      );
       // 修复（预存错误 #57-1）：传对象绕过 gray-matter stringify 的字符串 parse 副作用
       const content = matter.stringify(
         { content: memory.content },
         frontmatter
       );
-      fs.writeFileSync(filePath, content, 'utf8');
+      prepared.push({ filePath, content });
+    }
+
+    const writtenPaths = new Set<string>();
+    let tempSeq = 0;
+    for (const item of prepared) {
+      const tmpPath = `${item.filePath}.${process.pid}.${Date.now()}.${tempSeq++}.tmp`;
+      try {
+        fs.writeFileSync(tmpPath, item.content, 'utf8');
+        fs.renameSync(tmpPath, item.filePath);
+      } catch (error) {
+        try {
+          if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+        } catch {
+          /* best-effort cleanup */
+        }
+        throw error;
+      }
+      writtenPaths.add(item.filePath);
+    }
+
+    // 全部写入成功后才清理不再存在的旧 .md，失败路径不丢原文件
+    for (const file of fs.readdirSync(teamMemDir)) {
+      if (!file.endsWith('.md') || file === 'MEMORY.md') continue;
+      const fullPath = join(teamMemDir, file);
+      if (!writtenPaths.has(fullPath)) {
+        try {
+          fs.unlinkSync(fullPath);
+        } catch (error) {
+          logger.warn('清理旧团队记忆文件失败', { file, error: String(error) });
+        }
+      }
     }
   }
 

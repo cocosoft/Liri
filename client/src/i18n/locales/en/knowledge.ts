@@ -927,6 +927,7 @@ const enKnowledge = {
     prevMatch: "Previous",
     nextMatch: "Next",
     copyJson: "Copy JSON",
+    copyDetails: "Copy details",
     copied: "Copied",
     copyFailed: "Copy failed",
     exporting: "Exporting...",

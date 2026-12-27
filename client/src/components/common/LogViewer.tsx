@@ -54,6 +54,30 @@ function parseLogDetails(details: unknown): Record<string, unknown> | null {
   }
 }
 
+function formatDetailsForDisplay(details: unknown): string {
+  if (details === undefined || details === null) return "";
+  if (typeof details !== "string") {
+    try {
+      return JSON.stringify(details, null, 2);
+    } catch {
+      // @ignore-catch: 无法序列化的 details 回退字符串展示
+      return String(details);
+    }
+  }
+  const trimmed = details.trim();
+  if (trimmed && (trimmed.startsWith("{") || trimmed.startsWith("["))) {
+    try {
+      const parsed: unknown = JSON.parse(details);
+      if (parsed && typeof parsed === "object") {
+        return JSON.stringify(parsed, null, 2);
+      }
+    } catch {
+      // @ignore-catch: details 非合法 JSON 时保留原始文本
+    }
+  }
+  return details;
+}
+
 function firstString(...values: unknown[]): string | undefined {
   for (const value of values) {
     if (typeof value === "string" && value.trim()) return value;
@@ -135,6 +159,7 @@ function LogDetailModal({
   const locale = currentLocale();
   const internalSource = extractInternalSource(log);
   const { feedback, copy } = useCopyFeedback();
+  const formattedDetails = formatDetailsForDisplay(log.details);
   const detailsObj = parseLogDetails(log.details);
   const nestedContext =
     detailsObj?.context &&
@@ -185,18 +210,34 @@ function LogDetailModal({
       titleText={t("settings.logViewerDetailTitle")}
       isDark={isDark}
       headerActions={
-        <button
-          onClick={async () => {
-            await copy("detail", JSON.stringify(log, null, 2));
-          }}
-          className={`px-2 py-1 text-xs rounded border ${isDark ? "border-gray-600 text-gray-300 hover:bg-gray-700" : "border-gray-300 text-gray-600 hover:bg-gray-50"}`}
-        >
-          {feedback?.id === "detail"
-            ? feedback.ok
-              ? t("logs.copied")
-              : t("logs.copyFailed")
-            : t("logs.copyJson")}
-        </button>
+        <>
+          {formattedDetails && (
+            <button
+              onClick={async () => {
+                await copy("details", formattedDetails);
+              }}
+              className={`px-2 py-1 text-xs rounded border ${isDark ? "border-gray-600 text-gray-300 hover:bg-gray-700" : "border-gray-300 text-gray-600 hover:bg-gray-50"}`}
+            >
+              {feedback?.id === "details"
+                ? feedback.ok
+                  ? t("logs.copied")
+                  : t("logs.copyFailed")
+                : t("logs.copyDetails")}
+            </button>
+          )}
+          <button
+            onClick={async () => {
+              await copy("detail", JSON.stringify(log, null, 2));
+            }}
+            className={`px-2 py-1 text-xs rounded border ${isDark ? "border-gray-600 text-gray-300 hover:bg-gray-700" : "border-gray-300 text-gray-600 hover:bg-gray-50"}`}
+          >
+            {feedback?.id === "detail"
+              ? feedback.ok
+                ? t("logs.copied")
+                : t("logs.copyFailed")
+              : t("logs.copyJson")}
+          </button>
+        </>
       }
     >
       <div className={`p-4 ${isDark ? "text-gray-300" : "text-gray-700"}`}>
@@ -268,7 +309,7 @@ function LogDetailModal({
               <pre
                 className={`p-3 rounded text-sm overflow-auto max-h-64 ${isDark ? "bg-gray-900 text-gray-300" : "bg-gray-100 text-gray-700"}`}
               >
-                {log.details}
+                {formattedDetails}
               </pre>
             </div>
           )}

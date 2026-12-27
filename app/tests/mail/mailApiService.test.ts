@@ -362,22 +362,34 @@ describe('A6-1-2a mailApiService', () => {
     expect(toolState.accounts[1]!.pass).toBe('enc(p3)');
   });
 
-  it('readMailConfig：只返回 provider/user/authMethod（不泄露密码）', async () => {
+  it('readMailConfig：返回连接字段但不泄露密码', async () => {
     const { deps, toolState } = makeDeps();
     toolState.accounts = [
       {
         id: 'a1',
-        provider: 'gmail',
+        provider: 'custom',
         authMethod: 'password',
         user: 'a@x.com',
         pass: 'cipher',
-        smtpHost: 'smtp.gmail.com',
+        smtpHost: 'smtp.x.com',
+        smtpPort: 587,
+        imapHost: 'imap.x.com',
+        imapPort: 143,
       },
     ];
     const accounts = await readMailConfig(deps);
     expect(accounts).toEqual([
-      { provider: 'gmail', user: 'a@x.com', authMethod: 'password' },
+      {
+        provider: 'custom',
+        user: 'a@x.com',
+        authMethod: 'password',
+        smtpHost: 'smtp.x.com',
+        smtpPort: 587,
+        imapHost: 'imap.x.com',
+        imapPort: 143,
+      },
     ]);
+    expect(JSON.stringify(accounts)).not.toContain('cipher');
     expect(toolState.loaded).toBe(1);
   });
 

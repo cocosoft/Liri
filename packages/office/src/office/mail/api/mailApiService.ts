@@ -65,11 +65,15 @@ const defaultDeps: MailApiDeps = {
   getSentMails,
 };
 
-/** 脱敏后的账户视图（不返回密码/令牌） */
+/** 脱敏后的账户视图（不返回密码/令牌；保留非敏感连接字段供配置表单编辑回填） */
 export interface SafeMailAccount {
   provider: EmailAccount['provider'];
   user?: string;
   authMethod: EmailAccount['authMethod'];
+  smtpHost?: string;
+  smtpPort?: number;
+  imapHost?: string;
+  imapPort?: number;
 }
 
 export type SaveMailConfigResult =
@@ -210,6 +214,10 @@ export async function readMailConfig(
     provider: account.provider,
     user: account.user,
     authMethod: account.authMethod,
+    ...(account.smtpHost !== undefined ? { smtpHost: account.smtpHost } : {}),
+    ...(account.smtpPort !== undefined ? { smtpPort: account.smtpPort } : {}),
+    ...(account.imapHost !== undefined ? { imapHost: account.imapHost } : {}),
+    ...(account.imapPort !== undefined ? { imapPort: account.imapPort } : {}),
   }));
 }
 

@@ -156,6 +156,73 @@ describe("OfficeMailPage 已配置状态判定与错误提示", () => {
     );
   });
 
+  it("自定义邮箱重新配置：回填 SMTP/IMAP 主机端口并随保存提交", async () => {
+    officeServiceMock.getMailStatus.mockResolvedValue(statusEnvelope(1));
+    officeServiceMock.getMailConfig.mockResolvedValue({
+      ok: true,
+      data: {
+        code: 200,
+        message: "ok",
+        data: {
+          accounts: [
+            {
+              provider: "custom",
+              user: "c@x.com",
+              authMethod: "password",
+              smtpHost: "smtp.c.com",
+              smtpPort: 2525,
+              imapHost: "imap.c.com",
+              imapPort: 143,
+            },
+          ],
+        },
+      },
+    });
+    officeServiceMock.saveMailConfig.mockResolvedValue({
+      ok: true,
+      data: { code: 200, message: "ok", data: { accountCount: 1 } },
+    });
+    render(<OfficeMailPage />);
+
+    await waitFor(() =>
+      expect(officeServiceMock.getMailInbox).toHaveBeenCalled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /配置邮箱/ }));
+
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText("SMTP 主机")).toHaveValue(
+        "smtp.c.com",
+      ),
+    );
+    expect(screen.getByPlaceholderText("IMAP 主机")).toHaveValue("imap.c.com");
+    expect(screen.getByPlaceholderText("587")).toHaveValue("2525");
+    expect(screen.getByPlaceholderText("993")).toHaveValue("143");
+
+    fireEvent.change(screen.getByPlaceholderText("输入邮箱密码或应用授权码"), {
+      target: { value: "newpass" },
+    });
+    const saveButton = screen
+      .getAllByRole("button")
+      .find((button) => button.textContent?.trim() === "配置邮箱");
+    expect(saveButton).toBeTruthy();
+    fireEvent.click(saveButton!);
+
+    await waitFor(() =>
+      expect(officeServiceMock.saveMailConfig).toHaveBeenCalled(),
+    );
+    expect(officeServiceMock.saveMailConfig).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "custom",
+        emailAddress: "c@x.com",
+        password: "newpass",
+        smtpHost: "smtp.c.com",
+        smtpPort: 2525,
+        imapHost: "imap.c.com",
+        imapPort: 143,
+      }),
+    );
+  });
+
   it("保存配置失败：展示后端具体错误原因而非通用文案", async () => {
     officeServiceMock.getMailStatus.mockResolvedValue(statusEnvelope(0));
     officeServiceMock.saveMailConfig.mockResolvedValue({

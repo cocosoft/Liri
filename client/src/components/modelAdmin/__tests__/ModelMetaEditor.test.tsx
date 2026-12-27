@@ -197,3 +197,54 @@ describe("ModelMetaEditor — DB 事实源", () => {
     });
   });
 });
+
+describe("ModelMetaEditor 输入校验（Issue #908）", () => {
+  it("负数价格显示校验错误且不提交", async () => {
+    const { onClose, onSaved } = await renderEditor();
+
+    fireEvent.change(screen.getByDisplayValue("1"), {
+      target: { value: "-1" },
+    });
+    fireEvent.click(screen.getByText("common.save"));
+
+    expect(screen.getByText("model.invalidInput")).toBeTruthy();
+    expect(mocks.modelService.update).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("非数字价格显示校验错误且不静默保存", async () => {
+    const { onClose, onSaved } = await renderEditor();
+
+    fireEvent.change(screen.getByDisplayValue("1"), {
+      target: { value: "abc" },
+    });
+    fireEvent.click(screen.getByText("common.save"));
+
+    expect(screen.getByText("model.invalidInput")).toBeTruthy();
+    expect(mocks.modelService.update).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("图片预算输入非法时不删除既有 override 且不提交", async () => {
+    mocks.configService.list.mockResolvedValue({
+      "models.overrides.canonical-m-1.imagePixelBudget": 1024,
+    });
+    const { onClose, onSaved } = await renderEditor();
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("1024")).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByDisplayValue("1024"), {
+      target: { value: "-1" },
+    });
+    fireEvent.click(screen.getByText("common.save"));
+
+    expect(screen.getByText("model.invalidInput")).toBeTruthy();
+    expect(mocks.modelAdminService.deleteModelOverride).not.toHaveBeenCalled();
+    expect(mocks.modelService.update).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});

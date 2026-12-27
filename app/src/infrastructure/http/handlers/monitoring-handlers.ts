@@ -860,12 +860,36 @@ export async function handleMonitorSessions(
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    const urlObj = new URL(req.url!, `http://${req.headers.host}`);
+    const limitRaw = urlObj.searchParams.get('limit');
+    let limit = 20;
+    if (limitRaw !== null && limitRaw !== '') {
+      if (!/^\d+$/.test(limitRaw) || Number(limitRaw) < 1) {
+        sendApiError(res, {
+          status: 400,
+          code: 'invalid_request_error',
+          message: 'limit 必须是正整数',
+        });
+        return;
+      }
+      limit = Math.min(Number(limitRaw), 1000);
+    }
+    const offsetRaw = urlObj.searchParams.get('offset');
+    let offset = 0;
+    if (offsetRaw !== null && offsetRaw !== '') {
+      if (!/^\d+$/.test(offsetRaw)) {
+        sendApiError(res, {
+          status: 400,
+          code: 'invalid_request_error',
+          message: 'offset 必须是非负整数',
+        });
+        return;
+      }
+      offset = Number(offsetRaw);
+    }
     const { getLLMTracker } =
       await import('@openliri/infra/monitoring/llm/getLLMTracker');
     const llmTracker = getLLMTracker();
-    const urlObj = new URL(req.url!, `http://${req.headers.host}`);
-    const limit = parseInt(urlObj.searchParams.get('limit') || '20', 10);
-    const offset = parseInt(urlObj.searchParams.get('offset') || '0', 10);
     const search = (urlObj.searchParams.get('search') || '')
       .trim()
       .toLowerCase();

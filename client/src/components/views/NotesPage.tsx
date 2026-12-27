@@ -283,10 +283,18 @@ export default function NotesPage() {
               if (seq !== listRequestSeq.current) return null;
               merged = [...merged, detailToSummary(detail)];
               keptPaths.push(p);
-            } catch {
+            } catch (e) {
               if (seq !== listRequestSeq.current) return null;
-              // @ignore-catch — 文件已不存在或不可访问，清理过期最近记录
-              cleaned = true;
+              const isDefinitiveFailure =
+                !(e instanceof NotebookRequestError) ||
+                e.status === 400 ||
+                e.status === 404;
+              if (isDefinitiveFailure) {
+                // @ignore-catch — 文件已不存在或路径非法，清理过期最近记录
+                cleaned = true;
+              } else {
+                keptPaths.push(p);
+              }
             }
           }
           if (cleaned) {

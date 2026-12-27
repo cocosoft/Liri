@@ -91,6 +91,31 @@ describe("CalendarAddDialog 保存与关闭行为", () => {
     );
   });
 
+  it("开始时间为空：点击保存提示无效时间且不提交", async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    render(
+      <CalendarAddDialog
+        open
+        defaultDate="2026-12-22"
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText("日程标题"), {
+      target: { value: "缺开始时间" },
+    });
+    fireEvent.change(screen.getByLabelText("开始时间"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() =>
+      expect(screen.getByText("请输入有效的时间")).toBeInTheDocument(),
+    );
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it("结束早于开始：阻止保存并提示，修正后可保存", async () => {
     const onSave = vi.fn().mockResolvedValue(true);
     render(

@@ -17,6 +17,38 @@ import { handleError } from '@openliri/infra/error/handleError';
 const logger = getLogger('ai:glossary');
 const MAX_GLOSSARY_ENTRIES = 200;
 
+/** 解析一行标准 CSV（支持引号字段、字段内逗号与 "" 转义） */
+function parseCsvLine(line: string): string[] {
+  const fields: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        current += ch;
+      }
+    } else if (ch === '"' && current.trim() === '') {
+      inQuotes = true;
+      current = '';
+    } else if (ch === ',') {
+      fields.push(current);
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  fields.push(current);
+  return fields;
+}
+
 /** 术语条目 */
 export interface GlossaryEntry {
   sourceLang: string;
@@ -72,7 +104,7 @@ export class GlossaryManager {
   /**
    * 添加单条术语
    */
-  addEntry(entry: GlossaryEntry): void {
+  addEntry(entry: GlossaryEntry): boolean {
     const pairKey = this.pairKey(entry.sourceLang, entry.targetLang);
 
     if (!this.glossaries.has(pairKey)) {
@@ -84,10 +116,11 @@ export class GlossaryManager {
     const isUpdate = langGlossary.has(entry.sourceTerm);
     if (!isUpdate && langGlossary.size >= MAX_GLOSSARY_ENTRIES) {
       logger.warning(`术语表已满 (${MAX_GLOSSARY_ENTRIES} 条)，忽略新条目`);
-      return;
+      return false;
     }
 
     langGlossary.set(entry.sourceTerm, entry.targetTerm);
+    return true;
   }
 
   /**
@@ -111,23 +144,29 @@ export class GlossaryManager {
    * CSV 格式: sourceLang,targetLang,sourceTerm,targetTerm
    */
   importCSV(csv: string): number {
-    const lines = csv.trim().split('\n');
+    const lines = csv.replace(/^\uFEFF/, '').split(/\r?\n/);
     let count = 0;
 
-    for (const line of lines) {
-      // 跳过标题行
-      if (line.startsWith('sourceLang,')) continue;
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
 
-      const parts = line.split(',');
+      const parts = parseCsvLine(line).map((part) => part.trim());
       if (parts.length < 4) continue;
+      // 跳过标题行（不区分大小写，兼容 BOM 已移除后的表头）
+      if (
+        parts[0].toLowerCase() === 'sourcelang' &&
+        parts[1].toLowerCase() === 'targetlang'
+      ) {
+        continue;
+      }
 
-      this.addEntry({
-        sourceLang: parts[0].trim(),
-        targetLang: parts[1].trim(),
-        sourceTerm: parts[2].trim(),
-        targetTerm: parts[3].trim(),
-      });
-      count++;
+      const [sourceLang, targetLang, sourceTerm, targetTerm] = parts;
+      if (!sourceLang || !targetLang || !sourceTerm || !targetTerm) continue;
+
+      if (this.addEntry({ sourceLang, targetLang, sourceTerm, targetTerm })) {
+        count++;
+      }
     }
 
     return count;

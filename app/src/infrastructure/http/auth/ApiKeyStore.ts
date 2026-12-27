@@ -108,7 +108,24 @@ export function verifyApiKey(
   return null;
 }
 
-/** 从请求头提取并验证 API Key：Bearer sk-... 优先，其次 x-api-key */
+/**
+ * API Key 方法级权限：admin 全部；write 全部读写（隐含 read）；read 仅安全方法。
+ */
+export function isApiKeyMethodAllowed(
+  permissions: readonly ApiKeyPermission[],
+  method: string
+): boolean {
+  if (permissions.includes('admin')) return true;
+  const upper = method.toUpperCase();
+  const safeMethod = upper === 'GET' || upper === 'HEAD' || upper === 'OPTIONS';
+  if (permissions.includes('write')) return true;
+  return safeMethod && permissions.includes('read');
+}
+
+/**
+ * 从请求头提取并验证 API Key：Bearer sk-... 优先，其次 x-api-key。
+ * Authorization: Bearer 存在时（登录会话或 API Key）不再回落 x-api-key，保持头优先级一致。
+ */
 export function verifyApiKeyRequest(
   req: http.IncomingMessage,
   now: number = Date.now()
@@ -120,10 +137,8 @@ export function verifyApiKeyRequest(
       : '';
   if (auth.startsWith('Bearer ')) {
     const token = auth.slice(7).trim();
-    if (token.startsWith('sk-')) {
-      const verified = verifyApiKey(token, now);
-      if (verified) return verified;
-    }
+    if (!token.startsWith('sk-')) return null;
+    return verifyApiKey(token, now);
   }
   const rawHeader = headers['x-api-key'];
   const xApiKey = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;

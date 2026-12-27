@@ -60,9 +60,7 @@ describe("officeStore 文件列表与预览缓存一致性", () => {
       previewError: "旧错误",
     });
 
-    useOfficeStore
-      .getState()
-      .setDocStatus("ok", [], [doc("other.txt")]);
+    useOfficeStore.getState().setDocStatus("ok", [], [doc("other.txt")]);
 
     const state = useOfficeStore.getState();
     expect(state.selectedFile).toBeNull();
@@ -117,13 +115,30 @@ describe("officeStore 文件列表与预览缓存一致性", () => {
     expect(Object.keys(state.previewCache)).toEqual(["a.txt"]);
   });
 
+  it("refreshFileList 失败时保留旧列表、选中与缓存", async () => {
+    const oldFile = { ...doc("a.txt", 1000), id: "a.txt" };
+    useOfficeStore.setState({
+      fileList: [oldFile],
+      selectedFile: oldFile,
+      previewCache: {
+        "a.txt": { html: "keep", timestamp: 1, mtime: 1000 },
+      },
+    });
+    listFilesMock.mockRejectedValue(new Error("status failed"));
+
+    await useOfficeStore.getState().refreshFileList();
+
+    const state = useOfficeStore.getState();
+    expect(state.fileList).toEqual([oldFile]);
+    expect(state.selectedFile?.name).toBe("a.txt");
+    expect(state.previewCache["a.txt"]).toBeDefined();
+  });
+
   it("uploadAndSelectFile 上传返回 ok:false 时抛出异常且不选中", async () => {
     uploadDocMock.mockResolvedValue({ ok: false, error: { message: "boom" } });
 
     await expect(
-      useOfficeStore
-        .getState()
-        .uploadAndSelectFile(new File(["x"], "new.txt")),
+      useOfficeStore.getState().uploadAndSelectFile(new File(["x"], "new.txt")),
     ).rejects.toThrow("boom");
     expect(useOfficeStore.getState().selectedFile).toBeNull();
   });

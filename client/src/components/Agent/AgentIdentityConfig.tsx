@@ -44,6 +44,7 @@ function AgentIdentityConfig({
       <textarea
         value={content}
         onChange={(e) => onChange(e.target.value)}
+        disabled={saving}
         rows={20}
         spellCheck={false}
         className={`w-full px-3 py-2 rounded-lg border font-mono text-sm resize-y ${

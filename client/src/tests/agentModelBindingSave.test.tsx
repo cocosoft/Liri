@@ -120,6 +120,25 @@ describe("AgentModelBindingConfig 保存失败回滚（issue #233）", () => {
     expect(screen.getByText("model-a（不可用）")).toBeTruthy();
   });
 
+  it("保存进行中禁用该角色模型下拉（issue #880）", async () => {
+    let resolvePut!: () => void;
+    h.put.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvePut = resolve;
+        }),
+    );
+    render(<AgentModelBindingConfig isDark={false} />);
+
+    const select = (await screen.findByRole("combobox")) as HTMLSelectElement;
+    const button = screen.getByRole("button");
+    fireEvent.click(button);
+    expect(select).toBeDisabled();
+
+    resolvePut();
+    await waitFor(() => expect(select).not.toBeDisabled());
+  });
+
   it("同一 tick 双击同一角色保存只发一次 PUT（issue #770）", async () => {
     let resolvePut!: () => void;
     h.put

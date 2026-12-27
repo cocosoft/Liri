@@ -37,6 +37,37 @@ const logger = getLogger('voice:openaiTTS');
 const OPENAI_TTS_ENDPOINT = 'api.openai.com';
 const OPENAI_TTS_PATH = '/v1/audio/speech';
 
+interface OpenAITtsEndpoint {
+  protocol: 'http:' | 'https:';
+  hostname: string;
+  port?: number;
+  path: string;
+}
+
+/** 统一解析自定义 baseUrl：支持完整 URL、端口、路径前缀及已含 /v1 的基础路径 */
+function resolveOpenAITtsEndpoint(baseUrl?: string): OpenAITtsEndpoint {
+  const raw = baseUrl?.trim() || `https://${OPENAI_TTS_ENDPOINT}`;
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw)
+    ? raw
+    : `https://${raw}`;
+  let url: URL;
+  try {
+    url = new URL(withScheme);
+  } catch {
+    url = new URL(`https://${OPENAI_TTS_ENDPOINT}`);
+  }
+  const protocol: 'http:' | 'https:' =
+    url.protocol === 'http:' ? 'http:' : 'https:';
+  const basePath = url.pathname.replace(/\/+$/, '');
+  const apiRoot = basePath.endsWith('/v1') ? basePath : `${basePath}/v1`;
+  return {
+    protocol,
+    hostname: url.hostname,
+    port: url.port ? Number(url.port) : undefined,
+    path: basePath === '' ? OPENAI_TTS_PATH : `${apiRoot}/audio/speech`,
+  };
+}
+
 /** OpenAI 支持的语音列表 */
 const OPENAI_VOICES: TTSVoice[] = [
   { id: 'alloy', name: 'Alloy', language: 'en-US', gender: 'male' },
@@ -258,9 +289,11 @@ export class OpenAITTSProvider implements TTSProvider {
       };
 
       const bodyStr = JSON.stringify(body);
+      const endpoint = resolveOpenAITtsEndpoint(this.config.baseUrl);
       const options: HttpsRequestOptions = {
-        hostname: this.config.baseUrl || OPENAI_TTS_ENDPOINT,
-        path: OPENAI_TTS_PATH,
+        hostname: endpoint.hostname,
+        ...(endpoint.port !== undefined ? { port: endpoint.port } : {}),
+        path: endpoint.path,
         method: 'POST',
         headers: {
           Authorization: `Bearer ${this.config.apiKey}`,
@@ -271,7 +304,9 @@ export class OpenAITTSProvider implements TTSProvider {
         timeout: this.config.timeoutMs,
       };
 
-      const req = requestImpl(options, (res) => {
+      const onResponse = (
+        res: import('http').IncomingMessage
+      ): void => {
         const chunks: Buffer[] = [];
 
         res.on('data', (chunk: Buffer) => {
@@ -289,7 +324,12 @@ export class OpenAITTSProvider implements TTSProvider {
             reject(new Error(`API 返回状态码 ${res.statusCode}: ${errorText}`));
           }
         });
-      });
+      };
+
+      const req =
+        endpoint.protocol === 'http:'
+          ? httpRequest(options, onResponse)
+          : requestImpl(options, onResponse);
 
       req.on('timeout', () => {
         req.destroy(new Error('OpenAI TTS 请求超时'));

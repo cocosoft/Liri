@@ -153,6 +153,35 @@ describe('A3 EventBus.waterfall', () => {
     expect(secondRan).toBe(false);
   });
 
+  it('timeoutMs 为 Infinity/超大有限值时不因 setTimeout 溢出立即误超时', async () => {
+    const bus = new EventBusImpl();
+    let completed = false;
+    bus.onWaterfall<string>('long-timeout', async (value, next) => {
+      await sleep(20);
+      completed = true;
+      return next(`${value}!`);
+    });
+
+    await expect(
+      bus.waterfall('long-timeout', 'v', {
+        timeoutMs: Infinity,
+        failClosed: true,
+      })
+    ).resolves.toBe('v!');
+    expect(completed).toBe(true);
+
+    const bus2 = new EventBusImpl();
+    bus2.onWaterfall<string>('huge-timeout', async (value, next) =>
+      next(`${value}+`)
+    );
+    await expect(
+      bus2.waterfall('huge-timeout', 'x', {
+        timeoutMs: Number.MAX_SAFE_INTEGER,
+        failClosed: true,
+      })
+    ).resolves.toBe('x+');
+  });
+
   it('禁止同 event 链内重入（即便 failClosed=false 也抛错）', async () => {
     const bus = new EventBusImpl();
     bus.onWaterfall<string>('loop', async (value) => {

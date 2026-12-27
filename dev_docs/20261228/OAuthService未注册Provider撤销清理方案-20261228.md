@@ -29,15 +29,15 @@ provider 未注册时 revokeToken 仅告警并执行本地 TokenManager 撤销/�
   - 无 provider 时 tokenManager 无 revokeCallback（未注册），但会加载持久化令牌/删除磁盘/清缓存与调度（#1147）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage + OAUTH_ENCRYPTION_KEY；afterEach 恢复）：
+- [x] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage + OAUTH_ENCRYPTION_KEY；afterEach 恢复）：
   - 预写 storage 'p' token；manager.clearAllTokens()；new OAuthService() 不注册 p；
   - `await service.revokeToken('p')` 不抛（当前抛 AppError 失败）；等待/直接 `await storage.loadToken('p')` === null；缓存清除；
   - 未注册 provider 的 getToken/refreshToken 仍抛 not registered（可断言）。
   - 已注册 provider revoke 透传由既有 oauthTokenLifecycle 回归。
-- [ ] **Step 2: 验证失败**：revokeToken 抛错且 token 残留。
-- [ ] **Step 3: 最小实现**：未注册仅 warn 并继续 tokenManager.revokeToken。
-- [ ] **Step 4: 验证通过**：新测试 + oauthTokenLifecycle / oauthRevokeEmptyToken / tokenManagerRevokePersistedRemote / OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：revokeToken 抛错且 token 残留。
+- [x] **Step 3: 最小实现**：未注册仅 warn 并继续 tokenManager.revokeToken。
+- [x] **Step 4: 验证通过**：新测试 + oauthTokenLifecycle / oauthRevokeEmptyToken / tokenManagerRevokePersistedRemote / OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

@@ -281,7 +281,7 @@ export class CommandCompletionManager {
     const stats = commandCatalog.getMostUsedCommands(5);
 
     for (const stat of stats) {
-      const cmd = commandRegistry.getCommand(stat.name);
+      const cmd = this.registry.getCommand(stat.name);
       if (cmd) {
         completions.push({
           value: `/${stat.name}`,
@@ -303,7 +303,7 @@ export class CommandCompletionManager {
     const favorites = commandCatalog.getFavorites();
 
     for (const fav of favorites) {
-      const cmd = commandRegistry.getCommand(fav.name);
+      const cmd = this.registry.getCommand(fav.name);
       if (cmd) {
         completions.push({
           value: `/${fav.name}`,

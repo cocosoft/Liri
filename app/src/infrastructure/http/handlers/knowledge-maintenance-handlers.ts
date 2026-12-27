@@ -313,7 +313,7 @@ export async function handleRestoreTrash(
       return;
     }
 
-    const { rename, mkdir } = await import('fs/promises');
+    const { rename, mkdir, stat } = await import('fs/promises');
     const { join, relative, dirname } = await import('path');
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const root = await kops.getDefaultKnowledgeRoot();
@@ -322,6 +322,15 @@ export async function handleRestoreTrash(
     // KB-TRASH-COLLISION：与 trash 对称——回收站保留相对目录层级，反查源路径
     const src = join(root, '.knowledge-trash', relative(root, dest));
     if (!existsSync(src)) {
+      sendApiError(res, {
+        status: 404,
+        code: 'KNOWLEDGE_NOT_FOUND',
+        message: `回收站文档不存在：${docPath}`,
+      });
+      return;
+    }
+    const srcStat = await stat(src).catch(() => null);
+    if (!srcStat?.isFile() || !src.toLowerCase().endsWith('.md')) {
       sendApiError(res, {
         status: 404,
         code: 'KNOWLEDGE_NOT_FOUND',

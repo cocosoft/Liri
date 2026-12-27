@@ -643,7 +643,10 @@ export default function NotesPage() {
       const derivedTitle = Array.from(
         firstLine
           .replace(/^#+\s*/, "")
-          .replace(/[*_`>~-]/g, "")
+          .replace(/^>\s*/, "")
+          .replace(/^[-*+]\s+/, "")
+          .replace(/^\d+\.\s+/, "")
+          .replace(/[*_`~]/g, "")
           .trim(),
       )
         .slice(0, 30)

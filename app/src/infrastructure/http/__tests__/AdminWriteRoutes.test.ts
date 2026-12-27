@@ -145,6 +145,27 @@ describe('MCP 写路由纳入管理面（issue #249）', () => {
   });
 });
 
+describe('全局安全配置写路由纳入管理面（issue #323）', () => {
+  it('permission/sandbox/data-dir 写路由 ⇒ 管理写', () => {
+    expect(requiresAdminApi('PUT', '/v1/config/permission')).toBe(true);
+    expect(requiresAdminApi('DELETE', '/v1/config/permission')).toBe(true);
+    expect(requiresAdminApi('PUT', '/v1/config/sandbox')).toBe(true);
+    expect(requiresAdminApi('PUT', '/v1/sandbox/config')).toBe(true);
+    expect(requiresAdminApi('PUT', '/v1/settings/data-directory')).toBe(true);
+    expect(
+      requiresAdminApi('PUT', '/v1/settings/projects-directory')
+    ).toBe(true);
+  });
+
+  it('非安全配置/读接口与前缀撞车不误判', () => {
+    expect(requiresAdminApi('GET', '/v1/config/permission')).toBe(false);
+    expect(requiresAdminApi('PUT', '/v1/config/theme')).toBe(false);
+    expect(requiresAdminApi('PUT', '/v1/settings/appearance')).toBe(false);
+    expect(requiresAdminApi('PUT', '/v1/config/permissionx')).toBe(false);
+    expect(requiresAdminApi('PUT', '/v1/sandbox/configx')).toBe(false);
+  });
+});
+
 describe('isAdminReadRoute（管理读 API，P1-1 2026-11-11）', () => {
   it('`GET /v1/permissions/rbac` ⇒ 管理读（RBAC 策略快照）', () => {
     expect(isAdminReadRoute('GET', '/v1/permissions/rbac')).toBe(true);

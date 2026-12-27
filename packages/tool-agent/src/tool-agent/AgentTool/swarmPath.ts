@@ -889,8 +889,7 @@ export async function runSwarmPath(
                 ...(cancelledCount > 0
                   ? [`${cancelledCount}/${tasks.length} 个任务未投递`]
                   : []),
-              ].join('；') ||
-              `批次未通过（完成 ${okCount}/${tasks.length}）`,
+              ].join('；') || `批次未通过（完成 ${okCount}/${tasks.length}）`,
           }
         : {}),
     },

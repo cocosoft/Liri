@@ -210,8 +210,9 @@ export class AuthHandler {
       } else {
         const statuses = oauthService.listProviders();
         if (statuses.length === 0) {
-          console.log(chalk.yellow('⚠ 没有已登录的账号'));
-          return;
+          console.log(
+            chalk.yellow('⚠ 没有已注册的 Provider，清理本地持久化 OAuth 令牌')
+          );
         }
         await oauthService.revokeAll();
         console.log(chalk.green('✓'), '所有账号已登出');

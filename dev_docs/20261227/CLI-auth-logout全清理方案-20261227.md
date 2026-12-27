@@ -27,15 +27,15 @@
   - 移除 return 早退；revokeAll 内部 TokenManager 清理缓存/磁盘/scheduler/撤销回调；无 provider 时仍 deleteAllTokens 清理残留。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时目录 + env；临时 provider store 文件（空）确保无注册 provider；TokenManager 私有 storage 替换临时 createOAuthStorage，预写 disk token 'github'；AuthHandler 注入该 providerStore；）
+- [x] **Step 1: 写失败测试**（临时目录 + env；临时 provider store 文件（空）确保无注册 provider；TokenManager 私有 storage 替换临时 createOAuthStorage，预写 disk token 'github'；AuthHandler 注入该 providerStore；）
   - `const handler = new AuthHandler({ providerStore: createOAuthProviderStore(emptyPath) });`
   - 注意构造函数会注册 env provider（若无 OAUTH_* env）；清理可能存在的 OAUTH_GITHUB/GOOGLE env? 可保存/删除相关 env 或使用 stub providerStore.resolveProvider 返回 null；但 registerBuiltinProviders 调用 tryResolveProvider -> providerStore.resolveProvider; 可传入自定义 store `{ resolveProvider: () => null } as never`? AuthHandler expects OAuthProviderStore type; cast minimal object with resolveProvider method; no read disk; then oauthService.listProviders may still include providers registered globally by other tests? In isolated test file likely empty; to be safe call `oauthService.listProviders()` maybe check or remove? OAuthService has no unregister. Could not easily clear; in fresh test process no providers registered unless env in environment; use custom store returns null => no providers registered by handler; global oauthService might have none from other files? Bun test files maybe separate module instance? Earlier OAuthService initialized per file; likely. Test can skip if list nonempty? Hmm. Better design test to stub `oauthService.listProviders`? imported singleton object; can spyOn? `import { oauthService } from '@openliri/infra/oauth'`; `spyOn(oauthService,'listProviders').mockReturnValue([])` while keep `revokeAll` real; restore after. Also maybe `spyOn(console,'log')` to silence? Not necessary but can spy.
   - setup storage: saveToken('github', valid); TokenManager clearAllTokens; ensure disk token exists; spyOn oauthService.listProviders return []; call await handler.handleLogout([]); await short tick? revokeAll awaited includes deleteAllTokens async; expect storage.loadToken('github') null (current early return leaves token -> red).
   - Also provider-specific logout path unchanged maybe existing tests; verify source no early return? behavior covers.
-- [ ] **Step 2: 验证失败**：磁盘 token 残留。
-- [ ] **Step 3: 最小实现**：移除早退始终 revokeAll。
-- [ ] **Step 4: 验证通过**：新测试 + OAuth/CLI auth 测试回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：磁盘 token 残留。
+- [x] **Step 3: 最小实现**：移除早退始终 revokeAll。
+- [x] **Step 4: 验证通过**：新测试 + OAuth/CLI auth 测试回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

@@ -715,6 +715,19 @@ export interface WorkspaceOpsPort {
     options?: { snapshot?: boolean }
   ): Promise<{ ok: boolean; message: string; error?: string; snapshot?: string }>;
 
+  projectWorktreeAction(
+    repoPath: string,
+    worktreePath: string,
+    action: string
+  ): Promise<{
+    ok: boolean;
+    ran: boolean;
+    reason?: string;
+    message: string;
+    exitCode?: number | null;
+    timedOut?: boolean;
+  }>;
+
   // ---- P1（5 文件 / 5 处；2026-09-30 台账 D-113）----
   /** 原 `bottleneckAnalyzer.analyze(steps)`（**单例** · 单方法 ⇒ 原子方法） */
   analyzeBottlenecks(steps: unknown): Promise<unknown>;

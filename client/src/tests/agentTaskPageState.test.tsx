@@ -439,6 +439,61 @@ describe("AgentPage 执行同一 tick 防重（issue #802）", () => {
   });
 });
 
+describe("AgentPage 执行成功保留新输入（issue #903）", () => {
+  it("执行成功后不覆盖用户在等待期间改写的输入", async () => {
+    vi.spyOn(agentService, "listTasks").mockResolvedValue([]);
+    let resolveExecute!: (task: AgentTask) => void;
+    vi.spyOn(agentService, "executeTask").mockImplementation(
+      () =>
+        new Promise<AgentTask>((resolve) => {
+          resolveExecute = resolve;
+        }),
+    );
+
+    render(
+      <MemoryRouter>
+        <AgentPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText("暂无任务")).toBeInTheDocument(),
+    );
+    const input = screen.getByPlaceholderText(
+      "输入任务名称...",
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "任务A" } });
+    fireEvent.click(screen.getByRole("button", { name: "执行" }));
+    fireEvent.change(input, { target: { value: "任务B" } });
+
+    resolveExecute(makeTask());
+    await waitFor(() =>
+      expect(useAgentListStore.getState().tasks).toHaveLength(1),
+    );
+    expect(input.value).toBe("任务B");
+  });
+
+  it("输入未被改写时执行成功仍清空", async () => {
+    vi.spyOn(agentService, "listTasks").mockResolvedValue([]);
+    vi.spyOn(agentService, "executeTask").mockResolvedValue(makeTask());
+    render(
+      <MemoryRouter>
+        <AgentPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText("暂无任务")).toBeInTheDocument(),
+    );
+    const input = screen.getByPlaceholderText(
+      "输入任务名称...",
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "任务A" } });
+    fireEvent.click(screen.getByRole("button", { name: "执行" }));
+    await waitFor(() => expect(input.value).toBe(""));
+  });
+});
+
 describe("AgentPage 提交失败保留输入（issue #234）", () => {
   it("执行失败时输入框不被清空并展示错误", async () => {
     vi.spyOn(agentService, "listTasks").mockResolvedValue([]);

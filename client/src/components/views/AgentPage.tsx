@@ -107,7 +107,8 @@ function AgentPage() {
     try {
       const ok = await executeTask(name, { runInBackground: true });
       if (ok) {
-        setTaskName("");
+        // 仅当输入仍是本次提交的任务名时清空，保留用户在等待期间新输入的内容（issue #903）
+        setTaskName((current) => (current.trim() === name ? "" : current));
       }
     } finally {
       executingRef.current = false;

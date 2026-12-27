@@ -65,10 +65,13 @@ export async function handleKnowledgeHealth(
         } catch {
           // 文件可能已移动，保持默认 0
         }
+        const parsed = await kops
+          .parseKnowledgeFrontmatter(doc.content || '')
+          .catch(() => null);
         return {
           id: doc.relativePath,
           title: doc.title || '',
-          source: doc.source || 'manual',
+          source: parsed?.source || 'manual',
           tags: doc.tags ?? [],
           updatedAt,
         };
@@ -214,6 +217,14 @@ export async function handleTrashKnowledge(
     const root = await kops.getDefaultKnowledgeRoot();
     // KB-DOC（2026-08-27）：docPath 来自请求体，防 ../ 逃逸根目录移入回收站
     const src = await assertDocPathWithin(root, docPath);
+    if (!existsSync(src)) {
+      sendApiError(res, {
+        status: 404,
+        code: 'KNOWLEDGE_NOT_FOUND',
+        message: `文档不存在：${docPath}`,
+      });
+      return;
+    }
     const trashDir = join(root, '.knowledge-trash');
     await mkdir(trashDir, { recursive: true });
 
@@ -268,6 +279,14 @@ export async function handleRestoreTrash(
     const dest = await assertDocPathWithin(root, docPath);
     // KB-TRASH-COLLISION：与 trash 对称——回收站保留相对目录层级，反查源路径
     const src = join(root, '.knowledge-trash', relative(root, dest));
+    if (!existsSync(src)) {
+      sendApiError(res, {
+        status: 404,
+        code: 'KNOWLEDGE_NOT_FOUND',
+        message: `回收站文档不存在：${docPath}`,
+      });
+      return;
+    }
     if (existsSync(dest)) {
       sendApiError(res, {
         status: 409,
@@ -375,6 +394,14 @@ export async function handlePurgeKnowledgeTrash(
     if (target !== trashDir && !target.startsWith(trashDir + sep)) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: { message: '不允许访问该路径' } }));
+      return;
+    }
+    if (!existsSync(target)) {
+      sendApiError(res, {
+        status: 404,
+        code: 'KNOWLEDGE_NOT_FOUND',
+        message: `回收站文档不存在：${docPath}`,
+      });
       return;
     }
     await unlink(target);

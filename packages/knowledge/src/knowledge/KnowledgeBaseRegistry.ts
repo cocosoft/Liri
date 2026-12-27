@@ -309,12 +309,19 @@ export class KnowledgeBaseRegistry {
 
     try {
       let count = 0;
-      const entries = await readdir(baseDir, { withFileTypes: true });
-      for (const entry of entries) {
-        if (entry.isFile() && entry.name.endsWith('.md')) {
-          count++;
+      const walk = async (dir: string): Promise<void> => {
+        const entries = await readdir(dir, { withFileTypes: true });
+        for (const entry of entries) {
+          if (entry.name.startsWith('.')) continue;
+          if (entry.isDirectory()) {
+            if (entry.name.toLowerCase() === 'raw') continue;
+            await walk(join(dir, entry.name));
+          } else if (entry.isFile() && entry.name.endsWith('.md')) {
+            count++;
+          }
         }
-      }
+      };
+      await walk(baseDir);
       return count;
     } catch (err) {
       logger.warning('统计知识库文档数量失败，返回 0', {

@@ -2,7 +2,7 @@
 
 - Issue: [#1339](https://github.com/cocosoft/Liri/issues/1339) `[bug][notes] 列表接口 offset 在未传 limit 时被忽略`
 - 日期：2026-12-27
-- 状态：待实施
+- 状态：已完成
 - 关联文件：
   - `app/src/infrastructure/http/handlers/notebook-handlers.ts`
   - `app/tests/http/notebookListOffset.test.ts`（新增）
@@ -55,4 +55,11 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`7ae7c1453 docs(notes): add round-fifteen fix plans for issues 1339-1341`
+- 修复提交：`f24a18658 fix(notes): apply list offset without limit and clean snapshots on trash purge`（`Fixes #1339`，同提交含 #1340）
+- 变更文件：
+  - `app/src/infrastructure/http/handlers/notebook-handlers.ts`：handleListNotebooks 未传 limit 且 offset>0 时 scoped.slice(options.offset)；
+  - `app/tests/http/notebookListOffset.test.ts`：新增 1 个回归测试（offset 无 limit、offset+limit、越界 offset）。
+- 测试（先 RED 后 GREEN）：RED 1 fail（5 条 vs 3 条）；GREEN 1 pass；全量笔记相关 app 测试 44 文件 158 pass / 0 fail。
+- 验证：目标文件 ESLint 0 error；app typecheck 改动文件无错误。
+- Issue 已关闭。

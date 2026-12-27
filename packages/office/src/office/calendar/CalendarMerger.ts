@@ -96,11 +96,14 @@ export class CalendarMerger {
     const timezone =
       params.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+    const rangeStartMs = this.parseRangeBoundaryMs(params.start, timezone);
+    const rangeEndMs = this.parseRangeBoundaryMs(params.end, timezone);
+
     // 手动日程：由外部提供，直接使用
     const filteredCalendarEvents = this.filterCalendarByRange(
       calendarEvents,
-      params.start,
-      params.end
+      rangeStartMs,
+      rangeEndMs
     );
 
     // 超时检测（内存中标记，不写回 .ics）
@@ -112,8 +115,8 @@ export class CalendarMerger {
       const cronJobs = await this.cronStore.loadJobs({ enabled: true });
       cronEvents = this.expandCronJobs(
         cronJobs,
-        params.start,
-        params.end,
+        rangeStartMs,
+        rangeEndMs,
         timezone
       );
     } catch (err) {
@@ -132,8 +135,8 @@ export class CalendarMerger {
       aiSchedules = this.buildAIScheduleEvents(
         entries,
         calendarEvents,
-        params.start,
-        params.end,
+        rangeStartMs,
+        rangeEndMs,
         timezone
       );
     } catch (err) {
@@ -157,16 +160,54 @@ export class CalendarMerger {
   }
 
   /**
+   * 解析查询范围边界为 UTC 毫秒：
+   * - `YYYY-MM-DD`（前端本地日期）按请求时区本地 00:00 换算；
+   * - 完整 ISO 时间直接按绝对时间解析。
+   */
+  private parseRangeBoundaryMs(value: string, timeZone: string): number {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return new Date(value).getTime();
+    }
+    const [year, month, day] = value.split('-').map(Number);
+    const utcGuess = Date.UTC(year, month - 1, day, 0, 0, 0, 0);
+    try {
+      const offsetAt = (ms: number): number => {
+        const parts = this.zonedParts(new Date(ms), timeZone, {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hourCycle: 'h23',
+        });
+        const asUtc = Date.UTC(
+          Number(parts.year),
+          Number(parts.month) - 1,
+          Number(parts.day),
+          Number(parts.hour),
+          Number(parts.minute),
+          Number(parts.second)
+        );
+        return ms - asUtc;
+      };
+      // 以 UTC 午夜为初值求用户时区偏移，再二次校正处理 DST 边界
+      const candidate = utcGuess + offsetAt(utcGuess);
+      return utcGuess + offsetAt(candidate);
+    } catch {
+      // 非法时区回退 UTC 解析（避免聚合接口 500）
+      return utcGuess;
+    }
+  }
+
+  /**
    * 按日期范围过滤手动日程
    */
   private filterCalendarByRange(
     events: CalendarEvent[],
-    start: string,
-    end: string
+    startMs: number,
+    endMs: number
   ): CalendarEvent[] {
-    const startMs = new Date(start).getTime();
-    const endMs = new Date(end).getTime();
-
     return events.filter((ev) => {
       const evStart = new Date(ev.start).getTime();
       const evEnd = new Date(ev.end).getTime();
@@ -193,12 +234,12 @@ export class CalendarMerger {
    */
   private expandCronJobs(
     jobs: any[],
-    rangeStart: string,
-    rangeEnd: string,
+    rangeStartMs: number,
+    rangeEndMs: number,
     timezone: string
   ): CronCalendarEvent[] {
-    const startMs = new Date(rangeStart).getTime();
-    const endMs = new Date(rangeEnd).getTime();
+    const startMs = rangeStartMs;
+    const endMs = rangeEndMs;
     const results: CronCalendarEvent[] = [];
 
     for (const job of jobs) {
@@ -256,12 +297,10 @@ export class CalendarMerger {
   private buildAIScheduleEvents(
     entries: any[],
     calendarEvents: CalendarEvent[],
-    rangeStart: string,
-    rangeEnd: string,
+    startMs: number,
+    endMs: number,
     timezone: string
   ): AIScheduleEvent[] {
-    const startMs = new Date(rangeStart).getTime();
-    const endMs = new Date(rangeEnd).getTime();
     const eventMap = new Map(calendarEvents.map((e) => [e.id, e]));
     const results: AIScheduleEvent[] = [];
 

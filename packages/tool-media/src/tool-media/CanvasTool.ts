@@ -13,6 +13,7 @@ import os from 'os';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
 import {
+  isPathWithin,
   resolveOutputDir,
   resolvePyappHome,
   resolveProjectRoot,
@@ -53,19 +54,14 @@ const INSTANCE_IDLE_TTL_MS = 15 * 60 * 1000;
  */
 function isValidImagePath(filePath: string): boolean {
   const resolved = path.resolve(filePath);
-  const pyappHome = resolvePyappHome();
-  const projectDir = resolveProjectRoot();
-
-  // 允许 ~/.pyapp/ 下的路径
-  if (resolved.startsWith(pyappHome)) return true;
-
-  // 允许项目目录下的路径
-  if (resolved.startsWith(projectDir)) return true;
-
-  // 允许系统临时目录（用于跨工具传递中间产物）
-  if (resolved.startsWith(os.tmpdir())) return true;
-
-  return false;
+  // Issue #1010：使用带路径边界与 Windows 大小写归一化的 isPathWithin，
+  // 避免 `<pyappHome>_evil` 这类兄弟目录被 startsWith 前缀误放行。
+  const allowedRoots = [
+    resolvePyappHome(), // ~/.pyapp/
+    resolveProjectRoot(), // 项目目录
+    os.tmpdir(), // 系统临时目录（跨工具传递中间产物）
+  ];
+  return allowedRoots.some((root) => isPathWithin(root, resolved));
 }
 
 /** 支持的画布操作 */
@@ -78,7 +74,7 @@ export interface CanvasOperation {
   elements?: CanvasElement[];
   format?: 'png' | 'jpeg' | 'webp' | 'svg';
   quality?: number;
-  /** 导出文件路径（可选），不指定则自动生成到 ~/.pyapp/output/images/ */
+  /** 导出文件路径（可选，需位于 ~/.pyapp/、项目目录或系统临时目录），不指定则自动生成到 ~/.pyapp/output/images/ */
   outputPath?: string;
 }
 
@@ -261,7 +257,7 @@ export class CanvasTool extends BaseTool {
       name: 'outputPath',
       type: 'string',
       description:
-        'Custom output file path (optional). If not specified, auto-generates to ~/.pyapp/output/images/',
+        'Custom output file path (optional; must be under ~/.pyapp/, project directory, or system temp). If not specified, auto-generates to ~/.pyapp/output/images/',
       required: false,
     },
   ];
@@ -449,6 +445,17 @@ export class CanvasTool extends BaseTool {
       const outputPath = input.outputPath
         ? path.resolve(input.outputPath)
         : resolveOutputPath(instance.canvasId, format);
+
+      // Issue #1010：自定义 outputPath 与导入共用同一白名单，越界在写盘前拒绝。
+      if (input.outputPath && !isValidImagePath(outputPath)) {
+        logger.warn('CanvasTool · 导出路径不在白名单中', {
+          outputPath,
+        });
+        return canvasFailure(
+          'Access denied: outputPath is not in the allowed directories. Only paths under ~/.pyapp/, project directory, and temp are allowed.',
+          'workspace_escape'
+        );
+      }
 
       // 确保输出目录存在
       const dir = path.dirname(outputPath);

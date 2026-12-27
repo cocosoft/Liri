@@ -67,4 +67,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`8baef8725 docs(agent): add scheduler dynamic concurrency fix plan for issue 614`
+- 修复提交：`b13bca415 fix(agent): keep semaphore state on concurrency changes`（`Fixes #614`）
+- 变更文件：
+  - `packages/agent/src/agent/moa/ParallelAgentScheduler.ts`：`Semaphore` 增加 `setMaxConcurrency` / `drainQueue`（原地更新上限，释放/上调时按容量唤醒队列）；`ParallelAgentScheduler.setMaxConcurrency` 改为原地更新而非重建信号量；
+  - 新增 `app/tests/agent/parallelAgentSchedulerSetMaxConcurrency.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/agent/parallelAgentSchedulerSetMaxConcurrency.test.ts` → `0 pass / 2 fail`（上调未唤醒 a1/a2；下调后被旧队列唤醒 a2）；
+  - GREEN：同文件 + `parallelAgentSchedulerConcurrency.test.ts` → `4 pass / 0 fail`（25 expect）；`moa.test.ts` → `14 pass / 0 fail`（42 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

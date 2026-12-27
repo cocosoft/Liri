@@ -57,13 +57,18 @@ export class OAuthService {
     this.tokenManager.setProviderRefreshCallback(
       providerId,
       async (refreshToken: string) => {
+        const existingToken = this.tokenManager.getCachedToken(providerId);
         const newToken = await provider.refreshToken(refreshToken);
+        const scopes =
+          newToken.scopes && newToken.scopes.length > 0
+            ? newToken.scopes
+            : (existingToken?.scopes ?? []);
         return {
           accessToken: newToken.accessToken,
           refreshToken: newToken.refreshToken,
           expiresAt: newToken.expiresAt,
           tokenType: newToken.tokenType,
-          scopes: newToken.scopes || [],
+          scopes,
         };
       }
     );
@@ -188,7 +193,10 @@ export class OAuthService {
       );
     }
 
-    const existingToken = this.tokenManager.getCachedToken(providerId);
+    let existingToken = this.tokenManager.getCachedToken(providerId);
+    if (!existingToken) {
+      existingToken = await this.tokenManager.loadTokenFromStorage(providerId);
+    }
     if (!existingToken) {
       throw new AppError(
         'No token found to refresh',

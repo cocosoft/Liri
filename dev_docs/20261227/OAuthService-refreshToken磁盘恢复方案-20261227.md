@@ -30,16 +30,16 @@ refreshToken 内存无缓存时按 providerId 从磁盘加载持久化 token 再
   后续 provider.refreshToken → nextScopes 合并（#1033）→ cacheToken → 返回 mergedToken 保持。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage + env；替换 TokenManager 私有 storage）：
+- [x] **Step 1: 写失败测试**（临时 storage + env；替换 TokenManager 私有 storage）：
   - 预写 storage 'p' token `{accessToken:'disk-at',refreshToken:'disk-rt',expiresAt: Date.now()+...,scopes:['read','write']}`；clearAllTokens；
   - new OAuthService；mock provider（refreshToken 返回 `{accessToken:'new-at',refreshToken:'new-rt',expiresAt: Date.now()+...,scopes:[]}`）；
   - registerProvider('p', provider)；`const refreshed = await service.refreshToken('p')` 期望 accessToken 'new-at'、refreshToken 'new-rt'、scopes 保留 ['read','write']（当前抛 No token found 失败）；缓存更新且 storage.loadToken('p') accessToken 'new-at'；
   - 无缓存/无磁盘令牌时仍抛 No token found to refresh；
   - 清理回调/storage。
-- [ ] **Step 2: 验证失败**：抛错。
-- [ ] **Step 3: 最小实现**：refreshToken 懒加载。
-- [ ] **Step 4: 验证通过**：新测试 + oauthServicePersistedRestore / oauthServiceRefreshScopePreserve / oauthTokenLifecycle / OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：抛错。
+- [x] **Step 3: 最小实现**：refreshToken 懒加载。
+- [x] **Step 4: 验证通过**：新测试 + oauthServicePersistedRestore / oauthServiceRefreshScopePreserve / oauthTokenLifecycle / OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

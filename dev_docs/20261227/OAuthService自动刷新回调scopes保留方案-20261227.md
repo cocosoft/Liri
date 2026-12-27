@@ -40,15 +40,15 @@ registerProvider 注册给 TokenManager 的刷新回调在 provider 返回空/�
   ```
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage；mock provider refreshToken 返回 scopes [] / undefined）：
+- [x] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage；mock provider refreshToken 返回 scopes [] / undefined）：
   - `const service = new OAuthService(); service.registerProvider('p', provider);`
   - `await manager.cacheToken('p', {accessToken:'old',refreshToken:'old-rt',expiresAt:...,scopes:['read','write']});`
   - 通过 TokenManager 私有 `refreshCallbacks.get('p')` 调用回调（传入 'old-rt'）⇒ 返回 scopes ['read','write']（当前 [] / undefined 失败）；
   - 另 mock provider scopes ['read','admin'] ⇒ 返回覆盖值；清理回调/storage。
-- [ ] **Step 2: 验证失败**：scopes 为空。
-- [ ] **Step 3: 最小实现**：回调合并 existing scopes。
-- [ ] **Step 4: 验证通过**：新测试 + oauthServiceRefreshScopePreserve / oauthServiceRefreshTokenRestore(若同轮新增) / oauthTokenLifecycle / OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：scopes 为空。
+- [x] **Step 3: 最小实现**：回调合并 existing scopes。
+- [x] **Step 4: 验证通过**：新测试 + oauthServiceRefreshScopePreserve / oauthServiceRefreshTokenRestore(若同轮新增) / oauthTokenLifecycle / OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

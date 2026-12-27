@@ -15,8 +15,12 @@
     }
   },
   "dependencies": {
-    "imapflow": "^1.0.0",
+    "@openliri/infra": "file:../infra",
+    "@openliri/kernel": "file:../kernel",
+    "@openliri/mcp": "file:../mcp",
+    "@openliri/service": "file:../service",
     "ical.js": "^2.0.0",
+    "imapflow": "^1.0.0",
     "nodemailer": "^6.9.0"
   },
   "scripts": {

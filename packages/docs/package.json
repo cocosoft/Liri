@@ -17,7 +17,6 @@
   "dependencies": {
     "@openliri/infra": "file:../infra",
     "@openliri/kernel": "file:../kernel",
-    "@openliri/tool-agent": "file:../tool-agent",
     "chalk": "^5.3.0"
   },
   "scripts": {

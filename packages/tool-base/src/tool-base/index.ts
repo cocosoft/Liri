@@ -12,3 +12,4 @@ export * from './BaseTool';
 export * from './toolEffects';
 export * from './toolCapability';
 export * from './toolRiskClass';
+export * from './families/familyTool';

@@ -15,11 +15,7 @@
     }
   },
   "dependencies": {
-    "@openliri/channels": "file:../channels",
-    "@openliri/infra": "file:../infra",
-    "@openliri/kernel": "file:../kernel",
-    "@openliri/service": "file:../service",
-    "@openliri/token-budget": "file:../tokenBudget"
+    "@openliri/infra": "file:../infra"
   },
   "scripts": {
     "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json"

@@ -62,6 +62,8 @@ export class MemorySyncService {
   private syncTimer: ReturnType<typeof setInterval> | null = null;
   private prefetchCache: ExternalMemoryEntry[] = [];
   private cacheExpiry: number = 0;
+  /** 缓存覆盖的请求上限（GitHub #252：防止小 limit 缓存污染后续大 limit 请求） */
+  private cacheLimit: number = 0;
 
   /**
    * 构造函数
@@ -79,21 +81,25 @@ export class MemorySyncService {
   async prefetchAll(limit?: number): Promise<ExternalMemoryEntry[]> {
     const maxEntries = limit || this.config.maxEntriesPerSync;
 
-    if (this.prefetchCache.length > 0 && Date.now() < this.cacheExpiry) {
+    if (
+      this.prefetchCache.length > 0 &&
+      Date.now() < this.cacheExpiry &&
+      maxEntries <= this.cacheLimit
+    ) {
       return this.prefetchCache.slice(0, maxEntries);
     }
 
     const registry = getExternalMemoryProviderRegistry();
-    const providers = registry.getAll();
 
     const entries = await registry.fetchAllFromAllProviders({
       limit: maxEntries,
     });
 
-    this.prefetchCache = entries;
+    this.prefetchCache = entries.slice(0, maxEntries);
+    this.cacheLimit = maxEntries;
     this.cacheExpiry = Date.now() + this.config.prefetchIntervalMs;
 
-    return entries;
+    return this.prefetchCache.slice();
   }
 
   /**
@@ -134,9 +140,11 @@ export class MemorySyncService {
 
     for (let attempt = 0; attempt < this.config.retryCount; attempt++) {
       try {
-        const entries = await provider.fetchAllMemories({
-          limit: this.config.maxEntriesPerSync,
-        });
+        const entries = (
+          await provider.fetchAllMemories({
+            limit: this.config.maxEntriesPerSync,
+          })
+        ).slice(0, this.config.maxEntriesPerSync);
 
         await provider.syncMemories(entries);
 
@@ -214,7 +222,11 @@ export class MemorySyncService {
    * @returns 同步记录
    */
   getLastSyncForProvider(providerId: string): SyncRecord | undefined {
-    return this.history.find((r) => r.providerId === providerId);
+    // GitHub #252：history 按时间正序 push，必须逆序找最近一条
+    for (let i = this.history.length - 1; i >= 0; i--) {
+      if (this.history[i].providerId === providerId) return this.history[i];
+    }
+    return undefined;
   }
 
   /**
@@ -250,6 +262,7 @@ export class MemorySyncService {
    */
   clearPrefetchCache(): void {
     this.prefetchCache = [];
+    this.cacheLimit = 0;
     this.cacheExpiry = 0;
   }
 }

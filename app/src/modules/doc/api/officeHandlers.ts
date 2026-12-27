@@ -901,7 +901,7 @@ export async function handleMailStatus(
   try {
     const { MailModule } = await import('../../mail/MailModule');
     const mail = MailModule.getInstance();
-    const capabilities = mail.getCapabilities();
+    const capabilities = await mail.refreshCapabilities();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: 'ok', data: capabilities }));

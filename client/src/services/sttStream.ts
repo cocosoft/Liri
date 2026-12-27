@@ -83,9 +83,7 @@ export function createSTTStream(options?: {
     const connectTimer = setTimeout(() => {
       if (!resolved) {
         cleanup();
-        reject(
-          new Error(`${i18n.t("voice.streamSttConnectFailed")}（超时）`)
-        );
+        reject(new Error(`${i18n.t("voice.streamSttConnectFailed")}（超时）`));
       }
     }, STT_STREAM_CONNECT_TIMEOUT_MS);
 
@@ -146,10 +144,11 @@ export function createSTTStream(options?: {
     };
 
     ws.onerror = () => {
-      clearTimeout(connectTimer);
       if (!resolved) {
+        cleanup();
         reject(new Error(i18n.t("voice.streamSttConnectFailed")));
       } else {
+        clearTimeout(connectTimer);
         reportError(new Error(i18n.t("voice.streamSttConnectError")));
       }
     };

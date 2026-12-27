@@ -49,10 +49,12 @@ export const useModelStore = create<ModelState>((set) => ({
   },
 
   toggleModel: async (id: string) => {
+    set({ error: null });
     try {
       const enabled = await modelService.toggle(id);
       set((state) => ({
         models: state.models.map((m) => (m.id === id ? { ...m, enabled } : m)),
+        error: null,
       }));
       return enabled;
     } catch (e) {
@@ -67,9 +69,13 @@ export const useModelStore = create<ModelState>((set) => ({
   },
 
   deleteModel: async (id: string) => {
+    set({ error: null });
     try {
       await modelService.remove(id);
-      set((state) => ({ models: state.models.filter((m) => m.id !== id) }));
+      set((state) => ({
+        models: state.models.filter((m) => m.id !== id),
+        error: null,
+      }));
     } catch (e) {
       handleClientError(
         e,

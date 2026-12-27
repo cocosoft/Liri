@@ -2,7 +2,7 @@
 
 - Issue: [#1061](https://github.com/cocosoft/Liri/issues/1061) `[bug] modelStore toggle/delete 成功或重试不清除旧 error，错误横幅残留`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/stores/modelStore.ts`
   - `client/src/stores/__tests__/modelStore.test.ts`
@@ -59,6 +59,9 @@
 - 不改 modelPage 错误横幅（#1004 已完成）。
 - 不改 modelAdminStore。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #1061）
+- `modelStore.ts`：`toggleModel`/`deleteModel` 开始 `set({ error: null })`，成功 set 同时写入 `error: null`；失败路径保留设置 error + rethrow。
+- 扩展 `modelStore.test.ts`：toggle 重试成功清错、delete 成功清错、toggle 失败保留错误并抛出三条用例。
+- 验证：client 定向回归 **13 pass / 0 fail**；`client` typecheck 通过；改动文件 ESLint 0 error。

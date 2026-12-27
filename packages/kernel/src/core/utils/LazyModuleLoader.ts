@@ -15,6 +15,8 @@ const logger = getLogger('core:utils:LazyModuleLoader');
 export class LazyModuleLoader<T> {
   private factory: () => Promise<T> | T;
   private instance: T | null = null;
+  /** 是否已成功加载（独立于 instanceof null，允许缓存 null/undefined 结果） */
+  private hasInstance = false;
   private loading = false;
   private loadPromise: Promise<T> | null = null;
   private validator?: (instance: T) => boolean;
@@ -39,11 +41,12 @@ export class LazyModuleLoader<T> {
    * 并发调用只会触发一次初始化，其余等待同一结果
    */
   async get(): Promise<T> {
-    if (this.instance !== null) {
-      if (this.validator && !this.validator(this.instance)) {
+    if (this.hasInstance) {
+      if (this.validator && !this.validator(this.instance as T)) {
+        this.hasInstance = false;
         this.instance = null;
       } else {
-        return this.instance;
+        return this.instance as T;
       }
     }
 
@@ -58,6 +61,7 @@ export class LazyModuleLoader<T> {
         const instance = await this.factory();
         if (this.generation === loadGeneration) {
           this.instance = instance;
+          this.hasInstance = true;
         }
         return instance;
       } finally {
@@ -77,7 +81,7 @@ export class LazyModuleLoader<T> {
    * 如果模块尚未加载则抛出错误
    */
   getSync(): T {
-    if (this.instance === null) {
+    if (!this.hasInstance) {
       throw new AppError(
         'LazyModuleLoader: 模块尚未加载，请先调用 get()',
         ErrorCategory.EXECUTION,
@@ -85,14 +89,14 @@ export class LazyModuleLoader<T> {
         '1004'
       );
     }
-    return this.instance;
+    return this.instance as T;
   }
 
   /**
    * 检查模块是否已加载
    */
   isLoaded(): boolean {
-    return this.instance !== null;
+    return this.hasInstance;
   }
 
   /**
@@ -111,7 +115,7 @@ export class LazyModuleLoader<T> {
    *    并发会造出两个实例、后续 `get()`/`getSync()` 结果分叉。
    */
   loadSync(): T {
-    if (this.instance !== null) return this.instance;
+    if (this.hasInstance) return this.instance as T;
     if (this.loading) {
       throw new AppError(
         'LazyModuleLoader: 异步加载进行中，无法同步加载',
@@ -130,6 +134,7 @@ export class LazyModuleLoader<T> {
       );
     }
     this.instance = produced;
+    this.hasInstance = true;
     return produced;
   }
 
@@ -139,6 +144,7 @@ export class LazyModuleLoader<T> {
   reset(): void {
     this.generation++;
     this.instance = null;
+    this.hasInstance = false;
     this.loading = false;
     this.loadPromise = null;
   }

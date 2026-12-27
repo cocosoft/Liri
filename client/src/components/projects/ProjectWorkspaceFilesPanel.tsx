@@ -64,6 +64,7 @@ export function ProjectWorkspaceFilesPanel({
   const [searchError, setSearchError] = useState<string | null>(null);
   const searchSeqRef = useRef(0);
   const previewSeqRef = useRef(0);
+  const refreshSearchRef = useRef<() => void>(() => {});
 
   const clearSearch = () => {
     searchSeqRef.current += 1;
@@ -119,21 +120,25 @@ export function ProjectWorkspaceFilesPanel({
     };
   }, [sessionId, currentPath, refreshTick]);
 
-  // Phase 2.5：路径版本轮询（changes 失效信号）——目录变化时自动刷新列表
+  // Phase 2.5：路径版本轮询（changes 失效信号）——目录变化自动刷新列表，
+  // 搜索模式检查工作区根并重跑当前搜索。
+  const searchActive = searchQuery !== null;
   useEffect(() => {
     if (!sessionId) return;
     versionRef.current = null;
     let cancelled = false;
+    const pollPath = searchActive ? undefined : currentPath || undefined;
     const poll = async () => {
       try {
         const result = await workspaceFilesService.changes(
           sessionId,
-          currentPath || undefined,
+          pollPath,
           versionRef.current ?? undefined
         );
         if (cancelled) return;
         if (versionRef.current !== null && result.changed) {
-          setRefreshTick((n) => n + 1);
+          if (searchActive) refreshSearchRef.current();
+          else setRefreshTick((n) => n + 1);
         }
         versionRef.current = result.version;
       } catch {
@@ -146,7 +151,7 @@ export function ProjectWorkspaceFilesPanel({
       cancelled = true;
       clearInterval(timer);
     };
-  }, [sessionId, currentPath]);
+  }, [sessionId, currentPath, searchActive]);
 
   if (!sessionId) {
     return (
@@ -216,8 +221,8 @@ export function ProjectWorkspaceFilesPanel({
     await openFilePreview(joinPath(currentPath, entry.name));
   };
 
-  const runSearch = async () => {
-    const query = searchInput.trim();
+  const runSearch = async (queryOverride?: string) => {
+    const query = (queryOverride ?? searchInput).trim();
     if (!query) {
       clearSearch();
       return;
@@ -239,6 +244,9 @@ export function ProjectWorkspaceFilesPanel({
     } finally {
       if (seq === searchSeqRef.current) setSearching(false);
     }
+  };
+  refreshSearchRef.current = () => {
+    if (searchQuery !== null) void runSearch(searchQuery);
   };
 
   const handleSearchResultClick = async (
@@ -286,7 +294,10 @@ export function ProjectWorkspaceFilesPanel({
             type="button"
             aria-label={t("projects.filesRefresh")}
             title={t("projects.filesRefresh")}
-            onClick={() => setRefreshTick((n) => n + 1)}
+            onClick={() => {
+              if (searchQuery !== null) void runSearch(searchQuery);
+              else setRefreshTick((n) => n + 1);
+            }}
             className="rounded border border-gray-200 px-1.5 py-0.5 text-gray-500 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
           >
             ↻

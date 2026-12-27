@@ -217,20 +217,26 @@ class OAuthStorageImpl implements OAuthStorage {
           keys.push(base);
           continue;
         }
-        key ??= await this.getEncryptionKey();
-        const { serverKey } = await this.readTokenFile(
-          join(this.storageDir, file),
-          key
-        );
-        if (!serverKey) {
-          throw new AppError(
-            `OAuth 令牌文件缺少 serverKey 元数据: ${file}`,
-            ErrorCategory.EXECUTION,
-            ErrorSeverity.HIGH,
-            'OAUTH_TOKEN_STORE_CORRUPT'
-          );
+        if (key === null) {
+          // 密钥缺失/派生失败属系统级错误，必须在单文件容错范围外抛出
+          key = await this.getEncryptionKey();
         }
-        keys.push(serverKey);
+        try {
+          const { serverKey } = await this.readTokenFile(
+            join(this.storageDir, file),
+            key
+          );
+          if (!serverKey) {
+            logger.error(
+              `跳过缺少 serverKey 元数据的 OAuth 令牌文件: ${file}`
+            );
+            continue;
+          }
+          keys.push(serverKey);
+        } catch (error) {
+          logger.error(`跳过无法读取的 OAuth 令牌文件 ${file}:`, error);
+          continue;
+        }
       }
       return keys;
     } catch (error) {

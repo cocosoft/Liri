@@ -1673,18 +1673,9 @@ export class MemoryManagerImpl
   /** 设置记忆过期时间 */
   async setMemoryExpiry(id: string, expiresAt: Date): Promise<Memory> {
     validateMemoryId(id);
-    const memory = await this.store.readMemory(id);
-    if (!memory) {
-      throw new AppError(
-        `Memory with id ${id} not found`,
-        ErrorCategory.EXECUTION,
-        ErrorSeverity.HIGH,
-        "1000",
-      );
-    }
-    // GitHub #301：复用 updateMemory 统一刷新双层 updatedAt、摘要缓存/索引与冻结快照
+    // GitHub #759：不锁外预读整条 metadata（会被并发更新覆盖），只传 expiresAt 由 updateMemory 在锁内合并
     return this.updateMemory(id, {
-      metadata: { ...memory.metadata, expiresAt },
+      metadata: { expiresAt } as Memory["metadata"],
     });
   }
 

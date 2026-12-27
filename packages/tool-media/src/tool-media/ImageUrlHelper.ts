@@ -13,7 +13,7 @@
  * - ChatManager/repairImageUrls 修复 AI 响应中的错误图片路径
  * - 任何需要构造图片展示 URL 的地方
  */
-const IMAGE_EXT_PATTERN = /\.(?:png|jpg|jpeg|webp|gif)$/i;
+const IMAGE_EXT_PATTERN = /\.(?:png|jpg|jpeg|webp|gif|bmp|svg)$/i;
 
 /** 从任意路径中提取文件名（含扩展名） */
 function extractFilename(input: string): string | null {

@@ -324,8 +324,11 @@ export class OAuthClient {
     }
 
     const revocationUrl = revocationUrlOrParams;
+    if (typeof token !== 'string' || token.trim().length === 0) {
+      throw new OAuthError('Revoke token is required', 'OAUTH_NO_TOKEN');
+    }
     const requestBody: Record<string, string | undefined> = {
-      token: token!,
+      token: token.trim(),
       token_type_hint: tokenTypeHint,
     };
 

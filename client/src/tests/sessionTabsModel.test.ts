@@ -143,4 +143,18 @@ describe("sessionTabsModel（Issue #55）", () => {
     expect(closedOther.tabs.map((t) => t.sessionId)).toEqual(["p1"]);
     expect(closedOther.nextActiveSessionId).toBeUndefined();
   });
+
+  it("Issue #1211：仅剩 sidechat 标签且关闭当前激活标签 ⇒ 回退父会话", () => {
+    const onlySidechat: SessionTab[] = [
+      {
+        sessionId: "s1",
+        title: "侧边对话",
+        kind: "sidechat",
+        parentSessionId: "p1",
+      },
+    ];
+    const closed = closeSessionTab(onlySidechat, "s1", "s1");
+    expect(closed.tabs).toEqual([]);
+    expect(closed.nextActiveSessionId).toBe("p1");
+  });
 });

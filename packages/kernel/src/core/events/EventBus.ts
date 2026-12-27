@@ -391,13 +391,16 @@ export class EventBusImpl implements EventBus {
       const sorted = [...handlers].sort(
         (a, b) => a.priority - b.priority || a.seq - b.seq
       );
+      let timedOut = false;
 
       const run = async (index: number, current: T): Promise<T> => {
+        if (timedOut) return current;
         if (index >= sorted.length) return current;
         const entry = sorted[index]!;
         let nextCalled = false;
 
         const next = (nextValue?: T): Promise<T> => {
+          if (timedOut) return Promise.resolve(current);
           if (nextCalled) {
             return Promise.reject(
               new Error(
@@ -422,8 +425,8 @@ export class EventBusImpl implements EventBus {
             `[EventBus] waterfall handler failed (fail-open) for "${event}"`,
             { error: String(error) }
           );
-          if (nextCalled) {
-            // 已推进过后续链后失败 ⇒ 无法安全重放，降级为当前输入值
+          if (timedOut || nextCalled) {
+            // 已推进过后续链/已超时后失败 ⇒ 无法安全重放，降级为当前输入值
             return current;
           }
           return run(index + 1, current);
@@ -437,6 +440,7 @@ export class EventBusImpl implements EventBus {
         try {
           const timeoutPromise = new Promise<never>((_, reject) => {
             timer = setTimeout(() => {
+              timedOut = true;
               reject(
                 new Error(
                   `[EventBus] waterfall timed out after ${timeoutMs}ms for event "${event}"`

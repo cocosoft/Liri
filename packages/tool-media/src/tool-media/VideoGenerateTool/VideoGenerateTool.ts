@@ -284,10 +284,12 @@ export class VideoGenerateTool extends BaseTool {
     _context: ToolUseContext
   ): Promise<ToolResult> {
     const params = input as unknown as VideoGenerateParams;
+    // Issue #1353：图生视频允许省略 prompt；统一归一化为字符串，避免安全过滤 toLowerCase 崩溃
+    const promptText = typeof params.prompt === 'string' ? params.prompt : '';
 
     // 图生视频：有图片时 prompt 可选；文生视频：必须输入 prompt
     const hasImage = !!(params.imagePath || params.imageUrl);
-    if (!hasImage && (!params.prompt || typeof params.prompt !== 'string')) {
+    if (!hasImage && (!promptText || typeof params.prompt !== 'string')) {
       return {
         failureKind: 'tool_error',
         success: false,
@@ -295,9 +297,13 @@ export class VideoGenerateTool extends BaseTool {
           'prompt is required and must be a string (optional when image is provided)',
       };
     }
+    const normalizedParams: VideoGenerateParams = {
+      ...params,
+      prompt: promptText,
+    };
 
     // 内容安全审核（复用 ImageSafetyFilter 的 prompt 关键词检测）
-    const safetyCheck = getImageSafetyFilter().beforeGenerate(params.prompt);
+    const safetyCheck = getImageSafetyFilter().beforeGenerate(promptText);
     if (!safetyCheck.passed) {
       return {
         failureKind: 'safety_blocked',
@@ -308,12 +314,12 @@ export class VideoGenerateTool extends BaseTool {
 
     try {
       // 异步模式：立即返回 taskId，后台执行
-      if (params.async === true) {
-        return this.executeAsync(params);
+      if (normalizedParams.async === true) {
+        return this.executeAsync(normalizedParams);
       }
 
       // 同步模式：等待生成完成
-      const result = await this.runVideoGeneration(params);
+      const result = await this.runVideoGeneration(normalizedParams);
       return this.buildToolResult(result);
     } catch (error) {
       await handleError(error, {

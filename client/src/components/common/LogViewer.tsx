@@ -1,41 +1,11 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { LogEntry } from "../../types";
 import { extractInternalSource } from "./logSourceUtils";
 import { currentLocale } from "../../utils/format";
-import { copyTextWithFallback } from "../../utils/clipboard";
+import { useCopyFeedback } from "../../hooks/useCopyFeedback";
 import { LogDialog } from "./LogDialog";
-
-type CopyFeedback = { id: string; ok: boolean };
-
-function useCopyFeedback() {
-  const [feedback, setFeedback] = useState<CopyFeedback | null>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(
-    () => () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    },
-    [],
-  );
-
-  const copy = useCallback(async (id: string, text: string) => {
-    const ok = await copyTextWithFallback(text);
-    setFeedback({ id, ok });
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setFeedback(null), 1500);
-  }, []);
-
-  return { feedback, copy };
-}
 
 function parseLogDetails(details: unknown): Record<string, unknown> | null {
   if (!details) return null;

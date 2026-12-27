@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { monitorService } from "../../../services/monitorService";
 import { LogToolbar } from "../../common/LogToolbar";
 import { formatDateKeyInTimeZone } from "../../../utils/format";
+import { useCopyFeedback } from "../../../hooks/useCopyFeedback";
 
 const RUN_LOGS_LIMIT = 50;
 
@@ -15,6 +16,7 @@ export function RunLogsTab({
   appTimeZone: string;
 }) {
   const { t } = useTranslation();
+  const { feedback: copyFeedback, copy } = useCopyFeedback();
   const [searchParams, setSearchParams] = useSearchParams();
   const setUrlParam = useCallback(
     (key: string, value: string | null) => {
@@ -178,48 +180,63 @@ export function RunLogsTab({
         <div
           className={`space-y-2 ${isDark ? "bg-gray-900" : "bg-white"} rounded-lg border ${isDark ? "border-gray-700" : "border-gray-200"} p-3`}
         >
-          {runLogs.map((entry, index) => (
-            <div
-              key={String(entry.runId ?? `${runLogDate}-${index}`)}
-              className={`p-3 rounded-lg ${isDark ? "bg-gray-800" : "bg-gray-50"}`}
-            >
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                <span
-                  className={`px-1.5 py-0.5 rounded font-mono ${isDark ? "bg-gray-700 text-gray-300" : "bg-gray-200 text-gray-700"}`}
-                >
-                  {String(entry.type ?? "run")}
-                </span>
-                <span className="font-mono text-blue-500">
-                  {String(entry.sessionId ?? "-")}
-                </span>
-                <span className={isDark ? "text-gray-400" : "text-gray-500"}>
-                  {String(entry.startedAt ?? entry.ts ?? "")}
-                </span>
-                <span className={isDark ? "text-gray-400" : "text-gray-500"}>
-                  {String(entry.reason ?? entry.status ?? "")}
-                </span>
+          {runLogs.map((entry, index) => {
+            const entryKey = String(entry.runId ?? `${runLogDate}-${index}`);
+            return (
+              <div
+                key={entryKey}
+                className={`p-3 rounded-lg ${isDark ? "bg-gray-800" : "bg-gray-50"}`}
+              >
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <span
+                    className={`px-1.5 py-0.5 rounded font-mono ${isDark ? "bg-gray-700 text-gray-300" : "bg-gray-200 text-gray-700"}`}
+                  >
+                    {String(entry.type ?? "run")}
+                  </span>
+                  <span className="font-mono text-blue-500">
+                    {String(entry.sessionId ?? "-")}
+                  </span>
+                  <span className={isDark ? "text-gray-400" : "text-gray-500"}>
+                    {String(entry.startedAt ?? entry.ts ?? "")}
+                  </span>
+                  <span className={isDark ? "text-gray-400" : "text-gray-500"}>
+                    {String(entry.reason ?? entry.status ?? "")}
+                  </span>
+                  <button
+                    onClick={() =>
+                      void copy(entryKey, JSON.stringify(entry, null, 2))
+                    }
+                    className={`ml-auto shrink-0 px-1.5 py-0.5 text-[10px] rounded border ${isDark ? "border-gray-600 text-gray-400 hover:bg-gray-700" : "border-gray-300 text-gray-500 hover:bg-gray-100"}`}
+                  >
+                    {copyFeedback?.id === entryKey
+                      ? copyFeedback.ok
+                        ? t("logs.copied")
+                        : t("logs.copyFailed")
+                      : t("common.copy")}
+                  </button>
+                </div>
+                {typeof entry.prompt === "string" && entry.prompt && (
+                  <pre
+                    className={`mt-2 text-xs p-2 rounded whitespace-pre-wrap break-words ${isDark ? "bg-gray-900 text-gray-300" : "bg-white text-gray-600 border border-gray-200"}`}
+                  >
+                    {entry.prompt}
+                  </pre>
+                )}
+                <details className="mt-2 text-xs">
+                  <summary
+                    className={`cursor-pointer ${isDark ? "text-gray-400" : "text-gray-500"}`}
+                  >
+                    JSON
+                  </summary>
+                  <pre
+                    className={`mt-1 p-2 rounded overflow-auto max-h-64 ${isDark ? "bg-gray-900 text-gray-300" : "bg-white text-gray-700 border border-gray-200"}`}
+                  >
+                    {JSON.stringify(entry, null, 2)}
+                  </pre>
+                </details>
               </div>
-              {typeof entry.prompt === "string" && entry.prompt && (
-                <pre
-                  className={`mt-2 text-xs p-2 rounded whitespace-pre-wrap break-words ${isDark ? "bg-gray-900 text-gray-300" : "bg-white text-gray-600 border border-gray-200"}`}
-                >
-                  {entry.prompt}
-                </pre>
-              )}
-              <details className="mt-2 text-xs">
-                <summary
-                  className={`cursor-pointer ${isDark ? "text-gray-400" : "text-gray-500"}`}
-                >
-                  JSON
-                </summary>
-                <pre
-                  className={`mt-1 p-2 rounded overflow-auto max-h-64 ${isDark ? "bg-gray-900 text-gray-300" : "bg-white text-gray-700 border border-gray-200"}`}
-                >
-                  {JSON.stringify(entry, null, 2)}
-                </pre>
-              </details>
-            </div>
-          ))}
+            );
+          })}
           <div className="flex items-center justify-end gap-2 pt-2 text-xs">
             <button
               disabled={runLogsOffset === 0 || runLogsLoading}

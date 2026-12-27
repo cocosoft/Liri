@@ -14,6 +14,7 @@ const pluginServiceMock = vi.hoisted(() => ({
 }));
 
 const mcpServiceMock = vi.hoisted(() => ({
+  search: vi.fn(),
   install: vi.fn(),
   uninstall: vi.fn(),
   toggleServer: vi.fn(),
@@ -32,6 +33,7 @@ const skillServiceMock = vi.hoisted(() => ({
   removeSource: vi.fn(),
   getMarketInstalled: vi.fn(),
   updateMarket: vi.fn(),
+  searchMarket: vi.fn(),
 }));
 
 vi.mock("../../services/pluginMarketplaceService", () => ({
@@ -248,6 +250,43 @@ describe("插件市场 store 失败反馈", () => {
     expect(usePluginStore.getState().capabilityLoadingId).toBeNull();
   });
 
+  it("searchMarket 乱序响应不覆盖最新查询结果", async () => {
+    let resolveOld!: (value: unknown) => void;
+    const oldPromise = new Promise((resolve) => {
+      resolveOld = resolve;
+    });
+    const oldPlugin = { id: "old", name: "Old" };
+    const newPlugin = { id: "new", name: "New" };
+    pluginServiceMock.search
+      .mockImplementationOnce(() => oldPromise)
+      .mockResolvedValueOnce({
+        plugins: [newPlugin],
+        total: 1,
+        page: 1,
+        pageSize: 20,
+        hasMore: false,
+      });
+    const oldReq = usePluginStore.getState().searchMarket("old");
+    const newReq = usePluginStore.getState().searchMarket("new");
+    await newReq;
+    expect(usePluginStore.getState().searchResults.map((p) => p.id)).toEqual([
+      "new",
+    ]);
+
+    resolveOld({
+      plugins: [oldPlugin],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+      hasMore: false,
+    });
+    await oldReq;
+    expect(usePluginStore.getState().searchResults.map((p) => p.id)).toEqual([
+      "new",
+    ]);
+    expect(usePluginStore.getState().isLoading).toBe(false);
+  });
+
   it("配置加载/保存失败返回 false 并保留错误，成功刷新缓存", async () => {
     const view = { pluginId: "p", items: [], values: { a: 1 } };
     pluginServiceMock.getConfig.mockResolvedValue(view);
@@ -359,6 +398,30 @@ describe("MCP 市场 store 结果反馈", () => {
     expect(await useMCPStore.getState().toggleServer("srv", false)).toBe(false);
     expect(useMCPStore.getState().installedServers[0]?.enabled).toBe(true);
     expect(useMCPStore.getState().error).toBe("toggle boom");
+  });
+
+  it("searchMarket 旧请求失败不覆盖新请求结果与 loading", async () => {
+    let rejectOld!: (reason: unknown) => void;
+    const oldPromise = new Promise((_, reject) => {
+      rejectOld = reject;
+    });
+    mcpServiceMock.search
+      .mockImplementationOnce(() => oldPromise)
+      .mockResolvedValueOnce([{ server: { name: "new" } }]);
+    const oldReq = useMCPStore.getState().searchMarket("old", "all");
+    const newReq = useMCPStore.getState().searchMarket("new", "all");
+    await newReq;
+    expect(useMCPStore.getState().searchResults).toEqual([
+      { server: { name: "new" } },
+    ]);
+
+    rejectOld(new Error("old boom"));
+    await oldReq;
+    expect(useMCPStore.getState().searchResults).toEqual([
+      { server: { name: "new" } },
+    ]);
+    expect(useMCPStore.getState().error).toBeNull();
+    expect(useMCPStore.getState().isLoading).toBe(false);
   });
 
   it("getServerDetail 为空设置错误；loadRegistries 成功清除旧错误", async () => {
@@ -623,6 +686,29 @@ describe("技能市场自定义源失败反馈", () => {
       availableSources: [],
       marketSource: "",
     });
+  });
+
+  it("searchMarket 乱序响应不覆盖最新查询结果", async () => {
+    let resolveOld!: (value: unknown) => void;
+    const oldPromise = new Promise((resolve) => {
+      resolveOld = resolve;
+    });
+    skillServiceMock.searchMarket
+      .mockImplementationOnce(() => oldPromise)
+      .mockResolvedValueOnce([{ skill: { id: "new" }, source: "clawhub" }]);
+    const oldReq = useSkillStore.getState().searchMarket("old");
+    const newReq = useSkillStore.getState().searchMarket("new");
+    await newReq;
+    expect(
+      useSkillStore.getState().searchResults.map((r) => r.skill.id),
+    ).toEqual(["new"]);
+
+    resolveOld([{ skill: { id: "old" }, source: "clawhub" }]);
+    await oldReq;
+    expect(
+      useSkillStore.getState().searchResults.map((r) => r.skill.id),
+    ).toEqual(["new"]);
+    expect(useSkillStore.getState().isLoading).toBe(false);
   });
 
   it("addCustomSource/removeCustomSource 失败时抛错并写入 error", async () => {

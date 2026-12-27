@@ -191,6 +191,8 @@ describe('SkillSearchEngine 来源映射（#150）', () => {
       ['bad', 'not-a-url'],
       ['bad', 'http://insecure.example.com'],
       ['bad', 'https://127.0.0.1/api'],
+      ['clawhub', 'https://ok.example.com'],
+      ['GitHub', 'https://ok.example.com'],
     ];
     for (const [name, url] of cases) {
       try {

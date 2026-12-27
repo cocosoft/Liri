@@ -10,6 +10,10 @@ import {
 } from './session-handlers-utils';
 import { sendApiError } from './handler-utils';
 import { sendJsonPayload } from './jsonResponse';
+import {
+  canUseSessionAsSideChatSource,
+  nextSideChatTitle,
+} from '@modules/session/gateway/sideChatPolicy';
 
 const logger = getLogger('infra:http:session-sidechat');
 
@@ -40,11 +44,39 @@ export async function handleCreateSideChat(
       if (data.childTitle.trim().length > 0)
         childTitle = data.childTitle.trim();
     }
+    let titlePrefix: string | undefined;
+    if (data.titlePrefix !== undefined) {
+      if (typeof data.titlePrefix !== 'string') {
+        sendBadRequest(res, 'titlePrefix must be a string');
+        return;
+      }
+      if (data.titlePrefix.trim().length > 0) {
+        titlePrefix = data.titlePrefix.trim();
+      }
+    }
     const coreAPI = getCoreAPI();
     await coreAPI.ensureSessionsLoaded();
-    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
+    const source = await coreAPI.getSession(sessionId, {
+      skipMessageCounts: true,
+    });
+    if (!source) {
       sendNotFound(res, 'Session not found');
       return;
+    }
+    if (!canUseSessionAsSideChatSource(source)) {
+      sendBadRequest(
+        res,
+        'a side conversation cannot be created from a sidechat session'
+      );
+      return;
+    }
+    if (!childTitle) {
+      const sessions = await coreAPI.listSessions();
+      childTitle = nextSideChatTitle({
+        sourceId: sessionId,
+        sessions,
+        ...(titlePrefix ? { titlePrefix } : {}),
+      });
     }
     const result = await coreAPI.forkSession(sessionId, {
       sideChat: true,

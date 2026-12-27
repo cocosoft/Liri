@@ -654,6 +654,9 @@ const zhBase = {
     contentMatch: "正文",
     filterHistory: "历史记录",
     filterSidechat: "侧会话",
+    sidechatDefaultTitle: "侧边对话",
+    sessionTabBarLabel: "会话标签",
+    sessionTabClose: "关闭标签",
     filterPinned: "已固定",
     /** 2026-12-07（P2-1）：新增筛选 chip */
     filterRunning: "运行中",

@@ -584,6 +584,7 @@ export const sessionService = {
   createSideChatSession: (
     sourceId: string,
     childTitle?: string,
+    titlePrefix?: string,
   ): Promise<{
     success: boolean;
     sessionId: string;
@@ -602,7 +603,10 @@ export const sessionService = {
           sideChat: true;
         }>(
           ENDPOINTS.session.sideChat(sourceId),
-          childTitle ? { childTitle } : {},
+          {
+            ...(childTitle ? { childTitle } : {}),
+            ...(titlePrefix ? { titlePrefix } : {}),
+          },
         );
         if (!res.ok || !res.data) {
           throw new Error(

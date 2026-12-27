@@ -694,6 +694,9 @@ const enBase = {
     contentMatch: "Body",
     filterHistory: "History",
     filterSidechat: "Side chats",
+    sidechatDefaultTitle: "Side chat",
+    sessionTabBarLabel: "Session tabs",
+    sessionTabClose: "Close tab",
     filterPinned: "Pinned",
     /** 2026-12-07 (P2-1): additional filter chips */
     filterRunning: "Running",

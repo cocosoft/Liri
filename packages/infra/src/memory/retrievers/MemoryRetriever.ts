@@ -792,6 +792,18 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
   }
 
   /**
+   * 从目录强制重建索引（允许空结果清空，GitHub #191）。
+   * 供团队记忆目录等“文件由外部同步直接增删、无索引文件更新”的场景使用。
+   */
+  async rebuildFromDisk(): Promise<void> {
+    const memories = await this.scanner.scan(this.memoryDir);
+    this.buildMemoryIndexFromMemories(
+      memories.filter((memory) => isMemoryRecallable(memory))
+    );
+    await this.saveIndex();
+  }
+
+  /**
    * 从记忆列表构建索引
    * @param memories 记忆列表
    */

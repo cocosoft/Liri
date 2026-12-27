@@ -169,6 +169,8 @@ async function resolveTeamMemorySource(): Promise<TeamMemorySource> {
   const retriever = teamRetrieverCache.retriever;
   return {
     async search(query, limit) {
+      // GitHub #191：团队目录文件由同步任务直接增删，检索前强制按目录重建索引
+      await retriever.rebuildFromDisk();
       const memories = await retriever.hybridSearch(query, limit);
       return memories.map((m) => ({
         content: m.content ?? '',

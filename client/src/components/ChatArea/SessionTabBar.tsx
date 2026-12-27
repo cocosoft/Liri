@@ -1,0 +1,100 @@
+import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
+import { useSessionStore } from "../../stores/sessionStore";
+import { useSessionTabsStore } from "../../stores/sessionTabsStore";
+
+/**
+ * 2026-12-27（Phase 38 / Issue #55）：sidechat 独立标签条。
+ * 当前会话为 sidechat 时自动补齐父会话标签与侧会话标签，支持快速切换/关闭。
+ */
+export default function SessionTabBar() {
+  const { t } = useTranslation();
+  const tabs = useSessionTabsStore((s) => s.tabs);
+  const ensureTabs = useSessionTabsStore((s) => s.ensureSideChatTabs);
+  const closeTab = useSessionTabsStore((s) => s.closeTab);
+  const currentSession = useSessionStore((s) => s.currentSession);
+  const sessions = useSessionStore((s) => s.sessions);
+  const switchSession = useSessionStore((s) => s.switchSession);
+
+  const currentId = currentSession?.id;
+  const currentTitle = currentSession?.title;
+  const currentSideChat = currentSession?.sideChat === true;
+  const parentSessionId = currentSession?.parentSessionId;
+
+  useEffect(() => {
+    if (!currentId || !currentSideChat || !parentSessionId) return;
+    const parent = sessions.find((s) => s.id === parentSessionId);
+    ensureTabs({
+      child: {
+        id: currentId,
+        title: currentTitle || currentId,
+        parentSessionId,
+      },
+      parent: {
+        id: parentSessionId,
+        title: parent?.title || parentSessionId,
+      },
+    });
+  }, [
+    currentId,
+    currentTitle,
+    currentSideChat,
+    parentSessionId,
+    sessions,
+    ensureTabs,
+  ]);
+
+  if (tabs.length === 0) return null;
+
+  return (
+    <div
+      data-testid="session-tab-bar"
+      aria-label={t("chat.sessionTabBarLabel", "会话标签")}
+      className="flex items-center gap-1 px-3 py-1 border-b border-gray-200 dark:border-gray-700 bg-gray-100/70 dark:bg-gray-800/70 overflow-x-auto shrink-0"
+    >
+      {tabs.map((tab) => {
+        const liveTitle =
+          sessions.find((s) => s.id === tab.sessionId)?.title ||
+          tab.title ||
+          tab.sessionId;
+        const active = currentId === tab.sessionId;
+        return (
+          <div
+            key={tab.sessionId}
+            className={`flex items-center rounded-md text-[11px] border ${
+              active
+                ? "bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-100"
+                : "bg-transparent border-transparent text-gray-500 dark:text-gray-400 hover:bg-gray-200/70 dark:hover:bg-gray-700/60"
+            }`}
+          >
+            <button
+              type="button"
+              data-testid={`session-tab-${tab.sessionId}`}
+              onClick={() => {
+                if (!active) void switchSession(tab.sessionId);
+              }}
+              className="px-2 py-1 max-w-[180px] truncate"
+              title={liveTitle}
+            >
+              {tab.kind === "sidechat" ? "💬 " : "# "}
+              {liveTitle}
+            </button>
+            <button
+              type="button"
+              data-testid={`session-tab-close-${tab.sessionId}`}
+              aria-label={t("chat.sessionTabClose", "关闭标签")}
+              onClick={(event) => {
+                event.stopPropagation();
+                const next = closeTab(tab.sessionId, currentId);
+                if (next) void switchSession(next);
+              }}
+              className="px-1 py-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+            >
+              ×
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

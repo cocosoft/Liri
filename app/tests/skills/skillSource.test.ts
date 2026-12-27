@@ -219,6 +219,24 @@ describe('SkillSearchEngine 来源映射（#150）', () => {
     }
   });
 
+  test('sources.json 脏条目跳过且后续合法源保留', () => {
+    writeFileSync(
+      join(root, 'sources.json'),
+      JSON.stringify([
+        null,
+        { name: 'good-a', url: 'https://a.example.com' },
+        { name: 123, url: 'https://bad.example.com' },
+        { name: '', url: 'https://empty.example.com' },
+        { name: 'good-b', url: 'https://b.example.com', addedAt: 1 },
+      ]),
+      'utf-8'
+    );
+    const dirtyEngine = new SkillSearchEngine(makeAdapter('clawhub'));
+    const names = dirtyEngine.getSourceNames();
+    expect(names).toContain('good-a');
+    expect(names).toContain('good-b');
+  });
+
   test('历史遗留的内置同名自定义源可删除', () => {
     writeFileSync(
       join(root, 'sources.json'),

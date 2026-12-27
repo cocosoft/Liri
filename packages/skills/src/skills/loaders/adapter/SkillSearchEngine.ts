@@ -114,11 +114,18 @@ export class SkillSearchEngine {
   private loadSources(): void {
     try {
       if (!existsSync(this.sourcesPath)) return;
-      const data = JSON.parse(
-        readFileSync(this.sourcesPath, 'utf-8')
-      ) as SkillSourceEntry[];
-      for (const entry of data) {
-        this.sources.set(entry.name, entry.url);
+      const data: unknown = JSON.parse(readFileSync(this.sourcesPath, 'utf-8'));
+      if (!Array.isArray(data)) {
+        logger.warn('sources.json 格式非法，忽略自定义源');
+        return;
+      }
+      for (const item of data) {
+        if (!item || typeof item !== 'object') continue;
+        const entry = item as Partial<SkillSourceEntry>;
+        const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+        const url = typeof entry.url === 'string' ? entry.url.trim() : '';
+        if (!name || !url) continue;
+        this.sources.set(name, url);
       }
     } catch (error) {
       logger.warn('sources.json 损坏，忽略自定义源', error as Error);

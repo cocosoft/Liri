@@ -75,6 +75,14 @@ describe("MCPMarketDetailModal 仓库安全链接（Issue #292）", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
+  it("rating 超出范围时安全 clamp 并渲染五颗实心星", () => {
+    renderModal({
+      ...makeServer("https://github.com/example/mcp"),
+      rating: 9,
+    });
+    expect(screen.getByText(/★★★★★/)).toBeTruthy();
+  });
+
   it("操作中禁用已安装服务器的启停与卸载按钮", () => {
     renderModal(makeServer("https://github.com/example/mcp"), {
       isInstalled: true,

@@ -13,6 +13,7 @@ import ConfirmDialog from "../common/ConfirmDialog";
 import MarketErrorBanner from "../common/MarketErrorBanner";
 import { SkeletonCard } from "../common/Skeleton";
 import { mcpConfigDataToPayload } from "../../utils/mcpConfigForm";
+import { formatRatingStars } from "../../utils/ratingStars";
 
 const CATEGORIES = [
   { value: "all" },
@@ -213,10 +214,7 @@ function MCPMarketPage() {
   };
 
   // 评分星级
-  const getRatingStars = (rating: number) => {
-    const stars = Math.round(rating);
-    return "★".repeat(stars) + "☆".repeat(5 - stars);
-  };
+  const getRatingStars = (rating: number) => formatRatingStars(rating);
 
   // 状态标签
   const getStatusBadge = (name: string) => {

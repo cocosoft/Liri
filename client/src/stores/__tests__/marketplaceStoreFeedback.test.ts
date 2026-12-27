@@ -135,6 +135,82 @@ describe("插件市场 store 失败反馈", () => {
     expect(usePluginStore.getState().showDetail).toBe(false);
   });
 
+  it("能力/配置加载并发时旧请求不提前清空 loadingId", async () => {
+    let resolveCapA!: (value: unknown) => void;
+    let resolveCapB!: (value: unknown) => void;
+    pluginServiceMock.getCapabilities
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveCapA = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveCapB = resolve;
+          }),
+      );
+    const capState = (pluginId: string) => ({
+      pluginId,
+      declared: [],
+      granted: [],
+      missing: [],
+      unimplemented: [],
+      available: [],
+      enforced: false,
+    });
+    const capA = usePluginStore.getState().loadCapabilities("pa");
+    const capB = usePluginStore.getState().loadCapabilities("pb");
+    resolveCapA(capState("pa"));
+    await capA;
+    expect(usePluginStore.getState().capabilityLoadingId).toBe("pb");
+    resolveCapB(capState("pb"));
+    await capB;
+    expect(usePluginStore.getState().capabilityLoadingId).toBeNull();
+    expect(usePluginStore.getState().capabilityStates.pa).toEqual(
+      capState("pa"),
+    );
+    expect(usePluginStore.getState().capabilityStates.pb).toEqual(
+      capState("pb"),
+    );
+
+    let resolveCfgA!: (value: unknown) => void;
+    let resolveCfgB!: (value: unknown) => void;
+    pluginServiceMock.getConfig
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveCfgA = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveCfgB = resolve;
+          }),
+      );
+    const configState = (pluginId: string) => ({
+      pluginId,
+      items: [],
+      values: {},
+    });
+    const cfgA = usePluginStore.getState().loadConfig("pa");
+    const cfgB = usePluginStore.getState().loadConfig("pb");
+    resolveCfgA(configState("pa"));
+    await cfgA;
+    expect(usePluginStore.getState().configLoadingId).toBe("pb");
+    resolveCfgB(configState("pb"));
+    await cfgB;
+    expect(usePluginStore.getState().configLoadingId).toBeNull();
+    expect(usePluginStore.getState().configStates.pa).toEqual(
+      configState("pa"),
+    );
+    expect(usePluginStore.getState().configStates.pb).toEqual(
+      configState("pb"),
+    );
+  });
+
   it("getPluginDetail 为空设置错误且不打开详情", async () => {
     usePluginStore.setState({
       showDetail: false,
@@ -556,6 +632,70 @@ describe("MCP 市场 store 结果反馈", () => {
     ]);
     expect(useMCPStore.getState().error).toBeNull();
     expect(useMCPStore.getState().isLoading).toBe(false);
+  });
+
+  it("loadInstalled 乱序响应不覆盖最新列表", async () => {
+    let resolveOld!: (value: unknown) => void;
+    let resolveNew!: (value: unknown) => void;
+    mcpServiceMock.getInstalledServers
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOld = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveNew = resolve;
+          }),
+      );
+    const oldReq = useMCPStore.getState().loadInstalled();
+    const newReq = useMCPStore.getState().loadInstalled();
+    resolveNew([{ name: "new" }]);
+    await newReq;
+    resolveOld([{ name: "old" }]);
+    await oldReq;
+    expect(useMCPStore.getState().installedServers.map((s) => s.name)).toEqual([
+      "new",
+    ]);
+  });
+
+  it("loadAllTools 乱序响应不覆盖最新工具列表", async () => {
+    let resolveOld!: (value: unknown) => void;
+    let resolveNew!: (value: unknown) => void;
+    mcpServiceMock.listTools
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOld = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveNew = resolve;
+          }),
+      );
+    const tool = (name: string) => ({
+      name,
+      description: "",
+      server: "srv",
+      inputSchema: {},
+      enabled: true,
+      serverEnabled: true,
+    });
+    const oldReq = useMCPStore.getState().loadAllTools();
+    const newReq = useMCPStore.getState().loadAllTools();
+    expect(useMCPStore.getState().toolsLoading).toBe(true);
+    resolveNew({ tools: [tool("new")], total: 1 });
+    await newReq;
+    expect(useMCPStore.getState().allTools.map((t) => t.name)).toEqual(["new"]);
+    expect(useMCPStore.getState().toolsLoading).toBe(false);
+    resolveOld({ tools: [tool("old")], total: 1 });
+    await oldReq;
+    expect(useMCPStore.getState().allTools.map((t) => t.name)).toEqual(["new"]);
+    expect(useMCPStore.getState().toolsLoading).toBe(false);
   });
 
   it("getServerDetail 乱序响应不覆盖最新详情", async () => {

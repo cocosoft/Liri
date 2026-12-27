@@ -85,6 +85,10 @@ function withoutPluginKey<T>(
 
 let searchMarketRequestSeq = 0;
 let detailRequestSeq = 0;
+let capabilityLoadSeq = 0;
+const capabilityLoadTokens = new Map<string, number>();
+let configLoadSeq = 0;
+const configLoadTokens = new Map<string, number>();
 
 export const usePluginStore = create<PluginStoreState>((set, get) => ({
   searchResults: [],
@@ -256,13 +260,17 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   },
 
   loadCapabilities: async (pluginId) => {
+    const token = ++capabilityLoadSeq;
+    capabilityLoadTokens.set(pluginId, token);
     set({ capabilityLoadingId: pluginId, error: null });
     try {
       const state = await pluginMarketplaceService.getCapabilities(pluginId);
+      if (capabilityLoadTokens.get(pluginId) !== token) return;
       set((prev) => ({
         capabilityStates: { ...prev.capabilityStates, [pluginId]: state },
       }));
     } catch (err) {
+      if (capabilityLoadTokens.get(pluginId) !== token) return;
       handleClientError(err, {
         module: "stores:plugins",
         action: "loadCapabilities",
@@ -270,7 +278,12 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
       });
       set({ error: String(err) });
     } finally {
-      set({ capabilityLoadingId: null });
+      if (capabilityLoadTokens.get(pluginId) === token) {
+        capabilityLoadTokens.delete(pluginId);
+        if (get().capabilityLoadingId === pluginId) {
+          set({ capabilityLoadingId: null });
+        }
+      }
     }
   },
 
@@ -299,13 +312,17 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   },
 
   loadConfig: async (pluginId) => {
+    const token = ++configLoadSeq;
+    configLoadTokens.set(pluginId, token);
     set({ configLoadingId: pluginId, error: null });
     try {
       const view = await pluginMarketplaceService.getConfig(pluginId);
+      if (configLoadTokens.get(pluginId) !== token) return;
       set((prev) => ({
         configStates: { ...prev.configStates, [pluginId]: view },
       }));
     } catch (err) {
+      if (configLoadTokens.get(pluginId) !== token) return;
       handleClientError(err, {
         module: "stores:plugins",
         action: "loadConfig",
@@ -313,7 +330,12 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
       });
       set({ error: err instanceof Error ? err.message : String(err) });
     } finally {
-      set({ configLoadingId: null });
+      if (configLoadTokens.get(pluginId) === token) {
+        configLoadTokens.delete(pluginId);
+        if (get().configLoadingId === pluginId) {
+          set({ configLoadingId: null });
+        }
+      }
     }
   },
 

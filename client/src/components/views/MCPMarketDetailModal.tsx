@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useConfigStore } from "../../stores/configStore";
 import type { ServerDetail } from "../../services/mcpMarketplaceService";
 import { safeExternalHttpUrl } from "../../utils/externalUrl";
+import { formatRatingStars } from "../../utils/ratingStars";
 
 interface MCPMarketDetailModalProps {
   server: ServerDetail;
@@ -44,10 +45,7 @@ export function MCPMarketDetailModal({
     return server.sourceRegistry || t("mcp.thirdParty");
   };
 
-  const getRatingStars = (rating: number) => {
-    const stars = Math.round(rating);
-    return "★".repeat(stars) + "☆".repeat(5 - stars);
-  };
+  const getRatingStars = (rating: number) => formatRatingStars(rating);
 
   const repositoryUrl = safeExternalHttpUrl(server.repository);
 

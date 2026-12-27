@@ -256,6 +256,7 @@ export async function handleMediaSubtitleGenerate(
 
     const taskId = randomUUID();
     const inputPath = join(tempDir, `media_${taskId}${ext}`);
+    const tempFiles = new Set<string>([inputPath]);
 
     try {
       // 写入上传文件到临时目录
@@ -266,6 +267,7 @@ export async function handleMediaSubtitleGenerate(
       // 视频文件 → 先提取音频
       if (isVideoFile(fileName)) {
         audioPath = join(tempDir, `audio_${taskId}.wav`);
+        tempFiles.add(audioPath);
         const success = await videoProcessor.extractAudio(inputPath, audioPath);
         if (!success || !existsSync(audioPath)) {
           sendApiError(res, {
@@ -275,12 +277,6 @@ export async function handleMediaSubtitleGenerate(
           });
           return;
         }
-        // 清理视频临时文件
-        try {
-          unlinkSync(inputPath);
-        } catch (_err) {
-          // @ignore-catch: 临时文件清理失败不影响主流程（残留由系统临时目录回收）
-        }
       } else {
         audioPath = inputPath;
       }
@@ -288,19 +284,44 @@ export async function handleMediaSubtitleGenerate(
       // 读取音频数据并转录
       const audioData = readFileSync(audioPath);
 
+      // 统一入口：确保默认 STT Provider 已注册并真实可用（不隐式启用云端）
+      const { ensureSTTProvidersReady } =
+        await import('@openliri/service/services/voice/services/sttBootstrap');
+      const readiness = await ensureSTTProvidersReady();
+      if (!readiness.ready) {
+        sendApiError(res, {
+          status: 503,
+          code: 'service_unavailable',
+          message:
+            '语音识别服务不可用，请安装 faster-whisper/SenseVoice 或配置可用的 STT Provider',
+        });
+        return;
+      }
+
       const { STTRegistry } =
         await import('@openliri/service/services/voice/services/sttRegistry');
-
-      // 确保默认提供者已注册
-      if (STTRegistry.getAllProviders().length === 0) {
-        const { LocalSTTProvider } =
-          await import('@openliri/service/services/voice/services/localSTTProvider');
-        STTRegistry.register(new LocalSTTProvider());
-      }
 
       const sttResult = await STTRegistry.transcribe(audioData, {
         language: 'zh',
       });
+
+      // 全部 Provider 失败时返回空结果（provider 为空）；Provider 内部失败以
+      // result.error 表达。两种情况都必须显式失败，不能当成功空字幕返回。
+      if (!sttResult.provider || sttResult.error) {
+        const reason = sttResult.error?.message
+          ? `：${sttResult.error.message}`
+          : '';
+        await handleError(new Error(`字幕生成 STT 转录失败${reason}`), {
+          module: 'http:media',
+          action: 'subtitle_stt',
+        });
+        sendApiError(res, {
+          status: 503,
+          code: 'service_unavailable',
+          message: `语音识别服务失败或不可用${reason}`,
+        });
+        return;
+      }
 
       // 构建字幕条目
       const segments = buildSegments(
@@ -321,13 +342,6 @@ export async function handleMediaSubtitleGenerate(
       };
       subtitleCache.set(taskId, result);
 
-      // 清理音频临时文件
-      try {
-        unlinkSync(audioPath);
-      } catch (_err) {
-        // @ignore-catch: 临时音频文件清理失败不影响主流程（残留由系统临时目录回收）
-      }
-
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
@@ -341,14 +355,15 @@ export async function handleMediaSubtitleGenerate(
           downloadTxt: `/v1/media/subtitle/${taskId}/download?format=txt`,
         })
       );
-    } catch (err) {
-      // 清理临时文件
-      try {
-        unlinkSync(inputPath);
-      } catch (_err) {
-        // @ignore-catch: 临时文件清理失败不影响主流程（错误已由上层抛出处理）
+    } finally {
+      // 覆盖成功/失败/提前返回的所有临时文件清理（含视频提取出的音频）
+      for (const tempFile of tempFiles) {
+        try {
+          if (existsSync(tempFile)) unlinkSync(tempFile);
+        } catch (_err) {
+          // @ignore-catch: 临时文件清理失败不影响主流程（残留由系统临时目录回收）
+        }
       }
-      throw err;
     }
   } catch (err) {
     await handleError(err, {

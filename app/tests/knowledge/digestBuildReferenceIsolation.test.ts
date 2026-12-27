@@ -1,0 +1,56 @@
+/**
+ * Issue #1249：buildDigest 返回值不得暴露内部缓存引用。
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  getUserDataDirOverride,
+  setUserDataDirOverride,
+} from '@openliri/infra/environment';
+import { KnowledgeDigestService } from '@openliri/knowledge/KnowledgeDigestService';
+
+let home: string;
+let previousOverride: string | null;
+
+beforeEach(() => {
+  previousOverride = getUserDataDirOverride();
+  home = mkdtempSync(join(tmpdir(), 'kb-digest-build-refs-'));
+  setUserDataDirOverride(home);
+  const knowledgeDir = join(home, 'knowledge');
+  mkdirSync(knowledgeDir, { recursive: true });
+  writeFileSync(
+    join(knowledgeDir, 'a.md'),
+    '---\ntitle: A\ntags: [t1]\n---\n\nalpha content',
+    'utf-8'
+  );
+});
+
+afterEach(() => {
+  setUserDataDirOverride(previousOverride);
+  try {
+    rmSync(home, { recursive: true, force: true });
+  } catch {
+    // Windows 临时目录句柄释放滞后时交给系统清理
+  }
+});
+
+describe('摘要构建返回值引用隔离', () => {
+  it('修改 buildDigest 返回值不污染内部缓存', async () => {
+    const svc = new KnowledgeDigestService();
+    const built = await svc.buildDigest();
+    expect(built.docs).toHaveLength(1);
+    built.docs.push({ ...built.docs[0]!, path: 'fake.md', title: 'FAKE' });
+    built.docs[0]!.title = 'HACK';
+    built.docs[0]!.tags.push('HACK');
+
+    const all = await svc.getAllDigests();
+    expect(all).toHaveLength(1);
+    expect(all[0]?.title).toBe('A');
+    expect(all[0]?.tags).toEqual(['t1']);
+    const searched = await svc.searchDigest('alpha');
+    expect(searched[0]?.title).toBe('A');
+    expect(searched[0]?.tags).toEqual(['t1']);
+  });
+});

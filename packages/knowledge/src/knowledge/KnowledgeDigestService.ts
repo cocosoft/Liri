@@ -147,7 +147,7 @@ export class KnowledgeDigestService {
 
     logger.info(`摘要缓存已构建: ${docs.length} 个文档`);
 
-    return cache;
+    return { ...cache, docs: cache.docs.map(cloneDigest) };
   }
 
   /**

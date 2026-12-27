@@ -40,3 +40,10 @@ if (
 - 首行/闭合严格校验，坏文档不漏报、正常 frontmatter 不误报；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #1247`。
+
+## 实施结果（2026-12-27）
+
+- WikiLinter.checkMissingFrontmatter 按行严格校验：首行 trim 必须为 '---'（`---foo` 等报缺少 frontmatter），第 2 行起必须存在 trim 为 '---' 的闭合行（无闭合报未正确闭合）；正常 frontmatter 不误报。
+- 新增 `app/tests/knowledge/wikiLinterMissingFrontmatter.test.ts`（1 pass）。
+- 关联 issue：#1247（提交 `Fixes #1247` 后关闭）。
+

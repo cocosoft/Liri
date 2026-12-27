@@ -18,6 +18,15 @@ function baseName(path: string): string {
   return index >= 0 ? normalized.slice(index + 1) : normalized;
 }
 
+function normalizeWorktreePathForMatch(path: string): string {
+  let normalized = path.trim().replace(/\\/g, "/");
+  while (normalized.length > 1 && normalized.endsWith("/")) {
+    normalized = normalized.slice(0, -1);
+  }
+  if (/^[A-Za-z]:\//.test(normalized)) normalized = normalized.toLowerCase();
+  return normalized;
+}
+
 export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const [data, setData] = useState<ProjectWorktreesResult | null>(null);
@@ -171,11 +180,15 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
   }
 
   const renderWorktreeLastRun = (worktreePath: string) => {
+    const target = normalizeWorktreePathForMatch(worktreePath);
     const run =
       data.environment?.lastRuns?.find(
-        (item) => item.worktreePath === worktreePath,
+        (item) =>
+          normalizeWorktreePathForMatch(item.worktreePath) === target,
       ) ??
-      (data.environment?.lastRun?.worktreePath === worktreePath
+      (data.environment?.lastRun &&
+      normalizeWorktreePathForMatch(data.environment.lastRun.worktreePath) ===
+        target
         ? data.environment.lastRun
         : undefined);
     if (!run) return null;
@@ -215,7 +228,9 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
       )}
       {actionError && (
         <div className="rounded bg-red-50 p-2 text-red-600 dark:bg-red-900/20 dark:text-red-400">
-          <div>{actionError}</div>
+          <div className="max-h-48 overflow-auto whitespace-pre-wrap break-words">
+            {actionError}
+          </div>
           {actionDiff && (
             <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-black/5 p-1 font-mono text-[10px] dark:bg-black/30">
               {actionDiff}
@@ -224,7 +239,7 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
         </div>
       )}
       {actionMessage && (
-        <div className="rounded bg-green-50 p-2 text-green-700 dark:bg-green-900/20 dark:text-green-400">
+        <div className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-green-50 p-2 text-green-700 dark:bg-green-900/20 dark:text-green-400">
           {actionMessage}
         </div>
       )}

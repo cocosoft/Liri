@@ -2,7 +2,13 @@
  * Phase 2.4：工作区只读文件面板（列表 → 点击文件 → 文本预览）。
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -321,6 +327,90 @@ describe("ProjectWorkspaceFilesPanel", () => {
     fireEvent.click(screen.getByText("projects.filesPrevPage"));
     await waitFor(() => expect(screen.getByText("l1")).toBeTruthy());
     expect(readMock).toHaveBeenLastCalledWith("s1", "big.txt", { offset: 1 });
+  });
+
+  it("快速切换文件时旧读取响应不覆盖新预览", async () => {
+    listMock.mockResolvedValue({
+      path: "",
+      entries: [
+        { name: "a.txt", kind: "file" },
+        { name: "b.txt", kind: "file" },
+      ],
+      truncated: false,
+    });
+    let resolveA!: (value: unknown) => void;
+    const pendingA = new Promise((resolve) => {
+      resolveA = resolve;
+    });
+    readMock.mockImplementation((_sid: string, path: string) =>
+      path === "a.txt"
+        ? pendingA
+        : Promise.resolve({
+            absolutePath: "/ws/b.txt",
+            version: "v1",
+            bytes: 1,
+            offset: 1,
+            text: "content-B",
+            lines: 1,
+            eof: true,
+          }),
+    );
+
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("a.txt")).toBeTruthy());
+    fireEvent.click(screen.getByText("a.txt"));
+    fireEvent.click(screen.getByText("b.txt"));
+    await waitFor(() => expect(screen.getByText("content-B")).toBeTruthy());
+    await act(async () => {
+      resolveA({
+        absolutePath: "/ws/a.txt",
+        version: "v1",
+        bytes: 1,
+        offset: 1,
+        text: "content-A",
+        lines: 1,
+        eof: true,
+      });
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("content-A")).toBeNull();
+    expect(screen.getByText("content-B")).toBeTruthy();
+  });
+
+  it("旧请求失败或进入目录后返回不污染当前界面", async () => {
+    listMock.mockImplementation(async (_sid: string, path?: string) =>
+      path === "src"
+        ? {
+            path: "src",
+            entries: [{ name: "inner.ts", kind: "file" }],
+            truncated: false,
+          }
+        : {
+            path: "",
+            entries: [
+              { name: "a.txt", kind: "file" },
+              { name: "src", kind: "directory" },
+            ],
+            truncated: false,
+          },
+    );
+    let rejectA!: (err: Error) => void;
+    const pendingA = new Promise((_resolve, reject) => {
+      rejectA = reject;
+    });
+    readMock.mockReturnValueOnce(pendingA);
+
+    render(<ProjectWorkspaceFilesPanel sessionId="s1" />);
+    await waitFor(() => expect(screen.getByText("a.txt")).toBeTruthy());
+    fireEvent.click(screen.getByText("a.txt"));
+    fireEvent.click(screen.getByText("src"));
+    await waitFor(() => expect(screen.getByText("inner.ts")).toBeTruthy());
+    await act(async () => {
+      rejectA(new Error("stale boom"));
+      await Promise.resolve();
+    });
+    expect(screen.queryByText("stale boom")).toBeNull();
+    expect(screen.getByText("inner.ts")).toBeTruthy();
   });
 
   it("刷新按钮重新列举当前目录", async () => {

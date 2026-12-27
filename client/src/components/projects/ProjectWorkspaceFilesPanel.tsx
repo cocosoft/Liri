@@ -63,6 +63,7 @@ export function ProjectWorkspaceFilesPanel({
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const searchSeqRef = useRef(0);
+  const previewSeqRef = useRef(0);
 
   const clearSearch = () => {
     searchSeqRef.current += 1;
@@ -83,6 +84,7 @@ export function ProjectWorkspaceFilesPanel({
     setPreviewEof(true);
     setPreviewPageLines(0);
     setLineInput("1");
+    previewSeqRef.current += 1;
     searchSeqRef.current += 1;
     setSearchInput("");
     setSearchQuery(null);
@@ -154,23 +156,30 @@ export function ProjectWorkspaceFilesPanel({
     );
   }
 
-  const loadPreviewPage = async (targetPath: string, offset: number) => {
+  const loadPreviewPage = async (
+    targetPath: string,
+    offset: number,
+    seq: number = ++previewSeqRef.current,
+  ) => {
     setError(null);
     try {
       const page = await workspaceFilesService.read(sessionId, targetPath, {
         offset,
       });
+      if (seq !== previewSeqRef.current) return;
       setPreviewOffset(page.offset);
       setPreviewEof(page.eof);
       setPreviewPageLines(Math.max(1, page.lines));
       setLineInput(String(page.offset));
       setPreviewText(page.text);
     } catch (e) {
+      if (seq !== previewSeqRef.current) return;
       setError(e instanceof Error ? e.message : String(e));
     }
   };
 
   const openFilePreview = async (target: string) => {
+    const seq = ++previewSeqRef.current;
     setPreviewPath(target);
     setPreviewText(null);
     setPreviewImage(null);
@@ -183,17 +192,20 @@ export function ProjectWorkspaceFilesPanel({
     if (imageMime) {
       try {
         const payload = await workspaceFilesService.readBytes(sessionId, target);
+        if (seq !== previewSeqRef.current) return;
         setPreviewImage(`data:${imageMime};base64,${payload.dataBase64}`);
       } catch (e) {
+        if (seq !== previewSeqRef.current) return;
         setError(e instanceof Error ? e.message : String(e));
       }
       return;
     }
-    await loadPreviewPage(target, 1);
+    await loadPreviewPage(target, 1, seq);
   };
 
   const handleEntryClick = async (entry: WorkspaceDirectoryEntry) => {
     if (entry.kind === "directory") {
+      previewSeqRef.current += 1;
       setPreviewPath(null);
       setPreviewText(null);
       setPreviewImage(null);
@@ -233,6 +245,7 @@ export function ProjectWorkspaceFilesPanel({
     match: WorkspaceFileSearchResult["matches"][number],
   ) => {
     if (match.kind === "directory") {
+      previewSeqRef.current += 1;
       clearSearch();
       setPreviewPath(null);
       setPreviewText(null);

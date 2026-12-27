@@ -76,6 +76,7 @@ export const enKnowledgeAgentic = {
     // —— AgentRuntimePanel (runtime panel) ——
     runtime: {
       title: "Runtime",
+      loadFailed: "Failed to load runtime data. Please try again.",
       pausedSuffix: " (new delegations paused)",
       refreshing: "Refreshing...",
       activeLabel: "Active: {{n}}",
@@ -791,6 +792,8 @@ export const enKnowledgeAgentic = {
     batchEnable: "Batch Enable",
     batchDisable: "Batch Disable",
     batchUninstall: "Batch Uninstall",
+    confirmBatchUninstallTitle: "Uninstall selected MCP servers?",
+    confirmBatchUninstallMsg: "Uninstall {{count}} selected MCP servers?",
     clearSelection: "Clear Selection",
     operating: "Processing...",
     selectedCount: "{{count}} selected",

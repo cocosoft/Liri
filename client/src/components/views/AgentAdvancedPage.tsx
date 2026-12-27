@@ -65,24 +65,57 @@ function AgentAdvancedPage() {
     setLoading(true);
     setError(null);
     try {
-      const [catalogRes, controlRes, soulRes] = await Promise.all([
-        http.get<CatalogResponse>("/v1/agents/catalog"),
-        http.get<{ agents: ActiveAgent[] }>("/v1/agents/control"),
-        http.get<{ data: { content: string } }>("/v1/soul"),
-      ]);
-      setCatalog(catalogRes.entries ?? []);
-      const validStrategies = buildStrategyOptions(catalogRes.entries ?? []);
-      const preferred = catalogRes.defaultStrategy;
-      setCurrentStrategy(
-        preferred && validStrategies.some((s) => s.id === preferred)
-          ? preferred
-          : validStrategies[0]?.id || "general",
-      );
-      setActiveAgents(controlRes.agents ?? []);
-      setSoulContent(soulRes.data?.content ?? "");
-    } catch (e) {
-      handleClientError(e, { module: "views:AgentAdvanced", action: "load" });
-      setError(e instanceof Error ? e.message : String(e));
+      const [catalogResult, controlResult, soulResult] =
+        await Promise.allSettled([
+          http.get<CatalogResponse>("/v1/agents/catalog"),
+          http.get<{ agents: ActiveAgent[] }>("/v1/agents/control"),
+          http.get<{ data: { content: string } }>("/v1/soul"),
+        ]);
+
+      if (catalogResult.status === "fulfilled") {
+        const entries = catalogResult.value.entries ?? [];
+        setCatalog(entries);
+        const validStrategies = buildStrategyOptions(entries);
+        const preferred = catalogResult.value.defaultStrategy;
+        setCurrentStrategy(
+          preferred && validStrategies.some((s) => s.id === preferred)
+            ? preferred
+            : validStrategies[0]?.id || "general",
+        );
+      } else {
+        const err = catalogResult.reason;
+        handleClientError(err, {
+          module: "views:AgentAdvanced",
+          action: "loadCatalog",
+        });
+        setCatalog([]);
+        setError(err instanceof Error ? err.message : String(err));
+      }
+
+      if (controlResult.status === "fulfilled") {
+        setActiveAgents(controlResult.value.agents ?? []);
+      } else {
+        handleClientError(controlResult.reason, {
+          module: "views:AgentAdvanced",
+          action: "loadControl",
+        });
+        setActiveAgents([]);
+      }
+
+      if (soulResult.status === "fulfilled") {
+        setSoulContent(soulResult.value.data?.content ?? "");
+      } else {
+        const err = soulResult.reason;
+        handleClientError(err, {
+          module: "views:AgentAdvanced",
+          action: "loadSoul",
+        });
+        setSoulContent("");
+        setSoulMessage({
+          type: "error",
+          text: err instanceof Error ? err.message : String(err),
+        });
+      }
     } finally {
       setLoading(false);
     }
@@ -215,7 +248,7 @@ function AgentAdvancedPage() {
         )}
 
         <div className="space-y-6">
-          {!loading && !error && activeTab === "strategy" && (
+          {!loading && activeTab === "strategy" && (
             <>
               <AgentStrategySelector
                 isDark={isDark}
@@ -240,7 +273,7 @@ function AgentAdvancedPage() {
             </>
           )}
 
-          {!loading && !error && activeTab === "swarm" && (
+          {!loading && activeTab === "swarm" && (
             <>
               <AgentSwarmView
                 isDark={isDark}
@@ -254,7 +287,7 @@ function AgentAdvancedPage() {
             </>
           )}
 
-          {!loading && !error && activeTab === "identity" && (
+          {!loading && activeTab === "identity" && (
             <AgentIdentityConfig
               isDark={isDark}
               content={soulContent}
@@ -265,7 +298,7 @@ function AgentAdvancedPage() {
             />
           )}
 
-          {!loading && !error && activeTab === "bindings" && (
+          {!loading && activeTab === "bindings" && (
             <AgentModelBindingConfig isDark={isDark} />
           )}
         </div>

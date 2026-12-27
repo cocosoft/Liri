@@ -135,3 +135,38 @@ describe("AgentRuntimePanel —— 失败归因渲染（接线期③ ③-A）", 
     expect(screen.getAllByText(/归因（起点/)).toHaveLength(1);
   });
 });
+
+describe("AgentRuntimePanel —— 加载容错与活跃角色展示（issue #311）", () => {
+  beforeEach(() => {
+    mockGet.mockReset();
+  });
+
+  it("runs 失败时保留 control 活跃代理并显示错误，DB 角色显示 roleAgentId", async () => {
+    mockGet.mockImplementation((url: string) => {
+      if (url.startsWith("/v1/agents/control")) {
+        return Promise.resolve({
+          spawn: { paused: false },
+          agents: [
+            {
+              id: "x-role-run-311",
+              name: "架构师任务",
+              type: "custom",
+              roleAgentId: "architect",
+              status: "running",
+              startTime: 1700000000000,
+            },
+          ],
+        });
+      }
+      return Promise.reject(new Error("runs failed"));
+    });
+
+    render(<AgentRuntimePanel isDark={false} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/architect/)).toBeTruthy();
+    });
+    expect(screen.queryByText(/custom/)).toBeNull();
+    expect(screen.getByText(/加载失败/)).toBeTruthy();
+  });
+});

@@ -20,6 +20,7 @@ interface ActiveAgentItem {
   id: string;
   name: string;
   type: string;
+  roleAgentId?: string;
   status: string;
   startTime: number;
 }
@@ -152,6 +153,7 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
   const [control, setControl] = useState<AgentControlInfo | null>(null);
   const [runs, setRuns] = useState<AgentRunItem[]>([]);
   const [runtimeLoading, setRuntimeLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   /**
    * 加载运行态（活跃投影）+ 最近运行台账（含"来源"列）。
@@ -161,18 +163,23 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
   const loadRuntime = useCallback(async () => {
     setRuntimeLoading(true);
     try {
-      const [controlInfo, runsInfo] = await Promise.all([
+      const [controlResult, runsResult] = await Promise.allSettled([
         http.get<AgentControlInfo>("/v1/agents/control"),
         http.get<{ total: number; runs: AgentRunItem[] }>(
           "/v1/agents/runs?limit=20",
         ),
       ]);
-      setControl(controlInfo);
-      setRuns(runsInfo?.runs ?? []);
+      if (controlResult.status === "fulfilled") {
+        setControl(controlResult.value);
+      }
+      if (runsResult.status === "fulfilled") {
+        setRuns(runsResult.value?.runs ?? []);
+      }
+      setLoadError(
+        controlResult.status === "rejected" || runsResult.status === "rejected",
+      );
     } catch {
-      // 运行态查询失败不覆盖角色列表的错误态：置空即可（面板显示"暂无"）
-      setControl(null);
-      setRuns([]);
+      setLoadError(true);
     } finally {
       setRuntimeLoading(false);
     }
@@ -221,6 +228,15 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
         </button>
       </div>
 
+      {loadError && (
+        <div
+          className={`mb-2 text-xs ${isDark ? "text-red-300" : "text-red-600"}`}
+          role="alert"
+        >
+          {t("agent.runtime.loadFailed")}
+        </div>
+      )}
+
       {/* 活跃代理（内存投影；`/v1/agents/control`） */}
       <div
         className={`text-xs mb-3 ${isDark ? "text-gray-400" : "text-gray-500"}`}
@@ -231,7 +247,7 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
         {control && control.agents.length > 0 && (
           <span className="ml-2">
             {control.agents
-              .map((a) => `${statusIcon(a.status)} ${a.type}`)
+              .map((a) => `${statusIcon(a.status)} ${a.roleAgentId ?? a.type}`)
               .join("  ")}
           </span>
         )}

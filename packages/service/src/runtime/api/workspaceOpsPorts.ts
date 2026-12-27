@@ -728,7 +728,7 @@ export interface WorkspaceOpsPort {
   projectWorktreeRemove(
     repoPath: string,
     worktreePath: string,
-    options?: { snapshot?: boolean }
+    options?: { snapshot?: boolean; blockedReason?: string }
   ): Promise<{ ok: boolean; message: string; error?: string; snapshot?: string }>;
 
   projectWorktreeAction(

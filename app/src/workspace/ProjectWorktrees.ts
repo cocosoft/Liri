@@ -151,7 +151,7 @@ export async function handoffProjectWorktree(
 export async function removeProjectWorktree(
   repoPath: string,
   worktreePath: string,
-  options?: { snapshot?: boolean }
+  options?: { snapshot?: boolean; blockedReason?: string }
 ): Promise<ProjectWorktreeHandoffResult> {
   const recordCleanup = (
     status: ProjectWorktreeCleanupRecord['status'],
@@ -165,6 +165,14 @@ export async function removeProjectWorktree(
       ...(snapshot ? { snapshot } : {}),
       recordedAt: Date.now(),
     });
+  if (options?.blockedReason) {
+    recordCleanup('retained', options.blockedReason);
+    return {
+      ok: false,
+      message: '工作树清理被阻塞，已保留',
+      error: options.blockedReason,
+    };
+  }
   try {
     const { loadWorktreeEnvironment } = await import('@modules/workspaces');
     if (loadWorktreeEnvironment(repoPath)?.retainWorktrees === true) {

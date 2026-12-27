@@ -1483,7 +1483,7 @@ export class DomainSnapshotOps {
       projectWorktreeRemove: (
         repoPath: string,
         worktreePath: string,
-        options?: { snapshot?: boolean }
+        options?: { snapshot?: boolean; blockedReason?: string }
       ) =>
         import('@modules/workspace/ProjectWorktrees').then((m) =>
           m.removeProjectWorktree(repoPath, worktreePath, options)

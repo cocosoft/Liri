@@ -48,7 +48,7 @@ export const agentService = {
       return await http.get<AgentProgress>(ENDPOINTS.agentTasks.byId(id));
     } catch (e) {
       handleClientError(e, { module: "services:agent", action: "getTask" });
-      return { agentId: id, state: "unknown", progress: 0, message: "" };
+      throw e;
     }
   },
 
@@ -198,7 +198,7 @@ export const agentService = {
         module: "services:agent",
         action: "getTaskState",
       });
-      return null;
+      throw e;
     }
   },
 

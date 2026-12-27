@@ -198,9 +198,7 @@ describe("FileService（HTTP 单一实现，F-05）", () => {
   // 而 getFileStats 仍走真实 HTTP ⇒ /files 空态与统计同屏。改为统一走 HTTP：
   // 后端不可用时上抛真实错误，由页面展示错误态（不再伪装成空目录）。
   it("listDir 后端不可用时上抛（不再静默返回空数组）", async () => {
-    await expect(fileService.listDir("/")).rejects.toThrow(
-      "无法列出目录内容",
-    );
+    await expect(fileService.listDir("/")).rejects.toThrow("无法列出目录内容");
   });
 
   it("readFile 后端不可用时上抛", async () => {
@@ -253,6 +251,18 @@ describe("AgentService (backend unavailable)", () => {
 
   it("cancelTask throws when backend unavailable", async () => {
     await expect(agentService.cancelTask("any-id")).rejects.toThrow(
+      "Mocked: no backend",
+    );
+  });
+
+  it("getTask throws when backend unavailable", async () => {
+    await expect(agentService.getTask("any-id")).rejects.toThrow(
+      "Mocked: no backend",
+    );
+  });
+
+  it("getTaskState throws when backend unavailable", async () => {
+    await expect(agentService.getTaskState("any-id")).rejects.toThrow(
       "Mocked: no backend",
     );
   });

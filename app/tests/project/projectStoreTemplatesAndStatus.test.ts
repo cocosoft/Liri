@@ -1,5 +1,5 @@
 import { describe, it, expect, afterAll } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, sep } from 'path';
 import { ProjectStore } from '@modules/workspace/ProjectStore';
@@ -88,6 +88,30 @@ describe('ProjectStore.relocate — 同路径归一化 noop', () => {
     expect(moved?.noop).toBe(false);
     expect(moved?.project.sandboxPath).toBe(other);
     expect(store.get(p.id)?.sandboxPath).toBe(other);
+  });
+});
+
+describe('ProjectStore.list — legacy 异名文件防护', () => {
+  it('legacy 文件名与内部 id 不一致时跳过，不覆盖已有新项目', () => {
+    const caseDir = join(liriDir, 'legacy-mismatch-case');
+    const store = new ProjectStore(caseDir, new WorkItemStore(caseDir));
+    const project = store.create({
+      workspaceId: 'default',
+      name: '新项目',
+      delaySandbox: true,
+    });
+    const storeDir = join(caseDir, 'projects');
+    writeFileSync(
+      join(storeDir, 'ghost.json'),
+      JSON.stringify({ ...project, name: '旧覆盖' }),
+      'utf8'
+    );
+
+    const list = store.list();
+    const matches = list.filter((p) => p.id === project.id);
+    expect(matches).toHaveLength(1);
+    expect(matches[0].name).toBe('新项目');
+    expect(existsSync(join(storeDir, 'ghost', 'project.json'))).toBe(false);
   });
 });
 

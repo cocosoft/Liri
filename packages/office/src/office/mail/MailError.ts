@@ -1,7 +1,11 @@
 /**
  * 邮件领域错误（HTTP 层按 code 映射状态码，避免依赖错误文案字符串匹配）
  */
-export type MailErrorCode = 'INVALID_UID';
+export type MailErrorCode =
+  | 'INVALID_UID'
+  | 'NOT_CONFIGURED'
+  | 'AUTH_FAILED'
+  | 'SEND_FAILED';
 
 export class MailError extends Error {
   readonly code: MailErrorCode;

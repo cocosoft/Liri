@@ -8,6 +8,7 @@ import { Logger, LogLevel } from '@openliri/infra/monitoring';
 import { EmailConfigService } from './EmailConfigService';
 import { assertKeyFingerprint, resolvePlainPassword } from './crypto';
 import { buildImapClientConfig } from './imapConfig';
+import { MailError } from '../mail/MailError';
 
 const logger = new Logger({
   module: 'mail:email',
@@ -145,7 +146,7 @@ export class EmailReader {
   async inbox(limit: number = 20): Promise<EmailSummary[]> {
     const accounts = this.configService.getAccounts();
     if (accounts.length === 0) {
-      throw new Error('MAIL_AUTH_FAILED: 未配置邮箱账户');
+      throw new MailError('NOT_CONFIGURED', 'MAIL_AUTH_FAILED: 未配置邮箱账户');
     }
 
     const account = accounts[0];
@@ -243,7 +244,7 @@ export class EmailReader {
     logger.info('IMAP 邮件搜索', { query, limit });
     const accounts = this.configService.getAccounts();
     if (accounts.length === 0) {
-      throw new Error('MAIL_AUTH_FAILED: 未配置邮箱账户');
+      throw new MailError('NOT_CONFIGURED', 'MAIL_AUTH_FAILED: 未配置邮箱账户');
     }
     if (!query) return [];
 
@@ -354,7 +355,9 @@ export class EmailReader {
    */
   async markRead(uid: number, read: boolean): Promise<void> {
     const accounts = this.configService.getAccounts();
-    if (accounts.length === 0) throw new Error('未配置邮箱账户');
+    if (accounts.length === 0) {
+      throw new MailError('NOT_CONFIGURED', '未配置邮箱账户');
+    }
 
     const { ImapFlow } = await this.getImapFlow();
     const client = new ImapFlow(this.buildImapConfig(accounts[0]));
@@ -384,7 +387,9 @@ export class EmailReader {
    */
   async deleteMessage(uid: number): Promise<void> {
     const accounts = this.configService.getAccounts();
-    if (accounts.length === 0) throw new Error('未配置邮箱账户');
+    if (accounts.length === 0) {
+      throw new MailError('NOT_CONFIGURED', '未配置邮箱账户');
+    }
 
     const { ImapFlow } = await this.getImapFlow();
     const client = new ImapFlow(this.buildImapConfig(accounts[0]));

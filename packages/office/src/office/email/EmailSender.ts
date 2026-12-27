@@ -19,6 +19,7 @@ import type { EmailSendArgs, EmailSendResult } from '../mail/types';
 import { EmailConfigService } from './EmailConfigService';
 import type { EmailAccount } from '../mail/types';
 import { assertKeyFingerprint, resolvePlainPassword } from './crypto';
+import { MailError } from '../mail/MailError';
 
 const logger = new Logger({
   module: 'mail:email',
@@ -35,7 +36,10 @@ export function selectEmailAccount(
   accountId?: string
 ): EmailAccount {
   if (accounts.length === 0) {
-    throw new Error('MAIL_AUTH_FAILED: 未配置邮箱账户，请先执行 mail:config');
+    throw new MailError(
+      'NOT_CONFIGURED',
+      'MAIL_AUTH_FAILED: 未配置邮箱账户，请先执行 mail:config'
+    );
   }
   const requested = accountId?.trim();
   if (requested) {
@@ -43,7 +47,10 @@ export function selectEmailAccount(
       (account) => account.id === requested || account.user === requested
     );
     if (!matched) {
-      throw new Error(`MAIL_SEND_FAILED: 未找到指定邮箱账户: ${requested}`);
+      throw new MailError(
+        'SEND_FAILED',
+        `MAIL_SEND_FAILED: 未找到指定邮箱账户: ${requested}`
+      );
     }
     return matched;
   }
@@ -111,7 +118,7 @@ export class EmailSender {
     const toList = splitAddressList(envelope.to);
     const ccList = splitAddressList(envelope.cc);
     if (toList.length === 0) {
-      throw new Error('MAIL_SEND_FAILED: 收件人不能为空');
+      throw new MailError('SEND_FAILED', 'MAIL_SEND_FAILED: 收件人不能为空');
     }
 
     // B3：附件白名单与交付面统一（与 EmailChannel 共用同一校验）
@@ -138,7 +145,8 @@ export class EmailSender {
     } catch (error) {
       // G-17：发送失败释放占位配额（checkRateLimit 已同步占位递增）
       if (sendCountThisMinute > 0) sendCountThisMinute--;
-      throw new Error(
+      throw new MailError(
+        'SEND_FAILED',
         `MAIL_SEND_FAILED: ${error instanceof Error ? error.message : String(error)}`
       );
     } finally {
@@ -159,7 +167,10 @@ export class EmailSender {
     assertKeyFingerprint(account);
     const host = account.smtpHost?.trim() ?? '';
     if (!host) {
-      throw new Error('MAIL_SEND_FAILED: 邮箱账户未配置 smtpHost');
+      throw new MailError(
+        'SEND_FAILED',
+        'MAIL_SEND_FAILED: 邮箱账户未配置 smtpHost'
+      );
     }
     const base: SmtpTransportConfig = {
       host,
@@ -172,7 +183,8 @@ export class EmailSender {
     };
     if (account.authMethod === 'oauth2') {
       if (!account.accessToken) {
-        throw new Error(
+        throw new MailError(
+          'AUTH_FAILED',
           'MAIL_AUTH_FAILED: OAuth2 账户缺少 accessToken，请重新授权邮箱账户'
         );
       }
@@ -201,7 +213,10 @@ export class EmailSender {
     return attachments.map((att) => {
       const checked = validateDeliveryAttachmentPath(att.path ?? '');
       if (!checked.ok) {
-        throw new Error(`MAIL_SEND_FAILED: ${checked.reason}`);
+        throw new MailError(
+          'SEND_FAILED',
+          `MAIL_SEND_FAILED: ${checked.reason}`
+        );
       }
       const ext =
         checked.attachment.filename.split('.').pop()?.toLowerCase() ?? '';
@@ -223,7 +238,10 @@ export class EmailSender {
       minuteWindow = now;
     }
     if (sendCountThisMinute >= 10) {
-      throw new Error('MAIL_SEND_FAILED: 每分钟最多发送 10 封邮件');
+      throw new MailError(
+        'SEND_FAILED',
+        'MAIL_SEND_FAILED: 每分钟最多发送 10 封邮件'
+      );
     }
     // G-17：检查与占位递增在同一同步段完成（无 await 间隙），并发请求不会全部通过检查突破限流
     sendCountThisMinute++;

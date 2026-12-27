@@ -7,6 +7,7 @@ import {
   selectEmailAccount,
 } from '@openliri/office/email/EmailSender';
 import type { EmailAccount } from '@openliri/office/mail/types';
+import { MailError } from '@openliri/office/mail/MailError';
 import { buildMailSendArgs } from '@openliri/office/mail/tools/MailSendTool';
 
 describe('B3-1 邮件发送参数透传', () => {
@@ -65,6 +66,33 @@ describe('B3-1 邮件发送参数透传', () => {
       /未找到指定邮箱账户/
     );
     expect(() => selectEmailAccount([], undefined)).toThrow(/未配置邮箱账户/);
+  });
+
+  it('selectEmailAccount 抛 MailError 且带稳定错误码（CS02）', () => {
+    const capture = (fn: () => unknown): unknown => {
+      try {
+        fn();
+        return null;
+      } catch (err) {
+        return err;
+      }
+    };
+    const notConfigured = capture(() => selectEmailAccount([], undefined));
+    expect(notConfigured).toBeInstanceOf(MailError);
+    expect((notConfigured as MailError).code).toBe('NOT_CONFIGURED');
+    expect((notConfigured as Error).message).toContain('未配置邮箱账户');
+
+    const accounts = [
+      {
+        id: 'acc-1',
+        provider: 'custom',
+        authMethod: 'password',
+        user: 'one@example.com',
+      },
+    ] as EmailAccount[];
+    const missing = capture(() => selectEmailAccount(accounts, 'acc-x'));
+    expect(missing).toBeInstanceOf(MailError);
+    expect((missing as MailError).code).toBe('SEND_FAILED');
   });
 
   it('buildMailSendArgs：解析 cc/attachments 逗号列表并透传 htmlBody', () => {

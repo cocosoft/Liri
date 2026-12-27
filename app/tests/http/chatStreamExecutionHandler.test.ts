@@ -91,7 +91,8 @@ const coreAPIStub = {
   getChatRequestOps: () =>
     import('../../src/entrypoints/coreApiAppDepsFacades').then((m) =>
       m.createChatRequestOpsFacade()()
-    ),  chatManager: chatManagerStub,
+    ),
+  chatManager: chatManagerStub,
   getChatManager: () => chatManagerStub,
   chat: async () => ({ content: '' }),
   // 包装一层：每个用例替换 `chatStreamImpl` 即可切换流行为

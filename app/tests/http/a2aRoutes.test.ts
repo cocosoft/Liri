@@ -41,7 +41,8 @@ setCoreApiAppDeps(
     a2aPort: createA2APortFacade(),
     fastModeState: createFastModeStateFacade(),
   })
-);import {
+);
+import {
   A2A_UNCERTAINTY_REQUEST_HEADER,
   LIRI_UNCERTAINTY_KEY,
 } from '@modules/types/uncertainty';

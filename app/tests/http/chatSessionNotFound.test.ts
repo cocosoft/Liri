@@ -27,7 +27,8 @@ const coreAPIStub = {
   getChatRequestOps: () =>
     import('../../src/entrypoints/coreApiAppDepsFacades').then((m) =>
       m.createChatRequestOpsFacade()()
-    ),  chatManager: {
+    ),
+  chatManager: {
     canUseSession: async (sessionId: string) => {
       checked.push(sessionId);
       return sessionUsable;

@@ -362,9 +362,23 @@ export async function migrateLegacyData(): Promise<MigrationResult | null> {
       if (wtMap && typeof wtMap === "object") {
         for (const [id, wt] of Object.entries(wtMap) as [
           string,
-          { name?: string; path?: string; description?: string },
+          {
+            name?: string;
+            path?: string;
+            description?: string;
+            workspaceSource?: string;
+            workspaceType?: string;
+          },
         ][]) {
           if (!id || !wt.name) continue;
+          // Phase 0.1：系统模块工作区（chat/media/office 等）不是项目，不迁移
+          if (
+            wt.workspaceSource === "system" ||
+            wt.workspaceType === "module" ||
+            wt.workspaceType === "chat"
+          ) {
+            continue;
+          }
           worktrees.push({
             id,
             name: wt.name,

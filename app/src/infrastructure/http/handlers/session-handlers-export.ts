@@ -8,6 +8,7 @@ import type { HandlerCtx } from './handler-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { handleError } from '@openliri/infra/error';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
+import { updateWorkspaceSessionLedger } from './workspaceSessionLedger';
 import {
   tryParseJson,
   sendBadRequest,
@@ -67,6 +68,16 @@ export async function handleForkSession(
       return;
     }
 
+    // 2026-12-27 Issue #1297：fork 子会话继承项目归属后挂入项目 session ledger
+    if (result.session?.id) {
+      await updateWorkspaceSessionLedger(
+        result.session.id,
+        result.session.metadata as Record<string, unknown> | undefined,
+        'attach'
+      );
+      // 2026-12-27 Issue #971：fork 新建会话后广播，其他标签页/窗口会话列表同步
+      ctx.broadcastEvent('session:created', { id: result.session.id });
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({

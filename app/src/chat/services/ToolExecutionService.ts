@@ -379,6 +379,11 @@ export interface ToolExecutionDeps {
   ): Promise<string | null>;
   getSessionWorkspacePath(sessionId?: string): string | null | undefined;
   getSessionWorkspaceId(sessionId?: string): string | undefined;
+  /** Phase 1.2：工具请求切换当前会话工作目录（允许在流式轮次内调用） */
+  updateSessionWorkspace?: (
+    sessionId: string,
+    workspacePath: string
+  ) => Promise<boolean>;
   /**
    * U-02 v2 / P3（2026-10-20）：会话是否声明**工作区严格边界**
    * （`metadata.workspaceStrict === true`，目前仅 AlwaysOn 隔离轮设置）。
@@ -1044,6 +1049,12 @@ export class ToolExecutionService {
     const context: Record<string, unknown> = {
       toolUseId: req.toolCallId,
       sessionId: req.sessionId,
+      ...(this.deps.updateSessionWorkspace && req.sessionId
+        ? {
+            updateSessionWorkspace: (workspacePath: string) =>
+              this.deps.updateSessionWorkspace!(req.sessionId!, workspacePath),
+          }
+        : {}),
       ...(effectivePermissionMode === PermissionMode.BYPASS
         ? {
             policyContext: {
@@ -1704,6 +1715,15 @@ export class ToolExecutionService {
         const context = {
           toolUseId: normalizedToolCall.id,
           sessionId: toolCall.sessionId,
+          ...(this.deps.updateSessionWorkspace && toolCall.sessionId
+            ? {
+                updateSessionWorkspace: (workspacePath: string) =>
+                  this.deps.updateSessionWorkspace!(
+                    toolCall.sessionId!,
+                    workspacePath
+                  ),
+              }
+            : {}),
           // PTC：本轮模型可见工具面（供 code_run 冻结 pinned 快照）
           ...(visibleToolNames ? { visibleToolNames } : {}),
           // PTC Phase 3：工作区快照（子调用前比对，切换即中止程序）

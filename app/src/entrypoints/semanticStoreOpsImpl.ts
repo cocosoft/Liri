@@ -10,8 +10,7 @@ import type { SemanticStorePort } from '@openliri/service/runtime/api/knowledgeO
 export async function createSemanticStore(
   indexDir: string
 ): Promise<SemanticStorePort> {
-  const { SemanticStore } =
-    await import('@openliri/knowledge/semantic/store');
+  const { SemanticStore } = await import('@openliri/knowledge/semantic/store');
   const { globalEmbeddingManager } = await import('@modules/ai');
   await globalEmbeddingManager.initialize();
   const store = new SemanticStore(

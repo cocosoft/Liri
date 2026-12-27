@@ -88,8 +88,7 @@ export async function createTaskOpsPort(): Promise<TaskOpsPort> {
 
     // ---- Cron（P2：句柄**自持会话**，生命周期由调用方管理，与改动前一致）----
     createCronJobStore: async () => {
-      const { CronJobStore } =
-        await import('@modules/tasks/cron/CronJobStore');
+      const { CronJobStore } = await import('@modules/tasks/cron/CronJobStore');
       // T25-02 补（2026-10-25）：按**当前身份**取库（此前钉死 `resolveDbPath()` ⇒ 租户读到本地库）。
       const { resolveTenantDbPath } =
         await import('@openliri/infra/environment');
@@ -118,8 +117,7 @@ export async function createTaskOpsPort(): Promise<TaskOpsPort> {
     },
     createCronService: async () => {
       const { CronService } = await import('@modules/tasks/cron/CronService');
-      const { CronJobStore } =
-        await import('@modules/tasks/cron/CronJobStore');
+      const { CronJobStore } = await import('@modules/tasks/cron/CronJobStore');
       const { resolveTenantDbPath } =
         await import('@openliri/infra/environment');
       const store = new CronJobStore(resolveTenantDbPath());
@@ -181,8 +179,7 @@ export async function createTaskOpsPort(): Promise<TaskOpsPort> {
       return started && scheduler ? scheduler.getStatus() : null;
     },
     computeNextCronRun: async (expr: string, nowMs: number) => {
-      const { computeNextCronRun } =
-        await import('@openliri/infra/utils/cron');
+      const { computeNextCronRun } = await import('@openliri/infra/utils/cron');
       return computeNextCronRun(expr, nowMs);
     },
 

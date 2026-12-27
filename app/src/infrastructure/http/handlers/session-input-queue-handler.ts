@@ -7,6 +7,7 @@ import {
   planSessionInputReorder,
   planSessionInputStart,
   planSessionInputUpdate,
+  readSessionQueueEvents,
   SESSION_INPUT_STATUS,
 } from '@modules/session/kernel/SessionInputQueue';
 import type { HandlerCtx } from './handler-utils';
@@ -73,9 +74,7 @@ export async function handleGetSessionInputQueue(
       sendNotFound(res, 'Session not found');
       return;
     }
-    const { events } = await coreAPI.getSessionEvents(sessionId, {
-      limit: 1_000_000_000,
-    });
+    const events = await readSessionQueueEvents(coreAPI, sessionId);
     const all = deriveSessionInputQueue(events);
     const observation = await coreAPI.getSessionObservation(sessionId);
     sendJsonPayload(
@@ -125,9 +124,7 @@ export async function handleUpdateSessionInput(
       sendNotFound(res, 'Session not found');
       return;
     }
-    const { events } = await coreAPI.getSessionEvents(sessionId, {
-      limit: 1_000_000_000,
-    });
+    const events = await readSessionQueueEvents(coreAPI, sessionId);
     const plan = planSessionInputUpdate(events, inputId, data.text);
     if (!plan.ok) {
       sendApiError(res, {
@@ -197,9 +194,7 @@ export async function handleReorderSessionInputs(
       sendNotFound(res, 'Session not found');
       return;
     }
-    const { events } = await coreAPI.getSessionEvents(sessionId, {
-      limit: 1_000_000_000,
-    });
+    const events = await readSessionQueueEvents(coreAPI, sessionId);
     const plan = planSessionInputReorder(events, data.inputIds as string[]);
     if (!plan.ok) {
       sendApiError(res, {
@@ -268,9 +263,7 @@ export async function handleStartSessionInput(
       sendNotFound(res, 'Session not found');
       return;
     }
-    const { events } = await coreAPI.getSessionEvents(sessionId, {
-      limit: 1_000_000_000,
-    });
+    const events = await readSessionQueueEvents(coreAPI, sessionId);
     const plan = planSessionInputStart(events, inputId);
     if (!plan.ok) {
       sendApiError(res, {
@@ -420,9 +413,7 @@ export async function handleCancelSessionInput(
       sendNotFound(res, 'Session not found');
       return;
     }
-    const { events } = await coreAPI.getSessionEvents(sessionId, {
-      limit: 1_000_000_000,
-    });
+    const events = await readSessionQueueEvents(coreAPI, sessionId);
     const item = deriveSessionInputQueue(events).find(
       (i) => i.inputId === inputId
     );

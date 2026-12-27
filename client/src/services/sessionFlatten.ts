@@ -46,6 +46,8 @@ export function flattenSession<S extends Session | null>(session: S): S {
       section?: string;
       metadataRevision?: number;
       sideChat?: boolean;
+      parentSessionId?: string;
+      autoResumeMode?: string;
     };
   };
   const rawAutonomy =
@@ -62,6 +64,13 @@ export function flattenSession<S extends Session | null>(session: S): S {
     rawSandboxLevel === "standard" ||
     rawSandboxLevel === "full"
       ? rawSandboxLevel
+      : undefined;
+  const rawAutoResumeMode = raw.metadata?.autoResumeMode;
+  const autoResumeMode: "resume" | "ask" | "off" | undefined =
+    rawAutoResumeMode === "resume" ||
+    rawAutoResumeMode === "ask" ||
+    rawAutoResumeMode === "off"
+      ? rawAutoResumeMode
       : undefined;
   const rawSessionType =
     raw.metadata?.sessionType ??
@@ -143,5 +152,10 @@ export function flattenSession<S extends Session | null>(session: S): S {
       ? { archivedAt: raw.metadata.archivedAt }
       : {}),
     ...(raw.metadata?.sideChat === true ? { sideChat: true } : {}),
+    ...(typeof raw.metadata?.parentSessionId === "string" &&
+    raw.metadata.parentSessionId.length > 0
+      ? { parentSessionId: raw.metadata.parentSessionId }
+      : {}),
+    ...(autoResumeMode ? { autoResumeMode } : {}),
   };
 }

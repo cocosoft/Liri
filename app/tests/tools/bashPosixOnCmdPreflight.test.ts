@@ -21,6 +21,9 @@ function makeContext(): ToolUseContext {
     options: {} as ToolUseContext['options'],
     abortController: new AbortController(),
     readFileState: {},
+    // 2026-12-26（Phase 31）：本组用例验证 POSIX-on-cmd 预检；需先通过安全门
+    // ask 层（autoApproved 仅跳过 ask，硬拦截照跑），否则会先返回 permission_denied。
+    policyContext: { autoApproved: true },
   } as unknown as ToolUseContext;
 }
 

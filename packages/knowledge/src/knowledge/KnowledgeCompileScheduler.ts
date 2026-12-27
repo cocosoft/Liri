@@ -245,7 +245,12 @@ export class KnowledgeCompileScheduler implements SchedulerLifecycle {
           errors: result.errors.length,
         },
       });
-      logger.info('定时编译完成', {
+      // 2026-12-26：空转（0 编译 0 错误）降为 debug，避免每 5 分钟重复 info（my28 段 98 条）
+      const completionLog =
+        result.compiled === 0 && result.errors.length === 0
+          ? logger.debug.bind(logger)
+          : logger.info.bind(logger);
+      completionLog('定时编译完成', {
         compiled: result.compiled,
         skipped: result.skipped,
         errors: result.errors.length,

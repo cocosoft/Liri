@@ -92,6 +92,7 @@ async function listRoles(): Promise<CommandResult> {
     }
     return { success: true, message: lines.join('\n') };
   } catch (error) {
+    /* @ignore-catch — failure() 内部调用 handleError 上报，返回结构化失败 */
     return failure(error, 'listRoles', '查询失败');
   }
 }
@@ -129,6 +130,7 @@ async function addRole(params: string[]): Promise<CommandResult> {
     await storage.saveRole(role);
     return { success: true, message: `已添加角色 ${name}（id: ${role.id}）` };
   } catch (error) {
+    /* @ignore-catch — failure() 内部调用 handleError 上报，返回结构化失败 */
     return failure(error, 'addRole', '添加失败');
   }
 }
@@ -192,6 +194,7 @@ async function bindRole(params: string[]): Promise<CommandResult> {
       message: `已为角色 ${roleName} 绑定 ${action} ${toolName}(${operation})，规则 ${rule.id}；工具判定立即生效`,
     };
   } catch (error) {
+    /* @ignore-catch — failure() 内部调用 handleError 上报，返回结构化失败 */
     return failure(error, 'bindRole', '绑定失败');
   }
 }
@@ -223,6 +226,7 @@ async function unbindRole(params: string[]): Promise<CommandResult> {
       message: `已移除角色 ${roleName} 对 ${toolName} 的 ${matched.length} 条绑定`,
     };
   } catch (error) {
+    /* @ignore-catch — failure() 内部调用 handleError 上报，返回结构化失败 */
     return failure(error, 'unbindRole', '移除失败');
   }
 }
@@ -273,6 +277,7 @@ async function removeRole(params: string[]): Promise<CommandResult> {
         `${detachedUsers > 0 ? `，并从 ${detachedUsers} 个用户的角色里摘除` : ''}）`,
     };
   } catch (error) {
+    /* @ignore-catch — failure() 内部调用 handleError 上报，返回结构化失败 */
     return failure(error, 'removeRole', '删除失败');
   }
 }
@@ -330,6 +335,7 @@ async function listUsers(): Promise<CommandResult> {
     }
     return { success: true, message: lines.join('\n') };
   } catch (error) {
+    /* @ignore-catch — failure() 内部调用 handleError 上报，返回结构化失败 */
     return failure(error, 'listUsers', '查询失败');
   }
 }
@@ -373,6 +379,7 @@ async function addUser(params: string[]): Promise<CommandResult> {
       message: `已添加用户 ${name}（角色: ${roleName}）`,
     };
   } catch (error) {
+    /* @ignore-catch — failure() 内部调用 handleError 上报，返回结构化失败 */
     return failure(error, 'addUser', '添加失败');
   }
 }
@@ -401,6 +408,7 @@ async function setUserRole(params: string[]): Promise<CommandResult> {
     });
     return { success: true, message: `用户 ${name} 的角色已改为 ${roleRaw}` };
   } catch (error) {
+    /* @ignore-catch — failure() 内部调用 handleError 上报，返回结构化失败 */
     return failure(error, 'setUserRole', '修改失败');
   }
 }
@@ -484,6 +492,7 @@ async function bindUser(params: string[]): Promise<CommandResult> {
         (autoRegistered ? AUTO_REGISTERED_NOTE : ''),
     };
   } catch (error) {
+    /* @ignore-catch — failure() 内部调用 handleError 上报，返回结构化失败 */
     return failure(error, 'bindUser', '绑定失败');
   }
 }
@@ -512,6 +521,7 @@ async function unbindUser(params: string[]): Promise<CommandResult> {
       message: `已移除用户 ${name} 对 ${toolName} 的 ${matched.length} 条绑定`,
     };
   } catch (error) {
+    /* @ignore-catch — failure() 内部调用 handleError 上报，返回结构化失败 */
     return failure(error, 'unbindUser', '移除失败');
   }
 }
@@ -540,6 +550,7 @@ async function removeUser(params: string[]): Promise<CommandResult> {
       message: `已删除用户 ${name}（连带 ${rules.length} 条绑定规则）`,
     };
   } catch (error) {
+    /* @ignore-catch — failure() 内部调用 handleError 上报，返回结构化失败 */
     return failure(error, 'removeUser', '删除失败');
   }
 }
@@ -595,6 +606,7 @@ async function listResources(): Promise<CommandResult> {
     }
     return { success: true, message: lines.join('\n') };
   } catch (error) {
+    /* @ignore-catch — failure() 内部调用 handleError 上报，返回结构化失败 */
     return failure(error, 'listResources', '查询失败');
   }
 }
@@ -641,6 +653,7 @@ async function addResource(params: string[]): Promise<CommandResult> {
       message: `已添加资源 ${type} ${path}（id: ${resource.id}）`,
     };
   } catch (error) {
+    /* @ignore-catch — failure() 内部调用 handleError 上报，返回结构化失败 */
     return failure(error, 'addResource', '添加失败');
   }
 }
@@ -710,6 +723,7 @@ async function bindResource(params: string[]): Promise<CommandResult> {
       message: `已为资源 ${path} 绑定 ${action}(${operation})，规则 ${rule.id}；判定立即生效`,
     };
   } catch (error) {
+    /* @ignore-catch — failure() 内部调用 handleError 上报，返回结构化失败 */
     return failure(error, 'bindResource', '绑定失败');
   }
 }
@@ -744,6 +758,7 @@ async function unbindResource(params: string[]): Promise<CommandResult> {
       message: `已移除资源 ${path} 的 ${matched.length} 条绑定`,
     };
   } catch (error) {
+    /* @ignore-catch — failure() 内部调用 handleError 上报，返回结构化失败 */
     return failure(error, 'unbindResource', '移除失败');
   }
 }
@@ -778,6 +793,7 @@ async function removeResource(params: string[]): Promise<CommandResult> {
       message: `已删除资源 ${type} ${path}（连带 ${rules.length} 条绑定规则）`,
     };
   } catch (error) {
+    /* @ignore-catch — failure() 内部调用 handleError 上报，返回结构化失败 */
     return failure(error, 'removeResource', '删除失败');
   }
 }

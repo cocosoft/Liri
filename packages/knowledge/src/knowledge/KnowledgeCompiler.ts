@@ -392,7 +392,14 @@ export class KnowledgeCompiler {
       const graphAborted = await this.maybeAutoExtractGraph(rawFiles, result);
       if (graphAborted) return result;
 
-      logger.info(
+      // 2026-12-26：空转（0 源文件 / 0 页面 / 0 错误）降为 debug，避免周期刷屏
+      const compileLog =
+        result.compiled === 0 &&
+        result.pagesCreated === 0 &&
+        result.errors.length === 0
+          ? logger.debug.bind(logger)
+          : logger.info.bind(logger);
+      compileLog(
         `many-to-many 编译完成: ${result.compiled} 个源文件, ` +
           `${result.pagesCreated} 个页面, ${result.skipped} 个跳过, ` +
           `${result.errors.length} 个错误`

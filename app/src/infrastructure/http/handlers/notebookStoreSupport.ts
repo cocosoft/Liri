@@ -10,8 +10,7 @@ import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import type { MarkdownCell, Notebook } from '@openliri/tool-office';
 export const NOTE_METADATA_KEY = 'liriNote';
 export const MARKDOWN_ID_PREFIX = 'md:';
-/** 外部 `.md`（Tauri 对话框/用户显式打开）短期授权：默认 30 分钟、最多 100 条 */
-export const DEFAULT_EXTERNAL_MD_GRANT_TTL_MS = 30 * 60 * 1000;
+/** 外部 `.md`（Tauri 对话框/用户显式打开）短期授权：最多 100 条 */
 export const MAX_EXTERNAL_MD_GRANTS = 100;
 export const SNAPSHOT_DIR_NAME = '.snapshots';
 export const TRASH_DIR_NAME = '.trash';
@@ -55,7 +54,7 @@ export interface NoteAuditEntry {
 
 /** 进程级签名密钥：id 不可被客户端伪造；重启后由重新拉取列表/打开路径重新签发 */
 export const MARKDOWN_ID_SECRET = randomBytes(32);
-export const externalMdGrantTtlMs = DEFAULT_EXTERNAL_MD_GRANT_TTL_MS;
+
 export const externalMarkdownGrants = new Map<string, number>();
 
 /** 结构化的 Markdown 笔记错误（携带 HTTP 状态，避免按错误文案正则判态） */

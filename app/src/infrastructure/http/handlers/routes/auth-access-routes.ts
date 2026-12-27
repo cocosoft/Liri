@@ -95,9 +95,7 @@ export async function dispatchAuthAccessRoutes(
   if (handled) return true;
 
   // ---- Office / doc / mail / calendar 模块 API（2026-12-27 P1-2 切片 12：经入口层门面） ----
-  if (
-    await getCoreAPI().dispatchOfficeRoutes(method, url, req, res)
-  )
+  if (await getCoreAPI().dispatchOfficeRoutes(method, url, req, res))
     return true;
 
   // ---- Git Context (Phase 3) ----

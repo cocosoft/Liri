@@ -61,7 +61,9 @@ export interface EventLogAppendResult {
     | 'write-error'
     | 'invalid-event'
     /** TB-14/E1-a：会话目录已不存在（被外部进程软删除）⇒ 主动放弃落盘，非真实写失败 */
-    | 'session-dir-missing';
+    | 'session-dir-missing'
+    /** 2026-12-27 P0-2：单事件超过 MAX_EVENT_BYTES（防不可回收巨型事件行） */
+    | 'event-too-large';
   /** 当前 tailSeq */
   tailSeq: number;
   /** H11：本次写入发生 seq 冲突纠正时的纠正后 seq（供调用方同步 data.callSeq 等派生字段） */

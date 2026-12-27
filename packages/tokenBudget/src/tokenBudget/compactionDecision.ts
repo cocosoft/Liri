@@ -165,8 +165,10 @@ export function decideCompaction(input: CompactionDecisionInput): {
   // ⇒ 每轮强制走完整压缩（含 Tier3 LLM）。真机实测：同一会话 161 次 trigger、
   // 150 次 Tier2 applied、5 次 Tier3 60s 超时，形成压缩抖动。
   //
-  // 现口径：软信号降级为 `warn`（只走 Tier1/2 毫秒级路径，不升级 Tier3）；
-  // 且与其它 trigger 分支同口径消费 `antiFlapping`（连续压不动 ⇒ 明确 skip）。
+  // 现口径（2026-12-27 Phase 38 进一步收口）：低水位消息数软信号**不再触发压缩**，
+  // 仅 `skip` 并保留原因。此前返回 warn 会进入 cheap compaction 尝试（UI 展示“正在压缩历史”
+  // 并可能清理/裁剪历史工具结果），用户打开/继续会话时感知为“默认压缩之前消息”；
+  // 水位未达 warn 时无需任何压缩，等接近窗口再由常规 warn/trigger 档处理。
   if (
     input.messageCount > MESSAGE_COUNT_FALLBACK &&
     ratio > 0.3 &&
@@ -182,10 +184,10 @@ export function decideCompaction(input: CompactionDecisionInput): {
       };
     }
     return {
-      decision: 'warn',
+      decision: 'skip',
       calibratedTotal,
       ratio,
-      reason: `message count ${input.messageCount} > ${MESSAGE_COUNT_FALLBACK} (token ratio ${(ratio * 100).toFixed(1)}% below warn) — cheap compaction only, no Tier3`,
+      reason: `message count ${input.messageCount} > ${MESSAGE_COUNT_FALLBACK} but token ratio ${(ratio * 100).toFixed(1)}% below warn — no compaction`,
     };
   }
   if (ratio >= input.thresholds.compact) {

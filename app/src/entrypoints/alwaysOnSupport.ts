@@ -377,7 +377,7 @@ export async function collectProjects(
   try {
     for (const name of Object.keys(await listAll())) workspaceIds.add(name);
   } catch {
-    // 注册表不可读 ⇒ 仅 default（不阻断启动）
+    /* @ignore-catch — 注册表不可读 ⇒ 仅 default（不阻断启动） */
   }
 
   const byId = new Map<string, AlwaysOnProject>();

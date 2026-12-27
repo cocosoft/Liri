@@ -12,6 +12,10 @@ export enum CapabilityCategory {
   SPECIAL = 'special',
 }
 
+/** 能力表 / 任务能力映射表名（单一事实源） */
+export const CAPABILITIES_TABLE = 'model_capabilities';
+export const TASK_MAPPINGS_TABLE = 'task_capability_mappings';
+
 /**
  * 分类的**显示顺序**（唯一真源：顺序 = 数组下标 + 1；不在其中 ⇒ 落 99）。
  *

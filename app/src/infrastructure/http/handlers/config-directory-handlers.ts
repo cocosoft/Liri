@@ -79,6 +79,7 @@ function copyDirectory(
         }
       }
     } catch (err) {
+      /* @ignore-catch — 错误收集到 errors[] 随迁移结果返回给调用方 */
       errors.push(`复制 ${srcPath} 失败: ${(err as Error).message}`);
     }
   }
@@ -259,6 +260,10 @@ export async function handleSetDataDirectory(
         fs.writeFileSync(testFile, '');
         fs.unlinkSync(testFile);
       } catch (err) {
+        await handleError(err, {
+          module: 'http:config',
+          action: 'set_data_directory_check_writable',
+        });
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(
           JSON.stringify({
@@ -574,6 +579,10 @@ export async function handleSetProjectsDirectory(
       fs.writeFileSync(probe, '');
       fs.unlinkSync(probe);
     } catch (err) {
+      await handleError(err, {
+        module: 'http:config',
+        action: 'set_projects_directory_check_writable',
+      });
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({

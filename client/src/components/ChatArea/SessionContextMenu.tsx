@@ -29,6 +29,9 @@ interface SessionContextMenuProps {
   /** 2026-12-25：归档/取消归档 */
   isArchived?: boolean;
   onToggleArchive?: (sessionId: string) => void;
+  /** 2026-12-26（Phase 17）：异常会话恢复 */
+  isAbnormal?: boolean;
+  onRecoverStale?: (sessionId: string) => void;
 }
 
 function SessionContextMenu({
@@ -47,6 +50,8 @@ function SessionContextMenu({
   onShowDetail,
   isArchived = false,
   onToggleArchive,
+  isAbnormal = false,
+  onRecoverStale,
 }: SessionContextMenuProps) {
   const { t } = useTranslation();
   // P3-6 修复：菜单位置按实际尺寸钳制到视口内——原实现直接 style={{left:x,top:y}}，
@@ -132,6 +137,16 @@ function SessionContextMenu({
         </button>
       )}
       <div className="border-t border-gray-100 dark:border-gray-700 my-1" />
+      {isAbnormal && onRecoverStale && (
+        <button
+          type="button"
+          onClick={() => onRecoverStale(sessionId)}
+          className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-900/30 transition-colors"
+          data-testid="recover-stale-session"
+        >
+          🛠️ {t("chat.recoverStaleSession", "恢复异常会话")}
+        </button>
+      )}
       {onCompact && (
         <button
           onClick={() => onCompact(sessionId)}

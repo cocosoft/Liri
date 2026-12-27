@@ -96,6 +96,7 @@ export function parseJsonArray(raw: string | null | undefined): string[] {
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch {
+    /* @ignore-catch — 历史字段非法 JSON 视为空数组 */
     return [];
   }
 }

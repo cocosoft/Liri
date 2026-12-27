@@ -40,7 +40,6 @@ export function getStepLoopFactory(): StepLoopFactory | undefined {
   return stepLoopFactory;
 }
 
-
 /**
  * lro/supplementQueue.ts — B6（2026-11-09）：步骤空隙期间的补充需求暂存
  *

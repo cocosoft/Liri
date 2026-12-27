@@ -44,7 +44,8 @@ import { CacheService } from '@openliri/infra/cache/CacheService';
 // P1-5（2026-11-05）：用户面计数口径（单一事实源在 infra；与运行时读接口共用）
 import { computeConversationCounts } from '@openliri/infra/utils/sessionCounts';
 
-import { getLogger } from '@openliri/infra/monitoring';
+import { getLogger, getMemoryPressureMonitor } from '@openliri/infra/monitoring';
+import { configManager } from '@openliri/infra/config';
 import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
 import { renameToTrashWithRetry } from './trashRename';
 const logger = getLogger('session:storage:FileSystemUnifiedStorage');
@@ -612,16 +613,77 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
    * loadMessages 反向去重幂等，逐出后再次访问重新加载安全。
    */
   private static readonly MESSAGE_CACHE_MAX = 50;
+  /** 2026-12-26（Phase 35）：消息缓存默认字节预算（可用 env 覆盖） */
+  private static readonly MESSAGE_CACHE_DEFAULT_MAX_BYTES = 128 * 1024 * 1024;
   private messageAccessOrder: string[] = [];
+  private messageCacheEvictions = 0;
 
-  private async ensureMessagesLoaded(sessionId: string): Promise<void> {
+  /** 诊断/测试：消息缓存会话数、估算字节与逐出计数 */
+  getMessageCacheStats(): {
+    sessions: number;
+    maxSessions: number;
+    maxBytes: number;
+    estimatedBytes: number;
+    evictions: number;
+  } {
+    let estimatedBytes = 0;
+    for (const msgs of this.messages.values()) {
+      estimatedBytes += this.estimateMessagesBytes(msgs);
+    }
+    return {
+      sessions: this.messages.size,
+      maxSessions: this.messageCacheMaxCount(),
+      maxBytes: this.messageCacheMaxBytes(),
+      estimatedBytes,
+      evictions: this.messageCacheEvictions,
+    };
+  }
+
+  private messageCacheMaxCount(): number {
+    const level = getMemoryPressureMonitor().currentLevel();
+    if (level >= 2) return 16;
+    if (level === 1) return 32;
+    return FileSystemUnifiedStorage.MESSAGE_CACHE_MAX;
+  }
+
+  private messageCacheMaxBytes(): number {
+    const raw = configManager.env('SESSION_MESSAGE_CACHE_MAX_BYTES', '');
+    const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+    const base =
+      Number.isFinite(parsed) && parsed > 0
+        ? parsed
+        : FileSystemUnifiedStorage.MESSAGE_CACHE_DEFAULT_MAX_BYTES;
+    const level = getMemoryPressureMonitor().currentLevel();
+    if (level >= 2) return Math.max(16 * 1024 * 1024, Math.floor(base * 0.25));
+    if (level === 1) return Math.max(32 * 1024 * 1024, Math.floor(base * 0.5));
+    return base;
+  }
+
+  private estimateMessagesBytes(messages: UnifiedMessage[]): number {
+    let bytes = 0;
+    for (const msg of messages) {
+      const content = msg.content as unknown;
+      bytes +=
+        typeof content === 'string'
+          ? content.length
+          : JSON.stringify(content ?? '').length;
+      // 结构字段（id/role/metadata/tool_calls 等）近似常量开销
+      bytes += 256;
+    }
+    return bytes;
+  }
+
+  private async ensureMessagesLoaded(
+    sessionId: string,
+    skipMissingReconciliation = false
+  ): Promise<void> {
     if (this.messages.has(sessionId)) {
       this.touchMessageAccess(sessionId);
       return;
     }
     let pending = this.messageLoads.get(sessionId);
     if (!pending) {
-      pending = this.loadMessages(sessionId);
+      pending = this.loadMessages(sessionId, skipMissingReconciliation);
       this.messageLoads.set(sessionId, pending);
       void pending.finally(() => {
         if (this.messageLoads.get(sessionId) === pending)
@@ -640,10 +702,16 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
   }
 
   private evictMessageCacheIfNeeded(): void {
+    const maxCount = this.messageCacheMaxCount();
+    const maxBytes = this.messageCacheMaxBytes();
+    let totalBytes = 0;
+    for (const msgs of this.messages.values()) {
+      totalBytes += this.estimateMessagesBytes(msgs);
+    }
     let guard = this.messageAccessOrder.length;
     while (
-      this.messageAccessOrder.length >
-        FileSystemUnifiedStorage.MESSAGE_CACHE_MAX &&
+      (this.messageAccessOrder.length > maxCount ||
+        totalBytes > maxBytes) &&
       guard-- > 0
     ) {
       const oldest = this.messageAccessOrder.shift();
@@ -653,14 +721,20 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
         this.messageAccessOrder.push(oldest);
         continue;
       }
+      const evicted = this.messages.get(oldest);
+      if (evicted) totalBytes -= this.estimateMessagesBytes(evicted);
       this.messages.delete(oldest);
       this.appendCounts.delete(oldest);
       this.appendBytes.delete(oldest);
       this.duplicateAppendBytes.delete(oldest);
+      this.messageCacheEvictions += 1;
     }
   }
 
-  private async loadMessages(sessionId: string): Promise<void> {
+  private async loadMessages(
+    sessionId: string,
+    skipMissingReconciliation = false
+  ): Promise<void> {
     // A（2026-09-26）：读**实体所在分区**的消息文件（历史分区会话不再恒 ENOENT）
     const root = this.rootFor(sessionId);
     const filePath = messagesFilePath(root, sessionId);
@@ -718,14 +792,19 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       // 仅文件不存在/IO 失败等整体异常才置空（与旧行为一致）
+      this.messages.set(sessionId, []);
+      this.messageCounts.set(sessionId, 0);
+      // 2026-12-26（Phase 34）：删除路径读取 messageIds 时缺文件属预期（空会话），
+      // 静默返回且不触发 K-6 自愈（外层 deleteSession 正在执行）。
+      if (skipMissingReconciliation && code === 'ENOENT') {
+        return;
+      }
       logger.warn('loadMessages:读取消息文件失败', {
         sessionId,
         filePath,
         code,
         error: String(error),
       });
-      this.messages.set(sessionId, []);
-      this.messageCounts.set(sessionId, 0);
 
       // K-6 P2 会话 ENOENT 自愈：messages.jsonl ENOENT 但 session.json 存在
       // → 磁盘会话目录部分文件丢失（messages.jsonl 被删但元数据还在），
@@ -1413,6 +1492,138 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     });
   }
 
+  /** 回收站扫描根（当前桶 + 历史分区 + 顶层旧布局） */
+  private trashRoots(): string[] {
+    return [
+      ...new Set([
+        this.basePath,
+        ...this.legacyRoots,
+        resolveLegacySessionsDir(),
+      ]),
+    ];
+  }
+
+  async listTrashSessions(): Promise<
+    import('./UnifiedStorage.js').TrashSessionEntry[]
+  > {
+    const items: import('./UnifiedStorage.js').TrashSessionEntry[] = [];
+    for (const root of this.trashRoots()) {
+      const trashRoot = path.join(root, '.trash');
+      let entries: Dirent[];
+      try {
+        entries = await fs.readdir(trashRoot, { withFileTypes: true });
+      } catch {
+        // @ignore-catch — 无 .trash 属正常路径
+        continue;
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const sep = entry.name.lastIndexOf('_');
+        if (sep <= 0) continue;
+        const sessionId = entry.name.slice(0, sep);
+        const ts = Number(entry.name.slice(sep + 1));
+        if (!ts || !Number.isFinite(ts)) continue;
+        const dir = path.join(trashRoot, entry.name);
+        let title: string | undefined;
+        let messageCount: number | undefined;
+        try {
+          const raw = await fs.readFile(
+            path.join(dir, 'session.json'),
+            'utf-8'
+          );
+          const parsed = JSON.parse(raw) as {
+            title?: unknown;
+            metadata?: { messageCount?: unknown };
+          };
+          if (typeof parsed.title === 'string') title = parsed.title;
+          if (typeof parsed.metadata?.messageCount === 'number') {
+            messageCount = parsed.metadata.messageCount;
+          }
+        } catch {
+          // @ignore-catch — 损坏/无元数据仍列出，恢复时再校验
+        }
+        items.push({
+          trashId: entry.name,
+          sessionId,
+          deletedAt: ts,
+          ...(title ? { title } : {}),
+          ...(messageCount !== undefined ? { messageCount } : {}),
+        });
+      }
+    }
+    return items.sort((a, b) => b.deletedAt - a.deletedAt);
+  }
+
+  async restoreTrashSession(
+    sessionId: string,
+    trashId?: string
+  ): Promise<import('./UnifiedStorage.js').RestoreTrashResult> {
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) {
+      return { ok: false, sessionId, reason: 'invalid' };
+    }
+    if (trashId !== undefined) {
+      const prefix = `${sessionId}_`;
+      const suffix = trashId.startsWith(prefix)
+        ? trashId.slice(prefix.length)
+        : '';
+      if (!trashId.startsWith(prefix) || !/^\d+$/.test(suffix)) {
+        return { ok: false, sessionId, reason: 'invalid' };
+      }
+    }
+    const targetDir = sessionDir(this.basePath, sessionId);
+    if (existsSync(targetDir)) {
+      return { ok: false, sessionId, reason: 'already_exists' };
+    }
+    const candidates: Array<{ dir: string; ts: number }> = [];
+    for (const root of this.trashRoots()) {
+      const trashRoot = path.join(root, '.trash');
+      let entries: Dirent[];
+      try {
+        entries = await fs.readdir(trashRoot, { withFileTypes: true });
+      } catch {
+        // @ignore-catch — 无 .trash 属正常路径
+        continue;
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const prefix = `${sessionId}_`;
+        if (!entry.name.startsWith(prefix)) continue;
+        if (trashId !== undefined && entry.name !== trashId) continue;
+        const ts = Number(entry.name.slice(prefix.length));
+        if (!Number.isFinite(ts) || ts <= 0) continue;
+        candidates.push({ dir: path.join(trashRoot, entry.name), ts });
+      }
+    }
+    candidates.sort((a, b) => b.ts - a.ts);
+    if (candidates.length === 0) {
+      return { ok: false, sessionId, reason: 'not_found' };
+    }
+    const source = candidates[0].dir;
+    if (!existsSync(path.join(source, 'session.json'))) {
+      return { ok: false, sessionId, reason: 'invalid' };
+    }
+    try {
+      await fs.mkdir(path.dirname(targetDir), { recursive: true });
+      await fs.rename(source, targetDir);
+      const parsed = JSON.parse(
+        await fs.readFile(path.join(targetDir, 'session.json'), 'utf-8')
+      ) as UnifiedSession;
+      this.sessions.set(sessionId, parsed);
+      this.messages.delete(sessionId);
+      this.messageCounts.delete(sessionId);
+      this.partitionRootCache.delete(sessionId);
+      this.deletedSessionIds.delete(sessionId);
+      return { ok: true, sessionId };
+    } catch (err) {
+      void handleError(err, {
+        module: 'session:storage',
+        action: 'restoreTrashSession',
+        context: { sessionId },
+      });
+      return { ok: false, sessionId, reason: 'invalid' };
+    }
+  }
+
   async deleteSession(sessionId: string): Promise<void> {
     logger.debug('deleteSession:新链 FileSystemUnifiedStorage 软删除', {
       sessionId,
@@ -1634,7 +1845,10 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     options?: UnifiedMessageQueryOptions
   ): Promise<UnifiedMessage[]> {
     // P1-3：按需加载（懒加载会话消息）
-    await this.ensureMessagesLoaded(sessionId);
+    await this.ensureMessagesLoaded(
+      sessionId,
+      options?.skipMissingReconciliation === true
+    );
     const msgs = this.messages.get(sessionId) ?? [];
     let result = msgs.map((m) => ({ ...m }));
     // P1-13 修复：此前仅处理 limit，startDate/endDate/offset/types/roles/parentUuid 被静默吞掉

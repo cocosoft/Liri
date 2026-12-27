@@ -62,10 +62,11 @@ function makeOps(metadata: Record<string, unknown>, type?: string) {
     getInfo: () => ({ name: TOOL_NAME, description: '探针', params: [] }),
   };
   const ops = new SessionAgentOps({
-      getToolVisibilityOps: () =>
-        import('../../src/entrypoints/coreApiAppDepsFacades').then((m) =>
-          m.createToolVisibilityOpsFacade()()
-        ),    getToolManager: () => ({
+    getToolVisibilityOps: () =>
+      import('../../src/entrypoints/coreApiAppDepsFacades').then((m) =>
+        m.createToolVisibilityOpsFacade()()
+      ),
+    getToolManager: () => ({
       executeTool: async (
         _name: string,
         _args: unknown,

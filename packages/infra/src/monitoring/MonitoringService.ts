@@ -159,7 +159,10 @@ export class MonitoringService {
    * 每次采集（5s）都超阈值会连续刷屏 warn（实测 05:58 每 5s 一条）。
    * 冷却窗口内同告警只报一次，保留真实告警能力同时去噪。 */
   private lastMemoryAlertAt = 0;
+  /** 2026-12-26（Phase 35）：CPU 告警 60s 冷却（与内存告警同口径，避免启动尖峰连续刷屏） */
+  private lastCpuAlertAt = 0;
   private readonly MEMORY_ALERT_COOLDOWN_MS = 60_000;
+  private readonly CPU_ALERT_COOLDOWN_MS = 60_000;
 
   constructor(config: Partial<MonitoringConfig> = {}) {
     this.config = {
@@ -262,16 +265,18 @@ export class MonitoringService {
           'info',
           `已备份 ${succeeded.length}/${results.length} 个数据库`
         );
+      }
 
-        // 清理旧备份
-        const cleanupResults = this.backupManager.cleanup();
-        const totalDeleted = cleanupResults.reduce(
-          (sum, r) => sum + r.deletedCount,
-          0
-        );
-        if (totalDeleted > 0) {
-          this.log('info', `已清理 ${totalDeleted} 个旧备份文件`);
-        }
+      // 2026-12-26（Phase 19）：保留策略清理必须无条件执行——
+      // 未到备份间隔时本次不会新建备份，若只在成功备份后清理，旧备份会永久超限
+      //（实测 backups/app 7×398MB=2.78GB，超过 1.5GB 上限）。
+      const cleanupResults = this.backupManager.cleanup();
+      const totalDeleted = cleanupResults.reduce(
+        (sum, r) => sum + r.deletedCount,
+        0
+      );
+      if (totalDeleted > 0) {
+        this.log('info', `已清理 ${totalDeleted} 个旧备份文件`);
       }
 
       const fileNotFound = failed.filter((r) =>
@@ -563,8 +568,12 @@ export class MonitoringService {
       const cpuPercent =
         (cpuUsage.user + cpuUsage.system) / (Date.now() - this.startTime) / 10;
       if (cpuPercent > this.config.alertThresholds.cpuUsage) {
-        const alert = `CPU使用超过阈值: ${cpuPercent.toFixed(2)}%`;
-        this.addAlert(alert);
+        const now = Date.now();
+        if (now - this.lastCpuAlertAt >= this.CPU_ALERT_COOLDOWN_MS) {
+          this.lastCpuAlertAt = now;
+          const alert = `CPU使用超过阈值: ${cpuPercent.toFixed(2)}%`;
+          this.addAlert(alert);
+        }
       }
     }
   }

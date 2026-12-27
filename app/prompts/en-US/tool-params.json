@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 82,
-    "params": 496
+    "params": 497
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -497,6 +497,7 @@
     "web_search.safeSearch": "Enable safe search to filter adult content",
     "web_search.timeout": "Timeout in milliseconds",
     "worktree.branch": "op=enter: base branch (optional; defaults to worktree/<slug>)",
+    "worktree.handoff": "op=exit: apply changes back to the main project and switch to the main repository (worktree and branch are kept)",
     "worktree.op": "Operation: enter | exit",
     "worktree.remove": "op=exit: also delete the worktree directory (default false)",
     "worktree.slug": "worktree identifier (letters/digits/hyphen/underscore)",

@@ -94,6 +94,21 @@ export function isProjectEntityId(id: string | null | undefined): boolean {
  *
  * 任何「这个项目有几个会话」的判断都必须走这里，禁止各处自写。
  */
+/**
+ * Phase 0.D：会话侧栏项目分组的有效工作区 id。
+ *
+ * 工作区被移除（不在 `worktrees` 投影中）后，历史会话不携带新的分组标题，
+ * 返回 null 让调用方归入「未分组」——避免以已删除 id 前 8 位形成幽灵分组。
+ */
+export function resolveSessionGroupingWorkspaceId(
+  workspaceId: string | null | undefined,
+  worktrees: Readonly<Record<string, unknown>>,
+): string | null {
+  const id = (workspaceId ?? "").trim();
+  if (!id) return null;
+  return Object.prototype.hasOwnProperty.call(worktrees, id) ? id : null;
+}
+
 export function sessionBelongsToProject(
   session: { projectId?: string | null; workspaceId?: string | null },
   projectId: string,

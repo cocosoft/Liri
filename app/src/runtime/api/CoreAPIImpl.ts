@@ -29,10 +29,14 @@ import { existsSync, promises as fsPromises } from 'fs';
 import { join } from 'path';
 import { resolveScopedDataDir } from '@openliri/infra/environment';
 import {
+  assertMetadataRevision,
   planSessionInputEnqueue,
+  readMetadataRevision,
+  readSessionQueueEvents,
   SessionMessageSnapshotStore,
 } from '@modules/session';
 import { configManager } from '@openliri/infra/config';
+import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
 // C1（2026-09-30 D-98/D-101）：任务运维**服务层端口**（用于给 `getTaskOpsPort()` 显式标注返回类型）
 import type { TaskOpsPort } from '@openliri/service/runtime/api/taskOpsPorts';
 import type {
@@ -313,9 +317,7 @@ export interface CoreApiAppDeps {
   workspaceSessionInfoOps?: () => Promise<{
     resolveRegisteredSessionWorkspaceInfo(
       sessionId?: string
-    ):
-      | Omit<SessionWorkspaceInfo, 'isStreaming'>
-      | undefined;
+    ): Omit<SessionWorkspaceInfo, 'isStreaming'> | undefined;
     resolveSessionWorkspaceInfoFromMetadata(input: {
       sessionId: string;
       metadata: Record<string, unknown> | undefined;
@@ -475,7 +477,10 @@ export class CoreAPIImpl implements CoreAPI {
   private readonly sessionAgentOps: SessionAgentOps = new SessionAgentOps({
     getToolManager: () => this.toolManager,
     getToolVisibilityOps: () =>
-      this.requireAppFacade('toolVisibilityOps', this.appDeps.toolVisibilityOps),
+      this.requireAppFacade(
+        'toolVisibilityOps',
+        this.appDeps.toolVisibilityOps
+      ),
     getChatManager: () => this.chatManager,
     getSessionManager: () => this.sessionManager,
     getSessionMessagesRead: () => this.sessionMessagesRead,
@@ -512,8 +517,7 @@ export class CoreAPIImpl implements CoreAPI {
       }
       return facade(input);
     },
-    getAiOps: () =>
-      this.requireAppFacade('llmChatAi', this.appDeps.llmChatAi),
+    getAiOps: () => this.requireAppFacade('llmChatAi', this.appDeps.llmChatAi),
   });
   /** S2（2026-11-19）：流式对话实现（外迁 `chatStreamOps.ts`） */
   private readonly chatStreamOps: ChatStreamOps = new ChatStreamOps({
@@ -524,7 +528,10 @@ export class CoreAPIImpl implements CoreAPI {
       this._modelName = model;
     },
     getChatStreamRuntime: () =>
-      this.requireAppFacade('chatStreamRuntime', this.appDeps.chatStreamRuntime),
+      this.requireAppFacade(
+        'chatStreamRuntime',
+        this.appDeps.chatStreamRuntime
+      ),
   });
 
   /** SmartRouter 智能路由实例（可选，未设置时使用 modelRouter.resolve 静态路由） */
@@ -832,10 +839,7 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   async getChatRequestOps(): Promise<ChatRequestOpsPort> {
-    return this.requireAppFacade(
-      'chatRequestOps',
-      this.appDeps.chatRequestOps
-    );
+    return this.requireAppFacade('chatRequestOps', this.appDeps.chatRequestOps);
   }
 
   async purgeTenant(tenantId: string): Promise<TenantPurgeReport> {
@@ -1241,7 +1245,12 @@ export class CoreAPIImpl implements CoreAPI {
    */
   async updateSessionWorkspace(
     sessionId: string,
-    workspacePath: string | null
+    workspacePath: string | null,
+    options?: {
+      allowDuringTurn?: boolean;
+      expectedMetadataRevision?: number;
+      suppressMetaBroadcast?: boolean;
+    }
   ): Promise<UpdateSessionWorkspaceResult> {
     const chat = this.chatManager;
     const memory = chat.getSessions().find((s) => s.id === sessionId);
@@ -1252,9 +1261,18 @@ export class CoreAPIImpl implements CoreAPI {
     const metadata = (memory ?? stored)?.metadata as
       | Record<string, unknown>
       | undefined;
+    // 2026-12-27 Issue #1250：先做 optimistic revision 校验，冲突时不得先写审计事件
+    // 造成“事件已写但 metadata 未改”的半写状态。
+    if (options?.expectedMetadataRevision !== undefined) {
+      assertMetadataRevision(
+        options.expectedMetadataRevision,
+        readMetadataRevision(metadata ?? {}),
+        sessionId
+      );
+    }
     if (metadata?.workspaceStrict === true)
       return { ok: false, reason: 'strict' };
-    if (chat.isSessionStreaming(sessionId)) {
+    if (!options?.allowDuringTurn && chat.isSessionStreaming(sessionId)) {
       return { ok: false, reason: 'turn_in_progress' };
     }
 
@@ -1323,7 +1341,18 @@ export class CoreAPIImpl implements CoreAPI {
       return { ok: false, reason: 'event_write_failed' };
     }
 
-    await this.sessionAgentOps.updateSessionMeta(sessionId, { workspacePath });
+    await this.sessionAgentOps.updateSessionMeta(sessionId, {
+      workspacePath,
+      ...(options?.expectedMetadataRevision !== undefined
+        ? { expectedMetadataRevision: options.expectedMetadataRevision }
+        : {}),
+    });
+    // 2026-12-27 Issue #890：工具轮次内切换 cwd（allowDuringTurn）等所有调用方
+    // 统一广播 metadata 变更，WorkspaceChip/会话列表经 SSE 同步。
+    // Issue #1062：PATCH meta 合并写时由 handler 统一广播，suppressMetaBroadcast 跳过。
+    if (options?.suppressMetaBroadcast !== true) {
+      broadcastEvent('session:meta_updated', { id: sessionId, workspacePath });
+    }
     const workspace =
       (await this.getSessionWorkspaceInfo(sessionId)) ?? targetWorkspace;
     // 2026-12-26（DSH working-directory）：目录变更成功后追加 durable steering
@@ -1452,9 +1481,7 @@ export class CoreAPIImpl implements CoreAPI {
     const chatManager = this.getChatManager();
     try {
       if (chatManager.isSessionStreaming(sessionId)) {
-        const { events: queueEvents } = await this.getSessionEvents(sessionId, {
-          limit: 1_000_000_000,
-        });
+        const queueEvents = await readSessionQueueEvents(this, sessionId);
         const queueCap = planSessionInputEnqueue(queueEvents);
         if (!queueCap.ok) {
           return {
@@ -1770,6 +1797,29 @@ export class CoreAPIImpl implements CoreAPI {
 
   async deleteSession(sessionId: string): Promise<void> {
     return this.sessionAgentOps.deleteSession(sessionId);
+  }
+
+  async listSessionTrash(): Promise<
+    Array<{
+      trashId: string;
+      sessionId: string;
+      deletedAt: number;
+      title?: string;
+      messageCount?: number;
+    }>
+  > {
+    return this.sessionAgentOps.listSessionTrash();
+  }
+
+  async restoreSessionFromTrash(
+    sessionId: string,
+    trashId?: string
+  ): Promise<{
+    ok: boolean;
+    sessionId: string;
+    reason?: 'not_found' | 'already_exists' | 'invalid';
+  }> {
+    return this.sessionAgentOps.restoreSessionFromTrash(sessionId, trashId);
   }
 
   async clearAllSessions(moduleType?: string): Promise<void> {

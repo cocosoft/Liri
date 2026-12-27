@@ -73,6 +73,7 @@ export default [
         allowedPaths: [
           '\\/goalTemplates$',
           '\\/tenantPurge$',
+          '\\/tenantPurgeContract$',
           '\\/inboxApproval$',
           '\\/execApprovalBridge$',
           '\\/scopedDefaultWorkspace$',

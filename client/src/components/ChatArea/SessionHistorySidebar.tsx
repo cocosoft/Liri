@@ -5,12 +5,14 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { useChatStore } from "../../stores/chat";
 import { toastError, toastSuccess } from "../../stores/toastStore";
 import { useRootStore } from "../../stores/root-store";
+import { findReusableProjectBlankSession } from "../../utils/projectBlankSession";
 import { sessionService } from "../../services/sessionService";
 import { useCronActivityTasks } from "../../hooks/useCronActivity";
 import { sseService } from "../../services/sseService";
 import { getOTelTracing } from "../../monitoring/otel/OTelTracing";
 import { handleClientError } from "../../utils/handleError";
 import {
+  resolveSessionGroupingWorkspaceId,
   resolveSessionWorkspaceId,
   sessionBelongsToProject,
   sessionMatchesModuleScope,
@@ -39,7 +41,7 @@ import SessionContextMenu from "./SessionContextMenu";
 import { triggerBlobDownload } from "../../utils/exportMessage";
 import { isInsidePanel } from "./sidebarPanelHitTest";
 import { createSessionSidebarMenuActions } from "./sessionSidebarMenuActions";
-import { isMainSidebarSession } from "../../utils/sessionVisibility";
+import { isSessionVisibleInFilter } from "../../utils/sessionVisibility";
 import SessionListItem from "./SessionListItem";
 import TemporarySessionToggle from "./TemporarySessionToggle";
 import { useDreamSessionIds } from "./useDreamSessionIds";
@@ -47,6 +49,8 @@ import { useDreamSessionIds } from "./useDreamSessionIds";
 import { useSidebarCollapse } from "./useSidebarCollapse";
 import SessionDetailModal from "./SessionDetailModal";
 import RecoveryCandidatesPanel from "./RecoveryCandidatesPanel";
+import ExternalImportModal from "./ExternalImportModal";
+import SessionTrashModal from "./SessionTrashModal";
 import type { SessionHistorySidebarProps } from "./sessionHistorySidebarModel";
 import SessionHistoryConfirmDialogs from "./SessionHistoryConfirmDialogs";
 import {
@@ -187,6 +191,9 @@ function SessionHistorySidebar({
   const [batchBusy, setBatchBusy] = useState(false);
   /** 2026-12-25：批量移动分区输入（留空清除分区） */
   const [batchSectionInput, setBatchSectionInput] = useState("");
+  /** 2026-12-26：外部 Agent 会话导入模态框 */
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [showTrashModal, setShowTrashModal] = useState(false);
   /** #23：空会话（0 条消息）默认折叠，按需展开 */
   const [showEmptySessions, setShowEmptySessions] = useState(false);
 
@@ -530,17 +537,16 @@ function SessionHistorySidebar({
       effectiveModuleType === "project" && Boolean(effectiveProjectId);
     const sourceSessions =
       filterTab === "archived" ? archivedSessions : sessions;
-    let result = sourceSessions.filter(
-      (s) =>
-        isMainSidebarSession(s) &&
-        (projectScope
-          ? sessionBelongsToProject(s, effectiveProjectId as string)
-          : sessionMatchesModuleScope(
-              s,
-              rootSessions[s.id]?.moduleType,
-              effectiveModuleType,
-              effectiveProjectId,
-            )),
+    let result = sourceSessions.filter((s) =>
+      isSessionVisibleInFilter(s, filterTab) &&
+      (projectScope
+        ? sessionBelongsToProject(s, effectiveProjectId as string)
+        : sessionMatchesModuleScope(
+            s,
+            rootSessions[s.id]?.moduleType,
+            effectiveModuleType,
+            effectiveProjectId,
+          )),
     );
 
     // 1. 搜索过滤（§4.3-8：标题/ID 本地匹配 **或** 消息正文 FTS 命中）
@@ -730,7 +736,12 @@ function SessionHistorySidebar({
     const latestTs = new Map<string, number>();
     for (const s of filteredSessions) {
       // N-62 V2：与项目作用域过滤同源同判据（只用会话自身值，不取 Hub 覆盖）
-      const wsId = resolveSessionWorkspaceId(s.workspaceId) || GROUP_UNASSIGNED;
+      // Phase 0.D：工作区已移除的工作区会话归入「未分组」，不形成幽灵分组。
+      const wsId =
+        resolveSessionGroupingWorkspaceId(
+          resolveSessionWorkspaceId(s.workspaceId),
+          worktrees,
+        ) || GROUP_UNASSIGNED;
       const key = wsId || GROUP_UNASSIGNED;
       const list = groups.get(key);
       if (list) list.push(s);
@@ -816,6 +827,18 @@ function SessionHistorySidebar({
   };
 
   /** 2026-12-07：筛选 / 分组偏好写盘（刷新后保持） */
+  const handleRecoverStale = async (sessionId: string) => {
+    try {
+      await sessionService.recoverStaleSession(sessionId);
+      await useSessionStore.getState().loadSessions();
+    } catch (err) {
+      handleClientError(err, {
+        module: "components:chat:SessionHistorySidebar",
+        action: "recoverStaleSession",
+      });
+    }
+  };
+
   const handleFilterChange = (tab: SessionFilter) => {
     setFilterTab(tab);
     writeSessionFilter(window.localStorage, tab);
@@ -1030,6 +1053,15 @@ function SessionHistorySidebar({
   }, [loadSessions]);
 
   const handleNewSession = async () => {
+    // Phase 4.2：项目作用域内复用已有空白会话（保留未发送草稿）
+    if (scopeModuleType === "project" && scopeProjectId) {
+      const blank = findReusableProjectBlankSession(scopeProjectId);
+      if (blank) {
+        await switchSession(blank.id);
+        navigate(basePath);
+        return;
+      }
+    }
     // 方案 D（2026-09-16）：编号基于全量会话数，避免搜索过滤态新建重名
     const title =
       t("chat.newSession") + ` ${Object.keys(rootSessions).length + 1}`;
@@ -1353,6 +1385,50 @@ function SessionHistorySidebar({
                 strokeLinejoin="round"
                 strokeWidth={2}
                 d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowImportModal(true)}
+            className="p-1 text-gray-400 hover:text-blue-500 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg transition-colors"
+            title={t("chat.importExternalSessions", "导入外部会话")}
+            aria-label={t("chat.importExternalSessions", "导入外部会话")}
+            data-testid="external-import-toggle"
+          >
+            <svg
+              className="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowTrashModal(true)}
+            className="p-1 text-gray-400 hover:text-blue-500 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg transition-colors"
+            title="会话回收站"
+            aria-label="会话回收站"
+            data-testid="session-trash-toggle"
+          >
+            <svg
+              className="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M4 7h16M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-8 0l1 13h8l1-13M10 11v6m4-6v6"
               />
             </svg>
           </button>
@@ -1887,6 +1963,11 @@ function SessionHistorySidebar({
           onShowDetail={handleShowDetail}
           isArchived={isArchived(contextMenu.sessionId)}
           onToggleArchive={handleToggleArchive}
+          isAbnormal={(() => {
+            const target = sessions.find((s) => s.id === contextMenu.sessionId);
+            return target ? isAbnormalSession(target) : false;
+          })()}
+          onRecoverStale={(sessionId) => void handleRecoverStale(sessionId)}
         />
       )}
 
@@ -1897,6 +1978,15 @@ function SessionHistorySidebar({
           onClose={() => setDetailSessionId(null)}
         />
       )}
+      {/* 2026-12-26：外部 Agent 会话导入 */}
+      <SessionTrashModal
+        open={showTrashModal}
+        onClose={() => setShowTrashModal(false)}
+      />
+      <ExternalImportModal
+        open={showImportModal}
+        onClose={() => setShowImportModal(false)}
+      />
       {/* 2026-12-07（P2-2）：拖拽调整宽度（220–320px，偏好持久化） */}
       <div
         role="separator"

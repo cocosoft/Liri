@@ -5,7 +5,10 @@
  * 内核承载会话必须由提供器完成前缀复制，避免源/子事件落到旧分区导致分叉丢失。
  */
 import type { LiriEvent } from '../types/events.js';
-import type { KernelForkSyntheticCloser } from '../kernel/SessionFork.js';
+import type {
+  KernelForkPostSeedEvent,
+  KernelForkSyntheticCloser,
+} from '../kernel/SessionFork.js';
 
 export interface SessionGatewayKernelFork {
   isKernelSession(sessionId: string): Promise<boolean>;
@@ -15,6 +18,7 @@ export interface SessionGatewayKernelFork {
     childId: string;
     events: readonly LiriEvent[];
     syntheticClosers?: readonly KernelForkSyntheticCloser[];
+    postSeedEvents?: readonly KernelForkPostSeedEvent[];
   }): Promise<{ ok: boolean; copied: number; error?: string }>;
   deleteFork(childId: string): Promise<void>;
 }

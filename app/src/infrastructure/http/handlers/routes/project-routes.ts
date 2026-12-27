@@ -30,6 +30,18 @@ import type http from 'http';
 import type { HandlerCtx } from '../handler-utils';
 import { json } from '../handler-utils';
 import {
+  handleHandoffProjectWorktree,
+  handleListProjectWorktrees,
+  handleRemoveProjectWorktree,
+  handleRunProjectWorktreeAction,
+} from '../project-worktrees-handler';
+import {
+  handleCreateProjectWorkItem,
+  handleDeleteProjectWorkItem,
+  handleListProjectWorkItems,
+  handleUpdateProjectWorkItem,
+} from '../project-work-items-handler';
+import {
   handleGetProjectBoard,
   handleGetProjectRules,
   handleGetTemplates,
@@ -178,7 +190,8 @@ async function dispatchLegacyWorkspaceProjectRoutes(
 async function dispatchProjectCollectionRoutes(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  url: string
+  url: string,
+  broadcastEvent: (event: string, data: unknown) => void
 ): Promise<boolean> {
   const method = req.method || 'GET';
   // ---- Project Artifacts ----
@@ -188,7 +201,7 @@ async function dispatchProjectCollectionRoutes(
     return true;
   }
   if (method === 'POST' && url === '/v1/projects') {
-    await handleCreateProject(req, res);
+    await handleCreateProject(req, res, broadcastEvent);
     return true;
   }
 
@@ -207,7 +220,68 @@ async function dispatchProjectCollectionRoutes(
   if (method === 'POST' && url.match(/^\/v1\/projects\/(.+)\/relocate$/)) {
     const match = url.match(/^\/v1\/projects\/(.+)\/relocate$/)!;
     if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
-    await handleRelocateProject(req, res, match[1]);
+    await handleRelocateProject(req, res, match[1], broadcastEvent);
+    return true;
+  }
+
+  // Phase 4.5：项目工作树状态（Local/Worktree 列表 / 移交）
+  if (method === 'GET' && url.match(/^\/v1\/projects\/(.+)\/worktrees$/)) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/worktrees$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleListProjectWorktrees(req, res, match[1]);
+    return true;
+  }
+  if (
+    method === 'POST' &&
+    url.match(/^\/v1\/projects\/(.+)\/worktrees\/handoff$/)
+  ) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/worktrees\/handoff$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleHandoffProjectWorktree(req, res, match[1], broadcastEvent);
+    return true;
+  }
+  if (
+    method === 'POST' &&
+    url.match(/^\/v1\/projects\/(.+)\/worktrees\/remove$/)
+  ) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/worktrees\/remove$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleRemoveProjectWorktree(req, res, match[1], broadcastEvent);
+    return true;
+  }
+  if (
+    method === 'POST' &&
+    url.match(/^\/v1\/projects\/(.+)\/worktrees\/actions$/)
+  ) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/worktrees\/actions$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleRunProjectWorktreeAction(req, res, match[1], broadcastEvent);
+    return true;
+  }
+
+  // Phase 0.6：项目级工作项（替代旧 /v1/workspaces/:id/items）
+  if (method === 'GET' && url.match(/^\/v1\/projects\/(.+)\/items$/)) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/items$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleListProjectWorkItems(req, res, match[1]);
+    return true;
+  }
+  if (method === 'POST' && url.match(/^\/v1\/projects\/(.+)\/items$/)) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/items$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleCreateProjectWorkItem(req, res, match[1]);
+    return true;
+  }
+  if (method === 'PATCH' && url.match(/^\/v1\/projects\/(.+)\/items\/(.+)$/)) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/items\/(.+)$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleUpdateProjectWorkItem(req, res, match[1], match[2]);
+    return true;
+  }
+  if (method === 'DELETE' && url.match(/^\/v1\/projects\/(.+)\/items\/(.+)$/)) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/items\/(.+)$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleDeleteProjectWorkItem(req, res, match[1], match[2]);
     return true;
   }
 
@@ -317,7 +391,8 @@ async function dispatchProjectResourceRoutes(
 async function dispatchProjectItemRoutes(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  url: string
+  url: string,
+  broadcastEvent: (event: string, data: unknown) => void
 ): Promise<boolean> {
   const method = req.method || 'GET';
   // P0b: Project CRUD（单项目操作，在子路由之后避免冲突）
@@ -330,13 +405,13 @@ async function dispatchProjectItemRoutes(
   if (method === 'PATCH' && url.match(/^\/v1\/projects\/(.+)$/)) {
     const match = url.match(/^\/v1\/projects\/(.+)$/)!;
     if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
-    await handleUpdateProject(req, res, match[1]);
+    await handleUpdateProject(req, res, match[1], broadcastEvent);
     return true;
   }
   if (method === 'DELETE' && url.match(/^\/v1\/projects\/(.+)$/)) {
     const match = url.match(/^\/v1\/projects\/(.+)$/)!;
     if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
-    await handleDeleteProject(req, res, match[1]);
+    await handleDeleteProject(req, res, match[1], broadcastEvent);
     return true;
   }
   return false;
@@ -356,8 +431,10 @@ export async function dispatchProjectRoutes(
   // P3-2（2026-11-16）：四段原样外移，调用顺序与匹配顺序一致
   if (await dispatchLegacyWorkspaceProjectRoutes(req, res, url, handlerCtx))
     return true;
-  if (await dispatchProjectCollectionRoutes(req, res, url)) return true;
+  if (await dispatchProjectCollectionRoutes(req, res, url, broadcastEvent))
+    return true;
   if (await dispatchProjectResourceRoutes(req, res, url)) return true;
-  if (await dispatchProjectItemRoutes(req, res, url)) return true;
+  if (await dispatchProjectItemRoutes(req, res, url, broadcastEvent))
+    return true;
   return false;
 }

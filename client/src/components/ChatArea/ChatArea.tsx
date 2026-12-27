@@ -11,6 +11,7 @@ import { useConfigStore } from "../../stores/configStore";
 import { useModelSwitchStore } from "../../stores/modelSwitchStore";
 import { useAutoScroll } from "../../hooks/useAutoScroll";
 import { useSessionContextSync } from "../../hooks/useSessionContextSync";
+import { useSideChatShortcut } from "../../hooks/useSideChatShortcut";
 import { voiceService } from "../../services/voiceService";
 // P0-1（2026-11-05）：按需补拉会话详情里的 workspaceStatus（列表接口不返回该字段）
 import { sessionService } from "../../services/sessionService";
@@ -59,6 +60,7 @@ import SessionStatusBar from "./SessionStatusBar";
 import { usePdcaAutoAppend } from "./usePdcaAutoAppend";
 import ChatPdcaDrawer from "./ChatPdcaDrawer";
 import ChatInput from "./ChatInput";
+import SessionTabBar from "./SessionTabBar";
 import QueuedInputsBar from "./QueuedInputsBar";
 // UI 期 UI-2（2026-09-23 修复计划 §十）：PDCA 入口判据（浮动栏徽标 + 展开面板共用同一来源）
 import { usePdcaEntry } from "./usePdcaEntry";
@@ -76,6 +78,7 @@ import { useNavigate } from "react-router-dom";
 const logger = createLogger("components:chatArea");
 
 function ChatArea({ fluid = false }: { fluid?: boolean }) {
+  useSideChatShortcut();
   const { t } = useTranslation();
   // P0-5 修复：精准 selector 订阅，避免流式 chunk / voice audioLevel 变化导致整树重渲染
   const messages = useChatStore((s) => s.messages);
@@ -709,6 +712,7 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
 
   return (
     <div className="flex-1 relative min-w-0 bg-gray-50 dark:bg-gray-900 flex flex-col min-h-0">
+      <SessionTabBar />
       {/* X11：会话级目标条（顶栏下方、消息区上方；无 sessionId 时不渲染） */}
       {/* 矮视口折叠（2026-10-29 巡检 P2 收尾，用户裁定）：569 高时目标条占 41px，
           与输入区叠加后消息区只剩 181px。这里只折叠**目标条展示**（目标数据仍可经

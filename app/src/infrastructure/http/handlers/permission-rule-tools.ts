@@ -498,6 +498,7 @@ function readRuntimePermissionManager(): unknown {
     // 这里只做**同一性**比较，不需要它的成员类型。
     return getCoreAPI().getChatManager()?.getPermissionManager?.() ?? undefined;
   } catch {
+    /* @ignore-catch — 组合根尚未就绪时返回 undefined，由调用方标注无法核对 */
     return undefined;
   }
 }

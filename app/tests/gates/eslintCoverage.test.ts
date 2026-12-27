@@ -14,7 +14,9 @@ import {
   type EslintLegacyBaseline,
 } from '../../../scripts/lib/eslintCoverageCore';
 
-const baseline = (overrides: Partial<EslintLegacyBaseline> = {}): EslintLegacyBaseline => ({
+const baseline = (
+  overrides: Partial<EslintLegacyBaseline> = {}
+): EslintLegacyBaseline => ({
   version: 1,
   note: 'test',
   generatedAt: '2026-12-27T00:00:00.000Z',

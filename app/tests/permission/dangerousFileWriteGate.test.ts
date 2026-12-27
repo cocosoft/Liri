@@ -44,6 +44,16 @@ describe('evaluateDangerousFileWrite（O27 地板）', () => {
     expect(hit!.reason).toContain('.git');
   });
 
+  it('工作区控制面 .liri 内的文件拒绝（Phase 3.3）', () => {
+    const hit = evaluateDangerousFileWrite(
+      'file_write',
+      { file_path: `${WS}/.liri/rules.md` },
+      WS
+    );
+    expect(hit).not.toBeNull();
+    expect(hit!.reason).toContain('.liri');
+  });
+
   it('普通文件不拦（零行为变更）', () => {
     expect(
       evaluateDangerousFileWrite(

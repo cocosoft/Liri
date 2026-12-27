@@ -130,6 +130,11 @@ export async function handleUpdateSessionReadState(
       lastReadSeq: state.lastReadSeq,
       lastReadAt: state.lastReadAt,
     });
+    ctx.broadcastEvent('session:meta_updated', {
+      id: sessionId,
+      lastReadSeq: state.lastReadSeq,
+      lastReadAt: state.lastReadAt,
+    });
     sendJsonPayload(req, res, { sessionId, ...state, lastSeq }, 200);
   } catch (err) {
     logger.warn('更新会话读状态失败', {
@@ -164,6 +169,8 @@ export async function handleArchiveSession(
     }
     const archivedAt = archive ? new Date().toISOString() : null;
     await coreAPI.updateSessionMeta(sessionId, { archivedAt });
+    // 2026-12-27 Issue #787：广播元数据变更，其他标签页/窗口经 SSE 同步归档状态
+    ctx.broadcastEvent('session:meta_updated', { id: sessionId, archivedAt });
     sendJsonPayload(
       req,
       res,

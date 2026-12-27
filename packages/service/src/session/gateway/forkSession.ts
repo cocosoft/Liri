@@ -30,6 +30,11 @@ import { resolveWorktreeHash } from '@openliri/infra/environment';
 
 import { EventLogStorage } from '../storage/EventLogStorage';
 import { planKernelFork } from '../kernel/SessionFork';
+import {
+  buildSideChatQueueCleanupEvents,
+  buildSideChatTodoCleanupEvents,
+  canUseSessionAsSideChatSource,
+} from './sideChatPolicy';
 import { copySessionAttachmentsForFork } from '../kernel/SessionAttachments';
 import type { LiriEvent } from '../types/events.js';
 import type { SessionGatewayKernelFork } from './kernelFork.js';
@@ -46,6 +51,7 @@ import {
   resolveBoundaryBeforeMessage,
   findOpenTurnInPrefix,
   comparePrefixIsomorphic,
+  readForkPrefixEvents,
 } from './ForkBoundary.js';
 import type {
   CreateSessionParams,
@@ -54,6 +60,43 @@ import type {
 import type { SessionSource } from '../key/SessionSource.js';
 
 const logger = getLogger('session:gateway');
+
+/** 2026-12-27 Issue #1284：fork/sidechat 子会话继承父会话工作区/项目归属（白名单校验） */
+export function inheritForkWorkspaceMetadata(
+  sourceMetadata: unknown
+): Record<string, unknown> {
+  if (
+    !sourceMetadata ||
+    typeof sourceMetadata !== "object" ||
+    Array.isArray(sourceMetadata)
+  ) {
+    return {};
+  }
+  const meta = sourceMetadata as Record<string, unknown>;
+  const inherited: Record<string, unknown> = {};
+  for (const key of [
+    "projectId",
+    "workspaceId",
+    "workspacePath",
+    "moduleType",
+  ] as const) {
+    const value = meta[key];
+    if (typeof value === "string" && value.trim().length > 0) {
+      inherited[key] = value;
+    }
+  }
+  if (meta.workspaceStrict === true) {
+    inherited.workspaceStrict = true;
+  }
+  if (Array.isArray(meta.workspaceRoots)) {
+    const roots = meta.workspaceRoots.filter(
+      (item): item is string =>
+        typeof item === "string" && item.trim().length > 0
+    );
+    if (roots.length > 0) inherited.workspaceRoots = roots;
+  }
+  return inherited;
+}
 
 /** fork 选项（与网关公开签名逐字一致） */
 export interface ForkSessionOptions {
@@ -116,6 +159,15 @@ export async function forkSessionFrom(
       return {
         success: false,
         error: `source session not found: ${sourceId}`,
+      };
+    }
+
+    // 2026-12-27 Phase 38（Issue #56）：sidechat 不可作为来源再次创建 sidechat（禁止嵌套）。
+    if (options.sideChat && !canUseSessionAsSideChatSource(source)) {
+      return {
+        success: false,
+        error:
+          "a side conversation cannot be the source of another side conversation",
       };
     }
 
@@ -218,6 +270,7 @@ export async function forkSessionFrom(
       metadata: {
         parentSessionId: sourceId,
         seedLength: boundary,
+        ...inheritForkWorkspaceMetadata(source.metadata),
         ...(options.sideChat ? { sideChat: true } : {}),
         ...(forkedAttachments ? { attachments: forkedAttachments } : {}),
         ...(branchTitle
@@ -324,6 +377,34 @@ export async function forkSessionFrom(
           copied: copy.copied,
           error: `fork closer append failed: ${closer.reason ?? 'unknown'}`,
         };
+      }
+    }
+
+    // 2026-12-27 Issue #63（对标 DSH sidechat inbox.clear）：sidechat 不继承父会话
+    // queued 输入；在子日志追加 canceled 事件，避免首轮 collectDurableSteering 消费父输入。
+    if (options.sideChat) {
+      const prefixEvents = await readForkPrefixEvents(sourceLog, boundary);
+      const cleanupEvents = [
+        ...buildSideChatQueueCleanupEvents(prefixEvents),
+        ...buildSideChatTodoCleanupEvents(prefixEvents),
+      ];
+      for (const event of cleanupEvents) {
+        const appended = await childLog.append({
+          ...event,
+          seq: 0,
+          time: Date.now(),
+          sessionId: child.id,
+        } as LiriEvent);
+        if (!appended.ok) {
+          await rollbackForkedChild(deps, child.id, "cleanup-failed");
+          return {
+            success: false,
+            session: child,
+            boundary,
+            copied: copy.copied,
+            error: `fork queue cleanup failed: ${appended.reason ?? "unknown"}`,
+          };
+        }
       }
     }
 
@@ -484,6 +565,7 @@ async function forkKernelSessionFrom(
       metadata: {
         parentSessionId: sourceId,
         seedLength: boundary,
+        ...inheritForkWorkspaceMetadata(source?.metadata),
         ...(options.sideChat ? { sideChat: true } : {}),
         ...(forkedAttachments ? { attachments: forkedAttachments } : {}),
         ...(branchTitle
@@ -498,6 +580,12 @@ async function forkKernelSessionFrom(
     });
     childId = child.id;
 
+    const postSeedEvents = options.sideChat
+      ? [
+          ...buildSideChatQueueCleanupEvents(plan.prefixEvents),
+          ...buildSideChatTodoCleanupEvents(plan.prefixEvents),
+        ]
+      : [];
     const seed = await kernelFork.seedFork({
       sourceId,
       childId: child.id,
@@ -505,6 +593,7 @@ async function forkKernelSessionFrom(
       ...(plan.syntheticClosers.length > 0
         ? { syntheticClosers: plan.syntheticClosers }
         : {}),
+      ...(postSeedEvents.length > 0 ? { postSeedEvents } : {}),
     });
     if (!seed.ok || seed.copied !== boundary) {
       await rollbackKernelForkedChild(

@@ -19,12 +19,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/**
- * DomainSnapshotOps —— 领域只读快照 / 梦境 / 知识库文档 / 技能·插件·通道端口 / Ops 端口聚合
- *
- * 2026-10-05（文件规模债拆分，CoreAPIImpl 批 B1）：自 `CoreAPIImpl.ts` **纯搬迁**（只搬不改）。
- * 本类实现**零宿主依赖**（不访问宿主 `this` 成员）⇒ 无 deps 对象、可无参构造。
- */
+/** DomainSnapshotOps — 只读快照/梦境/知识库/技能·插件·通道/Ops 聚合（纯搬迁；零宿主依赖）。 */
 
 import type {
   AgentRoleStorePort,
@@ -40,7 +35,6 @@ import type {
   WorkflowTemplateRunOutcomeDto,
 } from '@openliri/service/runtime/api/workspaceOpsPorts';
 
-
 export class DomainSnapshotOps {
   // ---- 梦境（HTTP 等 service 侧消费；见 CoreAPI 声明处沿革 D-87）----
   // 2026-11-24（R00-003 收口）：4 个 dream 方法已移入 `CoreAPIImpl`，经组合根注入的
@@ -52,9 +46,7 @@ export class DomainSnapshotOps {
 
   // ---- 插件管理（HTTP 等 service 侧消费；见 CoreAPI 声明处沿革 D-92）----
 
-
   // ---- 工具运行时（HTTP 等 service 侧消费；见 CoreAPI 声明处沿革 D-93）----
-
 
   // ---- 自动回复运行时（HTTP 等 service 侧消费；见 CoreAPI 声明处沿革 D-202）----
   // 2026-11-24（R00-003 收口）：getAutoReplyPort 已移入 `CoreAPIImpl`，经组合根注入的
@@ -64,13 +56,11 @@ export class DomainSnapshotOps {
 
   /**
    * A2A 对外面端口（2026-10-01 D-204，子批 C）
-   *
    * `infrastructure/http/handlers/routes/` 下 2 个文件原静态导入 app 层 `@modules/agent`
    * （`getAgentRegistry` / `buildAgentCard` / `computeAgentCardEtag` / `a2aTaskStore` /
    * `A2A_PROTOCOL_VERSION`）⇒ `infrastructure -> app` 倒挂。现按既有模式**动态**取用
    * （仅 R00-003 可见）；协议**类型**已下沉 core `types/a2a.ts` ⇒ 端口用真实类型。
    */
-
 
   // ---- 知识库运维 P1（HTTP 等 service 侧消费；见 CoreAPI 声明处沿革 D-95）----
 
@@ -361,5 +351,4 @@ export class DomainSnapshotOps {
   // ---- 任务运维 P1：已迁至入口层 `entrypoints/taskOpsPortImpl.ts`（CoreApiAppDeps.taskOps）----
 
   // ---- AI 运维 P1：已迁至入口层 `entrypoints/aiOpsPortImpl.ts`（CoreApiAppDeps.aiOps）----
-
 }

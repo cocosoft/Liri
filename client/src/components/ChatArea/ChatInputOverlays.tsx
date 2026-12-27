@@ -147,10 +147,10 @@ export default function ChatInputOverlays({
                 >
                   🔗 {info?.label ?? ref.label}
                   {info && !info.exists
-                    ? t("chat.sessionReferenceMissingBadge")
+                    ? t("chat.sessionReferenceMissingShort")
                     : ""}
                   {info?.archived
-                    ? t("chat.sessionReferenceArchivedBadge")
+                    ? t("chat.sessionReferenceArchivedShort")
                     : ""}
                 </button>
                 <button

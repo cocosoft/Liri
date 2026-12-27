@@ -223,7 +223,7 @@ export async function compactContextImpl(host: StreamCompactHost): Promise<{
     try {
       otel.endSpanSafe(span);
     } catch {
-      /* span 可能已结束 */
+      /* @ignore-catch — span 可能已结束，结束失败可忽略 */
     }
   }
 

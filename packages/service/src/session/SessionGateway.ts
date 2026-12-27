@@ -839,12 +839,46 @@ export class SessionGateway {
   /**
    * 删除会话
    */
+  /** 2026-12-26（Phase 35）：列出会话回收站条目 */
+  async listTrashSessions(): Promise<
+    import('./storage/UnifiedStorage.js').TrashSessionEntry[]
+  > {
+    const store = await this.store();
+    return store.listTrashSessions ? await store.listTrashSessions() : [];
+  }
+
+  /** 2026-12-26（Phase 35）：从回收站恢复最近删除的会话 */
+  async restoreTrashSession(
+    sessionId: string,
+    trashId?: string
+  ): Promise<import('./storage/UnifiedStorage.js').RestoreTrashResult> {
+    const store = await this.store();
+    if (!store.restoreTrashSession) {
+      return { ok: false, sessionId, reason: 'not_found' };
+    }
+    const result = await store.restoreTrashSession(sessionId, trashId);
+    if (result.ok) {
+      this.sessionStore?.invalidate(sessionId);
+      this.eventBus?.emit(
+        createSessionLifecycleEvent('session:created', sessionId, {
+          sessionKey: sessionId,
+          metadata: { restoredFromTrash: true },
+        })
+      );
+    }
+    return result;
+  }
+
   async deleteSession(sessionId: string): Promise<void> {
     const startedAt = Date.now();
     logger.debug('deleteSession:入口，新链存储', { sessionId });
 
     const store = await this.store();
-    const messages = await store.getMessages(sessionId);
+    // 2026-12-26（Phase 34）：删除前仅取 messageIds 供 FTS 清理；空会话缺 messages.jsonl
+    // 属预期态，不落 loadMessages 告警/不触发 K-6 自愈。
+    const messages = await store.getMessages(sessionId, {
+      skipMissingReconciliation: true,
+    });
     // BUG-3 修复：删除前记录 messageIds，供 FTS5 索引清理使用——
     // 原实现监听器在删除后重新 getMessages 得到空数组，导致索引残留（幽灵数据）。
     const messageIds = messages.map((m) => m.id);

@@ -34,9 +34,7 @@ function makeStore(): CronJobStore {
   ) as unknown as CronJobStore;
 }
 
-function makeScheduler(
-  queue: DeliveryQueue
-): CronScheduler {
+function makeScheduler(queue: DeliveryQueue): CronScheduler {
   return new CronScheduler(
     makeStore(),
     { executeJob: async () => OK_RESULT },

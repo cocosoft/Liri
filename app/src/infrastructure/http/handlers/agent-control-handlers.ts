@@ -234,7 +234,28 @@ export async function handlePauseAgentSpawn(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const data = body ? (JSON.parse(body) as { reason?: string }) : {};
+    let data: { reason?: string } = {};
+    if (body) {
+      try {
+        const parsed: unknown = JSON.parse(body);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          sendApiError(res, {
+            status: 400,
+            code: 'bad_request',
+            message: '请求体必须是 JSON 对象',
+          });
+          return;
+        }
+        data = parsed as { reason?: string };
+      } catch {
+        sendApiError(res, {
+          status: 400,
+          code: 'bad_request',
+          message: '请求体不是合法 JSON',
+        });
+        return;
+      }
+    }
     const tools = await getCoreAPI().getToolsPort();
     const state = tools.setSpawnPaused(
       true,

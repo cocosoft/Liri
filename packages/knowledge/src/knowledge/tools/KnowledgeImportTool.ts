@@ -120,6 +120,20 @@ export class KnowledgeImportTool implements Tool {
     const source = ((input.source as string) || '').trim();
     const format = ((input.format as string) || '').toLowerCase();
 
+    if (format && format !== 'markdown' && format !== 'json') {
+      return {
+        status: ToolExecutionStatus.FAILURE,
+        error: `format 必须为 "markdown" 或 "json"：${input.format ?? ''}`,
+        executionTime: Date.now() - startTime,
+        output: '',
+        errorOutput: '',
+        metadata: {},
+        executionId: `knowledge_import_${Date.now()}`,
+        toolName: this.name,
+        timestamp: Date.now(),
+      };
+    }
+
     if (!source) {
       return {
         status: ToolExecutionStatus.FAILURE,

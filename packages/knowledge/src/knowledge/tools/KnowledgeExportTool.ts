@@ -213,6 +213,7 @@ export class KnowledgeExportTool implements Tool {
 
       if (format === 'json') {
         const exportData = docs.map((d) => ({
+          relativePath: d.relativePath,
           title: d.title,
           content: d.content,
           category: d.category,

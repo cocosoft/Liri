@@ -67,13 +67,24 @@ export class KnowledgeSummarizer {
     // 语义：给了合法域 ⇒ 只返回该域结果（可能为空）；未给 ⇒ 全局（默认行为不变）。
     const domainName = domain?.trim() || undefined;
     if (domainName) logger.debug('知识检索按域限缩', { domain: domainName });
+    const rawLimit = Number(limit);
+    const safeLimit = Number.isFinite(rawLimit)
+      ? Math.max(0, Math.floor(rawLimit))
+      : 3;
+    if (safeLimit === 0) {
+      return { summaries: [], totalCount: 0, source: 'search' };
+    }
 
     // 策略 1: 优先使用预编译摘要
-    const digestResult = await this.tryDigestFirst(query, limit, domainName);
+    const digestResult = await this.tryDigestFirst(
+      query,
+      safeLimit,
+      domainName
+    );
     if (digestResult) return digestResult;
 
     // 策略 2: 回退到实时搜索
-    return this.searchFallback(query, limit, domainName);
+    return this.searchFallback(query, safeLimit, domainName);
   }
 
   /**

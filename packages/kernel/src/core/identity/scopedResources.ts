@@ -41,6 +41,8 @@ interface ScopedResourceEntry {
 }
 
 const entries = new Map<string, ScopedResourceEntry>();
+/** 正在关闭中的登记 id（并发去重：同一资源任一时刻只允许一个 closer 执行） */
+const closing = new Set<string>();
 let nextEntryId = 0;
 
 /**
@@ -77,6 +79,8 @@ async function closeMatching(
 
   for (const [id, entry] of [...entries]) {
     if (!predicate(entry.ownerKey)) continue;
+    if (closing.has(id)) continue;
+    closing.add(id);
     try {
       await entry.closer();
       entries.delete(id);
@@ -86,6 +90,8 @@ async function closeMatching(
         ownerKey: entry.ownerKey,
         error: error instanceof Error ? error.message : String(error),
       });
+    } finally {
+      closing.delete(id);
     }
   }
 
@@ -117,5 +123,6 @@ export function scopedResourceCount(): number {
 /** 仅测试：清空登记表（**不调用** closer，避免用例间互相关闭） */
 export function resetScopedResourcesForTest(): void {
   entries.clear();
+  closing.clear();
   nextEntryId = 0;
 }

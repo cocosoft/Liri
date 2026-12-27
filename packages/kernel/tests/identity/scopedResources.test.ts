@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ScopedResources — 按身份登记/关闭可关闭资源（多租户 P5）
  *
  * 背景：删租户时各模块**各自持有**按身份的 SQLite 实例 Map，`purgeTenant` 没有统一
@@ -101,6 +101,31 @@ describe('ScopedResources：失败可重跑', () => {
     const second = await closeScopedResourcesForTenant('sr-tenant');
     expect(second.closed).toBe(1);
     expect(second.failed).toEqual([]);
+    expect(scopedResourceCount()).toBe(0);
+  });
+});
+
+describe('ScopedResources：并发关闭去重', () => {
+  it('并发关闭同一租户时 closer 只执行一次且 closed 不重复计数', async () => {
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    registerScopedResource('sr-tenant:alice', async () => {
+      calls += 1;
+      await gate;
+    });
+
+    const p1 = closeScopedResourcesForTenant('sr-tenant');
+    const p2 = closeScopedResourcesForTenant('sr-tenant');
+    release();
+    const [r1, r2] = await Promise.all([p1, p2]);
+
+    expect(calls).toBe(1);
+    expect(r1.closed + r2.closed).toBe(1);
+    expect(r1.failed).toEqual([]);
+    expect(r2.failed).toEqual([]);
     expect(scopedResourceCount()).toBe(0);
   });
 });

@@ -60,11 +60,42 @@ export default function SessionTabBar() {
       const state = useSessionTabsStore.getState();
       if (state.tabs.length > 0) state.setTabs([]);
     };
+    // 2026-12-28 Issue #1693（对标 DSH 归档关闭已打开 tab）：归档广播移除对应标签；
+    // 当前 sidechat 归档时回退父会话。取消归档（archivedAt=null）与其它元数据广播忽略。
+    const onArchived = (data: unknown): void => {
+      const payload = data as
+        | { id?: unknown; archivedAt?: unknown }
+        | null;
+      const id = payload?.id;
+      const archivedAt = payload?.archivedAt;
+      if (
+        typeof id !== "string" ||
+        id.length === 0 ||
+        typeof archivedAt !== "string" ||
+        archivedAt.length === 0
+      ) {
+        return;
+      }
+      const state = useSessionTabsStore.getState();
+      const closing = state.tabs.find((tab) => tab.sessionId === id);
+      if (!closing) return;
+      state.setTabs(
+        state.tabs.filter((tab) => tab.sessionId !== id)
+      );
+      if (closing.kind === "sidechat" && closing.parentSessionId) {
+        const sessionStore = useSessionStore.getState();
+        if (sessionStore.currentSession?.id === id) {
+          void sessionStore.switchSession(closing.parentSessionId);
+        }
+      }
+    };
     sseService.on("session:deleted", onDeleted);
     sseService.on("session:cleared", onCleared);
+    sseService.on("session:meta_updated", onArchived);
     return () => {
       sseService.off("session:deleted", onDeleted);
       sseService.off("session:cleared", onCleared);
+      sseService.off("session:meta_updated", onArchived);
     };
   }, []);
 

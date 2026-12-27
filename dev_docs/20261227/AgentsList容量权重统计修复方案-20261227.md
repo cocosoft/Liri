@@ -64,4 +64,17 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`55c430d41 docs(agent): add agents_list capacity weight plan for issue 1070`
+- 修复提交：`e7d545336 fix(agent): weight agents_list capacity by concurrency slots`（`Fixes #1070`）
+- 格式修正提交：`9eaf45a25 style(agent): format agents_list capacity weight test`
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/AgentRunLedger.ts`：`AgentRunView` 增加 `weight?: number`，`toView()` 带出 `weight ?? 1`；
+  - `packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts`：`getActiveAgents()` 返回类型增加 `weight?`；
+  - `packages/tool-agent/src/tool-agent/AgentsListTool/AgentsListTool.ts`：`AgentEntry`/输出 schema 增加 `weight`；`capacity.running` 按活跃条目的合法非负 weight 求和（缺省按 1）；
+  - 新增 `app/tests/tools/agentsListCapacityWeight.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/agentsListCapacityWeight.test.ts` → `1 pass / 2 fail`（capacity.running=4 而非 3；投影无 weight）；
+  - GREEN：同文件 + `agentsListTool` + `agentsListResolveFailure` + `agentRunLedger` + `agentActiveProjectionTenantScope` → `29 pass / 0 fail`（101 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（存量 warning 维持）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

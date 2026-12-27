@@ -32,6 +32,9 @@ const deletingTaskIds = new Set<string>();
 /** 恢复在途任务 ID（issue #569：防双击/并发重复 POST /recover） */
 const recoveringTaskIds = new Set<string>();
 
+/** 进度请求序号：仅最新请求可写/清空 taskProgress（issue #803） */
+let progressRequestSeq = 0;
+
 function isRecentlyUpdatedBySse(taskId: string): boolean {
   const ts = sseUpdatedTasks.get(taskId);
   return ts !== undefined && Date.now() - ts < SSE_GUARD_WINDOW_MS;
@@ -240,13 +243,16 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
     }
   },
 
-  /** 获取任务进度（失败只记录日志并收敛旧快照，不污染全局 error，issue #522） */
+  /** 获取任务进度（失败只记录日志并收敛旧快照，不污染全局 error，issue #522；仅最新请求生效 #803） */
   getTaskProgress: async (id) => {
+    const seq = ++progressRequestSeq;
     try {
       const progress = await agentService.getTask(id);
+      if (seq !== progressRequestSeq) return progress;
       set({ taskProgress: progress });
       return progress;
     } catch (e) {
+      if (seq !== progressRequestSeq) return null;
       handleClientError(e, {
         module: "stores:agent:list",
         action: "getTaskProgress",

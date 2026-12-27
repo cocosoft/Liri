@@ -156,6 +156,79 @@ describe("Agent 任务进度轮询错误处理（issue #522）", () => {
     expect(useAgentListStore.getState().error).toBe("existing error");
   });
 
+  it("旧进度响应晚返回时不覆盖新任务进度（issue #803）", async () => {
+    let resolveA!: (progress: {
+      agentId: string;
+      state: string;
+      progress: number;
+      message: string;
+    }) => void;
+    let resolveB!: (progress: {
+      agentId: string;
+      state: string;
+      progress: number;
+      message: string;
+    }) => void;
+    vi.spyOn(agentService, "getTask").mockImplementation(
+      (id: string) =>
+        new Promise((resolve) => {
+          if (id === "task-a") resolveA = resolve;
+          else resolveB = resolve;
+        }),
+    );
+
+    const a = useAgentListStore.getState().getTaskProgress("task-a");
+    const b = useAgentListStore.getState().getTaskProgress("task-b");
+    resolveB({
+      agentId: "task-b",
+      state: "running",
+      progress: 60,
+      message: "b",
+    });
+    await b;
+    resolveA({
+      agentId: "task-a",
+      state: "running",
+      progress: 10,
+      message: "a",
+    });
+    await a;
+
+    expect(useAgentListStore.getState().taskProgress?.agentId).toBe("task-b");
+  });
+
+  it("旧进度请求失败不清空新任务进度（issue #803）", async () => {
+    let rejectA!: (error: Error) => void;
+    let resolveB!: (progress: {
+      agentId: string;
+      state: string;
+      progress: number;
+      message: string;
+    }) => void;
+    vi.spyOn(agentService, "getTask").mockImplementation(
+      (id: string) =>
+        new Promise((resolve, reject) => {
+          if (id === "task-a") rejectA = reject;
+          else resolveB = resolve;
+        }),
+    );
+
+    const a = useAgentListStore.getState().getTaskProgress("task-a");
+    const b = useAgentListStore.getState().getTaskProgress("task-b");
+    resolveB({
+      agentId: "task-b",
+      state: "running",
+      progress: 60,
+      message: "b",
+    });
+    await b;
+    rejectA(new Error("old progress failed"));
+    await a;
+
+    expect(useAgentListStore.getState().taskProgress?.agentId).toBe("task-b");
+    expect(useAgentListStore.getState().error).toBeNull();
+  });
+
   it("进度查询成功更新 taskProgress 且不触碰既有 error", async () => {
     const progress = {
       agentId: "task-1",

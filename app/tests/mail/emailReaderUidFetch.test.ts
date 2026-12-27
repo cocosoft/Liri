@@ -33,13 +33,23 @@ class FakeImapFlow {
   fetchOneCalls: Array<{ seq: unknown; query: unknown; options: unknown }> = [];
   searchCalls: Array<{ query: unknown; options: unknown }> = [];
 
+  events: string[] = [];
+
   constructor(_config: unknown) {
     FakeImapFlow.instances.push(this);
   }
 
   async connect() {}
-  async logout() {}
-  close() {}
+  async logout() {
+    this.events.push('logout');
+  }
+  close() {
+    this.events.push('close');
+  }
+
+  async messageFlagsAdd() {}
+  async messageFlagsRemove() {}
+  async messageDelete() {}
 
   async mailboxOpen(_folder: string) {
     return { exists: 3 };
@@ -93,6 +103,15 @@ describe('EmailReader IMAP UID 语义', () => {
     expect(instance.fetchCalls[0]!.options).toEqual({ uid: true });
     expect(instance.fetchOneCalls[0]!.seq).toBe(42);
     expect(instance.fetchOneCalls[0]!.options).toEqual({ uid: true });
+  });
+
+  it('markRead/deleteMessage：先 logout 再 close 结束 IMAP 会话', async () => {
+    const reader = makeReader();
+    await reader.markRead(42, true);
+    expect(FakeImapFlow.instances[0]!.events).toEqual(['logout', 'close']);
+
+    await reader.deleteMessage(43);
+    expect(FakeImapFlow.instances[1]!.events).toEqual(['logout', 'close']);
   });
 
   it('inbox：仍按序列号范围 fetch，正文 fetchOne 显式 uid', async () => {

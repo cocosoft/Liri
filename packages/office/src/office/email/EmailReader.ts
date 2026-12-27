@@ -387,6 +387,11 @@ export class EmailReader {
       logger.info(read ? '邮件已标记已读' : '邮件已标记未读', { uid });
     } finally {
       try {
+        await client.logout();
+      } catch {
+        /* 忽略：连接失败/已断开时 logout 会抛错 */
+      }
+      try {
         client.close();
       } catch {
         /* 忽略 */
@@ -412,6 +417,11 @@ export class EmailReader {
       await client.messageDelete(`${uid}`, { uid: true });
       logger.info('邮件已删除', { uid });
     } finally {
+      try {
+        await client.logout();
+      } catch {
+        /* 忽略：连接失败/已断开时 logout 会抛错 */
+      }
       try {
         client.close();
       } catch {

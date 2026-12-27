@@ -110,6 +110,11 @@ describe('EmailReader IMAP UID 语义', () => {
     expect(mails[0]!.snippet).toBe('hello body');
 
     const instance = FakeImapFlow.instances[0]!;
+    expect(instance.searchCalls[0]!.query).toEqual({
+      text: 'hello',
+      seq: '1:3',
+    });
+    expect(instance.searchCalls[0]!.options).toEqual({ uid: true });
     expect(instance.fetchCalls[0]!.range).toEqual([42]);
     expect(instance.fetchCalls[0]!.options).toEqual({ uid: true });
     expect(instance.fetchOneCalls[0]!.seq).toBe(42);

@@ -321,7 +321,7 @@ function redactSecrets(text: string): string {
       /-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----/g,
       '[REDACTED]'
     )
-    .replace(/(?:^|\n)\s*(?:set-)?cookie\s*:[^\r\n]*/gi, '\n[REDACTED]')
+    .replace(/\b(?:set-)?cookie\s*:\s*[^\r\n'"]*/gi, '[REDACTED]')
     .replace(
       /\b(?:sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b/g,
       '[REDACTED]'

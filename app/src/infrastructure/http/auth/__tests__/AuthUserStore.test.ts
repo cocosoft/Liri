@@ -415,6 +415,33 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     );
   });
 
+  it('重复用户名记录 fail-closed，不静默覆盖身份（issue #423）', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const filePath = join(tmpDir, 'users.json');
+    const salt = '0011223344556677';
+    const legacyHash = createHash('sha256')
+      .update(`${salt}:dup-pass`)
+      .digest('hex');
+    const record = (role: 'admin' | 'user') => ({
+      username: 'dup-record',
+      passwordHash: legacyHash,
+      salt,
+      role,
+      createdAt: 1,
+    });
+    writeFileSync(filePath, JSON.stringify([record('admin'), record('user')]));
+    const store = new AuthUserStore(filePath);
+    expect(store.hasUser('dup-record')).toBe(false);
+    expect(store.verify('dup-record', 'dup-pass')).toBe(false);
+    expect(() => store.addUser('blocked-by-duplicate', 'pw')).toThrow();
+
+    writeFileSync(filePath, JSON.stringify([record('user')]));
+    store.load();
+    expect(store.getUser('dup-record')).toBeDefined();
+    expect(store.verify('dup-record', 'dup-pass')).toBe(true);
+  });
+
   it('数组内非法用户记录 fail-closed，verify 不抛错（issue #299）', async () => {
     const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
     tmpDirs.push(tmpDir);

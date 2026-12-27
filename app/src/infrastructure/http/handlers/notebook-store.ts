@@ -474,6 +474,9 @@ export function resolveMarkdownPath(rawPath: string): string {
   if (!trimmed) {
     throw new MarkdownNoteError('path is required', 400);
   }
+  if (trimmed.includes('\0')) {
+    throw new MarkdownNoteError('path contains invalid characters', 400);
+  }
   const candidate = path.isAbsolute(trimmed)
     ? trimmed
     : path.resolve(resolvePyappHome(), trimmed);

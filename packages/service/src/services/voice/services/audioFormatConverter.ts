@@ -141,7 +141,7 @@ export function resetFFmpegCache(): void {
  * 获取格式信息
  */
 export function getFormatInfo(format: AudioFormat): AudioFormatInfo {
-  return FORMAT_MAP[format];
+  return { ...FORMAT_MAP[format] };
 }
 
 /**

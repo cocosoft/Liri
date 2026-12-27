@@ -394,6 +394,9 @@ export class ToolFilterManager {
     const info = tool.getInfo();
 
     for (const rule of this.denyRules) {
+      if (rule.enabled === false) {
+        continue;
+      }
       if (this.matchPattern(info.name, rule.pattern)) {
         return rule.reason || `Denied by rule: ${rule.name}`;
       }

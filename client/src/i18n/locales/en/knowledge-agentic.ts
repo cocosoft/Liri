@@ -26,6 +26,7 @@ export const enKnowledgeAgentic = {
     restartAgent: "Restart Agent",
     deleteAgent: "Delete Agent",
     confirmDelete: "Are you sure you want to delete this Agent?",
+    confirmDeleteTask: "Delete this task?",
     noAgents: "No agents",
     identityConfig: "Identity Config",
     strategySelector: "Strategy Selector",

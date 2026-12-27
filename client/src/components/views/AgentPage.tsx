@@ -28,6 +28,7 @@ function AgentPage() {
     taskLogs,
     loadTasks,
     executeTask,
+    deleteTask,
     cancelTask,
     getTaskProgress,
     getTaskLogs,
@@ -92,6 +93,17 @@ function AgentPage() {
       }
     } finally {
       setExecuting(false);
+    }
+  };
+
+  const handleDeleteTask = async (id: string) => {
+    if (!window.confirm(t("agent.confirmDeleteTask"))) return;
+    await deleteTask(id);
+    if (
+      expandedId === id &&
+      !useAgentListStore.getState().tasks.some((task) => task.id === id)
+    ) {
+      setExpandedId(null);
     }
   };
 
@@ -224,6 +236,17 @@ function AgentPage() {
                           className="text-xs px-2 py-1 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 rounded hover:bg-red-50 dark:hover:bg-red-900/30"
                         >
                           {t("common.cancel")}
+                        </button>
+                      )}
+                      {TERMINAL_AGENT_TASK_STATUSES.has(task.status) && (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDeleteTask(task.id);
+                          }}
+                          className="text-xs px-2 py-1 text-gray-600 dark:text-gray-400 border border-gray-200 dark:border-gray-700 rounded hover:bg-gray-50 dark:hover:bg-gray-800"
+                        >
+                          {t("common.delete")}
                         </button>
                       )}
                       <span className="text-xs text-gray-400 dark:text-gray-500">

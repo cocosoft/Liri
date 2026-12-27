@@ -9,6 +9,20 @@ import {
   KnowledgeLLMBudget,
 } from './KnowledgeLLMBudget';
 
+/** 知识库 LLM 预算耗尽（批次级错误：调用方应快速中止当前批次） */
+export class KnowledgeLlmBudgetExceededError extends Error {
+  constructor(message = '知识库 LLM 预算已耗尽，已跳过本次调用') {
+    super(message);
+    this.name = 'KnowledgeLlmBudgetExceededError';
+  }
+}
+
+export function isKnowledgeLlmBudgetExceededError(
+  error: unknown
+): error is KnowledgeLlmBudgetExceededError {
+  return error instanceof KnowledgeLlmBudgetExceededError;
+}
+
 /** 解析单次 LLM 调用超时（env 可覆盖） */
 export function resolveKnowledgeLlmTimeoutMs(): number {
   const raw = configManager.env('KNOWLEDGE_LLM_TIMEOUT_MS');
@@ -30,7 +44,7 @@ export async function callKnowledgeLlm(
   budget: KnowledgeLLMBudget = getKnowledgeLLMBudget()
 ): Promise<Awaited<ReturnType<AIService['generate']>>> {
   if (!budget.hasRemaining()) {
-    throw new Error('知识库 LLM 预算已耗尽，已跳过本次调用');
+    throw new KnowledgeLlmBudgetExceededError();
   }
 
   const signal =

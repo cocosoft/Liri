@@ -436,6 +436,7 @@ export default function NotesPage() {
   const handleSave = useCallback(
     async (forceRevision?: string) => {
       if (saving || !editable) return;
+      const opSeq = requestSeq.current;
       const trimmedContent = content;
       const firstLine =
         trimmedContent
@@ -473,8 +474,10 @@ export default function NotesPage() {
               });
         clearNoteDraft(previousKey);
         clearNoteDraft(saved.id);
-        setDraftRecovered(false);
-        applyDetail(saved);
+        if (opSeq === requestSeq.current) {
+          setDraftRecovered(false);
+          applyDetail(saved);
+        }
         toastInfo(t("notebookNotes.saved"));
         await refreshList();
       } catch (e) {
@@ -482,11 +485,15 @@ export default function NotesPage() {
           const payload = e.payload as
             { notebook?: NotebookDetail } | undefined;
           if (payload?.notebook) {
-            setConflictServerNote(payload.notebook);
+            if (opSeq === requestSeq.current) {
+              setConflictServerNote(payload.notebook);
+            }
             return;
           }
         }
-        setError(e instanceof Error ? e.message : String(e));
+        if (opSeq === requestSeq.current) {
+          setError(e instanceof Error ? e.message : String(e));
+        }
         handleClientError(e, {
           module: "views:NotesPage",
           action: "save",
@@ -564,17 +571,22 @@ export default function NotesPage() {
       extractNoteFolder(activeNote.path),
     );
     if (folder === null) return;
+    const opSeq = requestSeq.current;
     setSaving(true);
     setError(null);
     try {
       const moved = await notebookService.moveNote(selectedId, folder);
       clearNoteDraft(selectedId);
-      setDraftRecovered(false);
-      applyDetail(moved);
-      toastInfo(t("notebookNotes.moved"));
+      if (opSeq === requestSeq.current) {
+        setDraftRecovered(false);
+        applyDetail(moved);
+        toastInfo(t("notebookNotes.moved"));
+      }
       await refreshList();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (opSeq === requestSeq.current) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
       handleClientError(e, {
         module: "views:NotesPage",
         action: "moveNote",
@@ -591,17 +603,22 @@ export default function NotesPage() {
     if (nextTitle === null) return;
     const trimmed = nextTitle.trim();
     if (!trimmed || trimmed === title) return;
+    const opSeq = requestSeq.current;
     setSaving(true);
     setError(null);
     try {
       const renamed = await notebookService.renameNote(selectedId, trimmed);
       clearNoteDraft(selectedId);
-      setDraftRecovered(false);
-      applyDetail(renamed);
-      toastInfo(t("notebookNotes.renamed"));
+      if (opSeq === requestSeq.current) {
+        setDraftRecovered(false);
+        applyDetail(renamed);
+        toastInfo(t("notebookNotes.renamed"));
+      }
       await refreshList();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (opSeq === requestSeq.current) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
       handleClientError(e, {
         module: "views:NotesPage",
         action: "renameNote",
@@ -626,6 +643,7 @@ export default function NotesPage() {
     ) {
       return;
     }
+    const opSeq = requestSeq.current;
     setPanelBusy(true);
     setError(null);
     try {
@@ -635,7 +653,7 @@ export default function NotesPage() {
       toastInfo(
         t("notebookNotes.batchDeleted", { count: result.deleted.length }),
       );
-      if (result.failed.length > 0) {
+      if (result.failed.length > 0 && opSeq === requestSeq.current) {
         setError(
           `${t("notebookNotes.batchPartialFailed")}: ${result.failed
             .map((item) => item.message)
@@ -643,7 +661,7 @@ export default function NotesPage() {
         );
       }
       const list = await refreshList();
-      if (list === null) return;
+      if (list === null || opSeq !== requestSeq.current) return;
       const currentDeleted =
         selectedId !== null && result.deleted.includes(selectedId);
       if (currentDeleted) {
@@ -653,7 +671,9 @@ export default function NotesPage() {
         startNewNote();
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (opSeq === requestSeq.current) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
       handleClientError(e, {
         module: "views:NotesPage",
         action: "batchDelete",
@@ -666,21 +686,25 @@ export default function NotesPage() {
   const handleDelete = async () => {
     if (!selectedId || editingNew || saving) return;
     if (!window.confirm(t("notebookNotes.confirmDelete"))) return;
+    const opSeq = requestSeq.current;
     setSaving(true);
     setError(null);
     try {
       await notebookService.deleteNote(selectedId);
       clearNoteDraft(selectedId);
+      setSelectedIds((prev) => prev.filter((id) => id !== selectedId));
       toastInfo(t("notebookNotes.deleted"));
       const list = await refreshList();
-      if (list === null) return;
+      if (list === null || opSeq !== requestSeq.current) return;
       if (list.length > 0) {
         void loadDetail(list[0].id);
       } else {
         startNewNote();
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (opSeq === requestSeq.current) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
       handleClientError(e, {
         module: "views:NotesPage",
         action: "delete",
@@ -706,6 +730,7 @@ export default function NotesPage() {
 
   const handleRestoreSnapshot = async (snapshotId: string) => {
     if (!selectedId || panelBusy) return;
+    const opSeq = requestSeq.current;
     setPanelBusy(true);
     setError(null);
     try {
@@ -713,14 +738,18 @@ export default function NotesPage() {
         selectedId,
         snapshotId,
       );
-      applyDetail(restored);
       clearNoteDraft(restored.id);
-      setDraftRecovered(false);
-      toastInfo(t("notebookNotes.historyRestored"));
-      setHistorySnapshots(await notebookService.listSnapshots(restored.id));
+      if (opSeq === requestSeq.current) {
+        applyDetail(restored);
+        setDraftRecovered(false);
+        toastInfo(t("notebookNotes.historyRestored"));
+        setHistorySnapshots(await notebookService.listSnapshots(restored.id));
+      }
       await refreshList();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (opSeq === requestSeq.current) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
       handleClientError(e, {
         module: "views:NotesPage",
         action: "restoreSnapshot",
@@ -765,6 +794,7 @@ export default function NotesPage() {
 
   const handleRestoreTrash = async (trashId: string) => {
     if (panelBusy) return;
+    const opSeq = requestSeq.current;
     setPanelBusy(true);
     setError(null);
     try {
@@ -772,9 +802,13 @@ export default function NotesPage() {
       toastInfo(t("notebookNotes.trashRestored"));
       setTrashItems(await notebookService.listTrash());
       const list = await refreshList();
-      if (list !== null && list.length > 0) void loadDetail(list[0].id);
+      if (list !== null && list.length > 0 && opSeq === requestSeq.current) {
+        void loadDetail(list[0].id);
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (opSeq === requestSeq.current) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
       handleClientError(e, {
         module: "views:NotesPage",
         action: "restoreTrash",

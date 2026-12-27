@@ -2194,6 +2194,7 @@ export class AgentTool implements Tool {
     type: AgentType;
     startTime: number;
     status: AgentRunStatus;
+    weight?: number;
     registryAgentId?: string;
     roleAgentId?: string;
   }> {

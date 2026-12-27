@@ -44,6 +44,8 @@ export interface AgentEntry {
   type: AgentType;
   startTime: number;
   status: AgentRunStatus;
+  /** issue #1070：并发槽位权重（缺省按 1 计） */
+  weight?: number;
   /** Phase 2 Task 2-2：父子关系路径/深度（来自 AgentRunStore 合并；缺省不写） */
   parentAgentId?: string;
   agentPath?: string;
@@ -105,7 +107,16 @@ export function shapeAgentsList(
     cancelRequested: matched.filter((a) => a.status === 'cancel_requested')
       .length,
     capacity: {
-      running: raw.length,
+      // issue #1070：按并发权重求和（worker weight=0 不重复计数；缺省按 1）
+      running: raw.reduce((sum, a) => {
+        const w =
+          typeof a.weight === 'number' &&
+          Number.isFinite(a.weight) &&
+          a.weight >= 0
+            ? a.weight
+            : 1;
+        return sum + w;
+      }, 0),
       limit: getTaskConcurrencyLimits().agentConcurrency,
     },
   };
@@ -195,6 +206,7 @@ export class AgentsListTool extends BaseTool {
             type: { type: 'string' },
             startTime: { type: 'number' },
             status: { type: 'string' },
+            weight: { type: 'number' },
             parentAgentId: { type: 'string' },
             agentPath: { type: 'string' },
             depth: { type: 'number' },

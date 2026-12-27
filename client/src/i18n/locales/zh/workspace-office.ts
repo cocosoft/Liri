@@ -461,6 +461,7 @@ export const zhWorkspaceOffice = {
   mailConfigLink: "配置邮箱",
   mailSearchPlaceholder: "搜索邮件...",
   mailStatusError: "获取邮件状态失败",
+  mailConfigLoadError: "读取邮箱配置失败",
   mailConfigSaveError: "配置失败",
   mailFetchError: "获取邮件失败",
   mailNetworkError: "网络错误，请检查连接后重试",

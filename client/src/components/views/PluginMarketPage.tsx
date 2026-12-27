@@ -512,7 +512,8 @@ function PluginMarketPage() {
                     </button>
                     <button
                       onClick={() => promptUninstall(plugin.id)}
-                      className={`text-xs px-2.5 py-1 rounded-md transition-colors ${
+                      disabled={operatingId === plugin.id}
+                      className={`text-xs px-2.5 py-1 rounded-md transition-colors disabled:opacity-50 ${
                         isDark
                           ? "text-red-400 hover:bg-red-900/30"
                           : "text-red-600 hover:bg-red-50"

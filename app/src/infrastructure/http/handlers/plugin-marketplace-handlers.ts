@@ -309,10 +309,18 @@ export async function handlePluginMarketplaceDetail(
     if (decoded === null) return;
     const port = await getCoreAPI().getPluginAdminPort();
     const plugin = await port.getMarketPlugin(decoded);
+    if (!plugin) {
+      sendApiError(res, {
+        status: 404,
+        code: 'PLUGIN_NOT_FOUND',
+        message: `插件不存在: ${decoded}`,
+      });
+      return;
+    }
     const versions = await port.getMarketPluginVersions(decoded);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ plugin: plugin ?? null, versions }));
+    res.end(JSON.stringify({ plugin, versions }));
   } catch (err) {
     await handleError(err, {
       module: 'infra:http',
@@ -339,8 +347,11 @@ export async function handlePluginInstall(
     const installResult = await port.installPackage(decoded);
 
     if (!installResult.success) {
-      res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: { message: installResult.error } }));
+      sendApiError(res, {
+        status: 409,
+        code: 'PLUGIN_INSTALL_FAILED',
+        message: installResult.error || `插件安装失败: ${decoded}`,
+      });
       return;
     }
 

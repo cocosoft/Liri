@@ -137,7 +137,16 @@ export class AgentsListTool extends BaseTool {
     {
       name: 'type',
       type: 'string',
-      enum: ['general', 'explore', 'plan', 'verification', 'code-guide'],
+      enum: [
+        'general',
+        'explore',
+        'plan',
+        'verification',
+        'code-guide',
+        'statusline-setup',
+        'router',
+        'custom',
+      ],
       description: '按 Agent 类型过滤',
       required: false,
     },

@@ -294,9 +294,55 @@ export interface AgentSwarmResult {
  * ⇒ verifier 拒答 / 被打断 / 输出被截断时门禁**静默放行**，形同虚设。
  * 现改为"**无法确证通过 ⇒ 判不过**"，并写明原因（供上层展示与排障）。
  */
+/**
+ * 提取文本中所有括号平衡的顶层 JSON 对象候选（issue #701）。
+ * 处理字符串内的引号/转义与嵌套花括号，避免贪心正则跨对象匹配。
+ */
+function extractJsonObjectCandidates(text: string): string[] {
+  const candidates: string[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== '{') continue;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let j = i; j < text.length; j++) {
+      const ch = text[j];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+          continue;
+        }
+        if (ch === '\\') {
+          escaped = true;
+          continue;
+        }
+        if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+        continue;
+      }
+      if (ch === '{') {
+        depth++;
+        continue;
+      }
+      if (ch === '}') {
+        depth--;
+        if (depth === 0) {
+          candidates.push(text.slice(i, j + 1));
+          i = j;
+          break;
+        }
+      }
+    }
+  }
+  return candidates;
+}
+
 function parseVerifyOutput(text: string): SwarmVerifyResult {
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) {
+  const candidates = extractJsonObjectCandidates(text);
+  if (candidates.length === 0) {
     return {
       pass: false,
       explicit: false,
@@ -304,27 +350,48 @@ function parseVerifyOutput(text: string): SwarmVerifyResult {
         'verifier 未返回可解析的门禁结论（输出中未找到 JSON）⇒ 按 fail-closed 判不过',
     };
   }
-  try {
-    const parsed = JSON.parse(match[0]) as {
-      pass?: boolean;
-      feedback?: string;
-    };
-    if (typeof parsed.pass !== 'boolean') {
-      return {
-        pass: false,
-        explicit: false,
-        feedback:
-          'verifier 结论缺少布尔字段 pass ⇒ 按 fail-closed 判不过（原实现缺失即视为通过）',
+  let sawParsedObject = false;
+  let picked: { pass: boolean; feedback?: string } | undefined;
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate) as {
+        pass?: unknown;
+        feedback?: unknown;
       };
+      sawParsedObject = true;
+      if (typeof parsed.pass === 'boolean') {
+        // 多个候选时取最后一个有效结论（通常为模型最终结论）
+        picked = {
+          pass: parsed.pass,
+          ...(typeof parsed.feedback === 'string'
+            ? { feedback: parsed.feedback }
+            : {}),
+        };
+      }
+    } catch {
+      // 当前候选无法解析 ⇒ 继续尝试下一个候选
     }
-    return { pass: parsed.pass, feedback: parsed.feedback, explicit: true };
-  } catch {
+  }
+  if (picked) {
+    return {
+      pass: picked.pass,
+      ...(picked.feedback !== undefined ? { feedback: picked.feedback } : {}),
+      explicit: true,
+    };
+  }
+  if (sawParsedObject) {
     return {
       pass: false,
       explicit: false,
-      feedback: 'verifier 输出的 JSON 无法解析 ⇒ 按 fail-closed 判不过',
+      feedback:
+        'verifier 结论缺少布尔字段 pass ⇒ 按 fail-closed 判不过（原实现缺失即视为通过）',
     };
   }
+  return {
+    pass: false,
+    explicit: false,
+    feedback: 'verifier 输出的 JSON 无法解析 ⇒ 按 fail-closed 判不过',
+  };
 }
 
 /** worker / verifier 的系统提示（首轮与 E-1 回灌重试共用同一措辞，避免两处漂移） */

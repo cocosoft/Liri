@@ -91,6 +91,20 @@ function hashPasswordScrypt(password: string, salt: string): string {
   }).toString('hex');
 }
 
+/** 缺失用户校验用固定 salt/摘要，确保与存在用户同量级慢哈希（防时序枚举） */
+const DUMMY_PASSWORD_SALT = '00000000000000000000000000000000';
+let dummyPasswordHash: string | null = null;
+
+function getDummyPasswordHash(): string {
+  if (dummyPasswordHash === null) {
+    dummyPasswordHash = hashPasswordScrypt(
+      'liri-dummy-password',
+      DUMMY_PASSWORD_SALT
+    );
+  }
+  return dummyPasswordHash;
+}
+
 /** 恒定时间比较两个十六进制摘要（长度不等直接 false，不抛异常） */
 function hashesEqual(actualHex: string, expectedHex: string): boolean {
   const actual = Buffer.from(actualHex, 'hex');
@@ -285,7 +299,13 @@ export class AuthUserStore {
   verify(username: string, password: string): boolean {
     if (this.loadFailed) return false;
     const user = this.users.get(username);
-    if (!user) return false;
+    if (!user) {
+      void hashesEqual(
+        hashPasswordScrypt(password, DUMMY_PASSWORD_SALT),
+        getDummyPasswordHash()
+      );
+      return false;
+    }
 
     if (user.passwordAlgorithm === 'scrypt') {
       return hashesEqual(

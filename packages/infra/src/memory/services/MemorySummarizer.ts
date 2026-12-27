@@ -1,4 +1,5 @@
 import type { Memory } from '../types/Memory';
+import { isMemoryRecallable } from '../retrievers/MemoryRetriever';
 // 2026-10-01 D-166（`R00-001` 倒挂收口）：原从 `@openliri/service/services/prompt/MemoryPromptProvider`
 // 取该类型（memory(infra) -> services(service) 倒挂）⇒ 类型已随域下沉，此处改为同域直取。
 import type { MemoryQueryResult } from '../types/MemoryQueryResult';
@@ -37,10 +38,8 @@ export class MemorySummarizer {
       const cache = this.memoryManager.recentSummaryCache;
       let candidates = [...cache.memories];
 
-      // 过滤掉已弃用的记忆 (deprecatedBy 不为空)
-      candidates = candidates.filter(
-        (m) => !(m.metadata as unknown as Record<string, unknown>)?.deprecatedBy
-      );
+      // GitHub #178：统一过滤已过期与已弃用记忆（与检索/索引口径一致）
+      candidates = candidates.filter((m) => isMemoryRecallable(m));
 
       // 综合排序：会话内 → 梦境精炼 → 优先级 → 更新时间
       this.sortCandidates(candidates, sessionContext, prioritizeDreamRefined);
@@ -56,9 +55,7 @@ export class MemorySummarizer {
 
     // 缓存不存在时回退全量 I/O
     const allMemories = await this.memoryManager.getAllMemories();
-    let candidates = allMemories.filter(
-      (m) => !(m.metadata as unknown as Record<string, unknown>)?.deprecatedBy
-    );
+    let candidates = allMemories.filter((m) => isMemoryRecallable(m));
 
     this.sortCandidates(candidates, sessionContext, prioritizeDreamRefined);
 

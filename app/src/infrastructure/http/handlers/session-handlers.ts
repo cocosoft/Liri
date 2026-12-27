@@ -1275,19 +1275,36 @@ export async function handleGenerateTitle(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const data = tryParseJson(body);
-    if (!data) {
+    const parsed = tryParseJson(body);
+    // 2026-12-27 Issue #1313：校验 body/userMessage 并检查会话存在与归属，避免空/非法
+    // 请求或不存在会话仍调用 LLM 并返回假成功。
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       sendBadRequest(res, 'invalid JSON body');
       return;
     }
-    const { userMessage, assistantResponse } = data;
+    const data = parsed as Record<string, unknown>;
+    const userMessage = data.userMessage;
+    if (typeof userMessage !== 'string' || userMessage.trim().length === 0) {
+      sendBadRequest(res, 'userMessage must be a non-empty string');
+      return;
+    }
+    if (
+      data.assistantResponse !== undefined &&
+      typeof data.assistantResponse !== 'string'
+    ) {
+      sendBadRequest(res, 'assistantResponse must be a string');
+      return;
+    }
+    const assistantResponse =
+      typeof data.assistantResponse === 'string' ? data.assistantResponse : '';
     const coreAPI = getCoreAPI();
     // P1-21：启动后首个请求若命中本 handler，确保会话已加载
     await coreAPI.ensureSessionsLoaded();
+    if (await rejectIfSessionUnavailable(coreAPI, sessionId, res)) return;
     const title = await coreAPI.generateSessionTitle(
       sessionId,
-      userMessage as string,
-      assistantResponse as string
+      userMessage,
+      assistantResponse
     );
     if (title) {
       // E-3（2026-08-23）：AI 生成标题 → source='ai' → titleStage='final'

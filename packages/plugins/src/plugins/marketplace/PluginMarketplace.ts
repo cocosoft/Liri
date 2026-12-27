@@ -163,6 +163,19 @@ function normalizeTags(raw: unknown): string[] {
   ];
 }
 
+function cloneMarketplacePlugin(plugin: MarketplacePlugin): MarketplacePlugin {
+  return { ...plugin, tags: [...plugin.tags] };
+}
+
+function cloneMarketVersion(version: MarketPluginVersion): MarketPluginVersion {
+  return {
+    ...version,
+    ...(version.dependencies
+      ? { dependencies: version.dependencies.map((dep) => ({ ...dep })) }
+      : {}),
+  };
+}
+
 function normalizeRemoteCatalog(data: unknown): NormalizedCatalogEntry[] {
   if (!Array.isArray(data)) {
     throw new Error('远端插件目录格式无效');
@@ -177,7 +190,7 @@ function normalizeRemoteCatalog(data: unknown): NormalizedCatalogEntry[] {
     if (!id || !name || !version) continue;
 
     const tags = normalizeTags(item.tags);
-    const versions: MarketPluginVersion[] = [];
+    const versionMap = new Map<string, MarketPluginVersion>();
     if (Array.isArray(item.versions)) {
       for (const rawVersion of item.versions) {
         if (!rawVersion || typeof rawVersion !== 'object') continue;
@@ -187,7 +200,7 @@ function normalizeRemoteCatalog(data: unknown): NormalizedCatalogEntry[] {
         const publishedAt =
           typeof v.publishedAt === 'string' ? v.publishedAt : '';
         if (!versionStr || !publishedAt) continue;
-        versions.push({
+        versionMap.set(versionStr, {
           version: versionStr,
           publishedAt,
           ...(typeof v.releaseNotes === 'string'
@@ -195,8 +208,10 @@ function normalizeRemoteCatalog(data: unknown): NormalizedCatalogEntry[] {
             : {}),
         });
       }
-      versions.sort((a, b) => compareVersionStrings(a.version, b.version));
     }
+    const versions = [...versionMap.values()].sort((a, b) =>
+      compareVersionStrings(a.version, b.version)
+    );
 
     const repository = optionalString(item.repository);
     const homepage = optionalString(item.homepage);
@@ -350,7 +365,9 @@ export class PluginMarketplace {
     const maxPage = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(requestedPage, maxPage);
     const start = (page - 1) * pageSize;
-    const paged = results.slice(start, start + pageSize);
+    const paged = results
+      .slice(start, start + pageSize)
+      .map(cloneMarketplacePlugin);
 
     return {
       plugins: paged,
@@ -365,14 +382,15 @@ export class PluginMarketplace {
    * 获取插件详情
    */
   getPlugin(id: string): MarketplacePlugin | undefined {
-    return this.plugins.get(id);
+    const plugin = this.plugins.get(id);
+    return plugin ? cloneMarketplacePlugin(plugin) : undefined;
   }
 
   /**
    * 获取插件的所有可用版本
    */
   getPluginVersions(id: string): MarketPluginVersion[] {
-    return [...(this.versions.get(id) || [])];
+    return (this.versions.get(id) || []).map(cloneMarketVersion);
   }
 
   /**
@@ -453,7 +471,8 @@ export class PluginMarketplace {
   getTopPlugins(limit: number = 10): MarketplacePlugin[] {
     return Array.from(this.plugins.values())
       .sort((a, b) => b.downloads - a.downloads)
-      .slice(0, clampLimit(limit, 10));
+      .slice(0, clampLimit(limit, 10))
+      .map(cloneMarketplacePlugin);
   }
 
   /**
@@ -462,7 +481,8 @@ export class PluginMarketplace {
   getRecommendedPlugins(limit: number = 5): MarketplacePlugin[] {
     return Array.from(this.plugins.values())
       .sort((a, b) => b.rating - a.rating)
-      .slice(0, clampLimit(limit, 5));
+      .slice(0, clampLimit(limit, 5))
+      .map(cloneMarketplacePlugin);
   }
 
   /**

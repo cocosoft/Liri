@@ -129,6 +129,10 @@ describe('PluginHost Python 动态生命周期（Issues #1025/#1026）', () => {
     const loaded = await host.loadPlugin('py-plugin');
     expect(loaded.success).toBe(false);
     expect(host.getPlugin('py-plugin')?.error).toBeTruthy();
+    expect(host.getPlugin('py-plugin')?.state).toBe('failed');
+    expect(
+      host.getPluginInfoList().find((p) => p.id === 'py-plugin')?.enabled
+    ).toBe(false);
   });
 
   test('启动期 Python 运行时创建失败时插件标记为禁用并记录错误', async () => {
@@ -141,6 +145,7 @@ describe('PluginHost Python 动态生命周期（Issues #1025/#1026）', () => {
     await host.loadInstalledPlugins();
     const info = host.getPluginInfoList().find((p) => p.id === 'py-plugin');
     expect(info?.enabled).toBe(false);
+    expect(host.getPlugin('py-plugin')?.state).toBe('failed');
     expect(host.getPlugin('py-plugin')?.error).toContain(
       'python runtime missing'
     );

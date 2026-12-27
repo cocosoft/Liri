@@ -1,0 +1,154 @@
+import { describe, it, expect, afterAll } from 'bun:test';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { ProjectItemStore } from '@modules/workspace/ProjectItemStore';
+
+const dataDir = mkdtempSync(join(tmpdir(), 'project-item-migration-'));
+const projectId = `p-mig-${Date.now()}`;
+const projectDir = join(dataDir, 'projects', projectId);
+
+afterAll(() => {
+  try {
+    rmSync(dataDir, { force: true, recursive: true });
+  } catch {
+    /* 清理失败不阻断 */
+  }
+});
+
+describe('ProjectItemStore.migrateFromLegacy — legacy 数据完整性', () => {
+  it('仅有 summaries.json 时 needsMigration 也识别并可迁移', async () => {
+    const pid = `p-mig-sum-only-${Date.now()}`;
+    const dir = join(dataDir, 'projects', pid);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, 'summaries.json'),
+      JSON.stringify([
+        {
+          sessionId: 's2',
+          summary: '仅摘要项目',
+          createdAt: '2026-12-27T00:00:00.000Z',
+        },
+      ]),
+      'utf8'
+    );
+    const store = new ProjectItemStore(pid, dataDir);
+    expect(store.needsMigration()).toBe(true);
+    try {
+      await store.initialize();
+      const result = await store.migrateFromLegacy();
+      expect(result.migrated).toBe(1);
+      const items = await store.list('context');
+      expect(items).toHaveLength(1);
+      expect(items[0].type).toBe('summary');
+      expect(JSON.parse(items[0].content).summary).toBe('仅摘要项目');
+    } finally {
+      await store.close();
+    }
+  });
+
+  it('按自定义 dataDir 迁移 rules/artifacts/summaries 且保留内容字段', async () => {
+    mkdirSync(projectDir, { recursive: true });
+    writeFileSync(
+      join(projectDir, 'rules.md'),
+      [
+        '## 领域',
+        '### [goal] 开发工具',
+        '### [requirement] 支持导出',
+        '- 普通约束',
+      ].join('\n'),
+      'utf8'
+    );
+    writeFileSync(
+      join(projectDir, 'artifacts.json'),
+      JSON.stringify([
+        {
+          id: 'a1',
+          projectId,
+          kind: 'output',
+          title: '发票',
+          content: 'E:\\out\\invoice.pdf',
+          createdAt: '2026-12-27T00:00:00.000Z',
+          sessionId: 's1',
+          refId: 'm1',
+          workItemId: 'w1',
+          assignmentId: 'as1',
+        },
+        {
+          id: 'a2',
+          projectId,
+          kind: 'output',
+          title: '旧描述',
+          description: 'desc content',
+          createdAt: '2026-12-27T00:00:00.000Z',
+        },
+      ]),
+      'utf8'
+    );
+    writeFileSync(
+      join(projectDir, 'summaries.json'),
+      JSON.stringify([
+        {
+          sessionId: 's1',
+          summary: '阶段总结文本',
+          messageCount: 2,
+          createdAt: '2026-12-27T00:00:00.000Z',
+          decision: '决定A',
+        },
+      ]),
+      'utf8'
+    );
+
+    const store = new ProjectItemStore(projectId, dataDir);
+    expect(store.needsMigration()).toBe(true);
+    try {
+      await store.initialize();
+      const result = await store.migrateFromLegacy();
+      expect(result.migrated).toBe(6);
+    } finally {
+      await store.close();
+    }
+
+    expect(existsSync(join(projectDir, 'rules.md.bak'))).toBe(true);
+    expect(existsSync(join(projectDir, 'artifacts.json.bak'))).toBe(true);
+    expect(existsSync(join(projectDir, 'summaries.json.bak'))).toBe(true);
+
+    const verify = new ProjectItemStore(projectId, dataDir);
+    try {
+      await verify.initialize();
+      const contexts = await verify.list('context');
+      expect(
+        contexts
+          .filter((c) => c.type !== 'summary')
+          .map((c) => [c.type, c.content])
+      ).toEqual([
+        ['goal', '开发工具'],
+        ['requirement', '支持导出'],
+        ['constraint', '普通约束'],
+      ]);
+      const summaryItem = contexts.find((c) => c.type === 'summary');
+      expect(summaryItem).toBeDefined();
+      const parsedSummary = JSON.parse(summaryItem!.content) as {
+        summary?: string;
+        decision?: string;
+      };
+      expect(parsedSummary.summary).toBe('阶段总结文本');
+      expect(parsedSummary.decision).toBe('决定A');
+
+      const artifacts = await verify.list('artifact');
+      const a1 = artifacts.find((a) => a.id === 'a1');
+      expect(a1).toMatchObject({
+        title: '发票',
+        content: 'E:\\out\\invoice.pdf',
+        sessionId: 's1',
+        messageId: 'm1',
+        workItemId: 'w1',
+        assignmentId: 'as1',
+      });
+      const a2 = artifacts.find((a) => a.id === 'a2');
+      expect(a2?.content).toBe('desc content');
+    } finally {
+      await verify.close();
+    }
+  });
+});

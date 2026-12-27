@@ -33,6 +33,7 @@ function useTempHome(): void {
 
 const itemStore = {
   initialize: async () => {},
+  needsMigration: () => false,
   list: async (kind?: string) => {
     itemStoreCalls++;
     return kind === 'context' ? summaryItems : [];
@@ -61,7 +62,11 @@ const getCoreAPISpy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue({
   }),
 } as never);
 
-const { handleSaveProjectContext, handleGetSummaries } =
+const {
+  handleSaveProjectContext,
+  handleGetSummaries,
+  handleGetProjectContext,
+} =
   await import('../../src/infrastructure/http/handlers/project-artifact-handlers');
 
 afterEach(() => {
@@ -219,6 +224,30 @@ describe('handleSaveProjectContext — 换行归一化', () => {
 
     expect(read().status).toBe(400);
     expect(readFileSync(rulesPath, 'utf8')).toBe('');
+  });
+});
+
+describe('handleGetProjectContext — 摘要条目过滤', () => {
+  test('items.db 中 type=summary 条目不作为上下文返回', async () => {
+    useTempHome();
+    const { projectId } = makeProjectDir('p-ctx-filter');
+    summaryItems = [
+      {
+        type: 'summary',
+        content: JSON.stringify({ summary: '摘要不应出现在 context' }),
+      },
+      { type: 'goal', content: '目标内容' },
+    ];
+    const { res, read } = makeRes();
+    await handleGetProjectContext(
+      makeReq('GET', `/v1/projects/${projectId}/context`),
+      res,
+      projectId
+    );
+    expect(read().status).toBe(200);
+    expect(read().body).toEqual([
+      { type: 'goal', content: '目标内容', line: 1 },
+    ]);
   });
 });
 

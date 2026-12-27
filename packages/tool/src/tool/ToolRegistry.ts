@@ -523,9 +523,15 @@ export class ToolRegistry {
             ...(typeof param.maximum === 'number'
               ? { maximum: param.maximum }
               : {}),
+            ...(typeof param.minLength === 'number'
+              ? { minLength: param.minLength }
+              : {}),
+            ...(typeof param.maxLength === 'number'
+              ? { maxLength: param.maxLength }
+              : {}),
           };
 
-          // 数组类型：透传 items 内部结构和长度约束
+          // 数组类型：透传 items 内部结构
           if (param.type === 'array') {
             if (param.items) {
               const itemsSchema: Record<string, unknown> = {
@@ -573,12 +579,6 @@ export class ToolRegistry {
                 if (required.length > 0) itemsSchema.required = required;
               }
               paramSchema.items = itemsSchema;
-            }
-            if (typeof param.minLength === 'number') {
-              paramSchema.minLength = param.minLength;
-            }
-            if (typeof param.maxLength === 'number') {
-              paramSchema.maxLength = param.maxLength;
             }
           }
 

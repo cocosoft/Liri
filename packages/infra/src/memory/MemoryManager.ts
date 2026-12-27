@@ -77,6 +77,7 @@ import {
   decodePayload,
 } from "@openliri/infra/utils/MemoryFileEnvelope";
 import { getFrozenSnapshotService } from "./FrozenSnapshotService";
+import { applyRecentSummaryCacheMutation } from "./services/MemorySummarizer";
 
 // P2-6: LLM 精选记忆检索
 import {
@@ -615,10 +616,9 @@ export class MemoryManagerImpl
       });
     }
 
-    // 摘要缓存失效并异步预热
-    this.recentSummaryCache = null;
-    // @ignore-catch — 摘要缓存异步预热，非关键路径，失败不影响主流程
-    this.refreshSummaryCache().catch(() => {});
+    // 摘要缓存增量更新（无缓存时异步预热，GitHub #198）
+    this.recentSummaryCache = applyRecentSummaryCacheMutation(this.recentSummaryCache, { kind: "upsert", memory: newMemory });
+    if (!this.recentSummaryCache) this.refreshSummaryCache().catch(() => {});
 
     // P0-1 补全：写入即失效冻结快照并重建顶层索引（注入层下一轮可读到新条目）
     this.markMemoriesChanged();
@@ -919,10 +919,9 @@ export class MemoryManagerImpl
     // 持久化关联图
     await this.saveRelationGraph();
 
-    // 摘要缓存失效并异步预热
-    this.recentSummaryCache = null;
-    // @ignore-catch — 摘要缓存异步预热，非关键路径，失败不影响主流程
-    this.refreshSummaryCache().catch(() => {});
+    // 摘要缓存增量更新（无缓存时异步预热，GitHub #198）
+    this.recentSummaryCache = applyRecentSummaryCacheMutation(this.recentSummaryCache, { kind: "upsert", memory: updatedMemory });
+    if (!this.recentSummaryCache) this.refreshSummaryCache().catch(() => {});
 
     // P0-1 补全：更新即失效冻结快照并重建顶层索引
     this.markMemoriesChanged();
@@ -945,10 +944,9 @@ export class MemoryManagerImpl
     // 持久化关联图
     await this.saveRelationGraph();
 
-    // 摘要缓存失效并异步预热
-    this.recentSummaryCache = null;
-    // @ignore-catch — 摘要缓存异步预热，非关键路径，失败不影响主流程
-    this.refreshSummaryCache().catch(() => {});
+    // 摘要缓存增量移除（无缓存时异步预热，GitHub #198）
+    this.recentSummaryCache = applyRecentSummaryCacheMutation(this.recentSummaryCache, { kind: "remove", id });
+    if (!this.recentSummaryCache) this.refreshSummaryCache().catch(() => {});
 
     // P0-1 补全：删除即失效冻结快照并重建顶层索引（索引不再列出已删条目）
     this.markMemoriesChanged();
@@ -972,10 +970,9 @@ export class MemoryManagerImpl
       await this.saveRelationGraph();
     }
 
-    // 摘要缓存失效并异步预热
-    this.recentSummaryCache = null;
-    // @ignore-catch — 摘要缓存异步预热，非关键路径，失败不影响主流程
-    this.refreshSummaryCache().catch(() => {});
+    // 摘要缓存清空/预热（GitHub #198）
+    this.recentSummaryCache = applyRecentSummaryCacheMutation(this.recentSummaryCache, { kind: "clear" });
+    if (!this.recentSummaryCache) this.refreshSummaryCache().catch(() => {});
 
     // P0-1 补全：批量删除后重建一次顶层索引（空库 ⇒ 索引清空）
     this.markMemoriesChanged();

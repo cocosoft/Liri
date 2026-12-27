@@ -19,6 +19,49 @@ interface MemoryManagerImpl {
  * 记忆摘要服务
  * 将 MemoryManager 的检索结果适配为 MemoryQueryProvider 的摘要格式
  */
+export interface RecentSummaryCache {
+  memories: Memory[];
+  summaries: string[];
+  totalCount: number;
+}
+
+export type RecentSummaryCacheMutation =
+  | { kind: 'upsert'; memory: Memory }
+  | { kind: 'remove'; id: string }
+  | { kind: 'clear' };
+
+/**
+ * 摘要缓存增量更新（GitHub #198）：缓存已存在时在内存中增删/替换并重算摘要，
+ * 避免每次写入都触发 getAllMemories() 全量扫盘。缓存为空时返回 null，由调用方预热。
+ */
+export function applyRecentSummaryCacheMutation(
+  cache: RecentSummaryCache | null,
+  mutation: RecentSummaryCacheMutation
+): RecentSummaryCache | null {
+  if (!cache) return null;
+  let memories: Memory[];
+  if (mutation.kind === 'clear') {
+    memories = [];
+  } else if (mutation.kind === 'remove') {
+    memories = cache.memories.filter((m) => m.id !== mutation.id);
+  } else {
+    const index = cache.memories.findIndex((m) => m.id === mutation.memory.id);
+    memories = [...cache.memories];
+    if (index >= 0) memories[index] = mutation.memory;
+    else memories.push(mutation.memory);
+  }
+  memories.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  const summaries = memories.map((memory) => {
+    const name = memory.metadata?.name;
+    const content = (memory.content || '').trim();
+    const truncated =
+      content.length > 200 ? content.slice(0, 200) + '…' : content;
+    const prefix = name ? `[${name}] ` : '';
+    return `${prefix}${truncated}`;
+  });
+  return { memories, summaries, totalCount: memories.length };
+}
+
 export class MemorySummarizer {
   constructor(private memoryManager: MemoryManagerImpl) {}
 

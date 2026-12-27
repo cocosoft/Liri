@@ -215,7 +215,8 @@ export class SecurityPermissionView {
                     : JSON.stringify(context ?? {});
                 return regex.test(text);
               } catch {
-                return false;
+                // fail-closed：本视图同步的均为 deny 规则，非法正则按命中处理
+                return true;
               }
             }
           : undefined;

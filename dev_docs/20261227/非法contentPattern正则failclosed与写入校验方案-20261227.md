@@ -23,14 +23,14 @@
 - `SecurityPermissionView.syncRulesFromMainModule` 内容规则 condition catch：`return true;`（该视图只同步 deny 规则，编译失败按工具级 deny 处理）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：
+- [x] **Step 1: 写失败测试**：
   - DENY 规则 `contentPattern: '['`，`isRuleMatch(rule,'bash',{command:'rm -rf /'})` ⇒ true（当前 false）；
   - ALLOW 同非法 pattern ⇒ false；
   - `setMainPermissionRuleSource` 注入该非法 deny，`new SecurityPermissionView(true,0).checkToolPermission('bash',{command:'ls'})` ⇒ false（当前 true）；
-- [ ] **Step 2: 验证失败**：断言失败。
-- [ ] **Step 3: 最小实现**：两处 catch fail-closed。
-- [ ] **Step 4: 验证通过**：新测试 + `securityPermissionViewRefresh/LazySync` + 权限判定回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：断言失败。
+- [x] **Step 3: 最小实现**：两处 catch fail-closed。
+- [x] **Step 4: 验证通过**：新测试 + `securityPermissionViewRefresh/LazySync` + 权限判定回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ### Task 2（TDD）：写入校验非法正则
 
@@ -45,11 +45,11 @@
 - `parseImportEntry`：rawPattern 字符串且非空但非法正则 ⇒ `{ ok:false, message: ...非法正则... }`，`importRulesChecked` 返回 invalid + index。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：`addRuleChecked(manager,{behavior:DENY,toolName:'bash',contentPattern:'['})` ⇒ ok false code invalid；更新已有规则 contentPattern 为 `'('` ⇒ invalid；`importRulesChecked` 含非法 pattern ⇒ ok false code invalid 且零写入。
-- [ ] **Step 2: 验证失败**：当前均允许写入。
-- [ ] **Step 3: 最小实现**：helper + 三处校验。
-- [ ] **Step 4: 验证通过**：新测试 + `toolRuleCrud` / `toolRuleParity` / 权限回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 1: 写失败测试**：`addRuleChecked(manager,{behavior:DENY,toolName:'bash',contentPattern:'['})` ⇒ ok false code invalid；更新已有规则 contentPattern 为 `'('` ⇒ invalid；`importRulesChecked` 含非法 pattern ⇒ ok false code invalid 且零写入。
+- [x] **Step 2: 验证失败**：当前均允许写入。
+- [x] **Step 3: 最小实现**：helper + 三处校验。
+- [x] **Step 4: 验证通过**：新测试 + `toolRuleCrud` / `toolRuleParity` / 权限回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

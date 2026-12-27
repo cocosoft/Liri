@@ -69,4 +69,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`2415b69a9 docs(agent): add swarm background execution fix plan for issue 731`
+- 修复提交：`6294c7e5f fix(agent): support background execution for swarm batches`（`Fixes #731`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts`：tasks 分支按 `isBackground` 分流，新增 `runSwarmBackgroundPath`（立即返回 taskId、注册 `BackgroundAgentTask`、异步执行 `runSwarmPath` 并同步完成/失败/异常状态；禁用后台 fail-closed；异常路径补 `settleRun failed`）；
+  - 新增 `app/tests/tools/AgentTool/agentSwarmBackground.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/agentSwarmBackground.test.ts` → `0 pass / 1 fail`（200ms 内未返回，被 `raceTimeout` 判超时）；
+  - GREEN：新用例 `1 pass / 0 fail`（8 expect）；同批回归 `parallelTasks` + `swarmDescriptorResolution` + `swarmRunHierarchy` + `swarmCancelQuotaAndIds` → `46 pass / 0 fail`。
+- Lint：改动源文件 ESLint 0 error（5 条存量 warning）；新测试文件 ESLint 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

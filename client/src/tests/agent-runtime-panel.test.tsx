@@ -272,6 +272,22 @@ describe("AgentRuntimePanel —— spawn 暂停控制（issue #616）", () => {
     expect(screen.getByRole("button", { name: "暂停新委派" })).toBeTruthy();
   });
 
+  it("操作失败提示可被成功刷新清除（issue #716）", async () => {
+    mockPost.mockRejectedValue(new Error("pause failed"));
+    render(<AgentRuntimePanel isDark={false} />);
+
+    const pauseButton = await screen.findByRole("button", {
+      name: "暂停新委派",
+    });
+    fireEvent.click(pauseButton);
+    expect(await screen.findByText(/操作失败/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "刷新" }));
+    await waitFor(() =>
+      expect(screen.queryByText(/操作失败/)).toBeNull(),
+    );
+  });
+
   it("暂停按钮同一 tick 双击只发一次请求（issue #652）", async () => {
     let resolvePause!: (value: unknown) => void;
     mockPost.mockImplementation(

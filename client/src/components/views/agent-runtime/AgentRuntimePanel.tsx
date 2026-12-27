@@ -191,6 +191,8 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
       setLoadError(
         controlResult.status === "rejected" || runsResult.status === "rejected",
       );
+      // 新一轮加载已完成，旧操作失败提示随之失效（issue #716）
+      setActionError(false);
     } catch {
       if (seq === requestSeqRef.current) setLoadError(true);
     } finally {

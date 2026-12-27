@@ -115,10 +115,12 @@ function CouncilAgentRolesPage() {
   const [form, setForm] = useState<FormData>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const savingRef = useRef(false);
 
   // 删除确认
   const [deleteTarget, setDeleteTarget] = useState<AgentRole | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
 
   // 启用/禁用切换在途状态（issue #568）
   const togglingIdsRef = useRef<Set<string>>(new Set());
@@ -234,6 +236,8 @@ function CouncilAgentRolesPage() {
       return;
     }
 
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setFormError(null);
 
@@ -283,15 +287,17 @@ function CouncilAgentRolesPage() {
         err instanceof Error ? err.message : t("council.saveFailed"),
       );
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
-  /** 删除角色 */
+  /** 删除角色（同步在途锁防同一 tick 重复 DELETE，issue #743） */
   const handleDelete = async () => {
-    if (!deleteTarget) {
+    if (!deleteTarget || deletingRef.current) {
       return;
     }
+    deletingRef.current = true;
     setDeleting(true);
     try {
       await http.delete(
@@ -302,6 +308,7 @@ function CouncilAgentRolesPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : t("council.deleteFailed"));
     } finally {
+      deletingRef.current = false;
       setDeleting(false);
     }
   };

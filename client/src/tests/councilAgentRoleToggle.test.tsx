@@ -2,18 +2,26 @@
  * Agent 角色启禁用切换防重与本地更新（issue #568）
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 const h = vi.hoisted(() => ({
   get: vi.fn(),
   put: vi.fn(),
+  delete: vi.fn(),
   list: vi.fn(),
 }));
 
 vi.mock("../services/httpClient", () => ({
-  httpLegacy: { get: h.get, put: h.put, post: vi.fn(), delete: vi.fn() },
-  http: { get: h.get, put: h.put, post: vi.fn(), delete: vi.fn() },
+  httpLegacy: { get: h.get, put: h.put, post: vi.fn(), delete: h.delete },
+  http: { get: h.get, put: h.put, post: vi.fn(), delete: h.delete },
 }));
 vi.mock("../services/modelService", () => ({
   modelService: { list: h.list },
@@ -43,7 +51,9 @@ const disabledRole = {
 beforeEach(() => {
   h.get.mockReset();
   h.put.mockReset();
+  h.delete.mockReset();
   h.list.mockReset();
+  h.delete.mockResolvedValue(undefined);
   h.get.mockImplementation((url: string) => {
     if (url === "/v1/agent-roles") return Promise.resolve([disabledRole]);
     if (url === "/v1/agents/usage") return Promise.resolve({ entries: [] });
@@ -99,6 +109,41 @@ describe("CouncilAgentRolesPage 启禁用切换（issue #568）", () => {
 
     expect(await screen.findByText("toggle failed")).toBeTruthy();
     expect(screen.getByRole("button", { name: "启用" })).toBeTruthy();
+  });
+
+  it("同一 tick 双击确认删除只调用一次 DELETE（issue #743）", async () => {
+    let currentRoles = [disabledRole];
+    h.get.mockImplementation((url: string) => {
+      if (url === "/v1/agent-roles") return Promise.resolve(currentRoles);
+      if (url === "/v1/agents/usage") return Promise.resolve({ entries: [] });
+      return Promise.resolve({});
+    });
+    let resolveDelete!: () => void;
+    h.delete.mockImplementationOnce(async () => {
+      currentRoles = [];
+      await new Promise<void>((resolve) => {
+        resolveDelete = resolve;
+      });
+    });
+    render(
+      <MemoryRouter>
+        <CouncilAgentRolesPage />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("架构师");
+    fireEvent.click(screen.getByRole("button", { name: "删除" }));
+    const confirm = await screen.findByRole("button", { name: "确认删除" });
+    act(() => {
+      confirm.click();
+      confirm.click();
+    });
+    expect(h.delete).toHaveBeenCalledTimes(1);
+    expect(confirm).toBeDisabled();
+
+    resolveDelete();
+    await waitFor(() => expect(screen.queryByText("架构师")).toBeNull());
+    expect(screen.queryByText(/删除失败/)).toBeNull();
   });
 
   it("编辑已绑定不可用模型时保持显示并标注不可用（issue #715）", async () => {

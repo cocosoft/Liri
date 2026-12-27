@@ -419,6 +419,19 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                   };
                 }
 
+                const targetFormat = formatFromExtension(pathInfo.ext);
+                if (pathInfo.ext && !targetFormat) {
+                  logger.warn('TTSTool · 不支持的保存音频格式', {
+                    filename,
+                    ext: pathInfo.ext,
+                  });
+                  return {
+                    failureKind: 'tool_error',
+                    success: false,
+                    error: `Unsupported audio format "${pathInfo.ext}". Supported: .wav, .mp3, .opus, .ogg, .pcm`,
+                  };
+                }
+
                 this.isSynthesizing = true;
                 try {
                   logger.info('TTSTool · 语音保存', {
@@ -429,7 +442,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                   // 通过 voiceService.synthesizeSpeech 获取音频数据（透传音色/语速/目标格式）
                   const audioBuffer = await voiceService.synthesizeSpeech(
                     text,
-                    formatFromExtension(pathInfo.ext),
+                    targetFormat,
                     { voice: selectedVoice, speed: spd }
                   );
 

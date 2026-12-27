@@ -1532,6 +1532,15 @@ export class SessionAgentOps {
       });
     };
 
+    const persistTerminal = async (
+      patch: Parameters<typeof persist>[0]
+    ): Promise<void> => {
+      // 取消已被用户确认落盘为 KILLED：晚到的完成/失败结果不得覆盖（issue #1110）
+      const current = await taskStore.getTaskState(taskId);
+      if (current?.status === TaskStatus.KILLED) return;
+      await persist(patch);
+    };
+
     try {
       await persist({ status: TaskStatus.RUNNING });
     } catch (err) {
@@ -1545,7 +1554,7 @@ export class SessionAgentOps {
       const task = results.find((r) => r.id === taskId);
 
       if (!task) {
-        await persist({ status: TaskStatus.FAILED, endTime: Date.now() });
+        await persistTerminal({ status: TaskStatus.FAILED, endTime: Date.now() });
         return {
           agentId: taskId,
           content: '',
@@ -1557,7 +1566,7 @@ export class SessionAgentOps {
         };
       }
 
-      await persist({
+      await persistTerminal({
         status: mapTerminalStatus(task.status),
         endTime: task.endTime ?? Date.now(),
         tokenCount: task.usage?.totalTokens ?? 0,
@@ -1589,14 +1598,14 @@ export class SessionAgentOps {
       .then(async ({ results }) => {
         const task = results.find((r) => r.id === taskId);
         if (!task) {
-          await persist({
+          await persistTerminal({
             status: TaskStatus.FAILED,
             endTime: Date.now(),
             error: 'Agent 任务执行结束但未返回任务结果',
           });
           return;
         }
-        await persist({
+        await persistTerminal({
           status: mapTerminalStatus(task.status),
           endTime: task.endTime ?? Date.now(),
           tokenCount: task.usage?.totalTokens ?? 0,
@@ -1606,7 +1615,7 @@ export class SessionAgentOps {
         });
       })
       .catch((err) => {
-        void persist({
+        void persistTerminal({
           status: TaskStatus.FAILED,
           endTime: Date.now(),
           error: err instanceof Error ? err.message : String(err),

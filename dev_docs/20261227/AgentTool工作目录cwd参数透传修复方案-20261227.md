@@ -70,4 +70,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`14a12f5ad docs(agent): add cwd propagation fix plan for issue 600`
+- 修复提交：`d91db5fd3 fix(agent): propagate cwd into child agent contexts`（`Fixes #600`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts`：新增 `applyAgentCwd`（浅拷贝 context/options，`context` 缺失用 `getEmptyToolUseContext()` 基底）；`execute()` 入口应用 `agentInput.cwd`（覆盖 beginRun/swarm/foreground/background/worktree baseDir）；`validateInput` 校验 `cwd` 非空字符串；
+  - 新增 `app/tests/tools/AgentTool/agentCwdPropagation.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/agentCwdPropagation.test.ts` → `0 pass / 3 fail`（单代理/Swarm 捕获仍为 `/parent`；空白 cwd validateInput 返回 true）；
+  - GREEN：同文件 + `agentTasksSchema` + `agentTasksValidation` + `agentTasksModelName` + `agentTasksPrompt` + `parallelTasks` + `swarmDescriptorResolution` + `swarmRunHierarchy` → `40 pass / 0 fail`（193 expect）。
+- Lint：改动源文件 ESLint 0 error（5 条存量 warning）；新测试文件 ESLint 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

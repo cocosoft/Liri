@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -75,5 +75,44 @@ describe('CommandHistoryManager 历史文件结构校验', () => {
     expect(history.getHistory()).toEqual(items);
     expect(history.searchHistory('status')).toEqual([items[1]]);
     expect(history.getCommandFrequency()).toEqual({ help: 1, status: 1 });
+  });
+
+  it('limit <= 0 返回空数组，正数 limit 仍返回最近 N 条', () => {
+    const history = new CommandHistoryManager(makeHistoryFile('[]'), 10);
+    history.addHistory('help', '', true);
+    history.addHistory('status', '', true);
+
+    expect(history.getHistory(0)).toEqual([]);
+    expect(history.getHistory(-1)).toEqual([]);
+    expect(history.getHistory(Number.NaN)).toEqual([]);
+    expect(history.searchHistory('help', 0)).toEqual([]);
+    expect(history.searchHistory('help', -2)).toEqual([]);
+    expect(history.getHistory(1).map((item) => item.command)).toEqual([
+      'status',
+    ]);
+    expect(
+      history.searchHistory('help', 1).map((item) => item.command)
+    ).toEqual(['help']);
+  });
+
+  it('maxHistorySize=0 时历史保持为空并落盘为空数组', () => {
+    const filePath = makeHistoryFile('[]');
+    const history = new CommandHistoryManager(filePath, 0);
+    history.addHistory('help', '', true);
+
+    expect(history.getHistory()).toEqual([]);
+    expect(JSON.parse(readFileSync(filePath, 'utf8'))).toEqual([]);
+  });
+
+  it('maxHistorySize=2 仅保留最近 2 条', () => {
+    const history = new CommandHistoryManager(makeHistoryFile('[]'), 2);
+    history.addHistory('a', '', true);
+    history.addHistory('b', '', true);
+    history.addHistory('c', '', true);
+
+    expect(history.getHistory().map((item) => item.command)).toEqual([
+      'b',
+      'c',
+    ]);
   });
 });

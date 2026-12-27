@@ -161,6 +161,38 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     expect(reloaded.verify('legacy', 'old-pass')).toBe(true);
   });
 
+  it('损坏后修复文件并重新 load 可恢复读写（issue #204）', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const filePath = join(tmpDir, 'users.json');
+    writeFileSync(filePath, '{broken-json');
+    const store = new AuthUserStore(filePath);
+    expect(() => store.addUser('blocked', 'pw')).toThrow();
+
+    const salt = '0011223344556677';
+    const legacyHash = createHash('sha256')
+      .update(`${salt}:old-pass`)
+      .digest('hex');
+    writeFileSync(
+      filePath,
+      JSON.stringify([
+        {
+          username: 'recovered',
+          passwordHash: legacyHash,
+          salt,
+          role: 'user',
+          createdAt: 1,
+        },
+      ])
+    );
+    store.load();
+
+    expect(store.getUser('recovered')).toBeDefined();
+    expect(store.verify('recovered', 'old-pass')).toBe(true);
+    store.addUser('new-after-reload', 'pw');
+    expect(store.getUser('new-after-reload')).toBeDefined();
+  });
+
   it('legacy 口令升级写盘失败仍可完成本次登录（issue #188）', () => {
     const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
     tmpDirs.push(tmpDir);

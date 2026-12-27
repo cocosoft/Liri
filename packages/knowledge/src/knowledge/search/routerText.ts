@@ -61,3 +61,11 @@ export function matchesKnowledgeDomain(
   const match = normalized.match(/(?:^|\/)domains\/([^/]+)(?:\/|$)/);
   return match?.[1] === domain;
 }
+
+/** 文档相对路径是否属于指定知识库 base（'根目录' 仅无目录层级文档） */
+export function matchesKnowledgeBase(docPath: string, base?: string): boolean {
+  if (!base) return true;
+  const normalized = docPath.replace(/\\/g, '/');
+  if (base === '根目录') return !normalized.includes('/');
+  return normalized === base || normalized.startsWith(`${base}/`);
+}

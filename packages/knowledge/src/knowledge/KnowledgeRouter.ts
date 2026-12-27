@@ -48,7 +48,7 @@ import type { RerankService } from './RerankService';
 import {
   tokenizeText,
   extractSnippet,
-  findFirstMatchLine,
+  matchesKnowledgeBase,
 } from './search/routerText';
 import { mergeRrfResults } from './search/routerMerge';
 import { keywordSearchRoutes } from './search/routerKeyword';
@@ -564,12 +564,14 @@ export class KnowledgeRouter implements IKnowledgeSearch {
     if (
       (!domains || domains.length === 0) &&
       !onlyKnowledge &&
+      !options?.base &&
       (minScore === undefined || minScore <= 0)
     ) {
       return routes;
     }
     const docByPath = new Map(this.docs.map((d) => [d.docPath, d]));
     return routes.filter((route) => {
+      if (!matchesKnowledgeBase(route.docPath, options?.base)) return false;
       const doc = docByPath.get(route.docPath);
       if (onlyKnowledge) {
         const isKnowledgeDoc = doc ? doc.isKnowledgeDoc : route.isKnowledgeDoc;
@@ -704,7 +706,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
         .filter(Boolean)
         .sort()
         .join('\u0001');
-      const cacheKey = `${query}||${maxResults}||${minScore}||${offset}||${options?.domain ?? ''}||${options?.onlyKnowledge ?? false}||${domainsKey}`;
+      const cacheKey = `${query}||${maxResults}||${minScore}||${offset}||${options?.domain ?? ''}||${options?.base ?? ''}||${options?.onlyKnowledge ?? false}||${domainsKey}`;
       const cached = this.searchCache.get(cacheKey);
       if (cached) {
         knowledgeMonitor

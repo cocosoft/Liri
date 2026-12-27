@@ -43,7 +43,10 @@ import type {
 } from '@openliri/docs/knowledge-types';
 import { resolveKnowledgeDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
-import { matchesKnowledgeDomain } from '../search/routerText';
+import {
+  matchesKnowledgeBase,
+  matchesKnowledgeDomain,
+} from '../search/routerText';
 const logger = getLogger('knowledge:tools:knowledgeSearchTool');
 const MAX_SEARCH_OFFSET = 5000;
 
@@ -123,6 +126,13 @@ export class KnowledgeSearchTool implements Tool {
       type: 'string',
       description:
         'Limit search to a specific knowledge domain. Leave empty to search all domains.',
+      required: false,
+    },
+    {
+      name: 'base',
+      type: 'string',
+      description:
+        "Limit search to a specific knowledge base. '根目录' searches only root-level documents; omit to search all bases.",
       required: false,
     },
     {
@@ -225,6 +235,7 @@ export class KnowledgeSearchTool implements Tool {
         ? Math.min(MAX_SEARCH_OFFSET, Math.max(0, Math.floor(rawOffset)))
         : 0;
       const domain = (input.domain as string) || undefined;
+      const base = (input.base as string) || undefined;
       const recordType = (input.recordType as string) || undefined;
 
       // K2 记录检索模式：按记录类型查 knowledge_records（主键/字段精确匹配）
@@ -235,7 +246,8 @@ export class KnowledgeSearchTool implements Tool {
           limit,
           offset,
           minScore,
-          domain
+          domain,
+          base
         );
       }
 
@@ -248,7 +260,8 @@ export class KnowledgeSearchTool implements Tool {
           limit,
           offset,
           minScore,
-          domain
+          domain,
+          base
         );
       }
 
@@ -258,6 +271,7 @@ export class KnowledgeSearchTool implements Tool {
         minScore,
         offset: 0,
         domain,
+        ...(base ? { base } : {}),
       });
 
       // R4 原文分块页码索引：docs 检索并入"原文块"命中（命中块携带页码，
@@ -298,6 +312,7 @@ export class KnowledgeSearchTool implements Tool {
             });
           }
           if (!matchesKnowledgeDomain(docPath, domain)) continue;
+          if (!matchesKnowledgeBase(docPath, base)) continue;
           const loc =
             hit.page !== undefined
               ? { page: hit.page, section: hit.section }
@@ -368,7 +383,8 @@ export class KnowledgeSearchTool implements Tool {
     limit: number,
     offset: number,
     minScore: number,
-    domain?: string
+    domain?: string,
+    base?: string
   ): Promise<ToolResult<KnowledgeRoute[]>> {
     const startTime = Date.now();
     const executionId = `knowledge_search_${Date.now()}`;
@@ -381,6 +397,7 @@ export class KnowledgeSearchTool implements Tool {
     });
     const results: KnowledgeRoute[] = [];
     for (const r of rows) {
+      if (!matchesKnowledgeBase(r.sourceFile, base)) continue;
       const quote = Object.values(r.evidence).find(
         (v): v is string => typeof v === 'string' && v.length > 0
       );
@@ -432,7 +449,8 @@ export class KnowledgeSearchTool implements Tool {
     limit: number,
     offset: number,
     minScore: number,
-    domain?: string
+    domain?: string,
+    base?: string
   ): Promise<ToolResult<KnowledgeRoute[]>> {
     const startTime = Date.now();
     const executionId = `knowledge_search_${Date.now()}`;
@@ -445,6 +463,7 @@ export class KnowledgeSearchTool implements Tool {
     });
     const results: KnowledgeRoute[] = [];
     for (const r of rows) {
+      if (!matchesKnowledgeBase(r.sourceFile, base)) continue;
       const quote = r.evidence.statement ?? '';
       const deco = await this.decorateCitation(
         r.sourceFile,

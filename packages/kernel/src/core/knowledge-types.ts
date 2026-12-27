@@ -69,6 +69,8 @@ export interface KnowledgeRouterOptions {
   domain?: string;
   /** 跨多域搜索 */
   domains?: string[];
+  /** 限定知识库 base（'根目录' 仅根级文档；缺省不限） */
+  base?: string;
   /** B4：仅返回知识库文档（isKnowledgeDoc）。共享单例含 app/docs 内置文档，
    * HTTP 知识搜索用此开关保持"仅用户知识库"的既有语义 */
   onlyKnowledge?: boolean;

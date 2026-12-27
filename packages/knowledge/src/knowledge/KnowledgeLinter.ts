@@ -321,12 +321,15 @@ export class KnowledgeLinter {
       try {
         const content = await readFile(filePath, 'utf-8');
         const links = extractWikiLinks(content);
+        const selfRel = relative(this.knowledgeRoot, filePath)
+          .toLowerCase()
+          .replace(/\\/g, '/');
         for (const link of links) {
-          inboundLinks.add(
-            link.endsWith('.md')
-              ? link.toLowerCase()
-              : `${link}.md`.toLowerCase()
-          );
+          const target = link.endsWith('.md')
+            ? link.toLowerCase()
+            : `${link}.md`.toLowerCase();
+          if (selfRel === target || selfRel.endsWith(`/${target}`)) continue;
+          inboundLinks.add(target);
         }
       } catch (_err) {
         // 忽略无法读取的文件

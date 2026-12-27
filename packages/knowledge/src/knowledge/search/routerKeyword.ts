@@ -2,7 +2,12 @@
  * KnowledgeRouter 关键词搜索通道（从 KnowledgeRouter 拆出）。
  */
 import type { KnowledgeRoute, KnowledgeRouterOptions } from '@openliri/docs';
-import { tokenizeText, extractSnippet, findFirstMatchLine } from './routerText';
+import {
+  tokenizeText,
+  extractSnippet,
+  findFirstMatchLine,
+  matchesKnowledgeBase,
+} from './routerText';
 
 export interface KeywordSearchDoc {
   docPath: string;
@@ -64,6 +69,12 @@ export function keywordSearchRoutes(
 
   if (options?.onlyKnowledge) {
     candidateDocs = candidateDocs.filter((d) => d.isKnowledgeDoc);
+  }
+
+  if (options?.base) {
+    candidateDocs = candidateDocs.filter((d) =>
+      matchesKnowledgeBase(d.docPath, options.base)
+    );
   }
 
   const results: KnowledgeRoute[] = [];

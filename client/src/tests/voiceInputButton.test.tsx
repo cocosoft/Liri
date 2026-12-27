@@ -387,4 +387,83 @@ describe("VoiceInputButton · 流式终态", () => {
     expect(onShouldSubmit).toHaveBeenCalledTimes(1);
     unmount();
   });
+
+  it("开始新录音时清空上一轮 finalText/interimText", async () => {
+    resetStore(true);
+    const getUserMedia = vi
+      .fn()
+      .mockImplementation(async () => makeStream().stream);
+    setMediaDevices({ getUserMedia });
+
+    let wsCount = 0;
+    class RecordingWebSocket {
+      static OPEN = 1;
+      readyState = 0;
+      onopen: (() => void) | null = null;
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      onclose: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      private connectionIndex: number;
+      constructor(_url: string, _protocols?: string[]) {
+        this.connectionIndex = ++wsCount;
+        queueMicrotask(() => {
+          this.readyState = 1;
+          this.onopen?.();
+        });
+      }
+      send(data: unknown) {
+        if (typeof data !== "string") return;
+        try {
+          const parsed = JSON.parse(data) as { type?: string };
+          if (parsed.type === "config" && this.connectionIndex === 1) {
+            setTimeout(() => {
+              this.onmessage?.({
+                data: JSON.stringify({
+                  type: "final",
+                  text: "上一轮结果",
+                  segments: [],
+                }),
+              } as MessageEvent);
+            }, 20);
+          }
+        } catch {
+          // ignore non-json
+        }
+      }
+      close() {
+        this.readyState = 3;
+        this.onclose?.();
+      }
+    }
+    vi.stubGlobal("WebSocket", RecordingWebSocket);
+
+    const onTranscribed = vi.fn();
+    const { container, unmount } = render(
+      <VoiceInputButton isDark={false} onTranscribed={onTranscribed} />,
+    );
+    const button = container.querySelector("button")!;
+
+    fireEvent.mouseDown(button);
+    await waitFor(
+      () => {
+        expect(onTranscribed).toHaveBeenCalledWith("上一轮结果");
+      },
+      { timeout: 1500 },
+    );
+    expect(useVoiceStore.getState().finalText).toBe("上一轮结果");
+    fireEvent.mouseUp(button);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    fireEvent.mouseDown(button);
+    await waitFor(
+      () => {
+        expect(useVoiceStore.getState().isRecording).toBe(true);
+      },
+      { timeout: 1500 },
+    );
+
+    expect(useVoiceStore.getState().finalText).toBe("");
+    expect(useVoiceStore.getState().interimText).toBe("");
+    unmount();
+  });
 });

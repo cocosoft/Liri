@@ -666,6 +666,9 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
           error: null,
           audioLevel: 0,
           subtitleStatus: "listening",
+          // 新一轮录音从空字幕开始，避免覆盖层残留上一轮结果
+          interimText: "",
+          finalText: "",
         });
         if (stopBeforeStartRef.current) {
           // 启动完成前用户已松手：让 onstop 走统一清理（无流式会话，不产生假字幕）

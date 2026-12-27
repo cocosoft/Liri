@@ -405,7 +405,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                 const workspaceRoot = resolve(
                   context?.options?.cwd || process.cwd()
                 );
-                const targetPath = resolve(safeFilename);
+                const targetPath = resolve(workspaceRoot, safeFilename);
                 const rel = relative(workspaceRoot, targetPath);
                 if (rel.startsWith('..') || isAbsolute(rel)) {
                   logger.warn('TTSTool · 拒绝写入工作区外路径', {

@@ -58,6 +58,20 @@ describe('端口解析（core/ports）', () => {
     expect(resolveHttpPort({ LIRI_HTTP_PORT: '3000' })).toBe(3000);
     expect(resolveHttpPort({})).toBe(DEFAULT_HTTP_PORT);
   });
+
+  it('非法端口字符串（尾随非数字/小数/十六进制）一律视为未指定', () => {
+    expect(resolveExplicitHttpPort({ LIRI_HTTP_PORT: '3000abc' })).toBeUndefined();
+    expect(resolveExplicitHttpPort({ LIRI_HTTP_PORT: '3000.5' })).toBeUndefined();
+    expect(resolveExplicitHttpPort({ LIRI_HTTP_PORT: '0x10' })).toBeUndefined();
+
+    expect(parseHttpPortFromArgs(['--http-port', '19001x'])).toBeUndefined();
+    expect(parseHttpPortFromArgs(['--http-port=19002.5'])).toBeUndefined();
+
+    expect(resolveHttpPortIntent([], { LIRI_HTTP_PORT: '3000abc' })).toEqual({
+      port: DEFAULT_HTTP_PORT,
+      allowShift: true,
+    });
+  });
 });
 
 describe('端口意图（resolveHttpPortIntent）：谁有权禁止顺延', () => {

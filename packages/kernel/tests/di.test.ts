@@ -505,3 +505,43 @@ describe('DI · 覆盖注册使旧单例缓存失效', () => {
     expect(disposed).toEqual(['new']);
   });
 });
+
+describe('DI · 覆盖注册循环校验失败保持事务性', () => {
+  it('覆盖注册引入循环依赖失败时保留原服务、单例与 onDispose', async () => {
+    const container = new DIContainer();
+    let created = 0;
+    const disposed: string[] = [];
+    container.registerDescriptor({
+      id: 'svc',
+      scope: 'singleton',
+      factory: () => ({ n: ++created }),
+      onDispose: async () => {
+        disposed.push('old');
+      },
+    });
+    const original = container.resolve<{ n: number }>('svc');
+
+    let caught: unknown;
+    try {
+      container.registerDescriptor({
+        id: 'svc',
+        scope: 'singleton',
+        factory: () => ({ n: ++created }),
+        dependencies: ['svc'],
+      });
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(AppError);
+    expect((caught as AppError).code).toBe('DI_CYCLE_DETECTED');
+    expect((caught as AppError).context?.['cycle']).toEqual(['svc', 'svc']);
+
+    expect(container.has('svc')).toBe(true);
+    expect(container.resolve<{ n: number }>('svc')).toBe(original);
+    expect(created).toBe(1);
+
+    await container.disposeAll();
+    expect(disposed).toEqual(['old']);
+  });
+});

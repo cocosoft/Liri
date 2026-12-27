@@ -64,26 +64,25 @@ export class DIContainer {
    * 注册服务描述符
    */
   registerDescriptor<T>(descriptor: ServiceDescriptor<T>): void {
+    // 先对候选图做循环检测（不修改容器状态），失败不破坏旧注册/旧单例缓存
+    if (this.config.detectCycles) {
+      const result = this.scopeManager.detectCyclesWithDescriptor(descriptor);
+      if (result.hasCycle) {
+        logger.error('循环依赖检测失败', {
+          serviceId: descriptor.id,
+          cycle: result.cycle,
+        });
+        throw new AppError(
+          `Cyclic dependency detected involving service: ${descriptor.id}`,
+          ErrorCategory.EXECUTION,
+          ErrorSeverity.HIGH,
+          'DI_CYCLE_DETECTED',
+          { cycle: result.cycle }
+        );
+      }
+    }
+
     this.scopeManager.registerDescriptor(descriptor);
-    if (!this.config.detectCycles) return;
-
-    // 增量检测（评审 #5）：原图无环时新环必过新节点 ⇒ 单点 DFS 与全图检测等价
-    const result = this.scopeManager.detectCyclesFrom(descriptor.id);
-    if (!result.hasCycle) return;
-
-    // 评审 #1：原为 getDescriptor（只读）⇒ 抛错后容器仍带环，后续检测继续报同一个环
-    this.scopeManager.remove(descriptor.id);
-    logger.error('循环依赖检测失败', {
-      serviceId: descriptor.id,
-      cycle: result.cycle,
-    });
-    throw new AppError(
-      `Cyclic dependency detected involving service: ${descriptor.id}`,
-      ErrorCategory.EXECUTION,
-      ErrorSeverity.HIGH,
-      'DI_CYCLE_DETECTED',
-      { cycle: result.cycle }
-    );
   }
 
   /**

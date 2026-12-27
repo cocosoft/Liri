@@ -268,6 +268,15 @@ export class ContainerScope {
     return this.cycleDetector.detectFrom(this.descriptors, startId);
   }
 
+  /** 候选循环检测：基于当前描述符副本 + 待注册描述符检测，不修改任何容器状态 */
+  detectCyclesWithDescriptor<T>(
+    descriptor: ServiceDescriptor<T>
+  ): CycleDetectionResult {
+    const candidate = new Map(this.descriptors);
+    candidate.set(descriptor.id, descriptor as unknown as ServiceDescriptor);
+    return this.cycleDetector.detectFrom(candidate, descriptor.id);
+  }
+
   /**
    * 获取拓扑排序
    */

@@ -1317,7 +1317,15 @@ export class AgentTool implements Tool {
     systemPrompt: string,
     /** issue #707：父级工具上下文（用于联动 abort signal） */
     context?: ToolUseContext
-  ): Promise<{ result: string; completed: true }> {
+  ): Promise<{
+    result: string;
+    completed: true;
+    tokenUsage: {
+      promptTokens: number;
+      completionTokens: number;
+      totalTokens: number;
+    };
+  }> {
     const agentModel = await getAiRuntimePort().resolveModelRoute(
       RouteKey.CHAT
     );
@@ -1406,6 +1414,23 @@ export class AgentTool implements Tool {
       );
     }
 
+    // issue #1209：直调路径同样回传 provider usage，供 runForegroundPath 汇总到父会话
+    // UnifiedTokenTracker 与 metadata.tokenUsage 展示（与引擎路径同字段口径）。
+    const rawUsage = (response as { usage?: Record<string, unknown> }).usage;
+    const toTokenCount = (value: unknown): number => {
+      const n = Number(value);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    };
+    const promptTokens = toTokenCount(rawUsage?.['prompt_tokens']);
+    const completionTokens = toTokenCount(rawUsage?.['completion_tokens']);
+    const rawTotalTokens = toTokenCount(rawUsage?.['total_tokens']);
+    const tokenUsage = {
+      promptTokens,
+      completionTokens,
+      totalTokens:
+        rawTotalTokens > 0 ? rawTotalTokens : promptTokens + completionTokens,
+    };
+
     return {
       completed: true,
       result:
@@ -1413,6 +1438,7 @@ export class AgentTool implements Tool {
         `Type: ${input.subagent_type || 'general'}\n` +
         `Prompt: ${input.prompt}\n\n` +
         `Result: ${content}`,
+      tokenUsage,
     };
   }
 

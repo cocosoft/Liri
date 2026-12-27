@@ -34,4 +34,27 @@ describe('SimpleMutex 持有时间', () => {
     expect(mutex.isLocked()).toBe(false);
     expect(mutex.getHeldDurationMs()).toBe(0);
   });
+
+  it('timeoutMs 为 Infinity/超大有限值时不因 setTimeout 溢出立即误超时', async () => {
+    for (const timeout of [Infinity, Number.MAX_SAFE_INTEGER]) {
+      const mutex = new SimpleMutex();
+      await mutex.acquire();
+      let settled = false;
+      const waiter = mutex.acquire(timeout).then(
+        () => {
+          settled = true;
+        },
+        () => {
+          settled = true;
+        }
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(settled).toBe(false);
+
+      mutex.release();
+      await waiter;
+      mutex.release();
+    }
+  });
 });

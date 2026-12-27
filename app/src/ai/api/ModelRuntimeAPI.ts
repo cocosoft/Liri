@@ -314,6 +314,39 @@ export async function handleSystemSkillFileContent(
   }
 }
 
+/** 模型连通性测试 Provider 定位所需的最小注册表接口 */
+export interface ModelTestProviderLookup {
+  has(id: string): boolean;
+  get(id: string): AIProvider;
+  getByType(providerType: string): AIProvider | undefined;
+  getByModel(model: string): AIProvider | undefined;
+}
+
+/**
+ * 解析模型连通性测试要使用的 Provider。
+ *
+ * 兼容四种输入形态：
+ *   1. DB Provider UUID → 注册表 key `db:<uuid>`；
+ *   2. 直接 id（legacy / 环境变量注册）；
+ *   3. providerType → `getByType` 类型别名；
+ *   4. 仅 modelId → `getByModel` 模型→Provider 映射。
+ */
+export function resolveModelTestProvider(
+  providerId: string | undefined,
+  modelId: string | undefined,
+  registry: ModelTestProviderLookup
+): AIProvider | undefined {
+  if (providerId) {
+    const dbKey = `db:${providerId}`;
+    if (registry.has(dbKey)) return registry.get(dbKey);
+    if (registry.has(providerId)) return registry.get(providerId);
+    const byType = registry.getByType(providerId);
+    if (byType) return byType;
+  }
+  if (modelId) return registry.getByModel(modelId);
+  return undefined;
+}
+
 /**
  * POST /v1/models/test — 测试模型连接
  */
@@ -332,14 +365,20 @@ export async function handleTestModel(
 
     const { providerRegistry } =
       await import('../providers/ProviderRegistry.js');
-    const provider = providerRegistry.has(providerId)
-      ? providerRegistry.get(providerId)
-      : undefined;
+    const provider = resolveModelTestProvider(
+      providerId,
+      modelId,
+      providerRegistry
+    );
 
     if (!provider) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(
-        JSON.stringify({ error: { message: `Provider ${providerId} 未找到` } })
+        JSON.stringify({
+          error: {
+            message: `Provider ${providerId ?? modelId ?? ''} 未找到`,
+          },
+        })
       );
       return;
     }

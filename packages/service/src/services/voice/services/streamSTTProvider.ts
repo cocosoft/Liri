@@ -353,26 +353,37 @@ export class StreamSTTProvider implements STTProvider {
     const headers = this.buildHeaders();
 
     return new Promise<boolean>((resolve) => {
-      const timeout = setTimeout(() => {
-        resolve(false);
+      let settled = false;
+      let timeout: ReturnType<typeof setTimeout> | null = null;
+      let ws: WebSocket | null = null;
+      const finish = (available: boolean): void => {
+        if (settled) return;
+        settled = true;
+        if (timeout) clearTimeout(timeout);
+        try {
+          ws?.close();
+        } catch (err) {
+          // ignore close errors during probe cleanup
+        }
+        resolve(available);
+      };
+
+      timeout = setTimeout(() => {
+        finish(false);
       }, timeoutMs);
 
       try {
-        const ws = createWebSocket(wsUrl, { headers });
+        ws = createWebSocket(wsUrl, { headers });
 
         ws.onopen = () => {
-          clearTimeout(timeout);
-          ws.close();
-          resolve(true);
+          finish(true);
         };
 
         ws.onerror = () => {
-          clearTimeout(timeout);
-          resolve(false);
+          finish(false);
         };
       } catch (err) {
-        clearTimeout(timeout);
-        resolve(false);
+        finish(false);
       }
     });
   }

@@ -29,7 +29,9 @@ import { existsSync, promises as fsPromises } from 'fs';
 import { join } from 'path';
 import { resolveScopedDataDir } from '@openliri/infra/environment';
 import {
+  assertMetadataRevision,
   planSessionInputEnqueue,
+  readMetadataRevision,
   readSessionQueueEvents,
   SessionMessageSnapshotStore,
 } from '@modules/session';
@@ -980,6 +982,15 @@ export class CoreAPIImpl implements CoreAPI {
     const metadata = (memory ?? stored)?.metadata as
       | Record<string, unknown>
       | undefined;
+    // 2026-12-27 Issue #1250：先做 optimistic revision 校验，冲突时不得先写审计事件
+    // 造成“事件已写但 metadata 未改”的半写状态。
+    if (options?.expectedMetadataRevision !== undefined) {
+      assertMetadataRevision(
+        options.expectedMetadataRevision,
+        readMetadataRevision(metadata ?? {}),
+        sessionId
+      );
+    }
     if (metadata?.workspaceStrict === true)
       return { ok: false, reason: 'strict' };
     if (!options?.allowDuringTurn && chat.isSessionStreaming(sessionId)) {

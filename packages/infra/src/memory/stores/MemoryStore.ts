@@ -261,6 +261,25 @@ export interface MemoryStore {
   findBySourceId(sourceId: string): Promise<Memory[]>;
 }
 
+/** GitHub #496：解析持久化向量（损坏/非有限数字行返回 null，由调用方跳过） */
+function parseStoredVector(value: unknown): number[] | null {
+  if (typeof value !== "string") return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (
+      !Array.isArray(parsed) ||
+      !parsed.every(
+        (n) => typeof n === "number" && Number.isFinite(n),
+      )
+    ) {
+      return null;
+    }
+    return parsed as number[];
+  } catch {
+    return null;
+  }
+}
+
 /** GitHub #413：严格日期解析（无效/缺失回退 fallback，避免 Invalid Date 落盘抛错） */
 function parseDateValue(value: unknown, fallback: Date): Date {
   if (!value) return fallback;
@@ -863,8 +882,15 @@ export class MemoryStoreImpl implements MemoryStore {
     > = {};
     for (const rawRow of rows) {
       const row = rawRow as Record<string, unknown>;
+      const vector = parseStoredVector(row.vector);
+      if (!vector) {
+        storeLogger.warn("跳过损坏的持久化向量行", {
+          memoryId: row.memory_id,
+        });
+        continue;
+      }
       result[row.memory_id as string] = {
-        vector: JSON.parse(row.vector as string),
+        vector,
         model: row.model as string,
         model_version: (row.model_version as string) || undefined,
         timestamp: row.timestamp as string,
@@ -922,8 +948,13 @@ export class MemoryStoreImpl implements MemoryStore {
     });
     if (!row) return null;
     const r = row as Record<string, unknown>;
+    const vector = parseStoredVector(r.vector);
+    if (!vector) {
+      storeLogger.warn("读取到损坏的持久化向量行，已忽略", { memoryId });
+      return null;
+    }
     return {
-      vector: JSON.parse(r.vector as string),
+      vector,
       model: r.model as string,
       model_version: (r.model_version as string) || undefined,
       timestamp: r.timestamp as string,

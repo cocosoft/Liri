@@ -329,7 +329,12 @@ export class KnowledgeBaseWriter {
     }
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const snapFile = join(snapDir, `snapshot_${timestamp}.md`);
+    let snapFile = join(snapDir, `snapshot_${timestamp}.md`);
+    let suffix = 0;
+    while (existsSync(snapFile)) {
+      suffix += 1;
+      snapFile = join(snapDir, `snapshot_${timestamp}_${suffix}.md`);
+    }
     await writeFileAtomic(snapFile, content);
 
     // 清理超出上限的旧快照

@@ -359,7 +359,11 @@ export class LocalSTTProvider implements STTProvider {
           } else if (
             container === 'webm' ||
             container === 'ogg' ||
-            container === 'mp4'
+            container === 'mp4' ||
+            container === 'mp3' ||
+            container === 'flac' ||
+            container === 'aac' ||
+            container === 'wma'
           ) {
             // 入口 ffmpeg 不可用时透传的原格式，worker 无法解析 → 抛错触发 registry 故障转移
             throw new Error(

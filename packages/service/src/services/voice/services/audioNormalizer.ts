@@ -17,7 +17,17 @@ import { WAV_HEADER_SIZE } from './audioUtils';
 const logger = getLogger('services:voice:services:audioNormalizer');
 
 /** 音频容器类型 */
-export type AudioContainer = 'wav' | 'webm' | 'ogg' | 'mp4' | 'pcm' | 'unknown';
+export type AudioContainer =
+  | 'wav'
+  | 'webm'
+  | 'ogg'
+  | 'mp4'
+  | 'mp3'
+  | 'flac'
+  | 'aac'
+  | 'wma'
+  | 'pcm'
+  | 'unknown';
 
 /**
  * 长音频限长（秒，对齐方案 §6 风险缓解承诺）
@@ -89,6 +99,31 @@ export function detectAudioContainer(buffer: Buffer): AudioContainer {
   ) {
     return 'mp4';
   }
+  // ASF/WMA GUID：30 26 B2 75 8E 66 CF 11 A6 D9 00 AA 00 62 CE 6C
+  if (
+    buffer[0] === 0x30 &&
+    buffer[1] === 0x26 &&
+    buffer[2] === 0xb2 &&
+    buffer[3] === 0x75
+  ) {
+    return 'wma';
+  }
+  // FLAC：fLaC
+  if (buffer.toString('latin1', 0, 4) === 'fLaC') {
+    return 'flac';
+  }
+  // MP3：ID3 标签或 MPEG frame sync（ADTS AAC 先判，避免被 0xFFEx 误判为 MP3）
+  if (buffer.toString('latin1', 0, 3) === 'ID3') {
+    return 'mp3';
+  }
+  // ADTS AAC：0xFFF syncword，layer bits=00
+  if (buffer[0] === 0xff && (buffer[1] & 0xf6) === 0xf0) {
+    return 'aac';
+  }
+  // MPEG audio frame sync（MP3/MP2/MP1）
+  if (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0) {
+    return 'mp3';
+  }
   return 'unknown';
 }
 
@@ -134,7 +169,15 @@ export function encodePcm16Wav(
 export function ensureWavContainer(audioData: Buffer): Buffer {
   const container = detectAudioContainer(audioData);
   if (container === 'wav') return audioData;
-  if (container === 'webm' || container === 'ogg' || container === 'mp4') {
+  if (
+    container === 'webm' ||
+    container === 'ogg' ||
+    container === 'mp4' ||
+    container === 'mp3' ||
+    container === 'flac' ||
+    container === 'aac' ||
+    container === 'wma'
+  ) {
     throw new Error(
       `音频容器 ${container} 尚未转码为 PCM/WAV，无法按 WAV 传给 Provider`
     );

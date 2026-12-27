@@ -117,23 +117,42 @@ export class TranslateHistoryStore {
     if (this.initialized) return;
     if (this.initPromise) return this.initPromise;
 
-    this.initPromise = (async () => {
-      this.db = await new Promise<Database>((resolve, reject) => {
-        const db = new Database(this.dbPath, (err: Error | null) => {
-          if (err) reject(err);
-          else resolve(db);
+    let promise!: Promise<void>;
+    promise = (async () => {
+      try {
+        this.db = await new Promise<Database>((resolve, reject) => {
+          try {
+            const db = new Database(this.dbPath, (err: Error | null) => {
+              if (err) reject(err);
+              else resolve(db);
+            });
+          } catch (err) {
+            reject(err);
+          }
         });
-      });
 
-      await this.createTable();
-      await this.migrateStarredColumn();
-      await this.migrateOwnerColumn();
-      this.initialized = true;
-      this.initPromise = null;
-      logger.info('翻译历史存储初始化完成');
+        await this.createTable();
+        await this.migrateStarredColumn();
+        await this.migrateOwnerColumn();
+        this.initialized = true;
+        logger.info('翻译历史存储初始化完成');
+      } catch (error) {
+        try {
+          this.db?.close();
+        } catch {
+          // 初始化失败清理阶段忽略关闭错误
+        }
+        this.db = null;
+        this.initialized = false;
+        throw error;
+      } finally {
+        if (this.initPromise === promise) {
+          this.initPromise = null;
+        }
+      }
     })();
-
-    return this.initPromise;
+    this.initPromise = promise;
+    return promise;
   }
 
   private async createTable(): Promise<void> {

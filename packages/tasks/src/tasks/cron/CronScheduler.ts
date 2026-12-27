@@ -992,6 +992,8 @@ export class CronScheduler implements SchedulerLifecycle {
     let scheduledAt: number | undefined;
     /** P3-3：本次是否被影子模式拦截（只记录不执行） */
     let shadowed = false;
+    /** Issue #428：落库后的下次运行时间（无下次运行 = null） */
+    let nextRunAtAfter: string | null = null;
 
     try {
       logger.info('[CronScheduler] 开始执行作业', {
@@ -1063,7 +1065,7 @@ export class CronScheduler implements SchedulerLifecycle {
       const willComplete =
         job.repeat.times !== null &&
         job.repeat.completed + 1 >= job.repeat.times;
-      await this.persistRunOutcome(
+      nextRunAtAfter = await this.persistRunOutcome(
         job,
         result,
         willComplete ? 'completed' : 'scheduled',
@@ -1162,9 +1164,8 @@ export class CronScheduler implements SchedulerLifecycle {
 
       // 记录运行日志
       if (this.runLog) {
-        const nextRun = job.nextRunAt;
-        if (nextRun) {
-          nextRunAtMs = new Date(nextRun).getTime();
+        if (nextRunAtAfter) {
+          nextRunAtMs = new Date(nextRunAtAfter).getTime();
         }
         await this.runLog
           .recordRun(
@@ -1263,13 +1264,14 @@ export class CronScheduler implements SchedulerLifecycle {
     result: CronJobResult,
     nextState: 'scheduled' | 'completed' = 'scheduled',
     scheduledAtMs?: number
-  ): Promise<void> {
+  ): Promise<string | null> {
     const freshJob = await this.store.getJob(job.id);
     const prevErrorCount =
       freshJob?.consecutiveErrors ?? job.consecutiveErrors ?? 0;
     const prevSkippedCount =
       freshJob?.consecutiveSkipped ?? job.consecutiveSkipped ?? 0;
     const maxErrors = job.maxConsecutiveErrors ?? 10;
+    let nextRunAt: string | null = null;
 
     // 持久化执行结果
     await this.store.markJobRun(
@@ -1288,6 +1290,9 @@ export class CronScheduler implements SchedulerLifecycle {
       const nextRun = this.computeNextRun(job);
       if (nextRun) {
         await this.store.updateNextRun(job.id, nextRun);
+        nextRunAt = nextRun;
+      } else {
+        nextRunAt = null;
       }
     } else {
       // 失败：递增连续错误计数
@@ -1303,6 +1308,7 @@ export class CronScheduler implements SchedulerLifecycle {
       if (newErrors >= maxErrors) {
         const reason = `连续失败 ${newErrors} 次（上限 ${maxErrors}）`;
         await this.store.disableJob(job.id, reason);
+        nextRunAt = null;
         logger.warning(`[CronScheduler] 作业已自动禁用: ${reason}`, {
           jobId: job.id,
           name: job.name,
@@ -1316,14 +1322,16 @@ export class CronScheduler implements SchedulerLifecycle {
           classifyFailure(result.error)
         );
         if (retryDelay !== null) {
-          await this.store.updateNextRun(
-            job.id,
-            new Date(Date.now() + retryDelay).toISOString()
-          );
+          const retryAt = new Date(Date.now() + retryDelay).toISOString();
+          await this.store.updateNextRun(job.id, retryAt);
+          nextRunAt = retryAt;
         } else {
           const nextRun = this.computeNextRun(job);
           if (nextRun) {
             await this.store.updateNextRun(job.id, nextRun);
+            nextRunAt = nextRun;
+          } else {
+            nextRunAt = null;
           }
         }
       }
@@ -1340,6 +1348,7 @@ export class CronScheduler implements SchedulerLifecycle {
     // 2026-12-09（P0-3）：运行结束必须把 `running` 落回确定状态。
     // 原实现靠 `upsertJob` 整行覆盖“顺带”回 scheduled，状态路径不可依赖。
     await this.finalizeRunState(job.id, nextState);
+    return nextRunAt;
   }
 
   /**

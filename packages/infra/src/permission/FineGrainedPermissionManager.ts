@@ -18,12 +18,49 @@ import {
   ResourceType,
   OperationType,
 } from './Permission.js';
+import { createHash } from 'node:crypto';
 import { createFilePermissionStorage } from './FilePermissionStorage.js';
+import { evaluatePermissionCondition } from './conditionEvaluator.js';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { TTLCache } from '@openliri/infra/utils/cache';
 
 const logger = getLogger('permission:fineGrainedPermissionManager');
+
+/** 稳定序列化（键排序 + 深度/环保护），供条件感知的缓存键使用 */
+function stableSerialize(
+  value: unknown,
+  seen: WeakSet<object> = new WeakSet(),
+  depth = 0
+): string {
+  if (depth > 8) return '"[depth]"';
+  if (value === null || typeof value !== 'object') {
+    if (typeof value === 'bigint') return JSON.stringify(value.toString());
+    if (typeof value === 'function' || typeof value === 'symbol') {
+      return JSON.stringify(String(value));
+    }
+    return JSON.stringify(value) ?? 'undefined';
+  }
+  if (seen.has(value)) return '"[circular]"';
+  seen.add(value);
+  let serialized: string;
+  if (Array.isArray(value)) {
+    serialized = `[${value
+      .map((item) => stableSerialize(item, seen, depth + 1))
+      .join(',')}]`;
+  } else {
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record).sort();
+    serialized = `{${keys
+      .map(
+        (key) =>
+          `${JSON.stringify(key)}:${stableSerialize(record[key], seen, depth + 1)}`
+      )
+      .join(',')}}`;
+  }
+  seen.delete(value);
+  return serialized;
+}
 
 /**
  * 细粒度权限管理器类
@@ -158,11 +195,24 @@ export class FineGrainedPermissionManager {
    * @returns 缓存键
    */
   private generateCacheKey(context: PermissionContext): string {
-    return `${context.userId || 'anonymous'}-${context.role || 'guest'}-${context.resource.id}-${context.operation}`;
+    const payload = stableSerialize({
+      userId: context.userId || 'anonymous',
+      role: context.role || 'guest',
+      resource: {
+        id: context.resource?.id,
+        type: context.resource?.type,
+        name: context.resource?.name,
+        path: context.resource?.path,
+      },
+      operation: context.operation,
+      input: context.input ?? null,
+      environment: context.environment ?? null,
+    });
+    return createHash('sha256').update(payload).digest('hex');
   }
 
   /**
-   * 评估条件
+   * 评估条件（仅接受声明式 JSON；非法/恶意条件按不匹配处理）
    * @param condition 条件表达式
    * @param context 权限上下文
    * @returns 条件是否满足
@@ -172,21 +222,10 @@ export class FineGrainedPermissionManager {
     context: PermissionContext
   ): boolean {
     try {
-      // 简单的条件评估
-      // 实际应用中可能需要更复杂的表达式解析
-      const env = {
-        input: context.input,
-        environment: context.environment,
-        resource: context.resource,
-      };
-
-      // 这里使用 eval 仅用于演示，实际应用中应该使用更安全的表达式解析
-
-      return eval(condition);
+      return evaluatePermissionCondition(condition, context);
     } catch (error) {
-      void handleError(error, {
-        module: 'permission:fine_grained',
-        action: 'evaluate_condition',
+      logger.warn('细粒度权限规则条件非法，按不匹配处理', {
+        error: error instanceof Error ? error.message : String(error),
       });
       return false;
     }

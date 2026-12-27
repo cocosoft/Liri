@@ -91,4 +91,14 @@ describe("AgentModelBindingConfig 保存失败回滚（issue #233）", () => {
       "model-b",
     );
   });
+
+  it("模型列表失败时仍展示角色并显示错误（issue #442）", async () => {
+    h.list.mockRejectedValue(new Error("models failed"));
+    render(<AgentModelBindingConfig isDark={false} />);
+
+    const select = (await screen.findByRole("combobox")) as HTMLSelectElement;
+    expect(screen.getByText("架构师")).toBeTruthy();
+    expect(select).toBeTruthy();
+    expect(await screen.findByText("models failed")).toBeTruthy();
+  });
 });

@@ -27,6 +27,22 @@ import { resolveIdleContinuation } from '../../src/tasks/goal/goalIdleContinuati
 import { parseIdleContinueTaskId } from '../../src/tasks/goal/goalIdleContinuation';
 import type { HandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
 import { dispatchRoute } from '../../src/infrastructure/http/handlers/route-table';
+import { setCoreApiAppDeps } from '../../src/runtime/api/CoreAPIImpl';
+import {
+  createAiOpsFacade,
+  createTaskOpsFacade,
+} from '../../src/entrypoints/coreApiAppDepsFacades';
+import { createOfficeRouteFacade } from '../../src/entrypoints/officeRouteFacades';
+import { minimalCoreApiAppDeps } from '../helpers/coreApiAppDeps';
+
+// P1-2 切片 14/17：路由表鉴权与 goals 端口经组合根门面 fail-closed ⇒ 装配最小依赖
+setCoreApiAppDeps(
+  minimalCoreApiAppDeps({
+    aiOps: createAiOpsFacade(),
+    taskOps: createTaskOpsFacade(),
+    officeRoutes: createOfficeRouteFacade(),
+  })
+);
 
 const createdPaths: string[] = [];
 const opened: TaskGoalStore[] = [];

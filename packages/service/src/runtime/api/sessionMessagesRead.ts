@@ -39,6 +39,7 @@ import {
   type DerivedMessage,
 } from "@modules/session/storage/EventMessageDeriver";
 import type { EventLogStorage } from "@modules/session/storage/EventLogStorage";
+import { readEventsPaged } from "@modules/session/kernel/SessionEventPaging";
 import { dedupeMessagesToolCallBlocks } from "@openliri/infra/utils/chatBlocks";
 import {
   alignPageStartToTurn,
@@ -1424,7 +1425,9 @@ export class SessionMessagesRead {
           limit: query.limit,
         }
       : undefined;
-    const events = await log.read(logQuery);
+    // 2026-12-27 Issue #668：legacy 读取 limit 被夹到 10000；limit 更大的全量读取
+    // （read-state/turn-revert/relations/occurrences/telemetry 等）按 fromSeq 分页取全。
+    const events = await readEventsPaged((q) => log.read(q), logQuery);
     const tailSeq = await log.getTailSeq();
     const hasMore =
       events.length > 0 && events[events.length - 1].seq < tailSeq;

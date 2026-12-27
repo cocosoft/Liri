@@ -17,6 +17,7 @@
 export interface ProjectItemRecordLike {
   id?: string;
   type?: string;
+  requirementId?: string;
   title: string;
   content: string;
 }
@@ -28,6 +29,8 @@ export interface ProjectItemWriteInput {
   kind: 'context' | 'artifact';
   /** 条目子类型（上下文为 `ProjectContextType`，产物为 `'artifact'` 等，故用 string） */
   type?: string;
+  domain?: string;
+  requirementId?: string;
   title: string;
   content: string;
   createdAt: string;

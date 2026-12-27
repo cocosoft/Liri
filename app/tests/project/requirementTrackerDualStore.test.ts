@@ -8,12 +8,15 @@ import { RequirementTracker } from '@modules/project/RequirementTracker';
 
 const projectsRoot = join(tmpdir(), `req-dual-store-test-${Date.now()}`);
 const projectId = `p-req-dual-${Date.now()}`;
+const projectId2 = `p-req-dual-reqid-${Date.now()}`;
 const dataProjectDir = join(resolveDataDir(), 'projects', projectId);
+const dataProjectDir2 = join(resolveDataDir(), 'projects', projectId2);
 
 afterAll(() => {
   try {
     rmSync(projectsRoot, { force: true, recursive: true });
     rmSync(dataProjectDir, { force: true, recursive: true });
+    rmSync(dataProjectDir2, { force: true, recursive: true });
   } catch {
     /* 清理失败不阻断 */
   }
@@ -66,5 +69,38 @@ describe('RequirementTracker.checkCoverage — artifacts.json 与 items.db 双�
     expect(entry).toBeDefined();
     expect(entry!.covered).toBe(true);
     expect(entry!.evidence).toContain('结算模块设计文档');
+  });
+
+  it('items.db 产物按 requirementId 直接覆盖（无需内容片段命中）', async () => {
+    const projectDir = join(projectsRoot, projectId2);
+    mkdirSync(projectDir, { recursive: true });
+    const tracker = new RequirementTracker(projectId2, projectsRoot);
+    const req = tracker.register({
+      type: 'requirement',
+      content: '需要支持导出功能',
+    });
+
+    const store = new ProjectItemStore(projectId2);
+    try {
+      await store.initialize();
+      await store.upsert({
+        id: 'db-output-req',
+        projectId: projectId2,
+        kind: 'artifact',
+        type: 'artifact',
+        title: '完全无关交付物标题',
+        content: '完全无关的交付物内容XYZ',
+        requirementId: req.id,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+    } finally {
+      await store.close().catch(() => {});
+    }
+
+    const coverage = await tracker.checkCoverage();
+    const entry = coverage.find((c) => c.requirement.id === req.id);
+    expect(entry?.covered).toBe(true);
+    expect(entry?.evidence).toContain('完全无关交付物标题');
   });
 });

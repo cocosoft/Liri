@@ -45,6 +45,10 @@ import {
 
 const logger = getLogger('workspace:ProjectItemStore');
 
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
 // ─── 类型定义 ───
 
 /** 项目内容种类 */
@@ -62,6 +66,8 @@ export interface ProjectItem {
   type?: string;
   /** 项目上下文所属领域（rules.md ## 领域 分组） */
   domain?: string;
+  /** 产物关联的需求 ID（需求证据映射） */
+  requirementId?: string;
   title: string;
   content: string;
   summary?: string;
@@ -89,6 +95,7 @@ interface ItemRow {
   kind: string;
   type: string | null;
   domain: string | null;
+  requirement_id: string | null;
   title: string;
   content: string;
   summary: string | null;
@@ -160,6 +167,7 @@ function rowToItem(row: ItemRow): ProjectItem {
     kind: row.kind as ItemKind,
     type: row.type ?? undefined,
     domain: row.domain ?? undefined,
+    requirementId: row.requirement_id ?? undefined,
     title: row.title,
     content: row.content,
     summary: row.summary ?? undefined,
@@ -185,6 +193,7 @@ const CREATE_TABLE_SQL = `CREATE TABLE IF NOT EXISTS ${PROJECT_ITEMS_TABLE_NAME}
   kind        TEXT NOT NULL CHECK(kind IN ('context', 'artifact')),
   type        TEXT,
   domain      TEXT,
+  requirement_id TEXT,
   title       TEXT NOT NULL,
   content     TEXT NOT NULL DEFAULT '',
   summary     TEXT,
@@ -200,14 +209,15 @@ const CREATE_TABLE_SQL = `CREATE TABLE IF NOT EXISTS ${PROJECT_ITEMS_TABLE_NAME}
 )`;
 
 const UPSERT_SQL = `INSERT INTO ${PROJECT_ITEMS_TABLE_NAME}
-  (id, project_id, kind, type, domain, title, content, summary,
+  (id, project_id, kind, type, domain, requirement_id, title, content, summary,
    session_id, message_id, work_item_id, assignment_id, ref_ids, phase, tags,
    created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   kind = excluded.kind,
   type = excluded.type,
   domain = excluded.domain,
+  requirement_id = excluded.requirement_id,
   title = excluded.title,
   content = excluded.content,
   summary = excluded.summary,
@@ -366,6 +376,7 @@ export class ProjectItemStore {
       ['work_item_id', 'TEXT'],
       ['assignment_id', 'TEXT'],
       ['domain', 'TEXT'],
+      ['requirement_id', 'TEXT'],
     ] as const) {
       if (existing.has(column)) continue;
       await new Promise<void>((resolve, reject) => {
@@ -478,6 +489,7 @@ export class ProjectItemStore {
             item.kind,
             item.type ?? null,
             item.domain ?? null,
+            item.requirementId ?? null,
             item.title,
             item.content,
             item.summary ?? null,
@@ -831,6 +843,7 @@ export class ProjectItemStore {
             refId?: unknown;
             workItemId?: unknown;
             assignmentId?: unknown;
+            requirementId?: unknown;
           }> = JSON.parse(raw);
 
           for (let i = 0; i < artifacts.length; i++) {
@@ -848,13 +861,11 @@ export class ProjectItemStore {
               type: 'artifact',
               title: a.title ?? '未命名成果',
               content: artifactContent,
-              sessionId:
-                typeof a.sessionId === 'string' ? a.sessionId : undefined,
-              messageId: typeof a.refId === 'string' ? a.refId : undefined,
-              workItemId:
-                typeof a.workItemId === 'string' ? a.workItemId : undefined,
-              assignmentId:
-                typeof a.assignmentId === 'string' ? a.assignmentId : undefined,
+              sessionId: optionalString(a.sessionId),
+              messageId: optionalString(a.refId),
+              workItemId: optionalString(a.workItemId),
+              assignmentId: optionalString(a.assignmentId),
+              requirementId: optionalString(a.requirementId),
               createdAt: a.createdAt ?? new Date().toISOString(),
               updatedAt: new Date().toISOString(),
             });

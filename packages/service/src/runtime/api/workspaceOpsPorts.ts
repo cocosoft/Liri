@@ -36,6 +36,7 @@ export interface ProjectItemBriefDto {
   projectId: string;
   sessionId?: string | undefined;
   messageId?: string | undefined;
+  requirementId?: string | undefined;
   title: string;
   content: string;
   createdAt: string;
@@ -81,6 +82,7 @@ export interface ProjectItemDto {
   kind: ItemKindDto;
   type?: string | undefined;
   domain?: string | undefined;
+  requirementId?: string | undefined;
   title: string;
   content: string;
   sessionId?: string | undefined;

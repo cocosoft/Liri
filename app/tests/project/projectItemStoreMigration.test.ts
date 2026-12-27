@@ -127,6 +127,7 @@ describe('ProjectItemStore.migrateFromLegacy — legacy 数据完整性', () => 
           refId: 'm1',
           workItemId: 'w1',
           assignmentId: 'as1',
+          requirementId: 'req_legacy01',
         },
         {
           id: 'a2',
@@ -198,6 +199,7 @@ describe('ProjectItemStore.migrateFromLegacy — legacy 数据完整性', () => 
         messageId: 'm1',
         workItemId: 'w1',
         assignmentId: 'as1',
+        requirementId: 'req_legacy01',
       });
       const a2 = artifacts.find((a) => a.id === 'a2');
       expect(a2?.content).toBe('desc content');

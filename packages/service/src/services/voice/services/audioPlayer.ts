@@ -586,7 +586,12 @@ export class PCMAudioPlayer {
         if (this.activeProcess === proc) {
           this.activeProcess = null;
         }
-        if (this._state === 'stopped' || code === 0 || code === null) {
+        if (
+          this._state === 'stopped' ||
+          this._state === 'paused' ||
+          code === 0 ||
+          code === null
+        ) {
           resolve();
         } else {
           reject(new Error(`播放进程退出，退出码: ${code}`));

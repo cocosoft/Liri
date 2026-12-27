@@ -95,6 +95,30 @@ describe('PCMAudioPlayer', () => {
     expect(player.state).toBe('stopped');
   });
 
+  it('pause 后子进程非零退出保持 paused 且不报错', async () => {
+    const errors: Error[] = [];
+    const player = new PCMAudioPlayer(
+      { sampleRate: 16000, channels: 1, bitsPerSample: 16 },
+      { onError: (e) => errors.push(e) }
+    );
+    const playPromise = player.play(Buffer.alloc(3200)).catch(() => {});
+    await delay(20);
+    const child = children[0]!;
+    child.kill = () => {
+      child.killed = true;
+      queueMicrotask(() => child.emit('close', 1));
+      return true;
+    };
+
+    player.pause();
+    await playPromise;
+    await delay(20);
+
+    expect(player.state).toBe('paused');
+    expect(errors).toHaveLength(0);
+    player.close();
+  });
+
   it('stop 后 enqueue 仍能重新调度播放，close 后不再调度', async () => {
     const player = makePlayer();
     player.stop();

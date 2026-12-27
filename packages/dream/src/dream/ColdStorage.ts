@@ -26,8 +26,9 @@
  */
 
 import { resolveDataSubDir } from '@openliri/infra/environment';
-import { join } from 'path';
-import { readFile, writeFile, mkdir } from 'fs/promises';
+import { join, resolve } from 'path';
+import { readFile } from 'fs/promises';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 
@@ -45,6 +46,45 @@ interface ArchivedMemory {
   archivedAt: number;
 }
 
+interface ColdMemorySource {
+  id: string;
+  content: string;
+  metadata?: unknown;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/**
+ * 按存储路径串行化所有 read-modify-write 变更。
+ *
+ * archive / archiveBatch / restore / remove 都会先读全量再写回；并发执行时
+ * 后写者会覆盖先写者（真机证据：N 条并发归档最终只剩 1 条）。队列以解析后的
+ * 存储路径为键，覆盖同一路径上的多个 ColdStorage 实例。
+ */
+const storageMutationQueues = new Map<string, Promise<void>>();
+
+async function serializeStorageMutation<T>(
+  storagePath: string,
+  task: () => Promise<T>
+): Promise<T> {
+  const previous = storageMutationQueues.get(storagePath) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolveGate) => {
+    release = resolveGate;
+  });
+  const tail = previous.then(() => gate);
+  storageMutationQueues.set(storagePath, tail);
+  await previous;
+  try {
+    return await task();
+  } finally {
+    release();
+    if (storageMutationQueues.get(storagePath) === tail) {
+      storageMutationQueues.delete(storagePath);
+    }
+  }
+}
+
 /**
  * 冷存储管理类
  * 使用 JSON 文件存储归档的记忆
@@ -52,55 +92,69 @@ interface ArchivedMemory {
 export class ColdStorage {
   private storagePath: string;
 
-  constructor() {
-    this.storagePath = join(resolveDataSubDir('dream'), 'cold_memories.json');
+  constructor(storagePath?: string) {
+    this.storagePath = resolve(
+      storagePath ?? join(resolveDataSubDir('dream'), 'cold_memories.json')
+    );
   }
 
   /** 归档单条记忆 */
-  async archive(memory: {
-    id: string;
-    content: string;
-    metadata?: unknown;
-    createdAt: Date;
-    updatedAt: Date;
-  }): Promise<void> {
-    const entry: ArchivedMemory = {
-      id: memory.id,
-      content: memory.content,
-      metadata: (memory.metadata || {}) as Record<string, unknown>,
-      createdAt: memory.createdAt.toISOString(),
-      updatedAt: memory.updatedAt.toISOString(),
-      archivedAt: Date.now(),
-    };
+  async archive(memory: ColdMemorySource): Promise<void> {
+    await this.archiveBatch([memory]);
+  }
 
-    const existing = await this.readAll();
-    const idx = existing.findIndex((m) => m.id === entry.id);
-    if (idx >= 0) {
-      existing[idx] = entry;
-    } else {
-      existing.push(entry);
-    }
-    await this.writeAll(existing);
+  /**
+   * 批量归档（单次 read-modify-write 事务）。
+   *
+   * 整批只写一次文件：写入失败时整批均未提交，调用方可据此保留全部源记忆。
+   */
+  async archiveBatch(memories: ColdMemorySource[]): Promise<void> {
+    if (memories.length === 0) return;
+
+    await serializeStorageMutation(this.storagePath, async () => {
+      const existing = await this.readAll();
+      for (const memory of memories) {
+        const entry: ArchivedMemory = {
+          id: memory.id,
+          content: memory.content,
+          metadata: (memory.metadata || {}) as Record<string, unknown>,
+          createdAt: memory.createdAt.toISOString(),
+          updatedAt: memory.updatedAt.toISOString(),
+          archivedAt: Date.now(),
+        };
+        const idx = existing.findIndex((m) => m.id === entry.id);
+        if (idx >= 0) {
+          existing[idx] = entry;
+        } else {
+          existing.push(entry);
+        }
+      }
+      await this.writeAll(existing);
+    });
   }
 
   /** 恢复单条记忆 */
   async restore(memoryId: string): Promise<ArchivedMemory | null> {
-    const existing = await this.readAll();
-    const idx = existing.findIndex((m) => m.id === memoryId);
-    if (idx < 0) return null;
+    return serializeStorageMutation(this.storagePath, async () => {
+      const existing = await this.readAll();
+      const idx = existing.findIndex((m) => m.id === memoryId);
+      if (idx < 0) return null;
 
-    const [entry] = existing.splice(idx, 1);
-    await this.writeAll(existing);
-    return entry;
+      const [entry] = existing.splice(idx, 1);
+      await this.writeAll(existing);
+      return entry;
+    });
   }
 
   /** 从冷存储删除指定记忆 */
   async remove(memoryId: string): Promise<void> {
-    const existing = await this.readAll();
-    const filtered = existing.filter((m) => m.id !== memoryId);
-    if (filtered.length !== existing.length) {
-      await this.writeAll(filtered);
-    }
+    await serializeStorageMutation(this.storagePath, async () => {
+      const existing = await this.readAll();
+      const filtered = existing.filter((m) => m.id !== memoryId);
+      if (filtered.length !== existing.length) {
+        await this.writeAll(filtered);
+      }
+    });
   }
 
   /** 获取所有归档记忆 ID */
@@ -133,12 +187,7 @@ export class ColdStorage {
   }
 
   private async writeAll(memories: ArchivedMemory[]): Promise<void> {
-    await mkdir(join(resolveDataSubDir('dream')), { recursive: true });
-    await writeFile(
-      this.storagePath,
-      JSON.stringify(memories, null, 2),
-      'utf-8'
-    );
+    await writeFileAtomic(this.storagePath, JSON.stringify(memories, null, 2));
   }
 }
 
@@ -147,21 +196,23 @@ export class ColdStorage {
  * @param memoryManager MemoryManager 实例
  * @returns 归档的记忆数量
  */
-export async function pruneOldMemories(memoryManager: {
-  getAllMemories(): Promise<
-    Array<{
-      id: string;
-      content: string;
-      metadata: unknown;
-      createdAt: Date;
-      updatedAt: Date;
-    }>
-  >;
-  deleteMemory(id: string): Promise<void>;
-}): Promise<number> {
+export async function pruneOldMemories(
+  memoryManager: {
+    getAllMemories(): Promise<
+      Array<{
+        id: string;
+        content: string;
+        metadata: unknown;
+        createdAt: Date;
+        updatedAt: Date;
+      }>
+    >;
+    deleteMemory(id: string): Promise<void>;
+  },
+  coldStorage: ColdStorage = new ColdStorage()
+): Promise<number> {
   const all = await memoryManager.getAllMemories();
   const now = Date.now();
-  const coldStorage = new ColdStorage();
 
   // Phase 1: 收集待归档记忆
   const toArchive: Array<{
@@ -188,19 +239,27 @@ export async function pruneOldMemories(memoryManager: {
 
   if (toArchive.length === 0) return 0;
 
-  // Phase 2: 全部归档（原子批处理）
-  const archiveResults = await Promise.allSettled(
-    toArchive.map((m) => coldStorage.archive(m))
-  );
-
-  const succeeded: typeof toArchive = [];
-  for (let i = 0; i < toArchive.length; i++) {
-    if (archiveResults[i].status === 'fulfilled') {
-      succeeded.push(toArchive[i]);
-    }
+  // Phase 2: 整批一次事务写入；写入失败则保留全部源记忆
+  try {
+    await coldStorage.archiveBatch(toArchive);
+  } catch (err) {
+    logger.warn('冷存储归档写入失败，保留全部源记忆', {
+      count: toArchive.length,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return 0;
   }
 
-  // Phase 3: 归档成功的才删除
+  // Phase 3: 只有已确认提交到冷存储的 ID 才删除源记忆
+  const committedIds = await coldStorage.getArchivedIds();
+  const succeeded = toArchive.filter((m) => committedIds.has(m.id));
+  if (succeeded.length < toArchive.length) {
+    logger.warn('部分记忆未在冷存储中确认，跳过其源记忆删除', {
+      expected: toArchive.length,
+      committed: succeeded.length,
+    });
+  }
+
   const deleteResults = await Promise.allSettled(
     succeeded.map((m) => memoryManager.deleteMemory(m.id))
   );

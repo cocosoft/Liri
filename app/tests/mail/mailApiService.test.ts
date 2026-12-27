@@ -248,6 +248,39 @@ describe('A6-1-2a mailApiService', () => {
     );
     expect(custom.toolState.accounts[0]!.smtpPort).toBe(587);
     expect(custom.toolState.accounts[0]!.imapPort).toBe(993);
+
+    // 非整数/越界端口不得写入配置，回退默认端口
+    const invalidPort = makeDeps();
+    await saveMailConfig(
+      {
+        emailAddress: 'p@x.com',
+        password: 'p',
+        provider: 'custom',
+        smtpHost: 'smtp.c.com',
+        smtpPort: 70000,
+        imapHost: 'imap.c.com',
+        imapPort: 587.5,
+      },
+      invalidPort.deps
+    );
+    expect(invalidPort.toolState.accounts[0]!.smtpPort).toBe(587);
+    expect(invalidPort.toolState.accounts[0]!.imapPort).toBe(993);
+
+    const negativePort = makeDeps();
+    await saveMailConfig(
+      {
+        emailAddress: 'n@x.com',
+        password: 'p',
+        provider: 'custom',
+        smtpHost: 'smtp.c.com',
+        smtpPort: -1,
+        imapHost: 'imap.c.com',
+        imapPort: 0,
+      },
+      negativePort.deps
+    );
+    expect(negativePort.toolState.accounts[0]!.smtpPort).toBe(587);
+    expect(negativePort.toolState.accounts[0]!.imapPort).toBe(993);
   });
 
   it('saveMailConfig：真实 EmailConfigService 连续保存仅保留最新账户', async () => {

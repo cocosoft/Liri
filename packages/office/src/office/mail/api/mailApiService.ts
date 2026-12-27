@@ -135,7 +135,9 @@ export async function saveMailConfig(
     typeof value === 'string' && value.trim() ? value.trim() : undefined;
   const explicitPort = (value: unknown, fallback: number): number => {
     const port = Number(value);
-    return Number.isFinite(port) && port > 0 ? port : fallback;
+    return Number.isInteger(port) && port >= 1 && port <= 65535
+      ? port
+      : fallback;
   };
 
   // 填充 SMTP/IMAP 默认值：按 provider 明确分支（outlook 必须 Office 365，不能落入 Gmail 兜底），

@@ -155,14 +155,17 @@ export class MemoryProviderEngine {
     );
   }
 
-  /** 会话结束 */
+  /** 会话结束（GitHub #1143：结束通知后清空 activeSession，避免旧会话记忆继续注入/转发） */
   async onSessionEnd(): Promise<void> {
-    if (!this.activeSession) return;
-    await Promise.allSettled(
-      [...this.providers.values()].map((p) =>
-        p.onSessionEnd?.(this.activeSession!)
-      )
-    );
+    const sessionId = this.activeSession;
+    if (!sessionId) return;
+    try {
+      await Promise.allSettled(
+        [...this.providers.values()].map((p) => p.onSessionEnd?.(sessionId))
+      );
+    } finally {
+      if (this.activeSession === sessionId) this.activeSession = null;
+    }
   }
 
   dispose(): void {

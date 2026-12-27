@@ -333,4 +333,27 @@ describe("笔记列表分页/加载更多 (#1391)", () => {
       expect(screen.getByTestId("notebook-note-note-3")).toBeInTheDocument();
     });
   });
+
+  it("使用后端 facets 展示未加载页的标签/文件夹筛选项", async () => {
+    mocks.listNotesPage.mockResolvedValue({
+      notebooks: [note1],
+      total: 2,
+      facets: {
+        tags: ["工作", "未加载标签"],
+        folders: ["未加载目录"],
+      },
+    });
+    render(<NotesPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId("notebook-note-note-1")).toBeInTheDocument();
+    });
+    const tagOptions = Array.from(
+      (screen.getByTestId("notes-tag-filter") as HTMLSelectElement).options,
+    ).map((option) => option.value);
+    expect(tagOptions).toContain("未加载标签");
+    const folderOptions = Array.from(
+      (screen.getByTestId("notes-folder-filter") as HTMLSelectElement).options,
+    ).map((option) => option.value);
+    expect(folderOptions).toContain("未加载目录");
+  });
 });

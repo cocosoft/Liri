@@ -44,6 +44,7 @@ interface NotesPageParams {
 interface NotesPageResult {
   notebooks: NotebookSummary[];
   total: number | null;
+  facets?: { tags: string[]; folders: string[] };
 }
 
 async function fetchNotesPage(
@@ -52,9 +53,12 @@ async function fetchNotesPage(
   if (typeof notebookService.listNotesPage === "function") {
     const page = await notebookService.listNotesPage(params);
     const notebooks = Array.isArray(page?.notebooks) ? page.notebooks : [];
+    const facets =
+      page?.facets && typeof page.facets === "object" ? page.facets : undefined;
     return {
       notebooks,
       total: typeof page?.total === "number" ? page.total : notebooks.length,
+      ...(facets ? { facets } : {}),
     };
   }
   const filterParams: { scope?: NoteScope; tag?: string } = {};
@@ -149,6 +153,10 @@ export default function NotesPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [nextOffset, setNextOffset] = useState(0);
   const [totalNotes, setTotalNotes] = useState<number | null>(null);
+  const [facets, setFacets] = useState<{
+    tags: string[];
+    folders: string[];
+  } | null>(null);
 
   const applyDetail = useCallback((detail: NotebookDetail) => {
     setSelectedId(detail.id);
@@ -295,6 +303,7 @@ export default function NotesPage() {
       setNotes(merged);
       setNextOffset(page.notebooks.length);
       setTotalNotes(page.total);
+      setFacets(page.facets ?? null);
       return merged;
     } catch (e) {
       if (seq !== listRequestSeq.current) return null;
@@ -490,8 +499,9 @@ export default function NotesPage() {
     for (const note of notes) {
       for (const tag of note.tags ?? []) tags.add(tag);
     }
+    for (const tag of facets?.tags ?? []) tags.add(tag);
     return Array.from(tags).sort((a, b) => a.localeCompare(b));
-  }, [notes]);
+  }, [notes, facets]);
 
   const availableFolders = useMemo(() => {
     const folders = new Set<string>();
@@ -499,8 +509,9 @@ export default function NotesPage() {
       const folder = extractNoteFolder(note.path);
       if (folder) folders.add(folder);
     }
+    for (const folder of facets?.folders ?? []) folders.add(folder);
     return Array.from(folders).sort((a, b) => a.localeCompare(b));
-  }, [notes]);
+  }, [notes, facets]);
 
   useEffect(() => {
     if (tagFilter && !availableTags.includes(tagFilter)) {

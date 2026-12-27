@@ -388,6 +388,27 @@ function truncatePreview(text: string, max = 120): string {
   return Array.from(text).slice(0, max).join('');
 }
 
+/** 从笔记绝对路径提取相对文件夹（与前端 noteFolder.ts 规则一致） */
+const NOTE_FOLDER_MARKERS = [
+  '/data/notebooks/',
+  '/output/notebooks/',
+  '/quick-notes/',
+  '/notebooks/',
+];
+
+export function extractNoteFolderFromPath(filePath?: string): string {
+  if (!filePath) return '';
+  const normalized = filePath.replace(/\\/g, '/');
+  for (const marker of NOTE_FOLDER_MARKERS) {
+    const index = normalized.lastIndexOf(marker);
+    if (index < 0) continue;
+    const rest = normalized.slice(index + marker.length);
+    const slash = rest.lastIndexOf('/');
+    return slash >= 0 ? rest.slice(0, slash) : '';
+  }
+  return '';
+}
+
 export function toSummary(notebook: Notebook): NotebookSummary {
   const content = noteContent(notebook);
   return {

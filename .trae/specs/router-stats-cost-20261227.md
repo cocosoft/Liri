@@ -2,7 +2,7 @@
 
 - Issue: [#872](https://github.com/cocosoft/Liri/issues/872) `[bug] RouterStatsCollector 路由成本/节省字段恒为 0，baselineModel 未参与计算`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/router/RouterStatsCollector.ts`
   - `app/tests/ai/routerStatsCost.test.ts`（新增）
@@ -83,6 +83,9 @@
 - 不改 RouterStatsCollector 构造参数/统计聚合方法。
 - 不新增持久化统计查询 API。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #872）
+- `RouterStatsCollector.ts`：`actualCostUSD` 取 `costTracker.addCost` 返回值；baseline 使用 `getModelPricing(baselineModel)` + `calculateTotalCost`（与 CostTracker 同参数口径）计算；`savedUSD = max(0, baseline - actual)`；record 写入三字段、debug 日志补充成本字段；清理未使用 `durationMs`/tier 参数；新增 `getRecords()` 返回副本。
+- 新增 `routerStatsCost.test.ts`：fake CostTracker + 显式 baseline 计算断言 actual/baseline/saved；stats disabled 不记录。
+- 验证：智能路由定向回归 **30 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/mcp`、`tests/memory`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

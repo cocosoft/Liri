@@ -10,7 +10,7 @@
  * `runs` 回答"刚跑完的结果与来源"（磁盘台账，含 O19 落盘的 `descriptorSource`）。
  */
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { httpLegacy as http } from "../../../services/httpClient";
 
@@ -154,14 +154,23 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
   const [runs, setRuns] = useState<AgentRunItem[]>([]);
   const [runtimeLoading, setRuntimeLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  /** 请求序号：仅最新一轮响应可落 state（防并发/轮询乱序覆盖，issue #337） */
+  const requestSeqRef = useRef(0);
+  const manualLoadsRef = useRef(0);
 
   /**
    * 加载运行态（活跃投影）+ 最近运行台账（含"来源"列）。
    *
    * 两个数据源互补：`control` 回答"此刻谁在跑"（内存），`runs` 回答"刚跑完的结果与来源"（磁盘）。
+   * `silent=true` 用于后台自动轮询：不置 loading（避免刷新按钮周期禁用/闪烁）。
    */
-  const loadRuntime = useCallback(async () => {
-    setRuntimeLoading(true);
+  const loadRuntime = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent === true;
+    const seq = ++requestSeqRef.current;
+    if (!silent) {
+      manualLoadsRef.current += 1;
+      setRuntimeLoading(true);
+    }
     try {
       const [controlResult, runsResult] = await Promise.allSettled([
         http.get<AgentControlInfo>("/v1/agents/control"),
@@ -169,6 +178,7 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
           "/v1/agents/runs?limit=20",
         ),
       ]);
+      if (seq !== requestSeqRef.current) return;
       if (controlResult.status === "fulfilled") {
         setControl(controlResult.value);
       }
@@ -179,14 +189,17 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
         controlResult.status === "rejected" || runsResult.status === "rejected",
       );
     } catch {
-      setLoadError(true);
+      if (seq === requestSeqRef.current) setLoadError(true);
     } finally {
-      setRuntimeLoading(false);
+      if (!silent) {
+        manualLoadsRef.current = Math.max(0, manualLoadsRef.current - 1);
+        if (manualLoadsRef.current === 0) setRuntimeLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    loadRuntime();
+    void loadRuntime();
   }, [loadRuntime]);
 
   /**
@@ -201,7 +214,7 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
     const hasActive = (control?.agents?.length ?? 0) > 0;
     const intervalMs = hasActive ? 5000 : 15000;
     const timer = setInterval(() => {
-      void loadRuntime();
+      void loadRuntime({ silent: true });
     }, intervalMs);
     return () => clearInterval(timer);
   }, [loadRuntime, control?.agents?.length]);
@@ -216,7 +229,7 @@ export function AgentRuntimePanel({ isDark }: AgentRuntimePanelProps) {
           {control?.spawn.paused ? t("agent.runtime.pausedSuffix") : ""}
         </h3>
         <button
-          onClick={loadRuntime}
+          onClick={() => void loadRuntime()}
           disabled={runtimeLoading}
           className={`px-2 py-1 text-xs rounded transition-colors disabled:opacity-50 ${
             isDark

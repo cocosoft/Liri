@@ -12,6 +12,11 @@ const TERMINAL_AGENT_TASK_STATUSES = new Set([
   "killed",
   "lost",
 ]);
+const CANCELLABLE_AGENT_TASK_STATUSES = new Set([
+  "pending",
+  "running",
+  "blocked",
+]);
 
 function AgentPage() {
   const { t } = useTranslation();
@@ -209,8 +214,7 @@ function AgentPage() {
                           />
                         </div>
                       )}
-                      {(task.status === "pending" ||
-                        task.status === "running") && (
+                      {CANCELLABLE_AGENT_TASK_STATUSES.has(task.status) && (
                         <button
                           onClick={(e) => {
                             e.stopPropagation();

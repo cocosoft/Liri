@@ -49,8 +49,13 @@ export function resolveAccessibleMediaUrl(
   opts: MediaUrlResolveOptions
 ): string {
   const { mediaRoot, mediaPrefix, extraRoots = [] } = opts;
+  // Issue #1274：URL 路径逐段编码（保留 `/`），避免文件名中的 #/?/%/空格/中文截断或解码异常。
   const toRel = (root: string, p: string): string =>
-    path.relative(root, p).split(path.sep).join('/');
+    path
+      .relative(root, p)
+      .split(path.sep)
+      .map((segment) => encodeURIComponent(segment))
+      .join('/');
 
   if (isPathWithin(mediaRoot, filePath)) {
     return `${mediaPrefix}${toRel(mediaRoot, filePath)}`;
@@ -72,12 +77,12 @@ export function resolveAccessibleMediaUrl(
       `${randomUUID().slice(0, 8)}__${filename}`
     );
     copyFileSync(filePath, targetPath);
-    return `${mediaPrefix}imported/${path.basename(targetPath)}`;
+    return `${mediaPrefix}imported/${encodeURIComponent(path.basename(targetPath))}`;
   } catch (err) {
     logger.warn('媒体文件复制到媒体库失败，回退文件名 URL', {
       filePath,
       error: err instanceof Error ? err.message : String(err),
     });
-    return `${mediaPrefix}${filename}`;
+    return `${mediaPrefix}${encodeURIComponent(filename)}`;
   }
 }

@@ -48,6 +48,21 @@ function resolveDeps(deps?: Partial<CalendarApiDeps>): CalendarApiDeps {
   };
 }
 
+const VALID_EVENT_STATUSES = Object.values(EventStatus) as string[];
+
+/** status 必须是 EventStatus 枚举值（拒绝任意字符串/数字写入 .ics） */
+function isValidEventStatus(value: unknown): value is EventStatus {
+  return typeof value === 'string' && VALID_EVENT_STATUSES.includes(value);
+}
+
+function invalidStatusResult(value: unknown) {
+  return {
+    ok: false as const,
+    reason: 'invalid-status' as const,
+    message: `无效的状态值：${String(value)}`,
+  };
+}
+
 /** 日程列表（支持 from / to / q 过滤并按开始时间排序） */
 export async function listCalendarEvents(
   query: { from?: string; to?: string; q?: string },
@@ -73,7 +88,11 @@ export async function listCalendarEvents(
 
 export type AddCalendarEventResult =
   | { ok: true; event: CalendarEvent }
-  | { ok: false; reason: 'missing-summary'; message: string };
+  | {
+      ok: false;
+      reason: 'missing-summary' | 'invalid-status';
+      message: string;
+    };
 
 /** 添加日程（summary 必填；minutesBefore 同步写 reminder 与 reminderMinutes） */
 export async function addCalendarEvent(
@@ -86,6 +105,9 @@ export async function addCalendarEvent(
       reason: 'missing-summary',
       message: '日程标题不能为空',
     };
+  }
+  if (body['status'] !== undefined && !isValidEventStatus(body['status'])) {
+    return invalidStatusResult(body['status']);
   }
   const resolved = resolveDeps(deps);
   const cal = resolved.createCalendarTool();
@@ -130,15 +152,26 @@ export async function addCalendarEvent(
   return { ok: true, event };
 }
 
-/** 更新日程 */
+export type UpdateCalendarEventResult =
+  | { ok: true }
+  | { ok: false; reason: 'invalid-status'; message: string };
+
+/** 更新日程（若携带 status 则必须是 EventStatus 枚举值） */
 export async function updateCalendarEvent(
   id: string,
   updates: Record<string, unknown>,
   deps?: Partial<CalendarApiDeps>
-): Promise<void> {
+): Promise<UpdateCalendarEventResult> {
+  if (
+    updates['status'] !== undefined &&
+    !isValidEventStatus(updates['status'])
+  ) {
+    return invalidStatusResult(updates['status']);
+  }
   const resolved = resolveDeps(deps);
   const cal = resolved.createCalendarTool();
   await cal.update(id, updates as Partial<CalendarEvent>);
+  return { ok: true };
 }
 
 /** 删除日程 */
@@ -178,13 +211,8 @@ export async function updateCalendarEventStatus(
       message: '缺少 status 参数',
     };
   }
-  const validStatuses = Object.values(EventStatus) as string[];
-  if (!validStatuses.includes(String(body['status']))) {
-    return {
-      ok: false,
-      reason: 'invalid-status',
-      message: `无效的状态值：${String(body['status'])}`,
-    };
+  if (!isValidEventStatus(body['status'])) {
+    return invalidStatusResult(body['status']);
   }
   const resolved = resolveDeps(deps);
   const cal = resolved.createCalendarTool();
@@ -194,7 +222,11 @@ export async function updateCalendarEventStatus(
 
 export type BatchCalendarStatusResult =
   | { ok: true; updated: number; total: number }
-  | { ok: false; reason: 'missing-params'; message: string };
+  | {
+      ok: false;
+      reason: 'missing-params' | 'invalid-status';
+      message: string;
+    };
 
 /** 批量更新日程状态 */
 export async function batchUpdateCalendarStatus(
@@ -208,6 +240,9 @@ export async function batchUpdateCalendarStatus(
       reason: 'missing-params',
       message: '缺少 ids 数组或 status 参数',
     };
+  }
+  if (!isValidEventStatus(body['status'])) {
+    return invalidStatusResult(body['status']);
   }
   const resolved = resolveDeps(deps);
   const cal = resolved.createCalendarTool();

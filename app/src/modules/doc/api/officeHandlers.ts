@@ -1303,7 +1303,12 @@ export async function handleCalendarUpdate(
 
     const { updateCalendarEvent } =
       await import('@openliri/office/calendar/api/calendarApiService');
-    await updateCalendarEvent(id, body);
+    const outcome = await updateCalendarEvent(id, body);
+    if (!outcome.ok) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ code: 400, message: outcome.message }));
+      return;
+    }
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ code: 200, message: '日程已更新', data: { id } }));

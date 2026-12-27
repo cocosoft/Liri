@@ -234,6 +234,10 @@ export class CalendarTool {
    * @param status 新状态
    */
   async updateStatus(id: string, status: EventStatus): Promise<CalendarEvent> {
+    // 运行时枚举守卫：绕过 API 层直接调用非法状态时 fail-closed，避免写坏 .ics
+    if (!(Object.values(EventStatus) as string[]).includes(status)) {
+      throw new Error(`无效的状态值：${String(status)}`);
+    }
     const filePath = this.resolveEventPath(id);
     if (!fs.existsSync(filePath)) {
       throw new Error(`日程 ${id} 不存在`);

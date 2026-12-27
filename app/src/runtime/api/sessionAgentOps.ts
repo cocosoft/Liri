@@ -182,8 +182,28 @@ export function resolveWorkspaceStatus(
 }
 
 /** 惰性依赖端口（每次调用求值 ⇒ 与宿主注册/创建时序解耦） */
+/** 工具可见性运行时能力（2026-12-27 P1-2 切片 11，由组合根注入） */
+export interface ToolVisibilityOps {
+  resolveToolVisibilityReport(input: {
+    taskType?: string;
+    extraCategories: string[];
+    overrides: unknown;
+    surface: unknown;
+    runtimeLoaded?: ReadonlySet<string>;
+  }): ToolVisibilityReport[];
+  attachToolDescriptions(
+    reports: ToolVisibilityReport[],
+    descriptions: Map<string, string>
+  ): ToolVisibilityReport[];
+  isKnownToolCategory(value: string): boolean;
+  readToolVisibilityOverrides(): unknown;
+  readToolSurfaceProfile(): unknown;
+}
+
 export interface SessionAgentOpsDeps {
   getToolManager(): ToolManager;
+  /** 工具可见性报表依赖（app 层纯函数，经组合根门面注入） */
+  getToolVisibilityOps(): Promise<ToolVisibilityOps>;
   getChatManager(): ChatManager;
   getSessionManager(): SessionManager;
   getSessionMessagesRead(): SessionMessagesRead;
@@ -309,15 +329,11 @@ export class SessionAgentOps {
     taskType?: string;
     extraCategories?: readonly string[];
   }): Promise<ToolVisibilityReport[]> {
-    const {
-      resolveToolVisibilityReport,
-      attachToolDescriptions,
-      isKnownToolCategory,
-      readToolVisibilityOverrides,
-      readToolSurfaceProfile,
-    } = await import('@modules/tools');
+    const visibilityOps = await this.deps.getToolVisibilityOps();
     const raw = query?.extraCategories ?? [];
-    const extraCategories = raw.filter(isKnownToolCategory);
+    const extraCategories = raw.filter((category) =>
+      visibilityOps.isKnownToolCategory(category)
+    );
     if (extraCategories.length !== raw.length) {
       logger.warn('getToolVisibilityReport() 丢弃了未知类别', {
         requested: raw,
@@ -347,16 +363,16 @@ export class SessionAgentOps {
         error: String(err),
       });
     }
-    return attachToolDescriptions(
-      resolveToolVisibilityReport({
+    return visibilityOps.attachToolDescriptions(
+      visibilityOps.resolveToolVisibilityReport({
         taskType: query?.taskType,
         extraCategories,
         // P2：报表与覆写**同源**（同一份 `settings.tools` 既驱动判定也驱动展示）；
         // 归一化由 `readToolVisibilityOverrides` 单实现承担（含未知名 / 非法值 / mandatory 的 off）。
-        overrides: readToolVisibilityOverrides(),
+        overrides: visibilityOps.readToolVisibilityOverrides(),
         // C2（2026-11-21）：报表与真实下发面同源 —— 设置页切到 minimal/full 后，
         // 报表的"可见/隐藏"必须跟着变（否则用户看到的是标准档的解释）。
-        surface: readToolSurfaceProfile(),
+        surface: visibilityOps.readToolSurfaceProfile(),
         // 2026-12-02：运行期实况（采集失败 ⇒ 不传，报表不声称"已/未加载"）
         ...(loadedNames.size > 0 ? { runtimeLoaded: loadedNames } : {}),
       }),

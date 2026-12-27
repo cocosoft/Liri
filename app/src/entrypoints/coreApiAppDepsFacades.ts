@@ -20,6 +20,7 @@ import type { AutoReplyPort } from '@openliri/service/runtime/api/autoReplyPorts
 import type { BuddyOpsPort } from '@openliri/service/runtime/api/buddyOpsPorts';
 import type { CommandsOpsPort } from '@openliri/service/runtime/api/commandsOpsPorts';
 import type { A2APort } from '@openliri/service/runtime/api/a2aPorts';
+import type { ToolsPort } from '@openliri/service/runtime/api/toolsPorts';
 import type { BridgePort } from '@openliri/service/runtime/api/bridgePorts';
 import type {
   WorkspaceOpsPort,
@@ -1169,6 +1170,164 @@ export function createChatStreamRuntimeFacade(): () => Promise<
       offToolCompleted: (handler) => {
         eventNotificationService.off('tool:completed', handler as never);
       },
+    };
+  };
+}
+/** 2026-12-27（P1-2 切片 11）：工具运行时端口门面（runtime -> tools 收口） */
+export function createToolsPortFacade(): () => Promise<ToolsPort> {
+  return async () => {
+    const {
+      getVideoTaskPersistence,
+      getConverterEngine,
+      getMediaTemplates,
+      refreshAvailableSubagentTypeNames,
+      getSpawnPauseState,
+      setSpawnPaused,
+      getAgentRunStore,
+      resolveAgentToolInstance,
+      BUILTIN_AGENTS,
+    } = await import('@modules/tools');
+
+    return {
+      // 2026-10-01 D-192：媒体模板列表。`media-template-handlers.ts` 原先**静态**导入
+      // `@modules/tools` 的 `getMediaTemplates`（service -> app 倒挂）；现按本文件既有模式
+      // **动态**取用（仅 R00-003 可见），并对字段做最小投影。
+      listMediaTemplates: async () =>
+        getMediaTemplates()
+          .list()
+          .map((t) => ({
+            templateId: t.templateId,
+            name: t.name,
+            type: t.type,
+            category: t.category,
+            thumbnailUrl: t.thumbnailUrl || null,
+            promptTemplate: t.promptTemplate || null,
+            requiresImage: t.requiresImage,
+            sortOrder: t.sortOrder,
+          })),
+      // 2026-10-01 D-194：刷新「可用子代理类型名」快照（`agent-role-handlers` 原静态导入，
+      // 角色变更后需重算工具 schema 可用清单）
+      refreshAvailableSubagentTypeNames: async () =>
+        refreshAvailableSubagentTypeNames(),
+      // ---- 子代理控制（2026-10-01 D-199；原 `agent-control-handlers` 静态导入同一批符号）----
+      getSpawnPauseState: () => getSpawnPauseState(),
+      setSpawnPaused: (paused: boolean, reason?: string | undefined) =>
+        setSpawnPaused(paused, reason),
+      listAgentRuns: async () => getAgentRunStore().listRuns(),
+      getActiveAgents: () =>
+        resolveAgentToolInstance()?.getActiveAgents() ?? [],
+      listBuiltinAgentTypes: () =>
+        Object.entries(BUILTIN_AGENTS).map(([agentType, agent]) => ({
+          agentType,
+          name: agent.name,
+          description: agent.description,
+          supportBackground: agent.supportBackground,
+        })),
+      listPdcaRoles: async () => {
+        const { PDCA_ROLES } = await import('@openliri/agent/pdcaRoles');
+        return Object.values(PDCA_ROLES).map((role) => ({
+          roleId: role.roleId,
+          name: role.name,
+          phase: role.phase,
+          taskType: role.taskType,
+          useTools: role.useTools,
+        }));
+      },
+      // P2-3（2026-12-03）：内部编排角色（不可委派）同样经端口投影，避免 handler 直连 agent 模块
+      listInternalAgentRoles: async () => {
+        const { INTERNAL_AGENT_ROLES } =
+          await import('@openliri/agent/internalRoles');
+        return INTERNAL_AGENT_ROLES.map((role) => ({
+          agentId: role.agentId,
+          name: role.name,
+          description: role.description,
+        }));
+      },
+      stopAgent: (
+        agentId: string,
+        opts: {
+          requesterSessionId?: string | undefined;
+          privileged?: boolean | undefined;
+        }
+      ) => resolveAgentToolInstance()?.stopAgent(agentId, opts),
+      isAgentToolAvailable: () => resolveAgentToolInstance() !== null,
+      listVideoTasksBySourceImagePath: async (imagePath: string) =>
+        getVideoTaskPersistence().listBySourceImagePath(imagePath),
+      listVideoTasksByStatus: async (
+        statuses: Array<'pending' | 'queued' | 'running' | 'completed'>,
+        limit: number
+      ) => getVideoTaskPersistence().listByStatus(statuses, limit),
+      updateVideoTask: async (
+        id: string,
+        patch: {
+          sourceImageUrl?: string | undefined;
+          sourceImageId?: string | undefined;
+          mode?: 'text-to-video' | 'image-to-video' | undefined;
+        }
+      ) => {
+        getVideoTaskPersistence().update(id, patch);
+      },
+      // D-197：`video-task-handlers.ts` 剩余 3 个方法面（get / list / cleanupStaleTasks）
+      getVideoTask: async (id: string) =>
+        getVideoTaskPersistence().get(id) ?? null,
+      listVideoTasks: async (limit: number) =>
+        getVideoTaskPersistence().list(limit),
+      cleanupStaleTasks: () => {
+        getVideoTaskPersistence().cleanupStaleTasks();
+      },
+
+      detectFileInfo: async (fileName: string, size: number) =>
+        getConverterEngine().getDetector().detect(fileName, size),
+      convertContent: async (fileInfo: unknown, buffer: Buffer) =>
+        // fileInfo 由 detectFileInfo 回传（不透明句柄）⇒ 此处唯一必要的收窄点
+        getConverterEngine().convertContent(fileInfo as never, buffer),
+      convertFile: async (filePath: string) =>
+        getConverterEngine().convertFile(filePath),
+
+      executeVideoGenerateTool: async (args: {
+        prompt: unknown;
+        imageUrl?: unknown;
+        imagePath?: unknown;
+        duration?: unknown;
+        aspectRatio?: unknown;
+        model?: unknown;
+      }) => {
+        const { createVideoGenerateTool } =
+          await import('@openliri/tool-media');
+        const tool = createVideoGenerateTool();
+        // 保持原 handler 行为：`async: true` + 空 ctx（原为 `{} as unknown as ToolUseContext`）
+        return tool.execute(
+          { ...args, async: true },
+          {} as unknown as Parameters<typeof tool.execute>[1]
+        );
+      },
+      cancelVideoTask: async (taskId: string) => {
+        const { VideoGenerateTool } = await import('@openliri/tool-media');
+        VideoGenerateTool.cancelTask(taskId);
+      },
+    };
+  };
+}
+/** 2026-12-27（P1-2 切片 11）：工具可见性报表门面（runtime -> tools 收口） */
+export function createToolVisibilityOpsFacade(): () => Promise<
+  import('../runtime/api/sessionAgentOps').ToolVisibilityOps
+> {
+  return async () => {
+    const {
+      resolveToolVisibilityReport,
+      attachToolDescriptions,
+      isKnownToolCategory,
+      readToolVisibilityOverrides,
+      readToolSurfaceProfile,
+    } = await import('@modules/tools');
+    return {
+      resolveToolVisibilityReport: (input) =>
+        resolveToolVisibilityReport(input as never),
+      attachToolDescriptions: (reports, descriptions) =>
+        attachToolDescriptions(reports, descriptions),
+      isKnownToolCategory: (value) => isKnownToolCategory(value),
+      readToolVisibilityOverrides: () => readToolVisibilityOverrides(),
+      readToolSurfaceProfile: () => readToolSurfaceProfile(),
     };
   };
 }

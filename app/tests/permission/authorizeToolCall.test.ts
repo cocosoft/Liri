@@ -93,7 +93,10 @@ describe('HTTP/CoreAPI 路径权限门（B2）', () => {
     toolResult?: unknown;
   }): SessionAgentOps {
     return new SessionAgentOps({
-      getPermissionManager: () => options.permissionManager,
+      getToolVisibilityOps: () =>
+        import('../../src/entrypoints/coreApiAppDepsFacades').then((m) =>
+          m.createToolVisibilityOpsFacade()()
+        ),      getPermissionManager: () => options.permissionManager,
       getToolManager: () =>
         ({
           // F3（2026-11-22）：授权前会解析已注册工具对象（别名 → 真名）。

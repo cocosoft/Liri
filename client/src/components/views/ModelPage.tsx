@@ -165,6 +165,12 @@ function ProviderPage() {
     );
   }, [store.providers, searchQuery]);
 
+  /** 仅启用供应商可选：停用供应商不会注册到运行时，绑定后模型不可用 */
+  const activeProviders = useMemo(
+    () => store.providers.filter((p) => p.isActive),
+    [store.providers],
+  );
+
   const openEditor = useCallback((provider?: ProviderInfo) => {
     setEditorProvider(provider ?? null);
     setEditingId(provider?.id ?? null);
@@ -978,7 +984,7 @@ function ProviderPage() {
                           <option value="">
                             {t("settings.orphanModelsRebindTo")}
                           </option>
-                          {store.providers.map((p) => (
+                          {activeProviders.map((p) => (
                             <option key={p.id} value={p.id}>
                               {p.name}
                             </option>
@@ -1316,7 +1322,7 @@ function ProviderPage() {
       {/* 添加模型弹窗 */}
       {showAddModel && (
         <AddModelModal
-          providers={store.providers}
+          providers={activeProviders}
           onSave={handleAddModel}
           onClose={() => setShowAddModel(false)}
         />

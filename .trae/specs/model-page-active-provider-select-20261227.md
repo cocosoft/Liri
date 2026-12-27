@@ -2,7 +2,7 @@
 
 - Issue: [#433](https://github.com/cocosoft/Liri/issues/433) `[bug] 添加模型/孤儿重绑下拉未过滤停用供应商：可绑定到不可用供应商`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/components/views/ModelPage.tsx`
   - `client/src/tests/modelPageActiveProviderWiring.test.ts`（新增）
@@ -66,6 +66,9 @@
 - 不改孤儿重绑 store 逻辑。
 - 不改 AddModelModal UI 结构。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #433）
+- `ModelPage.tsx`：新增 `activeProviders = useMemo(() => store.providers.filter(p => p.isActive), [store.providers])`；孤儿重绑 `<select>` 选项改用 `activeProviders`；`AddModelModal` 传入 `providers={activeProviders}`。
+- 新增 `modelPageActiveProviderWiring.test.ts` 接线测试。
+- 验证：client 定向回归 **22 pass / 0 fail**；`client` typecheck 通过；改动文件 ESLint 0 error（`ModelPage` 仅存 1 条既有 hook warning）。

@@ -47,6 +47,7 @@ import type { PluginAdminPort } from '@openliri/service/runtime/api/pluginAdminP
 import type { SkillsOpsPort } from '@openliri/service/runtime/api/skillsOpsPorts';
 import type { AutoReplyPort } from '@openliri/service/runtime/api/autoReplyPorts';
 import type { A2APort } from '@openliri/service/runtime/api/a2aPorts';
+import type { ToolsPort } from '@openliri/service/runtime/api/toolsPorts';
 import type { BridgePort } from '@openliri/service/runtime/api/bridgePorts';
 import type { SandboxOpsPort } from '@openliri/service/runtime/api/sandboxOpsPorts';
 import type { ChatRequestOpsPort } from '@openliri/service/runtime/api/chatRequestOpsPorts';
@@ -66,7 +67,7 @@ import { MessageMutation } from '@openliri/service/runtime/api/messageMutation';
 import { SessionTitling } from '@openliri/service/runtime/api/sessionTitling';
 // C3-S1（2026-10-09，`.trae/specs/core-api-impl-split.md`）：工具查询 / 会话 CRUD 与查询 /
 // 代理任务 / 文件类型 —— 自本文件**纯搬迁**（只搬不改）至 `sessionAgentOps.ts`；此处仅薄转发。
-import { SessionAgentOps } from './sessionAgentOps';
+import { SessionAgentOps, type ToolVisibilityOps } from './sessionAgentOps';
 // C3-S3（2026-10-09，`.trae/specs/core-api-impl-split.md`）：LLM 客户端懒初始化 / 模型解析 /
 // 非流式 `chat` —— 自本文件**纯搬迁**（只搬不改）至 `llmChatOps.ts`；此处仅薄转发。
 import { LlmChatOps } from './llmChatOps';
@@ -324,6 +325,10 @@ export interface CoreApiAppDeps {
   }>;
   /** 2026-12-27（P1-2 切片 10）：chatStream 运行时能力门面（runtime -> chat 收口） */
   chatStreamRuntime?: () => Promise<ChatStreamRuntimePort>;
+  /** 2026-12-27（P1-2 切片 11）：工具运行时端口门面（runtime -> tools 收口） */
+  toolsOps?: () => Promise<ToolsPort>;
+  /** 2026-12-27（P1-2 切片 11）：工具可见性报表门面（runtime -> tools 收口） */
+  toolVisibilityOps?: () => Promise<ToolVisibilityOps>;
 }
 
 let _registeredAppDeps: CoreApiAppDeps | undefined;
@@ -433,6 +438,8 @@ export class CoreAPIImpl implements CoreAPI {
   /** C3-S1（2026-10-09）：工具查询 / 会话 CRUD / 代理任务 / 文件类型（外迁 `sessionAgentOps.ts`） */
   private readonly sessionAgentOps: SessionAgentOps = new SessionAgentOps({
     getToolManager: () => this.toolManager,
+    getToolVisibilityOps: () =>
+      this.requireAppFacade('toolVisibilityOps', this.appDeps.toolVisibilityOps),
     getChatManager: () => this.chatManager,
     getSessionManager: () => this.sessionManager,
     getSessionMessagesRead: () => this.sessionMessagesRead,
@@ -906,8 +913,8 @@ export class CoreAPIImpl implements CoreAPI {
     );
   }
 
-  async getToolsPort() {
-    return this.domainSnapshotOps.getToolsPort();
+  async getToolsPort(): Promise<ToolsPort> {
+    return this.requireAppFacade('toolsOps', this.appDeps.toolsOps);
   }
 
   async getAutoReplyPort(): Promise<AutoReplyPort> {

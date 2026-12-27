@@ -1,19 +1,16 @@
 {
   "version": 1,
   "note": "R00-003 动态跨层引用棘轮基线：key=srcModule -> tgtModule，count=存量上限；只降不升，新增/增长/过期按 error 阻断。",
-  "generatedAt": "2026-12-27T12:07:12.863Z",
-  "reason": "P1-2 切片10 (#914)：runtime→chat（工作区信息 / 内核观测 / chatStream 运行时）改组合根门面，动态跨层 16→14 / 7→6 组",
+  "generatedAt": "2026-12-27T12:25:56.690Z",
+  "reason": "P1-2 切片11 (#965)：runtime→tools（ToolsPort + 工具可见性）改组合根门面，动态跨层 14→12 / 6→5 组",
   "expiresAt": "2027-03-31",
-  "total": 14,
+  "total": 12,
   "combos": {
     "infrastructure -> doc": {
       "count": 1
     },
     "runtime -> tasks": {
       "count": 4
-    },
-    "runtime -> tools": {
-      "count": 2
     },
     "runtime -> ai": {
       "count": 3

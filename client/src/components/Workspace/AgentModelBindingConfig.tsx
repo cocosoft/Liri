@@ -38,26 +38,49 @@ function AgentModelBindingConfig({ isDark }: AgentModelBindingConfigProps) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [roleRows, allModels] = await Promise.all([
+      const [rolesResult, modelsResult] = await Promise.allSettled([
         http.get<AgentRoleRow[]>("/v1/agent-roles"),
         modelService.list(),
       ]);
-      setRoles(roleRows);
-      savedModelsRef.current = Object.fromEntries(
-        roleRows.map((role) => [role.agentId, role.model ?? ""]),
-      );
-      setModels(
-        allModels.filter((m) => m.type === "chat" && m.enabled !== false),
-      );
-    } catch (e) {
-      handleClientError(e, {
-        module: "components:agentModelBinding",
-        action: "load",
-      });
-      setMessage({
-        type: "error",
-        text: e instanceof Error ? e.message : String(e),
-      });
+      let loadError: string | null = null;
+
+      if (rolesResult.status === "fulfilled") {
+        const roleRows = rolesResult.value ?? [];
+        setRoles(roleRows);
+        savedModelsRef.current = Object.fromEntries(
+          roleRows.map((role) => [role.agentId, role.model ?? ""]),
+        );
+      } else {
+        handleClientError(rolesResult.reason, {
+          module: "components:agentModelBinding",
+          action: "loadRoles",
+        });
+        loadError =
+          rolesResult.reason instanceof Error
+            ? rolesResult.reason.message
+            : String(rolesResult.reason);
+      }
+
+      if (modelsResult.status === "fulfilled") {
+        setModels(
+          (modelsResult.value ?? []).filter(
+            (m) => m.type === "chat" && m.enabled !== false,
+          ),
+        );
+      } else {
+        handleClientError(modelsResult.reason, {
+          module: "components:agentModelBinding",
+          action: "loadModels",
+        });
+        setModels([]);
+        const modelsError =
+          modelsResult.reason instanceof Error
+            ? modelsResult.reason.message
+            : String(modelsResult.reason);
+        loadError = loadError ? `${loadError}; ${modelsError}` : modelsError;
+      }
+
+      setMessage(loadError ? { type: "error", text: loadError } : null);
     } finally {
       setLoading(false);
     }

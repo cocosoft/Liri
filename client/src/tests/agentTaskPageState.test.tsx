@@ -172,6 +172,40 @@ describe("Agent 任务进度轮询错误处理（issue #522）", () => {
   });
 });
 
+describe("AgentPage Enter 快捷执行守卫（issue #651）", () => {
+  it("列表加载中按 Enter 不执行任务，加载完成后可执行", async () => {
+    let resolveList!: (tasks: AgentTask[]) => void;
+    vi.spyOn(agentService, "listTasks").mockReturnValue(
+      new Promise<AgentTask[]>((resolve) => {
+        resolveList = resolve;
+      }),
+    );
+    const executeSpy = vi
+      .spyOn(agentService, "executeTask")
+      .mockResolvedValue(makeTask());
+
+    render(
+      <MemoryRouter>
+        <AgentPage />
+      </MemoryRouter>,
+    );
+
+    const input = screen.getByPlaceholderText(
+      "输入任务名称...",
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "加载中任务" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(executeSpy).not.toHaveBeenCalled();
+
+    resolveList([]);
+    await waitFor(() =>
+      expect(useAgentListStore.getState().isLoading).toBe(false),
+    );
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(executeSpy).toHaveBeenCalledTimes(1));
+  });
+});
+
 describe("AgentPage 提交失败保留输入（issue #234）", () => {
   it("执行失败时输入框不被清空并展示错误", async () => {
     vi.spyOn(agentService, "listTasks").mockResolvedValue([]);

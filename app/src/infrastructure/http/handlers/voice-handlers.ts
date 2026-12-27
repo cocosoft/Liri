@@ -1092,6 +1092,75 @@ const TTS_PROVIDER_CONFIG_WHITELIST: Record<string, readonly string[]> = {
   command: [],
 };
 
+/** 校验 provider 配置值类型/格式，避免非法值进入 SSML/运行时配置 */
+function validateProviderConfigValues(
+  providerName: string,
+  config: Record<string, unknown>
+): string | null {
+  const isNonEmptyString = (value: unknown): value is string =>
+    typeof value === 'string' && value.trim().length > 0;
+  switch (providerName) {
+    case 'edge': {
+      if (
+        'voice' in config &&
+        (!isNonEmptyString(config.voice) ||
+          !/^[A-Za-z0-9-]+$/.test(config.voice))
+      ) {
+        return 'voice 必须为安全字符串（如 zh-CN-XiaoxiaoNeural）';
+      }
+      if (
+        'rate' in config &&
+        (typeof config.rate !== 'string' || !/^[+-]?\d+%$/.test(config.rate))
+      ) {
+        return 'rate 必须为百分比字符串（如 +10%）';
+      }
+      if (
+        'pitch' in config &&
+        (typeof config.pitch !== 'string' || !/^[+-]?\d+Hz$/.test(config.pitch))
+      ) {
+        return 'pitch 必须为音调字符串（如 +0Hz）';
+      }
+      return null;
+    }
+    case 'openai': {
+      if ('apiKey' in config && typeof config.apiKey !== 'string') {
+        return 'apiKey 必须为字符串';
+      }
+      if ('model' in config && !isNonEmptyString(config.model)) {
+        return 'model 必须为非空字符串';
+      }
+      if ('format' in config && !isNonEmptyString(config.format)) {
+        return 'format 必须为非空字符串';
+      }
+      return null;
+    }
+    case 'piper': {
+      if ('defaultVoice' in config && !isNonEmptyString(config.defaultVoice)) {
+        return 'defaultVoice 必须为非空字符串';
+      }
+      if (
+        'defaultSpeed' in config &&
+        (typeof config.defaultSpeed !== 'number' ||
+          !Number.isFinite(config.defaultSpeed) ||
+          config.defaultSpeed <= 0)
+      ) {
+        return 'defaultSpeed 必须为有限正数';
+      }
+      if (
+        'timeoutMs' in config &&
+        (typeof config.timeoutMs !== 'number' ||
+          !Number.isFinite(config.timeoutMs) ||
+          config.timeoutMs <= 0)
+      ) {
+        return 'timeoutMs 必须为有限正数';
+      }
+      return null;
+    }
+    default:
+      return null;
+  }
+}
+
 /**
  * 处理保存 TTS 提供者配置 POST /v1/tts/providers/:name/config
  */
@@ -1152,6 +1221,17 @@ export async function handleSaveProviderConfig(
     const config: Record<string, unknown> = {};
     for (const key of allowedFields) {
       if (key in rawConfig) config[key] = rawConfig[key];
+    }
+
+    const valueError = validateProviderConfigValues(normalizedName, config);
+    if (valueError) {
+      logger.warn('拒绝 TTS Provider 非法配置值', {
+        provider: providerName,
+        error: valueError,
+      });
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: valueError } }));
+      return;
     }
 
     // 如果 provider 有 updateConfig 方法，调用之

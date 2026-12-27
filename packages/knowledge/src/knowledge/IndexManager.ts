@@ -272,6 +272,27 @@ export class IndexManager {
    * @param entry 活动记录
    */
   async appendLog(entry: LogEntry): Promise<void> {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      return;
+    }
+    const rawTimestamp: unknown = entry.timestamp;
+    if (typeof rawTimestamp !== 'number' && typeof rawTimestamp !== 'string') {
+      return;
+    }
+    if (typeof rawTimestamp === 'number' && !Number.isFinite(rawTimestamp)) {
+      return;
+    }
+    const date = new Date(rawTimestamp);
+    if (Number.isNaN(date.getTime())) return;
+    if (typeof entry.action !== 'string' || !entry.action) return;
+    const source = typeof entry.source === 'string' ? entry.source : '';
+    const pages = Array.isArray(entry.pages)
+      ? entry.pages.filter(
+          (p): p is string => typeof p === 'string' && p.length > 0
+        )
+      : [];
+    const detail = typeof entry.detail === 'string' ? entry.detail : '';
+
     const logFile = join(this.knowledgeRoot, 'log.md');
     let existingLog = '';
 
@@ -283,8 +304,8 @@ export class IndexManager {
       }
     }
 
-    const dateStr = new Date(entry.timestamp).toISOString();
-    const pageList = entry.pages.join(', ');
+    const dateStr = date.toISOString();
+    const pageList = pages.join(', ');
 
     const actionLabel: Record<string, string> = {
       compile: '编译',
@@ -295,9 +316,9 @@ export class IndexManager {
 
     const logLine = [
       `- **${dateStr}** — ${actionLabel[entry.action] || entry.action}`,
-      `  - 来源: ${entry.source}`,
+      `  - 来源: ${source}`,
       `  - 页面: ${pageList}`,
-      entry.detail ? `  - 详情: ${entry.detail}` : '',
+      detail ? `  - 详情: ${detail}` : '',
     ]
       .filter(Boolean)
       .join('\n');
@@ -359,13 +380,15 @@ export class IndexManager {
     await this.walkDir(this.knowledgeRoot, files);
     return files
       .map((f) => relative(this.knowledgeRoot, f).replace(/\\/g, '/'))
-      .filter(
-        (f) =>
+      .filter((f) => {
+        const base = f.split('/').pop() ?? '';
+        return (
           f.endsWith('.md') &&
-          !f.endsWith('index.md') &&
-          !f.endsWith('log.md') &&
+          base !== 'index.md' &&
+          base !== 'log.md' &&
           !f.includes('DIARY')
-      )
+        );
+      })
       .sort();
   }
 

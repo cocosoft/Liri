@@ -29,6 +29,7 @@ const ADMIN_WRITE_METHODS: ReadonlySet<string> = new Set([
   'POST',
   'PUT',
   'DELETE',
+  'PATCH',
 ]);
 
 /** 需要 admin 权限的**读**方法（当前只有 GET） */
@@ -71,6 +72,10 @@ const ADMIN_READ_PATHS = [
 const ADMIN_WRITE_PREFIXES = [
   '/v1/apikeys',
   '/v1/mcp/servers',
+  // 2026-12-27（issue #249）：MCP 工具全局启停（PATCH /v1/mcp/tools/:tool/toggle）。
+  '/v1/mcp/tools',
+  // 2026-12-27（issue #249）：MCP 市场 install/uninstall/toggle 修改全局 server 配置。
+  '/v1/mcp/marketplace/servers',
   '/v1/oauth/providers',
   '/v1/permissions',
   '/v1/skills',

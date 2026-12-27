@@ -118,8 +118,10 @@ function TaskAssignment() {
    * 无匹配项时会静默回退显示首项"未设置"，用户看不到 DB 里的真实配置。此处把该值以
    * 真实模型名 + 禁用项的形式显示出来，使 UI 与 DB（数出同源）一致。
    */
-  const renderOrphanModelOption = (taskType: string) => {
-    const current = tasks[taskType as keyof TaskModelConfig] || "";
+  const renderOrphanOption = (
+    current: string | undefined,
+    taskType: string,
+  ) => {
     if (!current) return null;
     const inOptions = Object.values(modelsByProvider).some((providerModels) =>
       getAvailableModels(taskType, providerModels).some(
@@ -135,6 +137,9 @@ function TaskAssignment() {
       </option>
     );
   };
+
+  const renderOrphanModelOption = (taskType: string) =>
+    renderOrphanOption(tasks[taskType as keyof TaskModelConfig], taskType);
 
   const handleTaskChange = (type: string, modelId: string) => {
     setTasks((prev) => ({ ...prev, [type]: modelId }));
@@ -171,10 +176,14 @@ function TaskAssignment() {
     try {
       // 从后端获取默认任务分工（后端无配置时返回系统默认值）
 
-      const { tasks: taskConfig, sources: sourceMap } =
-        await modelSwitchService.getTasksWithSources();
+      const {
+        tasks: taskConfig,
+        sources: sourceMap,
+        modelNames: nameMap,
+      } = await modelSwitchService.getTasksWithSources();
       setTasks(taskConfig);
       setSources(sourceMap);
+      setModelNames(nameMap ?? {});
       setSaved(false);
     } catch (e) {
       setError(
@@ -349,6 +358,7 @@ function TaskAssignment() {
                     : ""}{" "}
                   —
                 </option>
+                {renderOrphanOption(tasks[role.key], "chat")}
                 {Object.entries(modelsByProvider).map(
                   ([provider, providerModels]) => {
                     const available = getAvailableModels(
@@ -410,6 +420,7 @@ function TaskAssignment() {
                 }`}
               >
                 <option value="">{t("model.defaultOption")}</option>
+                {renderOrphanOption(phaseMapping[phase.key], phase.key)}
                 {Object.entries(modelsByProvider).map(
                   ([provider, providerModels]) => {
                     const available = getAvailableModels(

@@ -2,7 +2,7 @@
 
 - Issue: [#149](https://github.com/cocosoft/Liri/issues/149) `[bug] 任务分工页角色分配/阶段映射缺少不可用模型占位：已禁用/删除模型被静默显示为未设置`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/components/modelAdmin/TaskAssignment.tsx`
   - `client/src/components/modelAdmin/__tests__/TaskAssignment.test.tsx`（新增）
@@ -63,6 +63,9 @@ N-47 只为 `taskDefs.map` 的主任务下拉增加了 `renderOrphanModelOption(
 - 不改 `modelSwitchService`。
 - 不调整阶段映射的后端语义。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #149）
+- `TaskAssignment.tsx`：抽出 `renderOrphanOption(current, taskType)` 通用占位渲染；主任务下拉复用、角色分配（generator/verifier）与 PDCA 阶段映射（plan/do/check/act）下拉在默认项后渲染不可用模型禁用占位项（显示 `modelNames` 真实名或原 id）；`handleReset` 同步 `setModelNames`。
+- 新增 `TaskAssignment.test.tsx`：覆盖角色缺失/禁用占位、阶段禁用占位、正常模型选项不回归、重置刷新 `modelNames`。
+- 验证：客户端定向回归 **37 pass / 0 fail**；`client` typecheck 通过；改动文件 ESLint 0 error。

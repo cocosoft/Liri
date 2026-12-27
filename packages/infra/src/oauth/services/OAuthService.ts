@@ -55,8 +55,8 @@ export class OAuthService {
       }
     );
 
-    this.tokenManager.setRevokeCallback(providerId, async () => {
-      await provider.revokeToken();
+    this.tokenManager.setRevokeCallback(providerId, async (accessToken) => {
+      await provider.revokeToken(accessToken);
     });
 
     logger.debug(`OAuth provider registered: ${providerId}`);
@@ -84,7 +84,33 @@ export class OAuthService {
     }
 
     const cached = this.tokenManager.getCachedToken(providerId);
-    return cached ? { ...cached } : null;
+    if (!cached) return null;
+    if (!this.tokenManager.isExpiringSoon(cached)) return { ...cached };
+    if (!cached.refreshToken) {
+      return cached.expiresAt > Date.now() ? { ...cached } : null;
+    }
+
+    try {
+      const refreshed = await provider.refreshToken(cached.refreshToken);
+      const next = {
+        accessToken: refreshed.accessToken,
+        refreshToken: refreshed.refreshToken || cached.refreshToken,
+        expiresAt: refreshed.expiresAt,
+        tokenType: refreshed.tokenType ?? cached.tokenType,
+        scopes: refreshed.scopes ?? cached.scopes,
+      };
+      await this.tokenManager.cacheToken(providerId, next);
+      return next;
+    } catch (error) {
+      if (cached.expiresAt > Date.now()) {
+        logger.warn(
+          `OAuth token refresh failed for ${providerId}, using still-valid cached token`,
+          { error: String(error) }
+        );
+        return { ...cached };
+      }
+      throw error;
+    }
   }
 
   /**

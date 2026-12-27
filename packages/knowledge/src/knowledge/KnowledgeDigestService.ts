@@ -154,15 +154,20 @@ export class KnowledgeDigestService {
    * 加载摘要缓存（优先使用缓存，失效时自动重建）
    */
   async loadDigest(): Promise<DigestCache> {
-    if (this.cached) return this.cached;
-    if (this.building) return this.building;
-
-    const startGeneration = this.generation;
-    const promise = this.loadOrBuild(startGeneration).finally(() => {
-      if (this.building === promise) this.building = null;
-    });
-    this.building = promise;
-    return promise;
+    let cache: DigestCache;
+    if (this.cached) {
+      cache = this.cached;
+    } else if (this.building) {
+      cache = await this.building;
+    } else {
+      const startGeneration = this.generation;
+      const promise = this.loadOrBuild(startGeneration).finally(() => {
+        if (this.building === promise) this.building = null;
+      });
+      this.building = promise;
+      cache = await promise;
+    }
+    return { ...cache, docs: cache.docs.map(cloneDigest) };
   }
 
   private async loadOrBuild(startGeneration: number): Promise<DigestCache> {

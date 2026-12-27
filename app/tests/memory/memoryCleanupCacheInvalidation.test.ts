@@ -34,14 +34,14 @@ describe('cleanupExpiredMemories 摘要缓存清理（#863）', () => {
       }),
     });
     await manager.getAllMemories();
-    for (
-      let i = 0;
-      i < 100 &&
-      !manager.recentSummaryCache?.memories.some((m) => m.id === created.id);
-      i++
-    ) {
+    const internal = manager as unknown as {
+      cacheWarmupPromise: Promise<void> | null;
+      refreshSummaryCache(): Promise<void>;
+    };
+    for (let i = 0; i < 100 && internal.cacheWarmupPromise; i++) {
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
+    await internal.refreshSummaryCache();
     expect(
       manager.recentSummaryCache?.memories.some((m) => m.id === created.id)
     ).toBe(true);

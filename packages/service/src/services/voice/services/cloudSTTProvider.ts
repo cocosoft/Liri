@@ -10,7 +10,11 @@
  * ```
  */
 
-import { request as httpsRequest, RequestOptions } from 'https';
+import { request as httpRequest, type IncomingMessage } from 'http';
+import {
+  request as httpsRequest,
+  type RequestOptions as HttpsRequestOptions,
+} from 'https';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import {
@@ -61,7 +65,42 @@ export function prepareCloudAudioPayload(audioData: Buffer): CloudAudioPayload {
 
 /** OpenAI Whisper API 端点 */
 const OPENAI_STT_ENDPOINT = 'api.openai.com';
-const OPENAI_STT_PATH = '/v1/audio/transcriptions';
+
+interface CloudSttEndpoint {
+  protocol: 'http:' | 'https:';
+  hostname: string;
+  port?: number;
+  audioPath: string;
+  modelsUrl: string;
+}
+
+/**
+ * 统一解析自定义 baseUrl：探测（modelsUrl）与转录（audioPath）共用同一口径。
+ * 支持完整 URL、端口、路径前缀以及已含 /v1 的 baseUrl；缺省协议按 https 处理。
+ */
+function resolveCloudSttEndpoint(baseUrl?: string): CloudSttEndpoint {
+  const raw = baseUrl?.trim() || `https://${OPENAI_STT_ENDPOINT}`;
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw)
+    ? raw
+    : `https://${raw}`;
+  let url: URL;
+  try {
+    url = new URL(withScheme);
+  } catch {
+    url = new URL(`https://${OPENAI_STT_ENDPOINT}`);
+  }
+  const protocol: 'http:' | 'https:' =
+    url.protocol === 'http:' ? 'http:' : 'https:';
+  const basePath = url.pathname.replace(/\/+$/, '');
+  const apiRoot = basePath.endsWith('/v1') ? basePath : `${basePath}/v1`;
+  return {
+    protocol,
+    hostname: url.hostname,
+    port: url.port ? Number(url.port) : undefined,
+    audioPath: `${apiRoot}/audio/transcriptions`,
+    modelsUrl: `${protocol}//${url.host}${apiRoot}/models`,
+  };
+}
 
 /** CloudSTTProvider 配置项 */
 export interface CloudSTTConfig {
@@ -176,11 +215,10 @@ export class CloudSTTProvider implements STTProvider {
    * 超时 3 秒，不阻塞 UI。
    */
   private async probeConnection(timeoutMs = 3000): Promise<boolean> {
-    const baseUrl = this.config.baseUrl ?? `https://${OPENAI_STT_ENDPOINT}`;
-    const modelsUrl = `${baseUrl.replace(/\/+$/, '')}/v1/models`;
+    const endpoint = resolveCloudSttEndpoint(this.config.baseUrl);
 
     try {
-      const response = await fetch(modelsUrl, {
+      const response = await fetch(endpoint.modelsUrl, {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${this.config.apiKey}`,
@@ -329,10 +367,13 @@ export class CloudSTTProvider implements STTProvider {
   private makeRequest(formData: Buffer): Promise<Buffer> {
     const boundary = formData.toString('utf8', 2, 60).split('\r\n')[0];
 
+    const endpoint = resolveCloudSttEndpoint(this.config.baseUrl);
+
     return new Promise((resolve, reject) => {
-      const options: RequestOptions = {
-        hostname: this.config.baseUrl || OPENAI_STT_ENDPOINT,
-        path: OPENAI_STT_PATH,
+      const options: HttpsRequestOptions = {
+        hostname: endpoint.hostname,
+        ...(endpoint.port !== undefined ? { port: endpoint.port } : {}),
+        path: endpoint.audioPath,
         method: 'POST',
         headers: {
           Authorization: `Bearer ${this.config.apiKey}`,
@@ -342,7 +383,7 @@ export class CloudSTTProvider implements STTProvider {
         timeout: this.config.timeout,
       };
 
-      const req = httpsRequest(options, (res) => {
+      const onResponse = (res: IncomingMessage): void => {
         const chunks: Buffer[] = [];
 
         res.on('data', (chunk: Buffer) => {
@@ -359,7 +400,12 @@ export class CloudSTTProvider implements STTProvider {
             reject(new Error(`API 返回状态码 ${res.statusCode}: ${errorText}`));
           }
         });
-      });
+      };
+
+      const req =
+        endpoint.protocol === 'http:'
+          ? httpRequest(options, onResponse)
+          : httpsRequest(options, onResponse);
 
       req.on('error', (error) => {
         reject(error);

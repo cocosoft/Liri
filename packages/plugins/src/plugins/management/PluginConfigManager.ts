@@ -82,6 +82,7 @@ export class PluginConfigManager extends EventEmitter {
       renameSync(tmpPath, this.configFilePath);
     } catch (error) {
       logger.error('Failed to persist plugin configs', { error });
+      throw error;
     }
   }
 
@@ -90,13 +91,24 @@ export class PluginConfigManager extends EventEmitter {
    */
   setConfig(pluginId: string, config: PluginConfig): void {
     // 合并配置
-    const currentConfig = this.configs.get(pluginId) || {};
+    const hadPrevious = this.configs.has(pluginId);
+    const previousConfig = this.configs.get(pluginId);
+    const currentConfig = previousConfig || {};
     const mergedConfig = { ...currentConfig, ...config };
 
     this.configs.set(pluginId, mergedConfig);
 
-    // 2026-08-06 新增：配置落盘持久化
-    this.persistConfigs();
+    // 2026-08-06 新增：配置落盘持久化（失败回滚内存并向上抛出）
+    try {
+      this.persistConfigs();
+    } catch (error) {
+      if (hadPrevious && previousConfig) {
+        this.configs.set(pluginId, previousConfig);
+      } else {
+        this.configs.delete(pluginId);
+      }
+      throw error;
+    }
 
     this.emit('configUpdated', { pluginId, config: mergedConfig });
 
@@ -138,10 +150,19 @@ export class PluginConfigManager extends EventEmitter {
    * 重置插件配置
    */
   resetConfig(pluginId: string): void {
+    const previousConfig = this.configs.get(pluginId);
+    const hadPrevious = this.configs.has(pluginId);
     this.configs.delete(pluginId);
 
     // 2026-08-06 修复：重置后同步落盘，避免磁盘残留已删除配置
-    this.persistConfigs();
+    try {
+      this.persistConfigs();
+    } catch (error) {
+      if (hadPrevious && previousConfig) {
+        this.configs.set(pluginId, previousConfig);
+      }
+      throw error;
+    }
 
     this.emit('configReset', { pluginId });
 

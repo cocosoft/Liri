@@ -39,6 +39,42 @@ afterEach(async () => {
 });
 
 describe('PluginLoader FAILED 状态重试（Issue #930）', () => {
+  test('entryPoint 越出插件目录被拒绝且外部文件不执行', async () => {
+    const pluginDir = join(root, 'escape-probe');
+    mkdirSync(pluginDir, { recursive: true });
+    writeFileSync(
+      join(pluginDir, 'plugin.json'),
+      JSON.stringify({
+        id: 'escape-probe',
+        name: 'Escape Probe',
+        version: '1.0.0',
+        description: 'escape probe',
+        entryPoint: '../outside.mjs',
+      }),
+      'utf-8'
+    );
+    writeFileSync(
+      join(root, 'outside.mjs'),
+      'globalThis.__liriEscapeExecuted = true;\nexport default {};\n',
+      'utf-8'
+    );
+    process.env.LIRI_PLUGIN_TRUSTED_IDS = 'escape-probe';
+    delete (globalThis as { __liriEscapeExecuted?: boolean })
+      .__liriEscapeExecuted;
+    loader = new PluginLoader({
+      pluginDirectories: [root],
+      autoLoad: false,
+    });
+    await loader.initialize();
+    const result = await loader.loadPlugin('escape-probe');
+    expect(result.success).toBe(false);
+    expect(
+      (globalThis as { __liriEscapeExecuted?: boolean }).__liriEscapeExecuted
+    ).toBeUndefined();
+    delete (globalThis as { __liriEscapeExecuted?: boolean })
+      .__liriEscapeExecuted;
+  });
+
   test('入口修复后再次 loadPlugin 可成功', async () => {
     const pluginDir = join(root, 'retry-probe');
     mkdirSync(pluginDir, { recursive: true });

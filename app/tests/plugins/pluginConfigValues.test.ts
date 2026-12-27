@@ -192,6 +192,57 @@ describe('validatePluginConfigPatch', () => {
     });
   });
 
+  it('非法正则不抛异常且 maxLength=0 生效', () => {
+    const regexSchema: PluginConfigSchema = {
+      pluginId: 'demo',
+      version: '1.0.0',
+      items: [
+        {
+          key: 'code',
+          type: 'string',
+          label: '编码',
+          validation: { pattern: '[' },
+        },
+      ],
+    };
+    let regexResult: ReturnType<typeof validatePluginConfigPatch> | undefined;
+    expect(() => {
+      regexResult = validatePluginConfigPatch(regexSchema, {}, { code: 'abc' });
+    }).not.toThrow();
+    expect(regexResult?.ok).toBe(false);
+    if (regexResult && !regexResult.ok) {
+      expect(regexResult.errors.join()).toContain('编码');
+    }
+
+    const maxZeroSchema: PluginConfigSchema = {
+      pluginId: 'demo',
+      version: '1.0.0',
+      items: [
+        {
+          key: 'empty',
+          type: 'string',
+          label: '空上限',
+          validation: { maxLength: 0 },
+        },
+      ],
+    };
+    const nonEmpty = validatePluginConfigPatch(
+      maxZeroSchema,
+      {},
+      {
+        empty: 'x',
+      }
+    );
+    expect(nonEmpty.ok).toBe(false);
+    if (!nonEmpty.ok) expect(nonEmpty.errors.join()).toContain('空上限');
+    expect(validatePluginConfigPatch(maxZeroSchema, {}, { empty: '' })).toEqual(
+      {
+        ok: true,
+        values: { empty: '' },
+      }
+    );
+  });
+
   it('未声明 schema ⇒ 无约束放行（与 PluginConfigManager 同口径）', () => {
     expect(validatePluginConfigPatch(undefined, {}, { anything: 1 })).toEqual({
       ok: true,

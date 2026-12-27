@@ -40,9 +40,15 @@ export function pluginConfigPortFromManager(
     },
     write(pluginId, key, value) {
       // 宿主这一层**不做** schema 校验（唯一实现在 `plugins/utils/pluginConfigSchema.ts`）
-      // ⇒ 管理器不会拒绝写入，`ok` 恒为 true。
-      manager.setConfigValue(pluginId, key, value);
-      return { ok: true, errors: [] };
+      try {
+        manager.setConfigValue(pluginId, key, value);
+        return { ok: true, errors: [] };
+      } catch (error) {
+        return {
+          ok: false,
+          errors: [error instanceof Error ? error.message : String(error)],
+        };
+      }
     },
   };
 }

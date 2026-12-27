@@ -3,7 +3,7 @@
  */
 
 import { EventEmitter } from 'events';
-import { join } from 'path';
+import { isAbsolute, join, relative, resolve } from 'path';
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'fs';
 import { resolvePluginsInstalledDir } from '@openliri/infra/environment';
 import { feature } from '@openliri/kernel';
@@ -345,6 +345,25 @@ export class PluginLoader extends EventEmitter {
       errors.push(
         'Plugin ID must be lowercase letters, numbers, dots, underscores, hyphens, or @scope/name'
       );
+    }
+
+    // 验证入口路径不得越出插件目录
+    const entry = manifest.entryPoint || manifest.main;
+    if (entry) {
+      const resolvedEntry = resolve(pluginPath, entry);
+      const rel = relative(pluginPath, resolvedEntry);
+      if (
+        !entry ||
+        isAbsolute(entry) ||
+        isAbsolute(rel) ||
+        rel === '..' ||
+        rel.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`) ||
+        rel.startsWith('../')
+      ) {
+        errors.push(
+          'Plugin entryPoint/main must be a relative path inside the plugin directory'
+        );
+      }
     }
 
     // 验证版本格式

@@ -93,7 +93,11 @@ function createStringSchema(item: ConfigItem): z.ZodType<unknown> {
   }
 
   if (item.validation?.pattern) {
-    schema = schema.regex(new RegExp(item.validation.pattern), '格式不匹配');
+    try {
+      schema = schema.regex(new RegExp(item.validation.pattern), '格式不匹配');
+    } catch {
+      // 非法 pattern 交由 validatePluginConfig 给出字段级校验错误
+    }
   }
 
   return schema;
@@ -261,7 +265,7 @@ export function validatePluginConfig(
     if (item.validation) {
       if (item.type === 'string' && typeof value === 'string') {
         if (
-          item.validation.minLength &&
+          item.validation.minLength !== undefined &&
           value.length < item.validation.minLength
         ) {
           errors.push({
@@ -271,7 +275,7 @@ export function validatePluginConfig(
           });
         }
         if (
-          item.validation.maxLength &&
+          item.validation.maxLength !== undefined &&
           value.length > item.validation.maxLength
         ) {
           errors.push({
@@ -281,11 +285,19 @@ export function validatePluginConfig(
           });
         }
         if (item.validation.pattern) {
-          const regex = new RegExp(item.validation.pattern);
-          if (!regex.test(value)) {
+          try {
+            const regex = new RegExp(item.validation.pattern);
+            if (!regex.test(value)) {
+              errors.push({
+                key: item.key,
+                message: `${item.label} 的格式不正确`,
+                value,
+              });
+            }
+          } catch {
             errors.push({
               key: item.key,
-              message: `${item.label} 的格式不正确`,
+              message: `${item.label} 的校验规则无效`,
               value,
             });
           }

@@ -14,6 +14,7 @@ import {
   setUserDataDirOverride,
 } from '@openliri/infra/environment';
 import PluginConfigManager from '@openliri/plugins/management/PluginConfigManager';
+import { pluginConfigPortFromManager } from '@openliri/plugins/host/pluginConfigPort';
 
 let root: string;
 
@@ -61,5 +62,26 @@ describe('PluginConfigManager 持久化（Issue #929）', () => {
     const reloaded = new PluginConfigManager();
     reloaded.loadPersistedConfigs();
     expect(reloaded.getConfig('demo')).toEqual({ a: 1 });
+  });
+
+  test('写盘失败时 setConfig 抛错并回滚内存', () => {
+    const configDir = resolvePluginsConfigDir();
+    mkdirSync(join(configDir, '..'), { recursive: true });
+    writeFileSync(configDir, 'blocked', 'utf-8');
+    const manager = new PluginConfigManager();
+    expect(() => manager.setConfig('demo', { a: 1 })).toThrow();
+    expect(manager.getConfig('demo')).toEqual({});
+  });
+
+  test('配置端口写失败返回 ok:false 且带错误信息', () => {
+    const port = pluginConfigPortFromManager({
+      getConfig: () => ({}),
+      setConfigValue: () => {
+        throw new Error('disk full');
+      },
+    });
+    const result = port.write('demo', 'a', 1);
+    expect(result.ok).toBe(false);
+    expect(result.errors.join()).toContain('disk full');
   });
 });

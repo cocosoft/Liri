@@ -2,7 +2,7 @@
 
 - Issue: [#660](https://github.com/cocosoft/Liri/issues/660) `[bug] JudgeService 贪婪正则跨 JSON 对象导致响应误判且 confidence 未校验`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/router/JudgeService.ts`
   - `app/tests/ai/judgeResponseParsing.test.ts`（新增）
@@ -82,6 +82,9 @@
 - 不改 `heuristicClassify` 规则（#588 已修）；
 - 不新增 Judge 重试/多模型（后续另立案）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #660）
+- `JudgeService.ts`：新增括号配平 + 字符串/转义感知 `extractJsonObject`（扫描每个 `{` 候选直到解析出含 `tier` 的普通对象）；`parseResponse` 使用该 helper，无法解析时保留启发式兜底；`normalizeTier(unknown)` 防御非字符串 tier；confidence 仅接受 finite number 并 clamp `[0,1]`，非法默认 0.7。
+- 新增 `judgeResponseParsing.test.ts`：多 JSON 对象响应不被示例 `simple` 误导、confidence 三类边界、非字符串 tier、纯文本启发式回归。
+- 验证：定向回归 **28 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

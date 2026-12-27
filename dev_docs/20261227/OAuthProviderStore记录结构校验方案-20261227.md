@@ -39,14 +39,14 @@ providers.json 数组元素畸形时 fail-closed 抛 `OAUTH_PROVIDER_STORE_CORRU
   ```
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 providers.json；set env OAUTH_ENCRYPTION_KEY 无需解密仅 list）：
+- [x] **Step 1: 写失败测试**（临时 providers.json；set env OAUTH_ENCRYPTION_KEY 无需解密仅 list）：
   - 写入 `[null]` / `[1]` / `[{}]` / `[{"id":"g","name":"G","clientId":"","clientSecretEnc":"x","enabled":true}]`；`new OAuthProviderStore(file).listProviders()` 抛错，错误 code 为 `OAUTH_PROVIDER_STORE_CORRUPT`（当前 TypeError 或误返回失败）；
   - 写入合法 configured 记录（id/name/clientId/clientSecretEnc/enabled/updatedAt/scopes）⇒ listProviders 返回该 provider（source configured）；
   - 空数组 / 文件不存在 ⇒ []；既有 OAuthProviderStore 测试（hardening/runtime config/env precedence/empty secret clear）回归。
-- [ ] **Step 2: 验证失败**：畸形记录导致非预期异常/无效结果。
-- [ ] **Step 3: 最小实现**：helper + every 校验。
-- [ ] **Step 4: 验证通过**：新测试 + `oauthProviderStoreHardening` / `oauthProviderRuntimeConfig` / OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：畸形记录导致非预期异常/无效结果。
+- [x] **Step 3: 最小实现**：helper + every 校验。
+- [x] **Step 4: 验证通过**：新测试 + `oauthProviderStoreHardening` / `oauthProviderRuntimeConfig` / OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

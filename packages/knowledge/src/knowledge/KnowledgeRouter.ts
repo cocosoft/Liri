@@ -50,6 +50,8 @@ import {
   extractSnippet,
   matchesKnowledgeBase,
   matchesKnowledgeTags,
+  normalizeFilterTagList,
+  normalizeFilterList,
 } from './search/routerText';
 import { mergeRrfResults } from './search/routerMerge';
 import { keywordSearchRoutes } from './search/routerKeyword';
@@ -693,6 +695,13 @@ export class KnowledgeRouter implements IKnowledgeSearch {
     if (typeof query !== 'string' || !query.trim()) {
       return [];
     }
+    options = options
+      ? {
+          ...options,
+          tags: normalizeFilterTagList(options.tags),
+          domains: normalizeFilterList(options.domains),
+        }
+      : undefined;
     const rawMax = Number(options?.maxResults ?? 10);
     const maxResults = Number.isFinite(rawMax)
       ? Math.min(200, Math.max(1, Math.floor(rawMax)))

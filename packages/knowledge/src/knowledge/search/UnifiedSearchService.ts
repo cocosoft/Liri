@@ -35,7 +35,11 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { KnowledgeRouter } from '../KnowledgeRouter';
 import { getRuleStore } from '../rule/RuleStore';
 import { getFAQService } from '../faq/FAQService';
-import { matchesKnowledgeDomain, matchesKnowledgeTags } from './routerText';
+import {
+  matchesKnowledgeDomain,
+  matchesKnowledgeTags,
+  normalizeFilterTagList,
+} from './routerText';
 
 const logger = getLogger('knowledge:search:unified');
 
@@ -224,12 +228,11 @@ export class UnifiedSearchService {
 
   /** 解析命中 tags 的文档路径集合（相对 knowledgeRoot，正斜杠）；无 tags 返回 null */
   private async resolveTaggedDocPaths(
-    tags?: string[]
+    tags?: string[] | string
   ): Promise<Set<string> | null> {
-    const wanted = (tags ?? [])
-      .filter((t): t is string => typeof t === 'string')
-      .map((t) => t.trim().toLowerCase())
-      .filter(Boolean);
+    const wanted = (normalizeFilterTagList(tags) ?? []).map((t) =>
+      t.toLowerCase()
+    );
     if (wanted.length === 0) return null;
     const { getDefaultDigestService } =
       await import('../KnowledgeDigestService');
@@ -284,9 +287,10 @@ export class UnifiedSearchService {
     const recordLimit = safeLimit(options?.recordLimit, 5);
     const sourceLimit = safeLimit(options?.sourceLimit, 5);
     const needsBaseFilter = !!options?.base;
+    const tagList = normalizeFilterTagList(options?.tags);
     let taggedPaths: Set<string> | null = null;
     try {
-      taggedPaths = await this.resolveTaggedDocPaths(options?.tags);
+      taggedPaths = await this.resolveTaggedDocPaths(tagList);
     } catch (err) {
       logger.warn('分桶检索标签解析失败，非 docs 桶降级为空过滤', {
         error: err instanceof Error ? err.message : String(err),
@@ -306,7 +310,7 @@ export class UnifiedSearchService {
         limit: expandForFilters(limit),
         offset,
         domain: options?.domain,
-        tags: options?.tags,
+        tags: tagList,
       });
       if (needsBaseFilter) {
         docs = docs
@@ -367,7 +371,7 @@ export class UnifiedSearchService {
           options?.base && options.base !== '根目录' ? options.base : undefined,
       });
       faqs = rows
-        .filter((f) => matchesKnowledgeTags(f.tags, options?.tags))
+        .filter((f) => matchesKnowledgeTags(f.tags, tagList))
         .slice(0, faqLimit)
         .map((f, idx) => ({
           bucket: 'faq' as const,

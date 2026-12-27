@@ -281,12 +281,18 @@ export class CommandCatalog {
   syncCommands(commands: Command[]): void {
     this.commandIndex.clear();
 
+    // 先登记全部真实命令名：真实名优先，不允许被任何别名覆盖
     for (const cmd of commands) {
       this.commandIndex.set(cmd.name, cmd);
-      if (cmd.aliases) {
-        for (const alias of cmd.aliases) {
-          this.commandIndex.set(alias, cmd);
-        }
+    }
+
+    // 再登记别名：已被真实命令名或先前别名占用则跳过
+    for (const cmd of commands) {
+      if (!cmd.aliases) continue;
+      for (const alias of cmd.aliases) {
+        if (alias === cmd.name) continue;
+        if (this.commandIndex.has(alias)) continue;
+        this.commandIndex.set(alias, cmd);
       }
     }
   }
@@ -338,13 +344,17 @@ export class CommandCatalog {
           matched =
             cmd.name.toLowerCase() === query ||
             (cmd.aliases || []).some(
-              (alias: string) => alias.toLowerCase() === query
+              (alias: string) =>
+                this.commandIndex.get(alias) === cmd &&
+                alias.toLowerCase() === query
             );
         } else {
           const nameMatch = cmd.name.toLowerCase().includes(query);
           const descMatch = cmd.description.toLowerCase().includes(query);
-          const aliasMatch = (cmd.aliases || []).some((a: string) =>
-            a.toLowerCase().includes(query)
+          const aliasMatch = (cmd.aliases || []).some(
+            (a: string) =>
+              this.commandIndex.get(a) === cmd &&
+              a.toLowerCase().includes(query)
           );
           matched = nameMatch || descMatch || aliasMatch;
         }

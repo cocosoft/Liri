@@ -57,6 +57,14 @@ export {
   rebuildTagRelationGraph,
   upsertTagRelationsForMemory,
 } from './services/MemoryRelationProducer';
+export {
+  acquireMemoryWriteLock,
+  withMemoryWriteLock,
+} from './utils/MemoryWriteLock';
+export type {
+  MemoryWriteLockHandle,
+  MemoryWriteLockOptions,
+} from './utils/MemoryWriteLock';
 export { MemorySyncService, getMemorySyncService } from './MemorySyncService';
 export type { SyncStatus, SyncRecord, SyncConfig } from './MemorySyncService';
 export {

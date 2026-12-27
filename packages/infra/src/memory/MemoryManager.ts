@@ -54,6 +54,7 @@ import { writeFileAtomic } from "@openliri/infra/utils/atomicFileWrite";
 import { MemoryConsolidator } from "./consolidation/MemoryConsolidator";
 import { rebuildMemoryWiki } from "./services/MemoryWikiService";
 import { rebuildTagRelationGraph, upsertTagRelationsForMemory } from "./services/MemoryRelationProducer";
+import { withMemoryWriteLock } from "./utils/MemoryWriteLock";
 import {
   appendTeamSyncHistory,
   buildTeamConflictCandidates,
@@ -543,7 +544,7 @@ export class MemoryManagerImpl
       "memory.type": String(memory.metadata?.type ?? "unknown"),
     });
     try {
-      const created = await this.createMemoryImpl(memory);
+      const created = await withMemoryWriteLock(this.storeDir, () => this.createMemoryImpl(memory));
       span?.setAttribute("memory.id", created.id);
       otel.endSpanSafe(span, SpanStatusCode.OK);
       return created;
@@ -582,11 +583,7 @@ export class MemoryManagerImpl
     // 持久化关联图
     await this.saveRelationGraph();
 
-    // D1（2026-09-25，`.trae/specs/memory-dedup-blocking-rootfix.md`）：写入热路径**不再跑
-    // 全库相似度去重**。原实现每轮对话都对全库做成对 Jaccard 比较（实测 576 条库 = **41.9 秒
-    // 同步阻塞** ⇒ 事件循环冻结、在飞的 HTTP 响应被推迟数十秒）。
-    // 全量去重已移到**空闲期维护** `runMaintenancePass()`（由 IdleScaleMonitor 驱动、分片让出）。
-    // 此处只保留 **O(1) 精确去重**（contentHash 命中缓存 ⇒ 删新建、返回既有），成本可忽略。
+    // D1：热路径只保留 O(1) 精确去重（全量相似度去重在空闲维护 runMaintenancePass）
     try {
       const contentHash = createHash("sha256")
         .update(newMemory.content)
@@ -901,6 +898,9 @@ export class MemoryManagerImpl
 
   /** 更新记忆 */
   async updateMemory(id: string, updates: Partial<Memory>): Promise<Memory> {
+    return withMemoryWriteLock(this.storeDir, () => this.updateMemoryImpl(id, updates));
+  }
+  private async updateMemoryImpl(id: string, updates: Partial<Memory>): Promise<Memory> {
     validateMemoryId(id);
 
     const existingMemory = await this.store.readMemory(id);
@@ -956,11 +956,11 @@ export class MemoryManagerImpl
     return updatedMemory;
   }
 
-  /**
-   * 删除记忆
-   * @param id 记忆ID
-   */
+  /** 删除记忆 */
   async deleteMemory(id: string): Promise<void> {
+    return withMemoryWriteLock(this.storeDir, () => this.deleteMemoryImpl(id));
+  }
+  private async deleteMemoryImpl(id: string): Promise<void> {
     validateMemoryId(id);
     await this.store.deleteMemory(id);
 
@@ -980,11 +980,11 @@ export class MemoryManagerImpl
     this.markMemoriesChanged();
   }
 
-  /**
-   * 删除所有记忆
-   * @returns 删除的记忆数量
-   */
+  /** 删除所有记忆 */
   async deleteAllMemories(): Promise<number> {
+    return withMemoryWriteLock(this.storeDir, () => this.deleteAllMemoriesImpl());
+  }
+  private async deleteAllMemoriesImpl(): Promise<number> {
     const allMemories = await this.getAllMemories();
     const count = allMemories.length;
 

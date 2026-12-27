@@ -607,13 +607,25 @@ export function buildMemoryWriteMetadata(
     };
   }
 
+  // GitHub #932：tags 运行时校验与归一化（与 memory_update 同口径）
+  let tags: string[] | undefined;
+  if (args.tags !== undefined) {
+    if (!Array.isArray(args.tags)) {
+      throw new Error('memory_write 的 tags 必须是字符串数组');
+    }
+    tags = args.tags
+      .filter((t): t is string => typeof t === 'string')
+      .map((t) => t.trim())
+      .filter(Boolean);
+  }
+
   return {
     name: content.length > 40 ? `${content.slice(0, 40)}…` : content,
     description: rule ? 'MCP 写入的规则笔记' : 'MCP 写入的长期记忆',
     type: rule ? RULE_MEMORY_TYPE : MemoryType.USER_FACT,
     createdAt: now,
     updatedAt: now,
-    tags: args.tags,
+    tags,
     source: 'mcp',
     ruleNote,
   };

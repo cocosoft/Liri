@@ -12,6 +12,7 @@
  */
 import { createHash } from 'crypto';
 import { existsSync } from 'fs';
+import type { Dirent } from 'fs';
 import {
   mkdir,
   open,
@@ -22,7 +23,7 @@ import {
   unlink,
   writeFile,
 } from 'fs/promises';
-import { extname, join, resolve } from 'path';
+import { basename, extname, join, resolve } from 'path';
 import {
   resolveDataSubDir,
   resolveKnowledgeDir,
@@ -41,6 +42,9 @@ const CAPTURE_LOCK_FILE = '.capture.lock';
 const DEFAULT_LOCK_STALE_MS = 30_000;
 const DEFAULT_LOCK_WAIT_MS = 1000;
 const DEFAULT_LOCK_RETRY_MS = 50;
+const MAX_NOTE_SCAN_DEPTH = 6;
+const NOTE_SCAN_EXTENSIONS = new Set(['.md', '.markdown', '.ipynb']);
+const MARKDOWN_NOTE_EXTENSIONS = new Set(['.md', '.markdown']);
 
 const EXPLICIT_CAPTURE_PATTERN =
   /(?:(?:请|帮我)?记[一下录]*|记录一下|保存为笔记|写成笔记|记到笔记|note this|remember this|write this down|save as (?:a )?note)/i;
@@ -208,23 +212,50 @@ function updateFrontmatterField(
   return `---\n${next.join('\n')}\n---${raw.slice(end + 4)}`;
 }
 
+async function collectNoteFilesRecursively(
+  rootDir: string,
+  extensions: ReadonlySet<string>,
+  maxDepth: number = MAX_NOTE_SCAN_DEPTH
+): Promise<string[]> {
+  const files: string[] = [];
+  if (!existsSync(rootDir)) return files;
+  const walk = async (dir: string, depth: number): Promise<void> => {
+    if (depth > maxDepth) return;
+    let entries: Dirent[];
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      // @ignore-catch — 目录不可读时跳过
+      return;
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      if (entry.isSymbolicLink()) continue;
+      const fullPath = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walk(fullPath, depth + 1);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      if (extensions.has(extname(entry.name).toLowerCase())) {
+        files.push(fullPath);
+      }
+    }
+  };
+  await walk(rootDir, 0);
+  return files;
+}
+
 async function findSessionAutoNote(
   notesDir: string,
   sessionId: string
 ): Promise<{ path: string; title: string; raw: string } | null> {
-  if (!existsSync(notesDir)) return null;
-  let names: string[];
-  try {
-    names = await readdir(notesDir);
-  } catch {
-    // @ignore-catch — 目录不可读时视为无既有会话笔记
-    return null;
-  }
-  names.sort();
-  for (const name of names) {
-    const ext = extname(name).toLowerCase();
-    if (ext !== '.md' && ext !== '.markdown') continue;
-    const fullPath = join(notesDir, name);
+  const files = await collectNoteFilesRecursively(
+    notesDir,
+    MARKDOWN_NOTE_EXTENSIONS
+  );
+  for (const fullPath of files) {
     try {
       const raw = await readFile(fullPath, 'utf8');
       if (parseFrontmatterValue(raw, 'source') !== 'auto-memory') continue;
@@ -233,7 +264,7 @@ async function findSessionAutoNote(
         path: fullPath,
         title:
           parseFrontmatterValue(raw, 'title') ??
-          name.replace(/\.(md|markdown)$/i, ''),
+          basename(fullPath).replace(/\.(md|markdown)$/i, ''),
         raw,
       };
     } catch {
@@ -248,26 +279,19 @@ async function pruneAutoNotes(
   notesDir: string,
   maxAutoNotes: number
 ): Promise<void> {
-  if (!existsSync(notesDir)) return;
-  let names: string[];
-  try {
-    names = await readdir(notesDir);
-  } catch {
-    // @ignore-catch — 目录不可读时跳过淘汰
-    return;
-  }
+  const files = await collectNoteFilesRecursively(
+    notesDir,
+    MARKDOWN_NOTE_EXTENSIONS
+  );
   const autoNotes: Array<{ path: string; savedAt: string; name: string }> = [];
-  for (const name of names) {
-    const ext = extname(name).toLowerCase();
-    if (ext !== '.md' && ext !== '.markdown') continue;
-    const fullPath = join(notesDir, name);
+  for (const fullPath of files) {
     try {
       const raw = await readFile(fullPath, 'utf8');
       if (parseFrontmatterValue(raw, 'source') !== 'auto-memory') continue;
       autoNotes.push({
         path: fullPath,
         savedAt: parseFrontmatterValue(raw, 'savedAt') ?? '',
-        name,
+        name: basename(fullPath),
       });
     } catch {
       // @ignore-catch — 单个文件不可读跳过
@@ -275,7 +299,7 @@ async function pruneAutoNotes(
   }
   if (autoNotes.length <= maxAutoNotes) return;
   autoNotes.sort(
-    (a, b) => a.savedAt.localeCompare(b.savedAt) || a.name.localeCompare(b.name)
+    (a, b) => a.savedAt.localeCompare(b.savedAt) || a.path.localeCompare(b.path)
   );
   const excess = autoNotes.length - maxAutoNotes;
   for (let i = 0; i < excess; i++) {
@@ -360,51 +384,41 @@ async function collectExistingNoteTexts(
   quickNotesDir: string
 ): Promise<Array<{ path: string; text: string; autoMemory: boolean }>> {
   const result: Array<{ path: string; text: string; autoMemory: boolean }> = [];
-  const scan = async (dir: string): Promise<void> => {
-    if (!existsSync(dir)) return;
-    let names: string[];
+  const files = [
+    ...(await collectNoteFilesRecursively(notesDir, NOTE_SCAN_EXTENSIONS)),
+    ...(await collectNoteFilesRecursively(quickNotesDir, NOTE_SCAN_EXTENSIONS)),
+  ];
+  for (const fullPath of files) {
+    const ext = extname(fullPath).toLowerCase();
     try {
-      names = await readdir(dir);
-    } catch {
-      // @ignore-catch — 单个笔记目录不可读时跳过
-      return;
-    }
-    for (const name of names) {
-      const ext = extname(name).toLowerCase();
-      if (ext !== '.md' && ext !== '.markdown' && ext !== '.ipynb') continue;
-      const fullPath = join(dir, name);
-      try {
-        const raw = await readFile(fullPath, 'utf8');
-        if (ext === '.ipynb') {
-          const parsed = JSON.parse(raw) as {
-            cells?: Array<{
-              cell_type?: string;
-              source?: string[] | string;
-            }>;
-          };
-          const text = (parsed.cells ?? [])
-            .filter((cell) => cell.cell_type === 'markdown')
-            .map((cell) =>
-              Array.isArray(cell.source)
-                ? cell.source.join('')
-                : (cell.source ?? '')
-            )
-            .join('\n\n');
-          result.push({ path: fullPath, text, autoMemory: false });
-        } else {
-          result.push({
-            path: fullPath,
-            text: raw,
-            autoMemory: parseFrontmatterValue(raw, 'source') === 'auto-memory',
-          });
-        }
-      } catch {
-        // @ignore-catch — 单个不可读笔记跳过
+      const raw = await readFile(fullPath, 'utf8');
+      if (ext === '.ipynb') {
+        const parsed = JSON.parse(raw) as {
+          cells?: Array<{
+            cell_type?: string;
+            source?: string[] | string;
+          }>;
+        };
+        const text = (parsed.cells ?? [])
+          .filter((cell) => cell.cell_type === 'markdown')
+          .map((cell) =>
+            Array.isArray(cell.source)
+              ? cell.source.join('')
+              : (cell.source ?? '')
+          )
+          .join('\n\n');
+        result.push({ path: fullPath, text, autoMemory: false });
+      } else {
+        result.push({
+          path: fullPath,
+          text: raw,
+          autoMemory: parseFrontmatterValue(raw, 'source') === 'auto-memory',
+        });
       }
+    } catch {
+      // @ignore-catch — 单个不可读笔记跳过
     }
-  };
-  await scan(notesDir);
-  await scan(quickNotesDir);
+  }
   return result;
 }
 

@@ -15,6 +15,28 @@ const removeMock = vi.hoisted(() =>
 const runActionMock = vi.hoisted(() =>
   vi.fn(async () => ({ ok: true, ran: true, message: "Action \"test\" 执行成功" })),
 );
+const sseMock = vi.hoisted(() => {
+  const handlers = new Map<
+    string,
+    (data: Record<string, unknown>) => void
+  >();
+  return {
+    handlers,
+    on: vi.fn(
+      (event: string, handler: (data: Record<string, unknown>) => void) => {
+        handlers.set(event, handler);
+      },
+    ),
+    off: vi.fn(
+      (event: string, handler: (data: Record<string, unknown>) => void) => {
+        if (handlers.get(event) === handler) handlers.delete(event);
+      },
+    ),
+  };
+});
+vi.mock("@/services/sseService", () => ({
+  sseService: { on: sseMock.on, off: sseMock.off },
+}));
 vi.mock("@/services/projectService", () => ({
   listProjectWorktrees: listMock,
   handoffProjectWorktree: handoffMock,
@@ -461,6 +483,48 @@ describe("ProjectWorktreesPanel", () => {
     expect(message.textContent).toContain("\nline-one\nline-two");
     expect(message.className).toContain("whitespace-pre-wrap");
     expect(message.className).toContain("overflow-auto");
+  });
+
+  it("收到 SSE 工作树变更事件时刷新本项目，忽略其他项目并卸载退订", async () => {
+    listMock.mockClear();
+    sseMock.on.mockClear();
+    sseMock.off.mockClear();
+    sseMock.handlers.clear();
+    const payload = {
+      projectId: "p1",
+      repoPath: "/repo",
+      isGitRepo: true,
+      worktrees: [
+        {
+          path: "/repo",
+          branch: "main",
+          head: "1234567",
+          isMain: true,
+          exists: true,
+          dirty: false,
+        },
+      ],
+    };
+    listMock.mockResolvedValue(payload);
+    const { unmount } = render(<ProjectWorktreesPanel projectId="p1" />);
+    await waitFor(() => expect(screen.getByText("main")).toBeTruthy());
+    expect(sseMock.on).toHaveBeenCalledWith(
+      "project:worktrees_changed",
+      expect.any(Function),
+    );
+    const handler = sseMock.handlers.get("project:worktrees_changed");
+    expect(handler).toBeTruthy();
+    handler!({ projectId: "other" });
+    await Promise.resolve();
+    expect(listMock).toHaveBeenCalledTimes(1);
+
+    handler!({ projectId: "p1" });
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+    unmount();
+    expect(sseMock.off).toHaveBeenCalledWith(
+      "project:worktrees_changed",
+      handler,
+    );
   });
 
   it("非 git 仓库 ⇒ 空态", async () => {

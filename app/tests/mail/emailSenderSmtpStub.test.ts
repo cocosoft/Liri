@@ -163,6 +163,20 @@ describe('B3 EmailSender → channels/email SMTP 单一发送路径', () => {
     expect(mail).toContain(Buffer.from('report-body').toString('base64'));
   });
 
+  it('密钥指纹不匹配：发送前失败并提示重新配置，不连接 SMTP', async () => {
+    setupHome();
+    stub = await startSmtpStub();
+    const sender = makeSender(stub.port, { storedFingerprint: 'deadbeef' });
+    await expect(
+      sender.send({
+        to: 'to@example.com',
+        subject: '指纹不匹配',
+        body: 'body',
+      })
+    ).rejects.toThrow(/MAIL_KEY_FINGERPRINT_MISMATCH/);
+    expect(stub.commands).toEqual([]);
+  });
+
   it('附件白名单与交付面统一：output 目录放行、面外拒绝', async () => {
     setupHome();
     stub = await startSmtpStub();

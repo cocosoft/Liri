@@ -23,6 +23,8 @@ export interface EmailAccount {
 
   imapHost?: string;
   imapPort?: number;
+  /** 保存密文凭据时的密钥指纹（sha256 前 8 位），用于识别密钥变更 */
+  storedFingerprint?: string;
 }
 
 /** 邮箱配置 */

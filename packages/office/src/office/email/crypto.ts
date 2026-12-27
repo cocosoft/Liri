@@ -95,3 +95,26 @@ export function resolvePlainPassword(pass: string | undefined): string {
   if (!isEncryptedPassword(pass)) return pass;
   return decryptPassword(pass);
 }
+
+/**
+ * 当前加密密钥指纹（sha256 前 8 位 hex），用于识别密钥是否变更
+ */
+export function getEncryptionKeyFingerprint(): string {
+  return crypto.createHash('sha256').update(getKey()).digest('hex').slice(0, 8);
+}
+
+/**
+ * 断言账户凭据指纹与当前密钥一致：
+ * - 账户无 storedFingerprint（存量旧配置）⇒ 放行；
+ * - 有指纹且不匹配 ⇒ 抛出可读错误，提示重新配置邮箱账户。
+ */
+export function assertKeyFingerprint(account: {
+  storedFingerprint?: string;
+}): void {
+  if (!account.storedFingerprint) return;
+  if (account.storedFingerprint !== getEncryptionKeyFingerprint()) {
+    throw new Error(
+      'MAIL_KEY_FINGERPRINT_MISMATCH: 邮箱凭据密钥已变更，请重新配置邮箱账户'
+    );
+  }
+}

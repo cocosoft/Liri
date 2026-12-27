@@ -18,7 +18,7 @@ import { validateDeliveryAttachmentPath } from '@openliri/infra/security/attachm
 import type { EmailSendArgs, EmailSendResult } from '../mail/types';
 import { EmailConfigService } from './EmailConfigService';
 import type { EmailAccount } from '../mail/types';
-import { resolvePlainPassword } from './crypto';
+import { assertKeyFingerprint, resolvePlainPassword } from './crypto';
 
 const logger = new Logger({
   module: 'mail:email',
@@ -156,6 +156,7 @@ export class EmailSender {
    * 构建 channels/email SmtpClient 配置
    */
   private buildTransportConfig(account: EmailAccount): SmtpTransportConfig {
+    assertKeyFingerprint(account);
     const host = account.smtpHost?.trim() ?? '';
     if (!host) {
       throw new Error('MAIL_SEND_FAILED: 邮箱账户未配置 smtpHost');

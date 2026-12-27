@@ -56,6 +56,37 @@ describe('crypto', () => {
     expect(decryptPassword(c2)).toBe(plain);
   });
 
+  test('密钥指纹：格式与确定性，切换密钥后变化', async () => {
+    const { getEncryptionKeyFingerprint } = await import('./crypto');
+    const fp1 = getEncryptionKeyFingerprint();
+    expect(fp1).toMatch(/^[0-9a-f]{8}$/);
+    expect(getEncryptionKeyFingerprint()).toBe(fp1);
+
+    const prevKey = process.env.LIRI_SECRET_KEY;
+    process.env.LIRI_SECRET_KEY = 'rotated-secret-key';
+    try {
+      const fp2 = getEncryptionKeyFingerprint();
+      expect(fp2).not.toBe(fp1);
+    } finally {
+      if (prevKey === undefined) delete process.env.LIRI_SECRET_KEY;
+      else process.env.LIRI_SECRET_KEY = prevKey;
+    }
+  });
+
+  test('assertKeyFingerprint：匹配放行、不匹配抛可读错误、无指纹兼容', async () => {
+    const { assertKeyFingerprint, getEncryptionKeyFingerprint } =
+      await import('./crypto');
+    const fp = getEncryptionKeyFingerprint();
+    expect(() => assertKeyFingerprint({})).not.toThrow();
+    expect(() => assertKeyFingerprint({ storedFingerprint: fp })).not.toThrow();
+    expect(() =>
+      assertKeyFingerprint({ storedFingerprint: 'deadbeef' })
+    ).toThrow(/MAIL_KEY_FINGERPRINT_MISMATCH/);
+    expect(() =>
+      assertKeyFingerprint({ storedFingerprint: 'deadbeef' })
+    ).toThrow(/重新配置/);
+  });
+
   test('密钥持久化：第二次调用复用同一密钥', async () => {
     const mod1 = await import('./crypto');
     const cipher = mod1.encryptPassword('pwd');

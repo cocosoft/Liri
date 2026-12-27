@@ -414,7 +414,9 @@ export class CommandCatalog {
   getMostUsedCommands(limit: number = 10): CommandUsageStats[] {
     const normalizedLimit = normalizeLimit(limit);
     if (normalizedLimit === 0) return [];
-    return this.getUsageStats().slice(0, normalizedLimit);
+    return this.getUsageStats()
+      .filter((stats) => stats.invokeCount > 0)
+      .slice(0, normalizedLimit);
   }
 
   /**
@@ -424,6 +426,7 @@ export class CommandCatalog {
     const normalizedLimit = normalizeLimit(limit);
     if (normalizedLimit === 0) return [];
     return this.getUsageStats()
+      .filter((stats) => stats.invokeCount > 0)
       .sort((a, b) => b.lastUsed - a.lastUsed)
       .slice(0, normalizedLimit);
   }

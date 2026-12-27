@@ -199,7 +199,8 @@ export class KnowledgeImportTool implements Tool {
 
       // 自动检测格式
       const detectedFormat =
-        format || (sourcePath.endsWith('.json') ? 'json' : 'markdown');
+        format ||
+        (sourcePath.toLowerCase().endsWith('.json') ? 'json' : 'markdown');
 
       // ── 审批检查：批量导入（目录模式）需要确认 ──
       if (detectedFormat === 'markdown') {

@@ -169,6 +169,7 @@ export class KnowledgeDigestService {
    *   **相对 knowledgeRoot** 的路径 ⇒ 按相对前缀 `domains/<name>` 判定。
    */
   async searchDigest(query: string, domain?: string): Promise<DocDigest[]> {
+    if (typeof query !== 'string') return [];
     const cache = await this.loadDigest();
     const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
     if (tokens.length === 0) return [];

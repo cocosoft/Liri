@@ -24,14 +24,14 @@
   替换现有仅 `{id,type,name,path}` 子集（stableSerialize 已支持对象键排序、深度/环保护）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时目录 FilePermissionStorage + createFineGrainedPermissionManager）：
+- [x] **Step 1: 写失败测试**（临时目录 FilePermissionStorage + createFineGrainedPermissionManager）：
   - `await manager.addRule({ id:'owner-allow', resourceId:'doc1', operation: OperationType.ALL, action: PermissionAction.ALLOW, condition: JSON.stringify({path:'resource.owner',op:'eq',value:'alice'}), priority:0, createdAt:1, updatedAt:1 })`；
   - context1 `{ userId:'u1', resource: {id:'doc1', type:ResourceType.FILE, name:'doc', path:'/doc', owner:'alice'} as Resource, operation: OperationType.READ }` ⇒ decision ALLOW；
   - context2 resource 仅 owner 改 'bob'（id/type/name/path 相同）⇒ decision 必须 ASK（当前缓存键相同命中 ALLOW 失败）；
-- [ ] **Step 2: 验证失败**：bob 错误得到 ALLOW。
-- [ ] **Step 3: 最小实现**：完整 resource 纳入 key。
-- [ ] **Step 4: 验证通过**：新测试 + FineGrained/条件求值/权限判定回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：bob 错误得到 ALLOW。
+- [x] **Step 3: 最小实现**：完整 resource 纳入 key。
+- [x] **Step 4: 验证通过**：新测试 + FineGrained/条件求值/权限判定回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

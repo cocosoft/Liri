@@ -141,6 +141,9 @@ export class CommandTTSProvider implements TTSProvider {
    * 合成语音（播放到扬声器）
    */
   async speak(options: TTSSpeakOptions): Promise<TTSSpeakResult> {
+    if (!options.text || !options.text.trim()) {
+      return { success: false, error: '合成文本不能为空' };
+    }
     if (options.signal?.aborted) {
       return { success: false, error: 'TTS 合成已取消' };
     }
@@ -223,6 +226,9 @@ export class CommandTTSProvider implements TTSProvider {
   async save(
     options: TTSSpeakOptions & { filename: string }
   ): Promise<TTSSpeakResult> {
+    if (!options.text || !options.text.trim()) {
+      return { success: false, error: '合成文本不能为空' };
+    }
     if (options.signal?.aborted) {
       return { success: false, error: 'TTS 合成已取消' };
     }

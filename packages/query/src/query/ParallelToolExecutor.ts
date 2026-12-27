@@ -276,6 +276,8 @@ export class ParallelToolExecutor {
     }
 
     const start = Date.now();
+    let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
+    let abortHandler: (() => void) | undefined;
 
     // Set up cascade-aware abort listener
     //
@@ -299,6 +301,7 @@ export class ParallelToolExecutor {
       const handler = () => {
         reject(cascadeAbort());
       };
+      abortHandler = handler;
       abortSignal.addEventListener('abort', handler, { once: true });
     });
 
@@ -310,8 +313,8 @@ export class ParallelToolExecutor {
         const racePromises: Promise<unknown>[] = [executePromise];
         if (this.config.timeoutMs > 0) {
           racePromises.push(
-            new Promise<never>((_, reject) =>
-              setTimeout(
+            new Promise<never>((_, reject) => {
+              timeoutTimer = setTimeout(
                 () =>
                   reject(
                     new Error(
@@ -319,8 +322,8 @@ export class ParallelToolExecutor {
                     )
                   ),
                 this.config.timeoutMs
-              )
-            )
+              );
+            })
           );
         }
         if (abortSignal) {
@@ -362,6 +365,13 @@ export class ParallelToolExecutor {
         success: false,
         durationMs: Date.now() - start,
       };
+    } finally {
+      if (timeoutTimer !== undefined) {
+        clearTimeout(timeoutTimer);
+      }
+      if (abortSignal && abortHandler) {
+        abortSignal.removeEventListener('abort', abortHandler);
+      }
     }
   }
 

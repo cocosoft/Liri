@@ -24,6 +24,8 @@ export interface MCPOAuthState {
   codeVerifier: string;
   codeChallenge: string;
   timestamp: number;
+  /** 发起流程的 MCP serverKey（回调必须匹配，防跨服务器复用 state） */
+  serverKey?: string;
 }
 
 export interface MCPOAuthDiscoveryState {

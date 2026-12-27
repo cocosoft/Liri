@@ -10,15 +10,19 @@
  * 计入启动面字节（`lint:startup-graph` 棘轮只允许减少）；本文件不在 eager 图上。
  *
  * ⚠️ 返回的实例**不要** `close()`（被多处共享）；需要一次性实例请用 `createSqliteTaskStore()`。
+ *
+ * 多租户（issue #179）：默认路径按当前请求身份走 `resolveTenantDbPath()`：
+ * - 本地身份（桌面/CLI/后台无作用域）⇒ 与原 `resolveDbPath()` 完全相同；
+ * - 已认证身份 ⇒ `<data>/tenants/<tenantId>/app.db`，任务状态/审计不跨租户串用。
  */
-import { resolveDbPath } from '@openliri/infra/environment';
+import { resolveTenantDbPath } from '@openliri/infra/environment';
 
 import { SqliteTaskStore } from './SqliteTaskStore';
 
 const sharedStores = new Map<string, Promise<SqliteTaskStore>>();
 
 export function getSharedSqliteTaskStore(
-  dbPath: string = resolveDbPath()
+  dbPath: string = resolveTenantDbPath()
 ): Promise<SqliteTaskStore> {
   const cached = sharedStores.get(dbPath);
   if (cached) return cached;

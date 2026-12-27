@@ -6,12 +6,8 @@
  */
 import { DataSessionStatus } from '@openliri/kernel';
 import type { LiriEvent } from '../types/events';
-import type {
-  SessionCheckpoint,
-} from '../types/checkpoint';
-import type {
-  SessionMetadata,
-} from '../types/session';
+import type { SessionCheckpoint } from '../types/checkpoint';
+import type { SessionMetadata } from '../types/session';
 import type { Message } from '../types/message';
 import { MessageRole } from '../types/message';
 import { deriveSessionSurface } from './SessionSurfaceProjection';
@@ -68,17 +64,13 @@ export function deriveKernelCheckpointFromEvents(
     content: m.content ?? '',
     createdAt: new Date(m.timestamp),
     updatedAt: new Date(m.timestamp),
-    ...(m.startedAt !== undefined
-      ? { startedAt: new Date(m.startedAt) }
-      : {}),
+    ...(m.startedAt !== undefined ? { startedAt: new Date(m.startedAt) } : {}),
     ...(m.tool_calls !== undefined ? { tool_calls: m.tool_calls } : {}),
     ...(m.blocks !== undefined
       ? { blocks: m.blocks as Array<Record<string, unknown>> }
       : {}),
     ...(m.metadata !== undefined ? { metadata: m.metadata } : {}),
-    ...(m.lastEventSeq !== undefined
-      ? { lastEventSeq: m.lastEventSeq }
-      : {}),
+    ...(m.lastEventSeq !== undefined ? { lastEventSeq: m.lastEventSeq } : {}),
     sessionId,
   })) as Message[];
 

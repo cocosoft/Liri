@@ -577,9 +577,7 @@ export class LocalSTTProvider implements STTProvider {
       if (this._workerProcess === proc) {
         this._workerProcess = null;
       }
-      this.rejectAllPending(
-        new Error(`工作进程启动/运行失败: ${err.message}`)
-      );
+      this.rejectAllPending(new Error(`工作进程启动/运行失败: ${err.message}`));
     });
 
     // 发送初始配置
@@ -864,9 +862,7 @@ function assertSafePythonCmd(cmd: string): void {
  * @param buffer WAV 文件字节
  * @returns 采样率/声道数/data 偏移；无法解析返回 null
  */
-export function parseWavHeader(
-  buffer: Buffer
-): {
+export function parseWavHeader(buffer: Buffer): {
   sampleRate: number;
   channels: number;
   bitsPerSample: number;

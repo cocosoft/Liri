@@ -405,7 +405,10 @@ export class EventLogStorage {
    * 强制读盘：调用方需要校准时可传 force=true
    */
   // 写队列内用 flushBuffers=false：flush 会重入同一文件写队列导致自锁（P1-1）
-  async getTailSeq(force: boolean = false, flushBuffers: boolean = true): Promise<number> {
+  async getTailSeq(
+    force: boolean = false,
+    flushBuffers: boolean = true
+  ): Promise<number> {
     // A-2①：先 flush 缓冲正文（其 seq 在落盘时分配），返回的逻辑尾部才含缓冲内容
     if (flushBuffers) {
       if (this.textBuffer.hasPending()) {
@@ -1681,7 +1684,14 @@ export class EventLogStorage {
     const tailAtCheck = this.tailSeq;
     const staleReason = await this.snapshotStaleReason(snapshotTail);
     if (staleReason) {
-      logSnapshotStale(logger, this.sessionId, snapshotTail, tailAtCheck, this.tailSeq, staleReason);
+      logSnapshotStale(
+        logger,
+        this.sessionId,
+        snapshotTail,
+        tailAtCheck,
+        this.tailSeq,
+        staleReason
+      );
       this.eventsSnapshot = null;
       this.snapshotBytes = 0;
       this.snapshotIneligible = false;
@@ -1953,7 +1963,6 @@ export class EventLogStorage {
   private async scanTailForMaxSeq(): Promise<number> {
     return scanTailMaxSeqFromFile(this.filePath);
   }
-
 
   // ─── D4 torn-tail 崩溃修复（大文件拆分 spec §37）：已外迁 `./EventLogRepair.ts` ───
   // 以下 4 个公开方法 + `ensureRepairChecked` 保留为**对外契约入口**（薄委托）；

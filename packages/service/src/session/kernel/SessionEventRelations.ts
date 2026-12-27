@@ -57,10 +57,7 @@ function normalizeSeqList(value: unknown): number[] {
   return out;
 }
 
-function shadowedByOf(
-  events: readonly LiriEvent[],
-  seq: number
-): number[] {
+function shadowedByOf(events: readonly LiriEvent[], seq: number): number[] {
   const result: number[] = [];
   for (const event of events) {
     if (event.seq === seq) continue;
@@ -72,10 +69,7 @@ function shadowedByOf(
   return result.sort((a, b) => a - b);
 }
 
-function derivedFromOf(
-  events: readonly LiriEvent[],
-  seq: number
-): number[] {
+function derivedFromOf(events: readonly LiriEvent[], seq: number): number[] {
   const result: number[] = [];
   for (const event of events) {
     if (event.seq === seq) continue;
@@ -85,7 +79,10 @@ function derivedFromOf(
   return result.sort((a, b) => a - b);
 }
 
-function replacedByOf(events: readonly LiriEvent[], seq: number): number | undefined {
+function replacedByOf(
+  events: readonly LiriEvent[],
+  seq: number
+): number | undefined {
   const shadowed = shadowedByOf(events, seq);
   if (shadowed.length > 0) return shadowed[0];
   const derived = derivedFromOf(events, seq);
@@ -107,7 +104,9 @@ export function buildSessionEventTrace(
   const range = extractCompactedRange(target);
   const replacedEventSeqs = range
     ? events
-        .filter((event) => event.seq >= range.startSeq && event.seq <= range.endSeq)
+        .filter(
+          (event) => event.seq >= range.startSeq && event.seq <= range.endSeq
+        )
         .map((event) => event.seq)
         .sort((a, b) => a - b)
     : [];
@@ -115,7 +114,11 @@ export function buildSessionEventTrace(
   const replacementChain: number[] = [];
   const visited = new Set<number>([seq]);
   let cursor = replacedBy;
-  while (cursor !== undefined && !visited.has(cursor) && replacementChain.length < 32) {
+  while (
+    cursor !== undefined &&
+    !visited.has(cursor) &&
+    replacementChain.length < 32
+  ) {
     visited.add(cursor);
     replacementChain.push(cursor);
     cursor = replacedByOf(events, cursor);

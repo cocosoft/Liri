@@ -26,32 +26,32 @@ export {
   FTS5SearchEngine,
   getFTS5SearchEngine,
   resetFTS5SearchEngine,
-} from "./FTS5SearchEngine";
+} from './FTS5SearchEngine';
 export type {
   FTSDocument,
   FTSSearchResult,
   FTSConfig,
-} from "./FTS5SearchEngine";
+} from './FTS5SearchEngine';
 
-export * from "./types/index.js";
+export * from './types/index.js';
 export {
   StorageType,
   createDefaultStorageConfig,
   createFileSystemStorageConfig,
   getStorageTypeName,
-} from "./storage/UnifiedStorage.js";
+} from './storage/UnifiedStorage.js';
 export type {
   StorageConfig,
   Transaction,
   UnifiedMessageQueryOptions,
   UnifiedSessionStorage,
-} from "./storage/UnifiedStorage.js";
-export * from "./storage/StorageFactory.js";
+} from './storage/UnifiedStorage.js';
+export * from './storage/StorageFactory.js';
 // 2026-10-01（子批 F · `runtime -> query` 收口）：由 `query/FileCheckpointStorage.ts` 下沉而来
 // （其唯一 app 耦合 `chat/types/checkpoint` 随 B11 成为 `session/types/checkpoint`(service) ⇒ 可下沉）。
-export { FileCheckpointStorage } from "./storage/FileCheckpointStorage.js";
-import "./storage/MemoryUnifiedStorage.js";
-export { StorageAdapter, createStorageAdapter } from "./StorageAdapter.js";
+export { FileCheckpointStorage } from './storage/FileCheckpointStorage.js';
+import './storage/MemoryUnifiedStorage.js';
+export { StorageAdapter, createStorageAdapter } from './StorageAdapter.js';
 // O10b（v7.1）：控制面 Tier1 血缘链（会话祖先判定；P3-1 后**启动期从盘重建**，仍 fail-closed）
 export {
   MAX_LINEAGE_HOPS,
@@ -64,66 +64,66 @@ export {
   type LineageRebuildEntry,
   type LineageRebuildStats,
   type LineageRebuildDroppedEdge,
-} from "./lineage/sessionLineage";
+} from './lineage/sessionLineage';
 export {
   TranscriptManager,
   createTranscriptManager,
-} from "./TranscriptManager.js";
-export type { TranscriptManagerConfig } from "./TranscriptManager.js";
-export { SessionGateway, createSessionGateway } from "./SessionGateway.js";
+} from './TranscriptManager.js';
+export type { TranscriptManagerConfig } from './TranscriptManager.js';
+export { SessionGateway, createSessionGateway } from './SessionGateway.js';
 export type {
   SessionGatewayConfig,
   SessionGatewayKernelRead,
-} from "./SessionGateway.js";
+} from './SessionGateway.js';
 export {
   setSessionGatewayKernelReadProvider,
   getSessionGatewayKernelReadProvider,
-} from "./gateway/kernelRead.js";
+} from './gateway/kernelRead.js';
 export {
   setSessionGatewayKernelForkProvider,
   getSessionGatewayKernelForkProvider,
   type SessionGatewayKernelFork,
-} from "./gateway/kernelFork.js";
+} from './gateway/kernelFork.js';
 export {
   setSessionGatewayKernelProjectionProvider,
   getSessionGatewayKernelProjectionProvider,
   type SessionGatewayKernelProjection,
-} from "./gateway/kernelProjection.js";
+} from './gateway/kernelProjection.js';
 export {
   applySessionProjectionOverlay,
   extractSessionProjectionOverlayFromEvents,
   type SessionProjectionOverlay,
-} from "./kernel/SessionMessageProjectionOverlay.js";
+} from './kernel/SessionMessageProjectionOverlay.js';
 export {
   DEFAULT_SESSION_CANARY_POLICY,
   SESSION_CANARY_MODE,
   SESSION_FACT_SOURCE,
   SessionCanaryPolicyStore,
   type SessionCanaryMode,
-} from "./kernel/SessionCanaryPolicy.js";
+} from './kernel/SessionCanaryPolicy.js';
 export {
   makeEventRevision,
   type SessionObservation,
-} from "./kernel/SessionObservation.js";
+} from './kernel/SessionObservation.js';
 export {
   SessionMessageSnapshotStore,
   messageSnapshotPathForSession,
   type SessionMessageSnapshotIdentity,
-} from "./kernel/SessionMessageSnapshot.js";
+} from './kernel/SessionMessageSnapshot.js';
 export {
   buildLegacySessionUsageReport,
   type LegacySessionUsageReport,
-} from "./storage/LegacySessionUsageReport.js";
+} from './storage/LegacySessionUsageReport.js';
 export {
   runMaintenanceRecovery,
   type MaintenanceRecoveryEntryReport,
   type MaintenanceRecoveryReport,
-} from "./kernel/SessionMaintenanceRecovery.js";
+} from './kernel/SessionMaintenanceRecovery.js';
 export {
   SessionFollowBuffer,
   type SessionFollowOpening,
   type SessionFollowAcceptResult,
-} from "./kernel/SessionFollow.js";
+} from './kernel/SessionFollow.js';
 export {
   KERNEL_HEALTH_LEVEL,
   KERNEL_METRIC,
@@ -133,9 +133,9 @@ export {
   type KernelHealthLevel,
   type KernelMetricKey,
   type KernelMetricsSnapshot,
-} from "./kernel/SessionKernelMetrics.js";
+} from './kernel/SessionKernelMetrics.js';
 // 2026-10-31（隔离 P2）：`lite` 列表项类型（含作用域字段）—— CoreAPI / HTTP handler 共用同一份定义
-export type { LiteSessionSummary } from "./gateway/LiteSessionLister.js";
+export type { LiteSessionSummary } from './gateway/LiteSessionLister.js';
 export {
   ServerLiveTurnProjection,
   LIVE_TURN_STATUS,
@@ -144,43 +144,43 @@ export {
   type LiveProjectionItem,
   type LiveTurnStatus,
   type LiveItemRetention,
-} from "./kernel/SessionLiveProjection.js";
+} from './kernel/SessionLiveProjection.js';
 export {
   SessionsWebSocket,
   createSessionsWebSocket,
-} from "./websocket/index.js";
+} from './websocket/index.js';
 export type {
   SessionsWebSocketCallbacks,
   SessionsWebSocketConfig,
-} from "./websocket/index.js";
+} from './websocket/index.js';
 export {
   RemoteSessionManager,
   createRemoteSessionManager,
-} from "./remote/index.js";
+} from './remote/index.js';
 export type {
   RemoteSessionConfig,
   RemoteSessionCallbacks,
-} from "./remote/index.js";
-export { SessionStore } from "./SessionStore.js";
-export type { SessionStoreOptions } from "./SessionStore.js";
-export { SessionPruner } from "./SessionPruner.js";
-export type { PrunerOptions, PruneResult } from "./SessionPruner.js";
-export { SessionLock } from "./SessionLock.js";
-export type { LockOptions, LockAcquireResult } from "./SessionLock.js";
-export { SessionMigration } from "./SessionMigration.js";
-export type { MigrationVersion, MigrationResult } from "./SessionMigration.js";
-export { SessionManager, createSessionManager } from "./SessionManager.js";
-export type { SessionManagerConfig } from "./SessionManager.js";
+} from './remote/index.js';
+export { SessionStore } from './SessionStore.js';
+export type { SessionStoreOptions } from './SessionStore.js';
+export { SessionPruner } from './SessionPruner.js';
+export type { PrunerOptions, PruneResult } from './SessionPruner.js';
+export { SessionLock } from './SessionLock.js';
+export type { LockOptions, LockAcquireResult } from './SessionLock.js';
+export { SessionMigration } from './SessionMigration.js';
+export type { MigrationVersion, MigrationResult } from './SessionMigration.js';
+export { SessionManager, createSessionManager } from './SessionManager.js';
+export type { SessionManagerConfig } from './SessionManager.js';
 
 /**
  * 令牌追踪系统
  */
-export { SessionTokenTracker } from "./TokenTracker.js";
+export { SessionTokenTracker } from './TokenTracker.js';
 export type {
   TokenUsageInput,
   TrackerConfig,
   TokenBudgetAlert,
-} from "./TokenTracker.js";
+} from './TokenTracker.js';
 /**
  * 会话模型（2026-08-29 R03-002 收敛：显式 re-export，避免与 types 链的 MessageType/SessionMetadata 歧义）
  */
@@ -188,30 +188,30 @@ export type {
   SessionTokenUsage,
   TokenCostStatus,
   SessionTokenSnapshot,
-} from "./models/SessionTokenUsage.js";
+} from './models/SessionTokenUsage.js';
 export {
   createEmptyTokenUsage,
   accumulateTokenUsage,
-} from "./models/SessionTokenUsage.js";
-export type { SessionMessage } from "./models/SessionMessage.js";
+} from './models/SessionTokenUsage.js';
+export type { SessionMessage } from './models/SessionMessage.js';
 
 /**
  * 会话存储（2026-08-29 R03-002 收敛：storage 子目录统一出口）
  */
-export { EventLogStorage } from "./storage/EventLogStorage.js";
-export type { EventLogQuery } from "./storage/EventLogStorage.js";
-export { MessageToEventMigrator } from "./storage/MessageToEventMigrator.js";
+export { EventLogStorage } from './storage/EventLogStorage.js';
+export type { EventLogQuery } from './storage/EventLogStorage.js';
+export { MessageToEventMigrator } from './storage/MessageToEventMigrator.js';
 export {
   mergeCompactionRanges,
   deriveSessionStats,
   deriveMessagesFromEvents,
   // P2-7/G4（2026-09-25）：派生一致性校验（纯函数，供 CoreAPI.verifySessionDerivation 复用）
   diffDerivationMessages,
-} from "./storage/EventMessageDeriver.js";
+} from './storage/EventMessageDeriver.js';
 export type {
   DerivationDiff,
   DerivedMessage,
-} from "./storage/EventMessageDeriver.js";
+} from './storage/EventMessageDeriver.js';
 /**
  * 只读时间旅行（演进方案 W5）：「截至某 seq 的会话长什么样」——纯函数，不写事件、不改状态。
  */
@@ -219,130 +219,130 @@ export {
   computeIsHistoricalSlice,
   replayTimelineUntil,
   sliceEventsUntil,
-} from "./timeline/timelineSlice.js";
-export type { TimelineSlice } from "./timeline/timelineSlice.js";
+} from './timeline/timelineSlice.js';
+export type { TimelineSlice } from './timeline/timelineSlice.js';
 export {
   parseSessionSummaries,
   findSummaryForSeq,
   findSummaryByKeyword,
-} from "./storage/SessionSummaryReader.js";
-export type { SessionSummaryRecord } from "./storage/SessionSummaryReader.js";
+} from './storage/SessionSummaryReader.js';
+export type { SessionSummaryRecord } from './storage/SessionSummaryReader.js';
 // R03-002（2026-09-24）：墓碑区间 API 经模块桶出口暴露（原 CoreAPIImpl 直接子路径导入）
 export {
   addDeletedRange,
   isSeqInDeletedRanges,
-} from "./storage/deletedRanges.js";
+} from './storage/deletedRanges.js';
 
 /**
  * 持久化原语（2026-08-29 R03-002 收敛：persistence 子目录统一出口）
  */
-export { AtomicWriter, AtomicWriteError } from "./persistence/index.js";
+export { AtomicWriter, AtomicWriteError } from './persistence/index.js';
 
 /**
  * 上下文修剪系统
  */
-export * from "./pruning/index.js";
+export * from './pruning/index.js';
 
 /**
  * 自动压缩桥接
  */
-export * from "./compaction/index.js";
+export * from './compaction/index.js';
 
 /**
  * 重置策略系统
  */
-export * from "./policy/index.js";
+export * from './policy/index.js';
 
 /**
  * 优先级与 QoS 系统
  */
-export * from "./qos/index.js";
+export * from './qos/index.js';
 
 /**
  * 会话 Key 路由
  */
-export * from "./key/index.js";
+export * from './key/index.js';
 
 /**
  * 生命周期事件系统
  */
-export * from "./lifecycle/index.js";
+export * from './lifecycle/index.js';
 
 /**
  * 会话预算系统
  */
-export * from "./budget/index.js";
+export * from './budget/index.js';
 
 /**
  * 会话归档系统
  */
-export * from "./archive/index.js";
+export * from './archive/index.js';
 
 /**
  * 会话崩溃恢复系统
  */
-export * from "./recovery/index.js";
+export * from './recovery/index.js';
 
 /**
  * 优先级写入锁系统
  */
-export * from "./lock/index.js";
+export * from './lock/index.js';
 
 /**
  * 跨 Agent 聚合网关
  */
-export * from "./gateway/index.js";
+export * from './gateway/index.js';
 
 /**
  * 多平台路由系统
  */
-export * from "./platform/index.js";
+export * from './platform/index.js';
 
 // 2026-08-29 R03-002 收敛：执行追踪 / 轨迹 / 记忆 / 对账 统一出口
-export { ExecutionPhaseTracker } from "./ExecutionPhaseTracker.js";
-export { SessionMemoryManager } from "./memory/SessionMemoryManager.js";
-export type { SessionMemoryPort } from "./memory/SessionMemoryPort.js";
+export { ExecutionPhaseTracker } from './ExecutionPhaseTracker.js';
+export { SessionMemoryManager } from './memory/SessionMemoryManager.js';
+export type { SessionMemoryPort } from './memory/SessionMemoryPort.js';
 export type {
   ExtractionInput,
   MemoryItem,
   SessionMemory,
-} from "./memory/types.js";
-export { SessionMemoryExtractor } from "./memory/SessionMemoryExtractor.js";
-export type { MemoryExtractionLLM } from "./memory/SessionMemoryExtractor.js";
-export { MEMORY_TEMPLATE } from "./memory/memoryTemplate.js";
-export { ReconcileService } from "./reconcile/ReconcileService.js";
-export { SessionActivityTracker } from "./activity/SessionActivityTracker.js";
-export { SessionStateHydrator } from "./hydration/SessionStateHydrator.js";
+} from './memory/types.js';
+export { SessionMemoryExtractor } from './memory/SessionMemoryExtractor.js';
+export type { MemoryExtractionLLM } from './memory/SessionMemoryExtractor.js';
+export { MEMORY_TEMPLATE } from './memory/memoryTemplate.js';
+export { ReconcileService } from './reconcile/ReconcileService.js';
+export { SessionActivityTracker } from './activity/SessionActivityTracker.js';
+export { SessionStateHydrator } from './hydration/SessionStateHydrator.js';
 // 阶段 P2/P3：新内核会话运行时门面（供生产读写路径按会话接入）
-export { SessionNotFoundError } from "./contracts/sessionPersistenceContract.js";
+export { SessionNotFoundError } from './contracts/sessionPersistenceContract.js';
 export {
   KernelSessionRuntime,
   KERNEL_RUNTIME_REASON,
-} from "./kernel/KernelSessionRuntime.js";
+} from './kernel/KernelSessionRuntime.js';
 export type {
   KernelSessionRuntimeOptions,
   KernelRuntimeAppendResult,
-} from "./kernel/KernelSessionRuntime.js";
+} from './kernel/KernelSessionRuntime.js';
 
 /**
  * yield 语义（阶段 A：sessions_yield 真实实现）
  */
-export * from "./yield/index.js";
+export * from './yield/index.js';
 
 // 2026-12-25：全日志投影与结构化事件搜索（可删除可重建派生层）
 export {
   deriveSessionLogStats,
   type SessionLogStats,
-} from "./kernel/SessionLogStatsProjection.js";
+} from './kernel/SessionLogStatsProjection.js';
 export {
   deriveSessionTurnOutline,
   type SessionTurnOutline,
   type SessionTurnOutlineEntry,
-} from "./kernel/SessionTurnOutlineProjection.js";
+} from './kernel/SessionTurnOutlineProjection.js';
 export {
   SessionLogProjectionCache,
   type SessionLogProjectionIdentity,
-} from "./kernel/SessionLogProjectionCache.js";
+} from './kernel/SessionLogProjectionCache.js';
 export {
   SessionEventLogSearchIndex,
   classifyEventSearchSurfaces,
@@ -351,8 +351,8 @@ export {
   type SessionEventLogSearchResult,
   type SessionEventLogSearchIndexSnapshot,
   type SessionEventSearchSurface,
-} from "./kernel/SessionEventLogSearchIndex.js";
-export { SessionLogPersistentCache } from "./kernel/SessionLogPersistentCache.js";
+} from './kernel/SessionEventLogSearchIndex.js';
+export { SessionLogPersistentCache } from './kernel/SessionLogPersistentCache.js';
 export {
   SessionGlobalEventIndex,
   type GlobalIndexIdentity,
@@ -361,12 +361,12 @@ export {
   type GlobalEventIndexSnapshotSession,
   type GlobalEventIndexSearchOptions,
   type GlobalEventIndexSearchResult,
-} from "./kernel/SessionGlobalEventIndex.js";
+} from './kernel/SessionGlobalEventIndex.js';
 export {
   MAX_SESSION_INPUT_QUEUE_ITEMS,
   countQueuedSessionInputs,
   planSessionInputEnqueue,
-} from "./kernel/SessionInputQueue.js";
+} from './kernel/SessionInputQueue.js';
 export {
   buildSessionTelemetryExport,
   serializeSessionTelemetryExport,
@@ -374,20 +374,20 @@ export {
   type SessionTelemetryRecord,
   type SessionTelemetryDisclosure,
   type SessionTelemetryExport,
-} from "./kernel/SessionTelemetryExport.js";
+} from './kernel/SessionTelemetryExport.js';
 export {
   searchSessionOccurrences,
   type SessionSearchOccurrence,
   type SessionSearchOccurrencesOptions,
   type SessionSearchOccurrencesResult,
-} from "./kernel/SessionSearchOccurrences.js";
+} from './kernel/SessionSearchOccurrences.js';
 export {
   discoverExternalSessionJsonlFiles,
   type ExternalSessionDiscoveryFile,
   type ExternalSessionDiscoveryError,
   type ExternalSessionDiscoveryResult,
   type ExternalSessionDiscoveryOptions,
-} from "./kernel/SessionExternalImportDiscovery.js";
+} from './kernel/SessionExternalImportDiscovery.js';
 export {
   parseExternalSessionJsonl,
   externalImportSourceHash,
@@ -401,13 +401,13 @@ export {
   type ExternalImportLedger,
   type ExternalImportLedgerEntry,
   type ExternalImportEventTemplate,
-} from "./kernel/SessionExternalImport.js";
+} from './kernel/SessionExternalImport.js';
 export {
   planSessionTurnRevert,
   type SessionTurnRevertTarget,
   type SessionTurnRevertPlan,
   type SessionTurnRevertFailure,
-} from "./kernel/SessionTurnRevert.js";
+} from './kernel/SessionTurnRevert.js';
 export {
   readAutoResumeState,
   decideSessionAutoResume,
@@ -418,11 +418,11 @@ export {
   type SessionAutoResumeState,
   type SessionAutoResumeDecisionInput,
   type SessionAutoResumeDecision,
-} from "./kernel/SessionAutoResumePolicy.js";
+} from './kernel/SessionAutoResumePolicy.js';
 export {
   buildSessionEventTrace,
   type SessionEventTrace,
-} from "./kernel/SessionEventRelations.js";
+} from './kernel/SessionEventRelations.js';
 export {
   SESSION_ATTACHMENT_PAYLOAD_MAX_BYTES,
   SESSION_ATTACHMENTS_MAX_COUNT,
@@ -440,7 +440,7 @@ export {
   type ListSessionAttachmentsOptions,
   type ListSessionAttachmentsResult,
   type UpsertSessionAttachmentResult,
-} from "./kernel/SessionAttachments.js";
+} from './kernel/SessionAttachments.js';
 export {
   rankGlobalEventHits,
   paginateGlobalEventHits,
@@ -450,20 +450,20 @@ export {
   type GlobalSearchSessionLike,
   type GlobalSessionEventHit,
   type GlobalSessionEventPage,
-} from "./kernel/SessionGlobalEventSearch.js";
+} from './kernel/SessionGlobalEventSearch.js';
 export {
   SESSION_METADATA_CONFLICT_CODE,
   SessionMetadataConflictError,
   readMetadataRevision,
   assertMetadataRevision,
   nextMetadataRevision,
-} from "./kernel/SessionMetadataConcurrency.js";
+} from './kernel/SessionMetadataConcurrency.js';
 export {
   SessionProjectionRegistry,
   createDefaultSessionProjectionRegistry,
   type SessionProjectionContext,
   type SessionProjectionDefinition,
-} from "./kernel/SessionProjectionRegistry.js";
+} from './kernel/SessionProjectionRegistry.js';
 export {
   SESSION_REFERENCE_SCHEME,
   encodeSessionReferenceUri,
@@ -479,19 +479,19 @@ export {
   type SessionReferenceInput,
   type ParsedSessionReference,
   type ParsedSessionReferenceText,
-} from "./kernel/SessionReference.js";
+} from './kernel/SessionReference.js';
 export {
   prewarmSessionEventSearchIndexes,
   type PrewarmCoreApiPort,
   type PrewarmSessionSummary,
   type SessionEventSearchPrewarmOptions,
   type SessionEventSearchPrewarmReport,
-} from "./kernel/SessionEventSearchPrewarm.js";
+} from './kernel/SessionEventSearchPrewarm.js';
 export {
   SESSION_FORMAT_V1_TO_V2,
   SESSION_FORMAT_V2_GENERATION,
   SESSION_FORMAT_V2_MIGRATIONS,
-} from "./kernel/SessionFormatV2Migration.js";
+} from './kernel/SessionFormatV2Migration.js';
 export {
   exportSessionTranscript,
   redactTranscriptText,
@@ -499,4 +499,4 @@ export {
   type TranscriptExportMeta,
   type TranscriptExportOptions,
   type TranscriptExportResult,
-} from "./kernel/SessionTranscriptExport.js";
+} from './kernel/SessionTranscriptExport.js';

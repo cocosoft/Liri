@@ -20,6 +20,4 @@ export const SESSION_FORMAT_V1_TO_V2 = defineSessionFormatMigration({
   },
 });
 
-export const SESSION_FORMAT_V2_MIGRATIONS = [
-  SESSION_FORMAT_V1_TO_V2,
-] as const;
+export const SESSION_FORMAT_V2_MIGRATIONS = [SESSION_FORMAT_V1_TO_V2] as const;

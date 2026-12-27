@@ -6,75 +6,75 @@
  * - migrate：批量迁移（默认 dry-run，execute=true 才写入）；
  * - shadow：旧会话目录只读影子扫描。
  */
-import fs from "fs/promises";
-import path from "path";
-import { JsonlSessionPersistence } from "./JsonlSessionPersistence";
+import fs from 'fs/promises';
+import path from 'path';
+import { JsonlSessionPersistence } from './JsonlSessionPersistence';
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
-} from "./SessionCanaryPolicy";
+} from './SessionCanaryPolicy';
 import {
   rollbackKernelSessionToLegacy,
   type RollbackKernelSessionResult,
-} from "./SessionCanaryRollback";
+} from './SessionCanaryRollback';
 import {
   buildSessionMigrationPreflight,
   type SessionMigrationPreflightReport,
-} from "./SessionMigrationPreflight";
+} from './SessionMigrationPreflight';
 import {
   migrateLegacySessionsBatch,
   type LegacyMigrationBatchReport,
-} from "./LegacyMigrationBatch";
+} from './LegacyMigrationBatch';
 import {
   scanLegacySessionsDirectoryShadow,
   type ShadowScanBatchResult,
-} from "./SessionShadowScanner";
+} from './SessionShadowScanner';
 import {
   buildSessionKernelHealthReport,
   type SessionKernelHealthReport,
-} from "./SessionKernelHealth";
+} from './SessionKernelHealth';
 import {
   compressKernelSessionLog,
   type CompressKernelSessionLogResult,
-} from "./SessionLogCompression";
+} from './SessionLogCompression';
 import {
   KERNEL_METRIC,
   kernelMetrics,
   type KernelMetricKey,
-} from "./SessionKernelMetrics";
-import { SessionAlreadyOwnedError } from "../contracts/sessionPersistenceContract";
+} from './SessionKernelMetrics';
+import { SessionAlreadyOwnedError } from '../contracts/sessionPersistenceContract';
 import {
   runMaintenanceRecovery,
   type MaintenanceRecoveryReport,
-} from "./SessionMaintenanceRecovery";
+} from './SessionMaintenanceRecovery';
 import {
   promoteShadowVerifiedSessions,
   type SessionCanaryPromotionReport,
-} from "./SessionCanaryPromotion";
+} from './SessionCanaryPromotion';
 import {
   executeLegacyCleanup,
   type LegacyCleanupExecutionResult,
-} from "./LegacySessionCleanup";
+} from './LegacySessionCleanup';
 import {
   upgradeKernelSessionFormats,
   type UpgradeSessionFormatsReport,
-} from "./SessionFormatUpgrade";
+} from './SessionFormatUpgrade';
 
 export const SESSION_KERNEL_COMMAND = {
-  preflight: "preflight",
-  migrate: "migrate",
-  shadow: "shadow",
-  rollback: "rollback",
-  status: "status",
-  verify: "verify",
-  rollbackGeneration: "rollback-generation",
-  doctor: "doctor",
-  compress: "compress",
-  soak: "soak",
-  recover: "recover",
-  promote: "promote",
-  cleanupLegacy: "cleanup-legacy",
-  upgradeFormat: "upgrade-format",
+  preflight: 'preflight',
+  migrate: 'migrate',
+  shadow: 'shadow',
+  rollback: 'rollback',
+  status: 'status',
+  verify: 'verify',
+  rollbackGeneration: 'rollback-generation',
+  doctor: 'doctor',
+  compress: 'compress',
+  soak: 'soak',
+  recover: 'recover',
+  promote: 'promote',
+  cleanupLegacy: 'cleanup-legacy',
+  upgradeFormat: 'upgrade-format',
 } as const;
 
 export type SessionKernelCommand =
@@ -124,12 +124,12 @@ export type SessionKernelMaintenanceResult =
     }
   | {
       command: typeof SESSION_KERNEL_COMMAND.verify;
-      verify: Awaited<ReturnType<JsonlSessionPersistence["verifyFormat"]>>;
+      verify: Awaited<ReturnType<JsonlSessionPersistence['verifyFormat']>>;
     }
   | {
       command: typeof SESSION_KERNEL_COMMAND.rollbackGeneration;
       rollbackGeneration: Awaited<
-        ReturnType<JsonlSessionPersistence["rollbackGeneration"]>
+        ReturnType<JsonlSessionPersistence['rollbackGeneration']>
       >;
     }
   | {
@@ -167,7 +167,7 @@ export type SessionKernelMaintenanceResult =
     };
 
 export async function runSessionKernelMaintenance(
-  options: SessionKernelMaintenanceOptions,
+  options: SessionKernelMaintenanceOptions
 ): Promise<SessionKernelMaintenanceResult> {
   const port = new JsonlSessionPersistence(options.kernelSessionsDir);
   if (options.command === SESSION_KERNEL_COMMAND.upgradeFormat) {
@@ -189,7 +189,7 @@ export async function runSessionKernelMaintenance(
   }
   if (options.command === SESSION_KERNEL_COMMAND.cleanupLegacy) {
     if (!options.backupDir) {
-      throw new Error("cleanup-legacy requires backupDir");
+      throw new Error('cleanup-legacy requires backupDir');
     }
     return {
       command: SESSION_KERNEL_COMMAND.cleanupLegacy,
@@ -206,7 +206,7 @@ export async function runSessionKernelMaintenance(
   }
   if (options.command === SESSION_KERNEL_COMMAND.promote) {
     if (!options.policyFilePath) {
-      throw new Error("promote requires policyFilePath");
+      throw new Error('promote requires policyFilePath');
     }
     return {
       command: SESSION_KERNEL_COMMAND.promote,
@@ -239,7 +239,7 @@ export async function runSessionKernelMaintenance(
   }
   if (options.command === SESSION_KERNEL_COMMAND.verify) {
     if (!options.sessionId) {
-      throw new Error("verify requires sessionId");
+      throw new Error('verify requires sessionId');
     }
     return {
       command: SESSION_KERNEL_COMMAND.verify,
@@ -248,34 +248,34 @@ export async function runSessionKernelMaintenance(
   }
   if (options.command === SESSION_KERNEL_COMMAND.rollbackGeneration) {
     if (!options.sessionId) {
-      throw new Error("rollback-generation requires sessionId");
+      throw new Error('rollback-generation requires sessionId');
     }
     if (
-      typeof options.targetGeneration !== "number" ||
+      typeof options.targetGeneration !== 'number' ||
       !Number.isFinite(options.targetGeneration)
     ) {
-      throw new Error("rollback-generation requires targetGeneration");
+      throw new Error('rollback-generation requires targetGeneration');
     }
     return {
       command: SESSION_KERNEL_COMMAND.rollbackGeneration,
       rollbackGeneration: await port.rollbackGeneration(
         options.sessionId,
         options.targetGeneration,
-        { apply: options.execute === true },
+        { apply: options.execute === true }
       ),
     };
   }
   if (options.command === SESSION_KERNEL_COMMAND.rollback) {
     if (!options.sessionId) {
-      throw new Error("rollback requires sessionId");
+      throw new Error('rollback requires sessionId');
     }
     if (!options.policyFilePath) {
-      throw new Error("rollback requires policyFilePath");
+      throw new Error('rollback requires policyFilePath');
     }
     const legacyFilePath = path.join(
       options.legacySessionsDir,
       options.sessionId,
-      "messages.jsonl",
+      'messages.jsonl'
     );
     await fs.mkdir(path.dirname(legacyFilePath), { recursive: true });
     const store = new SessionCanaryPolicyStore(options.policyFilePath);
@@ -337,7 +337,7 @@ export async function runSessionKernelMaintenance(
             kernelRoot: options.kernelSessionsDir,
             sessionId,
             dryRun: options.execute !== true,
-          }),
+          })
         );
       } catch (err) {
         // @ignore-catch — 单会话压缩失败转为结构化结果，不阻断批处理
@@ -347,7 +347,7 @@ export async function runSessionKernelMaintenance(
             sessionId,
             compressed: false,
             dryRun: options.execute !== true,
-            reason: "skipped-conflict",
+            reason: 'skipped-conflict',
           });
           continue;
         }
@@ -356,7 +356,7 @@ export async function runSessionKernelMaintenance(
           sessionId,
           compressed: false,
           dryRun: options.execute !== true,
-          reason: "compress-error",
+          reason: 'compress-error',
           error: err instanceof Error ? err.message : String(err),
         });
       }
@@ -374,18 +374,18 @@ export async function runSessionKernelMaintenance(
       policy,
     });
     if (options.runtimeHealthFilePath) {
-      const raw = await fs.readFile(options.runtimeHealthFilePath, "utf-8");
+      const raw = await fs.readFile(options.runtimeHealthFilePath, 'utf-8');
       const parsed = JSON.parse(raw) as {
         sessionKernel?: { metrics?: Record<string, unknown> };
       };
       const remoteMetrics = parsed.sessionKernel?.metrics;
-      if (!remoteMetrics || typeof remoteMetrics !== "object") {
-        throw new Error("runtime health report missing sessionKernel.metrics");
+      if (!remoteMetrics || typeof remoteMetrics !== 'object') {
+        throw new Error('runtime health report missing sessionKernel.metrics');
       }
       const merged = { ...health.metrics };
       for (const key of Object.keys(merged) as Array<keyof typeof merged>) {
         const value = remoteMetrics[key];
-        if (typeof value === "number" && Number.isFinite(value)) {
+        if (typeof value === 'number' && Number.isFinite(value)) {
           merged[key] = value;
         }
       }
@@ -405,13 +405,13 @@ export async function runSessionKernelMaintenance(
       if (health.metrics[key] > 0) failures.push(key);
     }
     if (health.unreadableSessions > 0) {
-      failures.push("unreadableSessions");
+      failures.push('unreadableSessions');
     }
     if (health.pendingMaintenance.pending.length > 0) {
-      failures.push("pendingMaintenance");
+      failures.push('pendingMaintenance');
     }
     if (health.pendingMaintenance.corrupt.length > 0) {
-      failures.push("corruptMaintenanceJournal");
+      failures.push('corruptMaintenanceJournal');
     }
     for (const session of health.sessions) {
       if (!session.seqContiguous) {

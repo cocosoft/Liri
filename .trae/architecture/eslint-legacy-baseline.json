@@ -1,8 +1,8 @@
 {
   "version": 1,
   "note": "ESLint legacy 包存量基线（issue #78）：strict 集合由 lint:packages 覆盖；legacy 包按规则 error/warning 计数只降不升，基线带到期日。",
-  "generatedAt": "2026-12-27T12:55:06.219Z",
-  "reason": "P1-3 切片3 (#1148)：packages/infra prettier 存量 2066→0（eslint --fix），errors 2291→225；service 存量不变",
+  "generatedAt": "2026-12-27T13:07:31.856Z",
+  "reason": "P1-3 切片4 (#1191)：packages/service prettier 存量 2945→0（eslint --fix），errors 2985→40；infra 存量不变",
   "expiresAt": "2027-03-31",
   "packages": {
     "infra": {
@@ -28,7 +28,7 @@
       }
     },
     "service": {
-      "errors": 2985,
+      "errors": 40,
       "warnings": 265,
       "rules": {
         "@typescript-eslint/no-explicit-any": {
@@ -45,10 +45,6 @@
         },
         "no-console": {
           "errors": 40,
-          "warnings": 0
-        },
-        "prettier/prettier": {
-          "errors": 2945,
           "warnings": 0
         }
       }

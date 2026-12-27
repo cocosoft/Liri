@@ -1,13 +1,12 @@
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
-export const SESSION_METADATA_CONFLICT_CODE = 'SESSION_METADATA_CONFLICT' as const;
+export const SESSION_METADATA_CONFLICT_CODE =
+  'SESSION_METADATA_CONFLICT' as const;
 
 /** 读取 metadata.metadataRevision（缺失/非法按 0 处理） */
 export function readMetadataRevision(metadata: unknown): number {
   if (!metadata || typeof metadata !== 'object') return 0;
   const raw = (metadata as Record<string, unknown>).metadataRevision;
-  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0
-    ? raw
-    : 0;
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 ? raw : 0;
 }
 
 export class SessionMetadataConflictError extends AppError {

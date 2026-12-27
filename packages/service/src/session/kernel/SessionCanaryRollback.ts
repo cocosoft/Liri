@@ -7,16 +7,16 @@
  * 3) 临时文件 + rename 原子写回旧投影；
  * 4) 成功后才调用策略存储 disableSession（任一前置步骤失败不改策略）。
  */
-import fs from "fs/promises";
-import path from "path";
-import { randomUUID } from "crypto";
-import { getLogger } from "@openliri/infra/monitoring";
-import type { SessionPersistencePort } from "../contracts/sessionPersistenceContract";
-import type { SessionCanaryPolicyStore } from "./SessionCanaryPolicy";
-import type { LiriEvent } from "../types/events";
-import { exportKernelEventsToLegacyMessages } from "./KernelLegacyExport";
-import { readSessionProjectionOverlayFromMetadataFile } from "./SessionMessageProjectionOverlay";
-import { syncDirectoryBestEffort } from "./DurableDirectory";
+import fs from 'fs/promises';
+import path from 'path';
+import { randomUUID } from 'crypto';
+import { getLogger } from '@openliri/infra/monitoring';
+import type { SessionPersistencePort } from '../contracts/sessionPersistenceContract';
+import type { SessionCanaryPolicyStore } from './SessionCanaryPolicy';
+import type { LiriEvent } from '../types/events';
+import { exportKernelEventsToLegacyMessages } from './KernelLegacyExport';
+import { readSessionProjectionOverlayFromMetadataFile } from './SessionMessageProjectionOverlay';
+import { syncDirectoryBestEffort } from './DurableDirectory';
 import {
   MAINTENANCE_JOURNAL_KIND,
   MAINTENANCE_JOURNAL_PHASE,
@@ -24,9 +24,9 @@ import {
   rollbackMaintenanceJournalPath,
   writeMaintenanceJournal,
   type MaintenanceJournalEntry,
-} from "./SessionMaintenanceJournal";
+} from './SessionMaintenanceJournal';
 
-const logger = getLogger("session:kernel:rollback");
+const logger = getLogger('session:kernel:rollback');
 
 export interface RollbackKernelSessionOptions {
   sessionId: string;
@@ -58,7 +58,7 @@ async function fileExists(filePath: string): Promise<boolean> {
     await fs.access(filePath);
     return true;
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw err;
   }
 }
@@ -69,13 +69,13 @@ function uniqueBackupPath(filePath: string): string {
 
 async function syncParentDir(dir: string): Promise<void> {
   await syncDirectoryBestEffort(dir, {
-    label: "rollback",
+    label: 'rollback',
     logDebug: (message, meta) => logger.debug(message, meta),
   });
 }
 
 async function syncExistingFile(filePath: string): Promise<void> {
-  const handle = await fs.open(filePath, "r+");
+  const handle = await fs.open(filePath, 'r+');
   try {
     await handle.sync();
   } finally {
@@ -87,21 +87,21 @@ async function syncExistingFile(filePath: string): Promise<void> {
 async function stageJsonlDurable(
   finalPath: string,
   records: readonly unknown[],
-  label: string,
+  label: string
 ): Promise<string> {
   const tmpPath = `${finalPath}.kernel-export.${randomUUID()}.tmp`;
   let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
   try {
-    handle = await fs.open(tmpPath, "w");
-    let chunk = "";
+    handle = await fs.open(tmpPath, 'w');
+    let chunk = '';
     for (const record of records) {
       chunk += `${JSON.stringify(record)}\n`;
       if (chunk.length >= 64 * 1024) {
-        await handle.write(chunk, undefined, "utf-8");
-        chunk = "";
+        await handle.write(chunk, undefined, 'utf-8');
+        chunk = '';
       }
     }
-    if (chunk.length > 0) await handle.write(chunk, undefined, "utf-8");
+    if (chunk.length > 0) await handle.write(chunk, undefined, 'utf-8');
     await handle.sync();
     await handle.close();
     handle = null;
@@ -112,7 +112,7 @@ async function stageJsonlDurable(
         await handle.close();
       } catch (closeErr) {
         // @ignore-catch — 清理失败不掩盖原始错误
-        logger.debug("rollback: 关闭 staging 句柄失败", {
+        logger.debug('rollback: 关闭 staging 句柄失败', {
           tmpPath,
           label,
           error:
@@ -124,7 +124,7 @@ async function stageJsonlDurable(
       await fs.rm(tmpPath, { force: true });
     } catch (rmErr) {
       // @ignore-catch — 清理失败不掩盖原始错误
-      logger.debug("rollback: 清理 staging 文件失败", {
+      logger.debug('rollback: 清理 staging 文件失败', {
         tmpPath,
         label,
         error: rmErr instanceof Error ? rmErr.message : String(rmErr),
@@ -137,24 +137,24 @@ async function stageJsonlDurable(
 type LeaseCapablePort = SessionPersistencePort & {
   withSessionWriteLease?: <T>(
     sessionId: string,
-    fn: () => Promise<T>,
+    fn: () => Promise<T>
   ) => Promise<T>;
 };
 
 async function withRollbackLease<T>(
   port: SessionPersistencePort,
   sessionId: string,
-  fn: () => Promise<T>,
+  fn: () => Promise<T>
 ): Promise<T> {
   const leasePort = port as LeaseCapablePort;
-  if (typeof leasePort.withSessionWriteLease === "function") {
+  if (typeof leasePort.withSessionWriteLease === 'function') {
     return leasePort.withSessionWriteLease(sessionId, fn);
   }
   return fn();
 }
 
 export async function rollbackKernelSessionToLegacy(
-  options: RollbackKernelSessionOptions,
+  options: RollbackKernelSessionOptions
 ): Promise<RollbackKernelSessionResult> {
   const { sessionId, port, store, legacyFilePath } = options;
   return withRollbackLease(port, sessionId, async () => {
@@ -170,7 +170,7 @@ export async function rollbackKernelSessionToLegacy(
     // 否则回退后已删除消息会复活、编辑内容恢复为旧文案。
     const overlay = await readSessionProjectionOverlayFromMetadataFile(
       options.sessionMetadataPath ??
-        path.join(path.dirname(legacyFilePath), "session.json"),
+        path.join(path.dirname(legacyFilePath), 'session.json')
     );
     const messages = exportKernelEventsToLegacyMessages(events, overlay);
 
@@ -188,8 +188,8 @@ export async function rollbackKernelSessionToLegacy(
     // 3) 旧事件路径与 staging：全部先写唯一临时文件 + fsync
     const legacyEventsPath =
       options.legacyEventsFilePath ??
-      (path.basename(legacyFilePath) === "messages.jsonl"
-        ? path.join(path.dirname(legacyFilePath), "events.jsonl")
+      (path.basename(legacyFilePath) === 'messages.jsonl'
+        ? path.join(path.dirname(legacyFilePath), 'events.jsonl')
         : undefined);
     let eventsBackupPath: string | undefined;
     if (legacyEventsPath !== undefined) {
@@ -205,16 +205,16 @@ export async function rollbackKernelSessionToLegacy(
     const messagesTmpPath = await stageJsonlDurable(
       legacyFilePath,
       messages,
-      "messages",
+      'messages'
     );
     const eventsTmpPath =
       legacyEventsPath !== undefined
-        ? await stageJsonlDurable(legacyEventsPath, events, "events")
+        ? await stageJsonlDurable(legacyEventsPath, events, 'events')
         : undefined;
 
     const journalPath = rollbackMaintenanceJournalPath(
       sessionId,
-      legacyFilePath,
+      legacyFilePath
     );
     try {
       const journalEntry: MaintenanceJournalEntry = {
@@ -239,7 +239,7 @@ export async function rollbackKernelSessionToLegacy(
         await fs.rename(eventsTmpPath, legacyEventsPath);
         await syncParentDir(path.dirname(legacyEventsPath));
         const sessionDir = path.dirname(legacyEventsPath);
-        for (const sidecar of ["events.idx", "events.tail"]) {
+        for (const sidecar of ['events.idx', 'events.tail']) {
           await fs.rm(path.join(sessionDir, sidecar), { force: true });
         }
       }
@@ -271,7 +271,7 @@ export async function rollbackKernelSessionToLegacy(
         await fs.rm(messagesTmpPath, { force: true });
         if (eventsTmpPath) await fs.rm(eventsTmpPath, { force: true });
       } catch (cleanupErr) {
-        logger.debug("rollback: 清理失败 staging 文件失败", {
+        logger.debug('rollback: 清理失败 staging 文件失败', {
           sessionId,
           error:
             cleanupErr instanceof Error

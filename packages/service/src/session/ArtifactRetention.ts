@@ -33,10 +33,7 @@
 
 import { readdir, stat, rm, rmdir } from 'fs/promises';
 import { join } from 'path';
-import {
-  getLogger,
-  LOG_RETENTION_POLICY,
-} from '@openliri/infra/monitoring';
+import { getLogger, LOG_RETENTION_POLICY } from '@openliri/infra/monitoring';
 import { MS_PER_DAY, MS_PER_MINUTE } from '@openliri/infra/constants';
 import { INBOX_RETENTION_DAYS } from '@openliri/infra/constants/common';
 import {

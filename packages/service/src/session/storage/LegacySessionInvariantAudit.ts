@@ -3,13 +3,13 @@
  *
  * 不修改磁盘，不修复历史事件；只输出每会话重放违规，供归档/隔离决策使用。
  */
-import fs from "fs/promises";
-import path from "path";
-import type { LiriEvent } from "../types/events";
-import { isLiriEvent } from "../types/events";
-import { replaySessionEvents } from "../state/sessionInvariant";
-import { splitJsonLine } from "./eventLineParse";
-import { listLegacySessionEventTargets } from "./LegacySessionRepair";
+import fs from 'fs/promises';
+import path from 'path';
+import type { LiriEvent } from '../types/events';
+import { isLiriEvent } from '../types/events';
+import { replaySessionEvents } from '../state/sessionInvariant';
+import { splitJsonLine } from './eventLineParse';
+import { listLegacySessionEventTargets } from './LegacySessionRepair';
 
 export interface LegacySessionInvariantAuditViolation {
   code: string;
@@ -39,11 +39,11 @@ export interface LegacySessionInvariantAuditOptions {
 }
 
 export async function auditLegacySessionInvariants(
-  options: LegacySessionInvariantAuditOptions,
+  options: LegacySessionInvariantAuditOptions
 ): Promise<LegacySessionInvariantAuditResult> {
   const targets = await listLegacySessionEventTargets(
     options.sessionsRoot,
-    options.sessionId,
+    options.sessionId
   );
   const entries: LegacySessionInvariantAuditEntry[] = [];
   let totalViolations = 0;
@@ -52,11 +52,11 @@ export async function auditLegacySessionInvariants(
       options.sessionsRoot,
       target.hashDir,
       target.sessionId,
-      "events.jsonl",
+      'events.jsonl'
     );
-    const raw = await fs.readFile(eventsPath, "utf-8");
+    const raw = await fs.readFile(eventsPath, 'utf-8');
     const events: LiriEvent[] = [];
-    for (const line of raw.split("\n")) {
+    for (const line of raw.split('\n')) {
       if (!line.trim()) continue;
       for (const obj of splitJsonLine(line)) {
         if (isLiriEvent(obj)) events.push(obj);

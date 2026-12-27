@@ -81,14 +81,11 @@ export interface RuntimeChatManagerPort {
   closeOutApprovalExpiredTurn?(
     sessionId: string,
     opts: { toolCallId?: string; inboxId: string }
-  ): Promise<
-    | {
-        closedTurn?: number;
-        finalizedCalls: number;
-        sessionStateTransitioned?: boolean;
-      }
-    | void
-  >;
+  ): Promise<{
+    closedTurn?: number;
+    finalizedCalls: number;
+    sessionStateTransitioned?: boolean;
+  } | void>;
 }
 
 export interface RuntimeDeliverSessionMessageInput {

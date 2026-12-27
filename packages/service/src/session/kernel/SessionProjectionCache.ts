@@ -76,9 +76,7 @@ export class SessionProjectionCache {
   }
 
   get lastSeq(): number {
-    return this.events.length > 0
-      ? this.events[this.events.length - 1].seq
-      : 0;
+    return this.events.length > 0 ? this.events[this.events.length - 1].seq : 0;
   }
 
   getEvents(): LiriEvent[] {

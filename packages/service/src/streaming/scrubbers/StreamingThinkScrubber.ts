@@ -222,7 +222,10 @@ export class StreamingThinkScrubber {
         // 反引号 / 波浪号：先累积 run，等 run 结束再结算「代码上下文」
         // （`` ` `` 行内代码 与 ``` 围栏 两种语义要看到完整 run 才能判定，且 run 可能跨 chunk）
         if (ch === '`' || ch === '~') {
-          if (this.state.pendingTicks > 0 && this.state.pendingTickChar !== ch) {
+          if (
+            this.state.pendingTicks > 0 &&
+            this.state.pendingTickChar !== ch
+          ) {
             this.settlePendingTicks();
           }
           this.state.pendingTicks++;

@@ -379,7 +379,7 @@ export default function NotesPage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [search, scopeFilter, tagFilter]);
+  }, [search, scopeFilter, tagFilter, notes]);
 
   const availableTags = useMemo(() => {
     const tags = new Set<string>();
@@ -774,7 +774,10 @@ export default function NotesPage() {
         applyDetail(restored);
         setDraftRecovered(false);
         toastInfo(t("notebookNotes.historyRestored"));
-        setHistorySnapshots(await notebookService.listSnapshots(restored.id));
+        const snapshots = await notebookService.listSnapshots(restored.id);
+        if (opSeq === requestSeq.current) {
+          setHistorySnapshots(snapshots);
+        }
       }
       await refreshList();
     } catch (e) {

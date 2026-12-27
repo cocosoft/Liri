@@ -88,6 +88,7 @@ describe('豁免路径', () => {
       '/v1/a2a/tasks',
       '/v1/auth/login',
       '/v1/auth/register',
+      '/v1/mcp/oauth/callback',
     ]) {
       expect(isBearerExemptPath(p)).toBe(true);
     }
@@ -98,6 +99,9 @@ describe('豁免路径', () => {
       '/v1/auth/me',
       '/v1/auth/permissions',
       '/v1/auth/loginx',
+      '/v1/mcp/tools',
+      '/v1/mcp/servers',
+      '/v1/mcp/oauth/callbackx',
     ]) {
       expect(isBearerExemptPath(p)).toBe(false);
     }
@@ -113,6 +117,8 @@ describe('requiresBearerSession：三条件同时满足才拦截', () => {
     expect(requiresBearerSession('/v1/health/report')).toBe(false);
     expect(requiresBearerSession('/v1/auth/login')).toBe(false);
     expect(requiresBearerSession('/v1/auth/register')).toBe(false);
+    expect(requiresBearerSession('/v1/mcp/oauth/callback')).toBe(false);
+    expect(requiresBearerSession('/v1/mcp/tools')).toBe(true);
   });
 
   it('回环 ⇒ 不拦截（即使开关开着）', () => {

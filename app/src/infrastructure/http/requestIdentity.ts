@@ -131,12 +131,16 @@ export function isExposedDeployment(
  * - A2A 对外面（自带 `A2A_API_KEYS` fail-closed）；
  * - 登录/注册入口（尚未持有 Bearer，否则暴露部署无法获得第一个 token）；
  *   仅豁免这两个精确入口，`/v1/auth/me`、`/v1/auth/permissions` 仍需登录态。
+ * - MCP OAuth 浏览器回调（`/v1/mcp/oauth/callback`）：浏览器重定向不携带 Bearer；
+ *   CSRF 防护由 MCPAuthManager 的一次性随机 state（5 分钟过期并消费）承担，
+ *   handler 另行校验 server/code 必填。
  */
 const BEARER_EXEMPT_PREFIXES = [
   '/v1/health',
   '/v1/a2a',
   '/v1/auth/login',
   '/v1/auth/register',
+  '/v1/mcp/oauth/callback',
 ] as const;
 
 export function isBearerExemptPath(pathname: string): boolean {

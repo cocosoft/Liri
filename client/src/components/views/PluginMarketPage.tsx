@@ -532,7 +532,7 @@ function PluginMarketPage() {
                   <div className="mt-3 flex items-center gap-2">
                     <button
                       onClick={() => toggleCapabilityPanel(plugin.id)}
-                      disabled={operatingId === plugin.id}
+                      disabled={operatingId !== null}
                       className={`text-xs px-2.5 py-1 rounded-md transition-colors disabled:opacity-50 ${
                         isDark
                           ? "text-gray-300 hover:bg-gray-700"
@@ -543,7 +543,7 @@ function PluginMarketPage() {
                     </button>
                     <button
                       onClick={() => toggleConfigPanel(plugin.id)}
-                      disabled={operatingId === plugin.id}
+                      disabled={operatingId !== null}
                       className={`text-xs px-2.5 py-1 rounded-md transition-colors disabled:opacity-50 ${
                         isDark
                           ? "text-gray-300 hover:bg-gray-700"
@@ -554,7 +554,7 @@ function PluginMarketPage() {
                     </button>
                     <button
                       onClick={() => promptUninstall(plugin.id)}
-                      disabled={operatingId === plugin.id}
+                      disabled={operatingId !== null}
                       className={`text-xs px-2.5 py-1 rounded-md transition-colors disabled:opacity-50 ${
                         isDark
                           ? "text-red-400 hover:bg-red-900/30"
@@ -708,9 +708,9 @@ function PluginMarketPage() {
                           ? promptUninstall(plugin.id)
                           : handleInstall(plugin)
                       }
-                      disabled={operatingId === plugin.id}
+                      disabled={operatingId !== null}
                       className={`ml-3 shrink-0 px-3 py-1.5 text-sm rounded-lg transition-colors ${
-                        operatingId === plugin.id
+                        operatingId !== null
                           ? "bg-gray-300 text-gray-500 cursor-not-allowed dark:bg-gray-700 dark:text-gray-500"
                           : installed
                             ? isDark
@@ -771,7 +771,7 @@ function PluginMarketPage() {
             versions={selectedPluginVersions}
             isDark={isDark}
             isInstalled={isInstalled(selectedPlugin.id)}
-            installing={operatingId === selectedPlugin.id}
+            installing={operatingId !== null}
             onClose={closeDetail}
             onInstall={() => handleInstall(selectedPlugin)}
             onUninstall={() => {

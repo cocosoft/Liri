@@ -18,7 +18,10 @@ const ENV_KEYS = [
   'FEATURE_PLUGIN_HOST_PROCESS',
 ];
 
-function makePorts(): PluginHostPorts {
+function makePorts(options?: {
+  resolveNull?: boolean;
+  createThrows?: boolean;
+}): PluginHostPorts {
   return {
     bundled: { scan: () => [] },
     skillsFallback: {
@@ -27,7 +30,7 @@ function makePorts(): PluginHostPorts {
     },
     python: {
       resolveConfig: (pluginDir) =>
-        pluginDir.endsWith('py-plugin')
+        !options?.resolveNull && pluginDir.endsWith('py-plugin')
           ? {
               pluginId: 'py-plugin',
               pluginName: 'Py Plugin',
@@ -37,6 +40,9 @@ function makePorts(): PluginHostPorts {
             }
           : null,
       create: async (config) => {
+        if (options?.createThrows) {
+          throw new Error('python runtime missing');
+        }
         created.push(config.pluginId);
         return {
           initialize: async () => {},
@@ -110,5 +116,33 @@ describe('PluginHost Python 动态生命周期（Issues #1025/#1026）', () => {
     expect(unloaded.success).toBe(true);
     expect(destroyed).toEqual(['py-plugin']);
     expect(host.getPythonPlugin('py-plugin')).toBeUndefined();
+  });
+
+  test('运行期缺少 Python 运行时配置时 loadPlugin 返回失败', async () => {
+    host = new PluginHost(
+      { pluginDirectories: [root], autoLoad: false },
+      {},
+      makePorts({ resolveNull: true })
+    );
+    await host.loadInstalledPlugins();
+    writePythonManifest();
+    const loaded = await host.loadPlugin('py-plugin');
+    expect(loaded.success).toBe(false);
+    expect(host.getPlugin('py-plugin')?.error).toBeTruthy();
+  });
+
+  test('启动期 Python 运行时创建失败时插件标记为禁用并记录错误', async () => {
+    writePythonManifest();
+    host = new PluginHost(
+      { pluginDirectories: [root], autoLoad: false },
+      {},
+      makePorts({ createThrows: true })
+    );
+    await host.loadInstalledPlugins();
+    const info = host.getPluginInfoList().find((p) => p.id === 'py-plugin');
+    expect(info?.enabled).toBe(false);
+    expect(host.getPlugin('py-plugin')?.error).toContain(
+      'python runtime missing'
+    );
   });
 });

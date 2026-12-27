@@ -81,6 +81,18 @@ describe("PluginMarketPage 已安装卡片（Issue #598）", () => {
     vi.useFakeTimers();
     vi.clearAllMocks();
     storeState.operatingId = null;
+    storeState.installedPlugins = [
+      {
+        id: "p1",
+        name: "Plugin P",
+        description: "demo",
+        version: "1.0.0",
+        author: "tester",
+        enabled: true,
+        path: "",
+      },
+    ];
+    storeState.searchResults = [];
     storeState.capabilityStates = {};
     storeState.capabilityErrors = {};
     storeState.configStates = {};
@@ -114,6 +126,57 @@ describe("PluginMarketPage 已安装卡片（Issue #598）", () => {
     await flush();
     fireEvent.click(screen.getByText("pluginMarket.uninstall"));
     expect(storeState.promptUninstall).toHaveBeenCalledWith("p1");
+  });
+
+  it("操作进行中禁用其它插件操作按钮", async () => {
+    storeState.installedPlugins = [
+      {
+        id: "p1",
+        name: "Plugin P1",
+        description: "demo",
+        version: "1.0.0",
+        author: "tester",
+        enabled: true,
+        path: "",
+      },
+      {
+        id: "p2",
+        name: "Plugin P2",
+        description: "demo2",
+        version: "1.0.0",
+        author: "tester",
+        enabled: true,
+        path: "",
+      },
+    ];
+    storeState.searchResults = [
+      {
+        id: "p2",
+        name: "Plugin P2",
+        description: "demo2",
+        version: "1.0.0",
+        author: "tester",
+        tags: [],
+        downloads: 0,
+        rating: 0,
+        updatedAt: "2026-01-01",
+      },
+    ];
+    storeState.operatingId = "p1";
+    render(<PluginMarketPage />);
+    await flush();
+
+    const uninstallButtons = screen
+      .getAllByText("pluginMarket.uninstall")
+      .map((el) => el.closest("button") as HTMLButtonElement | null);
+    expect(uninstallButtons.length).toBeGreaterThanOrEqual(2);
+    expect(uninstallButtons.every((b) => b?.disabled)).toBe(true);
+
+    const installButtons = screen
+      .getAllByText("pluginMarket.install")
+      .map((el) => el.closest("button") as HTMLButtonElement | null);
+    expect(installButtons.length).toBeGreaterThanOrEqual(1);
+    expect(installButtons.every((b) => b?.disabled)).toBe(true);
   });
 
   it("能力/配置加载失败显示错误并可点击重试", async () => {

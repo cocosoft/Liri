@@ -340,10 +340,15 @@ export class PluginHost {
           await this.registerPythonPluginFromDir(plugin.path);
         } catch (error) {
           // 单个 Python 插件失败不阻塞其余插件加载（venv 缺失/损坏等场景降级为日志）
+          const message =
+            error instanceof Error ? error.message : String(error);
+          plugin.error = message;
+          plugin.enabled = false;
           logger.error(`Python 插件自动激活失败: ${plugin.id}`, {
             path: plugin.path,
-            error: error instanceof Error ? error.message : String(error),
+            error: message,
           });
+          await this.registerPlugin(plugin, false);
         }
       }
     }
@@ -653,7 +658,15 @@ export class PluginHost {
     }
     if (this._pythonPlugins.has(plugin.id)) return null;
     try {
-      await this.registerPythonPluginFromDir(plugin.path);
+      const handle = await this.registerPythonPluginFromDir(plugin.path);
+      if (!handle) {
+        const message = `Python plugin runtime config not found: ${plugin.id}`;
+        logger.error(`Python plugin startup failed: ${plugin.id}`, {
+          error: message,
+        });
+        plugin.error = message;
+        return message;
+      }
       return null;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

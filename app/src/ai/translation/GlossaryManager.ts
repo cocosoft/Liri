@@ -84,6 +84,9 @@ export class GlossaryManager {
       if (existsSync(filePath)) {
         const raw = readFileSync(filePath, 'utf-8');
         const entries: GlossaryEntry[] = JSON.parse(raw);
+        if (!Array.isArray(entries)) {
+          throw new Error('术语表数据格式无效');
+        }
 
         for (const entry of entries) {
           this.addEntry(entry);
@@ -91,14 +94,14 @@ export class GlossaryManager {
 
         logger.info(`术语表已加载: ${entries.length} 条`);
       }
+      // 仅成功加载（或文件不存在）才标记已初始化；失败保持未初始化以便修复后重试
+      this.initialized = true;
     } catch (err) {
       void handleError(err, {
         module: 'ai:glossary',
         action: 'loadGlossary',
       });
     }
-
-    this.initialized = true;
   }
 
   /**

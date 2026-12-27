@@ -16,6 +16,8 @@ export const PLAN_MODE_READ_ONLY_CODE = 'PLAN_MODE_READ_ONLY';
 
 export interface PlanModeToolLike {
   isReadOnly?: (input?: Record<string, unknown>) => boolean;
+  /** 声明为破坏性工具的，即使在 Plan 模式下也拒绝（防 isReadOnly 误报） */
+  isDestructive?: (input?: Record<string, unknown>) => boolean;
 }
 
 export type PlanModeGateResult =
@@ -38,7 +40,19 @@ export function checkPlanModeToolAccess(params: {
       readOnly = false;
     }
   }
-  if (readOnly) return { allowed: true };
+  let destructive = false;
+  if (
+    readOnly &&
+    params.tool &&
+    typeof params.tool.isDestructive === 'function'
+  ) {
+    try {
+      destructive = params.tool.isDestructive(params.args) === true;
+    } catch {
+      destructive = true;
+    }
+  }
+  if (readOnly && !destructive) return { allowed: true };
 
   return {
     allowed: false,

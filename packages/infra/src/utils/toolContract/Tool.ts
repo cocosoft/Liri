@@ -3,6 +3,7 @@
  * 参考CC_CODE的Tool接口设计，适应backend现有架构
  */
 import type { ToolResult } from './ToolResult';
+import type { WorkMode } from '../contracts/workMode';
 import type { PermissionResult } from './PermissionResult';
 import type { ToolProgressData } from './ToolProgress';
 import type { ToolRuntimePermissionContext } from './PermissionContext';
@@ -416,7 +417,7 @@ export interface ToolUseContext {
     profile?: 'coding' | 'messaging' | 'minimal';
     permissionMode?: string;
     /** 2026-12-28：会话工作模式（`plan` 时变更工具在授权层被硬拒绝） */
-    workMode?: 'plan' | 'do';
+    workMode?: WorkMode;
     /**
      * 权限层已**自动放行**（`auto` / `bypass` / `acceptEdits` 等放宽档）。
      *
@@ -756,7 +757,9 @@ export interface Tool<
    *
    * 设计约定（**保守**，避免"加校验反而打断工具"）：
    * - **可选**：未声明者**完全不受影响**（不校验、不报错）；
-   * - **不阻断**：校验失败仅**记录 + 如实标注**（写入 `metadata.outputSchemaError`），**不抛错**；
+   * - **fail-closed**：校验失败转为结构化失败结果（`success:false` / `data:null` /
+   *   `failureKind:'tool_error'`，并写入 `metadata.outputSchemaError` 与 `metadata.errorCode`）；
+   * - 校验器自身抛错不向上抛，按失败详情走同一失败结果；
    * - 结构刻意**不 import zod 类型**：零新增依赖，且兼容 zod 的 `safeParse` 形态
    *   （MCP 工具亦可自行适配）。
    */

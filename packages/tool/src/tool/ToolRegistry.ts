@@ -809,16 +809,6 @@ export class ToolRegistry {
             }),
         }
       );
-      this.updateUsageStats(tool.name, true, Date.now() - startTime);
-      // 统一统计收口（与 ToolExecutor.recordToolExecution 对齐）——
-      // 主执行路径 ChatManager → ToolExecutionService → ToolRegistry 此前绕过埋点层，
-      // 仪表盘"工具调用 Top 10"读不到数据（第六份导出修复仅覆盖 ToolExecutor，非真实主路径）
-      void this.reportToolExecutionToAnalytics(
-        tool.name,
-        startTime,
-        true,
-        context.sessionId
-      );
     } catch (error) {
       this.updateUsageStats(tool.name, false, Date.now() - startTime);
       void this.reportToolExecutionToAnalytics(
@@ -832,21 +822,31 @@ export class ToolRegistry {
 
     // P2-1（2026-11-22，G5）：出参契约校验收敛到**共同执行入口**（fail-closed）。
     // 此前只有 `ToolExecutor` 校验 ⇒ 主聊天链（本 Registry）与 LRO 的声明形同虚设。
-    const outputSchemaError = validateToolOutputShape(tool, result);
+    // 已失败结果保留原失败归因（与 ToolExecutor 的 `success !== false` 守卫同口径）。
+    const outputSchemaError =
+      result.success !== false ? validateToolOutputShape(tool, result) : null;
+    const finalResult = outputSchemaError
+      ? buildOutputSchemaFailureResult(tool.name, outputSchemaError, result)
+      : result;
     if (outputSchemaError) {
       logger.warn('工具出参不符合 outputSchema 声明（fail-closed）', {
         toolName: tool.name,
         sessionId: policyContext.sessionId,
         error: outputSchemaError,
       });
-      return buildOutputSchemaFailureResult(
-        tool.name,
-        outputSchemaError,
-        result
-      );
     }
+    // 统一统计收口（与 ToolExecutor.recordToolExecution 对齐）——
+    // 在主执行路径此前绕过埋点层；统计按校验后的最终成败记录，避免 schema 违规被记成功。
+    const finalSuccess = finalResult.success !== false;
+    this.updateUsageStats(tool.name, finalSuccess, Date.now() - startTime);
+    void this.reportToolExecutionToAnalytics(
+      tool.name,
+      startTime,
+      finalSuccess,
+      context.sessionId
+    );
 
-    return result;
+    return finalResult;
   }
 
   /** 统一工具执行统计上报：AnalyticsService（内存，驱动 /v1/analytics/dashboard）+ query_logs（SQLite 持久化） */

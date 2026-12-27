@@ -6,6 +6,7 @@ import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
  */
 
 import { BaseTool } from '@openliri/tool-base';
+import { resolveEffectiveWorkMode } from '@openliri/infra/utils/contracts/workMode';
 import type {
   ToolResult,
   ToolUseContext,
@@ -594,6 +595,7 @@ export class PlanTool extends BaseTool<
     tools: readonly Tool[],
     context: ToolUseContext
   ): Promise<unknown> {
+    const workMode = resolveEffectiveWorkMode(context);
     if (step.type === 'tool') {
       const toolName = (step.params?.tool_name as string) || step.name;
       const toolArgs = step.params?.tool_args || {};
@@ -621,6 +623,7 @@ export class PlanTool extends BaseTool<
         args: toolArgs as Record<string, unknown>,
         context: {
           ...(context.sessionId ? { sessionId: context.sessionId } : {}),
+          ...(workMode ? { workMode } : {}),
           // F18（2026-11-22）：带上工具对象 ⇒ 风险按声明式派生（此前走名字启发式）
           tool,
           userId: getRequestPrincipal().userId,
@@ -641,7 +644,10 @@ export class PlanTool extends BaseTool<
           failureKind: 'permission_denied',
           success: false,
           error: `工具 ${tool.name} 被权限拒绝：${auth.reason ?? '不在允许范围内'}`,
-          metadata: { reason: 'permission_denied' },
+          metadata: {
+            reason: 'permission_denied',
+            ...(auth.denyInfo ? { permissionDeny: auth.denyInfo } : {}),
+          },
         });
       }
       return await tool.execute(toolArgs, context);
@@ -683,6 +689,8 @@ export class PlanTool extends BaseTool<
         args: bashArgs,
         context: {
           ...(context.sessionId ? { sessionId: context.sessionId } : {}),
+          ...(workMode ? { workMode } : {}),
+          tool: bashTool,
           userId: getRequestPrincipal().userId,
           userRoles: getEffectivePermissionRoles(),
         },
@@ -700,7 +708,10 @@ export class PlanTool extends BaseTool<
           failureKind: 'permission_denied',
           success: false,
           error: `命令被权限拒绝：${auth.reason ?? '不在允许范围内'}`,
-          metadata: { reason: 'permission_denied' },
+          metadata: {
+            reason: 'permission_denied',
+            ...(auth.denyInfo ? { permissionDeny: auth.denyInfo } : {}),
+          },
         });
       }
       return await bashTool.execute(bashArgs, context);

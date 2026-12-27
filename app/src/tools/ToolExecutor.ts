@@ -287,29 +287,31 @@ export class ToolExecutor {
         result = this.validateToolOutput(tool, result);
       }
 
-      if (this.useHooks) {
-        hookContext.output = result.data;
-        hookContext.error =
-          typeof result.metadata?.error === 'string'
-            ? result.metadata.error
-            : undefined;
-        await this.executePostToolUseHooks(
-          hookContext,
-          !result.metadata?.error
-        );
-      }
-
       // 2026-12-12（观测面收尾，INV-EC-O2）：失败判据必须含**工具契约的 `success` 位** ——
       // 只看 `metadata.error` 会把「`success:false` 且错误文案在 `output`」的工具
       // （PlanTool / BroadcastTool / ChannelTool）记成成功（指标失真）。
       // 判据与上方出参校验（`result.success !== false`）、`classifyToolError` 同口径。
-      const failureText =
+      // 2026-12-28：先算统一成功位，再分别用于 post-hook 与指标/span（避免 schema
+      // 失败被 hook 当成功，也避免 result.error 被忽略）。
+      const resultSuccess =
+        result.success !== false && !result.metadata?.error;
+      const resultErrorText =
         typeof result.metadata?.error === 'string'
           ? result.metadata.error
-          : typeof result.output === 'string'
-            ? result.output
-            : undefined;
-      const success = result.success !== false && !result.metadata?.error;
+          : typeof result.error === 'string'
+            ? result.error
+            : typeof result.output === 'string'
+              ? result.output
+              : undefined;
+
+      if (this.useHooks) {
+        hookContext.output = result.data;
+        hookContext.error = resultErrorText;
+        await this.executePostToolUseHooks(hookContext, resultSuccess);
+      }
+
+      const failureText = resultErrorText;
+      const success = resultSuccess;
 
       // 记录执行结果到 span
       tracingSpan.setAttribute('tool.success', success);

@@ -1,5 +1,5 @@
 import { promises as fs } from 'fs';
-import { join } from 'path';
+import { basename, join } from 'path';
 import matter from 'gray-matter';
 import type { Memory } from '../types/Memory';
 import { createMemoryMetadata, type RuleNote } from '../types/MemoryMetadata';
@@ -142,7 +142,8 @@ export class MemoryScannerImpl implements MemoryScanner {
 
       // 构建记忆对象
       const memory: Memory = {
-        id: data.id || filePath.split('\\').pop()?.replace('.md', '') || '',
+        // GitHub #403：文件名是磁盘主键，不被不一致的 frontmatter id 覆盖
+        id: basename(filePath, '.md') || data.id || '',
         content: memoryContent.trim(),
         metadata: createMemoryMetadata({
           name: data.name || 'Untitled Memory',

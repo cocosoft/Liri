@@ -348,6 +348,9 @@ export class MCPAuthManager {
 
     if (!response.ok) {
       this.tokens.delete(serverKey);
+      await this.storage.deleteToken(serverKey).catch((err) => {
+        logger.warn(`Failed to delete persisted token for ${serverKey}:`, err);
+      });
       throw new AppError(
         `OAuth token refresh failed: ${response.status}`,
         ErrorCategory.EXECUTION,

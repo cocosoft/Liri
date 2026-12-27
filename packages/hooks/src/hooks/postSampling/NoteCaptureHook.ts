@@ -322,7 +322,7 @@ function redactSecrets(text: string): string {
       '[REDACTED]'
     )
     .replace(
-      /\b((?:password|passwd|secret|token|api[_-]?key|authorization)\s*[:=]\s*)[^\s,;]+/gi,
+      /\b((?:password|passwd|secret|token|api[_-]?key|authorization)\s*[:=]\s*)(?:(?:bearer|basic)\s+)?[^\s,;]+/gi,
       '$1[REDACTED]'
     );
 }

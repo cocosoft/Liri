@@ -28,6 +28,22 @@ import {
  * （单独成模块以便 vitest 单测；数据来自后端 `matchedRules`）。
  */
 
+const VALID_AUDIT_DECISIONS = new Set([
+  "pending",
+  "approved",
+  "rejected",
+  "auto_allowed",
+  "auto_denied",
+  "timeout_denied",
+]);
+const VALID_AUDIT_RISKS = new Set([
+  "critical",
+  "high",
+  "medium",
+  "low",
+  "none",
+]);
+
 function toIsoBoundary(value: string, endOfDay: boolean): string | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
   const date = new Date(`${value}T${endOfDay ? "23:59:59.999" : "00:00:00"}`);
@@ -74,8 +90,14 @@ function SecurityDashboard() {
     [setSearchParams],
   );
   const auditSearch = searchParams.get("auditSearch") || "";
-  const auditDecision = searchParams.get("auditDecision") || "all";
-  const auditRisk = searchParams.get("auditRisk") || "all";
+  const auditDecisionParam = searchParams.get("auditDecision") || "";
+  const auditDecision = VALID_AUDIT_DECISIONS.has(auditDecisionParam)
+    ? auditDecisionParam
+    : "all";
+  const auditRiskParam = searchParams.get("auditRisk") || "";
+  const auditRisk = VALID_AUDIT_RISKS.has(auditRiskParam)
+    ? auditRiskParam
+    : "all";
   const auditFrom = searchParams.get("auditFrom") || "";
   const auditTo = searchParams.get("auditTo") || "";
   const auditOffset = (() => {

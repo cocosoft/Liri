@@ -23,6 +23,8 @@ const enWorkspace = {
       "Are you sure you want to uninstall this plugin? Its connectors, skills, and other capabilities will no longer be available.",
     installedToast: '"{{name}}" installed',
     uninstalledToast: '"{{name}}" uninstalled',
+    installFailedToast: 'Failed to install "{{name}}"',
+    uninstallFailedToast: 'Failed to uninstall "{{name}}"',
     unknownAuthor: "Unknown",
     pendingSection: "Reactive pending ({{count}})",
     timedOut: "Timed out",

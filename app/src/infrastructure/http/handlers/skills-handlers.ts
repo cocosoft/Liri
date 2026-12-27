@@ -30,7 +30,12 @@ import path from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import type { ThirdPartySkillAdapterPort } from '@openliri/service/runtime/api/thirdPartySkillPorts';
-import { broadcastEvent, readRequestBody, sendError } from './handler-utils';
+import {
+  broadcastEvent,
+  readRequestBody,
+  sendApiError,
+  sendError,
+} from './handler-utils';
 
 const logger = getLogger('http:skills');
 
@@ -425,6 +430,41 @@ async function validateSkillIdParam(
     return null;
   }
   return decoded;
+}
+
+function decodeSkillIdPathParam(
+  rawId: string,
+  res: http.ServerResponse
+): string | null {
+  try {
+    return decodeURIComponent(rawId);
+  } catch {
+    sendApiError(res, {
+      status: 400,
+      code: 'invalid_skill_id',
+      message: '技能 ID 编码非法',
+    });
+    return null;
+  }
+}
+
+async function skillExists(
+  adapter: ThirdPartySkillAdapterPort,
+  skillId: string
+): Promise<boolean> {
+  try {
+    if (await adapter.getLocalStore().getSkill(skillId)) return true;
+    if (adapter.getSkillRegistry()?.get(skillId, { includeDisabled: true })) {
+      return true;
+    }
+    if (await getCoreAPI().validateSkillId(skillId)) return false;
+    const { resolvePyappHome } = await import('@openliri/infra/environment');
+    return fs.existsSync(
+      path.join(resolvePyappHome(), 'skills', skillId, 'SKILL.md')
+    );
+  } catch {
+    return false;
+  }
 }
 
 async function skillRelError(rel: string): Promise<string | null> {
@@ -835,10 +875,10 @@ export async function handleCloneSkill(
       return;
     }
 
-    let newId = `${skillId}-copy`;
+    let newId = `${decoded}-copy`;
     let counter = 2;
     while (fs.existsSync(path.join(userSkillsDir, newId))) {
-      newId = `${skillId}-copy${counter}`;
+      newId = `${decoded}-copy${counter}`;
       counter++;
     }
 
@@ -1162,23 +1202,25 @@ export async function handleGetSkillDetail(
   skillId: string
 ): Promise<void> {
   try {
+    const decoded = decodeSkillIdPathParam(skillId, res);
+    if (decoded === null) return;
     const adapter = await getClawHubAdapter();
-    const skill = await adapter.getSkillDetail(skillId);
+    const skill = await adapter.getSkillDetail(decoded);
 
     if (!skill) {
       res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: `技能未找到: ${skillId}` } }));
+      res.end(JSON.stringify({ error: { message: `技能未找到: ${decoded}` } }));
       return;
     }
 
     // P3-23: 附带远端最新版本（repo/market 双形态；失败静默降级为 null）
     let remoteVersion: string | null = null;
     try {
-      remoteVersion = await adapter.getRemoteVersion(skillId);
+      remoteVersion = await adapter.getRemoteVersion(decoded);
     } catch (remoteErr) {
       // KB-SKILL-REMOTE（2026-08-29）：远端不可达降级"未知"，记录便于排查网络/源问题
       logger.debug('技能远端版本获取失败', {
-        skillId,
+        skillId: decoded,
         error:
           remoteErr instanceof Error ? remoteErr.message : String(remoteErr),
       });
@@ -1217,6 +1259,15 @@ export async function handleInstallSkill(
     const adapter = await getClawHubAdapter();
     const installed = await adapter.installSkill(skillId, sourceUrl);
 
+    if (!installed) {
+      sendApiError(res, {
+        status: 409,
+        code: 'SKILL_INSTALL_FAILED',
+        message: `技能安装失败或已存在: ${skillId}`,
+      });
+      return;
+    }
+
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ success: true, skill: installed }));
   } catch (err) {
@@ -1230,11 +1281,29 @@ export async function handleUninstallSkill(
   skillId: string
 ): Promise<void> {
   try {
+    const decoded = decodeSkillIdPathParam(skillId, res);
+    if (decoded === null) return;
     const adapter = await getClawHubAdapter();
-    await adapter.uninstallSkill(skillId);
+    if (!(await skillExists(adapter, decoded))) {
+      sendApiError(res, {
+        status: 404,
+        code: 'SKILL_NOT_FOUND',
+        message: `技能未找到: ${decoded}`,
+      });
+      return;
+    }
+    const removed = await adapter.uninstallSkill(decoded);
+    if (!removed) {
+      sendApiError(res, {
+        status: 409,
+        code: 'SKILL_UNINSTALL_FAILED',
+        message: `技能卸载失败: ${decoded}`,
+      });
+      return;
+    }
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ success: true }));
+    res.end(JSON.stringify({ success: true, skillId: decoded }));
   } catch (err) {
     sendError(res, err);
   }
@@ -1246,8 +1315,26 @@ export async function handleUpdateSkill(
   skillId: string
 ): Promise<void> {
   try {
+    const decoded = decodeSkillIdPathParam(skillId, res);
+    if (decoded === null) return;
     const adapter = await getClawHubAdapter();
-    const updated = await adapter.updateSkill(skillId);
+    if (!(await skillExists(adapter, decoded))) {
+      sendApiError(res, {
+        status: 404,
+        code: 'SKILL_NOT_FOUND',
+        message: `技能未找到: ${decoded}`,
+      });
+      return;
+    }
+    const updated = await adapter.updateSkill(decoded);
+    if (!updated) {
+      sendApiError(res, {
+        status: 409,
+        code: 'SKILL_UPDATE_FAILED',
+        message: `技能更新失败: ${decoded}`,
+      });
+      return;
+    }
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ success: true, skill: updated }));
@@ -1264,7 +1351,8 @@ export async function handlePinSkill(
   try {
     // 第三方技能 ID 可能是 `owner/repo`（仓库形态），不能用 validateSkillId 的
     // 本地文件名字符集校验；本操作只做索引键查找，不拼路径。
-    const decoded = decodeURIComponent(skillId);
+    const decoded = decodeSkillIdPathParam(skillId, res);
+    if (decoded === null) return;
 
     const body = JSON.parse((await readRequestBody(req)) || '{}');
     // P1-3：version 为空字符串 / null / 缺省 ⇒ 解除锁定（跟随远端）
@@ -1307,18 +1395,7 @@ export async function handleToggleSkill(
     const body = await readRequestBody(req);
     const parsedBody = body ? JSON.parse(body) : {};
     const enabled = parsedBody.enabled;
-
-    const adapter = await getClawHubAdapter();
-
-    if (enabled === true) {
-      await adapter.enableSkill(skillId);
-      await applyLocalSkillEnabled(skillId, true);
-      await syncSkillRuntimeAfterToggle();
-    } else if (enabled === false) {
-      await adapter.disableSkill(skillId);
-      await applyLocalSkillEnabled(skillId, false);
-      await syncSkillRuntimeAfterToggle();
-    } else {
+    if (typeof enabled !== 'boolean') {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
@@ -1328,8 +1405,29 @@ export async function handleToggleSkill(
       return;
     }
 
+    const decoded = decodeSkillIdPathParam(skillId, res);
+    if (decoded === null) return;
+    const adapter = await getClawHubAdapter();
+    if (!(await skillExists(adapter, decoded))) {
+      sendApiError(res, {
+        status: 404,
+        code: 'SKILL_NOT_FOUND',
+        message: `技能未找到: ${decoded}`,
+      });
+      return;
+    }
+
+    if (enabled) {
+      await adapter.enableSkill(decoded);
+      await applyLocalSkillEnabled(decoded, true);
+    } else {
+      await adapter.disableSkill(decoded);
+      await applyLocalSkillEnabled(decoded, false);
+    }
+    await syncSkillRuntimeAfterToggle();
+
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ success: true, enabled }));
+    res.end(JSON.stringify({ success: true, enabled, skillId: decoded }));
   } catch (err) {
     sendError(res, err);
   }
@@ -1498,7 +1596,23 @@ export async function handleUpdateSkillById(
 
     // 市场技能更新（fallback）
     const adapter = await getClawHubAdapter();
+    if (!(await skillExists(adapter, decoded))) {
+      sendApiError(res, {
+        status: 404,
+        code: 'SKILL_NOT_FOUND',
+        message: `技能未找到: ${decoded}`,
+      });
+      return;
+    }
     const skill = await adapter.updateSkill(decoded);
+    if (!skill) {
+      sendApiError(res, {
+        status: 409,
+        code: 'SKILL_UPDATE_FAILED',
+        message: `技能更新失败: ${decoded}`,
+      });
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ success: true, skill }));
     broadcastEvent('skill:updated', { skill });
@@ -1577,7 +1691,15 @@ export async function handleDeleteSkill(
     // 市场安装技能（索引内）：uninstallSkill（删目录 + 索引 + registry）
     const installed = await adapter.getLocalStore().getSkill(decoded);
     if (installed) {
-      await adapter.uninstallSkill(decoded);
+      const removed = await adapter.uninstallSkill(decoded);
+      if (!removed) {
+        sendApiError(res, {
+          status: 409,
+          code: 'SKILL_UNINSTALL_FAILED',
+          message: `技能卸载失败: ${decoded}`,
+        });
+        return;
+      }
       res.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8',
       });
@@ -1648,13 +1770,23 @@ export async function handleEnableSkill(
   skillId: string
 ): Promise<void> {
   try {
+    const decoded = decodeSkillIdPathParam(skillId, res);
+    if (decoded === null) return;
     const adapter = await getClawHubAdapter();
-    await adapter.enableSkill(skillId);
-    await applyLocalSkillEnabled(skillId, true);
+    if (!(await skillExists(adapter, decoded))) {
+      sendApiError(res, {
+        status: 404,
+        code: 'SKILL_NOT_FOUND',
+        message: `技能未找到: ${decoded}`,
+      });
+      return;
+    }
+    await adapter.enableSkill(decoded);
+    await applyLocalSkillEnabled(decoded, true);
     await syncSkillRuntimeAfterToggle();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ id: skillId, status: 'enabled' }));
-    broadcastEvent('skill:enabled', { skillId });
+    res.end(JSON.stringify({ id: decoded, status: 'enabled' }));
+    broadcastEvent('skill:enabled', { skillId: decoded });
   } catch (err) {
     sendError(res, err);
   }
@@ -1666,13 +1798,23 @@ export async function handleDisableSkill(
   skillId: string
 ): Promise<void> {
   try {
+    const decoded = decodeSkillIdPathParam(skillId, res);
+    if (decoded === null) return;
     const adapter = await getClawHubAdapter();
-    await adapter.disableSkill(skillId);
-    await applyLocalSkillEnabled(skillId, false);
+    if (!(await skillExists(adapter, decoded))) {
+      sendApiError(res, {
+        status: 404,
+        code: 'SKILL_NOT_FOUND',
+        message: `技能未找到: ${decoded}`,
+      });
+      return;
+    }
+    await adapter.disableSkill(decoded);
+    await applyLocalSkillEnabled(decoded, false);
     await syncSkillRuntimeAfterToggle();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ id: skillId, status: 'disabled' }));
-    broadcastEvent('skill:disabled', { skillId });
+    res.end(JSON.stringify({ id: decoded, status: 'disabled' }));
+    broadcastEvent('skill:disabled', { skillId: decoded });
   } catch (err) {
     sendError(res, err);
   }

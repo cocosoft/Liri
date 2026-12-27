@@ -22,6 +22,8 @@ const zhWorkspace = {
       "确定要卸载这个插件吗？卸载后其提供的连接器、技能等能力将不可用。",
     installedToast: '"{{name}}" 已安装',
     uninstalledToast: '"{{name}}" 已卸载',
+    installFailedToast: '"{{name}}" 安装失败',
+    uninstallFailedToast: '"{{name}}" 卸载失败',
     unknownAuthor: "未知",
     pendingSection: "响应式挂起 ({{count}})",
     timedOut: "已超时",

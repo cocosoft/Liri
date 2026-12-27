@@ -157,24 +157,36 @@ function PluginMarketPage() {
 
   const handleInstall = useCallback(
     async (plugin: MarketplacePlugin) => {
-      await install(plugin.name || plugin.id);
-      addToast(
-        "success",
-        t("pluginMarket.installedToast", { name: plugin.name }),
-      );
+      try {
+        await install(plugin.id);
+        addToast(
+          "success",
+          t("pluginMarket.installedToast", { name: plugin.name }),
+        );
+      } catch {
+        addToast(
+          "error",
+          t("pluginMarket.installFailedToast", { name: plugin.name }),
+        );
+      }
     },
     [install, addToast, t],
   );
 
   const handleUninstall = useCallback(
     async (pluginId: string) => {
-      await uninstall(pluginId);
-      addToast(
-        "success",
-        t("pluginMarket.uninstalledToast", { name: pluginId }),
-      );
+      const name =
+        installedPlugins.find((p) => p.id === pluginId)?.name ??
+        searchResults.find((p) => p.id === pluginId)?.name ??
+        pluginId;
+      try {
+        await uninstall(pluginId);
+        addToast("success", t("pluginMarket.uninstalledToast", { name }));
+      } catch {
+        addToast("error", t("pluginMarket.uninstallFailedToast", { name }));
+      }
     },
-    [uninstall, addToast, t],
+    [uninstall, installedPlugins, searchResults, addToast, t],
   );
 
   return (
@@ -259,7 +271,7 @@ function PluginMarketPage() {
                       {t("pluginMarket.capabilities")}
                     </button>
                     <button
-                      onClick={() => promptUninstall(plugin.name)}
+                      onClick={() => promptUninstall(plugin.id)}
                       className={`text-xs px-2.5 py-1 rounded-md transition-colors ${
                         isDark
                           ? "text-red-400 hover:bg-red-900/30"
@@ -414,7 +426,7 @@ function PluginMarketPage() {
               </div>
             )}
             {searchResults.map((plugin) => {
-              const installed = isInstalled(plugin.name || plugin.id);
+              const installed = isInstalled(plugin.id);
               return (
                 <div
                   key={plugin.id}
@@ -454,12 +466,12 @@ function PluginMarketPage() {
                     <button
                       onClick={() =>
                         installed
-                          ? promptUninstall(plugin.name || plugin.id)
+                          ? promptUninstall(plugin.id)
                           : handleInstall(plugin)
                       }
-                      disabled={operatingId === plugin.name}
+                      disabled={operatingId === plugin.id}
                       className={`ml-3 shrink-0 px-3 py-1.5 text-sm rounded-lg transition-colors ${
-                        operatingId === plugin.name
+                        operatingId === plugin.id
                           ? "bg-gray-300 text-gray-500 cursor-not-allowed dark:bg-gray-700 dark:text-gray-500"
                           : installed
                             ? isDark
@@ -468,7 +480,7 @@ function PluginMarketPage() {
                             : "bg-blue-600 text-white hover:bg-blue-700"
                       }`}
                     >
-                      {operatingId === plugin.name
+                      {operatingId === plugin.id
                         ? t("common.loading")
                         : installed
                           ? t("pluginMarket.uninstall")

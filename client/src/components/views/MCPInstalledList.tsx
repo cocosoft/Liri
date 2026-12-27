@@ -78,9 +78,13 @@ function MCPInstalledList() {
   // 带 Toast 的操作封装
   const handleToggle = useCallback(
     async (serverId: string, enabled: boolean) => {
-      await toggleServer(serverId, enabled);
       const server = installedServers.find((s) => s.name === serverId);
       const label = server?.title || serverId;
+      const ok = await toggleServer(serverId, enabled);
+      if (!ok) {
+        addToast("error", `"${label}" ${t("common.failed")}`);
+        return;
+      }
       addToast(
         "info",
         `"${label}" ${enabled ? t("mcp.enabled") : t("mcp.disabled")}`,
@@ -194,14 +198,14 @@ function MCPInstalledList() {
             {t("mcp.clearSelection")}
           </button>
           <button
-            onClick={() => {
-              batchEnable();
-              addToast(
-                "info",
-                t("mcp.batchEnableSuccess", {
-                  count: selectedServerNames.size,
-                }),
-              );
+            onClick={async () => {
+              const count = selectedServerNames.size;
+              const ok = await batchEnable();
+              if (ok) {
+                addToast("info", t("mcp.batchEnableSuccess", { count }));
+              } else {
+                addToast("error", t("common.failed"));
+              }
             }}
             disabled={batchOperating}
             className="px-2 py-1 text-xs rounded bg-green-100 hover:bg-green-200 text-green-700 dark:bg-green-900/30 dark:hover:bg-green-900/50 dark:text-green-400 transition-colors disabled:opacity-50"
@@ -209,14 +213,14 @@ function MCPInstalledList() {
             {t("mcp.batchEnable")}
           </button>
           <button
-            onClick={() => {
-              batchDisable();
-              addToast(
-                "info",
-                t("mcp.batchDisableSuccess", {
-                  count: selectedServerNames.size,
-                }),
-              );
+            onClick={async () => {
+              const count = selectedServerNames.size;
+              const ok = await batchDisable();
+              if (ok) {
+                addToast("info", t("mcp.batchDisableSuccess", { count }));
+              } else {
+                addToast("error", t("common.failed"));
+              }
             }}
             disabled={batchOperating}
             className="px-2 py-1 text-xs rounded bg-yellow-100 hover:bg-yellow-200 text-yellow-700 dark:bg-yellow-900/30 dark:hover:bg-yellow-900/50 dark:text-yellow-400 transition-colors disabled:opacity-50"
@@ -224,14 +228,14 @@ function MCPInstalledList() {
             {t("mcp.batchDisable")}
           </button>
           <button
-            onClick={() => {
-              batchUninstall();
-              addToast(
-                "success",
-                t("mcp.batchUninstallSuccess", {
-                  count: selectedServerNames.size,
-                }),
-              );
+            onClick={async () => {
+              const count = selectedServerNames.size;
+              const ok = await batchUninstall();
+              if (ok) {
+                addToast("success", t("mcp.batchUninstallSuccess", { count }));
+              } else {
+                addToast("error", t("common.failed"));
+              }
             }}
             disabled={batchOperating}
             className="px-2 py-1 text-xs rounded bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 transition-colors disabled:opacity-50"

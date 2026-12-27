@@ -93,9 +93,13 @@ function MCPMarketPage() {
 
   const handleInstall = useCallback(
     async (serverId: string) => {
-      await install(serverId);
       const server = searchResults.find((r) => r.server.name === serverId);
       const label = server?.server.title || serverId;
+      const ok = await install(serverId);
+      if (!ok) {
+        addToast("error", `"${label}" ${t("common.failed")}`);
+        return;
+      }
       addToast("success", `"${label}" ${t("mcp.installSuccess")}`);
     },
     [install, searchResults, addToast, t],
@@ -103,11 +107,15 @@ function MCPMarketPage() {
 
   const handleToggle = useCallback(
     async (serverId: string, enabled: boolean) => {
-      await toggleServer(serverId, enabled);
       const server =
         installedServers.find((s) => s.name === serverId) ||
         searchResults.find((r) => r.server.name === serverId)?.server;
       const label = server?.title || serverId;
+      const ok = await toggleServer(serverId, enabled);
+      if (!ok) {
+        addToast("error", `"${label}" ${t("common.failed")}`);
+        return;
+      }
       addToast(
         "info",
         `"${label}" ${enabled ? t("mcp.enabled") : t("mcp.disabled")}`,
@@ -118,13 +126,18 @@ function MCPMarketPage() {
 
   const handleUninstall = useCallback(
     async (serverId: string) => {
-      await uninstall(serverId);
       const label =
         searchResults.find((r) => r.server.name === serverId)?.server.title ||
+        installedServers.find((s) => s.name === serverId)?.title ||
         serverId;
+      const ok = await uninstall(serverId);
+      if (!ok) {
+        addToast("error", `"${label}" ${t("common.failed")}`);
+        return;
+      }
       addToast("success", `"${label}" ${t("mcp.uninstalled")}`);
     },
-    [uninstall, searchResults, addToast, t],
+    [uninstall, searchResults, installedServers, addToast, t],
   );
 
   // 处理搜索框输入

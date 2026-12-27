@@ -305,12 +305,20 @@ const skillService = {
       ENDPOINTS.skill.install,
       { skillId, sourceUrl },
     );
+    if (!res?.success || !res.skill) {
+      throw new Error(`技能安装失败: ${skillId}`);
+    }
     return res.skill;
   },
 
   /** 卸载技能 */
   async uninstallMarket(skillId: string): Promise<void> {
-    await http.post(ENDPOINTS.skill.uninstall(skillId));
+    const res = await http.post<{ success?: boolean }>(
+      ENDPOINTS.skill.uninstall(skillId),
+    );
+    if (res?.success === false) {
+      throw new Error(`技能卸载失败: ${skillId}`);
+    }
   },
 
   /** 更新技能 */
@@ -318,6 +326,9 @@ const skillService = {
     const res = await http.post<{ success: boolean; skill: InstalledSkill }>(
       ENDPOINTS.skill.updateByIdEncoded(skillId),
     );
+    if (!res?.success || !res.skill) {
+      throw new Error(`技能更新失败: ${skillId}`);
+    }
     return res.skill;
   },
 

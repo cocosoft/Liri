@@ -555,6 +555,14 @@ export default function NotesPage() {
   );
 
   useEffect(() => {
+    if (
+      mdDialogOpen ||
+      historySnapshots !== null ||
+      trashItems !== null ||
+      settingsOpen
+    ) {
+      return;
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
@@ -563,7 +571,7 @@ export default function NotesPage() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleSave]);
+  }, [handleSave, mdDialogOpen, historySnapshots, trashItems, settingsOpen]);
 
   const openSettings = async () => {
     setError(null);
@@ -790,7 +798,7 @@ export default function NotesPage() {
         toastInfo(t("notebookNotes.historyRestored"));
         const snapshots = await notebookService.listSnapshots(restored.id);
         if (opSeq === requestSeq.current) {
-          setHistorySnapshots(snapshots);
+          setHistorySnapshots((prev) => (prev === null ? null : snapshots));
         }
       }
       await refreshList();
@@ -849,7 +857,8 @@ export default function NotesPage() {
       const restored = await notebookService.restoreTrash(trashId);
       toastInfo(t("notebookNotes.trashRestored"));
       try {
-        setTrashItems(await notebookService.listTrash());
+        const trashList = await notebookService.listTrash();
+        setTrashItems((prev) => (prev === null ? null : trashList));
       } catch (trashErr) {
         setTrashItems((prev) =>
           prev ? prev.filter((item) => item.trashId !== trashId) : prev,

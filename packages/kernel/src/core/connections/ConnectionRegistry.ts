@@ -53,7 +53,7 @@ class ConnectionRegistry {
   }
 
   getAll(): ConnectionDef[] {
-    return Array.from(this.connections.values());
+    return Array.from(this.connections.values(), (conn) => ({ ...conn }));
   }
 
   getByType(type: ConnectionDef['type']): ConnectionDef[] {

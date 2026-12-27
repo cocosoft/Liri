@@ -176,6 +176,44 @@ describe("AgentPage 详情日志与终态轮询（issue #275）", () => {
     expect(logsSpy).toHaveBeenCalledTimes(2);
   });
 
+  it("展开任务从列表消失后停止轮询并清理展开（issue #677）", async () => {
+    const running = makeTask({
+      id: "task-missing-1",
+      name: "消失任务",
+      status: "running",
+    });
+    vi.spyOn(agentService, "listTasks").mockResolvedValue([running]);
+    vi.spyOn(agentService, "getTaskLogs").mockResolvedValue([]);
+    const progressSpy = vi
+      .spyOn(agentService, "getTask")
+      .mockResolvedValue({
+        agentId: running.id,
+        state: "running",
+        progress: 50,
+        message: "running",
+      });
+    useAgentListStore.setState({ tasks: [running] });
+
+    render(
+      <MemoryRouter>
+        <AgentPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText("消失任务")).toBeTruthy());
+    fireEvent.click(screen.getByText("消失任务"));
+    await waitFor(() => expect(progressSpy).toHaveBeenCalledTimes(1));
+
+    useAgentListStore.setState({ tasks: [] });
+    await waitFor(() => expect(screen.queryByText("消失任务")).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 2200));
+    expect(progressSpy).toHaveBeenCalledTimes(1);
+
+    useAgentListStore.setState({ tasks: [running] });
+    await waitFor(() => expect(screen.getByText("消失任务")).toBeTruthy());
+    expect(screen.queryByText("实时进度")).toBeNull();
+  });
+
   it("运行中任务进入终态后刷新日志", async () => {
     const running = makeTask({ status: "running" });
     vi.spyOn(agentService, "listTasks").mockResolvedValue([running]);

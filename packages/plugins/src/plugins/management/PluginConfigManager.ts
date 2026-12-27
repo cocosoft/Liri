@@ -3,7 +3,13 @@
  */
 
 import { EventEmitter } from 'events';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'fs';
 import { join } from 'path';
 import { resolvePluginsConfigDir } from '@openliri/infra/environment';
 import { PluginConfig } from '../types/PluginTypes';
@@ -35,13 +41,26 @@ export class PluginConfigManager extends EventEmitter {
     try {
       if (!existsSync(this.configFilePath)) return;
       const raw = readFileSync(this.configFilePath, 'utf-8');
-      const parsed = JSON.parse(raw) as Record<string, PluginConfig>;
-      for (const [pluginId, config] of Object.entries(parsed)) {
-        this.configs.set(pluginId, config);
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return;
       }
-      logger.info(
-        `Loaded persisted plugin configs: ${Object.keys(parsed).length}`
-      );
+      let loaded = 0;
+      for (const [pluginId, config] of Object.entries(
+        parsed as Record<string, unknown>
+      )) {
+        if (
+          !pluginId ||
+          !config ||
+          typeof config !== 'object' ||
+          Array.isArray(config)
+        ) {
+          continue;
+        }
+        this.configs.set(pluginId, config as PluginConfig);
+        loaded++;
+      }
+      logger.info(`Loaded persisted plugin configs: ${loaded}`);
     } catch (error) {
       logger.error('Failed to load persisted plugin configs', { error });
     }
@@ -58,11 +77,9 @@ export class PluginConfigManager extends EventEmitter {
         mkdirSync(dir, { recursive: true });
       }
       const data = Object.fromEntries(this.configs.entries());
-      writeFileSync(
-        this.configFilePath,
-        JSON.stringify(data, null, 2),
-        'utf-8'
-      );
+      const tmpPath = `${this.configFilePath}.tmp`;
+      writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
+      renameSync(tmpPath, this.configFilePath);
     } catch (error) {
       logger.error('Failed to persist plugin configs', { error });
     }

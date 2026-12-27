@@ -391,11 +391,17 @@ export class PluginLoader extends EventEmitter {
       };
     }
 
-    if (plugin.state !== PluginState.UNLOADED) {
+    if (
+      plugin.state !== PluginState.UNLOADED &&
+      plugin.state !== PluginState.FAILED
+    ) {
       return {
         success: false,
         error: `Plugin is already in state: ${plugin.state}`,
       };
+    }
+    if (plugin.state === PluginState.FAILED) {
+      plugin.error = undefined;
     }
 
     // ── 清单必须在**闸门之前**读 ──
@@ -779,6 +785,12 @@ export class PluginLoader extends EventEmitter {
     };
 
     this.emit('pluginEvent', event);
+    if (type === PluginEventType.ERROR) {
+      if (this.listenerCount('error') > 0) {
+        this.emit('error', event);
+      }
+      return;
+    }
     this.emit(type, event);
   }
 

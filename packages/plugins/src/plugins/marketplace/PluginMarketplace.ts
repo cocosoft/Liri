@@ -364,7 +364,7 @@ export class PluginMarketplace {
    * 获取插件的所有可用版本
    */
   getPluginVersions(id: string): MarketPluginVersion[] {
-    return this.versions.get(id) || [];
+    return [...(this.versions.get(id) || [])];
   }
 
   /**

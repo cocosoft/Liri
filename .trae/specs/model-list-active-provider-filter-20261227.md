@@ -2,7 +2,7 @@
 
 - Issue: [#805](https://github.com/cocosoft/Liri/issues/805) `[bug] GET /v1/models 未过滤停用供应商的模型，列表可见但切换/路由必失败`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/ModelRuntimeAPI.ts`
   - `app/tests/ai/modelListActiveProviderFilter.test.ts`（新增）
@@ -60,6 +60,9 @@
 - 不改模型列表按 provider 匹配逻辑。
 - 不改前端 ModelSwitcher（#776 已过滤模型自身 enabled）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #805）
+- `ModelRuntimeAPI.handleListModels`：过滤条件改为 `if (!matchingProvider || !matchingProvider.isActive) continue;`，停用 DB 供应商的模型不再进入 `/v1/models` 列表；运行时兜底 provider 保持 `isActive: true`。
+- 新增 `modelListActiveProviderFilter.test.ts` 锁定过滤条件及 `models.push` 相对顺序。
+- 验证：定向回归 **18 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`domainSnapshotOps.ts`、`tests/http`、`tests/knowledge`、`tests/mcp`、`tests/memory`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

@@ -178,7 +178,7 @@ export async function handleListModels(
 
       // 仅当定价记录有匹配的活跃供应商时才纳入模型列表
       // 避免 YAML 种子数据在不配置供应商时被当作可用模型展示
-      if (!matchingProvider) continue;
+      if (!matchingProvider || !matchingProvider.isActive) continue;
 
       models.push({
         id: pr.id, // UUID

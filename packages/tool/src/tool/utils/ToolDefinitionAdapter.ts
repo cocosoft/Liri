@@ -31,12 +31,22 @@ import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:utils:ToolDefinitionAdapter');
 
 function mapToolParam(p: ToolParameter): ToolParam {
+  const validation = p.validation;
   return {
     name: p.name,
     type: p.type,
     description: p.description,
     required: p.required ?? false,
     default: p.default,
+    ...(p.options ? { enum: p.options } : {}),
+    ...(validation?.min !== undefined ? { minimum: validation.min } : {}),
+    ...(validation?.max !== undefined ? { maximum: validation.max } : {}),
+    ...(validation?.minLength !== undefined
+      ? { minLength: validation.minLength }
+      : {}),
+    ...(validation?.maxLength !== undefined
+      ? { maxLength: validation.maxLength }
+      : {}),
   };
 }
 
@@ -109,6 +119,138 @@ function buildToolInfo(definition: ToolDefinition): ToolInfo {
       Object.values<string>(ToolTag).includes(t)
     ),
   };
+}
+
+function isValidDefinitionType(value: unknown, type: string): boolean {
+  switch (type) {
+    case 'string':
+      return typeof value === 'string';
+    case 'number':
+      return typeof value === 'number' && Number.isFinite(value);
+    case 'boolean':
+      return typeof value === 'boolean';
+    case 'array':
+      return Array.isArray(value);
+    case 'object':
+      return (
+        typeof value === 'object' && value !== null && !Array.isArray(value)
+      );
+    default:
+      return false;
+  }
+}
+
+function validateDefinitionInput(
+  definition: ToolDefinition,
+  input: unknown
+): ToolValidationResult {
+  const params =
+    input && typeof input === 'object' && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : {};
+
+  for (const p of definition.parameters ?? []) {
+    const value = params[p.name];
+    const isMissing =
+      !(p.name in params) || value === undefined || value === null;
+
+    if (p.required && isMissing) {
+      return {
+        result: false,
+        message: `Missing required parameter: ${p.name}`,
+      };
+    }
+    if (isMissing) continue;
+
+    if (!isValidDefinitionType(value, p.type)) {
+      return {
+        result: false,
+        message: `Invalid type for parameter ${p.name}: expected ${p.type}`,
+      };
+    }
+
+    if (p.options && p.options.length > 0) {
+      if (!p.options.includes(String(value))) {
+        return {
+          result: false,
+          message: `Invalid value for parameter ${p.name}: expected one of ${p.options.join(', ')}`,
+        };
+      }
+    }
+
+    const validation = p.validation;
+    if (!validation) continue;
+
+    if (typeof value === 'number') {
+      if (validation.min !== undefined && value < validation.min) {
+        return {
+          result: false,
+          message: `Parameter ${p.name} must be >= ${validation.min}`,
+        };
+      }
+      if (validation.max !== undefined && value > validation.max) {
+        return {
+          result: false,
+          message: `Parameter ${p.name} must be <= ${validation.max}`,
+        };
+      }
+    }
+
+    if (typeof value === 'string' || Array.isArray(value)) {
+      if (
+        validation.minLength !== undefined &&
+        value.length < validation.minLength
+      ) {
+        return {
+          result: false,
+          message: `Parameter ${p.name} must be at least ${validation.minLength} characters`,
+        };
+      }
+      if (
+        validation.maxLength !== undefined &&
+        value.length > validation.maxLength
+      ) {
+        return {
+          result: false,
+          message: `Parameter ${p.name} must be at most ${validation.maxLength} characters`,
+        };
+      }
+    }
+
+    if (validation.pattern !== undefined && typeof value === 'string') {
+      try {
+        if (!new RegExp(validation.pattern).test(value)) {
+          return {
+            result: false,
+            message: `Parameter ${p.name} does not match pattern ${validation.pattern}`,
+          };
+        }
+      } catch {
+        return {
+          result: false,
+          message: `Invalid validation pattern for parameter ${p.name}`,
+        };
+      }
+    }
+
+    if (validation.validator) {
+      try {
+        if (!validation.validator(value)) {
+          return {
+            result: false,
+            message: `Invalid value for parameter ${p.name}`,
+          };
+        }
+      } catch {
+        return {
+          result: false,
+          message: `Invalid value for parameter ${p.name}`,
+        };
+      }
+    }
+  }
+
+  return { result: true };
 }
 
 export class ToolDefinitionAdapter implements Tool {
@@ -198,7 +340,7 @@ export class ToolDefinitionAdapter implements Tool {
     return { behavior: 'allow' };
   }
 
-  validateInput(_input: unknown): ToolValidationResult {
-    return { result: true };
+  validateInput(input: unknown): ToolValidationResult {
+    return validateDefinitionInput(this.definition, input);
   }
 }

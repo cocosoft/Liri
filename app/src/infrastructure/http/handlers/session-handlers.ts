@@ -1305,13 +1305,15 @@ export async function handleGenerateTitle(
       userMessage as string,
       assistantResponse as string
     );
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ success: true, title }));
     if (title) {
       // E-3（2026-08-23）：AI 生成标题 → source='ai' → titleStage='final'
       await coreAPI.renameSession(sessionId, title, 'ai');
       ctx.broadcastEvent('session:renamed', { id: sessionId, title });
     }
+    // 2026-12-27 Issue #761：先持久化并广播再响应，避免客户端立即刷新读到旧标题
+    // 以及 rename 失败仍返回 success。
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ success: true, title }));
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {

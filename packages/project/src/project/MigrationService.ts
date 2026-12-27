@@ -14,12 +14,39 @@ import {
   writeFileSync,
 } from 'fs';
 import { join } from 'path';
+import { createHash } from 'crypto';
 import { resolveDataDir, resolvePyappHome } from '@openliri/infra/environment';
 // 2026-12-01（packages 独立化 P2）：项目存储经**推送注入端口**（实现在 app 组合根），
 // 不再 import `@modules/workspace/ProjectStore|WorkItemStore`（app/src）。
 import { getProjectWorkspacePorts } from './projectWorkspacePorts';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('project:Migration');
+
+/** worktree 旧 id 是否可直接作为项目 id（路径段安全） */
+function isSafeWorktreeProjectId(id: string): boolean {
+  if (!id || id.trim() !== id) return false;
+  if (id === '.' || id === '..') return false;
+  if (id.includes('/') || id.includes('\\') || id.includes('..')) return false;
+  if (/^[a-zA-Z]:/.test(id) || id.includes('\0')) return false;
+  return true;
+}
+
+/**
+ * 解析迁移后的项目 id：
+ * - 安全 id 原样保留（E-7：旧 worktreeId 可关联会话/历史）；
+ * - 不安全/缺失 id 用经过清理的确定性派生 id（`migrated_<sha1前12位>`），保证幂等重试，
+ *   且绝不用未校验的原始 id 参与路径拼接。
+ */
+function resolveWorktreeProjectId(wt: {
+  id?: string;
+  name: string;
+  path?: string;
+}): string {
+  const rawId = typeof wt.id === 'string' ? wt.id : '';
+  if (isSafeWorktreeProjectId(rawId)) return rawId;
+  const seed = rawId.trim() ? rawId : `${wt.name ?? ''}\0${wt.path ?? ''}`;
+  return `migrated_${createHash('sha1').update(seed).digest('hex').slice(0, 12)}`;
+}
 
 /**
  * 解析迁移路径（每次调用动态读取统一路径入口，支持运行期 override/
@@ -159,24 +186,16 @@ export function migrateWorktrees(
   let skipped = 0;
 
   for (const wt of worktrees) {
+    // 先校验/派生安全 id，再用它查询已有项目，避免未校验 id 参与路径拼接
+    const id = resolveWorktreeProjectId(wt);
     // 检查是否已存在对应 Project
-    const existing = store.get(wt.id);
+    const existing = store.get(id);
     if (existing) {
       skipped++;
       continue;
     }
 
     try {
-      // E-7 修复：保留旧 worktreeId 作为新项目 id（原实现 store.create 重新生成
-      // proj_id，wt.id 被丢弃 → 旧 worktree 的会话/历史无法关联到新项目）。
-      // id 参与 join 路径，先做穿越防护校验；不安全的 id 退化为自动生成。
-      const id =
-        wt.id &&
-        !wt.id.includes('/') &&
-        !wt.id.includes('\\') &&
-        !wt.id.includes('..')
-          ? wt.id
-          : undefined;
       // P0（2026-11-03，cwd 方案 §六.3）：迁移写入期可见性 —— worktree 路径已不存在
       // 时仍迁移（delaySandbox 延迟创建契约），但留痕；相对路径/路径是文件会被
       // ProjectStore.create 的写入期校验直接拒绝（走下方 catch 记 warn）。

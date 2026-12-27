@@ -122,6 +122,18 @@ const BUILTIN_TEMPLATES: WorkItemTemplate[] = [
   },
 ];
 
+/** 深拷贝工作项模板及其可变数组，避免调用方污染模块级 BUILTIN_TEMPLATES */
+function cloneWorkItemTemplate(template: WorkItemTemplate): WorkItemTemplate {
+  return {
+    ...template,
+    ...(template.defaultTags ? { defaultTags: [...template.defaultTags] } : {}),
+    ...(template.checklist ? { checklist: [...template.checklist] } : {}),
+    ...(template.riskWarnings
+      ? { riskWarnings: [...template.riskWarnings] }
+      : {}),
+  };
+}
+
 /**
  * 「重新定位」结果（§九口径）：`noop` = 目标与当前相同（幂等，未写盘）。
  */
@@ -506,8 +518,8 @@ export class ProjectStore {
 
     if (updates.status === 'completed' || updates.status === 'archived') {
       merged.completedAt = new Date().toISOString();
-    } else if (updates.status === 'active') {
-      // 取消完成时必须清掉完成时间，否则“活跃”项目仍带 completedAt（P2-5）
+    } else if (updates.status === 'active' || updates.status === 'paused') {
+      // 离开完成态（active/paused）必须清掉完成时间，避免非完成项目仍带 completedAt
       delete merged.completedAt;
     }
 
@@ -740,14 +752,15 @@ export class ProjectStore {
    * 获取工作项模板列表
    */
   getTemplates(): WorkItemTemplate[] {
-    return BUILTIN_TEMPLATES;
+    return BUILTIN_TEMPLATES.map(cloneWorkItemTemplate);
   }
 
   /**
    * 获取指定类型的工作项模板
    */
   getTemplate(type: WorkItemTemplate['type']): WorkItemTemplate | undefined {
-    return BUILTIN_TEMPLATES.find((t) => t.type === type);
+    const template = BUILTIN_TEMPLATES.find((t) => t.type === type);
+    return template ? cloneWorkItemTemplate(template) : undefined;
   }
 
   /**

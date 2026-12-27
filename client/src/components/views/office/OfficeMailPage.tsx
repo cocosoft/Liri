@@ -11,6 +11,7 @@ import { officeService } from "../../../services/officeService";
 import { useOfficeStore } from "../../../stores/officeStore";
 import { handleClientError } from "../../../utils/handleError";
 import type { MailItem } from "../../../types/office";
+import { isMailConfiguredFromStatus } from "./officeStatus";
 
 export default function OfficeMailPage() {
   const { t } = useTranslation();
@@ -65,8 +66,7 @@ export default function OfficeMailPage() {
   async function initMailPage() {
     try {
       const statusRes = await officeService.getMailStatus();
-      const configured =
-        (statusRes as unknown as Record<string, unknown>)?.ok !== false;
+      const configured = isMailConfiguredFromStatus(statusRes);
       setMailConfigured(configured);
       if (configured) {
         try {
@@ -166,7 +166,9 @@ export default function OfficeMailPage() {
         imapPort: imapPort ? Number(imapPort) : undefined,
       });
       if ((res as unknown as Record<string, unknown>)?.ok === false) {
-        setError(t("office.mailConfigSaveError", "配置失败"));
+        const message = (res as unknown as { error?: { message?: string } })
+          ?.error?.message;
+        setError(message || t("office.mailConfigSaveError", "配置失败"));
       } else {
         setMailConfigured(true);
         setShowConfigForm(false);
@@ -200,8 +202,8 @@ export default function OfficeMailPage() {
       const res = await officeService.deleteMailConfig();
       if ((res as unknown as { ok?: boolean })?.ok === false) {
         setError(
-          (res as unknown as { error?: { message?: string } })?.error?.message ||
-            t("office.mailConfigSaveError", "配置失败"),
+          (res as unknown as { error?: { message?: string } })?.error
+            ?.message || t("office.mailConfigSaveError", "配置失败"),
         );
         return;
       }

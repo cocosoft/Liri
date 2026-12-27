@@ -161,6 +161,18 @@ function SkillMarketPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marketSource]);
 
+  // ── 浏览态空搜索切换分类时刷新远端 ────────────────
+
+  useEffect(() => {
+    if (!browseActive || localSearch.trim()) return;
+    searchMarket(
+      "",
+      categoryFilter !== "all" ? categoryFilter : undefined,
+      marketSource || undefined,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categoryFilter]);
+
   const stats = getStats();
   const updatable = hasUpdates();
   const { builtin: builtinSources, custom: customSources } =
@@ -805,7 +817,11 @@ function SkillMarketPage() {
               onClick={async () => {
                 setBrowseActive(true);
                 setLocalSearch("");
-                await searchMarket("", undefined, marketSource || undefined);
+                await searchMarket(
+                  "",
+                  categoryFilter !== "all" ? categoryFilter : undefined,
+                  marketSource || undefined,
+                );
               }}
               disabled={isLoading}
               className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${

@@ -15,28 +15,42 @@ const calls = {
   configs: [] as string[],
 };
 let removedResult = true;
+let marketPluginNull = false;
+let installShouldFail = false;
 
 const portStub = {
-  installPackage: async (packageName: string) => ({
-    success: true,
-    name: packageName,
-    version: '1.0.0',
-    path: `/tmp/${packageName}`,
-  }),
+  installPackage: async (packageName: string) => {
+    if (installShouldFail) {
+      return {
+        success: false,
+        name: packageName,
+        error: 'install boom',
+      };
+    }
+    return {
+      success: true,
+      name: packageName,
+      version: '1.0.0',
+      path: `/tmp/${packageName}`,
+    };
+  },
   loadPlugin: async (_pluginId: string) => {
     throw new Error('manifest missing');
   },
-  getMarketPlugin: async (pluginId: string) => ({
-    id: pluginId,
-    name: 'Scoped Plugin',
-    description: 'demo',
-    version: '1.0.0',
-    author: 'tester',
-    tags: [],
-    downloads: 0,
-    rating: 0,
-    updatedAt: '2026-01-01',
-  }),
+  getMarketPlugin: async (pluginId: string) => {
+    if (marketPluginNull) return null;
+    return {
+      id: pluginId,
+      name: 'Scoped Plugin',
+      description: 'demo',
+      version: '1.0.0',
+      author: 'tester',
+      tags: [],
+      downloads: 0,
+      rating: 0,
+      updatedAt: '2026-01-01',
+    };
+  },
   getMarketPluginVersions: async () => [],
   getPluginConfig: async (pluginId: string) => {
     calls.configs.push(pluginId);
@@ -64,6 +78,8 @@ beforeEach(() => {
   calls.removed = [];
   calls.configs = [];
   removedResult = true;
+  marketPluginNull = false;
+  installShouldFail = false;
 });
 
 const {
@@ -155,6 +171,28 @@ describe('插件市场 handler 回归（#111）', () => {
       expect.objectContaining({ success: true, name: DECODED_ID })
     );
     expect(calls.removed).toEqual([DECODED_ID]);
+  });
+
+  test('插件详情不存在返回 404 与 PLUGIN_NOT_FOUND', async () => {
+    marketPluginNull = true;
+    const { res, read } = makeRes();
+    await handlePluginMarketplaceDetail(makeReq(), res, ENCODED_ID);
+    const result = read();
+    expect(result.status).toBe(404);
+    expect(result.body.error).toEqual(
+      expect.objectContaining({ code: 'PLUGIN_NOT_FOUND' })
+    );
+  });
+
+  test('安装失败返回 409 与 PLUGIN_INSTALL_FAILED', async () => {
+    installShouldFail = true;
+    const { res, read } = makeRes();
+    await handlePluginInstall(makeReq('POST'), res, ENCODED_ID);
+    const result = read();
+    expect(result.status).toBe(409);
+    expect(result.body.error).toEqual(
+      expect.objectContaining({ code: 'PLUGIN_INSTALL_FAILED' })
+    );
   });
 
   test('安装成功但加载失败返回 loaded=false 与 loadError', async () => {

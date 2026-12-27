@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+
+const tMock = vi.hoisted(() => (key: string) => key);
+const toastMock = vi.hoisted(() => ({ addToast: vi.fn() }));
+const storeState = vi.hoisted(() => ({
+  searchResults: [],
+  total: 0,
+  installedPlugins: [
+    {
+      id: "p1",
+      name: "Plugin P",
+      description: "demo",
+      version: "1.0.0",
+      author: "tester",
+      enabled: true,
+      path: "",
+    },
+  ],
+  pendingPlugins: [],
+  isLoading: false,
+  operatingId: null as string | null,
+  error: null as string | null,
+  selectedPlugin: null,
+  showDetail: false,
+  confirmUninstallId: null,
+  query: "",
+  page: 1,
+  pageSize: 20,
+  capabilityStates: {},
+  capabilityLoadingId: null,
+  configStates: {},
+  configLoadingId: null,
+  configSavingId: null,
+  selectedPluginVersions: [],
+  searchMarket: vi.fn(async () => {}),
+  loadInstalled: vi.fn(async () => {}),
+  loadPending: vi.fn(async () => {}),
+  install: vi.fn(async () => ({ loaded: true })),
+  uninstall: vi.fn(async () => {}),
+  getPluginDetail: vi.fn(async () => {}),
+  loadCapabilities: vi.fn(async () => {}),
+  saveCapabilities: vi.fn(async () => true),
+  loadConfig: vi.fn(async () => {}),
+  saveConfig: vi.fn(async () => true),
+  setQuery: vi.fn(),
+  clearError: vi.fn(),
+  closeDetail: vi.fn(),
+  promptUninstall: vi.fn(),
+  cancelUninstall: vi.fn(),
+  setPage: vi.fn(async () => {}),
+  isInstalled: vi.fn(() => false),
+}));
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: tMock }),
+  initReactI18next: { type: "3rdParty", init: () => {} },
+}));
+vi.mock("../../../stores/configStore", () => ({
+  useConfigStore: () => ({ config: { theme: "light" } }),
+}));
+vi.mock("../../../stores/toastStore", () => ({
+  useToastStore: () => toastMock,
+}));
+vi.mock("../../../stores/pluginStore", () => ({
+  usePluginStore: () => storeState,
+}));
+
+import PluginMarketPage from "../PluginMarketPage";
+
+async function flush() {
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
+describe("PluginMarketPage 已安装卡片（Issue #598）", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    storeState.operatingId = null;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("操作中禁用已安装卡片卸载按钮", async () => {
+    storeState.operatingId = "p1";
+    render(<PluginMarketPage />);
+    await flush();
+    const button = screen
+      .getByText("pluginMarket.uninstall")
+      .closest("button") as HTMLButtonElement | null;
+    expect(button?.disabled).toBe(true);
+  });
+
+  it("非操作中点击卸载按钮触发确认", async () => {
+    render(<PluginMarketPage />);
+    await flush();
+    fireEvent.click(screen.getByText("pluginMarket.uninstall"));
+    expect(storeState.promptUninstall).toHaveBeenCalledWith("p1");
+  });
+});

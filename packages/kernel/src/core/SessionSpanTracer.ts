@@ -84,6 +84,19 @@ export interface SpanEvent {
   attributes?: Record<string, string | number>;
 }
 
+/** 防御性克隆 Span 记录：读取接口返回值不得反向污染内部状态 */
+function cloneRecord(record: SpanRecord): SpanRecord {
+  return {
+    ...record,
+    context: { ...record.context },
+    attributes: { ...record.attributes },
+    events: record.events.map((event) => ({
+      ...event,
+      ...(event.attributes ? { attributes: { ...event.attributes } } : {}),
+    })),
+  };
+}
+
 /**
  * OTel Span 追踪器
  */
@@ -122,9 +135,9 @@ export class SessionSpanTracer {
     };
 
     const record: SpanRecord = {
-      context,
+      context: { ...context },
       name,
-      attributes: attributes || {},
+      attributes: { ...(attributes ?? {}) },
       startTime: Date.now(),
       endTime: null,
       status: 'unset',
@@ -162,9 +175,9 @@ export class SessionSpanTracer {
     };
 
     const record: SpanRecord = {
-      context,
+      context: { ...context },
       name,
-      attributes: attributes || {},
+      attributes: { ...(attributes ?? {}) },
       startTime: Date.now(),
       endTime: null,
       status: 'unset',
@@ -232,7 +245,7 @@ export class SessionSpanTracer {
     span.events.push({
       name,
       timestamp: Date.now(),
-      attributes,
+      ...(attributes ? { attributes: { ...attributes } } : {}),
     });
   }
 
@@ -240,7 +253,7 @@ export class SessionSpanTracer {
    * 获取所有 Span
    */
   getAllSpans(): SpanRecord[] {
-    return [...this.spans];
+    return this.spans.map(cloneRecord);
   }
 
   /**
@@ -248,14 +261,16 @@ export class SessionSpanTracer {
    * @param traceId 追踪 ID
    */
   getTraceSpans(traceId: string): SpanRecord[] {
-    return this.spans.filter((s) => s.context.traceId === traceId);
+    return this.spans
+      .filter((s) => s.context.traceId === traceId)
+      .map(cloneRecord);
   }
 
   /**
    * 获取所有活跃 Span
    */
   getActiveSpans(): SpanRecord[] {
-    return Array.from(this.activeSpans.values());
+    return Array.from(this.activeSpans.values()).map(cloneRecord);
   }
 
   /**

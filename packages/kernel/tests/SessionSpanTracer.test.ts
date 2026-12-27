@@ -45,3 +45,37 @@ describe('SessionSpanTracer 环形上限与活跃表一致性', () => {
     expect(tracer.getStats()).toMatchObject({ total: 0, active: 0 });
   });
 });
+
+describe('SessionSpanTracer 引用隔离', () => {
+  it('外部修改入参 attributes / 返回 context / 读取记录不污染内部状态', () => {
+    const tracer = new SessionSpanTracer();
+    const attrs = { model: 'm1' };
+    const ctx = tracer.startSpan('op', attrs);
+    const originalSpanId = ctx.spanId;
+    const originalTraceId = ctx.traceId;
+
+    attrs.model = 'hacked';
+    expect(tracer.getAllSpans()[0].attributes.model).toBe('m1');
+
+    tracer.addEvent(ctx, 'evt', { a: 1 });
+    const snap = tracer.getAllSpans()[0];
+    snap.status = 'error';
+    snap.attributes.model = 'mutated';
+    snap.events[0]!.attributes!.a = 99;
+    expect(tracer.getStats().error).toBe(0);
+    expect(tracer.getAllSpans()[0].attributes.model).toBe('m1');
+    expect(tracer.getAllSpans()[0].events[0]?.attributes?.a).toBe(1);
+
+    const activeView = tracer.getActiveSpans()[0];
+    activeView.name = 'mutated-active';
+    expect(tracer.getAllSpans()[0].name).toBe('op');
+
+    ctx.spanId = 'tampered';
+    ctx.traceId = 'tampered-trace';
+    expect(tracer.getAllSpans()[0].context.spanId).toBe(originalSpanId);
+    expect(tracer.getAllSpans()[0].context.traceId).toBe(originalTraceId);
+
+    tracer.endSpan(tracer.getAllSpans()[0].context);
+    expect(tracer.getActiveSpans()).toHaveLength(0);
+  });
+});

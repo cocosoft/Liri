@@ -39,6 +39,8 @@ export interface DeliveryQueueConfig {
   defaultMaxAttempts: number;
   /** completed/failed 历史记录保留期（毫秒，默认 7 天） */
   finishedRetentionMs: number;
+  /** processing 占位超时恢复阈值（毫秒，默认 5 分钟） */
+  processingStaleMs: number;
 }
 
 export interface DeliveryQueueEntry {
@@ -81,12 +83,14 @@ export interface DeliveryQueueStats {
 }
 
 const DEFAULT_FINISHED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const DEFAULT_PROCESSING_STALE_MS = 5 * 60 * 1000;
 
 const DEFAULT_CONFIG: DeliveryQueueConfig = {
   baseRetryDelayMs: 1000,
   maxRetryDelayMs: 60000,
   defaultMaxAttempts: 5,
   finishedRetentionMs: DEFAULT_FINISHED_RETENTION_MS,
+  processingStaleMs: DEFAULT_PROCESSING_STALE_MS,
 };
 
 function rowToEntry(row: any): DeliveryQueueEntry {
@@ -317,6 +321,37 @@ export class DeliveryQueue {
     return true;
   }
 
+  /** 按作业 ID 批量删除投递队列记录（IN 分块，避免 SQLite 变量上限） */
+  async deleteByJobIds(jobIds: string[]): Promise<number> {
+    if (jobIds.length === 0) return 0;
+    const db = this.ensureDb();
+    let deleted = 0;
+    const CHUNK = 500;
+    for (let i = 0; i < jobIds.length; i += CHUNK) {
+      const chunk = jobIds.slice(i, i + CHUNK);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const changes = await new Promise<number>((resolve, reject) => {
+        db.run(
+          `DELETE FROM ${TABLE_DELIVERY_QUEUE} WHERE job_id IN (${placeholders})`,
+          chunk,
+          function (this: { changes?: number }, err: Error | null) {
+            if (err) {
+              handleError(err, {
+                module: 'tasks:cron:delivery',
+                action: '删除作业投递队列记录失败',
+              });
+              reject(err);
+              return;
+            }
+            resolve(this.changes ?? 0);
+          }
+        );
+      });
+      deleted += changes;
+    }
+    return deleted;
+  }
+
   /** 根据 ID 获取投递记录 */
   async getEntry(entryId: string): Promise<DeliveryQueueEntry | undefined> {
     const db = this.ensureDb();
@@ -348,6 +383,41 @@ export class DeliveryQueue {
   }
 
   /** 获取统计信息 */
+  /** 恢复超时的 processing 占位（崩溃遗留）；未耗尽重试次数回 pending，耗尽转 failed */
+  async recoverStaleProcessing(nowMs: number = Date.now()): Promise<number> {
+    const db = this.ensureDb();
+    const staleMs =
+      Number.isFinite(this.config.processingStaleMs) &&
+      this.config.processingStaleMs > 0
+        ? this.config.processingStaleMs
+        : DEFAULT_PROCESSING_STALE_MS;
+    const cutoff = nowMs - staleMs;
+    const rows = await new Promise<Array<{ id: string }>>((resolve, reject) => {
+      db.all(
+        `SELECT id FROM ${TABLE_DELIVERY_QUEUE}
+         WHERE status = 'processing' AND updated_at < ?`,
+        [cutoff],
+        (err: Error | null, result: unknown[]) => {
+          if (err) {
+            handleError(err, {
+              module: 'tasks:cron:delivery',
+              action: '查询超时 processing 失败',
+            });
+            reject(err);
+            return;
+          }
+          resolve((result ?? []) as Array<{ id: string }>);
+        }
+      );
+    });
+    let recovered = 0;
+    for (const row of rows) {
+      await this.markFailed(row.id, 'processing timeout');
+      recovered += 1;
+    }
+    return recovered;
+  }
+
   /** 清理超过保留期的 completed/failed 历史记录（pending/processing 永不清理） */
   async pruneFinished(nowMs: number = Date.now()): Promise<number> {
     const db = this.ensureDb();

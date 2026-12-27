@@ -890,6 +890,29 @@ export class CronJobStore {
    *
    * @returns 删除的作业数
    */
+  async getJobIdsByOwnerPrefix(prefix: string): Promise<string[]> {
+    if (!prefix) return [];
+    const db = this.ensureDb();
+    return new Promise((resolve, reject) => {
+      db.all(
+        `SELECT id FROM ${TABLE_CRON_JOBS}
+         WHERE substr(owner_key, 1, length(?)) = ?`,
+        [prefix, prefix],
+        (err, rows) => {
+          if (err) {
+            handleError(err, {
+              module: 'tasks:cron:store',
+              action: '按归属前缀查询作业失败',
+            });
+            reject(err);
+            return;
+          }
+          resolve((rows as Array<{ id: string }>).map((row) => row.id));
+        }
+      );
+    });
+  }
+
   async deleteByOwnerPrefix(prefix: string): Promise<number> {
     if (!prefix) return 0;
     const db = this.ensureDb();

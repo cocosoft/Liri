@@ -32,6 +32,38 @@ export function advanceReadState(
   };
 }
 
+export interface UnreadSessionLike {
+  updatedAt?: unknown;
+  lastReadAt?: unknown;
+  metadata?: unknown;
+}
+
+/** 2026-12-28 Issue #1718：会话 hasUnread 投影（list 与单条 GET 共用，避免元数据 upsert 误清） */
+export function computeSessionHasUnread(session: UnreadSessionLike): boolean {
+  const meta =
+    session.metadata && typeof session.metadata === 'object'
+      ? (session.metadata as Record<string, unknown>)
+      : undefined;
+  const lastReadAt =
+    typeof meta?.lastReadAt === 'number'
+      ? meta.lastReadAt
+      : typeof session.lastReadAt === 'number'
+        ? session.lastReadAt
+        : undefined;
+  const rawUpdatedAt = session.updatedAt;
+  const updatedAtMs =
+    typeof rawUpdatedAt === 'number'
+      ? rawUpdatedAt
+      : typeof rawUpdatedAt === 'string'
+        ? Date.parse(rawUpdatedAt)
+        : NaN;
+  return (
+    lastReadAt !== undefined &&
+    Number.isFinite(updatedAtMs) &&
+    updatedAtMs > lastReadAt
+  );
+}
+
 export interface ArchivableSession {
   archivedAt?: unknown;
 }

@@ -201,6 +201,45 @@ describe("VoiceInputButton · 健康检测资源释放", () => {
   });
 });
 
+describe("VoiceInputButton · 分析启动失败清理", () => {
+  it("startAudioAnalysis 失败时停止已启动的 MediaRecorder", async () => {
+    const getUserMedia = vi
+      .fn()
+      .mockImplementation(async () => makeStream().stream);
+    setMediaDevices({ getUserMedia });
+
+    let audioContextCount = 0;
+    class SecondAudioContextFails extends FakeAudioContext {
+      constructor() {
+        super();
+        audioContextCount++;
+        if (audioContextCount >= 2) {
+          throw new Error("analysis audio context failed");
+        }
+      }
+    }
+    vi.stubGlobal("AudioContext", SecondAudioContextFails);
+
+    const { container, unmount } = render(<VoiceInputButton isDark={false} />);
+    const button = container.querySelector("button")!;
+
+    fireEvent.mouseDown(button);
+    await waitFor(() => expect(recorderInstances).toHaveLength(1), {
+      timeout: 1500,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const recorder = recorderInstances[0] as unknown as {
+      state: string;
+      stop: ReturnType<typeof vi.fn>;
+    };
+    expect(recorder.state).toBe("inactive");
+    expect(recorder.stop).toHaveBeenCalled();
+    expect(useVoiceStore.getState().isRecording).toBe(false);
+    unmount();
+  });
+});
+
 describe("VoiceInputButton · 可访问性", () => {
   it("提供 aria 属性，并支持空格键按下/松开触发录音", async () => {
     const getUserMedia = vi

@@ -405,13 +405,16 @@ export class CronJobStore {
   async markJobRunning(jobId: string, runningAtMs: number): Promise<void> {
     const db = this.ensureDb();
     const sql = `UPDATE ${TABLE_CRON_JOBS}
-      SET state = '${CRON_JOB_STATE.running}', running_at_ms = ?, updated_at = ?
+      SET state = '${CRON_JOB_STATE.running}',
+          running_at_ms = ?,
+          heartbeat_at = ?,
+          updated_at = ?
       WHERE id = ? AND state = '${CRON_JOB_STATE.scheduled}'`;
 
     return new Promise((resolve, reject) => {
       db.run(
         sql,
-        [runningAtMs, Date.now(), jobId],
+        [runningAtMs, runningAtMs, Date.now(), jobId],
         function (this: { changes?: number }, err: Error | null) {
           if (err) {
             handleError(err, {

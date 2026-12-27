@@ -345,18 +345,8 @@ export class MemoryStoreImpl implements MemoryStore {
    * 无需落盘，静默跳过（避免 flushBatch 报错 + 后续断言误读为丢写）。
    */
   private async atomicWrite(filePath: string, content: string): Promise<void> {
-    if (!existsSync(dirname(filePath))) return;
-    try {
-      await writeFileAtomic(filePath, content);
-    } catch (err) {
-      if (
-        (err as NodeJS.ErrnoException).code === "ENOENT" &&
-        !existsSync(dirname(filePath))
-      ) {
-        return;
-      }
-      throw err;
-    }
+    // GitHub #484：writeFileAtomic 自带 mkdir(parent,{recursive:true})；不再静默跳过父目录缺失
+    await writeFileAtomic(filePath, content);
   }
 
   /**

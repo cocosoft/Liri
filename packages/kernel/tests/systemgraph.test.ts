@@ -273,3 +273,58 @@ describe('防御性拷贝：快照与读取接口不泄漏内部引用', () => {
     expect(g.getNode('a')?.label).toBe('orig');
   });
 });
+
+describe('根因候选：同距离选择最高因果权重路径', () => {
+  it('平行边场景选 dependsOn 而非先遍历到的 assignedTo', () => {
+    const g = new SystemGraph();
+    g.addNode({ id: 'a', kind: 'task' });
+    g.addNode({ id: 'failed', kind: 'task' });
+    g.addEdge({
+      from: 'a',
+      to: 'failed',
+      kind: 'assignedTo',
+      evidenceRef: 'weak',
+    });
+    g.addEdge({
+      from: 'a',
+      to: 'failed',
+      kind: 'dependsOn',
+      evidenceRef: 'strong',
+    });
+
+    const candidates = g.findRootCauseCandidates('failed');
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].nodeId).toBe('a');
+    expect(candidates[0].score).toBe(EDGE_CAUSAL_WEIGHT.dependsOn);
+    expect(candidates[0].pathEvidenceRefs).toEqual(['strong']);
+    expect(candidates[0].path.map((e) => e.kind)).toEqual(['dependsOn']);
+  });
+
+  it('同距离多路径到达同一节点时选更强权重路径（含证据链）', () => {
+    const g = new SystemGraph();
+    for (const id of ['failed', 'p1', 'p2', 'z']) {
+      g.addNode({ id, kind: 'task' });
+    }
+    g.addEdge({ from: 'p1', to: 'failed', kind: 'assignedTo' });
+    g.addEdge({ from: 'p2', to: 'failed', kind: 'assignedTo' });
+    g.addEdge({
+      from: 'z',
+      to: 'p1',
+      kind: 'assignedTo',
+      evidenceRef: 'weak-path',
+    });
+    g.addEdge({
+      from: 'z',
+      to: 'p2',
+      kind: 'dependsOn',
+      evidenceRef: 'strong-path',
+    });
+
+    const candidates = g.findRootCauseCandidates('failed');
+    const zCandidates = candidates.filter((c) => c.nodeId === 'z');
+    expect(zCandidates).toHaveLength(1);
+    expect(zCandidates[0].distance).toBe(2);
+    expect(zCandidates[0].score).toBe(EDGE_CAUSAL_WEIGHT.dependsOn / 2);
+    expect(zCandidates[0].pathEvidenceRefs).toEqual(['strong-path']);
+  });
+});

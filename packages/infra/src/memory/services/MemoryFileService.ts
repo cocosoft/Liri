@@ -1,3 +1,4 @@
+import matter from 'gray-matter';
 import { isAbsolute, join, relative, resolve } from 'path';
 import { getFsImplementation } from '@openliri/infra/utils/fsOperations';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -264,22 +265,21 @@ export async function listMemoryFiles(memoryDir: string): Promise<
           /^---\r?\n([\s\S]*?)\r?\n---\r?\n/
         );
         if (frontmatterMatch) {
-          const frontmatter = frontmatterMatch[1];
-          const typeMatch = frontmatter.match(/type:\s*["']?(\w+)["']?/);
-          const titleMatch = frontmatter.match(
-            /name:\s*["']?([^\r\n"']+)["']?/
-          );
-          const descriptionMatch = frontmatter.match(
-            /description:\s*["']?([^\r\n"']+)["']?/
-          );
-
+          // GitHub #1093：用 YAML 解析器按真实引号/标量读取，避免单引号/连字符被正则截断
+          const parsed = matter(content).data as Record<string, unknown>;
+          const asText = (value: unknown): string =>
+            typeof value === 'string'
+              ? value.trim()
+              : typeof value === 'number' || typeof value === 'boolean'
+                ? String(value).trim()
+                : '';
+          const title = asText(parsed.name);
+          const type = asText(parsed.type);
           files.push({
             filename: dirent.name,
-            type: typeMatch ? typeMatch[1].trim() : 'unknown',
-            title: titleMatch
-              ? titleMatch[1].trim()
-              : dirent.name.replace('.md', ''),
-            description: descriptionMatch ? descriptionMatch[1].trim() : '',
+            type: type || 'unknown',
+            title: title || dirent.name.replace('.md', ''),
+            description: asText(parsed.description),
           });
         }
       }

@@ -45,3 +45,10 @@ if (data.vectorStore && typeof data.vectorStore === 'object' && !Array.isArray(d
 - vectorStore 非法字段被纠正/忽略，合法配置保留；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #482`。
+
+## 实施结果（2026-12-27）
+
+- `KnowledgeConfig.sanitizeData` 对 vectorStore 校验 type/topK/minScore（默认 jsonl/5/0.3，非法回退 fallback），非对象忽略。
+- 新增 `app/tests/knowledge/configVectorStoreValidation.test.ts`（1 pass）。
+- 关联 issue：#482（提交 `Fixes #482` 后关闭）。
+

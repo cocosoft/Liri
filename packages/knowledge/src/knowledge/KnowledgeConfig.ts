@@ -241,8 +241,19 @@ export class KnowledgeConfig {
           ? data.ocrEnabled
           : (fallback.ocrEnabled ?? false),
     };
-    if (data.vectorStore) {
-      result.vectorStore = { ...data.vectorStore };
+    const vs = data.vectorStore;
+    if (vs && typeof vs === 'object' && !Array.isArray(vs)) {
+      const fb = fallback.vectorStore ?? {
+        type: 'jsonl' as const,
+        topK: 5,
+        minScore: 0.3,
+      };
+      result.vectorStore = {
+        type:
+          vs.type === 'jsonl' || vs.type === 'sqlite_vec' ? vs.type : fb.type,
+        topK: validNumber(vs.topK, fb.topK, { min: 1, integer: true }),
+        minScore: validNumber(vs.minScore, fb.minScore, { min: 0, max: 1 }),
+      };
     }
     return result;
   }
@@ -325,13 +336,27 @@ export class KnowledgeConfig {
     const l = this.data.linter;
     const sc = this.data.scheduler;
     const c = this.data.compiler;
+    const vs = this.data.vectorStore;
     return [
       `search.keywordWeight: ${s.keywordWeight}${envNumber('KNOWLEDGE_KEYWORD_WEIGHT', NaN) === s.keywordWeight ? ' (env)' : ''}`,
       `search.semanticWeight: ${s.semanticWeight}${envNumber('KNOWLEDGE_SEMANTIC_WEIGHT', NaN) === s.semanticWeight ? ' (env)' : ''}`,
       `search.semanticThreshold: ${s.semanticThreshold}`,
+      `search.knowledgeDocBoost: ${s.knowledgeDocBoost}`,
       `linter.staleDays: ${l.staleDays}${envNumber('KNOWLEDGE_STALE_DAYS', NaN) === l.staleDays ? ' (env)' : ''}`,
+      `linter.maxIssues: ${l.maxIssues}`,
       `scheduler.intervalMs: ${sc.intervalMs}`,
+      `scheduler.runOnStart: ${sc.runOnStart}`,
+      `compiler.minPagesPerFile: ${c.minPagesPerFile}`,
       `compiler.maxPagesPerFile: ${c.maxPagesPerFile}`,
+      `compiler.qualityLintThreshold: ${c.qualityLintThreshold}`,
+      `ocrEnabled: ${this.data.ocrEnabled ?? false}`,
+      ...(vs
+        ? [
+            `vectorStore.type: ${vs.type}`,
+            `vectorStore.topK: ${vs.topK}`,
+            `vectorStore.minScore: ${vs.minScore}`,
+          ]
+        : []),
     ].join('\n');
   }
 

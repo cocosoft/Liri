@@ -8,7 +8,13 @@
  */
 
 import { join } from 'path';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'fs';
 import { resolveDataDir } from '@openliri/infra/environment';
 import { randomUUID } from 'crypto';
 import type { ProjectContextType } from '@shared/types/project-context';
@@ -125,6 +131,52 @@ async function writeContextsToItemsDb(
     written.push(ctx);
   }
   return written;
+}
+
+interface LegacyArtifactEntry {
+  id: string;
+  projectId: string;
+  kind: string;
+  title: string;
+  content: string;
+  createdAt: string;
+  /** D3/M5：关联的需求 ID（产物证据 → 需求映射） */
+  requirementId?: string;
+}
+
+/** 读取 legacy artifacts.json；损坏/非数组时先备份原始字节再返回空数组 */
+function readLegacyArtifacts(artifactsPath: string): LegacyArtifactEntry[] {
+  if (!existsSync(artifactsPath)) return [];
+  try {
+    const parsed = JSON.parse(readFileSync(artifactsPath, 'utf-8'));
+    if (!Array.isArray(parsed)) {
+      throw new Error('artifacts.json 内容不是数组');
+    }
+    return parsed as LegacyArtifactEntry[];
+  } catch (e) {
+    // 损坏文件先备份原始字节，避免后续写入直接覆盖丢失
+    const backupPath = `${artifactsPath}.corrupt-${Date.now()}.bak`;
+    try {
+      renameSync(artifactsPath, backupPath);
+      logger.warn('构件文件损坏，已备份原文件', {
+        path: artifactsPath,
+        backupPath,
+        error: String(e),
+      });
+    } catch (backupErr) {
+      logger.error('构件文件损坏且备份失败', {
+        path: artifactsPath,
+        error: String(e),
+        backupError: String(backupErr),
+      });
+      throw e;
+    }
+    void handleError(e, {
+      module: 'project:ImplicitEngine',
+      action: 'readLegacyArtifacts',
+    });
+    return [];
+  }
 }
 
 export class ImplicitEngineHook {
@@ -430,24 +482,7 @@ export class ImplicitEngineHook {
           await itemStore.close().catch(() => {});
         }
       } else {
-        interface ArtifactEntry {
-          id: string;
-          projectId: string;
-          kind: string;
-          title: string;
-          content: string;
-          createdAt: string;
-          /** D3/M5：关联的需求 ID（产物证据 → 需求映射） */
-          requirementId?: string;
-        }
-        let artifacts: ArtifactEntry[] = [];
-        if (existsSync(artifactsPath)) {
-          try {
-            artifacts = JSON.parse(readFileSync(artifactsPath, 'utf-8'));
-          } catch {
-            artifacts = [];
-          }
-        }
+        const artifacts = readLegacyArtifacts(artifactsPath);
 
         for (const del of deliverables) {
           const exists = artifacts.some((a) => a.title === del.slice(0, 80));
@@ -467,11 +502,9 @@ export class ImplicitEngineHook {
         }
 
         if (result.deliverables > 0) {
-          writeFileSync(
-            artifactsPath,
-            JSON.stringify(artifacts, null, 2),
-            'utf-8'
-          );
+          const tmpPath = `${artifactsPath}.tmp`;
+          writeFileSync(tmpPath, JSON.stringify(artifacts, null, 2), 'utf-8');
+          renameSync(tmpPath, artifactsPath);
         }
       }
 

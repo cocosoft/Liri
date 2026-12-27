@@ -26,6 +26,11 @@ import { handleError } from '@openliri/infra/error';
 
 const logger = getLogger('project:HistoryStore');
 
+/** 本地日期文件名 YYYY-MM-DD（与历史文件按本地日期归档口径一致） */
+function formatLocalDate(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 export type HistoryEntryType =
   | 'message'
   | 'decision'
@@ -65,8 +70,11 @@ export class ProjectHistoryStore {
 
   private get todayFile(): string {
     const now = new Date();
-    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    return join(this.historyRoot, this.projectId, `${date}.jsonl`);
+    return join(
+      this.historyRoot,
+      this.projectId,
+      `${formatLocalDate(now)}.jsonl`
+    );
   }
 
   private ensureDir(): void {
@@ -96,16 +104,22 @@ export class ProjectHistoryStore {
     const dir = join(this.historyRoot, this.projectId);
     if (!existsSync(dir)) return [];
 
+    const sinceMs = since ? Date.parse(since) : Number.NaN;
+    const hasSinceMs = since !== undefined && !Number.isNaN(sinceMs);
+    const sinceFileDate = hasSinceMs
+      ? formatLocalDate(new Date(sinceMs))
+      : since?.slice(0, 10);
+
     const files = readdirSync(dir)
       .filter((f) => f.endsWith('.jsonl'))
       .sort(); // 按日期排序
 
     const entries: HistoryEntry[] = [];
     for (const file of files) {
-      // 日期过滤
-      if (since) {
+      // 日期过滤（本地日期文件名口径）
+      if (sinceFileDate) {
         const fileDate = file.replace('.jsonl', '');
-        if (fileDate < since.slice(0, 10)) continue;
+        if (fileDate < sinceFileDate) continue;
       }
 
       try {
@@ -114,7 +128,14 @@ export class ProjectHistoryStore {
         for (const line of lines) {
           try {
             const entry = JSON.parse(line) as HistoryEntry;
-            if (since && entry.ts < since) continue;
+            if (since) {
+              const entryMs = Date.parse(entry.ts);
+              if (hasSinceMs && !Number.isNaN(entryMs)) {
+                if (entryMs < sinceMs) continue;
+              } else if (entry.ts < since) {
+                continue;
+              }
+            }
             entries.push(entry);
           } catch {
             /* skip malformed line */

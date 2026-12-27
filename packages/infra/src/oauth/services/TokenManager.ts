@@ -280,7 +280,10 @@ export class TokenManager {
    */
   async revokeToken(serverKey: string): Promise<void> {
     const revokeCb = this.revokeCallbacks.get(serverKey);
-    const cached = this.tokenCache.get(serverKey);
+    let cached = this.tokenCache.get(serverKey);
+    if (!cached) {
+      cached = await this.loadTokenFromStorage(serverKey);
+    }
     if (revokeCb) {
       try {
         await revokeCb(cached?.accessToken);
@@ -306,7 +309,17 @@ export class TokenManager {
    * 撤销所有 Token
    */
   async revokeAll(): Promise<void> {
-    const keys = Array.from(this.tokenCache.keys());
+    const keys = new Set<string>(this.tokenCache.keys());
+    try {
+      const storedKeys = await this.storage.listKeys();
+      for (const key of storedKeys) keys.add(key);
+    } catch (err) {
+      logger.warn(
+        `Failed to list persisted tokens during revokeAll: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    }
     for (const key of keys) {
       await this.revokeToken(key);
     }

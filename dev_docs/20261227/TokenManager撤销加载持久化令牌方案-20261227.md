@@ -55,14 +55,14 @@
   → 磁盘-only token 也会走 revokeToken 加载并触发 revokeCallback（如果注册），之后 deleteAllTokens 兜底清理损坏/残留。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage；afterEach 恢复；清理回调）：
+- [x] **Step 1: 写失败测试**（临时 storage 替换 TokenManager 私有 storage；afterEach 恢复；清理回调）：
   - 预写 disk token 'disk-key'（未过期，含 accessToken）；manager.clearAllTokens()；注册 `revokeCallbacks.set('disk-key', async (token)=>{ captured=token; })`；调用 `await manager.revokeToken('disk-key')` ⇒ captured 为持久化 accessToken（当前 undefined 失败，因缓存空）；storage.loadToken null；
   - 另预写 disk-only 'disk-two'；clearAllTokens；注册回调；`await manager.revokeAll()` ⇒ 回调收到 'disk-two' 的 accessToken（当前 keys 仅内存空 → 未调用/捕获 undefined 失败）；storage 清理；内存清空；
   - 既有 tokenManagerRevokeAllDisk / oauthServiceRevokeAllDisk / oauthTokenLifecycle 回归。
-- [ ] **Step 2: 验证失败**：回调未收到/未调用。
-- [ ] **Step 3: 最小实现**：revokeToken 加载 + revokeAll 合并 keys。
-- [ ] **Step 4: 验证通过**：新测试 + TokenManager/OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：回调未收到/未调用。
+- [x] **Step 3: 最小实现**：revokeToken 加载 + revokeAll 合并 keys。
+- [x] **Step 4: 验证通过**：新测试 + TokenManager/OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

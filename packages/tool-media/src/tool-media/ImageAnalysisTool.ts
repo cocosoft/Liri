@@ -1580,20 +1580,38 @@ export class ImageAnalysisTool extends BaseTool {
     metaA: ImageMetadata,
     metaB: ImageMetadata
   ): CompareAnalysis {
+    // Issue #1389：尺寸缺失时 undefined === undefined 不能误判为尺寸相同
+    const widthA = metaA.width;
+    const heightA = metaA.height;
+    const widthB = metaB.width;
+    const heightB = metaB.height;
+    const hasDimensions =
+      typeof widthA === 'number' &&
+      typeof heightA === 'number' &&
+      typeof widthB === 'number' &&
+      typeof heightB === 'number' &&
+      Number.isFinite(widthA) &&
+      Number.isFinite(heightA) &&
+      Number.isFinite(widthB) &&
+      Number.isFinite(heightB) &&
+      widthA > 0 &&
+      heightA > 0 &&
+      widthB > 0 &&
+      heightB > 0;
     const sameDimensions =
-      metaA.width === metaB.width && metaA.height === metaB.height;
+      hasDimensions && widthA === widthB && heightA === heightB;
     const sameFormat = metaA.format === metaB.format;
     const sizeRatio = metaB.fileSize > 0 ? metaA.fileSize / metaB.fileSize : 0;
     let dimensionDiff = '';
-    if (metaA.width && metaB.width && metaA.height && metaB.height) {
+    if (hasDimensions) {
       if (!sameDimensions) {
-        dimensionDiff = `${metaA.width}x${metaA.height} (${metaA.width * metaA.height} px) vs ${metaB.width}x${metaB.height} (${metaB.width * metaB.height} px)`;
+        dimensionDiff = `${widthA}x${heightA} (${widthA * heightA} px) vs ${widthB}x${heightB} (${widthB * heightB} px)`;
       }
     } else {
       dimensionDiff = 'Dimensions unknown for one or both images';
     }
     const aspectRatioDiff =
-      metaA.aspectRatio && metaB.aspectRatio
+      hasDimensions && metaA.aspectRatio && metaB.aspectRatio
         ? Math.abs(metaA.aspectRatio - metaB.aspectRatio) /
           Math.max(metaA.aspectRatio, metaB.aspectRatio)
         : 0;

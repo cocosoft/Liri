@@ -118,6 +118,7 @@ export async function migrateDirectory(
     const entries = await readdir(dirPath, { recursive: true });
     for (const entry of entries) {
       if (typeof entry !== 'string' || !entry.endsWith('.md')) continue;
+      if (entry.split(/[\\/]/).some((seg) => seg.startsWith('.'))) continue;
       const fullPath = join(dirPath, entry);
       try {
         const stats = await stat(fullPath);

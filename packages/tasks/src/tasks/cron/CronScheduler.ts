@@ -3,6 +3,7 @@
  * 基于 SQLite 持久化实现跨进程安全的任务调度与执行
  */
 
+import { createHash } from 'crypto';
 import { getLogger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { CRON_RUNNING_JOB_STALE_MS } from '@openliri/infra/constants';
@@ -237,6 +238,14 @@ export class CronScheduler implements SchedulerLifecycle {
     await this.refreshTotalJobs();
 
     if (this.deliveryQueue) {
+      try {
+        await this.deliveryQueue.pruneFinished();
+      } catch (pruneErr) {
+        logger.warn('[CronScheduler] 清理投递队列历史失败', {
+          error:
+            pruneErr instanceof Error ? pruneErr.message : String(pruneErr),
+        });
+      }
       this.retryTimer = new SafeInterval({
         name: 'tasks:cron:deliveryRetry',
         unref: true,
@@ -1508,44 +1517,84 @@ export class CronScheduler implements SchedulerLifecycle {
   async processDeliveries(): Promise<number> {
     if (!this.deliveryQueue) return 0;
 
-    return this.deliveryQueue.processNext(async (entry: DeliveryQueueEntry) => {
-      const job = await this.store.getJob(entry.jobId);
-      if (!job) {
-        logger.warning('[CronScheduler] 投递重试：作业已不存在', {
-          jobId: entry.jobId,
-        });
-        return false;
-      }
+    let rawDbPath: unknown;
+    try {
+      rawDbPath =
+        typeof this.deliveryQueue.getDbPath === 'function'
+          ? this.deliveryQueue.getDbPath()
+          : '';
+    } catch {
+      // @ignore-catch — 测试假队列未暴露路径时回退共享内存锁名
+      rawDbPath = '';
+    }
+    const dbLockKey =
+      typeof rawDbPath === 'string' && rawDbPath.trim() ? rawDbPath : 'memory';
+    const lockHash = createHash('sha1')
+      .update(dbLockKey)
+      .digest('hex')
+      .slice(0, 16);
+    const { createCronLock } = await import('../CrossProcessLock');
+    const lock = createCronLock(`delivery-retry-${lockHash}`);
+    if (!lock.tryAcquire()) {
+      return 0;
+    }
 
-      if (!this.callbacks.dispatchDelivery) {
-        logger.warning('[CronScheduler] 投递重试：未设置投递处理器');
-        return false;
-      }
+    try {
+      const processed = await this.deliveryQueue.processNext(
+        async (entry: DeliveryQueueEntry) => {
+          const job = await this.store.getJob(entry.jobId);
+          if (!job) {
+            logger.warning('[CronScheduler] 投递重试：作业已不存在', {
+              jobId: entry.jobId,
+            });
+            return false;
+          }
 
-      const payload = entry.payload;
-      await this.dispatchDeliveryWithSpan(job, {
-        success: payload.result.success,
-        output: payload.result.output,
-        finalResponse: payload.result.finalResponse,
-        error: payload.result.error,
-        durationMs: payload.result.durationMs,
-      });
+          if (!this.callbacks.dispatchDelivery) {
+            logger.warning('[CronScheduler] 投递重试：未设置投递处理器');
+            return false;
+          }
 
-      const runLogEntryId = payload.runLogEntryId;
-      if (runLogEntryId && this.runLog) {
+          const payload = entry.payload;
+          await this.dispatchDeliveryWithSpan(job, {
+            success: payload.result.success,
+            output: payload.result.output,
+            finalResponse: payload.result.finalResponse,
+            error: payload.result.error,
+            durationMs: payload.result.durationMs,
+          });
+
+          const runLogEntryId = payload.runLogEntryId;
+          if (runLogEntryId && this.runLog) {
+            try {
+              await this.runLog.updateDeliveryStatus(runLogEntryId, 'ok');
+            } catch (logErr) {
+              logger.warning('[CronScheduler] 回写投递成功日志失败', {
+                jobId: entry.jobId,
+                runLogEntryId,
+                error:
+                  logErr instanceof Error ? logErr.message : String(logErr),
+              });
+            }
+          }
+
+          return true;
+        }
+      );
+      if (processed > 0) {
         try {
-          await this.runLog.updateDeliveryStatus(runLogEntryId, 'ok');
-        } catch (logErr) {
-          logger.warning('[CronScheduler] 回写投递成功日志失败', {
-            jobId: entry.jobId,
-            runLogEntryId,
-            error: logErr instanceof Error ? logErr.message : String(logErr),
+          await this.deliveryQueue.pruneFinished();
+        } catch (pruneErr) {
+          logger.warn('[CronScheduler] 清理投递队列历史失败', {
+            error:
+              pruneErr instanceof Error ? pruneErr.message : String(pruneErr),
           });
         }
       }
-
-      return true;
-    });
+      return processed;
+    } finally {
+      lock.release();
+    }
   }
 
   /** Task 3-2：投递 OTel span（不改变投递语义/错误传播） */

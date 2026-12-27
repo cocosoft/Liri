@@ -45,11 +45,11 @@ function makeReq(url: string, body?: unknown): unknown {
   return req;
 }
 
-async function callHandler(
+async function callHandlerRaw(
   handler: (req: never, res: never) => Promise<void>,
   url: string,
   body?: unknown
-): Promise<{ status: number; body: Record<string, unknown> }> {
+): Promise<{ status: number; payload: string }> {
   let status = 0;
   let payload = '';
   const res = {
@@ -61,6 +61,15 @@ async function callHandler(
     },
   };
   await handler(makeReq(url, body) as never, res as never);
+  return { status, payload };
+}
+
+async function callHandler(
+  handler: (req: never, res: never) => Promise<void>,
+  url: string,
+  body?: unknown
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const { status, payload } = await callHandlerRaw(handler, url, body);
   return {
     status,
     body: payload ? (JSON.parse(payload) as Record<string, unknown>) : {},
@@ -102,6 +111,37 @@ describe('日历 handlers 错误映射', () => {
     );
     expect(missing.status).toBe(404);
     expect(String(missing.body.message)).toContain('不存在');
+  });
+
+  it('handleCalendarExport：query/尾斜杠不污染 id；status 更新带 query 正常', async () => {
+    const { CalendarTool } =
+      await import('@openliri/office/calendar/CalendarTool');
+    const cal = new CalendarTool();
+    const event = await cal.add({
+      summary: '导出测试',
+      start: '2026-01-01T10:00:00Z',
+      end: '2026-01-01T11:00:00Z',
+    });
+
+    const withQuery = await callHandlerRaw(
+      handleCalendarExport,
+      `/v1/calendar/export/${event.id}?download=1`
+    );
+    expect(withQuery.status).toBe(200);
+    expect(withQuery.payload.startsWith('BEGIN:VCALENDAR')).toBe(true);
+
+    const withSlash = await callHandlerRaw(
+      handleCalendarExport,
+      `/v1/calendar/export/${event.id}/`
+    );
+    expect(withSlash.status).toBe(200);
+
+    const statusUpdate = await callHandler(
+      handleCalendarUpdateStatus,
+      `/v1/calendar/events/${event.id}/status?foo=1`,
+      { status: 'completed' }
+    );
+    expect(statusUpdate.status).toBe(200);
   });
 
   it('handleCalendarUpdateStatus：不存在日程 ⇒ 404，非法状态 ⇒ 400', async () => {

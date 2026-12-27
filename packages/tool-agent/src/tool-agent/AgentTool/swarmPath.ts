@@ -331,6 +331,14 @@ export function buildSwarmExecutor(
     );
     const effectiveAllowedTools =
       resolveEffectiveAllowedTools(taskAllowedTools);
+    // issue #841：显式空交集不能交给 filterToolPool（其空数组=未限制）⇒ 直接空集
+    // 触发下方空池 fail-closed；仅 undefined 才表示「未指定白名单」。
+    if (
+      effectiveAllowedTools !== undefined &&
+      effectiveAllowedTools.length === 0
+    ) {
+      return { definitions: [], instances: new Map() };
+    }
     // memo 键**必须**含生效白/黑名单：否则"同类别、不同定义侧约束"的两个 worker 会复用
     // 同一份工具集 ⇒ 后者的约束被前者的缓存吞掉（静默失效）。
     const cacheKey = `${[...categories].sort().join('|')}::${[

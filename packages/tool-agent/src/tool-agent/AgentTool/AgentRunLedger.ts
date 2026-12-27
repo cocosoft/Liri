@@ -20,6 +20,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { getRequestPrincipalKey } from '@openliri/kernel/identity/requestScope.js';
 import type { AgentType } from './types';
 
 const logger = getLogger('tools:AgentTool:AgentRunLedger');
@@ -47,6 +48,11 @@ export interface AgentRunEntry {
   status: AgentRunStatus;
   /** 归属父会话（O10a：控制面按会话校验归属用） */
   sessionId?: string;
+  /**
+   * 请求身份归属键（issue #394）：仅用于活跃投影按租户/身份过滤，
+   * 不进入 `AgentRunView` 对外投影。
+   */
+  ownerKey?: string;
   /**
    * P1-C（2026-09-21）：占用的**并发槽位数**。
    *
@@ -167,7 +173,7 @@ export interface AgentRunFactsPort {
   recentCount(): number;
   view(agentId: string): AgentRunView | undefined;
   viewActive(agentId: string): AgentRunView | undefined;
-  listActive(): AgentRunView[];
+  listActive(ownerKey?: string): AgentRunView[];
   ownerSessionId(agentId: string): string | undefined;
 }
 
@@ -267,6 +273,7 @@ export class AgentRunLedger implements AgentRunLedgerPort {
       startTime: params.startTime ?? Date.now(),
       status: 'running',
       sessionId: params.sessionId,
+      ownerKey: getRequestPrincipalKey(),
       registryAgentId: params.registryAgentId,
       // 非法值（NaN / ≤0）一律折回 1，避免污染 `liveCount`
       weight: AgentRunLedger.normalizeWeight(params.weight),
@@ -357,6 +364,9 @@ export class AgentRunLedger implements AgentRunLedgerPort {
       if (!existing.sessionId && params.sessionId) {
         existing.sessionId = params.sessionId;
       }
+      if (!existing.ownerKey) {
+        existing.ownerKey = getRequestPrincipalKey();
+      }
       return existing;
     }
     const entry: AgentRunEntry = {
@@ -366,6 +376,7 @@ export class AgentRunLedger implements AgentRunLedgerPort {
       startTime: params.startTime ?? Date.now(),
       status: 'running',
       sessionId: params.sessionId,
+      ownerKey: getRequestPrincipalKey(),
       // 0 = 由调用方的批次预留覆盖；`liveCount()` 按其累加 ⇒ 加 0，不重复计额度
       weight: 0,
     };
@@ -541,9 +552,14 @@ export class AgentRunLedger implements AgentRunLedgerPort {
     return agent ? AgentRunLedger.toView(agent) : undefined;
   }
 
-  /** 活跃条目列表（每项为新建投影对象） */
-  listActive(): AgentRunView[] {
-    return Array.from(this.active.values()).map(AgentRunLedger.toView);
+  /** 活跃条目列表（每项为新建投影对象；传 ownerKey 时仅返回该身份归属项） */
+  listActive(ownerKey?: string): AgentRunView[] {
+    const entries = Array.from(this.active.values());
+    const scoped =
+      ownerKey === undefined
+        ? entries
+        : entries.filter((entry) => entry.ownerKey === ownerKey);
+    return scoped.map(AgentRunLedger.toView);
   }
 
   /** 归因表当前条目数（供测试与观测） */

@@ -21,6 +21,7 @@ import {
 } from '@openliri/infra/utils/toolContract/Tool';
 import { ToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract';
+import { getRequestPrincipalKey } from '@openliri/kernel/identity/requestScope.js';
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { WorkspaceGit } from '@modules/workspaces/WorkspaceGit';
 import {
@@ -1824,7 +1825,7 @@ export class AgentTool implements Tool {
     registryAgentId?: string;
     roleAgentId?: string;
   }> {
-    return this._ledger.listActive();
+    return this._ledger.listActive(getRequestPrincipalKey());
   }
 
   /** 向活跃子代理信箱投递追加消息（followup_task 直连；run 结束如实失败） */

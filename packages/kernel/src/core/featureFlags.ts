@@ -1003,7 +1003,8 @@ export function feature(name: FeatureFlag): boolean {
 export function setBuildVariantFlags(
   flags: Readonly<Record<string, boolean>>
 ): void {
-  variantFlags = flags;
+  // 冻结克隆：外部修改原对象或后续快照均不得改变已生效的变体层
+  variantFlags = Object.freeze({ ...flags });
 }
 
 /** 变体层是否已注入（诊断 / 自证用） */
@@ -1015,7 +1016,7 @@ export function isBuildVariantFlagsInitialized(): boolean {
 export function getBuildVariantFlags(): Readonly<
   Record<string, boolean>
 > | null {
-  return variantFlags;
+  return variantFlags ? { ...variantFlags } : null;
 }
 
 /** 仅测试用：清空注入状态（生产不应调用） */

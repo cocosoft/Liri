@@ -294,6 +294,19 @@ describe('featureFlags：三级解析与注入时序', () => {
     }
   });
 
+  it('外部修改注入对象或快照不改变已生效的变体标志', () => {
+    asTestEnv(() => {
+      const flags = { UNATTENDED_MODE: true };
+      setBuildVariantFlags(flags);
+      flags.UNATTENDED_MODE = false;
+      expect(feature('UNATTENDED_MODE')).toBe(true);
+
+      const snapshot = getBuildVariantFlags()!;
+      (snapshot as Record<string, boolean>).UNATTENDED_MODE = false;
+      expect(feature('UNATTENDED_MODE')).toBe(true);
+    });
+  });
+
   it('注入可重复覆盖；reset 后回到「未注入」', () => {
     setBuildVariantFlags({ SANDBOX: false });
     expect(getBuildVariantFlags()).toEqual({ SANDBOX: false });

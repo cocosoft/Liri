@@ -1201,9 +1201,12 @@ export class TTSRegistry {
       provider: provider.name,
     });
 
+    // 缓存键使用解析后的真实 Provider，避免默认 Provider 切换后命中旧音频
+    const cacheProviderName = providerName ?? provider.name;
+
     // 缓存检查
     if (!skipCache) {
-      const cached = ttsCache.get(options, providerName);
+      const cached = ttsCache.get(options, cacheProviderName);
       if (cached) {
         return cached;
       }
@@ -1282,7 +1285,7 @@ export class TTSRegistry {
         };
 
         // 写入缓存
-        ttsCache.set(options, result, providerName);
+        ttsCache.set(options, result, cacheProviderName);
 
         logger.info('TTS 分片合成完成', {
           totalChars,

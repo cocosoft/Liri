@@ -223,10 +223,10 @@ export class ToolFilterManager {
    */
   getFilteredTools(useCache: boolean = true): FilterResult {
     if (useCache && this.cacheValid && this.cachedTools !== null) {
-      return {
+      return this.copyFilterResult({
         tools: this.cachedTools,
         filteredTools: this.cachedFilteredTools ?? [],
-      };
+      });
     }
 
     const result: FilterResult = {
@@ -287,11 +287,23 @@ export class ToolFilterManager {
     // 始终加载的工具总是包含在内
     result.tools.push(...alwaysLoadTools);
 
-    this.cachedTools = result.tools;
-    this.cachedFilteredTools = result.filteredTools;
+    this.cachedTools = [...result.tools];
+    this.cachedFilteredTools = result.filteredTools.map((item) => ({
+      ...item,
+    }));
     this.cacheValid = true;
 
-    return result;
+    return this.copyFilterResult(result);
+  }
+
+  /**
+   * 返回过滤结果拷贝，避免调用方修改污染缓存
+   */
+  private copyFilterResult(result: FilterResult): FilterResult {
+    return {
+      tools: [...result.tools],
+      filteredTools: result.filteredTools.map((item) => ({ ...item })),
+    };
   }
 
   /**

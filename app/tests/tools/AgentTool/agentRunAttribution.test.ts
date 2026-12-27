@@ -15,6 +15,23 @@ import {
   type AgentRunStepFact,
 } from '@openliri/tool-agent/AgentTool/runAttribution';
 import { AgentRunStore } from '@openliri/tool-agent/AgentTool/AgentRunStore';
+import { Database } from '@openliri/infra/external';
+
+async function setRawAttribution(runId: string, value: string): Promise<void> {
+  const db = await new Promise<Database>((resolve, reject) => {
+    const opened = new Database(tmpDbPath, (err: Error | null) =>
+      err ? reject(err) : resolve(opened)
+    );
+  });
+  await new Promise<void>((resolve, reject) => {
+    db.run(
+      'UPDATE agent_runs SET attribution_json = ? WHERE tool_call_id = ?',
+      [value, runId],
+      (err: Error | null) => (err ? reject(err) : resolve())
+    );
+  });
+  db.close();
+}
 
 const STEPS: AgentRunStepFact[] = [
   { stepId: 'tu_1', tool: 'file_read', ok: true },
@@ -189,6 +206,49 @@ describe('AgentRunStore：失败归因落盘与回读（schema v3）', () => {
     await store.settleRun('run-ok', 'completed');
 
     expect((await store.getRun('run-ok'))?.attribution).toBeUndefined();
+    store.close();
+  });
+
+  it('归因 JSON 形状残缺或候选字段类型错误 ⇒ 按无归因处理（issue #744）', async () => {
+    const store = new AgentRunStore(tmpDbPath);
+    const start = async (id: string) => {
+      await store.startRun({
+        toolCallId: id,
+        agentId: id,
+        name: id,
+        agentType: 'general',
+        status: 'running',
+        startedAt: Date.now(),
+      });
+    };
+
+    await start('run-missing-candidates');
+    await setRawAttribution(
+      'run-missing-candidates',
+      JSON.stringify({ failedNodeId: 'run:run-missing-candidates' })
+    );
+    expect(
+      (await store.getRun('run-missing-candidates'))?.attribution
+    ).toBeUndefined();
+
+    await start('run-bad-candidate');
+    await setRawAttribution(
+      'run-bad-candidate',
+      JSON.stringify({
+        failedNodeId: 'run:run-bad-candidate',
+        candidates: [
+          {
+            nodeId: 'step:1',
+            kind: 'task',
+            distance: 1,
+            score: 'not-a-number',
+            pathEvidenceRefs: [],
+          },
+        ],
+      })
+    );
+    expect((await store.getRun('run-bad-candidate'))?.attribution).toBeUndefined();
+
     store.close();
   });
 });

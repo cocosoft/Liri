@@ -12,10 +12,14 @@ const handoffMock = vi.hoisted(() =>
 const removeMock = vi.hoisted(() =>
   vi.fn(async () => ({ ok: true, message: "工作树已清理" })),
 );
+const runActionMock = vi.hoisted(() =>
+  vi.fn(async () => ({ ok: true, ran: true, message: "Action \"test\" 执行成功" })),
+);
 vi.mock("@/services/projectService", () => ({
   listProjectWorktrees: listMock,
   handoffProjectWorktree: handoffMock,
   removeProjectWorktree: removeMock,
+  runProjectWorktreeAction: runActionMock,
 }));
 
 import { ProjectWorktreesPanel } from "../ProjectWorktreesPanel";
@@ -254,6 +258,56 @@ describe("ProjectWorktreesPanel", () => {
     fireEvent.click(screen.getByText("projects.worktreeHandoff"));
     expect(await screen.findByText("git apply failed")).toBeTruthy();
     expect(screen.getByText(/worktree change/)).toBeTruthy();
+  });
+
+  it("运行环境 action：成功刷新列表，失败展示错误", async () => {
+    listMock.mockClear();
+    runActionMock.mockReset();
+    listMock.mockResolvedValue({
+      projectId: "p1",
+      repoPath: "/repo",
+      isGitRepo: true,
+      environment: {
+        configured: true,
+        setup: false,
+        cleanup: false,
+        actions: ["test"],
+        retainWorktrees: false,
+      },
+      worktrees: [
+        {
+          path: "/repo",
+          branch: "main",
+          head: "1234567",
+          isMain: true,
+          exists: true,
+          dirty: false,
+        },
+      ],
+    });
+    runActionMock.mockResolvedValueOnce({
+      ok: true,
+      ran: true,
+      message: "Action \"test\" 执行成功",
+    });
+    render(<ProjectWorktreesPanel projectId="p1" />);
+    await waitFor(() => expect(screen.getByText("▶ test")).toBeTruthy());
+    fireEvent.click(screen.getByText("▶ test"));
+    await waitFor(() =>
+      expect(runActionMock).toHaveBeenCalledWith("p1", "/repo", "test"),
+    );
+    expect(await screen.findByText("Action \"test\" 执行成功")).toBeTruthy();
+
+    runActionMock.mockResolvedValueOnce({
+      ok: false,
+      ran: false,
+      reason: "untrusted",
+      message: "工作区未受信，已跳过执行 action",
+    });
+    fireEvent.click(screen.getByText("▶ test"));
+    expect(
+      await screen.findByText("工作区未受信，已跳过执行 action"),
+    ).toBeTruthy();
   });
 
   it("非 git 仓库 ⇒ 空态", async () => {

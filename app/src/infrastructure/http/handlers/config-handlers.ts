@@ -33,6 +33,7 @@ import { globalEventBus } from '@openliri/kernel';
 import { findToolRuleField } from './config-permission-guard';
 // S3（2026-11-17）：沙箱 landlock 四项的写入校验（绝对路径 / 根目录 / app home 保护）
 import { applyLandlockConfigPatch } from './sandbox-config-guard';
+import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 
 const logger = getLogger('http:config');
 
@@ -118,7 +119,7 @@ async function prepareSandboxLandlockWrite(
   }
 
   const { configManager } = await import('@openliri/infra/config');
-  const { readLandlockConfig } = await import('@modules/sandbox');
+  const { readLandlockConfig } = await getCoreAPI().getSandboxOps();
   const { resolvePyappHome } = await import('@openliri/infra/environment');
 
   const before = readLandlockConfig();
@@ -237,10 +238,8 @@ export async function handleSetConfig(
     if (key === 'sandbox') {
       // 评审 P1-2：三平台探测器都有模块级缓存（Windows 的**无失效条件**）⇒ 写完必须清，
       // 否则 bash 执行路径与 `GET /v1/diagnostics/sandbox/probe` 会继续回显旧结论。
-      const sandbox = await import('@modules/sandbox');
-      sandbox.LandlockDetector.clearCache();
-      sandbox.clearMacOSSandboxCapabilityCache();
-      sandbox.clearWindowsSandboxCapabilityCache();
+      const sandbox = await getCoreAPI().getSandboxOps();
+      sandbox.clearDetectorCaches();
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true, key, value: writeValue }));

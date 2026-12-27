@@ -47,6 +47,7 @@ import type { SkillsOpsPort } from '@openliri/service/runtime/api/skillsOpsPorts
 import type { AutoReplyPort } from '@openliri/service/runtime/api/autoReplyPorts';
 import type { A2APort } from '@openliri/service/runtime/api/a2aPorts';
 import type { BridgePort } from '@openliri/service/runtime/api/bridgePorts';
+import type { SandboxOpsPort } from '@openliri/service/runtime/api/sandboxOpsPorts';
 import type { AutoCompactServiceRefPort } from '@openliri/service/runtime/api/compactPorts';
 import type { EmbeddingRefPort } from '@openliri/service/runtime/api/embeddingPorts';
 import type { SessionCheckpointRefPort } from '@openliri/service/runtime/api/sessionCheckpointPorts';
@@ -250,6 +251,8 @@ export interface CoreApiAppDeps {
     observedLimitHits: number;
   }>;
   moduleEnablementSnapshot?: () => Promise<unknown>;
+  /** 2026-12-27（P1-2）：沙箱配置/探测能力只读门面（infrastructure handler 经此取数） */
+  sandboxOps?: () => Promise<SandboxOpsPort>;
 }
 
 let _registeredAppDeps: CoreApiAppDeps | undefined;
@@ -682,6 +685,10 @@ export class CoreAPIImpl implements CoreAPI {
       'moduleEnablementSnapshot',
       this.appDeps.moduleEnablementSnapshot
     );
+  }
+
+  async getSandboxOps(): Promise<SandboxOpsPort> {
+    return this.requireAppFacade('sandboxOps', this.appDeps.sandboxOps);
   }
 
   async listWorkspaceEntries(): Promise<

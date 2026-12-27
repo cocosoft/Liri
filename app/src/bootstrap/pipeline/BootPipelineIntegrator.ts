@@ -25,6 +25,7 @@ import {
   createKnowledgeDocsFacade,
   createModuleEnablementSnapshotFacade,
   createResourceGovernorSnapshotFacade,
+  createSandboxOpsFacade,
   createVfsMountRegistryFacade,
 } from '../../entrypoints/coreApiAppDepsFacades';
 
@@ -100,6 +101,7 @@ export async function registerCoreApiAppDeps(): Promise<void> {
     vfsMountRegistry: createVfsMountRegistryFacade(),
     resourceGovernorSnapshot: createResourceGovernorSnapshotFacade(),
     moduleEnablementSnapshot: createModuleEnablementSnapshotFacade(),
+    sandboxOps: createSandboxOpsFacade(),
   });
 
   // P26-1 §9.2（D6=B，2026-10-07）：跨会话抢占 = **中止并丢弃**被抢占会话的流。

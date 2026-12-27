@@ -231,13 +231,14 @@ export class DomainSnapshotOps {
       const inMemory = loaded?.manifest?.capabilities;
       if (inMemory !== undefined) return inMemory;
 
-      const { existsSync, readFileSync } = await import('node:fs');
-      const { join } = await import('node:path');
-      const { resolvePluginsInstalledDir } =
-        await import('@openliri/infra/environment');
-      const dir = loaded?.path ?? join(resolvePluginsInstalledDir(), pluginId);
-      const manifestPath = join(dir, 'plugin.json');
-      if (!existsSync(manifestPath)) return undefined;
+      const { readFileSync } = await import('node:fs');
+      const { resolveInstalledPluginManifestPath } =
+        await import('@openliri/plugins/utils/pluginManifestLookup');
+      const manifestPath = resolveInstalledPluginManifestPath(
+        pluginId,
+        loaded?.path
+      );
+      if (!manifestPath) return undefined;
       try {
         const parsed: unknown = JSON.parse(readFileSync(manifestPath, 'utf-8'));
         const base =

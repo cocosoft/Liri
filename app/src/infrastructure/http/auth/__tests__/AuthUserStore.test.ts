@@ -296,4 +296,17 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
       { tenantId: 'tenant-b', userId: 'bob' },
     ]);
   });
+
+  it('不存在用户校验也执行慢哈希，降低时序用户名枚举（issue #236）', () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const store = new AuthUserStore(join(tmpDir, 'users.json'));
+
+    const start = performance.now();
+    const result = store.verify('no-such-user', 'wrong-password');
+    const elapsed = performance.now() - start;
+
+    expect(result).toBe(false);
+    expect(elapsed).toBeGreaterThan(2);
+  });
 });

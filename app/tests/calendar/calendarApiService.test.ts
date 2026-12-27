@@ -124,6 +124,11 @@ describe('A6-1-2b calendarApiService', () => {
       reason: 'missing-summary',
       message: '日程标题不能为空',
     });
+    expect(await addCalendarEvent({ summary: '   ' }, deps)).toEqual({
+      ok: false,
+      reason: 'missing-summary',
+      message: '日程标题不能为空',
+    });
 
     const ok = await addCalendarEvent(
       {
@@ -198,10 +203,7 @@ describe('A6-1-2b calendarApiService', () => {
       message: '结束时间不能早于开始时间',
     });
     expect(
-      await addCalendarEvent(
-        { summary: '非法时间', start: 'not-a-date' },
-        deps
-      )
+      await addCalendarEvent({ summary: '非法时间', start: 'not-a-date' }, deps)
     ).toEqual({
       ok: false,
       reason: 'invalid-time',
@@ -215,6 +217,15 @@ describe('A6-1-2b calendarApiService', () => {
     const deps = { createCalendarTool: () => tool };
     await updateCalendarEvent('id-1', { summary: '改' }, deps);
     expect(calls.updated).toEqual([{ id: 'id-1', updates: { summary: '改' } }]);
+
+    expect(await updateCalendarEvent('id-1', { summary: '   ' }, deps)).toEqual(
+      {
+        ok: false,
+        reason: 'missing-summary',
+        message: '日程标题不能为空',
+      }
+    );
+    expect(calls.updated).toHaveLength(1);
 
     // 非法 status 拒绝且不调用 update；合法 status 透传
     expect(

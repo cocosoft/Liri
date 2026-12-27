@@ -74,6 +74,36 @@ describe('CalendarTool', () => {
     expect(updated?.summary).toBe('新标题');
   });
 
+  test('add/update 拒绝纯空白标题并归一化首尾空格', async () => {
+    const { CalendarTool } = await import('./CalendarTool');
+    const cal = new CalendarTool();
+
+    await expect(
+      cal.add({
+        summary: '   ',
+        start: '2026-07-20T09:00:00Z',
+        end: '2026-07-20T10:00:00Z',
+      })
+    ).rejects.toThrow('日程标题不能为空');
+
+    const event = await cal.add({
+      summary: '  首尾空格  ',
+      start: '2026-07-20T09:00:00Z',
+      end: '2026-07-20T10:00:00Z',
+    });
+    expect(event.summary).toBe('首尾空格');
+    expect((await cal.list()).find((e) => e.id === event.id)?.summary).toBe(
+      '首尾空格'
+    );
+
+    await expect(
+      cal.update(event.id, { summary: '   ' })
+    ).rejects.toThrow('日程标题不能为空');
+    expect((await cal.list()).find((e) => e.id === event.id)?.summary).toBe(
+      '首尾空格'
+    );
+  });
+
   test('delete 删除日程', async () => {
     const { CalendarTool } = await import('./CalendarTool');
     const cal = new CalendarTool();

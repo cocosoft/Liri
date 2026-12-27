@@ -91,6 +91,24 @@ describe("CalendarAddDialog 保存与关闭行为", () => {
     );
   });
 
+  it("仅空白标题：保存按钮禁用且不提交", async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    render(
+      <CalendarAddDialog
+        open
+        defaultDate="2026-12-22"
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+    fireEvent.change(screen.getByPlaceholderText("日程标题"), {
+      target: { value: "   " },
+    });
+    expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it("开始时间为空：点击保存提示无效时间且不提交", async () => {
     const onSave = vi.fn().mockResolvedValue(true);
     render(

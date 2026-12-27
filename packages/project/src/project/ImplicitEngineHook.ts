@@ -86,6 +86,17 @@ const GOAL_REQUEST_PATTERNS: Array<{
   },
 ];
 
+/** Plan 规则全局化：遍历每行/多处重复标签，避免 text.match 仅取第一处 */
+const PLAN_PATTERNS_GLOBAL = [...PLAN_PATTERNS, ...GOAL_REQUEST_PATTERNS].map(
+  ({ regex, type }) => ({
+    regex: new RegExp(
+      regex.source,
+      regex.flags.includes('g') ? regex.flags : `${regex.flags}g`
+    ),
+    type,
+  })
+);
+
 // ──── Do 检测规则 ────
 const DO_PATTERNS = [
   /生成[了]?\s*(.+)/,
@@ -198,14 +209,11 @@ export class ImplicitEngineHook {
   static analyze(text: string): IntentMatch[] {
     const matches: IntentMatch[] = [];
 
-    // Plan 检测（通道 1 标签句式 + 通道 2 词库句式，S6 双通道）
+    // Plan 检测（通道 1 标签句式 + 通道 2 词库句式，S6 双通道；全局匹配多行重复标签）
     const seenPlanKeys = new Set<string>();
-    for (const { regex, type } of [
-      ...PLAN_PATTERNS,
-      ...GOAL_REQUEST_PATTERNS,
-    ]) {
-      const m = text.match(regex);
-      if (m?.[1]) {
+    for (const { regex, type } of PLAN_PATTERNS_GLOBAL) {
+      for (const m of text.matchAll(regex)) {
+        if (!m[1]) continue;
         const content = m[1].trim().slice(0, 200);
         // 方案七 7b：跳过明显误提取片段（如从"附件:【…】"误判出的"附件目录"）
         const key = `${type}\0${content}`;

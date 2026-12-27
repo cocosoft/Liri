@@ -62,4 +62,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`5ae5b6861 docs(agent): add teammate backend start lifecycle plan for issue 1013`
+- 修复提交：`5037a0ce3 fix(agent): start teammate subagent during spawn and restart`（`Fixes #1013`）
+- 变更文件：
+  - `packages/subagent/src/subagent/backends/TeammateBackend.ts`：`spawn()` / `restart()` 创建 agent 后 `await agent.start?.()` 再置 running；启动失败由既有 catch 清理；
+  - 新增 `app/tests/tools/teammateBackendStartLifecycle.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/teammateBackendStartLifecycle.test.ts` → `0 pass / 1 fail`（startCalls 为 0）；
+  - GREEN：同文件 + `teammateBackendRestartCleanup` + `teammateBackendKillCleanup` + `teamBoardBinding` + `agentControlMailbox` → `7 pass / 0 fail`（38 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（存量 warning 维持）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

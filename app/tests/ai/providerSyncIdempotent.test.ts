@@ -7,7 +7,10 @@ import { describe, expect, it, spyOn } from 'bun:test';
 import { getLogger } from '@openliri/infra/monitoring';
 import { getProviderManager } from '../../src/ai/providers/ProviderManager';
 import { providerRegistry } from '../../src/ai/providers/ProviderRegistry';
-import { syncDBProvidersToRegistry } from '../../src/ai/providers/ProviderSyncService';
+import {
+  registerProviderFromDB,
+  syncDBProvidersToRegistry,
+} from '../../src/ai/providers/ProviderSyncService';
 import { CRED_STORED_MARKER } from '../../src/ai/credentials/CredentialStore';
 import type { ProviderRecord } from '../../src/ai/providers/ProviderManager';
 import type { AIProvider } from '../../src/ai/providers/AIProvider';
@@ -91,6 +94,36 @@ describe('syncDBProvidersToRegistry 幂等（避免轮询刷屏/重复替换）'
     } finally {
       infoSpy.mockRestore();
       listSpy.mockRestore();
+      initSpy.mockRestore();
+      providerRegistry.unregister(`db:${id}`);
+    }
+  });
+
+  it('registerProviderFromDB 对停用记录不注册并清理残留实例', async () => {
+    const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const id = `test-provider-inactive-${suffix}`;
+    const record = {
+      id,
+      name: `TestInactive-${suffix}`,
+      providerType: 'openai',
+      baseUrl: 'http://127.0.0.1:1',
+      apiKey: 'sk-test',
+      isActive: false,
+    } as unknown as ProviderRecord;
+
+    providerRegistry.register({
+      id: `db:${id}`,
+      displayName: 'StaleInstance',
+    } as unknown as AIProvider);
+
+    const pm = getProviderManager();
+    const initSpy = spyOn(pm, 'initialize').mockResolvedValue(undefined);
+    const getSpy = spyOn(pm, 'getProvider').mockResolvedValue(record);
+    try {
+      expect(await registerProviderFromDB(id)).toBe(false);
+      expect(providerRegistry.has(`db:${id}`)).toBe(false);
+    } finally {
+      getSpy.mockRestore();
       initSpy.mockRestore();
       providerRegistry.unregister(`db:${id}`);
     }

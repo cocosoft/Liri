@@ -393,6 +393,12 @@ export async function registerProviderFromDB(
     const record = await providerManager.getProvider(providerId);
     if (!record) return false;
 
+    // 停用供应商不得注册/残留在运行时 Registry（编辑/创建/切换补注册路径共用本守卫）
+    if (!record.isActive) {
+      unregisterProviderFromRegistry(providerId);
+      return false;
+    }
+
     if (!syncOneProvider(record)) return false;
     dbToRegistry.set(record.id, `db:${record.id}`);
     return true;

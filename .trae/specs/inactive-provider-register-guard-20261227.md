@@ -2,7 +2,7 @@
 
 - Issue: [#411](https://github.com/cocosoft/Liri/issues/411) `[bug] registerProviderFromDB 未检查 isActive：停用供应商被编辑/切换/创建路径重新注册进运行时`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/providers/ProviderSyncService.ts`
   - `app/tests/ai/providerSyncIdempotent.test.ts`（追加用例）
@@ -68,6 +68,9 @@
 - 不改 `handleListModels` 展示策略（停用供应商模型可见性另行评估）。
 - 不改 `toggleProvider` 流程。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #411）
+- `ProviderSyncService.registerProviderFromDB`：取到 record 后若 `record.isActive === false` ⇒ `unregisterProviderFromRegistry(providerId)` 清理残留实例/缓存并返回 false；active 记录继续原同步逻辑。
+- `providerSyncIdempotent.test.ts` 追加用例：停用记录 + 预注册残留实例 ⇒ 返回 false 且 Registry 清理。
+- 验证：定向回归 **19 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`src/entrypoints/mcp-memory.ts` 既有类型错误）阻断，本次改动文件无类型报错。

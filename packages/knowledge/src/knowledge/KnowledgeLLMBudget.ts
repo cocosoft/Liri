@@ -37,6 +37,11 @@ function normalizeBudget(value: unknown, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
 }
 
+function normalizeTokens(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0;
+}
+
 export class KnowledgeLLMBudget {
   private dailyBudget: number;
   private hourlyBudget: number;
@@ -76,7 +81,7 @@ export class KnowledgeLLMBudget {
   /** 消费 token 并持久化用量 */
   consume(tokens: number, source: string): void {
     this.resetIfNeeded();
-    const usedTokens = Math.max(0, Math.round(Number(tokens) || 0));
+    const usedTokens = normalizeTokens(tokens);
     this.dailyUsed += usedTokens;
     this.hourlyTracker.used += usedTokens;
 
@@ -98,8 +103,9 @@ export class KnowledgeLLMBudget {
   /** 预估消耗（不实际消费） */
   estimate(tokens: number): { allowed: boolean; remainingDaily: number } {
     this.resetIfNeeded();
+    const tokensUsed = normalizeTokens(tokens);
     return {
-      allowed: this.dailyUsed + tokens <= this.dailyBudget,
+      allowed: this.dailyUsed + tokensUsed <= this.dailyBudget,
       remainingDaily: this.dailyBudget - this.dailyUsed,
     };
   }

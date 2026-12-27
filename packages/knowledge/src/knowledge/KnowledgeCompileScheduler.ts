@@ -69,7 +69,26 @@ export class KnowledgeCompileScheduler implements SchedulerLifecycle {
     tickSource: SchedulerTick = getGlobalSchedulerTick()
   ) {
     this.compileFn = compileFn;
-    this.config = { ...DEFAULT_CONFIG, ...config };
+    const rawConfig =
+      config && typeof config === 'object'
+        ? (config as Partial<SchedulerConfig>)
+        : {};
+    const interval = Number(rawConfig.intervalMs ?? DEFAULT_CONFIG.intervalMs);
+    const delay = Number(rawConfig.delayMs ?? DEFAULT_CONFIG.delayMs);
+    this.config = {
+      intervalMs:
+        Number.isFinite(interval) && interval > 0
+          ? Math.floor(interval)
+          : DEFAULT_CONFIG.intervalMs,
+      delayMs:
+        Number.isFinite(delay) && delay >= 0
+          ? Math.floor(delay)
+          : DEFAULT_CONFIG.delayMs,
+      runOnStart:
+        typeof rawConfig.runOnStart === 'boolean'
+          ? rawConfig.runOnStart
+          : DEFAULT_CONFIG.runOnStart,
+    };
     this.tickSource = tickSource;
   }
 

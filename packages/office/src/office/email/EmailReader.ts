@@ -295,9 +295,10 @@ export class EmailReader {
         start: Math.max(1, mailbox.exists - limit * 10 + 1),
         end: mailbox.exists,
       };
+      // imapflow search options 不支持 range，范围须作为 SearchObject.seq 传入
       const searchUids = await client.search(
-        { text: query },
-        { uid: true, range }
+        { text: query, seq: `${range.start}:${range.end}` },
+        { uid: true }
       );
       logger.info('IMAP 搜索命中', {
         query,

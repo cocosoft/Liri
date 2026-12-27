@@ -41,11 +41,14 @@ describe('模型管理编辑链路契约（Issue #83）', () => {
     expect(src).not.toContain('getModelContextWindow(pr.modelId)');
   });
 
-  it('PricingAPI.handleUpsertPricing 透传 isCustom 与 pricingSource', () => {
+  it('PricingAPI.handleUpsertPricing 经校验 payload 透传 isCustom 与 pricingSource', () => {
     const src = read('src/ai/api/PricingAPI.ts');
+    expect(src).toContain('validatePricingUpsertPayload(body)');
     expect(src).toContain(
-      'pricingSource: body.pricingSource as string | undefined'
+      'modelPricingService.upsertPricing(validation.payload)'
     );
-    expect(src).toContain('isCustom: body.isCustom as boolean | undefined');
+    const validator = read('src/ai/api/pricingValidation.ts');
+    expect(validator).toContain('payload.pricingSource = value.pricingSource');
+    expect(validator).toContain('payload.isCustom = value.isCustom');
   });
 });

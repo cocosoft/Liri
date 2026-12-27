@@ -2,7 +2,7 @@
 
 - Issue: [#848](https://github.com/cocosoft/Liri/issues/848) `[bug] POST /v1/pricing 缺少请求校验：空 modelId/负价格/负倍率可入库或 500`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/pricingValidation.ts`（新增）
   - `app/src/ai/api/PricingAPI.ts`
@@ -70,6 +70,10 @@
 - 不改 `ModelAPI.handleUpdateModel`（后续如有需要另案）。
 - 不新增定价字段。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #848）
+- 新增 `pricingValidation.ts`：`validatePricingUpsertPayload` 校验请求体对象、modelId 非空 trim、input/output 必填 finite `>=0`、缓存价可选 finite `>=0`、costMultiplier 可选 finite `>0`、displayName/pricingSource string、isCustom boolean，返回归一 payload。
+- `PricingAPI.handleUpsertPricing`：先校验，失败 `sendError(res, validation.message, 400)` 并 return（先于 initialize/upsertPricing）；成功使用 `validation.payload` 写入；`modelManagementEditContract.test.ts` 同步更新为校验后透传 isCustom/pricingSource 契约。
+- 新增 `pricingPayloadValidation.test.ts` 覆盖非法/合法 payload 与 handler 接线顺序。
+- 验证：定向回归 **19 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/mcp`、`tests/memory`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

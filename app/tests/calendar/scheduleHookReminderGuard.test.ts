@@ -381,8 +381,8 @@ describe('ScheduleHook 提醒过期守卫', () => {
     });
   });
 
-  test('新建即已完成/取消 ⇒ 不创建提醒', async () => {
-    await withHook(async ({ hook, store }) => {
+  test('新建即已完成/取消 ⇒ 不创建提醒也不推送通知', async () => {
+    await withHook(async ({ hook, store, notices }) => {
       await hook.onCalendarCreated(
         createdPayload(
           'ev-born-done',
@@ -399,7 +399,9 @@ describe('ScheduleHook 提醒过期守卫', () => {
           EventStatus.CANCELLED
         )
       );
+      await new Promise((resolve) => setTimeout(resolve, 0));
       expect(await store.loadJobs({})).toHaveLength(0);
+      expect(notices).toHaveLength(0);
     });
   });
 

@@ -602,7 +602,7 @@ export async function handleCreateKnowledge(
       ? knowledgeRoot
       : join(knowledgeRoot, sanitizeBaseName(category));
     await mkdir(targetDir, { recursive: true });
-    const fileName = `${title.replace(/[\\/:*?"<>|]/g, '_')}.md`;
+    const fileName = `${sanitizeFileName(title) || '未命名文档'}.md`;
     const filePath = join(targetDir, fileName);
     // KB-UNIQUE（2026-08-29 导出复核）：同名文档禁止静默覆盖——前端新建前未查重时，
     // writeFile 会直接覆盖旧文档正文（数据丢失）。返回 409 冲突让前端提示改标题。
@@ -935,7 +935,7 @@ export async function handleSaveFromChat(
 
     await mkdir(baseDir, { recursive: true });
 
-    const fileName = `${title.replace(/[\\/:*?"<>|]/g, '_')}.md`;
+    const fileName = `${sanitizeFileName(title) || '未命名文档'}.md`;
     const filePath = join(baseDir, fileName);
 
     const now = new Date().toISOString();
@@ -1456,26 +1456,23 @@ export async function handleExportToNotebook(
     const { resolveOutputDir } = await import('@openliri/infra/environment');
 
     const kops = await getCoreAPI().getKnowledgeOpsPort();
-    const sourcePath = join(await kops.getDefaultKnowledgeRoot(), docPath);
-
+    const knowledgeRoot = await kops.getDefaultKnowledgeRoot();
+    const sourcePath = await assertDocPathWithin(knowledgeRoot, docPath);
     const content = await readFile(sourcePath, 'utf-8');
-
     const notebooksDir = join(resolveOutputDir(), 'notebooks');
     await mkdir(notebooksDir, { recursive: true });
-
     const safeName = (title || docPath.replace(/\.md$/i, '')).replace(
       /[\\/:*?"<>|]/g,
       '_'
     );
-    const exportPath = join(notebooksDir, `${safeName}_${Date.now()}.md`);
-
+    const ts = Date.now();
+    const exportPath = join(notebooksDir, `${safeName}_${ts}.md`);
     await writeFile(exportPath, content, 'utf-8');
-
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
         exportPath,
-        fileName: `${safeName}_${Date.now()}.md`,
+        fileName: `${safeName}_${ts}.md`,
         size: content.length,
       })
     );
@@ -1648,7 +1645,6 @@ export async function handleUpdateKnowledgeDoc(
     let effectiveDocPath = docPath;
     // KB-DOC（2026-08-27）：docPath 来自请求体，先校验再 join，防止 ../ 逃逸根目录
     const filePath = await assertDocPathWithin(knowledgeRoot, docPath);
-
     // P2-4: 移动文档到目标知识库（base 语义与 list 的 baseName 一致）
     if (base !== undefined) {
       const sepIdx = Math.max(
@@ -1664,16 +1660,22 @@ export async function handleUpdateKnowledgeDoc(
         const newPath = targetBase
           ? join(knowledgeRoot, targetBase, fileName)
           : join(knowledgeRoot, fileName);
+        if (newPath !== filePath && existsSync(newPath)) {
+          sendApiError(res, {
+            status: 409,
+            code: 'KNOWLEDGE_DUPLICATE_TITLE',
+            message: `目标知识库已存在同名文档：${fileName}`,
+          });
+          return;
+        }
         await mkdir(dirname(newPath), { recursive: true });
         await rename(filePath, newPath);
         effectiveDocPath = relative(knowledgeRoot, newPath);
       }
     }
-
     // P2-4: 移动后使用新路径继续处理
     const effectiveFilePath = join(knowledgeRoot, effectiveDocPath);
     let frontmatterLines: string[] = [];
-
     if (existsSync(effectiveFilePath)) {
       const existingContent = await readFile(effectiveFilePath, 'utf-8');
       const lines = existingContent.replace(/\r\n?/g, '\n').split('\n');
@@ -1682,7 +1684,6 @@ export async function handleUpdateKnowledgeDoc(
         const endIdx = lines.indexOf('---', 1);
         if (endIdx !== -1) {
           const fmLines = lines.slice(1, endIdx);
-
           const hasTags = Array.isArray(tags);
           const hasCategory = category !== undefined;
 
@@ -1716,7 +1717,6 @@ export async function handleUpdateKnowledgeDoc(
           frontmatterLines.push(`updated_at: ${Date.now()}`);
 
           const restLines = lines.slice(endIdx + 1);
-
           // KB-C（2026-08-27）：编辑器 content 为文件全文（含旧 frontmatter），
           // 直接写入会与下方新 frontmatter 重复；若 content 自带 frontmatter 则剥离
           let bodyContent: string;

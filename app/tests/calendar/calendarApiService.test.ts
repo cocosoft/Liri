@@ -181,6 +181,33 @@ describe('A6-1-2b calendarApiService', () => {
       message: '无效的状态值：bogus',
     });
     expect(calls.added).toHaveLength(4);
+
+    // 时间范围校验：end < start / 非法时间 ⇒ invalid-time，不调用工具
+    expect(
+      await addCalendarEvent(
+        {
+          summary: '时间倒挂',
+          start: '2026-01-01T10:00:00Z',
+          end: '2026-01-01T09:00:00Z',
+        },
+        deps
+      )
+    ).toEqual({
+      ok: false,
+      reason: 'invalid-time',
+      message: '结束时间不能早于开始时间',
+    });
+    expect(
+      await addCalendarEvent(
+        { summary: '非法时间', start: 'not-a-date' },
+        deps
+      )
+    ).toEqual({
+      ok: false,
+      reason: 'invalid-time',
+      message: '日程时间格式无效',
+    });
+    expect(calls.added).toHaveLength(4);
   });
 
   it('update / delete / export 透传参数', async () => {

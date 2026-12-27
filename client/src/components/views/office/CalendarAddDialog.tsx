@@ -90,6 +90,7 @@ export default function CalendarAddDialog({
     initialReminderSelection,
   );
   const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [syncToNotification, setSyncToNotification] = useState(false);
   const reminderOptions = Array.from(
     new Set([
@@ -111,11 +112,23 @@ export default function CalendarAddDialog({
     setPriority(initialData?.priority ?? 3);
     setTags(initialData?.tags ?? "");
     setReminderSelection(initialReminderSelection);
+    setFormError(null);
     setSyncToNotification(false);
   };
 
   const handleSave = async () => {
     if (!summary || !start) return;
+    const startDate = new Date(start);
+    const endDate = new Date(end || start);
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+      setFormError(t("office.calInvalidTime", "请输入有效的时间"));
+      return;
+    }
+    if (end && endDate.getTime() < startDate.getTime()) {
+      setFormError(t("office.calEndBeforeStart", "结束时间不能早于开始时间"));
+      return;
+    }
+    setFormError(null);
     setSaving(true);
     try {
       const ok = await onSave({
@@ -177,6 +190,7 @@ export default function CalendarAddDialog({
                 {t("office.calLabelStart", "开始时间")}
               </label>
               <input
+                aria-label={t("office.calLabelStart", "开始时间")}
                 type="datetime-local"
                 value={start}
                 onChange={(e) => setStart(e.target.value)}
@@ -188,6 +202,7 @@ export default function CalendarAddDialog({
                 {t("office.calLabelEnd", "结束时间")}
               </label>
               <input
+                aria-label={t("office.calLabelEnd", "结束时间")}
                 type="datetime-local"
                 value={end}
                 onChange={(e) => setEnd(e.target.value)}
@@ -335,6 +350,11 @@ export default function CalendarAddDialog({
               {t("office.calSyncToNotification", "同时添加到消息中心待办")}
             </span>
           </label>
+          {formError && (
+            <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+              {formError}
+            </p>
+          )}
         </div>
         <DialogFooter>
           <button

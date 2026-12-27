@@ -156,6 +156,42 @@ describe('CalendarTool', () => {
     expect(listed?.reminderMinutes).toEqual([]);
   });
 
+  test('add/update 拒绝非法时间与结束早于开始', async () => {
+    const { CalendarTool } = await import('./CalendarTool');
+    const cal = new CalendarTool();
+
+    await expect(
+      cal.add({
+        summary: 'bad-time',
+        start: 'not-a-date',
+        end: '2026-07-20T10:00:00Z',
+      })
+    ).rejects.toThrow('日程时间格式无效');
+    await expect(
+      cal.add({
+        summary: 'bad-range',
+        start: '2026-07-20T10:00:00Z',
+        end: '2026-07-20T09:00:00Z',
+      })
+    ).rejects.toThrow('结束时间不能早于开始时间');
+    // 校验失败不落盘
+    expect(
+      (await cal.list()).some((e) => e.summary === 'bad-range')
+    ).toBe(false);
+
+    const event = await cal.add({
+      summary: 'ok-range',
+      start: '2026-07-20T09:00:00Z',
+      end: '2026-07-20T10:00:00Z',
+    });
+    await expect(
+      cal.update(event.id, { start: '2026-07-20T11:00:00Z' })
+    ).rejects.toThrow('结束时间不能早于开始时间');
+    // 失败更新不改动原事件
+    const listed = (await cal.list()).find((e) => e.id === event.id);
+    expect(listed?.start).toBe('2026-07-20T09:00:00Z');
+  });
+
   test('update 修改标题/时间后保留已持久化的 reminderMinutes', async () => {
     const { CalendarTool } = await import('./CalendarTool');
     const cal = new CalendarTool();

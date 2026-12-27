@@ -559,6 +559,7 @@ export async function runSwarmPath(
   const swarmTasks = tasks.map((t, idx) => ({
     id: t.id ?? `task-${idx}`,
     description: t.description,
+    prompt: t.prompt,
     agentType: t.subagent_type,
   }));
   try {

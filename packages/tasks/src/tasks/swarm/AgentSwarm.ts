@@ -49,6 +49,8 @@ const logger = getLogger('tasks:agentSwarm');
 export interface SwarmWorkerTask {
   id: string;
   description: string;
+  /** 该 worker 的详细任务提示词（可选；issue #523 由 AgentTool.tasks[].prompt 透传） */
+  prompt?: string;
   /** 该 worker 使用的子代理类型（可选；缺省由 executor 适配器决定，如 general） */
   agentType?: string;
 }
@@ -527,9 +529,14 @@ export class AgentSwarm {
       concurrency,
       async ({ task, idx }) => {
         try {
+          // issue #523：透传逐任务 prompt（保留既有 `你的子任务:` 锚点，缺省逐字不变）
+          const taskPrompt = task.prompt?.trim();
+          const userPrompt = taskPrompt
+            ? `${blackboard}\n\n你的子任务: ${task.description}\n\n任务提示词:\n${taskPrompt}`
+            : `${blackboard}\n\n你的子任务: ${task.description}`;
           const res = await executor({
             systemPrompt: WORKER_SYSTEM_PROMPT,
-            userPrompt: `${blackboard}\n\n你的子任务: ${task.description}`,
+            userPrompt,
             // O12-2：只读检索类别（原 `'file'` 属**写入**类别，与上方提示词的"只读操作"矛盾）
             tools: ['search', 'file_read'],
             isolation,

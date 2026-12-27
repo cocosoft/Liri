@@ -144,6 +144,36 @@ customTypeRegistry.set(RULE_MEMORY_TYPE, {
 });
 
 /**
+ * GitHub #231：生产写入/默认/历史 memdir 使用的兼容类型，必须注册，
+ * 否则索引重建扫描时会被 isValidMemoryType 过滤掉。
+ */
+const LEGACY_MEMORY_TYPE_SEMANTICS: Record<string, MemoryTypeSemantics> = {
+  user: {
+    whenToSave: '旧版默认用户记忆（createMemoryMetadata 缺省类型 / memdir user）',
+    howToUse: '按用户背景与偏好参考；与新规范 user_fact/user_preference 等价',
+  },
+  feedback: {
+    whenToSave: '旧版反馈记忆（memdir feedback）',
+    howToUse: '按用户反馈改进输出；与新规范 feedback 同义',
+  },
+  project: {
+    whenToSave: '旧版项目记忆（memdir project）',
+    howToUse: '作为项目上下文参考；与新规范 project_knowledge 同义',
+  },
+  reference: {
+    whenToSave: '旧版参考记忆（memdir reference）',
+    howToUse: '作为外部资料参考；与新规范 reference 同义',
+  },
+  conversation: {
+    whenToSave: '逐轮自动沉淀的会话对话聚合记忆（memoryExtract）',
+    howToUse: '按会话标签定位历史对话上下文；召回时优先参考阶段摘要',
+  },
+};
+for (const [type, semantics] of Object.entries(LEGACY_MEMORY_TYPE_SEMANTICS)) {
+  customTypeRegistry.set(type, semantics);
+}
+
+/**
  * 注册自定义记忆类型（插件扩展用）
  * @param type 自定义类型名称
  * @param semantics 语义描述

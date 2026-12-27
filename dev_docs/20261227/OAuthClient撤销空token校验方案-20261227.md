@@ -32,15 +32,15 @@ OAuthClient.revokeToken 在最终发请求前校验 token 为非空 trim 字符�
   - params 重载的 revocationUrl 解析/NO_REVOCATION_URL 检查保持在前（无端点时仍抛 NO_REVOCATION_URL）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（本地 server 捕获 POST 请求；client config 含 tokenUrl `${base}/token` 或显式 revocationUrl `${base}/revoke`）：
+- [x] **Step 1: 写失败测试**（本地 server 捕获 POST 请求；client config 含 tokenUrl `${base}/token` 或显式 revocationUrl `${base}/revoke`）：
   - `await expect(client.revokeToken({ token: '' })).rejects.toThrow('Revoke token is required')`；`expect(captured).toHaveLength(0)`（当前发出请求/可能成功 → 失败）；
   - 空白 token `'   '` 同样 rejects 且 zero request；
   - 有效 token `' at-1 '` 发送请求且 form body `token` 为 trim 后 `'at-1'`、`token_type_hint` 正确；
   - params 重载无法推导端点仍抛 NO_REVOCATION_URL（不发请求）。
-- [ ] **Step 2: 验证失败**：空 token 仍请求。
-- [ ] **Step 3: 最小实现**：校验 + trim。
-- [ ] **Step 4: 验证通过**：新测试 + oauthRevokeEndpoint / oauthTokenProtocol / oauthClientHeaders / OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：空 token 仍请求。
+- [x] **Step 3: 最小实现**：校验 + trim。
+- [x] **Step 4: 验证通过**：新测试 + oauthRevokeEndpoint / oauthTokenProtocol / oauthClientHeaders / OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

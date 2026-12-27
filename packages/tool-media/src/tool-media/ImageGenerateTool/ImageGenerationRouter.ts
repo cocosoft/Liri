@@ -280,7 +280,9 @@ export class ImageGenerationRouter {
           });
 
           if (this.config.cache.enabled && !options?.skipCache) {
-            this.cache.set(currentParams, result);
+            // Issue #1383：写入使用与入口 cache.get(params) 相同的请求身份，
+            // 不能用注入了 actualModelName 的 currentParams，否则缓存永不命中
+            this.cache.set(params, result);
           }
 
           // 2026-11-28（真机日志）：首轮 Provider 成功**不是回退** —— 旧实现无论

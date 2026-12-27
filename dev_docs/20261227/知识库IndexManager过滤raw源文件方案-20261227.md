@@ -26,3 +26,10 @@
 - raw 及 domains/*/raw 下 `.md` 不进入 wiki 页面索引/AutoRAG；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #117`。
+
+## 实施结果（2026-12-27）
+
+- `IndexManager.walkDir` 跳过大小写不敏感的 `raw` 目录，`listPages` / `updateIndexMd` / `AutoRagService` 均不再包含 raw 源文件。
+- 新增 `app/tests/knowledge/indexManagerRawFilter.test.ts`（3 pass），覆盖列表、index.md 生成与 AutoRAG L2 检索。
+- 关联 issue：#117（提交 `Fixes #117` 后关闭）。
+

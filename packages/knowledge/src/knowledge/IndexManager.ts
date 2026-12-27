@@ -373,6 +373,7 @@ export class IndexManager {
     }
     for (const entry of entries) {
       if (entry.name.startsWith('.')) continue;
+      if (entry.isDirectory() && entry.name.toLowerCase() === 'raw') continue;
       const full = join(dir, entry.name);
       if (entry.isDirectory()) {
         await this.walkDir(full, files);

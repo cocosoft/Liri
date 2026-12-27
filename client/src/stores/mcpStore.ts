@@ -294,9 +294,10 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
   // ── 启用/禁用 ──
 
   toggleServer: async (serverId, enabled) => {
-    // 乐观更新：先改 UI，后台同步，失败回滚
+    if (get().operatingId) return false;
     const prev = get().installedServers.find((s) => s.name === serverId);
     set((s) => ({
+      operatingId: serverId,
       error: null,
       installedServers: s.installedServers.map((srv) =>
         srv.name === serverId ? { ...srv, enabled } : srv,
@@ -318,6 +319,8 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
       }
       set({ error: e instanceof Error ? e.message : "切换状态失败" });
       return false;
+    } finally {
+      set({ operatingId: null });
     }
   },
 

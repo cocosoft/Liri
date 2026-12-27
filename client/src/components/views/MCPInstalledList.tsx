@@ -362,7 +362,8 @@ function MCPInstalledList() {
                 </button>
                 <button
                   onClick={() => handleToggle(server.name, !server.enabled)}
-                  className={`px-3 py-1.5 text-xs rounded-lg transition-colors ${
+                  disabled={operatingId === server.name || batchOperating}
+                  className={`px-3 py-1.5 text-xs rounded-lg transition-colors disabled:opacity-50 ${
                     server.enabled
                       ? "bg-gray-200 hover:bg-gray-300 text-gray-700 dark:bg-gray-700 dark:hover:bg-gray-600 dark:text-gray-300"
                       : "bg-blue-600 hover:bg-blue-700 text-white"

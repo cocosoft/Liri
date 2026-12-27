@@ -357,6 +357,25 @@ describe("MCP 市场 store 结果反馈", () => {
     expect(useMCPStore.getState().error).toBe("uninstall boom");
   });
 
+  it("toggleServer 操作中幂等防并发", async () => {
+    let resolveToggle!: (value: unknown) => void;
+    const pending = new Promise((resolve) => {
+      resolveToggle = resolve;
+    });
+    mcpServiceMock.toggleServer.mockImplementationOnce(() => pending);
+    mcpServiceMock.listTools.mockResolvedValue({ tools: [], total: 0 });
+
+    const first = useMCPStore.getState().toggleServer("srv", false);
+    expect(useMCPStore.getState().operatingId).toBe("srv");
+    const second = await useMCPStore.getState().toggleServer("srv", true);
+    expect(second).toBe(false);
+    expect(mcpServiceMock.toggleServer).toHaveBeenCalledTimes(1);
+
+    resolveToggle({ success: true, serverId: "srv" });
+    expect(await first).toBe(true);
+    expect(useMCPStore.getState().operatingId).toBeNull();
+  });
+
   it("toggleServer 成功后刷新工具列表", async () => {
     const server = {
       name: "srv",
@@ -686,6 +705,34 @@ describe("技能市场自定义源失败反馈", () => {
       availableSources: [],
       marketSource: "",
     });
+  });
+
+  it("筛选/搜索/切换来源重置页码，setPage 归一化", () => {
+    const store = useSkillStore.getState();
+    useSkillStore.setState({ page: 3 });
+    store.setSearchQuery("x");
+    expect(useSkillStore.getState().page).toBe(1);
+
+    useSkillStore.setState({ page: 3 });
+    store.setCategoryFilter("dev");
+    expect(useSkillStore.getState().page).toBe(1);
+
+    useSkillStore.setState({ page: 3 });
+    store.setSourceFilter("local");
+    expect(useSkillStore.getState().page).toBe(1);
+
+    useSkillStore.setState({ page: 3 });
+    store.setMarketSource("github");
+    expect(useSkillStore.getState().page).toBe(1);
+
+    store.setPage(0);
+    expect(useSkillStore.getState().page).toBe(1);
+    store.setPage(-5);
+    expect(useSkillStore.getState().page).toBe(1);
+    store.setPage(2.9);
+    expect(useSkillStore.getState().page).toBe(2);
+    store.setPage(Number.NaN);
+    expect(useSkillStore.getState().page).toBe(1);
   });
 
   it("searchMarket 乱序响应不覆盖最新查询结果", async () => {

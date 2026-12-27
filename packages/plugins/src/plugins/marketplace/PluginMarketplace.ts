@@ -299,9 +299,11 @@ export class PluginMarketplace {
       return sortOrder === 'desc' ? -cmp : cmp;
     });
 
-    const page = clampInt(options.page, 1, 1, Number.MAX_SAFE_INTEGER);
+    const requestedPage = clampInt(options.page, 1, 1, Number.MAX_SAFE_INTEGER);
     const pageSize = clampInt(options.pageSize, 20, 1, 100);
     const total = results.length;
+    const maxPage = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(requestedPage, maxPage);
     const start = (page - 1) * pageSize;
     const paged = results.slice(start, start + pageSize);
 

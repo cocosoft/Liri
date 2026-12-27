@@ -16,6 +16,7 @@ import { sendApiError } from '@modules/infrastructure';
 import { CronJobStore } from '@modules/tasks';
 import { CalendarError } from '@openliri/office/calendar/CalendarError';
 import { DocError } from '@openliri/office/doc/DocError';
+import { MailError } from '@openliri/office/mail/MailError';
 
 const logger = getLogger('doc:api');
 
@@ -98,9 +99,33 @@ function extractMailUid(req: http.IncomingMessage): number {
   const parts = url.pathname.split('/'); // ['', 'v1', 'mail', '<uid>', ...]
   const uid = Number(parts[3]);
   if (!Number.isInteger(uid) || uid <= 0) {
-    throw new Error('无效的邮件 uid');
+    throw new MailError('INVALID_UID', '无效的邮件 uid');
   }
   return uid;
+}
+
+/**
+ * 邮件路由错误统一响应：MailError 按错误码映射 400（禁止文案匹配），
+ * 其它未知异常上报并返回 500 通用错误。
+ */
+async function respondMailRouteError(
+  res: http.ServerResponse,
+  err: unknown,
+  moduleName: string,
+  action: string,
+  fallbackMessage: string
+): Promise<void> {
+  if (err instanceof MailError) {
+    res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ code: 400, message: err.message }));
+    return;
+  }
+  await handleError(err, { module: moduleName, action });
+  sendApiError(res, {
+    status: 500,
+    code: 'internal_error',
+    message: fallbackMessage,
+  });
 }
 
 /**
@@ -852,12 +877,13 @@ export async function handleMailPatchRead(
       })
     );
   } catch (err) {
-    await handleError(err, { module: 'mail:api', action: 'mail_patch_read' });
-    sendApiError(res, {
-      status: 500,
-      code: 'internal_error',
-      message: '标记已读失败',
-    });
+    await respondMailRouteError(
+      res,
+      err,
+      'mail:api',
+      'mail_patch_read',
+      '标记已读失败'
+    );
   }
 }
 
@@ -1112,12 +1138,13 @@ export async function handleMailDelete(
       })
     );
   } catch (err) {
-    await handleError(err, { module: 'mail:api', action: 'mail_delete' });
-    sendApiError(res, {
-      status: 500,
-      code: 'internal_error',
-      message: '删除邮件失败',
-    });
+    await respondMailRouteError(
+      res,
+      err,
+      'mail:api',
+      'mail_delete',
+      '删除邮件失败'
+    );
   }
 }
 

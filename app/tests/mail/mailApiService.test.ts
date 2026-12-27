@@ -37,6 +37,7 @@ function makeFakeTool(overrides: Partial<MailEmailToolLike> = {}) {
     sentArgs: unknown[];
     sentMails: unknown[];
     inboxLimit: number | null;
+    searchLimit: number | null;
   } = {
     loaded: 0,
     savedConfig: null,
@@ -46,6 +47,7 @@ function makeFakeTool(overrides: Partial<MailEmailToolLike> = {}) {
     sentArgs: [],
     sentMails: [],
     inboxLimit: null,
+    searchLimit: null,
   };
 
   const tool: MailEmailToolLike = {
@@ -74,7 +76,8 @@ function makeFakeTool(overrides: Partial<MailEmailToolLike> = {}) {
         state.deleted.push(uid);
       },
     },
-    async search(_query: string, _limit?: number) {
+    async search(_query: string, limit?: number) {
+      state.searchLimit = limit ?? null;
       return state.sentMails;
     },
     async inbox(limit?: number) {
@@ -361,6 +364,21 @@ describe('A6-1-2a mailApiService', () => {
     expect(updated).toEqual({ ok: true, accountCount: 2 });
     expect(toolState.accounts).toHaveLength(2);
     expect(toolState.accounts[1]!.pass).toBe('enc(p3)');
+  });
+
+  it('listMailInbox / searchMail：非法 limit 归一化为默认 20', async () => {
+    const { deps, toolState } = makeDeps();
+    await listMailInbox(-5, deps);
+    expect(toolState.inboxLimit).toBe(20);
+    await listMailInbox(Number.NaN, deps);
+    expect(toolState.inboxLimit).toBe(20);
+    await listMailInbox(5, deps);
+    expect(toolState.inboxLimit).toBe(5);
+
+    await searchMail('x', -1, deps);
+    expect(toolState.searchLimit).toBe(20);
+    await searchMail('x', 15, deps);
+    expect(toolState.searchLimit).toBe(15);
   });
 
   it('readMailConfig：返回连接字段但不泄露密码', async () => {

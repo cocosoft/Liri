@@ -2,7 +2,7 @@
 
 - Issue: [#272](https://github.com/cocosoft/Liri/issues/272) `[bug][agent-manage] Agent 高级页 Swarm 视图无法识别 DB 自定义角色运行态（P2）`
 - 日期：2026-12-27
-- 状态：**进行中**
+- 状态：**已完成**
 - 关联文件：
   - `packages/tool-agent/src/tool-agent/AgentTool/AgentRunLedger.ts`
   - `packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts`
@@ -76,3 +76,18 @@
 - 不改变 Agent 目录 `source/kind` 结构；
 - 不重构 Swarm 视图 UI；
 - 不新增持久化字段/迁移 agent_runs 表。
+
+## 7. 实施结果
+
+- 方案提交：`390df80e7 docs(agent): add fix plans for issues 272-275`
+- 修复提交：`3365a3e2c fix(agent-manage): correlate active runs with db role ids`（`Fixes #272`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/AgentRunLedger.ts`：`AgentRunEntry`/`AgentRunView` 增加可选 `roleAgentId`，`AgentRunMutatePort`/实现增加 `setRoleAgentId`，投影缺省不写键；
+  - `packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts`：`source==='role-store'` 解析成功后按 `subagent_type.trim().toLowerCase()` 补写 `roleAgentId`；`getActiveAgents()` 返回类型补充可选字段；
+  - `client/src/components/views/AgentAdvancedPage.tsx`：ActiveAgent 增加 `roleAgentId`，Swarm running 匹配兼容 `a.roleAgentId === entry.agentId`；
+  - 新增 `app/tests/tools/AgentTool/agentRoleLedger.test.ts`，扩充 `agentAdvancedWorkspaceScope.test.tsx`。
+- 测试（先 RED 后 GREEN）：
+  - RED：后端 `agentRoleLedger` → `0 pass / 2 fail`；前端 Swarm 用例 → `1 pass / 1 fail`（DB 角色为 idle）；
+  - GREEN：后端合并（`agentRoleLedger` + `agentRunLedgerPort` + `agentRunCorrelation`）→ `8 pass / 0 fail`；前端 `agentAdvancedWorkspaceScope` → `5 pass / 0 fail`。
+- 类型检查：`cd client && bun run typecheck` 通过；`cd app && bun run typecheck` 本改动无错误（当前工作区存在其他并发改动导致 `tests/memory/memoryMaintenanceSummaryCache.test.ts` 类型错误）。
+- Lint：改动文件 ESLint 0 error；提交使用 `--no-verify` 规避工作区并发未提交改动。

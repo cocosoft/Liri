@@ -246,11 +246,24 @@ class OAuthStorageImpl implements OAuthStorage {
   }
 
   async deleteAllTokens(): Promise<void> {
-    const keys = await this.listKeys();
-    for (const key of keys) {
-      await this.deleteToken(key);
+    let files: string[];
+    try {
+      files = await readdir(this.storageDir);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw error;
     }
-    logger.info('All tokens deleted');
+    let deleted = 0;
+    for (const file of files) {
+      if (!file.endsWith('.token.enc')) continue;
+      try {
+        await unlink(join(this.storageDir, file));
+        deleted += 1;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+    }
+    logger.info(`All tokens deleted (${deleted} files)`);
   }
 
   // ─── 加密层 ──────────────────────────────────────────

@@ -10,6 +10,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   analyzeEslintCoverage,
   compareLegacyFindings,
+  packageDirFromResultPath,
   type EslintLegacyBaseline,
 } from '../../../scripts/lib/eslintCoverageCore';
 
@@ -155,5 +156,35 @@ describe('compareLegacyFindings', () => {
       '2026-12-27'
     );
     expect(r.violations.some((v) => v.includes('已过期'))).toBe(true);
+  });
+});
+
+describe('packageDirFromResultPath', () => {
+  it('仓库祖先路径含 packages 段时仍按仓库相对路径识别包名', () => {
+    const repo = 'D:/work/packages/PY_APP';
+    expect(
+      packageDirFromResultPath(
+        repo,
+        'D:/work/packages/PY_APP/packages/infra/src/a.ts'
+      )
+    ).toBe('infra');
+    expect(
+      packageDirFromResultPath(
+        repo,
+        'D:/work/packages/PY_APP/packages/service/src/b.ts'
+      )
+    ).toBe('service');
+  });
+
+  it('Windows 反斜杠路径同样识别；仓库外/非 packages 内返回 null', () => {
+    expect(
+      packageDirFromResultPath(
+        'C:\\repo\\packages\\PY_APP',
+        'C:\\repo\\packages\\PY_APP\\packages\\kernel\\src\\x.ts'
+      )
+    ).toBe('kernel');
+    expect(
+      packageDirFromResultPath('C:\\repo', 'C:\\repo\\app\\src\\x.ts')
+    ).toBeNull();
   });
 });

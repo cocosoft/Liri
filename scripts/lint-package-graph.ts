@@ -149,6 +149,7 @@ const wantUpdate = args.includes('--update');
 const today = todayIso();
 
 const packages = discoverPackages();
+if (packages.length === 0) fail('未发现任何 packages/*/package.json（fail-closed）');
 const byDir = new Map(packages.map((p) => [p.dir, p.name]));
 const declared = new Map(packages.map((p) => [p.name, p.declared]));
 const relFromRoot = (abs: string): string =>
@@ -173,10 +174,14 @@ if (wantUpdate) {
     );
     process.exit(2);
   }
-  const expiresArg = args.find((a) => a.startsWith('--expires='));
-  const expiresAt = expiresArg
-    ? expiresArg.slice('--expires='.length)
-    : addDaysIso(90);
+  const expiresEq = args.find((a) => a.startsWith('--expires='));
+  const expiresIdx = args.indexOf('--expires');
+  const expiresArg = expiresEq
+    ? expiresEq.slice('--expires='.length)
+    : expiresIdx >= 0
+      ? args[expiresIdx + 1]
+      : undefined;
+  const expiresAt = expiresArg ?? addDaysIso(90);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(expiresAt)) {
     fail(`--expires 格式必须为 YYYY-MM-DD，收到：${expiresAt}`);
   }

@@ -20,6 +20,7 @@ import { spawnSync } from 'node:child_process';
 import {
   analyzeEslintCoverage,
   compareLegacyFindings,
+  packageDirFromResultPath,
   type EslintLegacyBaseline,
   type EslintLegacyPackageEntry,
 } from './lib/eslintCoverageCore';
@@ -111,10 +112,8 @@ function runEslint(packageDirs: string[]): Record<string, EslintLegacyPackageEnt
   }
 
   for (const result of results) {
-    const rel = result.filePath.replace(/\\/g, '/');
-    const m = /\/packages\/([^/]+)\//.exec(rel);
-    if (!m) continue;
-    const dir = m[1]!;
+    const dir = packageDirFromResultPath(REPO_ROOT, result.filePath);
+    if (!dir) continue;
     const entry = out[dir];
     if (!entry) continue;
     for (const msg of result.messages) {
@@ -148,6 +147,7 @@ const lintPackagesScript = scripts['lint:packages'] ?? '';
 if (!lintPackagesScript) fail('app/package.json 缺少 scripts.lint:packages');
 
 const packages = discoverPackages();
+if (packages.length === 0) fail('packages/ 下未发现任何有效包（fail-closed）');
 const configFiles = new Set(
   readdirSync(APP_DIR).filter((f) => /^eslint\..+\.config\.js$/.test(f))
 );
@@ -166,8 +166,14 @@ if (wantUpdate) {
     console.error('❌ `--update` 必须带 `--reason "<理由>"`');
     process.exit(2);
   }
-  const expiresArg = cliArgs.find((a) => a.startsWith('--expires='));
-  const expiresAt = expiresArg ? expiresArg.slice('--expires='.length) : defaultExpiry();
+  const expiresEq = cliArgs.find((a) => a.startsWith('--expires='));
+  const expiresIdx = cliArgs.indexOf('--expires');
+  const expiresArg = expiresEq
+    ? expiresEq.slice('--expires='.length)
+    : expiresIdx >= 0
+      ? cliArgs[expiresIdx + 1]
+      : undefined;
+  const expiresAt = expiresArg ?? defaultExpiry();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(expiresAt)) {
     fail(`--expires 格式必须为 YYYY-MM-DD，收到：${expiresAt}`);
   }
@@ -217,7 +223,7 @@ if (baseline) {
   }
 }
 
-console.log('=== ESLint 包覆盖元门禁（45 packages）===');
+console.log(`=== ESLint 包覆盖元门禁（${packages.length} packages）===`);
 console.log(
   `包总数 ${packages.length}：strict ${coverage.strictPackages.length} / legacy ${coverage.legacyPackages.length} / 未覆盖 ${packages.length - coverage.strictPackages.length - coverage.legacyPackages.length}`
 );
@@ -230,4 +236,6 @@ if (violations.length > 0) {
   for (const v of violations) console.error(`  - ${v}`);
   process.exit(1);
 }
-console.log('✅ 合规（45/45 ESLint 覆盖，legacy 存量未增长）');
+console.log(
+  `✅ 合规（${packages.length}/${packages.length} ESLint 覆盖，legacy 存量未增长）`
+);

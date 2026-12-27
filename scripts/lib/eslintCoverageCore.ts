@@ -1,3 +1,20 @@
+import { relative, sep } from 'node:path';
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * 从 ESLint 结果绝对路径推导仓库内的 `packages/<dir>`（按仓库相对路径，避免绝对路径
+ * 祖先目录本身含 `packages` 段时误匹配，例如 `D:/work/packages/PY_APP/...`）。
+ */
+export function packageDirFromResultPath(
+  repoRoot: string,
+  filePath: string
+): string | null {
+  const rel = relative(repoRoot, filePath).split(sep).join('/').replace(/\\/g, '/');
+  const m = /^packages\/([^/]+)\//.exec(rel);
+  return m ? m[1]! : null;
+}
+
 export interface EslintRuleCount {
   errors: number;
   warnings: number;
@@ -52,10 +69,16 @@ export function analyzeEslintCoverage(
     Object.keys(input.legacyBaseline?.packages ?? {})
   );
 
-  if (input.legacyBaseline && input.legacyBaseline.expiresAt < input.today) {
-    violations.push(
-      `ESLint legacy 基线已过期 (${input.legacyBaseline.expiresAt} < ${input.today})：需清偿存量或重新评审`
-    );
+  if (input.legacyBaseline) {
+    if (!ISO_DATE_RE.test(input.legacyBaseline.expiresAt ?? '')) {
+      violations.push(
+        'ESLint legacy 基线缺少合法 expiresAt（YYYY-MM-DD，fail-closed）'
+      );
+    } else if (input.legacyBaseline.expiresAt < input.today) {
+      violations.push(
+        `ESLint legacy 基线已过期 (${input.legacyBaseline.expiresAt} < ${input.today})：需清偿存量或重新评审`
+      );
+    }
   }
 
   for (const pkg of input.packages) {
@@ -99,7 +122,11 @@ export function compareLegacyFindings(
 ): { violations: string[]; hints: string[] } {
   const violations: string[] = [];
   const hints: string[] = [];
-  if (baseline.expiresAt < today) {
+  if (!ISO_DATE_RE.test(baseline.expiresAt ?? '')) {
+    violations.push(
+      'ESLint legacy 基线缺少合法 expiresAt（YYYY-MM-DD，fail-closed）'
+    );
+  } else if (baseline.expiresAt < today) {
     violations.push(
       `ESLint legacy 基线已过期 (${baseline.expiresAt} < ${today})：需清偿存量或重新评审`
     );

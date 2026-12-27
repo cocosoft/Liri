@@ -5022,7 +5022,16 @@ function evaluateDynamicCrossLayer(
     return violations;
   }
 
-  if (baseline.expiresAt && baseline.expiresAt < today) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(baseline.expiresAt ?? '')) {
+    violations.push({
+      ruleId: 'R00-003',
+      severity: 'error',
+      file: DYNAMIC_CROSS_LAYER_BASELINE_REL,
+      message: '动态跨层基线缺少合法 expiresAt（YYYY-MM-DD，fail-closed）',
+      suggestion:
+        '修复基线 expiresAt 或 --update-dynamic-cross-layer 重新生成',
+    });
+  } else if (baseline.expiresAt < today) {
     violations.push({
       ruleId: 'R00-003',
       severity: 'error',

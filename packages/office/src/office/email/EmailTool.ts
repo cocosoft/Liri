@@ -31,11 +31,13 @@ export class EmailTool {
   readonly sender: EmailSender;
   readonly reader: EmailReader;
   readonly configService: EmailConfigService;
+  private readonly imapFlowLoader?: () => Promise<unknown>;
 
-  constructor() {
+  constructor(imapFlowLoader?: () => Promise<unknown>) {
     this.configService = new EmailConfigService();
     this.sender = new EmailSender(this.configService);
     this.reader = new EmailReader(this.configService);
+    this.imapFlowLoader = imapFlowLoader;
   }
 
   /**
@@ -84,27 +86,38 @@ export class EmailTool {
   async testConnection(
     account: Record<string, unknown>
   ): Promise<{ ok: boolean }> {
+    let module: unknown;
     try {
-      var { ImapFlow } = await import('imapflow');
+      module = this.imapFlowLoader
+        ? await this.imapFlowLoader()
+        : await import('imapflow');
     } catch {
       throw new Error(
         'MAIL_MODULE: imapflow 未安装，无法测试 IMAP 连接。请运行 bun add imapflow'
       );
     }
+    const { ImapFlow } = module as {
+      ImapFlow: new (config: Record<string, unknown>) => {
+        connect(): Promise<void>;
+        logout(): Promise<void>;
+        close(): void;
+      };
+    };
 
-    const client = new ImapFlow(
-      buildImapClientConfig(
-        {
-          imapHost:
-            (account.imapHost as string | undefined) || 'imap.gmail.com',
-          smtpHost: account.smtpHost as string | undefined,
-          imapPort: account.imapPort as number | undefined,
-          user: account.user as string | undefined,
-          pass: account.pass as string | undefined,
-        },
-        resolvePlainPassword(account.pass as string | undefined)
-      )
+    // 与 EmailReader 使用同一份主机推导规则：imapHost 为空时从 smtpHost 推导（smtp→imap）；
+    // 仅当两者都缺失时才回退默认 imap.gmail.com。
+    const clientConfig = buildImapClientConfig(
+      {
+        imapHost: account.imapHost as string | undefined,
+        smtpHost: account.smtpHost as string | undefined,
+        imapPort: account.imapPort as number | undefined,
+        user: account.user as string | undefined,
+        pass: account.pass as string | undefined,
+      },
+      resolvePlainPassword(account.pass as string | undefined)
     );
+    if (!clientConfig.host) clientConfig.host = 'imap.gmail.com';
+    const client = new ImapFlow(clientConfig);
 
     try {
       await client.connect();

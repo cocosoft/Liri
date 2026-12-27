@@ -654,6 +654,13 @@ export function normalizeCronSchedule(
 }
 
 /** 基于已存 schedule 计算下一次未来发生时点（恢复/调度用） */
+function isRepeatExhausted(repeat: CronJob['repeat']): boolean {
+  return repeat.times !== null && repeat.completed >= repeat.times;
+}
+
+const REPEAT_EXHAUSTED_MESSAGE =
+  '任务已执行完设定次数，需修改重复次数/调度规则后重新启用';
+
 export function computeScheduleNextRun(
   schedule: CronSchedule,
   nowMs: number = Date.now()
@@ -1149,15 +1156,23 @@ export class CronService {
         const normalized = normalizeCronSchedule(req, nowMs, appTimezone);
         updated.schedule = normalized.schedule;
         updated.scheduleDisplay = normalized.schedule.display;
-        updated.repeat =
-          normalized.schedule.kind === 'once'
-            ? { ...updated.repeat, times: 1 }
-            : updated.repeat;
-        if (normalized.schedule.kind === 'rrule' && normalized.schedule.rrule) {
+        const kindChanged = normalized.schedule.kind !== existing.schedule.kind;
+        let derivedTimes: number | null = null;
+        if (normalized.schedule.kind === 'once') {
+          derivedTimes = 1;
+        } else if (
+          normalized.schedule.kind === 'rrule' &&
+          normalized.schedule.rrule
+        ) {
           const parsed = parseRRule(normalized.schedule.rrule);
-          if (parsed.count !== undefined) {
-            updated.repeat = { ...updated.repeat, times: parsed.count };
-          }
+          derivedTimes = parsed.count ?? null;
+        }
+        if (
+          kindChanged ||
+          normalized.schedule.kind === 'once' ||
+          normalized.schedule.kind === 'rrule'
+        ) {
+          updated.repeat = { times: derivedTimes, completed: 0 };
         }
         nextFromSchedule = normalized.nextRunAt;
       }
@@ -1169,7 +1184,9 @@ export class CronService {
         if (existing.state === CRON_JOB_STATE.completed) {
           throw new CronValidationError('已完成任务不能暂停');
         }
-        validateCronTransition(existing.state, CRON_JOB_STATE.paused);
+        if (existing.state !== CRON_JOB_STATE.paused) {
+          validateCronTransition(existing.state, CRON_JOB_STATE.paused);
+        }
         updated.state = CRON_JOB_STATE.paused;
         updated.enabled = false;
         updated.nextRunAt = undefined;
@@ -1182,7 +1199,13 @@ export class CronService {
             '已完成任务需修改调度规则后才能重新启用'
           );
         }
-        if (existing.state !== CRON_JOB_STATE.completed) {
+        if (isRepeatExhausted(updated.repeat)) {
+          throw new CronValidationError(REPEAT_EXHAUSTED_MESSAGE);
+        }
+        if (
+          existing.state !== CRON_JOB_STATE.completed &&
+          existing.state !== CRON_JOB_STATE.scheduled
+        ) {
           validateCronTransition(existing.state, CRON_JOB_STATE.scheduled);
         }
         const next =
@@ -1200,12 +1223,10 @@ export class CronService {
           existing.state === CRON_JOB_STATE.completed ||
           existing.state === CRON_JOB_STATE.failed
         ) {
-          if (!nextFromSchedule) {
-            throw new CronValidationError('任务没有未来发生时点');
-          }
-          updated.state = CRON_JOB_STATE.scheduled;
-          updated.enabled = true;
-          updated.nextRunAt = nextFromSchedule;
+          // 仅更新调度规则不静默重新启用；需显式 enabled=true 走 wantResume
+          updated.state = existing.state;
+          updated.enabled = false;
+          updated.nextRunAt = undefined;
           updated.pausedAt = undefined;
           updated.pausedReason = undefined;
         } else if (existing.state === CRON_JOB_STATE.paused) {
@@ -1244,6 +1265,9 @@ export class CronService {
       if (existing.state === CRON_JOB_STATE.scheduled) return existing;
       if (existing.state === CRON_JOB_STATE.completed) {
         throw new CronValidationError('已完成任务需修改调度规则后才能重新启用');
+      }
+      if (isRepeatExhausted(existing.repeat)) {
+        throw new CronValidationError(REPEAT_EXHAUSTED_MESSAGE);
       }
       const nextRunAt = computeScheduleNextRun(existing.schedule, this.now());
       if (!nextRunAt) {

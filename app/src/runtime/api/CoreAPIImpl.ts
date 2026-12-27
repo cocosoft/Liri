@@ -343,6 +343,8 @@ export interface CoreApiAppDeps {
   tenantPurge?: () => Promise<{
     purgeTenant(tenantId: string): Promise<TenantPurgeReport>;
   }>;
+  /** 2026-12-27（P1-2 切片 14）：查询运维端口门面（runtime -> query 收口） */
+  queryOps?: () => Promise<QueryOpsPort>;
 }
 
 let _registeredAppDeps: CoreApiAppDeps | undefined;
@@ -1073,7 +1075,7 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   async getQueryOpsPort(): Promise<QueryOpsPort> {
-    return this.domainSnapshotOps.getQueryOpsPort();
+    return this.requireAppFacade('queryOps', this.appDeps.queryOps);
   }
 
   async getBuddyOpsPort(): Promise<BuddyOpsPort> {

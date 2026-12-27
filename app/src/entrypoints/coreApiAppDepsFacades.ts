@@ -1342,3 +1342,12 @@ export function createTenantPurgeFacade(): () => Promise<{
     return { purgeTenant };
   };
 }
+/** 2026-12-27（P1-2 切片 14）：查询运维端口门面（runtime -> query 收口，按需加载入口层实现） */
+export function createQueryOpsFacade(): () => Promise<
+  import('@openliri/service/runtime/api/queryOpsPorts').QueryOpsPort
+> {
+  return async () => {
+    const { createQueryOpsPort } = await import('./queryOpsPortImpl');
+    return createQueryOpsPort();
+  };
+}

@@ -57,6 +57,7 @@ function AgentAdvancedPage() {
 
   const [soulContent, setSoulContent] = useState("");
   const [soulSaving, setSoulSaving] = useState(false);
+  const soulSavingRef = useRef(false);
   const [soulMessage, setSoulMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -155,6 +156,8 @@ function AgentAdvancedPage() {
       setSoulMessage({ type: "error", text: t("agent.soulEmpty") });
       return;
     }
+    if (soulSavingRef.current) return;
+    soulSavingRef.current = true;
     setSoulSaving(true);
     setSoulMessage(null);
     try {
@@ -170,6 +173,7 @@ function AgentAdvancedPage() {
         text: e instanceof Error ? e.message : String(e),
       });
     } finally {
+      soulSavingRef.current = false;
       setSoulSaving(false);
     }
   };

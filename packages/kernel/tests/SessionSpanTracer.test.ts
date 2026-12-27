@@ -79,3 +79,20 @@ describe('SessionSpanTracer 引用隔离', () => {
     expect(tracer.getActiveSpans()).toHaveLength(0);
   });
 });
+
+describe('SessionSpanTracer maxSpans 边界', () => {
+  it('NaN 和小数 maxSpans 被归一化，spans 与 activeSpans 同步裁剪', () => {
+    const nanTracer = new SessionSpanTracer(Number.NaN);
+    for (let i = 0; i < 5; i++) nanTracer.startSpan(`n${i}`);
+    expect(nanTracer.getAllSpans()).toEqual([]);
+    expect(nanTracer.getActiveSpans()).toEqual([]);
+    expect(nanTracer.getStats()).toMatchObject({ total: 0, active: 0 });
+
+    const fracTracer = new SessionSpanTracer(1.5);
+    fracTracer.startSpan('a');
+    fracTracer.startSpan('b');
+    expect(fracTracer.getAllSpans().map((s) => s.name)).toEqual(['b']);
+    expect(fracTracer.getActiveSpans().map((s) => s.name)).toEqual(['b']);
+    expect(fracTracer.getStats()).toMatchObject({ total: 1, active: 1 });
+  });
+});

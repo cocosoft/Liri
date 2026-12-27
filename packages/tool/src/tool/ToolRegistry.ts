@@ -1080,17 +1080,8 @@ export class ToolRegistry {
   }
 
   removeTool(name: string): void {
-    const tool = this.tools.get(name);
-    if (tool) {
-      if (tool.aliases) {
-        for (const alias of tool.aliases) {
-          this.aliases.delete(alias);
-        }
-      }
-
-      this.tools.delete(name);
-      this.usageStats.delete(name);
-    }
+    // 与 unregisterTool 统一口径：按 owner 清理别名（含 wire 别名）与禁用状态
+    this.unregisterTool(name);
   }
 
   clear(): void {

@@ -393,6 +393,47 @@ export async function handleUpdateModel(
   }
 }
 
+/**
+ * 删除模型后的统一级联清理（/v1/models/:id 与 /v1/pricing/:modelId 共用）：
+ * 清图片预算 override、刷新 ModelRegistry 定价缓存、ModelRouter UUID 缓存与任务/当前/阶段引用。
+ * 每项独立容错（失败仅 warning），不阻断删除结果响应。
+ */
+export async function cleanupDeletedModelArtifacts(model: {
+  id: string;
+  modelId: string;
+}): Promise<void> {
+  try {
+    clearModelImageOverride(model.modelId);
+  } catch (err) {
+    logger.warning('清理模型图片预算 override 失败', {
+      modelId: model.modelId,
+      error: (err as Error).message,
+    });
+  }
+  const { ModelRegistry } = await import('../models/ModelRegistry.js');
+  await ModelRegistry.getInstance()
+    .refreshDbPricing()
+    .catch((er: unknown) => {
+      // @ignore-catch: 非关键缓存刷新
+      logger.warning('refreshDbPricing 失败', {
+        error: (er as Error).message,
+      });
+    });
+  const { modelRouter } = await import('../modelRouter.js');
+  await modelRouter.invalidateUuidCache().catch((er: unknown) => {
+    // @ignore-catch: 非关键缓存刷新
+    logger.warning('invalidateUuidCache 失败', {
+      error: (er as Error).message,
+    });
+  });
+  await modelRouter.cleanupTaskRef(model.id).catch((er: unknown) => {
+    // @ignore-catch: 非关键清理
+    logger.warning('cleanupTaskRef 失败', {
+      error: (er as Error).message,
+    });
+  });
+}
+
 export async function handleDeleteModel(
   _req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -411,40 +452,7 @@ export async function handleDeleteModel(
       sendError(res, '模型不存在', 404);
       return;
     }
-    // 删除成功后清理该模型专属图片预算 override（失败不阻断删除主流程）
-    try {
-      clearModelImageOverride(existing.modelId);
-    } catch (err) {
-      logger.warning('清理模型图片预算 override 失败', {
-        modelId: existing.modelId,
-        error: (err as Error).message,
-      });
-    }
-    // 刷新 ModelRegistry 定价缓存
-    const { ModelRegistry } = await import('../models/ModelRegistry.js');
-    ModelRegistry.getInstance()
-      .refreshDbPricing()
-      .catch((er: unknown) => {
-        // @ignore-catch: 非关键缓存刷新
-        logger.warning('refreshDbPricing 失败', {
-          error: (er as Error).message,
-        });
-      });
-    // 刷新 ModelRouter UUID 缓存
-    const { modelRouter } = await import('../modelRouter.js');
-    modelRouter.invalidateUuidCache().catch((er: unknown) => {
-      // @ignore-catch: 非关键缓存刷新
-      logger.warning('invalidateUuidCache 失败', {
-        error: (er as Error).message,
-      });
-    });
-    // 级联清理任务分工中对被删模型的引用
-    modelRouter.cleanupTaskRef(id).catch((er: unknown) => {
-      // @ignore-catch: 非关键清理
-      logger.warning('cleanupTaskRef 失败', {
-        error: (er as Error).message,
-      });
-    });
+    await cleanupDeletedModelArtifacts(existing);
     sendJson(res, { success: true });
   } catch (err) {
     await handleError(err, {

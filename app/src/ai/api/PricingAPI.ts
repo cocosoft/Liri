@@ -426,17 +426,12 @@ export async function handleDeletePricing(
   try {
     // modelPricingService 已通过顶部静态 import 引入
     await modelPricingService.initialize();
+    const existing = await modelPricingService.getPricing(modelId);
     const ok = await modelPricingService.deletePricing(modelId);
-    // 刷新 ModelRegistry 定价缓存
-    const { ModelRegistry } = await import('../models/ModelRegistry.js');
-    ModelRegistry.getInstance()
-      .refreshDbPricing()
-      .catch((er: unknown) => {
-        // @ignore-catch: 非关键缓存刷新
-        logger.warning('refreshDbPricing 失败', {
-          error: (er as Error).message,
-        });
-      });
+    if (ok && existing) {
+      const { cleanupDeletedModelArtifacts } = await import('./ModelAPI.js');
+      await cleanupDeletedModelArtifacts(existing);
+    }
     sendJson(res, { success: ok });
   } catch (err) {
     await handleError(err, {

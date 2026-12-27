@@ -2,7 +2,7 @@
 
 - Issue: [#444](https://github.com/cocosoft/Liri/issues/444) `[bug] 定价面板删除模型未清理任务/当前/阶段引用与图片预算 override`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/ModelAPI.ts`
   - `app/src/ai/api/PricingAPI.ts`
@@ -99,6 +99,10 @@
 - 不改 PricingPanel UI 文案/删除确认。
 - 不改 `handleDeleteModel` 的 DB 删除/404 语义。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #444）
+- `ModelAPI.ts`：导出 `cleanupDeletedModelArtifacts({id, modelId})`（清图片预算 override、await 刷新 ModelRegistry、invalidateUuidCache、cleanupTaskRef(id)，各自容错 warning）；`handleDeleteModel` 复用该 helper。
+- `PricingAPI.ts`：`handleDeletePricing` 删除前 `getPricing(modelId)` 取 existing，删除成功后 `cleanupDeletedModelArtifacts(existing)`（动态 import 避免耦合）。
+- 新增 `modelDeleteCleanup.test.ts`（helper 四项清理 spy 行为 + Pricing/Model 删除接线）；同步更新 #361 接线断言。
+- 验证：定向回归 **16 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`src/entrypoints/mcp-memory.ts` 既有类型错误）阻断，本次改动文件无类型报错。

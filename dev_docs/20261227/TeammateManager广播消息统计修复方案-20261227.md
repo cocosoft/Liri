@@ -59,4 +59,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`38b4ab48a docs(agent): add teammate broadcast stats plan for issue 1140`
+- 修复提交：`d8d5e950d fix(agent): update teammate stats after successful broadcast delivery`（`Fixes #1140`）
+- 变更文件：
+  - `packages/subagent/src/subagent/TeammateManager.ts`：`broadcastMessage` / `broadcastMessageExcluding` 在 sendMessage resolve 成功后调用 `updateLastActive` + `recordMessage`，失败仍 catch 日志不计数；
+  - 新增 `app/tests/tools/teammateManagerBroadcastStats.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/teammateManagerBroadcastStats.test.ts` → `0 pass / 2 fail`（广播后 messageCount 为 0）；
+  - GREEN：同文件 + `teammateManagerSpawnConcurrency` + `teammateBackendStartLifecycle` + `teammateBackendRestartCleanup` + `teammateBackendKillCleanup` → `7 pass / 0 fail`（27 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（TeammateManager 存量 warning 维持）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

@@ -1331,6 +1331,7 @@ const enSettings = {
     createFailed: "Failed to create cron task",
     executeSuccess: "Tasks executed successfully",
     executeFailed: "Failed to execute tasks",
+    toggleFailed: "Failed to toggle task status",
     deleteSuccess: "Tasks deleted successfully",
     deleteFailed: "Failed to delete tasks",
     description: "Description",

@@ -901,14 +901,20 @@ export class KnowledgeRouter implements IKnowledgeSearch {
 
       if (entityCandidates.length === 0) return [];
 
-      // 动态实体 ID 格式：不再硬编码 domain 前缀
-      const relatedEntities = new Map<string, number>(); // entity → maxWeight
+      // 兼容旧实体短 ID 与规范 {domain}:{kind}:{slug} ID
+      const relatedEntities = new Map<string, number>(); // entity id → maxWeight
       for (const entity of entityCandidates) {
         const formats = [`concept:${entity}`, `entity:${entity}`, entity];
-        for (const fmt of formats) {
+        const edgeQueries: Array<
+          { entityId: string } | { entitySuffix: string }
+        > = [
+          ...formats.map((fmt) => ({ entityId: fmt })),
+          { entitySuffix: entity },
+        ];
+        for (const query of edgeQueries) {
           try {
             const edges = await this.knowledgeGraph.queryEdges({
-              entityId: fmt,
+              ...query,
               limit: 10,
             });
             for (const e of edges) {
@@ -928,12 +934,20 @@ export class KnowledgeRouter implements IKnowledgeSearch {
         }
       }
 
-      if (relatedEntities.size === 0) return [];
+      const relatedTerms = new Map<string, number>();
+      for (const [entityId, weight] of relatedEntities) {
+        const slug = (entityId.split(':').pop() ?? entityId).toLowerCase();
+        if (!slug) continue;
+        const existing = relatedTerms.get(slug);
+        if (existing === undefined || weight > existing) {
+          relatedTerms.set(slug, weight);
+        }
+      }
+      if (relatedTerms.size === 0) return [];
 
       const results: KnowledgeRoute[] = [];
       const seenPaths = new Set<string>();
-      for (const [entity, weight] of relatedEntities) {
-        const entityLower = entity.toLowerCase();
+      for (const [entityLower, weight] of relatedTerms) {
         for (const doc of this.docs) {
           if (results.length >= maxResults) break;
           if (seenPaths.has(doc.docPath)) continue;

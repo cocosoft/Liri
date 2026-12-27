@@ -115,6 +115,8 @@ interface EdgeTypeCountRow {
 export interface EdgeQuery {
   /** 按实体 ID 过滤 */
   entityId?: string;
+  /** 按实体 slug 后缀过滤（匹配 from/to 的 `:slug` 或全等 slug，大小写不敏感） */
+  entitySuffix?: string;
   /** 方向（仅当 entityId 指定时有效） */
   direction?: 'outgoing' | 'incoming' | 'both';
   /** 按关系类型过滤 */
@@ -397,6 +399,25 @@ export class KnowledgeGraph {
       if (filters.direction === 'incoming' || filters.direction === 'both') {
         conditions.push('to_id = ?');
         params.push(filters.entityId);
+      }
+    }
+
+    // 按实体 slug 后缀过滤（规范 ID {domain}:{kind}:{slug} 与旧短 ID 均兼容）
+    if (filters.entitySuffix) {
+      const suffix = filters.entitySuffix.toLowerCase();
+      const escaped = suffix.replace(/[\\%_]/g, '\\$&');
+      const fromMatch =
+        "(lower(from_id) = ? OR lower(from_id) LIKE ? ESCAPE '\\')";
+      const toMatch = "(lower(to_id) = ? OR lower(to_id) LIKE ? ESCAPE '\\')";
+      if (filters.direction === 'outgoing') {
+        conditions.push(fromMatch);
+        params.push(suffix, `%:${escaped}`);
+      } else if (filters.direction === 'incoming') {
+        conditions.push(toMatch);
+        params.push(suffix, `%:${escaped}`);
+      } else {
+        conditions.push(`(${fromMatch} OR ${toMatch})`);
+        params.push(suffix, `%:${escaped}`, suffix, `%:${escaped}`);
       }
     }
 

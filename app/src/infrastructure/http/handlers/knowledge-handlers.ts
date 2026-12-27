@@ -370,7 +370,6 @@ export async function handleSearchKnowledge(
       res.end(JSON.stringify([]));
       return;
     }
-
     // 解析 URL 查询参数（base, domain, tags 等）
     const url = new URL(
       req.url!,
@@ -383,13 +382,17 @@ export async function handleSearchKnowledge(
       ?.split(',')
       .map((t) => t.trim())
       .filter(Boolean);
-    const filterTags = tags ?? urlTags;
-    const hasPostFilter = !!(filterTags?.length || base);
+    const rawTags = Array.isArray(tags)
+      ? tags.filter((t): t is string => typeof t === 'string')
+      : typeof tags === 'string'
+        ? tags.split(',')
+        : (urlTags ?? []);
+    const filterTags = rawTags.map((t) => t.trim()).filter(Boolean);
+    const hasPostFilter = !!(filterTags.length || base);
     const { stat, open } = await import('fs/promises');
     const { join } = await import('path');
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const knowledgeRoot = await kops.getDefaultKnowledgeRoot();
-
     // B4：共享单例取用**内聚在端口实现侧**（init 注入 vectorStore/semanticStore/graph，
     // 与工具通道同索引）。onlyKnowledge=true 保持 HTTP「仅用户知识库」语义
     // （共享单例额外含 app/docs 内置文档）
@@ -398,7 +401,6 @@ export async function handleSearchKnowledge(
       onlyKnowledge: true,
       ...(domain ? { domain } : {}),
     });
-
     // KB-SEARCH-BASE（2026-08-29 导出复核）：前端 hybridSearch 传 base 期望库内搜索，
     // 原 _base 解析后未使用（死变量）→ 结果混入其他库文档。按 docPath 前缀过滤。
     const inBase = (route: KnowledgeRoutePort): boolean => {
@@ -419,7 +421,6 @@ export async function handleSearchKnowledge(
           )
         : routes
     ).filter(inBase);
-
     // P2-7: 补充 size/updated_at/source（stat + frontmatter 头部解析）
     const result = await Promise.all(
       filtered.slice(0, 20).map(async (route: KnowledgeRoutePort) => {
@@ -471,7 +472,6 @@ export async function handleSearchKnowledge(
         };
       })
     );
-
     // R3+B7：buckets=1 时附加 rules/faqs/records/sources 分桶（docs 仍为兼容原形状的增强数组）
     if (url.searchParams.get('buckets') === '1') {
       const { rules, faqs, records, sources } =

@@ -32,4 +32,21 @@ describe('TTSConfigOverlay.resolveSpeakOptions', () => {
     expect(resolved.priority).toBe(TTSQueuePriority.IMMEDIATE);
     expect(resolved.signal).toBe(controller.signal);
   });
+
+  it('getProviderDefaults 返回副本，修改返回值不污染内部默认配置', () => {
+    const overlay = new TTSConfigOverlay();
+    overlay.setProviderDefaults('edge', { voice: 'v1', speed: 1.0 });
+
+    const defaults = overlay.getProviderDefaults('edge')!;
+    defaults.voice = 'hacked';
+    defaults.speed = 9;
+
+    expect(overlay.getProviderDefaults('edge')).toEqual({
+      voice: 'v1',
+      speed: 1.0,
+    });
+    const resolved = overlay.resolveSpeakOptions({ text: 'hello' }, 'edge');
+    expect(resolved.voice).toBe('v1');
+    expect(resolved.speed).toBe(1.0);
+  });
 });

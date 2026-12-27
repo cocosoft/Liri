@@ -95,7 +95,8 @@ export class TTSConfigOverlay {
   getProviderDefaults(
     providerName: string
   ): Partial<TTSSpeakOptions> | undefined {
-    return this.providerDefaults.get(providerName);
+    const defaults = this.providerDefaults.get(providerName);
+    return defaults ? { ...defaults } : undefined;
   }
 
   /**

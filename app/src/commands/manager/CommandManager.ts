@@ -266,6 +266,8 @@ export class CommandManager {
     this.registry.clear();
     // 清空缓存
     this.clearCache();
+    // 清空解析器已注册子命令，避免旧命令残留/重复注册
+    this.parser.clearCommands();
     // 重新加载命令
     await this.initialize();
   }

@@ -146,6 +146,33 @@ describe("CouncilAgentRolesPage 启禁用切换（issue #568）", () => {
     expect(screen.queryByText(/删除失败/)).toBeNull();
   });
 
+  it("删除成功后列表重载失败也不显示已删除角色（issue #816）", async () => {
+    let roleGets = 0;
+    h.get.mockImplementation((url: string) => {
+      if (url === "/v1/agent-roles") {
+        roleGets += 1;
+        return roleGets === 1
+          ? Promise.resolve([disabledRole])
+          : Promise.reject(new Error("reload failed"));
+      }
+      if (url === "/v1/agents/usage") return Promise.resolve({ entries: [] });
+      return Promise.resolve({});
+    });
+    h.delete.mockResolvedValue(undefined);
+    render(
+      <MemoryRouter>
+        <CouncilAgentRolesPage />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("架构师");
+    fireEvent.click(screen.getByRole("button", { name: "删除" }));
+    fireEvent.click(await screen.findByRole("button", { name: "确认删除" }));
+
+    await waitFor(() => expect(screen.queryByText("架构师")).toBeNull());
+    expect(await screen.findByText(/reload failed/)).toBeTruthy();
+  });
+
   it("编辑已绑定不可用模型时保持显示并标注不可用（issue #715）", async () => {
     h.get.mockImplementation((url: string) => {
       if (url === "/v1/agent-roles") {

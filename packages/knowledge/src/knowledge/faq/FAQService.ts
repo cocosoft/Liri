@@ -274,8 +274,13 @@ export class FAQService {
     if (!existing) return null;
 
     const question =
-      (params.question as string) ?? (existing.question as string);
-    const answer = (params.answer as string) ?? (existing.answer as string);
+      typeof params.question === 'string'
+        ? params.question
+        : (existing.question as string);
+    const answer =
+      typeof params.answer === 'string'
+        ? params.answer
+        : (existing.answer as string);
     const hash = this.computeHash(question, answer);
     const now = Date.now();
 
@@ -296,13 +301,15 @@ export class FAQService {
                 ? normalizeStringArray(params.tags)
                 : parseFaqStringArray(existing.tags)
             ),
-            params.category ?? existing.category,
-            params.enabled !== undefined
+            typeof params.category === 'string'
+              ? params.category
+              : existing.category,
+            typeof params.enabled === 'boolean'
               ? params.enabled
                 ? 1
                 : 0
               : existing.enabled,
-            params.recommended !== undefined
+            typeof params.recommended === 'boolean'
               ? params.recommended
                 ? 1
                 : 0

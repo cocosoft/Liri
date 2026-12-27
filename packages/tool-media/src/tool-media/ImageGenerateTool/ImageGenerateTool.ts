@@ -613,8 +613,11 @@ export class ImageGenerateTool extends BaseTool {
         };
       }
 
-      const count = params.n ?? 1;
+      // Issue #1639：仅接受有限整数 number，NaN/小数/非数值不得绕过范围校验
+      const rawCount: unknown = params.n ?? 1;
+      const count = typeof rawCount === 'number' ? rawCount : Number.NaN;
       if (
+        !Number.isInteger(count) ||
         count < IMAGE_GENERATION_COUNT_MIN ||
         count > IMAGE_GENERATION_COUNT_MAX
       ) {

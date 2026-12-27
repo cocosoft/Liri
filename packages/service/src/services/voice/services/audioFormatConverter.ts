@@ -122,10 +122,10 @@ export async function isFFmpegAvailable(customPath?: string): Promise<boolean> {
     const cmd = customPath || 'ffmpeg';
     await execFileAsync(cmd, ['-version'], { timeout: 5000 });
 
-    ffmpegAvailableCache = true;
+    if (!customPath) ffmpegAvailableCache = true;
     return true;
   } catch {
-    ffmpegAvailableCache = false;
+    if (!customPath) ffmpegAvailableCache = false;
     return false;
   }
 }

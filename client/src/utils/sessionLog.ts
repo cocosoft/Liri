@@ -47,6 +47,8 @@ export interface LogEvent {
   /** 稳定 React key（block.id / toolCall.id，streaming 不重排） */
   key: string;
   kind: LogEventKind;
+  /** 2026-12-27 Issue #697：原始事件 type（供日志类型子串筛选；thinking/text 合并保留来源 type） */
+  rawType?: string;
   /** 近似时序：同消息内按数组序，跨消息用 message.timestamp */
   time: number;
   status?: "running" | "completed" | "failed" | "canceled";
@@ -99,6 +101,7 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
   // 解决"一段思考被拆成几十条记录"的碎片化；key 用首条 seq 保持稳定（流式追加不重排）。
   let pending: {
     kind: "thinking" | "text";
+    rawType: string;
     messageId?: string;
     parts: string[];
     firstSeq: number;
@@ -111,6 +114,7 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
     logEvents.push({
       key: `evt-${pending.firstSeq}-${pending.kind}`,
       kind: pending.kind,
+      rawType: pending.rawType,
       time: pending.time,
       title: firstLine(content),
       content,
@@ -140,6 +144,7 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
           flushPending();
           pending = {
             kind,
+            rawType: event.type,
             messageId: d.messageId,
             parts: [d.content],
             firstSeq: event.seq,
@@ -165,6 +170,7 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
         logEvents.push({
           key: `tool-${d.toolCallId}`,
           kind: "tool",
+          rawType: event.type,
           time: event.time,
           status: "running",
           title: toolEventTitle(rec),
@@ -202,6 +208,7 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
         merged.inboxId = approval?.inboxId;
         logEvents[idx] = {
           ...prev,
+          rawType: event.type,
           status: merged.status,
           title: toolEventTitle(merged),
           record: merged,
@@ -223,6 +230,7 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
         };
         logEvents[idx] = {
           ...prev,
+          rawType: event.type,
           status: "canceled",
           title: toolEventTitle(merged),
           record: merged,
@@ -236,6 +244,7 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
         logEvents.push({
           key: `evt-${event.seq}-status`,
           kind: "system",
+          rawType: event.type,
           time: event.time,
           title: firstLine(content),
           content,
@@ -250,6 +259,18 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
   }
   flushPending();
   return logEvents;
+}
+
+/** 2026-12-27 Issue #697（对标 DSH session-inspector）：按原始事件类型子串筛选（大小写不敏感） */
+export function filterLogEventsByType(
+  events: readonly LogEvent[],
+  fragment: string
+): LogEvent[] {
+  const queried = fragment.trim().toLowerCase();
+  if (!queried) return [...events];
+  return events.filter((event) =>
+    (event.rawType ?? "").toLowerCase().includes(queried)
+  );
 }
 
 /**

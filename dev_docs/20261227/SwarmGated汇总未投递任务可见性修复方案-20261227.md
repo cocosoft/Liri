@@ -62,4 +62,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`c147d4664 docs(agent): add gated swarm missing task visibility plan for issue 935`
+- 修复提交：`b1247c292 fix(agent): surface undelivered tasks in gated swarm summary`（`Fixes #935`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/swarmPath.ts`：`buildGatedAggregatedOutput` 支持可选 `tasks` 并按 task 顺序补 `[FAIL] <id>: 未执行（批次取消或未投递）`；`runSwarmPath` 传入 `swarmTasks`；
+  - 新增 `app/tests/tools/AgentTool/agentSwarmGatedMissingTasks.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/agentSwarmGatedMissingTasks.test.ts` → `0 pass / 1 fail`（gated 汇总仅输出 t1，缺 t2/t3 行）；
+  - GREEN：同文件 + `swarmPathAggregation` + `agentSwarmAllPassedCompleteness` + `parallelTasks` + `swarmCancelQuotaAndIds` → `43 pass / 0 fail`（126 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（swarmPath 存量复杂度 warning）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

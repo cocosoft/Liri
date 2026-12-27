@@ -242,12 +242,15 @@ function ChatInput({ fluid = false }: { fluid?: boolean }) {
   }, [input]);
   useEffect(
     () =>
-      registerComposerInsert((text) => {
-        const prev = inputRef.current;
-        setInput(prev.trim() ? `${prev}\n\n${text}` : text);
-        textareaRef.current?.focus();
-      }),
-    [setInput],
+      registerComposerInsert(
+        (text) => {
+          const prev = inputRef.current;
+          setInput(prev.trim() ? `${prev}\n\n${text}` : text);
+          textareaRef.current?.focus();
+        },
+        currentSession?.id
+      ),
+    [setInput, currentSession?.id],
   );
 
   // P2a（2026-12-02）：选择器回显会话最后生效的档位。

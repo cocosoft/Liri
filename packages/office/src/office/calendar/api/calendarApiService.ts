@@ -94,7 +94,7 @@ export async function listCalendarEvents(
   let events = await cal.list();
   const fromRaw = query.from || '';
   const toRaw = query.to || '';
-  const q = query.q || '';
+  const q = (query.q || '').trim().toLowerCase();
   const fromMs = fromRaw ? parseListBoundary(fromRaw, false) : null;
   const toMs = toRaw ? parseListBoundary(toRaw, true) : null;
   if (fromMs !== null) {
@@ -108,7 +108,9 @@ export async function listCalendarEvents(
   if (q) {
     events = events.filter(
       (event) =>
-        event.summary.includes(q) || (event.description || '').includes(q)
+        event.summary.toLowerCase().includes(q) ||
+        (event.description || '').toLowerCase().includes(q) ||
+        (event.location || '').toLowerCase().includes(q)
     );
   }
   events.sort((a, b) => a.start.localeCompare(b.start));

@@ -2,7 +2,7 @@
 
 - Issue: [#699](https://github.com/cocosoft/Liri/issues/699) `[bug] OrchEngine 依赖子任务未注入前驱结果且忽略 hard/soft 依赖语义`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/router/OrchEngine.ts`
   - `app/tests/ai/orchEngineDependencies.test.ts`（新增）
@@ -105,6 +105,9 @@
 - 不改 `synthesizeResponse` 合成策略、不改 `scheduleTopoBatches` 拓扑算法。
 - 不改 TaskDecomposer/SmartRouter 接口。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #699）
+- `OrchEngine.ts`：`executeSubTasks` 维护 `statusById`，每批执行前用共享 `computeTopoSkips` 计算跳过的任务（hard 前驱失败/跳过 ⇒ 后继生成 `success:false` 结果且不调用 `executeFn`，状态写 `skipped` 供传递）；`executeSingleTask(message, task, priorResults)` 按 `dependsOn` 注入前驱结果 `[前驱子任务 <id> 结果]`，soft 前驱失败注入 `[DEPENDENCY_DEGRADED]` 标注。
+- 新增 `orchEngineDependencies.test.ts`：成功前驱结果注入、hard 跳过、soft 降级标注三用例。
+- 验证：定向回归 **42 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`tests/knowledge`、`tests/mcp`、`tests/tools/**`、`packages/knowledge` 既有类型错误）阻断，本次改动文件无类型报错。

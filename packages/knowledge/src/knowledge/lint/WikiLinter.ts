@@ -114,7 +114,10 @@ async function checkOrphanFiles(wikiDir: string): Promise<LintResult[]> {
   for (const file of files) {
     const pageName = basename(file, '.md');
     // 检查是否被 index.md 以 [[pageName]] 形式引用
-    const linkPattern = new RegExp(`\\[\\[${escapeRegex(pageName)}\\]\\]`);
+    // 允许 [[页面|别名]] / [[页面#锚点]] 以及目标两侧空白
+    const linkPattern = new RegExp(
+      `\\[\\[\\s*${escapeRegex(pageName)}\\s*(?:[|#][^\\]]*)?\\]\\]`
+    );
     if (!linkPattern.test(indexContent)) {
       results.push({
         rule: 'orphan-files',
@@ -142,11 +145,16 @@ async function checkBrokenLinks(wikiDir: string): Promise<LintResult[]> {
 
   for (const file of files) {
     const content = readFileSync(join(wikiDir, file), 'utf-8');
+    // 剥离 fenced code 与行内代码，避免示例链接被当成真实断链
+    const withoutCode = content
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/~~~[\s\S]*?~~~/g, '')
+      .replace(/`[^`\n]*`/g, '');
     // 匹配 [[target]] 双链
     const linkRegex = /\[\[([^\]]+)\]\]/g;
     let match: RegExpExecArray | null;
 
-    while ((match = linkRegex.exec(content)) !== null) {
+    while ((match = linkRegex.exec(withoutCode)) !== null) {
       const target = match[1].split('|')[0].split('#')[0].trim();
       if (!target) continue;
       // 跳过 index 引用

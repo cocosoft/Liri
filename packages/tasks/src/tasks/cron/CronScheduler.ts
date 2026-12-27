@@ -1565,15 +1565,37 @@ export class CronScheduler implements SchedulerLifecycle {
           }
 
           const payload = entry.payload;
-          await this.dispatchDeliveryWithSpan(job, {
-            success: payload.result.success,
-            output: payload.result.output,
-            finalResponse: payload.result.finalResponse,
-            error: payload.result.error,
-            durationMs: payload.result.durationMs,
-          });
-
           const runLogEntryId = payload.runLogEntryId;
+          try {
+            await this.dispatchDeliveryWithSpan(job, {
+              success: payload.result.success,
+              output: payload.result.output,
+              finalResponse: payload.result.finalResponse,
+              error: payload.result.error,
+              durationMs: payload.result.durationMs,
+            });
+          } catch (dispatchErr) {
+            if (runLogEntryId && this.runLog) {
+              try {
+                await this.runLog.updateDeliveryStatus(
+                  runLogEntryId,
+                  'failed',
+                  dispatchErr instanceof Error
+                    ? dispatchErr.message
+                    : String(dispatchErr)
+                );
+              } catch (logErr) {
+                logger.warning('[CronScheduler] 回写投递失败日志失败', {
+                  jobId: entry.jobId,
+                  runLogEntryId,
+                  error:
+                    logErr instanceof Error ? logErr.message : String(logErr),
+                });
+              }
+            }
+            throw dispatchErr;
+          }
+
           if (runLogEntryId && this.runLog) {
             try {
               await this.runLog.updateDeliveryStatus(runLogEntryId, 'ok');

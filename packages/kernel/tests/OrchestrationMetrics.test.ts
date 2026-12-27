@@ -128,6 +128,35 @@ describe('OrchestrationMetrics 耗时派生（T-13-b）', () => {
 
     expect(samples).toHaveLength(0);
   });
+
+  it('reset 清空多维聚合，且重置后可重新累计', () => {
+    const m = startTracking();
+
+    globalEventBus.publish(E.COUNCIL_AGENT_SPEAKING, {
+      sessionId: 's1',
+      agentRole: 'architect',
+    });
+    const before = m.getStats();
+    expect(before.totalEvents).toBe(1);
+    expect(before.byRole).toEqual({ architect: 1 });
+    expect(before.byCategory).toEqual({ council: 1 });
+
+    m.reset();
+    const after = m.getStats();
+    expect(after.totalEvents).toBe(0);
+    expect(after.events).toEqual([]);
+    expect(after.byRole).toEqual({});
+    expect(after.byCategory).toEqual({});
+
+    globalEventBus.publish(E.COUNCIL_AGENT_SPEAKING, {
+      sessionId: 's2',
+      agentRole: 'security',
+    });
+    const again = m.getStats();
+    expect(again.totalEvents).toBe(1);
+    expect(again.byRole).toEqual({ security: 1 });
+    expect(again.byCategory).toEqual({ council: 1 });
+  });
 });
 
 describe('OrchestrationMetrics 业务类别派生（H-2-R1）', () => {

@@ -126,31 +126,38 @@ export async function migrateKnowledgeBase(): Promise<MigrationResult> {
     );
   }
 
-  try {
-    await writeFile(
+  if (result.errors.length === 0) {
+    try {
+      await writeFile(
+        markerPath,
+        JSON.stringify(
+          {
+            version: 1,
+            completedAt: new Date().toISOString(),
+            migrated: result.migrated,
+            skipped: result.skipped,
+            errors: result.errors.length,
+            source: oldPath,
+            target: newPath,
+          },
+          null,
+          2
+        ),
+        'utf-8'
+      );
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      logger.warning('写入旧知识库迁移完成标记失败', {
+        markerPath,
+        error: errMsg,
+      });
+      result.errors.push(`迁移完成标记写入失败: ${errMsg}`);
+    }
+  } else {
+    logger.warning('迁移存在失败文档，不写入完成标记以便下次重试', {
+      errors: result.errors.length,
       markerPath,
-      JSON.stringify(
-        {
-          version: 1,
-          completedAt: new Date().toISOString(),
-          migrated: result.migrated,
-          skipped: result.skipped,
-          errors: result.errors.length,
-          source: oldPath,
-          target: newPath,
-        },
-        null,
-        2
-      ),
-      'utf-8'
-    );
-  } catch (error) {
-    const errMsg = error instanceof Error ? error.message : String(error);
-    logger.warning('写入旧知识库迁移完成标记失败', {
-      markerPath,
-      error: errMsg,
     });
-    result.errors.push(`迁移完成标记写入失败: ${errMsg}`);
   }
 
   return result;

@@ -90,6 +90,7 @@ describe("SkillMarketPage 浏览分类（Issue #597）", () => {
     storeState.categoryFilter = "all";
     storeState.marketSource = "";
     storeState.isLoading = false;
+    storeState.availableSources = ["clawhub"];
   });
 
   afterEach(() => {
@@ -102,6 +103,64 @@ describe("SkillMarketPage 浏览分类（Issue #597）", () => {
     await flush();
     fireEvent.click(screen.getByText("skill.browseMarket"));
     expect(storeState.searchMarket).toHaveBeenCalledWith("", "dev", undefined);
+  });
+
+  it("添加自定义源提交中按钮禁用且只请求一次", async () => {
+    storeState.availableSources = ["clawhub", "custom-a"];
+    let resolveAdd!: () => void;
+    storeState.addCustomSource.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveAdd = resolve;
+        }),
+    );
+    render(<SkillMarketPage />);
+    await flush();
+    fireEvent.click(screen.getByTitle("skill.addCustomSource"));
+    fireEvent.change(
+      screen.getByPlaceholderText("skill.sourceNamePlaceholder"),
+      {
+        target: { value: "hub" },
+      },
+    );
+    fireEvent.change(
+      screen.getByPlaceholderText("skill.sourceUrlPlaceholder"),
+      {
+        target: { value: "https://hub.example.com" },
+      },
+    );
+    fireEvent.click(screen.getByText("skill.addSource"));
+    const addButton = screen
+      .getByText("skill.addSource")
+      .closest("button") as HTMLButtonElement | null;
+    expect(addButton?.disabled).toBe(true);
+    fireEvent.click(screen.getByText("skill.addSource"));
+    expect(storeState.addCustomSource).toHaveBeenCalledTimes(1);
+    resolveAdd();
+    await flush();
+  });
+
+  it("删除自定义源提交中按钮禁用且只请求一次", async () => {
+    storeState.availableSources = ["clawhub", "custom-a"];
+    let resolveRemove!: () => void;
+    storeState.removeCustomSource.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveRemove = resolve;
+        }),
+    );
+    render(<SkillMarketPage />);
+    await flush();
+    const removeButton = screen.getByTitle("skill.removeSource");
+    fireEvent.click(removeButton);
+    const afterClick = screen.getByTitle(
+      "skill.removeSource",
+    ) as HTMLButtonElement;
+    expect(afterClick.disabled).toBe(true);
+    fireEvent.click(afterClick);
+    expect(storeState.removeCustomSource).toHaveBeenCalledTimes(1);
+    resolveRemove();
+    await flush();
   });
 
   it("浏览态切换分类时重新请求远端", async () => {

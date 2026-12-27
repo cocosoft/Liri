@@ -609,13 +609,11 @@ export async function handleMCPVerifyServer(
     const detail = mcpSystem.marketplace.getInstalledServerDetail(decodedId);
 
     if (!detail.metadata) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          success: false,
-          error: `服务器 "${decodedId}" 未安装`,
-        })
-      );
+      sendApiError(res, {
+        status: 404,
+        code: 'mcp_server_not_found',
+        message: `服务器 "${decodedId}" 未安装`,
+      });
       return;
     }
 

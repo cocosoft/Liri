@@ -79,6 +79,7 @@ const {
   handleMCPMarketplaceServerDetail,
   handleMCPInstallServer,
   handleMCPUninstallServer,
+  handleMCPVerifyServer,
   handleMCPToggleServer,
   handleMCPToggleTool,
 } =
@@ -137,6 +138,25 @@ describe('MCP 市场 handler 回归（#112）', () => {
     ({ res } = makeRes());
     await handleMCPUninstallServer(makeReq('POST'), res, ENCODED_ID);
     expect(calls.uninstall).toEqual([DECODED_ID]);
+  });
+
+  test('验证未安装服务器返回 404 与 mcp_server_not_found', async () => {
+    const spy = spyOn(marketplace, 'getInstalledServerDetail').mockReturnValue({
+      server: null,
+      metadata: null,
+      connected: false,
+    } as never);
+    try {
+      const { res, read } = makeRes();
+      await handleMCPVerifyServer(makeReq('POST'), res, ENCODED_ID);
+      const result = read();
+      expect(result.status).toBe(404);
+      expect(result.body.error).toEqual(
+        expect.objectContaining({ code: 'mcp_server_not_found' })
+      );
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test('重复安装返回 409；卸载未安装返回 404', async () => {

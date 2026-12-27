@@ -108,6 +108,8 @@ function SkillMarketPage() {
   const [showAddSource, setShowAddSource] = useState(false);
   const [newSourceName, setNewSourceName] = useState("");
   const [newSourceUrl, setNewSourceUrl] = useState("");
+  const [isAddingSource, setIsAddingSource] = useState(false);
+  const [removingSource, setRemovingSource] = useState<string | null>(null);
   const isMounted = useRef(false);
   const [isLoadingHome, setIsLoadingHome] = useState(true);
 
@@ -796,13 +798,18 @@ function SkillMarketPage() {
                 <button
                   onClick={async (e) => {
                     e.stopPropagation();
+                    if (removingSource) return;
+                    setRemovingSource(s);
                     try {
                       await removeCustomSource(s);
                     } catch {
                       addToast("error", t("skill.sourceRemoveFailed"));
+                    } finally {
+                      setRemovingSource(null);
                     }
                   }}
-                  className={`px-1 py-1 text-xs transition-colors ${
+                  disabled={removingSource === s}
+                  className={`px-1 py-1 text-xs transition-colors disabled:opacity-50 ${
                     isDark
                       ? "text-gray-500 hover:text-red-400"
                       : "text-gray-400 hover:text-red-500"
@@ -872,9 +879,11 @@ function SkillMarketPage() {
             />
             <button
               onClick={async () => {
+                if (isAddingSource) return;
                 const name = newSourceName.trim();
                 const url = newSourceUrl.trim();
                 if (!name || !url) return;
+                setIsAddingSource(true);
                 try {
                   await addCustomSource(name, url);
                   setNewSourceName("");
@@ -883,9 +892,13 @@ function SkillMarketPage() {
                   addToast("success", t("skill.sourceAdded"));
                 } catch {
                   addToast("error", t("skill.sourceAddFailed"));
+                } finally {
+                  setIsAddingSource(false);
                 }
               }}
-              disabled={!newSourceName.trim() || !newSourceUrl.trim()}
+              disabled={
+                isAddingSource || !newSourceName.trim() || !newSourceUrl.trim()
+              }
               className={`px-2.5 py-1 text-xs rounded font-medium transition-colors ${
                 isDark
                   ? "bg-blue-600 hover:bg-blue-700 text-white"

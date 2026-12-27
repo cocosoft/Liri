@@ -386,7 +386,11 @@ function MCPMarketPage() {
             <button
               onClick={() => {
                 setBrowseActive(true);
-                searchMarket("", filters.registry);
+                if (filters.search) {
+                  setFilters({ search: "" });
+                } else {
+                  searchMarket("", filters.registry);
+                }
               }}
               disabled={isLoading}
               className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${

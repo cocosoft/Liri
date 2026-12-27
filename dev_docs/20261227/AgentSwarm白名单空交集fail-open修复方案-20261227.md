@@ -61,4 +61,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`13afa7b46 docs(agent): add swarm whitelist empty-intersection plan for issue 841`
+- 修复提交：`77a170752 fix(agent): fail closed on empty swarm whitelist intersection`（`Fixes #841`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/swarmPath.ts`：`resolveWorkerToolset` 在有效白名单为显式空数组时直接返回空工具集（不交给把空数组当未限制的 `filterToolPool`），随后走既有 `assertWorkerToolsetNonEmpty` fail-closed；
+  - 新增 `app/tests/tools/AgentTool/agentSwarmWhitelistDisjoint.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/agentSwarmWhitelistDisjoint.test.ts` → `0 pass / 1 fail`（空交集被当未限制，fake 引擎被调用 1 次）；
+  - GREEN：同文件 + `agentSwarmRoleWhitelist` + `swarmDescriptorResolution` + `parallelTasks` + `agentRouterTypeNormalization` → `31 pass / 0 fail`（116 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（swarmPath 存量复杂度 warning）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

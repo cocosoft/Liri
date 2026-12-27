@@ -10,6 +10,7 @@ import {
 } from './session-handlers-utils';
 import { sendApiError } from './handler-utils';
 import { sendJsonPayload } from './jsonResponse';
+import { updateWorkspaceSessionLedger } from './workspaceSessionLedger';
 import {
   canUseSessionAsSideChatSource,
   isSideChatUnused,
@@ -91,6 +92,12 @@ export async function handleCreateSideChat(
       });
       return;
     }
+    // 2026-12-27 Issue #1297：sidechat 继承项目归属后挂入项目 session ledger
+    await updateWorkspaceSessionLedger(
+      result.session.id,
+      result.session.metadata as Record<string, unknown> | undefined,
+      'attach'
+    );
     // 2026-12-27 Issue #971：创建侧会话后广播，其他标签页/窗口会话列表同步
     ctx.broadcastEvent('session:created', { id: result.session.id });
     sendJsonPayload(

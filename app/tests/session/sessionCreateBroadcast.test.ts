@@ -7,17 +7,31 @@ import { handleCreateSideChat } from "../../src/infrastructure/http/handlers/ses
 
 describe("fork / sidechat 创建广播 session:created（Issue #971）", () => {
   const order: string[] = [];
+  const attached: Array<[string, string]> = [];
   let forkSuccess = true;
+  let childMetadata: Record<string, unknown> | undefined;
   const coreAPIStub = {
     ensureSessionsLoaded: async () => {},
     getSession: async () => ({ id: "p1", metadata: {} }),
     listSessions: async () => [],
+    getWorkspaceOpsPort: async () => ({
+      getProjectStore: async () => ({
+        get: (projectId: string) =>
+          projectId === "proj-1" ? { id: projectId } : null,
+        attachSession: (projectId: string, sessionId: string) => {
+          attached.push([projectId, sessionId]);
+        },
+      }),
+    }),
     forkSession: async () => {
       order.push("fork");
       return forkSuccess
         ? {
             success: true,
-            session: { id: "child-1" },
+            session: {
+              id: "child-1",
+              ...(childMetadata ? { metadata: childMetadata } : {}),
+            },
             boundary: 1,
             copied: 1,
           }
@@ -30,7 +44,9 @@ describe("fork / sidechat 创建广播 session:created（Issue #971）", () => {
   afterAll(() => spy.mockRestore());
   beforeEach(() => {
     order.length = 0;
+    attached.length = 0;
     forkSuccess = true;
+    childMetadata = undefined;
   });
 
   function harness() {
@@ -90,6 +106,18 @@ describe("fork / sidechat 创建广播 session:created（Issue #971）", () => {
       'broadcast:session:created:{"id":"child-1"}',
       "respond",
     ]);
+  });
+
+  test("Issue #1297：带项目归属的 fork/sidechat 子会话 attach 到项目 ledger", async () => {
+    childMetadata = { projectId: "proj-1" };
+    const forkH = harness();
+    await handleForkSession(forkH.ctx, forkH.req, forkH.res, "p1");
+    expect(attached).toEqual([["proj-1", "child-1"]]);
+
+    attached.length = 0;
+    const sideH = harness();
+    await handleCreateSideChat(sideH.ctx, sideH.req, sideH.res, "p1");
+    expect(attached).toEqual([["proj-1", "child-1"]]);
   });
 
   test("创建失败不广播 session:created", async () => {

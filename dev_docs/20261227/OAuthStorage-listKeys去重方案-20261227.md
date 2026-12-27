@@ -20,11 +20,11 @@ v2 与 legacy 文件共存同一 serverKey 时 listKeys 返回唯一 key；v2/le
   - 其余单文件容错/密钥错误语义不变。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：临时 storageDir；`await storage.saveToken('github', token)`；找出 v2 文件名复制为 `github.token.enc`（两者共存）；`await storage.listKeys()` 期望 `['github']` 且长度 1（当前重复 ['github','github'] 失败）；`deleteAllTokens` 后两文件清理；既有 legacy/atomic/corrupt/deleteAll 测试回归。
-- [ ] **Step 2: 验证失败**：重复 key。
-- [ ] **Step 3: 最小实现**：Set 去重。
-- [ ] **Step 4: 验证通过**：新测试 + oauthStorageReliability/CorruptFile/DeleteAll/TokenManager/OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 1: 写失败测试**：临时 storageDir；`await storage.saveToken('github', token)`；找出 v2 文件名复制为 `github.token.enc`（两者共存）；`await storage.listKeys()` 期望 `['github']` 且长度 1（当前重复 ['github','github'] 失败）；`deleteAllTokens` 后两文件清理；既有 legacy/atomic/corrupt/deleteAll 测试回归。
+- [x] **Step 2: 验证失败**：重复 key。
+- [x] **Step 3: 最小实现**：Set 去重。
+- [x] **Step 4: 验证通过**：新测试 + oauthStorageReliability/CorruptFile/DeleteAll/TokenManager/OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

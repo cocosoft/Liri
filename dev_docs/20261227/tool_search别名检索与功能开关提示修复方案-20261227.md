@@ -4,7 +4,7 @@
   - [#774](https://github.com/cocosoft/Liri/issues/774) `[bug][tools] tool_search 关键词检索忽略工具声明的别名（含中文/模型惯用别名）`
   - [#775](https://github.com/cocosoft/Liri/issues/775) `[bug][tools] tool_search 功能开关关闭提示误称需要重启，实际下一轮即生效`
 - 日期：2026-12-27
-- 状态：**实施中**
+- 状态：**已完成**（#774 / #775 均已关闭）
 - 关联文件：
   - `app/src/tools/ToolSearchTool/ToolSearchTool.ts`
   - `app/tests/tools/toolSearchCoverage.test.ts`
@@ -64,4 +64,10 @@
 
 ## 7. 实施结果
 
-（完成后回填）
+- 修复提交：`97223ccd7 fix(tools): support declared aliases in tool_search keywords and correct feature gate hint (fixes #774, fixes #775)`
+- 变更文件：
+  - `app/src/tools/ToolSearchTool/ToolSearchTool.ts`：新增 `searchableToolAliases()` / `parsedToolNames()` / `scoreParsedNameAgainstTerm()`；精确匹配、评分与必需词预过滤纳入声明别名（排除 legacy alias-only 旧名）；两处 `feature_gate_off` hint 改为「功能开关里开启后下一轮即可见，无需重启」；
+  - `app/tests/tools/toolSearchCoverage.test.ts`：新增 `read_file` / `cat` / `查看日程` 命中、`read_vfs` 不命中、`feature_gate_off` hint 文案回归用例。
+- 测试（TDD 先 RED 后 GREEN）：`toolSearchCoverage` + 可见性报表/覆写 → **69 pass / 0 fail**（1729 expect）；RED 阶段别名查询返回空、提示含「开启并重启」。
+- Lint：改动文件 ESLint 通过（0 error / 0 warning）；类型检查 `app` 本组文件无错误。
+- 关闭 issue：#774、#775。

@@ -187,12 +187,18 @@ export class VideoProcessor {
     options?: VideoProcessOptions
   ): Promise<boolean> {
     try {
-      const args = ['-i', inputPath];
+      const args: string[] = [];
 
-      if (options?.maxWidth) {
+      if (options?.maxWidth || options?.maxHeight) {
+        const widthExpr = options.maxWidth
+          ? `min(${options.maxWidth},iw)`
+          : 'iw';
+        const heightExpr = options.maxHeight
+          ? `min(${options.maxHeight},ih)`
+          : 'ih';
         args.push(
           '-vf',
-          `scale='min(${options.maxWidth},iw)':'min(${options.maxHeight || options.maxWidth},ih)'`
+          `scale='${widthExpr}':'${heightExpr}':force_original_aspect_ratio=decrease`
         );
       }
 
@@ -209,9 +215,13 @@ export class VideoProcessor {
         args.push('-t', String(options.duration));
       }
 
-      args.push('-y', outputPath);
-
-      return await this.runFfmpeg(args);
+      const result = await this.ffmpeg.run({
+        input: inputPath,
+        output: outputPath,
+        args,
+        timeout: FFMPEG_TIMEOUT_MS,
+      });
+      return result.success;
     } catch {
       void handleError(new Error('Failed to compress video'), {
         module: 'media:video',

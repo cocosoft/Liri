@@ -53,6 +53,19 @@ export function isMemoryRecallable(
   return true;
 }
 
+/** GitHub #729：索引日期严格解析（必填非法回退，可选非法忽略） */
+function parseIndexDate(value: unknown, fallback: Date): Date {
+  if (!value) return fallback;
+  const parsed = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(parsed.getTime()) ? fallback : parsed;
+}
+
+function parseIndexOptionalDate(value: unknown): Date | undefined {
+  if (!value) return undefined;
+  const parsed = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+}
+
 /**
  * MMR（最大边界相关）多样化配置
  * 在搜索结果中平衡相关性与多样性
@@ -1271,18 +1284,27 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
         }
 
         for (const memoryData of indexData.memories) {
-          memoryData.createdAt = new Date(memoryData.createdAt);
-          memoryData.updatedAt = new Date(memoryData.updatedAt);
-          if (memoryData.expiresAt) {
-            memoryData.expiresAt = new Date(memoryData.expiresAt);
+          if (!memoryData || typeof memoryData !== 'object') continue;
+          // GitHub #729：非法日期回退/忽略，避免 Invalid Date 绕过过期过滤
+          const now = new Date();
+          const createdAt = parseIndexDate(memoryData.createdAt, now);
+          const updatedAt = parseIndexDate(memoryData.updatedAt, createdAt);
+          memoryData.createdAt = createdAt;
+          memoryData.updatedAt = updatedAt;
+          if (memoryData.expiresAt !== undefined && memoryData.expiresAt !== null) {
+            const parsed = parseIndexOptionalDate(memoryData.expiresAt);
+            if (parsed) memoryData.expiresAt = parsed;
+            else delete memoryData.expiresAt;
           }
-          if (memoryData.verifiedAt) {
-            memoryData.verifiedAt = new Date(memoryData.verifiedAt);
+          if (memoryData.verifiedAt !== undefined && memoryData.verifiedAt !== null) {
+            const parsed = parseIndexOptionalDate(memoryData.verifiedAt);
+            if (parsed) memoryData.verifiedAt = parsed;
+            else delete memoryData.verifiedAt;
           }
           if (memoryData.ruleNote?.testedAt) {
-            memoryData.ruleNote.testedAt = new Date(
-              memoryData.ruleNote.testedAt
-            );
+            const parsed = parseIndexOptionalDate(memoryData.ruleNote.testedAt);
+            if (parsed) memoryData.ruleNote.testedAt = parsed;
+            else delete memoryData.ruleNote.testedAt;
           }
           // 兼容旧索引（含 token 数组）与新索引（派生字段按需重建）
           memoryData.nameTokens =

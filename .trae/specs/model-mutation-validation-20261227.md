@@ -2,7 +2,7 @@
 
 - Issue: [#922](https://github.com/cocosoft/Liri/issues/922) `[bug] 模型创建/更新 API 缺少输入校验：空 modelId/负价格/非法字段可入库或 500`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/modelMutationValidation.ts`（新增）
   - `app/src/ai/api/ModelAPI.ts`
@@ -69,6 +69,10 @@
 - 不改 `handleBulkImportModels`（后续可复用校验）。
 - 不改 `PricingAPI`（#848 已做）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #922）
+- 新增 `modelMutationValidation.ts`：`validateCreateModelPayload` / `validateUpdateModelPayload` 严格校验 modelId、字符串字段、capabilities、contextWindow/maxOutputTokens 正整数、maxPixels 非负整数、价格字段非负 finite、billingMode 枚举、timeBasedPricing 数组结构、isCustom boolean、pricingSource string；返回仅已知字段 payload。
+- `ModelAPI.ts`：create/update handler 解析 body 后立即校验，失败 400 且早于 upsertPricing；create 用校验 payload（默认 200000/4096/0，显式 maxPixels 0 保留）；update 用 `Object.assign(params,payload)` 合并并保留 price→manual 逻辑。
+- 新增 `modelMutationValidation.test.ts` 覆盖 create/update 边界与 handler 接线。
+- 验证：模型管理定向回归 **23 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`agent-role-handlers.ts`、`tests/mcp`、`tests/memory`、`tests/tools/**` 既有类型错误）阻断，本次改动文件无类型报错。

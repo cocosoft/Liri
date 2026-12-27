@@ -33,6 +33,10 @@ import type { UpsertPricingParams } from '../models/ModelPricingService.js';
 import { collectOrphanModels } from '../models/orphanModels.js';
 import { clearModelImageOverride } from '../models/modelImageLimits.js';
 import { parseBody, sendJson, sendError } from './utils.js';
+import {
+  validateCreateModelPayload,
+  validateUpdateModelPayload,
+} from './modelMutationValidation.js';
 
 const logger = getLogger('ai:model-api');
 
@@ -57,58 +61,56 @@ export async function handleCreateCustomModel(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const body = (await parseBody(req)) as Record<string, unknown>;
+    const body = await parseBody(req);
+    const validation = validateCreateModelPayload(body);
+    if (!validation.ok) {
+      sendError(res, validation.message, 400);
+      return;
+    }
+    const payload = validation.payload;
     logger.info('收到创建自定义模型请求', {
-      modelId: body.modelId,
-      displayName: body.displayName,
-      providerId: body.providerId,
-      capabilities: body.capabilities,
-      billingMode: body.billingMode,
-      pricePerRequest: body.pricePerRequest,
-      contextWindow: body.contextWindow,
-      maxOutputTokens: body.maxOutputTokens,
-      isCustom: body.isCustom,
+      modelId: payload.modelId,
+      displayName: payload.displayName,
+      providerId: payload.providerId,
+      capabilities: payload.capabilities,
+      billingMode: payload.billingMode,
+      pricePerRequest: payload.pricePerRequest,
+      contextWindow: payload.contextWindow,
+      maxOutputTokens: payload.maxOutputTokens,
+      isCustom: payload.isCustom,
     });
     // modelPricingService 已通过顶部静态 import 引入
     const { ModelRegistry } = await import('../models/ModelRegistry.js');
 
     await modelPricingService.initialize();
 
-    const modelId = body.modelId as string;
-    if (!modelId) {
-      logger.warn('创建自定义模型失败：modelId 为空', {
-        displayName: body.displayName,
-      });
-      sendError(res, 'modelId 不能为空', 400);
-      return;
-    }
+    const modelId = payload.modelId;
+    const contextWindow = payload.contextWindow ?? 200000;
+    const maxOutputTokens = payload.maxOutputTokens ?? 4096;
 
     // 创建模型定价记录
     const record = await modelPricingService.upsertPricing({
       modelId,
-      displayName: body.displayName as string | undefined,
-      providerId: body.providerId as string | undefined,
-      contextWindow: (body.contextWindow as number) || 200000,
-      maxOutputTokens: (body.maxOutputTokens as number) || 4096,
-      maxPixels: (body.maxPixels as number) || undefined,
-      capabilities: body.capabilities as string[] | undefined,
-      inputCostPerMillion: (body.inputCostPerMillion as number) || 0,
-      outputCostPerMillion: (body.outputCostPerMillion as number) || 0,
-      cacheReadCostPerMillion:
-        (body.cacheReadCostPerMillion as number) || undefined,
-      cacheWriteCostPerMillion:
-        (body.cacheWriteCostPerMillion as number) || undefined,
-      billingMode: body.billingMode as UpsertPricingParams['billingMode'],
-      pricePerRequest: (body.pricePerRequest as number) || undefined,
-      timeBasedPricing:
-        body.timeBasedPricing as UpsertPricingParams['timeBasedPricing'],
+      displayName: payload.displayName,
+      providerId: payload.providerId,
+      contextWindow,
+      maxOutputTokens,
+      maxPixels: payload.maxPixels,
+      capabilities: payload.capabilities,
+      inputCostPerMillion: payload.inputCostPerMillion ?? 0,
+      outputCostPerMillion: payload.outputCostPerMillion ?? 0,
+      cacheReadCostPerMillion: payload.cacheReadCostPerMillion,
+      cacheWriteCostPerMillion: payload.cacheWriteCostPerMillion,
+      billingMode: payload.billingMode,
+      pricePerRequest: payload.pricePerRequest,
+      timeBasedPricing: payload.timeBasedPricing,
       pricingSource: 'manual', // 用户自建 = 手工配置，官方价格同步不覆盖
       // 用户手动添加 = 自定义模型（is_custom=1）；默认 true，显式传 false 才关闭
-      isCustom: body.isCustom !== false,
+      isCustom: payload.isCustom !== false,
     });
     logger.info('模型定价记录已创建/更新', {
       modelId,
-      isCustom: body.isCustom !== false,
+      isCustom: payload.isCustom !== false,
       pricingSource: 'manual',
       recordModelId: (record as { modelId?: string })?.modelId,
       recordIsCustom: (record as { isCustom?: boolean })?.isCustom,
@@ -117,13 +119,13 @@ export async function handleCreateCustomModel(
     // 在注册表中发现该模型
     const registry = ModelRegistry.getInstance();
     registry.discoverModel(modelId, {
-      displayName: body.displayName as string | undefined,
-      contextWindow: (body.contextWindow as number) || 200000,
-      maxOutputTokens: (body.maxOutputTokens as number) || 4096,
+      displayName: payload.displayName,
+      contextWindow,
+      maxOutputTokens,
     });
     logger.info('模型已注册到运行时注册表', {
       modelId,
-      displayName: body.displayName,
+      displayName: payload.displayName,
     });
     // 刷新 ModelRegistry 定价缓存
     registry.refreshDbPricing().catch((er: unknown) => {
@@ -322,7 +324,13 @@ export async function handleUpdateModel(
 ): Promise<void> {
   const id = decodeURIComponent(match![1]); // UUID
   try {
-    const body = (await parseBody(req)) as Record<string, unknown>;
+    const body = await parseBody(req);
+    const validation = validateUpdateModelPayload(body);
+    if (!validation.ok) {
+      sendError(res, validation.message, 400);
+      return;
+    }
+    const payload = validation.payload;
     await modelPricingService.initialize();
     const existing = await modelPricingService.getPricingById(id);
     if (!existing) {
@@ -336,37 +344,10 @@ export async function handleUpdateModel(
       outputCostPerMillion: existing.outputCostPerMillion ?? 0,
       providerId: existing.providerId,
     };
-    if (body.capabilities !== undefined)
-      params.capabilities = body.capabilities as string[];
-    if (body.displayName !== undefined)
-      params.displayName = body.displayName as string;
-    if (body.providerId !== undefined)
-      params.providerId = body.providerId as string;
-    if (body.contextWindow !== undefined)
-      params.contextWindow = body.contextWindow as number;
-    if (body.maxOutputTokens !== undefined)
-      params.maxOutputTokens = body.maxOutputTokens as number;
-    if (body.maxPixels !== undefined)
-      params.maxPixels = body.maxPixels as number;
-    if (body.inputCostPerMillion !== undefined)
-      params.inputCostPerMillion = body.inputCostPerMillion as number;
-    if (body.outputCostPerMillion !== undefined)
-      params.outputCostPerMillion = body.outputCostPerMillion as number;
-    if (body.cacheReadCostPerMillion !== undefined)
-      params.cacheReadCostPerMillion = body.cacheReadCostPerMillion as number;
-    if (body.cacheWriteCostPerMillion !== undefined)
-      params.cacheWriteCostPerMillion = body.cacheWriteCostPerMillion as number;
-    if (body.billingMode !== undefined)
-      params.billingMode =
-        body.billingMode as UpsertPricingParams['billingMode'];
-    if (body.pricePerRequest !== undefined)
-      params.pricePerRequest = body.pricePerRequest as number;
-    if (body.timeBasedPricing !== undefined)
-      params.timeBasedPricing =
-        body.timeBasedPricing as UpsertPricingParams['timeBasedPricing'];
-    if (body.pricingSource !== undefined)
-      params.pricingSource = body.pricingSource as string;
-    else if (
+    Object.assign(params, payload);
+    if (payload.pricingSource !== undefined) {
+      params.pricingSource = payload.pricingSource;
+    } else if (
       // 更新了任何价格字段即视为手工配置，官方价格同步不再覆盖
       [
         'inputCostPerMillion',
@@ -376,7 +357,7 @@ export async function handleUpdateModel(
         'billingMode',
         'pricePerRequest',
         'timeBasedPricing',
-      ].some((f) => body[f] !== undefined)
+      ].some((f) => (payload as Record<string, unknown>)[f] !== undefined)
     ) {
       params.pricingSource = 'manual';
     }

@@ -134,7 +134,7 @@ export class CommandTTSProvider implements TTSProvider {
    * 获取支持的语音列表
    */
   getVoices(): TTSVoice[] {
-    return getAvailableVoices();
+    return getAvailableVoices().map((voice) => ({ ...voice }));
   }
 
   /**

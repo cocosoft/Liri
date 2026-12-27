@@ -300,7 +300,7 @@ export class PiperTTSProvider implements TTSProvider {
    * 获取可用语音列表
    */
   getVoices(): TTSVoice[] {
-    return this.voices;
+    return this.voices.map((voice) => ({ ...voice }));
   }
 
   /**

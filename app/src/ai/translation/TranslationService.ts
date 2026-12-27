@@ -210,6 +210,15 @@ export class TranslationService {
       );
     }
 
+    if (!postResult.cleaned.trim()) {
+      throw new AppError(
+        '模型返回空翻译结果，请重试或更换模型',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.MEDIUM,
+        'TRANSLATION_EMPTY'
+      );
+    }
+
     const durationMs = Date.now() - startedAt;
 
     // Step 7: 持久化
@@ -404,6 +413,17 @@ export class TranslationService {
         ErrorCategory.EXECUTION,
         ErrorSeverity.MEDIUM,
         'TRANSLATION_REFUSED'
+      );
+    }
+
+    if (!postResult.cleaned.trim()) {
+      const message = '模型返回空翻译结果，请重试或更换模型';
+      yield { type: 'error', message };
+      throw new AppError(
+        message,
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.MEDIUM,
+        'TRANSLATION_EMPTY'
       );
     }
 

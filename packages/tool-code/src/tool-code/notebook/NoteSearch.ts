@@ -127,17 +127,24 @@ export function noteSearchSnippet(
 export function filterNoteSearch<T extends NoteSearchEntry>(
   query: string,
   entries: readonly T[],
-  limit: number = DEFAULT_LIMIT
+  limit: number = DEFAULT_LIMIT,
+  offset: number = 0
 ): Array<T & { snippet?: string }> {
   const trimmed = query.trim();
   if (!trimmed) return [];
   const lower = trimmed.toLowerCase();
   const clampedLimit = Math.min(Math.max(1, Math.floor(limit)), MAX_LIMIT);
+  const skip = Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0;
   const hits: Array<T & { snippet?: string }> = [];
+  let skipped = 0;
   for (const entry of entries) {
     const titleHit = entry.title.toLowerCase().includes(lower);
     const snippet = noteSearchSnippet(entry.content, trimmed);
     if (!titleHit && !snippet) continue;
+    if (skipped < skip) {
+      skipped += 1;
+      continue;
+    }
     hits.push({ ...entry, ...(snippet ? { snippet } : {}) });
     if (hits.length >= clampedLimit) break;
   }

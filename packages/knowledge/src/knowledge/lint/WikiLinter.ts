@@ -104,7 +104,11 @@ async function checkOrphanFiles(wikiDir: string): Promise<LintResult[]> {
     return results;
   }
 
-  const indexContent = readFileSync(indexFile, 'utf-8');
+  const rawIndexContent = readFileSync(indexFile, 'utf-8');
+  const indexContent = rawIndexContent
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/~~~[\s\S]*?~~~/g, '')
+    .replace(/`[^`\n]*`/g, '');
 
   // 读取 wiki 目录及子目录下所有 .md 文件
   const files = listMarkdownFiles(wikiDir).filter(

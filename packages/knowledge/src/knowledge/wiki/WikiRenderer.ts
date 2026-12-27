@@ -265,18 +265,40 @@ export class WikiRenderer {
    * @returns Markdown 字段文档
    */
   renderFieldDoc(schema: EntitySchema): string {
+    const safeSchema =
+      schema && typeof schema === 'object' ? schema : ({} as EntitySchema);
+    const fields =
+      safeSchema.fields &&
+      typeof safeSchema.fields === 'object' &&
+      !Array.isArray(safeSchema.fields)
+        ? safeSchema.fields
+        : {};
+    const displayName =
+      typeof safeSchema.displayName === 'string' ? safeSchema.displayName : '';
+    const kind = typeof safeSchema.kind === 'string' ? safeSchema.kind : '';
+    const description =
+      typeof safeSchema.description === 'string' ? safeSchema.description : '';
     const lines: string[] = [];
-    lines.push(`### ${schema.displayName}（${schema.kind}）`);
+    lines.push(`### ${displayName}（${kind}）`);
     lines.push('');
-    lines.push(schema.description);
+    lines.push(description);
     lines.push('');
     lines.push('| 字段 | 类型 | 必填 | 描述 |');
     lines.push('|------|------|:----:|------|');
 
-    for (const [name, def] of Object.entries(schema.fields)) {
+    for (const [name, rawDef] of Object.entries(fields)) {
+      const def =
+        rawDef && typeof rawDef === 'object'
+          ? (rawDef as {
+              type?: unknown;
+              required?: unknown;
+              description?: unknown;
+            })
+          : {};
       const required = def.required ? '是' : '否';
-      const desc = def.description || '';
-      lines.push(`| ${name} | ${def.type} | ${required} | ${desc} |`);
+      const desc = typeof def.description === 'string' ? def.description : '';
+      const type = typeof def.type === 'string' ? def.type : '';
+      lines.push(`| ${name} | ${type} | ${required} | ${desc} |`);
     }
 
     lines.push('');

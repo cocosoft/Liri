@@ -448,11 +448,14 @@ export class FAQService {
     }
     sql += ` AND (${conds.join(' AND ')})`;
 
-    if (params.knowledgeBaseName) {
+    if (
+      typeof params.knowledgeBaseName === 'string' &&
+      params.knowledgeBaseName
+    ) {
       sql += ' AND knowledge_base = ?';
       args.push(params.knowledgeBaseName);
     }
-    if (params.category) {
+    if (typeof params.category === 'string' && params.category) {
       sql += ' AND category = ?';
       args.push(params.category);
     }

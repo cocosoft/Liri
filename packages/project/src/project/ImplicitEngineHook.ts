@@ -119,6 +119,53 @@ const WINDOWS_DELIVERABLE_RE =
 const FALLBACK_DELIVERABLE_RE =
   /([^\s`（）()]*\.(?:docx|pptx|pdf|html|xlsx|md|png|jpe?g|svg))/i;
 
+const BACKTICK_DELIVERABLE_GLOBAL_RE = new RegExp(
+  BACKTICK_DELIVERABLE_RE.source,
+  'gi'
+);
+const WINDOWS_DELIVERABLE_GLOBAL_RE = new RegExp(
+  WINDOWS_DELIVERABLE_RE.source,
+  'gi'
+);
+const FALLBACK_DELIVERABLE_GLOBAL_RE = new RegExp(
+  FALLBACK_DELIVERABLE_RE.source,
+  'gi'
+);
+
+/** 提取文本中所有产物路径（保持出现顺序、去重，并避免 fallback 截断重复） */
+function extractDeliverablePaths(content: string): string[] {
+  const structured: Array<{ index: number; value: string }> = [];
+  for (const m of content.matchAll(BACKTICK_DELIVERABLE_GLOBAL_RE)) {
+    const value = m[1]?.trim();
+    if (value) structured.push({ index: m.index ?? 0, value });
+  }
+  for (const m of content.matchAll(WINDOWS_DELIVERABLE_GLOBAL_RE)) {
+    const value = m[1]?.trim();
+    if (value) structured.push({ index: m.index ?? 0, value });
+  }
+  structured.sort((a, b) => a.index - b.index);
+
+  const results: string[] = [];
+  const push = (raw?: string): void => {
+    const value = raw?.trim();
+    if (value && value.length >= 3 && !results.includes(value)) {
+      results.push(value);
+    }
+  };
+  for (const item of structured) push(item.value);
+  for (const m of content.matchAll(FALLBACK_DELIVERABLE_GLOBAL_RE)) {
+    const value = m[1]?.trim();
+    if (!value) continue;
+    if (
+      results.some((existing) => existing !== value && existing.includes(value))
+    ) {
+      continue;
+    }
+    push(value);
+  }
+  return results;
+}
+
 // ──── Check 检测规则 ────
 const CHECK_PATTERNS = [/检查|验证|对照|审核|比对|核实/];
 
@@ -323,13 +370,10 @@ export class ImplicitEngineHook {
       if (match.intent === 'do') {
         // 方案七 7a：产出识别锚定真实文件路径/文件名（含交付类扩展名），
         // 丢弃纯文本碎片（如"**文件**：`E:\...pptx`（363"的截断片段）
-        const fileMatch =
-          match.content.match(BACKTICK_DELIVERABLE_RE) ??
-          match.content.match(WINDOWS_DELIVERABLE_RE) ??
-          match.content.match(FALLBACK_DELIVERABLE_RE);
-        const del = fileMatch?.[1]?.trim();
-        if (del && del.length >= 3 && !deliverables.includes(del)) {
-          deliverables.push(del);
+        for (const del of extractDeliverablePaths(match.content)) {
+          if (!deliverables.includes(del)) {
+            deliverables.push(del);
+          }
         }
       }
     }

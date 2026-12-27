@@ -31,6 +31,18 @@ describe('ImplicitEngineHook — 产物路径提取', () => {
     expect(nested.deliverables).toEqual(['D:\\backup.pdf\\files\\a.docx']);
   });
 
+  it('同一行多个产物全部提取并保持顺序去重', () => {
+    expect(
+      ImplicitEngineHook.process('产出：E:\\a.pdf 和 E:\\b.pdf').deliverables
+    ).toEqual(['E:\\a.pdf', 'E:\\b.pdf']);
+
+    expect(
+      ImplicitEngineHook.process(
+        '产出：`E:\\My Docs\\a.pdf`、`E:\\b.docx`'
+      ).deliverables
+    ).toEqual(['E:\\My Docs\\a.pdf', 'E:\\b.docx']);
+  });
+
   it('同一产物多次命中时去重', () => {
     const result = ImplicitEngineHook.process(
       '产出：E:\\out\\invoice.pdf\n完成：E:\\out\\invoice.pdf'

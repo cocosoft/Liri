@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS cron_jobs (
   owner_key TEXT,
   session_key TEXT,
   target TEXT,
+  execution_mode TEXT,
   silent INTEGER NOT NULL DEFAULT 0,
   heartbeat_at INTEGER,
   updated_at INTEGER NOT NULL
@@ -85,6 +86,16 @@ const CRON_JOB_MIGRATIONS: readonly string[] = [
   `ALTER TABLE cron_jobs ADD COLUMN agent_id TEXT DEFAULT NULL`,
   `ALTER TABLE cron_jobs ADD COLUMN last_duration_ms INTEGER DEFAULT NULL`,
   `ALTER TABLE cron_jobs ADD COLUMN target TEXT DEFAULT NULL`,
+  `ALTER TABLE cron_jobs ADD COLUMN execution_mode TEXT DEFAULT NULL`,
+];
+
+/** 数据迁移（在列迁移完成后执行，幂等） */
+const CRON_JOB_DATA_MIGRATIONS: readonly string[] = [
+  `UPDATE cron_jobs
+      SET execution_mode = 'lightweight'
+    WHERE execution_mode IS NULL
+      AND target IS NULL
+      AND (agent_id IS NULL OR agent_id = '')`,
 ];
 
 function rowToCronJob(row: any): CronJob {
@@ -124,6 +135,8 @@ function rowToCronJob(row: any): CronJob {
     ownerKey: row.owner_key ?? undefined,
     sessionKey: row.session_key ?? undefined,
     target: row.target ? (JSON.parse(row.target) as CronTarget) : undefined,
+    executionMode:
+      row.execution_mode === 'lightweight' ? 'lightweight' : undefined,
     silent: row.silent === 1,
     consecutiveErrors: row.consecutive_errors ?? 0,
     consecutiveSkipped: row.consecutive_skipped ?? 0,
@@ -170,6 +183,7 @@ function cronJobToRow(job: CronJob): Record<string, unknown> {
     owner_key: job.ownerKey ?? null,
     session_key: job.sessionKey ?? null,
     target: job.target ? JSON.stringify(job.target) : null,
+    execution_mode: job.executionMode ?? null,
     silent: job.silent ? 1 : 0,
     consecutive_errors: job.consecutiveErrors ?? 0,
     consecutive_skipped: job.consecutiveSkipped ?? 0,
@@ -229,6 +243,9 @@ export class CronJobStore {
             try {
               for (const ddl of CRON_JOB_MIGRATIONS) {
                 await this.runDDL(ddl);
+              }
+              for (const dml of CRON_JOB_DATA_MIGRATIONS) {
+                await this.runDDL(dml);
               }
               logger.info('[CronJobStore] 数据库初始化完成');
               resolve();

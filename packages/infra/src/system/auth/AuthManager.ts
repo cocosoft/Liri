@@ -196,6 +196,14 @@ export class DefaultAuthManager implements AuthManager {
         this.oauthTokens = null;
         this.authConfig.oauth = null;
         this.clearRefreshTimer();
+        this.tokenManager.clearToken('default');
+        void this.tokenManager.revokeToken('default').catch((err) => {
+          logger.warn(
+            `Failed to delete persisted OAuth token after refresh retries: ${
+              err instanceof Error ? err.message : String(err)
+            }`
+          );
+        });
         throw new AppError(
           'Token refresh failed after maximum retries',
           ErrorCategory.PERMISSION,

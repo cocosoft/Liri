@@ -453,6 +453,16 @@ describe('tool_search 可解释性（2026-11-23 回归清单）', () => {
     }
   });
 
+  it('#724：关键词检索支持冒号工具的 wire 安全名', async () => {
+    const tools = [fakeTool('calendar:add', 'Add a calendar event')];
+    expect(await searchToolsWithKeywords('calendar_add', tools, 5)).toEqual([
+      'calendar:add',
+    ]);
+    expect(await searchToolsWithKeywords('calendar add', tools, 5)).toContain(
+      'calendar:add'
+    );
+  });
+
   it('遗留项：项目/图像工具在工厂表与 loader 清单中真实登记', () => {
     const keys = new Set<string>(getBuiltinToolFactoryKeys());
     const factories = BUILTIN_TOOL_FACTORIES as Record<string, unknown>;

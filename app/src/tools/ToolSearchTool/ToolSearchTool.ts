@@ -144,7 +144,9 @@ function scoreTermAgainstTool(
   term: string,
   pattern: TermPattern
 ): number {
-  const parsed = parseToolName(tool.name);
+  // #724：按 wire 安全名解析（冒号命名空间 → 下划线），使模型可见名 `calendar_add`
+  // 与真名 `calendar:add` 都能命中同一工具
+  const parsed = parseToolName(toWireToolName(tool.name));
   // 2026-12-06：描述里的否定句不贡献正向命中（见 stripNegatedSentences）。
   const description = stripNegatedSentences(tool.description).toLowerCase();
   const hintNormalized = tool.searchHint?.toLowerCase() ?? '';
@@ -190,9 +192,11 @@ export async function searchToolsWithKeywords(
 ): Promise<string[]> {
   const queryLower = query.toLowerCase().trim();
 
-  // 快速路径：如果查询与工具名称完全匹配，直接返回
+  // 快速路径：如果查询与工具名称（真名或 wire 安全名）完全匹配，直接返回
   const exactMatch = candidateTools.find(
-    (t) => t.name.toLowerCase() === queryLower
+    (t) =>
+      t.name.toLowerCase() === queryLower ||
+      toWireToolName(t.name).toLowerCase() === queryLower
   );
   if (exactMatch) {
     return [exactMatch.name];
@@ -238,7 +242,7 @@ export async function searchToolsWithKeywords(
   // 预过滤匹配所有必需词的工具
   if (requiredTerms.length > 0) {
     candidateTools = candidateTools.filter((tool) => {
-      const parsed = parseToolName(tool.name);
+      const parsed = parseToolName(toWireToolName(tool.name));
       const description = tool.description.toLowerCase();
       const hintNormalized = tool.searchHint?.toLowerCase() ?? '';
 

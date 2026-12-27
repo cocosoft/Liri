@@ -2,7 +2,7 @@
 
 - Issue: [#1685](https://github.com/cocosoft/Liri/issues/1685) `[bug][notes] 回收站 meta 校验允许 trashFilePath 指向 .trash 根目录/目录，恢复可能移动整个回收站目录`
 - 日期：2026-12-27
-- 状态：待实施
+- 状态：已完成
 - 关联文件：
   - `app/src/infrastructure/http/handlers/notebook-store.ts`
   - `app/src/infrastructure/http/handlers/notebook-handlers.ts`
@@ -60,4 +60,12 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`e052b2e32 docs(notes): add fix plan for issue 1685`
+- 修复提交：`a676e4a09 fix(notes): validate direct trash file paths and reject directories`（`Fixes #1685`）
+- 变更文件：
+  - `app/src/infrastructure/http/handlers/notebook-store.ts`：parseTrashNoteMeta 要求 trashFilePath 为 .trash 直接子路径且不等于根；
+  - `app/src/infrastructure/http/handlers/notebook-handlers.ts`：恢复前 stat.isFile 校验，非文件 400；
+  - `app/tests/http/notebookTrashFilePathDirectoryValidation.test.ts`：新增 2 个回归测试（根目录/目录条目不移动、不删 meta）。
+- 测试（先 RED 后 GREEN）：RED 2 fail（目录被移动）；GREEN 2 pass；全量笔记 app 测试 65 文件 183 pass / 0 fail；client 39 文件 73 pass（本轮未改客户端）。
+- 验证：目标文件 ESLint 0 error；app typecheck 改动文件无错误。
+- Issue 已关闭。

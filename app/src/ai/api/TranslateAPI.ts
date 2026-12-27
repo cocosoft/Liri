@@ -306,16 +306,16 @@ export async function handleTranslateStream(
       return;
     }
 
-    // 设置 SSE 响应头
+    const { translationService } =
+      await import('../translation/TranslationService.js');
+    await translationService.initialize();
+
+    // 初始化成功后再写 SSE 响应头，失败走 catch 的非 headersSent 500 JSON 分支
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache',
       Connection: 'keep-alive',
     });
-
-    const { translationService } =
-      await import('../translation/TranslationService.js');
-    await translationService.initialize();
 
     let aborted = false;
     req.on('close', () => {

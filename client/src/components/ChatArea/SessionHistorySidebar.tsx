@@ -57,6 +57,7 @@ import {
   FILTER_LABELS,
   PINNED_GROUP_KEY,
   TIME_GROUP_LABEL_KEYS,
+  computeAvailableSections,
   sourceLabelOf,
 } from "./sessionHistorySidebarModel";
 
@@ -153,14 +154,7 @@ function SessionHistorySidebar({
     readSessionSectionFilter(window.localStorage),
   );
   const availableSections = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          [...sessions, ...archivedSessions]
-            .map((s) => (s as unknown as { section?: unknown }).section)
-            .filter((v): v is string => typeof v === "string" && v.length > 0),
-        ),
-      ).sort((a, b) => a.localeCompare(b)),
+    () => computeAvailableSections(sessions, archivedSessions),
     [sessions, archivedSessions],
   );
   useEffect(() => {
@@ -537,16 +531,17 @@ function SessionHistorySidebar({
       effectiveModuleType === "project" && Boolean(effectiveProjectId);
     const sourceSessions =
       filterTab === "archived" ? archivedSessions : sessions;
-    let result = sourceSessions.filter((s) =>
-      isSessionVisibleInFilter(s, filterTab) &&
-      (projectScope
-        ? sessionBelongsToProject(s, effectiveProjectId as string)
-        : sessionMatchesModuleScope(
-            s,
-            rootSessions[s.id]?.moduleType,
-            effectiveModuleType,
-            effectiveProjectId,
-          )),
+    let result = sourceSessions.filter(
+      (s) =>
+        isSessionVisibleInFilter(s, filterTab) &&
+        (projectScope
+          ? sessionBelongsToProject(s, effectiveProjectId as string)
+          : sessionMatchesModuleScope(
+              s,
+              rootSessions[s.id]?.moduleType,
+              effectiveModuleType,
+              effectiveProjectId,
+            )),
     );
 
     // 1. 搜索过滤（§4.3-8：标题/ID 本地匹配 **或** 消息正文 FTS 命中）

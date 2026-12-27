@@ -246,6 +246,13 @@ export class OAuthService {
   }
 
   /**
+   * 加载持久化 OAuth 令牌到 TokenManager 缓存（返回加载数量）
+   */
+  async loadPersistedTokens(): Promise<number> {
+    return this.tokenManager.loadTokensFromStorage();
+  }
+
+  /**
    * 列出所有已注册的提供者
    * @returns 提供者ID列表
    */

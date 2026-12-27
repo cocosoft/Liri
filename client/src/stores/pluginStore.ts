@@ -84,6 +84,7 @@ function withoutPluginKey<T>(
 }
 
 let searchMarketRequestSeq = 0;
+let detailRequestSeq = 0;
 
 export const usePluginStore = create<PluginStoreState>((set, get) => ({
   searchResults: [],
@@ -164,6 +165,11 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   },
 
   install: async (pluginId) => {
+    if (get().operatingId) {
+      const message = "已有插件操作进行中";
+      set({ error: message });
+      throw new Error(message);
+    }
     set({ operatingId: pluginId, error: null });
     try {
       const result = await pluginMarketplaceService.install(pluginId);
@@ -191,6 +197,11 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   },
 
   uninstall: async (pluginId) => {
+    if (get().operatingId) {
+      const message = "已有插件操作进行中";
+      set({ error: message });
+      throw new Error(message);
+    }
     set({ operatingId: pluginId, error: null });
     try {
       const result = await pluginMarketplaceService.uninstall(pluginId);
@@ -215,15 +226,18 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   },
 
   getPluginDetail: async (pluginId) => {
+    const requestId = ++detailRequestSeq;
     set({ error: null });
     try {
       const detail = await pluginMarketplaceService.getPluginDetail(pluginId);
+      if (requestId !== detailRequestSeq) return;
       set({
         selectedPlugin: detail.plugin,
         selectedPluginVersions: detail.versions || [],
         showDetail: true,
       });
     } catch (err) {
+      if (requestId !== detailRequestSeq) return;
       handleClientError(err, {
         module: "stores:plugins",
         action: "getPluginDetail",

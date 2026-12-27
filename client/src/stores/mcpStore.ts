@@ -174,6 +174,7 @@ function computeStats(servers: InstalledMCPServer[]): MCPStats {
 // ─── Store 实现 ────────────────────────────────────────
 
 let searchMarketRequestSeq = 0;
+let detailRequestSeq = 0;
 
 export const useMCPStore = create<MCPStore>((set, get) => ({
   searchResults: [],
@@ -330,19 +331,24 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
   // ── 详情 ──
 
   getServerDetail: async (serverId) => {
+    const requestId = ++detailRequestSeq;
     set({ isLoading: true, error: null });
     try {
       const detail = await mcpMarketplaceService.getServerDetail(serverId);
+      if (requestId !== detailRequestSeq) return;
       if (detail) {
         set({ selectedServerDetail: detail, showDetail: true });
       } else {
         set({ error: `服务器 "${serverId}" 详情未找到` });
       }
     } catch (e) {
+      if (requestId !== detailRequestSeq) return;
       handleClientError(e, { module: "stores:mcp", action: "getServerDetail" });
       set({ error: e instanceof Error ? e.message : "获取详情失败" });
     } finally {
-      set({ isLoading: false });
+      if (requestId === detailRequestSeq) {
+        set({ isLoading: false });
+      }
     }
   },
 

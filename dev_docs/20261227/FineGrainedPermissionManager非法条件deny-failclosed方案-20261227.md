@@ -32,15 +32,15 @@
 - `checkPermission` 调用：`if (rule.condition && !this.evaluateCondition(rule.condition, context, rule.action)) continue;`
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 FilePermissionStorage + createFineGrainedPermissionManager）：
+- [x] **Step 1: 写失败测试**（临时 FilePermissionStorage + createFineGrainedPermissionManager）：
   - addRule deny（resourceId 'bash', operation ALL, priority 0, action DENY, condition `'{bad'`）；
   - addRule allow（resourceId 'bash', operation ALL, priority 1, action ALLOW，无 condition）；
   - checkPermission({userId:'u1', resource:{id:'bash', type:TOOL, name:'bash'}, operation:READ}) ⇒ 期望 DENY（当前 deny 条件异常跳过 → allow 命中返回 ALLOW，失败）；
   - 另一 storage：仅 allow 非法条件 `'{bad'` ⇒ 期望 ASK（不被授予）；合法 deny/allow condition 原有语义保持。
-- [ ] **Step 2: 验证失败**：deny 被绕过。
-- [ ] **Step 3: 最小实现**：evaluateCondition 增加 action 判断。
-- [ ] **Step 4: 验证通过**：新测试 + 现有 FineGrained/condition/权限测试回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：deny 被绕过。
+- [x] **Step 3: 最小实现**：evaluateCondition 增加 action 判断。
+- [x] **Step 4: 验证通过**：新测试 + 现有 FineGrained/condition/权限测试回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

@@ -35,15 +35,15 @@ getCacheVersion 异常被捕获并返回 `{action: DENY, reason: 'Error checking
   （缓存键/缓存读取也移入 try；逻辑其余不变。）
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 FilePermissionStorage + createFineGrainedPermissionManager）：
+- [x] **Step 1: 写失败测试**（临时 FilePermissionStorage + createFineGrainedPermissionManager）：
   - 替换 `storage.getCacheVersion = async () => { throw new Error('stat-fail'); }`（TypeScript 存储接口允许可选方法）；
   - `await expect(manager.checkPermission(context)).resolves.toMatchObject({ action: PermissionAction.DENY })`（当前 rejects 失败）；
   - 恢复 getCacheVersion 后同一 context 正常按规则求值（如 ALLOW）并可命中缓存；
   - 错误存储仍返回 DENY（`handleError` 路径）。
-- [ ] **Step 2: 验证失败**：异常抛出。
-- [ ] **Step 3: 最小实现**：版本/缓存移入 try。
-- [ ] **Step 4: 验证通过**：新测试 + FineGrained/权限回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：异常抛出。
+- [x] **Step 3: 最小实现**：版本/缓存移入 try。
+- [x] **Step 4: 验证通过**：新测试 + FineGrained/权限回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

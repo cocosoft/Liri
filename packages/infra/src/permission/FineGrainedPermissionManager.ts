@@ -88,19 +88,18 @@ export class FineGrainedPermissionManager {
   async checkPermission(
     context: PermissionContext
   ): Promise<PermissionDecision> {
-    // 生成缓存键：纳入存储版本 ⇒ 文件被其他实例/进程修改后立即失效
-    const storageVersion = this.storage.getCacheVersion
-      ? await this.storage.getCacheVersion()
-      : '';
-    const cacheKey = `${this.generateCacheKey(context)}:${storageVersion}`;
-
-    // 检查缓存
-    const cached = this.cache.get(cacheKey);
-    if (cached) {
-      return cached;
-    }
-
     try {
+      // 生成缓存键：纳入存储版本 ⇒ 文件被其他实例/进程修改后立即失效
+      const storageVersion = this.storage.getCacheVersion
+        ? await this.storage.getCacheVersion()
+        : '';
+      const cacheKey = `${this.generateCacheKey(context)}:${storageVersion}`;
+
+      // 检查缓存
+      const cached = this.cache.get(cacheKey);
+      if (cached) {
+        return cached;
+      }
       // 获取用户
       let user: User | null = null;
       if (context.userId) {
@@ -152,7 +151,7 @@ export class FineGrainedPermissionManager {
         // 检查条件
         if (
           rule.condition &&
-          !this.evaluateCondition(rule.condition, context)
+          !this.evaluateCondition(rule.condition, context, rule.action)
         ) {
           continue;
         }
@@ -217,15 +216,17 @@ export class FineGrainedPermissionManager {
    */
   private evaluateCondition(
     condition: string,
-    context: PermissionContext
+    context: PermissionContext,
+    action: PermissionAction
   ): boolean {
     try {
       return evaluatePermissionCondition(condition, context);
     } catch (error) {
-      logger.warn('细粒度权限规则条件非法，按不匹配处理', {
+      logger.warn('细粒度权限规则条件非法，按规则行为 fail-closed 处理', {
+        action,
         error: error instanceof Error ? error.message : String(error),
       });
-      return false;
+      return action === PermissionAction.DENY;
     }
   }
 

@@ -16,4 +16,18 @@ describe('LanguageDetector 长文本缓存键', () => {
     expect(detector.detect(chineseLong).detectedLanguage).toBe('zh');
     expect(detector.detect(englishLong).detectedLanguage).toBe('en');
   });
+
+  it('缓存命中返回副本，修改首次结果不污染后续缓存', () => {
+    const detector = new LanguageDetector();
+    const first = detector.detect('hello world');
+    expect(first.detectedLanguage).toBe('en');
+    expect(first.confidence).toBeGreaterThan(0.5);
+
+    first.detectedLanguage = 'zh';
+    first.confidence = 0.1;
+
+    const second = detector.detect('hello world');
+    expect(second.detectedLanguage).toBe('en');
+    expect(second.confidence).toBeGreaterThan(0.5);
+  });
 });

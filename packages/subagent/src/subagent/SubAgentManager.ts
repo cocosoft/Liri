@@ -96,7 +96,20 @@ export class SubAgentManager {
 
     // B 修复（2026-08-27）：先启动成功再入 Map——原 set 在 start() 前，
     // start 抛错时 Map 残留未启动实例
-    await subAgent.start();
+    try {
+      await subAgent.start();
+    } catch (startError) {
+      // issue #1173：start 失败时回收可能已半启动的实例，stop 失败不覆盖原始 start 错误
+      try {
+        await subAgent.stop?.();
+      } catch (stopError) {
+        logger.warn('SubAgent 启动失败后的 stop 清理失败', {
+          id: config.id,
+          error: String(stopError),
+        });
+      }
+      throw startError;
+    }
     this.subAgents.set(config.id, subAgent);
 
     return subAgent;

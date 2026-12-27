@@ -118,10 +118,32 @@ export class ToolExecutor {
     context: ToolUseContext,
     onProgress?: (progress: any) => void
   ): Promise<ToolResult> {
+    const toolUseId = uuidv4();
+    const executionPromise = this.executeInternal(
+      tool,
+      input,
+      context,
+      onProgress,
+      toolUseId
+    );
+    this.concurrentExecutions.set(toolUseId, executionPromise);
+    try {
+      return await executionPromise;
+    } finally {
+      this.concurrentExecutions.delete(toolUseId);
+    }
+  }
+
+  private async executeInternal(
+    tool: Tool,
+    input: Record<string, unknown>,
+    context: ToolUseContext,
+    onProgress: ((progress: any) => void) | undefined,
+    toolUseId: string
+  ): Promise<ToolResult> {
     const startTime = Date.now();
     this.isExecuting = true;
     this.interrupted = false;
-    const toolUseId = uuidv4();
 
     const toolName = tool.name;
 
@@ -1026,13 +1048,13 @@ export class ToolExecutor {
     const executionTime = Date.now() - startTime;
     if (success) {
       this.addExecutionLog(
-        toolName,
+        executionId,
         'info',
         `工具执行成功: ${toolName} (${executionTime}ms)`
       );
     } else {
       this.addExecutionLog(
-        toolName,
+        executionId,
         'error',
         `工具执行失败: ${toolName} (${executionTime}ms)`
       );
@@ -1140,13 +1162,9 @@ export class ToolExecutor {
   /**
    * 取消执行
    */
-  async cancelExecution(executionId: string): Promise<boolean> {
-    const executionPromise = this.concurrentExecutions.get(executionId);
-    if (!executionPromise) {
-      return false;
-    }
-    this.concurrentExecutions.delete(executionId);
-    return true;
+  async cancelExecution(_executionId: string): Promise<boolean> {
+    // 当前执行链未保留逐调用可中止句柄：不删除活跃追踪、不伪报已取消。
+    return false;
   }
 
   /**
@@ -1197,19 +1215,19 @@ export class ToolExecutor {
    * 添加执行日志
    */
   private addExecutionLog(
-    toolName: string,
+    executionId: string,
     level: 'debug' | 'info' | 'warn' | 'error',
     message: string,
     data?: unknown
   ): void {
-    const logs = this.executionLogs.get(toolName) || [];
+    const logs = this.executionLogs.get(executionId) || [];
     logs.push({
       timestamp: new Date(),
       level,
       message,
       data,
     });
-    this.executionLogs.set(toolName, logs);
+    this.executionLogs.set(executionId, logs);
   }
 
   /**

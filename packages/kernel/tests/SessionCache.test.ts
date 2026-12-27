@@ -86,4 +86,36 @@ describe('SessionCache 容量与更新语义', () => {
       Date.now = originalNow;
     }
   });
+
+  it('cleanupIntervalMs 非法/非正回退默认值，小数向下取整', () => {
+    const originalSetInterval = globalThis.setInterval;
+    const originalClearInterval = globalThis.clearInterval;
+    let capturedDelay: number | undefined;
+    globalThis.setInterval = ((_fn: () => void, delay?: number) => {
+      capturedDelay = delay;
+      return { unref() {} } as unknown as ReturnType<typeof setInterval>;
+    }) as unknown as typeof setInterval;
+    globalThis.clearInterval = (() => {}) as unknown as typeof clearInterval;
+
+    const caches: SessionCache<number>[] = [];
+    try {
+      for (const cleanupIntervalMs of [Number.NaN, 0]) {
+        const cache = new SessionCache<number>({ cleanupIntervalMs });
+        caches.push(cache);
+        cache.startCleanup();
+        expect(capturedDelay).toBe(60_000);
+      }
+
+      const fractional = new SessionCache<number>({
+        cleanupIntervalMs: 5000.9,
+      });
+      caches.push(fractional);
+      fractional.startCleanup();
+      expect(capturedDelay).toBe(5000);
+    } finally {
+      for (const cache of caches) cache.stopCleanup();
+      globalThis.setInterval = originalSetInterval;
+      globalThis.clearInterval = originalClearInterval;
+    }
+  });
 });

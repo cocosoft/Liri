@@ -43,12 +43,17 @@ export class SessionCache<T = unknown> {
     const rawMaxEntries =
       options.maxEntriesPerSession ?? SESSION_CACHE_MAX_ENTRIES;
     const rawTtlMs = options.ttlMs ?? SESSION_CACHE_TTL_MS;
+    const rawCleanupInterval =
+      options.cleanupIntervalMs ?? DEFAULT_CLEANUP_INTERVAL;
     this.options = {
       ttlMs: Number.isNaN(rawTtlMs) ? SESSION_CACHE_TTL_MS : rawTtlMs,
       maxEntriesPerSession: Number.isFinite(rawMaxEntries)
         ? Math.max(0, Math.floor(rawMaxEntries))
         : 0,
-      cleanupIntervalMs: options.cleanupIntervalMs ?? DEFAULT_CLEANUP_INTERVAL,
+      cleanupIntervalMs:
+        Number.isFinite(rawCleanupInterval) && rawCleanupInterval > 0
+          ? Math.max(1, Math.floor(rawCleanupInterval))
+          : DEFAULT_CLEANUP_INTERVAL,
     };
   }
 

@@ -325,6 +325,54 @@ describe("OfficeCalendarPage 拖拽改期与右键编辑", () => {
     );
   });
 
+  it("快速切换月份：旧请求晚返回不覆盖当前视图", async () => {
+    officeServiceMock.getCalendarStatus.mockResolvedValue({ ok: true });
+    const next = new Date(now.getFullYear(), now.getMonth() + 1, 10);
+    const p = (n: number) => String(n).padStart(2, "0");
+    const nextDate = `${next.getFullYear()}-${p(next.getMonth() + 1)}-${p(next.getDate())}`;
+    const nextEvent = makeEvent({
+      id: "ev-2",
+      summary: "下月日程",
+      start: `${nextDate}T09:00:00.000Z`,
+      end: `${nextDate}T10:00:00.000Z`,
+    });
+    let resolveOld!: (value: unknown) => void;
+    const oldPromise = new Promise((resolve) => {
+      resolveOld = resolve;
+    });
+    officeServiceMock.getCalendarMerged
+      .mockImplementationOnce(() => oldPromise)
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { data: makeMerged([nextEvent]) },
+      });
+    useOfficeStore.setState({
+      mergedCalendar: null,
+      mergedErrors: [],
+      visibleSources: { manual: true, cron: true, ai: true },
+      statusFilter: "all",
+      calendarLoading: false,
+    });
+    render(<OfficeCalendarPage />);
+
+    await waitFor(() =>
+      expect(officeServiceMock.getCalendarMerged).toHaveBeenCalledTimes(1),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /下月/ }));
+    await waitFor(() =>
+      expect(
+        useOfficeStore.getState().mergedCalendar?.data.calendarEvents?.[0]?.id,
+      ).toBe("ev-2"),
+    );
+
+    resolveOld({ ok: true, data: { data: makeMerged([makeEvent()]) } });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(
+      useOfficeStore.getState().mergedCalendar?.data.calendarEvents?.[0]?.id,
+    ).toBe("ev-2");
+  });
+
   it("切换月份后加载失败：清除旧范围事件并展示错误", async () => {
     await renderPage([makeEvent()]);
     officeServiceMock.getCalendarMerged.mockResolvedValue({

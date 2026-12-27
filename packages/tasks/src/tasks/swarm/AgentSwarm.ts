@@ -805,8 +805,11 @@ export class AgentSwarm {
 
     // O4：`allPassed` 语义收紧为"每个 worker 都 `ok`"；
     // 基数守卫：空批次不得判为全通过（`[].every(...) === true`）
+    // issue #876：必须覆盖全部 tasks —— 取消/预算中断导致部分任务未投递时不得判通过
     const allPassed =
-      workerResults.length > 0 && workerResults.every((r) => r.ok);
+      tasks.length > 0 &&
+      workerResults.length === tasks.length &&
+      workerResults.every((r) => r.ok);
 
     // 批次收尾事件（SWARM_COMPLETE）已上移至 `run()` 的 finally —— 严格闭合，见上。
 

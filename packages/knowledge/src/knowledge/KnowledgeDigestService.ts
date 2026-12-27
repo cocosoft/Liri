@@ -53,6 +53,29 @@ function isUnderDir(filePath: string, rootDir: string): boolean {
   return file === root || file.startsWith(root + '/');
 }
 
+function isValidDigestCache(value: unknown): value is DigestCache {
+  if (!value || typeof value !== 'object') return false;
+  const cache = value as Record<string, unknown>;
+  if (cache.version !== DIGEST_VERSION || !Array.isArray(cache.docs)) {
+    return false;
+  }
+  return cache.docs.every((item) => {
+    if (!item || typeof item !== 'object') return false;
+    const doc = item as Record<string, unknown>;
+    return (
+      typeof doc.path === 'string' &&
+      typeof doc.title === 'string' &&
+      typeof doc.summary === 'string' &&
+      typeof doc.category === 'string' &&
+      typeof doc.lastModified === 'string' &&
+      typeof doc.wordCount === 'number' &&
+      typeof doc.lineCount === 'number' &&
+      Array.isArray(doc.tags) &&
+      doc.tags.every((tag) => typeof tag === 'string')
+    );
+  });
+}
+
 function countWords(text: string): number {
   const cjkCount = (text.match(/[\u3400-\u9FFF\uF900-\uFAFF]/g) ?? []).length;
   const nonCjkCount = text
@@ -142,15 +165,19 @@ export class KnowledgeDigestService {
     if (existsSync(this.cachePath)) {
       try {
         const content = await readFile(this.cachePath, 'utf-8');
-        const cache: DigestCache = JSON.parse(content);
+        const parsed: unknown = JSON.parse(content);
 
-        if (cache.version === DIGEST_VERSION) {
-          const needsRebuild = await this.checkStaleness(cache);
+        if (!isValidDigestCache(parsed)) {
+          logger.warning('摘要缓存结构非法，将重建', {
+            cachePath: this.cachePath,
+          });
+        } else {
+          const needsRebuild = await this.checkStaleness(parsed);
           if (!needsRebuild) {
             if (this.generation === startGeneration) {
-              this.cached = cache;
+              this.cached = parsed;
             }
-            return cache;
+            return parsed;
           }
         }
       } catch (error) {

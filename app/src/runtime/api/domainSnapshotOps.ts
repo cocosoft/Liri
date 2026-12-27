@@ -74,47 +74,6 @@ import { isTerminalState } from '@modules/types/a2a';
 import type { BridgePort } from '@openliri/service/runtime/api/bridgePorts';
 
 export class DomainSnapshotOps {
-  /**
-   * Git 上下文快照（只读）—— 供 HTTP 等 service 侧消费的门面。
-   *
-   * 2026-09-30（台账 D-85，C1「口径 C」）：原先由 HTTP handler 自行动态导入 app 层
-   * `context/GitContextService`（`service → app`，只在 `R00-003` 可见）⇒ 该导入**收敛到此处**
-   * （本仓既有的 sanctioned `service → app` 缝）。**行为与 handler 原实现逐字等价**。
-   */
-  async getGitContextSnapshot(): Promise<{
-    isGitRepo: boolean;
-    status: {
-      branch: string;
-      mainBranch: string;
-      status: string;
-      recentCommits: string;
-      userName: string | null;
-    } | null;
-  }> {
-    const { getGitContextService } =
-      await import('@modules/context/GitContextService');
-    const git = getGitContextService();
-    const isGitRepo = await git.isGitRepository();
-    if (!isGitRepo) {
-      return { isGitRepo: false, status: null };
-    }
-    return { isGitRepo: true, status: await git.getGitStatus() };
-  }
-
-  /** PathGuard 指标快照（只读）—— HTTP 等 service 侧消费；见 `CoreAPI` 声明处沿革 */
-  async getPathGuardMetrics(): Promise<Record<string, unknown>> {
-    const { getPathGuardMetrics } =
-      await import('@modules/chat/services/PathGuardService');
-    return getPathGuardMetrics();
-  }
-
-  /** 重置 PathGuard 指标（写侧） */
-  async resetPathGuardMetrics(): Promise<void> {
-    const { resetPathGuardMetrics } =
-      await import('@modules/chat/services/PathGuardService');
-    resetPathGuardMetrics();
-  }
-
   /** 列出工作空间条目（摊平 `meta`，字段与 handler 原有映射逐字对应） */
   async listWorkspaceEntries(): Promise<
     Array<{

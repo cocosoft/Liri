@@ -135,10 +135,13 @@ const VIDEO_ANALYSIS_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
   required: ['summary', 'frameCount', 'frames', 'durationMs'],
 };
 
-function normalizeMode(value: unknown): VideoAnalysisMode {
-  return value === 'summary' || value === 'frames' || value === 'auto'
-    ? value
-    : 'auto';
+function normalizeMode(value: unknown): VideoAnalysisMode | null {
+  if (value === undefined || value === null || value === '') return 'auto';
+  if (typeof value !== 'string') return null;
+  const mode = value.trim().toLowerCase();
+  return mode === 'summary' || mode === 'frames' || mode === 'auto'
+    ? mode
+    : null;
 }
 
 export class VideoAnalysisTool extends BaseTool {
@@ -226,7 +229,14 @@ export class VideoAnalysisTool extends BaseTool {
       return this.failure(safePath.error || '视频路径不安全', 'tool_error');
     }
     const videoPath = safePath.path!;
+    // Issue #1670：mode 运行期白名单（summary/frames/auto，大小写不敏感），非法值不得静默回退 auto
     const mode = normalizeMode(params.mode);
+    if (!mode) {
+      return this.failure(
+        `Unsupported mode: ${String(params.mode)}`,
+        'tool_error'
+      );
+    }
     const maxFrames = clampVideoFrameCount(params.maxFrames);
     const prompt =
       typeof params.prompt === 'string' && params.prompt.trim().length > 0

@@ -1,7 +1,7 @@
 /**
  * Phase 4.5：项目工作树面板（只读列表：Local/Worktree、分支、head、dirty 状态）。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   handoffProjectWorktree,
@@ -27,6 +27,7 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
   const [actionDiff, setActionDiff] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const pollInFlightRef = useRef(false);
   const [pendingRemove, setPendingRemove] = useState<{
     worktreePath: string;
     branch: string | null;
@@ -34,12 +35,28 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
   } | null>(null);
 
   useEffect(() => {
-    const timer = setInterval(() => setReloadTick((n) => n + 1), 5000);
+    const timer = setInterval(() => {
+      if (!document.hidden && !pollInFlightRef.current) {
+        setReloadTick((n) => n + 1);
+      }
+    }, 5000);
     return () => clearInterval(timer);
   }, [projectId]);
 
   useEffect(() => {
+    const onVisibilityChange = () => {
+      if (!document.hidden && !pollInFlightRef.current) {
+        setReloadTick((n) => n + 1);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [projectId]);
+
+  useEffect(() => {
     let cancelled = false;
+    pollInFlightRef.current = true;
     setLoading(true);
     setError(null);
     listProjectWorktrees(projectId)
@@ -53,6 +70,7 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
         }
       })
       .finally(() => {
+        pollInFlightRef.current = false;
         if (!cancelled) setLoading(false);
       });
     return () => {

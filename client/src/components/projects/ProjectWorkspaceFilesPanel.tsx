@@ -65,6 +65,7 @@ export function ProjectWorkspaceFilesPanel({
   const searchSeqRef = useRef(0);
   const previewSeqRef = useRef(0);
   const refreshSearchRef = useRef<() => void>(() => {});
+  const pollInFlightRef = useRef(false);
 
   const clearSearch = () => {
     searchSeqRef.current += 1;
@@ -129,6 +130,8 @@ export function ProjectWorkspaceFilesPanel({
     let cancelled = false;
     const pollPath = searchActive ? undefined : currentPath || undefined;
     const poll = async () => {
+      if (pollInFlightRef.current || document.hidden) return;
+      pollInFlightRef.current = true;
       try {
         const result = await workspaceFilesService.changes(
           sessionId,
@@ -143,13 +146,20 @@ export function ProjectWorkspaceFilesPanel({
         versionRef.current = result.version;
       } catch {
         // @ignore-catch — 变更检测失败不打断文件浏览（保留手动刷新）
+      } finally {
+        pollInFlightRef.current = false;
       }
     };
+    const onVisibilityChange = () => {
+      if (!document.hidden) void poll();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
     void poll();
     const timer = setInterval(() => void poll(), 5000);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [sessionId, currentPath, searchActive]);
 

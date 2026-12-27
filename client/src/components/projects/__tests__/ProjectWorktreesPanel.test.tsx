@@ -154,6 +154,79 @@ describe("ProjectWorktreesPanel", () => {
     expect(screen.getByText(/script_failed/)).toBeTruthy();
   });
 
+  it("页面隐藏时跳过刷新，恢复可见后触发刷新并做在途保护", async () => {
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      document,
+      "hidden",
+    );
+    let hidden = true;
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => hidden,
+    });
+    try {
+      listMock.mockClear();
+      listMock.mockResolvedValue({
+        projectId: "p1",
+        repoPath: "/repo",
+        isGitRepo: true,
+        worktrees: [
+          {
+            path: "/repo",
+            branch: "main",
+            head: "1234567",
+            isMain: true,
+            exists: true,
+            dirty: false,
+          },
+        ],
+      });
+      render(<ProjectWorktreesPanel projectId="p1" />);
+      await waitFor(() => expect(screen.getByText("main")).toBeTruthy());
+      expect(listMock).toHaveBeenCalledTimes(1);
+
+      document.dispatchEvent(new Event("visibilitychange"));
+      await Promise.resolve();
+      expect(listMock).toHaveBeenCalledTimes(1);
+
+      let resolveSecond!: (value: unknown) => void;
+      listMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve;
+          }),
+      );
+      hidden = false;
+      document.dispatchEvent(new Event("visibilitychange"));
+      await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+      document.dispatchEvent(new Event("visibilitychange"));
+      await Promise.resolve();
+      expect(listMock).toHaveBeenCalledTimes(2);
+
+      resolveSecond({
+        projectId: "p1",
+        repoPath: "/repo",
+        isGitRepo: true,
+        worktrees: [
+          {
+            path: "/repo",
+            branch: "main",
+            head: "1234567",
+            isMain: true,
+            exists: true,
+            dirty: false,
+          },
+        ],
+      });
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(document, "hidden", originalDescriptor);
+      } else {
+        delete (document as unknown as { hidden?: boolean }).hidden;
+      }
+    }
+  });
+
   it("移交冲突时展示错误与 diff", async () => {
     listMock.mockResolvedValue({
       projectId: "p1",

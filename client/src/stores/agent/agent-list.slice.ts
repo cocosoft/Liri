@@ -95,9 +95,7 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
         action: "loadTasks",
       });
       const error = String(e);
-      if (silent) {
-        set((state) => ({ error: state.error ?? error }));
-      } else {
+      if (!silent) {
         set({ error, isLoading: false });
       }
       logger.error("任务列表加载失败", { error });

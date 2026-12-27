@@ -82,6 +82,7 @@ import { _getCachedMessages, useChatStore } from "../stores/chat";
 import { handleClientError } from "../utils/handleError";
 import { modelSwitchService } from "../services/modelSwitchService";
 import { useToastStore } from "../stores/toastStore";
+import { useSessionTabsStore } from "../stores/sessionTabsStore";
 
 const mockHttp = vi.mocked(http);
 const mockCoordinator = vi.mocked(chatCoordinator);
@@ -165,6 +166,12 @@ describe("sessionSlice 竞态守卫（P0-1）", () => {
       },
       currentSessionId: "sess-ghost",
     });
+    useSessionTabsStore.setState({
+      tabs: [
+        { sessionId: "sess-ghost", title: "幽灵", kind: "main" },
+        { sessionId: "sess-next", title: "最近会话", kind: "main" },
+      ],
+    });
 
     await useTestStore.getState().switchChatSession("sess-ghost");
 
@@ -176,6 +183,10 @@ describe("sessionSlice 竞态守卫（P0-1）", () => {
     expect(state.sessions["sess-ghost"]).toBeUndefined();
     // 错误被清空（404 是业务路径，非错误态）
     expect(state.error).toBeNull();
+    // Issue #1713：404 降级同步清理持久化标签中的 ghost 标签
+    expect(useSessionTabsStore.getState().tabs.map((tab) => tab.sessionId)).toEqual([
+      "sess-next",
+    ]);
   });
 
   it("R2 回退加载：getOrCreateSession 回退加载期间发生新切换 → 放弃 loadMessages", async () => {

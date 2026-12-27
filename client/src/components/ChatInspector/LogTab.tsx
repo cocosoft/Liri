@@ -30,6 +30,7 @@ import {
   buildLogEventsFromEvents,
   countRawToolErrorRecords,
   extractError,
+  filterLogEventsByType,
   summarizeResult,
   type LogEvent,
 } from "../../utils/sessionLog";
@@ -426,6 +427,7 @@ function LogTab() {
   );
 
   const [view, setView] = useState<LogView>("all");
+  const [typeFilter, setTypeFilter] = useState("");
   // 展开态提升到列表层，避免虚拟行滚出 overscan 卸载后丢失
   const [expandedLogKeys, setExpandedLogKeys] = useState<Set<string>>(
     new Set(),
@@ -448,6 +450,9 @@ function LogTab() {
   // 过滤判定（平铺与分组共用，避免两份 switch 漂移）
   const passFilter = useCallback(
     (e: LogEvent) => {
+      if (typeFilter.trim() && filterLogEventsByType([e], typeFilter).length === 0) {
+        return false;
+      }
       switch (view) {
         case "thinking":
           return e.kind === "thinking";
@@ -463,7 +468,7 @@ function LogTab() {
           return true;
       }
     },
-    [view],
+    [view, typeFilter],
   );
 
   const filtered = useMemo(
@@ -637,6 +642,14 @@ function LogTab() {
             {t(f.labelKey)} {countOf(f.id)}
           </button>
         ))}
+        <input
+          data-testid="log-type-filter"
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value)}
+          placeholder={t("chatInspector.typeFilterPlaceholder")}
+          aria-label={t("chatInspector.typeFilterPlaceholder")}
+          className="w-28 px-1.5 py-0.5 rounded text-[11px] border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200"
+        />
         <span className="flex-1" />
         {/* P1-E：视图切换（分组默认 / 平铺兜底） */}
         <button

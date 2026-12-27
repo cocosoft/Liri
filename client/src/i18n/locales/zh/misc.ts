@@ -64,6 +64,7 @@ const zhMisc = {
     filterTool: "工具",
     filterThinking: "思考",
     filterSystem: "系统",
+    typeFilterPlaceholder: "事件类型筛选…",
     sessionLog: "会话日志",
     sessionLogDesc:
       "展示 AI 的思考过程、工具调用与系统事件，是 AI 背后做了什么的时间轴记录。",

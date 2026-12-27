@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 82,
-    "params": 496
+    "params": 504
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -18,6 +18,14 @@
     "agent.run_in_background": "Set to true to run this agent in the background",
     "agent.subagent_type": "Specialized agent type to use. Available: general, explore, plan, verification, code-guide, statusline-setup (built-in). Leave empty to use the default.",
     "agent.synthesize": "After parallel execution, synthesize all worker results into a single report. Default false.",
+    "agent.tasks": "Parallel subtask list (non-empty enables Swarm orchestration: parallel workers + optional verifier/synthesizer).",
+    "agent.tasks.items": "Parallel subtask item",
+    "agent.tasks.items.description": "Short description of the subtask",
+    "agent.tasks.items.id": "Subtask identifier (optional; defaults to task-N by index)",
+    "agent.tasks.items.model": "Model override (optional)",
+    "agent.tasks.items.name": "Subagent name (optional)",
+    "agent.tasks.items.prompt": "Subtask prompt",
+    "agent.tasks.items.subagent_type": "Agent type for this subtask (optional)",
     "agent.verify": "After parallel execution, run a verification gate on each worker result (verified + allPassed per worker). Default false.",
     "agents_list.limit": "Max items per page (default 50, max 200)",
     "agents_list.offset": "Pagination offset (default 0)",

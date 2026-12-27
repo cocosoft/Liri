@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 82,
-    "params": 496
+    "params": 504
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -18,6 +18,14 @@
     "agent.run_in_background": "设为 true 以在后台运行此代理",
     "agent.subagent_type": "要使用的专用代理类型。可用值：general, explore, plan, verification, code-guide, statusline-setup, router （内置）。留空以使用默认值。",
     "agent.synthesize": "并行执行后，将所有 worker 的结果综合为单一报告。默认 false。",
+    "agent.tasks": "并行执行的子任务列表（非空时启用 Swarm 编排：并行 worker + 可选 verifier/synthesizer）。",
+    "agent.tasks.items": "并行子任务项",
+    "agent.tasks.items.description": "子任务简短描述",
+    "agent.tasks.items.id": "子任务标识（可选；缺省按索引生成 task-N）",
+    "agent.tasks.items.model": "模型覆盖（可选）",
+    "agent.tasks.items.name": "子代理名称（可选）",
+    "agent.tasks.items.prompt": "子任务提示词",
+    "agent.tasks.items.subagent_type": "该子任务使用的代理类型（可选）",
     "agent.verify": "并行执行后，对每个 worker 的结果运行验证关卡（每个 worker 的 verified + allPassed）。默认 false。",
     "agents_list.limit": "本页最大条数（默认 50，上限 200）",
     "agents_list.offset": "分页偏移量（默认 0）",

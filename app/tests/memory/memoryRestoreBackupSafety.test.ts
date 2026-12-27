@@ -3,6 +3,7 @@
  */
 import { afterEach, describe, expect, it } from 'bun:test';
 import {
+  existsSync,
   mkdtempSync,
   readdirSync,
   rmSync,
@@ -12,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cp } from 'node:fs/promises';
 import { MemoryManagerImpl } from '@openliri/infra/memory/MemoryManager';
+import { acquireMemoryWriteLock } from '@openliri/infra/memory/utils/MemoryWriteLock';
 import { createMemoryMetadata } from '@openliri/infra/memory/types/MemoryMetadata';
 
 const dirs: string[] = [];
@@ -76,5 +78,35 @@ describe('restoreMemoryData 安全恢复（#696）', () => {
       name.startsWith('.memory-restore-')
     );
     expect(leftovers).toEqual([]);
+  });
+
+  it('restoreMemoryData 持锁期间等待，释放后恢复完成（#801）', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'memory-restore-lock-'));
+    dirs.push(root);
+    const nested = join(root, 'nested');
+    const dir = join(nested, 'memory');
+    const manager = new MemoryManagerImpl(dir);
+    await manager.createMemory({
+      content: 'backup content lock',
+      metadata: createMemoryMetadata({ name: 'lock', type: 'decision' }),
+    });
+    await manager.getAllMemories();
+    const backupDir = join(root, 'backup');
+    await cp(dir, backupDir, { recursive: true });
+
+    const lock = await acquireMemoryWriteLock(dir);
+    let done = false;
+    const pending = manager.restoreMemoryData(backupDir).then(() => {
+      done = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(done).toBe(false);
+    await lock.release();
+    await pending;
+    expect(done).toBe(true);
+    const all = await manager.getAllMemories();
+    expect(all).toHaveLength(1);
+    expect(all[0].content).toBe('backup content lock');
+    expect(existsSync(join(dir, '.memory-write.lock'))).toBe(false);
   });
 });

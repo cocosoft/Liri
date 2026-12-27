@@ -125,8 +125,13 @@ export class ProjectContextService {
     }
 
     const domainOrder = Array.from(byDomain.keys());
+    // 无 domain 条目必须输出在任何 ## 域节之前，否则会被解析归入上一域
+    const orderedDomains = [
+      ...domainOrder.filter((domain) => !domain),
+      ...domainOrder.filter((domain) => domain),
+    ];
 
-    for (const domain of domainOrder) {
+    for (const domain of orderedDomains) {
       if (domain) {
         lines.push('');
         lines.push(`## ${domain}`);

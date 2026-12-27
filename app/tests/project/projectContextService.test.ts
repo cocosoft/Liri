@@ -39,3 +39,32 @@ describe('ProjectContextService.parseLines — Markdown 代码围栏', () => {
     ]);
   });
 });
+
+describe('ProjectContextService.serializeToLines — domain round-trip', () => {
+  it('无 domain 条目序列化后不被归入前一个 ## 域', () => {
+    const entries = [
+      { type: 'goal' as const, content: 'g', domain: 'A' },
+      { type: 'constraint' as const, content: 'c', domain: undefined },
+    ];
+    const lines = ProjectContextService.serializeToLines(entries);
+    const parsed = ProjectContextService.parseLines(lines);
+
+    expect(parsed.find((e) => e.content === 'c')?.domain).toBeUndefined();
+    expect(parsed.find((e) => e.content === 'g')?.domain).toBe('A');
+  });
+
+  it('保留多个域及域内类型排序', () => {
+    const lines = ProjectContextService.serializeToLines([
+      { type: 'scope' as const, content: 's', domain: 'A' },
+      { type: 'goal' as const, content: 'g', domain: 'A' },
+      { type: 'knowledge' as const, content: 'k', domain: 'B' },
+    ]);
+    const parsed = ProjectContextService.parseLines(lines);
+
+    expect(parsed.map((e) => [e.domain, e.type, e.content])).toEqual([
+      ['A', 'goal', 'g'],
+      ['A', 'scope', 's'],
+      ['B', 'knowledge', 'k'],
+    ]);
+  });
+});

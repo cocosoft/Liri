@@ -18,6 +18,8 @@ export class LazyModuleLoader<T> {
   private loading = false;
   private loadPromise: Promise<T> | null = null;
   private validator?: (instance: T) => boolean;
+  /** reset 代际号：使在途加载失效，避免旧结果回写/清理新加载状态 */
+  private generation = 0;
 
   /**
    * @param factory - 模块工厂函数，返回模块实例或 Promise<模块实例>
@@ -50,18 +52,24 @@ export class LazyModuleLoader<T> {
     }
 
     this.loading = true;
-    this.loadPromise = (async () => {
+    const loadGeneration = this.generation;
+    const loadPromise = (async () => {
       try {
         const instance = await this.factory();
-        this.instance = instance;
+        if (this.generation === loadGeneration) {
+          this.instance = instance;
+        }
         return instance;
       } finally {
-        this.loading = false;
-        this.loadPromise = null;
+        if (this.generation === loadGeneration) {
+          this.loading = false;
+          this.loadPromise = null;
+        }
       }
     })();
+    this.loadPromise = loadPromise;
 
-    return this.loadPromise;
+    return loadPromise;
   }
 
   /**
@@ -129,6 +137,7 @@ export class LazyModuleLoader<T> {
    * 重置加载器状态，下次 get() 时重新执行 factory
    */
   reset(): void {
+    this.generation++;
     this.instance = null;
     this.loading = false;
     this.loadPromise = null;

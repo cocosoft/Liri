@@ -3,6 +3,10 @@
  * 对标 Hermes sanitize_context 3 层清理机制
  */
 import { getContextFence } from './ContextFence';
+import {
+  redactSecretsFully,
+  scanMemoryContent,
+} from './scanners/MemorySecretScanner';
 
 /**
  * 净化层级
@@ -100,26 +104,11 @@ export class MemorySanitizer {
   private sanitizeStandard(content: string, warnings: string[]): string {
     let result = content;
 
-    const patterns = [
-      {
-        pattern:
-          /-----BEGIN (\w+ )?PRIVATE KEY-----[\s\S]*?-----END (\w+ )?PRIVATE KEY-----/g,
-        label: '私钥块',
-      },
-      { pattern: /Bearer\s+[A-Za-z0-9\-._~+/]+=*/g, label: 'Bearer Token' },
-      {
-        pattern: /ghp_[A-Za-z0-9]{36}/g,
-        label: 'GitHub Personal Access Token',
-      },
-      { pattern: /sk-[A-Za-z0-9]{32,}/g, label: 'OpenAI API Key' },
-    ];
-
-    for (const { pattern, label } of patterns) {
-      const matches = result.match(pattern);
-      if (matches && matches.length > 0) {
-        result = result.replace(pattern, `[${label} 已移除]`);
-        warnings.push(`移除了 ${matches.length} 个 ${label}`);
-      }
+    // GitHub #419：复用 SecretScanner 统一规则源（含 sk-proj/PEM 等），避免硬编码漂移
+    const scan = scanMemoryContent(result);
+    if (scan.hasSecrets) {
+      result = redactSecretsFully(result, '[敏感信息已移除]').text;
+      warnings.push(`移除了 ${scan.matches.length} 个敏感信息`);
     }
 
     result = this.stripNestedFencesNormalized(result);

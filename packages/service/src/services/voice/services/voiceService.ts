@@ -504,12 +504,18 @@ export class VoiceService {
     };
 
     const method = deps.method as RecordingMethod;
-    const started = await this.recorder.startStream(
-      method,
-      wrappedOnData,
-      finishRecording,
-      options
-    );
+    let started = false;
+    try {
+      started = await this.recorder.startStream(
+        method,
+        wrappedOnData,
+        finishRecording,
+        options
+      );
+    } catch (error) {
+      this.isRecording = false;
+      throw error;
+    }
 
     if (!started) {
       this.isRecording = false;

@@ -826,7 +826,7 @@ export async function handleDeleteKnowledgeBase(
   try {
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     await kops.deleteKnowledgeBase(baseName);
-
+    await getCoreAPI().clearKnowledgeDocsCache();
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
   } catch (err) {
@@ -860,7 +860,7 @@ export async function handleCloneKnowledgeBase(
 
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const result = await kops.cloneKnowledgeBase(baseName, target);
-
+    await getCoreAPI().clearKnowledgeDocsCache();
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(result));
   } catch (err) {

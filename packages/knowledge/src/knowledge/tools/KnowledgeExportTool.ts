@@ -98,6 +98,14 @@ export class KnowledgeExportTool implements Tool {
         "Optional knowledge base name filter. '根目录' exports only root-level documents. Omit to export all.",
       required: false,
     },
+    {
+      name: 'tags',
+      type: 'array',
+      items: { type: 'string', description: 'Tag name' },
+      description:
+        'Optional tag names filter (case-insensitive, any match). Also accepts a comma-separated string.',
+      required: false,
+    },
   ];
   public aliases: string[] = ['knowledge_backup', 'kb_export'];
   public searchTips: string[] = ['knowledge', 'export', 'backup', 'save'];
@@ -153,11 +161,31 @@ export class KnowledgeExportTool implements Tool {
       await mkdir(targetDir, { recursive: true });
       const baseFilter =
         typeof input.base === 'string' ? input.base.trim() : '';
+      const rawTags = input.tags;
+      const filterTags = (
+        Array.isArray(rawTags)
+          ? rawTags.filter((t): t is string => typeof t === 'string')
+          : typeof rawTags === 'string'
+            ? rawTags.split(',')
+            : []
+      )
+        .map((t) => t.trim())
+        .filter(Boolean);
+      const lowerTags = new Set(filterTags.map((t) => t.toLowerCase()));
       const docs = (await knowledgeDocsProvider.buildIndex()).filter((d) => {
-        if (!baseFilter) return true;
-        const p = (d.relativePath || '').replace(/\\/g, '/');
-        if (baseFilter === '根目录') return !p.includes('/');
-        return p === baseFilter || p.startsWith(`${baseFilter}/`);
+        if (baseFilter) {
+          const p = (d.relativePath || '').replace(/\\/g, '/');
+          if (baseFilter === '根目录') {
+            if (p.includes('/')) return false;
+          } else if (p !== baseFilter && !p.startsWith(`${baseFilter}/`)) {
+            return false;
+          }
+        }
+        if (lowerTags.size > 0) {
+          const docTags = (d.tags ?? []).map((t) => t.toLowerCase());
+          if (!docTags.some((t) => lowerTags.has(t))) return false;
+        }
+        return true;
       });
 
       if (docs.length === 0) {

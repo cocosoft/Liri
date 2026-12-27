@@ -32,6 +32,11 @@ function isCommandHistoryItem(value: unknown): value is CommandHistoryItem {
   );
 }
 
+/** 将 limit / maxHistorySize 归一为非负整数；非法值按 0 处理 */
+function normalizeHistoryLimit(limit: number): number {
+  return Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
+}
+
 /**
  * 命令历史记录管理器
  */
@@ -50,7 +55,7 @@ export class CommandHistoryManager {
     maxHistorySize: number = 1000
   ) {
     this.historyPath = historyPath;
-    this.maxHistorySize = maxHistorySize;
+    this.maxHistorySize = normalizeHistoryLimit(maxHistorySize);
     this.loadHistory();
   }
 
@@ -95,7 +100,9 @@ export class CommandHistoryManager {
       }
 
       // 限制历史记录数量
-      if (this.history.length > this.maxHistorySize) {
+      if (this.maxHistorySize === 0) {
+        this.history = [];
+      } else if (this.history.length > this.maxHistorySize) {
         this.history = this.history.slice(-this.maxHistorySize);
       }
 
@@ -129,7 +136,9 @@ export class CommandHistoryManager {
    * @returns 命令历史记录
    */
   getHistory(limit: number = 100): CommandHistoryItem[] {
-    return this.history.slice(-limit);
+    const normalizedLimit = normalizeHistoryLimit(limit);
+    if (normalizedLimit === 0) return [];
+    return this.history.slice(-normalizedLimit);
   }
 
   /**
@@ -139,6 +148,8 @@ export class CommandHistoryManager {
    * @returns 搜索结果
    */
   searchHistory(query: string, limit: number = 20): CommandHistoryItem[] {
+    const normalizedLimit = normalizeHistoryLimit(limit);
+    if (normalizedLimit === 0) return [];
     const lowerQuery = query.toLowerCase();
     return this.history
       .filter(
@@ -146,7 +157,7 @@ export class CommandHistoryManager {
           item.command.toLowerCase().includes(lowerQuery) ||
           item.args.toLowerCase().includes(lowerQuery)
       )
-      .slice(-limit);
+      .slice(-normalizedLimit);
   }
 
   /**

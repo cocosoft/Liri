@@ -1118,8 +1118,18 @@ export async function handleBatchDeleteSessions(
     // 这里只如实计数，不因一条异常放弃整批）。
     for (const id of ids as string[]) {
       try {
+        const existing = await coreAPI.getSession(id, {
+          skipMessageCounts: true,
+        });
         await coreAPI.deleteSession(id);
         await clearSessionProjectionCache(id);
+        if (existing?.metadata) {
+          await updateWorkspaceSessionLedger(
+            id,
+            existing.metadata as Record<string, unknown>,
+            'detach'
+          );
+        }
         deleted += 1;
         deletedIds.push(id);
       } catch (e) {

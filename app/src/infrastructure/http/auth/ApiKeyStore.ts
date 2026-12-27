@@ -61,11 +61,18 @@ export function saveApiKeyRecord(record: StoredApiKeyRecord): void {
   });
 }
 
-export function listApiKeyRecords(): StoredApiKeyRecord[] {
-  return Array.from(apiKeys.values()).map((record) => ({
-    ...record,
-    permissions: [...record.permissions],
-  }));
+export function listApiKeyRecords(
+  now: number = Date.now()
+): StoredApiKeyRecord[] {
+  const active: StoredApiKeyRecord[] = [];
+  for (const [id, record] of [...apiKeys.entries()]) {
+    if (record.expiresAt !== undefined && record.expiresAt <= now) {
+      apiKeys.delete(id);
+      continue;
+    }
+    active.push({ ...record, permissions: [...record.permissions] });
+  }
+  return active;
 }
 
 export function deleteApiKeyRecord(id: string): boolean {

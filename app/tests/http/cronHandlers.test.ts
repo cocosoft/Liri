@@ -128,7 +128,8 @@ async function setup(
   queryPageOverride?: (
     opts: Record<string, unknown>
   ) => Promise<Record<string, unknown>>,
-  onRunLogClose?: () => void
+  onRunLogClose?: () => void,
+  onJobStoreClose?: () => void
 ) {
   const dbPath = join(dir, `cron-${dbSeq++}.db`);
   const store = new CronJobStore(dbPath);
@@ -180,7 +181,9 @@ async function setup(
       deleteJob: (id: string) => store.deleteJob(id),
       getStats: () => store.getStats(),
       listEnabledJobs: () => store.listEnabledJobs(),
-      close: async () => {},
+      close: async () => {
+        onJobStoreClose?.();
+      },
     }),
     createCronService: async () => ({
       create: (input: Record<string, unknown>) =>
@@ -361,6 +364,24 @@ describe('cron handlers（统一 CronService 入口）', () => {
       makeReq('GET', '/v1/cron/runs'),
       res.res,
       '/v1/cron/runs'
+    );
+
+    expect(closeCalls).toBe(1);
+    expect(res.status).toBe(500);
+  });
+
+  test('GET /v1/cron/:id/history jobStore.getJob 抛错时仍关闭 store', async () => {
+    let closeCalls = 0;
+    const { store } = await setup(undefined, undefined, undefined, () => {
+      closeCalls += 1;
+    });
+    await store.close();
+    const res = makeRes();
+    await handleCronJobHistory(
+      makeReq('GET', '/v1/cron/job-x/history'),
+      res.res,
+      'job-x',
+      '/v1/cron/job-x/history'
     );
 
     expect(closeCalls).toBe(1);

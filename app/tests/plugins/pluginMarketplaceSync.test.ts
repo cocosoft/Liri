@@ -227,6 +227,34 @@ describe('PluginMarketplace.searchSynced（#151）', () => {
     expect(result.plugins.map((p) => p.id)).toEqual(['remote-plugin']);
   });
 
+  test('注册入口保存副本，外部修改不影响内部状态', () => {
+    const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
+    const inputPlugin = {
+      ...CATALOG[0],
+      id: 'input-plugin',
+      name: 'Input Name',
+      tags: ['demo'],
+    };
+    marketplace.registerPlugin(inputPlugin);
+    inputPlugin.name = 'Hacked Input';
+    inputPlugin.tags.push('evil');
+    expect(marketplace.getPlugin('input-plugin')?.name).toBe('Input Name');
+    expect(marketplace.getPlugin('input-plugin')?.tags).toEqual(['demo']);
+
+    const inputVersion = {
+      version: '1.0.0',
+      publishedAt: '2026-01-01',
+      dependencies: [{ name: 'dep-a', version: '*' }],
+    };
+    marketplace.registerPluginVersion('input-plugin', inputVersion);
+    inputVersion.version = '9.9.9';
+    inputVersion.dependencies[0]!.name = 'evil';
+    expect(marketplace.getLatestVersion('input-plugin')).toBe('1.0.0');
+    expect(
+      marketplace.getPluginVersions('input-plugin')[0]!.dependencies![0]!.name
+    ).toBe('dep-a');
+  });
+
   test('市场查询与版本接口返回副本，修改不影响内部状态', () => {
     const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
     marketplace.registerPlugin({

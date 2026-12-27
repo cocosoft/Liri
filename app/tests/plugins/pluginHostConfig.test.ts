@@ -234,6 +234,41 @@ describe('pluginConfigPortFromManager（复用既有 manager，按 id 收窄）'
         errors: [],
       });
       expect(manager.written).toEqual([{ pluginId, key: 'lang', value: 'zh' }]);
+      expect(manager.written).toEqual([{ pluginId, key: 'lang', value: 'zh' }]);
+    } finally {
+      registerPluginConfigSchemaProvider(null);
+    }
+  });
+
+  it('schema provider 存在时 read 合并 configSchema 默认值', () => {
+    registerPluginConfigSchemaProvider((id) =>
+      id === pluginId
+        ? {
+            pluginId,
+            version: '1.0.0',
+            items: [
+              {
+                key: 'lang',
+                type: 'string',
+                label: '语言',
+                default: 'zh',
+              },
+              {
+                key: 'theme',
+                type: 'string',
+                label: '主题',
+                default: 'dark',
+              },
+            ],
+          }
+        : undefined
+    );
+    try {
+      const manager = fakeManager();
+      const port = pluginConfigPortFromManager(manager);
+      expect(port.read(pluginId)).toEqual({ lang: 'zh', theme: 'dark' });
+      manager.setConfigValue(pluginId, 'lang', 'en');
+      expect(port.read(pluginId)).toEqual({ lang: 'en', theme: 'dark' });
     } finally {
       registerPluginConfigSchemaProvider(null);
     }

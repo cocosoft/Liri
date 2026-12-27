@@ -2,7 +2,7 @@
 
 - Issue: [#724](https://github.com/cocosoft/Liri/issues/724) `[bug][tools] tool_search 关键词检索不支持 wire 安全名，按模型可见名搜索冒号命名空间工具为空`
 - 日期：2026-12-27
-- 状态：**实施中**
+- 状态：**已完成**（#724 已关闭）
 - 关联文件：
   - `app/src/tools/ToolSearchTool/ToolSearchTool.ts`
   - `app/tests/tools/toolSearchCoverage.test.ts`
@@ -56,4 +56,10 @@
 
 ## 7. 实施结果
 
-（完成后回填）
+- 修复提交：`c12cd76ef fix(tools): match wire-safe names in tool_search keyword search (fixes #724)`
+- 变更文件：
+  - `app/src/tools/ToolSearchTool/ToolSearchTool.ts`：快速精确匹配同时比较真名与 `toWireToolName(t.name)`；`scoreTermAgainstTool()` 与必需词预过滤改为对 `toWireToolName(tool.name)` 调用 `parseToolName()`；
+  - `app/tests/tools/toolSearchCoverage.test.ts`：新增 `calendar_add` 与 `calendar add` 关键词命中 `calendar:add` 回归用例。
+- 测试（TDD 先 RED 后 GREEN）：`toolSearchCoverage` + 可见性报表/覆写 → **67 pass / 0 fail**（1720 expect）；RED 阶段 `calendar_add` 返回空数组。
+- Lint：改动文件 ESLint 通过（0 error / 0 warning）；类型检查 `app` 本组文件无错误。
+- 关闭 issue：#724。

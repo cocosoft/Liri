@@ -174,6 +174,9 @@ export class RequirementTracker {
     if (!content) {
       throw new Error('Requirement content is empty');
     }
+    if (!(VALID_REQUIREMENT_TYPES as readonly string[]).includes(input.type)) {
+      throw new Error(`Invalid requirement type: ${String(input.type)}`);
+    }
     const id = requirementIdOf(content);
     const existing = this.load();
     const found = existing.find((r) => r.id === id);

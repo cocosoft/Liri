@@ -85,6 +85,14 @@ function isSafeDeleteFilename(filename: string): boolean {
   return true;
 }
 
+/** 严格 base64 解码：非法字符/长度/padding 位置返回 null（调用方转 400） */
+function decodeBase64Strict(data: string): Buffer | null {
+  const compact = data.replace(/\s+/g, '');
+  if (!compact || compact.length % 4 !== 0) return null;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(compact)) return null;
+  return Buffer.from(compact, 'base64');
+}
+
 /** 解析 JSON 对象请求体；非法 JSON / 非对象 / 数组返回 null（调用方转 400） */
 function parseJsonObjectBody(body: string): Record<string, unknown> | null {
   try {
@@ -1019,6 +1027,12 @@ export async function handleUploadProjectFile(
       json(res, 400, { error: '文件名不合法' });
       return;
     }
+    const buffer = decodeBase64Strict(data);
+    if (!buffer) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 400, { error: 'data 不是合法的 base64' });
+      return;
+    }
 
     const store = await (
       await getCoreAPI().getWorkspaceOpsPort()
@@ -1037,7 +1051,6 @@ export async function handleUploadProjectFile(
     }
 
     const destPath = join(inputDir, filename);
-    const buffer = Buffer.from(data, 'base64');
     writeFileSync(destPath, buffer);
 
     logger.info('文件已上传到项目', {

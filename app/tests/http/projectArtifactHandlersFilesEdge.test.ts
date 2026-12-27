@@ -236,6 +236,23 @@ describe('handleUploadProjectFile — 文件名校验', () => {
     expect(existsSync(join(sandboxPath, '00_input', 'report..pdf'))).toBe(true);
   });
 
+  test('非法 base64 返回 400 且不落盘', async () => {
+    sandboxPath = makeRoot();
+    projectStub = { id: 'proj_x', sandboxPath };
+    const { res, read } = makeRes();
+    await handleUploadProjectFile(
+      makeReq(
+        'POST',
+        '/v1/projects/proj_x/files',
+        JSON.stringify({ filename: 'bad.bin', data: '!!!' })
+      ),
+      res,
+      'proj_x'
+    );
+    expect(read().status).toBe(400);
+    expect(existsSync(join(sandboxPath, '00_input', 'bad.bin'))).toBe(false);
+  });
+
   test('拒绝 . / 冒号文件名返回 400 而非 500', async () => {
     for (const filename of ['.', 'a:b.txt']) {
       sandboxPath = makeRoot();

@@ -2,7 +2,7 @@
 
 - Issue: [#257](https://github.com/cocosoft/Liri/issues/257) `[bug] createProvider 忽略 isActive/sortIndex：INSERT 写死启用与排序 0`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/providers/ProviderManager.ts`
   - `app/tests/ai/providerMutationAtomicity.test.ts`（追加用例）
@@ -55,6 +55,9 @@
 - 不改 API 映射层（#247 已透传）。
 - 不改排序 UI/查询逻辑。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #257）
+- `ProviderManager.createProvider()` INSERT：`is_active` / `sort_index` 改为参数绑定 `params.isActive === false ? 0 : 1`、`params.sortIndex ?? 0`；缺省保持启用/0。
+- `providerMutationAtomicity.test.ts` 追加断言：`isActive:false, sortIndex:7` 落库生效，缺省为 `true`/`0`。
+- 验证：后端定向回归 **19 pass / 0 fail**；`app` typecheck 通过；改动文件 ESLint 0 error。

@@ -517,7 +517,7 @@ export class ProviderManager {
     await this.runAsync(
       `INSERT INTO ${PROVIDERS_TABLE}
        (id, name, provider_type, base_url, api_key, models_url, headers, is_active, sort_index, requires_auth, notes, icon, icon_color, category, created_at, updated_at, owner_key)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         params.name,
@@ -526,6 +526,8 @@ export class ProviderManager {
         hasKey ? CRED_STORED_MARKER : null,
         params.modelsUrl || null,
         JSON.stringify(params.headers || {}),
+        params.isActive === false ? 0 : 1,
+        params.sortIndex ?? 0,
         params.requiresAuth !== false ? 1 : 0,
         params.notes || null,
         params.icon || null,

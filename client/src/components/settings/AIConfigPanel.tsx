@@ -109,7 +109,13 @@ function AIConfigPanel({ isDark, collapsible }: AIConfigProps) {
 
   const handleToggleProvider = async (id: string) => {
     try {
-      await toggleProvider(id);
+      const ok = await toggleProvider(id);
+      if (!ok) {
+        throw new Error(
+          useModelAdminStore.getState().error ??
+            t("settings.aiConfigToggleProviderFailed"),
+        );
+      }
     } catch (e) {
       handleClientError(e, {
         module: "settings:ai",

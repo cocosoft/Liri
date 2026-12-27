@@ -244,6 +244,59 @@ describe("VoiceInputButton · 可访问性", () => {
   });
 });
 
+describe("VoiceInputButton · 语音识别致命错误处理", () => {
+  it("not-allowed 错误后 onend 不再自动重启识别", async () => {
+    resetStore(false);
+    const getUserMedia = vi
+      .fn()
+      .mockImplementation(async () => makeStream().stream);
+    setMediaDevices({ getUserMedia });
+
+    let startCalls = 0;
+    const instances: FakeSpeechRecognition[] = [];
+    class FakeSpeechRecognition {
+      continuous = false;
+      interimResults = false;
+      lang = "";
+      onresult: ((event: unknown) => void) | null = null;
+      onerror: ((event: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      constructor() {
+        instances.push(this);
+      }
+      start(): void {
+        startCalls++;
+      }
+      stop(): void {}
+      abort(): void {}
+    }
+    vi.stubGlobal("SpeechRecognition", FakeSpeechRecognition);
+
+    const { container, unmount } = render(
+      <VoiceInputButton isDark={false} onTranscribed={vi.fn()} />,
+    );
+    const button = container.querySelector("button")!;
+
+    fireEvent.mouseDown(button);
+    await waitFor(
+      () => {
+        expect(recorderInstances).toHaveLength(1);
+        expect(useVoiceStore.getState().isRecording).toBe(true);
+      },
+      { timeout: 1500 },
+    );
+    await waitFor(() => expect(startCalls).toBe(1));
+    const recognition = instances[0]!;
+    recognition.onerror?.({ error: "not-allowed" });
+    recognition.onend?.();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(startCalls).toBe(1);
+    expect(useVoiceStore.getState().subtitleStatus).toBe("idle");
+    unmount();
+  });
+});
+
 describe("VoiceInputButton · 语音识别卸载清理", () => {
   it("组件卸载后 SpeechRecognition 的 onend 不再自动重启", async () => {
     resetStore(false);

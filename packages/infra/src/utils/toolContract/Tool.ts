@@ -415,6 +415,8 @@ export interface ToolUseContext {
     sessionId?: string;
     profile?: 'coding' | 'messaging' | 'minimal';
     permissionMode?: string;
+    /** 2026-12-28：会话工作模式（`plan` 时变更工具在授权层被硬拒绝） */
+    workMode?: 'plan' | 'do';
     /**
      * 权限层已**自动放行**（`auto` / `bypass` / `acceptEdits` 等放宽档）。
      *

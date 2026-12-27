@@ -47,9 +47,11 @@ import { ToolPolicyPipeline } from './policy/ToolPolicyPipeline';
 // 此前只做 shield + DefaultToolPolicy（缺省 owner）⇒ RBAC / ask 规则 / 权限档全部失效。
 import {
   authorizeToolCall,
+  checkPlanModeToolAccess,
   getEffectivePermissionRoles,
   PermissionManager,
 } from '@openliri/infra/permission';
+import { isWorkMode, type WorkMode } from '@openliri/infra/utils/contracts/workMode';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
 import type {
   ToolDefinition,
@@ -60,6 +62,17 @@ import type {
 import { getLogger } from '@openliri/infra/monitoring';
 import { setToolInstanceResolver } from './toolInstanceResolver';
 const logger = getLogger('tools:ToolManager');
+
+/** 从工具执行上下文读取会话工作模式（显式 policyContext 优先，其次顶层 workMode） */
+function readToolContextWorkMode(context: unknown): WorkMode | undefined {
+  if (!context || typeof context !== 'object') return undefined;
+  const record = context as {
+    workMode?: unknown;
+    policyContext?: { workMode?: unknown };
+  };
+  const raw = record.policyContext?.workMode ?? record.workMode;
+  return isWorkMode(raw) ? raw : undefined;
+}
 
 // 2026-10-23（madge 断环）：反向登记"按名取真身"的解析器。
 // 下游 `resolveAgentToolInstance` 不再静态 import 本模块（原静态环：
@@ -502,6 +515,31 @@ export class ToolManager extends EventEmitter {
         ? stripArgParseErrorKey(normalizedInput ?? {})
         : normalizedInput;
 
+    const workMode = readToolContextWorkMode(context);
+    if (workMode === 'plan') {
+      const planGate = checkPlanModeToolAccess({
+        workMode,
+        toolName: tool.name,
+        args: (execInput ?? {}) as Record<string, unknown>,
+        tool,
+      });
+      if (!planGate.allowed) {
+        logger.warn('工具执行被 Plan Mode 只读边界拒绝', {
+          toolName: name,
+          reason: planGate.reason,
+        });
+        return createToolResult(null, {
+          success: false,
+          error: `工具 ${name} 被权限拒绝：${planGate.reason}`,
+          failureKind: 'permission_denied',
+          metadata: {
+            reason: 'permission_denied',
+            permissionDeny: planGate.denyInfo,
+          },
+        });
+      }
+    }
+
     // P0-1（2026-11-11）：CLI / 语音 / 工作流等入口走同一条授权链。
     // 上游已授权过的调用方（CoreAPI）用 `policyContext.permissionAuthorized` 标记，避免重复判定
     // （重复判定会二次提交审批卡）。ask 一律**不执行**：非交互入口没有就地审批 UI，
@@ -529,6 +567,7 @@ export class ToolManager extends EventEmitter {
         context: {
           ...(sessionId ? { sessionId } : {}),
           ...(contextMetadata ? { metadata: contextMetadata } : {}),
+          ...(workMode ? { workMode } : {}),
           tool,
           userId: getRequestPrincipal().userId,
           userRoles: getEffectivePermissionRoles(),
@@ -567,7 +606,13 @@ export class ToolManager extends EventEmitter {
         return createToolResult(null, {
           success: false,
           error: `工具 ${name} 被权限拒绝：${outcome.reason ?? '不在允许范围内'}`,
-          metadata: { reason: 'permission_denied' },
+          failureKind: 'permission_denied',
+          metadata: {
+            reason: 'permission_denied',
+            ...(outcome.denyInfo
+              ? { permissionDeny: outcome.denyInfo }
+              : {}),
+          },
         });
       }
     }

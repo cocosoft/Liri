@@ -45,6 +45,7 @@ import {
 } from '@openliri/infra/utils/toolContract/workspaceRoots';
 import type { Coordinator } from '@openliri/service/runtime/coordinator';
 import { resolveBareSessionWorkspace } from '@openliri/infra/environment';
+import { isWorkMode } from '@openliri/infra/utils/contracts/workMode';
 import { handleError, AppError, ErrorCodes } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 // P0-4（2026-11-05）：任务分区消息（PDCA 步骤）不计入用户面计数；
@@ -491,6 +492,8 @@ export class SessionAgentOps {
       //（真机 `session_mxllit2mf23deaa552` 排查结论）。
       const session = this.deps.getSessionManager().getSession(sessionId);
       const metadata = session?.metadata as Record<string, unknown> | undefined;
+      const rawWorkMode = metadata?.workMode;
+      const workMode = isWorkMode(rawWorkMode) ? rawWorkMode : undefined;
       const approvalMode = resolveSessionApprovalMode({
         declared: metadata?.approvalMode,
         sessionType: (session as { type?: unknown } | undefined)?.type,
@@ -521,6 +524,7 @@ export class SessionAgentOps {
             userRoles: getEffectivePermissionRoles(),
             // 会话级审批模式（与聊天链同一函数：本地会话缺省 auto-local，渠道/无人值守 ask）
             approvalMode,
+            ...(workMode ? { workMode } : {}),
             workspacePath: workspaceRoots[0],
             workspaceRoots,
           },
@@ -588,7 +592,10 @@ export class SessionAgentOps {
           toolCall.arguments as Record<string, unknown>,
           {
             sessionId,
-            policyContext: { permissionAuthorized: true },
+            policyContext: {
+              permissionAuthorized: true,
+              ...(workMode ? { workMode } : {}),
+            },
             // 与授权边界同源：工具相对路径基准 = 会话工作区（裸会话按运行形态回落）
             options: { cwd: executionCwd },
           }

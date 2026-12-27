@@ -221,7 +221,10 @@ async function checkMissingFrontmatter(wikiDir: string): Promise<LintResult[]> {
   const files = listMarkdownFiles(wikiDir);
 
   for (const file of files) {
-    const content = readFileSync(join(wikiDir, file), 'utf-8');
+    const content = readFileSync(join(wikiDir, file), 'utf-8').replace(
+      /^\uFEFF/,
+      ''
+    );
     const trimmed = content.trim();
 
     // frontmatter 必须以独立的 --- 开头，并由第二个独立 --- 闭合

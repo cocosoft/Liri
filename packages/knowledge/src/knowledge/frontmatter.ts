@@ -65,7 +65,8 @@ export function updateKnowledgeFrontmatter(
 export function parseKnowledgeFrontmatter(
   content: string
 ): KnowledgeFrontmatterResult {
-  const normalized = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const contentNoBom = content.replace(/^\uFEFF/, '');
+  const normalized = contentNoBom.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   const match = normalized.match(/^---\n([\s\S]*?)\n---(?:\n|$)([\s\S]*)$/);
   if (!match) {
     return { frontmatter: {}, body: normalized };

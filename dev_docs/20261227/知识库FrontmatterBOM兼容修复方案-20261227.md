@@ -47,3 +47,10 @@ return { frontmatter: parsed..., body: match[2] ?? '' };
 - BOM 文档解析/lint/schema/迁移正常；无 BOM 不回归；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #1504`。
+
+## 实施结果（2026-12-27）
+
+- parseKnowledgeFrontmatter、WikiLinter missing-frontmatter、wikiSchemaRule、KnowledgeSchemaMigration.parseFrontmatter 统一剥离开头 UTF-8 BOM；BOM 合法文档元数据/校验/schema/迁移正常，不再误报或重复包裹 frontmatter，无 BOM 不回归。
+- 新增 `app/tests/knowledge/frontmatterBomCompatibility.test.ts`（1 pass）。
+- 关联 issue：#1504（提交 `Fixes #1504` 后关闭）。
+

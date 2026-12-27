@@ -44,3 +44,10 @@ for (const [name, value] of Object.entries(candidate.bases as Record<string, unk
 - 非法 key 被忽略不影响合法条目；正常注册表加载不回归；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #1511`。
+
+## 实施结果（2026-12-27）
+
+- KnowledgeBaseRegistry.load 对每个 base key 经 assertSafeKnowledgeBaseName 校验，非法 key（../escape、CON、a/b 等）记录 warning 跳过；合法条目按安全名加载/查询，正常注册表不回归。
+- 新增 `app/tests/knowledge/registryCorruptBaseNames.test.ts`（1 pass）。
+- 关联 issue：#1511（提交 `Fixes #1511` 后关闭）。
+

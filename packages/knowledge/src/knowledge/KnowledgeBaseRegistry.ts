@@ -133,10 +133,19 @@ export class KnowledgeBaseRegistry {
           if (!value || typeof value !== 'object' || Array.isArray(value)) {
             continue;
           }
+          let safeName: string;
+          try {
+            safeName = assertSafeKnowledgeBaseName(this.knowledgeRoot, name);
+          } catch {
+            logger.warning('忽略非法知识库注册条目', { name });
+            continue;
+          }
           const meta = value as Partial<KnowledgeBaseMeta>;
-          bases[name] = {
+          bases[safeName] = {
             label:
-              typeof meta.label === 'string' && meta.label ? meta.label : name,
+              typeof meta.label === 'string' && meta.label
+                ? meta.label
+                : safeName,
             enabled: typeof meta.enabled === 'boolean' ? meta.enabled : true,
             icon: typeof meta.icon === 'string' && meta.icon ? meta.icon : '📁',
             createdAt:

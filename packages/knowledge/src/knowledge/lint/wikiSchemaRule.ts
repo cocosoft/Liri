@@ -131,7 +131,10 @@ export async function checkSchemaFieldMatch(
   for (const file of files) {
     if (basename(file) === 'index.md') continue;
 
-    const content = readFileSync(join(wikiDir, file), 'utf-8');
+    const content = readFileSync(join(wikiDir, file), 'utf-8').replace(
+      /^\uFEFF/,
+      ''
+    );
     const trimmed = content.trim();
     const lines = trimmed.split(/\r?\n/);
     if (lines[0]?.trim() !== '---') continue;

@@ -42,6 +42,7 @@ import {
   verifyRequestAuth,
   extractBearerToken,
   isMobileDeviceTokenPath,
+  isExposedAuthSatisfied,
   seedKnowledgeBaseIfEmpty,
   startCompileScheduler,
 } from './LocalHTTPServiceHelpers';
@@ -461,14 +462,24 @@ export class LocalHTTPService {
     // 共享密钥为空时 `verifyRequestAuth` 对任何请求都通过 ⇒ 无本检查则远端调用方
     // 直接以 `LOCAL_PRINCIPAL` 拿到本机特权身份。桌面/CLI（127.0.0.1）不受影响；
     // `/v1/health*`（容器探活）与 `/v1/a2a*`（自带 A2A_API_KEYS）豁免。
-    if (
-      requiresBearerSession(url) &&
-      !(await resolveSession()) &&
-      !resolveApiKey()
-    ) {
-      logger.warn('暴露面请求缺少有效登录态（fail-closed 401）', { url });
-      sendUnauthorized();
-      return;
+    if (requiresBearerSession(url)) {
+      const hasSession = await resolveSession();
+      const hasApiKey = resolveApiKey() !== null;
+      const hasMobileDeviceToken =
+        !hasSession && !hasApiKey && isMobileDeviceTokenPath(url)
+          ? await this.verifyMobileDeviceToken(req, url)
+          : false;
+      if (
+        !isExposedAuthSatisfied(url, {
+          hasSession,
+          hasApiKey,
+          hasMobileDeviceToken,
+        })
+      ) {
+        logger.warn('暴露面请求缺少有效登录态（fail-closed 401）', { url });
+        sendUnauthorized();
+        return;
+      }
     }
 
     // API Key 方法级权限：read 仅安全方法，写操作需 write/admin

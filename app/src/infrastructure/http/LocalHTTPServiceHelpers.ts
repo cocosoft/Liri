@@ -11,6 +11,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { setNotifyFileChangedHandler } from './handlers/handler-utils';
+import { requiresBearerSession } from './requestIdentity';
 
 const logger = getLogger('infrastructure:http:localHTTPServiceHelpers');
 
@@ -71,6 +72,25 @@ export function extractBearerToken(req: http.IncomingMessage): string {
 /** 该路径是否允许以**设备 token** 通过传输层（仅移动端入站面） */
 export function isMobileDeviceTokenPath(url: string): boolean {
   return url === MOBILE_DEVICE_TOKEN_PATH;
+}
+
+export interface ExposedAuthSnapshot {
+  hasSession: boolean;
+  hasApiKey: boolean;
+  hasMobileDeviceToken: boolean;
+}
+
+/**
+ * 暴露部署第二道登录态门禁是否已满足。
+ * 设备 token 仅在精确移动端入站路径上可满足登录态要求。
+ */
+export function isExposedAuthSatisfied(
+  pathname: string,
+  auth: ExposedAuthSnapshot
+): boolean {
+  if (!requiresBearerSession(pathname)) return true;
+  if (auth.hasSession || auth.hasApiKey) return true;
+  return isMobileDeviceTokenPath(pathname) && auth.hasMobileDeviceToken;
 }
 
 /**

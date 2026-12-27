@@ -26,6 +26,47 @@ function getSentPath(): string {
   return path.join(dir, 'sent.json');
 }
 
+/** 校验已发送记录条目形状（过滤损坏/非数组写入的脏条目） */
+function isValidSentMailEntry(value: unknown): value is SentMailEntry {
+  if (!value || typeof value !== 'object') return false;
+  const entry = value as Partial<SentMailEntry>;
+  return (
+    typeof entry.messageId === 'string' &&
+    entry.messageId.length > 0 &&
+    typeof entry.to === 'string' &&
+    typeof entry.subject === 'string' &&
+    typeof entry.sentAt === 'string'
+  );
+}
+
+/** 读取 sent.json 并校验结构；损坏/非数组标记 corrupt 供写入前备份 */
+function readSentList(filePath: string): {
+  entries: SentMailEntry[];
+  corrupt: boolean;
+} {
+  if (!fs.existsSync(filePath)) return { entries: [], corrupt: false };
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as unknown;
+    if (!Array.isArray(parsed)) return { entries: [], corrupt: true };
+    return {
+      entries: parsed.filter(isValidSentMailEntry),
+      corrupt: false,
+    };
+  } catch {
+    return { entries: [], corrupt: true };
+  }
+}
+
+/** 损坏的 sent.json 写入前备份，避免历史记录静默丢失 */
+function backupCorruptSentFile(filePath: string): void {
+  try {
+    const backupPath = `${filePath}.corrupt-${Date.now()}.bak`;
+    fs.copyFileSync(filePath, backupPath);
+  } catch {
+    /* 备份失败不阻断新记录写入 */
+  }
+}
+
 /**
  * 记录一封已发送邮件
  */
@@ -35,17 +76,9 @@ export function recordSentMail(entry: {
   messageId?: string;
 }): void {
   const filePath = getSentPath();
-  const sentList: SentMailEntry[] = [];
-
-  if (fs.existsSync(filePath)) {
-    try {
-      const raw = fs.readFileSync(filePath, 'utf-8');
-      const parsed = JSON.parse(raw) as SentMailEntry[];
-      sentList.push(...parsed);
-    } catch {
-      // 文件损坏则从空开始
-    }
-  }
+  const { entries, corrupt } = readSentList(filePath);
+  if (corrupt) backupCorruptSentFile(filePath);
+  const sentList = [...entries];
 
   sentList.unshift({
     messageId: entry.messageId || `sent-${Date.now()}`,
@@ -66,11 +99,5 @@ export function recordSentMail(entry: {
  * 获取已发送邮件列表
  */
 export function getSentMails(): SentMailEntry[] {
-  const filePath = getSentPath();
-  if (!fs.existsSync(filePath)) return [];
-  try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf-8')) as SentMailEntry[];
-  } catch {
-    return [];
-  }
+  return readSentList(getSentPath()).entries;
 }

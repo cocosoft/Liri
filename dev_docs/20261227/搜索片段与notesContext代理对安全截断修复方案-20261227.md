@@ -2,7 +2,7 @@
 
 - Issue: [#1361](https://github.com/cocosoft/Liri/issues/1361) `[bug][notes] 笔记搜索片段与 notesContext 截断按 UTF-16 可能劈开 emoji`
 - 日期：2026-12-27
-- 状态：待实施
+- 状态：已完成
 - 关联文件：
   - `packages/tool-code/src/tool-code/notebook/NoteSearch.ts`
   - `app/src/context/promptSections/builtinSections.ts`
@@ -62,4 +62,12 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`1df29b480 docs(notes): add round-twenty-one fix plans for issues 1360-1361`
+- 修复提交：`a55b8bccd fix(notes): avoid splitting surrogates in note search snippets and context budget`（`Fixes #1361`）
+- 变更文件：
+  - `packages/tool-code/src/tool-code/notebook/NoteSearch.ts`：新增 truncateTextSafe；noteSearchSnippet 起点低代理项回退/终点高代理项前进；
+  - `app/src/context/promptSections/builtinSections.ts`：notesContext snippet 与 MAX_CHARS 预算截断改用 truncateTextSafe；
+  - `app/tests/tools/notebookSearchEmojiSnippet.test.ts`：新增 2 个回归测试（片段起止边界完整 emoji、truncateTextSafe 边界回退且长度 <= max）。
+- 测试（先 RED 后 GREEN）：RED 2 fail；GREEN 2 pass；全量 app 49 文件 164 pass / 0 fail；client 30 文件 52 pass（未改客户端）。
+- 验证：目标文件 ESLint 0 error；app typecheck 改动文件无错误。
+- Issue 已关闭。

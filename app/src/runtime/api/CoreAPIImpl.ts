@@ -283,6 +283,25 @@ export interface CoreApiAppDeps {
   fastModeState?: (input: {
     globalConfig?: unknown;
   }) => Promise<{ enabled: boolean }>;
+  /** 2026-12-27（P1-2 切片 9）：工作空间运维端口门面（runtime -> workspaces/workspace 收口） */
+  workspaceOps?: () => Promise<WorkspaceOpsPort>;
+  /** 2026-12-27（P1-2 切片 9）：工作空间注册表查询门面（runtime -> workspaces 收口） */
+  workspaceStorageOps?: () => Promise<{
+    listWorkspaceEntries(): Promise<
+      Array<{
+        id: string;
+        name: string;
+        path: string;
+        description: string | undefined;
+        createdAt: string;
+        updatedAt: string;
+      }>
+    >;
+    getWorkspacePath(workspaceId: string): Promise<string | null>;
+    deleteWorkspace(path: string): Promise<void>;
+  }>;
+  /** 2026-12-27（P1-2 切片 9）：Bridge 运行时端口门面（runtime -> workspaces 收口） */
+  bridgePort?: () => Promise<BridgePort>;
 }
 
 let _registeredAppDeps: CoreApiAppDeps | undefined;
@@ -760,15 +779,27 @@ export class CoreAPIImpl implements CoreAPI {
       updatedAt: string;
     }>
   > {
-    return this.domainSnapshotOps.listWorkspaceEntries();
+    const ops = await this.requireAppFacade(
+      'workspaceStorageOps',
+      this.appDeps.workspaceStorageOps
+    );
+    return ops.listWorkspaceEntries();
   }
 
   async getWorkspacePath(workspaceId: string): Promise<string | null> {
-    return this.domainSnapshotOps.getWorkspacePath(workspaceId);
+    const ops = await this.requireAppFacade(
+      'workspaceStorageOps',
+      this.appDeps.workspaceStorageOps
+    );
+    return ops.getWorkspacePath(workspaceId);
   }
 
   async deleteWorkspace(path: string): Promise<void> {
-    return this.domainSnapshotOps.deleteWorkspace(path);
+    const ops = await this.requireAppFacade(
+      'workspaceStorageOps',
+      this.appDeps.workspaceStorageOps
+    );
+    await ops.deleteWorkspace(path);
   }
 
   async listDreamCycles(params: {
@@ -865,7 +896,7 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   async getBridgePort(): Promise<BridgePort> {
-    return this.domainSnapshotOps.getBridgePort();
+    return this.requireAppFacade('bridgePort', this.appDeps.bridgePort);
   }
 
   /**
@@ -990,7 +1021,7 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   async getWorkspaceOpsPort(): Promise<WorkspaceOpsPort> {
-    return this.domainSnapshotOps.getWorkspaceOpsPort();
+    return this.requireAppFacade('workspaceOps', this.appDeps.workspaceOps);
   }
 
   async getSkillsOpsPort(): Promise<SkillsOpsPort> {

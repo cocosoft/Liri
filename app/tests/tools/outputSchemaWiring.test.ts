@@ -19,10 +19,10 @@ describe('outputSchema 校验接线（G5）', () => {
   ];
 
   for (const [label, file] of entries) {
-    it(`${label} 调用 validateToolOutputShape 并标注 outputSchemaError`, () => {
+    it(`${label} 调用 validateToolOutputShape 并将违规转为失败结果`, () => {
       const src = read(file);
       expect(src).toContain('validateToolOutputShape(');
-      expect(src).toContain('outputSchemaError');
+      expect(src).toContain('buildOutputSchemaFailureResult(');
     });
   }
 

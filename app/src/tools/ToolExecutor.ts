@@ -34,8 +34,14 @@ import { Span, SpanStatusCode } from '@opentelemetry/api';
 import { toolScopeManager } from '@modules/tool/ToolScopeManager';
 // P2-1（2026-11-22，G5）：出参校验下沉为独立纯函数（ToolExecutor / ToolRegistry / LRO 共用）。
 // 保留本地 import + 对外 re-export ⇒ 本类调用与既有单测 import 路径零改动。
-import { validateToolOutputShape } from './outputSchemaValidation';
-export { validateToolOutputShape } from './outputSchemaValidation';
+import {
+  validateToolOutputShape,
+  buildOutputSchemaFailureResult,
+} from './outputSchemaValidation';
+export {
+  validateToolOutputShape,
+  buildOutputSchemaFailureResult,
+} from './outputSchemaValidation';
 
 export interface ToolResultBlock {
   toolCallId: string;
@@ -258,7 +264,7 @@ export class ToolExecutor {
       const isFastPath = tool.isReadOnly() && !tool.isDestructive?.();
       const shouldUseGovernance = this.useGovernance && !isFastPath;
 
-      const result = shouldUseGovernance
+      let result = shouldUseGovernance
         ? await this.executeWithGovernance(
             tool,
             effectiveInput,
@@ -278,7 +284,7 @@ export class ToolExecutor {
 
       // ─── P1-3 A 档（2026-09-28）：出参运行期校验（仅对显式声明 outputSchema 的工具） ───
       if (result.success !== false) {
-        this.validateToolOutput(tool, result);
+        result = this.validateToolOutput(tool, result);
       }
 
       if (this.useHooks) {
@@ -467,19 +473,16 @@ export class ToolExecutor {
   /**
    * P1-3 A 档（2026-09-28）：**出参运行期校验**（薄封装，逻辑在导出的纯函数里以便单测）。
    *
-   * 只在工具**显式声明** `outputSchema` 时生效（未声明者完全不受影响）；失败**不阻断**，
-   * 仅把问题**如实标注**到返回结果（`metadata.outputSchemaError`）并记 warning。
+   * 只在工具**显式声明** `outputSchema` 时生效（未声明者完全不受影响）；
+   * 失败按 fail-closed 转为结构化失败结果（`data:null` / `success:false` / 错误码）。
    */
-  private validateToolOutput(tool: Tool, result: ToolResult): void {
+  private validateToolOutput(tool: Tool, result: ToolResult): ToolResult {
     const detail = validateToolOutputShape(tool, result);
-    if (!detail) return;
+    if (!detail) return result;
     logger.warning(
-      `[P1-3] ${tool.name} 出参未通过 outputSchema 校验（不阻断）：${detail}`
+      `[P1-3] ${tool.name} 出参未通过 outputSchema 校验（fail-closed）：${detail}`
     );
-    result.metadata = {
-      ...(result.metadata ?? {}),
-      outputSchemaError: detail,
-    };
+    return buildOutputSchemaFailureResult(tool.name, detail, result);
   }
 
   /**

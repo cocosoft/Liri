@@ -5,12 +5,45 @@
  * 而 app 侧 `@modules/tools` 对 LRO 是**禁止直接 import 的模块**（module-registry 规则）。
  * 放在工具契约旁边（与 `Tool` / `ToolResult` 同目录），各入口只依赖 infra。
  *
- * 语义（**保守**）：
+ * 语义：
  * - 未声明 `outputSchema` ⇒ `null`（不校验，行为完全不变）；
  * - `data == null` ⇒ `null`（无载荷不校验）；
- * - 通过 ⇒ `null`；失败 / schema 自身抛错 ⇒ 详情文本（调用方记录，**不阻断执行**）。
+ * - 通过 ⇒ `null`；失败 / schema 自身抛错 ⇒ 详情文本。
+ * 调用方必须用 {@link buildOutputSchemaFailureResult} 把违规转为结构化失败（fail-closed），
+ * 不得继续当作成功结果返回。
  */
 import type { Tool, ToolResult } from './Tool';
+import { ToolExecutionStatus } from './ToolResult';
+
+export const TOOL_OUTPUT_SCHEMA_ERROR_CODE = 'TOOL_OUTPUT_SCHEMA_INVALID';
+
+/**
+ * 把 outputSchema 违规转为结构化失败结果（fail-closed）。
+ * 保留原结果的执行身份/元数据，清空非法 `data` 并写入稳定错误码。
+ */
+export function buildOutputSchemaFailureResult(
+  toolName: string,
+  detail: string,
+  result: ToolResult
+): ToolResult {
+  const message = `工具 ${toolName} 出参不符合 outputSchema 声明：${detail}`;
+  return {
+    ...result,
+    data: null,
+    success: false,
+    status: ToolExecutionStatus.FAILURE,
+    error: message,
+    errorOutput: message,
+    output: message,
+    content: message,
+    failureKind: 'tool_error',
+    metadata: {
+      ...(result.metadata ?? {}),
+      outputSchemaError: detail,
+      errorCode: TOOL_OUTPUT_SCHEMA_ERROR_CODE,
+    },
+  };
+}
 
 export function validateToolOutputShape(
   tool: Pick<Tool, 'name' | 'outputSchema'>,

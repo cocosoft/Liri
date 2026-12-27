@@ -190,4 +190,69 @@ describe("笔记列表分页/加载更多 (#1391)", () => {
       expect(screen.getByTestId("notebook-note-note-b")).toBeInTheDocument();
     });
   });
+
+  it("旧加载更多挂起时切换筛选，新列表仍可加载更多且旧响应被丢弃", async () => {
+    const noteC = makeNote("note-c", "2026-12-27T00:00:00.000Z");
+    let resolveOld: (value: {
+      notebooks: (typeof note3)[];
+      total: number;
+    }) => void = () => {};
+    mocks.listNotesPage.mockImplementation(
+      (params?: { scope?: string; offset?: number }) => {
+        if (params?.scope === "workspace") {
+          if (params.offset === 1) {
+            return Promise.resolve({ notebooks: [noteC], total: 3 });
+          }
+          return Promise.resolve({ notebooks: [noteB], total: 3 });
+        }
+        if (params?.offset && params.offset > 0) {
+          return new Promise((resolve) => {
+            resolveOld = resolve;
+          });
+        }
+        return Promise.resolve({ notebooks: [note1, note2], total: 3 });
+      },
+    );
+    render(<NotesPage />);
+    await waitFor(() => {
+      expect(screen.getByTestId("notebook-note-note-1")).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByTestId("notes-load-more"));
+    await waitFor(() => {
+      expect(mocks.listNotesPage).toHaveBeenCalledWith({
+        limit: 50,
+        offset: 2,
+      });
+    });
+
+    fireEvent.change(screen.getByTestId("notes-scope-filter"), {
+      target: { value: "workspace" },
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("notebook-note-note-b")).toBeInTheDocument();
+    });
+    const loadMore = screen.getByTestId("notes-load-more");
+    expect(loadMore).toBeEnabled();
+    fireEvent.click(loadMore);
+    await waitFor(() => {
+      expect(mocks.listNotesPage).toHaveBeenCalledWith({
+        scope: "workspace",
+        limit: 50,
+        offset: 1,
+      });
+      expect(screen.getByTestId("notebook-note-note-c")).toBeInTheDocument();
+    });
+
+    await act(async () => {
+      resolveOld({ notebooks: [note3], total: 3 });
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId("notebook-note-note-3"),
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("notebook-note-note-b")).toBeInTheDocument();
+      expect(screen.getByTestId("notebook-note-note-c")).toBeInTheDocument();
+    });
+  });
 });

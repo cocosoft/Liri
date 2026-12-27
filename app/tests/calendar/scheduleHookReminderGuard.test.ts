@@ -45,6 +45,7 @@ async function withHook(
     hook: ScheduleHook;
     store: CronJobStore;
     notices: NoticeRecord[];
+    resolved: string[];
   }) => Promise<void>
 ): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'schedule-hook-guard-'));
@@ -52,6 +53,7 @@ async function withHook(
   const store = new CronJobStore(dbPath);
   const index = new AIScheduleIndex(dbPath);
   const notices: NoticeRecord[] = [];
+  const resolved: string[] = [];
   const noticeSink: CalendarNoticeSink = {
     async create(input) {
       notices.push({
@@ -61,7 +63,8 @@ async function withHook(
       });
       return { id: `notice-${input.source_ref}` };
     },
-    async resolveBySourceRef() {
+    async resolveBySourceRef(sourceRef) {
+      resolved.push(sourceRef);
       return true;
     },
   };
@@ -72,6 +75,7 @@ async function withHook(
       hook: new ScheduleHook(store, index, noticeSink),
       store,
       notices,
+      resolved,
     });
   } finally {
     await store.close();
@@ -412,6 +416,39 @@ describe('ScheduleHook 提醒过期守卫', () => {
       expect((await store.loadJobs({})).map((j) => j.id)).toEqual([
         'cal-reminder-ev-10-15m',
       ]);
+    });
+  });
+
+  test('改期/改标题：消除旧通知且仅新增一条新通知', async () => {
+    await withHook(async ({ hook, notices, resolved }) => {
+      const created = createdPayload('ev-notice-update', 180 * MINUTE, [15]);
+      await hook.onCalendarCreated(created);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(notices).toHaveLength(1);
+
+      const newStart = new Date(Date.now() + 240 * MINUTE);
+      await updateAndWaitRebuild(hook, {
+        prevEvent: {
+          ...created.event,
+          status: EventStatus.PENDING,
+          reminderMinutes: [15],
+        },
+        newEvent: {
+          ...created.event,
+          summary: '新标题',
+          start: newStart.toISOString(),
+          end: new Date(newStart.getTime() + 30 * MINUTE).toISOString(),
+          status: EventStatus.PENDING,
+          reminderMinutes: [15],
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(resolved.filter((ref) => ref === 'ev-notice-update')).toHaveLength(
+        1
+      );
+      expect(notices).toHaveLength(2);
+      expect(notices[1]!.title).toBe('日程: 新标题');
     });
   });
 

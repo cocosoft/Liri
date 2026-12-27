@@ -9,6 +9,13 @@ import {
   removeProjectWorktree,
   type ProjectWorktreesResult,
 } from "@/services/projectService";
+import ConfirmDialog from "@/components/common/ConfirmDialog";
+
+function baseName(path: string): string {
+  const normalized = path.replace(/\\/g, "/");
+  const index = normalized.lastIndexOf("/");
+  return index >= 0 ? normalized.slice(index + 1) : normalized;
+}
 
 export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
@@ -20,6 +27,11 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
   const [actionDiff, setActionDiff] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
+  const [pendingRemove, setPendingRemove] = useState<{
+    worktreePath: string;
+    branch: string | null;
+    snapshot: boolean;
+  } | null>(null);
 
   useEffect(() => {
     const timer = setInterval(() => setReloadTick((n) => n + 1), 5000);
@@ -150,9 +162,25 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
                     : data.environment.lastRun.phase,
                   result: data.environment.lastRun.ok
                     ? t("projects.worktreeEnvOk")
-                    : data.environment.lastRun.reason ??
-                      t("projects.worktreeEnvFailed"),
+                    : t("projects.worktreeEnvFailed"),
                 })}
+              </span>
+              {!data.environment.lastRun.ok &&
+                data.environment.lastRun.reason && (
+                  <span className="text-red-600 dark:text-red-400">
+                    ({data.environment.lastRun.reason})
+                  </span>
+                )}
+              <span className="ml-auto shrink-0 text-gray-400 dark:text-gray-500">
+                {t("projects.worktreeEnvLastRunWorktree")}
+              </span>
+              <span
+                className="max-w-[45%] truncate font-mono text-gray-500 dark:text-gray-400"
+                title={data.environment.lastRun.worktreePath}
+              >
+                {data.environment.lastRun.worktreePath
+                  ? baseName(data.environment.lastRun.worktreePath)
+                  : t("projects.worktreeEnvLastRunUnknown")}
               </span>
             </div>
           )}
@@ -230,7 +258,13 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
                     <button
                       type="button"
                       disabled={busyPath !== null}
-                      onClick={() => void handleRemove(worktree.path, true)}
+                      onClick={() =>
+                        setPendingRemove({
+                          worktreePath: worktree.path,
+                          branch: worktree.branch,
+                          snapshot: true,
+                        })
+                      }
                       className="shrink-0 rounded border border-amber-200 px-1.5 py-0.5 text-[10px] text-amber-600 hover:bg-amber-50 disabled:opacity-50 dark:border-amber-700 dark:text-amber-400 dark:hover:bg-amber-900/20"
                     >
                       {t("projects.worktreeSnapshotRemove")}
@@ -239,7 +273,13 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
                   <button
                     type="button"
                     disabled={busyPath !== null}
-                    onClick={() => void handleRemove(worktree.path)}
+                    onClick={() =>
+                      setPendingRemove({
+                        worktreePath: worktree.path,
+                        branch: worktree.branch,
+                        snapshot: false,
+                      })
+                    }
                     className="shrink-0 rounded border border-gray-200 px-1.5 py-0.5 text-[10px] text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-gray-700 dark:text-red-400 dark:hover:bg-red-900/20"
                   >
                     {t("projects.worktreeRemove")}
@@ -255,6 +295,24 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
           </li>
         ))}
       </ul>
+      {pendingRemove && (
+        <ConfirmDialog
+          open
+          title={t("projects.worktreeRemoveConfirmTitle")}
+          message={`${t("projects.worktreeRemoveConfirmMessage")} ${
+            pendingRemove.worktreePath
+          }${pendingRemove.branch ? ` (${pendingRemove.branch})` : ""}`}
+          confirmText={t("projects.worktreeRemoveConfirmAction")}
+          cancelText={t("projects.worktreeRemoveCancel")}
+          variant="danger"
+          onConfirm={() => {
+            const pending = pendingRemove;
+            setPendingRemove(null);
+            void handleRemove(pending.worktreePath, pending.snapshot);
+          }}
+          onCancel={() => setPendingRemove(null)}
+        />
+      )}
     </div>
   );
 }

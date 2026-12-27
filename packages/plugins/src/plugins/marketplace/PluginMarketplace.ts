@@ -151,7 +151,14 @@ function normalizeRemoteCatalog(data: unknown): NormalizedCatalogEntry[] {
     if (!id || !name || !version) continue;
 
     const tags = Array.isArray(item.tags)
-      ? item.tags.filter((tag): tag is string => typeof tag === 'string')
+      ? [
+          ...new Set(
+            item.tags
+              .filter((tag): tag is string => typeof tag === 'string')
+              .map((tag) => tag.trim())
+              .filter(Boolean)
+          ),
+        ]
       : [];
     const versions: MarketPluginVersion[] = [];
     if (Array.isArray(item.versions)) {
@@ -272,9 +279,14 @@ export class PluginMarketplace {
     }
 
     if (options.tags && options.tags.length > 0) {
-      results = results.filter((p) =>
-        options.tags!.some((t) => p.tags.includes(t))
-      );
+      const tagFilters = options.tags
+        .map((tag) => tag.trim().toLowerCase())
+        .filter(Boolean);
+      if (tagFilters.length > 0) {
+        results = results.filter((p) =>
+          p.tags.some((tag) => tagFilters.includes(tag.trim().toLowerCase()))
+        );
+      }
     }
 
     if (options.author) {

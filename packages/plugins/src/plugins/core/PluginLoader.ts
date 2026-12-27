@@ -336,10 +336,13 @@ export class PluginLoader extends EventEmitter {
       warnings.push('Plugin description is recommended');
     }
 
-    // 验证ID格式
-    if (manifest.id && !/^[a-z0-9-]+$/.test(manifest.id)) {
+    // 验证ID格式（允许 @scope/name）
+    if (
+      manifest.id &&
+      !/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(manifest.id)
+    ) {
       errors.push(
-        'Plugin ID must contain only lowercase letters, numbers, and hyphens'
+        'Plugin ID must be lowercase letters, numbers, dots, underscores, hyphens, or @scope/name'
       );
     }
 

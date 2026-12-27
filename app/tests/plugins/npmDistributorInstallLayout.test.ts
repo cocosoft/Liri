@@ -183,6 +183,34 @@ describe('NpmDistributor 安装目录与 scoped 包（#304）', () => {
     );
   });
 
+  test('非法插件名或版本不执行 npm 命令', async () => {
+    const root = makeRoot();
+    const commands: string[] = [];
+    const execImpl: ExecImpl = async (command) => {
+      commands.push(command);
+      return { stdout: '', stderr: '' };
+    };
+    const distributor = new NpmDistributor(
+      root,
+      'https://registry.example.test/',
+      execImpl
+    );
+
+    expect((await distributor.install('demo; touch pwned')).success).toBe(
+      false
+    );
+    expect((await distributor.install('@scope/pkg; rm -rf /')).success).toBe(
+      false
+    );
+    expect(
+      (await distributor.install('demo-plugin', '1.0.0; echo pwned')).success
+    ).toBe(false);
+    expect(await distributor.remove('demo; touch pwned')).toBe(false);
+    const badUpdate = await distributor.update('demo; touch pwned');
+    expect(badUpdate[0]?.success).toBe(false);
+    expect(commands).toHaveLength(0);
+  });
+
   test('listInstalled 忽略无安装元数据的传递依赖', async () => {
     const root = makeRoot();
     writePkg(root, 'demo-plugin', '1.0.0');

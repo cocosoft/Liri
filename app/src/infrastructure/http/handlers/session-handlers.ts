@@ -2053,6 +2053,10 @@ export async function handleForkSession(
       return;
     }
 
+    // 2026-12-27 Issue #971：fork 新建会话后广播，其他标签页/窗口会话列表同步
+    if (result.session?.id) {
+      ctx.broadcastEvent('session:created', { id: result.session.id });
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({

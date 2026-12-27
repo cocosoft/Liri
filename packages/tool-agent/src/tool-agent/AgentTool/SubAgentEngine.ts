@@ -376,7 +376,8 @@ export class SubAgentEngine {
     try {
       // B1-9：测试/嵌入场景可注入 LLM 客户端（跳过模型解析，见 `llmClientOverride` 注释）
       const llmClient =
-        this.config.llmClientOverride ?? (await this.resolveAgentLlmClient());
+        this.config.llmClientOverride ??
+        (await this.resolveAgentLlmClient(request.model));
 
       const messages: ChatMessage[] = [
         { role: 'system', content: request.systemPrompt },
@@ -805,16 +806,23 @@ export class SubAgentEngine {
    * `246676332` —— 原文案把排查方向带偏（详见台账 N-38 / N-40）。
    * 故报错**带上实际解析到的模型名**，让"档位 vs 任务分工"两条链可被区分。
    */
-  private async resolveAgentLlmClient(): Promise<AIProvider> {
+  private async resolveAgentLlmClient(
+    modelOverride?: string
+  ): Promise<AIProvider> {
     const agentModel = await getAiRuntimePort().resolveModelRoute(
       RouteKey.AGENT
     );
-    const llmClient = agentModel
-      ? getAiRuntimePort().providerRegistry.getByModel(agentModel)
-      : undefined;
+    // issue #1000：显式 model 覆盖优先按覆盖模型解析 provider；无映射（原生模型名）
+    // 再回退 route 默认模型，避免跨供应商模型被发给错误供应商。
+    const providerRegistry = getAiRuntimePort().providerRegistry;
+    const llmClient =
+      (modelOverride
+        ? providerRegistry.getByModel(modelOverride)
+        : undefined) ??
+      (agentModel ? providerRegistry.getByModel(agentModel) : undefined);
     if (!llmClient) {
       throw new AppError(
-        `SubAgentEngine: 子代理模型未解析到可用供应商（route=agent → 模型 "${agentModel ?? '(空)'}"）。` +
+        `SubAgentEngine: 子代理模型未解析到可用供应商（route=agent → 模型 "${modelOverride ?? agentModel ?? '(空)'}"）。` +
           `注意该 route 优先走 SmartRouter 档位解析，SmartRouter 关闭时才回退「模型管理→任务分工」` +
           `—— 请对照上述模型名检查对应来源（档位配置 / 任务分工）的模型是否已注册供应商。`,
         ErrorCategory.EXECUTION,

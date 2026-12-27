@@ -672,6 +672,10 @@ const zhBase = {
     titleRefreshSuccess: "标题已更新",
     titleRefreshFailed: "标题生成失败",
     titleRefreshNoMaterial: "当前会话还没有可用于生成标题的消息",
+    sidechatActivityTitle: "侧边对话",
+    sidechatStatusRunning: "运行中",
+    sidechatStatusAttention: "等待处理",
+    sidechatStatusDone: "已完成",
     filterPinned: "已固定",
     /** 2026-12-07（P2-1）：新增筛选 chip */
     filterRunning: "运行中",

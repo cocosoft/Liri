@@ -209,6 +209,83 @@ describe("SessionOrganizationPanel 线程附件", () => {
     );
   });
 
+  it("Issue #1586 侧边对话活动分区：仅展示未归档已用侧会话，按状态排序并可跳转", async () => {
+    mocks.getLineage.mockResolvedValue({
+      ancestors: [],
+      children: [
+        {
+          id: "side-done",
+          title: "已完成侧会话",
+          sideChat: true,
+          used: true,
+          status: "completed",
+          updatedAt: "2026-12-28T01:00:00.000Z",
+        },
+        {
+          id: "side-run",
+          title: "运行侧会话",
+          sideChat: true,
+          used: true,
+          status: "running",
+          updatedAt: "2026-12-28T00:30:00.000Z",
+        },
+        {
+          id: "side-attn",
+          title: "待处理侧会话",
+          sideChat: true,
+          used: true,
+          status: "requires_action",
+          updatedAt: "2026-12-28T00:20:00.000Z",
+        },
+        {
+          id: "side-unused",
+          title: "空白侧会话",
+          sideChat: true,
+          used: false,
+          status: "idle",
+        },
+        {
+          id: "side-archived",
+          title: "归档侧会话",
+          sideChat: true,
+          used: true,
+          status: "completed",
+          archivedAt: "2026-12-28T00:00:00.000Z",
+        },
+        { id: "fork-1", title: "普通分支" },
+      ],
+    });
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByTestId("sidechat-activity-section");
+    expect(screen.getByTestId("sidechat-activity-item-side-run")).toBeTruthy();
+    expect(screen.getByTestId("sidechat-activity-item-side-attn")).toBeTruthy();
+    expect(screen.getByTestId("sidechat-activity-item-side-done")).toBeTruthy();
+    expect(screen.queryByTestId("sidechat-activity-item-side-unused")).toBeNull();
+    expect(screen.queryByTestId("sidechat-activity-item-side-archived")).toBeNull();
+    expect(
+      screen.getByTestId("sidechat-activity-status-side-run").textContent
+    ).toContain("运行中");
+    expect(
+      screen.getByTestId("sidechat-activity-status-side-attn").textContent
+    ).toContain("等待处理");
+    expect(
+      screen.getByTestId("sidechat-activity-status-side-done").textContent
+    ).toContain("已完成");
+
+    const items = screen.getAllByTestId(/^sidechat-activity-item-/);
+    expect(items.map((el) => el.getAttribute("data-testid"))).toEqual([
+      "sidechat-activity-item-side-run",
+      "sidechat-activity-item-side-attn",
+      "sidechat-activity-item-side-done",
+    ]);
+    // 普通分支仍在血缘区，sidechat 不出现在血缘子列表重复展示
+    expect(screen.getByText(/普通分支/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("sidechat-activity-item-side-run"));
+    await waitFor(() =>
+      expect(mocks.switchSession).toHaveBeenCalledWith("side-run")
+    );
+  });
+
   it("支持修改自动续跑策略", async () => {
     render(<SessionOrganizationPanel sessionId="s1" />);
     await screen.findByText("自动续跑");

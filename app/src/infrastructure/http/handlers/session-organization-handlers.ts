@@ -8,6 +8,7 @@ import {
   validateReadSeq,
   type LineageSession,
 } from '@modules/session/kernel/SessionOrganization';
+import { isSideChatUnused } from '@modules/session';
 import type { HandlerCtx } from './handler-utils';
 import {
   sendBadRequest,
@@ -207,6 +208,34 @@ export async function handleGetSessionLineage(
     const sessions =
       (await coreAPI.listSessions()) as unknown as LineageSession[];
     const lineage = buildLineage(sessions, sessionId);
+    // 2026-12-28 Issue #1586（对标 DSH sidechat activity）：来源面板只列出已使用且未归档
+    // 的侧边对话；按分支后事件判定 used（空白/仅清理事件的不列出）。
+    for (const child of lineage.children) {
+      if (child.sideChat !== true || child.archivedAt) continue;
+      const meta = sessions.find((s) => s.id === child.id)?.metadata as
+        | Record<string, unknown>
+        | undefined;
+      const seedRaw = meta?.seedLength;
+      const seed =
+        typeof seedRaw === 'number' &&
+        Number.isInteger(seedRaw) &&
+        seedRaw >= 0
+          ? seedRaw
+          : 0;
+      try {
+        const { events } = await coreAPI.getSessionEvents(child.id, {
+          fromSeq: seed + 1,
+          limit: 1_000_000_000,
+        });
+        child.used = !isSideChatUnused(events, seed);
+      } catch (err) {
+        logger.warn('读取侧会话活动状态失败', {
+          sessionId: child.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        child.used = true;
+      }
+    }
     sendJsonPayload(req, res, lineage, 200);
     await ctx;
   } catch (err) {

@@ -712,6 +712,10 @@ const enBase = {
     titleRefreshSuccess: "Title updated",
     titleRefreshFailed: "Failed to generate title",
     titleRefreshNoMaterial: "No messages available to generate a title",
+    sidechatActivityTitle: "Side conversations",
+    sidechatStatusRunning: "Running",
+    sidechatStatusAttention: "Needs attention",
+    sidechatStatusDone: "Done",
     filterPinned: "Pinned",
     /** 2026-12-07 (P2-1): additional filter chips */
     filterRunning: "Running",

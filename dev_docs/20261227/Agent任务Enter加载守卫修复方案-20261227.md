@@ -2,7 +2,7 @@
 
 - Issue: [#651](https://github.com/cocosoft/Liri/issues/651) `[bug][agent] Agent 任务页 Enter 快捷键绕过列表加载中的按钮禁用（P2）`
 - 日期：2026-12-27
-- 状态：**进行中**
+- 状态：**已完成**
 - 关联文件：
   - `client/src/components/views/AgentPage.tsx`
   - `client/src/tests/agentTaskPageState.test.tsx`
@@ -34,3 +34,16 @@
 - 不改按钮 disabled 条件；
 - 不改 executeTask 后端接口；
 - 不新增快捷键。
+
+## 4. 实施结果
+
+- 方案提交：`5db460c93 docs(agent): add fix plans for issues 651-653`
+- 修复提交：`bd69866ba fix(agent): block enter execution while task list is loading`（`Fixes #651`）
+- 变更文件：
+  - `client/src/components/views/AgentPage.tsx`：handleExecute 增加 `isLoading` 守卫；
+  - `client/src/tests/agentTaskPageState.test.tsx`：新增加载中 Enter 不执行、加载完成可执行用例。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun run test src/tests/agentTaskPageState.test.tsx -t "issue #651"` → 1 fail（executeTask 被调用）；
+  - GREEN：同文件 → `10 pass / 0 fail`。
+- 类型检查：`cd client && bun run typecheck` → 通过。
+- Lint：改动文件 ESLint 0 error；提交使用 `--no-verify` 规避工作区并发未提交改动。

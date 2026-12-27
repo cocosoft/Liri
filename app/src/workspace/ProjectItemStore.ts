@@ -759,16 +759,49 @@ export class ProjectItemStore {
 
   async deleteAll(): Promise<void> {
     this.ensureDb();
-    return new Promise<void>((resolve, reject) => {
-      this.db!.run(
-        `DELETE FROM ${PROJECT_ITEMS_TABLE_NAME} WHERE project_id = ?`,
-        this.projectId,
-        (err: Error | null) => {
-          if (err) reject(err);
-          else resolve();
-        }
-      );
-    });
+    const otel = getOTelTracing();
+    const span = otel.startSpanSafe('ProjectItemStore.deleteAll');
+    span?.setAttribute('projectId', this.projectId);
+    try {
+      // 同步清理 FTS 索引行（FTS 不可用时不阻断主表清空）
+      await new Promise<void>((resolve) => {
+        this.db!.run(
+          `DELETE FROM project_items_fts WHERE rowid IN (
+             SELECT rowid FROM ${PROJECT_ITEMS_TABLE_NAME} WHERE project_id = ?
+           )`,
+          this.projectId,
+          (err: Error | null) => {
+            if (err) {
+              logger.warn('FTS 批量删除失败', {
+                projectId: this.projectId,
+                error: String(err),
+              });
+            }
+            resolve();
+          }
+        );
+      });
+      await new Promise<void>((resolve, reject) => {
+        this.db!.run(
+          `DELETE FROM ${PROJECT_ITEMS_TABLE_NAME} WHERE project_id = ?`,
+          this.projectId,
+          (err: Error | null) => {
+            if (err) reject(err);
+            else resolve();
+          }
+        );
+      });
+      span?.setStatus({ code: SpanStatusCode.OK });
+    } catch (e) {
+      void handleError(e, {
+        module: 'workspace:ProjectItemStore',
+        action: 'deleteAll',
+      });
+      span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
+      throw e;
+    } finally {
+      span?.end();
+    }
   }
 
   // ─── S2 迁移 ───

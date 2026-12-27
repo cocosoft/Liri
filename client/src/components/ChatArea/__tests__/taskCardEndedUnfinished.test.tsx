@@ -43,6 +43,16 @@ describe("TaskCard —— 回合结束但任务未收尾（RC-4）", () => {
     useChatStore.setState({ messages: [] as never });
   });
 
+  it("空任务卡（tasks=[]，sidechat 清理继承 todo）不渲染", () => {
+    render(
+      <TaskCard
+        data={{ title: "父任务卡", status: "done", tasks: [] }}
+        turnEnded
+      />
+    );
+    expect(screen.queryByText(/父任务卡/)).toBeNull();
+  });
+
   it("最新卡 + turnEnded ⇒ 显示终态文案，不再显示「进度 x/y」", () => {
     const card = makeCard();
     seedLatestCard(card);

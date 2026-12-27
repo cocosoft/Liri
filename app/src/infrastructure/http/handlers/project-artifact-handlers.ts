@@ -441,6 +441,7 @@ export async function handleGetProjectContext(
             ? (item.type as ProjectContextDto['type'])
             : 'constraint',
           content: item.content,
+          ...(item.domain ? { domain: item.domain } : {}),
           line: idx + 1,
         }));
       span?.setStatus({ code: SpanStatusCode.OK });
@@ -590,6 +591,7 @@ export async function handleSaveProjectContext(
             projectId,
             kind: 'context',
             type,
+            domain: domainValue,
             title: contentValue,
             content: contentValue,
             createdAt: new Date().toISOString(),

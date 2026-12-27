@@ -20,8 +20,10 @@ import {
 import { ProjectContextService } from '@modules/project/ProjectContextService';
 import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl';
 
-let summaryItems: Array<{ type: string; content: string }> = [];
+let summaryItems: Array<{ type: string; content: string; domain?: string }> =
+  [];
 let itemStoreCalls = 0;
+let upsertedItems: Array<Record<string, unknown>> = [];
 const projectIds: string[] = [];
 const previousOverride = getUserDataDirOverride();
 let overrideHome: string | null = null;
@@ -38,7 +40,9 @@ const itemStore = {
     itemStoreCalls++;
     return kind === 'context' ? summaryItems : [];
   },
-  upsert: async () => {},
+  upsert: async (item: Record<string, unknown>) => {
+    upsertedItems.push(item);
+  },
   delete: async () => {},
   close: async () => {},
 };
@@ -72,6 +76,7 @@ const {
 afterEach(() => {
   itemStoreCalls = 0;
   summaryItems = [];
+  upsertedItems = [];
   setUserDataDirOverride(previousOverride);
   if (overrideHome) {
     try {
@@ -224,6 +229,46 @@ describe('handleSaveProjectContext — 换行归一化', () => {
 
     expect(read().status).toBe(400);
     expect(readFileSync(rulesPath, 'utf8')).toBe('');
+  });
+});
+
+describe('handleGetProjectContext — domain 透传', () => {
+  test('迁移态 saveContext 写入 domain 且 getContext 返回 domain', async () => {
+    useTempHome();
+    const { projectId } = makeProjectDir('p-ctx-domain');
+    const save = makeRes();
+    await handleSaveProjectContext(
+      makeReq(
+        'POST',
+        `/v1/projects/${projectId}/context`,
+        JSON.stringify({
+          type: 'goal',
+          content: '带域目标',
+          domain: '领域A',
+        })
+      ),
+      save.res,
+      projectId
+    );
+    expect(save.read().status).toBe(200);
+    expect(upsertedItems).toHaveLength(1);
+    expect(upsertedItems[0]).toMatchObject({
+      type: 'goal',
+      content: '带域目标',
+      domain: '领域A',
+    });
+
+    summaryItems = [{ type: 'goal', content: '带域目标', domain: '领域A' }];
+    const get = makeRes();
+    await handleGetProjectContext(
+      makeReq('GET', `/v1/projects/${projectId}/context`),
+      get.res,
+      projectId
+    );
+    expect(get.read().status).toBe(200);
+    expect(get.read().body).toEqual([
+      { type: 'goal', content: '带域目标', domain: '领域A', line: 1 },
+    ]);
   });
 });
 

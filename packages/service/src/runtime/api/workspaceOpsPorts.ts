@@ -80,6 +80,7 @@ export interface ProjectItemDto {
   projectId: string;
   kind: ItemKindDto;
   type?: string | undefined;
+  domain?: string | undefined;
   title: string;
   content: string;
   sessionId?: string | undefined;

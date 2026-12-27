@@ -3,9 +3,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { AIProvider, ChatResponse } from '@modules/ai';
-import {
-  resetAgentRunLedger,
-} from '@openliri/tool-agent/AgentTool/AgentRunLedger';
+import { resetAgentRunLedger } from '@openliri/tool-agent/AgentTool/AgentRunLedger';
 import { SubAgentEngine } from '@openliri/tool-agent/AgentTool/SubAgentEngine';
 
 function makeFakeSignal(): {
@@ -54,11 +52,12 @@ describe('SubAgentEngine 外部 signal 监听器清理（issue #850）', () => {
   test('成功完成后卸载外部 abort 监听器', async () => {
     const { signal, listeners } = makeFakeSignal();
     const engine = new SubAgentEngine({
-      llmClientOverride: makeProvider(async () =>
-        ({
-          content: 'done',
-          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-        }) as unknown as ChatResponse
+      llmClientOverride: makeProvider(
+        async () =>
+          ({
+            content: 'done',
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          }) as unknown as ChatResponse
       ),
     });
 

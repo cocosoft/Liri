@@ -27,7 +27,7 @@ import { Database } from '@openliri/infra/external';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { getLogger } from '@openliri/infra/monitoring';
-import { resolveDbPath } from '@openliri/infra/environment';
+import { resolveTenantDbPath } from '@openliri/infra/environment';
 
 import type { AgentRunAttribution } from './runAttribution';
 
@@ -192,7 +192,7 @@ export class AgentRunStore {
   private dbPath: string;
   private initPromise: Promise<void> | null = null;
 
-  constructor(dbPath: string = resolveDbPath()) {
+  constructor(dbPath: string = resolveTenantDbPath()) {
     this.dbPath = dbPath;
   }
 
@@ -721,8 +721,7 @@ export class AgentRunStore {
       ownerStartedAt: (raw['owner_started_at'] as number | null) ?? undefined,
       startedAt: Number(raw['started_at']),
       endedAt: (raw['ended_at'] as number | null) ?? undefined,
-      parentAgentId:
-        (raw['parent_agent_id'] as string | null) ?? undefined,
+      parentAgentId: (raw['parent_agent_id'] as string | null) ?? undefined,
       agentPath: (raw['agent_path'] as string | null) ?? undefined,
       depth: Number(raw['depth'] ?? 0),
       edgeStatus: raw['edge_status'] === 'closed' ? 'closed' : 'open',
@@ -753,19 +752,33 @@ function parseAttribution(value: unknown): AgentRunAttribution | undefined {
   }
 }
 
-/** 全局单例（形态与 `AgentRoleStore` / `getSubAgentEngine` 一致） */
+/**
+ * 运行台账实例缓存（issue #366：按解析后的租户 DB 路径分桶）。
+ *
+ * `instance` 仅用于测试 override（`setAgentRunStoreForTest`）；生产路径下按
+ * `resolveTenantDbPath()` 为每个租户维护独立实例，本地身份仍与 `resolveDbPath()` 同路径。
+ */
 let instance: AgentRunStore | null = null;
+const scopedInstances = new Map<string, AgentRunStore>();
+
+function createInitializedStore(dbPath: string): AgentRunStore {
+  const store = new AgentRunStore(dbPath);
+  // 启动即初始化（建表/补列/schema_version/陈旧自愈/保留裁剪）；
+  // 失败不抛出（写路径会再 await init，届时错误可见），仅记录
+  store.init().catch((err) => {
+    logger.error('AgentRunStore 初始化失败', { error: String(err) });
+  });
+  return store;
+}
 
 export function getAgentRunStore(): AgentRunStore {
-  if (!instance) {
-    instance = new AgentRunStore();
-    // 启动即初始化（建表/补列/schema_version/陈旧自愈/保留裁剪）；
-    // 失败不抛出（写路径会再 await init，届时错误可见），仅记录
-    instance.init().catch((err) => {
-      logger.error('AgentRunStore 初始化失败', { error: String(err) });
-    });
-  }
-  return instance;
+  if (instance) return instance;
+  const dbPath = resolveTenantDbPath();
+  const cached = scopedInstances.get(dbPath);
+  if (cached) return cached;
+  const created = createInitializedStore(dbPath);
+  scopedInstances.set(dbPath, created);
+  return created;
 }
 
 /**
@@ -782,4 +795,10 @@ export function getAgentRunStore(): AgentRunStore {
  */
 export function setAgentRunStoreForTest(store: AgentRunStore | null): void {
   instance = store;
+  if (store === null) {
+    for (const scoped of scopedInstances.values()) {
+      scoped.close();
+    }
+    scopedInstances.clear();
+  }
 }

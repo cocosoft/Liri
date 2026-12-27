@@ -241,6 +241,8 @@ export default function OfficeCalendarPage() {
   /** 拖拽提示 */
   const [dragTip, setDragTip] = useState<string | null>(null);
   const dragTipTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 聚合日历请求序号：丢弃过期响应，避免快速切月时旧数据覆盖当前视图 */
+  const refreshSeqRef = useRef(0);
 
   /** 显示底部提示（统一清理上一个定时器） */
   function showDragTip(message: string) {
@@ -262,7 +264,6 @@ export default function OfficeCalendarPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    refreshMerged();
     fetchCronTasks();
     return () => controller.abort();
   }, []);
@@ -302,9 +303,11 @@ export default function OfficeCalendarPage() {
 
   /** 刷新聚合日历数据 */
   async function refreshMerged() {
+    const seq = ++refreshSeqRef.current;
     setCalendarLoading(true);
     try {
       const statusRes = await officeService.getCalendarStatus();
+      if (seq !== refreshSeqRef.current) return;
       const statusWrapped = statusRes as
         { ok?: boolean; error?: { message?: string } } | null | undefined;
       if (!statusWrapped || statusWrapped.ok === false) {
@@ -328,6 +331,7 @@ export default function OfficeCalendarPage() {
         end,
         configTimezone,
       );
+      if (seq !== refreshSeqRef.current) return;
       const resWrapped = res as
         | {
             ok?: boolean;
@@ -363,6 +367,7 @@ export default function OfficeCalendarPage() {
           .calendarEvents ?? [];
       setCalendarEvents(evts);
     } catch (err) {
+      if (seq !== refreshSeqRef.current) return;
       handleClientError(err, {
         module: "views:office:CalendarPage",
         action: "refreshMerged",
@@ -371,7 +376,7 @@ export default function OfficeCalendarPage() {
       setMergedCalendar(null);
       setCalendarEvents([]);
     } finally {
-      setCalendarLoading(false);
+      if (seq === refreshSeqRef.current) setCalendarLoading(false);
     }
   }
 

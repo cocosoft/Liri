@@ -13,6 +13,7 @@
 
 import { createServer, type Server } from 'http';
 import type { AddressInfo } from 'net';
+import { createHash, timingSafeEqual } from 'crypto';
 import { handleError } from '@openliri/infra/error';
 import { LOCAL_HTTP_HOST, LOCAL_SERVICE_HOST } from '@openliri/kernel';
 
@@ -166,6 +167,15 @@ export class AuthCodeListener {
     this.validateAndRespond(authCode, state, res);
   }
 
+  private isStateValid(state: string | undefined): boolean {
+    if (typeof state !== 'string' || this.expectedState === null) return false;
+    const expectedDigest = createHash('sha256')
+      .update(this.expectedState, 'utf8')
+      .digest();
+    const actualDigest = createHash('sha256').update(state, 'utf8').digest();
+    return timingSafeEqual(expectedDigest, actualDigest);
+  }
+
   private validateAndRespond(
     authCode: string | undefined,
     state: string | undefined,
@@ -178,7 +188,7 @@ export class AuthCodeListener {
       return;
     }
 
-    if (state !== this.expectedState) {
+    if (!this.isStateValid(state)) {
       res.writeHead(400);
       res.end('Invalid state parameter');
       this.reject(new Error('Invalid state parameter'));

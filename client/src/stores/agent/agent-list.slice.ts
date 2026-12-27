@@ -35,6 +35,9 @@ const recoveringTaskIds = new Set<string>();
 /** 进度请求序号：仅最新请求可写/清空 taskProgress（issue #803） */
 let progressRequestSeq = 0;
 
+/** 列表请求序号：仅最新请求可写 tasks/error/isLoading（issue #815） */
+let listRequestSeq = 0;
+
 function isRecentlyUpdatedBySse(taskId: string): boolean {
   const ts = sseUpdatedTasks.get(taskId);
   return ts !== undefined && Date.now() - ts < SSE_GUARD_WINDOW_MS;
@@ -81,9 +84,11 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
   /** 加载任务列表（silent=true 用于后台轮询：不置 loading、不清空错误） */
   loadTasks: async (options) => {
     const silent = options?.silent === true;
+    const seq = ++listRequestSeq;
     if (!silent) set({ isLoading: true, error: null });
     try {
       const tasks = await agentService.listTasks();
+      if (seq !== listRequestSeq) return;
       // P3：合并 SSE 已更新的任务（5s 窗口内不覆盖）
       const current = get().tasks;
       const merged = tasks.map((t) => {
@@ -94,12 +99,13 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
         return t;
       });
       if (silent) {
-        set({ tasks: merged });
+        set({ tasks: merged, isLoading: false });
       } else {
         set({ tasks: merged, isLoading: false, error: null });
       }
       logger.debug("任务列表加载完成", { count: tasks.length });
     } catch (e) {
+      if (seq !== listRequestSeq) return;
       handleClientError(e, {
         module: "stores:agent:list",
         action: "loadTasks",
@@ -107,6 +113,8 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
       const error = String(e);
       if (!silent) {
         set({ error, isLoading: false });
+      } else {
+        set({ isLoading: false });
       }
       logger.error("任务列表加载失败", { error });
     }

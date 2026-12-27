@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useConfigStore } from "../../stores/configStore";
 import type { ServerDetail } from "../../services/mcpMarketplaceService";
+import { safeExternalHttpUrl } from "../../utils/externalUrl";
 
 interface MCPMarketDetailModalProps {
   server: ServerDetail;
@@ -47,6 +48,8 @@ export function MCPMarketDetailModal({
     const stars = Math.round(rating);
     return "★".repeat(stars) + "☆".repeat(5 - stars);
   };
+
+  const repositoryUrl = safeExternalHttpUrl(server.repository);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
@@ -222,17 +225,22 @@ export function MCPMarketDetailModal({
             </div>
           )}
 
-          {server.repository && (
+          {repositoryUrl && (
             <div>
               <span
                 className={`text-sm font-semibold ${isDark ? "text-gray-400" : "text-gray-500"}`}
               >
                 {t("mcp.repository")}
               </span>
-              <p
-                className={`text-sm mt-0.5 ${isDark ? "text-blue-400" : "text-blue-600"}`}
-              >
-                {server.repository}
+              <p className="text-sm mt-0.5">
+                <a
+                  href={repositoryUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`${isDark ? "text-blue-400" : "text-blue-600"} hover:underline`}
+                >
+                  {repositoryUrl}
+                </a>
               </p>
             </div>
           )}

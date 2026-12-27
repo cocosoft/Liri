@@ -251,6 +251,7 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
     try {
       await mcpMarketplaceService.install(serverId);
       await get().loadInstalled();
+      await get().loadAllTools();
       return true;
     } catch (e) {
       handleClientError(e, { module: "stores:mcp", action: "install" });
@@ -475,6 +476,7 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
         await mcpMarketplaceService.addServer(payload);
       }
       await get().loadInstalled();
+      await get().loadAllTools();
       return true;
     } catch (e) {
       handleClientError(e, {

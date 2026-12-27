@@ -151,6 +151,35 @@ describe('PluginMarketplace.searchSynced（#151）', () => {
     ).toHaveLength(1);
   });
 
+  test('非法 page/pageSize 被归一化并返回正确分页', () => {
+    const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
+    const mk = (id: string) => ({
+      id,
+      name: id,
+      description: '',
+      version: '1.0.0',
+      author: 'a',
+      tags: [],
+      downloads: 0,
+      rating: 0,
+      updatedAt: '2026-01-01',
+    });
+    marketplace.registerPlugin(mk('a'));
+    marketplace.registerPlugin(mk('b'));
+    marketplace.registerPlugin(mk('c'));
+
+    const negativePage = marketplace.search({ page: -3, pageSize: 20 });
+    expect(negativePage.page).toBe(1);
+    expect(negativePage.plugins.map((p) => p.id)).toEqual(['a', 'b', 'c']);
+
+    const negativeSize = marketplace.search({ page: 1, pageSize: -5 });
+    expect(negativeSize.pageSize).toBe(1);
+    expect(negativeSize.plugins).toHaveLength(1);
+
+    const hugeSize = marketplace.search({ page: 1, pageSize: 999 });
+    expect(hugeSize.pageSize).toBe(100);
+  });
+
   test('再次同步后移除远端已下架插件', async () => {
     let catalog: unknown[] = [
       ...CATALOG,

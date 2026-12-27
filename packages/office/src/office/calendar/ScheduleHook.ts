@@ -272,15 +272,24 @@ export class ScheduleHook {
         prevEvent.reminderMinutes,
         newEvent.reminderMinutes
       );
+      const descriptionChanged = prevEvent.description !== newEvent.description;
+      const locationChanged = prevEvent.location !== newEvent.location;
       const statusChanged = prevEvent.status !== newEvent.status;
       const newTerminal = this.isTerminalStatus(newEvent.status);
       const prevTerminal = this.isTerminalStatus(prevEvent.status);
-      const contentChanged = timeChanged || summaryChanged || reminderChanged;
+      const contentChanged =
+        timeChanged ||
+        summaryChanged ||
+        reminderChanged ||
+        descriptionChanged ||
+        locationChanged;
 
       // 已完成/已取消：删除提醒且不重建（即使时间/标题同时变化）
       if (newTerminal) {
         if (statusChanged || contentChanged) {
           await this.deleteRemindersForEvent(prevEvent.id);
+          // 终态不再需要通知中心未读提醒
+          await this._dismissCalendarNotice(prevEvent.id);
           if (statusChanged) {
             logger.info('日程进入完成/取消状态，已移除提醒', {
               eventId: newEvent.id,
@@ -291,22 +300,18 @@ export class ScheduleHook {
         return;
       }
 
-      // 时间 / 标题 / 提醒分钟数变化，或从终态恢复活跃，重建提醒
+      // 时间/标题/描述/地点/提醒分钟数变化，或从终态恢复活跃，重建提醒与通知
       const reactivated = statusChanged && prevTerminal;
       if (contentChanged || reactivated) {
-        // 删除旧提醒
+        // 删除旧提醒并消除旧通知（新通知由 onCalendarCreated 统一创建，避免重复）
         await this.deleteRemindersForEvent(prevEvent.id);
+        await this._dismissCalendarNotice(prevEvent.id);
 
         // 按新事件发布创建事件（让 onCalendarCreated 处理），透传提醒分钟数
         getCalendarEventBus().publish(CalendarEvents.EVENT_CREATED, {
           event: newEvent,
           reminderMinutes: newEvent.reminderMinutes,
         } as CalendarEventCreatedPayload);
-
-        if (timeChanged) {
-          // 同时更新通知中心的到期时间
-          void this._pushCalendarNotice(newEvent);
-        }
 
         logger.info('日程变更，已重建提醒', {
           eventId: newEvent.id,
@@ -315,6 +320,8 @@ export class ScheduleHook {
           timeChanged,
           summaryChanged,
           reminderChanged,
+          descriptionChanged,
+          locationChanged,
           reactivated,
         });
       }

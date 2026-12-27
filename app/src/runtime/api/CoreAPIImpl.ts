@@ -34,6 +34,7 @@ import {
   SessionMessageSnapshotStore,
 } from '@modules/session';
 import { configManager } from '@openliri/infra/config';
+import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
 // C1（2026-09-30 D-98/D-101）：任务运维**服务层端口**（用于给 `getTaskOpsPort()` 显式标注返回类型）
 import type { TaskOpsPort } from '@openliri/service/runtime/api/taskOpsPorts';
 // C1（2026-09-30 D-106）：AI 运维**服务层端口**（用于给 `getAiOpsPort()` 显式标注返回类型）
@@ -1044,6 +1045,9 @@ export class CoreAPIImpl implements CoreAPI {
     }
 
     await this.sessionAgentOps.updateSessionMeta(sessionId, { workspacePath });
+    // 2026-12-27 Issue #890：工具轮次内切换 cwd（allowDuringTurn）等所有调用方
+    // 统一广播 metadata 变更，WorkspaceChip/会话列表经 SSE 同步。
+    broadcastEvent('session:meta_updated', { id: sessionId, workspacePath });
     const workspace =
       (await this.getSessionWorkspaceInfo(sessionId)) ?? targetWorkspace;
     // 2026-12-26（DSH working-directory）：目录变更成功后追加 durable steering

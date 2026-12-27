@@ -59,6 +59,16 @@ async function* iterEvents(
   }
 }
 
+/** 2026-12-27 Issue #63：sidechat fork 后清理继承队列需要前序事件（分页读全前缀） */
+export async function readForkPrefixEvents(
+  log: EventLogStorage,
+  toSeq: number
+): Promise<LiriEvent[]> {
+  const events: LiriEvent[] = [];
+  for await (const event of iterEvents(log, toSeq)) events.push(event);
+  return events;
+}
+
 /**
  * 「编辑并另存为分支」：在**源会话事件**上把 messageId 解析为 fork 边界。
  *

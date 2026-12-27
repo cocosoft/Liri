@@ -5,6 +5,7 @@
  * 的业务逻辑集中在 `@openliri/office`；app 的 HTTP 外壳只保留请求解析、状态码/错误体映射。
  * CronJobStore 由 app 经 `CronJobStorePort` 注入（包内不 import `@modules/tasks`）。
  */
+import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { CalendarTool } from '../CalendarTool';
 import { CalendarMerger } from '../CalendarMerger';
 import type { CronJobStorePort } from '../../ports';
@@ -49,6 +50,8 @@ function resolveDeps(deps?: Partial<CalendarApiDeps>): CalendarApiDeps {
     createMerger: deps?.createMerger ?? ((store) => new CalendarMerger(store)),
   };
 }
+
+const logger = getLogger('calendar:api');
 
 const VALID_EVENT_STATUSES = Object.values(EventStatus) as string[];
 
@@ -305,12 +308,34 @@ export async function getMergedCalendarEvents(
     );
   }
   const cal = resolved.createCalendarTool();
-  const events = await cal.list();
+  let events: CalendarEvent[] = [];
+  let calendarLoadError: {
+    source: 'calendar';
+    code: string;
+    message: string;
+  } | null = null;
+  try {
+    events = await cal.list();
+  } catch (err) {
+    logger.warn('手动日程加载失败，降级为部分聚合数据', {
+      error: String(err),
+    });
+    calendarLoadError = {
+      source: 'calendar',
+      code: 'CALENDAR_LOAD_ERROR',
+      message: '手动日程数据加载失败，请稍后重试',
+    };
+  }
   const store = resolved.createCronJobStore();
   const merger = resolved.createMerger!(store);
   try {
     await merger.init();
-    return await merger.getMergedEvents(range, events);
+    const result = await merger.getMergedEvents(range, events);
+    if (calendarLoadError && result && typeof result === 'object') {
+      const errors = (result as { errors?: unknown }).errors;
+      if (Array.isArray(errors)) errors.unshift(calendarLoadError);
+    }
+    return result;
   } finally {
     // G-2 修复：getMergedEvents 抛错时也必须关闭 SQLite 连接，防止连接泄漏
     await merger.close();

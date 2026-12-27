@@ -139,4 +139,45 @@ describe("AgentPage 详情日志与终态轮询（issue #275）", () => {
     await new Promise((resolve) => setTimeout(resolve, 2200));
     expect(progressSpy).toHaveBeenCalledTimes(1);
   });
+
+  it("运行中任务进入终态后刷新日志", async () => {
+    const running = makeTask({ status: "running" });
+    vi.spyOn(agentService, "listTasks").mockResolvedValue([running]);
+    const logsSpy = vi
+      .spyOn(agentService, "getTaskLogs")
+      .mockResolvedValueOnce(["运行中日志"])
+      .mockResolvedValueOnce(["终态日志"]);
+    vi.spyOn(agentService, "getTask").mockResolvedValue({
+      agentId: running.id,
+      state: "running",
+      progress: 50,
+      message: "running",
+    });
+    useAgentListStore.setState({ tasks: [running] });
+
+    render(
+      <MemoryRouter>
+        <AgentPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText("详情任务")).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByText("详情任务"));
+    await waitFor(() =>
+      expect(screen.getByText("运行中日志")).toBeInTheDocument(),
+    );
+    expect(logsSpy).toHaveBeenCalledTimes(1);
+
+    useAgentListStore.setState({
+      tasks: [{ ...running, status: "completed" }],
+    });
+
+    await waitFor(
+      () => expect(screen.getByText("终态日志")).toBeInTheDocument(),
+      { timeout: 3000 },
+    );
+    expect(logsSpy).toHaveBeenCalledTimes(2);
+  });
 });

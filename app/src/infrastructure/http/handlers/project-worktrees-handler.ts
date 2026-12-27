@@ -5,9 +5,63 @@
  * 返回主工作树（Local）与 linked worktree 列表（branch/head/isMain/exists/dirty）。
  */
 import type http from 'http';
+import { resolve } from 'node:path';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { handleError } from '@openliri/infra/error';
 import { json, readBody } from './handler-utils';
+
+interface SessionRetentionLike {
+  id?: string;
+  metadata?: Record<string, unknown>;
+  archivedAt?: unknown;
+}
+
+function normalizeComparePath(input: string): string {
+  const trimmed = input.trim();
+  if (trimmed.length === 0) return '';
+  const normalized = resolve(trimmed).replace(/\\/g, '/');
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
+
+export function isSessionArchived(session: SessionRetentionLike): boolean {
+  if (
+    (typeof session.archivedAt === 'string' && session.archivedAt.length > 0) ||
+    session.archivedAt === true
+  ) {
+    return true;
+  }
+  const metaArchived = session.metadata?.archivedAt;
+  return (
+    (typeof metaArchived === 'string' && metaArchived.length > 0) ||
+    metaArchived === true
+  );
+}
+
+export function sessionReferencesWorktreePath(
+  session: SessionRetentionLike,
+  worktreePath: string
+): boolean {
+  const raw = session.metadata?.workspacePath;
+  if (typeof raw !== 'string' || raw.trim().length === 0) return false;
+  const target = normalizeComparePath(worktreePath);
+  if (target.length === 0) return false;
+  return normalizeComparePath(raw) === target;
+}
+
+export function findActiveWorktreeSessionIds(
+  sessions: readonly SessionRetentionLike[],
+  worktreePath: string
+): string[] {
+  return sessions
+    .filter(
+      (session) =>
+        !isSessionArchived(session) &&
+        sessionReferencesWorktreePath(session, worktreePath) &&
+        typeof session.id === 'string' &&
+        session.id.length > 0
+    )
+    .map((session) => session.id!);
+}
 
 /** POST /v1/projects/:id/worktrees/handoff —— 把 linked worktree 改动回灌主项目 */
 export async function handleHandoffProjectWorktree(
@@ -99,6 +153,33 @@ export async function handleRemoveProjectWorktree(
     const sandboxPath = project.sandboxPath;
     if (typeof sandboxPath !== 'string' || sandboxPath.length === 0) {
       json(res, 400, { error: '项目缺少 sandboxPath' });
+      return;
+    }
+    // Issue #132：未归档会话仍引用该工作树 ⇒ 保留（查询失败 fail-closed）
+    let blockingSessionIds: string[];
+    try {
+      const sessions = await getCoreAPI().listSessions();
+      blockingSessionIds = findActiveWorktreeSessionIds(sessions, body.path);
+    } catch (error) {
+      await handleError(error, {
+        module: 'infra:http',
+        action: 'project_worktree_session_check',
+        context: { projectId },
+      });
+      if (!res.headersSent) {
+        json(res, 409, {
+          error: '无法校验会话引用，已保留工作树',
+          code: 'session_check_failed',
+        });
+      }
+      return;
+    }
+    if (blockingSessionIds.length > 0) {
+      json(res, 409, {
+        error: '工作树仍被未归档会话引用，已保留',
+        code: 'retained_by_active_session',
+        sessionIds: blockingSessionIds,
+      });
       return;
     }
     const result = await port.projectWorktreeRemove(sandboxPath, body.path, {

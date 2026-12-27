@@ -60,6 +60,8 @@ export class GeminiLiveAdapter implements VoiceProviderAdapter {
     timer: null,
   };
   private sessionActive: boolean = false;
+  /** 主动 disconnect 标记：onclose 不得再安排重连/报连接丢失 */
+  private intentionalDisconnect: boolean = false;
 
   constructor(apiKey: string) {
     this.config = {
@@ -83,6 +85,7 @@ export class GeminiLiveAdapter implements VoiceProviderAdapter {
     this.sendToClient = sendToClient;
     this.transcript = [];
     this.reconnect.attempt = 0;
+    this.intentionalDisconnect = false;
 
     // 合并配置
     this.config.model = config.model
@@ -130,6 +133,9 @@ export class GeminiLiveAdapter implements VoiceProviderAdapter {
             reconnectAttempt: this.reconnect.attempt,
           });
           this.sessionActive = false;
+          if (this.intentionalDisconnect) {
+            return;
+          }
           if (this.reconnect.attempt < this.reconnect.maxAttempts) {
             this.scheduleReconnect();
           } else {
@@ -572,6 +578,7 @@ export class GeminiLiveAdapter implements VoiceProviderAdapter {
    */
   disconnect(): void {
     this.logger.info('Gemini Live 断开连接');
+    this.intentionalDisconnect = true;
     this.sessionActive = false;
 
     if (this.reconnect.timer) {
@@ -580,8 +587,9 @@ export class GeminiLiveAdapter implements VoiceProviderAdapter {
     }
 
     if (this.ws) {
-      this.ws.close(1000, '客户端主动断开');
+      const ws = this.ws;
       this.ws = null;
+      ws.close(1000, '客户端主动断开');
     }
 
     this.sendToClient?.({

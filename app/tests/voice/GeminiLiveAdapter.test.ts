@@ -14,6 +14,47 @@ describe('GeminiLiveAdapter', () => {
     expect(adapter).toBeDefined();
   });
 
+  it('disconnect 后 onclose 不触发重连', async () => {
+    const originalWs = globalThis.WebSocket;
+    const events: VoiceServerEvent[] = [];
+    class FakeWebSocket {
+      static OPEN = 1;
+      readyState = 1;
+      onopen: ((ev: Event) => void) | null = null;
+      onclose: ((ev: CloseEvent) => void) | null = null;
+      onerror: ((ev: Event) => void) | null = null;
+      onmessage: ((ev: MessageEvent) => void) | null = null;
+      constructor(public url: string) {
+        queueMicrotask(() => this.onopen?.({} as Event));
+      }
+      send(): void {}
+      close(code: number, reason: string): void {
+        this.onclose?.({ code, reason } as CloseEvent);
+      }
+    }
+    (globalThis as unknown as { WebSocket: typeof WebSocket }).WebSocket =
+      FakeWebSocket as unknown as typeof WebSocket;
+    try {
+      const adapter = new GeminiLiveAdapter('test-key');
+      await adapter.connect({} as never, (e) => events.push(e));
+      let reconnectCalls = 0;
+      (
+        adapter as unknown as { scheduleReconnect: () => void }
+      ).scheduleReconnect = () => {
+        reconnectCalls++;
+      };
+
+      adapter.disconnect();
+
+      expect(reconnectCalls).toBe(0);
+      expect(events.some((e) => e.type === 'session.ended')).toBe(true);
+      expect(events.some((e) => e.type === 'error')).toBe(false);
+    } finally {
+      (globalThis as unknown as { WebSocket: typeof WebSocket }).WebSocket =
+        originalWs;
+    }
+  });
+
   describe('Token 统计链路（usage.metrics）', () => {
     it('顶层 usageMetadata → 发送 usage.metrics', () => {
       const adapter = new GeminiLiveAdapter('test-key');

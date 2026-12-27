@@ -137,6 +137,18 @@ describe('isAdminReadRoute（管理读 API，P1-1 2026-11-11）', () => {
   it('方法大小写不敏感：`get /v1/permissions/rbac` ⇒ 管理读', () => {
     expect(isAdminReadRoute('get', '/v1/permissions/rbac')).toBe(true);
   });
+
+  it('`GET /v1/apikeys` 与子路径 ⇒ 管理读（凭据元数据，issue #144）', () => {
+    expect(isAdminReadRoute('GET', '/v1/apikeys')).toBe(true);
+    expect(isAdminReadRoute('GET', '/v1/apikeys/key_1')).toBe(true);
+    expect(isAdminReadRoute('GET', '/v1/apikeysx')).toBe(false);
+  });
+
+  it('`GET /v1/oauth/providers` 与子路径 ⇒ 管理读（供应商配置，issue #144）', () => {
+    expect(isAdminReadRoute('GET', '/v1/oauth/providers')).toBe(true);
+    expect(isAdminReadRoute('GET', '/v1/oauth/providers/github')).toBe(true);
+    expect(isAdminReadRoute('GET', '/v1/oauth/providersx')).toBe(false);
+  });
 });
 
 describe('requiresAdminApi（管理面 = 读 + 写）', () => {
@@ -154,5 +166,12 @@ describe('requiresAdminApi（管理面 = 读 + 写）', () => {
 
   it('`GET /v1/sessions` ⇒ 不需 admin', () => {
     expect(requiresAdminApi('GET', '/v1/sessions')).toBe(false);
+  });
+
+  it('`GET /v1/apikeys` / `GET /v1/oauth/providers` ⇒ 需 admin（issue #144）', () => {
+    expect(requiresAdminApi('GET', '/v1/apikeys')).toBe(true);
+    expect(requiresAdminApi('GET', '/v1/oauth/providers')).toBe(true);
+    expect(requiresAdminApi('POST', '/v1/apikeys')).toBe(true);
+    expect(requiresAdminApi('PUT', '/v1/oauth/providers/github')).toBe(true);
   });
 });

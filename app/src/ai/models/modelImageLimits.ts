@@ -100,6 +100,50 @@ function readOverrideRecord(modelId: string): unknown {
   return undefined;
 }
 
+/** 收集指定模型在全局配置中的扁平 override 键（原始与 URL 编码两种形态） */
+export function collectModelOverrideKeys(
+  globalConfig: Record<string, unknown> | null | undefined,
+  modelId: string | undefined
+): string[] {
+  if (!globalConfig || !modelId) return [];
+  const ids = Array.from(new Set([modelId, encodeURIComponent(modelId)]));
+  return Object.keys(globalConfig).filter((key) =>
+    ids.some((id) => {
+      const exact = `models.overrides.${id}`;
+      return key === exact || key.startsWith(`${exact}.`);
+    })
+  );
+}
+
+/**
+ * 清理模型专属的图片预算 override（扁平 raw/encoded 键 + 历史嵌套对象形态）。
+ * 删除模型后调用，避免残留配置被之后重新添加的同名模型继承。
+ */
+export function clearModelImageOverride(modelId: string | undefined): number {
+  if (!modelId) return 0;
+  let removed = 0;
+  configManager.mutateConfigFile((draft) => {
+    const record = draft as unknown as Record<string, unknown>;
+    for (const key of collectModelOverrideKeys(record, modelId)) {
+      delete record[key];
+      removed++;
+    }
+    const ids = Array.from(new Set([modelId, encodeURIComponent(modelId)]));
+    const overrides = (
+      record.models as { overrides?: Record<string, unknown> } | undefined
+    )?.overrides;
+    if (overrides) {
+      for (const id of ids) {
+        if (Object.prototype.hasOwnProperty.call(overrides, id)) {
+          delete overrides[id];
+          removed++;
+        }
+      }
+    }
+  });
+  return removed;
+}
+
 /** 解析指定模型的图片预算；未配置/读取失败时返回全局默认值 */
 export function getModelImageLimits(
   modelId: string | undefined

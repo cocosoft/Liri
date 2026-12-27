@@ -1655,6 +1655,7 @@ const enWorkspace = {
     worktreeEnvLastRunWorktree: "Worktree:",
     worktreeEnvLastRunRow: "Last run: {{phase}} {{result}}",
     worktreeActionsLabel: "Env actions:",
+    worktreeSnapshotsTitle: "Snapshot history",
     worktreeRunAction: "Run",
     worktreeEnvLastRunUnknown: "Unknown worktree",
     worktreeEnvLastRun: "Last run: {{phase}} {{result}}",

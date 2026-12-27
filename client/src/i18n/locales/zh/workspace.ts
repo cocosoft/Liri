@@ -1804,6 +1804,7 @@ const zhWorkspace = {
     worktreeEnvLastRunWorktree: "工作树：",
     worktreeEnvLastRunRow: "上次执行：{{phase}} {{result}}",
     worktreeActionsLabel: "环境动作：",
+    worktreeSnapshotsTitle: "快照历史",
     worktreeRunAction: "运行",
     worktreeEnvLastRunUnknown: "未知工作树",
     worktreeEnvLastRun: "最近执行：{{phase}} {{result}}",

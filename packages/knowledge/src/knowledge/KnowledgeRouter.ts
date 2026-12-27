@@ -672,7 +672,11 @@ export class KnowledgeRouter implements IKnowledgeSearch {
       const offset = options?.offset ?? 0;
 
       // 查搜索缓存（B4：onlyKnowledge 纳入 key，避免工具/HTTP 两通道结果串缓存）
-      const cacheKey = `${query}||${maxResults}||${minScore}||${offset}||${options?.domain ?? ''}||${options?.onlyKnowledge ?? false}`;
+      const domainsKey = [...new Set(options?.domains ?? [])]
+        .filter(Boolean)
+        .sort()
+        .join('\u0001');
+      const cacheKey = `${query}||${maxResults}||${minScore}||${offset}||${options?.domain ?? ''}||${options?.onlyKnowledge ?? false}||${domainsKey}`;
       const cached = this.searchCache.get(cacheKey);
       if (cached) {
         knowledgeMonitor
@@ -768,6 +772,7 @@ export class KnowledgeRouter implements IKnowledgeSearch {
           for (const gr of graphResults) {
             if (!existingPaths.has(gr.docPath)) {
               merged.push(gr);
+              existingPaths.add(gr.docPath);
             }
           }
           // 图谱扩展同样受 domain/onlyKnowledge/minScore 约束
@@ -885,14 +890,17 @@ export class KnowledgeRouter implements IKnowledgeSearch {
       if (relatedEntities.size === 0) return [];
 
       const results: KnowledgeRoute[] = [];
+      const seenPaths = new Set<string>();
       for (const [entity, weight] of relatedEntities) {
         const entityLower = entity.toLowerCase();
         for (const doc of this.docs) {
           if (results.length >= maxResults) break;
+          if (seenPaths.has(doc.docPath)) continue;
           if (
             doc.content.toLowerCase().includes(entityLower) ||
             doc.title.toLowerCase().includes(entityLower)
           ) {
+            seenPaths.add(doc.docPath);
             results.push({
               docPath: doc.docPath,
               title: doc.title,

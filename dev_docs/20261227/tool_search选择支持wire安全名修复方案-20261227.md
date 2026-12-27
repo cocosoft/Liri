@@ -2,7 +2,7 @@
 
 - Issue: [#704](https://github.com/cocosoft/Liri/issues/704) `[bug][tools] tool_search select 不支持 wire 安全名，冒号命名空间工具按模型可见名选择失败`
 - 日期：2026-12-27
-- 状态：**实施中**
+- 状态：**已完成**（#704 已关闭）
 - 关联文件：
   - `app/src/tools/ToolSearchTool/ToolSearchTool.ts`
   - `app/tests/tools/toolSearchCoverage.test.ts`
@@ -64,4 +64,10 @@ const tool =
 
 ## 7. 实施结果
 
-（完成后回填）
+- 修复提交：`5bccf038a fix(tools): resolve wire-safe names in tool_search select (fixes #704)`
+- 变更文件：
+  - `app/src/tools/ToolSearchTool/ToolSearchTool.ts`：新增 `resolveToolForSelect()`（优先 `registry.getTool(name)` 解析真实名/别名/wire 安全名，校验仍在 `searchableTools` 内，回落 `findToolByName`），select 分支改用它；抽出 helper 保持 `execute` 复杂度不越界；
+  - `app/tests/tools/toolSearchCoverage.test.ts`：新增 `select:calendar_add` 命中真名 `calendar:add` 回归用例。
+- 测试（TDD 先 RED 后 GREEN）：`toolSearchCoverage` + 可见性报表/覆写 → **66 pass / 0 fail**（1718 expect）；RED 阶段返回 `matches: []` + `not_registered`。
+- Lint：改动文件 ESLint 通过（0 error / 0 warning）；类型检查 `app` 本组文件无错误。
+- 关闭 issue：#704。

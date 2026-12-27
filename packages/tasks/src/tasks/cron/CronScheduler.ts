@@ -1290,6 +1290,7 @@ export class CronScheduler implements SchedulerLifecycle {
     const maxErrors = job.maxConsecutiveErrors ?? 10;
     let nextRunAt: string | null = null;
     let autoDisabled = false;
+    const pausedDuringRun = freshJob?.state === CRON_JOB_STATE.paused;
 
     // 持久化执行结果
     await this.store.markJobRun(
@@ -1305,12 +1306,13 @@ export class CronScheduler implements SchedulerLifecycle {
       await this.store.updateConsecutiveErrors(job.id, 0, 0, 0);
 
       // BUG-3 fix: 成功后计算并更新下次运行时间（was: 执行前提前更新，失败时会错过调度）
-      const nextRun = this.computeNextRun(job);
-      if (nextRun) {
-        await this.store.updateNextRun(job.id, nextRun);
-        nextRunAt = nextRun;
-      } else {
-        nextRunAt = null;
+      // 运行期间已被暂停：保持 paused 且不写回 nextRunAt
+      if (!pausedDuringRun) {
+        const nextRun = this.computeNextRun(job);
+        if (nextRun) {
+          await this.store.updateNextRun(job.id, nextRun);
+          nextRunAt = nextRun;
+        }
       }
     } else {
       // 失败：递增连续错误计数
@@ -1322,18 +1324,20 @@ export class CronScheduler implements SchedulerLifecycle {
         job.scheduleErrorCount ?? 0
       );
 
-      // 达到阈值自动禁用（禁用后不再排下次运行）
+      // 达到阈值自动禁用（禁用后不再排下次运行）；运行期间已暂停则不改写状态/调度
       if (newErrors >= maxErrors) {
-        const reason = `连续失败 ${newErrors} 次（上限 ${maxErrors}）`;
-        await this.store.disableJob(job.id, reason);
-        autoDisabled = true;
-        nextRunAt = null;
-        this.emitCalendarStateChange(job.id, 'paused');
-        logger.warning(`[CronScheduler] 作业已自动禁用: ${reason}`, {
-          jobId: job.id,
-          name: job.name,
-        });
-      } else {
+        if (!pausedDuringRun) {
+          const reason = `连续失败 ${newErrors} 次（上限 ${maxErrors}）`;
+          await this.store.disableJob(job.id, reason);
+          autoDisabled = true;
+          nextRunAt = null;
+          this.emitCalendarStateChange(job.id, 'paused');
+          logger.warning(`[CronScheduler] 作业已自动禁用: ${reason}`, {
+            jobId: job.id,
+            name: job.name,
+          });
+        }
+      } else if (!pausedDuringRun) {
         // P1-2（2026-12-03）：统一失败分类 → 退避后再试（transient / rate_limit），
         // permanent 不额外退避（按原调度），避免"失败后立即被下一次 tick 重跑"。
         const retryDelay = retryDelayForFailure(
@@ -1368,7 +1372,7 @@ export class CronScheduler implements SchedulerLifecycle {
     // 2026-12-09（P0-3）：运行结束必须把 `running` 落回确定状态。
     // 原实现靠 `upsertJob` 整行覆盖“顺带”回 scheduled，状态路径不可依赖。
     // 连续失败自动禁用已原子收敛 paused，不再按 running 收尾覆盖。
-    if (!autoDisabled) {
+    if (!autoDisabled && !pausedDuringRun) {
       await this.finalizeRunState(job.id, nextState);
     }
     return nextRunAt;

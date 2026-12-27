@@ -1288,7 +1288,8 @@ export class MemoryStoreImpl implements MemoryStore {
           tags: data.tags,
           priority: data.priority,
           importance: data.importance,
-          expiresAt: data.expiresAt ? new Date(data.expiresAt) : undefined,
+          // GitHub #679：可选非法日期置 undefined（避免 Invalid Date 绕过过期/序列化异常）
+          expiresAt: parseOptionalDateValue(data.expiresAt),
           author: data.author,
           source: data.source,
           sessionId: data.sessionId,
@@ -1302,14 +1303,14 @@ export class MemoryStoreImpl implements MemoryStore {
           deprecatedBy: data.deprecatedBy,
           deprecatedAt: data.deprecatedAt,
           supersedes: data.supersedes,
-          verifiedAt: data.verifiedAt ? new Date(data.verifiedAt) : undefined,
+          verifiedAt: parseOptionalDateValue(data.verifiedAt),
           accessCount: data.accessCount,
           ruleNote: data.ruleNote
             ? ({
                 ...(data.ruleNote as Record<string, unknown>),
-                testedAt: data.ruleNote.testedAt
-                  ? new Date(data.ruleNote.testedAt)
-                  : undefined,
+                testedAt: parseOptionalDateValue(
+                  (data.ruleNote as { testedAt?: unknown }).testedAt
+                ),
               } as RuleNote)
             : undefined,
         }),

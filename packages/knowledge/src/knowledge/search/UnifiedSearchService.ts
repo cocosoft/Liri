@@ -269,8 +269,6 @@ export class UnifiedSearchService {
     const recordLimit = options?.recordLimit ?? 5;
     const sourceLimit = options?.sourceLimit ?? 5;
     const needsBaseFilter = !!options?.base;
-    const expandForBase = (n: number): number =>
-      needsBaseFilter ? Math.min(200, Math.max(n * 5, 20)) : n;
     let taggedPaths: Set<string> | null = null;
     try {
       taggedPaths = await this.resolveTaggedDocPaths(options?.tags);
@@ -281,12 +279,16 @@ export class UnifiedSearchService {
       taggedPaths = new Set();
     }
     const needsTagFilter = taggedPaths !== null;
+    const expandForFilters = (n: number): number =>
+      needsBaseFilter || needsTagFilter
+        ? Math.min(200, Math.max(n * 5, 20))
+        : n;
 
     const degraded: string[] = [];
     let docs: UnifiedSearchResult[] = [];
     try {
       docs = await this.searchInternal(query, {
-        limit: expandForBase(limit),
+        limit: expandForFilters(limit),
         offset: options?.offset ?? 0,
         domain: options?.domain,
         tags: options?.tags,
@@ -308,7 +310,7 @@ export class UnifiedSearchService {
     let rules: BucketedRuleItem[] = [];
     try {
       const rows = await getRuleStore().search(query, {
-        limit: expandForBase(ruleLimit),
+        limit: expandForFilters(ruleLimit),
         domain: options?.domain,
       });
       rules = rows
@@ -345,7 +347,7 @@ export class UnifiedSearchService {
     try {
       const rows = await getFAQService().search({
         query,
-        topK: faqLimit,
+        topK: expandForFilters(faqLimit),
         knowledgeBaseName:
           options?.base && options.base !== '根目录' ? options.base : undefined,
       });
@@ -374,7 +376,7 @@ export class UnifiedSearchService {
     try {
       const { getRecordStore } = await import('../record/RecordStore');
       const rows = await getRecordStore().search(query, {
-        limit: expandForBase(recordLimit),
+        limit: expandForFilters(recordLimit),
         domain: options?.domain,
       });
       records = rows
@@ -414,7 +416,10 @@ export class UnifiedSearchService {
         await import('@openliri/infra/environment');
       const knowledgeRoot = resolveKnowledgeDir();
       const sourceStore = getSourceChunkStore();
-      const fetchLimit = Math.min(200, Math.max(sourceLimit * 5, 20));
+      const fetchLimit = Math.min(
+        200,
+        Math.max(expandForFilters(sourceLimit), 20)
+      );
       const hits = await sourceStore.search(query, { limit: fetchLimit });
       for (const hit of hits) {
         if (sources.length >= sourceLimit) break;

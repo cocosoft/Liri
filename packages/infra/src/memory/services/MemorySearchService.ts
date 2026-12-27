@@ -445,12 +445,16 @@ export async function advancedSearchMemories(
   const global = await resolveGlobal();
   if (!global) return [];
 
+  // GitHub #1077：时间排序需要全量匹配候选，否则只会在相关性 top-N 内排序
+  const needsGlobalSort =
+    options.sortBy === 'createdAt' || options.sortBy === 'updatedAt';
   const hasPostFilters = Boolean(
     (options.tags?.length ?? 0) > 0 ||
       options.type ||
       options.startDate ||
       options.endDate ||
-      options.priority
+      options.priority ||
+      needsGlobalSort
   );
   const overFetch = hasPostFilters ? limit * 3 : limit;
   let memories: Memory[];

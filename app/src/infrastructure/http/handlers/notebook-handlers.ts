@@ -823,9 +823,16 @@ function normalizeNoteFolder(raw: unknown): string {
     if (!cleaned) {
       throw new MarkdownNoteError('Invalid folder segment', 400);
     }
+    if (Array.from(cleaned).length > 80) {
+      throw new MarkdownNoteError('folder segment too long (max 80)', 400);
+    }
     safeParts.push(cleaned);
   }
-  return safeParts.join(path.sep);
+  const joined = safeParts.join(path.sep);
+  if (Array.from(joined).length > 200) {
+    throw new MarkdownNoteError('folder too long (max 200)', 400);
+  }
+  return joined;
 }
 
 /** 移动 Markdown 笔记到同根目录下的子文件夹（创建缺失目录；拒绝穿越/越界） */
@@ -968,8 +975,7 @@ async function countStoredSnapshots(): Promise<number> {
     for (const dir of dirs) {
       if (!dir.isDirectory()) continue;
       try {
-        const files = await readdir(path.join(snapshotsRoot(), dir.name));
-        total += files.filter((name) => name.endsWith('.json')).length;
+        total += (await listSnapshotsForKey(dir.name)).length;
       } catch {
         // @ignore-catch — 单个笔记的快照目录不可读跳过
       }

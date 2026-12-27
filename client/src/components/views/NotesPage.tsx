@@ -108,6 +108,7 @@ export default function NotesPage() {
     useState<NoteCaptureSettings | null>(null);
   const [settingsBusy, setSettingsBusy] = useState(false);
   const requestSeq = useRef(0);
+  const listRequestSeq = useRef(0);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const applyDetail = useCallback((detail: NotebookDetail) => {
@@ -183,7 +184,10 @@ export default function NotesPage() {
     [applyDetail, applyDraftIfAny],
   );
 
-  const refreshList = useCallback(async () => {
+  const refreshList = useCallback(async (): Promise<
+    NotebookSummary[] | null
+  > => {
+    const seq = ++listRequestSeq.current;
     setLoading(true);
     setError(null);
     try {
@@ -193,6 +197,7 @@ export default function NotesPage() {
       const list = await notebookService.listNotes(
         Object.keys(params).length > 0 ? params : undefined,
       );
+      if (seq !== listRequestSeq.current) return null;
       let merged = list;
       try {
         const stored = JSON.parse(
@@ -200,10 +205,12 @@ export default function NotesPage() {
         ) as unknown;
         if (Array.isArray(stored)) {
           for (const p of stored) {
+            if (seq !== listRequestSeq.current) return null;
             if (typeof p !== "string" || !p.trim()) continue;
             if (merged.some((n) => n.path === p)) continue;
             try {
               const detail = await notebookService.openMarkdown(p);
+              if (seq !== listRequestSeq.current) return null;
               merged = [...merged, detailToSummary(detail)];
             } catch {
               // @ignore-catch — 文件已不存在或不可访问，忽略过期最近记录
@@ -213,12 +220,28 @@ export default function NotesPage() {
       } catch {
         // @ignore-catch — localStorage 不可用时不阻断笔记列表
       }
-      merged = [...merged].sort((a, b) =>
-        b.updatedAt.localeCompare(a.updatedAt),
-      );
+      if (seq !== listRequestSeq.current) return null;
+      const normalizedTag = tagFilter.trim().toLowerCase();
+      merged = merged
+        .filter((note) => {
+          if (scopeFilter && (note.scope ?? "user") !== scopeFilter) {
+            return false;
+          }
+          if (
+            normalizedTag &&
+            !(note.tags ?? []).some(
+              (tag) => tag.toLowerCase() === normalizedTag,
+            )
+          ) {
+            return false;
+          }
+          return true;
+        })
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
       setNotes(merged);
       return merged;
     } catch (e) {
+      if (seq !== listRequestSeq.current) return null;
       setError(e instanceof Error ? e.message : String(e));
       handleClientError(e, {
         module: "views:NotesPage",
@@ -226,7 +249,7 @@ export default function NotesPage() {
       });
       return [];
     } finally {
-      setLoading(false);
+      if (seq === listRequestSeq.current) setLoading(false);
     }
   }, [scopeFilter, tagFilter]);
 
@@ -304,7 +327,7 @@ export default function NotesPage() {
     let cancelled = false;
     (async () => {
       const list = await refreshList();
-      if (cancelled) return;
+      if (cancelled || list === null) return;
       if (list.length > 0) {
         void loadDetail(list[0].id);
       } else {
@@ -620,6 +643,7 @@ export default function NotesPage() {
         );
       }
       const list = await refreshList();
+      if (list === null) return;
       const currentDeleted =
         selectedId !== null && result.deleted.includes(selectedId);
       if (currentDeleted) {
@@ -649,6 +673,7 @@ export default function NotesPage() {
       clearNoteDraft(selectedId);
       toastInfo(t("notebookNotes.deleted"));
       const list = await refreshList();
+      if (list === null) return;
       if (list.length > 0) {
         void loadDetail(list[0].id);
       } else {
@@ -747,7 +772,7 @@ export default function NotesPage() {
       toastInfo(t("notebookNotes.trashRestored"));
       setTrashItems(await notebookService.listTrash());
       const list = await refreshList();
-      if (list.length > 0) void loadDetail(list[0].id);
+      if (list !== null && list.length > 0) void loadDetail(list[0].id);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       handleClientError(e, {

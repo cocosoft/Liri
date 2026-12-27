@@ -396,16 +396,20 @@ async function collectExistingNoteTexts(
         const parsed = JSON.parse(raw) as {
           cells?: Array<{
             cell_type?: string;
+            type?: string;
             source?: string[] | string;
+            content?: string;
           }>;
         };
         const text = (parsed.cells ?? [])
-          .filter((cell) => cell.cell_type === 'markdown')
-          .map((cell) =>
-            Array.isArray(cell.source)
-              ? cell.source.join('')
-              : (cell.source ?? '')
+          .filter(
+            (cell) => cell.cell_type === 'markdown' || cell.type === 'markdown'
           )
+          .map((cell) => {
+            if (Array.isArray(cell.source)) return cell.source.join('');
+            if (typeof cell.source === 'string') return cell.source;
+            return typeof cell.content === 'string' ? cell.content : '';
+          })
           .join('\n\n');
         result.push({ path: fullPath, text, autoMemory: false });
       } else {

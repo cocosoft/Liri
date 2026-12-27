@@ -203,7 +203,16 @@ export class ProjectHistoryStore {
 
     return Array.from(groups.entries())
       .map(([sessionId, items]) => {
-        const dates = [...new Set(items.map((i) => i.ts.slice(0, 10)))]
+        const dates = [
+          ...new Set(
+            items.map((i) => {
+              const parsed = new Date(i.ts);
+              return Number.isNaN(parsed.getTime())
+                ? i.ts.slice(0, 10)
+                : formatLocalDate(parsed);
+            })
+          ),
+        ]
           .sort()
           .reverse();
         return {

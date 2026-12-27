@@ -16,9 +16,8 @@ export type { LogSource, StructuredLogEntry };
 export const MODULE_LOG_MEMORY: StructuredLogEntry[] = [];
 export const MAX_MEMORY_ENTRIES = 1000;
 
-/** P2-2.10: 日志去重 — 已记录的 logEntryId 集合（滑动窗口） */
+/** P2-2.10: 日志去重 — 已记录的 logEntryId 集合（与内存窗口同步） */
 const dedupSet = new Set<string>();
-const MAX_DEDUP_SIZE = 2000;
 
 /**
  * 当前请求身份对应的日志租户归属。
@@ -74,17 +73,12 @@ export function appendLogEntry(entry: StructuredLogEntry): void {
   }
   dedupSet.add(entryId);
 
-  // 滑动窗口限制去重集合大小
-  if (dedupSet.size > MAX_DEDUP_SIZE) {
-    const oldest = MODULE_LOG_MEMORY[0];
-    if (oldest) {
-      dedupSet.delete(getLogEntryId(oldest));
-    }
-  }
-
   MODULE_LOG_MEMORY.push(scopedEntry);
   if (MODULE_LOG_MEMORY.length > MAX_MEMORY_ENTRIES) {
-    MODULE_LOG_MEMORY.shift();
+    const removed = MODULE_LOG_MEMORY.shift();
+    if (removed) {
+      dedupSet.delete(getLogEntryId(removed));
+    }
   }
 }
 
@@ -93,6 +87,7 @@ export function appendLogEntry(entry: StructuredLogEntry): void {
  */
 export function clearLogMemory(): void {
   MODULE_LOG_MEMORY.length = 0;
+  dedupSet.clear();
 }
 
 /**

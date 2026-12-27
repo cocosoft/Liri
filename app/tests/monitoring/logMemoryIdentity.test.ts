@@ -4,6 +4,7 @@ import {
   appendLogEntry,
   clearLogMemory,
   getLogEntryId,
+  MAX_MEMORY_ENTRIES,
   MODULE_LOG_MEMORY,
 } from '@openliri/infra/monitoring/logs/LogMemory';
 
@@ -57,6 +58,37 @@ describe('日志身份键（去重/查询 ID）', () => {
     appendLogEntry(makeEntry({ data: { requestId: 'same' } }));
 
     expect(MODULE_LOG_MEMORY).toHaveLength(1);
+  });
+
+  it('clearLogMemory 同步清空去重集合：清空后同一条日志可重新记录', () => {
+    const entry = makeEntry({ message: 'after-clear' });
+    appendLogEntry(entry);
+    expect(MODULE_LOG_MEMORY).toHaveLength(1);
+
+    clearLogMemory();
+    expect(MODULE_LOG_MEMORY).toHaveLength(0);
+
+    appendLogEntry(entry);
+    expect(MODULE_LOG_MEMORY).toHaveLength(1);
+    expect(MODULE_LOG_MEMORY[0]?.message).toBe('after-clear');
+  });
+
+  it('内存窗口淘汰条目时释放去重 ID：淘汰后同一条日志可重新记录', () => {
+    const first = makeEntry({ message: 'first-evicted' });
+    appendLogEntry(first);
+    for (let i = 0; i < MAX_MEMORY_ENTRIES; i += 1) {
+      appendLogEntry(makeEntry({ message: `filler-${i}` }));
+    }
+    expect(MODULE_LOG_MEMORY).toHaveLength(MAX_MEMORY_ENTRIES);
+    expect(
+      MODULE_LOG_MEMORY.some((item) => item.message === 'first-evicted')
+    ).toBe(false);
+
+    appendLogEntry(first);
+    expect(MODULE_LOG_MEMORY).toHaveLength(MAX_MEMORY_ENTRIES);
+    expect(
+      MODULE_LOG_MEMORY.some((item) => item.message === 'first-evicted')
+    ).toBe(true);
   });
 
   it('data 不可序列化时不抛异常且参与身份区分', () => {

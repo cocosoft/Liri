@@ -503,8 +503,16 @@ export async function handleUpdateAgentRole(
       return;
     }
 
-    // T5：仅当本次提交了 `model` 才校验（`undefined` ⇒ 不动该字段）
-    const modelError = await validateAgentRoleModel(data.model);
+    // T5：仅当本次提交了 `model` 才校验；提交值与现有值相同 ⇒ 视为未变更，
+    // 不因已停用/失效模型阻断名称等其他字段更新（issue #715）
+    const submittedModel =
+      typeof data.model === 'string' ? data.model.trim() : undefined;
+    const existingModel = (existing.model ?? '').trim();
+    const modelUnchanged =
+      submittedModel !== undefined && submittedModel === existingModel;
+    const modelError = modelUnchanged
+      ? null
+      : await validateAgentRoleModel(data.model);
     if (modelError) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: modelError }));

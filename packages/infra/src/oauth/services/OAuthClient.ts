@@ -310,7 +310,10 @@ export class OAuthClient {
         port: parsedUrl.port || (isHttps ? 443 : 80),
         path: parsedUrl.pathname + parsedUrl.search,
         method: 'POST',
-        headers,
+        headers: {
+          'Content-Length': Buffer.byteLength(payload, 'utf8').toString(),
+          ...headers,
+        },
         timeout: this.defaultTimeout,
       };
 

@@ -22,11 +22,11 @@
 - 保留 `clientId` 参数覆盖优先级逻辑（`options.clientId || config.clientId`）。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：本地 HTTP server 接收设备授权请求（返回最小 device_code/user_code/verification_uri JSON），调用 `flow.startDeviceAuthorization({ additionalParams: { client_id:'evil', scope:'admin', grant_type:'x', audience:'api' } })`；断言表单 `client_id` 为配置值、`scope` 为配置 scopes、`audience=api`；当前被覆盖失败。
-- [ ] **Step 2: 验证失败**：client_id/scope 被 evil 覆盖。
-- [ ] **Step 3: 最小实现**：保留键跳过。
-- [ ] **Step 4: 验证通过**：新测试。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 1: 写失败测试**：本地 HTTP server 接收设备授权请求（返回最小 device_code/user_code/verification_uri JSON），调用 `flow.startDeviceAuthorization({ additionalParams: { client_id:'evil', scope:'admin', grant_type:'x', audience:'api' } })`；断言表单 `client_id` 为配置值、`scope` 为配置 scopes、`audience=api`；当前被覆盖失败。
+- [x] **Step 2: 验证失败**：client_id/scope 被 evil 覆盖。
+- [x] **Step 3: 最小实现**：保留键跳过。
+- [x] **Step 4: 验证通过**：新测试。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ### Task 2（TDD）：OAuthClient POST Content-Length
 
@@ -39,11 +39,11 @@
 - `httpPostForm` / `httpPostJson` 均经该函数，自动获得正确字节长度。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：现有本地 HTTP server 捕获 OAuthClient exchange/refresh/revoke 请求，断言 `req.headers['content-length']` 等于 `Buffer.byteLength(req.body)`；当前 header 缺失（undefined）失败。
-- [ ] **Step 2: 验证失败**：捕获不到 content-length。
-- [ ] **Step 3: 最小实现**：postWithBody 添加 Content-Length。
-- [ ] **Step 4: 验证通过**：`oauthTokenProtocol` / `oauthTokenLifecycle` / 新设备流测试。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 1: 写失败测试**：现有本地 HTTP server 捕获 OAuthClient exchange/refresh/revoke 请求，断言 `req.headers['content-length']` 等于 `Buffer.byteLength(req.body)`；当前 header 缺失（undefined）失败。
+- [x] **Step 2: 验证失败**：捕获不到 content-length。
+- [x] **Step 3: 最小实现**：postWithBody 添加 Content-Length。
+- [x] **Step 4: 验证通过**：`oauthTokenProtocol` / `oauthTokenLifecycle` / 新设备流测试。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

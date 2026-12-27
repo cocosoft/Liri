@@ -87,6 +87,9 @@ describe('OAuthClient 表单编码（issue #127）', () => {
     expect(String(req.headers['content-type'])).toContain(
       'application/x-www-form-urlencoded'
     );
+    expect(req.headers['content-length']).toBe(
+      String(Buffer.byteLength(req.body, 'utf8'))
+    );
     expect(req.body.trim().startsWith('{')).toBe(false);
     const params = new URLSearchParams(req.body);
     expect(params.get('grant_type')).toBe('authorization_code');

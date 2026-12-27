@@ -851,8 +851,13 @@ export class MemoryManagerImpl
     const allMemories = await this.getAllMemories();
     const now = Date.now();
     return allMemories.filter((m) => {
-      const ageMs = now - Math.max(m.createdAt.getTime(), m.updatedAt.getTime());
       const ttlMs = this.getMemoryTTL(m);
+      // GitHub #239：显式 expiresAt 优先（与 cleanupExpiredMemories 同口径）
+      const expiresAt = m.metadata.expiresAt
+        ? new Date(m.metadata.expiresAt).getTime()
+        : Number.NaN;
+      if (Number.isFinite(expiresAt)) return expiresAt - now <= ttlMs * 0.2;
+      const ageMs = now - Math.max(m.createdAt.getTime(), m.updatedAt.getTime());
       return ageMs > ttlMs * 0.8;
     });
   }

@@ -508,6 +508,7 @@ export class PluginCommandLoader implements CommandLoader {
 export class CommandLoaderRegistry {
   private loaders: CommandLoader[] = [];
   private loadErrors: Map<string, string> = new Map();
+  private loadedCommandNames: string[] = [];
 
   registerLoader(loader: CommandLoader): void {
     this.loaders.push(loader);
@@ -551,6 +552,8 @@ export class CommandLoaderRegistry {
       }
     }
 
+    this.loadedCommandNames = allCommands.map((command) => command.name);
+
     return { commands: allCommands, errors: allErrors };
   }
 
@@ -560,7 +563,7 @@ export class CommandLoaderRegistry {
 
   getLoadStatus(): CommandLoadStatus {
     return {
-      loaded: [],
+      loaded: [...this.loadedCommandNames],
       failed: Array.from(this.loadErrors.entries()).map(([name, error]) => ({
         name,
         error,

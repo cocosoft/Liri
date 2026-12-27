@@ -277,6 +277,12 @@ export interface CoreApiAppDeps {
   pluginAdminPort?: () => Promise<PluginAdminPort>;
   /** 2026-12-27（P1-2 切片 7）：聊天请求归一化门面（infrastructure -> ai/chat 收口） */
   chatRequestOps?: () => Promise<ChatRequestOpsPort>;
+  /** 2026-12-27（P1-2 切片 8）：A2A 对外面端口门面（runtime -> agent 收口） */
+  a2aPort?: () => Promise<A2APort>;
+  /** 2026-12-27（P1-2 切片 8）：fast-mode 状态解析门面（runtime -> agent 收口） */
+  fastModeState?: (input: {
+    globalConfig?: unknown;
+  }) => Promise<{ enabled: boolean }>;
 }
 
 let _registeredAppDeps: CoreApiAppDeps | undefined;
@@ -410,6 +416,17 @@ export class CoreAPIImpl implements CoreAPI {
     getSmartRouter: () => this.smartRouter,
     setLastRouteDecision: (decision) => {
       this.lastRouteDecision = decision;
+    },
+    fastModeState: async (input) => {
+      const facade = this.appDeps.fastModeState;
+      if (!facade) {
+        throw new AppError(
+          'CoreAPIImpl: fastModeState 门面未注入（组合根未调用 setCoreApiAppDeps）',
+          ErrorCategory.EXECUTION,
+          ErrorSeverity.HIGH
+        );
+      }
+      return facade(input);
     },
   });
   /** S2（2026-11-19）：流式对话实现（外迁 `chatStreamOps.ts`） */
@@ -844,7 +861,7 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   async getA2APort(): Promise<A2APort> {
-    return this.domainSnapshotOps.getA2APort();
+    return this.requireAppFacade('a2aPort', this.appDeps.a2aPort);
   }
 
   async getBridgePort(): Promise<BridgePort> {

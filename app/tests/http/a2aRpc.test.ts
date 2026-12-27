@@ -27,7 +27,21 @@ import {
   dispatchA2ARoutes,
   setA2ADelegator,
 } from '../../src/infrastructure/http/handlers/routes/a2a-routes';
-import { createHandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
+
+import { setCoreApiAppDeps } from '../../src/runtime/api/CoreAPIImpl';
+import {
+  createA2APortFacade,
+  createFastModeStateFacade,
+} from '../../src/entrypoints/coreApiAppDepsFacades';
+import { minimalCoreApiAppDeps } from '../helpers/coreApiAppDeps';
+
+// 2026-12-27（P1-2 切片 8）：A2A 路由经组合根门面取 getA2APort ⇒ 装配最小依赖
+setCoreApiAppDeps(
+  minimalCoreApiAppDeps({
+    a2aPort: createA2APortFacade(),
+    fastModeState: createFastModeStateFacade(),
+  })
+);import { createHandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
 import { a2aTaskStore } from '@openliri/agent/a2a/taskStore';
 
 const RPC_PATH = '/v1/a2a/rpc';

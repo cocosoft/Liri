@@ -61,6 +61,9 @@ export interface LlmChatOpsDeps {
   setLlmReady(ready: boolean): void;
   getSmartRouter(): SmartRouter | null;
   setLastRouteDecision(decision: RouteDecision | null): void;
+  fastModeState(input: {
+    globalConfig?: unknown;
+  }): Promise<{ enabled: boolean }>;
 }
 
 /**
@@ -247,12 +250,11 @@ export class LlmChatOps {
     //
     // 注：`fastMode` 在 `GlobalConfig` 里走**索引签名兜底**（与 `Fast.ts` 的读写同一口径）；
     // 不补类型声明是为守住启动面棘轮（`config/types.ts` 属 eager 图，任何字节增长都要重下基线）。
-    const { resolveFastModeState } =
-      await import('@modules/agent/fast-mode/index.js');
     const globalConfig = configManager.getGlobalConfig() as {
       fastMode?: boolean | string | null;
     };
-    const fastState = resolveFastModeState({
+    const resolveFastModeState = this.deps.fastModeState;
+    const fastState = await resolveFastModeState({
       globalConfig: globalConfig.fastMode,
     });
     if (fastState.enabled) {

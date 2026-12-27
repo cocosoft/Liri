@@ -52,6 +52,7 @@ import {
   matchesKnowledgeTags,
   normalizeFilterTagList,
   normalizeFilterList,
+  normalizeOptionalString,
 } from './search/routerText';
 import { mergeRrfResults } from './search/routerMerge';
 import { keywordSearchRoutes } from './search/routerKeyword';
@@ -698,6 +699,8 @@ export class KnowledgeRouter implements IKnowledgeSearch {
     options = options
       ? {
           ...options,
+          base: normalizeOptionalString(options.base),
+          domain: normalizeOptionalString(options.domain),
           tags: normalizeFilterTagList(options.tags),
           domains: normalizeFilterList(options.domains),
         }

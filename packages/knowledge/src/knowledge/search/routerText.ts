@@ -51,23 +51,34 @@ export function escapeLikePattern(value: string): string {
   return value.replace(/[\\%_]/g, '\\$&');
 }
 
+/** 归一化可选字符串过滤值：仅非空字符串生效（trim），其它类型视为未设置 */
+export function normalizeOptionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0
+    ? value.trim()
+    : undefined;
+}
+
 /** 文档相对路径是否属于指定知识域（与 KnowledgeRouter 的 domains/<name> 口径一致） */
 export function matchesKnowledgeDomain(
   docPath: string,
   domain?: string
 ): boolean {
-  if (!domain) return true;
+  const normalizedDomain = normalizeOptionalString(domain);
+  if (!normalizedDomain) return true;
   const normalized = docPath.replace(/\\/g, '/');
   const match = normalized.match(/(?:^|\/)domains\/([^/]+)(?:\/|$)/);
-  return match?.[1] === domain;
+  return match?.[1] === normalizedDomain;
 }
 
 /** 文档相对路径是否属于指定知识库 base（'根目录' 仅无目录层级文档） */
 export function matchesKnowledgeBase(docPath: string, base?: string): boolean {
-  if (!base) return true;
+  const normalizedBase = normalizeOptionalString(base);
+  if (!normalizedBase) return true;
   const normalized = docPath.replace(/\\/g, '/');
-  if (base === '根目录') return !normalized.includes('/');
-  return normalized === base || normalized.startsWith(`${base}/`);
+  if (normalizedBase === '根目录') return !normalized.includes('/');
+  return (
+    normalized === normalizedBase || normalized.startsWith(`${normalizedBase}/`)
+  );
 }
 
 /** 归一化标签过滤输入：接受字符串数组或逗号分隔字符串；其它类型视为未设置 */

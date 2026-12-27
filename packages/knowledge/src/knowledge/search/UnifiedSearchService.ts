@@ -39,6 +39,7 @@ import {
   matchesKnowledgeDomain,
   matchesKnowledgeTags,
   normalizeFilterTagList,
+  normalizeOptionalString,
 } from './routerText';
 
 const logger = getLogger('knowledge:search:unified');
@@ -136,9 +137,12 @@ export function strengthLabel(s: string): string {
 
 /** B8：base 前缀过滤（"根目录"/缺省视为不限），与 handler 层 inBase 语义一致 */
 function baseMatches(value: string, base?: string): boolean {
-  if (!base) return true;
-  if (base === '根目录') return !value.includes('/') && !value.includes('\\');
-  return value === base || value.startsWith(`${base}/`);
+  const normalizedBase = normalizeOptionalString(base);
+  if (!normalizedBase) return true;
+  if (normalizedBase === '根目录') {
+    return !value.includes('/') && !value.includes('\\');
+  }
+  return value === normalizedBase || value.startsWith(`${normalizedBase}/`);
 }
 
 /** 分页/分桶条数收敛：有限数 floor 后钳制 [1,200]，非法值回退默认 */
@@ -202,12 +206,14 @@ export class UnifiedSearchService {
   ): Promise<UnifiedSearchResult[]> {
     const limit = safeLimit(options?.limit, 10);
     const offset = safeOffset(options?.offset);
+    const domain = normalizeOptionalString(options?.domain);
+    const tagList = normalizeFilterTagList(options?.tags);
     const results = await this.router.search(query, {
       maxResults: limit,
       minScore: 0.05,
       offset,
-      domain: options?.domain,
-      ...(options?.tags?.length ? { tags: options.tags } : {}),
+      domain,
+      ...(tagList ? { tags: tagList } : {}),
     });
 
     return results.map((route: KnowledgeRoute) => ({
@@ -286,7 +292,9 @@ export class UnifiedSearchService {
     const faqLimit = safeLimit(options?.faqLimit, 5);
     const recordLimit = safeLimit(options?.recordLimit, 5);
     const sourceLimit = safeLimit(options?.sourceLimit, 5);
-    const needsBaseFilter = !!options?.base;
+    const base = normalizeOptionalString(options?.base);
+    const domain = normalizeOptionalString(options?.domain);
+    const needsBaseFilter = !!base;
     const tagList = normalizeFilterTagList(options?.tags);
     let taggedPaths: Set<string> | null = null;
     try {
@@ -309,12 +317,12 @@ export class UnifiedSearchService {
       docs = await this.searchInternal(query, {
         limit: expandForFilters(limit),
         offset,
-        domain: options?.domain,
+        domain,
         tags: tagList,
       });
       if (needsBaseFilter) {
         docs = docs
-          .filter((d) => baseMatches(d.docPath ?? '', options?.base))
+          .filter((d) => baseMatches(d.docPath ?? '', base))
           .slice(0, limit);
       }
     } catch (err) {
@@ -330,10 +338,10 @@ export class UnifiedSearchService {
     try {
       const rows = await getRuleStore().search(query, {
         limit: expandForFilters(ruleLimit),
-        domain: options?.domain,
+        domain,
       });
       rules = rows
-        .filter((r) => baseMatches(r.sourceFile, options?.base))
+        .filter((r) => baseMatches(r.sourceFile, base))
         .filter(
           (r) =>
             !needsTagFilter ||
@@ -367,8 +375,7 @@ export class UnifiedSearchService {
       const rows = await getFAQService().search({
         query,
         topK: expandForFilters(faqLimit),
-        knowledgeBaseName:
-          options?.base && options.base !== '根目录' ? options.base : undefined,
+        knowledgeBaseName: base && base !== '根目录' ? base : undefined,
       });
       faqs = rows
         .filter((f) => matchesKnowledgeTags(f.tags, tagList))
@@ -396,10 +403,10 @@ export class UnifiedSearchService {
       const { getRecordStore } = await import('../record/RecordStore');
       const rows = await getRecordStore().search(query, {
         limit: expandForFilters(recordLimit),
-        domain: options?.domain,
+        domain,
       });
       records = rows
-        .filter((r) => baseMatches(r.sourceFile, options?.base))
+        .filter((r) => baseMatches(r.sourceFile, base))
         .filter(
           (r) =>
             !needsTagFilter ||
@@ -464,8 +471,8 @@ export class UnifiedSearchService {
             error: err instanceof Error ? err.message : String(err),
           });
         }
-        if (!matchesKnowledgeDomain(docPath, options?.domain)) continue;
-        if (!baseMatches(docPath, options?.base)) continue;
+        if (!matchesKnowledgeDomain(docPath, domain)) continue;
+        if (!baseMatches(docPath, base)) continue;
         if (
           needsTagFilter &&
           !this.sourceMatchesTaggedPaths(docPath, taggedPaths!)

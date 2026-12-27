@@ -105,7 +105,30 @@ export class GlossaryManager {
    * 添加单条术语
    */
   addEntry(entry: GlossaryEntry): boolean {
-    const pairKey = this.pairKey(entry.sourceLang, entry.targetLang);
+    const sourceLang = entry?.sourceLang;
+    const targetLang = entry?.targetLang;
+    const sourceTerm = entry?.sourceTerm;
+    const targetTerm = entry?.targetTerm;
+    if (
+      typeof sourceLang !== 'string' ||
+      typeof targetLang !== 'string' ||
+      typeof sourceTerm !== 'string' ||
+      typeof targetTerm !== 'string' ||
+      !sourceLang.trim() ||
+      !targetLang.trim() ||
+      !sourceTerm.trim() ||
+      !targetTerm.trim()
+    ) {
+      return false;
+    }
+
+    const normalized = {
+      sourceLang: sourceLang.trim(),
+      targetLang: targetLang.trim(),
+      sourceTerm: sourceTerm.trim(),
+      targetTerm: targetTerm.trim(),
+    };
+    const pairKey = this.pairKey(normalized.sourceLang, normalized.targetLang);
 
     if (!this.glossaries.has(pairKey)) {
       this.glossaries.set(pairKey, new Map());
@@ -113,13 +136,13 @@ export class GlossaryManager {
 
     const langGlossary = this.glossaries.get(pairKey)!;
 
-    const isUpdate = langGlossary.has(entry.sourceTerm);
+    const isUpdate = langGlossary.has(normalized.sourceTerm);
     if (!isUpdate && langGlossary.size >= MAX_GLOSSARY_ENTRIES) {
       logger.warning(`术语表已满 (${MAX_GLOSSARY_ENTRIES} 条)，忽略新条目`);
       return false;
     }
 
-    langGlossary.set(entry.sourceTerm, entry.targetTerm);
+    langGlossary.set(normalized.sourceTerm, normalized.targetTerm);
     return true;
   }
 

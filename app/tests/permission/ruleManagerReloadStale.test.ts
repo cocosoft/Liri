@@ -83,6 +83,23 @@ describe('RuleManager 删除/损坏重载（issue #389）', () => {
     expect(manager.getRules().map((rule) => rule.id)).toEqual(['r3']);
   });
 
+  it('数组内元素畸形规则 fail-closed 且不污染内存（issue #580）', () => {
+    const { file, manager } = setup();
+    for (const payload of ['[null]', '[1]', '[{}]']) {
+      writeFileSync(file, payload);
+      manager.loadRules();
+      expect(manager.getRules()).toEqual([]);
+      manager.addRule(makeRule('r-add', 'bash'));
+      expect(readFileSync(file, 'utf8')).toBe(payload);
+    }
+    writeFileSync(
+      file,
+      JSON.stringify([makeRule('r-ok', 'bash')], null, 2)
+    );
+    manager.loadRules();
+    expect(manager.getRules().map((rule) => rule.id)).toEqual(['r-ok']);
+  });
+
   it('文件损坏后清空内存并拒绝覆盖写；修复后可恢复', () => {
     const { file, manager } = setup();
     writeFileSync(file, '{bad');

@@ -242,6 +242,24 @@ export function findDuplicateRules(
 /**
  * 规则管理器类
  */
+function isValidRuleRecord(value: unknown): value is PermissionRule {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  const id = record['id'];
+  const behavior = record['behavior'];
+  const toolName = record['toolName'];
+  return (
+    typeof id === 'string' &&
+    id.length > 0 &&
+    typeof behavior === 'string' &&
+    behavior.length > 0 &&
+    typeof toolName === 'string' &&
+    toolName.length > 0
+  );
+}
+
 export class RuleManager {
   /**
    * R5（2026-11-17）：用给定规则集构造**内存态**实例（不读盘、不写盘）。
@@ -338,10 +356,12 @@ export class RuleManager {
       if (existsSync(this.ruleSource)) {
         const rulesData = readFileSync(this.ruleSource, 'utf8');
         const parsed: unknown = JSON.parse(rulesData);
-        if (!Array.isArray(parsed)) {
-          throw new Error('规则文件格式非法：期望规则数组');
+        if (!Array.isArray(parsed) || !parsed.every(isValidRuleRecord)) {
+          throw new Error(
+            '规则文件格式非法：期望规则数组且每条含有效 id/behavior/toolName'
+          );
         }
-        this.rules = parsed as PermissionRule[];
+        this.rules = parsed;
         // P2-5: 记录文件 hash，供外部修改检测比对
         this.rulesFileHash = this.computeHash(rulesData);
         // 2026-11-26：读成功即视为"快照来自该文件" —— 必须在下方的迁移/去重回写之前置位，

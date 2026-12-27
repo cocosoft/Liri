@@ -46,6 +46,21 @@ export interface ArchiveCandidate {
 }
 
 /**
+ * 自动归档候选来源的最小记忆信息（GitHub #145）。
+ * `updatedAt` 为最近活跃时间；`isPinned` / `importance` 用于保护高价值记忆。
+ */
+export interface ArchiveMemoryInput {
+  id: string;
+  createdAt: number;
+  updatedAt?: number;
+  isPinned?: boolean;
+  importance?: number;
+}
+
+/** 自动归档保护阈值：与保留上限淘汰保护同口径（importance >= 0.7 不自动归档） */
+const AUTO_ARCHIVE_PROTECTED_IMPORTANCE = 0.7;
+
+/**
  * 自动归档配置
  */
 export interface AutoArchiveConfig {
@@ -58,10 +73,10 @@ export interface AutoArchiveConfig {
   /** 单次最大归档数量 */
   maxArchiveBatch: number;
   /**
-   * 记忆来源回调（自动归档必需）：返回待检查的记忆 id 与创建时间戳。
+   * 记忆来源回调（自动归档必需）：返回待检查记忆的 id、时间与保护信息。
    * 缺省时自动归档无候选可查，只记 warn，不假装已归档。
    */
-  getMemories?: () => Promise<Array<{ id: string; createdAt: number }>>;
+  getMemories?: () => Promise<ArchiveMemoryInput[]>;
   /** 归档回调函数 */
   onArchive?: (candidates: ArchiveCandidate[]) => Promise<void>;
   /** 归档前回调 */
@@ -453,7 +468,7 @@ export class MemoryAgeManager {
    * @returns 归档候选列表
    */
   async findArchiveCandidates(
-    memories?: Array<{ id: string; createdAt: number }>
+    memories?: ArchiveMemoryInput[]
   ): Promise<ArchiveCandidate[]> {
     // 如果没有提供记忆列表，返回空列表（实际使用时需要通过回调获取）
     if (!memories || memories.length === 0) {
@@ -463,9 +478,19 @@ export class MemoryAgeManager {
     const candidates: ArchiveCandidate[] = [];
 
     for (const memory of memories) {
-      const ageDays = this.memoryAgeDays(memory.createdAt);
+      // GitHub #145：置顶 / 高重要度记忆由保留策略保护，不参与自动归档
+      if (memory.isPinned) continue;
+      if ((memory.importance ?? 0.5) >= AUTO_ARCHIVE_PROTECTED_IMPORTANCE) {
+        continue;
+      }
+      // 年龄以最近活跃时间（updatedAt 优先）为准，避免"早期创建、近期更新"被误归档
+      const lastActivityMs = Math.max(
+        memory.createdAt,
+        memory.updatedAt ?? memory.createdAt
+      );
+      const ageDays = this.memoryAgeDays(lastActivityMs);
       const freshness = this.getFreshness(ageDays);
-      const priority = this.getPriority(memory.createdAt);
+      const priority = this.getPriority(lastActivityMs);
 
       // 只有 stale 和 old 的记忆才需要归档
       if (freshness === 'stale' || freshness === 'old') {
@@ -490,9 +515,7 @@ export class MemoryAgeManager {
    * @param memories 记忆列表
    * @returns 归档的记忆数量
    */
-  async triggerArchive(
-    memories: Array<{ id: string; createdAt: number }>
-  ): Promise<number> {
+  async triggerArchive(memories: ArchiveMemoryInput[]): Promise<number> {
     // 归档来源由调用方传入；实际落盘由 onArchive 执行（见 init.ts 接线）
     logger.info('手动触发记忆归档');
     const startedAt = Date.now();
@@ -610,7 +633,7 @@ export function memoryDecay(
  * 便捷函数：查找归档候选
  */
 export async function findArchiveCandidates(
-  memories?: Array<{ id: string; createdAt: number }>
+  memories?: ArchiveMemoryInput[]
 ): Promise<ArchiveCandidate[]> {
   return memoryAgeManager.findArchiveCandidates(memories);
 }
@@ -633,7 +656,7 @@ export function stopAutoArchive(): void {
  * 便捷函数：手动触发归档
  */
 export async function triggerArchive(
-  memories: Array<{ id: string; createdAt: number }>
+  memories: ArchiveMemoryInput[]
 ): Promise<number> {
   return memoryAgeManager.triggerArchive(memories);
 }

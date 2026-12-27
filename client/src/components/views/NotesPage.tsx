@@ -128,13 +128,17 @@ export default function NotesPage() {
 
   const applyDraftIfAny = useCallback((detail: NotebookDetail): boolean => {
     const draft = readNoteDraft(detail.id);
-    if (!draftDiffersFromBaseline(draft, detail.title, detail.content)) {
+    const tagsValue = (detail.tags ?? []).join(", ");
+    if (
+      !draftDiffersFromBaseline(draft, detail.title, detail.content, tagsValue)
+    ) {
       clearNoteDraft(detail.id);
       setDraftRecovered(false);
       return false;
     }
     setTitle(draft!.title);
     setContent(draft!.content);
+    setTagsText(draft!.tags ?? tagsValue);
     setDraftRecovered(true);
     return true;
   }, []);
@@ -155,6 +159,7 @@ export default function NotesPage() {
     if (draft) {
       setTitle(draft.title);
       setContent(draft.content);
+      setTagsText(draft.tags ?? "");
       setDraftRecovered(true);
     } else {
       setTitle("");
@@ -427,11 +432,11 @@ export default function NotesPage() {
   useEffect(() => {
     if (selectedId === null && !editingNew) return;
     if (isDirty) {
-      writeNoteDraft(selectedId, { title, content });
+      writeNoteDraft(selectedId, { title, content, tags: tagsText });
     } else {
       clearNoteDraft(selectedId);
     }
-  }, [selectedId, editingNew, isDirty, title, content]);
+  }, [selectedId, editingNew, isDirty, title, content, tagsText]);
 
   const handleSave = useCallback(
     async (forceRevision?: string) => {
@@ -1259,6 +1264,7 @@ export default function NotesPage() {
                   onClick={() => {
                     setTitle(baselineTitle);
                     setContent(baselineContent);
+                    setTagsText(baselineTagsText);
                     setDraftRecovered(false);
                     clearNoteDraft(selectedId);
                   }}

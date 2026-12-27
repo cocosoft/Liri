@@ -1,13 +1,14 @@
 /**
  * notesDraft — 笔记未保存草稿的本地持久化（Task 3：切页/断线可恢复）
  *
- * 以 noteId（新建笔记用 null）为键写入 localStorage；仅保存标题与正文，
- * 读取时做结构校验，损坏数据按无草稿处理。
+ * 以 noteId（新建笔记用 null）为键写入 localStorage；保存标题、正文与标签文本，
+ * 读取时做结构校验，损坏数据按无草稿处理，旧草稿缺少 tags 时保持可选。
  */
 
 export interface NoteDraft {
   title: string;
   content: string;
+  tags?: string;
   savedAt: number;
 }
 
@@ -31,6 +32,7 @@ export function readNoteDraft(noteId: string | null): NoteDraft | null {
     return {
       title: parsed.title,
       content: parsed.content,
+      ...(typeof parsed.tags === "string" ? { tags: parsed.tags } : {}),
       savedAt: typeof parsed.savedAt === "number" ? parsed.savedAt : 0,
     };
   } catch {
@@ -41,12 +43,13 @@ export function readNoteDraft(noteId: string | null): NoteDraft | null {
 
 export function writeNoteDraft(
   noteId: string | null,
-  draft: { title: string; content: string },
+  draft: { title: string; content: string; tags?: string },
 ): void {
   try {
     const payload: NoteDraft = {
       title: draft.title,
       content: draft.content,
+      ...(typeof draft.tags === "string" ? { tags: draft.tags } : {}),
       savedAt: Date.now(),
     };
     localStorage.setItem(noteDraftKey(noteId), JSON.stringify(payload));
@@ -67,6 +70,12 @@ export function draftDiffersFromBaseline(
   draft: NoteDraft | null,
   title: string,
   content: string,
+  tags?: string,
 ): boolean {
-  return draft !== null && (draft.title !== title || draft.content !== content);
+  return (
+    draft !== null &&
+    (draft.title !== title ||
+      draft.content !== content ||
+      (tags !== undefined && (draft.tags ?? "") !== tags))
+  );
 }

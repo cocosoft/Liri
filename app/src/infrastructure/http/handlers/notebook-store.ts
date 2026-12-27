@@ -17,6 +17,7 @@ import {
   readdir,
   realpath,
   rename,
+  rm,
   stat,
   unlink,
   writeFile,
@@ -727,6 +728,27 @@ export function notebooksDataRoot(): string {
 
 export function snapshotsRoot(): string {
   return path.join(notebooksDataRoot(), SNAPSHOT_DIR_NAME);
+}
+
+/** 永久删除回收站条目后清理对应快照目录（失败仅 warning 不阻断回收站清理） */
+export async function removeSnapshotsForTrashItem(
+  meta: TrashNoteMeta
+): Promise<void> {
+  const key =
+    meta.format === 'markdown'
+      ? noteKeyFor('md', meta.originalPath)
+      : meta.notebookId
+        ? noteKeyFor('notebook', meta.notebookId)
+        : null;
+  if (!key) return;
+  try {
+    await rm(path.join(snapshotsRoot(), key), {
+      recursive: true,
+      force: true,
+    });
+  } catch (err) {
+    logger.warning('笔记快照目录清理失败', { key, error: String(err) });
+  }
 }
 
 export function trashRoot(): string {

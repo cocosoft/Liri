@@ -9,6 +9,11 @@ import { promisify } from 'node:util';
 import { existsSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { REQUEST_TIMEOUT } from '@openliri/infra/constants';
+import {
+  listWorktreeCleanups,
+  recordWorktreeCleanup,
+  type ProjectWorktreeCleanupRecord,
+} from './ProjectWorktreeCleanupLog';
 
 const execFileAsync = promisify(execFile);
 
@@ -41,11 +46,19 @@ export interface ProjectWorktreeEnvironmentSummary {
   lastRun?: ProjectWorktreeEnvironmentLastRun;
 }
 
+export interface ProjectWorktreeSnapshot {
+  hash: string;
+  subject: string;
+  committedAt: string;
+}
+
 export interface ProjectWorktreesResult {
   repoPath: string;
   isGitRepo: boolean;
   worktrees: ProjectWorktreeEntry[];
   environment?: ProjectWorktreeEnvironmentSummary;
+  snapshots?: ProjectWorktreeSnapshot[];
+  cleanupHistory?: ProjectWorktreeCleanupRecord[];
 }
 
 async function runGit(args: string[]): Promise<string> {
@@ -138,11 +151,32 @@ export async function handoffProjectWorktree(
 export async function removeProjectWorktree(
   repoPath: string,
   worktreePath: string,
-  options?: { snapshot?: boolean }
+  options?: { snapshot?: boolean; blockedReason?: string }
 ): Promise<ProjectWorktreeHandoffResult> {
+  const recordCleanup = (
+    status: ProjectWorktreeCleanupRecord['status'],
+    reason?: string,
+    snapshot?: string
+  ) =>
+    recordWorktreeCleanup(repoPath, {
+      worktreePath,
+      status,
+      ...(reason ? { reason: reason.slice(0, 500) } : {}),
+      ...(snapshot ? { snapshot } : {}),
+      recordedAt: Date.now(),
+    });
+  if (options?.blockedReason) {
+    recordCleanup('retained', options.blockedReason);
+    return {
+      ok: false,
+      message: '工作树清理被阻塞，已保留',
+      error: options.blockedReason,
+    };
+  }
   try {
     const { loadWorktreeEnvironment } = await import('@modules/workspaces');
     if (loadWorktreeEnvironment(repoPath)?.retainWorktrees === true) {
+      recordCleanup('retained', 'retained_by_config');
       return {
         ok: false,
         message: '工作树被项目环境配置标记为永久保留，未清理',
@@ -151,6 +185,7 @@ export async function removeProjectWorktree(
     }
   } catch {
     // @ignore-catch — 配置非法时 fail-closed 保留工作树，不执行删除
+    recordCleanup('retained', 'invalid_environment_config');
     return {
       ok: false,
       message: '工作树环境配置非法，已保留工作树',
@@ -181,6 +216,7 @@ export async function removeProjectWorktree(
         ).trim();
       }
     } catch (error) {
+      recordCleanup('failed', 'snapshot_failed');
       return {
         ok: false,
         message: `创建快照失败，已保留工作树：${
@@ -193,6 +229,17 @@ export async function removeProjectWorktree(
   const { exitWorktree } = await import('@modules/workspaces');
   const result = await exitWorktree(slug, false, repoPath);
   const ok = result.success === true;
+  if (ok) {
+    recordCleanup('removed', undefined, snapshotCommit);
+  } else {
+    const errorText = result.error ?? result.message ?? '清理失败';
+    const retained =
+      errorText.includes('未提交改动') ||
+      errorText.includes('永久保留') ||
+      errorText.includes('cleanup') ||
+      errorText.includes('环境配置');
+    recordCleanup(retained ? 'retained' : 'failed', errorText);
+  }
   return {
     ok,
     message: snapshotCommit
@@ -201,6 +248,162 @@ export async function removeProjectWorktree(
     ...(snapshotCommit ? { snapshot: snapshotCommit } : {}),
     ...(result.error ? { error: result.error } : {}),
   };
+}
+
+export interface ProjectWorktreeActionResult {
+  ok: boolean;
+  ran: boolean;
+  reason?: string;
+  message: string;
+  exitCode?: number | null;
+  timedOut?: boolean;
+}
+
+/**
+ * Issue #217：执行环境配置中的命名 action（仅受信工作区实际运行）。
+ */
+export async function runProjectWorktreeAction(
+  repoPath: string,
+  worktreePath: string,
+  action: string,
+  options?: { trusted?: boolean }
+): Promise<ProjectWorktreeActionResult> {
+  if (!/^[A-Za-z0-9_-]+$/.test(action)) {
+    return {
+      ok: false,
+      ran: false,
+      reason: 'invalid_action',
+      message: 'action 名称不合法，只允许字母、数字、连字符和下划线',
+    };
+  }
+  const tail = (text?: string): string => {
+    const trimmed = (text ?? '').trim();
+    return trimmed.length > 1000 ? `...${trimmed.slice(-1000)}` : trimmed;
+  };
+  try {
+    const mod = await import('@modules/workspaces');
+    let config: ReturnType<typeof mod.loadWorktreeEnvironment>;
+    try {
+      config = mod.loadWorktreeEnvironment(repoPath);
+    } catch (error) {
+      // @ignore-catch — 非法配置显式返回 invalid_config
+      return {
+        ok: false,
+        ran: false,
+        reason: 'invalid_config',
+        message: `工作树环境配置非法：${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      };
+    }
+    if (!config) {
+      return {
+        ok: false,
+        ran: false,
+        reason: 'no_config',
+        message: '工作树环境配置不存在',
+      };
+    }
+    if (!config.actions || !(action in config.actions)) {
+      return {
+        ok: false,
+        ran: false,
+        reason: 'no_action',
+        message: `未配置 action: ${action}`,
+      };
+    }
+    const trusted =
+      options?.trusted ?? (await mod.isWorktreeEnvironmentTrusted(repoPath));
+    const result = await mod.runWorktreeEnvironmentAction({
+      workspaceRoot: repoPath,
+      worktreePath,
+      action,
+      trusted,
+    });
+    const output = [tail(result.stdout), tail(result.stderr)]
+      .filter((part) => part.length > 0)
+      .join('\n');
+    if (!result.ran) {
+      const reason = result.reason ?? 'script_failed';
+      return {
+        ok: false,
+        ran: false,
+        reason,
+        message:
+          reason === 'untrusted'
+            ? '工作区未受信，已跳过执行 action'
+            : reason === 'no_script'
+              ? 'action 未配置可执行命令'
+              : (result.error ?? `action 未执行（${reason}）`),
+      };
+    }
+    if (!result.ok) {
+      const reason = result.reason ?? 'script_failed';
+      const detail = result.timedOut
+        ? '超时'
+        : result.exitCode !== undefined && result.exitCode !== null
+          ? `exit=${result.exitCode}`
+          : (result.error ?? '执行失败');
+      return {
+        ok: false,
+        ran: true,
+        reason,
+        ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
+        ...(result.timedOut !== undefined ? { timedOut: result.timedOut } : {}),
+        message: `Action "${action}" 执行失败（${detail}）${
+          output ? `\n${output}` : ''
+        }`,
+      };
+    }
+    return {
+      ok: true,
+      ran: true,
+      ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
+      ...(result.timedOut !== undefined ? { timedOut: result.timedOut } : {}),
+      message: `Action "${action}" 执行成功${output ? `\n${output}` : ''}`,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      ran: false,
+      reason: 'script_failed',
+      message: `执行 action 失败：${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    };
+  }
+}
+
+async function listWorktreeSnapshots(
+  repoPath: string
+): Promise<ProjectWorktreeSnapshot[]> {
+  try {
+    const stdout = await runGit([
+      '-C',
+      repoPath,
+      'log',
+      '--all',
+      '--grep=^snapshot: worktree ',
+      '--format=%H%x09%cI%x09%s',
+      '-n',
+      '10',
+    ]);
+    return stdout
+      .split(/\r?\n/)
+      .map((line) => {
+        const [hash, committedAt, ...rest] = line.split('\t');
+        if (!hash || !committedAt) return null;
+        return {
+          hash,
+          committedAt,
+          subject: rest.join('\t'),
+        };
+      })
+      .filter((item): item is ProjectWorktreeSnapshot => item !== null);
+  } catch {
+    // @ignore-catch — 无提交/查询失败按无快照处理，不阻断列表
+    return [];
+  }
 }
 
 export async function listProjectWorktrees(
@@ -240,45 +443,43 @@ export async function listProjectWorktrees(
     }
     let environment: ProjectWorktreeEnvironmentSummary | undefined;
     try {
-      const { loadWorktreeEnvironment, loadWorktreeEnvironmentLastRun } =
+      const { loadWorktreeEnvironment, loadWorktreeEnvironmentLastRuns } =
         await import('@modules/workspaces');
       const config = loadWorktreeEnvironment(repoPath);
       if (config) {
-        const lastRun = loadWorktreeEnvironmentLastRun(repoPath);
+        const runs = loadWorktreeEnvironmentLastRuns(repoPath).map((run) => ({
+          worktreePath: run.worktreePath,
+          phase: run.phase,
+          ...(run.action ? { action: run.action } : {}),
+          ok: run.ok,
+          ...(run.reason ? { reason: run.reason } : {}),
+          ...(run.exitCode !== undefined ? { exitCode: run.exitCode } : {}),
+          ...(run.timedOut !== undefined ? { timedOut: run.timedOut } : {}),
+          finishedAt: run.finishedAt,
+        }));
+        const lastRun = runs[0];
         environment = {
           configured: true,
           setup: config.setup !== undefined,
           cleanup: config.cleanup !== undefined,
           actions: Object.keys(config.actions ?? {}),
           retainWorktrees: config.retainWorktrees === true,
-          ...(lastRun
-            ? {
-                lastRun: {
-                  worktreePath: lastRun.worktreePath,
-                  phase: lastRun.phase,
-                  ...(lastRun.action ? { action: lastRun.action } : {}),
-                  ok: lastRun.ok,
-                  ...(lastRun.reason ? { reason: lastRun.reason } : {}),
-                  ...(lastRun.exitCode !== undefined
-                    ? { exitCode: lastRun.exitCode }
-                    : {}),
-                  ...(lastRun.timedOut !== undefined
-                    ? { timedOut: lastRun.timedOut }
-                    : {}),
-                  finishedAt: lastRun.finishedAt,
-                },
-              }
-            : {}),
+          ...(lastRun ? { lastRun } : {}),
+          ...(runs.length > 0 ? { lastRuns: runs } : {}),
         };
       }
     } catch {
       // @ignore-catch — 环境配置非法时不阻断工作树列表（面板不展示配置态）
     }
+    const snapshots = await listWorktreeSnapshots(repoPath);
+    const cleanupHistory = listWorktreeCleanups(repoPath);
     return {
       repoPath,
       isGitRepo: true,
       worktrees,
       ...(environment ? { environment } : {}),
+      ...(snapshots.length > 0 ? { snapshots } : {}),
+      ...(cleanupHistory.length > 0 ? { cleanupHistory } : {}),
     };
   } catch {
     // @ignore-catch — 非 git 仓库/命令失败按非仓库返回

@@ -124,6 +124,7 @@ export {
   type SessionFollowOpening,
   type SessionFollowAcceptResult,
 } from "./kernel/SessionFollow.js";
+export { readEventsPaged } from "./kernel/SessionEventPaging.js";
 export {
   KERNEL_HEALTH_LEVEL,
   KERNEL_METRIC,

@@ -33,6 +33,7 @@ import {
   handleHandoffProjectWorktree,
   handleListProjectWorktrees,
   handleRemoveProjectWorktree,
+  handleRunProjectWorktreeAction,
 } from '../project-worktrees-handler';
 import {
   handleCreateProjectWorkItem,
@@ -236,7 +237,7 @@ async function dispatchProjectCollectionRoutes(
   ) {
     const match = url.match(/^\/v1\/projects\/(.+)\/worktrees\/handoff$/)!;
     if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
-    await handleHandoffProjectWorktree(req, res, match[1]);
+    await handleHandoffProjectWorktree(req, res, match[1], broadcastEvent);
     return true;
   }
   if (
@@ -245,7 +246,16 @@ async function dispatchProjectCollectionRoutes(
   ) {
     const match = url.match(/^\/v1\/projects\/(.+)\/worktrees\/remove$/)!;
     if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
-    await handleRemoveProjectWorktree(req, res, match[1]);
+    await handleRemoveProjectWorktree(req, res, match[1], broadcastEvent);
+    return true;
+  }
+  if (
+    method === 'POST' &&
+    url.match(/^\/v1\/projects\/(.+)\/worktrees\/actions$/)
+  ) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/worktrees\/actions$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleRunProjectWorktreeAction(req, res, match[1], broadcastEvent);
     return true;
   }
 

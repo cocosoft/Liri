@@ -43,7 +43,7 @@ JSON 读取统一使用 `readWorkspaceJsonConfig(root, key)`：
 - `setup` / `cleanup` 可为字符串，或 `{ "posix": "...", "windows": "..." }` 做平台覆盖；
 - `actions` 为命名动作集合（名称限 `[A-Za-z0-9_-]+`），按需调用 `runWorktreeEnvironmentAction` 执行（不自动运行）；
 - `retainWorktrees: true` 为永久保留标记：清理工作树请求会被拒绝并保留工作树；非法配置同样 fail-closed 保留；
-- 每次实际执行后写入 `.liri/environments/last-run.json`（最近一次 phase/action、ok、reason、exitCode、finishedAt），供工作树面板展示；
+- 每次实际执行后写入运行期数据目录 `<data>/worktree-environments/<sha1(规范化 workspaceRoot)>.last-run.json`（v2 按 worktreePath 保留最近一条，最多 20 个工作树；兼容读取旧单条格式），记录 phase/action、ok、reason、exitCode、finishedAt，供工作树面板按工作树展示；旧 `<workspaceRoot>/.liri/environments/last-run.json` 仅只读兼容，避免运行时状态污染仓库；
 - 脚本在 `worktreePath` 内执行，注入 `LIRI_WORKTREE_PATH` / `LIRI_WORKTREE_PHASE`；
 - 输出上限 64KB，默认超时 300000ms（可由 `timeoutMs` 覆盖）；
 - **信任门禁**：仅受信工作区（`permission.trustedWorkspaces` 的 `work` / `development` 档，或全局默认信任档）才自动执行；未受信返回 skipped 且不产生副作用；
@@ -63,7 +63,7 @@ JSON 读取统一使用 `readWorkspaceJsonConfig(root, key)`：
 - 项目资料面板：`/v1/projects/:id/artifacts`（上传/列表/删除项目 input/output 成果记录）与 `workspace-files/*` **职责分离**：资料面板管理项目成果条目，不冒充通用工作区文件服务，也不提供目录浏览/任意文件读取（Phase 2.5）。
 - 项目工作项：`/v1/projects/:id/items`（项目沙箱 `.liri/workitems`）；旧 `/v1/workspaces/*` 仅迁移期兼容并带 `Deprecation` / `Link` 响应头。
 - 项目目录：`/v1/projects`（`ProjectStore` 持久化 `data/projects/<id>/project.json`）
-- 工作树：`EnterWorktreeTool` / `ExitWorktreeTool`（`enter` / `exit` + `handoff` / `setup` / `cleanup` / `actions`）；项目工作树面板可通过 `POST /v1/projects/:id/worktrees/remove`（可选 `snapshot: true`）快照清理，`retainWorktrees` 标记会拒绝清理。
+- 工作树：`EnterWorktreeTool` / `ExitWorktreeTool`（`enter` / `exit` + `handoff` / `setup` / `cleanup` / `actions`）；项目工作树面板可通过 `POST /v1/projects/:id/worktrees/remove`（可选 `snapshot: true`）快照清理，`retainWorktrees` 标记会拒绝清理；`POST /v1/projects/:id/worktrees/actions`（body `{path, action}`）按受信门禁执行已配置 actions，面板工作树行提供执行按钮。
 
 ## 5. 变更约定
 

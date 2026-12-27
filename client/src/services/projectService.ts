@@ -128,6 +128,64 @@ export async function deleteProjectWorkItem(
   return payload?.deleted === true;
 }
 
+export interface ProjectWorktreeActionResult {
+  ok: boolean;
+  ran: boolean;
+  reason?: string;
+  message: string;
+  exitCode?: number | null;
+  timedOut?: boolean;
+}
+
+/** Issue #217：执行工作树环境配置中的命名 action */
+export async function runProjectWorktreeAction(
+  projectId: string,
+  worktreePath: string,
+  action: string,
+): Promise<ProjectWorktreeActionResult> {
+  const res = await fetch(
+    ENDPOINTS.project.worktrees(projectId) + "/actions",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: worktreePath, action }),
+    },
+  );
+  const data = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    ran?: boolean;
+    reason?: unknown;
+    message?: string;
+    error?: unknown;
+    exitCode?: unknown;
+    timedOut?: unknown;
+  } | null;
+  if (!data) {
+    throw new Error(`执行动作失败（HTTP ${res.status}）`);
+  }
+  const errorMessage =
+    typeof data.error === "string" ? data.error : undefined;
+  return {
+    ok: data.ok === true,
+    ran: data.ran === true,
+    ...(typeof data.reason === "string"
+      ? { reason: data.reason }
+      : errorMessage
+        ? { reason: errorMessage }
+        : {}),
+    message:
+      data.message ??
+      errorMessage ??
+      `执行动作失败（HTTP ${res.status}）`,
+    ...(typeof data.exitCode === "number" || data.exitCode === null
+      ? { exitCode: data.exitCode }
+      : {}),
+    ...(typeof data.timedOut === "boolean"
+      ? { timedOut: data.timedOut }
+      : {}),
+  };
+}
+
 export interface ProjectWorktreeEntry {
   path: string;
   branch: string | null;
@@ -155,6 +213,21 @@ export interface ProjectWorktreeEnvironment {
   actions: string[];
   retainWorktrees: boolean;
   lastRun?: ProjectWorktreeEnvironmentLastRun;
+  lastRuns?: ProjectWorktreeEnvironmentLastRun[];
+}
+
+export interface ProjectWorktreeSnapshot {
+  hash: string;
+  subject: string;
+  committedAt: string;
+}
+
+export interface ProjectWorktreeCleanupRecord {
+  worktreePath: string;
+  status: "removed" | "retained" | "failed";
+  reason?: string;
+  snapshot?: string;
+  recordedAt: number;
 }
 
 export interface ProjectWorktreesResult {
@@ -163,6 +236,8 @@ export interface ProjectWorktreesResult {
   isGitRepo: boolean;
   worktrees: ProjectWorktreeEntry[];
   environment?: ProjectWorktreeEnvironment;
+  snapshots?: ProjectWorktreeSnapshot[];
+  cleanupHistory?: ProjectWorktreeCleanupRecord[];
 }
 
 /** Phase 4.5：项目工作树状态（Local 主工作树 + linked worktree） */

@@ -602,7 +602,6 @@
       "app/src/tasks/plan/sideEffectLog.ts",
       "app/src/workspace/types.ts",
       "client/src/services/planService.ts",
-      "client/src/services/workspaceService.ts",
       "client/src/types/events.ts",
       "client/src/types/message.ts",
       "packages/agent/src/agent/SessionReset.ts",
@@ -1327,6 +1326,8 @@
       "app/src/tools/agentControlTools.ts",
       "app/src/workspace/BottleneckAnalyzer.ts",
       "app/src/workspace/ProjectStore.ts",
+      "app/src/workspace/ProjectWorktreeCleanupLog.ts",
+      "app/src/workspace/ProjectWorktrees.ts",
       "app/src/workspace/TaskStore.ts",
       "app/src/workspace/types.ts",
       "app/src/workspace/WorkflowTemplateProvider.ts",
@@ -1371,7 +1372,6 @@
       "client/src/services/planService.ts",
       "client/src/services/projectService.ts",
       "client/src/services/videoService.ts",
-      "client/src/services/workspaceService.ts",
       "client/src/stores/agent/agent-list.slice.ts",
       "client/src/stores/agent/index.ts",
       "client/src/stores/chat/chat-message-set-messages.ts",
@@ -1952,7 +1952,6 @@
       "client/src/services/planService.ts",
       "client/src/services/projectService.ts",
       "client/src/services/videoService.ts",
-      "client/src/services/workspaceService.ts",
       "client/src/stores/chat/chat-message-set-messages.ts",
       "client/src/stores/chat/chat-message-shared.ts",
       "client/src/stores/chat/chat-stream-chunk.ts",
@@ -2649,8 +2648,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "sync pre-existing main eventLineParse unknown literal baseline while untracking dev_docs",
-  "generatedAt": "2026-12-27T00:11:42.541Z",
+  "reason": "merge feat-workspace-parity into main: sync state literal baseline",
+  "generatedAt": "2026-12-27T15:45:18.210Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

@@ -203,9 +203,8 @@ describe('输入队列编辑/重排/提前开始', () => {
   });
 
   it('readSessionQueueEvents 按 context/steering 分页读取，避免长会话 10000 事件窗口截断', async () => {
-    const { readSessionQueueEvents } = await import(
-      '@modules/session/kernel/SessionInputQueue'
-    );
+    const { readSessionQueueEvents } =
+      await import('@modules/session/kernel/SessionInputQueue');
     const queries: Array<Record<string, unknown>> = [];
     const pages = [
       {

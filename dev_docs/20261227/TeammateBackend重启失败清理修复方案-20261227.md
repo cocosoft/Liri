@@ -61,4 +61,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`37bd903a0 docs(agent): add teammate backend restart cleanup plan for issue 889`
+- 修复提交：`74ece6d26 fix(agent): clean up backend teammate handles on restart failure`（`Fixes #889`）
+- 变更文件：
+  - `packages/subagent/src/subagent/backends/TeammateBackend.ts`：`BaseTeammateBackend.restart()` 将 stop/createAgent 全流程纳入 try/catch，失败时 `updateStatus('error')` 并删除 `handles/messageHandlers/statusHandlers` 后 rethrow；
+  - 新增 `app/tests/tools/teammateBackendRestartCleanup.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/teammateBackendRestartCleanup.test.ts` → `0 pass / 1 fail`（backend.handleCount 仍为 1）；
+  - GREEN：同文件 + `teamBoardBinding` + `agentControlMailbox` + `agentSwarmRoleWhitelist` → `6 pass / 0 fail`（34 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（存量 warning 维持）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

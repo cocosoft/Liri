@@ -209,11 +209,11 @@ export async function deleteMemoryFile(
   const filePath = resolveSafeMemoryFilePath(memoryDir, filename);
   const entrypoint = join(memoryDir, ENTRYPOINT_NAME);
 
-  // Delete the file
+  // Delete the file（GitHub #719：仅忽略 ENOENT，其它失败上抛且不改索引）
   try {
     await fs.unlink(filePath);
   } catch (err) {
-    // File doesn't exist
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
   }
 
   // Remove from index

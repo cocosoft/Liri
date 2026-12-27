@@ -138,7 +138,12 @@ export class OAuthClient {
    * @param timeout 超时时间（毫秒）
    */
   constructor(config?: OAuthConfig, timeout: number = 15000) {
-    this.config = config;
+    this.config = config
+      ? {
+          ...config,
+          ...(config.scopes ? { scopes: [...config.scopes] } : {}),
+        }
+      : undefined;
     this.defaultTimeout = timeout;
   }
 

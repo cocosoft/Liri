@@ -38,6 +38,23 @@ import path from 'path';
 
 const logger = getLogger('ai:capabilities');
 
+import {
+  CapabilityCategory,
+  CATEGORY_ORDER,
+  type ModelCapabilityDefinition,
+  type CapabilityCategoryDefinition,
+  type TaskCapabilityMapping,
+  type ValidationIssue,
+} from './capabilityTypes';
+import { mergeYamlToDatabaseImpl } from './capabilityYamlSync';
+export { CapabilityCategory, CATEGORY_ORDER } from './capabilityTypes';
+export type {
+  ModelCapabilityDefinition,
+  CapabilityCategoryDefinition,
+  TaskCapabilityMapping,
+  ValidationIssue,
+} from './capabilityTypes';
+
 /** 数据库表名 */
 const CAPABILITIES_TABLE = 'model_capabilities';
 const TASK_MAPPINGS_TABLE = 'task_capability_mappings';
@@ -51,108 +68,6 @@ const YAML_CONFIG_PATH = path.join(
   'config',
   'capabilities.default.yaml'
 );
-
-/**
- * 能力分类
- */
-export enum CapabilityCategory {
-  CORE = 'core',
-  VISION = 'vision',
-  MEDIA = 'media',
-  TOOLS = 'tools',
-  SPECIAL = 'special',
-}
-
-/**
- * 分类的**显示顺序**（唯一真源：顺序 = 数组下标 + 1；不在其中 ⇒ 落 99）。
- *
- * 2026-10-16（台账 `CAPS-CATEGORY-SINGLE-SOURCE`）收敛三处同名声明为一处：
- * ① 本文件原有一个独立的 `Record<string, number>` 顺序表 —— 与上面的枚举**并列**声明同一事实
- *    （枚举说「有哪些分类」、表说「谁在前」）；
- * ② `capabilities.default.yaml` 的 `categories:` 块是**第三处**（key + labelKey + sortOrder），
- *    但**零运行时消费者**（`refreshCache()` 的分类是从能力的 `category` 值去重派生、排序读本表）
- *    ⇒ 已删除该块（删除依据见台账 CD01–CD04 取证）。
- *
- * 为什么顺序留在**代码**而不是 YAML：打包产物**不含** `app/src/ai/config/capabilities.default.yaml`
- * （`copy-seed-data.ts` 不复制它；`mergeYamlToDatabase()` 读不到时按既有约定静默降级）
- * ⇒ 若把顺序交给 YAML，分发包里的分类顺序会静默退化。分类属**结构性 taxonomy**，随代码走。
- */
-export const CATEGORY_ORDER: readonly CapabilityCategory[] = [
-  CapabilityCategory.CORE,
-  CapabilityCategory.VISION,
-  CapabilityCategory.MEDIA,
-  CapabilityCategory.TOOLS,
-  CapabilityCategory.SPECIAL,
-];
-
-/**
- * 能力定义接口
- */
-export interface ModelCapabilityDefinition {
-  /** 能力唯一标识 */
-  key: string;
-  /** 能力分类 */
-  category: CapabilityCategory;
-  /** 显示名称（国际化 key） */
-  labelKey: string;
-  /** 描述（国际化 key） */
-  descriptionKey: string;
-  /** 显示名称 fallback */
-  labelFallback: string;
-  /** 描述 fallback */
-  descriptionFallback: string;
-  /** 是否为默认能力 */
-  isDefault: boolean;
-  /** 是否启用 */
-  enabled: boolean;
-  /** 关联的任务类型 */
-  taskTypes: string[];
-  /** 排序权重 */
-  sortOrder: number;
-  /** 引入版本 */
-  sinceVersion?: string;
-  /** 废弃版本 */
-  deprecatedSince?: string;
-  /** 依赖的其他能力 */
-  dependencies: string[];
-  /** 乐观锁版本号 */
-  version: number;
-}
-
-/**
- * 分类定义接口
- */
-export interface CapabilityCategoryDefinition {
-  key: string;
-  labelKey: string;
-  sortOrder: number;
-}
-
-/**
- * 任务-能力映射定义
- */
-export interface TaskCapabilityMapping {
-  taskType: string;
-  /** AND 语义：必须全部满足 */
-  requiredCapabilities: string[];
-  /** OR 语义：至少满足其中一个 */
-  optionalCapabilities: string[];
-  sortOrder: number;
-}
-
-/**
- * 验证问题
- */
-export interface ValidationIssue {
-  type: string;
-  taskType?: string;
-  modelId?: string;
-  capability?: string;
-  dependency?: string;
-  requiredCapability?: string[];
-  optionalCapabilities?: string[];
-  message: string;
-}
 
 /**
  * CapabilityService
@@ -306,233 +221,15 @@ export class CapabilityService {
     logger.info('能力数据库表创建/验证完成');
   }
 
-  /**
-   * 从 YAML 加载配置并合并到数据库（幂等）
-   */
   private async mergeYamlToDatabase(): Promise<void> {
-    if (!this.db) {
-      throw new AppError(
-        '数据库未初始化',
-        ErrorCategory.EXECUTION,
-        ErrorSeverity.HIGH,
-        'CAPS_002'
-      );
-    }
-
-    let yamlData: unknown;
-    try {
-      const content = fs.readFileSync(YAML_CONFIG_PATH, 'utf-8');
-      yamlData = yaml.load(content);
-    } catch (err) {
-      await handleError(err, {
-        module: 'ai:capability',
-        action: 'mergeYamlToDatabase:loadYaml',
-      });
-      // YAML 加载失败不阻塞启动，使用数据库已有数据或空数据
-      return;
-    }
-
-    // 验证 YAML 结构
-    this.validateYamlSchema(yamlData);
-
-    const data = yamlData as Record<string, unknown>;
-
-    // 合并分类
-    if (data.categories) {
-      for (const cat of data.categories as Array<unknown>) {
-        // 分类存储在能力表中，不需要单独表
-        // 这里只记录到日志，实际分类通过能力的 category 字段体现
-      }
-    }
-
-    // 合并能力定义
-    if (data.capabilities) {
-      const dbCapabilities = await this.getAllFromDb();
-
-      for (const yamlCap of data.capabilities as Array<
-        Record<string, unknown>
-      >) {
-        const dbCap = dbCapabilities.find((c) => c.key === yamlCap.key);
-
-        if (!dbCap) {
-          // 数据库没有 → insert
-          await this.createFromYaml(yamlCap);
-        } else {
-          // 数据库已有 → 跳过（保留用户覆盖）
-          // 如果 YAML 有新增字段但 DB 没有，可选择合并
-          continue;
-        }
-      }
-
-      // 检查废弃能力（YAML 中移除的能力）
-      const currentVersion = APP_VERSION;
-      for (const dbCap of dbCapabilities) {
-        const yamlCap = (
-          data.capabilities as Array<Record<string, unknown>>
-        ).find((c: Record<string, unknown>) => c.key === dbCap.key);
-        if (!yamlCap && !dbCap.deprecatedSince) {
-          // YAML 没有但 DB 有 → 标记废弃
-          await this.update(dbCap.key, { deprecatedSince: currentVersion });
-        }
-      }
-    }
-
-    // 合并任务-能力映射
-    if (data.taskMappings) {
-      const dbMappings = await this.getTaskMappingsFromDb();
-
-      for (const yamlMapping of data.taskMappings as Array<
-        Record<string, unknown>
-      >) {
-        const dbMapping = dbMappings.find(
-          (m) => m.taskType === yamlMapping.taskType
-        );
-
-        if (!dbMapping) {
-          // 数据库没有 → insert
-          await this.createTaskMappingFromYaml(yamlMapping);
-        } else {
-          // 数据库已有 → 跳过（保留用户覆盖）
-          continue;
-        }
-      }
-    }
-
-    logger.info('YAML 配置合并到数据库完成');
-  }
-
-  /**
-   * 验证 YAML 结构
-   */
-  private validateYamlSchema(yamlData: unknown): void {
-    if (!yamlData || typeof yamlData !== 'object') {
-      void handleError(new Error('YAML 数据格式无效'), {
-        module: 'ai:capability',
-        action: 'validateYamlSchema:invalidFormat',
-      });
-      return;
-    }
-
-    const data = yamlData as Record<string, unknown>;
-
-    if (data.capabilities) {
-      const caps = data.capabilities as Array<unknown>;
-      for (let i = 0; i < caps.length; i++) {
-        const cap = caps[i] as Record<string, unknown>;
-        if (!cap.key || !cap.category || !cap.labelKey) {
-          void handleError(
-            new Error(`YAML 能力配置第 ${i + 1} 条缺少必要字段`),
-            {
-              module: 'ai:capability',
-              action: 'validateYamlSchema:missingCapField',
-            }
-          );
-        }
-      }
-    }
-
-    if (data.taskMappings) {
-      const mappings = data.taskMappings as Array<unknown>;
-      for (let i = 0; i < mappings.length; i++) {
-        const mapping = mappings[i] as Record<string, unknown>;
-        if (!mapping.taskType) {
-          void handleError(
-            new Error(`YAML 任务映射第 ${i + 1} 条缺少必要字段`),
-            {
-              module: 'ai:capability',
-              action: 'validateYamlSchema:missingMappingField',
-            }
-          );
-        }
-      }
-    }
-  }
-
-  /**
-   * 从 YAML 数据创建能力
-   */
-  private async createFromYaml(
-    yamlCap: Record<string, unknown>
-  ): Promise<void> {
-    if (!this.db) return;
-
-    await new Promise<void>((resolve, reject) => {
-      this.db?.run(
-        `INSERT INTO ${CAPABILITIES_TABLE} (
-          key, category, label_key, description_key,
-          label_fallback, description_fallback, is_default, enabled,
-          task_types, sort_order, since_version, deprecated_since, dependencies, version
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          yamlCap.key as string,
-          yamlCap.category as string,
-          (yamlCap.labelKey as string) || `capability.${yamlCap.key as string}`,
-          (yamlCap.descriptionKey as string) ||
-            `capability.${yamlCap.key as string}.desc`,
-          (yamlCap.labelFallback as string) || (yamlCap.key as string),
-          (yamlCap.descriptionFallback as string) || '',
-          yamlCap.isDefault ? 1 : 0,
-          yamlCap.enabled !== false ? 1 : 0,
-          JSON.stringify(yamlCap.taskTypes || []),
-          (yamlCap.sortOrder as number) || 0,
-          yamlCap.sinceVersion as string | undefined,
-          yamlCap.deprecatedSince as string | undefined,
-          JSON.stringify(yamlCap.dependencies || []),
-          1,
-        ],
-        (err) => {
-          if (err) reject(err);
-          else resolve();
-        }
-      );
+    await mergeYamlToDatabaseImpl({
+      getDb: () => this.db,
+      yamlConfigPath: YAML_CONFIG_PATH,
+      getAllFromDb: () => this.getAllFromDb(),
+      getTaskMappingsFromDb: () => this.getTaskMappingsFromDb(),
+      update: (key, updates) => this.update(key, updates),
     });
   }
-
-  /**
-   * 从 YAML 数据创建任务映射
-   */
-  private async createTaskMappingFromYaml(
-    yamlMapping: Record<string, unknown>
-  ): Promise<void> {
-    if (!this.db) return;
-
-    await new Promise<void>((resolve, reject) => {
-      this.db?.run(
-        `INSERT INTO ${TASK_MAPPINGS_TABLE} (
-          task_type, required_capabilities, optional_capabilities, sort_order
-        ) VALUES (?, ?, ?, ?)`,
-        [
-          yamlMapping.taskType as string,
-          JSON.stringify(yamlMapping.requiredCapabilities || []),
-          JSON.stringify(yamlMapping.optionalCapabilities || []),
-          (yamlMapping.sortOrder as number) || 0,
-        ],
-        (err) => {
-          if (err) reject(err);
-          else resolve();
-        }
-      );
-    });
-  }
-
-  /**
-   * 删除任务-能力映射（YAML 已移除时清理 DB 残留）
-   */
-  private async deleteTaskMapping(taskType: string): Promise<void> {
-    if (!this.db) return;
-
-    await new Promise<void>((resolve, reject) => {
-      this.db?.run(
-        `DELETE FROM ${TASK_MAPPINGS_TABLE} WHERE task_type = ?`,
-        [taskType],
-        (err) => {
-          if (err) reject(err);
-          else resolve();
-        }
-      );
-    });
-  }
-
   /**
    * 刷新内存缓存
    */

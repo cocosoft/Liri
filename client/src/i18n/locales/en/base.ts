@@ -267,6 +267,9 @@ const enBase = {
     pricingAdd: "+ Add Pricing",
     pricingModelId: "Model ID *",
     pricingModelIdPlaceholder: "e.g. gpt-4o",
+    pricingModelIdRequired: "Model ID is required",
+    pricingInvalidCost:
+      "Enter valid non-negative prices (cost multiplier must be greater than 0)",
     pricingDisplayName: "Display name",
     pricingInputCost: "Input $/1M *",
     pricingOutputCost: "Output $/1M *",

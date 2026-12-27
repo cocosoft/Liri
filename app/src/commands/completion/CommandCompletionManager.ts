@@ -20,6 +20,10 @@ export interface CompletionItem {
  * 命令自动补全管理器
  */
 export class CommandCompletionManager {
+  constructor(
+    private readonly registry: typeof commandRegistry = commandRegistry
+  ) {}
+
   /**
    * 获取命令补全
    * @param input 用户输入
@@ -28,7 +32,7 @@ export class CommandCompletionManager {
   getCompletions(input: string): CompletionItem[] {
     const completions: CompletionItem[] = [];
 
-    const parts = input.trim().split(' ');
+    const parts = input.trimStart().split(' ');
     const firstPart = parts[0];
 
     if (firstPart.startsWith('/')) {
@@ -59,27 +63,33 @@ export class CommandCompletionManager {
    */
   private getCommandCompletions(prefix: string): CompletionItem[] {
     const completions: CompletionItem[] = [];
-    const commands = commandRegistry.getVisible();
+    const seen = new Set<string>();
+    const push = (item: CompletionItem): void => {
+      if (seen.has(item.value)) return;
+      seen.add(item.value);
+      completions.push(item);
+    };
+    const commands = this.registry.getVisible();
 
     for (const command of commands) {
       if (command.name.toLowerCase().startsWith(prefix.toLowerCase())) {
-        completions.push({
+        push({
           value: `/${command.name}`,
           label: command.name,
           description: command.description,
         });
       }
 
-      // 补全别名
+      // 补全别名：仅输出当前生效且归属该命令的别名
       if (command.aliases) {
         for (const alias of command.aliases) {
-          if (alias.toLowerCase().startsWith(prefix.toLowerCase())) {
-            completions.push({
-              value: `/${alias}`,
-              label: alias,
-              description: `别名 for /${command.name}`,
-            });
-          }
+          if (!alias.toLowerCase().startsWith(prefix.toLowerCase())) continue;
+          if (this.registry.getCommand(alias) !== command) continue;
+          push({
+            value: `/${alias}`,
+            label: alias,
+            description: `别名 for /${command.name}`,
+          });
         }
       }
     }
@@ -221,7 +231,7 @@ export class CommandCompletionManager {
       .slice(0, 10);
 
     for (const [command, count] of sortedCommands) {
-      const cmd = commandRegistry.getCommand(command);
+      const cmd = this.registry.getCommand(command);
       if (cmd) {
         completions.push({
           value: `/${command}`,
@@ -247,7 +257,7 @@ export class CommandCompletionManager {
       if (cat.name.toLowerCase().includes(input.toLowerCase())) {
         const commands = cat.commands.slice(0, 5);
         for (const cmdName of commands) {
-          const cmd = commandRegistry.getCommand(cmdName);
+          const cmd = this.registry.getCommand(cmdName);
           if (cmd) {
             completions.push({
               value: cmdName,

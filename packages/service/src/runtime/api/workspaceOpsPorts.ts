@@ -623,6 +623,7 @@ export interface ProjectWorktreeEnvironmentDto {
   actions: string[];
   retainWorktrees: boolean;
   lastRun?: ProjectWorktreeEnvironmentLastRunDto;
+  lastRuns?: ProjectWorktreeEnvironmentLastRunDto[];
 }
 
 export interface ProjectWorktreesResultDto {

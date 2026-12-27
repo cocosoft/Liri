@@ -1653,6 +1653,7 @@ const enWorkspace = {
     worktreeRemoveConfirmAction: "Clean up",
     worktreeRemoveCancel: "Cancel",
     worktreeEnvLastRunWorktree: "Worktree:",
+    worktreeEnvLastRunRow: "Last run: {{phase}} {{result}}",
     worktreeEnvLastRunUnknown: "Unknown worktree",
     worktreeEnvLastRun: "Last run: {{phase}} {{result}}",
     worktreeEnvOk: "ok",

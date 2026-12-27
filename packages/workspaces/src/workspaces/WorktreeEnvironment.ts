@@ -204,15 +204,101 @@ export function resolveWorktreeEnvironmentAction(
   return resolveWorktreeEnvironmentCommand(command, platform);
 }
 
+const WORKTREE_LAST_RUN_MAX_ENTRIES = 20;
+
+function lastRunFilePath(workspaceRoot: string): string {
+  return join(
+    workspaceRoot,
+    WORKSPACE_CONFIG_DIR_NAME,
+    'environments',
+    'last-run.json'
+  );
+}
+
+function parseLastRunRecord(raw: unknown): WorktreeEnvironmentLastRun | null {
+  if (!isPlainRecord(raw)) return null;
+  if (typeof raw.phase !== 'string' || typeof raw.ok !== 'boolean') {
+    return null;
+  }
+  if (
+    raw.phase !== 'setup' &&
+    raw.phase !== 'cleanup' &&
+    raw.phase !== 'action'
+  ) {
+    return null;
+  }
+  return {
+    worktreePath: typeof raw.worktreePath === 'string' ? raw.worktreePath : '',
+    phase: raw.phase,
+    ...(typeof raw.action === 'string' ? { action: raw.action } : {}),
+    ok: raw.ok,
+    ...(typeof raw.reason === 'string'
+      ? { reason: raw.reason as WorktreeEnvironmentRunResult['reason'] }
+      : {}),
+    ...(typeof raw.exitCode === 'number' || raw.exitCode === null
+      ? { exitCode: raw.exitCode }
+      : {}),
+    ...(typeof raw.timedOut === 'boolean'
+      ? { timedOut: raw.timedOut }
+      : {}),
+    finishedAt:
+      typeof raw.finishedAt === 'number' ? raw.finishedAt : Date.now(),
+  };
+}
+
+function readLastRunMap(
+  workspaceRoot: string
+): Map<string, WorktreeEnvironmentLastRun> {
+  const path = lastRunFilePath(workspaceRoot);
+  const map = new Map<string, WorktreeEnvironmentLastRun>();
+  if (!existsSync(path)) return map;
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf-8')) as unknown;
+    if (!isPlainRecord(parsed)) return map;
+    if (parsed.version === 2 && isPlainRecord(parsed.byWorktree)) {
+      for (const [key, value] of Object.entries(parsed.byWorktree)) {
+        const record = parseLastRunRecord(value);
+        if (record) map.set(record.worktreePath || key, record);
+      }
+      return map;
+    }
+    // 兼容旧单条对象格式
+    const single = parseLastRunRecord(parsed);
+    if (single) map.set(single.worktreePath, single);
+    return map;
+  } catch {
+    // @ignore-catch — 损坏的 last-run.json 按无记录处理
+    return map;
+  }
+}
+
 /** 记录最近一次环境脚本执行结果（仅 ran=true 时写入；失败不阻断执行结果返回） */
 function persistWorktreeEnvironmentLastRun(
   workspaceRoot: string,
   record: WorktreeEnvironmentLastRun
 ): void {
   try {
-    const dir = join(workspaceRoot, WORKSPACE_CONFIG_DIR_NAME, 'environments');
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'last-run.json'), JSON.stringify(record, null, 2), 'utf-8');
+    const map = readLastRunMap(workspaceRoot);
+    map.set(record.worktreePath, record);
+    if (map.size > WORKTREE_LAST_RUN_MAX_ENTRIES) {
+      const kept = [...map.entries()]
+        .sort((a, b) => b[1].finishedAt - a[1].finishedAt)
+        .slice(0, WORKTREE_LAST_RUN_MAX_ENTRIES);
+      map.clear();
+      for (const [key, value] of kept) map.set(key, value);
+    }
+    mkdirSync(join(workspaceRoot, WORKSPACE_CONFIG_DIR_NAME, 'environments'), {
+      recursive: true,
+    });
+    writeFileSync(
+      lastRunFilePath(workspaceRoot),
+      JSON.stringify(
+        { version: 2, byWorktree: Object.fromEntries(map) },
+        null,
+        2
+      ),
+      'utf-8'
+    );
   } catch (error) {
     // @ignore-catch — 记录执行摘要失败不改变脚本退出结果
     logger.warn('写入 worktree 环境最近执行结果失败', {
@@ -222,52 +308,25 @@ function persistWorktreeEnvironmentLastRun(
   }
 }
 
-/** 读取最近一次环境脚本执行结果；不存在/损坏返回 null */
-export function loadWorktreeEnvironmentLastRun(
+/** 读取全部工作树最近执行结果（按 finishedAt 降序） */
+export function loadWorktreeEnvironmentLastRuns(
   workspaceRoot: string
-): WorktreeEnvironmentLastRun | null {
-  const path = join(
-    workspaceRoot,
-    WORKSPACE_CONFIG_DIR_NAME,
-    'environments',
-    'last-run.json'
+): WorktreeEnvironmentLastRun[] {
+  return [...readLastRunMap(workspaceRoot).values()].sort(
+    (a, b) => b.finishedAt - a.finishedAt
   );
-  if (!existsSync(path)) return null;
-  try {
-    const parsed = JSON.parse(readFileSync(path, 'utf-8')) as unknown;
-    if (!isPlainRecord(parsed)) return null;
-    if (typeof parsed.phase !== 'string' || typeof parsed.ok !== 'boolean') {
-      return null;
-    }
-    if (
-      parsed.phase !== 'setup' &&
-      parsed.phase !== 'cleanup' &&
-      parsed.phase !== 'action'
-    ) {
-      return null;
-    }
-    return {
-      worktreePath:
-        typeof parsed.worktreePath === 'string' ? parsed.worktreePath : '',
-      phase: parsed.phase,
-      ...(typeof parsed.action === 'string' ? { action: parsed.action } : {}),
-      ok: parsed.ok,
-      ...(typeof parsed.reason === 'string'
-        ? { reason: parsed.reason as WorktreeEnvironmentRunResult['reason'] }
-        : {}),
-      ...(typeof parsed.exitCode === 'number' || parsed.exitCode === null
-        ? { exitCode: parsed.exitCode }
-        : {}),
-      ...(typeof parsed.timedOut === 'boolean'
-        ? { timedOut: parsed.timedOut }
-        : {}),
-      finishedAt:
-        typeof parsed.finishedAt === 'number' ? parsed.finishedAt : Date.now(),
-    };
-  } catch {
-    // @ignore-catch — 损坏的 last-run.json 按无记录处理
-    return null;
+}
+
+/** 读取最近一次环境脚本执行结果；指定 worktreePath 时按工作树读取 */
+export function loadWorktreeEnvironmentLastRun(
+  workspaceRoot: string,
+  worktreePath?: string
+): WorktreeEnvironmentLastRun | null {
+  if (worktreePath !== undefined) {
+    return readLastRunMap(workspaceRoot).get(worktreePath) ?? null;
   }
+  const all = loadWorktreeEnvironmentLastRuns(workspaceRoot);
+  return all[0] ?? null;
 }
 
 function appendBounded(target: string, chunk: string): string {

@@ -155,6 +155,7 @@ export interface ProjectWorktreeEnvironment {
   actions: string[];
   retainWorktrees: boolean;
   lastRun?: ProjectWorktreeEnvironmentLastRun;
+  lastRuns?: ProjectWorktreeEnvironmentLastRun[];
 }
 
 export interface ProjectWorktreesResult {

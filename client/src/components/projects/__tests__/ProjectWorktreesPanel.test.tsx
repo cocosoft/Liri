@@ -38,6 +38,21 @@ describe("ProjectWorktreesPanel", () => {
           ok: true,
           finishedAt: 1,
         },
+        lastRuns: [
+          {
+            worktreePath: "/repo",
+            phase: "setup",
+            ok: true,
+            finishedAt: 1,
+          },
+          {
+            worktreePath: "/wt",
+            phase: "cleanup",
+            ok: false,
+            reason: "script_failed",
+            finishedAt: 2,
+          },
+        ],
       },
       worktrees: [
         {
@@ -68,6 +83,10 @@ describe("ProjectWorktreesPanel", () => {
     expect(screen.getByText("projects.worktreeEnvLastRun")).toBeTruthy();
     expect(screen.getByText("projects.worktreeEnvRetain")).toBeTruthy();
     expect(screen.getByText("test")).toBeTruthy();
+    expect(
+      screen.getAllByText("projects.worktreeEnvLastRunRow").length,
+    ).toBe(2);
+    expect(screen.getByText(/script_failed/)).toBeTruthy();
 
     fireEvent.click(screen.getByText("projects.worktreeHandoff"));
     await waitFor(() =>

@@ -162,6 +162,7 @@ describe('listProjectWorktrees', () => {
       cleanup: true,
       actions: ['test'],
       lastRun: { phase: 'setup', ok: true, finishedAt: 123 },
+      lastRuns: [{ phase: 'setup', ok: true, finishedAt: 123 }],
     });
   });
 

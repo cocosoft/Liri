@@ -121,6 +121,39 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
     );
   }
 
+  const renderWorktreeLastRun = (worktreePath: string) => {
+    const run =
+      data.environment?.lastRuns?.find(
+        (item) => item.worktreePath === worktreePath,
+      ) ??
+      (data.environment?.lastRun?.worktreePath === worktreePath
+        ? data.environment.lastRun
+        : undefined);
+    if (!run) return null;
+    return (
+      <div className="mt-0.5 flex items-center gap-1 font-mono text-[10px] text-gray-400 dark:text-gray-500">
+        <span
+          className={
+            run.ok
+              ? "text-green-600 dark:text-green-400"
+              : "text-red-600 dark:text-red-400"
+          }
+        >
+          {run.ok ? "✓" : "✗"}
+        </span>
+        <span>
+          {t("projects.worktreeEnvLastRunRow", {
+            phase: run.action ? `${run.phase}:${run.action}` : run.phase,
+            result: run.ok
+              ? t("projects.worktreeEnvOk")
+              : t("projects.worktreeEnvFailed"),
+          })}
+        </span>
+        {!run.ok && run.reason && <span>({run.reason})</span>}
+      </div>
+    );
+  };
+
   return (
     <div className="flex flex-col gap-2 p-2 text-xs">
       <div className="text-gray-500 dark:text-gray-400">
@@ -292,6 +325,7 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
                 {worktree.head.slice(0, 8)}
               </div>
             )}
+            {renderWorktreeLastRun(worktree.path)}
           </li>
         ))}
       </ul>

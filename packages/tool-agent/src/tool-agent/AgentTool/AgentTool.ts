@@ -258,6 +258,59 @@ const AGENT_PARAMS = [
     description: '并行执行后，将所有 worker 的结果综合为单一报告。默认 false。',
     required: false,
   },
+  {
+    // issue #505：并行 Swarm 入口 —— 模型可见 schema 必须声明 `tasks`，
+    // 否则 `tasks[]` → AgentSwarm（worker/verifier/synthesizer）整条路径不可达，
+    // 上方的 goal/verify/synthesize 也成了悬空参数。
+    name: 'tasks',
+    type: 'array' as const,
+    description:
+      '并行执行的子任务列表（非空时启用 Swarm 编排：并行 worker + 可选 verifier/synthesizer）。',
+    required: false,
+    items: {
+      type: 'object',
+      description: '并行子任务项',
+      properties: {
+        id: {
+          name: 'id',
+          type: 'string',
+          description: '子任务标识（可选；缺省按索引生成 task-N）',
+          required: false,
+        },
+        description: {
+          name: 'description',
+          type: 'string',
+          description: '子任务简短描述',
+          required: true,
+        },
+        prompt: {
+          name: 'prompt',
+          type: 'string',
+          description: '子任务提示词',
+          required: true,
+        },
+        subagent_type: {
+          name: 'subagent_type',
+          type: 'string',
+          description: '该子任务使用的代理类型（可选）',
+          required: false,
+        },
+        name: {
+          name: 'name',
+          type: 'string',
+          description: '子代理名称（可选）',
+          required: false,
+        },
+        model: {
+          name: 'model',
+          type: 'string',
+          description: '模型覆盖（可选）',
+          required: false,
+        },
+      },
+      required: ['description', 'prompt'],
+    },
+  },
 ];
 
 /**

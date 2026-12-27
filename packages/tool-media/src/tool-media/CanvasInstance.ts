@@ -50,6 +50,14 @@ export interface ExportOptions {
   quality?: number;
 }
 
+/** 支持的导出格式（Issue #1370：运行期校验，避免未支持格式静默回退 PNG） */
+const SUPPORTED_EXPORT_FORMATS: readonly string[] = [
+  'png',
+  'jpeg',
+  'webp',
+  'svg',
+];
+
 /** 属性值转义（Issue #1265）：防止引号/尖括号逃逸出 SVG 标签或生成事件属性 */
 function attrValue(value: unknown): string {
   return escapeXml(String(value ?? ''));
@@ -218,6 +226,9 @@ export class CanvasInstance {
   async export(options: ExportOptions): Promise<Buffer> {
     this.touch();
     const { format, quality } = options;
+    if (!SUPPORTED_EXPORT_FORMATS.includes(format)) {
+      throw new Error(`Unsupported format: ${String(format)}`);
+    }
 
     // 2026-11-28 真机（`tools:canvas [export] Input buffer contains unsupported image format`）：
     // **SVG 导出不需要任何位图渲染** —— 旧流程先建 sharp 画布、再用自己生成的 SVG 叠层
@@ -329,7 +340,7 @@ export class CanvasInstance {
           .webp({ quality: quality ?? 90 })
           .toBuffer();
       default:
-        return getSharp()(result).png().toBuffer();
+        throw new Error(`Unsupported format: ${String(format)}`);
     }
   }
 

@@ -19,6 +19,7 @@ import {
   checkQualityWithLlm,
 } from './lint/llmLintChecks';
 import { parseKnowledgeFrontmatter } from './frontmatter';
+import { KnowledgeConfig } from './KnowledgeConfig';
 
 const logger = getLogger('knowledge:knowledgeLinter');
 
@@ -214,7 +215,9 @@ export class KnowledgeLinter {
   private async checkFreshness(docFiles: string[]): Promise<LintIssue[]> {
     const issues: LintIssue[] = [];
     const now = Date.now();
-    const staledDays = 90;
+    const config = await KnowledgeConfig.load();
+    const staledDays =
+      config.linter.staleDays > 0 ? config.linter.staleDays : 90;
     const staleThreshold = staledDays * 24 * 60 * 60 * 1000;
 
     for (const filePath of docFiles) {

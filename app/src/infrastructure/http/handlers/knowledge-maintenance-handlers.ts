@@ -11,6 +11,7 @@
  */
 
 import type http from 'http';
+import { existsSync } from 'fs';
 import {
   sendApiError,
   sendError,
@@ -220,6 +221,14 @@ export async function handleTrashKnowledge(
     // 原 docPath.replace(/[/\\]/g,'_') 使 a/b/c.md 与 a_b/c.md 碰撞（后者覆盖前者，
     // restore 也无法区分）。relative(root, src) 为 root 内无 .. 的相对路径，天然不碰撞。
     const dest = join(trashDir, relative(root, src));
+    if (existsSync(dest)) {
+      sendApiError(res, {
+        status: 409,
+        code: 'KNOWLEDGE_TRASH_CONFLICT',
+        message: `回收站已存在同名文档：${docPath}`,
+      });
+      return;
+    }
     await rename(src, dest);
     // KB-P0-1（2026-08-27）：trash 后清缓存 + 广播，与 delete/update 分支一致，
     // 否则 buildIndex 返回旧缓存，前端 REFRESH_LIST 拉到回收站中的过期数据
@@ -259,6 +268,14 @@ export async function handleRestoreTrash(
     const dest = await assertDocPathWithin(root, docPath);
     // KB-TRASH-COLLISION：与 trash 对称——回收站保留相对目录层级，反查源路径
     const src = join(root, '.knowledge-trash', relative(root, dest));
+    if (existsSync(dest)) {
+      sendApiError(res, {
+        status: 409,
+        code: 'KNOWLEDGE_TRASH_CONFLICT',
+        message: `原路径已存在同名文档：${docPath}`,
+      });
+      return;
+    }
     // KB-TRASH-RESTORE-DIR（2026-08-29）：目标父目录可能已被删除（如所属 base 被删），
     // 直接 rename 会 ENOENT——先重建目录层级再恢复。
     await mkdir(dirname(dest), { recursive: true });
@@ -394,11 +411,10 @@ export async function handleExportKnowledge(
         // KB-EXPORT（2026-08-27）：与 FileDocsProvider 扫描一致，跳过 raw/ 源目录——
         // 否则上传二进制文件生成的伴侣 md 会被打进 ZIP 导出
         if (entry.name.startsWith('.') || entry.name === 'raw') continue;
+        if (baseFilter && prefix === '' && entry.name !== baseFilter) continue;
         const fullPath = join(dir, entry.name);
         const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
         if (entry.isDirectory()) {
-          if (baseFilter && prefix === '' && entry.name !== baseFilter)
-            continue;
           result.push(...(await collectFiles(fullPath, relPath)));
         } else if (entry.isFile() && entry.name.endsWith('.md')) {
           const content = await readFile(fullPath, 'utf-8');

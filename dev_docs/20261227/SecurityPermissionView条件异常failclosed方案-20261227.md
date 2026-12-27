@@ -48,14 +48,14 @@
 - 其余排序/匹配/默认返回逻辑不变；conditionError 优先于任何 allow 规则/defaultAllow。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（import SecurityPermissionView/PermissionType from PermissionManager）：
+- [x] **Step 1: 写失败测试**（import SecurityPermissionView/PermissionType from PermissionManager）：
   - view defaultAllow=true；addRule allow bash condition `() => { throw new Error('boom') }`；
   - `expect(() => view.checkToolPermission('bash')).not.toThrow()` 且 `view.checkToolPermission('bash') === false`（当前抛错失败）；
   - 正常 condition true allow 规则仍返回 true；condition false 返回 defaultAllow；同步 deny 等既有测试不回归。
-- [ ] **Step 2: 验证失败**：异常抛出。
-- [ ] **Step 3: 最小实现**：上述 catch/fail-closed。
-- [ ] **Step 4: 验证通过**：新测试 + securityPermissionViewRefresh / LazySync / Immutability / 权限回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：异常抛出。
+- [x] **Step 3: 最小实现**：上述 catch/fail-closed。
+- [x] **Step 4: 验证通过**：新测试 + securityPermissionViewRefresh / LazySync / Immutability / 权限回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

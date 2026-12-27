@@ -597,8 +597,9 @@ export class MemoryCache<T> {
    * 获取缓存项
    */
   get(key: string): T | undefined {
-    const val = this.cache.get(key);
-    return val ?? undefined;
+    // TtlCache 用 null 表示未命中；先按 has 判断存在性，避免合法的 null 值被误当缺失
+    if (!this.cache.has(key)) return undefined;
+    return this.cache.get(key) as T;
   }
 
   /**

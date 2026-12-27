@@ -293,6 +293,7 @@ export class RuleStore {
   /** 按关键字检索规则（statement/triggers 模糊），可按类别/强度过滤 */
   async search(q: string, filters: RuleQuery = {}): Promise<StoredRule[]> {
     if (typeof q !== 'string' || !q.trim()) return [];
+    if (!filters || typeof filters !== 'object') filters = {};
     await this.init();
 
     const like = `%${escapeLikePattern(q)}%`;
@@ -303,15 +304,15 @@ export class RuleStore {
       WHERE owner_key = ?
       AND (statement LIKE ? ESCAPE '\\' OR triggers LIKE ? ESCAPE '\\')`;
 
-    if (filters.kind) {
+    if (typeof filters.kind === 'string' && filters.kind) {
       sql += ' AND rule_kind = ?';
       params.push(filters.kind);
     }
-    if (filters.strength) {
+    if (typeof filters.strength === 'string' && filters.strength) {
       sql += ' AND strength = ?';
       params.push(filters.strength);
     }
-    if (filters.domain) {
+    if (typeof filters.domain === 'string' && filters.domain) {
       sql += ' AND domain = ?';
       params.push(filters.domain);
     }

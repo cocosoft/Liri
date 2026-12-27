@@ -317,6 +317,7 @@ export class RecordStore {
    */
   async search(q: string, filters: RecordQuery = {}): Promise<StoredRecord[]> {
     if (typeof q !== 'string' || !q.trim()) return [];
+    if (!filters || typeof filters !== 'object') filters = {};
     await this.init();
 
     const like = `%${escapeLikePattern(q)}%`;
@@ -327,11 +328,11 @@ export class RecordStore {
       WHERE owner_key = ?
       AND (record_key LIKE ? ESCAPE '\\' OR data LIKE ? ESCAPE '\\')`;
 
-    if (filters.type) {
+    if (typeof filters.type === 'string' && filters.type) {
       sql += ' AND record_type = ?';
       params.push(filters.type);
     }
-    if (filters.domain) {
+    if (typeof filters.domain === 'string' && filters.domain) {
       sql += ' AND domain = ?';
       params.push(filters.domain);
     }

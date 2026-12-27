@@ -397,6 +397,7 @@ export class KnowledgeBaseRegistry {
    * 获取知识库下文档数量
    */
   async countDocs(baseName: string): Promise<number> {
+    if (typeof baseName !== 'string' || !baseName) return 0;
     const baseDir = resolve(this.knowledgeRoot, baseName);
     if (
       baseDir === resolve(this.knowledgeRoot) ||

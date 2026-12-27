@@ -89,6 +89,8 @@ export class ToolFilterManager {
   private mcpMergeEnabled: boolean = true;
   /** 缓存的工具列表 */
   private cachedTools: Tool[] | null = null;
+  /** 缓存的过滤明细 */
+  private cachedFilteredTools: FilterResult['filteredTools'] | null = null;
   /** 缓存是否有效 */
   private cacheValid: boolean = false;
 
@@ -210,6 +212,7 @@ export class ToolFilterManager {
   invalidateCache(): void {
     this.cacheValid = false;
     this.cachedTools = null;
+    this.cachedFilteredTools = null;
   }
 
   /**
@@ -221,7 +224,7 @@ export class ToolFilterManager {
     if (useCache && this.cacheValid && this.cachedTools !== null) {
       return {
         tools: this.cachedTools,
-        filteredTools: [],
+        filteredTools: this.cachedFilteredTools ?? [],
       };
     }
 
@@ -284,6 +287,7 @@ export class ToolFilterManager {
     result.tools.push(...alwaysLoadTools);
 
     this.cachedTools = result.tools;
+    this.cachedFilteredTools = result.filteredTools;
     this.cacheValid = true;
 
     return result;

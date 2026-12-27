@@ -69,7 +69,7 @@ export class SchedulerTick {
   register(
     name: string,
     run: () => void | Promise<void>,
-    options?: SchedulerTickRegisterOptions,
+    options?: SchedulerTickRegisterOptions
   ): () => void {
     if (this.listeners.has(name)) {
       throw new Error(`SchedulerTick 监听器重名: ${name}`);

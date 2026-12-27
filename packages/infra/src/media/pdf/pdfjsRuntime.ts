@@ -29,9 +29,8 @@ export function loadPdfjsLegacyRuntime(): PdfjsLegacyRuntime {
   if (cachedPdfjsRuntime) return cachedPdfjsRuntime;
   if (pdfjsRuntimeError) throw pdfjsRuntimeError;
   try {
-    cachedPdfjsRuntime = require(
-      'pdfjs-dist/legacy/build/pdf'
-    ) as PdfjsLegacyRuntime;
+    cachedPdfjsRuntime =
+      require('pdfjs-dist/legacy/build/pdf') as PdfjsLegacyRuntime;
     return cachedPdfjsRuntime;
   } catch {
     // @ignore-catch — 开发/编译差异由 loadExternal 兜底解析（下方统一报错）

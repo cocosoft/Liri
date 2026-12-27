@@ -117,7 +117,12 @@ export function evaluateRssBaseline(
   ) {
     return { action: 'ok', next: state, ratio, deltaMb };
   }
-  return { action: 'alert', next: { ...state, lastAlertAt: now }, ratio, deltaMb };
+  return {
+    action: 'alert',
+    next: { ...state, lastAlertAt: now },
+    ratio,
+    deltaMb,
+  };
 }
 
 /** 运行期基线状态（模块级；每进程一份） */

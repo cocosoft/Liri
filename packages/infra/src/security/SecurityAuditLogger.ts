@@ -131,9 +131,8 @@ function getAuditLogPath(): string {
   // 为什么需要：测试会经由真实权限链写审计事件（实测 `boom` / `failing_tool` 等 fixture
   // 落进用户真实 `security-audit.log`）⇒ 污染围栏 S1/S2 抽样与证据链。测试 preload
   // 用本变量把审计面隔离到临时目录；生产不设该变量 ⇒ 行为不变。
-  const auditDirOverride = process.env[
-    productEnvKey('SECURITY_AUDIT_DIR')
-  ]?.trim();
+  const auditDirOverride =
+    process.env[productEnvKey('SECURITY_AUDIT_DIR')]?.trim();
   try {
     if (auditDirOverride) {
       primaryPath = join(auditDirOverride, 'security-audit.log');

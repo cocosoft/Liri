@@ -123,8 +123,10 @@ import {
   extractCommandHead,
   findDangerousCommandHead,
 } from '../commandPatterns';
-export { extractCommandHead, findDangerousCommandHead } from '../commandPatterns';
-
+export {
+  extractCommandHead,
+  findDangerousCommandHead,
+} from '../commandPatterns';
 
 /**
  * allow 写入的两道护栏（R2b）：危险命令头禁止建 allow + allow 预算。
@@ -506,7 +508,11 @@ export function importRulesChecked(
       skipBudget: true,
     });
     if (guard && !guard.ok) {
-      return { ...guard, message: `第 ${index + 1} 条：${guard.message}`, index };
+      return {
+        ...guard,
+        message: `第 ${index + 1} 条：${guard.message}`,
+        index,
+      };
     }
   }
 

@@ -240,7 +240,8 @@ export async function searchMemory(
     return {
       scope,
       hits,
-      fallbackReasons: hits.length === 0 ? ['query-required', ...fallbackReasons] : [],
+      fallbackReasons:
+        hits.length === 0 ? ['query-required', ...fallbackReasons] : [],
     };
   }
 
@@ -431,9 +432,13 @@ export async function advancedSearchMemories(
   const global = await resolveGlobal();
   if (!global) return [];
 
-  const overFetch = (options.tags?.length ?? 0) > 0 || options.type ? limit * 3 : limit;
+  const overFetch =
+    (options.tags?.length ?? 0) > 0 || options.type ? limit * 3 : limit;
   let memories: Memory[] = query
-    ? ((await global.getRelevantMemories(query, Math.max(overFetch, 100))) as Memory[])
+    ? ((await global.getRelevantMemories(
+        query,
+        Math.max(overFetch, 100)
+      )) as Memory[])
     : global.getAllMemories
       ? await global.getAllMemories()
       : [];
@@ -458,7 +463,8 @@ export async function advancedSearchMemories(
   if (options.priority) {
     memories = memories.filter((m) => {
       // priority 在元数据里可能是数字或字符串：按字符串比较，保持旧行为
-      const value = (m.metadata as { priority?: unknown } | undefined)?.priority;
+      const value = (m.metadata as { priority?: unknown } | undefined)
+        ?.priority;
       return value !== undefined && String(value) === options.priority;
     });
   }

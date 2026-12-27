@@ -28,7 +28,9 @@ const logger = getLogger('permission:shadow');
 
 /** 开关（默认关）：只认显式 `true`；进程启动期读一次 */
 export function isPermissionShadowEnabled(): boolean {
-  return configManager.env('PERMISSION_SHADOW')?.trim().toLowerCase() === 'true';
+  return (
+    configManager.env('PERMISSION_SHADOW')?.trim().toLowerCase() === 'true'
+  );
 }
 
 /** 台账路径（`<dataDir>/permission/deny-shadow.jsonl`） */
@@ -85,7 +87,9 @@ export function toHardDenyShadowRecord(
   },
   now: number = Date.now()
 ): PermissionShadowRecord {
-  const preview = (input.command ?? '').trim().slice(0, PERMISSION_SHADOW_COMMAND_PREVIEW);
+  const preview = (input.command ?? '')
+    .trim()
+    .slice(0, PERMISSION_SHADOW_COMMAND_PREVIEW);
   return {
     at: now,
     kind: 'hard_deny_hit',

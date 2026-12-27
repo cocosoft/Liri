@@ -14,10 +14,7 @@ import { logForDebugging } from '@openliri/infra/utils/debug';
 import { errorMessage } from '@openliri/infra/error';
 import { getOTelTracing } from '../otel/OTelTracing';
 import { APP_VERSION } from '@openliri/infra/constants';
-import {
-  isSpanCovered,
-  markSpanCovered,
-} from './SpanCoverageRegistry';
+import { isSpanCovered, markSpanCovered } from './SpanCoverageRegistry';
 
 import { getLogger } from '..';
 const logger = getLogger('monitoring:tracing:SessionTracing');

@@ -87,7 +87,10 @@ export function findExecutableInPath(
     const trimmed = dir.trim().replace(/^"|"$/g, '');
     if (!trimmed) continue;
     for (const ext of exts) {
-      const candidate = join(trimmed, platform === 'win32' ? `${name}${ext}` : name);
+      const candidate = join(
+        trimmed,
+        platform === 'win32' ? `${name}${ext}` : name
+      );
       if (existsSync(candidate)) return candidate;
     }
   }

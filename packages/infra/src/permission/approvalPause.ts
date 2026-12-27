@@ -125,9 +125,7 @@ export function isApprovalPauseEnabled(): boolean {
  * - 上下文缺省（后台/无人值守等）⇒ **只按 `global`**（如实边界：会话/工作区级暂停
  *   不扩散到无上下文的路径，避免"一个会话暂停导致全局收紧"）。
  */
-export function isApprovalPauseActiveFor(
-  scope?: ApprovalPauseScope
-): boolean {
+export function isApprovalPauseActiveFor(scope?: ApprovalPauseScope): boolean {
   const state = readApprovalPauseState();
   if (state.global) return true;
   const sessionId = scope?.sessionId?.trim();

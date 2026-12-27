@@ -37,10 +37,7 @@ import { randomUUID } from 'crypto';
 import { PDF_RENDER_TEMP_TTL_MS } from '@openliri/infra/constants';
 import { resolveTempDir } from '@openliri/infra/environment';
 import { findExecutableInPath } from '../doc/officeRenderAdapter';
-import {
-  loadPdfjsLegacyRuntime,
-  resolvePdfjsWorkerPath,
-} from './pdfjsRuntime';
+import { loadPdfjsLegacyRuntime, resolvePdfjsWorkerPath } from './pdfjsRuntime';
 
 const logger = getLogger('media:pdf-extractor');
 

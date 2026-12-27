@@ -77,7 +77,8 @@ export class OTelTracing {
     this.maxActiveSpans = config.maxActiveSpans ?? OTEL_MAX_ACTIVE_SPANS;
     this.staleSpanMs = config.staleSpanMs ?? OTEL_STALE_SPAN_MS;
     this.staleReapMs =
-      typeof config.staleReapMs === 'number' && config.staleReapMs > this.staleSpanMs
+      typeof config.staleReapMs === 'number' &&
+      config.staleReapMs > this.staleSpanMs
         ? config.staleReapMs
         : this.staleSpanMs * 4;
     this.staleAuditIntervalMs =

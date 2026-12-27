@@ -307,7 +307,10 @@ export async function readMergedTeamConflicts(
 
   for (const teamDir of teamDirs) {
     const payload = await readTeamConflictFile(teamDir);
-    if (payload.generatedAt && (!generatedAt || payload.generatedAt > generatedAt)) {
+    if (
+      payload.generatedAt &&
+      (!generatedAt || payload.generatedAt > generatedAt)
+    ) {
       generatedAt = payload.generatedAt;
     }
     for (const candidate of payload.candidates ?? []) {
@@ -342,7 +345,9 @@ export async function preserveNetworkConflictCandidates(
   const networkCandidates = (existing.candidates ?? []).filter(
     (candidate) => candidate.source === 'network'
   );
-  const networkIds = new Set(networkCandidates.map((candidate) => candidate.id));
+  const networkIds = new Set(
+    networkCandidates.map((candidate) => candidate.id)
+  );
   return [
     ...candidates.filter((candidate) => !networkIds.has(candidate.id)),
     ...networkCandidates,
@@ -461,8 +466,7 @@ export async function pruneNetworkConflictCandidates(
   const candidates = existing.candidates ?? [];
   const target = new Set(ids);
   const remaining = candidates.filter(
-    (candidate) =>
-      !(candidate.source === 'network' && target.has(candidate.id))
+    (candidate) => !(candidate.source === 'network' && target.has(candidate.id))
   );
   const removed = candidates.length - remaining.length;
   if (removed === 0) return 0;

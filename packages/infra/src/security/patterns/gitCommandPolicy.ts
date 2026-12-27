@@ -59,8 +59,7 @@ const GIT_C_INJECTION_RE = new RegExp(
 );
 
 /** `git --exec-path=<dir> <cmd>`：改写子命令查找目录 ⇒ 可执行外部程序（裸 `--exec-path` 只打印，不算） */
-const GIT_EXEC_PATH_INJECTION_RE =
-  /\bgit\b[\s\S]*?\s--exec-path(?:=|\s+\S)/i;
+const GIT_EXEC_PATH_INJECTION_RE = /\bgit\b[\s\S]*?\s--exec-path(?:=|\s+\S)/i;
 
 /** `git config` 的作用域开关（不影响"读 / 写"判定，跳过） */
 const CONFIG_SCOPE_FLAGS: ReadonlySet<string> = new Set([

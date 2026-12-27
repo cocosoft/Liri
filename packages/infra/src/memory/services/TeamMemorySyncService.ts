@@ -16,9 +16,7 @@ import {
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { configManager } from '@openliri/infra/config';
 import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
-import {
-  TeamMemorySyncStateStore,
-} from './TeamMemorySyncStateStore';
+import { TeamMemorySyncStateStore } from './TeamMemorySyncStateStore';
 import {
   appendTeamSyncHistory,
   pruneNetworkConflictCandidates,
@@ -157,9 +155,7 @@ function normalizeMemoryContent(raw: string): string {
 
 /** 正文摘要（与服务端 `contentHash` 同口径） */
 function hashMemoryContent(raw: string): string {
-  return createHash('sha256')
-    .update(normalizeMemoryContent(raw))
-    .digest('hex');
+  return createHash('sha256').update(normalizeMemoryContent(raw)).digest('hex');
 }
 
 /**
@@ -1287,10 +1283,7 @@ export class TeamMemorySyncService {
   /**
    * 上传记忆
    */
-  private async uploadMemory(
-    memoryId: string,
-    content: string
-  ): Promise<void> {
+  private async uploadMemory(memoryId: string, content: string): Promise<void> {
     if (!this.config.serverUrl) {
       throw new AppError(
         'Server URL not configured',
@@ -1375,9 +1368,7 @@ export class TeamMemorySyncService {
   }
 
   /** 读取 412/409 响应里的远端当前记录（缺失/不可解析 ⇒ null） */
-  private async readRemoteCurrent(
-    response: Response
-  ): Promise<{
+  private async readRemoteCurrent(response: Response): Promise<{
     content?: string;
     contentHash?: string;
     etag?: string;
@@ -1460,7 +1451,8 @@ export class TeamMemorySyncService {
     }
     await this.writeLocalMemory(memoryId, body);
 
-    const newEtag = response.headers.get('ETag') || data.etag || data.metadata?.etag;
+    const newEtag =
+      response.headers.get('ETag') || data.etag || data.metadata?.etag;
     if (newEtag) {
       this.etagCache.set(memoryId, newEtag);
       this.observedEtags.set(memoryId, newEtag);
@@ -1907,7 +1899,8 @@ export function resolveTeamMemorySyncConfig(): Partial<TeamMemorySyncConfig> {
   return {
     serverUrl:
       configManager.getValue<string>('memory.teamSync.serverUrl', '') ?? '',
-    teamId: typeof teamId === 'string' && teamId.trim() ? teamId.trim() : 'default',
+    teamId:
+      typeof teamId === 'string' && teamId.trim() ? teamId.trim() : 'default',
     syncInterval:
       (typeof intervalSec === 'number' && intervalSec > 0 ? intervalSec : 300) *
       1000,

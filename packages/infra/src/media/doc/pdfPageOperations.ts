@@ -41,9 +41,15 @@ async function loadPdf(buffer: Buffer): Promise<PDFDocument> {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (/encrypt|password|加密|密码/i.test(message)) {
-      throw new PdfPageOperationError('ENCRYPTED', `PDF 已加密，无法处理：${message}`);
+      throw new PdfPageOperationError(
+        'ENCRYPTED',
+        `PDF 已加密，无法处理：${message}`
+      );
     }
-    throw new PdfPageOperationError('CORRUPT', `PDF 解析失败（文件可能损坏）：${message}`);
+    throw new PdfPageOperationError(
+      'CORRUPT',
+      `PDF 解析失败（文件可能损坏）：${message}`
+    );
   }
 }
 
@@ -52,7 +58,11 @@ async function savePdf(doc: PDFDocument): Promise<Buffer> {
   return Buffer.from(bytes);
 }
 
-function assertPageRange(pages: number[], totalPages: number, label = '页码'): void {
+function assertPageRange(
+  pages: number[],
+  totalPages: number,
+  label = '页码'
+): void {
   if (pages.length === 0) {
     throw new PdfPageOperationError('INVALID_ARGUMENT', `${label}不能为空`);
   }
@@ -77,8 +87,9 @@ export async function getPdfPageRotationAngles(
   buffer: Buffer
 ): Promise<number[]> {
   const doc = await loadPdf(buffer);
-  return Array.from({ length: doc.getPageCount() }, (_, i) =>
-    doc.getPage(i).getRotation().angle
+  return Array.from(
+    { length: doc.getPageCount() },
+    (_, i) => doc.getPage(i).getRotation().angle
   );
 }
 
@@ -129,7 +140,10 @@ export async function slicePdfPagesBuffer(
 /** 合并多个 PDF（按传入顺序追加全部页面） */
 export async function mergePdfBuffers(buffers: Buffer[]): Promise<Buffer> {
   if (buffers.length === 0) {
-    throw new PdfPageOperationError('INVALID_ARGUMENT', '至少需要一个 PDF 才能合并');
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      '至少需要一个 PDF 才能合并'
+    );
   }
   const dst = await PDFDocument.create();
   for (const buffer of buffers) {
@@ -222,13 +236,12 @@ export async function deletePdfPagesBuffer(
 
 function parseColor(color: string | undefined): ReturnType<typeof rgb> {
   const raw = (color ?? '#808080').trim().replace(/^#/, '');
-  const full =
-    /^[0-9a-fA-F]{3}$/.test(raw)
-      ? raw
-          .split('')
-          .map((ch) => ch + ch)
-          .join('')
-      : raw;
+  const full = /^[0-9a-fA-F]{3}$/.test(raw)
+    ? raw
+        .split('')
+        .map((ch) => ch + ch)
+        .join('')
+    : raw;
   if (!/^[0-9a-fA-F]{6}$/.test(full)) {
     throw new PdfPageOperationError(
       'INVALID_ARGUMENT',
@@ -300,7 +313,10 @@ async function loadOverlayFont(
   );
 }
 
-function validateFontSize(fontSize: number | undefined, fallback: number): number {
+function validateFontSize(
+  fontSize: number | undefined,
+  fallback: number
+): number {
   const value = fontSize ?? fallback;
   if (!Number.isFinite(value) || value <= 0 || value > 500) {
     throw new PdfPageOperationError(
@@ -311,7 +327,10 @@ function validateFontSize(fontSize: number | undefined, fallback: number): numbe
   return value;
 }
 
-function validateOpacity(opacity: number | undefined, fallback: number): number {
+function validateOpacity(
+  opacity: number | undefined,
+  fallback: number
+): number {
   const value = opacity ?? fallback;
   if (!Number.isFinite(value) || value < 0 || value > 1) {
     throw new PdfPageOperationError(
@@ -348,7 +367,10 @@ export async function addPdfWatermarkBuffer(
   const opacity = validateOpacity(options.opacity, 0.15);
   const rotation = options.rotation ?? 45;
   if (!Number.isFinite(rotation)) {
-    throw new PdfPageOperationError('INVALID_ARGUMENT', 'rotation 必须是数值（度）');
+    throw new PdfPageOperationError(
+      'INVALID_ARGUMENT',
+      'rotation 必须是数值（度）'
+    );
   }
   const color = parseColor(options.color);
   const doc = await loadPdf(buffer);
@@ -362,8 +384,8 @@ export async function addPdfWatermarkBuffer(
   for (const pageNumber of targets) {
     const page = doc.getPage(pageNumber - 1);
     const { width, height } = page.getSize();
-    const x = width / 2 - (textWidth / 2 * cos - textHeight / 2 * sin);
-    const y = height / 2 - (textWidth / 2 * sin + textHeight / 2 * cos);
+    const x = width / 2 - ((textWidth / 2) * cos - (textHeight / 2) * sin);
+    const y = height / 2 - ((textWidth / 2) * sin + (textHeight / 2) * cos);
     page.drawText(text, {
       x,
       y,
@@ -398,14 +420,15 @@ export interface PdfPageNumbersOptions {
   fontPath?: string;
 }
 
-const PAGE_NUMBER_POSITIONS: ReadonlySet<string> = new Set<PdfPageNumberPosition>([
-  'bottom-center',
-  'bottom-right',
-  'bottom-left',
-  'top-center',
-  'top-right',
-  'top-left',
-]);
+const PAGE_NUMBER_POSITIONS: ReadonlySet<string> =
+  new Set<PdfPageNumberPosition>([
+    'bottom-center',
+    'bottom-right',
+    'bottom-left',
+    'top-center',
+    'top-right',
+    'top-left',
+  ]);
 
 function formatPageNumber(
   template: string,
@@ -483,11 +506,7 @@ export async function addPdfPageNumbersBuffer(
   const font = await loadOverlayFont(doc, format, options.fontPath);
   const textHeight = font.heightAtSize(fontSize, { descender: false });
   targets.forEach((pageNumber, index) => {
-    const label = formatPageNumber(
-      format,
-      startNumber + index,
-      total
-    );
+    const label = formatPageNumber(format, startNumber + index, total);
     const page = doc.getPage(pageNumber - 1);
     const { width, height } = page.getSize();
     const textWidth = font.widthOfTextAtSize(label, fontSize);
@@ -692,9 +711,7 @@ export async function insertBlankPagesBuffer(
       `blank_count 必须是 1–100 的整数（收到 ${String(options.count)}）`
     );
   }
-  if (
-    (options.width === undefined) !== (options.height === undefined)
-  ) {
+  if ((options.width === undefined) !== (options.height === undefined)) {
     throw new PdfPageOperationError(
       'INVALID_ARGUMENT',
       'width 与 height 需要同时提供或同时省略'
@@ -806,7 +823,11 @@ export async function splitPdfPagesBuffer(
   const parts: PdfSplitPart[] = [];
   for (const spec of specs) {
     const sliced = await slicePdfPagesBuffer(buffer, spec);
-    parts.push({ range: spec, buffer: sliced.buffer, pageCount: sliced.pageCount });
+    parts.push({
+      range: spec,
+      buffer: sliced.buffer,
+      pageCount: sliced.pageCount,
+    });
   }
   return parts;
 }

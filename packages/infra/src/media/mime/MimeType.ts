@@ -212,7 +212,6 @@ export class MimeTypeManager {
 
     return 'application/octet-stream';
   }
-
 }
 
 export const mimeTypeManager = new MimeTypeManager();

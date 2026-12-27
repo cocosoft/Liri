@@ -69,7 +69,9 @@ interface PreparedVisionInput {
  * 原始 SVG 可能携带脚本/外部实体（安全策略禁止 `image/svg+xml` 外发）⇒ 转换失败时
  * 不得退回把原始 SVG 字节交给云端视觉模型，必须如实失败。
  */
-async function prepareVisionInput(filePath: string): Promise<PreparedVisionInput> {
+async function prepareVisionInput(
+  filePath: string
+): Promise<PreparedVisionInput> {
   if (!filePath.toLowerCase().endsWith('.svg')) {
     return { ok: true, path: filePath };
   }
@@ -80,7 +82,11 @@ async function prepareVisionInput(filePath: string): Promise<PreparedVisionInput
     );
     fs.mkdirSync(path.dirname(pngPath), { recursive: true });
     // 2026-11-21（C5）：复用 infra 单例（不再自建 ImageProcessor）
-    const convertResult = await imageProcessor.convert(filePath, pngPath, 'png');
+    const convertResult = await imageProcessor.convert(
+      filePath,
+      pngPath,
+      'png'
+    );
     if (convertResult.success) {
       logger.info('SVG → PNG 转换成功，使用 PNG 进行视觉分析', {
         svg: filePath,
@@ -118,7 +124,8 @@ async function prepareVisionInput(filePath: string): Promise<PreparedVisionInput
     return {
       ok: false,
       path: filePath,
-      error: 'SVG 转 PNG 失败（不直接上传原始 SVG 进行云端视觉分析）：' + reason,
+      error:
+        'SVG 转 PNG 失败（不直接上传原始 SVG 进行云端视觉分析）：' + reason,
     };
   }
 }
@@ -136,7 +143,10 @@ function resolveMappedModel(
   fallback: string
 ): string {
   try {
-    const mapped = getAiModelCatalogPort().resolveMappedModel(task, providerType);
+    const mapped = getAiModelCatalogPort().resolveMappedModel(
+      task,
+      providerType
+    );
     return mapped || fallback;
   } catch {
     // @ignore-catch — 映射失败沿用调用方兜底模型名
@@ -176,10 +186,13 @@ async function invokeVisionProvider(
  * 解析链路（既有单一路径，不做第二套）：任务分工 → 模型记录（UUID/modelId）→ 供应商 →
  * Provider 实例；OCR 任务未配置时降级到 vision 路由。
  */
-async function resolveTaskVisionProvider(
-  taskType: 'ocr' | 'vision'
-): Promise<
-  | { ok: true; provider: AIProvider; modelFallback: string; actualTaskType: 'ocr' | 'vision' }
+async function resolveTaskVisionProvider(taskType: 'ocr' | 'vision'): Promise<
+  | {
+      ok: true;
+      provider: AIProvider;
+      modelFallback: string;
+      actualTaskType: 'ocr' | 'vision';
+    }
   | { ok: false; error: string }
 > {
   let modelIdForError = '';

@@ -93,9 +93,7 @@ export function computeImageColorStats(
           1,
           dominantColors.slice(0, 3).reduce((sum, c) => {
             const [r, g, b] = c.rgb;
-            return (
-              sum + Math.sqrt((r - g) ** 2 + ((r + g) / 2 - b) ** 2) / 255
-            );
+            return sum + Math.sqrt((r - g) ** 2 + ((r + g) / 2 - b) ** 2) / 255;
           }, 0) / 3
         )
       : 0;
@@ -145,9 +143,5 @@ export async function analyzeImageColors(
       `无法解码图片像素: ${err instanceof Error ? err.message : String(err)}`
     );
   }
-  return computeImageColorStats(
-    decoded.data,
-    decoded.info.channels,
-    precision
-  );
+  return computeImageColorStats(decoded.data, decoded.info.channels, precision);
 }

@@ -192,6 +192,16 @@ export async function handleTranslateStar(
     const starred = await store.toggleStar(id);
     sendJson(res, { data: { starred } });
   } catch (err) {
+    const errorCode =
+      (err as { code?: string }).code ??
+      (err as { errorCode?: string }).errorCode;
+    if (
+      err instanceof AppError &&
+      errorCode === 'TRANSLATE_HISTORY_NOT_FOUND'
+    ) {
+      sendError(res, (err as Error).message, 404);
+      return;
+    }
     await handleError(err, { module: 'ai:translation', action: 'star' });
     sendError(res, `切换收藏失败: ${(err as Error).message}`, 500);
   }

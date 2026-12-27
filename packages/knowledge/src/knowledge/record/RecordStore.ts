@@ -309,6 +309,7 @@ export class RecordStore {
    * @param q 检索关键字（如合同编号）
    */
   async search(q: string, filters: RecordQuery = {}): Promise<StoredRecord[]> {
+    if (typeof q !== 'string' || !q.trim()) return [];
     await this.init();
 
     const like = `%${escapeLikePattern(q)}%`;

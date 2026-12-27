@@ -260,7 +260,7 @@ export class KnowledgeGraph {
       from: edge.from,
       to: edge.to,
       type,
-      direction: edge.direction || 'directed',
+      direction: edge.direction === 'symmetric' ? 'symmetric' : 'directed',
       domain: edge.domain || '',
       attributes: edge.attributes || {},
       createdAt: now,
@@ -293,9 +293,10 @@ export class KnowledgeGraph {
               fullEdge.createdAt = existing.created_at;
               this.db!.run(
                 `UPDATE ${KG_EDGES_TABLE}
-                    SET attributes = ?, updated_at = ?
+                    SET direction = ?, attributes = ?, updated_at = ?
                   WHERE edge_id = ? AND owner_key = ?`,
                 [
+                  fullEdge.direction,
                   JSON.stringify(fullEdge.attributes),
                   fullEdge.updatedAt,
                   fullEdge.id,

@@ -119,7 +119,12 @@ describe("OfficeMailPage 已配置状态判定与错误提示", () => {
         message: "ok",
         data: {
           mails: [
-            { subject: "旧已发送", from: "me@x.com", date: "2026-12-27" },
+            {
+              messageId: "m-sent",
+              to: "b@y.com",
+              subject: "旧已发送",
+              sentAt: "2026-12-27T08:00:00.000Z",
+            },
           ],
         },
       },
@@ -154,6 +159,14 @@ describe("OfficeMailPage 已配置状态判定与错误提示", () => {
     await waitFor(() =>
       expect(screen.getByText("旧已发送")).toBeInTheDocument(),
     );
+    expect(screen.getByText(/b@y\.com/)).toBeInTheDocument();
+    expect(screen.getByText(/2026-12-27T08:00:00\.000Z/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("旧已发送"));
+    await waitFor(() =>
+      expect(screen.getByText(/收件人:/)).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /返回列表/ }));
 
     fireEvent.change(screen.getByPlaceholderText("搜索邮件..."), {
       target: { value: "匹配" },

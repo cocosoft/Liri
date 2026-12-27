@@ -335,6 +335,8 @@ export default function OfficeMailPage() {
 
   /** 搜索接口只查收件箱，因此搜索结果按收件箱邮件处理动作 */
   const isInboxResult = activeTab === "inbox" || Boolean(debouncedSearch);
+  /** 已发送列表（非搜索态）：展示收件人与发送时间 */
+  const isSentList = activeTab === "sent" && !debouncedSearch;
 
   const currentMails = debouncedSearch
     ? mailList
@@ -631,8 +633,17 @@ export default function OfficeMailPage() {
               {selectedMail.subject}
             </h2>
             <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">
-              {t("office.mailFrom", "发件人")}: {selectedMail.from} ·{" "}
-              {selectedMail.date}
+              {isSentList
+                ? t("office.mailTo", "收件人")
+                : t("office.mailFrom", "发件人")}
+              :{" "}
+              {isSentList
+                ? (selectedMail.to ?? selectedMail.from)
+                : selectedMail.from}{" "}
+              ·{" "}
+              {isSentList
+                ? (selectedMail.sentAt ?? selectedMail.date)
+                : selectedMail.date}
             </p>
             <div className="border-t border-gray-200 dark:border-gray-700 pt-3 text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap">
               {selectedMail.snippet ?? selectedMail.subject}
@@ -667,7 +678,8 @@ export default function OfficeMailPage() {
                       {mail.subject}
                     </div>
                     <div className="text-xs text-gray-500 dark:text-gray-400">
-                      {mail.from} · {mail.date}
+                      {isSentList ? (mail.to ?? mail.from) : mail.from} ·{" "}
+                      {isSentList ? (mail.sentAt ?? mail.date) : mail.date}
                     </div>
                   </div>
                   {isInboxResult && (

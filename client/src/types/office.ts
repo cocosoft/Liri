@@ -86,6 +86,9 @@ export interface MailItem {
   date: string;
   uid?: number;
   messageId?: string;
+  /** 已发送条目：收件人 / 发送时间（与后端 SentMailEntry 对齐） */
+  to?: string;
+  sentAt?: string;
   /** 正文纯文本（后端 EmailReader 解析 IMAP body，无正文时回退主题） */
   snippet?: string;
 }

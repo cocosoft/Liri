@@ -544,5 +544,9 @@ describe('A6-1-2a mailApiService', () => {
     const sent = await listSentMails(deps);
     expect(sent.length).toBe(1);
     expect(sent[0]!.messageId).toBe('m1');
+    expect(sent[0] as unknown).toMatchObject({
+      from: 'b@y.com',
+      date: '2026-01-01T00:00:00.000Z',
+    });
   });
 });

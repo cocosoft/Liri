@@ -376,9 +376,13 @@ export async function listMailInbox(
   return emailTool.inbox(normalizeMailLimit(limit));
 }
 
-/** 已发送邮件列表 */
+/** 已发送邮件列表（补充与 MailItem 对齐的 from/date 展示字段，保留原 to/sentAt） */
 export async function listSentMails(
   deps: MailApiDeps = defaultDeps
-): Promise<SentMailEntry[]> {
-  return deps.getSentMails();
+): Promise<Array<SentMailEntry & { from: string; date: string }>> {
+  return deps.getSentMails().map((entry) => ({
+    ...entry,
+    from: entry.to,
+    date: entry.sentAt,
+  }));
 }

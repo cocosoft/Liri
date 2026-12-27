@@ -60,6 +60,8 @@ export interface ProjectItem {
   projectId: string;
   kind: ItemKind;
   type?: string;
+  /** 项目上下文所属领域（rules.md ## 领域 分组） */
+  domain?: string;
   title: string;
   content: string;
   summary?: string;
@@ -86,6 +88,7 @@ interface ItemRow {
   project_id: string;
   kind: string;
   type: string | null;
+  domain: string | null;
   title: string;
   content: string;
   summary: string | null;
@@ -156,6 +159,7 @@ function rowToItem(row: ItemRow): ProjectItem {
     projectId: row.project_id,
     kind: row.kind as ItemKind,
     type: row.type ?? undefined,
+    domain: row.domain ?? undefined,
     title: row.title,
     content: row.content,
     summary: row.summary ?? undefined,
@@ -180,6 +184,7 @@ const CREATE_TABLE_SQL = `CREATE TABLE IF NOT EXISTS ${PROJECT_ITEMS_TABLE_NAME}
   project_id  TEXT NOT NULL,
   kind        TEXT NOT NULL CHECK(kind IN ('context', 'artifact')),
   type        TEXT,
+  domain      TEXT,
   title       TEXT NOT NULL,
   content     TEXT NOT NULL DEFAULT '',
   summary     TEXT,
@@ -195,13 +200,14 @@ const CREATE_TABLE_SQL = `CREATE TABLE IF NOT EXISTS ${PROJECT_ITEMS_TABLE_NAME}
 )`;
 
 const UPSERT_SQL = `INSERT INTO ${PROJECT_ITEMS_TABLE_NAME}
-  (id, project_id, kind, type, title, content, summary,
+  (id, project_id, kind, type, domain, title, content, summary,
    session_id, message_id, work_item_id, assignment_id, ref_ids, phase, tags,
    created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   kind = excluded.kind,
   type = excluded.type,
+  domain = excluded.domain,
   title = excluded.title,
   content = excluded.content,
   summary = excluded.summary,
@@ -359,6 +365,7 @@ export class ProjectItemStore {
     for (const [column, type] of [
       ['work_item_id', 'TEXT'],
       ['assignment_id', 'TEXT'],
+      ['domain', 'TEXT'],
     ] as const) {
       if (existing.has(column)) continue;
       await new Promise<void>((resolve, reject) => {
@@ -470,6 +477,7 @@ export class ProjectItemStore {
             item.projectId,
             item.kind,
             item.type ?? null,
+            item.domain ?? null,
             item.title,
             item.content,
             item.summary ?? null,
@@ -787,6 +795,7 @@ export class ProjectItemStore {
               projectId: this.projectId,
               kind: 'context',
               type: entry.type,
+              domain: entry.domain,
               title: entry.content,
               content: entry.content,
               createdAt: rulesMtime,

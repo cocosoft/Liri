@@ -68,4 +68,32 @@ describe('会话组织：读状态 / 归档 / 血缘', () => {
       children: [],
     });
   });
+
+  it('Issue #1586 血缘子节点携带 sideChat/status/updatedAt/archivedAt 活动字段', () => {
+    const sessions = [
+      { id: 'root', title: 'Root', status: 'active', updatedAt: 100 },
+      {
+        id: 'side-1',
+        title: '侧边对话',
+        status: 'running',
+        updatedAt: '2026-12-28T01:02:03.000Z',
+        metadata: {
+          parentSessionId: 'root',
+          sideChat: true,
+          archivedAt: '2026-12-28T02:00:00.000Z',
+        },
+      },
+    ];
+    const lineage = buildLineage(sessions, 'root');
+    expect(lineage.children).toEqual([
+      {
+        id: 'side-1',
+        title: '侧边对话',
+        status: 'running',
+        updatedAt: '2026-12-28T01:02:03.000Z',
+        sideChat: true,
+        archivedAt: '2026-12-28T02:00:00.000Z',
+      },
+    ]);
+  });
 });

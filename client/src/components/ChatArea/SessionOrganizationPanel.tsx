@@ -32,11 +32,38 @@ interface ReadState {
   hasUnread: boolean;
 }
 
+interface LineageChild {
+  id: string;
+  title?: string;
+  sideChat?: boolean;
+  archivedAt?: string;
+  status?: string;
+  updatedAt?: string | number;
+  used?: boolean;
+}
+
 interface Lineage {
   parentSessionId?: string;
   seedLength?: number;
   ancestors: Array<{ id: string; title?: string }>;
-  children: Array<{ id: string; title?: string }>;
+  children: LineageChild[];
+}
+
+type SideChatActivityStatus = "running" | "attention" | "done";
+
+function sideChatActivityStatus(status?: string): SideChatActivityStatus {
+  if (status === "running") return "running";
+  if (status === "requires_action") return "attention";
+  return "done";
+}
+
+function sideChatUpdatedAt(value?: string | number): number {
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  if (typeof value === "string") {
+    const parsed = Date.parse(value);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  return 0;
 }
 
 interface SessionStatsSummary {
@@ -881,6 +908,22 @@ export default function SessionOrganizationPanel({
     }
   };
 
+  const lineageChildren = lineage?.children ?? [];
+  const regularChildren = lineageChildren.filter(
+    (item) => item.sideChat !== true,
+  );
+  const sideChatActivities = lineageChildren
+    .filter(
+      (item) =>
+        item.sideChat === true && !item.archivedAt && item.used === true,
+    )
+    .sort((a, b) => {
+      const aDone = sideChatActivityStatus(a.status) === "done" ? 1 : 0;
+      const bDone = sideChatActivityStatus(b.status) === "done" ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      return sideChatUpdatedAt(b.updatedAt) - sideChatUpdatedAt(a.updatedAt);
+    });
+
   return (
     <div className="mt-3 space-y-3 border-t border-gray-100 dark:border-gray-700 pt-3 text-xs">
       {loadError && (
@@ -1065,7 +1108,7 @@ export default function SessionOrganizationPanel({
             )}
             <div>
               祖先 {lineage.ancestors.length} 个 / 子会话{" "}
-              {lineage.children.length} 个
+              {regularChildren.length} 个
             </div>
             {lineage.ancestors.map((item) => (
               <button
@@ -1079,7 +1122,7 @@ export default function SessionOrganizationPanel({
                 ↑ {item.title || item.id}
               </button>
             ))}
-            {lineage.children.map((item) => (
+            {regularChildren.map((item) => (
               <button
                 key={`c-${item.id}`}
                 type="button"
@@ -1114,6 +1157,51 @@ export default function SessionOrganizationPanel({
           </div>
         )}
       </div>
+
+      {sideChatActivities.length > 0 && (
+        <div data-testid="sidechat-activity-section">
+          <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">
+            {t("chat.sidechatActivityTitle")}
+          </div>
+          <div className="space-y-1">
+            {sideChatActivities.map((item) => {
+              const status = sideChatActivityStatus(item.status);
+              const statusLabel =
+                status === "running"
+                  ? t("chat.sidechatStatusRunning")
+                  : status === "attention"
+                    ? t("chat.sidechatStatusAttention")
+                    : t("chat.sidechatStatusDone");
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`sidechat-activity-item-${item.id}`}
+                  onClick={() =>
+                    void useSessionStore.getState().switchSession(item.id)
+                  }
+                  className="flex w-full items-center gap-1 text-left text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-300"
+                  title={item.title || item.id}
+                >
+                  <span
+                    data-testid={`sidechat-activity-status-${item.id}`}
+                    className={`shrink-0 rounded px-1 text-[10px] ${
+                      status === "running"
+                        ? "bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-300"
+                        : status === "attention"
+                          ? "bg-amber-100 text-amber-600 dark:bg-amber-900/40 dark:text-amber-300"
+                          : "bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400"
+                    }`}
+                  >
+                    {statusLabel}
+                  </span>
+                  <span className="truncate">{item.title || item.id}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div>
         <div className="font-medium text-gray-700 dark:text-gray-300 mb-1">

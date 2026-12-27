@@ -74,12 +74,20 @@ export function filterSessionsBySection<T extends SectionedSession>(
 export interface LineageSession {
   id: string;
   title?: string;
+  status?: string;
+  updatedAt?: string | number;
   metadata?: Record<string, unknown> | null;
 }
 
 export interface LineageNode {
   id: string;
   title?: string;
+  /** 2026-12-28 Issue #1586：侧边对话活动投影字段 */
+  sideChat?: boolean;
+  archivedAt?: string;
+  status?: string;
+  updatedAt?: string | number;
+  used?: boolean;
 }
 
 export interface SessionLineage {
@@ -100,10 +108,30 @@ export function buildLineage(
     const value = session.metadata?.parentSessionId;
     return typeof value === 'string' && value.length > 0 ? value : undefined;
   };
-  const nodeOf = (s: LineageSession): LineageNode => ({
-    id: s.id,
-    ...(typeof s.title === 'string' ? { title: s.title } : {}),
-  });
+  const nodeOf = (s: LineageSession): LineageNode => {
+    const sideChat = s.metadata?.sideChat === true;
+    const archivedAt =
+      typeof s.metadata?.archivedAt === 'string' &&
+      s.metadata.archivedAt.length > 0
+        ? s.metadata.archivedAt
+        : undefined;
+    const status =
+      typeof s.status === 'string' && s.status.length > 0
+        ? s.status
+        : undefined;
+    const updatedAt =
+      typeof s.updatedAt === 'string' || typeof s.updatedAt === 'number'
+        ? s.updatedAt
+        : undefined;
+    return {
+      id: s.id,
+      ...(typeof s.title === 'string' ? { title: s.title } : {}),
+      ...(sideChat ? { sideChat: true } : {}),
+      ...(archivedAt ? { archivedAt } : {}),
+      ...(status ? { status } : {}),
+      ...(updatedAt !== undefined ? { updatedAt } : {}),
+    };
+  };
   const ancestors: LineageNode[] = [];
   const seen = new Set<string>([sessionId]);
   let cursor = self;

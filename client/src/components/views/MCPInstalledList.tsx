@@ -1,10 +1,11 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConfigStore } from "../../stores/configStore";
 import { useMCPStore } from "../../stores/mcpStore";
 import { useToastStore } from "../../stores/toastStore";
 import type { InstalledMCPServer } from "../../services/mcpMarketplaceService";
 import { resolveMcpServerStatus } from "../../utils/mcpServerStatus";
+import ConfirmDialog from "../common/ConfirmDialog";
 
 const TRANSPORT_LABELS: Record<string, string> = {
   http: "HTTP",
@@ -69,6 +70,17 @@ function MCPInstalledList() {
   } = useMCPStore();
 
   const { addToast } = useToastStore();
+  const [batchUninstallOpen, setBatchUninstallOpen] = useState(false);
+
+  const runBatchUninstall = useCallback(async () => {
+    const count = selectedServerNames.size;
+    const ok = await batchUninstall();
+    if (ok) {
+      addToast("success", t("mcp.batchUninstallSuccess", { count }));
+    } else {
+      addToast("error", t("common.failed"));
+    }
+  }, [selectedServerNames, batchUninstall, addToast, t]);
 
   // 带 Toast 的操作封装
   const handleToggle = useCallback(
@@ -223,15 +235,7 @@ function MCPInstalledList() {
             {t("mcp.batchDisable")}
           </button>
           <button
-            onClick={async () => {
-              const count = selectedServerNames.size;
-              const ok = await batchUninstall();
-              if (ok) {
-                addToast("success", t("mcp.batchUninstallSuccess", { count }));
-              } else {
-                addToast("error", t("common.failed"));
-              }
-            }}
+            onClick={() => setBatchUninstallOpen(true)}
             disabled={batchOperating}
             className="px-2 py-1 text-xs rounded bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/30 dark:hover:bg-red-900/50 dark:text-red-400 transition-colors disabled:opacity-50"
           >
@@ -378,6 +382,21 @@ function MCPInstalledList() {
           );
         })}
       </div>
+
+      <ConfirmDialog
+        open={batchUninstallOpen}
+        title={t("mcp.confirmBatchUninstallTitle")}
+        message={t("mcp.confirmBatchUninstallMsg", {
+          count: selectedServerNames.size,
+        })}
+        confirmText={t("common.uninstall")}
+        variant="danger"
+        onConfirm={() => {
+          setBatchUninstallOpen(false);
+          void runBatchUninstall();
+        }}
+        onCancel={() => setBatchUninstallOpen(false)}
+      />
     </div>
   );
 }

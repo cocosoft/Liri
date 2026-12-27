@@ -166,7 +166,7 @@ describe('SkillSearchEngine 来源映射（#150）', () => {
     const onlyGithub = await engine.searchRemote('', { source: 'github' });
     expect(onlyGithub.map((r) => r.source)).toEqual(['github']);
     const unknownSource = await engine.searchRemote('', { source: 'my-hub' });
-    expect(unknownSource).toHaveLength(4);
+    expect(unknownSource).toEqual([]);
   });
 
   test('未知/缺失适配器名保持 remote 兼容', async () => {

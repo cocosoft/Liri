@@ -28,6 +28,11 @@ const logger = getLogger('plugins:distribution:npmDistributor');
  */
 const execAsync = promisify(exec);
 
+type NpmExec = (
+  command: string,
+  options?: { timeout: number }
+) => Promise<unknown>;
+
 export interface NpmInstallResult {
   success: boolean;
   name: string;
@@ -55,11 +60,13 @@ export interface NpmUpdateResult {
 export class NpmDistributor {
   private pluginsDir: string;
   private registry: string;
+  private execAsync: NpmExec;
 
-  constructor(pluginsDir?: string, registry?: string) {
+  constructor(pluginsDir?: string, registry?: string, execImpl?: NpmExec) {
     // 2026-08-06 路径收敛：插件安装统一落盘 ~/.pyapp/plugins/installed（原项目根 plugins/ 废弃）
     this.pluginsDir = pluginsDir || resolvePluginsInstalledDir();
     this.registry = registry || `${NPM_REGISTRY_URL}/`;
+    this.execAsync = execImpl ?? (execAsync as unknown as NpmExec);
     this.ensurePluginsDir();
   }
 
@@ -73,7 +80,7 @@ export class NpmDistributor {
       }
 
       logger.info(`安装插件: ${spec}`);
-      await execAsync(
+      await this.execAsync(
         `npm install ${spec} --prefix "${this.pluginsDir}" --no-save --registry ${this.registry}`,
         {
           timeout: 120000,
@@ -84,6 +91,7 @@ export class NpmDistributor {
       const pkgPath = join(nodeDir, 'package.json');
       if (existsSync(pkgPath)) {
         const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'));
+        mkdirSync(targetDir, { recursive: true });
         writeFileSync(
           join(targetDir, '.plugin-install.json'),
           JSON.stringify(
@@ -114,7 +122,9 @@ export class NpmDistributor {
         logger.warning(`插件未安装: ${name}`);
         return false;
       }
-      await execAsync(`npm uninstall ${name} --prefix "${this.pluginsDir}"`);
+      await this.execAsync(
+        `npm uninstall ${name} --prefix "${this.pluginsDir}"`
+      );
       // 清理残留目录
       const pluginDir = join(this.pluginsDir, name.replace('/', '-'));
       if (existsSync(pluginDir)) {
@@ -145,7 +155,7 @@ export class NpmDistributor {
       }
       for (const pkg of packages) {
         try {
-          await execAsync(
+          await this.execAsync(
             `npm update ${pkg} --prefix "${this.pluginsDir}" --registry ${this.registry}`,
             {
               timeout: 60000,
@@ -180,22 +190,41 @@ export class NpmDistributor {
       if (!existsSync(nodeDir)) return info;
 
       // 2026-08-06 修复：改用 ESM import（原 require('fs') CJS 混用）
+      interface PackageDir {
+        dirName: string;
+        dirPath: string;
+      }
+      const packageDirs: PackageDir[] = [];
       const entries = readdirSync(nodeDir, { withFileTypes: true });
       for (const entry of entries) {
-        if (
-          !entry.isDirectory() ||
-          entry.name.startsWith('.') ||
-          entry.name.startsWith('@')
-        )
+        if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+        if (entry.name.startsWith('@')) {
+          const scopeDir = join(nodeDir, entry.name);
+          for (const sub of readdirSync(scopeDir, { withFileTypes: true })) {
+            if (!sub.isDirectory() || sub.name.startsWith('.')) continue;
+            packageDirs.push({
+              dirName: `${entry.name}/${sub.name}`,
+              dirPath: join(scopeDir, sub.name),
+            });
+          }
           continue;
-        const pkgPath = join(nodeDir, entry.name, 'package.json');
+        }
+        packageDirs.push({
+          dirName: entry.name,
+          dirPath: join(nodeDir, entry.name),
+        });
+      }
+
+      for (const { dirName, dirPath } of packageDirs) {
+        const pkgPath = join(dirPath, 'package.json');
         if (!existsSync(pkgPath)) continue;
 
         try {
           const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'));
+          const packageName: string = pkg.name || dirName;
           const installPath = join(
             this.pluginsDir,
-            entry.name.replace('/', '-'),
+            packageName.replace('/', '-'),
             '.plugin-install.json'
           );
           const installMeta = existsSync(installPath)
@@ -203,7 +232,7 @@ export class NpmDistributor {
             : { installedAt: 0 };
 
           info.push({
-            name: pkg.name || entry.name,
+            name: packageName,
             version: pkg.version || '?',
             capability: pkg['Liri']?.capability || 'tool',
             description: pkg.description,

@@ -223,6 +223,31 @@ export class VideoTool extends BaseTool {
           'At least one of startTime or duration is required for trim action',
       };
     }
+    // Issue #1650：时间参数必须为有限数值，NaN/负数不得传给 ffmpeg
+    if (
+      params.startTime !== undefined &&
+      (typeof params.startTime !== 'number' ||
+        !Number.isFinite(params.startTime) ||
+        params.startTime < 0)
+    ) {
+      return {
+        failureKind: 'tool_error',
+        success: false,
+        error: 'startTime must be a non-negative finite number',
+      };
+    }
+    if (
+      params.duration !== undefined &&
+      (typeof params.duration !== 'number' ||
+        !Number.isFinite(params.duration) ||
+        params.duration <= 0)
+    ) {
+      return {
+        failureKind: 'tool_error',
+        success: false,
+        error: 'duration must be a positive finite number',
+      };
+    }
 
     const outputPath =
       params.outputPath || buildVideoOutputPath(params.inputPath, '_trimmed');

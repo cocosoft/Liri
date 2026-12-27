@@ -60,7 +60,6 @@ export function createVideoExtractThumbnailTool(): Tool {
       const startTime = Date.now();
       const inPath = input.input as string;
       const outPath = input.output as string;
-      const captureTime = (input.time as number) ?? 1;
 
       const safeInput = resolveReadablePath(inPath);
       if (!safeInput.valid) {
@@ -104,6 +103,29 @@ export function createVideoExtractThumbnailTool(): Tool {
           timestamp: Date.now(),
         };
       }
+
+      // Issue #1650：time 未传默认 1；传入必须为有限非负数，非法值不建目录/不调用
+      const rawTime: unknown = input.time ?? 1;
+      if (
+        typeof rawTime !== 'number' ||
+        !Number.isFinite(rawTime) ||
+        rawTime < 0
+      ) {
+        const message = 'time must be a non-negative finite number';
+        return {
+          status: ToolExecutionStatus.FAILURE,
+          failureKind: 'tool_error',
+          error: message,
+          executionTime: Date.now() - startTime,
+          output: '',
+          errorOutput: message,
+          metadata: { errorCode: MediaErrorCode.PROCESS_FAILED },
+          executionId: `vid_thumb_${Date.now()}`,
+          toolName: 'media_video_extract_thumbnail',
+          timestamp: Date.now(),
+        };
+      }
+      const captureTime = rawTime;
 
       try {
         // Issue #1629：ffmpeg 不自动创建输出父目录，嵌套受管路径需先建目录

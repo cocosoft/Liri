@@ -204,6 +204,32 @@ describe('PlaybackManager', () => {
     expect(captured[0]!.length).toBe(100);
   });
 
+  it('播放中 stop 只发一次 playback:end(stopped)，旧播放不追加 success', async () => {
+    const pm = new PlaybackManager({
+      sampleRate: 16000,
+      channels: 1,
+      bitsPerSample: 16,
+    });
+    const events: Array<{ event: string; data: Record<string, unknown> }> = [];
+    pm.onEvent = (event, data) => events.push({ event, data });
+
+    const playPromise = pm.play(Buffer.alloc(3200), 'pcm');
+    await delay(50);
+    expect(spawnCalls).toHaveLength(1);
+
+    pm.stop();
+    await playPromise;
+    await delay(20);
+
+    const ends = events.filter((e) => e.event === 'playback:end');
+    expect(ends).toHaveLength(1);
+    expect(ends[0]?.data).toMatchObject({
+      success: false,
+      reason: 'stopped',
+    });
+    pm.destroy();
+  });
+
   it('stop 委托给 PCMAudioPlayer，destroy 关闭播放器', () => {
     const stopSpy = spyOn(PCMAudioPlayer.prototype, 'stop').mockImplementation(
       () => {}

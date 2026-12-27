@@ -37,7 +37,7 @@ import {
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { KnowledgeBaseWriter } from '../KnowledgeBaseWriter';
 import { readdir, readFile } from 'fs/promises';
-import { join, resolve } from 'path';
+import { join, relative, resolve } from 'path';
 import { existsSync, statSync } from 'fs';
 import {
   isPathWithin,
@@ -317,14 +317,37 @@ export class KnowledgeImportTool implements Tool {
   }
 
   /**
+   * 递归收集目录下所有 Markdown 文件（.md/.markdown，大小写不敏感）
+   */
+  private async collectMarkdownFiles(source: string): Promise<string[]> {
+    const files: string[] = [];
+    const walk = async (dir: string): Promise<void> => {
+      const entries = await readdir(dir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (entry.isDirectory()) {
+          if (entry.name.startsWith('.') || entry.name === 'node_modules')
+            continue;
+          await walk(join(dir, entry.name));
+        } else if (entry.isFile()) {
+          const lower = entry.name.toLowerCase();
+          if (lower.endsWith('.md') || lower.endsWith('.markdown')) {
+            files.push(join(dir, entry.name));
+          }
+        }
+      }
+    };
+    await walk(source);
+    return files.sort();
+  }
+
+  /**
    * 从 Markdown 目录批量导入
    */
   private async importMarkdownDir(
     source: string,
     startTime: number
   ): Promise<ToolResult> {
-    const entries = await readdir(source, { withFileTypes: true });
-    const mdFiles = entries.filter((e) => e.isFile() && e.name.endsWith('.md'));
+    const mdFiles = await this.collectMarkdownFiles(source);
 
     if (mdFiles.length === 0) {
       return {
@@ -343,19 +366,21 @@ export class KnowledgeImportTool implements Tool {
     let imported = 0;
     let skipped = 0;
 
-    for (const entry of mdFiles) {
+    for (const filePath of mdFiles) {
+      const rel = relative(source, filePath).replace(/\\/g, '/');
       try {
-        const filePath = join(source, entry.name);
         const raw = await readFile(filePath, 'utf-8');
+        const baseName = filePath.split(/[\\/]/).pop() ?? '';
+        const stem = baseName.replace(/\.(md|markdown)$/i, '');
 
         // 解析 frontmatter（统一 YAML 解析入口）
         const { frontmatter, body } = parseKnowledgeFrontmatter(raw);
-        let title = frontmatter.title || entry.name.replace(/\.md$/i, '');
+        let title = frontmatter.title || stem;
         const category = frontmatter.category || '知识库';
         const tags = frontmatter.tags ? parseTags(frontmatter.tags) : [];
         const content = body.trim();
 
-        if (!title || title === entry.name.replace(/\.md$/i, '')) {
+        if (!title || title === stem) {
           // 无 frontmatter 标题时，用 h1 或文件名
           const h1Match = content.match(/^#\s+(.+)$/m);
           if (h1Match) title = h1Match[1].trim();
@@ -379,7 +404,7 @@ export class KnowledgeImportTool implements Tool {
         } else {
           skipped++;
           logger.warn('Markdown 导入单篇写入失败/跳过', {
-            file: entry.name,
+            file: rel,
             title,
             action: writeResult.action,
             error: writeResult.error,
@@ -395,7 +420,7 @@ export class KnowledgeImportTool implements Tool {
       } catch (err) {
         skipped++;
         logger.warn('Markdown 导入单篇读取/解析失败，跳过', {
-          file: entry.name,
+          file: rel,
           error: err instanceof Error ? err.message : String(err),
         });
       }

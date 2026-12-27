@@ -52,7 +52,8 @@ import type { AIProvider } from '../providers/AIProvider.js';
 import type { RouteDecision, RouterTier } from './types.js';
 import { TaskDecomposer } from './TaskDecomposer.js';
 import type { DecompositionResult, SubTask } from './TaskDecomposer.js';
-import { scheduleTopoBatches } from '@modules/tasks';
+import { computeTopoSkips, scheduleTopoBatches } from '@modules/tasks';
+import type { TopoTaskStatus } from '@modules/tasks';
 import { getLogger } from '@openliri/infra/monitoring';
 import { trackUsage } from '@modules/ai';
 import { handleError } from '@openliri/infra/error';
@@ -188,6 +189,7 @@ export class OrchEngine {
     subTasks: SubTask[]
   ): Promise<SubTaskResult[]> {
     const results = new Map<string, SubTaskResult>();
+    const statusById = new Map<string, TopoTaskStatus>();
     // P0-1（2026-09-06）：复用共享拓扑分批（Teamwork 方案 D）——死锁/缺失依赖由调度器
     // 并入尾批自愈；批内 Promise.all 并发上限结构性受限：subTasks ≤ TaskDecomposer
     // MAX_SUBTASKS(=5)=tasks/limits agentConcurrency（非巧合，任务数与上限同源）。
@@ -201,11 +203,43 @@ export class OrchEngine {
     });
 
     for (const batch of batches) {
+      // Issue #699：复用共享依赖跳过规则（hard 前驱失败/跳过 ⇒ 本任务跳过；soft 继续执行）
+      const skips = computeTopoSkips(subTasks, statusById);
       const batchResults = await Promise.all(
-        batch.map(async (task) => this.executeSingleTask(message, task))
+        batch.map(async (task) => {
+          const skipReason = skips.get(task.id);
+          if (skipReason) {
+            logger.debug('OrchEngine: 依赖未满足，跳过子任务', {
+              taskId: task.id,
+              reason: skipReason,
+            });
+            return {
+              subTaskId: task.id,
+              decision: {
+                provider: '',
+                model: '',
+                tier: 'medium' as const,
+                reason: `依赖未满足，跳过: ${skipReason}`,
+              },
+              response: '',
+              success: false,
+              durationMs: 0,
+              error: `依赖未满足: ${skipReason}`,
+            };
+          }
+          return this.executeSingleTask(message, task, results);
+        })
       );
       for (const result of batchResults) {
         results.set(result.subTaskId, result);
+        statusById.set(
+          result.subTaskId,
+          skips.has(result.subTaskId)
+            ? 'skipped'
+            : result.success
+              ? 'ok'
+              : 'failed'
+        );
       }
     }
 
@@ -236,15 +270,31 @@ export class OrchEngine {
    */
   private async executeSingleTask(
     message: string,
-    task: SubTask
+    task: SubTask,
+    priorResults?: ReadonlyMap<string, SubTaskResult>
   ): Promise<SubTaskResult> {
     const startTime = Date.now();
 
     try {
-      // 子任务的上下文：原始消息 + 子任务描述
-      const contextMessage = task.description
+      // 子任务的上下文：原始消息 + 子任务描述 + 依赖前驱结果/降级标注
+      const baseContext = task.description
         ? `[子任务 ${task.id}]\n原始请求: ${message}\n\n子任务描述: ${task.description}`
         : message;
+      const dependencySections: string[] = [];
+      for (const depId of task.dependsOn ?? []) {
+        const dep = priorResults?.get(depId);
+        if (!dep) continue;
+        if (dep.success) {
+          dependencySections.push(
+            `[前驱子任务 ${depId} 结果]\n${dep.response}`
+          );
+        } else if (task.dependsOnMode === 'soft') {
+          dependencySections.push(
+            `[DEPENDENCY_DEGRADED] 前驱子任务 ${depId} 未成功（${dep.error ?? '无产出'}），继续执行`
+          );
+        }
+      }
+      const contextMessage = [baseContext, ...dependencySections].join('\n\n');
 
       // 通过 SmartRouter 决策（可传递 tier hint）
       const decision = await this.decideFn(contextMessage, {

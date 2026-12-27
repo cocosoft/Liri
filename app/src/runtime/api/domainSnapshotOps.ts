@@ -62,8 +62,6 @@ import {
   skillMdRequiresApprovalViaModules,
   validateSkillIdViaModules,
 } from './ops/skillsOpsPortImpl';
-import type { A2APort } from '@openliri/service/runtime/api/a2aPorts';
-import { isTerminalState } from '@modules/types/a2a';
 import type { BridgePort } from '@openliri/service/runtime/api/bridgePorts';
 
 export class DomainSnapshotOps {
@@ -299,50 +297,6 @@ export class DomainSnapshotOps {
    * `A2A_PROTOCOL_VERSION`）⇒ `infrastructure -> app` 倒挂。现按既有模式**动态**取用
    * （仅 R00-003 可见）；协议**类型**已下沉 core `types/a2a.ts` ⇒ 端口用真实类型。
    */
-  async getA2APort(): Promise<A2APort> {
-    const {
-      getAgentRegistry,
-      buildAgentCard,
-      computeAgentCardEtag,
-      a2aTaskStore,
-      A2A_PROTOCOL_VERSION,
-    } = await import('@modules/agent');
-
-    return {
-      // 折叠"取注册表 → buildAgentCard → 算 etag"三步为**一个投影方法**
-      buildCard: (baseUrl: string) => {
-        const definitions = getAgentRegistry().listAll();
-        const card = buildAgentCard(definitions, {
-          baseUrl,
-          version: A2A_PROTOCOL_VERSION,
-        });
-        return {
-          card,
-          etag: computeAgentCardEtag(card),
-          agentCount: definitions.length,
-        };
-      },
-      getAgentSystemPrompt: (agentId: string) =>
-        getAgentRegistry().getAgent(agentId)?.systemPrompt,
-      createTask: () => a2aTaskStore.create(),
-      completeTask: (taskId, state, artifacts, message, metadata) =>
-        a2aTaskStore.complete(taskId, state, artifacts, message, metadata),
-      getTask: (taskId: string) => a2aTaskStore.get(taskId),
-      // T4 批次 B：显式判定终态（而非捕获 `cancel` 抛错）—— 避免异常作为控制流、避免消息匹配（CS02/CS03）
-      listTasks: () => a2aTaskStore.list(),
-      cancelTask: (taskId: string) => {
-        const task = a2aTaskStore.get(taskId);
-        if (!task) return { ok: false as const, reason: 'not_found' as const };
-        if (isTerminalState(task.status.state)) {
-          return { ok: false as const, reason: 'not_cancelable' as const };
-        }
-        return { ok: true as const, task: a2aTaskStore.cancel(taskId) };
-      },
-      // T4 批次 C：SSE 流的事件源（`taskStore` 内订阅/广播；退订函数幂等）
-      subscribeTask: (taskId, listener) =>
-        a2aTaskStore.subscribe(taskId, listener),
-    };
-  }
 
   // ---- Bridge 运行时（worktree 隔离；见 CoreAPI 声明处沿革 D-207）----
 

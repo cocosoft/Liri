@@ -445,6 +445,9 @@ export default function OfficeCalendarPage() {
         status: data.status,
         priority: data.priority,
         tags: data.tags ? data.tags.split(",").map((s) => s.trim()) : undefined,
+        ...(data.reminderMinutes !== undefined
+          ? { reminderMinutes: data.reminderMinutes }
+          : {}),
       });
       const wrapped = res as unknown as {
         ok?: boolean;
@@ -513,6 +516,9 @@ export default function OfficeCalendarPage() {
               .map((s) => s.trim())
               .filter(Boolean)
           : [],
+        ...(data.reminderMinutes !== undefined
+          ? { reminderMinutes: data.reminderMinutes }
+          : {}),
       });
       const wrapped = res as unknown as {
         ok?: boolean;
@@ -1366,6 +1372,7 @@ export default function OfficeCalendarPage() {
                 status: editingEvent.status ?? "pending",
                 priority: editingEvent.priority ?? 3,
                 tags: editingEvent.tags?.join(", ") ?? "",
+                reminderMinutes: editingEvent.reminderMinutes,
               }}
               onSave={handleUpdateEvent}
             />

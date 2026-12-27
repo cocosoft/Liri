@@ -146,6 +146,16 @@ describe('ScheduleHook 提醒过期守卫', () => {
     });
   });
 
+  test('显式空提醒数组 ⇒ 不创建任何提醒作业（不提醒）', async () => {
+    await withHook(async ({ hook, store }) => {
+      await hook.onCalendarCreated(
+        createdPayload('ev-no-reminder', 180 * 60 * 1000, [])
+      );
+
+      expect(await store.loadJobs({})).toHaveLength(0);
+    });
+  });
+
   test('多个提醒点 ⇒ 只建尚未到点的那些', async () => {
     await withHook(async ({ hook, store }) => {
       // start 在 30 分钟后：60 分钟前提醒已过 ⇒ 跳过；15 分钟前提醒未到 ⇒ 创建

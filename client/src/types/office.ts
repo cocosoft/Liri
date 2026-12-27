@@ -123,6 +123,7 @@ export interface CalendarEventItem {
   priority?: number;
   tags?: string[];
   completedAt?: string;
+  reminderMinutes?: number[];
 }
 
 /** 事件来源类型 */

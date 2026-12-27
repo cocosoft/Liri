@@ -147,6 +147,24 @@ describe('A6-1-2b calendarApiService', () => {
     await addCalendarEvent({ summary: '默认时间' }, deps);
     expect(calls.added[1]!.start.length).toBeGreaterThan(0);
     expect(calls.added[1]!.end).toBe('');
+
+    // 显式 reminderMinutes 数组（含空数组=不提醒）优先于默认；不走 minutesBefore
+    await addCalendarEvent(
+      { summary: '不提醒', start: '2026-01-01T10:00:00Z', reminderMinutes: [] },
+      deps
+    );
+    expect(calls.added[2]).toMatchObject({ reminderMinutes: [] });
+    expect(calls.added[2]!.reminder).toBeUndefined();
+
+    await addCalendarEvent(
+      {
+        summary: '多提醒',
+        start: '2026-01-01T10:00:00Z',
+        reminderMinutes: [60, '15', -3, 'bad'],
+      },
+      deps
+    );
+    expect(calls.added[3]!.reminderMinutes).toEqual([60, 15]);
   });
 
   it('update / delete / export 透传参数', async () => {

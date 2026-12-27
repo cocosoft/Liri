@@ -89,7 +89,25 @@ export async function addCalendarEvent(
   }
   const resolved = resolveDeps(deps);
   const cal = resolved.createCalendarTool();
-  const minutesBefore = body['minutesBefore'];
+  const rawMinutesBefore = body['minutesBefore'];
+  const parsedMinutesBefore =
+    rawMinutesBefore === undefined ||
+    rawMinutesBefore === null ||
+    rawMinutesBefore === ''
+      ? NaN
+      : Number(rawMinutesBefore);
+  const minutesBefore =
+    Number.isFinite(parsedMinutesBefore) && parsedMinutesBefore > 0
+      ? parsedMinutesBefore
+      : undefined;
+  const rawReminderMinutes = body['reminderMinutes'];
+  const reminderMinutes = Array.isArray(rawReminderMinutes)
+    ? rawReminderMinutes
+        .map((value) => Number(value))
+        .filter((value) => Number.isFinite(value) && value > 0)
+    : minutesBefore
+      ? [minutesBefore]
+      : undefined;
   const event = await cal.add({
     summary: String(body['summary']),
     start:
@@ -103,11 +121,11 @@ export async function addCalendarEvent(
     priority: body['priority'] as number | undefined,
     tags: body['tags'] as string[] | undefined,
     reminder: minutesBefore
-      ? { minutesBefore: Number(minutesBefore), method: 'push' as const }
+      ? { minutesBefore, method: 'push' as const }
       : undefined,
-    // N-4：提醒统一由 ScheduleHook 按 reminderMinutes 创建，
-    // 不传则走默认 [15] 分钟，用户设置"提前 N 分钟"会静默失效
-    reminderMinutes: minutesBefore ? [Number(minutesBefore)] : undefined,
+    // 提醒统一由 ScheduleHook 按 reminderMinutes 创建；显式 [] 表示不提醒，
+    // undefined 保留默认 [15] 分钟行为
+    reminderMinutes,
   });
   return { ok: true, event };
 }

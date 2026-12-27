@@ -134,6 +134,22 @@ describe('CalendarTool', () => {
     expect(listed?.reminderMinutes).toEqual([45]);
   });
 
+  test('reminderMinutes: [] 显式不提醒，add + list 往返保持空数组', async () => {
+    const { CalendarTool } = await import('./CalendarTool');
+    const cal = new CalendarTool();
+
+    const event = await cal.add({
+      summary: '不提醒日程',
+      start: '2026-07-20T09:00:00Z',
+      end: '2026-07-20T10:00:00Z',
+      reminderMinutes: [],
+    });
+
+    expect(event.reminderMinutes).toEqual([]);
+    const listed = (await cal.list()).find((e) => e.id === event.id);
+    expect(listed?.reminderMinutes).toEqual([]);
+  });
+
   test('update 修改标题/时间后保留已持久化的 reminderMinutes', async () => {
     const { CalendarTool } = await import('./CalendarTool');
     const cal = new CalendarTool();

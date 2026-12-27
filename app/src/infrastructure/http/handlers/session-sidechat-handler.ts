@@ -13,7 +13,7 @@ import { sendJsonPayload } from './jsonResponse';
 import {
   canUseSessionAsSideChatSource,
   nextSideChatTitle,
-} from '@modules/session/gateway/sideChatPolicy';
+} from '@modules/session';
 
 const logger = getLogger('infra:http:session-sidechat');
 

@@ -12,6 +12,7 @@ import { useRootStore } from "../../../stores/root-store";
 import { useChatStore } from "../../../stores/chat";
 import { useSessionStore } from "../../../stores/sessionStore";
 import { officeService } from "../../../services/officeService";
+import { isMailConfiguredFromStatus } from "./officeStatus";
 import { sessionService } from "../../../services/sessionService";
 import { sseService } from "../../../services/sseService";
 import type { Message } from "../../../types";
@@ -198,8 +199,8 @@ export default function OfficePage() {
             ?.officeCliInfo as unknown as Record<string, unknown>
         )?.installed === true;
 
-      const mailOk =
-        (mailEnvelope as unknown as Record<string, unknown>)?.ok === true;
+      const mailOk = isMailConfiguredFromStatus(mailEnvelope);
+      setMailConfigured(mailOk);
 
       const calOk =
         (calEnvelope as unknown as Record<string, unknown>)?.ok === true;
@@ -207,7 +208,6 @@ export default function OfficePage() {
       setDocStatus(docInstalled ? "active" : "degraded");
 
       if (mailOk) {
-        setMailConfigured(true);
         try {
           const inboxRes = await officeService
             .getMailInbox(3)

@@ -1,0 +1,134 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+
+const officeServiceMock = vi.hoisted(() => ({
+  getMailStatus: vi.fn(),
+  getMailConfig: vi.fn(),
+  getMailInbox: vi.fn(),
+  getMailSent: vi.fn(),
+  searchMail: vi.fn(),
+  saveMailConfig: vi.fn(),
+  deleteMailConfig: vi.fn(),
+  sendMail: vi.fn(),
+  patchMailRead: vi.fn(),
+  deleteMail: vi.fn(),
+}));
+
+vi.mock("react-router-dom", () => ({
+  Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
+    <a href={to}>{children}</a>
+  ),
+}));
+
+vi.mock("../../../../services/officeService", () => ({
+  officeService: officeServiceMock,
+}));
+
+import { useOfficeStore } from "../../../../stores/officeStore";
+import OfficeMailPage from "../OfficeMailPage";
+
+function statusEnvelope(accountCount: number) {
+  return {
+    ok: true,
+    data: {
+      code: 200,
+      message: "ok",
+      data: { status: "ready", accountCount, imapEnabled: true },
+    },
+  };
+}
+
+describe("OfficeMailPage 已配置状态判定与错误提示", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useOfficeStore.setState({
+      mailConfigured: false,
+      mailList: [],
+      mailSentList: [],
+    });
+    officeServiceMock.getMailConfig.mockResolvedValue({
+      ok: true,
+      data: { code: 200, message: "ok", data: { accounts: [] } },
+    });
+    officeServiceMock.getMailInbox.mockResolvedValue({
+      ok: true,
+      data: { code: 200, message: "ok", data: { mails: [] } },
+    });
+    officeServiceMock.getMailSent.mockResolvedValue({
+      ok: true,
+      data: { code: 200, message: "ok", data: { mails: [] } },
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("accountCount=0：显示配置表单与提示，不拉取收件箱", async () => {
+    officeServiceMock.getMailStatus.mockResolvedValue(statusEnvelope(0));
+    render(<OfficeMailPage />);
+
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText("邮箱地址")).toBeInTheDocument(),
+    );
+    expect(screen.getByText("请先配置邮箱以查看邮件")).toBeInTheDocument();
+    expect(officeServiceMock.getMailConfig).not.toHaveBeenCalled();
+    expect(officeServiceMock.getMailInbox).not.toHaveBeenCalled();
+  });
+
+  it("accountCount=1：判定已配置并拉取收件箱", async () => {
+    officeServiceMock.getMailStatus.mockResolvedValue(statusEnvelope(1));
+    officeServiceMock.getMailConfig.mockResolvedValue({
+      ok: true,
+      data: {
+        code: 200,
+        message: "ok",
+        data: {
+          accounts: [
+            { provider: "gmail", user: "a@x.com", authMethod: "password" },
+          ],
+        },
+      },
+    });
+    render(<OfficeMailPage />);
+
+    await waitFor(() =>
+      expect(officeServiceMock.getMailInbox).toHaveBeenCalled(),
+    );
+    expect(
+      screen.queryByText("请先配置邮箱以查看邮件"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("保存配置失败：展示后端具体错误原因而非通用文案", async () => {
+    officeServiceMock.getMailStatus.mockResolvedValue(statusEnvelope(0));
+    officeServiceMock.saveMailConfig.mockResolvedValue({
+      ok: false,
+      error: { code: 400, message: "连接测试失败：login refused" },
+    });
+    render(<OfficeMailPage />);
+
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText("邮箱地址")).toBeInTheDocument(),
+    );
+    fireEvent.change(screen.getByPlaceholderText("邮箱地址"), {
+      target: { value: "a@x.com" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("输入邮箱密码或应用授权码"), {
+      target: { value: "secret" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "配置邮箱" }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByText("连接测试失败：login refused"),
+      ).toBeInTheDocument(),
+    );
+  });
+});

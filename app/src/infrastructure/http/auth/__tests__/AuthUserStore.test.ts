@@ -342,6 +342,30 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
     expect(store.getUser('tenant-user')?.tenantId).toBe('tenant-b');
   });
 
+  it('addUserAsync 异步建号、重复拒绝、写失败回滚（issue #308）', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
+    tmpDirs.push(tmpDir);
+    const store = new AuthUserStore(join(tmpDir, 'users.json'));
+
+    await store.addUserAsync('async-created', 'pass-1');
+    expect(store.getUser('async-created')).toBeDefined();
+    expect(await store.verifyAsync('async-created', 'pass-1')).toBe(true);
+
+    await expect(
+      store.addUserAsync('async-created', 'pass-2')
+    ).rejects.toThrow();
+    expect(await store.verifyAsync('async-created', 'pass-1')).toBe(true);
+    expect(await store.verifyAsync('async-created', 'pass-2')).toBe(false);
+
+    const originalSave = store.save.bind(store);
+    (store as unknown as { save: () => void }).save = () => {
+      throw new Error('disk full');
+    };
+    await expect(store.addUserAsync('ghost-async', 'pw')).rejects.toThrow();
+    expect(store.hasUser('ghost-async')).toBe(false);
+    (store as unknown as { save: () => void }).save = originalSave;
+  });
+
   it('verifyAsync 异步校验存在/缺失/legacy 用户且不阻塞事件循环（issue #298）', async () => {
     const tmpDir = mkdtempSync(join(tmpdir(), 'auth-test-'));
     tmpDirs.push(tmpDir);

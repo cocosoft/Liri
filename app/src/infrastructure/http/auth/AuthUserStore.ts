@@ -288,6 +288,42 @@ export class AuthUserStore {
     return this.users.has(username);
   }
 
+  /** 异步创建用户（建号接口使用，避免同步 scrypt 阻塞事件循环；重复用户不覆盖） */
+  async addUserAsync(
+    username: string,
+    password: string,
+    role: AuthUserRole = 'user',
+    tenantId?: string
+  ): Promise<void> {
+    this.assertWritable();
+    const salt = randomBytes(SCRYPT_SALT_BYTES).toString('hex');
+    const passwordHash = await hashPasswordScryptAsync(password, salt);
+    this.assertWritable();
+    if (this.users.has(username)) {
+      throw new AppError(
+        'Username already exists',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.MEDIUM,
+        'AUTH_USER_EXISTS'
+      );
+    }
+    this.users.set(username, {
+      username,
+      passwordHash,
+      passwordAlgorithm: 'scrypt',
+      salt,
+      role,
+      createdAt: Date.now(),
+      ...(tenantId ? { tenantId } : {}),
+    });
+    try {
+      this.save();
+    } catch (error) {
+      this.users.delete(username);
+      throw error;
+    }
+  }
+
   /** 注册用户（密码哈希落盘，默认 user 角色；`tenantId` 缺省 ⇒ 本地租户） */
   addUser(
     username: string,

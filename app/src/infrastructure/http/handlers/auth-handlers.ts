@@ -21,6 +21,7 @@
 
 import type http from 'http';
 import { sendError, readRequestBody, json } from './handler-utils';
+import { AppError } from '@openliri/infra/error';
 // C1（2026-10-09）：认证令牌属安全凭据 ⇒ 熵源改用 crypto（并提升到 32 位十六进制 ≈128bit）
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { AuthUserStore } from '../auth/AuthUserStore';
@@ -417,7 +418,18 @@ export async function handleAuthRegister(
     }
 
     const now = Date.now();
-    authUserStore.addUser(username, password, 'user', tenantId);
+    try {
+      await authUserStore.addUserAsync(username, password, 'user', tenantId);
+    } catch (err) {
+      if (err instanceof AppError && err.code === 'AUTH_USER_EXISTS') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({ error: { message: 'Username already exists' } })
+        );
+        return;
+      }
+      throw err;
+    }
     pruneExpiredAuthTokens(now);
     const expiresAt = now + AUTH_TOKEN_TTL_MS;
     const userId = `user_${now}`;
@@ -711,7 +723,15 @@ export async function handleCreateTenantUser(
       return;
     }
 
-    authUserStore.addUser(username, password, role, tenant.tenantId);
+    try {
+      await authUserStore.addUserAsync(username, password, role, tenant.tenantId);
+    } catch (err) {
+      if (err instanceof AppError && err.code === 'AUTH_USER_EXISTS') {
+        json(res, 409, { error: { message: 'Username already exists' } });
+        return;
+      }
+      throw err;
+    }
     await recordTenantUserAudit({
       action: 'tenant.user.create',
       tenantId: tenant.tenantId,

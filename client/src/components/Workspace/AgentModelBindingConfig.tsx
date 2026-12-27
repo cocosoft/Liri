@@ -29,7 +29,7 @@ function AgentModelBindingConfig({ isDark }: AgentModelBindingConfigProps) {
   /** 已成功落库的模型快照：保存失败时回滚 UI（issue #233） */
   const savedModelsRef = useRef<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
-  const [savingId, setSavingId] = useState<string | null>(null);
+  const [savingIds, setSavingIds] = useState<string[]>([]);
   const [message, setMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -97,7 +97,9 @@ function AgentModelBindingConfig({ isDark }: AgentModelBindingConfigProps) {
   };
 
   const save = async (role: AgentRoleRow) => {
-    setSavingId(role.agentId);
+    setSavingIds((prev) =>
+      prev.includes(role.agentId) ? prev : [...prev, role.agentId],
+    );
     setMessage(null);
     const targetModel = role.model ?? "";
     const previousModel = savedModelsRef.current[role.agentId] ?? "";
@@ -118,7 +120,7 @@ function AgentModelBindingConfig({ isDark }: AgentModelBindingConfigProps) {
         text: e instanceof Error ? e.message : String(e),
       });
     } finally {
-      setSavingId(null);
+      setSavingIds((prev) => prev.filter((id) => id !== role.agentId));
     }
   };
 
@@ -190,10 +192,10 @@ function AgentModelBindingConfig({ isDark }: AgentModelBindingConfigProps) {
               </select>
               <button
                 onClick={() => void save(role)}
-                disabled={savingId === role.agentId}
+                disabled={savingIds.includes(role.agentId)}
                 className="px-3 py-1.5 text-sm bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50"
               >
-                {savingId === role.agentId
+                {savingIds.includes(role.agentId)
                   ? t("workspace.savingNow")
                   : t("common.save")}
               </button>

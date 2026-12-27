@@ -101,4 +101,38 @@ describe("AgentModelBindingConfig 保存失败回滚（issue #233）", () => {
     expect(select).toBeTruthy();
     expect(await screen.findByText("models failed")).toBeTruthy();
   });
+
+  it("多角色并发保存按钮状态互不干扰（issue #521）", async () => {
+    h.get.mockResolvedValue([
+      { agentId: "architect", name: "架构师", model: "model-a" },
+      { agentId: "explore", name: "探索者", model: "model-a" },
+    ]);
+    let resolveA!: () => void;
+    let resolveB!: () => void;
+    h.put.mockImplementation((url: string) =>
+      url.includes("architect")
+        ? new Promise<void>((resolve) => {
+            resolveA = resolve;
+          })
+        : new Promise<void>((resolve) => {
+            resolveB = resolve;
+          }),
+    );
+    render(<AgentModelBindingConfig isDark={false} />);
+
+    await screen.findByText("探索者");
+    const [buttonA, buttonB] = screen.getAllByRole("button");
+    fireEvent.click(buttonA);
+    await waitFor(() => expect(buttonA).toBeDisabled());
+    fireEvent.click(buttonB);
+    await waitFor(() => expect(buttonB).toBeDisabled());
+    expect(buttonA).toBeDisabled();
+
+    resolveA();
+    await waitFor(() => expect(buttonA).not.toBeDisabled());
+    expect(buttonB).toBeDisabled();
+
+    resolveB();
+    await waitFor(() => expect(buttonB).not.toBeDisabled());
+  });
 });

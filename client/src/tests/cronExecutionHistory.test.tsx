@@ -112,6 +112,24 @@ describe("CronExecutionHistory（真实 runs + Task 2-2 分页）", () => {
     );
   });
 
+  it("选中任务被删除后回退 All tasks 且不再请求已删除 history", async () => {
+    getRuns.mockResolvedValue(page({ entries: [], total: 0, offset: 0 }));
+    getJobHistory.mockResolvedValue(page({ total: 1, offset: 0 }));
+
+    const { rerender } = render(<CronExecutionHistory tasks={[task]} />);
+    await waitFor(() => expect(getRuns).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(screen.getByLabelText("cron.filterByTask"), {
+      target: { value: "job-a" },
+    });
+    await waitFor(() => expect(getJobHistory).toHaveBeenCalledTimes(1));
+
+    rerender(<CronExecutionHistory tasks={[]} />);
+    await waitFor(() => expect(getRuns).toHaveBeenCalledTimes(2));
+    expect(screen.getByLabelText("cron.filterByTask")).toHaveValue("all");
+    expect(getJobHistory).toHaveBeenCalledTimes(1);
+  });
+
   it("加载失败保留筛选控件并可重试", async () => {
     getRuns
       .mockRejectedValueOnce(new Error("network down"))

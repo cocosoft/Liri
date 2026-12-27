@@ -81,7 +81,9 @@ import { getFrozenSnapshotService } from "./FrozenSnapshotService";
 import { applyRecentSummaryCacheMutation } from "./services/MemorySummarizer";
 import {
   MemoryObservabilityTracker,
+  buildMemoryObservabilityAlerts,
   type MemoryObservabilitySnapshot,
+  type MemoryObservabilityAlert,
 } from "./MemoryObservability";
 
 // P2-6: LLM 精选记忆检索
@@ -503,16 +505,7 @@ export class MemoryManagerImpl
     await this.cacheWarmupPromise;
   }
 
-  /**
-   * 写入后收口（P0-1 补全，2026-11-25）：冻结快照立即失效 + 合并重建顶层索引。
-   *
-   * 修复的断点：原实现只在维护期/清理期重建 `MEMORY.md`，写入新记忆后到下次空闲维护前，
-   * 注入层（`buildMemoryIndexSection`，每轮读该文件）看不到新条目；同时会话级冻结快照
-   * （1h TTL）会让 `memoryContext` 继续注入旧内容。
-   *
-   * - 冻结失效：同步、零 I/O ⇒ 下一次提示词组装必定重算；
-   * - 索引重建：防抖合并（梦境回写/去重删除等批量写入只重建一次，避免 N 次全量扫盘）。
-   */
+  /** 写入后收口：同步失效冻结快照 + 防抖合并重建顶层索引 MEMORY.md。 */
   private markMemoriesChanged(): void {
     getFrozenSnapshotService().unfreezeAll();
     if (this.indexRebuildScheduled) return;
@@ -885,6 +878,11 @@ export class MemoryManagerImpl
   /** GitHub #356：运行期记忆可观测指标快照（深拷贝） */
   getMemoryObservability(): MemoryObservabilitySnapshot {
     return this.observability.snapshot();
+  }
+
+  /** GitHub #414：基于可观测计数生成健康告警 */
+  getMemoryObservabilityAlerts(): MemoryObservabilityAlert[] {
+    return buildMemoryObservabilityAlerts(this.observability.snapshot());
   }
 
   /** 更新记忆 */

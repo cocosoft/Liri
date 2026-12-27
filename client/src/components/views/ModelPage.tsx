@@ -13,8 +13,11 @@ import FetchedModelList from "../modelAdmin/FetchedModelList";
 import { PROVIDER_TYPE_LABELS } from "../../config/providerPresets";
 import { usageService } from "../../services/usageService";
 import { modelSwitchService } from "../../services/modelSwitchService";
-import { CAPABILITY } from "../../constants/capabilities";
 import { DEFAULT_BADGE_COLOR } from "../../constants/ui";
+import {
+  buildInlineModelUpdate,
+  formatCapabilities,
+} from "../modelAdmin/modelEditForm";
 import {
   modelService,
   type CapabilityProbeResult,
@@ -258,33 +261,18 @@ function ProviderPage() {
   const handleStartEditModel = useCallback((model: ModelInfo) => {
     setEditingModelId(model.id);
     setEditMaxPixels(model.maxPixels ? String(model.maxPixels) : "");
-    // capabilities 不直接在 ModelInfo 中，用 type 兜底
-    setEditCaps(
-      model.type === "embedding"
-        ? CAPABILITY.embedding
-        : model.type === "image"
-          ? CAPABILITY.image_generation
-          : model.type === "video"
-            ? CAPABILITY.video_generation
-            : model.type === "voice"
-              ? CAPABILITY.text_to_speech
-              : "",
-    );
+    setEditCaps(formatCapabilities(model.capabilities));
   }, []);
 
   const handleSaveEditModel = useCallback(async () => {
     if (!editingModelId) return;
     setSavingModel(true);
     try {
-      const caps = editCaps
-        .split(/[,，]/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      await updateModel(editingModelId, {
-        capabilities: caps.length > 0 ? caps : undefined,
-        // 0 / 空 ⇒ 清除上限（不预检）
-        maxPixels: editMaxPixels.trim() ? parseInt(editMaxPixels, 10) || 0 : 0,
-      });
+      // 0 / 空 ⇒ 清除上限（不预检）；capabilities 始终传数组（空数组可清空）
+      await updateModel(
+        editingModelId,
+        buildInlineModelUpdate(editCaps, editMaxPixels),
+      );
       setEditingModelId(null);
     } catch {
       // error handled by store
@@ -1161,17 +1149,21 @@ function ProviderPage() {
       )}
 
       {/* 模型元数据编辑器 */}
-      {editMetaId && (
-        <ModelMetaEditor
-          modelId={editMetaId}
-          modelName={editMetaId}
-          onClose={() => setEditMetaId(null)}
-          onSaved={() => {
-            setEditMetaId(null);
-            loadModels();
-          }}
-        />
-      )}
+      {editMetaId &&
+        (() => {
+          const metaModel = models.find((m) => m.id === editMetaId);
+          if (!metaModel) return null;
+          return (
+            <ModelMetaEditor
+              model={metaModel}
+              onClose={() => setEditMetaId(null)}
+              onSaved={() => {
+                setEditMetaId(null);
+                loadModels();
+              }}
+            />
+          );
+        })()}
 
       {/* 模型能力标签编辑器（内联） */}
       {editingModelId &&

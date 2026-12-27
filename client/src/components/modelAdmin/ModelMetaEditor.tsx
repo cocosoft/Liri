@@ -1,17 +1,20 @@
 import { useState, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { modelService } from "../../services/modelService";
+import type { UpdateModelParams } from "../../services/modelService";
 import { modelAdminService } from "../../services/modelAdminService";
 import { configService } from "../../services/configService";
 import { capabilityService } from "../../services/capabilityService";
 import { handleClientError } from "../../utils/handleError";
+import type { ModelInfo } from "../../types";
 import type {
   ModelCapabilityDefinition,
   CapabilityCategoryDefinition,
 } from "../../services/capabilityService";
 
 interface ModelMetaEditorProps {
-  modelId: string;
-  modelName: string;
+  /** 当前模型（DB 事实源；id 为 UUID，modelId 为规范模型名） */
+  model: ModelInfo;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -29,28 +32,49 @@ interface FormState {
   capabilities: string[];
 }
 
-function ModelMetaEditor({
-  modelId,
-  modelName,
-  onClose,
-  onSaved,
-}: ModelMetaEditorProps) {
+interface ImageOverrideState {
+  pixelBudget: number | undefined;
+  maxBytes: number | undefined;
+}
+
+function numberText(value: number | undefined): string {
+  return value === undefined ? "" : String(value);
+}
+
+function parsePositiveInt(raw: unknown): number | undefined {
+  const text =
+    typeof raw === "number"
+      ? String(raw)
+      : typeof raw === "string"
+        ? raw.trim()
+        : "";
+  if (!text) return undefined;
+  const num = Number(text);
+  if (!Number.isFinite(num) || num < 1) return undefined;
+  return Math.floor(num);
+}
+
+function ModelMetaEditor({ model, onClose, onSaved }: ModelMetaEditorProps) {
   const { t } = useTranslation();
-  const [form, setForm] = useState<FormState>({
-    displayName: modelName,
-    contextWindow: "200000",
-    maxOutputTokens: "16384",
+  const [form, setForm] = useState<FormState>(() => ({
+    displayName: model.name || model.modelId,
+    contextWindow: String(model.context_length ?? 200000),
+    maxOutputTokens: String(model.maxOutputTokens ?? 16384),
     imagePixelBudget: "",
     imageMaxBytes: "",
-    inputPrice: "",
-    outputPrice: "",
-    cacheReadPrice: "",
-    cacheWritePrice: "",
-    capabilities: [],
-  });
+    inputPrice: numberText(model.pricing?.inputPer1M),
+    outputPrice: numberText(model.pricing?.outputPer1M),
+    cacheReadPrice: numberText(model.pricing?.cacheReadPer1M),
+    cacheWritePrice: numberText(model.pricing?.cacheWritePer1M),
+    capabilities: [...(model.capabilities ?? [])],
+  }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [initialImage, setInitialImage] = useState<ImageOverrideState>({
+    pixelBudget: undefined,
+    maxBytes: undefined,
+  });
   const [capabilities, setCapabilities] = useState<ModelCapabilityDefinition[]>(
     [],
   );
@@ -62,80 +86,40 @@ function ModelMetaEditor({
   /** 能力列表加载失败（用于在"能力"区如实报错，而不是静默空白；见下方渲染） */
   const [capabilitiesLoadFailed, setCapabilitiesLoadFailed] = useState(false);
 
-  // 加载已有的模型覆盖配置
+  // 仅图片预算覆盖仍走 config（运行期 modelImageLimits 读取此 key），
+  // key 必须是规范 modelId（模型名），不能是 UUID。
   useEffect(() => {
-    const loadOverrides = async () => {
+    const loadImageOverrides = async () => {
       try {
-        const baseKey = `models.overrides.${modelId}`;
+        const prefix = `models.overrides.${model.modelId}.`;
         const all = await configService.list();
-        const prefix = `${baseKey}.`;
         const existing: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(all)) {
           if (k.startsWith(prefix)) {
             existing[k.slice(prefix.length)] = v;
           }
         }
-        if (Object.keys(existing).length > 0) {
-          setForm((prev) => ({
-            ...prev,
-            displayName: (existing.displayName as string) || prev.displayName,
-            contextWindow: String(existing.contextWindow || prev.contextWindow),
-            maxOutputTokens: String(
-              existing.maxOutputTokens || prev.maxOutputTokens,
-            ),
-            imagePixelBudget:
-              existing.imagePixelBudget !== undefined
-                ? String(existing.imagePixelBudget)
-                : "",
-            imageMaxBytes:
-              existing.imageMaxBytes !== undefined
-                ? String(existing.imageMaxBytes)
-                : "",
-            inputPrice:
-              typeof existing.pricing === "object" && existing.pricing
-                ? String(
-                    (existing.pricing as Record<string, number>).inputPer1M ||
-                      "",
-                  )
-                : "",
-            outputPrice:
-              typeof existing.pricing === "object" && existing.pricing
-                ? String(
-                    (existing.pricing as Record<string, number>).outputPer1M ||
-                      "",
-                  )
-                : "",
-            cacheReadPrice:
-              typeof existing.pricing === "object" && existing.pricing
-                ? String(
-                    (existing.pricing as Record<string, number>)
-                      .cacheReadPer1M || "",
-                  )
-                : "",
-            cacheWritePrice:
-              typeof existing.pricing === "object" && existing.pricing
-                ? String(
-                    (existing.pricing as Record<string, number>)
-                      .cacheWritePer1M || "",
-                  )
-                : "",
-            capabilities: Array.isArray(existing.capabilities)
-              ? (existing.capabilities as string[])
-              : prev.capabilities,
-          }));
-        }
+        const pixelBudget = parsePositiveInt(existing.imagePixelBudget);
+        const maxBytes = parsePositiveInt(existing.imageMaxBytes);
+        setInitialImage({ pixelBudget, maxBytes });
+        setForm((prev) => ({
+          ...prev,
+          imagePixelBudget:
+            pixelBudget !== undefined ? String(pixelBudget) : "",
+          imageMaxBytes: maxBytes !== undefined ? String(maxBytes) : "",
+        }));
       } catch (e) {
         handleClientError(e, {
           module: "components:modelAdmin:ModelMetaEditor",
-          action: "loadOverrides",
+          action: "loadImageOverrides",
         });
-        // 加载失败使用默认值
+        // 加载失败使用空值（不伪造配置）
       } finally {
         setLoaded(true);
       }
     };
-    loadOverrides();
-  }, [modelId]);
+    loadImageOverrides();
+  }, [model.modelId]);
 
   // 加载分类定义列表（分类显示名的唯一来源；服务端下发 labelKey）
   useEffect(() => {
@@ -153,28 +137,12 @@ function ModelMetaEditor({
     loadCategories();
   }, []);
 
-  // 加载能力定义列表（从服务端动态获取）
+  // 加载能力定义列表（从服务端动态获取）；模型能力本身以 DB model.capabilities 为准
   useEffect(() => {
     const loadCapabilities = async () => {
       try {
         const result = await capabilityService.getCapabilitiesCached();
-        setCapabilities(result);
-
-        // 如果表单中没有设置能力，使用**服务端标记的**默认能力（`isDefault`）
-        setForm((prev) => {
-          if (prev.capabilities.length === 0) {
-            // 2026-10-16（台账 `CAPS-CAPABILITY-PRESET-CLEANUP`）：服务端**未**标记任何默认能力时
-            // 不再回落到硬编码的 `["streaming","function_calling","tool_use"]` —— 那是**猜**，
-            // 且会把这 3 项当作新模型的默认能力写出去。如实留空，由用户自己选。
-            return {
-              ...prev,
-              capabilities: (result || [])
-                .filter((c) => c.isDefault)
-                .map((c) => c.key),
-            };
-          }
-          return prev;
-        });
+        setCapabilities(result || []);
       } catch (e) {
         handleClientError(e, {
           module: "components:modelAdmin:ModelMetaEditor",
@@ -247,37 +215,73 @@ function ModelMetaEditor({
     setSaving(true);
     setError(null);
     try {
-      const overrides: Record<string, unknown> = {};
-      if (form.displayName && form.displayName !== modelName)
-        overrides.displayName = form.displayName;
-      const cw = parseInt(form.contextWindow);
-      if (!isNaN(cw) && cw !== 200000) overrides.contextWindow = cw;
-      const mot = parseInt(form.maxOutputTokens);
-      if (!isNaN(mot) && mot !== 16384) overrides.maxOutputTokens = mot;
-      const pixelBudget = parseInt(form.imagePixelBudget);
-      if (!isNaN(pixelBudget) && pixelBudget > 0)
-        overrides.imagePixelBudget = pixelBudget;
-      const maxBytes = parseInt(form.imageMaxBytes);
-      if (!isNaN(maxBytes) && maxBytes > 0) overrides.imageMaxBytes = maxBytes;
-      if (form.inputPrice || form.outputPrice) {
-        overrides.pricing = {};
-        if (form.inputPrice)
-          (overrides.pricing as Record<string, number>).inputPer1M = parseFloat(
-            form.inputPrice,
-          );
-        if (form.outputPrice)
-          (overrides.pricing as Record<string, number>).outputPer1M =
-            parseFloat(form.outputPrice);
-        if (form.cacheReadPrice)
-          (overrides.pricing as Record<string, number>).cacheReadPer1M =
-            parseFloat(form.cacheReadPrice);
-        if (form.cacheWritePrice)
-          (overrides.pricing as Record<string, number>).cacheWritePer1M =
-            parseFloat(form.cacheWritePrice);
-      }
-      overrides.capabilities = form.capabilities;
+      const params: UpdateModelParams = {
+        displayName: form.displayName.trim() || model.modelId,
+        capabilities: form.capabilities,
+      };
+      const cw = parseInt(form.contextWindow, 10);
+      if (!Number.isNaN(cw) && cw > 0) params.contextWindow = cw;
+      const mot = parseInt(form.maxOutputTokens, 10);
+      if (!Number.isNaN(mot) && mot > 0) params.maxOutputTokens = mot;
 
-      await modelAdminService.saveModelOverride(modelId, overrides);
+      // 仅当价格值实际变化时才提交对应字段，避免保存其它元数据时把
+      // pricingSource 误置为 manual（后端遇到价格字段即判手工配置）。
+      const priceFields: Array<{
+        key: keyof UpdateModelParams;
+        text: string;
+        original: number;
+      }> = [
+        {
+          key: "inputCostPerMillion",
+          text: form.inputPrice,
+          original: model.pricing?.inputPer1M ?? 0,
+        },
+        {
+          key: "outputCostPerMillion",
+          text: form.outputPrice,
+          original: model.pricing?.outputPer1M ?? 0,
+        },
+        {
+          key: "cacheReadCostPerMillion",
+          text: form.cacheReadPrice,
+          original: model.pricing?.cacheReadPer1M ?? 0,
+        },
+        {
+          key: "cacheWriteCostPerMillion",
+          text: form.cacheWritePrice,
+          original: model.pricing?.cacheWritePer1M ?? 0,
+        },
+      ];
+      for (const { key, text, original } of priceFields) {
+        const trimmed = text.trim();
+        const parsed = trimmed === "" ? 0 : Number(trimmed);
+        if (Number.isFinite(parsed) && parsed !== original) {
+          (params as Record<string, unknown>)[key] = parsed;
+        }
+      }
+
+      await modelService.update(model.id, params);
+
+      const pixelBudget = parsePositiveInt(form.imagePixelBudget);
+      const maxBytes = parsePositiveInt(form.imageMaxBytes);
+      const imageChanged =
+        pixelBudget !== initialImage.pixelBudget ||
+        maxBytes !== initialImage.maxBytes;
+      if (imageChanged) {
+        const hadOverride =
+          initialImage.pixelBudget !== undefined ||
+          initialImage.maxBytes !== undefined;
+        if (hadOverride) {
+          await modelAdminService.deleteModelOverride(model.modelId);
+        }
+        const override: Record<string, number> = {};
+        if (pixelBudget !== undefined) override.imagePixelBudget = pixelBudget;
+        if (maxBytes !== undefined) override.imageMaxBytes = maxBytes;
+        if (Object.keys(override).length > 0) {
+          await modelAdminService.saveModelOverride(model.modelId, override);
+        }
+      }
+
       onSaved();
       onClose();
     } catch (e) {
@@ -290,7 +294,7 @@ function ModelMetaEditor({
   const handleReset = async () => {
     setSaving(true);
     try {
-      await modelAdminService.deleteModelOverride(modelId);
+      await modelAdminService.deleteModelOverride(model.modelId);
       onSaved();
       onClose();
     } catch (e) {
@@ -318,7 +322,9 @@ function ModelMetaEditor({
         ) : (
           <>
             <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">
-              {t("model.editModelTitle", { id: modelId })}
+              {t("model.editModelTitle", {
+                id: model.name || model.modelId,
+              })}
             </h3>
             <p className="text-xs text-gray-400 dark:text-gray-500 mb-4">
               {t("model.overrideHint")}

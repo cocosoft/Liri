@@ -83,10 +83,15 @@ export const useModelStore = create<ModelState>((set) => ({
 
   updateModel: async (id: string, params: UpdateModelParams) => {
     try {
-      const updated = await modelService.update(id, params);
-      set((state) => ({
-        models: state.models.map((m) => (m.id === id ? updated : m)),
-      }));
+      await modelService.update(id, params);
+      // PUT 返回的是 DB ModelPricingRecord（字段契约与 ModelInfo 不同），
+      // 必须重新拉取 GET /v1/models 的 canonical 列表，避免卡片字段丢失。
+      const models = await modelService.list();
+      const updated = models.find((m) => m.id === id);
+      set({ models, error: null });
+      if (!updated) {
+        throw new Error("更新后未找到该模型");
+      }
       return updated;
     } catch (e) {
       handleClientError(

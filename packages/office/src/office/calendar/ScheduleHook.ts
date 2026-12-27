@@ -248,8 +248,10 @@ export class ScheduleHook {
         totalRequested: skipReminders ? 0 : minutes.length,
       });
 
-      // 桥接写入通知中心（fire-and-forget，失败不影响主流程）
-      void this._pushCalendarNotice(event);
+      if (!skipReminders) {
+        // 桥接写入通知中心（fire-and-forget，失败不影响主流程）
+        void this._pushCalendarNotice(event);
+      }
     } catch (err) {
       logger.error('onCalendarCreated 处理失败', {
         error: String(err),

@@ -62,6 +62,17 @@ export function validateUploadKnowledge(
   };
 }
 
+export function validateBaseTarget(
+  body: JsonObject | null
+): ValidationResult<{ target: string }> {
+  if (!body) return { ok: false, error: '请求体必须为 JSON 对象' };
+  const { target } = body;
+  if (typeof target !== 'string' || target.trim().length === 0) {
+    return { ok: false, error: '缺少 target 名称' };
+  }
+  return { ok: true, value: { target: target.trim() } };
+}
+
 export function validateBatchIds(
   body: JsonObject | null
 ): ValidationResult<{ ids: string[] }> {

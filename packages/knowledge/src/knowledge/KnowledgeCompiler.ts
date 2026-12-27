@@ -14,7 +14,7 @@
  *   4. 追踪原始文件来源（通过 companion .meta.json）
  */
 import { readdir, readFile, mkdir, stat } from 'fs/promises';
-import { join, dirname, basename } from 'path';
+import { join, dirname, basename, resolve } from 'path';
 import { existsSync, type Stats } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -24,6 +24,7 @@ import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
 import type { AIMessage, AIService } from '@openliri/infra/utils/aiContract';
 import { AIMessageRole } from '@openliri/infra/utils/aiContract';
 import {
+  isPathWithin,
   resolveKnowledgeDir,
   resolveDomainDir,
 } from '@openliri/infra/environment';
@@ -699,6 +700,7 @@ export class KnowledgeCompiler {
    */
   private async collectExistingPages(rawFiles: string[]): Promise<string[]> {
     const pages: string[] = [];
+    const root = resolve(this.knowledgeRoot);
     for (const rawFile of rawFiles) {
       const metaFile = `${rawFile}.meta.json`;
       if (!existsSync(metaFile)) continue;
@@ -706,9 +708,10 @@ export class KnowledgeCompiler {
         const meta = JSON.parse(await readFile(metaFile, 'utf-8'));
         if (Array.isArray(meta.pages)) {
           for (const page of meta.pages) {
-            if (typeof page === 'string' && !pages.includes(page)) {
-              pages.push(page);
-            }
+            if (typeof page !== 'string' || pages.includes(page)) continue;
+            const resolved = resolve(page);
+            if (resolved === root || !isPathWithin(root, resolved)) continue;
+            pages.push(page);
           }
         }
       } catch {
@@ -1280,17 +1283,31 @@ summary: 概念简介
         if (existsSync(metaFile)) {
           const metaContent = await readFile(metaFile, 'utf-8');
           const meta = JSON.parse(metaContent);
-          const pages: string[] = meta.pages || [];
+          const rawPages: unknown = meta.pages;
+          const pages = Array.isArray(rawPages)
+            ? rawPages.filter((p): p is string => typeof p === 'string')
+            : [];
+          const root = resolve(this.knowledgeRoot);
+          let pagesRemoved = 0;
           for (const pagePath of pages) {
-            if (existsSync(pagePath)) {
-              await unlink(pagePath);
+            const resolved = resolve(pagePath);
+            if (resolved === root || !isPathWithin(root, resolved)) {
+              logger.warn('清理时忽略越界页面路径', {
+                rawFile: rawFilePath,
+                pagePath,
+              });
+              continue;
             }
+            const pageStat = await stat(resolved).catch(() => null);
+            if (!pageStat?.isFile()) continue;
+            await unlink(resolved);
+            pagesRemoved += 1;
           }
           await unlink(metaFile);
-          cleaned += pages.length + 1; // pages + meta file
+          cleaned += pagesRemoved + 1; // pages + meta file
           logger.info('已清理删除文件的编译产物', {
             rawFile: rawFilePath,
-            pagesRemoved: pages.length,
+            pagesRemoved,
           });
         }
       } catch (metaErr) {

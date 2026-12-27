@@ -30,6 +30,7 @@ import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import type { KnowledgeRoutePort } from '@openliri/service/runtime/api/knowledgeOpsPorts';
 import {
   parseJsonObjectBody,
+  validateBaseTarget,
   validateBatchIds,
   validateBatchTag,
   validateCreateBase,
@@ -872,15 +873,19 @@ export async function handleCloneKnowledgeBase(
   baseName: string
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { target } = JSON.parse(body);
-    if (!target) {
+    const validation = validateBaseTarget(
+      parseJsonObjectBody(await readRequestBody(req))
+    );
+    if (!validation.ok) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: '缺少 target 名称' } }));
+      res.end(JSON.stringify({ error: { message: validation.error } }));
       return;
     }
     const kops = await getCoreAPI().getKnowledgeOpsPort();
-    const result = await kops.cloneKnowledgeBase(baseName, target);
+    const result = await kops.cloneKnowledgeBase(
+      baseName,
+      validation.value.target
+    );
     await getCoreAPI().clearKnowledgeDocsCache();
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(result));
@@ -901,15 +906,19 @@ export async function handleDuplicateKnowledgeBase(
   baseName: string
 ): Promise<void> {
   try {
-    const body = await readRequestBody(req);
-    const { target } = JSON.parse(body);
-    if (!target) {
+    const validation = validateBaseTarget(
+      parseJsonObjectBody(await readRequestBody(req))
+    );
+    if (!validation.ok) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: '缺少 target 名称' } }));
+      res.end(JSON.stringify({ error: { message: validation.error } }));
       return;
     }
     const kops = await getCoreAPI().getKnowledgeOpsPort();
-    const result = await kops.duplicateKnowledgeBaseConfig(baseName, target);
+    const result = await kops.duplicateKnowledgeBaseConfig(
+      baseName,
+      validation.value.target
+    );
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(result));
   } catch (err) {
@@ -964,7 +973,6 @@ export async function handleSaveFromChat(
     ]
       .filter(Boolean)
       .join('\n');
-
     // KB-SMOKE（2026-08-27）：filter(Boolean) 会剔除末尾空串，frontmatter join 后
     // 以 `---` 结尾无换行，content 直接粘连成 `---## 二级开头`——frontmatter 闭合
     // 行与正文同行导致后续 indexOf('---') 匹配失败、PUT 走主分支产生重复 frontmatter。
@@ -1037,7 +1045,6 @@ export async function handleKnowledgeUpload(
       docRelativePath = join(baseName, safeName);
       const fullPath = join(knowledgeRoot, docRelativePath);
       uploadAction = existsSync(fullPath) ? 'updated' : 'created';
-
       await mkdir(baseDir, { recursive: true });
 
       const rawContent = rawBuffer.toString('utf-8');

@@ -951,6 +951,32 @@ export async function handleValidateTasks(
   }
 }
 
+/** 默认 Provider 解析所需的注册表最小接口 */
+export interface DefaultProviderRegistryLookup {
+  has(id: string): boolean;
+  getByType(providerType: string): AIProvider | undefined;
+}
+
+/**
+ * 将前端传入的 providerId（可能是 DB UUID / 直接 id / providerType）
+ * 解析为 ProviderRegistry 的注册 key。
+ * DB 同步 Provider 的注册 key 为 `db:<uuid>`，不能把 raw UUID 直接传给 setDefaultProvider。
+ */
+export function resolveDefaultProviderRegistryId(
+  providerId: string,
+  registry: DefaultProviderRegistryLookup,
+  getRegistryId?: (dbProviderId: string) => string | undefined
+): string | undefined {
+  const mapped = getRegistryId?.(providerId);
+  if (mapped && registry.has(mapped)) return mapped;
+  const dbKey = `db:${providerId}`;
+  if (registry.has(dbKey)) return dbKey;
+  if (registry.has(providerId)) return providerId;
+  const byType = registry.getByType(providerId);
+  if (byType && registry.has(byType.id)) return byType.id;
+  return undefined;
+}
+
 /**
  * PUT /v1/models/default — 设置默认模型
  *
@@ -990,12 +1016,19 @@ export async function handleSetDefaultModel(
     const { modelRouter } = await import('../modelRouter.js');
     await modelRouter.setCurrentModel(record.id, record.modelId);
 
-    // 设置默认 Provider
+    // 设置默认 Provider（DB UUID → 注册 key db:<uuid> / 直接 id / 类型别名）
     if (providerId) {
       const { providerRegistry } =
         await import('../providers/ProviderRegistry.js');
+      const { getRegistryId } =
+        await import('../providers/ProviderSyncService.js');
+      const registryId = resolveDefaultProviderRegistryId(
+        providerId,
+        providerRegistry,
+        getRegistryId
+      );
       try {
-        providerRegistry.setDefaultProvider(providerId);
+        if (registryId) providerRegistry.setDefaultProvider(registryId);
       } catch {
         // provider 不在 Registry 中，跳过（不影响模型设置）
       }

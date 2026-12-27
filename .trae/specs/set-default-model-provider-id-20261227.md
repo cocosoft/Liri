@@ -2,7 +2,7 @@
 
 - Issue: [#273](https://github.com/cocosoft/Liri/issues/273) `[bug] 设置默认模型未更新 ProviderRegistry：DB UUID 直接传给 setDefaultProvider 找不到 db:uuid 注册项`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/ModelRuntimeAPI.ts`
   - `app/tests/ai/modelDefaultProviderLookup.test.ts`（新增）
@@ -80,6 +80,9 @@
 - 不改 `ProviderRegistry.setDefaultProvider`。
 - 不改 `handleSwitchModel`（已正确使用 `getRegistryId`）。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #273）
+- `ModelRuntimeAPI.ts`：导出 `resolveDefaultProviderRegistryId(providerId, registry, getRegistryId?)`，按 `getRegistryId` / `db:<uuid>` / 直接 id / `getByType` 四级解析注册 key；`handleSetDefaultModel` 解析后再 `setDefaultProvider`，未知 providerId 仍跳过。
+- 新增 `modelDefaultProviderLookup.test.ts`（真实 `ProviderRegistry`）覆盖四条解析路径与未知回退。
+- 验证：相关定向回归 **21 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`tests/memory/memoryMaintenanceSummaryCache.test.ts`、`tests/tools/AgentTool/agentRoleLedger.test.ts` 共 5 处既有类型错误）阻断，本次改动文件无类型报错。

@@ -106,7 +106,40 @@ export class KnowledgeBaseRegistry {
     if (existsSync(this.registryPath)) {
       try {
         const content = await readFile(this.registryPath, 'utf-8');
-        this.data = JSON.parse(content) as RegistryData;
+        const parsed = JSON.parse(content) as unknown;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('注册表结构无效');
+        }
+        const candidate = parsed as { bases?: unknown };
+        if (
+          !candidate.bases ||
+          typeof candidate.bases !== 'object' ||
+          Array.isArray(candidate.bases)
+        ) {
+          throw new Error('注册表结构无效：bases 必须是对象');
+        }
+        const bases: Record<string, KnowledgeBaseMeta> = {};
+        for (const [name, value] of Object.entries(
+          candidate.bases as Record<string, unknown>
+        )) {
+          if (!value || typeof value !== 'object' || Array.isArray(value)) {
+            continue;
+          }
+          const meta = value as Partial<KnowledgeBaseMeta>;
+          bases[name] = {
+            label:
+              typeof meta.label === 'string' && meta.label ? meta.label : name,
+            enabled: typeof meta.enabled === 'boolean' ? meta.enabled : true,
+            icon: typeof meta.icon === 'string' && meta.icon ? meta.icon : '📁',
+            createdAt:
+              typeof meta.createdAt === 'number' &&
+              Number.isFinite(meta.createdAt)
+                ? meta.createdAt
+                : Date.now(),
+            source: meta.source === 'system' ? 'system' : 'user',
+          };
+        }
+        this.data = { version: REGISTRY_VERSION, bases };
         return this.data;
       } catch (err) {
         logger.warning('知识库注册表解析失败，将重建', {

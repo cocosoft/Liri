@@ -424,9 +424,18 @@ export async function handleExportKnowledge(
   try {
     const parsedUrl = new URL(req.url || '', LOCAL_REQUEST_BASE_URL);
     const baseFilter = parsedUrl.searchParams.get('base');
+    const tagsParam = parsedUrl.searchParams.get('tags') ?? '';
+    const filterTagSet = new Set(
+      tagsParam
+        .split(',')
+        .map((t) => t.trim().toLowerCase())
+        .filter(Boolean)
+    );
 
     const { readFile, readdir } = await import('fs/promises');
     const { join } = await import('path');
+    const { parseKnowledgeFrontmatter } =
+      await import('@openliri/knowledge/frontmatter');
 
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const root = await kops.getDefaultKnowledgeRoot();
@@ -441,14 +450,38 @@ export async function handleExportKnowledge(
       for (const entry of entries) {
         // KB-EXPORT（2026-08-27）：与 FileDocsProvider 扫描一致，跳过 raw/ 源目录——
         // 否则上传二进制文件生成的伴侣 md 会被打进 ZIP 导出
-        if (entry.name.startsWith('.') || entry.name === 'raw') continue;
-        if (baseFilter && prefix === '' && entry.name !== baseFilter) continue;
+        if (entry.name.startsWith('.') || entry.name.toLowerCase() === 'raw')
+          continue;
+        if (baseFilter && prefix === '') {
+          if (baseFilter === '根目录') {
+            if (entry.isDirectory()) continue;
+          } else if (entry.isDirectory()) {
+            if (entry.name !== baseFilter) continue;
+          } else {
+            continue;
+          }
+        }
         const fullPath = join(dir, entry.name);
         const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
         if (entry.isDirectory()) {
           result.push(...(await collectFiles(fullPath, relPath)));
         } else if (entry.isFile() && entry.name.endsWith('.md')) {
           const content = await readFile(fullPath, 'utf-8');
+          if (filterTagSet.size > 0) {
+            const { frontmatter } = parseKnowledgeFrontmatter(content);
+            const docTags = (frontmatter.tags ?? '')
+              .split(',')
+              .map((t) =>
+                t
+                  .trim()
+                  .replace(/^["']|["']$/g, '')
+                  .toLowerCase()
+              )
+              .filter(Boolean);
+            if (!docTags.some((t) => filterTagSet.has(t))) {
+              continue;
+            }
+          }
           result.push({ path: relPath, content });
         }
       }

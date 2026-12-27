@@ -209,25 +209,22 @@ async function checkMissingFrontmatter(wikiDir: string): Promise<LintResult[]> {
     const content = readFileSync(join(wikiDir, file), 'utf-8');
     const trimmed = content.trim();
 
-    // frontmatter 必须以 --- 开头，然后是 YAML，再以 --- 结尾
-    if (!trimmed.startsWith('---')) {
+    // frontmatter 必须以独立的 --- 开头，并由第二个独立 --- 闭合
+    const lines = trimmed.split(/\r?\n/);
+    if (lines.length === 0 || lines[0]?.trim() !== '---') {
       results.push({
         rule: 'missing-frontmatter',
         severity: 'error',
         file,
         message: `页面 "${file}" 缺少 frontmatter（未以 --- 开头）`,
       });
-    } else {
-      // 检查是否有闭合的 ---
-      const secondLineBreak = trimmed.indexOf('\n', 3);
-      if (secondLineBreak === -1) {
-        results.push({
-          rule: 'missing-frontmatter',
-          severity: 'error',
-          file,
-          message: `页面 "${file}" 的 frontmatter 未正确闭合`,
-        });
-      }
+    } else if (!lines.slice(1).some((line) => line.trim() === '---')) {
+      results.push({
+        rule: 'missing-frontmatter',
+        severity: 'error',
+        file,
+        message: `页面 "${file}" 的 frontmatter 未正确闭合`,
+      });
     }
   }
 

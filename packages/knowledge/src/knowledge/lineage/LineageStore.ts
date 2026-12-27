@@ -180,8 +180,8 @@ export class LineageStore {
     version: number,
     domain: string = 'knowledge'
   ): Promise<number> {
+    if (!Array.isArray(artifacts) || artifacts.length === 0) return 0;
     await this.init();
-    if (artifacts.length === 0) return 0;
 
     let added = 0;
     await this.dbMutex.run<void>(() => {
@@ -265,6 +265,7 @@ export class LineageStore {
 
   /** 按过滤条件查询血缘（归属条件起手：租户内两用户的编译产物互不可见） */
   async query(filters: LineageQuery = {}): Promise<LineageLink[]> {
+    if (!filters || typeof filters !== 'object') filters = {};
     await this.init();
 
     // 归属条件字面写进模板（门禁扫描处）；其余条件动态拼接

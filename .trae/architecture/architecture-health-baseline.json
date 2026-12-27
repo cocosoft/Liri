@@ -1,11 +1,11 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-27T17:30:51.132Z",
-  "reason": "P2 切片17 (#1570)：拆分 notebook 尾部 / StreamPipeline 压缩 / recovery 挂起恢复，oversized未登记 55→52（zombies 保持 74）",
+  "generatedAt": "2026-12-27T17:45:26.247Z",
+  "reason": "P2 切片18 (#1571)：拆分 AlwaysOn 辅助 / kernel 投影方法 / Capability YAML 同步，oversized未登记 52→49",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 52,
+    "oversizedUnregistered": 49,
     "fragments": 624,
     "zombies": 74,
     "barrelOverflow": 0,

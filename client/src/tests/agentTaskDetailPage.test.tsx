@@ -214,6 +214,65 @@ describe("AgentPage 详情日志与终态轮询（issue #275）", () => {
     expect(screen.queryByText("实时进度")).toBeNull();
   });
 
+  it("展开的失联任务恢复后重新拉取进度并轮询（issue #839）", async () => {
+    const lost = makeTask({
+      id: "task-lost-recover",
+      name: "失联恢复",
+      status: "lost",
+    });
+    vi.spyOn(agentService, "listTasks").mockResolvedValue([lost]);
+    let getTaskCalls = 0;
+    const getTaskSpy = vi
+      .spyOn(agentService, "getTask")
+      .mockImplementation(async () => {
+        getTaskCalls += 1;
+        return getTaskCalls === 1
+          ? {
+              agentId: lost.id,
+              state: "lost",
+              progress: 100,
+              message: "lost-progress",
+            }
+          : {
+              agentId: lost.id,
+              state: "pending",
+              progress: 5,
+              message: "pending-progress",
+            };
+      });
+    vi.spyOn(agentService, "getTaskLogs").mockResolvedValue([]);
+    vi.spyOn(agentService, "recoverTask").mockResolvedValue({
+      success: true,
+      taskId: lost.id,
+    });
+    useAgentListStore.setState({ tasks: [lost] });
+
+    render(
+      <MemoryRouter>
+        <AgentPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText("失联恢复")).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByText("失联恢复"));
+    await waitFor(() =>
+      expect(screen.getByText("lost-progress")).toBeInTheDocument(),
+    );
+    expect(getTaskSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "恢复" }));
+    await waitFor(() =>
+      expect(useAgentListStore.getState().tasks[0]?.status).toBe("pending"),
+    );
+    await waitFor(
+      () => expect(screen.getByText("pending-progress")).toBeInTheDocument(),
+      { timeout: 2000 },
+    );
+    expect(getTaskSpy).toHaveBeenCalledTimes(2);
+  });
+
   it("运行中任务进入终态后刷新日志", async () => {
     const running = makeTask({ status: "running" });
     vi.spyOn(agentService, "listTasks").mockResolvedValue([running]);

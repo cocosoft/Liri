@@ -119,6 +119,7 @@ export async function rebuildMemoryWiki(
     let droppedLinks = 0;
     let truncated = false;
 
+    const usedNames = new Set<string>();
     for (const [type, list] of byType) {
       list.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
       const lines = [
@@ -149,7 +150,15 @@ export async function rebuildMemoryWiki(
         entries += 1;
         count += 1;
       }
-      pages.set(`${oneLine(type, 60).replace(/[/\\:*?"<>|]/g, '_')}.md`, lines.join('\n') + '\n');
+      // GitHub #852：类型名 sanitize 冲突时追加序号避免覆盖另一类型页面
+      const baseName = oneLine(type, 60).replace(/[/\\:*?"<>|]/g, '_');
+      let fileName = `${baseName}.md`;
+      let suffix = 2;
+      while (usedNames.has(fileName)) {
+        fileName = `${baseName}_${suffix++}.md`;
+      }
+      usedNames.add(fileName);
+      pages.set(fileName, lines.join('\n') + '\n');
     }
 
     return { pages, entries, droppedLinks, truncated };

@@ -125,8 +125,19 @@ export function isExposedDeployment(
   return !LOOPBACK_HOSTS.has(host);
 }
 
-/** 免登录态路径：容器探活（`/v1/health*`）与 A2A 对外面（自带 `A2A_API_KEYS` fail-closed） */
-const BEARER_EXEMPT_PREFIXES = ['/v1/health', '/v1/a2a'] as const;
+/**
+ * 免登录态路径：
+ * - 容器探活（`/v1/health*`）；
+ * - A2A 对外面（自带 `A2A_API_KEYS` fail-closed）；
+ * - 登录/注册入口（尚未持有 Bearer，否则暴露部署无法获得第一个 token）；
+ *   仅豁免这两个精确入口，`/v1/auth/me`、`/v1/auth/permissions` 仍需登录态。
+ */
+const BEARER_EXEMPT_PREFIXES = [
+  '/v1/health',
+  '/v1/a2a',
+  '/v1/auth/login',
+  '/v1/auth/register',
+] as const;
 
 export function isBearerExemptPath(pathname: string): boolean {
   return BEARER_EXEMPT_PREFIXES.some(

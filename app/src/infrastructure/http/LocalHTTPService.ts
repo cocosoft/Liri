@@ -48,11 +48,15 @@ import {
 import { broadcastEvent, stopSSE } from './LocalHTTPServiceSSE';
 // 多租户 P0 阶段 2：每请求解析身份 + 建立请求作用域（详见两个模块头注释）
 import {
-  hasValidApiKeyRequest,
   hasValidBearerSession,
   requiresBearerSession,
   withRequestIdentity,
 } from './requestIdentity';
+import {
+  isApiKeyMethodAllowed,
+  verifyApiKeyRequest,
+  type VerifiedApiKey,
+} from './auth/ApiKeyStore';
 
 const logger = getLogger('http:local');
 
@@ -429,10 +433,12 @@ export class LocalHTTPService {
       sessionOk ??= await hasValidBearerSession(req);
       return sessionOk;
     };
-    let apiKeyOk: boolean | undefined;
-    const resolveApiKey = (): boolean => {
-      apiKeyOk ??= hasValidApiKeyRequest(req);
-      return apiKeyOk;
+    let apiKeyResult: VerifiedApiKey | null | undefined;
+    const resolveApiKey = (): VerifiedApiKey | null => {
+      if (apiKeyResult === undefined) {
+        apiKeyResult = verifyApiKeyRequest(req);
+      }
+      return apiKeyResult;
     };
 
     // 共享密钥校验：确保请求来自被授权的 Tauri 客户端；
@@ -462,6 +468,19 @@ export class LocalHTTPService {
     ) {
       logger.warn('暴露面请求缺少有效登录态（fail-closed 401）', { url });
       sendUnauthorized();
+      return;
+    }
+
+    // API Key 方法级权限：read 仅安全方法，写操作需 write/admin
+    const apiKey = resolveApiKey();
+    const method = req.method || 'GET';
+    if (apiKey && !isApiKeyMethodAllowed(apiKey.permissions, method)) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: { message: 'API Key 权限不足', type: 'permission_error' },
+        })
+      );
       return;
     }
 

@@ -11,6 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type http from 'http';
 import { Readable } from 'node:stream';
+import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import {
   __resetApiKeysForTest,
@@ -18,6 +19,7 @@ import {
   verifyApiKey,
   verifyApiKeyRequest,
   hasValidApiKeyRequest,
+  isApiKeyMethodAllowed,
 } from '../../src/infrastructure/http/auth/ApiKeyStore.js';
 import {
   handleCreateApiKey,
@@ -176,5 +178,58 @@ describe('管理面鉴权（issue #131）', () => {
     );
     expect(principal.userId).toBe('local');
     expect(principal.tenantId).toBe('local');
+  });
+});
+
+describe('API Key 方法级权限（issue #153）', () => {
+  it('read 仅允许安全方法，write/admin 允许全部，空权限拒绝', () => {
+    for (const method of ['GET', 'HEAD', 'OPTIONS', 'get']) {
+      expect(isApiKeyMethodAllowed(['read'], method)).toBe(true);
+    }
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      expect(isApiKeyMethodAllowed(['read'], method)).toBe(false);
+      expect(isApiKeyMethodAllowed(['write'], method)).toBe(true);
+      expect(isApiKeyMethodAllowed(['admin'], method)).toBe(true);
+      expect(isApiKeyMethodAllowed([], method)).toBe(false);
+    }
+    expect(isApiKeyMethodAllowed(['write'], 'GET')).toBe(true);
+    expect(isApiKeyMethodAllowed(['admin'], 'GET')).toBe(true);
+    expect(isApiKeyMethodAllowed([], 'GET')).toBe(false);
+  });
+
+  it('Authorization Bearer 存在时不回落 x-api-key', async () => {
+    const key = String((await createKey({ name: 'read-key' })).body.key);
+
+    expect(
+      verifyApiKeyRequest(
+        headersReq({
+          authorization: 'Bearer login-session-token',
+          'x-api-key': key,
+        })
+      )
+    ).toBeNull();
+    expect(
+      verifyApiKeyRequest(
+        headersReq({
+          authorization: 'Bearer sk-invalid',
+          'x-api-key': key,
+        })
+      )
+    ).toBeNull();
+    expect(
+      verifyApiKeyRequest(headersReq({ 'x-api-key': key }))?.id
+    ).toBeDefined();
+  });
+
+  it('LocalHTTPService 接线方法级权限校验与 403 分支', () => {
+    const src = readFileSync(
+      new URL(
+        '../../src/infrastructure/http/LocalHTTPService.ts',
+        import.meta.url
+      ),
+      'utf8'
+    );
+    expect(src).toContain('isApiKeyMethodAllowed(apiKey.permissions, method)');
+    expect(src).toContain("type: 'permission_error'");
   });
 });

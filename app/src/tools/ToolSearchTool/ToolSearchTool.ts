@@ -339,6 +339,20 @@ export function truncateToolDescription(
 /** 合并族的旧名（alias-only）—— 检索结果不展示，但可解释"你查的是旧名" */
 const LEGACY_ALIAS_SET: ReadonlySet<string> = new Set(LEGACY_ALIAS_TOOL_NAMES);
 
+/**
+ * 解析 `select:` 目标工具（#704）：优先走注册表 `getTool()`（真实名 / 别名 / wire 安全名），
+ * 结果仍须在检索面 `searchableTools` 内；未命中回落 `findToolByName`。
+ */
+function resolveToolForSelect(
+  registry: { getTool: (name: string) => Tool | undefined },
+  searchableTools: Tool[],
+  name: string
+): Tool | undefined {
+  const resolved = registry.getTool(name);
+  if (resolved && searchableTools.includes(resolved)) return resolved;
+  return findToolByName(searchableTools, name);
+}
+
 /** 可见性索引（仅解释用；判定仍以 `filterToolsByTask` 同源报表为准） */
 function buildVisibilityIndex(
   overrides: ReturnType<typeof readToolVisibilityOverrides>
@@ -784,7 +798,7 @@ export class ToolSearchTool extends BaseTool<
       const found: string[] = [];
       const diagnostics: ToolSearchDiagnostic[] = [];
       for (const toolName of requested) {
-        const tool = findToolByName(searchableTools, toolName);
+        const tool = resolveToolForSelect(registry, searchableTools, toolName);
         if (tool) {
           if (!found.includes(tool.name)) found.push(tool.name);
         } else {

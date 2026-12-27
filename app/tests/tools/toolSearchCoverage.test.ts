@@ -437,6 +437,22 @@ describe('tool_search 可解释性（2026-11-23 回归清单）', () => {
     }
   });
 
+  /**
+   * #704：模型看到的是 wire 安全名（`calendar_add`），select 必须能经注册表别名解析回真名。
+   */
+  it('#704：select 支持冒号命名空间的 wire 安全名', async () => {
+    const colonName = 'calendar:add';
+    const existed = registry.getTool(colonName);
+    if (!existed) registry.registerTool(fakeTool(colonName, 'probe'));
+    try {
+      const out = await run('select:calendar_add');
+      expect(out.matches).toEqual([colonName]);
+      expect(out.details?.[0]?.name).toBe(colonName);
+    } finally {
+      if (!existed) registry.unregisterTool(colonName);
+    }
+  });
+
   it('遗留项：项目/图像工具在工厂表与 loader 清单中真实登记', () => {
     const keys = new Set<string>(getBuiltinToolFactoryKeys());
     const factories = BUILTIN_TOOL_FACTORIES as Record<string, unknown>;

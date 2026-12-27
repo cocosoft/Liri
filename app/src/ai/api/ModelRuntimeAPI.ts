@@ -572,13 +572,14 @@ export async function handleSwitchModel(
       return;
     }
 
+    // 持久化到 DB（current + default）统一存 UUID，同时更新 UUID→模型名 缓存
+    // 先持久化成功再更新运行态，避免 DB 失败留下半更新状态
+    await modelRouter.setCurrentModel(record.id, modelName);
+
     providerRegistry.setDefaultProvider(resolvedProvider.id);
 
     const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl.js');
     getCoreAPI().setModelName(modelName);
-
-    // 持久化到 DB（current + default）统一存 UUID，同时更新 UUID→模型名 缓存
-    await modelRouter.setCurrentModel(record.id, modelName);
 
     // data.modelId 统一返回 UUID（model_registry.id），前端 currentModelId 恒为 UUID
     sendJson(res, { data: { modelId: record.id, modelName } });
@@ -1049,12 +1050,22 @@ export async function handleSetDefaultModel(
   _match: RegExpMatchArray | null
 ): Promise<void> {
   try {
-    const body = (await parseBody(req)) as Record<string, string>;
-    const { modelId, providerId } = body;
+    const body = (await parseBody(req)) as Record<string, unknown>;
+    const rawModelId = body.modelId;
+    const modelId = typeof rawModelId === 'string' ? rawModelId.trim() : '';
     if (!modelId) {
       sendError(res, 'modelId 不能为空', 400);
       return;
     }
+    const rawProviderId = body.providerId;
+    if (rawProviderId !== undefined && typeof rawProviderId !== 'string') {
+      sendError(res, 'providerId 必须为字符串', 400);
+      return;
+    }
+    const providerId =
+      typeof rawProviderId === 'string'
+        ? rawProviderId.trim() || undefined
+        : undefined;
 
     await modelPricingService.initialize();
 
@@ -1076,22 +1087,24 @@ export async function handleSetDefaultModel(
       return;
     }
 
+    // 持久化到 DB 并更新 UUID 缓存（先持久化成功再更新运行态）
+    const { modelRouter } = await import('../modelRouter.js');
+    await modelRouter.setCurrentModel(record.id, record.modelId);
+
     // 设置 CoreAPI 当前模型名（状态栏轮询依赖）
     const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl.js');
     getCoreAPI().setModelName(record.modelId);
 
-    // 持久化到 DB 并更新 UUID 缓存
-    const { modelRouter } = await import('../modelRouter.js');
-    await modelRouter.setCurrentModel(record.id, record.modelId);
-
     // 设置默认 Provider（DB UUID → 注册 key db:<uuid> / 直接 id / 类型别名）
-    if (providerId) {
+    // 模型已绑定供应商时以 DB 记录为准，缺失时才回退调用方传入值
+    const effectiveProviderId = record.providerId || providerId;
+    if (effectiveProviderId) {
       const { providerRegistry } =
         await import('../providers/ProviderRegistry.js');
       const { getRegistryId } =
         await import('../providers/ProviderSyncService.js');
       const registryId = resolveDefaultProviderRegistryId(
-        providerId,
+        effectiveProviderId,
         providerRegistry,
         getRegistryId
       );

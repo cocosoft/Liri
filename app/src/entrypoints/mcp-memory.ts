@@ -39,6 +39,7 @@
  *   - memory_search 语义检索记忆（按相关性返回 top-N）
  */
 
+import { timingSafeEqual } from 'node:crypto';
 import { Server as McpServer } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
@@ -193,6 +194,52 @@ const MEMORY_TOOLS: Tool[] = [
     },
   },
 ];
+
+// GitHub #560：所有工具 schema 追加可选 authToken（仅服务端配置令牌时必填）
+for (const tool of MEMORY_TOOLS) {
+  const schema = tool.inputSchema as {
+    properties?: Record<string, unknown>;
+  };
+  schema.properties = {
+    ...(schema.properties ?? {}),
+    authToken: {
+      type: 'string',
+      description: '服务端配置 LIRI_MCP_MEMORY_AUTH_TOKEN 时必填',
+    },
+  };
+}
+
+/**
+ * GitHub #560：MCP 共享令牌鉴权（LIRI_MCP_MEMORY_AUTH_TOKEN）。
+ * 未配置时向后兼容放行；启用后所有工具调用必须携带匹配的 authToken。
+ */
+export function resolveMcpMemoryAuthToken(
+  env: Record<string, string | undefined> = process.env
+): string | null {
+  const raw = env.LIRI_MCP_MEMORY_AUTH_TOKEN;
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+}
+
+export function assertMcpMemoryAccess(
+  args: unknown,
+  env: Record<string, string | undefined> = process.env
+): void {
+  const expected = resolveMcpMemoryAuthToken(env);
+  if (!expected) return;
+  const raw =
+    args && typeof args === 'object'
+      ? (args as Record<string, unknown>).authToken
+      : undefined;
+  const supplied = typeof raw === 'string' ? raw.trim() : '';
+  if (supplied) {
+    const a = Buffer.from(supplied, 'utf8');
+    const b = Buffer.from(expected, 'utf8');
+    if (a.length === b.length && timingSafeEqual(a, b)) return;
+  }
+  throw new Error(
+    'MCP 记忆服务需要有效 authToken（服务端已配置 LIRI_MCP_MEMORY_AUTH_TOKEN）'
+  );
+}
 
 /** 解析 memory_read/memory_delete 的 id 参数（GitHub #393） */
 export function parseMemoryIdArg(args: unknown, toolName: string): string {
@@ -647,6 +694,7 @@ export async function startMemoryMCPServer(): Promise<void> {
     CallToolRequestSchema,
     async ({ params: { name, arguments: args } }): Promise<CallToolResult> => {
       try {
+        assertMcpMemoryAccess(args);
         switch (name) {
           case 'memory_write': {
             assertMcpMemoryWriteAllowed();

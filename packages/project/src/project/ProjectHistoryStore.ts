@@ -38,6 +38,14 @@ export type HistoryEntryType =
   | 'pdca_phase'
   | 'context_change';
 
+const VALID_HISTORY_TYPES: readonly HistoryEntryType[] = [
+  'message',
+  'decision',
+  'tool_call',
+  'pdca_phase',
+  'context_change',
+];
+
 export interface HistoryEntry {
   /** 时间戳 */
   ts: string;
@@ -137,6 +145,9 @@ export class ProjectHistoryStore {
               typeof record.ts !== 'string' ||
               typeof record.sessionId !== 'string' ||
               typeof record.type !== 'string' ||
+              !(VALID_HISTORY_TYPES as readonly string[]).includes(
+                record.type
+              ) ||
               typeof record.summary !== 'string'
             ) {
               logger.warn('跳过结构非法的历史记录', { file });

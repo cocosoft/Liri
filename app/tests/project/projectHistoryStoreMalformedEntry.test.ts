@@ -52,7 +52,18 @@ describe('ProjectHistoryStore — 坏条目不导致历史接口崩溃', () => {
         [
           '{}',
           'not-json',
-          JSON.stringify({ ts: 123, sessionId: 's1', type: 'message', summary: 'bad' }),
+          JSON.stringify({
+            ts: 123,
+            sessionId: 's1',
+            type: 'message',
+            summary: 'bad',
+          }),
+          JSON.stringify({
+            ts: '2026-12-27T12:00:00.000Z',
+            sessionId: 's1',
+            type: 'bogus',
+            summary: 'badtype',
+          }),
           JSON.stringify(valid),
         ].join('\n') + '\n',
         'utf8'

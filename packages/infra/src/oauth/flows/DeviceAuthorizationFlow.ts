@@ -13,6 +13,15 @@ import { handleError } from '@openliri/infra/error/handleError';
 
 const logger = getLogger('oauth:flows:deviceAuth');
 
+/** 设备授权保留参数：不允许被 additionalParams 覆盖 */
+const RESERVED_DEVICE_AUTH_PARAMS = new Set([
+  'client_id',
+  'scope',
+  'grant_type',
+  'device_code',
+  'client_secret',
+]);
+
 export interface DeviceAuthorizationResponse {
   deviceCode: string;
   userCode: string;
@@ -55,7 +64,15 @@ export class DeviceAuthorizationFlow {
     }
 
     if (options?.additionalParams) {
-      Object.assign(requestBody, options.additionalParams);
+      for (const [key, value] of Object.entries(options.additionalParams)) {
+        if (RESERVED_DEVICE_AUTH_PARAMS.has(key)) {
+          logger.warn('忽略 additionalParams 中保留的设备授权安全参数', {
+            key,
+          });
+          continue;
+        }
+        requestBody[key] = value;
+      }
     }
 
     const raw = await this.httpPostForm(deviceAuthUrl, requestBody);

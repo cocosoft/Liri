@@ -258,6 +258,23 @@ export async function dispatchMarketplaceMcpRoutes(
     return true;
   }
 
+  // ---- MCP Server Config (manual add / update, #130) ----
+  if (method === 'POST' && url === '/v1/mcp/servers') {
+    const { handleMCPAddServer } = await import('../mcp-marketplace-handlers');
+    await handleMCPAddServer(req, res);
+    return true;
+  }
+  if (method === 'PUT' && url.match(/^\/v1\/mcp\/servers\/(.+)\/config$/)) {
+    const { handleMCPUpdateServerConfig } =
+      await import('../mcp-marketplace-handlers');
+    await handleMCPUpdateServerConfig(
+      req,
+      res,
+      url.match(/^\/v1\/mcp\/servers\/(.+)\/config$/)![1]
+    );
+    return true;
+  }
+
   // ---- MCP Server Verify ----
   if (method === 'POST' && url.match(/^\/v1\/mcp\/servers\/(.+)\/verify$/)) {
     const { handleMCPVerifyServer } =

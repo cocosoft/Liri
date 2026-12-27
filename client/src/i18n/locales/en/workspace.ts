@@ -47,6 +47,12 @@ const enWorkspace = {
     capabilityUnimplemented: "Not implemented",
     capabilityNotEnforcedHint:
       "No grants configured yet: after you save, capabilities the plugin declares but you did not check will be blocked.",
+    config: "Config",
+    configLoading: "Loading config…",
+    noConfigItems: "No configurable items",
+    saveConfig: "Save Config",
+    configSaveFailed: "Failed to save config",
+    pageIndicator: "{{page}} / {{total}}",
   },
   tts: {
     title: "Text-to-Speech",

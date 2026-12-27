@@ -45,6 +45,12 @@ const zhWorkspace = {
     capabilityUnimplemented: "未实现",
     capabilityNotEnforcedHint:
       "当前尚未设置授权：勾选并保存后，插件声明但未勾选的能力将被拦截。",
+    config: "配置",
+    configLoading: "配置加载中…",
+    noConfigItems: "暂无可配置项",
+    saveConfig: "保存配置",
+    configSaveFailed: "保存配置失败",
+    pageIndicator: "{{page}} / {{total}}",
   },
   tts: {
     title: "文字转语音",

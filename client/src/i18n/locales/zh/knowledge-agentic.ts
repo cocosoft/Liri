@@ -710,6 +710,8 @@ export const zhKnowledgeAgentic = {
     addManual: "手动添加",
     addServer: "添加 MCP 服务器",
     editConfig: "编辑配置",
+    configSaved: "MCP 服务器配置已保存",
+    configSaveFailed: "保存 MCP 服务器配置失败",
     import: "导入",
     export: "导出",
     installedServers: "已安装服务器",

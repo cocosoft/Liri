@@ -6,53 +6,12 @@ import type {
   MCPTransport,
 } from "../../services/mcpMarketplaceService";
 import { LOCAL_PROVIDER_ENDPOINTS } from "../../services/endpoints";
+import {
+  initialMCPConfigFrom,
+  type MCPConfigData,
+} from "../../utils/mcpConfigForm";
 
-// ─── 配置数据类型 ─────────────────────────────────────
-
-export interface MCPConfigData {
-  title: string;
-  description: string;
-  transport: MCPTransport;
-  url: string;
-  command: string;
-  args: string;
-  authType: "none" | "bearer";
-  apiKey: string;
-  headers: string;
-  envVars: Array<{ name: string; value: string }>;
-}
-
-// ─── 从已安装服务器提取初始配置 ──────────────────────
-
-function initialConfigFrom(server?: InstalledMCPServer): MCPConfigData {
-  if (!server) {
-    return {
-      title: "",
-      description: "",
-      transport: "http",
-      url: "",
-      command: "",
-      args: "",
-      authType: "none",
-      apiKey: "",
-      headers: "",
-      envVars: [{ name: "", value: "" }],
-    };
-  }
-
-  return {
-    title: server.title || server.name,
-    description: "",
-    transport: server.transport || "http",
-    url: "",
-    command: "",
-    args: "",
-    authType: "none",
-    apiKey: "",
-    headers: "",
-    envVars: [{ name: "", value: "" }],
-  };
-}
+export type { MCPConfigData } from "../../utils/mcpConfigForm";
 
 // ─── Props ────────────────────────────────────────────
 
@@ -71,6 +30,8 @@ interface MCPConfigModalProps {
   onVerify?: () => void;
   /** 是否正在验证 */
   verifying?: boolean;
+  /** 是否正在保存 */
+  saving?: boolean;
 }
 
 /**
@@ -85,6 +46,7 @@ function MCPConfigModal({
   onExport,
   onVerify,
   verifying = false,
+  saving = false,
 }: MCPConfigModalProps) {
   const { t } = useTranslation();
   const { config } = useConfigStore();
@@ -92,14 +54,14 @@ function MCPConfigModal({
   const isEdit = !!server;
 
   const [form, setForm] = useState<MCPConfigData>(() =>
-    initialConfigFrom(server ?? undefined),
+    initialMCPConfigFrom(server),
   );
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   // 当 server 变化时重置表单
   useEffect(() => {
     if (show) {
-      setForm(initialConfigFrom(server ?? undefined));
+      setForm(initialMCPConfigFrom(server));
       setShowAdvanced(false);
     }
   }, [show, server]);
@@ -593,9 +555,14 @@ function MCPConfigModal({
           </button>
           <button
             onClick={handleSave}
-            className="px-4 py-2 text-sm rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors"
+            disabled={saving}
+            className="px-4 py-2 text-sm rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors disabled:opacity-50"
           >
-            {isEdit ? t("mcp.save") : t("mcp.add")}
+            {saving
+              ? t("common.loading")
+              : isEdit
+                ? t("mcp.save")
+                : t("mcp.add")}
           </button>
         </div>
       </div>

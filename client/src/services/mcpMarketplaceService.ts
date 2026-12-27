@@ -29,6 +29,19 @@ export interface MCPCategory {
   count: number;
 }
 
+/** 手动添加 / 编辑 MCP 服务器配置的请求体（POST /v1/mcp/servers、PUT .../config） */
+export interface MCPServerConfigPayload {
+  name: string;
+  title: string;
+  description: string;
+  transport: "stdio" | "http";
+  url?: string;
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  headers?: Record<string, string>;
+}
+
 class MCPMarketplaceService {
   async search(params: {
     query?: string;
@@ -60,6 +73,27 @@ class MCPMarketplaceService {
 
   async getInstalledServers(): Promise<InstalledMCPServer[]> {
     return http.get<InstalledMCPServer[]>(ENDPOINTS.mcp.marketplaceInstalled);
+  }
+
+  /** 手动添加 MCP 服务器（#130） */
+  async addServer(
+    payload: MCPServerConfigPayload,
+  ): Promise<{ success: boolean; serverId: string }> {
+    return http.post<{ success: boolean; serverId: string }>(
+      ENDPOINTS.mcp.servers,
+      payload,
+    );
+  }
+
+  /** 更新已安装 MCP 服务器配置（#130） */
+  async updateServerConfig(
+    serverId: string,
+    payload: MCPServerConfigPayload,
+  ): Promise<{ success: boolean; serverId: string }> {
+    return http.put<{ success: boolean; serverId: string }>(
+      ENDPOINTS.mcp.serverConfigUpdate(serverId),
+      payload,
+    );
   }
 
   async install(

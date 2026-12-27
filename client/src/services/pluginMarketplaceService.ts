@@ -70,6 +70,26 @@ export interface PluginCapabilityState {
   enforced: boolean;
 }
 
+/** 单个插件配置项（对应后端 PluginConfigItemView） */
+export interface PluginConfigItem {
+  key: string;
+  type: "string" | "number" | "boolean" | "select" | "array" | "object";
+  label: string;
+  description?: string;
+  required: boolean;
+  default?: unknown;
+  options?: Array<{ label: string; value: string }>;
+  value: unknown;
+  isSet: boolean;
+}
+
+/** 插件配置视图（GET/PUT config 响应，对应后端 PluginConfigView） */
+export interface PluginConfigView {
+  pluginId: string;
+  items: PluginConfigItem[];
+  values: Record<string, unknown>;
+}
+
 class PluginMarketplaceService {
   async search(params: {
     query?: string;
@@ -149,6 +169,24 @@ class PluginMarketplaceService {
     return http.put<PluginCapabilityState>(
       ENDPOINTS.plugins.marketplacePluginCapabilities(pluginId),
       { granted },
+    );
+  }
+
+  /** 读取插件配置项视图（未声明 configSchema ⇒ items 为空） */
+  async getConfig(pluginId: string): Promise<PluginConfigView> {
+    return http.get<PluginConfigView>(
+      ENDPOINTS.plugins.marketplacePluginConfig(pluginId),
+    );
+  }
+
+  /** 合并写入插件配置项（后端校验失败返回 400，httpLegacy 会抛错） */
+  async setConfig(
+    pluginId: string,
+    values: Record<string, unknown>,
+  ): Promise<PluginConfigView> {
+    return http.put<PluginConfigView>(
+      ENDPOINTS.plugins.marketplacePluginConfig(pluginId),
+      { values },
     );
   }
 }

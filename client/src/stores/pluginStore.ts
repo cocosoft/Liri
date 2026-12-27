@@ -5,6 +5,7 @@ import {
   type InstalledPlugin,
   type PendingPlugin,
   type PluginCapabilityState,
+  type PluginConfigView,
 } from "../services/pluginMarketplaceService";
 import { handleClientError } from "@/utils/handleError";
 
@@ -38,6 +39,12 @@ interface PluginStoreState {
   capabilityStates: Record<string, PluginCapabilityState>;
   /** 正在读写能力状态的插件 id */
   capabilityLoadingId: string | null;
+  /** 已加载的插件配置视图（按插件 id 缓存） */
+  configStates: Record<string, PluginConfigView>;
+  /** 正在读取配置的插件 id */
+  configLoadingId: string | null;
+  /** 正在保存配置的插件 id */
+  configSavingId: string | null;
 
   searchMarket: (query?: string) => Promise<void>;
   loadInstalled: () => Promise<void>;
@@ -47,12 +54,17 @@ interface PluginStoreState {
   getPluginDetail: (pluginId: string) => Promise<void>;
   loadCapabilities: (pluginId: string) => Promise<void>;
   saveCapabilities: (pluginId: string, granted: string[]) => Promise<void>;
+  loadConfig: (pluginId: string) => Promise<void>;
+  saveConfig: (
+    pluginId: string,
+    values: Record<string, unknown>,
+  ) => Promise<boolean>;
   setQuery: (query: string) => void;
   clearError: () => void;
   closeDetail: () => void;
   promptUninstall: (pluginId: string) => void;
   cancelUninstall: () => void;
-  setPage: (page: number) => void;
+  setPage: (page: number) => Promise<void>;
   isInstalled: (name: string) => boolean;
 }
 
@@ -72,6 +84,9 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   pageSize: 20,
   capabilityStates: {},
   capabilityLoadingId: null,
+  configStates: {},
+  configLoadingId: null,
+  configSavingId: null,
 
   searchMarket: async (query) => {
     const { page, pageSize } = get();
@@ -214,12 +229,55 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
     }
   },
 
-  setQuery: (query) => set({ query }),
+  loadConfig: async (pluginId) => {
+    set({ configLoadingId: pluginId, error: null });
+    try {
+      const view = await pluginMarketplaceService.getConfig(pluginId);
+      set((prev) => ({
+        configStates: { ...prev.configStates, [pluginId]: view },
+      }));
+    } catch (err) {
+      handleClientError(err, {
+        module: "stores:plugins",
+        action: "loadConfig",
+        meta: { pluginId },
+      });
+      set({ error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      set({ configLoadingId: null });
+    }
+  },
+
+  saveConfig: async (pluginId, values) => {
+    set({ configSavingId: pluginId, error: null });
+    try {
+      const view = await pluginMarketplaceService.setConfig(pluginId, values);
+      set((prev) => ({
+        configStates: { ...prev.configStates, [pluginId]: view },
+      }));
+      return true;
+    } catch (err) {
+      handleClientError(err, {
+        module: "stores:plugins",
+        action: "saveConfig",
+        meta: { pluginId },
+      });
+      set({ error: err instanceof Error ? err.message : String(err) });
+      return false;
+    } finally {
+      set({ configSavingId: null });
+    }
+  },
+
+  setQuery: (query) => set({ query, page: 1 }),
   clearError: () => set({ error: null }),
   closeDetail: () => set({ showDetail: false, selectedPlugin: null }),
   promptUninstall: (pluginId) => set({ confirmUninstallId: pluginId }),
   cancelUninstall: () => set({ confirmUninstallId: null }),
-  setPage: (page) => set({ page }, false),
+  setPage: async (page) => {
+    set({ page: Math.max(1, page), error: null });
+    await get().searchMarket(get().query);
+  },
 
   isInstalled: (name) =>
     get().installedPlugins.some(

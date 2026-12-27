@@ -9,6 +9,26 @@ import type { ServerInstallConfig } from './types';
 
 const logger = getLogger('services:mcp:configWriter');
 
+type RawServerConfig = MCPServerConfig & { disabled?: boolean };
+
+function buildRawConfig(config: ServerInstallConfig): RawServerConfig {
+  if (config.type === 'http' || (!config.command && config.url)) {
+    return {
+      type: 'http',
+      url: config.url ?? '',
+      ...(config.headers && Object.keys(config.headers).length > 0
+        ? { headers: config.headers }
+        : {}),
+    };
+  }
+  return {
+    type: 'stdio',
+    command: config.command,
+    args: config.args,
+    env: config.env,
+  };
+}
+
 export class ConfigWriter {
   /**
    * 安装 MCP 服务器：写入配置 + 触发连接
@@ -17,21 +37,23 @@ export class ConfigWriter {
     try {
       this.backupConfig();
 
-      const mcpConfig: ScopedMcpServerConfig = {
-        command: config.command,
-        args: config.args,
-        env: config.env,
-        scope: 'user',
-      };
-
       const userConfigPath = path.join(resolvePyappHome(), 'user', 'mcp.json');
+      const userDir = path.dirname(userConfigPath);
+      if (!fs.existsSync(userDir)) {
+        fs.mkdirSync(userDir, { recursive: true });
+      }
+      const rawConfig = buildRawConfig(config);
+      const mcpConfig = {
+        ...rawConfig,
+        scope: 'user',
+      } as ScopedMcpServerConfig;
       const servers = enhancedMcpConfigManager.readRawConfig(userConfigPath);
 
-      servers[name] = {
-        command: config.command,
-        args: config.args,
-        env: config.env,
-      };
+      const previous = servers[name] as RawServerConfig | undefined;
+      if (previous?.disabled !== undefined) {
+        rawConfig.disabled = previous.disabled;
+      }
+      servers[name] = rawConfig;
       enhancedMcpConfigManager.writeRawConfig(userConfigPath, servers);
 
       enhancedMcpConfigManager.addConfig(name, mcpConfig);

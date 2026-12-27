@@ -11,6 +11,7 @@ import MCPToolsPanel from "./MCPToolsPanel";
 import { MCPMarketDetailModal } from "./MCPMarketDetailModal";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { SkeletonCard } from "../common/Skeleton";
+import { mcpConfigDataToPayload } from "../../utils/mcpConfigForm";
 
 const CATEGORIES = [
   { value: "all" },
@@ -62,9 +63,11 @@ function MCPMarketPage() {
     page,
     pageSize,
     setPage,
+    saveServerConfig,
   } = useMCPStore();
 
   const [browseActive, setBrowseActive] = useState(false);
+  const [configSaving, setConfigSaving] = useState(false);
 
   // 首次加载已安装列表
   useEffect(() => {
@@ -138,6 +141,29 @@ function MCPMarketPage() {
       addToast("success", `"${label}" ${t("mcp.uninstalled")}`);
     },
     [uninstall, searchResults, installedServers, addToast, t],
+  );
+
+  const handleSaveConfig = useCallback(
+    async (data: MCPConfigData) => {
+      const converted = mcpConfigDataToPayload(data);
+      if (!converted.ok) {
+        addToast("error", converted.errors.join("; "));
+        return;
+      }
+      setConfigSaving(true);
+      try {
+        const ok = await saveServerConfig(configModalTarget, converted.payload);
+        if (ok) {
+          addToast("success", t("mcp.configSaved"));
+          closeConfigModal();
+        } else {
+          addToast("error", t("mcp.configSaveFailed"));
+        }
+      } finally {
+        setConfigSaving(false);
+      }
+    },
+    [saveServerConfig, configModalTarget, addToast, t, closeConfigModal],
   );
 
   // 处理搜索框输入
@@ -604,9 +630,8 @@ function MCPMarketPage() {
           server={configModalTarget}
           show={showConfigModal}
           onClose={closeConfigModal}
-          onSave={(_data: MCPConfigData) => {
-            closeConfigModal();
-            loadInstalled();
+          onSave={(data: MCPConfigData) => {
+            void handleSaveConfig(data);
           }}
           onExport={() => {}}
           onVerify={
@@ -619,6 +644,7 @@ function MCPMarketPage() {
               ? verifyingServer === configModalTarget.name
               : false
           }
+          saving={configSaving}
         />
       </div>
     </div>

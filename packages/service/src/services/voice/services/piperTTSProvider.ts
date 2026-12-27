@@ -617,7 +617,7 @@ export class PiperTTSProvider implements TTSProvider {
         [
           '--model',
           modelFile,
-          '--output',
+          '-f',
           outputFile,
           '--length-scale',
           String(lengthScale.toFixed(2)),

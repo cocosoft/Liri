@@ -4,8 +4,11 @@
 import { describe, expect, it } from 'bun:test';
 import {
   buildSmtpEnvelope,
+  EmailSender,
+  resetEmailSendRateLimitForTests,
   selectEmailAccount,
 } from '@openliri/office/email/EmailSender';
+import type { EmailConfigService } from '@openliri/office/email/EmailConfigService';
 import type { EmailAccount } from '@openliri/office/mail/types';
 import { MailError } from '@openliri/office/mail/MailError';
 import { buildMailSendArgs } from '@openliri/office/mail/tools/MailSendTool';
@@ -93,6 +96,27 @@ describe('B3-1 邮件发送参数透传', () => {
     const missing = capture(() => selectEmailAccount(accounts, 'acc-x'));
     expect(missing).toBeInstanceOf(MailError);
     expect((missing as MailError).code).toBe('SEND_FAILED');
+  });
+
+  it('前置校验失败释放限流配额：10 次失败后第 11 次仍返回真实校验错误', async () => {
+    resetEmailSendRateLimitForTests();
+    try {
+      const configService = {
+        getAccounts: () => [],
+      } as unknown as EmailConfigService;
+      const sender = new EmailSender(configService);
+      for (let i = 0; i < 10; i++) {
+        await expect(
+          sender.send({ to: 'a@example.com', subject: 's', body: 'b' })
+        ).rejects.toThrow(/未配置邮箱账户/);
+      }
+      // 若失败路径未释放占位配额，此处会变成「每分钟最多发送 10 封邮件」
+      await expect(
+        sender.send({ to: 'a@example.com', subject: 's', body: 'b' })
+      ).rejects.toThrow(/未配置邮箱账户/);
+    } finally {
+      resetEmailSendRateLimitForTests();
+    }
   });
 
   it('buildMailSendArgs：解析 cc/attachments 逗号列表并透传 htmlBody', () => {

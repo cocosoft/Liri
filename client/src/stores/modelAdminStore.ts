@@ -6,6 +6,7 @@
 import { create } from "zustand";
 import { providerService } from "../services/providerService";
 import { modelService } from "../services/modelService";
+import { useModelStore } from "./modelStore";
 import type { OrphanModel } from "../services/modelService";
 import { sseService } from "../services/sseService";
 import type {
@@ -276,6 +277,9 @@ export const useModelAdminStore = create<ModelAdminState>((set, get) => ({
 // 本地 CRUD 操作后 store 已自行 list() 刷新；此订阅覆盖后台任务/多端变更等外部场景。
 if (typeof window !== "undefined") {
   sseService.on("providers:changed", () => {
-    useModelAdminStore.getState().loadProviders();
+    const admin = useModelAdminStore.getState();
+    admin.loadProviders();
+    admin.loadOrphans();
+    void useModelStore.getState().loadModels();
   });
 }

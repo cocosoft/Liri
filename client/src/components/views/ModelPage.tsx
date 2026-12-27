@@ -190,12 +190,14 @@ function ProviderPage() {
       } else {
         await store.createProvider(data);
       }
+      // 供应商名称/状态变化会影响模型列表展示与可绑定关系
+      await Promise.all([loadModels(), store.loadOrphans()]);
       setShowEditor(false);
       setEditorProvider(null);
       setEditingId(null);
       setInitialFormData(undefined);
     },
-    [editingId, editorProvider, store],
+    [editingId, editorProvider, store, loadModels],
   );
 
   const handleDelete = useCallback(
@@ -206,6 +208,8 @@ function ProviderPage() {
         )
       ) {
         const disabledModels = await store.deleteProvider(id);
+        // 供应商删除会级联停用强绑定模型并使其变成孤儿 ⇒ 同步刷新模型与孤儿区块
+        await Promise.all([loadModels(), store.loadOrphans()]);
         // N-59：该供应商的强绑定模型已被级联停用，需明确告知 —— 否则用户会以为
         // 模型"凭空消失"（供应商缺失的模型不会出现在模型列表中）。
         if (disabledModels.length > 0) {
@@ -217,7 +221,16 @@ function ProviderPage() {
         }
       }
     },
-    [store, t],
+    [store, t, loadModels],
+  );
+
+  /** 启停供应商后刷新模型列表（requiresAuth/可用性随供应商状态变化） */
+  const handleToggleProvider = useCallback(
+    async (id: string) => {
+      await store.toggleProvider(id);
+      await Promise.all([loadModels(), store.loadOrphans()]);
+    },
+    [store, loadModels],
   );
 
   /** N-59 后续：把孤儿模型重绑到现有供应商（重绑后自动启用，见 store.rebindModel） */
@@ -352,12 +365,12 @@ function ProviderPage() {
         // 用户通过 UI 添加的模型 = 自定义模型（is_custom=1，官方价格同步不覆盖）
         await store.createModel({ ...form, isCustom: true });
         setShowAddModel(false);
-        loadModels();
+        await loadModels();
         // 添加后自动探测能力（tool_use/vision）并写回 DB；云端模型返回 skipped，不打扰
         if (form.modelId) {
           modelService
             .probeCapabilities(form.modelId, true)
-            .then((r) => {
+            .then(async (r) => {
               if (r.method === "static") {
                 toastInfo(
                   t("settings.modelAutoProbe", {
@@ -373,6 +386,8 @@ function ProviderPage() {
                         : "",
                   }),
                 );
+                // 探测写回 DB 后刷新列表，能力徽章/编辑弹窗立即反映实测值
+                await loadModels();
               }
             })
             .catch(() => {
@@ -507,6 +522,8 @@ function ProviderPage() {
           true,
         );
         setProbeResults((prev) => ({ ...prev, [model.id]: result }));
+        // 探测结果已写回 DB capabilities ⇒ 刷新模型列表，编辑弹窗/徽章同步
+        await loadModels();
         const parts: string[] = [];
         if (result.tool_use === true) parts.push(t("settings.modelCapToolUse"));
         if (result.vision === true) parts.push(t("settings.modelCapVision"));
@@ -535,7 +552,7 @@ function ProviderPage() {
         setProbingId(null);
       }
     },
-    [t],
+    [t, loadModels],
   );
 
   return (
@@ -732,7 +749,7 @@ function ProviderPage() {
                           {t("settings.modelTest")}
                         </button>
                         <button
-                          onClick={() => store.toggleProvider(p.id)}
+                          onClick={() => handleToggleProvider(p.id)}
                           className="px-2 py-1.5 text-xs bg-amber-50 dark:bg-amber-900/20 hover:bg-amber-100 dark:hover:bg-amber-900/40 text-amber-600 dark:text-amber-400 rounded transition-colors"
                         >
                           {p.isActive

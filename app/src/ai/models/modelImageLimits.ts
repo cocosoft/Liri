@@ -48,13 +48,43 @@ export function parseModelImageLimits(raw: unknown): ParsedModelImageLimits {
   };
 }
 
+/**
+ * 从全局配置中解析指定模型的图片预算覆盖对象。
+ *
+ * `/v1/config` 经 `ConfigManager.setConfigValue()` 写入的是**扁平键**
+ * （`models.overrides.<modelId>.imagePixelBudget`），而历史/手工配置可能是嵌套对象
+ * （`models.overrides[modelId]`）⇒ 优先收集扁平键，未命中再回退嵌套对象。
+ */
+export function resolveModelImageOverride(
+  globalConfig: Record<string, unknown> | null | undefined,
+  modelId: string | undefined
+): unknown {
+  if (!globalConfig || !modelId) return undefined;
+
+  const prefix = `models.overrides.${modelId}.`;
+  const flat: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(globalConfig)) {
+    if (key.startsWith(prefix)) {
+      flat[key.slice(prefix.length)] = value;
+    }
+  }
+  if (Object.keys(flat).length > 0) return flat;
+
+  const nested = (
+    globalConfig as {
+      models?: { overrides?: Record<string, unknown> };
+    }
+  ).models?.overrides?.[modelId];
+  return nested && typeof nested === 'object' ? nested : undefined;
+}
+
 function readOverrideRecord(modelId: string): unknown {
   try {
-    const globalConfig = configManager.getGlobalConfig() as {
-      models?: { overrides?: Record<string, unknown> };
-    };
-    const direct = globalConfig?.models?.overrides?.[modelId];
-    if (direct && typeof direct === 'object') return direct;
+    const globalConfig = configManager.getGlobalConfig() as unknown as Record<
+      string,
+      unknown
+    >;
+    return resolveModelImageOverride(globalConfig, modelId);
   } catch {
     // @ignore-catch — 读取配置失败按未配置处理
   }

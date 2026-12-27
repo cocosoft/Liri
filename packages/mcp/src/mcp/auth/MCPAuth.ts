@@ -92,7 +92,8 @@ export class MCPAuthManager {
       const keys = await this.storage.listKeys();
       for (const serverKey of keys) {
         const tokenData = await this.storage.loadToken(serverKey);
-        if (tokenData && tokenData.expiresAt > Date.now()) {
+        if (!tokenData) continue;
+        if (tokenData.expiresAt > Date.now()) {
           this.tokens.set(serverKey, {
             accessToken: tokenData.accessToken,
             refreshToken: tokenData.refreshToken,
@@ -100,7 +101,15 @@ export class MCPAuthManager {
             scopes: tokenData.scopes ?? [],
           });
           logger.debug(`Loaded persisted token for server: ${serverKey}`);
+          continue;
         }
+        logger.info(`清理过期持久化 MCP OAuth token: ${serverKey}`);
+        await this.storage.deleteToken(serverKey).catch((err) => {
+          logger.warn(
+            `Failed to delete expired persisted token for ${serverKey}:`,
+            err
+          );
+        });
       }
     } catch (error) {
       logger.warn('Failed to load persisted OAuth tokens', {
@@ -381,7 +390,12 @@ export class MCPAuthManager {
   async revokeToken(serverKey: string, config: MCPOAuthConfig): Promise<void> {
     await this.ready;
     const token = this.tokens.get(serverKey);
-    if (!token) return;
+    if (!token) {
+      await this.storage.deleteToken(serverKey).catch((err) => {
+        logger.warn(`Failed to delete persisted token for ${serverKey}:`, err);
+      });
+      return;
+    }
 
     const revocationUrl = deriveOAuthRevocationUrl(config.tokenUrl);
     if (revocationUrl) {

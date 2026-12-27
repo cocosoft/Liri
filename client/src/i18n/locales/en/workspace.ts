@@ -30,7 +30,8 @@ const enWorkspace = {
     unknownAuthor: "Unknown",
     pendingSection: "Reactive pending ({{count}})",
     timedOut: "Timed out",
-    pendingWaitRegister: "v· Waiting for service registration",
+    pendingWaitRegister: "Waiting for service registration",
+    pendingBadge: "Pending",
     missingServices: "Missing required injected services:",
     pendingTimeoutHint:
       "Pending timed out (possible service-level dependency deadlock). Install the provider plugin and refresh.",

@@ -203,6 +203,17 @@ describe('SkillSearchEngine 来源映射（#150）', () => {
       }
     }
   });
+
+  test('删除不存在或内置来源抛校验错误', () => {
+    for (const name of ['missing', 'clawhub']) {
+      try {
+        engine.removeCustomSource(name);
+        throw new Error('expected validation error');
+      } catch (err) {
+        expect((err as { code?: string }).code).toBe('SKILL_SOURCE_VALIDATION');
+      }
+    }
+  });
 });
 
 describe('技能自定义源 HTTP 错误语义（#150）', () => {
@@ -237,6 +248,17 @@ describe('技能自定义源 HTTP 错误语义（#150）', () => {
     const { res, read } = makeRes();
     await handleRemoveSkillSource(makeReq(), res, '%E0%A4%A');
     expect(read().status).toBe(400);
+  });
+
+  test('删除不存在或内置来源返回 400 机器可读错误', async () => {
+    for (const name of ['missing', 'clawhub']) {
+      const { res, read } = makeRes();
+      await handleRemoveSkillSource(makeReq(), res, name);
+      expect(read().status).toBe(400);
+      expect(read().body.error).toEqual(
+        expect.objectContaining({ code: 'invalid_skill_source' })
+      );
+    }
   });
 
   test('合法 https 源添加成功', async () => {

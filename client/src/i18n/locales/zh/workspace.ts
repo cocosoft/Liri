@@ -28,7 +28,8 @@ const zhWorkspace = {
     unknownAuthor: "未知",
     pendingSection: "响应式挂起 ({{count}})",
     timedOut: "已超时",
-    pendingWaitRegister: "v· 等待服务注册",
+    pendingWaitRegister: "等待服务注册",
+    pendingBadge: "挂起中",
     missingServices: "缺失必需注入服务：",
     pendingTimeoutHint:
       "挂起超时（可能服务级依赖死锁），请安装提供者插件后刷新",

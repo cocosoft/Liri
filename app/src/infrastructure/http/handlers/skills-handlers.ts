@@ -1195,7 +1195,21 @@ export async function handleRemoveSkillSource(
     }
     const adapter = await getClawHubAdapter();
     const searchEngine = adapter.getSearchEngine();
-    searchEngine.removeCustomSource(decoded);
+    try {
+      searchEngine.removeCustomSource(decoded);
+    } catch (err) {
+      if (
+        (err as { code?: unknown } | null)?.code === 'SKILL_SOURCE_VALIDATION'
+      ) {
+        sendApiError(res, {
+          status: 400,
+          code: 'invalid_skill_source',
+          message: err instanceof Error ? err.message : String(err),
+        });
+        return;
+      }
+      throw err;
+    }
 
     const sources = searchEngine.getSourceNames() as string[];
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });

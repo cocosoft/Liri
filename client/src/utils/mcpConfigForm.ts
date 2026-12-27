@@ -17,6 +17,48 @@ export interface MCPConfigData {
   envVars: Array<{ name: string; value: string }>;
 }
 
+export type MCPConfigImportResult =
+  { ok: true; data: MCPConfigData } | { ok: false; error: string };
+
+/** 解析导入的 MCP 配置 JSON，归一化字段类型与非法枚举。 */
+export function parseMCPConfigImport(raw: string): MCPConfigImportResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, error: "导入文件不是合法 JSON" };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, error: "导入文件必须是 JSON 对象" };
+  }
+  const data = parsed as Record<string, unknown>;
+  const rawEnvVars = Array.isArray(data.envVars) ? data.envVars : [];
+  const envVars: Array<{ name: string; value: string }> = [];
+  for (const item of rawEnvVars) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const ev = item as Record<string, unknown>;
+    envVars.push({
+      name: typeof ev.name === "string" ? ev.name : "",
+      value: typeof ev.value === "string" ? ev.value : "",
+    });
+  }
+  return {
+    ok: true,
+    data: {
+      title: typeof data.title === "string" ? data.title : "",
+      description: typeof data.description === "string" ? data.description : "",
+      transport: data.transport === "stdio" ? "stdio" : "http",
+      url: typeof data.url === "string" ? data.url : "",
+      command: typeof data.command === "string" ? data.command : "",
+      args: typeof data.args === "string" ? data.args : "",
+      authType: data.authType === "bearer" ? "bearer" : "none",
+      apiKey: typeof data.apiKey === "string" ? data.apiKey : "",
+      headers: typeof data.headers === "string" ? data.headers : "",
+      envVars: envVars.length > 0 ? envVars : [{ name: "", value: "" }],
+    },
+  };
+}
+
 export function emptyMCPConfigData(): MCPConfigData {
   return {
     title: "",

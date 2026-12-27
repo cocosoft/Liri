@@ -139,7 +139,39 @@ const MEMORY_TOOLS: Tool[] = [
       required: ['query'],
     },
   },
+  {
+    name: 'memory_stats',
+    description:
+      '读取记忆库统计与运行期可观测指标（总量/类型分布/近期数量/大小 + 写入丢弃、读取命中、检索命中、引用计数）。',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+    },
+  },
 ];
+
+/** 格式化 memory_stats 工具返回（GitHub #384） */
+export function formatMemoryStatsText(
+  stats: {
+    total: number;
+    byType: Record<string, number>;
+    recent: number;
+    totalSize: number;
+  },
+  observability?: unknown
+): string {
+  return JSON.stringify(
+    {
+      success: true,
+      stats: {
+        ...stats,
+        ...(observability !== undefined ? { observability } : {}),
+      },
+    },
+    null,
+    2
+  );
+}
 
 export type McpMemorySearchScope =
   | 'global'
@@ -419,6 +451,23 @@ export async function startMemoryMCPServer(): Promise<void> {
                 {
                   type: 'text',
                   text: `${metaPrefix}${text}`,
+                },
+              ],
+            };
+          }
+
+          case 'memory_stats': {
+            const stats = await memoryManager.getMemoryStats();
+            const observability = (
+              memoryManager as unknown as {
+                getMemoryObservability?: () => unknown;
+              }
+            ).getMemoryObservability?.();
+            return {
+              content: [
+                {
+                  type: 'text',
+                  text: formatMemoryStatsText(stats, observability),
                 },
               ],
             };

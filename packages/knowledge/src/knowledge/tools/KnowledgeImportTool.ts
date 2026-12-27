@@ -306,12 +306,31 @@ export class KnowledgeImportTool implements Tool {
         skipped++;
         continue;
       }
+      const rawFields = doc as {
+        category?: unknown;
+        tags?: unknown;
+        source?: unknown;
+      };
+      const tags = Array.isArray(rawFields.tags)
+        ? rawFields.tags
+            .filter((t): t is string => typeof t === 'string')
+            .map((t) => t.trim())
+            .filter(Boolean)
+        : [];
+      const category =
+        typeof rawFields.category === 'string' && rawFields.category.trim()
+          ? rawFields.category
+          : '知识库';
+      const source =
+        typeof rawFields.source === 'string' && rawFields.source.trim()
+          ? rawFields.source
+          : 'import';
       const writeResult = await this.writer.writeEntry({
         title: doc.title,
         content: doc.content,
-        category: doc.category || '知识库',
-        tags: doc.tags || [],
-        source: doc.source || 'import',
+        category,
+        tags,
+        source,
       });
       if (writeResult.success && writeResult.action !== 'skipped') {
         imported++;

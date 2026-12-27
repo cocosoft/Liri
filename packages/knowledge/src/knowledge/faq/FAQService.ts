@@ -50,6 +50,15 @@ function safeOffset(value: unknown): number {
   return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
 }
 
+/** tags/similarQuestions 归一化：仅接受字符串数组，过滤非字符串与空白项 */
+function normalizeStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((v): v is string => typeof v === 'string')
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
+
 /** FAQ 条目表名 */
 export const FAQ_TABLE = 'faq_entries';
 
@@ -178,8 +187,8 @@ export class FAQService {
         knowledgeBaseName: params.knowledgeBaseName,
         question: params.question,
         answer: params.answer,
-        similarQuestions: params.similarQuestions ?? [],
-        tags: params.tags ?? [],
+        similarQuestions: normalizeStringArray(params.similarQuestions),
+        tags: normalizeStringArray(params.tags),
         category: params.category ?? '',
         enabled: true,
         recommended: params.recommended ?? false,
@@ -268,10 +277,15 @@ export class FAQService {
             question,
             answer,
             JSON.stringify(
-              params.similarQuestions ??
-                parseFaqStringArray(existing.similar_questions)
+              params.similarQuestions !== undefined
+                ? normalizeStringArray(params.similarQuestions)
+                : parseFaqStringArray(existing.similar_questions)
             ),
-            JSON.stringify(params.tags ?? parseFaqStringArray(existing.tags)),
+            JSON.stringify(
+              params.tags !== undefined
+                ? normalizeStringArray(params.tags)
+                : parseFaqStringArray(existing.tags)
+            ),
             params.category ?? existing.category,
             params.enabled !== undefined
               ? params.enabled

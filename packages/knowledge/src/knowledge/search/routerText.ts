@@ -70,17 +70,42 @@ export function matchesKnowledgeBase(docPath: string, base?: string): boolean {
   return normalized === base || normalized.startsWith(`${base}/`);
 }
 
+/** 归一化标签过滤输入：接受字符串数组或逗号分隔字符串；其它类型视为未设置 */
+export function normalizeFilterTagList(value: unknown): string[] | undefined {
+  const rawList = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? value.split(',')
+      : [];
+  const list = rawList
+    .filter((v): v is string => typeof v === 'string')
+    .map((v) => v.trim())
+    .filter(Boolean);
+  return list.length > 0 ? list : undefined;
+}
+
+/** 归一化域过滤输入：接受字符串数组或单个字符串；其它类型视为未设置 */
+export function normalizeFilterList(value: unknown): string[] | undefined {
+  const rawList = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? [value]
+      : [];
+  const list = rawList
+    .filter((v): v is string => typeof v === 'string')
+    .map((v) => v.trim())
+    .filter(Boolean);
+  return list.length > 0 ? list : undefined;
+}
+
 /** 文档 tags 是否命中任一过滤标签（大小写不敏感；空过滤不限） */
 export function matchesKnowledgeTags(
   docTags: string[] | undefined,
-  filterTags?: string[]
+  filterTags?: string[] | string
 ): boolean {
-  if (!filterTags || filterTags.length === 0) return true;
-  const wanted = new Set(
-    filterTags
-      .filter((t): t is string => typeof t === 'string')
-      .map((t) => t.toLowerCase())
-  );
+  const normalized = normalizeFilterTagList(filterTags);
+  if (!normalized || normalized.length === 0) return true;
+  const wanted = new Set(normalized.map((t) => t.toLowerCase()));
   if (wanted.size === 0) return true;
   return (docTags ?? []).some((t) => wanted.has(t.toLowerCase()));
 }

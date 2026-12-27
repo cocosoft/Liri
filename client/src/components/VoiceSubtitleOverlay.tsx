@@ -52,25 +52,34 @@ export default function VoiceSubtitleOverlay({
         hideTimerRef.current = null;
       }
     } else if (status === "done") {
-      // 识别结束后延迟自动隐藏
+      // 识别结束后先显示，再延迟自动隐藏（即使存在 finalText/interimText）
+      setVisible(true);
+      if (hideTimerRef.current) {
+        clearTimeout(hideTimerRef.current);
+      }
       hideTimerRef.current = setTimeout(() => {
+        hideTimerRef.current = null;
         setVisible(false);
       }, autoHideTimeout);
     } else {
       // idle
+      if (hideTimerRef.current) {
+        clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
+      }
       setVisible(false);
     }
 
     return () => {
       if (hideTimerRef.current) {
         clearTimeout(hideTimerRef.current);
+        hideTimerRef.current = null;
       }
     };
   }, [status, autoHideTimeout]);
 
-  // 没有内容且 idle 时直接隐藏
-  const hasContent = interimText.trim() || finalText.trim();
-  if ((status === "idle" || !visible) && !hasContent) {
+  // 自动隐藏计时器触发后（visible=false）必须真正隐藏，不受残留文本影响
+  if (!visible) {
     return null;
   }
 
@@ -141,8 +150,8 @@ export default function VoiceSubtitleOverlay({
           ? "0 -2px 12px rgba(0,0,0,0.3)"
           : "0 -2px 12px rgba(0,0,0,0.08)",
         transition: "opacity 0.3s ease, transform 0.3s ease",
-        opacity: visible || hasContent ? 1 : 0,
-        transform: visible || hasContent ? "translateY(0)" : "translateY(8px)",
+        opacity: 1,
+        transform: "translateY(0)",
         pointerEvents: status === "listening" ? "auto" : "none",
         ...(position === "bottom" ? { marginLeft: 8, marginRight: 8 } : {}),
       }}

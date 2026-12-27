@@ -81,6 +81,7 @@ import {
   toMarkdownSummary,
   toSummary,
   trashMetaPath,
+  trashRoot,
   upsertMarkdownTags,
   writeConflict,
   writeJson,
@@ -166,7 +167,9 @@ export async function handleListNotebooks(
 ): Promise<void> {
   try {
     const options = parseNoteListOptions(req.url);
-    const notebookSummaries = notebookManager.getNotebooks().map(toSummary);
+    const notebookSummaries = notebookManager
+      .getRefreshedNotebooks()
+      .map(toSummary);
     const markdownSummaries = await listMarkdownSummaries();
     const scoped = [...notebookSummaries, ...markdownSummaries]
       .filter((note) => !options.scope || note.scope === options.scope)
@@ -843,6 +846,9 @@ export async function handleMoveNotebook(
     if (!isPathWithin(rootReal, existingDirReal)) {
       throw new MarkdownNoteError('Invalid folder path', 403);
     }
+    if (!(await stat(existingDir)).isDirectory()) {
+      throw new MarkdownNoteError('Target folder is not a directory', 409);
+    }
     const current = await readMarkdownDetail(canonicalPath);
     const targetPath = path.resolve(targetDir, path.basename(canonicalPath));
     if (targetPath === canonicalPath) {
@@ -896,11 +902,15 @@ export async function handleListNoteAudit(
 ): Promise<void> {
   try {
     const parsedUrl = new URL(url, REQUEST_URL_PARSE_BASE);
-    const limitRaw = Number(parsedUrl.searchParams.get('limit') ?? '50');
-    const limit =
-      Number.isFinite(limitRaw) && limitRaw > 0
-        ? Math.min(Math.floor(limitRaw), 500)
-        : 50;
+    const limitParam = parsedUrl.searchParams.get('limit');
+    let limit = 50;
+    if (limitParam !== null && limitParam !== '') {
+      const value = Number(limitParam);
+      if (!Number.isInteger(value) || value <= 0) {
+        throw new MarkdownNoteError('limit must be a positive integer', 400);
+      }
+      limit = Math.min(value, 500);
+    }
     const auditPath = path.join(resolveDataSubDir(''), NOTE_AUDIT_FILE);
     if (!existsSync(auditPath)) {
       writeJson(res, 200, { entries: [] });
@@ -1037,15 +1047,17 @@ export async function handleGetNotebookDigest(
 ): Promise<void> {
   try {
     const parsedUrl = new URL(req.url ?? '/', REQUEST_URL_PARSE_BASE);
-    const rawLimit = Number.parseInt(
-      parsedUrl.searchParams.get('limit') ?? '50',
-      10
-    );
-    const limit = Number.isFinite(rawLimit)
-      ? Math.min(500, Math.max(1, rawLimit))
-      : 50;
+    const limitParam = parsedUrl.searchParams.get('limit');
+    let limit = 50;
+    if (limitParam !== null && limitParam !== '') {
+      const value = Number(limitParam);
+      if (!Number.isInteger(value) || value <= 0) {
+        throw new MarkdownNoteError('limit must be a positive integer', 400);
+      }
+      limit = Math.min(500, value);
+    }
     const summaries = [
-      ...notebookManager.getNotebooks().map(toSummary),
+      ...notebookManager.getRefreshedNotebooks().map(toSummary),
       ...(await listMarkdownSummaries()),
     ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const entries = summaries.slice(0, limit).map((summary) => ({
@@ -1070,7 +1082,9 @@ export async function handleListNotebookStats(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const notebookSummaries = notebookManager.getNotebooks().map(toSummary);
+    const notebookSummaries = notebookManager
+      .getRefreshedNotebooks()
+      .map(toSummary);
     const markdownSummaries = await listMarkdownSummaries();
     const all = [...notebookSummaries, ...markdownSummaries];
     const byFormat: Record<string, number> = {};
@@ -1131,7 +1145,7 @@ export async function handleSearchNotebooks(
     if (!query) throw new MarkdownNoteError('q is required', 400);
     const options = parseNoteListOptions(url);
     const entries: Array<{ summary: NotebookSummary; content: string }> = [];
-    for (const notebook of notebookManager.getNotebooks()) {
+    for (const notebook of notebookManager.getRefreshedNotebooks()) {
       entries.push({
         summary: toSummary(notebook),
         content: noteContent(notebook),
@@ -1228,8 +1242,37 @@ export async function handlePurgeNotebookTrash(
         if (existsSync(trashMetaPath(meta.trashId))) {
           await unlink(trashMetaPath(meta.trashId));
         }
+        await appendNoteAudit({
+          timestamp: Date.now(),
+          action: 'purge-trash',
+          target: {
+            id: meta.notebookId,
+            title: meta.title,
+            path: meta.originalPath,
+            format: meta.format,
+          },
+          result: 'success',
+        });
       } catch {
         // @ignore-catch — 单条清理失败不阻断其余条目
+      }
+    }
+    const trashDir = trashRoot();
+    if (existsSync(trashDir)) {
+      let residualNames: string[] = [];
+      try {
+        residualNames = await readdir(trashDir);
+      } catch {
+        // @ignore-catch — 回收站目录不可读时跳过残留清理
+      }
+      for (const name of residualNames) {
+        const residualPath = path.join(trashDir, name);
+        try {
+          const info = await stat(residualPath);
+          if (info.isFile()) await unlink(residualPath);
+        } catch {
+          // @ignore-catch — 单个残留文件清理失败不阻断其余条目
+        }
       }
     }
     writeJson(res, 200, { success: true, purged: items.length });

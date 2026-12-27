@@ -4,6 +4,7 @@
  * 参考CC源码的多环境配置模式
  */
 
+import { createHash } from 'node:crypto';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('EnhancedOAuthClient');
 import { OAuthDiscovery } from '../services/OAuthDiscovery.js';
@@ -76,11 +77,16 @@ export class EnhancedOAuthClient {
   private discovery: OAuthDiscovery;
   private tokenManager: TokenManager;
   private metadata: OAuthServerMetadata | null = null;
+  private readonly cacheKey: string;
 
   constructor(config: EnhancedOAuthConfig) {
     this.config = config;
     this.discovery = new OAuthDiscovery();
     this.tokenManager = TokenManager.getInstance();
+    this.cacheKey = `enhanced_${createHash('sha256')
+      .update(JSON.stringify([config.issuer, config.clientId]))
+      .digest('hex')
+      .slice(0, 32)}`;
   }
 
   /**
@@ -254,7 +260,7 @@ export class EnhancedOAuthClient {
    * 获取Token（自动处理缓存和刷新）
    */
   async getToken(): Promise<string> {
-    return this.tokenManager.getToken('default', async (refreshToken) => {
+    return this.tokenManager.getToken(this.cacheKey, async (refreshToken) => {
       return this.refreshToken(refreshToken);
     });
   }
@@ -263,7 +269,7 @@ export class EnhancedOAuthClient {
    * 缓存Token
    */
   async cacheToken(token: CachedToken): Promise<void> {
-    await this.tokenManager.cacheToken('default', token);
+    await this.tokenManager.cacheToken(this.cacheKey, token);
   }
 
   /**
@@ -284,7 +290,7 @@ export class EnhancedOAuthClient {
    * 清除缓存
    */
   async clearCache(): Promise<void> {
-    this.tokenManager.clearAllTokens();
+    await this.tokenManager.revokeToken(this.cacheKey);
     await this.discovery.clearAllCache();
     logger.info('OAuth client cache cleared');
   }

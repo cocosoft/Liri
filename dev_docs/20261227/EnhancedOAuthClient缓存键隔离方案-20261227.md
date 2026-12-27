@@ -34,16 +34,16 @@
   （不再调用 `clearAllTokens()`）
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**（临时 userDataDir + OAUTH_ENCRYPTION_KEY + 本地 server 返回 500 以发现意外刷新；beforeEach `TokenManager.getInstance().clearAllTokens()`）：
+- [x] **Step 1: 写失败测试**（临时 userDataDir + OAUTH_ENCRYPTION_KEY + 本地 server 返回 500 以发现意外刷新；beforeEach `TokenManager.getInstance().clearAllTokens()`）：
   - 实例 A（issuer a/clientId ca）与 B（issuer b/clientId cb）各自 initialize；
   - 分别 `cacheToken({accessToken:'token-a'/'token-b', refreshToken:'ra'/'rb', expiresAt: Date.now()+3600_000})`；
   - `expect(await clientA.getToken()).toBe('token-a')` 与 clientB getToken 'token-b'（当前共用 'default' ⇒ A 得到 token-b 失败）；
   - `await clientA.clearCache(); expect(await clientB.getToken()).toBe('token-b')`（当前 clearAllTokens 后 B 触发 refresh 到 500 失败）；
   - 清理 TokenManager 缓存。
-- [ ] **Step 2: 验证失败**：串令牌/无误清。
-- [ ] **Step 3: 最小实现**：cacheKey + revokeToken 清理。
-- [ ] **Step 4: 验证通过**：新测试 + `oauthTokenProtocol` / TokenManager/OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 2: 验证失败**：串令牌/无误清。
+- [x] **Step 3: 最小实现**：cacheKey + revokeToken 清理。
+- [x] **Step 4: 验证通过**：新测试 + `oauthTokenProtocol` / TokenManager/OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

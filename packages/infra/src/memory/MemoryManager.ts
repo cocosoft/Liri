@@ -641,6 +641,17 @@ export class MemoryManagerImpl
     conflicts: number;
     conflictSamples: ConflictResult[];
   }> {
+    // GitHub #790：维护写路径纳入跨进程写锁，避免旧快照误删并发更新/覆盖索引
+    return withMemoryWriteLock(this.storeDir, () => this.runMaintenancePassImpl(opts));
+  }
+
+  private async runMaintenancePassImpl(opts?: { chunkPairs?: number }): Promise<{
+    total: number;
+    removed: number;
+    elapsedMs: number;
+    conflicts: number;
+    conflictSamples: ConflictResult[];
+  }> {
     const startedAt = Date.now();
     const all = await this.getAllMemories();
     const input = all.map((m) => ({

@@ -49,7 +49,7 @@ import { join } from "path";
 import * as fs from "fs";
 import { AppError, ErrorCategory, ErrorSeverity } from "@openliri/infra/error";
 import type { MemoryProvider } from "./MemoryProvider";
-import { memoryRelationGraph } from "./utils/MemoryRelationGraph";
+import { memoryRelationGraph, type RelationNetworkStats } from "./utils/MemoryRelationGraph";
 import { writeFileAtomic } from "@openliri/infra/utils/atomicFileWrite";
 import { MemoryConsolidator } from "./consolidation/MemoryConsolidator";
 import { rebuildMemoryWiki } from "./services/MemoryWikiService";
@@ -1149,6 +1149,8 @@ export class MemoryManagerImpl
     }
     this.observability.recordAccess(recorded);
   }
+
+  /** GitHub #497：关系图统计（节点/边/类型分布） */ getMemoryRelationGraphStats(): RelationNetworkStats { return memoryRelationGraph.getStats(); }
 
   /** 获取所有记忆（先 flush 待写入批次确保磁盘与运行时一致） */
   async getAllMemories(): Promise<Memory[]> {

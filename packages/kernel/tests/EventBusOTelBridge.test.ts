@@ -15,14 +15,31 @@ import {
 
 interface FakeSpan {
   name: string;
+  attributes?: Record<string, string | number | boolean>;
   events: Array<{ name: string; attrs?: Record<string, unknown> }>;
   ended: boolean;
 }
 
+let bridgeInitialized = false;
+function ensureBridge(): void {
+  if (!bridgeInitialized) {
+    initEventBusOTelBridge();
+    bridgeInitialized = true;
+  }
+}
+
 function createFakeTracing(): { tracing: IOTelTracing; spans: FakeSpan[] } {
   const spans: FakeSpan[] = [];
-  const makeSpan = (name: string): Span => {
-    const record: FakeSpan = { name, events: [], ended: false };
+  const makeSpan = (
+    name: string,
+    attributes?: Record<string, string | number | boolean>
+  ): Span => {
+    const record: FakeSpan = {
+      name,
+      attributes: attributes ? { ...attributes } : undefined,
+      events: [],
+      ended: false,
+    };
     const span = {
       addEvent(eventName: string, attrs?: Record<string, unknown>) {
         record.events.push({ name: eventName, attrs });
@@ -33,7 +50,6 @@ function createFakeTracing(): { tracing: IOTelTracing; spans: FakeSpan[] } {
       end() {
         record.ended = true;
       },
-      record: undefined as unknown,
     };
     spans.push(record);
     return span as unknown as Span;
@@ -43,11 +59,11 @@ function createFakeTracing(): { tracing: IOTelTracing; spans: FakeSpan[] } {
     recordError: () => {},
     isSpanCovered: () => false,
     markSpanCovered: () => {},
-    startSpan: (name) => makeSpan(name),
+    startSpan: (name, attrs) => makeSpan(name, attrs),
     endSpan: (span) => {
       (span as unknown as { end?: () => void }).end?.();
     },
-    startSpanSafe: (name) => makeSpan(name),
+    startSpanSafe: (name, attrs) => makeSpan(name, attrs),
     endSpanSafe: (span) => {
       (span as unknown as { end?: () => void })?.end?.();
     },
@@ -61,7 +77,7 @@ describe('EventBusOTelBridge progress 父 span 归属', () => {
     await registerOTelSpi(new DIContainer(), {
       getTracing: () => tracing,
     });
-    initEventBusOTelBridge();
+    ensureBridge();
     resetOTelBridge();
     spans.length = 0;
 
@@ -90,6 +106,53 @@ describe('EventBusOTelBridge progress 父 span 归属', () => {
     expect(swarm!.events.map((e) => e.name)).toEqual([E.SWARM_AGENT_STATUS]);
 
     globalEventBus.publish(E.SWARM_COMPLETE, { swarmSessionId: 's1' });
+    resetOTelBridge();
+  });
+
+  it('并发同名 start 事件按关联键独立建 span 与结束，不互相覆盖', async () => {
+    const { tracing, spans } = createFakeTracing();
+    await registerOTelSpi(new DIContainer(), {
+      getTracing: () => tracing,
+    });
+    ensureBridge();
+    resetOTelBridge();
+    spans.length = 0;
+
+    globalEventBus.publish(E.ORCH_START, { workItemId: 'w1' });
+    globalEventBus.publish(E.ORCH_START, { workItemId: 'w2' });
+    globalEventBus.publish(E.ORCH_TASK_START, { taskId: 't1' });
+    globalEventBus.publish(E.ORCH_TASK_START, { taskId: 't2' });
+    globalEventBus.publish(E.ORCH_TASK_PROGRESS, {
+      taskId: 't1',
+      progress: 10,
+    });
+
+    const roots = spans.filter((s) => s.name === 'dag.execute');
+    const tasks = spans.filter((s) => s.name === 'dag.task');
+    expect(roots).toHaveLength(2);
+    expect(tasks).toHaveLength(2);
+    const rootW1 = roots.find((s) => s.attributes?.workItemId === 'w1');
+    const rootW2 = roots.find((s) => s.attributes?.workItemId === 'w2');
+    const taskT1 = tasks.find((s) => s.attributes?.taskId === 't1');
+    const taskT2 = tasks.find((s) => s.attributes?.taskId === 't2');
+    expect(rootW1).toBeDefined();
+    expect(rootW2).toBeDefined();
+    expect(taskT1).toBeDefined();
+    expect(taskT2).toBeDefined();
+    expect(taskT1!.events.map((e) => e.name)).toEqual([E.ORCH_TASK_PROGRESS]);
+    expect(taskT2!.events).toEqual([]);
+
+    globalEventBus.publish(E.ORCH_TASK_END, { taskId: 't1' });
+    expect(taskT1!.ended).toBe(true);
+    expect(taskT2!.ended).toBe(false);
+    globalEventBus.publish(E.ORCH_TASK_END, { taskId: 't2' });
+    expect(taskT2!.ended).toBe(true);
+
+    globalEventBus.publish(E.ORCH_END, { workItemId: 'w1' });
+    expect(rootW1!.ended).toBe(true);
+    expect(rootW2!.ended).toBe(false);
+    globalEventBus.publish(E.ORCH_END, { workItemId: 'w2' });
+    expect(rootW2!.ended).toBe(true);
     resetOTelBridge();
   });
 });

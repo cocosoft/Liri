@@ -90,8 +90,88 @@ const PROGRESS_PARENT_START: Record<string, string> = {
     OrchestrationEventType.SWARM_DISPATCH,
 };
 
-/** 活跃 Span 追踪（startEventType → { span, depth }） */
-const activeSpanMap = new Map<string, { span: Span; depth: number }>();
+interface ActiveSpanEntry {
+  span: Span;
+  depth: number;
+}
+
+/** 各类 start 事件的关联键字段（并发同事件类型按 payload 标识隔离；缺键退化到空键） */
+const SPAN_KEY_FIELDS: Record<string, readonly string[]> = {
+  [OrchestrationEventType.ORCH_START]: ['workItemId'],
+  [OrchestrationEventType.ORCH_TASK_START]: ['taskId'],
+  [OrchestrationEventType.COUNCIL_START]: ['sessionId'],
+  [OrchestrationEventType.COUNCIL_ROUND]: ['sessionId', 'round'],
+  [OrchestrationEventType.SWARM_DISPATCH]: ['swarmSessionId'],
+  [OrchestrationEventType.RULE_CHECK_START]: ['ruleId', 'filePath'],
+  [OrchestrationEventType.CONTEXT_LAYER_LOAD]: ['layer'],
+};
+
+/** 活跃 Span 追踪（startEventType → 关联键 → { span, depth }） */
+const activeSpanMap = new Map<string, Map<string, ActiveSpanEntry>>();
+
+function extractSpanKey(startEvent: string, payload: unknown): string {
+  const fields = SPAN_KEY_FIELDS[startEvent];
+  if (!fields || fields.length === 0) return '';
+  if (!payload || typeof payload !== 'object') return '';
+  const obj = payload as Record<string, unknown>;
+  const parts: string[] = [];
+  for (const field of fields) {
+    const value = obj[field];
+    if (value === undefined || value === null) return '';
+    parts.push(String(value));
+  }
+  return parts.join('\u0000');
+}
+
+/** 取某 start 事件类型的最近活跃条目（父 span 查找 / 缺键兼容回退） */
+function findLatestEntry(startEvent: string): ActiveSpanEntry | undefined {
+  const bucket = activeSpanMap.get(startEvent);
+  if (!bucket || bucket.size === 0) return undefined;
+  let latest: ActiveSpanEntry | undefined;
+  for (const entry of bucket.values()) latest = entry;
+  return latest;
+}
+
+/** 按关联键查找条目；精确键未命中时：单桶退化 / 多桶回退最近条目（兼容旧事件缺键） */
+function findEntry(
+  startEvent: string,
+  payload: unknown
+): ActiveSpanEntry | undefined {
+  const bucket = activeSpanMap.get(startEvent);
+  if (!bucket || bucket.size === 0) return undefined;
+  const key = extractSpanKey(startEvent, payload);
+  const exact = bucket.get(key);
+  if (exact) return exact;
+  if (bucket.size === 1) {
+    return bucket.values().next().value;
+  }
+  return findLatestEntry(startEvent);
+}
+
+function setEntry(
+  startEvent: string,
+  key: string,
+  entry: ActiveSpanEntry
+): void {
+  let bucket = activeSpanMap.get(startEvent);
+  if (!bucket) {
+    bucket = new Map();
+    activeSpanMap.set(startEvent, bucket);
+  }
+  bucket.set(key, entry);
+}
+
+function removeEntry(startEvent: string, entry: ActiveSpanEntry): void {
+  const bucket = activeSpanMap.get(startEvent);
+  if (!bucket) return;
+  for (const [key, value] of bucket) {
+    if (value === entry) {
+      bucket.delete(key);
+      break;
+    }
+  }
+  if (bucket.size === 0) activeSpanMap.delete(startEvent);
+}
 
 /** 最大 Span 嵌套深度 */
 const MAX_SPAN_DEPTH = 4;
@@ -135,9 +215,10 @@ function startSpanForEvent(
   payload: unknown
 ): void {
   // 深度检查：超过 maxDepth 则不创建子 Span
-  const parentDepth = config.parentEvent
-    ? (activeSpanMap.get(config.parentEvent)?.depth ?? 0)
-    : 0;
+  const parentEntry = config.parentEvent
+    ? findLatestEntry(config.parentEvent)
+    : undefined;
+  const parentDepth = parentEntry?.depth ?? 0;
 
   if (parentDepth >= MAX_SPAN_DEPTH) {
     return; // 超过最大深度，折叠子树
@@ -146,7 +227,7 @@ function startSpanForEvent(
   // 查找父 Span
   let parentSpan: Span | undefined;
   if (config.parentEvent) {
-    parentSpan = activeSpanMap.get(config.parentEvent)?.span;
+    parentSpan = parentEntry?.span;
   }
 
   // P2-2.9: 去重检查 — 避免与 SessionTracing 创建重复 Span
@@ -165,7 +246,10 @@ function startSpanForEvent(
     markSpanCovered(parentSpan, config.spanName);
   }
 
-  activeSpanMap.set(eventType, { span, depth: parentDepth + 1 });
+  setEntry(eventType, extractSpanKey(eventType, payload), {
+    span,
+    depth: parentDepth + 1,
+  });
 }
 
 /**
@@ -176,7 +260,7 @@ function endSpanForEvent(
   endEvent: string,
   payload: unknown
 ): void {
-  const entry = activeSpanMap.get(startEvent);
+  const entry = findEntry(startEvent, payload);
   if (!entry) return;
 
   const { span } = entry;
@@ -193,7 +277,7 @@ function endSpanForEvent(
 
   const otel = getOTelTracing();
   otel.endSpanSafe(span);
-  activeSpanMap.delete(startEvent);
+  removeEntry(startEvent, entry);
 }
 
 /**
@@ -204,7 +288,7 @@ function recordSpanEvent(eventType: string, payload: unknown): void {
   const parentStartEvent = findParentStartEvent(eventType);
   if (!parentStartEvent) return;
 
-  const entry = activeSpanMap.get(parentStartEvent);
+  const entry = findEntry(parentStartEvent, payload);
   if (!entry) return;
 
   const attributes = toSpanAttributes(payload);
@@ -283,11 +367,15 @@ export function getOTelBridgeStats(): {
   maxDepth: number;
 } {
   let maxDepth = 0;
-  for (const entry of activeSpanMap.values()) {
-    maxDepth = Math.max(maxDepth, entry.depth);
+  let activeSpans = 0;
+  for (const bucket of activeSpanMap.values()) {
+    for (const entry of bucket.values()) {
+      activeSpans += 1;
+      maxDepth = Math.max(maxDepth, entry.depth);
+    }
   }
   return {
-    activeSpans: activeSpanMap.size,
+    activeSpans,
     maxDepth,
   };
 }
@@ -296,11 +384,13 @@ export function getOTelBridgeStats(): {
  * 清理所有活跃 Span（用于测试或重置）
  */
 export function resetOTelBridge(): void {
-  for (const { span } of activeSpanMap.values()) {
-    try {
-      span.end();
-    } catch (err) {
-      /* ignore */
+  for (const bucket of activeSpanMap.values()) {
+    for (const { span } of bucket.values()) {
+      try {
+        span.end();
+      } catch (err) {
+        /* ignore */
+      }
     }
   }
   activeSpanMap.clear();

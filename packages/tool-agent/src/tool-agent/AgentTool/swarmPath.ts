@@ -161,6 +161,8 @@ async function failClosedOnDescriptorError(
     await getAgentRunStore().startRun({
       toolCallId: `${batchId}::${taskKey}`,
       agentId: batchId,
+      // issue #432：worker 行的父节点 = 批次行（`tool_call_id === batchId`）
+      parentAgentId: batchId,
       name: taskKey,
       agentType: agentType ?? 'general',
       status: 'running',
@@ -192,6 +194,8 @@ async function startWorkerRun(
   await getAgentRunStore().startRun({
     toolCallId: `${batchId}::${taskKey}`,
     agentId: batchId,
+    // issue #432：worker 行的父节点 = 批次行（`tool_call_id === batchId`）
+    parentAgentId: batchId,
     name: taskKey,
     // O12-2：落盘**真实类型**（修复前恒 'general'）
     agentType: agentType ?? 'general',
@@ -365,19 +369,20 @@ export function buildSwarmExecutor(
       });
     }
 
+    // P1-E（2026-09-21）：worker 的**引擎 id 与台账主键同源**（`batchId::taskKey`）。
+    // 修复前三处 id 断裂：磁盘/台账主键 = `batchId::taskKey`（`:1344`）、
+    // 引擎登记 = `swarm-<rand>`、控制面 `agentId` = `batchId`（`/v1/agents/runs`）。
+    // ⇒ 前端拿列表里的 `toolCallId` 去 `POST /v1/agents/:id/stop` 时
+    // `engine.ownerSessionId(id)` 必然 miss（fail-closed 拒绝）；即便放行，
+    // `engine.abort(id)` 也无对应登记 ⇒ **取消是空操作**。
+    // 统一后：引擎登记 = 磁盘主键 = 控制面可见 id，归属校验与 abort 同时命中。
+    // 非 worker 调用（verifier / synthesizer：无 `taskKey`，不落台账）保留随机 id 仅需唯一。
+    const engineAgentId =
+      batchId && taskKey
+        ? `${batchId}::${taskKey}`
+        : `swarm-${randomUUID().substring(0, 8)}`;
     const result = await deps.engine.execute({
-      // P1-E（2026-09-21）：worker 的**引擎 id 与台账主键同源**（`batchId::taskKey`）。
-      // 修复前三处 id 断裂：磁盘/台账主键 = `batchId::taskKey`（`:1344`）、
-      // 引擎登记 = `swarm-<rand>`、控制面 `agentId` = `batchId`（`/v1/agents/runs`）。
-      // ⇒ 前端拿列表里的 `toolCallId` 去 `POST /v1/agents/:id/stop` 时
-      // `engine.ownerSessionId(id)` 必然 miss（fail-closed 拒绝）；即便放行，
-      // `engine.abort(id)` 也无对应登记 ⇒ **取消是空操作**。
-      // 统一后：引擎登记 = 磁盘主键 = 控制面可见 id，归属校验与 abort 同时命中。
-      // 非 worker 调用（verifier / synthesizer：无 `taskKey`，不落台账）保留随机 id 仅需唯一。
-      agentId:
-        batchId && taskKey
-          ? `${batchId}::${taskKey}`
-          : `swarm-${randomUUID().substring(0, 8)}`,
+      agentId: engineAgentId,
       // O12-1：角色提示词**前置**于 swarm 的 worker 框架（后者承载黑板/只读契约，不可丢）
       systemPrompt: resolved?.systemPrompt
         ? `${resolved.systemPrompt}\n\n${systemPrompt}`
@@ -396,9 +401,16 @@ export function buildSwarmExecutor(
       // O14-2：透传父级工具上下文 ⇒ 引擎侧登记该 worker 的**归属会话**，
       // 使控制面能对 worker（P1-E 后 id = `${batchId}::${taskKey}`）做归属校验
       //（否则 owner 恒 undefined ⇒ 越权口子）；
-      // `subagentDepth` 递增与单代理路径（`runWithEngine`）同源，避免嵌套深度漏计
+      // issue #432：与单代理路径（`runWithEngine`）同源，`agentId` 改写为本 worker 的
+      // 引擎 id ⇒ worker 内嵌套子代理记录的 `parentAgentId` 指向 worker 行，而不是
+      // 缺失（成为孤儿）或继承外层祖辈（跳过 worker）。
+      // `subagentDepth` 递增与单代理路径同源，避免嵌套深度漏计。
       toolContext: context
-        ? { ...context, subagentDepth: (context.subagentDepth ?? 0) + 1 }
+        ? {
+            ...context,
+            agentId: engineAgentId,
+            subagentDepth: (context.subagentDepth ?? 0) + 1,
+          }
         : undefined,
     });
 

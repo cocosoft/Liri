@@ -1022,7 +1022,15 @@ function parseTrashNoteMeta(
   ) {
     return null;
   }
-  if (!isPathWithin(trashRoot(), record.trashFilePath)) return null;
+  const resolvedTrashRoot = path.resolve(trashRoot());
+  const resolvedTrashFile = path.resolve(record.trashFilePath);
+  if (
+    !isPathWithin(resolvedTrashRoot, resolvedTrashFile) ||
+    resolvedTrashFile === resolvedTrashRoot ||
+    path.dirname(resolvedTrashFile) !== resolvedTrashRoot
+  ) {
+    return null;
+  }
   return record as unknown as TrashNoteMeta;
 }
 

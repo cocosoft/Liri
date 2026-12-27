@@ -60,7 +60,10 @@ export class AuthCodeListener {
 
     // 指定了固定端口，直接绑定
     if (port) {
-      return this.tryBind(port);
+      const bound = await this.tryBind(port);
+      this.preferredPort = port;
+      this.startIdleTimer();
+      return bound;
     }
 
     // 端口范围扫描
@@ -221,7 +224,10 @@ export class AuthCodeListener {
   }
 
   close(): void {
-    if (this.idleTimer) clearTimeout(this.idleTimer);
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
     if (!this.localServer.listening) return;
     this.reject(new Error('Auth code listener closed'));
     if (this.localServer) {

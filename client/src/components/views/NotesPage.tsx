@@ -1921,7 +1921,7 @@ export default function NotesPage() {
                       ...captureSettings,
                       maxNotes: Math.max(
                         1,
-                        Math.min(1000, Number(e.target.value) || 1),
+                        Math.min(1000, Math.floor(Number(e.target.value) || 1)),
                       ),
                     })
                   }

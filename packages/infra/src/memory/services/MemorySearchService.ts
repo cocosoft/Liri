@@ -236,9 +236,17 @@ export async function searchMemory(
       if (!resolveSession) {
         fallbackReasons.push('session-search-unavailable');
       } else {
-        const mm = await resolveSession();
-        const ctx = mm.getMemoryContext(sessionId);
-        if (ctx) hits.push({ content: ctx, timestamp: '', source: 'session' });
+        try {
+          const mm = await resolveSession();
+          const ctx = mm.getMemoryContext(sessionId);
+          if (ctx) hits.push({ content: ctx, timestamp: '', source: 'session' });
+        } catch (err) {
+          fallbackReasons.push('session-search-failed');
+          logger.warn('会话记忆上下文读取失败', {
+            sessionId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
       }
     }
     return {

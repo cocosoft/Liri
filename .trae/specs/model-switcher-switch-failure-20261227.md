@@ -2,7 +2,7 @@
 
 - Issue: [#791](https://github.com/cocosoft/Liri/issues/791) `[bug] ModelSwitcher 忽略 switchModel 失败仍写回会话模型并关闭面板`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/stores/modelSwitchStore.ts`
   - `client/src/components/modelAdmin/ModelSwitcher.tsx`
@@ -65,6 +65,10 @@
 - 不改后端 `/v1/models/switch`（#776 已完成禁用守卫）。
 - 不改 session meta 更新协议。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #791）
+- `modelSwitchStore.ts`：`switchModel` 签名改为 `Promise<boolean>`；成功 `return true`，失败保留 `handleClientError` + `set({error})` + `toastError` 并 `return false`。
+- `ModelSwitcher.tsx`：`const ok = await switchModel(modelId); if (!ok) return;`，失败时不写回 `useSessionStore`/不调用 `updateSessionMeta`/不关闭面板。
+- 新增 `modelSwitcherSwitchFailureWiring.test.ts` 锁定 store 布尔返回与组件失败提前返回顺序。
+- 验证：client 定向回归 **5 pass / 0 fail**；`client` typecheck 通过；改动文件 ESLint 0 error。

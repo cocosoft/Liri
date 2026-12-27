@@ -297,12 +297,15 @@ function CouncilAgentRolesPage() {
     if (!deleteTarget || deletingRef.current) {
       return;
     }
+    const target = deleteTarget;
     deletingRef.current = true;
     setDeleting(true);
     try {
       await http.delete(
-        `/v1/agent-roles/${encodeURIComponent(deleteTarget.agentId)}`,
+        `/v1/agent-roles/${encodeURIComponent(target.agentId)}`,
       );
+      // 删除成功先本地移除，避免后续重载失败时仍显示已删除角色（issue #816）
+      setRoles((prev) => prev.filter((r) => r.agentId !== target.agentId));
       setDeleteTarget(null);
       await loadRoles();
     } catch (err) {

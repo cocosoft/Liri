@@ -53,6 +53,10 @@ function isUnderDir(filePath: string, rootDir: string): boolean {
   return file === root || file.startsWith(root + '/');
 }
 
+function cloneDigest(doc: DocDigest): DocDigest {
+  return { ...doc, tags: [...doc.tags] };
+}
+
 function isValidDigestCache(value: unknown): value is DigestCache {
   if (!value || typeof value !== 'object') return false;
   const cache = value as Record<string, unknown>;
@@ -206,13 +210,15 @@ export class KnowledgeDigestService {
       ? `domains/${normalizedDomain}`
       : undefined;
 
-    return cache.docs.filter((doc) => {
-      if (relDomainDir && !isUnderDir(doc.path, relDomainDir)) return false;
-      const haystack = [doc.title, doc.summary, ...doc.tags, doc.category]
-        .join('\n')
-        .toLowerCase();
-      return tokens.every((token) => haystack.includes(token));
-    });
+    return cache.docs
+      .filter((doc) => {
+        if (relDomainDir && !isUnderDir(doc.path, relDomainDir)) return false;
+        const haystack = [doc.title, doc.summary, ...doc.tags, doc.category]
+          .join('\n')
+          .toLowerCase();
+        return tokens.every((token) => haystack.includes(token));
+      })
+      .map(cloneDigest);
   }
 
   /**
@@ -220,7 +226,7 @@ export class KnowledgeDigestService {
    */
   async getAllDigests(): Promise<DocDigest[]> {
     const cache = await this.loadDigest();
-    return cache.docs;
+    return cache.docs.map(cloneDigest);
   }
 
   /**
@@ -231,11 +237,13 @@ export class KnowledgeDigestService {
     if (!lowerTag) return [];
     const cache = await this.loadDigest();
 
-    return cache.docs.filter((doc) =>
-      (doc.tags ?? []).some(
-        (t) => typeof t === 'string' && t.trim().toLowerCase() === lowerTag
+    return cache.docs
+      .filter((doc) =>
+        (doc.tags ?? []).some(
+          (t) => typeof t === 'string' && t.trim().toLowerCase() === lowerTag
+        )
       )
-    );
+      .map(cloneDigest);
   }
 
   /**

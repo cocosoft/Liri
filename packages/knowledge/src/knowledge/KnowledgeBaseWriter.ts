@@ -332,17 +332,31 @@ export class KnowledgeBaseWriter {
     }
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    let snapFile = join(snapDir, `snapshot_${timestamp}.md`);
-    let suffix = 0;
-    while (existsSync(snapFile)) {
-      suffix += 1;
-      snapFile = join(snapDir, `snapshot_${timestamp}_${suffix}.md`);
+    const { readdir, unlink } = await import('fs/promises');
+    const stampPrefix = `snapshot_${timestamp}`;
+    const existingForStamp = (await readdir(snapDir)).filter(
+      (e) => e.startsWith(stampPrefix) && e.endsWith('.md')
+    );
+    let snapFile = join(snapDir, `${stampPrefix}.md`);
+    if (existingForStamp.length > 0) {
+      let maxSuffix = 0;
+      const suffixPrefix = `${stampPrefix}_`;
+      for (const entry of existingForStamp) {
+        if (!entry.startsWith(suffixPrefix)) continue;
+        const suffixNum = Number(entry.slice(suffixPrefix.length, -3));
+        if (Number.isInteger(suffixNum) && suffixNum > maxSuffix) {
+          maxSuffix = suffixNum;
+        }
+      }
+      snapFile = join(
+        snapDir,
+        `${suffixPrefix}${String(maxSuffix + 1).padStart(6, '0')}.md`
+      );
     }
     await writeFileAtomic(snapFile, content);
 
     // 清理超出上限的旧快照
     try {
-      const { readdir, unlink } = await import('fs/promises');
       const entries = (await readdir(snapDir))
         .filter((e) => e.startsWith('snapshot_') && e.endsWith('.md'))
         .sort(); // 最旧的在前

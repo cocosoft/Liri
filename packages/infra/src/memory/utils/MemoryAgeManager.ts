@@ -57,6 +57,11 @@ export interface AutoArchiveConfig {
   archiveHour: number;
   /** 单次最大归档数量 */
   maxArchiveBatch: number;
+  /**
+   * 记忆来源回调（自动归档必需）：返回待检查的记忆 id 与创建时间戳。
+   * 缺省时自动归档无候选可查，只记 warn，不假装已归档。
+   */
+  getMemories?: () => Promise<Array<{ id: string; createdAt: number }>>;
   /** 归档回调函数 */
   onArchive?: (candidates: ArchiveCandidate[]) => Promise<void>;
   /** 归档前回调 */
@@ -327,13 +332,22 @@ export class MemoryAgeManager {
    * 调度下一次归档检查
    */
   private scheduleNextArchive(): void {
+    // 单一定时器：先清理旧句柄，避免提前 return + finally 双调度时旧 timer 失去引用
+    // 仍继续触发（历史上会 2→4→8 指数增长）。
+    if (this.archiveTimer) {
+      clearTimeout(this.archiveTimer);
+      this.archiveTimer = null;
+    }
     const now = new Date();
     const nextCheckTime =
       now.getTime() + this.autoArchiveConfig.checkIntervalMs;
 
     this.archiveTimer = setTimeout(() => {
-      this.checkAndArchive();
+      this.archiveTimer = null;
+      void this.checkAndArchive();
     }, this.autoArchiveConfig.checkIntervalMs);
+    // 周期维护不阻塞进程退出（与 AutoMemoryHeartbeat 一致）
+    this.archiveTimer.unref?.();
 
     logger.debug(`下次归档检查: ${new Date(nextCheckTime).toISOString()}`);
   }
@@ -352,8 +366,7 @@ export class MemoryAgeManager {
       const withinWindow = timeDiff < 60 * 60 * 1000; // 1小时窗口
 
       if (!withinWindow) {
-        // 不在归档时间窗口，继续调度
-        this.scheduleNextArchive();
+        // 不在归档时间窗口，由 finally 统一调度下一次
         return;
       }
 
@@ -362,7 +375,6 @@ export class MemoryAgeManager {
       today.setHours(0, 0, 0, 0);
       if (this.lastArchiveTime >= today.getTime()) {
         logger.debug('今天已执行过归档');
-        this.scheduleNextArchive();
         return;
       }
 
@@ -394,8 +406,13 @@ export class MemoryAgeManager {
       // 调用归档前回调
       this.autoArchiveConfig.onBeforeArchive?.();
 
-      // 获取需要归档的记忆候选
-      const candidates = await this.findArchiveCandidates();
+      // 获取需要归档的记忆候选（必须由调用方注入来源，否则自动归档无候选可查）
+      if (!this.autoArchiveConfig.getMemories) {
+        logger.warn('自动归档未配置 getMemories，跳过本轮（不伪造归档结果）');
+        return;
+      }
+      const sourceMemories = await this.autoArchiveConfig.getMemories();
+      const candidates = await this.findArchiveCandidates(sourceMemories);
 
       if (candidates.length === 0) {
         logger.info('没有需要归档的记忆');
@@ -408,12 +425,14 @@ export class MemoryAgeManager {
       const batch = candidates.slice(0, this.autoArchiveConfig.maxArchiveBatch);
 
       // 调用归档回调
-      if (this.autoArchiveConfig.onArchive) {
-        await this.autoArchiveConfig.onArchive(batch);
-        logger.info(`已归档 ${batch.length} 个记忆`);
+      if (!this.autoArchiveConfig.onArchive) {
+        logger.warn('自动归档未配置 onArchive，跳过本轮（不伪造归档结果）');
+        return;
       }
+      await this.autoArchiveConfig.onArchive(batch);
+      logger.info(`已归档 ${batch.length} 个记忆`);
 
-      // 更新最后归档时间
+      // 更新最后归档时间（仅在归档回调成功后）
       this.lastArchiveTime = Date.now();
 
       // 调用归档后回调
@@ -474,6 +493,7 @@ export class MemoryAgeManager {
   async triggerArchive(
     memories: Array<{ id: string; createdAt: number }>
   ): Promise<number> {
+    // 归档来源由调用方传入；实际落盘由 onArchive 执行（见 init.ts 接线）
     logger.info('手动触发记忆归档');
     const startedAt = Date.now();
     // §9.3 统一后台任务事件：start（R08-002 配套，供运行状况面板聚合）
@@ -500,9 +520,20 @@ export class MemoryAgeManager {
 
     const batch = candidates.slice(0, this.autoArchiveConfig.maxArchiveBatch);
 
-    if (this.autoArchiveConfig.onArchive) {
-      await this.autoArchiveConfig.onArchive(batch);
+    if (!this.autoArchiveConfig.onArchive) {
+      logger.warn('手动归档未配置 onArchive，未执行归档');
+      recordBackgroundTask({
+        task: 'memory-archive',
+        phase: 'complete',
+        startedAt,
+        endedAt: Date.now(),
+        durationMs: Date.now() - startedAt,
+        status: 'no handler',
+        metadata: { archived: 0 },
+      });
+      return 0;
     }
+    await this.autoArchiveConfig.onArchive(batch);
 
     recordBackgroundTask({
       task: 'memory-archive',

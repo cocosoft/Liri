@@ -242,6 +242,43 @@ describe('PluginMarketplace.searchSynced（#151）', () => {
     expect(filtered.plugins.map((p) => p.id)).toEqual(['remote-plugin']);
   });
 
+  test('版本比较支持预发布与 v 前缀', () => {
+    const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
+    for (const version of ['1.0.0', '1.0.0-beta', '1.0.0-alpha']) {
+      marketplace.registerPluginVersion('ver-plugin', {
+        version,
+        publishedAt: '2026-01-01',
+      });
+    }
+    expect(
+      marketplace.getPluginVersions('ver-plugin').map((v) => v.version)
+    ).toEqual(['1.0.0-alpha', '1.0.0-beta', '1.0.0']);
+    marketplace.registerPlugin({
+      id: 'ver-plugin',
+      name: 'Ver Plugin',
+      description: '',
+      version: '1.0.0',
+      author: 'a',
+      tags: [],
+      downloads: 0,
+      rating: 0,
+      updatedAt: '2026-01-01',
+    });
+    expect(
+      marketplace.checkForUpdates('ver-plugin', '1.0.0-beta')?.updateAvailable
+    ).toBe(true);
+
+    marketplace.registerPluginVersion('v-plugin', {
+      version: '1.0.0',
+      publishedAt: '2026-01-01',
+    });
+    marketplace.registerPluginVersion('v-plugin', {
+      version: 'v1.0.1',
+      publishedAt: '2026-01-02',
+    });
+    expect(marketplace.getLatestVersion('v-plugin')).toBe('v1.0.1');
+  });
+
   test('热门与推荐插件 limit 归一化', () => {
     const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
     const mk = (id: string, downloads: number, rating: number) => ({

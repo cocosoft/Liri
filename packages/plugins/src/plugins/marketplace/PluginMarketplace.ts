@@ -117,24 +117,38 @@ function clampLimit(value: number, fallback: number): number {
   return Math.min(100, Math.max(1, Math.floor(value)));
 }
 
-function compareVersionStrings(a: string, b: string): number {
-  const aParts = a.split('.').map((p) => {
-    const num = parseInt(p, 10);
-    return isNaN(num) ? 0 : num;
+function parseVersionParts(version: string): {
+  core: number[];
+  prerelease: string;
+} {
+  const cleaned = version.trim().replace(/^v/i, '').split('+')[0];
+  const dashIndex = cleaned.indexOf('-');
+  const coreStr = dashIndex >= 0 ? cleaned.slice(0, dashIndex) : cleaned;
+  const prerelease = dashIndex >= 0 ? cleaned.slice(dashIndex + 1) : '';
+  const core = coreStr.split('.').map((part) => {
+    const num = parseInt(part, 10);
+    return Number.isFinite(num) ? num : 0;
   });
-  const bParts = b.split('.').map((p) => {
-    const num = parseInt(p, 10);
-    return isNaN(num) ? 0 : num;
-  });
+  return { core, prerelease };
+}
 
-  for (let i = 0; i < Math.max(aParts.length, bParts.length); i++) {
-    const aVal = aParts[i] || 0;
-    const bVal = bParts[i] || 0;
+function compareVersionStrings(a: string, b: string): number {
+  const aParsed = parseVersionParts(a);
+  const bParsed = parseVersionParts(b);
+
+  for (let i = 0; i < Math.max(aParsed.core.length, bParsed.core.length); i++) {
+    const aVal = aParsed.core[i] || 0;
+    const bVal = bParsed.core[i] || 0;
     if (aVal > bVal) return 1;
     if (aVal < bVal) return -1;
   }
 
-  return 0;
+  if (aParsed.prerelease === bParsed.prerelease) return 0;
+  if (!aParsed.prerelease) return 1;
+  if (!bParsed.prerelease) return -1;
+  return aParsed.prerelease.localeCompare(bParsed.prerelease, undefined, {
+    numeric: true,
+  });
 }
 
 function normalizeRemoteCatalog(data: unknown): NormalizedCatalogEntry[] {

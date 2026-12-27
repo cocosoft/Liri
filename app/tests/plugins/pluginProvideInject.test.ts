@@ -170,12 +170,24 @@ describe('插件 provides ↔ inject（A2b）', () => {
       300
     );
 
+    expect(
+      host
+        .getRegistry()
+        .getAllPlugins()
+        .some((p) => p.id === 'failing-consumer')
+    ).toBe(false);
     const retried = await host.retryPendingSdkPlugin('failing-consumer');
     expect(retried).toBe(false);
     const pending = host
       .getPendingSdkPlugins()
       .find((p) => p.pluginId === 'failing-consumer');
     expect(pending?.timedOut).toBe(true);
+    expect(
+      host
+        .getRegistry()
+        .getAllPlugins()
+        .some((p) => p.id === 'failing-consumer')
+    ).toBe(false);
   });
 
   it('部分服务注册后挂起列表仅显示仍缺失的服务', async () => {

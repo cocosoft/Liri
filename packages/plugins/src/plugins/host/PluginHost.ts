@@ -577,7 +577,17 @@ export class PluginHost {
     await this.ensureInitialized();
     await this.ensurePluginsLoaded();
 
-    if (!this.loader.getPlugin(pluginId)) {
+    const existing = this.loader.getPlugin(pluginId);
+    if (
+      existing &&
+      (existing.state === PluginState.LOADED ||
+        existing.state === PluginState.ACTIVATED ||
+        existing.state === PluginState.DEACTIVATED ||
+        existing.state === PluginState.ENABLED)
+    ) {
+      return { success: true, plugin: existing };
+    }
+    if (!existing) {
       await this.loader.refreshDiscovery();
     }
 
@@ -972,6 +982,11 @@ export class PluginHost {
       // A2b：激活失败时回收已发布的服务与已登记的逆操作，避免半激活泄漏
       this.sdkAdapter.releaseProvidedServices(plugin.id);
       await this.sdkAdapter.releaseDisposers(plugin.id);
+      try {
+        this.registry.unregisterPlugin(plugin.id);
+      } catch {
+        // 注册表不存在该条目时忽略
+      }
       throw error;
     }
 

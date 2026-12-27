@@ -149,6 +149,7 @@ describe('PluginLoader node_modules 包发现（Issue #712）', () => {
       expect(
         host.getPluginInfoList().find((p) => p.id === 'trusted-plugin')?.enabled
       ).toBe(true);
+      expect((await host.loadPlugin('trusted-plugin')).success).toBe(true);
 
       await host.unloadPlugin('trusted-plugin');
       expect(

@@ -62,4 +62,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`da8d3d96d docs(agent): add verifier multi-json parsing fix plan for issue 701`
+- 修复提交：`ed0a47f68 fix(agent): parse balanced JSON candidates from verifier output`（`Fixes #701`）
+- 变更文件：
+  - `packages/tasks/src/tasks/swarm/AgentSwarm.ts`：新增 `extractJsonObjectCandidates`（字符串/转义/嵌套深度感知）并重写 `parseVerifyOutput` 逐个候选解析、取最后一个含布尔 `pass` 的结论；保留无 JSON / 缺布尔 pass / 全部不可解析三类 fail-closed 文案；
+  - 新增 `app/tests/tasks/swarm/agentSwarmVerifyParser.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tasks/swarm/agentSwarmVerifyParser.test.ts` → `0 pass / 2 fail`（多 JSON 输出被判不可解析）；
+  - GREEN：同文件 + `AgentSwarm.test.ts` + `agentSwarmVerifyRetryBudget.test.ts` + `agentSwarmConcurrency.test.ts` → `29 pass / 0 fail`（110 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

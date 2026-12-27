@@ -25,6 +25,8 @@ const enWorkspace = {
     uninstalledToast: '"{{name}}" uninstalled',
     installFailedToast: 'Failed to install "{{name}}"',
     uninstallFailedToast: 'Failed to uninstall "{{name}}"',
+    installedNotLoadedToast:
+      '"{{name}}" installed but failed to load: {{reason}}',
     unknownAuthor: "Unknown",
     pendingSection: "Reactive pending ({{count}})",
     timedOut: "Timed out",

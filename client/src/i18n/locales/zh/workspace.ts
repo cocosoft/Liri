@@ -24,6 +24,7 @@ const zhWorkspace = {
     uninstalledToast: '"{{name}}" 已卸载',
     installFailedToast: '"{{name}}" 安装失败',
     uninstallFailedToast: '"{{name}}" 卸载失败',
+    installedNotLoadedToast: '"{{name}}" 已安装但加载失败：{{reason}}',
     unknownAuthor: "未知",
     pendingSection: "响应式挂起 ({{count}})",
     timedOut: "已超时",

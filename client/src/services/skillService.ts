@@ -278,12 +278,13 @@ const skillService = {
   },
 
   /** 获取技能详情（市场） */
-  async getMarketDetail(
-    skillId: string,
-  ): Promise<{ skill: InstalledSkill; remoteVersion?: string | null } | null> {
+  async getMarketDetail(skillId: string): Promise<{
+    skill: ClawHubSkillMeta;
+    remoteVersion?: string | null;
+  } | null> {
     try {
       const res = await http.get<{
-        skill: InstalledSkill;
+        skill: ClawHubSkillMeta;
         remoteVersion?: string | null;
       }>(ENDPOINTS.skill.byIdEncoded(skillId));
       return res || null;

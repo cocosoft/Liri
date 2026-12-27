@@ -19,6 +19,7 @@ const logger = getLogger('services:mcp:toolBridge');
 import { mcpToolRegistry } from './MCPToolRegistry';
 import { McpToolWrapper } from './McpToolWrapper';
 import { mcpConnectionManager } from './MCPConnectionManager';
+import { mcpMarketplace } from './marketplace/MCPMarketplace';
 // 2026-10-01 D-208（子批 E，`services -> context` 倒挂收口）：`dependencyRegistry` 早在
 // **D-157 即已下沉** `core/DependencyRegistry.ts`（`context/` 仅转出）⇒ 原 `@modules/context`
 // 取用属倒挂。改**相对直连 core 模块根**（同 D-157 先例 `PermissionInterceptor.ts:40`）。
@@ -128,8 +129,11 @@ export class MCPToolBridge {
     const names: string[] = [];
 
     for (const toolData of serializedTools) {
-      const wrapper = new McpToolWrapper(serverName, toolData, () =>
-        mcpConnectionManager.getSdkClient(serverName)
+      const wrapper = new McpToolWrapper(
+        serverName,
+        toolData,
+        () => mcpConnectionManager.getSdkClient(serverName),
+        () => !mcpMarketplace.isToolDisabled(serverName, toolData.name)
       );
 
       names.push(wrapper.name);

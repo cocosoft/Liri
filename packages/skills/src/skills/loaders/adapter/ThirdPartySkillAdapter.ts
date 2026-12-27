@@ -52,6 +52,18 @@ export interface ThirdPartySkillSearchResult {
   score?: number;
   /** 是否已安装 */
   installed?: boolean;
+  /** 图标（详情接口可选字段） */
+  icon?: string;
+  /** README 内容 */
+  readme?: string;
+  /** 依赖列表 */
+  dependencies?: string[];
+  /** 权限声明 */
+  permissions?: string[];
+  /** 清单版本 */
+  manifestVersion?: string;
+  /** 来源标识 */
+  source?: string;
 }
 
 /**

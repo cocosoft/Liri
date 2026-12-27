@@ -36,6 +36,7 @@ let outcomes: {
   uninstall: boolean;
   update: unknown;
   installed: boolean;
+  remoteDetail: unknown;
 };
 
 function makeAdapter() {
@@ -62,6 +63,10 @@ function makeAdapter() {
     getSkillDetail: async (id: string) => {
       calls.detail.push(id);
       return find(id);
+    },
+    getRemoteSkillDetail: async (id: string) => {
+      calls.detail.push(id);
+      return outcomes.remoteDetail;
     },
     getRemoteVersion: async () => null,
     getSkillRegistry: () => ({ get: () => undefined }),
@@ -112,6 +117,7 @@ beforeEach(() => {
     uninstall: false,
     update: null,
     installed: true,
+    remoteDetail: null,
   };
   getCoreAPISpy.mockReturnValue({
     getClawHubSkillAdapter: async () => adapter,
@@ -187,6 +193,40 @@ describe('技能市场 handler 回归（#110）', () => {
     expect(read().body.skill).toEqual(
       expect.objectContaining({ id: DECODED_ID })
     );
+  });
+
+  test('本地未安装时回退远程详情并保留 readme/权限/依赖', async () => {
+    outcomes.installed = false;
+    outcomes.remoteDetail = {
+      id: DECODED_ID,
+      name: 'repo-skill',
+      version: '1.2.0',
+      description: 'remote detail',
+      author: 'tester',
+      readme: '# Remote README',
+      permissions: ['network'],
+      dependencies: ['dep-a'],
+      manifestVersion: '1.0',
+    };
+    const { res, read } = makeRes();
+    await handleGetSkillDetail(makeReq('GET'), res, ENCODED_ID);
+    expect(read().status).toBe(200);
+    expect(read().body.skill).toEqual(
+      expect.objectContaining({
+        id: DECODED_ID,
+        readme: '# Remote README',
+        permissions: ['network'],
+        dependencies: ['dep-a'],
+      })
+    );
+  });
+
+  test('本地与远程都不存在返回 404', async () => {
+    outcomes.installed = false;
+    outcomes.remoteDetail = null;
+    const { res, read } = makeRes();
+    await handleGetSkillDetail(makeReq('GET'), res, ENCODED_ID);
+    expect(read().status).toBe(404);
   });
 
   test('非法百分号编码返回 400', async () => {

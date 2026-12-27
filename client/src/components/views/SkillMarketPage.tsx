@@ -227,6 +227,12 @@ function SkillMarketPage() {
   const handleShowDetail = (skill: ClawHubSkillMeta) => {
     setSelectedSkill(skill);
     setShowDetail(true);
+    void skillService.getMarketDetail(skill.id).then((detail) => {
+      if (!detail?.skill) return;
+      setSelectedSkill((prev) =>
+        prev && prev.id === skill.id ? { ...prev, ...detail.skill } : prev,
+      );
+    });
   };
 
   // ── 导出技能 ──────────────────────────────────────

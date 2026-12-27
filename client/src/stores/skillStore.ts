@@ -463,12 +463,18 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
         updatable.map((s) => skillService.updateMarket(s.meta.id)),
       );
       const failed = results.filter((r) => r.status === "rejected").length;
-      if (failed > 0) {
-        set({ error: `${failed} 个技能更新失败` });
-      }
-      updatable.forEach((s) => versionChecks.delete(s.meta.id));
+      updatable.forEach((s, index) => {
+        if (results[index]?.status === "fulfilled") {
+          versionChecks.delete(s.meta.id);
+        }
+      });
       saveVersionChecks(versionChecks);
       await get().loadMarketInstalled();
+      if (failed > 0) {
+        const message = `${failed} 个技能更新失败`;
+        set({ error: message });
+        throw new Error(message);
+      }
     } finally {
       set({ updatingIds: new Set() });
     }

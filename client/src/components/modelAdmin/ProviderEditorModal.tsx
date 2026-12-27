@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import type { ProviderFormData, ProviderInfo } from "../../types";
 import { PROVIDER_FORM_SCHEMA } from "./ProviderFormSchema";
 import SchemaFormField from "./SchemaFormField";
+import { toastWarning } from "../../stores/toastStore";
 
 interface ProviderEditorModalProps {
   /** 编辑模式传入 Provider，新增模式传 null */
@@ -59,12 +60,19 @@ export default function ProviderEditorModal({
   );
 
   const handleSave = useCallback(() => {
-    if (!formData.name.trim()) return;
+    if (!formData.name.trim()) {
+      toastWarning(t("model.providerNameRequired"));
+      return;
+    }
+    if (!formData.baseUrl.trim()) {
+      toastWarning(t("model.providerBaseUrlRequired"));
+      return;
+    }
     onSave({
       ...formData,
       apiKey: clearApiKey ? null : formData.apiKey,
     });
-  }, [formData, onSave, clearApiKey]);
+  }, [formData, onSave, clearApiKey, t]);
 
   return (
     <div

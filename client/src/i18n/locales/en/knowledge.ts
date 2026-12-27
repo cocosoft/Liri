@@ -1279,6 +1279,8 @@ const enKnowledge = {
     addProviderFirst: "Please add a provider first",
     // ── Provider form schema (W7b-2) ──
     providerFieldName: "Name",
+    providerNameRequired: "Provider name is required",
+    providerBaseUrlRequired: "Base URL is required",
     providerFieldNamePlaceholder: "e.g. DeepSeek",
     providerFieldType: "Type",
     providerFieldNotes: "Notes",

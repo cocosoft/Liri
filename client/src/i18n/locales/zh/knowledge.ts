@@ -1217,6 +1217,8 @@ const zhKnowledge = {
     addProviderFirst: "请先添加供应商",
     // ── Provider 表单 schema（W7b-2） ──
     providerFieldName: "名称",
+    providerNameRequired: "请输入供应商名称",
+    providerBaseUrlRequired: "请输入 Base URL",
     providerFieldNamePlaceholder: "例如: DeepSeek",
     providerFieldType: "类型",
     providerFieldNotes: "备注",

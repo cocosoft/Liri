@@ -2,7 +2,7 @@
 
 - Issue: [#1182](https://github.com/cocosoft/Liri/issues/1182) `[bug] ProviderEditorModal 空名称静默无提示且未校验必填 Base URL`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/components/modelAdmin/ProviderEditorModal.tsx`
   - `client/src/i18n/locales/zh/knowledge.ts`
@@ -64,6 +64,10 @@
 - 不校验 baseUrl URL 格式。
 - 不改 SchemaFormField/ProviderFormSchema。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #1182）
+- `ProviderEditorModal.tsx`：`handleSave` 校验 name/baseUrl trim 非空，失败分别 `toastWarning(t("model.providerNameRequired"))` / `toastWarning(t("model.providerBaseUrlRequired"))` 并 return；通过后保持 clearApiKey 语义调用 onSave。
+- zh/en `knowledge.ts` 新增 `model.providerNameRequired` / `model.providerBaseUrlRequired`。
+- 新增 `ProviderEditorModal.test.tsx` 覆盖空名称、空 Base URL 提示与合法提交。
+- 验证：client 定向回归 **16 pass / 0 fail**；`client` typecheck 通过；改动文件 ESLint 0 error。

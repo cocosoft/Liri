@@ -23,6 +23,9 @@ const logger = createLogger("stores:agentList");
 const sseUpdatedTasks = new Map<string, number>();
 const SSE_GUARD_WINDOW_MS = 5000;
 
+/** 取消在途任务 ID（issue #395：防双击/并发重复 POST /cancel） */
+const cancellingTaskIds = new Set<string>();
+
 function isRecentlyUpdatedBySse(taskId: string): boolean {
   const ts = sseUpdatedTasks.get(taskId);
   return ts !== undefined && Date.now() - ts < SSE_GUARD_WINDOW_MS;
@@ -174,8 +177,10 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
     }
   },
 
-  /** 取消任务 */
+  /** 取消任务（同一任务在途时忽略重复调用，issue #395） */
   cancelTask: async (id) => {
+    if (cancellingTaskIds.has(id)) return;
+    cancellingTaskIds.add(id);
     try {
       await agentService.cancelTask(id);
       set({
@@ -190,6 +195,8 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
         action: "cancelTask",
       });
       set({ error: String(e) });
+    } finally {
+      cancellingTaskIds.delete(id);
     }
   },
 

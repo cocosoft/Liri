@@ -133,7 +133,8 @@ export class CalendarMerger {
         entries,
         calendarEvents,
         params.start,
-        params.end
+        params.end,
+        timezone
       );
     } catch (err) {
       logger.warn('AI 日程索引加载失败', { error: String(err) });
@@ -221,8 +222,8 @@ export class CalendarMerger {
 
         const nextDate = new Date(nextMs);
         occurrences.push({
-          date: this.formatDate(nextDate),
-          time: this.formatTime(nextDate),
+          date: this.formatDate(nextDate, timezone),
+          time: this.formatTime(nextDate, timezone),
         });
 
         cursorMs = nextMs + 1; // 前进 1ms 避免重复
@@ -254,7 +255,8 @@ export class CalendarMerger {
     entries: any[],
     calendarEvents: CalendarEvent[],
     rangeStart: string,
-    rangeEnd: string
+    rangeEnd: string,
+    timezone: string
   ): AIScheduleEvent[] {
     const startMs = new Date(rangeStart).getTime();
     const endMs = new Date(rangeEnd).getTime();
@@ -271,8 +273,8 @@ export class CalendarMerger {
       results.push({
         id: entry.id,
         calendarEventId: entry.calendarEventId,
-        date: this.formatDate(new Date(event.start)),
-        time: this.formatTime(new Date(event.start)),
+        date: this.formatDate(new Date(event.start), timezone),
+        time: this.formatTime(new Date(event.start), timezone),
         summary: event.summary,
         sessionId: entry.sessionId,
         conversationSnippet: entry.conversationSnippet,
@@ -283,14 +285,41 @@ export class CalendarMerger {
     return results;
   }
 
-  /** 格式化日期为 YYYY-MM-DD */
-  private formatDate(d: Date): string {
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  /** 按指定时区取日期时间片段（避免依赖服务器本地时区） */
+  private zonedParts(
+    d: Date,
+    timeZone: string,
+    options: Intl.DateTimeFormatOptions
+  ): Record<string, string> {
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      ...options,
+    });
+    const parts: Record<string, string> = {};
+    for (const part of formatter.formatToParts(d)) {
+      if (part.type !== 'literal') parts[part.type] = part.value;
+    }
+    return parts;
   }
 
-  /** 格式化时间为 HH:mm */
-  private formatTime(d: Date): string {
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  /** 格式化日期为 YYYY-MM-DD（按指定时区） */
+  private formatDate(d: Date, timeZone: string): string {
+    const parts = this.zonedParts(d, timeZone, {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  }
+
+  /** 格式化时间为 HH:mm（按指定时区） */
+  private formatTime(d: Date, timeZone: string): string {
+    const parts = this.zonedParts(d, timeZone, {
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    return `${parts.hour}:${parts.minute}`;
   }
 
   /**

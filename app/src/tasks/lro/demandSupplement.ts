@@ -13,7 +13,7 @@ import {
   getAllOrchestrators,
   type LongRunningTaskOrchestrator,
 } from '../LongRunningTaskOrchestrator.js';
-import { enqueueSupplement } from './supplementQueue.js';
+import { enqueueSupplement } from './stepLoopSupport.js';
 
 /** 补充分节标记（与计划原文以空行分隔） */
 const SUPPLEMENT_MARKER = '【补充需求】';

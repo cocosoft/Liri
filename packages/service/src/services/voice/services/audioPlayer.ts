@@ -20,7 +20,7 @@ import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getPlatform } from '@openliri/infra/utils/platform';
 import { getSpawnImpl } from '@openliri/infra/utils/spawnPort';
-import type { AudioDevice } from './audioDeviceManager';
+import type { AudioDevice } from './audioUtils';
 import { WAV_HEADER_SIZE } from './audioUtils';
 
 const logger = getLogger('voice:audioPlayer');

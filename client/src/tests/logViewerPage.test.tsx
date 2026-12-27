@@ -244,6 +244,28 @@ describe("LogViewerPage", () => {
     expect(search).toHaveFocus();
   });
 
+  it("查询结果不包含 logId 时自动清理 URL 参数", async () => {
+    const { monitorService } = await import("../services/monitorService");
+    vi.mocked(monitorService.getLogs).mockResolvedValueOnce({
+      logs: [],
+      total: 0,
+    });
+    render(
+      <MemoryRouter initialEntries={["/logs?logId=missing-log&level=info"]}>
+        <LogViewerPage />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(vi.mocked(monitorService.getLogs)).toHaveBeenCalled(),
+    );
+    await waitFor(() => {
+      const location = screen.getByTestId("location").textContent ?? "";
+      expect(location).not.toContain("logId=");
+      expect(location).toContain("level=info");
+    });
+  });
+
   it("Tab 具备无障碍语义并支持方向键/Home/End 切换", async () => {
     render(
       <MemoryRouter initialEntries={["/logs"]}>

@@ -34,6 +34,8 @@ export interface UseLogQueryResult<TLog> {
   error: string | null;
   hasMore: boolean;
   nextCursor: string | null;
+  /** 至少完成过一次 reset 查询（成功或失败） */
+  hasLoaded: boolean;
   loadMore: () => void;
   retry: () => void;
   /** 实时流收到的新日志：按 key 去重后前置到列表（最新在前） */
@@ -84,6 +86,7 @@ export function useLogQuery<TLog, TFilters>(
     ...INITIAL_STATE,
     logs: [],
   }));
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   const latestRef = useRef({ filters, fetchPage, getKey });
   latestRef.current = { filters, fetchPage, getKey };
@@ -127,6 +130,7 @@ export function useLogQuery<TLog, TFilters>(
       });
       if (seq !== seqRef.current || controller.signal.aborted) return;
       loadingRef.current = false;
+      setHasLoaded(true);
       offsetRef.current = result.logs.length;
       cursorRef.current = result.nextCursor ?? null;
       const logs = result.logs;
@@ -148,6 +152,7 @@ export function useLogQuery<TLog, TFilters>(
       if (seq !== seqRef.current || controller.signal.aborted) return;
       loadingRef.current = false;
       loadingMoreRef.current = false;
+      setHasLoaded(true);
       setState({
         ...INITIAL_STATE,
         logs: [],
@@ -274,6 +279,7 @@ export function useLogQuery<TLog, TFilters>(
 
   return {
     ...state,
+    hasLoaded,
     loadMore,
     retry,
     prependLiveLogs,

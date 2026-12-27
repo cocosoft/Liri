@@ -462,6 +462,27 @@ function LogViewerPage() {
   }, [activeTab, liveFilters]);
 
   useEffect(() => {
+    if (
+      activeTab !== "logs" ||
+      !logQuery.hasLoaded ||
+      logsLoading ||
+      !selectedLogId
+    ) {
+      return;
+    }
+    if (!logQuery.logs.some((log) => log.id === selectedLogId)) {
+      setSelectedLogId(null);
+    }
+  }, [
+    activeTab,
+    logQuery.hasLoaded,
+    logsLoading,
+    logQuery.logs,
+    selectedLogId,
+    setSelectedLogId,
+  ]);
+
+  useEffect(() => {
     if (logsLoading || !liveFollowing) return;
     if (pendingLogsRef.current.length === 0) return;
     const pending = pendingLogsRef.current;

@@ -603,10 +603,14 @@ export function createAgentControlTools(
         return fail('followup_task', 'agentId 与 prompt 必填', 'invalid_input');
       }
       const backend = deps.getBackend();
-      const matched = (backend?.getActiveAgents() ?? []).find(
-        (a) => a.id === agentId || a.name === agentId
-      );
-      if (!matched) {
+      const activeAgents = backend?.getActiveAgents() ?? [];
+      // issue #1220：id 精确命中优先；按名称寻址必须唯一，多义 fail-closed 防误投
+      const byId = activeAgents.filter((a) => a.id === agentId);
+      const matches =
+        byId.length > 0
+          ? byId
+          : activeAgents.filter((a) => a.name === agentId);
+      if (matches.length === 0) {
         return fail(
           'followup_task',
           `子代理 ${agentId} 当前不在活跃态，无法派发追加任务（请用 resume_agent 或重新委派）`,
@@ -614,6 +618,15 @@ export function createAgentControlTools(
           'AGENT_NOT_ACTIVE'
         );
       }
+      if (matches.length > 1) {
+        return fail(
+          'followup_task',
+          `存在多个同名活跃子代理 ${agentId}，请使用 agentId 精确指定`,
+          'invalid_input',
+          'AGENT_AMBIGUOUS'
+        );
+      }
+      const matched = matches[0];
       if (!(await callerCanControl(deps, matched.id, context))) {
         return fail(
           'followup_task',

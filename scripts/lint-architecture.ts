@@ -1104,7 +1104,21 @@ class ArchitectureLinter {
       'query\\config.ts',
       'security\\redact\\RedactConfig.ts',
       'services\\mcp\\config.ts',
+      'services/mcp/config.ts',
       'services\\mcp\\EnhancedMCPConfigManager.ts',
+      'services/mcp/EnhancedMCPConfigManager.ts',
+      // 2026-12-27 R03-001 治理：mcp 包迁移后旧路径失效，补齐新路径（领域 MCP 配置管理，非全局 ConfigManager）
+      'mcp\\src\\mcp\\config.ts',
+      'mcp/src/mcp/config.ts',
+      'mcp\\src\\mcp\\EnhancedMCPConfigManager.ts',
+      'mcp/src/mcp/EnhancedMCPConfigManager.ts',
+      // 2026-12-27 R03-001 治理：领域内状态容器（类名含 Cache，非全局基础设施缓存）
+      //   - ReadReuseCache：单次 run 内按 callId + mtime/size 指纹复用读取结果，每 run 复位
+      //   - SessionProjectionCache：会话事件投影快照容器（load/append/invalidate，可丢弃重建）
+      'chat\\readReuseCache.ts',
+      'chat/readReuseCache.ts',
+      'session\\kernel\\SessionProjectionCache.ts',
+      'session/kernel/SessionProjectionCache.ts',
       'services\\voice\\services\\sttRegistry.ts',
       'services\\voice\\services\\ttsProvider.ts',
       'tools\\ImageGenerateTool\\ImageGenerationCache.ts',

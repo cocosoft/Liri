@@ -461,6 +461,7 @@ export const zhWorkspaceOffice = {
   mailSearchPlaceholder: "搜索邮件...",
   mailStatusError: "获取邮件状态失败",
   mailConfigSaveError: "配置失败",
+  mailFetchError: "获取邮件失败",
   mailNetworkError: "网络错误，请检查连接后重试",
   mailSendError: "发送失败，请检查网络",
   // 日历页面

@@ -783,6 +783,7 @@ export const enWorkspaceOffice = {
   mailSearchPlaceholder: "Search emails...",
   mailStatusError: "Failed to get mail status",
   mailConfigSaveError: "Configuration failed",
+  mailFetchError: "Failed to fetch emails",
   mailNetworkError: "Network error. Check your connection and try again.",
   mailSendError: "Failed to send. Check your network.",
   calAdd: "Add event",

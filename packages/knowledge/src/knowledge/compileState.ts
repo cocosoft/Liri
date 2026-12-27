@@ -65,7 +65,42 @@ export async function readCompileState(): Promise<CompileState | null> {
     const statePath = getCompileStatePath();
     if (!existsSync(statePath)) return null;
     const raw = await readFile(statePath, 'utf-8');
-    return JSON.parse(raw) as CompileState;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    const obj = parsed as Record<string, unknown>;
+    const state: CompileState = {
+      lastCompileAt:
+        typeof obj.lastCompileAt === 'number' &&
+        Number.isFinite(obj.lastCompileAt)
+          ? obj.lastCompileAt
+          : 0,
+      docs:
+        obj.docs && typeof obj.docs === 'object' && !Array.isArray(obj.docs)
+          ? (obj.docs as CompileState['docs'])
+          : {},
+    };
+    if (
+      typeof obj.lastVersion === 'number' &&
+      Number.isFinite(obj.lastVersion)
+    ) {
+      state.lastVersion = obj.lastVersion;
+    }
+    if (
+      typeof obj.lintErrorBaseline === 'number' &&
+      Number.isFinite(obj.lintErrorBaseline)
+    ) {
+      state.lintErrorBaseline = obj.lintErrorBaseline;
+    }
+    if (
+      obj.pageDirMtimes &&
+      typeof obj.pageDirMtimes === 'object' &&
+      !Array.isArray(obj.pageDirMtimes)
+    ) {
+      state.pageDirMtimes = obj.pageDirMtimes as Record<string, number>;
+    }
+    return state;
   } catch {
     // @ignore-catch — 状态快照缺失/损坏时按无状态处理（调用方回退默认值）
     return null;

@@ -48,3 +48,10 @@ lines.push(this.formatFrontmatterValue('title', title));
 - 特殊字符串 frontmatter 解析后保持原值；正常渲染不回归；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #1311`。
+
+## 实施结果（2026-12-27）
+
+- WikiRenderer.render 的 id/kind/title 改为经 formatFrontmatterValue 输出；字符串值统一 JSON.stringify 双引号安全序列化（换行/特殊标量/引号/反斜杠安全）；数组元素同样 JSON.stringify；数字/布尔/对象分支不变；标题/索引渲染结构不回归。
+- 新增 `app/tests/knowledge/wikiRendererFrontmatterEscaping.test.ts`（1 pass）。
+- 关联 issue：#1311（提交 `Fixes #1311` 后关闭）。
+

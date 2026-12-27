@@ -87,9 +87,9 @@ export class WikiRenderer {
 
     // frontmatter
     lines.push('---');
-    lines.push(`id: ${input.id}`);
-    lines.push(`kind: ${kind}`);
-    lines.push(`title: ${title}`);
+    lines.push(this.formatFrontmatterValue('id', input.id));
+    lines.push(this.formatFrontmatterValue('kind', kind));
+    lines.push(this.formatFrontmatterValue('title', title));
     lines.push(`created_at: ${now}`);
     lines.push(`updated_at: ${now}`);
 
@@ -203,16 +203,8 @@ export class WikiRenderer {
    */
   private formatFrontmatterValue(key: string, value: unknown): string {
     if (typeof value === 'string') {
-      // 包含特殊字符时加引号
-      if (
-        value.includes(':') ||
-        value.includes('#') ||
-        value.includes("'") ||
-        value.includes('"')
-      ) {
-        return `${key}: "${value.replace(/"/g, '\\"')}"`;
-      }
-      return `${key}: ${value}`;
+      // 统一 YAML 双引号安全序列化（处理换行/特殊标量/引号/反斜杠）
+      return `${key}: ${JSON.stringify(value)}`;
     }
 
     if (typeof value === 'number' || typeof value === 'boolean') {
@@ -220,7 +212,7 @@ export class WikiRenderer {
     }
 
     if (Array.isArray(value)) {
-      const items = value.map((v) => `"${String(v)}"`).join(', ');
+      const items = value.map((v) => JSON.stringify(String(v))).join(', ');
       return `${key}: [${items}]`;
     }
 

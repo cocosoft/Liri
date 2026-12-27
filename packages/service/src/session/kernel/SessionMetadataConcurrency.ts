@@ -1,3 +1,4 @@
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 export const SESSION_METADATA_CONFLICT_CODE = 'SESSION_METADATA_CONFLICT' as const;
 
 /** 读取 metadata.metadataRevision（缺失/非法按 0 处理） */
@@ -9,8 +10,9 @@ export function readMetadataRevision(metadata: unknown): number {
     : 0;
 }
 
-export class SessionMetadataConflictError extends Error {
-  readonly code = SESSION_METADATA_CONFLICT_CODE;
+export class SessionMetadataConflictError extends AppError {
+  override code: typeof SESSION_METADATA_CONFLICT_CODE =
+    SESSION_METADATA_CONFLICT_CODE;
   readonly statusCode = 409;
   constructor(
     readonly sessionId: string,
@@ -18,7 +20,10 @@ export class SessionMetadataConflictError extends Error {
     readonly currentRevision: number
   ) {
     super(
-      `session metadata revision conflict for ${sessionId}: expected ${expectedRevision}, current ${currentRevision}`
+      `session metadata revision conflict for ${sessionId}: expected ${expectedRevision}, current ${currentRevision}`,
+      ErrorCategory.OPERATION,
+      ErrorSeverity.MEDIUM,
+      SESSION_METADATA_CONFLICT_CODE
     );
     this.name = 'SessionMetadataConflictError';
   }

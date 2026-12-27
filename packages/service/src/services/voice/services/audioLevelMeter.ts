@@ -190,7 +190,7 @@ export class AudioLevelMeter {
     const peak = this.calcPeak(window);
     const rmsDb = AudioLevelMeter.toDecibel(rms, this.options.maxReference);
     const peakDb = AudioLevelMeter.toDecibel(peak, this.options.maxReference);
-    const category = AudioLevelMeter.categorize(rmsDb);
+    const category = this.categorizeWithThreshold(rmsDb);
     const normalized = AudioLevelMeter.normalizeLevel(rmsDb);
 
     const result: LevelResult = {
@@ -203,6 +203,15 @@ export class AudioLevelMeter {
     this.triggerCallback(result);
 
     return result;
+  }
+
+  /** 按实例 silenceThreshold 分类电平 */
+  private categorizeWithThreshold(dB: number): LevelCategory {
+    if (dB <= this.options.silenceThreshold) return 'silent';
+    if (dB <= -30) return 'quiet';
+    if (dB <= -15) return 'moderate';
+    if (dB <= -3) return 'loud';
+    return 'clipping';
   }
 
   /**

@@ -5,9 +5,14 @@
  */
 
 import type { CommandContext, CommandResult } from '@modules/commands';
-import { OAuthService } from '@openliri/infra/oauth';
+import { AuthorizationCodeFlow, OAuthClient } from '@openliri/infra/oauth';
 import { executePostLogin } from '@openliri/infra/system/auth/post-login';
 import { configManager } from '@openliri/infra/config';
+import { DEFAULT_OAUTH_REDIRECT_URI } from '@openliri/kernel';
+import {
+  exchangeOAuthLoginCode,
+  resolveOAuthLoginConfig,
+} from './oauthFlow.js';
 
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('commands:login:login');
@@ -72,26 +77,84 @@ export async function executeLogin(
   }
 }
 
+function writeToContext(context: CommandContext, text: string): void {
+  const output = (
+    context as { output?: { write?: (chunk: string) => void } }
+  ).output;
+  if (output && typeof output.write === 'function') {
+    output.write(text);
+  } else {
+    console.log(text);
+  }
+}
+
+async function promptForCallbackUrl(context: CommandContext): Promise<string> {
+  const repl = (
+    context as {
+      replReadline?: {
+        question?: (prompt: string, cb: (answer: string) => void) => void;
+      };
+    }
+  ).replReadline;
+  if (repl && typeof repl.question === 'function') {
+    return new Promise<string>((resolve) => {
+      repl.question!('回调 URL: ', (answer) => resolve(answer.trim()));
+    });
+  }
+  const readline = await import('node:readline');
+  return new Promise<string>((resolve) => {
+    const rl = readline.createInterface({
+      input: process.stdin,
+      output: process.stdout,
+    });
+    rl.question('回调 URL: ', (answer) => {
+      rl.close();
+      resolve(answer.trim());
+    });
+  });
+}
+
 /**
- * 执行OAuth登录
+ * 执行OAuth登录（Authorization Code + PKCE，单次授权码交换）
  */
 async function executeOAuthLogin(
   params: LoginParams,
   context: CommandContext
 ): Promise<CommandResult> {
-  const oauthService = new OAuthService();
+  const provider = (params.provider || 'github').trim().toLowerCase();
+  const oauthConfig = resolveOAuthLoginConfig(provider);
+  if (!oauthConfig) {
+    return {
+      type: 'error',
+      success: false,
+      message:
+        `未配置或不支持 OAuth Provider: ${provider}\n` +
+        '请设置 OAUTH_GITHUB_CLIENT_ID / OAUTH_GOOGLE_CLIENT_ID 等环境变量，或使用 --provider github|google',
+    };
+  }
 
   try {
-    const tokens = await (oauthService as any).startOAuthFlow(
-      async (urls: { automaticUrl: string; manualUrl: string }) => {
-        (context as any).output.write(`请打开以下链接进行OAuth授权:\n`);
-        (context as any).output.write(`  ${urls.automaticUrl}\n`);
-        (context as any).output.write(`\n或者手动打开:\n`);
-        (context as any).output.write(`  ${urls.manualUrl}\n`);
-        (context as any).output.write(`\n登录后请在终端中输入授权码: `);
-      },
-      {}
+    const redirectUri =
+      oauthConfig.redirectUri || DEFAULT_OAUTH_REDIRECT_URI;
+    const flow = new AuthorizationCodeFlow(oauthConfig);
+    const { authorizeUrl, state, codeVerifier } = flow.getAuthorizationUrl({
+      redirectUri,
+      scopes: oauthConfig.scopes,
+    });
+
+    writeToContext(
+      context,
+      `请打开以下链接进行OAuth授权:\n  ${authorizeUrl}\n\n登录后请粘贴完整回调 URL: `
     );
+
+    const callbackUrl = await promptForCallbackUrl(context);
+    const tokens = await exchangeOAuthLoginCode({
+      oauthConfig,
+      flow,
+      callbackUrl,
+      expectedState: state,
+      codeVerifier,
+    });
 
     await executePostLogin(tokens, {
       onAuthChanged() {
@@ -101,10 +164,22 @@ async function executeOAuthLogin(
       },
     });
 
-    const name =
-      tokens.profile?.displayName ||
-      tokens.profile?.rawProfile?.account?.email ||
-      'OAuth User';
+    let name = provider;
+    let email: string | undefined;
+    let userId = 'oauth_user';
+    try {
+      const info = await new OAuthClient(oauthConfig).getUserInfo(
+        tokens.accessToken
+      );
+      name = info.name || info.email || provider;
+      email = info.email;
+      userId = info.sub || 'oauth_user';
+    } catch (error) {
+      logger.warn('OAuth login: failed to fetch user profile', {
+        provider,
+        error: String(error),
+      });
+    }
 
     return {
       type: 'text',
@@ -114,15 +189,16 @@ async function executeOAuthLogin(
         success: true,
         message: 'OAuth登录成功',
         token: tokens.accessToken,
-        user: {
-          id: tokens.profile?.rawProfile?.account?.uuid || 'oauth_user',
-          name,
-          email: tokens.profile?.rawProfile?.account?.email,
-        },
+        user: { id: userId, name, email },
       },
     };
-  } finally {
-    (oauthService as any).cleanup();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      type: 'error',
+      success: false,
+      message: `OAuth 登录失败: ${message}`,
+    };
   }
 }
 

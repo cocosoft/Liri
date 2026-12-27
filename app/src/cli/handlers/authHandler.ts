@@ -140,13 +140,8 @@ export class AuthHandler {
       const parsed = flow.parseCallback(callbackUrl);
       flow.verifyState(state, parsed.state);
 
-      const result = await flow.exchangeCode(
-        parsed.code,
-        codeVerifier,
-        oauthConfig.redirectUri
-      );
-
-      await oauthService.authorize(provider, {
+      // 一次性授权码只交换一次：由已注册 provider 完成换 token + 缓存持久化
+      const result = await oauthService.authorize(provider, {
         code: parsed.code,
         codeVerifier,
         redirectUri: oauthConfig.redirectUri,

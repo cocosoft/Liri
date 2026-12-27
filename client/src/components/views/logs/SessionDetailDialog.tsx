@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { LogDialog } from "../../common/LogDialog";
 import { currentLocale } from "../../../utils/format";
+import { useCopyFeedback } from "../../../hooks/useCopyFeedback";
 import type { SessionDetail } from "../../../services/monitorService";
 
 function formatCost(cost: number): string {
@@ -36,12 +37,28 @@ export function SessionDetailDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const { feedback, copy } = useCopyFeedback();
   const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
 
   return (
     <LogDialog
       open
       onClose={onClose}
+      headerActions={
+        <button
+          type="button"
+          onClick={() =>
+            void copy("session", JSON.stringify(selectedSession, null, 2))
+          }
+          className={`px-2 py-1 text-xs rounded border ${isDark ? "border-gray-600 text-gray-300 hover:bg-gray-700" : "border-gray-300 text-gray-600 hover:bg-gray-50"}`}
+        >
+          {feedback?.id === "session"
+            ? feedback.ok
+              ? t("logs.copied")
+              : t("logs.copyFailed")
+            : t("logs.copyJson")}
+        </button>
+      }
       title={
         selectedSession.title ||
         `${t("settings.logViewerSessionPrefix")} ${selectedSession.sessionId.substring(0, 8)}`
@@ -226,11 +243,29 @@ export function SessionDetailDialog({
                     </span>
                   </div>
                 </div>
-                <span
-                  className={`text-xs ${isDark ? "text-gray-500" : "text-gray-400"}`}
-                >
-                  {formatDate(call.timestamp)}
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void copy(
+                        `call:${call.requestId}`,
+                        JSON.stringify(call, null, 2),
+                      )
+                    }
+                    className={`shrink-0 px-1.5 py-0.5 text-[10px] rounded border ${isDark ? "border-gray-600 text-gray-400 hover:bg-gray-700" : "border-gray-300 text-gray-500 hover:bg-gray-100"}`}
+                  >
+                    {feedback?.id === `call:${call.requestId}`
+                      ? feedback.ok
+                        ? t("logs.copied")
+                        : t("logs.copyFailed")
+                      : t("common.copy")}
+                  </button>
+                  <span
+                    className={`text-xs ${isDark ? "text-gray-500" : "text-gray-400"}`}
+                  >
+                    {formatDate(call.timestamp)}
+                  </span>
+                </div>
               </div>
               {(call.request || call.response) && (
                 <div className="mt-2">

@@ -5,7 +5,12 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { handleError } from '@openliri/infra/error';
+import {
+  handleError,
+  AppError,
+  ErrorCategory,
+  ErrorSeverity,
+} from '@openliri/infra/error';
 
 const logger = getLogger('memory:secretScanner');
 
@@ -371,6 +376,38 @@ export function validateMemoryContent(content: string): {
     valid: false,
     message: `记忆内容包含敏感信息 (${labels})，无法保存或同步。请移除敏感内容后重试。`,
   };
+}
+
+/**
+ * 本地记忆写入前统一 fail-closed 扫描（GitHub #160）。
+ * 覆盖正文与 metadata 派生字段（name/description/tags），命中即抛错，
+ * 不把敏感内容写入 global/sessions 文件。
+ */
+export function assertMemoryContentHasNoSecrets(input: {
+  content?: string;
+  name?: string;
+  description?: string;
+  tags?: string[];
+}): void {
+  const parts = [
+    input.content,
+    input.name,
+    input.description,
+    ...(input.tags ?? []),
+  ].filter((part): part is string => typeof part === 'string' && part.length > 0);
+  if (parts.length === 0) return;
+
+  const scan = scanMemoryContent(parts.join('\n'));
+  if (!scan.hasSecrets) return;
+
+  const labels = [...new Set(scan.matches.map((m) => m.label))].join(', ');
+  logger.warn('记忆内容命中密钥，已拒绝写入', { labels });
+  throw new AppError(
+    `记忆内容包含敏感信息 (${labels})，无法保存。请移除敏感内容后重试。`,
+    ErrorCategory.PERMISSION,
+    ErrorSeverity.HIGH,
+    'MEMORY_SECRET_REJECTED'
+  );
 }
 
 /**

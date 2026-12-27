@@ -11,7 +11,15 @@
  */
 
 import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
-import { readFile, writeFile, mkdir, access } from 'fs/promises';
+import {
+  access,
+  mkdir,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+} from 'fs/promises';
 import { join } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { resolvePyappHome } from '@openliri/infra/environment';
@@ -87,7 +95,17 @@ class OAuthStorageImpl implements OAuthStorage {
     await this.ensureDir();
     const key = await this.getEncryptionKey();
     const encrypted = this.encrypt(JSON.stringify(token), key);
-    await writeFile(this.filePath(serverKey), encrypted, { mode: 0o600 });
+    const targetPath = this.filePath(serverKey);
+    const tmpPath = `${targetPath}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+    try {
+      await writeFile(tmpPath, encrypted, { mode: 0o600 });
+      await rename(tmpPath, targetPath);
+    } catch (error) {
+      await rm(tmpPath, { force: true }).catch(() => {
+        // @ignore-catch — 清理失败不覆盖原始错误
+      });
+      throw error;
+    }
     logger.debug(`Token saved for ${serverKey}`);
   }
 
@@ -118,14 +136,14 @@ class OAuthStorageImpl implements OAuthStorage {
 
   async listKeys(): Promise<string[]> {
     try {
-      await access(this.storageDir);
-      const { readdir } = await import('fs/promises');
       const files = await readdir(this.storageDir);
       return files
         .filter((f) => f.endsWith('.token.enc'))
         .map((f) => f.replace('.token.enc', ''));
-    } catch {
-      return [];
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      logger.error('Failed to list OAuth token storage:', error);
+      throw error;
     }
   }
 

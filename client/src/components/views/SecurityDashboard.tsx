@@ -28,6 +28,13 @@ import {
  * （单独成模块以便 vitest 单测；数据来自后端 `matchedRules`）。
  */
 
+function toIsoBoundary(value: string, endOfDay: boolean): string | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const date = new Date(`${value}T${endOfDay ? "23:59:59.999" : "00:00:00"}`);
+  if (!Number.isFinite(date.getTime())) return undefined;
+  return date.toISOString();
+}
+
 function SecurityDashboard() {
   const { t } = useTranslation();
   const { config } = useConfigStore();
@@ -148,12 +155,8 @@ function SecurityDashboard() {
     setAuditLoading(true);
     setAuditError(null);
     const timer = setTimeout(() => {
-      const fromIso = auditFrom
-        ? new Date(`${auditFrom}T00:00:00`).toISOString()
-        : undefined;
-      const toIso = auditTo
-        ? new Date(`${auditTo}T23:59:59.999`).toISOString()
-        : undefined;
+      const fromIso = toIsoBoundary(auditFrom, false);
+      const toIso = toIsoBoundary(auditTo, true);
       securityService
         .getAuditLogsPage({
           search: auditSearch.trim() || undefined,
@@ -206,10 +209,8 @@ function SecurityDashboard() {
     search: auditSearch.trim() || undefined,
     decision: auditDecision === "all" ? undefined : auditDecision,
     riskLevel: auditRisk === "all" ? undefined : auditRisk,
-    from: auditFrom
-      ? new Date(`${auditFrom}T00:00:00`).toISOString()
-      : undefined,
-    to: auditTo ? new Date(`${auditTo}T23:59:59.999`).toISOString() : undefined,
+    from: toIsoBoundary(auditFrom, false),
+    to: toIsoBoundary(auditTo, true),
   });
 
   const handleExportAuditLogs = async () => {

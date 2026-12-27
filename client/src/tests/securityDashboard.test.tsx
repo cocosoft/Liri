@@ -223,6 +223,17 @@ describe("SecurityDashboard", () => {
     expect(container.querySelector('input[type="text"]')).toHaveValue("echo");
   });
 
+  it("非法 auditFrom/auditTo 深链不崩溃并忽略日期筛选", async () => {
+    getDashboard.mockResolvedValueOnce(dashboardData(1));
+    renderSecurity("/logs?auditFrom=bad-date&auditTo=2026-99-99");
+
+    await waitFor(() => expect(getAuditLogsPage).toHaveBeenCalled());
+    const firstCall = getAuditLogsPage.mock.calls[0]?.[0];
+    expect(firstCall?.from).toBeUndefined();
+    expect(firstCall?.to).toBeUndefined();
+    expect(await screen.findByText("权限规则数")).toBeInTheDocument();
+  });
+
   it("加载失败显示错误态和重试，而不是伪装成未激活空态", async () => {
     getDashboard
       .mockRejectedValueOnce(new Error("network down"))

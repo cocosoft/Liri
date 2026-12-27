@@ -746,6 +746,31 @@ export class ToolRegistry {
         ? stripArgParseErrorKey(normalizedInput ?? {})
         : normalizedInput;
 
+    // 工具自定义输入校验（与 ToolExecutor.validateInput 同源）
+    if (typeof tool.validateInput === 'function') {
+      let validationResult: { result: boolean; message?: string };
+      try {
+        validationResult = tool.validateInput(execInput);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return createToolResult(null, {
+          success: false,
+          failureKind: 'tool_error',
+          error: message,
+          newMessages: [{ role: 'system', content: `Error: ${message}` }],
+        });
+      }
+      if (!validationResult.result) {
+        const message = validationResult.message || 'Input validation failed';
+        return createToolResult(null, {
+          success: false,
+          failureKind: 'tool_error',
+          error: message,
+          newMessages: [{ role: 'system', content: `Error: ${message}` }],
+        });
+      }
+    }
+
     try {
       // F5（2026-11-22）：统一超时 + 取消 —— 派生 controller 传给工具，
       // 超时/父取消都会 abort 底层（此前本入口无超时）。

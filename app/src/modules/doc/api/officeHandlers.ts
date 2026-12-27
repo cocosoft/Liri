@@ -1438,11 +1438,24 @@ export async function handleDocRename(
       await import('@openliri/office/doc/api/docApiService');
     const outcome = await renameDocument(body);
     if (!outcome.ok) {
-      const status = outcome.reason === 'not-found' ? 404 : 400;
+      const status =
+        outcome.reason === 'not-found'
+          ? 404
+          : outcome.reason === 'already-exists'
+            ? 409
+            : 400;
       res.writeHead(status, {
         'Content-Type': 'application/json; charset=utf-8',
       });
-      res.end(JSON.stringify({ code: status, message: outcome.message }));
+      res.end(
+        JSON.stringify({
+          code: status,
+          message: outcome.message,
+          ...(outcome.reason === 'already-exists'
+            ? { error: { code: 'conflict', message: outcome.message } }
+            : {}),
+        })
+      );
       return;
     }
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });

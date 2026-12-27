@@ -137,6 +137,53 @@ describe('P1 工具可见性报表', () => {
     }
   });
 
+  /**
+   * #817：严格披露预算必须按本进程实际加载（runtimeLoaded）的候选集计算；
+   * 未加载静态工具（如 MCP 关闭时的 mcp_tool）不应占用预算名额。
+   */
+  it('runtimeLoaded 参与严格预算：未加载静态工具不占名额', () => {
+    const loaded = TOOL_NAMES.filter(
+      (n) => isToolEnabledByGate(n) && n !== 'mcp_tool'
+    );
+    const runtimeLoaded = new Set(loaded);
+    for (const taskType of ['coding', 'agent']) {
+      const actualKept = new Set(
+        filterToolsByTask(
+          loaded.map((name) => ({ name })),
+          taskType
+        ).map((t) => t.name ?? '')
+      );
+      const taskReport = resolveToolVisibilityReport({
+        taskType,
+        runtimeLoaded,
+      });
+      for (const name of loaded) {
+        const entry = taskReport.find((r) => r.name === name);
+        expect(entry).toBeDefined();
+        expect({ taskType, name, visible: entry!.visibleByDefault }).toEqual({
+          taskType,
+          name,
+          visible: actualKept.has(name),
+        });
+      }
+      if (taskType === 'coding') {
+        expect(
+          taskReport.find((r) => r.name === 'config')?.visibleByDefault
+        ).toBe(actualKept.has('config'));
+        expect(actualKept.has('config')).toBe(true);
+      }
+      if (taskType === 'agent') {
+        expect(
+          taskReport.find((r) => r.name === 'code_run')?.visibleByDefault
+        ).toBe(actualKept.has('code_run'));
+        expect(actualKept.has('code_run')).toBe(true);
+      }
+      // 未加载条目仍保留静态口径 + runtimeLoaded:false
+      const mcp = taskReport.find((r) => r.name === 'mcp_tool');
+      expect(mcp?.runtimeLoaded).toBe(false);
+    }
+  });
+
   /** #541：能力包关闭造成 hidden 时必须给出结构化原因（hidden 不得为空原因）。 */
   it('能力包关闭 ⇒ hidden 且原因为 capability-pack-off（不再空原因）', () => {
     const prev = process.env.FEATURE_TOOL_PACK_KNOWLEDGE;

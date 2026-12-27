@@ -130,6 +130,15 @@ describe("FrontendLogsTab 前端日志导出", () => {
     expect(screen.getByLabelText("开始时间")).toHaveValue("2000-01-01T00:00");
     expect(screen.getByLabelText("结束时间")).toHaveValue("2100-01-01T00:00");
     expect(screen.getByText("共 3 条日志")).toBeInTheDocument();
+    expect(screen.getByTestId("frontend-level-count-warn")).toHaveTextContent(
+      "2",
+    );
+    expect(screen.getByTestId("frontend-level-count-info")).toHaveTextContent(
+      "1",
+    );
+    expect(screen.getByTestId("frontend-level-count-debug")).toHaveTextContent(
+      "0",
+    );
     unmount();
 
     const narrowed = render(
@@ -143,6 +152,11 @@ describe("FrontendLogsTab 前端日志导出", () => {
     );
     expect(screen.getByText("共 0 条日志")).toBeInTheDocument();
     expect(screen.getByText("暂无前端日志")).toBeInTheDocument();
+    for (const level of ["debug", "info", "warn", "error"]) {
+      expect(
+        screen.getByTestId(`frontend-level-count-${level}`),
+      ).toHaveTextContent("0");
+    }
     narrowed.unmount();
   });
 });

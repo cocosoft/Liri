@@ -169,6 +169,17 @@ export function FrontendLogsTab({ isDark }: { isDark: boolean }) {
     }
   };
 
+  const countFilteredByLevel = (level: FrontendLogEntry["level"]) =>
+    logStore.query({
+      level,
+      module: frontendModuleFilter || undefined,
+      search: frontendSearchQuery || undefined,
+      startTime: parseDateTimeParam(frontendStartFilter),
+      endTime: parseDateTimeParam(frontendEndFilter),
+      limit: 1,
+      offset: 0,
+    }).total;
+
   const formatFrontendDate = (timestamp: number): string => {
     const date = new Date(timestamp);
     const locale = currentLocale();
@@ -306,26 +317,38 @@ export function FrontendLogsTab({ isDark }: { isDark: boolean }) {
           <span className="text-gray-400">|</span>
           <span className="text-gray-400">
             Debug:{" "}
-            <span className="text-gray-300">
-              {logStore.countByLevel("debug")}
+            <span
+              data-testid="frontend-level-count-debug"
+              className="text-gray-300"
+            >
+              {countFilteredByLevel("debug")}
             </span>
           </span>
           <span className="text-gray-400">
             Info:{" "}
-            <span className="text-blue-400">
-              {logStore.countByLevel("info")}
+            <span
+              data-testid="frontend-level-count-info"
+              className="text-blue-400"
+            >
+              {countFilteredByLevel("info")}
             </span>
           </span>
           <span className="text-gray-400">
             Warn:{" "}
-            <span className="text-yellow-400">
-              {logStore.countByLevel("warn")}
+            <span
+              data-testid="frontend-level-count-warn"
+              className="text-yellow-400"
+            >
+              {countFilteredByLevel("warn")}
             </span>
           </span>
           <span className="text-gray-400">
             Error:{" "}
-            <span className="text-red-400">
-              {logStore.countByLevel("error")}
+            <span
+              data-testid="frontend-level-count-error"
+              className="text-red-400"
+            >
+              {countFilteredByLevel("error")}
             </span>
           </span>
         </div>

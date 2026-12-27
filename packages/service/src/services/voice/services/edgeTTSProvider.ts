@@ -523,7 +523,9 @@ export class EdgeTTSProvider implements TTSProvider {
           const audioBuffer = await this.synthesizeWithSignal(
             options.text,
             voiceId,
-            speedToEdgeRate(options.speed),
+            options.speed !== undefined
+              ? speedToEdgeRate(options.speed)
+              : undefined,
             options.signal
           );
 
@@ -1048,7 +1050,9 @@ export class EdgeTTSProvider implements TTSProvider {
         const ssmlPayload = buildSsmlPayload(
           options.text,
           voiceId,
-          speedToEdgeRate(options.speed) ?? this.config.rate,
+          options.speed !== undefined
+            ? speedToEdgeRate(options.speed)
+            : this.config.rate,
           this.config.pitch
         );
         sendWsFrame(c, WsOpcode.TEXT, Buffer.from(ssmlPayload, 'utf8'));

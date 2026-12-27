@@ -25,6 +25,27 @@ import {
   handleUpdateNotebookSettings,
 } from '../notebook-handlers';
 
+function matchesPathOrQuery(url: string, path: string): boolean {
+  return url === path || url.startsWith(`${path}?`);
+}
+
+function decodeRouteSegment(
+  segment: string,
+  res: http.ServerResponse
+): string | null {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        error: { code: 'bad_request', message: 'Invalid URL encoding' },
+      })
+    );
+    return null;
+  }
+}
+
 async function dispatchNotebookStaticRoutes(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -62,11 +83,11 @@ async function dispatchNotebookStaticRoutes(
     await handleListNotebookStats(req, res);
     return true;
   }
-  if (method === 'GET' && url.startsWith('/v1/notebooks/digest')) {
+  if (method === 'GET' && matchesPathOrQuery(url, '/v1/notebooks/digest')) {
     await handleGetNotebookDigest(req, res);
     return true;
   }
-  if (method === 'GET' && url.startsWith('/v1/notebooks/audit')) {
+  if (method === 'GET' && matchesPathOrQuery(url, '/v1/notebooks/audit')) {
     await handleListNoteAudit(req, res, url);
     return true;
   }
@@ -74,7 +95,7 @@ async function dispatchNotebookStaticRoutes(
     await handleListNotebookTrash(req, res);
     return true;
   }
-  if (method === 'GET' && url.startsWith('/v1/notebooks/search')) {
+  if (method === 'GET' && matchesPathOrQuery(url, '/v1/notebooks/search')) {
     await handleSearchNotebooks(req, res, url);
     return true;
   }
@@ -88,11 +109,9 @@ async function dispatchNotebookStaticRoutes(
   }
   const trashDeleteMatch = url.match(/^\/v1\/notebooks\/trash\/([^/]+)$/);
   if (method === 'DELETE' && trashDeleteMatch) {
-    await handlePurgeNotebookTrash(
-      req,
-      res,
-      decodeURIComponent(trashDeleteMatch[1])
-    );
+    const trashId = decodeRouteSegment(trashDeleteMatch[1], res);
+    if (trashId === null) return true;
+    await handlePurgeNotebookTrash(req, res, trashId);
     return true;
   }
   return false;
@@ -106,29 +125,34 @@ async function dispatchNotebookActionRoutes(
 ): Promise<boolean> {
   const snapshotsMatch = url.match(/^\/v1\/notebooks\/([^/]+)\/snapshots$/);
   if (method === 'GET' && snapshotsMatch) {
-    await handleListSnapshots(req, res, decodeURIComponent(snapshotsMatch[1]));
+    const id = decodeRouteSegment(snapshotsMatch[1], res);
+    if (id === null) return true;
+    await handleListSnapshots(req, res, id);
     return true;
   }
   const restoreSnapshotMatch = url.match(
     /^\/v1\/notebooks\/([^/]+)\/snapshots\/([^/]+)\/restore$/
   );
   if (method === 'POST' && restoreSnapshotMatch) {
-    await handleRestoreSnapshot(
-      req,
-      res,
-      decodeURIComponent(restoreSnapshotMatch[1]),
-      decodeURIComponent(restoreSnapshotMatch[2])
-    );
+    const id = decodeRouteSegment(restoreSnapshotMatch[1], res);
+    if (id === null) return true;
+    const snapshotId = decodeRouteSegment(restoreSnapshotMatch[2], res);
+    if (snapshotId === null) return true;
+    await handleRestoreSnapshot(req, res, id, snapshotId);
     return true;
   }
   const renameMatch = url.match(/^\/v1\/notebooks\/([^/]+)\/rename$/);
   if (method === 'POST' && renameMatch) {
-    await handleRenameNotebook(req, res, decodeURIComponent(renameMatch[1]));
+    const id = decodeRouteSegment(renameMatch[1], res);
+    if (id === null) return true;
+    await handleRenameNotebook(req, res, id);
     return true;
   }
   const moveMatch = url.match(/^\/v1\/notebooks\/([^/]+)\/move$/);
   if (method === 'POST' && moveMatch) {
-    await handleMoveNotebook(req, res, decodeURIComponent(moveMatch[1]));
+    const id = decodeRouteSegment(moveMatch[1], res);
+    if (id === null) return true;
+    await handleMoveNotebook(req, res, id);
     return true;
   }
   return false;
@@ -148,7 +172,8 @@ export async function dispatchNotebookRoutes(
   }
   const match = url.match(/^\/v1\/notebooks\/([^/]+)$/);
   if (match) {
-    const id = decodeURIComponent(match[1]);
+    const id = decodeRouteSegment(match[1], res);
+    if (id === null) return true;
     if (method === 'GET') {
       await handleGetNotebook(req, res, id);
       return true;

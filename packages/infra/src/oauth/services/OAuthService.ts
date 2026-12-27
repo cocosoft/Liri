@@ -72,7 +72,10 @@ export class OAuthService {
             : [...(existingToken?.scopes ?? [])];
         return {
           accessToken: newToken.accessToken,
-          refreshToken: newToken.refreshToken,
+          refreshToken:
+            newToken.refreshToken ||
+            existingToken?.refreshToken ||
+            refreshToken,
           expiresAt: newToken.expiresAt,
           tokenType: newToken.tokenType,
           scopes,
@@ -215,11 +218,17 @@ export class OAuthService {
     }
 
     const newToken = await provider.refreshToken(existingToken.refreshToken);
+    const nextRefreshToken =
+      newToken.refreshToken || existingToken.refreshToken;
     const nextScopes =
       newToken.scopes && newToken.scopes.length > 0
         ? newToken.scopes
         : (existingToken.scopes ?? []);
-    const mergedToken = { ...newToken, scopes: [...nextScopes] };
+    const mergedToken = {
+      ...newToken,
+      refreshToken: nextRefreshToken,
+      scopes: [...nextScopes],
+    };
     await this.tokenManager.cacheToken(providerId, {
       accessToken: mergedToken.accessToken,
       refreshToken: mergedToken.refreshToken,

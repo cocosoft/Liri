@@ -204,6 +204,8 @@ async function resolveHasUpdate(
 
 // ─── Store 实现 ────────────────────────────────────────
 
+let searchMarketRequestSeq = 0;
+
 export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
   // ── 本地技能初始状态 ──
   skills: [],
@@ -325,6 +327,7 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
   // ── 技能市场操作 ──
 
   searchMarket: async (query, category, source) => {
+    const requestId = ++searchMarketRequestSeq;
     set({ isLoading: true, error: null, hasSearched: true });
     try {
       const cat = category && category !== "all" ? category : undefined;
@@ -335,14 +338,18 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
         undefined,
         src,
       );
+      if (requestId !== searchMarketRequestSeq) return;
       set({ searchResults: results, page: 1 });
     } catch (e) {
+      if (requestId !== searchMarketRequestSeq) return;
       set({
         error: extractApiErrorMessage(e),
         searchResults: [],
       });
     } finally {
-      set({ isLoading: false });
+      if (requestId === searchMarketRequestSeq) {
+        set({ isLoading: false });
+      }
     }
   },
 

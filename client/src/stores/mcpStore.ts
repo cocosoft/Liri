@@ -171,6 +171,8 @@ function computeStats(servers: InstalledMCPServer[]): MCPStats {
 
 // ─── Store 实现 ────────────────────────────────────────
 
+let searchMarketRequestSeq = 0;
+
 export const useMCPStore = create<MCPStore>((set, get) => ({
   searchResults: [],
   installedServers: [],
@@ -200,6 +202,7 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
   // ── 搜索 ──
 
   searchMarket: async (query, registry) => {
+    const requestId = ++searchMarketRequestSeq;
     set({ isLoading: true, error: null });
     try {
       const { filters } = get();
@@ -216,8 +219,10 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
         registry: registryParam,
         sourceRegistry: sourceReg || undefined,
       });
+      if (requestId !== searchMarketRequestSeq) return;
       set({ searchResults: results, page: 1 });
     } catch (e) {
+      if (requestId !== searchMarketRequestSeq) return;
       handleClientError(e, { module: "stores:mcp", action: "searchMarket" });
       set({
         error: e instanceof Error ? e.message : "搜索失败",
@@ -225,7 +230,9 @@ export const useMCPStore = create<MCPStore>((set, get) => ({
         page: 1,
       });
     } finally {
-      set({ isLoading: false });
+      if (requestId === searchMarketRequestSeq) {
+        set({ isLoading: false });
+      }
     }
   },
 

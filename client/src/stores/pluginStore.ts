@@ -83,6 +83,8 @@ function withoutPluginKey<T>(
   return next;
 }
 
+let searchMarketRequestSeq = 0;
+
 export const usePluginStore = create<PluginStoreState>((set, get) => ({
   searchResults: [],
   total: 0,
@@ -105,6 +107,7 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   configSavingId: null,
 
   searchMarket: async (query) => {
+    const requestId = ++searchMarketRequestSeq;
     const { page, pageSize } = get();
     set({ isLoading: true, error: null });
     try {
@@ -113,17 +116,22 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
         page,
         pageSize,
       });
+      if (requestId !== searchMarketRequestSeq) return;
       set({
         searchResults: result.plugins,
         total: result.total,
-        isLoading: false,
       });
     } catch (err) {
+      if (requestId !== searchMarketRequestSeq) return;
       handleClientError(err, {
         module: "stores:plugins",
         action: "searchMarket",
       });
-      set({ error: String(err), isLoading: false });
+      set({ error: String(err) });
+    } finally {
+      if (requestId === searchMarketRequestSeq) {
+        set({ isLoading: false });
+      }
     }
   },
 

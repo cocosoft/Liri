@@ -55,4 +55,17 @@ describe("SkillDetailModal 卸载确认（Issue #340）", () => {
     expect(props.onUninstall).not.toHaveBeenCalled();
     expect(screen.queryByText("skill.uninstallSkillTitle")).toBeNull();
   });
+
+  it("确认框打开时 Escape 仅关闭确认框，再按才关闭详情", () => {
+    const props = renderModal();
+    fireEvent.click(screen.getByText("skill.uninstall"));
+    expect(screen.getByText("skill.uninstallSkillTitle")).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect(screen.queryByText("skill.uninstallSkillTitle")).toBeNull();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
 });

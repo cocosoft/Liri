@@ -182,6 +182,9 @@ export class SkillSearchEngine {
     if (!trimmedName || !trimmedUrl) {
       throw skillSourceValidationError('源名称与地址不能为空');
     }
+    if (KNOWN_SKILL_SOURCES.has(trimmedName.toLowerCase())) {
+      throw skillSourceValidationError('内置来源名称不可用作自定义源名称');
+    }
 
     // SSRF 校验（v1.5 阶段 4 强化，修复 P3-5）：
     // 仅 https + 禁内网/回环段

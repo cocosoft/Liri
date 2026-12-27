@@ -952,6 +952,9 @@ export interface CoreAPI {
   /** 获取 Agent 进度 */
   getAgentProgress(agentId: string): Promise<AgentProgress | undefined>;
 
+  /** 取消 Agent 任务（真正受理并落盘为 killed 时返回 true；不存在/已终态返回 false） */
+  cancelAgentTask(taskId: string): Promise<boolean>;
+
   // ========== 文件转换 ==========
 
   /** 转换文件为 Markdown */

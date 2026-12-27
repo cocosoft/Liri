@@ -59,6 +59,11 @@ const DEFAULT_CONFIG: CoordinatorConfig = {
   checkIntervalMs: 100, // 默认100ms检查一次
 };
 
+/** 已由取消/超时落定终态（跨 await 后不得被底层执行结果覆盖） */
+function isAbortedStatus(status: CoordinatorTask['status']): boolean {
+  return status === 'stopped' || status === 'timed_out';
+}
+
 export class Coordinator {
   private config: CoordinatorConfig;
   private tasks: Map<string, CoordinatorTask> = new Map();
@@ -195,6 +200,7 @@ export class Coordinator {
 
     if (task.status === 'pending') {
       task.status = 'stopped';
+      task.endTime = Date.now();
       this.taskQueue = this.taskQueue.filter((id) => id !== taskId);
       logger.info(`Coordinator: Removed pending task ${taskId}`);
       return true;
@@ -235,8 +241,22 @@ export class Coordinator {
         task.status = 'timed_out';
         task.error = `Task timed out after ${this.config.timeoutMs}ms`;
         task.endTime = Date.now();
+        task.timeoutId = undefined;
         this.runningTasks.delete(taskId);
         logger.error(`Coordinator: Task ${taskId} timed out`);
+        // 超时不仅改内存状态，还要中止底层 AgentTool run，释放并发额度。
+        try {
+          const stopped = this.agentTool.stopAgent(taskId, { privileged: true });
+          if (!stopped) {
+            logger.warn(
+              `Coordinator: Timed out task ${taskId} but AgentTool stop was not accepted`
+            );
+          }
+        } catch (err) {
+          logger.warn(`Coordinator: Failed to stop timed out task ${taskId}`, {
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
       }
     }, this.config.timeoutMs);
 
@@ -248,7 +268,13 @@ export class Coordinator {
         prompt: task.prompt,
         subagent_type: task.subagentType,
         ...(task.model ? { model: task.model } : {}),
+        runId: taskId,
       });
+
+      // 已取消/超时的任务不得被晚到的执行结果覆盖终态。
+      if (isAbortedStatus(task.status)) {
+        return;
+      }
 
       if (task.timeoutId) {
         clearTimeout(task.timeoutId);
@@ -277,6 +303,9 @@ export class Coordinator {
         clearTimeout(task.timeoutId);
         task.timeoutId = undefined;
       }
+      if (isAbortedStatus(task.status)) {
+        return;
+      }
       task.status = 'failed';
       task.error = error instanceof Error ? error.message : String(error);
       await handleError(error, {
@@ -288,7 +317,9 @@ export class Coordinator {
         clearTimeout(task.timeoutId);
         task.timeoutId = undefined;
       }
-      task.endTime = Date.now();
+      if (task.endTime === undefined) {
+        task.endTime = Date.now();
+      }
       this.runningTasks.delete(taskId);
     }
   }

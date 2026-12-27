@@ -774,10 +774,16 @@ export class AgentTool implements Tool {
     // （`tryReserve`），并把"释放义务"交给返回的 guard（`execute` 的 finally 释放）。
     // 修复前此处只做纯判定（`checkConcurrencyLimit(): boolean`），与 `beginRun` 的
     // `register()` 分离 ⇒ 两者之间任一提前 return / 抛错都会**泄漏并发槽位**。
-    const agentId = this.agentLedgerLifecycle.createAgentId(
-      isFork ? 'custom' : agentType,
-      agentInput.name
-    );
+    const providedRunId =
+      typeof agentInput.runId === 'string' && agentInput.runId.trim()
+        ? agentInput.runId.trim()
+        : undefined;
+    const agentId =
+      providedRunId ??
+      this.agentLedgerLifecycle.createAgentId(
+        isFork ? 'custom' : agentType,
+        agentInput.name
+      );
     const startTime = Date.now();
     const reservation = this._ledger.tryReserve({
       id: agentId,

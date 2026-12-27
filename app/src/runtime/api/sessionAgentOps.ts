@@ -1476,6 +1476,12 @@ export class SessionAgentOps {
       ...(params.priority ? { priority: params.priority } : {}),
       ...(params.model ? { model: params.model } : {}),
     };
+    const mapTerminalStatus = (status: string): TaskStatusType =>
+      status === 'completed'
+        ? TaskStatus.COMPLETED
+        : status === 'stopped'
+          ? TaskStatus.KILLED
+          : TaskStatus.FAILED;
 
     const persist = async (patch: {
       status: TaskStatusType;
@@ -1525,10 +1531,7 @@ export class SessionAgentOps {
       }
 
       await persist({
-        status:
-          task.status === 'completed'
-            ? TaskStatus.COMPLETED
-            : TaskStatus.FAILED,
+        status: mapTerminalStatus(task.status),
         endTime: task.endTime ?? Date.now(),
         tokenCount: task.usage?.totalTokens ?? 0,
         toolUseCount: task.usage?.toolUses ?? 0,
@@ -1539,7 +1542,12 @@ export class SessionAgentOps {
       return {
         agentId: taskId,
         content: task.result || task.error || '',
-        state: task.status === 'completed' ? 'completed' : 'failed',
+        state:
+          task.status === 'completed'
+            ? 'completed'
+            : task.status === 'stopped'
+              ? 'killed'
+              : 'failed',
         summary: {
           durationMs:
             (task.endTime || Date.now()) - (task.startTime || startTime),
@@ -1555,10 +1563,7 @@ export class SessionAgentOps {
         const task = results.find((r) => r.id === taskId);
         if (!task) return;
         await persist({
-          status:
-            task.status === 'completed'
-              ? TaskStatus.COMPLETED
-              : TaskStatus.FAILED,
+          status: mapTerminalStatus(task.status),
           endTime: task.endTime ?? Date.now(),
           tokenCount: task.usage?.totalTokens ?? 0,
           toolUseCount: task.usage?.toolUses ?? 0,
@@ -1585,26 +1590,97 @@ export class SessionAgentOps {
     };
   }
 
-  async getAgentProgress(agentId: string): Promise<AgentProgress | undefined> {
-    const task = this.deps.getCoordinator().getTaskStatus(agentId);
-    if (!task) {
-      return undefined;
+  /**
+   * 取消 Agent 任务（issue #136）：停止 Coordinator 中的运行并把 TaskStore 立即落为 KILLED。
+   * Coordinator 未命中但持久层仍为 pending/running（例如重启遗留）时也收敛为 KILLED。
+   */
+  async cancelAgentTask(taskId: string): Promise<boolean> {
+    const coordinator = this.deps.getCoordinator();
+    const stopped = coordinator.stopTask(taskId);
+    const { getSharedSqliteTaskStore } =
+      await import('@modules/tasks/db/sharedTaskStore');
+    const { TaskStatus } = await import('@openliri/kernel/taskStatus');
+    const taskStore = await getSharedSqliteTaskStore();
+    const state = await taskStore.getTaskState(taskId);
+    if (!state) {
+      return false;
     }
 
+    const terminalStatuses: string[] = [
+      TaskStatus.COMPLETED,
+      TaskStatus.FAILED,
+      TaskStatus.KILLED,
+      TaskStatus.LOST,
+    ];
+    if (terminalStatuses.includes(state.status)) {
+      return false;
+    }
+    const cancellableStatuses: string[] = [
+      TaskStatus.PENDING,
+      TaskStatus.RUNNING,
+      TaskStatus.BLOCKED,
+    ];
+    if (!stopped && !cancellableStatuses.includes(state.status)) {
+      return false;
+    }
+
+    const now = Date.now();
+    await taskStore.saveTaskState({
+      ...state,
+      status: TaskStatus.KILLED,
+      endTime: state.endTime ?? now,
+    });
+    try {
+      await taskStore.writeAuditLog({
+        taskId,
+        eventType: 'cancelled',
+        oldStatus: state.status,
+        newStatus: TaskStatus.KILLED,
+        timestamp: now,
+      });
+    } catch (err) {
+      logger.warn('Agent 任务取消审计写入失败（取消结果已落盘）', {
+        taskId,
+        error: String(err),
+      });
+    }
+    return true;
+  }
+
+  async getAgentProgress(agentId: string): Promise<AgentProgress | undefined> {
     const progressMap: Record<string, number> = {
       pending: 0,
+      blocked: 50,
       running: 50,
       completed: 100,
       failed: 100,
+      killed: 100,
+      lost: 100,
       stopped: 100,
       timed_out: 100,
     };
+    const task = this.deps.getCoordinator().getTaskStatus(agentId);
+    if (task) {
+      return {
+        agentId: task.id,
+        state: task.status,
+        progress: progressMap[task.status] || 0,
+        message: task.description || task.error || task.status,
+      };
+    }
 
+    const { getSharedSqliteTaskStore } =
+      await import('@modules/tasks/db/sharedTaskStore');
+    const taskStore = await getSharedSqliteTaskStore();
+    const state = await taskStore.getTaskState(agentId);
+    if (!state) {
+      return undefined;
+    }
     return {
-      agentId: task.id,
-      state: task.status,
-      progress: progressMap[task.status] || 0,
-      message: task.description || task.error || task.status,
+      agentId: state.id,
+      state: state.status,
+      progress: progressMap[state.status] || 0,
+      message: state.description || state.error || state.status,
     };
   }
 

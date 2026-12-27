@@ -6,6 +6,7 @@
 export const zhKnowledgeAgentic = {
   agent: {
     recoverTaskFailed: "无法恢复任务",
+    cancelTaskFailed: "取消任务失败",
     title: "Agent 管理",
     create: "创建 Agent",
     config: "配置",
@@ -569,6 +570,8 @@ export const zhKnowledgeAgentic = {
     searchMarketHint: "输入关键词搜索 ClawHub 技能市场",
     addCustomSource: "添加自定义市场",
     addSource: "添加",
+    sourceAddFailed: "添加自定义源失败",
+    sourceRemoveFailed: "移除自定义源失败",
     enabled: "已启用",
     disabled: "已禁用",
     systemSkill: "系统技能",

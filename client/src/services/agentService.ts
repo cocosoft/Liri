@@ -119,7 +119,12 @@ export const agentService = {
 
   cancelTask: async (id: string): Promise<void> => {
     try {
-      await http.post<void>(ENDPOINTS.agentTasks.cancel(id));
+      const result = await http.post<{ success?: boolean }>(
+        ENDPOINTS.agentTasks.cancel(id),
+      );
+      if (result && result.success === false) {
+        throw new Error(i18n.t("agent.cancelTaskFailed"));
+      }
     } catch (e) {
       handleClientError(e, { module: "services:agent", action: "cancelTask" });
       throw e;

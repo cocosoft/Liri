@@ -58,11 +58,29 @@ export async function handleCancelAgentTask(
   taskId: string
 ): Promise<void> {
   try {
-    const { coordinator } =
-      await import('@openliri/service/runtime/coordinator');
-    const success = coordinator.stopTask(taskId);
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ success, taskId }));
+    const coreAPI = getCoreAPI();
+    const cancelled = await coreAPI.cancelAgentTask(taskId);
+    if (cancelled) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, taskId }));
+      return;
+    }
+
+    const taskOps = await coreAPI.getTaskOpsPort();
+    const state = await taskOps.getTaskState(taskId);
+    if (!state) {
+      sendApiError(res, {
+        status: 404,
+        code: 'not_found',
+        message: 'Task not found',
+      });
+      return;
+    }
+    sendApiError(res, {
+      status: 409,
+      code: 'conflict',
+      message: 'Task is not cancellable',
+    });
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {

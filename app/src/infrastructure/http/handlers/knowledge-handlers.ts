@@ -701,7 +701,6 @@ export async function handleUpdateKnowledge(
     sendError(res, err);
   }
 }
-
 /**
  * 处理删除知识条目请求
  * knowledgeId 为 docPath（相对路径），从知识库根目录删除文件
@@ -714,19 +713,19 @@ export async function handleDeleteKnowledge(
   try {
     const { unlink } = await import('fs/promises');
     const { existsSync } = await import('fs');
-
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     // KB-DOC（2026-08-27）：knowledgeId 来自 URL，直接 join 可 ../ 逃逸根目录越权删除
     const filePath = await assertDocPathWithin(
       await kops.getDefaultKnowledgeRoot(),
       knowledgeId
     );
-
-    if (existsSync(filePath)) {
-      await unlink(filePath);
-      await getCoreAPI().clearKnowledgeDocsCache();
+    if (!existsSync(filePath)) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: '文档不存在' } }));
+      return;
     }
-
+    await unlink(filePath);
+    await getCoreAPI().clearKnowledgeDocsCache();
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
     broadcastEvent('knowledge:deleted', { id: knowledgeId });
@@ -933,6 +932,7 @@ export async function handleSaveFromChat(
     const ALLOWED_SOURCES = new Set(['chat-save', 'quick-note']);
     const sourceValue = ALLOWED_SOURCES.has(source) ? source : 'chat-save';
     const { writeFile, mkdir } = await import('fs/promises');
+    const { existsSync } = await import('fs');
     const { join } = await import('path');
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     // B-D1 修复：baseName 必须经路径穿越清洗（base 为自由文本，可注入 ../../xxx）
@@ -941,6 +941,7 @@ export async function handleSaveFromChat(
     await mkdir(baseDir, { recursive: true });
     const fileName = `${sanitizeFileName(title) || '未命名文档'}.md`;
     const filePath = join(baseDir, fileName);
+    const action = existsSync(filePath) ? 'updated' : 'created';
     const now = new Date().toISOString();
     const frontmatter = [
       '---',
@@ -961,8 +962,8 @@ export async function handleSaveFromChat(
     const fileContent = `${frontmatter}\n\n${content}\n`;
     await writeFile(filePath, fileContent, 'utf-8');
     await getCoreAPI().clearKnowledgeDocsCache();
-    broadcastEvent('knowledge:created', { id: join(baseName, fileName) });
-    publishKnowledgeChanged('created', filePath);
+    broadcastEvent(`knowledge:${action}`, { id: join(baseName, fileName) });
+    publishKnowledgeChanged(action, filePath);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -1001,7 +1002,6 @@ export async function handleKnowledgeUpload(
       tags,
       category,
     } = JSON.parse(body);
-
     if (!rawBaseName || !filename || !data) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(
@@ -1011,30 +1011,27 @@ export async function handleKnowledgeUpload(
       );
       return;
     }
-
     // KB-P0-3（2026-08-27）：baseName 为自由文本，直接 join 可注入 ../../xxx 逃逸
     // 知识库根目录写任意位置——解构后统一清洗，后续所有 baseName 引用均为安全值
     const baseName = sanitizeBaseName(rawBaseName);
-
     const { writeFile, mkdir } = await import('fs/promises');
+    const { existsSync } = await import('fs');
     const { join, extname, basename } = await import('path');
-
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const knowledgeRoot = await kops.getDefaultKnowledgeRoot();
-
     const safeName = sanitizeFileName(filename);
     const ext = extname(filename).toLowerCase();
-
     const baseDir = join(knowledgeRoot, baseName);
     const now = new Date().toISOString();
     const tagList = Array.isArray(tags) ? tags : [];
-
     let docRelativePath: string;
+    let uploadAction: 'created' | 'updated' = 'created';
     const rawBuffer = Buffer.from(data, 'base64');
 
     if (ext === '.md') {
       docRelativePath = join(baseName, safeName);
       const fullPath = join(knowledgeRoot, docRelativePath);
+      uploadAction = existsSync(fullPath) ? 'updated' : 'created';
 
       await mkdir(baseDir, { recursive: true });
 
@@ -1107,6 +1104,7 @@ export async function handleKnowledgeUpload(
       // 6. 创建知识文档，frontmatter 包含 originalFile 追溯信息
       docRelativePath = join(baseName, `${nameStem}.md`);
       const fullPath = join(knowledgeRoot, docRelativePath);
+      uploadAction = existsSync(fullPath) ? 'updated' : 'created';
       const docContent = [
         '---',
         `title: ${yamlQuote(nameStem)}`,
@@ -1143,7 +1141,7 @@ export async function handleKnowledgeUpload(
 
       docRelativePath = join(baseName, `${safeName}.md`);
       const fullPath = join(knowledgeRoot, docRelativePath);
-
+      uploadAction = existsSync(fullPath) ? 'updated' : 'created';
       const frontmatter = [
         '---',
         `title: ${yamlQuote(safeName)}`,
@@ -1170,8 +1168,8 @@ export async function handleKnowledgeUpload(
     }
 
     await getCoreAPI().clearKnowledgeDocsCache();
-    broadcastEvent('knowledge:created', { id: docRelativePath });
-    publishKnowledgeChanged('created', join(knowledgeRoot, docRelativePath));
+    broadcastEvent(`knowledge:${uploadAction}`, { id: docRelativePath });
+    publishKnowledgeChanged(uploadAction, join(knowledgeRoot, docRelativePath));
     if (ext !== '.md') {
       notifyFileChanged();
     }
@@ -1552,7 +1550,7 @@ export async function handleImportFromFile(
 
     const docPath = join(targetBase, `${stem}.md`);
     const fullPath = join(knowledgeRoot, docPath);
-
+    const importAction = existsSync(fullPath) ? 'updated' : 'created';
     const tagList = Array.isArray(tags) ? tags : [];
     const now = new Date().toISOString();
 
@@ -1583,8 +1581,8 @@ export async function handleImportFromFile(
     }
 
     await getCoreAPI().clearKnowledgeDocsCache();
-    broadcastEvent('knowledge:created', { id: docPath });
-    publishKnowledgeChanged('created', fullPath);
+    broadcastEvent(`knowledge:${importAction}`, { id: docPath });
+    publishKnowledgeChanged(importAction, fullPath);
     // P1-2：登记原文件「已入知识库」（原文件在 FileRegistry 登记过才命中；失败不影响导入）
     try {
       const { FileRegistry } =

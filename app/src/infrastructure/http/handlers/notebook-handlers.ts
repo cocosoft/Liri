@@ -262,17 +262,22 @@ export async function handleCreateNotebook(
       typeof body.title === 'string' ? body.title.trim() : '';
     const title = trimmedTitle || '未命名笔记';
     const notebook = notebookManager.createNotebook(title) as NotebookImpl;
-    notebook.metadata = {
-      ...notebook.metadata,
-      [NOTE_METADATA_KEY]: true,
-      liriSource: normalizeNoteSource(body.source),
-      liriScope: normalizeNoteScope(body.scope),
-      liriTags: normalizeNoteTags(body.tags),
-    };
-    notebook.addCell(
-      new MarkdownCellImpl(`cell-${Date.now()}-${randomIdSuffix(9)}`, content)
-    );
-    notebookManager.saveNotebook(notebook);
+    try {
+      notebook.metadata = {
+        ...notebook.metadata,
+        [NOTE_METADATA_KEY]: true,
+        liriSource: normalizeNoteSource(body.source),
+        liriScope: normalizeNoteScope(body.scope),
+        liriTags: normalizeNoteTags(body.tags),
+      };
+      notebook.addCell(
+        new MarkdownCellImpl(`cell-${Date.now()}-${randomIdSuffix(9)}`, content)
+      );
+      notebookManager.saveNotebook(notebook);
+    } catch (saveErr) {
+      notebookManager.forgetNotebook(notebook.id);
+      throw saveErr;
+    }
     await appendNoteAudit({
       timestamp: Date.now(),
       action: 'create',

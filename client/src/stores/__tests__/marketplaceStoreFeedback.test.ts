@@ -496,6 +496,37 @@ describe("MCP 市场 store 结果反馈", () => {
     expect(useMCPStore.getState().allTools[0]?.serverEnabled).toBe(false);
   });
 
+  it("分类与第三方来源筛选保持不变量", () => {
+    useMCPStore.setState({
+      filters: { search: "", registry: "official", sourceRegistry: "github" },
+    });
+    useMCPStore.getState().setFilters({ registry: "official" });
+    expect(useMCPStore.getState().filters.sourceRegistry).toBe("");
+
+    useMCPStore.getState().setFilters({ sourceRegistry: "github" });
+    expect(useMCPStore.getState().filters.registry).toBe("third_party");
+
+    useMCPStore.setState({
+      filters: { search: "", registry: "official", sourceRegistry: "github" },
+    });
+    useMCPStore.getState().setSourceRegistry("github");
+    expect(useMCPStore.getState().filters).toEqual({
+      search: "",
+      registry: "third_party",
+      sourceRegistry: "github",
+    });
+
+    useMCPStore.getState().setFilters({
+      registry: "official",
+      sourceRegistry: "github",
+    });
+    expect(useMCPStore.getState().filters).toEqual({
+      search: "",
+      registry: "official",
+      sourceRegistry: "github",
+    });
+  });
+
   it("toggleTool 操作中幂等防并发", async () => {
     let resolveToggle!: (value: unknown) => void;
     const pending = new Promise((resolve) => {

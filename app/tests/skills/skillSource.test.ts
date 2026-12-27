@@ -10,7 +10,7 @@ import {
   spyOn,
   test,
 } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type http from 'node:http';
@@ -94,8 +94,12 @@ function setUserDataDirCleanup(): void {
   // 本文件未覆盖 userDataDir，无需恢复
 }
 
-const { handleAddSkillSource, handleRemoveSkillSource, handleSkillSources } =
-  await import('../../src/infrastructure/http/handlers/skills-handlers');
+const {
+  handleAddSkillSource,
+  handleRemoveSkillSource,
+  handleSkillSources,
+  handleRecommendedSkills,
+} = await import('../../src/infrastructure/http/handlers/skills-handlers');
 
 function makeReq(body?: unknown): http.IncomingMessage {
   const bodyJson = body === undefined ? '' : JSON.stringify(body);
@@ -214,6 +218,22 @@ describe('SkillSearchEngine 来源映射（#150）', () => {
       }
     }
   });
+
+  test('历史遗留的内置同名自定义源可删除', () => {
+    writeFileSync(
+      join(root, 'sources.json'),
+      JSON.stringify([
+        { name: 'clawhub', url: 'https://legacy.example.com', addedAt: 1 },
+      ]),
+      'utf-8'
+    );
+    const legacyEngine = new SkillSearchEngine(makeAdapter('clawhub'));
+    legacyEngine.removeCustomSource('clawhub');
+    expect(
+      JSON.parse(readFileSync(join(root, 'sources.json'), 'utf-8'))
+    ).toEqual([]);
+    expect(() => legacyEngine.removeCustomSource('clawhub')).toThrow();
+  });
 });
 
 describe('技能自定义源 HTTP 错误语义（#150）', () => {
@@ -248,6 +268,32 @@ describe('技能自定义源 HTTP 错误语义（#150）', () => {
     const { res, read } = makeRes();
     await handleRemoveSkillSource(makeReq(), res, '%E0%A4%A');
     expect(read().status).toBe(400);
+  });
+
+  test('推荐接口 limit 归一化', async () => {
+    adapterStub = {
+      getSearchEngine: () => engine,
+      getInstalledSkills: async () => [],
+    } as never;
+    const cases: Array<[string, number]> = [
+      ['-2', 1],
+      ['abc', 4],
+      ['999', 4],
+      ['2', 2],
+    ];
+    for (const [limit, expected] of cases) {
+      const { res, read } = makeRes();
+      const req = {
+        ...makeReq(),
+        url: `/v1/skills/recommended?limit=${limit}`,
+        headers: { host: 'localhost' },
+      } as http.IncomingMessage;
+      await handleRecommendedSkills(req, res);
+      expect(read().status).toBe(200);
+      expect((read().body.recommended as unknown[] | undefined)?.length).toBe(
+        expected
+      );
+    }
   });
 
   test('删除不存在或内置来源返回 400 机器可读错误', async () => {

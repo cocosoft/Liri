@@ -1037,7 +1037,10 @@ export async function handleRecommendedSkills(
 ): Promise<void> {
   try {
     const urlObj = new URL(req.url!, `http://${req.headers.host}`);
-    const limit = parseInt(urlObj.searchParams.get('limit') || '10', 10);
+    const parsedLimit = parseInt(urlObj.searchParams.get('limit') || '10', 10);
+    const limit = Number.isFinite(parsedLimit)
+      ? Math.min(100, Math.max(1, parsedLimit))
+      : 10;
 
     const adapter = await getClawHubAdapter();
     const installed = await adapter.getInstalledSkills();

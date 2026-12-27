@@ -34,6 +34,99 @@ describe("SessionsTab 刷新与导出", () => {
     vi.restoreAllMocks();
   });
 
+  it("加载更多挂起期间搜索变更后分页按钮恢复可用", async () => {
+    const getSessions = vi.mocked(monitorService.getSessions);
+    getSessions.mockReset();
+    let resolveLoadMore:
+      | ((value: {
+          sessions: Array<{
+            sessionId: string;
+            title: string;
+            totalRequests: number;
+            totalTokens: number;
+            totalCostUsd: number;
+            firstCallAt: string;
+            lastCallAt: string;
+            models: string[];
+          }>;
+          total: number;
+        }) => void)
+      | undefined;
+    const pendingLoadMore = new Promise<{
+      sessions: Array<{
+        sessionId: string;
+        title: string;
+        totalRequests: number;
+        totalTokens: number;
+        totalCostUsd: number;
+        firstCallAt: string;
+        lastCallAt: string;
+        models: string[];
+      }>;
+      total: number;
+    }>((resolve) => {
+      resolveLoadMore = resolve;
+    });
+    const makeSession = (sessionId: string, title: string) => ({
+      sessionId,
+      title,
+      totalRequests: 1,
+      totalTokens: 100,
+      totalCostUsd: 0.1,
+      firstCallAt: "2026-12-26T10:00:00.000Z",
+      lastCallAt: "2026-12-26T10:00:00.000Z",
+      models: ["model-a"],
+    });
+    getSessions
+      .mockResolvedValueOnce({
+        sessions: [makeSession("sess-1", "First Session")],
+        total: 3,
+      })
+      .mockReturnValueOnce(pendingLoadMore)
+      .mockResolvedValueOnce({
+        sessions: [makeSession("sess-2", "Refreshed Session")],
+        total: 3,
+      });
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/logs?tab=sessions"]}>
+        <SessionsTab isDark={false} />
+      </MemoryRouter>,
+    );
+
+    try {
+      await waitFor(() =>
+        expect(screen.getByText("First Session")).toBeInTheDocument(),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "加载更多会话" }));
+      await waitFor(() => expect(getSessions).toHaveBeenCalledTimes(2));
+
+      const searchInput = screen.getByPlaceholderText(/搜索/);
+      fireEvent.change(searchInput, { target: { value: "beta" } });
+      fireEvent.keyDown(searchInput, { key: "Enter" });
+      await waitFor(() =>
+        expect(screen.getByText("Refreshed Session")).toBeInTheDocument(),
+      );
+      expect(getSessions).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: "beta" }),
+      );
+      const loadMore = await screen.findByRole("button", {
+        name: "加载更多会话",
+      });
+      expect(loadMore).toBeEnabled();
+
+      resolveLoadMore?.({
+        sessions: [makeSession("sess-3", "Stale Session")],
+        total: 4,
+      });
+      await waitFor(() =>
+        expect(screen.queryByText("Stale Session")).not.toBeInTheDocument(),
+      );
+      unmount();
+    } finally {
+      getSessions.mockReset();
+    }
+  });
+
   it("刷新按当前搜索重新请求，导出当前筛选 JSON 并清理资源", async () => {
     const originalCreate = URL.createObjectURL;
     const originalRevoke = URL.revokeObjectURL;

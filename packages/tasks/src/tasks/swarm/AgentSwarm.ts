@@ -613,6 +613,9 @@ export class AgentSwarm {
         DEFAULT_SWARM_VERIFY_RETRY_TOKEN_BUDGET;
       const taskById = new Map(tasks.map((t) => [t.id, t]));
       let retryTokens = 0;
+      // issue #663：回灌重试预算的「检查 + 执行 + 累加」必须串行（初始 verifier 仍并发），
+      // 否则并发回调会同时看到 retryTokens=0 而突破 verifyRetryTokenBudget。
+      let retryChain: Promise<void> = Promise.resolve();
 
       await runBatched(
         workerResults.filter((r) => r.success),
@@ -642,21 +645,26 @@ export class AgentSwarm {
           // E-1：仅「verifier 的明确拒绝」值得回灌；fail-closed 兜底文案不含可执行信息
           if (verdict.pass || verdict.explicit !== true) return;
           if (!retryEnabled || signal?.aborted) return;
-          if (retryTokens >= retryBudget) {
-            logger.warn('swarm 回灌重试跳过：已达 token 上限', {
-              taskId: r.id,
-              retryTokens,
-              retryBudget,
+          const runRetry = async (): Promise<void> => {
+            if (retryTokens >= retryBudget) {
+              logger.warn('swarm 回灌重试跳过：已达 token 上限', {
+                taskId: r.id,
+                retryTokens,
+                retryBudget,
+              });
+              return;
+            }
+            retryTokens += await retryWorkerOnce({
+              worker: r,
+              task: taskById.get(r.id),
+              blackboard,
+              executor,
+              isolation,
             });
-            return;
-          }
-          retryTokens += await retryWorkerOnce({
-            worker: r,
-            task: taskById.get(r.id),
-            blackboard,
-            executor,
-            isolation,
-          });
+          };
+          const scheduledRetry = retryChain.then(runRetry, runRetry);
+          retryChain = scheduledRetry.catch(() => undefined);
+          await scheduledRetry;
         },
         signal,
         budgetSessionId

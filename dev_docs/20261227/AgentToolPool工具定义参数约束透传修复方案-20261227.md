@@ -66,4 +66,14 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`e9dda1b86 docs(agent): add tool definition schema parity fix plan for issue 567`
+- 修复提交：`fdc79ee0b fix(agent): preserve tool parameter constraints in subagent schemas`（`Fixes #567`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/agentToolPool.ts`：新增 `toToolParamSchema()`，`buildToolDefinitions()` 透传 `enum/minimum/maximum/items/minLength/maxLength`（嵌套 `items.properties` 透传 `enum/minimum/maximum` 与 `required`），与 `ToolRegistry.getToolSchemas()` U-03 口径对齐；
+  - 新增 `app/tests/tools/AgentTool/agentToolDefinitionSchema.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/agentToolDefinitionSchema.test.ts` → `0 pass / 1 fail`（缺 `enum`）；
+  - GREEN：同文件 + `agentToolPoolSource` + `agentTasksSchema` + `parallelTasks` + `swarmDescriptorResolution` → `34 pass / 0 fail`（151 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

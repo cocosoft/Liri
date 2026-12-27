@@ -14,6 +14,12 @@ import { describe, expect, test, beforeEach, afterEach } from 'bun:test';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import { EventStatus } from './types';
+import {
+  CalendarEvents,
+  getCalendarEventBus,
+  type CalendarEventUpdatedPayload,
+} from './CalendarEventBus';
 
 const testHome = path.join(os.tmpdir(), 'pyapp-cal-test-' + Date.now());
 const HOME_KEY = 'LIRI_HOME';
@@ -170,6 +176,62 @@ describe('CalendarTool', () => {
     const listed = (await cal.list()).find((e) => e.id === event.id);
     expect(listed?.summary).toBe('改期后');
     expect(listed?.reminderMinutes).toEqual([30]);
+  });
+
+  test('updateStatus 发布带状态的 EVENT_UPDATED 并维护 completedAt', async () => {
+    const { CalendarTool } = await import('./CalendarTool');
+    const cal = new CalendarTool();
+    const event = await cal.add({
+      summary: '完成态测试',
+      start: '2026-07-20T09:00:00Z',
+      end: '2026-07-20T10:00:00Z',
+    });
+    const updates: CalendarEventUpdatedPayload[] = [];
+    const sub = getCalendarEventBus().subscribe(
+      CalendarEvents.EVENT_UPDATED,
+      (payload) => {
+        updates.push(payload as CalendarEventUpdatedPayload);
+      }
+    );
+    try {
+      const done = await cal.updateStatus(event.id, EventStatus.COMPLETED);
+      expect(done.completedAt).toBeTruthy();
+      expect(updates).toHaveLength(1);
+      expect(updates[0]!.prevEvent.status).toBe(EventStatus.PENDING);
+      expect(updates[0]!.newEvent.status).toBe(EventStatus.COMPLETED);
+
+      const reopened = await cal.updateStatus(event.id, EventStatus.PENDING);
+      expect(reopened.completedAt).toBeUndefined();
+      expect(updates).toHaveLength(2);
+      expect(updates[1]!.prevEvent.status).toBe(EventStatus.COMPLETED);
+      expect(updates[1]!.newEvent.status).toBe(EventStatus.PENDING);
+
+      const listed = (await cal.list()).find((e) => e.id === event.id);
+      expect(listed?.status).toBe(EventStatus.PENDING);
+      expect(listed?.completedAt).toBeUndefined();
+    } finally {
+      sub.unsubscribe();
+    }
+  });
+
+  test('update 改状态：completed 写 completedAt，切离 completed 清空', async () => {
+    const { CalendarTool } = await import('./CalendarTool');
+    const cal = new CalendarTool();
+    const event = await cal.add({
+      summary: '编辑状态测试',
+      start: '2026-07-20T09:00:00Z',
+      end: '2026-07-20T10:00:00Z',
+    });
+
+    await cal.update(event.id, { status: EventStatus.COMPLETED });
+    const done = (await cal.list()).find((e) => e.id === event.id);
+    expect(done?.status).toBe(EventStatus.COMPLETED);
+    expect(done?.completedAt).toBeTruthy();
+
+    await cal.update(event.id, { status: EventStatus.CANCELLED });
+    const cancelled = (await cal.list()).find((e) => e.id === event.id);
+    expect(cancelled?.status).toBe(EventStatus.CANCELLED);
+    expect(cancelled?.completedAt).toBeUndefined();
   });
 
   test('list 按文件系统遍历（无排序保证），handler 层应自行排序', async () => {

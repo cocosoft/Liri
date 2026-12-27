@@ -5,6 +5,7 @@
 
 import { EventBusImpl } from '@openliri/kernel/events/EventBus';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
+import type { EventStatus } from './types';
 const logger = getLogger('calendar:eventBus');
 
 /** 日历事件类型 */
@@ -28,6 +29,7 @@ export interface CalendarEventCreatedPayload {
     end: string;
     description?: string;
     location?: string;
+    status?: EventStatus;
   };
   sessionId?: string;
   toolCallId?: string;
@@ -44,6 +46,7 @@ export interface CalendarEventUpdatedPayload {
     end: string;
     description?: string;
     location?: string;
+    status?: EventStatus;
     reminderMinutes?: number[];
   };
   newEvent: {
@@ -53,6 +56,7 @@ export interface CalendarEventUpdatedPayload {
     end: string;
     description?: string;
     location?: string;
+    status?: EventStatus;
     reminderMinutes?: number[];
   };
 }

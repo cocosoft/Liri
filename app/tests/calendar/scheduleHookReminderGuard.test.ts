@@ -23,6 +23,7 @@ import {
   type CalendarEventUpdatedPayload,
 } from '@openliri/office/calendar/CalendarEventBus';
 import { CronJobStore } from '../../src/tasks/cron/CronJobStore';
+import { EventStatus } from '@openliri/office/calendar/types';
 
 const MINUTE = 60 * 1000;
 
@@ -83,7 +84,8 @@ async function withHook(
 function createdPayload(
   id: string,
   startOffsetMs: number,
-  reminderMinutes?: number[]
+  reminderMinutes?: number[],
+  status?: EventStatus
 ): CalendarEventCreatedPayload {
   const start = new Date(Date.now() + startOffsetMs);
   return {
@@ -92,6 +94,7 @@ function createdPayload(
       summary: `日程 ${id}`,
       start: start.toISOString(),
       end: new Date(start.getTime() + 30 * MINUTE).toISOString(),
+      ...(status ? { status } : {}),
     },
     reminderMinutes,
   };
@@ -273,6 +276,126 @@ describe('ScheduleHook 提醒过期守卫', () => {
       expect(jobs.map((j) => j.id)).toEqual([
         'cal-reminder-ev-change-minutes-45m',
       ]);
+    });
+  });
+
+  test('标记完成 ⇒ 删除提醒且不重建；终态下改时间也不重建', async () => {
+    await withHook(async ({ hook, store }) => {
+      const created = createdPayload('ev-complete', 180 * MINUTE, [15]);
+      await hook.onCalendarCreated(created);
+      expect(await store.loadJobs({})).toHaveLength(1);
+
+      await hook.onCalendarUpdated({
+        prevEvent: {
+          ...created.event,
+          status: EventStatus.PENDING,
+          reminderMinutes: [15],
+        },
+        newEvent: {
+          ...created.event,
+          status: EventStatus.COMPLETED,
+          reminderMinutes: [15],
+        },
+      });
+      expect(await store.loadJobs({})).toHaveLength(0);
+
+      // 终态下即使改时间也不重建提醒
+      const newStart = new Date(Date.now() + 240 * MINUTE);
+      await hook.onCalendarUpdated({
+        prevEvent: {
+          ...created.event,
+          status: EventStatus.COMPLETED,
+          reminderMinutes: [15],
+        },
+        newEvent: {
+          ...created.event,
+          status: EventStatus.COMPLETED,
+          start: newStart.toISOString(),
+          end: new Date(newStart.getTime() + 30 * MINUTE).toISOString(),
+          reminderMinutes: [15],
+        },
+      });
+      expect(await store.loadJobs({})).toHaveLength(0);
+    });
+  });
+
+  test('标记取消 ⇒ 删除提醒', async () => {
+    await withHook(async ({ hook, store }) => {
+      const created = createdPayload('ev-cancel', 180 * MINUTE, [30]);
+      await hook.onCalendarCreated(created);
+      expect(await store.loadJobs({})).toHaveLength(1);
+
+      await hook.onCalendarUpdated({
+        prevEvent: {
+          ...created.event,
+          status: EventStatus.IN_PROGRESS,
+          reminderMinutes: [30],
+        },
+        newEvent: {
+          ...created.event,
+          status: EventStatus.CANCELLED,
+          reminderMinutes: [30],
+        },
+      });
+      expect(await store.loadJobs({})).toHaveLength(0);
+    });
+  });
+
+  test('完成/取消恢复为待办 ⇒ 重建提醒', async () => {
+    await withHook(async ({ hook, store }) => {
+      const created = createdPayload('ev-reopen', 180 * MINUTE, [30]);
+      await hook.onCalendarCreated(created);
+
+      await hook.onCalendarUpdated({
+        prevEvent: {
+          ...created.event,
+          status: EventStatus.PENDING,
+          reminderMinutes: [30],
+        },
+        newEvent: {
+          ...created.event,
+          status: EventStatus.COMPLETED,
+          reminderMinutes: [30],
+        },
+      });
+      expect(await store.loadJobs({})).toHaveLength(0);
+
+      await updateAndWaitRebuild(hook, {
+        prevEvent: {
+          ...created.event,
+          status: EventStatus.COMPLETED,
+          reminderMinutes: [30],
+        },
+        newEvent: {
+          ...created.event,
+          status: EventStatus.PENDING,
+          reminderMinutes: [30],
+        },
+      });
+      const jobs = await store.loadJobs({});
+      expect(jobs.map((j) => j.id)).toEqual(['cal-reminder-ev-reopen-30m']);
+    });
+  });
+
+  test('新建即已完成/取消 ⇒ 不创建提醒', async () => {
+    await withHook(async ({ hook, store }) => {
+      await hook.onCalendarCreated(
+        createdPayload(
+          'ev-born-done',
+          180 * MINUTE,
+          [15],
+          EventStatus.COMPLETED
+        )
+      );
+      await hook.onCalendarCreated(
+        createdPayload(
+          'ev-born-cancel',
+          180 * MINUTE,
+          [15],
+          EventStatus.CANCELLED
+        )
+      );
+      expect(await store.loadJobs({})).toHaveLength(0);
     });
   });
 

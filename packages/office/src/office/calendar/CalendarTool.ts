@@ -117,6 +117,7 @@ export class CalendarTool {
           end: event.end,
           description: event.description,
           location: event.location,
+          status: event.status,
         },
         sessionId: args.sessionId,
         toolCallId: args.toolCallId,
@@ -150,7 +151,26 @@ export class CalendarTool {
     }
 
     const previousEvent = events[idx];
-    events[idx] = { ...previousEvent, ...updates, id: previousEvent.id };
+    const merged: CalendarEvent = {
+      ...previousEvent,
+      ...updates,
+      id: previousEvent.id,
+    };
+    if (updates.status !== undefined) {
+      const now = new Date().toISOString();
+      merged.statusUpdatedAt = now;
+      if (updates.status === EventStatus.COMPLETED) {
+        if (
+          previousEvent.status !== EventStatus.COMPLETED ||
+          !merged.completedAt
+        ) {
+          merged.completedAt = now;
+        }
+      } else {
+        delete merged.completedAt;
+      }
+    }
+    events[idx] = merged;
 
     // 重新导出并写入
     const icsContent = this.parser.export(events);
@@ -227,19 +247,36 @@ export class CalendarTool {
       throw new Error(`日程 ${id} 不存在于 .ics 文件中`);
     }
 
+    const previousEvent = events[idx];
     const now = new Date().toISOString();
-    events[idx].status = status;
-    events[idx].statusUpdatedAt = now;
+    const nextEvent: CalendarEvent = {
+      ...previousEvent,
+      status,
+      statusUpdatedAt: now,
+    };
     if (status === EventStatus.COMPLETED) {
-      events[idx].completedAt = now;
+      nextEvent.completedAt = now;
+    } else {
+      delete nextEvent.completedAt;
     }
+    events[idx] = nextEvent;
 
     // 写回该文件中的所有事件
     const icsContent = this.parser.export(events);
     fs.writeFileSync(filePath, icsContent, 'utf-8');
 
+    // 发布状态更新事件（供 ScheduleHook 在完成/取消时移除提醒、恢复活跃时重建）
+    try {
+      getCalendarEventBus().publish(CalendarEvents.EVENT_UPDATED, {
+        prevEvent: this.toUpdatedEventPayload(previousEvent),
+        newEvent: this.toUpdatedEventPayload(nextEvent),
+      });
+    } catch (err) {
+      logger.warn('状态更新事件发布失败（非阻塞）', { error: String(err) });
+    }
+
     logger.info('日程状态已更新', { id, status });
-    return events[idx];
+    return nextEvent;
   }
 
   /**
@@ -317,6 +354,7 @@ export class CalendarTool {
       end: event.end,
       description: event.description,
       location: event.location,
+      status: event.status,
       reminderMinutes: event.reminderMinutes,
     };
   }

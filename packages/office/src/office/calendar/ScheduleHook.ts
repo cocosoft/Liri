@@ -22,6 +22,7 @@ import {
   type CronStateChangedPayload,
 } from './CalendarEventBus';
 import { AIScheduleIndex } from './AIScheduleIndex';
+import { EventStatus } from './types';
 
 const logger = getLogger('calendar:scheduleHook');
 
@@ -175,60 +176,68 @@ export class ScheduleHook {
       // 创建 Cron 提醒任务
       const minutes = reminderMinutes ?? [15];
       const reminderCronJobIds: string[] = [];
-      // 提醒时间已过 ⇒ 不再建任务。补建/改期到过去时会命中：
-      // `completed` 的一次性作业不会被调度器回收，且 API 把它映射为 idle，
-      // 残留会永久出现在「定时任务」列表里（2026-11-03 实测 5 条）。
-      const nowMs = Date.now();
+      const skipReminders = this.isTerminalStatus(event.status);
+      if (skipReminders) {
+        logger.info('日程已完成/取消，跳过提醒创建', {
+          eventId: event.id,
+          status: event.status,
+        });
+      } else {
+        // 提醒时间已过 ⇒ 不再建任务。补建/改期到过去时会命中：
+        // `completed` 的一次性作业不会被调度器回收，且 API 把它映射为 idle，
+        // 残留会永久出现在「定时任务」列表里（2026-11-03 实测 5 条）。
+        const nowMs = Date.now();
 
-      for (const minsBefore of minutes) {
-        const reminderTime = new Date(
-          new Date(event.start).getTime() - minsBefore * 60 * 1000
-        );
+        for (const minsBefore of minutes) {
+          const reminderTime = new Date(
+            new Date(event.start).getTime() - minsBefore * 60 * 1000
+          );
 
-        if (reminderTime.getTime() <= nowMs) {
-          logger.info('跳过已过期的日程提醒', {
-            eventId: event.id,
-            minsBefore,
-            reminderTime: reminderTime.toISOString(),
-          });
-          continue;
-        }
+          if (reminderTime.getTime() <= nowMs) {
+            logger.info('跳过已过期的日程提醒', {
+              eventId: event.id,
+              minsBefore,
+              reminderTime: reminderTime.toISOString(),
+            });
+            continue;
+          }
 
-        const jobId = `cal-reminder-${event.id}-${minsBefore}m`;
+          const jobId = `cal-reminder-${event.id}-${minsBefore}m`;
 
-        try {
-          await this.cronStore.upsertJob({
-            id: jobId,
-            name: `提醒: ${event.summary}`,
-            prompt: `日程"${event.summary}"将在 ${minsBefore} 分钟后开始`,
-            skills: [],
-            schedule: {
-              kind: 'once',
-              display: `${minsBefore}分钟前提醒`,
-              runAt: reminderTime.toISOString(),
-            },
-            repeat: { times: 1, completed: 0 },
-            enabled: true,
-            state: 'scheduled',
-            createdAt: new Date().toISOString(),
-            nextRunAt: reminderTime.toISOString(),
-            deliver: 'local',
-            silent: false,
-          });
-          reminderCronJobIds.push(jobId);
-        } catch (cronErr) {
-          logger.warn('Cron 提醒创建失败', {
-            eventId: event.id,
-            minsBefore,
-            error: String(cronErr),
-          });
+          try {
+            await this.cronStore.upsertJob({
+              id: jobId,
+              name: `提醒: ${event.summary}`,
+              prompt: `日程"${event.summary}"将在 ${minsBefore} 分钟后开始`,
+              skills: [],
+              schedule: {
+                kind: 'once',
+                display: `${minsBefore}分钟前提醒`,
+                runAt: reminderTime.toISOString(),
+              },
+              repeat: { times: 1, completed: 0 },
+              enabled: true,
+              state: 'scheduled',
+              createdAt: new Date().toISOString(),
+              nextRunAt: reminderTime.toISOString(),
+              deliver: 'local',
+              silent: false,
+            });
+            reminderCronJobIds.push(jobId);
+          } catch (cronErr) {
+            logger.warn('Cron 提醒创建失败', {
+              eventId: event.id,
+              minsBefore,
+              error: String(cronErr),
+            });
 
-          if (sessionId) {
-            const entryId = `ais-${event.id}`;
-            await this.aiIndex.setHookError(
-              entryId,
-              `提醒(${minsBefore}分钟前)创建失败: ${String(cronErr)}`
-            );
+            if (sessionId) {
+              const entryId = `ais-${event.id}`;
+              await this.aiIndex.setHookError(
+                entryId,
+                `提醒(${minsBefore}分钟前)创建失败: ${String(cronErr)}`
+              );
+            }
           }
         }
       }
@@ -236,7 +245,7 @@ export class ScheduleHook {
       logger.info('日程提醒已创建', {
         eventId: event.id,
         reminderCount: reminderCronJobIds.length,
-        totalRequested: minutes.length,
+        totalRequested: skipReminders ? 0 : minutes.length,
       });
 
       // 桥接写入通知中心（fire-and-forget，失败不影响主流程）
@@ -263,9 +272,28 @@ export class ScheduleHook {
         prevEvent.reminderMinutes,
         newEvent.reminderMinutes
       );
+      const statusChanged = prevEvent.status !== newEvent.status;
+      const newTerminal = this.isTerminalStatus(newEvent.status);
+      const prevTerminal = this.isTerminalStatus(prevEvent.status);
+      const contentChanged = timeChanged || summaryChanged || reminderChanged;
 
-      // 时间 / 标题 / 提醒分钟数任一变化都重建提醒，避免旧作业名称或分钟数残留
-      if (timeChanged || summaryChanged || reminderChanged) {
+      // 已完成/已取消：删除提醒且不重建（即使时间/标题同时变化）
+      if (newTerminal) {
+        if (statusChanged || contentChanged) {
+          await this.deleteRemindersForEvent(prevEvent.id);
+          if (statusChanged) {
+            logger.info('日程进入完成/取消状态，已移除提醒', {
+              eventId: newEvent.id,
+              status: newEvent.status,
+            });
+          }
+        }
+        return;
+      }
+
+      // 时间 / 标题 / 提醒分钟数变化，或从终态恢复活跃，重建提醒
+      const reactivated = statusChanged && prevTerminal;
+      if (contentChanged || reactivated) {
         // 删除旧提醒
         await this.deleteRemindersForEvent(prevEvent.id);
 
@@ -287,6 +315,7 @@ export class ScheduleHook {
           timeChanged,
           summaryChanged,
           reminderChanged,
+          reactivated,
         });
       }
     } catch (err) {
@@ -295,6 +324,11 @@ export class ScheduleHook {
         eventId: newEvent.id,
       });
     }
+  }
+
+  /** 终态（完成/取消）不应再触发提醒 */
+  private isTerminalStatus(status?: EventStatus): boolean {
+    return status === EventStatus.COMPLETED || status === EventStatus.CANCELLED;
   }
 
   /** 比较两个提醒分钟数数组是否等价（undefined 与 undefined 视为相同） */

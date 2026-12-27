@@ -18,7 +18,10 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { KnowledgeGraph } from './KnowledgeGraph';
 import { normalizeRelationType } from './ontology';
-import { callKnowledgeLlm } from '../llmCall';
+import {
+  callKnowledgeLlm,
+  isKnowledgeLlmBudgetExceededError,
+} from '../llmCall';
 import { extractJsonObjectText } from '../llmJson';
 import type { SchemaContainer } from '../schema/SchemaLoader';
 import type { AIMessage, AIService } from '@openliri/infra/utils/aiContract';
@@ -323,10 +326,13 @@ export async function extractGraph(
 
     return { entities: keptEntities, edges: keptEdges };
   } catch (err) {
-    // 供应商余额/配额不足属于**批次级**故障：所有后续文档同样注定失败 ⇒ 上抛让调用方
-    // 整批快速失败（否则每个文档各失败一次、各刷一条 warn；真机一次编译 43 条）。
-    // 其余错误仍按"跳过该文档"降级，不阻塞编译管线。
-    if (getKnowledgeRuntime().isInsufficientBalanceError(err)) {
+    // 供应商余额/配额不足、知识库 LLM 预算耗尽属于**批次级**故障：所有后续文档
+    // 同样注定失败 ⇒ 上抛让调用方整批快速失败（否则每个文档各失败一次、各刷一条
+    // warn；真机一次编译 43 条）。其余错误仍按"跳过该文档"降级，不阻塞编译管线。
+    if (
+      isKnowledgeLlmBudgetExceededError(err) ||
+      getKnowledgeRuntime().isInsufficientBalanceError(err)
+    ) {
       otel.recordError(span, err as Error);
       throw err;
     }

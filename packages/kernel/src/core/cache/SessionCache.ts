@@ -58,7 +58,11 @@ export class SessionCache<T = unknown> {
       this.sessions.set(sessionId, session);
     }
 
-    if (session.size >= this.options.maxEntriesPerSession) {
+    // 仅新增条目时按容量淘汰最旧项：更新已有 key 不应误删会话内其他缓存
+    if (
+      !session.has(key) &&
+      session.size >= this.options.maxEntriesPerSession
+    ) {
       const oldestKey = session.keys().next().value;
       if (oldestKey !== undefined) {
         session.delete(oldestKey);

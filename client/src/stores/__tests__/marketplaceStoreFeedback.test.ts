@@ -369,6 +369,86 @@ describe("插件市场 store 失败反馈", () => {
     expect(pluginServiceMock.getPendingPlugins).toHaveBeenCalledTimes(1);
   });
 
+  it("能力/配置保存并发时旧请求不提前清空 loadingId", async () => {
+    const capState = (pluginId: string) => ({
+      pluginId,
+      declared: [],
+      granted: [],
+      missing: [],
+      unimplemented: [],
+      available: [],
+      enforced: false,
+    });
+    let resolveCapA!: (value: unknown) => void;
+    let resolveCapB!: (value: unknown) => void;
+    pluginServiceMock.setCapabilities
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveCapA = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveCapB = resolve;
+          }),
+      );
+    const capA = usePluginStore.getState().saveCapabilities("pa", ["x"]);
+    expect(usePluginStore.getState().capabilityLoadingId).toBe("pa");
+    const capB = usePluginStore.getState().saveCapabilities("pb", ["y"]);
+    expect(usePluginStore.getState().capabilityLoadingId).toBe("pb");
+    resolveCapA(capState("pa"));
+    await capA;
+    expect(usePluginStore.getState().capabilityLoadingId).toBe("pb");
+    resolveCapB(capState("pb"));
+    await capB;
+    expect(usePluginStore.getState().capabilityLoadingId).toBeNull();
+    expect(usePluginStore.getState().capabilityStates.pa).toEqual(
+      capState("pa"),
+    );
+    expect(usePluginStore.getState().capabilityStates.pb).toEqual(
+      capState("pb"),
+    );
+
+    const configState = (pluginId: string) => ({
+      pluginId,
+      items: [],
+      values: {},
+    });
+    let resolveCfgA!: (value: unknown) => void;
+    let resolveCfgB!: (value: unknown) => void;
+    pluginServiceMock.setConfig
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveCfgA = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveCfgB = resolve;
+          }),
+      );
+    const cfgA = usePluginStore.getState().saveConfig("pa", { a: 1 });
+    expect(usePluginStore.getState().configSavingId).toBe("pa");
+    const cfgB = usePluginStore.getState().saveConfig("pb", { b: 2 });
+    expect(usePluginStore.getState().configSavingId).toBe("pb");
+    resolveCfgA(configState("pa"));
+    await cfgA;
+    expect(usePluginStore.getState().configSavingId).toBe("pb");
+    resolveCfgB(configState("pb"));
+    await cfgB;
+    expect(usePluginStore.getState().configSavingId).toBeNull();
+    expect(usePluginStore.getState().configStates.pa).toEqual(
+      configState("pa"),
+    );
+    expect(usePluginStore.getState().configStates.pb).toEqual(
+      configState("pb"),
+    );
+  });
+
   it("saveCapabilities 成功返回 true、失败返回 false 并设置 error", async () => {
     const baseState = {
       pluginId: "p",
@@ -1099,6 +1179,23 @@ describe("技能市场自定义源失败反馈", () => {
       useSkillStore.getState().searchResults.map((r) => r.skill.id),
     ).toEqual(["new"]);
     expect(useSkillStore.getState().isLoading).toBe(false);
+  });
+
+  it("自定义源添加/删除成功后清理旧错误", async () => {
+    useSkillStore.setState({ error: "stale" });
+    skillServiceMock.addSource.mockResolvedValue(["hub"]);
+    await useSkillStore
+      .getState()
+      .addCustomSource("hub", "https://hub.example.com");
+    expect(useSkillStore.getState().error).toBeNull();
+    expect(useSkillStore.getState().availableSources).toEqual(["hub"]);
+
+    useSkillStore.setState({ error: "stale", marketSource: "hub" });
+    skillServiceMock.removeSource.mockResolvedValue([]);
+    await useSkillStore.getState().removeCustomSource("hub");
+    expect(useSkillStore.getState().error).toBeNull();
+    expect(useSkillStore.getState().marketSource).toBe("");
+    expect(useSkillStore.getState().availableSources).toEqual([]);
   });
 
   it("addCustomSource/removeCustomSource 失败时抛错并写入 error", async () => {

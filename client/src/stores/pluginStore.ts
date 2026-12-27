@@ -89,6 +89,10 @@ let capabilityLoadSeq = 0;
 const capabilityLoadTokens = new Map<string, number>();
 let configLoadSeq = 0;
 const configLoadTokens = new Map<string, number>();
+let saveCapabilitySeq = 0;
+const saveCapabilityTokens = new Map<string, number>();
+let saveConfigSeq = 0;
+const saveConfigTokens = new Map<string, number>();
 
 export const usePluginStore = create<PluginStoreState>((set, get) => ({
   searchResults: [],
@@ -288,17 +292,21 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   },
 
   saveCapabilities: async (pluginId, granted) => {
+    const token = ++saveCapabilitySeq;
+    saveCapabilityTokens.set(pluginId, token);
     set({ capabilityLoadingId: pluginId, error: null });
     try {
       const state = await pluginMarketplaceService.setCapabilities(
         pluginId,
         granted,
       );
+      if (saveCapabilityTokens.get(pluginId) !== token) return false;
       set((prev) => ({
         capabilityStates: { ...prev.capabilityStates, [pluginId]: state },
       }));
       return true;
     } catch (err) {
+      if (saveCapabilityTokens.get(pluginId) !== token) return false;
       handleClientError(err, {
         module: "stores:plugins",
         action: "saveCapabilities",
@@ -307,7 +315,12 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
       set({ error: err instanceof Error ? err.message : String(err) });
       return false;
     } finally {
-      set({ capabilityLoadingId: null });
+      if (saveCapabilityTokens.get(pluginId) === token) {
+        saveCapabilityTokens.delete(pluginId);
+        if (get().capabilityLoadingId === pluginId) {
+          set({ capabilityLoadingId: null });
+        }
+      }
     }
   },
 
@@ -340,14 +353,18 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
   },
 
   saveConfig: async (pluginId, values) => {
+    const token = ++saveConfigSeq;
+    saveConfigTokens.set(pluginId, token);
     set({ configSavingId: pluginId, error: null });
     try {
       const view = await pluginMarketplaceService.setConfig(pluginId, values);
+      if (saveConfigTokens.get(pluginId) !== token) return false;
       set((prev) => ({
         configStates: { ...prev.configStates, [pluginId]: view },
       }));
       return true;
     } catch (err) {
+      if (saveConfigTokens.get(pluginId) !== token) return false;
       handleClientError(err, {
         module: "stores:plugins",
         action: "saveConfig",
@@ -356,7 +373,12 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
       set({ error: err instanceof Error ? err.message : String(err) });
       return false;
     } finally {
-      set({ configSavingId: null });
+      if (saveConfigTokens.get(pluginId) === token) {
+        saveConfigTokens.delete(pluginId);
+        if (get().configSavingId === pluginId) {
+          set({ configSavingId: null });
+        }
+      }
     }
   },
 

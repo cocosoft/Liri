@@ -393,6 +393,7 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
   },
 
   addCustomSource: async (name, apiBaseUrl) => {
+    set({ error: null });
     try {
       const sources = await skillService.addSource(name, apiBaseUrl);
       set({ availableSources: sources });
@@ -403,6 +404,7 @@ export const useSkillStore = create<UnifiedSkillStore>((set, get) => ({
   },
 
   removeCustomSource: async (name) => {
+    set({ error: null });
     try {
       const sources = await skillService.removeSource(name);
       set({ availableSources: sources, marketSource: "" });

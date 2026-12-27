@@ -42,12 +42,18 @@ export interface CalendarEventUpdatedPayload {
     summary: string;
     start: string;
     end: string;
+    description?: string;
+    location?: string;
+    reminderMinutes?: number[];
   };
   newEvent: {
     id: string;
     summary: string;
     start: string;
     end: string;
+    description?: string;
+    location?: string;
+    reminderMinutes?: number[];
   };
 }
 

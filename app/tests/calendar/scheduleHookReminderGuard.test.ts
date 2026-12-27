@@ -206,6 +206,66 @@ describe('ScheduleHook 提醒过期守卫', () => {
     });
   });
 
+  test('更新重建保留自定义提醒分钟数（30m，不回退 15m）', async () => {
+    await withHook(async ({ hook, store }) => {
+      const created = createdPayload('ev-keep-minutes', 180 * MINUTE, [30]);
+      await hook.onCalendarCreated(created);
+
+      const newStart = new Date(Date.now() + 240 * MINUTE);
+      await updateAndWaitRebuild(hook, {
+        prevEvent: { ...created.event, reminderMinutes: [30] },
+        newEvent: {
+          ...created.event,
+          start: newStart.toISOString(),
+          end: new Date(newStart.getTime() + 30 * MINUTE).toISOString(),
+          reminderMinutes: [30],
+        },
+      });
+
+      const jobs = await store.loadJobs({});
+      expect(jobs.map((j) => j.id)).toEqual([
+        'cal-reminder-ev-keep-minutes-30m',
+      ]);
+      expect(jobs[0]!.nextRunAt).toBe(
+        new Date(newStart.getTime() - 30 * MINUTE).toISOString()
+      );
+    });
+  });
+
+  test('仅改标题也重建提醒并刷新作业名称/提示', async () => {
+    await withHook(async ({ hook, store }) => {
+      const created = createdPayload('ev-retitle', 180 * MINUTE, [15]);
+      await hook.onCalendarCreated(created);
+
+      await updateAndWaitRebuild(hook, {
+        prevEvent: created.event,
+        newEvent: { ...created.event, summary: '新标题' },
+      });
+
+      const jobs = await store.loadJobs({});
+      expect(jobs).toHaveLength(1);
+      expect(jobs[0]!.name).toBe('提醒: 新标题');
+      expect(jobs[0]!.prompt).toContain('新标题');
+    });
+  });
+
+  test('修改提醒分钟数时按新值重建并删除旧作业', async () => {
+    await withHook(async ({ hook, store }) => {
+      const created = createdPayload('ev-change-minutes', 180 * MINUTE, [15]);
+      await hook.onCalendarCreated(created);
+
+      await updateAndWaitRebuild(hook, {
+        prevEvent: { ...created.event, reminderMinutes: [15] },
+        newEvent: { ...created.event, reminderMinutes: [45] },
+      });
+
+      const jobs = await store.loadJobs({});
+      expect(jobs.map((j) => j.id)).toEqual([
+        'cal-reminder-ev-change-minutes-45m',
+      ]);
+    });
+  });
+
   test('通知中心走注入端口：标题为「日程: …」，不写真实库', async () => {
     await withHook(async ({ hook, notices }) => {
       await hook.onCalendarCreated(

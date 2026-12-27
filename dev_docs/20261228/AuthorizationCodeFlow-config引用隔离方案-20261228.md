@@ -26,11 +26,11 @@ AuthorizationCodeFlow 构造复制 config（scopes 数组拷贝）；外部修�
   - 注意 OAuthConfig scopes 是否可选/必填以现有类型为准；保留无 scopes 语义。
 
 **Steps:**
-- [ ] **Step 1: 写失败测试**：config 对象（authorizeUrl/tokenUrl/profileUrl/clientId/clientSecret/redirectUri/scopes ['read']）；new AuthorizationCodeFlow(config)；修改 config.authorizeUrl='https://evil.test/authorize'、clientId='evil'、redirectUri='https://evil.test/cb'、config.scopes.push('admin')；`const { authorizeUrl } = flow.getAuthorizationUrl({ state: 's' }); const url = new URL(authorizeUrl);` 断言 hostname 'auth.test'、client_id 'cid'、redirect_uri 'https://app.test/cb'、scope 'read'（当前被篡改失败）。
-- [ ] **Step 2: 验证失败**：URL 被篡改。
-- [ ] **Step 3: 最小实现**：构造复制 config/scopes。
-- [ ] **Step 4: 验证通过**：新测试 + authorizationCodeFlowSecurity / oauthTokenProtocol / OAuth 回归。
-- [ ] **Step 5: 提交**：随本 issue 修复提交。
+- [x] **Step 1: 写失败测试**：config 对象（authorizeUrl/tokenUrl/profileUrl/clientId/clientSecret/redirectUri/scopes ['read']）；new AuthorizationCodeFlow(config)；修改 config.authorizeUrl='https://evil.test/authorize'、clientId='evil'、redirectUri='https://evil.test/cb'、config.scopes.push('admin')；`const { authorizeUrl } = flow.getAuthorizationUrl({ state: 's' }); const url = new URL(authorizeUrl);` 断言 hostname 'auth.test'、client_id 'cid'、redirect_uri 'https://app.test/cb'、scope 'read'（当前被篡改失败）。
+- [x] **Step 2: 验证失败**：URL 被篡改。
+- [x] **Step 3: 最小实现**：构造复制 config/scopes。
+- [x] **Step 4: 验证通过**：新测试 + authorizationCodeFlowSecurity / oauthTokenProtocol / OAuth 回归。
+- [x] **Step 5: 提交**：随本 issue 修复提交。
 
 ## 验收标准
 

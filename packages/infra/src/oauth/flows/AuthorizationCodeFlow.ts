@@ -53,8 +53,11 @@ export class AuthorizationCodeFlow {
   private config: OAuthConfig;
 
   constructor(config: OAuthConfig, client?: OAuthClient) {
-    this.config = config;
-    this.client = client || new OAuthClient(config);
+    this.config = {
+      ...config,
+      ...(config.scopes ? { scopes: [...config.scopes] } : {}),
+    };
+    this.client = client || new OAuthClient(this.config);
   }
 
   /**

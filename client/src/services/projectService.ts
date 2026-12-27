@@ -216,12 +216,19 @@ export interface ProjectWorktreeEnvironment {
   lastRuns?: ProjectWorktreeEnvironmentLastRun[];
 }
 
+export interface ProjectWorktreeSnapshot {
+  hash: string;
+  subject: string;
+  committedAt: string;
+}
+
 export interface ProjectWorktreesResult {
   projectId: string;
   repoPath: string;
   isGitRepo: boolean;
   worktrees: ProjectWorktreeEntry[];
   environment?: ProjectWorktreeEnvironment;
+  snapshots?: ProjectWorktreeSnapshot[];
 }
 
 /** Phase 4.5：项目工作树状态（Local 主工作树 + linked worktree） */

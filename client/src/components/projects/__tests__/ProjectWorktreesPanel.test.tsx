@@ -58,6 +58,13 @@ describe("ProjectWorktreesPanel", () => {
           },
         ],
       },
+      snapshots: [
+        {
+          hash: "deadbeef12345678",
+          subject: "snapshot: worktree wt before cleanup",
+          committedAt: "2026-12-27T00:00:00.000Z",
+        },
+      ],
       worktrees: [
         {
           path: "/repo",
@@ -86,6 +93,11 @@ describe("ProjectWorktreesPanel", () => {
     expect(screen.getByText("projects.worktreeEnvConfigured")).toBeTruthy();
     expect(screen.getByText("projects.worktreeEnvLastRun")).toBeTruthy();
     expect(screen.getByText("projects.worktreeEnvRetain")).toBeTruthy();
+    expect(screen.getByText("projects.worktreeSnapshotsTitle")).toBeTruthy();
+    expect(screen.getByText("deadbeef")).toBeTruthy();
+    expect(
+      screen.getByText("snapshot: worktree wt before cleanup"),
+    ).toBeTruthy();
     expect(screen.getByText("test")).toBeTruthy();
     expect(
       screen.getAllByText("projects.worktreeEnvLastRunRow").length,

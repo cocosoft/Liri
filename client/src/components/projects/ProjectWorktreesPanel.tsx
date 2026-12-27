@@ -397,6 +397,37 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
           </li>
         ))}
       </ul>
+      {data.snapshots && data.snapshots.length > 0 && (
+        <div className="rounded border border-gray-200 p-2 text-[11px] text-gray-500 dark:border-gray-700 dark:text-gray-400">
+          <div className="font-medium">
+            {t("projects.worktreeSnapshotsTitle")}
+          </div>
+          <ul className="mt-1 divide-y divide-gray-100 dark:divide-gray-800">
+            {data.snapshots.map((snapshot) => (
+              <li key={snapshot.hash} className="flex items-center gap-2 py-1">
+                <span
+                  className="shrink-0 font-mono text-gray-600 dark:text-gray-300"
+                  title={snapshot.hash}
+                >
+                  {snapshot.hash.slice(0, 8)}
+                </span>
+                <span
+                  className="min-w-0 flex-1 truncate"
+                  title={snapshot.subject}
+                >
+                  {snapshot.subject}
+                </span>
+                <span
+                  className="shrink-0 font-mono text-[10px] text-gray-400 dark:text-gray-500"
+                  title={snapshot.committedAt}
+                >
+                  {snapshot.committedAt.slice(0, 10)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {pendingRemove && (
         <ConfirmDialog
           open

@@ -237,6 +237,34 @@ describe('PluginLoader 清理缺失目录条目（Issue #713）', () => {
     expect(loader.getPlugin('stale-plugin')).toBeUndefined();
   });
 
+  it('loadPlugin 刷新发现时同步清理已删除插件的 registry 条目', async () => {
+    const root = makeRoot();
+    writeManifest(join(root, 'old-plugin'), 'old-plugin');
+    const host = new PluginHost(
+      { pluginDirectories: [root], autoLoad: false },
+      {},
+      stubPorts
+    );
+    hosts.push(host);
+    await host.loadInstalledPlugins();
+    expect(
+      host
+        .getRegistry()
+        .getAllPlugins()
+        .some((p) => p.id === 'old-plugin')
+    ).toBe(true);
+
+    rmSync(join(root, 'old-plugin'), { recursive: true, force: true });
+    writeManifest(join(root, 'new-plugin'), 'new-plugin');
+    await host.loadPlugin('new-plugin');
+    expect(
+      host
+        .getRegistry()
+        .getAllPlugins()
+        .some((p) => p.id === 'old-plugin')
+    ).toBe(false);
+  });
+
   it('PluginHost.getPluginInfoList 不返回目录已删除的插件', async () => {
     const root = makeRoot();
     const pluginDir = join(root, 'stale-plugin');

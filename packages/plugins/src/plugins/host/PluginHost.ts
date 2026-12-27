@@ -588,7 +588,8 @@ export class PluginHost {
       return { success: true, plugin: existing };
     }
     if (!existing) {
-      await this.loader.refreshDiscovery();
+      const removed = await this.loader.refreshDiscovery();
+      this.cleanupPrunedPlugins(removed);
     }
 
     const result = await this.loader.loadPlugin(pluginId);
@@ -772,23 +773,26 @@ export class PluginHost {
    * 获取插件信息列表（展示层）
    * 将 LoadedPlugin 转换为轻量级 PluginInfo 用于 UI 展示
    */
+  private cleanupPrunedPlugins(removed: string[]): void {
+    for (const pluginId of removed) {
+      const registration = this._registry
+        ?.getAllPlugins()
+        .find((reg) => reg.id === pluginId);
+      try {
+        this._registry?.unregisterPlugin(pluginId);
+      } catch {
+        // 有依赖方时保留注册（容错，不让展示接口抛错）
+      }
+      this._lifecycleManager?.unregisterPlugin(pluginId);
+      if (registration?.name) {
+        this._dependencyManager?.removePlugin(registration.name);
+      }
+    }
+  }
+
   getPluginInfoList(): PluginInfo[] {
     if (this._loader) {
-      const removed = this._loader.pruneMissingPlugins();
-      for (const pluginId of removed) {
-        const registration = this._registry
-          ?.getAllPlugins()
-          .find((reg) => reg.id === pluginId);
-        try {
-          this._registry?.unregisterPlugin(pluginId);
-        } catch {
-          // 有依赖方时保留注册（容错，不让展示接口抛错）
-        }
-        this._lifecycleManager?.unregisterPlugin(pluginId);
-        if (registration?.name) {
-          this._dependencyManager?.removePlugin(registration.name);
-        }
-      }
+      this.cleanupPrunedPlugins(this._loader.pruneMissingPlugins());
     }
     const plugins = this.getAllPlugins();
     return plugins.map((p) => ({
@@ -1488,6 +1492,17 @@ export class PluginHost {
         this.dependencyManager.clear();
         this.configManager.clear();
         this.eventSystem.destroy();
+      }
+
+      for (const pluginId of [...this._sdkPlugins.keys()].reverse()) {
+        try {
+          await this.unregisterPluginFromSDK(pluginId);
+        } catch (error) {
+          logger.warn(
+            `SDK plugin ${pluginId} unregister during destroy failed`,
+            { error }
+          );
+        }
       }
 
       this._kernelRegistry?.clear();

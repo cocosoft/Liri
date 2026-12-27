@@ -120,6 +120,35 @@ describe('A6-1-2b calendarApiService', () => {
     expect(searched.map((e) => e.id)).toEqual(['a']);
   });
 
+  it('listCalendarEvents：q 不区分大小写并匹配地点', async () => {
+    const events = [
+      evt(
+        'english',
+        '2026-01-01T10:00:00Z',
+        '2026-01-01T11:00:00Z',
+        'Review Meeting'
+      ),
+      {
+        ...evt(
+          'location',
+          '2026-01-02T10:00:00Z',
+          '2026-01-02T11:00:00Z',
+          '周会'
+        ),
+        location: 'Room A',
+      },
+    ];
+    const { tool } = makeFakeTool(events);
+    const deps: Partial<CalendarApiDeps> = { createCalendarTool: () => tool };
+
+    expect(
+      (await listCalendarEvents({ q: 'review' }, deps)).map((e) => e.id)
+    ).toEqual(['english']);
+    expect(
+      (await listCalendarEvents({ q: 'ROOM' }, deps)).map((e) => e.id)
+    ).toEqual(['location']);
+  });
+
   it('addCalendarEvent：缺 summary ⇒ 400 语义；成功时透传 reminder/reminderMinutes', async () => {
     const { tool, calls } = makeFakeTool([]);
     const deps = { createCalendarTool: () => tool };

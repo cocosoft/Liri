@@ -127,7 +127,11 @@ export function deriveSessionInputQueue(
 export const MAX_SESSION_INPUT_QUEUE_ITEMS = 100;
 
 export function countQueuedSessionInputs(events: readonly LiriEvent[]): number {
-  return deriveSessionInputQueue(events).length;
+  // 2026-12-27 Issue #570（对标 Codex MAX_QUEUE_ITEMS）：只统计当前 queued；
+  // admitted/canceled 是历史终态，不得占用队列容量（否则累计 100 条后永久 queue_full）。
+  return deriveSessionInputQueue(events).filter(
+    (item) => item.status === SESSION_INPUT_STATUS.queued
+  ).length;
 }
 
 export function planSessionInputEnqueue(

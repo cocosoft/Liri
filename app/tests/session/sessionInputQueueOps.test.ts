@@ -137,6 +137,71 @@ describe('输入队列编辑/重排/提前开始', () => {
     });
   });
 
+  it('上限只统计 queued：历史 admitted/canceled 记录不占队列容量', () => {
+    // 120 条历史输入：50 条 queued→admitted、50 条 queued→canceled、20 条终态
+    const history: ReturnType<typeof ev>[] = [];
+    let seq = 1;
+    for (let i = 0; i < 50; i++) {
+      history.push(
+        ev(seq++, {
+          message: `ad_${i}`,
+          source: 'user',
+          inputId: `ad_${i}`,
+          status: 'queued',
+          createdAt: i,
+        }),
+        ev(seq++, {
+          message: `ad_${i}`,
+          source: 'user',
+          inputId: `ad_${i}`,
+          status: 'admitted',
+          createdAt: i,
+        })
+      );
+    }
+    for (let i = 0; i < 70; i++) {
+      history.push(
+        ev(seq++, {
+          message: `ca_${i}`,
+          source: 'user',
+          inputId: `ca_${i}`,
+          status: 'queued',
+          createdAt: 100 + i,
+        }),
+        ev(seq++, {
+          message: `ca_${i}`,
+          source: 'user',
+          inputId: `ca_${i}`,
+          status: 'canceled',
+          createdAt: 100 + i,
+        })
+      );
+    }
+    expect(countQueuedSessionInputs(history)).toBe(0);
+    expect(planSessionInputEnqueue(history)).toEqual({
+      ok: true,
+      queued: 0,
+      limit: 100,
+    });
+
+    const onePending = [
+      ...history,
+      ev(seq++, {
+        message: 'pending',
+        source: 'user',
+        inputId: 'pending',
+        status: 'queued',
+        createdAt: 999,
+      }),
+    ];
+    expect(countQueuedSessionInputs(onePending)).toBe(1);
+    expect(planSessionInputEnqueue(onePending, 2)).toEqual({
+      ok: true,
+      queued: 1,
+      limit: 2,
+    });
+  });
+
   it('planUpdate/planReorder/planStart 校验并给出明确失败原因', () => {
     const update = planSessionInputUpdate(baseEvents, 'i1', ' edited ');
     expect(update).toMatchObject({

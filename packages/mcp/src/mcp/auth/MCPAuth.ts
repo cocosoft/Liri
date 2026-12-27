@@ -76,6 +76,13 @@ function parseMcpTokenResponse(
   };
 }
 
+function cloneMcpToken(token: MCPOAuthToken): MCPOAuthToken {
+  return {
+    ...token,
+    ...(token.scopes ? { scopes: [...token.scopes] } : {}),
+  };
+}
+
 export class MCPAuthManager {
   private tokens: Map<string, MCPOAuthToken> = new Map();
   private states: Map<string, MCPOAuthState> = new Map();
@@ -287,11 +294,11 @@ export class MCPAuthManager {
       refreshToken: token.refreshToken || '',
       expiresAt: token.expiresAt,
       tokenType: token.tokenType || 'Bearer',
-      scopes: token.scopes,
+      scopes: token.scopes ? [...token.scopes] : undefined,
     });
-    this.tokens.set(serverKey, token);
+    this.tokens.set(serverKey, cloneMcpToken(token));
 
-    return token;
+    return cloneMcpToken(token);
   }
 
   private async obtainNewToken(

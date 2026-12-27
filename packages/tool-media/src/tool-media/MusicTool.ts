@@ -71,6 +71,28 @@ const MUSIC_EDIT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
   required: ['action', 'inputPath'],
 };
 
+/**
+ * 生成同目录默认输出路径（Issue #1484）：基于 path.parse，
+ * 避免无扩展名输入时 `replace('', suffix)` 把后缀插到路径开头。
+ */
+export function buildMusicOutputPath(
+  inputPath: string,
+  suffix: string,
+  extOverride?: string
+): string {
+  const parsed = path.parse(inputPath);
+  const ext = extOverride ?? parsed.ext;
+  return path.join(parsed.dir, `${parsed.name}${suffix}${ext}`);
+}
+
+/** 仅在输出目录不存在时创建，避免相对路径 dirname='.' 时 mkdirSync('.') 报错 */
+function ensureOutputDir(outputPath: string): void {
+  const dir = path.dirname(outputPath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+}
+
 export class MusicTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.music;
 
@@ -191,13 +213,22 @@ export class MusicTool extends BaseTool {
       };
     }
 
-    const outputPath =
-      params.outputPath ||
-      params.inputPath.replace(
-        path.extname(params.inputPath),
-        `.${params.format}`
+    const ext = `.${params.format}`;
+    let outputPath = params.outputPath;
+    if (!outputPath) {
+      // Issue #1484：按 path.parse 生成同目录默认路径；同格式转换加 _converted 避免覆盖原文件
+      const parsed = path.parse(params.inputPath);
+      const normalizeExt = (value: string): string => {
+        const lower = value.toLowerCase();
+        return lower === '.jpg' ? '.jpeg' : lower;
+      };
+      const sameFormat = normalizeExt(parsed.ext) === normalizeExt(ext);
+      outputPath = path.join(
+        parsed.dir,
+        `${parsed.name}${sameFormat ? '_converted' : ''}${ext}`
       );
-    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+    }
+    ensureOutputDir(outputPath);
 
     const ffmpegArgs: string[] = [];
     if (params.bitrate) {
@@ -308,10 +339,9 @@ export class MusicTool extends BaseTool {
       };
     }
 
-    const ext = path.extname(params.inputPath);
     const outputPath =
-      params.outputPath || params.inputPath.replace(ext, `_trimmed${ext}`);
-    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+      params.outputPath || buildMusicOutputPath(params.inputPath, '_trimmed');
+    ensureOutputDir(outputPath);
 
     const ffmpegArgs: string[] = [];
     if (params.startTime !== undefined) {
@@ -369,10 +399,9 @@ export class MusicTool extends BaseTool {
       };
     }
 
-    const ext = path.extname(params.inputPath);
     const outputPath =
-      params.outputPath || params.inputPath.replace(ext, `_volume${ext}`);
-    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+      params.outputPath || buildMusicOutputPath(params.inputPath, '_volume');
+    ensureOutputDir(outputPath);
 
     const ffmpegArgs = ['-af', `volume=${params.volume}`];
     const result = await ffmpegWrapper.run({

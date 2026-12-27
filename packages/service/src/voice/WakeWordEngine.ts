@@ -194,6 +194,14 @@ export class WakeWordEngine {
     const audioBuffer = this.float64ToBuffer(this.speechBuffer);
     const transcript = await this.transcribeWithKeyterms(audioBuffer);
 
+    // 转录期间可能已 destroy()：不得把状态改回 listening 或继续触发唤醒回调
+    // （跨 await 后 TS 仍按前面的赋值收窄为 processing，这里显式还原联合类型）
+    if ((this._status as WakeWordEngineStatus) === 'destroyed') {
+      this.speechBuffer = new Float64Array(0);
+      this.speechStartMs = 0;
+      return;
+    }
+
     const normalizedTranscript = transcript.trim().toLowerCase();
     const matched = this.matchWakeWord(normalizedTranscript);
 

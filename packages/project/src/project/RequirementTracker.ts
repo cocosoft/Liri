@@ -145,6 +145,12 @@ export class RequirementTracker {
           error: String(e),
           backupError: String(backupErr),
         });
+        void handleError(e, {
+          module: 'project:requirementTracker',
+          action: 'load',
+        });
+        // 备份失败时阻止后续 register/save 覆盖损坏原文件
+        throw e;
       }
       void handleError(e, {
         module: 'project:requirementTracker',

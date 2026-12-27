@@ -413,6 +413,9 @@ export class MemoryManagerImpl
   /** 关联图保存队列（实例内串行化，避免并发整份快照互相覆盖，见 `saveRelationGraph()`） */
   private relationGraphSaveChain: Promise<void> = Promise.resolve();
 
+  /** 最近一次落盘的关系图 payload（未变化时不重写，GitHub #187） */
+  private lastSavedRelationGraphPayload: string | null = null;
+
   /**
    * 外部记忆提供者（最多 1 个）
    */
@@ -1848,19 +1851,14 @@ export class MemoryManagerImpl
       }
       const relations = JSON.parse(result.payload);
       memoryRelationGraph.deserialize(relations);
+      this.lastSavedRelationGraphPayload = content;
     } catch (err) {
       // 文件不存在或解析失败时使用空关联图
     }
   }
 
   /**
-   * 保存关联图
-   *
-   * 2026-10-31（真机 `app.log` 实证 `[save_relation_graph] ENOENT … rename`）：
-   * 旧实现用**固定**临时名 `memory-relation-graph.json.tmp` 做「写→rename」，并发保存时
-   * 后到者 rename 的 tmp 已被先到者消费 ⇒ ENOENT（关系图保存失败）。现改为：
-   * ① 落盘走共享原语 `writeFileAtomic`（唯一临时名 + Windows rename 瞬时错误重试）；
-   * ② 实例内排队写，避免并发整份快照互相覆盖。
+   * 保存关联图：共享 writeFileAtomic + 实例内排队串行写；未变化时跳过写盘（#187）。
    */
   async saveRelationGraph(): Promise<void> {
     const run = this.relationGraphSaveChain.then(() =>
@@ -1874,10 +1872,10 @@ export class MemoryManagerImpl
   private async writeRelationGraphFile(): Promise<void> {
     try {
       const relations = memoryRelationGraph.serialize();
-      await writeFileAtomic(
-        this.relationGraphPath,
-        encodePayload(JSON.stringify(relations)),
-      );
+      const payload = encodePayload(JSON.stringify(relations));
+      if (payload === this.lastSavedRelationGraphPayload) return;
+      await writeFileAtomic(this.relationGraphPath, payload);
+      this.lastSavedRelationGraphPayload = payload;
     } catch (error) {
       await handleError(error, {
         module: "memory:manager",

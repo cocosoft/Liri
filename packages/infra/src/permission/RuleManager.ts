@@ -3,6 +3,7 @@
  * 负责管理权限规则的加载、保存、添加、删除等操作
  */
 import { join, dirname } from 'path';
+import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import {
   existsSync,
@@ -418,6 +419,7 @@ export class RuleManager {
    * @param rules 权限规则数组
    */
   saveRules(rules: PermissionRule[]): void {
+    let tmpPath = '';
     try {
       // fail-safe（2026-11-26）：整份覆盖写之前，必须确认内存快照确实来自该文件；
       // 否则跳过写入（宁可这次没落盘，也不能把他人的规则抹成空）。
@@ -443,17 +445,27 @@ export class RuleManager {
         });
       }
 
-      // 保存规则文件
+      // 保存规则文件：唯一临时文件 + rename 原子替换
       const rulesData = JSON.stringify(deduped, null, 2);
-      writeFileSync(this.ruleSource, rulesData);
+      tmpPath = `${this.ruleSource}.${process.pid}.${randomIdSuffix(8)}.tmp`;
+      writeFileSync(tmpPath, rulesData);
+      fs.renameSync(tmpPath, this.ruleSource);
       this.rules = deduped;
       // P2-5: 自写后同步 hash，避免下次校验误判为外部修改
       this.rulesFileHash = this.computeHash(rulesData);
     } catch (error) {
+      if (tmpPath) {
+        try {
+          if (existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+        } catch {
+          // @ignore-catch — 清理失败不覆盖原始错误
+        }
+      }
       void handleError(error, {
         module: 'permission:rules',
         action: 'save_rules',
       });
+      throw error;
     }
   }
 
@@ -487,14 +499,16 @@ export class RuleManager {
       (r.inputFingerprint ?? null) === (rule.inputFingerprint ?? null) &&
       (r.workspaceRoot ?? null) === (rule.workspaceRoot ?? null);
 
-    const existingIdx = this.rules.findIndex(
+    // 在副本上计算下一状态，saveRules 成功后才提交到 this.rules
+    let nextRules = this.rules.map((r) => ({ ...r }));
+    const existingIdx = nextRules.findIndex(
       (r) => sameKey(r) && r.behavior === rule.behavior
     );
     if (existingIdx !== -1) {
       // 保留最旧规则，仅刷新 updatedAt，避免重复累积
-      const existing = this.rules[existingIdx];
-      existing.updatedAt = new Date();
-      this.saveRules(this.rules);
+      const existing = { ...nextRules[existingIdx], updatedAt: new Date() };
+      nextRules[existingIdx] = existing;
+      this.saveRules(nextRules);
       logger.info('ruleDeduped', {
         id: existing.id,
         rule: this.stringifyRule(existing),
@@ -503,11 +517,11 @@ export class RuleManager {
     }
 
     // 同键不同 behavior ⇒ 替换（后写为准）
-    const conflicting = this.rules.find(
+    const conflicting = nextRules.find(
       (r) => sameKey(r) && r.behavior !== rule.behavior
     );
     if (conflicting) {
-      this.rules = this.rules.filter((r) => r.id !== conflicting.id);
+      nextRules = nextRules.filter((r) => r.id !== conflicting.id);
       logger.info('ruleReplaced', {
         replacedId: conflicting.id,
         replacedBehavior: conflicting.behavior,
@@ -518,8 +532,8 @@ export class RuleManager {
       });
     }
 
-    this.rules.push(rule);
-    this.saveRules(this.rules);
+    nextRules.push(rule);
+    this.saveRules(nextRules);
     logger.info('ruleAdded', {
       id: rule.id,
       rule: this.stringifyRule(rule),
@@ -539,8 +553,7 @@ export class RuleManager {
       });
       return;
     }
-    this.rules = this.rules.filter((r) => r.id !== rule.id);
-    this.saveRules(this.rules);
+    this.saveRules(this.rules.filter((r) => r.id !== rule.id));
   }
 
   /**
@@ -564,8 +577,7 @@ export class RuleManager {
       });
       return;
     }
-    this.rules = [];
-    this.saveRules(this.rules);
+    this.saveRules([]);
   }
 
   /** 磁盘上的规则库是否已有规则（读不出来 ⇒ 视为"有"，让调用方走拒绝分支而不是覆盖） */
@@ -708,9 +720,11 @@ export class RuleManager {
   updateRule(rule: PermissionRule): void {
     const index = this.rules.findIndex((r) => r.id === rule.id);
     if (index !== -1) {
-      rule.updatedAt = new Date();
-      this.rules[index] = rule;
-      this.saveRules(this.rules);
+      const updatedRule = { ...rule, updatedAt: new Date() };
+      const nextRules = this.rules.map((r, i) =>
+        i === index ? updatedRule : r
+      );
+      this.saveRules(nextRules);
     }
   }
 

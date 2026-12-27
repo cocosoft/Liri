@@ -38,6 +38,11 @@ let progressRequestSeq = 0;
 /** 列表请求序号：仅最新请求可写 tasks/error/isLoading（issue #815） */
 let listRequestSeq = 0;
 
+/** 本地任务写成功后作废在途列表请求，避免旧快照覆盖本地状态（issue #838） */
+function invalidateInFlightListLoad(): void {
+  listRequestSeq += 1;
+}
+
 function isRecentlyUpdatedBySse(taskId: string): boolean {
   const ts = sseUpdatedTasks.get(taskId);
   return ts !== undefined && Date.now() - ts < SSE_GUARD_WINDOW_MS;
@@ -131,7 +136,8 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
         priority: params.priority,
         metadata: params.metadata,
       });
-      set({ tasks: [task, ...get().tasks] });
+      invalidateInFlightListLoad();
+      set({ tasks: [task, ...get().tasks], isLoading: false });
     } catch (e) {
       handleClientError(e, {
         module: "stores:agent:list",
@@ -147,7 +153,11 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
     try {
       const task = await agentService.executeTask(name, params);
       // W14 修复：去重——SSE 兜底可能已把执行中任务插入列表头，直接插头会产生重复项
-      set({ tasks: [task, ...get().tasks.filter((t) => t.id !== task.id)] });
+      invalidateInFlightListLoad();
+      set({
+        tasks: [task, ...get().tasks.filter((t) => t.id !== task.id)],
+        isLoading: false,
+      });
       return true;
     } catch (e) {
       handleClientError(e, {
@@ -165,8 +175,10 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
     try {
       const updated = await agentService.updateTask(id, params);
       if (updated) {
+        invalidateInFlightListLoad();
         set({
           tasks: get().tasks.map((t) => (t.id === id ? updated : t)),
+          isLoading: false,
         });
       }
     } catch (e) {
@@ -185,10 +197,12 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
     set({ error: null });
     try {
       await agentService.deleteTask(id);
+      invalidateInFlightListLoad();
       set((state) => ({
         tasks: state.tasks.filter((t) => t.id !== id),
         taskProgress:
           state.taskProgress?.agentId === id ? null : state.taskProgress,
+        isLoading: false,
       }));
     } catch (e) {
       handleClientError(e, {
@@ -208,12 +222,14 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
     set({ error: null });
     try {
       await agentService.recoverTask(id);
+      invalidateInFlightListLoad();
       set((state) => ({
         tasks: state.tasks.map((t) =>
           t.id === id
             ? { ...t, status: "pending" as const, error: undefined }
             : t,
         ),
+        isLoading: false,
       }));
     } catch (e) {
       handleClientError(e, {
@@ -232,6 +248,7 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
     cancellingTaskIds.add(id);
     try {
       await agentService.cancelTask(id);
+      invalidateInFlightListLoad();
       set((state) => ({
         error: null,
         tasks: state.tasks.map((t) =>
@@ -239,6 +256,7 @@ export const useAgentListStore = create<AgentListSlice>((set, get) => ({
         ),
         taskProgress:
           state.taskProgress?.agentId === id ? null : state.taskProgress,
+        isLoading: false,
       }));
     } catch (e) {
       handleClientError(e, {

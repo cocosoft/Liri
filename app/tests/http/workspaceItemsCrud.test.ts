@@ -118,6 +118,7 @@ function makeRes(): {
     end: (chunk?: string) => {
       out.body = chunk ?? '';
     },
+    setHeader: () => undefined,
     on: () => undefined,
     write: () => true,
     socket: null,

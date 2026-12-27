@@ -32,6 +32,49 @@ function deriveRevocationUrl(tokenUrl: string): string | null {
   }
 }
 
+/**
+ * 解析 OAuth 2xx 响应体：支持 JSON 与 application/x-www-form-urlencoded
+ * （RFC 6749 允许表单响应；兼容未带正确 Content-Type 的裸 key=value）。
+ */
+function parseOAuthSuccessBody(
+  data: string,
+  contentType: string | undefined,
+  url: string
+): Record<string, unknown> {
+  const trimmed = data.trim();
+  const lower = (contentType ?? '').toLowerCase();
+  const isForm =
+    lower.includes('application/x-www-form-urlencoded') ||
+    (trimmed.length > 0 &&
+      !trimmed.startsWith('{') &&
+      !trimmed.startsWith('[') &&
+      !trimmed.includes('<') &&
+      trimmed.includes('='));
+  if (isForm) {
+    const parsed: Record<string, unknown> = {};
+    for (const [key, value] of new URLSearchParams(trimmed)) {
+      parsed[key] = value;
+    }
+    return parsed;
+  }
+  try {
+    const parsed: unknown = JSON.parse(data);
+    if (
+      parsed !== null &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed)
+    ) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    // @ignore-catch — 交由下方统一抛 INVALID_RESPONSE
+  }
+  throw new OAuthError(
+    `Invalid JSON response from ${url}`,
+    'INVALID_RESPONSE'
+  );
+}
+
 /** Token 端点响应（RFC 6749 + Provider 扩展字段） */
 export interface TokenResponse {
   access_token: string;
@@ -351,15 +394,14 @@ export class OAuthClient {
         res.on('end', () => {
           const data = Buffer.concat(chunks).toString();
           if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
+            const rawContentType = res.headers['content-type'];
+            const contentType = Array.isArray(rawContentType)
+              ? rawContentType[0]
+              : rawContentType;
             try {
-              resolve(JSON.parse(data));
-            } catch {
-              reject(
-                new OAuthError(
-                  `Invalid JSON response from ${url}`,
-                  'INVALID_RESPONSE'
-                )
-              );
+              resolve(parseOAuthSuccessBody(data, contentType, url));
+            } catch (error) {
+              reject(error);
             }
           } else {
             reject(
@@ -424,15 +466,14 @@ export class OAuthClient {
         res.on('end', () => {
           const data = Buffer.concat(chunks).toString();
           if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
+            const rawContentType = res.headers['content-type'];
+            const contentType = Array.isArray(rawContentType)
+              ? rawContentType[0]
+              : rawContentType;
             try {
-              resolve(JSON.parse(data));
-            } catch {
-              reject(
-                new OAuthError(
-                  `Invalid JSON response from ${url}`,
-                  'INVALID_RESPONSE'
-                )
-              );
+              resolve(parseOAuthSuccessBody(data, contentType, url));
+            } catch (error) {
+              reject(error);
             }
           } else {
             reject(

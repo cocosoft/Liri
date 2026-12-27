@@ -472,6 +472,12 @@ export class ToolRegistry {
 
     for (const tool of this.tools.values()) {
       const info = tool.getInfo();
+      const searchTips =
+        info.searchTips && info.searchTips.length > 0
+          ? info.searchTips
+          : info.searchHint
+            ? [info.searchHint]
+            : [];
       const schema: ToolSchema = {
         name: info.name,
         // 工具级描述按资源链取译文；`info.description` 是源码（或其自身 T2 链）兜底。
@@ -494,7 +500,7 @@ export class ToolRegistry {
         // ⇒ 可选字段一律**有值才写键**（`.trae/specs` 既有约定）。
         // 语义零变更：`undefined` 在 JSON 中与"键不存在"等价（JSON.stringify 本就丢弃）。
         ...(info.aliases !== undefined ? { aliases: info.aliases } : {}),
-        searchTips: info.searchHint ? [info.searchHint] : [],
+        searchTips,
       };
 
       if (info.params) {
@@ -912,12 +918,14 @@ export class ToolRegistry {
         }
       }
 
-      if (
-        searchFields.includes('searchHint') &&
-        info.searchHint &&
-        info.searchHint.toLowerCase().includes(queryLower)
-      ) {
-        relevance += 3;
+      if (searchFields.includes('searchHint')) {
+        const hintTexts = [
+          ...(info.searchHint ? [info.searchHint] : []),
+          ...(info.searchTips ?? []),
+        ];
+        if (hintTexts.some((text) => text.toLowerCase().includes(queryLower))) {
+          relevance += 3;
+        }
       }
 
       if (searchFields.includes('params')) {

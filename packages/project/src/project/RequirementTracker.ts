@@ -16,7 +16,13 @@
 import { join } from 'path';
 // 2026-12-01（packages 独立化 P2）：条目存储经**推送注入端口**（实现在 app 组合根）。
 import { getProjectWorkspacePorts } from './projectWorkspacePorts';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'fs';
 import { createHash } from 'crypto';
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -90,8 +96,28 @@ export class RequirementTracker {
   private load(): Requirement[] {
     if (!existsSync(this.filePath)) return [];
     try {
-      return JSON.parse(readFileSync(this.filePath, 'utf-8')) as Requirement[];
+      const parsed = JSON.parse(readFileSync(this.filePath, 'utf-8'));
+      if (!Array.isArray(parsed)) {
+        throw new Error('requirements.json 内容不是数组');
+      }
+      return parsed as Requirement[];
     } catch (e) {
+      // 损坏文件先备份原始字节，避免下一次 save 直接覆盖丢失
+      const backupPath = `${this.filePath}.corrupt-${Date.now()}.bak`;
+      try {
+        renameSync(this.filePath, backupPath);
+        logger.warn('需求文件损坏，已备份原文件', {
+          path: this.filePath,
+          backupPath,
+          error: String(e),
+        });
+      } catch (backupErr) {
+        logger.error('需求文件损坏且备份失败', {
+          path: this.filePath,
+          error: String(e),
+          backupError: String(backupErr),
+        });
+      }
       void handleError(e, {
         module: 'project:requirementTracker',
         action: 'load',
@@ -102,7 +128,9 @@ export class RequirementTracker {
 
   private save(reqs: Requirement[]): void {
     this.ensureDir();
-    writeFileSync(this.filePath, JSON.stringify(reqs, null, 2), 'utf-8');
+    const tmpPath = `${this.filePath}.tmp`;
+    writeFileSync(tmpPath, JSON.stringify(reqs, null, 2), 'utf-8');
+    renameSync(tmpPath, this.filePath);
   }
 
   /**

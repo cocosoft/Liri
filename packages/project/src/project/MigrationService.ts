@@ -10,23 +10,33 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'fs';
 import { join } from 'path';
-import { homedir } from 'os';
-import { resolveDataDir } from '@openliri/infra/environment';
+import { resolveDataDir, resolvePyappHome } from '@openliri/infra/environment';
 // 2026-12-01（packages 独立化 P2）：项目存储经**推送注入端口**（实现在 app 组合根），
 // 不再 import `@modules/workspace/ProjectStore|WorkItemStore`（app/src）。
 import { getProjectWorkspacePorts } from './projectWorkspacePorts';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('project:Migration');
 
-/** 迁移标记文件 — 存在即表示已完成 */
-const MIGRATION_MARKER = join(resolveDataDir(), 'projects', '.migrated_v8');
-
-/** 旧数据路径 */
-const OLD_PROJECTS_DIR = join(homedir(), '.pyapp', 'projects');
-const NEW_PROJECTS_DIR = join(resolveDataDir(), 'projects');
+/**
+ * 解析迁移路径（每次调用动态读取统一路径入口，支持运行期 override/
+ * LIRI_HOME 切换，避免模块加载时固化或硬编码 homedir）。
+ */
+function getMigrationPaths(): {
+  oldProjectsDir: string;
+  newProjectsDir: string;
+  marker: string;
+} {
+  const newProjectsDir = join(resolveDataDir(), 'projects');
+  return {
+    oldProjectsDir: join(resolvePyappHome(), 'projects'),
+    newProjectsDir,
+    marker: join(newProjectsDir, '.migrated_v8'),
+  };
+}
 
 /**
  * 文件级迁移：复制旧路径下未迁移的文件到新路径
@@ -35,29 +45,31 @@ const NEW_PROJECTS_DIR = join(resolveDataDir(), 'projects');
 export function migrateLegacyFiles(): { copied: number; skipped: number } {
   let copied = 0;
   let skipped = 0;
+  let failed = 0;
+  const { oldProjectsDir, newProjectsDir, marker } = getMigrationPaths();
 
-  if (existsSync(MIGRATION_MARKER)) {
+  if (existsSync(marker)) {
     logger.info('迁移标记已存在，跳过文件迁移');
     return { copied: 0, skipped: 0 };
   }
 
-  if (!existsSync(OLD_PROJECTS_DIR)) {
+  if (!existsSync(oldProjectsDir)) {
     logger.info('旧路径不存在，无需文件迁移');
     // 仍写标记，避免重复检查
-    writeMigrationMarker();
+    writeMigrationMarker(marker, newProjectsDir);
     return { copied: 0, skipped: 0 };
   }
 
   try {
-    const entries = readdirSync(OLD_PROJECTS_DIR, { withFileTypes: true });
-    if (!existsSync(NEW_PROJECTS_DIR)) {
-      mkdirSync(NEW_PROJECTS_DIR, { recursive: true });
+    const entries = readdirSync(oldProjectsDir, { withFileTypes: true });
+    if (!existsSync(newProjectsDir)) {
+      mkdirSync(newProjectsDir, { recursive: true });
     }
 
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
-      const oldDir = join(OLD_PROJECTS_DIR, entry.name);
-      const newDir = join(NEW_PROJECTS_DIR, entry.name);
+      const oldDir = join(oldProjectsDir, entry.name);
+      const newDir = join(newProjectsDir, entry.name);
 
       if (existsSync(newDir)) {
         skipped++;
@@ -81,16 +93,33 @@ export function migrateLegacyFiles(): { copied: number; skipped: number } {
           files: files.length,
         });
       } catch (e) {
-        // @ignore-catch best-effort：单个项目文件迁移失败仅记录，不中断整体迁移
+        failed++;
         logger.warn('迁移项目文件失败', {
           projectId: entry.name,
           error: String(e),
         });
+        // 清理本次新建的半成品目录，确保下次可重试（否则 existsSync 会跳过）
+        try {
+          rmSync(newDir, { recursive: true, force: true });
+        } catch (cleanupErr) {
+          logger.warn('清理迁移失败项目目录出错', {
+            projectId: entry.name,
+            error: String(cleanupErr),
+          });
+        }
       }
     }
 
-    writeMigrationMarker();
-    logger.info('旧数据文件迁移完成', { copied, skipped });
+    if (failed === 0) {
+      writeMigrationMarker(marker, newProjectsDir);
+      logger.info('旧数据文件迁移完成', { copied, skipped });
+    } else {
+      logger.warn('部分项目迁移失败，保留迁移标记以便下次重试', {
+        copied,
+        skipped,
+        failed,
+      });
+    }
   } catch (e) {
     // @ignore-catch best-effort：整体迁移失败仅记录，不影响应用启动
     logger.error('文件迁移过程出错', { error: String(e) });
@@ -99,12 +128,12 @@ export function migrateLegacyFiles(): { copied: number; skipped: number } {
   return { copied, skipped };
 }
 
-function writeMigrationMarker(): void {
+function writeMigrationMarker(marker: string, newProjectsDir: string): void {
   try {
-    if (!existsSync(NEW_PROJECTS_DIR)) {
-      mkdirSync(NEW_PROJECTS_DIR, { recursive: true });
+    if (!existsSync(newProjectsDir)) {
+      mkdirSync(newProjectsDir, { recursive: true });
     }
-    writeFileSync(MIGRATION_MARKER, new Date().toISOString(), 'utf-8');
+    writeFileSync(marker, new Date().toISOString(), 'utf-8');
   } catch {
     // @ignore-catch 写标记失败不影响主流程
   }

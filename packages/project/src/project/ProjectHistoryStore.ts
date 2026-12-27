@@ -26,8 +26,6 @@ import { handleError } from '@openliri/infra/error';
 
 const logger = getLogger('project:HistoryStore');
 
-const HISTORY_ROOT = join(resolveDataSubDir('history'));
-
 export type HistoryEntryType =
   | 'message'
   | 'decision'
@@ -61,14 +59,18 @@ export class ProjectHistoryStore {
     this.projectId = projectId;
   }
 
+  private get historyRoot(): string {
+    return join(resolveDataSubDir('history'));
+  }
+
   private get todayFile(): string {
     const now = new Date();
     const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    return join(HISTORY_ROOT, this.projectId, `${date}.jsonl`);
+    return join(this.historyRoot, this.projectId, `${date}.jsonl`);
   }
 
   private ensureDir(): void {
-    const dir = join(HISTORY_ROOT, this.projectId);
+    const dir = join(this.historyRoot, this.projectId);
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   }
 
@@ -91,7 +93,7 @@ export class ProjectHistoryStore {
 
   /** 读取指定日期范围内的历史记录 */
   read(since?: string): HistoryEntry[] {
-    const dir = join(HISTORY_ROOT, this.projectId);
+    const dir = join(this.historyRoot, this.projectId);
     if (!existsSync(dir)) return [];
 
     const files = readdirSync(dir)

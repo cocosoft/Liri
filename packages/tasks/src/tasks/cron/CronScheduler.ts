@@ -566,6 +566,7 @@ export class CronScheduler implements SchedulerLifecycle {
     return getOTelTracing().withSpan('task.cron.tick', {}, async (span) => {
       try {
         const dueJobs = await this.store.getDueJobs(nowIso);
+        if (!this.running) return 0;
         span?.setAttribute('task.due_count', dueJobs.length);
         if (dueJobs.length === 0) return 0;
 

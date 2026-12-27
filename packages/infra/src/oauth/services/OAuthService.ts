@@ -229,12 +229,8 @@ export class OAuthService {
   async revokeToken(providerId: string): Promise<void> {
     const provider = this.providers.get(providerId);
     if (!provider) {
-      logger.error(`OAuth provider not found: ${providerId}`);
-      throw new AppError(
-        `OAuth provider ${providerId} not registered`,
-        ErrorCategory.EXECUTION,
-        ErrorSeverity.HIGH,
-        '1000'
+      logger.warn(
+        `OAuth provider not registered: ${providerId}, performing local token cleanup only`
       );
     }
 

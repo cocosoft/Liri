@@ -39,6 +39,7 @@ import { join } from 'path';
 
 import { resolveDataSubDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
+import { withMemoryWriteLock } from '@openliri/infra/memory/utils/MemoryWriteLock';
 
 import type { DreamTriggerSource } from './types.js';
 
@@ -134,39 +135,41 @@ export async function loadDreamResumeState(options?: {
   now?: number;
   ttlMs?: number;
 }): Promise<DreamResumeState | undefined> {
-  const path = resumePath(options?.dir);
-  let raw: string;
-  try {
-    raw = await readFile(path, 'utf-8');
-  } catch {
-    return undefined;
-  }
+  return withMemoryWriteLock(resumeDir(options?.dir), async () => {
+    const path = resumePath(options?.dir);
+    let raw: string;
+    try {
+      raw = await readFile(path, 'utf-8');
+    } catch {
+      return undefined;
+    }
 
-  // consume-once：无论是否可用都先移除，避免同一份输入被反复套用
-  await removeQuietly(path);
+    // consume-once：无论是否可用都先移除，避免同一份输入被反复套用
+    await removeQuietly(path);
 
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (err) {
-    logger.warn('续跑档解析失败，已丢弃', { error: String(err) });
-    return undefined;
-  }
-  if (!isResumableState(parsed)) {
-    logger.warn('续跑档形状不合法，已丢弃');
-    return undefined;
-  }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (err) {
+      logger.warn('续跑档解析失败，已丢弃', { error: String(err) });
+      return undefined;
+    }
+    if (!isResumableState(parsed)) {
+      logger.warn('续跑档形状不合法，已丢弃');
+      return undefined;
+    }
 
-  const now = options?.now ?? Date.now();
-  const ttlMs = options?.ttlMs ?? DREAM_RESUME_TTL_MS;
-  if (now - parsed.savedAt > ttlMs) {
-    logger.info('续跑档已过期，已丢弃', {
-      savedAt: parsed.savedAt,
-      ageMs: now - parsed.savedAt,
-    });
-    return undefined;
-  }
-  return parsed;
+    const now = options?.now ?? Date.now();
+    const ttlMs = options?.ttlMs ?? DREAM_RESUME_TTL_MS;
+    if (now - parsed.savedAt > ttlMs) {
+      logger.info('续跑档已过期，已丢弃', {
+        savedAt: parsed.savedAt,
+        ageMs: now - parsed.savedAt,
+      });
+      return undefined;
+    }
+    return parsed;
+  });
 }
 
 /** 写入续跑档（原子替换：临时文件 + rename；失败只 warn） */
@@ -174,21 +177,25 @@ export async function saveDreamResumeState(
   state: DreamResumeState,
   options?: { dir?: string }
 ): Promise<void> {
-  const path = resumePath(options?.dir);
-  const tmp = `${path}.tmp`;
-  try {
-    await mkdir(resumeDir(options?.dir), { recursive: true });
-    await writeFile(tmp, JSON.stringify(state), 'utf-8');
-    await rename(tmp, path);
-  } catch (err) {
-    logger.warn('续跑档写入失败（不影响周期）', { error: String(err) });
-    await removeQuietly(tmp);
-  }
+  await withMemoryWriteLock(resumeDir(options?.dir), async () => {
+    const path = resumePath(options?.dir);
+    const tmp = `${path}.tmp`;
+    try {
+      await mkdir(resumeDir(options?.dir), { recursive: true });
+      await writeFile(tmp, JSON.stringify(state), 'utf-8');
+      await rename(tmp, path);
+    } catch (err) {
+      logger.warn('续跑档写入失败（不影响周期）', { error: String(err) });
+      await removeQuietly(tmp);
+    }
+  });
 }
 
 /** 清除续跑档（Write 成功 / 永久失败后调用） */
 export async function clearDreamResumeState(options?: {
   dir?: string;
 }): Promise<void> {
-  await removeQuietly(resumePath(options?.dir));
+  await withMemoryWriteLock(resumeDir(options?.dir), () =>
+    removeQuietly(resumePath(options?.dir))
+  );
 }

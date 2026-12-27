@@ -26,9 +26,10 @@
  */
 
 import { resolveDataSubDir } from '@openliri/infra/environment';
-import { join, resolve } from 'path';
+import { dirname, join, resolve } from 'path';
 import { readFile } from 'fs/promises';
 import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
+import { withMemoryWriteLock } from '@openliri/infra/memory/utils/MemoryWriteLock';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 
@@ -76,7 +77,8 @@ async function serializeStorageMutation<T>(
   storageMutationQueues.set(storagePath, tail);
   await previous;
   try {
-    return await task();
+    // GitHub #658：进程内串行 + 跨进程写锁
+    return await withMemoryWriteLock(dirname(storagePath), task);
   } finally {
     release();
     if (storageMutationQueues.get(storagePath) === tail) {
@@ -172,7 +174,16 @@ export class ColdStorage {
   private async readAll(): Promise<ArchivedMemory[]> {
     try {
       const data = await readFile(this.storagePath, 'utf-8');
-      return JSON.parse(data) as ArchivedMemory[];
+      const parsed: unknown = JSON.parse(data);
+      // GitHub #657：合法 JSON 但非数组/含非法条目 ⇒ 回退/过滤，避免后续 TypeError
+      if (!Array.isArray(parsed)) {
+        logger.warn('冷存储文件形状不合法，回退空数组');
+        return [];
+      }
+      return parsed.filter(
+        (item): item is ArchivedMemory =>
+          !!item && typeof item === 'object' && !Array.isArray(item)
+      );
     } catch (err) {
       // 冷存储文件不存在 = 首次运行尚无归档，属正常状态，不报 error
       const code = (err as NodeJS.ErrnoException)?.code;

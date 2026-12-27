@@ -73,7 +73,11 @@ function isValidDigestCache(value: unknown): value is DigestCache {
       typeof doc.category === 'string' &&
       typeof doc.lastModified === 'string' &&
       typeof doc.wordCount === 'number' &&
+      Number.isFinite(doc.wordCount) &&
+      doc.wordCount >= 0 &&
       typeof doc.lineCount === 'number' &&
+      Number.isFinite(doc.lineCount) &&
+      doc.lineCount >= 0 &&
       Array.isArray(doc.tags) &&
       doc.tags.every((tag) => typeof tag === 'string')
     );

@@ -142,6 +142,26 @@ export async function handleCreateCustomModel(
   }
 }
 
+/**
+ * 批量导入定价参数：已有模型保留原 input/output 价格（避免导入重置为 0），
+ * 新模型使用 0/0 并绑定到导入目标 Provider。
+ */
+export function buildBulkImportPricingParams(
+  modelId: string,
+  providerId: string | undefined,
+  existing?: {
+    inputCostPerMillion: number;
+    outputCostPerMillion: number;
+  }
+): UpsertPricingParams {
+  return {
+    modelId,
+    providerId,
+    inputCostPerMillion: existing?.inputCostPerMillion ?? 0,
+    outputCostPerMillion: existing?.outputCostPerMillion ?? 0,
+  };
+}
+
 export async function handleBulkImportModels(
   req: http.IncomingMessage,
   res: http.ServerResponse
@@ -163,12 +183,10 @@ export async function handleBulkImportModels(
     let imported = 0;
     for (const modelId of modelIds) {
       if (typeof modelId !== 'string') continue;
-      await modelPricingService.upsertPricing({
-        modelId,
-        providerId,
-        inputCostPerMillion: 0,
-        outputCostPerMillion: 0,
-      });
+      const existing = await modelPricingService.getPricing(modelId);
+      await modelPricingService.upsertPricing(
+        buildBulkImportPricingParams(modelId, providerId, existing)
+      );
       const registry = ModelRegistry.getInstance();
       registry.discoverModel(modelId, {
         contextWindow: 200000,

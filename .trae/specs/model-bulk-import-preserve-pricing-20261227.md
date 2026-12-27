@@ -2,7 +2,7 @@
 
 - Issue: [#300](https://github.com/cocosoft/Liri/issues/300) `[bug] 批量导入已有模型会把手工/官方定价重置为 0（input/output 无条件写 0）`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `app/src/ai/api/ModelAPI.ts`
   - `app/tests/ai/modelBulkImportPricing.test.ts`（新增）
@@ -63,6 +63,9 @@
 - 不改 `upsertPricing` SQL。
 - 不处理模型跳过/重复导入计数语义。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #300）
+- `ModelAPI.ts`：导出 `buildBulkImportPricingParams(modelId, providerId, existing?)`，已有模型保留 `existing.inputCostPerMillion/outputCostPerMillion`，新模型仍 0/0；`handleBulkImportModels` 循环先 `getPricing(modelId)` 再构造参数并 upsert。
+- 新增 `modelBulkImportPricing.test.ts`：已有价格保留、新模型 0/0、接线顺序断言。
+- 验证：定向回归 **12 pass / 0 fail**；改动文件 ESLint 0 error；`app` typecheck 被工作区并行改动（`tests/memory/memoryMaintenanceSummaryCache.test.ts:44`）阻断，本次改动文件无类型报错。

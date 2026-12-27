@@ -1267,18 +1267,9 @@ export async function handleResourceGovernorSnapshot(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { getResourceGovernor } = await import('@modules/resourceGovernor');
-    const governor = getResourceGovernor();
+    const snapshot = await getCoreAPI().getResourceGovernorSnapshot();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(
-      JSON.stringify({
-        enabled: governor.enabled,
-        limit: governor.limit,
-        inflightCount: governor.count(),
-        observedPeakInflight: governor.observedPeakInflight,
-        observedLimitHits: governor.observedLimitHits,
-      })
-    );
+    res.end(JSON.stringify(snapshot));
   } catch (error) {
     await handleError(error, {
       module: 'infra:handler:monitoring',

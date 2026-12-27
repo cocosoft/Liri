@@ -227,6 +227,21 @@ describe('PluginMarketplace.searchSynced（#151）', () => {
     expect(result.plugins.map((p) => p.id)).toEqual(['remote-plugin']);
   });
 
+  test('远端标签规范化且标签过滤大小写不敏感', async () => {
+    const { url } = startCatalogServer(200, () => [
+      { ...CATALOG[0], tags: [' demo ', 'demo', '', '  '] },
+    ]);
+    const marketplace = createMarketplace(url);
+    await marketplace.searchSynced({ query: '', page: 1, pageSize: 10 });
+    expect(marketplace.getPlugin('remote-plugin')?.tags).toEqual(['demo']);
+    const filtered = marketplace.search({
+      tags: ['DEMO'],
+      page: 1,
+      pageSize: 10,
+    });
+    expect(filtered.plugins.map((p) => p.id)).toEqual(['remote-plugin']);
+  });
+
   test('热门与推荐插件 limit 归一化', () => {
     const marketplace = createMarketplace('http://127.0.0.1:1/plugins');
     const mk = (id: string, downloads: number, rating: number) => ({

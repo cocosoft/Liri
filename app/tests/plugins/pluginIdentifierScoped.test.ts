@@ -5,6 +5,7 @@ import {
   parsePluginIdentifier,
   validatePluginIdentifier,
 } from '@openliri/plugins/utils/pluginIdentifier';
+import { PluginIdSchema } from '@openliri/plugins/utils/schemas';
 
 describe('scoped 插件标识符（Issue #809）', () => {
   test('parse/build/validate 支持 scoped 包名与 marketplace', () => {
@@ -26,6 +27,10 @@ describe('scoped 插件标识符（Issue #809）', () => {
     expect(validatePluginIdentifier('@scope/pkg')).toBe(true);
     expect(validatePluginIdentifier('@scope/pkg@marketplace')).toBe(true);
     expect(validatePluginIdentifier('pkg@marketplace')).toBe(true);
+    expect(PluginIdSchema.safeParse('@scope/pkg').success).toBe(true);
+    expect(PluginIdSchema.safeParse('@scope/pkg@marketplace').success).toBe(
+      true
+    );
   });
 
   test('installFromMarket 解析 scoped 依赖闭包', async () => {

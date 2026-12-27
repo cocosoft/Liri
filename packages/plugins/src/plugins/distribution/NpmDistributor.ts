@@ -28,6 +28,10 @@ const logger = getLogger('plugins:distribution:npmDistributor');
  */
 const execAsync = promisify(exec);
 
+const NPM_PACKAGE_NAME_RE =
+  /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
+const NPM_VERSION_RE = /^[0-9A-Za-z._^~<>=*+-]+$/;
+
 type NpmExec = (
   command: string,
   options?: { timeout: number }
@@ -72,6 +76,12 @@ export class NpmDistributor {
 
   async install(name: string, version?: string): Promise<NpmInstallResult> {
     try {
+      if (!NPM_PACKAGE_NAME_RE.test(name)) {
+        return { success: false, name, error: `非法插件名: ${name}` };
+      }
+      if (version !== undefined && !NPM_VERSION_RE.test(version)) {
+        return { success: false, name, error: `非法插件版本: ${version}` };
+      }
       const spec = version ? `${name}@${version}` : name;
       const targetDir = join(this.pluginsDir, name.replace('/', '-'));
 
@@ -84,7 +94,7 @@ export class NpmDistributor {
 
       logger.info(`安装插件: ${spec}`);
       await this.execAsync(
-        `npm install ${spec} --prefix "${this.pluginsDir}" --no-save --registry ${this.registry}`,
+        `npm install ${spec} --prefix "${this.pluginsDir}" --no-save --registry "${this.registry.replace(/"/g, '')}"`,
         {
           timeout: 120000,
         }
@@ -118,6 +128,10 @@ export class NpmDistributor {
 
   async remove(name: string): Promise<boolean> {
     try {
+      if (!NPM_PACKAGE_NAME_RE.test(name)) {
+        logger.warning(`非法插件名，拒绝卸载: ${name}`);
+        return false;
+      }
       const nodeDir = join(this.pluginsDir, 'node_modules', name);
       const pluginDir = join(this.pluginsDir, name.replace('/', '-'));
       if (!existsSync(nodeDir)) {
@@ -153,6 +167,9 @@ export class NpmDistributor {
 
   async update(name: string): Promise<NpmUpdateResult[]> {
     const results: NpmUpdateResult[] = [];
+    if (name !== 'all' && !NPM_PACKAGE_NAME_RE.test(name)) {
+      return [{ name, success: false, error: `非法插件名: ${name}` }];
+    }
     try {
       const packages = name === 'all' ? [] : [name];
       if (name === 'all') {
@@ -176,7 +193,7 @@ export class NpmDistributor {
         }
         try {
           await this.execAsync(
-            `npm update ${pkg} --prefix "${this.pluginsDir}" --registry ${this.registry}`,
+            `npm update ${pkg} --prefix "${this.pluginsDir}" --registry "${this.registry.replace(/"/g, '')}"`,
             {
               timeout: 60000,
             }

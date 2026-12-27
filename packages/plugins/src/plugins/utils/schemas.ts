@@ -98,7 +98,7 @@ export const PluginHooksSchema = z.object({
  */
 export const PluginIdSchema = z
   .string()
-  .regex(/^[a-zA-Z0-9\-_]+(@[a-zA-Z0-9\-_]+)?$/);
+  .regex(/^(?:@[a-zA-Z0-9\-_]+\/)?[a-zA-Z0-9\-_]+(@[a-zA-Z0-9\-_]+)?$/);
 
 export type PluginId = string;
 

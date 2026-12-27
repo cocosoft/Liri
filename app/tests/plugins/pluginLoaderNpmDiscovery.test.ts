@@ -113,6 +113,20 @@ describe('PluginLoader node_modules 包发现（Issue #712）', () => {
     expect(registered).toBe(0);
   });
 
+  it('scoped manifest id (@scope/pkg) 可被发现', async () => {
+    const root = makeRoot();
+    writeManifest(
+      join(root, 'node_modules', '@scope', 'scoped-id'),
+      '@scope/scoped-id'
+    );
+    const loader = new PluginLoader({
+      pluginDirectories: [root],
+      autoLoad: false,
+    });
+    await loader.initialize();
+    expect(loader.getPlugin('@scope/scoped-id')).toBeDefined();
+  });
+
   it('成功加载文件插件 enabled=true，卸载后 enabled=false', async () => {
     const root = makeRoot();
     writeManifest(join(root, 'trusted-plugin'), 'trusted-plugin');

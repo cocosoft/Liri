@@ -219,8 +219,13 @@ export class MemorySyncService {
    */
   getHistory(limit?: number): SyncRecord[] {
     const sorted = [...this.history].sort((a, b) => b.startedAt - a.startedAt);
-
-    return limit ? sorted.slice(0, limit) : sorted;
+    // GitHub #1252：显式 0/负值不能被 falsy 当作缺省返回全部
+    if (limit === undefined) return sorted;
+    const normalized =
+      typeof limit === 'number' && Number.isFinite(limit)
+        ? Math.max(0, Math.floor(limit))
+        : 0;
+    return sorted.slice(0, normalized);
   }
 
   /**

@@ -213,6 +213,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
 
     playResponse: async (audioUrl) => {
+      let audio: HTMLAudioElement | null = null;
       try {
         // 新播放替换旧播放：先停止旧 Audio，避免叠加播放
         if (currentAudio) {
@@ -220,19 +221,25 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
           currentAudio.src = "";
           currentAudio = null;
         }
-        set({ isPlaying: true });
-        const audio = new Audio(audioUrl);
-        currentAudio = audio;
-        audio.onended = () => {
-          if (currentAudio === audio) currentAudio = null;
+        set({ isPlaying: true, error: null });
+        const nextAudio = new Audio(audioUrl);
+        audio = nextAudio;
+        currentAudio = nextAudio;
+        nextAudio.onended = () => {
+          if (currentAudio !== nextAudio) return;
+          currentAudio = null;
           set({ isPlaying: false });
         };
-        audio.onerror = () => {
-          if (currentAudio === audio) currentAudio = null;
+        nextAudio.onerror = () => {
+          if (currentAudio !== nextAudio) return;
+          currentAudio = null;
           set({ isPlaying: false, error: "音频播放失败" });
         };
-        await audio.play();
+        await nextAudio.play();
       } catch (e) {
+        // 仅当前音频失败才更新状态；被替换/停止的旧音频异常不得污染新播放
+        if (currentAudio !== audio) return;
+        currentAudio = null;
         handleClientError(
           e,
           { module: "stores:voiceStore", action: "playResponse" },

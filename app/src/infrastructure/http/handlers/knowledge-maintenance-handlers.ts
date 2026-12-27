@@ -561,6 +561,11 @@ export async function handleUpdateKnowledgeConfig(
   try {
     const body = await readRequestBody(req);
     const partial = JSON.parse(body);
+    if (!partial || typeof partial !== 'object' || Array.isArray(partial)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: '请求体必须为 JSON 对象' } }));
+      return;
+    }
 
     const kops = await getCoreAPI().getKnowledgeOpsPort();
     const updated = await kops.updateKnowledgeConfig(partial);

@@ -235,6 +235,8 @@ export default function NotesPage() {
     NotebookSummary[] | null
   > => {
     const seq = ++listRequestSeq.current;
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
     setLoading(true);
     setError(null);
     try {
@@ -344,8 +346,10 @@ export default function NotesPage() {
         action: "listMore",
       });
     } finally {
-      loadingMoreRef.current = false;
-      setLoadingMore(false);
+      if (seq === listRequestSeq.current) {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      }
     }
   }, [loading, nextOffset, scopeFilter, tagFilter, totalNotes]);
 

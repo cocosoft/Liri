@@ -52,6 +52,8 @@ export interface DeliveryQueueEntry {
 
 export interface DeliveryPayload {
   deliver: string;
+  /** 对应运行日志条目 ID（旧队列条目缺省，重试成功后安全跳过回写） */
+  runLogEntryId?: string;
   origin?: {
     platform: string;
     chatId: string;
@@ -157,7 +159,8 @@ export class DeliveryQueue {
   async enqueue(
     job: CronJob,
     result: CronJobResult,
-    error?: string
+    error?: string,
+    runLogEntryId?: string
   ): Promise<string> {
     const db = this.ensureDb();
     const id = `del-${job.id}-${Date.now()}`;
@@ -165,6 +168,7 @@ export class DeliveryQueue {
 
     const payload: DeliveryPayload = {
       deliver: job.deliver,
+      ...(runLogEntryId ? { runLogEntryId } : {}),
       origin: job.origin,
       result: {
         success: result.success,

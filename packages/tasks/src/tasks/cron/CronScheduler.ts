@@ -28,7 +28,7 @@ import {
   getCalendarEventBus,
   CalendarEvents,
 } from '@openliri/office/calendar/CalendarEventBus';
-import type { CronRunLog } from './CronRunLog';
+import { cronRunLogEntryId, type CronRunLog } from './CronRunLog';
 import type { DeliveryQueue, DeliveryQueueEntry } from './DeliveryQueue';
 // 2026-10-01 D-161（`R00-001`）：cron 求值工具已整模块搬迁至 `utils/cron.ts`（infra）
 import {
@@ -928,7 +928,12 @@ export class CronScheduler implements SchedulerLifecycle {
             context: { jobId: job.id },
           });
           if (this.deliveryQueue) {
-            await this.deliveryQueue.enqueue(job, result, deliveryError);
+            await this.deliveryQueue.enqueue(
+              job,
+              result,
+              deliveryError,
+              cronRunLogEntryId(job.id, startTime)
+            );
           }
         }
       }
@@ -1116,7 +1121,12 @@ export class CronScheduler implements SchedulerLifecycle {
           // 将失败投递加入重试队列
           if (this.deliveryQueue) {
             try {
-              await this.deliveryQueue.enqueue(job, result, deliveryError);
+              await this.deliveryQueue.enqueue(
+                job,
+                result,
+                deliveryError,
+                cronRunLogEntryId(job.id, startTime)
+              );
               logger.info('[CronScheduler] 投递已加入重试队列', {
                 jobId: job.id,
               });
@@ -1520,6 +1530,19 @@ export class CronScheduler implements SchedulerLifecycle {
         error: payload.result.error,
         durationMs: payload.result.durationMs,
       });
+
+      const runLogEntryId = payload.runLogEntryId;
+      if (runLogEntryId && this.runLog) {
+        try {
+          await this.runLog.updateDeliveryStatus(runLogEntryId, 'ok');
+        } catch (logErr) {
+          logger.warning('[CronScheduler] 回写投递成功日志失败', {
+            jobId: entry.jobId,
+            runLogEntryId,
+            error: logErr instanceof Error ? logErr.message : String(logErr),
+          });
+        }
+      }
 
       return true;
     });

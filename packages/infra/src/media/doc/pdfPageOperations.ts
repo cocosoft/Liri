@@ -7,6 +7,7 @@
  * - 提供切片 / 合并 / 旋转 / 重排 / 删除页；页码 1-based；
  * - 加密/损坏/越界一律抛结构化 `PdfPageOperationError`，不静默产出空文件。
  */
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { existsSync, readFileSync } from 'node:fs';
 import fontkit from '@pdf-lib/fontkit';
 import { degrees, PDFDocument, rgb, StandardFonts } from 'pdf-lib';
@@ -24,11 +25,11 @@ export type PdfPageOperationErrorCode =
   | 'CORRUPT'
   | 'FONT_UNAVAILABLE';
 
-export class PdfPageOperationError extends Error {
-  readonly code: PdfPageOperationErrorCode;
+export class PdfPageOperationError extends AppError {
+  override code: PdfPageOperationErrorCode;
 
   constructor(code: PdfPageOperationErrorCode, message: string) {
-    super(message);
+    super(message, ErrorCategory.OPERATION, ErrorSeverity.MEDIUM, code);
     this.name = 'PdfPageOperationError';
     this.code = code;
   }

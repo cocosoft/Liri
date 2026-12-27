@@ -31,6 +31,7 @@
  * 由宿主 `deleteMessage`（C14，待批 B3）直调 ⇒ 此处 `public`。
  */
 
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { MessageToEventMigrator } from "@modules/session/storage/MessageToEventMigrator";
 import {
   deriveMessagesFromEvents,
@@ -107,10 +108,15 @@ const logger = getLogger("runtime:api:CoreAPIImpl");
 /** 可见条目分页的绝对行数上限，防止工具密集单轮把响应体无界放大 */
 const MAX_VISIBLE_PAGE_ROWS = 80;
 
-export class SessionHistoryCursorError extends Error {
-  readonly code = "invalid_cursor";
+export class SessionHistoryCursorError extends AppError {
+  override code: 'invalid_cursor' = 'invalid_cursor';
   constructor(reason: string) {
-    super(`invalid_cursor: ${reason}`);
+    super(
+      `invalid_cursor: ${reason}`,
+      ErrorCategory.VALIDATION,
+      ErrorSeverity.LOW,
+      "invalid_cursor"
+    );
     this.name = "SessionHistoryCursorError";
   }
 }

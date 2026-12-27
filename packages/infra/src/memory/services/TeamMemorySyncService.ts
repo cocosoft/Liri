@@ -177,7 +177,7 @@ function isSafeMemorySyncId(id: string): boolean {
  * 推送冲突（Phase 2N-2）：服务端 412/409 ⇒ **只记候选、不覆盖任一侧**。
  * 由 `sync()` 捕获后写入 `conflicts.json`（与共享目录版审阅入口同文件）。
  */
-export class TeamMemorySyncConflictError extends Error {
+export class TeamMemorySyncConflictError extends AppError {
   constructor(
     readonly memoryId: string,
     readonly localContent: string,
@@ -185,7 +185,12 @@ export class TeamMemorySyncConflictError extends Error {
     readonly remoteContent: string | null,
     readonly remoteHash: string | null
   ) {
-    super(`CONFLICT: ${memoryId}`);
+    super(
+      `CONFLICT: ${memoryId}`,
+      ErrorCategory.DATA,
+      ErrorSeverity.MEDIUM,
+      'TEAM_SYNC_CONFLICT'
+    );
     this.name = 'TeamMemorySyncConflictError';
   }
 }

@@ -9,7 +9,12 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { handleError } from '@openliri/infra/error';
+import {
+  AppError,
+  ErrorCategory,
+  ErrorSeverity,
+  handleError,
+} from '@openliri/infra/error';
 import { StdioBridge } from './StdioBridge';
 import type { JsonRpcBridge } from './JsonRpcBridge';
 
@@ -22,11 +27,10 @@ const logger = getLogger('ai:python:guard');
  * 失败（`MODEL_NOT_INSTALLED`），此前被降级成通用 `Error` 文案 ⇒ 上层只能按"工具失败"计
  * invalid turn。保留 `code` 后，调用方可按**结构化字段**判 env 类失败（CS02：不解析文案）。
  */
-export class PythonWorkerRpcError extends Error {
-  readonly code?: string;
-
+export class PythonWorkerRpcError extends AppError {
+  override code?: string;
   constructor(message: string, code?: string) {
-    super(message);
+    super(message, ErrorCategory.EXECUTION, ErrorSeverity.MEDIUM, code);
     this.name = 'PythonWorkerRpcError';
     this.code = code;
   }

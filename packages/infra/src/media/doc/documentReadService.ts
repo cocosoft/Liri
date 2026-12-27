@@ -31,6 +31,7 @@
  * - 失败一律抛 {@link DocumentReadError}（带结构化 `code`），由工具层转成模型可见提示；
  *   文案不包含 `npm install ...` 这类端用户无法照做的建议。
  */
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { open, readFile } from 'fs/promises';
 import { extname } from 'node:path';
 import { getExternalRequire } from '../../utils/externalDeps';
@@ -93,14 +94,19 @@ export type DocumentReadErrorCode =
   | 'DOC_TOO_LARGE'
   | 'DOC_ENCRYPTED';
 
-export class DocumentReadError extends Error {
+export class DocumentReadError extends AppError {
+  override code: DocumentReadErrorCode;
+  readonly format?: DocFormat;
+
   constructor(
-    readonly code: DocumentReadErrorCode,
+    code: DocumentReadErrorCode,
     message: string,
-    readonly format?: DocFormat
+    format?: DocFormat
   ) {
-    super(message);
+    super(message, ErrorCategory.DATA, ErrorSeverity.MEDIUM, code);
     this.name = 'DocumentReadError';
+    this.code = code;
+    this.format = format;
   }
 }
 

@@ -6,14 +6,20 @@
  * BYMONTH；BYHOUR；BYMINUTE。解析与下次时间计算单点复用，时间换算沿用
  * `@openliri/infra/utils/cron` 的时区/DST 契约（不存在跳过、重叠取较早）。
  */
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import {
   getZonedDateTimeParts,
   localDateTimeToUtcMs,
 } from '@openliri/infra/utils/cron';
 
-export class RRuleValidationError extends Error {
+export class RRuleValidationError extends AppError {
   constructor(message: string) {
-    super(message);
+    super(
+      message,
+      ErrorCategory.VALIDATION,
+      ErrorSeverity.LOW,
+      'RRULE_INVALID'
+    );
     this.name = 'RRuleValidationError';
   }
 }

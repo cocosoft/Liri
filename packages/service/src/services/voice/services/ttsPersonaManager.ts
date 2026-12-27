@@ -285,6 +285,15 @@ export class TTSPersonaManager {
     if (TTSPersonaManager.defaultPersonaId === id) {
       TTSPersonaManager.defaultPersonaId = null;
     }
+    // 清理引用已删除人设的工作区上下文，保留 volume/rate 等其它设置
+    for (const [workspaceId, context] of TTSPersonaManager.personaContexts) {
+      if (context.currentPersonaId === id) {
+        TTSPersonaManager.personaContexts.set(workspaceId, {
+          ...context,
+          currentPersonaId: null,
+        });
+      }
+    }
     this.persist();
 
     logger.info('TTSPersonaManager · 删除人设', { id });
@@ -504,7 +513,7 @@ export class TTSPersonaManager {
       };
       TTSPersonaManager.personaContexts.set(workspaceId, context);
     }
-    return context;
+    return { ...context };
   }
 
   /**
@@ -524,6 +533,6 @@ export class TTSPersonaManager {
    * @param context TTS 上下文
    */
   static setContext(workspaceId: string, context: TTSContext): void {
-    TTSPersonaManager.personaContexts.set(workspaceId, context);
+    TTSPersonaManager.personaContexts.set(workspaceId, { ...context });
   }
 }

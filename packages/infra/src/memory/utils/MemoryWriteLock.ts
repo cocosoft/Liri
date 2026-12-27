@@ -25,6 +25,35 @@ const DEFAULT_TIMEOUT_MS = 5000;
 const DEFAULT_POLL_MS = 25;
 const DEFAULT_STALE_MS = 30000;
 
+/** GitHub #594：写锁竞争可观测指标 */
+export interface MemoryWriteLockMetrics {
+  acquisitions: number;
+  immediateAcquisitions: number;
+  contentions: number;
+  waitTotalMs: number;
+  staleReclaims: number;
+  acquireFailures: number;
+}
+
+const emptyMetrics = (): MemoryWriteLockMetrics => ({
+  acquisitions: 0,
+  immediateAcquisitions: 0,
+  contentions: 0,
+  waitTotalMs: 0,
+  staleReclaims: 0,
+  acquireFailures: 0,
+});
+
+let metrics: MemoryWriteLockMetrics = emptyMetrics();
+
+export function getMemoryWriteLockMetrics(): MemoryWriteLockMetrics {
+  return { ...metrics };
+}
+
+export function resetMemoryWriteLockMetrics(): void {
+  metrics = emptyMetrics();
+}
+
 export async function acquireMemoryWriteLock(
   memoryDir: string,
   options: MemoryWriteLockOptions = {}
@@ -37,6 +66,7 @@ export async function acquireMemoryWriteLock(
 
   const token = randomUUID();
   const startedAt = Date.now();
+  let contended = false;
   for (;;) {
     try {
       const handle = await fs.open(lockPath, 'wx');
@@ -51,6 +81,12 @@ export async function acquireMemoryWriteLock(
         );
       } finally {
         await handle.close();
+      }
+      metrics.acquisitions += 1;
+      if (contended) {
+        metrics.waitTotalMs += Date.now() - startedAt;
+      } else {
+        metrics.immediateAcquisitions += 1;
       }
       let released = false;
       return {
@@ -71,16 +107,22 @@ export async function acquireMemoryWriteLock(
       };
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      if (!contended) {
+        contended = true;
+        metrics.contentions += 1;
+      }
       try {
         const stat = await fs.stat(lockPath);
         if (Date.now() - stat.mtimeMs > staleMs) {
           await fs.rm(lockPath, { force: true });
+          metrics.staleReclaims += 1;
           continue;
         }
       } catch {
         continue;
       }
       if (Date.now() - startedAt >= timeoutMs) {
+        metrics.acquireFailures += 1;
         throw new Error(`获取记忆写锁超时（${timeoutMs}ms）: ${lockPath}`);
       }
       await new Promise<void>((resolve) => setTimeout(resolve, pollMs));

@@ -32,3 +32,10 @@
 - Writer 与导出 Markdown 的 frontmatter 对引号/反斜杠/换行安全；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #170`。
+
+## 实施结果（2026-12-27）
+
+- `KnowledgeBaseWriter.buildFrontmatter` 字符串与数组元素统一使用 `yamlQuote`；`KnowledgeExportTool` 导出 Markdown 的 title/category 同样使用 `yamlQuote`。
+- 新增 `app/tests/knowledge/writerAndExportFrontmatterEscape.test.ts`（2 pass），覆盖 Writer 与导出 Markdown 含引号/换行/反斜杠元数据的解析。
+- 关联 issue：#170（提交 `Fixes #170` 后关闭）。
+

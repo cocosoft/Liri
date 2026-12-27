@@ -37,6 +37,7 @@ import { isPathWithin, resolveKnowledgeDir } from '@openliri/infra/environment';
 import { sanitizeFileName as sanitizeFileNameBase } from '@openliri/service/services/file/fileNaming';
 import type { EventBus } from '@openliri/kernel';
 import { KnowledgeDedupStrategy } from './KnowledgeDedupStrategy';
+import { yamlQuote } from './frontmatter';
 
 export interface KnowledgeBaseEntry {
   title: string;
@@ -344,11 +345,9 @@ export class KnowledgeBaseWriter {
     for (const [key, value] of Object.entries(metadata)) {
       if (value === undefined || value === null) continue;
       if (Array.isArray(value)) {
-        lines.push(
-          `${key}: [${value.map((v) => JSON.stringify(v)).join(', ')}]`
-        );
+        lines.push(`${key}: [${value.map((v) => yamlQuote(v)).join(', ')}]`);
       } else if (typeof value === 'string') {
-        lines.push(`${key}: "${value}"`);
+        lines.push(`${key}: ${yamlQuote(value)}`);
       } else {
         lines.push(`${key}: ${value}`);
       }

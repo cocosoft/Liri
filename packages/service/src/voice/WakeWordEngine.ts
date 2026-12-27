@@ -70,6 +70,13 @@ export type WakeWordEngineStatus =
   | 'processing'
   | 'destroyed';
 
+/** 触发词规范化：trim 并过滤空白项，避免空字符串匹配任意语音 */
+function normalizeTriggers(triggers: string[]): string[] {
+  return triggers
+    .map((trigger) => (typeof trigger === 'string' ? trigger.trim() : ''))
+    .filter((trigger) => trigger.length > 0);
+}
+
 /**
  * WakeWordEngine — 唤醒词检测引擎
  *
@@ -107,7 +114,9 @@ export class WakeWordEngine {
     const maxSpeechDurationMs = config.maxSpeechDurationMs ?? 8000;
     this.sampleRate = config.sampleRate ?? 16000;
     this.language = config.language ?? DEFAULT_LOCALE;
-    this.triggers = config.triggers ?? ['小鸟小鸟', 'Hi Liri'];
+    this.triggers = normalizeTriggers(
+      config.triggers ?? ['小鸟小鸟', 'Hi Liri']
+    );
 
     this.vad = new VadDetector(this.sampleRate, {
       silenceHoldMs,
@@ -270,10 +279,8 @@ export class WakeWordEngine {
    * 冻结触发词列表（运行时替换需要重新初始化）
    */
   setTriggers(triggers: string[]): void {
-    if (triggers.length > 0) {
-      this.triggers = [...triggers];
-      logger.info('唤醒引擎 · 触发词已更新', { triggers: this.triggers });
-    }
+    this.triggers = normalizeTriggers(triggers);
+    logger.info('唤醒引擎 · 触发词已更新', { triggers: this.triggers });
   }
 
   /**

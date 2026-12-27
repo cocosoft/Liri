@@ -128,6 +128,7 @@ function parseFrame(
   const firstByte = buffer[0];
   const secondByte = buffer[1];
   const opcode = firstByte & 0x0f;
+  const masked = (secondByte & 0x80) !== 0;
   let payloadLength = secondByte & 0x7f;
   let offset = 2;
 
@@ -143,13 +144,22 @@ function parseFrame(
     offset = 10;
   }
 
-  const headerEnd = offset + payloadLength;
+  // RFC 6455：客户端发往服务端的帧必须掩码，需跳过 4 字节 mask key 并解掩码
+  const maskSize = masked ? 4 : 0;
+  const headerEnd = offset + maskSize;
 
-  if (buffer.length < headerEnd) return null;
+  if (buffer.length < headerEnd + payloadLength) return null;
 
-  const payload = buffer.subarray(headerEnd, headerEnd + payloadLength);
+  let payload = buffer.subarray(headerEnd, headerEnd + payloadLength);
+  if (masked) {
+    const mask = buffer.subarray(offset, offset + 4);
+    payload = Buffer.from(payload);
+    for (let i = 0; i < payload.length; i++) {
+      payload[i] ^= mask[i % 4];
+    }
+  }
 
-  return { opcode, payload, totalLength: headerEnd };
+  return { opcode, payload, totalLength: headerEnd + payloadLength };
 }
 
 /**

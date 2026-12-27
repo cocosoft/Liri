@@ -228,3 +228,33 @@ describe('S1 换算内核 — resolveTimeBasedPricing（由 cost 下沉 core，�
     expect(hit?.inputCostPerMillion).toBe(3);
   });
 });
+
+describe('S1 换算内核 — 快速模式乘数安全钳制', () => {
+  it('非法 fastMultiplier 回退 1 倍，合法正乘数保持倍率', () => {
+    const standard = calculateCost(DEFAULT_MODEL_PRICING, 1000, 0);
+    for (const bad of [Number.NaN, -2, Infinity]) {
+      const pricing = {
+        ...DEFAULT_MODEL_PRICING,
+        fastMultiplier: bad,
+      } as unknown as ModelPricing;
+      const fast = calculateCost(pricing, 1000, 0, 0, 0, 0, 'fast');
+      expect(fast.total).toBe(standard.total);
+      expect(Number.isFinite(fast.total)).toBe(true);
+      expect(fast.total).toBeGreaterThan(0);
+    }
+
+    const doubled = calculateCost(
+      {
+        ...DEFAULT_MODEL_PRICING,
+        fastMultiplier: 2,
+      } as unknown as ModelPricing,
+      1000,
+      0,
+      0,
+      0,
+      0,
+      'fast'
+    );
+    expect(doubled.total).toBeCloseTo(standard.total * 2, 12);
+  });
+});

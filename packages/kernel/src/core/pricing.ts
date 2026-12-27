@@ -182,11 +182,16 @@ export function calculateCost(
       : (pricing.inputPricePerMillion * 1.25) / 1_000_000 // 启发式兜底：写=input×1.25
   );
 
-  // 快速模式乘数（当前 Registry 无此字段，保留接口）
-  const multiplier =
+  // 快速模式乘数（当前 Registry 无此字段，保留接口；负/NaN/Infinity 回退标准倍率 1）
+  const rawFastMultiplier =
     speed === 'fast'
-      ? ((pricing as ModelPricing & { fastMultiplier?: number })
-          .fastMultiplier ?? 1)
+      ? (pricing as ModelPricing & { fastMultiplier?: number }).fastMultiplier
+      : undefined;
+  const multiplier =
+    typeof rawFastMultiplier === 'number' &&
+    Number.isFinite(rawFastMultiplier) &&
+    rawFastMultiplier >= 0
+      ? rawFastMultiplier
       : 1;
 
   const inputCost = safeInput * inputRate;

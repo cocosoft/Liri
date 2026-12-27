@@ -19,6 +19,7 @@ import {
 } from './EventBus';
 import type { CostRecordedEvent } from './EventBus';
 import { getLogger } from '../loggerFacade.js';
+import { safeTokens } from '../pricing.js';
 
 // 2026-09-30（台账 D-70 Phase 2，用户裁定「方案 B：放开输出」）：
 // 原为 `createLogger({ module, level: WARN })` ⇒ 下方 `logger.info(...)` 被级别过滤、
@@ -83,10 +84,19 @@ export class TokenTracker {
       (payload: unknown) => {
         const data = payload as TokenUsagePayload;
         if (data?.sessionId && typeof data.totalTokens === 'number') {
-          this.sessionTokens.set(data.sessionId, data.totalTokens);
+          this.sessionTokens.set(
+            data.sessionId,
+            safeTokens(data.totalTokens)
+          );
           if (data.breakdown) {
-            this.inputTokens.set(data.sessionId, data.breakdown.inputTokens);
-            this.outputTokens.set(data.sessionId, data.breakdown.outputTokens);
+            this.inputTokens.set(
+              data.sessionId,
+              safeTokens(data.breakdown.inputTokens)
+            );
+            this.outputTokens.set(
+              data.sessionId,
+              safeTokens(data.breakdown.outputTokens)
+            );
           }
         }
       }
@@ -114,16 +124,18 @@ export class TokenTracker {
       SystemEvents.COST_RECORDED,
       (event: CostRecordedEvent) => {
         const sessionId = event.sessionId || 'global';
-        const tokens = event.inputTokens + event.outputTokens;
+        const inputTokens = safeTokens(event.inputTokens);
+        const outputTokens = safeTokens(event.outputTokens);
+        const tokens = inputTokens + outputTokens;
 
         const current = this.sessionTokens.get(sessionId) ?? 0;
         this.sessionTokens.set(sessionId, current + tokens);
 
         const currentInput = this.inputTokens.get(sessionId) ?? 0;
-        this.inputTokens.set(sessionId, currentInput + event.inputTokens);
+        this.inputTokens.set(sessionId, currentInput + inputTokens);
 
         const currentOutput = this.outputTokens.get(sessionId) ?? 0;
-        this.outputTokens.set(sessionId, currentOutput + event.outputTokens);
+        this.outputTokens.set(sessionId, currentOutput + outputTokens);
       }
     );
   }
@@ -163,16 +175,22 @@ export class TokenTracker {
       { sessionId, tokens }
     );
     const current = this.sessionTokens.get(sessionId) ?? 0;
-    const newTotal = current + tokens;
+    const newTotal = current + safeTokens(tokens);
     this.sessionTokens.set(sessionId, newTotal);
 
     if (inputTokens !== undefined) {
       const currentInput = this.inputTokens.get(sessionId) ?? 0;
-      this.inputTokens.set(sessionId, currentInput + inputTokens);
+      this.inputTokens.set(
+        sessionId,
+        currentInput + safeTokens(inputTokens)
+      );
     }
     if (outputTokens !== undefined) {
       const currentOutput = this.outputTokens.get(sessionId) ?? 0;
-      this.outputTokens.set(sessionId, currentOutput + outputTokens);
+      this.outputTokens.set(
+        sessionId,
+        currentOutput + safeTokens(outputTokens)
+      );
     }
 
     // 发布事件，供其他模块（如 OTel Bridge）消费

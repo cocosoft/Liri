@@ -22,8 +22,12 @@ const officeServiceMock = vi.hoisted(() => ({
   deleteCalendarEvent: vi.fn(),
 }));
 
+const searchParamsState = vi.hoisted(() => ({
+  current: new URLSearchParams(),
+}));
+
 vi.mock("react-router-dom", () => ({
-  useSearchParams: () => [new URLSearchParams(), vi.fn()],
+  useSearchParams: () => [searchParamsState.current, vi.fn()],
   Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
     <a href={to}>{children}</a>
   ),
@@ -184,6 +188,7 @@ async function renderPage(events: CalendarEventItem[]) {
 
 describe("OfficeCalendarPage 拖拽改期与右键编辑", () => {
   beforeEach(() => {
+    searchParamsState.current = new URLSearchParams();
     officeServiceMock.updateCalendarEvent.mockReset();
     officeServiceMock.getCalendarStatus.mockReset();
     officeServiceMock.getCalendarMerged.mockReset();
@@ -290,6 +295,33 @@ describe("OfficeCalendarPage 拖拽改期与右键编辑", () => {
 
     await waitFor(() =>
       expect(screen.getByText("加载日历失败")).toBeInTheDocument(),
+    );
+  });
+
+  it("date 深链：切换到目标日期所在月份", async () => {
+    const target = new Date(now.getFullYear(), now.getMonth() + 2, 15);
+    const p = (n: number) => String(n).padStart(2, "0");
+    const targetDate = `${target.getFullYear()}-${p(target.getMonth() + 1)}-${p(target.getDate())}`;
+    searchParamsState.current = new URLSearchParams(`date=${targetDate}`);
+
+    officeServiceMock.getCalendarStatus.mockResolvedValue({ ok: true });
+    officeServiceMock.getCalendarMerged.mockResolvedValue({
+      ok: true,
+      data: { data: makeMerged([]) },
+    });
+    useOfficeStore.setState({
+      mergedCalendar: makeMerged([]),
+      mergedErrors: [],
+      visibleSources: { manual: true, cron: true, ai: true },
+      statusFilter: "all",
+      calendarLoading: false,
+    });
+    render(<OfficeCalendarPage />);
+
+    await waitFor(() =>
+      expect(
+        document.querySelector(`[data-cal-date="${targetDate}"]`),
+      ).not.toBeNull(),
     );
   });
 

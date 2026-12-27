@@ -37,3 +37,10 @@
 - 中文文件名 PDF 返回 200 且 header 合法；内容不变；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #295`。
+
+## 实施结果（2026-12-27）
+
+- `handleKnowledgeRawPreview` 的 `Content-Disposition` 改为 `inline; filename="preview.pdf"; filename*=UTF-8''${encodeURIComponent(basename(file))}`；`knowledge-handlers.ts` 保持 2000 行。
+- 新增 `app/tests/knowledge/rawPreviewFilenameHeader.test.ts`（1 pass）。
+- 关联 issue：#295（提交 `Fixes #295` 后关闭）。
+

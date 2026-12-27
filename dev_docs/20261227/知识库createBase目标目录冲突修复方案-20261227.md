@@ -36,3 +36,10 @@ await mkdir(baseDir, { recursive: true });
 - 孤儿目录不被登记/修改；正常创建行为保持；
 - 回归测试先红后绿，知识库既有测试全绿，修改文件 ESLint 0 error；
 - 文档记录实施结果并注明 `Fixes #296`。
+
+## 实施结果（2026-12-27）
+
+- `KnowledgeBaseRegistry.createBase` 在 `mkdir`/登记前检查 `existsSync(baseDir)`，存在则抛错且不修改注册表/目录。
+- 新增 `app/tests/knowledge/baseCreateDirConflict.test.ts`（1 pass）。
+- 关联 issue：#296（提交 `Fixes #296` 后关闭）。
+

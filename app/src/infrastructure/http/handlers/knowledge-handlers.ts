@@ -570,7 +570,7 @@ export async function handleKnowledgeRawPreview(
     res.writeHead(200, {
       'Content-Type': 'application/pdf',
       'Content-Length': data.length,
-      'Content-Disposition': `inline; filename="${basename(file)}"`,
+      'Content-Disposition': `inline; filename="preview.pdf"; filename*=UTF-8''${encodeURIComponent(basename(file))}`,
     });
     res.end(data);
   } catch (err) {

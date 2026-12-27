@@ -200,6 +200,9 @@ export class KnowledgeBaseRegistry {
     }
 
     const baseDir = join(this.knowledgeRoot, safeName);
+    if (existsSync(baseDir)) {
+      throw new Error(`知识库目录 "${baseDir}" 已存在`);
+    }
     await mkdir(baseDir, { recursive: true });
 
     data.bases[safeName] = {

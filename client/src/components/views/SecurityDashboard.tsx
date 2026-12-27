@@ -1,5 +1,6 @@
 import { Fragment, useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 import { useConfigStore } from "../../stores/configStore";
 import { currentLocale } from "../../utils/format";
 import { handleClientError } from "@/utils/handleError";
@@ -48,12 +49,33 @@ function SecurityDashboard() {
   const [auditTotal, setAuditTotal] = useState(0);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
-  const [auditOffset, setAuditOffset] = useState(0);
-  const [auditSearch, setAuditSearch] = useState("");
-  const [auditDecision, setAuditDecision] = useState("all");
-  const [auditRisk, setAuditRisk] = useState("all");
-  const [auditFrom, setAuditFrom] = useState("");
-  const [auditTo, setAuditTo] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const setAuditParams = useCallback(
+    (updates: Record<string, string | null>) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          for (const [key, value] of Object.entries(updates)) {
+            if (value) next.set(key, value);
+            else next.delete(key);
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+  const auditSearch = searchParams.get("auditSearch") || "";
+  const auditDecision = searchParams.get("auditDecision") || "all";
+  const auditRisk = searchParams.get("auditRisk") || "all";
+  const auditFrom = searchParams.get("auditFrom") || "";
+  const auditTo = searchParams.get("auditTo") || "";
+  const auditOffset = (() => {
+    const raw = searchParams.get("auditOffset");
+    const parsed = raw ? Number(raw) : 0;
+    return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : 0;
+  })();
   const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null);
   const [auditExporting, setAuditExporting] = useState(false);
   const [auditReload, setAuditReload] = useState(0);
@@ -722,19 +744,23 @@ function SecurityDashboard() {
           <input
             type="text"
             value={auditSearch}
-            onChange={(e) => {
-              setAuditSearch(e.target.value);
-              setAuditOffset(0);
-            }}
+            onChange={(e) =>
+              setAuditParams({
+                auditSearch: e.target.value || null,
+                auditOffset: null,
+              })
+            }
             placeholder={t("security.auditSearchPlaceholder")}
             className={`flex-1 min-w-[160px] px-2 py-1.5 text-xs rounded-lg border ${isDark ? "bg-gray-700 border-gray-600 text-gray-200 placeholder-gray-500" : "bg-white border-gray-300 text-gray-700 placeholder-gray-400"}`}
           />
           <select
             value={auditDecision}
-            onChange={(e) => {
-              setAuditDecision(e.target.value);
-              setAuditOffset(0);
-            }}
+            onChange={(e) =>
+              setAuditParams({
+                auditDecision: e.target.value === "all" ? null : e.target.value,
+                auditOffset: null,
+              })
+            }
             className={`px-2 py-1.5 text-xs rounded-lg border ${isDark ? "bg-gray-700 border-gray-600 text-gray-200" : "bg-white border-gray-300 text-gray-700"}`}
           >
             <option value="all">{t("security.auditAllDecisions")}</option>
@@ -753,10 +779,12 @@ function SecurityDashboard() {
           </select>
           <select
             value={auditRisk}
-            onChange={(e) => {
-              setAuditRisk(e.target.value);
-              setAuditOffset(0);
-            }}
+            onChange={(e) =>
+              setAuditParams({
+                auditRisk: e.target.value === "all" ? null : e.target.value,
+                auditOffset: null,
+              })
+            }
             className={`px-2 py-1.5 text-xs rounded-lg border ${isDark ? "bg-gray-700 border-gray-600 text-gray-200" : "bg-white border-gray-300 text-gray-700"}`}
           >
             <option value="all">{t("security.auditAllRisks")}</option>
@@ -771,10 +799,12 @@ function SecurityDashboard() {
             <input
               type="date"
               value={auditFrom}
-              onChange={(e) => {
-                setAuditFrom(e.target.value);
-                setAuditOffset(0);
-              }}
+              onChange={(e) =>
+                setAuditParams({
+                  auditFrom: e.target.value || null,
+                  auditOffset: null,
+                })
+              }
               className={`ml-1 px-2 py-1.5 text-xs rounded-lg border ${isDark ? "bg-gray-700 border-gray-600 text-gray-200" : "bg-white border-gray-300 text-gray-700"}`}
             />
           </label>
@@ -783,10 +813,12 @@ function SecurityDashboard() {
             <input
               type="date"
               value={auditTo}
-              onChange={(e) => {
-                setAuditTo(e.target.value);
-                setAuditOffset(0);
-              }}
+              onChange={(e) =>
+                setAuditParams({
+                  auditTo: e.target.value || null,
+                  auditOffset: null,
+                })
+              }
               className={`ml-1 px-2 py-1.5 text-xs rounded-lg border ${isDark ? "bg-gray-700 border-gray-600 text-gray-200" : "bg-white border-gray-300 text-gray-700"}`}
             />
           </label>
@@ -906,7 +938,10 @@ function SecurityDashboard() {
           <div className="flex items-center gap-1">
             <button
               onClick={() =>
-                setAuditOffset((offset) => Math.max(0, offset - 20))
+                setAuditParams({
+                  auditOffset:
+                    auditOffset - 20 > 0 ? String(auditOffset - 20) : null,
+                })
               }
               disabled={auditOffset <= 0 || auditLoading}
               className={`px-2 py-1 rounded border disabled:opacity-40 ${isDark ? "border-gray-600 hover:bg-gray-700" : "border-gray-300 hover:bg-gray-50"}`}
@@ -914,7 +949,9 @@ function SecurityDashboard() {
               {t("security.auditPrev")}
             </button>
             <button
-              onClick={() => setAuditOffset((offset) => offset + 20)}
+              onClick={() =>
+                setAuditParams({ auditOffset: String(auditOffset + 20) })
+              }
               disabled={
                 auditOffset + auditEvents.length >= auditTotal || auditLoading
               }

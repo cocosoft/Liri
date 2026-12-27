@@ -86,7 +86,7 @@ function AgentPage() {
 
   const handleExecute = async () => {
     const name = taskName.trim();
-    if (!name || executing) return;
+    if (!name || executing || isLoading) return;
     setExecuting(true);
     try {
       const ok = await executeTask(name, { runInBackground: true });

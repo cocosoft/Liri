@@ -300,11 +300,12 @@ function parseFrontmatter(content: string): {
   frontmatter: Record<string, unknown>;
   body: string;
 } {
-  const match = content.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
+  // GitHub #708：兼容 Windows CRLF frontmatter
+  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
   if (!match) return { frontmatter: {}, body: content };
 
   const fm: Record<string, unknown> = {};
-  const yamlLines = match[1].split('\n');
+  const yamlLines = match[1].split(/\r?\n/);
   for (const line of yamlLines) {
     const kv = line.match(/^(\w[\w-]*):\s*(.+)$/);
     if (!kv) continue;

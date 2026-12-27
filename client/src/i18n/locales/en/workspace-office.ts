@@ -785,6 +785,7 @@ export const enWorkspaceOffice = {
   mailConfigLink: "Configure mailbox",
   mailSearchPlaceholder: "Search emails...",
   mailStatusError: "Failed to get mail status",
+  mailConfigLoadError: "Failed to load mail configuration",
   mailConfigSaveError: "Configuration failed",
   mailFetchError: "Failed to fetch emails",
   mailNetworkError: "Network error. Check your connection and try again.",

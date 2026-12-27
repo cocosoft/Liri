@@ -185,6 +185,22 @@ describe("OfficeMailPage 已配置状态判定与错误提示", () => {
     expect(screen.getByRole("button", { name: "删除" })).toBeInTheDocument();
   });
 
+  it("读取邮箱配置失败：展示后端错误且仍拉取邮件列表", async () => {
+    officeServiceMock.getMailStatus.mockResolvedValue(statusEnvelope(1));
+    officeServiceMock.getMailConfig.mockResolvedValue({
+      ok: false,
+      error: { code: 500, message: "读取配置失败" },
+    });
+    render(<OfficeMailPage />);
+
+    await waitFor(() =>
+      expect(officeServiceMock.getMailInbox).toHaveBeenCalled(),
+    );
+    await waitFor(() =>
+      expect(screen.getByText("读取配置失败")).toBeInTheDocument(),
+    );
+  });
+
   it("列表拉取失败：展示后端错误信息而非仅显示空列表", async () => {
     officeServiceMock.getMailStatus.mockResolvedValue(statusEnvelope(1));
     officeServiceMock.getMailConfig.mockResolvedValue({

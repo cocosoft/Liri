@@ -2,7 +2,7 @@
 
 - Issue: [#650](https://github.com/cocosoft/Liri/issues/650) `[bug][tools] tool_search 可见性解释忽略本轮 context.visibleToolNames，与真实工具面不一致`
 - 日期：2026-12-27
-- 状态：**实施中**
+- 状态：**已完成**（#650 已关闭）
 - 关联文件：
   - `app/src/tools/ToolSearchTool/ToolSearchTool.ts`
   - `app/tests/tools/toolSearchCoverage.test.ts`
@@ -63,4 +63,11 @@
 
 ## 7. 实施结果
 
-（完成后回填）
+- 修复提交：`be065cba7 fix(tools): use context visibleToolNames for tool_search visibility details (fixes #650)`
+- 变更文件：
+  - `app/src/tools/ToolSearchTool/ToolSearchTool.ts`：`buildToolDetail()` 接收 `context.visibleToolNames`；提供时以本轮真实工具面判定 `autoDisclosed`，未提供时回落既有报表口径；隐藏且报表原因为空时给出非空兜底提示；select / keyword 两处 details 均透传；
+  - `app/tests/tools/toolSearchCoverage.test.ts`：新增 #650 回归用例（上下文含工具 ⇒ `autoDisclosed=true`；上下文为空 ⇒ `false` 且有非空提示）。
+- 测试（TDD 先 RED 后 GREEN）：`bun test tests/tools/toolSearchCoverage.test.ts tests/tools/toolVisibilityReport.test.ts tests/tools/toolVisibilityOverrides.test.ts` → **65 pass / 0 fail**（1714 expect）；RED 阶段 `image_generate` 用例失败（实际 `autoDisclosed=false`）。
+- Lint：`ToolSearchTool.ts` 与 `toolSearchCoverage.test.ts` ESLint 通过（0 error / 0 warning）。
+- 类型检查：`app` `tsc --noEmit` 本组文件无错误（工作区其他并发任务既有错误不属本方案）。
+- 关闭 issue：#650。

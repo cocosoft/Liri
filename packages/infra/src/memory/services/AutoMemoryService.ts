@@ -120,29 +120,55 @@ export class AutoMemoryService {
       (extraction) => extraction.confidence >= this.config.minConfidence
     );
 
-    // 检查对话记忆数量限制
+    // GitHub #331：按 id 去重维护会话记忆，严格限制 maxMemoriesPerConversation
     const existingMemories =
       this.conversationMemories.get(conversationId) || [];
-    if (existingMemories.length >= this.config.maxMemoriesPerConversation) {
+    const tracked = new Map<string, Memory>();
+    for (const memory of existingMemories) {
+      if (!tracked.has(memory.id)) tracked.set(memory.id, memory);
+    }
+    if (tracked.size >= this.config.maxMemoriesPerConversation) {
+      this.conversationMemories.set(
+        conversationId,
+        Array.from(tracked.values())
+      );
       return [];
     }
 
-    // 创建记忆
+    // 创建/更新记忆
     const createdMemories: Memory[] = [];
     for (const extraction of filteredExtractions) {
       // 检查是否已存在类似记忆
       const similarMemory = await this.findSimilarMemory(extraction.content);
       if (similarMemory) {
-        // 更新现有记忆
-        await this.memoryManager.updateMemory(similarMemory.id, {
+        const alreadyTracked = tracked.has(similarMemory.id);
+        if (
+          !alreadyTracked &&
+          tracked.size >= this.config.maxMemoriesPerConversation
+        ) {
+          break;
+        }
+        // 更新现有记忆（使用 updateMemory 返回的新对象，避免会话记录保留旧对象）
+        const updated = await this.memoryManager.updateMemory(similarMemory.id, {
           content: extraction.content,
           metadata: {
             ...similarMemory.metadata,
-            tags: [...(similarMemory.metadata.tags || []), ...extraction.tags],
+            tags: [
+              ...new Set([
+                ...(similarMemory.metadata.tags || []),
+                ...extraction.tags,
+              ]),
+            ],
           },
         });
-        createdMemories.push(similarMemory);
+        tracked.set(updated.id, updated);
+        const existingIndex = createdMemories.findIndex(
+          (m) => m.id === updated.id
+        );
+        if (existingIndex >= 0) createdMemories[existingIndex] = updated;
+        else createdMemories.push(updated);
       } else {
+        if (tracked.size >= this.config.maxMemoriesPerConversation) break;
         // 创建新记忆
         const memory = await this.memoryManager.createMemory({
           content: extraction.content,
@@ -155,14 +181,20 @@ export class AutoMemoryService {
             updatedAt: new Date(),
           },
         });
+        tracked.set(memory.id, memory);
         createdMemories.push(memory);
       }
     }
 
-    // 更新对话记忆记录
-    if (createdMemories.length > 0) {
-      const updatedMemories = [...existingMemories, ...createdMemories];
-      this.conversationMemories.set(conversationId, updatedMemories);
+    // 更新对话记忆记录（按 id 去重，且不超过上限）
+    if (createdMemories.length > 0 || existingMemories.length !== tracked.size) {
+      this.conversationMemories.set(
+        conversationId,
+        Array.from(tracked.values()).slice(
+          0,
+          this.config.maxMemoriesPerConversation
+        )
+      );
     }
 
     // 2026-10-01 D-165：原此处「高置信度重要信息同步到知识库」整块已删 —— 其唯一依赖

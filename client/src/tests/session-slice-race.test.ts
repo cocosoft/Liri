@@ -919,6 +919,32 @@ describe("SESS-25/26/27 前端竞态收口（2026-12-20）", () => {
     } as never);
   });
 
+  it("Issue #1714 切换到未加载分页中的会话仍成功并 upsert 到 chatSessions", async () => {
+    mockHttp.post.mockImplementation((url: string) => {
+      if (url.includes("/sess-old/switch"))
+        return Promise.resolve({
+          ok: true,
+          data: makeSession("sess-old", { title: "旧会话" }),
+        });
+      return Promise.resolve({ ok: true, data: makeSession("default") });
+    });
+    mockHttp.get.mockResolvedValue({ ok: true, data: [] });
+    useTestStore.setState({
+      chatSessions: [makeSession("sess-new")],
+      currentSessionId: "sess-new",
+      sessionsHasMore: true,
+    } as never);
+
+    await useTestStore.getState().switchChatSession("sess-old");
+
+    expect(useTestStore.getState().currentSessionId).toBe("sess-old");
+    expect(
+      useTestStore
+        .getState()
+        .chatSessions.some((s) => s.id === "sess-old")
+    ).toBe(true);
+  });
+
   it("SESS-25：删除非当前会话不中止当前会话的在途流", async () => {
     mockHttp.delete.mockResolvedValue({ ok: true, data: { success: true } });
     useTestStore.setState({

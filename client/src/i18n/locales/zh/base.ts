@@ -664,6 +664,8 @@ const zhBase = {
     quoteToParentEmpty: "当前回复没有可引用正文",
     sidechatCommandNoSession: "当前没有可创建侧会话的会话",
     sidechatCommandNested: "侧会话不能再次创建侧会话",
+    selectionSideChat: "侧边对话",
+    selectionSideChatCreating: "创建中…",
     filterPinned: "已固定",
     /** 2026-12-07（P2-1）：新增筛选 chip */
     filterRunning: "运行中",

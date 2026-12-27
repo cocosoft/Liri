@@ -62,6 +62,7 @@ import { exportMessageAsFormat } from "../../utils/exportMessage";
 import { insertComposerText } from "../../lib/composerBridge";
 import { formatSessionSelectionQuote } from "../../utils/sessionQuote";
 import { buildSideChatParentQuote } from "../../utils/sideChatParentQuote";
+import { executeSideChatSelectionCommand } from "../../utils/sideChatCommand";
 import { currentLocale } from "../../utils/format";
 
 const SaveKnowledgeModal = React.lazy(() => import("./SaveKnowledgeModal"));
@@ -229,6 +230,7 @@ const ChatMessageMemo = memo(
     const [showSaveModal, setShowSaveModal] = useState(false);
     const [branching, setBranching] = useState(false);
     const [quotingToParent, setQuotingToParent] = useState(false);
+    const [selectionSideChatBusy, setSelectionSideChatBusy] = useState(false);
     const sideChatParentId =
       currentSession?.sideChat === true
         ? currentSession.parentSessionId
@@ -645,6 +647,24 @@ const ChatMessageMemo = memo(
       setSelectedQuote("");
     };
 
+    /** 2026-12-27 Issue #488：选区直接创建 sidechat，预填引用块到子会话草稿 */
+    const handleQuoteSelectionToSideChat = async () => {
+      if (!selectedQuote || selectionSideChatBusy) return;
+      setSelectionSideChatBusy(true);
+      try {
+        const result = await executeSideChatSelectionCommand(
+          currentSession,
+          selectedQuote
+        );
+        if (result.ok) {
+          window.getSelection()?.removeAllRanges();
+          setSelectedQuote("");
+        }
+      } finally {
+        setSelectionSideChatBusy(false);
+      }
+    };
+
     return (
       <div
         className={`flex w-full items-start gap-3 px-3 py-2 ${isUser && !isModelInputNotice ? "justify-end" : "justify-start"}`}
@@ -834,15 +854,32 @@ const ChatMessageMemo = memo(
               className={`flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[10px] text-gray-400 dark:text-gray-500 [&>button]:whitespace-nowrap [&>button]:shrink-0 ${isUser ? "justify-end flex-row-reverse" : "justify-start"}`}
             >
               {selectedQuote && (
-                <button
-                  type="button"
-                  onClick={handleQuoteSelection}
-                  className="hover:text-blue-600 dark:hover:text-blue-300 transition-colors"
-                  aria-label="引用选中文本"
-                  data-testid="quote-selection-button"
-                >
-                  💬 引用选中
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={handleQuoteSelection}
+                    className="hover:text-blue-600 dark:hover:text-blue-300 transition-colors"
+                    aria-label="引用选中文本"
+                    data-testid="quote-selection-button"
+                  >
+                    💬 引用选中
+                  </button>
+                  {currentSession && currentSession.sideChat !== true && (
+                    <button
+                      type="button"
+                      onClick={() => void handleQuoteSelectionToSideChat()}
+                      disabled={selectionSideChatBusy}
+                      className="hover:text-blue-600 dark:hover:text-blue-300 transition-colors disabled:opacity-50"
+                      aria-label={t("chat.selectionSideChat", "侧边对话")}
+                      data-testid="selection-sidechat-button"
+                    >
+                      🧵{" "}
+                      {selectionSideChatBusy
+                        ? t("chat.selectionSideChatCreating", "创建中…")
+                        : t("chat.selectionSideChat", "侧边对话")}
+                    </button>
+                  )}
+                </>
               )}
 
               {/* 时间戳 */}

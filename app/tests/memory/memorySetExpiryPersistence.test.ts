@@ -40,7 +40,7 @@ describe('setMemoryExpiry 持久化与缓存一致（#301）', () => {
       updatedAt: oldDate,
     };
     await manager.getStore().saveMemory(memory);
-    await manager.getStore().flushBatch();
+    await manager.getAllMemories();
 
     const internal = manager as unknown as {
       refreshSummaryCache(): Promise<void>;

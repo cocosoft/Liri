@@ -41,7 +41,7 @@ describe('维护去重同步摘要缓存（#265）', () => {
     // 直接经 store 落两条同文记忆，模拟历史遗留重复（避免 createMemory 精确去重拦截）
     await manager.getStore().saveMemory(makeMem('dup-a'));
     await manager.getStore().saveMemory(makeMem('dup-b'));
-    await manager.getStore().flushBatch();
+    await manager.getAllMemories();
 
     const internal = manager as unknown as {
       refreshSummaryCache(): Promise<void>;

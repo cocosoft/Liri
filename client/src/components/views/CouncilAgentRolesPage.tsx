@@ -8,7 +8,7 @@
  * 默认包含 5 个专家角色（架构师、安全专家、性能专家、前端专家、后端专家）。
  */
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useConfigStore } from "../../stores/configStore";
@@ -119,6 +119,10 @@ function CouncilAgentRolesPage() {
   // 删除确认
   const [deleteTarget, setDeleteTarget] = useState<AgentRole | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // 启用/禁用切换在途状态（issue #568）
+  const togglingIdsRef = useRef<Set<string>>(new Set());
+  const [togglingIds, setTogglingIds] = useState<string[]>([]);
 
   /** 加载角色列表 */
   const loadRoles = useCallback(async () => {
@@ -302,17 +306,29 @@ function CouncilAgentRolesPage() {
     }
   };
 
-  /** 切换启用/禁用 */
+  /** 切换启用/禁用（同角色在途防重，成功本地更新，避免整页 loading 闪烁） */
   const handleToggleEnabled = async (role: AgentRole) => {
+    if (togglingIdsRef.current.has(role.agentId)) return;
+    togglingIdsRef.current.add(role.agentId);
+    setTogglingIds((prev) => [...prev, role.agentId]);
     try {
       await http.put(`/v1/agent-roles/${encodeURIComponent(role.agentId)}`, {
         enabled: !role.enabled,
       });
-      await loadRoles();
+      setRoles((prev) =>
+        prev.map((r) =>
+          r.agentId === role.agentId
+            ? { ...r, enabled: !role.enabled }
+            : r,
+        ),
+      );
     } catch (err) {
       setError(
         err instanceof Error ? err.message : t("council.operationFailed"),
       );
+    } finally {
+      togglingIdsRef.current.delete(role.agentId);
+      setTogglingIds((prev) => prev.filter((id) => id !== role.agentId));
     }
   };
 
@@ -470,7 +486,8 @@ function CouncilAgentRolesPage() {
                   <div className="flex items-center gap-1 flex-shrink-0">
                     <button
                       onClick={() => handleToggleEnabled(role)}
-                      className={`px-2 py-1 text-xs rounded transition-colors ${
+                      disabled={togglingIds.includes(role.agentId)}
+                      className={`px-2 py-1 text-xs rounded transition-colors disabled:opacity-50 ${
                         role.enabled
                           ? isDark
                             ? "bg-gray-700 text-gray-300 hover:bg-gray-600"

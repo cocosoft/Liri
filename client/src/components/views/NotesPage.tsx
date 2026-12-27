@@ -24,7 +24,6 @@ import { isTauri } from "../../services/tauriProxy";
 import { handleClientError } from "@/utils/handleError";
 import {
   clearNoteDraft,
-  draftDiffersFromBaseline,
   readNoteDraft,
   writeNoteDraft,
 } from "@/utils/notesDraft";
@@ -170,16 +169,20 @@ export default function NotesPage() {
   const applyDraftIfAny = useCallback((detail: NotebookDetail): boolean => {
     const draft = readNoteDraft(detail.id);
     const tagsValue = (detail.tags ?? []).join(", ");
-    if (
-      !draftDiffersFromBaseline(draft, detail.title, detail.content, tagsValue)
-    ) {
+    const differs =
+      draft !== null &&
+      (draft.title !== detail.title ||
+        draft.content !== detail.content ||
+        (draft.tags !== undefined && draft.tags !== tagsValue));
+    if (!differs) {
       clearNoteDraft(detail.id);
       setDraftRecovered(false);
       return false;
     }
-    setTitle(draft!.title);
-    setContent(draft!.content);
-    setTagsText(draft!.tags ?? tagsValue);
+    const recovered = draft!;
+    setTitle(recovered.title);
+    setContent(recovered.content);
+    setTagsText(recovered.tags ?? tagsValue);
     setDraftRecovered(true);
     return true;
   }, []);

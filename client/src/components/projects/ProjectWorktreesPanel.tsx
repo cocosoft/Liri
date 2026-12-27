@@ -7,6 +7,7 @@ import {
   handoffProjectWorktree,
   listProjectWorktrees,
   removeProjectWorktree,
+  runProjectWorktreeAction,
   type ProjectWorktreesResult,
 } from "@/services/projectService";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -88,6 +89,33 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
       if (!result.ok) {
         setActionError(result.error ?? result.message);
         if (result.diff) setActionDiff(result.diff);
+        return;
+      }
+      setActionMessage(result.message);
+      setReloadTick((n) => n + 1);
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyPath(null);
+    }
+  };
+
+  const handleRunAction = async (
+    worktreePath: string,
+    action: string,
+  ) => {
+    setBusyPath(worktreePath);
+    setActionError(null);
+    setActionDiff(null);
+    setActionMessage(null);
+    try {
+      const result = await runProjectWorktreeAction(
+        projectId,
+        worktreePath,
+        action,
+      );
+      if (!result.ok) {
+        setActionError(result.message);
         return;
       }
       setActionMessage(result.message);
@@ -338,6 +366,28 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
                 </>
               )}
             </div>
+            {worktree.exists &&
+              (data.environment?.actions.length ?? 0) > 0 && (
+                <div className="mt-1 flex flex-wrap items-center gap-1">
+                  <span className="text-[10px] text-gray-400 dark:text-gray-500">
+                    {t("projects.worktreeActionsLabel")}
+                  </span>
+                  {data.environment?.actions.map((action) => (
+                    <button
+                      key={action}
+                      type="button"
+                      disabled={busyPath !== null}
+                      aria-label={`${t("projects.worktreeRunAction")} ${action}`}
+                      onClick={() =>
+                        void handleRunAction(worktree.path, action)
+                      }
+                      className="rounded border border-gray-200 px-1.5 py-0.5 text-[10px] text-gray-600 hover:bg-gray-100 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                    >
+                      ▶ {action}
+                    </button>
+                  ))}
+                </div>
+              )}
             {worktree.head && (
               <div className="mt-0.5 font-mono text-[10px] text-gray-400 dark:text-gray-500">
                 {worktree.head.slice(0, 8)}

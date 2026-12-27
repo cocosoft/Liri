@@ -1803,6 +1803,8 @@ const zhWorkspace = {
     worktreeRemoveCancel: "取消",
     worktreeEnvLastRunWorktree: "工作树：",
     worktreeEnvLastRunRow: "上次执行：{{phase}} {{result}}",
+    worktreeActionsLabel: "环境动作：",
+    worktreeRunAction: "运行",
     worktreeEnvLastRunUnknown: "未知工作树",
     worktreeEnvLastRun: "最近执行：{{phase}} {{result}}",
     worktreeEnvOk: "成功",

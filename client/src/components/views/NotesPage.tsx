@@ -271,6 +271,8 @@ export default function NotesPage() {
       try {
         const detail = await notebookService.openMarkdown(trimmed);
         const summary = detailToSummary(detail);
+        listRequestSeq.current += 1;
+        setLoading(false);
         setNotes((prev) => [
           summary,
           ...prev.filter((n) => n.id !== detail.id),
@@ -741,10 +743,14 @@ export default function NotesPage() {
 
   const openHistory = async () => {
     if (!selectedId || editingNew) return;
+    const opSeq = requestSeq.current;
     setError(null);
     try {
-      setHistorySnapshots(await notebookService.listSnapshots(selectedId));
+      const snapshots = await notebookService.listSnapshots(selectedId);
+      if (opSeq !== requestSeq.current) return;
+      setHistorySnapshots(snapshots);
     } catch (e) {
+      if (opSeq !== requestSeq.current) return;
       setError(e instanceof Error ? e.message : String(e));
       handleClientError(e, {
         module: "views:NotesPage",

@@ -46,4 +46,38 @@ describe('ConnectionRegistry 重新注册更新', () => {
     conn = connectionRegistry.getAll().find((c) => c.id === id);
     expect(conn?.docRef).toBeUndefined();
   });
+
+  it('getAll/verifyAll 返回快照，外部修改不污染内部连接', () => {
+    const id = 'snapshot-isolation-case';
+    connectionRegistry.register({
+      id,
+      from: 'A',
+      to: 'B',
+      type: 'api-route',
+      status: 'active',
+      heartbeatCheck: false,
+      docRef: 'docs.md',
+    });
+
+    const target = connectionRegistry.getAll().find((c) => c.id === id)!;
+    target.status = 'deprecated';
+    target.docRef = 'hacked.md';
+    target.heartbeatCheck = true;
+    target.type = 'lifecycle';
+
+    const fresh = connectionRegistry.getAll().find((c) => c.id === id)!;
+    expect(fresh.status).toBe('active');
+    expect(fresh.docRef).toBe('docs.md');
+    expect(fresh.heartbeatCheck).toBe(false);
+    expect(fresh.type).toBe('api-route');
+
+    const verified = connectionRegistry
+      .verifyAll()
+      .passed.find((c) => c.id === id)!;
+    verified.status = 'deprecated';
+    verified.docRef = 'tampered.md';
+    const afterVerify = connectionRegistry.getAll().find((c) => c.id === id)!;
+    expect(afterVerify.status).toBe('active');
+    expect(afterVerify.docRef).toBe('docs.md');
+  });
 });

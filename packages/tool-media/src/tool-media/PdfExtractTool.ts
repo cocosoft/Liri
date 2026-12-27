@@ -142,10 +142,24 @@ export function applyCharBudget(
         used += room;
       }
     }
+    // Issue #1530：blocks 分配后，剩余预算按整行保留表格（表头优先，放不下的行截断）
+    const tables: PdfTable[] = [];
+    for (const table of page.tables) {
+      if (table.rows.length === 0) continue;
+      const keptRows: string[][] = [];
+      for (const row of table.rows) {
+        const rowChars = row.reduce((sum, cell) => sum + cell.length, 0);
+        if (used + rowChars > remaining) break;
+        keptRows.push(row);
+        used += rowChars;
+      }
+      if (keptRows.length === 0) continue;
+      tables.push({ ...table, rows: keptRows });
+    }
     kept.push({
       ...page,
       blocks,
-      tables: [],
+      tables,
       charCount: used,
       truncated: true,
     });

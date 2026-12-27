@@ -146,6 +146,38 @@ describe('插件 provides ↔ inject（A2b）', () => {
     expect(state.injected?.greet()).toBe('hi-2.0.0');
   });
 
+  it('重试激活失败保留挂起条目并返回 false', async () => {
+    const failing = createPlugin({
+      id: 'failing-consumer',
+      name: 'Failing Consumer',
+      version: '1.0.0',
+      description: 'failing consumer',
+      author: 'test',
+      category: 'other',
+      dependencies: ['acme'],
+      inject: [SERVICE_KEY],
+      activate: () => {
+        throw new Error('activate boom');
+      },
+    });
+    await host.registerPluginFromSDK(failing);
+    await host.registerPluginFromSDK(makeProvider());
+    await waitFor(
+      () =>
+        host
+          .getPendingSdkPlugins()
+          .find((p) => p.pluginId === 'failing-consumer')?.timedOut === true,
+      300
+    );
+
+    const retried = await host.retryPendingSdkPlugin('failing-consumer');
+    expect(retried).toBe(false);
+    const pending = host
+      .getPendingSdkPlugins()
+      .find((p) => p.pluginId === 'failing-consumer');
+    expect(pending?.timedOut).toBe(true);
+  });
+
   it('部分服务注册后挂起列表仅显示仍缺失的服务', async () => {
     const secondKey = 'plugin.acme.secondary' as KernelServiceKey;
     const consumer = createPlugin({

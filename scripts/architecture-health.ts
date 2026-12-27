@@ -8,10 +8,12 @@
  * （`packages/*` + client + native）⇒ 两侧的"文件数 / 超限数"**不可比、不可相减**
  *（2026-12-10 实测：1863 vs 全仓口径）。阈值与行数统计已收敛到 `scripts/lib/sourceLimits.ts`。
  *
- * 使用: bun run scripts/architecture-health.ts [--json] [--compare] [--save]
+ * 使用: bun run scripts/architecture-health.ts [--json] [--compare] [--save] [--check] [--update --reason "..." --expires=YYYY-MM-DD]
  *   --json     仅输出 JSON（CI 模式）
  *   --compare  与上次报告对比输出趋势
  *   --save     把本次报告与历史写入 dev_docs/（**默认不写**）
+ *   --check    与 .trae/architecture/architecture-health-baseline.json 比较（只降不升，违规 exit 1）
+ *   --update   按当前报告生成/更新健康度趋势基线（需 --reason 与 --expires）
  *
  * 为什么写盘必须显式开启（2026-12-10 真机 `session_mxhlesj1a944eadb81`）：
  * 命令执行沙箱（Windows Low IL / landlock）只对 cwd 与受管目录授予写权限，
@@ -34,6 +36,12 @@ import {
   HEALTH_OVERSIZE_LINES,
   countSourceLines,
 } from './lib/sourceLimits';
+import {
+  compareHealthMetrics,
+  createHealthBaseline,
+  metricsFromReport,
+  parseHealthBaseline,
+} from './lib/healthTrendCore';
 
 // 解析项目根：优先使用环境变量 PYAPP_PROJECT_DIR（与 lint 脚本约定一致），其次取 cwd
 const PROJECT_DIR = process.env.PYAPP_PROJECT_DIR || process.cwd();
@@ -41,6 +49,12 @@ const SRC_PATH = join(PROJECT_DIR, 'app', 'src');
 const REPORT_DIR = join(PROJECT_DIR, 'dev_docs');
 const REPORT_FILE = join(REPORT_DIR, 'architecture-health.json');
 const HISTORY_FILE = join(REPORT_DIR, 'architecture-health-history.json');
+const BASELINE_PATH = join(
+  PROJECT_DIR,
+  '.trae',
+  'architecture',
+  'architecture-health-baseline.json'
+);
 
 const OVERSIZE_THRESHOLD = HEALTH_OVERSIZE_LINES;
 const FRAGMENT_THRESHOLD = HEALTH_FRAGMENT_LINES;
@@ -497,6 +511,15 @@ const args = process.argv.slice(2);
 const jsonOnly = args.includes('--json');
 const doCompare = args.includes('--compare');
 const doSave = args.includes('--save');
+const doCheck = args.includes('--check');
+const doUpdate = args.includes('--update');
+const argValue = (name: string): string | undefined => {
+  const direct = args.find((a) => a.startsWith(`${name}=`));
+  if (direct) return direct.slice(name.length + 1).trim();
+  const idx = args.indexOf(name);
+  if (idx >= 0) return (args[idx + 1] ?? '').trim();
+  return undefined;
+};
 
 if (!existsSync(SRC_PATH)) {
   console.error('错误: 源码目录不存在:', SRC_PATH);
@@ -527,6 +550,61 @@ const report: HealthReport = {
 const { grade, breakdown } = computeGrade(report);
 report.summary.grade = grade;
 report.summary.gradeBreakdown = breakdown;
+
+if (doUpdate) {
+  const reason = argValue('--reason') ?? '';
+  const expiresAt = argValue('--expires') ?? '';
+  if (!reason) {
+    console.error('❌ `--update` 必须带 `--reason "<理由>"`');
+    process.exit(2);
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(expiresAt)) {
+    console.error(`❌ --expires 格式必须为 YYYY-MM-DD，收到：${expiresAt}`);
+    process.exit(2);
+  }
+  const baseline = createHealthBaseline(report, reason, expiresAt);
+  const baselineDir = join(PROJECT_DIR, '.trae', 'architecture');
+  if (!existsSync(baselineDir)) mkdirSync(baselineDir, { recursive: true });
+  writeFileSync(BASELINE_PATH, `${JSON.stringify(baseline, null, 2)}\n`);
+  console.log(
+    `✅ 健康度趋势基线已生成: ${BASELINE_PATH}（oversized未登记 ${baseline.metrics.oversizedUnregistered} / fragments ${baseline.metrics.fragments} / zombies ${baseline.metrics.zombies} / barrels ${baseline.metrics.barrelCount} overflow ${baseline.metrics.barrelOverflow}，到期 ${baseline.expiresAt}）`
+  );
+  process.exit(0);
+}
+
+if (doCheck) {
+  if (!existsSync(BASELINE_PATH)) {
+    console.error(`❌ 缺少健康度趋势基线: ${BASELINE_PATH}（fail-closed）`);
+    process.exit(1);
+  }
+  const parsed = parseHealthBaseline(readFileSync(BASELINE_PATH, 'utf-8'));
+  if (!parsed.baseline) {
+    console.error(`❌ ${parsed.error ?? '健康度趋势基线非法（fail-closed）'}`);
+    process.exit(1);
+  }
+  const actual = metricsFromReport(report);
+  const today = new Date().toISOString().slice(0, 10);
+  const { violations, hints } = compareHealthMetrics(
+    actual,
+    parsed.baseline,
+    today
+  );
+  console.log('=== 架构健康度趋势门禁 ===');
+  console.log(
+    `当前: oversized未登记 ${actual.oversizedUnregistered} / fragments ${actual.fragments} / zombies ${actual.zombies} / barrels ${actual.barrelCount} (overflow ${actual.barrelOverflow}) · grade ${grade}`
+  );
+  console.log(
+    `基线: ${parsed.baseline.metrics.oversizedUnregistered} / ${parsed.baseline.metrics.fragments} / ${parsed.baseline.metrics.zombies} / ${parsed.baseline.metrics.barrelCount} (overflow ${parsed.baseline.metrics.barrelOverflow}) · 到期 ${parsed.baseline.expiresAt} · ${parsed.baseline.reason}`
+  );
+  for (const h of hints) console.log(`  ℹ️ ${h}`);
+  if (violations.length > 0) {
+    console.error(`❌ 存在 ${violations.length} 条健康度趋势违规:`);
+    for (const v of violations) console.error(`  - ${v}`);
+    process.exit(1);
+  }
+  console.log('✅ 合规（架构健康度指标未上升，基线未过期）');
+  process.exit(0);
+}
 
 const previous = loadHistory();
 if (previous && doCompare) {

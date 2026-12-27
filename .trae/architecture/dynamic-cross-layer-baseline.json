@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "note": "R00-003 动态跨层引用棘轮基线：key=srcModule -> tgtModule，count=存量上限；只降不升，新增/增长/过期按 error 阻断。",
+  "generatedAt": "2026-12-27T01:04:50.295Z",
+  "reason": "P0-3 (#77)：收编存量 35 处 service→app 动态跨层引用，新增/增长/过期阻断；P1-2 以组合根端口注入逐项清零",
+  "expiresAt": "2027-03-31",
+  "total": 35,
+  "combos": {
+    "infrastructure -> ai": {
+      "count": 1
+    },
+    "infrastructure -> chat": {
+      "count": 1
+    },
+    "infrastructure -> sandbox": {
+      "count": 2
+    },
+    "infrastructure -> query": {
+      "count": 3
+    },
+    "infrastructure -> resourceGovernor": {
+      "count": 1
+    },
+    "infrastructure -> doc": {
+      "count": 1
+    },
+    "infrastructure -> modules": {
+      "count": 1
+    },
+    "infrastructure -> skills": {
+      "count": 1
+    },
+    "infrastructure -> vfs": {
+      "count": 1
+    },
+    "runtime -> chat": {
+      "count": 3
+    },
+    "runtime -> tasks": {
+      "count": 4
+    },
+    "runtime -> context": {
+      "count": 1
+    },
+    "runtime -> workspaces": {
+      "count": 1
+    },
+    "runtime -> skills": {
+      "count": 2
+    },
+    "runtime -> plugins": {
+      "count": 1
+    },
+    "runtime -> tools": {
+      "count": 2
+    },
+    "runtime -> agent": {
+      "count": 2
+    },
+    "runtime -> ai": {
+      "count": 3
+    },
+    "runtime -> query": {
+      "count": 2
+    },
+    "runtime -> workspace": {
+      "count": 1
+    },
+    "runtime -> project": {
+      "count": 1
+    }
+  }
+}

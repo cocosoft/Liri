@@ -382,4 +382,78 @@ describe('R5 门禁自证 · 规则级（lint:arch）', () => {
     expect(r.code).toBe(1);
     expect(r.output).toContain('R48-001');
   });
+
+  // ── R00-003 动态跨层棘轮（P0-3 / issue #77）──────────────
+  const makeDynamicFixture = (
+    name: string,
+    opts: {
+      baseline?: Record<string, unknown>;
+      extraFile?: boolean;
+    } = {}
+  ): string => {
+    const files: Record<string, string> = {
+      'app/src/runtime/api/dyn.ts':
+        "export async function load() {\n  return await import('@modules/tasks/runner');\n}\n",
+    };
+    if (opts.extraFile) {
+      files['app/src/runtime/api/dyn2.ts'] =
+        "export async function load2() {\n  return await import('@modules/tasks/runner');\n}\n";
+    }
+    if (opts.baseline) {
+      files['.trae/architecture/dynamic-cross-layer-baseline.json'] =
+        JSON.stringify(opts.baseline);
+    }
+    return makeFixture(name, files);
+  };
+  const baseLine = (overrides: Record<string, unknown> = {}) => ({
+    version: 1,
+    note: 'test',
+    generatedAt: '2026-12-27T00:00:00.000Z',
+    reason: 'test',
+    expiresAt: '2099-12-31',
+    total: 1,
+    combos: { 'runtime -> tasks': { count: 1 } },
+    ...overrides,
+  });
+
+  it('【正向】R00-003 动态跨层基线匹配 ⇒ 退出 0（存量仅 warning）', () => {
+    const dir = makeDynamicFixture('r00003-ok', { baseline: baseLine() });
+    const r = runGate(dir);
+    expect(r.code).toBe(0);
+    expect(r.output).toContain('R00-003');
+  });
+
+  it('【违规样例】缺动态跨层基线 ⇒ 退出 1 且报 R00-003（fail-closed）', () => {
+    const dir = makeDynamicFixture('r00003-missing-baseline');
+    const r = runGate(dir);
+    expect(r.code).toBe(1);
+    expect(r.output).toContain('R00-003');
+    expect(r.output).toContain('缺少动态跨层引用基线');
+  });
+
+  it('【违规样例】动态跨层新增/增长 ⇒ 退出 1', () => {
+    const added = makeDynamicFixture('r00003-added', {
+      baseline: baseLine({ total: 0, combos: {} }),
+    });
+    const addResult = runGate(added);
+    expect(addResult.code).toBe(1);
+    expect(addResult.output).toContain('新增动态跨层引用');
+
+    const grown = makeDynamicFixture('r00003-grown', {
+      baseline: baseLine(),
+      extraFile: true,
+    });
+    const growResult = runGate(grown);
+    expect(growResult.code).toBe(1);
+    expect(growResult.output).toContain('动态跨层引用增长');
+  });
+
+  it('【违规样例】动态跨层基线过期 ⇒ 退出 1（fail-closed）', () => {
+    const dir = makeDynamicFixture('r00003-expired', {
+      baseline: baseLine({ expiresAt: '2026-01-01' }),
+    });
+    const r = runGate(dir);
+    expect(r.code).toBe(1);
+    expect(r.output).toContain('动态跨层基线已过期');
+  });
 });

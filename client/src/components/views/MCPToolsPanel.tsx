@@ -47,6 +47,7 @@ function MCPToolsPanel() {
     loadAllTools,
     toggleTool,
     setToolSearch,
+    toolOperatingKey,
   } = useMCPStore();
 
   // 首次加载时拉取工具列表
@@ -241,7 +242,10 @@ function MCPToolsPanel() {
                         onClick={() =>
                           toggleTool(tool.name, tool.server, !tool.enabled)
                         }
-                        disabled={tool.serverEnabled === false}
+                        disabled={
+                          tool.serverEnabled === false ||
+                          toolOperatingKey === key
+                        }
                         title={
                           tool.serverEnabled === false
                             ? t("mcp.serverDisabledToolHint")
@@ -252,7 +256,8 @@ function MCPToolsPanel() {
                             ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
                             : "bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400"
                         } ${
-                          tool.serverEnabled === false
+                          tool.serverEnabled === false ||
+                          toolOperatingKey === key
                             ? "opacity-60 cursor-not-allowed"
                             : ""
                         }`}

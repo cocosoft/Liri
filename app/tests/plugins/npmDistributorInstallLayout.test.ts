@@ -103,4 +103,22 @@ describe('NpmDistributor 安装目录与 scoped 包（#304）', () => {
       'demo-plugin',
     ]);
   });
+
+  test('remove 清理元数据目录后可重新安装同插件', async () => {
+    const root = makeRoot();
+    writePkg(root, 'demo-plugin', '1.0.0');
+    const distributor = new NpmDistributor(
+      root,
+      'https://registry.example.test/',
+      noopExec
+    );
+
+    expect((await distributor.install('demo-plugin')).success).toBe(true);
+    expect(existsSync(join(root, 'demo-plugin'))).toBe(true);
+    expect(await distributor.remove('demo-plugin')).toBe(true);
+    expect(existsSync(join(root, 'demo-plugin'))).toBe(false);
+
+    const again = await distributor.install('demo-plugin');
+    expect(again.success).toBe(true);
+  });
 });

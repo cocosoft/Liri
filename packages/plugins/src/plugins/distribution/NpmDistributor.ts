@@ -14,7 +14,7 @@ import {
   readFileSync,
   writeFileSync,
   mkdirSync,
-  unlinkSync,
+  rmSync,
   readdirSync,
 } from 'fs';
 import { join } from 'path';
@@ -129,7 +129,7 @@ export class NpmDistributor {
       const pluginDir = join(this.pluginsDir, name.replace('/', '-'));
       if (existsSync(pluginDir)) {
         try {
-          unlinkSync(join(pluginDir, '.plugin-install.json'));
+          rmSync(pluginDir, { recursive: true, force: true });
         } catch (err) {
           void handleError(err, {
             module: 'plugins:distribution',

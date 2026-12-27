@@ -22,6 +22,7 @@ const mcpServiceMock = vi.hoisted(() => ({
   addServer: vi.fn(),
   updateServerConfig: vi.fn(),
   verifyServer: vi.fn(),
+  toggleTool: vi.fn(),
   listTools: vi.fn(),
   getServerDetail: vi.fn(),
   getRegistries: vi.fn(),
@@ -493,6 +494,36 @@ describe("MCP 市场 store 结果反馈", () => {
     });
     await useMCPStore.getState().loadAllTools();
     expect(useMCPStore.getState().allTools[0]?.serverEnabled).toBe(false);
+  });
+
+  it("toggleTool 操作中幂等防并发", async () => {
+    let resolveToggle!: (value: unknown) => void;
+    const pending = new Promise((resolve) => {
+      resolveToggle = resolve;
+    });
+    useMCPStore.setState({
+      allTools: [
+        {
+          name: "tool-a",
+          description: "",
+          server: "srv",
+          inputSchema: {},
+          enabled: true,
+          serverEnabled: true,
+        },
+      ],
+      toolOperatingKey: null,
+    });
+    mcpServiceMock.toggleTool.mockImplementationOnce(() => pending);
+    const first = useMCPStore.getState().toggleTool("tool-a", "srv", false);
+    expect(useMCPStore.getState().toolOperatingKey).toBe("srv:tool-a");
+    await useMCPStore.getState().toggleTool("tool-a", "srv", true);
+    expect(mcpServiceMock.toggleTool).toHaveBeenCalledTimes(1);
+
+    resolveToggle(undefined);
+    await first;
+    expect(useMCPStore.getState().toolOperatingKey).toBeNull();
+    expect(useMCPStore.getState().allTools[0]?.enabled).toBe(false);
   });
 
   it("install 成功后刷新已安装列表与工具列表", async () => {

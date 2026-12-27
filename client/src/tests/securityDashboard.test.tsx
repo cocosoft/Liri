@@ -234,6 +234,21 @@ describe("SecurityDashboard", () => {
     expect(await screen.findByText("权限规则数")).toBeInTheDocument();
   });
 
+  it("非法 auditDecision/auditRisk URL 参数回退 all", async () => {
+    getDashboard.mockResolvedValueOnce(dashboardData(1));
+    const { container } = renderSecurity(
+      "/logs?auditDecision=bogus&auditRisk=unknown",
+    );
+    await waitFor(() => expect(getAuditLogsPage).toHaveBeenCalled());
+    const firstCall = getAuditLogsPage.mock.calls[0]?.[0];
+    expect(firstCall?.decision).toBeUndefined();
+    expect(firstCall?.riskLevel).toBeUndefined();
+    const selects = container.querySelectorAll("select");
+    expect(selects).toHaveLength(2);
+    expect(selects[0]).toHaveValue("all");
+    expect(selects[1]).toHaveValue("all");
+  });
+
   it("加载失败显示错误态和重试，而不是伪装成未激活空态", async () => {
     getDashboard
       .mockRejectedValueOnce(new Error("network down"))

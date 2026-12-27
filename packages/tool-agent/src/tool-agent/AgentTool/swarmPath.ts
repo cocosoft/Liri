@@ -840,7 +840,8 @@ export async function runSwarmPath(
     agentInput.name || agentId,
     formatSwarmProgressMessage({
       okCount,
-      workerCount: workers.length,
+      // issue #1091：主指标 "tasks succeeded" 分母应为计划任务总数（而非已投递 worker 数）
+      workerCount: tasks.length,
       cancelledCount,
       cancelledFact,
       gated,

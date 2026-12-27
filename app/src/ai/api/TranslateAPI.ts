@@ -30,6 +30,31 @@ import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 import { handleError, AppError } from '@openliri/infra/error';
 import { parseBody, sendJson, sendError } from './utils.js';
 
+function validateTranslateLanguages(body: {
+  sourceLang?: unknown;
+  targetLang?: unknown;
+}):
+  | { ok: true; sourceLang: string; targetLang: string }
+  | { ok: false; error: string } {
+  if (typeof body.targetLang !== 'string' || !body.targetLang.trim()) {
+    return { ok: false, error: 'targetLang 不能为空' };
+  }
+  if (
+    body.sourceLang !== undefined &&
+    body.sourceLang !== null &&
+    typeof body.sourceLang !== 'string'
+  ) {
+    return { ok: false, error: 'sourceLang 必须为字符串' };
+  }
+  const source =
+    typeof body.sourceLang === 'string' ? body.sourceLang.trim() : '';
+  return {
+    ok: true,
+    sourceLang: source || 'auto',
+    targetLang: body.targetLang.trim(),
+  };
+}
+
 export async function handleTranslateAlternatives(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -47,8 +72,9 @@ export async function handleTranslateAlternatives(
       sendError(res, 'word 不能为空', 400);
       return;
     }
-    if (!body.targetLang || typeof body.targetLang !== 'string') {
-      sendError(res, 'targetLang 不能为空', 400);
+    const langs = validateTranslateLanguages(body);
+    if (!langs.ok) {
+      sendError(res, langs.error, 400);
       return;
     }
 
@@ -58,8 +84,8 @@ export async function handleTranslateAlternatives(
 
     const result = await translationService.getAlternatives({
       word: body.word.trim(),
-      sourceLang: body.sourceLang || 'auto',
-      targetLang: body.targetLang,
+      sourceLang: langs.sourceLang,
+      targetLang: langs.targetLang,
       context: body.context,
     });
 
@@ -97,8 +123,9 @@ export async function handleTranslate(
       sendError(res, 'text 不能为空', 400);
       return;
     }
-    if (!body.targetLang || typeof body.targetLang !== 'string') {
-      sendError(res, 'targetLang 不能为空', 400);
+    const langs = validateTranslateLanguages(body);
+    if (!langs.ok) {
+      sendError(res, langs.error, 400);
       return;
     }
 
@@ -108,8 +135,8 @@ export async function handleTranslate(
 
     const result = await translationService.translate({
       text: body.text.trim(),
-      sourceLang: body.sourceLang || 'auto',
-      targetLang: body.targetLang,
+      sourceLang: langs.sourceLang,
+      targetLang: langs.targetLang,
       model: body.model,
     });
 
@@ -308,8 +335,9 @@ export async function handleTranslateStream(
       sendError(res, 'text 不能为空', 400);
       return;
     }
-    if (!body.targetLang || typeof body.targetLang !== 'string') {
-      sendError(res, 'targetLang 不能为空', 400);
+    const langs = validateTranslateLanguages(body);
+    if (!langs.ok) {
+      sendError(res, langs.error, 400);
       return;
     }
 
@@ -331,8 +359,8 @@ export async function handleTranslateStream(
 
     const stream = translationService.translateStream({
       text: body.text.trim(),
-      sourceLang: body.sourceLang || 'auto',
-      targetLang: body.targetLang,
+      sourceLang: langs.sourceLang,
+      targetLang: langs.targetLang,
       model: body.model,
     });
 

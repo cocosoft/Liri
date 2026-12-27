@@ -38,6 +38,43 @@ function makeRule(): PermissionRule {
 }
 
 describe('RuleManager.getRules 不可变拷贝（issue #1017）', () => {
+  it('addRule 入参、getRuleById 与 loadRules 返回值均隔离拷贝（issue #1171）', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'liri-rule-refs-'));
+    tmpDirs.push(dir);
+    const file = join(dir, 'tool_rules.json');
+    const manager = new RuleManager();
+    manager.setRuleSource(file);
+    manager.loadRules();
+
+    const input = makeRule();
+    input.id = 'rule-ref';
+    manager.addRule(input);
+    input.behavior = PermissionBehavior.DENY;
+    input.contentPattern = '^rm ';
+    input.priority = 999;
+    expect(manager.getRuleById('rule-ref')?.behavior).toBe(
+      PermissionBehavior.ALLOW
+    );
+    expect(manager.getRuleById('rule-ref')?.contentPattern).toBe('^git ');
+
+    const byId = manager.getRuleById('rule-ref');
+    if (!byId) throw new Error('rule missing');
+    byId.behavior = PermissionBehavior.DENY;
+    byId.contentPattern = '^rm ';
+    expect(manager.getRuleById('rule-ref')?.behavior).toBe(
+      PermissionBehavior.ALLOW
+    );
+    expect(manager.getRuleById('rule-ref')?.contentPattern).toBe('^git ');
+
+    const loaded = manager.loadRules();
+    loaded[0]!.behavior = PermissionBehavior.DENY;
+    loaded.push({ ...makeRule(), id: 'extra-rule' });
+    const fresh = manager.getRules();
+    expect(fresh).toHaveLength(1);
+    expect(fresh[0]!.behavior).toBe(PermissionBehavior.ALLOW);
+    expect(fresh[0]!.contentPattern).toBe('^git ');
+  });
+
   it('修改 getRules 返回值不影响内部规则与磁盘', () => {
     const dir = mkdtempSync(join(tmpdir(), 'liri-rule-getrules-'));
     tmpDirs.push(dir);

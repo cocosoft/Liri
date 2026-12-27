@@ -428,7 +428,7 @@ export class RuleManager {
         action: 'load_rules',
       });
     }
-    return this.rules;
+    return this.rules.map((rule) => ({ ...rule }));
   }
 
   /**
@@ -565,7 +565,7 @@ export class RuleManager {
       });
     }
 
-    nextRules.push(rule);
+    nextRules.push({ ...rule });
     this.saveRules(nextRules);
     logger.info('ruleAdded', {
       id: rule.id,
@@ -767,7 +767,8 @@ export class RuleManager {
    * @returns 权限规则或undefined
    */
   getRuleById(ruleId: string): PermissionRule | undefined {
-    return this.rules.find((rule) => rule.id === ruleId);
+    const rule = this.rules.find((r) => r.id === ruleId);
+    return rule ? { ...rule } : undefined;
   }
 
   /**

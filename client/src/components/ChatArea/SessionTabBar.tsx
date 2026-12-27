@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useSessionTabsStore } from "../../stores/sessionTabsStore";
+import { sessionService } from "../../services/sessionService";
+import { handleClientError } from "../../utils/handleError";
 
 /**
  * 2026-12-27（Phase 38 / Issue #55）：sidechat 独立标签条。
@@ -85,7 +87,31 @@ export default function SessionTabBar() {
               aria-label={t("chat.sessionTabClose", "关闭标签")}
               onClick={(event) => {
                 event.stopPropagation();
+                const closingTab = tabs.find(
+                  (item) => item.sessionId === tab.sessionId
+                );
                 const next = closeTab(tab.sessionId, currentId);
+                // 2026-12-27 Issue #388（对标 DSH archiveUnused）：关闭未使用空白
+                // sidechat tab 时静默归档；已使用侧会话只关 tab、历史保留。
+                if (closingTab?.kind === "sidechat") {
+                  void sessionService
+                    .archiveUnusedSideChat(tab.sessionId)
+                    .then((result) => {
+                      if (result.archived) {
+                        void useSessionStore.getState().loadSessions();
+                      }
+                    })
+                    .catch((err) => {
+                      handleClientError(
+                        err,
+                        {
+                          module: "components:session-tab-bar",
+                          action: "archiveUnusedSideChat",
+                        },
+                        "warn"
+                      );
+                    });
+                }
                 if (next) void switchSession(next);
               }}
               className="px-1 py-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"

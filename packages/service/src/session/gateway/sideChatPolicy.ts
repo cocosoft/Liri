@@ -21,6 +21,30 @@ export interface SideChatTodoCleanupEvent {
   data: Record<string, unknown>;
 }
 
+/** 2026-12-27 Issue #388：sidechat 分支后表示“已被使用”的事件类型（清理/标题事件不计） */
+const SIDE_CHAT_USAGE_EVENT_TYPES: ReadonlySet<LiriEvent["type"]> = new Set([
+  "turn/start",
+  "user/message",
+  "context/compaction",
+  "assistant/text",
+  "assistant/text-batch",
+  "assistant/tool_call",
+  "assistant/thinking",
+  "tool/result",
+]);
+
+/** 分支后（seq > seedLength）没有任何 usage 事件 ⇒ 未使用，可静默归档（DSH archiveUnused） */
+export function isSideChatUnused(
+  events: readonly LiriEvent[],
+  seedLength: number
+): boolean {
+  const seed = Number.isFinite(seedLength) && seedLength > 0 ? seedLength : 0;
+  return !events.some(
+    (event) =>
+      event.seq > seed && SIDE_CHAT_USAGE_EVENT_TYPES.has(event.type)
+  );
+}
+
 /** 2026-12-27 Issue #63：为 sidechat 子会话生成“取消继承 queued 输入”事件 */
 export function buildSideChatQueueCleanupEvents(
   prefixEvents: readonly LiriEvent[]

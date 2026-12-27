@@ -363,6 +363,8 @@ export const ENDPOINTS = {
     importExternalCandidates: "/v1/sessions/import-external/candidates",
     sessionTelemetry: (sessionId: string) =>
       `/v1/sessions/${encodeURIComponent(sessionId)}/telemetry`,
+    sideChatArchiveUnused: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/side-chat/archive-if-unused`,
     sideChat: (sessionId: string) =>
       `/v1/sessions/${encodeURIComponent(sessionId)}/side-chat`,
     steerCancel: (sessionId: string, inputId: string) =>

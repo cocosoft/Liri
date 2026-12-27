@@ -82,6 +82,10 @@ export class KnowledgeDedupStrategy {
 
   /** 检测内容是否与已有文档重复 */
   async check(title: string, content: string): Promise<DedupResult> {
+    if (typeof content !== 'string') {
+      return { isDuplicate: false, similarity: 0 };
+    }
+    const safeTitle = typeof title === 'string' ? title : '';
     // 1. 精确去重
     const contentHash = hashDedupContent(content);
     const exactMatch = this.entries.get(contentHash);
@@ -95,8 +99,8 @@ export class KnowledgeDedupStrategy {
     }
 
     // 2. 近似去重（title 相似度）
-    if (this.enableFuzzy) {
-      const lowerTitle = title.toLowerCase().trim();
+    if (this.enableFuzzy && safeTitle) {
+      const lowerTitle = safeTitle.toLowerCase().trim();
       for (const [, entry] of this.entries) {
         const sim = this.titleSimilarity(
           lowerTitle,
@@ -118,6 +122,13 @@ export class KnowledgeDedupStrategy {
 
   /** 将新写入的文档注册到去重索引 */
   register(title: string, filePath: string, content: string): void {
+    if (
+      typeof title !== 'string' ||
+      typeof filePath !== 'string' ||
+      typeof content !== 'string'
+    ) {
+      return;
+    }
     const hash = hashDedupContent(content);
     this.entries.set(hash, { contentHash: hash, filePath, title });
   }

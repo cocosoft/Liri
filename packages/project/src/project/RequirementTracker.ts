@@ -185,22 +185,60 @@ export class RequirementTracker {
       requirementId?: string;
     }>
   > {
+    const artifacts: Array<{
+      title: string;
+      content: string;
+      requirementId?: string;
+    }> = [];
+    const seen = new Set<string>();
+    const addArtifact = (a: {
+      id?: string;
+      title: string;
+      content: string;
+      requirementId?: string;
+    }): void => {
+      const key = a.id || `${a.title}\0${a.content}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      artifacts.push({
+        title: a.title,
+        content: a.content,
+        requirementId: a.requirementId,
+      });
+    };
+
+    // 旧格式 artifacts.json（已迁移项目仍可能保存 input 型构件）
     const p = join(this.dir, 'artifacts.json');
     if (existsSync(p)) {
       try {
-        return JSON.parse(readFileSync(p, 'utf-8')) as Array<{
-          title: string;
-          content: string;
-          requirementId?: string;
-        }>;
+        const parsed = JSON.parse(readFileSync(p, 'utf-8'));
+        if (Array.isArray(parsed)) {
+          for (const a of parsed as Array<{
+            id?: string;
+            title?: string;
+            content?: string;
+            requirementId?: string;
+          }>) {
+            if (!a || typeof a !== 'object') continue;
+            addArtifact({
+              id: typeof a.id === 'string' ? a.id : undefined,
+              title: typeof a.title === 'string' ? a.title : '',
+              content: typeof a.content === 'string' ? a.content : '',
+              requirementId:
+                typeof a.requirementId === 'string'
+                  ? a.requirementId
+                  : undefined,
+            });
+          }
+        }
       } catch {
-        return [];
+        /* artifacts.json 损坏时仍继续合并 items.db */
       }
     }
 
     // G-1 修复：S2 迁移后 artifacts.json 被改名 .bak → 原实现只读该文件，
     // 覆盖检查全部返回 covered=false（迁移后需求证据永远为空）。
-    // 回退读 items.db（kind='artifact'）作为证据来源。
+    // E-1 修复：双存储并存时不能二选一，合并 items.db（kind='artifact'）来源。
     try {
       const store = getProjectWorkspacePorts().createProjectItemStore(
         this.projectId
@@ -208,17 +246,22 @@ export class RequirementTracker {
       try {
         await store.initialize();
         const items = await store.list('artifact');
-        return items.map((i) => ({
-          title: i.title,
-          content: i.content,
-          requirementId: undefined,
-        }));
+        for (const i of items) {
+          addArtifact({
+            id: i.id,
+            title: i.title,
+            content: i.content,
+            requirementId: undefined,
+          });
+        }
       } finally {
         await store.close().catch(() => {});
       }
     } catch {
-      return [];
+      /* items.db 不可用时保留 artifacts.json 已读取的证据 */
     }
+
+    return artifacts;
   }
 }
 

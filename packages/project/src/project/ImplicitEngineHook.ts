@@ -22,7 +22,10 @@ import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error';
 // 2026-12-01（packages 独立化 P2）：条目存储改经**推送注入端口**（实现在 app 组合根），
 // 不再 import `@modules/workspace/ProjectItemStore`（app/src）。
-import { getProjectWorkspacePorts } from './projectWorkspacePorts';
+import {
+  getProjectWorkspacePorts,
+  type ProjectItemStoreLike,
+} from './projectWorkspacePorts';
 
 const logger = getLogger('project:ImplicitEngine');
 
@@ -90,6 +93,37 @@ const CHECK_PATTERNS = [/检查|验证|对照|审核|比对|核实/];
 // ──── Act 检测规则 ────
 const ACT_PATTERNS = [/调整|修改|改进|优化|纠正|修复/];
 
+/** 迁移态：将本次解析出的上下文去重写入 items.db，返回实际新增条数 */
+async function writeContextsToItemsDb(
+  itemStore: ProjectItemStoreLike,
+  projectId: string,
+  contexts: Array<{ type: ProjectContextType; content: string }>
+): Promise<number> {
+  await itemStore.initialize();
+  const existingItems = await itemStore.list('context');
+  const existingKeys = new Set(
+    existingItems.map((i) => `${i.type ?? ''}\0${i.content}`)
+  );
+  let written = 0;
+  for (const ctx of contexts) {
+    const key = `${ctx.type}\0${ctx.content}`;
+    if (existingKeys.has(key)) continue;
+    existingKeys.add(key);
+    await itemStore.upsert({
+      id: randomUUID(),
+      projectId,
+      kind: 'context',
+      type: ctx.type,
+      title: ctx.content,
+      content: ctx.content,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    written++;
+  }
+  return written;
+}
+
 export class ImplicitEngineHook {
   /**
    * 分析消息文本，检测意图并提取内容
@@ -98,6 +132,7 @@ export class ImplicitEngineHook {
     const matches: IntentMatch[] = [];
 
     // Plan 检测（通道 1 标签句式 + 通道 2 词库句式，S6 双通道）
+    const seenPlanKeys = new Set<string>();
     for (const { regex, type } of [
       ...PLAN_PATTERNS,
       ...GOAL_REQUEST_PATTERNS,
@@ -106,7 +141,13 @@ export class ImplicitEngineHook {
       if (m?.[1]) {
         const content = m[1].trim().slice(0, 200);
         // 方案七 7b：跳过明显误提取片段（如从"附件:【…】"误判出的"附件目录"）
-        if (content.length >= 2 && !/^附件|^【/.test(content)) {
+        const key = `${type}\0${content}`;
+        if (
+          content.length >= 2 &&
+          !/^附件|^【/.test(content) &&
+          !seenPlanKeys.has(key)
+        ) {
+          seenPlanKeys.add(key);
           matches.push({
             intent: 'plan',
             contextType: type,
@@ -194,11 +235,16 @@ export class ImplicitEngineHook {
   } {
     const matches = this.analyze(text);
     const contexts: Array<{ type: ProjectContextType; content: string }> = [];
+    const seenContexts = new Set<string>();
     const deliverables: string[] = [];
 
     for (const match of matches) {
       if (match.intent === 'plan' && match.contextType) {
-        contexts.push({ type: match.contextType, content: match.content });
+        const key = `${match.contextType}\0${match.content}`;
+        if (!seenContexts.has(key)) {
+          seenContexts.add(key);
+          contexts.push({ type: match.contextType, content: match.content });
+        }
       }
       if (match.intent === 'do') {
         // 方案七 7a：产出识别锚定真实文件路径/文件名（含交付类扩展名），
@@ -317,26 +363,11 @@ export class ImplicitEngineHook {
           resolveDataDir()
         );
         try {
-          await itemStore.initialize();
-          const existingItems = await itemStore.list('context');
-          for (const ctx of contexts) {
-            const dup = existingItems.some(
-              (i) => i.type === ctx.type && i.content === ctx.content
-            );
-            if (!dup) {
-              await itemStore.upsert({
-                id: `implicit_ctx_${Date.now()}_${result.contexts}`,
-                projectId,
-                kind: 'context',
-                type: ctx.type,
-                title: ctx.content,
-                content: ctx.content,
-                createdAt: new Date().toISOString(),
-                updatedAt: new Date().toISOString(),
-              });
-              result.contexts++;
-            }
-          }
+          result.contexts = await writeContextsToItemsDb(
+            itemStore,
+            projectId,
+            contexts
+          );
         } finally {
           await itemStore.close().catch(() => {});
         }

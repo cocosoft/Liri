@@ -50,10 +50,19 @@ export class ProjectContextService {
   static parseLines(lines: string[]): ProjectContext[] {
     const entries: ProjectContext[] = [];
     let currentDomain: string | undefined;
+    let inCodeFence = false;
 
     for (let i = 0; i < lines.length; i++) {
       const raw = lines[i];
       const trimmed = raw.trim();
+
+      // Markdown 代码围栏：围栏内（含未闭合围栏）不解析为项目上下文
+      if (trimmed.startsWith('```')) {
+        inCodeFence = !inCodeFence;
+        continue;
+      }
+      if (inCodeFence) continue;
+
       if (!trimmed) continue;
 
       // ## 级别：领域标题
@@ -88,11 +97,7 @@ export class ProjectContextService {
       }
 
       // 纯文本段落 → 约束
-      if (
-        !trimmed.startsWith('#') &&
-        !trimmed.startsWith('```') &&
-        trimmed.length > 3
-      ) {
+      if (!trimmed.startsWith('#') && trimmed.length > 3) {
         entries.push({
           type: 'constraint',
           content: trimmed,

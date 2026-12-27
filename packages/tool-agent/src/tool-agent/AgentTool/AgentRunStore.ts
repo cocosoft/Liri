@@ -479,7 +479,12 @@ export class AgentRunStore {
          agent_path = COALESCE(excluded.agent_path, agent_path),
          depth = excluded.depth,
          edge_status = excluded.edge_status,
-         ended_at = NULL`,
+         started_at = excluded.started_at,
+         ended_at = NULL,
+         -- issue #741：同 tool_call_id 重跑视为新一次尝试，清空上次终态结果列
+         output_summary = NULL,
+         error = NULL,
+         attribution_json = NULL`,
       [
         record.toolCallId,
         record.agentId,

@@ -47,6 +47,8 @@ const DEFAULT_CONFIG: HeartbeatConfig = {
 export class AutoMemoryHeartbeat {
   private config: HeartbeatConfig;
   private timer: ReturnType<typeof setInterval> | null = null;
+  /** GitHub #506：单飞守卫，避免前一轮未结束时定时器并发重入 */
+  private beating = false;
   private trace: HeartbeatEvent[] = [];
   private maxTraceSize = 500;
   private onBeat: (action: HeartbeatAction) => Promise<boolean>;
@@ -77,8 +79,13 @@ export class AutoMemoryHeartbeat {
     }
   }
 
-  /** 单次心跳 */
+  /** 单次心跳（单飞：上一轮仍在执行时跳过） */
   private async beat(): Promise<void> {
+    if (this.beating) {
+      logger.debug('heartbeat:skipped', { reason: 'in-flight' });
+      return;
+    }
+    this.beating = true;
     try {
       const actions: HeartbeatAction[] = [
         { type: 'memory_age', sessionId: 'global' },
@@ -110,6 +117,8 @@ export class AutoMemoryHeartbeat {
         module: 'memory:heartbeat',
         action: '心跳执行失败',
       });
+    } finally {
+      this.beating = false;
     }
   }
 

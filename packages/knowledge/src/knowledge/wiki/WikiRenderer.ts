@@ -80,29 +80,45 @@ export class WikiRenderer {
    * @returns 完整的 .md 文件内容（含 frontmatter）
    */
   async render(input: RenderEntityInput): Promise<string> {
-    const title = (input.fields.title as string) || input.id;
-    const kind = input.kind;
+    const safeInput =
+      input && typeof input === 'object' ? input : ({} as RenderEntityInput);
+    const fields =
+      safeInput.fields &&
+      typeof safeInput.fields === 'object' &&
+      !Array.isArray(safeInput.fields)
+        ? safeInput.fields
+        : {};
+    const id = typeof safeInput.id === 'string' ? safeInput.id : '';
+    const kind = typeof safeInput.kind === 'string' ? safeInput.kind : '';
+    const title =
+      typeof fields.title === 'string' && fields.title ? fields.title : id;
+    const inboundEdges = Array.isArray(safeInput.inboundEdges)
+      ? safeInput.inboundEdges
+      : [];
+    const outboundEdges = Array.isArray(safeInput.outboundEdges)
+      ? safeInput.outboundEdges
+      : [];
     const now = new Date().toISOString();
     const lines: string[] = [];
 
     // frontmatter
     lines.push('---');
-    lines.push(this.formatFrontmatterValue('id', input.id));
+    lines.push(this.formatFrontmatterValue('id', id));
     lines.push(this.formatFrontmatterValue('kind', kind));
     lines.push(this.formatFrontmatterValue('title', title));
     lines.push(`created_at: ${now}`);
     lines.push(`updated_at: ${now}`);
 
     // 将字段写入 frontmatter
-    for (const [key, value] of Object.entries(input.fields)) {
+    for (const [key, value] of Object.entries(fields)) {
       if (key === 'title' || key === 'content') continue;
       if (value === undefined || value === null) continue;
       lines.push(this.formatFrontmatterValue(key, value));
     }
 
     // 边统计
-    const inCount = input.inboundEdges?.length ?? 0;
-    const outCount = input.outboundEdges?.length ?? 0;
+    const inCount = inboundEdges.length;
+    const outCount = outboundEdges.length;
     if (inCount > 0 || outCount > 0) {
       lines.push(`inbound_edges: ${inCount}`);
       lines.push(`outbound_edges: ${outCount}`);
@@ -112,39 +128,48 @@ export class WikiRenderer {
     lines.push('');
 
     // 标题
-    const displayName = input.schema?.displayName || kind;
+    const displayName = safeInput.schema?.displayName || kind;
     lines.push(`# ${title}`);
     lines.push('');
 
     // 类型标签
-    lines.push(`> **类型**: ${displayName} | **ID**: \`${input.id}\``);
+    lines.push(`> **类型**: ${displayName} | **ID**: \`${id}\``);
     lines.push('');
 
     // 描述（取自 content 字段或 schema 描述）
-    const content = input.fields.content as string | undefined;
+    const content =
+      typeof fields.content === 'string' ? fields.content : undefined;
     if (content) {
       lines.push(content);
       lines.push('');
     }
 
     // 出边列表
-    if (input.outboundEdges && input.outboundEdges.length > 0) {
+    if (outboundEdges.length > 0) {
       lines.push('## 关联（出边）');
       lines.push('');
-      for (const edge of input.outboundEdges) {
+      for (const edge of outboundEdges) {
+        if (!edge || typeof edge !== 'object') continue;
         lines.push(`- **${edge.type}** → [[${edge.to}]]`);
-        if (Object.keys(edge.attributes).length > 0) {
-          lines.push(`  - 属性: ${JSON.stringify(edge.attributes)}`);
+        const attrs = edge.attributes;
+        if (
+          attrs &&
+          typeof attrs === 'object' &&
+          !Array.isArray(attrs) &&
+          Object.keys(attrs).length > 0
+        ) {
+          lines.push(`  - 属性: ${JSON.stringify(attrs)}`);
         }
       }
       lines.push('');
     }
 
     // 入边列表
-    if (input.inboundEdges && input.inboundEdges.length > 0) {
+    if (inboundEdges.length > 0) {
       lines.push('## 被关联（入边）');
       lines.push('');
-      for (const edge of input.inboundEdges) {
+      for (const edge of inboundEdges) {
+        if (!edge || typeof edge !== 'object') continue;
         lines.push(`- [[${edge.from}]] → **${edge.type}**`);
       }
       lines.push('');
@@ -159,6 +184,16 @@ export class WikiRenderer {
    * @returns index.md 文件内容
    */
   async renderIndex(stats: IndexStats): Promise<string> {
+    const byKind =
+      stats &&
+      typeof stats === 'object' &&
+      stats.byKind &&
+      typeof stats.byKind === 'object' &&
+      !Array.isArray(stats.byKind)
+        ? stats.byKind
+        : {};
+    const recentEdits =
+      stats && Array.isArray(stats.recentEdits) ? stats.recentEdits : [];
     const lines: string[] = [];
 
     lines.push('---');
@@ -174,23 +209,28 @@ export class WikiRenderer {
     lines.push('| 类型 | 数量 |');
     lines.push('|------|:----:|');
 
-    for (const [kind, count] of Object.entries(stats.byKind)) {
+    for (const [kind, count] of Object.entries(byKind)) {
       lines.push(`| ${kind} | ${count} |`);
     }
 
-    if (stats.recentEdits.length > 0) {
+    if (recentEdits.length > 0) {
       lines.push('');
       lines.push('## 最近更新');
       lines.push('');
       lines.push('| 页面 | 更新时间 |');
       lines.push('|------|---------|');
 
-      const sorted = [...stats.recentEdits].sort(
-        (a, b) => b.updatedAt - a.updatedAt
-      );
+      const sorted = [...recentEdits].sort((a, b) => {
+        const ta = Number.isFinite(a?.updatedAt) ? a.updatedAt : 0;
+        const tb = Number.isFinite(b?.updatedAt) ? b.updatedAt : 0;
+        return tb - ta;
+      });
       for (const edit of sorted.slice(0, 20)) {
-        const date = new Date(edit.updatedAt).toISOString().slice(0, 10);
-        lines.push(`| [[${edit.id}]] | ${date} |`);
+        const d = new Date(edit?.updatedAt);
+        const date = Number.isNaN(d.getTime())
+          ? ''
+          : d.toISOString().slice(0, 10);
+        lines.push(`| [[${edit?.id}]] | ${date} |`);
       }
     }
 

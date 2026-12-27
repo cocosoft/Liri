@@ -69,11 +69,13 @@ export function locateQuoteInPages(
   pagesText: string[] | undefined,
   quote: string
 ): number | undefined {
-  if (!pagesText || pagesText.length === 0) return undefined;
+  if (!Array.isArray(pagesText) || pagesText.length === 0) return undefined;
+  if (typeof quote !== 'string') return undefined;
   const needle = normalize(quote);
   if (!needle) return undefined;
   for (let i = 0; i < pagesText.length; i++) {
-    const pageText = pagesText[i] ?? '';
+    const raw = pagesText[i];
+    const pageText = typeof raw === 'string' ? raw : '';
     if (normalize(pageText).includes(needle)) {
       return i + 1;
     }
@@ -90,12 +92,19 @@ export function locateQuote(
   sidecar: Pick<EvidenceSidecar, 'pagesText' | 'locators'> | null | undefined,
   quote: string
 ): LocatedEvidence | null {
-  if (!sidecar) return null;
+  if (!sidecar || typeof sidecar !== 'object') return null;
   const page = locateQuoteInPages(sidecar.pagesText, quote);
   if (page === undefined) return null;
 
-  const locators = sidecar.locators ?? [];
-  const pageLocators = locators.filter((l) => l.page === page && l.section);
+  const locators = Array.isArray(sidecar.locators) ? sidecar.locators : [];
+  const pageLocators = locators.filter(
+    (l) =>
+      l &&
+      typeof l === 'object' &&
+      l.page === page &&
+      typeof l.section === 'string' &&
+      l.section.length > 0
+  );
   let section: string | undefined;
   const sections = new Set(
     pageLocators
@@ -128,7 +137,11 @@ export async function loadSidecar(
 ): Promise<EvidenceSidecar | null> {
   try {
     const raw = await readFile(`${rawFile}.locators.json`, 'utf-8');
-    return JSON.parse(raw) as EvidenceSidecar;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed as EvidenceSidecar;
   } catch {
     return null;
   }

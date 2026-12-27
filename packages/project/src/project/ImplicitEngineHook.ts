@@ -96,6 +96,18 @@ const DO_PATTERNS = [
   /已[经]?\s*实现[了：:]\s*(.+)/,
 ];
 
+/** Do 规则全局化：遍历所有行/所有规则匹配，避免只取首个匹配漏掉后续产物 */
+const DO_PATTERNS_GLOBAL = DO_PATTERNS.map(
+  (pattern) => new RegExp(pattern.source, `${pattern.flags}g`)
+);
+
+const BACKTICK_DELIVERABLE_RE =
+  /`([^`\r\n]+?\.(?:docx|pptx|pdf|html|xlsx|md|png|jpe?g|svg))`/i;
+const WINDOWS_DELIVERABLE_RE =
+  /([A-Za-z]:[\\/][^`（）()\r\n]*?\.(?:docx|pptx|pdf|html|xlsx|md|png|jpe?g|svg))/i;
+const FALLBACK_DELIVERABLE_RE =
+  /([^\s`（）()]*\.(?:docx|pptx|pdf|html|xlsx|md|png|jpe?g|svg))/i;
+
 // ──── Check 检测规则 ────
 const CHECK_PATTERNS = [/检查|验证|对照|审核|比对|核实/];
 
@@ -213,15 +225,14 @@ export class ImplicitEngineHook {
       }
     }
 
-    // Do 检测
-    for (const pattern of DO_PATTERNS) {
-      const m = text.match(pattern);
-      if (m?.[1]) {
-        const content = m[1].trim().slice(0, 200);
-        if (content.length >= 3) {
-          matches.push({ intent: 'do', content, confidence: 0.6 });
-        }
-        break; // 只取第一个匹配
+    // Do 检测（遍历全部规则的全部匹配，按内容去重）
+    const seenDoContents = new Set<string>();
+    for (const pattern of DO_PATTERNS_GLOBAL) {
+      for (const m of text.matchAll(pattern)) {
+        const content = (m[1] ?? '').trim().slice(0, 200);
+        if (content.length < 3 || seenDoContents.has(content)) continue;
+        seenDoContents.add(content);
+        matches.push({ intent: 'do', content, confidence: 0.6 });
       }
     }
 
@@ -304,11 +315,12 @@ export class ImplicitEngineHook {
       if (match.intent === 'do') {
         // 方案七 7a：产出识别锚定真实文件路径/文件名（含交付类扩展名），
         // 丢弃纯文本碎片（如"**文件**：`E:\...pptx`（363"的截断片段）
-        const fileMatch = match.content.match(
-          /([^\s`（）()]*\.(?:docx|pptx|pdf|html|xlsx|md|png|jpe?g|svg))/i
-        );
+        const fileMatch =
+          match.content.match(BACKTICK_DELIVERABLE_RE) ??
+          match.content.match(WINDOWS_DELIVERABLE_RE) ??
+          match.content.match(FALLBACK_DELIVERABLE_RE);
         const del = fileMatch?.[1]?.trim();
-        if (del && del.length >= 3) {
+        if (del && del.length >= 3 && !deliverables.includes(del)) {
           deliverables.push(del);
         }
       }

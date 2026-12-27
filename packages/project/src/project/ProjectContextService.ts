@@ -23,6 +23,11 @@ const logger = getLogger('project:ContextService');
 const TYPE_MARKER_RE =
   /^###\s+\[(goal|scope|constraint|requirement|knowledge)\]\s+(.+)/;
 
+/** 序列化时归一化换行，保证 domain/条目内容始终为单行 */
+function normalizeSingleLine(text: string): string {
+  return text.replace(/\r\n?|\n/g, ' ').trim();
+}
+
 export class ProjectContextService {
   /**
    * 从 rules.md 文件解析 ProjectContext 条目
@@ -147,7 +152,7 @@ export class ProjectContextService {
     for (const domain of orderedDomains) {
       if (domain) {
         lines.push('');
-        lines.push(`## ${domain}`);
+        lines.push(`## ${normalizeSingleLine(domain)}`);
       }
 
       const items = byDomain.get(domain)!;
@@ -163,7 +168,7 @@ export class ProjectContextService {
       for (const t of typeOrder) {
         const typeItems = items.filter((e) => e.type === t);
         for (const item of typeItems) {
-          lines.push(`### [${item.type}] ${item.content}`);
+          lines.push(`### [${item.type}] ${normalizeSingleLine(item.content)}`);
         }
       }
     }

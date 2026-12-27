@@ -40,6 +40,7 @@ import {
   segmentFileName,
 } from './messageSegments.js';
 import { handleError } from '@openliri/infra/error';
+import { CacheService } from '@openliri/infra/cache/CacheService';
 // P1-5（2026-11-05）：用户面计数口径（单一事实源在 infra；与运行时读接口共用）
 import { computeConversationCounts } from '@openliri/infra/utils/sessionCounts';
 
@@ -206,7 +207,11 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
    * 分区路由需要判断"哪一份副本有真实消息"，每次 `readdirSync` 成本高且写路径频繁调用；
    * 解析一次后缓存，目录消失时自动失效（见 `partitionRootOf`）。
    */
-  private partitionRootCache = new Map<string, string>();
+  private partitionRootCache = new CacheService<string>({
+    maxSize: 1024,
+    defaultTTL: 0,
+    enableAutoCleanup: false,
+  });
   /** 多租户 P1：是否自动探测历史分区（租户分区实例为 `false`） */
   private discoverLegacyRoots = true;
 

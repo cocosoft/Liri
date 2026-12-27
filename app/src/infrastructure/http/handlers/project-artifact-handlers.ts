@@ -159,6 +159,10 @@ export async function handleListArtifacts(
   res: http.ServerResponse,
   projectId: string
 ): Promise<void> {
+  if (!isSafeProjectId(projectId)) {
+    json(res, 400, { error: '非法 projectId' });
+    return;
+  }
   const url = new URL(
     req.url || '/',
     `http://${req.headers.host || LOCAL_SERVICE_HOST}`
@@ -621,6 +625,10 @@ export async function handleEngineHook(
   const span = otel.startSpanSafe('project:artifactHandlers:engineHook');
   span?.setAttribute('projectId', projectId);
   try {
+    if (!isSafeProjectId(projectId)) {
+      json(res, 400, { error: '非法 projectId' });
+      return;
+    }
     // G-3 修复：项目存在性校验——原实现任意 projectId 都会 mkdirSync + 写
     // items.db/requirements.json/history，已删除项目的残留会话 persist 会重建
     // 幽灵目录（数据"复活"且无法通过 UI 删除）。
@@ -725,6 +733,10 @@ export async function handleGetSummaries(
   const span = otel.startSpanSafe('project:artifactHandlers:getSummaries');
   span?.setAttribute('projectId', projectId);
   try {
+    if (!isSafeProjectId(projectId)) {
+      json(res, 400, { error: '非法 projectId' });
+      return;
+    }
     // F-19：不存在的项目直接 404（否则下方 items.db 回退会给它建空目录）
     if (!(await projectExists(projectId))) {
       rejectUnknownProject(res);
@@ -821,6 +833,10 @@ export async function handleDeleteProjectFile(
   span?.setAttribute('projectId', projectId);
   span?.setAttribute('filename', filename);
   try {
+    if (!isSafeProjectId(projectId)) {
+      json(res, 400, { error: '非法 projectId' });
+      return;
+    }
     // 安全校验：拒绝绝对路径/穿越段/反斜杠/冒号/控制字符；允许正斜杠相对子路径
     if (!isSafeDeleteFilename(filename)) {
       span?.setStatus({ code: SpanStatusCode.OK });
@@ -894,6 +910,10 @@ export async function handleListProjectFiles(
   const span = otel.startSpanSafe('project:artifactHandlers:listFiles');
   span?.setAttribute('projectId', projectId);
   try {
+    if (!isSafeProjectId(projectId)) {
+      json(res, 400, { error: '非法 projectId' });
+      return;
+    }
     const store = await (
       await getCoreAPI().getWorkspaceOpsPort()
     ).getProjectStore();
@@ -1009,6 +1029,10 @@ export async function handleUploadProjectFile(
   const span = otel.startSpanSafe('project:artifactHandlers:uploadFile');
   span?.setAttribute('projectId', projectId);
   try {
+    if (!isSafeProjectId(projectId)) {
+      json(res, 400, { error: '非法 projectId' });
+      return;
+    }
     const body = await readBody(req);
     const parsed = parseJsonObjectBody(body);
     if (!parsed) {

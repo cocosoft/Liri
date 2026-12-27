@@ -198,11 +198,14 @@ export class KnowledgeDigestService {
    * 按标签筛选文档
    */
   async getDocsByTag(tag: string): Promise<DocDigest[]> {
+    const lowerTag = typeof tag === 'string' ? tag.trim().toLowerCase() : '';
+    if (!lowerTag) return [];
     const cache = await this.loadDigest();
-    const lowerTag = tag.toLowerCase();
 
     return cache.docs.filter((doc) =>
-      doc.tags.some((t) => t.toLowerCase() === lowerTag)
+      (doc.tags ?? []).some(
+        (t) => typeof t === 'string' && t.trim().toLowerCase() === lowerTag
+      )
     );
   }
 

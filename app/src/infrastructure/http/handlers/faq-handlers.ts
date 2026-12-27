@@ -62,11 +62,12 @@ export async function handleListFAQ(
       `http://${req.headers.host ?? LOCAL_SERVICE_HOST}`
     );
     const category = url.searchParams.get('category') ?? undefined;
-    const offset = parseInt(url.searchParams.get('offset') ?? '0', 10);
-    const limit = Math.min(
-      parseInt(url.searchParams.get('limit') ?? '50', 10),
-      200
-    );
+    const rawOffset = parseInt(url.searchParams.get('offset') ?? '0', 10);
+    const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
+    const rawLimit = parseInt(url.searchParams.get('limit') ?? '50', 10);
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(200, Math.max(1, rawLimit))
+      : 50;
 
     const service = await getCoreAPI().getKnowledgeOpsPort();
     const entries = await service.listFaqEntries({
@@ -258,7 +259,10 @@ export async function handleSearchFAQ(
     }
 
     const category = url.searchParams.get('category') ?? undefined;
-    const topK = parseInt(url.searchParams.get('topK') ?? '10', 10);
+    const rawTopK = parseInt(url.searchParams.get('topK') ?? '10', 10);
+    const topK = Number.isFinite(rawTopK)
+      ? Math.min(200, Math.max(1, rawTopK))
+      : 10;
 
     const service = await getCoreAPI().getKnowledgeOpsPort();
     const entries = await service.searchFaqEntries({

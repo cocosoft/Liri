@@ -2181,9 +2181,7 @@ export class AgentTool implements Tool {
     // 目标可为 batch 行自身/按名称寻址，或 batch 名下活跃 worker（`<batchId>::<taskKey>`，
     // worker 行的台账登记可能由真实引擎完成；测试假引擎仅登记 batch 行，但信箱已登记）
     const owned =
-      activeRuns.some(
-        (item) => item.id === agentId || item.name === agentId
-      ) ||
+      activeRuns.some((item) => item.id === agentId || item.name === agentId) ||
       activeRuns.some((item) => agentId.startsWith(`${item.id}::`));
     if (!owned) {
       return {

@@ -86,10 +86,12 @@ async function fetchMailBodyText(
     return '';
   }
   try {
-    const msg = await (client as any).fetchOne(uid, {
-      uid: true,
-      bodyParts: [part.path],
-    });
+    // imapflow 第三参数 options.uid 才表示按 UID 拉取（query.uid 只控制响应含 UID）
+    const msg = await (client as any).fetchOne(
+      uid,
+      { bodyParts: [part.path] },
+      { uid: true }
+    );
     const text = msg?.bodyParts?.[part.path];
     if (typeof text !== 'string') {
       logger.warn('邮件正文 part 返回异常（缺失或非字符串）', {
@@ -123,16 +125,22 @@ async function fetchMailBodyText(
  */
 export class EmailReader {
   private configService: EmailConfigService;
+  private readonly imapFlowLoader?: () => Promise<unknown>;
 
-  constructor(configService: EmailConfigService) {
+  constructor(
+    configService: EmailConfigService,
+    imapFlowLoader?: () => Promise<unknown>
+  ) {
     this.configService = configService;
+    this.imapFlowLoader = imapFlowLoader;
   }
 
   /**
    * 动态加载 imapflow（可选原生模块）
-   * 构建时标记为 external，运行时按需加载。
+   * 构建时标记为 external，运行时按需加载；单测可经构造注入 fake。
    */
   private async getImapFlow(): Promise<any> {
+    if (this.imapFlowLoader) return this.imapFlowLoader();
     try {
       return await import('imapflow');
     } catch {
@@ -288,13 +296,17 @@ export class EmailReader {
       let bodyFallbackCount = 0;
       if (searchUids.length > 0) {
         const capped = searchUids.slice(-limit);
-        // N-7：bodyStructure 定位 text part 后 bodyParts 精确拉取，避免全量下载附件
-        for await (const msg of client.fetch(capped, {
-          uid: true,
-          envelope: true,
-          bodyStructure: true,
-          source: false,
-        })) {
+        // N-7：bodyStructure 定位 text part 后 bodyParts 精确拉取，避免全量下载附件；
+        // capped 为 search 返回的 UID 列表，必须以 options.uid=true 按 UID FETCH
+        for await (const msg of client.fetch(
+          capped,
+          {
+            envelope: true,
+            bodyStructure: true,
+            source: false,
+          },
+          { uid: true }
+        )) {
           const fromAddr = msg.envelope.from?.[0]?.address || '';
           const subject = msg.envelope.subject || '';
           const textPart = findTextPart(msg.bodyStructure);

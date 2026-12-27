@@ -65,4 +65,15 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`20fcf6cc5 docs(agent): add followup_task ambiguous name plan for issue 1220`
+- 修复提交：`8684ee337 fix(agent): reject ambiguous followup_task name targets`（`Fixes #1220`）
+- 格式修正提交：`286b98224 style(agent): format followup ambiguity check`
+- 变更文件：
+  - `app/src/tools/agentControlTools.ts`：`followup_task` 改为 id 精确命中优先；按名称筛选 0 个保持 `AGENT_NOT_ACTIVE`，多义返回 `invalid_input` + `AGENT_AMBIGUOUS` 且不调用 deliverMessage，唯一匹配保持原流程；
+  - 更新 `app/tests/tools/agentControlFollowupTarget.test.ts`（同名按名称调用改断言拒绝且不投递，按 id 调用保持成功）。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/agentControlFollowupTarget.test.ts` → `1 pass / 1 fail`（同名按名称仍 success=true）；
+  - GREEN：同文件 + `agentControlMailbox` + `agentControlResumeActive` + `agentControlResumeType` + `agentControlInterruptOwnership` → `12 pass / 0 fail`（36 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

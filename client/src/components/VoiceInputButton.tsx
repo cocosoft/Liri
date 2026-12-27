@@ -502,9 +502,13 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
         }
       } catch (err) {
         if (generation !== streamGenerationRef.current) return;
-        // 流式 STT 不可用（后端未启用/连接失败）→ 降级
+        // 流式 STT 不可用（后端未启用/连接失败/采集器初始化失败）→ 清理连接并降级
         logger.warn("流式 STT 启动失败，降级到浏览器 SpeechRecognition", err);
         streamingActiveRef.current = false;
+        sttStreamRef.current?.close();
+        sttStreamRef.current = null;
+        pcmCollectorRef.current?.stop();
+        pcmCollectorRef.current = null;
         startSubtitleRecognition();
       }
     };

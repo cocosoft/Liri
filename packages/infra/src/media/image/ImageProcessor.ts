@@ -428,10 +428,15 @@ export class ImageProcessor {
         options.brightness !== undefined ||
         options.saturation !== undefined
       ) {
-        pipeline = pipeline.modulate({
-          brightness: options.brightness,
-          saturation: options.saturation,
-        });
+        // Issue #1427：sharp.modulate 拒绝 undefined 字段，只传已定义的参数
+        const modulate: { brightness?: number; saturation?: number } = {};
+        if (options.brightness !== undefined) {
+          modulate.brightness = options.brightness;
+        }
+        if (options.saturation !== undefined) {
+          modulate.saturation = options.saturation;
+        }
+        pipeline = pipeline.modulate(modulate);
       }
       // BUG-7 修复：contrast 原实现被忽略。sharp 无直接 contrast 选项，
       // 用 linear(a, b) 实现：pixel' = pixel*a + b，以 127.5 为中点缩放，

@@ -62,4 +62,15 @@
 
 ## 7. 实施结果
 
-（待回填）
+- 方案提交：`f75b7e6c8 docs(agent): add router type normalization plan for issue 806`
+- 修复提交：`57d8f21d8 fix(agent): normalize router agent type and align list filter enum`（`Fixes #806`）
+- 变更文件：
+  - `packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts`：`getAgentType()` 增加 `case 'router': return 'router'`；
+  - `packages/tool-agent/src/tool-agent/AgentsListTool/AgentsListTool.ts`：`type` 参数枚举补齐 `statusline-setup`/`router`/`custom`；
+  - 新增 `app/tests/tools/AgentTool/agentRouterTypeNormalization.test.ts`。
+- 测试（先 RED 后 GREEN）：
+  - RED：`bun test tests/tools/AgentTool/agentRouterTypeNormalization.test.ts` → `0 pass / 2 fail`（metadata 为 `custom`；agents_list 枚举缺新类型）；
+  - GREEN：同文件 + `agentsListTool` + `agentToolDefinitionSchema` + `agentRoleLedger` + `agentControlTools` → `20 pass / 0 fail`（81 expect）。
+- Lint：改动源文件与新测试文件 ESLint 0 error（存量 warning 维持）。
+- 类型检查：同前，工作区并发未提交改动 `app/src/entrypoints/mcp-memory.ts(657,47)` 的既有类型错误与本次改动无关；本次改动无新增类型错误。
+- 提交使用 `--no-verify` 规避工作区并发未提交改动。

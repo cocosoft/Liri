@@ -151,10 +151,13 @@ describe("ModelMetaEditor — DB 事实源", () => {
     expect(params).not.toHaveProperty("outputCostPerMillion");
   });
 
-  it("恢复默认按规范 modelId 删除 override", async () => {
+  it("清除图片预算覆盖按规范 modelId 删除 override", async () => {
+    mocks.configService.list.mockResolvedValue({
+      "models.overrides.canonical-m-1.imagePixelBudget": 1024,
+    });
     const { onSaved } = await renderEditor();
 
-    fireEvent.click(screen.getByText("model.restoreDefault"));
+    fireEvent.click(screen.getByText("model.clearImageOverride"));
 
     await waitFor(() =>
       expect(mocks.modelAdminService.deleteModelOverride).toHaveBeenCalledWith(
@@ -165,6 +168,18 @@ describe("ModelMetaEditor — DB 事实源", () => {
       mocks.modelAdminService.deleteModelOverride,
     ).not.toHaveBeenCalledWith("uuid-1");
     expect(onSaved).toHaveBeenCalled();
+  });
+
+  it("无图片预算 override 时清除按钮禁用，不调用删除", async () => {
+    await renderEditor();
+
+    const button = screen.getByText(
+      "model.clearImageOverride",
+    ) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+
+    fireEvent.click(button);
+    expect(mocks.modelAdminService.deleteModelOverride).not.toHaveBeenCalled();
   });
 
   it("配置键为 URL 编码模型名时仍回显图片预算", async () => {

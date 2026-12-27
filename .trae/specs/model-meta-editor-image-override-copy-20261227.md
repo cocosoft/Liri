@@ -2,7 +2,7 @@
 
 - Issue: [#402](https://github.com/cocosoft/Liri/issues/402) `[bug] 模型编辑弹窗仍用 override 时代语义：『恢复默认』只清图片预算且无 override 也可点丢编辑`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/components/modelAdmin/ModelMetaEditor.tsx`
   - `client/src/i18n/locales/zh/knowledge.ts`
@@ -66,6 +66,10 @@
 - 不改 TaskAssignment 重置语义。
 - 不改 `deleteModelOverride` 实现。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #402）
+- `ModelMetaEditor.tsx`：提示沿用 `model.overrideHint`（新 DB 事实源文案）；`hasImageOverride` 判断按钮 `disabled={saving || !hasImageOverride}`；按钮文案改 `model.clearImageOverride`，错误兜底改 `model.clearImageOverrideFailed`；TaskAssignment 的 `model.restoreDefault` 保持不变。
+- zh/en knowledge：`overrideHint` 改为保存到模型数据库说明；新增 `clearImageOverride` / `clearImageOverrideFailed` 中英文 key。
+- `ModelMetaEditor.test.tsx`：清除按钮用例改用新 key 并注入 override fixture；新增无 override 按钮禁用且不调用删除用例。
+- 验证：client 定向回归 **23 pass / 0 fail**；`client` typecheck 通过；改动文件 ESLint 0 error。

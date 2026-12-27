@@ -94,3 +94,39 @@ describe("PricingPanel 手工定价标记（Issue #229）", () => {
     expect(payload).not.toHaveProperty("isCustom");
   });
 });
+
+describe("PricingPanel 表单校验（Issue #834）", () => {
+  it("modelId 为空时显示校验错误且不提交", async () => {
+    render(<PricingPanel />);
+    await waitFor(() =>
+      expect(usageServiceMock.listPricing).toHaveBeenCalled(),
+    );
+    fireEvent.click(screen.getByText("common.pricingAdd"));
+    fireEvent.click(screen.getByText("common.pricingSave"));
+
+    expect(screen.getByText("common.pricingModelIdRequired")).toBeTruthy();
+    expect(usageServiceMock.upsertPricing).not.toHaveBeenCalled();
+  });
+
+  it("价格为负数或非法时显示校验错误且不提交", async () => {
+    render(<PricingPanel />);
+    await waitFor(() =>
+      expect(usageServiceMock.listPricing).toHaveBeenCalled(),
+    );
+    fireEvent.click(screen.getByText("common.pricingAdd"));
+    fireEvent.change(
+      screen.getByPlaceholderText("common.pricingModelIdPlaceholder"),
+      { target: { value: "bad-price-model" } },
+    );
+    fireEvent.change(screen.getByPlaceholderText("0.5"), {
+      target: { value: "-1" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("2.0"), {
+      target: { value: "2" },
+    });
+    fireEvent.click(screen.getByText("common.pricingSave"));
+
+    expect(screen.getByText("common.pricingInvalidCost")).toBeTruthy();
+    expect(usageServiceMock.upsertPricing).not.toHaveBeenCalled();
+  });
+});

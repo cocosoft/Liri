@@ -62,11 +62,38 @@ function PricingPanel() {
   }, []);
 
   const handleSave = async () => {
-    if (!form.modelId.trim()) return;
+    setError(null);
     const modelId = form.modelId.trim();
-    const inputPerM = parseFloat(form.inputCost);
-    const outputPerM = parseFloat(form.outputCost);
-    if (isNaN(inputPerM) || isNaN(outputPerM)) return;
+    if (!modelId) {
+      setError(t("common.pricingModelIdRequired"));
+      return;
+    }
+    const inputPerM = form.inputCost.trim() ? Number(form.inputCost) : NaN;
+    const outputPerM = form.outputCost.trim() ? Number(form.outputCost) : NaN;
+    const cacheRead = form.cacheReadCost.trim()
+      ? Number(form.cacheReadCost)
+      : 0;
+    const cacheWrite = form.cacheWriteCost.trim()
+      ? Number(form.cacheWriteCost)
+      : 0;
+    const multiplier = form.costMultiplier.trim()
+      ? Number(form.costMultiplier)
+      : 1.0;
+    const valid =
+      Number.isFinite(inputPerM) &&
+      inputPerM >= 0 &&
+      Number.isFinite(outputPerM) &&
+      outputPerM >= 0 &&
+      Number.isFinite(cacheRead) &&
+      cacheRead >= 0 &&
+      Number.isFinite(cacheWrite) &&
+      cacheWrite >= 0 &&
+      Number.isFinite(multiplier) &&
+      multiplier > 0;
+    if (!valid) {
+      setError(t("common.pricingInvalidCost"));
+      return;
+    }
     const exists = records.some((r) => r.modelId === modelId);
 
     setSaving(true);
@@ -76,9 +103,9 @@ function PricingPanel() {
         displayName: form.displayName.trim() || undefined,
         inputCostPerMillion: inputPerM,
         outputCostPerMillion: outputPerM,
-        cacheReadCostPerMillion: parseFloat(form.cacheReadCost) || 0,
-        cacheWriteCostPerMillion: parseFloat(form.cacheWriteCost) || 0,
-        costMultiplier: parseFloat(form.costMultiplier) || 1.0,
+        cacheReadCostPerMillion: cacheRead,
+        cacheWriteCostPerMillion: cacheWrite,
+        costMultiplier: multiplier,
         // 定价面板保存 = 用户手工配置：必须标记 manual，官方同步才不会覆盖
         pricingSource: "manual",
         ...(exists ? {} : { isCustom: true }),

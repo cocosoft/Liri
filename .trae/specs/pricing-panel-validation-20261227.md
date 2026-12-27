@@ -2,7 +2,7 @@
 
 - Issue: [#834](https://github.com/cocosoft/Liri/issues/834) `[bug] 定价面板保存非法输入静默返回，无校验提示且允许负价格/负倍率`
 - 日期：2026-12-27
-- 状态：**实施中**（事实源 = 本文件「实施结果」）
+- 状态：**已完成**（2026-12-27；事实源 = 本文件「实施结果」）
 - 关联文件：
   - `client/src/components/usage/PricingPanel.tsx`
   - `client/src/i18n/locales/zh/base.ts`
@@ -80,6 +80,10 @@
 - 不改 PricingPanel 其他 UI 结构。
 - 不改 #229 pricingSource/isCustom 语义。
 
-## 7. 实施结果（待回填）
+## 7. 实施结果（2026-12-27）
 
-- 待实施完成后回填测试输出与提交号。
+- 状态：**已完成**（Issue #834）
+- `PricingPanel.tsx`：`handleSave` 先清空 error；空 modelId 显示 `common.pricingModelIdRequired` 并 return；input/output 必须 finite `>=0`，缓存价（空串视 0）finite `>=0`，倍率 finite `>0`，非法显示 `common.pricingInvalidCost` 并 return；提交使用解析值，不再 `|| 0`/`|| 1` 静默兜底。
+- zh/en `base.ts` 新增 `pricingModelIdRequired` / `pricingInvalidCost`。
+- 扩展 `PricingPanel.test.tsx`：空 modelId 与负价格两条校验用例（既有 #229 两用例保持通过）。
+- 验证：client 定向回归 **7 pass / 0 fail**；`client` typecheck 通过；改动文件 ESLint 0 error（`PricingPanel` 仅存 1 条既有 hook warning）。

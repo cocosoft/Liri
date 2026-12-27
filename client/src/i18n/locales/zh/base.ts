@@ -261,6 +261,8 @@ const zhBase = {
     pricingAdd: "+ 新增定价",
     pricingModelId: "模型 ID *",
     pricingModelIdPlaceholder: "例如: gpt-4o",
+    pricingModelIdRequired: "请填写模型 ID",
+    pricingInvalidCost: "请输入有效的非负价格（成本倍率需大于 0）",
     pricingDisplayName: "显示名",
     pricingInputCost: "输入 $/1M *",
     pricingOutputCost: "输出 $/1M *",

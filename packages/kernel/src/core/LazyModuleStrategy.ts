@@ -228,8 +228,6 @@ export class DeferredLoader {
       state.status = 'loaded';
       state.endTime = Date.now();
       this.loadedCount++;
-
-      profilePhaseEnd(tracePhase);
     } catch (error) {
       state.status = 'error';
       state.error = error as Error;
@@ -237,6 +235,8 @@ export class DeferredLoader {
       this.errorCount++;
 
       logger.error(`延迟模块加载失败: ${moduleId}`, error as Error);
+    } finally {
+      profilePhaseEnd(tracePhase);
     }
   }
 }

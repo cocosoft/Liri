@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 
+import { DIContainer } from '../src/core/di/DIContainer';
 import { DeferredLoader } from '../src/core/LazyModuleStrategy';
+import { registerStartupProfilerSpi } from '../src/core/spi/ProfilerService';
 
 async function waitUntil(
   predicate: () => boolean,
@@ -55,5 +57,30 @@ describe('DeferredLoader.isAllLoaded 判定', () => {
     loader.schedule([], async () => {});
 
     expect(loader.isAllLoaded()).toBe(true);
+  });
+
+  it('初始化失败也成对结束对应的 profile phase', async () => {
+    const events: string[] = [];
+    await registerStartupProfilerSpi(new DIContainer(), {
+      profileCheckpoint: () => {},
+      profilePhaseStart: (phase) => {
+        events.push(`start:${phase}`);
+      },
+      profilePhaseEnd: (phase) => {
+        events.push(`end:${phase}`);
+        return 0;
+      },
+    });
+
+    const loader = new DeferredLoader();
+    loader.schedule(['bad-profile'], async () => {
+      throw new Error('boom');
+    });
+    await waitUntil(() => loader.getErrorCount() === 1);
+
+    expect(events).toEqual([
+      'start:deferred:bad-profile',
+      'end:deferred:bad-profile',
+    ]);
   });
 });

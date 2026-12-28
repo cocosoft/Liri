@@ -42,6 +42,7 @@ import { getOrchestrationMetrics } from '@openliri/kernel/events/OrchestrationMe
 import { OrchestrationEventType } from '@openliri/kernel/orchestrationEvents.js';
 // G-02（2026-10-19）：批次级 in-flight 熔断（复用 chat 的单一预算收口）
 import { checkDailyBudget } from '@modules/query/dailyBudgetGate';
+import { extractJsonObjectCandidates } from '@shared/utils/evaluationEnvelope';
 
 const logger = getLogger('tasks:agentSwarm');
 
@@ -294,52 +295,7 @@ export interface AgentSwarmResult {
  * ⇒ verifier 拒答 / 被打断 / 输出被截断时门禁**静默放行**，形同虚设。
  * 现改为"**无法确证通过 ⇒ 判不过**"，并写明原因（供上层展示与排障）。
  */
-/**
- * 提取文本中所有括号平衡的顶层 JSON 对象候选（issue #701）。
- * 处理字符串内的引号/转义与嵌套花括号，避免贪心正则跨对象匹配。
- */
-function extractJsonObjectCandidates(text: string): string[] {
-  const candidates: string[] = [];
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] !== '{') continue;
-    let depth = 0;
-    let inString = false;
-    let escaped = false;
-    for (let j = i; j < text.length; j++) {
-      const ch = text[j];
-      if (inString) {
-        if (escaped) {
-          escaped = false;
-          continue;
-        }
-        if (ch === '\\') {
-          escaped = true;
-          continue;
-        }
-        if (ch === '"') inString = false;
-        continue;
-      }
-      if (ch === '"') {
-        inString = true;
-        continue;
-      }
-      if (ch === '{') {
-        depth++;
-        continue;
-      }
-      if (ch === '}') {
-        depth--;
-        if (depth === 0) {
-          candidates.push(text.slice(i, j + 1));
-          i = j;
-          break;
-        }
-      }
-    }
-  }
-  return candidates;
-}
-
+/** 解析 verifier 输出（issue #701 多候选由共享解析器提取；本处做 pass 布尔门禁） */
 function parseVerifyOutput(text: string): SwarmVerifyResult {
   const candidates = extractJsonObjectCandidates(text);
   if (candidates.length === 0) {

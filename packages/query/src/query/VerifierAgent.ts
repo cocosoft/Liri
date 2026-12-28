@@ -22,6 +22,7 @@ import {
   renderCriteriaSkeleton,
   type SuccessCriteria,
 } from '@shared/utils/successCriteria';
+import { parseEvaluationEnvelope } from '@shared/utils/evaluationEnvelope';
 import { feature } from '@openliri/kernel';
 
 import { recordVerifierResult } from './taor/verifierMetrics.js';
@@ -504,18 +505,18 @@ export class VerifierAgent {
     text: string,
     criteria?: SuccessCriteria
   ): VerificationResult {
-    // 尝试提取 JSON 块
-    const jsonMatch = text.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
-    const jsonStr = jsonMatch ? jsonMatch[1].trim() : text.trim();
-
     try {
-      const parsed = JSON.parse(jsonStr);
-
-      const verdict: VerdictType = ['APPROVE', 'REJECT', 'ESCALATE'].includes(
-        parsed.verdict
-      )
-        ? parsed.verdict
-        : 'REJECT';
+      const envelope = parseEvaluationEnvelope(text);
+      if (!envelope.ok) {
+        throw new Error(`evaluation-envelope:${envelope.reason}`);
+      }
+      const parsed = envelope.value;
+      const rawVerdict = parsed.verdict;
+      const verdict: VerdictType =
+        typeof rawVerdict === 'string' &&
+        ['APPROVE', 'REJECT', 'ESCALATE'].includes(rawVerdict)
+          ? (rawVerdict as VerdictType)
+          : 'REJECT';
 
       const confidence =
         typeof parsed.confidence === 'number'
@@ -524,10 +525,19 @@ export class VerifierAgent {
 
       // Phase 2b: 解析 checks[] 数组并计算 CheckPassRate
       const rawChecks: CheckItem[] = Array.isArray(parsed.checks)
-        ? parsed.checks.map((c: { item: string; passed: boolean }) => ({
-            item: c.item || '未知检查项',
-            passed: Boolean(c.passed),
-          }))
+        ? parsed.checks.map((entry) => {
+            const c =
+              entry && typeof entry === 'object'
+                ? (entry as Record<string, unknown>)
+                : {};
+            return {
+              item:
+                typeof c.item === 'string' && c.item
+                  ? c.item
+                  : '未知检查项',
+              passed: Boolean(c.passed),
+            };
+          })
         : [];
 
       // 13-P0-2（2026-10-05）：注入验收标准骨架时**对齐**（漏项 ⇒ passed:false；骨架外项丢弃）
@@ -600,7 +610,9 @@ export class VerifierAgent {
         checkPassRate: checkPassRate ?? undefined,
         feedback:
           verdict !== 'APPROVE'
-            ? (parsed.feedback as string) || '未提供具体反馈'
+            ? typeof parsed.feedback === 'string' && parsed.feedback
+              ? parsed.feedback
+              : '未提供具体反馈'
             : undefined,
       };
     } catch (err) {

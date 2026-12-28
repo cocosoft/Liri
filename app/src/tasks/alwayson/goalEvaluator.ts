@@ -1,3 +1,5 @@
+import { parseEvaluationEnvelope } from '@shared/utils/evaluationEnvelope';
+
 /**
  * AlwaysOn **目标达成自评**（纯函数，2026-10-20 产品裁定「启用自评」）。
  *
@@ -76,29 +78,6 @@ export function buildGoalEvaluationPrompt(
   ].join('\n');
 }
 
-/** 从模型输出里取出第一个 JSON 对象（容忍代码块 / 前后说明文字） */
-function extractFirstJsonObject(text: string): string | null {
-  const start = text.indexOf('{');
-  if (start < 0) return null;
-  let depth = 0;
-  let inString = false;
-  for (let i = start; i < text.length; i++) {
-    const c = text[i];
-    if (inString) {
-      if (c === '\\') i++;
-      else if (c === '"') inString = false;
-      continue;
-    }
-    if (c === '"') inString = true;
-    else if (c === '{') depth++;
-    else if (c === '}') {
-      depth--;
-      if (depth === 0) return text.slice(start, i + 1);
-    }
-  }
-  return null;
-}
-
 /**
  * 模型原始取值 → 三值判定。
  *
@@ -119,32 +98,29 @@ const RAW_VERDICT_MAP: Record<string, AlwaysOnGoalVerdict> = {
  * - 缺字段 / 非法取值 / 非 JSON ⇒ `unverified`（source 说明具体原因，**不猜**）。
  */
 export function parseGoalEvaluation(text: string): AlwaysOnGoalEvaluation {
-  const json = extractFirstJsonObject(text);
-  if (!json) {
-    return {
-      verdict: 'unverified',
-      reason: '自评输出不含 JSON',
-      source: 'parse:no-json',
-    };
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(json);
-  } catch {
-    return {
-      verdict: 'unverified',
-      reason: '自评输出 JSON 无法解析',
-      source: 'parse:invalid-json',
-    };
-  }
-  if (!parsed || typeof parsed !== 'object') {
+  const envelope = parseEvaluationEnvelope(text);
+  if (!envelope.ok) {
+    if (envelope.reason === 'no-json') {
+      return {
+        verdict: 'unverified',
+        reason: '自评输出不含 JSON',
+        source: 'parse:no-json',
+      };
+    }
+    if (envelope.reason === 'invalid-json') {
+      return {
+        verdict: 'unverified',
+        reason: '自评输出 JSON 无法解析',
+        source: 'parse:invalid-json',
+      };
+    }
     return {
       verdict: 'unverified',
       reason: '自评输出不是对象',
       source: 'parse:not-object',
     };
   }
-  const record = parsed as Record<string, unknown>;
+  const record = envelope.value;
   const rawVerdict =
     typeof record['achieved'] === 'string'
       ? record['achieved'].trim().toLowerCase()

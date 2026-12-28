@@ -1,0 +1,112 @@
+/**
+ * 评估输出结构化信封解析（#1620 统一 evaluator seam，2026-12-28）
+ *
+ * 统一 VerifierAgent / AlwaysOn goalEvaluator 等评估器对模型输出的 JSON 提取与解析：
+ * - 容忍代码块围栏与前后说明文字；
+ * - 仅接受 JSON 对象（数组/基本类型视为 not-object）；
+ * - 解析失败返回稳定 failure reason（no-json / invalid-json / not-object），
+ *   由各评估器按自身 fail-closed 策略处理（不在此处臆造通过）。
+ */
+
+export type EvaluationEnvelopeFailureReason =
+  | 'no-json'
+  | 'invalid-json'
+  | 'not-object';
+
+export type EvaluationEnvelopeParseResult =
+  | { ok: true; value: Record<string, unknown> }
+  | { ok: false; reason: EvaluationEnvelopeFailureReason };
+
+/**
+ * 提取文本中所有括号平衡的顶层 JSON 对象候选（容忍前后说明文字/代码块）。
+ * 处理字符串内的引号/转义与嵌套花括号，避免贪心正则跨对象匹配。
+ */
+export function extractJsonObjectCandidates(text: string): string[] {
+  const candidates: string[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== '{') continue;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let j = i; j < text.length; j++) {
+      const ch = text[j];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+          continue;
+        }
+        if (ch === '\\') {
+          escaped = true;
+          continue;
+        }
+        if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+        continue;
+      }
+      if (ch === '{') {
+        depth++;
+        continue;
+      }
+      if (ch === '}') {
+        depth--;
+        if (depth === 0) {
+          candidates.push(text.slice(i, j + 1));
+          i = j;
+          break;
+        }
+      }
+    }
+  }
+  return candidates;
+}
+
+/** 从文本中取出第一个平衡的 JSON 对象子串（容忍前后说明文字/代码块） */
+export function extractFirstJsonObject(text: string): string | null {
+  return extractJsonObjectCandidates(text)[0] ?? null;
+}
+
+/**
+ * 解析模型输出里的结构化 JSON 对象信封。
+ *
+ * 候选顺序：代码围栏内文本 → 首个平衡对象 → 去空白后的整段文本。
+ */
+export function parseEvaluationEnvelope(
+  text: string
+): EvaluationEnvelopeParseResult {
+  if (typeof text !== 'string' || text.trim().length === 0) {
+    return { ok: false, reason: 'no-json' };
+  }
+  const trimmed = text.trim();
+  const candidates: string[] = [];
+  const fenced = trimmed.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/i);
+  if (fenced?.[1]?.trim()) candidates.push(fenced[1].trim());
+  const balanced = extractFirstJsonObject(trimmed);
+  if (balanced) candidates.push(balanced);
+  if (trimmed.startsWith('{')) candidates.push(trimmed);
+
+  let sawJsonCandidate = false;
+  for (const candidate of [...new Set(candidates)]) {
+    if (!candidate) continue;
+    sawJsonCandidate = true;
+    try {
+      const parsed: unknown = JSON.parse(candidate);
+      if (Array.isArray(parsed)) {
+        return { ok: false, reason: 'not-object' };
+      }
+      if (!parsed || typeof parsed !== 'object') {
+        return { ok: false, reason: 'not-object' };
+      }
+      return { ok: true, value: parsed as Record<string, unknown> };
+    } catch {
+      // @ignore-catch — 候选解析失败继续尝试其它候选，最终返回 invalid-json
+      continue;
+    }
+  }
+  return {
+    ok: false,
+    reason: sawJsonCandidate ? 'invalid-json' : 'no-json',
+  };
+}

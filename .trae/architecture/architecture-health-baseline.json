@@ -1,11 +1,11 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-28T02:22:11.208Z",
-  "reason": "P2 切片43 (#1796)：外迁 pdcaLaunchSupport，pdcaLaunch 1204→735，oversized 42→41",
+  "generatedAt": "2026-12-28T02:26:39.206Z",
+  "reason": "P2 切片44 (#1799)：外迁 toolCategoryData 静态数据表，toolCategories 1345→751，oversized 41→40",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 41,
+    "oversizedUnregistered": 40,
     "fragments": 560,
     "zombies": 31,
     "barrelOverflow": 0,

@@ -48,6 +48,9 @@ function TTSPlayground({
   const [synthesizing, setSynthesizing] = useState(false);
   const [synthesisError, setSynthesisError] = useState<string | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [synthesizedFormat, setSynthesizedFormat] = useState<string | null>(
+    null,
+  );
   const [history, setHistory] = useState<SynthesisHistoryItem[]>(() => {
     try {
       const raw = localStorage.getItem(HISTORY_KEY);
@@ -85,6 +88,7 @@ function TTSPlayground({
     setSynthesizing(true);
     setSynthesisError(null);
     setAudioUrl(null);
+    setSynthesizedFormat(null);
     setPlayError(null);
     setSynthesisMs(null);
 
@@ -93,7 +97,10 @@ function TTSPlayground({
     const t0 = performance.now();
 
     try {
-      const res = await apiHttp.post<{ audioUrl?: string }>(
+      const res = await apiHttp.post<{
+        audioUrl?: string;
+        audioFormat?: string;
+      }>(
         "/v1/voice/tts",
         {
           text: text.trim(),
@@ -115,6 +122,7 @@ function TTSPlayground({
       const result = res.data ?? {};
       if (result.audioUrl) {
         setAudioUrl(result.audioUrl);
+        setSynthesizedFormat(result.audioFormat || activeFormat);
         setSynthesisMs(Math.round(performance.now() - t0));
 
         // 写入历史
@@ -176,9 +184,9 @@ function TTSPlayground({
     if (!audioUrl) return;
     const link = document.createElement("a");
     link.href = audioUrl;
-    link.download = `tts_${Date.now()}.${activeFormat}`;
+    link.download = `tts_${Date.now()}.${synthesizedFormat || activeFormat}`;
     link.click();
-  }, [audioUrl, activeFormat]);
+  }, [audioUrl, activeFormat, synthesizedFormat]);
 
   // ── 复制文本 ──
   const handleCopy = useCallback(() => {

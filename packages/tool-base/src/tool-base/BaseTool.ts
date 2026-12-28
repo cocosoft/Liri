@@ -79,6 +79,8 @@ export abstract class BaseTool<
    * 由 `getInfo()` 透出给 `tool_search` 详情（`requiredAnyOf`）。
    */
   requiredAnyOf?: ReadonlyArray<ReadonlyArray<string>>;
+  /** 互斥参数分组（oneOf / XOR，2026-12-28）：恰好满足一组 */
+  oneOf?: ReadonlyArray<ReadonlyArray<string>>;
   /** 条件必填（按判别字段取值，2026-11-23）；键 = `action`/`op` 取值 */
   requiredAnyOfByOp?: Readonly<
     Record<string, ReadonlyArray<ReadonlyArray<string>>>
@@ -299,6 +301,7 @@ export abstract class BaseTool<
       ...(this.requiredAnyOf !== undefined
         ? { requiredAnyOf: this.requiredAnyOf }
         : {}),
+      ...(this.oneOf !== undefined ? { oneOf: this.oneOf } : {}),
       ...(this.requiredAnyOfByOp !== undefined
         ? { requiredAnyOfByOp: this.requiredAnyOfByOp }
         : {}),

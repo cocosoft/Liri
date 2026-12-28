@@ -145,5 +145,6 @@ describe('file_edit patch 文本编辑形态', () => {
     const patch = params.find((p) => p.name === 'patch');
     expect(patch?.required).toBe(false);
     expect(patch?.type).toBe('string');
+    expect(tool.oneOf).toEqual([['patch'], ['old_string', 'new_string']]);
   });
 });

@@ -294,6 +294,12 @@ export class FileEditTool extends BaseTool {
 
   override tags = [ToolTag.FILE, ToolTag.WRITE];
 
+  /** #1617：patch 与 old_string/new_string 二选一（正式 oneOf 声明，模型 schema 同步） */
+  override oneOf: ReadonlyArray<ReadonlyArray<string>> = [
+    ['patch'],
+    ['old_string', 'new_string'],
+  ];
+
   /**
    * 方案 A（2026-10-23）：文件 IO 能力声明 —— 与 `file_write` 同口径。
    * 免审批仍需 `fileIoIsolated`（隔离适配器 + 挂载映射），声明本身不构成放行。

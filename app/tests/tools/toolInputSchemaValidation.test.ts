@@ -268,6 +268,82 @@ describe('统一入参 schema 校验：嵌套对象 schema', () => {
   });
 });
 
+describe('统一入参 schema 校验：oneOf 互斥分组', () => {
+  function oneOfTool(calls: { count: number }): Tool {
+    const params: ToolParam[] = [
+      { name: 'patch', type: 'string', description: '', required: false },
+      { name: 'old_string', type: 'string', description: '', required: false },
+      { name: 'new_string', type: 'string', description: '', required: false },
+    ];
+    return {
+      name: 'oneof_probe_tool',
+      description: 'oneof probe',
+      params,
+      oneOf: [['patch'], ['old_string', 'new_string']],
+      isReadOnly: () => true,
+      isDestructive: () => false,
+      isConcurrencySafe: () => false,
+      isEnabled: () => true,
+      execute: async () => {
+        calls.count += 1;
+        return { success: true, data: { ok: true } };
+      },
+      getInfo: () => ({
+        name: 'oneof_probe_tool',
+        description: 'oneof probe',
+        params,
+        oneOf: [['patch'], ['old_string', 'new_string']],
+      }),
+    } as unknown as Tool;
+  }
+
+  it('模型 schema 投影 oneOf 分组', () => {
+    const registry = new ToolRegistry();
+    registry.registerTool(oneOfTool({ count: 0 }));
+    const schema = registry
+      .getToolSchemas()
+      .find((s) => s.name === 'oneof_probe_tool');
+    const input = schema?.input_schema as {
+      oneOf?: Array<{ required: string[] }>;
+    };
+    expect(input?.oneOf).toEqual([
+      { required: ['patch'] },
+      { required: ['old_string', 'new_string'] },
+    ]);
+  });
+
+  it('运行期要求恰好满足一组：两组同给/全缺拒绝，单组通过', async () => {
+    const calls = { count: 0 };
+    const registry = new ToolRegistry();
+    registry.registerTool(oneOfTool(calls));
+    for (const input of [
+      {},
+      { patch: 'p', old_string: 'a', new_string: 'b' },
+      { old_string: 'a' },
+    ]) {
+      const bad = await registry.executeTool(
+        { toolName: 'oneof_probe_tool', input },
+        registryContext
+      );
+      expect(bad.success).toBe(false);
+      expect(bad.metadata?.errorCode).toBe(TOOL_INPUT_INVALID_ERROR_CODE);
+      expect(String(bad.error)).toContain('Exactly one');
+    }
+    expect(calls.count).toBe(0);
+    for (const input of [
+      { patch: 'p' },
+      { old_string: 'a', new_string: 'b' },
+    ]) {
+      const ok = await registry.executeTool(
+        { toolName: 'oneof_probe_tool', input },
+        registryContext
+      );
+      expect(ok.success).not.toBe(false);
+    }
+    expect(calls.count).toBe(2);
+  });
+});
+
 describe('统一入参 schema 校验：ToolExecutor', () => {
   it('validateInput 拒绝 schema 违规并接受合法入参', async () => {
     const executor = new ToolExecutor(undefined, undefined, false, false);

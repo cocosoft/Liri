@@ -827,8 +827,7 @@ export class LongRunningTaskOrchestrator {
 
   /** U-22/S2b（2026-10-17）：实现外移 `./lro/stepExecution`；此处仅注入宿主状态。 */
   private async executeSingleStep(step: PlanStep, plan: Plan): Promise<void> {
-    const result = executeSingleStep(step, plan, this.stepExecutionDeps());
-    return result;
+    await executeSingleStep(step, plan, this.stepExecutionDeps());
   }
 
   /** U-22/S2b：步骤执行依赖（每次调用重建；可变状态经共享引用/回调回写宿主） */

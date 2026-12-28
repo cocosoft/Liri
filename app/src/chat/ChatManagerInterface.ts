@@ -235,7 +235,10 @@ export interface ChatManager {
    * P0-D: 将内存 session 的 metadata（含 projectId/workspaceId/moduleType）持久化到 gateway 存储
    * 自动建项目/跨会话去重关联项目/工具建项目后调用，防止重启后 projectId 丢失
    */
-  persistSessionMetadata(session: ChatSession): Promise<void>;
+  persistSessionMetadata(
+    session: ChatSession,
+    options?: { throwOnError?: boolean }
+  ): Promise<void>;
 
   /**
    * 加载会话

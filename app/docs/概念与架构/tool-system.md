@@ -24,19 +24,12 @@ interface Tool {
 `Tool.outputSchema` 是**工具出口 `data`** 的**运行期**契约（与泛型 `Output` 互补：后者只管编译期）。
 
 - 类型：`{ safeParse(data: unknown): { success: boolean; error?: unknown } }`（兼容 zod 的 `safeParse`，**不强制** import zod）
-- 执行点：`ToolExecutor.execute()` 中 governance / legacy 两分支的**唯一汇合处** → `validateToolOutputShape()`
-- **失败不阻断**：只在 `metadata.outputSchemaError` 记一行 + warning；工具照常返回结果
-- **未声明即不校验**：不写这个字段的工具**完全不受影响**（零行为变化）
-- 校验对象：**载荷字段** —— `result.data` 为主，**缺省回退 `result.result`**（二者是 `ToolResult`
-  的**并行载荷字段**；只填 `result` 的手写 ToolResult 工具，如 `voice_input` / `voice_output`，
-  因此也能被校验 —— 否则声明的 schema 会**静默永不校验**）
-- **无载荷不校验**（2026-09-28 补）：**载荷**为 `null`/`undefined` ⇒ 跳过（失败分支本就没有产出，
-  不该被判"出参违规"；实证：`todo_write` 的 5 处 `null` 失败分支）
-- **`success === false` 时也不校验**：但注意——**不设 `success` 的工具永远触发不了这条豁免**，
-  这时靠上一条「无载荷不校验」兜底
-- **门禁（R15-001）**：`bun run lint:arch` 会检查「**零消费者的 `*OutputSchema`**」——
-  新写的 schema **必须接线到 `Tool.outputSchema`**，否则留下 warning（规则见
-  `.trae/rules/architecture-compliance.md` §R15；接线前必须**实测出口载荷相符**）
+- 模型可见声明：`Tool.outputJsonSchema`（JSON Schema）与运行期 `outputSchema` 同源消费；启动加载期缺合法 `outputJsonSchema` 会 **fail-loud**（`TOOL_OUTPUT_SCHEMA_DECLARATION_MISSING`）
+- 执行点：`ToolExecutor` / `ToolRegistry` / LRO `stepExecution` 共同调用 `validateToolOutputShape()`；违规由 `buildOutputSchemaFailureResult()` 转为结构化失败（**fail-closed**，`failureKind: tool_error`，清空 `data`，错误码 `TOOL_OUTPUT_SCHEMA_INVALID`）
+- **观测模式**：设置环境变量 `LIRI_TOOL_OUTPUT_SCHEMA_OBSERVE=1`（或测试调用 `setOutputSchemaObservationMode(true)`）时，违规不阻断执行，只在结果 `metadata.outputSchemaError` / `outputSchemaObserved` 记录，并累计 `getOutputSchemaViolationMetrics()` 计数；关闭后立即恢复 fail-closed
+- **未声明即不校验**：既没有 `outputSchema` 也没有 `outputJsonSchema` 的工具完全不受影响（动态兼容桩工具；内置工具启动期仍由加载门禁要求声明）
+- 校验对象：**载荷字段 `result.data`**；`data == null` 不校验，`success === false` 的失败结果不覆盖原失败归因
+- **门禁（R15-001）**：`bun run lint:arch` 检查「**零消费者的 `*OutputSchema`**」；`lint:tool-schema` 覆盖类声明与族成员出参声明，`toolOutputJsonSchema.test.ts` 实例化兜底真值
 
 ### ⚠️ 它**不是**什么（最容易踩的坑）
 

@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "note": "路由任务分类/预设可执行基线（#1836）：确定性文本样例 + 灰度回退约束；改动分类启发式时必须同步更新此文件与回归测试。",
+  "samples": [
+    {
+      "message": "调研一下竞品方案并给出对比研究",
+      "taskCategory": "research",
+      "presetId": "research",
+      "modelTaskType": "agent",
+      "role": "researcher"
+    },
+    {
+      "message": "修复登录接口 bug 并补测试",
+      "taskCategory": "coding",
+      "presetId": "coding",
+      "modelTaskType": "coding",
+      "role": "coder"
+    },
+    {
+      "message": "帮我规划架构方案",
+      "taskCategory": "agent",
+      "presetId": "agent",
+      "modelTaskType": "agent",
+      "role": "orchestrator"
+    },
+    {
+      "message": "把这个需求翻译成英文",
+      "taskCategory": "translation",
+      "presetId": "translation",
+      "modelTaskType": "chat",
+      "role": "translator"
+    },
+    {
+      "message": "验证这个改动并给出验收结论",
+      "taskCategory": "verification",
+      "presetId": "verification",
+      "modelTaskType": "agent",
+      "role": "verifier"
+    },
+    {
+      "message": "帮我排查登录按钮点击无响应",
+      "taskCategory": "explore",
+      "presetId": "explore",
+      "modelTaskType": "agent",
+      "role": "explorer"
+    },
+    {
+      "message": "帮我制定实施计划",
+      "taskCategory": "plan",
+      "presetId": "plan",
+      "modelTaskType": "agent",
+      "role": "planner"
+    }
+  ],
+  "rolloutDefaults": {
+    "codeModeEnabled": false,
+    "codeModeTrafficPercent": 0,
+    "selfVerifyPatternDefault": true
+  }
+}

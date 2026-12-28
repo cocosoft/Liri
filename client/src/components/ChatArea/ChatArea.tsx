@@ -1083,6 +1083,9 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
             currentSession?.planArtifact ??
             currentSession?.metadata?.planArtifact
           }
+          onApproved={() => {
+            void handleSendMessage(t("chat.planArtifactContinuePrompt"));
+          }}
         />
         {/* N-45：会话级"已让出但未能自动恢复"告警（`waiting` 已迁入浮动栏，见 useWaitState） */}
         <YieldNoticeBar fluid={fluid} unresolved={wait.unresolved} />

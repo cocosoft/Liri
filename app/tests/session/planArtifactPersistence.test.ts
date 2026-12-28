@@ -7,6 +7,7 @@ import {
   rejectPlanArtifact,
   requestPlanArtifactRevision,
   resolvePlanArtifactFromMetadata,
+  validatePlanArtifactMarkdown,
   type PlanArtifact,
   type PlanReviewHandler,
 } from '@openliri/infra/utils/contracts/planArtifact';
@@ -48,6 +49,37 @@ function createTitlingHarness(planArtifact?: PlanArtifact) {
 describe('plan artifact contract', () => {
   afterEach(() => {
     registerPlanReviewHandler(undefined);
+  });
+
+  it('validatePlanArtifactMarkdown：要求标题与决策完备章节；缺章节列出明细', () => {
+    const complete = [
+      '# 登录改造计划',
+      '',
+      '## 目标',
+      '- 支持新登录流程',
+      '## 范围',
+      '- 仅登录接口',
+      '## 关键决策与假设',
+      '- 复用现有 OAuth',
+      '## 接口或数据变化',
+      '- 新增 /v1/auth/login',
+      '## 测试与验收',
+      '- 单测与手工回归',
+      '## 风险',
+      '- 兼容旧 token',
+    ].join('\n');
+    expect(validatePlanArtifactMarkdown(complete)).toEqual({
+      ok: true,
+      missing: [],
+      message: '',
+    });
+    const missing = validatePlanArtifactMarkdown('# 计划\n\n## 目标\n- x');
+    expect(missing.ok).toBe(false);
+    expect(missing.missing.length).toBeGreaterThan(0);
+    expect(missing.message).toContain('范围');
+    const noHeading = validatePlanArtifactMarkdown('plain text');
+    expect(noHeading.ok).toBe(false);
+    expect(noHeading.message).toContain('#');
   });
 
   it('nextPlanArtifactSubmission：首次 revision=1，重提递增并复用 id、清 approvedAt', () => {

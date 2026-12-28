@@ -22,6 +22,8 @@ import {
 import { join, resolve } from 'node:path';
 import {
   buildBashLandlockPolicy,
+  collectEnvWriteTargetsForCommand,
+  collectTestRunnerWriteTargetsForCommand,
   collectWorkspaceWriteTargetDirs,
   collectWorkspaceWriteTargetPaths,
   collectWorkspaceWriteTargetsForCommand,
@@ -797,6 +799,62 @@ describe('collectWorkspaceWriteTargetsForCommand（P0-5）', () => {
       );
       expect(targets.map((t) => resolve(t))).toContain(resolve(victim));
       expect(targets.map((t) => resolve(t))).toContain(resolve(out));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('collectEnvWriteTargetsForCommand（#1843）', () => {
+  it('env 指向工作区内的临时 home/data ⇒ 纳入可写目标；工作区外与控制面丢弃', () => {
+    const ws = mkdtempSync(join(tmpdir(), 'liri-env-targets-'));
+    try {
+      const appDir = join(ws, 'app');
+      mkdirSync(appDir, { recursive: true });
+      const fromEnv = collectEnvWriteTargetsForCommand(
+        {
+          LIRI_HOME: join(ws, '.tmp-liri-home'),
+          LIRI_DATA_DIR: join(ws, 'data'),
+          TEMP: join(tmpdir(), 'outside-temp'),
+        },
+        appDir,
+        { workspaceRoot: ws }
+      );
+      expect(fromEnv.map((t) => resolve(t))).toContain(resolve(ws));
+
+      const outside = collectEnvWriteTargetsForCommand(
+        { LIRI_HOME: join(tmpdir(), 'outside-home') },
+        appDir,
+        { workspaceRoot: ws }
+      );
+      expect(outside).toEqual([]);
+
+      const controlPlane = collectEnvWriteTargetsForCommand(
+        { LIRI_HOME: join(ws, '..', '.pyapp') },
+        appDir,
+        { workspaceRoot: ws }
+      );
+      expect(controlPlane).toEqual([]);
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('collectTestRunnerWriteTargetsForCommand（#1843）', () => {
+  it('Vitest/Vite 测试命令 ⇒ 纳入 node_modules/.vite-temp；普通命令不扩权', () => {
+    const root = mkdtempSync(join(tmpdir(), 'liri-vite-targets-'));
+    try {
+      const tempDir = join(root, 'node_modules', '.vite-temp');
+      mkdirSync(tempDir, { recursive: true });
+      const targets = collectTestRunnerWriteTargetsForCommand(
+        'bun run test -- src/foo.test.ts',
+        root
+      );
+      expect(targets.map((t) => resolve(t))).toContain(resolve(tempDir));
+      expect(
+        collectTestRunnerWriteTargetsForCommand('git status', root)
+      ).toEqual([]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

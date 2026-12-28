@@ -1166,6 +1166,8 @@ const zhBase = {
     planArtifactCancel: "取消",
     planArtifactRevisionFailed: "提交修订反馈失败，请重试",
     planArtifactHint: "切换到 Do 模式即批准；也可填写反馈请求修订",
+    planArtifactHistory: "历史版本",
+    planArtifactContinuePrompt: "计划已批准，请按计划开始执行。",
     enterWorkModeHint: "进入工作界面查看文件变更详情",
     enterWorkMode: "进入工作模式",
     // CodeRunCard（代码执行卡）

@@ -110,10 +110,20 @@ function computeRouteDecision(message: string): RouteDecision {
       ? 'plan_driven'
       : 'standard';
   const researchIntent = hasResearchIntent(message);
+  const translationIntent =
+    /(翻译|translate|translation|本地化|localize)/i.test(message);
+  const verificationIntent =
+    /(验证|验收|回归|verify|verification|acceptance)/i.test(message);
+  const exploreIntent = /(探索|排查|定位|explore|exploration)/i.test(message);
+  const planIntent = /(计划|plan|roadmap)/i.test(message);
   const taskCategory = classifyRouteTaskCategory({
     mode,
     dangerousTool,
     researchIntent,
+    translationIntent,
+    verificationIntent,
+    exploreIntent,
+    planIntent,
   });
   const preset = resolveRouteTaskPreset(taskCategory);
   const reasons: string[] = [];

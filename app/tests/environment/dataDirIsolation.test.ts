@@ -19,7 +19,8 @@
  */
 import { describe, expect, it } from 'bun:test';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { configManager } from '@openliri/infra/config';
 import {
   isPathWithin,
   resolveDataDir,
@@ -38,5 +39,14 @@ describe('测试隔离接线（preload → 临时数据目录）', () => {
     expect(isPathWithin(REAL_HOME, resolvePyappHome())).toBe(false);
     expect(isPathWithin(REAL_HOME, resolveDataDir())).toBe(false);
     expect(isPathWithin(REAL_HOME, resolveDbPath())).toBe(false);
+  });
+
+  it('ConfigManager 配置/快照路径位于临时 LIRI_HOME 内（preload 时序未漂移）', () => {
+    const tempHome = resolve(process.env.LIRI_HOME ?? '');
+    const configPath = (
+      configManager as unknown as { globalConfigPath: string }
+    ).globalConfigPath;
+    expect(isPathWithin(tempHome, configPath)).toBe(true);
+    expect(isPathWithin(REAL_HOME, configPath)).toBe(false);
   });
 });

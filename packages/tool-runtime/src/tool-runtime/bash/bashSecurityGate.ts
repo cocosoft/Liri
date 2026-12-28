@@ -169,6 +169,44 @@ export function checkPathSafety(
 }
 
 /**
+ * 危险命令 token 化：尊重引号（引号内的空格/分隔符不拆 token，但去掉外层引号后仍参与
+ * 命令名匹配）。修复 #1844：`findstr /b "UU ... DD ..."` 的搜索词不能再命中 `dd`。
+ */
+function tokenizeForDangerousCommand(command: string): string[] {
+  const tokens: string[] = [];
+  let current = '';
+  let quote: '"' | "'" | null = null;
+  const flush = (): void => {
+    if (current) {
+      tokens.push(current.toLowerCase());
+      current = '';
+    }
+  };
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i] ?? '';
+    if (quote) {
+      if (ch === quote) {
+        quote = null;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (/[\s;|&<>]/.test(ch)) {
+      flush();
+      continue;
+    }
+    current += ch;
+  }
+  flush();
+  return tokens;
+}
+
+/**
  * 硬拦截②：**危险命令列表 + 危险模式**检查（对标 CC 安全策略）。
  *
  * ⚠️ 命名说明：本函数属**工具层**危险命令判据；`permission/PermissionPolicies.ts` 与
@@ -186,7 +224,8 @@ export function checkBashDangerousCommand(
   // `result`（含 `su`）、`git add`（含 `dd`）、`format-test`（含 `format`）、
   // `skill`（含 `kill`）等正常命令误判为危险。带空格的组合（如 `rm -rf`）仍按
   // 整串匹配 —— 组合本身足够具体，token 化反而会漏掉跨参数写法。
-  const tokens = lowerCommand.split(/[\s;|&<>]+/).filter(Boolean);
+  // #1844：token 化尊重引号，引号内搜索词（findstr "DD"）不再误判为 dd 命令。
+  const tokens = tokenizeForDangerousCommand(lowerCommand);
   const matchedDangerousCommand = DANGEROUS_COMMANDS.find(
     (dangerousCommand) => {
       const d = dangerousCommand.toLowerCase().trim();

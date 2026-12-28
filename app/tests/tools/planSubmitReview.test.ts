@@ -12,7 +12,7 @@ import {
 
 const artifact: PlanArtifact = {
   id: 'plan_1',
-  markdown: '# Plan\n\n1. do it',
+  markdown: '# Plan\n\n## 目标\n1. do it\n## 范围\n- all\n## 关键决策与假设\n- none\n## 接口或数据变化\n- none\n## 测试与验收\n- test\n## 风险\n- none',
   revision: 1,
   status: 'pending_review',
   submittedAt: 123,
@@ -52,8 +52,9 @@ describe('PlanTool action=submit（计划审阅）', () => {
       getPlanArtifact: () => artifact,
     });
     const tool = new PlanTool();
+    const validPlan = artifact.markdown;
     const result = await tool.execute(
-      { action: 'submit', plan: '# Plan\n\n1. do it' },
+      { action: 'submit', plan: validPlan },
       planContext
     );
     expect(result.success).not.toBe(false);
@@ -61,7 +62,7 @@ describe('PlanTool action=submit（计划审阅）', () => {
       artifact
     );
     expect(calls).toEqual([
-      { sessionId: 'sess-plan', markdown: '# Plan\n\n1. do it' },
+      { sessionId: 'sess-plan', markdown: validPlan },
     ]);
   });
 
@@ -76,7 +77,7 @@ describe('PlanTool action=submit（计划审阅）', () => {
     });
     const tool = new PlanTool();
     const result = await tool.execute(
-      { action: 'submit', plan: '# Plan' },
+      { action: 'submit', plan: artifact.markdown },
       { sessionId: 'sess-do', policyContext: { workMode: 'do' } } as never
     );
     expect(result.success).toBe(false);
@@ -105,11 +106,30 @@ describe('PlanTool action=submit（计划审阅）', () => {
     expect(called).toBe(0);
   });
 
+  it('缺少决策完备章节 ⇒ 校验失败并列出缺失章节', async () => {
+    let called = 0;
+    registerPlanReviewHandler({
+      submitPlan: async () => {
+        called++;
+        return artifact;
+      },
+      getPlanArtifact: () => undefined,
+    });
+    const tool = new PlanTool();
+    const result = await tool.execute(
+      { action: 'submit', plan: '# Plan\n\n## 目标\n- only goal' },
+      planContext
+    );
+    expect(result.success).toBe(false);
+    expect(String(result.error)).toContain('范围');
+    expect(called).toBe(0);
+  });
+
   it('审阅处理器未接线 ⇒ 结构化失败', async () => {
     registerPlanReviewHandler(undefined);
     const tool = new PlanTool();
     const result = await tool.execute(
-      { action: 'submit', plan: '# Plan' },
+      { action: 'submit', plan: artifact.markdown },
       planContext
     );
     expect(result.success).toBe(false);

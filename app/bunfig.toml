@@ -10,11 +10,12 @@
 # taor_checkpoints / inbox_items / approval_audit_log / review_samples / file_files_fts_*）
 # 会在全量套件里增长 ⇒ 第三个 preload 把默认用户级根（LIRI_HOME）重定向到临时目录
 preload = [
+  # 2026-12-29（#1843）：数据目录隔离必须**最先**执行 —— 后续 preload 可能在 import
+  # 阶段触发 ConfigManager 单例构造（解析 config/snapshots 目录）并冻结到真实 ~/.pyapp；
+  # 先设 LIRI_HOME 才能覆盖整个测试进程。
+  "./tests/setupIsolateDataDir.ts",
   "./tests/setupIsolateAgentStore.ts",
   "./tests/setupIsolateSecurityAudit.ts",
-  # 2026-12-08：数据目录隔离放到**最后**执行 —— 前面 preload 可能 import app 模块
-  # 并设置 userDataDirOverride（真实根），需要在其后清掉再进入测试。
-  # （原位置在第三项，覆盖不到后续 preload 的 import 副作用。）
   # 2026-12-01（packages 独立化 P2）：channels 不再 import service 值，
   # 测试期按生产同一映射注册注入端口（否则 fail-closed 抛错）。
   "./tests/setupChannelServicePorts.ts",
@@ -24,8 +25,6 @@ preload = [
   # 2026-12-08（知识库迁包）：knowledge 不再 import app 的 AI / 广播单例，
   # 测试期按生产同一映射注册（否则端口 fail-closed 抛错）。
   "./tests/setupKnowledgeRuntimePorts.ts",
-  # 数据目录隔离必须最后执行：清掉前面 preload import 副作用设成真实根的 override。
-  "./tests/setupIsolateDataDir.ts",
 ]
 pathIgnorePatterns = [
   "data/testing/**",

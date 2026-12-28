@@ -304,14 +304,15 @@ export function createDocumentRenderTool(): Tool {
           : undefined;
       let format: 'jpeg' | 'png' | undefined;
       if (rawFormat !== undefined) {
-        if (rawFormat !== 'jpeg' && rawFormat !== 'png') {
+        if (rawFormat === 'jpeg') format = 'jpeg';
+        else if (rawFormat === 'png') format = 'png';
+        else {
           return failure(
             `Unsupported format: ${String(input.format)}`,
             MediaErrorCode.FORMAT_UNSUPPORTED,
             'tool_error'
           );
         }
-        format = rawFormat;
       }
       const attachToContext = input.attachToContext === true;
 

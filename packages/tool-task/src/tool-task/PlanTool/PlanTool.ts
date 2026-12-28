@@ -9,6 +9,7 @@ import { BaseTool } from '@openliri/tool-base';
 import { resolveEffectiveWorkMode } from '@openliri/infra/utils/contracts/workMode';
 import {
   getPlanReviewHandler,
+  validatePlanArtifactMarkdown,
   type PlanArtifact,
 } from '@openliri/infra/utils/contracts/planArtifact';
 import type {
@@ -149,7 +150,7 @@ export class PlanTool extends BaseTool<
   /** U-03（2026-10-19）：模型可见出参结构（含 plan/plans 嵌套结构） */
   override outputJsonSchema = PlanToolOutputJsonSchema;
   description =
-    '创建、管理和执行计划；在 Plan 模式提交计划审阅请用 action="submit" 并提供以 # 标题开头的 plan Markdown';
+    '创建、管理和执行计划；在 Plan 模式提交计划审阅请用 action="submit" 并提供以 # 标题开头的决策完备 plan Markdown（需含目标、范围、关键决策与假设、接口或数据变化、测试与验收、风险章节）';
 
   override tags = [ToolTag.SYSTEM];
 
@@ -365,11 +366,11 @@ export class PlanTool extends BaseTool<
           errorCode: 5,
         };
       }
-      if (!input.plan.trim().startsWith('#')) {
+      const artifactValidation = validatePlanArtifactMarkdown(input.plan);
+      if (!artifactValidation.ok) {
         return {
           result: false,
-          message:
-            'plan must start with a markdown heading (#) for submit action',
+          message: artifactValidation.message,
           errorCode: 6,
         };
       }

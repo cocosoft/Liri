@@ -44,6 +44,7 @@ export const SESSION_EVENT_SURFACE = {
   "context/compaction": "surface",
   "context/summary": "log-only",
   "context/steering": "log-only",
+  "context/meter": "log-only",
   "context/model-input": "log-only",
   "context/image-offload": "log-only",
   "session/summary": "log-only",

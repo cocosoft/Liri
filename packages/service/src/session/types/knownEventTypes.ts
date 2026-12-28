@@ -64,6 +64,8 @@ const ALL_SESSION_EVENT_TYPES = [
   "context/summary",
   // 2026-10-08（架构治理 P1 · §1.6 红线审计修复）：steering 注入事件化（log-only）
   "context/steering",
+  // 2026-12-28（P0-1 / issue #1816）：每轮上下文计量表注入事件化（log-only）
+  "context/meter",
   // TR-12-B（2026-09-22）：模型输入快照（工具清单 + 系统提示词分段，引用式去重）
   "context/model-input",
   // 2026-12-19（P1-3）：工具结果图片省略决策事件（log-only）

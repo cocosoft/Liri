@@ -19,6 +19,8 @@
 
 import type { ChatMessage } from '@modules/ai';
 import { configManager } from '@openliri/infra/config';
+import { isContextMeterEnabled } from '@openliri/infra/config/contextMeterSetting';
+import { resolveContextWindow } from '@openliri/infra/utils/ContextWindowResolver';
 import { compactionOrchestrator } from '@modules/context';
 import { getMemoryPressureMonitor } from '@openliri/infra/monitoring';
 import { EXTERNAL_FETCH_TOOLS } from '@modules/query';
@@ -28,8 +30,14 @@ import {
   FRAGMENT_KIND_FIELD,
   renderFragment,
 } from '@modules/context';
+import {
+  buildTurnMeter,
+  buildTurnMeterEventData,
+  buildTurnMeterMessage,
+} from '@modules/context-engine/meter/turnMeter';
 import { injectMainSessionBudgetWrapUp } from '@modules/tasks';
 import type { SteeringSource } from '@modules/session/types/eventPayloads';
+import type { LiriEvent } from '@modules/session/types/events.js';
 import type { ChatSession } from '@modules/session/types/session.js';
 
 import { memProfile } from '@openliri/infra/monitoring/memProfile';
@@ -78,6 +86,8 @@ export interface PreReasoningLoopState {
   noEffectNoticeEmitted?: boolean;
   /** 2026-11-21：上一次周期性检查点所在的工具轮次（用于"同轮重入不重复落盘"） */
   lastPeriodicCheckpointTurn?: number;
+  /** P0-1（issue #1816）：上一次注入计量表的工具轮次（同轮重入不重复注入；run 级复位） */
+  lastMeterTurn?: number;
 }
 
 export interface AgentPreReasoningDeps {
@@ -137,6 +147,8 @@ export interface AgentPreReasoningDeps {
    * 缺省 ⇒ 仅日志（单测 / 无事件面的嵌入场景）。写入实现见 `./compactionNotice`。
    */
   appendStreamEvent?: AppendStreamEvent;
+  /** P0-1（issue #1816）：本轮循环启动时间（ms；计量表耗时用；缺失则省略耗时段） */
+  startedAt?: number;
 }
 
 /**
@@ -198,6 +210,109 @@ function maybeNotifyNoEffect(
     ratio: effectiveRatio,
     message,
   });
+}
+
+/** 仅接受有限非负数（`undefined`/NaN/Infinity/负数 ⇒ 视为缺失，不造值） */
+function finiteNonNegative(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? value
+    : undefined;
+}
+
+/**
+ * P0-1（2026-12-28 / issue #1816）：每轮上下文计量表注入（只报数字，不给建议）。
+ *
+ * 顺序契约（project_rules §1.6）：**先落 `context/meter` 事件成功，再 push 消息**；
+ * 落盘失败/无事件通道 ⇒ 不注入（不产生不可重建的模型可见输入）。
+ * 仅在工具循环内（`toolTurnCount > 0`，即该轮已有工具结果、还会有下一次模型调用）注入；
+ * 同一工具轮只注入一次（同轮重入/校验重试不重复）。开关默认关（`settings.contextMeter`）。
+ */
+async function maybeInjectTurnMeter(
+  deps: AgentPreReasoningDeps,
+  meterEval?: { rawInputTokens?: number; maxTokens?: number }
+): Promise<void> {
+  if (!isContextMeterEnabled()) return;
+  const turn = deps.loopState.toolTurnCount;
+  if (turn <= 0 || deps.loopState.lastMeterTurn === turn) return;
+  const append = deps.appendStreamEvent;
+  if (!append) return;
+
+  const model =
+    typeof deps.options?.model === 'string'
+      ? deps.options.model
+      : typeof deps.session?.metadata?.model === 'string'
+        ? deps.session.metadata.model
+        : '';
+  // 口径：优先用当前消息估算（与压缩决策同尺），回落压缩评估的原始输入；窗口走唯一解析器。
+  const contextTokens =
+    finiteNonNegative(deps.estimateMessagesTokens(deps.loopState.messages)) ??
+    finiteNonNegative(meterEval?.rawInputTokens);
+  const contextWindow =
+    finiteNonNegative(meterEval?.maxTokens) ??
+    finiteNonNegative(resolveContextWindow(model).tokens);
+
+  const metadata = (deps.session?.metadata ?? {}) as Record<string, unknown>;
+  const usage =
+    metadata.tokenUsage && typeof metadata.tokenUsage === 'object'
+      ? (metadata.tokenUsage as Record<string, unknown>)
+      : undefined;
+  const inputTokens = finiteNonNegative(usage?.inputTokens);
+  const cachedTokens = finiteNonNegative(usage?.cacheReadTokens);
+  const outputTokens = finiteNonNegative(usage?.outputTokens);
+  let costUsd = finiteNonNegative(usage?.estimatedCostUsd);
+  let costStatus: 'unknown' | 'estimated' | 'actual' =
+    usage?.costStatus === 'estimated' || usage?.costStatus === 'actual'
+      ? usage.costStatus
+      : 'unknown';
+  // 兼容未回写 tokenUsage 的旧会话：仅有 totalCost 时按估算口径展示成本（不造无依据成本）。
+  if (costStatus === 'unknown') {
+    const totalCost = finiteNonNegative(metadata.totalCost);
+    if (totalCost !== undefined && totalCost > 0) {
+      costUsd = totalCost;
+      costStatus = 'estimated';
+    }
+  }
+  const elapsedMs =
+    typeof deps.startedAt === 'number'
+      ? finiteNonNegative(Date.now() - deps.startedAt)
+      : undefined;
+
+  const meter = buildTurnMeter({
+    turn,
+    contextTokens,
+    contextWindow,
+    inputTokens,
+    cachedTokens,
+    outputTokens,
+    costUsd,
+    costStatus,
+    elapsedMs,
+  });
+  if (!meter) return;
+
+  const event: LiriEvent<'context/meter'> = {
+    type: 'context/meter',
+    schemaVersion: 1,
+    seq: 0,
+    time: Date.now(),
+    sessionId: deps.sessionId,
+    data: buildTurnMeterEventData(meter),
+  };
+  try {
+    const written = await append(deps.sessionId, event);
+    if (!written || written.ok === false) return;
+  } catch (err) {
+    logger.warn('reactToolLoop:meter_event_write_failed', {
+      sessionId: deps.sessionId,
+      turn,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return;
+  }
+  deps.loopState.messages.push(
+    buildTurnMeterMessage(meter) as unknown as Record<string, unknown>
+  );
+  deps.loopState.lastMeterTurn = turn;
 }
 
 /**
@@ -313,6 +428,7 @@ export async function runBeforeReasoning(
   //    （实测 deepseek-v4-flash 1M 窗口请求 1.78M，OpenAI stream error 400）。
   //    每轮 reason 前对齐主流程：① 评估 → 超限压缩 loopState.messages（本轮 LLM 输入）
   //    ② 发送前兜底截断（压缩不足/未触发时丢弃旧消息，确保输入 ≤ 窗口 - 输出预留）。
+  let meterEval: { rawInputTokens?: number; maxTokens?: number } | undefined;
   try {
     const session = deps.session;
     const model = (deps.options?.model as string | undefined) ?? '';
@@ -426,6 +542,10 @@ export async function runBeforeReasoning(
         deps.loopState.messages as unknown as ChatMessage[],
         model
       );
+      meterEval = {
+        rawInputTokens: evalResult.rawInputTokens,
+        maxTokens: evalResult.maxTokens,
+      };
       // 压缩失败暂停续接（2026-09-22）：记录本轮**实测**占用比 —— `onIncompleteTurn`
       // 据此区分"压不动且吃紧"（该停续接）与"低占用会话里的输出截断"（该照常续接）。
       deps.loopState.lastCompactRatio = Number(evalResult.ratio ?? 0);
@@ -531,6 +651,17 @@ export async function runBeforeReasoning(
       error: err instanceof Error ? err.message : String(err),
     });
   }
+
+  // P0-1（issue #1816）：每轮上下文计量表——尾部追加（压缩/截断/配对清理之后、最末一条）。
+  try {
+    await maybeInjectTurnMeter(deps, meterEval);
+  } catch (err) {
+    // @ignore-catch — 计量表属辅助输入，失败不得中断工具循环（CS03）
+    logger.warn('reactToolLoop:meter_inject_failed', {
+      sessionId: deps.sessionId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 }
 
 /**
@@ -538,7 +669,7 @@ export async function runBeforeReasoning(
  * 旧任务执行"（实测：模型 thinking 已看到"升级 CLI"新要求，但因旧任务上下文 +
  * [STEERING] 求助指令主导，行动上继续旧任务探索）。
  * 1) 移除注入指令残留（旧任务求助指令干扰）——按结构化标记 `FRAGMENT_KIND_FIELD`
- *    判别（`system`/`steering`），**不再**匹配 `[STEERING]`/`[SYSTEM]` 前缀字符串；
+ *    判别（`system`/`steering`/`meter`），**不再**匹配 `[STEERING]`/`[SYSTEM]` 前缀字符串；
  * 2) 成对移除探索类工具（skill_view/glob/grep/web_fetch 等）的 assistant(tool_calls)
  *    + tool 结果——旧任务探索结果污染上下文（首轮时这些均为历史残留，无当前轮配对）；
  * 3) 若清理过旧任务残留，注入任务切换提示（最新用户指令优先）。
@@ -556,7 +687,9 @@ export function sanitizeForNewTask(deps: AgentPreReasoningDeps): void {
     const fragmentKind = m[FRAGMENT_KIND_FIELD];
     if (
       m.role === 'user' &&
-      (fragmentKind === 'system' || fragmentKind === 'steering')
+      (fragmentKind === 'system' ||
+        fragmentKind === 'steering' ||
+        fragmentKind === 'meter')
     ) {
       removedCount++;
       continue;

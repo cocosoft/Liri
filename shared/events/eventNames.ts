@@ -59,6 +59,9 @@ export const LIRI_EVENT_NAMES = [
   // 哪段 steering"（与 `goal/injected` 的 X2 缺口同族）。三处同批同步，故类型联合随之扩张。
   // log-only：它记录的就是注入正文本身，**不回避**地为可重建性服务，不再回灌消息 surface。
   "context/steering",
+  // 2026-12-28（P0-1 / issue #1816）：每轮上下文计量表注入事件化（log-only）
+  // —— `[METER] …` 行属模型可见输入，必须先落事件再注入（§1.6 红线）。
+  "context/meter",
   // TR-12-B（2026-09-22）：模型输入快照（工具清单 + 系统提示词分段，引用式去重）
   "context/model-input",
   // 2026-12-19（P1-3）：工具结果图片省略/回落决策事件化（log-only；模型看到的占位文本与之一致）

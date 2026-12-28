@@ -40,6 +40,8 @@ export interface RunLevelReadings {
   noEffectNoticeEmitted?: boolean;
   /** 上一次周期性检查点所在工具轮次（同轮重入不重复落盘） */
   lastPeriodicCheckpointTurn?: number;
+  /** P0-1（issue #1816）：上一次注入计量表的工具轮次（同轮重入不重复注入） */
+  lastMeterTurn?: number;
 }
 
 export function resetRunLevelReadings(state: RunLevelReadings): void {
@@ -56,4 +58,5 @@ export function resetRunLevelReadings(state: RunLevelReadings): void {
   state.maxIterationsSummary = undefined;
   state.noEffectNoticeEmitted = false;
   state.lastPeriodicCheckpointTurn = undefined;
+  state.lastMeterTurn = undefined;
 }

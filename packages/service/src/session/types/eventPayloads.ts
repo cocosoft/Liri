@@ -494,6 +494,37 @@ export interface LiriEventMap {
   };
 
   /**
+   * 每轮上下文计量表（2026-12-28，P0-1 / issue #1816；log-only 不入消息 surface）。
+   *
+   * `[METER] …` 行在工具循环的 `beforeReasoning` 被追加为 `role:'user'` 消息进入模型上下文
+   * （模型可见输入）⇒ 按 §1.6「模型可见 ⇔ 已落盘」必须先落本事件再注入。
+   * `text` 为**实际注入的整行原文（含 `[METER] ` 前缀）**，其余字段是构造该行的数值快照
+   * （缺失项省略，不写占位值）。
+   */
+  "context/meter": {
+    /** 轮次（工具轮序号：该轮已完成工具结果、即将进行下一次模型调用） */
+    turn: number;
+    /** 本轮请求的上下文占用 tokens */
+    contextTokens?: number;
+    /** 模型上下文窗口 tokens */
+    contextWindow?: number;
+    /** 会话累计输入 tokens */
+    inputTokens?: number;
+    /** 会话累计缓存读命中 tokens */
+    cachedTokens?: number;
+    /** 会话累计输出 tokens */
+    outputTokens?: number;
+    /** 会话累计估算成本 USD（`costStatus==='unknown'` 时不注入） */
+    costUsd?: number;
+    /** 成本口径（unknown 时省略 `$` 段） */
+    costStatus?: "unknown" | "estimated" | "actual";
+    /** 自本轮循环启动以来的墙钟耗时 ms */
+    elapsedMs?: number;
+    /** 实际注入的整行原文（含 `[METER] ` 前缀），用于逐字重建 */
+    text: string;
+  };
+
+  /**
    * 工具结果图片省略决策（2026-12-19，P1-3；log-only 不入消息 surface）。
    *
    * 预算（单次请求 ≤4 张 / ≤8MB）按最新优先分配，较旧的图片被省略并在模型可见文本中

@@ -37,12 +37,14 @@ const logger = getLogger('context:fragments');
  * - `goal_instruction`：目标指令经 **tool_result** 通道注入（`[SYSTEM] `）；
  * - `goal_continuation`：目标续接/收尾**正文**，经 user_message 或 steering 通道注入，
  *   前缀由通道自身拼装（此处为空）。
+ * - `meter`：每轮上下文计量表（`[METER] `，只报数字不给建议；P0-1 / issue #1816）。
  */
 export type FragmentKind =
   | 'system'
   | 'steering'
   | 'goal_instruction'
-  | 'goal_continuation';
+  | 'goal_continuation'
+  | 'meter';
 
 /**
  * 类别 → 通道前缀（**唯一来源**）。
@@ -54,6 +56,7 @@ const PREFIX_BY_KIND: Readonly<Record<FragmentKind, string>> = {
   steering: '[STEERING] ',
   goal_instruction: '[SYSTEM] ',
   goal_continuation: '',
+  meter: '[METER] ',
 };
 
 /**

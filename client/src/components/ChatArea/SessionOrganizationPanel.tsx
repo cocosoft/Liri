@@ -1056,6 +1056,15 @@ export default function SessionOrganizationPanel({
         setSearchError("未找到对应消息，可能尚未加载到当前页面");
         return;
       }
+      const loadedMessages = useChatStore.getState().messages as Array<{
+        id?: unknown;
+      }>;
+      if (!loadedMessages.some((m) => m.id === targetId)) {
+        setSearchError(
+          "目标消息不在当前加载范围，请先向上加载更多历史消息",
+        );
+        return;
+      }
       useChatInspectorStore.getState().setHighlightedRoundId(targetId);
     } catch (err) {
       setSearchError(

@@ -248,6 +248,7 @@ export default function SessionOrganizationPanel({
   >([]);
   const [occurrenceTotal, setOccurrenceTotal] = useState(0);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sideChatCreating, setSideChatCreating] = useState(false);
   const [sideChatError, setSideChatError] = useState<string | null>(null);
@@ -315,6 +316,7 @@ export default function SessionOrganizationPanel({
   const [revertBusyTurn, setRevertBusyTurn] = useState<number | null>(null);
   const [revertError, setRevertError] = useState<string | null>(null);
   const [exportingTelemetry, setExportingTelemetry] = useState(false);
+  const [telemetryError, setTelemetryError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const lineageRef = useRef<Lineage | null>(null);
@@ -952,6 +954,7 @@ export default function SessionOrganizationPanel({
 
   const handleExportTelemetry = async () => {
     setExportingTelemetry(true);
+    setTelemetryError(null);
     try {
       const telemetry = await sessionService.getSessionTelemetry(sessionId);
       const name = sanitizeFilename(
@@ -964,6 +967,11 @@ export default function SessionOrganizationPanel({
         name,
       );
     } catch (err) {
+      setTelemetryError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "导出遥测失败",
+      );
       handleClientError(
         err,
         { module: "ui:session-organization", action: "exportTelemetry" },
@@ -978,6 +986,7 @@ export default function SessionOrganizationPanel({
     const q = query.trim();
     if (!q) return;
     setSearching(true);
+    setSearchError(null);
     try {
       if (searchMode === "occurrences") {
         const result = await sessionService.searchSessionOccurrences(
@@ -994,6 +1003,11 @@ export default function SessionOrganizationPanel({
         setHits(result.hits);
       }
     } catch (err) {
+      setSearchError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "搜索事件失败",
+      );
       logger.warn("搜索会话事件失败", { sessionId, error: String(err) });
       handleClientError(
         err,
@@ -1153,6 +1167,11 @@ export default function SessionOrganizationPanel({
           </button>
           <span className="text-[10px] text-gray-400">默认脱敏 · 不含正文</span>
         </div>
+        {telemetryError && (
+          <div className="mb-1 text-[10px] text-red-500">
+            {telemetryError}
+          </div>
+        )}
         {stats ? (
           <div className="space-y-0.5 text-gray-500 dark:text-gray-400">
             <div>
@@ -1884,6 +1903,9 @@ export default function SessionOrganizationPanel({
             {searching ? "搜索中" : "搜索"}
           </button>
         </div>
+        {searchError && (
+          <div className="mt-1 text-[10px] text-red-500">{searchError}</div>
+        )}
         {searchMode === "events" && hits.length > 0 && (
           <div className="mt-2 max-h-40 overflow-auto space-y-1">
             {hits.map((hit) => (

@@ -22,6 +22,9 @@ const mocks = vi.hoisted(() => ({
   updateSessionMeta: vi.fn(),
   updateSection: vi.fn(),
   markRead: vi.fn(),
+  getSessionTelemetry: vi.fn(),
+  searchEvents: vi.fn(),
+  searchSessionOccurrences: vi.fn(),
   revertSessionToTurn: vi.fn(),
   createSideChatSession: vi.fn(),
   archive: vi.fn(),
@@ -52,9 +55,9 @@ vi.mock("../services/sessionService", () => ({
     createSideChatSession: mocks.createSideChatSession,
     archive: mocks.archive,
     rename: mocks.rename,
-    getSessionTelemetry: vi.fn(),
-    searchSessionOccurrences: vi.fn(),
-    searchEvents: vi.fn(),
+    getSessionTelemetry: mocks.getSessionTelemetry,
+    searchSessionOccurrences: mocks.searchSessionOccurrences,
+    searchEvents: mocks.searchEvents,
     markRead: mocks.markRead,
     switch: vi.fn(),
   },
@@ -446,6 +449,25 @@ describe("SessionOrganizationPanel 线程附件", () => {
     } finally {
       onSpy.mockRestore();
     }
+  });
+
+  it("Issue #1774 导出遥测失败时展示错误信息", async () => {
+    mocks.getSessionTelemetry.mockRejectedValueOnce(
+      new Error("导出遥测失败")
+    );
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    const button = await screen.findByTestId("export-telemetry-button");
+    fireEvent.click(button);
+    await screen.findByText("导出遥测失败");
+  });
+
+  it("Issue #1774 搜索事件失败时展示错误信息", async () => {
+    mocks.searchEvents.mockRejectedValueOnce(new Error("搜索事件失败"));
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    const input = await screen.findByPlaceholderText("搜索消息/工具调用/结果");
+    fireEvent.change(input, { target: { value: "abc" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByText("搜索事件失败");
   });
 
   it("Issue #1773 标记已读失败时在读状态区展示错误信息", async () => {

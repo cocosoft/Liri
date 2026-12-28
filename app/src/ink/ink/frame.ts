@@ -1,5 +1,4 @@
 //
-import type { Cursor } from './cursor.js';
 import type { Size } from './layout/geometry.js';
 import type { ScrollHint } from './render-node-to-output.js';
 import {
@@ -9,6 +8,16 @@ import {
   type Screen,
   type StylePool,
 } from './screen.js';
+
+export interface Cursor {
+  x: number;
+  y: number;
+  visible: boolean;
+  save?(): void;
+  restore?(): void;
+  moveTo?(x: number, y: number): void;
+  reset?(): void;
+}
 
 export type Frame = {
   readonly screen: Screen;

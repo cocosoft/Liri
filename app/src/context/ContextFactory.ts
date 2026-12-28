@@ -3,8 +3,8 @@ import type {
   TeammateContext,
   UserContext,
   Context,
+  SessionContext,
 } from './types/Context';
-import type { SessionContext } from './types/SessionContext';
 
 export interface ToolUseContext extends Context {
   toolName: string;

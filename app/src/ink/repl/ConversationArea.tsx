@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Box, useInput, Text } from '../../ink';
 import { MessageBubble } from './MessageBubble';
-import { StreamingMessage } from './StreamingMessage';
 import { ToolCallPanel } from './ToolCallPanel';
 import { CompanionSprite } from './CompanionSprite';
+import { MarkdownRenderer } from '../../components/ui/markdown';
 import type { DisplayMessage, StreamState } from './types';
 
 const CHARS_PER_LINE = 70;
@@ -152,6 +152,28 @@ export const ConversationArea: React.FC<ConversationAreaProps> = ({
           />
         </Box>
       )}
+    </Box>
+  );
+};
+
+interface StreamingMessageProps {
+  content: string;
+}
+
+const StreamingMessage: React.FC<StreamingMessageProps> = ({ content }) => {
+  return (
+    <Box flexDirection="column" marginBottom={1} paddingX={2}>
+      <Box flexDirection="row">
+        <Text color="green" bold>
+          🤖 AI:{' '}
+        </Text>
+      </Box>
+      <Box flexDirection="row" paddingLeft={2}>
+        <Box flexDirection="column">
+          <MarkdownRenderer content={content} />
+        </Box>
+        <Text color="green">▊</Text>
+      </Box>
     </Box>
   );
 };

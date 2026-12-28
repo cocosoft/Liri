@@ -3,6 +3,7 @@ import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
 import type { SessionStorage } from './SessionStorage';
 import { getToolScopeDisposer } from './toolScopePort';
+import { getPrunedSessionCleanup } from './prunedSessionCleanupPort';
 
 const logger = getLogger('session:pruner');
 
@@ -73,6 +74,7 @@ export class SessionPruner {
         id: string;
         updatedAt: number;
         isActive: boolean;
+        metadata?: Record<string, unknown>;
       }[] = [];
 
       for (const id of sessionIds) {
@@ -85,7 +87,12 @@ export class SessionPruner {
             : new Date(session.updatedAt).getTime();
 
         const isActive = this.excludeActive && updatedAt >= activeCutoff;
-        sessionsWithTime.push({ id, updatedAt, isActive });
+        const rawMetadata = (session as { metadata?: unknown }).metadata;
+        const metadata =
+          rawMetadata && typeof rawMetadata === 'object'
+            ? (rawMetadata as Record<string, unknown>)
+            : undefined;
+        sessionsWithTime.push({ id, updatedAt, isActive, metadata });
       }
 
       sessionsWithTime.sort((a, b) => a.updatedAt - b.updatedAt);
@@ -137,6 +144,21 @@ export class SessionPruner {
                 action: '清理被剪枝会话检查点失败',
               });
             });
+          }
+          // 2026-12-28 Issue #1759：定时修剪删除会话后同步清理项目台账等外部归属
+          const cleanupPort = getPrunedSessionCleanup();
+          if (cleanupPort) {
+            try {
+              await cleanupPort.cleanupDeletedSession(
+                id,
+                sessionsWithTime.find((s) => s.id === id)?.metadata
+              );
+            } catch (err) {
+              handleError(err, {
+                module: 'sessions:pruner',
+                action: '清理被剪枝会话项目台账失败',
+              });
+            }
           }
         } catch (err) {
           handleError(err, {

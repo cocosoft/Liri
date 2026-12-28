@@ -1,11 +1,11 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-28T01:18:20.717Z",
-  "reason": "P2 切片35 (#1760)：合并 8 个单宿主实现型 fragment 并收敛动态 import，fragments 576→564",
+  "generatedAt": "2026-12-28T01:28:19.508Z",
+  "reason": "P2 切片36 (#1763)：外迁 replCommands 将 repl.ts 降至 741 行，oversized 48→47",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 48,
+    "oversizedUnregistered": 47,
     "fragments": 564,
     "zombies": 31,
     "barrelOverflow": 0,

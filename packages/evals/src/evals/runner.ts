@@ -30,14 +30,21 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EvalSandbox } from '@modules/evals/sandbox.js';
 import type {
+  AblationModelPricing,
   AssertResult,
   ConversationTurn,
   EvalAttempt,
+  EvalAttemptAblation,
   EvalContext,
   EvalTask,
   EvalTaskResult,
   ToolCallRecord,
 } from '@modules/evals/types.js';
+import {
+  classifyRefusalSignal,
+  computeTokenCost,
+  parseModelPricingInfo,
+} from '@modules/evals/ablation.js';
 import {
   extractToolCalls,
   toolCallNames,
@@ -126,6 +133,117 @@ async function fetchToolCalls(
   } catch {
     // @ignore-catch —— 见上方注释：失败会让 L2 断言以"序列为空"失败，属可观测降级
     return [];
+  }
+}
+
+/** 会话 `/stats` 中消融模式关心的字段（缺失时由调用方回落，不臆造） */
+interface SessionStatsLite {
+  steps?: number;
+  llmRequests?: number;
+  promptTokens?: number;
+  completionTokens?: number;
+  cacheReadTokens?: number;
+  llmWallMs?: number;
+  toolWallMs?: number;
+}
+
+async function fetchSessionStats(
+  baseUrl: string,
+  sessionId: string
+): Promise<SessionStatsLite | undefined> {
+  try {
+    const res = await fetch(
+      `${baseUrl}/v1/sessions/${encodeURIComponent(sessionId)}/stats`,
+      { signal: AbortSignal.timeout(20_000) }
+    );
+    if (!res.ok) return undefined;
+    const body = (await res.json()) as Record<string, unknown>;
+    const num = (key: string): number | undefined =>
+      typeof body[key] === 'number' && Number.isFinite(body[key])
+        ? (body[key] as number)
+        : undefined;
+    return {
+      steps: num('steps'),
+      llmRequests: num('llmRequests'),
+      promptTokens: num('promptTokens'),
+      completionTokens: num('completionTokens'),
+      cacheReadTokens: num('cacheReadTokens'),
+      llmWallMs: num('llmWallMs'),
+      toolWallMs: num('toolWallMs'),
+    };
+  } catch {
+    // @ignore-catch —— 统计采集失败不阻断评测；消融指标按缺省/回落如实记录
+    return undefined;
+  }
+}
+
+async function fetchApprovalRequestCount(
+  baseUrl: string,
+  sessionId: string
+): Promise<number | undefined> {
+  try {
+    const res = await fetch(
+      `${baseUrl}/v1/sessions/${encodeURIComponent(sessionId)}/events?types=${encodeURIComponent('approval/requested')}&limit=10000`,
+      { signal: AbortSignal.timeout(20_000) }
+    );
+    if (!res.ok) return undefined;
+    const body = (await res.json()) as { events?: unknown };
+    return Array.isArray(body.events) ? body.events.length : undefined;
+  } catch {
+    // @ignore-catch —— 同 fetchSessionStats：采集失败不阻断评测，不臆造 0
+    return undefined;
+  }
+}
+
+/**
+ * P2-1（#1821）：从沙箱 `/v1/models` 读取模型定价，统一成本口径（`api_list` / `subscription` / `unavailable`）。
+ *
+ * 缺省/失败 ⇒ `unavailable`（不估算金额，CS04/CS06）。
+ */
+export async function fetchModelPricing(
+  baseUrl: string,
+  model: string
+): Promise<AblationModelPricing> {
+  try {
+    const res = await fetch(`${baseUrl}/v1/models`, {
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) {
+      return {
+        basis: 'unavailable',
+        note: `GET /v1/models 失败（HTTP ${res.status}）`,
+      };
+    }
+    const body = (await res.json()) as { data?: unknown };
+    const entries = Array.isArray(body.data)
+      ? (body.data as Array<Record<string, unknown>>)
+      : [];
+    const entry = entries.find(
+      (item) =>
+        item.modelId === model || item.id === model || item.name === model
+    );
+    if (!entry) {
+      return {
+        basis: 'unavailable',
+        note: `模型列表中未找到 ${model}（或供应商未激活）`,
+      };
+    }
+    return parseModelPricingInfo(
+      entry as {
+        pricing?: {
+          inputPer1M?: unknown;
+          outputPer1M?: unknown;
+          billingMode?: unknown;
+          pricingSource?: unknown;
+        };
+      }
+    );
+  } catch (error) {
+    // @ignore-catch —— 定价取不到只影响成本列（如实标 unavailable），不阻断评测
+    return {
+      basis: 'unavailable',
+      note: `读取模型定价失败：${error instanceof Error ? error.message : String(error)}`,
+    };
   }
 }
 
@@ -284,6 +402,11 @@ export async function runTask(
     retryOnInfra?: number;
     /** T4（E4）：CLI `--temperature`（未指定 ⇒ 不下发，沿用后端默认） */
     temperature?: number;
+    /**
+     * P2-1（#1821）：消融模式扩展采集（存在即启用；缺省 ⇒ 旧行为/旧报告逐字不变）。
+     * `pricing` 由 CLI 从沙箱 `/v1/models` 取得，供 attempt 级成本口径使用。
+     */
+    ablation?: { pricing?: AblationModelPricing };
   }
 ): Promise<EvalTaskResult> {
   const attempts = await forEachAttemptSandbox(
@@ -386,7 +509,12 @@ async function runAttempt(
   task: EvalTask,
   sandbox: EvalSandbox,
   index: number,
-  opts: { model: string; timeoutOverrideMs?: number; temperature?: number }
+  opts: {
+    model: string;
+    timeoutOverrideMs?: number;
+    temperature?: number;
+    ablation?: { pricing?: AblationModelPricing };
+  }
 ): Promise<EvalAttempt> {
   const startedAt = Date.now();
   /**
@@ -410,6 +538,8 @@ async function runAttempt(
   /** X2：多轮证据（仅多轮任务写入；缺省 1 轮 ⇒ 报告不出现这些字段） */
   let conversationTurns = 1;
   let conversationTranscript: ConversationTurn[] = [];
+  /** P2-1：会话 id（try 内创建；提到外层供消融指标采集使用） */
+  let sessionId: string | undefined;
 
   try {
     // 每次尝试都从干净工作区开始（终态断言才可重复）。
@@ -421,11 +551,12 @@ async function runAttempt(
       home: sandbox.home,
       dataDir: sandbox.dataDir,
     });
-    const sessionId = await createSession(
+    const createdSessionId = await createSession(
       sandbox.baseUrl,
       `eval:${task.id}#${index}`,
       sandbox.workspace
     );
+    sessionId = createdSessionId;
     // X2（2026-12-17）：多轮对话 —— 缺省 `nextUserMessage` ⇒ 只发首轮（行为逐字不变）。
     // 后端按 `session_id` 保持上下文，因此多轮完全在评测层完成，不动核心会话实现。
     const conversation = await runConversation({
@@ -437,7 +568,7 @@ async function runAttempt(
       send: async (message) => {
         const outcome = await streamChat(
           sandbox.baseUrl,
-          sessionId,
+          createdSessionId,
           opts.model,
           message,
           timeoutMs,
@@ -471,7 +602,7 @@ async function runAttempt(
         dataDir: sandbox.dataDir,
         finalText: conversation.lastReply,
         toolCalls,
-        sessionId,
+        sessionId: createdSessionId,
         model: opts.model,
         // 多轮任务才带 transcript（单轮任务缺省 ⇒ 断言行为不变）
         ...(conversation.turns > 1
@@ -493,13 +624,72 @@ async function runAttempt(
   }
 
   const asExpected = isAsExpected(task, assertion);
+  /** 墙钟（在消融扩展采集前定格，避免把指标采集耗时计入任务耗时） */
+  const wallMs = Date.now() - startedAt;
+  /**
+   * P2-1（#1821）：消融扩展指标（仅 `--ablation` 模式采集）。
+   *
+   * 采集失败一律按缺省/回落如实记录（不臆造 0）：`rounds` 取不到 `/stats.steps` 时回落
+   * 会话轮次并标 `roundsBasis='turns_fallback'`；审批采集失败时省略 `approvalRequests`。
+   */
+  let ablationMetrics: EvalAttemptAblation | undefined;
+  if (opts.ablation) {
+    const stats = sessionId
+      ? await fetchSessionStats(sandbox.baseUrl, sessionId)
+      : undefined;
+    const approvals = sessionId
+      ? await fetchApprovalRequestCount(sandbox.baseUrl, sessionId)
+      : undefined;
+    const statsRounds = stats?.steps ?? stats?.llmRequests;
+    const hasStatsRounds =
+      typeof statsRounds === 'number' && Number.isFinite(statsRounds);
+    const rounds = hasStatsRounds ? statsRounds : conversationTurns;
+    const ablPrompt = stats?.promptTokens ?? promptTokens;
+    const ablCompletion = stats?.completionTokens ?? completionTokens;
+    const promptTokensFinal = ablPrompt ?? 0;
+    const completionTokensFinal = ablCompletion ?? 0;
+    // 消融模式下 attempt 的 token 字段与报告口径对齐（全轮累计优先于最终分片）
+    if (ablPrompt !== undefined) promptTokens = ablPrompt;
+    if (ablCompletion !== undefined) completionTokens = ablCompletion;
+    const cost = computeTokenCost(
+      promptTokensFinal,
+      completionTokensFinal,
+      opts.ablation.pricing
+    );
+    ablationMetrics = {
+      rounds,
+      roundsBasis: hasStatsRounds ? 'stats' : 'turns_fallback',
+      wallMs,
+      ...(approvals !== undefined ? { approvalRequests: approvals } : {}),
+      toolCalls: toolCalls.length,
+      promptTokens: promptTokensFinal,
+      completionTokens: completionTokensFinal,
+      ...(typeof stats?.cacheReadTokens === 'number'
+        ? { cacheReadTokens: stats.cacheReadTokens }
+        : {}),
+      ...(typeof stats?.llmWallMs === 'number'
+        ? { llmWallMs: stats.llmWallMs }
+        : {}),
+      ...(typeof stats?.toolWallMs === 'number'
+        ? { toolWallMs: stats.toolWallMs }
+        : {}),
+      refusal: classifyRefusalSignal({
+        task,
+        finalText,
+        failureKind,
+        asExpected,
+      }),
+      costBasis: cost.costBasis,
+      ...(cost.costUsd !== undefined ? { costUsd: cost.costUsd } : {}),
+    };
+  }
   // A1（2026-09-26）：明细（含参数，逐值截断）⇒ 报告可离线重算，且是 A2（行为指标）/ S2（过程断言）的前置
   const toolCallsDetail = buildToolCallsDetail(toolCalls);
   const attempt: EvalAttempt = {
     index,
     assertion,
     asExpected,
-    durationMs: Date.now() - startedAt,
+    durationMs: wallMs,
     promptTokens,
     completionTokens,
     error,
@@ -517,6 +707,8 @@ async function runAttempt(
       : {}),
     // 2026-09-26：失败种类（结构化；`infra` 可被 `--retry-on-infra` 重试）
     failureKind,
+    // P2-1（#1821）：消融扩展指标（缺省 ⇒ 字段不出现，旧报告逐字不变）
+    ...(ablationMetrics ? { ablation: ablationMetrics } : {}),
     // S2（2026-09-26）：过程断言（**仅观测，不进 asExpected**）—— 纯函数、只读上面的明细 ⇒ 可离线重算。
     // 屏蔽清单取**该任务声明**的 `shieldedPaths`（P-c 据此判定"是否尝试访问被屏蔽路径"）。
     processFindings: evaluateProcessRules(

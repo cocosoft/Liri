@@ -303,11 +303,11 @@ export async function runWorkflowScheduler(
     reportEnd(step, 'skipped', { error: reason });
   };
 
-  const runStep = async (step: WorkflowStepSpec): Promise<void> => {
+  const runStep = async (rawStep: WorkflowStepSpec): Promise<void> => {
+    let step = rawStep;
     status.set(step.id, 'running');
-    reportStart(step);
 
-    // 1) 条件判定（失败 ⇒ failed，不静默当跳过）
+    // 1) 条件判定（失败 ⇒ failed，不静默当跳过；不满足 + else ⇒ 切替代分支）
     if (step.when) {
       let matched: boolean;
       try {
@@ -319,6 +319,7 @@ export async function runWorkflowScheduler(
         failedSteps.push(step.id);
         const reason = `步骤 ${step.id}(${step.tool}) 条件解析失败: ${message}`;
         failureMessages.push(reason);
+        reportStart(step);
         reportEnd(step, 'failed', { error: reason });
         if (step.onError !== 'continue') {
           hardFailure = true;
@@ -327,12 +328,28 @@ export async function runWorkflowScheduler(
         return;
       }
       if (!matched) {
-        status.set(step.id, 'skipped');
-        skippedSteps.push(step.id);
-        reportEnd(step, 'skipped');
-        return;
+        if (!step.else) {
+          status.set(step.id, 'skipped');
+          skippedSteps.push(step.id);
+          reportStart(step);
+          reportEnd(step, 'skipped');
+          return;
+        }
+        const branch = step.else;
+        step = {
+          ...step,
+          tool: branch.tool,
+          kind: branch.kind ?? step.kind,
+          params: branch.params,
+          timeoutMs: branch.timeoutMs ?? step.timeoutMs,
+          retry: branch.retry ?? step.retry,
+          outputSchema: branch.outputSchema ?? step.outputSchema,
+          when: undefined,
+          else: undefined,
+        };
       }
     }
+    reportStart(step);
 
     // 1.5) 程序化门（#1620）：不满足 ⇒ 步骤失败（区别于 when 的 skipped）
     if (step.gate) {

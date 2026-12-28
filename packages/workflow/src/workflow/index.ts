@@ -61,6 +61,7 @@ export type {
   WorkflowRunResult,
   WorkflowRunStartInfo,
   WorkflowSideEffectLevel,
+  WorkflowStepBranchSpec,
   WorkflowStepCondition,
   WorkflowStepConditionOperator,
   WorkflowStepLoopSpec,

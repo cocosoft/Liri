@@ -506,6 +506,36 @@ export async function handleSetSettings(
     const { configManager } = await import('@openliri/infra/config');
     const settingsKey = `settings.${namespace}`;
     configManager.setConfigValue(settingsKey, values);
+    if (
+      namespace === 'voice' &&
+      values &&
+      typeof values === 'object' &&
+      !Array.isArray(values)
+    ) {
+      const config = (values as Record<string, unknown>).config;
+      if (config && typeof config === 'object' && !Array.isArray(config)) {
+        const voiceConfig = config as {
+          inputLanguage?: unknown;
+          outputLanguage?: unknown;
+          sttProviderId?: unknown;
+        };
+        const language =
+          typeof voiceConfig.inputLanguage === 'string' &&
+          voiceConfig.inputLanguage
+            ? voiceConfig.inputLanguage
+            : typeof voiceConfig.outputLanguage === 'string' &&
+                voiceConfig.outputLanguage
+              ? voiceConfig.outputLanguage
+              : undefined;
+        const sttProvider =
+          typeof voiceConfig.sttProviderId === 'string' &&
+          voiceConfig.sttProviderId
+            ? voiceConfig.sttProviderId
+            : undefined;
+        const voiceModule = await import('@openliri/service/services/voice');
+        voiceModule.default.updateConfig({ language, sttProvider });
+      }
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true, namespace, value: values }));
   } catch (err) {

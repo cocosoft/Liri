@@ -20,8 +20,8 @@ interface ProviderConfig {
 interface TTSProviderConfigProps {
   /** Provider 名称 */
   providerName: string;
-  /** 初始配置值（可选） */
-  initialConfig?: ProviderConfig;
+  /** 初始配置值（可选，来自后端持久化配置，值为字符串或数字） */
+  initialConfig?: Record<string, unknown>;
   /** 保存配置回调 */
   onSave: (config: Record<string, unknown>) => void;
   /** 是否为保存中状态 */
@@ -43,7 +43,15 @@ function TTSProviderConfig({
   saving = false,
 }: TTSProviderConfigProps) {
   const { t } = useTranslation();
-  const [config, setConfig] = useState<ProviderConfig>({ ...initialConfig });
+  const [config, setConfig] = useState<ProviderConfig>(() => {
+    const formConfig: ProviderConfig = {};
+    for (const [key, value] of Object.entries(initialConfig ?? {})) {
+      if (typeof value === "string" || typeof value === "number") {
+        formConfig[key] = String(value);
+      }
+    }
+    return formConfig;
+  });
 
   const handleChange = (field: string, value: string): void => {
     setConfig((prev) => ({ ...prev, [field]: value }));
@@ -53,7 +61,10 @@ function TTSProviderConfig({
     const normalized: Record<string, unknown> = { ...config };
     const name = providerName.toLowerCase().replace(/tts$/, "");
     if (name === "piper") {
-      if (typeof config.defaultSpeed === "string" && config.defaultSpeed.trim()) {
+      if (
+        typeof config.defaultSpeed === "string" &&
+        config.defaultSpeed.trim()
+      ) {
         normalized.defaultSpeed = Number(config.defaultSpeed);
       }
       if (typeof config.timeoutMs === "string" && config.timeoutMs.trim()) {

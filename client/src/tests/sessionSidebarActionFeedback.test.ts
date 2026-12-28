@@ -28,4 +28,17 @@ describe("侧栏置顶/批量分区失败提示（Issue #1787）", () => {
     expect(src).toContain("setArchivedRefreshNonce((value) => value + 1)");
     expect(src).toContain('filterTab === "archived" && archivedError');
   });
+
+  it("Issue #1794 内容搜索失败降级时展示提示", () => {
+    const src = readFileSync(
+      resolve(
+        process.cwd(),
+        "src/components/ChatArea/SessionHistorySidebar.tsx"
+      ),
+      "utf8"
+    );
+    expect(src).toContain("contentSearchError");
+    expect(src).toContain('t("chat.searchMessagesFailed")');
+    expect(src).toContain("session-search-content-error");
+  });
 });

@@ -1862,6 +1862,27 @@ export async function handlePruneSession(
 ): Promise<void> {
   try {
     const coreAPI = getCoreAPI();
+    // 2026-12-28 Issue #1755：prune 后同步 detach 被删除会话的项目台账
+    const metadataById = new Map<string, Record<string, unknown> | undefined>();
+    try {
+      const listed = (await coreAPI.listSessions()) as unknown as Array<{
+        id?: unknown;
+        metadata?: unknown;
+      }>;
+      for (const item of listed) {
+        if (typeof item.id === 'string') {
+          metadataById.set(
+            item.id,
+            item.metadata as Record<string, unknown> | undefined
+          );
+        }
+      }
+    } catch (err) {
+      await handleError(err, {
+        module: 'infra:http',
+        action: 'session_prune_ledger_targets',
+      });
+    }
     const result = await coreAPI.pruneSessions();
     if (!result) {
       sendApiError(res, {
@@ -1870,6 +1891,16 @@ export async function handlePruneSession(
         message: 'Session pruner is not configured',
       });
       return;
+    }
+    const deletedIds = (result as { deletedIds?: unknown }).deletedIds;
+    if (Array.isArray(deletedIds)) {
+      for (const id of deletedIds) {
+        if (typeof id !== 'string') continue;
+        const metadata = metadataById.get(id);
+        if (metadata) {
+          await updateWorkspaceSessionLedger(id, metadata, 'detach');
+        }
+      }
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true, result }));

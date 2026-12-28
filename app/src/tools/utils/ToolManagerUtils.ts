@@ -11,7 +11,12 @@ import {
 import { feature as coreFeature } from '@openliri/kernel';
 import { isAntUser } from '@openliri/infra/utils/features';
 import { getLogger } from '@openliri/infra/monitoring';
-import { handleError } from '@openliri/infra/error';
+import {
+  AppError,
+  ErrorCategory,
+  ErrorSeverity,
+  handleError,
+} from '@openliri/infra/error';
 import { SidecarLspTool } from '../sidecar/SidecarLspTool';
 
 const logger = getLogger('tools:managerUtils');
@@ -62,9 +67,28 @@ export function createToolLoader<T extends (...args: any[]) => Tool | null>(
  * 加载工具列表
  */
 export function loadTools(factory: ToolFactory, loaders: ToolLoader[]): Tool[] {
-  return loaders
+  const tools = loaders
     .map((loader) => loader(factory))
     .filter((tool): tool is Tool => tool !== null);
+  // #1617（2026-12-28）：内置/模型可见工具加载期 fail-loud —— 缺 outputJsonSchema
+  // 不再以占位 { content: string } 静默下发（与 lint:tool-schema + 运行时测试棘轮同源）。
+  const missing = tools
+    .filter((tool) => {
+      const declared =
+        tool.getInfo?.().outputJsonSchema ?? tool.outputJsonSchema;
+      return declared === undefined;
+    })
+    .map((tool) => tool.name)
+    .sort();
+  if (missing.length > 0) {
+    throw new AppError(
+      `Builtin tool(s) missing outputJsonSchema declaration: ${missing.join(', ')}`,
+      ErrorCategory.VALIDATION,
+      ErrorSeverity.HIGH,
+      'TOOL_OUTPUT_SCHEMA_DECLARATION_MISSING'
+    );
+  }
+  return tools;
 }
 
 /**

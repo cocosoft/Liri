@@ -88,12 +88,22 @@ describe('CodexAuthProvider 令牌持久化（issue #1104）', () => {
         expiresAt: Date.now() + 60 * 60 * 1000,
         tokenType: 'Bearer',
       });
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      const waitUntil = async (
+        predicate: () => Promise<boolean>,
+        timeoutMs = 2000
+      ): Promise<void> => {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          if (await predicate()) return;
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+      };
+      await waitUntil(async () => (await storage.loadToken('codex')) !== null);
       expect(await storage.loadToken('codex')).not.toBeNull();
 
       provider.clearToken();
       expect(codex.currentToken).toBeNull();
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      await waitUntil(async () => (await storage.loadToken('codex')) === null);
       expect(await storage.loadToken('codex')).toBeNull();
       expect(await provider.getToken()).toBeNull();
     } finally {

@@ -18,6 +18,7 @@
 # 顺序有语义（与 app/bunfig.toml 同序）：数据目录隔离必须最先执行，
 # 避免后续 preload 在 import 阶段构造 ConfigManager 单例时冻结到真实 ~/.pyapp。
 preload = [
+  "./app/tests/setupPreloadEnv.ts",
   "./app/tests/setupIsolateDataDir.ts",
   "./app/tests/setupIsolateAgentStore.ts",
   "./app/tests/setupIsolateSecurityAudit.ts",

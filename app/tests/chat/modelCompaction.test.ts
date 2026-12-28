@@ -35,7 +35,9 @@ import { SkillInjectionService } from '@modules/skills/services/SkillInjectionSe
 let restoreSkillInjection: Array<() => void> = [];
 beforeEach(() => {
   restoreSkillInjection = [
-    spyOn(SkillInjectionService.prototype, 'ensureFresh').mockResolvedValue(),
+    spyOn(SkillInjectionService.prototype, 'ensureFresh').mockImplementation(
+      async () => {}
+    ),
     spyOn(
       SkillInjectionService.prototype,
       'injectSkillsIntoMessageHistory'

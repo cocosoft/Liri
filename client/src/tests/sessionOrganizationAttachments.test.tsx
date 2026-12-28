@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { sseService } from "../services/sseService";
 import SessionOrganizationPanel from "../components/ChatArea/SessionOrganizationPanel";
 
 const mocks = vi.hoisted(() => ({
@@ -382,6 +383,56 @@ describe("SessionOrganizationPanel 线程附件", () => {
       expect(mocks.rename).toHaveBeenCalledWith("side-done", "新标题")
     );
     await waitFor(() => expect(mocks.loadSessions).toHaveBeenCalled());
+  });
+
+  it("Issue #1762 侧会话 meta_updated SSE 触发来源 lineage 刷新并更新状态", async () => {
+    mocks.getLineage
+      .mockResolvedValueOnce({
+        ancestors: [],
+        children: [
+          {
+            id: "side-1",
+            title: "侧边对话",
+            sideChat: true,
+            used: true,
+            status: "running",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        ancestors: [],
+        children: [
+          {
+            id: "side-1",
+            title: "侧边对话",
+            sideChat: true,
+            used: true,
+            status: "completed",
+          },
+        ],
+      });
+    const onSpy = vi.spyOn(sseService, "on");
+    try {
+      render(<SessionOrganizationPanel sessionId="s1" />);
+      await waitFor(() => expect(mocks.getLineage).toHaveBeenCalledTimes(1));
+      await screen.findByTestId("sidechat-activity-section");
+      expect(
+        screen.getByTestId("sidechat-activity-status-side-1").textContent
+      ).toContain("运行中");
+      const handler = onSpy.mock.calls.find(
+        ([event]) => event === "session:meta_updated"
+      )?.[1] as ((data: unknown) => void) | undefined;
+      expect(handler).toBeTypeOf("function");
+      act(() => handler?.({ id: "side-1" }));
+      await waitFor(() => expect(mocks.getLineage).toHaveBeenCalledTimes(2));
+      await waitFor(() =>
+        expect(
+          screen.getByTestId("sidechat-activity-status-side-1").textContent
+        ).toContain("已完成")
+      );
+    } finally {
+      onSpy.mockRestore();
+    }
   });
 
   it("支持修改自动续跑策略", async () => {

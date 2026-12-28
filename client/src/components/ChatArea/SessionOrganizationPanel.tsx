@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { resolveTitleRefreshMaterial } from "../../utils/sessionTitleMaterial";
 import { sessionService } from "../../services/sessionService";
+import { sseService } from "../../services/sseService";
 import { handleClientError } from "../../utils/handleError";
 import { createLogger } from "../../utils/logger";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -315,6 +316,32 @@ export default function SessionOrganizationPanel({
   const [exportingTelemetry, setExportingTelemetry] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const lineageRef = useRef<Lineage | null>(null);
+  useEffect(() => {
+    lineageRef.current = lineage;
+  }, [lineage]);
+
+  // 2026-12-28 Issue #1762：订阅会话 SSE，侧边对话活动状态/归档/标题变化时刷新 lineage
+  useEffect(() => {
+    const onSessionEvent = (data: unknown): void => {
+      const id = (data as { id?: unknown } | null)?.id;
+      if (typeof id !== "string" || id.length === 0) return;
+      if (
+        id === sessionId ||
+        (lineageRef.current?.children ?? []).some((child) => child.id === id)
+      ) {
+        setReloadKey((value) => value + 1);
+      }
+    };
+    sseService.on("session:meta_updated", onSessionEvent);
+    sseService.on("session:renamed", onSessionEvent);
+    sseService.on("session:deleted", onSessionEvent);
+    return () => {
+      sseService.off("session:meta_updated", onSessionEvent);
+      sseService.off("session:renamed", onSessionEvent);
+      sseService.off("session:deleted", onSessionEvent);
+    };
+  }, [sessionId]);
   const currentSession = useSessionStore
     .getState()
     .sessions.find((s) => s.id === sessionId);

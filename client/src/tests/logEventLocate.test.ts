@@ -64,6 +64,16 @@ describe("ChatInspector 日志行定位消息与用户消息（Issue #1658 / #17
     ).toBe("m2");
   });
 
+  it("Issue #1785 LogTab 定位前检查已加载消息，未加载时 toast 提示", () => {
+    const src = readFileSync(
+      resolve(process.cwd(), "src/components/ChatInspector/LogTab.tsx"),
+      "utf8"
+    );
+    expect(src).toContain("useChatStore.getState().messages");
+    expect(src).toContain("toastError");
+    expect(src).toContain('t("chatInspector.locateMessageNotLoaded")');
+  });
+
   it("LogTab 接线：使用 logEventMessageId 并写入 highlightedRoundId，包含用户过滤器", () => {
     const src = readFileSync(
       resolve(process.cwd(), "src/components/ChatInspector/LogTab.tsx"),

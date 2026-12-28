@@ -25,6 +25,7 @@ import { getToolResultFull } from "../../stores/chat/chat-message.slice";
 // 2026-11-24（批次 4 / B3）：工具结果态**单一派生**（与组头/工具卡/行内标签同源）
 import { deriveToolOutcome } from "../../stores/chat/toolOutcome";
 import { useSessionStore } from "../../stores/sessionStore";
+import { toastError } from "../../stores/toastStore";
 import { useTrajectoryStore } from "../../stores/chat/trajectoryStore";
 import {
   buildLogEventsFromEvents,
@@ -137,6 +138,14 @@ function LocateMessageButton({ event }: { event: LogEvent }) {
       data-testid={`log-locate-${event.key}`}
       onClick={(e) => {
         e.stopPropagation();
+        // 2026-12-28 Issue #1785：目标消息不在当前已加载页时 toast 提示，避免静默无效
+        const loaded = useChatStore.getState().messages as Array<{
+          id?: unknown;
+        }>;
+        if (!loaded.some((m) => m.id === messageId)) {
+          toastError(new Error(t("chatInspector.locateMessageNotLoaded")));
+          return;
+        }
         useChatInspectorStore.getState().setHighlightedRoundId(messageId);
       }}
       className="px-1.5 py-0.5 rounded text-[10px] text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors shrink-0"

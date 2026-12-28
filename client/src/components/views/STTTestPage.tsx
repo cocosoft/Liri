@@ -67,6 +67,7 @@ function STTTestPage() {
   // S1.3: 音频分析器
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number>(0);
   // S3.3: 处理计时器
   const elapsedTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -79,6 +80,7 @@ function STTTestPage() {
   // ── 流式 STT（/v1/voice/stt WS 实时识别）──
   const sttStreamRef = useRef<STTStreamClient | null>(null);
   const pcmCollectorRef = useRef<{ stop: () => void } | null>(null);
+  const streamingActiveRef = useRef(false);
   const [streamingActive, setStreamingActive] = useState(false);
   const [streamInterim, setStreamInterim] = useState("");
   const [streamFinal, setStreamFinal] = useState("");
@@ -101,6 +103,7 @@ function STTTestPage() {
           ? { deviceId: { exact: selectedDeviceId } }
           : true,
       });
+      streamRef.current = stream;
 
       // S1.3: 创建音频分析器（用于电平指示）
       audioCtx = new AudioContext();
@@ -155,6 +158,9 @@ function STTTestPage() {
         );
 
         recordingStream.getTracks().forEach((track) => track.stop());
+        if (streamRef.current === recordingStream) {
+          streamRef.current = null;
+        }
       };
 
       mediaRecorder.start();
@@ -189,6 +195,9 @@ function STTTestPage() {
         } catch {
           // 启动失败清理阶段忽略轨道停止异常
         }
+      }
+      if (streamRef.current === stream) {
+        streamRef.current = null;
       }
       setIsRecording(false);
       setLevel(0);
@@ -406,6 +415,7 @@ function STTTestPage() {
 
   /** 停止流式识别（发 finalize，结果由 onFinal 回调处理） */
   const stopStreaming = useCallback(() => {
+    streamingActiveRef.current = false;
     setStreamingActive(false);
     pcmCollectorRef.current?.stop();
     pcmCollectorRef.current = null;
@@ -419,6 +429,8 @@ function STTTestPage() {
    * 与文件转录互斥路径：实时推流，interim 实时字幕 + final 最终结果
    */
   const startStreaming = useCallback(async () => {
+    if (streamingActiveRef.current) return;
+    streamingActiveRef.current = true;
     setStreamError(null);
     setStreamFinal("");
     setStreamInterim("");
@@ -471,6 +483,7 @@ function STTTestPage() {
           // 流式启动失败清理阶段忽略轨道停止异常
         }
       }
+      streamingActiveRef.current = false;
       setStreamingActive(false);
       setStreamError(
         err instanceof Error ? err.message : t("voice.streamStartFailed"),
@@ -483,9 +496,34 @@ function STTTestPage() {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       if (audioContextRef.current) {
-        audioContextRef.current.close();
+        try {
+          void audioContextRef.current.close().catch(() => {});
+        } catch {
+          // 卸载清理阶段忽略 close 异常
+        }
+        audioContextRef.current = null;
+      }
+      const recorder = mediaRecorderRef.current;
+      mediaRecorderRef.current = null;
+      if (recorder && recorder.state !== "inactive") {
+        recorder.onstop = null;
+        recorder.ondataavailable = null;
+        try {
+          recorder.stop();
+        } catch {
+          // 卸载清理阶段忽略 stop 异常
+        }
+      }
+      if (streamRef.current) {
+        try {
+          streamRef.current.getTracks().forEach((track) => track.stop());
+        } catch {
+          // 卸载清理阶段忽略轨道停止异常
+        }
+        streamRef.current = null;
       }
       // 流式识别资源清理
+      streamingActiveRef.current = false;
       pcmCollectorRef.current?.stop();
       pcmCollectorRef.current = null;
       sttStreamRef.current?.close();

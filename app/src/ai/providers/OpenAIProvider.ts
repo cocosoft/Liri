@@ -109,7 +109,8 @@ export class OpenAIProvider extends BaseAIProvider {
    * 子类如 LlamaCppProvider 覆盖此方法以提供更长超时（CPU 推理慢于云端 GPU）。
    */
   protected resolveRequestTimeoutMs(): number {
-    return resolveModelTimeoutMs();
+    const delegateResult = resolveModelTimeoutMs();
+    return delegateResult;
   }
 
   /**

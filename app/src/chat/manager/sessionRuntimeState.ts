@@ -72,7 +72,11 @@ export class SessionRuntimeState {
 
   /** 取（或创建）该会话的状态机 */
   getSessionMachine(sessionId: string): SessionStateMachine {
-    return getOrCreateSessionMachine(this.sessionMachines, sessionId);
+    const delegateResult = getOrCreateSessionMachine(
+      this.sessionMachines,
+      sessionId
+    );
+    return delegateResult;
   }
 
   /** 登记一次性续跑意图（`resumeSuspendedSession` 的 taor 分支专用） */

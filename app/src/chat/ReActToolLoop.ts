@@ -343,14 +343,16 @@ export class ReActToolLoop extends ReActLoop<
   protected override async onBudgetExhausted(
     kind: 'loop' | 'daily'
   ): Promise<void> {
-    return runBudgetExhaustedHook(this.hosts().hooks, kind);
+    const delegateResult = runBudgetExhaustedHook(this.hosts().hooks, kind);
+    return delegateResult;
   }
 
   /**
    * 骨架 hook：每轮 reason 前（U-22/S1 外移；实现在 `./agentPreReasoning`，行为等价搬迁）。
    */
   protected override async beforeReasoning(): Promise<void> {
-    return runBeforeReasoningHook(this.hosts().hooks);
+    const delegateResult = runBeforeReasoningHook(this.hosts().hooks);
+    return delegateResult;
   }
 
   /**
@@ -360,7 +362,8 @@ export class ReActToolLoop extends ReActLoop<
    * **调用时**取值 ⇒ 跨 run 复位后读到的是最新值。
    */
   private hosts(): ToolLoopHosts {
-    return buildToolLoopHosts(this.hostPorts());
+    const delegateResult = buildToolLoopHosts(this.hostPorts());
+    return delegateResult;
   }
 
   /** 宿主依赖面（实例引用 + 少数委派；边界与理由见 `./toolLoopHosts` 的 `ToolLoopHostPorts`） */
@@ -499,7 +502,8 @@ export class ReActToolLoop extends ReActLoop<
     _input: ToolLoopInput,
     result: ReasonResult<ToolLoopContext>
   ): boolean {
-    return shouldLoopContinue(this.hosts().hooks, result);
+    const delegateResult = shouldLoopContinue(this.hosts().hooks, result);
+    return delegateResult;
   }
 
   /** 2026-12-10：把 `onMaxIterations()` 生成的总结交给基类（收敛原因走 error 族时拼进正文）。 */
@@ -513,12 +517,14 @@ export class ReActToolLoop extends ReActLoop<
    * S4（2026-12-11）：实现外移 `./toolLoopHooks#runMaxIterationsSummary`（行为不变）。
    */
   protected override async onMaxIterations(): Promise<void> {
-    return runMaxIterationsSummary(this.hosts().hooks);
+    const delegateResult = runMaxIterationsSummary(this.hosts().hooks);
+    return delegateResult;
   }
 
   /** 压缩是否处于"压不动且吃紧"（判据与注释见 `./toolLoopHooks#isLoopCompactionStalled`） */
   private isCompactionStalled(): boolean {
-    return isLoopCompactionStalled(this.hosts().hooks);
+    const delegateResult = isLoopCompactionStalled(this.hosts().hooks);
+    return delegateResult;
   }
 
   /**
@@ -528,7 +534,8 @@ export class ReActToolLoop extends ReActLoop<
     result: ReasonResult<ToolLoopContext>,
     _context?: ToolLoopContext
   ): Promise<boolean> {
-    return runIncompleteTurnHook(this.hosts().hooks, result);
+    const delegateResult = runIncompleteTurnHook(this.hosts().hooks, result);
+    return delegateResult;
   }
 
   /**
@@ -546,12 +553,17 @@ export class ReActToolLoop extends ReActLoop<
     result: ReasonResult<ToolLoopContext>,
     _context?: ToolLoopContext
   ): Promise<boolean> {
-    return runFinalOutputValidationHook(this.hosts().hooks, result);
+    const delegateResult = runFinalOutputValidationHook(
+      this.hosts().hooks,
+      result
+    );
+    return delegateResult;
   }
 
   /** 下沉自 TAORLoop（2026-09-01）：steering 消息注入到工具轮对话上下文，下一轮 reason 生效 */
   protected override async onSteering(entries: SteeringEntry[]): Promise<void> {
-    return runSteeringHook(this.hosts().hooks, entries);
+    const delegateResult = runSteeringHook(this.hosts().hooks, entries);
+    return delegateResult;
   }
 
   /**
@@ -642,7 +654,8 @@ export class ReActToolLoop extends ReActLoop<
    * L2（2026-12-12）：保留为宿主方法（不直接调模块函数）—— 实例级替身/诊断据此观测副作用次数。
    */
   private async settleGoalForTurnNow(reason: GoalTurnReason): Promise<void> {
-    return settleGoalNow(this.ctx.session.id, reason);
+    const delegateResult = settleGoalNow(this.ctx.session.id, reason);
+    return delegateResult;
   }
 
   /**
@@ -653,7 +666,8 @@ export class ReActToolLoop extends ReActLoop<
   private mapTerminationToGoalReason(
     reason: TerminationReason
   ): GoalTurnReason | null {
-    return mapTerminationToGoalReason(reason);
+    const delegateResult = mapTerminationToGoalReason(reason);
+    return delegateResult;
   }
 
   protected finalize(): Message {
@@ -706,7 +720,10 @@ export class ReActToolLoop extends ReActLoop<
    * 与 finalize 落库正文逐字相等（此前本方法是第二份硬编码，且只覆盖 2/4 类终止）。
    */
   getTerminationTip(): string {
-    return resolveLoopTerminationOutput(this.hosts().termination).suffix;
+    const result = resolveLoopTerminationOutput(
+      this.hosts().termination
+    ).suffix;
+    return result;
   }
 
   /** 供转换层聚合心跳（M1c）：已完成工具名（去重）+ 执行总次数 */

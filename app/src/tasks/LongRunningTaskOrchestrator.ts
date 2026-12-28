@@ -827,7 +827,8 @@ export class LongRunningTaskOrchestrator {
 
   /** U-22/S2b（2026-10-17）：实现外移 `./lro/stepExecution`；此处仅注入宿主状态。 */
   private async executeSingleStep(step: PlanStep, plan: Plan): Promise<void> {
-    return executeSingleStep(step, plan, this.stepExecutionDeps());
+    const result = executeSingleStep(step, plan, this.stepExecutionDeps());
+    return result;
   }
 
   /** U-22/S2b：步骤执行依赖（每次调用重建；可变状态经共享引用/回调回写宿主） */
@@ -881,7 +882,8 @@ export class LongRunningTaskOrchestrator {
     });
   } /** Phase 3: REVIEW（U-22/S3 外移；实现在 `./lro/stepReviewDecide`）。 */
   async reviewStep(stepId: string): Promise<PlanReview> {
-    return reviewStep(stepId, this.stepReviewDeps());
+    const result = reviewStep(stepId, this.stepReviewDeps());
+    return result;
   }
 
   async reviewAllSteps(): Promise<PlanReview[]> {
@@ -900,13 +902,15 @@ export class LongRunningTaskOrchestrator {
     return reviews;
   } /** Phase 4: DECIDE（U-22/S3 外移；实现在 `./lro/stepReviewDecide`）。 */
   async decideStep(stepId: string, decision: ReviewDecision): Promise<void> {
-    return decideStep(stepId, decision, this.stepReviewDeps());
+    const result = decideStep(stepId, decision, this.stepReviewDeps());
+    return result;
   } /** escalate 缺陷捕获（U-22/S1 外移；实现在 `./lro/stepArtifacts`）。 */
   private async _recordEscalation(step: PlanStep): Promise<void> {
     return recordEscalation(this.stepArtifactsDeps(), step);
   } /** 自动决策（U-22/S3 外移；实现在 `./lro/stepReviewDecide`）。 */
   async autoDecideStep(stepId: string): Promise<ReviewDecision> {
-    return autoDecideStep(stepId, this.stepReviewDeps());
+    const result = autoDecideStep(stepId, this.stepReviewDeps());
+    return result;
   }
 
   // ─── 全流程自动化 ───────────────────────────────────
@@ -1050,7 +1054,8 @@ export class LongRunningTaskOrchestrator {
   }
 
   generateReport(): AuditReport {
-    return renderAuditReport(this.reportView());
+    const result = renderAuditReport(this.reportView());
+    return result;
   }
 
   /**
@@ -1069,12 +1074,14 @@ export class LongRunningTaskOrchestrator {
   // ─── 状态查询 ───────────────────────────────────────
 
   getStatus(): PdcaStatus {
-    return projectPdcaStatus(this.reportView());
+    const result = projectPdcaStatus(this.reportView());
+    return result;
   }
 
   /** 获取 PDCA 监控指标 */
   getMetrics(): PdcaMetrics {
-    return projectPdcaMetrics(this.reportView());
+    const result = projectPdcaMetrics(this.reportView());
+    return result;
   }
 
   /**

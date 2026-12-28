@@ -1431,7 +1431,8 @@ export class ChatManagerImpl implements ChatManager {
     content: string,
     options?: StreamMessageOptions
   ): StreamPipeline {
-    return createStreamPipelineFor(this, session, content, options);
+    const pipeline = createStreamPipelineFor(this, session, content, options);
+    return pipeline;
   }
 
   /**

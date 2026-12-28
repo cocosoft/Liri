@@ -367,7 +367,8 @@ export class LearningCandidateStore {
 
   /** 语料种子文件路径（供 `/learn export` 展示） */
   getApprovedCasesPath(): string {
-    return join(this.dir, LEARNING_APPROVED_CASES_FILE);
+    const delegateResult = join(this.dir, LEARNING_APPROVED_CASES_FILE);
+    return delegateResult;
   }
 
   /** 读取语料种子（单行损坏 ⇒ 跳过；文件不存在 ⇒ 空数组） */

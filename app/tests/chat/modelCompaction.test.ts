@@ -206,13 +206,19 @@ describe('ContextCompactTool：只登记、不直接改消息', () => {
 
 describe('ReAct：beforeReasoning 执行模型请求压缩（事件化提交）', () => {
   let prevSetting: unknown;
+  let prevLayerWindow: string | undefined;
   beforeEach(() => {
     clearAllModelCompactionRequestsForTest();
     prevSetting = configManager.getConfigValue(MODEL_COMPACTION_SETTINGS_KEY);
+    prevLayerWindow = process.env.REACT_LAYER_WINDOW_TOKENS;
+    process.env.REACT_LAYER_WINDOW_TOKENS = '0';
   });
   afterEach(() => {
     configManager.setConfigValue(MODEL_COMPACTION_SETTINGS_KEY, prevSetting);
     clearAllModelCompactionRequestsForTest();
+    if (prevLayerWindow === undefined)
+      delete process.env.REACT_LAYER_WINDOW_TOKENS;
+    else process.env.REACT_LAYER_WINDOW_TOKENS = prevLayerWindow;
   });
 
   test('低于阈值仍强制压缩：落 context/compaction{requestedBy:model} + 同步会话与请求侧', async () => {

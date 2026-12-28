@@ -22,7 +22,7 @@ const prevDataDir = process.env.LIRI_DATA_DIR;
 process.env.LIRI_DATA_DIR = testDataDir;
 
 // 动态导入：确保 env 在模块初始化前生效
-const { WakeStore } = await import('../../../src/tasks/selfwake/WakeStore');
+const { WakeStore } = await import('@openliri/tasks/selfwake/WakeStore');
 const { SelfWakeService } =
   await import('../../../src/tasks/selfwake/SelfWakeService');
 

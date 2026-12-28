@@ -25,5 +25,5 @@
 
 export * from './SystemContextService';
 export * from './UserContextService';
-export * from './ContextCacheService';
+export * from '../ContextCacheService.js';
 export * from './ContextCollector';

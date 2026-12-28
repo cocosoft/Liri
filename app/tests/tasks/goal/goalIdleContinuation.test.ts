@@ -24,7 +24,7 @@ import {
   isIdleContinuationTask,
   parseIdleContinueTaskId,
   resolveIdleContinuation,
-} from '../../../src/tasks/goal/goalIdleContinuation';
+} from '@openliri/tasks/goal/goalIdleContinuation';
 
 const createdPaths: string[] = [];
 const opened: TaskGoalStore[] = [];

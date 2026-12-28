@@ -12,7 +12,7 @@ import {
   isSyntheticTrailingUserMessage,
   SYNTHETIC_TRAILING_USER_FLAG,
 } from '@shared/constants/syntheticMessages';
-import { ensureTrailingUserMessage } from '../../../src/context/compaction/toolPairIntegrity';
+import { ensureTrailingUserMessage } from '@modules/context-engine/compaction/toolPairIntegrity';
 
 function msg(role: string, content: string): ChatMessage {
   return { role, content } as ChatMessage;

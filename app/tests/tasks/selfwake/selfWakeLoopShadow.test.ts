@@ -28,7 +28,7 @@ process.env.LIRI_DATA_DIR = testDir;
 process.env.LOOP_SHADOW = 'observe';
 process.env.LOOP_SHADOW_FILE = shadowFile;
 
-const { WakeStore } = await import('../../../src/tasks/selfwake/WakeStore');
+const { WakeStore } = await import('@openliri/tasks/selfwake/WakeStore');
 const { SelfWakeService, setSelfWakeResumeHandler } =
   await import('../../../src/tasks/selfwake/SelfWakeService');
 

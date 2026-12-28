@@ -21,7 +21,7 @@ import {
   buildFastPathPolicy,
   type FastPathConfig,
   type FastPathPolicy,
-} from '@modules/types/fastPath';
+} from '@shared/types/fast-path';
 
 const logger = getLogger('tasks:fastPathPolicy');
 

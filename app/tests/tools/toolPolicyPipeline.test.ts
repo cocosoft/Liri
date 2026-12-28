@@ -14,13 +14,13 @@
  */
 import { describe, expect, it } from 'bun:test';
 
-import { ToolPolicyPipeline } from '../../src/tools/policy/ToolPolicyPipeline';
+import { ToolPolicyPipeline } from '@openliri/tool/policy/ToolPolicyPipeline';
 import type {
   PolicyContext,
   PolicyResult,
   ToolPolicy,
-} from '../../src/tools/policy/ToolPolicy';
-import { allowResult, denyResult } from '../../src/tools/policy/ToolPolicy';
+} from '@openliri/tool/policy/ToolPolicy';
+import { allowResult, denyResult } from '@openliri/tool/policy/ToolPolicy';
 import type { Tool } from '../../src/tools/types/Tool';
 
 const CTX: PolicyContext = { userId: 'test-user', userRole: 'owner' };

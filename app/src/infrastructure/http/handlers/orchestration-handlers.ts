@@ -27,7 +27,7 @@ import { resolveWorkspacePath } from './workspaces-handlers';
 // `AgentEventType` · `OrchestrationSnapshot` 于 D-203 下沉（app 层原址仍转出，其他消费方零改动）。
 import type { OrchestrationSnapshot } from '@shared/types/orchestrationSnapshot';
 import { OrchestrationEventType } from '@modules/types/orchestrationEvents';
-import { AgentEventType } from '@modules/types/agentEvents';
+import { AgentEventType } from '@shared/types/agentEvents';
 import { globalEventBus } from '@openliri/kernel/events/EventBus.js';
 import type { EventSubscription } from '@openliri/kernel/events/EventBus.js';
 import { getOrchestrationHistoryAdapter } from './OrchestrationHistoryAdapter.js';

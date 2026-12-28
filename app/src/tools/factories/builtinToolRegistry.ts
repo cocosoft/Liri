@@ -17,7 +17,7 @@
 
 import type { Tool } from '../types/Tool';
 import { handleError } from '@openliri/infra/error';
-import type { ToolProgressData } from '../types/ToolProgress';
+import type { ToolProgressData } from '@openliri/infra/utils/toolContract/ToolProgress';
 
 // ── 基础 / 文件 / 搜索 ──
 import { BashTool, PowerShellTool } from '@openliri/tool-runtime';

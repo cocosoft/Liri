@@ -6,8 +6,8 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { CronScheduler } from '@modules/tasks/cron/CronScheduler';
-import { CronRunLog } from '@modules/tasks/cron/CronRunLog';
-import { DeliveryQueue } from '@modules/tasks/cron/DeliveryQueue';
+import { CronRunLog } from '@openliri/tasks/cron/CronRunLog';
+import { DeliveryQueue } from '@openliri/tasks/cron/DeliveryQueue';
 import type { CronJobStore } from '@modules/tasks/cron/CronJobStore';
 import type { CronJob, CronJobResult } from '@modules/tasks/cron/types';
 

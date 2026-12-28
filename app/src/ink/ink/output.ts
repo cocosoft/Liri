@@ -4,7 +4,7 @@ import {
   styledCharsFromTokens,
   tokenize,
 } from '@alcalzone/ansi-tokenize';
-import { logForDebugging } from '../utils/debug.js';
+import { logForDebugging } from '@openliri/infra/utils/debug';
 import { getGraphemeSegmenter } from '@openliri/infra/utils/intl';
 import { reorderBidi } from './bidi.js';
 import { type Rectangle, unionRect } from './layout/geometry.js';

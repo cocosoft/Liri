@@ -24,7 +24,7 @@ import {
   normalizeCompactionSummary,
   parseCompactionSummary,
   renderCompactionSummary,
-} from '../../src/context/compaction/StructuredCompactionPrompt';
+} from '@modules/context-engine/compaction/StructuredCompactionPrompt';
 
 /**
  * R22（2026-10-09，Gemini 二轮审计）：压缩摘要的**强形状校验**——

@@ -5,7 +5,7 @@ import type http from 'http';
 import { randomUUID } from 'crypto';
 import { handleError, AppError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
-import { parseRequestPriority } from '@modules/types/requestPriority';
+import { parseRequestPriority } from '@shared/types/request-priority';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { SpanStatusCode } from '@opentelemetry/api';
 import type {

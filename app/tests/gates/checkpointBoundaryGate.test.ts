@@ -17,7 +17,7 @@ import {
   decideCheckpointBoundary,
   deriveCheckpointBoundaryTools,
   isCheckpointBoundaryTool,
-} from '../../src/tools/policy/checkpointBoundary';
+} from '@openliri/tool/policy/checkpointBoundary';
 
 describe('Checkpoint 边界 · 派生与判定', () => {
   it('边界清单派生自 TOOL_EFFECTS，且与 AC-11 不可逆集一致（当前 59 条）', () => {

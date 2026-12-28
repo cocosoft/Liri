@@ -37,7 +37,7 @@ import {
   isHeartbeatFrame,
   buildHeartbeat,
 } from '@openliri/infra/utils/sidecarIpc';
-import { BRIDGE_PROTOCOL_VERSION } from '../../src/ai/python/JsonRpcBridge';
+import { BRIDGE_PROTOCOL_VERSION } from '@openliri/tool-runtime/python/JsonRpcBridge';
 
 describe('P1 分帧（换行分隔 JSON）', () => {
   it('encodeFrame ⇒ 单行 JSON + 换行', () => {

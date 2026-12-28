@@ -13,7 +13,7 @@ import {
 import { getLogger } from '@openliri/infra/monitoring';
 import { CronJobStore, CronStateConflictError } from './CronJobStore';
 import { CronScheduler } from './CronScheduler';
-import { DeliveryQueue } from './DeliveryQueue';
+import { DeliveryQueue } from '@openliri/tasks/cron/DeliveryQueue';
 import type {
   CronJob,
   CronJobResult,

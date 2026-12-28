@@ -64,7 +64,7 @@ import {
 } from './streamToolCalls';
 import { MS_PER_SECOND } from '@openliri/infra/constants';
 import { resolveModelRoute, RouteKey } from '../router/resolveModelRoute.js';
-import type { RouteKey as RouteKeyType } from '../router/routes.js';
+import type { RouteKey as RouteKeyType } from '@openliri/infra/utils/aiContract/routes';
 import type { TaskType } from '../modelRouter';
 import { ModelRegistry } from '../models/ModelRegistry';
 import type { APIProvider } from '../models/ModelConfigs';

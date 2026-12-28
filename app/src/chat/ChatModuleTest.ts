@@ -21,11 +21,11 @@ import type { SmartTool, ToolContext } from './tool/SmartToolIntegrator';
 import {
   CompleteSecuritySystem,
   SecurityLevel,
-} from './security/CompleteSecuritySystem';
+} from '@openliri/infra/security';
 import type {
   AuditRecord,
   SecurityCheckResult,
-} from './security/CompleteSecuritySystem';
+} from '@openliri/infra/security';
 import { ChatEcosystem } from './ecosystem/ChatEcosystem';
 import type { Extension } from './ecosystem/ChatEcosystem';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';

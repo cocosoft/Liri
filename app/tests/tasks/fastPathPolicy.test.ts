@@ -12,7 +12,7 @@ import {
   buildFastPathPolicy,
   compileIntentPatterns,
   type FastPathConfig,
-} from '../../src/types/fastPath';
+} from '@shared/types/fast-path';
 import { resolveFastPathPolicy } from '../../src/tasks/fastPathPolicy';
 
 /** 构造「非法配置」用（模拟用户手写 JSON 的类型越界） */

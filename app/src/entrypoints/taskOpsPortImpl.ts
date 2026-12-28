@@ -137,7 +137,7 @@ export async function createTaskOpsPort(): Promise<TaskOpsPort> {
     },
     createCronDeliveryQueue: async () => {
       const { DeliveryQueue } =
-        await import('@modules/tasks/cron/DeliveryQueue');
+        await import('@openliri/tasks/cron/DeliveryQueue');
       const { resolveTenantDbPath } =
         await import('@openliri/infra/environment');
       const queue = new DeliveryQueue(resolveTenantDbPath());
@@ -148,7 +148,7 @@ export async function createTaskOpsPort(): Promise<TaskOpsPort> {
       };
     },
     createCronRunLog: async () => {
-      const { CronRunLog } = await import('@modules/tasks/cron/CronRunLog');
+      const { CronRunLog } = await import('@openliri/tasks/cron/CronRunLog');
       // T25-02 补（2026-10-25）：同 `createCronJobStore`，库路径随当前身份。
       const { resolveTenantDbPath } =
         await import('@openliri/infra/environment');
@@ -166,12 +166,12 @@ export async function createTaskOpsPort(): Promise<TaskOpsPort> {
     },
     wakeCronScheduler: async () => {
       const { wakeGlobalCronScheduler } =
-        await import('@modules/tasks/cron/GlobalCronScheduler');
+        await import('@openliri/tasks/cron/GlobalCronScheduler');
       wakeGlobalCronScheduler();
     },
     getCronSchedulerStatus: async () => {
       const { isGlobalCronSchedulerStarted, getGlobalCronScheduler } =
-        await import('@modules/tasks/cron/GlobalCronScheduler');
+        await import('@openliri/tasks/cron/GlobalCronScheduler');
       const started = isGlobalCronSchedulerStarted();
       const scheduler = getGlobalCronScheduler();
       // 与改动前判据逐字一致：started && scheduler 时才取状态，否则 null（调用方走静态回退）

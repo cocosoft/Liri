@@ -40,7 +40,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { ContextTracker } from '@modules/query';
 import { buildRequestTimingData } from '../../../src/chat/services/timingEvent';
-import { extractUsage } from '../../../src/ai/tokenizer/UsageExtractor';
+import { extractUsage } from '@modules/tokenBudget/tokenizer/UsageExtractor';
 import { TokenBudgetController } from '@modules/tokenBudget/TokenBudgetController';
 import { UnifiedTokenTracker } from '@modules/tokenBudget/UnifiedTokenTracker';
 import { isPlausibleCalibrationFactor } from '@modules/tokenBudget/tokenCalibration';

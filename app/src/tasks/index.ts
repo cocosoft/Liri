@@ -32,14 +32,14 @@ export type {
 } from './types';
 
 // 导出任务基类
-export { BaseTask } from './BaseTask';
+export { BaseTask } from '@openliri/tasks/BaseTask';
 
 // 导出本地Bash任务
 export { looksLikePrompt, LocalBashTask } from './LocalBashTask';
 export type { LocalBashTaskOptions } from './LocalBashTask';
 
 // 导出轻量笔记任务
-export { NoteTask } from './NoteTask';
+export { NoteTask } from '@openliri/tasks/NoteTask';
 
 // 导出任务注册表（含便利方法）
 export { TaskRegistry, taskRegistry } from './TaskRegistry';

@@ -34,7 +34,7 @@
 import { describe, expect, it } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { ToolSidecarSupervisor } from '../../src/tools/sidecar/ToolSidecarSupervisor.js';
+import { ToolSidecarSupervisor } from '@openliri/tool-runtime/sidecar/ToolSidecarSupervisor';
 
 const SCRIPT = resolve(__dirname, 'fixtures/fakeJobSidecar.js');
 

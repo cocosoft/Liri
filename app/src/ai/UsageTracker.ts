@@ -38,7 +38,7 @@ import { OTelAwareLogger } from '@openliri/infra/monitoring/logs/OTelAwareLogger
 // C1（2026-10-09）：请求 id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { LogLevel } from '@openliri/infra/monitoring/logs/Logger';
-import { extractUsage } from './tokenizer/UsageExtractor.js';
+import { extractUsage } from '@modules/tokenBudget/tokenizer/UsageExtractor';
 import { getCanonicalModelName } from '@openliri/infra/cost/ModelPricing';
 import {
   getUserDataDirOverride,

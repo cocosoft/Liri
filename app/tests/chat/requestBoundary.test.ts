@@ -27,7 +27,7 @@ import {
   COMPACTION_USER_PROMPT,
   parseCompactionSummary,
   renderCompactionSummary,
-} from '../../src/context/compaction/StructuredCompactionPrompt';
+} from '@modules/context-engine/compaction/StructuredCompactionPrompt';
 import type { ChatMessage } from '../../src/ai/models/types';
 
 /** 内存追加器：模拟 `EventLogStorage.append` 的 seq 原子分配（seq<=0 ⇒ 分配 tail+1） */

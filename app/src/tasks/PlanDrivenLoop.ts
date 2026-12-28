@@ -84,7 +84,7 @@ import { seedDepStatusFromExistingPlan } from './planDrivenDecomposed.js';
 import {
   buildFastPathPolicy,
   type FastPathPolicy,
-} from '@modules/types/fastPath';
+} from '@shared/types/fast-path';
 import { resolveFastPathPolicy } from './fastPathPolicy';
 // 13-P2-2（2026-10-05）：行为反馈回流——任务结果率回灌到路径选择（见模块头注边界）
 import {

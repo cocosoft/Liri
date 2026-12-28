@@ -18,7 +18,7 @@ import {
 } from '@openliri/tool-agent/AgentTool/AgentTool';
 import { ToolExecutionStatus } from '../../../src/tools/types/ToolResult';
 import type { Tool } from '../../../src/tools/types/Tool';
-import { getTaskConcurrencyLimits } from '../../../src/tasks/limits';
+import { getTaskConcurrencyLimits } from '@openliri/infra/constants/taskLimits';
 
 const SUBAGENT_MAX_DEPTH = getTaskConcurrencyLimits().subagentDepth;
 

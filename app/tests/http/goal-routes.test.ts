@@ -23,8 +23,8 @@ import {
 import { setGoalEventSink } from '../../src/tasks/goal/GoalEvents';
 import { takeIdleContinuationInstruction } from '../../src/tasks/goal/GoalEvents';
 import { renderGoalTemplate } from '@openliri/infra/constants/goalTemplates';
-import { resolveIdleContinuation } from '../../src/tasks/goal/goalIdleContinuation';
-import { parseIdleContinueTaskId } from '../../src/tasks/goal/goalIdleContinuation';
+import { resolveIdleContinuation } from '@openliri/tasks/goal/goalIdleContinuation';
+import { parseIdleContinueTaskId } from '@openliri/tasks/goal/goalIdleContinuation';
 import type { HandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
 import { dispatchRoute } from '../../src/infrastructure/http/handlers/route-table';
 import { setCoreApiAppDeps } from '../../src/runtime/api/CoreAPIImpl';

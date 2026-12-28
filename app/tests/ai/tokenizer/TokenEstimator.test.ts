@@ -11,7 +11,7 @@ import {
   estimateMessagesTokensCooperativeFromTail,
   tokenCountWithEstimation,
   estimateTokensPrecise,
-} from '../../../src/ai/tokenizer/TokenEstimator';
+} from '@modules/tokenBudget/tokenizer/TokenEstimator';
 
 describe('TokenEstimator', () => {
   describe('estimateTokens', () => {

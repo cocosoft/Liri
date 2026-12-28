@@ -66,7 +66,7 @@ import {
   TEMPLATE_WORKFLOW_PREFIX,
   templateToDefinition,
 } from './workflowTemplateAssembly';
-import { resolveTemplateStepParams } from './workflowTemplateDataflow';
+import { resolveTemplateStepParams } from '@openliri/workflow';
 
 const logger = getLogger('workspace:workflowTemplateProvider');
 

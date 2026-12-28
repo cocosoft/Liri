@@ -8,12 +8,12 @@
  *   1. CronScheduler.tickSource → SelfWakeService.getDueWakes()（长时定时器批量扫描；P3-1 统一 due 源）
  *   2. ChatManager.onTurnEnd → AlwaysOnManager.notifyUserActivity()（更新 agent_busy 状态）
  */
-import { WakeStore } from './selfwake/WakeStore';
+import { WakeStore } from '@openliri/tasks/selfwake/WakeStore';
 import {
   SelfWakeService,
   bindSelfWakeServiceForResumeDrain,
 } from './selfwake/SelfWakeService';
-import { registerSelfWakeCronWire } from './selfwake/cronBridge';
+import { registerSelfWakeCronWire } from '@openliri/tasks/selfwake/cronBridge';
 import { AlwaysOnManager } from './alwayson/AlwaysOnManager';
 import type { AlwaysOnConfig } from './alwayson/types';
 import { cg3Log } from './cg3Env';
@@ -121,7 +121,7 @@ export async function wireSelfWakeToCron(
 ): Promise<boolean> {
   try {
     const { getGlobalCronScheduler } =
-      await import('./cron/GlobalCronScheduler');
+      await import('@openliri/tasks/cron/GlobalCronScheduler');
     const scheduler = getGlobalCronScheduler();
     if (!scheduler) {
       cg3Log('tasks:cg3:bootstrap', 'warn', 'wireSelfWake: cron not started');

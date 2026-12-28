@@ -6,7 +6,7 @@ import {
   resolveStaggerOffsetMs,
   resolveCronStaggerMs,
   clearStaggerCacheForTest,
-} from '../../../src/tasks/cron/CronStagger';
+} from '@openliri/tasks/cron/CronStagger';
 
 describe('CronStagger', () => {
   beforeEach(() => {

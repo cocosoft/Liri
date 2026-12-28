@@ -26,7 +26,7 @@
  * 头部结构安全切点 + 闭合后缀，使"被截断保留的内容"结构上闭环。
  */
 import { describe, expect, it } from 'bun:test';
-import { snipMessages } from '../../src/context/compaction/SnipEngine';
+import { snipMessages } from '@modules/context-engine/compaction/SnipEngine';
 import {
   bracketDelta,
   closeStructure,

@@ -22,7 +22,7 @@ const prevMode = process.env.LOOP_SHADOW;
 process.env.LIRI_DATA_DIR = testDir;
 delete process.env.LOOP_SHADOW;
 
-const { WakeStore } = await import('../../../src/tasks/selfwake/WakeStore');
+const { WakeStore } = await import('@openliri/tasks/selfwake/WakeStore');
 const { SelfWakeService, setSelfWakeResumeHandler } =
   await import('../../../src/tasks/selfwake/SelfWakeService');
 const { setLoopRunStoreForTest } =

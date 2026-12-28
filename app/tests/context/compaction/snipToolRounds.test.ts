@@ -17,12 +17,12 @@
  */
 import { describe, test, expect } from 'bun:test';
 import type { ChatMessage } from '../../../src/ai/models/types';
-import { estimateMessagesTokens } from '../../../src/ai/tokenizer/TokenEstimator.js';
+import { estimateMessagesTokens } from '@modules/tokenBudget/tokenizer/TokenEstimator';
 import {
   snipMessages,
   isSnipBoundaryMessage,
-} from '../../../src/context/compaction/SnipEngine';
-import { unpairedToolCallIds } from '../../../src/context/compaction/toolPairIntegrity';
+} from '@modules/context-engine/compaction/SnipEngine';
+import { unpairedToolCallIds } from '@modules/context-engine/compaction/toolPairIntegrity';
 
 function user(content: string): ChatMessage {
   return { role: 'user', content };

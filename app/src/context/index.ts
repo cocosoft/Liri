@@ -85,7 +85,7 @@ export type {
 
 export * from '@openliri/infra/utils/EffectScope';
 
-export * from './DependencyRegistry.js';
+export * from '@openliri/kernel/DependencyRegistry.js';
 
 // 2026-08-29 R03-002 收敛：compaction / window / async 统一出口
 // C7 收敛（2026-08-30）：AutoCompactionPolicy 已删除，评估统一走 UnifiedTokenTracker
@@ -95,17 +95,17 @@ export {
   DEFAULT_RETENTION_WARN_RATIO,
   measureRetention,
   type RetentionResult,
-} from './compaction/retentionProbe';
+} from '@modules/context-engine/compaction/retentionProbe';
 // 2026-12-06：结构化事实抽取（确定性，无 LLM）—— 压缩链路与提交侧共用
 export {
   extractStructuredFacts,
   hasStructuredFacts,
   renderStructuredFactsBlock,
-} from './compaction/structuredFacts';
+} from '@modules/context-engine/compaction/structuredFacts';
 export {
   compactionMetricsTracker,
   type ContextSnapshot,
-} from './compaction/CompactionMetrics';
+} from '@modules/context-engine/compaction/CompactionMetrics';
 export {
   resolveContextWindow,
   resolveContextWindowAsync,
@@ -130,7 +130,7 @@ export {
   FRAGMENT_KIND_FIELD,
   type ContextualFragment,
   type FragmentKind,
-} from './fragments/ContextualFragment';
+} from '@modules/context-engine/fragments/ContextualFragment';
 export { asyncContextStorage } from '@openliri/infra/utils/AsyncContextStorage';
 
 // 2026-08-31 A1：发送前消息投影（对标 PilotDeck MessageProjector）

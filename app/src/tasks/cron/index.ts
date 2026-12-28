@@ -8,8 +8,8 @@ export {
   CronServiceError,
 } from './CronService';
 export { CronScheduler } from './CronScheduler';
-export { DeliveryQueue } from './DeliveryQueue';
-export { CronRunLog } from './CronRunLog';
+export { DeliveryQueue } from '@openliri/tasks/cron/DeliveryQueue';
+export { CronRunLog } from '@openliri/tasks/cron/CronRunLog';
 export { createCronExecutor } from './CronExecutor';
 export type { CronExecutorConfig } from './CronExecutor';
 export { CronTimer } from '@openliri/tasks/cron/CronTimer';
@@ -17,7 +17,7 @@ export {
   isTopOfHourCronExpr,
   resolveStaggerOffsetMs,
   resolveCronStaggerMs,
-} from './CronStagger';
+} from '@openliri/tasks/cron/CronStagger';
 export { CronAlertService } from '@openliri/tasks/cron/CronAlertService';
 export {
   ensureGlobalCronSchedulerStarted,
@@ -25,12 +25,15 @@ export {
   isGlobalCronSchedulerStarted,
   stopGlobalCronScheduler,
   wakeGlobalCronScheduler,
-} from './GlobalCronScheduler';
+} from '@openliri/tasks/cron/GlobalCronScheduler';
 export type {
   CronAlertConfig,
   AlertCallback,
 } from '@openliri/tasks/cron/CronAlertService';
-export type { CronRunLogEntry, CronRunLogPage } from './CronRunLog';
+export type {
+  CronRunLogEntry,
+  CronRunLogPage,
+} from '@openliri/tasks/cron/CronRunLog';
 // 2026-10-01 D-161（`R00-001`）：cron 求值工具**整模块搬迁**至 `utils/cron.ts`（infra）
 // —— `monitoring`(infra) 亦需 `computeNextCronRunMs`，留在 tasks(app) 会构成 infra -> app
 // 倒挂。此处继续转出，保持 `@modules/tasks` 既有出口稳定（app 侧调用方零改动）。
@@ -47,7 +50,7 @@ export type {
   DeliveryQueueEntry,
   DeliveryPayload,
   DeliveryQueueStats,
-} from './DeliveryQueue';
+} from '@openliri/tasks/cron/DeliveryQueue';
 export type {
   JobExecutor,
   DeliveryDispatcher,

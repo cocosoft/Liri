@@ -9,7 +9,7 @@ import { LazyModuleLoader } from '@openliri/kernel';
 import type { Tool, ToolInfo, ToolParam, ToolRiskClass } from '../types/Tool';
 import type { ToolUseContext } from '../types/ToolUseContext';
 import type { ToolResult } from '../types/ToolResult';
-import type { PermissionResult } from '../types/PermissionResult';
+import type { PermissionResult } from '@openliri/infra/utils/toolContract/PermissionResult';
 import type { ToolValidationResult } from '../types/Tool';
 import type { ToolCallProgress } from '../types/Tool';
 import { deriveToolRiskClass } from '../toolRiskClass';

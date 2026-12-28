@@ -14,7 +14,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import { ToolRegistry } from '../../src/tools/ToolRegistry.js';
-import { resetDefaultToolPolicyPipelineForTest } from '../../src/tools/policy/defaultPipeline.js';
+import { resetDefaultToolPolicyPipelineForTest } from '@openliri/tool/policy/defaultPipeline';
 import { getEmptyToolUseContext } from '../../src/tools/types/ToolUseContext.js';
 import type { ToolUseContext } from '../../src/tools/types/ToolUseContext.js';
 import type { Tool } from '../../src/tools/types/Tool.js';

@@ -108,7 +108,7 @@ import type { AttemptPolicy } from './attemptPolicy.js';
 import { buildAttemptResult, runAttemptOnce } from './attemptRunner.js';
 // A5（2026-10-05）：跨会话资源治理准入点
 import { getResourceGovernor } from '@modules/resourceGovernor';
-import { DEFAULT_REQUEST_PRIORITY } from '@modules/types/requestPriority';
+import { DEFAULT_REQUEST_PRIORITY } from '@shared/types/request-priority';
 // B5-2㊸/㊹ 合一：THINKING_BATCH_* 的**消费点**已随 chunk 泵外移 `./streamMessageChunkPump`
 import {
   createChunkPumpState,

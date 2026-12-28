@@ -434,11 +434,14 @@ export { translationService } from './translation';
 export type { TranslateRequest } from './translation';
 
 // 2026-08-30 R03-002 收敛：python / local 子路径统一出口
-export { JsonRpcBridge, BRIDGE_PROTOCOL_VERSION } from './python/JsonRpcBridge';
+export {
+  JsonRpcBridge,
+  BRIDGE_PROTOCOL_VERSION,
+} from '@openliri/tool-runtime/python/JsonRpcBridge';
 export type {
   JsonRpcResponse,
   JsonRpcBridgeOptions,
-} from './python/JsonRpcBridge';
+} from '@openliri/tool-runtime/python/JsonRpcBridge';
 export { WorkerGuard } from '@openliri/tool-runtime/python/WorkerGuard';
 export type { WorkerGuardConfig } from '@openliri/tool-runtime/python/WorkerGuard';
 // PY-4：plugin-sdk 契约测试 ManifestLoaderEntry 依赖（getPythonVersion/satisfiesPythonVersion）

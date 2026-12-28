@@ -1,4 +1,3 @@
-
 import { configManager } from '@openliri/infra/config';
 import { resolveBaseToolTurns } from './loopTurnLimits.js';
 import { ImageContextService } from './services/ImageContextService';
@@ -14,7 +13,9 @@ import {
   registerEventBufferFlusher,
 } from './lifecycle/shutdownHooks';
 import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInteractions';
-import { SessionScopedRegistry } from '@openliri/infra/utils/SessionScopedRegistry';import { EventLogStorage } from '@modules/session';import type { LiriEvent } from '@modules/session/types/events';
+import { SessionScopedRegistry } from '@openliri/infra/utils/SessionScopedRegistry';
+import { EventLogStorage } from '@modules/session';
+import type { LiriEvent } from '@modules/session/types/events';
 import { SessionAccessFacade } from './services/SessionAccessFacade';
 import { SessionLifecycleManager } from './services/SessionLifecycleManager.js';
 import { ResumeCoordinator } from './services/ResumeCoordinator.js';
@@ -31,7 +32,13 @@ import { ChatStreamResume } from './manager/streamResume';
 import { ChatOrchestrator } from './orchestrator/ChatOrchestrator.js';
 import { SimpleMutex } from '@openliri/kernel';
 import { getRequestPrincipalKey } from '@openliri/kernel/identity/requestScope.js';
-import { setCurrentSessionInMap } from './manager/currentSessionPointer.js';import type { Message, StreamMessageOptions } from '@modules/session/types/message.js';import type { ChatSession } from '@modules/session/types/session.js';import type { ToolIntegration } from '@modules/session/types/tool.js';
+import { setCurrentSessionInMap } from './manager/currentSessionPointer.js';
+import type {
+  Message,
+  StreamMessageOptions,
+} from '@modules/session/types/message.js';
+import type { ChatSession } from '@modules/session/types/session.js';
+import type { ToolIntegration } from '@modules/session/types/tool.js';
 import {
   MessageService,
   createMessageService,
@@ -55,7 +62,14 @@ import {
 import { wireChatFacades, type FacadeWiringHost } from './manager/facadeWiring';
 import { asWiringHost } from './manager/wiringHostGuard';
 import { createTurnOpenProbeFromStore } from './manager/sessionStatusReconcile';
-import type { ProjectStoreLike } from './manager/projectSandboxPath';import { type VerifierModelState } from './manager/verifierModel';import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';import { QueryEngine } from '@modules/query';import { TokenBudgetController, getDefaultTokenBudget } from '@modules/tokenBudget';
+import type { ProjectStoreLike } from './manager/projectSandboxPath';
+import { type VerifierModelState } from './manager/verifierModel';
+import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
+import { QueryEngine } from '@modules/query';
+import {
+  TokenBudgetController,
+  getDefaultTokenBudget,
+} from '@modules/tokenBudget';
 import { UnifiedTokenTracker } from '@modules/tokenBudget';
 import { ContextTracker } from '@modules/query';
 import { registerDefaultOutputGuards } from './outputGuards/index.js';
@@ -63,7 +77,7 @@ import { compactionOrchestrator } from '@modules/context';
 import { FileCheckpointStorage } from '@modules/session';
 import { TAORLoop } from '@modules/query';
 import { PlanDrivenLoop } from '@modules/tasks';
-import { estimateTokens } from '@modules/ai/tokenizer/TokenEstimator.js';
+import { estimateTokens } from '@modules/tokenBudget/tokenizer/TokenEstimator';
 import { ToolExecutionService } from './services/ToolExecutionService.js';
 import { LoopDetector } from '@modules/query';
 import { CompactServiceImpl } from '@modules/compaction';
@@ -147,7 +161,8 @@ export abstract class ChatManagerStateBase {
    * LRO-06：`ProjectStore` 实例缓存（仅"项目会话 + 无显式 workspacePath"分支用到，
    * 延迟 `require` 创建；实现见 `manager/projectSandboxPath.ts`）。
    */
-  protected readonly _projectSandboxStoreRef: { current?: ProjectStoreLike } = {};
+  protected readonly _projectSandboxStoreRef: { current?: ProjectStoreLike } =
+    {};
 
   /**
    * 会话级互斥锁 — 防止同一会话并发流式请求（Bug Fix: 工具链被用户新消息打断）

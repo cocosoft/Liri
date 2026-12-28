@@ -22,6 +22,8 @@ export const LIRI_EVENT_NAMES = [
   "turn/end",
   // U4（2026-10-06，`.trae/specs/online-quality-evaluation.md`）：每轮在线质量分（离线/梦境消费）
   "turn/quality",
+  // #1619（2026-12-28）：每轮统一路由决策（log-only，可回放）
+  "route/decision",
   "user/message",
   "assistant/thinking",
   "assistant/text",

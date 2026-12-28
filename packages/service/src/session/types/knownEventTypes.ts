@@ -34,6 +34,7 @@ const ALL_SESSION_EVENT_TYPES = [
   "turn/end",
   // U4（2026-10-06，`.trae/specs/online-quality-evaluation.md`）：每轮在线质量分（离线/梦境消费）
   "turn/quality",
+  "route/decision",
   "user/message",
   "assistant/thinking",
   "assistant/text",

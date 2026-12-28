@@ -79,6 +79,19 @@ export interface TaskGoalDto {
 }
 
 export interface LiriEventMap {
+  "route/decision": {
+    messagePreview: string;
+    mode: "plan_driven" | "code_mode" | "standard";
+    reasons: string[];
+    complexity: string;
+    dangerousTool: boolean;
+    planDrivenEligible: boolean;
+    codeModeEnabled: boolean;
+    codeModeHit: boolean;
+    codeModeTrafficPercent: number;
+    codeModeHash: number;
+    decidedAt: number;
+  };
   "turn/start": { turn: number; userMessageSeq?: number };
   /**
    * 每轮在线质量分（U4，2026-10-06；`app` 侧 spec `.trae/specs/online-quality-evaluation.md`）。

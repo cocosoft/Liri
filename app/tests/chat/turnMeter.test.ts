@@ -9,7 +9,7 @@
  * 2. 注入顺序契约（§1.6：先落 `context/meter` 事件、成功后再 push 消息；失败不注入）；
  * 3. 去重 / 开关默认关 / sanitize 清理 / TAOR helper 同一契约。
  */
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import {
   buildTurnMeter,
   buildTurnMeterEventData,
@@ -28,6 +28,25 @@ import {
 import type { AgentPreReasoningDeps } from '../../src/chat/agentPreReasoning.js';
 import { mergeSessionTokenUsage } from '../../src/chat/manager/usageAccounting';
 import { injectTaorTurnMeter } from '@modules/query/taor/turnMeter';
+import { SkillInjectionService } from '@modules/skills/services/SkillInjectionService';
+
+// 隔离全局技能注入状态：其他用例可能激活技能，注入块会让消息数 +1。
+let restoreSkillInjection: Array<() => void> = [];
+beforeEach(() => {
+  restoreSkillInjection = [
+    spyOn(SkillInjectionService.prototype, 'ensureFresh').mockResolvedValue(),
+    spyOn(
+      SkillInjectionService.prototype,
+      'injectSkillsIntoMessageHistory'
+    ).mockImplementation(function (messages) {
+      return messages;
+    }),
+  ].map((spy) => () => spy.mockRestore());
+});
+afterEach(() => {
+  for (const restore of restoreSkillInjection) restore();
+  restoreSkillInjection = [];
+});
 
 type CapturedEvent = {
   type: string;

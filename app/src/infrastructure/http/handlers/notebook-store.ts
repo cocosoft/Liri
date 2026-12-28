@@ -739,7 +739,26 @@ export async function writeMarkdownFile(
     } finally {
       await handle.close();
     }
-    await rename(tempPath, filePath);
+    // Windows 并发 rename 到同一目标时偶发 EPERM/EACCES/EBUSY（共享冲突），
+    // 短暂退避重试后仍失败才向上抛出。
+    const retryable = new Set(['EPERM', 'EACCES', 'EBUSY']);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await rename(tempPath, filePath);
+        break;
+      } catch (err) {
+        const code = (err as { code?: string } | null)?.code;
+        if (
+          process.platform !== 'win32' ||
+          !code ||
+          !retryable.has(code) ||
+          attempt >= 10
+        ) {
+          throw err;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5 * (attempt + 1)));
+      }
+    }
   } catch (err) {
     try {
       await unlink(tempPath);

@@ -68,6 +68,39 @@ export function extractFirstJsonObject(text: string): string | null {
   return extractJsonObjectCandidates(text)[0] ?? null;
 }
 
+export interface ParsedEvaluationEnvelopeObjects {
+  /** 所有成功解析的 JSON 对象（保持出现顺序） */
+  objects: Record<string, unknown>[];
+  /** 是否至少发现一个括号平衡的候选（即使 JSON 非法） */
+  sawCandidate: boolean;
+}
+
+/**
+ * 扫描文本中的全部 JSON 对象候选并解析（#1620 统一解析器）：
+ * 供需要"多候选取最后一个有效结论"的评估器（AgentSwarm verifier）复用，
+ * 避免各消费方各自实现 `extractJsonObjectCandidates` + `JSON.parse` 循环。
+ */
+export function parseEvaluationEnvelopeObjects(
+  text: string
+): ParsedEvaluationEnvelopeObjects {
+  if (typeof text !== 'string' || text.trim().length === 0) {
+    return { objects: [], sawCandidate: false };
+  }
+  const candidates = extractJsonObjectCandidates(text);
+  const objects: Record<string, unknown>[] = [];
+  for (const candidate of candidates) {
+    try {
+      const parsed: unknown = JSON.parse(candidate);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        objects.push(parsed as Record<string, unknown>);
+      }
+    } catch {
+      // @ignore-catch — 当前候选无法解析 ⇒ 继续尝试下一个候选
+    }
+  }
+  return { objects, sawCandidate: candidates.length > 0 };
+}
+
 /**
  * 解析模型输出里的结构化 JSON 对象信封。
  *

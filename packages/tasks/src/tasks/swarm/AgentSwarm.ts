@@ -42,7 +42,8 @@ import { getOrchestrationMetrics } from '@openliri/kernel/events/OrchestrationMe
 import { OrchestrationEventType } from '@openliri/kernel/orchestrationEvents.js';
 // G-02（2026-10-19）：批次级 in-flight 熔断（复用 chat 的单一预算收口）
 import { checkDailyBudget } from '@modules/query/dailyBudgetGate';
-import { extractJsonObjectCandidates } from '@shared/utils/evaluationEnvelope';
+import { parseEvaluationEnvelopeObjects } from '@shared/utils/evaluationEnvelope';
+import { parseEvaluationVerdictFields } from '@shared/utils/evaluationSeam';
 
 const logger = getLogger('tasks:agentSwarm');
 
@@ -295,10 +296,13 @@ export interface AgentSwarmResult {
  * ⇒ verifier 拒答 / 被打断 / 输出被截断时门禁**静默放行**，形同虚设。
  * 现改为"**无法确证通过 ⇒ 判不过**"，并写明原因（供上层展示与排障）。
  */
-/** 解析 verifier 输出（issue #701 多候选由共享解析器提取；本处做 pass 布尔门禁） */
+/**
+ * 解析 verifier 输出（#1620 统一共享解析器；保留 issue #701 多候选取最后有效结论）。
+ * 兼容 `{pass:bool,feedback}` 与统一 evaluator 契约 `{verdict,confidence,checks,feedback}`。
+ */
 function parseVerifyOutput(text: string): SwarmVerifyResult {
-  const candidates = extractJsonObjectCandidates(text);
-  if (candidates.length === 0) {
+  const scan = parseEvaluationEnvelopeObjects(text);
+  if (!scan.sawCandidate) {
     return {
       pass: false,
       explicit: false,
@@ -306,27 +310,17 @@ function parseVerifyOutput(text: string): SwarmVerifyResult {
         'verifier 未返回可解析的门禁结论（输出中未找到 JSON）⇒ 按 fail-closed 判不过',
     };
   }
-  let sawParsedObject = false;
   let picked: { pass: boolean; feedback?: string } | undefined;
-  for (const candidate of candidates) {
-    try {
-      const parsed = JSON.parse(candidate) as {
-        pass?: unknown;
-        feedback?: unknown;
-      };
-      sawParsedObject = true;
-      if (typeof parsed.pass === 'boolean') {
-        // 多个候选时取最后一个有效结论（通常为模型最终结论）
-        picked = {
-          pass: parsed.pass,
-          ...(typeof parsed.feedback === 'string'
-            ? { feedback: parsed.feedback }
-            : {}),
-        };
-      }
-    } catch {
-      // 当前候选无法解析 ⇒ 继续尝试下一个候选
-    }
+  for (const parsed of scan.objects) {
+    const fields = parseEvaluationVerdictFields(parsed);
+    if (!fields.recognized || fields.passed === undefined) continue;
+    // 多个候选时取最后一个有效结论（通常为模型最终结论）
+    picked = {
+      pass: fields.passed,
+      ...(fields.feedback !== undefined
+        ? { feedback: fields.feedback }
+        : {}),
+    };
   }
   if (picked) {
     return {
@@ -335,7 +329,7 @@ function parseVerifyOutput(text: string): SwarmVerifyResult {
       explicit: true,
     };
   }
-  if (sawParsedObject) {
+  if (scan.objects.length > 0) {
     return {
       pass: false,
       explicit: false,

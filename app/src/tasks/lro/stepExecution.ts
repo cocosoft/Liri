@@ -30,6 +30,7 @@ import { LARGE_ARTIFACT_WRITE_RULE } from './stepPromptAssembly.js';
 import { isAbsolute, resolve } from 'node:path';
 // #28（2026-10-30）：任务回写内容只取可读字段（工具结果契约类型，避免裸字面量）
 import type { ToolResult } from '@openliri/infra/utils/toolContract';
+import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolResult';
 import { isCommandToolName } from '@openliri/infra/utils/toolContract/toolRoles';
 // R4（2026-11-17）：审批入参预览先去敏（与采样共用同一出口）
 import { buildRedactedInputPreview } from '@openliri/infra/security';
@@ -227,6 +228,8 @@ type ToolCallOutcome = {
   toolName?: string;
   result?: unknown;
   error?: string;
+  /** #1618：结构化失败归因（Plan 拒绝等） */
+  failureKind?: ToolFailureKind;
   /** F6（2026-11-22）：结构化拦截/失败码（如 `workspace_escape_blocked`） */
   metadata?: Record<string, unknown>;
 };
@@ -804,8 +807,16 @@ export async function executeSingleStep(
                   toolCallId: tc.id,
                   toolName: tc.name,
                   error: `权限拒绝：${auth.reason ?? '该工具调用不在当前权限允许范围内'}`,
+                  failureKind: 'permission_denied',
                   ...(auth.denyInfo
-                    ? { metadata: { permissionDeny: auth.denyInfo } }
+                    ? {
+                        metadata: {
+                          permissionDeny: auth.denyInfo,
+                          errorCode:
+                            auth.denyInfo.code ??
+                            'TOOL_PERMISSION_DENIED',
+                        },
+                      }
                     : {}),
                 });
                 continue;
@@ -826,6 +837,11 @@ export async function executeSingleStep(
                   toolCallId: tc.id,
                   toolName: tc.name,
                   error: `需要人工审批：${auth.reason ?? '等待批准'}（批准后重试该步骤）`,
+                  failureKind: 'permission_denied',
+                  metadata: {
+                    reason: 'permission_ask',
+                    errorCode: 'TOOL_APPROVAL_REQUIRED',
+                  },
                 });
                 continue;
               }

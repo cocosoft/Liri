@@ -880,6 +880,19 @@ function handleEvent(
           durationMs: number;
           tokens?: number;
           error?: string;
+          criteria?: string[];
+          verdict?: string;
+          decision?: "approve" | "reject" | "escalate" | "unknown";
+          passed?: boolean;
+          confidence?: number;
+          checks?: Array<{ item: string; passed: boolean }>;
+          feedback?: string;
+          stopReason?:
+            | "passed"
+            | "max_iterations"
+            | "budget_exhausted"
+            | "error"
+            | "cancelled";
         }>;
       };
       const blocks = state.current!.blocks!;

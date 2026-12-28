@@ -44,6 +44,12 @@ export {
   validateWorkflowOutputValue,
 } from './outputContract';
 export {
+  normalizeEvaluationChecks,
+  normalizeEvaluationCriteria,
+  normalizeEvaluationDecision,
+  normalizeWorkflowEvaluationResult,
+} from './evaluator';
+export {
   WORKFLOW_METRICS,
   recordWorkflowRunMetrics,
   startWorkflowRunTelemetry,
@@ -52,7 +58,12 @@ export {
 } from './WorkflowTelemetry';
 export type {
   WorkflowDefinition,
+  WorkflowEvaluationCheck,
+  WorkflowEvaluationHistoryEntry,
+  WorkflowEvaluator,
+  WorkflowEvaluatorInput,
   WorkflowExecuteOptions,
+  WorkflowLoopStopReason,
   WorkflowPolicy,
   WorkflowRetryPolicy,
   WorkflowRunEndInfo,
@@ -67,6 +78,8 @@ export type {
   WorkflowStepLoopSpec,
   WorkflowStepEndInfo,
   WorkflowStepEndReport,
+  WorkflowStepEvaluationResult,
+  WorkflowStepEvaluatorSpec,
   WorkflowStepIterationInfo,
   WorkflowStepErrorPolicy,
   WorkflowStepInvocationContext,

@@ -30,6 +30,9 @@ const STEP_FIELDS = new Set([
   'else',
   'outputSchema',
   'gate',
+  'criteria',
+  'evaluate',
+  'evaluator',
   'loop',
   'forEach',
   'onError',
@@ -77,6 +80,78 @@ function validateConditionField(
   for (const key of Object.keys(value)) {
     if (key !== 'ref' && key !== 'op' && key !== 'value') {
       errors.push(`${prefix}.${field} 含未知字段: ${key}`);
+    }
+  }
+}
+
+function validateCriteriaValue(
+  path: string,
+  value: unknown,
+  errors: string[]
+): void {
+  if (typeof value === 'string') {
+    if (value.trim().length === 0) {
+      errors.push(`${path} 必须是非空字符串或非空字符串数组`);
+    }
+    return;
+  }
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    value.some((item) => typeof item !== 'string' || item.trim().length === 0)
+  ) {
+    errors.push(`${path} 必须是非空字符串或非空字符串数组`);
+  }
+}
+
+function validateEvaluatorValue(
+  path: string,
+  value: unknown,
+  errors: string[]
+): void {
+  if (typeof value === 'string') {
+    if (value.trim().length === 0) {
+      errors.push(`${path} 必须是非空字符串`);
+    }
+    return;
+  }
+  if (!isPlainObject(value)) {
+    errors.push(`${path} 必须是字符串或对象`);
+    return;
+  }
+  if (
+    value.tool !== undefined &&
+    (typeof value.tool !== 'string' || value.tool.trim().length === 0)
+  ) {
+    errors.push(`${path}.tool 必须是非空字符串`);
+  }
+  if (
+    value.kind !== undefined &&
+    (typeof value.kind !== 'string' || !STEP_KINDS.has(value.kind))
+  ) {
+    errors.push(`${path}.kind 必须是 tool | agent | team_task`);
+  }
+  if (value.params !== undefined && !isPlainObject(value.params)) {
+    errors.push(`${path}.params 必须是对象`);
+  }
+  if (value.criteria !== undefined) {
+    validateCriteriaValue(`${path}.criteria`, value.criteria, errors);
+  }
+  if (
+    value.failClosed !== undefined &&
+    typeof value.failClosed !== 'boolean'
+  ) {
+    errors.push(`${path}.failClosed 必须是布尔值`);
+  }
+  for (const key of Object.keys(value)) {
+    if (
+      key !== 'tool' &&
+      key !== 'kind' &&
+      key !== 'params' &&
+      key !== 'criteria' &&
+      key !== 'failClosed'
+    ) {
+      errors.push(`${path} 含未知字段: ${key}`);
     }
   }
 }
@@ -274,6 +349,15 @@ export function validateWorkflowTemplateSteps(
       errors.push(`${prefix}.outputSchema 必须是对象`);
     }
     validateConditionField(prefix, 'gate', raw.gate, errors);
+    if (raw.criteria !== undefined) {
+      validateCriteriaValue(`${prefix}.criteria`, raw.criteria, errors);
+    }
+    if (raw.evaluate !== undefined) {
+      validateEvaluatorValue(`${prefix}.evaluate`, raw.evaluate, errors);
+    }
+    if (raw.evaluator !== undefined) {
+      validateEvaluatorValue(`${prefix}.evaluator`, raw.evaluator, errors);
+    }
     if (raw.loop !== undefined) {
       if (!isPlainObject(raw.loop)) {
         errors.push(`${prefix}.loop 必须是对象`);
@@ -299,9 +383,33 @@ export function validateWorkflowTemplateSteps(
         ) {
           errors.push(`${prefix}.loop.maxTokens 必须是 >=1 的整数`);
         }
-        if (raw.loop.until === undefined) {
-          errors.push(`${prefix}.loop.until 必须存在`);
-        } else {
+        if (raw.loop.criteria !== undefined) {
+          validateCriteriaValue(`${prefix}.loop.criteria`, raw.loop.criteria, errors);
+        }
+        if (raw.loop.evaluator !== undefined) {
+          validateEvaluatorValue(
+            `${prefix}.loop.evaluator`,
+            raw.loop.evaluator,
+            errors
+          );
+        }
+        if (raw.loop.evaluate !== undefined) {
+          validateEvaluatorValue(
+            `${prefix}.loop.evaluate`,
+            raw.loop.evaluate,
+            errors
+          );
+        }
+        const hasLoopExit =
+          raw.loop.until !== undefined ||
+          raw.loop.evaluator !== undefined ||
+          raw.loop.evaluate !== undefined ||
+          raw.loop.criteria !== undefined;
+        if (!hasLoopExit) {
+          errors.push(
+            `${prefix}.loop.until 必须存在（或声明 evaluator/criteria）`
+          );
+        } else if (raw.loop.until !== undefined) {
           validateConditionField(prefix, 'loop.until', raw.loop.until, errors);
         }
         for (const key of Object.keys(raw.loop)) {
@@ -309,7 +417,10 @@ export function validateWorkflowTemplateSteps(
             key !== 'maxIterations' &&
             key !== 'maxDurationMs' &&
             key !== 'maxTokens' &&
-            key !== 'until'
+            key !== 'until' &&
+            key !== 'criteria' &&
+            key !== 'evaluator' &&
+            key !== 'evaluate'
           ) {
             errors.push(`${prefix}.loop 含未知字段: ${key}`);
           }

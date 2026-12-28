@@ -204,6 +204,7 @@ function toStepEnd(
         info.iterations && info.iterations.length > 0
           ? info.iterations.map((iteration) => ({ ...iteration }))
           : undefined,
+      stopReason: info.stopReason,
     }),
   };
 }

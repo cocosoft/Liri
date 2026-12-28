@@ -168,14 +168,20 @@ export default function WorkflowRunCard({ data }: WorkflowRunCardProps) {
                       ×{step.attempts}
                     </span>
                   )}
-                  {step.iterations !== undefined && step.iterations.length > 1 && (
+                  {step.iterations !== undefined && step.iterations.length > 0 && (
                     <span
                       className="text-gray-400 dark:text-gray-400 font-mono flex-shrink-0"
                       title={step.iterations
                         .map(
                           (it) =>
-                            `#${it.iteration} ${it.ok ? "ok" : "fail"} ${it.durationMs}ms${
+                            `#${it.iteration} ${it.passed ?? it.ok ? "ok" : "fail"} ${it.durationMs}ms${
                               it.tokens !== undefined ? ` ${it.tokens}t` : ""
+                            }${it.verdict ? ` ${it.verdict}` : ""}${
+                              it.stopReason ? ` stop=${it.stopReason}` : ""
+                            }${it.feedback ? ` ${it.feedback}` : ""}${
+                              it.criteria && it.criteria.length > 0
+                                ? ` criteria=[${it.criteria.join("; ")}]`
+                                : ""
                             }${it.error ? ` ${it.error}` : ""}`
                         )
                         .join("\n")}

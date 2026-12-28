@@ -168,6 +168,7 @@ export class WorkflowStepLedger implements WorkflowStepReporter {
             })),
           }
         : {}),
+      ...(report.stopReason ? { stopReason: report.stopReason } : {}),
     });
   }
 

@@ -271,11 +271,25 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
       external: 2,
     };
     const unsafe = new Set<string>();
-    for (const step of definition.steps) {
-      const tool = this.effectiveStepTool(step);
+    const checkTool = (tool: string): void => {
       const effect = this.resolveSideEffect(tool);
       if (effect === undefined || rank[effect] > rank[allowed]) {
         unsafe.add(tool);
+      }
+    };
+    for (const step of definition.steps) {
+      checkTool(this.effectiveStepTool(step));
+      for (const rawEvaluator of [
+        step.evaluate,
+        step.evaluator,
+        step.loop?.evaluator,
+        step.loop?.evaluate,
+      ]) {
+        const evaluator =
+          typeof rawEvaluator === 'string'
+            ? { tool: rawEvaluator }
+            : rawEvaluator;
+        if (evaluator?.tool) checkTool(evaluator.tool);
       }
     }
     return [...unsafe];

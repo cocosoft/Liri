@@ -88,6 +88,16 @@ export interface WorkflowProvider {
     context: WorkflowStepInvocationContext
   ): Promise<WorkflowStepInvocationResult>;
   /**
+   * 可选评估器实现（#1620 统一 evaluator seam）：声明后 `loop.evaluator` / `evaluate`
+   * 门可复用 Provider 侧评估器；未声明时回退到执行选项注入的 `evaluator` 或评估工具。
+   */
+  evaluateStep?(
+    input: import('./types').WorkflowEvaluatorInput
+  ):
+    | Promise<import('./types').WorkflowStepEvaluationResult | unknown>
+    | import('./types').WorkflowStepEvaluationResult
+    | unknown;
+  /**
    * 可选运行前闸门（Phase 1 Task 1-3）：声明 `invokeStep` 时由 seam 在调度前调用，
    * 用于权限预检/用量计数等（返回 `{ok:false,error}` 则整体拒绝，不发步骤事件）。
    */
@@ -292,6 +302,71 @@ export class WorkflowEngine {
         fail(`步骤 ${step.id} gate.op 非法`);
       }
     }
+    const validateCriteriaField = (path: string, value: unknown): void => {
+      if (typeof value === 'string') {
+        if (value.trim() === '') {
+          fail(`${path} 必须是非空字符串或非空字符串数组`);
+        }
+        return;
+      }
+      if (
+        !Array.isArray(value) ||
+        value.length === 0 ||
+        value.some(
+          (item) => typeof item !== 'string' || item.trim() === ''
+        )
+      ) {
+        fail(`${path} 必须是非空字符串或非空字符串数组`);
+      }
+    };
+    const validateEvaluatorField = (path: string, value: unknown): void => {
+      if (typeof value === 'string') {
+        if (value.trim() === '') fail(`${path} 必须是非空字符串`);
+        return;
+      }
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        fail(`${path} 必须是字符串或对象`);
+      }
+      const rec = value as Record<string, unknown>;
+      if (
+        rec.tool !== undefined &&
+        (typeof rec.tool !== 'string' || rec.tool.trim() === '')
+      ) {
+        fail(`${path}.tool 必须是非空字符串`);
+      }
+      if (
+        rec.kind !== undefined &&
+        !['tool', 'agent', 'team_task'].includes(rec.kind as string)
+      ) {
+        fail(`${path}.kind 非法`);
+      }
+      if (
+        rec.params !== undefined &&
+        (!rec.params ||
+          typeof rec.params !== 'object' ||
+          Array.isArray(rec.params))
+      ) {
+        fail(`${path}.params 必须是对象`);
+      }
+      if (rec.criteria !== undefined) {
+        validateCriteriaField(`${path}.criteria`, rec.criteria);
+      }
+      if (
+        rec.failClosed !== undefined &&
+        typeof rec.failClosed !== 'boolean'
+      ) {
+        fail(`${path}.failClosed 必须是布尔值`);
+      }
+    };
+    if (step.criteria !== undefined) {
+      validateCriteriaField(`步骤 ${step.id} criteria`, step.criteria);
+    }
+    if (step.evaluate !== undefined) {
+      validateEvaluatorField(`步骤 ${step.id} evaluate`, step.evaluate);
+    }
+    if (step.evaluator !== undefined) {
+      validateEvaluatorField(`步骤 ${step.id} evaluator`, step.evaluator);
+    }
     if (step.else !== undefined) {
       if (step.forEach !== undefined) {
         fail(`步骤 ${step.id} else 不能与 forEach 同时使用`);
@@ -385,15 +460,39 @@ export class WorkflowEngine {
       ) {
         fail(`步骤 ${step.id} loop.maxTokens 必须是 >=1 的整数`);
       }
-      const until = step.loop.until;
-      if (typeof until?.ref !== 'string' || until.ref.trim() === '') {
-        fail(`步骤 ${step.id} loop.until.ref 必须是非空字符串`);
+      if (step.loop.criteria !== undefined) {
+        validateCriteriaField(`步骤 ${step.id} loop.criteria`, step.loop.criteria);
       }
-      if (
-        !until ||
-        !['exists', 'truthy', 'equals', 'notEquals'].includes(until.op)
-      ) {
-        fail(`步骤 ${step.id} loop.until.op 非法`);
+      if (step.loop.evaluator !== undefined) {
+        validateEvaluatorField(
+          `步骤 ${step.id} loop.evaluator`,
+          step.loop.evaluator
+        );
+      }
+      if (step.loop.evaluate !== undefined) {
+        validateEvaluatorField(
+          `步骤 ${step.id} loop.evaluate`,
+          step.loop.evaluate
+        );
+      }
+      const hasLoopExit =
+        step.loop.until !== undefined ||
+        step.loop.evaluator !== undefined ||
+        step.loop.evaluate !== undefined ||
+        step.loop.criteria !== undefined;
+      if (!hasLoopExit) {
+        fail(
+          `步骤 ${step.id} loop.until 必须存在（或声明 evaluator/criteria）`
+        );
+      }
+      const until = step.loop.until;
+      if (until !== undefined) {
+        if (typeof until.ref !== 'string' || until.ref.trim() === '') {
+          fail(`步骤 ${step.id} loop.until.ref 必须是非空字符串`);
+        }
+        if (!['exists', 'truthy', 'equals', 'notEquals'].includes(until.op)) {
+          fail(`步骤 ${step.id} loop.until.op 非法`);
+        }
       }
     }
     if (step.forEach !== undefined) {
@@ -632,12 +731,21 @@ export class WorkflowEngine {
                 providerId: provider.providerId,
                 invokeStep: (step, context) =>
                   provider.invokeStep!(step, context),
+                ...(provider.evaluateStep
+                  ? {
+                      evaluateStep: (input) =>
+                        provider.evaluateStep!(input),
+                    }
+                  : {}),
               },
               runId,
               signal,
               maxConcurrency,
               stepReporter: stepLedger,
               stepContext: options?.stepContext,
+              ...(options?.evaluator ?? options?.evaluate
+                ? { evaluator: options?.evaluator ?? options?.evaluate }
+                : {}),
             });
           })()
         : provider.execute(

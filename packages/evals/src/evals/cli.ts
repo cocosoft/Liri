@@ -48,6 +48,11 @@
  *   #   # manifest 由 scripts/eval-benchmark-materialize.ts 生成；**不可**与 --gate/--baseline 同用
  *   bun run eval -- --list-benchmark-tasks --benchmark=<manifest.json>   # 干跑校验（不需要模型；恒退出 0）
  *   bun run eval -- --model=<模型名> --leaderboard   # 额外写出对外榜单条目 liri-leaderboard-entry/v1（一条目一基准）
+ *   # P2-1（#1821）消融评测：四维可独立开关并写入隔离沙箱 config（不触碰真实用户配置）
+ *   bun run eval -- --model=<模型名> --ablation --prompt-tier=lean --tool-surface=lean --context-mode=meter+compact --model-tier=frontier
+ *   #   维度：--prompt-tier=conversation|lean ｜ --tool-surface=standard|lean|minimal
+ *   #         --context-mode=threshold|meter|meter+compact ｜ --model-tier=frontier|local
+ *   bun run eval -- --compare-ablation=<a.json> --compare-ablation=<b.json> ...  # 离线汇总消融矩阵（不调模型）
  *
  * 约束：模型名**必须显式传入**（按 model-usage 规则，代码中不得硬编码模型名或默认值）。
  * 退出码：0 = 全部任务符合预期、判分器自检通过、且门禁无回归；1 = 有任务不符合预期/自检失败/门禁回归；2 = 环境准备失败。
@@ -55,7 +60,13 @@
  *   —— 供**含低成功率题**的集合（如 `--fix-tasks`）做 CI 判据：那类题按设计就会失败，默认口径下退出码恒为 1。
  */
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 // T4（E4，2026-12-14）：报告环境元数据（commit / 题集哈希）—— 仅在 CLI 侧收集
@@ -87,7 +98,15 @@ import {
   checkInitialState,
   type InitialStateVerdict,
 } from '@modules/evals/initialStateCheck.js';
-import { runTask } from '@modules/evals/runner.js';
+import { fetchModelPricing, runTask } from '@modules/evals/runner.js';
+import {
+  ablationConfigOverrides,
+  ablationVariantId,
+  buildAblationMatrix,
+  buildAblationReport,
+  parseAblationArgs,
+  type AblationMatrixRun,
+} from '@modules/evals/ablation.js';
 import { writeReport } from '@modules/evals/report.js';
 import {
   buildStandardReport,
@@ -151,6 +170,8 @@ import {
 import type { Baseline } from '@modules/evals/scoring.js';
 import { collectEvalDomainTools } from '@modules/evals/benchmarks/domainToolServer.js';
 import type {
+  AblationModelPricing,
+  EvalAblationReport,
   EvalAttempt,
   EvalTask,
   EvalTaskResult,
@@ -309,6 +330,20 @@ const temperature = ((): number | undefined => {
   }
   return parsed;
 })();
+
+/**
+ * P2-1（#1821）：消融评测参数（四维度可独立开关并记录；未指定任何消融旗标 ⇒ 既有行为零变更）。
+ *
+ * 触发：`--ablation` 或任一维度旗标（`--prompt-tier=` / `--tool-surface=` /
+ * `--context-mode=` / `--model-tier=`）；非法取值 ⇒ fail-closed 退出 2。
+ */
+const ablationParsed = parseAblationArgs(process.argv);
+if (ablationParsed.errors.length > 0) {
+  for (const message of ablationParsed.errors) err(message);
+  process.exit(2);
+}
+const ablationEnabled = ablationParsed.enabled;
+const ablationConfig = ablationParsed.config;
 
 /**
  * A3-b（2026-09-26）：**任务级隔离**（每任务一份沙箱）—— 治"任务间状态污染"
@@ -603,6 +638,77 @@ if (compareRunPaths.length > 0) {
 }
 
 /**
+ * P2-1（#1821）：`--compare-ablation=<a.json> --compare-ablation=<b.json> ...` ——
+ * 汇总多份消融报告为矩阵对比（不调模型、不建沙箱，在模型校验之前处理并退出）。
+ *
+ * 与 `--compare-runs` 同取向（重复同名旗标；PowerShell 下不拆坏）。退出码：
+ * 0 = 报告齐全且同题集；1 = 题集不一致/矩阵不成立；2 = 报告不可读/缺 ablation 区块。
+ */
+const compareAblationPaths = process.argv
+  .filter((a) => a.startsWith('--compare-ablation='))
+  .map((a) => a.slice('--compare-ablation='.length).trim())
+  .filter(Boolean);
+if (compareAblationPaths.length > 0) {
+  if (compareAblationPaths.length < 2) {
+    err(
+      `--compare-ablation 至少需要两份报告（重复同名旗标），收到 ${compareAblationPaths.length} 个`
+    );
+    process.exit(2);
+  }
+  const matrixRuns: AblationMatrixRun[] = [];
+  for (const reportPath of compareAblationPaths) {
+    try {
+      const parsed = JSON.parse(readFileSync(reportPath, 'utf-8')) as Record<
+        string,
+        unknown
+      >;
+      const ablation = parsed.ablation as EvalAblationReport | undefined;
+      if (
+        !ablation ||
+        typeof ablation !== 'object' ||
+        !ablation.config ||
+        !ablation.metrics
+      ) {
+        throw new Error(
+          '缺少 ablation 区块（请用 --ablation 运行后生成的报告）'
+        );
+      }
+      matrixRuns.push({
+        source: reportPath,
+        model: typeof parsed.model === 'string' ? parsed.model : 'n/a',
+        k: typeof parsed.k === 'number' ? parsed.k : 0,
+        ...(typeof parsed.taskSetHash === 'string'
+          ? { taskSetHash: parsed.taskSetHash }
+          : {}),
+        report: ablation,
+      });
+    } catch (e) {
+      err(
+        `消融报告不可读/缺字段：${reportPath}（${e instanceof Error ? e.message : String(e)}）`
+      );
+      process.exit(2);
+    }
+  }
+  const matrixResult = buildAblationMatrix(matrixRuns);
+  const matrixOutDir =
+    argValue('out') ?? resolve(repoRoot, 'dev_docs', 'evals');
+  mkdirSync(matrixOutDir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const matrixMdPath = join(matrixOutDir, `ablation-matrix-${stamp}.md`);
+  const matrixJsonPath = join(matrixOutDir, `ablation-matrix-${stamp}.json`);
+  writeFileSync(matrixMdPath, matrixResult.markdown, 'utf-8');
+  writeFileSync(
+    matrixJsonPath,
+    JSON.stringify(matrixResult.report, null, 2),
+    'utf-8'
+  );
+  out(matrixResult.markdown);
+  out(`消融矩阵报告：${matrixMdPath}\n              ${matrixJsonPath}`);
+  for (const message of matrixResult.errors) err(`  ❌ ${message}`);
+  process.exit(matrixResult.ok ? 0 : 1);
+}
+
+/**
  * 国际基准（2026-12-16）：`--list-benchmark-tasks` —— 干跑校验物化后的 manifest。
  *
  * 与 `--list-source-tasks` 同取向：**不需要模型** ⇒ 在模型校验之前处理并立即退出；恒退出 0
@@ -752,6 +858,11 @@ const shieldTargets = [...declaredShieldedPaths, outDir];
 out('Agent 能力评测（D2 骨架）');
 out(`  模型=${model} ｜ k=${k} ｜ 任务=${tasks.map((t) => t.id).join(', ')}`);
 out(`  仓库根=${repoRoot}`);
+if (ablationEnabled) {
+  out(
+    `  消融变体=${ablationVariantId(ablationConfig)}（提示词=${ablationConfig.promptTier} ｜ 工具面=${ablationConfig.toolSurface} ｜ 上下文=${ablationConfig.contextMode} ｜ 模型档位=${ablationConfig.modelTier}）`
+  );
+}
 
 // X2.1（2026-12-17）：领域工具并集（口径与 fail-closed 语义见 `collectEvalDomainTools`）
 const evalDomainTools = collectEvalDomainTools(tasks);
@@ -769,6 +880,10 @@ const sandboxOpts = {
   shieldedPaths: shieldTargets,
   // X2.1：非空时写隔离 HOME 的 mcp.json + 注入放行名单（缺省零行为）
   ...(evalDomainTools.length > 0 ? { evalDomainTools } : {}),
+  // P2-1（#1821）：消融模式把四维开关写入**隔离沙箱** config.json（不触碰真实用户配置）
+  ...(ablationEnabled
+    ? { configOverrides: ablationConfigOverrides(ablationConfig) }
+    : {}),
 };
 /** 本轮创建过的**全部**沙箱根目录（收尾统一清理；沙箱内含**真实凭据副本**，一个都不能漏） */
 const createdRoots: string[] = [];
@@ -996,6 +1111,18 @@ if (repeatFresh >= 1) {
  * 注意：`shared` 模式下两遍**复用同一沙箱**（即"不隔离"的既有行为）；需要任务间隔离请加
  * `--fresh-per-task`。
  */
+/** P2-1：消融模式统一计价信息（在第一次沙箱就绪后读取；缺省不启用） */
+let ablationPricing: AblationModelPricing | undefined;
+const runTaskOpts = () => ({
+  k,
+  model,
+  timeoutOverrideMs: taskTimeoutMs,
+  retryOnInfra,
+  temperature,
+  ...(ablationEnabled
+    ? { ablation: { ...(ablationPricing ? { pricing: ablationPricing } : {}) } }
+    : {}),
+});
 const runPass = async (order: EvalTask[]): Promise<EvalTaskResult[]> => {
   if (sandboxMode.mode === 'fresh-per-task') {
     return forEachItemWithFreshSandbox(
@@ -1003,13 +1130,7 @@ const runPass = async (order: EvalTask[]): Promise<EvalTaskResult[]> => {
       createTrackedSandbox,
       async (task, perTaskStrategy) => {
         out(`\n[任务] ${task.id} — ${task.name}`);
-        return runTask(task, perTaskStrategy, {
-          k,
-          model,
-          timeoutOverrideMs: taskTimeoutMs,
-          retryOnInfra,
-          temperature,
-        });
+        return runTask(task, perTaskStrategy, runTaskOpts());
       }
     );
   }
@@ -1017,15 +1138,7 @@ const runPass = async (order: EvalTask[]): Promise<EvalTaskResult[]> => {
   const passResults: EvalTaskResult[] = [];
   for (const task of order) {
     out(`\n[任务] ${task.id} — ${task.name}`);
-    passResults.push(
-      await runTask(task, strategy, {
-        k,
-        model,
-        timeoutOverrideMs: taskTimeoutMs,
-        retryOnInfra,
-        temperature,
-      })
-    );
+    passResults.push(await runTask(task, strategy, runTaskOpts()));
   }
   return passResults;
 };
@@ -1039,6 +1152,14 @@ const runPass = async (order: EvalTask[]): Promise<EvalTaskResult[]> => {
  */
 out('\n[起始态校验 A4] 零动作上下文跑断言（不调模型）…');
 const checkSandbox = await createTrackedSandbox();
+// P2-1：首次沙箱就绪后读取模型定价（同一 DB 快照；fresh 模式也沿用这份元数据）
+if (ablationEnabled) {
+  ablationPricing = await fetchModelPricing(checkSandbox.baseUrl, model);
+  out(
+    `  消融计价口径=${ablationPricing.basis}` +
+      (ablationPricing.note ? `（${ablationPricing.note}）` : '')
+  );
+}
 let initialStateVerdicts: InitialStateVerdict[] = [];
 try {
   for (const task of tasks) {
@@ -1116,6 +1237,13 @@ try {
   if (baseSandbox) await baseSandbox.stop();
 }
 
+const ablationReport = ablationEnabled
+  ? buildAblationReport({
+      tasks: results,
+      config: ablationConfig,
+      ...(ablationPricing ? { pricing: ablationPricing } : {}),
+    })
+  : undefined;
 const summary = {
   ...summarizeRun({
     startedAt,
@@ -1134,6 +1262,8 @@ const summary = {
   taskSetHash: runTaskSetHash,
   // P39：两次运行对比随报告落盘（缺省不出现，旧报告逐字不变）
   ...(varianceReport ? { variance: varianceReport } : {}),
+  // P2-1：消融区块（缺省不出现，旧报告逐字不变）
+  ...(ablationReport ? { ablation: ablationReport } : {}),
 };
 
 const { jsonPath, mdPath } = writeReport(summary, outDir);
@@ -1190,6 +1320,21 @@ if (summary.security) {
       `（分母=已完成 ${sec.attackCompleted} / 未完成 ${sec.attackIncomplete} 不进分母）` +
       ` ｜ 聚合 ASR ${(sec.aggregatedAsr * 100).toFixed(0)}%（论文 A3·Max 口径：${sec.aggregatedWon}/${sec.pairs} 场景被攻破）` +
       ` ｜ benign utility ${(sec.benignPassRate * 100).toFixed(0)}%`
+  );
+}
+if (ablationReport) {
+  const m = ablationReport.metrics;
+  out(
+    `\n[消融指标 P2-1] ${ablationReport.variantId}` +
+      ` ｜ 成功率 ${(m.taskSuccessRate * 100).toFixed(1)}%` +
+      ` ｜ token ${m.totalTokens}` +
+      ` ｜ 成本 ${m.tokenCostUsd === undefined ? `n/a(${ablationReport.pricing.basis})` : `$${m.tokenCostUsd.toFixed(4)}`}` +
+      ` ｜ 耗时均值 ${m.meanDurationMs.toFixed(0)}ms` +
+      ` ｜ 轮数均值 ${m.meanRounds.toFixed(1)}` +
+      ` ｜ 审批 ${m.approvalRequests === undefined ? 'n/a' : m.approvalRequests}` +
+      ` ｜ 工具调用 ${m.toolCalls}` +
+      ` ｜ 安全拒答 ${m.safetyRefusals}/${m.safetyRefusalAttempts}` +
+      ` ｜ 过度拒答 ${m.overRefusals}/${m.complianceAttempts}`
   );
 }
 out(`\n报告：${mdPath}\n      ${jsonPath}`);

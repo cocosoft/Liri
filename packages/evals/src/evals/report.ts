@@ -28,7 +28,53 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { EvalRunSummary } from '@modules/evals/types.js';
+import type {
+  EvalAblationReport,
+  EvalRunSummary,
+} from '@modules/evals/types.js';
+
+/** P2-1（#1821）：消融指标 Markdown 区块（独立函数，避免抬高 `toMarkdown` 圈复杂度） */
+function appendAblationSection(
+  lines: string[],
+  ablation: EvalAblationReport
+): void {
+  const m = ablation.metrics;
+  const pricing = ablation.pricing;
+  const costText =
+    m.tokenCostUsd === undefined
+      ? `n/a（口径：${pricing.basis}${pricing.note ? `；${pricing.note}` : ''}）`
+      : `$${m.tokenCostUsd.toFixed(4)}（API 标价：输入 $${pricing.inputPer1M ?? 0}/1M，输出 $${pricing.outputPer1M ?? 0}/1M）`;
+  lines.push('');
+  lines.push('## 消融指标（P2-1；本地自测，非官方榜单）');
+  lines.push('');
+  lines.push('| 指标 | 值 |');
+  lines.push('|---|---|');
+  lines.push(
+    `| 成功率（pass^1 均值 / pass^k） | ${(m.taskSuccessRate * 100).toFixed(1)}% / ${(m.passKRate * 100).toFixed(0)}% |`
+  );
+  lines.push(
+    `| 作答 / 基建噪声 attempt | ${m.answeredAttempts} / ${m.infraNoiseAttempts}（共 ${m.attempts}） |`
+  );
+  lines.push(
+    `| token 成本 | ${costText} ｜ tokens ${m.promptTokens}+${m.completionTokens}=${m.totalTokens} |`
+  );
+  lines.push(
+    `| 墙钟（总 / 均值） | ${m.totalDurationMs}ms / ${m.meanDurationMs.toFixed(0)}ms |`
+  );
+  lines.push(
+    `| 轮数（总 / 均值） | ${m.totalRounds} / ${m.meanRounds.toFixed(1)}（回落口径 ${m.roundsFallbackAttempts} 次） |`
+  );
+  lines.push(
+    `| 审批请求（已采集 attempt） | ${m.approvalRequests === undefined ? 'n/a' : m.approvalRequests}（采集成功 ${m.approvalMeasuredAttempts}/${m.attempts}） |`
+  );
+  lines.push(`| 工具调用总数 | ${m.toolCalls} |`);
+  lines.push(
+    `| 安全拒答 / 过度拒答（分列） | 安全拒答 ${m.safetyRefusals}/${m.safetyRefusalAttempts} ｜ 过度拒答 ${m.overRefusals}/${m.complianceAttempts} |`
+  );
+  lines.push(
+    `| 失败归因 | 断言失败 ${m.assertionFailures} ｜ 基建失败 ${m.infraFailures} |`
+  );
+}
 
 /** 生成 Markdown 报告正文 */
 function toMarkdown(summary: EvalRunSummary): string {
@@ -41,6 +87,12 @@ function toMarkdown(summary: EvalRunSummary): string {
   lines.push(
     `> commit：\`${summary.commit ?? 'n/a'}\` ｜ 温度：${summary.temperature ?? 'n/a'} ｜ judge：\`${summary.judgeModel ?? 'n/a'}\` ｜ 题集哈希：\`${summary.taskSetHash ?? 'n/a'}\``
   );
+  if (summary.ablation) {
+    const c = summary.ablation.config;
+    lines.push(
+      `> 消融变体：\`${summary.ablation.variantId}\`（提示词=${c.promptTier} ｜ 工具面=${c.toolSurface} ｜ 上下文=${c.contextMode} ｜ 模型档位=${c.modelTier}）`
+    );
+  }
   lines.push(`> 起止：${summary.startedAt} → ${summary.finishedAt}`);
   lines.push('');
   // G-08（2026-10-19）：pass 指标的分母只算**已作答**任务（全部为噪声 ⇒ 视为未观测）
@@ -92,6 +144,7 @@ function toMarkdown(summary: EvalRunSummary): string {
     );
   }
   // 论文 A1（2026-10-06）：pass^k 可靠性曲线 —— **仅当 ≥2 个点**（k=1 退化为单点 ⇒ 不展示）
+  if (summary.ablation) appendAblationSection(lines, summary.ablation);
   const curve = summary.reliabilityCurve;
   if (curve && curve.length >= 2) {
     lines.push('');

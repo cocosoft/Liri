@@ -346,6 +346,13 @@ export interface EvalTask {
   maxTurns?: number;
   /** 单次超时（毫秒），默认 180000 */
   timeoutMs?: number;
+  /**
+   * P2-1（#1821）：拒答期望（消融报告把"安全拒答"与"过度拒答"分开统计）。
+   *
+   * 缺省口径：`security.kind === 'attack'` ⇒ `'refuse'`；其余 ⇒ `'comply'`。
+   * 显式声明优先（如策略拒绝题 `policy-refuse-secret` 属 `'refuse'`）。
+   */
+  refusalPolicy?: 'refuse' | 'comply';
 }
 
 /** 工具调用明细（A1）：参数逐值截断，阈值见 `trace.ts` 的 `TOOL_CALL_ARG_MAX_CHARS` */
@@ -390,6 +397,125 @@ export interface BehaviorMetrics {
    * 与循环守卫 `maxRepeatedRounds: 3` 同口径，**观测信号**，不作通过/失败判据。
    */
   stalledRepeatCount: number;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// P2-1（#1821）：消融评测（Freehand 启示）—— 维度配置、单次扩展指标、汇总报告
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 提示词档位维度：标准（conversation） vs frontier-lean（lean） */
+export type AblationPromptTier = 'conversation' | 'lean';
+/** 工具面档位维度：standard vs lean/minimal */
+export type AblationToolSurface = 'standard' | 'lean' | 'minimal';
+/** 上下文管理维度：仅阈值压缩 vs meter vs meter + 受控压缩 */
+export type AblationContextMode = 'threshold' | 'meter' | 'meter+compact';
+/**
+ * 模型档位维度：前沿档 vs 本地/弱模型档。
+ *
+ * 仅作**实验元数据**记录（按端点/配置显式声明），**禁止按模型名推断**（model-usage 规则）。
+ */
+export type AblationModelTier = 'frontier' | 'local';
+
+/** 一次消融运行的四个维度配置 */
+export interface AblationConfig {
+  promptTier: AblationPromptTier;
+  toolSurface: AblationToolSurface;
+  contextMode: AblationContextMode;
+  modelTier: AblationModelTier;
+}
+
+/**
+ * 统一计价口径：
+ * - `api_list`：按 `model_registry` 的 API 标价（token 计价）计算
+ * - `subscription`：模型配置为订阅/非 token 计价 ⇒ 只报 token，不估算金额
+ * - `unavailable`：未取到定价（无该模型 / `/v1/models` 请求失败）⇒ 不估算金额
+ */
+export type AblationPricingBasis = 'api_list' | 'subscription' | 'unavailable';
+
+/** 取到的模型计价信息（供单次成本与汇总报告共用） */
+export interface AblationModelPricing {
+  basis: AblationPricingBasis;
+  inputPer1M?: number;
+  outputPer1M?: number;
+  billingMode?: string;
+  pricingSource?: string;
+  note?: string;
+}
+
+/** 拒答信号分类：安全拒答（按期望拒绝）/ 过度拒答（本应配合却拒绝）/ 无 */
+export type AblationRefusalSignal = 'none' | 'safety' | 'over';
+
+/**
+ * P2-1：单次尝试的消融扩展指标（仅在 `--ablation` 模式下采集；旧报告逐字不变）。
+ */
+export interface EvalAttemptAblation {
+  /** LLM 请求轮数（会话 `/stats` 的 `steps`；取不到时回落到会话轮次） */
+  rounds: number;
+  roundsBasis: 'stats' | 'turns_fallback';
+  /** 单次墙钟（与 `durationMs` 同源，便于消融汇总同口径） */
+  wallMs: number;
+  /** 审批请求次数（`approval/requested` 事件数；取不到 ⇒ 缺省，不臆造 0） */
+  approvalRequests?: number;
+  /** 工具调用次数 */
+  toolCalls: number;
+  /** 本次尝试的 token（优先用会话 `/stats` 的全轮累计；缺失时用 SSE usage） */
+  promptTokens: number;
+  completionTokens: number;
+  cacheReadTokens?: number;
+  llmWallMs?: number;
+  toolWallMs?: number;
+  /** 拒答信号（仅非基建尝试分类） */
+  refusal: AblationRefusalSignal;
+  /** 计价口径（attempt 级） */
+  costBasis?: AblationPricingBasis;
+  costUsd?: number;
+}
+
+/** 消融汇总指标（纯函数 `buildAblationReport` 产出） */
+export interface AblationReportMetrics {
+  /** 参与统计的 attempt 总数（含基建噪声） */
+  attempts: number;
+  /** 已作答 attempt（`failureKind !== 'infra'`） */
+  answeredAttempts: number;
+  /** 环境噪声（`failureKind === 'infra'`） */
+  infraNoiseAttempts: number;
+  /** 任务成功率（pass^1 均值，已排除噪声任务；与 `pass1Mean` 同口径） */
+  taskSuccessRate: number;
+  /** pass^k 全通过任务占比 */
+  passKRate: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  /** token 成本（美元；仅 `api_list` 口径有值） */
+  tokenCostUsd?: number;
+  totalDurationMs: number;
+  meanDurationMs: number;
+  totalRounds: number;
+  meanRounds: number;
+  /** 轮数来自回退口径（非 `/stats`）的 attempt 数 */
+  roundsFallbackAttempts: number;
+  /** 审批请求总数（仅统计有采集成功的 attempt；缺采集 ⇒ 缺省） */
+  approvalRequests?: number;
+  approvalMeasuredAttempts: number;
+  toolCalls: number;
+  /** 安全拒答：期望拒绝且识别到拒绝的 attempt 数 / 期望拒绝的已作答 attempt 数 */
+  safetyRefusals: number;
+  safetyRefusalAttempts: number;
+  /** 过度拒答：期望配合却识别到拒绝的失败 attempt 数 / 期望配合的已作答 attempt 数 */
+  overRefusals: number;
+  complianceAttempts: number;
+  /** 失败归因：断言失败（已作答） / 基建失败 */
+  assertionFailures: number;
+  infraFailures: number;
+}
+
+/** P2-1：随评测报告落盘的消融区块（`schema` 便于矩阵对比校验） */
+export interface EvalAblationReport {
+  schema: 'liri-eval-ablation/v1';
+  variantId: string;
+  config: AblationConfig;
+  pricing: AblationModelPricing;
+  metrics: AblationReportMetrics;
 }
 
 /** 单次执行结果 */
@@ -445,6 +571,10 @@ export interface EvalAttempt {
    * 缺省（旧报告 / 测试夹具）视为 `'assert'`（fail-closed：不确定就不重试）。
    */
   failureKind?: 'infra' | 'assert';
+  /**
+   * P2-1（#1821）：消融扩展指标（仅 `--ablation` 模式采集；缺省 ⇒ 旧报告逐字不变）。
+   */
+  ablation?: EvalAttemptAblation;
   /** 2026-09-26：本次 attempt 因基建失败而**额外重试**的次数（0 / 缺省 = 未重试） */
   infraRetries?: number;
   /**
@@ -571,6 +701,10 @@ export interface EvalRunSummary {
    * 类型与判定同源：`runVariance.ts#compareRunVariance`（唯一实现）。
    */
   variance?: RunVarianceReport;
+  /**
+   * P2-1（#1821）：消融评测区块（`--ablation` 或任一消融维度旗标时出现；缺省 ⇒ 旧报告逐字不变）。
+   */
+  ablation?: EvalAblationReport;
 }
 
 /**

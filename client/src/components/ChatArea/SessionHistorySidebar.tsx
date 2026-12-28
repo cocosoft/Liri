@@ -448,6 +448,9 @@ function SessionHistorySidebar({
 
   // 搜索防抖：300ms 去抖
   const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [contentSearchError, setContentSearchError] = useState<string | null>(
+    null,
+  );
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(searchQuery), 300);
     return () => clearTimeout(timer);
@@ -494,12 +497,14 @@ function SessionHistorySidebar({
     const q = debouncedQuery.trim();
     if (!q) {
       contentSearchSeqRef.current += 1; // 使在途请求全部失效
+      setContentSearchError(null);
       setContentHitSessionIds(new Set());
       setContentHitSnippets(new Map());
       return;
     }
     const seq = ++contentSearchSeqRef.current;
     let cancelled = false;
+    setContentSearchError(null);
     void (async () => {
       try {
         // N-66：下推当前模块作用域 —— 后端按该模块的会话集合在**截断前**过滤，
@@ -522,6 +527,11 @@ function SessionHistorySidebar({
         setContentHitSnippets(snippets);
       } catch (e) {
         if (cancelled || seq !== contentSearchSeqRef.current) return;
+        setContentSearchError(
+          e instanceof Error && e.message.trim()
+            ? e.message
+            : t("chat.searchMessagesFailed"),
+        );
         handleClientError(e, {
           module: "components:chat:SessionHistorySidebar",
           action: "searchMessages",
@@ -533,7 +543,7 @@ function SessionHistorySidebar({
     return () => {
       cancelled = true;
     };
-  }, [debouncedQuery, searchScopeModuleType]);
+  }, [debouncedQuery, searchScopeModuleType, t]);
 
   const effectiveModuleType = scopeModuleType ?? moduleContext.moduleType;
   const effectiveProjectId = scopeProjectId ?? moduleContext.projectId;
@@ -1533,6 +1543,14 @@ function SessionHistorySidebar({
           placeholder={t("chat.searchSessions")}
           className="w-full px-2 py-1 text-xs bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 text-gray-700 dark:text-gray-200 placeholder-gray-400"
         />
+        {contentSearchError && debouncedQuery.trim() && (
+          <div
+            className="mt-1 text-[10px] text-amber-600 dark:text-amber-400"
+            data-testid="session-search-content-error"
+          >
+            {contentSearchError}
+          </div>
+        )}
       </div>
 
       <RecoveryCandidatesPanel />

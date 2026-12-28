@@ -1488,6 +1488,24 @@ export class TTSRegistry {
    * 配置分片参数
    */
   static configureChunking(config: Partial<ChunkConfig>): void {
+    if (
+      config.maxChunkSize !== undefined &&
+      (!Number.isInteger(config.maxChunkSize) || config.maxChunkSize <= 0)
+    ) {
+      throw new RangeError('maxChunkSize 必须为正整数');
+    }
+    if (
+      config.maxConcurrency !== undefined &&
+      (!Number.isInteger(config.maxConcurrency) || config.maxConcurrency <= 0)
+    ) {
+      throw new RangeError('maxConcurrency 必须为正整数');
+    }
+    if (
+      config.crossFadeMs !== undefined &&
+      (!Number.isFinite(config.crossFadeMs) || config.crossFadeMs < 0)
+    ) {
+      throw new RangeError('crossFadeMs 必须为非负有限数');
+    }
     Object.assign(chunkConfig, config);
   }
 

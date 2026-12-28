@@ -4,9 +4,10 @@ import * as coreAPIModule from "../../src/runtime/api/CoreAPIImpl";
 import type { HandlerCtx } from "../../src/infrastructure/http/handlers/handler-utils";
 import { handlePruneSession } from "../../src/infrastructure/http/handlers/session-handlers";
 
-describe("会话修剪同步项目台账（Issue #1755）", () => {
+describe("会话修剪同步项目台账（Issue #1755 / #1791）", () => {
   const detached: Array<[string, string]> = [];
   const broadcasts: string[] = [];
+  const deletedBroadcasts: string[] = [];
   const coreAPIStub = {
     listSessions: async () => [
       { id: "p1", metadata: { projectId: "proj-1", moduleType: "project" } },
@@ -37,6 +38,7 @@ describe("会话修剪同步项目台账（Issue #1755）", () => {
   beforeEach(() => {
     detached.length = 0;
     broadcasts.length = 0;
+    deletedBroadcasts.length = 0;
   });
 
   test("prune 已删除的 project 会话被 detach，其它不处理", async () => {
@@ -44,8 +46,11 @@ describe("会话修剪同步项目台账（Issue #1755）", () => {
     let payload = "";
     const ctx = {
       readRequestBody: async () => "",
-      broadcastEvent: (event: string) => {
+      broadcastEvent: (event: string, data?: Record<string, unknown>) => {
         broadcasts.push(event);
+        if (event === "session:deleted" && typeof data?.id === "string") {
+          deletedBroadcasts.push(data.id);
+        }
       },
       sendError: () => {
         status = 500;
@@ -72,6 +77,7 @@ describe("会话修剪同步项目台账（Issue #1755）", () => {
     expect(status).toBe(200);
     expect(detached).toEqual([["proj-1", "p1"]]);
     expect(broadcasts).toContain("session:pruned");
+    expect(deletedBroadcasts).toEqual(["p1", "c1"]);
     expect(JSON.parse(payload)).toMatchObject({ success: true });
   });
 });

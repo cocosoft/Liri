@@ -1,13 +1,13 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-27T23:56:22.161Z",
-  "reason": "P2 切片26 (#1717)：内联 11 个 join() 路径薄转发包装，zombies 65→54",
+  "generatedAt": "2026-12-28T00:07:45.609Z",
+  "reason": "P2 切片27 (#1720)：移除 ScopedCheckpointStorage 等 14 个单行转发/死包装，zombies 54→40",
   "expiresAt": "2027-03-31",
   "metrics": {
     "oversizedUnregistered": 48,
     "fragments": 623,
-    "zombies": 54,
+    "zombies": 40,
     "barrelOverflow": 0,
     "barrelCount": 47
   }

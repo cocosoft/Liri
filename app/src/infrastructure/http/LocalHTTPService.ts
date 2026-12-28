@@ -151,14 +151,6 @@ export class LocalHTTPService {
       return false;
     }
   }
-
-  /**
-   * 种子知识库：委托给 LocalHTTPServiceHelpers.seedKnowledgeBaseIfEmpty
-   */
-  private async seedKnowledgeBaseIfEmpty(): Promise<void> {
-    return seedKnowledgeBaseIfEmpty();
-  }
-
   /**
    * 启动编译调度器
    * 委托给 LocalHTTPServiceHelpers.startCompileScheduler
@@ -270,7 +262,7 @@ export class LocalHTTPService {
           `LocalHTTPService 已启动: http://${this.config.host}:${this.config.port}`
         );
         // 异步初始化知识库种子，不阻塞启动
-        this.seedKnowledgeBaseIfEmpty().catch(
+        seedKnowledgeBaseIfEmpty().catch(
           (err) =>
             void handleError(err, {
               module: 'infrastructure:http:local',

@@ -19,22 +19,21 @@ import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 const logger = getLogger('chat:sessionCheckpoint');
 
 export class SessionCheckpointService implements CheckpointService {
-  private storage: CheckpointStorage;
+  private injectedStorage?: CheckpointStorage;
 
   constructor(storage?: CheckpointStorage) {
-    if (storage) {
-      this.storage = storage;
-    } else {
-      this.storage = this.createDefaultStorage();
-    }
+    this.injectedStorage = storage;
   }
 
-  private createDefaultStorage(): CheckpointStorage {
-    // 多租户 P1（2026-10-21）：默认存储改为**身份感知代理** —— 本服务在构造期只持有一个
-    // 引用，若直接持有单个 CheckpointDatabase，服务端多用户会把检查点写进同一库。
-    const { ScopedCheckpointStorage } =
+  /**
+   * 多租户 P1（2026-10-21）：每次调用按当前请求身份取检查点库（未注入时），
+   * 避免单个实例把多用户检查点写进同一库。
+   */
+  private currentStorage(): CheckpointStorage {
+    if (this.injectedStorage) return this.injectedStorage;
+    const { getCheckpointDatabase } =
       require('./CheckpointDatabase') as typeof import('./CheckpointDatabase');
-    return new ScopedCheckpointStorage();
+    return getCheckpointDatabase();
   }
 
   private generateCheckpointId(): string {
@@ -60,7 +59,7 @@ export class SessionCheckpointService implements CheckpointService {
       autoCreated: params.autoCreated ?? false,
     };
 
-    await this.storage.saveCheckpoint(checkpoint);
+    await this.currentStorage().saveCheckpoint(checkpoint);
 
     if (isCheckpointLogEnabled()) {
       logger.info('Checkpoint created', {
@@ -97,7 +96,7 @@ export class SessionCheckpointService implements CheckpointService {
       autoCreated: autoCreated ?? false,
     };
 
-    await this.storage.saveCheckpoint(checkpoint);
+    await this.currentStorage().saveCheckpoint(checkpoint);
 
     if (isCheckpointLogEnabled()) {
       logger.info('Checkpoint saved with data', {
@@ -113,11 +112,11 @@ export class SessionCheckpointService implements CheckpointService {
   }
 
   async listCheckpoints(sessionId: string): Promise<SessionCheckpoint[]> {
-    return this.storage.loadCheckpoints(sessionId);
+    return this.currentStorage().loadCheckpoints(sessionId);
   }
 
   async getCheckpoint(checkpointId: string): Promise<SessionCheckpoint | null> {
-    return this.storage.loadCheckpoint(checkpointId);
+    return this.currentStorage().loadCheckpoint(checkpointId);
   }
 
   async rollbackToCheckpoint(
@@ -133,7 +132,7 @@ export class SessionCheckpointService implements CheckpointService {
     state: DataSessionStatus;
     diff: CheckpointDiff;
   }> {
-    const checkpoint = await this.storage.loadCheckpoint(checkpointId);
+    const checkpoint = await this.currentStorage().loadCheckpoint(checkpointId);
     if (!checkpoint) {
       throw new AppError(
         `Checkpoint not found: ${checkpointId}`,
@@ -162,7 +161,7 @@ export class SessionCheckpointService implements CheckpointService {
   }
 
   async deleteCheckpoint(checkpointId: string): Promise<void> {
-    await this.storage.deleteCheckpoint(checkpointId);
+    await this.currentStorage().deleteCheckpoint(checkpointId);
 
     if (isCheckpointLogEnabled()) {
       logger.info('Checkpoint deleted', { checkpointId });
@@ -170,7 +169,7 @@ export class SessionCheckpointService implements CheckpointService {
   }
 
   async deleteSessionCheckpoints(sessionId: string): Promise<void> {
-    await this.storage.deleteSessionCheckpoints(sessionId);
+    await this.currentStorage().deleteSessionCheckpoints(sessionId);
 
     if (isCheckpointLogEnabled()) {
       logger.info('All checkpoints deleted for session', { sessionId });
@@ -180,7 +179,7 @@ export class SessionCheckpointService implements CheckpointService {
   async getLatestCheckpoint(
     sessionId: string
   ): Promise<SessionCheckpoint | null> {
-    return this.storage.getLatestCheckpoint(sessionId);
+    return this.currentStorage().getLatestCheckpoint(sessionId);
   }
 
   async autoCreateCheckpoint(
@@ -189,7 +188,8 @@ export class SessionCheckpointService implements CheckpointService {
     metadata: SessionMetadata,
     state: DataSessionStatus
   ): Promise<SessionCheckpoint> {
-    const latestCheckpoint = await this.storage.getLatestCheckpoint(sessionId);
+    const latestCheckpoint =
+      await this.currentStorage().getLatestCheckpoint(sessionId);
 
     if (
       latestCheckpoint &&

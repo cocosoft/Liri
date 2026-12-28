@@ -464,34 +464,3 @@ export function resetCheckpointDatabaseForTest(): void {
   sharedCheckpointDb = null;
   scopedCheckpointDbs.clear();
 }
-
-/**
- * `CheckpointStorage` 的**身份感知代理**（多租户 P1）。
- *
- * 为什么需要代理：`SessionCheckpointService` 在构造期就持有一个 storage 引用，
- * 若继续持有单个 `CheckpointDatabase`，服务端多用户下会把检查点写进同一库。
- * 代理**每次调用**按当前请求身份取实例 ⇒ 无需改动服务的字段与所有调用点。
- */
-export class ScopedCheckpointStorage implements CheckpointStorage {
-  saveCheckpoint(checkpoint: SessionCheckpoint): Promise<void> {
-    return getCheckpointDatabase().saveCheckpoint(checkpoint);
-  }
-  loadCheckpoint(checkpointId: string): Promise<SessionCheckpoint | null> {
-    return getCheckpointDatabase().loadCheckpoint(checkpointId);
-  }
-  loadCheckpoints(sessionId: string): Promise<SessionCheckpoint[]> {
-    return getCheckpointDatabase().loadCheckpoints(sessionId);
-  }
-  deleteCheckpoint(checkpointId: string): Promise<void> {
-    return getCheckpointDatabase().deleteCheckpoint(checkpointId);
-  }
-  deleteSessionCheckpoints(sessionId: string): Promise<void> {
-    return getCheckpointDatabase().deleteSessionCheckpoints(sessionId);
-  }
-  getCheckpointCount(sessionId: string): Promise<number> {
-    return getCheckpointDatabase().getCheckpointCount(sessionId);
-  }
-  getLatestCheckpoint(sessionId: string): Promise<SessionCheckpoint | null> {
-    return getCheckpointDatabase().getLatestCheckpoint(sessionId);
-  }
-}

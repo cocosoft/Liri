@@ -9,10 +9,8 @@ export const PlanStepSchema = z.object({
   name: z.string().describe('步骤名称'),
   description: z.string().describe('步骤描述'),
   type: z
-    .enum(['tool', 'command', 'condition', 'loop'])
-    .describe(
-      '步骤类型：tool 工具调用，command 命令执行，condition 条件判断，loop 循环'
-    ),
+    .enum(['tool', 'command'])
+    .describe('步骤类型：tool 工具调用，command 命令执行'),
   params: z.record(z.any()).describe('步骤参数'),
   dependencies: z
     .array(z.string())
@@ -117,9 +115,8 @@ const PlanStepJsonSchema: Record<string, unknown> = {
     description: { type: 'string', description: '步骤描述' },
     type: {
       type: 'string',
-      enum: ['tool', 'command', 'condition', 'loop'],
-      description:
-        '步骤类型：tool 工具调用 / command 命令执行 / condition 条件判断 / loop 循环',
+      enum: ['tool', 'command'],
+      description: '步骤类型：tool 工具调用 / command 命令执行',
     },
     params: { type: 'object', description: '步骤参数' },
     dependencies: {

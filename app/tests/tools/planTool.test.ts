@@ -59,7 +59,7 @@ function step(partial: Partial<PlanStep> & { id: string }): PlanStep {
   return {
     name: partial.id,
     description: '',
-    type: 'condition',
+    type: 'tool',
     params: {},
     ...partial,
   };
@@ -155,43 +155,33 @@ describe('PlanTool.execute 既有行为', () => {
     expect((res.data as PlanToolOutput).message).toBe('Plan not found: nope');
   });
 
-  it('execute：condition 步骤未实现 ⇒ fail-loud（不假成功，计划置 active）', async () => {
+  it('create/update：不支持的步骤类型（condition/loop）⇒ 校验拒绝（声明与实现对齐）', async () => {
     const tool = new PlanTool();
-    const planId = await createPlan(tool, [
-      step({ id: 's1', name: '条件判断' }),
-    ]);
-
-    const out = (await run(tool, { action: 'execute', plan_id: planId }))
-      .data as PlanToolOutput;
-    expect(out.success).toBe(false);
-    expect(out.message).toContain('不支持的步骤类型: condition');
-
-    const exec = out.execution_result as {
-      has_errors: boolean;
-      steps: Array<{ step_id: string; status: string; error?: string }>;
-    };
-    expect(exec.has_errors).toBe(true);
-    expect(exec.steps[0]).toMatchObject({
-      step_id: 's1',
-      status: 'failed',
-      error:
-        '不支持的步骤类型: condition（条件判断）；当前仅支持 tool | command',
-    });
-
-    const got = (await run(tool, { action: 'get', plan_id: planId }))
-      .data as PlanToolOutput;
-    expect(got.plan?.status).toBe('active');
+    for (const badType of ['condition', 'loop']) {
+      const res = await run(tool, {
+        action: 'create',
+        name: '非法计划',
+        steps: [
+          {
+            ...step({ id: 's1', name: '非法步骤' }),
+            type: badType,
+          } as unknown as PlanStep,
+        ],
+      });
+      expect(res.success).toBe(false);
+      const message = (res.data as PlanToolOutput).message;
+      expect(message).toContain(badType);
+      expect(message).toContain('tool | command');
+    }
   });
 
-  it('execute：loop 步骤未实现 ⇒ fail-loud', async () => {
+  it('模型可见 steps 参数声明元素 type 仅允许 tool | command', () => {
     const tool = new PlanTool();
-    const planId = await createPlan(tool, [
-      step({ id: 's1', name: '循环', type: 'loop' }),
+    const stepsParam = tool.params.find((p) => p.name === 'steps');
+    expect(stepsParam?.items?.properties?.type?.enum).toEqual([
+      'tool',
+      'command',
     ]);
-    const out = (await run(tool, { action: 'execute', plan_id: planId }))
-      .data as PlanToolOutput;
-    expect(out.success).toBe(false);
-    expect(out.message).toContain('不支持的步骤类型: loop');
   });
 
   it('execute：按依赖拓扑顺序执行（声明的逆序被打平）', async () => {

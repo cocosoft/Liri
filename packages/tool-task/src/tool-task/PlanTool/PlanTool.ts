@@ -77,8 +77,8 @@ export interface PlanStep {
   name: string;
   /** 步骤描述 */
   description: string;
-  /** 步骤类型 */
-  type: 'tool' | 'command' | 'condition' | 'loop';
+  /** 步骤类型（仅支持可执行类型；condition/loop 未实现，已从声明移除） */
+  type: 'tool' | 'command';
   /** 步骤参数 */
   params: Record<string, unknown>;
   /** 依赖步骤 */
@@ -139,7 +139,7 @@ export class PlanTool extends BaseTool<
    * 该 schema **早已存在却零消费者**。实测出口为 `let result: PlanToolOutput` 累积后的
    * `createToolResult(result, { success, output })`，而其**本文件内的** `PlanToolOutput`
    * / `PlanData` / `PlanStep` 三接口与 `schemas.ts` 的 `PlanToolOutputSchema` /
-   * `PlanDataSchema` / `PlanStepSchema` **逐字段同构**（含 `PlanStep.type` 四值枚举、
+   * `PlanDataSchema` / `PlanStepSchema` **逐字段同构**（含 `PlanStep.type` 二值枚举、
    * `params` 必填、`PlanData.created_at/updated_at` 必填）⇒ **TS 赋值已强制**符合 ⇒ 接线。
    *
    * ⚠️ **遗留（未做，归一化建议）**：本地 3 接口与 3 schema 是**双份事实源**（同名同形）。
@@ -191,8 +191,54 @@ export class PlanTool extends BaseTool<
     {
       name: 'steps',
       type: 'array',
-      description: '用于 create 或 update 操作的计划步骤',
+      description:
+        '用于 create 或 update 操作的计划步骤（type 仅支持 tool | command）',
       required: false,
+      items: {
+        type: 'object',
+        description: '计划步骤',
+        required: ['id', 'name', 'description', 'type', 'params'],
+        properties: {
+          id: {
+            name: 'id',
+            type: 'string',
+            description: '步骤唯一标识',
+            required: true,
+          },
+          name: {
+            name: 'name',
+            type: 'string',
+            description: '步骤名称',
+            required: true,
+          },
+          description: {
+            name: 'description',
+            type: 'string',
+            description: '步骤描述',
+            required: true,
+          },
+          type: {
+            name: 'type',
+            type: 'string',
+            description: '步骤类型：tool 工具调用 / command 命令执行',
+            required: true,
+            enum: ['tool', 'command'],
+          },
+          params: {
+            name: 'params',
+            type: 'object',
+            description: '步骤参数',
+            required: true,
+          },
+          dependencies: {
+            name: 'dependencies',
+            type: 'array',
+            description: '依赖的其他步骤 ID 列表',
+            required: false,
+            items: { type: 'string' },
+          },
+        },
+      },
     },
     {
       name: 'plan',
@@ -287,6 +333,28 @@ export class PlanTool extends BaseTool<
         message: 'steps is required for create action',
         errorCode: 4,
       };
+    }
+
+    if (
+      (input.action === 'create' || input.action === 'update') &&
+      input.steps !== undefined
+    ) {
+      for (const candidate of input.steps as Array<{ type?: unknown }>) {
+        if (!candidate || typeof candidate !== 'object') {
+          return {
+            result: false,
+            message: 'Invalid step: each step must be an object',
+            errorCode: 7,
+          };
+        }
+        if (candidate.type !== 'tool' && candidate.type !== 'command') {
+          return {
+            result: false,
+            message: `Invalid step type: ${String(candidate.type)} (supported: tool | command)`,
+            errorCode: 7,
+          };
+        }
+      }
     }
 
     if (input.action === 'submit') {

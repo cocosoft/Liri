@@ -13,7 +13,7 @@ const read = (rel: string): string =>
 
 describe('outputSchema 校验接线（G5）', () => {
   const entries: ReadonlyArray<readonly [string, string]> = [
-    ['ToolExecutor', '../../src/tools/ToolExecutor.ts'],
+    ['ToolExecutor', '../../src/tools/utils/toolExecutorExecutionBase.ts'],
     ['ToolRegistry', '../../../packages/tool/src/tool/ToolRegistry.ts'],
     ['LRO stepExecution', '../../src/tasks/lro/stepExecution.ts'],
   ];

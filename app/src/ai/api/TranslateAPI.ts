@@ -375,14 +375,22 @@ export async function handleTranslateStream(
       module: 'ai:translation',
       action: 'stream',
     });
-    // 如果响应头还没发送，发送错误
+    const message =
+      err instanceof AppError
+        ? (err as AppError).message
+        : `流式翻译失败: ${(err as Error).message}`;
+    // 如果响应头还没发送，发送错误 JSON
     if (!res.headersSent) {
-      const message =
-        err instanceof AppError
-          ? (err as AppError).message
-          : `流式翻译失败: ${(err as Error).message}`;
       sendError(res, message, 500);
     } else {
+      // 响应头已发送：补发 SSE error 帧，避免客户端把异常中断当成正常结束
+      try {
+        if (typeof res.write === 'function' && !res.writableEnded) {
+          res.write(`data: ${JSON.stringify({ type: 'error', message })}\n\n`);
+        }
+      } catch {
+        // 写 error 帧失败时仍结束响应
+      }
       res.end();
     }
   }

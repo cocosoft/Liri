@@ -564,7 +564,11 @@ export default function SessionOrganizationPanel({
       setTimeline(result);
     } catch (err) {
       if (seq !== timelineSeqRef.current) return;
-      setTimelineError("加载历史时点失败");
+      setTimelineError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "加载历史时点失败",
+      );
       handleClientError(
         err,
         { module: "ui:session-organization", action: "loadTimeline" },
@@ -587,7 +591,11 @@ export default function SessionOrganizationPanel({
         value: detail.value,
       });
     } catch (err) {
-      setDiagnosticsError("加载会话投影失败");
+      setDiagnosticsError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "加载会话投影失败",
+      );
       handleClientError(
         err,
         { module: "ui:session-organization", action: "loadProjection" },
@@ -618,7 +626,11 @@ export default function SessionOrganizationPanel({
       setMemoryItems((result.items ?? []) as SessionMemoryItem[]);
     } catch (err) {
       if (seq !== memorySeqRef.current) return;
-      setMemoryError("加载会话记忆失败");
+      setMemoryError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "加载会话记忆失败",
+      );
       handleClientError(
         err,
         { module: "ui:session-organization", action: "loadMemory" },

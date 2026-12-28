@@ -1905,6 +1905,14 @@ export async function handlePruneSession(
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true, result }));
     ctx.broadcastEvent('session:pruned', {});
+    // 2026-12-28 Issue #1791：手动 prune 对每个已删会话广播 deleted，清理已打开标签
+    if (Array.isArray(deletedIds)) {
+      for (const id of deletedIds) {
+        if (typeof id === 'string') {
+          ctx.broadcastEvent('session:deleted', { id });
+        }
+      }
+    }
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {

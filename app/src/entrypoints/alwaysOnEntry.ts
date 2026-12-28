@@ -51,10 +51,8 @@ import {
   AlwaysOnManager,
   DEFAULT_ALWAYSON_CONFIG,
   bootstrapAlwaysOn,
-  buildGoalEvaluationPrompt,
   createAlwaysOnBridge,
   loadAutonomyPolicy,
-  parseGoalEvaluation,
   readPdcaWorkItem,
   unverifiedGoal,
   writePdcaWorkItem,
@@ -62,6 +60,8 @@ import {
   type AlwaysOnProject,
 } from '@modules/tasks';
 import { checkDailyBudget } from '@modules/query/dailyBudgetGate';
+import { VerifierAgent } from '@modules/query/VerifierAgent';
+import { evaluateGoalWithVerifierAgent } from '@modules/query/evaluatorSeam';
 // P34（2026-11-02）：派工生命周期落库
 import { upsertTicketAssignment } from '../tasks/ticketAssignmentStore';
 // P1（2026-11-14）：`proactive` 迁入 `packages/proactive`（层仍为 app）
@@ -924,19 +924,58 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
       DEFAULT_ALWAYSON_CONFIG.execution.goalEvalTimeoutMs
     );
     try {
-      const text = await sendPrompt(
+      // #1620：复用统一 VerifierAgent（fail-closed / checks / confidence），消除第二套自评提示词/解析器。
+      const verifier = new VerifierAgent({
+        enabled: true,
+        failClosed: true,
+      });
+      verifier.setCallModel(async function* (messages) {
+        const prompt = messages
+          .map(
+            (message) =>
+              `${message.role === 'system' ? '系统指令' : '用户指令'}:\n${message.content}`
+          )
+          .join('\n\n');
+        const text = await sendPrompt(sessionId, prompt, {}, {
+          taskType: 'alwayson_discovery',
+          abortSignal: controller.signal,
+        });
+        yield { content: text };
+      });
+      const errorsBlock =
+        promptInput.errors.length > 0
+          ? promptInput.errors.map((e) => `- ${e}`).join('\n')
+          : '（无）';
+      const evidence = [
+        `目标：${promptInput.goalSummary}`,
+        `计划：${promptInput.planJson}`,
+        `执行状态：${promptInput.success ? '流程成功' : '流程失败'}（成功仅代表没抛错，不等于目标达成）`,
+        `工具调用次数：${promptInput.toolCalls}`,
+        `补丁字节：${promptInput.diffBytes ?? '未隔离'}`,
+        `错误：\n${errorsBlock}`,
+        `执行输出（可能已截断）：\n${promptInput.output.trim() || '（空）'}`,
+      ].join('\n');
+      const evaluation = await evaluateGoalWithVerifierAgent({
+        agent: verifier,
+        goalSummary: promptInput.goalSummary,
+        evidence,
         sessionId,
-        buildGoalEvaluationPrompt(promptInput),
-        {},
-        { taskType: 'alwayson_discovery', abortSignal: controller.signal }
-      );
-      const evaluation = parseGoalEvaluation(text);
+        turnCount: 1,
+        signal: controller.signal,
+        maxEvidenceChars: 8000,
+      });
       logger.info('alwayson:goal-eval', {
         sessionId,
         verdict: evaluation.verdict,
-        source: evaluation.source ?? '',
+        source: evaluation.source,
       });
-      return evaluation;
+      return {
+        verdict: evaluation.verdict,
+        ...(evaluation.reason !== undefined
+          ? { reason: evaluation.reason }
+          : {}),
+        source: evaluation.source,
+      };
     } catch (error) {
       logger.warn('alwayson:goal-eval:failed', {
         sessionId,

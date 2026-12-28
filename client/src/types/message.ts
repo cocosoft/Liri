@@ -469,7 +469,7 @@ export interface WorkflowRunStepData {
   synthesized?: boolean;
   /** 实际尝试次数（重试后 > 1） */
   attempts?: number;
-  /** 循环步骤每轮记录（#1620：iteration/ok/attempts/durationMs/tokens/error） */
+  /** 循环步骤每轮记录（#1620：iteration/ok/attempts/durationMs/tokens/error + 评估字段） */
   iterations?: Array<{
     iteration: number;
     ok: boolean;
@@ -477,6 +477,19 @@ export interface WorkflowRunStepData {
     durationMs: number;
     tokens?: number;
     error?: string;
+    criteria?: string[];
+    verdict?: string;
+    decision?: "approve" | "reject" | "escalate" | "unknown";
+    passed?: boolean;
+    confidence?: number;
+    checks?: Array<{ item: string; passed: boolean }>;
+    feedback?: string;
+    stopReason?:
+      | "passed"
+      | "max_iterations"
+      | "budget_exhausted"
+      | "error"
+      | "cancelled";
   }>;
 }
 

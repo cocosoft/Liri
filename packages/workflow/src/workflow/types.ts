@@ -120,7 +120,87 @@ export interface WorkflowOutputSchema {
   description?: string;
 }
 
-/** 步骤有界循环（#1620）：反复调用步骤直到 `until` 成立或达到 `maxIterations` */
+/** 有界循环终止原因（#1620 evaluator-optimizer 统一口径） */
+export type WorkflowLoopStopReason =
+  | 'passed'
+  | 'max_iterations'
+  | 'budget_exhausted'
+  | 'error'
+  | 'cancelled';
+
+/** 评估检查项（与 VerifierAgent checks[] 同形；事件/UI 可回放） */
+export interface WorkflowEvaluationCheck {
+  item: string;
+  passed: boolean;
+}
+
+/** 评估器判定结果（统一 evaluator 契约的 workflow 视图） */
+export interface WorkflowStepEvaluationResult {
+  passed: boolean;
+  /** 原始判定词（如 APPROVE / REJECT / ESCALATE / approve / reject） */
+  verdict?: string;
+  /** 规范化后的决策（approve / reject / escalate / unknown） */
+  decision?: 'approve' | 'reject' | 'escalate' | 'unknown';
+  confidence?: number;
+  feedback?: string;
+  checks?: WorkflowEvaluationCheck[];
+  criteria?: string[];
+  /** 可选 token 用量（评估器自身调用消耗，计入 loop token 预算） */
+  usage?: WorkflowStepUsage;
+}
+
+/** 单轮评估历史（回放/反馈回灌） */
+export interface WorkflowEvaluationHistoryEntry {
+  iteration: number;
+  output: unknown;
+  passed: boolean;
+  verdict?: string;
+  decision?: 'approve' | 'reject' | 'escalate' | 'unknown';
+  confidence?: number;
+  feedback?: string;
+  checks?: WorkflowEvaluationCheck[];
+  criteria?: string[];
+}
+
+/** 评估器输入（统一 evaluator seam 的 workflow 入口） */
+export interface WorkflowEvaluatorInput {
+  workflow: string;
+  runId: string;
+  stepId: string;
+  step: WorkflowStepSpec;
+  iteration: number;
+  output: unknown;
+  outputs: Record<string, unknown>;
+  criteria: string[];
+  /** 上一轮反馈（首轮缺省） */
+  feedback?: string;
+  history: WorkflowEvaluationHistoryEntry[];
+  vars?: Record<string, unknown>;
+  signal?: AbortSignal;
+}
+
+export type WorkflowEvaluator = (
+  input: WorkflowEvaluatorInput
+) =>
+  | Promise<WorkflowStepEvaluationResult | unknown>
+  | WorkflowStepEvaluationResult
+  | unknown;
+
+/**
+ * 步骤评估器配置（#1620）：
+ * - 字符串或 `{ tool }`：通过 Provider 调用评估工具（可注入 fake evaluator 作为工具）；
+ * - 省略 `tool`：使用执行选项注入的 `evaluator` 或 Provider 的 `evaluateStep`。
+ */
+export interface WorkflowStepEvaluatorSpec {
+  tool?: string;
+  kind?: WorkflowStepKind;
+  params?: Record<string, unknown>;
+  criteria?: string | string[];
+  /** 评估器失败时是否仍然允许继续（默认 false：fail-closed 立即失败） */
+  failClosed?: boolean;
+}
+
+/** 步骤有界循环（#1620）：反复调用步骤直到 `until`/评估器通过或达到 `maxIterations` */
 export interface WorkflowStepLoopSpec {
   /** 最大迭代次数（>=1；耗尽 ⇒ 步骤失败 WORKFLOW_LOOP_EXHAUSTED） */
   maxIterations: number;
@@ -128,8 +208,17 @@ export interface WorkflowStepLoopSpec {
   maxDurationMs?: number;
   /** token 预算（累计 Provider 返回的 usage；超限 ⇒ WORKFLOW_LOOP_BUDGET_EXHAUSTED） */
   maxTokens?: number;
-  /** 终止条件（每轮执行后对含当前输出的 outputs 求值；成立 ⇒ 成功） */
-  until: WorkflowStepCondition;
+  /**
+   * 终止条件（每轮执行后对含当前输出的 outputs 求值；成立 ⇒ 成功）。
+   * 与 `evaluator`/`criteria` 至少声明一个；两者同时声明时需同时满足。
+   */
+  until?: WorkflowStepCondition;
+  /** 显式验收标准（传入评估器；也作为事件/UI 的 criteria 字段） */
+  criteria?: string | string[];
+  /** 评估器配置（evaluator-optimizer 收敛判定，失败反馈回灌下一轮） */
+  evaluator?: WorkflowStepEvaluatorSpec | string;
+  /** `evaluator` 的别名（与 issue 术语 evaluate gate 对齐） */
+  evaluate?: WorkflowStepEvaluatorSpec | string;
 }
 
 /** else 替代分支声明（#1620）：when 不满足时执行，共享原步骤 id 与 dependsOn */
@@ -168,6 +257,12 @@ export interface WorkflowStepSpec {
   outputSchema?: WorkflowOutputSchema;
   /** 程序化门（#1620）：对上游输出做断言；不通过 ⇒ 步骤失败（区别于 when 的跳过） */
   gate?: WorkflowStepCondition;
+  /** 显式验收标准（#1620；loop / evaluate 门共用） */
+  criteria?: string | string[];
+  /** 评估器门（#1620）：对步骤输出调用统一 evaluator；不通过 ⇒ 步骤失败（fail-closed） */
+  evaluate?: WorkflowStepEvaluatorSpec | string;
+  /** `evaluate` 的别名（评估器门） */
+  evaluator?: WorkflowStepEvaluatorSpec | string;
   /** 有界循环（#1620）：与 forEach 互斥；每轮输出会暂存供下一轮/until 读取 */
   loop?: WorkflowStepLoopSpec;
   /** 列表扇出（与 `$ref` 语法一致） */
@@ -316,6 +411,19 @@ export interface WorkflowStepIterationInfo {
   durationMs: number;
   tokens?: number;
   error?: string;
+  /** 本轮验收标准（评估型循环） */
+  criteria?: string[];
+  /** 原始判决词（如 APPROVE/REJECT/approve/reject） */
+  verdict?: string;
+  /** 规范化决策（approve/reject/escalate/unknown） */
+  decision?: 'approve' | 'reject' | 'escalate' | 'unknown';
+  /** 评估是否通过（缺省按 ok） */
+  passed?: boolean;
+  confidence?: number;
+  checks?: WorkflowEvaluationCheck[];
+  feedback?: string;
+  /** 本轮终止原因（passed / max_iterations / budget_exhausted / error / cancelled） */
+  stopReason?: WorkflowLoopStopReason;
 }
 
 /** 步骤结束上报（Provider → seam） */
@@ -328,6 +436,8 @@ export interface WorkflowStepEndReport {
   attempts?: number;
   /** 循环步骤每轮记录（非循环步骤缺省） */
   iterations?: WorkflowStepIterationInfo[];
+  /** 循环终止原因（非循环步骤缺省） */
+  stopReason?: WorkflowLoopStopReason;
 }
 
 /**
@@ -419,6 +529,10 @@ export interface WorkflowExecuteOptions {
    * 以让内层工具走同一权限/会话链）。
    */
   stepContext?: unknown;
+  /** 统一评估器回调（#1620）：loop.evaluator / evaluate 门使用；确定性测试可注入 fake */
+  evaluator?: WorkflowEvaluator;
+  /** `evaluator` 别名 */
+  evaluate?: WorkflowEvaluator;
 }
 
 /** 步骤级调用（Provider 实现 `invokeStep` 后由 seam 调度器逐/并发调用） */
@@ -434,6 +548,14 @@ export interface WorkflowStepInvocationContext {
   signal?: AbortSignal;
   /** 调用方透传上下文（如 ToolUseContext） */
   stepContext?: unknown;
+  /** 循环迭代序号（1 起；非循环步骤缺省） */
+  iteration?: number;
+  /** 上一轮评估反馈（feedback 回灌；首轮缺省） */
+  feedback?: string;
+  /** 本轮验收标准（评估型循环） */
+  criteria?: string[];
+  /** 评估历史（供评估器/下一轮使用） */
+  evaluationHistory?: WorkflowEvaluationHistoryEntry[];
 }
 
 /** Provider 可选上报的 token 用量（loop maxTokens 预算消费） */

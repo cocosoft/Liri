@@ -12,10 +12,20 @@
 
 import { resolveStepOutputRef } from './dataflow';
 import { validateWorkflowOutputValue } from './outputContract';
+import {
+  normalizeEvaluationCriteria,
+  normalizeWorkflowEvaluationResult,
+} from './evaluator';
 import type {
   WorkflowDefinition,
+  WorkflowEvaluationHistoryEntry,
+  WorkflowEvaluator,
+  WorkflowEvaluatorInput,
+  WorkflowLoopStopReason,
   WorkflowRunResult,
   WorkflowStepCondition,
+  WorkflowStepEvaluationResult,
+  WorkflowStepEvaluatorSpec,
   WorkflowStepInvocationContext,
   WorkflowStepOutcome,
   WorkflowStepReporter,
@@ -31,6 +41,32 @@ export interface StepInvocableProvider {
     step: WorkflowStepSpec,
     context: WorkflowStepInvocationContext
   ): Promise<{ output?: unknown; usage?: WorkflowStepUsage }>;
+  /** 可选评估器实现（#1620 统一 evaluator seam） */
+  evaluateStep?(
+    input: WorkflowEvaluatorInput
+  ):
+    | Promise<WorkflowStepEvaluationResult | unknown>
+    | WorkflowStepEvaluationResult
+    | unknown;
+}
+
+function resolveEvaluatorSpec(
+  value: WorkflowStepEvaluatorSpec | string | undefined
+): WorkflowStepEvaluatorSpec | undefined {
+  if (typeof value === 'string') return { tool: value };
+  return value;
+}
+
+function mergeCriteria(
+  ...values: Array<string | string[] | undefined>
+): string[] {
+  const out: string[] = [];
+  for (const value of values) {
+    for (const item of normalizeEvaluationCriteria(value) ?? []) {
+      if (!out.includes(item)) out.push(item);
+    }
+  }
+  return out;
 }
 
 function tokenUsageCount(usage: WorkflowStepUsage | undefined): number {
@@ -62,6 +98,7 @@ export interface WorkflowSchedulerInput {
   maxConcurrency: number;
   stepReporter?: WorkflowStepReporter;
   stepContext?: unknown;
+  evaluator?: WorkflowEvaluator;
 }
 
 class StepAbortedError extends Error {}
@@ -251,6 +288,7 @@ export async function runWorkflowScheduler(
     signal,
     stepReporter,
     stepContext,
+    evaluator,
   } = input;
   const maxConcurrency = Math.max(1, Math.floor(input.maxConcurrency));
 
@@ -291,6 +329,7 @@ export async function runWorkflowScheduler(
       error?: string;
       attempts?: number;
       iterations?: WorkflowStepIterationInfo[];
+      stopReason?: WorkflowLoopStopReason;
     }
   ): void => {
     stepReporter?.onStepEnd?.({
@@ -301,7 +340,90 @@ export async function runWorkflowScheduler(
       ...(opts?.iterations && opts.iterations.length > 0
         ? { iterations: opts.iterations }
         : {}),
+      ...(opts?.stopReason ? { stopReason: opts.stopReason } : {}),
     });
+  };
+
+  /** 调用统一评估器（注入回调 / Provider evaluateStep / 评估工具三选一） */
+  const invokeEvaluator = async (args: {
+    step: WorkflowStepSpec;
+    spec: WorkflowStepEvaluatorSpec | undefined;
+    iteration: number;
+    output: unknown;
+    criteria: string[];
+    history: WorkflowEvaluationHistoryEntry[];
+    feedback?: string;
+    vars?: Record<string, unknown>;
+    signal: AbortSignal;
+  }): Promise<WorkflowStepEvaluationResult> => {
+    const {
+      step,
+      spec,
+      iteration,
+      output,
+      criteria,
+      history,
+      feedback,
+      vars,
+      signal: evalSignal,
+    } = args;
+    const input: WorkflowEvaluatorInput = {
+      workflow: definition.name,
+      runId,
+      stepId: step.id,
+      step,
+      iteration,
+      output,
+      outputs,
+      criteria,
+      history: [...history],
+      ...(feedback !== undefined ? { feedback } : {}),
+      ...(vars !== undefined ? { vars } : {}),
+      signal: evalSignal,
+    };
+    let raw: unknown;
+    let usage: WorkflowStepUsage | undefined;
+    if (spec?.tool) {
+      const evaluatorStep: WorkflowStepSpec = {
+        id: `${step.id}__evaluate`,
+        description: `evaluate ${step.id}`,
+        tool: spec.tool,
+        ...(spec.kind !== undefined ? { kind: spec.kind } : {}),
+        params: {
+          criteria,
+          output,
+          iteration,
+          ...(feedback !== undefined ? { feedback } : {}),
+          ...(spec.params ?? {}),
+        },
+      };
+      const res = await provider.invokeStep(evaluatorStep, {
+        runId,
+        params,
+        outputs,
+        ...(vars !== undefined ? { vars } : {}),
+        stepContext,
+        signal: evalSignal,
+        iteration,
+        criteria,
+        ...(feedback !== undefined ? { feedback } : {}),
+        evaluationHistory: [...history],
+      });
+      raw = res.output;
+      usage = res.usage;
+    } else if (evaluator) {
+      raw = await evaluator(input);
+    } else if (provider.evaluateStep) {
+      raw = await provider.evaluateStep(input);
+    } else if (spec) {
+      // spec 存在（含 criteria）但没有任何评估器实现 ⇒ fail-closed
+      throw new Error('未提供评估器实现（evaluator/evaluateStep/评估工具均不可用）');
+    } else {
+      throw new Error('未提供评估器实现（evaluator/evaluateStep/评估工具均不可用）');
+    }
+    const normalized = normalizeWorkflowEvaluationResult(raw);
+    if (usage && !normalized.usage) normalized.usage = usage;
+    return normalized;
   };
 
   const skipWithoutTool = (step: WorkflowStepSpec, reason: string): void => {
@@ -392,171 +514,302 @@ export async function runWorkflowScheduler(
       }
     }
 
-    // 1.8) 有界循环（#1620）：until 成立即完成；耗尽 ⇒ 失败（WORKFLOW_LOOP_EXHAUSTED）
+    // 1.8) 有界循环（#1620）：until/评估器通过即完成；耗尽 ⇒ 失败（WORKFLOW_LOOP_EXHAUSTED）
+    //      评估型循环（evaluator-optimizer）：每轮生成 → 评估 → 反馈回灌下一轮。
     if (step.loop) {
-      const maxIterations = step.loop.maxIterations;
+      const loopSpec = step.loop;
+      const maxIterations = loopSpec.maxIterations;
+      const evalSpec = resolveEvaluatorSpec(
+        loopSpec.evaluator ??
+          loopSpec.evaluate ??
+          step.evaluator ??
+          step.evaluate
+      );
+      const criteria = mergeCriteria(
+        step.criteria,
+        loopSpec.criteria,
+        evalSpec?.criteria
+      );
+      const hasEvaluator = Boolean(
+        evalSpec || evaluator || provider.evaluateStep
+      );
       const loopStartedAt = Date.now();
       let totalAttempts = 0;
       let totalTokens = 0;
+      let lastFeedback: string | undefined;
+      const history: WorkflowEvaluationHistoryEntry[] = [];
       const iterations: WorkflowStepIterationInfo[] = [];
+
+      const failLoop = (
+        reason: string,
+        stopReason: WorkflowLoopStopReason
+      ): void => {
+        delete outputs[step.id];
+        status.set(step.id, 'failed');
+        failedSteps.push(step.id);
+        failureMessages.push(reason);
+        reportEnd(step, 'failed', {
+          error: reason,
+          attempts: totalAttempts,
+          iterations,
+          stopReason,
+        });
+        if (step.onError !== 'continue') {
+          hardFailure = true;
+          localAbort.abort();
+        }
+      };
+      const cancelLoop = (error: string): void => {
+        delete outputs[step.id];
+        status.set(step.id, 'cancelled');
+        reportEnd(step, 'cancelled', {
+          error,
+          attempts: totalAttempts,
+          iterations,
+          stopReason: 'cancelled',
+        });
+      };
+
       for (let iteration = 1; iteration <= maxIterations; iteration++) {
         const iterationStartedAt = Date.now();
+        const loopVars = {
+          iteration,
+          ...(lastFeedback !== undefined ? { feedback: lastFeedback } : {}),
+        };
         const res = await invokeWithPolicy(
           provider,
           step,
-          { runId, params, outputs, stepContext },
+          {
+            runId,
+            params,
+            outputs,
+            vars: loopVars,
+            stepContext,
+            iteration,
+            ...(criteria.length > 0 ? { criteria } : {}),
+            ...(lastFeedback !== undefined ? { feedback: lastFeedback } : {}),
+            evaluationHistory: [...history],
+          },
           combinedSignal
         );
         const iterationDurationMs = Date.now() - iterationStartedAt;
         const iterationTokens = tokenUsageCount(res.usage);
         totalAttempts += res.attempts;
         totalTokens += iterationTokens;
+        const baseRecord: WorkflowStepIterationInfo = {
+          iteration,
+          ok: false,
+          attempts: res.attempts,
+          durationMs: iterationDurationMs,
+          ...(iterationTokens > 0 ? { tokens: iterationTokens } : {}),
+          ...(criteria.length > 0 ? { criteria } : {}),
+        };
         if (res.kind === 'cancelled') {
           iterations.push({
-            iteration,
-            ok: false,
-            attempts: res.attempts,
-            durationMs: iterationDurationMs,
-            ...(iterationTokens > 0 ? { tokens: iterationTokens } : {}),
+            ...baseRecord,
             error: res.error ?? '已取消',
+            stopReason: 'cancelled',
           });
-          delete outputs[step.id];
-          status.set(step.id, 'cancelled');
-          reportEnd(step, 'cancelled', {
-            error: res.error,
-            attempts: totalAttempts,
-            iterations,
-          });
+          cancelLoop(res.error ?? '运行已取消');
           return;
         }
         if (res.kind === 'failed') {
           iterations.push({
-            iteration,
-            ok: false,
-            attempts: res.attempts,
-            durationMs: iterationDurationMs,
-            ...(iterationTokens > 0 ? { tokens: iterationTokens } : {}),
+            ...baseRecord,
             error: res.error ?? '未知错误',
+            stopReason: 'error',
           });
-          delete outputs[step.id];
-          const reason = `步骤 ${step.id}(${step.tool}) 循环迭代失败: ${res.error ?? '未知错误'}`;
-          status.set(step.id, 'failed');
-          failedSteps.push(step.id);
-          failureMessages.push(reason);
-          reportEnd(step, 'failed', {
-            error: reason,
-            attempts: totalAttempts,
-            iterations,
-          });
-          if (step.onError !== 'continue') {
-            hardFailure = true;
-            localAbort.abort();
-          }
+          failLoop(
+            `步骤 ${step.id}(${step.tool}) 循环迭代失败: ${res.error ?? '未知错误'}`,
+            'error'
+          );
           return;
         }
-        iterations.push({
-          iteration,
-          ok: true,
-          attempts: res.attempts,
-          durationMs: iterationDurationMs,
-          ...(iterationTokens > 0 ? { tokens: iterationTokens } : {}),
-        });
-        // 暂存本轮输出：until 可引用 steps.<id>.output，下一轮调用也可经 $ref 读取上一轮反馈
+
+        // 暂存本轮输出：until/评估器可引用 steps.<id>.output，下一轮调用也可经 $ref 读取上一轮反馈
         outputs[step.id] = res.output;
-        let done = false;
-        try {
-          done = evaluateCondition(step.loop.until, outputs);
-        } catch (error) {
-          // @ignore-catch — 循环条件解析失败已转为步骤 failed 并记入 failureMessages
-          delete outputs[step.id];
-          const message =
-            error instanceof Error ? error.message : String(error);
-          const reason = `步骤 ${step.id}(${step.tool}) 循环条件解析失败: ${message}`;
-          status.set(step.id, 'failed');
-          failedSteps.push(step.id);
-          failureMessages.push(reason);
-          reportEnd(step, 'failed', {
-            error: reason,
-            attempts: totalAttempts,
-            iterations,
-          });
-          if (step.onError !== 'continue') {
-            hardFailure = true;
-            localAbort.abort();
-          }
+        const record: WorkflowStepIterationInfo = {
+          ...baseRecord,
+          ok: true,
+        };
+        if (combinedSignal.aborted) {
+          record.ok = false;
+          record.error = '运行已取消';
+          record.stopReason = 'cancelled';
+          iterations.push(record);
+          cancelLoop('运行已取消');
           return;
+        }
+
+        let evaluation: WorkflowStepEvaluationResult | undefined;
+        if (hasEvaluator) {
+          try {
+            evaluation = await invokeEvaluator({
+              step,
+              spec: evalSpec,
+              iteration,
+              output: res.output,
+              criteria,
+              history,
+              ...(lastFeedback !== undefined ? { feedback: lastFeedback } : {}),
+              vars: loopVars,
+              signal: combinedSignal,
+            });
+          } catch (error) {
+            const message =
+              error instanceof Error ? error.message : String(error);
+            if (combinedSignal.aborted) {
+              record.ok = false;
+              record.error = message || '运行已取消';
+              record.stopReason = 'cancelled';
+              iterations.push(record);
+              cancelLoop(record.error);
+              return;
+            }
+            record.ok = false;
+            record.error = message;
+            record.stopReason = 'error';
+            iterations.push(record);
+            failLoop(
+              `步骤 ${step.id}(${step.tool}) 评估器失败(WORKFLOW_EVALUATOR_ERROR): ${message}`,
+              'error'
+            );
+            return;
+          }
+          const evalTokens = tokenUsageCount(evaluation.usage);
+          if (evalTokens > 0) {
+            totalTokens += evalTokens;
+            record.tokens = (record.tokens ?? 0) + evalTokens;
+          }
+          record.decision = evaluation.decision;
+          if (evaluation.verdict !== undefined) {
+            record.verdict = evaluation.verdict;
+          }
+          record.passed = evaluation.passed;
+          if (evaluation.confidence !== undefined) {
+            record.confidence = evaluation.confidence;
+          }
+          if (evaluation.checks !== undefined) {
+            record.checks = evaluation.checks;
+          }
+          if (evaluation.feedback !== undefined) {
+            record.feedback = evaluation.feedback;
+          }
+          if (evaluation.decision === 'unknown') {
+            record.ok = false;
+            record.error =
+              evaluation.feedback ?? '评估器未返回有效判定（fail-closed）';
+            record.stopReason = 'error';
+            iterations.push(record);
+            failLoop(
+              `步骤 ${step.id}(${step.tool}) 评估器失败(WORKFLOW_EVALUATOR_ERROR): ${record.error}`,
+              'error'
+            );
+            return;
+          }
+          if (combinedSignal.aborted) {
+            record.ok = false;
+            record.error = '运行已取消';
+            record.stopReason = 'cancelled';
+            iterations.push(record);
+            cancelLoop('运行已取消');
+            return;
+          }
+        }
+
+        let untilSatisfied = true;
+        if (loopSpec.until) {
+          try {
+            untilSatisfied = evaluateCondition(loopSpec.until, outputs);
+          } catch (error) {
+            // @ignore-catch — 循环条件解析失败已转为步骤 failed 并记入 failureMessages
+            const message =
+              error instanceof Error ? error.message : String(error);
+            record.ok = false;
+            record.error = message;
+            record.stopReason = 'error';
+            iterations.push(record);
+            failLoop(
+              `步骤 ${step.id}(${step.tool}) 循环条件解析失败: ${message}`,
+              'error'
+            );
+            return;
+          }
+        }
+        const evaluatorPassed = evaluation ? evaluation.passed : true;
+        const done = evaluatorPassed && untilSatisfied;
+        if (evaluation) {
+          history.push({
+            iteration,
+            output: res.output,
+            passed: evaluation.passed,
+            ...(evaluation.verdict !== undefined
+              ? { verdict: evaluation.verdict }
+              : {}),
+            decision: evaluation.decision,
+            ...(evaluation.confidence !== undefined
+              ? { confidence: evaluation.confidence }
+              : {}),
+            ...(evaluation.feedback !== undefined
+              ? { feedback: evaluation.feedback }
+              : {}),
+            ...(evaluation.checks !== undefined
+              ? { checks: evaluation.checks }
+              : {}),
+            ...(criteria.length > 0 ? { criteria } : {}),
+          });
         }
         if (done) {
+          record.stopReason = 'passed';
+          iterations.push(record);
           status.set(step.id, 'completed');
           completedSteps.push(step.id);
           reportEnd(step, 'completed', {
             attempts: totalAttempts,
             iterations,
+            stopReason: 'passed',
           });
           return;
         }
+        iterations.push(record);
+        if (evaluation) {
+          lastFeedback =
+            evaluation.feedback ??
+            `评估未通过（${evaluation.verdict ?? evaluation.decision}）`;
+        }
         if (
-          step.loop.maxDurationMs !== undefined &&
-          Date.now() - loopStartedAt >= step.loop.maxDurationMs
+          loopSpec.maxDurationMs !== undefined &&
+          Date.now() - loopStartedAt >= loopSpec.maxDurationMs
         ) {
-          delete outputs[step.id];
           const elapsed = Date.now() - loopStartedAt;
-          const reason =
+          record.stopReason = 'budget_exhausted';
+          failLoop(
             `步骤 ${step.id}(${step.tool}) 循环预算耗尽(WORKFLOW_LOOP_BUDGET_EXHAUSTED): ` +
-            `已耗时 ${elapsed}ms 达到 maxDurationMs=${step.loop.maxDurationMs}ms`;
-          status.set(step.id, 'failed');
-          failedSteps.push(step.id);
-          failureMessages.push(reason);
-          reportEnd(step, 'failed', {
-            error: reason,
-            attempts: totalAttempts,
-            iterations,
-          });
-          if (step.onError !== 'continue') {
-            hardFailure = true;
-            localAbort.abort();
-          }
+              `已耗时 ${elapsed}ms 达到 maxDurationMs=${loopSpec.maxDurationMs}ms`,
+            'budget_exhausted'
+          );
           return;
         }
         if (
-          step.loop.maxTokens !== undefined &&
-          totalTokens > step.loop.maxTokens
+          loopSpec.maxTokens !== undefined &&
+          totalTokens > loopSpec.maxTokens
         ) {
-          delete outputs[step.id];
-          const reason =
+          record.stopReason = 'budget_exhausted';
+          failLoop(
             `步骤 ${step.id}(${step.tool}) 循环预算耗尽(WORKFLOW_LOOP_BUDGET_EXHAUSTED): ` +
-            `已消耗 tokens ${totalTokens} 超过 maxTokens=${step.loop.maxTokens}`;
-          status.set(step.id, 'failed');
-          failedSteps.push(step.id);
-          failureMessages.push(reason);
-          reportEnd(step, 'failed', {
-            error: reason,
-            attempts: totalAttempts,
-            iterations,
-          });
-          if (step.onError !== 'continue') {
-            hardFailure = true;
-            localAbort.abort();
-          }
+              `已消耗 tokens ${totalTokens} 超过 maxTokens=${loopSpec.maxTokens}`,
+            'budget_exhausted'
+          );
           return;
         }
       }
-      delete outputs[step.id];
-      const reason =
+      const lastRecord = iterations[iterations.length - 1];
+      if (lastRecord) lastRecord.stopReason = 'max_iterations';
+      failLoop(
         `步骤 ${step.id}(${step.tool}) 循环耗尽(WORKFLOW_LOOP_EXHAUSTED): ` +
-        `达到最大迭代 ${maxIterations} 仍未满足 until 条件`;
-      status.set(step.id, 'failed');
-      failedSteps.push(step.id);
-      failureMessages.push(reason);
-      reportEnd(step, 'failed', {
-        error: reason,
-        attempts: totalAttempts,
-        iterations,
-      });
-      if (step.onError !== 'continue') {
-        hardFailure = true;
-        localAbort.abort();
-      }
+          `达到最大迭代 ${maxIterations} 仍未满足 until 条件`,
+        'max_iterations'
+      );
       return;
     }
 
@@ -698,6 +951,126 @@ export async function runWorkflowScheduler(
     );
     if (result.kind === 'ok') {
       outputs[step.id] = result.output;
+      // 3.5) 评估器门（#1620）：对步骤输出调用统一 evaluator，不通过 ⇒ 步骤失败（fail-closed）
+      if (step.evaluate !== undefined || step.evaluator !== undefined) {
+        const evalStartedAt = Date.now();
+        const evalSpec = resolveEvaluatorSpec(
+          step.evaluate ?? step.evaluator
+        );
+        const criteria = mergeCriteria(step.criteria, evalSpec?.criteria);
+        const evalIterations: WorkflowStepIterationInfo[] = [];
+        let evaluation: WorkflowStepEvaluationResult;
+        try {
+          evaluation = await invokeEvaluator({
+            step,
+            spec: evalSpec,
+            iteration: 1,
+            output: result.output,
+            criteria,
+            history: [],
+            signal: combinedSignal,
+          });
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : String(error);
+          if (combinedSignal.aborted) {
+            delete outputs[step.id];
+            status.set(step.id, 'cancelled');
+            reportEnd(step, 'cancelled', {
+              error: message || '运行已取消',
+              attempts: result.attempts,
+            });
+            return;
+          }
+          evalIterations.push({
+            iteration: 1,
+            ok: false,
+            attempts: result.attempts,
+            durationMs: Date.now() - evalStartedAt,
+            ...(criteria.length > 0 ? { criteria } : {}),
+            error: message,
+            stopReason: 'error',
+          });
+          delete outputs[step.id];
+          status.set(step.id, 'failed');
+          failedSteps.push(step.id);
+          const reason = `步骤 ${step.id}(${step.tool}) 评估器失败(WORKFLOW_EVALUATOR_ERROR): ${message}`;
+          failureMessages.push(reason);
+          reportEnd(step, 'failed', {
+            error: reason,
+            attempts: result.attempts,
+            iterations: evalIterations,
+            stopReason: 'error',
+          });
+          if (step.onError !== 'continue') {
+            hardFailure = true;
+            localAbort.abort();
+          }
+          return;
+        }
+        const record: WorkflowStepIterationInfo = {
+          iteration: 1,
+          ok: evaluation.decision !== 'unknown',
+          attempts: result.attempts,
+          durationMs: Date.now() - evalStartedAt,
+          ...(criteria.length > 0 ? { criteria } : {}),
+          decision: evaluation.decision,
+          ...(evaluation.verdict !== undefined
+            ? { verdict: evaluation.verdict }
+            : {}),
+          passed: evaluation.passed,
+          ...(evaluation.confidence !== undefined
+            ? { confidence: evaluation.confidence }
+            : {}),
+          ...(evaluation.checks !== undefined
+            ? { checks: evaluation.checks }
+            : {}),
+          ...(evaluation.feedback !== undefined
+            ? { feedback: evaluation.feedback }
+            : {}),
+        };
+        if (evaluation.decision === 'unknown' || !evaluation.passed) {
+          const message =
+            evaluation.feedback ??
+            (evaluation.decision === 'unknown'
+              ? '评估器未返回有效判定（fail-closed）'
+              : '评估门未通过');
+          record.error = message;
+          record.stopReason =
+            evaluation.decision === 'unknown' ? 'error' : undefined;
+          evalIterations.push(record);
+          delete outputs[step.id];
+          status.set(step.id, 'failed');
+          failedSteps.push(step.id);
+          const reason =
+            evaluation.decision === 'unknown'
+              ? `步骤 ${step.id}(${step.tool}) 评估器失败(WORKFLOW_EVALUATOR_ERROR): ${message}`
+              : `步骤 ${step.id}(${step.tool}) 评估门未通过(WORKFLOW_EVALUATOR_REJECTED): ${message}`;
+          failureMessages.push(reason);
+          reportEnd(step, 'failed', {
+            error: reason,
+            attempts: result.attempts,
+            iterations: evalIterations,
+            stopReason:
+              evaluation.decision === 'unknown' ? 'error' : undefined,
+          });
+          if (step.onError !== 'continue') {
+            hardFailure = true;
+            localAbort.abort();
+          }
+          return;
+        }
+        record.stopReason = 'passed';
+        evalIterations.push(record);
+        status.set(step.id, 'completed');
+        completedSteps.push(step.id);
+        reportEnd(step, 'completed', {
+          attempts: result.attempts,
+          iterations: evalIterations,
+          stopReason: 'passed',
+        });
+        return;
+      }
       status.set(step.id, 'completed');
       completedSteps.push(step.id);
       reportEnd(step, 'completed', { attempts: result.attempts });

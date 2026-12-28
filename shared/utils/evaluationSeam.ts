@@ -126,3 +126,162 @@ export function isEvaluationApproved(
 ): boolean {
   return evaluation.decision === 'approve';
 }
+
+const APPROVE_WORDS = new Set([
+  'approve',
+  'approved',
+  'pass',
+  'passed',
+  'ok',
+  'yes',
+  'achieved',
+  'success',
+]);
+const REJECT_WORDS = new Set([
+  'reject',
+  'rejected',
+  'fail',
+  'failed',
+  'no',
+  'not_achieved',
+  'failure',
+]);
+const ESCALATE_WORDS = new Set([
+  'escalate',
+  'escalated',
+  'unknown',
+  'unverified',
+  'uncertain',
+]);
+
+function toDecision(token: unknown): EvaluationDecision | undefined {
+  if (typeof token !== 'string') return undefined;
+  const normalized = token.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (APPROVE_WORDS.has(normalized)) return 'approve';
+  if (REJECT_WORDS.has(normalized)) return 'reject';
+  if (ESCALATE_WORDS.has(normalized)) return 'escalate';
+  return undefined;
+}
+
+export interface ParsedEvaluationVerdictFields {
+  /** 是否解析出明确结论（verdict/pass/decision/achieved 任一可识别） */
+  recognized: boolean;
+  /** 是否来自显式布尔/结构化判定（供 fail-closed 诊断区分） */
+  explicit: boolean;
+  decision?: EvaluationDecision;
+  passed?: boolean;
+  verdict?: string;
+  feedback?: string;
+  confidence?: number;
+  checks?: NormalizedEvaluationCheck[];
+}
+
+/**
+ * 统一从已解析的 JSON 对象中提取评估结论字段（#1620）。
+ * 兼容 VerifierAgent `{verdict,confidence,checks,feedback}`、AgentSwarm `{pass,feedback}`、
+ * AlwaysOn `{achieved,reason}` 三种历史形状；无明确结论时 `recognized:false`。
+ */
+export function parseEvaluationVerdictFields(
+  record: Record<string, unknown>
+): ParsedEvaluationVerdictFields {
+  let decision: EvaluationDecision | undefined;
+  let explicit = false;
+  let verdict: string | undefined;
+
+  if (typeof record.verdict === 'string') {
+    verdict = record.verdict;
+    decision = toDecision(record.verdict);
+    if (decision) {
+      if (record.verdict.trim().toUpperCase() === 'APPROVE') decision = 'approve';
+      if (record.verdict.trim().toUpperCase() === 'REJECT') decision = 'reject';
+      if (record.verdict.trim().toUpperCase() === 'ESCALATE') {
+        decision = 'escalate';
+      }
+      explicit = true;
+    }
+  }
+  if (decision === undefined && typeof record.decision === 'string') {
+    verdict = verdict ?? record.decision;
+    decision = toDecision(record.decision);
+    if (decision) explicit = true;
+  }
+  if (decision === undefined && typeof record.achieved === 'string') {
+    verdict = verdict ?? record.achieved;
+    decision = toDecision(record.achieved);
+    if (decision) explicit = true;
+  }
+
+  let booleanPass: boolean | undefined;
+  for (const key of ['passed', 'pass', 'ok', 'approved', 'success']) {
+    if (typeof record[key] === 'boolean') {
+      booleanPass = record[key] as boolean;
+      break;
+    }
+  }
+  if (booleanPass !== undefined) {
+    explicit = true;
+    if (decision === undefined) {
+      decision = booleanPass ? 'approve' : 'reject';
+    } else if (booleanPass === false && decision === 'approve') {
+      decision = 'reject';
+    } else if (booleanPass === true && decision !== 'approve') {
+      decision = 'reject';
+    }
+    if (verdict === undefined) verdict = booleanPass ? 'passed' : 'failed';
+  }
+
+  const confidence =
+    typeof record.confidence === 'number' &&
+    Number.isFinite(record.confidence)
+      ? Math.max(0, Math.min(1, record.confidence))
+      : undefined;
+
+  let feedback: string | undefined;
+  for (const key of ['feedback', 'reason', 'message', 'detail']) {
+    const v = record[key];
+    if (typeof v === 'string' && v.trim() !== '') {
+      feedback = v.trim();
+      break;
+    }
+  }
+
+  let checks: NormalizedEvaluationCheck[] | undefined;
+  if (Array.isArray(record.checks)) {
+    const parsed: NormalizedEvaluationCheck[] = [];
+    for (const entry of record.checks) {
+      if (
+        !entry ||
+        typeof entry !== 'object' ||
+        Array.isArray(entry)
+      ) {
+        continue;
+      }
+      const rec = entry as Record<string, unknown>;
+      const item =
+        typeof rec.item === 'string'
+          ? rec.item
+          : typeof rec.name === 'string'
+            ? rec.name
+            : undefined;
+      const passedRaw = rec.passed ?? rec.ok;
+      if (typeof item !== 'string' || item.trim() === '') continue;
+      if (typeof passedRaw !== 'boolean') continue;
+      parsed.push({ item: item.trim(), passed: passedRaw });
+    }
+    if (parsed.length > 0) checks = parsed;
+  }
+
+  if (decision === undefined) {
+    return { recognized: false, explicit: false };
+  }
+  return {
+    recognized: true,
+    explicit,
+    decision,
+    passed: decision === 'approve',
+    ...(verdict !== undefined ? { verdict } : {}),
+    ...(feedback !== undefined ? { feedback } : {}),
+    ...(confidence !== undefined ? { confidence } : {}),
+    ...(checks !== undefined ? { checks } : {}),
+  };
+}

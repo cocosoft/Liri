@@ -113,8 +113,74 @@ export function templateToDefinition(
         ? { outputSchema: { ...step.outputSchema } }
         : {}),
       ...(step.gate !== undefined ? { gate: { ...step.gate } } : {}),
+      ...(step.criteria !== undefined
+        ? {
+            criteria: Array.isArray(step.criteria)
+              ? [...step.criteria]
+              : step.criteria,
+          }
+        : {}),
+      ...(step.evaluate !== undefined
+        ? {
+            evaluate:
+              typeof step.evaluate === 'string'
+                ? step.evaluate
+                : {
+                    ...step.evaluate,
+                    ...(step.evaluate.params !== undefined
+                      ? { params: { ...step.evaluate.params } }
+                      : {}),
+                  },
+          }
+        : {}),
+      ...(step.evaluator !== undefined
+        ? {
+            evaluator:
+              typeof step.evaluator === 'string'
+                ? step.evaluator
+                : {
+                    ...step.evaluator,
+                    ...(step.evaluator.params !== undefined
+                      ? { params: { ...step.evaluator.params } }
+                      : {}),
+                  },
+          }
+        : {}),
       ...(step.loop !== undefined
-        ? { loop: { ...step.loop, until: { ...step.loop.until } } }
+        ? {
+            loop: {
+              ...step.loop,
+              ...(step.loop.until !== undefined
+                ? { until: { ...step.loop.until } }
+                : {}),
+              ...(step.loop.evaluator !== undefined
+                ? {
+                    evaluator:
+                      typeof step.loop.evaluator === 'string'
+                        ? step.loop.evaluator
+                        : {
+                            ...step.loop.evaluator,
+                            ...(step.loop.evaluator.params !== undefined
+                              ? { params: { ...step.loop.evaluator.params } }
+                              : {}),
+                          },
+                  }
+                : {}),
+              ...(step.loop.evaluate !== undefined
+                ? {
+                    evaluate:
+                      typeof step.loop.evaluate === 'string'
+                        ? step.loop.evaluate
+                        : {
+                            ...step.loop.evaluate,
+                            ...(step.loop.evaluate.params !== undefined
+                              ? { params: { ...step.loop.evaluate.params } }
+                              : {}),
+                          },
+                  }
+                : {}),
+            },
+          }
         : {}),
       ...(step.forEach !== undefined
         ? {

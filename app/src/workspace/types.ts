@@ -18,6 +18,7 @@ import type {
   WorkflowOutputSchema,
   WorkflowStepBranchSpec,
   WorkflowStepCondition,
+  WorkflowStepEvaluatorSpec,
   WorkflowStepLoopSpec,
 } from '@openliri/workflow';
 
@@ -597,7 +598,13 @@ export interface WorkflowStep {
   outputSchema?: WorkflowOutputSchema;
   /** 程序化门（#1620）：对上游输出断言；不通过 ⇒ 步骤失败（区别于 when 的跳过） */
   gate?: WorkflowStepCondition;
-  /** 有界循环（#1620）：反复执行直到 until 成立或达到 maxIterations（与 forEach 互斥） */
+  /** 显式验收标准（#1620；loop / evaluate 门共用） */
+  criteria?: string | string[];
+  /** 评估器门（#1620）：对步骤输出调用统一 evaluator；不通过 ⇒ 步骤失败（fail-closed） */
+  evaluate?: WorkflowStepEvaluatorSpec | string;
+  /** `evaluate` 的别名（评估器门） */
+  evaluator?: WorkflowStepEvaluatorSpec | string;
+  /** 有界循环（#1620）：反复执行直到 until/评估器通过或达到 maxIterations（与 forEach 互斥） */
   loop?: WorkflowStepLoopSpec;
   /** 列表扇出（引用数组，每项各执行一次；aggregate 决定失败聚合策略） */
   forEach?: WorkflowForEachSpec;

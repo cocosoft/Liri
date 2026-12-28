@@ -526,9 +526,10 @@ export class TranslationService {
       },
     ];
 
+    let response: ChatResponse;
     try {
       const trackStart = Date.now();
-      const response = await provider.chat(messages, {
+      response = await provider.chat(messages, {
         model: modelName,
         temperature: 0.1,
         maxTokens: 512,
@@ -543,42 +544,60 @@ export class TranslationService {
       // G-2/K：同上（备选翻译同属非 chat 管线）
       // 债四「换算接线」（2026-10-13）：带上本轮模型 ⇒ 金额台账可取价换算
       recordDailyBudgetFromUsage(response.usage, undefined, modelName);
-
-      const rawOutput = (response.content || '').trim();
-
-      // 尝试提取 JSON 数组
-      const jsonMatch = rawOutput.match(/\[[\s\S]*\]/);
-      if (!jsonMatch) {
-        logger.warning('备选翻译响应格式异常', {
-          rawOutput: rawOutput.slice(0, 200),
-        });
-        return { alternatives: [] };
-      }
-
-      const parsed = JSON.parse(jsonMatch[0]) as Array<{
-        translation: string;
-        pos?: string;
-        score: number;
-      }>;
-
-      const alternatives = parsed
-        .filter((a) => a.translation && typeof a.translation === 'string')
-        .map((a) => ({
-          translation: a.translation,
-          pos: a.pos,
-          score: typeof a.score === 'number' ? a.score : 0.5,
-        }))
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 5);
-
-      return { alternatives };
     } catch (err) {
       await handleError(err, {
         module: 'ai:translation',
         action: 'getAlternatives',
       });
+      throw new AppError(
+        `备选翻译模型调用失败: ${(err as Error).message}`,
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        'TRANSLATION_PROVIDER_ERROR'
+      );
+    }
+
+    const rawOutput = (response.content || '').trim();
+
+    // 尝试提取 JSON 数组
+    const jsonMatch = rawOutput.match(/\[[\s\S]*\]/);
+    if (!jsonMatch) {
+      logger.warning('备选翻译响应格式异常', {
+        rawOutput: rawOutput.slice(0, 200),
+      });
       return { alternatives: [] };
     }
+
+    let parsed: Array<{
+      translation: string;
+      pos?: string;
+      score: number;
+    }>;
+    try {
+      parsed = JSON.parse(jsonMatch[0]) as Array<{
+        translation: string;
+        pos?: string;
+        score: number;
+      }>;
+    } catch (parseErr) {
+      logger.warning('备选翻译响应 JSON 解析失败', {
+        rawOutput: rawOutput.slice(0, 200),
+        error: parseErr instanceof Error ? parseErr.message : String(parseErr),
+      });
+      return { alternatives: [] };
+    }
+
+    const alternatives = parsed
+      .filter((a) => a.translation && typeof a.translation === 'string')
+      .map((a) => ({
+        translation: a.translation,
+        pos: a.pos,
+        score: typeof a.score === 'number' ? a.score : 0.5,
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5);
+
+    return { alternatives };
   }
 }
 

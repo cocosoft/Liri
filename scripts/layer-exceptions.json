@@ -46,7 +46,9 @@
     {"id":"FSZ-M024","ruleId":"R04-001","file":"app/src/infrastructure/http/handlers/project-handlers.ts","lines":803,"reason":"合并 integrate/ptc-into-main 与 main 架构拆分时保留了集成侧旧单体实现（含最新校验修复），待按 main 拆分模块回移后拆分","owner":"@arch-lead","expiresAt":"2027-01-31"},
     {"id":"FSZ-M025","ruleId":"R04-001","file":"app/src/workspace/ProjectStore.ts","lines":802,"reason":"合并 integrate/ptc-into-main 与 main 架构拆分时保留了集成侧旧单体实现（含最新校验修复），待按 main 拆分模块回移后拆分","owner":"@arch-lead","expiresAt":"2027-01-31"},
     {"id":"FSZ-M026","ruleId":"R04-001","file":"packages/query/src/query/TAORLoop.ts","lines":2026,"reason":"合并 main 架构拆分与集成分支后仍保留的单体实现，待按 main 拆分模块回移后拆分","owner":"@arch-lead","expiresAt":"2027-01-31"},
-    {"id":"FSZ-M027","ruleId":"R04-001","file":"packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts","lines":2459,"reason":"合并 main 架构拆分与集成分支后仍保留的单体实现，待按 main 拆分模块回移后拆分","owner":"@arch-lead","expiresAt":"2027-01-31"}
+    {"id":"FSZ-M027","ruleId":"R04-001","file":"packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts","lines":2459,"reason":"合并 main 架构拆分与集成分支后仍保留的单体实现，待按 main 拆分模块回移后拆分","owner":"@arch-lead","expiresAt":"2027-01-31"},
+    {"id":"FSZ-M028","ruleId":"R04-001","file":"client/src/i18n/locales/en/settings.ts","lines":2020,"reason":"合并集成分支后超 2000 行的 i18n 文案文件，待拆分文案段落后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"},
+    {"id":"FSZ-M029","ruleId":"R04-001","file":"client/src/components/views/office/OfficeCalendarPage.tsx","lines":2019,"reason":"合并集成分支后超 2000 行的日历页面组件，待拆分视图子组件后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"}
   ],
   "barrelExceptions": [],
   "tinyFileExceptions": [

@@ -132,6 +132,11 @@ export async function startPcmCollector(
     } catch {
       // @ignore-catch — 初始化失败清理阶段忽略 close 错误
     }
+    try {
+      stopTracks();
+    } catch {
+      // @ignore-catch — 初始化失败清理阶段忽略停止轨道错误
+    }
     throw err;
   }
 }

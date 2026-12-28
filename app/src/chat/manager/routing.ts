@@ -52,21 +52,90 @@ export function hashMessage(message: string): number {
   return hash % 100;
 }
 
+/** 统一路由模式（#1619：每轮 RouteDecision 的唯一取值域） */
+export type RouteDecisionMode = 'plan_driven' | 'code_mode' | 'standard';
+
+export interface RouteDecision {
+  /** 优先展示的编排模式：code_mode 命中 > plan_driven 快速路径 > standard */
+  mode: RouteDecisionMode;
+  /** 结构化决策原因（可观测/回放，不靠文案匹配） */
+  reasons: string[];
+  complexity: string;
+  dangerousTool: boolean;
+  planDrivenEligible: boolean;
+  codeModeEnabled: boolean;
+  codeModeHit: boolean;
+  codeModeTrafficPercent: number;
+  codeModeHash: number;
+}
+
+function computeRouteDecision(message: string): RouteDecision {
+  const policy = resolveFastPathPolicy();
+  const complexity = classifyTaskComplexity(
+    message,
+    policy.maxSimpleTaskLength
+  );
+  const dangerousTool = hasDangerousToolIntent(
+    message,
+    policy.dangerousIntentPatterns
+  );
+  const planDrivenEligible = isEligibleForFastPath(message, policy);
+  const codeModeEnabled = coreFeature('CODE_MODE');
+  const percent = codeModeTrafficPercent();
+  const hash = hashMessage(message);
+  const codeModeHit =
+    codeModeEnabled &&
+    (percent >= 100 || (percent > 0 && hash < percent));
+  const mode: RouteDecisionMode = codeModeHit
+    ? 'code_mode'
+    : planDrivenEligible
+      ? 'plan_driven'
+      : 'standard';
+  const reasons: string[] = [];
+  reasons.push(codeModeEnabled ? 'code_mode_enabled' : 'code_mode_disabled');
+  if (codeModeEnabled) {
+    reasons.push(
+      percent >= 100
+        ? 'code_mode_traffic_all'
+        : percent <= 0
+          ? 'code_mode_traffic_zero'
+          : `code_mode_hash:${hash}<${percent}`
+    );
+  }
+  reasons.push(
+    planDrivenEligible ? 'fast_path_eligible' : 'fast_path_ineligible'
+  );
+  if (dangerousTool) reasons.push('dangerous_tool');
+  return {
+    mode,
+    reasons,
+    complexity,
+    dangerousTool,
+    planDrivenEligible,
+    codeModeEnabled,
+    codeModeHit,
+    codeModeTrafficPercent: percent,
+    codeModeHash: hash,
+  };
+}
+
+/** 每轮统一路由决策（#1619；纯函数、无状态、可回放） */
+export function resolveRouteDecision(message: string): RouteDecision {
+  return computeRouteDecision(message);
+}
+
 /**
  * 是否走 PlanDrivenLoop（复杂任务编排）。
  *
  * T-②05（2026-10-03）：判据改为**配置驱动**（GlobalConfig.fastPath；缺省回退原冻结基线）。
  */
 export function shouldUsePlanDrivenLoop(message: string): boolean {
-  const policy = resolveFastPathPolicy();
-  if (!isEligibleForFastPath(message, policy)) {
+  const decision = computeRouteDecision(message);
+  if (!decision.planDrivenEligible) {
     logger.debug('PlanDrivenLoop 分流：复杂度门/危险工具筛除', {
       messagePreview: message.slice(0, 50),
-      complexity: classifyTaskComplexity(message, policy.maxSimpleTaskLength),
-      dangerousTool: hasDangerousToolIntent(
-        message,
-        policy.dangerousIntentPatterns
-      ),
+      complexity: decision.complexity,
+      dangerousTool: decision.dangerousTool,
     });
     return false;
   }
@@ -80,17 +149,15 @@ export function shouldUsePlanDrivenLoop(message: string): boolean {
  * 工具注册/模型显式选择 code_run 不受此函数控制（优先级更高）。
  */
 export function shouldUseCodeMode(message: string): boolean {
-  if (!coreFeature('CODE_MODE')) return false;
-  const percent = codeModeTrafficPercent();
-  if (percent >= 100) return true;
-  if (percent <= 0) return false;
-  const hash = hashMessage(message);
-  const shouldUse = hash < percent;
+  const decision = computeRouteDecision(message);
+  if (!decision.codeModeEnabled) return false;
+  if (decision.codeModeTrafficPercent >= 100) return true;
+  if (decision.codeModeTrafficPercent <= 0) return false;
   logger.info('Code Mode 分流', {
     messagePreview: message.slice(0, 50),
-    hash,
-    trafficPercent: percent,
-    shouldUse,
+    hash: decision.codeModeHash,
+    trafficPercent: decision.codeModeTrafficPercent,
+    shouldUse: decision.codeModeHit,
   });
-  return shouldUse;
+  return decision.codeModeHit;
 }

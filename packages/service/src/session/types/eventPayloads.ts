@@ -104,6 +104,22 @@ export const REQUEST_END_OUTCOMES: readonly RequestEndOutcome[] =
  */
 export interface LiriEventMap {
   /** 新一轮对话开始 */
+  /** 每轮统一路由决策（#1619，log-only；每轮收尾写入，供回放/遥测） */
+  "route/decision": {
+    /** 用户输入预览（≤160 字符） */
+    messagePreview: string;
+    mode: "plan_driven" | "code_mode" | "standard";
+    reasons: string[];
+    complexity: string;
+    dangerousTool: boolean;
+    planDrivenEligible: boolean;
+    codeModeEnabled: boolean;
+    codeModeHit: boolean;
+    codeModeTrafficPercent: number;
+    codeModeHash: number;
+    decidedAt: number;
+  };
+
   "turn/start": {
     /** Turn 编号（从 1 开始） */
     turn: number;

@@ -37,6 +37,7 @@ import EstopPanel from "../settings/EstopPanel";
 import RouterConfigPanel from "../settings/RouterConfigPanel";
 import VfsMountsPanel from "../settings/VfsMountsPanel";
 import ToolsPanel from "../settings/ToolsPanel";
+import HarnessPolicyPanel from "../settings/HarnessPolicyPanel";
 import ModulesPanel from "../settings/ModulesPanel";
 import { useSettingsPanelStore } from "@/stores/settingsPanelStore";
 import type { BackendStatus } from "../../types";
@@ -127,6 +128,12 @@ const NAV_GROUPS: NavGroup[] = [
         id: "tools",
         labelKey: "settings.tools",
         icon: WrenchIcon,
+      },
+      {
+        // 2026-12-28 Freehand 对标：Harness 策略（提示词档位/计量表/主动压缩/命令超时）
+        id: "harness",
+        labelKey: "settings.harness",
+        icon: SlidersIcon,
       },
     ],
   },
@@ -253,6 +260,7 @@ const PAGE_DESCRIPTION_KEYS: Record<string, string> = {
   ingest: "settings.desc.ingest",
   vfs: "settings.desc.vfs",
   tools: "settings.desc.tools",
+  harness: "settings.desc.harness",
 };
 
 /** 获取所有导航项 */
@@ -1096,6 +1104,13 @@ function SettingsPage() {
         return <VfsMountsPanel isDark={isDark} />;
       case "tools":
         return <ToolsPanel isDark={isDark} />;
+      case "harness":
+        return (
+          <HarnessPolicyPanel
+            isDark={isDark}
+            onOpenTools={() => switchNav("tools")}
+          />
+        );
       case "modules":
         return <ModulesPanel isDark={isDark} />;
       case "memory":

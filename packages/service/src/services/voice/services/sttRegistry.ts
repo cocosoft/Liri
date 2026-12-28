@@ -590,6 +590,24 @@ export class STTRegistry {
    * @param config 缓存配置（部分字段）
    */
   static configureCache(config: Partial<STTCacheConfig>): void {
+    if (
+      config.maxEntries !== undefined &&
+      (!Number.isInteger(config.maxEntries) || config.maxEntries < 0)
+    ) {
+      throw new RangeError('maxEntries 必须为非负整数');
+    }
+    if (
+      config.ttlMs !== undefined &&
+      (!Number.isFinite(config.ttlMs) || config.ttlMs <= 0)
+    ) {
+      throw new RangeError('ttlMs 必须为正数');
+    }
+    if (
+      config.minAudioSize !== undefined &&
+      (!Number.isFinite(config.minAudioSize) || config.minAudioSize < 0)
+    ) {
+      throw new RangeError('minAudioSize 必须为非负数');
+    }
     STTRegistry.defaultInstance.sttCache = new STTCache(config);
   }
 

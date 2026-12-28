@@ -15,4 +15,17 @@ describe("侧栏置顶/批量分区失败提示（Issue #1787）", () => {
     expect(src).toContain('t("chat.updateSectionFailed")');
     expect(src).toContain("toastError(new Error(message))");
   });
+
+  it("Issue #1792 归档加载失败展示错误态并可重试", () => {
+    const src = readFileSync(
+      resolve(
+        process.cwd(),
+        "src/components/ChatArea/SessionHistorySidebar.tsx"
+      ),
+      "utf8"
+    );
+    expect(src).toContain("archivedError");
+    expect(src).toContain("setArchivedRefreshNonce((value) => value + 1)");
+    expect(src).toContain('filterTab === "archived" && archivedError');
+  });
 });

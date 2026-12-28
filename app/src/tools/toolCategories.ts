@@ -37,6 +37,8 @@ import { getRuntimeToolMeta } from './runtimeToolMeta';
 import type { FeatureFlag } from '@openliri/kernel';
 // 2026-11-16：用户可配门控（设置页可关）—— 只取叶子模块，不拉整个 query barrel
 import { resolveFeatureGate } from '@modules/query/featureGate';
+// P1-2（#1820）：lean 工具面常驻名单（与工具栏/计量的单一事实源）
+import { isLeanResidentTool } from './toolSurfaceProfile';
 
 const logger = getLogger('tools:categories');
 
@@ -789,6 +791,26 @@ function isEvalVisibleTool(toolName: string): boolean {
     };
   }
   return evalAllowMemo.names.has(toolName);
+}
+
+/**
+ * P1-2（#1820）：`lean` 工具面基线可见性（与 `selectToolsForTurn` 的 lean 分支同源）。
+ *
+ * 规则：常驻名单（`getLeanToolNames()`，受能力包 kill-switch 约束）∪ 显式能力类别
+ * （带图/生图/profile 的 `extraCategories`）∪ 评测领域放行（`LIRI_EVAL_DOMAIN_TOOLS`）。
+ * 其余（office / media / knowledge_ 系 / team_ 系 / channel / web 等长尾）不常驻，可经 `tool_search` 发现；
+ * 用户 `on` 覆写与重放路径在调用方叠加（本函数不读覆写）。
+ */
+export function isLeanSurfaceIncluded(
+  toolName: string,
+  extraCategories: readonly ToolCategory[] = [],
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  if (extraCategories.includes(getToolCategory(toolName))) return true;
+  if (isLeanResidentTool(toolName, platform)) {
+    return !isToolInDisabledCapabilityPack(toolName);
+  }
+  return isEvalVisibleTool(toolName);
 }
 
 // ============================================================

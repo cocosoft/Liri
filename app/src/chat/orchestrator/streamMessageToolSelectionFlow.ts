@@ -138,8 +138,12 @@ export function selectAndObserveToolDefinitions(
       : {}),
     ...(surface !== undefined ? { surface } : {}),
   });
-  // `minimal` 档不套用任务裁剪 ⇒ 该提升只影响 taskType 观测，不再宣称"提升 coding 集"
-  if (selection.promotedByExecutionIntent && surface !== 'minimal') {
+  // `minimal` / `lean` 档不套用任务裁剪 ⇒ 该提升只影响 taskType 观测，不再宣称"提升 coding 集"
+  if (
+    selection.promotedByExecutionIntent &&
+    surface !== 'minimal' &&
+    surface !== 'lean'
+  ) {
     logger.info('streamMessage:tools — 项目执行意图提升 coding 集', {
       sessionId: session.id,
       projectId: String(sessionMeta?.projectId),
@@ -150,7 +154,9 @@ export function selectAndObserveToolDefinitions(
     logger.info(
       surface === 'minimal'
         ? 'streamMessage:tools — 工具面 minimal：只下发核心工具（其余可 tool_search 发现）'
-        : 'streamMessage:tools — 按任务裁剪工具集',
+        : surface === 'lean'
+          ? 'streamMessage:tools — 工具面 lean：只下发常驻核心与任务/记忆/技能工具（长尾可 tool_search 发现）'
+          : 'streamMessage:tools — 按任务裁剪工具集',
       {
         sessionId: session.id,
         taskType: selection.taskType ?? 'default',

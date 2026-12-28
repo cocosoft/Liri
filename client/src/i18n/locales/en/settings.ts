@@ -819,8 +819,9 @@ const enSettings = {
       "{{total}} tools: {{visible}} visible to the model, of which {{forcedOn}} forced on; {{conditional}} not wired (override has no effect)",
     toolsSurface: "Tool surface",
     toolsSurfaceDesc:
-      "Minimal: only the 9 core tools are disclosed (find the rest via tool_search). Standard: keep the current default surface (12–13). Full: lift the default-disclosure narrowing, still bounded by task categories and budget. Takes effect from the next turn.",
+      "Minimal: only the 9 core tools are disclosed (find the rest via tool_search). Frontier lean: core plus task/memory/skill residents; long-tail tools via tool_search. Standard: keep the current default surface (12–15). Full: lift the default-disclosure narrowing, still bounded by task categories and budget. Takes effect from the next turn.",
     toolsSurfaceMinimal: "Minimal",
+    toolsSurfaceLean: "Frontier lean",
     toolsSurfaceStandard: "Standard",
     toolsSurfaceFull: "Full",
     toolsGrouping: "Group by",
@@ -876,6 +877,8 @@ const enSettings = {
       "Current task type does not include this category",
     toolsReasonNotInDefaultDisclosure:
       "Not disclosed by default (find it via tool_search, then call it)",
+    toolsReasonNotInLeanSurface:
+      "Not sent in frontier-lean mode (discover via tool_search)",
     toolsReasonNotInMinimalSurface:
       "Not disclosed in the minimal surface (find it via tool_search, then call it)",
     toolsReasonCapabilityPackOff:

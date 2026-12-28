@@ -309,8 +309,9 @@ describe("P3 原因穷尽映射", () => {
     "unregistered-category",
     "not-in-task-whitelist",
     "not-in-default-disclosure",
-    // C2（2026-11-21）：工具面 minimal 档
+    // C2（2026-11-21）：工具面 minimal 档；P1-2（#1820）：工具面 lean 档
     "not-in-minimal-surface",
+    "not-in-lean-surface",
     // #541：能力包关闭 / 严格披露预算截断
     "capability-pack-off",
     "not-in-disclosure-budget",
@@ -321,7 +322,7 @@ describe("P3 原因穷尽映射", () => {
     "user-on-bypass",
   ];
 
-  it("12 个原因各有文案键与色调（均以 settings. 起头）", () => {
+  it("13 个原因各有文案键与色调（均以 settings. 起头）", () => {
     expect(Object.keys(TOOL_VISIBILITY_REASON_KEYS).sort()).toEqual(
       [...ALL_REASONS].sort(),
     );

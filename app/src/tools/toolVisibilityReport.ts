@@ -58,6 +58,7 @@ import {
   getCapabilityPackOf,
   getTaskToolCategories,
   getToolCategory,
+  isLeanSurfaceIncluded,
   isMandatoryTool,
   isOutsideDefaultDisclosure,
   isToolInDisabledCapabilityPack,
@@ -227,6 +228,8 @@ export interface ResolveToolVisibilityOptions {
   /**
    * C2（2026-11-21）：运行时工具面档位（`settings.toolSurface`）。缺省 `standard` ⇒ 与改动前一致。
    * - `minimal` ⇒ 可见性一律按 **L0 核心集**判定（不看任务白名单），其余给 `not-in-minimal-surface`；
+   * - `lean`（#1820）⇒ 按常驻核心 + 任务/记忆/技能扩展判定（保留显式能力类别与评测领域门），
+   *   其余给 `not-in-lean-surface`；
    * - `full` ⇒ 判定时忽略默认披露白名单（任务类别仍生效）。
    */
   surface?: ToolSurfaceProfile;
@@ -281,7 +284,19 @@ function explainBaselineVisibility(ctx: BaselineVisibilityContext): {
   } = ctx;
   const reasons: ToolVisibilityReason[] = [];
   let visible: boolean;
-  if (coreNames) {
+  if (surface === 'lean') {
+    // P1-2（#1820）：lean 档与 `selectToolsForTurn` 同源（常驻 ∪ 显式能力类别 ∪ 评测领域门）
+    const included = isLeanSurfaceIncluded(name, extraCategories);
+    if (isMandatoryTool(name)) {
+      reasons.push('mandatory');
+      if (!included) reasons.push('not-in-lean-surface');
+    } else if (ARCHIVED_MISC_TOOLS.has(name)) {
+      reasons.push('archived');
+    } else if (!included) {
+      reasons.push('not-in-lean-surface');
+    }
+    visible = included;
+  } else if (coreNames) {
     // C2 `minimal`：不看任务白名单，只看 L0 核心集
     if (isMandatoryTool(name)) {
       reasons.push('mandatory');

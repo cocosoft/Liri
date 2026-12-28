@@ -89,4 +89,22 @@ describe('X2.1 评测领域工具可见性门', () => {
     expect(run().tools.map((t) => t.function?.name)).toContain(TOOL);
     expect(run().tools.map((t) => t.function?.name)).toContain('file_read');
   });
+
+  test('lean 工具面（#1820）：评测领域门保持生效，名单外工具仍不常驻', () => {
+    const runLean = () =>
+      selectToolsForTurn({
+        tools: [def(TOOL), def(OTHER), def('file_read')],
+        explicitTaskType: 'chat',
+        baseUrl: 'https://api.deepseek.com/v1',
+        lastUserText: '你好',
+        hasImages: false,
+        surface: 'lean',
+      });
+    expect(runLean().tools.map((t) => t.function?.name)).not.toContain(TOOL);
+    process.env[EVAL_DOMAIN_TOOLS_ENV] = JSON.stringify([TOOL]);
+    const names = runLean().tools.map((t) => t.function?.name);
+    expect(names).toContain(TOOL);
+    expect(names).not.toContain(OTHER);
+    expect(names).toContain('file_read');
+  });
 });

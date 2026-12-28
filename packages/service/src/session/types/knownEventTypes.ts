@@ -35,6 +35,8 @@ const ALL_SESSION_EVENT_TYPES = [
   // U4（2026-10-06，`.trae/specs/online-quality-evaluation.md`）：每轮在线质量分（离线/梦境消费）
   "turn/quality",
   "route/decision",
+  // #1618：计划工件生命周期事件（提交/批准/修订/拒绝）
+  "plan/artifact",
   "user/message",
   "assistant/thinking",
   "assistant/text",
@@ -110,6 +112,8 @@ const ALL_SESSION_EVENT_TYPES = [
   // 2026-12-05（会话工作目录显示与修改）：工作目录变更审计（log-only）。
   // 工具 cwd 与系统提示（git / AGENTS / 项目信息）都跟它走 ⇒ 模型可见输入的基准变更必须可重建。
   "session/workspace_changed",
+  // #1618：Plan/Do 工作模式切换事件
+  "session/work_mode_changed",
   // S2-b-1（2026-11-30）：审批调用级挂起快照的生命周期审计（saved / hit / miss；log-only）
   "session/suspension",
   "session/message_projection",

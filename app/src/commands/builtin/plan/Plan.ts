@@ -14,6 +14,132 @@ import { NoteTask } from '@modules/tasks';
 // D7 二期（2026-11-14）：副作用解析的唯一事实源
 import { resolveToolEffect } from '@modules/tools';
 import { PLAN_SURFACE_GUIDANCE } from '@shared/utils/planSurface';
+import {
+  applyPlanArtifactApproval,
+  resolvePlanArtifactFromMetadata,
+} from '@openliri/infra/utils/contracts/planArtifact';
+import type { WorkMode } from '@openliri/infra/utils/contracts/workMode';
+
+const LEGACY_PLAN_SUBCOMMANDS = new Set([
+  'show',
+  'create',
+  'add',
+  'remove',
+  'clear',
+  'execute',
+  'preview',
+  'help',
+]);
+
+interface PlanCommandChatManagerLike {
+  getSessions?: () => Array<{
+    id: string;
+    metadata: Record<string, unknown>;
+  }>;
+  persistSessionMetadata?: (session: unknown) => Promise<void>;
+  appendStreamEvent?: (sessionId: string, event: unknown) => Promise<unknown>;
+}
+
+async function switchPlanWorkMode(
+  context: CommandContext,
+  mode: WorkMode,
+  message?: string
+): Promise<CommandResult> {
+  const chatManager = context.chatManager as
+    | PlanCommandChatManagerLike
+    | undefined;
+  const session = chatManager
+    ?.getSessions?.()
+    ?.find((candidate) => candidate.id === context.sessionId);
+  if (!chatManager || !session) {
+    return {
+      success: false,
+      type: 'error',
+      error: '当前会话不可用，无法切换工作模式',
+      message:
+        '当前会话不可用，无法切换工作模式（请在已打开的会话中使用 /plan off 或 /plan <message>）',
+    };
+  }
+
+  const previous = session.metadata.workMode;
+  session.metadata.workMode = mode;
+  let approvedArtifactId: string | undefined;
+  let approvedRevision: number | undefined;
+  if (mode === 'do') {
+    const before = resolvePlanArtifactFromMetadata(session.metadata);
+    if (applyPlanArtifactApproval(session.metadata)) {
+      approvedArtifactId = before?.id;
+      approvedRevision = before?.revision;
+    }
+  }
+
+  try {
+    await chatManager.persistSessionMetadata?.(session);
+  } catch {
+    // @ignore-catch — 事件/广播属于观测增强，持久化失败由上层统一处理
+  }
+
+  try {
+    await chatManager.appendStreamEvent?.(session.id, {
+      type: 'session/work_mode_changed',
+      schemaVersion: 1,
+      seq: 0,
+      time: Date.now(),
+      sessionId: session.id,
+      data: {
+        workMode: mode,
+        ...(typeof previous === 'string' ? { previous } : {}),
+        at: Date.now(),
+      },
+    });
+    if (approvedArtifactId) {
+      await chatManager.appendStreamEvent?.(session.id, {
+        type: 'plan/artifact',
+        schemaVersion: 1,
+        seq: 0,
+        time: Date.now(),
+        sessionId: session.id,
+        data: {
+          action: 'approved',
+          planId: approvedArtifactId,
+          revision: approvedRevision ?? 1,
+          status: 'approved',
+          at: Date.now(),
+        },
+      });
+    }
+  } catch {
+    // @ignore-catch — 事件写入失败不阻断模式切换
+  }
+
+  try {
+    const { broadcastEvent } = await import('@modules/infrastructure');
+    broadcastEvent('session:meta_updated', {
+      id: session.id,
+      work_mode: mode,
+    });
+  } catch {
+    // @ignore-catch — SSE 广播失败不影响已落库的状态
+  }
+
+  if (mode === 'plan' && message) {
+    return {
+      success: true,
+      type: 'text',
+      message: `已进入 Plan 模式，正在规划：${message}`,
+      data: { workMode: 'plan', forwardMessage: message },
+    };
+  }
+  return {
+    success: true,
+    type: 'text',
+    message:
+      mode === 'plan'
+        ? '已进入 Plan 模式（只读规划；计划获批后切到 do 执行）。'
+        : '已退出 Plan 模式，进入 Do 模式。',
+    data: { workMode: mode },
+  };
+}
 
 function statusIcon(s: TaskStatus): string {
   switch (s) {
@@ -49,10 +175,20 @@ function statusLabel(s: TaskStatus): string {
 
 export default {
   async execute(args: string, context: CommandContext): Promise<CommandResult> {
-    const parts = args.trim().split(/\s+/);
+    const raw = args.trim();
+    if (raw.toLowerCase() === 'off') {
+      return switchPlanWorkMode(context, 'do');
+    }
+    const parts = raw.split(/\s+/);
     const subcommand = parts[0] || 'show';
+    const lower = subcommand.toLowerCase();
+    // #1618：`/plan <message>` 进入 Plan 模式并把用户目标作为本轮消息转发；
+    // 旧子命令（show/create/add/...）保持兼容。
+    if (raw && !LEGACY_PLAN_SUBCOMMANDS.has(lower)) {
+      return switchPlanWorkMode(context, 'plan', raw);
+    }
 
-    switch (subcommand.toLowerCase()) {
+    switch (lower) {
       case 'show':
         return this.handleShow(context);
       case 'create':
@@ -319,6 +455,8 @@ export default {
         '计划管理命令用法:',
         '',
         '/plan show        - 显示当前计划',
+        '/plan off         - 退出 Plan 模式（切到 Do）',
+        '/plan <message>   - 进入 Plan 模式并发起规划',
         '/plan create      - 创建新计划',
         '/plan add <任务>   - 添加任务',
         '/plan remove <编号> - 移除任务（支持编号或ID）',

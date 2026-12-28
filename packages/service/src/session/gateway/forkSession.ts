@@ -55,6 +55,38 @@ import type { SessionSource } from "../key/SessionSource.js";
 
 const logger = getLogger("session:gateway");
 
+/**
+ * #1618：fork 时复制 Plan Mode 状态与计划产物（深拷贝，避免父子共享引用）。
+ * 仅复制已登记的契约字段，不搬运无关 metadata。
+ */
+export function copyPlanStateForForkMetadata(
+  metadata: unknown
+): { workMode?: "plan" | "do"; planArtifact?: Record<string, unknown> } {
+  if (!metadata || typeof metadata !== "object") return {};
+  const record = metadata as Record<string, unknown>;
+  const copied: {
+    workMode?: "plan" | "do";
+    planArtifact?: Record<string, unknown>;
+  } = {};
+  if (record.workMode === "plan" || record.workMode === "do") {
+    copied.workMode = record.workMode;
+  }
+  if (
+    record.planArtifact &&
+    typeof record.planArtifact === "object" &&
+    !Array.isArray(record.planArtifact)
+  ) {
+    try {
+      copied.planArtifact = JSON.parse(
+        JSON.stringify(record.planArtifact)
+      ) as Record<string, unknown>;
+    } catch {
+      // @ignore-catch — 不可序列化的非法产物不复制（fail-closed）
+    }
+  }
+  return copied;
+}
+
 /** fork 选项（与网关公开签名逐字一致） */
 export interface ForkSessionOptions {
   boundary?: number;
@@ -212,12 +244,14 @@ export async function forkSessionFrom(
         ? options.childTitle
         : undefined;
     const forkedAttachments = copySessionAttachmentsForFork(source.metadata);
+    const forkedPlanState = copyPlanStateForForkMetadata(source.metadata);
     const child = await deps.createSession({
       id: options.childId,
       title: options.childTitle,
       metadata: {
         parentSessionId: sourceId,
         seedLength: boundary,
+        ...forkedPlanState,
         ...(options.sideChat ? { sideChat: true } : {}),
         ...(forkedAttachments ? { attachments: forkedAttachments } : {}),
         ...(branchTitle
@@ -477,12 +511,14 @@ async function forkKernelSessionFrom(
         ? options.childTitle
         : undefined;
     const forkedAttachments = copySessionAttachmentsForFork(source?.metadata);
+    const forkedPlanState = copyPlanStateForForkMetadata(source?.metadata);
     const child = await deps.createSession({
       id: options.childId,
       title: options.childTitle,
       metadata: {
         parentSessionId: sourceId,
         seedLength: boundary,
+        ...forkedPlanState,
         ...(options.sideChat ? { sideChat: true } : {}),
         ...(forkedAttachments ? { attachments: forkedAttachments } : {}),
         ...(branchTitle

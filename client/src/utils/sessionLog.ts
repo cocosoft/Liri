@@ -242,6 +242,38 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
         });
         break;
       }
+      case "route/decision": {
+        // #1619：统一路由决策（log-only，可回放/复盘）在会话日志中可见
+        flushPending();
+        const d = event.data as {
+          mode?: string;
+          taskCategory?: string;
+          presetId?: string;
+          role?: string;
+          source?: string;
+          reasons?: string[];
+          toolSurface?: string[] | "all";
+          confidence?: number;
+        };
+        const lines = [
+          `mode=${d.mode ?? "?"} · preset=${d.presetId ?? d.taskCategory ?? "?"}` +
+            (d.role ? ` · role=${d.role}` : "") +
+            (d.source ? ` · source=${d.source}` : "") +
+            (typeof d.confidence === "number"
+              ? ` · confidence=${d.confidence}`
+              : ""),
+          `toolSurface=${Array.isArray(d.toolSurface) ? d.toolSurface.join(",") : (d.toolSurface ?? "all")}`,
+          `reasons=${(d.reasons ?? []).join(", ")}`,
+        ];
+        logEvents.push({
+          key: `evt-${event.seq}-route`,
+          kind: "system",
+          time: event.time,
+          title: `路由决策：${d.mode ?? "?"}`,
+          content: lines.join("\n"),
+        });
+        break;
+      }
       default:
         // 其它事件（turn/start、turn/end 等）同样封口，避免跨段合并
         flushPending();

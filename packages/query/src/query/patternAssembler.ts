@@ -23,7 +23,8 @@
  * - 13-P1-3（2026-10-05）：`self_verify` 升为 **ready** —— 复用**既有** `VerifierAgent`
  *   （配方 `verifyPolicy:'blocking'`），并返回执行配方供消费方配置该运行时。
  *   2026-10-07（`pattern-wiring-closure.md` §4）：**触发面已补齐**（选择规则新增 `verify`）
- *   ⇒ 「已接线 **且可达**」；生效受门控 `SELF_VERIFY_PATTERN`（默认 false）约束。
+ *   ⇒ 「已接线 **且可达**」；生效受门控 `SELF_VERIFY_PATTERN`（2026-11-16 起默认 true，
+ *   可用 FEATURE_SELF_VERIFY_PATTERN=false / 设置页回退）约束。
  *
  * 完备性：`ASSEMBLER_SPECS` 为 `Record<PatternAssemblerId, …>` ⇒ 闭集增项而漏登记
  * 即**编译失败**（防手写漂移）。
@@ -127,7 +128,7 @@ const ASSEMBLER_SPECS: Readonly<Record<PatternAssemblerId, AssemblerSpec>> = {
   // 2026-10-07（`pattern-wiring-closure.md` §4「P1」）：**触发面已补齐** ——
   // `core/patterns/PatternSelector#PATTERN_SELECTION_RULES` 新增 `verify` 规则 ⇒ 本模式现为
   // 「已接线 **且可达**」（此前"接线在、触发缺"的如实标注到此收口）；
-  // 生效仍受门控 `SELF_VERIFY_PATTERN`（**默认 false**）约束。
+  // 生效仍受门控 `SELF_VERIFY_PATTERN`（2026-11-16 起默认 true，可回退）约束。
   self_verify: { route: 'verify', recipe: VERIFY_RECIPE },
 };
 

@@ -46,6 +46,7 @@ import {
   DEFAULT_MAX_CONSECUTIVE_BLOCKED_TURNS,
 } from '@modules/query';
 import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolResult';
+import { TOOL_ERROR_CODES } from '@openliri/infra/utils/toolContract/toolErrorCodes';
 // G-01（2026-10-19）：调用**前**走与 chat 同一预算收口（此前仅"事后记账" ⇒ 批次内可透支）
 import { assertEntryBudget } from '@modules/query/dailyBudgetGate';
 import type {
@@ -986,10 +987,20 @@ export class SubAgentEngine {
           });
           return {
             success: false,
+            failureKind: 'permission_denied' as const,
             error:
               auth.kind === 'ask'
                 ? `Tool '${toolCall.name}' requires approval: ${auth.reason ?? 'awaiting approval'}`
                 : `Tool '${toolCall.name}' denied: ${auth.reason ?? 'not allowed'}`,
+            metadata: {
+              reason:
+                auth.kind === 'ask' ? 'permission_ask' : 'permission_denied',
+              errorCode:
+                auth.kind === 'ask'
+                  ? TOOL_ERROR_CODES.APPROVAL_REQUIRED
+                  : TOOL_ERROR_CODES.PERMISSION_DENIED,
+              ...(auth.denyInfo ? { permissionDeny: auth.denyInfo } : {}),
+            },
           };
         }
         // F17（2026-11-22）：统一超时 + 取消（此前子代理直调无超时）

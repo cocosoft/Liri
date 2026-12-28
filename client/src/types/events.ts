@@ -93,6 +93,32 @@ export interface LiriEventMap {
     codeModeTrafficPercent: number;
     codeModeHash: number;
     decidedAt: number;
+    presetId?: "coding" | "research" | "agent" | "general";
+    role?: string;
+    toolSurface?: string[] | "all";
+    promptFragment?: string;
+    confidence?: number;
+    source?: "chat" | "pdca" | "subagent";
+    costUsd?: number;
+    latencyMs?: number;
+    success?: boolean;
+    gateResult?: "passed" | "failed" | "skipped" | string;
+    userCorrection?: boolean;
+  };
+  "plan/artifact": {
+    action: "submitted" | "approved" | "revision_requested" | "rejected";
+    planId: string;
+    revision: number;
+    status: "pending_review" | "revision_requested" | "rejected" | "approved";
+    title?: string;
+    feedback?: string;
+    rejectionReason?: string;
+    at: number;
+  };
+  "session/work_mode_changed": {
+    workMode: "plan" | "do";
+    previous?: "plan" | "do";
+    at: number;
   };
   "turn/start": { turn: number; userMessageSeq?: number };
   /**
@@ -607,7 +633,26 @@ export interface LiriEventMap {
       durationMs: number;
       tokens?: number;
       error?: string;
+      criteria?: string[];
+      verdict?: string;
+      decision?: "approve" | "reject" | "escalate" | "unknown";
+      passed?: boolean;
+      confidence?: number;
+      checks?: Array<{ item: string; passed: boolean }>;
+      feedback?: string;
+      stopReason?:
+        | "passed"
+        | "max_iterations"
+        | "budget_exhausted"
+        | "error"
+        | "cancelled";
     }>;
+    stopReason?:
+      | "passed"
+      | "max_iterations"
+      | "budget_exhausted"
+      | "error"
+      | "cancelled";
   };
   "assistant/truncation": {
     reason: "length";

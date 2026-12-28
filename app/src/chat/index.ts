@@ -137,6 +137,7 @@ export { notifyYieldSettled } from './yield/YieldSettlementBridge';
 export {
   isWorkMode,
   applyWorkModeToSystemPrompt,
+  resolveWorkModeFromMetadata,
   PLAN_MODE_PROMPT,
 } from './workMode';
 export type { WorkMode } from './workMode';

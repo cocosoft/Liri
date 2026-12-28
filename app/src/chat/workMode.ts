@@ -36,9 +36,13 @@
  * `isWorkMode` / `WorkMode`，使 `chat` 模块出口与既有单测路径不变。
  */
 import type { WorkMode } from '@openliri/infra/utils/contracts/workMode';
+import type { PlanArtifact } from '@openliri/infra/utils/contracts/planArtifact';
 import { PLAN_SURFACE_GUIDANCE } from '@shared/utils/planSurface';
 
-export { isWorkMode } from '@openliri/infra/utils/contracts/workMode';
+export {
+  isWorkMode,
+  resolveWorkModeFromMetadata,
+} from '@openliri/infra/utils/contracts/workMode';
 export type { WorkMode } from '@openliri/infra/utils/contracts/workMode';
 
 /** `plan` 模式追加的系统提示片段 */
@@ -55,17 +59,29 @@ export const PLAN_MODE_PROMPT = [
 /**
  * 把工作模式应用到系统提示。
  *
- * - `plan` → 在调用方原有 system prompt 之后追加规划要求（原有提示不丢失）
+ * - `plan` → 在调用方原有 system prompt 之后追加规划要求（原有提示不丢失）；
+ *   若当前计划产物带用户修订反馈/拒绝原因，追加可操作的修订指引（#1618）。
  * - `do` / 未提供 → **原样返回**（现行为不变）
  */
 export function applyWorkModeToSystemPrompt(
   systemPrompt: string | undefined,
-  mode: WorkMode | undefined
+  mode: WorkMode | undefined,
+  options?: { planArtifact?: PlanArtifact }
 ): string | undefined {
   if (mode !== 'plan') {
     return systemPrompt;
   }
-  return systemPrompt
-    ? `${systemPrompt}\n\n${PLAN_MODE_PROMPT}`
-    : PLAN_MODE_PROMPT;
+  let planPrompt = PLAN_MODE_PROMPT;
+  const artifact = options?.planArtifact;
+  if (artifact?.status === 'revision_requested' && artifact.feedback) {
+    planPrompt +=
+      `\n\n【用户修订反馈】${artifact.feedback}\n` +
+      '请先基于以上反馈修订当前计划（当前版本见 metadata.planArtifact.markdown），' +
+      '完成后再次调用 `plan` 工具 action="submit" 提交审阅；修订后 revision 会递增。';
+  } else if (artifact?.status === 'rejected' && artifact.rejectionReason) {
+    planPrompt +=
+      `\n\n【用户拒绝原因】${artifact.rejectionReason}\n` +
+      '请根据拒绝原因调整方案后重新调用 `plan` 工具 action="submit" 提交。';
+  }
+  return systemPrompt ? `${systemPrompt}\n\n${planPrompt}` : planPrompt;
 }

@@ -105,7 +105,7 @@ export const PATTERN_SELECTION_RULES = [
   // 2026-10-07（`.trae/specs/pattern-wiring-closure.md` §4「P1 触发面补齐」）：`self_verify`
   // 原为「接线在、触发永不产出」⇒ 面板只能标「已接线 · 不可达」。现补触发面：`verify` 信号
   // 命中即产出（**顺序在后** ⇒ 研究意图命中的既有行为逐字不变）。
-  // ⚠️ 生效受门控 `SELF_VERIFY_PATTERN`（默认 false）约束 —— 命中 ≠ 启用。
+  // ⚠️ 生效受门控 `SELF_VERIFY_PATTERN`（2026-11-16 起默认 true，可用 FEATURE_/设置页回退）约束。
   {
     name: 'self_verify',
     complexity: 'complex',

@@ -268,9 +268,9 @@ export const passesCommand: Command = {
 export const planCommand: Command = {
   type: 'action',
   name: 'plan',
-  description: '计划管理',
-  argumentHint: '[show|create|add|remove|clear|execute|help]',
-  whenToUse: '当你需要管理任务计划时',
+  description: '计划管理 / Plan 模式切换',
+  argumentHint: '[off|<message>|show|create|add|remove|clear|execute|help]',
+  whenToUse: '当你需要管理任务计划或切换 Plan 模式时',
   load: loadExecute('./plan/Plan.js'),
 };
 

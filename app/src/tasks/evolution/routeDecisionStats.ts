@@ -64,3 +64,82 @@ export function summarizeRouteDecisions(
     byReason,
   };
 }
+
+export interface RouteDecisionOutcomeSummary {
+  sessionsScanned: number;
+  events: number;
+  totalCostUsd: number;
+  totalLatencyMs: number;
+  successCount: number;
+  failureCount: number;
+  gateFailures: number;
+  userCorrections: number;
+  byMode: Record<string, number>;
+  byTaskCategory: Record<string, number>;
+  byPreset: Record<string, number>;
+  byRole: Record<string, number>;
+  bySource: Record<string, number>;
+  byReason: Record<string, number>;
+}
+
+/**
+ * #1619 扩展遥测：在基础计数之外聚合成本/延迟/成功/门禁/用户纠偏/预设/来源维度。
+ * 可选字段缺省时不臆造（只累计真实写入的值）。
+ */
+export function summarizeRouteDecisionOutcomes(
+  sessions: readonly RouteDecisionSessionInput[]
+): RouteDecisionOutcomeSummary {
+  const summary: RouteDecisionOutcomeSummary = {
+    sessionsScanned: sessions.length,
+    events: 0,
+    totalCostUsd: 0,
+    totalLatencyMs: 0,
+    successCount: 0,
+    failureCount: 0,
+    gateFailures: 0,
+    userCorrections: 0,
+    byMode: {},
+    byTaskCategory: {},
+    byPreset: {},
+    byRole: {},
+    bySource: {},
+    byReason: {},
+  };
+  const bump = (bucket: Record<string, number>, key: string | undefined) => {
+    if (!key) return;
+    bucket[key] = (bucket[key] ?? 0) + 1;
+  };
+  for (const { events: sessionEvents } of sessions) {
+    for (const event of sessionEvents) {
+      if (event.type !== 'route/decision') continue;
+      const data = event.data as RouteDecisionPayload & {
+        costUsd?: number;
+        latencyMs?: number;
+        success?: boolean;
+        gateResult?: string;
+        userCorrection?: boolean;
+        presetId?: string;
+        role?: string;
+        source?: string;
+      };
+      summary.events += 1;
+      bump(summary.byMode, data.mode);
+      bump(summary.byTaskCategory, data.taskCategory);
+      bump(summary.byPreset, data.presetId ?? data.taskCategory);
+      bump(summary.byRole, data.role);
+      bump(summary.bySource, data.source ?? 'chat');
+      for (const reason of data.reasons ?? []) bump(summary.byReason, reason);
+      if (typeof data.costUsd === 'number' && Number.isFinite(data.costUsd)) {
+        summary.totalCostUsd += data.costUsd;
+      }
+      if (typeof data.latencyMs === 'number' && Number.isFinite(data.latencyMs)) {
+        summary.totalLatencyMs += data.latencyMs;
+      }
+      if (data.success === true) summary.successCount += 1;
+      if (data.success === false) summary.failureCount += 1;
+      if (data.gateResult === 'failed') summary.gateFailures += 1;
+      if (data.userCorrection === true) summary.userCorrections += 1;
+    }
+  }
+  return summary;
+}

@@ -93,6 +93,10 @@ export function templateToDefinition(
       ...(step.timeoutMs !== undefined ? { timeoutMs: step.timeoutMs } : {}),
       ...(step.retry !== undefined ? { retry: { ...step.retry } } : {}),
       ...(step.when !== undefined ? { when: { ...step.when } } : {}),
+      ...(step.outputSchema !== undefined
+        ? { outputSchema: { ...step.outputSchema } }
+        : {}),
+      ...(step.gate !== undefined ? { gate: { ...step.gate } } : {}),
       ...(step.forEach !== undefined ? { forEach: { ...step.forEach } } : {}),
       ...(step.onError !== undefined ? { onError: step.onError } : {}),
     });

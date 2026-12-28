@@ -32,6 +32,7 @@ import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { projectTaskGraph } from '@openliri/kernel';
 
 import { WorkflowError } from './WorkflowError';
+import { validateWorkflowOutputSchemaDefinition } from './outputContract';
 import { WorkflowStepLedger } from './WorkflowStepLedger';
 import { startWorkflowRunTelemetry } from './WorkflowTelemetry';
 import { runWorkflowScheduler } from './WorkflowScheduler';
@@ -274,6 +275,21 @@ export class WorkflowEngine {
       }
       if (!['exists', 'truthy', 'equals', 'notEquals'].includes(step.when.op)) {
         fail(`步骤 ${step.id} when.op 非法`);
+      }
+    }
+    if (step.outputSchema !== undefined) {
+      const errors = validateWorkflowOutputSchemaDefinition(
+        step.outputSchema,
+        `步骤 ${step.id} outputSchema`
+      );
+      if (errors.length > 0) fail(errors[0] as string);
+    }
+    if (step.gate !== undefined) {
+      if (typeof step.gate.ref !== 'string' || step.gate.ref.trim() === '') {
+        fail(`步骤 ${step.id} gate.ref 必须是非空字符串`);
+      }
+      if (!['exists', 'truthy', 'equals', 'notEquals'].includes(step.gate.op)) {
+        fail(`步骤 ${step.id} gate.op 非法`);
       }
     }
     if (step.forEach !== undefined) {

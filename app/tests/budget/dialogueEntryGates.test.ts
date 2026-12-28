@@ -18,6 +18,7 @@ import {
   describe,
   expect,
   it,
+  spyOn,
 } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,6 +33,7 @@ import {
   setA2ADelegator,
 } from '../../src/infrastructure/http/handlers/routes/a2a-routes';
 import { mapDecomposeBudgetDenial } from '../../src/infrastructure/http/handlers/workspaces-handlers';
+import { getCoreAPI } from '../../src/runtime/api/CoreAPIImpl';
 import { TranslationService } from '../../src/ai/translation/TranslationService';
 import { ChatCommand } from '../../src/commands/builtin/chat/Chat';
 
@@ -61,10 +63,52 @@ function exhaustBudget(limitUsd = 1): void {
 }
 
 describe('T12：F/G/K/M 入口的撞限出路', () => {
+  let a2aSpy: { mockRestore: () => void } | undefined;
   beforeEach(() => {
     resetDailyBudgetForTest();
+    const tasks = new Map<string, Record<string, unknown>>();
+    let seq = 0;
+    const fakePort = {
+      createTask: () => {
+        const task: Record<string, unknown> = {
+          id: 	++seq,
+          contextId: 'ctx',
+          status: {
+            state: 'TASK_STATE_SUBMITTED',
+            timestamp: new Date(0).toISOString(),
+          },
+        };
+        tasks.set(task.id as string, task);
+        return task;
+      },
+      completeTask: (
+        id: string,
+        s: string,
+        artifacts: unknown[],
+        message?: unknown
+      ) => {
+        const prev = tasks.get(id) ?? {};
+        const next = {
+          ...prev,
+          status: {
+            state: s,
+            timestamp: new Date(0).toISOString(),
+            ...(message ? { message } : {}),
+          },
+          artifacts,
+        };
+        tasks.set(id, next);
+        return next;
+      },
+      getTask: (id: string) => tasks.get(id) ?? null,
+    };
+    a2aSpy = spyOn(getCoreAPI(), 'getA2APort').mockResolvedValue(
+      fakePort as never
+    );
   });
   afterEach(() => {
+    a2aSpy?.mockRestore();
+    a2aSpy = undefined;
     setA2ADelegator(null);
     resetDailyBudgetForTest();
   });

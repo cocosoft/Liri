@@ -19,6 +19,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import { globalEventBus } from '@openliri/kernel';
+
 /** DomainSnapshotOps — 只读快照/梦境/知识库/技能·插件·通道/Ops 聚合（纯搬迁；零宿主依赖）。 */
 
 import type {
@@ -321,13 +323,13 @@ export class DomainSnapshotOps {
       listKnowledgeSnapshots: async (title: string) => {
         const { KnowledgeBaseWriter } =
           await import('@openliri/knowledge/KnowledgeBaseWriter.js');
-        const writer = new KnowledgeBaseWriter();
+        const writer = new KnowledgeBaseWriter(undefined, globalEventBus);
         return writer.listSnapshots(title);
       },
       restoreKnowledgeSnapshot: async (title: string, snapshot: string) => {
         const { KnowledgeBaseWriter } =
           await import('@openliri/knowledge/KnowledgeBaseWriter.js');
-        const writer = new KnowledgeBaseWriter();
+        const writer = new KnowledgeBaseWriter(undefined, globalEventBus);
         return writer.restoreSnapshot(title, snapshot);
       },
       getKnowledgeConfig: async () => {

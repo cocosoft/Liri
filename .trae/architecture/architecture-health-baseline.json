@@ -1,11 +1,11 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-28T02:44:22.672Z",
-  "reason": "P2 切片47 (#1802)：拆分 MessageService 接口与工具结果实现，MessageService 1333→759，oversized 38→37",
+  "generatedAt": "2026-12-28T02:56:24.557Z",
+  "reason": "P2 切片48 (#1803)：拆分 ModelPricingService schema 与持久化辅助，ModelPricingService 1285→720，oversized 37→36",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 37,
+    "oversizedUnregistered": 36,
     "fragments": 560,
     "zombies": 31,
     "barrelOverflow": 0,

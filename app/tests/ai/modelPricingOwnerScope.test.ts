@@ -172,10 +172,19 @@ describe('model_registry：行级隔离', () => {
 
 describe('门禁：model_registry 的读写 SQL 不许漏 owner_key', () => {
   it('除遗留表迁移的计数外，每条读写 SQL 都必须带 owner_key', () => {
-    const src = readFileSync(
-      new URL('../../src/ai/models/ModelPricingService.ts', import.meta.url),
-      'utf8'
-    );
+    const src = [
+      readFileSync(
+        new URL('../../src/ai/models/ModelPricingService.ts', import.meta.url),
+        'utf8'
+      ),
+      readFileSync(
+        new URL(
+          '../../src/ai/models/modelPricingPersistence.ts',
+          import.meta.url
+        ),
+        'utf8'
+      ),
+    ].join('\n');
     const templates = [
       ...src.matchAll(/`[^`]*\$\{REGISTRY_TABLE\}[^`]*`/g),
     ].map((m) => m[0]);

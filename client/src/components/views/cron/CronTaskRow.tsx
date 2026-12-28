@@ -73,6 +73,7 @@ export default function CronTaskRow({
       ? Math.max(0, cooldownMs - (nowMs - task.lastRun))
       : 0;
   const runDisabled = saving || cooldownRemaining > 0;
+  const isCompleted = task.state?.startsWith("comp") ?? false;
   const { config } = useConfigStore();
   const localTimezone =
     typeof config.timezone === "string" && config.timezone.trim()
@@ -230,47 +231,49 @@ export default function CronTaskRow({
                 />
               </svg>
             </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleEnabled();
-              }}
-              className="p-1.5 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded"
-              title={
-                task.enabled
-                  ? t("cron.disable", "Disable")
-                  : t("cron.enable", "Enable")
-              }
-            >
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
+            {!isCompleted && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleEnabled();
+                }}
+                className="p-1.5 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded"
+                title={
+                  task.enabled
+                    ? t("cron.disable", "Disable")
+                    : t("cron.enable", "Enable")
+                }
               >
-                {task.enabled ? (
+                <svg
+                  className="w-4 h-4"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  {task.enabled ? (
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0"
+                    />
+                  ) : (
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"
+                    />
+                  )}
                   <path
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     strokeWidth={2}
-                    d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0"
+                    d="M21 12a9 9 0 11-18 0 9 9 0 0118 0"
                   />
-                ) : (
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"
-                  />
-                )}
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M21 12a9 9 0 11-18 0 9 9 0 0118 0"
-                />
-              </svg>
-            </button>
+                </svg>
+              </button>
+            )}
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -335,15 +338,17 @@ export default function CronTaskRow({
             >
               {t("cron.forceRun", "强制执行")}
             </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleEnabled();
-              }}
-              className="text-xs px-2 py-1 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-600 rounded hover:bg-blue-50 dark:hover:bg-blue-900/30"
-            >
-              {task.enabled ? t("cron.disable") : t("cron.enable")}
-            </button>
+            {!isCompleted && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleEnabled();
+                }}
+                className="text-xs px-2 py-1 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-600 rounded hover:bg-blue-50 dark:hover:bg-blue-900/30"
+              >
+                {task.enabled ? t("cron.disable") : t("cron.enable")}
+              </button>
+            )}
             <button
               onClick={(e) => {
                 e.stopPropagation();

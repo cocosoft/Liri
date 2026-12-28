@@ -3,7 +3,7 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**477** ｜ 后端路径：**582**
+> 客户端端点：**477** ｜ 后端路径：**585**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
 ## 客户端端点（477）
@@ -488,7 +488,7 @@
 | `workspace.teamMemberById` | `/v1/workspaces/:p/teams/undefined/members/undefined` |
 | `workspace.teamMemberRole` | `/v1/workspaces/:p/teams/undefined/members/undefined/role` |
 
-## 后端路由（582）
+## 后端路由（585）
 
 | 路径 | 方法 | 路由来源 |
 |---|---|---|
@@ -764,10 +764,13 @@
 | `/v1/monitor/alerts` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/alerts/:p/acknowledge` | — | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/logs` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
+| `/v1/monitor/logs/diagnostics` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/logs/export` | `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
+| `/v1/monitor/logs/stream` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/metrics` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/orchestration` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/otel/metrics` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
+| `/v1/monitor/run-logs` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/sessions` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/sessions/:p` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/sessions/summary` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
@@ -1203,5 +1206,5 @@
 - `/v1/workspaces/:p/projects/:p/items`
 - `/v1/workspaces/:p/projects/:p/rules`
 - `/v1/workspaces/:p/templates`
-- 仅客户端有、后端未匹配路径（1）：
-- `/v1/monitor/run-logs`
+- 仅客户端有、后端未匹配路径（0）：
+- （无）

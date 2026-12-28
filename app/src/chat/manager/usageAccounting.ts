@@ -57,12 +57,71 @@ const USAGE_PERSIST_TIMERS = new WeakMap<
   ReturnType<typeof setTimeout>
 >();
 
+/** 单次响应的用量增量（供 `metadata.tokenUsage` 累计；字段缺失不累加） */
+export interface SessionUsageDelta {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens?: number;
+  cacheCreationTokens?: number;
+  lastPromptTokens: number;
+}
+
+/** 历史脏值兜底（非有限 / 负数 ⇒ 0，仅用于累计） */
+function safeCount(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? value
+    : 0;
+}
+
+/**
+ * P0-1（issue #1816，兼修台账 FH-PRE-1）：把单次响应用量累计进 `metadata.tokenUsage`。
+ *
+ * 为什么需要：`contextBudgetGuidance` 与 `context/meter` 都读会话级用量；此前聊天路径只累计
+ * `metadata.totalTokens/totalCost`，`metadata.tokenUsage` 无实时写入生产者 ⇒ 指引恒空。
+ * 口径：`lastPromptTokens` 取本次 provider 报告的输入 tokens（与 `metric/timing.inputTokens`
+ * 同源）；`costStatus` 有可计价成本（>0）时为 `estimated`，否则沿用旧值 / `unknown`（不臆造）。
+ */
+export function mergeSessionTokenUsage(
+  metadata: Record<string, unknown>,
+  delta: SessionUsageDelta,
+  costUsd: number
+): void {
+  const prev =
+    metadata.tokenUsage && typeof metadata.tokenUsage === 'object'
+      ? (metadata.tokenUsage as Record<string, unknown>)
+      : {};
+  const prevCostStatus =
+    prev.costStatus === 'estimated' || prev.costStatus === 'actual'
+      ? prev.costStatus
+      : 'unknown';
+  const safeCost =
+    typeof costUsd === 'number' && Number.isFinite(costUsd) && costUsd > 0
+      ? costUsd
+      : 0;
+  metadata.tokenUsage = {
+    inputTokens: safeCount(prev.inputTokens) + delta.inputTokens,
+    outputTokens: safeCount(prev.outputTokens) + delta.outputTokens,
+    cacheReadTokens:
+      safeCount(prev.cacheReadTokens) + (delta.cacheReadTokens ?? 0),
+    cacheCreationTokens:
+      safeCount(prev.cacheCreationTokens) + (delta.cacheCreationTokens ?? 0),
+    reasoningTokens: safeCount(prev.reasoningTokens),
+    totalTokens:
+      safeCount(prev.totalTokens) + delta.inputTokens + delta.outputTokens,
+    estimatedCostUsd:
+      Math.round((safeCount(prev.estimatedCostUsd) + safeCost) * 1e6) / 1e6,
+    costStatus: safeCost > 0 ? 'estimated' : prevCostStatus,
+    lastPromptTokens: delta.lastPromptTokens,
+  };
+}
+
 /** 把用量累加到会话元数据并去抖落盘（会话未加载 ⇒ 跳过） */
 function accumulateSessionTotals(
   ports: UsageAccountingPorts,
   sessionId: string,
   tokens: number,
-  costUsd: number
+  costUsd: number,
+  usageDelta?: SessionUsageDelta
 ): void {
   const session = ports.chatSessions?.get(sessionId);
   if (!session?.metadata) return;
@@ -70,6 +129,7 @@ function accumulateSessionTotals(
   const totals = addSessionUsageTotals(metadata, tokens, costUsd);
   metadata.totalTokens = totals.totalTokens;
   metadata.totalCost = totals.totalCost;
+  if (usageDelta) mergeSessionTokenUsage(metadata, usageDelta, costUsd);
 
   const pending = USAGE_PERSIST_TIMERS.get(session);
   if (pending) clearTimeout(pending);
@@ -196,5 +256,16 @@ export function recordChatResponseUsage(
   }
 
   // 2026-11-11：回写会话级累计（内存即时生效 + 去抖落盘）
-  accumulateSessionTotals(ports, sessionId, totalTokens, costUsd);
+  // P0-1（issue #1816）：同批累计 `metadata.tokenUsage`（补齐实时写入，供 guidance / meter 读取）
+  accumulateSessionTotals(ports, sessionId, totalTokens, costUsd, {
+    inputTokens: timingData?.inputTokens ?? inputTokens,
+    outputTokens: timingData?.outputTokens ?? outputTokens,
+    ...(timingData?.cacheReadTokens !== undefined
+      ? { cacheReadTokens: timingData.cacheReadTokens }
+      : {}),
+    ...(timingData?.cacheCreationTokens !== undefined
+      ? { cacheCreationTokens: timingData.cacheCreationTokens }
+      : {}),
+    lastPromptTokens: timingData?.inputTokens ?? inputTokens,
+  });
 }

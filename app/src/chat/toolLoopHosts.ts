@@ -100,6 +100,8 @@ export interface ReActToolLoopState {
   /** `beforeReasoning` 段写入的 run 级标记（复位见 `resetRunState()`） */
   noEffectNoticeEmitted?: boolean;
   lastPeriodicCheckpointTurn?: number;
+  /** P0-1（issue #1816）：上一次注入计量表的工具轮次（同轮重入不重复注入） */
+  lastMeterTurn?: number;
 }
 
 /**

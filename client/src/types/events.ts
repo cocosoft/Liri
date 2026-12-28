@@ -265,6 +265,30 @@ export interface LiriEventMap {
       | "workspace"
       | "schedule";
   };
+  // 2026-12-28（P0-1 / issue #1816）：每轮上下文计量表注入事件化（log-only）。
+  // 载荷形状与后端 eventPayloads.ts 的 context/meter 对齐。
+  "context/meter": {
+    /** 轮次（工具轮序号） */
+    turn: number;
+    /** 本轮请求的上下文占用 tokens */
+    contextTokens?: number;
+    /** 模型上下文窗口 tokens */
+    contextWindow?: number;
+    /** 会话累计输入 tokens */
+    inputTokens?: number;
+    /** 会话累计缓存读命中 tokens */
+    cachedTokens?: number;
+    /** 会话累计输出 tokens */
+    outputTokens?: number;
+    /** 会话累计估算成本 USD */
+    costUsd?: number;
+    /** 成本口径 */
+    costStatus?: "unknown" | "estimated" | "actual";
+    /** 自本轮循环启动以来的墙钟耗时 ms */
+    elapsedMs?: number;
+    /** 实际注入的整行原文（含 `[METER] ` 前缀） */
+    text: string;
+  };
   "session/summary": {
     content: string;
     summaryKind?: "llm" | "extractive";

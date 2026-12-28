@@ -77,6 +77,8 @@ export interface ToolLoopHookLoopState {
   lastCompactRatio?: number;
   loopDetected: { detector: string; message: string } | null;
   maxIterationsSummary?: string;
+  /** P0-1（issue #1816）：上一次注入计量表的工具轮次（同轮重入不重复注入） */
+  lastMeterTurn?: number;
 }
 
 /** `ToolLoopHookHost` 的静态快照（构造期 / 每次调用时取值的部分） */
@@ -237,6 +239,8 @@ export function buildPreReasoningDeps(
       host.setLastLayerCompactAt(value);
     },
     appendStreamEvent: ctx.appendStreamEvent,
+    // P0-1（issue #1816）：计量表耗时以循环起点为准
+    startedAt: host.startedAt,
     consts: {
       convergeWindow: host.consts.convergeWindow,
       layerCompactBackoffCapMs: host.consts.layerCompactBackoffCapMs,

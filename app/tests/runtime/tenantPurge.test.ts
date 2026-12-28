@@ -23,6 +23,8 @@ import {
 } from '@openliri/infra/environment';
 import { purgeTenant } from '../../src/runtime/tenantPurge.js';
 import { CronJobStore } from '../../src/tasks/cron/CronJobStore.js';
+import { CronRunLog } from '../../src/tasks/cron/CronRunLog.js';
+import { DeliveryQueue } from '../../src/tasks/cron/DeliveryQueue.js';
 import { SqliteTaskStore } from '../../src/tasks/db/SqliteTaskStore.js';
 import { GoalMetricsService } from '../../src/tasks/db/GoalMetricsService.js';
 import { UsageStatsService } from '../../src/ai/models/UsageStatsService.js';
@@ -90,29 +92,60 @@ async function seedSharedDb(): Promise<void> {
 
   const cron = new CronJobStore(dbPath);
   await cron.init();
-  await cron.upsertJob({
+  const jobAcme = {
     id: 'job-acme',
     name: 'acme job',
-    schedule: { kind: 'interval', display: '每 60 分钟', minutes: 60 },
+    prompt: 'acme prompt',
+    schedule: { kind: 'interval' as const, display: '每 60 分钟', minutes: 60 },
     repeat: { times: null, completed: 0 },
     enabled: true,
-    state: 'scheduled',
-    deliver: 'local',
+    state: 'scheduled' as const,
+    deliver: 'local' as const,
     createdAt: new Date().toISOString(),
     ownerKey: 'acme:alice',
-  });
-  await cron.upsertJob({
+  };
+  const jobOther = {
+    ...jobAcme,
     id: 'job-other',
     name: 'other job',
-    schedule: { kind: 'interval', display: '每 60 分钟', minutes: 60 },
-    repeat: { times: null, completed: 0 },
-    enabled: true,
-    state: 'scheduled',
-    deliver: 'local',
-    createdAt: new Date().toISOString(),
+    prompt: 'other prompt',
     ownerKey: 'other:bob',
-  });
+  };
+  await cron.upsertJob(jobAcme);
+  await cron.upsertJob(jobOther);
   await cron.close();
+
+  const runLog = new CronRunLog(dbPath);
+  await runLog.init();
+  const nowMs = Date.now();
+  for (const [id, jobId] of [
+    ['log-acme', 'job-acme'],
+    ['log-other', 'job-other'],
+  ] as const) {
+    await runLog.appendEntry({
+      id,
+      jobId,
+      ts: nowMs,
+      action: 'finished',
+      status: 'ok',
+      summary: id,
+      runAtMs: nowMs,
+      deliveryStatus: 'skipped',
+    });
+  }
+  await runLog.close();
+
+  const queue = new DeliveryQueue(dbPath);
+  await queue.init();
+  for (const job of [jobAcme, jobOther]) {
+    await queue.enqueue(job, {
+      success: true,
+      output: job.id,
+      finalResponse: job.id,
+      durationMs: 1,
+    });
+  }
+  await queue.close();
 
   const tasks = new SqliteTaskStore(dbPath);
   await tasks.init();
@@ -266,6 +299,8 @@ describe('删除租户（P5）', () => {
     // ② 共享库归属行（含三类用量统计表）
     expect(report.removed.channelConfigs).toBe(1);
     expect(report.removed.cronJobs).toBe(1);
+    expect(report.removed.cronRunLogs).toBe(1);
+    expect(report.removed.cronDeliveryQueue).toBe(1);
     expect(report.removed.taskFlows).toBe(1);
     expect(report.removed.usageRecords).toBe(1);
     expect(report.removed.modelUsageLogs).toBe(1);
@@ -287,6 +322,22 @@ describe('删除租户（P5）', () => {
           ['job-other']
         )
       ).toBe(1);
+      for (const table of ['cron_run_logs', 'delivery_queue']) {
+        expect(
+          await queryCount(
+            db,
+            `SELECT COUNT(*) AS n FROM ${table} WHERE job_id = ?`,
+            ['job-acme']
+          )
+        ).toBe(0);
+        expect(
+          await queryCount(
+            db,
+            `SELECT COUNT(*) AS n FROM ${table} WHERE job_id = ?`,
+            ['job-other']
+          )
+        ).toBe(1);
+      }
       expect(
         await queryCount(
           db,

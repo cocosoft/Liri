@@ -116,6 +116,7 @@ import {
   truncateMessagesHead,
 } from './taor/helpers.js';
 import { registerDefaultStopHooks, runStopHooks } from './taor/stopHooks.js';
+import { injectTaorTurnMeter } from './taor/turnMeter.js';
 import { extractPendingToolCallsFromMessages } from './taor/pendingToolCalls.js';
 import {
   handleTaorBudgetExhaustion,
@@ -151,6 +152,8 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
   private phaseCallbacks: TAORPhaseCallback;
   private turnCount: number = 0;
   private startTime: number = 0;
+  /** P0-1（issue #1816）：上一次注入计量表的轮次（同轮重入不重复；run 级复位） */
+  private _lastMeterTurn?: number;
   private stopped: boolean = false;
   private stopReason: StopHookReason = 'completed';
   /** B1（2026-09-04）：prompt 兜底路径（空壳 deps）告警已输出标志（每 run 一次） */
@@ -1199,6 +1202,33 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       }
       logger.warn('预算已耗尽，但允许完成当前工具调用（优雅最后一调）');
     }
+
+    // P0-1（issue #1816）：每轮上下文计量表（只报数不给建议）—— 仅工具轮后、先落事件再注入
+    if (this.turnCount > 0 && this._lastMeterTurn !== this.turnCount) {
+      const meterBudget = this.tokenBudget.getCurrentBudgetState();
+      const meterModel = this.taorConfig.budgetConfig.modelName ?? '';
+      const injected = await injectTaorTurnMeter({
+        messages: this.messages,
+        appendStreamEvent: this.deps.appendStreamEvent,
+        sessionId: this.taorConfig.sessionId,
+        turn: this.turnCount,
+        contextTokens:
+          meterBudget.currentTokens > 0
+            ? meterBudget.currentTokens
+            : this._lastRealPromptTokens > 0
+              ? this._lastRealPromptTokens
+              : undefined,
+        contextWindow:
+          meterBudget.maxTokens > 0
+            ? meterBudget.maxTokens
+            : resolveContextWindow(meterModel).tokens,
+        elapsedMs:
+          this.startTime > 0
+            ? Math.max(0, Date.now() - this.startTime)
+            : undefined,
+      });
+      if (injected) this._lastMeterTurn = this.turnCount;
+    }
   }
 
   /** OBSERVE 收尾：token 消耗 + 预算警告 + 断路器 + 收益递减 + 持久化（对齐旧 while 公共尾部） */
@@ -1772,6 +1802,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
   private _initRunState(): void {
     this._runInitialized = true;
     this.startTime = Date.now();
+    this._lastMeterTurn = undefined;
     this.stopped = false;
     this.stopReason = 'completed';
     this._promptFallbackWarned = false;

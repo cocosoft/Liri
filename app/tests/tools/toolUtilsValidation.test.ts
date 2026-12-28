@@ -135,6 +135,67 @@ describe('ToolUtils 参数校验口径统一', () => {
     });
   });
 
+  it('对象 properties 嵌套校验与 additionalProperties=false 拒绝未知键', () => {
+    const config = makeParam({
+      name: 'config',
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        mode: makeParam({
+          name: 'mode',
+          type: 'string',
+          enum: ['a', 'b'],
+          required: true,
+        }),
+        nested: makeParam({
+          name: 'nested',
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            count: makeParam({
+              name: 'count',
+              type: 'integer',
+              minimum: 1,
+            }),
+          },
+        }),
+      },
+    });
+    expect(
+      ToolUtils.validateParamValue(config, {
+        mode: 'a',
+        nested: { count: 2 },
+      })
+    ).toEqual({ valid: true, error: null });
+    expect(ToolUtils.validateParamValue(config, {})).toEqual({
+      valid: false,
+      error: 'Missing required parameter: config.mode',
+    });
+    expect(ToolUtils.validateParamValue(config, { mode: 'c' })).toEqual({
+      valid: false,
+      error: 'Invalid value for parameter config.mode: expected one of a, b',
+    });
+    expect(ToolUtils.validateParamValue(config, { mode: 'a', extra: 1 })).toEqual({
+      valid: false,
+      error: 'Unknown property for parameter config: extra',
+    });
+    expect(
+      ToolUtils.validateParamValue(config, { mode: 'a', nested: { count: 0 } })
+    ).toEqual({
+      valid: false,
+      error: 'Parameter config.nested.count must be >= 1',
+    });
+    expect(
+      ToolUtils.validateParamValue(config, {
+        mode: 'a',
+        nested: { count: 1, x: 2 },
+      })
+    ).toEqual({
+      valid: false,
+      error: 'Unknown property for parameter config.nested: x',
+    });
+  });
+
   it('数组 items 基础类型与对象字段校验', () => {
     const ids = makeParam({
       name: 'ids',

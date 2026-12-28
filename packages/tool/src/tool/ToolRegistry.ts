@@ -6,6 +6,7 @@ import {
   Tool,
   ToolInfo,
   ToolTag,
+  type ToolParam,
 } from '@openliri/infra/utils/toolContract/Tool';
 import {
   ToolResult,
@@ -173,6 +174,97 @@ function genericOutputSchema(): ToolSchema['output_schema'] {
  * - 标量 `string` / `number` / `boolean` —— 供 `file_convert` 这类「`data` 即文本」的工具声明（U-03 2026-10-20）。
  * 其余形状按"未声明"回退占位，**不阻断** schema 生成（与 `outputSchema` 的保守约定一致）。
  */
+/** 递归投影 ToolParam 子结构（对象 properties / 数组 items；#1617 严格嵌套 schema） */
+function projectToolParamSchema(
+  toolName: string,
+  path: string,
+  param: ToolParam,
+  locale: string | undefined
+): Record<string, unknown> {
+  const schema: Record<string, unknown> = {
+    type: param.type,
+    description: resolveToolParam(toolName, path, param.description, locale),
+    ...(param.default !== undefined ? { default: param.default } : {}),
+    ...(Array.isArray(param.enum) && param.enum.length > 0
+      ? { enum: param.enum }
+      : {}),
+    ...(typeof param.minimum === 'number' ? { minimum: param.minimum } : {}),
+    ...(typeof param.maximum === 'number' ? { maximum: param.maximum } : {}),
+    ...(typeof param.minLength === 'number'
+      ? { minLength: param.minLength }
+      : {}),
+    ...(typeof param.maxLength === 'number'
+      ? { maxLength: param.maxLength }
+      : {}),
+    ...(param.additionalProperties !== undefined
+      ? { additionalProperties: param.additionalProperties }
+      : {}),
+  };
+  if (param.properties) {
+    const properties: Record<string, unknown> = {};
+    const required: string[] = [];
+    for (const [key, sub] of Object.entries(param.properties)) {
+      properties[key] = projectToolParamSchema(
+        toolName,
+        `${path}.${key}`,
+        sub,
+        locale
+      );
+      if (sub.required) required.push(key);
+    }
+    schema.properties = properties;
+    if (required.length > 0) schema.required = required;
+  }
+  if (param.type === 'array' && param.items) {
+    const itemSchema: Record<string, unknown> = {
+      type: param.items.type,
+    };
+    if (param.items.description) {
+      itemSchema.description = resolveToolParam(
+        toolName,
+        `${path}.items`,
+        param.items.description,
+        locale
+      );
+    }
+    if (Array.isArray(param.items.enum) && param.items.enum.length > 0) {
+      itemSchema.enum = param.items.enum;
+    }
+    if (typeof param.items.minimum === 'number') {
+      itemSchema.minimum = param.items.minimum;
+    }
+    if (typeof param.items.maximum === 'number') {
+      itemSchema.maximum = param.items.maximum;
+    }
+    if (typeof param.items.minLength === 'number') {
+      itemSchema.minLength = param.items.minLength;
+    }
+    if (typeof param.items.maxLength === 'number') {
+      itemSchema.maxLength = param.items.maxLength;
+    }
+    if (param.items.additionalProperties !== undefined) {
+      itemSchema.additionalProperties = param.items.additionalProperties;
+    }
+    if (param.items.properties) {
+      const properties: Record<string, unknown> = {};
+      const required = new Set<string>(param.items.required ?? []);
+      for (const [key, sub] of Object.entries(param.items.properties)) {
+        properties[key] = projectToolParamSchema(
+          toolName,
+          `${path}.items.${key}`,
+          sub,
+          locale
+        );
+        if (sub.required) required.add(key);
+      }
+      itemSchema.properties = properties;
+      if (required.size > 0) itemSchema.required = [...required];
+    }
+    schema.items = itemSchema;
+  }
+  return schema;
+}
+
 function resolveToolOutputSchema(
   tool: Tool,
   info: { outputJsonSchema?: Record<string, unknown> }
@@ -541,6 +633,28 @@ export class ToolRegistry {
               ? { maxLength: param.maxLength }
               : {}),
           };
+
+          // #1617：对象属性 schema（嵌套 properties / required / additionalProperties）
+          if (param.type === 'object' && param.properties) {
+            const projected = projectToolParamSchema(
+              info.name,
+              param.name,
+              param,
+              locale
+            );
+            if (projected.properties !== undefined) {
+              paramSchema.properties = projected.properties;
+            }
+            if (projected.required !== undefined) {
+              paramSchema.required = projected.required;
+            }
+            if (projected.additionalProperties !== undefined) {
+              paramSchema.additionalProperties =
+                projected.additionalProperties;
+            }
+          } else if (param.additionalProperties !== undefined) {
+            paramSchema.additionalProperties = param.additionalProperties;
+          }
 
           // 数组类型：透传 items 内部结构
           if (param.type === 'array') {

@@ -168,6 +168,106 @@ describe('统一入参 schema 校验：ToolManager', () => {
   });
 });
 
+describe('统一入参 schema 校验：嵌套对象 schema', () => {
+  function nestedTool(calls: { count: number }): Tool {
+    const params: ToolParam[] = [
+      {
+        name: 'options',
+        type: 'object',
+        description: '选项',
+        required: true,
+        additionalProperties: false,
+        properties: {
+          mode: {
+            name: 'mode',
+            type: 'string',
+            description: '模式',
+            required: true,
+            enum: ['a', 'b'],
+          },
+          limit: {
+            name: 'limit',
+            type: 'integer',
+            description: '上限',
+            required: false,
+            minimum: 1,
+          },
+        },
+      },
+    ] as ToolParam[];
+    return {
+      name: 'nested_probe_tool',
+      description: 'nested probe',
+      params,
+      isReadOnly: () => true,
+      isDestructive: () => false,
+      isConcurrencySafe: () => false,
+      isEnabled: () => true,
+      execute: async () => {
+        calls.count += 1;
+        return { success: true, data: { ok: true } };
+      },
+      getInfo: () => ({
+        name: 'nested_probe_tool',
+        description: 'nested probe',
+        params,
+      }),
+    } as unknown as Tool;
+  }
+
+  it('模型 schema 投影包含嵌套 properties/required/additionalProperties', () => {
+    const registry = new ToolRegistry();
+    registry.registerTool(nestedTool({ count: 0 }));
+    const schema = registry
+      .getToolSchemas()
+      .find((s) => s.name === 'nested_probe_tool');
+    const props = schema?.input_schema.properties as
+      | Record<string, Record<string, unknown>>
+      | undefined;
+    const options = props?.options as
+      | {
+          type?: string;
+          properties?: Record<string, Record<string, unknown>>;
+          required?: string[];
+          additionalProperties?: boolean;
+        }
+      | undefined;
+    expect(options?.type).toBe('object');
+    expect(options?.required).toEqual(['mode']);
+    expect(options?.additionalProperties).toBe(false);
+    expect(options?.properties?.mode?.enum).toEqual(['a', 'b']);
+    expect(options?.properties?.limit?.minimum).toBe(1);
+  });
+
+  it('运行期拒绝未知嵌套键并带 TOOL_INPUT_INVALID', async () => {
+    const calls = { count: 0 };
+    const registry = new ToolRegistry();
+    registry.registerTool(nestedTool(calls));
+    const bad = await registry.executeTool(
+      {
+        toolName: 'nested_probe_tool',
+        input: { options: { mode: 'a', extra: 1 } },
+      },
+      registryContext
+    );
+    expect(bad.success).toBe(false);
+    expect(bad.failureKind).toBe('tool_error');
+    expect(bad.metadata?.errorCode).toBe(TOOL_INPUT_INVALID_ERROR_CODE);
+    expect(String(bad.error)).toContain('extra');
+    expect(calls.count).toBe(0);
+
+    const ok = await registry.executeTool(
+      {
+        toolName: 'nested_probe_tool',
+        input: { options: { mode: 'a', limit: 2 } },
+      },
+      registryContext
+    );
+    expect(ok.success).not.toBe(false);
+    expect(calls.count).toBe(1);
+  });
+});
+
 describe('统一入参 schema 校验：ToolExecutor', () => {
   it('validateInput 拒绝 schema 违规并接受合法入参', async () => {
     const executor = new ToolExecutor(undefined, undefined, false, false);

@@ -435,6 +435,43 @@ export class ToolUtils {
       }
     }
 
+    if (
+      value &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      (param.properties !== undefined ||
+        param.additionalProperties !== undefined)
+    ) {
+      const record = value as Record<string, unknown>;
+      if (param.properties) {
+        for (const [key, subParam] of Object.entries(param.properties)) {
+          const named = { ...subParam, name: `${param.name}.${key}` };
+          if (!(key in record)) {
+            if (named.required) {
+              return {
+                valid: false,
+                error: `Missing required parameter: ${named.name}`,
+              };
+            }
+            continue;
+          }
+          const subResult = this.validateParamValue(named, record[key]);
+          if (!subResult.valid) return subResult;
+        }
+      }
+      if (param.additionalProperties === false) {
+        const allowed = new Set(Object.keys(param.properties ?? {}));
+        for (const key of Object.keys(record)) {
+          if (!allowed.has(key)) {
+            return {
+              valid: false,
+              error: `Unknown property for parameter ${param.name}: ${key}`,
+            };
+          }
+        }
+      }
+    }
+
     if (Array.isArray(value) && param.items) {
       for (let i = 0; i < value.length; i++) {
         const item = value[i];
@@ -479,6 +516,19 @@ export class ToolUtils {
               record[key]
             );
             if (!subResult.valid) return subResult;
+          }
+          if (param.items.additionalProperties === false) {
+            const allowed = new Set(
+              Object.keys(param.items.properties ?? {})
+            );
+            for (const key of Object.keys(record)) {
+              if (!allowed.has(key)) {
+                return {
+                  valid: false,
+                  error: `Unknown property for parameter ${param.name}[${i}]: ${key}`,
+                };
+              }
+            }
           }
         }
       }

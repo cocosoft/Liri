@@ -59,6 +59,10 @@ export interface ToolParam {
   example?: unknown;
   minimum?: number;
   maximum?: number;
+  /** 对象属性 schema（当 type === 'object' 时使用；递归校验/投影） */
+  properties?: Record<string, ToolParam>;
+  /** 对象是否允许额外键（缺省允许；false ⇒ 拒绝未声明键） */
+  additionalProperties?: boolean;
   /** 数组元素 schema（当 type === 'array' 时使用） */
   items?: {
     type: string;
@@ -71,6 +75,8 @@ export interface ToolParam {
     maximum?: number;
     minLength?: number;
     maxLength?: number;
+    /** 对象元素是否允许额外键（缺省允许；false ⇒ 拒绝未声明键） */
+    additionalProperties?: boolean;
   };
   /** 数组最小长度（当 type === 'array' 时使用） */
   minLength?: number;

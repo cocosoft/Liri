@@ -1,12 +1,12 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-28T01:03:38.127Z",
-  "reason": "P2 切片33 (#1745)：合并 8 个单宿主实现型 fragment，fragments 593→584",
+  "generatedAt": "2026-12-28T01:08:59.002Z",
+  "reason": "P2 切片34 (#1754)：合并 7 个单宿主实现型 fragment（含 cost-channel 宿主越界额外减少），fragments 584→576",
   "expiresAt": "2027-03-31",
   "metrics": {
     "oversizedUnregistered": 48,
-    "fragments": 584,
+    "fragments": 576,
     "zombies": 31,
     "barrelOverflow": 0,
     "barrelCount": 47

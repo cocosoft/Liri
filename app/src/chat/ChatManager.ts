@@ -1,237 +1,28 @@
-// MIT License
-// Copyright (c) 2026 190615273@qq.com
-//
-// Permission is hereby granted, free of charge, to any person obtaining a copy
-// of this software and associated documentation files (the "Software"), to deal
-// in the Software without restriction, including without limitation the rights
-// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-// copies of the Software, and to permit persons to whom the Software is
-// furnished to do so, subject to the following conditions:
-//
-// The above copyright notice and this permission notice shall be included in all
-// copies or substantial portions of the Software.
-//
-// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-// SOFTWARE.
-
-import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
-
-import { configManager } from '@openliri/infra/config';
-import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
-import { repairModelJson } from '@openliri/infra/utils/json';
-import { resolveBaseToolTurns } from './loopTurnLimits.js';
-import { containsComplexKeywords } from '@modules/workspace/CouncilOrchestrator';
-import { ImageContextService } from './services/ImageContextService';
-import {
-  validatePathsInOutput,
-  clearPathCheckCache,
-} from './services/PathGuardService';
-import {
-  mapSessionStatusToState,
-  extractTodoData,
-  resolveMaxContextTokens,
-  getLocalSession,
-} from './services/ChatHelper';
-// A 批外移（2026-11-05）：8 个构造期 helper 的装配收敛到单一工厂
-import { buildChatManagerHelpers } from './manager/assembly';
-// P2-1（2026-11-15）：会话级瞬时状态（工具轮次 / 状态机 / 续跑意图）外移
-import {
-  SessionRuntimeState,
-  TAOR_MULTIPLIER_KEY_SEP,
-  shouldPersistRecalculatedTotal,
-} from './manager/sessionRuntimeState';
+import { getLogger } from '@openliri/infra/monitoring';import { shouldPersistRecalculatedTotal } from './manager/sessionRuntimeState';
+import { ChatManagerDelegateBase } from './chatManagerDelegateBase';
 export { shouldPersistRecalculatedTotal } from './manager/sessionRuntimeState';
-// C 批外移（2026-11-05）：退出前 flush / cleanShutdown 钩子注册表（main 信号链同源）
-import {
-  registerCleanShutdownHandler,
-  registerCloseHandler,
-  registerEventBufferFlusher,
-} from './lifecycle/shutdownHooks';
-import type { PendingInteractionEntry } from '@openliri/infra/utils/pendingInteractions';
-// S1（2026-10-19）：会话级缓存统一 dispose 契约（会话 → 键集合）
-import { SessionScopedRegistry } from '@openliri/infra/utils/SessionScopedRegistry';
 import { unregisterSessionScopedCaches } from './manager/sessionScopedCleanup.js';
 // U4 历史会话补评（2026-10-06）：磁盘会话的"最近更新优先"排序（纯函数）
-import { rankRecentSessionIds } from './quality/sessionScan';
-import {
-  EventLogStorage,
-  type EventLogQuery,
-  type RecoveryReport,
-  type YieldRecoveryStats,
-} from '@modules/session';
-// D 阶段（2026-09-02，v5 P0-⑥）：跨会话记忆适配器——静态导入保证模块加载即触发
-// session_summary 类型注册（注册动作已随 Cut C（issue #8）迁入 `manager/hostWiring.ts`）
-import type { LiriEvent, LiriEventData } from '@modules/session/types/events';
-import { StreamingToolCallScrubber } from '@openliri/service/streaming';
-import { SessionAccessFacade } from './services/SessionAccessFacade';
-import { SessionLifecycleManager } from './services/SessionLifecycleManager.js';
-import { ResumeCoordinator } from './services/ResumeCoordinator.js';
-import { ContextCompactor } from './services/ContextCompactor.js';
-// 2026-12-04：手动压缩入口（实现：services/manualCompaction.ts）
-import { runManualCompactionForHost } from './services/manualCompaction.js';
-import type { ManualCompactionHost } from './services/manualCompaction.js';
-import { SessionSummarizer } from './services/SessionSummarizer';
-import { SessionMemoryManager } from './services/SessionMemoryManager';
-import { TaskFacade } from './facades/TaskFacade';
-import { PdcaLauncher } from './launchers/PdcaLauncher';
-// U-22/S1：PDCA 自动启动簇外移（自动建项目 → launch → 决策轨迹）
-import { PdcaLaunchCoordinator } from './manager/pdcaLaunch';
-// U-22/S2：流式请求准备段外移（输入净化 → 取会话 → abort/锁 → 用户消息落盘）
-import { ChatStreamSetup } from './manager/streamSetup';
-// U-22/S3：消息持久化 / 事件投影簇外移
-import { ChatMessagePersistence } from './manager/messagePersistence';
-// U-22/S4：流式消息收尾簇外移（`_finalizeStreamMessage` 的实现，见 `manager/streamFinalize.ts`）
-import { ChatStreamFinalize } from './manager/streamFinalize';
-// U-22/S4：断点续跑外移（`resumeStream` 的实现，见 `manager/streamResume.ts`）
-import { ChatStreamResume } from './manager/streamResume';
-import { ChatOrchestrator } from './orchestrator/ChatOrchestrator.js';
-// issue #8 · Cut C（2026-10-29）：用量记账（R16 日预算结算 / 债四金额台账 / `metric/timing`）
-// 已外移到 `manager/usageAccounting.ts`；本类保留同名 thin delegate。
-import { recordChatResponseUsage as recordChatResponseUsageImpl } from './manager/usageAccounting';
+import { rankRecentSessionIds } from './quality/sessionScan';import { EventLogStorage, type EventLogQuery } from '@modules/session';import type { LiriEvent } from '@modules/session/types/events';
 const logger = getLogger('chat:manager');
 
-import { SimpleMutex } from '@openliri/kernel';
-import { resolveWorktreeHash } from '@openliri/infra/environment';
-// 多租户 P0 阶段 2：当前会话 id 按请求身份分桶（无请求作用域 ⇒ 本地身份单桶）
-import { getRequestPrincipalKey } from '@openliri/kernel/identity/requestScope.js';
-import { setCurrentSessionInMap } from './manager/currentSessionPointer.js';
-import { join } from 'path';
-import { getModelPricing } from '@openliri/infra/cost';
-import { calculateTotalCost } from '@openliri/infra/cost';
-
-import type { ChatManager } from './ChatManagerInterface.js';
-
-/**
- * 聊天管理器
- * 聊天功能的核心管理类，负责整合所有聊天相关的功能
- */
-import type {
-  Message,
-  SendMessageOptions,
-  StreamMessageOptions,
-  ChatResponse,
-} from '@modules/session/types/message.js';
-import { createSystemMessage } from '@modules/session/types/message.js';
-import type {
-  ChatSession,
-  CreateSessionParams,
-} from '@modules/session/types/session.js';
-import type {
-  ToolCall,
-  ToolResult,
-  ToolIntegration,
-} from '@modules/session/types/tool.js';
-import { getToolCallName } from '@modules/session/types/tool.js';
-import {
-  MessageService,
-  createMessageService,
-} from './services/MessageService.js';
-import {
-  StreamService,
-  createStreamService,
-} from './services/StreamService.js';
+import type { ChatManager } from './ChatManagerInterface.js';import type { Message, SendMessageOptions } from '@modules/session/types/message.js';import type { ChatSession } from '@modules/session/types/session.js';
 import { SessionStateMachine } from '@openliri/infra/state/session/SessionStateMachine';
-import { eventNotificationService } from './services/EventNotificationService.js';
-import { createCheckpointService } from './services/SessionCheckpointService.js';
-import { PlainTextCheckpoint } from './services/PlainTextCheckpoint.js';
-import { isCheckpointLogEnabled } from '@openliri/infra/config';
-import { HookChainManager } from '@modules/hooks';
-import { toolResultRegistry } from '@modules/tool/ToolResultRegistry.js';
-import { ToolAwareClient } from '@modules/ai';
-import { trackUsage } from '@modules/ai';
-import {
-  createMaxOutputRetryState,
-  advanceMaxOutputRetry,
-  type MaxOutputRetryState,
-} from '@modules/ai';
-import {
-  createDegradationState,
-  tryDegradeContext,
-  getDegradationWarning,
-  type DegradationState,
-} from '@modules/ai';
-import type { IToolExecutor } from '@modules/ai';
-import type { ToolRegistry } from '@modules/tools';
-// 2026-11-07（方案 §13）：会话删除/批量清空时同步丢弃「tool_search 已发现工具」登记
-import { clearAllDiscoveredTools, clearDiscoveredTools } from '@modules/tools';
 // issue #8 · Cut A（2026-10-29）：检查点边界判定 + 预算挂起/放行装配外移
 import { installBudgetSuspendResume } from './manager/checkpointBudget';
-// D 批外移（2026-11-05）：工具执行守卫（checkpoint 边界 + 逐工具记账）
-import {
-  executeToolWithGuards,
-  type ExecuteToolOptions,
-} from './manager/toolExecution';
-// E 批外移（2026-11-05）：会话侧静态工具定义（纯数据）
-import { SESSION_LOOKUP_TOOL } from './manager/toolDefinitions';
 // E 批外移（2026-11-05）：TAORLoop 实例工厂（空 id 拒绝 / 私有实例 / 分键缓存 / 活跃登记）
 import { getOrCreateTaorLoop } from './manager/taorLoopFactory';
-// issue #8 · Cut C（2026-10-29）：宿主级 sink / 退出钩子 / 内存水位装配外移
-import { installHostWiring } from './manager/hostWiring';
-// issue #8 · Cut C（2026-10-29）：`ChatOrchestrator` 宿主端口字面量外移
-import {
-  createOrchestratorHost,
-  type OrchestratorWiringHost,
-} from './manager/orchestratorHost';
-// issue #8 · Cut C（2026-10-29）：子门面/服务装配外移
-import { wireChatFacades, type FacadeWiringHost } from './manager/facadeWiring';
-// issue #16（2026-10-29）：装配宿主的**单点断言**（契约由各模块键表 + 存在性守卫兑现）
-import { asWiringHost } from './manager/wiringHostGuard';
 // issue #19 · Cut G（2026-10-29）：宿主清理外移（顺序/纪律不变）
 import { cleanupHost } from './manager/shutdown';
-// issue #19 · Cut H（2026-10-29）：计划步骤单步执行外移
-import { executeStepPrompt } from './manager/stepExecution';
 // issue #19 · Cut H（2026-10-29）：会话流中止判定外移（契约方法保留）
 import {
   abortSessionStream as abortSessionStreamImpl,
   waitForAbortSettled,
 } from './manager/streamAbort';
-// issue #17 · D2 / D3（2026-10-29）：对话记忆抽取、按模型名选客户端外移
-import { extractMemoryFromChat as extractMemoryFromChatImpl } from './manager/memoryExtract';
-import { getClientForModel as getClientForModelImpl } from './manager/modelClient';
-// 2026-11-21：崩溃恢复的「在飞轮次」探针（事实源 = 事件日志；见模块注释）
-import { createTurnOpenProbeFromStore } from './manager/sessionStatusReconcile';
-// issue #17 · D4 / D5（2026-10-29）：会话管理器视图、待对账会话消费外移
-import { createSessionManagerFacade } from './manager/sessionManagerFacade';
 import {
   requestReconcile,
   runPendingReconciles,
-} from './manager/reconcileDrain';
-// issue #17 · D6 / D7（2026-10-29）：项目 sandboxPath 解析、verifier 模型解析外移
-import type { ProjectStoreLike } from './manager/projectSandboxPath';
-import {
-  ensureVerifierCallModel,
-  type VerifierModelState,
-} from './manager/verifierModel';
-// issue #17 · D9 / D10（2026-10-29）：TAOR 上下文与流式管线工厂的端口装配外移
-import { createStreamPipelineFor } from './manager/streamPipelineFactory';
-import type {
-  ParsedToolCall,
-  ToolDefinition,
-  ChatResponse as AIChatResponse,
-} from '@modules/ai';
-import type { ThinkingProviderChunk } from '@modules/ai';
-import type {
-  ChatStreamChunk,
-  QuestionData,
-} from '@modules/runtime/api/CoreAPI.js';
-import { assembleSystemPrompt } from '@openliri/service/services/prompt/PromptAssembler';
-import { setCurrentKnowledgeQuery } from '@openliri/service/services/prompt/KnowledgePromptProvider';
-import type { MemorySessionContext } from '@openliri/infra/memory/types/SessionContext';
-import { QueryEngine, createQueryEngine } from '@modules/query';
-import {
-  TokenBudgetController,
-  type TokenBudgetParams,
-  getDefaultTokenBudget,
-} from '@modules/tokenBudget';
-import { UnifiedTokenTracker } from '@modules/tokenBudget';
-import { ContextTracker } from '@modules/query';
+} from './manager/reconcileDrain';import { ensureVerifierCallModel } from './manager/verifierModel';
 // A8 最后一公里（B1，2026-10-04）：装配入口——assembler → 可执行路由（未接线者显式 unavailable）
 // 13-P1-3（2026-10-05）：新增执行配方（recipe）与配方→验证器配置
 // issue #8 · Cut B（2026-10-29）：预算挂起后的续跑编排外移（含未完成工具的幂等性分流）
@@ -239,47 +30,8 @@ import {
   resumeSuspendedSession as resumeSuspendedSessionImpl,
   type BudgetResumeDeps,
 } from './manager/budgetResume';
-// 13-P2-1（2026-10-05）：输出侧统一护栏组合根注册（默认关 ⇒ 空注册）
-import { registerDefaultOutputGuards } from './outputGuards/index.js';
-import { compactionOrchestrator } from '@modules/context';
-import { FileCheckpointStorage } from '@modules/session';
-import { TAORLoop } from '@modules/query';
-import { createChatAgentLoop } from './createAgentLoop.js';
-// B1-4 验收缝：仅用于类型标注（启动钩子的可注入实例）
-import type { YieldRegistry, YieldWaitingStore } from '@modules/session/yield';
-// B1-4 验收缝：仅用于类型标注（启动钩子的可注入实例）
-import type { SettlementOutbox } from './yield/SettlementOutbox';
-// F2（2026-10-12，预算挂起续跑 Task 3）：活跃 TAORLoop 注册表入口（经 infrastructure barrel）。
-// 修复前 `registerTAORLoop` 全仓零调用 ⇒ `activeLoops` 恒空 ⇒ checkpoint 恢复端点恒 404。
-import { registerTAORLoop, unregisterTAORLoop } from '@modules/infrastructure';
-import { PlanDrivenLoop } from '@modules/tasks';
-import type { PlanDrivenLoopResult } from '@modules/tasks';
-// 2026-10-01 D-144：core 的 TokenBudgetController 改为 DI ⇒ 由本层注入精确估算器
-import { estimateTokens } from '@modules/ai/tokenizer/TokenEstimator.js';
-import { ReActToolLoop } from './ReActToolLoop.js';
-import type { ToolLoopContext } from './ToolLoopRunner.js';
-import { withToolTimeout } from './services/ToolTimeoutWrapper.js';
-import { ToolExecutionService } from './services/ToolExecutionService.js';
-import type { ToolExecutionDeps } from './services/ToolExecutionService.js';
-import { StreamPipeline } from './pipeline/StreamPipeline.js';
+import { TAORLoop } from '@modules/query';import { unregisterTAORLoop } from '@modules/infrastructure';
 import { LoopDetector } from '@modules/query';
-import { agentTelemetry } from '@modules/agent';
-import { ErrorHandler } from '@openliri/kernel';
-import { convergenceDetector } from './services/ConvergenceDetector.js';
-import { CompactServiceImpl } from '@modules/compaction';
-import type { SessionMessage } from '@modules/session';
-import { SessionGateway, createSessionGateway } from '@modules/session';
-import {
-  AppError,
-  ErrorCategory,
-  ErrorSeverity,
-  handleError,
-} from '@openliri/infra/error';
-
-import { TaskStatus } from '@modules/tasks/types';
-
-import { RollbackIntegration } from '@openliri/infra/security';
-import type { FileOperation } from '@openliri/infra/security';
 
 /**
  * 聊天管理器实现
@@ -288,72 +40,7 @@ import type { FileOperation } from '@openliri/infra/security';
  * 它只做**装配 + 薄转发**，新增逻辑一律落在 `chat/manager/*`（含 `sessionRuntimeState.ts`），
  * 不在此处内联实现。
  */
-export class ChatManagerImpl implements ChatManager {
-  /**
-   * 消息服务
-   */
-  private messageService: MessageService;
-
-  /**
-   * 流服务
-   */
-  private streamService: StreamService;
-
-  /**
-   * 当前会话ID（本地缓存）—— **按请求身份分桶**（多租户 P0 阶段 2，2026-10-21）。
-   *
-   * 改造前是**进程级单字段**：服务端并发用户共用一格，A 打开会话会改掉 B 的"当前会话"。
-   * 现改为 `Map<principalKey, sessionId>`：桌面端恒为 `local:local` 单桶 ⇒ 行为与改造前一致；
-   * 已认证请求各写各的桶。键由 `getRequestPrincipalKey()` 提供（无请求作用域 ⇒ 本地身份）。
-   *
-   * 惰性建 Map：白盒测试用 `Object.create(prototype)` 构造实例（字段初始化器不执行），
-   * 直接在 setter 里补建可避免测试被迫感知内部结构。
-   */
-  private _currentSessionIds?: Map<string, string>;
-
-  private get _currentSessionId(): string | null {
-    return this._currentSessionIds?.get(getRequestPrincipalKey()) ?? null;
-  }
-
-  private set _currentSessionId(id: string | null) {
-    setCurrentSessionInMap(
-      (this._currentSessionIds ??= new Map<string, string>()),
-      getRequestPrincipalKey(),
-      id
-    );
-  }
-  /** 记录每个会话的离开时间戳，用于回切召回检测 */
-  private _sessionLeaveTimes = new Map<string, number>();
-
-  /**
-   * 会话内存缓存
-   */
-  private _chatSessions: Map<string, ChatSession> = new Map();
-
-  /**
-   * LRO-06：`ProjectStore` 实例缓存（仅"项目会话 + 无显式 workspacePath"分支用到，
-   * 延迟 `require` 创建；实现见 `manager/projectSandboxPath.ts`）。
-   */
-  private readonly _projectSandboxStoreRef: { current?: ProjectStoreLike } = {};
-
-  /**
-   * 会话级互斥锁 — 防止同一会话并发流式请求（Bug Fix: 工具链被用户新消息打断）
-   */
-  private _sessionMutexes = new Map<string, SimpleMutex>();
-
-  /**
-   * 会话级中止控制器 — 新请求到达时中止旧流
-   */
-  private _sessionAbortControllers = new Map<string, AbortController>();
-  /**
-   * B-05（2026-10-09）：sessionId → 本次执行的 `executionId`（由入口经
-   * `ChatRequest.executionId` → `StreamMessageOptions.executionId` 下传）。
-   *
-   * 与 `_sessionAbortControllers` 同生命周期：流开始登记、流结束清理。
-   * **消费者是工具执行器**（`executeTool`）——在每个工具**执行之前**做 `beginToolCall` 记账，
-   * 落盘失败 ⇒ **拒绝该工具**（逐工具 fail-closed）。
-   */
-  private _sessionExecutionIds = new Map<string, string>();
+export class ChatManagerImpl extends ChatManagerDelegateBase implements ChatManager {
 
   /**
    * P1-5: 检查指定会话是否有活跃的流式请求
@@ -392,7 +79,7 @@ export class ChatManagerImpl implements ChatManager {
   }
 
   /** P1-4：确定性等待旧流中止后的清理（实现外移至 `manager/streamAbort.ts`） */
-  private async _waitForAbortSettled(
+  protected async _waitForAbortSettled(
     sessionId: string,
     controller: AbortController
   ): Promise<void> {
@@ -402,135 +89,19 @@ export class ChatManagerImpl implements ChatManager {
       controller
     );
   }
-  /**
-   * 传统工具循环最大轮次（防止无 TAORLoop 保护时的死循环）
-   * 基础阈值解析统一入口：loopTurnLimits.resolveBaseToolTurns（调用方分级基础，
-   * 2026-09-01 对标 cc_code）——env MAX_TAOR_TURNS / MAX_TOOL_TURNS 可覆盖，默认 30。
-   * 死循环拦截由 LoopDetector 承担（2026-08-30 治理：默认 300→30）。
-   */
-  private readonly MAX_TOOL_TURNS = resolveBaseToolTurns();
 
-  /**
-   * 检查点服务
-   */
-  private _checkpointService: ReturnType<typeof createCheckpointService>;
-
-  /**
-   * LLM客户端
-   */
-  private llmClient: ToolAwareClient | undefined;
-
-  /**
-   * 工具集成
-   */
-  private toolIntegration: ToolIntegration | undefined;
-
-  /**
-   * 工具注册表
-   */
-  private toolRegistry: ToolRegistry | null = null;
-
-  /**
-   * 工具执行服务（P3：从 ChatManager 提取 executeTool + _executeToolInternal）
-   */
-  private _toolExecutionService: ToolExecutionService | null = null;
-  /**
-   * C 阶段（2026-09-02，P1）：最近一次流式请求构建（_buildApiMessagesForStream）
-   * 是否发生分页切窗——供 streamMessageFlow 决定是否注入 session_lookup 取回工具。
-   * 单值近似（并发多会话构建时以最近一次为准，仅影响工具注入，无正确性风险）。
-   */
-  private _lastStreamBuildWindowed = false;
-  /** D5②（2026-09-02）：最近一次流式构建是否判定为代码/长文档会话（切窗时驱动取回增强） */
-  private _lastStreamBuildCodeContext = false;
-
-  /**
-   * 权限管理器
-   */
-  private permissionManager: unknown = null;
-
-  /**
-   * 工具执行器
-   */
-  private toolExecutor: IToolExecutor | null = null;
-
-  /**
-   * 子Agent管理器
-   */
-  private subAgentManager: unknown = null;
-
-  /**
-   * 会话持久化网关
-   */
-  private sessionGateway: SessionGateway;
-
-  /**
-   * HookChain 管理器
-   */
-  private hookChainManager: HookChainManager;
-  private _executingPlan = false;
-
-  /**
-   * 待处理的用户交互（工具暂停/恢复机制）— 按 sessionId 隔离（P0-1）
-   * 当工具需要用户输入时，streamMessage 会 yield question 分块，
-   * 然后 await 此 Promise，直到 UI 层调用 resolveInteraction() 解析
-   * 多会话并行时互不覆盖（原为单例，会话 B 的交互会覆盖 A 的 Promise）
-   */
-  private _pendingInteractions =
-    new SessionScopedRegistry<PendingInteractionEntry>();
-
-  /**
-   * 查询引擎
-   */
-  private queryEngine: QueryEngine | undefined;
-
-  /**
-   * Token 预算管理器（仅累计，不做循环控制——循环控制由 Phase 2 的 StopHookManager 负责）
-   */
-  private tokenBudget: TokenBudgetController;
-  /** 统一追踪器 — 请求前预检 + 流式水位 + 请求后校准 */
-  private unifiedTracker: UnifiedTokenTracker;
-
-  /**
-   * 上下文压缩追踪器（记录压缩前后 token 数、压缩比等指标）
-   */
-  private contextTracker: ContextTracker = new ContextTracker(100);
-
-  /**
-   * P2-1（2026-11-15）：会话级瞬时状态（工具轮次计数 / 会话状态机 / 一次性续跑意图）
-   * 集中到 `manager/sessionRuntimeState.ts`；本类只做薄转发。
-   *
-   * 下三个方法**必须**保留：`getToolRound` / `incToolRound` 是 `wireChatFacades` 的宿主端口，
-   * 删掉会被 `wiringHostGuard` 判为「装配契约破坏」（实测 44 例失败）。
-   */
-  private readonly _runtimeState = new SessionRuntimeState();
-
-  private incToolRound(sessionId: string): number {
+  protected incToolRound(sessionId: string): number {
     return this._runtimeState.incToolRound(sessionId);
   }
 
-  private getToolRound(sessionId: string): number {
+  protected getToolRound(sessionId: string): number {
     return this._runtimeState.getToolRound(sessionId);
   }
 
-  private clearToolRound(sessionId: string): void {
+  protected clearToolRound(sessionId: string): void {
     this._runtimeState.clearToolRound(sessionId);
     this._msgPersist.clearSessionState(sessionId);
   }
-
-  /**
-   * Tracker feature flags（默认 false，灰度控制）
-   */
-  private readonly ENABLE_TELEMETRY =
-    configManager.env('ENABLE_AGENT_TELEMETRY') === 'true';
-  private readonly ENABLE_ERROR_HANDLER =
-    configManager.env('ENABLE_ERROR_HANDLER') === 'true';
-  /**
-   * RC-D（08-09）：Durable Resume 灰度开关（默认启用）
-   * 关闭后跳过启动时的断点续传扫描。
-   * 可通过 ENABLE_DURABLE_RESUME=false 关闭。
-   */
-  private readonly ENABLE_DURABLE_RESUME =
-    configManager.env('ENABLE_DURABLE_RESUME') !== 'false';
 
   /**
    * 阶段 3 退役（2026-09-01）：ENABLE_LOOP_V8_PHASE2 / TAORLOOP_TRAFFIC_PERCENT /
@@ -538,316 +109,19 @@ export class ChatManagerImpl implements ChatManager {
    * 固化单一路径（TAORLoop 统一编排 + PlanDrivenLoop 快速路径）。
    * 保留 shouldUseTAORLoop 接口签名（host 契约），行为恒为全量启用。
    */
-  private _shouldUseTAORLoop(_sessionId: string): boolean {
+  protected _shouldUseTAORLoop(_sessionId: string): boolean {
     return true;
   }
-
-  /**
-   * S3（P1-5 §5 S3）/ CM-6：PlanDrivenLoop 与 Code Mode 的**分流决策**已外移到
-   * `manager/routing.ts`（纯决策：只读配置 / feature / env，无会话状态；issue #19 · Cut H）。
-   */
-
-  /**
-   * P0 修复（2026-08-14 排查）：TAORLoop 按 sessionId 的 Map 缓存——原单例 `_taorLoop`
-   * 首次调用固化了 sessionId，若首个检查点 sessionId 为空（脏数据），之后所有会话
-   * 共用绑定空 id 的 TAORLoop → steering 队列/检查点跨会话串扰。Map 化 + 非空校验根治。
-   */
-  private readonly _taorLoops = new SessionScopedRegistry<TAORLoop>(
-    TAOR_MULTIPLIER_KEY_SEP
-  );
-
-  /**
-   * G-3（2026-10-18）：主对话验证器的**独立模型**解析状态（issue #17 · D7 外移到
-   * `manager/verifierModel.ts`）。
-   *
-   * - `callModel === null` ⇒ 未配置 `verifier` 角色 ⇒ **不注入** TAOR 配置（行为零变化）；
-   * - 惰性解析：`resolveRoleModel('verifier')` 是异步，而 `_getOrCreateTAORLoop` 同步 ——
-   *   故在 `sendMessage` 入口先 await `ensureVerifierCallModel(this._verifier)` 再建实例。
-   */
-  private readonly _verifier: VerifierModelState = {
-    callModel: null,
-    resolved: null,
-  };
-
-  /**
-   * RC-E（08-09）：PlanDrivenLoop 实例（懒初始化）
-   * B3（2026-09-04）：按 sessionId 的 Map——原单例 `_planDrivenLoop` 首次会话固化
-   * taorContext，跨会话复用导致串扰（与 _taorLoops 的 P0 修复同源）。
-   */
-  private readonly _planDrivenLoops =
-    new SessionScopedRegistry<PlanDrivenLoop>();
-
-  /** P2-3: LoopDetector — 循环检测器（P0-3：按会话分桶，随会话拆除回收） */
-  private readonly _loopDetectors = new SessionScopedRegistry<LoopDetector>();
 
   getLoopDetector(sessionId: string): LoopDetector {
     return this._loopDetectors.getOrCreate(sessionId, () => new LoopDetector());
   }
 
   /**
-   * 回滚集成（按会话 ID 索引）
-   */
-  private rollbackIntegrations: Map<string, RollbackIntegration> = new Map();
-
-  /**
-   * 会话级图片上下文管理服务
-   * 负责图片路径注册、路径匹配、图像上下文跟踪
-   */
-  private imageContextService = new ImageContextService();
-
-  /**
-   * P4-fix: 待落盘的持久化 Promise 集合
-   * _addAndPersistMessage 为 fire-and-forget 时，将 Promise 加入此集合。
-   * 在 generator 返回前通过 flushPendingPersists() 等待全部落盘，
-   * 确保 WAP 规范：操作结果在响应返回前已写入 DB。
-   */
-  private _pendingPersistPromises: Set<Promise<void>> = new Set();
-
-  /**
-   * 8 个构造期 helper 的装配（A 批外移，2026-11-05）。
-   *
-   * 构造参数与各模块的历史说明见 `manager/assembly.ts`；下文保留同名字段别名，
-   * 使全部调用点与测试（按字段名 mock）逐字不变。
-   */
-  private readonly _helpers = buildChatManagerHelpers({
-    getCurrentSessionId: () => this._currentSessionId,
-    isCodeContext: () => this._lastStreamBuildCodeContext,
-    getToolCallSeqMap: () => this._toolCallSeqMap,
-    getToolCallSeqMapRebuilt: () => this._toolCallSeqMapRebuilt,
-    getToolResultCallIds: () => this._toolResultCallIds,
-    getToolCallNameMap: () => this._toolCallNameMap,
-    getOrCreateEventLog: (sid: string) => this._getOrCreateEventLog(sid),
-    getChatSessions: () => this._chatSessions,
-    getContextTracker: () => this.contextTracker,
-    getToolRound: (sid: string) => this.getToolRound(sid),
-    getPendingInteractions: () => this._pendingInteractions,
-    getMessageService: () => this.messageService,
-    addAndPersistMessage: (sid, msg, opts) =>
-      this._msgPersist.addAndPersistMessage(sid, msg, opts),
-    getRollbackIntegrations: () => this.rollbackIntegrations,
-    getPermissionManager: () => this.permissionManager,
-    getSessionGateway: () => this.sessionGateway,
-    isSessionExecuting: (sid) => this.isSessionStreaming(sid),
-    resumeStreamForAnswer: (sid) => this.resumeStream(sid, ''),
-    getImageContextService: () => this.imageContextService,
-    getSessionAccess: () => this.sessionAccess,
-    recordModelInputSnapshot: (sid, input) =>
-      this._requestPrep.recordModelInputSnapshot(sid, input),
-    getClientForModel: (model?: string) => this.getClientForModel(model),
-    getLlmClient: () => this.llmClient,
-    getTokenBudget: () => this.tokenBudget,
-    getOrCreateTAORLoop: (sid: string) => this._getOrCreateTAORLoop(sid),
-    isDurableResumeEnabled: () => this.ENABLE_DURABLE_RESUME,
-    shouldPersistRecalculatedTotal: (before, after) =>
-      shouldPersistRecalculatedTotal(before, after),
-    getCheckpointService: () => this._checkpointService,
-    scanBudgetSuspendCheckpoints: async () => {
-      const { resumeManager } = await import('@modules/query/ResumeManager.js');
-      return resumeManager.scanBudgetSuspends();
-    },
-    installBudgetSuspendResume: () =>
-      this._ensureBudgetSuspendResumeInstalled(),
-    setLastStreamBuildWindowed: (v) => {
-      this._lastStreamBuildWindowed = v;
-    },
-    setLastStreamBuildCodeContext: (v) => {
-      this._lastStreamBuildCodeContext = v;
-    },
-    getLastStreamBuildCodeContext: () => this._lastStreamBuildCodeContext,
-    getSessionLifecycle: () => this.sessionLifecycle,
-    dropEventLogSession: (sid: string) => this._eventLogStore.dropSession(sid),
-    clearToolRound: (sid: string) => this.clearToolRound(sid),
-    getStreamMaxTurn: (sid: string) =>
-      this._eventLogStore.getStreamMaxTurn(sid),
-    getUnifiedTracker: () => this.unifiedTracker,
-    getYieldResumerInstalled: () => this._yieldResumerInstalled,
-    setYieldResumerInstalled: (v: boolean) => {
-      this._yieldResumerInstalled = v;
-    },
-    setYieldResumerUninstall: (fn: (() => void) | null) => {
-      this._yieldResumerUninstall = fn;
-    },
-    streamMessage: (content, options) => this.streamMessage(content, options),
-    // D3 三期（2026-11-19）：计划重启的**系统级续跑**入口 —— 必须经访问器交给 recovery；
-    // 此前 recovery 误从"纯访问器 deps 对象"上读 `_pdcaLaunch`（恒 undefined）⇒ 静默回退。
-    getPdcaLaunch: () => this._pdcaLaunch,
-  });
-
-  private readonly _eventLogStore = this._helpers.eventLogStore;
-  private readonly _requestPrep = this._helpers.requestPrep;
-  private readonly _rollback = this._helpers.rollback;
-  private readonly _promptAssembly = this._helpers.promptAssembly;
-  private readonly _bootstrap = this._helpers.bootstrap;
-  private readonly _streamMessageLifecycle =
-    this._helpers.streamMessageLifecycle;
-  private readonly _sessionTeardown = this._helpers.sessionTeardown;
-  private readonly _recovery = this._helpers.recovery;
-
-  /**
-   * M1 事件溯源：toolCallId → seq 映射
-   *
-   * 用于 tool/result 事件回填 callSeq。
-   * key: toolCallId, value: 对应的 assistant/tool_call 事件的 seq
-   */
-  private _toolCallSeqMap: Map<string, number> = new Map();
-  /** T2.2（2026-08-23）：已从 events 重建过 _toolCallSeqMap 的会话集合（懒重建去重） */
-  private _toolCallSeqMapRebuilt: Set<string> = new Set();
-  /**
-   * 2026-12-05：已有**终态** tool/result 的 toolCallId（重放幂等判据）。
-   *
-   * 与 `_toolCallSeqMap` 同批懒重建；`awaiting_approval` 占位不计入。
-   */
-  private _toolResultCallIds: Set<string> = new Set();
-  /**
-   * 2026-12-05：toolCallId → 工具名（供 tool/result 事件回填 `toolName`）。
-   *
-   * 来源：assistant/tool_call 的 `name`（实时写入或从事件日志懒重建）。
-   * 解决 TAOR/实时持久化创建的 tool 消息 metadata 不含 toolName，
-   * 导致诊断侧把事件记成 `unknown` 的问题。
-   */
-  private _toolCallNameMap: Map<string, string> = new Map();
-  /** A-7（2026-08-23）：待对账会话集合（Phase D T-D 对账服务消费） */
-  private readonly _pendingReconcileSessions: Set<string> = new Set();
-
-  /**
-   * TB-10 修复（2026-09-23）：入队后延迟执行对账的**去抖窗口**（ms）。
-   *
-   * 语义：append 失败入队后，延迟这段时间再消费一次 —— 既给瞬时 IO 问题留自愈余地
-   * （避免"刚失败就去对账"产出误导性漂移报告），也把同一故障窗口内的**多次失败合并为一次**。
-   * 声明为 `static` 是为了**测试可覆写**（本仓 app 侧无 fake-timer 基建，见 TB-10 回归用例）。
-   */
-  static reconcileDrainDelayMs = 3_000;
-
-  /** 待对账去抖定时器（重复入队 ⇒ 重置，只保留最后一次） */
-  private _reconcileDrainTimer: ReturnType<typeof setTimeout> | null = null;
-
-  /**
-   * 会话子系统访问门面
-   */
-  private sessionAccess = new SessionAccessFacade();
-
-  /** 会话生命周期门面（SessionLifecycleManager 拆分；装配见 `manager/facadeWiring.ts`） */
-  private sessionLifecycle!: SessionLifecycleManager;
-
-  /** 检查点/恢复门面（ResumeCoordinator 拆分） */
-  private resumeCoordinator!: ResumeCoordinator;
-
-  /** 上下文压缩门面（ContextCompactor 拆分） */
-  private contextCompactor!: ContextCompactor;
-
-  /** 消息编排门面（ChatOrchestrator 拆分） */
-  private chatOrchestrator: import('./orchestrator/ChatOrchestrator.js').ChatOrchestrator;
-
-  /** 第一阶段收敛：会话摘要生成器 */
-  private _summarizer: SessionSummarizer | null = null;
-
-  /** 第一阶段收敛：Session Memory 管理器 */
-  private _memoryManager: SessionMemoryManager | null = null;
-
-  /** 第一阶段收敛：PDCA 启动器 */
-  private _pdcaLauncher: PdcaLauncher | null = null;
-  /** U-22/S1：PDCA 自动启动簇，方法体见 `manager/pdcaLaunch.ts` */
-  private _pdcaLaunch!: PdcaLaunchCoordinator;
-  /** U-22/S2：流式请求准备段（`_prepareStreamSession` 的实现，见 `manager/streamSetup.ts`） */
-  private _streamSetup!: ChatStreamSetup;
-  /** U-22/S3：消息持久化 / 事件投影（`_addAndPersistMessage` 等的实现，见 `manager/messagePersistence.ts`） */
-  private _msgPersist!: ChatMessagePersistence;
-  /** U-22/S4：流式消息收尾（`_finalizeStreamMessage` 的实现，见 `manager/streamFinalize.ts`） */
-  private _streamFinalize!: ChatStreamFinalize;
-  /** U-22/S4：断点续跑（`resumeStream` 的实现，见 `manager/streamResume.ts`） */
-  private _streamResume!: ChatStreamResume;
-  /** P0-2（2026-08-25）：正在执行隐性 PDCA launch 的会话集合（会话级锁，防重复任务卡片） */
-  private _pdcaLaunchingSessions = new Set<string>();
-
-  /**
-   * 任务执行门面
-   */
-  private taskFacade = new TaskFacade();
-
-  /**
-   * 压缩服务
-   */
-  private compactService: CompactServiceImpl;
-
-  /**
    * 取（或创建）会话状态机（实体见 `manager/sessionRuntimeState.ts`）
    */
-  private getSessionMachine(sessionId: string): SessionStateMachine {
+  protected getSessionMachine(sessionId: string): SessionStateMachine {
     return this._runtimeState.getSessionMachine(sessionId);
-  }
-
-  /**
-   * P0-2: 每次 Agent Loop（TAORLoop）完成后的回调。
-   * 由 AlwaysOnManager 注册，用于更新 agent_busy 状态。
-   */
-  public onTurnEnd?: () => void;
-
-  /**
-   * 构造函数
-   */
-  constructor() {
-    // 13-P2-1：注册输出侧统一护栏（幂等；`OUTPUT_GUARD=false` 默认 ⇒ 空注册，零行为变更）
-    registerDefaultOutputGuards();
-    this.messageService = createMessageService();
-    this.streamService = createStreamService();
-    this.sessionGateway = createSessionGateway();
-    // 2026-11-21（真机 52 paused / 4 error）：崩溃恢复只应处理"真的被中断"的会话。
-    // `active` 的语义是"可继续对话"（一轮正常结束后不改），旧口径每次硬重启都会把所有
-    // 用过的会话标成 paused/error ⇒ 这里把「最后一个 turn 是否未闭合」接事件日志。
-    this.sessionGateway.setCrashRecoveryTurnProbe(
-      createTurnOpenProbeFromStore(this._eventLogStore)
-    );
-    this.compactService = new CompactServiceImpl();
-    this.hookChainManager = HookChainManager.getInstance();
-    this._checkpointService = createCheckpointService(
-      new FileCheckpointStorage()
-    );
-    const defaultBudget = getDefaultTokenBudget('default');
-    this.tokenBudget = new TokenBudgetController(
-      'default',
-      defaultBudget,
-      defaultBudget.total,
-      undefined,
-      estimateTokens
-    );
-    this.unifiedTracker = new UnifiedTokenTracker(
-      this.tokenBudget,
-      new ContextTracker()
-    );
-    // C7 收敛：压缩评估统一走 UnifiedTokenTracker（注入到单例编排器）
-    compactionOrchestrator.setTracker(this.unifiedTracker);
-    // issue #8 · Cut C（2026-10-29）：宿主级 sink / 退出钩子 / 内存水位装配已外移到
-    // `manager/hostWiring.ts`（注册顺序与迁移前逐条一致；退出钩子注册表仍在模块级，
-    // 经参数传入以避免循环 import）。
-    installHostWiring({
-      appendStreamEvent: (sid, event) => this.appendStreamEvent(sid, event),
-      flushAllPendingEventBuffers: () =>
-        this._eventLogStore.flushAllPendingEventBuffers(),
-      flushAllCheckpoints: () => this.flushAllCheckpoints(),
-      markCleanShutdown: () => this.sessionGateway.markCleanShutdown(),
-      closeSessionGateway: () => this.sessionGateway.close(),
-      registerEventBufferFlusher,
-      registerCleanShutdownHandler,
-      registerCloseHandler,
-    });
-
-    // issue #8 · Cut C / #16：子门面装配外移（顺序不变）+ 宿主端口单点断言与契约守卫
-    wireChatFacades(asWiringHost<FacadeWiringHost>(this));
-
-    // 消息编排门面（issue #8 · Cut C）：宿主端口字面量外移到 `manager/orchestratorHost.ts`
-    // （逐条转发、无业务判定）；#16 起由 `asWiringHost` 单点断言 + 装配契约守卫兜底。
-    this.chatOrchestrator = new ChatOrchestrator({
-      host: createOrchestratorHost(
-        asWiringHost<OrchestratorWiringHost>(this),
-        SESSION_LOOKUP_TOOL
-      ),
-    });
-
-    // Fix round 2（2026-10-12）：预算挂起唤醒端口**不再在构造器内注册**，改为惰性装配
-    // （见 `_ensureBudgetSuspendResumeInstalled`，入口 = `sendMessage` / `streamMessage`）。
-    // 构造器内注册会让每次 `createChatManager()`（命令处理器常见，且从不 `cleanup()`）
-    // 产生的丢弃实例都向**进程级单例**注册 listener 并以**单槽覆盖**劫持 `setResumeHandler`
-    // ⇒ 唤醒回调指向无会话状态的实例。惰性装配后：丢弃实例从不装配 ⇒ 不累积、不劫持。
   }
 
   /**
@@ -864,7 +138,7 @@ export class ChatManagerImpl implements ChatManager {
    * **B3-3**：本体另经 `ChatBootstrap.resumeBudgetSuspends()` 在**启动期**装配一次
    * （修「重启后未先发消息即点放行 ⇒ 静默无效」）；仍非构造期，不违反上述裁决。
    */
-  private _ensureBudgetSuspendResumeInstalled(): void {
+  protected _ensureBudgetSuspendResumeInstalled(): void {
     // issue #8 · Cut A（2026-10-29）：装配体已外移到 `manager/checkpointBudget.ts`，
     // 此处只做**状态注入/回写**（幂等守卫与解绑函数仍由本类持有）。
     installBudgetSuspendResume({
@@ -883,7 +157,7 @@ export class ChatManagerImpl implements ChatManager {
   /**
    * 获取或创建 TAORLoop 实例（E 批外移，2026-11-05：实现见 `manager/taorLoopFactory.ts`）
    */
-  private _getOrCreateTAORLoop(
+  protected _getOrCreateTAORLoop(
     sessionId: string,
     opts?: {
       maxTurnsMultiplier?: number;
@@ -912,7 +186,7 @@ export class ChatManagerImpl implements ChatManager {
    * 幂等：进程级注册表只在本实例确登记过时才反向注销（避免误删他人登记）；
    * 三类会话级缓存（TAOR / PlanDriven / 待处理交互）**无条件** `dispose`。
    */
-  private _unregisterTaorLoop(sessionId: string): void {
+  protected _unregisterTaorLoop(sessionId: string): void {
     // S1（2026-10-19）：统一走 SessionScopedRegistry 的 dispose 契约 ——
     // 「会话 → 键集合」由注册表自身维护，三类会话级缓存一次回收。
     const hadRegistration = this._taorLoops.keysOf(sessionId).length > 0;
@@ -925,7 +199,7 @@ export class ChatManagerImpl implements ChatManager {
     this._assertSessionScopedDisposed(sessionId);
   }
 
-  private _unregisterAllTaorLoops(moduleType?: string): void {
+  protected _unregisterAllTaorLoops(moduleType?: string): void {
     unregisterSessionScopedCaches(
       {
         taorLoops: this._taorLoops,
@@ -943,7 +217,7 @@ export class ChatManagerImpl implements ChatManager {
    * S2：会话拆除后，该 `sessionId` 在所有会话级注册表中的残留条目数必须为 0。
    * 不抛错（链路可能已进入不可回滚中途）；dev/test 显式 error 日志由守卫测试兜底。
    */
-  private _assertSessionScopedDisposed(sessionId: string): void {
+  protected _assertSessionScopedDisposed(sessionId: string): void {
     if (process.env.NODE_ENV === 'production') return;
     const residual = {
       taorLoopKeys: this._taorLoops.keysOf(sessionId).length,
@@ -966,7 +240,7 @@ export class ChatManagerImpl implements ChatManager {
    * issue #19 · Cut H：入队 + 熔断判定已外移到 `manager/reconcileDrain.ts`；
    * 队列与去抖调度仍归本类（实例级）。
    */
-  private _requestReconcile(
+  protected _requestReconcile(
     sessionId: string,
     eventLog: EventLogStorage
   ): void {
@@ -987,7 +261,7 @@ export class ChatManagerImpl implements ChatManager {
    * **仅存在于内存**（进程重启即空）⇒ "启动时消费"恒为空操作；真正的触发点就是
    * "刚发生过 append 失败"这一刻。去抖用于把同一故障窗口内的多次失败合并为一次对账。
    */
-  private _scheduleReconcileDrain(): void {
+  protected _scheduleReconcileDrain(): void {
     if (this._reconcileDrainTimer) clearTimeout(this._reconcileDrainTimer);
     const timer = setTimeout(() => {
       this._reconcileDrainTimer = null;
@@ -1023,7 +297,7 @@ export class ChatManagerImpl implements ChatManager {
    * 修复前只增不减（仅在会话删除时 `delete`）⇒ 每个触碰过的会话都常驻一份
    * `eventsSnapshot`（预算 `min(10 000 事件, 200MB)`）。
    */
-  private _getOrCreateEventLog(sessionId: string): EventLogStorage {
+  protected _getOrCreateEventLog(sessionId: string): EventLogStorage {
     return this._eventLogStore.getOrCreateEventLog(sessionId);
   }
 
@@ -1152,7 +426,7 @@ export class ChatManagerImpl implements ChatManager {
    * 在 generator 返回前调用，确保 WAP 规范（操作结果在响应返回前已写入 DB）
    * 超时保护 3 秒
    */
-  private async flushPendingPersists(): Promise<void> {
+  protected async flushPendingPersists(): Promise<void> {
     // S0（2026-12-11）：投影总线是**第一道**屏障——循环体 emit 后，写盘 Promise 要等
     // 订阅者开始执行才登记进 `_pendingPersistPromises`；只等后者会漏掉"刚刚 emit 的事件"。
     const projectionBarrier = this._msgPersist.projection.flush();
@@ -1196,7 +470,7 @@ export class ChatManagerImpl implements ChatManager {
    * 原 `resolvePromptClientForSystemPrompt` 仅被本方法调用 ⇒ 整体迁出；原静态常量
    * `PROMPT_ASSEMBLY_ROUTE` 随之迁出为该模块的模块级常量（`PROMPT_ASSEMBLY_ROUTE`）。
    */
-  private async getOrAssembleSystemPrompt(
+  protected async getOrAssembleSystemPrompt(
     session: ChatSession,
     currentMessage?: string,
     options?: {
@@ -1302,7 +576,7 @@ export class ChatManagerImpl implements ChatManager {
    *
    * 每次调用重建对象（纯引用转发、无状态），避免把会话/服务快照固化成实例字段。
    */
-  private _budgetResumeDeps(): BudgetResumeDeps {
+  protected _budgetResumeDeps(): BudgetResumeDeps {
     return {
       getOrCreateTAORLoop: (sid) => this._getOrCreateTAORLoop(sid),
       sendViaOrchestrator: (content, options) =>
@@ -1344,646 +618,6 @@ export class ChatManagerImpl implements ChatManager {
    */
   clearResumeIntent(sessionId: string): void {
     this._runtimeState.clearResumeIntent(sessionId);
-  }
-
-  /**
-   * D5-A（2026-09-25，`.trae/specs/memory-dedup-blocking-rootfix.md`）：会话 → 该会话
-   * 「对话记忆」的 memoryId。用于**按会话聚合**（原实现每轮新建一条 ⇒ 库随轮数线性增长，
-   * 本机实测已 576 条，全库去重成本 O(n²) 随之膨胀）。
-   */
-  private readonly _conversationMemoryIdBySession = new Map<string, string>();
-
-  /**
-   * 响应后自动提取记忆（issue #17 · D2：实现体已外移到 `manager/memoryExtract.ts`）。
-   *
-   * 会话 → memoryId 的 Map 仍由本类持有（实例级生命周期），以端口传入。
-   */
-  private async extractMemoryFromChat(
-    userContent: string,
-    assistantContent: string,
-    sessionId: string
-  ): Promise<void> {
-    return extractMemoryFromChatImpl(
-      { conversationMemoryIdBySession: this._conversationMemoryIdBySession },
-      userContent,
-      assistantContent,
-      sessionId
-    );
-  }
-
-  /**
-   * 记录 LLM 响应的令牌用量
-   *
-   * issue #8 · Cut C（2026-10-29）：实现体已外移到 `manager/usageAccounting.ts`
-   * （水位预算 / 日预算结算 / 目标入账 / `metric/timing` 落盘），此处保留同名 thin delegate；
-   * **同步签名不变**（事件落盘仍 fire-and-forget，失败只记日志）。
-   */
-  private recordChatResponseUsage(
-    sessionId: string,
-    usage: Record<string, number> | null | undefined,
-    requestId?: number,
-    model?: string
-  ): void {
-    recordChatResponseUsageImpl(
-      {
-        tokenBudget: this.tokenBudget,
-        unifiedTracker: this.unifiedTracker,
-        appendStreamEvent: (sid, event) => this.appendStreamEvent(sid, event),
-        // 2026-11-11：会话级用量回写（累计在 usageAccounting，去抖后经本类落盘）
-        chatSessions: this._chatSessions,
-        persistSession: (session) =>
-          this.persistSessionMetadata(session as ChatSession),
-      },
-      sessionId,
-      usage,
-      requestId,
-      model
-    );
-  }
-
-  /**
-   * 执行所有计划步骤（委托给 TaskFacade）
-   */
-  private async executePlanSteps(
-    session: ChatSession,
-    options?: SendMessageOptions
-  ): Promise<void> {
-    await this.taskFacade.executePlanSteps(
-      session,
-      (prompt, sess, opts) =>
-        executeStepPrompt(
-          (content, o) => this.sendMessage(content, o),
-          prompt,
-          sess,
-          opts
-        ),
-      options
-    );
-  }
-
-  /**
-   * P2（08-09）：创建 StreamPipeline 实例
-   *
-   * issue #17 · D10：端口装配已外移到 `manager/streamPipelineFactory.ts`。
-   */
-  private _createStreamPipeline(
-    session: ChatSession,
-    content: string,
-    options?: StreamMessageOptions
-  ): StreamPipeline {
-    const pipeline = createStreamPipelineFor(this, session, content, options);
-    return pipeline;
-  }
-
-  /**
-   * 多租户 P3：该会话在当前身份下是否**可用**（HTTP 入口 404 语义的唯一判据）。
-   *
-   * 任何身份都要求会话**确实存在**（BUG-14：本地身份不再豁免存在性）；
-   * 本地身份的**归属**判定恒放行，已认证身份按归属判定，
-   * 跨身份与"不存在"返回同一 `false`（调用方统一按 404 响应，不泄露存在性）。
-   */
-  async canUseSession(sessionId: string): Promise<boolean> {
-    return this.sessionLifecycle.canUseSession(sessionId);
-  }
-
-  /**
-   * 会话元数据 / 文本投影已外移（B 批，2026-11-05）：
-   * `manager/sessionAccessors.ts`（工作区 ID / 严格边界 / 审批模式 / 权限模式 /
-   * 最近 user 文本 / 最近 assistant 文本 / 空输出兜底判定）。
-   * 消费方（`facadeWiring` 端口、工具执行、升级判定）直接调用纯函数，宿主不再保留转发方法。
-   */
-
-  /** 裸会话 ⇒ PDCA 编排升级（U-22/S1 外移；单一动作入口，实现在 `manager/pdcaLaunch.ts`） */
-  private async _escalateToPdcaViaBareSession(params: {
-    session: ChatSession;
-    assistantContent: string;
-    lastUserContent: string;
-    /** 2026-12-06：分流判定用的本轮消息（缺省回退 lastUserContent） */
-    routingUserContent?: string;
-  }): Promise<void> {
-    return this._pdcaLaunch.escalateViaBareSession(params);
-  } /** D3：运行中长任务信号 ⇒ 升级入口（U-22/S1 外移；闸门与动作见 `manager/pdcaLaunch.ts`） */
-  async onLongTaskSignal(
-    session: ChatSession,
-    fact: { pendingTodoCount: number; consumedTurns: number }
-  ): Promise<void> {
-    return this._pdcaLaunch.onLongTaskSignal(session, fact);
-  }
-
-  /**
-   * P0-D: 将内存 session 的 metadata（含 projectId/workspaceId/moduleType）持久化到 gateway 存储
-   * 自动建项目/跨会话去重关联项目/工具建项目后调用，防止重启后 projectId 丢失
-   */
-  async persistSessionMetadata(session: ChatSession): Promise<void> {
-    try {
-      const stored = await this.sessionGateway.getSession(session.id);
-      if (stored) {
-        stored.metadata = { ...stored.metadata, ...session.metadata };
-        await this.sessionGateway.updateSession(stored);
-      }
-    } catch (e) {
-      handleError(e, {
-        module: 'chat:manager',
-        action: '持久化会话 metadata 失败',
-      });
-    }
-  }
-
-  /**
-   * P1-3（2026-09-26）：doc_pipeline 四阶段进度 → 聊天正文内嵌卡片。
-   *
-   * 把逐阶段进度以 assistant/doc_workflow 富块事件持久化，经 EventMessageDeriver
-   * 派生为当前 assistant 消息的 doc_workflow 块（前端 DocWorkflowProgress 渲染
-   * 三阶段进度条）。与 _persistPdcaSnapshot 同法：seq 由 tailSeq 分配、写入走
-   * **唯一入口** appendStreamEvent（不绕过事件写入链路与 seq 分配）。
-   *
-   * 调用方：office:doc-pipeline 工具在 seam 的 onProgress 回调中调用。
-   * 落盘失败不抛错（appendStreamEvent 内部已 try/catch，CS03）⇒ 不阻断流水线。
-   */
-  async persistDocWorkflowProgress(
-    sessionId: string,
-    data: LiriEventData<'assistant/doc_workflow'>
-  ): Promise<void> {
-    await this.appendStreamEvent(sessionId, {
-      type: 'assistant/doc_workflow',
-      // seq 0 ⇒ 原子分配（工具进度回调与流式写者并发，tail+1 会撞号被丢弃）
-      seq: 0,
-      time: Date.now(),
-      sessionId,
-      data,
-    });
-  } /** P0: 自动建项目（U-22/S1 外移；实现在 `manager/pdcaLaunch.ts`，行为/返回值不变） */
-  private async _autoCreateProject(
-    session: ChatSession,
-    workspaceId: string | undefined,
-    result: { hasGoal: boolean; deliverables: number; goalSummary?: string }
-  ): Promise<string | null> {
-    return this._pdcaLaunch.autoCreateProject(session, workspaceId, result);
-  }
-
-  /** 阶段 A（A1-e）：yield 恢复器是否已装配（懒装配幂等守卫） */
-  private _yieldResumerInstalled = false;
-
-  /**
-   * 阶段 A（A1-e）/ B1-O1-1：恢复器卸载函数。
-   *
-   * 必须接收并保存：否则实例重建后**旧 listener 闭包仍持有旧实例**
-   * （结算信号会唤醒旧实例），且监听器数组只增不减。
-   */
-  private _yieldResumerUninstall: (() => void) | null = null;
-
-  /**
-   * Task 7：预算挂起唤醒端口是否已装配（幂等守卫）。
-   *
-   * Fix round 2：装配改为**惰性**（入口 `sendMessage` / `streamMessage`），故本守卫同时承担
-   * 「至多装一次」与「`cleanup()` 只摘除自有装配」两职 —— 未装配的实例不覆盖/不清除他人 handler。
-   */
-  private _budgetSuspendResumeWired = false;
-
-  /** Task 7：预算放行监听解绑函数（`cleanup` 卸载，防实例重建后闭包累积）。 */
-  private _budgetReliefUninstall: (() => void) | null = null;
-
-  /**
-   * 流式发送消息
-   * @param content 消息内容
-   * @param options 选项
-   * @returns 异步生成器，产生流数据块
-   */
-  async *streamMessage(
-    content: string,
-    options?: StreamMessageOptions
-  ): AsyncGenerator<string | ChatStreamChunk, Message, unknown> {
-    // 阶段 A（A1-e）：懒装配 yield 恢复器（子代理结算 → 恢复父会话）
-    this._ensureYieldResumerInstalled();
-    // Fix round 2（2026-10-12）：惰性装配预算挂起唤醒端口（同 yield 恢复器；构造期不再装配）。
-    this._ensureBudgetSuspendResumeInstalled();
-    return yield* this.chatOrchestrator.streamMessage(content, options);
-  }
-
-  /**
-   * A4b 拆分：启动期恢复装配已迁至 `ChatRecovery.bootstrapYieldRecovery`（薄转发）。
-   * 顺序（等待集重建 → 装配恢复器）与出参不变；由 `main.ts` 的启动序列调用。
-   */
-  async bootstrapYieldRecovery(options?: {
-    registry?: YieldRegistry;
-    store?: YieldWaitingStore;
-    outbox?: SettlementOutbox;
-  }): Promise<YieldRecoveryStats> {
-    return this._recovery.bootstrapYieldRecovery(options);
-  }
-
-  /**
-   * A4b 拆分：恢复编排入口已迁至 `ChatRecovery.bootstrapRecovery`（薄转发）。
-   * 顺序（`sessionCrash → [sessionState] → yieldRecovery → lineage`）与报告不变。
-   */
-  async bootstrapRecovery(opts?: {
-    rebuildState?: boolean;
-  }): Promise<RecoveryReport> {
-    return this._recovery.bootstrapRecovery(opts);
-  }
-
-  /**
-   * A4b 拆分：装配 yield 恢复器（幂等）已迁至 `ChatRecovery.ensureYieldResumerInstalled`（薄转发）。
-   * 两个恢复器字段 `_yieldResumerInstalled` / `_yieldResumerUninstall` 仍归宿主（`cleanup()` 直接读写）。
-   */
-  private _ensureYieldResumerInstalled(outbox?: SettlementOutbox): void {
-    this._recovery.ensureYieldResumerInstalled(outbox);
-  }
-
-  /** 断点续跑（U-22/S4 外移；实现在 `manager/streamResume.ts`） */
-  async *resumeStream(
-    sessionId: string,
-    checkpointId: string,
-    binding?: { inboxId?: string; toolCallId?: string; turn?: number }
-  ): AsyncGenerator<string | ChatStreamChunk, Message, unknown> {
-    return yield* this._streamResume.resume(sessionId, checkpointId, binding);
-  }
-
-  /**
-   * 解析待处理的用户交互
-   * 当工具需要用户输入时，UI 层调用此方法提供用户答案，从而恢复工具执行
-   *
-   * @param questionId 问题ID（必须与待处理交互的 questionId 匹配）
-   * @param answers 用户选择的答案列表
-   * @returns 是否成功解析
-   */
-  // A2 拆分：交互解析已迁至 `ChatRollback.resolveInteraction`（薄转发）
-  async resolveInteraction(
-    questionId: string,
-    answers: string[],
-    sessionId?: string
-  ): Promise<boolean> {
-    return this._rollback.resolveInteraction(questionId, answers, sessionId);
-  }
-
-  /**
-   * 开始回滚轮次追踪
-   * @param sessionId 会话 ID
-   * @param roundId 轮次编号
-   */
-  private async _startRollbackRound(
-    sessionId: string,
-    roundId: number
-  ): Promise<void> {
-    await this._rollback.startRollbackRound(sessionId, roundId);
-  }
-
-  /**
-   * 结束回滚轮次追踪并创建快照
-   * @param sessionId 会话 ID
-   * @param messageSummary 用户消息摘要
-   * @param assistantContent 本轮首个助手消息内容（用于解析 [FILE_OPERATION] 声明）
-   */
-  private async _endRollbackRound(
-    sessionId: string,
-    messageSummary: string,
-    assistantContent?: string
-  ): Promise<void> {
-    await this._rollback.endRollbackRound(
-      sessionId,
-      messageSummary,
-      assistantContent
-    );
-  }
-
-  /**
-   * 执行文件回滚 — 撤消指定轮次之后的文件操作
-   * 用于 truncateMessages（回退消息）时的文件系统级联回滚
-   * @param sessionId 会话 ID
-   * @param sinceRoundId 从该轮次之后开始撤消
-   * @param maxRound 最大轮次编号
-   * @param roundIndex 消息ID→轮次ID映射（用于清理）
-   * @returns 每个轮次的 undo 结果
-   */
-  async undoRoundsSince(
-    sessionId: string,
-    sinceRoundId: number,
-    maxRound: number,
-    roundIndex: Record<string, number>
-  ): Promise<Array<{ roundId: number; success: boolean; error?: string }>> {
-    return this._rollback.undoRoundsSince(
-      sessionId,
-      sinceRoundId,
-      maxRound,
-      roundIndex
-    );
-  }
-
-  /**
-   * P1-2: 构建工具轮次的 LLM 请求消息（已随 A5a 拆入 `ChatStreamMessageLifecycle`）
-   */
-  private _buildToolRoundMessages(
-    currentMessages: Record<string, unknown>[],
-    currentAssistantMsg: Message,
-    currentToolCalls: ParsedToolCall[],
-    processedResults: Array<{
-      normalizedToolCall: ToolCall;
-      result: ToolResult;
-    }>
-  ): Record<string, unknown>[] {
-    return this._streamMessageLifecycle.buildToolRoundMessages(
-      currentMessages,
-      currentAssistantMsg,
-      currentToolCalls,
-      processedResults
-    );
-  }
-
-  /**
-   * 执行工具（D 批外移，2026-11-05：checkpoint 边界 + 逐工具记账见 `manager/toolExecution.ts`）
-   */
-  async executeTool(
-    toolCall: ToolCall,
-    opts?: ExecuteToolOptions
-  ): Promise<ToolResult> {
-    return executeToolWithGuards(
-      {
-        service: this._toolExecutionService!,
-        currentSessionId: () => this._currentSessionId,
-        sessionExecutionIds: this._sessionExecutionIds,
-        resumeCoordinator: this.resumeCoordinator,
-      },
-      toolCall,
-      opts
-    );
-  }
-
-  /**
-   * 创建新会话
-   * @param params 创建会话的参数
-   * @returns 会话对象
-   */
-  async createSession(params: CreateSessionParams): Promise<ChatSession> {
-    return this.sessionLifecycle.createSession(params);
-  }
-
-  /**
-   * D3（2026-08-24）：事件级 fork——从源会话任意历史 seq fork 出子会话
-   * 委托 SessionGateway.forkSession（血缘注入 + 前缀事件复制）
-   *
-   * 2026-10-16：`truncateBeforeMessageId` = 「编辑并另存为分支」只保留编辑点之前的历史
-   *（边界由网关在源会话事件上解析；解析出的 0 表示该消息之前无历史 ⇒ 零种子分支）。
-   */
-  async forkSession(
-    sourceId: string,
-    options: Parameters<SessionGateway['forkSession']>[1] = {}
-  ): ReturnType<SessionGateway['forkSession']> {
-    return this.sessionGateway.forkSession(sourceId, options);
-  }
-
-  async switchSession(sessionId: string): Promise<void> {
-    // D2（2026-09-22）：切换即"用户意图转移" ⇒ 释放**非当前会话**的事件快照常驻内存
-    // （先 flush 各会话的缓冲正文再释放，见 `_releaseEventLogMemory`）。
-    // 放在委托之前：切换后若原会话仍有后台追加，其写入路径不依赖快照（会回落磁盘路径）。
-    await this._eventLogStore.releaseInactiveEventLogSnapshots(sessionId);
-    return this.sessionLifecycle.switchSession(sessionId);
-  }
-
-  getCurrentSession(): ChatSession | undefined {
-    return this.sessionLifecycle.getCurrentSession();
-  }
-
-  getSessions(): ChatSession[] {
-    return this.sessionLifecycle.getSessions();
-  }
-
-  async deleteSession(sessionId: string): Promise<void> {
-    // I1：注销进程级注册表登记（本会话已不存在）——置于拆除**第一步**，与拆除结果解耦
-    // （拆除实现即使抛错，注册表也已回收，不留僵尸 TAORLoop）。
-    this._unregisterTaorLoop(sessionId);
-    // 2026-11-07（方案 §13）：会话删除 ⇒ 丢弃该会话的「tool_search 已发现工具」登记
-    //（内存 LRU，会话已不存在时不该还留着）
-    clearDiscoveredTools(sessionId);
-    await this._sessionTeardown.deleteSession(sessionId);
-  }
-
-  async clearAllSessions(moduleType?: string): Promise<void> {
-    this._unregisterAllTaorLoops(moduleType);
-    clearAllDiscoveredTools();
-    await this._sessionTeardown.clearAllSessions(moduleType);
-  }
-
-  async saveSession(session: ChatSession): Promise<void> {
-    return this.sessionLifecycle.saveSession(session);
-  }
-
-  async loadSession(sessionId: string): Promise<ChatSession | undefined> {
-    return this.sessionLifecycle.loadSession(sessionId);
-  }
-
-  getSessionMessages(sessionId: string): Message[] {
-    return this.sessionLifecycle.getSessionMessages(sessionId);
-  }
-
-  searchMessages(query: string, sessionId?: string): Message[] {
-    return this.sessionLifecycle.searchMessages(query, sessionId);
-  }
-
-  /**
-   * 添加消息到会话
-   * @param sessionId 会话ID
-   * @param message 消息对象
-   */
-  addMessage(sessionId: string, message: Message): void {
-    this._msgPersist.addAndPersistMessage(sessionId, message);
-  }
-
-  /**
-   * 获取消息服务
-   * @returns 消息服务
-   */
-  getMessageService(): MessageService {
-    return this.messageService;
-  }
-
-  /**
-   * 获取会话网关（持久化存储）
-   * @returns 会话网关
-   */
-  getSessionGateway(): SessionGateway {
-    return this.sessionGateway;
-  }
-
-  /**
-   * 获取会话管理器
-   * （issue #17 · D4：对象字面量已外移到 `manager/sessionManagerFacade.ts`；对外签名仍为 `any`）
-   * @returns 会话管理器
-   */
-  getSessionManager(): any {
-    return createSessionManagerFacade({
-      getLocalSession: (id) => getLocalSession(this._chatSessions, id),
-      currentSessionIdRef: {
-        get: () => this._currentSessionId,
-        set: (id) => {
-          this._currentSessionId = id;
-        },
-      },
-      chatSessions: this._chatSessions,
-      addAndPersistMessage: (sid, msg) =>
-        this._msgPersist.addAndPersistMessage(sid, msg),
-      checkpointService: this._checkpointService,
-    });
-  }
-
-  /**
-   * 根据模型名获取对应的 LLM 客户端
-   * （issue #17 · D3：实现体已外移到 `manager/modelClient.ts`；BUG-08 的"不静默回落"语义不变）
-   */
-  private getClientForModel(model?: string): ToolAwareClient {
-    return getClientForModelImpl(
-      {
-        llmClient: this.llmClient,
-        toolRegistry: this.toolRegistry,
-        toolExecutor: this.toolExecutor,
-      },
-      model
-    );
-  }
-
-  /**
-   * 获取LLM客户端
-   * @returns LLM客户端
-   */
-  getLLMClient(): ToolAwareClient {
-    if (!this.llmClient) {
-      throw new AppError(
-        'LLM client not initialized',
-        ErrorCategory.EXECUTION,
-        ErrorSeverity.HIGH,
-        '1000'
-      );
-    }
-    return this.llmClient;
-  }
-
-  /**
-   * 获取工具集成
-   * @returns 工具集成
-   */
-  getToolIntegration(): ToolIntegration | undefined {
-    return this.toolIntegration;
-  }
-
-  /**
-   * 设置LLM客户端
-   * @param llmClient LLM客户端
-   */
-  setLLMClient(llmClient: ToolAwareClient): void {
-    this.llmClient = llmClient;
-  }
-
-  /**
-   * 设置工具注册表
-   * @param registry 工具注册表
-   */
-  setToolRegistry(registry: ToolRegistry | null): void {
-    this.toolRegistry = registry;
-  }
-
-  /**
-   * 获取工具注册表
-   * @returns 工具注册表
-   */
-  getToolRegistry(): ToolRegistry | null {
-    return this.toolRegistry;
-  }
-
-  /**
-   * 设置权限管理器
-   * @param permissionManager 权限管理器
-   */
-  setPermissionManager(permissionManager: unknown): void {
-    this.permissionManager = permissionManager;
-  }
-
-  /**
-   * 获取权限管理器
-   * @returns 权限管理器
-   */
-  getPermissionManager(): unknown {
-    return this.permissionManager;
-  }
-
-  /**
-   * 设置工具执行器
-   * @param toolExecutor 工具执行器
-   */
-  setToolExecutor(toolExecutor: IToolExecutor | null): void {
-    this.toolExecutor = toolExecutor;
-  }
-
-  /**
-   * 设置子Agent管理器
-   * @param subAgentManager 子Agent管理器
-   */
-  setSubAgentManager(subAgentManager: unknown): void {
-    this.subAgentManager = subAgentManager;
-  }
-
-  /**
-   * 获取子Agent管理器
-   * @returns 子Agent管理器
-   */
-  getSubAgentManager(): unknown {
-    return this.subAgentManager;
-  }
-
-  /**
-   * 获取事件通知服务
-   * @returns 事件通知服务
-   */
-  getEventNotificationService(): typeof eventNotificationService {
-    return eventNotificationService;
-  }
-
-  /**
-   * 获取查询引擎
-   * @returns QueryEngine实例
-   */
-  getQueryEngine(): QueryEngine {
-    if (!this.queryEngine) {
-      this.queryEngine = createQueryEngine(this);
-    }
-    return this.queryEngine;
-  }
-
-  /** 手动压缩（2026-12-04：接事件溯源管线，详见 `services/manualCompaction.ts`）。 */
-  async compactSession(sessionId?: string) {
-    const host = this as unknown as ManualCompactionHost;
-    return runManualCompactionForHost(host, sessionId);
-  }
-
-  async createCheckpoint(
-    sessionId: string,
-    label?: string,
-    metadata?: Record<string, unknown>
-  ): Promise<string> {
-    return this.resumeCoordinator.createCheckpoint(sessionId, label, metadata);
-  }
-
-  async listCheckpoints(
-    sessionId: string
-  ): Promise<import('@modules/session/types/checkpoint').SessionCheckpoint[]> {
-    return this.resumeCoordinator.listCheckpoints(sessionId);
-  }
-
-  async rollbackToCheckpoint(checkpointId: string): Promise<{
-    session: ChatSession;
-    diff: import('@modules/session/types/checkpoint').CheckpointDiff;
-  }> {
-    return this.resumeCoordinator.rollbackToCheckpoint(checkpointId);
-  }
-
-  async deleteCheckpoint(checkpointId: string): Promise<void> {
-    return this.resumeCoordinator.deleteCheckpoint(checkpointId);
-  }
-
-  async getLatestCheckpoint(
-    sessionId: string
-  ): Promise<
-    import('@modules/session/types/checkpoint').SessionCheckpoint | null
-  > {
-    return this.resumeCoordinator.getLatestCheckpoint(sessionId);
   }
 }
 

@@ -46,7 +46,6 @@ import type {
 } from './AIProvider';
 import type { IToolExecutor, ToolRegistry } from '../interfaces/ToolExecutor';
 import {
-  SSEFormat,
   AppError,
   ErrorCategory,
   ErrorSeverity,
@@ -86,6 +85,7 @@ import {
   TTFB_SLOW_NOTICE,
   STREAM_SLOW_NOTICE,
   CHAT_SLOW_NOTICE,
+  SSEFormat,
 } from './baseProviderSupport';
 import type { BaseProviderOptions, RetryConfig } from './baseProviderSupport';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -93,7 +93,6 @@ import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('ai:baseProvider');
 
 export {
-  SSEFormat,
   SSEFormat,
   resolveStreamReadRetryBudget,
   describeChatFinishReason,

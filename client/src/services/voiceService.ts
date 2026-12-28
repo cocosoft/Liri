@@ -42,6 +42,8 @@ export interface AudioConfig {
   sttLanguage?: string;
   /** 3.4/P1-1：是否启用后端流式 STT 字幕（默认 true，关闭时降级浏览器 SpeechRecognition） */
   useStreamingSTT?: boolean;
+  /** Issue #1781：字幕自动翻译开关（目标语言复用 outputLanguage） */
+  subtitleAutoTranslate?: boolean;
 }
 
 /** 语音子系统健康状态（GET /v1/voice/health） */

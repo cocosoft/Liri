@@ -26,6 +26,14 @@ interface VoiceSubtitleOverlayProps {
   autoHideTimeout?: number;
   /** 是否允许点击展开历史 */
   onToggleHistory?: () => void;
+  /** Issue #1781：字幕译文文本 */
+  translatedText?: string;
+  /** Issue #1781：译文目标语言 */
+  targetLang?: string;
+  /** Issue #1781：翻译失败信息（可恢复，不阻断原文字幕） */
+  translationError?: string | null;
+  /** Issue #1781：翻译状态（用于展示翻译中提示） */
+  translationStatus?: "idle" | "translating" | "done" | "error";
 }
 
 export default function VoiceSubtitleOverlay({
@@ -38,6 +46,10 @@ export default function VoiceSubtitleOverlay({
   maxLines = 2,
   autoHideTimeout = 3000,
   onToggleHistory,
+  translatedText,
+  targetLang,
+  translationError,
+  translationStatus = "idle",
 }: VoiceSubtitleOverlayProps) {
   const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
@@ -76,7 +88,13 @@ export default function VoiceSubtitleOverlay({
         hideTimerRef.current = null;
       }
     };
-  }, [status, autoHideTimeout]);
+  }, [
+    status,
+    autoHideTimeout,
+    translatedText,
+    translationError,
+    translationStatus,
+  ]);
 
   // 自动隐藏计时器触发后（visible=false）必须真正隐藏，不受残留文本影响
   if (!visible) {
@@ -257,6 +275,67 @@ export default function VoiceSubtitleOverlay({
           </span>
         )}
       </div>
+
+      {/* 译文行（Issue #1781） */}
+      {translationStatus === "translating" && (
+        <div
+          style={{
+            fontSize: 12,
+            color: interimColor,
+            fontStyle: "italic",
+          }}
+        >
+          {t("voice.translatingSubtitle")}
+        </div>
+      )}
+      {translatedText && (
+        <div
+          data-testid="voice-subtitle-translation"
+          lang={targetLang}
+          style={{
+            display: "flex",
+            gap: 6,
+            alignItems: "baseline",
+            fontSize: 13,
+            lineHeight: 1.5,
+            minHeight: 20,
+          }}
+        >
+          {targetLang && (
+            <span
+              style={{
+                fontSize: 11,
+                color: accentColor,
+                flexShrink: 0,
+              }}
+            >
+              {t("voice.subtitleTranslationTarget", { lang: targetLang })}
+            </span>
+          )}
+          <span
+            style={{
+              color: isDark
+                ? "rgba(255, 255, 255, 0.78)"
+                : "rgba(0, 0, 0, 0.68)",
+              fontWeight: 400,
+            }}
+          >
+            {translatedText}
+          </span>
+        </div>
+      )}
+      {translationError && (
+        <div
+          role="alert"
+          style={{
+            fontSize: 12,
+            color: "var(--color-error)",
+            lineHeight: 1.4,
+          }}
+        >
+          {translationError}
+        </div>
+      )}
 
       {/* 历史记录入口 */}
       {onToggleHistory && (

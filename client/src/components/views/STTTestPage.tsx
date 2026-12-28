@@ -10,6 +10,7 @@ import { getSupportedMimeType } from "../../utils/audioMime";
 import { startPcmCollector } from "../../utils/pcmCollector";
 import { createLogger } from "@/utils/logger";
 import { http as apiHttp } from "../../services/httpClient";
+import { translateSubtitleText } from "../../services/translateService";
 
 const logger = createLogger("components:sttTest");
 
@@ -26,6 +27,14 @@ interface HistoryItem {
   /** 字幕下载链接（仅 media/subtitle 端点返回） */
   downloadSrt?: string;
   downloadTxt?: string;
+  /** Issue #1781：译文与双语字幕下载链接 */
+  translatedText?: string;
+  translatedSegments?: STTResult["segments"];
+  targetLang?: string;
+  downloadTranslatedSrt?: string;
+  downloadTranslatedTxt?: string;
+  downloadBilingualSrt?: string;
+  downloadBilingualTxt?: string;
 }
 
 const STT_TEST_MAX_HISTORY = 50;
@@ -61,6 +70,14 @@ function STTTestPage() {
   const [recordingTime, setRecordingTime] = useState(0);
   // S3.4: 播放速度
   const [playbackRate, setPlaybackRate] = useState(1);
+  // Issue #1781: 字幕自动翻译选项与译文状态
+  const [autoTranslate, setAutoTranslate] = useState(false);
+  const [targetLang, setTargetLang] = useState("zh-CN");
+  const [translatedText, setTranslatedText] = useState<string | null>(null);
+  const [, setTranslatedSegments] = useState<STTResult["segments"]>(undefined);
+  const [translatedTargetLang, setTranslatedTargetLang] = useState<string>("");
+  const [translationError, setTranslationError] = useState<string | null>(null);
+  const [isTranslating, setIsTranslating] = useState(false);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -269,6 +286,11 @@ function STTTestPage() {
     (e: React.ChangeEvent<HTMLInputElement>) => {
       setError(null);
       setResult(null);
+      setTranslatedText(null);
+      setTranslatedSegments(undefined);
+      setTranslatedTargetLang("");
+      setTranslationError(null);
+      setIsTranslating(false);
 
       const file = e.target.files?.[0];
       if (!file) return;
@@ -296,6 +318,11 @@ function STTTestPage() {
     setIsProcessing(true);
     setError(null);
     setResult(null);
+    setTranslatedText(null);
+    setTranslatedSegments(undefined);
+    setTranslatedTargetLang("");
+    setTranslationError(null);
+    setIsTranslating(false);
 
     // S3.3: 启动处理计时器
     setElapsed(0);
@@ -315,11 +342,23 @@ function STTTestPage() {
       let sttResult: STTResult;
       let downloadSrt: string | undefined;
       let downloadTxt: string | undefined;
+      let translatedTextValue: string | undefined;
+      let translatedSegmentsValue: STTResult["segments"] | undefined;
+      let translatedLangValue = "";
+      let downloadTranslatedSrt: string | undefined;
+      let downloadTranslatedTxt: string | undefined;
+      let downloadBilingualSrt: string | undefined;
+      let downloadBilingualTxt: string | undefined;
 
       if (isVideo) {
         // 调用 media/subtitle 端点（自动提取音频并转录）
         const formData = new FormData();
         formData.append("media", audioFile);
+        if (autoTranslate) {
+          formData.append("autoTranslate", "true");
+          formData.append("targetLang", targetLang);
+          formData.append("bilingual", "true");
+        }
 
         const res = await apiHttp.post<{
           text?: string;
@@ -328,6 +367,13 @@ function STTTestPage() {
           segments?: STTResult["segments"];
           downloadSrt?: string;
           downloadTxt?: string;
+          translatedText?: string;
+          translatedSegments?: STTResult["segments"];
+          targetLang?: string;
+          downloadTranslatedSrt?: string;
+          downloadTranslatedTxt?: string;
+          downloadBilingualSrt?: string;
+          downloadBilingualTxt?: string;
         }>("/v1/media/subtitle", formData);
 
         if (!res.ok) {
@@ -348,6 +394,18 @@ function STTTestPage() {
         };
         downloadSrt = data.downloadSrt;
         downloadTxt = data.downloadTxt;
+        if (data.translatedText) {
+          translatedTextValue = data.translatedText;
+          translatedSegmentsValue = data.translatedSegments;
+          translatedLangValue = data.targetLang || targetLang;
+          setTranslatedText(data.translatedText);
+          setTranslatedSegments(data.translatedSegments);
+          setTranslatedTargetLang(translatedLangValue);
+          downloadTranslatedSrt = data.downloadTranslatedSrt;
+          downloadTranslatedTxt = data.downloadTranslatedTxt;
+          downloadBilingualSrt = data.downloadBilingualSrt;
+          downloadBilingualTxt = data.downloadBilingualTxt;
+        }
       } else {
         // 音频文件使用原有 voice/transcribe 端点
         sttResult = await voiceService.transcribe(audioFile, {
@@ -358,6 +416,28 @@ function STTTestPage() {
       }
 
       setResult(sttResult);
+
+      // Issue #1781：音频路径转录完成后按开关调用统一翻译接口（失败不阻断原文）
+      if (!isVideo && autoTranslate && sttResult.text?.trim()) {
+        setIsTranslating(true);
+        try {
+          const translated = await translateSubtitleText(
+            sttResult.text,
+            targetLang,
+            "auto",
+          );
+          translatedTextValue = translated.translatedText;
+          translatedLangValue = targetLang;
+          setTranslatedText(translated.translatedText);
+          setTranslatedTargetLang(targetLang);
+        } catch (trErr) {
+          const reason =
+            trErr instanceof Error ? trErr.message : t("voice.unknownError");
+          setTranslationError(t("voice.translationFailed", { error: reason }));
+        } finally {
+          setIsTranslating(false);
+        }
+      }
 
       // S2.2: 添加到历史记录
       const histItem: HistoryItem = {
@@ -371,6 +451,13 @@ function STTTestPage() {
         result: sttResult,
         downloadSrt,
         downloadTxt,
+        translatedText: translatedTextValue,
+        translatedSegments: translatedSegmentsValue,
+        targetLang: translatedLangValue || undefined,
+        downloadTranslatedSrt,
+        downloadTranslatedTxt,
+        downloadBilingualSrt,
+        downloadBilingualTxt,
       };
       setHistory((prev) => [histItem, ...prev].slice(0, STT_TEST_MAX_HISTORY));
     } catch (err) {
@@ -387,7 +474,7 @@ function STTTestPage() {
         elapsedTimerRef.current = null;
       }
     }
-  }, [audioFile, providerId, language, keyterms, t]);
+  }, [audioFile, providerId, language, keyterms, autoTranslate, targetLang, t]);
 
   /**
    * 清除当前结果
@@ -398,6 +485,11 @@ function STTTestPage() {
     setError(null);
     setAudioFile(null);
     setIsProcessing(false);
+    setTranslatedText(null);
+    setTranslatedSegments(undefined);
+    setTranslatedTargetLang("");
+    setTranslationError(null);
+    setIsTranslating(false);
 
     // S2.5: 关闭 WebSocket
     wsRef.current?.close();
@@ -932,6 +1024,36 @@ function STTTestPage() {
                 </div>
               </div>
 
+              {/* Issue #1781：字幕自动翻译选项 */}
+              <div className="mt-4 flex flex-wrap items-end gap-4">
+                <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                  <input
+                    type="checkbox"
+                    checked={autoTranslate}
+                    onChange={(e) => setAutoTranslate(e.target.checked)}
+                    className="rounded border-gray-300 dark:border-gray-600"
+                  />
+                  {t("voice.autoTranslateSubtitles")}
+                </label>
+                <div>
+                  <label htmlFor="stt-target-lang" className={labelClass}>
+                    {t("voice.targetLanguage")}
+                  </label>
+                  <select
+                    id="stt-target-lang"
+                    value={targetLang}
+                    onChange={(e) => setTargetLang(e.target.value)}
+                    disabled={!autoTranslate}
+                    className={inputClass}
+                  >
+                    <option value="zh-CN">{t("settings.langChinese")}</option>
+                    <option value="en-US">{t("settings.langEnglish")}</option>
+                    <option value="ja-JP">{t("settings.langJapanese")}</option>
+                    <option value="ko-KR">{t("settings.langKorean")}</option>
+                  </select>
+                </div>
+              </div>
+
               <div className="mt-4">
                 <label className={labelClass}>{t("voice.keytermsLabel")}</label>
                 <input
@@ -1113,6 +1235,31 @@ function STTTestPage() {
                   )}
                 </div>
 
+                {/* Issue #1781：译文行 / 翻译中 / 可恢复错误 */}
+                {isTranslating && (
+                  <div className="mb-3 text-sm text-blue-600 dark:text-blue-400">
+                    {t("voice.translating")}
+                  </div>
+                )}
+                {translationError && (
+                  <div
+                    role="alert"
+                    className="mb-3 p-3 rounded-lg text-sm bg-red-50 text-red-600 border border-red-200 dark:bg-red-900/30 dark:text-red-400 dark:border-red-800"
+                  >
+                    {translationError}
+                  </div>
+                )}
+                {translatedText && (
+                  <div className="mb-4 p-4 rounded-lg text-base leading-relaxed bg-green-50 text-gray-900 dark:bg-green-900/20 dark:text-gray-100">
+                    <div className="text-xs font-medium text-green-600 dark:text-green-400 mb-1">
+                      {t("voice.subtitleTranslationTarget", {
+                        lang: translatedTargetLang || targetLang,
+                      })}
+                    </div>
+                    {translatedText}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                   <div
                     className={`p-3 rounded-lg bg-gray-100 dark:bg-gray-700/50`}
@@ -1173,7 +1320,7 @@ function STTTestPage() {
 
                 {/* 字幕下载按钮（视频文件转录后显示） */}
                 {history.length > 0 && history[0].downloadSrt && (
-                  <div className="flex items-center gap-3 mt-3">
+                  <div className="flex flex-wrap items-center gap-3 mt-3">
                     <a
                       href={history[0].downloadSrt}
                       download
@@ -1201,6 +1348,42 @@ function STTTestPage() {
                         className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors bg-gray-500 hover:bg-gray-600 text-white`}
                       >
                         {t("voice.downloadTxt")}
+                      </a>
+                    )}
+                    {history[0].downloadTranslatedSrt && (
+                      <a
+                        href={history[0].downloadTranslatedSrt}
+                        download
+                        className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors bg-green-600 hover:bg-green-700 text-white`}
+                      >
+                        {t("voice.downloadTranslatedSrt")}
+                      </a>
+                    )}
+                    {history[0].downloadTranslatedTxt && (
+                      <a
+                        href={history[0].downloadTranslatedTxt}
+                        download
+                        className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors bg-green-500 hover:bg-green-600 text-white`}
+                      >
+                        {t("voice.downloadTranslatedTxt")}
+                      </a>
+                    )}
+                    {history[0].downloadBilingualSrt && (
+                      <a
+                        href={history[0].downloadBilingualSrt}
+                        download
+                        className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors bg-purple-600 hover:bg-purple-700 text-white`}
+                      >
+                        {t("voice.downloadBilingualSrt")}
+                      </a>
+                    )}
+                    {history[0].downloadBilingualTxt && (
+                      <a
+                        href={history[0].downloadBilingualTxt}
+                        download
+                        className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors bg-purple-500 hover:bg-purple-600 text-white`}
+                      >
+                        {t("voice.downloadBilingualTxt")}
                       </a>
                     )}
                   </div>
@@ -1265,7 +1448,14 @@ function STTTestPage() {
                     <div
                       key={item.id}
                       className="p-2.5 rounded-lg bg-gray-50 dark:bg-gray-700/50 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                      onClick={() => setResult(item.result)}
+                      onClick={() => {
+                        setResult(item.result);
+                        setTranslatedText(item.translatedText ?? null);
+                        setTranslatedSegments(item.translatedSegments);
+                        setTranslatedTargetLang(item.targetLang ?? "");
+                        setTranslationError(null);
+                        setIsTranslating(false);
+                      }}
                     >
                       <div className="flex items-center justify-between mb-1">
                         <span className="text-xs font-medium text-gray-700 dark:text-gray-300 truncate max-w-[140px]">

@@ -480,6 +480,9 @@ const enSettings = {
     voiceStreamingStt: "Streaming subtitles",
     voiceStreamingSttDesc:
       "Show backend streaming STT subtitles in real time while hold-to-talk; falls back to browser speech recognition when off",
+    voiceSubtitleAutoTranslate: "Auto-translate subtitles",
+    voiceSubtitleAutoTranslateDesc:
+      "Call the translation service after speech recognition to show a translated line (uses Output language as the target; requires a translation model and counts against the daily budget)",
     voiceInputLanguage: "Input language",
     voiceOutputLanguage: "Output language",
     langAuto: "Auto detect",

@@ -280,6 +280,24 @@ function VoiceSettings({ isDark }: VoiceSettingsProps) {
           />
         </ConfigItem>
 
+        <ConfigItem
+          label={t("settings.voiceSubtitleAutoTranslate")}
+          description={t("settings.voiceSubtitleAutoTranslateDesc")}
+          isDark={isDark}
+        >
+          <ToggleConfig
+            isDark={isDark}
+            checked={localConfig.subtitleAutoTranslate === true}
+            onChange={() =>
+              setLocalConfig({
+                ...localConfig,
+                subtitleAutoTranslate:
+                  localConfig.subtitleAutoTranslate !== true,
+              })
+            }
+          />
+        </ConfigItem>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label

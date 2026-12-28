@@ -519,6 +519,20 @@ export const enKnowledgeAgentic = {
     noHistory: "No history yet",
     // —— W7a: VoiceSubtitleOverlay ——
     waitingVoiceInput: "Waiting for voice input...",
+    // —— Issue #1781: subtitle auto-translation ——
+    translatingSubtitle: "Translating subtitles...",
+    subtitleTranslationTarget: "Translation ({{lang}})",
+    subtitleTranslateFailed: "Subtitle translation failed",
+    translateFailed: "Translation failed",
+    translateEmpty: "Translation service returned an empty result",
+    autoTranslateSubtitles: "Auto-translate subtitles",
+    targetLanguage: "Target language",
+    translating: "Translating...",
+    translationFailed: "Translation failed: {{error}}",
+    downloadTranslatedSrt: "Download Translated SRT",
+    downloadTranslatedTxt: "Download Translated TXT",
+    downloadBilingualSrt: "Download Bilingual SRT",
+    downloadBilingualTxt: "Download Bilingual TXT",
   },
   skill: {
     title: "Skill Market",

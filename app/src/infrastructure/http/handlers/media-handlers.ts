@@ -18,11 +18,13 @@ import {
   unlinkSync,
   mkdirSync,
 } from 'fs';
-import { handleError } from '@openliri/infra/error';
+import { handleError, AppError } from '@openliri/infra/error';
+import { ErrorCategory, ErrorSeverity } from '@openliri/infra/error/types';
 import { resolveTempDir } from '@openliri/infra/environment';
 import { videoProcessor } from '@openliri/infra/media/video/VideoProcessor';
 import { sendApiError, MAX_HTTP_BODY_BYTES } from './handler-utils';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
+import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 
 /** 支持的媒体文件扩展名 */
 const SUPPORTED_AUDIO_EXTS = new Set([
@@ -85,6 +87,97 @@ interface SubtitleResult {
   duration: number;
   segments: SubtitleEntry[];
   createdAt: number;
+  /** 自动翻译目标语言（仅在请求翻译时存在） */
+  targetLang?: string;
+  /** 按段翻译后的译文条目，时间轴与 segments 一一对应 */
+  translatedSegments?: SubtitleEntry[];
+  /** 译文全文（按段换行拼接） */
+  translatedText?: string;
+}
+
+/** multipart 表单中的可选布尔字段解析（未提供返回 undefined） */
+function parseOptionalBoolean(value: string | undefined): boolean | undefined {
+  if (value === undefined) return undefined;
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 'true' || normalized === '1') return true;
+  if (normalized === 'false' || normalized === '0') return false;
+  return undefined;
+}
+
+/**
+ * 通过 CoreAPI 端口按段调用 TranslationService，
+ * 复用语言检测、术语表、历史记录与日预算闸门。
+ */
+async function translateSubtitleSegments(
+  segments: SubtitleEntry[],
+  targetLang: string,
+  sourceLang: string
+): Promise<SubtitleEntry[]> {
+  const aiOps = await getCoreAPI().getAiOpsPort();
+  const translated: SubtitleEntry[] = [];
+  for (const segment of segments) {
+    if (!segment.text.trim()) {
+      translated.push({ ...segment, text: '' });
+      continue;
+    }
+    const result = (await aiOps.translateText({
+      text: segment.text,
+      sourceLang: sourceLang || 'auto',
+      targetLang,
+    })) as { translatedText?: string } | undefined;
+    const translatedText = result?.translatedText?.trim() ?? '';
+    if (!translatedText) {
+      throw new AppError(
+        '字幕翻译返回空译文，请重试或更换翻译模型',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.MEDIUM,
+        'TRANSLATION_EMPTY'
+      );
+    }
+    translated.push({
+      index: segment.index,
+      start: segment.start,
+      end: segment.end,
+      text: translatedText,
+    });
+  }
+  return translated;
+}
+
+/** 翻译错误 → HTTP 状态/机器码映射（显式失败，不静默返回空译文） */
+function mapSubtitleTranslationError(err: unknown): {
+  status: number;
+  code: string;
+  message: string;
+  details?: Record<string, unknown>;
+} {
+  const code =
+    (err instanceof AppError
+      ? err.code
+      : (err as { code?: string } | null)?.code) ?? 'translation_failed';
+  const message =
+    err instanceof Error && err.message ? err.message : '字幕翻译失败';
+  const context = (err as { context?: Record<string, unknown> } | null)
+    ?.context;
+  if (code === 'DAILY_BUDGET_EXCEEDED') {
+    return {
+      status: 429,
+      code,
+      message,
+      ...(context ? { details: context } : {}),
+    };
+  }
+  if (code === 'TRANSLATION_NO_MODEL' || code === 'TRANSLATION_NO_PROVIDER') {
+    return { status: 503, code, message };
+  }
+  if (
+    code === 'TRANSLATION_PROVIDER_ERROR' ||
+    code === 'TRANSLATION_REFUSED' ||
+    code === 'TRANSLATION_EMPTY'
+  ) {
+    return { status: 502, code, message };
+  }
+  return { status: 503, code, message };
 }
 
 /**
@@ -219,6 +312,39 @@ function generateTXT(segments: SubtitleEntry[]): string {
 }
 
 /**
+ * 生成双语 SRT：每条字幕原文行在上、译文行在下，保留原时间轴
+ */
+function generateBilingualSRT(
+  source: SubtitleEntry[],
+  translated: SubtitleEntry[]
+): string {
+  const translatedByIndex = new Map(translated.map((seg) => [seg.index, seg]));
+  return source
+    .map((seg) => {
+      const translation = translatedByIndex.get(seg.index)?.text ?? '';
+      const body = translation ? `${seg.text}\n${translation}` : seg.text;
+      return `${seg.index}\n${formatSrtTimestamp(seg.start)} --> ${formatSrtTimestamp(seg.end)}\n${body}\n`;
+    })
+    .join('\n');
+}
+
+/**
+ * 生成双语 TXT：每段原文与译文成对输出
+ */
+function generateBilingualTXT(
+  source: SubtitleEntry[],
+  translated: SubtitleEntry[]
+): string {
+  const translatedByIndex = new Map(translated.map((seg) => [seg.index, seg]));
+  return source
+    .map((seg) => {
+      const translation = translatedByIndex.get(seg.index)?.text ?? '';
+      return translation ? `${seg.text}\n${translation}` : seg.text;
+    })
+    .join('\n');
+}
+
+/**
  * 根据转录音频时长将文本切分为固定间隔的字幕段落
  * STT 返回 segments 时直接使用；无 segments 时按 2 秒间隔切分
  */
@@ -291,6 +417,32 @@ export async function handleMediaSubtitleGenerate(
 
     const { fileName, data, fields } = parsed;
     const ext = extname(fileName).toLowerCase();
+
+    // 字幕自动翻译参数校验（显式失败，不静默忽略）
+    const targetLang = fields.targetLang?.trim() ?? '';
+    const autoTranslateFlag = parseOptionalBoolean(fields.autoTranslate);
+    if (autoTranslateFlag === true && !targetLang) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '开启自动翻译时必须提供 targetLang',
+      });
+      return;
+    }
+    if (
+      fields.targetLang !== undefined &&
+      !targetLang &&
+      autoTranslateFlag !== false
+    ) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'targetLang 不能为空',
+      });
+      return;
+    }
+    const translateRequested =
+      Boolean(targetLang) && autoTranslateFlag !== false;
 
     if (!isAudioFile(fileName) && !isVideoFile(fileName)) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -388,6 +540,33 @@ export async function handleMediaSubtitleGenerate(
         sttResult.segments
       );
 
+      // 按段自动翻译（保留时间轴；失败/未配置模型/预算不足均显式返回错误）
+      let translatedSegments: SubtitleEntry[] | undefined;
+      if (translateRequested) {
+        try {
+          translatedSegments = await translateSubtitleSegments(
+            segments,
+            targetLang,
+            sttResult.language || fallbackLanguage || 'auto'
+          );
+        } catch (err) {
+          const mapped = mapSubtitleTranslationError(err);
+          if (mapped.status >= 500) {
+            await handleError(err, {
+              module: 'http:media',
+              action: 'subtitle_translate',
+            });
+          }
+          sendApiError(res, {
+            status: mapped.status,
+            code: mapped.code,
+            message: mapped.message,
+            ...(mapped.details ? { details: mapped.details } : {}),
+          });
+          return;
+        }
+      }
+
       // 保存结果到缓存
       const result: SubtitleResult = {
         id: taskId,
@@ -397,9 +576,30 @@ export async function handleMediaSubtitleGenerate(
         duration: sttResult.duration || 0,
         segments,
         createdAt: Date.now(),
+        ...(translatedSegments
+          ? {
+              targetLang,
+              translatedSegments,
+              translatedText: translatedSegments
+                .map((seg) => seg.text)
+                .join('\n'),
+            }
+          : {}),
       };
       subtitleCache.set(taskId, result);
       pruneSubtitleCache();
+
+      const translationPayload = translatedSegments
+        ? {
+            targetLang: result.targetLang,
+            translatedText: result.translatedText,
+            translatedSegments: result.translatedSegments,
+            downloadTranslatedSrt: `/v1/media/subtitle/${taskId}/download?format=translated-srt`,
+            downloadTranslatedTxt: `/v1/media/subtitle/${taskId}/download?format=translated-txt`,
+            downloadBilingualSrt: `/v1/media/subtitle/${taskId}/download?format=bilingual-srt`,
+            downloadBilingualTxt: `/v1/media/subtitle/${taskId}/download?format=bilingual-txt`,
+          }
+        : {};
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(
@@ -412,6 +612,7 @@ export async function handleMediaSubtitleGenerate(
           segments,
           downloadSrt: `/v1/media/subtitle/${taskId}/download?format=srt`,
           downloadTxt: `/v1/media/subtitle/${taskId}/download?format=txt`,
+          ...translationPayload,
         })
       );
     } finally {
@@ -470,6 +671,21 @@ export async function handleMediaSubtitleDownload(
     let content: string;
     let contentType: string;
     let fileExt: string;
+    let nameSuffix = '_subtitle';
+
+    const requiresTranslation =
+      format === 'translated-srt' ||
+      format === 'translated-txt' ||
+      format === 'bilingual-srt' ||
+      format === 'bilingual-txt';
+    if (requiresTranslation && !result.translatedSegments) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: '该字幕未生成译文，请开启自动翻译并指定 targetLang 后重新生成',
+      });
+      return;
+    }
 
     if (format === 'srt') {
       content = generateSRT(result.segments);
@@ -479,17 +695,46 @@ export async function handleMediaSubtitleDownload(
       content = generateTXT(result.segments);
       contentType = 'text/plain; charset=utf-8';
       fileExt = '.txt';
+    } else if (format === 'translated-srt') {
+      content = generateSRT(result.translatedSegments!);
+      contentType = 'text/plain; charset=utf-8';
+      fileExt = '.srt';
+      nameSuffix = '_subtitle_translated';
+    } else if (format === 'translated-txt') {
+      content = generateTXT(result.translatedSegments!);
+      contentType = 'text/plain; charset=utf-8';
+      fileExt = '.txt';
+      nameSuffix = '_subtitle_translated';
+    } else if (format === 'bilingual-srt') {
+      content = generateBilingualSRT(
+        result.segments,
+        result.translatedSegments!
+      );
+      contentType = 'text/plain; charset=utf-8';
+      fileExt = '.srt';
+      nameSuffix = '_subtitle_bilingual';
+    } else if (format === 'bilingual-txt') {
+      content = generateBilingualTXT(
+        result.segments,
+        result.translatedSegments!
+      );
+      contentType = 'text/plain; charset=utf-8';
+      fileExt = '.txt';
+      nameSuffix = '_subtitle_bilingual';
     } else {
       sendApiError(res, {
         status: 400,
         code: 'bad_request',
-        message: '不支持的格式，请使用 srt 或 txt',
+        message:
+          '不支持的格式，请使用 srt、txt、translated-srt、translated-txt、bilingual-srt 或 bilingual-txt',
       });
       return;
     }
 
     const baseName = result.fileName.replace(/\.[^.]+$/, '');
-    const downloadName = encodeURIComponent(`${baseName}_subtitle${fileExt}`);
+    const downloadName = encodeURIComponent(
+      `${baseName}${nameSuffix}${fileExt}`
+    );
 
     res.writeHead(200, {
       'Content-Type': contentType,

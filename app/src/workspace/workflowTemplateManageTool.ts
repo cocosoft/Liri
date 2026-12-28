@@ -73,7 +73,8 @@ export function createWorkflowTemplateManageTool(
       'Manage user workflow templates stored in the workspace: list/get/validate/create/update/delete. ' +
       'Steps follow the same schema as workflow templates (id, name, optional tool/params/dependsOn/' +
       'timeoutMs/retry/when/outputSchema/gate/loop/forEach/onError; loop is {maxIterations, until} and ' +
-      'cannot combine with forEach). Read actions (list/get/validate) are read-only; ' +
+      'cannot combine with forEach; forEach.aggregate is {mode:all|any|threshold, threshold?}). ' +
+      'Read actions (list/get/validate) are read-only; ' +
       'create/update/delete require write approval. Templates without explicit step tool are saved but ' +
       'reported executable=false.',
     params: [

@@ -237,8 +237,43 @@ export function validateWorkflowTemplateSteps(
         ) {
           errors.push(`${prefix}.forEach.concurrency 必须是 >=1 的整数`);
         }
+        if (raw.forEach.aggregate !== undefined) {
+          const agg = raw.forEach.aggregate;
+          if (!isPlainObject(agg)) {
+            errors.push(`${prefix}.forEach.aggregate 必须是对象`);
+          } else {
+            if (
+              agg.mode !== 'all' &&
+              agg.mode !== 'any' &&
+              agg.mode !== 'threshold'
+            ) {
+              errors.push(
+                `${prefix}.forEach.aggregate.mode 必须是 all | any | threshold`
+              );
+            }
+            if (
+              agg.mode === 'threshold' &&
+              (!Number.isInteger(agg.threshold) ||
+                (agg.threshold as number) < 1)
+            ) {
+              errors.push(
+                `${prefix}.forEach.aggregate.threshold 必须是 >=1 的整数`
+              );
+            }
+            if (agg.mode !== 'threshold' && agg.threshold !== undefined) {
+              errors.push(
+                `${prefix}.forEach.aggregate 仅 threshold 模式允许 threshold`
+              );
+            }
+            for (const key of Object.keys(agg)) {
+              if (key !== 'mode' && key !== 'threshold') {
+                errors.push(`${prefix}.forEach.aggregate 含未知字段: ${key}`);
+              }
+            }
+          }
+        }
         for (const key of Object.keys(raw.forEach)) {
-          if (key !== 'ref' && key !== 'concurrency') {
+          if (key !== 'ref' && key !== 'concurrency' && key !== 'aggregate') {
             errors.push(`${prefix}.forEach 含未知字段: ${key}`);
           }
         }

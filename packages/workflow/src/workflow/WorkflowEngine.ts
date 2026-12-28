@@ -327,6 +327,32 @@ export class WorkflowEngine {
       ) {
         fail(`步骤 ${step.id} forEach.concurrency 必须是 >=1 的整数`);
       }
+      if (step.forEach.aggregate !== undefined) {
+        const agg = step.forEach.aggregate as unknown;
+        if (!agg || typeof agg !== 'object' || Array.isArray(agg)) {
+          fail(`步骤 ${step.id} forEach.aggregate 必须是对象`);
+        } else {
+          const rec = agg as { mode?: unknown; threshold?: unknown };
+          if (
+            rec.mode !== 'all' &&
+            rec.mode !== 'any' &&
+            rec.mode !== 'threshold'
+          ) {
+            fail(
+              `步骤 ${step.id} forEach.aggregate.mode 必须是 all | any | threshold`
+            );
+          }
+          if (
+            rec.mode === 'threshold' &&
+            (!Number.isInteger(rec.threshold) ||
+              (rec.threshold as number) < 1)
+          ) {
+            fail(
+              `步骤 ${step.id} forEach.aggregate.threshold 必须是 >=1 的整数`
+            );
+          }
+        }
+      }
     }
     if (
       step.onError !== undefined &&

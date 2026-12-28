@@ -100,7 +100,16 @@ export function templateToDefinition(
       ...(step.loop !== undefined
         ? { loop: { ...step.loop, until: { ...step.loop.until } } }
         : {}),
-      ...(step.forEach !== undefined ? { forEach: { ...step.forEach } } : {}),
+      ...(step.forEach !== undefined
+        ? {
+            forEach: {
+              ...step.forEach,
+              ...(step.forEach.aggregate !== undefined
+                ? { aggregate: { ...step.forEach.aggregate } }
+                : {}),
+            },
+          }
+        : {}),
       ...(step.onError !== undefined ? { onError: step.onError } : {}),
     });
   }

@@ -1214,10 +1214,15 @@ function SessionHistorySidebar({
     setDeleteTarget(id);
   };
 
-  const handleConfirmDelete = () => {
-    if (deleteTarget) {
-      deleteSession(deleteTarget);
-      setDeleteTarget(null);
+  const handleConfirmDelete = async () => {
+    const target = deleteTarget;
+    if (!target) return;
+    setDeleteTarget(null);
+    await deleteSession(target);
+    const deleteError = useSessionStore.getState().error;
+    if (deleteError) {
+      // 2026-12-28 Issue #1764：侧栏列表非空时不展示 error 状态，删除失败需 toast 反馈
+      toastError(new Error(deleteError.replace(/^Error:\s*/, "")));
     }
   };
 
@@ -1969,7 +1974,7 @@ function SessionHistorySidebar({
           sessions.find((s) => s.id === deleteTarget)?.title ||
           t("chat.untitledSession")
         }
-        onConfirmDelete={handleConfirmDelete}
+        onConfirmDelete={() => void handleConfirmDelete()}
         onCancelDelete={handleCancelDelete}
         showClearEmptyConfirm={showClearEmptyConfirm}
         emptyCount={emptyScopedSessions.length}

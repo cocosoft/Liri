@@ -781,8 +781,9 @@ const zhSettings = {
       "共 {{total}} 项：对模型可见 {{visible}} 项，其中被强制开启 {{forcedOn}} 项，未接线（覆写无效）{{conditional}} 项",
     toolsSurface: "工具面",
     toolsSurfaceDesc:
-      "精简：只下发 9 个核心工具（其余可用 tool_search 发现）；标准：保持当前默认面（12–13 个）；全量：放开默认披露收窄，但仍受任务类别与预算限制。切换后下一轮对话生效。",
+      "精简：只下发 9 个核心工具（其余可用 tool_search 发现）；前沿精简：核心 + 任务/记忆/技能常驻，长尾走 tool_search；标准：保持当前默认面（12–15 个）；全量：放开默认披露收窄，但仍受任务类别与预算限制。切换后下一轮对话生效。",
     toolsSurfaceMinimal: "精简",
+    toolsSurfaceLean: "前沿精简",
     toolsSurfaceStandard: "标准",
     toolsSurfaceFull: "全量",
     toolsGrouping: "分组",
@@ -835,6 +836,8 @@ const zhSettings = {
       "默认不下发（可用 tool_search 检索后调用）",
     toolsReasonNotInMinimalSurface:
       "精简档不下发（可用 tool_search 检索后调用）",
+    toolsReasonNotInLeanSurface:
+      "前沿精简档不下发（可用 tool_search 检索后调用）",
     toolsReasonCapabilityPackOff: "所属能力包未开启（可在「功能开关」中打开）",
     toolsReasonNotInDisclosureBudget:
       "超出严格披露预算（可用 tool_search 检索后调用）",

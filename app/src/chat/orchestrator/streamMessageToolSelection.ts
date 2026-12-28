@@ -20,6 +20,7 @@ import {
   applyToolVisibilityOverrides,
   isBlockedForUntrustedOrigin,
   getCoreToolNames,
+  isLeanSurfaceIncluded,
   type ToolCategory,
   type ToolSurfaceProfile,
   type ToolVisibilityOverrides,
@@ -90,6 +91,8 @@ export interface ToolSelectionInput {
    * - `'minimal'` ⇒ 只保留 L0 核心（`getCoreToolNames()`）∪ 用户 `on` ∪ 已发现，
    *   **跳过** `filterToolsByTask`（任务裁剪会让核心面随 taskType 漂移；`AGENT` 开启时
    *   恒集还会把 `agent` 捎进来，压不到 9）；
+   * - `'lean'`（P1-2 / #1820）⇒ 常驻核心 + 任务/记忆/技能扩展（`getLeanToolNames()`），
+   *   保留显式能力类别（带图/生图/profile）与评测领域门；同样跳过任务裁剪，长尾走 `tool_search`；
    * - `'full'` ⇒ 现有链路 + **忽略默认披露白名单**（任务类别与严格预算仍生效）。
    */
   surface?: ToolSurfaceProfile;
@@ -221,6 +224,14 @@ export function selectToolsForTurn(
     const coreNames = new Set(getCoreToolNames());
     filteredTools = applyOverridesAndDiscovered(
       tools.filter((t) => coreNames.has(t.function?.name ?? ''))
+    );
+  } else if (surface === 'lean') {
+    // P1-2（#1820）：前沿精简面 —— 常驻核心 + 任务/记忆/技能扩展；长尾域名不常驻。
+    // 但仍保留显式能力类别（带图/生图/profile）与评测领域门，避免误伤既有能力。
+    filteredTools = applyOverridesAndDiscovered(
+      tools.filter((t) =>
+        isLeanSurfaceIncluded(t.function?.name ?? '', extraCategories)
+      )
     );
   } else {
     filteredTools = applyOverridesAndDiscovered(

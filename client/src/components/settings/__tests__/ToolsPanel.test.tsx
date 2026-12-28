@@ -236,7 +236,7 @@ describe("ToolsPanel：报表渲染（解释「为什么不可见」）", () => 
 });
 
 describe("ToolsPanel：工具面档位（C2，写 settings.toolSurface）", () => {
-  it("读取当前档位并按选中态渲染三档选择器", async () => {
+  it("读取当前档位并按选中态渲染四档选择器（含 lean）", async () => {
     getToolSurface.mockResolvedValue("minimal");
     render(<ToolsPanel isDark={false} />);
     await waitFor(() => expect(screen.getByText("file_read")).toBeDefined());
@@ -245,6 +245,11 @@ describe("ToolsPanel：工具面档位（C2，写 settings.toolSurface）", () =
     ).toBe("true");
     expect(
       screen.getByRole("button", { name: "标准" }).getAttribute("aria-pressed"),
+    ).toBe("false");
+    expect(
+      screen
+        .getByRole("button", { name: "前沿精简" })
+        .getAttribute("aria-pressed"),
     ).toBe("false");
   });
 

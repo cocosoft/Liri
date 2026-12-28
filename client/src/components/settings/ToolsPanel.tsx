@@ -99,10 +99,11 @@ const GROUP_TITLE_KEYS: Record<ToolVisibilityGroupId, string> = {
 /** 大分组首开默认折叠阈值（2026-12-21：避免 107 项工具一次性全部挂载） */
 const GROUP_COLLAPSE_THRESHOLD = 30;
 
-/** C2（2026-11-21）：工具面档位选项（顺序 = 由紧到松） */
+/** C2（2026-11-21）：工具面档位选项（顺序 = 由紧到松；2026-12-28 增 lean） */
 const SURFACE_OPTIONS: Array<{ value: ToolSurfaceProfile; labelKey: string }> =
   [
     { value: "minimal", labelKey: "settings.toolsSurfaceMinimal" },
+    { value: "lean", labelKey: "settings.toolsSurfaceLean" },
     { value: "standard", labelKey: "settings.toolsSurfaceStandard" },
     { value: "full", labelKey: "settings.toolsSurfaceFull" },
   ];

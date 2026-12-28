@@ -37,6 +37,12 @@ export type SharedToolVisibilityReason =
    */
   | "not-in-minimal-surface"
   /**
+   * 工具面档位为 **lean**，而该工具不在常驻核心/任务/记忆/技能名单内（2026-12-28，P1-2）。
+   * 长尾工具（office / media / knowledge_ 系 / team_ 系 / channel 等）可经 `tool_search` 发现后调用，
+   * 用户 `on` 覆写同样可放开。
+   */
+  | "not-in-lean-surface"
+  /**
    * 所属**能力包**关闭（`CAPABILITY_PACKS` 的 `FEATURE_TOOL_PACK_*` 总开关关闭）
    * ⇒ 本轮不下发；工具仍注册可调用，可经 `tool_search` 检索后按名 / select 调用。
    */
@@ -82,17 +88,11 @@ export type SharedToolVisibilityRisk = SharedToolRiskLevel | "unknown";
 
 /** 影子工具（`conditional`）的**未接线原因**（PR-4，后端下发，前端只渲染） */
 export type SharedShadowToolReason =
-  | "stub"
-  | "duplicate"
-  | "awaiting-provider"
-  | "needs-rewrite";
+  "stub" | "duplicate" | "awaiting-provider" | "needs-rewrite";
 
 /** 影子工具的**处置方向**（PR-4；`lint:shadow-tools` 强制逐项登记） */
 export type SharedShadowToolDisposition =
-  | "retire"
-  | "rewrite"
-  | "awaiting-provider"
-  | "wired";
+  "retire" | "rewrite" | "awaiting-provider" | "wired";
 
 /**
  * 单个工具的可见性报表条目（`GET /v1/tools/visibility` 的元素）。

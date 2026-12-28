@@ -5,7 +5,8 @@
  * toolSurfaceProfile — 运行时**工具面 profile**（C2，2026-11-21；治理方案 v3 §14.1）
  *
  * ## 是什么
- * 用户在设置页选择的三档工具面：`minimal`（核心 9）/ `standard`（现状 12–13）/ `full`（全量）。
+ * 用户在设置页选择的四档工具面：`minimal`（核心 9）/ `lean`（核心 + 任务/记忆/技能常驻）/
+ * `standard`（现状 12–13）/ `full`（全量）。
  * 持久化落点 `settings.toolSurface`（沿用 `GET/PUT /v1/settings/{ns}` 通用端点，**不新增路由**），
  * **每轮现读**（与 `featureGate` 同口径：改设置立即生效，无需重启）。
  *
@@ -24,7 +25,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:surfaceProfile');
 
 /** 工具面档位 */
-export type ToolSurfaceProfile = 'minimal' | 'standard' | 'full';
+export type ToolSurfaceProfile = 'minimal' | 'lean' | 'standard' | 'full';
 
 /**
  * 持久化落点：`~/.pyapp/config.json` 的 **`settings.toolSurface`**。
@@ -40,6 +41,7 @@ export const DEFAULT_TOOL_SURFACE_PROFILE: ToolSurfaceProfile = 'standard';
 
 const PROFILES: ReadonlySet<string> = new Set<ToolSurfaceProfile>([
   'minimal',
+  'lean',
   'standard',
   'full',
 ]);
@@ -110,4 +112,41 @@ export function getCoreToolNames(
     platform === 'win32' ? 'powershell' : 'bash',
     ...CORE_COMMON_TOOL_NAMES,
   ];
+}
+
+/**
+ * P1-2（#1820）：`lean` 档在 L0 核心之外常驻的**任务 / 记忆 / 技能**类工具。
+ *
+ * 名单依据 `bun run analyze:tool-usage`（111 个会话 / 7530 次调用）与
+ * `bun run measure:tool-disclosure`（口径见 `.trae/architecture/tool-disclosure-baseline.json`
+ * 的 `perSurface.lean`）：`skill` 135 次（1.8%，核心外最高频）、`task_list` 22 次（任务生命周期
+ * 必需）；`task_output` / `task_stop` 为任务闭环的结构性配套（0 调用不等于可删，CD07）；
+ * `recall_memory` 属长期记忆召回链路（issue 指定）。office / media / knowledge_* / team_* /
+ * channel / web 等长尾域不常驻，由 `tool_search` 发现后按 `discoveredToolNames` 补回。
+ *
+ * 任何名单变更必须同步更新 `tool-disclosure-baseline.json` 的 `perSurface.lean`。
+ */
+export const LEAN_RESIDENT_EXTRA_TOOLS: readonly string[] = [
+  'skill',
+  'task_list',
+  'task_output',
+  'task_stop',
+  'recall_memory',
+];
+
+/** 取 `lean` 档常驻工具名（= L0 核心 ∪ 任务/记忆/技能常驻扩展；平台 shell 仍二选一） */
+export function getLeanToolNames(
+  platform: NodeJS.Platform = process.platform
+): readonly string[] {
+  return [
+    ...new Set([...getCoreToolNames(platform), ...LEAN_RESIDENT_EXTRA_TOOLS]),
+  ];
+}
+
+/** 该工具是否属于 `lean` 档常驻名单（不含显式能力类别 / 评测领域放行） */
+export function isLeanResidentTool(
+  toolName: string,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  return getLeanToolNames(platform).includes(toolName);
 }

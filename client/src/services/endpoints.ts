@@ -569,7 +569,7 @@ export const ENDPOINTS = {
     user: "/v1/settings/user",
     /** P2/P3（2026-10-16）：工具可见性覆写（`{ overrides: { [toolName]: 'on' | 'off' } }`） */
     tools: "/v1/settings/tools",
-    /** C2（2026-11-21）：工具面档位（`{ profile: 'minimal' | 'standard' | 'full' }`） */
+    /** C2（2026-11-21）：工具面档位（`{ profile: 'minimal' | 'lean' | 'standard' | 'full' }`） */
     toolSurface: "/v1/settings/toolSurface",
   },
   tts: {

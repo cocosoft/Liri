@@ -422,6 +422,7 @@ export {
   filterToolsByTask,
   getRealToolNamesForTask,
   getToolCategory,
+  isLeanSurfaceIncluded,
 } from './toolCategories';
 export type { ToolCategory } from './toolCategories';
 // C2（2026-11-21，治理方案 v3 §14.1）：运行时工具面档位（minimal / standard / full）
@@ -431,6 +432,9 @@ export {
   normalizeToolSurfaceProfile,
   readToolSurfaceProfile,
   getCoreToolNames,
+  getLeanToolNames,
+  isLeanResidentTool,
+  LEAN_RESIDENT_EXTRA_TOOLS,
 } from './toolSurfaceProfile';
 export type { ToolSurfaceProfile } from './toolSurfaceProfile';
 // C3（2026-11-21，治理方案 v3 §14.3）：运行期工具元数据（插件 / 模块工具）

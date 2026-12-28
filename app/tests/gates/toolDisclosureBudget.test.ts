@@ -25,13 +25,17 @@ import { afterAll, describe, expect, it } from 'bun:test';
 
 import {
   GATED_TASK_TYPES,
+  LEAN_SURFACE_PLATFORMS,
   compareDisclosureBudget,
+  compareLeanSurfaceBudgets,
   comparePerTaskBudgets,
   measureDisclosure,
+  measureLeanSurfaces,
   measureTaskSurfaces,
   readBaseline,
   type DisclosureBaseline,
   type DisclosureSnapshot,
+  type LeanSurfaceSnapshot,
 } from '../../scripts/measure-tool-disclosure';
 import { TOOL_NAMES_COUNT } from '@openliri/infra/constants/toolNames.generated';
 import {
@@ -87,6 +91,7 @@ setEnabledRoleNames([]);
 const baseline = readBaseline();
 const current = measureDisclosure();
 const perTask = measureTaskSurfaces();
+const leanPerSurface = measureLeanSurfaces();
 
 afterAll(() => {
   setEnabledRoleNames(previousRoleNames);
@@ -318,5 +323,99 @@ describe('P0-1：coding / agent 任务面披露预算（此前无门禁）', () 
     expect(
       comparePerTaskBudgets(perTask, inconsistent).problems.join('\n')
     ).toContain('disclosureNames 与 disclosureCount 不一致');
+  });
+});
+
+describe('P1-2（#1820）：lean 工具面披露预算', () => {
+  it('基线含 perSurface.lean 两个平台变体，且实测不超基线', () => {
+    expect(baseline.perSurface?.lean).toBeDefined();
+    for (const variant of LEAN_SURFACE_PLATFORMS) {
+      expect(baseline.perSurface?.lean[variant]).toBeDefined();
+      expect(leanPerSurface[variant].disclosureCount).toBeGreaterThan(0);
+      expect(leanPerSurface[variant].disclosureNames.length).toBe(
+        leanPerSurface[variant].disclosureCount
+      );
+    }
+    expect(
+      compareLeanSurfaceBudgets(leanPerSurface, baseline).problems
+    ).toEqual([]);
+  });
+
+  it('基线缺失 perSurface.lean / 缺平台 / 名单不自洽 ⇒ fail-closed 必报', () => {
+    const noSurface = {
+      ...baseline,
+      perSurface: undefined,
+    } as DisclosureBaseline;
+    expect(
+      compareLeanSurfaceBudgets(leanPerSurface, noSurface).problems[0]!
+    ).toContain('缺少 perSurface.lean');
+
+    const missingUnix: DisclosureBaseline = {
+      ...baseline,
+      perSurface: {
+        lean: {
+          win32: baseline.perSurface!.lean.win32,
+        } as LeanSurfaceSnapshot,
+      },
+    };
+    expect(
+      compareLeanSurfaceBudgets(leanPerSurface, missingUnix).problems.join('\n')
+    ).toContain('缺少lean 工具面 unix');
+
+    const mismatched: DisclosureBaseline = {
+      ...baseline,
+      perSurface: {
+        lean: {
+          ...baseline.perSurface!.lean,
+          unix: {
+            ...baseline.perSurface!.lean.unix,
+            disclosureNames:
+              baseline.perSurface!.lean.unix.disclosureNames.slice(1),
+          },
+        },
+      },
+    };
+    expect(
+      compareLeanSurfaceBudgets(leanPerSurface, mismatched).problems.join('\n')
+    ).toContain('disclosureNames 与 disclosureCount 不一致');
+  });
+
+  it('门禁自证（负向夹具）：lean 披露数 / token / 新增成员增长 ⇒ 必报', () => {
+    const frozen = baseline.perSurface!.lean.unix;
+    const moreTools = {
+      ...leanPerSurface,
+      unix: {
+        ...leanPerSurface.unix,
+        disclosureCount: frozen.disclosureCount + 1,
+      },
+    };
+    expect(
+      compareLeanSurfaceBudgets(moreTools, baseline).problems.join('\n')
+    ).toContain('lean 工具面 unix 披露数增长');
+
+    const moreTokens = {
+      ...leanPerSurface,
+      unix: {
+        ...leanPerSurface.unix,
+        providerSurfaceTokens: frozen.providerSurfaceTokens + 1,
+      },
+    };
+    expect(
+      compareLeanSurfaceBudgets(moreTokens, baseline).problems.join('\n')
+    ).toContain('lean 工具面 unix 模型可见结构 token 增长');
+
+    const swapped = {
+      ...leanPerSurface,
+      unix: {
+        ...leanPerSurface.unix,
+        disclosureNames: [
+          ...frozen.disclosureNames.slice(1),
+          'brand_new_tool',
+        ].sort(),
+      },
+    };
+    expect(
+      compareLeanSurfaceBudgets(swapped, baseline).problems.join('\n')
+    ).toContain('lean 工具面 unix 披露集新增工具');
   });
 });

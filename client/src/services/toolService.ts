@@ -55,8 +55,8 @@ interface ToolVisibilitySettingsResponse {
   value?: { overrides?: Record<string, unknown> };
 }
 
-/** 工具面档位（C2，2026-11-21；与后端 `toolSurfaceProfile.ts` 同名同值） */
-export type ToolSurfaceProfile = "minimal" | "standard" | "full";
+/** 工具面档位（C2，2026-11-21；与后端 `toolSurfaceProfile.ts` 同名同值；2026-12-28 增 lean） */
+export type ToolSurfaceProfile = "minimal" | "lean" | "standard" | "full";
 
 /** `GET /v1/settings/toolSurface` 的响应 —— 支持 `{ profile }` 与扁平字符串两种存法 */
 interface ToolSurfaceSettingsResponse {
@@ -71,7 +71,7 @@ function parseToolSurface(value: unknown): ToolSurfaceProfile {
       : typeof value === "object" && value !== null
         ? (value as { profile?: unknown }).profile
         : undefined;
-  return candidate === "minimal" || candidate === "full"
+  return candidate === "minimal" || candidate === "lean" || candidate === "full"
     ? candidate
     : "standard";
 }

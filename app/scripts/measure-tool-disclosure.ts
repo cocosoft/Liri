@@ -30,6 +30,7 @@ import { TOOL_NAMES_COUNT } from '@openliri/infra/constants/toolNames.generated'
 import { ToolFactory } from '../src/tools/ToolFactory';
 import { ToolRegistry } from '../src/tools/ToolRegistry';
 import { filterToolsByTask } from '../src/tools/toolCategories';
+import { getLeanToolNames } from '../src/tools/toolSurfaceProfile';
 import { buildToolDefinitions } from '@modules/tool/toolDefinitions';
 import {
   getAllBuiltinToolLoaders,
@@ -45,6 +46,11 @@ export const BASELINE_PATH = resolve(
 /** 参与门禁的任务面：`default` 原有；`coding`/`agent` = 2026-10-30 P0-1 新增（此前无门禁） */
 export const GATED_TASK_TYPES = ['default', 'coding', 'agent'] as const;
 export type GatedTaskType = (typeof GATED_TASK_TYPES)[number];
+
+/** P1-2（#1820）：受门禁的 `lean` 工具面平台变体（仅 shell 二选一不同：win32=powershell，unix=bash） */
+export const LEAN_SURFACE_PLATFORMS = ['unix', 'win32'] as const;
+export type LeanSurfacePlatform = (typeof LEAN_SURFACE_PLATFORMS)[number];
+export type LeanSurfaceSnapshot = Record<LeanSurfacePlatform, PerTaskSnapshot>;
 
 export interface DisclosureSnapshot {
   /** 可实例化内置工具总数（口径 = 生成物 `TOOL_NAMES_COUNT`） */
@@ -75,6 +81,10 @@ export interface DisclosureBaseline extends DisclosureSnapshot {
   targetMet: boolean;
   /** 各任务面的冻结值（`default` 也在内，便于逐面比对；缺项 ⇒ 门禁失败） */
   perTask?: Record<string, PerTaskSnapshot>;
+  /** P1-2（#1820）：各运行时工具面档位的冻结值（当前仅 `lean`，按平台 shell 变体分立） */
+  perSurface?: {
+    lean: LeanSurfaceSnapshot;
+  };
 }
 
 export interface DisclosureComparison {
@@ -187,7 +197,8 @@ export function compareDisclosureBudget(
 export function comparePerTaskBudgets(
   current: Readonly<Record<string, PerTaskSnapshot>>,
   baseline: DisclosureBaseline,
-  taskTypes: readonly string[] = GATED_TASK_TYPES
+  taskTypes: readonly string[] = GATED_TASK_TYPES,
+  label: string = '任务面'
 ): DisclosureComparison {
   if (!baseline.perTask || typeof baseline.perTask !== 'object') {
     return {
@@ -202,18 +213,20 @@ export function comparePerTaskBudgets(
     const frozen = baseline.perTask[taskType];
     const live = current[taskType];
     if (!frozen) {
-      problems.push(`非法基线：缺少任务面 ${taskType} 的 perTask 冻结值`);
+      problems.push(`非法基线：缺少${label} ${taskType} 的冻结值`);
       continue;
     }
     if (!live) {
-      problems.push(`测量缺失：任务面 ${taskType} 未产出快照（不得当作通过）`);
+      problems.push(
+        `测量缺失：${label} ${taskType} 未产出快照（不得当作通过）`
+      );
       continue;
     }
     if (
       !Number.isFinite(frozen.disclosureCount) ||
       frozen.disclosureCount <= 0
     ) {
-      problems.push(`非法基线：任务面 ${taskType} 的 disclosureCount 非法`);
+      problems.push(`非法基线：${label} ${taskType} 的 disclosureCount 非法`);
       continue;
     }
     if (
@@ -221,28 +234,28 @@ export function comparePerTaskBudgets(
       frozen.disclosureNames.length !== frozen.disclosureCount
     ) {
       problems.push(
-        `非法基线：任务面 ${taskType} 的 disclosureNames 与 disclosureCount 不一致`
+        `非法基线：${label} ${taskType} 的 disclosureNames 与 disclosureCount 不一致`
       );
       continue;
     }
 
     if (live.disclosureCount > frozen.disclosureCount) {
       problems.push(
-        `任务面 ${taskType} 披露数增长：${frozen.disclosureCount} → ${live.disclosureCount}（只减不增）`
+        `${label} ${taskType} 披露数增长：${frozen.disclosureCount} → ${live.disclosureCount}（只减不增）`
       );
     } else if (live.disclosureCount < frozen.disclosureCount) {
       shrunk.push(
-        `任务面 ${taskType} 披露数 ${frozen.disclosureCount} → ${live.disclosureCount}`
+        `${label} ${taskType} 披露数 ${frozen.disclosureCount} → ${live.disclosureCount}`
       );
     }
     if (live.providerSurfaceTokens > frozen.providerSurfaceTokens) {
       problems.push(
-        `任务面 ${taskType} 模型可见结构 token 增长：` +
+        `${label} ${taskType} 模型可见结构 token 增长：` +
           `${frozen.providerSurfaceTokens} → ${live.providerSurfaceTokens}（只减不增）`
       );
     } else if (live.providerSurfaceTokens < frozen.providerSurfaceTokens) {
       shrunk.push(
-        `任务面 ${taskType} 结构 token ${frozen.providerSurfaceTokens} → ${live.providerSurfaceTokens}`
+        `${label} ${taskType} 结构 token ${frozen.providerSurfaceTokens} → ${live.providerSurfaceTokens}`
       );
     }
 
@@ -251,7 +264,7 @@ export function comparePerTaskBudgets(
     const added = [...liveNames].filter((n) => !frozenNames.has(n)).sort();
     if (added.length > 0) {
       problems.push(
-        `任务面 ${taskType} 披露集新增工具：${added.join('、')}（必须显式评审并更新基线）`
+        `${label} ${taskType} 披露集新增工具：${added.join('、')}（必须显式评审并更新基线）`
       );
     }
   }
@@ -263,6 +276,31 @@ export function comparePerTaskBudgets(
         ? `已缩小：${shrunk.join('；')} ⇒ 请下调基线锁定成果`
         : null,
   };
+}
+
+/**
+ * P1-2（#1820）：`lean` 工具面逐平台棘轮比对（unix / win32 两个 shell 变体）。
+ *
+ * 与 `perTask` 同口径（数量 / provider 结构 token 只减不增、成员名单冻结），基线缺
+ * `perSurface.lean` ⇒ fail-closed 直接判违规。
+ */
+export function compareLeanSurfaceBudgets(
+  current: LeanSurfaceSnapshot,
+  baseline: DisclosureBaseline
+): DisclosureComparison {
+  const frozen = baseline.perSurface?.lean;
+  if (!frozen || typeof frozen !== 'object') {
+    return {
+      problems: ['非法基线：缺少 perSurface.lean（lean 工具面冻结值）'],
+      shrink: null,
+    };
+  }
+  return comparePerTaskBudgets(
+    current,
+    { ...baseline, perTask: frozen },
+    LEAN_SURFACE_PLATFORMS,
+    'lean 工具面'
+  );
 }
 
 /** 抹掉所有 `description` / `searchTips` 值（保留键 ⇒ 结构不变）—— 让口径与 locale 无关 */
@@ -343,6 +381,40 @@ export function measureTaskSurfaces(
   return out;
 }
 
+/**
+ * P1-2（#1820）：测量 `lean` 工具面的单个平台变体（unix / win32）。
+ *
+ * 常驻名单与运行时同源（`getLeanToolNames(platform)`）；不叠加用户覆写 / 已发现工具 /
+ * 显式能力类别（基线口径 = 零配置默认面）。与 `filterToolsByTask` 同法只做**名称筛选**
+ * + `buildToolDefinitions` 投影，token 口径一致。
+ */
+export function measureLeanSurface(
+  variant: LeanSurfacePlatform,
+  loaded: LoadedTools = loadRegistry()
+): PerTaskSnapshot {
+  const platform: NodeJS.Platform = variant === 'win32' ? 'win32' : 'linux';
+  const wanted = new Set(getLeanToolNames(platform));
+  const schemas = loaded.registry
+    .getToolSchemas()
+    .filter((s) => wanted.has(s.name));
+  const names = schemas.map((s) => s.name);
+  return {
+    disclosureCount: names.length,
+    providerSurfaceTokens: structuralTokensOf(buildToolDefinitions(schemas)),
+    disclosureNames: [...names].sort(),
+  };
+}
+
+/** 一次装配、测量 `lean` 工具面的两个平台变体（门禁 / CLI 共用） */
+export function measureLeanSurfaces(
+  loaded: LoadedTools = loadRegistry()
+): LeanSurfaceSnapshot {
+  return {
+    unix: measureLeanSurface('unix', loaded),
+    win32: measureLeanSurface('win32', loaded),
+  };
+}
+
 export function readBaseline(path: string = BASELINE_PATH): DisclosureBaseline {
   return JSON.parse(readFileSync(path, 'utf8')) as DisclosureBaseline;
 }
@@ -357,6 +429,7 @@ export function updateBaseline(
   measure: {
     defaultSnap: DisclosureSnapshot;
     perTask: Record<string, PerTaskSnapshot>;
+    perSurface?: { lean: LeanSurfaceSnapshot };
   } = (() => {
     const loaded = loadRegistry();
     const defaultSnap = measureDisclosure('default', loaded);
@@ -372,7 +445,8 @@ export function updateBaseline(
         disclosureNames: snap.disclosureNames,
       };
     }
-    return { defaultSnap, perTask };
+    const perSurface = { lean: measureLeanSurfaces(loaded) };
+    return { defaultSnap, perTask, perSurface };
   })()
 ): DisclosureBaseline {
   const previous = readBaseline(path);
@@ -395,6 +469,7 @@ export function updateBaseline(
       measure.defaultSnap.providerSurfaceTokens <=
         previous.targets.providerSurfaceTokens,
     perTask: measure.perTask,
+    perSurface: measure.perSurface ?? previous.perSurface,
   };
   writeFileSync(path, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
   return next;
@@ -424,17 +499,31 @@ if (import.meta.main) {
         `源码描述 ${String(snap.sourceDescriptionChars).padStart(5)} 字符`
     );
   }
+  const leanPerSurface = measureLeanSurfaces(loaded);
+  for (const variant of LEAN_SURFACE_PLATFORMS) {
+    const snap = leanPerSurface[variant];
+    console.log(
+      `lean/${variant.padEnd(5)} 工具 ${String(snap.disclosureCount).padStart(3)} 个 · ` +
+        `provider ${String(snap.providerSurfaceTokens).padStart(5)} token · ` +
+        `名称：${snap.disclosureNames.join(', ')}`
+    );
+  }
 
   if (process.argv.includes('--update')) {
-    const next = updateBaseline(BASELINE_PATH, { defaultSnap, perTask });
+    const next = updateBaseline(BASELINE_PATH, {
+      defaultSnap,
+      perTask,
+      perSurface: { lean: leanPerSurface },
+    });
     console.log(
-      `已写回基线：${BASELINE_PATH}（perTask: ${Object.keys(next.perTask ?? {}).join(', ')}）`
+      `已写回基线：${BASELINE_PATH}（perTask: ${Object.keys(next.perTask ?? {}).join(', ')}；perSurface: lean）`
     );
   } else {
     const baseline = readBaseline();
     const a = compareDisclosureBudget(defaultSnap, baseline);
     const b = comparePerTaskBudgets(perTask, baseline);
-    const problems = [...a.problems, ...b.problems];
+    const c = compareLeanSurfaceBudgets(leanPerSurface, baseline);
+    const problems = [...a.problems, ...b.problems, ...c.problems];
     if (problems.length > 0) {
       console.log('超出基线（需要评审或下调）：');
       for (const p of problems) console.log(`  - ${p}`);

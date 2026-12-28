@@ -134,10 +134,13 @@ describe('HD-P0-2 端点 / 本机 host 单一真源', () => {
       // P1（2026-11-14）：`evals` 已迁入 `packages/evals`
       '../packages/evals/src/evals/sandbox.ts': 0,
       'src/ai/local/llama/registerLlamaCppProvider.ts': 0,
-      'src/ai/local/llama/LlamaCppServerManager.ts': 0,
+      'src/ai/local/llama/llamaCppManagerCore.ts': 0,
+      'src/ai/local/llama/llamaCppSupport.ts': 0,
       'src/entrypoints/repl.ts': 0,
       'src/infrastructure/http/LocalHTTPService.ts': 1,
-      'src/main.ts': 0,
+      'src/mainLaunchModes.ts': 0,
+      'src/mainRepl.ts': 0,
+      'src/mainRuntimeGuard.ts': 0,
       '../packages/infra/src/system/auth/auth-code-listener.ts': 0,
       'src/infrastructure/http/a2a/discoverySidecar.ts': 0,
     };

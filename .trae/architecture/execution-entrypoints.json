@@ -51,12 +51,28 @@
       "notes": "唯一入口处 acquire（含 QUEUED 有界等待）；AbortSignal 端到端贯通；executionId 下传 ⇒ ChatManager 写前记账 fail-closed。"
     },
     {
-      "file": "app/src/infrastructure/http/handlers/chat-handlers.ts",
-      "patterns": ["coreapi.chatstream", "coreapi.chat", "execution.acquire"],
-      "label": "HTTP API（流式 handleStreamingChat / 非流式 handleNormalChat）",
+      "file": "app/src/infrastructure/http/handlers/chatRequestHandlers.ts",
+      "patterns": ["coreapi.chat"],
+      "label": "HTTP API 非流式对话入口（自 chat-handlers 拆分）",
+      "status": "partial",
+      "ledger": "not-applicable",
+      "notes": "非流式聊天轮入口；非流式执行记账受灰度门控，未接 executionId 时不记账（同原 chat-handlers 说明）。"
+    },
+    {
+      "file": "app/src/infrastructure/http/handlers/chatStreamingHandlers.ts",
+      "patterns": ["coreapi.chatstream", "execution.acquire"],
+      "label": "HTTP API 流式对话入口（自 chat-handlers 拆分）",
       "status": "partial",
       "ledger": "gated",
-      "notes": "**流式**：P0-2 接入（灰度 CLIENT_STREAM_EXECUTION，默认关）——acquire + 注入 executionId + 三处结算；**未接取消信号**（断开走 FAILED: client_disconnected，非 requestCancel/confirmCancel）。**非流式**（handleNormalChat）：未接入（gap）——无 executionId ⇒ 不记账；接入需走 default-off-switches-review-gates §2.3 复评（新灰度开关 + handler 级用例）。"
+      "notes": "流式：P0-2 接入（灰度 CLIENT_STREAM_EXECUTION，默认关）——acquire + 注入 executionId + 三处结算；未接取消信号。"
+    },
+    {
+      "file": "app/src/infrastructure/http/handlers/workspacesProjectHandlers.ts",
+      "patterns": ["coreapi.chat"],
+      "label": "工作区项目任务分解（自 workspaces-handlers 拆分）",
+      "status": "not-applicable",
+      "ledger": "not-applicable",
+      "notes": "单次 LLM 调用产出任务树 JSON；不建会话、不调用工具 ⇒ 无执行身份/记账/恢复需求。"
     },
     {
       "file": "app/src/infrastructure/http/handlers/workspaces-handlers.ts",

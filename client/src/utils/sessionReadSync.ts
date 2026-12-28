@@ -7,6 +7,8 @@ export interface ActiveReadMarkerInput {
   isStreaming: boolean;
   /** 2026-12-28 Issue #1738：临时会话无后端持久化记录，不触发 markRead */
   isTemporary?: boolean;
+  /** 2026-12-28 Issue #1750：切换会话进行中不触发，待切换稳定后统一触发一次 */
+  isSwitching?: boolean;
 }
 
 export interface ActiveReadMarkerResult {
@@ -18,7 +20,12 @@ export function nextActiveReadMarker(
   previousMarker: string | null,
   input: ActiveReadMarkerInput
 ): ActiveReadMarkerResult {
-  if (!input.sessionId || input.isStreaming || input.isTemporary) {
+  if (
+    !input.sessionId ||
+    input.isStreaming ||
+    input.isTemporary ||
+    input.isSwitching
+  ) {
     return { marker: null, shouldMarkRead: false };
   }
   const marker = `${input.sessionId}:${input.lastMessageId ?? ""}`;

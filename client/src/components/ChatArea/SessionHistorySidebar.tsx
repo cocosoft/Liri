@@ -118,6 +118,7 @@ function SessionHistorySidebar({
       lastMessageId: lastActiveMessageId,
       isStreaming: activeIsStreaming,
       isTemporary: activeIsTemporary,
+      isSwitching: switching,
     });
     activeReadMarkerRef.current = result.marker;
     if (!result.shouldMarkRead || !activeSessionId) return;
@@ -132,7 +133,13 @@ function SessionHistorySidebar({
         "warn",
       );
     });
-  }, [activeSessionId, activeIsStreaming, activeIsTemporary, lastActiveMessageId]);
+  }, [
+    activeSessionId,
+    activeIsStreaming,
+    activeIsTemporary,
+    switching,
+    lastActiveMessageId,
+  ]);
 
   // Task 3-3（可选）：会话列表的活动定时任务标识（共享 store，单一轮询）
   const sessionCronTasks = useCronActivityTasks();
@@ -1130,17 +1137,8 @@ function SessionHistorySidebar({
         });
 
       await switchSession(id);
-      void sessionService.markRead(id).catch((err: unknown) => {
-        handleClientError(
-          err,
-          {
-            module: "ui:session-sidebar",
-            action: "markReadOnSwitch",
-            meta: { sessionId: id },
-          },
-          "warn",
-        );
-      });
+      // Issue #1750：切换完成后由活跃已读 effect（switching=false + 消息稳定）统一 markRead，
+      // 此处不再重复调用。
 
       if (import.meta.env.DEV)
         logger.info("[SessionSwitch] 会话切换成功", {

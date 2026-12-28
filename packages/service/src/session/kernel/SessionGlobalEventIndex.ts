@@ -74,9 +74,7 @@ export class SessionGlobalEventIndex {
 
   upsertSession(input: UpsertGlobalSessionInput): void {
     const lastSeq =
-      input.events.length > 0
-        ? input.events[input.events.length - 1].seq
-        : 0;
+      input.events.length > 0 ? input.events[input.events.length - 1].seq : 0;
     const identity: GlobalIndexIdentity = {
       generation: input.generation,
       lastSeq,
@@ -126,10 +124,7 @@ export class SessionGlobalEventIndex {
     query: string,
     options: GlobalEventIndexSearchOptions = {}
   ): GlobalEventIndexSearchResult {
-    const limit = Math.max(
-      1,
-      Math.min(options.perSessionLimit ?? 100, 100)
-    );
+    const limit = Math.max(1, Math.min(options.perSessionLimit ?? 100, 100));
     const allHits: GlobalSessionEventHit[] = [];
     let perSessionTruncated = false;
     for (const entry of this.entries.values()) {
@@ -174,9 +169,7 @@ export class SessionGlobalEventIndex {
     };
   }
 
-  static fromSnapshot(
-    raw: unknown
-  ): SessionGlobalEventIndex | null {
+  static fromSnapshot(raw: unknown): SessionGlobalEventIndex | null {
     if (!raw || typeof raw !== 'object') return null;
     const snapshot = raw as {
       version?: unknown;
@@ -204,17 +197,10 @@ export class SessionGlobalEventIndex {
         session.identity.generation
       );
       if (!searchIndex) return null;
-      index.upsertIndex(
-        session.sessionId,
-        session.identity,
-        searchIndex,
-        {
-          ...(typeof session.title === 'string'
-            ? { title: session.title }
-            : {}),
-          archived: session.archived === true,
-        }
-      );
+      index.upsertIndex(session.sessionId, session.identity, searchIndex, {
+        ...(typeof session.title === 'string' ? { title: session.title } : {}),
+        archived: session.archived === true,
+      });
     }
     return index;
   }

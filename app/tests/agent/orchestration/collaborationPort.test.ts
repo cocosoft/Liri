@@ -17,7 +17,7 @@ import { RemoteChannelAdapter } from '@openliri/agent/orchestration/RemoteChanne
 import type {
   AgentSwarmOptions,
   SwarmExecutor,
-} from '../../../src/tasks/swarm/AgentSwarm.js';
+} from '@openliri/tasks/swarm/AgentSwarm';
 import type { ScheduledAgentTask } from '@openliri/agent/moa/ParallelAgentScheduler';
 
 type CollaborationSpiModule =

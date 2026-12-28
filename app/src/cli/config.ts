@@ -281,13 +281,6 @@ export class CliConfigManager {
   }
 
   /**
-   * 获取配置文件路径（指向主配置系统的用户设置文件）
-   */
-  getConfigPath(): string {
-    return getUserSettingsPath();
-  }
-
-  /**
    * 验证配置
    */
   validate(): { valid: boolean; errors?: string[] } {

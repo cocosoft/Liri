@@ -1,4 +1,7 @@
-import type { ToolExecutionContext, ToolPermission } from '../types/ToolTypes';
+import type {
+  ToolExecutionContext,
+  ToolPermission,
+} from '@openliri/infra/utils/toolContract/ToolTypes';
 
 /**
  * 工具权限管理器（向后兼容门面）

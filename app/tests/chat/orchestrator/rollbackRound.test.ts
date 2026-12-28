@@ -88,4 +88,24 @@ describe('P2-1k S3 回滚轮次启动 · 只读性判定 + 动作', () => {
     const noRegistry = await run(null, [{ name: 'bash' }]);
     expect(noRegistry).toHaveLength(1);
   });
+
+  it('返回是否已启动：写轮 true，只读轮 false（供收尾决定是否调用 endRollbackRound）', async () => {
+    const writable = fakeHost({ bash: {} });
+    const writableStarted = await maybeStartRollbackRound({
+      host: writable.host,
+      sessionId: 's1',
+      toolCalls: [{ name: 'bash' }],
+      roundId: 43,
+    });
+    expect(writableStarted).toBe(true);
+
+    const readOnly = fakeHost({ file_read: { isReadOnly: () => true } });
+    const readOnlyStarted = await maybeStartRollbackRound({
+      host: readOnly.host,
+      sessionId: 's1',
+      toolCalls: [{ name: 'file_read' }],
+      roundId: 44,
+    });
+    expect(readOnlyStarted).toBe(false);
+  });
 });

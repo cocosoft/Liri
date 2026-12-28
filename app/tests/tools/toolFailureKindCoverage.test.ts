@@ -24,8 +24,8 @@ import { ReadProjectFileTool } from '@openliri/tool-workspace';
 import { CanvasTool, createImageConvertTool } from '@openliri/tool-media';
 import { PDFTool } from '@openliri/tool-office';
 import { BrowserVisionTool } from '@openliri/tool-browser';
-import { ToolDefinitionAdapter } from '../../src/tools/utils/ToolDefinitionAdapter';
-import type { ToolExecutionResult } from '../../src/tools/types/ToolTypes';
+import { ToolDefinitionAdapter } from '@openliri/tool/utils/ToolDefinitionAdapter';
+import type { ToolExecutionResult } from '@openliri/infra/utils/toolContract/ToolTypes';
 import type { ToolUseContext } from '../../src/tools/types/ToolUseContext';
 
 const dir = mkdtempSync(join(tmpdir(), 'tool-failure-kind-'));

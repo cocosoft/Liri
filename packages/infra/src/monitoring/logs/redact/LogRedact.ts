@@ -131,7 +131,11 @@ export class LogRedact {
       for (const [key, item] of Object.entries(
         value as Record<string, unknown>
       )) {
-        if (key === '__proto__' || key === 'prototype' || key === 'constructor') {
+        if (
+          key === '__proto__' ||
+          key === 'prototype' ||
+          key === 'constructor'
+        ) {
           continue;
         }
         if (item === undefined || typeof item === 'function') continue;

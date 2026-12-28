@@ -4,32 +4,33 @@
  * 绝不触碰 session-kernel 事件目录与 canary 策略文件；无法确认安全的旧会话一律跳过。
  * 清理清单与 manifest 落盘到 backupDir，支持审计与人工回滚。
  */
-import fs from "fs/promises";
-import { createReadStream } from "fs";
-import path from "path";
-import { createHash, randomUUID } from "crypto";
-import { getLogger } from "@openliri/infra/monitoring";
+import fs from 'fs/promises';
+import { createReadStream } from 'fs';
+import path from 'path';
+import { createHash, randomUUID } from 'crypto';
+import { getLogger } from '@openliri/infra/monitoring';
+import { configManager } from '@openliri/infra/config';
 import {
   DEFAULT_SESSION_CANARY_POLICY,
   SessionCanaryPolicyStore,
   type SessionCanaryPolicy,
-} from "./SessionCanaryPolicy";
+} from './SessionCanaryPolicy';
 import {
   listLegacySessionSources,
   type LegacySessionSource,
-} from "./LegacySessionLayout";
-import { JsonlSessionPersistence } from "./JsonlSessionPersistence";
-import { buildSessionMigrationPreflight } from "./SessionMigrationPreflight";
-import { syncDirectoryBestEffort } from "./DurableDirectory";
-import { SessionAlreadyOwnedError } from "../contracts/sessionPersistenceContract";
+} from './LegacySessionLayout';
+import { JsonlSessionPersistence } from './JsonlSessionPersistence';
+import { buildSessionMigrationPreflight } from './SessionMigrationPreflight';
+import { syncDirectoryBestEffort } from './DurableDirectory';
+import { SessionAlreadyOwnedError } from '../contracts/sessionPersistenceContract';
 
-const logger = getLogger("session:kernel:legacyCleanup");
+const logger = getLogger('session:kernel:legacyCleanup');
 
 export type LegacyCleanupReason =
-  | "empty"
-  | "disabled-mismatch"
-  | "migrated-switched"
-  | "meta-missing";
+  | 'empty'
+  | 'disabled-mismatch'
+  | 'migrated-switched'
+  | 'meta-missing';
 
 export interface LegacyCleanupCandidate {
   sessionId: string;
@@ -48,7 +49,7 @@ export interface LegacyCleanupPlan {
 
 export interface LegacyCleanupExecutionItem {
   sessionId: string;
-  status: "moved" | "would-move" | "skipped";
+  status: 'moved' | 'would-move' | 'skipped';
   targetDir?: string;
 }
 
@@ -74,7 +75,7 @@ interface ManifestEntry {
   backupPath: string;
   sizeBytes: number;
   files: FileDigest[];
-  status: "prepared" | "moved";
+  status: 'prepared' | 'moved';
   preparedAt: string;
   movedAt?: string;
 }
@@ -84,7 +85,7 @@ async function pathExists(target: string): Promise<boolean> {
     await fs.access(target);
     return true;
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw err;
   }
 }
@@ -93,30 +94,33 @@ async function fileSizeOrZero(filePath: string): Promise<number> {
   try {
     return (await fs.stat(filePath)).size;
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return 0;
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 0;
     throw err;
   }
 }
 
 async function kernelSessionHasEvents(
   kernelSessionsDir: string,
-  sessionId: string,
+  sessionId: string
 ): Promise<boolean> {
-  const dir = path.join(kernelSessionsDir, `s_${encodeURIComponent(sessionId)}`);
+  const dir = path.join(
+    kernelSessionsDir,
+    `s_${encodeURIComponent(sessionId)}`
+  );
   try {
     const entries = await fs.readdir(dir, { withFileTypes: true });
     return entries.some(
-      (entry) => entry.isFile() && entry.name.startsWith("events"),
+      (entry) => entry.isFile() && entry.name.startsWith('events')
     );
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw err;
   }
 }
 
 async function collectFilesWithHashes(
   dir: string,
-  base = "",
+  base = ''
 ): Promise<{ files: FileDigest[]; totalBytes: number }> {
   const entries = await fs.readdir(dir, { withFileTypes: true });
   const files: FileDigest[] = [];
@@ -129,7 +133,7 @@ async function collectFilesWithHashes(
       files.push(...nested.files);
       totalBytes += nested.totalBytes;
     } else if (entry.isFile()) {
-      const hash = createHash("sha256");
+      const hash = createHash('sha256');
       let size = 0;
       for await (const chunk of createReadStream(abs)) {
         const buffer = chunk as Buffer;
@@ -139,7 +143,7 @@ async function collectFilesWithHashes(
       files.push({
         path: rel,
         size,
-        sha256: hash.digest("hex"),
+        sha256: hash.digest('hex'),
       });
       totalBytes += size;
     }
@@ -149,13 +153,13 @@ async function collectFilesWithHashes(
 }
 
 async function loadPolicySafe(
-  policyFilePath: string | undefined,
+  policyFilePath: string | undefined
 ): Promise<SessionCanaryPolicy> {
   if (!policyFilePath) return { ...DEFAULT_SESSION_CANARY_POLICY };
   try {
     return await new SessionCanaryPolicyStore(policyFilePath).load();
   } catch (err) {
-    logger.warn("legacyCleanup: 策略读取失败，按默认空名单保守处理", {
+    logger.warn('legacyCleanup: 策略读取失败，按默认空名单保守处理', {
       policyFilePath,
       error: err instanceof Error ? err.message : String(err),
     });
@@ -172,7 +176,7 @@ async function classifySource(
       { action?: string; shadowOk?: boolean; shadowStatus?: string }
     >;
     kernelSessionsDir: string;
-  },
+  }
 ): Promise<{
   candidate?: LegacyCleanupCandidate;
   skipped?: { sessionId: string; reason: string };
@@ -180,18 +184,18 @@ async function classifySource(
   const { policy, preflight, kernelSessionsDir } = orderContext;
   const kernelSessionExists = await kernelSessionHasEvents(
     kernelSessionsDir,
-    source.sessionId,
+    source.sessionId
   );
   const legacyBytes =
     (await fileSizeOrZero(source.messagesFilePath)) +
     (await fileSizeOrZero(source.eventsFilePath));
   const hasSessionJson = await pathExists(
-    path.join(source.sessionDir, "session.json"),
+    path.join(source.sessionDir, 'session.json')
   );
   const item = preflight.get(source.sessionId);
   const shadowMismatch =
-    item?.action === "mismatch" ||
-    (item?.shadowStatus === "compared" && item?.shadowOk === false);
+    item?.action === 'mismatch' ||
+    (item?.shadowStatus === 'compared' && item?.shadowOk === false);
   const base = {
     sessionId: source.sessionId,
     hashDir: source.hashDir,
@@ -203,7 +207,7 @@ async function classifySource(
   // disableList 会话的事实源正是 legacy，绝不能移动其旧目录。
   if (policy.disableList.includes(source.sessionId)) {
     return {
-      skipped: { sessionId: source.sessionId, reason: "disabled-session" },
+      skipped: { sessionId: source.sessionId, reason: 'disabled-session' },
     };
   }
   if (kernelSessionExists && policy.switched.includes(source.sessionId)) {
@@ -213,26 +217,26 @@ async function classifySource(
       return {
         skipped: {
           sessionId: source.sessionId,
-          reason: "legacy-overlay-present",
+          reason: 'legacy-overlay-present',
         },
       };
     }
     const hasLegacyWriterLock =
-      (await pathExists(path.join(source.sessionDir, ".writer.lock"))) ||
-      (await pathExists(path.join(source.sessionDir, ".writer")));
+      (await pathExists(path.join(source.sessionDir, '.writer.lock'))) ||
+      (await pathExists(path.join(source.sessionDir, '.writer')));
     if (hasLegacyWriterLock) {
       return {
         skipped: {
           sessionId: source.sessionId,
-          reason: "legacy-writer-lock",
+          reason: 'legacy-writer-lock',
         },
       };
     }
-    return { candidate: { ...base, reason: "migrated-switched" } };
+    return { candidate: { ...base, reason: 'migrated-switched' } };
   }
   if (shadowMismatch) {
     return {
-      skipped: { sessionId: source.sessionId, reason: "shadow-mismatch" },
+      skipped: { sessionId: source.sessionId, reason: 'shadow-mismatch' },
     };
   }
   if (!kernelSessionExists && legacyBytes === 0) {
@@ -241,8 +245,8 @@ async function classifySource(
         ...base,
         reason:
           source.hasMessages || source.hasEvents || hasSessionJson
-            ? "empty"
-            : "meta-missing",
+            ? 'empty'
+            : 'meta-missing',
       },
     };
   }
@@ -250,22 +254,20 @@ async function classifySource(
     return {
       skipped: {
         sessionId: source.sessionId,
-        reason: "unmigrated-session",
+        reason: 'unmigrated-session',
       },
     };
   }
   return {
-    skipped: { sessionId: source.sessionId, reason: "not-switched" },
+    skipped: { sessionId: source.sessionId, reason: 'not-switched' },
   };
 }
 
-async function buildPlanAndSources(
-  options: {
-    legacySessionsDir: string;
-    kernelSessionsDir: string;
-    policyFilePath?: string;
-  },
-): Promise<{
+async function buildPlanAndSources(options: {
+  legacySessionsDir: string;
+  kernelSessionsDir: string;
+  policyFilePath?: string;
+}): Promise<{
   plan: LegacyCleanupPlan;
   sourceById: Map<string, LegacySessionSource>;
 }> {
@@ -279,8 +281,12 @@ async function buildPlanAndSources(
     port,
     policy,
   });
-  const preflightMap = new Map(preflight.items.map((item) => [item.sessionId, item]));
-  const sourceById = new Map(sources.map((source) => [source.sessionId, source]));
+  const preflightMap = new Map(
+    preflight.items.map((item) => [item.sessionId, item])
+  );
+  const sourceById = new Map(
+    sources.map((source) => [source.sessionId, source])
+  );
   const candidates: LegacyCleanupCandidate[] = [];
   const skipped: Array<{ sessionId: string; reason: string }> = [];
   for (const source of sources) {
@@ -308,7 +314,7 @@ export async function planLegacyCleanup(options: {
 
 function backupTargetFor(
   backupDir: string,
-  candidate: LegacyCleanupCandidate,
+  candidate: LegacyCleanupCandidate
 ): string {
   return candidate.hashDir
     ? path.join(backupDir, candidate.hashDir, candidate.sessionId)
@@ -323,7 +329,7 @@ async function allocateManifestPath(backupDir: string): Promise<string> {
     suffix += 1;
     manifestPath = path.join(
       backupDir,
-      `cleanup-manifest-${Date.now()}-${suffix}.json`,
+      `cleanup-manifest-${Date.now()}-${suffix}.json`
     );
   }
   return manifestPath;
@@ -332,20 +338,20 @@ async function allocateManifestPath(backupDir: string): Promise<string> {
 async function writeManifestContent(
   manifestPath: string,
   backupDir: string,
-  payload: unknown,
+  payload: unknown
 ): Promise<void> {
   const tmp = `${manifestPath}.tmp.${randomUUID()}`;
   let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
   try {
     await fs.mkdir(backupDir, { recursive: true });
-    handle = await fs.open(tmp, "w");
-    await handle.writeFile(JSON.stringify(payload, null, 2), "utf-8");
+    handle = await fs.open(tmp, 'w');
+    await handle.writeFile(JSON.stringify(payload, null, 2), 'utf-8');
     await handle.sync();
     await handle.close();
     handle = null;
     await fs.rename(tmp, manifestPath);
     await syncDirectoryBestEffort(backupDir, {
-      label: "legacyCleanupManifest",
+      label: 'legacyCleanupManifest',
       logDebug: (message, meta) => logger.debug(message, meta),
     });
   } catch (err) {
@@ -354,8 +360,9 @@ async function writeManifestContent(
         await handle.close();
       } catch (closeErr) {
         // @ignore-catch — 清理失败不掩盖 manifest 写入错误
-        logger.debug("legacyCleanup: 关闭 manifest 临时句柄失败", {
-          error: closeErr instanceof Error ? closeErr.message : String(closeErr),
+        logger.debug('legacyCleanup: 关闭 manifest 临时句柄失败', {
+          error:
+            closeErr instanceof Error ? closeErr.message : String(closeErr),
         });
       }
     }
@@ -363,7 +370,7 @@ async function writeManifestContent(
       await fs.rm(tmp, { force: true });
     } catch (rmErr) {
       // @ignore-catch — 清理失败不掩盖 manifest 写入错误
-      logger.debug("legacyCleanup: 清理 manifest 临时文件失败", {
+      logger.debug('legacyCleanup: 清理 manifest 临时文件失败', {
         error: rmErr instanceof Error ? rmErr.message : String(rmErr),
       });
     }
@@ -378,7 +385,7 @@ async function syncCopiedTree(dir: string): Promise<void> {
     if (entry.isDirectory()) {
       await syncCopiedTree(abs);
     } else if (entry.isFile()) {
-      const handle = await fs.open(abs, "r+");
+      const handle = await fs.open(abs, 'r+');
       try {
         await handle.sync();
       } finally {
@@ -387,7 +394,7 @@ async function syncCopiedTree(dir: string): Promise<void> {
     }
   }
   await syncDirectoryBestEffort(dir, {
-    label: "legacyCleanupBackup",
+    label: 'legacyCleanupBackup',
     logDebug: (message, meta) => logger.debug(message, meta),
   });
 }
@@ -409,14 +416,15 @@ export async function executeLegacyCleanup(options: {
     version: 1,
     createdAt: new Date().toISOString(),
     environment: {
-      user: process.env.USERNAME ?? process.env.USER ?? "",
+      user: configManager.env('USERNAME') ?? configManager.env('USER') ?? '',
       platform: process.platform,
       cwd: process.cwd(),
     },
   };
   let manifestPath: string | undefined;
   const persistManifest = async (): Promise<void> => {
-    if (!manifestPath) manifestPath = await allocateManifestPath(options.backupDir);
+    if (!manifestPath)
+      manifestPath = await allocateManifestPath(options.backupDir);
     await writeManifestContent(manifestPath, options.backupDir, {
       ...manifestBase,
       entries: manifestEntries,
@@ -426,21 +434,25 @@ export async function executeLegacyCleanup(options: {
   for (const candidate of plan.candidates) {
     const targetDir = backupTargetFor(options.backupDir, candidate);
     if (await pathExists(targetDir)) {
-      items.push({ sessionId: candidate.sessionId, status: "skipped", targetDir });
+      items.push({
+        sessionId: candidate.sessionId,
+        status: 'skipped',
+        targetDir,
+      });
       skipped += 1;
       continue;
     }
     if (!execute) {
       items.push({
         sessionId: candidate.sessionId,
-        status: "would-move",
+        status: 'would-move',
         targetDir,
       });
       continue;
     }
     const source = sourceById.get(candidate.sessionId);
     if (!source) {
-      items.push({ sessionId: candidate.sessionId, status: "skipped" });
+      items.push({ sessionId: candidate.sessionId, status: 'skipped' });
       skipped += 1;
       continue;
     }
@@ -457,7 +469,7 @@ export async function executeLegacyCleanup(options: {
           backupPath: targetDir,
           sizeBytes: digest.totalBytes,
           files: digest.files,
-          status: "prepared",
+          status: 'prepared',
           preparedAt: new Date().toISOString(),
         };
         manifestEntries.push(entry);
@@ -472,35 +484,38 @@ export async function executeLegacyCleanup(options: {
         await syncCopiedTree(tmpDir);
         await fs.rename(tmpDir, targetDir);
         await syncDirectoryBestEffort(path.dirname(targetDir), {
-          label: "legacyCleanupBackupTarget",
+          label: 'legacyCleanupBackupTarget',
           logDebug: (message, meta) => logger.debug(message, meta),
         });
         await fs.rm(source.sessionDir, { recursive: true, force: true });
         await syncDirectoryBestEffort(path.dirname(source.sessionDir), {
-          label: "legacyCleanupSourceParent",
+          label: 'legacyCleanupSourceParent',
           logDebug: (message, meta) => logger.debug(message, meta),
         });
-        entry.status = "moved";
+        entry.status = 'moved';
         entry.movedAt = new Date().toISOString();
         await persistManifest();
         moved += 1;
         items.push({
           sessionId: candidate.sessionId,
-          status: "moved",
+          status: 'moved',
           targetDir,
         });
       } catch (err) {
-        logger.warn("legacyCleanup: 移动旧会话失败，保留原目录与 intent manifest", {
-          sessionId: candidate.sessionId,
-          sourceDir: source.sessionDir,
-          targetDir,
-          error: err instanceof Error ? err.message : String(err),
-        });
+        logger.warn(
+          'legacyCleanup: 移动旧会话失败，保留原目录与 intent manifest',
+          {
+            sessionId: candidate.sessionId,
+            sourceDir: source.sessionDir,
+            targetDir,
+            error: err instanceof Error ? err.message : String(err),
+          }
+        );
         try {
           await fs.rm(tmpDir, { recursive: true, force: true });
         } catch (cleanupErr) {
           // @ignore-catch — 临时目录清理失败不掩盖主错误
-          logger.debug("legacyCleanup: 清理临时备份目录失败", {
+          logger.debug('legacyCleanup: 清理临时备份目录失败', {
             tmpDir,
             error:
               cleanupErr instanceof Error
@@ -510,7 +525,7 @@ export async function executeLegacyCleanup(options: {
         }
         items.push({
           sessionId: candidate.sessionId,
-          status: "skipped",
+          status: 'skipped',
           targetDir,
         });
         skipped += 1;
@@ -526,19 +541,19 @@ export async function executeLegacyCleanup(options: {
       }
     } catch (err) {
       if (err instanceof SessionAlreadyOwnedError) {
-        logger.info("legacyCleanup:skip", {
+        logger.info('legacyCleanup:skip', {
           sessionId: candidate.sessionId,
-          reason: "active-writer-lease",
+          reason: 'active-writer-lease',
         });
       } else {
-        logger.warn("legacyCleanup: 获取会话写租约失败，保留原目录", {
+        logger.warn('legacyCleanup: 获取会话写租约失败，保留原目录', {
           sessionId: candidate.sessionId,
           error: err instanceof Error ? err.message : String(err),
         });
       }
       items.push({
         sessionId: candidate.sessionId,
-        status: "skipped",
+        status: 'skipped',
         targetDir,
       });
       skipped += 1;

@@ -30,8 +30,11 @@
  *   const model = await resolveModelRoute(RouteKey.CHAT);
  */
 
-import { RouteKey, ROUTE_TO_TASK } from './routes.js';
-import type { RouteKey as RouteKeyType } from './routes.js';
+import {
+  RouteKey,
+  ROUTE_TO_TASK,
+} from '@openliri/infra/utils/aiContract/routes';
+import type { RouteKey as RouteKeyType } from '@openliri/infra/utils/aiContract/routes';
 
 import { handleError } from '@openliri/infra/error/handleError';
 

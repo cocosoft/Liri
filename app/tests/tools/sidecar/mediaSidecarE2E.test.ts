@@ -35,7 +35,7 @@ import { writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ToolSidecarSupervisor } from '../../../src/tools/sidecar/ToolSidecarSupervisor';
+import { ToolSidecarSupervisor } from '@openliri/tool-runtime/sidecar/ToolSidecarSupervisor';
 
 const MEDIA_SCRIPT = fileURLToPath(
   new URL(

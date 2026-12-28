@@ -56,9 +56,11 @@ function canonicalDir(dir: string): string {
 
 /** 交付面根目录（已 realpath + 补尾分隔符，防 `outputs/` 前缀误命中） */
 export function getDeliverySurfaceRoots(): string[] {
-  return [resolveOutputDir(), resolveDownloadsDir(), resolveAttachmentsDir()].map(
-    (dir) => `${canonicalDir(dir)}${sep}`
-  );
+  return [
+    resolveOutputDir(),
+    resolveDownloadsDir(),
+    resolveAttachmentsDir(),
+  ].map((dir) => `${canonicalDir(dir)}${sep}`);
 }
 
 /** realpath 是否落在交付面内（大小写不敏感，兼容 Windows 盘符大小写） */

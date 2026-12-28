@@ -13,7 +13,7 @@ import { shrinkOversizedRawResults } from '@modules/query/taor/toolResultBudget'
 import {
   SINGLE_RESULT_LIMIT_CHARS,
   PREVIEW_CHARS,
-} from '../../src/tools/services/ToolResultPersister';
+} from '@openliri/tool/services/ToolResultPersister';
 
 // 用 **LIRI_DATA_DIR**（`core/paths.ts` 唯一识别的覆盖变量）指向临时目录，避免污染 ~/.pyapp/data/
 const tmpDataDir = join(tmpdir(), `taor-result-budget-${Date.now()}`);

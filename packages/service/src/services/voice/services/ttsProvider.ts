@@ -926,7 +926,9 @@ class ChunkedSynthesizer {
       }
     }
 
-    return results.filter((result): result is TTSSpeakResult => result !== undefined);
+    return results.filter(
+      (result): result is TTSSpeakResult => result !== undefined
+    );
   }
 
   /**
@@ -980,8 +982,7 @@ class ChunkedSynthesizer {
     targetSampleRate: number
   ): Promise<Buffer> {
     const data = result.audioData!;
-    const isRiff =
-      data.length >= 12 && data.toString('ascii', 0, 4) === 'RIFF';
+    const isRiff = data.length >= 12 && data.toString('ascii', 0, 4) === 'RIFF';
     const format = (result.audioFormat || 'wav').toLowerCase();
 
     if (isRiff || format === 'wav') {
@@ -1330,7 +1331,8 @@ export class TTSRegistry {
         try {
           mergedAudio = await chunkedSynthesizer.concatenateResults(results);
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
+          const message =
+            error instanceof Error ? error.message : String(error);
           void handleError(error, {
             module: 'services:voice:ttsProv',
             action: '分片解码失败',

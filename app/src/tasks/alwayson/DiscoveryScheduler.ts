@@ -4,7 +4,7 @@
  * P0-2: 对标 PilotDeck DiscoveryScheduler。
  */
 import { cg3Log } from '../cg3Env';
-import type { SchedulerLifecycle } from '@modules/types/schedulerLifecycle';
+import type { SchedulerLifecycle } from '@shared/types/scheduler-lifecycle';
 
 export class DiscoveryScheduler implements SchedulerLifecycle {
   private intervalMs: number;

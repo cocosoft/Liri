@@ -73,6 +73,7 @@ export default [
         allowedPaths: [
           '\\/goalTemplates$',
           '\\/tenantPurge$',
+          '\\/tenantPurgeContract$',
           '\\/inboxApproval$',
           '\\/execApprovalBridge$',
           '\\/scopedDefaultWorkspace$',
@@ -203,6 +204,7 @@ export default [
       // CLI 入口
       'src/cli/**/*.ts',
       'src/entrypoints/repl.ts',
+      'src/entrypoints/replCommands.ts',
       'src/entrypoints/api-handler.ts',
       // CLI 子命令
       'src/chronos/cli/**/*.ts',
@@ -256,6 +258,11 @@ export default [
     // 独立终端 UI 文件：与 CLI 目录分离的终端输出文件
     files: [
       'src/main.ts',
+      'src/mainRuntimeGuard.ts',
+      'src/mainModelConfig.ts',
+      'src/mainRepl.ts',
+      'src/mainLaunchModes.ts',
+      'src/mainLaunchFlow.ts',
       // 大文件拆分（spec file-size-debt-partition-plan）：`main.ts` 的启动前检查/首次引导
       // 簇外迁至此 ⇒ 与宿主同口径（首启引导本就向终端打印用户可见提示）
       'src/bootstrap/preflight.ts',

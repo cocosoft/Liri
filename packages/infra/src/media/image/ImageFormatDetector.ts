@@ -335,11 +335,7 @@ export class ImageFormatDetector {
     const chunk = buffer.toString('ascii', 12, 16);
     if (chunk === 'VP8 ') {
       if (buffer.length < 30) return null;
-      if (
-        buffer[23] !== 0x9d ||
-        buffer[24] !== 0x01 ||
-        buffer[25] !== 0x2a
-      ) {
+      if (buffer[23] !== 0x9d || buffer[24] !== 0x01 || buffer[25] !== 0x2a) {
         return null;
       }
       const width = buffer.readUInt16LE(26) & 0x3fff;

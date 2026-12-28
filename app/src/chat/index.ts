@@ -69,14 +69,14 @@ export {
   CompleteSecuritySystem,
   completeSecuritySystem,
   SecurityLevel,
-} from './security/CompleteSecuritySystem';
+} from '@openliri/infra/security';
 export type {
   SecurityCheckResult,
   AuditRecord,
   SecurityConfig,
   SecurityReport,
   ICompleteSecuritySystem,
-} from './security/CompleteSecuritySystem';
+} from '@openliri/infra/security';
 
 export { ChatEcosystem, chatEcosystem } from './ecosystem/ChatEcosystem';
 export type {

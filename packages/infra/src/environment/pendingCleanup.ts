@@ -68,7 +68,8 @@ function validateOldDir(
   const old = resolve(oldDir);
   const newHome = resolve(home);
   if (!old) return { ok: false, error: '旧目录为空' };
-  if (isFilesystemRoot(old)) return { ok: false, error: '拒绝清理文件系统根目录' };
+  if (isFilesystemRoot(old))
+    return { ok: false, error: '拒绝清理文件系统根目录' };
   if (old === newHome) return { ok: false, error: '旧目录与新目录相同' };
   if (isPathWithin(old, newHome) || isPathWithin(newHome, old)) {
     return { ok: false, error: '新旧目录存在包含关系，拒绝清理' };
@@ -81,7 +82,9 @@ function validateOldDir(
  *
  * @param oldDir 迁移源目录（当前生效数据目录）
  */
-export function scheduleOldDataDirCleanup(oldDir: string): ScheduleCleanupResult {
+export function scheduleOldDataDirCleanup(
+  oldDir: string
+): ScheduleCleanupResult {
   const home = resolvePyappHome();
   const checked = validateOldDir(oldDir, home);
   if (!checked.ok) return { ok: false, error: checked.error };
@@ -92,7 +95,9 @@ export function scheduleOldDataDirCleanup(oldDir: string): ScheduleCleanupResult
       scheduledAt: new Date().toISOString(),
     };
     writeFileSync(markerPath(home), JSON.stringify(marker, null, 2), 'utf-8');
-    logger.info('已登记旧数据目录清理（下次启动执行）', { oldDir: marker.oldDir });
+    logger.info('已登记旧数据目录清理（下次启动执行）', {
+      oldDir: marker.oldDir,
+    });
     return { ok: true };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

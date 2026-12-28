@@ -38,9 +38,7 @@ interface Envelope<T> {
 }
 
 function checksumOf(payload: unknown): string {
-  return createHash('sha256')
-    .update(JSON.stringify(payload))
-    .digest('hex');
+  return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 }
 
 function safePart(value: string): string {
@@ -165,7 +163,8 @@ export class SessionLogPersistentCache<T> {
     };
     const base = this.basePath(kind, identity);
     const json = JSON.stringify(envelope);
-    const compressed = Buffer.byteLength(json, 'utf8') >= this.compressThresholdBytes;
+    const compressed =
+      Buffer.byteLength(json, 'utf8') >= this.compressThresholdBytes;
     const target = compressed ? `${base}.gz` : base;
     const alternate = compressed ? base : `${base}.gz`;
     const temp = `${target}.${process.pid}.${Date.now()}.${Math.random()

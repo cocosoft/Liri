@@ -18,6 +18,7 @@ import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { useRootStore } from "@/stores/root-store";
 import type { WorkItemStatus } from "@/stores/workStore";
 import { createLogger } from "@/utils/logger";
+import { createProjectSession } from "@/utils/projectSession";
 
 const logger = createLogger("components:workItems");
 
@@ -89,25 +90,18 @@ export default function WorkItemsPage() {
     if (!currentWorkspaceId) return;
     setCreatingWorkItem(true);
     try {
-      const { workspaceService } = await import("@/services/workspaceService");
-      // V-24 方案 B：currentWorkspaceId 是**项目 id**，需换成年后端**工作空间 id**
-      const backendWsId =
-        await workspaceService.resolveBackendWorkspaceId(currentWorkspaceId);
-      if (!backendWsId) {
-        throw new Error(
-          `无法解析项目所属工作空间（projectId=${currentWorkspaceId}），未创建规划会话`,
-        );
-      }
-      const session = await workspaceService.createSession(backendWsId, {
+      const project = useRootStore.getState().worktrees[currentWorkspaceId];
+      // Phase 0.E：统一走 `POST /v1/sessions`（不再经旧 `/v1/workspaces/:id/sessions`），
+      // 创建时写入 projectId/workspaceId/workspacePath/workMode 并同步本地列表。
+      const sessionId = await createProjectSession({
+        projectId: currentWorkspaceId,
+        projectName: project?.name ?? currentWorkspaceId,
         title,
-        mode: "plan",
+        workMode: "plan",
       });
-      const { useSessionStore } = await import("@/stores/sessionStore");
-      // **先刷新列表再切换**：新建的 workspace 会话此刻还不在本地列表里，
-      // 直接 switch 会被判定为"幽灵会话"并回退到最近会话（实测：聊天区不跟随切换，
-      // 日志 `loadChatSessions:current 返回幽灵会话，回退最近会话`）
-      await useSessionStore.getState().loadSessions();
-      await useSessionStore.getState().switchSession(session.id);
+      if (!sessionId) {
+        throw new Error(`未创建规划会话（projectId=${currentWorkspaceId}）`);
+      }
       // 规划是"对话里做的事"，故跳聊天页（路由 `/chat`，routes/index.tsx）
       navigate("/chat");
     } catch (err) {

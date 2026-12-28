@@ -288,9 +288,7 @@ describe('scripts/diag-cron.ts（只读诊断）', () => {
     const drift = anomalies.find((item) => item.id === 'drift-tz');
     expect(drift?.issues).toContain('timezone_mismatch');
     expect(drift?.expectedTimezone).toBe('UTC');
-    const missing = anomalies.find(
-      (item) => item.id === 'missing-rrule-tz'
-    );
+    const missing = anomalies.find((item) => item.id === 'missing-rrule-tz');
     expect(missing?.issues).toContain('missing_timezone');
   });
 

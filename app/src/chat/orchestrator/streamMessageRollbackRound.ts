@@ -44,7 +44,7 @@ export interface RollbackRoundDeps {
  */
 export async function maybeStartRollbackRound(
   deps: RollbackRoundDeps
-): Promise<void> {
+): Promise<boolean> {
   const { host, sessionId, toolCalls, roundId } = deps;
   const hasWritableTool = toolCalls.some((tc) => {
     const tool = host.getToolRegistry()?.getTool(tc.name ?? '');
@@ -53,18 +53,22 @@ export async function maybeStartRollbackRound(
       ? true
       : !roChecker.isReadOnly();
   });
-  if (hasWritableTool) {
-    await host.startRollbackRound(sessionId, roundId).catch((err) => {
-      logger.warn('回滚轮次启动失败', { error: String(err) });
-      handleError(err, {
-        module: 'chat:ChatManager',
-        action: 'rollback:startRound',
-      }).catch(() => {});
-    });
-  } else {
+  if (!hasWritableTool) {
     logger.debug('回滚：本轮全只读工具，跳过文件基线扫描', {
       sessionId,
       toolNames: toolCalls.map((tc) => tc.name),
     });
+    return false;
+  }
+  try {
+    await host.startRollbackRound(sessionId, roundId);
+    return true;
+  } catch (err) {
+    logger.warn('回滚轮次启动失败', { error: String(err) });
+    handleError(err, {
+      module: 'chat:ChatManager',
+      action: 'rollback:startRound',
+    }).catch(() => {});
+    return false;
   }
 }

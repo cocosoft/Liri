@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { CronRunLog } from '@modules/tasks/cron/CronRunLog';
+import { CronRunLog } from '@openliri/tasks/cron/CronRunLog';
 
 const dir = mkdtempSync(join(tmpdir(), 'cron-runlog-invalid-'));
 

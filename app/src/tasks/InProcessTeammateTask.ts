@@ -5,7 +5,7 @@
  * */
 
 import type { Message } from '@modules/session/types/message';
-import { BaseTask } from './BaseTask';
+import { BaseTask } from '@openliri/tasks/BaseTask';
 import { TaskType, TaskStatus, isTerminalTaskStatus } from './types';
 import type { AgentDefinition, AgentProgress, ToolActivity } from './types';
 

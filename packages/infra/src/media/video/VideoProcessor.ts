@@ -121,9 +121,7 @@ export interface VideoProcessOptions {
  * 视频处理器
  */
 export class VideoProcessor {
-  constructor(
-    private readonly ffmpeg: VideoFfmpegPort = ffmpegWrapper
-  ) {}
+  constructor(private readonly ffmpeg: VideoFfmpegPort = ffmpegWrapper) {}
 
   /**
    * 获取视频信息
@@ -283,8 +281,7 @@ export class VideoProcessor {
         success: false,
         frames: [],
         errorCode: 'FFMPEG_UNAVAILABLE',
-        error:
-          'ffmpeg 不可用。请安装 ffmpeg: https://ffmpeg.org/download.html',
+        error: 'ffmpeg 不可用。请安装 ffmpeg: https://ffmpeg.org/download.html',
       };
     }
 
@@ -377,8 +374,7 @@ export class VideoProcessor {
       const selected = files.slice(0, maxFrames);
       const frames = selected.map((filePath, index) => ({
         path: filePath,
-        timestamp:
-          Math.round((timestamps[index] ?? 0) * 1000) / 1000,
+        timestamp: Math.round((timestamps[index] ?? 0) * 1000) / 1000,
       }));
       return { success: true, frames };
     } catch (err) {

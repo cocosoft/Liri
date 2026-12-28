@@ -73,7 +73,7 @@ export const zhKnowledgeAgentic = {
     soulHint: "此处编辑 SOUL.md（人格定义），保存后会注入系统提示。",
     soulEmpty: "SOUL 内容不能为空",
     needProjectWorkspace:
-      "Swarm 编排与模型绑定仅对项目工作空间生效，请先在「项目」中选择或创建一个项目。",
+      "Swarm 编排与模型绑定仅对项目工作区生效，请先在「项目」中选择或创建一个项目。",
     // —— AgentRuntimePanel（运行态面板）——
     runtime: {
       title: "运行态",
@@ -293,7 +293,7 @@ export const zhKnowledgeAgentic = {
   },
   workspace: {
     title: "工作区",
-    defaultName: "默认工作空间",
+    defaultName: "默认工作区",
     openView: "打开视图",
     // 工作项页（2026-10-22：/work 不再是工作台标签壳，只保留工作项能力）
     workItemsTitle: "工作项",

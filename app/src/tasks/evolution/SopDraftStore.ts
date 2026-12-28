@@ -97,10 +97,6 @@ export class SopDraftStore {
     return this.dir;
   }
 
-  private filePath(id: string): string {
-    return join(this.dir, `${DRAFT_FILE_PREFIX}${id}.json`);
-  }
-
   /** 列出全部草案：待决优先，其次按创建时间倒序 */
   list(): SopDraft[] {
     if (!existsSync(this.dir)) return [];
@@ -141,7 +137,7 @@ export class SopDraftStore {
    * 保存草案（**幂等**）：同 id 已存在（无论状态）⇒ `existing`，不改写已决状态。
    */
   save(content: SopDraftContent, now: number = Date.now()): SopDraftSaveResult {
-    const path = this.filePath(content.id);
+    const path = join(this.dir, `${DRAFT_FILE_PREFIX}${content.id}.json`);
     if (existsSync(path)) return 'existing';
     mkdirSync(this.dir, { recursive: true });
     const draft: SopDraft = {
@@ -170,7 +166,10 @@ export class SopDraftStore {
       decidedAt: Date.now(),
       ...(note && note.trim() ? { note: note.trim() } : {}),
     };
-    this.writeFile(this.filePath(draft.id), next);
+    this.writeFile(
+      join(this.dir, `${DRAFT_FILE_PREFIX}${draft.id}.json`),
+      next
+    );
     return next;
   }
 

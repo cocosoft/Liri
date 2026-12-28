@@ -4,7 +4,7 @@ import {
   ansiCodesToString,
   diffAnsiCodes,
 } from '@alcalzone/ansi-tokenize';
-import { logForDebugging } from '../utils/debug.js';
+import { logForDebugging } from '@openliri/infra/utils/debug';
 import type { Diff, FlickerReason, Frame } from './frame.js';
 import type { Point } from './layout/geometry.js';
 import {

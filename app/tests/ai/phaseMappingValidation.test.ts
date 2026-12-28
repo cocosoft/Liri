@@ -99,7 +99,7 @@ describe('validatePhaseMappingSave（Issue #320）', () => {
 
   it('handleSavePhaseMapping 按 形状校验 → 可用性校验 → setPhaseMapping 顺序接线', () => {
     const src = readFileSync(
-      new URL('../../src/ai/api/ModelRuntimeAPI.ts', import.meta.url),
+      new URL('../../src/ai/api/modelRuntimeTaskHandlers.ts', import.meta.url),
       'utf8'
     );
     const start = src.indexOf('export async function handleSavePhaseMapping');

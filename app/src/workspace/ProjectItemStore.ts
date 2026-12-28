@@ -816,8 +816,7 @@ export class ProjectItemStore {
     const projDir = join(this.dataDir, 'projects', this.projectId);
     return (
       existsSync(join(projDir, 'rules.md')) ||
-      existsSync(join(projDir, 'artifacts.json')) ||
-      existsSync(join(projDir, 'summaries.json'))
+      existsSync(join(projDir, 'artifacts.json'))
     );
   }
 

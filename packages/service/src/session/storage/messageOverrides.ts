@@ -24,7 +24,7 @@ export interface MessageOverride {
 export type MessageOverrideMap = Record<string, MessageOverride>;
 
 function isOverrideMap(value: unknown): value is MessageOverrideMap {
-  return Boolean(value) && typeof value === "object";
+  return Boolean(value) && typeof value === 'object';
 }
 
 /**
@@ -34,7 +34,7 @@ function isOverrideMap(value: unknown): value is MessageOverrideMap {
  * 读时若发现 `blocks`，按原样覆盖一次，调用方写回新版后该分支自然消失。
  */
 function legacyBlocksOf(
-  override: Record<string, unknown>,
+  override: Record<string, unknown>
 ): unknown[] | undefined {
   const blocks = override.blocks;
   return Array.isArray(blocks) ? blocks : undefined;
@@ -51,10 +51,10 @@ export function applyMessageOverrides<
     const raw = map[message.id] as Record<string, unknown> | undefined;
     if (!raw) return message;
 
-    const content = typeof raw.content === "string" ? raw.content : undefined;
+    const content = typeof raw.content === 'string' ? raw.content : undefined;
     const hidden = Array.isArray(raw.hiddenBlockIds)
       ? new Set(
-          raw.hiddenBlockIds.filter((v): v is string => typeof v === "string"),
+          raw.hiddenBlockIds.filter((v): v is string => typeof v === 'string')
         )
       : undefined;
     const legacyBlocks = legacyBlocksOf(raw);
@@ -67,7 +67,7 @@ export function applyMessageOverrides<
       nextBlocks = legacyBlocks.map((block) => ({ ...(block as object) }));
     } else if (hidden && currentBlocks) {
       nextBlocks = currentBlocks
-        .filter((block) => !hidden.has(String(block.id ?? "")))
+        .filter((block) => !hidden.has(String(block.id ?? '')))
         .map((block) => ({ ...block }));
     }
 

@@ -49,8 +49,7 @@ export function withPaginationSeq<
     const base =
       typeof m.firstEventSeq === 'number' && Number.isFinite(m.firstEventSeq)
         ? m.firstEventSeq
-        : typeof m.lastEventSeq === 'number' &&
-            Number.isFinite(m.lastEventSeq)
+        : typeof m.lastEventSeq === 'number' && Number.isFinite(m.lastEventSeq)
           ? m.lastEventSeq
           : null;
     if (base == null) {

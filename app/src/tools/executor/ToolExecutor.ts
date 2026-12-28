@@ -9,7 +9,10 @@ import {
   ToolExecutor as OriginalToolExecutor,
   createToolExecutor,
 } from '../ToolExecutor';
-import type { ToolExecutionStats, ToolExecutionLog } from '../types/ToolTypes';
+import type {
+  ToolExecutionStats,
+  ToolExecutionLog,
+} from '@openliri/infra/utils/toolContract/ToolTypes';
 
 export { OriginalToolExecutor as ToolExecutor };
 

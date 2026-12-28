@@ -2,7 +2,7 @@
  * AgentSwarm 回灌重试预算并发回归（issue #663）。
  */
 import { describe, expect, test } from 'bun:test';
-import { AgentSwarm } from '../../../src/tasks/swarm/AgentSwarm';
+import { AgentSwarm } from '@openliri/tasks/swarm/AgentSwarm';
 
 describe('AgentSwarm 回灌重试预算并发（issue #663）', () => {
   test('并发门禁下预算检查原子：首个回灌超预算后其余 worker 不再回灌', async () => {

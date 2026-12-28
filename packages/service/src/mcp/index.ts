@@ -25,10 +25,7 @@
  */
 
 // ── 认证 ──
-export {
-  MCPAuthManager,
-  mcpAuthManager,
-} from '@openliri/mcp/auth/index';
+export { MCPAuthManager, mcpAuthManager } from '@openliri/mcp/auth/index';
 export type {
   MCPOAuthConfig,
   MCPOAuthToken,

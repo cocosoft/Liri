@@ -1,8 +1,7 @@
 import type { ClickEvent } from './click-event.js';
+import type { TerminalEvent } from './terminal-event.js';
 import type { FocusEvent } from './focus-event.js';
 import type { KeyboardEvent } from './keyboard-event.js';
-import type { PasteEvent } from '../paste-event.js';
-import type { ResizeEvent } from '../resize-event.js';
 
 type KeyboardEventHandler = (event: KeyboardEvent) => void;
 type FocusEventHandler = (event: FocusEvent) => void;
@@ -71,3 +70,28 @@ export const EVENT_HANDLER_PROPS = new Set<string>([
   'onMouseEnter',
   'onMouseLeave',
 ]);
+
+export interface ResizeEvent extends TerminalEvent {
+  type: 'resize';
+  columns: number;
+  rows: number;
+}
+
+export function isResizeEvent(event: TerminalEvent): event is ResizeEvent {
+  return 'type' in event && (event as ResizeEvent).type === 'resize';
+}
+
+//
+
+export interface PasteEvent extends TerminalEvent {
+  type: 'paste';
+  data: string;
+}
+
+export function isPasteEvent(event: TerminalEvent): event is PasteEvent {
+  return 'type' in event && (event as PasteEvent).type === 'paste';
+}
+
+export function createPasteEvent(data: string): PasteEvent {
+  return { type: 'paste', data } as PasteEvent;
+}

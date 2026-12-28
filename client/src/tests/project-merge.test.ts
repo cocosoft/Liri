@@ -91,6 +91,14 @@ describe("reconcileProjectCatalog", () => {
     expect(catalog[0].pinned).toBe(true);
   });
 
+  it("后端 pinned 覆盖本地旧置顶状态（Phase 0.C 服务端事实源）", () => {
+    const catalog = reconcileProjectCatalog(
+      [{ id: "p1", name: "后端", pinned: false }],
+      [local("p1", { pinned: true })],
+    );
+    expect(catalog[0].pinned).toBe(false);
+  });
+
   it("本地缺失的后端项目按后端字段合成快照（含完成态与时间）", () => {
     const catalog = reconcileProjectCatalog(
       [

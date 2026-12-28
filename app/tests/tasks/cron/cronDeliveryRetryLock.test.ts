@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { CronScheduler } from '@modules/tasks/cron/CronScheduler';
-import type { DeliveryQueue } from '@modules/tasks/cron/DeliveryQueue';
+import type { DeliveryQueue } from '@openliri/tasks/cron/DeliveryQueue';
 import type { CronJobStore } from '@modules/tasks/cron/CronJobStore';
 import type { CronJobResult } from '@modules/tasks/cron/types';
 
@@ -34,9 +34,7 @@ function makeStore(): CronJobStore {
   ) as unknown as CronJobStore;
 }
 
-function makeScheduler(
-  queue: DeliveryQueue
-): CronScheduler {
+function makeScheduler(queue: DeliveryQueue): CronScheduler {
   return new CronScheduler(
     makeStore(),
     { executeJob: async () => OK_RESULT },

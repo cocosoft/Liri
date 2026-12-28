@@ -17,10 +17,7 @@ import {
 } from 'https';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
-import {
-  detectAudioContainer,
-  ensureWavContainer,
-} from './audioNormalizer';
+import { detectAudioContainer, ensureWavContainer } from './audioNormalizer';
 import type { STTProvider, STTStreamConnection } from './sttProvider';
 import type {
   STTProviderType,
@@ -47,17 +44,41 @@ export function prepareCloudAudioPayload(audioData: Buffer): CloudAudioPayload {
   const container = detectAudioContainer(audioData);
   switch (container) {
     case 'webm':
-      return { data: audioData, fileName: 'audio.webm', contentType: 'audio/webm' };
+      return {
+        data: audioData,
+        fileName: 'audio.webm',
+        contentType: 'audio/webm',
+      };
     case 'ogg':
-      return { data: audioData, fileName: 'audio.ogg', contentType: 'audio/ogg' };
+      return {
+        data: audioData,
+        fileName: 'audio.ogg',
+        contentType: 'audio/ogg',
+      };
     case 'mp4':
-      return { data: audioData, fileName: 'audio.m4a', contentType: 'audio/mp4' };
+      return {
+        data: audioData,
+        fileName: 'audio.m4a',
+        contentType: 'audio/mp4',
+      };
     case 'mp3':
-      return { data: audioData, fileName: 'audio.mp3', contentType: 'audio/mpeg' };
+      return {
+        data: audioData,
+        fileName: 'audio.mp3',
+        contentType: 'audio/mpeg',
+      };
     case 'flac':
-      return { data: audioData, fileName: 'audio.flac', contentType: 'audio/flac' };
+      return {
+        data: audioData,
+        fileName: 'audio.flac',
+        contentType: 'audio/flac',
+      };
     case 'aac':
-      return { data: audioData, fileName: 'audio.aac', contentType: 'audio/aac' };
+      return {
+        data: audioData,
+        fileName: 'audio.aac',
+        contentType: 'audio/aac',
+      };
     case 'wma':
       return {
         data: audioData,
@@ -65,7 +86,11 @@ export function prepareCloudAudioPayload(audioData: Buffer): CloudAudioPayload {
         contentType: 'audio/x-ms-wma',
       };
     case 'wav':
-      return { data: audioData, fileName: 'audio.wav', contentType: 'audio/wav' };
+      return {
+        data: audioData,
+        fileName: 'audio.wav',
+        contentType: 'audio/wav',
+      };
     default:
       return {
         data: ensureWavContainer(audioData),

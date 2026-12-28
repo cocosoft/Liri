@@ -29,12 +29,17 @@ import { existsSync, promises as fsPromises } from 'fs';
 import { join } from 'path';
 import { resolveScopedDataDir } from '@openliri/infra/environment';
 import {
+  assertMetadataRevision,
   planSessionInputEnqueue,
+  readMetadataRevision,
+  readSessionQueueEvents,
   SessionMessageSnapshotStore,
 } from '@modules/session';
 import { configManager } from '@openliri/infra/config';
+import { broadcastEvent } from '@openliri/infra/utils/eventBroadcast';
 // C1（2026-09-30 D-98/D-101）：任务运维**服务层端口**（用于给 `getTaskOpsPort()` 显式标注返回类型）
 import type { TaskOpsPort } from '@openliri/service/runtime/api/taskOpsPorts';
+import type { KnowledgeOpsPort } from '@openliri/service/runtime/api/knowledgeOpsPorts';
 // C1（2026-09-30 D-106）：AI 运维**服务层端口**（用于给 `getAiOpsPort()` 显式标注返回类型）
 import type { AiOpsPort } from '@openliri/service/ports/aiOpsPorts';
 // C1（2026-09-30 D-111）：三个小域**服务层端口**（用于给 `getXxxOpsPort()` 显式标注返回类型）
@@ -43,10 +48,15 @@ import type { BuddyOpsPort } from '@openliri/service/runtime/api/buddyOpsPorts';
 import type { CommandsOpsPort } from '@openliri/service/runtime/api/commandsOpsPorts';
 import type { WorkspaceOpsPort } from '@openliri/service/runtime/api/workspaceOpsPorts';
 import type { ProjectOpsPort } from '@openliri/service/runtime/api/projectOpsPorts';
+import type { PluginAdminPort } from '@openliri/service/runtime/api/pluginAdminPorts';
 import type { SkillsOpsPort } from '@openliri/service/runtime/api/skillsOpsPorts';
 import type { AutoReplyPort } from '@openliri/service/runtime/api/autoReplyPorts';
 import type { A2APort } from '@openliri/service/runtime/api/a2aPorts';
+import type { ToolsPort } from '@openliri/service/runtime/api/toolsPorts';
+import type { TenantPurgeReport } from '../tenantPurgeContract';
 import type { BridgePort } from '@openliri/service/runtime/api/bridgePorts';
+import type { SandboxOpsPort } from '@openliri/service/runtime/api/sandboxOpsPorts';
+import type { ChatRequestOpsPort } from '@openliri/service/runtime/api/chatRequestOpsPorts';
 import type { AutoCompactServiceRefPort } from '@openliri/service/runtime/api/compactPorts';
 import type { EmbeddingRefPort } from '@openliri/service/runtime/api/embeddingPorts';
 import type { SessionCheckpointRefPort } from '@openliri/service/runtime/api/sessionCheckpointPorts';
@@ -134,114 +144,17 @@ import type { SmartRouter, RouteDecision } from '@modules/ai';
 // [v1.2] costTracker.addCost / recordCost / getCostMetricsBridge 已迁移到 COST_RECORDED 事件订阅者（cost/index.ts）
 
 const logger = getLogger('runtime:api:CoreAPIImpl');
+import type { CoreApiAppDeps } from './coreApiAppDepsTypes';
+export type { CoreApiAppDeps, ModelRouteResolver } from './coreApiAppDepsTypes';
 
 let _coreApiInstance: CoreAPIImpl | null = null;
-let sharedMessageSnapshotStore: SessionMessageSnapshotStore | null = null;
-let sharedMessageSnapshotRoot = '';
 
 // C3-S1（2026-10-09）：`countConversationMessages` / `countUserMessages` 已随会话查询实现
 // 迁至 `sessionAgentOps.ts`（仅在彼处使用）。
 
-/**
- * 模型路由**窄契约**（U7 试点，2026-10-06）。
- *
- * 缘起：`dev_docs/任务计划-20261004.md` §19.4-**U7**「为 14 个 `*Router` 定义 `IRouter` 基契约」
- * 原判「不排期」。回仓做 **13 个 `*Router` 全量族普查**后**订正试点对象**：
- * - ❌ 原建议的「3 个 generation Router」前提**不成立** —— `ImageInputRouter` 是**决策**路由器
- *   （`route()` 返回 `ImageInputDecision`，且该 `route()` **生产零调用**），与两个生成编排器不同族；
- *   `ImageGenerationRouter` / `VideoGenerationRouter` **各只有 1 个生产消费者**（各自 Tool）⇒ 抽公共
- *   契约只会得到"零多态消费者的死契约"（违反 06 报告判据「收口靠删非合」与 CS03 不做投机抽象）。
- * - ✅ 全仓**唯一**满足「≥1 真实多态消费者」的角色 = **模型路由**：`ai/router/resolveModelRoute.ts:103-126`
- *   与 `CoreAPIImpl.resolveSmartModel()` 在 `SmartRouter` / `ModelRouter` 间真实二选一；且本端口
- *   已有**两个实现**（生产适配 = 组合根 `BootPipelineIntegrator.ts:66-71`；测试桩）。
- *
- * 因此本契约**不新增抽象层**，只把此处**既有的内联匿名类型具名化**（零行为变更），
- * 使其可被单测直接锁定（`app/tests/runtime/modelRouteResolverContract.test.ts` 穷尽断言）。
- *
- * ⚠️ 字段一律用 `unknown` / 基础类型，**不引入 app 类型导入**（沿用本文件端口约定，见下）。
- */
-export interface ModelRouteResolver {
-  /** 默认任务档的模型名（空串表示未配置） */
-  resolveDefault(): string;
-  /** 按阶段上下文解析（`phase` 用 `unknown`，落点由组合根收窄） */
-  resolveWithPhase(phase: unknown): string | null;
-  /** 对话档模型名（异步：需读任务分工 / DB） */
-  resolveChat(): Promise<string>;
-}
-
-/**
- * app 层能力注入包（组合根注册；CoreAPIImpl 属 service 层，禁止静态依赖 app 层）
- *
- * D-227（2026-10-02，B12 `runtime -> app` 收口）：`CoreAPIImpl` 原**静态**值导入
- * `@modules/{tools,chat,ai,compaction}`（4 条 `runtime -> app` 倒挂）⇒ 改为由**入口层组合根**
- * （`bootstrap/pipeline/BootPipelineIntegrator` / `entrypoints/init`）经 `setCoreApiAppDeps()` 注入。
- *
- * ⚠️ 字段用 `unknown` 以**避免新增 app 类型导入**（端口不引 app 类型，连 `import type` 也按仓内
- * 既有端口约定避免）；各**落点**处用 `as` 收窄（本文件已有 `as never` 收窄先例）。
- */
-export interface CoreApiAppDeps {
-  chatManager: unknown; // 运行期类型 ChatManager（落点处收窄）
-  toolManager: unknown; // ToolManager
-  converterEngine: unknown; // ReturnType<typeof getConverterEngine>
-  fileTypeDetector: unknown; // FileTypeDetector
-  /** ai 路由器：**已绑定**操作（隐藏 modelRouter + RouteKey + resolveModelRoute 三符号）；契约见 `ModelRouteResolver` */
-  router: ModelRouteResolver;
-  /** chat 的检查点服务（同步门面 getSessionCheckpointRef 用） */
-  getCheckpointService: () => unknown;
-  /** compaction 的每调用新建工厂（createAutoCompactService 用） */
-  createAutoCompactService: () => unknown;
-  /** ai 的全局 embedding 管理器（同步门面用） */
-  globalEmbeddingManager: unknown;
-  /**
-   * 命令端口工厂（2026-11-24，R00-003 收口）：`commands` 域实现留在 app 层，由**入口层组合根**注入。
-   *
-   * 原先 `DomainSnapshotOps.getCommandsOpsPort()` 内部 `await import('@modules/commands')` /
-   * `.../CommandExecutor.js` —— 属 service → app 的动态跨层引用（静态正则看不见）。
-   * 现改为与 `chatManager` / `toolManager` 同一手法：组合根注入，service 侧只调端口。
-   *
-   * @param chatManager 会话管理器（`brief` 等会话级命令经 `context.chatManager` 取本会话消息）
-   */
-  commandsOps: (chatManager?: unknown) => CommandsOpsPort;
-  /**
-   * 知识库文档 provider 的**惰性门面**（2026-11-24，R00-003 收口）。
-   *
-   * 原先 `DomainSnapshotOps.buildKnowledgeDocsIndex()` / `clearKnowledgeDocsCache()` 内部
-   * `await import('@modules/docs/FileDocsProvider')` —— service → app 的动态跨层引用。
-   * 现将取值下沉为注入：组合根以**每次调用再 import** 的方式实现，保持原有的惰性时机。
-   */
-  knowledgeDocsProvider: {
-    buildIndex(): ReturnType<CoreAPI['buildKnowledgeDocsIndex']>;
-    clearCache(): Promise<void>;
-  };
-  /**
-   * 梦境（dream）运维的**惰性门面**（2026-11-24，R00-003 收口）。
-   *
-   * 原先 `DomainSnapshotOps` 的 4 个 dream 方法各自 `await import('@modules/dream/<叶子>')`
-   * —— service → app 的动态跨层引用（按叶子导入以避开整条桶面）。现由组合根注入同样的
-   * 叶子级惰性实现：**每次调用再 import**，HTTP 路径的加载面与缓存时机不变。
-   */
-  dreamOps: {
-    listCycles(params: unknown): Promise<object>;
-    queryCycles(filter: unknown): Promise<{ cycles: unknown; stats: unknown }>;
-    getCycle(cycleId: string): Promise<unknown | null>;
-    readMetrics(): Promise<unknown | null>;
-  };
-  /**
-   * 自动回复运行时门面（2026-11-24，R00-003 收口）：原 `DomainSnapshotOps` 内以相对路径
-   * 动态导入 `auto-reply`；A6-2a 起业务实现已迁入 `@openliri/auto-reply` 包。
-   */
-  autoReplyOps: () => Promise<AutoReplyPort>;
-  /**
-   * Buddy 运维门面（2026-11-24，R00-003 收口）：原 `DomainSnapshotOps.getBuddyOpsPort()`
-   * 内部按需动态导入 `@modules/buddy`（桶）/ `dreamLogStore` / `growthPersistence`。
-   */
-  buddyOps: () => BuddyOpsPort;
-}
-
-let _registeredAppDeps: CoreApiAppDeps | undefined;
 /** 组合根注册（entry 层调用；见 `bootstrap/pipeline/BootPipelineIntegrator.ts`） */
 export function setCoreApiAppDeps(deps: CoreApiAppDeps): void {
-  _registeredAppDeps = deps;
+  setRegisteredAppDeps(deps);
 }
 
 /**
@@ -280,1037 +193,20 @@ export { resolveStreamFinishReason };
  * CoreAPI 实现类
  * 通过构造函数注入依赖，所有参数均为可选，默认使用全局单例
  */
-export class CoreAPIImpl implements CoreAPI {
-  /**
-   * D-227（2026-10-02，B12）：内联 app 依赖（构造器注入；测试/入口覆盖用）。
-   * 未提供时统一回退到组合根注册的 {@link CoreApiAppDeps}（懒解析，见 `appDeps` getter）。
-   */
-  private readonly _inlineAppDeps?: CoreApiAppDeps;
-  private readonly _inlineChatManager?: ChatManager;
-  private readonly _inlineToolManager?: ToolManager;
-  private readonly _inlineConverterEngine?: ReturnType<
-    typeof getConverterEngine
-  >;
-  private readonly _inlineFileTypeDetector?: FileTypeDetector;
-  /** D-227：会话管理器懒解析（避免构造期访问 app 依赖 —— 与注册时序解耦） */
-  private _sessionManager?: SessionManager;
-  private coordinator: Coordinator;
-  /** 模型名内存缓存（仅作后备，事实来源为 ModelRouter DB） */
-  private _modelName: string;
-  /** B1（2026-10-05）：领域只读快照 / 梦境 / 知识库文档 / 端口聚合实现（外迁 `domainSnapshotOps.ts`） */
-  private readonly domainSnapshotOps = new DomainSnapshotOps();
-  /** B2（2026-10-05）：消息读取 / 事件派生 / 派生校验 / 事件流 / 审批块实现（外迁 `sessionMessagesRead.ts`） */
-  private readonly sessionMessagesRead: SessionMessagesRead =
-    new SessionMessagesRead({
-      getChatManager: () => this.chatManager,
-      getSessionManager: () => this.sessionManager,
-      // B3（2026-10-05）：`_filterDeletedRanges` 已随 C14 外迁并改名 public `filterDeletedRanges`。
-      getFilterDeletedRanges:
-        () =>
-        <T>(sessionId: string, messages: T[]) =>
-          this.messageMutation.filterDeletedRanges<T>(sessionId, messages),
-      getMessageSnapshotStore: () => {
-        const kernelDir = join(resolveScopedDataDir(), 'session-kernel');
-        if (!existsSync(kernelDir)) return null;
-        if (
-          !sharedMessageSnapshotStore ||
-          sharedMessageSnapshotRoot !== kernelDir
-        ) {
-          sharedMessageSnapshotStore = new SessionMessageSnapshotStore(
-            kernelDir
-          );
-          sharedMessageSnapshotRoot = kernelDir;
-        }
-        return sharedMessageSnapshotStore;
-      },
-    });
+import { CoreAPIImplSessionBase } from './coreApiImplSessionBase';
+import { setRegisteredAppDeps } from './coreApiImplBase';
 
-  /** B3（2026-10-05）：消息编辑 / 回滚实现（外迁 `messageMutation.ts`） */
-  private readonly messageMutation: MessageMutation = new MessageMutation({
-    getChatManager: () => this.chatManager,
-    getSessionManager: () => this.sessionManager,
-    getCleanupOrphanAttachments: () => (sid, ids) =>
-      this.cleanupOrphanAttachments(sid, ids),
-    // ⚠️ 闭包惰性求值：`sessionMessagesRead` 的 `getFilterDeletedRanges` 与
-    // `messageMutation` 的 `getDeriveSessionMessagesFromEvents` 互指（两模块形成惰性引用环），
-    // 因均为**调用时**求值 ⇒ 无构造顺序问题、无运行时递归。
-    getDeriveSessionMessagesFromEvents: () => (sid) =>
-      this.sessionMessagesRead._deriveSessionMessagesFromEvents(sid),
-  });
-  /** B4（2026-10-05）：标题 / 元数据 / 执行阶段追踪实现（外迁 `sessionTitling.ts`） */
-  private readonly sessionTitling: SessionTitling = new SessionTitling({
-    getChatManager: () => this.chatManager,
-  });
-
-  /** C3-S1（2026-10-09）：工具查询 / 会话 CRUD / 代理任务 / 文件类型（外迁 `sessionAgentOps.ts`） */
-  private readonly sessionAgentOps: SessionAgentOps = new SessionAgentOps({
-    getToolManager: () => this.toolManager,
-    getChatManager: () => this.chatManager,
-    getSessionManager: () => this.sessionManager,
-    getSessionMessagesRead: () => this.sessionMessagesRead,
-    getMessageMutation: () => this.messageMutation,
-    getSessionTitling: () => this.sessionTitling,
-    getCoordinator: () => this.coordinator,
-    getConverterEngine: () => this.converterEngine,
-    getFileTypeDetector: () => this.fileTypeDetector,
-    // P1（2026-11-03）：HTTP/CoreAPI 工具执行的权限门（唯一入口 `authorizeToolCall`）
-    getPermissionManager: () => this.chatManager.getPermissionManager(),
-  });
-  /** C3-S3（2026-10-09）：LLM 懒初始化 / 模型解析 / 非流式 chat（外迁 `llmChatOps.ts`） */
-  private readonly llmChatOps: LlmChatOps = new LlmChatOps({
-    getChatManager: () => this.chatManager,
-    getToolManager: () => this.toolManager,
-    getSessionTitling: () => this.sessionTitling,
-    getRouter: () => this.appDeps.router,
-    isLlmReady: () => this._llmReady,
-    setLlmReady: (ready) => {
-      this._llmReady = ready;
-    },
-    getSmartRouter: () => this.smartRouter,
-    setLastRouteDecision: (decision) => {
-      this.lastRouteDecision = decision;
-    },
-  });
-  /** S2（2026-11-19）：流式对话实现（外迁 `chatStreamOps.ts`） */
-  private readonly chatStreamOps: ChatStreamOps = new ChatStreamOps({
-    getChatManager: () => this.chatManager,
-    getSessionTitling: () => this.sessionTitling,
-    getLlmChatOps: () => this.llmChatOps,
-    setModelName: (model: string) => {
-      this._modelName = model;
-    },
-  });
-
-  /** SmartRouter 智能路由实例（可选，未设置时使用 modelRouter.resolve 静态路由） */
-  private smartRouter: SmartRouter | null = null;
-
-  /** 最近一次路由决策缓存（用于前端 status bar 展示） */
-  private lastRouteDecision: RouteDecision | null = null;
-
-  /** LLM 客户端延迟初始化标记 */
-  private _llmReady = false;
-
-  /**
-   * E-1 diff（2026-08-23）：文件写入工具执行前的内容缓存（key: 文件路径，供 end 时计算 unified diff）
-   */
-
-  constructor(options?: {
-    chatManager?: ChatManager;
-    sessionManager?: SessionManager;
-    toolManager?: ToolManager;
-    coordinator?: Coordinator;
-    converterEngine?: ReturnType<typeof getConverterEngine>;
-    fileTypeDetector?: FileTypeDetector;
-    modelName?: string;
-    /** D-227（2026-10-02）：app 层能力注入包（组合根/测试内联） */
-    appDeps?: CoreApiAppDeps;
-  }) {
-    // D-227：不再在构造期求值 app 依赖默认值（旧为 createChatManager()/globalToolManager/
-    // getConverterEngine()/new FileTypeDetector()）⇒ 改为 getter 懒解析，启动期「创建」与「注册」解耦。
-    this._inlineAppDeps = options?.appDeps;
-    this._inlineChatManager = options?.chatManager;
-    this._inlineToolManager = options?.toolManager;
-    this._inlineConverterEngine = options?.converterEngine;
-    this._inlineFileTypeDetector = options?.fileTypeDetector;
-    this._sessionManager = options?.sessionManager;
-    this.coordinator = options?.coordinator ?? defaultCoordinator;
-    this._modelName =
-      options?.modelName ??
-      configManager.env('DEEPSEEK_MODEL') ??
-      configManager.env('AI_MODEL') ??
-      '';
-    setCronChangeListener((notice) => this.handleCronChangeNotice(notice));
-  }
-
-  /** Task 3-3：CronService 变更广播 → 关联会话 schedule 通知（不开启轮次） */
-  private async handleCronChangeNotice(
-    notice: CronChangeNotice
-  ): Promise<void> {
-    const actionLabel: Record<CronChangeNotice['action'], string> = {
-      update: '更新',
-      pause: '暂停',
-      resume: '恢复',
-      delete: '删除',
-    };
-    const safeName = notice.name
-      .replace(/[\u0000-\u001f\u007f]/g, ' ')
-      .trim()
-      .slice(0, 80);
-    const message = `[定时任务] 任务已${actionLabel[notice.action]}：${safeName} (${notice.jobId})`;
-    const sessionIds = new Set<string>();
-    if (notice.targetKind === 'session' && notice.targetSessionId) {
-      sessionIds.add(notice.targetSessionId);
-    }
-    if (notice.sessionKey) sessionIds.add(notice.sessionKey);
-    if (sessionIds.size === 0) return;
-    const now = Date.now();
-    let index = 0;
-    for (const sessionId of sessionIds) {
-      await this.appendScheduleNotice(sessionId, {
-        message,
-        inputId: `schedule_notice_${notice.jobId}_${now}_${index++}`,
-      });
-    }
-  }
-
-  /**
-   * D-227（2026-10-02，B12 `runtime -> app` 收口）：app 层依赖的**懒解析**注入包。
-   *
-   * ⚠️ 懒解析是关键 —— 组合根的「注册」与「创建」顺序无关，仅当**访问**某个 app 能力时才解析
-   * （启动时序：`getCoreAPI()` 的创建先于任何 app 依赖访问，注册由其前的组合根完成）。
-   */
-  private get appDeps(): CoreApiAppDeps {
-    const d = this._inlineAppDeps ?? _registeredAppDeps;
-    if (!d) {
-      throw new AppError(
-        'CoreAPIImpl: app 层依赖未注入（组合根未调用 setCoreApiAppDeps）',
-        ErrorCategory.EXECUTION,
-        ErrorSeverity.HIGH
-      );
-    }
-    return d;
-  }
-
-  /**
-   * P1-5: 公开 ChatManager 以支持会话流式状态查询。
-   * D-227：由构造期字段改为懒解析 getter（值经 `CoreApiAppDeps.chatManager` 注入）。
-   */
-  get chatManager(): ChatManager {
-    return (this._inlineChatManager ?? this.appDeps.chatManager) as ChatManager;
-  }
-
-  /** D-227：ToolManager 懒解析（`getToolManager()` 门面保持签名不变，内部读本 getter） */
-  private get toolManager(): ToolManager {
-    return (this._inlineToolManager ?? this.appDeps.toolManager) as ToolManager;
-  }
-
-  /** D-227：会话管理器懒解析（默认 `chatManager.getSessionManager()`，避免构造期访问） */
-  private get sessionManager(): SessionManager {
-    if (!this._sessionManager) {
-      this._sessionManager =
-        this.chatManager.getSessionManager() as SessionManager;
-    }
-    return this._sessionManager;
-  }
-
-  /** D-227：转换引擎懒解析（值经 `CoreApiAppDeps.converterEngine` 注入） */
-  private get converterEngine(): ReturnType<typeof getConverterEngine> {
-    return (this._inlineConverterEngine ??
-      this.appDeps.converterEngine) as ReturnType<typeof getConverterEngine>;
-  }
-
-  /** D-227：文件类型检测器懒解析（值经 `CoreApiAppDeps.fileTypeDetector` 注入） */
-  private get fileTypeDetector(): FileTypeDetector {
-    return (this._inlineFileTypeDetector ??
-      this.appDeps.fileTypeDetector) as FileTypeDetector;
-  }
-
-  /**
-   * 设置当前模型名称（同步更新内存缓存，调用方需同时写 ModelRouter DB）
-   */
-  setModelName(modelName: string): void {
-    this._modelName = modelName;
-  }
-
-  /**
-   * 获取当前模型名称
-   * 收敛为 ModelRouter 单源：优先从 DB 读取 default 任务模型，_modelName 仅作后备
-   */
-  getModelName(): string {
-    // D-227（2026-10-02）：`modelRouter.resolve('default')` → 经注入路由器（隐藏 app 符号）。
-    const routerModel = this.appDeps.router.resolveDefault();
-    if (routerModel) return routerModel;
-    return this._modelName;
-  }
-
-  /**
-   * 设置 SmartRouter 实例（启用智能路由决策）
-   */
-  setSmartRouter(router: SmartRouter): void {
-    this.smartRouter = router;
-    logger.info('SmartRouter 已接入 CoreAPIImpl');
-  }
-
-  /**
-   * 移除 SmartRouter（回退到静态路由）
-   */
-  removeSmartRouter(): void {
-    this.smartRouter = null;
-    this.lastRouteDecision = null;
-  }
-
-  /**
-   * 获取当前 SmartRouter 实例
-   */
-  getSmartRouter(): SmartRouter | null {
-    return this.smartRouter;
-  }
-
-  /**
-   * 获取最近一次路由决策（供前端展示）
-   */
-  getLastRouteDecision(): RouteDecision | null {
-    return this.lastRouteDecision;
-  }
-
-  /**
-   * HTTP 服务就绪后的 LLM 预热（2026-09-03）
-   *
-   * 根因修复：此前 LLM 客户端完全依赖"首个请求触发延迟初始化"，用户在应用启动
-   * 窗口期（启动清理等重量级 initialize 未完成）发消息时，chatStream 会串行等待
-   * 完整初始化（实测 43s）→ 前端等 37s 无字节 abort 流 → 用户感知"才提要求就中断"。
-   * 本方法在 HTTP listen 回调中后台预热（fire-and-forget），把初始化从"首条消息
-   * 关键路径"提前到"服务就绪时刻"，显著缩短启动窗口期消息的等待。
-   */
-  warmupLLM(): void {
-    this.llmChatOps.ensureLLMClientInitialized().catch((err) => {
-      logger.warning('warmupLLM: LLM 预热失败（首条消息将承担延迟初始化）', {
-        error: String(err),
-      });
-    });
-  }
-
-  /**
-   * 确保会话已从磁盘加载（幂等）
-   * 与 LLM 客户端初始化解耦，用于在 HTTP session handler 中提前加载会话列表。
-   */
-  async ensureSessionsLoaded(): Promise<void> {
-    await this.chatManager.ensureSessionsLoaded();
-  }
-
-  /**
-   * 非流式对话（实现已外迁 `llmChatOps.ts`；`ensureLLMClientInitialized` / `resolveSmartModel`
-   * 亦随之外迁，C3-S3）
-   */
-  async chat(request: ChatRequest): Promise<ChatResponse> {
-    return this.llmChatOps.chat(request);
-  }
-
-  /**
-   * S2（2026-11-19，`.trae/specs/core-api-impl-split.md`）：整块与私有助手已**原样搬迁**至
-   * `chatStreamOps.ts`；此处仅薄转发（签名与行为不变）。
-   */
-  async *chatStream(
-    request: ChatRequest
-  ): AsyncGenerator<ChatStreamChunk, ChatResponse, unknown> {
-    return yield* this.chatStreamOps.chatStream(request);
-  }
-
-  async executeTool(
-    sessionId: string,
-    toolCall: ToolCallSpec
-  ): Promise<ToolResult> {
-    return this.sessionAgentOps.executeTool(sessionId, toolCall);
-  }
-
-  // ---- B1 纯搬迁（2026-10-05）：以下 22 个「领域只读快照 / 梦境 / 知识库文档 / 技能·插件·通道端口」
-  // 的实现已外迁至同目录 `domainSnapshotOps.ts`（`DomainSnapshotOps`，零宿主依赖）；
-  // 此处仅保留与被迁实现逐字等价的薄转发。
-
-  async getGitContextSnapshot(): Promise<{
-    isGitRepo: boolean;
-    status: {
-      branch: string;
-      mainBranch: string;
-      status: string;
-      recentCommits: string;
-      userName: string | null;
-    } | null;
-  }> {
-    return this.domainSnapshotOps.getGitContextSnapshot();
-  }
-
-  async getPathGuardMetrics(): Promise<Record<string, unknown>> {
-    return this.domainSnapshotOps.getPathGuardMetrics();
-  }
-
-  async resetPathGuardMetrics(): Promise<void> {
-    return this.domainSnapshotOps.resetPathGuardMetrics();
-  }
-
-  async listWorkspaceEntries(): Promise<
-    Array<{
-      id: string;
-      name: string;
-      path: string;
-      description: string | undefined;
-      createdAt: string;
-      updatedAt: string;
-    }>
-  > {
-    return this.domainSnapshotOps.listWorkspaceEntries();
-  }
-
-  async getWorkspacePath(workspaceId: string): Promise<string | null> {
-    return this.domainSnapshotOps.getWorkspacePath(workspaceId);
-  }
-
-  async deleteWorkspace(path: string): Promise<void> {
-    return this.domainSnapshotOps.deleteWorkspace(path);
-  }
-
-  async listDreamCycles(params: {
-    page: number;
-    pageSize: number;
-    triggerSource?: string;
-    status?: string;
-    startTime?: number;
-    endTime?: number;
-    sortOrder?: 'asc' | 'desc';
-  }): Promise<object> {
-    // 2026-11-24（R00-003 收口）：经注入的 dream 惰性门面（见 `CoreApiAppDeps.dreamOps`）
-    return this.appDeps.dreamOps.listCycles(params);
-  }
-
-  async queryDreamCycles(filter: {
-    from?: number;
-    to?: number;
-    triggerSource?: string;
-    status?: string;
-    statusIn?: string[];
-    limit?: number;
-    offset?: number;
-  }): Promise<{ cycles: unknown; stats: unknown }> {
-    return this.appDeps.dreamOps.queryCycles(filter);
-  }
-
-  async getDreamCycle(cycleId: string): Promise<unknown | null> {
-    return this.appDeps.dreamOps.getCycle(cycleId);
-  }
-
-  async readDreamMetrics(): Promise<unknown | null> {
-    return this.appDeps.dreamOps.readMetrics();
-  }
-
-  async buildKnowledgeDocsIndex(): Promise<
-    Array<{
-      relativePath: string;
-      content?: string | undefined;
-      title?: string | undefined;
-      source?: string | undefined;
-      category?: string | undefined;
-      tags?: string[] | undefined;
-    }>
-  > {
-    // 2026-11-24（R00-003 收口）：经注入的惰性门面取值（见 `CoreApiAppDeps.knowledgeDocsProvider`）
-    return this.appDeps.knowledgeDocsProvider.buildIndex();
-  }
-
-  async clearKnowledgeDocsCache(): Promise<void> {
-    return this.appDeps.knowledgeDocsProvider.clearCache();
-  }
-
-  async getClawHubSkillAdapter() {
-    return this.domainSnapshotOps.getClawHubSkillAdapter();
-  }
-
-  async validateSkillId(id: string): Promise<string | null> {
-    return this.domainSnapshotOps.validateSkillId(id);
-  }
-
-  async sanitizeSkillId(name: string): Promise<string> {
-    return this.domainSnapshotOps.sanitizeSkillId(name);
-  }
-
-  async skillMdRequiresApproval(skillMdText: string): Promise<boolean> {
-    return this.domainSnapshotOps.skillMdRequiresApproval(skillMdText);
-  }
-
-  async parseSkillFrontmatter(content: string): Promise<{
-    frontmatter?: { description?: string | undefined } | undefined;
-  }> {
-    return this.domainSnapshotOps.parseSkillFrontmatter(content);
-  }
-
-  async getPluginAdminPort() {
-    return this.domainSnapshotOps.getPluginAdminPort();
-  }
-
-  async getToolsPort() {
-    return this.domainSnapshotOps.getToolsPort();
-  }
-
-  async getAutoReplyPort(): Promise<AutoReplyPort> {
-    // 2026-11-24（R00-003 收口）：经注入门面（见 `CoreApiAppDeps.autoReplyOps`）
-    return this.appDeps.autoReplyOps();
-  }
-
-  async getA2APort(): Promise<A2APort> {
-    return this.domainSnapshotOps.getA2APort();
-  }
-
-  async getBridgePort(): Promise<BridgePort> {
-    return this.domainSnapshotOps.getBridgePort();
-  }
-
-  /**
-   * 压缩域**同步**门面（2026-10-01 D-217，子批 E `chat` 组）
-   *
-   * `session/compaction/ServiceAdapters.ts`（service）原先**静态**导入
-   * `@openliri/service/services/compact/AutoCompactService`；该目录**改归 app**（现为独立模块
-   * `@modules/compaction`，见 spec §3.5 D-217 方案乙）后会构成 `session -> app` 倒挂 ⇒ 改经本门面取用。
-   *
-   * ⚠️ **为何同步而非端口 Promise**：调用点在 `SessionGateway` 的**构造函数**与
-   * **同步 fluent API**（`wireWithRealServices(): this`）内，改异步会向上传染 ⇒ 采用
-   * 本仓既有 sanctioned 缝（同 `getChatManager()` / `getToolManager()`）：暴露**同步**取用方法。
-   *
-   * D-227（2026-10-02，B12）：不再**静态**导入 app 层 `AutoCompactService`，改由组合根经
-   * `CoreApiAppDeps.createAutoCompactService` 注入工厂 ⇒ 消除 `runtime -> compaction` 倒挂。
-   * 👉 语义不变：**每次调用新建实例**（下方仍以工厂现取现建）。
-   */
-  createAutoCompactService(): AutoCompactServiceRefPort {
-    // D-227：注入工厂**每调用新建**（与旧 `new AutoCompactService()` 同语义）；`unknown` 于落点收窄。
-    const service = this.appDeps.createAutoCompactService() as {
-      checkAndCompact(
-        sessionId: string,
-        messages: unknown[],
-        model: string
-      ): { shouldCompact: boolean };
-      performAutoCompact(
-        sessionId: string,
-        messages: unknown[],
-        model: string
-      ): Promise<{ success: boolean; error?: string | undefined }>;
-    };
-    return {
-      checkAndCompact: (
-        sessionId: string,
-        messages: unknown[],
-        model: string
-      ) => service.checkAndCompact(sessionId, messages, model),
-      performAutoCompact: async (
-        sessionId: string,
-        messages: unknown[],
-        model: string
-      ) => {
-        const result = await service.performAutoCompact(
-          sessionId,
-          messages,
-          model
-        );
-        return { success: result.success, error: result.error };
-      },
-    };
-  }
-
-  /**
-   * 嵌入能力**同步**门面（2026-10-01 D-222，子批 F `ai` 组）
-   *
-   * `session/memory/SessionMemoryManager.ts` + `session/bootstrap/SessionSystemBootstrap.ts`（service）
-   * 原先**静态**导入 app 层 `@modules/ai`（`EmbeddingManager` 类型 + `globalEmbeddingManager` 值）
-   * ⇒ 2 条 `session -> ai`(app) 倒挂 ⇒ 改经本门面取用（投影见 `./embeddingPorts#EmbeddingRefPort`）。
-   *
-   * ⚠️ **为何同步而非端口 Promise**：`getSessionMemoryManager()` 是**同步懒初始化**
-   * （`if (!memoryManager) { memoryManager = new SessionMemoryManager(…) }`）⇒ 改异步会向上传染
-   * ⇒ 采用本仓既有 sanctioned 缝（同 `createAutoCompactService()` / `getChatManager()`）。
-   *
-   * D-227（2026-10-02，B12）：不再**静态**导入 app 层 `globalEmbeddingManager`，改由组合根经
-   * `CoreApiAppDeps.globalEmbeddingManager` 注入 ⇒ 消除 `runtime -> ai` 倒挂（返回类型不变）。
-   */
-  getGlobalEmbeddingManager(): EmbeddingRefPort {
-    return this.appDeps.globalEmbeddingManager as EmbeddingRefPort;
-  }
-
-  // ⚠️ 已删除（2026-10-01，子批 F `runtime -> query` 收口）：B13 曾在此提供
-  // `getCheckpointCleanup(): CheckpointCleanupPort` 门面（当时 `FileCheckpointStorage` 还在
-  // `query/`(app) 且被判"app 耦合、不可下沉"）。该前提**随 B11 失效**（其唯一 app 耦合
-  // `chat/types/checkpoint` 已迁 `session/types/`(service)）⇒ 文件已下沉 `session/storage/`，
-  // `session/**` 回归同模块直连 ⇒ **门面与 `./checkpointPorts.ts` 一并作废删除**（净 −1）。
-
-  /**
-   * 会话检查点取用**同步**门面（2026-10-01 B11 余 1 条 · `session -> chat` 收口）
-   *
-   * `session/compaction/ServiceAdapters.ts`（service）原先**静态**导入 app 层 `@modules/chat`
-   * 的 `getCheckpointService`（值）与 `SessionCheckpointService`（类型）⇒ 1 条 `session -> chat`(app) 倒挂。
-   * ⚠️ 该取用是**装配值**（非类型）⇒ 移类型文件无效 ⇒ 走门面（投影见
-   * `./sessionCheckpointPorts#SessionCheckpointRefPort`）。
-   *
-   * ⚠️ **为何同步**：调用点在**同步函数** `createWiredCompactionBridge()` 体内（由 `SessionGateway`
-   * 构造函数 / 同步 fluent API 调用）⇒ 不可改异步 ⇒ 采用本仓既有 sanctioned 缝。
-   *
-   * D-227（2026-10-02，B12）：不再**静态**导入 app 层 `getCheckpointService`，改由组合根经
-   * `CoreApiAppDeps.getCheckpointService` 注入 ⇒ 消除 `runtime -> chat` 倒挂（返回类型不变）。
-   */
-  getSessionCheckpointRef(): SessionCheckpointRefPort {
-    return this.appDeps.getCheckpointService() as SessionCheckpointRefPort;
-  }
-
-  // ---- B1 纯搬迁（2026-10-05）：以下 9 个 Ops 端口聚合实现已外迁至同目录 `domainSnapshotOps.ts`；
-  // 此处仅保留与被迁实现逐字等价的薄转发。
-
-  async getKnowledgeOpsPort() {
-    return this.domainSnapshotOps.getKnowledgeOpsPort();
-  }
-
-  async getTaskOpsPort(): Promise<TaskOpsPort> {
-    return this.domainSnapshotOps.getTaskOpsPort();
-  }
-
-  async getAiOpsPort(): Promise<AiOpsPort> {
-    return this.domainSnapshotOps.getAiOpsPort();
-  }
-
-  async getQueryOpsPort(): Promise<QueryOpsPort> {
-    return this.domainSnapshotOps.getQueryOpsPort();
-  }
-
-  async getBuddyOpsPort(): Promise<BuddyOpsPort> {
-    // 2026-11-24（R00-003 收口）：经注入门面（见 `CoreApiAppDeps.buddyOps`）
-    return this.appDeps.buddyOps();
-  }
-
-  async getCommandsOpsPort(): Promise<CommandsOpsPort> {
-    // 2026-11-24（R00-003 收口）：实现由组合根注入（见 `CoreApiAppDeps.commandsOps`）
-    return this.appDeps.commandsOps(this.chatManager);
-  }
-
-  async getWorkspaceOpsPort(): Promise<WorkspaceOpsPort> {
-    return this.domainSnapshotOps.getWorkspaceOpsPort();
-  }
-
-  async getSkillsOpsPort(): Promise<SkillsOpsPort> {
-    return this.domainSnapshotOps.getSkillsOpsPort();
-  }
-
-  async getProjectOpsPort(): Promise<ProjectOpsPort> {
-    return this.domainSnapshotOps.getProjectOpsPort();
-  }
-
-  /** 实现已外迁 `sessionAgentOps.ts`（C3-S1，2026-10-09） */
-  async listTools(): Promise<ToolInfo[]> {
-    return this.sessionAgentOps.listTools();
-  }
-
-  async getTool(name: string): Promise<ToolInfo | undefined> {
-    return this.sessionAgentOps.getTool(name);
-  }
-
-  /** P1「可解释性」（2026-10-16）：薄转发到 `sessionAgentOps`，只读、零行为变更 */
-  async getToolVisibilityReport(query?: {
-    taskType?: string;
-    extraCategories?: readonly string[];
-  }): Promise<ToolVisibilityReport[]> {
-    return this.sessionAgentOps.getToolVisibilityReport(query);
-  }
-
-  async createSession(params?: SessionCreateParams): Promise<SessionInfo> {
-    return this.sessionAgentOps.createSession(params);
-  }
-
-  /** D3（2026-08-24）：事件级 fork（实现已外迁 `sessionAgentOps.ts`） */
-  async forkSession(
-    sourceId: string,
-    options: {
-      boundary?: number;
-      childTitle?: string;
-      childId?: string;
-      truncateBeforeMessageId?: string;
-      sideChat?: boolean;
-    } = {}
-  ): Promise<{
-    success: boolean;
-    session?: SessionInfo;
-    boundary?: number;
-    copied?: number;
-    error?: string;
-  }> {
-    return this.sessionAgentOps.forkSession(sourceId, options);
-  }
-
-  async getSession(
-    sessionId: string,
-    options?: { skipMessageCounts?: boolean }
-  ): Promise<SessionInfo | undefined> {
-    return this.sessionAgentOps.getSession(sessionId, options);
-  }
-
-  /**
-   * 2026-12-05（会话工作目录显示与修改）：生效工作目录快照。
-   *
-   * 分层：解析实现属 app 层（`chat/manager/workspacePath`），本文件是 service→app 的
-   * sanctioned 缝 ⇒ 沿用本仓既有动态导入口径（同 `getToolsPort()`）。
-   */
-  async getSessionWorkspaceInfo(
-    sessionId: string
-  ): Promise<SessionWorkspaceInfo | undefined> {
-    const chat = this.chatManager;
-    const memory = chat.getSessions().find((s) => s.id === sessionId);
-    let metadata = memory?.metadata as Record<string, unknown> | undefined;
-    if (!memory) {
-      const stored = await chat.getSessionGateway().getSession(sessionId);
-      if (!stored) return undefined;
-      metadata = stored.metadata as Record<string, unknown> | undefined;
-    }
-    const workspaceModule = await import('@modules/chat/manager/workspacePath');
-    const resolved =
-      workspaceModule.resolveRegisteredSessionWorkspaceInfo(sessionId) ??
-      workspaceModule.resolveSessionWorkspaceInfoFromMetadata({
-        sessionId,
-        metadata,
-      });
-    return {
-      ...resolved,
-      isStreaming: chat.isSessionStreaming(sessionId),
-    };
-  }
-
-  /**
-   * 2026-12-05：修改当前会话工作目录（`null` = 清除会话覆盖）。
-   *
-   * 与 UI 同口径的 fail-closed：流式中 / 严格边界会话拒绝（409），会话不存在 404。
-   * 成功追加 `session/workspace_changed` 事件（log-only，供重启后重建 UI 状态）。
-   */
-  async updateSessionWorkspace(
-    sessionId: string,
-    workspacePath: string | null
-  ): Promise<UpdateSessionWorkspaceResult> {
-    const chat = this.chatManager;
-    const memory = chat.getSessions().find((s) => s.id === sessionId);
-    const stored = memory
-      ? undefined
-      : await chat.getSessionGateway().getSession(sessionId);
-    if (!memory && !stored) return { ok: false, reason: 'not_found' };
-    const metadata = (memory ?? stored)?.metadata as
-      | Record<string, unknown>
-      | undefined;
-    if (metadata?.workspaceStrict === true)
-      return { ok: false, reason: 'strict' };
-    if (chat.isSessionStreaming(sessionId)) {
-      return { ok: false, reason: 'turn_in_progress' };
-    }
-
-    // 2026-12-25（对标 DSH working-directory）：目标目录必须真实存在且为目录；
-    // 事件为事实源优先写入，写失败 fail-closed 不改 metadata。
-    if (workspacePath !== null) {
-      try {
-        const st = await fsPromises.stat(workspacePath);
-        if (!st.isDirectory()) return { ok: false, reason: 'invalid_path' };
-      } catch (err) {
-        // @ignore-catch — 不存在/不可访问路径按 invalid_path 返回
-        logger.warn('session/workspace_changed 目标目录校验失败', {
-          sessionId,
-          workspacePath,
-          error: err instanceof Error ? err.message : String(err),
-        });
-        return { ok: false, reason: 'invalid_path' };
-      }
-    }
-
-    const targetMetadata: Record<string, unknown> = { ...(metadata ?? {}) };
-    if (workspacePath === null) delete targetMetadata.workspacePath;
-    else targetMetadata.workspacePath = workspacePath;
-    const workspaceModule = await import('@modules/chat/manager/workspacePath');
-    const targetWorkspace: SessionWorkspaceInfo = {
-      ...workspaceModule.resolveSessionWorkspaceInfoFromMetadata({
-        sessionId,
-        metadata: targetMetadata,
-      }),
-      isStreaming: chat.isSessionStreaming(sessionId),
-    };
-
-    try {
-      const appendResult = await chat.appendStreamEvent(sessionId, {
-        type: 'session/workspace_changed',
-        // seq 0 ⇒ 交 EventLog 在 mutex 内原子分配（与标题事件同口径）
-        seq: 0,
-        time: Date.now(),
-        sessionId,
-        data: {
-          workspacePath,
-          source: targetWorkspace.source,
-          effectiveCwd: targetWorkspace.effectiveCwd,
-        },
-      } as LiriEvent);
-      if (
-        appendResult &&
-        typeof appendResult === 'object' &&
-        'ok' in appendResult &&
-        (appendResult as { ok?: unknown }).ok === false
-      ) {
-        logger.warn('session/workspace_changed 事件写入返回失败，未修改目录', {
-          sessionId,
-          workspacePath,
-        });
-        return { ok: false, reason: 'event_write_failed' };
-      }
-    } catch (err) {
-      logger.warn('session/workspace_changed 事件写入失败，未修改目录', {
-        sessionId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return { ok: false, reason: 'event_write_failed' };
-    }
-
-    await this.sessionAgentOps.updateSessionMeta(sessionId, { workspacePath });
-    const workspace =
-      (await this.getSessionWorkspaceInfo(sessionId)) ?? targetWorkspace;
-    // 2026-12-26（DSH working-directory）：目录变更成功后追加 durable steering
-    // 模型可见通知（source='workspace'）；失败不回滚目录变更，仅记录告警。
-    try {
-      const now = Date.now();
-      const noticeText =
-        workspacePath === null
-          ? `[工作目录] 已清除会话覆盖，当前生效目录：${workspace.effectiveCwd}`
-          : `[工作目录] 已切换为：${workspace.effectiveCwd}`;
-      const noticeId = `workspace_notice_${now}_${Math.random().toString(36).slice(2, 8)}`;
-      await chat.appendStreamEvent(sessionId, {
-        type: 'context/steering',
-        schemaVersion: 1,
-        seq: 0,
-        time: now,
-        sessionId,
-        data: {
-          message: noticeText,
-          text: noticeText,
-          source: 'workspace',
-          inputId: noticeId,
-          status: 'queued',
-          createdAt: now,
-        },
-      } as LiriEvent);
-      const barrier = (
-        chat as unknown as {
-          ensureDurabilityBarrier?: (
-            sid: string,
-            boundary: string
-          ) => Promise<void>;
-        }
-      ).ensureDurabilityBarrier;
-      if (typeof barrier === 'function') {
-        await barrier.call(chat, sessionId, 'before_next_step');
-      }
-    } catch (err) {
-      logger.warn('工作目录模型通知写入失败（目录变更已生效）', {
-        sessionId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-    return { ok: true, workspace };
-  }
-
-  /**
-   * Task 3-3：向相关已加载/已存在会话追加定时任务变更通知。
-   * 只写 durable `context/steering` 事件（source='schedule'），不启动轮次。
-   */
-  async appendScheduleNotice(
-    sessionId: string,
-    input: { message: string; inputId: string }
-  ): Promise<{ ok: boolean; reason?: string }> {
-    const session = await this.getSession(sessionId, {
-      skipMessageCounts: true,
-    });
-    if (!session) return { ok: false, reason: 'not_found' };
-    if (session.status === 'archived') return { ok: false, reason: 'archived' };
-    const chatManager = this.getChatManager();
-    const now = Date.now();
-    try {
-      const appended = await chatManager.appendStreamEvent(sessionId, {
-        type: 'context/steering',
-        schemaVersion: 1,
-        seq: 0,
-        time: now,
-        sessionId,
-        data: {
-          message: input.message,
-          text: input.message,
-          source: 'schedule',
-          inputId: input.inputId,
-          status: 'queued',
-          createdAt: now,
-        },
-      } as LiriEvent);
-      if (
-        appended &&
-        typeof appended === 'object' &&
-        'ok' in appended &&
-        appended.ok === false
-      ) {
-        return { ok: false, reason: 'append_failed' };
-      }
-      const barrier = (
-        chatManager as unknown as {
-          ensureDurabilityBarrier?: (
-            sid: string,
-            boundary: string
-          ) => Promise<void>;
-        }
-      ).ensureDurabilityBarrier;
-      if (typeof barrier === 'function') {
-        await barrier.call(chatManager, sessionId, 'before_next_step');
-      }
-      return { ok: true };
-    } catch (err) {
-      logger.warn('定时任务变更通知写入失败', {
-        sessionId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return { ok: false, reason: 'append_failed' };
-    }
-  }
-
-  /**
-   * 2026-12-25（对标 DSH session-control）：跨会话 Agent 消息投递。
-   * 运行中会话写入持久 queued 输入（下一输入边界消费）；空闲/暂停会话先 resume 再启动轮次。
-   */
-  async deliverSessionMessage(
-    sessionId: string,
-    input: {
-      content: string;
-      source: string;
-      sourceSessionId?: string;
-      inputId: string;
-      idempotencyKey?: string;
-    }
-  ): Promise<{
-    ok: boolean;
-    delivery: 'queued' | 'started';
-    inputId?: string;
-    reason?: string;
-  }> {
-    const chatManager = this.getChatManager();
-    try {
-      if (chatManager.isSessionStreaming(sessionId)) {
-        const { events: queueEvents } = await this.getSessionEvents(sessionId, {
-          limit: 1_000_000_000,
-        });
-        const queueCap = planSessionInputEnqueue(queueEvents);
-        if (!queueCap.ok) {
-          return {
-            ok: false,
-            delivery: 'queued',
-            inputId: input.inputId,
-            reason: 'queue_full',
-          };
-        }
-        const now = Date.now();
-        const appended = await chatManager.appendStreamEvent(sessionId, {
-          type: 'context/steering',
-          schemaVersion: 1,
-          seq: 0,
-          time: now,
-          sessionId,
-          data: {
-            message: input.content,
-            text: input.content,
-            source: input.source,
-            ...(input.sourceSessionId
-              ? { sourceSessionId: input.sourceSessionId }
-              : {}),
-            inputId: input.inputId,
-            status: 'queued',
-            createdAt: now,
-            ...(input.idempotencyKey
-              ? { idempotencyKey: input.idempotencyKey }
-              : {}),
-          },
-        } as LiriEvent);
-        if (
-          appended &&
-          typeof appended === 'object' &&
-          'ok' in appended &&
-          appended.ok === false
-        ) {
-          return {
-            ok: false,
-            delivery: 'queued',
-            reason: 'event_write_failed',
-          };
-        }
-        const barrier = (
-          chatManager as unknown as {
-            ensureDurabilityBarrier?: (
-              sid: string,
-              boundary: string
-            ) => Promise<void>;
-          }
-        ).ensureDurabilityBarrier;
-        if (typeof barrier === 'function') {
-          await barrier.call(chatManager, sessionId, 'before_next_step');
-        }
-        return { ok: true, delivery: 'queued', inputId: input.inputId };
-      }
-      const gateway = chatManager.getSessionGateway();
-      if (typeof gateway.resumeSession === 'function') {
-        await gateway.resumeSession(sessionId).catch((err: unknown) => {
-          // @ignore-catch — 恢复失败不阻断后续 chat 尝试；chat 自身会 fail-loud
-          logger.warn('deliverSessionMessage: resumeSession 失败', {
-            sessionId,
-            error: err instanceof Error ? err.message : String(err),
-          });
-        });
-      }
-      void this.chat({
-        content: input.content,
-        sessionId,
-        metadata: {
-          source: input.source,
-          ...(input.sourceSessionId
-            ? { sourceSessionId: input.sourceSessionId }
-            : {}),
-          inputId: input.inputId,
-        },
-      }).catch((err: unknown) => {
-        // @ignore-catch — 后台唤醒轮次异步失败仅记录日志
-        logger.warn('deliverSessionMessage: 启动目标会话轮次失败', {
-          sessionId,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      });
-      return { ok: true, delivery: 'started', inputId: input.inputId };
-    } catch (err) {
-      logger.warn('deliverSessionMessage 失败', {
-        sessionId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return { ok: false, delivery: 'started', reason: 'delivery_failed' };
-    }
-  }
-
-  // ---- B2 纯搬迁（2026-10-05）：以下「消息读取 / 事件派生 / 派生校验 / 事件流 / 审批块」
-  // 的实现已外迁至同目录 `sessionMessagesRead.ts`（`SessionMessagesRead`）；
-  // 此处仅保留对外入口（`implements CoreAPI` + HTTP 消费者）的薄转发。
-
-  async getSessionMessages(
-    sessionId: string,
-    query?: Parameters<CoreAPI['getSessionMessages']>[1]
-  ): Promise<{
-    messages: Array<{
-      id: string;
-      role: string;
-      content: string;
-      timestamp: number;
-      tool_calls?: Array<Record<string, unknown>>;
-      blocks?: Array<Record<string, unknown>>;
-    }>;
-    hasMore: boolean;
-  }> {
-    return this.sessionAgentOps.getSessionMessages(sessionId, query);
-  }
-
-  async verifySessionDerivation(sessionId: string): Promise<{
-    available: boolean;
-    diff?: DerivationDiff;
-    reason?: string;
-  }> {
-    return this.sessionAgentOps.verifySessionDerivation(sessionId);
-  }
-
-  getSessionRoundSummaries(
-    id: string,
-    q?: { limit?: number }
-  ): Promise<SessionRoundSummariesResult> {
-    return this.sessionAgentOps.getSessionRoundSummaries(id, q);
-  }
-
+export class CoreAPIImpl extends CoreAPIImplSessionBase implements CoreAPI {
   async getSessionObservation(sessionId: string): Promise<{
     observation: import('@modules/session').SessionObservation;
     liveTurnSnapshot: import('@modules/session').LiveTurnSnapshot | null;
   } | null> {
-    const { getSharedKernelRuntimeProvider } =
-      await import('@modules/chat/manager/kernelRuntimeProvider');
+    const kernelOps = await this.requireAppFacade(
+      'kernelObservationOps',
+      this.appDeps.kernelObservationOps
+    );
     await this.ensureSessionsLoaded();
-    const kernelObservation =
-      await getSharedKernelRuntimeProvider().observeSession(sessionId);
+    const kernelObservation = await kernelOps.observeSession(sessionId);
     if (kernelObservation) return kernelObservation;
     // 2026-12-25：legacy/未切内核会话回退——由同一事件读取面派生 observation，
     // 保持 /observation 对全部会话可用（不再对旧会话返回 404）。
@@ -1353,30 +249,6 @@ export class CoreAPIImpl implements CoreAPI {
       },
       liveTurnSnapshot: eventResult.liveTurnSnapshot ?? null,
     };
-  }
-
-  async getSessionEvents(
-    sessionId: string,
-    query?: {
-      fromSeq?: number;
-      toSeq?: number;
-      /**
-       * 向前补页（P1-1，2026-09-22）：只取 `seq < beforeSeq` 的事件，返回其中
-       * **紧邻该点之前**的一页（至多 `limit` 条）。与 `fromSeq` 互斥优先。
-       */
-      beforeSeq?: number;
-      types?: Array<string>;
-      limit?: number;
-      recent?: boolean;
-    }
-  ): Promise<{
-    events: Array<LiriEvent>;
-    tailSeq: number;
-    /** 更早方向是否还有事件（向前补页用；与 `hasMore` 对称） */
-    hasEarlier: boolean;
-    hasMore: boolean;
-  }> {
-    return this.sessionAgentOps.getSessionEvents(sessionId, query);
   }
 
   async recoverStaleSession(sessionId: string): Promise<boolean> {
@@ -1489,6 +361,29 @@ export class CoreAPIImpl implements CoreAPI {
     return this.sessionAgentOps.deleteSession(sessionId);
   }
 
+  async listSessionTrash(): Promise<
+    Array<{
+      trashId: string;
+      sessionId: string;
+      deletedAt: number;
+      title?: string;
+      messageCount?: number;
+    }>
+  > {
+    return this.sessionAgentOps.listSessionTrash();
+  }
+
+  async restoreSessionFromTrash(
+    sessionId: string,
+    trashId?: string
+  ): Promise<{
+    ok: boolean;
+    sessionId: string;
+    reason?: 'not_found' | 'already_exists' | 'invalid';
+  }> {
+    return this.sessionAgentOps.restoreSessionFromTrash(sessionId, trashId);
+  }
+
   async clearAllSessions(moduleType?: string): Promise<void> {
     return this.sessionAgentOps.clearAllSessions(moduleType);
   }
@@ -1576,7 +471,11 @@ export class CoreAPIImpl implements CoreAPI {
   }
 
   async executeAgentTask(params: AgentTaskParams): Promise<AgentResult> {
-    return this.sessionAgentOps.executeAgentTask(params);
+    const ops = await this.requireAppFacade(
+      'agentTaskOps',
+      this.appDeps.agentTaskOps
+    );
+    return ops.executeAgentTask(params, this.coordinator);
   }
 
   async getAgentProgress(agentId: string): Promise<AgentProgress | undefined> {
@@ -1627,7 +526,7 @@ export class CoreAPIImpl implements CoreAPI {
    * P0: 附件清理 — 删除消息后清理孤儿附件文件
    * 检查引用计数，仅当附件不被任何未删除消息引用时才删除文件
    */
-  private async cleanupOrphanAttachments(
+  protected async cleanupOrphanAttachments(
     sessionId: string,
     deletedMessageIds: string[]
   ): Promise<void> {

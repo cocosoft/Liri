@@ -109,7 +109,9 @@ export interface SessionTitleAttribution {
 }
 
 /** 2026-12-25：从会话首条 user/assistant 消息与 metadata 提取标题归因（未知不造值） */
-export function collectSessionTitleAttribution(session: unknown): SessionTitleAttribution {
+export function collectSessionTitleAttribution(
+  session: unknown
+): SessionTitleAttribution {
   if (!session || typeof session !== 'object') return {};
   const record = session as {
     metadata?: Record<string, unknown>;
@@ -599,7 +601,10 @@ export class SessionTitling {
     let currentRevision: number | undefined = memorySessionForRevision
       ? readMetadataRevision(memorySessionForRevision.metadata)
       : undefined;
-    if (meta.expectedMetadataRevision !== undefined && currentRevision === undefined) {
+    if (
+      meta.expectedMetadataRevision !== undefined &&
+      currentRevision === undefined
+    ) {
       const gateway = this.deps.getChatManager().getSessionGateway();
       const stored = gateway ? await gateway.getSession(sessionId) : null;
       currentRevision = readMetadataRevision(stored?.metadata);
@@ -611,6 +616,14 @@ export class SessionTitling {
         sessionId
       );
     }
+
+    // 2026-12-27 Issue #1307：空 metadata 更新（仅 expectedMetadataRevision 或 {}）
+    // 不得提升 metadataRevision / 写盘 / touch updatedAt；expected 失配仍在校验处抛错。
+    const hasAnyUpdateField = Object.entries(meta).some(
+      ([key, value]) =>
+        key !== "expectedMetadataRevision" && value !== undefined
+    );
+    if (!hasAnyUpdateField) return;
 
     // M1-T1.3（2026-08-31）：pinned 仅改列表分组标记，**不 touch updatedAt**——
     // 对齐 openworker conversations.py set_flags 语义：置顶/取消置顶不应导致
@@ -886,7 +899,10 @@ export class SessionTitling {
               meta.autoResumeLastAttemptAt;
           if (meta.autoResumeSettled !== undefined)
             storedSession.metadata.autoResumeSettled = meta.autoResumeSettled;
-          if (meta.expectedMetadataRevision !== undefined && nextRevision === undefined) {
+          if (
+            meta.expectedMetadataRevision !== undefined &&
+            nextRevision === undefined
+          ) {
             assertMetadataRevision(
               meta.expectedMetadataRevision,
               readMetadataRevision(storedSession.metadata),

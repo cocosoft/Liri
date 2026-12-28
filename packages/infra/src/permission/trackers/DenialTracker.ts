@@ -122,10 +122,7 @@ export class DenialTracker {
     this.consecutiveCount++;
     this.lastDenialTime = Date.now();
     const key = this.keyOf(params.toolName, params.sessionId);
-    this.consecutiveByKey.set(
-      key,
-      (this.consecutiveByKey.get(key) ?? 0) + 1
-    );
+    this.consecutiveByKey.set(key, (this.consecutiveByKey.get(key) ?? 0) + 1);
     this.lastDenialByKey.set(key, Date.now());
 
     // 限制记录数

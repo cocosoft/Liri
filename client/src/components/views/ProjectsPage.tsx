@@ -11,17 +11,32 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { sessionBelongsToProject } from "@/stores/selectors";
 import { useRootStore } from "@/stores/root-store";
+import { useToastStore } from "@/stores/toastStore";
+import { WORKSPACE_STATUS_ARCHIVED } from "@/stores/root-store/types";
 import { useChatStore } from "@/stores/chat";
 import { chatCoordinator } from "@/stores/chat/chatCoordinator";
-import { sessionService } from "@/services/sessionService";
+import { ProjectArchiveGuardDialog } from "@/components/projects/ProjectArchiveGuardDialog";
+import { findActiveSessionIdsForProject } from "@/utils/projectArchiveGuard";
+import { stopSessionStream } from "@/services/sessionRuntimeService";
 import { handleClientError } from "@/utils/handleError";
 import {
   triggerEngineHook,
   deleteProject,
 } from "@/services/projectArtifactService";
 import { relocateProject, setProjectAutonomy } from "@/services/projectService";
+import { pdcaService } from "@/services/planService";
+import { isTerminalProjectPdcaTask } from "@/utils/projectPdca";
+import { agentService } from "@/services/agentService";
+import { cronService } from "@/services/backgroundTaskService";
+import {
+  findActiveProjectAgentTaskIds,
+  findActiveProjectScheduleIds,
+} from "@/utils/projectActiveWork";
+import {
+  rememberDisabledSchedules,
+  takeDisabledSchedules,
+} from "@/utils/archiveScheduleUndo";
 import CreateProjectModal from "@/components/Workspace/CreateProjectModal";
 import ChatArea from "@/components/ChatArea/ChatArea";
 import SessionHistorySidebar from "@/components/ChatArea/SessionHistorySidebar";
@@ -89,6 +104,15 @@ export default function ProjectsPage() {
   }, [rightPanelOpen]);
   /** 右栏刷新键（项目内容变化后重取资料/成果） */
   const [refreshKey, setRefreshKey] = useState(0);
+  /** Phase 4.2：归档前活跃会话确认 */
+  const [pendingArchive, setPendingArchive] = useState<{
+    projectId: string;
+    sessionIds: string[];
+    activeTaskCount: number;
+    agentTaskIds: string[];
+    scheduleIds: string[];
+  } | null>(null);
+  const [archiving, setArchiving] = useState(false);
   // 重命名编辑态由页面持有：列表项菜单与头部菜单共用同一编辑入口
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
@@ -110,19 +134,20 @@ export default function ProjectsPage() {
   const renameWorkspace = useRootStore((s) => s.renameWorkspace);
   const completeWorkspace = useRootStore((s) => s.completeWorkspace);
   const uncompleteWorkspace = useRootStore((s) => s.uncompleteWorkspace);
+  const archiveWorkspace = useRootStore((s) => s.archiveWorkspace);
+  const unarchiveWorkspace = useRootStore((s) => s.unarchiveWorkspace);
   const togglePinWorkspace = useRootStore((s) => s.togglePinWorkspace);
+  const reorderWorkspaces = useRootStore((s) => s.reorderWorkspaces);
   const enterModule = useRootStore((s) => s.enterModule);
   const leaveModule = useRootStore((s) => s.leaveModule);
   const messages = useChatStore((s) => s.messages);
   // 订阅 isStreaming：流式状态变化时触发 init useEffect 重新评估，
   // 使流式期间跳过的自动切换能在流式结束后补做。
   const isStreaming = useChatStore((s) => s.isStreaming);
+  const chatSessions = useRootStore((s) => s.chatSessions);
+  const streamControllers = useChatStore((s) => s.streamControllers);
+  const pausedStreams = useChatStore((s) => s.pausedStreams);
 
-  // P0-E（2026-08-14）：create_project 创建的项目注册为 workspace 后，
-  // 通过 workspaceList 补全 worktrees，使项目名称在 /projects 列表可见
-  const listWorkspaces = useRootStore((s) => s.listWorkspaces);
-  const createWorkspace = useRootStore((s) => s.createWorkspace);
-  const workspaceList = useRootStore((s) => s.workspaceList);
   // 项目数据源（Sidebar 浮层与项目页共用；内部负责 GET /v1/projects + 补缺失 id）
   const {
     projects: allUserProjects,
@@ -130,28 +155,6 @@ export default function ProjectsPage() {
     loading: projectsLoading,
     refresh: refreshBackendProjects,
   } = useUserProjects();
-
-  // 挂载时拉取后端 workspace 列表
-  useEffect(() => {
-    listWorkspaces();
-  }, [listWorkspaces]);
-
-  // 将后端 workspaceList 中尚未进入 worktrees 的项目补全（create_project 工具创建的项目在此可见）
-  useEffect(() => {
-    if (workspaceList.length === 0) return;
-    const worktreeIds = new Set(Object.keys(worktrees));
-    const missing = workspaceList.filter((w) => !worktreeIds.has(w.id));
-    if (missing.length === 0) return;
-    for (const w of missing) {
-      createWorkspace({
-        id: w.id,
-        name: w.name,
-        description: w.description,
-        path: "",
-        workspaceSource: "user",
-      });
-    }
-  }, [workspaceList, worktrees, createWorkspace]);
 
   useEffect(() => {
     // P2-1: 仅当 moduleType 不是 project 或 projectId 为空时才 enterModule，
@@ -323,23 +326,8 @@ export default function ProjectsPage() {
     setDeleting(true);
     try {
       await chatCoordinator.stopMessage();
-      // N-62 V2：与展示同源（`chatSessions`）—— 删除项目时清理的会话集合应与卡片/侧栏所见一致
-      // F-22（2026-10-29）：此处原只看 `workspaceId` ⇒ 只绑 `projectId` 的会话会被漏删（数据残留），
-      // 改为与展示同一谓词。
-      const state = useRootStore.getState();
-      const projSessions = state.chatSessions.filter((s) =>
-        sessionBelongsToProject(s, selectedProjectId),
-      );
-      for (const s of projSessions) {
-        try {
-          await sessionService.delete(s.id);
-        } catch {
-          /* @ignore-catch 单个会话删除失败不阻塞 */
-        }
-      }
-      // BUG-3 修复：同步删除后端项目实体（project.json/rules.md/items.db/artifacts/
-      // history/.workspace.json）。原实现只调 deleteWorkspace（后端无 DELETE /v1/workspaces
-      // 路由必然失败被忽略），刷新后 listWorkspaces 补全逻辑把项目重新拉回列表（"复活"）。
+      // Phase 0.B：移除工作区只删后端注册与本地投影；会话、日志、项目历史与
+      // sandbox 文件保留（对齐 DSH delete 语义）。不再逐个删除项目会话。
       const backendDeleted = await deleteProject(selectedProjectId);
       if (!backendDeleted) {
         throw new Error(t("projects.deleteBackendFailed"));
@@ -360,6 +348,121 @@ export default function ProjectsPage() {
   };
 
   const hasMessages = messages.length > 0;
+
+  const showArchiveUndoToast = (
+    projectId: string,
+    disabledScheduleIds: string[] = [],
+  ) => {
+    if (
+      useRootStore.getState().worktrees[projectId]?.status !==
+      WORKSPACE_STATUS_ARCHIVED
+    ) {
+      // 归档持久化失败（状态已回滚）：恢复本次停用的 schedule
+      for (const id of disabledScheduleIds) {
+        void cronService.toggle(id, true).catch(() => {
+          // @ignore-catch — 回滚失败不改变归档失败结论
+        });
+      }
+      return;
+    }
+    rememberDisabledSchedules(projectId, disabledScheduleIds);
+    useToastStore.getState().push(
+      t("projects.archivedToast"),
+      "success",
+      undefined,
+      {
+        actionLabel: t("projects.undoArchive"),
+        onAction: () => {
+          void (async () => {
+            await unarchiveWorkspace(projectId);
+            const ids = takeDisabledSchedules(projectId);
+            await Promise.all(
+              ids.map((id) => cronService.toggle(id, true)),
+            ).catch(() => {
+              // @ignore-catch — 恢复 schedule 失败不阻断项目恢复
+            });
+          })();
+        },
+      },
+    );
+  };
+
+  const requestArchive = (projectId: string) => {
+    const activeSessionIds = findActiveSessionIdsForProject(
+      projectId,
+      chatSessions,
+      Object.keys(streamControllers),
+      Object.keys(pausedStreams),
+    );
+    void Promise.all([
+      pdcaService
+        .list(projectId)
+        .then(
+          (res) => res.items.filter((t) => !isTerminalProjectPdcaTask(t)).length,
+        )
+        .catch(() => 0),
+      agentService
+        .listTasks()
+        .then((tasks) => findActiveProjectAgentTaskIds(projectId, tasks))
+        .catch(() => [] as string[]),
+      cronService
+        .list()
+        .then((tasks) =>
+          findActiveProjectScheduleIds(projectId, tasks as unknown[]),
+        )
+        .catch(() => [] as string[]),
+    ]).then(([activeTaskCount, agentTaskIds, scheduleIds]) => {
+      if (
+        activeSessionIds.length === 0 &&
+        activeTaskCount === 0 &&
+        agentTaskIds.length === 0 &&
+        scheduleIds.length === 0
+      ) {
+        void archiveWorkspace(projectId).then(() =>
+          showArchiveUndoToast(projectId),
+        );
+        return;
+      }
+      setPendingArchive({
+        projectId,
+        sessionIds: activeSessionIds,
+        activeTaskCount,
+        agentTaskIds,
+        scheduleIds,
+      });
+    });
+  };
+
+  const confirmStopAndArchive = async () => {
+    if (!pendingArchive) return;
+    setArchiving(true);
+    try {
+      await Promise.all([
+        ...pendingArchive.sessionIds.map((sessionId) =>
+          stopSessionStream(sessionId),
+        ),
+        ...pendingArchive.agentTaskIds.map((taskId) =>
+          agentService.cancelTask(taskId),
+        ),
+        ...pendingArchive.scheduleIds.map((taskId) =>
+          cronService.toggle(taskId, false),
+        ),
+      ]);
+      await archiveWorkspace(pendingArchive.projectId);
+      showArchiveUndoToast(
+        pendingArchive.projectId,
+        pendingArchive.scheduleIds,
+      );
+      setPendingArchive(null);
+    } catch (e) {
+      handleClientError(e, {
+        module: "projects:page",
+        action: "archiveProject",
+      });
+    } finally {
+      setArchiving(false);
+    }
+  };
 
   return (
     <div className="relative flex flex-1 h-full min-w-0 overflow-x-hidden bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
@@ -463,6 +566,9 @@ export default function ProjectsPage() {
             loading={projectsLoading}
             onOpen={handleSelectProject}
             onCreate={() => setShowCreate(true)}
+            onArchive={requestArchive}
+            onRestore={(id) => void unarchiveWorkspace(id)}
+            onReorder={(orderedIds) => void reorderWorkspaces(orderedIds)}
           />
         )}
       </main>
@@ -486,6 +592,22 @@ export default function ProjectsPage() {
       )}
 
       {/* ---------- 新建项目弹窗 ---------- */}
+      <ProjectArchiveGuardDialog
+        open={pendingArchive !== null}
+        projectName={
+          pendingArchive ? (worktrees[pendingArchive.projectId]?.name ?? "") : ""
+        }
+        activeSessionCount={pendingArchive?.sessionIds.length ?? 0}
+        activeTaskCount={pendingArchive?.activeTaskCount ?? 0}
+        activeOtherCount={
+          (pendingArchive?.agentTaskIds.length ?? 0) +
+          (pendingArchive?.scheduleIds.length ?? 0)
+        }
+        busy={archiving}
+        onCancel={() => setPendingArchive(null)}
+        onConfirm={() => void confirmStopAndArchive()}
+      />
+
       {showCreate && (
         <CreateProjectModal
           onClose={() => setShowCreate(false)}

@@ -223,7 +223,11 @@ describe('SessionMaintenanceScheduler', () => {
     });
     const first = scheduler.tick();
     const second = scheduler.tick();
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    // 条件等待首个 tick 进入 compressLog（固定 5ms 在负载高时 flaky）
+    const deadline = Date.now() + 2000;
+    while (calls === 0 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
     expect(calls).toBe(1);
     release();
     const [r1, r2] = await Promise.all([first, second]);

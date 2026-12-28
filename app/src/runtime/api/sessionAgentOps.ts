@@ -191,8 +191,14 @@ export function resolveWorkspaceStatus(
 }
 
 /** 惰性依赖端口（每次调用求值 ⇒ 与宿主注册/创建时序解耦） */
+export type { ToolVisibilityOps } from './sessionAgentOpsSupport';
+
 export interface SessionAgentOpsDeps {
   getToolManager(): ToolManager;
+  /** 工具可见性报表依赖（可选：旧调用方/测试不注入时走本地回退） */
+  getToolVisibilityOps?: () => Promise<
+    import('./sessionAgentOpsSupport').ToolVisibilityOps
+  >;
   getChatManager(): ChatManager;
   getSessionManager(): SessionManager;
   getSessionMessagesRead(): SessionMessagesRead;
@@ -1300,6 +1306,32 @@ export class SessionAgentOps {
     // D-LIFE（2026-09-17）：清空会话 → 同步释放全部执行阶段追踪器
     // B4（2026-10-05）：Map 随 C17 外迁 ⇒ 经模块方法清空。
     this.deps.getSessionTitling().clearTrackers();
+  }
+
+  async listSessionTrash(): Promise<
+    Array<{
+      trashId: string;
+      sessionId: string;
+      deletedAt: number;
+      title?: string;
+      messageCount?: number;
+    }>
+  > {
+    return this.deps.getChatManager().getSessionGateway().listTrashSessions();
+  }
+
+  async restoreSessionFromTrash(
+    sessionId: string,
+    trashId?: string
+  ): Promise<{
+    ok: boolean;
+    sessionId: string;
+    reason?: 'not_found' | 'already_exists' | 'invalid';
+  }> {
+    return this.deps
+      .getChatManager()
+      .getSessionGateway()
+      .restoreTrashSession(sessionId, trashId);
   }
 
   async switchSession(sessionId: string): Promise<void> {

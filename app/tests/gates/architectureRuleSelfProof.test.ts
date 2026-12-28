@@ -308,6 +308,20 @@ describe('R5 门禁自证 · 规则级（lint:arch）', () => {
     expect(r.output).toContain('R07-001');
   });
 
+  it('【正向对照】块注释结束符与 export 同行的纯 re-export shim ⇒ 不计入 R07-001', () => {
+    const dir = makeFixture('r07001-shim', {
+      'app/src/context/compaction/shim.ts': [
+        '/**',
+        ' * 迁移兼容 re-export shim',
+        " */ export * from '@modules/context-engine/compaction/x';",
+        '',
+      ].join('\n'),
+    });
+    const r = runGate(dir);
+    expect(r.code).toBe(0);
+    expect(r.output).not.toContain('shim.ts');
+  });
+
   // ── 边界：恰好 2000 行不触发 R04-001 ───────────────────
   it('【边界样例】拆分后恰好 2000 行 ⇒ 退出 0（上限是"超过"才拦）', () => {
     // 注意：门禁按 `content.split('\n').length` 计数 ⇒ N 行正文 + 结尾换行 = N+1。
@@ -381,5 +395,105 @@ describe('R5 门禁自证 · 规则级（lint:arch）', () => {
     const r = runGate(dir);
     expect(r.code).toBe(1);
     expect(r.output).toContain('R48-001');
+  });
+
+  // ── R00-003 动态跨层棘轮（P0-3 / issue #77）──────────────
+  const makeDynamicFixture = (
+    name: string,
+    opts: {
+      baseline?: Record<string, unknown>;
+      extraFile?: boolean;
+    } = {}
+  ): string => {
+    const files: Record<string, string> = {
+      'app/src/runtime/api/dyn.ts':
+        "export async function load() {\n  return await import('@modules/tasks/runner');\n}\n",
+    };
+    if (opts.extraFile) {
+      files['app/src/runtime/api/dyn2.ts'] =
+        "export async function load2() {\n  return await import('@modules/tasks/runner');\n}\n";
+    }
+    if (opts.baseline) {
+      files['.trae/architecture/dynamic-cross-layer-baseline.json'] =
+        JSON.stringify(opts.baseline);
+    }
+    return makeFixture(name, files);
+  };
+  const baseLine = (overrides: Record<string, unknown> = {}) => ({
+    version: 1,
+    note: 'test',
+    generatedAt: '2026-12-27T00:00:00.000Z',
+    reason: 'test',
+    expiresAt: '2099-12-31',
+    total: 1,
+    combos: { 'runtime -> tasks': { count: 1 } },
+    ...overrides,
+  });
+
+  it('【正向】R00-003 动态跨层基线匹配 ⇒ 退出 0（存量仅 warning）', () => {
+    const dir = makeDynamicFixture('r00003-ok', { baseline: baseLine() });
+    const r = runGate(dir);
+    expect(r.code).toBe(0);
+    expect(r.output).toContain('R00-003');
+  });
+
+  it('【违规样例】缺动态跨层基线 ⇒ 退出 1 且报 R00-003（fail-closed）', () => {
+    const dir = makeDynamicFixture('r00003-missing-baseline');
+    const r = runGate(dir);
+    expect(r.code).toBe(1);
+    expect(r.output).toContain('R00-003');
+    expect(r.output).toContain('缺少动态跨层引用基线');
+  });
+
+  it('【违规样例】动态跨层新增/增长 ⇒ 退出 1', () => {
+    const added = makeDynamicFixture('r00003-added', {
+      baseline: baseLine({ total: 0, combos: {} }),
+    });
+    const addResult = runGate(added);
+    expect(addResult.code).toBe(1);
+    expect(addResult.output).toContain('新增动态跨层引用');
+
+    const grown = makeDynamicFixture('r00003-grown', {
+      baseline: baseLine(),
+      extraFile: true,
+    });
+    const growResult = runGate(grown);
+    expect(growResult.code).toBe(1);
+    expect(growResult.output).toContain('动态跨层引用增长');
+  });
+
+  it('【违规样例】动态跨层基线过期 ⇒ 退出 1（fail-closed）', () => {
+    const dir = makeDynamicFixture('r00003-expired', {
+      baseline: baseLine({ expiresAt: '2026-01-01' }),
+    });
+    const r = runGate(dir);
+    expect(r.code).toBe(1);
+    expect(r.output).toContain('动态跨层基线已过期');
+  });
+
+  // ── R10-004：id 与 schedule 间有注释不得误报（P0-5 / issue #77）──
+  it('【正向】id 与 schedule 之间有注释时仍识别定义层优先级（R10-004 不误报）', () => {
+    const dir = makeFixture('r10004-comment', {
+      'app/src/modules/ModuleDefinitions.ts': [
+        'export const MODULE_DEFINITIONS = {',
+        '  insights: {',
+        "    id: 'insights',",
+        '    // 占位元数据注释：真实引擎在 infra/analytics',
+        '    schedule: { priority: ModuleLoadPriority.DEFERRED },',
+        "    name: 'insights',",
+        '  },',
+        '};',
+        'export const MODULE_INITIALIZATION_ORDER = [',
+        '  // ==================== DEFERRED 阶段 ====================',
+        "  'insights',",
+        '];',
+        '',
+      ].join('\n'),
+    });
+    const r = runGate(dir);
+    expect(r.output).toContain(
+      '[模块阶段对齐 R10-004] 0 处错误 / 0 处缺失优先级声明'
+    );
+    expect(r.output).not.toContain('缺失优先级声明: insights');
   });
 });

@@ -7,7 +7,7 @@
 import { describe, expect, it, spyOn } from 'bun:test';
 import { SmartRouter } from '../../src/ai/router/SmartRouter.js';
 import { ModelRouter } from '../../src/ai/modelRouter.js';
-import { RouteKey } from '../../src/ai/router/routes.js';
+import { RouteKey } from '@openliri/infra/utils/aiContract/routes';
 import { ProviderRegistry } from '../../src/ai/providers/ProviderRegistry.js';
 import type { RouterConfig } from '../../src/ai/router/types.js';
 

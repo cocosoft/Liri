@@ -5,7 +5,12 @@
 
 import { Database } from '@openliri/infra/external';
 import { getLogger } from '@openliri/infra/monitoring';
-import { handleError } from '@openliri/infra/error';
+import {
+  AppError,
+  ErrorCategory,
+  ErrorSeverity,
+  handleError,
+} from '@openliri/infra/error';
 import type {
   CronJob,
   CronJobState,
@@ -201,13 +206,18 @@ function cronJobToRow(job: CronJob): Record<string, unknown> {
   };
 }
 
-export class CronStateConflictError extends Error {
+export class CronStateConflictError extends AppError {
   constructor(
     readonly jobId: string,
     readonly from: CronJobState,
     readonly to: CronJobState
   ) {
-    super(`作业状态冲突: ${jobId} 期望 ${from} → ${to}，但已被其他写入方改变`);
+    super(
+      `作业状态冲突: ${jobId} 期望 ${from} → ${to}，但已被其他写入方改变`,
+      ErrorCategory.OPERATION,
+      ErrorSeverity.MEDIUM,
+      'cron/state-conflict'
+    );
     this.name = 'CronStateConflictError';
   }
 }

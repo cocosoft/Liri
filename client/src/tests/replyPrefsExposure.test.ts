@@ -20,7 +20,9 @@ const readClient = (rel: string): string =>
 
 const menuSrc = readClient("../components/ChatArea/ReplyPrefsMenu.tsx");
 const inputSrc = readClient("../components/ChatArea/ChatInput.tsx");
-const flattenSrc = readClient("../services/sessionFlatten.ts");
+const toolbarSrc = readClient("../components/ChatArea/ChatInputToolbar.tsx");
+const inputUiSrc = `${inputSrc}\n${toolbarSrc}`;
+const sessionFlattenSrc = readClient("../services/sessionFlatten.ts");
 const typesSrc = readClient("../types/session.ts");
 
 describe("回复设置菜单：写路径复用命令实现", () => {
@@ -48,9 +50,8 @@ describe("回复设置菜单：读路径", () => {
 
   it("详略读会话展平的 effortLevel，默认 auto", () => {
     expect(menuSrc).toContain('effortLevel ?? "auto"');
-    // 展平逻辑已拆至 sessionFlatten.ts（sessionService 仅保留门面调用）
-    expect(flattenSrc).toContain("effortLevel:");
-    expect(flattenSrc).toContain("raw.metadata?.effortLevel");
+    expect(sessionFlattenSrc).toContain("effortLevel:");
+    expect(sessionFlattenSrc).toContain("raw.metadata?.effortLevel");
   });
 
   it("会话类型暴露 effortLevel（与后端 metadata 同名字面量）", () => {
@@ -63,10 +64,10 @@ describe("输入区接线（2026-11-05 控制面简化 A′）", () => {
   const replyModeSrc = readClient("../components/ChatArea/ReplyModeMenu.tsx");
 
   it("ChatInput 渲染「回答模式」并把会话 id / 当前详略传下去", () => {
-    expect(inputSrc).toContain('import ReplyModeMenu from "./ReplyModeMenu"');
-    expect(inputSrc).toContain("<ReplyModeMenu");
-    expect(inputSrc).toContain("sessionId={currentSession?.id}");
-    expect(inputSrc).toContain("effortLevel={currentSession?.effortLevel}");
+    expect(inputUiSrc).toContain('import ReplyModeMenu from "./ReplyModeMenu"');
+    expect(inputUiSrc).toContain("<ReplyModeMenu");
+    expect(inputUiSrc).toContain("sessionId={currentSession?.id}");
+    expect(inputUiSrc).toContain("effortLevel={currentSession?.effortLevel}");
   });
 
   it("档位切换把详略归零（思考预算交给模式，避免两个旋钮争同一预算）", () => {
@@ -81,9 +82,9 @@ describe("输入区接线（2026-11-05 控制面简化 A′）", () => {
   });
 
   it("旧入口不再占用工具栏（入口收敛，字段与组件保留）", () => {
-    expect(inputSrc).not.toContain("<ReplyPrefsMenu");
-    expect(inputSrc).not.toContain("<WorkModeToggle");
-    expect(inputSrc).not.toContain("<ApprovalModeToggle");
-    expect(inputSrc).not.toContain("<TemporarySessionToggle");
+    expect(inputUiSrc).not.toContain("<ReplyPrefsMenu");
+    expect(inputUiSrc).not.toContain("<WorkModeToggle");
+    expect(inputUiSrc).not.toContain("<ApprovalModeToggle");
+    expect(inputUiSrc).not.toContain("<TemporarySessionToggle");
   });
 });

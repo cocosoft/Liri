@@ -21,7 +21,7 @@ import {
   chargeGoalUsage,
   chargeSessionGoalUsage,
   injectMainSessionBudgetWrapUp,
-} from '../../../src/tasks/goal/goalBudget';
+} from '@openliri/tasks/goal/goalBudget';
 import { setGoalEventSink } from '../../../src/tasks/goal/GoalEvents';
 import { renderGoalTemplate } from '@openliri/infra/constants/goalTemplates';
 

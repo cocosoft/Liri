@@ -29,7 +29,7 @@ import { TAORPhase } from '@modules/query/types.js';
 import type { TAORCheckpoint } from '@modules/query/types.js';
 import { TokenBudgetStatus } from '@modules/tokenBudget/TokenBudgetController.js';
 import type { TokenBudgetState } from '@modules/tokenBudget/TokenBudgetController.js';
-import { purgeTenant } from '../../src/runtime/tenantPurge.js';
+import { purgeTenant } from '../../src/entrypoints/tenantPurge.js';
 
 const budgetState: TokenBudgetState = {
   status: TokenBudgetStatus.NORMAL,

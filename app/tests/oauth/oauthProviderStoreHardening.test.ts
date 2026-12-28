@@ -23,7 +23,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOAuthProviderStore } from '@openliri/infra/oauth/OAuthProviderStore';
-import { handleUpdateOAuthProvider } from '../../src/infrastructure/http/handlers/oauth-handlers.js';
+import { handleUpdateOAuthProvider } from '../../src/infrastructure/http/handlers/routes/auth-access-routes.js';
 
 const tmpDirs: string[] = [];
 const envSnapshot = new Map<string, string | undefined>();

@@ -156,9 +156,11 @@ export function buildMemoryIndexSection(opts?: {
 
   const truncated = truncateEntrypointContent(raw, {
     maxLines:
-      opts?.maxLines ?? readIndexLimit('memory.index.maxLines', MAX_ENTRYPOINT_LINES),
+      opts?.maxLines ??
+      readIndexLimit('memory.index.maxLines', MAX_ENTRYPOINT_LINES),
     maxBytes:
-      opts?.maxBytes ?? readIndexLimit('memory.index.maxBytes', MAX_ENTRYPOINT_BYTES),
+      opts?.maxBytes ??
+      readIndexLimit('memory.index.maxBytes', MAX_ENTRYPOINT_BYTES),
   });
   const shownEntries = countIndexEntries(truncated.content);
   const recallHint =

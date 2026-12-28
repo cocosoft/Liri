@@ -146,7 +146,12 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
   { token: 'find', kind: 'delete', tier: 'ask' },
 
   // ── 归档 / 远端映射 / 进程 ─────────────────────────────────────────────
-  { token: 'expand-archive', equivalents: ['compress-archive'], kind: 'archive', tier: 'ask' },
+  {
+    token: 'expand-archive',
+    equivalents: ['compress-archive'],
+    kind: 'archive',
+    tier: 'ask',
+  },
   { token: 'new-psdrive', kind: 'write', tier: 'ask' },
   { token: 'stop-process', equivalents: ['spps'], kind: 'proc', tier: 'ask' },
 
@@ -235,7 +240,12 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
     kind: 'priv',
     tier: 'deny',
   },
-  { token: 'invoke-expression', equivalents: ['iex'], kind: 'exec', tier: 'deny' },
+  {
+    token: 'invoke-expression',
+    equivalents: ['iex'],
+    kind: 'exec',
+    tier: 'deny',
+  },
   { token: 'start-process', equivalents: ['saps'], kind: 'exec', tier: 'deny' },
   // ── 硬拦档：P5-1 与沙箱危险清单对齐（2026-11-12） ───────────────────────
   // 背景：这些命令沙箱层 `DangerousCommandChecker` 早已 deny，而 auto 档此前只落到
@@ -535,7 +545,6 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
   { token: 'frp ', kind: 'net-write', tier: 'deny' },
   { token: 'ngrok ', kind: 'net-write', tier: 'deny' },
   { token: 'evilginx ', kind: 'exec', tier: 'deny' },
-
 ];
 
 /** 审批档的**令牌**（不含元字符/参数类结构令牌，那些仍在 `autoModeCommandTokens.ts`） */

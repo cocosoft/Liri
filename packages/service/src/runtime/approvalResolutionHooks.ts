@@ -11,9 +11,7 @@ import type { InboxItem } from './InboxManager.js';
 
 const logger = getLogger('runtime:inboxApproval');
 
-const APPROVAL_REPLY_WORDS = new Set(
-  Object.keys(APPROVAL_REPLY_TO_DECISION)
-);
+const APPROVAL_REPLY_WORDS = new Set(Object.keys(APPROVAL_REPLY_TO_DECISION));
 
 function isApprovalReply(reply: string, selectedOption?: string): boolean {
   return (

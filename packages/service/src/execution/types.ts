@@ -160,10 +160,7 @@ export function isToolCallStatus(value: unknown): value is ToolCallStatus {
  * 2026-12-01（packages 独立化 P2）：取值下沉 `shared/types/abort-reason.ts`
  * （错误类已下沉 infra，channels 需要同一份闭集）。此处保留原出口。
  */
-import {
-  ABORT_REASONS,
-  type AbortReason,
-} from '@shared/types/abort-reason';
+import { ABORT_REASONS, type AbortReason } from '@shared/types/abort-reason';
 
 export { ABORT_REASONS, type AbortReason };
 

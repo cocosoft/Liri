@@ -77,10 +77,7 @@ function zipDetection(format: DocFormat): DocFormatDetection {
 /**
  * 按扩展名 + 头部魔数判定格式（纯函数，供单测）。
  */
-export function detectDocFormat(
-  ext: string,
-  head: Buffer
-): DocFormatDetection {
+export function detectDocFormat(ext: string, head: Buffer): DocFormatDetection {
   const lower = ext.toLowerCase();
   const extFormat = ZIP_EXT_FORMATS.get(lower);
 

@@ -137,7 +137,9 @@ export function formatEnvironmentProfileForPrompt(
     (item) => ENVIRONMENT_LIMITATION_HINTS[item.kind] !== undefined
   );
   if (limitations.length > 0) {
-    lines.push(`已观测限制：${limitations.map((item) => item.kind).join('、')}`);
+    lines.push(
+      `已观测限制：${limitations.map((item) => item.kind).join('、')}`
+    );
     for (const item of limitations) {
       lines.push(`- ${ENVIRONMENT_LIMITATION_HINTS[item.kind]}`);
     }
@@ -224,13 +226,15 @@ export function markEnvironmentLimitation(
 }
 
 /** 探测实现（测试可注入 lookup / shellProbe，避免真实 spawn） */
-export async function probeEnvironmentProfile(options: {
-  platform?: NodeJS.Platform;
-  arch?: string;
-  now?: number;
-  lookup?: (name: string) => EnvironmentCommand;
-  shellProbe?: (name: string) => boolean;
-} = {}): Promise<EnvironmentProfile> {
+export async function probeEnvironmentProfile(
+  options: {
+    platform?: NodeJS.Platform;
+    arch?: string;
+    now?: number;
+    lookup?: (name: string) => EnvironmentCommand;
+    shellProbe?: (name: string) => boolean;
+  } = {}
+): Promise<EnvironmentProfile> {
   const host = options.platform ?? process.platform;
   const arch = options.arch ?? process.arch;
   const lookup = options.lookup ?? defaultLookup;
@@ -266,7 +270,9 @@ function defaultLookup(name: string): EnvironmentCommand {
       windowsHide: true,
       encoding: 'utf8',
     });
-    const firstLine = (result.stdout ?? '').split(/\r?\n/).find((l) => l.trim());
+    const firstLine = (result.stdout ?? '')
+      .split(/\r?\n/)
+      .find((l) => l.trim());
     return result.status === 0 && firstLine
       ? { available: true, path: firstLine.trim() }
       : { available: false };

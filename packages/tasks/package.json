@@ -15,8 +15,11 @@
     }
   },
   "dependencies": {
+    "@openliri/context-engine": "file:../context-engine",
     "@openliri/infra": "file:../infra",
-    "@openliri/kernel": "file:../kernel"
+    "@openliri/kernel": "file:../kernel",
+    "@openliri/office": "file:../office",
+    "@openliri/service": "file:../service"
   },
   "scripts": {
     "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json"

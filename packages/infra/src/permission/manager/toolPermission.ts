@@ -8,7 +8,11 @@
  */
 import { getLogger } from '@openliri/infra/monitoring';
 
-import { isInboxApprovalEnabled, type PermissionChecker, type Tool } from '../PermissionChecker';
+import {
+  isInboxApprovalEnabled,
+  type PermissionChecker,
+  type Tool,
+} from '../PermissionChecker';
 import { PermissionMode } from '../PermissionMode';
 import type { SandboxExecutionSignal } from '@openliri/infra/utils/toolContract/Tool';
 import {
@@ -22,7 +26,11 @@ import {
 } from '../types/PermissionDecision';
 import type { PermissionBehavior } from '../types/PermissionRule';
 import { resolveRiskClass } from '../types/RiskClass';
-import { buildDenyInfo, logAutoAllowedOnce, resolveEffectiveMode } from './moduleScope';
+import {
+  buildDenyInfo,
+  logAutoAllowedOnce,
+  resolveEffectiveMode,
+} from './moduleScope';
 
 const logger = getLogger('permission:manager');
 

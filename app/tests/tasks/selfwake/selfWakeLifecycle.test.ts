@@ -29,11 +29,11 @@ const testDataDir = join(tmpdir(), `cg3-selfwake-lifecycle-${randomUUID()}.d`);
 const prevDataDir = process.env.LIRI_DATA_DIR;
 process.env.LIRI_DATA_DIR = testDataDir;
 
-const { WakeStore } = await import('../../../src/tasks/selfwake/WakeStore');
+const { WakeStore } = await import('@openliri/tasks/selfwake/WakeStore');
 const { SelfWakeService, setSelfWakeResumeHandler } =
   await import('../../../src/tasks/selfwake/SelfWakeService');
 const { WAKE_EXTERNAL_TTL_MS } =
-  await import('../../../src/tasks/selfwake/defaults');
+  await import('@openliri/tasks/selfwake/defaults');
 const { WakeKind } = await import('../../../src/tasks/selfwake/types');
 import type { WakeEntry } from '../../../src/tasks/selfwake/types';
 

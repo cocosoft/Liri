@@ -10,7 +10,7 @@ import {
   ToolAlertAction,
   ToolEventType,
   ToolEventData,
-} from '../types/ToolTypes';
+} from '@openliri/infra/utils/toolContract/ToolTypes';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tools:monitor');
 

@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@openliri/infra": "file:../infra",
-    "@openliri/kernel": "file:../kernel",
     "@opentelemetry/api": "^1.9.1"
   },
   "scripts": {

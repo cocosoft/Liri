@@ -21,7 +21,7 @@ import { unlinkSync } from 'fs';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { LiriEventMap } from '@modules/session/types/eventPayloads';
 import { TaskGoalStore } from '../../../src/tasks/goal/TaskGoalStore';
-import { chargeGoalUsage } from '../../../src/tasks/goal/goalBudget';
+import { chargeGoalUsage } from '@openliri/tasks/goal/goalBudget';
 import { setGoalEventSink } from '../../../src/tasks/goal/GoalEvents';
 
 const createdPaths: string[] = [];

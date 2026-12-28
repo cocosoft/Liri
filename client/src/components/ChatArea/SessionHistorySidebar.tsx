@@ -5,12 +5,14 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { useChatStore } from "../../stores/chat";
 import { toastError, toastSuccess } from "../../stores/toastStore";
 import { useRootStore } from "../../stores/root-store";
+import { findReusableProjectBlankSession } from "../../utils/projectBlankSession";
 import { sessionService } from "../../services/sessionService";
 import { useCronActivityTasks } from "../../hooks/useCronActivity";
 import { sseService } from "../../services/sseService";
 import { getOTelTracing } from "../../monitoring/otel/OTelTracing";
 import { handleClientError } from "../../utils/handleError";
 import {
+  resolveSessionGroupingWorkspaceId,
   resolveSessionWorkspaceId,
   sessionBelongsToProject,
   sessionMatchesModuleScope,
@@ -36,9 +38,11 @@ import {
 
 const logger = createLogger("SessionHistorySidebar");
 import SessionContextMenu from "./SessionContextMenu";
-import { formatSessionReferenceMention } from "../../utils/sessionReference";
+import { triggerBlobDownload } from "../../utils/exportMessage";
 import { isInsidePanel } from "./sidebarPanelHitTest";
-import { isMainSidebarSession } from "../../utils/sessionVisibility";
+import { createSessionSidebarMenuActions } from "./sessionSidebarMenuActions";
+import { isSessionVisibleInFilter } from "../../utils/sessionVisibility";
+import { nextActiveReadMarker } from "../../utils/sessionReadSync";
 import SessionListItem from "./SessionListItem";
 import TemporarySessionToggle from "./TemporarySessionToggle";
 import { useDreamSessionIds } from "./useDreamSessionIds";
@@ -46,21 +50,17 @@ import { useDreamSessionIds } from "./useDreamSessionIds";
 import { useSidebarCollapse } from "./useSidebarCollapse";
 import SessionDetailModal from "./SessionDetailModal";
 import RecoveryCandidatesPanel from "./RecoveryCandidatesPanel";
+import ExternalImportModal from "./ExternalImportModal";
+import SessionTrashModal from "./SessionTrashModal";
 import type { SessionHistorySidebarProps } from "./sessionHistorySidebarModel";
 import SessionHistoryConfirmDialogs from "./SessionHistoryConfirmDialogs";
+import SessionHistorySidebarToolbar from "./SessionHistorySidebarToolbar";
 import {
-  FILTER_LABELS,
   PINNED_GROUP_KEY,
   TIME_GROUP_LABEL_KEYS,
+  computeAvailableSections,
   sourceLabelOf,
 } from "./sessionHistorySidebarModel";
-
-// P2-6（2026-09-27 审计）：本文件的 `sanitizeFilename` / `triggerBlobDownload` 与
-// `utils/exportMessage.ts` 重复实现 ⇒ 收敛为唯一来源（改一处即全域生效）。
-import {
-  sanitizeFilename,
-  triggerBlobDownload,
-} from "../../utils/exportMessage";
 
 /**
  * 会话历史侧栏组件
@@ -100,6 +100,47 @@ function SessionHistorySidebar({
   // U-04（2026-10-19）：会话级实时状态（非当前会话也要可见）
   const streamControllers = useChatStore((s) => s.streamControllers);
   const pausedStreams = useChatStore((s) => s.pausedStreams);
+  const lastActiveMessageId = useChatStore(
+    (s) => s.messages[s.messages.length - 1]?.id ?? null,
+  );
+  const activeSessionId = currentSession?.id;
+  const activeIsStreaming = activeSessionId
+    ? Boolean(streamControllers[activeSessionId] || pausedStreams[activeSessionId])
+    : false;
+  const activeIsTemporary = activeSessionId
+    ? useRootStore.getState().currentTempSession?.id === activeSessionId
+    : false;
+  const activeReadMarkerRef = useRef<string | null>(null);
+  // 2026-12-28 Issue #1723：阅读中的活跃会话在新消息/流式结束后自动 markRead，
+  // 避免侧栏因 updatedAt > lastReadAt 在阅读期间显示未读徽标。
+  useEffect(() => {
+    const result = nextActiveReadMarker(activeReadMarkerRef.current, {
+      sessionId: activeSessionId,
+      lastMessageId: lastActiveMessageId,
+      isStreaming: activeIsStreaming,
+      isTemporary: activeIsTemporary,
+      isSwitching: switching,
+    });
+    activeReadMarkerRef.current = result.marker;
+    if (!result.shouldMarkRead || !activeSessionId) return;
+    void sessionService.markRead(activeSessionId).catch((err: unknown) => {
+      handleClientError(
+        err,
+        {
+          module: "ui:session-sidebar",
+          action: "markReadActive",
+          meta: { sessionId: activeSessionId },
+        },
+        "warn",
+      );
+    });
+  }, [
+    activeSessionId,
+    activeIsStreaming,
+    activeIsTemporary,
+    switching,
+    lastActiveMessageId,
+  ]);
 
   // Task 3-3（可选）：会话列表的活动定时任务标识（共享 store，单一轮询）
   const sessionCronTasks = useCronActivityTasks();
@@ -150,19 +191,13 @@ function SessionHistorySidebar({
   );
   /** 2026-12-25：已归档会话视图（后端默认排除归档，仅该 tab 显式拉取） */
   const [archivedSessions, setArchivedSessions] = useState<typeof sessions>([]);
+  const [archivedError, setArchivedError] = useState<string | null>(null);
   /** 2026-12-25：按会话分区（metadata.section）筛选；"all" 为不筛选 */
   const [sectionFilter, setSectionFilter] = useState(() =>
     readSessionSectionFilter(window.localStorage),
   );
   const availableSections = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          [...sessions, ...archivedSessions]
-            .map((s) => (s as unknown as { section?: unknown }).section)
-            .filter((v): v is string => typeof v === "string" && v.length > 0),
-        ),
-      ).sort((a, b) => a.localeCompare(b)),
+    () => computeAvailableSections(sessions, archivedSessions),
     [sessions, archivedSessions],
   );
   useEffect(() => {
@@ -193,6 +228,9 @@ function SessionHistorySidebar({
   const [batchBusy, setBatchBusy] = useState(false);
   /** 2026-12-25：批量移动分区输入（留空清除分区） */
   const [batchSectionInput, setBatchSectionInput] = useState("");
+  /** 2026-12-26：外部 Agent 会话导入模态框 */
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [showTrashModal, setShowTrashModal] = useState(false);
   /** #23：空会话（0 条消息）默认折叠，按需展开 */
   const [showEmptySessions, setShowEmptySessions] = useState(false);
 
@@ -266,122 +304,31 @@ function SessionHistorySidebar({
     return () => document.removeEventListener("click", handleClickOutside);
   }, [contextMenu]);
 
-  // 右键菜单操作
-  const handleRenameFromMenu = (sessionId: string) => {
-    const session = sessions.find((s) => s.id === sessionId);
-    if (session) {
-      setEditTitle(session.title);
-      setEditingId(sessionId);
-    }
-    setContextMenu(null);
-  };
-
-  const handleCopyIdFromMenu = (sessionId: string) => {
-    navigator.clipboard.writeText(sessionId);
-    setContextMenu(null);
-  };
-
-  /** 2026-12-25：服务端脱敏转录 Markdown 下载 */
-  const handleExportTranscriptMarkdown = async (sessionId: string) => {
-    try {
-      const session = sessions.find((s) => s.id === sessionId);
-      const title = sanitizeFilename(session?.title || "session");
-      const blob = await sessionService.exportTranscriptMarkdown(sessionId, {
-        redact: true,
-      });
-      triggerBlobDownload(blob, `${title}.transcript.md`);
-    } catch (e) {
-      handleClientError(e, {
-        module: "ui:session-sidebar",
-        action: "exportTranscriptMarkdown",
-      });
-    } finally {
-      setContextMenu(null);
-    }
-  };
-
-  /** 2026-12-25：复制 canonical 会话引用 mention（可粘贴到输入框/其他会话） */
-  const handleCopyReferenceFromMenu = async (sessionId: string) => {
-    try {
-      const session = sessions.find((s) => s.id === sessionId);
-      const mention = formatSessionReferenceMention({
-        sessionId,
-        label: session?.title || sessionId,
-      });
-      await navigator.clipboard.writeText(mention);
-    } catch (e) {
-      handleClientError(e, {
-        module: "ui:session-sidebar",
-        action: "copySessionReference",
-      });
-    } finally {
-      setContextMenu(null);
-    }
-  };
-
-  const handleExportSession = async (
-    sessionId: string,
-    format: "json" | "md",
-  ) => {
-    try {
-      const session = sessions.find((s) => s.id === sessionId);
-      if (!session) return;
-      // P3: 仅导出会话元数据（非完整消息）。完整对话导出请使用 SessionHeader 的导出功能。
-      const exportedTitle = sanitizeFilename(session.title || "session");
-      if (format === "md") {
-        const md = `# ${session.title || "session"}\n\n- ID: ${session.id}\n- ${t("chat.exportMetaCreatedAt", { time: session.createdAt })}\n- ${t("chat.exportMetaUpdatedAt", { time: session.updatedAt })}\n- ${t("chat.exportMetaMessageCountPlain", { count: session.messageCount ?? "N/A" })}\n`;
-        triggerBlobDownload(
-          new Blob([md], { type: "text/markdown" }),
-          `${exportedTitle}.md`,
-        );
-      } else {
-        const data = JSON.stringify(session, null, 2);
-        triggerBlobDownload(
-          new Blob([data], { type: "application/json" }),
-          `${exportedTitle}.json`,
-        );
-      }
-    } catch (e) {
-      // P2-6（2026-09-27）：原实现只有 try/finally、**无 catch** ⇒ 导出失败静默无感（违背 §1.9）
-      handleClientError(e, {
-        module: "ui:session-sidebar",
-        action: "exportSessionMeta",
-      });
-    } finally {
-      setContextMenu(null);
-    }
-  };
-
-  /** 2026-12-25：服务端脱敏转录导出（默认脱敏，排除 system/thinking） */
-  const handleExportTranscript = async (sessionId: string) => {
-    try {
-      const session = sessions.find((s) => s.id === sessionId);
-      const title = sanitizeFilename(session?.title || "session");
-      const transcript = await sessionService.exportTranscriptJson(sessionId, {
-        redact: true,
-      });
-      triggerBlobDownload(
-        new Blob([JSON.stringify(transcript, null, 2)], {
-          type: "application/json;charset=utf-8",
-        }),
-        `${title}.transcript.json`,
-      );
-    } catch (e) {
-      handleClientError(e, {
-        module: "ui:session-sidebar",
-        action: "exportTranscript",
-      });
-    } finally {
-      setContextMenu(null);
-    }
-  };
-
+  const {
+    handleRenameFromMenu,
+    handleCopyIdFromMenu,
+    handleExportTranscriptMarkdown,
+    handleCopyReferenceFromMenu,
+    handleExportSession,
+    handleExportTranscript,
+  } = createSessionSidebarMenuActions({
+    sessions,
+    t,
+    setContextMenu,
+    setEditingId,
+    setEditTitle,
+  });
   // M1-T1.3：togglePin 已持久化（PATCH metadata.pinned），失败需向用户报告
   const handlePinSession = async (sessionId: string) => {
     setContextMenu(null);
     try {
       await togglePin(sessionId);
     } catch (e) {
+      const message =
+        e instanceof Error && e.message.trim()
+          ? e.message
+          : t("chat.pinFailed");
+      toastError(new Error(message));
       handleClientError(e, {
         module: "ui:session-sidebar",
         action: "pinSession",
@@ -418,7 +365,13 @@ function SessionHistorySidebar({
         { module: "ui:session-sidebar", action: "archiveSession" },
         "warn",
       );
-      toastError(new Error(t("chat.archiveFailed", "归档操作失败")));
+      toastError(
+        new Error(
+          e instanceof Error && e.message.trim()
+            ? e.message
+            : t("chat.archiveFailed", "归档操作失败"),
+        ),
+      );
     }
   };
 
@@ -489,6 +442,9 @@ function SessionHistorySidebar({
 
   // 搜索防抖：300ms 去抖
   const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [contentSearchError, setContentSearchError] = useState<string | null>(
+    null,
+  );
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(searchQuery), 300);
     return () => clearTimeout(timer);
@@ -535,12 +491,14 @@ function SessionHistorySidebar({
     const q = debouncedQuery.trim();
     if (!q) {
       contentSearchSeqRef.current += 1; // 使在途请求全部失效
+      setContentSearchError(null);
       setContentHitSessionIds(new Set());
       setContentHitSnippets(new Map());
       return;
     }
     const seq = ++contentSearchSeqRef.current;
     let cancelled = false;
+    setContentSearchError(null);
     void (async () => {
       try {
         // N-66：下推当前模块作用域 —— 后端按该模块的会话集合在**截断前**过滤，
@@ -563,6 +521,11 @@ function SessionHistorySidebar({
         setContentHitSnippets(snippets);
       } catch (e) {
         if (cancelled || seq !== contentSearchSeqRef.current) return;
+        setContentSearchError(
+          e instanceof Error && e.message.trim()
+            ? e.message
+            : t("chat.searchMessagesFailed"),
+        );
         handleClientError(e, {
           module: "components:chat:SessionHistorySidebar",
           action: "searchMessages",
@@ -574,7 +537,7 @@ function SessionHistorySidebar({
     return () => {
       cancelled = true;
     };
-  }, [debouncedQuery, searchScopeModuleType]);
+  }, [debouncedQuery, searchScopeModuleType, t]);
 
   const effectiveModuleType = scopeModuleType ?? moduleContext.moduleType;
   const effectiveProjectId = scopeProjectId ?? moduleContext.projectId;
@@ -582,6 +545,7 @@ function SessionHistorySidebar({
   useEffect(() => {
     if (filterTab !== "archived") return;
     let cancelled = false;
+    setArchivedError(null);
     void (async () => {
       try {
         const all = await sessionService.list({
@@ -598,6 +562,11 @@ function SessionHistorySidebar({
         setArchivedSessions(archived);
       } catch (e) {
         if (!cancelled) {
+          setArchivedError(
+            e instanceof Error && e.message.trim()
+              ? e.message
+              : t("chat.sessionLoadFailed"),
+          );
           handleClientError(e, {
             module: "components:chat:SessionHistorySidebar",
             action: "loadArchivedSessions",
@@ -613,6 +582,7 @@ function SessionHistorySidebar({
     effectiveModuleType,
     effectiveProjectId,
     archivedRefreshNonce,
+    t,
   ]);
   /** 2026-12-07：没有项目数据时「按项目」只会得到单个「未分组」，隐藏切换以省一行高度 */
   const hasProjectGroups = Object.keys(worktrees).length > 0;
@@ -634,7 +604,7 @@ function SessionHistorySidebar({
       filterTab === "archived" ? archivedSessions : sessions;
     let result = sourceSessions.filter(
       (s) =>
-        isMainSidebarSession(s) &&
+        isSessionVisibleInFilter(s, filterTab) &&
         (projectScope
           ? sessionBelongsToProject(s, effectiveProjectId as string)
           : sessionMatchesModuleScope(
@@ -832,7 +802,12 @@ function SessionHistorySidebar({
     const latestTs = new Map<string, number>();
     for (const s of filteredSessions) {
       // N-62 V2：与项目作用域过滤同源同判据（只用会话自身值，不取 Hub 覆盖）
-      const wsId = resolveSessionWorkspaceId(s.workspaceId) || GROUP_UNASSIGNED;
+      // Phase 0.D：工作区已移除的工作区会话归入「未分组」，不形成幽灵分组。
+      const wsId =
+        resolveSessionGroupingWorkspaceId(
+          resolveSessionWorkspaceId(s.workspaceId),
+          worktrees,
+        ) || GROUP_UNASSIGNED;
       const key = wsId || GROUP_UNASSIGNED;
       const list = groups.get(key);
       if (list) list.push(s);
@@ -918,6 +893,18 @@ function SessionHistorySidebar({
   };
 
   /** 2026-12-07：筛选 / 分组偏好写盘（刷新后保持） */
+  const handleRecoverStale = async (sessionId: string) => {
+    try {
+      await sessionService.recoverStaleSession(sessionId);
+      await useSessionStore.getState().loadSessions();
+    } catch (err) {
+      handleClientError(err, {
+        module: "components:chat:SessionHistorySidebar",
+        action: "recoverStaleSession",
+      });
+    }
+  };
+
   const handleFilterChange = (tab: SessionFilter) => {
     setFilterTab(tab);
     writeSessionFilter(window.localStorage, tab);
@@ -964,6 +951,11 @@ function SessionHistorySidebar({
       }
       await loadSessions();
     } catch (e) {
+      const message =
+        e instanceof Error && e.message.trim()
+          ? e.message
+          : t("chat.updateSectionFailed");
+      toastError(new Error(message));
       handleClientError(e, {
         module: "ui:session-sidebar",
         action: "batchSetSection",
@@ -1132,6 +1124,15 @@ function SessionHistorySidebar({
   }, [loadSessions]);
 
   const handleNewSession = async () => {
+    // Phase 4.2：项目作用域内复用已有空白会话（保留未发送草稿）
+    if (scopeModuleType === "project" && scopeProjectId) {
+      const blank = findReusableProjectBlankSession(scopeProjectId);
+      if (blank) {
+        await switchSession(blank.id);
+        navigate(basePath);
+        return;
+      }
+    }
     // 方案 D（2026-09-16）：编号基于全量会话数，避免搜索过滤态新建重名
     const title =
       t("chat.newSession") + ` ${Object.keys(rootSessions).length + 1}`;
@@ -1159,17 +1160,8 @@ function SessionHistorySidebar({
         });
 
       await switchSession(id);
-      void sessionService.markRead(id).catch((err: unknown) => {
-        handleClientError(
-          err,
-          {
-            module: "ui:session-sidebar",
-            action: "markReadOnSwitch",
-            meta: { sessionId: id },
-          },
-          "warn",
-        );
-      });
+      // Issue #1750：切换完成后由活跃已读 effect（switching=false + 消息稳定）统一 markRead，
+      // 此处不再重复调用。
 
       if (import.meta.env.DEV)
         logger.info("[SessionSwitch] 会话切换成功", {
@@ -1245,10 +1237,15 @@ function SessionHistorySidebar({
     setDeleteTarget(id);
   };
 
-  const handleConfirmDelete = () => {
-    if (deleteTarget) {
-      deleteSession(deleteTarget);
-      setDeleteTarget(null);
+  const handleConfirmDelete = async () => {
+    const target = deleteTarget;
+    if (!target) return;
+    setDeleteTarget(null);
+    await deleteSession(target);
+    const deleteError = useSessionStore.getState().error;
+    if (deleteError) {
+      // 2026-12-28 Issue #1764：侧栏列表非空时不展示 error 状态，删除失败需 toast 反馈
+      toastError(new Error(deleteError.replace(/^Error:\s*/, "")));
     }
   };
 
@@ -1262,15 +1259,21 @@ function SessionHistorySidebar({
   };
 
   const handleRenameBlur = () => {
-    if (editingId && editTitle.trim()) {
-      const store = useSessionStore.getState();
-      const session = store.sessions.find((s) => s.id === editingId);
-      if (session && editTitle.trim() !== session.title) {
-        store.renameSession(editingId, editTitle.trim());
-      }
-    }
+    const targetId = editingId;
+    const title = editTitle.trim();
     setEditingId(null);
     setEditTitle("");
+    if (!targetId || !title) return;
+    const store = useSessionStore.getState();
+    const session = store.sessions.find((s) => s.id === targetId);
+    if (!session || title === session.title) return;
+    void store.renameSession(targetId, title).then(() => {
+      const renameError = useSessionStore.getState().error;
+      if (renameError) {
+        // 2026-12-28 Issue #1768：列表非空不展示 error，重命名失败需 toast 反馈
+        toastError(new Error(renameError.replace(/^Error:\s*/, "")));
+      }
+    });
   };
 
   const handleRenameKeyDown = (e: React.KeyboardEvent) => {
@@ -1459,6 +1462,50 @@ function SessionHistorySidebar({
             </svg>
           </button>
           <button
+            type="button"
+            onClick={() => setShowImportModal(true)}
+            className="p-1 text-gray-400 hover:text-blue-500 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg transition-colors"
+            title={t("chat.importExternalSessions", "导入外部会话")}
+            aria-label={t("chat.importExternalSessions", "导入外部会话")}
+            data-testid="external-import-toggle"
+          >
+            <svg
+              className="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowTrashModal(true)}
+            className="p-1 text-gray-400 hover:text-blue-500 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg transition-colors"
+            title="会话回收站"
+            aria-label="会话回收站"
+            data-testid="session-trash-toggle"
+          >
+            <svg
+              className="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M4 7h16M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2m-8 0l1 13h8l1-13M10 11v6m4-6v6"
+              />
+            </svg>
+          </button>
+          <button
             onClick={toggleSidebar}
             className="p-1 text-gray-400 hover:text-blue-500 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg transition-colors"
             title={t("chat.collapseSidebar")}
@@ -1491,196 +1538,50 @@ function SessionHistorySidebar({
           placeholder={t("chat.searchSessions")}
           className="w-full px-2 py-1 text-xs bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded focus:outline-none focus:ring-1 focus:ring-blue-500 text-gray-700 dark:text-gray-200 placeholder-gray-400"
         />
+        {contentSearchError && debouncedQuery.trim() && (
+          <div
+            className="mt-1 text-[10px] text-amber-600 dark:text-amber-400"
+            data-testid="session-search-content-error"
+          >
+            {contentSearchError}
+          </div>
+        )}
       </div>
 
       <RecoveryCandidatesPanel />
 
-      {/* 过滤 tabs / chips（2026-12-07 P2-1：新增运行中 / 待审批 / 异常）
-          2026-12-21：收窄内边距 + 隐藏滚动条 —— 5 个 tab 在 242px 侧栏内完整显示，
-          不再出现常驻白色横向滚动条与「异常」被裁切（保留 overflow-x-auto 兜底极窄场景） */}
-      <div className="flex items-center gap-0.5 px-2 py-1.5 border-b border-gray-200 dark:border-gray-700 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {(Object.keys(FILTER_LABELS) as SessionFilter[]).map((tab) => (
-          <button
-            key={tab}
-            onClick={() => handleFilterChange(tab)}
-            className={`px-1 py-0.5 text-[11px] rounded whitespace-nowrap shrink-0 transition-colors ${
-              filterTab === tab
-                ? "bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 font-medium"
-                : "text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700"
-            }`}
-            data-testid={`session-filter-${tab}`}
-          >
-            {t(FILTER_LABELS[tab])}
-          </button>
-        ))}
-        {/* 2026-12-07：搜索时展示结果数；无搜索时展示空会话折叠开关 */}
-        {debouncedQuery.trim() ? (
-          <span
-            className="ml-auto text-[10px] text-gray-400 dark:text-gray-500"
-            data-testid="session-search-count"
-          >
-            {t("chat.searchResultCount", { count: filteredSessions.length })}
-          </span>
-        ) : emptyScopedSessions.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => setShowEmptySessions((v) => !v)}
-            aria-pressed={showEmptySessions}
-            title={t("chat.emptySessionsToggleHint")}
-            className={`ml-auto px-2 py-0.5 text-xs rounded transition-colors ${
-              showEmptySessions
-                ? "bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 font-medium"
-                : "text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700"
-            }`}
-            data-testid="empty-sessions-toggle"
-          >
-            {t("chat.emptySessionsToggle", {
-              count: emptyScopedSessions.length,
-            })}
-          </button>
-        ) : null}
-      </div>
-
-      {/* 2026-12-25：会话分区筛选（仅存在分区标签时显示） */}
-      {availableSections.length > 0 && (
-        <div className="flex items-center gap-1 px-2 py-1 border-b border-gray-200 dark:border-gray-700">
-          <span className="text-[10px] text-gray-400 dark:text-gray-500 shrink-0">
-            分区
-          </span>
-          <select
-            value={sectionFilter}
-            onChange={(e) => {
-              setSectionFilter(e.target.value);
-              writeSessionSectionFilter(window.localStorage, e.target.value);
-            }}
-            data-testid="session-section-filter"
-            aria-label="按分区筛选会话"
-            className="flex-1 min-w-0 text-[11px] bg-transparent text-gray-600 dark:text-gray-300 focus:outline-none"
-          >
-            <option value="all">全部分区</option>
-            {availableSections.map((section) => (
-              <option key={section} value={section}>
-                #{section}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
-      {/* 2026-12-07（P2-3）：批量管理工具栏 */}
-      {manageMode && (
-        <div className="px-3 py-1.5 border-b border-gray-200 dark:border-gray-700 space-y-1">
-          <div className="flex items-center gap-2 text-[11px]">
-            <button
-              type="button"
-              onClick={handleToggleSelectAll}
-              className="text-gray-500 dark:text-gray-400 hover:text-blue-500 dark:hover:text-blue-400"
-              data-testid="session-select-all"
-            >
-              {allVisibleSelected
-                ? t("chat.clearSelection")
-                : t("chat.selectAll")}
-            </button>
-            <span
-              className="text-gray-400 dark:text-gray-500"
-              data-testid="session-selected-count"
-            >
-              {t("chat.selectedCount", { count: selectedIds.size })}
-            </span>
-            <button
-              type="button"
-              onClick={() => setManageMode(false)}
-              className="ml-auto text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
-            >
-              {t("chat.exitManage")}
-            </button>
-          </div>
-          <div className="flex items-center gap-1">
-            <input
-              value={batchSectionInput}
-              maxLength={40}
-              onChange={(e) => setBatchSectionInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void handleBatchSetSection();
-              }}
-              placeholder={t(
-                "chat.batchSectionPlaceholder",
-                "分区（留空清除）",
-              )}
-              data-testid="batch-section-input"
-              className="flex-1 min-w-0 px-1.5 py-0.5 text-[11px] rounded border border-gray-200 dark:border-gray-600 bg-transparent text-gray-600 dark:text-gray-300"
-            />
-            <button
-              type="button"
-              onClick={() => void handleBatchSetSection()}
-              disabled={selectedIds.size === 0 || batchBusy}
-              data-testid="batch-section-apply"
-              className="px-2 py-0.5 text-[11px] rounded border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {t("chat.batchSectionApply", "应用分区")}
-            </button>
-          </div>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => void handleBatchPin()}
-              disabled={selectedIds.size === 0 || batchBusy}
-              className="px-2 py-0.5 text-[11px] rounded border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {t("chat.batchPin")}
-            </button>
-            <button
-              type="button"
-              onClick={handleBatchExport}
-              disabled={selectedIds.size === 0 || batchBusy}
-              className="px-2 py-0.5 text-[11px] rounded border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {t("chat.batchExport")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmBatchDelete(true)}
-              disabled={selectedIds.size === 0 || batchBusy}
-              className="px-2 py-0.5 text-[11px] rounded border border-red-200 dark:border-red-800 text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {t("chat.batchDelete")}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 2026-12-07（P1-1）：分组视图切换（项目作用域 / 无项目数据时不显示） */}
-      {!scopeProjectId &&
-        (hasProjectGroups || availableSections.length > 0) && (
-          <div className="flex items-center gap-1 px-3 py-1 border-b border-gray-200 dark:border-gray-700">
-            {(
-              [
-                "time",
-                ...(hasProjectGroups ? (["project"] as const) : []),
-                ...(availableSections.length > 0 ? (["section"] as const) : []),
-              ] as SessionGroupMode[]
-            ).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => handleGroupModeChange(mode)}
-                aria-pressed={groupMode === mode}
-                className={`px-2 py-0.5 text-[10px] rounded transition-colors ${
-                  groupMode === mode
-                    ? "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 font-medium"
-                    : "text-gray-400 dark:text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700"
-                }`}
-                data-testid={`session-group-mode-${mode}`}
-              >
-                {mode === "time"
-                  ? t("chat.groupByTime")
-                  : mode === "project"
-                    ? t("chat.groupByProject")
-                    : t("chat.groupBySection", "按分区")}
-              </button>
-            ))}
-          </div>
-        )}
+      <SessionHistorySidebarToolbar
+        t={t}
+        filterTab={filterTab}
+        onFilterChange={handleFilterChange}
+        debouncedQuery={debouncedQuery}
+        filteredCount={filteredSessions.length}
+        emptyCount={emptyScopedSessions.length}
+        showEmptySessions={showEmptySessions}
+        onToggleEmptySessions={() => setShowEmptySessions((v) => !v)}
+        availableSections={availableSections}
+        sectionFilter={sectionFilter}
+        onSectionFilterChange={(value) => {
+          setSectionFilter(value);
+          writeSessionSectionFilter(window.localStorage, value);
+        }}
+        manageMode={manageMode}
+        selectedCount={selectedIds.size}
+        allVisibleSelected={allVisibleSelected}
+        batchSectionInput={batchSectionInput}
+        onBatchSectionInputChange={setBatchSectionInput}
+        batchBusy={batchBusy}
+        onToggleSelectAll={handleToggleSelectAll}
+        onExitManage={() => setManageMode(false)}
+        onBatchSetSection={handleBatchSetSection}
+        onBatchPin={handleBatchPin}
+        onBatchExport={handleBatchExport}
+        onRequestBatchDelete={() => setConfirmBatchDelete(true)}
+        scopeProjectId={scopeProjectId}
+        hasProjectGroups={hasProjectGroups}
+        groupMode={groupMode}
+        onGroupModeChange={handleGroupModeChange}
+      />
 
       {/* 切换加载指示器 */}
       {switching && (
@@ -1697,6 +1598,23 @@ function SessionHistorySidebar({
           <div className="flex flex-col items-center justify-center py-8 text-center">
             <div className="w-8 h-8 border-2 border-blue-400 border-t-transparent rounded-full animate-spin mb-2" />
             <p className="text-sm text-gray-400">{t("common.loading")}</p>
+          </div>
+        ) : filterTab === "archived" && archivedError ? (
+          <div className="flex flex-col items-center justify-center py-8 text-center">
+            <p className="text-sm text-red-400 dark:text-red-500">
+              {t("chat.sessionLoadFailed")}
+            </p>
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-1 max-w-[240px] break-all">
+              {archivedError}
+            </p>
+            <button
+              onClick={() =>
+                setArchivedRefreshNonce((value) => value + 1)
+              }
+              className="mt-3 px-3 py-1 text-xs text-blue-500 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 border border-blue-300 dark:border-blue-700 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20"
+            >
+              {t("common.retry")}
+            </button>
           </div>
         ) : error && sessions.length === 0 ? (
           // P2-6：加载异常与"首次无会话"区分——请求抛错时不再误显示"暂无会话"
@@ -1956,7 +1874,7 @@ function SessionHistorySidebar({
           sessions.find((s) => s.id === deleteTarget)?.title ||
           t("chat.untitledSession")
         }
-        onConfirmDelete={handleConfirmDelete}
+        onConfirmDelete={() => void handleConfirmDelete()}
         onCancelDelete={handleCancelDelete}
         showClearEmptyConfirm={showClearEmptyConfirm}
         emptyCount={emptyScopedSessions.length}
@@ -1989,6 +1907,11 @@ function SessionHistorySidebar({
           onShowDetail={handleShowDetail}
           isArchived={isArchived(contextMenu.sessionId)}
           onToggleArchive={handleToggleArchive}
+          isAbnormal={(() => {
+            const target = sessions.find((s) => s.id === contextMenu.sessionId);
+            return target ? isAbnormalSession(target) : false;
+          })()}
+          onRecoverStale={(sessionId) => void handleRecoverStale(sessionId)}
         />
       )}
 
@@ -1999,6 +1922,15 @@ function SessionHistorySidebar({
           onClose={() => setDetailSessionId(null)}
         />
       )}
+      {/* 2026-12-26：外部 Agent 会话导入 */}
+      <SessionTrashModal
+        open={showTrashModal}
+        onClose={() => setShowTrashModal(false)}
+      />
+      <ExternalImportModal
+        open={showImportModal}
+        onClose={() => setShowImportModal(false)}
+      />
       {/* 2026-12-07（P2-2）：拖拽调整宽度（220–320px，偏好持久化） */}
       <div
         role="separator"

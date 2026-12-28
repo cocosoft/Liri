@@ -7,10 +7,16 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-const src = readFileSync(
-  new URL('../../src/ai/api/ModelRuntimeAPI.ts', import.meta.url),
-  'utf8'
-);
+const src = [
+  readFileSync(
+    new URL('../../src/ai/api/ModelRuntimeAPI.ts', import.meta.url),
+    'utf8'
+  ),
+  readFileSync(
+    new URL('../../src/ai/api/modelRuntimeTaskHandlers.ts', import.meta.url),
+    'utf8'
+  ),
+].join('\n');
 
 function block(startMarker: string, endMarker: string): string {
   const start = src.indexOf(startMarker);

@@ -44,7 +44,7 @@ import type { ToolUseContext } from '../types/ToolUseContext';
 import type { ToolResult } from '../types/ToolResult';
 import { ToolTag } from '../types/Tool';
 import { LSP_OUTPUT_JSON_SCHEMA, lspEnvHint } from '@openliri/tool-code';
-import { maybeStartLspSidecar } from './toolSidecarLifecycle';
+import { maybeStartLspSidecar } from '@openliri/tool-runtime/sidecar/toolSidecarLifecycle';
 // 取消语义的取值走契约常量（`lint:state-ratchet` 禁止裸状态字面量散落）
 import { TOOL_FAILURE_KIND_ABORTED } from '@openliri/infra/utils/toolContract/ToolResult';
 

@@ -12,7 +12,7 @@ import {
   userContextService,
   type UserContextInfo,
 } from './UserContextService.js';
-import { contextCacheService } from './ContextCacheService.js';
+import { contextCacheService } from '../ContextCacheService.js';
 
 /**
  * 完整的上下文信息

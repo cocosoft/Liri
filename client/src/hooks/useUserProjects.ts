@@ -6,9 +6,10 @@
  * - 本地独有的残留项（如旧链路 `wt-*`）不进入目录 —— 修复首页项目数大于后端项目数的漂移；
  * - 后端不可用时退回本地列表（真降级：至少能打开已有项目，并记录 warn）。
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRootStore } from "@/stores/root-store";
 import { listProjects, type ProjectListItem } from "@/services/projectService";
+import { sseService } from "@/services/sseService";
 import type { Workspace } from "@/stores/root-store/types";
 import { createLogger } from "@/utils/logger";
 import {
@@ -61,11 +62,16 @@ export function useUserProjects(): UserProjectsCatalog {
     failed: false,
   });
 
+  const refreshSeq = useRef(0);
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeq.current;
     try {
-      setBackendProjects(await loadProjectsOnce());
+      const list = await loadProjectsOnce();
+      if (seq !== refreshSeq.current) return;
+      setBackendProjects(list);
       setBackendLoad({ loaded: true, failed: false });
     } catch (e) {
+      if (seq !== refreshSeq.current) return;
       logger.warn("加载后端项目列表失败", { error: String(e) });
       // 已成功加载过则保留既有目录（不因一次刷新失败清空）；
       // 首次失败才标记 failed，由本地列表兜底。
@@ -77,6 +83,23 @@ export function useUserProjects(): UserProjectsCatalog {
 
   useEffect(() => {
     void refresh();
+  }, [refresh]);
+
+  // Phase 4.4：项目目录变更 SSE（create/update/delete/relocate/archive/pin）
+  // 以及会话创建/删除（有序会话账本变化）触发共享目录刷新；
+  // refreshSeq 丢弃过期响应，避免旧列表覆盖新状态。
+  useEffect(() => {
+    const onCatalogChanged = () => {
+      void refresh();
+    };
+    sseService.on("project:changed", onCatalogChanged);
+    sseService.on("session:created", onCatalogChanged);
+    sseService.on("session:deleted", onCatalogChanged);
+    return () => {
+      sseService.off("project:changed", onCatalogChanged);
+      sseService.off("session:created", onCatalogChanged);
+      sseService.off("session:deleted", onCatalogChanged);
+    };
   }, [refresh]);
 
   const localUserProjects = useMemo(

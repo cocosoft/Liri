@@ -22,6 +22,9 @@
 import type http from 'http';
 import { statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
+import { sendApiError } from './handler-utils';
+import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
+import { handleError } from '@openliri/infra/error';
 
 // ========== 输入解析辅助（P2-23 修复） ==========
 
@@ -129,4 +132,43 @@ export function normalizeTimestamp(raw: unknown): number | string | undefined {
     return raw < 1e12 ? raw * 1000 : raw;
   }
   return raw as number | string | undefined;
+}
+/** 内部错误统一响应（P2 切片 6 自 session-handlers.ts 下沉，供多 handler 复用） */
+export function sendInternalError(res: http.ServerResponse): void {
+  sendApiError(res, {
+    status: 500,
+    code: 'internal_error',
+    message: 'Internal server error',
+  });
+}
+
+/**
+ * 把会话挂入/移出所属工作区的有序账本。
+ *
+ * 账本是显式归属记录（对标 DSH Workspace.sessionIds）；项目记录不存在时静默跳过
+ * （自动建项目等路径会在后续补写 projectId，不阻断会话创建/删除主流程）。
+ */
+export async function updateWorkspaceSessionLedger(
+  sessionId: string,
+  metadata: Record<string, unknown> | undefined,
+  op: 'attach' | 'detach'
+): Promise<void> {
+  if (!sessionId || !metadata) return;
+  const raw = metadata.projectId ?? metadata.workspaceId;
+  const projectId = typeof raw === 'string' ? raw.trim() : '';
+  if (!projectId) return;
+  try {
+    const port = await getCoreAPI().getWorkspaceOpsPort();
+    const store = await port.getProjectStore();
+    if (!store.get(projectId)) return;
+    if (op === 'attach') store.attachSession(projectId, sessionId);
+    else store.detachSession(projectId, sessionId);
+  } catch (e) {
+    // @ignore-catch — 账本维护失败不得阻断会话创建/删除主流程，记录后可排查
+    void handleError(e, {
+      module: 'infrastructure:http:handlers:session-handlers',
+      action: `workspaceSessionLedger:${op}`,
+      context: { sessionId, projectId },
+    });
+  }
 }

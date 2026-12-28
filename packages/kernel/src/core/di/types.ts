@@ -43,8 +43,7 @@ interface ServiceDescriptorBase<T = unknown> {
 }
 
 /** singleton：**唯一**支持 `onDispose` 的作用域（实例由容器持有，关闭时可逆序释放） */
-interface SingletonDescriptor<T = unknown>
-  extends ServiceDescriptorBase<T> {
+interface SingletonDescriptor<T = unknown> extends ServiceDescriptorBase<T> {
   scope: 'singleton';
   /** 销毁阶段（逆序调用） */
   onDispose?: (instance: T) => Promise<void>;
@@ -57,8 +56,7 @@ interface SingletonDescriptor<T = unknown>
  * 用 `onDispose?: never` 把它变成**编译错误**（2026-10-24 评审：契约由类型表达），
  * 运行时仍保留 `DI_ONDISPOSE_REQUIRES_SINGLETON` 作为纵深防御。
  */
-interface NonSingletonDescriptor<T = unknown>
-  extends ServiceDescriptorBase<T> {
+interface NonSingletonDescriptor<T = unknown> extends ServiceDescriptorBase<T> {
   scope: 'transient' | 'request';
   onDispose?: never;
 }

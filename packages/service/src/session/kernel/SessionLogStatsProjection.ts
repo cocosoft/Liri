@@ -125,7 +125,10 @@ export function deriveSessionLogStats(
       if (firstTokenMs === undefined && typeof data.ttft === 'number') {
         firstTokenMs = data.ttft;
       }
-      if (typeof data.tokens === 'number' && typeof data.duration === 'number') {
+      if (
+        typeof data.tokens === 'number' &&
+        typeof data.duration === 'number'
+      ) {
         decodeMs += data.duration;
       }
       const hasRequestUsage =
@@ -157,7 +160,11 @@ export function deriveSessionLogStats(
         cacheCreationTokens += data.cacheCreationTokens;
         metricEntry.cacheCreationTokens += data.cacheCreationTokens;
       }
-      if (!hasRequestUsage && typeof data.tokens === 'number' && data.tokens >= 0) {
+      if (
+        !hasRequestUsage &&
+        typeof data.tokens === 'number' &&
+        data.tokens >= 0
+      ) {
         fallbackTotalTokens += data.tokens;
         metricTotal += data.tokens;
       }

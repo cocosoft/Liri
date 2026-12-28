@@ -4,7 +4,7 @@
  */
 import type { ChatMessage } from '@openliri/infra/utils/aiContract';
 import { estimateMessagesTokens } from '@modules/tokenBudget/tokenizer/TokenEstimator';
-import { compactionMetricsTracker } from '../compaction/CompactionMetrics';
+import { compactionMetricsTracker } from '@modules/context-engine/compaction/CompactionMetrics';
 import {
   resolveContextWindow,
   getEffectiveContextWindow,

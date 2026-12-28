@@ -44,6 +44,10 @@ import {
 import { compactionOrchestrator } from '@modules/context';
 import { agentTelemetry } from '@modules/agent';
 import type { ChatOrchestratorHost } from './ChatOrchestratorHost.js';
+import {
+  filterToolSchemasByChatMode,
+  resolveChatModePolicy,
+} from '../chatModePolicy.js';
 // P2-1b（2026-10-10，`.trae/specs/stream-message-flow-split.md` §3-S1）：请求准备阶段外移为具名模块
 import { prepareStream } from './streamMessagePrepare.js';
 // P2-1c（2026-10-10，同上 §3-S4）：事件持久化收敛为单一 append 入口 + 单一失败留痕实现
@@ -71,9 +75,12 @@ import { finalizeStreamFlow } from './streamMessageFinalize.js';
 // P2-1n（2026-10-10，同上 §3-S4/S6）：后台压缩水位状态块构造（未达阈值 ⇒ null；yield 留下）
 import { buildBackgroundCompactionNotice } from './streamMessageBackgroundCompaction.js';
 // P1 收口（2026-11-05）：流式路径按会话 `chatMode` 裁剪工具集（与非流式 sendMessage 同一实现）
-import { prepareStreamTools } from './streamToolPrepare.js';
+import {
+  filterToolSchemasByRoutePreset,
+  resolveRouteTaskPreset,
+  type RouteTaskPreset,
+} from '@shared/utils/routeTaskPreset';
 import { resolveRouteDecision } from '../manager/routing';
-import { resolveRouteTaskPreset } from '@shared/utils/routeTaskPreset';
 import {
   applyWorkModeToSystemPrompt,
   resolveWorkModeFromMetadata,
@@ -85,7 +92,7 @@ import type {
 } from '@modules/session/types/message.js';
 import type { ChatResponse } from '@modules/session/types/message.js';
 import type { LiriEventMap } from '@modules/session/types/eventPayloads.js';
-import type { ChatMessage } from '@modules/ai';
+import type { ChatMessage, ToolDefinition } from '@modules/ai';
 import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
 
 // 大文件拆分（spec file-size-debt-partition-plan §43）：顶层纯助手外迁 `./streamMessageHelpers`；
@@ -743,4 +750,46 @@ export async function* runStreamMessage(
       interactionTracing,
     });
   }
+}
+
+/**
+ * 流式路径工具准备（自 streamMessageFlow.ts 抽出，降低行数棘轮压力）
+ */
+
+/**
+ * 流式路径的**工具准备**（P1 收口，2026-11-05）：按会话 `chatMode` 裁剪后构建工具定义。
+ *
+ * 边界：只做"哪些工具对模型可见"的减法；权限判定（`PermissionChecker` / 审批 / 路径边界）
+ * 完全不受影响 —— 被裁掉的工具即便被模型点名，也仍由权限链决定是否执行。
+ */
+export function prepareStreamTools(
+  host: Pick<
+    ChatOrchestratorHost,
+    'getToolRegistry' | 'buildToolDefinitions' | 'recordToolsSnapshot'
+  >,
+  session: { id?: string; metadata?: unknown },
+  routePreset?: RouteTaskPreset
+): { visibleSchemas: { name: string }[]; toolDefinitions: ToolDefinition[] } {
+  const registry = host.getToolRegistry();
+  const modeFiltered = filterToolSchemasByChatMode(
+    registry?.getToolSchemas() ?? [],
+    resolveChatModePolicy(
+      (session.metadata as Record<string, unknown> | undefined)?.['chatMode']
+    )
+  );
+  // #1619：任务类别预设工具面收窄（只做减法；不改变权限判定）
+  const visibleSchemas = filterToolSchemasByRoutePreset(
+    modeFiltered,
+    routePreset
+  );
+  // TR-12-B（2026-09-22）／§1.6 红线：本轮工具清单落事件，且必须是**过滤后**清单
+  //（模型可见 ⇔ 已落盘）。空清单不落（与改造前同一条件）。
+  if (session.id && visibleSchemas.length > 0) {
+    host.recordToolsSnapshot(session.id, visibleSchemas);
+  }
+  return {
+    visibleSchemas,
+    // 注册表缺失 ⇒ 无工具可用（与改造前一致的告警分支由调用方处理）
+    toolDefinitions: registry ? host.buildToolDefinitions(visibleSchemas) : [],
+  };
 }

@@ -47,10 +47,7 @@ import {
   getExternalRequire,
   loadSharp,
 } from '../../utils/externalDeps';
-import {
-  extractPdfPages,
-  type ExtractedPage,
-} from '../pdf/PdfPageExtractor';
+import { extractPdfPages, type ExtractedPage } from '../pdf/PdfPageExtractor';
 import {
   groupContiguousPages,
   parsePdfPageSelection,
@@ -726,14 +723,20 @@ async function renderOfficeSheetRange(
     throw new DocumentRenderError(
       'RENDER_INVALID_ARGUMENT',
       'sheet/range 与 pageRange 不能同时使用',
-      { format, hint: '请只用 sheet（可加 range），或用 pageRange 按 PDF 页渲染。' }
+      {
+        format,
+        hint: '请只用 sheet（可加 range），或用 pageRange 按 PDF 页渲染。',
+      }
     );
   }
   if (sheet === undefined) {
     throw new DocumentRenderError(
       'RENDER_INVALID_ARGUMENT',
       'range 需要同时提供 sheet（工作表精确名称）',
-      { format, hint: '请传 sheet="<工作表名>"；可先 doc_inspect 查看工作表名。' }
+      {
+        format,
+        hint: '请传 sheet="<工作表名>"；可先 doc_inspect 查看工作表名。',
+      }
     );
   }
   if (!kit) {
@@ -816,9 +819,7 @@ export async function renderDocument(
   inputPath: string,
   options: RenderDocumentOptions = {}
 ): Promise<DocumentRenderResult> {
-  return withRenderQueueSlot(() =>
-    renderDocumentInternal(inputPath, options)
-  );
+  return withRenderQueueSlot(() => renderDocumentInternal(inputPath, options));
 }
 
 async function renderDocumentInternal(
@@ -1003,7 +1004,10 @@ async function renderDocumentInternal(
         timeoutMs: options.timeoutMs ?? DEFAULT_OFFICE_CONVERT_TIMEOUT_MS,
       });
       try {
-        const rendered = await renderPdfSelection(converted.pdfPath, pdfOptions);
+        const rendered = await renderPdfSelection(
+          converted.pdfPath,
+          pdfOptions
+        );
         const missingFonts = converted.missingFonts;
         const result: DocumentRenderResult = {
           format,

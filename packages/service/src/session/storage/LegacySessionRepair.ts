@@ -4,9 +4,9 @@
  * 复用 EventLogStorage 的崩溃修复语义：关闭未闭合 turn 与未闭合 request；
  * 默认只读预检，execute=true 才追加修复事件。
  */
-import fs from "fs/promises";
-import path from "path";
-import { EventLogStorage } from "./EventLogStorage";
+import fs from 'fs/promises';
+import path from 'path';
+import { EventLogStorage } from './EventLogStorage';
 
 export interface LegacySessionRepairOptions {
   sessionsRoot: string;
@@ -33,14 +33,14 @@ export interface LegacySessionRepairResult {
 
 export async function listLegacySessionEventTargets(
   sessionsRoot: string,
-  sessionId?: string,
+  sessionId?: string
 ): Promise<Array<{ sessionId: string; hashDir: string }>> {
   const targets: Array<{ sessionId: string; hashDir: string }> = [];
   let hashDirs: Array<{ isDirectory(): boolean; name: string }>;
   try {
     hashDirs = await fs.readdir(sessionsRoot, { withFileTypes: true });
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
       return targets;
     }
     throw err;
@@ -52,22 +52,18 @@ export async function listLegacySessionEventTargets(
     try {
       sessionDirs = await fs.readdir(hashDir, { withFileTypes: true });
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') continue;
       throw err;
     }
     for (const sessionEntry of sessionDirs) {
       if (!sessionEntry.isDirectory()) continue;
-      if (!sessionEntry.name.startsWith("session_")) continue;
+      if (!sessionEntry.name.startsWith('session_')) continue;
       if (sessionId && sessionEntry.name !== sessionId) continue;
-      const eventsPath = path.join(
-        hashDir,
-        sessionEntry.name,
-        "events.jsonl",
-      );
+      const eventsPath = path.join(hashDir, sessionEntry.name, 'events.jsonl');
       try {
         await fs.access(eventsPath);
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') continue;
         throw err;
       }
       targets.push({
@@ -80,11 +76,11 @@ export async function listLegacySessionEventTargets(
 }
 
 export async function runLegacySessionRepair(
-  options: LegacySessionRepairOptions,
+  options: LegacySessionRepairOptions
 ): Promise<LegacySessionRepairResult> {
   const targets = await listLegacySessionEventTargets(
     options.sessionsRoot,
-    options.sessionId,
+    options.sessionId
   );
   const entries: LegacySessionRepairEntry[] = [];
   let withWork = 0;
@@ -93,7 +89,7 @@ export async function runLegacySessionRepair(
     const storage = new EventLogStorage(
       target.sessionId,
       target.hashDir,
-      options.sessionsRoot,
+      options.sessionsRoot
     );
     const preview = await storage.interruptedTurnClosers();
     const plannedClosers = preview.closers.length;

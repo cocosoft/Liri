@@ -41,6 +41,7 @@
 import { existsSync } from 'node:fs';
 import type http from 'http';
 import { sendError } from './handler-utils';
+import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 
 /** 配置视图（与 `readLandlockConfig()` 返回值同构，只取探针所需字段） */
 export interface LandlockConfigView {
@@ -313,22 +314,18 @@ function buildHelperView(input: {
 
 /** 默认依赖：动态导入真实实现（保持 infrastructure 无静态跨层依赖） */
 async function loadDefaultDeps(): Promise<SandboxProbeDeps> {
-  const sandbox = await import('@modules/sandbox');
+  const sandbox = await getCoreAPI().getSandboxOps();
   const bash = await import('@openliri/tool-runtime/bash/bashLandlockExec');
   return {
     platform: process.platform,
     readConfig: () => sandbox.readLandlockConfig(),
     isEvalForced: () => sandbox.isEvalBashLandlockForced(),
-    detectLinux: () => sandbox.LandlockDetector.detect(),
-    detectMac: () => sandbox.detectMacOSSandboxCapability(),
-    detectWindows: () => sandbox.detectWindowsSandboxCapability(),
+    detectLinux: () => sandbox.detectLinux(),
+    detectMac: () => sandbox.detectMac(),
+    detectWindows: () => sandbox.detectWindows(),
     linuxHelperPath: () => sandbox.resolveLandlockHelperPath(),
     helperExists: (path) => existsSync(path),
-    clearDetectorCaches: () => {
-      sandbox.LandlockDetector.clearCache();
-      sandbox.clearMacOSSandboxCapabilityCache();
-      sandbox.clearWindowsSandboxCapabilityCache();
-    },
+    clearDetectorCaches: () => sandbox.clearDetectorCaches(),
     decideGate: (input) =>
       bash.decideBashLandlockGate(
         input as Parameters<typeof bash.decideBashLandlockGate>[0]

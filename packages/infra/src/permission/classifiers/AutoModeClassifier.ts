@@ -30,10 +30,7 @@ import {
 // 与 PermissionManager 的只读短路共用同一事实源（readonly-command-allowlist）。
 import { checkReadonlyCommand } from './readonly-command-allowlist';
 // P2a（2026-11-12）：复合命令的**结构分段**（仅用于归因，不改变档位）
-import {
-  splitCommandSegments,
-  type CommandSegment,
-} from './command-segments';
+import { splitCommandSegments, type CommandSegment } from './command-segments';
 // P3（2026-11-12）：写目标识别 + 工作区边界（下载器族在工作区内落盘不再弹审批）
 import { extractWriteTargets } from './write-targets';
 import { isWithinWorkingDirectory } from '../filesystem';
@@ -521,7 +518,9 @@ export class AutoModeClassifier implements IAutoModeClassifier {
      * 否则 base64 只是一串普通文本，等于给任意代码执行留后门（实测曾整体放行）。
      * 嵌套 shell 的脚本体由 `containsCommandToken` 递归处理，不在此重复。
      */
-    const commandSurfaces: string[] = executionSurface ? [executionSurface] : [];
+    const commandSurfaces: string[] = executionSurface
+      ? [executionSurface]
+      : [];
     /** P2b：复合命令（≥2 段）是否**全段结构只读**（决定连接符是否仍算危险） */
     let compoundAllReadonly = false;
     /** P2b：是否为复合命令（管道 / 连接符 / 子 shell 分段后 ≥2 段） */
@@ -562,7 +561,8 @@ export class AutoModeClassifier implements IAutoModeClassifier {
       // 2026-11-12（P3 复查）：**仅当整条命令就是这层 shell 包装时**才适用。
       // 原实现只看"串里有没有 `sh -c`"，于是 `git config --global core.sshCommand "sh -c id"`
       // 被当成"内层只读"整条放行（外层 `git config` 从未参与判定）。
-      const firstWord = executionSurface.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+      const firstWord =
+        executionSurface.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
       const isShellWrapper =
         /^(?:bash|sh|zsh|ksh|powershell|pwsh|cmd|cmd\.exe)$/.test(firstWord);
 
@@ -630,8 +630,8 @@ export class AutoModeClassifier implements IAutoModeClassifier {
       compoundAllReadonly =
         isCompositeCommand &&
         readonlySegments.length > 1 &&
-        readonlySegments.every((segment) =>
-          checkReadonlyCommand(segment.text).allowed
+        readonlySegments.every(
+          (segment) => checkReadonlyCommand(segment.text).allowed
         );
 
       // 2026-12-08：git 危险配置面（alias/core.sshCommand/pager/-c 注入）——

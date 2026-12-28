@@ -17,7 +17,7 @@
  *
  * 为什么 `SHELL` 的判据不同（2026-11-26，用户裁定「沙箱内执行 ⇒ 免审批」）：命令类没有
  * "路径参数 + 工作区"这种可判形态（S4 不适用），改为要求**写隔离真的生效**的证据
- * （`signal.shellWriteIsolated` = Windows Low IL / macOS Seatbelt / Linux Landlock 能力探测通过）+ 
+ * （`signal.shellWriteIsolated` = Windows Low IL / macOS Seatbelt / Linux Landlock 能力探测通过）+
  * 工具声明 `execution` + 权限位 `full` + 且命令**不属于危险命令**（`isDangerousApprovalCommand`）。
  *
  * ⚠️ **边界如实**：写隔离只约束"写" ⇒ 命令仍可读任意路径（含凭据目录）与联网。因此

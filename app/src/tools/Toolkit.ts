@@ -4,7 +4,7 @@
  * 对标 AgentScope Toolkit (_toolkit.py)
  */
 
-import { BaseTool } from './BaseTool';
+import { BaseTool } from '@openliri/tool-base';
 import { ToolGroup } from './ToolGroup';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 

@@ -7,7 +7,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { CronJobStore } from '@modules/tasks/cron/CronJobStore';
 import { CronScheduler } from '@modules/tasks/cron/CronScheduler';
-import { CronAlertService } from '@modules/tasks/cron/CronAlertService';
+import { CronAlertService } from '@openliri/tasks/cron/CronAlertService';
 import type { CronJob, CronJobResult } from '@modules/tasks/cron/types';
 
 const dir = mkdtempSync(join(tmpdir(), 'cron-alert-cooldown-'));

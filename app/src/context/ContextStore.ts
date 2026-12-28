@@ -164,7 +164,8 @@ export class ContextStore implements IContextStore {
    * 序列化为 ContextSnapshot（用于持久化，Phase 2）
    */
   serialize(): ContextSnapshot {
-    return serializeStoreEntries(this.store, this.maxSize);
+    const delegateResult = serializeStoreEntries(this.store, this.maxSize);
+    return delegateResult;
   }
 
   /**

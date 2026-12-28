@@ -54,7 +54,7 @@ import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 import { handleError } from '@openliri/infra/error/handleError';
 import { ValidationError, ErrorSeverity } from '@openliri/infra/error';
 import { trackUsage } from '../UsageTracker.js';
-import { getTaskConcurrencyLimits } from '../../tasks/limits.js';
+import { getTaskConcurrencyLimits } from '@openliri/infra/constants/taskLimits';
 // M1（2026-10-06）：分解结果结构校验（单一事实源 `decompositionSchema.ts`；CS01）
 import { validateDecompositionShape } from './decompositionSchema.js';
 import { extractJsonObject } from './jsonObjectExtractor.js';

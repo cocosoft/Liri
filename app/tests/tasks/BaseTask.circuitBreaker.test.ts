@@ -8,7 +8,7 @@
  * - BLOCKED 非终态（endTime 不设置）
  */
 import { describe, test, expect } from 'bun:test';
-import { BaseTask, getCircuitBreakerThreshold } from '../../src/tasks/BaseTask';
+import { BaseTask, getCircuitBreakerThreshold } from '@openliri/tasks/BaseTask';
 import {
   TaskStatus,
   TaskType,

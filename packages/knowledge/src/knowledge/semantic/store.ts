@@ -29,7 +29,9 @@
  */
 
 import * as fs from 'fs/promises';
+import { createReadStream } from 'fs';
 import * as path from 'path';
+import { createInterface } from 'readline';
 import type { CodeChunk } from './chunker';
 import { handleError } from '@openliri/infra/error';
 
@@ -196,27 +198,27 @@ export class SemanticStore {
 
   /**
    * 从 JSONL 文件加载索引
+   *
+   * 2026-12-27（Phase 36）：改为流式逐行解析，避免 769MB index.jsonl 一次
+   * `readFile` 产生数百 MB 字符串峰值；保留损坏行跳过与缺失文件清空语义。
    */
   async load(): Promise<void> {
+    const dataPath = path.join(this.indexDir, DATA_FILE);
+    this.entries = [];
     try {
-      const dataPath = path.join(this.indexDir, DATA_FILE);
-      const raw = await fs.readFile(dataPath, 'utf8');
-      this.entries = [];
-      for (const line of raw.split('\n')) {
-        if (!line.trim()) continue;
-        try {
-          const entry = deserializeEntry(line);
+      await streamIndexEntries(
+        dataPath,
+        (entry) => {
           this.entries.push(entry);
           if (this.dim === 0) this.dim = entry.embedding.length;
-        } catch (err) {
-          // 跳过损坏的行
-
+        },
+        (err) => {
           handleError(err, {
             module: 'knowledge:semantic',
             action: 'parseIndexLine',
           });
         }
-      }
+      );
     } catch {
       this.entries = [];
     }
@@ -246,12 +248,8 @@ export class SemanticStore {
     await fs.mkdir(this.indexDir, { recursive: true });
     const dataPath = path.join(this.indexDir, DATA_FILE);
     const tmpPath = `${dataPath}.tmp`;
-    const lines = snapshot.map((e) => serializeEntry(e));
-    await fs.writeFile(
-      tmpPath,
-      lines.length > 0 ? lines.join('\n') + '\n' : '',
-      'utf8'
-    );
+    // 2026-12-27（Phase 36）：流式写回，避免 36k 条目一次性 map/join 成 769MB 字符串峰值
+    await writeIndexEntriesStreaming(tmpPath, snapshot);
     await fs.rename(tmpPath, dataPath);
 
     if (snapshot.length > 0 && this.dim > 0) {
@@ -289,6 +287,58 @@ function serializeEntry(entry: IndexEntry): string {
   if (entry.section !== undefined) obj.section = entry.section;
   if (entry.tableId !== undefined) obj.tableId = entry.tableId;
   return JSON.stringify(obj);
+}
+
+/**
+ * 流式写入 JSONL 索引条目（分块写入，避免拼接整份大字符串）。
+ */
+export async function writeIndexEntriesStreaming(
+  dataPath: string,
+  entries: readonly IndexEntry[]
+): Promise<void> {
+  const handle = await fs.open(dataPath, 'w');
+  try {
+    let buffer = '';
+    for (const entry of entries) {
+      buffer += serializeEntry(entry) + '\n';
+      if (buffer.length >= 1024 * 1024) {
+        await handle.write(buffer, null, 'utf8');
+        buffer = '';
+      }
+    }
+    if (buffer.length > 0) {
+      await handle.write(buffer, null, 'utf8');
+    }
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * 流式读取 JSONL 索引条目（逐行解析，不把整个文件读入内存）。
+ * 损坏行通过 onError 上报后继续解析后续行。
+ */
+export async function streamIndexEntries(
+  dataPath: string,
+  onEntry: (entry: IndexEntry) => void,
+  onError?: (err: unknown) => void
+): Promise<void> {
+  const input = createReadStream(dataPath, { encoding: 'utf8' });
+  const rl = createInterface({ input, crlfDelay: Infinity });
+  try {
+    for await (const line of rl) {
+      if (!line.trim()) continue;
+      try {
+        onEntry(deserializeEntry(line));
+      } catch (err) {
+        // @ignore-catch — 损坏行交由 onError 上报后继续解析后续行
+        onError?.(err);
+      }
+    }
+  } finally {
+    rl.close();
+    input.destroy();
+  }
 }
 
 function deserializeEntry(line: string): IndexEntry {

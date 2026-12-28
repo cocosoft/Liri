@@ -491,7 +491,7 @@ const zhKnowledge = {
     dailyLimitPercent: "已用比例",
     dailyLimitDateLabel: "统计日期",
     dailyLimitNote:
-      "进程全局统计（非按工作空间），跨重启保留当日用量；日界按本地时区。",
+      "进程全局统计（非按工作区），跨重启保留当日用量；日界按本地时区。",
     dailyLimitModeNormal: "正常",
     dailyLimitModeReportOnly: "告警（仅提示）",
     dailyLimitModeLocked: "已锁定（拒绝新调用）",

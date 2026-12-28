@@ -49,6 +49,8 @@ export class DreamScheduler implements SchedulerLifecycle {
   private persistence: DreamPersistence;
   private cronTimerId: SafeInterval | null = null;
   private nextCronRunMs: number | null = null;
+  /** 2026-12-26（Phase 35）：日预算跳过日志按天去重，避免每次 tick 重复打印 */
+  private budgetSkipLoggedForDay: string | null = null;
   private config: DreamSchedulerConfig;
   private onTrigger: DreamTriggerCallback | null = null;
   private started = false;
@@ -184,11 +186,15 @@ export class DreamScheduler implements SchedulerLifecycle {
             new Date(r.startedAt).toISOString().slice(0, 10) === todayKey
         ).length;
       if (todayCount >= maxDaily) {
-        logger.info(
-          `[DreamScheduler] 今日已运行 ${todayCount}/${maxDaily} 次，达到日预算上限，跳过`
-        );
+        if (this.budgetSkipLoggedForDay !== todayKey) {
+          this.budgetSkipLoggedForDay = todayKey;
+          logger.info(
+            `[DreamScheduler] 今日已运行 ${todayCount}/${maxDaily} 次，达到日预算上限，跳过`
+          );
+        }
         return false;
       }
+      this.budgetSkipLoggedForDay = null;
     }
 
     return true;

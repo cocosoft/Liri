@@ -8,11 +8,13 @@ import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('agent:titleGenerator');
 
 const TITLE_PROMPT =
-  '请为一段以如下对话开头的会话生成一个简短、有描述性的标题（3–7 个词）。' +
+  '请根据以下会话内容（可能包含多条用户提示词）生成一个简短、有描述性的标题（3–7 个词）。' +
   '标题应抓住主要话题或意图。' +
   '只返回标题文本，不要任何其它内容：不要引号、结尾不要标点、不要任何前缀。';
 
 const MAX_TITLE_LENGTH = 80;
+const MAX_USER_SNIPPET_CHARS = 2000;
+const MAX_ASSISTANT_SNIPPET_CHARS = 500;
 
 export interface TitleGeneratorConfig {
   timeoutMs: number;
@@ -98,18 +100,31 @@ export class TitleGenerator {
 
     if (Array.isArray(userMessageOrMessages)) {
       const messages = userMessageOrMessages;
-      const userMsg = messages.find((m) => m.role === 'user');
-      const assistantMsg = messages.find((m) => m.role === 'assistant');
-      userSnippet = (userMsg?.content || '').slice(0, 500);
-      assistantSnippet = (assistantMsg?.content || '').slice(0, 500);
+      // Issue #1725：all-prompts 汇总全部用户内容，助手取最后一条非空回复
+      const userParts = messages
+        .filter((m) => m.role === 'user' && m.content)
+        .map((m) => m.content);
+      const assistantMsg = [...messages]
+        .reverse()
+        .find((m) => m.role === 'assistant' && m.content);
+      userSnippet = userParts
+        .join('\n\n')
+        .slice(0, MAX_USER_SNIPPET_CHARS);
+      assistantSnippet = (assistantMsg?.content || '').slice(
+        0,
+        MAX_ASSISTANT_SNIPPET_CHARS
+      );
       llmFn = assistantResponseOrCallLLM as (
         messages: Array<{ role: string; content: string }>
       ) => Promise<string | null>;
     } else {
-      userSnippet = (userMessageOrMessages || '').slice(0, 500);
+      userSnippet = (userMessageOrMessages || '').slice(
+        0,
+        MAX_USER_SNIPPET_CHARS
+      );
       assistantSnippet = ((assistantResponseOrCallLLM as string) || '').slice(
         0,
-        500
+        MAX_ASSISTANT_SNIPPET_CHARS
       );
       llmFn = callLLM!;
     }

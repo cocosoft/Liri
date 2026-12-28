@@ -41,6 +41,14 @@ import * as agentRoleHandlers from '../../src/infrastructure/http/handlers/agent
 import * as mediaHandlers from '../../src/infrastructure/http/handlers/media-handlers';
 import type { HandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
 import { dispatchAuthAccessRoutes } from '../../src/infrastructure/http/handlers/routes/auth-access-routes';
+import { setCoreApiAppDeps } from '../../src/runtime/api/CoreAPIImpl';
+import { createOfficeRouteFacade } from '../../src/entrypoints/officeRouteFacades';
+import { minimalCoreApiAppDeps } from '../helpers/coreApiAppDeps';
+
+// 2026-12-27（P1-2 切片 12）：未匹配路由会走到 office 分发段（经组合根门面）⇒ 装配最小依赖
+setCoreApiAppDeps(
+  minimalCoreApiAppDeps({ officeRoutes: createOfficeRouteFacade() })
+);
 
 const spies: Array<{ mockRestore: () => void }> = [];
 

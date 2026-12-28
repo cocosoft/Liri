@@ -775,6 +775,10 @@
     }
   },
   "dependencies": {
+    "@openliri/docs": "file:../docs",
+    "@openliri/infra": "file:../infra",
+    "@openliri/kernel": "file:../kernel",
+    "@openliri/service": "file:../service",
     "js-yaml": "^4.2.0"
   },
   "scripts": {

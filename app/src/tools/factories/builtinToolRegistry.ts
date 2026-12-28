@@ -16,7 +16,8 @@
  */
 
 import type { Tool } from '../types/Tool';
-import type { ToolProgressData } from '../types/ToolProgress';
+import { handleError } from '@openliri/infra/error';
+import type { ToolProgressData } from '@openliri/infra/utils/toolContract/ToolProgress';
 
 // ── 基础 / 文件 / 搜索 ──
 import { BashTool, PowerShellTool } from '@openliri/tool-runtime';
@@ -136,7 +137,6 @@ import { MCPTool } from '@openliri/service/mcp/MCPTool';
 import { MCPResourceTool, McpAuthTool } from '@openliri/tool-mcp';
 // ── 门控 / 守卫 / KAIROS 委托 ──
 import { isToolEnabled } from '../utils/ToolFeatureFlags';
-import { guardToolCreation } from './toolCreationGuard.js';
 // ── P1（2026-10-30）：同资源族合并工具（skill / vfs / worktree / sleep / cron / task_list 均已下沉对应 tool-* 包） ──
 import { createSkillFamilyTool, RecallMemoryTool } from '@openliri/tool-agent';
 import {
@@ -297,3 +297,35 @@ export const BUILTIN_TOOL_FACTORIES = {
 
 /** 注册表键（编译期字面量联合；拼错 ⇒ `typecheck` 失败） */
 export type BuiltinToolFactoryKey = keyof typeof BUILTIN_TOOL_FACTORIES;
+
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+
+/**
+ * toolCreationGuard — 工厂方法**统一的"构造 + 失败留痕"守卫**（G18，2026-10-11）
+ *
+ * 背景：`ToolFactory` 内约 7 处逐字重复的模板 ——
+ * `try { return new X(); } catch (e) { void handleError(e, { module: 'tools:factory', action }); return null; }`。
+ * 抽出为单一实现（**行为逐字保持**：同 `handleError` 参数、同返回 `null`），用于缩小上帝对象并消除重复。
+ *
+ * 注意：**不**纳入 `isToolEnabled(...)` 之类的**门控**（那是"静默不注册"语义，非构造失败，
+ * 必须留在调用方，以免把"开关关闭"误记为错误）。
+ */
+
+/**
+ * 执行工具构造；失败 ⇒ 记录（`tools:factory` + `action`）并返回 `null`。
+ *
+ * @param action 留痕用的动作名（沿用原 `handleError` 的 `action` 值，保持日志可追溯）
+ * @param build 构造闭包（通常 `() => new XxxTool()`）
+ */
+export function guardToolCreation(
+  action: string,
+  build: () => Tool
+): Tool | null {
+  try {
+    return build();
+  } catch (error) {
+    void handleError(error, { module: 'tools:factory', action });
+    return null;
+  }
+}

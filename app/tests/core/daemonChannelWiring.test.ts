@@ -18,7 +18,12 @@ import { join } from 'node:path';
 
 const SRC = join(import.meta.dir, '..', '..', 'src');
 
-const mainSrc = readFileSync(join(SRC, 'main.ts'), 'utf8');
+const mainSrc = [
+  readFileSync(join(SRC, 'main.ts'), 'utf8'),
+  readFileSync(join(SRC, 'mainLaunchFlow.ts'), 'utf8'),
+  readFileSync(join(SRC, 'mainLaunchModes.ts'), 'utf8'),
+  readFileSync(join(SRC, 'mainRepl.ts'), 'utf8'),
+].join('\n');
 const runtimeSrc = readFileSync(
   join(SRC, 'entrypoints', 'channelRuntime.ts'),
   'utf8'

@@ -9,7 +9,7 @@ import { describe, expect, it } from 'bun:test';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
-import { LspSidecarConnection } from '../../../src/tools/sidecar/lspConnection';
+import { LspSidecarConnection } from '@openliri/tool-runtime/sidecar/lspConnection';
 
 class FakeChild extends EventEmitter {
   stdout = new PassThrough();

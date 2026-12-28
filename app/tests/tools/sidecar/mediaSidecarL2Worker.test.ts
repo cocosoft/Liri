@@ -33,7 +33,7 @@ import {
   resizeViaMediaSidecar,
   type MediaSupervisorProvider,
   type MediaSupervisorRequester,
-} from '../../../src/tools/sidecar/SidecarMediaAnalyzer';
+} from '@openliri/tool-runtime/sidecar/SidecarMediaAnalyzer';
 
 function stubRequester(
   handler: (

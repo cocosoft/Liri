@@ -8,19 +8,19 @@
  * - 读句柄只读不改盘，尾部半行忽略；未知事件/未来格式抛 `SessionFormatUnsupportedError`；
  * - append 串行赋 seq；`flush()` 调 fsync 作为持久化屏障；close 后写返回 SESSION_READ_ONLY。
  */
-import fs from "fs/promises";
-import { createReadStream, createWriteStream } from "fs";
-import { pipeline } from "stream/promises";
-import { createGunzip } from "zlib";
-import path from "path";
-import { randomUUID } from "node:crypto";
-import { StringDecoder } from "string_decoder";
-import { getLogger } from "@openliri/infra/monitoring";
+import fs from 'fs/promises';
+import { createReadStream, createWriteStream } from 'fs';
+import { pipeline } from 'stream/promises';
+import { createGunzip } from 'zlib';
+import path from 'path';
+import { randomUUID } from 'node:crypto';
+import { StringDecoder } from 'string_decoder';
+import { getLogger } from '@openliri/infra/monitoring';
 import {
   KNOWN_SESSION_EVENT_TYPES,
   eventFormatVersionRefusal,
-} from "../types/knownEventTypes";
-import type { LiriEvent, LiriEventType } from "../types/events";
+} from '../types/knownEventTypes';
+import type { LiriEvent, LiriEventType } from '../types/events';
 import {
   SESSION_FORMAT_GENERATION,
   SessionAlreadyOwnedError,
@@ -32,32 +32,39 @@ import {
   type SessionPersistencePort,
   type SessionReader,
   type SessionSummaryView,
-} from "../contracts/sessionPersistenceContract";
-import { verifyFormatManifest } from "./SessionFormatManifest";
-import { migrationSourceSignature } from "./SessionMigrationSource";
-import { parseEventLine, toEventLine } from "./SessionEventLine";
-import { SESSION_FORMAT_ERROR_KIND } from "../contracts/sessionPersistenceContract";
-import { readCompressedLogIndex } from "./SessionCompressedLogIndex";
-import { SESSION_FORMAT_V2_MIGRATIONS } from "./SessionFormatV2Migration";
+} from '../contracts/sessionPersistenceContract';
+import { verifyFormatManifest } from './SessionFormatManifest';
+import { migrationSourceSignature } from './SessionMigrationSource';
+import { parseEventLine, toEventLine } from './SessionEventLine';
+import { SESSION_FORMAT_ERROR_KIND } from '../contracts/sessionPersistenceContract';
+import { readCompressedLogIndex } from './SessionCompressedLogIndex';
+import { SESSION_FORMAT_V2_MIGRATIONS } from './SessionFormatV2Migration';
 import {
   compileSessionFormatChain,
   type SessionFormatChain,
   type SessionFormatMigration,
-} from "./SessionFormatChain";
-import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
-import { syncDirectoryBestEffort } from "./DurableDirectory";
+} from './SessionFormatChain';
+import { KERNEL_METRIC, kernelMetrics } from './SessionKernelMetrics';
+import {
+  eventsFileNameForGeneration,
+  readMaybeCompressedBuffer,
+  resolveEventsReadPath,
+  syncDirectory,
+  writeFileDurable,
+} from './jsonlSessionFs';
+export { eventsFileNameForGeneration } from './jsonlSessionFs';
 import {
   MAINTENANCE_JOURNAL_KIND,
   MAINTENANCE_JOURNAL_PHASE,
   clearMaintenanceJournal,
   deleteMaintenanceJournalPath,
   writeMaintenanceJournal,
-} from "./SessionMaintenanceJournal";
+} from './SessionMaintenanceJournal';
 
-const logger = getLogger("session:kernel:jsonl");
+const logger = getLogger('session:kernel:jsonl');
 
-const KERNEL_FORMAT_FILE = "format.json";
-const KERNEL_WRITER_LOCK_FILE = ".writer.lock";
+const KERNEL_FORMAT_FILE = 'format.json';
+const KERNEL_WRITER_LOCK_FILE = '.writer.lock';
 
 export interface JsonlSessionPersistenceOptions {
   /** 当前写入/逻辑格式代际（默认 SESSION_FORMAT_GENERATION；测试可注入未来代） */
@@ -66,101 +73,6 @@ export interface JsonlSessionPersistenceOptions {
   migrations?: readonly SessionFormatMigration[];
   /** 可选 fs 适配器（默认 node:fs/promises；测试/故障注入可替换） */
   fs?: typeof fs;
-}
-
-async function syncDirectory(dir: string, fsImpl: typeof fs): Promise<void> {
-  await syncDirectoryBestEffort(dir, {
-    fsImpl,
-    label: "kernel",
-    logDebug: (message, meta) => logger.debug(message, meta),
-  });
-}
-
-async function writeFileDurable(
-  fsImpl: typeof fs,
-  finalPath: string,
-  data: string,
-  dir: string,
-): Promise<void> {
-  const tmpPath = `${finalPath}.tmp.${randomUUID()}`;
-  let handle: Awaited<ReturnType<typeof fsImpl.open>> | null = null;
-  try {
-    handle = await fsImpl.open(tmpPath, "w");
-    await handle.writeFile(data, "utf-8");
-    await handle.sync();
-    await handle.close();
-    handle = null;
-    await fsImpl.rename(tmpPath, finalPath);
-    await syncDirectory(dir, fsImpl);
-  } catch (err) {
-    if (handle) {
-      try {
-        await handle.close();
-      } catch (closeErr) {
-        // @ignore-catch — 清理失败不掩盖原始写入错误，已记录 debug
-        logger.debug("kernel: 关闭耐久写入临时句柄失败", {
-          tmpPath,
-          error:
-            closeErr instanceof Error ? closeErr.message : String(closeErr),
-        });
-      }
-    }
-    try {
-      await fsImpl.rm(tmpPath, { force: true });
-    } catch (rmErr) {
-      // @ignore-catch — 清理失败不掩盖原始写入错误，已记录 debug
-      logger.debug("kernel: 清理耐久写入临时文件失败", {
-        tmpPath,
-        error: rmErr instanceof Error ? rmErr.message : String(rmErr),
-      });
-    }
-    throw err;
-  }
-}
-
-/** 代际文件名：v1 保持历史 `events.jsonl`，v2+ 使用 `events.vN.jsonl`（旧代文件不可变） */
-export function eventsFileNameForGeneration(generation: number): string {
-  return generation === 1 ? "events.jsonl" : `events.v${generation}.jsonl`;
-}
-
-async function resolveEventsReadPath(
-  fsImpl: typeof fs,
-  dir: string,
-  generation: number,
-): Promise<{ path: string; compressed: boolean }> {
-  const plain = path.join(dir, eventsFileNameForGeneration(generation));
-  try {
-    await fsImpl.access(plain);
-    return { path: plain, compressed: false };
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-  }
-  const gz = `${plain}.gz`;
-  try {
-    await fsImpl.access(gz);
-    return { path: gz, compressed: true };
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-  }
-  return { path: plain, compressed: false };
-}
-
-async function readMaybeCompressedBuffer(
-  fsImpl: typeof fs,
-  filePath: string,
-): Promise<Buffer> {
-  const plain = await fsImpl.readFile(filePath).catch((err) => {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw err;
-  });
-  if (plain !== null) return plain;
-  const chunks: Buffer[] = [];
-  for await (const chunk of createReadStream(`${filePath}.gz`).pipe(
-    createGunzip(),
-  )) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  }
-  return Buffer.concat(chunks);
 }
 
 /** 进程内同会话写句柄占用表（跨句柄同进程也不能双写） */
@@ -177,7 +89,7 @@ interface WriterLockPayload {
   leaseEpoch: number;
 }
 
-const KERNEL_COORDINATION_LOCK_DIR = ".writer-coordination";
+const KERNEL_COORDINATION_LOCK_DIR = '.writer-coordination';
 const COORDINATION_WAIT_TIMEOUT_MS = 30_000;
 
 async function sleepMs(ms: number): Promise<void> {
@@ -193,10 +105,10 @@ interface CoordinationOwner {
 async function withCoordinationLock<T>(
   dir: string,
   fsImpl: typeof fs,
-  fn: () => Promise<T>,
+  fn: () => Promise<T>
 ): Promise<T> {
   const lockDir = path.join(dir, KERNEL_COORDINATION_LOCK_DIR);
-  const ownerPath = path.join(lockDir, "owner.json");
+  const ownerPath = path.join(lockDir, 'owner.json');
   const owner: CoordinationOwner = {
     pid: process.pid,
     processStartedAt: currentProcessStartedAt(),
@@ -207,14 +119,14 @@ async function withCoordinationLock<T>(
   for (;;) {
     try {
       await fsImpl.mkdir(lockDir);
-      await fsImpl.writeFile(ownerPath, ownerRaw, "utf-8");
+      await fsImpl.writeFile(ownerPath, ownerRaw, 'utf-8');
       break;
     } catch (err) {
       // @ignore-catch — 协调锁获取失败：非 EEXIST 显式重抛，EEXIST 进入等待/回收
-      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
       let stale = false;
       try {
-        const raw = await fsImpl.readFile(ownerPath, "utf-8");
+        const raw = await fsImpl.readFile(ownerPath, 'utf-8');
         try {
           const parsed = JSON.parse(raw) as Partial<WriterLockPayload>;
           stale = !isLockPayloadAlive(parsed);
@@ -224,7 +136,7 @@ async function withCoordinationLock<T>(
         }
       } catch (readErr) {
         // @ignore-catch — 协调锁 owner 暂不可读时继续等待/过期回收
-        if ((readErr as NodeJS.ErrnoException).code === "ENOENT") {
+        if ((readErr as NodeJS.ErrnoException).code === 'ENOENT') {
           try {
             const st = await fsImpl.stat(lockDir);
             stale = Date.now() - st.mtimeMs > COORDINATION_WAIT_TIMEOUT_MS;
@@ -242,7 +154,7 @@ async function withCoordinationLock<T>(
           continue;
         } catch (renameErr) {
           // @ignore-catch — 回收竞争失败继续等待，已记录 debug
-          logger.debug("kernel: 回收陈旧协调锁失败，继续等待", {
+          logger.debug('kernel: 回收陈旧协调锁失败，继续等待', {
             dir,
             error:
               renameErr instanceof Error
@@ -261,14 +173,14 @@ async function withCoordinationLock<T>(
     return await fn();
   } finally {
     try {
-      const current = await fsImpl.readFile(ownerPath, "utf-8");
+      const current = await fsImpl.readFile(ownerPath, 'utf-8');
       if (current === ownerRaw) {
         await fsImpl.rm(lockDir, { recursive: true, force: true });
       }
     } catch (err) {
       // @ignore-catch — 协调锁释放失败不掩盖业务结果，已记录 warn
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-        logger.warn("kernel: 释放协调锁失败", {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        logger.warn('kernel: 释放协调锁失败', {
           dir,
           error: err instanceof Error ? err.message : String(err),
         });
@@ -288,7 +200,7 @@ function currentProcessStartedAt(): number {
  */
 function isLockPayloadAlive(info: Partial<WriterLockPayload>): boolean {
   if (
-    typeof info.pid !== "number" ||
+    typeof info.pid !== 'number' ||
     !Number.isInteger(info.pid) ||
     info.pid <= 0
   ) {
@@ -297,7 +209,7 @@ function isLockPayloadAlive(info: Partial<WriterLockPayload>): boolean {
   if (!isProcessAlive(info.pid)) return false;
   if (info.pid === process.pid) {
     if (
-      typeof info.processStartedAt === "number" &&
+      typeof info.processStartedAt === 'number' &&
       Number.isFinite(info.processStartedAt)
     ) {
       return (
@@ -314,7 +226,7 @@ function isLockPayloadAlive(info: Partial<WriterLockPayload>): boolean {
 
 function sessionDirName(sessionId: string): string {
   // encodeURIComponent 不能处理 "." / ".."；额外加固定前缀避免目录名撞保留名/隐藏文件
-  if (!sessionId || sessionId === "." || sessionId === "..") {
+  if (!sessionId || sessionId === '.' || sessionId === '..') {
     throw new SessionFormatUnsupportedError(`invalid sessionId: ${sessionId}`);
   }
   return `s_${encodeURIComponent(sessionId)}`;
@@ -326,12 +238,12 @@ function isProcessAlive(pid: number): boolean {
     return true;
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
-    logger.debug("kernel: 进程存活探测失败（按信号权限/不存在分类）", {
+    logger.debug('kernel: 进程存活探测失败（按信号权限/不存在分类）', {
       pid,
       code,
     });
     // EPERM = 进程存在但无权限发信号；ESRCH = 不存在
-    return code === "EPERM";
+    return code === 'EPERM';
   }
 }
 
@@ -355,7 +267,7 @@ function parseLogBuffer(buffer: Buffer, sessionId: string): ParsedLog {
       hadTornTail = true;
       break;
     }
-    const line = buffer.subarray(offset, newline).toString("utf-8").trim();
+    const line = buffer.subarray(offset, newline).toString('utf-8').trim();
     offset = newline + 1;
     validBytes = offset;
     if (!line) continue;
@@ -363,7 +275,7 @@ function parseLogBuffer(buffer: Buffer, sessionId: string): ParsedLog {
     if (event.seq !== lastSeq + 1) {
       throw new SessionFormatUnsupportedError(
         `non-contiguous event seq: expected ${lastSeq + 1}, got ${event.seq}`,
-        SESSION_FORMAT_ERROR_KIND.seqGap,
+        SESSION_FORMAT_ERROR_KIND.seqGap
       );
     }
     lastSeq = event.seq;
@@ -385,9 +297,9 @@ const STREAM_CHUNK_BYTES = 64 * 1024;
 
 async function* readHandleChunks(
   fsImpl: typeof fs,
-  filePath: string,
+  filePath: string
 ): AsyncIterable<Buffer> {
-  const handle = await fsImpl.open(filePath, "r");
+  const handle = await fsImpl.open(filePath, 'r');
   try {
     const buffer = Buffer.alloc(STREAM_CHUNK_BYTES);
     let position = 0;
@@ -396,7 +308,7 @@ async function* readHandleChunks(
         buffer,
         0,
         buffer.length,
-        position,
+        position
       );
       if (bytesRead <= 0) break;
       position += bytesRead;
@@ -415,7 +327,7 @@ async function* readCompressedChunks(gzPath: string): AsyncIterable<Buffer> {
 
 async function scanEventChunks(
   chunks: AsyncIterable<Buffer>,
-  sessionId: string,
+  sessionId: string
 ): Promise<StreamScanResult> {
   let carry: Buffer<ArrayBufferLike> = Buffer.alloc(0);
   let absoluteBase = 0;
@@ -435,17 +347,17 @@ async function scanEventChunks(
       const lineBuf = data.subarray(start, newline);
       if (lineBuf.length > STREAM_MAX_LINE_BYTES) {
         throw new SessionFormatUnsupportedError(
-          "event line too large",
-          SESSION_FORMAT_ERROR_KIND.eventTooLarge,
+          'event line too large',
+          SESSION_FORMAT_ERROR_KIND.eventTooLarge
         );
       }
-      const line = lineBuf.toString("utf-8").trim();
+      const line = lineBuf.toString('utf-8').trim();
       if (line) {
         const event = parseEventLine(line, sessionId);
         if (event.seq !== lastSeq + 1) {
           throw new SessionFormatUnsupportedError(
             `non-contiguous event seq: expected ${lastSeq + 1}, got ${event.seq}`,
-            SESSION_FORMAT_ERROR_KIND.seqGap,
+            SESSION_FORMAT_ERROR_KIND.seqGap
           );
         }
         lastSeq = event.seq;
@@ -458,9 +370,9 @@ async function scanEventChunks(
     carry = data.subarray(start);
     if (carry.length > STREAM_MAX_LINE_BYTES) {
       throw new SessionFormatUnsupportedError(
-          "event line too large",
-          SESSION_FORMAT_ERROR_KIND.eventTooLarge,
-        );
+        'event line too large',
+        SESSION_FORMAT_ERROR_KIND.eventTooLarge
+      );
     }
   }
   return {
@@ -475,13 +387,13 @@ async function scanEventChunks(
 async function filesContentEqual(
   fsImpl: typeof fs,
   pathA: string,
-  pathB: string,
+  pathB: string
 ): Promise<boolean> {
   const statA = await fsImpl.stat(pathA);
   const statB = await fsImpl.stat(pathB);
   if (statA.size !== statB.size) return false;
-  const handleA = await fsImpl.open(pathA, "r");
-  const handleB = await fsImpl.open(pathB, "r");
+  const handleA = await fsImpl.open(pathA, 'r');
+  const handleB = await fsImpl.open(pathB, 'r');
   try {
     const bufA = Buffer.alloc(STREAM_CHUNK_BYTES);
     const bufB = Buffer.alloc(STREAM_CHUNK_BYTES);
@@ -494,7 +406,7 @@ async function filesContentEqual(
       if (
         Buffer.compare(
           bufA.subarray(0, readA.bytesRead),
-          bufB.subarray(0, readB.bytesRead),
+          bufB.subarray(0, readB.bytesRead)
         ) !== 0
       ) {
         return false;
@@ -510,19 +422,19 @@ async function filesContentEqual(
 async function scanEventsPathStreaming(
   fsImpl: typeof fs,
   filePath: string,
-  sessionId: string,
+  sessionId: string
 ): Promise<StreamScanResult | null> {
   try {
     await fsImpl.access(filePath);
     return await scanEventChunks(readHandleChunks(fsImpl, filePath), sessionId);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
   }
   const gzPath = `${filePath}.gz`;
   try {
     await fsImpl.access(gzPath);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw err;
   }
   return scanEventChunks(readCompressedChunks(gzPath), sessionId);
@@ -530,17 +442,17 @@ async function scanEventsPathStreaming(
 
 async function readFormatGeneration(
   dir: string,
-  currentGeneration: number,
+  currentGeneration: number
 ): Promise<number> {
   const formatPath = path.join(dir, KERNEL_FORMAT_FILE);
   let raw: string;
   try {
-    raw = await fs.readFile(formatPath, "utf-8");
+    raw = await fs.readFile(formatPath, 'utf-8');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
       throw new SessionFormatUnsupportedError(
-        "missing format.json",
-        SESSION_FORMAT_ERROR_KIND.missingFormat,
+        'missing format.json',
+        SESSION_FORMAT_ERROR_KIND.missingFormat
       );
     }
     throw err;
@@ -550,24 +462,24 @@ async function readFormatGeneration(
     parsed = JSON.parse(raw) as { generation?: unknown };
   } catch {
     throw new SessionFormatUnsupportedError(
-      "invalid format.json",
-      SESSION_FORMAT_ERROR_KIND.invalidFormat,
+      'invalid format.json',
+      SESSION_FORMAT_ERROR_KIND.invalidFormat
     );
   }
   if (
-    typeof parsed.generation !== "number" ||
+    typeof parsed.generation !== 'number' ||
     !Number.isInteger(parsed.generation) ||
     parsed.generation < 1
   ) {
     throw new SessionFormatUnsupportedError(
       `format.json missing/invalid generation: ${String(parsed.generation)}`,
-      SESSION_FORMAT_ERROR_KIND.invalidFormat,
+      SESSION_FORMAT_ERROR_KIND.invalidFormat
     );
   }
   if (parsed.generation > currentGeneration) {
     throw new SessionFormatUnsupportedError(
       `future format generation: ${parsed.generation}`,
-      SESSION_FORMAT_ERROR_KIND.futureFormat,
+      SESSION_FORMAT_ERROR_KIND.futureFormat
     );
   }
   return parsed.generation;
@@ -582,16 +494,16 @@ interface LockHandle {
 
 async function acquireWriterLock(
   dir: string,
-  fsImpl: typeof fs,
+  fsImpl: typeof fs
 ): Promise<LockHandle> {
   return withCoordinationLock(dir, fsImpl, async () => {
     const lockPath = path.join(dir, KERNEL_WRITER_LOCK_FILE);
     let previousEpoch = 0;
     try {
-      const previousRaw = await fsImpl.readFile(lockPath, "utf-8");
+      const previousRaw = await fsImpl.readFile(lockPath, 'utf-8');
       const previous = JSON.parse(previousRaw) as Partial<WriterLockPayload>;
       if (
-        typeof previous.leaseEpoch === "number" &&
+        typeof previous.leaseEpoch === 'number' &&
         Number.isFinite(previous.leaseEpoch)
       ) {
         previousEpoch = previous.leaseEpoch;
@@ -609,9 +521,9 @@ async function acquireWriterLock(
     const payloadRaw = JSON.stringify(payload);
     const tryCreate = async (): Promise<boolean> => {
       try {
-        const fh = await fsImpl.open(lockPath, "wx");
+        const fh = await fsImpl.open(lockPath, 'wx');
         try {
-          await fh.writeFile(payloadRaw, "utf-8");
+          await fh.writeFile(payloadRaw, 'utf-8');
           await fh.sync();
         } finally {
           await fh.close();
@@ -619,7 +531,7 @@ async function acquireWriterLock(
         return true;
       } catch (err) {
         // @ignore-catch — EEXIST 视为已有锁，其它错误显式重抛
-        if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
+        if ((err as NodeJS.ErrnoException).code === 'EEXIST') return false;
         throw err;
       }
     };
@@ -628,26 +540,26 @@ async function acquireWriterLock(
       // 协调锁内只有一个锁操作者：仅当锁记录确认属于已死亡/旧代次写者时才回收
       let staleRaw: string | null = null;
       try {
-        const raw = await fsImpl.readFile(lockPath, "utf-8");
+        const raw = await fsImpl.readFile(lockPath, 'utf-8');
         const info = JSON.parse(raw) as Partial<WriterLockPayload>;
         if (!isLockPayloadAlive(info)) staleRaw = raw;
       } catch (err) {
-        logger.warn("kernel: 锁文件内容无法解析，按仍被占有处理", {
+        logger.warn('kernel: 锁文件内容无法解析，按仍被占有处理', {
           lockPath,
           error: err instanceof Error ? err.message : String(err),
         });
       }
       if (staleRaw !== null) {
         try {
-          const currentRaw = await fsImpl.readFile(lockPath, "utf-8");
+          const currentRaw = await fsImpl.readFile(lockPath, 'utf-8');
           if (currentRaw === staleRaw) {
             await fsImpl.unlink(lockPath);
             created = await tryCreate();
           }
         } catch (err) {
           // @ignore-catch — 陈旧写锁清理失败不吞原始持有事实，已记录 warn
-          if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-            logger.warn("kernel: 清理陈旧写锁失败", {
+          if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+            logger.warn('kernel: 清理陈旧写锁失败', {
               lockPath,
               error: err instanceof Error ? err.message : String(err),
             });
@@ -663,10 +575,10 @@ async function acquireWriterLock(
       lockPath,
       verify: async () => {
         try {
-          return (await fsImpl.readFile(lockPath, "utf-8")) === payloadRaw;
+          return (await fsImpl.readFile(lockPath, 'utf-8')) === payloadRaw;
         } catch (err) {
           // @ignore-catch — 锁文件消失按所有权丢失返回 false，其它错误显式重抛
-          if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+          if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
           throw err;
         }
       },
@@ -674,9 +586,9 @@ async function acquireWriterLock(
         try {
           await withCoordinationLock(dir, fsImpl, async () => {
             try {
-              const raw = await fsImpl.readFile(lockPath, "utf-8");
+              const raw = await fsImpl.readFile(lockPath, 'utf-8');
               if (raw !== payloadRaw) {
-                logger.warn("kernel: 写锁已被其他写者替换，跳过释放", {
+                logger.warn('kernel: 写锁已被其他写者替换，跳过释放', {
                   lockPath,
                 });
                 return;
@@ -684,8 +596,8 @@ async function acquireWriterLock(
               await fsImpl.unlink(lockPath);
             } catch (err) {
               // @ignore-catch — 释放失败不掩盖调用方结果，已记录 warn
-              if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
-              logger.warn("kernel: 释放写锁失败", {
+              if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+              logger.warn('kernel: 释放写锁失败', {
                 lockPath,
                 error: err instanceof Error ? err.message : String(err),
               });
@@ -693,7 +605,7 @@ async function acquireWriterLock(
           });
         } catch (err) {
           // @ignore-catch — 会话目录可能已被持有租约的维护删除（delete），释放安全跳过
-          if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+          if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
           throw err;
         }
       },
@@ -709,19 +621,19 @@ class JsonlSessionWriter implements SessionHandle {
   private fileHandle: Awaited<ReturnType<typeof fs.open>> | null = null;
   /** 写失败/耐久失败后锁存：后续 append 拒绝，需 close 后重新打开校验日志 */
   private writeFailure: Error | null = null;
-  private poisonCode: "SESSION_WRITE_FAILED" | "SESSION_OWNERSHIP_LOST" =
-    "SESSION_WRITE_FAILED";
+  private poisonCode: 'SESSION_WRITE_FAILED' | 'SESSION_OWNERSHIP_LOST' =
+    'SESSION_WRITE_FAILED';
 
   private markOwnershipLost(): void {
-    if (this.writeFailure && this.poisonCode === "SESSION_OWNERSHIP_LOST") {
+    if (this.writeFailure && this.poisonCode === 'SESSION_OWNERSHIP_LOST') {
       return;
     }
     const failure = new Error(`session ownership lost: ${this.sessionId}`);
     this.writeFailure = failure;
-    this.poisonCode = "SESSION_OWNERSHIP_LOST";
+    this.poisonCode = 'SESSION_OWNERSHIP_LOST';
     kernelMetrics.inc(KERNEL_METRIC.writerPoisoned);
     kernelMetrics.inc(KERNEL_METRIC.ownershipLost);
-    logger.warn("kernel: 写锁已被替换，写句柄 fencing 失败并 poison", {
+    logger.warn('kernel: 写锁已被替换，写句柄 fencing 失败并 poison', {
       sessionId: this.sessionId,
     });
   }
@@ -732,7 +644,7 @@ class JsonlSessionWriter implements SessionHandle {
       return await this.lock.verify();
     } catch (err) {
       // @ignore-catch — 校验失败按所有权丢失处理，已记录 warn
-      logger.warn("kernel: 校验写锁所有权失败", {
+      logger.warn('kernel: 校验写锁所有权失败', {
         sessionId: this.sessionId,
         error: err instanceof Error ? err.message : String(err),
       });
@@ -748,7 +660,7 @@ class JsonlSessionWriter implements SessionHandle {
     private readonly onRelease: () => void,
     private readonly chain: SessionFormatChain,
     private readonly currentGeneration: number,
-    private readonly fsImpl: typeof fs,
+    private readonly fsImpl: typeof fs
   ) {
     this.nextSeq = 1;
   }
@@ -759,7 +671,7 @@ class JsonlSessionWriter implements SessionHandle {
       this.fsImpl,
       formatPath,
       JSON.stringify({ generation: this.currentGeneration }),
-      this.dir,
+      this.dir
     );
   }
 
@@ -768,23 +680,23 @@ class JsonlSessionWriter implements SessionHandle {
    * 最后才原子切换 format.json；旧代文件保持不可变，崩溃在任一阶段不会破坏旧代。
    */
   private async openMigrationSourceChunks(
-    fromGeneration: number,
+    fromGeneration: number
   ): Promise<AsyncIterable<Buffer> | null> {
     const oldEventsPath = path.join(
       this.dir,
-      eventsFileNameForGeneration(fromGeneration),
+      eventsFileNameForGeneration(fromGeneration)
     );
     try {
       await this.fsImpl.access(oldEventsPath);
       return readHandleChunks(this.fsImpl, oldEventsPath);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
     }
     const gzPath = `${oldEventsPath}.gz`;
     try {
       await this.fsImpl.access(gzPath);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw err;
     }
     return readCompressedChunks(gzPath);
@@ -795,11 +707,11 @@ class JsonlSessionWriter implements SessionHandle {
     const plan = this.chain.plan(fromGeneration);
     const oldEventsPath = path.join(
       this.dir,
-      eventsFileNameForGeneration(fromGeneration),
+      eventsFileNameForGeneration(fromGeneration)
     );
     const sourceBefore = await migrationSourceSignature(
       this.fsImpl,
-      oldEventsPath,
+      oldEventsPath
     );
     const sourceChunks = await this.openMigrationSourceChunks(fromGeneration);
     const tmpPath = `${this.eventsPath}.migrate.${randomUUID()}.tmp`;
@@ -811,7 +723,7 @@ class JsonlSessionWriter implements SessionHandle {
     let carry: Buffer<ArrayBufferLike> = Buffer.alloc(0);
     let publishedNewTarget = false;
     try {
-      outHandle = await this.fsImpl.open(tmpPath, "w");
+      outHandle = await this.fsImpl.open(tmpPath, 'w');
       if (sourceChunks) {
         let absoluteBase = 0;
         for await (const chunk of sourceChunks) {
@@ -826,26 +738,26 @@ class JsonlSessionWriter implements SessionHandle {
             const lineBuf = data.subarray(start, newline);
             if (lineBuf.length > STREAM_MAX_LINE_BYTES) {
               throw new SessionFormatUnsupportedError(
-          "event line too large",
-          SESSION_FORMAT_ERROR_KIND.eventTooLarge,
-        );
+                'event line too large',
+                SESSION_FORMAT_ERROR_KIND.eventTooLarge
+              );
             }
-            const line = lineBuf.toString("utf-8").trim();
+            const line = lineBuf.toString('utf-8').trim();
             if (line) {
               const event = parseEventLine(line, this.sessionId);
               if (event.seq !== lastSeq + 1) {
                 throw new SessionFormatUnsupportedError(
                   `non-contiguous event seq: expected ${lastSeq + 1}, got ${event.seq}`,
-                  SESSION_FORMAT_ERROR_KIND.seqGap,
+                  SESSION_FORMAT_ERROR_KIND.seqGap
                 );
               }
               let migrated: LiriEvent = event;
               for (const migration of plan) {
                 const next = migration.migrateEvent(migrated);
-                if (!next || typeof next !== "object") {
+                if (!next || typeof next !== 'object') {
                   throw new SessionFormatUnsupportedError(
                     `${migration.name} returned invalid event at seq ${event.seq}`,
-                    SESSION_FORMAT_ERROR_KIND.migrationConfig,
+                    SESSION_FORMAT_ERROR_KIND.migrationConfig
                   );
                 }
                 if (
@@ -854,14 +766,14 @@ class JsonlSessionWriter implements SessionHandle {
                 ) {
                   throw new SessionFormatUnsupportedError(
                     `${migration.name} changed event identity at seq ${event.seq}`,
-                    SESSION_FORMAT_ERROR_KIND.migrationConfig,
+                    SESSION_FORMAT_ERROR_KIND.migrationConfig
                   );
                 }
                 migrated = next;
               }
               const outLine = toEventLine(migrated);
               parseEventLine(outLine, this.sessionId);
-              await outHandle.write(outLine, undefined, "utf-8");
+              await outHandle.write(outLine, undefined, 'utf-8');
               eventCount += 1;
               lastSeq = event.seq;
             }
@@ -872,14 +784,14 @@ class JsonlSessionWriter implements SessionHandle {
           carry = data.subarray(start);
           if (carry.length > STREAM_MAX_LINE_BYTES) {
             throw new SessionFormatUnsupportedError(
-          "event line too large",
-          SESSION_FORMAT_ERROR_KIND.eventTooLarge,
-        );
+              'event line too large',
+              SESSION_FORMAT_ERROR_KIND.eventTooLarge
+            );
           }
         }
       }
       if (carry.length > 0) {
-        logger.warn("kernel: 旧代日志存在物理尾半行，迁移时丢弃尾部半行", {
+        logger.warn('kernel: 旧代日志存在物理尾半行，迁移时丢弃尾部半行', {
           sessionId: this.sessionId,
           fromGeneration,
           validBytes,
@@ -891,12 +803,12 @@ class JsonlSessionWriter implements SessionHandle {
       outHandle = null;
       const sourceAfter = await migrationSourceSignature(
         this.fsImpl,
-        oldEventsPath,
+        oldEventsPath
       );
       if (sourceAfter !== sourceBefore) {
         throw new SessionFormatUnsupportedError(
           `migration source changed during migration: v${fromGeneration}`,
-          SESSION_FORMAT_ERROR_KIND.sourceDrift,
+          SESSION_FORMAT_ERROR_KIND.sourceDrift
         );
       }
       let targetExists = false;
@@ -904,13 +816,13 @@ class JsonlSessionWriter implements SessionHandle {
         await this.fsImpl.access(this.eventsPath);
         targetExists = true;
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
       }
       if (targetExists) {
         if (!(await filesContentEqual(this.fsImpl, this.eventsPath, tmpPath))) {
           throw new SessionFormatUnsupportedError(
             `migration target already exists with different content: v${this.currentGeneration}`,
-            SESSION_FORMAT_ERROR_KIND.targetConflict,
+            SESSION_FORMAT_ERROR_KIND.targetConflict
           );
         }
         await this.fsImpl.rm(tmpPath, { force: true });
@@ -928,7 +840,7 @@ class JsonlSessionWriter implements SessionHandle {
             .rm(this.eventsPath, { force: true })
             .catch(() => undefined);
           await syncDirectory(this.dir, this.fsImpl).catch(() => undefined);
-          logger.warn("kernel: format.json 切换失败，已回收新代文件", {
+          logger.warn('kernel: format.json 切换失败，已回收新代文件', {
             sessionId: this.sessionId,
             fromGeneration,
             toGeneration: this.currentGeneration,
@@ -937,7 +849,7 @@ class JsonlSessionWriter implements SessionHandle {
         }
         throw err;
       }
-      logger.info("kernel: 会话日志格式已迁移并发布新代", {
+      logger.info('kernel: 会话日志格式已迁移并发布新代', {
         sessionId: this.sessionId,
         fromGeneration,
         toGeneration: this.currentGeneration,
@@ -961,13 +873,15 @@ class JsonlSessionWriter implements SessionHandle {
       try {
         storedGeneration = await readFormatGeneration(
           this.dir,
-          this.currentGeneration,
+          this.currentGeneration
         );
       } catch (err) {
-        if (!(
-          err instanceof SessionFormatUnsupportedError &&
-          err.reason === "missing format.json"
-        )) {
+        if (
+          !(
+            err instanceof SessionFormatUnsupportedError &&
+            err.reason === 'missing format.json'
+          )
+        ) {
           throw err;
         }
       }
@@ -981,7 +895,7 @@ class JsonlSessionWriter implements SessionHandle {
       } else if (storedGeneration > this.currentGeneration) {
         throw new SessionFormatUnsupportedError(
           `future format generation: ${storedGeneration}`,
-          SESSION_FORMAT_ERROR_KIND.futureFormat,
+          SESSION_FORMAT_ERROR_KIND.futureFormat
         );
       }
 
@@ -991,14 +905,14 @@ class JsonlSessionWriter implements SessionHandle {
         for (const name of entries) {
           if (
             name.startsWith(`${path.basename(this.eventsPath)}.decompress.`) &&
-            name.endsWith(".tmp")
+            name.endsWith('.tmp')
           ) {
             try {
               await this.fsImpl.rm(path.join(this.dir, name), { force: true });
               kernelMetrics.inc(KERNEL_METRIC.staleTempCleaned);
             } catch (rmErr) {
               // @ignore-catch — 单个陈旧解压临时文件清理失败不阻断写打开
-              logger.debug("kernel: 清理陈旧解压临时文件失败", {
+              logger.debug('kernel: 清理陈旧解压临时文件失败', {
                 sessionId: this.sessionId,
                 name,
                 error: rmErr instanceof Error ? rmErr.message : String(rmErr),
@@ -1008,7 +922,7 @@ class JsonlSessionWriter implements SessionHandle {
         }
       } catch (err) {
         // @ignore-catch — 目录枚举失败不阻断写打开，保留后续解压/校验主流程
-        logger.debug("kernel: 枚举解压临时文件失败", {
+        logger.debug('kernel: 枚举解压临时文件失败', {
           sessionId: this.sessionId,
           error: err instanceof Error ? err.message : String(err),
         });
@@ -1017,7 +931,7 @@ class JsonlSessionWriter implements SessionHandle {
       try {
         await this.fsImpl.access(this.eventsPath);
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
           const gzPath = `${this.eventsPath}.gz`;
           try {
             await this.fsImpl.access(gzPath);
@@ -1025,9 +939,9 @@ class JsonlSessionWriter implements SessionHandle {
             await pipeline(
               createReadStream(gzPath),
               createGunzip(),
-              createWriteStream(tmpPlain),
+              createWriteStream(tmpPlain)
             );
-            const h = await this.fsImpl.open(tmpPlain, "r+");
+            const h = await this.fsImpl.open(tmpPlain, 'r+');
             try {
               await h.sync();
             } finally {
@@ -1038,7 +952,7 @@ class JsonlSessionWriter implements SessionHandle {
             await this.fsImpl.rm(`${gzPath}.index.json`, { force: true });
             await syncDirectory(this.dir, this.fsImpl);
           } catch (decompressErr) {
-            if ((decompressErr as NodeJS.ErrnoException).code !== "ENOENT") {
+            if ((decompressErr as NodeJS.ErrnoException).code !== 'ENOENT') {
               throw decompressErr;
             }
           }
@@ -1049,7 +963,7 @@ class JsonlSessionWriter implements SessionHandle {
       let parsed = await scanEventsPathStreaming(
         this.fsImpl,
         this.eventsPath,
-        this.sessionId,
+        this.sessionId
       );
       const logExisted = parsed !== null;
       if (parsed === null) {
@@ -1066,13 +980,13 @@ class JsonlSessionWriter implements SessionHandle {
         // 只截断物理尾半行；中部损坏已由流式解析抛错 fail-closed
         await this.fsImpl.truncate(this.eventsPath, parsed.validBytes);
         kernelMetrics.inc(KERNEL_METRIC.tornTailTruncated);
-        logger.warn("kernel: 已截断物理尾半行（torn-tail）", {
+        logger.warn('kernel: 已截断物理尾半行（torn-tail）', {
           sessionId: this.sessionId,
           validBytes: parsed.validBytes,
           hadBytes: parsed.totalBytes,
         });
       }
-      this.fileHandle = await this.fsImpl.open(this.eventsPath, "a");
+      this.fileHandle = await this.fsImpl.open(this.eventsPath, 'a');
       if (parsed.hadTornTail) {
         await this.fileHandle.sync();
         await syncDirectory(this.dir, this.fsImpl);
@@ -1097,30 +1011,30 @@ class JsonlSessionWriter implements SessionHandle {
       if (this.closed || !this.fileHandle) {
         return {
           ok: false,
-          code: "SESSION_READ_ONLY",
-          message: "session handle is closed",
+          code: 'SESSION_READ_ONLY',
+          message: 'session handle is closed',
         };
       }
       const eventType = event.type as LiriEventType;
       if (!KNOWN_SESSION_EVENT_TYPES.has(eventType)) {
         throw new SessionFormatUnsupportedError(
           `unknown event type: ${String(event.type)}`,
-          SESSION_FORMAT_ERROR_KIND.unknownEvent,
+          SESSION_FORMAT_ERROR_KIND.unknownEvent
         );
       }
       const refusal = eventFormatVersionRefusal(event.schemaVersion);
       if (refusal) {
         throw new SessionFormatUnsupportedError(
           refusal,
-          SESSION_FORMAT_ERROR_KIND.unsupportedSchema,
+          SESSION_FORMAT_ERROR_KIND.unsupportedSchema
         );
       }
-      if (typeof event.time !== "number" || !Number.isFinite(event.time)) {
+      if (typeof event.time !== 'number' || !Number.isFinite(event.time)) {
         kernelMetrics.inc(KERNEL_METRIC.appendRejected);
         return {
           ok: false,
-          code: "SESSION_INVARIANT_VIOLATION",
-          message: "event time must be a finite number",
+          code: 'SESSION_INVARIANT_VIOLATION',
+          message: 'event time must be a finite number',
         };
       }
       if (!(await this.verifyOwnership())) {
@@ -1128,7 +1042,7 @@ class JsonlSessionWriter implements SessionHandle {
         kernelMetrics.inc(KERNEL_METRIC.appendRejected);
         return {
           ok: false,
-          code: "SESSION_OWNERSHIP_LOST",
+          code: 'SESSION_OWNERSHIP_LOST',
           message: this.writeFailure!.message,
         };
       }
@@ -1146,17 +1060,17 @@ class JsonlSessionWriter implements SessionHandle {
       } catch (err) {
         const failure = err instanceof Error ? err : new Error(String(err));
         this.writeFailure = failure;
-        this.poisonCode = "SESSION_WRITE_FAILED";
+        this.poisonCode = 'SESSION_WRITE_FAILED';
         kernelMetrics.inc(KERNEL_METRIC.appendRejected);
         kernelMetrics.inc(KERNEL_METRIC.writerPoisoned);
-        logger.warn("kernel: 事件写失败，写句柄已 poison", {
+        logger.warn('kernel: 事件写失败，写句柄已 poison', {
           sessionId: this.sessionId,
           seq,
           error: failure.message,
         });
         return {
           ok: false,
-          code: "SESSION_WRITE_FAILED",
+          code: 'SESSION_WRITE_FAILED',
           message: failure.message,
         };
       }
@@ -1166,7 +1080,7 @@ class JsonlSessionWriter implements SessionHandle {
     const next = this.writeChain.then(run, run);
     this.writeChain = next.then(
       () => undefined,
-      () => undefined,
+      () => undefined
     );
     return next;
   }
@@ -1189,10 +1103,10 @@ class JsonlSessionWriter implements SessionHandle {
       } catch (err) {
         const failure = err instanceof Error ? err : new Error(String(err));
         this.writeFailure = failure;
-        this.poisonCode = "SESSION_WRITE_FAILED";
+        this.poisonCode = 'SESSION_WRITE_FAILED';
         kernelMetrics.inc(KERNEL_METRIC.durabilityFlushFailed);
         kernelMetrics.inc(KERNEL_METRIC.writerPoisoned);
-        logger.warn("kernel: 事件日志 fsync 失败，写句柄已 poison", {
+        logger.warn('kernel: 事件日志 fsync 失败，写句柄已 poison', {
           sessionId: this.sessionId,
           error: failure.message,
         });
@@ -1224,7 +1138,7 @@ class JsonlSessionWriter implements SessionHandle {
       try {
         await this.fileHandle.close();
       } catch (err) {
-        logger.warn("kernel: 关闭事件文件句柄失败", {
+        logger.warn('kernel: 关闭事件文件句柄失败', {
           sessionId: this.sessionId,
           error: err instanceof Error ? err.message : String(err),
         });
@@ -1242,13 +1156,13 @@ class JsonlSessionWriter implements SessionHandle {
 async function readLastSeqFromTail(
   fsImpl: typeof fs,
   filePath: string,
-  sessionId: string,
+  sessionId: string
 ): Promise<number> {
-  if (!filePath.endsWith(".gz")) {
+  if (!filePath.endsWith('.gz')) {
     try {
       await fsImpl.access(filePath);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
         const gzPath = `${filePath}.gz`;
         try {
           await fsImpl.access(gzPath);
@@ -1256,7 +1170,7 @@ async function readLastSeqFromTail(
           if (indexed) return indexed.lastSeq;
           return readLastSeqFromCompressed(gzPath, sessionId);
         } catch (gzErr) {
-          if ((gzErr as NodeJS.ErrnoException).code === "ENOENT") return 0;
+          if ((gzErr as NodeJS.ErrnoException).code === 'ENOENT') return 0;
           throw gzErr;
         }
       }
@@ -1271,11 +1185,11 @@ async function readLastSeqFromTail(
   try {
     st = await fsImpl.stat(filePath);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return 0;
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 0;
     throw err;
   }
   if (st.size === 0) return 0;
-  const handle = await fsImpl.open(filePath, "r");
+  const handle = await fsImpl.open(filePath, 'r');
   try {
     let position = st.size;
     const chunks: Buffer[] = [];
@@ -1288,13 +1202,13 @@ async function readLastSeqFromTail(
       await handle.read(buf, 0, len, position);
       chunks.unshift(buf);
       total += len;
-      const text = Buffer.concat(chunks).toString("utf-8");
-      const end = text.endsWith("\n")
+      const text = Buffer.concat(chunks).toString('utf-8');
+      const end = text.endsWith('\n')
         ? text.length
-        : text.lastIndexOf("\n") + 1;
+        : text.lastIndexOf('\n') + 1;
       if (end > 0) {
-        const body = text.slice(0, end).replace(/\n+$/g, "");
-        const lastNl = body.lastIndexOf("\n");
+        const body = text.slice(0, end).replace(/\n+$/g, '');
+        const lastNl = body.lastIndexOf('\n');
         const line = (lastNl >= 0 ? body.slice(lastNl + 1) : body).trim();
         if (line) {
           try {
@@ -1309,8 +1223,8 @@ async function readLastSeqFromTail(
       if (position === 0) return 0;
       if (total >= maxTailBytes) {
         throw new SessionFormatUnsupportedError(
-          "tail event line too large",
-          SESSION_FORMAT_ERROR_KIND.eventTooLarge,
+          'tail event line too large',
+          SESSION_FORMAT_ERROR_KIND.eventTooLarge
         );
       }
     }
@@ -1322,21 +1236,21 @@ async function readLastSeqFromTail(
 
 async function readLastSeqFromCompressed(
   gzPath: string,
-  sessionId: string,
+  sessionId: string
 ): Promise<number> {
-  const decoder = new StringDecoder("utf8");
-  let pending = "";
+  const decoder = new StringDecoder('utf8');
+  let pending = '';
   let lastSeq = 0;
   let tailLine: string | null = null;
   for await (const chunk of createReadStream(gzPath).pipe(createGunzip())) {
     const text = pending + decoder.write(chunk as Buffer);
     let start = 0;
-    let nl = text.indexOf("\n", start);
+    let nl = text.indexOf('\n', start);
     while (nl !== -1) {
       const line = text.slice(start, nl).trim();
       start = nl + 1;
       if (line) tailLine = line;
-      nl = text.indexOf("\n", start);
+      nl = text.indexOf('\n', start);
     }
     pending = text.slice(start);
   }
@@ -1355,16 +1269,16 @@ class JsonlSessionReader implements SessionReader {
     private readonly eventsPath: string,
     private readonly preloadedEvents?: readonly LiriEvent[],
     private readonly compressed: boolean = false,
-    private readonly fsImpl: typeof fs = fs,
+    private readonly fsImpl: typeof fs = fs
   ) {}
 
   private async *iteratePath(
     filePath: string,
-    compressed: boolean,
+    compressed: boolean
   ): AsyncIterable<LiriEvent> {
     await this.fsImpl.access(filePath);
-    const decoder = new StringDecoder("utf8");
-    let pending = "";
+    const decoder = new StringDecoder('utf8');
+    let pending = '';
     let lastSeq = 0;
     const maxLineBytes = 16 * 1024 * 1024;
     const stream = compressed
@@ -1373,34 +1287,34 @@ class JsonlSessionReader implements SessionReader {
     for await (const chunk of stream) {
       const text = pending + decoder.write(chunk as Buffer);
       let start = 0;
-      let newline = text.indexOf("\n", start);
+      let newline = text.indexOf('\n', start);
       while (newline !== -1) {
         const line = text.slice(start, newline).trim();
         start = newline + 1;
         if (line) {
-          if (Buffer.byteLength(line, "utf-8") > maxLineBytes) {
+          if (Buffer.byteLength(line, 'utf-8') > maxLineBytes) {
             throw new SessionFormatUnsupportedError(
-          "event line too large",
-          SESSION_FORMAT_ERROR_KIND.eventTooLarge,
-        );
+              'event line too large',
+              SESSION_FORMAT_ERROR_KIND.eventTooLarge
+            );
           }
           const event = parseEventLine(line, this.sessionId);
           if (event.seq !== lastSeq + 1) {
             throw new SessionFormatUnsupportedError(
               `non-contiguous event seq: expected ${lastSeq + 1}, got ${event.seq}`,
-              SESSION_FORMAT_ERROR_KIND.seqGap,
+              SESSION_FORMAT_ERROR_KIND.seqGap
             );
           }
           lastSeq = event.seq;
           yield event;
         }
-        newline = text.indexOf("\n", start);
+        newline = text.indexOf('\n', start);
       }
       pending = text.slice(start);
-      if (Buffer.byteLength(pending, "utf-8") > maxLineBytes) {
+      if (Buffer.byteLength(pending, 'utf-8') > maxLineBytes) {
         throw new SessionFormatUnsupportedError(
-          "event line too large",
-          SESSION_FORMAT_ERROR_KIND.eventTooLarge,
+          'event line too large',
+          SESSION_FORMAT_ERROR_KIND.eventTooLarge
         );
       }
     }
@@ -1408,12 +1322,12 @@ class JsonlSessionReader implements SessionReader {
     // 只读句柄绝不改盘：仅最终物理尾半行忽略；已提交区域坏行已在上面 fail-closed
     if (
       pending.trim().length > 0 &&
-      Buffer.byteLength(pending, "utf-8") > maxLineBytes
+      Buffer.byteLength(pending, 'utf-8') > maxLineBytes
     ) {
       throw new SessionFormatUnsupportedError(
-          "event line too large",
-          SESSION_FORMAT_ERROR_KIND.eventTooLarge,
-        );
+        'event line too large',
+        SESSION_FORMAT_ERROR_KIND.eventTooLarge
+      );
     }
   }
 
@@ -1436,7 +1350,7 @@ class JsonlSessionReader implements SessionReader {
       try {
         for await (const event of this.iteratePath(
           candidate.path,
-          candidate.compressed,
+          candidate.compressed
         )) {
           yieldedInAttempt = true;
           yieldedAny = true;
@@ -1444,7 +1358,7 @@ class JsonlSessionReader implements SessionReader {
         }
         return;
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
           if (yieldedInAttempt || yieldedAny) throw err;
           if (i === candidates.length - 1) return;
           continue;
@@ -1491,16 +1405,14 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
 
   constructor(
     private readonly rootDir: string,
-    options: JsonlSessionPersistenceOptions = {},
+    options: JsonlSessionPersistenceOptions = {}
   ) {
     this.currentGeneration =
       options.currentGeneration ?? SESSION_FORMAT_GENERATION;
     this.chain = compileSessionFormatChain(
       this.currentGeneration,
       options.migrations ??
-        (this.currentGeneration >= 2
-          ? [...SESSION_FORMAT_V2_MIGRATIONS]
-          : []),
+        (this.currentGeneration >= 2 ? [...SESSION_FORMAT_V2_MIGRATIONS] : [])
     );
     this.fsImpl = options.fs ?? fs;
   }
@@ -1511,7 +1423,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
 
   async openForWrite(
     sessionId: string,
-    _options?: { create?: boolean },
+    _options?: { create?: boolean }
   ): Promise<SessionHandle> {
     const dir = this.dirFor(sessionId);
     if (activeWriters.has(dir)) {
@@ -1527,7 +1439,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       () => activeWriters.delete(dir),
       this.chain,
       this.currentGeneration,
-      this.fsImpl,
+      this.fsImpl
     );
     try {
       await writer.init();
@@ -1545,24 +1457,24 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       if (!st.isDirectory()) throw new SessionNotFoundError(sessionId);
     } catch (err) {
       if (err instanceof SessionNotFoundError) throw err;
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
         throw new SessionNotFoundError(sessionId);
       }
       throw err;
     }
     const storedGeneration = await readFormatGeneration(
       dir,
-      this.currentGeneration,
+      this.currentGeneration
     );
     const currentEventsPath = path.join(
       dir,
-      eventsFileNameForGeneration(this.currentGeneration),
+      eventsFileNameForGeneration(this.currentGeneration)
     );
     if (storedGeneration === this.currentGeneration) {
       const resolved = await resolveEventsReadPath(
         this.fsImpl,
         dir,
-        this.currentGeneration,
+        this.currentGeneration
       );
       return new JsonlSessionReader(
         sessionId,
@@ -1570,26 +1482,26 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
         resolved.path,
         undefined,
         resolved.compressed,
-        this.fsImpl,
+        this.fsImpl
       );
     }
     // 只读迁移：在内存中按相邻链转换旧代事件，不修改旧文件/不发布新代。
     // 以源文件 stat 签名做单飞/缓存；源文件变化后签名失效并重新准备。
     const oldEventsPath = path.join(
       dir,
-      eventsFileNameForGeneration(storedGeneration),
+      eventsFileNameForGeneration(storedGeneration)
     );
     let sourcePath = oldEventsPath;
     let sourceStat;
     try {
       sourceStat = await this.fsImpl.stat(oldEventsPath);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
       sourcePath = `${oldEventsPath}.gz`;
       try {
         sourceStat = await this.fsImpl.stat(sourcePath);
       } catch (gzErr) {
-        if ((gzErr as NodeJS.ErrnoException).code !== "ENOENT") throw gzErr;
+        if ((gzErr as NodeJS.ErrnoException).code !== 'ENOENT') throw gzErr;
         sourceStat = null;
       }
     }
@@ -1607,16 +1519,16 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
           try {
             oldBuffer = await readMaybeCompressedBuffer(
               this.fsImpl,
-              oldEventsPath,
+              oldEventsPath
             );
           } catch (err) {
-            if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+            if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
             oldBuffer = Buffer.alloc(0);
           }
           const parsed = parseLogBuffer(oldBuffer, sessionId);
           const migrated = this.chain.migrateEvents(
             parsed.events,
-            storedGeneration,
+            storedGeneration
           );
           const entry = { signature, migrated };
           const current = this.preparedReadMigrations.get(cacheKey);
@@ -1625,8 +1537,9 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
             this.preparedReadMigrations.set(cacheKey, entry);
             const maxPrepared = 16;
             while (this.preparedReadMigrations.size > maxPrepared) {
-              const oldest = this.preparedReadMigrations.keys().next()
-                .value as string | undefined;
+              const oldest = this.preparedReadMigrations.keys().next().value as
+                | string
+                | undefined;
               if (oldest === undefined) break;
               this.preparedReadMigrations.delete(oldest);
             }
@@ -1650,7 +1563,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       currentEventsPath,
       prepared.migrated,
       false,
-      this.fsImpl,
+      this.fsImpl
     );
   }
 
@@ -1660,7 +1573,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
    */
   async withSessionWriteLease<T>(
     sessionId: string,
-    fn: () => Promise<T>,
+    fn: () => Promise<T>
   ): Promise<T> {
     const dir = this.dirFor(sessionId);
     try {
@@ -1668,7 +1581,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       if (!st.isDirectory()) throw new SessionNotFoundError(sessionId);
     } catch (err) {
       if (err instanceof SessionNotFoundError) throw err;
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
         throw new SessionNotFoundError(sessionId);
       }
       throw err;
@@ -1697,19 +1610,19 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       if (!st.isDirectory()) throw new SessionNotFoundError(sessionId);
     } catch (err) {
       if (err instanceof SessionNotFoundError) throw err;
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
         throw new SessionNotFoundError(sessionId);
       }
       throw err;
     }
     const storedGeneration = await readFormatGeneration(
       dir,
-      this.currentGeneration,
+      this.currentGeneration
     );
     this.chain.plan(storedGeneration);
     const eventsPath = path.join(
       dir,
-      eventsFileNameForGeneration(storedGeneration),
+      eventsFileNameForGeneration(storedGeneration)
     );
     let lastSeq = 0;
     let sizeBytes = 0;
@@ -1717,12 +1630,12 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       const st = await this.fsImpl.stat(eventsPath);
       sizeBytes = st.size;
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
         try {
           const gz = await this.fsImpl.stat(`${eventsPath}.gz`);
           sizeBytes = gz.size;
         } catch (gzErr) {
-          if ((gzErr as NodeJS.ErrnoException).code !== "ENOENT") throw gzErr;
+          if ((gzErr as NodeJS.ErrnoException).code !== 'ENOENT') throw gzErr;
         }
       } else {
         throw err;
@@ -1731,7 +1644,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     try {
       lastSeq = await readLastSeqFromTail(this.fsImpl, eventsPath, sessionId);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
     }
     return {
       sessionId,
@@ -1755,19 +1668,19 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       if (!st.isDirectory()) throw new SessionNotFoundError(sessionId);
     } catch (err) {
       if (err instanceof SessionNotFoundError) throw err;
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
         throw new SessionNotFoundError(sessionId);
       }
       throw err;
     }
     const storedGeneration = await readFormatGeneration(
       dir,
-      this.currentGeneration,
+      this.currentGeneration
     );
     this.chain.plan(storedGeneration);
     const storedEventsPath = path.join(
       dir,
-      eventsFileNameForGeneration(storedGeneration),
+      eventsFileNameForGeneration(storedGeneration)
     );
     let eventCount = 0;
     let lastSeq = 0;
@@ -1775,7 +1688,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       const scanned = await scanEventsPathStreaming(
         this.fsImpl,
         storedEventsPath,
-        sessionId,
+        sessionId
       );
       if (scanned !== null) {
         eventCount = scanned.eventCount;
@@ -1786,13 +1699,13 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       try {
         buffer = await readMaybeCompressedBuffer(this.fsImpl, storedEventsPath);
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
         buffer = Buffer.alloc(0);
       }
       const parsed = parseLogBuffer(buffer, sessionId);
       const migrated = this.chain.migrateEvents(
         parsed.events,
-        storedGeneration,
+        storedGeneration
       );
       eventCount = migrated.length;
       lastSeq = migrated.length > 0 ? migrated[migrated.length - 1].seq : 0;
@@ -1800,7 +1713,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     try {
       const formatRaw = await this.fsImpl.readFile(
         path.join(dir, KERNEL_FORMAT_FILE),
-        "utf-8",
+        'utf-8'
       );
       const manifest = verifyFormatManifest({
         generation: storedGeneration,
@@ -1811,13 +1724,13 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       if (!manifest.valid) {
         throw new SessionFormatUnsupportedError(
           `format manifest mismatch: ${manifest.reason}`,
-          SESSION_FORMAT_ERROR_KIND.manifestMismatch,
+          SESSION_FORMAT_ERROR_KIND.manifestMismatch
         );
       }
     } catch (err) {
       if (
         err instanceof SessionFormatUnsupportedError ||
-        (err as NodeJS.ErrnoException).code !== "ENOENT"
+        (err as NodeJS.ErrnoException).code !== 'ENOENT'
       ) {
         throw err;
       }
@@ -1827,11 +1740,11 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     if (!currentFileExists) {
       try {
         await this.fsImpl.access(
-          path.join(dir, eventsFileNameForGeneration(this.currentGeneration)),
+          path.join(dir, eventsFileNameForGeneration(this.currentGeneration))
         );
         currentFileExists = true;
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
       }
     }
     return {
@@ -1847,7 +1760,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
   async rollbackGeneration(
     sessionId: string,
     targetGeneration: number,
-    options: { apply?: boolean } = {},
+    options: { apply?: boolean } = {}
   ): Promise<{
     sessionId: string;
     fromGeneration: number;
@@ -1861,7 +1774,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
       if (!st.isDirectory()) throw new SessionNotFoundError(sessionId);
     } catch (err) {
       if (err instanceof SessionNotFoundError) throw err;
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
         throw new SessionNotFoundError(sessionId);
       }
       throw err;
@@ -1869,31 +1782,31 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     if (!Number.isInteger(targetGeneration) || targetGeneration < 1) {
       throw new SessionFormatUnsupportedError(
         `invalid target generation: ${String(targetGeneration)}`,
-        SESSION_FORMAT_ERROR_KIND.migrationConfig,
+        SESSION_FORMAT_ERROR_KIND.migrationConfig
       );
     }
     const storedGeneration = await readFormatGeneration(
       dir,
-      this.currentGeneration,
+      this.currentGeneration
     );
     if (targetGeneration >= storedGeneration) {
       throw new SessionFormatUnsupportedError(
         `target generation v${targetGeneration} must be older than stored v${storedGeneration}`,
-        SESSION_FORMAT_ERROR_KIND.targetConflict,
+        SESSION_FORMAT_ERROR_KIND.targetConflict
       );
     }
     const targetPath = path.join(
       dir,
-      eventsFileNameForGeneration(targetGeneration),
+      eventsFileNameForGeneration(targetGeneration)
     );
     let targetBuffer: Buffer;
     try {
       targetBuffer = await readMaybeCompressedBuffer(this.fsImpl, targetPath);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
         throw new SessionFormatUnsupportedError(
           `target generation events file missing: v${targetGeneration}`,
-          SESSION_FORMAT_ERROR_KIND.missingFormat,
+          SESSION_FORMAT_ERROR_KIND.missingFormat
         );
       }
       throw err;
@@ -1910,12 +1823,12 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     return this.withSessionWriteLease(sessionId, async () => {
       const currentGenerationAtApply = await readFormatGeneration(
         dir,
-        this.currentGeneration,
+        this.currentGeneration
       );
       if (currentGenerationAtApply !== storedGeneration) {
         throw new SessionFormatUnsupportedError(
           `format generation changed during rollback: ${currentGenerationAtApply} != ${storedGeneration}`,
-          SESSION_FORMAT_ERROR_KIND.targetConflict,
+          SESSION_FORMAT_ERROR_KIND.targetConflict
         );
       }
       const formatPath = path.join(dir, KERNEL_FORMAT_FILE);
@@ -1925,7 +1838,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
         this.fsImpl,
         formatPath,
         JSON.stringify({ generation: targetGeneration }, null, 2),
-        dir,
+        dir
       );
       return {
         sessionId,
@@ -1946,7 +1859,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
         return;
       }
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
       throw err;
     }
     await this.withSessionWriteLease(sessionId, async () => {
@@ -1963,7 +1876,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
         await this.fsImpl.rm(dir, { recursive: true, force: true });
         await clearMaintenanceJournal(journalPath);
       } catch (err) {
-        logger.warn("kernel: 删除会话失败，保留 delete journal 供诊断", {
+        logger.warn('kernel: 删除会话失败，保留 delete journal 供诊断', {
           sessionId,
           error: err instanceof Error ? err.message : String(err),
         });
@@ -1977,18 +1890,18 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
     try {
       entries = await fs.readdir(this.rootDir);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
       throw err;
     }
     const result: SessionSummaryView[] = [];
     for (const entry of entries) {
-      if (!entry.startsWith("s_")) continue;
+      if (!entry.startsWith('s_')) continue;
       const sessionId = decodeURIComponent(entry.slice(2));
       const dir = path.join(this.rootDir, entry);
       try {
         const storedGeneration = await readFormatGeneration(
           dir,
-          this.currentGeneration,
+          this.currentGeneration
         );
         this.chain.plan(storedGeneration);
         let lastSeq = 0;
@@ -1996,10 +1909,10 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
           lastSeq = await readLastSeqFromTail(
             this.fsImpl,
             path.join(dir, eventsFileNameForGeneration(storedGeneration)),
-            sessionId,
+            sessionId
           );
         } catch (err) {
-          if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+          if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
         }
         result.push({
           sessionId,
@@ -2007,7 +1920,7 @@ export class JsonlSessionPersistence implements SessionPersistencePort {
           lastSeq,
         });
       } catch (err) {
-        logger.warn("kernel: 跳过不可读会话目录", {
+        logger.warn('kernel: 跳过不可读会话目录', {
           entry,
           error: err instanceof Error ? err.message : String(err),
         });

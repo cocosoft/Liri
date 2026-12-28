@@ -73,9 +73,7 @@ import {
 // `ruleLabel` 已搬到 `manager/moduleScope`，此处保留**同名转出**，导出面不变。
 export { ruleLabel } from './manager/moduleScope';
 
-
 const logger = getLogger('permission:manager');
-
 
 /**
  * 权限管理器类
@@ -290,7 +288,6 @@ export class PermissionManager {
         this.checkFineGrainedRules(toolName, userId, roles, sessionId),
     };
   }
-
 
   /**
    * 设置权限模式
@@ -668,7 +665,8 @@ export function isCallAllowedByPersistedRules(
   sessionId?: string
 ): boolean {
   try {
-    const target = checker ?? PermissionManager.getInstance().getPermissionChecker();
+    const target =
+      checker ?? PermissionManager.getInstance().getPermissionChecker();
     return target.isToolAllowed(toolName, {
       input,
       workspaceRoots,

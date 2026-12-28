@@ -172,7 +172,9 @@ describe('门禁：workflow_templates 的读写 SQL 不许漏 owner_key；快照
 
     // 快照按 owner 分桶（防同租户交替 list 串读）
     expect(src).toContain('snapshotByOwner');
-    expect(src).toContain('snapshotByOwner.get(this.owner()) ?? []');
+    expect(src).toContain(
+      'snapshotByOwner.get(getRequestPrincipalKey()) ?? []'
+    );
 
     // 单例按租户分桶 + 删租户时释放
     expect(src).toContain('scopedInstances');

@@ -34,17 +34,18 @@ export type ExternalEventIntakeResult =
   | { ok: false; reason: ExternalEventRejectReason };
 
 /** 拒绝原因 → HTTP 状态码（唯一映射点，handler 不重复判断） */
-export const REJECT_STATUS: Readonly<Record<ExternalEventRejectReason, number>> =
-  {
-    secret_not_configured: 503,
-    bad_signature: 401,
-    invalid_body: 400,
-    missing_event_id: 400,
-    payload_too_large: 413,
-    duplicate: 409,
-    rate_limited: 429,
-    not_delivered: 503,
-  };
+export const REJECT_STATUS: Readonly<
+  Record<ExternalEventRejectReason, number>
+> = {
+  secret_not_configured: 503,
+  bad_signature: 401,
+  invalid_body: 400,
+  missing_event_id: 400,
+  payload_too_large: 413,
+  duplicate: 409,
+  rate_limited: 429,
+  not_delivered: 503,
+};
 
 /** 受理参数（缺省值集中在此；密钥由装配处从 env 读取） */
 export interface ExternalEventIntakeConfig {

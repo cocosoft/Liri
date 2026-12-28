@@ -68,10 +68,7 @@ export const DEFAULT_UNKNOWN_COMMAND_LOG_MAX_BYTES = 5 * 1024 * 1024;
 export type UnknownCommandShell = 'bash' | 'pwsh' | 'cmd';
 
 /** 归因：为什么这条调用需要审批（当前采样点只有分类器兜底） */
-export type UnknownCommandBlockedBy =
-  | 'rule'
-  | 'classifier'
-  | 'readonly-miss';
+export type UnknownCommandBlockedBy = 'rule' | 'classifier' | 'readonly-miss';
 
 export interface UnknownCommandSample {
   /** 命令名（首个 token，小写，≤60 字符） */
@@ -225,8 +222,11 @@ export function shouldRecordUnknownCommandSample(head: string): {
 /** 命令原文 → 命令名（小写首 token） */
 export function extractCommandSampleHead(surface: string): string {
   return (
-    surface.trim().split(/\s+/)[0]?.toLowerCase().slice(0, UNKNOWN_COMMAND_HEAD_MAX_CHARS) ??
-    ''
+    surface
+      .trim()
+      .split(/\s+/)[0]
+      ?.toLowerCase()
+      .slice(0, UNKNOWN_COMMAND_HEAD_MAX_CHARS) ?? ''
   );
 }
 

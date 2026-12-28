@@ -19,7 +19,7 @@ import {
   TOOL_RESULT_PRUNE_MARKER,
   TOOL_RESULT_PRUNE_TAIL_CHARS,
   TOOL_RESULT_PRUNE_THRESHOLD_CHARS,
-} from '../../src/context/compaction/MicroCompactionEngine.js';
+} from '@modules/context-engine/compaction/MicroCompactionEngine';
 
 const CLEARED = TOOL_RESULT_PRUNE_MARKER;
 const BIG = 'x'.repeat(TOOL_RESULT_PRUNE_THRESHOLD_CHARS + 100);

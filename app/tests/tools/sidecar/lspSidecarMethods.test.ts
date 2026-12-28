@@ -29,13 +29,13 @@
  */
 import { describe, expect, it } from 'bun:test';
 import { PassThrough } from 'node:stream';
-import { startLspSidecar } from '../../../src/tools/sidecar/lspSidecar';
+import { startLspSidecar } from '@openliri/tool-runtime/sidecar/lspSidecar';
 import type {
   LspConnectionOptions,
   LspConnectionPort,
   LspLocation,
   LspPosition,
-} from '../../../src/tools/sidecar/lspConnection';
+} from '@openliri/tool-runtime/sidecar/lspConnection';
 import { decodeFrame, encodeFrame } from '@openliri/infra/utils/sidecarIpc';
 
 const tick = (ms = 10): Promise<void> => new Promise((r) => setTimeout(r, ms));

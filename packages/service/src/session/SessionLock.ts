@@ -61,8 +61,7 @@ export class SessionLock {
     this.staleThreshold = options.staleThreshold ?? DEFAULT_STALE_THRESHOLD;
     this.leaseTtlMs = options.leaseTtlMs ?? this.staleThreshold;
     this.renewIntervalMs =
-      options.renewIntervalMs ??
-      Math.max(1, Math.floor(this.leaseTtlMs / 3));
+      options.renewIntervalMs ?? Math.max(1, Math.floor(this.leaseTtlMs / 3));
     this.instanceId = `${process.pid}-${Date.now()}-${randomIdSuffix(6)}`;
   }
 
@@ -121,11 +120,17 @@ export class SessionLock {
             expiresAt: lockData.expiresAt ?? acquiredAt + this.staleThreshold,
           };
           if (leaseTtlMs > 0) {
-            const timer = setInterval(() => {
-              void this.renew(sessionId, leaseTtlMs).then((ok) => {
-                if (!ok) this.stopRenewTimer(sessionId);
-              });
-            }, Math.max(1, Math.min(this.renewIntervalMs, Math.floor(leaseTtlMs / 3))));
+            const timer = setInterval(
+              () => {
+                void this.renew(sessionId, leaseTtlMs).then((ok) => {
+                  if (!ok) this.stopRenewTimer(sessionId);
+                });
+              },
+              Math.max(
+                1,
+                Math.min(this.renewIntervalMs, Math.floor(leaseTtlMs / 3))
+              )
+            );
             timer.unref?.();
             held.renewTimer = timer;
           }
@@ -322,9 +327,7 @@ export class SessionLock {
     }
   }
 
-  private async readLockFile(
-    lockFile: string
-  ): Promise<LockFileData | null> {
+  private async readLockFile(lockFile: string): Promise<LockFileData | null> {
     try {
       const content = await fs.readFile(lockFile, 'utf-8');
       const parsed = JSON.parse(content) as Partial<LockFileData>;

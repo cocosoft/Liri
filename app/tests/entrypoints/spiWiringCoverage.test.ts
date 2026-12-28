@@ -17,10 +17,14 @@ import { readFileSync } from 'node:fs';
 
 import { SPI_WIRING_REQUIRES } from '@openliri/kernel/spi';
 
-const SPI_WIRING_SRC = readFileSync(
-  new URL('../../src/entrypoints/spiWiring.ts', import.meta.url),
-  'utf8'
-);
+const SPI_WIRING_SRC = [
+  '../../src/entrypoints/spiWiring.ts',
+  '../../src/entrypoints/spiWiringCore.ts',
+  '../../src/entrypoints/spiWiringSandbox.ts',
+  '../../src/entrypoints/spiWiringTail.ts',
+]
+  .map((rel) => readFileSync(new URL(rel, import.meta.url), 'utf8'))
+  .join('\n');
 
 /**
  * **显式声明「无装配顺序依赖」的端口**。

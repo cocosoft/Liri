@@ -22,8 +22,15 @@ export interface SessionTurnRevertPlan {
   sourceEventSeqs: number[];
 }
 
-export type SessionTurnRevertFailure =
-  | { ok: false; reason: 'no_events' | 'invalid_target' | 'turn_not_found' | 'nothing_to_revert'; message: string };
+export type SessionTurnRevertFailure = {
+  ok: false;
+  reason:
+    | 'no_events'
+    | 'invalid_target'
+    | 'turn_not_found'
+    | 'nothing_to_revert';
+  message: string;
+};
 
 interface TurnBoundary {
   turnNo: number;
@@ -54,7 +61,9 @@ export function planSessionTurnRevert(
   if (events.length === 0) {
     return { ok: false, reason: 'no_events', message: 'session has no events' };
   }
-  const hasId = typeof target.beforeTurnId === 'string' && target.beforeTurnId.trim().length > 0;
+  const hasId =
+    typeof target.beforeTurnId === 'string' &&
+    target.beforeTurnId.trim().length > 0;
   const hasIndex =
     typeof target.beforeTurnIndex === 'number' &&
     Number.isInteger(target.beforeTurnIndex) &&
@@ -73,7 +82,9 @@ export function planSessionTurnRevert(
     turnCounter += 1;
     const data = (ev.data ?? {}) as Record<string, unknown>;
     const turnNo =
-      typeof data.turn === 'number' && Number.isInteger(data.turn) && data.turn > 0
+      typeof data.turn === 'number' &&
+      Number.isInteger(data.turn) &&
+      data.turn > 0
         ? data.turn
         : turnCounter;
     turns.push({

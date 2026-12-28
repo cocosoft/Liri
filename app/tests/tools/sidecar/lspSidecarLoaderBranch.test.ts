@@ -38,7 +38,7 @@ import {
   isLspSidecarEnabled,
   maybeStartLspSidecar,
   stopLspSidecar,
-} from '../../../src/tools/sidecar/toolSidecarLifecycle';
+} from '@openliri/tool-runtime/sidecar/toolSidecarLifecycle';
 import {
   SIDECAR_IPC_PROTOCOL_VERSION,
   SIDECAR_STARTUP_TYPE,

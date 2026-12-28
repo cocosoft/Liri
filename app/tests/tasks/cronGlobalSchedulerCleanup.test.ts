@@ -12,13 +12,13 @@ const prevDataDir = process.env.LIRI_DATA_DIR;
 process.env.LIRI_DATA_DIR = testDataDir;
 mkdirSync(testDataDir, { recursive: true });
 
-const { CronRunLog } = await import('../../src/tasks/cron/CronRunLog.js');
+const { CronRunLog } = await import('@openliri/tasks/cron/CronRunLog');
 const {
   ensureGlobalCronSchedulerStarted,
   stopGlobalCronScheduler,
   getGlobalCronScheduler,
   isGlobalCronSchedulerStarted,
-} = await import('../../src/tasks/cron/GlobalCronScheduler.js');
+} = await import('@openliri/tasks/cron/GlobalCronScheduler');
 
 afterAll(async () => {
   await stopGlobalCronScheduler();

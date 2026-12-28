@@ -25,7 +25,6 @@ import {
 import { getAlertManager, AlertLevel } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring';
 
-
 import {
   createVoiceService,
   VoiceService,

@@ -1,8 +1,8 @@
 /**
  * Task 19：旧会话目录只读收口报告（不修改磁盘、不自动删除历史）。
  */
-import fs from "fs/promises";
-import path from "path";
+import fs from 'fs/promises';
+import path from 'path';
 
 export interface LegacySessionUsageReport {
   sessionsRoot: string;
@@ -17,19 +17,19 @@ async function fileExists(target: string): Promise<boolean> {
     await fs.access(target);
     return true;
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw err;
   }
 }
 
 export async function buildLegacySessionUsageReport(
-  sessionsRoot: string,
+  sessionsRoot: string
 ): Promise<LegacySessionUsageReport> {
   let roots: Array<{ isDirectory(): boolean; name: string }>;
   try {
     roots = await fs.readdir(sessionsRoot, { withFileTypes: true });
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
       return {
         sessionsRoot,
         totalLegacySessions: 0,
@@ -50,17 +50,17 @@ export async function buildLegacySessionUsageReport(
     try {
       children = await fs.readdir(bucket, { withFileTypes: true });
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') continue;
       throw err;
     }
     for (const child of children) {
-      if (!child.isDirectory() || !child.name.startsWith("session_")) continue;
+      if (!child.isDirectory() || !child.name.startsWith('session_')) continue;
       const sessionDir = path.join(bucket, child.name);
       sessionIds.push(child.name);
-      if (await fileExists(path.join(sessionDir, "events.jsonl"))) {
+      if (await fileExists(path.join(sessionDir, 'events.jsonl'))) {
         withEvents += 1;
       }
-      if (await fileExists(path.join(sessionDir, "messages.jsonl"))) {
+      if (await fileExists(path.join(sessionDir, 'messages.jsonl'))) {
         withMessages += 1;
       }
     }

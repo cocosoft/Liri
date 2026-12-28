@@ -29,9 +29,14 @@ import {
   isCompactionSummaryMessage,
   isSnipBoundaryMessage,
   stripSnipBoundaryTags,
-  stripSystemInfoTags,
-} from "./messageBoundaryTags";
+} from "../../utils/messageBoundaryTags";
+import CompactionSummaryBubble from "./CompactionSummaryBubble";
 import { getBodyContent, hashString } from "./chatMessageText";
+import {
+  buildFallbackBlocks,
+  isProcessBlock,
+  isHighRiskToolBlock,
+} from "./chatMessageBlockGuards";
 // 2026-12-08：过程旁白折叠判据外移（守 lint:size 的 2000 行上限）
 import * as msgFold from "@/utils/chatMessageFold";
 // P0-4（2026-11-05）：后台任务消息标记（与导出侧共用同一读取实现）
@@ -61,9 +66,12 @@ import { saveArtifact } from "../../services/projectArtifactService";
 import { exportMessageAsFormat } from "../../utils/exportMessage";
 import { insertComposerText } from "../../lib/composerBridge";
 import { formatSessionSelectionQuote } from "../../utils/sessionQuote";
+import { buildSideChatParentQuote } from "../../utils/sideChatParentQuote";
+import { executeSideChatSelectionCommand } from "../../utils/sideChatCommand";
 import { currentLocale } from "../../utils/format";
 
 const SaveKnowledgeModal = React.lazy(() => import("./SaveKnowledgeModal"));
+import { TokenInfoSection } from "./ChatMessageTokenInfo";
 // 2026-08-24 中断提示链路：中断提示文案常量（3.4）
 // P2-1（2026-09-27）：改为 i18n 键的**中文兜底默认值**，渲染处经 t() 取当前语言
 const INTERRUPTED_HINT_INTERRUPTED =
@@ -227,6 +235,12 @@ const ChatMessageMemo = memo(
     const projectId = useRootStore((s) => s.moduleContext.projectId);
     const [showSaveModal, setShowSaveModal] = useState(false);
     const [branching, setBranching] = useState(false);
+    const [quotingToParent, setQuotingToParent] = useState(false);
+    const [selectionSideChatBusy, setSelectionSideChatBusy] = useState(false);
+    const sideChatParentId =
+      currentSession?.sideChat === true
+        ? currentSession.parentSessionId
+        : undefined;
     const [menuOpen, setMenuOpen] = useState(false);
     // P2-5：⋯ 菜单键盘可达（Esc 关闭并归还焦点 / ↑↓ 在菜单项间移动）
     const menuRef = useRef<HTMLDivElement>(null);
@@ -510,6 +524,34 @@ const ChatMessageMemo = memo(
       }
     };
 
+    /** 2026-12-27 Issue #75：sidechat 助手回复引用到主对话输入框 */
+    const handleQuoteToParent = async () => {
+      if (!sideChatParentId || quotingToParent) return;
+      const quote = buildSideChatParentQuote(getBodyContent(message));
+      if (!quote) {
+        toastError(
+          new Error(t("chat.quoteToParentEmpty", "当前回复没有可引用正文")),
+        );
+        return;
+      }
+      setQuotingToParent(true);
+      try {
+        await switchSession(sideChatParentId);
+        insertComposerText(quote, sideChatParentId);
+        toastSuccess(t("chat.quoteToParentSuccess", "已引用到主对话输入框"));
+      } catch (err) {
+        handleClientError(err, {
+          module: "components:chat:ChatMessage",
+          action: "quoteToParent",
+        });
+        toastError(
+          new Error(t("chat.quoteToParentFailed", "引用到主对话失败")),
+        );
+      } finally {
+        setQuotingToParent(false);
+      }
+    };
+
     /** 确认删除 */
     const handleConfirmDelete = async () => {
       setConfirmAction(null);
@@ -613,6 +655,24 @@ const ChatMessageMemo = memo(
       insertComposerText(quote);
       window.getSelection()?.removeAllRanges();
       setSelectedQuote("");
+    };
+
+    /** 2026-12-27 Issue #488：选区直接创建 sidechat，预填引用块到子会话草稿 */
+    const handleQuoteSelectionToSideChat = async () => {
+      if (!selectedQuote || selectionSideChatBusy) return;
+      setSelectionSideChatBusy(true);
+      try {
+        const result = await executeSideChatSelectionCommand(
+          currentSession,
+          selectedQuote,
+        );
+        if (result.ok) {
+          window.getSelection()?.removeAllRanges();
+          setSelectedQuote("");
+        }
+      } finally {
+        setSelectionSideChatBusy(false);
+      }
     };
 
     return (
@@ -804,15 +864,32 @@ const ChatMessageMemo = memo(
               className={`flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[10px] text-gray-400 dark:text-gray-500 [&>button]:whitespace-nowrap [&>button]:shrink-0 ${isUser ? "justify-end flex-row-reverse" : "justify-start"}`}
             >
               {selectedQuote && (
-                <button
-                  type="button"
-                  onClick={handleQuoteSelection}
-                  className="hover:text-blue-600 dark:hover:text-blue-300 transition-colors"
-                  aria-label="引用选中文本"
-                  data-testid="quote-selection-button"
-                >
-                  💬 引用选中
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={handleQuoteSelection}
+                    className="hover:text-blue-600 dark:hover:text-blue-300 transition-colors"
+                    aria-label="引用选中文本"
+                    data-testid="quote-selection-button"
+                  >
+                    💬 引用选中
+                  </button>
+                  {currentSession && currentSession.sideChat !== true && (
+                    <button
+                      type="button"
+                      onClick={() => void handleQuoteSelectionToSideChat()}
+                      disabled={selectionSideChatBusy}
+                      className="hover:text-blue-600 dark:hover:text-blue-300 transition-colors disabled:opacity-50"
+                      aria-label={t("chat.selectionSideChat", "侧边对话")}
+                      data-testid="selection-sidechat-button"
+                    >
+                      🧵{" "}
+                      {selectionSideChatBusy
+                        ? t("chat.selectionSideChatCreating", "创建中…")
+                        : t("chat.selectionSideChat", "侧边对话")}
+                    </button>
+                  )}
+                </>
               )}
 
               {/* 时间戳 */}
@@ -936,6 +1013,23 @@ const ChatMessageMemo = memo(
                   aria-label={t("chat.reply")}
                 >
                   💬 {t("chat.reply")}
+                </button>
+              )}
+
+              {/* AI 消息：sidechat 回复引用到主对话（Issue #75，对齐 DSH sidechat.insert） */}
+              {!isUser && !isTool && sideChatParentId && (
+                <button
+                  type="button"
+                  onClick={() => void handleQuoteToParent()}
+                  disabled={quotingToParent}
+                  data-testid="quote-to-parent-button"
+                  className="hover:text-blue-600 dark:hover:text-blue-300 transition-colors disabled:opacity-50"
+                  aria-label={t("chat.quoteToParent", "引用到主对话")}
+                >
+                  ↗{" "}
+                  {quotingToParent
+                    ? t("chat.quotingToParent", "引用中…")
+                    : t("chat.quoteToParent", "引用到主对话")}
                 </button>
               )}
 
@@ -1372,76 +1466,6 @@ const ChatMessageMemo = memo(
 );
 
 /**
- * Token/成本信息折叠组件
- * 默认隐藏，点击 📊 图标展开；Cache 信息仅 VITE_SHOW_DEBUG 时显示
- */
-function TokenInfoSection({
-  sessionUsage,
-  isUser,
-  formatCost,
-}: {
-  sessionUsage: {
-    inputTokens: number;
-    outputTokens: number;
-    totalTokens: number;
-    estimatedCostUsd?: number;
-    cacheReadTokens?: number;
-    cacheCreationTokens?: number;
-  };
-  isUser: boolean;
-  formatCost: (costUsd?: number) => string | null;
-}) {
-  const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
-  const showDebug = import.meta.env.VITE_SHOW_DEBUG === "true";
-
-  return (
-    <div className="mt-1">
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className={`text-xs ${isUser ? "text-blue-200" : "text-gray-400"} hover:opacity-80`}
-        aria-expanded={expanded}
-        aria-label={t("chat.tokenInfo")}
-      >
-        📊{" "}
-        {expanded ? "" : sessionUsage.totalTokens.toLocaleString() + " tokens"}
-      </button>
-      {expanded && (
-        <div
-          className={`mt-1 text-xs space-y-0.5 ${isUser ? "text-blue-200" : "text-gray-400 dark:text-gray-500"}`}
-        >
-          <div>💬 {sessionUsage.totalTokens.toLocaleString()} tokens</div>
-          <div>
-            📥 {t("chat.usageInput")}:{" "}
-            {sessionUsage.inputTokens.toLocaleString()}
-          </div>
-          <div>
-            📤 {t("chat.usageOutput")}:{" "}
-            {sessionUsage.outputTokens.toLocaleString()}
-          </div>
-          {sessionUsage.estimatedCostUsd != null &&
-            sessionUsage.estimatedCostUsd > 0 && (
-              <div>💰 {formatCost(sessionUsage.estimatedCostUsd)}</div>
-            )}
-          {showDebug &&
-            sessionUsage.cacheReadTokens != null &&
-            sessionUsage.cacheReadTokens > 0 && (
-              <div>📖 CR: {sessionUsage.cacheReadTokens.toLocaleString()}</div>
-            )}
-          {showDebug &&
-            sessionUsage.cacheCreationTokens != null &&
-            sessionUsage.cacheCreationTokens > 0 && (
-              <div>
-                ✏️ CW: {sessionUsage.cacheCreationTokens.toLocaleString()}
-              </div>
-            )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
  * 2026-12-06：压缩摘要消息识别（`session/summary` 事件派生 / 压缩提交写入）。
  *
  * 它把早期对话压成一段文字**喂给模型**，不是助手回复 —— 旧实现原样渲染成 3000+ 字
@@ -1450,26 +1474,10 @@ function TokenInfoSection({
  * 判据见 `messageBoundaryTags.isCompactionSummaryMessage`（本文件已到 lint:size 上限）。
  */
 
-/** 压缩摘要折叠块：默认只显示一行入口，点开可查看摘要正文（排障/追溯用） */
-function CompactionSummaryBubble({ message }: { message: Message }) {
-  const { t } = useTranslation();
-  const text = useMemo(
-    () => stripSystemInfoTags(message.content ?? ""),
-    [message.content],
-  );
-  return (
-    <div className="text-sm break-words max-w-none">
-      <details className="rounded-[10px] border border-gray-400/20 bg-gray-400/[0.04] px-2.5 py-1.5">
-        <summary className="cursor-pointer select-none text-[11px] text-gray-500 dark:text-gray-400">
-          📦 {t("chat.compactionSummary", "历史摘要（已压缩）")}
-        </summary>
-        <pre className="mt-1 max-h-[320px] overflow-y-auto whitespace-pre-wrap break-words text-[11px] leading-relaxed text-gray-600 dark:text-gray-300">
-          {text}
-        </pre>
-      </details>
-    </div>
-  );
-}
+/**
+ * 压缩摘要折叠块：默认只显示一行入口，点开可查看摘要正文（排障/追溯用）。
+ * 2026-12-27（Phase 39）：拆到独立组件，支持按摘要 seq 区间查看被折叠的原始事件（只读）。
+ */
 
 /**
  * Tier2 中间轮次裁剪（`<snip-boundary>`）识别。
@@ -1799,98 +1807,6 @@ function DebugBlockInfo({
       </div>
     </details>
   );
-}
-
-/**
- * 当消息没有 blocks 时，从 content 和 tool_calls 重建（兜底方案）
- * 每次 rebuildBlocksFromContent 已在 chatStore 中处理，此处仅作为最后防线
- */
-function buildFallbackBlocks(message: Message): MessageBlock[] {
-  const newBlocks: MessageBlock[] = [];
-
-  const groupId = "fb_" + message.id;
-
-  if (message.content) {
-    newBlocks.push({
-      id: "fb_text_" + message.id,
-      type: "text",
-      content: message.content,
-      isStreaming: false,
-      groupId,
-      // 兜底正文来自权威 content 字段：必须直接可见，不得被「过程旁白」折叠
-      pinned: true,
-    });
-  }
-
-  if (message.tool_calls && message.tool_calls.length > 0) {
-    message.tool_calls.forEach((tc) => {
-      newBlocks.push({
-        id: "fb_tc_" + tc.id,
-        type: "tool_call",
-        content: "",
-        toolCall: tc,
-        isStreaming: false,
-        groupId,
-      });
-    });
-  }
-
-  return newBlocks;
-}
-
-/**
- * 判断 block 是否属于「过程」块（思考 / 状态 / 工具调用）。
- *
- * 2026-11-24（用户反馈：以正文为准，思考与工具调用同一阶段内合并进树）：
- * 原实现只把 status / tool_call 视为过程块，思考块会把阶段切开 ——
- * 真实会话（`session_mwrf18pu00456e0f2b`）里一轮就有 20+ 个「思考」标题
- * 与 20+ 个工具组头交替出现。现在思考也并入同一阶段，由树统一收起。
- */
-function isProcessBlock(block: MessageBlock): boolean {
-  return (
-    block.type === "thinking" ||
-    block.type === "status" ||
-    block.type === "tool_call"
-  );
-}
-
-/**
- * 高风险工具名单（默认走完整 ToolExecutionGroup 卡片，不降级为小标签）
- * 判断标准：有副作用（写文件/执行命令/删数据/外发请求）的工具必须让用户看清楚。
- * 低风险工具（读文件/搜索/查询类）走 ToolInlineTags 行内小标签 + 点击展开。
- */
-const HIGH_RISK_TOOL_NAMES = new Set<string>([
-  // Shell / 进程
-  "Bash",
-  "bash",
-  "shell",
-  "run_command",
-  "RunCommand",
-  "kill_process",
-  "KillProcess",
-  // 文件写
-  "write_file",
-  "Write",
-  "edit_file",
-  "Edit",
-  "delete_file",
-  "DeleteFile",
-  "apply_patch",
-  "ApplyPatch",
-  "move_file",
-  "rename_file",
-  // 外部网络副作用（web_fetch 是只读但可能触发外部日志，保留观察）
-  "web_fetch",
-  "WebFetch",
-  // MCP 外部桥接
-  "mcp_call",
-  "run_mcp",
-]);
-
-function isHighRiskToolBlock(block: MessageBlock): boolean {
-  if (block.type !== "tool_call" || !block.toolCall) return false;
-  const name = block.toolCall.name ?? "";
-  return HIGH_RISK_TOOL_NAMES.has(name);
 }
 
 /**

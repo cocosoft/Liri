@@ -402,3 +402,10 @@ export interface ChatOrchestratorHost {
     }>
   ): Record<string, unknown>[];
 }
+
+/**
+ * ChatOrchestrator 门面依赖（P3-3B 循环修复：下沉叶子模块，避免 sendBase -> ChatOrchestrator）
+ */
+export interface ChatOrchestratorDeps {
+  host: ChatOrchestratorHost;
+}

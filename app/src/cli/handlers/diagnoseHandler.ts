@@ -6,6 +6,7 @@
 import chalk from 'chalk';
 import * as os from 'os';
 import { getLogger } from '@openliri/infra/monitoring';
+import { getUserSettingsPath } from '@openliri/infra/config';
 import { createCliConfigManager } from '@modules/cli/config';
 import { createSessionGateway } from '@modules/session';
 import { SlowQueryDetector } from '@modules/query';
@@ -275,9 +276,7 @@ export class DiagnoseHandler {
     try {
       const configManager = createCliConfigManager();
       const config = configManager.getConfig();
-      console.log(
-        `  ${chalk.gray('路径:')}   ${configManager.getConfigPath()}`
-      );
+      console.log(`  ${chalk.gray('路径:')}   ${getUserSettingsPath()}`);
       console.log(
         `  ${chalk.gray('应用:')}   ${config.app.name} v${config.app.version}`
       );

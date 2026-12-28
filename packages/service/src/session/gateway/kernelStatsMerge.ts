@@ -2,7 +2,7 @@
  * 会话统计内核合并：先扣除内核承载会话在旧存储中的旧计数，再叠加内核投影统计，
  * 避免内核-only/切换会话消息数为 0 或重复计数。
  */
-import type { SessionStats } from "../types/UnifiedSession.js";
+import type { SessionStats } from '../types/UnifiedSession.js';
 
 export async function mergeKernelSessionStats(params: {
   base: SessionStats;

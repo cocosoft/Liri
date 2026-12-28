@@ -890,9 +890,7 @@ function assertSafePythonCmd(cmd: string): void {
  * @param buffer WAV 文件字节
  * @returns 采样率/声道数/data 偏移；无法解析返回 null
  */
-export function parseWavHeader(
-  buffer: Buffer
-): {
+export function parseWavHeader(buffer: Buffer): {
   sampleRate: number;
   channels: number;
   bitsPerSample: number;

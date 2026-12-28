@@ -80,6 +80,19 @@ export default function ToastContainer() {
                 <p className={`${c.text} text-xs font-medium leading-snug`}>
                   {toast.message}
                 </p>
+                {toast.action && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toast.action?.onAction();
+                      dismiss(toast.id);
+                    }}
+                    className={`mt-1 mr-2 text-[11px] font-medium underline ${c.text} hover:opacity-80`}
+                  >
+                    {toast.action.label}
+                  </button>
+                )}
                 {toast.detail && (
                   <>
                     <button

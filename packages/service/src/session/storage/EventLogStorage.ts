@@ -58,7 +58,20 @@ import { EventLogRepair, trackTurnLifecycle } from './EventLogRepair';
 import { broadcastSessionEvent } from '../kernel/SessionEventBroadcast';
 // P1-3（2026-11-04）：文件级单写者队列（同一 events.jsonl 的多实例串行）
 import { enqueueFileWrite } from './fileWriteQueue';
+import type {
+  EventIdxEntry,
+  EventLogQuery,
+  EventLogAppendResult,
+  EventLogAppendBatchResult,
+} from './eventLogStorageTypes';
+export type {
+  EventIdxEntry,
+  EventLogQuery,
+  EventLogAppendResult,
+  EventLogAppendBatchResult,
+} from './eventLogStorageTypes';
 import { reportInvalidAppend } from './eventAppendRejection';
+import { serializeEventLineForAppend } from './eventSizeGuard';
 import {
   eventFilePathsInOrder,
   hasEventData,
@@ -119,62 +132,6 @@ const SNAPSHOT_COOLDOWN_MS = 5_000;
 const IDX_BATCH_SIZE = 256;
 /** UTF-8 字节偏移累计基数（写事件前的文件起始偏移，append-only 下恒定） */
 const IDX_INIT_OFFSET = 0;
-
-/** 事件字节索引区间条目（持久化为 .idx 文件行） */
-export interface EventIdxEntry {
-  /** 区间起始 seq（包含） */
-  fromSeq: number;
-  /** 区间结束 seq（包含） */
-  toSeq: number;
-  /** 区间首行在 events.jsonl 中的 UTF-8 字节偏移（G-4：seek 偏移不允许近似） */
-  byteOffset: number;
-  /** 区间内事件数 */
-  count: number;
-}
-
-// ─── 类型定义 ───────────────────────────────────────────────────────────────
-
-/** 事件日志查询参数 */
-export interface EventLogQuery {
-  /** 起始 seq（包含），默认 1 */
-  fromSeq?: number;
-  /** 结束 seq（包含），默认 Infinity */
-  toSeq?: number;
-  /** 类型过滤（白名单），默认不过滤 */
-  types?: LiriEventType[];
-  /** 类型排除（黑名单，行级快速跳过，不 parse——用于载入跳过 thinking 等高频细节事件） */
-  excludeTypes?: LiriEventType[];
-  /** 最大返回数，默认 1000，上限 10000 */
-  limit?: number;
-}
-
-/** append 操作返回结果 */
-export interface EventLogAppendResult {
-  /** 是否成功 */
-  ok: boolean;
-  /** 失败原因（`duplicate-seq` / `out-of-order` 已不存在：seq 冲突走自动纠正，不拒绝） */
-  reason?:
-    | 'write-error'
-    | 'invalid-event'
-    /** TB-14/E1-a：会话目录已不存在（被外部进程软删除）⇒ 主动放弃落盘，非真实写失败 */
-    | 'session-dir-missing';
-  /** 当前 tailSeq */
-  tailSeq: number;
-  /** H11：本次写入发生 seq 冲突纠正时的纠正后 seq（供调用方同步 data.callSeq 等派生字段） */
-  correctedSeq?: number;
-}
-
-/** 批量 append 结果 */
-export interface EventLogAppendBatchResult {
-  /** 成功追加数 */
-  appended: number;
-  /** 拒绝数 */
-  rejected: number;
-  /** 当前 tailSeq */
-  tailSeq: number;
-  /** 第一条被拒绝的事件（若有） */
-  firstRejected?: { seq: number; reason: EventLogAppendResult['reason'] };
-}
 
 // ─── 损坏行拆分恢复 / 快照过滤（大文件拆分 spec §37）：已外迁 `./eventLineParse.ts` ───
 // 宿主**再导出** ⇒ 既有 import 路径不变（`app/scripts/verify-derive.ts` 仍从本文件取 `splitJsonLine`）。
@@ -405,7 +362,10 @@ export class EventLogStorage {
    * 强制读盘：调用方需要校准时可传 force=true
    */
   // 写队列内用 flushBuffers=false：flush 会重入同一文件写队列导致自锁（P1-1）
-  async getTailSeq(force: boolean = false, flushBuffers: boolean = true): Promise<number> {
+  async getTailSeq(
+    force: boolean = false,
+    flushBuffers: boolean = true
+  ): Promise<number> {
     // A-2①：先 flush 缓冲正文（其 seq 在落盘时分配），返回的逻辑尾部才含缓冲内容
     if (flushBuffers) {
       if (this.textBuffer.hasPending()) {
@@ -441,21 +401,10 @@ export class EventLogStorage {
       );
       for await (const line of rl) {
         if (!line.trim()) continue;
-        try {
-          const event = JSON.parse(line) as LiriEvent;
-          if (typeof event.seq === 'number' && event.seq > maxSeq) {
-            maxSeq = event.seq;
-          }
-        } catch {
-          // 损坏行：拆分恢复 seq（防 tailSeq 少算，2026-08-24 根因修复）
-          for (const obj of splitJsonLine(line)) {
-            if (
-              typeof (obj as { seq?: unknown }).seq === 'number' &&
-              (obj as { seq: number }).seq > maxSeq
-            ) {
-              maxSeq = (obj as { seq: number }).seq;
-            }
-          }
+        // 2026-12-27 P1：统一走 splitJsonLine（含超大行前置判定 + 损坏行恢复）
+        for (const obj of splitJsonLine(line)) {
+          const seq = (obj as { seq?: unknown }).seq;
+          if (typeof seq === 'number' && seq > maxSeq) maxSeq = seq;
         }
       }
     } catch (e) {
@@ -500,26 +449,20 @@ export class EventLogStorage {
       const rl = this.createReadlineInterface();
       for await (const line of rl) {
         if (!line.trim()) continue;
-        try {
-          const event = JSON.parse(line) as LiriEvent;
-          if (event.type === 'turn/start' || event.type === 'turn/end') {
-            const data = event.data as { turn?: unknown } | undefined;
-            const turn = data?.turn;
-            if (
-              typeof turn === 'number' &&
-              Number.isFinite(turn) &&
-              turn > maxTurn
-            ) {
-              maxTurn = turn;
-            }
+        // 2026-12-27 P1：统一走 splitJsonLine（超大行前置拦截 + 损坏行恢复）
+        for (const obj of splitJsonLine(line)) {
+          const event = obj as LiriEvent;
+          if (event.type !== 'turn/start' && event.type !== 'turn/end')
+            continue;
+          const data = event.data as { turn?: unknown } | undefined;
+          const turn = data?.turn;
+          if (
+            typeof turn === 'number' &&
+            Number.isFinite(turn) &&
+            turn > maxTurn
+          ) {
+            maxTurn = turn;
           }
-        } catch (parseErr) {
-          // KB-EVENTLOG-BADLINE（2026-08-29）：损坏行静默跳过 → 数据损坏不可感知
-          logger.warn('事件日志损坏行跳过（getMaxTurn）', {
-            sessionId: this.sessionId,
-            error:
-              parseErr instanceof Error ? parseErr.message : String(parseErr),
-          });
         }
       }
     } catch (e) {
@@ -737,7 +680,10 @@ export class EventLogStorage {
               tailSeq: this.tailSeq,
             };
           }
-          const line = JSON.stringify(toWrite) + '\n';
+          const line = serializeEventLineForAppend(this.sessionId, toWrite);
+          if (!line) {
+            return { ok: false, reason: 'event-too-large', tailSeq: this.tailSeq };
+          }
           await fs.appendFile(this.filePath, line, 'utf-8');
           this.tailSeq = toWrite.seq as number;
           // P10（2026-11-12）：maxTurn 缓存随写入前进，否则 turn/end 取到旧最大值（start/end 编号错位）
@@ -1681,7 +1627,14 @@ export class EventLogStorage {
     const tailAtCheck = this.tailSeq;
     const staleReason = await this.snapshotStaleReason(snapshotTail);
     if (staleReason) {
-      logSnapshotStale(logger, this.sessionId, snapshotTail, tailAtCheck, this.tailSeq, staleReason);
+      logSnapshotStale(
+        logger,
+        this.sessionId,
+        snapshotTail,
+        tailAtCheck,
+        this.tailSeq,
+        staleReason
+      );
       this.eventsSnapshot = null;
       this.snapshotBytes = 0;
       this.snapshotIneligible = false;
@@ -1953,7 +1906,6 @@ export class EventLogStorage {
   private async scanTailForMaxSeq(): Promise<number> {
     return scanTailMaxSeqFromFile(this.filePath);
   }
-
 
   // ─── D4 torn-tail 崩溃修复（大文件拆分 spec §37）：已外迁 `./EventLogRepair.ts` ───
   // 以下 4 个公开方法 + `ensureRepairChecked` 保留为**对外契约入口**（薄委托）；

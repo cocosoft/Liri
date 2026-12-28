@@ -26,9 +26,10 @@ export const AGENT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
 };
 
 /**
- * 验证Agent类型
+ * 验证Agent类型（P1-1 下沉至 infra 常量，跨包共享；此处保留转发）
  */
-export const VERIFICATION_AGENT_TYPE = 'verification';
+import { VERIFICATION_AGENT_TYPE } from '@openliri/infra/constants/agentTypes';
+export { VERIFICATION_AGENT_TYPE };
 
 /**
  * 内置Agent类型 - 一次性执行并返回报告

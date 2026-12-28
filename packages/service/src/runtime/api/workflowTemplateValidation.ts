@@ -579,7 +579,10 @@ export function validateWorkflowTemplateControls(
         }
       }
       const level = input.policy.allowSideEffects;
-      if (level !== undefined && (typeof level !== 'string' || !SIDE_EFFECT_LEVELS.has(level))) {
+      if (
+        level !== undefined &&
+        (typeof level !== 'string' || !SIDE_EFFECT_LEVELS.has(level))
+      ) {
         errors.push('policy.allowSideEffects 必须是 none | local | external');
       }
     }

@@ -45,13 +45,6 @@ export class ChangeSetStore {
   }
 
   /**
-   * 获取变更集文件路径
-   */
-  private getFilePath(id: string): string {
-    return join(this.storeDir, `${id}.json`);
-  }
-
-  /**
    * 列出指定工作项的所有变更集
    */
   listByWorkItem(workItemId: string): ChangeSet[] {
@@ -94,7 +87,7 @@ export class ChangeSetStore {
    * 获取单个变更集
    */
   get(id: string): ChangeSet | null {
-    const filePath = this.getFilePath(id);
+    const filePath = join(this.storeDir, `${id}.json`);
     if (!existsSync(filePath)) return null;
 
     try {
@@ -110,7 +103,7 @@ export class ChangeSetStore {
    */
   save(changeset: ChangeSet): void {
     this.ensureDir();
-    const filePath = this.getFilePath(changeset.id);
+    const filePath = join(this.storeDir, `${changeset.id}.json`);
     writeFileSync(filePath, JSON.stringify(changeset, null, 2), 'utf-8');
   }
 
@@ -217,7 +210,7 @@ export class ChangeSetStore {
    * 删除变更集
    */
   delete(id: string): boolean {
-    const filePath = this.getFilePath(id);
+    const filePath = join(this.storeDir, `${id}.json`);
     if (!existsSync(filePath)) return false;
 
     try {

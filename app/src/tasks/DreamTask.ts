@@ -1,4 +1,4 @@
-import { BaseTask } from './BaseTask';
+import { BaseTask } from '@openliri/tasks/BaseTask';
 import { TaskType, TaskStatus } from './types';
 import { ForkedDreamExecutor } from './dream/ForkedDreamExecutor';
 

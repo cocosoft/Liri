@@ -63,15 +63,6 @@ export class ContextCompactor {
   }
 
   /**
-   * 从本地缓存获取会话
-   */
-  private _getLocalSession(
-    sessionId: string | null | undefined
-  ): ChatSession | undefined {
-    return getLocalSession(this.chatSessions, sessionId);
-  }
-
-  /**
    * 检查是否需要压缩
    * @param sessionId 会话ID
    * @returns 压缩边界信息或null
@@ -80,12 +71,12 @@ export class ContextCompactor {
     sessionId?: string
   ): Promise<CompactBoundary | null> {
     const targetSessionId =
-      sessionId || this._getLocalSession(this.currentId.get())?.id;
+      sessionId || getLocalSession(this.chatSessions, this.currentId.get())?.id;
     if (!targetSessionId) {
       return null;
     }
 
-    const session = this._getLocalSession(targetSessionId);
+    const session = getLocalSession(this.chatSessions, targetSessionId);
     if (!session) {
       return null;
     }
@@ -114,12 +105,12 @@ export class ContextCompactor {
    */
   async compactSession(sessionId?: string): Promise<CompactArtifact[]> {
     const targetSessionId =
-      sessionId || this._getLocalSession(this.currentId.get())?.id;
+      sessionId || getLocalSession(this.chatSessions, this.currentId.get())?.id;
     if (!targetSessionId) {
       return [];
     }
 
-    const session = this._getLocalSession(targetSessionId);
+    const session = getLocalSession(this.chatSessions, targetSessionId);
     if (!session) {
       return [];
     }

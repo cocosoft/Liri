@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { DeliveryQueue } from '@modules/tasks/cron/DeliveryQueue';
+import { DeliveryQueue } from '@openliri/tasks/cron/DeliveryQueue';
 import type { CronJob, CronJobResult } from '@modules/tasks/cron/types';
 
 const dir = mkdtempSync(join(tmpdir(), 'cron-stale-processing-'));

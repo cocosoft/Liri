@@ -1,7 +1,7 @@
+import wrapAnsiNpm from 'wrap-ansi';
 import sliceAnsi from '../utils/sliceAnsi.js';
 import { stringWidth } from './stringWidth.js';
 import type { Styles } from './styles.js';
-import { wrapAnsi } from './wrapAnsi.js';
 
 const ELLIPSIS = '…';
 
@@ -72,3 +72,24 @@ export default function wrapText(
 
   return text;
 }
+
+//
+
+type WrapAnsiOptions = {
+  hard?: boolean;
+  wordWrap?: boolean;
+  trim?: boolean;
+};
+
+const wrapAnsiBun =
+  typeof Bun !== 'undefined' && typeof Bun.wrapAnsi === 'function'
+    ? Bun.wrapAnsi
+    : null;
+
+const wrapAnsi: (
+  input: string,
+  columns: number,
+  options?: WrapAnsiOptions
+) => string = wrapAnsiBun ?? wrapAnsiNpm;
+
+export { wrapAnsi };

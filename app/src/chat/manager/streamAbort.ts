@@ -71,3 +71,21 @@ export function abortSessionStream(
     host.deleteAbortControllerIfSame(sessionId, controller);
   }
 }
+
+/**
+ * P1-4：确定性等待旧流中止后的清理（P2 切片 6 自 ChatManager 迁入）
+ *
+ * 轮询当前 controller 直到旧流被移除；500ms 兜底——若 Provider 不响应 signal
+ * （仅靠 60s 无数据超时），不再无限等待，新流直接开始（互不阻塞，锁独立）。
+ */
+export async function waitForAbortSettled(
+  getAbortController: (sessionId: string) => AbortController | undefined,
+  sessionId: string,
+  controller: AbortController
+): Promise<void> {
+  const deadline = Date.now() + 500;
+  while (Date.now() < deadline) {
+    if (getAbortController(sessionId) !== controller) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}

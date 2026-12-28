@@ -118,7 +118,8 @@ export async function handleListProjects(
 // ─── POST /v1/projects — 创建项目 ───
 export async function handleCreateProject(
   req: http.IncomingMessage,
-  res: http.ServerResponse
+  res: http.ServerResponse,
+  broadcastEvent?: (event: string, data: unknown) => void
 ): Promise<void> {
   const otel = getOTelTracing();
   const span = otel.startSpanSafe('project:handlers:createProject');
@@ -191,6 +192,10 @@ export async function handleCreateProject(
     });
 
     logger.info('项目已创建', { projectId: project.id, name });
+    broadcastEvent?.('project:changed', {
+      action: 'created',
+      projectId: project.id,
+    });
     span?.setAttribute('projectId', project.id);
     span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 201, project);
@@ -286,11 +291,25 @@ export async function handleSetProjectAutonomy(
   }
 }
 
+/** Phase 0.5：请求携带 expectedUpdatedAt 且与当前不同 ⇒ 乐观并发冲突 */
+export function hasProjectUpdatedAtConflict(
+  currentUpdatedAt: string | undefined,
+  expectedUpdatedAt: unknown
+): boolean {
+  return (
+    typeof expectedUpdatedAt === 'string' &&
+    expectedUpdatedAt.length > 0 &&
+    typeof currentUpdatedAt === 'string' &&
+    currentUpdatedAt !== expectedUpdatedAt
+  );
+}
+
 // ─── PATCH /v1/projects/:projectId — 更新项目 ───
 export async function handleUpdateProject(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  projectId: string
+  projectId: string,
+  broadcastEvent?: (event: string, data: unknown) => void
 ): Promise<void> {
   const otel = getOTelTracing();
   const span = otel.startSpanSafe('project:handlers:updateProject');
@@ -312,6 +331,8 @@ export async function handleUpdateProject(
       'status',
       'tags',
       'template',
+      'pinned',
+      'sortOrder',
     ] as const) {
       if (raw[key] !== undefined) updates[key] = raw[key];
     }
@@ -351,7 +372,34 @@ export async function handleUpdateProject(
       json(res, 400, { error: 'template 必须是合法工作项类型' });
       return;
     }
+    if (updates.pinned !== undefined && typeof updates.pinned !== 'boolean') {
+      json(res, 400, { error: 'pinned 必须是布尔值' });
+      return;
+    }
+    if (
+      updates.sortOrder !== undefined &&
+      (typeof updates.sortOrder !== 'number' ||
+        !Number.isFinite(updates.sortOrder))
+    ) {
+      json(res, 400, { error: 'sortOrder 必须是有限数字' });
+      return;
+    }
     const store = await getProjectStore();
+    if (raw.expectedUpdatedAt !== undefined) {
+      const current = store.get(projectId);
+      if (
+        current &&
+        hasProjectUpdatedAtConflict(current.updatedAt, raw.expectedUpdatedAt)
+      ) {
+        span?.setStatus({ code: SpanStatusCode.OK });
+        json(res, 409, {
+          error: '项目已被其他窗口修改，请刷新后重试',
+          code: 'updated_at_conflict',
+          currentUpdatedAt: current.updatedAt,
+        });
+        return;
+      }
+    }
     const project = store.update(
       projectId,
       updates as Parameters<typeof store.update>[1]
@@ -361,12 +409,14 @@ export async function handleUpdateProject(
       json(res, 404, { error: '项目不存在' });
       return;
     }
-    // P2-5：项目完成 ⇒ 自动终止进行中编排（保留 checkpoint / workitem 审计）
-    if (updates.status === 'completed') {
+    // P2-5：项目完成/归档 ⇒ 自动终止进行中编排（保留 checkpoint / workitem 审计）
+    if (updates.status === 'completed' || updates.status === 'archived') {
       try {
         const aborted = await abortProjectPdcaTasks(
           projectId,
-          'project_completed'
+          updates.status === 'archived'
+            ? 'project_archived'
+            : 'project_completed'
         );
         logger.info('project:pdca_aborted_on_complete', {
           projectId,
@@ -379,6 +429,10 @@ export async function handleUpdateProject(
         });
       }
     }
+    broadcastEvent?.('project:changed', {
+      action: 'updated',
+      projectId,
+    });
     span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, project);
   } catch (e) {
@@ -430,7 +484,12 @@ export async function followSessionsToRelocatedPath(
   from: string,
   to: string,
   api: RelocateSessionApi = getCoreAPI() as unknown as RelocateSessionApi
-): Promise<{ updated: number; failed: number; warnings: string[] }> {
+): Promise<{
+  updated: number;
+  failed: number;
+  warnings: string[];
+  updatedSessionIds: string[];
+}> {
   const sessions = await api.listSessions();
   const targets = sessions.filter((s) => {
     const metadata = s.metadata as Record<string, unknown> | undefined;
@@ -445,21 +504,24 @@ export async function followSessionsToRelocatedPath(
 
   let updated = 0;
   const warnings: string[] = [];
+  const updatedSessionIds: string[] = [];
   for (const session of targets) {
     try {
       await api.updateSessionMeta(session.id, { workspacePath: to });
       updated += 1;
+      updatedSessionIds.push(session.id);
     } catch (e) {
       warnings.push(`${session.id}: ${String(e)}`);
     }
   }
-  return { updated, failed: warnings.length, warnings };
+  return { updated, failed: warnings.length, warnings, updatedSessionIds };
 }
 
 export async function handleRelocateProject(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  projectId: string
+  projectId: string,
+  broadcastEvent?: (event: string, data: unknown) => void
 ): Promise<void> {
   const otel = getOTelTracing();
   const span = otel.startSpanSafe('project:handlers:relocateProject');
@@ -553,12 +615,23 @@ export async function handleRelocateProject(
     // 空串经 `resolve('')` 会等于 cwd，若不跳过可能误改到恰好指向 cwd 的会话。
     const follow =
       result.previousPath === ''
-        ? { updated: 0, failed: 0, warnings: [] as string[] }
+        ? {
+            updated: 0,
+            failed: 0,
+            warnings: [] as string[],
+            updatedSessionIds: [] as string[],
+          }
         : await followSessionsToRelocatedPath(
             projectId,
             result.previousPath,
             result.sandboxPath
           );
+
+    // 2026-12-27 Issue #851：会话 workspacePath 已改写，逐条广播 meta 更新，
+    // 让当前会话工作目录 chip 与其他窗口的会话列表同步。
+    for (const sessionId of follow.updatedSessionIds) {
+      broadcastEvent?.('session:meta_updated', { id: sessionId });
+    }
 
     logger.info('project_relocated', {
       projectId,
@@ -569,6 +642,10 @@ export async function handleRelocateProject(
       sessionsFailed: follow.failed,
     });
 
+    broadcastEvent?.('project:changed', {
+      action: 'relocated',
+      projectId,
+    });
     span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, {
       success: true,
@@ -596,7 +673,8 @@ export async function handleRelocateProject(
 export async function handleDeleteProject(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  projectId: string
+  projectId: string,
+  broadcastEvent?: (event: string, data: unknown) => void
 ): Promise<void> {
   const otel = getOTelTracing();
   const span = otel.startSpanSafe('project:handlers:deleteProject');
@@ -621,6 +699,9 @@ export async function handleDeleteProject(
           error: String(e),
         });
       }
+    }
+    if (deleted) {
+      broadcastEvent?.('project:changed', { action: 'deleted', projectId });
     }
     span?.setStatus({ code: SpanStatusCode.OK });
     json(
@@ -675,10 +756,16 @@ export async function handleMigrateProjects(
       ).migrateWorktrees(worktrees);
     }
 
+    // 3. Phase 0.F：旧工作区（workspaces.json + data/workspaces/.workspace.json）
+    const legacyWorkspaces = await (
+      await getCoreAPI().getProjectOpsPort()
+    ).migrateLegacyWorkspaces();
+
     span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, {
       files: fileResult,
       worktrees: wtResult,
+      legacyWorkspaces,
     });
   } catch (e) {
     logger.error('迁移失败', { error: String(e) });

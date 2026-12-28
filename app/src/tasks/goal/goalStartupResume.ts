@@ -34,7 +34,7 @@ import {
   type TaskGoal,
   type TaskGoalUpdateReason,
 } from './TaskGoalStore';
-import { IDLE_CONTINUE_TASK_PREFIX } from './goalIdleContinuation';
+import { IDLE_CONTINUE_TASK_PREFIX } from '@openliri/tasks/goal/goalIdleContinuation';
 import { isResumableUserSessionId } from '../userSessionGuard';
 
 const logger = getLogger('tasks:goalStartupResume');

@@ -57,6 +57,11 @@ export interface SemanticStorePort {
   readonly all: ReadonlyArray<{ path?: unknown }>;
 }
 
+/** 语义存储创建门面（2026-12-27 P1-2 切片 17：入口层实现经组合根注入） */
+export interface SemanticStoreOpsPort {
+  createSemanticStore(indexDir: string): Promise<SemanticStorePort>;
+}
+
 /** 语义索引构建器句柄（P2；结构等价于 app 的 `IndexBuilder` 的被消费面） */
 export interface SemanticIndexBuilderPort {
   build(opts: {
@@ -65,12 +70,13 @@ export interface SemanticIndexBuilderPort {
     embedProvider: string;
     onProgress: (phase: string, done: number, total: number) => void;
   }): Promise<{
-    ok?: boolean | undefined;
-    chunkCount?: unknown;
-    embeddedCount?: unknown;
-    skippedCount?: unknown;
-    durationMs?: unknown;
-    error?: unknown;
+    ok: boolean;
+    chunkCount: number;
+    embeddedCount: number;
+    skippedCount: number;
+    durationMs: number;
+    indexDir: string;
+    error?: string | undefined;
   }>;
 }
 

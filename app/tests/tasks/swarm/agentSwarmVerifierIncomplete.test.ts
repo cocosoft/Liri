@@ -2,7 +2,7 @@
  * AgentSwarm verifier ok/timedOut fail-closed 回归（issue #913）。
  */
 import { describe, expect, test } from 'bun:test';
-import { AgentSwarm } from '../../../src/tasks/swarm/AgentSwarm';
+import { AgentSwarm } from '@openliri/tasks/swarm/AgentSwarm';
 
 describe('AgentSwarm verifier 未完成结果校验（issue #913）', () => {
   test('verifier ok=false/timedOut=true 但输出含 pass:true ⇒ 判不过', async () => {

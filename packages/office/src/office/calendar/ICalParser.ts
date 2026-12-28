@@ -3,14 +3,11 @@
  * 基于 ical.js (RFC 5545)
  */
 
-import { Logger, LogLevel } from '@openliri/infra/monitoring';
+import { getLogger } from '@openliri/infra/monitoring';
 import { EventStatus } from './types';
 import type { CalendarEvent } from './types';
 
-const logger = new Logger({
-  module: 'calendar:tool',
-  level: LogLevel.INFO,
-});
+const logger = getLogger('calendar:tool');
 
 /**
  * ICalParser
@@ -239,3 +236,4 @@ export class ICalParser {
       .replace(/\.\d{3}Z$/, 'Z');
   }
 }
+

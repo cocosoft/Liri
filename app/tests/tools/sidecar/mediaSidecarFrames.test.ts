@@ -35,7 +35,7 @@ import { startMediaSidecar } from '@openliri/tool-runtime/sidecar/mediaSidecar';
 import type {
   MediaAnalysisPort,
   MediaResizePort,
-} from '../../../src/tools/sidecar/mediaCapabilities';
+} from '@openliri/tool-runtime/sidecar/mediaCapabilities';
 import {
   SIDECAR_IPC_PROTOCOL_VERSION,
   SIDECAR_STARTUP_TYPE,

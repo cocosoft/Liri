@@ -42,7 +42,10 @@ export interface MemoryWikiReport {
 }
 
 function oneLine(text: string, maxChars: number): string {
-  const compact = text.replace(/\s+/g, ' ').replace(/[\[\]]/g, '').trim();
+  const compact = text
+    .replace(/\s+/g, ' ')
+    .replace(/[\[\]]/g, '')
+    .trim();
   return compact.length > maxChars ? `${compact.slice(0, maxChars)}…` : compact;
 }
 
@@ -80,7 +83,10 @@ function targetPath(memoryDir: string, memory: Memory): string | null {
   return join(memoryDir, 'global', `${memory.id}.md`);
 }
 
-async function writeIfChanged(filePath: string, content: string): Promise<void> {
+async function writeIfChanged(
+  filePath: string,
+  content: string
+): Promise<void> {
   try {
     const existing = await fs.readFile(filePath, 'utf-8');
     if (existing === content) return;
@@ -163,7 +169,10 @@ export async function rebuildMemoryWiki(
         }
         const title = oneLine(memory.metadata.name || memory.id, 80);
         const hook = withHook
-          ? oneLine(memory.metadata.description || memory.content || '', MAX_HOOK_CHARS)
+          ? oneLine(
+              memory.metadata.description || memory.content || '',
+              MAX_HOOK_CHARS
+            )
           : '';
         lines.push(
           `- [${title}](${linkFor(memory)})${hook ? ` — ${hook}` : ''}`

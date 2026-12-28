@@ -31,7 +31,7 @@ import {
 } from '../phases';
 import { replanMaxRetries } from './portResolvers.js';
 import { emitPdcaReceiptText } from './terminalReceipt.js';
-import { settleGoalById } from '../goal/goalRunBinding.js';
+import { settleGoalById } from '@openliri/tasks/goal/goalRunBinding';
 import { GOAL_STATUS_FAILED } from '../goal/TaskGoalStore';
 
 const logger = getLogger('tasks:longRunning');

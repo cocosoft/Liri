@@ -26,4 +26,4 @@
  * （`ChatStreamChunk.todoData` 需要它，shared 不能反向依赖 service）。
  * 本文件保留原路径出口 `@openliri/service/runtime/api/todo-types`，消费者零改动。
  */
-export type { TodoBlockData, TodoTaskItem } from '@shared/types/todo-block';
+export * from '@shared/types/todo-block';

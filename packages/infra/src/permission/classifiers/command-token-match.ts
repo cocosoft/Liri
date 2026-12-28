@@ -122,10 +122,7 @@ export function extractEncodedBodies(surface: string): {
     else undecodable = true;
   }
   // 出现了 `-EncodedCommand` 却一条都没解出来（载荷非法 / 全被截断）⇒ 同样不放行
-  if (
-    bodies.length === 0 &&
-    /-(?:ec|enc|encodedcommand)\b/i.test(surface)
-  ) {
+  if (bodies.length === 0 && /-(?:ec|enc|encodedcommand)\b/i.test(surface)) {
     undecodable = true;
   }
   return { bodies, undecodable };
@@ -147,9 +144,8 @@ function decodeBase64Payload(payload: string): string | null {
       if (buffer[i] === 0) zerosAtOdd += 1;
     }
     const looksUtf16 = zerosAtOdd * 4 >= buffer.length;
-    const text = (looksUtf16
-      ? buffer.toString('utf16le')
-      : buffer.toString('utf8')
+    const text = (
+      looksUtf16 ? buffer.toString('utf16le') : buffer.toString('utf8')
     )
       .replace(/\u0000/g, '')
       .trim();

@@ -40,6 +40,7 @@ import { join } from 'node:path';
 // 门禁 `lint:no-module-mock` 会阻断新增用法。
 
 import { CoreAPIImpl, setCoreApiAppDeps } from '../CoreAPIImpl';
+import { createChatStreamRuntimeFacade } from '../../../entrypoints/coreApiAppDepsFacades';
 import type { ChatRequest, ChatResponse, ChatStreamChunk } from '../CoreAPI';
 import type { ChatManager } from '@modules/chat';
 
@@ -98,6 +99,8 @@ setCoreApiAppDeps({
   },
   autoReplyOps: async () => ({}) as never,
   buddyOps: () => ({}) as never,
+  // 2026-12-27（P1-2 切片 10）：chatStream 运行时能力（diff / 工具完成事件）
+  chatStreamRuntime: createChatStreamRuntimeFacade(),
 });
 
 const FALLBACK_TEXT =

@@ -4,7 +4,7 @@
  * 对标 AgentScope ToolGroup (_tool_group.py)
  */
 
-import { BaseTool } from './BaseTool';
+import { BaseTool } from '@openliri/tool-base';
 import type {
   ToolParam,
   ToolUseContext,

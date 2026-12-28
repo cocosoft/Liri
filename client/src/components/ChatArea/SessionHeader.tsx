@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useChatStore } from "../../stores/chat";
-import { toastSuccess } from "../../stores/toastStore";
+import { toastError, toastSuccess } from "../../stores/toastStore";
 import { sessionService } from "../../services/sessionService";
 // 2026-12-05（会话工作目录显示与修改）：头部常驻目录 chip
 import WorkspaceChip from "./WorkspaceChip";
@@ -459,6 +459,11 @@ function SessionHeader() {
       );
       toastSuccess(t("chat.exportSuccess", { filename }));
     } catch (e) {
+      const message =
+        e instanceof Error && e.message.trim()
+          ? e.message
+          : t("chat.exportFailed");
+      toastError(new Error(message));
       handleClientError(e, {
         module: "ui:session-header",
         action: full ? "exportMarkdownFull" : "exportMarkdown",
@@ -486,6 +491,11 @@ function SessionHeader() {
         }),
       );
     } catch (e) {
+      const message =
+        e instanceof Error && e.message.trim()
+          ? e.message
+          : t("chat.exportFailed");
+      toastError(new Error(message));
       handleClientError(e, {
         module: "ui:session-header",
         action: `export${format}`,
@@ -509,6 +519,11 @@ function SessionHeader() {
       );
       toastSuccess(t("chat.exportSuccess", { filename }));
     } catch (e) {
+      const message =
+        e instanceof Error && e.message.trim()
+          ? e.message
+          : t("chat.exportFailed");
+      toastError(new Error(message));
       handleClientError(e, {
         module: "ui:session-header",
         action: "exportJson",

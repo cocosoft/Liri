@@ -63,14 +63,14 @@ import type {
 } from './types.js';
 import { ALL_ROUTER_TIERS } from './types.js';
 // 上界保护的阈值事实源（与 PlanDrivenLoop 快路径门**同源**：core `types/fastPath`）
-import { DEFAULT_FAST_PATH_MAX_LENGTH } from '@modules/types/fastPath';
+import { DEFAULT_FAST_PATH_MAX_LENGTH } from '@shared/types/fast-path';
 import {
   RouteKey,
   ROUTE_TO_TASK,
   JUDGE_ROUTES,
   CAPABILITY_ROUTES,
-} from './routes.js';
-import type { RouteKey as RouteKeyType } from './routes.js';
+} from '@openliri/infra/utils/aiContract/routes';
+import type { RouteKey as RouteKeyType } from '@openliri/infra/utils/aiContract/routes';
 import { getLogger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { SpanStatusCode } from '@opentelemetry/api';

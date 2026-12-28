@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "note": "包级依赖图棘轮基线（issue #76）：runtimeCycles=运行时 SCC，typeInclusiveCycles=含 type-only 边的 SCC；undeclaredDependencies=真实跨包 import 但 package.json 未声明。只拦新增，P1 逐项清零后移除。",
+  "generatedAt": "2026-12-27T01:23:32.092Z",
+  "reason": "P1-1 (#76)：已打破 agent/tool-agent/tool-task/knowledge/docs 包级运行时与类型环，并按真实 import 对齐 45 包内部依赖声明（147 条边全部声明）",
+  "runtimeCycles": [],
+  "typeInclusiveCycles": [],
+  "undeclaredDependencies": []
+}

@@ -9,13 +9,31 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-const ROUTES = readFileSync(
+const MAIN_ROUTES = readFileSync(
   new URL(
     '../../src/infrastructure/http/handlers/routes/chat-session-routes.ts',
     import.meta.url
   ),
   'utf8'
 );
+const OBSERVABILITY_ROUTES = readFileSync(
+  new URL(
+    '../../src/infrastructure/http/handlers/routes/session-observability-routes.ts',
+    import.meta.url
+  ),
+  'utf8'
+);
+// P2 切片 16：可观测路由分组迁至独立文件；按实际分发顺序插回转向段之前。
+const STEER_SECTION = '/**\n * 转向（Steering）段';
+const steerAt = MAIN_ROUTES.indexOf(STEER_SECTION);
+const ROUTES =
+  steerAt >= 0
+    ? MAIN_ROUTES.slice(0, steerAt) +
+      '\n' +
+      OBSERVABILITY_ROUTES +
+      '\n' +
+      MAIN_ROUTES.slice(steerAt)
+    : MAIN_ROUTES + '\n' + OBSERVABILITY_ROUTES;
 
 const at = (handler: string) => ROUTES.indexOf(`await ${handler}(`);
 const countCalls = (handler: string) =>
@@ -110,6 +128,14 @@ describe('chat-session 路由清单', () => {
     expect(workspace).toBeGreaterThan(-1);
     expect(generic).toBeGreaterThan(-1);
     expect(workspace).toBeLessThan(generic);
+  });
+
+  it('工作区只读文件路由已登记且先于泛型 GET :id', () => {
+    const files = ROUTES.indexOf('workspace-files');
+    const generic = ROUTES.indexOf('/^\\/v1\\/sessions\\/([^/]+)$/');
+    expect(files).toBeGreaterThan(-1);
+    expect(generic).toBeGreaterThan(-1);
+    expect(files).toBeLessThan(generic);
   });
 
   it('泛型 GET :id 使用单段匹配（BUG-4：不得贪婪吞子路径）', () => {

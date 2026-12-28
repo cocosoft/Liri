@@ -109,8 +109,6 @@ export function formatDateKey(
   return `${year}-${month}-${day}`;
 }
 
-
-
 /**
  * 统一 ID 熵源（C1，2026-10-09）
  *

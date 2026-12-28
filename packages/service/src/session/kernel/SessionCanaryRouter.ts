@@ -10,13 +10,13 @@ import {
   SESSION_FACT_SOURCE,
   SessionCanaryPolicyStore,
   resolveSessionFactSource,
-} from "./SessionCanaryPolicy";
+} from './SessionCanaryPolicy';
 import {
   enforceSessionCanaryGate,
   type SessionCanaryGateDecision,
-} from "./SessionCanaryGate";
-import { scanSessionShadow } from "./SessionShadowScanner";
-import type { SessionPersistencePort } from "../contracts/sessionPersistenceContract";
+} from './SessionCanaryGate';
+import { scanSessionShadow } from './SessionShadowScanner';
+import type { SessionPersistencePort } from '../contracts/sessionPersistenceContract';
 
 export interface SessionCanaryRouterOptions {
   store: SessionCanaryPolicyStore;
@@ -58,14 +58,14 @@ export class SessionCanaryRouter {
 
   async decide(
     sessionId: string,
-    routeOptions: RouteSessionOptions = {},
+    routeOptions: RouteSessionOptions = {}
   ): Promise<SessionCanaryGateDecision> {
     if (routeOptions.forceKernel === true) {
       return {
         sessionId,
         source: SESSION_FACT_SOURCE.kernel,
         allowedKernel: true,
-        reason: "forced-kernel",
+        reason: 'forced-kernel',
       };
     }
     const isNewSession = routeOptions.isNewSession === true;
@@ -84,10 +84,7 @@ export class SessionCanaryRouter {
       !alreadySwitched
     ) {
       const cached = this.negativeShadowCache.get(sessionId);
-      if (
-        cached &&
-        Date.now() - cached.at < this.negativeShadowCacheTtlMs
-      ) {
+      if (cached && Date.now() - cached.at < this.negativeShadowCacheTtlMs) {
         shadow = cached.shadow;
       } else {
         shadow = await scanSessionShadow({

@@ -13,4 +13,4 @@ export type {
   TeammateContext,
   UserContext,
   WorkloadContext,
-} from '../../types/context';
+} from '@shared/types/context';

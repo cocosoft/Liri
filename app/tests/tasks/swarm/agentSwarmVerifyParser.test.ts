@@ -2,7 +2,7 @@
  * AgentSwarm verifier 多 JSON 输出解析回归（issue #701）。
  */
 import { describe, expect, test } from 'bun:test';
-import { AgentSwarm } from '../../../src/tasks/swarm/AgentSwarm';
+import { AgentSwarm } from '@openliri/tasks/swarm/AgentSwarm';
 
 function makeExecutor(verifyText: string) {
   return async ({ userPrompt }: { userPrompt: string }) => {

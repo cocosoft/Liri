@@ -202,12 +202,6 @@ export class SettlementOutbox {
       `ALTER TABLE ${SETTLEMENT_OUTBOX_TABLE} ADD COLUMN owner_key TEXT NOT NULL DEFAULT 'local:local'`
     );
   }
-
-  /** 当前写入/查询的归属键（本地 ⇒ `local:local`） */
-  private owner(): string {
-    return getRequestPrincipalKey();
-  }
-
   /**
    * 预存债务修复（2026-09-23）：折叠**历史遗留**的重复"未终结"行（每组保留最新一条）。
    *
@@ -259,7 +253,7 @@ export class SettlementOutbox {
         WHERE session_id = ? AND ended_at = ? AND owner_key = ?
           AND state NOT IN ('delivered', 'dropped')
         ORDER BY id DESC LIMIT 1`,
-      [params.sessionId, params.endedAt, this.owner()]
+      [params.sessionId, params.endedAt, getRequestPrincipalKey()]
     );
     if (live?.id) return live.id;
 
@@ -280,7 +274,7 @@ export class SettlementOutbox {
           params.restored ? 1 : 0,
           now,
           now,
-          this.owner(),
+          getRequestPrincipalKey(),
         ]
       );
       if (inserted?.id) {
@@ -301,7 +295,7 @@ export class SettlementOutbox {
         WHERE session_id = ? AND ended_at = ? AND owner_key = ?
           AND state NOT IN ('delivered', 'dropped')
         ORDER BY id DESC LIMIT 1`,
-      [params.sessionId, params.endedAt, this.owner()]
+      [params.sessionId, params.endedAt, getRequestPrincipalKey()]
     );
     return existing?.id ?? 0;
   }
@@ -342,7 +336,7 @@ export class SettlementOutbox {
          AND attempts < ?
          AND (state IN ('pending', 'failed')
               OR (state = 'attempting' AND updated_at < ?))`,
-      [now, id, this.owner(), MAX_DELIVERY_ATTEMPTS, staleBefore]
+      [now, id, getRequestPrincipalKey(), MAX_DELIVERY_ATTEMPTS, staleBefore]
     );
     if (changed === 0) {
       // 未获认领：区分"超重试上限"（转 dropped，终止重放）与
@@ -388,7 +382,7 @@ export class SettlementOutbox {
       `UPDATE ${SETTLEMENT_OUTBOX_TABLE}
          SET state = ?, last_error = COALESCE(?, last_error), updated_at = ?
        WHERE id = ? AND owner_key = ? AND state NOT IN ('delivered', 'dropped')`,
-      [state, lastError ?? null, Date.now(), id, this.owner()]
+      [state, lastError ?? null, Date.now(), id, getRequestPrincipalKey()]
     );
     if (changed === 0) {
       logger.debug('结算台账状态未迁移（已终态或行不存在）', { id, state });
@@ -451,7 +445,7 @@ export class SettlementOutbox {
          AND created_at >= ?
          AND attempts < ?
        ORDER BY created_at ASC`,
-      [this.owner(), now - REPLAY_MAX_AGE_MS, MAX_DELIVERY_ATTEMPTS]
+      [getRequestPrincipalKey(), now - REPLAY_MAX_AGE_MS, MAX_DELIVERY_ATTEMPTS]
     );
     return rows.map(SettlementOutbox.toRow);
   }
@@ -510,7 +504,7 @@ export class SettlementOutbox {
     const rows = await this.all<{ state: string; n: number }>(
       `SELECT state, COUNT(*) AS n FROM ${SETTLEMENT_OUTBOX_TABLE}
         WHERE owner_key = ? GROUP BY state`,
-      [this.owner()]
+      [getRequestPrincipalKey()]
     );
     const counts: Record<DeliveryState, number> = {
       pending: 0,
@@ -531,7 +525,7 @@ export class SettlementOutbox {
     await this.init();
     const row = await this.get<Record<string, unknown>>(
       `SELECT * FROM ${SETTLEMENT_OUTBOX_TABLE} WHERE id = ? AND owner_key = ?`,
-      [id, this.owner()]
+      [id, getRequestPrincipalKey()]
     );
     return row ? SettlementOutbox.toRow(row) : null;
   }
@@ -541,7 +535,7 @@ export class SettlementOutbox {
     await this.init();
     const rows = await this.all<Record<string, unknown>>(
       `SELECT * FROM ${SETTLEMENT_OUTBOX_TABLE} WHERE owner_key = ? ORDER BY id ASC`,
-      [this.owner()]
+      [getRequestPrincipalKey()]
     );
     return rows.map(SettlementOutbox.toRow);
   }

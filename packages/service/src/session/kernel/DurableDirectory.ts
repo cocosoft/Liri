@@ -4,14 +4,14 @@
  * - Windows/不支持目录 fsync 的平台按错误码降级并记录 debug；
  * - 句柄关闭失败只记录 debug，不掩盖主流程。
  */
-import fs from "fs/promises";
+import fs from 'fs/promises';
 
 const UNSUPPORTED_DIR_SYNC_CODES = new Set([
-  "EISDIR",
-  "EPERM",
-  "EACCES",
-  "ENOTSUP",
-  "EINVAL",
+  'EISDIR',
+  'EPERM',
+  'EACCES',
+  'ENOTSUP',
+  'EINVAL',
 ]);
 
 export interface DurableDirectoryOptions {
@@ -22,14 +22,14 @@ export interface DurableDirectoryOptions {
 
 export async function syncDirectoryBestEffort(
   dir: string,
-  options: DurableDirectoryOptions = {},
+  options: DurableDirectoryOptions = {}
 ): Promise<void> {
   const fsImpl = options.fsImpl ?? fs;
-  const label = options.label ?? "durableDirectory";
+  const label = options.label ?? 'durableDirectory';
   const logDebug = options.logDebug;
   let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
   try {
-    handle = await fsImpl.open(dir, "r");
+    handle = await fsImpl.open(dir, 'r');
     await handle.sync();
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;

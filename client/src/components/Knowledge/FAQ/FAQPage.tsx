@@ -33,6 +33,15 @@ export function FAQPage({ base, isDark }: FAQPageProps) {
 
   const load = useCallback(async () => {
     const seq = ++loadSeqRef.current;
+    // 2026-12-26：知识库尚未选中时 base 为空 ⇒ 不发 `/v1/knowledge//faq` 双斜杠请求
+    if (!base) {
+      setEntries([]);
+      setCategories([]);
+      setSelectedIds(new Set());
+      setLoadError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setLoadError(null);
     let loadedEntries: FAQEntry[] = [];

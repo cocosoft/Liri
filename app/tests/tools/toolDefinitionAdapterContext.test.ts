@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { ToolDefinitionAdapter } from '../../src/tools/utils/ToolDefinitionAdapter';
+import { ToolDefinitionAdapter } from '@openliri/tool/utils/ToolDefinitionAdapter';
 import type { ToolExecutionContext } from '@openliri/infra/utils/toolContract/ToolTypes';
 
 function makeAdapter(captured: { value?: ToolExecutionContext }) {

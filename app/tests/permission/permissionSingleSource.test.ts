@@ -88,7 +88,7 @@ describe('lint:permission-single-source', () => {
     const r = run();
     expect(r.status).toBe(0);
     expect(r.out).toContain('各仅一份');
-  });
+  }, 15_000); // 超时会把真实扫描抖动误判失败，放宽到 15s（仅测试超时，不改变断言/脚本）。 // 2026-12-26（Phase 30）：仓库源文件已 >5000，子进程扫描实测 ~5.4s；默认 5s
 
   it('负向对照：第二份只读命令目录 ⇒ exit 1 并点名', () => {
     const dir = fixture(`

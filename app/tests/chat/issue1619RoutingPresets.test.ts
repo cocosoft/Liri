@@ -13,7 +13,7 @@ import {
   classifyTaskCategoryFromText,
 } from '../../../shared/utils/routeTaskPreset';
 import { resolveRouteDecision } from '../../src/chat/manager/routing';
-import { prepareStreamTools } from '../../src/chat/orchestrator/streamToolPrepare';
+import { prepareStreamTools } from '../../src/chat/orchestrator/streamMessageFlow';
 import { LIRI_EVENT_NAMES } from '@shared/events/eventNames';
 import { PATTERN_SELECTION_RULES } from '@modules/query/patterns';
 import { listPatternCatalog } from '@modules/query/patternAssembler.js';

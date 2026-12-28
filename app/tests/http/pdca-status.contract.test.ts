@@ -245,6 +245,17 @@ await writePdcaCheckpoint('pdca_st_pending_acceptance', {
   ],
 });
 
+// 2026-12-27（P1-2 切片 16）：TaskOpsPort 经组合根门面注入 ⇒ 装配最小依赖
+const { setCoreApiAppDeps } = await import('../../src/runtime/api/CoreAPIImpl');
+const { createTaskOpsFacade, createAgentTaskOpsFacade } =
+  await import('../../src/entrypoints/coreApiAppDepsFacades');
+const { minimalCoreApiAppDeps } = await import('../helpers/coreApiAppDeps');
+setCoreApiAppDeps(
+  minimalCoreApiAppDeps({
+    taskOps: createTaskOpsFacade(),
+    agentTaskOps: createAgentTaskOpsFacade(),
+  })
+);
 describe('GET /v1/pdca/:taskId 契约（1-5 P2 跨重启详情适配）', () => {
   test('活跃 checkpoint：构造 plan{steps} 原样透传 + progress 推导（1c1r → 50%）', async () => {
     const { status, body } = await call('pdca_st_active');

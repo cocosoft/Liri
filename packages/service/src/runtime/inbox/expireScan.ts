@@ -239,9 +239,7 @@ export async function expireOnDb(
         group.sessionId,
         group.inboxIds.map((inboxId) => ({ inboxId, status: 'expired' }))
       );
-    const principal = group.ownerKey
-      ? principalFromKey(group.ownerKey)
-      : null;
+    const principal = group.ownerKey ? principalFromKey(group.ownerKey) : null;
     if (principal) await runWithPrincipal(principal, sync);
     else await sync();
   }

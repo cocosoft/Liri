@@ -1,3 +1,4 @@
+import type { ProcessWatchdog } from '@openliri/infra/daemon/ProcessWatchdog';
 /**
  * WatchdogBridge — CG3 模块与进程看门狗的桥接层
  *
@@ -39,7 +40,6 @@ export class WatchdogBridge {
     try {
       const { ProcessWatchdog } =
         await import('@openliri/infra/daemon/ProcessWatchdog');
-      const { getGlobalWatchdog } = await import('./globalWatchdog');
       const wd = getGlobalWatchdog(ProcessWatchdog);
       return wd.feed(line);
     } catch (err) {
@@ -55,7 +55,6 @@ export class WatchdogBridge {
     try {
       const { ProcessWatchdog } =
         await import('@openliri/infra/daemon/ProcessWatchdog');
-      const { getGlobalWatchdog } = await import('./globalWatchdog');
       return getGlobalWatchdog(ProcessWatchdog).getStats();
     } catch {
       return {
@@ -72,7 +71,6 @@ export class WatchdogBridge {
     try {
       const { ProcessWatchdog } =
         await import('@openliri/infra/daemon/ProcessWatchdog');
-      const { getGlobalWatchdog } = await import('./globalWatchdog');
       getGlobalWatchdog(ProcessWatchdog).reset();
     } catch {
       // best-effort
@@ -86,4 +84,19 @@ let _wdBridge: WatchdogBridge | null = null;
 export function getWatchdogBridge(): WatchdogBridge {
   if (!_wdBridge) _wdBridge = new WatchdogBridge();
   return _wdBridge;
+}
+
+/**
+ * 全局 Watchdog 单例 — 避免每个 bridge 调用创建新实例
+ */
+
+let _globalWatchdog: ProcessWatchdog | null = null;
+
+export function getGlobalWatchdog(
+  ProcessWatchdogClass: typeof ProcessWatchdog
+): ProcessWatchdog {
+  if (!_globalWatchdog) {
+    _globalWatchdog = new ProcessWatchdogClass();
+  }
+  return _globalWatchdog;
 }

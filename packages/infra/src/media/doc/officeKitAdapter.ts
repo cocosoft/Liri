@@ -114,7 +114,9 @@ export interface KitRenderImagesResult {
 
 function nonEmptyFile(path: string): boolean {
   try {
-    return existsSync(path) && statSync(path).isFile() && statSync(path).size > 0;
+    return (
+      existsSync(path) && statSync(path).isFile() && statSync(path).size > 0
+    );
   } catch {
     // @ignore-catch — 无权限/瞬时 IO 视为候选不可用
     return false;
@@ -260,8 +262,7 @@ export function defaultOfficeKitRunner(
           return;
         }
         const parsed = parseKitErrorJson(errText) ?? parseKitErrorJson(out);
-        const spawnCode =
-          nodeErr.code === 'ENOENT' ? 'unavailable' : undefined;
+        const spawnCode = nodeErr.code === 'ENOENT' ? 'unavailable' : undefined;
         const errorCode = parsed?.code ?? spawnCode;
         resolve({
           ok: false,
@@ -586,7 +587,13 @@ export async function kitRenderImages(
   options: KitRenderOptions
 ): Promise<KitRenderImagesResult> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_OFFICE_CONVERT_TIMEOUT_MS;
-  const args = ['render', '--input', inputPath, '--output-dir', options.outputDir];
+  const args = [
+    'render',
+    '--input',
+    inputPath,
+    '--output-dir',
+    options.outputDir,
+  ];
   if (options.pages && options.pages.length > 0) {
     args.push('--pages', options.pages.join(','));
   }
@@ -616,7 +623,8 @@ export async function kitRenderImages(
     );
   }
   return {
-    pageCount: typeof parsed.pageCount === 'number' ? parsed.pageCount : images.length,
+    pageCount:
+      typeof parsed.pageCount === 'number' ? parsed.pageCount : images.length,
     images,
     missingFonts: missingFontsOf(parsed),
   };

@@ -61,13 +61,6 @@ export class WorkItemStore {
   }
 
   /**
-   * 获取工作项文件路径
-   */
-  private getItemPath(id: string): string {
-    return join(this.itemsDir, `${id}.json`);
-  }
-
-  /**
    * 列出指定工作空间的所有工作项
    */
   list(workspaceId: string): WorkItem[] {
@@ -129,7 +122,7 @@ export class WorkItemStore {
     const span = otel.startSpanSafe('WorkItemStore.get');
     span?.setAttribute('itemId', id);
     try {
-      const filePath = this.getItemPath(id);
+      const filePath = join(this.itemsDir, `${id}.json`);
       if (!existsSync(filePath)) {
         span?.setStatus({ code: SpanStatusCode.OK });
         return null;
@@ -161,7 +154,7 @@ export class WorkItemStore {
     span?.setAttribute('status', item.status);
     try {
       this.ensureDir();
-      const filePath = this.getItemPath(item.id);
+      const filePath = join(this.itemsDir, `${item.id}.json`);
       writeFileSync(filePath, JSON.stringify(item, null, 2), 'utf-8');
       span?.setStatus({ code: SpanStatusCode.OK });
     } catch (e) {
@@ -279,7 +272,7 @@ export class WorkItemStore {
     const span = otel.startSpanSafe('WorkItemStore.delete');
     span?.setAttribute('itemId', id);
     try {
-      const filePath = this.getItemPath(id);
+      const filePath = join(this.itemsDir, `${id}.json`);
       if (!existsSync(filePath)) {
         span?.setStatus({ code: SpanStatusCode.OK });
         return false;

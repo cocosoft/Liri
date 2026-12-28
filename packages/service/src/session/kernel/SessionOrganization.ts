@@ -23,15 +23,45 @@ export function advanceReadState(
     Number.isInteger(currentReadSeq) && currentReadSeq >= 0
       ? Math.min(currentReadSeq, Math.max(0, lastSeq))
       : 0;
-  const requested = validateReadSeq(nextReadSeq, lastSeq)
-    ? nextReadSeq
-    : base;
+  const requested = validateReadSeq(nextReadSeq, lastSeq) ? nextReadSeq : base;
   const lastReadSeq = Math.max(base, requested);
   return {
     lastReadSeq,
     lastReadAt: now,
     hasUnread: lastSeq > lastReadSeq,
   };
+}
+
+export interface UnreadSessionLike {
+  updatedAt?: unknown;
+  lastReadAt?: unknown;
+  metadata?: unknown;
+}
+
+/** 2026-12-28 Issue #1718：会话 hasUnread 投影（list 与单条 GET 共用，避免元数据 upsert 误清） */
+export function computeSessionHasUnread(session: UnreadSessionLike): boolean {
+  const meta =
+    session.metadata && typeof session.metadata === 'object'
+      ? (session.metadata as Record<string, unknown>)
+      : undefined;
+  const lastReadAt =
+    typeof meta?.lastReadAt === 'number'
+      ? meta.lastReadAt
+      : typeof session.lastReadAt === 'number'
+        ? session.lastReadAt
+        : undefined;
+  const rawUpdatedAt = session.updatedAt;
+  const updatedAtMs =
+    typeof rawUpdatedAt === 'number'
+      ? rawUpdatedAt
+      : typeof rawUpdatedAt === 'string'
+        ? Date.parse(rawUpdatedAt)
+        : NaN;
+  return (
+    lastReadAt !== undefined &&
+    Number.isFinite(updatedAtMs) &&
+    updatedAtMs > lastReadAt
+  );
 }
 
 export interface ArchivableSession {
@@ -76,12 +106,20 @@ export function filterSessionsBySection<T extends SectionedSession>(
 export interface LineageSession {
   id: string;
   title?: string;
+  status?: string;
+  updatedAt?: string | number;
   metadata?: Record<string, unknown> | null;
 }
 
 export interface LineageNode {
   id: string;
   title?: string;
+  /** 2026-12-28 Issue #1586：侧边对话活动投影字段 */
+  sideChat?: boolean;
+  archivedAt?: string;
+  status?: string;
+  updatedAt?: string | number;
+  used?: boolean;
 }
 
 export interface SessionLineage {
@@ -102,10 +140,30 @@ export function buildLineage(
     const value = session.metadata?.parentSessionId;
     return typeof value === 'string' && value.length > 0 ? value : undefined;
   };
-  const nodeOf = (s: LineageSession): LineageNode => ({
-    id: s.id,
-    ...(typeof s.title === 'string' ? { title: s.title } : {}),
-  });
+  const nodeOf = (s: LineageSession): LineageNode => {
+    const sideChat = s.metadata?.sideChat === true;
+    const archivedAt =
+      typeof s.metadata?.archivedAt === 'string' &&
+      s.metadata.archivedAt.length > 0
+        ? s.metadata.archivedAt
+        : undefined;
+    const status =
+      typeof s.status === 'string' && s.status.length > 0
+        ? s.status
+        : undefined;
+    const updatedAt =
+      typeof s.updatedAt === 'string' || typeof s.updatedAt === 'number'
+        ? s.updatedAt
+        : undefined;
+    return {
+      id: s.id,
+      ...(typeof s.title === 'string' ? { title: s.title } : {}),
+      ...(sideChat ? { sideChat: true } : {}),
+      ...(archivedAt ? { archivedAt } : {}),
+      ...(status ? { status } : {}),
+      ...(updatedAt !== undefined ? { updatedAt } : {}),
+    };
+  };
   const ancestors: LineageNode[] = [];
   const seen = new Set<string>([sessionId]);
   let cursor = self;

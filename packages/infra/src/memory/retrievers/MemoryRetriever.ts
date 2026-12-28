@@ -451,7 +451,11 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
   /**
    * 把新算出的向量写回持久层（fire-and-forget；失败不影响检索）。
    */
-  private persistVector(memoryId: string, vector: number[], model: string): void {
+  private persistVector(
+    memoryId: string,
+    vector: number[],
+    model: string
+  ): void {
     if (!this.vectorPersistence) return;
     this.vectorPersistence
       .saveMemoryVector(memoryId, vector, model)
@@ -1436,7 +1440,8 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
         vector = (await this.embedPort?.embedOne(textToEmbed)) ?? [];
         this.vectorCache.set(item.id, { vector, model: currentModel });
         // P1-1（2026-11-25）：写回持久层；空向量 = 嵌入不可用 ⇒ 不落库
-        if (vector.length > 0) this.persistVector(item.id, vector, currentModel);
+        if (vector.length > 0)
+          this.persistVector(item.id, vector, currentModel);
       }
 
       const similarity = this.cosineSimilarity(queryEmb, vector);

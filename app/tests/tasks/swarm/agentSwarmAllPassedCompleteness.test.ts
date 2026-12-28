@@ -2,7 +2,7 @@
  * AgentSwarm.allPassed 未投递任务完整性回归（issue #876）。
  */
 import { describe, expect, test } from 'bun:test';
-import { AgentSwarm } from '../../../src/tasks/swarm/AgentSwarm';
+import { AgentSwarm } from '@openliri/tasks/swarm/AgentSwarm';
 
 describe('AgentSwarm allPassed 任务覆盖完整性（issue #876）', () => {
   test('部分任务因取消未投递 ⇒ allPassed=false（verify=false）', async () => {

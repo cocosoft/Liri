@@ -29,7 +29,7 @@ import {
   measureRetention,
   mergeRetention,
   MAX_MISSING_REPORTED,
-} from '../../src/context/compaction/retentionProbe.js';
+} from '@modules/context-engine/compaction/retentionProbe';
 
 describe('M5 extractKeyEntities — 确定性抽取', () => {
   it('命中各类高价值实体（路径 / URL / 环境变量 / snake_case / camelCase / 带单位数值）', () => {

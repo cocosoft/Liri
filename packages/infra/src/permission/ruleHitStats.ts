@@ -98,9 +98,9 @@ function loadStats(): RuleHitStatsSnapshot {
       state = fresh;
       return state;
     }
-    const raw = JSON.parse(readFileSync(path, 'utf8')) as Partial<
-      RuleHitStatsSnapshot
-    >;
+    const raw = JSON.parse(
+      readFileSync(path, 'utf8')
+    ) as Partial<RuleHitStatsSnapshot>;
     const rules =
       raw.rules && typeof raw.rules === 'object' && !Array.isArray(raw.rules)
         ? (raw.rules as Record<string, RuleHitEntry>)
@@ -108,7 +108,8 @@ function loadStats(): RuleHitStatsSnapshot {
     state = {
       version: 1,
       countingSince:
-        typeof raw.countingSince === 'number' && Number.isFinite(raw.countingSince)
+        typeof raw.countingSince === 'number' &&
+        Number.isFinite(raw.countingSince)
           ? raw.countingSince
           : Date.now(),
       rules,
@@ -124,7 +125,9 @@ function loadStats(): RuleHitStatsSnapshot {
 }
 
 /** 裁剪到上限（保留最近命中的条目） */
-function trimRules(rules: Record<string, RuleHitEntry>): Record<string, RuleHitEntry> {
+function trimRules(
+  rules: Record<string, RuleHitEntry>
+): Record<string, RuleHitEntry> {
   const entries = Object.entries(rules);
   if (entries.length <= MAX_TRACKED_RULES) return rules;
   entries.sort((a, b) => b[1].lastHitAt - a[1].lastHitAt);

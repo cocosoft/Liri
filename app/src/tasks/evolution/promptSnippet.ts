@@ -373,10 +373,6 @@ export class PromptSnippetStore {
     return this.dir;
   }
 
-  private filePath(id: string): string {
-    return join(this.dir, `${SNIPPET_FILE_PREFIX}${id}.json`);
-  }
-
   /** 列出全部片段：生效优先，其次按创建时间倒序 */
   list(): PromptSnippet[] {
     if (!existsSync(this.dir)) return [];
@@ -417,7 +413,7 @@ export class PromptSnippetStore {
   ): PromptSnippetSaveResult {
     if (!validatePromptSnippet(content.text).ok) return 'invalid';
     const id = computePromptSnippetId(content);
-    const path = this.filePath(id);
+    const path = join(this.dir, `${SNIPPET_FILE_PREFIX}${id}.json`);
     if (existsSync(path)) return 'existing';
     mkdirSync(this.dir, { recursive: true });
     this.writeFile(path, {
@@ -453,7 +449,10 @@ export class PromptSnippetStore {
       approvedBy: approver,
       expiresAt: now + PROMPT_SNIPPET_TTL_DAYS * MS_PER_DAY,
     };
-    this.writeFile(this.filePath(snippet.id), next);
+    this.writeFile(
+      join(this.dir, `${SNIPPET_FILE_PREFIX}${snippet.id}.json`),
+      next
+    );
     return next;
   }
 
@@ -471,7 +470,10 @@ export class PromptSnippetStore {
       revokedAt: now,
       note: reason ? `已撤销（${reason}）` : '已撤销',
     };
-    this.writeFile(this.filePath(snippet.id), next);
+    this.writeFile(
+      join(this.dir, `${SNIPPET_FILE_PREFIX}${snippet.id}.json`),
+      next
+    );
     return next;
   }
 
@@ -479,12 +481,15 @@ export class PromptSnippetStore {
   expireOverdue(now: number = Date.now()): number {
     const expired = findExpiredSnippets(this.list(), now);
     for (const snippet of expired) {
-      this.writeFile(this.filePath(snippet.id), {
-        ...snippet,
-        status: PROMPT_SNIPPET_REVOKED,
-        revokedAt: now,
-        note: PROMPT_SNIPPET_EXPIRED_NOTE,
-      });
+      this.writeFile(
+        join(this.dir, `${SNIPPET_FILE_PREFIX}${snippet.id}.json`),
+        {
+          ...snippet,
+          status: PROMPT_SNIPPET_REVOKED,
+          revokedAt: now,
+          note: PROMPT_SNIPPET_EXPIRED_NOTE,
+        }
+      );
     }
     return expired.length;
   }

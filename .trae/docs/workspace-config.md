@@ -2,7 +2,7 @@
 
 > 事实源：
 > - 目录名唯一常量：`packages/infra/src/environment/paths.ts` → `WORKSPACE_CONFIG_DIR_NAME`（`.liri`）
-> - 路径/文件清单/JSON 读取：`app/src/workspace/WorkspaceConfigContract.ts`
+> - 路径/文件清单/JSON 读取（契约定义）：`app/src/workspace/LiriConfigManager.ts`
 > - 配置读写管理：`app/src/workspace/LiriConfigManager.ts`
 > - 工作树环境执行：`packages/workspaces/src/workspaces/WorktreeEnvironment.ts`
 > - 控制面写保护：`packages/infra/src/permission/filesystem.ts`（`DANGEROUS_DIRECTORIES` 含 `.liri`）
@@ -67,6 +67,6 @@ JSON 读取统一使用 `readWorkspaceJsonConfig(root, key)`：
 
 ## 5. 变更约定
 
-- 新增 `.liri` 配置文件/子目录必须先在 `WorkspaceConfigContract.ts` 登记，再接入读取方；
+- 新增 `.liri` 配置文件/子目录必须先在 `LiriConfigManager.ts` 的契约清单登记，再接入读取方；
 - 配置读取失败必须显式返回/记录错误，不得伪装为空配置；
 - 环境脚本执行必须显式传入信任判断，未受信不得自动运行。

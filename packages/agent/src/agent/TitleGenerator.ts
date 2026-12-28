@@ -107,9 +107,7 @@ export class TitleGenerator {
       const assistantMsg = [...messages]
         .reverse()
         .find((m) => m.role === 'assistant' && m.content);
-      userSnippet = userParts
-        .join('\n\n')
-        .slice(0, MAX_USER_SNIPPET_CHARS);
+      userSnippet = userParts.join('\n\n').slice(0, MAX_USER_SNIPPET_CHARS);
       assistantSnippet = (assistantMsg?.content || '').slice(
         0,
         MAX_ASSISTANT_SNIPPET_CHARS

@@ -1098,10 +1098,7 @@ export class BashTool extends BaseTool {
         )
       : null;
     const powershellCmdlet = commandNotFound
-      ? findPowerShellCmdletOnCmd(
-          executedCommand,
-          `${rawMsg}\n${stderr ?? ''}`
-        )
+      ? findPowerShellCmdletOnCmd(executedCommand, `${rawMsg}\n${stderr ?? ''}`)
       : null;
     const unknownCommand =
       commandNotFound && !unavailablePosixOnCmd && !powershellCmdlet;

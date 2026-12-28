@@ -408,4 +408,3 @@ export class CalendarTool {
     return events.find((e) => e.id === id || (e as any).uid === id) ?? null;
   }
 }
-

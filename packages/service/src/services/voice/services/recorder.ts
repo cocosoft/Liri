@@ -723,7 +723,9 @@ $stdout.Close()
           resolve();
         } else if (code === null) {
           reject(
-            new Error(`sox recording interrupted (signal ${signal ?? 'unknown'})`)
+            new Error(
+              `sox recording interrupted (signal ${signal ?? 'unknown'})`
+            )
           );
         } else {
           // 分类设备级错误 vs 录音中断

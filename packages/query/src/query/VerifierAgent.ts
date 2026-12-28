@@ -532,9 +532,7 @@ export class VerifierAgent {
                 : {};
             return {
               item:
-                typeof c.item === 'string' && c.item
-                  ? c.item
-                  : '未知检查项',
+                typeof c.item === 'string' && c.item ? c.item : '未知检查项',
               passed: Boolean(c.passed),
             };
           })

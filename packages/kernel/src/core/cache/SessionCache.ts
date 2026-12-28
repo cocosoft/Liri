@@ -90,10 +90,7 @@ export class SessionCache<T = unknown> {
   /**
    * 读取未过期的缓存条目（命中判定按条目存在性，不按值是否为 undefined）
    */
-  private getEntry(
-    sessionId: string,
-    key: string
-  ): CacheEntry<T> | undefined {
+  private getEntry(sessionId: string, key: string): CacheEntry<T> | undefined {
     const session = this.sessions.get(sessionId);
     if (!session) return undefined;
 

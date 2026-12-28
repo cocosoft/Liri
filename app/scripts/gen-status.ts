@@ -135,11 +135,16 @@ function collect(): Metric[] {
   );
 
   const moduleFile = 'src/modules/ModuleDefinitions.ts';
-  const moduleCount = countMatches(
-    readSource(moduleFile),
-    /^ {4}id: '/gm,
-    'MODULE_DEFINITIONS 条目',
-    moduleFile
+  const moduleCount = ['src/modules/moduleDefinitionsCore.ts', 'src/modules/moduleDefinitionsExtended.ts'].reduce(
+    (sum, file) =>
+      sum +
+      countMatches(
+        readSource(file),
+        /^ {4}id: '/gm,
+        'MODULE_DEFINITIONS 条目',
+        file
+      ),
+    0
   );
 
   const docsCount = countDocCorpus(DOCS_DIR);

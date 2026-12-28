@@ -236,4 +236,3 @@ export class ICalParser {
       .replace(/\.\d{3}Z$/, 'Z');
   }
 }
-

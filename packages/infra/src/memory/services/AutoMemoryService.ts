@@ -149,18 +149,21 @@ export class AutoMemoryService {
           break;
         }
         // 更新现有记忆（使用 updateMemory 返回的新对象，避免会话记录保留旧对象）
-        const updated = await this.memoryManager.updateMemory(similarMemory.id, {
-          content: extraction.content,
-          metadata: {
-            ...similarMemory.metadata,
-            tags: [
-              ...new Set([
-                ...(similarMemory.metadata.tags || []),
-                ...extraction.tags,
-              ]),
-            ],
-          },
-        });
+        const updated = await this.memoryManager.updateMemory(
+          similarMemory.id,
+          {
+            content: extraction.content,
+            metadata: {
+              ...similarMemory.metadata,
+              tags: [
+                ...new Set([
+                  ...(similarMemory.metadata.tags || []),
+                  ...extraction.tags,
+                ]),
+              ],
+            },
+          }
+        );
         tracked.set(updated.id, updated);
         const existingIndex = createdMemories.findIndex(
           (m) => m.id === updated.id
@@ -187,7 +190,10 @@ export class AutoMemoryService {
     }
 
     // 更新对话记忆记录（按 id 去重，且不超过上限）
-    if (createdMemories.length > 0 || existingMemories.length !== tracked.size) {
+    if (
+      createdMemories.length > 0 ||
+      existingMemories.length !== tracked.size
+    ) {
       this.conversationMemories.set(
         conversationId,
         Array.from(tracked.values()).slice(

@@ -33,12 +33,7 @@
  */
 import { execFile as nodeExecFile } from 'child_process';
 import { promisify } from 'util';
-import {
-  copyFileSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-} from 'fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync } from 'fs';
 import { basename, dirname, join, resolve } from 'path';
 import type { CommandContext, CommandResult } from '@shared/types/command';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -425,10 +420,9 @@ export async function exitWorktree(
       trusted: await isWorktreeEnvironmentTrusted(envRoot),
     });
     if ((cleanup.ran && !cleanup.ok) || cleanup.reason === 'invalid_config') {
-      const detail =
-        cleanup.timedOut
-          ? 'cleanup 超时'
-          : cleanup.error ?? cleanup.stderr?.slice(0, 500) ?? 'cleanup 失败';
+      const detail = cleanup.timedOut
+        ? 'cleanup 超时'
+        : (cleanup.error ?? cleanup.stderr?.slice(0, 500) ?? 'cleanup 失败');
       logger.warn('exitWorktree 中止移除：cleanup 失败/配置非法，保留工作树', {
         slug,
         worktreePath,

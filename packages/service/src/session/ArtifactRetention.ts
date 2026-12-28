@@ -274,8 +274,7 @@ async function pruneFilesByAge(params: {
     remaining.length > 0
   ) {
     remaining.sort(
-      (a, b) =>
-        b.mtimeMs - a.mtimeMs || b.full.localeCompare(a.full)
+      (a, b) => b.mtimeMs - a.mtimeMs || b.full.localeCompare(a.full)
     );
     let keptBytes = 0;
     for (let i = 0; i < remaining.length; i++) {
@@ -659,8 +658,8 @@ export async function runArtifactRetention(
     const ftsIndexable = params.dirs
       ? Boolean(
           params.dirs.ftsIndex &&
-            params.dirs.sessions &&
-            params.dirs.sessionKernel
+          params.dirs.sessions &&
+          params.dirs.sessionKernel
         )
       : true;
     let ftsIndex = emptyStats();
@@ -709,7 +708,9 @@ export async function runArtifactRetention(
         })
       : emptyStats();
     // 2026-12-26（Phase 33）：终态计划按龄保留（测试显式传 dirs 未注入则跳过）。
-    const plansDir = params.dirs ? params.dirs.plans : resolveDataSubDir('plans');
+    const plansDir = params.dirs
+      ? params.dirs.plans
+      : resolveDataSubDir('plans');
     const plans = plansDir
       ? await pruneTerminalPlanFiles({
           dir: plansDir,

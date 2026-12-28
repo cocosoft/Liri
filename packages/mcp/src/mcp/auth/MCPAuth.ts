@@ -59,10 +59,9 @@ function parseMcpTokenResponse(
       : 3600;
   const refresh = record['refresh_token'];
   const refreshToken =
-    typeof refresh === 'string' && refresh
-      ? refresh
-      : fallbackRefreshToken;
-  const scope = typeof record['scope'] === 'string' ? record['scope'] : undefined;
+    typeof refresh === 'string' && refresh ? refresh : fallbackRefreshToken;
+  const scope =
+    typeof record['scope'] === 'string' ? record['scope'] : undefined;
   const tokenType =
     typeof record['token_type'] === 'string' ? record['token_type'] : undefined;
   return {

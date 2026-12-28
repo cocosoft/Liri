@@ -60,8 +60,14 @@ export async function acquireMemoryWriteLock(
   memoryDir: string,
   options: MemoryWriteLockOptions = {}
 ): Promise<MemoryWriteLockHandle> {
-  const timeoutMs = Math.max(0, options.timeoutMs ?? MEMORY_WRITE_LOCK_DEFAULT_TIMEOUT_MS);
-  const pollMs = Math.max(1, options.pollMs ?? MEMORY_WRITE_LOCK_DEFAULT_POLL_MS);
+  const timeoutMs = Math.max(
+    0,
+    options.timeoutMs ?? MEMORY_WRITE_LOCK_DEFAULT_TIMEOUT_MS
+  );
+  const pollMs = Math.max(
+    1,
+    options.pollMs ?? MEMORY_WRITE_LOCK_DEFAULT_POLL_MS
+  );
   const staleMs = Math.max(
     1,
     options.staleMs ?? MEMORY_WRITE_LOCK_DEFAULT_STALE_MS

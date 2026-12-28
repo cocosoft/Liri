@@ -733,7 +733,8 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
     audit: {
       mode: 'session-event',
       event: 'plan/artifact',
-      evidence: 'app/src/chat/manager/facadeWiring.ts#registerPlanReviewHandler',
+      evidence:
+        'app/src/chat/manager/facadeWiring.ts#registerPlanReviewHandler',
     },
     note: '计划产物存于会话 metadata.planArtifact；nextPlanArtifactSubmission 可重开 pending_review ⇒ 无绝对终态。转移函数：nextPlanArtifactSubmission / applyPlanArtifactApproval / requestPlanArtifactRevision / rejectPlanArtifact。',
   },

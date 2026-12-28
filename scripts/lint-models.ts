@@ -97,6 +97,7 @@ const IGNORE_PATH_FRAGMENTS = [
   'plugin-sdk/providers/',
   // 类型枚举（providerType/per-provider 字段）
   'ai/providers/ProviderManager.ts',
+  'ai/providers/providerTypes.ts',
   'ai/models/types.ts',
   'ai/models/ModelRegistry.ts',
   'commands/provider/',

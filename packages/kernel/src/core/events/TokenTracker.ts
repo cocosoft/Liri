@@ -87,10 +87,7 @@ export class TokenTracker {
       (payload: unknown) => {
         const data = payload as TokenUsagePayload;
         if (data?.sessionId && typeof data.totalTokens === 'number') {
-          this.sessionTokens.set(
-            data.sessionId,
-            safeTokens(data.totalTokens)
-          );
+          this.sessionTokens.set(data.sessionId, safeTokens(data.totalTokens));
           if (data.breakdown) {
             this.inputTokens.set(
               data.sessionId,
@@ -183,10 +180,7 @@ export class TokenTracker {
 
     if (inputTokens !== undefined) {
       const currentInput = this.inputTokens.get(sessionId) ?? 0;
-      this.inputTokens.set(
-        sessionId,
-        currentInput + safeTokens(inputTokens)
-      );
+      this.inputTokens.set(sessionId, currentInput + safeTokens(inputTokens));
     }
     if (outputTokens !== undefined) {
       const currentOutput = this.outputTokens.get(sessionId) ?? 0;

@@ -165,7 +165,10 @@ export class ExitWorktreeTool extends BaseTool<
         },
         {
           newMessages: [
-            { role: 'system', content: 'handoff 与 remove 互斥：handoff 会保留工作树' },
+            {
+              role: 'system',
+              content: 'handoff 与 remove 互斥：handoff 会保留工作树',
+            },
           ],
         }
       );
@@ -185,7 +188,10 @@ export class ExitWorktreeTool extends BaseTool<
         const bindData = result.data as Record<string, unknown> | undefined;
         // Phase 1.2/1.6：退出/移交成功后把会话 cwd 切回主仓库（若可解析）。
         const targetPath = bindData?.main_repo_path as string | undefined;
-        if (targetPath && typeof context.updateSessionWorkspace === 'function') {
+        if (
+          targetPath &&
+          typeof context.updateSessionWorkspace === 'function'
+        ) {
           const switched = await context.updateSessionWorkspace(targetPath);
           if (!switched) {
             return createToolResult(
@@ -207,7 +213,9 @@ export class ExitWorktreeTool extends BaseTool<
         return createToolResult(
           {
             success: true,
-            message: result.message || (handoff ? 'Worktree handed off' : 'Worktree removed'),
+            message:
+              result.message ||
+              (handoff ? 'Worktree handed off' : 'Worktree removed'),
             previous_branch: bindData?.previous_branch as string | undefined,
           },
           {
@@ -215,7 +223,8 @@ export class ExitWorktreeTool extends BaseTool<
               {
                 role: 'system',
                 content:
-                  result.message || (handoff ? 'Worktree handed off' : 'Worktree removed'),
+                  result.message ||
+                  (handoff ? 'Worktree handed off' : 'Worktree removed'),
               },
             ],
           }

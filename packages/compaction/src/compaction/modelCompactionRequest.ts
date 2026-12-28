@@ -67,7 +67,8 @@ export function takeModelCompactionRequest(
   const request = requests.get(sessionId);
   if (!request) return undefined;
   requests.delete(sessionId);
-  if (now - request.createdAt > MODEL_COMPACTION_REQUEST_TTL_MS) return undefined;
+  if (now - request.createdAt > MODEL_COMPACTION_REQUEST_TTL_MS)
+    return undefined;
   return request;
 }
 

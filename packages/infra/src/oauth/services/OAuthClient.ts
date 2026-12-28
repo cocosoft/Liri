@@ -69,10 +69,7 @@ export function parseOAuthSuccessBody(
   } catch {
     // @ignore-catch — 交由下方统一抛 INVALID_RESPONSE
   }
-  throw new OAuthError(
-    `Invalid JSON response from ${url}`,
-    'INVALID_RESPONSE'
-  );
+  throw new OAuthError(`Invalid JSON response from ${url}`, 'INVALID_RESPONSE');
 }
 
 /** Token 端点响应（RFC 6749 + Provider 扩展字段） */
@@ -312,9 +309,7 @@ export class OAuthClient {
       const config = this.config!;
       const revocationUrl =
         config.revocationUrl ??
-        (config.tokenUrl
-          ? deriveOAuthRevocationUrl(config.tokenUrl)
-          : null);
+        (config.tokenUrl ? deriveOAuthRevocationUrl(config.tokenUrl) : null);
       if (!revocationUrl) {
         throw new OAuthError(
           'Revocation endpoint not configured',

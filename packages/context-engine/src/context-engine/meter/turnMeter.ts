@@ -76,7 +76,7 @@ function validNumber(value: unknown): number | undefined {
 }
 
 function formatNumber(value: number, digits = 0): string {
-  return value.toLocaleString('en-US', {
+  return value.toLocaleString(undefined, {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });
@@ -95,9 +95,7 @@ function formatCostUsd(costUsd: number): string {
  *
  * 只有 `turn`、没有任何可用数值时返回 `null`（不发无信息量的消息）。
  */
-export function buildTurnMeter(
-  input: TurnMeterInput
-): TurnMeterResult | null {
+export function buildTurnMeter(input: TurnMeterInput): TurnMeterResult | null {
   if (
     typeof input.turn !== 'number' ||
     !Number.isFinite(input.turn) ||

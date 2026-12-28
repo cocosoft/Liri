@@ -94,7 +94,9 @@ export class ContextCompactTool extends BaseTool<Record<string, unknown>> {
     context: ToolUseContext
   ): Promise<ToolResult> {
     if (!isModelCompactionEnabled()) {
-      return failure('模型主动压缩未启用（settings.modelCompaction 为关闭状态）');
+      return failure(
+        '模型主动压缩未启用（settings.modelCompaction 为关闭状态）'
+      );
     }
     const sessionId =
       typeof context.sessionId === 'string' && context.sessionId.trim()
@@ -103,7 +105,8 @@ export class ContextCompactTool extends BaseTool<Record<string, unknown>> {
     if (!sessionId) {
       return failure('缺少会话上下文（sessionId），无法登记上下文压缩请求');
     }
-    const summaryRaw = typeof input.summary === 'string' ? input.summary.trim() : '';
+    const summaryRaw =
+      typeof input.summary === 'string' ? input.summary.trim() : '';
     const focusRaw = typeof input.focus === 'string' ? input.focus.trim() : '';
     if (summaryRaw.length > MODEL_COMPACTION_SUMMARY_MAX_CHARS) {
       return failure(

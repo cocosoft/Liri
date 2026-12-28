@@ -19,6 +19,8 @@ export function registerPrunedSessionCleanup(
   cleanupPort = next;
 }
 
-export function getPrunedSessionCleanup(): PrunedSessionCleanupPort | undefined {
+export function getPrunedSessionCleanup():
+  | PrunedSessionCleanupPort
+  | undefined {
   return cleanupPort;
 }

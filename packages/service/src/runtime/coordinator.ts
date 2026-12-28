@@ -246,7 +246,9 @@ export class Coordinator {
         logger.error(`Coordinator: Task ${taskId} timed out`);
         // 超时不仅改内存状态，还要中止底层 AgentTool run，释放并发额度。
         try {
-          const stopped = this.agentTool.stopAgent(taskId, { privileged: true });
+          const stopped = this.agentTool.stopAgent(taskId, {
+            privileged: true,
+          });
           if (!stopped) {
             logger.warn(
               `Coordinator: Timed out task ${taskId} but AgentTool stop was not accepted`

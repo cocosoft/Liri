@@ -550,10 +550,13 @@ export class SessionTitling {
         },
       } as LiriEvent);
     } catch (e) {
-      logger.debug('session/work_mode_changed 事件写入失败（不阻断元数据更新）', {
-        sessionId,
-        error: String(e),
-      });
+      logger.debug(
+        'session/work_mode_changed 事件写入失败（不阻断元数据更新）',
+        {
+          sessionId,
+          error: String(e),
+        }
+      );
     }
   }
 
@@ -659,7 +662,7 @@ export class SessionTitling {
     // 不得提升 metadataRevision / 写盘 / touch updatedAt；expected 失配仍在校验处抛错。
     const hasAnyUpdateField = Object.entries(meta).some(
       ([key, value]) =>
-        key !== "expectedMetadataRevision" && value !== undefined
+        key !== 'expectedMetadataRevision' && value !== undefined
     );
     if (!hasAnyUpdateField) return;
 

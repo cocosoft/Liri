@@ -78,8 +78,7 @@ export function parseUnifiedPatch(
       const prefix = current[0];
       if (prefix === ' ' || prefix === '-' || prefix === '+') {
         hunkLines.push({
-          kind:
-            prefix === ' ' ? 'context' : prefix === '-' ? 'remove' : 'add',
+          kind: prefix === ' ' ? 'context' : prefix === '-' ? 'remove' : 'add',
           text: current.slice(1),
         });
         i += 1;
@@ -127,8 +126,7 @@ export function applyUnifiedPatch(
   let srcIndex = 0;
   for (let h = 0; h < parsed.hunks.length; h++) {
     const hunk = parsed.hunks[h] as ParsedPatchHunk;
-    const startIndex =
-      hunk.oldCount === 0 ? hunk.oldStart : hunk.oldStart - 1;
+    const startIndex = hunk.oldCount === 0 ? hunk.oldStart : hunk.oldStart - 1;
     if (!Number.isInteger(startIndex) || startIndex < 0) {
       return {
         ok: false,

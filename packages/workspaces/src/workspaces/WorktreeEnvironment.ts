@@ -170,10 +170,10 @@ export async function isWorktreeEnvironmentTrusted(
   workspaceRoot: string
 ): Promise<boolean> {
   try {
-    const { securityIntegrationService } = await import(
-      '@openliri/infra/security/SecurityIntegration'
-    );
-    const level = securityIntegrationService.getTrustLevelForPath(workspaceRoot);
+    const { securityIntegrationService } =
+      await import('@openliri/infra/security/SecurityIntegration');
+    const level =
+      securityIntegrationService.getTrustLevelForPath(workspaceRoot);
     return level === 'work' || level === 'development';
   } catch {
     // @ignore-catch — 信任查询失败按未受信处理（不自动执行脚本）
@@ -257,9 +257,7 @@ function parseLastRunRecord(raw: unknown): WorktreeEnvironmentLastRun | null {
     ...(typeof raw.exitCode === 'number' || raw.exitCode === null
       ? { exitCode: raw.exitCode }
       : {}),
-    ...(typeof raw.timedOut === 'boolean'
-      ? { timedOut: raw.timedOut }
-      : {}),
+    ...(typeof raw.timedOut === 'boolean' ? { timedOut: raw.timedOut } : {}),
     finishedAt:
       typeof raw.finishedAt === 'number' ? raw.finishedAt : Date.now(),
   };
@@ -412,9 +410,7 @@ export async function runWorktreeEnvironmentPhase(options: {
       ok: result.ok,
       ...(result.reason ? { reason: result.reason } : {}),
       ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
-      ...(result.timedOut !== undefined
-        ? { timedOut: result.timedOut }
-        : {}),
+      ...(result.timedOut !== undefined ? { timedOut: result.timedOut } : {}),
       finishedAt: Date.now(),
     });
   }
@@ -478,9 +474,7 @@ export async function runWorktreeEnvironmentAction(options: {
       ok: result.ok,
       ...(result.reason ? { reason: result.reason } : {}),
       ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}),
-      ...(result.timedOut !== undefined
-        ? { timedOut: result.timedOut }
-        : {}),
+      ...(result.timedOut !== undefined ? { timedOut: result.timedOut } : {}),
       finishedAt: Date.now(),
     });
   }
@@ -572,4 +566,3 @@ async function executeWorktreeScript(params: {
     });
   });
 }
-

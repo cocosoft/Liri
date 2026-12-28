@@ -523,8 +523,7 @@ export class ToolUtils {
               name: `${param.name}[${i}].${key}`,
             };
             const required =
-              namedSub.required ||
-              param.items.required?.includes(key) === true;
+              namedSub.required || param.items.required?.includes(key) === true;
             if (!(key in record)) {
               if (required) {
                 return {
@@ -534,16 +533,11 @@ export class ToolUtils {
               }
               continue;
             }
-            const subResult = this.validateParamValue(
-              namedSub,
-              record[key]
-            );
+            const subResult = this.validateParamValue(namedSub, record[key]);
             if (!subResult.valid) return subResult;
           }
           if (param.items.additionalProperties === false) {
-            const allowed = new Set(
-              Object.keys(param.items.properties ?? {})
-            );
+            const allowed = new Set(Object.keys(param.items.properties ?? {}));
             for (const key of Object.keys(record)) {
               if (!allowed.has(key)) {
                 return {

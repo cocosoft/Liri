@@ -2419,6 +2419,7 @@
         "app/src/tools/ToolFactory.ts",
         "app/src/tools/factories/kairosNotificationFactories.ts",
         "app/src/tools/factories/builtinToolRegistry.ts",
+        "app/src/tools/factories/builtinToolRegistry.ts",
         "app/src/tools/utils/ToolManagerUtils.ts",
         "app/src/chat/orchestrator/streamMessageToolSelectionFlow.ts",
         ".trae/architecture/function-size-baseline.json"
@@ -4836,6 +4837,7 @@
       "code": [
         "client/src/services/endpoints.ts",
         "client/src/services/knowledgeService.ts",
+        "client/src/services/workspaceService.ts",
         "client/src/services/skillService.ts",
         "client/src/services/sessionService.ts",
         "client/src/services/usageService.ts",
@@ -19773,6 +19775,7 @@
       },
       "code": [
         "app/src/context/compaction/CompactionOrchestrator.ts",
+        "app/src/chat/agentPreReasoning.ts",
         "app/src/chat/agentPreReasoning.ts",
         "packages/service/src/session/types/eventPayloads.ts",
         "app/tests/chat/compactionNoEffectNotice.test.ts"

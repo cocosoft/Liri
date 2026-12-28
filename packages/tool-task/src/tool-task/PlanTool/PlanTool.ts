@@ -7,6 +7,10 @@ import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
 
 import { BaseTool } from '@openliri/tool-base';
 import { resolveEffectiveWorkMode } from '@openliri/infra/utils/contracts/workMode';
+import {
+  getPlanReviewHandler,
+  type PlanArtifact,
+} from '@openliri/infra/utils/contracts/planArtifact';
 import type {
   ToolResult,
   ToolUseContext,
@@ -39,7 +43,14 @@ const logger = getLogger('tools:PlanTool:PlanTool');
  */
 export interface PlanToolInput {
   /** 操作类型 */
-  action: 'create' | 'list' | 'get' | 'update' | 'delete' | 'execute';
+  action:
+    | 'create'
+    | 'list'
+    | 'get'
+    | 'update'
+    | 'delete'
+    | 'execute'
+    | 'submit';
   /** 计划ID */
   plan_id?: string;
   /** 计划名称 */
@@ -48,6 +59,8 @@ export interface PlanToolInput {
   description?: string;
   /** 计划步骤 */
   steps?: PlanStep[];
+  /** #1618：Plan 模式提交审阅的完整 Markdown 计划（需以 `#` 标题开头） */
+  plan?: string;
   /** 计划状态 */
   status?: 'draft' | 'active' | 'completed' | 'cancelled';
   /** 执行参数 */
@@ -86,6 +99,8 @@ export interface PlanToolOutput {
   plans?: PlanData[];
   /** 执行结果 */
   execution_result?: unknown;
+  /** #1618：计划审阅产物（submit 操作返回） */
+  plan_artifact?: PlanArtifact;
 }
 
 /**
@@ -133,7 +148,8 @@ export class PlanTool extends BaseTool<
   outputSchema = PlanToolOutputSchema;
   /** U-03（2026-10-19）：模型可见出参结构（含 plan/plans 嵌套结构） */
   override outputJsonSchema = PlanToolOutputJsonSchema;
-  description = '创建、管理和执行计划';
+  description =
+    '创建、管理和执行计划；在 Plan 模式提交计划审阅请用 action="submit" 并提供以 # 标题开头的 plan Markdown';
 
   override tags = [ToolTag.SYSTEM];
 
@@ -141,9 +157,18 @@ export class PlanTool extends BaseTool<
     {
       name: 'action',
       type: 'string',
-      description: '要执行的操作：create、list、get、update、delete、execute',
+      description:
+        '要执行的操作：create、list、get、update、delete、execute、submit',
       required: true,
-      enum: ['create', 'list', 'get', 'update', 'delete', 'execute'],
+      enum: [
+        'create',
+        'list',
+        'get',
+        'update',
+        'delete',
+        'execute',
+        'submit',
+      ],
     },
     {
       name: 'plan_id',
@@ -170,6 +195,13 @@ export class PlanTool extends BaseTool<
       required: false,
     },
     {
+      name: 'plan',
+      type: 'string',
+      description:
+        '用于 submit 操作的完整 Markdown 计划正文（需以 # 标题开头）；仅 Plan 模式可用，批准后切 do 模式执行',
+      required: false,
+    },
+    {
       name: 'status',
       type: 'string',
       description: '用于 update 操作的计划状态',
@@ -193,11 +225,13 @@ export class PlanTool extends BaseTool<
 
   override isReadOnly(input?: Record<string, unknown>): boolean {
     const action = (input?.action as string) || '';
-    return action === 'list' || action === 'get';
+    // #1618：submit 只写会话控制面计划产物（交互/审阅），不修改工作区文件，
+    // 允许在 Plan 只读边界内调用（与 ask_user_question 同属 discuss/交互面）。
+    return action === 'list' || action === 'get' || action === 'submit';
   }
 
   /**
-   * 2026-12-02（只读动作声明审计）：`list` / `get` 是只读动作，风险必须与
+   * 2026-12-02（只读动作声明审计）：`list` / `get` / `submit` 是只读动作，风险必须与
    * `isReadOnly` 一致（否则会被 `TOOL_EFFECTS=LOCAL` 派生为 `write`）。
    */
   override riskClassFor(input: Record<string, unknown>): ToolRiskClass {
@@ -216,6 +250,7 @@ export class PlanTool extends BaseTool<
       'update',
       'delete',
       'execute',
+      'submit',
     ];
 
     if (!input.action || !validActions.includes(input.action)) {
@@ -254,6 +289,24 @@ export class PlanTool extends BaseTool<
       };
     }
 
+    if (input.action === 'submit') {
+      if (!input.plan || input.plan.trim().length === 0) {
+        return {
+          result: false,
+          message: 'plan is required for submit action',
+          errorCode: 5,
+        };
+      }
+      if (!input.plan.trim().startsWith('#')) {
+        return {
+          result: false,
+          message:
+            'plan must start with a markdown heading (#) for submit action',
+          errorCode: 6,
+        };
+      }
+    }
+
     return { result: true };
   }
 
@@ -272,6 +325,8 @@ export class PlanTool extends BaseTool<
         return 'Plan: Delete';
       case 'execute':
         return 'Plan: Execute';
+      case 'submit':
+        return 'Plan: Submit for Review';
       default:
         return this.name;
     }
@@ -292,6 +347,8 @@ export class PlanTool extends BaseTool<
         return `Delete plan: ${input?.plan_id || ''}`;
       case 'execute':
         return `Execute plan: ${input?.plan_id || ''}`;
+      case 'submit':
+        return 'Submit plan for review';
       default:
         return null;
     }
@@ -314,6 +371,8 @@ export class PlanTool extends BaseTool<
         return `Deleting plan: ${input?.plan_id || ''}`;
       case 'execute':
         return `Executing plan: ${input?.plan_id || ''}`;
+      case 'submit':
+        return 'Submitting plan for review';
       default:
         return null;
     }
@@ -375,6 +434,77 @@ export class PlanTool extends BaseTool<
           error: validation.message,
         }
       );
+    }
+
+    if (input.action === 'submit') {
+      if (resolveEffectiveWorkMode(context) !== 'plan') {
+        const message =
+          'submit 操作仅在 Plan 模式（只读规划）可用；请先将会话 work_mode 设为 plan';
+        return createToolResult(
+          { success: false, message },
+          {
+            failureKind: 'tool_error',
+            success: false,
+            error: message,
+            metadata: { errorCode: 'PLAN_MODE_REQUIRED' },
+          }
+        );
+      }
+      const sessionId = context.sessionId;
+      if (!sessionId) {
+        const message = 'submit 操作需要会话上下文（sessionId 缺失）';
+        return createToolResult(
+          { success: false, message },
+          {
+            failureKind: 'tool_error',
+            success: false,
+            error: message,
+            metadata: { errorCode: 'PLAN_SESSION_REQUIRED' },
+          }
+        );
+      }
+      const handler = getPlanReviewHandler();
+      if (!handler) {
+        const message = '计划审阅处理器未接线，无法提交计划审阅';
+        return createToolResult(
+          { success: false, message },
+          {
+            failureKind: 'tool_error',
+            success: false,
+            error: message,
+            metadata: { errorCode: 'PLAN_REVIEW_UNAVAILABLE' },
+          }
+        );
+      }
+      try {
+        const artifact = await handler.submitPlan({
+          sessionId,
+          markdown: input.plan!.trim(),
+          ...(input.name ? { title: input.name } : {}),
+        });
+        const submitted: PlanToolOutput = {
+          success: true,
+          message:
+            `Plan submitted for review (revision ${artifact.revision}); ` +
+            'awaiting user approval by switching workMode to do',
+          plan_artifact: artifact,
+        };
+        return createToolResult(submitted, {
+          success: true,
+          output: submitted.message,
+        });
+      } catch (error: unknown) {
+        const message = `Plan submit failed: ${(error as Error).message}`;
+        return createToolResult(
+          { success: false, message },
+          {
+            failureKind: 'tool_error',
+            success: false,
+            error: message,
+            metadata: { errorCode: 'PLAN_SUBMIT_FAILED' },
+          }
+        );
+      }
     }
 
     try {

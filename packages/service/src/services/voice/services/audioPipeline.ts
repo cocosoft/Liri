@@ -76,6 +76,13 @@ function parseWavHeader(buffer: Buffer): AudioFormatDesc | null {
     const chunkId = buffer.toString('ascii', offset, offset + 4);
     const chunkSize = buffer.readUInt32LE(offset + 4);
     if (chunkId === 'fmt ') {
+      if (
+        chunkSize < 16 ||
+        offset + 24 > buffer.length ||
+        offset + 8 + chunkSize > buffer.length
+      ) {
+        return null;
+      }
       const audioFormat = buffer.readUInt16LE(offset + 8);
       if (audioFormat !== 1) {
         // 仅支持 PCM 格式
@@ -134,7 +141,13 @@ export function decodeWav(wavData: Buffer): {
     const chunkSize = wavData.readUInt32LE(offset + 4);
 
     if (chunkId === 'fmt ') {
-      if (offset + 16 > wavData.length) return null;
+      if (
+        chunkSize < 16 ||
+        offset + 24 > wavData.length ||
+        offset + 8 + chunkSize > wavData.length
+      ) {
+        return null;
+      }
       audioFormat = wavData.readUInt16LE(offset + 8);
       channels = wavData.readUInt16LE(offset + 10);
       sampleRate = wavData.readUInt32LE(offset + 12);

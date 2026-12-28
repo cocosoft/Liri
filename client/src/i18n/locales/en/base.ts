@@ -518,6 +518,7 @@ const enBase = {
     revertSessionTurnFailed: "Failed to revert session turn",
     updateSectionFailed: "Failed to update session section",
     pinFailed: "Failed to pin session",
+    exportFailed: "Failed to export session",
     newSession: "New Session",
     newSessionTitle: "New Session {{n}}",
     temporaryToggle: "Temporary chat",

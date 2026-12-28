@@ -618,22 +618,38 @@ export class PiperTTSProvider implements TTSProvider {
 
       const lengthScale = speed ? 1.0 / speed : 1.0;
 
-      const piper = getSpawnImpl()(
-        this.config.binaryPath,
-        [
-          '--model',
-          modelFile,
-          '-f',
-          outputFile,
-          '--length-scale',
-          String(lengthScale.toFixed(2)),
-        ],
-        {
-          stdio: ['pipe', 'ignore', 'pipe'],
-          signal,
-          timeout: this.config.timeoutMs,
-        }
-      ) as unknown as ChildProcess;
+      let piper: ChildProcess;
+      try {
+        piper = getSpawnImpl()(
+          this.config.binaryPath,
+          [
+            '--model',
+            modelFile,
+            '-f',
+            outputFile,
+            '--length-scale',
+            String(lengthScale.toFixed(2)),
+          ],
+          {
+            stdio: ['pipe', 'ignore', 'pipe'],
+            signal,
+            timeout: this.config.timeoutMs,
+          }
+        ) as unknown as ChildProcess;
+      } catch (spawnError) {
+        cleanup();
+        reject(
+          spawnError instanceof Error
+            ? spawnError
+            : new Error(String(spawnError))
+        );
+        return;
+      }
+
+      // 子进程提前退出/取消时 stdin 可能发 EPIPE 等 error；忽略并由 close/error 决定结果
+      if (typeof piper.stdin?.on === 'function') {
+        piper.stdin.on('error', () => {});
+      }
 
       const stderrChunks: Buffer[] = [];
       piper.stderr!.on('data', (chunk: Buffer) => {

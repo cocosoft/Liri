@@ -166,8 +166,12 @@ async function generateWithSegments(fields: Record<string, string>): Promise<{
 beforeAll(() => {
   STTRegistry.register(makeFakeProvider(), true);
   const spy = spyOn(getCoreAPI(), 'getAiOpsPort').mockResolvedValue({
-    translateText: (request: { text: string; sourceLang: string; targetLang: string; model?: string }) =>
-      translationService.translate(request as never),
+    translateText: (request: {
+      text: string;
+      sourceLang: string;
+      targetLang: string;
+      model?: string;
+    }) => translationService.translate(request as never),
   } as never);
   aiOpsSpy = spy;
 });

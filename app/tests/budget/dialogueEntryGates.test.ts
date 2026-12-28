@@ -71,7 +71,7 @@ describe('T12：F/G/K/M 入口的撞限出路', () => {
     const fakePort = {
       createTask: () => {
         const task: Record<string, unknown> = {
-          id: 	++seq,
+          id: ++seq,
           contextId: 'ctx',
           status: {
             state: 'TASK_STATE_SUBMITTED',

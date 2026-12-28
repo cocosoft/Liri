@@ -53,6 +53,25 @@ describe("活跃会话自动已读标记（Issue #1723）", () => {
     ).toEqual({ marker: "s1:m2", shouldMarkRead: true });
   });
 
+  it("Issue #1738 临时会话不触发自动已读；切回普通会话仍触发", () => {
+    expect(
+      nextActiveReadMarker(null, {
+        sessionId: "tmp-1",
+        lastMessageId: "m1",
+        isStreaming: false,
+        isTemporary: true,
+      })
+    ).toEqual({ marker: null, shouldMarkRead: false });
+    expect(
+      nextActiveReadMarker("tmp-1:m1", {
+        sessionId: "s1",
+        lastMessageId: "m2",
+        isStreaming: false,
+        isTemporary: false,
+      })
+    ).toEqual({ marker: "s1:m2", shouldMarkRead: true });
+  });
+
   it("侧栏接线：订阅最后消息 id 并在变化时调用 markRead(activeSessionId)", () => {
     const src = readFileSync(
       resolve(
@@ -62,6 +81,8 @@ describe("活跃会话自动已读标记（Issue #1723）", () => {
       "utf8"
     );
     expect(src).toContain("nextActiveReadMarker(");
+    expect(src).toContain("currentTempSession?.id === activeSessionId");
+    expect(src).toContain("isTemporary");
     expect(src).toContain("sessionService.markRead(activeSessionId)");
   });
 });

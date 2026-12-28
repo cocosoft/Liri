@@ -36,6 +36,7 @@ import {
   buildPowerShellInvocation,
   isSandboxWriteDeniedError,
   runPowerShellCommand,
+  type PowerShellRunResult,
 } from './powershellWindowsSandbox';
 // INV-EC-O3（2026-12-11）：输出内容完整性（编码损坏 / 截断）检测与归因（与 bash 同一实现）
 import { composeShellOutputWithIntegrity } from '../outputIntegrity';
@@ -50,8 +51,13 @@ import {
 import { isPowerShellReadOnlyCommand } from './powerShellReadOnly';
 // 2026-12-06：沙箱初始化拒绝（G1A_*）的结构化识别（与 bash 共用）
 import { isSandboxInitDeniedError } from '../bash/sandboxErrorAttribution';
+import { isExpectedNonzeroExit } from '../bash/exitSemantics';
 // 2026-12-15（P0-5）：工作区内既有子目录写目标推导（与 bash 共用同一实现）
-import { collectWorkspaceWriteTargetsForCommand } from '../bash/bashLandlockExec';
+import {
+  collectEnvWriteTargetsForCommand,
+  collectTestRunnerWriteTargetsForCommand,
+  collectWorkspaceWriteTargetsForCommand,
+} from '../bash/bashLandlockExec';
 // 2026-11-28（§7.6）：安全门登记表 —— 拦截码唯一来源（与 bash `commandGateRegistry` 对称）
 import {
   PS_GATE_CODES,
@@ -961,6 +967,54 @@ export function buildSandboxWriteDeniedResult(
 }
 
 /**
+ * PowerShell 失败归类（与 bash 的 `expected_nonzero_exit` 同口径）。
+ *
+ * 优先级：超时 → 沙箱初始化拦截 → 沙箱写拒绝 → 检查/测试类非零退出 → 通用工具失败。
+ */
+export function resolvePowerShellFailureKind(params: {
+  command?: string;
+  exitCode?: number;
+  isTimeout: boolean;
+  sandboxInitDenied: boolean;
+  sandboxWriteDenied: boolean;
+}): ToolFailureKind {
+  if (params.isTimeout) return 'tool_error';
+  if (params.sandboxInitDenied) return 'safety_blocked';
+  if (params.sandboxWriteDenied) return 'sandbox_write_denied';
+  if (
+    isExpectedNonzeroExit({
+      ...(params.command !== undefined ? { command: params.command } : {}),
+      ...(params.exitCode !== undefined ? { exitCode: params.exitCode } : {}),
+    })
+  ) {
+    return 'expected_nonzero_exit';
+  }
+  return 'tool_error';
+}
+
+/**
+ * 将 PowerShell 沙箱 `refused` 结果映射为工具失败结果。
+ *
+ * 完整性拦截属安全姿态拦截（与 bash `safety_blocked` 一致），不能归成
+ * `env_unavailable`；helper 不可用才属于环境层不可用。
+ */
+export function buildPowerShellSandboxRefusalResult(
+  runResult: Extract<PowerShellRunResult, { kind: 'refused' }>,
+  executionTime: number
+): ReturnType<typeof createFailureResult> {
+  const integrityBlocked = runResult.reason === 'integrity-blocked';
+  return createFailureResult(runResult.message, {
+    executionTime,
+    failureKind: integrityBlocked ? 'safety_blocked' : 'env_unavailable',
+    metadata: {
+      errorCategory: 'security',
+      errorCode: runResult.errorCode,
+      securityIntercepted: true,
+    },
+  });
+}
+
+/**
  * PowerShell 命令执行工具类
  * 专用于 Windows 环境的命令执行
  */
@@ -1317,11 +1371,23 @@ export class PowerShellTool extends BaseTool {
         // 2026-12-15（P0-5）：工作区内既有子目录（output/01_work/…）按命令+脚本字面路径显式授权
         ...(sandboxRequired
           ? {
-              writeTargetDirs: collectWorkspaceWriteTargetsForCommand(
-                command,
-                [],
-                workingDirectory
-              ),
+              writeTargetDirs: [
+                ...new Set([
+                  ...collectWorkspaceWriteTargetsForCommand(
+                    command,
+                    [],
+                    workingDirectory
+                  ),
+                  ...collectEnvWriteTargetsForCommand(
+                    process.env,
+                    workingDirectory
+                  ),
+                  ...collectTestRunnerWriteTargetsForCommand(
+                    command,
+                    workingDirectory
+                  ),
+                ]),
+              ],
             }
           : {}),
         // 2026-11-26（fail-closed 配套）：审批卡已因"沙箱覆盖"免掉 ⇒ 执行期不可隔离时必须拒绝
@@ -1331,18 +1397,10 @@ export class PowerShellTool extends BaseTool {
           : {}),
       });
       if (runResult.kind === 'refused') {
-        return createFailureResult(runResult.message, {
-          executionTime: Date.now() - startTime,
-          // 2026-12-06（近期会话复查）：沙箱不可用属**环境层**阻塞（helper 未就绪），
-          // 此前未带 failureKind ⇒ `classifyTurn` 计 invalid；与 ToolFailureKind 的
-          // `env_unavailable` 定义（「沙箱 helper 不可用」）一致。
-          failureKind: 'env_unavailable',
-          metadata: {
-            errorCategory: 'security',
-            errorCode: 'SANDBOX_UNAVAILABLE',
-            securityIntercepted: true,
-          },
-        });
+        return buildPowerShellSandboxRefusalResult(
+          runResult,
+          Date.now() - startTime
+        );
       }
       const { stdout, stderr } = runResult;
 
@@ -1464,22 +1522,27 @@ export class PowerShellTool extends BaseTool {
       // F7（2026-10-27）：失败报文不能只剩 `pwsh … -EncodedCommand <base64>`。
       // 实测（Liri 报告 P2-1）：模型/用户看到一串不可读编码 + 无 stderr，无法定位原因。
       // 现：①把 base64 载荷替换为**真实脚本预览**；②回填 stderr 末 40 行。
-      const errWithStreams = error as { stdout?: string; stderr?: string };
+      const errWithStreams = error as {
+        stdout?: string;
+        stderr?: string;
+        exitCode?: number;
+      };
       const failureDetail =
         describePowerShellFailure(psMsg, commandPreview, errWithStreams) +
         (sandboxInitDenied ? `\n[code] ${String(rawCode)}` : '');
+      const failureKind = resolvePowerShellFailureKind({
+        command: String(input.command ?? ''),
+        ...(errWithStreams.exitCode !== undefined
+          ? { exitCode: errWithStreams.exitCode }
+          : {}),
+        isTimeout,
+        sandboxInitDenied,
+        sandboxWriteDenied,
+      });
 
       return createFailureResult(failureDetail, {
         executionTime,
-        // 2026-12-01（真机 `session_mx4j0bqj027f79a7d0`）：执行失败此前不带 failureKind
-        // ⇒ 落盘归因空（INV-EC-O2）。通用执行失败归 `tool_error`；
-        // 2026-12-06：沙箱**初始化**拒绝按结构化标记归 `safety_blocked`（未执行）；
-        // P0-2（2026-12-08）：**写**被沙箱拒绝但命令已执行 ⇒ `sandbox_write_denied`。
-        failureKind: sandboxInitDenied
-          ? 'safety_blocked'
-          : sandboxWriteDenied
-            ? 'sandbox_write_denied'
-            : 'tool_error',
+        failureKind,
         metadata: sandboxWriteDenied
           ? {
               errorCategory: 'security',
@@ -1493,7 +1556,15 @@ export class PowerShellTool extends BaseTool {
                 errorCode: 'SANDBOX_INIT_DENIED',
                 securityIntercepted: true,
               }
-            : { errorCategory: 'execution', errorCode: 'EXECUTION_FAILED' },
+            : failureKind === 'expected_nonzero_exit'
+              ? {
+                  errorCategory: 'execution',
+                  errorCode: 'EXPECTED_NONZERO_EXIT',
+                }
+              : {
+                  errorCategory: 'execution',
+                  errorCode: 'EXECUTION_FAILED',
+                },
       });
     }
   }

@@ -83,7 +83,15 @@ export interface LiriEventMap {
     messagePreview: string;
     mode: "plan_driven" | "code_mode" | "standard";
     reasons: string[];
-    taskCategory: "coding" | "research" | "agent" | "general";
+    taskCategory:
+      | "coding"
+      | "research"
+      | "agent"
+      | "general"
+      | "explore"
+      | "plan"
+      | "verification"
+      | "translation";
     modelTaskType: "chat" | "coding" | "agent";
     complexity: string;
     dangerousTool: boolean;
@@ -93,7 +101,15 @@ export interface LiriEventMap {
     codeModeTrafficPercent: number;
     codeModeHash: number;
     decidedAt: number;
-    presetId?: "coding" | "research" | "agent" | "general";
+    presetId?:
+      | "coding"
+      | "research"
+      | "agent"
+      | "general"
+      | "explore"
+      | "plan"
+      | "verification"
+      | "translation";
     role?: string;
     toolSurface?: string[] | "all";
     promptFragment?: string;

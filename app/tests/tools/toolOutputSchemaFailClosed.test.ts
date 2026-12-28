@@ -2,6 +2,9 @@ import { describe, expect, it } from 'bun:test';
 import { z } from 'zod';
 import {
   buildOutputSchemaFailureResult,
+  getOutputSchemaViolationMetrics,
+  resetOutputSchemaViolationMetrics,
+  setOutputSchemaObservationMode,
   TOOL_OUTPUT_SCHEMA_ERROR_CODE,
 } from '@openliri/infra/utils/toolContract/outputSchemaValidation';
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
@@ -114,6 +117,27 @@ describe('ToolRegistry 出参契约 fail-closed', () => {
       errorCode: TOOL_OUTPUT_SCHEMA_ERROR_CODE,
     });
     expect(typeof result.metadata?.outputSchemaError).toBe('string');
+  });
+
+  it('观测模式：违规只记录 metadata/计数，不改变成功结果（可回退 fail-closed）', async () => {
+    setOutputSchemaObservationMode(true);
+    resetOutputSchemaViolationMetrics();
+    try {
+      const result = await executeProbe({ count: 'bad' });
+      expect(result.success).not.toBe(false);
+      expect(result.data).toEqual({ count: 'bad' });
+      expect(result.failureKind).toBeUndefined();
+      expect(result.metadata?.outputSchemaObserved).toBe(true);
+      expect(typeof result.metadata?.outputSchemaError).toBe('string');
+      expect(getOutputSchemaViolationMetrics().output_probe_tool).toBe(1);
+    } finally {
+      setOutputSchemaObservationMode(undefined);
+      resetOutputSchemaViolationMetrics();
+    }
+    // 退出观测模式后恢复 fail-closed
+    const strict = await executeProbe({ count: 'bad' });
+    expect(strict.success).toBe(false);
+    expect(strict.failureKind).toBe('tool_error');
   });
 
   it('已失败结果携带不合规 data 时保留原失败归因，不被 schema 校验覆盖', async () => {

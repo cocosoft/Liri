@@ -11,6 +11,10 @@ export const ROUTE_TASK_CATEGORIES = [
   'research',
   'agent',
   'general',
+  'explore',
+  'plan',
+  'verification',
+  'translation',
 ] as const;
 
 export type RouteTaskCategory = (typeof ROUTE_TASK_CATEGORIES)[number];
@@ -105,24 +109,107 @@ export const ROUTE_TASK_PRESETS: Readonly<
       '[路由预设: general] 默认直接回答；仅在确有必要时升级到工具/编排路径。',
     subagentRole: 'general',
   },
+  explore: {
+    presetId: 'explore',
+    modelTaskType: 'agent',
+    role: 'explorer',
+    instructions:
+      '以代码/环境探索与定位为中心：先广泛检索与阅读证据，缩小范围后再提出修改建议，不直接改动文件。',
+    promptFragment:
+      '[路由预设: explore] 先探索相关文件、调用链与运行证据，再给出定位结论；避免在未读上下文前修改代码。',
+    toolAllowlist: [
+      'file_read',
+      'grep',
+      'glob',
+      'bash',
+      'web_search',
+      'web_fetch',
+      'tool_search',
+      'session_lookup',
+      'get_tool_result',
+      'list_tool_calls',
+      'todo_write',
+      'ask_user_question',
+      'plan',
+    ],
+    modelOverride: { routeKey: 'chat' },
+    subagentRole: 'explore',
+  },
+  plan: {
+    presetId: 'plan',
+    modelTaskType: 'agent',
+    role: 'planner',
+    instructions:
+      '以决策完备的计划产出为中心：明确目标、范围、关键决策与假设、接口或数据变化、测试与验收、风险，先规划后执行。',
+    promptFragment:
+      '[路由预设: plan] 先产出决策完备的 Markdown 计划（目标/范围/关键决策与假设/接口或数据变化/测试与验收/风险），等待确认后再执行。',
+    toolAllowlist: [
+      'file_read',
+      'grep',
+      'glob',
+      'web_search',
+      'web_fetch',
+      'tool_search',
+      'session_lookup',
+      'get_tool_result',
+      'list_tool_calls',
+      'todo_write',
+      'ask_user_question',
+      'plan',
+    ],
+    modelOverride: { routeKey: 'chat' },
+    subagentRole: 'plan',
+  },
+  verification: {
+    presetId: 'verification',
+    modelTaskType: 'agent',
+    role: 'verifier',
+    instructions:
+      '以验证与验收为中心：基于可执行证据运行检查/测试，逐项对照验收标准并报告失败原因，不凭猜测宣称通过。',
+    promptFragment:
+      '[路由预设: verification] 必须运行相关检查/测试并以输出为证据；区分代码失败、环境失败与未验证项。',
+    modelOverride: { routeKey: 'chat' },
+    subagentRole: 'verification',
+  },
+  translation: {
+    presetId: 'translation',
+    modelTaskType: 'chat',
+    role: 'translator',
+    instructions:
+      '以准确翻译与术语一致为中心：保留专有名词与格式，必要时说明不确定术语，不擅自增删原意。',
+    promptFragment:
+      '[路由预设: translation] 忠实翻译并保持术语/格式一致；仅输出译文或必要的术语说明。',
+    modelOverride: { routeKey: 'chat' },
+    subagentRole: 'general',
+  },
 };
 
 export interface RouteTaskCategoryInput {
   mode: 'plan_driven' | 'code_mode' | 'standard';
   dangerousTool: boolean;
   researchIntent: boolean;
+  /** #1836 扩展任务信号（可选，缺省保持原判定） */
+  translationIntent?: boolean;
+  verificationIntent?: boolean;
+  exploreIntent?: boolean;
+  planIntent?: boolean;
 }
 
 /**
  * 由既有路由信号派生任务类别（确定性、可回放）：
- * research 意图优先 → code_mode → plan_driven/危险工具（agent）→ general。
+ * 翻译 → research → code_mode → 验证 → 危险工具 → 探索 → 规划 → general。
  */
 export function classifyRouteTaskCategory(
   input: RouteTaskCategoryInput
 ): RouteTaskCategory {
+  if (input.translationIntent) return 'translation';
   if (input.researchIntent) return 'research';
   if (input.mode === 'code_mode') return 'coding';
-  if (input.mode === 'plan_driven' || input.dangerousTool) return 'agent';
+  if (input.verificationIntent) return 'verification';
+  if (input.dangerousTool) return 'agent';
+  if (input.mode === 'plan_driven') return 'agent';
+  if (input.exploreIntent) return 'explore';
+  if (input.planIntent) return 'plan';
   return 'general';
 }
 
@@ -165,6 +252,10 @@ const SUBAGENT_TYPE_TO_CATEGORY: Readonly<Record<string, RouteTaskCategory>> = {
   general: 'general',
   coder: 'coding',
   coding: 'coding',
+  verification: 'verification',
+  verifier: 'verification',
+  translation: 'translation',
+  translator: 'translation',
 };
 
 /** 子代理类型 → 同一路由预设（未知类型 ⇒ undefined，不臆造） */
@@ -183,6 +274,9 @@ export function resolveRouteTaskPresetForSubagentType(
 export function classifyTaskCategoryFromText(text: string): RouteTaskCategory {
   const input = text.trim();
   if (!input) return 'general';
+  if (/(翻译|translate|translation|本地化|localize)/i.test(input)) {
+    return 'translation';
+  }
   if (
     /(调研|研究|对比|竞品|文献|资料|research|survey|investigate|compare\s+sources)/i.test(
       input
@@ -197,7 +291,16 @@ export function classifyTaskCategoryFromText(text: string): RouteTaskCategory {
   ) {
     return 'coding';
   }
-  if (/(规划|计划|架构|方案|设计|拆解|plan|architecture|design|roadmap)/i.test(input)) {
+  if (/(验证|验收|回归|verify|verification|acceptance)/i.test(input)) {
+    return 'verification';
+  }
+  if (/(探索|排查|定位|explore|exploration)/i.test(input)) {
+    return 'explore';
+  }
+  if (/(计划|plan|roadmap)/i.test(input)) {
+    return 'plan';
+  }
+  if (/(规划|架构|方案|设计|拆解|architecture|design)/i.test(input)) {
     return 'agent';
   }
   return 'general';

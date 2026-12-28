@@ -385,6 +385,18 @@ export default function PlanArtifactBanner({
               {artifact.markdown}
             </pre>
           ) : null}
+          {artifact.history && artifact.history.length > 0 ? (
+            <div data-testid="plan-artifact-history" className="opacity-80">
+              {t("chat.planArtifactHistory")}
+              {": "}
+              {artifact.history
+                .map(
+                  (item) =>
+                    `${t("chat.planArtifactRevision")} ${item.revision} · ${item.status}`,
+                )
+                .join(" / ")}
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

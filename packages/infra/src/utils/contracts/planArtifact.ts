@@ -18,6 +18,78 @@ export const PLAN_ARTIFACT_STATUSES = [
 
 export type PlanArtifactStatus = (typeof PLAN_ARTIFACT_STATUSES)[number];
 
+/**
+ * 决策完备计划必须包含的章节（#1835）。按 Markdown 标题文本匹配（中英同义词），
+ * 允许将相关主题合并在同一标题（如「目标与范围」）。
+ */
+export const PLAN_ARTIFACT_REQUIRED_SECTIONS = [
+  { key: 'goal', label: '目标 (Goal)', pattern: /目标|goal|objective/i },
+  { key: 'scope', label: '范围 (Scope)', pattern: /范围|scope/i },
+  {
+    key: 'decisions',
+    label: '关键决策与假设 (Decisions & Assumptions)',
+    pattern: /决策|假设|decision|assumption/i,
+  },
+  {
+    key: 'interfaces',
+    label: '接口或数据变化 (Interfaces/Data Changes)',
+    pattern: /接口|数据|interface|data/i,
+  },
+  {
+    key: 'verification',
+    label: '测试与验收 (Tests & Acceptance)',
+    pattern: /测试|验收|验证|test|acceptance|verification/i,
+  },
+  { key: 'risks', label: '风险 (Risks)', pattern: /风险|risk/i },
+] as const;
+
+export interface PlanArtifactValidationResult {
+  ok: boolean;
+  missing: string[];
+  message: string;
+}
+
+/**
+ * 校验计划提交 Markdown 是否决策完备（#1835）。
+ *
+ * 只校验**新提交**内容；历史已落盘产物仍由 `resolvePlanArtifactFromMetadata`
+ * 按结构校验（兼容历史有效样本，不追溯章节格式）。
+ */
+export function validatePlanArtifactMarkdown(
+  markdown: string
+): PlanArtifactValidationResult {
+  const trimmed = markdown.trim();
+  if (!trimmed.startsWith('#')) {
+    return {
+      ok: false,
+      missing: [],
+      message:
+        'plan must start with a markdown heading (#) for submit action',
+    };
+  }
+  const headings: string[] = [];
+  for (const line of trimmed.split(/\r?\n/)) {
+    const m = /^#{1,6}\s+(.+?)\s*$/.exec(line);
+    if (m?.[1]) headings.push(m[1]);
+  }
+  const missing: string[] = [];
+  for (const section of PLAN_ARTIFACT_REQUIRED_SECTIONS) {
+    if (!headings.some((heading) => section.pattern.test(heading))) {
+      missing.push(section.label);
+    }
+  }
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      missing,
+      message:
+        'plan is missing required decision-complete sections: ' +
+        missing.join(', '),
+    };
+  }
+  return { ok: true, missing: [], message: '' };
+}
+
 /** 计划历史修订快照（提交新版本前归档上一版） */
 export interface PlanArtifactRevision {
   markdown: string;

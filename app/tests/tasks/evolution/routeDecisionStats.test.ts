@@ -6,7 +6,15 @@ function decisionEvent(
   seq: number,
   data: {
     mode: 'plan_driven' | 'code_mode' | 'standard';
-    taskCategory: 'coding' | 'research' | 'agent' | 'general';
+    taskCategory:
+      | 'coding'
+      | 'research'
+      | 'agent'
+      | 'general'
+      | 'explore'
+      | 'plan'
+      | 'verification'
+      | 'translation';
     modelTaskType: 'chat' | 'coding' | 'agent';
     reasons: string[];
   }
@@ -81,6 +89,10 @@ describe('summarizeRouteDecisions（#1619 路由遥测基线）', () => {
       research: 0,
       agent: 1,
       general: 1,
+      explore: 0,
+      plan: 0,
+      verification: 0,
+      translation: 0,
     });
     expect(summary.byModelTaskType).toEqual({ chat: 1, coding: 1, agent: 1 });
     expect(summary.byReason['fast_path_eligible']).toBe(1);
@@ -94,7 +106,16 @@ describe('summarizeRouteDecisions（#1619 路由遥测基线）', () => {
       events: 0,
       sessionsWithDecision: 0,
       byMode: { plan_driven: 0, code_mode: 0, standard: 0 },
-      byTaskCategory: { coding: 0, research: 0, agent: 0, general: 0 },
+      byTaskCategory: {
+        coding: 0,
+        research: 0,
+        agent: 0,
+        general: 0,
+        explore: 0,
+        plan: 0,
+        verification: 0,
+        translation: 0,
+      },
       byModelTaskType: { chat: 0, coding: 0, agent: 0 },
       byReason: {},
     });

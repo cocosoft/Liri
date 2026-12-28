@@ -280,7 +280,7 @@ describe('BashTool.execute catch 收尾（P3-2 外移前特征化）', () => {
     expect(callsOf('bash: execute_error').length).toBe(0);
   });
 
-  it('命令未找到优先于 expected_nonzero_exit（不再把 tail 缺失读成测试失败）', async () => {
+  it('命令未找到优先于 expected_nonzero_exit（未知命令不再读成测试失败）', async () => {
     const result = await runWithExecError(
       'bun test 2>&1 | nonexistenttool',
       makeExecError({
@@ -293,9 +293,44 @@ describe('BashTool.execute catch 收尾（P3-2 外移前特征化）', () => {
     );
 
     expect(result.success).toBe(false);
-    expect(result.failureKind).toBe('env_unavailable');
-    expect(callsOf('bash: env_unavailable').length).toBe(1);
+    expect(result.failureKind).toBe('tool_error');
+    expect(callsOf('bash: execute_error').length).toBe(1);
     expect(callsOf('bash: expected_nonzero_exit').length).toBe(0);
+  });
+
+  it('PowerShell cmdlet 在 bash 中调用 ⇒ tool_error 且提示切换 powershell 工具', async () => {
+    const result = await runWithExecError(
+      'bun run typecheck 2>&1 | Select-Object -Last 60',
+      makeExecError({
+        message:
+          "Command failed: bun run typecheck 2>&1 | Select-Object -Last 60\n'Select-Object' 不是内部或外部命令，也不是可运行的程序",
+        code: 255,
+        stderr: "'Select-Object' 不是内部或外部命令，也不是可运行的程序",
+      }),
+      { bypassAsk: true }
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.failureKind).toBe('tool_error');
+    expect(String(result.error ?? '')).toContain('powershell');
+    expect(String(result.error ?? '')).not.toContain('运行环境/组件不可用');
+  });
+
+  it('未知命令拼写错误 ⇒ tool_error + 检查拼写提示，而非环境不可用', async () => {
+    const result = await runWithExecError(
+      'git status --short | wer',
+      makeExecError({
+        message:
+          "Command failed: git status --short | wer\n'wer' 不是内部或外部命令，也不是可运行的程序",
+        code: 255,
+        stderr: "'wer' 不是内部或外部命令，也不是可运行的程序",
+      }),
+      { bypassAsk: true }
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.failureKind).toBe('tool_error');
+    expect(String(result.error ?? '')).toContain('拼写');
   });
 
   /**

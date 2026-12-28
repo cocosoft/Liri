@@ -1222,6 +1222,9 @@ const enBase = {
     planArtifactRevisionFailed: "Failed to submit revision feedback, please retry",
     planArtifactHint:
       "Switch to Do mode to approve; or provide feedback to request a revision",
+    planArtifactHistory: "History",
+    planArtifactContinuePrompt:
+      "The plan is approved. Please proceed with execution according to the plan.",
     enterWorkModeHint: "Open the workbench to view file change details",
     enterWorkMode: "Enter work mode",
     // CodeRunCard

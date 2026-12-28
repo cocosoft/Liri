@@ -168,7 +168,10 @@ export abstract class ChatManagerDelegateBase extends ChatManagerStateBase {
    * P0-D: 将内存 session 的 metadata（含 projectId/workspaceId/moduleType）持久化到 gateway 存储
    * 自动建项目/跨会话去重关联项目/工具建项目后调用，防止重启后 projectId 丢失
    */
-  async persistSessionMetadata(session: ChatSession): Promise<void> {
+  async persistSessionMetadata(
+    session: ChatSession,
+    options?: { throwOnError?: boolean }
+  ): Promise<void> {
     try {
       const stored = await this.sessionGateway.getSession(session.id);
       if (stored) {
@@ -180,6 +183,7 @@ export abstract class ChatManagerDelegateBase extends ChatManagerStateBase {
         module: 'chat:manager',
         action: '持久化会话 metadata 失败',
       });
+      if (options?.throwOnError === true) throw e;
     }
   }
 

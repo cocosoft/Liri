@@ -185,10 +185,13 @@ export function createToolResultMessageImpl(
     hasError && !expectedNonzeroExit
       ? `⚠️ 工具执行失败: ${errorText}\n\n${toolHint || defaultGuidance}`
       : '';
+  const expectedNonzeroFallback =
+    typeof errorText === 'string' ? errorText.trim() : '';
   const baseValue = expectedNonzeroExit
-    ? payloadText.length > 0
+    ? payloadText.trim().length > 0
       ? payloadText
-      : '命令以非零退出结束（检查/测试未通过），无额外输出。'
+      : expectedNonzeroFallback ||
+        '命令以非零退出结束（检查/测试未通过），无额外输出。'
     : hasError
       ? payloadText.length === 0 || payloadIsSameAsError
         ? errorPrefix

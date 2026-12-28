@@ -96,6 +96,7 @@ import {
   nextPlanArtifactSubmission,
   registerPlanReviewHandler,
   resolvePlanArtifactFromMetadata,
+  validatePlanArtifactMarkdown,
 } from '@openliri/infra/utils/contracts/planArtifact';
 import type { ProjectStoreLike } from './projectSandboxPath';
 import { persistTurnSummary } from '../services/context/turnSummary';
@@ -164,14 +165,25 @@ export function wireChatFacades(host: FacadeWiringHost): void {
       if (!session) {
         throw new Error(`会话不存在，无法提交计划审阅: ${sessionId}`);
       }
+      const validation = validatePlanArtifactMarkdown(markdown);
+      if (!validation.ok) {
+        throw new Error(validation.message);
+      }
       const previous = resolvePlanArtifactFromMetadata(session.metadata);
       const artifact = nextPlanArtifactSubmission(previous, {
         markdown,
         ...(title ? { title } : {}),
       });
       const metadata = session.metadata as unknown as Record<string, unknown>;
+      const previousArtifact = metadata.planArtifact;
       metadata.planArtifact = artifact;
-      await host.persistSessionMetadata(session);
+      try {
+        await host.persistSessionMetadata(session, { throwOnError: true });
+      } catch (error) {
+        if (previousArtifact === undefined) delete metadata.planArtifact;
+        else metadata.planArtifact = previousArtifact;
+        throw error;
+      }
       // #1618：计划提交落可回放事件 + 广播元数据更新（UI 横幅可即时刷新）
       try {
         await host.appendStreamEvent(sessionId, {

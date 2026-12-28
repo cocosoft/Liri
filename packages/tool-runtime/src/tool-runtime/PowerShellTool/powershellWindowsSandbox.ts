@@ -119,6 +119,15 @@ export interface PowerShellRunInput {
   sandboxDeps?: WindowsWriteIsolationDeps;
 }
 
+export type PowerShellSandboxRefusalReason =
+  | 'integrity-blocked'
+  | 'helper-unavailable'
+  | 'grant-failed';
+
+export type PowerShellSandboxRefusalErrorCode =
+  | 'G1A_WIN_INTEGRITY_BLOCKED'
+  | 'SANDBOX_UNAVAILABLE';
+
 export type PowerShellRunResult =
   | {
       kind: 'ok';
@@ -131,7 +140,13 @@ export type PowerShellRunResult =
       sandboxDenied?: 'write';
     }
   /** 沙箱开启但不可用且 `failClosed=true` ⇒ 调用方按安全失败返回（不执行） */
-  | { kind: 'refused'; message: string };
+  | {
+      kind: 'refused';
+      message: string;
+      /** 结构化拒绝原因（完整性拦截 / helper 不可用 / 授权失败），供上层一致归因 */
+      reason: PowerShellSandboxRefusalReason;
+      errorCode: PowerShellSandboxRefusalErrorCode;
+    };
 
 /**
  * 「退出码为 0 但**写被沙箱拒绝**」的 powershell 侧判定（2026-11-28，11-26 盘点 §7.10）。
@@ -174,17 +189,19 @@ export function isSandboxWriteDeniedError(error: unknown): boolean {
 function executionFailure(
   message: string,
   streams: { stdout: string; stderr: string },
-  opts?: { sandboxDenied?: 'write' }
+  opts?: { sandboxDenied?: 'write'; exitCode?: number }
 ): never {
   const error = new Error(message) as Error & {
     stdout?: string;
     stderr?: string;
     sandboxDenied?: 'write';
+    exitCode?: number;
   };
   error.stdout = streams.stdout;
   error.stderr = streams.stderr;
   // 2026-12-06：结构化归因（不解析文案），供调用方写 failureKind
   if (opts?.sandboxDenied) error.sandboxDenied = opts.sandboxDenied;
+  if (opts?.exitCode !== undefined) error.exitCode = opts.exitCode;
   throw error;
 }
 
@@ -204,12 +221,13 @@ function executionFailure(
 export function normalizeExecFailure(
   error: unknown,
   timeoutMs: number
-): { message: string; stdout: string; stderr: string } {
+): { message: string; stdout: string; stderr: string; exitCode?: number } {
   const execError = (error ?? {}) as {
     stdout?: string | Buffer;
     stderr?: string | Buffer;
     killed?: boolean;
     signal?: NodeJS.Signals | null;
+    code?: unknown;
   };
   const stdout = streamText(execError.stdout);
   const stderr = streamText(execError.stderr);
@@ -228,6 +246,9 @@ export function normalizeExecFailure(
     message: error instanceof Error ? error.message : String(error),
     stdout,
     stderr,
+    ...(typeof execError.code === 'number'
+      ? { exitCode: execError.code }
+      : {}),
   };
 }
 
@@ -239,7 +260,12 @@ function streamText(value: string | Buffer | undefined): string {
 
 export type PowerShellSandboxAttempt =
   | { kind: 'plain' }
-  | { kind: 'refused'; message: string }
+  | {
+      kind: 'refused';
+      message: string;
+      reason: PowerShellSandboxRefusalReason;
+      errorCode: PowerShellSandboxRefusalErrorCode;
+    }
   | { kind: 'sandboxed'; result: WinSandboxRunResult };
 
 /**
@@ -336,7 +362,11 @@ export async function runPowerShellInWindowsSandbox(
   );
 
   /** 初始化不可用：按 failClosed 决定拒绝还是降级（与 bash 同口径） */
-  const initFailure = (detail: string): PowerShellSandboxAttempt => {
+  const initFailure = (
+    detail: string,
+    reason: PowerShellSandboxRefusalReason = 'helper-unavailable',
+    errorCode: PowerShellSandboxRefusalErrorCode = 'SANDBOX_UNAVAILABLE'
+  ): PowerShellSandboxAttempt => {
     if (config.failClosed) {
       // G4 围栏 M0-①：failClosed 下"无法施加隔离 ⇒ 拒绝执行"属沙箱拦截
       recordSandboxViolation(
@@ -346,6 +376,8 @@ export async function runPowerShellInWindowsSandbox(
       );
       return {
         kind: 'refused',
+        reason,
+        errorCode,
         message:
           `Windows 写隔离未就绪（${detail}；fail-closed：failClosed=true 或该命令已因写隔离可证而免审批）⇒ 拒绝执行 powershell。` +
           `请运行 bun run build:win-sandbox 构建 helper，或关闭该开关。［sandbox_denied: init］`,
@@ -367,6 +399,8 @@ export async function runPowerShellInWindowsSandbox(
     );
     return {
       kind: 'refused',
+      reason: 'integrity-blocked',
+      errorCode: 'G1A_WIN_INTEGRITY_BLOCKED',
       message:
         `完整性标签自检未通过（${outcome.detail}）⇒ 拒绝执行 powershell。` +
         '该标签通常由 Liri 早前执行写隔离时临时降级、恢复失败/台账被剪除，或从祖先目录继承而来。' +
@@ -375,7 +409,10 @@ export async function runPowerShellInWindowsSandbox(
     };
   }
   if (outcome.kind !== 'ran') {
-    return initFailure(outcome.detail);
+    return initFailure(
+      outcome.detail,
+      outcome.kind === 'grant-failed' ? 'grant-failed' : 'helper-unavailable'
+    );
   }
   if (outcome.result.helperFailed) {
     return initFailure(
@@ -446,11 +483,15 @@ export async function runPowerShellCommand(
       return { kind: 'ok', stdout, stderr };
     } catch (error) {
       // 超时报文与 stderr 都在 normalizeExecFailure 收口（否则超时会被当成普通失败）
-      const { message, stdout, stderr } = normalizeExecFailure(
+      const { message, stdout, stderr, exitCode } = normalizeExecFailure(
         error,
         input.timeoutMs
       );
-      executionFailure(message, { stdout, stderr });
+      executionFailure(
+        message,
+        { stdout, stderr },
+        exitCode !== undefined ? { exitCode } : undefined
+      );
     }
   }
 
@@ -483,7 +524,12 @@ export async function runPowerShellCommand(
         stdout: result.stdout,
         stderr: result.stderr,
       },
-      denied ? { sandboxDenied: 'write' } : undefined
+      {
+        ...(denied ? { sandboxDenied: 'write' as const } : {}),
+        ...(typeof result.exitCode === 'number'
+          ? { exitCode: result.exitCode }
+          : {}),
+      }
     );
   }
 

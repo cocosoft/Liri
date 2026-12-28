@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 工具处理器
  * 提供通用工具命令处理
  */
@@ -143,6 +143,7 @@ export class UtilHandler {
   diagnose health                - 系统健康检查
   diagnose debug [scope]         - 调试信息
   diagnose slow-query [threshold] - 慢查询检测报告
+  diagnose integrity [--fix] [--project-root] - Windows 完整性标签诊断/修复
 
 调试范围:
   all      全部信息 (默认)

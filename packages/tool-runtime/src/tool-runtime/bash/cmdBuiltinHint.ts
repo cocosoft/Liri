@@ -331,3 +331,48 @@ export function buildPosixOnCmdHint(
     '需要 POSIX 语法时可用 `powershell -Command "…"`；按名字找文件优先用 glob 工具。'
   );
 }
+
+/**
+ * PowerShell cmdlet 误用在 bash（Windows 实为 cmd.exe）上的识别（#1840）。
+ *
+ * 这类失败不是“环境缺依赖”，而是用错 shell；应归 `tool_error` 并引导改用
+ * `powershell` 工具，而不是输出“bash 依赖的运行环境不可用”。
+ */
+const POWERSHELL_CMDLET_RE =
+  /^(?:Get|Set|New|Remove|Add|Select|Where|ForEach|Sort|Group|Measure|Format|Out|Write|Start|Stop|Test|Invoke|ConvertTo|ConvertFrom|Import|Export|Copy|Move|Rename|Clear|Join|Split|Tee|Read|Resolve|Update|Wait|Watch|Show|Hide|Enable|Disable|Register|Unregister|Restart|Resume|Suspend|Enter|Exit|Push|Pop|Debug|Trace|Compare|Expand|Compress|Find|Search)-[A-Za-z][\w-]*$/i;
+
+export function findPowerShellCmdletOnCmd(
+  command: string | undefined,
+  message = ''
+): string | null {
+  const token = offendingToken(command, message);
+  if (POWERSHELL_CMDLET_RE.test(token)) return token;
+  for (const segment of splitCommandSegments(command ?? '')) {
+    const segToken = firstToken(segment);
+    if (POWERSHELL_CMDLET_RE.test(segToken)) return segToken;
+  }
+  return null;
+}
+
+export function buildPowerShellCmdletOnCmdHint(
+  command: string | undefined,
+  message = ''
+): string {
+  const token = findPowerShellCmdletOnCmd(command, message);
+  if (!token) return '';
+  return (
+    `\n提示: 「${token}」是 PowerShell cmdlet，但当前 bash 工具在 Windows 上实际由 cmd.exe 执行。` +
+    '请改用 `powershell` 工具执行该命令，或改用 cmd/POSIX 等价写法（如 findstr / Select-String 对应场景）。'
+  );
+}
+
+export function buildUnknownCommandOnCmdHint(params: {
+  command: string | undefined;
+  message?: string;
+}): string {
+  const token = offendingToken(params.command, params.message ?? '');
+  return (
+    `\n提示: 当前 shell 是 Windows cmd.exe，没有「${token}」；请检查命令拼写，` +
+    '或确认是否需要改用 `powershell` 工具 / 专用文件工具。'
+  );
+}

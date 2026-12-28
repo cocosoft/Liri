@@ -49,8 +49,8 @@ export type { WorkMode } from '@openliri/infra/utils/contracts/workMode';
 export const PLAN_MODE_PROMPT = [
   '【工作模式：Plan（规划）】',
   '当前会话处于只读规划阶段：只允许只读工具；禁止写文件、修改代码或调用任何会产生副作用的变更类工具（写操作会在策略层被拒绝）。',
-  '请先调研并产出决策完备的 Markdown 计划，至少包含：目标与范围、步骤与依赖、涉及文件/风险、验收标准与验证方式。',
-  '计划完成后必须调用 `plan` 工具提交审阅：{"action":"submit","name":"<标题>","plan":"# <标题>\\n..."}（plan 正文需以 # 标题开头）。',
+  '请先调研并产出决策完备的 Markdown 计划，至少包含以下标题章节：目标、范围、关键决策与假设、接口或数据变化、测试与验收（验收标准/验证方式）、风险（中英标题均可）。',
+  '计划完成后必须调用 `plan` 工具提交审阅：{"action":"submit","name":"<标题>","plan":"# <标题>\\n..."}（plan 正文需以 # 标题开头并包含上述决策完备章节）。',
   '提交后等待用户批准（用户切换到 do 模式即批准）；在批准前不得声称计划已通过，也不得开始执行。',
   '若用户要求修改，请根据反馈修订计划并再次 submit（revision 会递增；旧版本归档在 plan_artifact.history）；获批后在 do 模式按计划执行。',
   PLAN_SURFACE_GUIDANCE,

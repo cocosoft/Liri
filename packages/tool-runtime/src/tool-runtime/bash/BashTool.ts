@@ -58,6 +58,9 @@ import {
   buildFullSuiteTestHint,
   buildNpxOverrideHint,
   buildPosixOnCmdHint,
+  buildPowerShellCmdletOnCmdHint,
+  buildUnknownCommandOnCmdHint,
+  findPowerShellCmdletOnCmd,
   findUnavailablePosixOnCmd,
   isCommandNotFoundError,
 } from './cmdBuiltinHint';
@@ -125,6 +128,8 @@ import { composeShellOutputWithIntegrity } from '../outputIntegrity';
 // （G1-C 的顾问性提示已随之收敛到该入口的"普通路径"分支内）
 import {
   collectWorkspaceWriteTargetsForCommand,
+  collectEnvWriteTargetsForCommand,
+  collectTestRunnerWriteTargetsForCommand,
   execBashCommand,
 } from './bashLandlockExec';
 import {
@@ -795,11 +800,25 @@ export class BashTool extends BaseTool {
         // 2026-12-07：由 `execute`（`std` 在作用域内）预先推导，避免下层重新解析命令
         // 2026-12-15（P0-5）：补相对路径与脚本内字面路径（工作区子目录既有标签不随父目录继承）
         writeTargetDirs: sandboxRequired
-          ? collectWorkspaceWriteTargetsForCommand(
-              command,
-              std.paths,
-              expandEnvVarsInPath(cwd ?? context?.options?.cwd ?? process.cwd())
-            )
+          ? (() => {
+              const effectiveTargetCwd = expandEnvVarsInPath(
+                cwd ?? context?.options?.cwd ?? process.cwd()
+              );
+              return [
+                ...new Set([
+                  ...collectWorkspaceWriteTargetsForCommand(
+                    command,
+                    std.paths,
+                    effectiveTargetCwd
+                  ),
+                  ...collectEnvWriteTargetsForCommand(env, effectiveTargetCwd),
+                  ...collectTestRunnerWriteTargetsForCommand(
+                    command,
+                    effectiveTargetCwd
+                  ),
+                ]),
+              ];
+            })()
           : undefined,
       });
     } catch (error) {
@@ -1071,6 +1090,33 @@ export class BashTool extends BaseTool {
     // 2026-11-24（会话 session_mwurduuh1b0b38db30）：反方向 —— 在 cmd.exe 上写 POSIX 命令
     // （`pwd` / `… | head -3`）没有出路信息，模型只能换写法重试。只认 cmd 专属"未找到"文案。
     const posixHint = buildPosixOnCmdHint(executedCommand, { message: rawMsg });
+    // #1840：区分「已知 POSIX 工具缺失（环境层）」与「PowerShell cmdlet/未知命令写错 shell/拼写」
+    const unavailablePosixOnCmd = commandNotFound
+      ? findUnavailablePosixOnCmd(
+          executedCommand,
+          this.isWindows ? 'win32' : process.platform
+        )
+      : null;
+    const powershellCmdlet = commandNotFound
+      ? findPowerShellCmdletOnCmd(
+          executedCommand,
+          `${rawMsg}\n${stderr ?? ''}`
+        )
+      : null;
+    const unknownCommand =
+      commandNotFound && !unavailablePosixOnCmd && !powershellCmdlet;
+    const powershellCmdletHint = powershellCmdlet
+      ? buildPowerShellCmdletOnCmdHint(
+          executedCommand,
+          `${rawMsg}\n${stderr ?? ''}`
+        )
+      : '';
+    const unknownCommandHint = unknownCommand
+      ? buildUnknownCommandOnCmdHint({
+          command: executedCommand,
+          message: `${rawMsg}\n${stderr ?? ''}`,
+        })
+      : '';
     // P1-4（2026-12-08）：`npx` 命中 npm overrides 冲突 ⇒ 指向 bunx / 仓库脚本
     const npxHint = buildNpxOverrideHint(executedCommand, rawMsg);
     // R4（2026-12-08）：全量测试失败 ⇒ 先跑定向用例（真机同一轮跑了 3 次全量）
@@ -1125,6 +1171,8 @@ export class BashTool extends BaseTool {
       enoentHint +
       cmdHint +
       posixHint +
+      powershellCmdletHint +
+      unknownCommandHint +
       npxHint +
       fullSuiteHint +
       clientTestHint +
@@ -1159,7 +1207,8 @@ export class BashTool extends BaseTool {
       // （`sort` / `uniq` / `head` …）根本不存在 ⇒ `'sort' 不是内部或外部命令`。
       // 这是**本机缺件**，不是模型输出无效 ⇒ 归 `env_unavailable`。
       // 2026-12-08：`commandNotFound` 已包含 exit 127 / cmd 文案，优先于 expected-nonzero。
-      (!expectedNonzeroExit && commandNotFound);
+      // #1840：只把已知 POSIX 工具缺失归环境层；PowerShell cmdlet / 未知命令归 tool_error。
+      (!expectedNonzeroExit && unavailablePosixOnCmd !== null);
     // 2026-12-06（P1-B）：命令缺失 ⇒ 环境快照反向失效（下次提示词不再推荐它）
     if (!sandboxInitDenied) {
       const missing = extractMissingCommandName(`${rawMsg}\n${stderr ?? ''}`);

@@ -99,6 +99,22 @@ describe('工具结果三态契约', () => {
     ).toBe('[EXIT_NONZERO]\ntests failed');
   });
 
+  it('检查/测试类命令无 payload 时回退 error/stderr，不丢真实输出', () => {
+    const value = String(
+      valueOf(
+        toolResult({
+          result: '',
+          error:
+            'Command failed: cd app && bun run typecheck\nsrc/a.ts(1,1): error TS2339: boom',
+          failureKind: 'expected_nonzero_exit',
+        })
+      )
+    );
+    expect(value.startsWith('[EXIT_NONZERO]\n')).toBe(true);
+    expect(value).toContain('error TS2339: boom');
+    expect(value).not.toContain('无额外输出');
+  });
+
   it('事实结果标记：not_found / 检索无匹配 / 目标不存在', () => {
     expect(
       valueOf(toolResult({ result: 'missing', failureKind: 'not_found' }))

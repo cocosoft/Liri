@@ -31,7 +31,10 @@ function planArtifact(overrides: Partial<PlanArtifact> = {}): PlanArtifact {
   };
 }
 
-function createCommandContext(initialMetadata: Record<string, unknown> = {}) {
+function createCommandContext(
+  initialMetadata: Record<string, unknown> = {},
+  options: { persistError?: Error } = {},
+) {
   const session: any = {
     id: 'sess-plan',
     title: 't',
@@ -42,6 +45,7 @@ function createCommandContext(initialMetadata: Record<string, unknown> = {}) {
   const chatManager = {
     getSessions: () => [session],
     persistSessionMetadata: async (s: unknown) => {
+      if (options.persistError) throw options.persistError;
       persisted.push(JSON.parse(JSON.stringify(s)));
     },
     appendStreamEvent: async (_sid: string, event: unknown) => {
@@ -85,6 +89,29 @@ describe('#1618 /plan [off|message] 命令与持久化状态', () => {
       true
     );
   });
+
+  it('/plan off 持久化失败 ⇒ 返回失败并回滚 workMode/审批状态、不落事件', async () => {
+    const h = createCommandContext(
+      {
+        workMode: 'plan',
+        planArtifact: {
+          id: 'plan_1',
+          markdown: '# Plan',
+          revision: 1,
+          status: 'pending_review',
+          submittedAt: 100,
+        },
+      },
+      { persistError: new Error('disk full') },
+    );
+    const result = await planCommand.execute('off', h.context);
+    expect(result.success).toBe(false);
+    expect(h.session.metadata.workMode).toBe('plan');
+    expect(
+      (h.session.metadata.planArtifact as { status?: string }).status
+    ).toBe('pending_review');
+    expect(h.events.length).toBe(0);
+  });
 });
 
 describe('#1618 Plan 修订反馈进入下一轮提示词', () => {
@@ -114,13 +141,24 @@ describe('#1618 计划工件格式校验', () => {
     expect(result.result).toBe(false);
   });
 
-  it('接受带标题与正文的计划', () => {
+  it('接受带标题与决策完备章节的计划', () => {
+    const tool = new PlanTool();
+    const result = tool.validateInput({
+      action: 'submit',
+      plan:
+        '# Plan\n\n## 目标\n1. do it\n## 范围\n- all\n## 关键决策与假设\n- none\n## 接口或数据变化\n- none\n## 测试与验收\n- test\n## 风险\n- none',
+    } as never);
+    expect(result.result).toBe(true);
+  });
+
+  it('拒绝缺少决策完备章节的计划', () => {
     const tool = new PlanTool();
     const result = tool.validateInput({
       action: 'submit',
       plan: '# Plan\n\n1. do it',
     } as never);
-    expect(result.result).toBe(true);
+    expect(result.result).toBe(false);
+    expect(result.result === false ? result.message : '').toContain('范围');
   });
 });
 

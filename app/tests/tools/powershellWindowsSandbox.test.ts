@@ -33,6 +33,10 @@ import type {
 } from '@openliri/tool-runtime/bash/bashWindowsSandbox';
 import type { WinSandboxRunInput, WinSandboxRunResult } from '@modules/sandbox';
 import { PowerShellTool } from '@openliri/tool-runtime/PowerShellTool/PowerShellTool';
+import {
+  buildPowerShellSandboxRefusalResult,
+  resolvePowerShellFailureKind,
+} from '@openliri/tool-runtime/PowerShellTool/PowerShellTool';
 
 const workDir = mkdtempSync(join(tmpdir(), 'pwsh-win-sandbox-'));
 
@@ -387,9 +391,122 @@ describe('runPowerShellInWindowsSandbox', () => {
     );
     expect(attempt.kind).toBe('refused');
     if (attempt.kind === 'refused') {
+      expect(attempt.reason).toBe('helper-unavailable');
+      expect(attempt.errorCode).toBe('SANDBOX_UNAVAILABLE');
       expect(attempt.message).toContain('［sandbox_denied: init］');
       expect(attempt.message).toContain('no helper');
     }
+  });
+
+  test('完整性标签为 Low ⇒ refused.reason=integrity-blocked（不再混入 helper 不可用）', async () => {
+    const attempt = await runPowerShellInWindowsSandbox(
+      makeInput(),
+      { failClosed: true, extraWritablePaths: [] },
+      {
+        ...baseDeps,
+        detect: () => ({ available: true }),
+        runIcacls: async (args) => {
+          const [dir, op] = args;
+          if (
+            op === undefined &&
+            dir &&
+            dir.replace(/\\$/, '').toLowerCase() ===
+              workDir.replace(/\\$/, '').toLowerCase()
+          ) {
+            return {
+              ok: true,
+              stdout: `${dir} Mandatory Label\\Low Mandatory Level:(OI)(CI)(NW)`,
+              stderr: '',
+            };
+          }
+          return baseDeps.runIcacls(args);
+        },
+        run: async () => sandboxRunResult(),
+      }
+    );
+    expect(attempt.kind).toBe('refused');
+    if (attempt.kind === 'refused') {
+      expect(attempt.reason).toBe('integrity-blocked');
+      expect(attempt.errorCode).toBe('G1A_WIN_INTEGRITY_BLOCKED');
+    }
+  });
+
+  test('resolvePowerShellFailureKind：检查/测试类非零退出与 sandbox 拦截分类', () => {
+    expect(
+      resolvePowerShellFailureKind({
+        command: 'bun run typecheck 2>&1 | Select-Object -Last 40',
+        exitCode: 1,
+        isTimeout: false,
+        sandboxInitDenied: false,
+        sandboxWriteDenied: false,
+      })
+    ).toBe('expected_nonzero_exit');
+    expect(
+      resolvePowerShellFailureKind({
+        command: 'Write-Output ok',
+        exitCode: 1,
+        isTimeout: false,
+        sandboxInitDenied: false,
+        sandboxWriteDenied: false,
+      })
+    ).toBe('tool_error');
+    expect(
+      resolvePowerShellFailureKind({
+        command: 'bun run typecheck',
+        exitCode: 1,
+        isTimeout: true,
+        sandboxInitDenied: false,
+        sandboxWriteDenied: false,
+      })
+    ).toBe('tool_error');
+    expect(
+      resolvePowerShellFailureKind({
+        command: 'bun run typecheck',
+        exitCode: 1,
+        isTimeout: false,
+        sandboxInitDenied: true,
+        sandboxWriteDenied: false,
+      })
+    ).toBe('safety_blocked');
+    expect(
+      resolvePowerShellFailureKind({
+        command: 'bun run typecheck',
+        exitCode: 1,
+        isTimeout: false,
+        sandboxInitDenied: false,
+        sandboxWriteDenied: true,
+      })
+    ).toBe('sandbox_write_denied');
+  });
+
+  test('buildPowerShellSandboxRefusalResult：完整性拦截 → safety_blocked，helper 缺失 → env_unavailable', () => {
+    const integrity = buildPowerShellSandboxRefusalResult(
+      {
+        kind: 'refused',
+        message: 'integrity blocked',
+        reason: 'integrity-blocked',
+        errorCode: 'G1A_WIN_INTEGRITY_BLOCKED',
+      },
+      5
+    );
+    expect(integrity.failureKind).toBe('safety_blocked');
+    expect(integrity.metadata?.errorCode).toBe('G1A_WIN_INTEGRITY_BLOCKED');
+    expect(
+      (integrity.metadata as Record<string, unknown> | undefined)
+        ?.securityIntercepted
+    ).toBe(true);
+
+    const helperMissing = buildPowerShellSandboxRefusalResult(
+      {
+        kind: 'refused',
+        message: 'no helper',
+        reason: 'helper-unavailable',
+        errorCode: 'SANDBOX_UNAVAILABLE',
+      },
+      5
+    );
+    expect(helperMissing.failureKind).toBe('env_unavailable');
+    expect(helperMissing.metadata?.errorCode).toBe('SANDBOX_UNAVAILABLE');
   });
 
   test('完整性标签授权失败 + failClosed=true ⇒ 拒绝（不执行）', async () => {

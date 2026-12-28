@@ -19,6 +19,9 @@ import {
   resolvePlanArtifactFromMetadata,
 } from '@openliri/infra/utils/contracts/planArtifact';
 import type { WorkMode } from '@openliri/infra/utils/contracts/workMode';
+import { getLogger } from '@openliri/infra/monitoring';
+
+const logger = getLogger('commands:builtin:plan');
 
 const LEGACY_PLAN_SUBCOMMANDS = new Set([
   'show',
@@ -36,7 +39,10 @@ interface PlanCommandChatManagerLike {
     id: string;
     metadata: Record<string, unknown>;
   }>;
-  persistSessionMetadata?: (session: unknown) => Promise<void>;
+  persistSessionMetadata?: (
+    session: unknown,
+    options?: { throwOnError?: boolean }
+  ) => Promise<void>;
   appendStreamEvent?: (sessionId: string, event: unknown) => Promise<unknown>;
 }
 
@@ -62,6 +68,7 @@ async function switchPlanWorkMode(
   }
 
   const previous = session.metadata.workMode;
+  const previousPlanArtifact = session.metadata.planArtifact;
   session.metadata.workMode = mode;
   let approvedArtifactId: string | undefined;
   let approvedRevision: number | undefined;
@@ -74,9 +81,28 @@ async function switchPlanWorkMode(
   }
 
   try {
-    await chatManager.persistSessionMetadata?.(session);
-  } catch {
-    // @ignore-catch — 事件/广播属于观测增强，持久化失败由上层统一处理
+    await chatManager.persistSessionMetadata?.(session, { throwOnError: true });
+  } catch (error) {
+    // #1835：持久化失败必须可观测且可恢复 —— 回滚内存态，不落切换/审批事件
+    session.metadata.workMode = previous;
+    if (previousPlanArtifact === undefined) {
+      delete session.metadata.planArtifact;
+    } else {
+      session.metadata.planArtifact = previousPlanArtifact;
+    }
+    const message =
+      error instanceof Error ? error.message : String(error);
+    logger.error('切换 Plan/Do 模式持久化失败，已回滚', {
+      sessionId: session.id,
+      targetMode: mode,
+      error: message,
+    });
+    return {
+      success: false,
+      type: 'error',
+      error: `切换工作模式失败: ${message}`,
+      message: `切换工作模式失败（状态已回滚）: ${message}`,
+    };
   }
 
   try {

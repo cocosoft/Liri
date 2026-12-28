@@ -77,6 +77,23 @@ export interface AgentsListResult {
   capacity: { running: number; limit: number };
 }
 
+/** 枚举过滤值校验（与 params.type.enum 保持同源） */
+export function isAgentTypeFilter(value: unknown): value is AgentType {
+  switch (value) {
+    case 'general':
+    case 'explore':
+    case 'plan':
+    case 'verification':
+    case 'code-guide':
+    case 'statusline-setup':
+    case 'router':
+    case 'custom':
+      return true;
+    default:
+      return false;
+  }
+}
+
 /**
  * 纯函数：过滤 + 计数 + 分页（**唯一口径**，便于单测）。
  *
@@ -230,6 +247,13 @@ export class AgentsListTool extends BaseTool {
 
   async execute(input: unknown, _context: ToolUseContext): Promise<ToolResult> {
     const filter = (input ?? {}) as AgentsListFilter;
+    if (filter.type !== undefined && !isAgentTypeFilter(filter.type)) {
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: `Invalid agent type filter: ${String(filter.type)}`,
+      };
+    }
 
     // issue #813：端口未注册/解析抛错同样按 env_unavailable 结构化返回，不向外抛异常
     let agentTool: ReturnType<

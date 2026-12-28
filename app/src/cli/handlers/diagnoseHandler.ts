@@ -15,8 +15,27 @@ import { GITHUB_API_BASE } from '@openliri/infra/constants';
 
 const logger = getLogger('diagnoseHandler');
 
+interface IntegrityReportLike {
+  ok: boolean;
+  low: Array<{ path: string; source: string }>;
+  unreadable: string[];
+}
+
+interface IntegrityHealResultLike {
+  repaired: string[];
+  skipped: string[];
+  failures: Array<{ path: string; error: string }>;
+  posture: IntegrityReportLike;
+}
+
 export interface DiagnoseHandlerOptions {
   verbose?: boolean;
+  /** 测试注入：覆盖平台与完整性巡检/修复实现（缺省 Windows 动态加载 tool-runtime） */
+  platform?: NodeJS.Platform;
+  inspectIntegrity?: () => Promise<IntegrityReportLike>;
+  repairIntegrity?: (options?: {
+    includeProjectRoot?: boolean;
+  }) => Promise<IntegrityHealResultLike>;
 }
 
 /** 诊断检测项结果 */
@@ -49,6 +68,9 @@ export class DiagnoseHandler {
         return true;
       case 'slow-query':
         await this.handleSlowQuery(args);
+        return true;
+      case 'integrity':
+        await this.handleIntegrity(args);
         return true;
       default:
         return false;
@@ -239,6 +261,101 @@ export class DiagnoseHandler {
   }
 
   /**
+   * Windows 完整性标签巡检与用户确认修复（#1841）
+   *
+   * `diagnose integrity`：只读查看；`--fix` 修复控制面；
+   * `--fix --project-root` 由用户显式确认后一并修复项目根自身显式 Low。
+   */
+  async handleIntegrity(args: string[]): Promise<void> {
+    const platform = this.options.platform ?? process.platform;
+    if (platform !== 'win32') {
+      console.log(
+        chalk.yellow('⚠'),
+        '完整性标签检查仅支持 Windows（当前平台: ' + platform + '）'
+      );
+      return;
+    }
+    const inspect =
+      this.options.inspectIntegrity ??
+      (async (): Promise<IntegrityReportLike> => {
+        const { inspectWindowsIntegrityPosture } = await import(
+          '@openliri/tool-runtime/bash/bashWindowsSandbox'
+        );
+        return inspectWindowsIntegrityPosture();
+      });
+    const report = await inspect();
+    console.log(chalk.cyan('═'.repeat(60)));
+    console.log(chalk.bold('  Windows 完整性标签诊断'));
+    console.log(chalk.cyan('═'.repeat(60)));
+    if (report.ok) {
+      console.log(chalk.green('  ✓ 完整性标签自检通过'));
+    } else {
+      console.log(chalk.red('  ✕ 完整性标签自检未通过'));
+      for (const item of report.low) {
+        console.log(
+          chalk.red(`    Low: ${item.path}`) +
+            chalk.gray(
+              item.source && item.source !== item.path
+                ? `（来源: ${item.source}）`
+                : ''
+            )
+        );
+      }
+      for (const unreadable of report.unreadable) {
+        console.log(chalk.yellow(`    无法读取: ${unreadable}`));
+      }
+    }
+
+    if (!args.includes('--fix')) {
+      if (!report.ok) {
+        console.log();
+        console.log(
+          chalk.gray(
+            '修复应用控制面: diagnose integrity --fix；显式修复项目根: diagnose integrity --fix --project-root'
+          )
+        );
+      }
+      return;
+    }
+
+    const includeProjectRoot = args.includes('--project-root');
+    const repair =
+      this.options.repairIntegrity ??
+      (async (options): Promise<IntegrityHealResultLike> => {
+        const { cleanupStaleWindowsBashGrants, healWindowsIntegrityPosture } =
+          await import('@openliri/tool-runtime/bash/bashWindowsSandbox');
+        if (options?.includeProjectRoot === true) {
+          await cleanupStaleWindowsBashGrants();
+        }
+        return healWindowsIntegrityPosture({
+          includeProjectRoot: options?.includeProjectRoot === true,
+        });
+      });
+    const result = await repair({ includeProjectRoot });
+    console.log();
+    if (result.repaired.length > 0) {
+      console.log(chalk.green(`  已修复: ${result.repaired.join(', ')}`));
+    }
+    if (result.skipped.length > 0) {
+      console.log(
+        chalk.yellow(`  已跳过（需显式 --project-root 或无法自愈）: ${result.skipped.join(', ')}`)
+      );
+    }
+    for (const failure of result.failures) {
+      console.log(chalk.red(`  修复失败: ${failure.path} — ${failure.error}`));
+    }
+    if (result.posture.ok) {
+      console.log(chalk.green('  ✓ 修复后完整性标签自检通过'));
+    } else {
+      console.log(chalk.red('  ✕ 修复后仍存在完整性标签问题'));
+      for (const item of result.posture.low) {
+        console.log(chalk.red(`    Low: ${item.path}`));
+      }
+    }
+    console.log(chalk.cyan('═'.repeat(60)));
+  }
+
+  /**
    * 输出全部调试信息
    */
   private async printAllDebugInfo(): Promise<void> {
@@ -336,6 +453,11 @@ export class DiagnoseHandler {
     console.log(chalk.gray('  diagnose debug [scope]       - 调试信息'));
     console.log(
       chalk.gray('  diagnose slow-query [threshold] - 慢查询检测报告')
+    );
+    console.log(
+      chalk.gray(
+        '  diagnose integrity [--fix] [--project-root] - Windows 完整性标签诊断/修复'
+      )
     );
     console.log();
     console.log(chalk.green('调试范围:'));

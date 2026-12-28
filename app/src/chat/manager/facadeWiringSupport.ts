@@ -160,7 +160,10 @@ export interface FacadeWiringHost {
   ): Promise<LiriEvent[]>;
   /** 由 `wireApprovalOrphanReaper` 在本函数末端赋值（见 FACADE_HOST_DEFERRED_KEYS） */
   reapOrphanApprovalCalls?(sessionId?: string): Promise<unknown>;
-  persistSessionMetadata(session: ChatSession): Promise<void>;
+  persistSessionMetadata(
+    session: ChatSession,
+    options?: { throwOnError?: boolean }
+  ): Promise<void>;
   _waitForAbortSettled(
     sessionId: string,
     controller: AbortController

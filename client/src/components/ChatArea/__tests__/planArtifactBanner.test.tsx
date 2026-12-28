@@ -179,4 +179,27 @@ describe("PlanArtifactBanner：计划产物展示与批准", () => {
     expect(document.body.textContent).toContain("计划已批准");
     expect(screen.queryByTestId("plan-artifact-approve")).toBeNull();
   });
+
+  it("带 history 的产物 ⇒ 展示历史版本修订与状态", () => {
+    render(
+      <PlanArtifactBanner
+        sessionId="s1"
+        planArtifact={{
+          ...pending,
+          revision: 2,
+          history: [
+            {
+              markdown: "# 旧计划",
+              revision: 1,
+              status: "pending_review",
+              submittedAt: 900,
+            },
+          ],
+        }}
+      />,
+    );
+    const history = screen.getByTestId("plan-artifact-history");
+    expect(history.textContent).toContain("1");
+    expect(history.textContent).toContain("pending_review");
+  });
 });

@@ -103,27 +103,28 @@ export function createQRGenerateTool(): Tool {
           typeof input.format === 'string' && input.format.trim() !== ''
             ? input.format.trim().toLowerCase()
             : undefined;
-        if (
-          rawFormat !== undefined &&
-          rawFormat !== 'png' &&
-          rawFormat !== 'svg'
-        ) {
-          const message = `Unsupported format: ${String(input.format)}`;
-          return {
-            status: ToolExecutionStatus.FAILURE,
-            failureKind: 'tool_error',
-            error: message,
-            executionTime: Date.now() - startTime,
-            output: '',
-            errorOutput: message,
-            metadata: { errorCode: MediaErrorCode.PROCESS_FAILED },
-            executionId: `qr_gen_${Date.now()}`,
-            toolName: 'media_qr_generate',
-            timestamp: Date.now(),
-          };
+        let explicitFormat: 'png' | 'svg' | undefined;
+        if (rawFormat !== undefined) {
+          if (rawFormat === 'png') explicitFormat = 'png';
+          else if (rawFormat === 'svg') explicitFormat = 'svg';
+          else {
+            const message = `Unsupported format: ${String(input.format)}`;
+            return {
+              status: ToolExecutionStatus.FAILURE,
+              failureKind: 'tool_error',
+              error: message,
+              executionTime: Date.now() - startTime,
+              output: '',
+              errorOutput: message,
+              metadata: { errorCode: MediaErrorCode.PROCESS_FAILED },
+              executionId: `qr_gen_${Date.now()}`,
+              toolName: 'media_qr_generate',
+              timestamp: Date.now(),
+            };
+          }
         }
         const format =
-          rawFormat ??
+          explicitFormat ??
           (safeOutput.path!.toLowerCase().endsWith('.svg') ? 'svg' : 'png');
         const options: Record<string, unknown> = { format };
         if (input.size !== undefined) options.size = input.size as number;

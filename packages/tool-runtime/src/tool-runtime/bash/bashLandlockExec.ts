@@ -105,6 +105,7 @@ import {
   resolveAttachmentsDir,
   resolveDownloadsDir,
   resolveOutputDir,
+  resolveProjectRoot,
   resolveTempDir,
 } from '@openliri/infra/environment';
 import { reportBashLandlockGapOnce } from './bashLandlockGap';
@@ -518,6 +519,79 @@ export function collectWorkspaceWriteTargetsForCommand(
   }
   return collectWorkspaceWriteTargetPaths(
     [...candidates, ...scriptCandidates],
+    root
+  );
+}
+
+const ENV_WRITE_ROOT_KEYS = [
+  'LIRI_HOME',
+  'LIRI_DATA_DIR',
+  'TEMP',
+  'TMP',
+  'TMPDIR',
+] as const;
+
+/**
+ * #1843：从显式 env 中的已知运行时根目录推导工作区写目标。
+ *
+ * 只接受落在 `workspaceRoot` 内的路径（仍由控制面保护拒绝 `~/.pyapp/data` 等）；
+ * 用于覆盖模型设置 `LIRI_HOME` 指向工作区兄弟目录（如 `.tmp-liri-home`）的场景。
+ */
+export function collectEnvWriteTargetsForCommand(
+  env: NodeJS.ProcessEnv | Record<string, string | undefined> | undefined,
+  cwd: string,
+  options: { workspaceRoot?: string } = {}
+): string[] {
+  if (!env) return [];
+  const workspaceRoot = resolve(options.workspaceRoot ?? resolveProjectRoot());
+  const cwdResolved = resolve(cwd);
+  const insideWorkspace = (target: string): boolean => {
+    const rel = relative(workspaceRoot, target);
+    return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  };
+  // 默认只允许 cwd 或项目根内的路径；避免把任意 env 值变成写授权
+  if (!insideWorkspace(cwdResolved)) return [];
+  const out = new Set<string>();
+  for (const key of ENV_WRITE_ROOT_KEYS) {
+    const raw = env[key];
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim().replace(/^["']|["']$/g, '');
+    if (!trimmed) continue;
+    const abs = resolve(trimmed);
+    if (!insideWorkspace(abs)) continue;
+    for (const target of collectWorkspaceWriteTargetPaths(
+      [abs],
+      workspaceRoot
+    )) {
+      out.add(target);
+    }
+  }
+  return [...out];
+}
+
+/**
+ * #1843：测试/构建工具的内部缓存目录（Vitest/Vite 会写 `node_modules/.vite-temp`）。
+ *
+ * 仅在命令确实是 Vitest/Vite 或 test 脚本时追加，普通命令不扩大写范围。
+ */
+export function collectTestRunnerWriteTargetsForCommand(
+  command: string | undefined,
+  cwd: string
+): string[] {
+  const text = command ?? '';
+  if (
+    !/\b(?:vitest|vite)\b|\b(?:bun|npm|pnpm|yarn)\s+(?:run\s+)?test\b/i.test(
+      text
+    )
+  ) {
+    return [];
+  }
+  const root = resolve(cwd);
+  return collectWorkspaceWriteTargetPaths(
+    [
+      resolve(root, 'node_modules', '.vite-temp'),
+      resolve(root, 'node_modules', '.vite'),
+    ],
     root
   );
 }

@@ -105,6 +105,12 @@ describe('危险命令判据：token 边界匹配（预存台账批次 A #1）',
     ['git add .', 'add 含 dd'],
     ['npm run format-test', 'format-test 含 format'],
     ['node skill.js', 'skill.js 含 kill'],
+    // #1844：引号内是 findstr 搜索模式，不是被执行命令
+    [
+      'git status --porcelain | findstr /b "UU UD DU AA DD AU UA"',
+      '引号内 DD 搜索词',
+    ],
+    ['git status --porcelain | findstr /C:"DD"', '引号内 DD'],
   ])('正常命令不误伤：%s（%s）', (command) => {
     expect(checkBashDangerousCommand(command)).toBeNull();
   });
@@ -115,6 +121,7 @@ describe('危险命令判据：token 边界匹配（预存台账批次 A #1）',
     ['echo hi; kill 1', 'kill'],
     ['RM -RF /tmp/x', 'rm -rf'],
     ['dd if=/dev/zero of=/dev/sda', 'dd'],
+    ['"dd" if=/dev/zero of=/dev/sda', 'dd'],
   ])('危险命令仍拦截：%s', (command, expected) => {
     const block = checkBashDangerousCommand(command);
     expect(block).not.toBeNull();

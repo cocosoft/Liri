@@ -109,7 +109,7 @@ describe('视觉能力域边界（R49）', () => {
   });
 
   it('视觉工具仍由现有能力包开关门控', () => {
-    const src = read('app/src/tools/toolCategories.ts');
+    const src = read('app/src/tools/utils/toolCategoryData.ts');
     expect(packBlock(src, 'media_image')).toContain("'image_analysis'");
     expect(packBlock(src, 'media_video')).toContain("'video_analysis'");
     expect(packBlock(src, 'desktop')).toContain("'browser_vision'");

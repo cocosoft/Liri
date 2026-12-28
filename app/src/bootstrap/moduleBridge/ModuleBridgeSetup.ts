@@ -12,7 +12,6 @@ import { getAcpRuntimeRegistry } from '@modules/acp';
 import { isIP } from 'node:net';
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 import { handleError } from '@openliri/infra/error/handleError';
-import { loadBridgeTaskRegistry } from './taskRegistryPort';
 import { createAcpWebSocketServer } from '@modules/acp';
 import type { ModuleBridgeDependencies } from './ModuleBridgeRuntime.js';
 import {
@@ -233,4 +232,27 @@ export function initModuleBridge(
   registry.register({ id, name, runtime, priority });
 
   return runtime;
+}
+
+/** bridge TaskRegistry 端口（P34；P3-4 碎片合并：自 taskRegistryPort.ts 迁入） */
+/** 复用 `ModuleBridgeDependencies` 已声明的形状（CS01：不重复定义契约） */
+export type BridgeTaskRegistryPort = NonNullable<
+  ModuleBridgeDependencies['taskRegistry']
+>;
+
+let bridgeTaskRegistryLoader:
+  | (() => Promise<BridgeTaskRegistryPort | null>)
+  | null = null;
+
+/** 注入任务注册表来源（启动期调用一次；延迟取值） */
+export function setBridgeTaskRegistryLoader(
+  fn: (() => Promise<BridgeTaskRegistryPort | null>) | null
+): void {
+  bridgeTaskRegistryLoader = fn;
+}
+
+/** 取任务注册表端口；未注入或加载失败 ⇒ `null`（调用方如实记录并跳过） */
+async function loadBridgeTaskRegistry(): Promise<BridgeTaskRegistryPort | null> {
+  if (!bridgeTaskRegistryLoader) return null;
+  return bridgeTaskRegistryLoader();
 }

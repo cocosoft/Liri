@@ -17,6 +17,7 @@
  */
 
 import type { AutoReplyPort } from '@openliri/service/runtime/api/autoReplyPorts';
+import type { SemanticStorePort } from '@openliri/service/runtime/api/knowledgeOpsPorts';
 import type { BuddyOpsPort } from '@openliri/service/runtime/api/buddyOpsPorts';
 import type { CommandsOpsPort } from '@openliri/service/runtime/api/commandsOpsPorts';
 import type { A2APort } from '@openliri/service/runtime/api/a2aPorts';
@@ -700,10 +701,7 @@ export function createSemanticStoreOpsFacade(): () => Promise<{
     import('@openliri/service/runtime/api/knowledgeOpsPorts').SemanticStorePort
   >;
 }> {
-  return async () => {
-    const { createSemanticStore } = await import('./semanticStoreOpsImpl');
-    return { createSemanticStore };
-  };
+  return async () => ({ createSemanticStore });
 }
 
 /** 2026-12-27（P1-2 切片 17）：LLM 对话 AI 依赖门面（runtime -> ai 收口） */
@@ -719,4 +717,19 @@ export function createLlmChatAiFacade(): () => Promise<
       getChatRouteKey: mod.getChatRouteKey,
     };
   };
+}
+
+/** 语义存储创建实现（P1-2 切片17 自 semanticStoreOpsImpl 迁回，保持按需动态导入边界） */
+export async function createSemanticStore(
+  indexDir: string
+): Promise<SemanticStorePort> {
+  const { SemanticStore } = await import('@openliri/knowledge/semantic/store');
+  const { globalEmbeddingManager } = await import('@modules/ai');
+  await globalEmbeddingManager.initialize();
+  const store = new SemanticStore(
+    indexDir,
+    globalEmbeddingManager.getIdentity()
+  );
+  await store.load();
+  return store;
 }

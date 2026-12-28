@@ -29,6 +29,13 @@ import {
   isEligibleForFastPath,
   resolveFastPathPolicy,
 } from '@modules/tasks';
+import { hasResearchIntent } from '../taskIntent';
+import {
+  classifyRouteTaskCategory,
+  resolveRouteTaskPreset,
+  type PresetModelTaskType,
+  type RouteTaskCategory,
+} from '@shared/utils/routeTaskPreset';
 
 const logger = getLogger('chat:manager');
 
@@ -60,6 +67,9 @@ export interface RouteDecision {
   mode: RouteDecisionMode;
   /** 结构化决策原因（可观测/回放，不靠文案匹配） */
   reasons: string[];
+  /** #1619：任务类别 → 专用预设映射（复用既有 ModelRouter TaskType） */
+  taskCategory: RouteTaskCategory;
+  modelTaskType: PresetModelTaskType;
   complexity: string;
   dangerousTool: boolean;
   planDrivenEligible: boolean;
@@ -91,6 +101,13 @@ function computeRouteDecision(message: string): RouteDecision {
     : planDrivenEligible
       ? 'plan_driven'
       : 'standard';
+  const researchIntent = hasResearchIntent(message);
+  const taskCategory = classifyRouteTaskCategory({
+    mode,
+    dangerousTool,
+    researchIntent,
+  });
+  const preset = resolveRouteTaskPreset(taskCategory);
   const reasons: string[] = [];
   reasons.push(codeModeEnabled ? 'code_mode_enabled' : 'code_mode_disabled');
   if (codeModeEnabled) {
@@ -106,9 +123,13 @@ function computeRouteDecision(message: string): RouteDecision {
     planDrivenEligible ? 'fast_path_eligible' : 'fast_path_ineligible'
   );
   if (dangerousTool) reasons.push('dangerous_tool');
+  if (researchIntent) reasons.push('research_intent');
+  reasons.push(`task_preset:${preset.presetId}`);
   return {
     mode,
     reasons,
+    taskCategory,
+    modelTaskType: preset.modelTaskType,
     complexity,
     dangerousTool,
     planDrivenEligible,

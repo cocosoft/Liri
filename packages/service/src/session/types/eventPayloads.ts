@@ -110,6 +110,8 @@ export interface LiriEventMap {
     messagePreview: string;
     mode: "plan_driven" | "code_mode" | "standard";
     reasons: string[];
+    taskCategory: "coding" | "research" | "agent" | "general";
+    modelTaskType: "chat" | "coding" | "agent";
     complexity: string;
     dangerousTool: boolean;
     planDrivenEligible: boolean;

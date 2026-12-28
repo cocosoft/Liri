@@ -204,6 +204,7 @@ export default [
       // CLI 入口
       'src/cli/**/*.ts',
       'src/entrypoints/repl.ts',
+      'src/entrypoints/replCommands.ts',
       'src/entrypoints/api-handler.ts',
       // CLI 子命令
       'src/chronos/cli/**/*.ts',

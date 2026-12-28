@@ -554,6 +554,11 @@ function STTTestPage() {
       pcmCollectorRef.current = null;
       sttStreamRef.current?.close();
       sttStreamRef.current = null;
+      // 转录耗时计时器清理
+      if (elapsedTimerRef.current) {
+        clearInterval(elapsedTimerRef.current);
+        elapsedTimerRef.current = null;
+      }
     };
   }, []);
 

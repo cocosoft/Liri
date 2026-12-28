@@ -483,7 +483,11 @@ export default function SessionOrganizationPanel({
       }
       await useSessionStore.getState().loadSessions();
     } catch (err) {
-      setRevertError("轮次回退失败");
+      setRevertError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "轮次回退失败",
+      );
       handleClientError(
         err,
         { module: "ui:session-organization", action: "revertTurn" },
@@ -522,7 +526,11 @@ export default function SessionOrganizationPanel({
       await useSessionStore.getState().loadSessions();
     } catch (err) {
       setAutoResumeMode(previous);
-      setAutoResumeError("保存自动续跑设置失败");
+      setAutoResumeError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "保存自动续跑设置失败",
+      );
       handleClientError(
         err,
         { module: "ui:session-organization", action: "updateAutoResumeMode" },

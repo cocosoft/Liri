@@ -451,6 +451,34 @@ describe("SessionOrganizationPanel 线程附件", () => {
     }
   });
 
+  it("Issue #1778 轮次回退与自动续跑失败透传后端错误 message", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    mocks.revertSessionToTurn.mockRejectedValueOnce(
+      new Error("会话正在输出中，结束后才能回退")
+    );
+    mocks.getTurnOutline.mockResolvedValue({
+      turns: [{ turnIndex: 1, startSeq: 1, status: "closed" }],
+    });
+    try {
+      render(<SessionOrganizationPanel sessionId="s1" />);
+      const revertButton = await screen.findByTestId("revert-turn-1");
+      fireEvent.click(revertButton);
+      await screen.findByText("会话正在输出中，结束后才能回退");
+    } finally {
+      confirmSpy.mockRestore();
+    }
+  });
+
+  it("Issue #1778 自动续跑保存失败透传后端错误 message", async () => {
+    mocks.updateSessionMeta.mockRejectedValueOnce(
+      new Error("元数据版本冲突")
+    );
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    const select = await screen.findByTestId("auto-resume-select");
+    fireEvent.change(select, { target: { value: "ask" } });
+    await screen.findByText("元数据版本冲突");
+  });
+
   it("Issue #1774 导出遥测失败时展示错误信息", async () => {
     mocks.getSessionTelemetry.mockRejectedValueOnce(
       new Error("导出遥测失败")

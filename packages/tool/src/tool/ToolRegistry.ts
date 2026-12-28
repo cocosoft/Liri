@@ -401,12 +401,28 @@ export class ToolRegistry {
   /**
    * 注册工具
    * @param tool 工具实例
-   * @param options 可选：onConflict='error' 时与已注册工具撞名抛出异常（默认 overwrite 兼容现状）
+   * @param options 可选：onConflict='error' 时与已注册工具撞名抛出异常（默认 overwrite 兼容现状）；
+   *   strictOutputSchema=true 时要求声明模型可见 outputJsonSchema（动态插件/MCP 可 opt-in 严格化）
    */
   registerTool(
     tool: Tool,
-    options?: { onConflict?: 'error' | 'overwrite' }
+    options?: {
+      onConflict?: 'error' | 'overwrite';
+      strictOutputSchema?: boolean;
+    }
   ): void {
+    if (options?.strictOutputSchema === true) {
+      const declared =
+        tool.getInfo?.().outputJsonSchema ?? tool.outputJsonSchema;
+      if (declared === undefined) {
+        throw new AppError(
+          `Tool missing outputJsonSchema declaration: ${tool.name}`,
+          ErrorCategory.VALIDATION,
+          ErrorSeverity.HIGH,
+          'TOOL_OUTPUT_SCHEMA_DECLARATION_MISSING'
+        );
+      }
+    }
     if (this.tools.has(tool.name) && options?.onConflict === 'error') {
       throw new AppError(
         `Tool already registered: ${tool.name}`,

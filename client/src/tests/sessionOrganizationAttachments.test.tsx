@@ -451,6 +451,26 @@ describe("SessionOrganizationPanel 线程附件", () => {
     }
   });
 
+  it("Issue #1784 搜索命中带 messageId 但不在当前已加载页时提示加载历史", async () => {
+    mocks.searchEvents.mockResolvedValueOnce({
+      hits: [
+        {
+          seq: 6,
+          type: "user/message",
+          snippet: "old hit",
+          messageId: "old-message",
+        },
+      ],
+    });
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    const input = await screen.findByPlaceholderText("搜索消息/工具调用/结果");
+    fireEvent.change(input, { target: { value: "old" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    const hit = await screen.findByText("old hit");
+    fireEvent.click(hit);
+    await screen.findByText("目标消息不在当前加载范围，请先向上加载更多历史消息");
+  });
+
   it("Issue #1782 搜索命中无 messageId 且本地无锚点时提示未找到消息", async () => {
     mocks.searchEvents.mockResolvedValueOnce({
       hits: [{ seq: 5, type: "user/message", snippet: "hello hit" }],

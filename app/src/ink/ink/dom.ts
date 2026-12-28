@@ -1,12 +1,13 @@
+import { createTokenizer } from './termio/tokenize.js';
+import { stringWidth } from './stringWidth.js';
+import { getLineWidth } from './line-width-cache.js';
 import type { FocusManager } from './focus.js';
 import { createLayoutNode } from './layout/engine.js';
 import type { LayoutNode } from './layout/node.js';
 import { LayoutDisplay, LayoutMeasureMode } from './layout/node.js';
-import measureText from './measure-text.js';
 import { addPendingClear, nodeCache } from './node-cache.js';
 import squashTextNodes from './squash-text-nodes.js';
 import type { Styles, TextStyles } from './styles.js';
-import { expandTabs } from './tabstops.js';
 import wrapText from './wrap-text.js';
 
 type InkNode = {
@@ -478,4 +479,95 @@ export function findOwnerChainAtRow(root: DOMElement, y: number): string[] {
       if (isDOMElement(child)) walk(child, top);
     }
   }
+}
+
+// Tab expansion, inspired by Ghostty's Tabstops.zig
+// Uses 8-column intervals (POSIX default, hardcoded in terminals like Ghostty)
+
+const DEFAULT_TAB_INTERVAL = 8;
+
+export function expandTabs(
+  text: string,
+  interval = DEFAULT_TAB_INTERVAL
+): string {
+  if (!text.includes('\t')) {
+    return text;
+  }
+
+  const tokenizer = createTokenizer();
+  const tokens = tokenizer.feed(text);
+  tokens.push(...tokenizer.flush());
+
+  let result = '';
+  let column = 0;
+
+  for (const token of tokens) {
+    if (token.type === 'sequence') {
+      result += token.value;
+    } else {
+      const parts = token.value.split(/(\t|\n)/);
+      for (const part of parts) {
+        if (part === '\t') {
+          const spaces = interval - (column % interval);
+          result += ' '.repeat(spaces);
+          column += spaces;
+        } else if (part === '\n') {
+          result += part;
+          column = 0;
+        } else {
+          result += part;
+          column += stringWidth(part);
+        }
+      }
+    }
+  }
+
+  return result;
+}
+
+//
+
+type Output = {
+  width: number;
+  height: number;
+};
+
+// Single-pass measurement: computes both width and height in one
+// iteration instead of two (widestLine + countVisualLines).
+// Uses indexOf to avoid array allocation from split('\n').
+function measureText(text: string, maxWidth: number): Output {
+  if (text.length === 0) {
+    return {
+      width: 0,
+      height: 0,
+    };
+  }
+
+  // Infinite or non-positive width means no wrapping — each line is one visual line.
+  // Must check before the loop since Math.ceil(w / Infinity) = 0.
+  const noWrap = maxWidth <= 0 || !Number.isFinite(maxWidth);
+
+  let height = 0;
+  let width = 0;
+  let start = 0;
+
+  while (start <= text.length) {
+    const end = text.indexOf('\n', start);
+    const line =
+      end === -1 ? text.substring(start) : text.substring(start, end);
+
+    const w = getLineWidth(line);
+    width = Math.max(width, w);
+
+    if (noWrap) {
+      height++;
+    } else {
+      height += w === 0 ? 1 : Math.ceil(w / maxWidth);
+    }
+
+    if (end === -1) break;
+    start = end + 1;
+  }
+
+  return { width, height };
 }

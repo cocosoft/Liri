@@ -438,13 +438,16 @@ class TTSPriorityQueue {
    * 清空队列（拒绝所有等待中的条目）
    */
   clear(): void {
+    let cleared = 0;
     for (const queue of this.queues.values()) {
       for (const item of queue) {
         this.detachAbort(item);
         item.reject(new Error('TTS 队列已清空'));
+        cleared++;
       }
     }
     this.queues.clear();
+    this.totalFailed += cleared;
   }
 }
 

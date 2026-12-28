@@ -50,10 +50,7 @@ describe('buildOutputSchemaFailureResult', () => {
   });
 });
 
-function outputProbeTool(
-  data: unknown,
-  calls: { count: number }
-): Tool {
+function outputProbeTool(data: unknown, calls: { count: number }): Tool {
   return {
     name: 'output_probe_tool',
     description: 'output schema probe',
@@ -85,17 +82,14 @@ function executeProbe(data: unknown): Promise<ToolResult> {
   const calls = { count: 0 };
   const registry = new ToolRegistry();
   registry.registerTool(outputProbeTool(data, calls));
-  return registry.executeTool(
-    { toolName: 'output_probe_tool', input: {} },
-    {
+  return registry.executeTool({ toolName: 'output_probe_tool', input: {} }, {
+    sessionId: 'sess-output',
+    policyContext: {
+      userId: 'user-1',
+      userRole: 'owner',
       sessionId: 'sess-output',
-      policyContext: {
-        userId: 'user-1',
-        userRole: 'owner',
-        sessionId: 'sess-output',
-      },
-    } as never
-  );
+    },
+  } as never);
 }
 
 describe('ToolRegistry 出参契约 fail-closed', () => {

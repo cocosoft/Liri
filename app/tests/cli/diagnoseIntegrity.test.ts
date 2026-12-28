@@ -13,9 +13,11 @@ const lowReport = {
 describe('DiagnoseHandler integrity（#1841）', () => {
   it('仅查看：输出 Low 路径与修复提示，不调用 repairIntegrity', async () => {
     const logs: string[] = [];
-    const spy = spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
-      logs.push(args.map(String).join(' '));
-    });
+    const spy = spyOn(console, 'log').mockImplementation(
+      (...args: unknown[]) => {
+        logs.push(args.map(String).join(' '));
+      }
+    );
     let healed = false;
     try {
       const handler = new DiagnoseHandler({
@@ -44,9 +46,11 @@ describe('DiagnoseHandler integrity（#1841）', () => {
 
   it('--fix --project-root：用户显式确认后修复项目根并输出结果', async () => {
     const logs: string[] = [];
-    const spy = spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
-      logs.push(args.map(String).join(' '));
-    });
+    const spy = spyOn(console, 'log').mockImplementation(
+      (...args: unknown[]) => {
+        logs.push(args.map(String).join(' '));
+      }
+    );
     let received: { includeProjectRoot?: boolean } | undefined;
     try {
       const handler = new DiagnoseHandler({
@@ -78,9 +82,11 @@ describe('DiagnoseHandler integrity（#1841）', () => {
 
   it('非 Windows：明确返回不支持', async () => {
     const logs: string[] = [];
-    const spy = spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
-      logs.push(args.map(String).join(' '));
-    });
+    const spy = spyOn(console, 'log').mockImplementation(
+      (...args: unknown[]) => {
+        logs.push(args.map(String).join(' '));
+      }
+    );
     try {
       const handler = new DiagnoseHandler({ platform: 'linux' });
       const handled = await handler.handle('integrity', []);

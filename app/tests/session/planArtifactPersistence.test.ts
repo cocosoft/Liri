@@ -133,9 +133,9 @@ describe('plan artifact contract', () => {
         submittedAt: 1,
       },
     };
-    expect(requestPlanArtifactRevision(metadata, '  请补充回滚步骤  ', 3000)).toBe(
-      true
-    );
+    expect(
+      requestPlanArtifactRevision(metadata, '  请补充回滚步骤  ', 3000)
+    ).toBe(true);
     const requested = resolvePlanArtifactFromMetadata(metadata);
     expect(requested?.status).toBe('revision_requested');
     expect(requested?.feedback).toBe('请补充回滚步骤');
@@ -233,9 +233,13 @@ describe('plan artifact contract', () => {
 
   it('resolvePlanArtifactFromMetadata：非法形状 fail-closed 返回 undefined', () => {
     expect(resolvePlanArtifactFromMetadata(null)).toBeUndefined();
-    expect(resolvePlanArtifactFromMetadata({ planArtifact: 'bad' })).toBeUndefined();
     expect(
-      resolvePlanArtifactFromMetadata({ planArtifact: { id: 'p', revision: 0 } })
+      resolvePlanArtifactFromMetadata({ planArtifact: 'bad' })
+    ).toBeUndefined();
+    expect(
+      resolvePlanArtifactFromMetadata({
+        planArtifact: { id: 'p', revision: 0 },
+      })
     ).toBeUndefined();
     expect(
       resolvePlanArtifactFromMetadata({

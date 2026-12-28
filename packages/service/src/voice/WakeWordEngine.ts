@@ -221,13 +221,23 @@ export class WakeWordEngine {
         durationMs: Math.round(speechDuration),
       });
 
-      this.onWake?.({
-        detected: true,
-        matchedTrigger: matched.matchedTrigger,
-        remainingText: null, // 由 VoiceWakeManager.detectWakeWord() 补全
-        transcript,
-        speechDuration: speechDuration / 1000,
-      });
+      try {
+        this.onWake?.({
+          detected: true,
+          matchedTrigger: matched.matchedTrigger,
+          remainingText: null, // 由 VoiceWakeManager.detectWakeWord() 补全
+          transcript,
+          speechDuration: speechDuration / 1000,
+        });
+      } catch (callbackError) {
+        void handleError(callbackError, {
+          module: 'voice:wakeword',
+          action: 'onWake',
+        });
+        logger.warn('唤醒引擎 · onWake 回调异常，已恢复监听', {
+          error: String(callbackError),
+        });
+      }
     } else {
       logger.debug('语音段未匹配唤醒词', { transcript });
     }

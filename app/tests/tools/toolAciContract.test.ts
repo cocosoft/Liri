@@ -41,6 +41,7 @@ describe('内置工具 ACI 契约（全量声明一致性）', () => {
     const schemaByName = new Map(
       registry.getToolSchemas().map((schema) => [schema.name, schema])
     );
+    let runtimeShapeChecked = 0;
 
     for (const tool of tools) {
       const info = tool.getInfo();
@@ -94,7 +95,27 @@ describe('内置工具 ACI 契约（全量声明一致性）', () => {
           }
         }
       }
+
+      // 运行期 zod outputSchema 与模型可见 outputJsonSchema 顶层键集防漂移
+      const runtimeOutput = (
+        tool as {
+          outputSchema?: { shape?: Record<string, unknown> };
+        }
+      ).outputSchema;
+      const runtimeKeys =
+        runtimeOutput?.shape && typeof runtimeOutput.shape === 'object'
+          ? Object.keys(runtimeOutput.shape).sort()
+          : null;
+      if (runtimeKeys && runtimeKeys.length > 0 && outputTypes.includes('object')) {
+        const modelKeys = Object.keys(
+          (outputSchema as { properties?: Record<string, unknown> })
+            .properties ?? {}
+        ).sort();
+        expect(modelKeys).toEqual(runtimeKeys);
+        runtimeShapeChecked++;
+      }
     }
+    expect(runtimeShapeChecked).toBeGreaterThan(0);
   });
 });
 
@@ -150,6 +171,76 @@ describe('代表工具 ACI 样例：file_edit', () => {
     expect(invalid.success).toBe(false);
     expect(invalid.failureKind).toBe('tool_error');
     expect(invalid.metadata?.errorCode).toBe(TOOL_INPUT_INVALID_ERROR_CODE);
+  });
+});
+
+describe('代表工具 ACI 样例：file_read / file_write / grep / glob', () => {
+  const tools = new Map(
+    loadTools(new ToolFactory(), getAllBuiltinToolLoaders()).map((tool) => [
+      tool.name,
+      tool,
+    ])
+  );
+
+  it('file_write → file_read → grep/glob 往返', async () => {
+    const name = `aci-roundtrip-${Date.now()}.txt`;
+    const marker = 'ACI_ROUNDTRIP_MARKER';
+    const writeResult = await tools.get('file_write')!.execute(
+      { file_path: name, content: `line one\n${marker}\nline three\n` },
+      fileContext
+    );
+    expect(writeResult.success).not.toBe(false);
+
+    const readResult = await tools.get('file_read')!.execute(
+      { file_path: name },
+      fileContext
+    );
+    expect(readResult.success).not.toBe(false);
+    expect(JSON.stringify(readResult.data)).toContain(marker);
+
+    const grepResult = await tools.get('grep')!.execute(
+      {
+        pattern: marker,
+        searchPath: dir,
+        outputMode: 'content',
+        headLimit: 10,
+      },
+      fileContext
+    );
+    expect(grepResult.success).not.toBe(false);
+    expect(JSON.stringify(grepResult.data)).toContain(marker);
+
+    const globResult = await tools.get('glob')!.execute(
+      { pattern: 'aci-roundtrip-*.txt', path: dir },
+      fileContext
+    );
+    expect(globResult.success).not.toBe(false);
+    expect(JSON.stringify(globResult.data)).toContain(name);
+  });
+
+  it('缺必填参数在 ToolRegistry 统一返回 TOOL_INPUT_INVALID', async () => {
+    const registry = new ToolRegistry();
+    for (const name of ['file_read', 'file_write', 'grep', 'glob']) {
+      registry.registerTool(tools.get(name)!);
+    }
+    for (const name of ['file_read', 'file_write', 'grep', 'glob']) {
+      const result = await registry.executeTool(
+        { toolName: name, input: {} },
+        {
+          sessionId: 'aci-contract-session',
+          policyContext: {
+            userId: 'u',
+            userRole: 'owner',
+            sessionId: 'aci-contract-session',
+          },
+        } as never
+      );
+      expect(result.success).toBe(false);
+      expect(result.failureKind).toBe('tool_error');
+      expect(result.metadata?.errorCode).toBe(
+        TOOL_INPUT_INVALID_ERROR_CODE
+      );
+    }
   });
 });
 

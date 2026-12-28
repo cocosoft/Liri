@@ -57,51 +57,62 @@ export const DEFAULT_SECTION_LAYER: PromptLayer = 'L2';
  * 实机踩过：`outputArtifactBoundary` 在 `mode=conversation` 下完全不注入，两次实机验证才暴露
  * （台账 N-60）。新增段请在此二选一：`visibleIn` 声明可见模式，或不声明（仅 full）。
  */
+/**
+ * lean（frontier-lean，P1-1 / issue #1819）可见性口径：
+ * - 保留：identity / personality / userProfile / toolUse / toolIntegrity / shellDeclaration /
+ *   outputArtifactBoundary / sessionContext / projectContext / memoryContext / notesContext /
+ *   projectRules / toolsConvention / projectMeta / skills / gitContext /
+ *   knowledgeContext / knowledgeDigest / knowledgeDomains（检索段受 L3 预算策略约束）；
+ * - 首版隐藏：taskNegotiation / pdcaThinking / promptEvolution / fewShotExamples /
+ *   knowledgeSaveGuide（未列入 lean 白名单 ⇒ 自动仅 full）；
+ * - `local` / `conversation` / `minimal` 的既有可见性逐项不变（local 仍替换 toolUse）。
+ */
 const SECTION_META = {
   // 系统性约束（identity 属"最小存活前缀"，minimal 模式亦保留）
   identity: {
     layer: 'L0',
-    visibleIn: ['full', 'conversation', 'minimal', 'local'],
+    visibleIn: ['full', 'conversation', 'lean', 'minimal', 'local'],
   },
   personality: {
     layer: 'L1',
-    visibleIn: ['full', 'conversation', 'minimal', 'local'],
+    visibleIn: ['full', 'conversation', 'lean', 'minimal', 'local'],
   },
   userProfile: {
     layer: 'L1',
-    visibleIn: ['full', 'conversation', 'minimal', 'local'],
+    visibleIn: ['full', 'conversation', 'lean', 'minimal', 'local'],
   },
   toolUse: {
     layer: 'L0',
-    visibleIn: ['full', 'conversation', 'minimal', 'local'],
+    visibleIn: ['full', 'conversation', 'lean', 'minimal', 'local'],
   },
   // 依赖已裁剪工具集的规则段：本地模式不注入
   toolIntegrity: {
     layer: 'L0',
-    visibleIn: ['full', 'conversation', 'minimal'],
+    visibleIn: ['full', 'conversation', 'lean', 'minimal'],
   },
   shellDeclaration: {
     layer: 'L0',
-    visibleIn: ['full', 'conversation', 'minimal'],
+    visibleIn: ['full', 'conversation', 'lean', 'minimal'],
   },
   // W2（2026-09-25，方案 A）：交付物落点口径。**必须显式登记**，否则默认"仅 full 可见"
   // （本文件注释即此约束）—— 实机补验已证实：漏登记时该段根本不进提示词。
   // 全模式可见：它决定产物落点与「成果」可见性，本地模型同样会把产物写到 output 目录。
   outputArtifactBoundary: {
     layer: 'L0',
-    visibleIn: ['full', 'conversation', 'minimal', 'local'],
+    visibleIn: ['full', 'conversation', 'lean', 'minimal', 'local'],
   },
+  // 行为规定段：lean 隐藏（frontier 模型不被预设工作流约束）
   taskNegotiation: {
     layer: 'L2',
     visibleIn: ['full', 'conversation'],
   },
   sessionContext: {
     layer: 'L2',
-    visibleIn: ['full', 'conversation', 'local'],
+    visibleIn: ['full', 'conversation', 'lean', 'local'],
   },
   projectContext: {
     layer: 'L2',
-    visibleIn: ['full', 'conversation', 'local'],
+    visibleIn: ['full', 'conversation', 'lean', 'local'],
   },
   // toolUse 的本地替代段（filter 在 local 模式替换注入，不入白名单）
   localToolUse: { layer: 'L0' },
@@ -111,30 +122,32 @@ const SECTION_META = {
   // 整条链路空转）。现按"会话可见"登记；`minimal` 仍不注入（L3 大块）。
   memoryContext: {
     layer: 'L3',
-    visibleIn: ['full', 'conversation', 'local'],
+    visibleIn: ['full', 'conversation', 'lean', 'local'],
   },
-  // T-②06（2026-10-03）：经验自动演化覆盖层（检索型大块，仍仅 full 可见）
+  // T-②06（2026-10-03）：经验自动演化覆盖层（检索型大块，仍仅 full 可见；lean 首版不注入）
   promptEvolution: { layer: 'L3' },
-  knowledgeContext: { layer: 'L3' },
-  knowledgeDigest: { layer: 'L3' },
+  // P1-1（#1819）：lean 保留知识检索段（仍受 L3 预算策略约束）
+  knowledgeContext: { layer: 'L3', visibleIn: ['full', 'lean'] },
+  knowledgeDigest: { layer: 'L3', visibleIn: ['full', 'lean'] },
   // 2026-12-25（Task 4）：笔记为会话可见的检索型大块（与 memoryContext 同口径：minimal 不注入）
   notesContext: {
     layer: 'L3',
-    visibleIn: ['full', 'conversation', 'local'],
+    visibleIn: ['full', 'conversation', 'lean', 'local'],
   },
   // S6 / issue #13（2026-10-29）：域清单是**小体量元数据**（一行一域），放 L2（会话动态类）
-  knowledgeDomains: { layer: 'L2' },
+  knowledgeDomains: { layer: 'L2', visibleIn: ['full', 'lean'] },
   fewShotExamples: { layer: 'L3' },
   knowledgeSaveGuide: { layer: 'L3' },
 
   // ↓ 以下 6 段此前**漏登记**（⇒ 实际仅 full 可见，静默无信号）。本轮补登记以满足穷尽门禁：
   //   **不声明 visibleIn ⇒ 行为与之前完全一致**（仍仅 full），只是把"隐式"变"显式"。
+  //   P1-1（#1819）：lean 保留边界/项目事实段（projectRules/toolsConvention/projectMeta/skills/gitContext）。
   pdcaThinking: { layer: 'L0' },
-  projectRules: { layer: 'L2' },
-  toolsConvention: { layer: 'L2' },
-  projectMeta: { layer: 'L2' },
-  skills: { layer: 'L2' },
-  gitContext: { layer: 'L2' },
+  projectRules: { layer: 'L2', visibleIn: ['full', 'lean'] },
+  toolsConvention: { layer: 'L2', visibleIn: ['full', 'lean'] },
+  projectMeta: { layer: 'L2', visibleIn: ['full', 'lean'] },
+  skills: { layer: 'L2', visibleIn: ['full', 'lean'] },
+  gitContext: { layer: 'L2', visibleIn: ['full', 'lean'] },
 } satisfies Record<StaticPromptSectionName, PromptSectionMeta> &
   Record<string, PromptSectionMeta>;
 

@@ -61,22 +61,6 @@ export interface StateTrace {
   maxEntries: number;
 }
 
-/**
- * 深度冻结对象，使其成为不可变
- */
-function deepFreeze<T>(obj: T): T {
-  if (obj === null || typeof obj !== 'object') {
-    return obj;
-  }
-
-  const propNames = Object.getOwnPropertyNames(obj);
-  for (const name of propNames) {
-    const value = (obj as Record<string, unknown>)[name];
-    (obj as Record<string, unknown>)[name] = deepFreeze(value);
-  }
-
-  return Object.freeze(obj);
-}
 
 /**
  * 根据点号路径获取深层值
@@ -142,12 +126,6 @@ export interface PYAppStateStore extends AppStateStore {
    * @param callback 订阅时的回调引用
    */
   off(path: string, callback: KeyPathListener): void;
-
-  /**
-   * 获取当前状态的不可变快照
-   * @returns 冻结的只读状态
-   */
-  getImmutableState(): Readonly<AppState>;
 
   /**
    * 创建可序列化的状态快照
@@ -316,13 +294,6 @@ export function createPYAppStateStore(
           keyPathListeners.delete(path);
         }
       }
-    },
-
-    /**
-     * 获取当前状态的不可变快照
-     */
-    getImmutableState(): Readonly<AppState> {
-      return deepFreeze(structuredClone(baseStore.getState()));
     },
 
     /**

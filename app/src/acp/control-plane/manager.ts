@@ -3,7 +3,6 @@ import type {
   AcpSessionManagerConfig,
   AcpSessionManagerEvents,
 } from './manager.types.js';
-import { resolveRuntimeOptions } from './runtime-options.js';
 import type {
   AcpRuntimeEnsureInput,
   AcpRuntimeTurnInput,
@@ -30,10 +29,6 @@ export class AcpSessionManager {
 
   getConfig(): AcpSessionManagerConfig {
     return this.config;
-  }
-
-  getRuntimeOptions(): ReturnType<typeof resolveRuntimeOptions> {
-    return resolveRuntimeOptions(this.config.serverOptions);
   }
 
   async createSession(input: AcpRuntimeEnsureInput): Promise<boolean> {

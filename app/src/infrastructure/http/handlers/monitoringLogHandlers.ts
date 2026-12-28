@@ -16,6 +16,7 @@ import {
 import { resolveLogsDir } from '@openliri/infra/environment';
 import { formatApplicationDateKey } from '@openliri/infra/config';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope';
+import { LOCAL_HTTP_HOST } from '@openliri/kernel';
 import {
   filterLogEntries,
   loadMonitorLogEntries,
@@ -38,7 +39,7 @@ export async function handleMonitorLogs(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const host = req.headers.host || '127.0.0.1';
+    const host = req.headers.host || LOCAL_HTTP_HOST;
     const urlObj = new URL(req.url!, `http://${host}`);
     const input = Object.fromEntries(urlObj.searchParams.entries());
     const parsed = parseMonitorLogQuery(input, {
@@ -106,7 +107,7 @@ export async function handleMonitorLogsStream(
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let cleanupStream: (() => void) | null = null;
   try {
-    const host = req.headers.host || '127.0.0.1';
+    const host = req.headers.host || LOCAL_HTTP_HOST;
     const urlObj = new URL(req.url!, `http://${host}`);
     const input = Object.fromEntries(urlObj.searchParams.entries());
     const parsed = parseMonitorLogQuery(input, {
@@ -342,7 +343,7 @@ export async function handleMonitorRunLogs(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const host = req.headers.host || '127.0.0.1';
+    const host = req.headers.host || LOCAL_HTTP_HOST;
     const urlObj = new URL(req.url!, `http://${host}`);
     const date =
       urlObj.searchParams.get('date')?.trim() || formatApplicationDateKey();

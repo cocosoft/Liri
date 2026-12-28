@@ -2093,6 +2093,8 @@ export const sessionService = {
       workMode?: "plan" | "do";
       /** #1618：对当前计划产物请求修订（写入 feedback 并置 revision_requested） */
       planRevisionFeedback?: string;
+      /** #1618：明确拒绝当前计划产物（写入 rejectionReason 并置 rejected） */
+      planRejectionReason?: string;
       /**
        * B1（2026-11-09）：会话自主度（`demand` = 许愿式）。
        * 未经 UI 暴露（与行为一起在 B2 上线）；缺省（不传）⇒ 不改动会话已有自主度。
@@ -2140,6 +2142,8 @@ export const sessionService = {
       if (meta.workMode !== undefined) body.work_mode = meta.workMode;
       if (meta.planRevisionFeedback !== undefined)
         body.plan_revision_feedback = meta.planRevisionFeedback;
+      if (meta.planRejectionReason !== undefined)
+        body.plan_rejection_reason = meta.planRejectionReason;
       // B1（2026-11-09）：自主度（后端白名单校验，非法值 400）
       if (meta.autonomy !== undefined) body.autonomy = meta.autonomy;
       if (meta.toolProfile !== undefined) body.tool_profile = meta.toolProfile;

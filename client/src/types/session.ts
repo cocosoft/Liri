@@ -122,6 +122,7 @@ export interface SessionWorkspaceInfo {
 export type PlanArtifactStatus =
   | "pending_review"
   | "revision_requested"
+  | "rejected"
   | "approved";
 
 /** 计划历史修订快照 */
@@ -134,6 +135,8 @@ export interface PlanArtifactRevision {
   approvedAt?: number;
   feedback?: string;
   feedbackAt?: number;
+  rejectionReason?: string;
+  rejectedAt?: number;
 }
 
 /** Plan 模式提交的计划产物（源：metadata.planArtifact 展平） */
@@ -147,6 +150,8 @@ export interface PlanArtifact {
   approvedAt?: number;
   feedback?: string;
   feedbackAt?: number;
+  rejectionReason?: string;
+  rejectedAt?: number;
   history?: PlanArtifactRevision[];
 }
 

@@ -133,6 +133,42 @@ describe("PlanArtifactBanner：计划产物展示与批准", () => {
     expect(screen.queryByTestId("plan-artifact-approve")).toBeNull();
   });
 
+  it("点击拒绝 ⇒ 调用 updateSessionMeta(planRejectionReason) 并显示已拒绝", async () => {
+    updateSessionMeta.mockResolvedValue(true);
+    render(<PlanArtifactBanner sessionId="s1" planArtifact={pending} />);
+    fireEvent.click(screen.getByTestId("plan-artifact-reject"));
+    await waitFor(() =>
+      expect(updateSessionMeta).toHaveBeenCalledWith("s1", {
+        planRejectionReason: "用户拒绝当前计划",
+      }),
+    );
+    await waitFor(() =>
+      expect(document.body.textContent).toContain("计划已拒绝"),
+    );
+    expect(screen.queryByTestId("plan-artifact-approve")).toBeNull();
+    expect(screen.queryByTestId("plan-artifact-request-revision")).toBeNull();
+  });
+
+  it("metadata 中 rejected 产物 ⇒ 展示拒绝原因且无操作按钮", () => {
+    render(
+      <PlanArtifactBanner
+        sessionId="s1"
+        planArtifact={{
+          ...pending,
+          status: "rejected",
+          rejectionReason: "方案不可行",
+          rejectedAt: 3000,
+        }}
+      />,
+    );
+    expect(document.body.textContent).toContain("计划已拒绝");
+    expect(
+      screen.getByTestId("plan-artifact-rejection-reason").textContent
+    ).toContain("方案不可行");
+    expect(screen.queryByTestId("plan-artifact-approve")).toBeNull();
+    expect(screen.queryByTestId("plan-artifact-request-revision")).toBeNull();
+  });
+
   it("已批准产物 ⇒ 展示已批准且无批准按钮", () => {
     render(
       <PlanArtifactBanner

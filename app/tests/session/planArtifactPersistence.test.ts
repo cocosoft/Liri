@@ -4,6 +4,7 @@ import {
   getPlanReviewHandler,
   nextPlanArtifactSubmission,
   registerPlanReviewHandler,
+  rejectPlanArtifact,
   requestPlanArtifactRevision,
   resolvePlanArtifactFromMetadata,
   type PlanArtifact,
@@ -115,6 +116,31 @@ describe('plan artifact contract', () => {
       approvedAt: 5000,
     };
     expect(requestPlanArtifactRevision(metadata, '改一下', 6000)).toBe(false);
+    expect(resolvePlanArtifactFromMetadata(metadata)?.status).toBe('approved');
+  });
+
+  it('rejectPlanArtifact：明确拒绝并写原因；已批准/已拒绝不被覆盖', () => {
+    const metadata: Record<string, unknown> = {
+      planArtifact: {
+        id: 'p-rej',
+        markdown: '# P',
+        revision: 1,
+        status: 'pending_review',
+        submittedAt: 1,
+      },
+    };
+    expect(rejectPlanArtifact(metadata, '  不需要这个方案  ', 4000)).toBe(true);
+    const rejected = resolvePlanArtifactFromMetadata(metadata);
+    expect(rejected?.status).toBe('rejected');
+    expect(rejected?.rejectionReason).toBe('不需要这个方案');
+    expect(rejected?.rejectedAt).toBe(4000);
+    expect(rejectPlanArtifact(metadata, '再次拒绝', 5000)).toBe(false);
+    metadata.planArtifact = {
+      ...rejected!,
+      status: 'approved',
+      approvedAt: 6000,
+    };
+    expect(rejectPlanArtifact(metadata, '迟到拒绝', 7000)).toBe(false);
     expect(resolvePlanArtifactFromMetadata(metadata)?.status).toBe('approved');
   });
 
@@ -234,6 +260,19 @@ describe('SessionTitling workMode→do 批准计划产物', () => {
       expect(target.metadata.planArtifact.status).toBe('revision_requested');
       expect(target.metadata.planArtifact.feedback).toBe('补充回滚步骤');
       expect(typeof target.metadata.planArtifact.feedbackAt).toBe('number');
+    }
+    expect(memory.metadata.metadataRevision).toBe(2);
+  });
+
+  it('updateSessionMeta planRejectionReason ⇒ 内存与持久层写 rejected/rejectionReason', async () => {
+    const { titling, memory, stored } = createTitlingHarness(pending);
+    await titling.updateSessionMeta('s-meta', {
+      planRejectionReason: '方案不可行',
+    });
+    for (const target of [memory, stored]) {
+      expect(target.metadata.planArtifact.status).toBe('rejected');
+      expect(target.metadata.planArtifact.rejectionReason).toBe('方案不可行');
+      expect(typeof target.metadata.planArtifact.rejectedAt).toBe('number');
     }
     expect(memory.metadata.metadataRevision).toBe(2);
   });

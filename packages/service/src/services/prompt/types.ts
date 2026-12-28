@@ -8,4 +8,10 @@
  * 'local': 本地模型（llama.cpp/Ollama 等）精简模式 — 只保留核心段落，去掉依赖
  *          已裁剪工具的规则（taskNegotiation/shellDeclaration/toolIntegrity）
  */
-export type PromptMode = 'full' | 'conversation' | 'minimal' | 'none' | 'local';
+export type PromptMode =
+  | 'full'
+  | 'conversation'
+  | 'lean'
+  | 'minimal'
+  | 'none'
+  | 'local';

@@ -81,6 +81,39 @@ describe('提示词段落登记门禁', () => {
     expect(isSectionVisibleIn('memoryContext', 'minimal')).toBe(false);
   });
 
+  it('P1-1（#1819）lean：首版隐藏清单命中，边界/项目规则/检索段保留', () => {
+    for (const hidden of [
+      'taskNegotiation',
+      'pdcaThinking',
+      'fewShotExamples',
+      'knowledgeSaveGuide',
+      'promptEvolution',
+    ]) {
+      expect(isSectionVisibleIn(hidden, 'lean')).toBe(false);
+    }
+    for (const kept of [
+      'identity',
+      'toolUse',
+      'toolIntegrity',
+      'shellDeclaration',
+      'outputArtifactBoundary',
+      'projectRules',
+      'toolsConvention',
+      'projectMeta',
+      'gitContext',
+      'sessionContext',
+      'projectContext',
+      'skills',
+      'memoryContext',
+      'notesContext',
+      'knowledgeContext',
+      'knowledgeDigest',
+      'knowledgeDomains',
+    ]) {
+      expect(isSectionVisibleIn(kept, 'lean')).toBe(true);
+    }
+  });
+
   it('W2/Y：outputArtifactBoundary 必须含「无项目时向用户索取 + 禁止瞎搜 + 禁止顶替」指引', () => {
     const sec = getRegisteredSections().find(
       (s) => s.name === 'outputArtifactBoundary'

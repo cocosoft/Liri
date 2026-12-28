@@ -20,6 +20,11 @@ import { isLocalLlmEndpoint } from '../ChatHelper';
 import { extractCurrentGoal } from './turnSummary';
 import { buildReplyEffortPrompt } from '../../replyEffort';
 import { assembleSystemPrompt } from '@openliri/service/services/prompt/PromptAssembler';
+// P1-1（#1819）：提示词档位（settings.promptTier：standard | lean；缺省 standard 零行为变更）
+import {
+  resolvePromptTier,
+  type PromptTier,
+} from '@openliri/infra/config/promptTierSetting';
 import {
   setCurrentKnowledgeQuery,
   setCurrentKnowledgeDomain,
@@ -59,19 +64,33 @@ const logger = getLogger('chat:context-pipeline');
 /** A3：system-prompt 片段注入（EventBus.waterfall 首个消费方） */
 export const SYSTEM_PROMPT_FRAGMENT_EVENT = 'system-prompt:fragment';
 
+/**
+ * P1-1（#1819）：聊天系统提示模式选择（单一判定点）。
+ * 优先级：本地端点 ⇒ `local`（既有行为不变）；否则 `settings.promptTier==='lean'` ⇒ `lean`；
+ * 其余 ⇒ `conversation`（默认零行为变更）。**不按模型名自动判档**。
+ */
+export function resolveChatPromptMode(
+  isLocal: boolean,
+  tier: PromptTier = resolvePromptTier()
+): 'local' | 'conversation' | 'lean' {
+  if (isLocal) return 'local';
+  return tier === 'lean' ? 'lean' : 'conversation';
+}
+
 /** A3：waterfall 载荷（`fragments` 按序追加为动态系统提示段） */
 export interface SystemPromptFragmentChain {
   fragments: string[];
   sessionId: string;
   providerId: string;
-  mode: 'local' | 'conversation';
+  /** P1-1（#1819）：透传实际聊天模式（本地优先；否则按 settings.promptTier） */
+  mode: 'local' | 'conversation' | 'lean';
 }
 
 /** A3：执行 `system-prompt:fragment` waterfall，返回非空片段列表（无监听器 ⇒ 空数组） */
 export async function resolveSystemPromptFragments(context: {
   sessionId: string;
   providerId: string;
-  mode: 'local' | 'conversation';
+  mode: 'local' | 'conversation' | 'lean';
 }): Promise<string[]> {
   const chain = await globalEventBus.waterfall<SystemPromptFragmentChain>(
     SYSTEM_PROMPT_FRAGMENT_EVENT,
@@ -329,6 +348,8 @@ export async function assembleContextualSystemPrompt(
   const baseUrl =
     typeof llmClient?.getBaseUrl === 'function' ? llmClient.getBaseUrl() : '';
   const isLocal = baseUrl ? isLocalLlmEndpoint(baseUrl) : false;
+  // P1-1（#1819）：模式判定单一入口（本地优先；否则按 settings.promptTier）
+  const promptMode = resolveChatPromptMode(isLocal);
   const sessionContext: MemorySessionContext = {
     sessionId: session.id,
     turnCount: countSessionTurns(session.messages),
@@ -529,7 +550,7 @@ export async function assembleContextualSystemPrompt(
   const waterfallFragments = await resolveSystemPromptFragments({
     sessionId: session.id,
     providerId,
-    mode: isLocal ? 'local' : 'conversation',
+    mode: promptMode,
   });
   for (const [index, fragment] of waterfallFragments.entries()) {
     extraDynamicSections.push(
@@ -544,16 +565,12 @@ export async function assembleContextualSystemPrompt(
   const prompt = await assembleSystemPrompt({
     providerId,
     sessionContext,
-    mode: isLocal ? 'local' : 'conversation',
+    mode: promptMode,
     extraDynamicSections,
-    // TR-12-B：把逐段内容与"实际 mode"一起透出（mode 在此处才最终确定）
+    // TR-12-B：把逐段内容与"实际 mode"一起透出（P1-1：lean 也如实记录，可回放）
     onSectionsResolved: onSectionsResolved
       ? (sections, contents) =>
-          onSectionsResolved(
-            sections,
-            contents,
-            isLocal ? 'local' : 'conversation'
-          )
+          onSectionsResolved(sections, contents, promptMode)
       : undefined,
   });
 

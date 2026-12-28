@@ -1,11 +1,11 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-28T15:14:52.986Z",
-  "reason": "P3-3 批次16：拆分 render-node-to-output 为 support/ink-box helper + 主函数，所有模块 ≤800，oversized 2→1",
+  "generatedAt": "2026-12-28T15:33:14.847Z",
+  "reason": "P3-3 批次17：拆分 ink.tsx 为 base + render/selection base + 主类，全部模块 ≤800，oversized 1→0",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 1,
+    "oversizedUnregistered": 0,
     "fragments": 455,
     "zombies": 0,
     "barrelOverflow": 0,

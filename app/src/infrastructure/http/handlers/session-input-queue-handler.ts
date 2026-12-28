@@ -318,6 +318,26 @@ export async function handleStartSessionInput(
       );
       return;
     }
+    // 2026-12-28 Issue #1719：空闲路径先写 admitted 再启动轮次，避免 ReAct 循环在两步
+    // 之间读到 queued 并重复消费/注入同一输入。
+    const ok = await appendQueueEvent(coreAPI, sessionId, {
+      message: plan.item.text,
+      text: plan.item.text,
+      source: plan.item.source,
+      inputId: plan.item.inputId,
+      status: SESSION_INPUT_STATUS.admitted,
+      operation: 'start',
+      createdAt: plan.item.createdAt,
+      order: minOrder,
+    });
+    if (!ok) {
+      sendApiError(res, {
+        status: 500,
+        code: 'session_persist_failed',
+        message: '开始输入落盘失败',
+      });
+      return;
+    }
     const deliver = (
       coreAPI as unknown as {
         deliverSessionMessage?: (
@@ -350,24 +370,6 @@ export async function handleStartSessionInput(
         return;
       }
       started = true;
-    }
-    const ok = await appendQueueEvent(coreAPI, sessionId, {
-      message: plan.item.text,
-      text: plan.item.text,
-      source: plan.item.source,
-      inputId: plan.item.inputId,
-      status: SESSION_INPUT_STATUS.admitted,
-      operation: 'start',
-      createdAt: plan.item.createdAt,
-      order: minOrder,
-    });
-    if (!ok) {
-      sendApiError(res, {
-        status: 500,
-        code: 'session_persist_failed',
-        message: '开始输入落盘失败',
-      });
-      return;
     }
     sendJsonPayload(
       req,

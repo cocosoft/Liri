@@ -1,11 +1,11 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-28T14:40:08.839Z",
-  "reason": "P3-3 批次14：拆分 LongRunningTaskOrchestrator 为 base + taskBase + 主类，所有模块 ≤800，oversized 4→3",
+  "generatedAt": "2026-12-28T14:55:31.396Z",
+  "reason": "P3-3 批次15：拆分 stepExecution 为 support/tools/loop helper + 主类，所有模块 ≤800，oversized 3→2",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 3,
+    "oversizedUnregistered": 2,
     "fragments": 455,
     "zombies": 0,
     "barrelOverflow": 0,

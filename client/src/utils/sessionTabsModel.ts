@@ -57,13 +57,34 @@ export function parsePersistedSessionTabs(raw: string | null): SessionTab[] {
       kind,
       ...(parentSessionId ? { parentSessionId } : {}),
     });
-    if (result.length >= MAX_PERSISTED_SESSION_TABS) break;
   }
-  return result;
+  // 2026-12-28 Issue #1724：超限保留最新标签，避免新加入标签刷新后丢失
+  return result.slice(-MAX_PERSISTED_SESSION_TABS);
 }
 
 export function serializeSessionTabs(tabs: readonly SessionTab[]): string {
-  return JSON.stringify(tabs.slice(0, MAX_PERSISTED_SESSION_TABS));
+  return JSON.stringify(tabs.slice(-MAX_PERSISTED_SESSION_TABS));
+}
+
+function capSessionTabs(
+  tabs: readonly SessionTab[],
+  protectedIds: readonly string[]
+): SessionTab[] {
+  if (tabs.length <= MAX_PERSISTED_SESSION_TABS) return [...tabs];
+  const protectedSet = new Set(protectedIds);
+  const protectedTabs = tabs.filter((tab) =>
+    protectedSet.has(tab.sessionId)
+  );
+  const others = tabs.filter((tab) => !protectedSet.has(tab.sessionId));
+  const room = Math.max(
+    0,
+    MAX_PERSISTED_SESSION_TABS - protectedTabs.length
+  );
+  const keptOthers = others.slice(Math.max(0, others.length - room));
+  const kept = new Set(
+    [...protectedTabs, ...keptOthers].map((tab) => tab.sessionId)
+  );
+  return tabs.filter((tab) => kept.has(tab.sessionId));
 }
 
 export function upsertSessionTab(
@@ -71,7 +92,12 @@ export function upsertSessionTab(
   tab: SessionTab
 ): SessionTab[] {
   const index = tabs.findIndex((item) => item.sessionId === tab.sessionId);
-  if (index < 0) return [...tabs, tab];
+  if (index < 0) {
+    return capSessionTabs([...tabs, tab], [
+      tab.sessionId,
+      ...(tab.parentSessionId ? [tab.parentSessionId] : []),
+    ]);
+  }
   const existing = tabs[index]!;
   if (
     existing.title === tab.title &&

@@ -72,15 +72,17 @@ describe("sidechat /side 命令（Issue #459）", () => {
     try {
       const result = await executeSideChatSlashCommand({ id: "s1" });
       expect(result).toEqual({ ok: false, reason: "create-failed" });
-      expect(toastError).toHaveBeenCalled();
+      expect(toastError).toHaveBeenCalledWith(
+        expect.objectContaining({ message: "boom" })
+      );
     } finally {
       create.mockRestore();
     }
   });
 
-  it("斜杠命令清单包含 /side，ChatInput 接入执行函数", () => {
+  it("斜杠命令清单包含 /side，提交 hook 接入执行函数", () => {
     const src = readFileSync(
-      resolve(process.cwd(), "src/components/ChatArea/ChatInput.tsx"),
+      resolve(process.cwd(), "src/components/ChatArea/useChatInputSubmit.ts"),
       "utf8"
     );
     expect(src).toContain('matched.key === "/side"');

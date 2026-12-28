@@ -57,14 +57,15 @@ export {
   handleSwitchSession,
   handleRenameSession,
   handleGenerateTitle,
+  handleRecoverStaleSession,
 } from './sessionMutationHandlers';
 export {
   handleUpdateSessionMeta,
   handleCompactSession,
+  handlePruneSession,
   handleGetSessionMemory,
 } from './sessionMetadataHandlers';
 
-/** 后端项目实体 id（`proj_<毫秒>_<随机>`；与 client `isProjectEntityId` 同口径） */
 export async function handleGetSessionEvents(
   ctx: HandlerCtx,
   req: http.IncomingMessage,
@@ -230,6 +231,4 @@ export async function handleGetSessionStats(
 export {
   handleExportSessionEvents,
   handleForkSession,
-  handleRecoverStaleSession,
-  handlePruneSession,
 } from './session-handlers-export';

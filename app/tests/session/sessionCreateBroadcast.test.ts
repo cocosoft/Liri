@@ -13,6 +13,10 @@ describe('fork / sidechat 创建广播 session:created（Issue #971）', () => {
   const coreAPIStub = {
     ensureSessionsLoaded: async () => {},
     getSession: async () => ({ id: 'p1', metadata: {} }),
+    getSessionEvents: async () => ({
+      events: [{ type: 'turn/start', seq: 1 }],
+      tailSeq: 1,
+    }),
     listSessions: async () => [],
     getWorkspaceOpsPort: async () => ({
       getProjectStore: async () => ({

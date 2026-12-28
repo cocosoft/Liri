@@ -13,7 +13,10 @@ import {
   replayTimelineUntil,
   type LiteSessionSummary,
 } from '@modules/session';
-import { filterSessionsBySection } from '@modules/session/kernel/SessionOrganization';
+import {
+  computeSessionHasUnread,
+  filterSessionsBySection,
+} from '@modules/session/kernel/SessionOrganization';
 import {
   tryParseJson,
   sendBadRequest,
@@ -244,27 +247,10 @@ export async function handleListSessions(
     }
     // 2026-12-25：按 lastReadAt vs updatedAt 计算未读（无需读事件日志；无已读记录按未读=false）
     if (Array.isArray(sessions)) {
-      sessions = (sessions as Array<Record<string, unknown>>).map((s) => {
-        const metadata = (s.metadata ?? {}) as Record<string, unknown>;
-        const lastReadAt =
-          typeof metadata.lastReadAt === 'number'
-            ? metadata.lastReadAt
-            : typeof (s as { lastReadAt?: unknown }).lastReadAt === 'number'
-              ? (s as { lastReadAt: number }).lastReadAt
-              : undefined;
-        const rawUpdatedAt = s.updatedAt;
-        const updatedAtMs =
-          typeof rawUpdatedAt === 'number'
-            ? rawUpdatedAt
-            : typeof rawUpdatedAt === 'string'
-              ? Date.parse(rawUpdatedAt)
-              : NaN;
-        const hasUnread =
-          lastReadAt !== undefined &&
-          Number.isFinite(updatedAtMs) &&
-          updatedAtMs > lastReadAt;
-        return { ...s, hasUnread };
-      });
+      sessions = (sessions as Array<Record<string, unknown>>).map((s) => ({
+        ...s,
+        hasUnread: computeSessionHasUnread(s),
+      }));
     }
 
     // P2-4：分页契约（`paginated=1`）——默认不启用，保持数组响应不变
@@ -414,7 +400,19 @@ export async function handleGetSession(
       return;
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(session));
+    // 2026-12-28 Issue #1718：单条 GET 返回 hasUnread 投影，避免客户端 meta 广播 upsert 误清徽标
+    res.end(
+      JSON.stringify({
+        ...session,
+        hasUnread: computeSessionHasUnread(
+          session as unknown as {
+            updatedAt?: unknown;
+            lastReadAt?: unknown;
+            metadata?: unknown;
+          }
+        ),
+      })
+    );
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {

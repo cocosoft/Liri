@@ -759,6 +759,8 @@ const enSettings = {
       vfs: "Manage VFS mount points: project docs (dev_docs) and MCP servers",
       tools:
         "See why the model cannot see a tool, and force it visible / hidden as needed (visibility is not authorization)",
+      harness:
+        "Control the prompt tier, turn meter, model-requested compaction and command timeout (effective next turn)",
     },
     oauth: "OAuth Auth",
     offline: "Offline",
@@ -827,6 +829,41 @@ const enSettings = {
     toolsSurfaceLean: "Frontier lean",
     toolsSurfaceStandard: "Standard",
     toolsSurfaceFull: "Full",
+    // ── Harness policy panel (2026-12-28 Freehand benchmark; keys mirror zh) ──
+    harness: "Harness Policy",
+    harnessDesc:
+      "Control the prompt tier, meter, model-requested compaction and command timeout visible to the model. Takes effect from the next turn. Defaults keep existing behavior unchanged.",
+    harnessLoading: "Loading harness policy…",
+    harnessLoadFailed:
+      "Failed to load harness policy (backend not ready or endpoint unreachable)",
+    harnessPromptTier: "Prompt tier",
+    harnessPromptTierDesc:
+      "Standard: full behavioral guidance; Frontier lean: hides behavioral-guidance sections, recommended for frontier models only. Local endpoints force local mode and are unaffected.",
+    harnessPromptTierStandard: "Standard",
+    harnessPromptTierLean: "Frontier lean",
+    harnessContextMeter: "Per-turn context meter",
+    harnessContextMeterDesc:
+      "Reports context usage, tokens, cost and elapsed time to the model every turn (numbers only, no instructions). Off by default.",
+    harnessModelCompaction: "Model-requested compaction",
+    harnessModelCompactionDesc:
+      "Enables the context_compact tool so the model can request compaction with a handoff summary when context is high. Recommended together with the meter. Off by default.",
+    harnessShellTimeout: "Command timeout policy",
+    harnessShellTimeoutDesc:
+      "The model may set a timeout for each command; the host enforces the cap. Range 1s–24h; default timeout must not exceed the cap. Unconfigured defaults: 60s default / 300s cap.",
+    harnessShellDefaultTimeout: "Default timeout (ms)",
+    harnessShellMaxTimeout: "Host cap (ms)",
+    harnessToolsSurface: "Tool surface",
+    harnessToolsSurfaceDesc:
+      "The tool surface is managed in the Tool Visibility panel (current: {{profile}}).",
+    harnessOpenTools: "Open Tool Visibility",
+    harnessSave: "Save",
+    harnessSaving: "Saving…",
+    harnessSaved: "Saved (effective from the next turn)",
+    harnessSaveFailed: "Save failed, please retry",
+    harnessTimeoutMin: "Timeout cannot be less than 1000 ms",
+    harnessTimeoutMax: "Host cap cannot exceed 86400000 ms (24 hours)",
+    harnessTimeoutDefaultExceedsMax:
+      "Default timeout cannot exceed the host cap",
     toolsGrouping: "Group by",
     toolsGroupByVisibility: "Visibility",
     toolsGroupByPack: "Capability pack",

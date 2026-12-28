@@ -42,6 +42,8 @@ const WORKSPACE_NAME = 'verify-ws';
 
 let root: string;
 let wsPath: string;
+const prevLiriHome = process.env.LIRI_HOME;
+const prevLiriDataDir = process.env.LIRI_DATA_DIR;
 
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'ws-items-'));
@@ -87,8 +89,10 @@ beforeAll(() => {
 
 afterAll(() => {
   rmSync(root, { recursive: true, force: true });
-  delete process.env.LIRI_HOME;
-  delete process.env.LIRI_DATA_DIR;
+  if (prevLiriHome === undefined) delete process.env.LIRI_HOME;
+  else process.env.LIRI_HOME = prevLiriHome;
+  if (prevLiriDataDir === undefined) delete process.env.LIRI_DATA_DIR;
+  else process.env.LIRI_DATA_DIR = prevLiriDataDir;
 });
 
 function makeReq(method: string, body?: unknown): http.IncomingMessage {

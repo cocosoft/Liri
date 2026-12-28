@@ -305,6 +305,17 @@ async function loadOverlayFont(
     }
     try {
       const fontBytes = readFileSync(candidate);
+      const probe = fontkit.create(fontBytes);
+      const missingGlyph = Array.from(new Set(text)).some((ch) => {
+        const codePoint = ch.codePointAt(0);
+        return (
+          codePoint !== undefined && !probe.hasGlyphForCodePoint(codePoint)
+        );
+      });
+      if (missingGlyph) {
+        lastError = `字体不含所需字形：${candidate}`;
+        continue;
+      }
       return await doc.embedFont(fontBytes, { subset: true });
     } catch (err) {
       // @ignore-catch — 记录 lastError 后尝试下一字体候选；全部失败时抛 FONT_UNAVAILABLE 携带原因

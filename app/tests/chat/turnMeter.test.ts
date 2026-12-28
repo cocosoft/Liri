@@ -248,11 +248,18 @@ function makeDeps(options: {
 
 describe('ReAct：runBeforeReasoning 注入计量表', () => {
   let prevSetting: unknown;
+  let prevLayerWindow: string | undefined;
   beforeEach(() => {
     prevSetting = configManager.getConfigValue(CONTEXT_METER_SETTINGS_KEY);
+    prevLayerWindow = process.env.REACT_LAYER_WINDOW_TOKENS;
+    // 隔离主机内存压力导致的自动分层压缩（会改写消息数组，干扰事件时序断言）。
+    process.env.REACT_LAYER_WINDOW_TOKENS = '0';
   });
   afterEach(() => {
     configManager.setConfigValue(CONTEXT_METER_SETTINGS_KEY, prevSetting);
+    if (prevLayerWindow === undefined)
+      delete process.env.REACT_LAYER_WINDOW_TOKENS;
+    else process.env.REACT_LAYER_WINDOW_TOKENS = prevLayerWindow;
   });
 
   test('开关打开：先落 context/meter 事件、后 push 消息；同轮重入不重复', async () => {

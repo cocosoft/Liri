@@ -35,7 +35,13 @@
  * 实测（同一探针）：preload 注册的 `beforeEach` **对后续所有测试文件都生效** ⇒
  * 仅在"变量已缺失"时补回默认值，既修复删除泄漏，又不覆盖用例显式设置的值。
  */
-import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import {
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { beforeEach } from 'bun:test';
@@ -88,6 +94,21 @@ function sweepStaleHomes(): void {
   }
 }
 
+// 统一临时目录为真实路径：macOS `/var` → `/private/var`、Windows 8.3 短路径
+// （`RUNNER~1` → `runneradmin`）在 realpath 后与 mkdtemp 输入不一致，会让
+// 规范化路径断言出现平台性假红。修改环境变量后 `tmpdir()` 会按新值解析。
+const rawTmp = tmpdir();
+try {
+  const canonicalTmp = realpathSync.native(rawTmp);
+  if (canonicalTmp !== rawTmp) {
+    process.env.TMPDIR = canonicalTmp;
+    process.env.TEMP = canonicalTmp;
+    process.env.TMP = canonicalTmp;
+  }
+} catch {
+  // @ignore-catch: 无法解析时沿用系统临时目录
+}
+
 sweepStaleHomes();
 
 const tempHome = mkdtempSync(join(tmpdir(), PREFIX));
@@ -99,6 +120,8 @@ const tempHome = mkdtempSync(join(tmpdir(), PREFIX));
 // LIRI_DATA_DIR）仍按原优先级生效。
 process.env[KEY] = tempHome;
 resetRealOverride();
+// 提前构造 configManager 单例，避免并发/顺序导致其路径被后续用例的临时根污染。
+await import('@openliri/infra/config');
 
 beforeEach(() => {
   // 兜底：清掉被其他 preload / 前置用例设成真实根的 override；

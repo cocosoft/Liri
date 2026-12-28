@@ -1,11 +1,11 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-28T03:43:48.584Z",
-  "reason": "P2 切片54 (#1809)：拆分 channel-handlers 管理与移动健康处理器，channel-handlers 1751→502，oversized 31→30",
+  "generatedAt": "2026-12-28T03:50:31.402Z",
+  "reason": "P2 切片55 (#1810)：拆分 workspaces-handlers 为管理/配置/项目三模块，workspaces-handlers 1981→384，oversized 30→29",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 30,
+    "oversizedUnregistered": 29,
     "fragments": 560,
     "zombies": 31,
     "barrelOverflow": 0,

@@ -44,6 +44,7 @@ import {
   isMobileDeviceTokenPath,
   isExposedAuthSatisfied,
   isWebSocketUpgradeAuthorized,
+  extractWebSocketSessionToken,
   seedKnowledgeBaseIfEmpty,
   startCompileScheduler,
 } from './LocalHTTPServiceHelpers';
@@ -51,6 +52,7 @@ import { broadcastEvent, stopSSE } from './LocalHTTPServiceSSE';
 // 多租户 P0 阶段 2：每请求解析身份 + 建立请求作用域（详见两个模块头注释）
 import {
   hasValidBearerSession,
+  hasValidSessionToken,
   requiresBearerSession,
   withRequestIdentity,
 } from './requestIdentity';
@@ -230,12 +232,16 @@ export class LocalHTTPService {
             ? verifyRequestAuth(req, this.apiSecret)
             : false;
           const viaSharedSecret = viaSubProtocol || viaHeader;
+          const viaSessionSubProtocol = await hasValidSessionToken(
+            extractWebSocketSessionToken(clientProtocols)
+          );
           const needsFallback =
             !viaSharedSecret &&
+            !viaSessionSubProtocol &&
             (Boolean(this.apiSecret) || requiresBearerSession(url));
-          const hasSession = needsFallback
-            ? await hasValidBearerSession(req)
-            : false;
+          const hasSession =
+            viaSessionSubProtocol ||
+            (needsFallback ? await hasValidBearerSession(req) : false);
           const hasApiKey =
             needsFallback && !hasSession
               ? verifyApiKeyRequest(req) !== null

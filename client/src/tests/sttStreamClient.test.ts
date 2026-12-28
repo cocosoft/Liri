@@ -7,6 +7,7 @@ import {
   STT_STREAM_CONNECT_TIMEOUT_MS,
 } from "../services/sttStream";
 import { getSupportedMimeType } from "../utils/audioMime";
+import { STORAGE_KEYS } from "../constants/storage";
 
 class MockWebSocket {
   static OPEN = 1;
@@ -17,7 +18,9 @@ class MockWebSocket {
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
   sent: unknown[] = [];
-  constructor(_url: string, _protocols?: string[]) {
+  protocols?: string[];
+  constructor(_url: string, protocols?: string[]) {
+    this.protocols = protocols;
     MockWebSocket.instances.push(this);
   }
   send(data: unknown): void {
@@ -37,6 +40,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  localStorage.removeItem(STORAGE_KEYS.authToken);
 });
 
 describe("sttStream client robustness", () => {
@@ -78,6 +82,23 @@ describe("sttStream client robustness", () => {
     ws2.onclose?.();
     expect(finals).toEqual(["done"]);
     expect(errors2).toHaveLength(0);
+  });
+
+  it("存在登录 token 时通过 liri-session 子协议携带；无 token 不携带", async () => {
+    const promiseNoToken = createSTTStream();
+    const wsNoToken = MockWebSocket.instances[0]!;
+    expect(wsNoToken.protocols).toBeUndefined();
+    wsNoToken.readyState = 1;
+    wsNoToken.onopen?.();
+    await promiseNoToken;
+
+    localStorage.setItem(STORAGE_KEYS.authToken, "token-abc");
+    const promiseWithToken = createSTTStream();
+    const wsWithToken = MockWebSocket.instances[1]!;
+    expect(wsWithToken.protocols).toContain("liri-session-token-abc");
+    wsWithToken.readyState = 1;
+    wsWithToken.onopen?.();
+    await promiseWithToken;
   });
 
   it("无任何支持格式时 getSupportedMimeType 返回 undefined", () => {

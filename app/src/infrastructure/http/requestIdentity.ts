@@ -165,6 +165,11 @@ export async function hasValidBearerSession(
   const header = req.headers['authorization'] ?? '';
   if (!header.startsWith('Bearer ')) return false;
   const token = header.slice(7).trim();
+  return hasValidSessionToken(token);
+}
+
+/** 校验任意来源（header/WS 子协议）提供的登录会话 token 是否有效 */
+export async function hasValidSessionToken(token: string): Promise<boolean> {
   if (!token) return false;
   const { getAuthSession } = await import('./handlers/auth-handlers');
   return getAuthSession(token) !== undefined;

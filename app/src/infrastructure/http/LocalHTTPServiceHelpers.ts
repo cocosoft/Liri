@@ -62,6 +62,17 @@ function timingSafeEqualString(a: string, b: string): boolean {
  */
 export const MOBILE_DEVICE_TOKEN_PATH = '/v1/channels/mobile/messages';
 
+/** WebSocket 子协议前缀：登录会话 token（浏览器无法给 WS 设置 Authorization 头） */
+const WS_SESSION_PROTOCOL_PREFIX = 'liri-session-';
+
+/** 从 Sec-WebSocket-Protocol 列表提取登录会话 token（无则空串） */
+export function extractWebSocketSessionToken(protocols: string[]): string {
+  const protocol = protocols.find((item) =>
+    item.startsWith(WS_SESSION_PROTOCOL_PREFIX)
+  );
+  return protocol ? protocol.slice(WS_SESSION_PROTOCOL_PREFIX.length) : '';
+}
+
 /** 提取 `Authorization: Bearer <token>` 的 token（无则空串；不猜其它头） */
 export function extractBearerToken(req: http.IncomingMessage): string {
   const header = req.headers['authorization'];

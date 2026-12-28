@@ -46,10 +46,10 @@ import type {
 } from './AIProvider';
 import type { IToolExecutor, ToolRegistry } from '../interfaces/ToolExecutor';
 import {
-  SSEFormat,
   AppError,
   ErrorCategory,
   ErrorSeverity,
+  SSEFormat,
 } from '@openliri/infra/error/types';
 import { handleError } from '@openliri/infra/error/handleError';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';

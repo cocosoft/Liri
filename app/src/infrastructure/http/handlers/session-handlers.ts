@@ -51,6 +51,7 @@ import {
   computeSessionHasUnread,
   filterSessionsBySection,
 } from '@modules/session/kernel/SessionOrganization';
+import { resolveSessionModuleType } from '@modules/session/types/sessionModuleType';
 import {
   tryParseJson,
   sendBadRequest,
@@ -996,7 +997,72 @@ export async function handleClearAllSessions(
     const moduleType =
       requestUrl.searchParams.get('moduleType')?.trim() || undefined;
     const coreAPI = getCoreAPI();
-    await coreAPI.clearAllSessions(moduleType);
+    // 2026-12-28 Issue #1729：清空前记录目标会话 metadata，清空后同步 detach
+    // 项目 session ledger（与 delete/batch-delete 同口径）。
+    let ledgerTargets: Array<{
+      id: string;
+      metadata?: Record<string, unknown>;
+    }> = [];
+    try {
+      const listed = (await coreAPI.listSessions()) as unknown as Array<{
+        id?: unknown;
+        metadata?: unknown;
+      }>;
+      ledgerTargets = listed
+        .filter((s) => typeof s.id === 'string')
+        .filter(
+          (s) =>
+            !moduleType ||
+            resolveSessionModuleType(
+              s.metadata as Record<string, unknown> | undefined
+            ) === moduleType
+        )
+        .map((s) => ({
+          id: s.id as string,
+          metadata: s.metadata as Record<string, unknown> | undefined,
+        }));
+    } catch (err) {
+      await handleError(err, {
+        module: 'infra:http',
+        action: 'clear_all_sessions_ledger_targets',
+      });
+    }
+    let clearError: unknown;
+    try {
+      await coreAPI.clearAllSessions(moduleType);
+    } catch (err) {
+      // @ignore-catch — 先完成已删除会话的台账 detach，随后重抛原始清空错误
+      clearError = err;
+    }
+    if (ledgerTargets.length > 0) {
+      let remainingIds: Set<string> | null = null;
+      try {
+        const remaining = (await coreAPI.listSessions()) as unknown as Array<{
+          id?: unknown;
+        }>;
+        remainingIds = new Set(
+          remaining
+            .map((s) => (typeof s.id === 'string' ? s.id : ''))
+            .filter((id) => id.length > 0)
+        );
+      } catch (err) {
+        await handleError(err, {
+          module: 'infra:http',
+          action: 'clear_all_sessions_ledger_remaining',
+        });
+      }
+      for (const target of ledgerTargets) {
+        if (remainingIds?.has(target.id)) continue;
+        // 清空失败且无法确认剩余会话时，不误删仍可能存在会话的台账
+        if (!remainingIds && clearError) continue;
+        await updateWorkspaceSessionLedger(
+          target.id,
+          target.metadata,
+          'detach'
+        );
+      }
+    }
+    if (clearError) throw clearError;
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
     ctx.broadcastEvent('session:cleared', {});

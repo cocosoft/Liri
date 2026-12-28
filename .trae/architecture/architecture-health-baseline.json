@@ -1,12 +1,12 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-28T02:03:26.157Z",
-  "reason": "P2 切片40 (#1788)：外迁 cliCommandGroups，cli/index 1231→670，oversized 44→43",
+  "generatedAt": "2026-12-28T02:09:33.413Z",
+  "reason": "P2 切片41 (#1790)：合并 4 个单宿主实现型 fragment，fragments 564→560",
   "expiresAt": "2027-03-31",
   "metrics": {
     "oversizedUnregistered": 43,
-    "fragments": 564,
+    "fragments": 560,
     "zombies": 31,
     "barrelOverflow": 0,
     "barrelCount": 47

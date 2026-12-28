@@ -1,3 +1,4 @@
+import { searchSessionOccurrences } from '@modules/session';
 import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
 import {
   buildSessionEventTrace,
@@ -37,7 +38,6 @@ import { handleSearchSessionEvents } from '../session-event-search-handler';
 import { handleRevertSessionTurn } from '../session-turn-revert-handler';
 import { handleImportExternalSession } from '../session-external-import-handler';
 import { handleDiscoverExternalSessions } from '../session-external-import-discovery-handler';
-import { handleSearchSessionOccurrences } from '../session-search-occurrences-handler';
 import {
   handleListRecoveryCandidates,
   handleSetRecoveryDecision,
@@ -699,6 +699,66 @@ export async function handleGetSessionTelemetry(
     if (!res.headersSent) {
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error: '读取会话遥测失败' }));
+    }
+  }
+}
+
+const logger = getLogger('infra:http:session-search-occurrences');
+
+/** GET /v1/sessions/:id/search/occurrences?q=&limit=&cursor=&caseSensitive= */
+export async function handleSearchSessionOccurrences(
+  _ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  sessionId: string
+): Promise<void> {
+  try {
+    const url = new URL(req.url ?? '/', REQUEST_URL_PARSE_BASE);
+    const q = (url.searchParams.get('q') ?? '').trim();
+    if (!q) {
+      sendBadRequest(res, '缺少搜索关键词 q');
+      return;
+    }
+    const limitRaw = url.searchParams.get('limit');
+    let limit = 20;
+    if (limitRaw !== null) {
+      const parsed = Number.parseInt(limitRaw, 10);
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        sendBadRequest(res, 'limit must be a positive integer');
+        return;
+      }
+      limit = Math.min(parsed, 100);
+    }
+    const cursor = url.searchParams.get('cursor') ?? undefined;
+    const caseSensitive = url.searchParams.get('caseSensitive') === 'true';
+    const coreAPI = getCoreAPI();
+    await coreAPI.ensureSessionsLoaded();
+    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
+      sendNotFound(res, 'Session not found');
+      return;
+    }
+    const { events } = await coreAPI.getSessionEvents(sessionId, {
+      limit: 1_000_000_000,
+    });
+    const result = searchSessionOccurrences(events, q, {
+      limit,
+      ...(cursor ? { cursor } : {}),
+      caseSensitive,
+    });
+    sendJsonPayload(req, res, result, 200);
+  } catch (err) {
+    logger.warn('会话 occurrence 搜索失败', {
+      sessionId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    await handleError(err, {
+      module: 'infra:http',
+      action: 'session_search_occurrences',
+      context: { sessionId },
+    });
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '会话 occurrence 搜索失败' }));
     }
   }
 }

@@ -2,7 +2,7 @@
   "version": 1,
   "scope": "app/src/ink",
   "generatedAt": "2026-12-28",
-  "baselineCommit": "ce50c37f0",
+  "baselineCommit": "4b23c7c46",
   "upstream": {
     "lineage": "ink 5–6 代际源码派生（具体 major 与 tag 未确证）",
     "installedReference": "ink@7.0.0（app/node_modules，传递依赖，仅作同名率参照）",
@@ -12,10 +12,10 @@
     "mergeGuidance": "升级前先跑本脚本得到「相对基线的新增/修改/删除 + 行数差」，再对照上游**同代际**（5–6）同名文件人工判定；不要按 7.x/8.x 的目录结构合并（输入层与行更新模块已改名重构）"
   },
   "summary": {
-    "files": 135,
-    "lines": 24827,
-    "bytes": 1166497,
-    "largest": "app/src/ink/ink/ink.tsx"
+    "files": 137,
+    "lines": 24990,
+    "bytes": 996120,
+    "largest": "app/src/ink/ink/components/App.tsx"
   },
   "files": {
     "app/src/ink/index.ts": {
@@ -359,9 +359,19 @@
       "bytes": 2029
     },
     "app/src/ink/ink/ink.tsx": {
-      "sha256": "402fac09801da9d87c4ac23d621948a7d0ef638e528e4f9c1fbb00373250f5e3",
-      "lines": 1793,
-      "bytes": 243267
+      "sha256": "c2238d5d56afb9011f014c3fbd2844af25f3acaad3c04c30dbe3413cbe9f27fe",
+      "lines": 744,
+      "bytes": 26923
+    },
+    "app/src/ink/ink/inkBase.ts": {
+      "sha256": "25e8f17659dd21f6a1649c8bc79237cd7c8ece3451f098d21ac6a61cdde1e9e3",
+      "lines": 430,
+      "bytes": 16159
+    },
+    "app/src/ink/ink/inkRenderSelectionBase.ts": {
+      "sha256": "813ec7b2ad494e7d184dec76f05b54cd70371fda32f2981b7b56d8334f701d3c",
+      "lines": 782,
+      "bytes": 29808
     },
     "app/src/ink/ink/instances.ts": {
       "sha256": "b6bfb646f8d591171eebff013233c59e78c7fa0dfdf21ed0477d5a0bb207079f",

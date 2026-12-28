@@ -370,6 +370,10 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
   const finalText = useVoiceStore((s) => s.finalText);
   const audioLevel = useVoiceStore((s) => s.audioLevel);
   const subtitleStatus = useVoiceStore((s) => s.subtitleStatus);
+  const translatedText = useVoiceStore((s) => s.translatedText);
+  const subtitleTargetLang = useVoiceStore((s) => s.subtitleTargetLang);
+  const translationError = useVoiceStore((s) => s.translationError);
+  const translationStatus = useVoiceStore((s) => s.translationStatus);
 
   /** 模块上下文同步：保存/恢复 ChatSessionContext */
   const { scheduleSave } = useSessionContextSync("chat", {
@@ -1152,6 +1156,10 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
           status={subtitleStatus}
           isDark={isDark}
           position="bottom"
+          translatedText={translatedText}
+          targetLang={subtitleTargetLang ?? undefined}
+          translationError={translationError}
+          translationStatus={translationStatus}
         />
 
         {/* UI 期 UI-1/UI-3（2026-09-23 修复计划 §十）：原先各自独占一行的

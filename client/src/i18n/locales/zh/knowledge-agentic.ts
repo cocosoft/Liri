@@ -508,6 +508,20 @@ export const zhKnowledgeAgentic = {
     noHistory: "暂无历史记录",
     // —— W7a：VoiceSubtitleOverlay ——
     waitingVoiceInput: "等待语音输入...",
+    // —— Issue #1781：字幕自动翻译 ——
+    translatingSubtitle: "正在翻译字幕...",
+    subtitleTranslationTarget: "译文（{{lang}}）",
+    subtitleTranslateFailed: "字幕翻译失败",
+    translateFailed: "翻译失败",
+    translateEmpty: "翻译服务返回空译文",
+    autoTranslateSubtitles: "自动翻译字幕",
+    targetLanguage: "目标语言",
+    translating: "翻译中...",
+    translationFailed: "翻译失败：{{error}}",
+    downloadTranslatedSrt: "下载译文 SRT",
+    downloadTranslatedTxt: "下载译文 TXT",
+    downloadBilingualSrt: "下载双语 SRT",
+    downloadBilingualTxt: "下载双语 TXT",
   },
   skill: {
     title: "技能市场",

@@ -12,7 +12,9 @@ import {
   type VoiceSettings,
   type VoiceSession,
 } from "../services/voiceService";
+import { translateSubtitleText } from "../services/translateService";
 import { handleClientError } from "@/utils/handleError";
+import i18n from "../i18n";
 
 export type { VoiceSettings, VoiceSession };
 
@@ -42,6 +44,11 @@ interface VoiceState {
   interimText: string;
   finalText: string;
   subtitleStatus: "idle" | "listening" | "processing" | "done";
+  /** Issue #1781：字幕译文与翻译状态 */
+  translatedText: string;
+  subtitleTargetLang: string | null;
+  translationError: string | null;
+  translationStatus: "idle" | "translating" | "done" | "error";
 
   // ---- Wake Word ----
   wakeWordEnabled: boolean;
@@ -65,6 +72,10 @@ interface VoiceState {
   playResponse: (audioUrl: string) => Promise<void>;
   stopPlayback: () => void;
   clearError: () => void;
+  /** Issue #1781：按设置自动翻译字幕 final 文本 */
+  translateSubtitle: (text: string) => Promise<void>;
+  /** 新一轮录音/清空时重置字幕译文状态（并使迟到翻译结果失效） */
+  resetSubtitleTranslation: () => void;
 
   toggleWakeWord: () => Promise<void>;
   setWakeWordTriggers: (triggers: string[]) => Promise<void>;
@@ -78,6 +89,9 @@ interface VoiceState {
 
 /** 当前播放的 TTS 音频（供 stopPlayback / 连播替换真正停止旧音频） */
 let currentAudio: HTMLAudioElement | null = null;
+
+/** Issue #1781：字幕翻译请求代际（新录音/重置后丢弃迟到结果） */
+let subtitleTranslationSeq = 0;
 
 export const useVoiceStore = create<VoiceState>((set, get) => {
   return {
@@ -98,6 +112,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     interimText: "",
     finalText: "",
     subtitleStatus: "idle",
+    translatedText: "",
+    subtitleTargetLang: null,
+    translationError: null,
+    translationStatus: "idle",
 
     // ---- Wake Word ----
     wakeWordEnabled: false,
@@ -272,6 +290,67 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
 
     clearError: () => set({ error: null }),
+
+    translateSubtitle: async (text) => {
+      const config = get().settings?.config;
+      if (!config?.subtitleAutoTranslate) {
+        subtitleTranslationSeq++;
+        set({
+          translatedText: "",
+          subtitleTargetLang: null,
+          translationError: null,
+          translationStatus: "idle",
+        });
+        return;
+      }
+      const targetLang = config.outputLanguage || "zh-CN";
+      if (!text.trim()) {
+        subtitleTranslationSeq++;
+        set({
+          translatedText: "",
+          subtitleTargetLang: targetLang,
+          translationError: null,
+          translationStatus: "idle",
+        });
+        return;
+      }
+      const seq = ++subtitleTranslationSeq;
+      set({
+        translatedText: "",
+        subtitleTargetLang: targetLang,
+        translationError: null,
+        translationStatus: "translating",
+      });
+      try {
+        const result = await translateSubtitleText(text, targetLang, "auto");
+        if (seq !== subtitleTranslationSeq) return;
+        set({
+          translatedText: result.translatedText,
+          translationError: null,
+          translationStatus: "done",
+        });
+      } catch (err) {
+        if (seq !== subtitleTranslationSeq) return;
+        set({
+          translatedText: "",
+          translationError:
+            err instanceof Error && err.message
+              ? err.message
+              : i18n.t("voice.subtitleTranslateFailed"),
+          translationStatus: "error",
+        });
+      }
+    },
+
+    resetSubtitleTranslation: () => {
+      subtitleTranslationSeq++;
+      set({
+        translatedText: "",
+        subtitleTargetLang: null,
+        translationError: null,
+        translationStatus: "idle",
+      });
+    },
 
     // ---- Wake Word Actions ----
     toggleWakeWord: async () => {

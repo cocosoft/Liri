@@ -135,6 +135,8 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
     const streamingFinalizedRef = useRef(false);
     /** 流式会话代际：旧连接的 final/error 不得影响新会话 */
     const streamGenerationRef = useRef(0);
+    /** Issue #1781：浏览器识别路径已触发翻译的 final 文本 */
+    const lastAutoTranslatedTextRef = useRef("");
 
     /** 浏览器 SpeechRecognition 是否可用 */
     const hasSpeechRecognition =
@@ -250,11 +252,17 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
             }
           }
 
+          const accumulatedFinal = final || useVoiceStore.getState().finalText;
           useVoiceStore.setState({
             interimText: interim,
-            finalText: final || useVoiceStore.getState().finalText,
+            finalText: accumulatedFinal,
             subtitleStatus: "listening",
           });
+          // Issue #1781：浏览器识别路径在 final 到达后同样走统一翻译接口
+          if (final && final !== lastAutoTranslatedTextRef.current) {
+            lastAutoTranslatedTextRef.current = final;
+            void useVoiceStore.getState().translateSubtitle(final);
+          }
         };
 
         recognition.onerror = (event) => {
@@ -367,6 +375,9 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
             finalText: result.text,
             interimText: "",
           });
+          lastAutoTranslatedTextRef.current = result.text;
+          // Issue #1781：final 文本经统一翻译接口生成译文（失败不阻断原文）
+          void useVoiceStore.getState().translateSubtitle(result.text);
         } else {
           useVoiceStore.setState({ subtitleStatus: "idle" });
         }
@@ -476,6 +487,9 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
             if (autoSubmit && onShouldSubmit) {
               onShouldSubmit(text);
             }
+            lastAutoTranslatedTextRef.current = text;
+            // Issue #1781：流式 STT final 到达后调用统一翻译接口
+            void useVoiceStore.getState().translateSubtitle(text);
           }
           // 转录完成，关闭当前连接（不误关新会话连接）
           sttStream.close();
@@ -712,6 +726,8 @@ const VoiceInputButton = forwardRef<VoiceInputHandle, VoiceInputButtonProps>(
           interimText: "",
           finalText: "",
         });
+        lastAutoTranslatedTextRef.current = "";
+        useVoiceStore.getState().resetSubtitleTranslation();
         if (stopBeforeStartRef.current) {
           // 启动完成前用户已松手：让 onstop 走统一清理（无流式会话，不产生假字幕）
           recorder.stop();

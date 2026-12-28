@@ -463,6 +463,9 @@ const zhSettings = {
     voiceStreamingStt: "流式字幕识别",
     voiceStreamingSttDesc:
       "按住说话时实时显示后端流式 STT 字幕；关闭时降级浏览器语音识别",
+    voiceSubtitleAutoTranslate: "字幕自动翻译",
+    voiceSubtitleAutoTranslateDesc:
+      "语音识别完成后调用翻译服务生成译文行（目标语言使用“输出语言”，使用翻译模型并计入每日预算）",
     voiceInputLanguage: "输入语言",
     voiceOutputLanguage: "输出语言",
     langAuto: "自动检测",

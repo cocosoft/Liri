@@ -5,6 +5,7 @@ import { useSessionStore } from "../../stores/sessionStore";
 import { useRootStore } from "../../stores/root-store";
 import { useNavigationStore } from "../../stores/navigationStore";
 import { useChatInspectorStore } from "../../stores/chatInspectorStore";
+import { toastError } from "../../stores/toastStore";
 import { useChatStore } from "../../stores/chat";
 import { useKnowledgeStore } from "../../stores/knowledgeStore";
 import type { AppPage } from "../../stores/navigationStore";
@@ -519,6 +520,21 @@ export default function GlobalSearchModal({
     onClose();
   }, [query, setActivePage, onClose]);
 
+  /** 2026-12-28 Issue #1786：搜索命中跳转统一检查目标消息是否在当前已加载页 */
+  const locateLoadedMessage = useCallback(
+    (messageId: string | undefined) => {
+      const loaded = useChatStore.getState().messages as Array<{
+        id?: unknown;
+      }>;
+      if (!messageId || !loaded.some((m) => m.id === messageId)) {
+        toastError(new Error(t("chatInspector.locateMessageNotLoaded")));
+        return;
+      }
+      useChatInspectorStore.getState().setHighlightedRoundId(messageId);
+    },
+    [t],
+  );
+
   /** 点击消息结果：切换会话后滚动并高亮命中消息（虚拟列表内部定位） */
   const handleMessageClick = useCallback(
     async (message: MessageSearchResult) => {
@@ -536,11 +552,9 @@ export default function GlobalSearchModal({
       } as SearchResultSession);
       // FTS 文档 id 形如 `msg_<messageId>`；优先用后端返回的裸 id，回退剥离前缀
       const messageId = message.messageId ?? message.id.replace(/^msg_/, "");
-      if (messageId) {
-        useChatInspectorStore.getState().setHighlightedRoundId(messageId);
-      }
+      locateLoadedMessage(messageId);
     },
-    [handleFileClick, handleSessionClick],
+    [handleFileClick, handleSessionClick, locateLoadedMessage],
   );
 
   /** 2026-12-25：点击跨会话事件命中，切换会话后按 messageId 或最近消息锚点定位 */
@@ -568,11 +582,9 @@ export default function GlobalSearchModal({
         }
         targetId = best?.id;
       }
-      if (targetId) {
-        useChatInspectorStore.getState().setHighlightedRoundId(targetId);
-      }
+      locateLoadedMessage(targetId);
     },
-    [handleSessionClick],
+    [handleSessionClick, locateLoadedMessage],
   );
 
   /** M4 修复：Escape 关闭 + ↑↓ 导航 + Enter 打开（此前提示存在但未实现） */

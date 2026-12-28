@@ -30,7 +30,7 @@ function plainText(content: unknown): string {
 
 /**
  * 2026-12-27 Issue #720（对标 DSH sessionTitle.refresh）：
- * 提取标题刷新素材：首条非空用户文本 + 最新非空助手文本。
+ * 2026-12-28 Issue #1725：标题刷新素材改为汇总全部非空用户文本（all-prompts）+ 最新非空助手文本。
  */
 export interface ResolveTitleRefreshMaterialInput {
   sessionId: string;
@@ -58,17 +58,17 @@ export async function resolveTitleRefreshMaterial(
 export function buildTitleRefreshMaterial(
   messages: readonly SessionTitleMessageLike[]
 ): SessionTitleMaterial {
-  let userMessage = "";
+  const userMessages: string[] = [];
   let assistantResponse = "";
   for (const message of messages) {
-    if (message.role === "user" && !userMessage) {
+    if (message.role === "user") {
       const text = plainText(message.content);
-      if (text) userMessage = text;
+      if (text) userMessages.push(text);
     }
     if (message.role === "assistant") {
       const text = plainText(message.content);
       if (text) assistantResponse = text;
     }
   }
-  return { userMessage, assistantResponse };
+  return { userMessage: userMessages.join("\n\n"), assistantResponse };
 }

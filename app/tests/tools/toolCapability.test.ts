@@ -14,7 +14,10 @@ import { describe, expect, it } from 'bun:test';
 import { deriveFromLegacyEffects } from '../../src/tools/toolCapability';
 import { BaseTool } from '../../src/tools/BaseTool';
 import { WebFetchTool } from '@openliri/tool-web';
-import { findToolsMissingCapability } from '../../scripts/lint-tool-schema';
+import {
+  findToolsMissingCapability,
+  findToolsMissingOutputJsonSchema,
+} from '../../scripts/lint-tool-schema';
 
 const NONE = { idempotent: true, sideEffect: 'none' } as const;
 const LOCAL = { idempotent: false, sideEffect: 'local' } as const;
@@ -219,5 +222,27 @@ describe('D5 lint:tool-schema 判据（负向夹具自证）', () => {
     ]);
     expect(total).toBe(2);
     expect(missing).toEqual([]);
+  });
+});
+
+describe('lint:tool-schema 出参声明门禁（findToolsMissingOutputJsonSchema）', () => {
+  it('缺少 outputJsonSchema 的工具被识别（负向夹具），已声明者通过', () => {
+    const { missing, total } = findToolsMissingOutputJsonSchema([
+      {
+        file: 'ok.ts',
+        text: `class Ok extends BaseTool { name = 'fixture_read'; outputJsonSchema = { type: 'string' }; }`,
+      },
+      {
+        file: 'bad.ts',
+        text: `class Bad extends BaseTool { name = 'fixture_write'; }`,
+      },
+      {
+        file: 'impl.ts',
+        text: `class Impl implements Tool { name = 'fixture_impl'; getInfo() { return { outputJsonSchema: { type: 'object' } }; } }`,
+      },
+      { file: 'skip.ts', text: `class Skip { name = 'not_a_tool'; }` },
+    ]);
+    expect(total).toBe(3);
+    expect(missing.map((m) => m.name)).toEqual(['fixture_write']);
   });
 });

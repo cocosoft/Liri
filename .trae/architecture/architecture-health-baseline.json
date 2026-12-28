@@ -1,13 +1,13 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-28T04:34:30.993Z",
-  "reason": "P2 切片60 (#1815)：拆分 screen.ts 为模型/操作/diff 模块，screen.ts 1488→423，oversized 25→24",
+  "generatedAt": "2026-12-28T07:32:08.756Z",
+  "reason": "P3-2 (#1823)：收敛 31 个僵尸转发方法，zombies 31→0",
   "expiresAt": "2027-03-31",
   "metrics": {
     "oversizedUnregistered": 24,
     "fragments": 560,
-    "zombies": 31,
+    "zombies": 0,
     "barrelOverflow": 0,
     "barrelCount": 47
   }

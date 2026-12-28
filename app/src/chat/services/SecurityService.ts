@@ -65,15 +65,18 @@ export class SecurityService extends EventEmitter {
   }
 
   getConfig(): SecurityConfig {
-    return getCoreService().getConfig();
+    const delegateResult = getCoreService().getConfig();
+    return delegateResult;
   }
 
   detectSensitiveData(text: string): boolean {
-    return getCoreService().detectSensitiveData(text);
+    const delegateResult = getCoreService().detectSensitiveData(text);
+    return delegateResult;
   }
 
   sanitize(text: string): string {
-    return getCoreService().sanitize(text);
+    const delegateResult = getCoreService().sanitize(text);
+    return delegateResult;
   }
 
   validateInput(input: string): { valid: boolean; error?: string } {
@@ -89,7 +92,8 @@ export class SecurityService extends EventEmitter {
   }
 
   getErrorHistory(): SensitiveError[] {
-    return getCoreService().getErrorHistory();
+    const delegateResult = getCoreService().getErrorHistory();
+    return delegateResult;
   }
 
   clearErrorHistory(): void {

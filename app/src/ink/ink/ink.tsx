@@ -1317,7 +1317,8 @@ export default class Ink {
 
   /** Whether there is an active text selection. */
   hasTextSelection(): boolean {
-    return hasSelection(this.selection);
+    const delegateResult = hasSelection(this.selection);
+    return delegateResult;
   }
 
   /**

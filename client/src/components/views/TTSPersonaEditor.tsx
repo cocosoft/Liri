@@ -82,24 +82,29 @@ export function TTSPersonaEditor({
 
     setError(null);
 
+    let cancelled = false;
     // 加载 TTS Provider 列表（/v1/voice/providers 是 STT 列表，不能复用）
     (async () => {
       try {
-        const res = await apiHttp.get<Array<{ name: string }>>(
-          "/v1/tts/providers",
-        );
-        if (res.ok && Array.isArray(res.data)) {
+        const res =
+          await apiHttp.get<Array<{ name: string }>>("/v1/tts/providers");
+        if (!cancelled && res.ok && Array.isArray(res.data)) {
           setProviders(res.data.map((p) => p.name));
         }
       } catch {
         // 静默降级
       }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [open, persona]);
 
   /** Provider 变更时加载对应语音列表 */
   useEffect(() => {
-    if (!provider) return;
+    if (!open || !provider) return;
+    let cancelled = false;
+    setVoices([]);
 
     (async () => {
       try {
@@ -107,14 +112,17 @@ export function TTSPersonaEditor({
           "/v1/voice/voices",
           { params: { provider } },
         );
-        if (res.ok && Array.isArray(res.data)) {
+        if (!cancelled && res.ok && Array.isArray(res.data)) {
           setVoices(res.data);
         }
       } catch {
         // 静默降级
       }
     })();
-  }, [provider]);
+    return () => {
+      cancelled = true;
+    };
+  }, [open, provider]);
 
   /** 提交表单 */
   const handleSubmit = async () => {

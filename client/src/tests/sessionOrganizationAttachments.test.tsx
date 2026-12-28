@@ -484,6 +484,31 @@ describe("SessionOrganizationPanel 线程附件", () => {
     await screen.findByText("未找到对应消息，可能尚未加载到当前页面");
   });
 
+  it("Issue #1795 时间线/记忆/投影加载失败透传后端错误 message", async () => {
+    mocks.getSessionTimeline.mockRejectedValueOnce(
+      new Error("untilSeq 超出尾部")
+    );
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    const untilInput = await screen.findByPlaceholderText(
+      "untilSeq（留空=当前尾部）"
+    );
+    fireEvent.change(untilInput, { target: { value: "99" } });
+    fireEvent.keyDown(untilInput, { key: "Enter" });
+    await screen.findByText("untilSeq 超出尾部");
+
+    mocks.getMemory.mockRejectedValueOnce(new Error("记忆服务不可用"));
+    const memoryInput = await screen.findByTestId("memory-query-input");
+    fireEvent.keyDown(memoryInput, { key: "Enter" });
+    await screen.findByText("记忆服务不可用");
+
+    mocks.getSessionProjection.mockRejectedValueOnce(
+      new Error("投影 stats 未注册")
+    );
+    const projectionButton = await screen.findByTestId("projection-stats");
+    fireEvent.click(projectionButton);
+    await screen.findByText("投影 stats 未注册");
+  });
+
   it("Issue #1778 轮次回退与自动续跑失败透传后端错误 message", async () => {
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     mocks.revertSessionToTurn.mockRejectedValueOnce(

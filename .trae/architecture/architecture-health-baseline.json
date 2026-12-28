@@ -1,12 +1,12 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-28T00:15:05.945Z",
-  "reason": "P2 切片28 (#1721)：清理 9 个单行转发/死包装，zombies 40→31",
+  "generatedAt": "2026-12-28T00:31:19.920Z",
+  "reason": "P2 切片29 (#1722)：合并 7 个单宿主 fragment 文件，fragments 623→616",
   "expiresAt": "2027-03-31",
   "metrics": {
     "oversizedUnregistered": 48,
-    "fragments": 623,
+    "fragments": 616,
     "zombies": 31,
     "barrelOverflow": 0,
     "barrelCount": 47

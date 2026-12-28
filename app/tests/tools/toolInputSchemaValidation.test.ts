@@ -39,6 +39,7 @@ function inputProbeTool(executed: { count: number }): Tool {
     isReadOnly: () => true,
     isDestructive: () => false,
     isConcurrencySafe: () => false,
+    isEnabled: () => true,
     execute: async () => {
       executed.count += 1;
       return { success: true, data: { ok: true } };
@@ -186,5 +187,38 @@ describe('统一入参 schema 校验：ToolExecutor', () => {
       {} as never
     );
     expect(ok.valid).toBe(true);
+  });
+
+  it('缺必填与 ToolExecutor 执行前校验均返回 TOOL_INPUT_INVALID 结构化失败', async () => {
+    const calls = { count: 0 };
+    const registry = new ToolRegistry();
+    registry.registerTool(inputProbeTool(calls));
+    const missing = await registry.executeTool(
+      { toolName: 'input_probe_tool', input: {} },
+      registryContext
+    );
+    expect(missing.success).toBe(false);
+    expect(missing.failureKind).toBe('tool_error');
+    expect(missing.metadata?.errorCode).toBe(TOOL_INPUT_INVALID_ERROR_CODE);
+
+    const executor = new ToolExecutor(undefined, undefined, false, false);
+    const tool = inputProbeTool(calls);
+    const out = await executor.execute(
+      tool,
+      { mode: 'fast', count: 9 },
+      {
+        options: {},
+        readFileState: {},
+        getAppState: () => ({}),
+        setAppState: () => {},
+      } as never
+    );
+    expect(out.success).toBe(false);
+    expect(out.failureKind).toBe('tool_error');
+    expect(
+      (out.metadata as { errorCode?: string } | undefined)?.errorCode
+    ).toBe(TOOL_INPUT_INVALID_ERROR_CODE);
+    expect(String(out.error)).toContain('count');
+    expect(calls.count).toBe(0);
   });
 });

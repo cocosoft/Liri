@@ -20,6 +20,7 @@ import type { ToolSchema } from './ToolArgCoercer.js';
 import {
   findMissingRequiredParams,
   ToolUtils,
+  TOOL_INPUT_INVALID_ERROR_CODE,
 } from '@openliri/tool-base/utils/ToolUtils';
 // F15/F16（2026-11-22）：统一超时 + 禁用工具 fail-closed（与 ToolRegistry 同源）
 import { getToolRegistry } from './ToolRegistry';
@@ -537,6 +538,10 @@ export class ToolExecutor {
         });
       }
       return createToolResult(null, {
+        success: false,
+        failureKind: 'tool_error',
+        error: validationResult.error ?? 'Invalid tool input',
+        metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
         newMessages: [
           {
             role: 'system',
@@ -646,6 +651,10 @@ export class ToolExecutor {
         });
       }
       return createToolResult(null, {
+        success: false,
+        failureKind: 'tool_error',
+        error: validationResult.error ?? 'Invalid tool input',
+        metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
         newMessages: [
           {
             role: 'system',

@@ -362,6 +362,26 @@ export async function handleStartSessionInput(
           : {}),
       });
       if (!delivered.ok) {
+        // 2026-12-28 Issue #1761：admitted 已写但启动失败 ⇒ 用新 inputId 重新入队保留输入
+        const retryInputId = `${plan.item.inputId}_retry_${Date.now().toString(36)}`;
+        const restored = await appendQueueEvent(coreAPI, sessionId, {
+          message: plan.item.text,
+          text: plan.item.text,
+          source: plan.item.source,
+          inputId: retryInputId,
+          status: SESSION_INPUT_STATUS.queued,
+          createdAt: plan.item.createdAt,
+          ...(plan.item.idempotencyKey
+            ? { idempotencyKey: plan.item.idempotencyKey }
+            : {}),
+        });
+        if (!restored) {
+          logger.warn('提前开始输入失败后重新入队失败', {
+            sessionId,
+            inputId,
+            retryInputId,
+          });
+        }
         sendApiError(res, {
           status: 500,
           code: 'start_failed',

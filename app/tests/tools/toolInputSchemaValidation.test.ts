@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { ToolParam } from '@openliri/infra/utils/toolContract/Tool';
 import { TOOL_INPUT_INVALID_ERROR_CODE } from '@openliri/tool-base/utils/ToolUtils';
+import { TOOL_ERROR_CODES } from '@openliri/infra/utils/toolContract/toolErrorCodes';
 import { ToolExecutor } from '../../src/tools/ToolExecutor';
 import { ToolManager } from '../../src/tools/ToolManager';
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
@@ -341,6 +342,50 @@ describe('统一入参 schema 校验：oneOf 互斥分组', () => {
       expect(ok.success).not.toBe(false);
     }
     expect(calls.count).toBe(2);
+  });
+});
+
+describe('结构化错误码：未知工具 / Plan 拒绝', () => {
+  it('ToolRegistry 未知工具带 TOOL_NOT_FOUND', async () => {
+    const registry = new ToolRegistry();
+    const missing = await registry.executeTool(
+      { toolName: 'missing_tool_x', input: {} },
+      registryContext
+    );
+    expect(missing.success).toBe(false);
+    expect(missing.failureKind).toBe('not_found');
+    expect(missing.metadata?.errorCode).toBe(TOOL_ERROR_CODES.NOT_FOUND);
+  });
+
+  it('ToolManager Plan Mode 拒绝带 PLAN_MODE_READ_ONLY errorCode', async () => {
+    const manager = new ToolManager({
+      loadBuiltinTools: false,
+      registry: new ToolRegistry(),
+    });
+    manager.registerTool({
+      name: 'plan_write_probe',
+      description: 'probe',
+      params: [],
+      isReadOnly: () => false,
+      isDestructive: () => false,
+      isConcurrencySafe: () => false,
+      execute: async () => ({ success: true, data: { ok: true } }),
+      getInfo: () => ({
+        name: 'plan_write_probe',
+        description: 'probe',
+        params: [],
+      }),
+    } as unknown as Tool);
+    const denied = (await manager.executeTool(
+      'plan_write_probe',
+      {},
+      { sessionId: 's-plan', policyContext: { workMode: 'plan' } } as never
+    )) as {
+      failureKind?: string;
+      metadata?: { errorCode?: string };
+    };
+    expect(denied.failureKind).toBe('permission_denied');
+    expect(denied.metadata?.errorCode).toBe('PLAN_MODE_READ_ONLY');
   });
 });
 

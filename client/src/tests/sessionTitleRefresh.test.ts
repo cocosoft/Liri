@@ -7,7 +7,7 @@ import {
 } from "../utils/sessionTitleMaterial";
 
 describe("会话标题重新生成（DSH sessionTitle.refresh 对标，Issue #720）", () => {
-  it("取首条用户文本与最新助手文本，忽略工具/空消息与内容块数组", () => {
+  it("Issue #1725 汇总全部用户文本与最新助手文本，忽略工具/空消息与内容块数组", () => {
     const messages = [
       { role: "system", content: "sys" },
       { role: "user", content: "  第一条需求  " },
@@ -18,7 +18,7 @@ describe("会话标题重新生成（DSH sessionTitle.refresh 对标，Issue #72
       { role: "user", content: "第二条用户消息" },
     ];
     expect(buildTitleRefreshMaterial(messages)).toEqual({
-      userMessage: "第一条需求",
+      userMessage: "第一条需求\n\n第二条用户消息",
       assistantResponse: "最新回复",
     });
   });

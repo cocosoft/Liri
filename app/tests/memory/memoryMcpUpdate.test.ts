@@ -27,9 +27,9 @@ describe('MCP memory_update helpers（#404）', () => {
     expect(() => parseMemoryUpdateArgs({ id: 'm1' })).toThrow(
       /至少需要 content 或 tags/
     );
-    expect(() =>
-      parseMemoryUpdateArgs({ id: 'm1', content: '   ' })
-    ).toThrow(/content 不能为空/);
+    expect(() => parseMemoryUpdateArgs({ id: 'm1', content: '   ' })).toThrow(
+      /content 不能为空/
+    );
     expect(() => parseMemoryUpdateArgs({ id: 'm1', tags: 'x' })).toThrow(
       /tags 必须是字符串数组/
     );

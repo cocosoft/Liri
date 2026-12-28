@@ -48,8 +48,7 @@ describe('内置工具 ACI 契约（全量声明一致性）', () => {
       const info = tool.getInfo();
       expect(info.description.trim().length).toBeGreaterThan(0);
 
-      const outputSchema =
-        info.outputJsonSchema ?? tool.outputJsonSchema;
+      const outputSchema = info.outputJsonSchema ?? tool.outputJsonSchema;
       expect(outputSchema).toBeDefined();
       const rawOutputType = (outputSchema as { type?: unknown }).type;
       const outputTypes = Array.isArray(rawOutputType)
@@ -107,7 +106,11 @@ describe('内置工具 ACI 契约（全量声明一致性）', () => {
         runtimeOutput?.shape && typeof runtimeOutput.shape === 'object'
           ? Object.keys(runtimeOutput.shape).sort()
           : null;
-      if (runtimeKeys && runtimeKeys.length > 0 && outputTypes.includes('object')) {
+      if (
+        runtimeKeys &&
+        runtimeKeys.length > 0 &&
+        outputTypes.includes('object')
+      ) {
         const modelKeys = Object.keys(
           (outputSchema as { properties?: Record<string, unknown> })
             .properties ?? {}
@@ -138,9 +141,7 @@ describe('代表工具 ACI 样例：file_edit', () => {
     expect(typeof data.filePath).toBe('string');
     expect(typeof data.replaced).toBe('boolean');
     expect(data.replaced).toBe(true);
-    expect(readFileSync(join(dir, name), 'utf-8')).toBe(
-      'first\nNEW\nlast\n'
-    );
+    expect(readFileSync(join(dir, name), 'utf-8')).toBe('first\nNEW\nlast\n');
 
     const mismatch = await tool.execute(
       {
@@ -152,9 +153,7 @@ describe('代表工具 ACI 样例：file_edit', () => {
     expect(mismatch.success).toBe(false);
     expect(mismatch.failureKind).toBe('tool_error');
     expect(String(mismatch.error)).toContain('hunk');
-    expect(readFileSync(join(dir, name), 'utf-8')).toBe(
-      'first\nNEW\nlast\n'
-    );
+    expect(readFileSync(join(dir, name), 'utf-8')).toBe('first\nNEW\nlast\n');
 
     const registry = new ToolRegistry();
     registry.registerTool(tool);
@@ -186,16 +185,17 @@ describe('代表工具 ACI 样例：file_read / file_write / grep / glob', () =>
   it('file_write → file_read → grep/glob 往返', async () => {
     const name = `aci-roundtrip-${Date.now()}.txt`;
     const marker = 'ACI_ROUNDTRIP_MARKER';
-    const writeResult = await tools.get('file_write')!.execute(
-      { file_path: name, content: `line one\n${marker}\nline three\n` },
-      fileContext
-    );
+    const writeResult = await tools
+      .get('file_write')!
+      .execute(
+        { file_path: name, content: `line one\n${marker}\nline three\n` },
+        fileContext
+      );
     expect(writeResult.success).not.toBe(false);
 
-    const readResult = await tools.get('file_read')!.execute(
-      { file_path: name },
-      fileContext
-    );
+    const readResult = await tools
+      .get('file_read')!
+      .execute({ file_path: name }, fileContext);
     expect(readResult.success).not.toBe(false);
     expect(JSON.stringify(readResult.data)).toContain(marker);
 
@@ -211,10 +211,9 @@ describe('代表工具 ACI 样例：file_read / file_write / grep / glob', () =>
     expect(grepResult.success).not.toBe(false);
     expect(JSON.stringify(grepResult.data)).toContain(marker);
 
-    const globResult = await tools.get('glob')!.execute(
-      { pattern: 'aci-roundtrip-*.txt', path: dir },
-      fileContext
-    );
+    const globResult = await tools
+      .get('glob')!
+      .execute({ pattern: 'aci-roundtrip-*.txt', path: dir }, fileContext);
     expect(globResult.success).not.toBe(false);
     expect(JSON.stringify(globResult.data)).toContain(name);
   });
@@ -225,22 +224,17 @@ describe('代表工具 ACI 样例：file_read / file_write / grep / glob', () =>
       registry.registerTool(tools.get(name)!);
     }
     for (const name of ['file_read', 'file_write', 'grep', 'glob']) {
-      const result = await registry.executeTool(
-        { toolName: name, input: {} },
-        {
+      const result = await registry.executeTool({ toolName: name, input: {} }, {
+        sessionId: 'aci-contract-session',
+        policyContext: {
+          userId: 'u',
+          userRole: 'owner',
           sessionId: 'aci-contract-session',
-          policyContext: {
-            userId: 'u',
-            userRole: 'owner',
-            sessionId: 'aci-contract-session',
-          },
-        } as never
-      );
+        },
+      } as never);
       expect(result.success).toBe(false);
       expect(result.failureKind).toBe('tool_error');
-      expect(result.metadata?.errorCode).toBe(
-        TOOL_INPUT_INVALID_ERROR_CODE
-      );
+      expect(result.metadata?.errorCode).toBe(TOOL_INPUT_INVALID_ERROR_CODE);
     }
   });
 });
@@ -285,10 +279,7 @@ describe('代表工具 ACI 样例：plan', () => {
     expect(Array.isArray(listedData.plans)).toBe(true);
     expect(listedData.plans?.length).toBeGreaterThan(0);
 
-    const bad = await tool.execute(
-      { action: 'bogus' as never },
-      {} as never
-    );
+    const bad = await tool.execute({ action: 'bogus' as never }, {} as never);
     expect(bad.success).toBe(false);
     expect(bad.failureKind).toBe('tool_error');
   });
@@ -305,17 +296,15 @@ describe('代表工具 ACI 样例：bash / agent / workflow:manage-template', ()
   it('bash：缺必填 command 经主入口结构化拒绝，出参 schema 已声明', async () => {
     const tool = tools.get('bash')!;
     expect(tool).toBeDefined();
-    const outputSchema = tool.getInfo().outputJsonSchema ?? tool.outputJsonSchema;
+    const outputSchema =
+      tool.getInfo().outputJsonSchema ?? tool.outputJsonSchema;
     expect(outputSchema).toBeDefined();
     const registry = new ToolRegistry();
     registry.registerTool(tool);
-    const result = await registry.executeTool(
-      { toolName: 'bash', input: {} },
-      {
-        sessionId: 'aci-bash',
-        policyContext: { userId: 'u', userRole: 'owner', sessionId: 'aci-bash' },
-      } as never
-    );
+    const result = await registry.executeTool({ toolName: 'bash', input: {} }, {
+      sessionId: 'aci-bash',
+      policyContext: { userId: 'u', userRole: 'owner', sessionId: 'aci-bash' },
+    } as never);
     expect(result.success).toBe(false);
     expect(result.failureKind).toBe('tool_error');
     expect(result.metadata?.errorCode).toBe(TOOL_INPUT_INVALID_ERROR_CODE);
@@ -325,7 +314,8 @@ describe('代表工具 ACI 样例：bash / agent / workflow:manage-template', ()
     const tool = tools.get('agent')!;
     expect(tool).toBeDefined();
     expect(tool.getInfo().params.length).toBeGreaterThan(0);
-    const outputSchema = tool.getInfo().outputJsonSchema ?? tool.outputJsonSchema;
+    const outputSchema =
+      tool.getInfo().outputJsonSchema ?? tool.outputJsonSchema;
     expect(outputSchema).toBeDefined();
     const registry = new ToolRegistry();
     registry.registerTool(tool);
@@ -333,7 +323,11 @@ describe('代表工具 ACI 样例：bash / agent / workflow:manage-template', ()
       { toolName: 'agent', input: {} },
       {
         sessionId: 'aci-agent',
-        policyContext: { userId: 'u', userRole: 'owner', sessionId: 'aci-agent' },
+        policyContext: {
+          userId: 'u',
+          userRole: 'owner',
+          sessionId: 'aci-agent',
+        },
       } as never
     );
     expect(result.success).toBe(false);
@@ -349,12 +343,13 @@ describe('代表工具 ACI 样例：bash / agent / workflow:manage-template', ()
       updateIfUnchanged: async () => true,
       remove: async () => true,
     });
-    const ok = await tool.execute(
-      { action: 'list' },
-      { sessionId: 'aci-workflow' } as never
-    );
+    const ok = await tool.execute({ action: 'list' }, {
+      sessionId: 'aci-workflow',
+    } as never);
     expect(ok.success).not.toBe(false);
-    expect(Array.isArray((ok.data as { templates?: unknown }).templates)).toBe(true);
+    expect(Array.isArray((ok.data as { templates?: unknown }).templates)).toBe(
+      true
+    );
 
     const registry = new ToolRegistry();
     registry.registerTool(tool);
@@ -362,7 +357,11 @@ describe('代表工具 ACI 样例：bash / agent / workflow:manage-template', ()
       { toolName: 'workflow:manage-template', input: {} },
       {
         sessionId: 'aci-workflow',
-        policyContext: { userId: 'u', userRole: 'owner', sessionId: 'aci-workflow' },
+        policyContext: {
+          userId: 'u',
+          userRole: 'owner',
+          sessionId: 'aci-workflow',
+        },
       } as never
     );
     expect(invalid.success).toBe(false);

@@ -57,13 +57,9 @@ describe('PEM 私钥整块识别 (#93)', () => {
   }
 
   it('多个私钥块全部移除，其他文本保留', () => {
-    const text = [
-      '头',
-      pemBlock('RSA '),
-      '中间',
-      pemBlock('EC '),
-      '尾',
-    ].join('\n');
+    const text = ['头', pemBlock('RSA '), '中间', pemBlock('EC '), '尾'].join(
+      '\n'
+    );
     const result = redactSecretsFully(text);
     expect(result.text).toBe('头\n[REDACTED]\n中间\n[REDACTED]\n尾');
   });
@@ -80,8 +76,6 @@ describe('PEM 私钥整块识别 (#93)', () => {
     expect(
       scanForSecrets(`token=${token}`).some((m) => m.ruleId === 'github-pat')
     ).toBe(true);
-    expect(redactSecretsFully(`token=${token}`).text).toBe(
-      'token=[REDACTED]'
-    );
+    expect(redactSecretsFully(`token=${token}`).text).toBe('token=[REDACTED]');
   });
 });

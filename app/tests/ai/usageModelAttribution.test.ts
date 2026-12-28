@@ -196,7 +196,10 @@ describe('防漂移：金额台账的模型来源与成本归因同源（债四�
 
   it('chat/ChatManager.ts：记账签名保留 `model?` 形参（透传链不丢）', () => {
     const code = stripComments(
-      [readFileSync(join(APP_SRC, 'chat/ChatManager.ts'), 'utf-8'), readFileSync(join(APP_SRC, 'chat/chatManagerDelegateBase.ts'), 'utf-8')].join('\n')
+      [
+        readFileSync(join(APP_SRC, 'chat/ChatManager.ts'), 'utf-8'),
+        readFileSync(join(APP_SRC, 'chat/chatManagerDelegateBase.ts'), 'utf-8'),
+      ].join('\n')
     );
     expect(code).toMatch(
       /(?:private|protected)\s+recordChatResponseUsage\([\s\S]{0,200}?model\?:\s*string/

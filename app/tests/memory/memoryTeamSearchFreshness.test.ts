@@ -2,12 +2,7 @@
  * GitHub #191：团队记忆文件由同步任务直接增删后，团队检索无需重启即可见最新内容。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setUserDataDirOverride } from '@openliri/infra/environment';

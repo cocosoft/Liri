@@ -21,11 +21,11 @@ describe("SessionDetailModal 布局", () => {
         onClose={vi.fn()}
       />,
     );
-    const panel = screen.getByTestId("session-detail-panel");
-    expect(panel.className).toContain("w-[480px]");
-    expect(panel.className).toContain("max-w-[92vw]");
+    const panel = screen.getByRole("dialog");
+    expect(panel.className).toContain("max-w-md");
     expect(panel.className).toContain("max-h-[85vh]");
-    expect(panel.className).toContain("overflow-y-auto");
+    expect(panel.className).toContain("overflow-hidden");
+    expect(panel.querySelector(".overflow-y-auto")).toBeTruthy();
     expect(screen.getByTestId("org-panel")).toBeTruthy();
   });
 });

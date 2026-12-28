@@ -63,8 +63,8 @@ import {
   normalizeNoteTags,
   normalizeRealPath,
   NOTE_AUDIT_FILE,
-  NOTE_SCOPES,
-  NOTE_SOURCES,
+  NOTE_SCOPE_VALUES,
+  NOTE_SOURCE_VALUES,
   notebooksDataRoot,
   NOTE_METADATA_KEY,
   NotebookSummary,
@@ -153,13 +153,13 @@ function validateNoteWriteFields(body: Record<string, unknown>): void {
   }
   if (
     body.source !== undefined &&
-    (typeof body.source !== 'string' || !NOTE_SOURCES.has(body.source))
+    (typeof body.source !== 'string' || !NOTE_SOURCE_VALUES.has(body.source))
   ) {
     throw new MarkdownNoteError('Invalid source', 400);
   }
   if (
     body.scope !== undefined &&
-    (typeof body.scope !== 'string' || !NOTE_SCOPES.has(body.scope))
+    (typeof body.scope !== 'string' || !NOTE_SCOPE_VALUES.has(body.scope))
   ) {
     throw new MarkdownNoteError('Invalid scope', 400);
   }

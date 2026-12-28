@@ -23,7 +23,12 @@ describe('MemoryPerformanceMonitor 边界（#289）', () => {
     const records = (monitor as unknown as MonitorWithRecords).operationRecords;
     const ts = new Date('2026-01-01T00:00:00.000Z');
     records.push(
-      { timestamp: new Date(ts), operation: 'read', success: true, duration: 5 },
+      {
+        timestamp: new Date(ts),
+        operation: 'read',
+        success: true,
+        duration: 5,
+      },
       { timestamp: new Date(ts), operation: 'read', success: true, duration: 5 }
     );
 

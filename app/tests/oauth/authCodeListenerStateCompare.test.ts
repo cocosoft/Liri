@@ -9,9 +9,7 @@ import { AuthCodeListener } from '@openliri/infra/system/auth/auth-code-listener
 
 async function freePort(): Promise<number> {
   const server = http.createServer();
-  await new Promise<void>((resolve) =>
-    server.listen(0, '127.0.0.1', resolve)
-  );
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = (server.address() as AddressInfo).port;
   await new Promise<void>((resolve) => server.close(() => resolve()));
   return port;

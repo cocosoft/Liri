@@ -109,11 +109,7 @@ describe('workflow else branch static validation', () => {
 
   it('accepts valid else definition', () => {
     const engine = new WorkflowEngine();
-    expect(() =>
-      engine.validate(
-        branchDefinition(false, true)
-      )
-    ).not.toThrow();
+    expect(() => engine.validate(branchDefinition(false, true))).not.toThrow();
   });
 });
 

@@ -230,9 +230,7 @@ export async function handleGetSessionLineage(
         | undefined;
       const seedRaw = meta?.seedLength;
       const seed =
-        typeof seedRaw === 'number' &&
-        Number.isInteger(seedRaw) &&
-        seedRaw >= 0
+        typeof seedRaw === 'number' && Number.isInteger(seedRaw) && seedRaw >= 0
           ? seedRaw
           : 0;
       try {

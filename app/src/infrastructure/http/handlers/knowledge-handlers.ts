@@ -44,21 +44,10 @@ import {
   validateUpdateKnowledgeDoc,
   validateUploadKnowledge,
 } from './knowledge-request-validation';
-/** 需要 ConverterEngine 转换的二进制文件扩展名 */
-// B5-2⑳（2026-10-14）：原为本文件**两处函数级同名副本**（内容逐字相同）⇒ 合一为模块级单一真源
-const KNOWLEDGE_CONVERT_BINARY_EXTENSIONS = new Set([
-  '.docx',
-  '.xlsx',
-  '.xls',
-  '.pptx',
-  '.pdf',
-  '.epub',
-  '.ipynb',
-  '.zip',
-  '.msg',
-  '.rss',
-  '.atom',
-]);
+import {
+  ALLOWED_SOURCES,
+  KNOWLEDGE_CONVERT_BINARY_EXTENSIONS,
+} from './knowledgeHandlerSupport';
 /**
  * B4（2026-09-08）：HTTP 知识搜索复用共享单例 getKnowledgeRouter()，
  * 不再自建 KnowledgeRouter——此前 KB-SEARCH-REUSE 仅收敛为"模块级私有单例"，
@@ -949,7 +938,6 @@ export async function handleSaveFromChat(
     }
     const { base, title, content, sessionId, source } = validation.value;
     // source 白名单：聊天保存 / 速记（Ctrl+Shift+N 全局速记复用本端点）
-    const ALLOWED_SOURCES = new Set(['chat-save', 'quick-note']);
     const sourceValue =
       source && ALLOWED_SOURCES.has(source) ? source : 'chat-save';
     const { writeFile, mkdir } = await import('fs/promises');

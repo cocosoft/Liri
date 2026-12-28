@@ -20,10 +20,13 @@ describe('摘要与索引去重（#507）', () => {
     const all = ['[A] a', 'plain'];
     expect(filterSummariesAlreadyIndexed(all, [])).toEqual(all);
     expect(
-      filterSummariesAlreadyIndexed(['[A] a', '[B] b'], [
-        { name: 'A', hook: '' },
-        { name: 'B', hook: '' },
-      ])
+      filterSummariesAlreadyIndexed(
+        ['[A] a', '[B] b'],
+        [
+          { name: 'A', hook: '' },
+          { name: 'B', hook: '' },
+        ]
+      )
     ).toEqual([]);
   });
 });

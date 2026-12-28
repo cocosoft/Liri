@@ -117,16 +117,10 @@ describe('MCP 写路由纳入管理面（issue #249）', () => {
   it('PATCH 工具切换与市场 install/uninstall/toggle ⇒ 管理写', () => {
     expect(requiresAdminApi('PATCH', '/v1/mcp/tools/bash/toggle')).toBe(true);
     expect(
-      requiresAdminApi(
-        'POST',
-        '/v1/mcp/marketplace/servers/s1/install'
-      )
+      requiresAdminApi('POST', '/v1/mcp/marketplace/servers/s1/install')
     ).toBe(true);
     expect(
-      requiresAdminApi(
-        'POST',
-        '/v1/mcp/marketplace/servers/s1/uninstall'
-      )
+      requiresAdminApi('POST', '/v1/mcp/marketplace/servers/s1/uninstall')
     ).toBe(true);
     expect(
       requiresAdminApi('POST', '/v1/mcp/marketplace/servers/s1/toggle')
@@ -152,9 +146,9 @@ describe('全局安全配置写路由纳入管理面（issue #323）', () => {
     expect(requiresAdminApi('PUT', '/v1/config/sandbox')).toBe(true);
     expect(requiresAdminApi('PUT', '/v1/sandbox/config')).toBe(true);
     expect(requiresAdminApi('PUT', '/v1/settings/data-directory')).toBe(true);
-    expect(
-      requiresAdminApi('PUT', '/v1/settings/projects-directory')
-    ).toBe(true);
+    expect(requiresAdminApi('PUT', '/v1/settings/projects-directory')).toBe(
+      true
+    );
   });
 
   it('非安全配置/读接口与前缀撞车不误判', () => {

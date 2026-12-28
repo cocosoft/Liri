@@ -37,7 +37,10 @@ function makeClient(): EnhancedOAuthClient {
 beforeEach(() => {
   originalFetch = globalThis.fetch;
   fetchCalls.length = 0;
-  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+  globalThis.fetch = (async (
+    input: string | URL | Request,
+    init?: RequestInit
+  ) => {
     fetchCalls.push({
       url: String(input),
       headers: init?.headers as Record<string, string> | undefined,

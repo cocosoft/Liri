@@ -60,12 +60,20 @@ describe('Evaluator 统一 seam 决策映射（#1620）', () => {
   it('AgentSwarm verifier：pass / explicit=false 升级 / feedback 保留', () => {
     expect(
       normalizeSwarmDecision({ pass: true, explicit: true })
-    ).toMatchObject({ source: 'agent_swarm', decision: 'approve', passed: true });
+    ).toMatchObject({
+      source: 'agent_swarm',
+      decision: 'approve',
+      passed: true,
+    });
     expect(
       normalizeSwarmDecision({ pass: false, explicit: true, feedback: 'fix' })
     ).toMatchObject({ decision: 'reject', passed: false, feedback: 'fix' });
     expect(
-      normalizeSwarmDecision({ pass: false, explicit: false, feedback: 'parse' })
+      normalizeSwarmDecision({
+        pass: false,
+        explicit: false,
+        feedback: 'parse',
+      })
     ).toMatchObject({ decision: 'escalate', passed: false, feedback: 'parse' });
   });
 

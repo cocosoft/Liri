@@ -179,7 +179,10 @@ describe('ContextCompactTool：只登记、不直接改消息', () => {
     expect(peekModelCompactionRequest('sess-tool')).toBeUndefined();
 
     configManager.setConfigValue(MODEL_COMPACTION_SETTINGS_KEY, true);
-    const noSession = await tool.execute({ summary: SUMMARY }, {} as ToolUseContext);
+    const noSession = await tool.execute(
+      { summary: SUMMARY },
+      {} as ToolUseContext
+    );
     expect(noSession.success).toBe(false);
 
     const tooLong = await tool.execute(
@@ -265,9 +268,9 @@ describe('ReAct：beforeReasoning 执行模型请求压缩（事件化提交）'
         (e) => e.type === 'context/compaction' && e.data.phase === 'done'
       )
     ).toHaveLength(1);
-    expect(
-      events.filter((e) => e.type === 'context/compaction').length
-    ).toBe(eventCount);
+    expect(events.filter((e) => e.type === 'context/compaction').length).toBe(
+      eventCount
+    );
   });
 
   test('摘要未缩减 ⇒ applied:false + failed 事件留痕，不改会话/请求消息', async () => {
@@ -329,9 +332,9 @@ describe('ReAct：beforeReasoning 执行模型请求压缩（事件化提交）'
     });
 
     await runBeforeReasoning(deps);
-    expect(
-      events.filter((e) => e.type === 'context/compaction')
-    ).toHaveLength(0);
+    expect(events.filter((e) => e.type === 'context/compaction')).toHaveLength(
+      0
+    );
     expect(
       (deps.session as unknown as { messages: unknown[] }).messages
     ).toHaveLength(history.length);

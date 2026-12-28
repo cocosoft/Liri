@@ -1592,7 +1592,10 @@ export class SessionAgentOps {
       const task = results.find((r) => r.id === taskId);
 
       if (!task) {
-        await persistTerminal({ status: TaskStatus.FAILED, endTime: Date.now() });
+        await persistTerminal({
+          status: TaskStatus.FAILED,
+          endTime: Date.now(),
+        });
         return {
           agentId: taskId,
           content: '',

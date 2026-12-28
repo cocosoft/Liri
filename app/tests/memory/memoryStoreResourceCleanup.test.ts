@@ -33,7 +33,11 @@ function makeMemory(id: string): Memory {
 }
 
 afterEach(async () => {
-  while (stores.length > 0) await stores.pop()!.close().catch(() => {});
+  while (stores.length > 0)
+    await stores
+      .pop()!
+      .close()
+      .catch(() => {});
   while (dirs.length > 0) {
     try {
       rmSync(dirs.pop()!, { recursive: true, force: true });

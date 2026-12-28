@@ -370,7 +370,9 @@ export abstract class PdcaLauncherHelpersBase {
    *
    * 返回 `null` ⇒ 未开始录制（未接线 / 启动失败），调用方照常执行任务。
    */
-  protected async _beginPlanFileRound(sessionId: string): Promise<number | null> {
+  protected async _beginPlanFileRound(
+    sessionId: string
+  ): Promise<number | null> {
     const roundId = (await this.deps.startPlanFileRound?.(sessionId)) ?? null;
     if (roundId === null) return null;
 

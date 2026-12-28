@@ -28,7 +28,11 @@ const createdDirs: string[] = [];
 function makeRoot(): { root: string; memoryDir: string; dbPath: string } {
   const root = mkdtempSync(join(tmpdir(), 'mem-containment-'));
   createdDirs.push(root);
-  return { root, memoryDir: join(root, 'memory'), dbPath: join(root, 'app.db') };
+  return {
+    root,
+    memoryDir: join(root, 'memory'),
+    dbPath: join(root, 'app.db'),
+  };
 }
 
 function makeMemory(
@@ -95,9 +99,9 @@ describe('MemoryStore sessionId 路径约束（#92）', () => {
     await store.saveMemory(makeMemory('m1', 'session_ok'));
     await store.flushBatch();
 
-    expect(
-      existsSync(join(memoryDir, 'sessions', 'session_ok', 'm1.md'))
-    ).toBe(true);
+    expect(existsSync(join(memoryDir, 'sessions', 'session_ok', 'm1.md'))).toBe(
+      true
+    );
     await store.close();
   });
 

@@ -12,9 +12,8 @@ afterAll(() => {
   getCoreAPISpy.mockRestore();
 });
 
-const { mapAgentTaskState } = await import(
-  '../../src/infrastructure/http/handlers/agent1-handlers'
-);
+const { mapAgentTaskState } =
+  await import('../../src/infrastructure/http/handlers/agent1-handlers');
 
 describe('mapAgentTaskState 结果映射（issue #653）', () => {
   test('completed 任务不把 outputFile 本地路径当作 result', () => {

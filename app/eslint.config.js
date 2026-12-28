@@ -108,6 +108,10 @@ export default [
           // 迁入 `packages/query` 后必须走别名 —— 若改走 `@modules/query` 桶，会把 TAORLoop /
           // QueryEngine / 全量检查点存储拉进这些热路径（与 `query/patterns`、`session/yield` 同口径）。
           '\\/query\\/dailyBudgetGate$',
+          // P1（2026-12-29）：`query/evaluatorSeam` 是**零实例纯函数缝**（evaluator-optimizer
+          // 目标评估），组合根 `alwaysOnEntry` 启动期直连；走 `@modules/query` 桶会把
+          // TAORLoop / QueryEngine 整条查询面拉进启动面 ⇒ 与 `query/dailyBudgetGate` 同口径豁免。
+          '\\/query\\/evaluatorSeam$',
           '\\/query\\/budgetSuspend$',
           '\\/query\\/attachmentBudget$',
           '\\/query\\/modelPricingAdapter$',

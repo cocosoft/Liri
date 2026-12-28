@@ -23,11 +23,11 @@ describe('MCP 共享令牌鉴权（#560）', () => {
       assertMcpMemoryAccess({ authToken: 'secret-token' }, env)
     ).not.toThrow();
     expect(() => assertMcpMemoryAccess({}, env)).toThrow(/authToken/);
-    expect(() =>
-      assertMcpMemoryAccess({ authToken: 'wrong' }, env)
-    ).toThrow(/authToken/);
-    expect(() =>
-      assertMcpMemoryAccess({ authToken: 123 }, env)
-    ).toThrow(/authToken/);
+    expect(() => assertMcpMemoryAccess({ authToken: 'wrong' }, env)).toThrow(
+      /authToken/
+    );
+    expect(() => assertMcpMemoryAccess({ authToken: 123 }, env)).toThrow(
+      /authToken/
+    );
   });
 });

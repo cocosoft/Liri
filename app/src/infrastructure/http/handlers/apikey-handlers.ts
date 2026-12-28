@@ -24,6 +24,7 @@ import { createHash } from 'node:crypto';
 import { sendError, readRequestBody } from './handler-utils';
 // C1（2026-10-09）：API Key 属安全凭据 ⇒ 熵源必须用 crypto（弱随机 = 可预测密钥）
 import { randomIdSuffix } from '@openliri/infra/utils/common';
+import { MS_PER_DAY } from '@openliri/infra/constants';
 import {
   __resetApiKeysForTest,
   deleteApiKeyRecord,
@@ -39,9 +40,12 @@ const ALLOWED_PERMISSIONS = new Set<string>(['read', 'write', 'admin']);
 const DEFAULT_PERMISSIONS: ApiKeyPermission[] = ['read'];
 const MAX_API_KEY_NAME_LENGTH = 100;
 const MAX_API_KEY_TTL_DAYS = 3650;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
-function writeJson(res: http.ServerResponse, status: number, body: unknown): void {
+function writeJson(
+  res: http.ServerResponse,
+  status: number,
+  body: unknown
+): void {
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(body));
 }
@@ -139,7 +143,12 @@ export async function handleCreateApiKey(
   try {
     const body = await readRequestBody(req);
     const parsed = parseBody(body);
-    if (!parsed.ok || parsed.value === null || typeof parsed.value !== 'object' || Array.isArray(parsed.value)) {
+    if (
+      !parsed.ok ||
+      parsed.value === null ||
+      typeof parsed.value !== 'object' ||
+      Array.isArray(parsed.value)
+    ) {
       writeValidationError(res, 'Invalid JSON body');
       return;
     }
@@ -176,7 +185,7 @@ export async function handleCreateApiKey(
     const keyHash = createHash('sha256').update(key).digest('hex');
     const keyPrefix = key.substring(0, 8);
     const expiresAt =
-      ttl.days !== undefined ? now + ttl.days * DAY_MS : undefined;
+      ttl.days !== undefined ? now + ttl.days * MS_PER_DAY : undefined;
 
     const storedKey: StoredApiKeyRecord = {
       id,

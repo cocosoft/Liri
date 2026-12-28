@@ -520,4 +520,3 @@ export function buildPlanLoopTerminalNotice(input: {
       };
   return formatPdcaTerminalNotice(details ? { ...base, details } : base);
 }
-

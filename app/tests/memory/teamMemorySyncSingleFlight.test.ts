@@ -13,9 +13,7 @@ const services: TeamMemoryService[] = [];
 afterEach(() => {
   while (services.length > 0) {
     const service = services.pop()!;
-    (
-      service as unknown as { stopAutoSync(): void }
-    ).stopAutoSync();
+    (service as unknown as { stopAutoSync(): void }).stopAutoSync();
   }
   while (dirs.length > 0) {
     try {

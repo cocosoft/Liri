@@ -11,22 +11,27 @@
  */
 import { getLogger } from '@openliri/kernel/loggerFacade';
 import { configManager } from './ConfigManager.js';
+import {
+  ABSOLUTE_SHELL_TIMEOUT_CAP_MS,
+  DEFAULT_SHELL_COMMAND_TIMEOUT_MS,
+  DEFAULT_SHELL_TIMEOUT_CAP_MS,
+  MIN_SHELL_TIMEOUT_MS,
+  SHELL_TIMEOUT_GRACE_MS,
+} from '../constants/index.js';
+
+export {
+  ABSOLUTE_SHELL_TIMEOUT_CAP_MS,
+  DEFAULT_SHELL_COMMAND_TIMEOUT_MS,
+  DEFAULT_SHELL_TIMEOUT_CAP_MS,
+  SHELL_TIMEOUT_GRACE_MS,
+} from '../constants/index.js';
 
 const logger = getLogger('config:shellTimeout');
 
-/** 未显式传 timeout 时的默认命令超时（ms） */
-export const DEFAULT_SHELL_COMMAND_TIMEOUT_MS = 60_000;
-/** 宿主允许的命令超时默认上限（ms；合入默认零行为变更 = 300s） */
-export const DEFAULT_SHELL_TIMEOUT_CAP_MS = 300_000;
-/** 绝对上限（24h = 86400s；对齐 Freehand timeout_s 允许范围，防无限等待/计时器溢出） */
-export const ABSOLUTE_SHELL_TIMEOUT_CAP_MS = 86_400_000;
-/** 外层超时包装器相对工具自报超时的宽余量（让工具自身超时先触发并给出可归因结果） */
-export const SHELL_TIMEOUT_GRACE_MS = 5_000;
 /** 配置键：`settings.shellTimeout` */
 export const SHELL_TIMEOUT_SETTINGS_KEY = 'settings.shellTimeout';
 /** 环境变量兜底（settings 未配置时生效） */
 const SHELL_TIMEOUT_MAX_ENV = 'LIRI_SHELL_MAX_TIMEOUT_MS';
-const MIN_SHELL_TIMEOUT_MS = 1_000;
 
 export interface ShellTimeoutPolicy {
   /** 未显式传 timeout 时的默认超时（ms） */

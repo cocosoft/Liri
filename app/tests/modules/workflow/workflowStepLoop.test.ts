@@ -65,12 +65,13 @@ describe('workflow loop static validation', () => {
 
     expect(() =>
       engine.validate(
-        base({ maxIterations: 0, until: { ref: 'steps.a.output.ok', op: 'truthy' } })
+        base({
+          maxIterations: 0,
+          until: { ref: 'steps.a.output.ok', op: 'truthy' },
+        })
       )
     ).toThrow(/maxIterations/);
-    expect(() =>
-      engine.validate(base({ maxIterations: 2 }))
-    ).toThrow(/until/);
+    expect(() => engine.validate(base({ maxIterations: 2 }))).toThrow(/until/);
     expect(() =>
       engine.validate(
         base({
@@ -92,7 +93,10 @@ describe('workflow loop static validation', () => {
     expect(() =>
       engine.validate(
         base(
-          { maxIterations: 2, until: { ref: 'steps.a.output.ok', op: 'truthy' } },
+          {
+            maxIterations: 2,
+            until: { ref: 'steps.a.output.ok', op: 'truthy' },
+          },
           { forEach: { ref: 'steps.a.output.items' } }
         )
       )
@@ -178,7 +182,8 @@ describe('WorkflowScheduler bounded loop', () => {
         calls++;
         seen.push((ctx.outputs as Record<string, unknown>).a);
         return {
-          output: calls === 1 ? { ok: false, draft: 1 } : { ok: true, draft: 2 },
+          output:
+            calls === 1 ? { ok: false, draft: 1 } : { ok: true, draft: 2 },
         };
       })
     );
@@ -387,7 +392,10 @@ describe('WorkflowScheduler bounded loop', () => {
     const provider = {
       providerId: 'test:loop-token',
       listWorkflows: () => [definition],
-      execute: async () => ({ stopReason: 'completed' as const, completedSteps: [] }),
+      execute: async () => ({
+        stopReason: 'completed' as const,
+        completedSteps: [],
+      }),
       invokeStep: async () => {
         calls++;
         return { output: { ok: false }, usage: { totalTokens: 50 } };
@@ -422,7 +430,10 @@ describe('WorkflowScheduler bounded loop', () => {
     const provider = {
       providerId: 'test:loop-token',
       listWorkflows: () => [definition],
-      execute: async () => ({ stopReason: 'completed' as const, completedSteps: [] }),
+      execute: async () => ({
+        stopReason: 'completed' as const,
+        completedSteps: [],
+      }),
       invokeStep: async () => {
         calls++;
         return {
@@ -549,7 +560,10 @@ describe('workflow template loop validation/assembly', () => {
           name: 'A',
           type: 'auto',
           tool: 'x',
-          loop: { maxIterations: 0, until: { ref: 'steps.a.output.ok', op: 'truthy' } },
+          loop: {
+            maxIterations: 0,
+            until: { ref: 'steps.a.output.ok', op: 'truthy' },
+          },
         },
       ]).ok
     ).toBe(false);
@@ -560,7 +574,10 @@ describe('workflow template loop validation/assembly', () => {
           name: 'A',
           type: 'auto',
           tool: 'x',
-          loop: { maxIterations: 2, until: { ref: 'steps.a.output.ok', op: 'truthy' } },
+          loop: {
+            maxIterations: 2,
+            until: { ref: 'steps.a.output.ok', op: 'truthy' },
+          },
           forEach: { ref: 'steps.a.output.items' },
         },
       ]).ok

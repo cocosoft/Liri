@@ -113,9 +113,7 @@ describe('API Key 管理安全（issue #115）', () => {
     expect(row).toBeDefined();
     expect(row!.permissions).toEqual(['write']);
     expect(row!.expires_at).toBe(expiresAt);
-    expect(JSON.stringify(listed.body)).not.toContain(
-      String(created.body.key)
-    );
+    expect(JSON.stringify(listed.body)).not.toContain(String(created.body.key));
     expect(row).not.toHaveProperty('key');
     expect(row).not.toHaveProperty('keyHash');
   });

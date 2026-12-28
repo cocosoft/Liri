@@ -44,26 +44,28 @@ describe('exportMemoryAsMarkdown 原子写（#910）', () => {
 
     const originalWriteFile = fsPromises.writeFile;
     let injected = false;
-    (fsPromises as unknown as { writeFile: typeof fsPromises.writeFile }).writeFile =
-      (async (...args: Parameters<typeof fsPromises.writeFile>) => {
-        const target = args[0];
-        if (
-          typeof target === 'string' &&
-          resolve(target).startsWith(resolve(exportPath))
-        ) {
-          injected = true;
-          await originalWriteFile(target, 'PARTIAL', 'utf-8');
-          throw new Error('disk full');
-        }
-        return originalWriteFile(...args);
-      }) as typeof fsPromises.writeFile;
+    (
+      fsPromises as unknown as { writeFile: typeof fsPromises.writeFile }
+    ).writeFile = (async (...args: Parameters<typeof fsPromises.writeFile>) => {
+      const target = args[0];
+      if (
+        typeof target === 'string' &&
+        resolve(target).startsWith(resolve(exportPath))
+      ) {
+        injected = true;
+        await originalWriteFile(target, 'PARTIAL', 'utf-8');
+        throw new Error('disk full');
+      }
+      return originalWriteFile(...args);
+    }) as typeof fsPromises.writeFile;
     try {
       await expect(
         manager.exportMemoryAsMarkdown(created.id, exportDir)
       ).rejects.toThrow(/disk full/);
     } finally {
-      (fsPromises as unknown as { writeFile: typeof fsPromises.writeFile }).writeFile =
-        originalWriteFile;
+      (
+        fsPromises as unknown as { writeFile: typeof fsPromises.writeFile }
+      ).writeFile = originalWriteFile;
     }
 
     expect(injected).toBe(true);

@@ -159,9 +159,7 @@ export async function handleChatCompletions(
   // #1618：生效模式优先请求值，其次会话 metadata；计划产物带修订反馈时注入下一轮规划提示。
   const sessionMetadata = await resolveChatSessionMetadata(request.session_id);
   const effectiveWorkMode =
-    workMode ??
-    resolveWorkModeFromMetadata(sessionMetadata) ??
-    undefined;
+    workMode ?? resolveWorkModeFromMetadata(sessionMetadata) ?? undefined;
   const planArtifact = resolvePlanArtifactFromMetadata(sessionMetadata);
   request.system_prompt = applyWorkModeToSystemPrompt(
     request.system_prompt,

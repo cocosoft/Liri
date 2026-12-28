@@ -40,13 +40,13 @@ import { LOCAL_REQUEST_BASE_URL, globalEventBus } from '@openliri/kernel';
 
 const logger = getLogger('http:workspaces');
 
-const VALID_PROJECT_STATUSES = [
+const WORKSPACE_VALID_PROJECT_STATUSES = [
   'active',
   'paused',
   'completed',
   'archived',
 ] as const;
-const WORK_ITEM_TYPES = [
+const WORKSPACE_WORK_ITEM_TYPES = [
   'task',
   'bug',
   'feature',
@@ -401,7 +401,7 @@ export async function handleUpdateWorkItem(
     const updates = JSON.parse(body || '{}') as Record<string, unknown>;
 
     // E-4 修复：work item status 白名单 + tags 数组校验（原实现透传任意值入库）
-    const WORK_ITEM_STATUSES = [
+    const WORKSPACE_ITEM_STATUSES = [
       'pending',
       'running',
       'paused',
@@ -411,8 +411,8 @@ export async function handleUpdateWorkItem(
     ] as const;
     if (
       updates.status !== undefined &&
-      !WORK_ITEM_STATUSES.includes(
-        updates.status as (typeof WORK_ITEM_STATUSES)[number]
+      !WORKSPACE_ITEM_STATUSES.includes(
+        updates.status as (typeof WORKSPACE_ITEM_STATUSES)[number]
       )
     ) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -1142,7 +1142,7 @@ export async function handleCreateProject(
     if (
       template !== undefined &&
       (typeof template !== 'string' ||
-        !(WORK_ITEM_TYPES as readonly string[]).includes(template))
+        !(WORKSPACE_WORK_ITEM_TYPES as readonly string[]).includes(template))
     ) {
       sendBadRequest(res, 'template must be a valid work item type');
       return;
@@ -1281,7 +1281,9 @@ export async function handleUpdateProject(
     if (
       updates.status !== undefined &&
       (typeof updates.status !== 'string' ||
-        !(VALID_PROJECT_STATUSES as readonly string[]).includes(updates.status))
+        !(WORKSPACE_VALID_PROJECT_STATUSES as readonly string[]).includes(
+          updates.status
+        ))
     ) {
       sendBadRequest(res, 'status is invalid');
       return;
@@ -1293,7 +1295,9 @@ export async function handleUpdateProject(
     if (
       updates.template !== undefined &&
       (typeof updates.template !== 'string' ||
-        !(WORK_ITEM_TYPES as readonly string[]).includes(updates.template))
+        !(WORKSPACE_WORK_ITEM_TYPES as readonly string[]).includes(
+          updates.template
+        ))
     ) {
       sendBadRequest(res, 'template must be a valid work item type');
       return;
@@ -1618,7 +1622,7 @@ export async function handleCreateProjectWorkItem(
     if (
       type !== undefined &&
       (typeof type !== 'string' ||
-        !(WORK_ITEM_TYPES as readonly string[]).includes(type))
+        !(WORKSPACE_WORK_ITEM_TYPES as readonly string[]).includes(type))
     ) {
       sendBadRequest(res, 'type must be a valid work item type');
       return;

@@ -377,11 +377,10 @@ describe('结构化错误码：未知工具 / Plan 拒绝', () => {
         params: [],
       }),
     } as unknown as Tool);
-    const denied = (await manager.executeTool(
-      'plan_write_probe',
-      {},
-      { sessionId: 's-plan', policyContext: { workMode: 'plan' } } as never
-    )) as {
+    const denied = (await manager.executeTool('plan_write_probe', {}, {
+      sessionId: 's-plan',
+      policyContext: { workMode: 'plan' },
+    } as never)) as {
       failureKind?: string;
       metadata?: { errorCode?: string };
     };
@@ -425,16 +424,12 @@ describe('统一入参 schema 校验：ToolExecutor', () => {
 
     const executor = new ToolExecutor(undefined, undefined, false, false);
     const tool = inputProbeTool(calls);
-    const out = await executor.execute(
-      tool,
-      { mode: 'fast', count: 9 },
-      {
-        options: {},
-        readFileState: {},
-        getAppState: () => ({}),
-        setAppState: () => {},
-      } as never
-    );
+    const out = await executor.execute(tool, { mode: 'fast', count: 9 }, {
+      options: {},
+      readFileState: {},
+      getAppState: () => ({}),
+      setAppState: () => {},
+    } as never);
     expect(out.success).toBe(false);
     expect(out.failureKind).toBe('tool_error');
     expect(

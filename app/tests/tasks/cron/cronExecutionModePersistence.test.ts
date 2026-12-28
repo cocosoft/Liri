@@ -73,7 +73,9 @@ describe('lightweight executionMode 持久化', () => {
 
     const reopened = new CronJobStore(dbPath);
     await reopened.init();
-    expect((await reopened.getJob(legacy.id))?.executionMode).toBe('lightweight');
+    expect((await reopened.getJob(legacy.id))?.executionMode).toBe(
+      'lightweight'
+    );
     expect((await reopened.getJob(targeted.id))?.executionMode).toBeUndefined();
     await reopened.close();
   });

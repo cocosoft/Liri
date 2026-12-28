@@ -13,6 +13,7 @@ import { handleError } from '@openliri/infra/error';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import {
+  ALLOWED_SOURCES,
   KNOWLEDGE_CONVERT_BINARY_EXTENSIONS,
   sanitizeBaseName,
 } from './knowledgeHandlerSupport';
@@ -209,7 +210,6 @@ export async function handleSaveFromChat(
     }
 
     // source 白名单：聊天保存 / 速记（Ctrl+Shift+N 全局速记复用本端点）
-    const ALLOWED_SOURCES = new Set(['chat-save', 'quick-note']);
     const sourceValue = ALLOWED_SOURCES.has(source) ? source : 'chat-save';
 
     const { writeFile, mkdir } = await import('fs/promises');

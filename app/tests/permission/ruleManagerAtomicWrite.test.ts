@@ -3,12 +3,7 @@
  */
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import fs from 'node:fs';
-import {
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-} from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RuleManager } from '@openliri/infra/permission/RuleManager';

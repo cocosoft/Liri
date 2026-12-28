@@ -20,7 +20,10 @@ let root: string;
 let store: AuthUserStore;
 const createdTokens: string[] = [];
 
-function makeReq(payload: unknown, remoteAddress: string): http.IncomingMessage {
+function makeReq(
+  payload: unknown,
+  remoteAddress: string
+): http.IncomingMessage {
   const buf = Buffer.from(JSON.stringify(payload));
   const stream = Readable.from([buf]);
   return Object.assign(stream, {
@@ -59,10 +62,7 @@ function createRes(): {
   };
 }
 
-async function login(
-  payload: unknown,
-  remoteAddress = '203.0.113.10'
-) {
+async function login(payload: unknown, remoteAddress = '203.0.113.10') {
   const { res, read } = createRes();
   await handleAuthLogin(makeReq(payload, remoteAddress), res);
   const result = read();

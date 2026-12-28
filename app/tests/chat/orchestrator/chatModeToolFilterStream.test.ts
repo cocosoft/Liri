@@ -108,11 +108,17 @@ describe('续跑路径：同一口径（源断言）', () => {
       'utf8'
     ),
     readFileSync(
-      new URL('../../../src/chat/manager/streamResumeSetup.ts', import.meta.url),
+      new URL(
+        '../../../src/chat/manager/streamResumeSetup.ts',
+        import.meta.url
+      ),
       'utf8'
     ),
     readFileSync(
-      new URL('../../../src/chat/manager/streamResumeSupport.ts', import.meta.url),
+      new URL(
+        '../../../src/chat/manager/streamResumeSupport.ts',
+        import.meta.url
+      ),
       'utf8'
     ),
   ].join('\n');

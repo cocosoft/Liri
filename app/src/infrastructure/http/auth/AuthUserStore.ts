@@ -278,9 +278,13 @@ export class AuthUserStore {
     }
     const tmpPath = `${this.filePath}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
     try {
-      writeFileSync(tmpPath, JSON.stringify([...this.users.values()], null, 2), {
-        mode: 0o600,
-      });
+      writeFileSync(
+        tmpPath,
+        JSON.stringify([...this.users.values()], null, 2),
+        {
+          mode: 0o600,
+        }
+      );
       renameSync(tmpPath, this.filePath);
     } catch (error) {
       try {

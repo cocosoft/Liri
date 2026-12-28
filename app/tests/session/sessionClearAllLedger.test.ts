@@ -1,12 +1,15 @@
-import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import type http from "http";
-import * as coreAPIModule from "../../src/runtime/api/CoreAPIImpl";
-import type { HandlerCtx } from "../../src/infrastructure/http/handlers/handler-utils";
-import { handleClearAllSessions } from "../../src/infrastructure/http/handlers/session-handlers";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import type http from 'http';
+import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl';
+import type { HandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
+import { handleClearAllSessions } from '../../src/infrastructure/http/handlers/session-handlers';
 
-describe("清空全部会话同步项目 session ledger（Issue #1729）", () => {
+describe('清空全部会话同步项目 session ledger（Issue #1729）', () => {
   let sessions: Array<{ id: string; metadata: Record<string, unknown> }> = [];
-  let remainingAfterClear: Array<{ id: string; metadata: Record<string, unknown> }> = [];
+  let remainingAfterClear: Array<{
+    id: string;
+    metadata: Record<string, unknown>;
+  }> = [];
   let clearThrows = false;
   const detached: Array<[string, string]> = [];
   const broadcasts: string[] = [];
@@ -14,11 +17,11 @@ describe("清空全部会话同步项目 session ledger（Issue #1729）", () =>
     ensureSessionsLoaded: async () => {},
     listSessions: async () => remainingAfterClear,
     clearAllSessions: async () => {
-      if (clearThrows) throw new Error("partial failure");
+      if (clearThrows) throw new Error('partial failure');
     },
     getWorkspaceOpsPort: async () => ({
       getProjectStore: async () => ({
-        get: () => ({ id: "proj-1" }),
+        get: () => ({ id: 'proj-1' }),
         detachSession: (projectId: string, sessionId: string) => {
           detached.push([projectId, sessionId]);
           return { id: projectId };
@@ -26,7 +29,7 @@ describe("清空全部会话同步项目 session ledger（Issue #1729）", () =>
       }),
     }),
   };
-  const spy = spyOn(coreAPIModule, "getCoreAPI").mockReturnValue(
+  const spy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue(
     coreAPIStub as never
   );
   afterAll(() => spy.mockRestore());
@@ -38,11 +41,11 @@ describe("清空全部会话同步项目 session ledger（Issue #1729）", () =>
     broadcasts.length = 0;
   });
 
-  function harness(url = "/v1/sessions") {
+  function harness(url = '/v1/sessions') {
     let status = 0;
-    let payload = "";
+    let payload = '';
     const ctx = {
-      readRequestBody: async () => "",
+      readRequestBody: async () => '',
       broadcastEvent: (event: string) => {
         broadcasts.push(event);
       },
@@ -51,7 +54,7 @@ describe("清空全部会话同步项目 session ledger（Issue #1729）", () =>
       },
     } as unknown as HandlerCtx;
     const req = {
-      method: "DELETE",
+      method: 'DELETE',
       headers: {},
       url,
     } as unknown as http.IncomingMessage;
@@ -62,7 +65,7 @@ describe("清空全部会话同步项目 session ledger（Issue #1729）", () =>
         res.headersSent = true;
       },
       end: (chunk?: string) => {
-        payload = chunk ?? "";
+        payload = chunk ?? '';
       },
     } as unknown as http.ServerResponse & { headersSent: boolean };
     return {
@@ -74,49 +77,43 @@ describe("清空全部会话同步项目 session ledger（Issue #1729）", () =>
     };
   }
 
-  test("清空 project 模块后仅 detach 已删除的 project 会话", async () => {
+  test('清空 project 模块后仅 detach 已删除的 project 会话', async () => {
     // listSessions 在清空前返回目标，清空后返回剩余（用于确认已删除）
     let listCalls = 0;
     coreAPIStub.listSessions = async () => {
       listCalls++;
-      return listCalls === 1
-        ? sessions
-        : remainingAfterClear;
+      return listCalls === 1 ? sessions : remainingAfterClear;
     };
     sessions = [
-      { id: "p1", metadata: { projectId: "proj-1", moduleType: "project" } },
-      { id: "c1", metadata: { moduleType: "chat" } },
+      { id: 'p1', metadata: { projectId: 'proj-1', moduleType: 'project' } },
+      { id: 'c1', metadata: { moduleType: 'chat' } },
     ];
-    remainingAfterClear = [
-      { id: "c1", metadata: { moduleType: "chat" } },
-    ];
-    const h = harness("/v1/sessions?moduleType=project");
+    remainingAfterClear = [{ id: 'c1', metadata: { moduleType: 'chat' } }];
+    const h = harness('/v1/sessions?moduleType=project');
     await handleClearAllSessions(h.ctx, h.req, h.res);
     expect(h.getStatus()).toBe(200);
-    expect(detached).toEqual([["proj-1", "p1"]]);
-    expect(broadcasts).toContain("session:cleared");
+    expect(detached).toEqual([['proj-1', 'p1']]);
+    expect(broadcasts).toContain('session:cleared');
   });
 
-  test("部分失败：仍存在列表中的目标不 detach", async () => {
+  test('部分失败：仍存在列表中的目标不 detach', async () => {
     let listCalls = 0;
     coreAPIStub.listSessions = async () => {
       listCalls++;
-      return listCalls === 1
-        ? sessions
-        : remainingAfterClear;
+      return listCalls === 1 ? sessions : remainingAfterClear;
     };
     sessions = [
-      { id: "p1", metadata: { projectId: "proj-1", moduleType: "project" } },
-      { id: "p2", metadata: { projectId: "proj-1", moduleType: "project" } },
+      { id: 'p1', metadata: { projectId: 'proj-1', moduleType: 'project' } },
+      { id: 'p2', metadata: { projectId: 'proj-1', moduleType: 'project' } },
     ];
     remainingAfterClear = [
-      { id: "p2", metadata: { projectId: "proj-1", moduleType: "project" } },
+      { id: 'p2', metadata: { projectId: 'proj-1', moduleType: 'project' } },
     ];
     clearThrows = true;
-    const h = harness("/v1/sessions?moduleType=project");
+    const h = harness('/v1/sessions?moduleType=project');
     await handleClearAllSessions(h.ctx, h.req, h.res);
     // 原异常仍走 500，但已删除的 p1 仍被 detach
     expect(h.getStatus()).toBe(500);
-    expect(detached).toEqual([["proj-1", "p1"]]);
+    expect(detached).toEqual([['proj-1', 'p1']]);
   });
 });

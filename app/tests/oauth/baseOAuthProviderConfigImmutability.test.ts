@@ -18,9 +18,7 @@ describe('BaseOAuthProvider config/scopes 引用隔离（issue #1661）', () => 
     cfg.clientId = 'evil';
     cfg.scopes.push('admin');
 
-    const url = new URL(
-      provider.getAuthorizationUrl({ state: 's' })
-    );
+    const url = new URL(provider.getAuthorizationUrl({ state: 's' }));
     expect(url.searchParams.get('client_id')).toBe('cid');
     expect(url.searchParams.get('scope')).toBe('read');
     expect(provider.config.clientId).toBe('cid');

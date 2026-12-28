@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import fs from 'fs';
-import { appendFileSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
+import {
+  appendFileSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { productEnvKey } from '@openliri/kernel';
@@ -33,10 +41,11 @@ describe('日志轮转并发写入', () => {
     const logPath = join(logsDir, 'app.log');
     writeFileSync(logPath, 'old-log-content-exceeds-limit\n');
 
-    const service = new MonitoringService({ maxLogSize: 5, maxRotatedLogs: 10 });
-    await (
-      service as unknown as { rotateLogs(): Promise<void> }
-    ).rotateLogs();
+    const service = new MonitoringService({
+      maxLogSize: 5,
+      maxRotatedLogs: 10,
+    });
+    await (service as unknown as { rotateLogs(): Promise<void> }).rotateLogs();
 
     const names = readdirSync(logsDir);
     expect(names.some((name) => name.startsWith('app.log.'))).toBe(true);
@@ -55,10 +64,11 @@ describe('日志轮转并发写入', () => {
       appendFileSync(logPath, 'concurrent-new-log\n');
     };
 
-    const service = new MonitoringService({ maxLogSize: 5, maxRotatedLogs: 10 });
-    await (
-      service as unknown as { rotateLogs(): Promise<void> }
-    ).rotateLogs();
+    const service = new MonitoringService({
+      maxLogSize: 5,
+      maxRotatedLogs: 10,
+    });
+    await (service as unknown as { rotateLogs(): Promise<void> }).rotateLogs();
 
     const names = readdirSync(logsDir);
     expect(names.some((name) => name.startsWith('app.log.'))).toBe(true);

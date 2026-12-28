@@ -127,7 +127,6 @@ export function parseMultipartFile(
  * 获取 OfficeCLI 安装状态（检测结果 + 安装进度 + 版本约束）
  */
 
-
 export function extractCalendarRouteId(
   req: http.IncomingMessage,
   prefix: string,
@@ -144,7 +143,6 @@ export function extractCalendarRouteId(
   }
   return rest;
 }
-
 
 interface RenderErrorMapping {
   status: number;

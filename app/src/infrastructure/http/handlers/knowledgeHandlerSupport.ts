@@ -7,6 +7,7 @@ import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 
 /** 需要 ConverterEngine 转换的二进制文件扩展名 */
 // B5-2⑳（2026-10-14）：原为本文件**两处函数级同名副本**（内容逐字相同）⇒ 合一为模块级单一真源
+export const ALLOWED_SOURCES = new Set(['chat-save', 'quick-note']);
 export const KNOWLEDGE_CONVERT_BINARY_EXTENSIONS = new Set([
   '.docx',
   '.xlsx',

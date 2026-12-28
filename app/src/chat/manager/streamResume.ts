@@ -8,7 +8,8 @@ import type { LiriEvent } from '@modules/session/types/events';
 // S0（2026-12-11）：循环体只 emit 投影事件
 import type { MessageProjectionEvent } from './messageProjection';
 // P1（2026-11-04）：恢复路径的轮次上限同样按会话 chatMode 放大
-import { resolveChatModeToolTurns } from '../loopTurnLimits.js';import type { ToolResult } from '@modules/session/types/tool.js';
+import { resolveChatModeToolTurns } from '../loopTurnLimits.js';
+import type { ToolResult } from '@modules/session/types/tool.js';
 // S2-b-1（3b 修复）：续跑轮的挂起点 seq 回填 + 快照写事件（与 streamFinalize 同口径）
 import { getSessionSuspensionRegistry } from '../services/SessionSuspensionRegistry';
 // L4（2026-12-12）：答复触发续跑的一次性答案注入（取走即消费）
@@ -33,7 +34,12 @@ import { closeSupersededTurnsBeforeNewTurn } from '../services/turnOwnership';
 import {
   assertCriticalEventWritten,
   CriticalEventWriteError,
-} from '../services/criticalEventBarrier';import { resolveSuspendedTurnForApproval, resolveToolCallTurns, type ApprovalResumeBinding } from './approvalBinding';
+} from '../services/criticalEventBarrier';
+import {
+  resolveSuspendedTurnForApproval,
+  resolveToolCallTurns,
+  type ApprovalResumeBinding,
+} from './approvalBinding';
 // 2026-12-21：续跑工具轮消费的 todo 必须落 assistant/todo 事件（与流式主路径同源），
 // 否则审批续跑后的 todo_write 完成态不会进入事件日志，前端任务卡永远停在旧进度。
 import { buildTodoEventData } from '../orchestrator/streamMessageHelpers';
@@ -41,16 +47,18 @@ import { stripThinkResponseTags } from '../services/context/thinkTags';
 import { repairImageUrls } from '../services/ChatHelper';
 import { stripBareExploration } from '../services/bareExplorationStripper';
 
-const logger = getLogger('chat:manager');import { persistResumeFinalMessage, buildResumeLoopOptions } from './streamResumeSupport';
+const logger = getLogger('chat:manager');
+import {
+  persistResumeFinalMessage,
+  buildResumeLoopOptions,
+} from './streamResumeSupport';
 import type {
   ResumeExecuteToolOptions,
   ResumeSessionMachine,
   StreamResumeDeps,
 } from './streamResumeSupport';
 import { prepareResumeSetup } from './streamResumeSetup';
-export {
-  buildResumeLoopOptions,
-} from './streamResumeSupport';
+export { buildResumeLoopOptions } from './streamResumeSupport';
 export type {
   ResumeExecuteToolOptions,
   ResumeSessionMachine,
@@ -156,7 +164,6 @@ export class ChatStreamResume {
       } = resumeSetup;
       machineStarted = resumeSetup.machineStarted;
       streamAbortController = resumeSetup.streamAbortController;
-
 
       // 2026-11-12（真机 `session_mwd9bnoyc7e3051cde`）：续跑轮此前**不写 turn/start**，
       // 其 text/tool_call/tool_result 事件全部落在上一个 `turn/end` 之后 ⇒ 回放时这一段没有

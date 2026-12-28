@@ -42,7 +42,7 @@ const CAPTURE_LOCK_FILE = '.capture.lock';
 const DEFAULT_LOCK_STALE_MS = 30_000;
 const DEFAULT_LOCK_WAIT_MS = 1000;
 const DEFAULT_LOCK_RETRY_MS = 50;
-const MAX_NOTE_SCAN_DEPTH = 6;
+const NOTE_CAPTURE_MAX_SCAN_DEPTH = 6;
 const NOTE_SCAN_EXTENSIONS = new Set(['.md', '.markdown', '.ipynb']);
 const MARKDOWN_NOTE_EXTENSIONS = new Set(['.md', '.markdown']);
 
@@ -215,7 +215,7 @@ function updateFrontmatterField(
 async function collectNoteFilesRecursively(
   rootDir: string,
   extensions: ReadonlySet<string>,
-  maxDepth: number = MAX_NOTE_SCAN_DEPTH
+  maxDepth: number = NOTE_CAPTURE_MAX_SCAN_DEPTH
 ): Promise<string[]> {
   const files: string[] = [];
   if (!existsSync(rootDir)) return files;

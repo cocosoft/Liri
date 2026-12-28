@@ -69,9 +69,7 @@ beforeEach(async () => {
       );
     });
   });
-  await new Promise<void>((resolve) =>
-    server.listen(0, '127.0.0.1', resolve)
-  );
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = (server.address() as AddressInfo).port;
   base = `http://127.0.0.1:${port}`;
 });
@@ -106,11 +104,10 @@ describe('MCPAuth 持久化失败内存回滚（issue #554）', () => {
     const manager = new MCPAuthManager();
     const config = makeConfig('/normal/token');
     const { state } = await manager.initiateAuth(config, 'srv');
-    (
-      manager as unknown as ManagerWithInternals
-    ).storage.saveToken = async () => {
-      throw new Error('disk full');
-    };
+    (manager as unknown as ManagerWithInternals).storage.saveToken =
+      async () => {
+        throw new Error('disk full');
+      };
     await expect(
       manager.handleCallback('srv', 'code', state, config)
     ).rejects.toThrow('disk full');
@@ -119,11 +116,10 @@ describe('MCPAuth 持久化失败内存回滚（issue #554）', () => {
 
   it('client_credentials save 失败时不缓存新 token', async () => {
     const manager = new MCPAuthManager();
-    (
-      manager as unknown as ManagerWithInternals
-    ).storage.saveToken = async () => {
-      throw new Error('disk full');
-    };
+    (manager as unknown as ManagerWithInternals).storage.saveToken =
+      async () => {
+        throw new Error('disk full');
+      };
     await expect(
       manager.getAccessToken('cc', makeConfig('/normal/token', 'sec'))
     ).rejects.toThrow('disk full');
@@ -135,14 +131,13 @@ describe('MCPAuth 持久化失败内存回滚（issue #554）', () => {
     const config = makeConfig('/expiring/token');
     const { state } = await manager.initiateAuth(config, 'srv-refresh');
     await manager.handleCallback('srv-refresh', 'code', state, config);
-    (
-      manager as unknown as ManagerWithInternals
-    ).storage.saveToken = async () => {
-      throw new Error('disk full');
-    };
-    await expect(
-      manager.getAccessToken('srv-refresh', config)
-    ).rejects.toThrow('disk full');
+    (manager as unknown as ManagerWithInternals).storage.saveToken =
+      async () => {
+        throw new Error('disk full');
+      };
+    await expect(manager.getAccessToken('srv-refresh', config)).rejects.toThrow(
+      'disk full'
+    );
     expect(
       (manager as unknown as ManagerWithInternals).tokens.get('srv-refresh')
         ?.accessToken

@@ -175,8 +175,10 @@ export function buildArgs(config: LlamaServerConfig): string[] {
 }
 
 /** 崩溃退避重启：基础延迟 1s，指数增长，上限 30s */
-export const RESTART_BASE_MS = 1000;
-export const RESTART_MAX_MS = 30000;
+export {
+  LLAMA_RESTART_BASE_MS as RESTART_BASE_MS,
+  LLAMA_RESTART_MAX_MS as RESTART_MAX_MS,
+} from '@openliri/infra/constants';
 
 /**
  * 估算模型文件加载后可用的安全上下文窗口。

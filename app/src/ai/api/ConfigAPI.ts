@@ -273,7 +273,7 @@ export type AppConfigValidationResult =
   | { ok: true; payload: AppConfigPayload }
   | { ok: false; message: string };
 
-const STRING_FIELDS = [
+const APP_CONFIG_STRING_FIELDS = [
   'model',
   'providerId',
   'fallbackModel',
@@ -288,7 +288,7 @@ export function validateAppConfigPayload(
   }
   const record = value as Record<string, unknown>;
   const payload: AppConfigPayload = {};
-  for (const key of STRING_FIELDS) {
+  for (const key of APP_CONFIG_STRING_FIELDS) {
     const field = record[key];
     if (field === undefined) continue;
     if (typeof field !== 'string') {

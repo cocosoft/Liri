@@ -2,12 +2,7 @@
  * GitHub #729：MemoryRetriever 加载索引时非法日期回退/忽略。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MemoryManagerImpl } from '@openliri/infra/memory/MemoryManager';

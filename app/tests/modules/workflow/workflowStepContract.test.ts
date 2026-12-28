@@ -76,9 +76,9 @@ describe('workflow output contract validator', () => {
         tags: ['a'],
       })
     ).toBeNull();
-    expect(
-      validateWorkflowOutputValue(objectSchema, { count: 0 })
-    ).toContain('output.count');
+    expect(validateWorkflowOutputValue(objectSchema, { count: 0 })).toContain(
+      'output.count'
+    );
     expect(
       validateWorkflowOutputValue(objectSchema, { count: 2, tags: [''] })
     ).toContain('output.tags[0]');
@@ -107,25 +107,23 @@ describe('workflow output contract validator', () => {
       validateWorkflowOutputValue({ type: 'string', minLength: 2 }, 'a')
     ).toContain('length >= 2');
     expect(
-      validateWorkflowOutputValue(
-        { type: ['string', 'null'] },
-        null
-      )
+      validateWorkflowOutputValue({ type: ['string', 'null'] }, null)
     ).toBeNull();
-    expect(
-      validateWorkflowOutputValue({ type: 'boolean' }, 1)
-    ).toContain('expected boolean');
+    expect(validateWorkflowOutputValue({ type: 'boolean' }, 1)).toContain(
+      'expected boolean'
+    );
   });
 
   it('schema definition validator accepts subset and rejects typo/unknown type', () => {
-    expect(
-      validateWorkflowOutputSchemaDefinition(objectSchema)
-    ).toEqual([]);
+    expect(validateWorkflowOutputSchemaDefinition(objectSchema)).toEqual([]);
     expect(
       validateWorkflowOutputSchemaDefinition({ type: 'nope' }).join('\n')
     ).toContain('type');
     expect(
-      validateWorkflowOutputSchemaDefinition({ type: 'object', require: ['a'] }).join('\n')
+      validateWorkflowOutputSchemaDefinition({
+        type: 'object',
+        require: ['a'],
+      }).join('\n')
     ).toContain('require');
   });
 });

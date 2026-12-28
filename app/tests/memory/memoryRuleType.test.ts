@@ -5,10 +5,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  RULE_MEMORY_TYPE,
-  isValidMemoryType,
-} from '@openliri/infra/memory';
+import { RULE_MEMORY_TYPE, isValidMemoryType } from '@openliri/infra/memory';
 import { MemoryManagerImpl } from '@openliri/infra/memory/MemoryManager';
 import { MemoryScannerImpl } from '@openliri/infra/memory/scanners/MemoryScanner';
 import { MemoryRetrieverImpl } from '@openliri/infra/memory/retrievers/MemoryRetriever';

@@ -580,10 +580,15 @@ export async function startAlwaysOn(): Promise<AlwaysOnStartResult> {
               `${message.role === 'system' ? '系统指令' : '用户指令'}:\n${message.content}`
           )
           .join('\n\n');
-        const text = await sendPrompt(sessionId, prompt, {}, {
-          taskType: 'alwayson_discovery',
-          abortSignal: controller.signal,
-        });
+        const text = await sendPrompt(
+          sessionId,
+          prompt,
+          {},
+          {
+            taskType: 'alwayson_discovery',
+            abortSignal: controller.signal,
+          }
+        );
         yield { content: text };
       });
       const errorsBlock =

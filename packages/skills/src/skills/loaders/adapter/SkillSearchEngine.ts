@@ -60,7 +60,7 @@ export interface SearchEngineAdapter {
   getLocalStore(): { getSkillsPath(): string };
 }
 
-export const BUILTIN_SKILL_SOURCES = [
+export const SKILL_ENGINE_BUILTIN_SOURCES = [
   'clawhub',
   'github',
   'hermes',
@@ -68,7 +68,7 @@ export const BUILTIN_SKILL_SOURCES = [
   'skillhub',
 ] as const;
 
-const KNOWN_SKILL_SOURCES = new Set<string>(BUILTIN_SKILL_SOURCES);
+const KNOWN_SKILL_SOURCES = new Set<string>(SKILL_ENGINE_BUILTIN_SOURCES);
 
 export type SkillSourceValidationError = Error & {
   code: 'SKILL_SOURCE_VALIDATION';
@@ -179,7 +179,7 @@ export class SkillSearchEngine {
     const custom = Array.from(this.sources.keys()).filter(
       (name) => !KNOWN_SKILL_SOURCES.has(name)
     );
-    return [...BUILTIN_SKILL_SOURCES, ...custom];
+    return [...SKILL_ENGINE_BUILTIN_SOURCES, ...custom];
   }
 
   addCustomSource(name: string, apiBaseUrl: string): void {

@@ -19,7 +19,17 @@ export interface RouteDecisionSummary {
   events: number;
   sessionsWithDecision: number;
   byMode: Record<'plan_driven' | 'code_mode' | 'standard', number>;
-  byTaskCategory: Record<'coding' | 'research' | 'agent' | 'general', number>;
+  byTaskCategory: Record<
+    | 'coding'
+    | 'research'
+    | 'agent'
+    | 'general'
+    | 'explore'
+    | 'plan'
+    | 'verification'
+    | 'translation',
+    number
+  >;
   byModelTaskType: Record<'chat' | 'coding' | 'agent', number>;
   byReason: Record<string, number>;
 }
@@ -34,6 +44,10 @@ export function summarizeRouteDecisions(
     research: 0,
     agent: 0,
     general: 0,
+    explore: 0,
+    plan: 0,
+    verification: 0,
+    translation: 0,
   };
   const byModelTaskType = { chat: 0, coding: 0, agent: 0 };
   const byReason: Record<string, number> = {};
@@ -132,7 +146,10 @@ export function summarizeRouteDecisionOutcomes(
       if (typeof data.costUsd === 'number' && Number.isFinite(data.costUsd)) {
         summary.totalCostUsd += data.costUsd;
       }
-      if (typeof data.latencyMs === 'number' && Number.isFinite(data.latencyMs)) {
+      if (
+        typeof data.latencyMs === 'number' &&
+        Number.isFinite(data.latencyMs)
+      ) {
         summary.totalLatencyMs += data.latencyMs;
       }
       if (data.success === true) summary.successCount += 1;

@@ -2,12 +2,7 @@
  * RuleManager loadRules 删除/损坏重载回归（issue #389）
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RuleManager } from '@openliri/infra/permission/RuleManager';
@@ -75,10 +70,7 @@ describe('RuleManager 删除/损坏重载（issue #389）', () => {
     manager.loadRules();
     expect(manager.getRules()).toEqual([]);
 
-    writeFileSync(
-      file,
-      JSON.stringify([makeRule('r3', 'bash')], null, 2)
-    );
+    writeFileSync(file, JSON.stringify([makeRule('r3', 'bash')], null, 2));
     manager.loadRules();
     expect(manager.getRules().map((rule) => rule.id)).toEqual(['r3']);
   });
@@ -92,10 +84,7 @@ describe('RuleManager 删除/损坏重载（issue #389）', () => {
       manager.addRule(makeRule('r-add', 'bash'));
       expect(readFileSync(file, 'utf8')).toBe(payload);
     }
-    writeFileSync(
-      file,
-      JSON.stringify([makeRule('r-ok', 'bash')], null, 2)
-    );
+    writeFileSync(file, JSON.stringify([makeRule('r-ok', 'bash')], null, 2));
     manager.loadRules();
     expect(manager.getRules().map((rule) => rule.id)).toEqual(['r-ok']);
   });
@@ -126,10 +115,7 @@ describe('RuleManager 删除/损坏重载（issue #389）', () => {
     manager.addRule(makeRule('r2', 'file_read'));
     expect(readFileSync(file, 'utf8')).toBe('{bad');
 
-    writeFileSync(
-      file,
-      JSON.stringify([makeRule('r3', 'bash')], null, 2)
-    );
+    writeFileSync(file, JSON.stringify([makeRule('r3', 'bash')], null, 2));
     manager.loadRules();
     expect(manager.getRules().map((rule) => rule.id)).toEqual(['r3']);
   });

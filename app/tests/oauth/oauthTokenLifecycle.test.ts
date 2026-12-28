@@ -21,9 +21,7 @@ function installFakeStorage(manager: TokenManager): void {
     deleteAllTokens: async () => {},
     listKeys: async () => [],
   };
-  (
-    manager as unknown as { storage: typeof fakeStorage }
-  ).storage = fakeStorage;
+  (manager as unknown as { storage: typeof fakeStorage }).storage = fakeStorage;
 }
 
 beforeEach(() => {
@@ -36,10 +34,12 @@ afterEach(() => {
   TokenManager.getInstance().reset();
 });
 
-function makeProvider(overrides: {
-  refreshToken?: (refreshToken: string) => Promise<unknown>;
-  revokeToken?: (accessToken?: string) => Promise<void>;
-} = {}) {
+function makeProvider(
+  overrides: {
+    refreshToken?: (refreshToken: string) => Promise<unknown>;
+    revokeToken?: (accessToken?: string) => Promise<void>;
+  } = {}
+) {
   return {
     id: 'p',
     name: 'Provider',
@@ -204,9 +204,9 @@ describe('OAuthService.getToken 自动刷新（issue #154）', () => {
     expect(manager.getCachedToken('p-scope-refresh')?.accessToken).toBe(
       'write-token'
     );
-    expect((await service.getToken('p-scope-refresh', ['write']))?.accessToken).toBe(
-      'write-token'
-    );
+    expect(
+      (await service.getToken('p-scope-refresh', ['write']))?.accessToken
+    ).toBe('write-token');
   });
 });
 

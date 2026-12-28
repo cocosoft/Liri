@@ -3,8 +3,9 @@
  */
 import { statSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
+import { MS_PER_DAY } from '@openliri/infra/constants';
 
-export const DAY_MS = 24 * 60 * 60 * 1000;
+export const DAY_MS = MS_PER_DAY;
 
 const logger = getLogger('tasks:pdcaBridge');
 // ─── 表名（新增表；`app.db` 无同名表，见 spec §3.1 冲突前置校验） ───

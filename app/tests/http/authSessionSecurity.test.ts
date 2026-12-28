@@ -82,7 +82,10 @@ async function login(
   const result = read();
   const token = (result.body as { token?: string })?.token;
   if (token) createdTokens.push(token);
-  return { status: result.status, body: result.body as Record<string, unknown> };
+  return {
+    status: result.status,
+    body: result.body as Record<string, unknown>,
+  };
 }
 
 beforeEach(() => {
@@ -107,9 +110,7 @@ describe('auth session expiry（issue #113）', () => {
     const result = await login('root', 'AdminPass123!');
     expect(result.status).toBe(200);
     const token = result.body.token as string;
-    const session = authTokens.get(token) as
-      | { expiresAt?: number }
-      | undefined;
+    const session = authTokens.get(token) as { expiresAt?: number } | undefined;
     expect(typeof session?.expiresAt).toBe('number');
     expect(session!.expiresAt!).toBeGreaterThan(before);
     expect(result.body.expires_at).toBe(session!.expiresAt);
@@ -175,10 +176,7 @@ describe('用户身份 id/created_at 跨入口稳定（issue #412）', () => {
     expect(store.getUser('root')?.createdAt).toBe(userA.created_at);
 
     const me = createRes();
-    await handleAuthMe(
-      makeReq({}, first.body.token as string, 'GET'),
-      me.res
-    );
+    await handleAuthMe(makeReq({}, first.body.token as string, 'GET'), me.res);
     const meBody = me.read().body as Record<string, unknown>;
     expect(meBody.id).toBe(userA.id);
     expect(meBody.created_at).toBe(userA.created_at);

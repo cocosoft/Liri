@@ -846,6 +846,7 @@ const zhKnowledge = {
   },
   logs: {
     exportFailed: "导出失败",
+    routeDecisionTitle: "路由决策：{{mode}}",
     title: "日志查看",
     level: "级别",
     module: "模块",

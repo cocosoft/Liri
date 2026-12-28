@@ -99,9 +99,9 @@ describe("FileExplorerPage", () => {
       </MemoryRouter>,
     );
 
-    // 组件始终渲染标题和工作空间信息
+    // 组件始终渲染标题和工作区信息
     expect(screen.getByText("文件枢纽")).toBeInTheDocument();
-    expect(screen.getByText("未选择工作空间")).toBeInTheDocument();
+    expect(screen.getByText("未选择工作区")).toBeInTheDocument();
   });
 
   it("renders navigation buttons", () => {

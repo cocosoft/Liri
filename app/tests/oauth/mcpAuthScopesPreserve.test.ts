@@ -102,16 +102,10 @@ describe('MCPAuth scopes 持久化与刷新保留（issue #1245）', () => {
     const refreshed = await manager.getAccessToken('srv', config as never);
     expect(refreshed).toBe('new-at');
     expect(internals.tokens.get('srv')?.scopes).toEqual(['read', 'write']);
-    expect((await storage.loadToken('srv'))?.scopes).toEqual([
-      'read',
-      'write',
-    ]);
+    expect((await storage.loadToken('srv'))?.scopes).toEqual(['read', 'write']);
 
     const acquired = await manager.getAccessToken('cli', config as never);
     expect(acquired).toBe('cc-at');
-    expect((await storage.loadToken('cli'))?.scopes).toEqual([
-      'read',
-      'admin',
-    ]);
+    expect((await storage.loadToken('cli'))?.scopes).toEqual(['read', 'admin']);
   });
 });

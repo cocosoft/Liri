@@ -7,8 +7,8 @@ import type { UserInfo } from '../types/OAuthProvider';
 import { BaseOAuthProvider } from './BaseOAuthProvider';
 import { GITHUB_API_BASE } from '@openliri/infra/constants';
 
-const GITHUB_AUTHORIZE = 'https://github.com/login/oauth/authorize';
-const GITHUB_TOKEN = 'https://github.com/login/oauth/access_token';
+export const GITHUB_AUTHORIZE_URL = 'https://github.com/login/oauth/authorize';
+export const GITHUB_TOKEN_URL = 'https://github.com/login/oauth/access_token';
 const GITHUB_PROFILE = `${GITHUB_API_BASE}/user`;
 
 export class GitHubOAuthProvider extends BaseOAuthProvider {
@@ -22,8 +22,8 @@ export class GitHubOAuthProvider extends BaseOAuthProvider {
     scopes?: string[]
   ) {
     super(
-      GITHUB_AUTHORIZE,
-      GITHUB_TOKEN,
+      GITHUB_AUTHORIZE_URL,
+      GITHUB_TOKEN_URL,
       GITHUB_PROFILE,
       clientId,
       clientSecret,

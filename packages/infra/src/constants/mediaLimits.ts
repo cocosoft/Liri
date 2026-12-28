@@ -158,3 +158,10 @@ export const VISION_IMAGE_CACHE_MAX_BYTES = 32 * 1024 * 1024;
  * @kind A（产品判据常数，非 env 可覆盖）
  */
 export const DEEPSEEK_IMAGE_MAX_SIDE = 4096;
+
+/**
+ * 字幕自动翻译结果缓存 TTL（毫秒，30 分钟）。
+ *
+ * @kind B
+ */
+export const SUBTITLE_CACHE_TTL_MS = 30 * 60 * 1000;

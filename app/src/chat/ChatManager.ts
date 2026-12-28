@@ -1,12 +1,20 @@
-import { getLogger } from '@openliri/infra/monitoring';import { shouldPersistRecalculatedTotal } from './manager/sessionRuntimeState';
+import { getLogger } from '@openliri/infra/monitoring';
+import { shouldPersistRecalculatedTotal } from './manager/sessionRuntimeState';
 import { ChatManagerDelegateBase } from './chatManagerDelegateBase';
 export { shouldPersistRecalculatedTotal } from './manager/sessionRuntimeState';
 import { unregisterSessionScopedCaches } from './manager/sessionScopedCleanup.js';
 // U4 历史会话补评（2026-10-06）：磁盘会话的"最近更新优先"排序（纯函数）
-import { rankRecentSessionIds } from './quality/sessionScan';import { EventLogStorage, type EventLogQuery } from '@modules/session';import type { LiriEvent } from '@modules/session/types/events';
+import { rankRecentSessionIds } from './quality/sessionScan';
+import { EventLogStorage, type EventLogQuery } from '@modules/session';
+import type { LiriEvent } from '@modules/session/types/events';
 const logger = getLogger('chat:manager');
 
-import type { ChatManager } from './ChatManagerInterface.js';import type { Message, SendMessageOptions } from '@modules/session/types/message.js';import type { ChatSession } from '@modules/session/types/session.js';
+import type { ChatManager } from './ChatManagerInterface.js';
+import type {
+  Message,
+  SendMessageOptions,
+} from '@modules/session/types/message.js';
+import type { ChatSession } from '@modules/session/types/session.js';
 import { SessionStateMachine } from '@openliri/infra/state/session/SessionStateMachine';
 // issue #8 · Cut A（2026-10-29）：检查点边界判定 + 预算挂起/放行装配外移
 import { installBudgetSuspendResume } from './manager/checkpointBudget';
@@ -22,7 +30,8 @@ import {
 import {
   requestReconcile,
   runPendingReconciles,
-} from './manager/reconcileDrain';import { ensureVerifierCallModel } from './manager/verifierModel';
+} from './manager/reconcileDrain';
+import { ensureVerifierCallModel } from './manager/verifierModel';
 // A8 最后一公里（B1，2026-10-04）：装配入口——assembler → 可执行路由（未接线者显式 unavailable）
 // 13-P1-3（2026-10-05）：新增执行配方（recipe）与配方→验证器配置
 // issue #8 · Cut B（2026-10-29）：预算挂起后的续跑编排外移（含未完成工具的幂等性分流）
@@ -30,7 +39,8 @@ import {
   resumeSuspendedSession as resumeSuspendedSessionImpl,
   type BudgetResumeDeps,
 } from './manager/budgetResume';
-import { TAORLoop } from '@modules/query';import { unregisterTAORLoop } from '@modules/infrastructure';
+import { TAORLoop } from '@modules/query';
+import { unregisterTAORLoop } from '@modules/infrastructure';
 import { LoopDetector } from '@modules/query';
 
 /**
@@ -40,8 +50,10 @@ import { LoopDetector } from '@modules/query';
  * 它只做**装配 + 薄转发**，新增逻辑一律落在 `chat/manager/*`（含 `sessionRuntimeState.ts`），
  * 不在此处内联实现。
  */
-export class ChatManagerImpl extends ChatManagerDelegateBase implements ChatManager {
-
+export class ChatManagerImpl
+  extends ChatManagerDelegateBase
+  implements ChatManager
+{
   /**
    * P1-5: 检查指定会话是否有活跃的流式请求
    * 用于前端幽灵块检测 — 长时间无 chunk 时 ping 此状态

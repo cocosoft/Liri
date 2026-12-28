@@ -29,7 +29,11 @@ describe('uploadMemory 超时定时器清理（#605）', () => {
 
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const cleared = new Set<ReturnType<typeof setTimeout>>();
-    globalThis.setTimeout = ((fn: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+    globalThis.setTimeout = ((
+      fn: (...args: unknown[]) => void,
+      ms?: number,
+      ...args: unknown[]
+    ) => {
       const timer = originalSetTimeout(fn, ms, ...args);
       timers.add(timer);
       return timer;

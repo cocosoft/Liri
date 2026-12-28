@@ -31,22 +31,23 @@ function estimateTokens(text: string): number {
   return Math.ceil(tokenCount);
 }
 
-const TRUNCATION_MARKER = '\n... [truncated]';
+const TOOL_RESULT_TRUNCATION_MARKER = '\n... [truncated]';
 
 function truncateText(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
   if (maxChars <= 0) return '';
-  if (maxChars <= TRUNCATION_MARKER.length) return text.slice(0, maxChars);
+  if (maxChars <= TOOL_RESULT_TRUNCATION_MARKER.length)
+    return text.slice(0, maxChars);
 
-  const keep = maxChars - TRUNCATION_MARKER.length;
+  const keep = maxChars - TOOL_RESULT_TRUNCATION_MARKER.length;
   const truncated = text.substring(0, keep);
   const lastSpace = truncated.lastIndexOf(' ');
 
   if (lastSpace > keep * 0.7) {
-    return truncated.substring(0, lastSpace) + TRUNCATION_MARKER;
+    return truncated.substring(0, lastSpace) + TOOL_RESULT_TRUNCATION_MARKER;
   }
 
-  return truncated + TRUNCATION_MARKER;
+  return truncated + TOOL_RESULT_TRUNCATION_MARKER;
 }
 
 export function applyToolResultBudget(

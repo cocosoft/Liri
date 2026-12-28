@@ -53,12 +53,15 @@ export function getSharedSqliteTaskStore(
   sharedStores.set(resolvedPath, created);
   if (dbPath === undefined && !isLocalPrincipal(principal)) {
     // 删租户 / 退出时释放连接并摘除缓存，否则 Windows 上租户分区目录删不掉（issue #1087）
-    const dispose = registerScopedResource(principalKeyOf(principal), async () => {
-      const store = await created;
-      await store.close();
-      sharedStores.delete(resolvedPath);
-      scopedDisposers.delete(resolvedPath);
-    });
+    const dispose = registerScopedResource(
+      principalKeyOf(principal),
+      async () => {
+        const store = await created;
+        await store.close();
+        sharedStores.delete(resolvedPath);
+        scopedDisposers.delete(resolvedPath);
+      }
+    );
     scopedDisposers.set(resolvedPath, dispose);
   }
   return created;

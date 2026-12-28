@@ -23,6 +23,8 @@
  */
 
 export {
+  GITHUB_AUTHORIZE_URL,
+  GITHUB_TOKEN_URL,
   GitHubOAuthProvider,
   createGitHubOAuthProvider,
 } from './GitHubOAuthProvider';

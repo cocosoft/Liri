@@ -2,12 +2,7 @@
  * GitHub #403：frontmatter id 与文件名不一致时以文件名为准，不产生幽灵索引/重复文件。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MemoryManagerImpl } from '@openliri/infra/memory/MemoryManager';

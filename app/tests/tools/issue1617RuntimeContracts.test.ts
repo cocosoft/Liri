@@ -40,7 +40,9 @@ function fakeTool(
   name: string,
   options: {
     outputJsonSchema?: Record<string, unknown>;
-    outputSchema?: { safeParse(data: unknown): { success: boolean; error?: unknown } };
+    outputSchema?: {
+      safeParse(data: unknown): { success: boolean; error?: unknown };
+    };
     data?: unknown;
   } = {}
 ): Tool {
@@ -85,7 +87,14 @@ describe('#1617 启动加载路径 outputJsonSchema fail-loud', () => {
       factory: new ToolFactory(),
     });
     manager.setToolLoaders([
-      () => fakeTool('ok_startup_probe', { outputJsonSchema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] } }),
+      () =>
+        fakeTool('ok_startup_probe', {
+          outputJsonSchema: {
+            type: 'object',
+            properties: { ok: { type: 'boolean' } },
+            required: ['ok'],
+          },
+        }),
     ]);
     expect(() => manager.loadBuiltinTools()).not.toThrow();
     expect(manager.getTool('ok_startup_probe')).toBeDefined();
@@ -149,19 +158,15 @@ describe('#1617 出参校验 fail-closed（ToolManager + outputJsonSchema）', (
         data: { ok: 'not-bool' },
       })
     );
-    const result = await manager.executeTool(
-      'bad_output_probe',
-      {},
-      {
+    const result = await manager.executeTool('bad_output_probe', {}, {
+      sessionId: 'issue1617-session',
+      policyContext: {
+        userId: 'u',
+        userRole: 'owner',
         sessionId: 'issue1617-session',
-        policyContext: {
-          userId: 'u',
-          userRole: 'owner',
-          sessionId: 'issue1617-session',
-          permissionAuthorized: true,
-        },
-      } as never
-    );
+        permissionAuthorized: true,
+      },
+    } as never);
     expect(result.success).toBe(false);
     expect(result.failureKind).toBe('tool_error');
     expect(result.metadata?.errorCode).toBe(TOOL_OUTPUT_SCHEMA_ERROR_CODE);
@@ -184,28 +189,23 @@ describe('#1617 出参校验 fail-closed（ToolManager + outputJsonSchema）', (
         data: { ok: true },
       })
     );
-    const result = await manager.executeTool(
-      'ok_output_probe',
-      {},
-      {
+    const result = await manager.executeTool('ok_output_probe', {}, {
+      sessionId: 'issue1617-session',
+      policyContext: {
+        userId: 'u',
+        userRole: 'owner',
         sessionId: 'issue1617-session',
-        policyContext: {
-          userId: 'u',
-          userRole: 'owner',
-          sessionId: 'issue1617-session',
-          permissionAuthorized: true,
-        },
-      } as never
-    );
+        permissionAuthorized: true,
+      },
+    } as never);
     expect(result.success).not.toBe(false);
   });
 });
 
 describe('#1617 模型可见 schema 不丢约束', () => {
   it('buildToolDefinitions 保留 input_schema.oneOf 与 output_schema', async () => {
-    const { buildToolDefinitions } = await import(
-      '@openliri/tool/toolDefinitions'
-    );
+    const { buildToolDefinitions } =
+      await import('@openliri/tool/toolDefinitions');
     const defs = buildToolDefinitions([
       {
         name: 'file_edit',
@@ -219,11 +219,17 @@ describe('#1617 模型可见 schema 不丢约束', () => {
             new_string: { type: 'string' },
           },
           required: ['file_path'],
-          oneOf: [{ required: ['patch'] }, { required: ['old_string', 'new_string'] }],
+          oneOf: [
+            { required: ['patch'] },
+            { required: ['old_string', 'new_string'] },
+          ],
         },
         output_schema: {
           type: 'object',
-          properties: { filePath: { type: 'string' }, replaced: { type: 'boolean' } },
+          properties: {
+            filePath: { type: 'string' },
+            replaced: { type: 'boolean' },
+          },
           required: ['filePath', 'replaced'],
         },
       },
@@ -235,6 +241,9 @@ describe('#1617 模型可见 schema 不丢约束', () => {
       };
     };
     expect(Array.isArray(fn.function.parameters.oneOf)).toBe(true);
-    expect((fn as unknown as { function: { output_schema?: unknown } }).function.output_schema).toBeDefined();
+    expect(
+      (fn as unknown as { function: { output_schema?: unknown } }).function
+        .output_schema
+    ).toBeDefined();
   });
 });

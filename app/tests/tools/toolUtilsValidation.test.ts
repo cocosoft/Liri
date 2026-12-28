@@ -175,7 +175,9 @@ describe('ToolUtils 参数校验口径统一', () => {
       valid: false,
       error: 'Invalid value for parameter config.mode: expected one of a, b',
     });
-    expect(ToolUtils.validateParamValue(config, { mode: 'a', extra: 1 })).toEqual({
+    expect(
+      ToolUtils.validateParamValue(config, { mode: 'a', extra: 1 })
+    ).toEqual({
       valid: false,
       error: 'Unknown property for parameter config: extra',
     });

@@ -24,6 +24,7 @@ import { resolveTempDir } from '@openliri/infra/environment';
 import { videoProcessor } from '@openliri/infra/media/video/VideoProcessor';
 import { sendApiError, MAX_HTTP_BODY_BYTES } from './handler-utils';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
+import { SUBTITLE_CACHE_TTL_MS } from '@openliri/infra/constants';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 
 /** 支持的媒体文件扩展名 */
@@ -49,7 +50,7 @@ const SUPPORTED_VIDEO_EXTS = new Set([
 ]);
 
 /** 字幕结果缓存 TTL（30 分钟） */
-export const SUBTITLE_CACHE_TTL_MS = 30 * 60 * 1000;
+export { SUBTITLE_CACHE_TTL_MS };
 /** 字幕结果缓存最大条目数 */
 export const MAX_SUBTITLE_CACHE_ENTRIES = 100;
 

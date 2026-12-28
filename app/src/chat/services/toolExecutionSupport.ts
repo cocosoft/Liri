@@ -136,7 +136,8 @@ export const MANAGED_MEDIA_PATH_TOOLS = new Set([
 ]);
 
 /** O3-2（2026-09-24「会话暴露问题分析与优化方案」§五）：工具单次执行耗时告警阈值默认值（ms） */
-export const DEFAULT_SLOW_TOOL_WARN_MS = 15_000;
+import { DEFAULT_SLOW_TOOL_WARN_MS } from '@openliri/infra/constants';
+export { DEFAULT_SLOW_TOOL_WARN_MS };
 
 /**
  * O3-2：工具耗时告警阈值（ms）。
@@ -438,4 +439,3 @@ export interface ToolExecutionDeps {
     reason?: string;
   }>;
 }
-

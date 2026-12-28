@@ -10,7 +10,10 @@ import {
 import { ToolRegistry } from '../../src/tools/ToolRegistry';
 import type { Tool } from '../../src/tools/types/Tool';
 
-function fakeTool(name: string, outputJsonSchema?: Record<string, unknown>): Tool {
+function fakeTool(
+  name: string,
+  outputJsonSchema?: Record<string, unknown>
+): Tool {
   return {
     name,
     description: 'probe',
@@ -45,15 +48,16 @@ describe('loadTools 出参 schema fail-loud', () => {
     expect(registry.getTool('bad_probe_tool')).toBeUndefined();
 
     expect(() =>
-      registry.registerTool(
-        fakeTool('ok_probe_tool', { type: 'string' }),
-        { strictOutputSchema: true }
-      )
+      registry.registerTool(fakeTool('ok_probe_tool', { type: 'string' }), {
+        strictOutputSchema: true,
+      })
     ).not.toThrow();
     expect(registry.getTool('ok_probe_tool')).toBeDefined();
 
     // 默认兼容路径仍允许无 schema 的动态桩工具
-    expect(() => registry.registerTool(fakeTool('compat_probe_tool'))).not.toThrow();
+    expect(() =>
+      registry.registerTool(fakeTool('compat_probe_tool'))
+    ).not.toThrow();
   });
 
   it('已声明 outputJsonSchema ⇒ 正常加载；真实内置工具全部通过', () => {
@@ -62,10 +66,7 @@ describe('loadTools 出参 schema fail-loud', () => {
         () => fakeTool('ok_probe_tool', { type: 'string' }),
       ])
     ).toHaveLength(1);
-    const builtins = loadTools(
-      new ToolFactory(),
-      getAllBuiltinToolLoaders()
-    );
+    const builtins = loadTools(new ToolFactory(), getAllBuiltinToolLoaders());
     expect(builtins.length).toBeGreaterThan(50);
   });
 });

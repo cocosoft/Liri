@@ -46,8 +46,8 @@ describe('评价输出结构化信封解析（统一 evaluator seam）', () => {
   });
 
   it('extractFirstJsonObject 容忍字符串内的花括号与转义引号', () => {
-    expect(
-      extractFirstJsonObject('prefix {"a":"}{","b":1} suffix')
-    ).toBe('{"a":"}{","b":1}');
+    expect(extractFirstJsonObject('prefix {"a":"}{","b":1} suffix')).toBe(
+      '{"a":"}{","b":1}'
+    );
   });
 });

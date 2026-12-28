@@ -42,7 +42,11 @@ function renderMemory(id: string, content: string, updatedAt: string): string {
 }
 
 afterEach(async () => {
-  while (stores.length > 0) await stores.pop()!.close().catch(() => {});
+  while (stores.length > 0)
+    await stores
+      .pop()!
+      .close()
+      .catch(() => {});
   while (dirs.length > 0) {
     try {
       rmSync(dirs.pop()!, { recursive: true, force: true });
@@ -69,8 +73,16 @@ describe('同 id 多目录重复文件（#166）', () => {
       renderMemory('dup', 'session 新副本', '2026-03-01T00:00:00.000Z'),
       'utf-8'
     );
-    utimesSync(globalPath, new Date('2026-01-02T00:00:00.000Z'), new Date('2026-01-02T00:00:00.000Z'));
-    utimesSync(sessionPath, new Date('2026-03-01T00:00:00.000Z'), new Date('2026-03-01T00:00:00.000Z'));
+    utimesSync(
+      globalPath,
+      new Date('2026-01-02T00:00:00.000Z'),
+      new Date('2026-01-02T00:00:00.000Z')
+    );
+    utimesSync(
+      sessionPath,
+      new Date('2026-03-01T00:00:00.000Z'),
+      new Date('2026-03-01T00:00:00.000Z')
+    );
 
     expect(await store.listMemories()).toEqual(['dup']);
     expect((await store.readMemory('dup'))?.content).toBe('session 新副本');
@@ -87,8 +99,16 @@ describe('同 id 多目录重复文件（#166）', () => {
     const sessionPath = join(dir, 'sessions', 's2', 'dup2.md');
     mkdirSync(join(dir, 'global'), { recursive: true });
     mkdirSync(join(dir, 'sessions', 's2'), { recursive: true });
-    writeFileSync(globalPath, renderMemory('dup2', 'global', '2026-01-02T00:00:00.000Z'), 'utf-8');
-    writeFileSync(sessionPath, renderMemory('dup2', 'session', '2026-03-01T00:00:00.000Z'), 'utf-8');
+    writeFileSync(
+      globalPath,
+      renderMemory('dup2', 'global', '2026-01-02T00:00:00.000Z'),
+      'utf-8'
+    );
+    writeFileSync(
+      sessionPath,
+      renderMemory('dup2', 'session', '2026-03-01T00:00:00.000Z'),
+      'utf-8'
+    );
 
     expect(await store.archiveMemory('dup2')).toBe(true);
     expect(existsSync(globalPath)).toBe(false);

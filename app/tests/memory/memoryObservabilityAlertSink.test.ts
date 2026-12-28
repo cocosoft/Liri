@@ -15,9 +15,7 @@ import { createMemoryMetadata } from '@openliri/infra/memory/types/MemoryMetadat
 
 const dirs: string[] = [];
 
-function snapshot(
-  rejectedSecrets: number
-): MemoryObservabilitySnapshot {
+function snapshot(rejectedSecrets: number): MemoryObservabilitySnapshot {
   return {
     reads: { total: 0, hits: 0, misses: 0 },
     writes: {

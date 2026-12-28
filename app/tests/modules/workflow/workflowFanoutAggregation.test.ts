@@ -229,7 +229,10 @@ describe('workflow template forEach.aggregate', () => {
           name: 'Map',
           type: 'auto',
           tool: 'x',
-          forEach: { ref: 'steps.list.output.items', aggregate: { mode: 'bogus' } },
+          forEach: {
+            ref: 'steps.list.output.items',
+            aggregate: { mode: 'bogus' },
+          },
         },
       ]).ok
     ).toBe(false);

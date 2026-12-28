@@ -7,6 +7,8 @@
 import type { CommandContext, CommandResult } from '@modules/commands';
 import {
   AuthorizationCodeFlow,
+  GITHUB_AUTHORIZE_URL,
+  GITHUB_TOKEN_URL,
   OAuthClient,
   createOAuthProviderStore,
   type OAuthAuthResult,
@@ -87,9 +89,8 @@ export async function executeLogin(
 }
 
 function writeToContext(context: CommandContext, text: string): void {
-  const output = (
-    context as { output?: { write?: (chunk: string) => void } }
-  ).output;
+  const output = (context as { output?: { write?: (chunk: string) => void } })
+    .output;
   if (output && typeof output.write === 'function') {
     output.write(text);
   } else {
@@ -143,8 +144,7 @@ async function executeOAuthLogin(
   }
 
   try {
-    const redirectUri =
-      oauthConfig.redirectUri || DEFAULT_OAUTH_REDIRECT_URI;
+    const redirectUri = oauthConfig.redirectUri || DEFAULT_OAUTH_REDIRECT_URI;
     const flow = new AuthorizationCodeFlow(oauthConfig);
     const { authorizeUrl, state, codeVerifier } = flow.getAuthorizationUrl({
       redirectUri,
@@ -290,7 +290,6 @@ async function performLogin(params: LoginParams): Promise<LoginResult> {
   };
 }
 
-
 /**
  * 按 provider 解析 OAuth 配置：env 优先，否则读取 OAuthProviderStore 的 configured provider。
  * 未知 provider 或缺少 clientId 返回 null，由调用方给出明确错误。
@@ -310,11 +309,9 @@ export function resolveOAuthLoginConfig(
     : ['openid', 'email', 'profile'];
   return {
     authorizeUrl: isGithub
-      ? 'https://github.com/login/oauth/authorize'
+      ? GITHUB_AUTHORIZE_URL
       : `${GOOGLE_ACCOUNTS_BASE_URL}/o/oauth2/v2/auth`,
-    tokenUrl: isGithub
-      ? 'https://github.com/login/oauth/access_token'
-      : `${GOOGLE_OAUTH2_BASE_URL}/token`,
+    tokenUrl: isGithub ? GITHUB_TOKEN_URL : `${GOOGLE_OAUTH2_BASE_URL}/token`,
     profileUrl: isGithub
       ? `${GITHUB_API_BASE}/user`
       : `${GOOGLE_API_BASE_URL}/oauth2/v3/userinfo`,

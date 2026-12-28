@@ -197,8 +197,6 @@ describe('共享目录同步：frontmatter 内的密钥同样拒收（#93）', (
     });
 
     expect(ok).toBe(false);
-    expect(readFileSync(join(shared, 'fm3.md'), 'utf-8')).toContain(
-      '远端干净'
-    );
+    expect(readFileSync(join(shared, 'fm3.md'), 'utf-8')).toContain('远端干净');
   });
 });

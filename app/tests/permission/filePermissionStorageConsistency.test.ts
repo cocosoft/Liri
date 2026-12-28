@@ -111,9 +111,9 @@ describe('FilePermissionStorage 一致性（issue #190）', () => {
     try {
       await expect(storage.saveRule(makeRule('r2'))).rejects.toThrow();
       expect(readFileSync(rulesPath, 'utf8')).toBe(original);
-      expect(
-        readdirSync(dir).filter((name) => name.endsWith('.tmp'))
-      ).toEqual([]);
+      expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual(
+        []
+      );
     } finally {
       renameSpy.mockRestore();
     }

@@ -347,3 +347,18 @@ export function buildUserAgent(purpose: string): string {
 
 /** @kind A */
 export const CLIENT_ID = 'liri_client';
+
+/** 记忆写锁默认等待超时（毫秒）。 @kind B */
+export const MEMORY_WRITE_LOCK_DEFAULT_TIMEOUT_MS = 5000;
+
+/** 记忆写锁默认轮询间隔（毫秒）。 @kind B */
+export const MEMORY_WRITE_LOCK_DEFAULT_POLL_MS = 25;
+
+/** 记忆写锁陈旧锁阈值（毫秒）。 @kind B */
+export const MEMORY_WRITE_LOCK_DEFAULT_STALE_MS = 30000;
+
+/** 记忆批量写失败退避基数（毫秒）。 @kind B */
+export const MEMORY_BATCH_RETRY_BASE_DELAY_MS = 1000;
+
+/** 记忆批量写失败退避上限（毫秒）。 @kind B */
+export const MEMORY_BATCH_RETRY_MAX_DELAY_MS = 30_000;

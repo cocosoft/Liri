@@ -309,7 +309,7 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
           key: `evt-${event.seq}-route`,
           kind: "system",
           time: event.time,
-          title: `路由决策：${d.mode ?? "?"}`,
+          title: i18n.t("logs.routeDecisionTitle", { mode: d.mode ?? "?" }),
           content: lines.join("\n"),
         });
         break;

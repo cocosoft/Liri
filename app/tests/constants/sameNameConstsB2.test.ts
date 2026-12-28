@@ -305,7 +305,7 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
       expect(src).not.toMatch(/const MAX_STATUS_CHARS =/);
       expect(src).toContain(imp);
     }
-    const mgr = read('src/ai/local/llama/LlamaCppServerManager.ts');
+    const mgr = read('src/ai/local/llama/llamaCppSupport.ts');
     expect(mgr).toMatch(
       /export const LLAMACPP_PROVIDER_TYPE = 'llamacpp' as const;/
     );
@@ -345,7 +345,7 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     const stores: Array<[string, string, string]> = [
       ['src/workspace/TaskStore.ts', 'TASKS_TABLE_NAME', "'tasks'"],
       [
-        'src/workspace/projectItemStoreSupport.ts',
+        'src/workspace/ProjectItemStore.ts',
         'PROJECT_ITEMS_TABLE_NAME',
         "'project_items'",
       ],
@@ -521,7 +521,7 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
         '20 * 1024 * 1024',
       ],
       [
-        '../client/src/components/ChatArea/ChatInput.tsx',
+        '../client/src/components/ChatArea/useChatInputAttachments.ts',
         'CHAT_INPUT_ATTACHMENT_MAX_FILE_SIZE',
         '20 * 1024 * 1024',
       ],
@@ -1187,7 +1187,9 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
       'return BINARY_EXTENSIONS.has(ext);'
     );
     // knowledge-handlers.ts：原**两处函数级同名副本**⇒ 合一为模块级单一真源
-    const kh = read('src/infrastructure/http/handlers/knowledgeHandlerSupport.ts');
+    const kh = read(
+      'src/infrastructure/http/handlers/knowledgeHandlerSupport.ts'
+    );
     expect(kh).toContain(
       'const KNOWLEDGE_CONVERT_BINARY_EXTENSIONS = new Set(['
     );
@@ -1513,8 +1515,8 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
       // 2026-12-06（Phase 0）：UUID→model_id 解析收敛到 `resolveModelIdentifier`，
       // chat-handlers 不再直接使用 UUID_RE ⇒ 消费文件随之迁移（单一真源约束不变）。
       'src/ai/models/resolveModelIdentifier.ts',
-      'src/ai/modelRouter.ts',
-      'src/session/key/LegacyKeyAdapter.ts',
+      'src/ai/modelRouterBase.ts',
+      '../packages/service/src/session/key/LegacyKeyAdapter.ts',
     ];
     for (const rel of consumers) {
       const src = read(rel);
@@ -1533,7 +1535,7 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     expect(fal).not.toMatch(/(^|[^_A-Za-z])const MAX_POLL_TIME\s*=/);
     expect(fal).toContain('const FAL_POLL_TIME = 5 * 60 * 1000;');
     expect(fal).toContain('while (Date.now() - startTime < FAL_POLL_TIME) {');
-    const oai = read('src/ai/providers/OpenAIProvider.ts');
+    const oai = read('src/ai/providers/openAIProviderMedia.ts');
     expect(oai).not.toMatch(/(^|[^_A-Za-z])const MAX_POLL_TIME\s*=/);
     expect(oai).toContain('const SILICONFLOW_POLL_TIME = 30 * 60 * 1000;');
     expect(oai).toContain('const OPENAI_POLL_TIME = 5 * 60 * 1000;');

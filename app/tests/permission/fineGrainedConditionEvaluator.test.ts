@@ -97,9 +97,7 @@ beforeEach(() => {
 describe('细粒度权限条件求值安全（issue #114）', () => {
   test('恶意 JS 条件不执行：不设置全局标记，规则不匹配', async () => {
     state.rules = [
-      rule(
-        '(()=>{globalThis.__liri_eval_pwned = true; return true;})()'
-      ),
+      rule('(()=>{globalThis.__liri_eval_pwned = true; return true;})()'),
     ];
     const manager = new FineGrainedPermissionManager(fakeStorage);
 

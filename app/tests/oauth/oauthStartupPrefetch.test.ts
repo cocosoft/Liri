@@ -63,9 +63,7 @@ describe('OAuthStartup 预加载写入 TokenManager（issue #1105）', () => {
       (startup as unknown as StartupInternals).storage = storage;
       const result = await startup.prefetch();
       expect(result.tokensLoaded).toBe(1);
-      expect(manager.getCachedToken('active')?.accessToken).toBe(
-        'active-at'
-      );
+      expect(manager.getCachedToken('active')?.accessToken).toBe('active-at');
       expect(manager.getCachedToken('expired')).toBeUndefined();
     } finally {
       internals.storage = originalStorage;

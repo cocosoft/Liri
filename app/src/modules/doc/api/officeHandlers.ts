@@ -18,16 +18,13 @@ import { CalendarError } from '@openliri/office/calendar/CalendarError';
 import { DocError } from '@openliri/office/doc/DocError';
 import { MailError } from '@openliri/office/mail/MailError';
 import {
+  MAX_JSON_BODY_BYTES,
+  MAX_UPLOAD_BODY_BYTES,
   mapDocExportFailureToHttp,
   extractCalendarRouteId,
 } from './officeCoreHelpers';
 
 const logger = getLogger('doc:api');
-
-/** G-15：JSON 请求体大小上限（office 接口均为小型配置/事件数据） */
-const MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;
-/** G-15：文件上传 body 大小上限（docx 等文档） */
-const MAX_UPLOAD_BODY_BYTES = 50 * 1024 * 1024;
 
 /**
  * 读取 HTTP 请求体（JSON 文本，带大小上限防内存 DoS）

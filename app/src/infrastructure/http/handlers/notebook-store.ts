@@ -50,14 +50,14 @@ export const SNAPSHOT_DIR_NAME = '.snapshots';
 export const TRASH_DIR_NAME = '.trash';
 export const MAX_SNAPSHOTS_PER_NOTE = 20;
 export const SAFE_ID_PATTERN = /^[A-Za-z0-9-]+$/;
-export const NOTE_SOURCES = new Set([
+export const NOTE_SOURCE_VALUES = new Set([
   'manual',
   'quick-note',
   'chat-save',
   'auto-memory',
   'import',
 ]);
-export const NOTE_SCOPES = new Set(['user', 'workspace', 'session']);
+export const NOTE_SCOPE_VALUES = new Set(['user', 'workspace', 'session']);
 export const NOTE_AUDIT_FILE = 'notes-audit.log';
 
 export const logger = getLogger('http:notebookHandlers');
@@ -255,9 +255,6 @@ export function parseFrontmatterFields(
   flushPending();
   return fields;
 }
-
-export const MAX_NOTE_TAGS = 20;
-export const MAX_TAG_LENGTH = 32;
 
 export function normalizeNoteTags(raw: unknown): string[] {
   return normalizeNoteTagValues(raw);
@@ -1130,7 +1127,7 @@ export function parseNoteListOptions(url: string | undefined): NoteListOptions {
   const scopeRaw = parsedUrl.searchParams.get('scope');
   let scope: NoteScope | undefined;
   if (scopeRaw !== null && scopeRaw !== '') {
-    if (!NOTE_SCOPES.has(scopeRaw)) {
+    if (!NOTE_SCOPE_VALUES.has(scopeRaw)) {
       throw new MarkdownNoteError(`Invalid scope: ${scopeRaw}`, 400);
     }
     scope = scopeRaw as NoteScope;

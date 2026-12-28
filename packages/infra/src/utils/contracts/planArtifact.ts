@@ -12,6 +12,7 @@
 export const PLAN_ARTIFACT_STATUSES = [
   'pending_review',
   'revision_requested',
+  'rejected',
   'approved',
 ] as const;
 
@@ -27,6 +28,8 @@ export interface PlanArtifactRevision {
   approvedAt?: number;
   feedback?: string;
   feedbackAt?: number;
+  rejectionReason?: string;
+  rejectedAt?: number;
 }
 
 /** 计划产物（决策完备的 Markdown 计划 + 修订轮次 + 审阅状态 + 历史） */
@@ -42,6 +45,9 @@ export interface PlanArtifact {
   /** 用户请求修订时的反馈（status=revision_requested 时给出） */
   feedback?: string;
   feedbackAt?: number;
+  /** 用户明确拒绝计划的原因（status=rejected 时给出） */
+  rejectionReason?: string;
+  rejectedAt?: number;
   /** 之前各版本的快照（最多保留 MAX_PLAN_ARTIFACT_HISTORY 条） */
   history?: PlanArtifactRevision[];
 }
@@ -83,6 +89,19 @@ function parseRevisionSnapshot(raw: unknown): PlanArtifactRevision | undefined {
   ) {
     return undefined;
   }
+  if (
+    record.rejectionReason !== undefined &&
+    typeof record.rejectionReason !== 'string'
+  ) {
+    return undefined;
+  }
+  if (
+    record.rejectedAt !== undefined &&
+    (typeof record.rejectedAt !== 'number' ||
+      !Number.isFinite(record.rejectedAt))
+  ) {
+    return undefined;
+  }
   return {
     markdown: record.markdown,
     ...(record.title !== undefined ? { title: record.title } : {}),
@@ -97,6 +116,12 @@ function parseRevisionSnapshot(raw: unknown): PlanArtifactRevision | undefined {
       : {}),
     ...(record.feedbackAt !== undefined
       ? { feedbackAt: record.feedbackAt as number }
+      : {}),
+    ...(record.rejectionReason !== undefined
+      ? { rejectionReason: record.rejectionReason as string }
+      : {}),
+    ...(record.rejectedAt !== undefined
+      ? { rejectedAt: record.rejectedAt as number }
       : {}),
   };
 }
@@ -143,6 +168,19 @@ export function resolvePlanArtifactFromMetadata(
   ) {
     return undefined;
   }
+  if (
+    record.rejectionReason !== undefined &&
+    typeof record.rejectionReason !== 'string'
+  ) {
+    return undefined;
+  }
+  if (
+    record.rejectedAt !== undefined &&
+    (typeof record.rejectedAt !== 'number' ||
+      !Number.isFinite(record.rejectedAt))
+  ) {
+    return undefined;
+  }
   let history: PlanArtifactRevision[] | undefined;
   if (record.history !== undefined) {
     if (!Array.isArray(record.history)) return undefined;
@@ -170,6 +208,12 @@ export function resolvePlanArtifactFromMetadata(
     ...(record.feedbackAt !== undefined
       ? { feedbackAt: record.feedbackAt as number }
       : {}),
+    ...(record.rejectionReason !== undefined
+      ? { rejectionReason: record.rejectionReason as string }
+      : {}),
+    ...(record.rejectedAt !== undefined
+      ? { rejectedAt: record.rejectedAt as number }
+      : {}),
     ...(history !== undefined ? { history } : {}),
   };
 }
@@ -196,6 +240,12 @@ export function nextPlanArtifactSubmission(
           : {}),
         ...(previous.feedbackAt !== undefined
           ? { feedbackAt: previous.feedbackAt }
+          : {}),
+        ...(previous.rejectionReason !== undefined
+          ? { rejectionReason: previous.rejectionReason }
+          : {}),
+        ...(previous.rejectedAt !== undefined
+          ? { rejectedAt: previous.rejectedAt }
           : {}),
       }
     : undefined;
@@ -239,6 +289,33 @@ export function requestPlanArtifactRevision(
     status: 'revision_requested',
     feedback: trimmed,
     feedbackAt: now,
+  } satisfies PlanArtifact;
+  return true;
+}
+
+/**
+ * 明确拒绝计划产物：仅对待审/已请求修订的产物生效；写入拒绝原因并置 rejected。
+ * 已批准/已拒绝产物不被覆盖。
+ */
+export function rejectPlanArtifact(
+  metadata: Record<string, unknown>,
+  reason?: string,
+  now: number = Date.now()
+): boolean {
+  const current = resolvePlanArtifactFromMetadata(metadata);
+  if (
+    !current ||
+    (current.status !== 'pending_review' &&
+      current.status !== 'revision_requested')
+  ) {
+    return false;
+  }
+  const trimmed = reason?.trim();
+  metadata.planArtifact = {
+    ...current,
+    status: 'rejected',
+    rejectedAt: now,
+    ...(trimmed ? { rejectionReason: trimmed } : {}),
   } satisfies PlanArtifact;
   return true;
 }

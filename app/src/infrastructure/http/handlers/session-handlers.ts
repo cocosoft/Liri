@@ -1506,6 +1506,31 @@ export async function handleUpdateSessionMeta(
       planRevisionFeedback = trimmed;
     }
 
+    // #1618：明确拒绝当前计划产物（写 rejectionReason 并置 rejected；不能与切 do 同传）
+    let planRejectionReason: string | undefined;
+    if (data.plan_rejection_reason !== undefined) {
+      if (typeof data.plan_rejection_reason !== 'string') {
+        sendBadRequest(res, 'plan_rejection_reason must be a string');
+        return;
+      }
+      const trimmed = data.plan_rejection_reason.trim();
+      if (trimmed.length > 4000) {
+        sendBadRequest(
+          res,
+          'plan_rejection_reason must be at most 4000 characters'
+        );
+        return;
+      }
+      if (data.work_mode === 'do') {
+        sendBadRequest(
+          res,
+          'plan_rejection_reason cannot be combined with work_mode "do"'
+        );
+        return;
+      }
+      planRejectionReason = trimmed;
+    }
+
     // P0-1（2026-11-05）：会话工作区**重新定位**（工作区被删后的一键恢复入口）。
     // 边界校验 fail loud（同 work_mode / tool_profile 口径）：只接受绝对路径 + 已存在目录。
     // 2026-12-05：`null` = 清除会话覆盖（回落到项目目录 / 裸会话兜底），属合法入参。
@@ -1586,6 +1611,9 @@ export async function handleUpdateSessionMeta(
       workMode: data.work_mode as 'plan' | 'do' | undefined,
       ...(planRevisionFeedback !== undefined
         ? { planRevisionFeedback }
+        : {}),
+      ...(planRejectionReason !== undefined
+        ? { planRejectionReason }
         : {}),
       autonomy: data.autonomy as 'interactive' | 'demand' | undefined,
       toolProfile: data.tool_profile as string[] | undefined,

@@ -18,6 +18,7 @@ function isValidStatus(value: unknown): boolean {
   return (
     value === "pending_review" ||
     value === "revision_requested" ||
+    value === "rejected" ||
     value === "approved"
   );
 }
@@ -57,6 +58,11 @@ function isValidPlanArtifact(value: unknown): value is PlanArtifact {
     (record.feedbackAt === undefined ||
       (typeof record.feedbackAt === "number" &&
         Number.isFinite(record.feedbackAt))) &&
+    (record.rejectionReason === undefined ||
+      typeof record.rejectionReason === "string") &&
+    (record.rejectedAt === undefined ||
+      (typeof record.rejectedAt === "number" &&
+        Number.isFinite(record.rejectedAt))) &&
     (record.history === undefined ||
       (Array.isArray(record.history) &&
         record.history.every((item) => isValidRevision(item))))
@@ -95,6 +101,7 @@ export default function PlanArtifactBanner({
   const [expanded, setExpanded] = useState(false);
   const [approving, setApproving] = useState(false);
   const [requesting, setRequesting] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackText, setFeedbackText] = useState("");
   const [localApprovedKey, setLocalApprovedKey] = useState<string | null>(
@@ -103,6 +110,10 @@ export default function PlanArtifactBanner({
   const [localRevision, setLocalRevision] = useState<{
     key: string;
     feedback: string;
+  } | null>(null);
+  const [localRejected, setLocalRejected] = useState<{
+    key: string;
+    reason: string;
   } | null>(null);
   const artifact = isValidPlanArtifact(planArtifact) ? planArtifact : undefined;
   const artifactKey = artifact
@@ -113,6 +124,7 @@ export default function PlanArtifactBanner({
     setExpanded(false);
     setLocalApprovedKey(null);
     setLocalRevision(null);
+    setLocalRejected(null);
     setFeedbackOpen(false);
     setFeedbackText("");
   }, [artifactKey]);
@@ -121,18 +133,34 @@ export default function PlanArtifactBanner({
 
   const localRevisionMatches =
     localRevision !== null && localRevision.key === artifactKey;
+  const localRejectedMatches =
+    localRejected !== null && localRejected.key === artifactKey;
   const approved =
     artifact.status === "approved" || localApprovedKey === artifactKey;
+  const rejected =
+    !approved &&
+    (localRejectedMatches || artifact.status === "rejected");
   const revisionRequested =
     !approved &&
+    !rejected &&
     (localRevisionMatches || artifact.status === "revision_requested");
   const feedback = localRevisionMatches
     ? localRevision.feedback
     : artifact.feedback;
+  const rejectionReason = localRejectedMatches
+    ? localRejected.reason
+    : artifact.rejectionReason;
   const title = resolvePlanArtifactTitle(artifact);
 
   const handleApprove = async () => {
-    if (!sessionId || approving || approved || revisionRequested) return;
+    if (
+      !sessionId ||
+      approving ||
+      approved ||
+      revisionRequested ||
+      rejected
+    )
+      return;
     setApproving(true);
     try {
       const ok = await sessionService.updateSessionMeta(sessionId, {
@@ -156,7 +184,7 @@ export default function PlanArtifactBanner({
   };
 
   const handleRequestRevision = async () => {
-    if (!sessionId || requesting || approved) return;
+    if (!sessionId || requesting || approved || rejected) return;
     const trimmed = feedbackText.trim();
     if (trimmed.length === 0) return;
     setRequesting(true);
@@ -182,11 +210,38 @@ export default function PlanArtifactBanner({
     }
   };
 
+  const handleReject = async () => {
+    if (!sessionId || rejecting || approved || rejected) return;
+    setRejecting(true);
+    try {
+      const reason = t("chat.planArtifactRejectedDefaultReason");
+      const ok = await sessionService.updateSessionMeta(sessionId, {
+        planRejectionReason: reason,
+      });
+      if (!ok) {
+        toastError(new Error(t("chat.planArtifactRejectFailed")));
+        return;
+      }
+      setLocalRejected({ key: artifactKey ?? "", reason });
+      setFeedbackOpen(false);
+    } catch (err) {
+      handleClientError(err, {
+        module: "components:chat:PlanArtifactBanner",
+        action: "reject",
+      });
+      toastError(new Error(t("chat.planArtifactRejectFailed")));
+    } finally {
+      setRejecting(false);
+    }
+  };
+
   const statusLabel = approved
     ? t("chat.planArtifactApproved")
-    : revisionRequested
-      ? t("chat.planArtifactRevisionRequested")
-      : t("chat.planArtifactPending");
+    : rejected
+      ? t("chat.planArtifactRejected")
+      : revisionRequested
+        ? t("chat.planArtifactRevisionRequested")
+        : t("chat.planArtifactPending");
 
   return (
     <div className="w-full px-3 pb-1">
@@ -196,21 +251,25 @@ export default function PlanArtifactBanner({
           data-status={
             approved
               ? "approved"
-              : revisionRequested
-                ? "revision_requested"
-                : "pending_review"
+              : rejected
+                ? "rejected"
+                : revisionRequested
+                  ? "revision_requested"
+                  : "pending_review"
           }
           className={`flex flex-col gap-1.5 px-4 py-2 rounded-xl border text-xs ${
             approved
               ? "bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800 text-green-700 dark:text-green-400"
-              : revisionRequested
-                ? "bg-orange-50 dark:bg-orange-900/20 border-orange-200 dark:border-orange-800 text-orange-700 dark:text-orange-400"
-                : "bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400"
+              : rejected
+                ? "bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800 text-red-700 dark:text-red-400"
+                : revisionRequested
+                  ? "bg-orange-50 dark:bg-orange-900/20 border-orange-200 dark:border-orange-800 text-orange-700 dark:text-orange-400"
+                  : "bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400"
           }`}
         >
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm shrink-0 leading-5">
-              {approved ? "✅" : revisionRequested ? "✏️" : "🗒"}
+              {approved ? "✅" : rejected ? "🚫" : revisionRequested ? "✏️" : "🗒"}
             </span>
             <span className="flex-1 min-w-0 leading-5">
               {statusLabel}
@@ -228,7 +287,7 @@ export default function PlanArtifactBanner({
                 ? t("chat.planArtifactCollapse")
                 : t("chat.planArtifactView")}
             </button>
-            {!approved && sessionId ? (
+            {!approved && !rejected && sessionId ? (
               <button
                 type="button"
                 data-testid="plan-artifact-request-revision"
@@ -242,19 +301,39 @@ export default function PlanArtifactBanner({
                 {t("chat.planArtifactRequestRevision")}
               </button>
             ) : null}
-            {!approved && !revisionRequested && sessionId ? (
-              <button
-                type="button"
-                data-testid="plan-artifact-approve"
-                onClick={handleApprove}
-                disabled={approving}
-                className="shrink-0 rounded border border-current px-1.5 py-0.5 font-medium hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {t("chat.planArtifactApprove")}
-              </button>
+            {!approved && !revisionRequested && !rejected && sessionId ? (
+              <>
+                <button
+                  type="button"
+                  data-testid="plan-artifact-approve"
+                  onClick={handleApprove}
+                  disabled={approving}
+                  className="shrink-0 rounded border border-current px-1.5 py-0.5 font-medium hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {t("chat.planArtifactApprove")}
+                </button>
+                <button
+                  type="button"
+                  data-testid="plan-artifact-reject"
+                  onClick={handleReject}
+                  disabled={rejecting}
+                  className="shrink-0 rounded border border-current px-1.5 py-0.5 font-medium hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {t("chat.planArtifactReject")}
+                </button>
+              </>
             ) : null}
           </div>
-          {revisionRequested ? (
+          {rejected ? (
+            rejectionReason ? (
+              <div
+                data-testid="plan-artifact-rejection-reason"
+                className="whitespace-pre-wrap break-words opacity-90"
+              >
+                {t("chat.planArtifactRejectedReason")}: {rejectionReason}
+              </div>
+            ) : null
+          ) : revisionRequested ? (
             <div
               data-testid="plan-artifact-feedback"
               className="whitespace-pre-wrap break-words opacity-90"
@@ -264,7 +343,7 @@ export default function PlanArtifactBanner({
           ) : !approved ? (
             <div className="opacity-80">{t("chat.planArtifactHint")}</div>
           ) : null}
-          {feedbackOpen && !approved ? (
+          {feedbackOpen && !approved && !rejected ? (
             <div className="flex flex-col gap-1.5">
               <textarea
                 data-testid="plan-artifact-feedback-input"

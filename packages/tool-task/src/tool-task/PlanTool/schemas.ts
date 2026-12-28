@@ -83,6 +83,8 @@ export const PlanArtifactRevisionSchema = z.object({
   approvedAt: z.number().optional().describe('批准时间戳（ms）'),
   feedback: z.string().optional().describe('用户修订反馈'),
   feedbackAt: z.number().optional().describe('反馈时间戳（ms）'),
+  rejectionReason: z.string().optional().describe('用户拒绝原因'),
+  rejectedAt: z.number().optional().describe('拒绝时间戳（ms）'),
 });
 
 /** #1618：计划审阅产物（Plan 模式 submit 返回） */
@@ -100,6 +102,8 @@ export const PlanArtifactSchema = z.object({
   approvedAt: z.number().optional().describe('批准时间戳（ms）'),
   feedback: z.string().optional().describe('用户请求修订的反馈'),
   feedbackAt: z.number().optional().describe('修订反馈时间戳（ms）'),
+  rejectionReason: z.string().optional().describe('用户拒绝原因'),
+  rejectedAt: z.number().optional().describe('拒绝时间戳（ms）'),
   history: z
     .array(PlanArtifactRevisionSchema)
     .optional()
@@ -215,6 +219,8 @@ export const PlanToolOutputJsonSchema: Record<string, unknown> = {
         approvedAt: { type: 'number', description: '批准时间戳（ms）' },
         feedback: { type: 'string', description: '用户请求修订的反馈' },
         feedbackAt: { type: 'number', description: '修订反馈时间戳（ms）' },
+        rejectionReason: { type: 'string', description: '用户拒绝原因' },
+        rejectedAt: { type: 'number', description: '拒绝时间戳（ms）' },
         history: {
           type: 'array',
           description: '历史修订快照（旧 → 新，最多 20 条）',
@@ -229,6 +235,8 @@ export const PlanToolOutputJsonSchema: Record<string, unknown> = {
               approvedAt: { type: 'number' },
               feedback: { type: 'string' },
               feedbackAt: { type: 'number' },
+              rejectionReason: { type: 'string' },
+              rejectedAt: { type: 'number' },
             },
             required: ['markdown', 'revision', 'status', 'submittedAt'],
           },

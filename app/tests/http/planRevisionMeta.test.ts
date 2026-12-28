@@ -98,6 +98,32 @@ describe('PATCH /v1/sessions/:id/meta plan_revision_feedback', () => {
     }
   });
 
+  test('合法 plan_rejection_reason ⇒ trim 后写入 updateSessionMeta.planRejectionReason', async () => {
+    const out = makeRes();
+    await handleUpdateSessionMeta(
+      makeCtx({ plan_rejection_reason: '  方案不可行  ' }),
+      makeReq(),
+      out.res,
+      's-1'
+    );
+    expect(out.status()).toBe(200);
+    expect(updateCalls).toHaveLength(1);
+    expect(updateCalls[0]!.planRejectionReason).toBe('方案不可行');
+  });
+
+  test('非法 plan_rejection_reason ⇒ 400；与 work_mode=do 同传 ⇒ 400', async () => {
+    for (const body of [
+      { plan_rejection_reason: 123 },
+      { plan_rejection_reason: 'x'.repeat(4001) },
+      { plan_rejection_reason: '拒绝', work_mode: 'do' },
+    ]) {
+      const out = makeRes();
+      await handleUpdateSessionMeta(makeCtx(body), makeReq(), out.res, 's-1');
+      expect(out.status()).toBe(400);
+      expect(updateCalls).toHaveLength(0);
+    }
+  });
+
   test('与 work_mode=do 同传 ⇒ 400 且不落库', async () => {
     const out = makeRes();
     await handleUpdateSessionMeta(

@@ -614,6 +614,8 @@ export class ChatStreamFinalize {
             messagePreview: routeText.slice(0, 160),
             mode: decision.mode,
             reasons: decision.reasons,
+            taskCategory: decision.taskCategory,
+            modelTaskType: decision.modelTaskType,
             complexity: decision.complexity,
             dangerousTool: decision.dangerousTool,
             planDrivenEligible: decision.planDrivenEligible,

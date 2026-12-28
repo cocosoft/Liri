@@ -395,7 +395,7 @@ export class ProjectStore {
       });
       throw e;
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 
@@ -580,7 +580,7 @@ export class ProjectStore {
       span?.setStatus({ code: SpanStatusCode.OK });
       return deleted;
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 

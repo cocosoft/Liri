@@ -111,7 +111,7 @@ export async function handleListProjects(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '获取项目列表失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }
 
@@ -208,7 +208,7 @@ export async function handleCreateProject(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '创建项目失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }
 
@@ -236,7 +236,7 @@ export async function handleGetProject(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '获取项目失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }
 
@@ -443,7 +443,7 @@ export async function handleUpdateProject(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '更新项目失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }
 
@@ -665,7 +665,7 @@ export async function handleRelocateProject(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '重新定位失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }
 
@@ -717,7 +717,7 @@ export async function handleDeleteProject(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '删除项目失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }
 
@@ -773,7 +773,7 @@ export async function handleMigrateProjects(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '迁移失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }
 
@@ -798,6 +798,6 @@ export async function handleMigrateFiles(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '文件迁移失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }

@@ -449,7 +449,7 @@ export class CouncilOrchestrator {
       span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 

@@ -143,7 +143,13 @@ export interface ToolSchema {
    * - 标量 ⇒ 不带 `properties` / `items`。
    */
   output_schema: {
-    type: 'object' | 'array' | 'string' | 'number' | 'boolean';
+    type:
+      | 'object'
+      | 'array'
+      | 'string'
+      | 'number'
+      | 'boolean'
+      | Array<'object' | 'array' | 'string' | 'number' | 'boolean'>;
     properties?: Record<string, unknown>;
     items?: Record<string, unknown>;
     description?: string;
@@ -274,16 +280,26 @@ function resolveToolOutputSchema(
 ): ToolSchema['output_schema'] {
   // 优先取 `getInfo()` 快照（懒加载工具未解包也能读到），其次取实例字段
   const declared = info.outputJsonSchema ?? tool.outputJsonSchema;
-  const isObjectSchema =
-    declared?.type === 'object' &&
-    typeof declared.properties === 'object' &&
-    declared.properties !== null;
-  const isArraySchema = declared?.type === 'array';
-  const isScalarSchema =
-    declared?.type === 'string' ||
-    declared?.type === 'number' ||
-    declared?.type === 'boolean';
-  if (declared && (isObjectSchema || isArraySchema || isScalarSchema)) {
+  const rawType = declared?.type;
+  const types = Array.isArray(rawType)
+    ? rawType
+    : rawType !== undefined
+      ? [rawType]
+      : [];
+  const supported = new Set([
+    'object',
+    'array',
+    'string',
+    'number',
+    'boolean',
+  ]);
+  const validTypes =
+    types.length > 0 &&
+    types.every((type) => typeof type === 'string' && supported.has(type));
+  const objectShapeValid =
+    !types.includes('object') ||
+    (typeof declared?.properties === 'object' && declared.properties !== null);
+  if (declared && validTypes && objectShapeValid) {
     return declared as ToolSchema['output_schema'];
   }
   return genericOutputSchema();

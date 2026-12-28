@@ -42,6 +42,7 @@ import { triggerBlobDownload } from "../../utils/exportMessage";
 import { isInsidePanel } from "./sidebarPanelHitTest";
 import { createSessionSidebarMenuActions } from "./sessionSidebarMenuActions";
 import { isSessionVisibleInFilter } from "../../utils/sessionVisibility";
+import { nextActiveReadMarker } from "../../utils/sessionReadSync";
 import SessionListItem from "./SessionListItem";
 import TemporarySessionToggle from "./TemporarySessionToggle";
 import { useDreamSessionIds } from "./useDreamSessionIds";
@@ -98,6 +99,36 @@ function SessionHistorySidebar({
   // U-04（2026-10-19）：会话级实时状态（非当前会话也要可见）
   const streamControllers = useChatStore((s) => s.streamControllers);
   const pausedStreams = useChatStore((s) => s.pausedStreams);
+  const lastActiveMessageId = useChatStore(
+    (s) => s.messages[s.messages.length - 1]?.id ?? null,
+  );
+  const activeSessionId = currentSession?.id;
+  const activeIsStreaming = activeSessionId
+    ? Boolean(streamControllers[activeSessionId] || pausedStreams[activeSessionId])
+    : false;
+  const activeReadMarkerRef = useRef<string | null>(null);
+  // 2026-12-28 Issue #1723：阅读中的活跃会话在新消息/流式结束后自动 markRead，
+  // 避免侧栏因 updatedAt > lastReadAt 在阅读期间显示未读徽标。
+  useEffect(() => {
+    const result = nextActiveReadMarker(activeReadMarkerRef.current, {
+      sessionId: activeSessionId,
+      lastMessageId: lastActiveMessageId,
+      isStreaming: activeIsStreaming,
+    });
+    activeReadMarkerRef.current = result.marker;
+    if (!result.shouldMarkRead || !activeSessionId) return;
+    void sessionService.markRead(activeSessionId).catch((err: unknown) => {
+      handleClientError(
+        err,
+        {
+          module: "ui:session-sidebar",
+          action: "markReadActive",
+          meta: { sessionId: activeSessionId },
+        },
+        "warn",
+      );
+    });
+  }, [activeSessionId, activeIsStreaming, lastActiveMessageId]);
 
   // Task 3-3（可选）：会话列表的活动定时任务标识（共享 store，单一轮询）
   const sessionCronTasks = useCronActivityTasks();

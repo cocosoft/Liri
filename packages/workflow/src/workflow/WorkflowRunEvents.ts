@@ -200,6 +200,10 @@ function toStepEnd(
       synthesized: info.synthesized === true ? true : undefined,
       error: info.error,
       attempts: info.attempts,
+      iterations:
+        info.iterations && info.iterations.length > 0
+          ? info.iterations.map((iteration) => ({ ...iteration }))
+          : undefined,
     }),
   };
 }

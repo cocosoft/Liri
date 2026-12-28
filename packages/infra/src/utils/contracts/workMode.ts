@@ -25,3 +25,69 @@ export function isWorkMode(value: unknown): value is WorkMode {
     typeof value === 'string' && (WORK_MODES as readonly string[]).includes(value)
   );
 }
+
+/**
+ * 从工具执行上下文中提取 workMode（`policyContext.workMode` 优先，其次顶层 `workMode`）。
+ * 供 ToolManager / SubAgentEngine / 内层嵌套工具共用同一口径（CS01）。
+ */
+export function resolveWorkModeFromContext(
+  context: unknown
+): WorkMode | undefined {
+  if (!context || typeof context !== 'object') return undefined;
+  const record = context as {
+    workMode?: unknown;
+    policyContext?: { workMode?: unknown };
+  };
+  const raw = record.policyContext?.workMode ?? record.workMode;
+  return isWorkMode(raw) ? raw : undefined;
+}
+
+/** 从会话 metadata 中读取 workMode（唯一归一化口径，CS01） */
+export function resolveWorkModeFromMetadata(
+  metadata: unknown
+): WorkMode | undefined {
+  if (!metadata || typeof metadata !== 'object') return undefined;
+  const raw = (metadata as { workMode?: unknown }).workMode;
+  return isWorkMode(raw) ? raw : undefined;
+}
+
+/** 会话侧 workMode 解析器（由 app 组合根注册；避免每个调用方各自读取会话存储） */
+export type SessionWorkModeResolver = (
+  sessionId?: string
+) => WorkMode | undefined;
+
+let sessionWorkModeResolver: SessionWorkModeResolver | null = null;
+
+/** 注册/注销会话 workMode 解析器（测试隔离传 null） */
+export function registerSessionWorkModeResolver(
+  resolver: SessionWorkModeResolver | null
+): void {
+  sessionWorkModeResolver = resolver;
+}
+
+/** 解析会话当前 workMode（未注册解析器 ⇒ undefined，保持既有行为） */
+export function resolveSessionWorkMode(
+  sessionId?: string
+): WorkMode | undefined {
+  if (!sessionId || !sessionWorkModeResolver) return undefined;
+  return sessionWorkModeResolver(sessionId);
+}
+
+/**
+ * 解析一次工具执行的生效 workMode：显式上下文优先，其次按 sessionId 查权威会话状态。
+ * 这是 ToolManager / SubAgentEngine / PlanTool / DocPipeline 内层工具的统一入口，
+ * 避免仅有 sessionId 的 HTTP/工作流/LRO 路径漏传 workMode 而绕过 Plan Mode。
+ */
+export function resolveEffectiveWorkMode(
+  context: unknown,
+  sessionId?: string
+): WorkMode | undefined {
+  const direct = resolveWorkModeFromContext(context);
+  if (direct) return direct;
+  let sid = sessionId;
+  if (!sid && context && typeof context === 'object') {
+    const raw = (context as { sessionId?: unknown }).sessionId;
+    if (typeof raw === 'string') sid = raw;
+  }
+  return resolveSessionWorkMode(sid);
+}

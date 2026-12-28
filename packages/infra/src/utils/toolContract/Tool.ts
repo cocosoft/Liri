@@ -3,6 +3,7 @@
  * 参考CC_CODE的Tool接口设计，适应backend现有架构
  */
 import type { ToolResult } from './ToolResult';
+import type { WorkMode } from '../contracts/workMode';
 import type { PermissionResult } from './PermissionResult';
 import type { ToolProgressData } from './ToolProgress';
 import type { ToolRuntimePermissionContext } from './PermissionContext';
@@ -58,12 +59,24 @@ export interface ToolParam {
   example?: unknown;
   minimum?: number;
   maximum?: number;
+  /** 对象属性 schema（当 type === 'object' 时使用；递归校验/投影） */
+  properties?: Record<string, ToolParam>;
+  /** 对象是否允许额外键（缺省允许；false ⇒ 拒绝未声明键） */
+  additionalProperties?: boolean;
   /** 数组元素 schema（当 type === 'array' 时使用） */
   items?: {
     type: string;
     description?: string;
     properties?: Record<string, ToolParam>;
     required?: string[];
+    /** 2026-12-28（#1617）：数组元素为标量时的约束（与模型 schema 同源） */
+    enum?: string[];
+    minimum?: number;
+    maximum?: number;
+    minLength?: number;
+    maxLength?: number;
+    /** 对象元素是否允许额外键（缺省允许；false ⇒ 拒绝未声明键） */
+    additionalProperties?: boolean;
   };
   /** 数组最小长度（当 type === 'array' 时使用） */
   minLength?: number;
@@ -327,6 +340,11 @@ export interface ToolInfo {
    */
   requiredAnyOf?: ReadonlyArray<ReadonlyArray<string>>;
   /**
+   * 互斥参数分组（**oneOf / XOR**，2026-12-28）：恰好满足一组（组内参数需全部提供）。
+   * 例：`file_edit` ⇒ `[['patch'], ['old_string', 'new_string']]`。
+   */
+  oneOf?: ReadonlyArray<ReadonlyArray<string>>;
+  /**
    * 条件必填（**按判别字段取值**，2026-11-23）：键 = `action`/`op` 的取值。
    * 例：`pdf` ⇒ `{ generate: [['content'], ['content_file']], extract: [['filepath']] }`。
    */
@@ -415,6 +433,8 @@ export interface ToolUseContext {
     sessionId?: string;
     profile?: 'coding' | 'messaging' | 'minimal';
     permissionMode?: string;
+    /** 2026-12-28：会话工作模式（`plan` 时变更工具在授权层被硬拒绝） */
+    workMode?: WorkMode;
     /**
      * 权限层已**自动放行**（`auto` / `bypass` / `acceptEdits` 等放宽档）。
      *
@@ -754,7 +774,9 @@ export interface Tool<
    *
    * 设计约定（**保守**，避免"加校验反而打断工具"）：
    * - **可选**：未声明者**完全不受影响**（不校验、不报错）；
-   * - **不阻断**：校验失败仅**记录 + 如实标注**（写入 `metadata.outputSchemaError`），**不抛错**；
+   * - **fail-closed**：校验失败转为结构化失败结果（`success:false` / `data:null` /
+   *   `failureKind:'tool_error'`，并写入 `metadata.outputSchemaError` 与 `metadata.errorCode`）；
+   * - 校验器自身抛错不向上抛，按失败详情走同一失败结果；
    * - 结构刻意**不 import zod 类型**：零新增依赖，且兼容 zod 的 `safeParse` 形态
    *   （MCP 工具亦可自行适配）。
    */
@@ -781,6 +803,11 @@ export interface Tool<
    * 与 `ToolInfo.requiredAnyOf` 同源（`getInfo()` 透出），此处供对象字面量工具直接声明。
    */
   requiredAnyOf?: ReadonlyArray<ReadonlyArray<string>>;
+
+  /**
+   * 互斥参数分组（oneOf / XOR，2026-12-28）：恰好满足一组；与 `ToolInfo.oneOf` 同源。
+   */
+  oneOf?: ReadonlyArray<ReadonlyArray<string>>;
 
   /** 条件必填（按判别字段取值，2026-11-23）；键 = `action`/`op` 取值 */
   requiredAnyOfByOp?: Readonly<

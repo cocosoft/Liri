@@ -118,6 +118,43 @@ export interface SessionWorkspaceInfo {
   isStreaming: boolean;
 }
 
+/** 计划产物审阅状态（源：metadata.planArtifact.status） */
+export type PlanArtifactStatus =
+  | "pending_review"
+  | "revision_requested"
+  | "rejected"
+  | "approved";
+
+/** 计划历史修订快照 */
+export interface PlanArtifactRevision {
+  markdown: string;
+  title?: string;
+  revision: number;
+  status: PlanArtifactStatus;
+  submittedAt: number;
+  approvedAt?: number;
+  feedback?: string;
+  feedbackAt?: number;
+  rejectionReason?: string;
+  rejectedAt?: number;
+}
+
+/** Plan 模式提交的计划产物（源：metadata.planArtifact 展平） */
+export interface PlanArtifact {
+  id: string;
+  markdown: string;
+  title?: string;
+  revision: number;
+  status: PlanArtifactStatus;
+  submittedAt: number;
+  approvedAt?: number;
+  feedback?: string;
+  feedbackAt?: number;
+  rejectionReason?: string;
+  rejectedAt?: number;
+  history?: PlanArtifactRevision[];
+}
+
 export interface Session {
   id: string;
   /** 会话持久化状态（缺省 = 后端未提供，按正常会话处理） */
@@ -145,6 +182,8 @@ export interface Session {
   approvalExpiredAt?: number;
   /** 会话的 Plan/Do 工作模式（源：metadata.workMode 展平） */
   workMode?: WorkMode;
+  /** 计划产物（源：metadata.planArtifact 展平；Plan 模式 submit 写入） */
+  planArtifact?: PlanArtifact;
   /** B1（2026-11-09）：会话自主度（源：metadata.autonomy 展平；缺省 === interactive） */
   autonomy?: AutonomyMode;
   /** PR-3：会话级审批模式（源：metadata.approvalMode 展平；缺省 ask） */
@@ -224,6 +263,7 @@ sideChat?: boolean;
   /** 会话元数据（后端 DataSessionMetadata 投影） */
   metadata?: {
     workMode?: WorkMode;
+    planArtifact?: PlanArtifact;
     /** B1（2026-11-09）：会话自主度（`demand` = 许愿式；缺省 === interactive） */
     autonomy?: AutonomyMode;
     /** PR-3：会话级审批模式（`auto-local` = 只读 + 工作区内本地写自动执行） */

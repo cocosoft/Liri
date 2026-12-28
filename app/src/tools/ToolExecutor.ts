@@ -17,7 +17,11 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { tryCoerceToolArgs } from './ToolArgCoercer.js';
 import type { ToolSchema } from './ToolArgCoercer.js';
-import { findMissingRequiredParams } from '@openliri/tool-base/utils/ToolUtils';
+import {
+  findMissingRequiredParams,
+  ToolUtils,
+  TOOL_INPUT_INVALID_ERROR_CODE,
+} from '@openliri/tool-base/utils/ToolUtils';
 // F15/F16（2026-11-22）：统一超时 + 禁用工具 fail-closed（与 ToolRegistry 同源）
 import { getToolRegistry } from './ToolRegistry';
 import { runWithToolDeadline } from './utils/toolDeadline';
@@ -34,8 +38,14 @@ import { Span, SpanStatusCode } from '@opentelemetry/api';
 import { toolScopeManager } from '@modules/tool/ToolScopeManager';
 // P2-1（2026-11-22，G5）：出参校验下沉为独立纯函数（ToolExecutor / ToolRegistry / LRO 共用）。
 // 保留本地 import + 对外 re-export ⇒ 本类调用与既有单测 import 路径零改动。
-import { validateToolOutputShape } from './outputSchemaValidation';
-export { validateToolOutputShape } from './outputSchemaValidation';
+import {
+  validateToolOutputShape,
+  buildOutputSchemaFailureResult,
+} from './outputSchemaValidation';
+export {
+  validateToolOutputShape,
+  buildOutputSchemaFailureResult,
+} from './outputSchemaValidation';
 
 export interface ToolResultBlock {
   toolCallId: string;
@@ -258,7 +268,7 @@ export class ToolExecutor {
       const isFastPath = tool.isReadOnly() && !tool.isDestructive?.();
       const shouldUseGovernance = this.useGovernance && !isFastPath;
 
-      const result = shouldUseGovernance
+      let result = shouldUseGovernance
         ? await this.executeWithGovernance(
             tool,
             effectiveInput,
@@ -278,32 +288,34 @@ export class ToolExecutor {
 
       // ─── P1-3 A 档（2026-09-28）：出参运行期校验（仅对显式声明 outputSchema 的工具） ───
       if (result.success !== false) {
-        this.validateToolOutput(tool, result);
-      }
-
-      if (this.useHooks) {
-        hookContext.output = result.data;
-        hookContext.error =
-          typeof result.metadata?.error === 'string'
-            ? result.metadata.error
-            : undefined;
-        await this.executePostToolUseHooks(
-          hookContext,
-          !result.metadata?.error
-        );
+        result = this.validateToolOutput(tool, result);
       }
 
       // 2026-12-12（观测面收尾，INV-EC-O2）：失败判据必须含**工具契约的 `success` 位** ——
       // 只看 `metadata.error` 会把「`success:false` 且错误文案在 `output`」的工具
       // （PlanTool / BroadcastTool / ChannelTool）记成成功（指标失真）。
       // 判据与上方出参校验（`result.success !== false`）、`classifyToolError` 同口径。
-      const failureText =
+      // 2026-12-28：先算统一成功位，再分别用于 post-hook 与指标/span（避免 schema
+      // 失败被 hook 当成功，也避免 result.error 被忽略）。
+      const resultSuccess =
+        result.success !== false && !result.metadata?.error;
+      const resultErrorText =
         typeof result.metadata?.error === 'string'
           ? result.metadata.error
-          : typeof result.output === 'string'
-            ? result.output
-            : undefined;
-      const success = result.success !== false && !result.metadata?.error;
+          : typeof result.error === 'string'
+            ? result.error
+            : typeof result.output === 'string'
+              ? result.output
+              : undefined;
+
+      if (this.useHooks) {
+        hookContext.output = result.data;
+        hookContext.error = resultErrorText;
+        await this.executePostToolUseHooks(hookContext, resultSuccess);
+      }
+
+      const failureText = resultErrorText;
+      const success = resultSuccess;
 
       // 记录执行结果到 span
       tracingSpan.setAttribute('tool.success', success);
@@ -467,19 +479,16 @@ export class ToolExecutor {
   /**
    * P1-3 A 档（2026-09-28）：**出参运行期校验**（薄封装，逻辑在导出的纯函数里以便单测）。
    *
-   * 只在工具**显式声明** `outputSchema` 时生效（未声明者完全不受影响）；失败**不阻断**，
-   * 仅把问题**如实标注**到返回结果（`metadata.outputSchemaError`）并记 warning。
+   * 只在工具**显式声明** `outputSchema` 时生效（未声明者完全不受影响）；
+   * 失败按 fail-closed 转为结构化失败结果（`data:null` / `success:false` / 错误码）。
    */
-  private validateToolOutput(tool: Tool, result: ToolResult): void {
+  private validateToolOutput(tool: Tool, result: ToolResult): ToolResult {
     const detail = validateToolOutputShape(tool, result);
-    if (!detail) return;
+    if (!detail) return result;
     logger.warning(
-      `[P1-3] ${tool.name} 出参未通过 outputSchema 校验（不阻断）：${detail}`
+      `[P1-3] ${tool.name} 出参未通过 outputSchema 校验（fail-closed）：${detail}`
     );
-    result.metadata = {
-      ...(result.metadata ?? {}),
-      outputSchemaError: detail,
-    };
+    return buildOutputSchemaFailureResult(tool.name, detail, result);
   }
 
   /**
@@ -529,6 +538,10 @@ export class ToolExecutor {
         });
       }
       return createToolResult(null, {
+        success: false,
+        failureKind: 'tool_error',
+        error: validationResult.error ?? 'Invalid tool input',
+        metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
         newMessages: [
           {
             role: 'system',
@@ -638,6 +651,10 @@ export class ToolExecutor {
         });
       }
       return createToolResult(null, {
+        success: false,
+        failureKind: 'tool_error',
+        error: validationResult.error ?? 'Invalid tool input',
+        metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
         newMessages: [
           {
             role: 'system',
@@ -705,6 +722,15 @@ export class ToolExecutor {
             error instanceof Error ? error.message : 'Input validation error',
         };
       }
+    }
+
+    // 2026-12-28（#1617）：与模型可见 schema 同源的统一约束校验（type/enum/边界/items）
+    const schemaValidation = ToolUtils.validateInput(tool, input);
+    if (!schemaValidation.valid) {
+      return {
+        valid: false,
+        error: schemaValidation.error,
+      };
     }
 
     const missingParams = findMissingRequiredParams(tool.params, input);

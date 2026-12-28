@@ -15,6 +15,7 @@
  * - `applyReplay`：把重放补丁写回**内存会话**（不落库 —— 用户当前设置不被任务篡改）。
  */
 
+import type { WorkMode } from '@openliri/infra/utils/contracts/workMode';
 import type {
   PolicyReplayPatch,
   PolicySnapshotInput,
@@ -37,6 +38,11 @@ export interface TaskSessionPolicyPort {
    * 可选：未实现 ⇒ 授权回落到 `capture().approvalMode`（行为与改造前一致）。
    */
   resolveApprovalMode?: (sessionId: string) => 'ask' | 'auto-local';
+  /**
+   * 2026-12-28：会话级生效工作模式（`metadata.workMode`）。
+   * 用于 LRO 步骤工具的 Plan Mode 只读边界；未实现 ⇒ 不注入（行为不变）。
+   */
+  resolveWorkMode?: (sessionId: string) => WorkMode | undefined;
 }
 
 let port: TaskSessionPolicyPort | undefined;

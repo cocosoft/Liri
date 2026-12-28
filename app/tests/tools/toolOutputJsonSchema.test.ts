@@ -628,12 +628,7 @@ describe('第八批工具出参结构（U-03）', () => {
       'params',
       'type',
     ]);
-    expect(steps.items.properties.type.enum).toEqual([
-      'tool',
-      'command',
-      'condition',
-      'loop',
-    ]);
+    expect(steps.items.properties.type.enum).toEqual(['tool', 'command']);
   });
 });
 

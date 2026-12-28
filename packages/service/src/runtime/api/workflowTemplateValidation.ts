@@ -27,6 +27,10 @@ const STEP_FIELDS = new Set([
   'timeoutMs',
   'retry',
   'when',
+  'else',
+  'outputSchema',
+  'gate',
+  'loop',
   'forEach',
   'onError',
 ]);
@@ -48,6 +52,33 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
     !Array.isArray(value) &&
     Object.getPrototypeOf(value) === Object.prototype
   );
+}
+
+/** 校验条件字段（when / gate 同构；未知键 fail-loud） */
+function validateConditionField(
+  prefix: string,
+  field: string,
+  value: unknown,
+  errors: string[]
+): void {
+  if (value === undefined) return;
+  if (!isPlainObject(value)) {
+    errors.push(`${prefix}.${field} 必须是对象`);
+    return;
+  }
+  if (typeof value.ref !== 'string' || value.ref.trim().length === 0) {
+    errors.push(`${prefix}.${field}.ref 必须是非空字符串`);
+  }
+  if (typeof value.op !== 'string' || !CONDITION_OPS.has(value.op)) {
+    errors.push(
+      `${prefix}.${field}.op 必须是 exists | truthy | equals | notEquals`
+    );
+  }
+  for (const key of Object.keys(value)) {
+    if (key !== 'ref' && key !== 'op' && key !== 'value') {
+      errors.push(`${prefix}.${field} 含未知字段: ${key}`);
+    }
+  }
 }
 
 /** 校验模板 `steps` 结构；`ok:false` 时 `errors` 逐条说明（含 `steps[i]` 路径） */
@@ -160,28 +191,131 @@ export function validateWorkflowTemplateSteps(
         }
       }
     }
-    if (raw.when !== undefined) {
-      if (!isPlainObject(raw.when)) {
-        errors.push(`${prefix}.when 必须是对象`);
+    validateConditionField(prefix, 'when', raw.when, errors);
+    if (raw.else !== undefined) {
+      if (!isPlainObject(raw.else)) {
+        errors.push(`${prefix}.else 必须是对象`);
       } else {
         if (
-          typeof raw.when.ref !== 'string' ||
-          raw.when.ref.trim().length === 0
+          typeof raw.else.tool !== 'string' ||
+          raw.else.tool.trim().length === 0
         ) {
-          errors.push(`${prefix}.when.ref 必须是非空字符串`);
+          errors.push(`${prefix}.else.tool 必须是非空字符串`);
         }
         if (
-          typeof raw.when.op !== 'string' ||
-          !CONDITION_OPS.has(raw.when.op)
+          raw.else.kind !== undefined &&
+          (typeof raw.else.kind !== 'string' || !STEP_KINDS.has(raw.else.kind))
         ) {
-          errors.push(
-            `${prefix}.when.op 必须是 exists | truthy | equals | notEquals`
-          );
+          errors.push(`${prefix}.else.kind 必须是 tool | agent | team_task`);
         }
-        for (const key of Object.keys(raw.when)) {
-          if (key !== 'ref' && key !== 'op' && key !== 'value') {
-            errors.push(`${prefix}.when 含未知字段: ${key}`);
+        if (raw.else.params !== undefined && !isPlainObject(raw.else.params)) {
+          errors.push(`${prefix}.else.params 必须是对象`);
+        }
+        if (
+          raw.else.timeoutMs !== undefined &&
+          (typeof raw.else.timeoutMs !== 'number' ||
+            !Number.isFinite(raw.else.timeoutMs) ||
+            raw.else.timeoutMs <= 0)
+        ) {
+          errors.push(`${prefix}.else.timeoutMs 必须是正数`);
+        }
+        if (raw.else.retry !== undefined) {
+          if (!isPlainObject(raw.else.retry)) {
+            errors.push(`${prefix}.else.retry 必须是对象`);
+          } else {
+            if (
+              !Number.isInteger(raw.else.retry.maxAttempts) ||
+              (raw.else.retry.maxAttempts as number) < 1
+            ) {
+              errors.push(`${prefix}.else.retry.maxAttempts 必须是 >=1 的整数`);
+            }
+            if (
+              raw.else.retry.backoffMs !== undefined &&
+              (typeof raw.else.retry.backoffMs !== 'number' ||
+                !Number.isFinite(raw.else.retry.backoffMs) ||
+                raw.else.retry.backoffMs < 0)
+            ) {
+              errors.push(`${prefix}.else.retry.backoffMs 必须是非负数`);
+            }
+            for (const key of Object.keys(raw.else.retry)) {
+              if (key !== 'maxAttempts' && key !== 'backoffMs') {
+                errors.push(`${prefix}.else.retry 含未知字段: ${key}`);
+              }
+            }
           }
+        }
+        if (
+          raw.else.outputSchema !== undefined &&
+          !isPlainObject(raw.else.outputSchema)
+        ) {
+          errors.push(`${prefix}.else.outputSchema 必须是对象`);
+        }
+        for (const key of Object.keys(raw.else)) {
+          if (
+            key !== 'tool' &&
+            key !== 'kind' &&
+            key !== 'params' &&
+            key !== 'timeoutMs' &&
+            key !== 'retry' &&
+            key !== 'outputSchema'
+          ) {
+            errors.push(`${prefix}.else 含未知字段: ${key}`);
+          }
+        }
+        if (raw.loop !== undefined) {
+          errors.push(`${prefix} 不能同时声明 else 与 loop`);
+        }
+        if (raw.forEach !== undefined) {
+          errors.push(`${prefix} 不能同时声明 else 与 forEach`);
+        }
+      }
+    }
+    if (raw.outputSchema !== undefined && !isPlainObject(raw.outputSchema)) {
+      errors.push(`${prefix}.outputSchema 必须是对象`);
+    }
+    validateConditionField(prefix, 'gate', raw.gate, errors);
+    if (raw.loop !== undefined) {
+      if (!isPlainObject(raw.loop)) {
+        errors.push(`${prefix}.loop 必须是对象`);
+      } else {
+        if (
+          !Number.isInteger(raw.loop.maxIterations) ||
+          (raw.loop.maxIterations as number) < 1
+        ) {
+          errors.push(`${prefix}.loop.maxIterations 必须是 >=1 的整数`);
+        }
+        if (
+          raw.loop.maxDurationMs !== undefined &&
+          (typeof raw.loop.maxDurationMs !== 'number' ||
+            !Number.isFinite(raw.loop.maxDurationMs) ||
+            raw.loop.maxDurationMs <= 0)
+        ) {
+          errors.push(`${prefix}.loop.maxDurationMs 必须是正数`);
+        }
+        if (
+          raw.loop.maxTokens !== undefined &&
+          (!Number.isInteger(raw.loop.maxTokens) ||
+            (raw.loop.maxTokens as number) < 1)
+        ) {
+          errors.push(`${prefix}.loop.maxTokens 必须是 >=1 的整数`);
+        }
+        if (raw.loop.until === undefined) {
+          errors.push(`${prefix}.loop.until 必须存在`);
+        } else {
+          validateConditionField(prefix, 'loop.until', raw.loop.until, errors);
+        }
+        for (const key of Object.keys(raw.loop)) {
+          if (
+            key !== 'maxIterations' &&
+            key !== 'maxDurationMs' &&
+            key !== 'maxTokens' &&
+            key !== 'until'
+          ) {
+            errors.push(`${prefix}.loop 含未知字段: ${key}`);
+          }
+        }
+        if (raw.forEach !== undefined) {
+          errors.push(`${prefix} 不能同时声明 loop 与 forEach`);
         }
       }
     }
@@ -202,8 +336,43 @@ export function validateWorkflowTemplateSteps(
         ) {
           errors.push(`${prefix}.forEach.concurrency 必须是 >=1 的整数`);
         }
+        if (raw.forEach.aggregate !== undefined) {
+          const agg = raw.forEach.aggregate;
+          if (!isPlainObject(agg)) {
+            errors.push(`${prefix}.forEach.aggregate 必须是对象`);
+          } else {
+            if (
+              agg.mode !== 'all' &&
+              agg.mode !== 'any' &&
+              agg.mode !== 'threshold'
+            ) {
+              errors.push(
+                `${prefix}.forEach.aggregate.mode 必须是 all | any | threshold`
+              );
+            }
+            if (
+              agg.mode === 'threshold' &&
+              (!Number.isInteger(agg.threshold) ||
+                (agg.threshold as number) < 1)
+            ) {
+              errors.push(
+                `${prefix}.forEach.aggregate.threshold 必须是 >=1 的整数`
+              );
+            }
+            if (agg.mode !== 'threshold' && agg.threshold !== undefined) {
+              errors.push(
+                `${prefix}.forEach.aggregate 仅 threshold 模式允许 threshold`
+              );
+            }
+            for (const key of Object.keys(agg)) {
+              if (key !== 'mode' && key !== 'threshold') {
+                errors.push(`${prefix}.forEach.aggregate 含未知字段: ${key}`);
+              }
+            }
+          }
+        }
         for (const key of Object.keys(raw.forEach)) {
-          if (key !== 'ref' && key !== 'concurrency') {
+          if (key !== 'ref' && key !== 'concurrency' && key !== 'aggregate') {
             errors.push(`${prefix}.forEach 含未知字段: ${key}`);
           }
         }

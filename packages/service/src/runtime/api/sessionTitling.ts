@@ -38,6 +38,11 @@ import { getRuntimeTitleGenerator } from './runtimeAgentPort';
 import { ExecutionPhaseTracker } from '@modules/session/ExecutionPhaseTracker';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { Message } from '@modules/session/types/message';
+import {
+  applyPlanArtifactApproval,
+  rejectPlanArtifact,
+  requestPlanArtifactRevision,
+} from '@openliri/infra/utils/contracts/planArtifact';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   assertMetadataRevision,
@@ -463,6 +468,10 @@ export class SessionTitling {
       pinned?: boolean;
       /** plan/do 工作模式（见 `.trae/specs/plan-do-mode.md`；输入区开关写入） */
       workMode?: 'plan' | 'do';
+      /** #1618：对当前计划产物请求修订（写入 feedback 并置 revision_requested） */
+      planRevisionFeedback?: string;
+      /** #1618：明确拒绝当前计划产物（写入 rejectionReason 并置 rejected；空串拒绝） */
+      planRejectionReason?: string;
       /** B1（2026-11-09）：会话自主度（`demand` = 许愿式；缺省 === interactive） */
       autonomy?: 'interactive' | 'demand';
       /** P4b（2026-10-16）：会话级工具 profile 能力标签（`media` / `coding` 等）⇒ 追加对应工具类别 */
@@ -553,6 +562,8 @@ export class SessionTitling {
       meta.providerId !== undefined ||
       meta.tasksOverride !== undefined ||
       meta.workMode !== undefined ||
+      meta.planRevisionFeedback !== undefined ||
+      meta.planRejectionReason !== undefined ||
       // B1（2026-11-09）：自主度属"配置类"字段（改变后续轮次的执行契约）
       meta.autonomy !== undefined ||
       meta.toolProfile !== undefined ||
@@ -586,6 +597,23 @@ export class SessionTitling {
       if (meta.pinned !== undefined) session.metadata.pinned = meta.pinned;
       if (meta.workMode !== undefined)
         session.metadata.workMode = meta.workMode;
+      if (meta.workMode === 'do') {
+        applyPlanArtifactApproval(
+          session.metadata as unknown as Record<string, unknown>
+        );
+      }
+      if (meta.planRevisionFeedback !== undefined) {
+        requestPlanArtifactRevision(
+          session.metadata as unknown as Record<string, unknown>,
+          meta.planRevisionFeedback
+        );
+      }
+      if (meta.planRejectionReason !== undefined) {
+        rejectPlanArtifact(
+          session.metadata as unknown as Record<string, unknown>,
+          meta.planRejectionReason
+        );
+      }
       if (meta.autonomy !== undefined)
         session.metadata.autonomy = meta.autonomy;
       if (meta.toolProfile !== undefined)
@@ -646,6 +674,23 @@ export class SessionTitling {
             storedSession.metadata.pinned = meta.pinned;
           if (meta.workMode !== undefined)
             storedSession.metadata.workMode = meta.workMode;
+          if (meta.workMode === 'do') {
+            applyPlanArtifactApproval(
+              storedSession.metadata as unknown as Record<string, unknown>
+            );
+          }
+          if (meta.planRevisionFeedback !== undefined) {
+            requestPlanArtifactRevision(
+              storedSession.metadata as unknown as Record<string, unknown>,
+              meta.planRevisionFeedback
+            );
+          }
+          if (meta.planRejectionReason !== undefined) {
+            rejectPlanArtifact(
+              storedSession.metadata as unknown as Record<string, unknown>,
+              meta.planRejectionReason
+            );
+          }
           if (meta.autonomy !== undefined)
             storedSession.metadata.autonomy = meta.autonomy;
           if (meta.toolProfile !== undefined)

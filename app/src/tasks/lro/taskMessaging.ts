@@ -8,6 +8,7 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { resolveSessionWorkMode } from '@openliri/infra/utils/contracts/workMode';
 import { resolveSandboxExecutionSignal } from '@modules/sandbox';
 import { globalToolManager } from '../../tools/index.js';
 import type { ToolUseContext } from '../../tools/types/Tool.js';
@@ -45,9 +46,15 @@ export function createToolContext(params: {
   sessionId: string | null;
   workspace: string;
 }): ToolUseContext {
+  const workMode = params.sessionId
+    ? resolveSessionWorkMode(params.sessionId)
+    : undefined;
   return {
     abortController: params.abortController,
     sessionId: params.sessionId ?? undefined,
+    ...(workMode === 'plan'
+      ? { policyContext: { workMode: 'plan' as const } }
+      : {}),
     // PR-3a（2026-10-23）：注入本次执行的沙箱信号（PR-3b 的豁免判定与审批卡证据共用）。
     // 无隔离证据时 `mode: 'none'` ⇒ fail-closed，不会被当成"沙箱内已放行"。
     // 注：本上下文由**步骤**创建（执行前还不知道是哪个工具）⇒ 不能像 chat 那样按工具

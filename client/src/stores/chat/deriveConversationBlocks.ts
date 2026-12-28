@@ -873,6 +873,14 @@ function handleEvent(
         error?: string;
         synthesized?: boolean;
         attempts?: number;
+        iterations?: Array<{
+          iteration: number;
+          ok: boolean;
+          attempts: number;
+          durationMs: number;
+          tokens?: number;
+          error?: string;
+        }>;
       };
       const blocks = state.current!.blocks!;
       const idx = findWorkflowCardIndex(blocks, String(data.runId ?? ""));
@@ -891,6 +899,9 @@ function handleEvent(
           : {}),
         ...(data.synthesized === true ? { synthesized: true } : {}),
         ...(typeof data.attempts === "number" ? { attempts: data.attempts } : {}),
+        ...(Array.isArray(data.iterations) && data.iterations.length > 0
+          ? { iterations: data.iterations }
+          : {}),
         ...(typeof data.error === "string" && data.error
           ? { error: data.error }
           : {}),

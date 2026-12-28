@@ -6,6 +6,11 @@ import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
  */
 
 import { BaseTool } from '@openliri/tool-base';
+import { resolveEffectiveWorkMode } from '@openliri/infra/utils/contracts/workMode';
+import {
+  getPlanReviewHandler,
+  type PlanArtifact,
+} from '@openliri/infra/utils/contracts/planArtifact';
 import type {
   ToolResult,
   ToolUseContext,
@@ -38,7 +43,14 @@ const logger = getLogger('tools:PlanTool:PlanTool');
  */
 export interface PlanToolInput {
   /** 操作类型 */
-  action: 'create' | 'list' | 'get' | 'update' | 'delete' | 'execute';
+  action:
+    | 'create'
+    | 'list'
+    | 'get'
+    | 'update'
+    | 'delete'
+    | 'execute'
+    | 'submit';
   /** 计划ID */
   plan_id?: string;
   /** 计划名称 */
@@ -47,6 +59,8 @@ export interface PlanToolInput {
   description?: string;
   /** 计划步骤 */
   steps?: PlanStep[];
+  /** #1618：Plan 模式提交审阅的完整 Markdown 计划（需以 `#` 标题开头） */
+  plan?: string;
   /** 计划状态 */
   status?: 'draft' | 'active' | 'completed' | 'cancelled';
   /** 执行参数 */
@@ -63,8 +77,8 @@ export interface PlanStep {
   name: string;
   /** 步骤描述 */
   description: string;
-  /** 步骤类型 */
-  type: 'tool' | 'command' | 'condition' | 'loop';
+  /** 步骤类型（仅支持可执行类型；condition/loop 未实现，已从声明移除） */
+  type: 'tool' | 'command';
   /** 步骤参数 */
   params: Record<string, unknown>;
   /** 依赖步骤 */
@@ -85,6 +99,8 @@ export interface PlanToolOutput {
   plans?: PlanData[];
   /** 执行结果 */
   execution_result?: unknown;
+  /** #1618：计划审阅产物（submit 操作返回） */
+  plan_artifact?: PlanArtifact;
 }
 
 /**
@@ -123,7 +139,7 @@ export class PlanTool extends BaseTool<
    * 该 schema **早已存在却零消费者**。实测出口为 `let result: PlanToolOutput` 累积后的
    * `createToolResult(result, { success, output })`，而其**本文件内的** `PlanToolOutput`
    * / `PlanData` / `PlanStep` 三接口与 `schemas.ts` 的 `PlanToolOutputSchema` /
-   * `PlanDataSchema` / `PlanStepSchema` **逐字段同构**（含 `PlanStep.type` 四值枚举、
+   * `PlanDataSchema` / `PlanStepSchema` **逐字段同构**（含 `PlanStep.type` 二值枚举、
    * `params` 必填、`PlanData.created_at/updated_at` 必填）⇒ **TS 赋值已强制**符合 ⇒ 接线。
    *
    * ⚠️ **遗留（未做，归一化建议）**：本地 3 接口与 3 schema 是**双份事实源**（同名同形）。
@@ -132,7 +148,8 @@ export class PlanTool extends BaseTool<
   outputSchema = PlanToolOutputSchema;
   /** U-03（2026-10-19）：模型可见出参结构（含 plan/plans 嵌套结构） */
   override outputJsonSchema = PlanToolOutputJsonSchema;
-  description = '创建、管理和执行计划';
+  description =
+    '创建、管理和执行计划；在 Plan 模式提交计划审阅请用 action="submit" 并提供以 # 标题开头的 plan Markdown';
 
   override tags = [ToolTag.SYSTEM];
 
@@ -140,9 +157,18 @@ export class PlanTool extends BaseTool<
     {
       name: 'action',
       type: 'string',
-      description: '要执行的操作：create、list、get、update、delete、execute',
+      description:
+        '要执行的操作：create、list、get、update、delete、execute、submit',
       required: true,
-      enum: ['create', 'list', 'get', 'update', 'delete', 'execute'],
+      enum: [
+        'create',
+        'list',
+        'get',
+        'update',
+        'delete',
+        'execute',
+        'submit',
+      ],
     },
     {
       name: 'plan_id',
@@ -165,7 +191,60 @@ export class PlanTool extends BaseTool<
     {
       name: 'steps',
       type: 'array',
-      description: '用于 create 或 update 操作的计划步骤',
+      description:
+        '用于 create 或 update 操作的计划步骤（type 仅支持 tool | command）',
+      required: false,
+      items: {
+        type: 'object',
+        description: '计划步骤',
+        required: ['id', 'name', 'description', 'type', 'params'],
+        properties: {
+          id: {
+            name: 'id',
+            type: 'string',
+            description: '步骤唯一标识',
+            required: true,
+          },
+          name: {
+            name: 'name',
+            type: 'string',
+            description: '步骤名称',
+            required: true,
+          },
+          description: {
+            name: 'description',
+            type: 'string',
+            description: '步骤描述',
+            required: true,
+          },
+          type: {
+            name: 'type',
+            type: 'string',
+            description: '步骤类型：tool 工具调用 / command 命令执行',
+            required: true,
+            enum: ['tool', 'command'],
+          },
+          params: {
+            name: 'params',
+            type: 'object',
+            description: '步骤参数',
+            required: true,
+          },
+          dependencies: {
+            name: 'dependencies',
+            type: 'array',
+            description: '依赖的其他步骤 ID 列表',
+            required: false,
+            items: { type: 'string' },
+          },
+        },
+      },
+    },
+    {
+      name: 'plan',
+      type: 'string',
+      description:
+        '用于 submit 操作的完整 Markdown 计划正文（需以 # 标题开头）；仅 Plan 模式可用，批准后切 do 模式执行',
       required: false,
     },
     {
@@ -192,11 +271,13 @@ export class PlanTool extends BaseTool<
 
   override isReadOnly(input?: Record<string, unknown>): boolean {
     const action = (input?.action as string) || '';
-    return action === 'list' || action === 'get';
+    // #1618：submit 只写会话控制面计划产物（交互/审阅），不修改工作区文件，
+    // 允许在 Plan 只读边界内调用（与 ask_user_question 同属 discuss/交互面）。
+    return action === 'list' || action === 'get' || action === 'submit';
   }
 
   /**
-   * 2026-12-02（只读动作声明审计）：`list` / `get` 是只读动作，风险必须与
+   * 2026-12-02（只读动作声明审计）：`list` / `get` / `submit` 是只读动作，风险必须与
    * `isReadOnly` 一致（否则会被 `TOOL_EFFECTS=LOCAL` 派生为 `write`）。
    */
   override riskClassFor(input: Record<string, unknown>): ToolRiskClass {
@@ -215,6 +296,7 @@ export class PlanTool extends BaseTool<
       'update',
       'delete',
       'execute',
+      'submit',
     ];
 
     if (!input.action || !validActions.includes(input.action)) {
@@ -253,6 +335,46 @@ export class PlanTool extends BaseTool<
       };
     }
 
+    if (
+      (input.action === 'create' || input.action === 'update') &&
+      input.steps !== undefined
+    ) {
+      for (const candidate of input.steps as Array<{ type?: unknown }>) {
+        if (!candidate || typeof candidate !== 'object') {
+          return {
+            result: false,
+            message: 'Invalid step: each step must be an object',
+            errorCode: 7,
+          };
+        }
+        if (candidate.type !== 'tool' && candidate.type !== 'command') {
+          return {
+            result: false,
+            message: `Invalid step type: ${String(candidate.type)} (supported: tool | command)`,
+            errorCode: 7,
+          };
+        }
+      }
+    }
+
+    if (input.action === 'submit') {
+      if (!input.plan || input.plan.trim().length === 0) {
+        return {
+          result: false,
+          message: 'plan is required for submit action',
+          errorCode: 5,
+        };
+      }
+      if (!input.plan.trim().startsWith('#')) {
+        return {
+          result: false,
+          message:
+            'plan must start with a markdown heading (#) for submit action',
+          errorCode: 6,
+        };
+      }
+    }
+
     return { result: true };
   }
 
@@ -271,6 +393,8 @@ export class PlanTool extends BaseTool<
         return 'Plan: Delete';
       case 'execute':
         return 'Plan: Execute';
+      case 'submit':
+        return 'Plan: Submit for Review';
       default:
         return this.name;
     }
@@ -291,6 +415,8 @@ export class PlanTool extends BaseTool<
         return `Delete plan: ${input?.plan_id || ''}`;
       case 'execute':
         return `Execute plan: ${input?.plan_id || ''}`;
+      case 'submit':
+        return 'Submit plan for review';
       default:
         return null;
     }
@@ -313,6 +439,8 @@ export class PlanTool extends BaseTool<
         return `Deleting plan: ${input?.plan_id || ''}`;
       case 'execute':
         return `Executing plan: ${input?.plan_id || ''}`;
+      case 'submit':
+        return 'Submitting plan for review';
       default:
         return null;
     }
@@ -374,6 +502,77 @@ export class PlanTool extends BaseTool<
           error: validation.message,
         }
       );
+    }
+
+    if (input.action === 'submit') {
+      if (resolveEffectiveWorkMode(context) !== 'plan') {
+        const message =
+          'submit 操作仅在 Plan 模式（只读规划）可用；请先将会话 work_mode 设为 plan';
+        return createToolResult(
+          { success: false, message },
+          {
+            failureKind: 'tool_error',
+            success: false,
+            error: message,
+            metadata: { errorCode: 'PLAN_MODE_REQUIRED' },
+          }
+        );
+      }
+      const sessionId = context.sessionId;
+      if (!sessionId) {
+        const message = 'submit 操作需要会话上下文（sessionId 缺失）';
+        return createToolResult(
+          { success: false, message },
+          {
+            failureKind: 'tool_error',
+            success: false,
+            error: message,
+            metadata: { errorCode: 'PLAN_SESSION_REQUIRED' },
+          }
+        );
+      }
+      const handler = getPlanReviewHandler();
+      if (!handler) {
+        const message = '计划审阅处理器未接线，无法提交计划审阅';
+        return createToolResult(
+          { success: false, message },
+          {
+            failureKind: 'tool_error',
+            success: false,
+            error: message,
+            metadata: { errorCode: 'PLAN_REVIEW_UNAVAILABLE' },
+          }
+        );
+      }
+      try {
+        const artifact = await handler.submitPlan({
+          sessionId,
+          markdown: input.plan!.trim(),
+          ...(input.name ? { title: input.name } : {}),
+        });
+        const submitted: PlanToolOutput = {
+          success: true,
+          message:
+            `Plan submitted for review (revision ${artifact.revision}); ` +
+            'awaiting user approval by switching workMode to do',
+          plan_artifact: artifact,
+        };
+        return createToolResult(submitted, {
+          success: true,
+          output: submitted.message,
+        });
+      } catch (error: unknown) {
+        const message = `Plan submit failed: ${(error as Error).message}`;
+        return createToolResult(
+          { success: false, message },
+          {
+            failureKind: 'tool_error',
+            success: false,
+            error: message,
+            metadata: { errorCode: 'PLAN_SUBMIT_FAILED' },
+          }
+        );
+      }
     }
 
     try {
@@ -594,6 +793,7 @@ export class PlanTool extends BaseTool<
     tools: readonly Tool[],
     context: ToolUseContext
   ): Promise<unknown> {
+    const workMode = resolveEffectiveWorkMode(context);
     if (step.type === 'tool') {
       const toolName = (step.params?.tool_name as string) || step.name;
       const toolArgs = step.params?.tool_args || {};
@@ -621,6 +821,7 @@ export class PlanTool extends BaseTool<
         args: toolArgs as Record<string, unknown>,
         context: {
           ...(context.sessionId ? { sessionId: context.sessionId } : {}),
+          ...(workMode ? { workMode } : {}),
           // F18（2026-11-22）：带上工具对象 ⇒ 风险按声明式派生（此前走名字启发式）
           tool,
           userId: getRequestPrincipal().userId,
@@ -641,7 +842,10 @@ export class PlanTool extends BaseTool<
           failureKind: 'permission_denied',
           success: false,
           error: `工具 ${tool.name} 被权限拒绝：${auth.reason ?? '不在允许范围内'}`,
-          metadata: { reason: 'permission_denied' },
+          metadata: {
+            reason: 'permission_denied',
+            ...(auth.denyInfo ? { permissionDeny: auth.denyInfo } : {}),
+          },
         });
       }
       return await tool.execute(toolArgs, context);
@@ -683,6 +887,8 @@ export class PlanTool extends BaseTool<
         args: bashArgs,
         context: {
           ...(context.sessionId ? { sessionId: context.sessionId } : {}),
+          ...(workMode ? { workMode } : {}),
+          tool: bashTool,
           userId: getRequestPrincipal().userId,
           userRoles: getEffectivePermissionRoles(),
         },
@@ -700,7 +906,10 @@ export class PlanTool extends BaseTool<
           failureKind: 'permission_denied',
           success: false,
           error: `命令被权限拒绝：${auth.reason ?? '不在允许范围内'}`,
-          metadata: { reason: 'permission_denied' },
+          metadata: {
+            reason: 'permission_denied',
+            ...(auth.denyInfo ? { permissionDeny: auth.denyInfo } : {}),
+          },
         });
       }
       return await bashTool.execute(bashArgs, context);

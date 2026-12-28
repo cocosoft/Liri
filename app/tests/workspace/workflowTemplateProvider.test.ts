@@ -83,6 +83,63 @@ describe('WorkflowTemplateProvider：目录', () => {
   });
 });
 
+describe('WorkflowTemplateProvider：#1620 步骤 token usage 上报', () => {
+  it('从工具结果 tokenUsage/usage（含 data/metadata 嵌套）提取并回传', async () => {
+    const provider = new WorkflowTemplateProvider(
+      () => [template('usage', [step('a', 'x:y')])],
+      async () => ({
+        ok: true,
+        data: {
+          tokenUsage: {
+            promptTokens: 12,
+            completionTokens: 8,
+            totalTokens: 20,
+          },
+        },
+      }),
+      allPure
+    );
+    const definition = provider.listWorkflows()[0];
+    const result = await provider.invokeStep(definition.steps[0], {
+      runId: 'r1',
+      params: {},
+      outputs: {},
+    });
+    expect(result.usage).toEqual({
+      inputTokens: 12,
+      outputTokens: 8,
+      totalTokens: 20,
+    });
+  });
+
+  it('原始 prompt_tokens/completion_tokens 无 total 时由分项求和；无字段不编造', async () => {
+    const provider = new WorkflowTemplateProvider(
+      () => [template('usage2', [step('a', 'x:y'), step('b', 'x:y')])],
+      async (_tool, params) =>
+        params['which'] === 'raw'
+          ? { usage: { prompt_tokens: 3, completion_tokens: 4 } }
+          : { ok: true },
+      allPure
+    );
+    const definition = provider.listWorkflows()[0];
+    const raw = await provider.invokeStep(
+      { ...definition.steps[0], params: { which: 'raw' } },
+      { runId: 'r1', params: {}, outputs: {} }
+    );
+    expect(raw.usage).toEqual({
+      inputTokens: 3,
+      outputTokens: 4,
+      totalTokens: 7,
+    });
+    const none = await provider.invokeStep(definition.steps[1], {
+      runId: 'r1',
+      params: {},
+      outputs: {},
+    });
+    expect(none.usage).toBeUndefined();
+  });
+});
+
 describe('WorkflowTemplateProvider：经真实 WorkflowEngine 执行', () => {
   it('用户模板 → 装配 → engine.execute ⇒ 逐步按拓扑序调用 + completedSteps', async () => {
     const engine = new WorkflowEngine();

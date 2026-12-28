@@ -27,6 +27,7 @@
  */
 
 import type http from 'http';
+import { resolveSessionWorkMode } from '@openliri/infra/utils/contracts/workMode';
 import type { TaskOpsPort } from '@openliri/service/runtime/api/taskOpsPorts';
 // P39-b-2：驾驶舱端口实现单列（本文件已近 2000 行上限）
 import { createCockpitOps } from './cockpitOps';
@@ -1611,13 +1612,28 @@ export class DomainSnapshotOps {
                 workflowName: string,
                 p: Record<string, unknown>,
                 options?: { sessionId?: string }
-              ) =>
-                getWorkflowEngine().execute(workflowName, p, {
+              ) => {
+                const sessionWorkMode = options?.sessionId
+                  ? resolveSessionWorkMode(options.sessionId)
+                  : undefined;
+                return getWorkflowEngine().execute(workflowName, p, {
                   ...(collector ? { observer: collector.observer } : {}),
                   ...(options?.sessionId
-                    ? { stepContext: { sessionId: options.sessionId } }
+                    ? {
+                        stepContext: {
+                          sessionId: options.sessionId,
+                          ...(sessionWorkMode === 'plan'
+                            ? {
+                                policyContext: {
+                                  workMode: 'plan' as const,
+                                },
+                              }
+                            : {}),
+                        },
+                      }
                     : {}),
-                }),
+                });
+              },
             },
             sessionId
           );

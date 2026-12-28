@@ -32,6 +32,7 @@ import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { projectTaskGraph } from '@openliri/kernel';
 
 import { WorkflowError } from './WorkflowError';
+import { validateWorkflowOutputSchemaDefinition } from './outputContract';
 import { WorkflowStepLedger } from './WorkflowStepLedger';
 import { startWorkflowRunTelemetry } from './WorkflowTelemetry';
 import { runWorkflowScheduler } from './WorkflowScheduler';
@@ -276,6 +277,125 @@ export class WorkflowEngine {
         fail(`步骤 ${step.id} when.op 非法`);
       }
     }
+    if (step.outputSchema !== undefined) {
+      const errors = validateWorkflowOutputSchemaDefinition(
+        step.outputSchema,
+        `步骤 ${step.id} outputSchema`
+      );
+      if (errors.length > 0) fail(errors[0] as string);
+    }
+    if (step.gate !== undefined) {
+      if (typeof step.gate.ref !== 'string' || step.gate.ref.trim() === '') {
+        fail(`步骤 ${step.id} gate.ref 必须是非空字符串`);
+      }
+      if (!['exists', 'truthy', 'equals', 'notEquals'].includes(step.gate.op)) {
+        fail(`步骤 ${step.id} gate.op 非法`);
+      }
+    }
+    if (step.else !== undefined) {
+      if (step.forEach !== undefined) {
+        fail(`步骤 ${step.id} else 不能与 forEach 同时使用`);
+      }
+      if (step.loop !== undefined) {
+        fail(`步骤 ${step.id} else 不能与 loop 同时使用`);
+      }
+      const branch = step.else as unknown;
+      if (!branch || typeof branch !== 'object' || Array.isArray(branch)) {
+        fail(`步骤 ${step.id} else 必须是对象`);
+      } else {
+        const b = branch as {
+          tool?: unknown;
+          kind?: unknown;
+          params?: unknown;
+          timeoutMs?: unknown;
+          retry?: { maxAttempts?: unknown; backoffMs?: unknown };
+          outputSchema?: unknown;
+        };
+        if (typeof b.tool !== 'string' || b.tool.trim() === '') {
+          fail(`步骤 ${step.id} else.tool 必须是非空字符串`);
+        }
+        if (
+          b.kind !== undefined &&
+          !['tool', 'agent', 'team_task'].includes(b.kind as string)
+        ) {
+          fail(`步骤 ${step.id} else.kind 非法`);
+        }
+        if (
+          b.params !== undefined &&
+          (!b.params ||
+            typeof b.params !== 'object' ||
+            Array.isArray(b.params))
+        ) {
+          fail(`步骤 ${step.id} else.params 必须是对象`);
+        }
+        if (
+          b.timeoutMs !== undefined &&
+          (typeof b.timeoutMs !== 'number' ||
+            !Number.isFinite(b.timeoutMs) ||
+            b.timeoutMs <= 0)
+        ) {
+          fail(`步骤 ${step.id} else.timeoutMs 必须是正数`);
+        }
+        if (b.retry !== undefined) {
+          if (
+            !Number.isInteger(b.retry.maxAttempts) ||
+            (b.retry.maxAttempts as number) < 1
+          ) {
+            fail(`步骤 ${step.id} else.retry.maxAttempts 必须是 >=1 的整数`);
+          }
+          if (
+            b.retry.backoffMs !== undefined &&
+            (typeof b.retry.backoffMs !== 'number' ||
+              !Number.isFinite(b.retry.backoffMs) ||
+              b.retry.backoffMs < 0)
+          ) {
+            fail(`步骤 ${step.id} else.retry.backoffMs 必须是非负数`);
+          }
+        }
+        if (b.outputSchema !== undefined) {
+          const errors = validateWorkflowOutputSchemaDefinition(
+            b.outputSchema,
+            `步骤 ${step.id} else.outputSchema`
+          );
+          if (errors.length > 0) fail(errors[0] as string);
+        }
+      }
+    }
+    if (step.loop !== undefined) {
+      if (step.forEach !== undefined) {
+        fail(`步骤 ${step.id} loop 不能与 forEach 同时使用`);
+      }
+      if (
+        !Number.isInteger(step.loop.maxIterations) ||
+        step.loop.maxIterations < 1
+      ) {
+        fail(`步骤 ${step.id} loop.maxIterations 必须是 >=1 的整数`);
+      }
+      if (
+        step.loop.maxDurationMs !== undefined &&
+        (typeof step.loop.maxDurationMs !== 'number' ||
+          !Number.isFinite(step.loop.maxDurationMs) ||
+          step.loop.maxDurationMs <= 0)
+      ) {
+        fail(`步骤 ${step.id} loop.maxDurationMs 必须是正数`);
+      }
+      if (
+        step.loop.maxTokens !== undefined &&
+        (!Number.isInteger(step.loop.maxTokens) || step.loop.maxTokens < 1)
+      ) {
+        fail(`步骤 ${step.id} loop.maxTokens 必须是 >=1 的整数`);
+      }
+      const until = step.loop.until;
+      if (typeof until?.ref !== 'string' || until.ref.trim() === '') {
+        fail(`步骤 ${step.id} loop.until.ref 必须是非空字符串`);
+      }
+      if (
+        !until ||
+        !['exists', 'truthy', 'equals', 'notEquals'].includes(until.op)
+      ) {
+        fail(`步骤 ${step.id} loop.until.op 非法`);
+      }
+    }
     if (step.forEach !== undefined) {
       if (
         typeof step.forEach.ref !== 'string' ||
@@ -289,6 +409,32 @@ export class WorkflowEngine {
           step.forEach.concurrency < 1)
       ) {
         fail(`步骤 ${step.id} forEach.concurrency 必须是 >=1 的整数`);
+      }
+      if (step.forEach.aggregate !== undefined) {
+        const agg = step.forEach.aggregate as unknown;
+        if (!agg || typeof agg !== 'object' || Array.isArray(agg)) {
+          fail(`步骤 ${step.id} forEach.aggregate 必须是对象`);
+        } else {
+          const rec = agg as { mode?: unknown; threshold?: unknown };
+          if (
+            rec.mode !== 'all' &&
+            rec.mode !== 'any' &&
+            rec.mode !== 'threshold'
+          ) {
+            fail(
+              `步骤 ${step.id} forEach.aggregate.mode 必须是 all | any | threshold`
+            );
+          }
+          if (
+            rec.mode === 'threshold' &&
+            (!Number.isInteger(rec.threshold) ||
+              (rec.threshold as number) < 1)
+          ) {
+            fail(
+              `步骤 ${step.id} forEach.aggregate.threshold 必须是 >=1 的整数`
+            );
+          }
+        }
       }
     }
     if (

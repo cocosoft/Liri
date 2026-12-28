@@ -30,6 +30,7 @@ import {
   type ToolPermissionPort,
 } from '@openliri/infra/permission';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
+import type { WorkMode } from '@openliri/infra/utils/contracts/workMode';
 import {
   resolveFileIoToolModeHint,
   resolveSandboxExecutionSignal,
@@ -46,6 +47,8 @@ export interface ToolPermissionGateDeps {
   resolveRegisteredTool(name: string): Tool | undefined;
   getSessionApprovalMode?: (sessionId?: string) => 'ask' | 'auto-local';
   getSessionPermissionMode?: (sessionId?: string) => PermissionMode | undefined;
+  /** 2026-12-28：会话工作模式（`metadata.workMode`；`plan` 在授权前硬拒绝变更工具） */
+  getSessionWorkMode?: (sessionId?: string) => WorkMode | undefined;
   /** 2026-12-19（P0 默认安全）：会话级沙箱权限位（缺省 ⇒ 全局 `sandbox.permissionLevel`） */
   getSessionSandboxPermissionLevel?: (
     sessionId?: string
@@ -241,6 +244,7 @@ export async function applyToolPermissionGate(
     // （`riskClass`/`riskClassFor`/`TOOL_EFFECTS`/`sandboxLevel`），不再按工具名猜。
     // 取不到（未注册/懒加载未解包）⇒ 传 undefined，权限层回退旧启发式（行为零变更）。
     const permissionTool = deps.resolveRegisteredTool(toolCall.name);
+    const workMode = deps.getSessionWorkMode?.(toolCall.sessionId);
     // 2026-12-13（真机 session_mxllit2mf23deaa552）：审批边界与**执行 cwd 同源**。
     //
     // 本地会话缺省 `auto-local`（工作区内写免问），但裸会话（无 projectId / workspacePath）
@@ -283,6 +287,7 @@ export async function applyToolPermissionGate(
           deps.getSessionApprovalMode?.(toolCall.sessionId) ?? 'ask',
         // P1（2026-11-04）：会话级权限模式（缺省 ⇒ 权限层的进程默认档）
         permissionMode: deps.getSessionPermissionMode?.(toolCall.sessionId),
+        ...(workMode ? { workMode } : {}),
         workspacePath: approvalWorkspacePath,
         // P1（2026-11-04，方案 §3.6）：工作区**根列表**同源注入 —— 权限层 `auto-local`
         // 的边界判定据此"任一根之内即放行"（此前只认单根 `workspacePath`，

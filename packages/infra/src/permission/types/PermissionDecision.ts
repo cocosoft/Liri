@@ -27,6 +27,11 @@ export enum PermissionDecisionType {
  * 由工具执行层原样放进 `ToolResult.metadata.permissionDeny`。
  */
 export interface PermissionDenyInfo {
+  /**
+   * 稳定拒绝码（机器可读）：如 Plan Mode 只读边界 `PLAN_MODE_READ_ONLY`。
+   * 规则拒绝可缺省；调用方据此做结构化归因，禁止解析文案（CS02）。
+   */
+  code?: string;
   /** 命中的规则 id（用户可据此定位到具体规则） */
   ruleId?: string;
   /** 规则来源（如 `ruleStore` / `userSettings`），如实反映，不伪造 */

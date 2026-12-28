@@ -261,6 +261,9 @@ export interface MemoryStore {
 
   // 按来源 ID 查找记忆（用于去重查询和级联清理）
   findBySourceId(sourceId: string): Promise<Memory[]>;
+
+  /** 立即刷写待写批次（显式 flush；与定时刷写互斥） */
+  flushBatch(): Promise<void>;
 }
 
 /** GitHub #496：解析持久化向量（损坏/非有限数字行返回 null，由调用方跳过） */

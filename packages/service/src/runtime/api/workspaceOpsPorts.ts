@@ -116,9 +116,11 @@ export interface ProjectContextDto {
   line: number;
 }
 
-/** Agent 角色投影（P1；调用方仅读 `id`，其余整对象透传 `JSON.stringify`） */
+/** Agent 角色投影（P1；调用方读 `id` / `model` 校验，其余整对象透传 `JSON.stringify`） */
 export interface AgentRoleBriefDto {
   id?: string | undefined;
+  /** 推荐模型（O11-2）：用于更新时判断模型是否未变更 */
+  model?: string | undefined;
 }
 
 /** Agent 角色存储**句柄**（P1；单例 `getAgentRoleStore()`，方法均**异步**） */

@@ -38,7 +38,7 @@ describe('followup_task 名称寻址投递目标（issue #670 / #1220）', () =>
     const res = await followup.execute({
       agentId: 'shared',
       prompt: 'next',
-    });
+    }, {} as never);
     expect(res.success).toBe(false);
     expect(res.failureKind).toBe('invalid_input');
     expect(String(res.error)).toContain('AGENT_AMBIGUOUS');
@@ -50,7 +50,7 @@ describe('followup_task 名称寻址投递目标（issue #670 / #1220）', () =>
     const res = await followup.execute({
       agentId: 'run-b',
       prompt: 'next',
-    });
+    }, {} as never);
     expect(res.success).toBe(true);
     expect(delivered).toEqual(['run-b']);
   });

@@ -17,7 +17,6 @@ function makeProvider(): {
   const provider: MemoryProvider = {
     id: 'p1',
     name: 'Provider 1',
-    enabled: true,
     async initialize() {},
     async systemPromptBlock(sessionId) {
       return `block:${sessionId}`;

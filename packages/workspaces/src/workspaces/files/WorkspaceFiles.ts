@@ -9,6 +9,7 @@
  * - 文本按行分页、二进制按字节窗口，均有上限并返回类型化错误码；
  * - 目录列举/搜索有界并返回 truncated；搜索支持嵌套 .gitignore 与 .git/info/exclude（不实现完整 rg 语义）。
  */
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import {
   lstat,
   open,
@@ -34,12 +35,20 @@ export type WorkspaceFileErrorCode =
   | 'too-large'
   | 'not-text';
 
-export class WorkspaceFileError extends Error {
+export class WorkspaceFileError extends AppError {
+  override code: WorkspaceFileErrorCode;
   constructor(
-    public readonly code: WorkspaceFileErrorCode,
+    code: WorkspaceFileErrorCode,
     message: string
   ) {
-    super(message);
+    const category =
+      code === 'outside-workspace'
+        ? ErrorCategory.PERMISSION
+        : code === 'invalid-request'
+          ? ErrorCategory.VALIDATION
+          : ErrorCategory.DATA;
+    super(message, category, ErrorSeverity.LOW, code);
+    this.code = code;
     this.name = 'WorkspaceFileError';
   }
 }

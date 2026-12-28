@@ -7,6 +7,7 @@ import {
   diffAnsiCodes,
 } from '@alcalzone/ansi-tokenize';
 import { type Rectangle, type Size } from './layout/geometry.js';
+import { CacheService } from '@openliri/infra/cache/CacheService';
 import * as warn from './warn.js';
 
 // --- Shared Pools (interning for memory efficiency) ---
@@ -109,7 +110,11 @@ export const YELLOW_FG_CODE: AnsiCode = {
 export class StylePool {
   private ids = new Map<string, number>();
   private styles: AnsiCode[][] = [];
-  private transitionCache = new Map<number, string>();
+  private transitionCache = new CacheService<string>({
+    maxSize: 4096,
+    defaultTTL: 0,
+    enableAutoCleanup: false,
+  });
   readonly none: number;
 
   constructor() {
@@ -149,11 +154,11 @@ export class StylePool {
    */
   transition(fromId: number, toId: number): string {
     if (fromId === toId) return '';
-    const key = fromId * 0x100000 + toId;
+    const key = String(fromId * 0x100000 + toId);
     let str = this.transitionCache.get(key);
     if (str === undefined) {
       str = ansiCodesToString(diffAnsiCodes(this.get(fromId), this.get(toId)));
-      this.transitionCache.set(key, str);
+      this.transitionCache.set(key, str, 0);
     }
     return str;
   }
@@ -163,15 +168,19 @@ export class StylePool {
    * repeated calls for the same underlying style don't re-scan the
    * AnsiCode[] array. Used by the selection overlay.
    */
-  private inverseCache = new Map<number, number>();
+  private inverseCache = new CacheService<number>({
+    maxSize: 4096,
+    defaultTTL: 0,
+    enableAutoCleanup: false,
+  });
   withInverse(baseId: number): number {
-    let id = this.inverseCache.get(baseId);
+    let id = this.inverseCache.get(String(baseId));
     if (id === undefined) {
       const baseCodes = this.get(baseId);
       // If already inverted, use as-is (avoids SGR 7 stacking)
       const hasInverse = baseCodes.some((c) => c.endCode === '\x1b[27m');
       id = hasInverse ? baseId : this.intern([...baseCodes, INVERSE_CODE]);
-      this.inverseCache.set(baseId, id);
+      this.inverseCache.set(String(baseId), id, 0);
     }
     return id;
   }
@@ -183,9 +192,13 @@ export class StylePool {
    *  reflow risk: all pure SGR overlays, per-cell, post-layout. The yellow
    *  overrides any existing fg (syntax highlighting) on those cells — fine,
    *  the "you are here" signal IS the point, syntax color can yield. */
-  private currentMatchCache = new Map<number, number>();
+  private currentMatchCache = new CacheService<number>({
+    maxSize: 4096,
+    defaultTTL: 0,
+    enableAutoCleanup: false,
+  });
   withCurrentMatch(baseId: number): number {
-    let id = this.currentMatchCache.get(baseId);
+    let id = this.currentMatchCache.get(String(baseId));
     if (id === undefined) {
       const baseCodes = this.get(baseId);
       // Filter BOTH fg + bg so yellow-via-inverse is unambiguous.
@@ -212,7 +225,7 @@ export class StylePool {
       if (!baseCodes.some((c) => c.endCode === '\x1b[24m'))
         codes.push(UNDERLINE_CODE);
       id = this.intern(codes);
-      this.currentMatchCache.set(baseId, id);
+      this.currentMatchCache.set(String(baseId), id, 0);
     }
     return id;
   }
@@ -233,7 +246,11 @@ export class StylePool {
    * Cache is keyed by baseId only — setSelectionBg() clears it on change.
    */
   private selectionBgCode: AnsiCode | null = null;
-  private selectionBgCache = new Map<number, number>();
+  private selectionBgCache = new CacheService<number>({
+    maxSize: 4096,
+    defaultTTL: 0,
+    enableAutoCleanup: false,
+  });
   setSelectionBg(bg: AnsiCode | null): void {
     if (this.selectionBgCode?.code === bg?.code) return;
     this.selectionBgCode = bg;
@@ -242,7 +259,7 @@ export class StylePool {
   withSelectionBg(baseId: number): number {
     const bg = this.selectionBgCode;
     if (bg === null) return this.withInverse(baseId);
-    let id = this.selectionBgCache.get(baseId);
+    let id = this.selectionBgCache.get(String(baseId));
     if (id === undefined) {
       // Keep everything except bg (49m) and inverse (27m). Fg, bold, dim,
       // italic, underline, strikethrough all preserved.
@@ -251,7 +268,7 @@ export class StylePool {
       );
       kept.push(bg);
       id = this.intern(kept);
-      this.selectionBgCache.set(baseId, id);
+      this.selectionBgCache.set(String(baseId), id, 0);
     }
     return id;
   }

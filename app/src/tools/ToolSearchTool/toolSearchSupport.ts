@@ -33,7 +33,7 @@ import { getSkillRegistryLazy } from '@openliri/tool-agent';
 import { recordDiscoveredTools } from '@modules/tool/discoveredTools';
 import { getLogger } from '@openliri/infra/monitoring';
 
-export const logger = getLogger('tools:tool_search');
+export const toolSearchLogger = getLogger('tools:tool_search');
 
 /**
  * 解析工具名称为可搜索部分

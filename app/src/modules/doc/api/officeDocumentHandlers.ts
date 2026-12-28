@@ -6,7 +6,7 @@ import { isAbsolute as pathIsAbsolute } from 'node:path';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/Tool';
 import { handleError } from '@openliri/infra/error/handleError';
 import { sendApiError } from '@modules/infrastructure';
-import { logger, readBody } from './officeCoreHelpers';
+import { officeLogger as logger, readBody } from './officeCoreHelpers';
 
 export async function handleOfficeCLIStatus(
   _req: http.IncomingMessage,

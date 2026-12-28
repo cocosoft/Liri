@@ -39,7 +39,11 @@ const DIR = join(import.meta.dir, '../../src/tools/types');
 
 /** 去掉块注释 / 行注释 / 空行，仅保留代码行（守卫只看语义行，不受文档注释影响） */
 function codeLines(src: string): string[] {
-  const withoutBlock = src.replace(/\/\*[\s\S]*?\*\//g, '');
+  // 允许跨行 xport type { ... } from（桶文件常见写法），先归一到单行再判违规
+  const normalized = src.replace(/export type \{[\s\S]*?\} from /g, (m) =>
+    m.replace(/\s+/g, ' ')
+  );
+  const withoutBlock = normalized.replace(/\/\*[\s\S]*?\*\//g, '');
   return withoutBlock
     .split('\n')
     .map((l) => l.replace(/\/\/.*$/, '').trim())

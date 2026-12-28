@@ -2,7 +2,7 @@
  * 文档导出失败 HTTP 映射：仅按结构化 render code 映射，禁止匹配错误文案。
  */
 import { describe, expect, it } from 'bun:test';
-import { mapDocExportFailureToHttp } from '../../src/modules/doc/api/docExportErrorMapping';
+import { mapDocExportFailureToHttp } from '../../src/modules/doc/api/officeCoreHelpers';
 
 describe('文档导出失败 HTTP 映射', () => {
   it('RENDER_ENCRYPTED 任意文案 ⇒ 422 password_protected', () => {

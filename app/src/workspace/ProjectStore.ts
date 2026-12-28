@@ -735,7 +735,8 @@ export class ProjectStore {
    * 获取工作项模板列表
    */
   getTemplates(): WorkItemTemplate[] {
-    return listBuiltinTemplates().map(cloneWorkItemTemplate);
+    const templates = listBuiltinTemplates();
+    return templates.map((template) => cloneWorkItemTemplate(template));
   }
 
   /**

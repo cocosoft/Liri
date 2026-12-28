@@ -10,7 +10,7 @@ import {
   checkFilePathPermission,
   notifyFileChanged,
 } from './handler-utils';
-import { searchNotesBucketSafe } from './notebook-knowledge-bridge';
+import { searchNotesBucketSafe } from './knowledgeCrudHandlers';
 // 2026-10-01 D-186（子批 C）：`SandboxPermission` 是 core 叶子 ⇒ 相对直连，消除 `infrastructure -> app`。
 import { SandboxPermission } from '@openliri/kernel/sandboxPermission.js';
 import { sanitizeFileName } from '@openliri/service/services/file/fileNaming';

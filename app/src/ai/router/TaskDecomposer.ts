@@ -57,7 +57,6 @@ import { trackUsage } from '../UsageTracker.js';
 import { getTaskConcurrencyLimits } from '@openliri/infra/constants/taskLimits';
 // M1（2026-10-06）：分解结果结构校验（单一事实源 `decompositionSchema.ts`；CS01）
 import { validateDecompositionShape } from './decompositionSchema.js';
-import { extractJsonObject } from './jsonObjectExtractor.js';
 
 const logger = getLogger('ai:task-decomposer');
 
@@ -342,4 +341,55 @@ export class TaskDecomposer {
       ? normalized
       : undefined;
   }
+}
+
+export function extractJsonObject(
+  content: string,
+  requiredKey?: string
+): Record<string, unknown> | null {
+  for (
+    let start = content.indexOf('{');
+    start !== -1;
+    start = content.indexOf('{', start + 1)
+  ) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < content.length; i++) {
+      const ch = content[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+        continue;
+      }
+      if (ch === '{') {
+        depth++;
+      } else if (ch === '}') {
+        depth--;
+        if (depth === 0) {
+          try {
+            const parsed: unknown = JSON.parse(content.slice(start, i + 1));
+            if (
+              parsed &&
+              typeof parsed === 'object' &&
+              !Array.isArray(parsed) &&
+              (!requiredKey ||
+                requiredKey in (parsed as Record<string, unknown>))
+            ) {
+              return parsed as Record<string, unknown>;
+            }
+          } catch {
+            // 非合法 JSON 候选：继续尝试后续 `{`
+          }
+          break;
+        }
+      }
+    }
+  }
+  return null;
 }

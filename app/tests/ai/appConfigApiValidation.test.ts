@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { validateAppConfigPayload } from '../../src/ai/api/appConfigValidation.js';
+import { validateAppConfigPayload } from '../../src/ai/api/ConfigAPI.js';
 
 const configApiSrc = readFileSync(
   new URL('../../src/ai/api/ConfigAPI.ts', import.meta.url),

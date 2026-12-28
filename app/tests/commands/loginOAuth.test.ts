@@ -17,7 +17,7 @@ import { createOAuthProviderStore } from '@openliri/infra/oauth/OAuthProviderSto
 import {
   exchangeOAuthLoginCode,
   resolveOAuthLoginConfig,
-} from '../../src/commands/login/oauthFlow.js';
+} from '../../src/commands/login/login.js';
 import { executeLogin } from '../../src/commands/login/login.js';
 
 const envKeys = [

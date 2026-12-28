@@ -2,7 +2,7 @@
   "version": 1,
   "scope": "app/src/ink",
   "generatedAt": "2026-12-28",
-  "baselineCommit": "7eeaa0385",
+  "baselineCommit": "ce50c37f0",
   "upstream": {
     "lineage": "ink 5–6 代际源码派生（具体 major 与 tag 未确证）",
     "installedReference": "ink@7.0.0（app/node_modules，传递依赖，仅作同名率参照）",
@@ -12,9 +12,9 @@
     "mergeGuidance": "升级前先跑本脚本得到「相对基线的新增/修改/删除 + 行数差」，再对照上游**同代际**（5–6）同名文件人工判定；不要按 7.x/8.x 的目录结构合并（输入层与行更新模块已改名重构）"
   },
   "summary": {
-    "files": 134,
-    "lines": 24672,
-    "bytes": 1164424,
+    "files": 135,
+    "lines": 24827,
+    "bytes": 1166497,
     "largest": "app/src/ink/ink/ink.tsx"
   },
   "files": {
@@ -394,9 +394,9 @@
       "bytes": 1390
     },
     "app/src/ink/ink/log-update.ts": {
-      "sha256": "4654d05ded710f0d83c3e012b321169c2188c7f6950194826aa8f6de0892706a",
+      "sha256": "f60342979653a28b090056e9fa25077fcab522d9f15d06d87e82d3fe9ca3bbc1",
       "lines": 779,
-      "bytes": 27493
+      "bytes": 27503
     },
     "app/src/ink/ink/measure-element.ts": {
       "sha256": "abbc52649484bb0897872ee34f94680cffd2b023dba1e566781aa69e4d793abc",
@@ -414,9 +414,9 @@
       "bytes": 2612
     },
     "app/src/ink/ink/output.ts": {
-      "sha256": "aca70390210c5c2c1c7af649c141163150de6ff547c33a34f77a9bade1d1ba73",
+      "sha256": "6558e26c7ede33cd9b52b67e8fc0bf6daa2d9adc396d052d92095d5f4731b416",
       "lines": 732,
-      "bytes": 24178
+      "bytes": 24188
     },
     "app/src/ink/ink/parse-keypress.ts": {
       "sha256": "01f5b48b569a31b25c39db5e81ba6afe88a5826989cdcf469dbc5e8f6c5e40cc",
@@ -434,19 +434,29 @@
       "bytes": 6712
     },
     "app/src/ink/ink/render-node-to-output.ts": {
-      "sha256": "3027b30c9b795d90fb645cbacb1a9786529f9ff58d4a281f90d82ec081bbb88a",
-      "lines": 1467,
-      "bytes": 63769
+      "sha256": "f392617e9af5ab40957b9446cf9b935814be120d2db68621237b3731ecf2790a",
+      "lines": 395,
+      "bytes": 14963
     },
     "app/src/ink/ink/render-to-screen.ts": {
-      "sha256": "e3db9e5837e5782db6e7ff6e89c8d5669ccbb8c25d9b3e0f9efd47f1f5fe2edb",
+      "sha256": "2cac2c6d7fc7ba5fe64c49e2833ccb58ddd5bcb552fdbcca3dc237bb22dcbd95",
       "lines": 228,
-      "bytes": 8326
+      "bytes": 8336
     },
     "app/src/ink/ink/renderer.ts": {
       "sha256": "1ba35172832309891a3af7333dd9188425c867e03853fea97b3f1b4509e4ad17",
       "lines": 180,
       "bytes": 7720
+    },
+    "app/src/ink/ink/renderInkBox.ts": {
+      "sha256": "699f057800b58eaf9abc2d0fd0aa5519183345347c8d3546089f2d0c7ed85add",
+      "lines": 645,
+      "bytes": 28966
+    },
+    "app/src/ink/ink/renderNodeSupport.ts": {
+      "sha256": "321b475301b02e45a49f86a27b3680faf32c99f6d25705ef519bab99cef1c4d4",
+      "lines": 584,
+      "bytes": 21919
     },
     "app/src/ink/ink/root.ts": {
       "sha256": "6a798b8fc1ff80eaec509fe9b9539970bb18a86c602339e1a75365897d9c5890",
@@ -584,9 +594,9 @@
       "bytes": 4291
     },
     "app/src/ink/ink/warn.ts": {
-      "sha256": "c306dc029d108b05491a4ea3236e4f945fc34d704abf4de42e2c78953fc9b5c9",
+      "sha256": "95cc2cdc6309f8d44fc585b853ed123d9e7e335ff397c10f4693855aaa00017a",
       "lines": 10,
-      "bytes": 299
+      "bytes": 309
     },
     "app/src/ink/ink/widest-line.ts": {
       "sha256": "a9b48b73fa51eda8a1a79107e0b930a20009cd73ca4755c80b236e450a49bb64",
@@ -663,11 +673,6 @@
       "lines": 128,
       "bytes": 4031
     },
-    "app/src/ink/utils/debug.ts": {
-      "sha256": "b92cd6f1044b9906065ce5db89beb1c036c58a03f7dc58384fb7f853b0a16e54",
-      "lines": 2,
-      "bytes": 63
-    },
     "app/src/ink/utils/env.ts": {
       "sha256": "ba39b405ecd7fcf78f19b902e63a602b3c93473da1bd32dd600448b19c7a5323",
       "lines": 2,
@@ -679,9 +684,9 @@
       "bytes": 426
     },
     "app/src/ink/utils/log.ts": {
-      "sha256": "13931df44924c53c32963dfbf1ba694db969c46711cf8f93f8b52b700919d342",
+      "sha256": "a85e291a5c03d76f47ff68cc63e6407f417167423db1a20e88bc39edc8004a78",
       "lines": 9,
-      "bytes": 296
+      "bytes": 313
     },
     "app/src/ink/utils/sliceAnsi.ts": {
       "sha256": "530b6a59599476456271d83b3fffab57c7b2ce486ffa3ecf0919e83e9c79f342",

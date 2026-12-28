@@ -10,6 +10,12 @@
 
 import crypto from 'crypto';
 import { configManager } from '@openliri/infra/config';
+// P0-3（#1818）：超时策略单一事实源（默认上限/env 回落/可行动替代提示）
+import {
+  isToolWithModelTimeout,
+  resolveShellTimeoutPolicy,
+  timeoutRemediationHint,
+} from '@openliri/infra/config/shellTimeoutPolicy';
 import { getLogger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel';
 import {
@@ -81,17 +87,19 @@ export async function withToolTimeout(
   timeoutMs?: number,
   getPartial?: () => TimeoutPartialProgress | null
 ): Promise<ToolResult> {
+  const policyCap = resolveShellTimeoutPolicy().maxTimeoutMs;
+  const envTimeout =
+    parseInt(configManager.env('TOOL_EXEC_TIMEOUT_MS') || '', 10) || 0;
+  // 宿主硬上限始终生效：显式 timeout（已按工具自报+余量算出）亦不得超过策略上限
+  const effectiveTimeout = Math.min(
+    timeoutMs ?? (envTimeout || policyCap),
+    policyCap
+  );
   const otel = getOTelTracing();
   const span = otel.startSpanSafe('chat:toolTimeout', {
     'tool.name': toolCall.name,
-    'tool.timeoutMs':
-      timeoutMs ??
-      (parseInt(configManager.env('TOOL_EXEC_TIMEOUT_MS') || '', 10) ||
-        300_000),
+    'tool.timeoutMs': effectiveTimeout,
   });
-  const effectiveTimeout =
-    timeoutMs ??
-    (parseInt(configManager.env('TOOL_EXEC_TIMEOUT_MS') || '', 10) || 300_000);
   const startedAt = Date.now();
   let timer: NodeJS.Timeout | undefined;
   return Promise.race([
@@ -139,14 +147,18 @@ export async function withToolTimeout(
         // 风险 2：超时结果标记 retryable: false，防止 LLM 重试导致副作用翻倍
         // 2026-12-06（R2-5）：Agent 长工具超时时回传**已获得的部分进度**（显式标注非最终结果）
         const partial = getPartial?.() ?? null;
+        // P0-3（#1818）：shell/code_run 超时附可行动替代建议（显式调大 timeout / 后台任务工具，避免短 sleep 轮询）
+        const remediation = isToolWithModelTimeout(toolCall.name)
+          ? `；${timeoutRemediationHint()}`
+          : '';
         resolve({
           toolCallId: toolCall.id,
           toolName: toolCall.name,
           result: partial?.output ?? null,
           error: partial
             ? `工具执行超时（${effectiveTimeout}ms）；已返回超时前的部分进度` +
-              `（${partial.eventCount} 条，非最终结果）`
-            : `工具执行超时（${effectiveTimeout}ms）`,
+              `（${partial.eventCount} 条，非最终结果）${remediation}`
+            : `工具执行超时（${effectiveTimeout}ms）${remediation}`,
           // 2026-12-03（真机 `session_mx750bpp9ba2bf2918`）：超时结果此前缺 `failureKind`
           // ⇒ 事件层 `isError=true` 但归因空（INV-EC-O2），熔断分型也无法区分执行失败。
           failureKind: 'tool_error',

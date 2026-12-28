@@ -39,6 +39,7 @@ import { pickMoreCompleteContent } from "@openliri/infra/utils/common";
 import { KNOWN_SESSION_EVENT_TYPES } from "@modules/session/types/knownEventTypes.js";
 // 状态块 statusType 契约（CS02）：判据的单一事实来源，与前端共用同一集合
 import { isTransientStatusType } from "@shared/types";
+import { parseWorkflowStepIterations } from "@modules/session/storage/workflowIterations";
 
 const logger = getLogger("session:event-deriver");
 
@@ -537,6 +538,8 @@ function applyRichBlock(ev: LiriEvent, agg: Aggregated): void {
       if (typeof data.attempts === "number") patch.attempts = data.attempts;
       const stepError = readStr(data.error);
       if (stepError) patch.error = stepError;
+      const stepIterations = parseWorkflowStepIterations(data.iterations);
+      if (stepIterations.length > 0) patch.iterations = stepIterations;
       const steps = asStepRecords(prev.steps);
       const found = steps.some((s) => s.stepId === stepId);
       const nextSteps = found

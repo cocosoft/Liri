@@ -334,6 +334,7 @@ describe('统一入参 schema 校验：oneOf 互斥分组', () => {
     for (const input of [
       { patch: 'p' },
       { old_string: 'a', new_string: 'b' },
+      { old_string: 'a', new_string: '' },
     ]) {
       const ok = await registry.executeTool(
         { toolName: 'oneof_probe_tool', input },
@@ -341,7 +342,7 @@ describe('统一入参 schema 校验：oneOf 互斥分组', () => {
       );
       expect(ok.success).not.toBe(false);
     }
-    expect(calls.count).toBe(2);
+    expect(calls.count).toBe(3);
   });
 });
 

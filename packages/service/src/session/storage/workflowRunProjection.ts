@@ -16,6 +16,7 @@
 
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 import type { LiriEvent } from '@modules/session/types/events';
+import { parseWorkflowStepIterations } from '@modules/session/storage/workflowIterations';
 
 const logger = getLogger('session:workflow-run-projection');
 
@@ -131,29 +132,7 @@ export function projectWorkflowRunEvents(
       typeof stepEnd?.durationMs === 'number' ? stepEnd.durationMs : undefined;
     if (stepEnd && stepOutcome && durationMs !== undefined) {
       const stepError = asString(stepEnd.error);
-      const stepIterations = Array.isArray(stepEnd.iterations)
-        ? (stepEnd.iterations as unknown[])
-            .filter(
-              (item): item is Record<string, unknown> =>
-                !!item && typeof item === 'object'
-            )
-            .map((item) => ({
-              iteration:
-                typeof item.iteration === 'number' ? item.iteration : 0,
-              ok: item.ok === true,
-              attempts:
-                typeof item.attempts === 'number' ? item.attempts : 1,
-              durationMs:
-                typeof item.durationMs === 'number' ? item.durationMs : 0,
-              ...(typeof item.tokens === 'number'
-                ? { tokens: item.tokens }
-                : {}),
-              ...(typeof item.error === 'string' && item.error
-                ? { error: item.error }
-                : {}),
-            }))
-            .filter((item) => item.iteration >= 1)
-        : [];
+      const stepIterations = parseWorkflowStepIterations(stepEnd.iterations);
       events.push({
         type: 'assistant/workflow_step_end',
         schemaVersion: 1,

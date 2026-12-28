@@ -1,3 +1,4 @@
+import { feature } from '@openliri/kernel';
 /**
  * 通道运行时初始化（2026-11-05，从 `main.ts` 外移并抽为共用实现）
  *
@@ -68,10 +69,10 @@ export async function startChannelRuntime(): Promise<void> {
     await (await import('./replyEffectWiring')).wireReplyEffectRuntime();
 
     // 入站监视 G3/P4（2026-11-21）：阈值告警随通道运行时启动（开关默认关 ⇒ 零定时器）
-    await (await import('./inboundAlertWiring')).startInboundAlertRuntime();
+    await startInboundAlertRuntime();
 
     // 出站监视 P3（2026-12-09）：投递失败率告警随通道运行时启动（开关默认关 ⇒ 零定时器）
-    await (await import('./outboundAlertWiring')).startOutboundAlertRuntime();
+    await startOutboundAlertRuntime();
 
     // 后台连接已启用的通道（不阻塞启动）
     lazyConnectChannels().catch((err) => {
@@ -79,5 +80,110 @@ export async function startChannelRuntime(): Promise<void> {
     });
   } catch (err) {
     logger.error('通道初始化失败', { error: String(err) });
+  }
+}
+
+/**
+ * 入站阈值告警接线（入站监视 G3/P4，2026-11-21）
+ *
+ * 为什么放在组合根（app/entrypoints）而不是 channels 包内：
+ * - 开关解析（`feature()`）与收件箱投递（`@openliri/service/runtime/NotificationPersistence`）
+ *   都属于**装配**职责；channels 只提供评估器（读者可注入），保持 service 层内聚；
+ * - 生命周期与通道运行时同源：REPL / DAEMON 都经 `startChannelRuntime()` ⇒ 同一处启动。
+ *
+ * 开关 `CHANNEL_INBOUND_ALERTS` **默认关**：关 ⇒ 零定时器、零通知（见 `.trae/specs/inbound-message-monitoring-gaps.md` §6）。
+ */
+
+const inboundAlertLogger = getLogger('entrypoints:inbound-alerts');
+
+/**
+ * 启动入站告警评估器（幂等由 evaluator 自身保证；失败只记 error，不阻断启动）。
+ */
+export async function startInboundAlertRuntime(): Promise<void> {
+  if (!feature('CHANNEL_INBOUND_ALERTS')) {
+    inboundAlertLogger.info(
+      '入站阈值告警未启用（CHANNEL_INBOUND_ALERTS=false）'
+    );
+    return;
+  }
+
+  try {
+    const { InboundAlertEvaluator } =
+      await import('@modules/channels/monitoring/InboundAlertEvaluator');
+    const { getChannelRealtimeMonitor } =
+      await import('@modules/channels/monitoring/ChannelRealtimeMonitor');
+    // 静默规则读 `lastMessageAt` ⇒ 监控器必须在跑（start 幂等）
+    getChannelRealtimeMonitor().start();
+
+    const evaluator = new InboundAlertEvaluator({
+      notify: async (alert) => {
+        // 单例在 main.ts 启动期已初始化；`create()` 内部会惰性取 DB。
+        // ⚠️ 不要在这里调 `init()`：它会重复起过期调度定时器。
+        const { notificationPersistence } =
+          await import('@openliri/service/runtime/NotificationPersistence');
+        await notificationPersistence().create({
+          category: 'system',
+          priority: 'urgent',
+          title: alert.title,
+          content: alert.content,
+          source: 'channel:inbound-alert',
+          source_ref: alert.ruleId,
+        });
+      },
+    });
+    await evaluator.start();
+    inboundAlertLogger.info('入站阈值告警评估器已接线');
+  } catch (err) {
+    inboundAlertLogger.error('入站阈值告警启动失败', { error: String(err) });
+  }
+}
+
+/**
+ * 出站阈值告警接线（出站监视 P3，2026-12-09）
+ *
+ * 与 `inboundAlertWiring` 同构：开关解析（`feature()`）与收件箱投递属于**装配**职责，
+ * channels 包只提供评估器（读者/时钟可注入）；生命周期与通道运行时同源
+ * （REPL / DAEMON 都经 `startChannelRuntime()` ⇒ 同一处启动）。
+ *
+ * 开关 `CHANNEL_OUTBOUND_ALERTS` **默认关**：关 ⇒ 零定时器、零通知。
+ */
+
+const outboundAlertLogger = getLogger('entrypoints:outbound-alerts');
+
+/**
+ * 启动出站告警评估器（幂等由 evaluator 自身保证；失败只记 error，不阻断启动）。
+ */
+export async function startOutboundAlertRuntime(): Promise<void> {
+  if (!feature('CHANNEL_OUTBOUND_ALERTS')) {
+    outboundAlertLogger.info(
+      '出站阈值告警未启用（CHANNEL_OUTBOUND_ALERTS=false）'
+    );
+    return;
+  }
+
+  try {
+    const { DeliveryAlertEvaluator } =
+      await import('@modules/channels/monitoring/DeliveryAlertEvaluator');
+
+    const evaluator = new DeliveryAlertEvaluator({
+      notify: async (alert) => {
+        // 单例在 main.ts 启动期已初始化；`create()` 内部会惰性取 DB。
+        // ⚠️ 不要在这里调 `init()`：它会重复起过期调度定时器。
+        const { notificationPersistence } =
+          await import('@openliri/service/runtime/NotificationPersistence');
+        await notificationPersistence().create({
+          category: 'system',
+          priority: 'urgent',
+          title: alert.title,
+          content: alert.content,
+          source: 'channel:outbound-alert',
+          source_ref: alert.ruleId,
+        });
+      },
+    });
+    await evaluator.start();
+    outboundAlertLogger.info('出站阈值告警评估器已接线');
+  } catch (err) {
+    outboundAlertLogger.error('出站阈值告警启动失败', { error: String(err) });
   }
 }

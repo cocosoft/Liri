@@ -126,6 +126,8 @@ export interface ToolSchema {
     type: 'object';
     properties: Record<string, unknown>;
     required: string[];
+    /** oneOf/XOR 分组（每组 required；恰好满足一组） */
+    oneOf?: Array<{ required: string[] }>;
   };
   /**
    * 出参结构。
@@ -599,6 +601,13 @@ export class ToolRegistry {
         ...(info.aliases !== undefined ? { aliases: info.aliases } : {}),
         searchTips,
       };
+
+      const oneOf = info.oneOf ?? tool.oneOf;
+      if (oneOf && oneOf.length > 0) {
+        schema.input_schema.oneOf = oneOf.map((group) => ({
+          required: [...group],
+        }));
+      }
 
       if (info.params) {
         // C-3b：参数描述按当前 locale 走资源链；无资源时回退源码描述（行为零变化）

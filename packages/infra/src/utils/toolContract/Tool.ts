@@ -340,6 +340,11 @@ export interface ToolInfo {
    */
   requiredAnyOf?: ReadonlyArray<ReadonlyArray<string>>;
   /**
+   * 互斥参数分组（**oneOf / XOR**，2026-12-28）：恰好满足一组（组内参数需全部提供）。
+   * 例：`file_edit` ⇒ `[['patch'], ['old_string', 'new_string']]`。
+   */
+  oneOf?: ReadonlyArray<ReadonlyArray<string>>;
+  /**
    * 条件必填（**按判别字段取值**，2026-11-23）：键 = `action`/`op` 的取值。
    * 例：`pdf` ⇒ `{ generate: [['content'], ['content_file']], extract: [['filepath']] }`。
    */
@@ -798,6 +803,11 @@ export interface Tool<
    * 与 `ToolInfo.requiredAnyOf` 同源（`getInfo()` 透出），此处供对象字面量工具直接声明。
    */
   requiredAnyOf?: ReadonlyArray<ReadonlyArray<string>>;
+
+  /**
+   * 互斥参数分组（oneOf / XOR，2026-12-28）：恰好满足一组；与 `ToolInfo.oneOf` 同源。
+   */
+  oneOf?: ReadonlyArray<ReadonlyArray<string>>;
 
   /** 条件必填（按判别字段取值，2026-11-23）；键 = `action`/`op` 取值 */
   requiredAnyOfByOp?: Readonly<

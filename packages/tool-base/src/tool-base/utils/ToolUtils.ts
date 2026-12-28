@@ -225,6 +225,31 @@ export class ToolUtils {
       return { valid: true, error: null };
     }
 
+    const oneOf = tool.oneOf;
+    if (oneOf && oneOf.length > 0) {
+      const record = (input ?? {}) as Record<string, unknown>;
+      const provided = (name: string): boolean => {
+        if (!(name in record)) return false;
+        const value = record[name];
+        if (value === undefined || value === null) return false;
+        if (typeof value === 'string' && value.trim().length === 0) {
+          return false;
+        }
+        return true;
+      };
+      const satisfied = oneOf.filter((group) =>
+        group.every((name) => provided(name))
+      );
+      if (satisfied.length !== 1) {
+        return {
+          valid: false,
+          error: `Exactly one of parameter groups must be provided: ${oneOf
+            .map((group) => `(${group.join(' + ')})`)
+            .join(' | ')}`,
+        };
+      }
+    }
+
     for (const param of tool.params) {
       const result = this.validateParamValue(param, input[param.name]);
       if (!result.valid) return result;

@@ -68,6 +68,10 @@ export const PROVIDER_SITE_URLS = {
 } as const;
 
 export const ENDPOINTS = {
+  directoryPicker: {
+    list: "/v1/directory-picker/list",
+    mkdir: "/v1/directory-picker/mkdir",
+  },
   auth: {
     login: "/v1/auth/login",
     register: "/v1/auth/register",
@@ -252,6 +256,11 @@ export const ENDPOINTS = {
   project: {
     base: "/v1/projects",
     byId: (projectId: string) => `/v1/projects/${projectId}`,
+    worktrees: (projectId: string) =>
+      `/v1/projects/${projectId}/worktrees`,
+    items: (projectId: string) => `/v1/projects/${projectId}/items`,
+    itemById: (projectId: string, itemId: string) =>
+      `/v1/projects/${projectId}/items/${itemId}`,
   },
   workflow: {
     templates: "/v1/workflows/templates",
@@ -299,8 +308,18 @@ export const ENDPOINTS = {
     meta: (id: string) => `/v1/sessions/${id}/meta`,
     // 2026-12-05（会话工作目录显示与修改）：生效工作目录只读快照
     workspace: (id: string) => `/v1/sessions/${id}/workspace`,
+    // Phase 2.4：会话工作区只读文件（stat/read/read-bytes/list/search）
+    workspaceFiles: (id: string, op: string) =>
+      `/v1/sessions/${id}/workspace-files/${op}`,
     fork: (sourceId: string) => `/v1/sessions/${sourceId}/fork`,
     switchById: (id: string) => `/v1/sessions/${id}/switch`,
+    generateTitle: (id: string) =>
+      `/v1/sessions/${encodeURIComponent(id)}/title`,
+    recoverStale: (id: string) =>
+      `/v1/sessions/${encodeURIComponent(id)}/recover-stale`,
+    trash: "/v1/sessions/trash",
+    restoreFromTrash: (id: string) =>
+      `/v1/sessions/${encodeURIComponent(id)}/restore`,
     current: "/v1/sessions/current",
     messages: (sessionId: string) => `/v1/sessions/${sessionId}/messages`,
     messageBlocks: (sessionId: string, messageId: string) =>
@@ -311,6 +330,8 @@ export const ENDPOINTS = {
     observation: (sessionId: string) => `/v1/sessions/${sessionId}/observation`,
     turnOutline: (sessionId: string) =>
       `/v1/sessions/${sessionId}/turn-outline`,
+    timeline: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/timeline`,
     eventsSearch: (sessionId: string) =>
       `/v1/sessions/${sessionId}/events/search`,
     exportTranscript: (sessionId: string) => `/v1/sessions/${sessionId}/export`,
@@ -321,6 +342,7 @@ export const ENDPOINTS = {
     sessionProjection: (sessionId: string, key: string) =>
       `/v1/sessions/${sessionId}/projections/${encodeURIComponent(key)}`,
     allEventsSearch: "/v1/sessions/search/events",
+    allEventsSearchStream: "/v1/sessions/search/events/stream",
     readState: (sessionId: string) => `/v1/sessions/${sessionId}/read-state`,
     archive: (sessionId: string) => `/v1/sessions/${sessionId}/archive`,
     unarchive: (sessionId: string) => `/v1/sessions/${sessionId}/unarchive`,
@@ -343,6 +365,8 @@ export const ENDPOINTS = {
     importExternalCandidates: "/v1/sessions/import-external/candidates",
     sessionTelemetry: (sessionId: string) =>
       `/v1/sessions/${encodeURIComponent(sessionId)}/telemetry`,
+    sideChatArchiveUnused: (sessionId: string) =>
+      `/v1/sessions/${encodeURIComponent(sessionId)}/side-chat/archive-if-unused`,
     sideChat: (sessionId: string) =>
       `/v1/sessions/${encodeURIComponent(sessionId)}/side-chat`,
     steerCancel: (sessionId: string, inputId: string) =>

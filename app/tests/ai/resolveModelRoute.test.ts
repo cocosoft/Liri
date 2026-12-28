@@ -33,7 +33,7 @@
  */
 
 import { describe, expect, test, spyOn, beforeEach, afterEach } from 'bun:test';
-import { RouteKey } from '../../src/ai/router/routes';
+import { RouteKey } from '@openliri/infra/utils/aiContract/routes';
 import { ModelRouter } from '../../src/ai/modelRouter.js';
 import { appModelConfigService } from '../../src/ai/models/AppModelConfigService.js';
 import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl.js';

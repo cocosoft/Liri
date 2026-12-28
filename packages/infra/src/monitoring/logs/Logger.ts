@@ -1,9 +1,6 @@
 import { appendFile } from 'fs/promises';
 import { logRedact } from './redact/LogRedact.js';
-import {
-  appendLogEntry,
-  getCurrentLogTenantId,
-} from './LogMemory.js';
+import { appendLogEntry, getCurrentLogTenantId } from './LogMemory.js';
 import { LogLevel, type StructuredLogEntry, type LogSource } from './types.js';
 import { logFilter } from './filter/LogFilter.js';
 
@@ -145,28 +142,31 @@ function flushFileBuffer(filePath: string): Promise<void> {
   fileWriteBuffers.delete(filePath);
 
   const previous = fileWriteQueues.get(filePath) ?? Promise.resolve();
-  const writePromise = previous.catch(() => {}).then(async () => {
-    const writeLines = (): Promise<void> =>
-      appendFile(filePath, lines.join('\n') + '\n', 'utf-8');
-    try {
-      await writeLines();
-    } catch {
-      // appendFile 不会创建父目录 — 目录缺失时先创建再重试一次，避免日志静默丢失
+  const writePromise = previous
+    .catch(() => {})
+    .then(async () => {
+      const writeLines = (): Promise<void> =>
+        appendFile(filePath, lines.join('\n') + '\n', 'utf-8');
       try {
-        const { dirname } = await import('path');
-        const { mkdir } = await import('fs/promises');
-        await mkdir(dirname(filePath), { recursive: true });
         await writeLines();
-      } catch (retryErr) {
-        // 文件写入失败时静默处理
-        // @ignore-catch: 日志写入失败不应影响主流程
-        console.warn('Logger file write failed', {
-          context: '文件写入失败时静默处理',
-          error: retryErr instanceof Error ? retryErr.message : String(retryErr),
-        });
+      } catch {
+        // appendFile 不会创建父目录 — 目录缺失时先创建再重试一次，避免日志静默丢失
+        try {
+          const { dirname } = await import('path');
+          const { mkdir } = await import('fs/promises');
+          await mkdir(dirname(filePath), { recursive: true });
+          await writeLines();
+        } catch (retryErr) {
+          // 文件写入失败时静默处理
+          // @ignore-catch: 日志写入失败不应影响主流程
+          console.warn('Logger file write failed', {
+            context: '文件写入失败时静默处理',
+            error:
+              retryErr instanceof Error ? retryErr.message : String(retryErr),
+          });
+        }
       }
-    }
-  });
+    });
   fileWriteQueues.set(filePath, writePromise);
   void writePromise.finally(() => {
     if (fileWriteQueues.get(filePath) === writePromise) {
@@ -414,9 +414,7 @@ export class Logger {
             ...(safeEntry.traceId ? { traceId: safeEntry.traceId } : {}),
             ...(safeEntry.spanId ? { spanId: safeEntry.spanId } : {}),
           })
-        : logRedact.redact(
-            this.formatMessage(level, message, meta, timestamp)
-          );
+        : logRedact.redact(this.formatMessage(level, message, meta, timestamp));
     this.writeToOutputs(sanitized, level);
 
     // 通知全局日志处理器（如 OTelLoggerAdapter）

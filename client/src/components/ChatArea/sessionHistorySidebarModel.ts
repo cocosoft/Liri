@@ -47,6 +47,7 @@ export const FILTER_LABELS = {
   approval: "chat.filterPending",
   abnormal: "chat.filterAbnormal",
   archived: "chat.filterArchived",
+  sidechat: "chat.filterSidechat",
 } as const;
 
 /**
@@ -70,4 +71,21 @@ export interface SessionHistorySidebarProps {
   scopeProjectId?: string;
   /** 点击会话/新建会话后的导航基础路径 */
   basePath?: string;
+}
+
+/**
+ * 从会话（含归档视图）中提取可用的分区列表（P2 切片 20 / issue #1623 抽出）。
+ * 仅保留非空字符串 section，去重后按字典序排序。
+ */
+export function computeAvailableSections(
+  sessions: readonly unknown[],
+  archivedSessions: readonly unknown[],
+): string[] {
+  return Array.from(
+    new Set(
+      [...sessions, ...archivedSessions]
+        .map((s) => (s as { section?: unknown }).section)
+        .filter((v): v is string => typeof v === "string" && v.length > 0),
+    ),
+  ).sort((a, b) => a.localeCompare(b));
 }

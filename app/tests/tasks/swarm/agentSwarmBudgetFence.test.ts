@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
-import { AgentSwarm } from '../../../src/tasks/swarm/AgentSwarm';
+import { AgentSwarm } from '@openliri/tasks/swarm/AgentSwarm';
 import {
   getDailyBudget,
   resetDailyBudgetForTest,

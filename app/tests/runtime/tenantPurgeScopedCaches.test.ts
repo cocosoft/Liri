@@ -29,7 +29,7 @@ import {
 } from '@modules/session/gateway/ScopedStorageRegistry.js';
 import type { UnifiedSessionStorage } from '@modules/session/storage/UnifiedStorage.js';
 import { costTracker } from '@openliri/infra/cost/CostTracker';
-import { purgeTenant } from '../../src/runtime/tenantPurge.js';
+import { purgeTenant } from '../../src/entrypoints/tenantPurge.js';
 
 /** 构造一个非本地身份（本地身份不会进按身份缓存，测不到失效逻辑） */
 function principalOf(tenantId: string, userId = 'alice'): Principal {

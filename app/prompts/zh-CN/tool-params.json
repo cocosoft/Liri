@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 83,
-    "params": 521
+    "params": 522
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -521,6 +521,7 @@
     "web_search.safeSearch": "启用安全搜索以过滤成人内容",
     "web_search.timeout": "超时时间（毫秒）",
     "worktree.branch": "op=enter：基于的分支（可选，默认新建 worktree/<slug>）",
+    "worktree.handoff": "op=exit：先回灌改动到主项目并切回主仓库（保留工作树与分支）",
     "worktree.op": "操作：enter（进入/创建）| exit（退出）",
     "worktree.remove": "op=exit：是否强制移除（含未提交/ignored 文件，高危）；默认仅在干净时移除",
     "worktree.slug": "worktree 标识（仅字母/数字/连字符/下划线）",

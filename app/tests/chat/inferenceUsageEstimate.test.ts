@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 import { estimateToolsTokens } from '../../src/chat/orchestrator/preSendContextProtection';
-import { estimateMessagesTokens } from '../../src/ai/tokenizer/TokenEstimator';
+import { estimateMessagesTokens } from '@modules/tokenBudget/tokenizer/TokenEstimator';
 
 describe('estimateToolsTokens', () => {
   it('空工具列表 ⇒ 0', () => {

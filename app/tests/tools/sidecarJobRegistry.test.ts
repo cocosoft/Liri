@@ -6,7 +6,7 @@
  * 显式结算；同 `jobId` 重复登记 ⇒ **先结算旧的**（不静默覆盖）。
  */
 import { describe, it, expect } from 'bun:test';
-import { SidecarJobRegistry } from '../../src/tools/sidecar/sidecarJobs.js';
+import { SidecarJobRegistry } from '@openliri/tool-runtime/sidecar/sidecarJobs';
 import {
   SIDECAR_JOB_COMPLETED_EVENT,
   buildJobCompleted,

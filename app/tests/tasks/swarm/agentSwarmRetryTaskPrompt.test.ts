@@ -2,7 +2,7 @@
  * AgentSwarm 回灌重试保留 tasks[].prompt 回归（issue #795）。
  */
 import { describe, expect, test } from 'bun:test';
-import { AgentSwarm } from '../../../src/tasks/swarm/AgentSwarm';
+import { AgentSwarm } from '@openliri/tasks/swarm/AgentSwarm';
 
 describe('AgentSwarm 回灌重试任务提示词（issue #795）', () => {
   test('首轮与重试 worker 输入都包含 tasks[].prompt', async () => {

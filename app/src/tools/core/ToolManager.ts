@@ -11,9 +11,12 @@ import {
   getToolManager,
   type ToolManagerOptions,
 } from '../ToolManager';
-import type { ToolRegistration } from '../types/ToolTypes';
+import type { ToolRegistration } from '@openliri/infra/utils/toolContract/ToolTypes';
 import type { Tool } from '../types/Tool';
-import type { ToolDefinition, ToolImplementation } from '../types/ToolTypes';
+import type {
+  ToolDefinition,
+  ToolImplementation,
+} from '@openliri/infra/utils/toolContract/ToolTypes';
 
 export type { ToolManagerOptions } from '../ToolManager';
 

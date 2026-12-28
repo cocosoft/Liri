@@ -137,6 +137,130 @@ describe('输入队列编辑/重排/提前开始', () => {
     });
   });
 
+  it('上限只统计 queued：历史 admitted/canceled 记录不占队列容量', () => {
+    // 120 条历史输入：50 条 queued→admitted、50 条 queued→canceled、20 条终态
+    const history: ReturnType<typeof ev>[] = [];
+    let seq = 1;
+    for (let i = 0; i < 50; i++) {
+      history.push(
+        ev(seq++, {
+          message: `ad_${i}`,
+          source: 'user',
+          inputId: `ad_${i}`,
+          status: 'queued',
+          createdAt: i,
+        }),
+        ev(seq++, {
+          message: `ad_${i}`,
+          source: 'user',
+          inputId: `ad_${i}`,
+          status: 'admitted',
+          createdAt: i,
+        })
+      );
+    }
+    for (let i = 0; i < 70; i++) {
+      history.push(
+        ev(seq++, {
+          message: `ca_${i}`,
+          source: 'user',
+          inputId: `ca_${i}`,
+          status: 'queued',
+          createdAt: 100 + i,
+        }),
+        ev(seq++, {
+          message: `ca_${i}`,
+          source: 'user',
+          inputId: `ca_${i}`,
+          status: 'canceled',
+          createdAt: 100 + i,
+        })
+      );
+    }
+    expect(countQueuedSessionInputs(history)).toBe(0);
+    expect(planSessionInputEnqueue(history)).toEqual({
+      ok: true,
+      queued: 0,
+      limit: 100,
+    });
+
+    const onePending = [
+      ...history,
+      ev(seq++, {
+        message: 'pending',
+        source: 'user',
+        inputId: 'pending',
+        status: 'queued',
+        createdAt: 999,
+      }),
+    ];
+    expect(countQueuedSessionInputs(onePending)).toBe(1);
+    expect(planSessionInputEnqueue(onePending, 2)).toEqual({
+      ok: true,
+      queued: 1,
+      limit: 2,
+    });
+  });
+
+  it('readSessionQueueEvents 按 context/steering 分页读取，避免长会话 10000 事件窗口截断', async () => {
+    const { readSessionQueueEvents } =
+      await import('@modules/session/kernel/SessionInputQueue');
+    const queries: Array<Record<string, unknown>> = [];
+    const pages = [
+      {
+        events: [
+          ev(1, {
+            message: 'older',
+            source: 'user',
+            inputId: 'i1',
+            status: 'queued',
+            createdAt: 1,
+          }),
+          ev(2, {
+            message: 'older2',
+            source: 'user',
+            inputId: 'i2',
+            status: 'queued',
+            createdAt: 2,
+          }),
+        ],
+        tailSeq: 5,
+        hasMore: true,
+        hasEarlier: false,
+      },
+      {
+        events: [
+          ev(5, {
+            message: 'latest',
+            source: 'user',
+            inputId: 'i3',
+            status: 'queued',
+            createdAt: 5,
+          }),
+        ],
+        tailSeq: 5,
+        hasMore: false,
+        hasEarlier: true,
+      },
+    ];
+    let index = 0;
+    const reader = {
+      getSessionEvents: async (
+        _sessionId: string,
+        query?: Record<string, unknown>
+      ) => {
+        queries.push(query ?? {});
+        return pages[index++] ?? { events: [], tailSeq: 5, hasMore: false };
+      },
+    };
+    const events = await readSessionQueueEvents(reader, 's1');
+    expect(queries).toEqual([
+      { fromSeq: 1, types: ['context/steering'], limit: 10000 },
+      { fromSeq: 3, types: ['context/steering'], limit: 10000 },
+    ]);
+    expect(events.map((e) => e.seq)).toEqual([1, 2, 5]);
+  });
+
   it('planUpdate/planReorder/planStart 校验并给出明确失败原因', () => {
     const update = planSessionInputUpdate(baseEvents, 'i1', ' edited ');
     expect(update).toMatchObject({

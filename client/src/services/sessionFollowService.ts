@@ -33,6 +33,13 @@ export function followSessionEvents(
   let cursorSeq = initialCursorSeq;
   let resyncing = false;
   let generation: number | undefined;
+  const pendingEvents: LiriEvent[] = [];
+
+  const drainPending = (): void => {
+    if (resyncing) return;
+    const queued = pendingEvents.splice(0);
+    for (const e of queued) acceptEvent(e);
+  };
 
   const applyObservation = async (resync: boolean): Promise<void> => {
     if (resyncing && !resync) return;
@@ -58,7 +65,34 @@ export function followSessionEvents(
       }
     } finally {
       resyncing = false;
+      drainPending();
     }
+  };
+
+  /** 2026-12-27 Issue #1146：缺口补洞循环翻页（hasMore / 满页），直到追平目标 seq。 */
+  const fetchGap = async (targetSeq: number): Promise<void> => {
+    let delivered = 0;
+    while (cursorSeq < targetSeq) {
+      const before = cursorSeq;
+      const response = await trajectoryService.getEvents(sessionId, {
+        fromSeq: cursorSeq + 1,
+        limit: 10000,
+      });
+      const fresh = response.events
+        .filter((e) => Number.isInteger(e.seq) && e.seq > cursorSeq)
+        .sort((a, b) => a.seq - b.seq);
+      if (fresh.length === 0) break;
+      for (const e of fresh) {
+        if (e.seq <= cursorSeq) continue;
+        cursorSeq = e.seq;
+        handlers.onEvent(e);
+        delivered += 1;
+      }
+      const fullPage = fresh.length >= 10000;
+      if (response.hasMore !== true && !fullPage) break;
+      if (cursorSeq <= before) break;
+    }
+    handlers.onResync?.(delivered);
   };
 
   const acceptEvent = (event: LiriEvent): void => {
@@ -79,27 +113,19 @@ export function followSessionEvents(
       handlers.onEvent(event);
       return;
     }
-    if (resyncing) return;
+    if (resyncing) {
+      // 2026-12-27 Issue #1146：补洞期间到达的后续事件排队，补洞完成后按序重放
+      pendingEvents.push(event);
+      return;
+    }
     resyncing = true;
-    void trajectoryService
-      .getEvents(sessionId, { fromSeq: cursorSeq + 1, limit: 10000 })
-      .then((response) => {
-        const fresh = response.events
-          .filter((e) => Number.isInteger(e.seq) && e.seq > cursorSeq)
-          .sort((a, b) => a.seq - b.seq);
-        for (const e of fresh) {
-          if (e.seq <= cursorSeq) continue;
-          cursorSeq = e.seq;
-          handlers.onEvent(e);
-        }
-        // fromSeq=cursor+1 精确定位缺口起始；若仍有更多缺口，后续事件到达会再次触发重试
-        handlers.onResync?.(fresh.length);
-      })
+    void fetchGap(event.seq)
       .catch((err: unknown) => {
         handlers.onError?.(err);
       })
       .finally(() => {
         resyncing = false;
+        drainPending();
       });
   };
 

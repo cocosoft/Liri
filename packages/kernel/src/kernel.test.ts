@@ -151,7 +151,9 @@ describe('产品身份注入（Q3 去产品化）', () => {
       expect(httpPortEnvKey()).toBe('ACME_HTTP_PORT');
       expect(resolveExplicitHttpPort({ ACME_HTTP_PORT: '3001' })).toBe(3001);
       // 旧键不再被读
-      expect(resolveExplicitHttpPort({ LIRI_HTTP_PORT: '3000' })).toBeUndefined();
+      expect(
+        resolveExplicitHttpPort({ LIRI_HTTP_PORT: '3000' })
+      ).toBeUndefined();
     } finally {
       resetProductIdentity();
     }
@@ -168,9 +170,7 @@ describe('产品身份注入（Q3 去产品化）', () => {
  */
 describe('内核源码不含产品化字面量', () => {
   const stripComments = (text: string): string =>
-    text
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+    text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 
   /** 引号内的取值是否"就是产品名/产品目录" */
   const isProductLiteral = (value: string): boolean =>
@@ -180,7 +180,8 @@ describe('内核源码不含产品化字面量', () => {
     for (const name of readdirSync(dir)) {
       const full = join(dir, name);
       if (statSync(full).isDirectory()) walk(full, out);
-      else if (name.endsWith('.ts') && !name.endsWith('.test.ts')) out.push(full);
+      else if (name.endsWith('.ts') && !name.endsWith('.test.ts'))
+        out.push(full);
     }
     return out;
   };

@@ -4,10 +4,9 @@
  * 用于构建终端表单
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Box from './Box';
 import Text from './Text';
-import { Input } from '../Input';
 import { Select, SelectOption } from './Select';
 
 export interface FormField {
@@ -121,4 +120,61 @@ export const Form: React.FC<FormProps> = ({
  */
 export function createForm(props: FormProps): React.ReactElement {
   return <Form {...props} />;
+}
+
+export interface InputProps {
+  value?: string;
+  onChange?: (value: string) => void;
+  onSubmit?: (value: string) => void;
+  placeholder?: string;
+  password?: boolean;
+  focus?: boolean;
+}
+
+export function Input({
+  value = '',
+  onChange,
+  onSubmit,
+  placeholder,
+  password,
+  focus = true,
+}: InputProps) {
+  const [inputValue, setInputValue] = useState(value);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (focus && inputRef.current) {
+      inputRef.current.focus();
+    }
+  }, [focus]);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newValue = e.target.value;
+    setInputValue(newValue);
+    onChange?.(newValue);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      onSubmit?.(inputValue);
+    }
+  };
+
+  return (
+    <input
+      ref={inputRef}
+      type={password ? 'password' : 'text'}
+      value={inputValue}
+      onChange={handleChange}
+      onKeyDown={handleKeyDown}
+      placeholder={placeholder}
+      style={{
+        border: 'none',
+        outline: 'none',
+        background: 'transparent',
+        fontFamily: 'inherit',
+        fontSize: 'inherit',
+      }}
+    />
+  );
 }

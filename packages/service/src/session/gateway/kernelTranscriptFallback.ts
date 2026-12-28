@@ -2,16 +2,16 @@
  * Transcript 查询内核兜底：内核承载会话没有旧 transcript 文件时，由内核派生消息
  * 构造统计/搜索结果，保证记忆检索等消费者拿到最新会话内容。
  */
-import type { UnifiedMessage } from "../types/UnifiedMessage.js";
+import type { UnifiedMessage } from '../types/UnifiedMessage.js';
 import type {
   TranscriptSearchResult,
   TranscriptStats,
-} from "../types/Transcript.js";
-import type { UnifiedSession } from "../types/UnifiedSession.js";
-import type { Transcript } from "../types/Transcript.js";
-import { getLogger } from "@openliri/infra/monitoring";
+} from '../types/Transcript.js';
+import type { UnifiedSession } from '../types/UnifiedSession.js';
+import type { Transcript } from '../types/Transcript.js';
+import { getLogger } from '@openliri/infra/monitoring';
 
-const logger = getLogger("session:gateway:transcriptFallback");
+const logger = getLogger('session:gateway:transcriptFallback');
 
 export interface TranscriptKernelReadLike {
   isKernelSession?: (sessionId: string) => Promise<boolean>;
@@ -28,7 +28,7 @@ export async function getSessionTranscriptCompat(params: {
 }): Promise<Transcript | null> {
   try {
     const transcript = await params.transcriptManager.loadTranscript(
-      params.sessionId,
+      params.sessionId
     );
     if (transcript) return transcript;
     const kernelRead = params.getKernelRead();
@@ -42,10 +42,10 @@ export async function getSessionTranscriptCompat(params: {
       entries: [...messages],
       createdAt: session?.createdAt ?? now,
       updatedAt: session?.lastActivityAt ?? now,
-      version: "1.0",
+      version: '1.0',
     };
   } catch (err) {
-    logger.warn("SessionGateway: 内核 transcript 读取失败，回退旧存储", {
+    logger.warn('SessionGateway: 内核 transcript 读取失败，回退旧存储', {
       sessionId: params.sessionId,
       error: err instanceof Error ? err.message : String(err),
     });
@@ -64,7 +64,7 @@ export async function getSessionTranscriptStatsCompat(params: {
 }): Promise<TranscriptStats | null> {
   try {
     const stats = await params.transcriptManager.getTranscriptStats(
-      params.sessionId,
+      params.sessionId
     );
     if (stats) return stats;
     const kernelRead = params.getKernelRead();
@@ -79,7 +79,7 @@ export async function getSessionTranscriptStatsCompat(params: {
     });
     return result;
   } catch (err) {
-    logger.warn("SessionGateway: 内核 transcript 统计读取失败，回退旧存储", {
+    logger.warn('SessionGateway: 内核 transcript 统计读取失败，回退旧存储', {
       sessionId: params.sessionId,
       error: err instanceof Error ? err.message : String(err),
     });
@@ -93,7 +93,7 @@ export async function getSessionTranscriptSearchCompat(params: {
   transcriptManager: {
     searchTranscript: (
       id: string,
-      query: string,
+      query: string
     ) => Promise<TranscriptSearchResult[]>;
   };
   getKernelRead: () => TranscriptKernelReadLike | null;
@@ -102,7 +102,7 @@ export async function getSessionTranscriptSearchCompat(params: {
   try {
     const results = await params.transcriptManager.searchTranscript(
       params.sessionId,
-      params.query,
+      params.query
     );
     const kernelRead = params.getKernelRead();
     return await resolveTranscriptSearchWithKernelFallback({
@@ -113,7 +113,7 @@ export async function getSessionTranscriptSearchCompat(params: {
       getMessages: params.getMessages,
     });
   } catch (err) {
-    logger.warn("SessionGateway: 内核 transcript 搜索失败，回退旧存储", {
+    logger.warn('SessionGateway: 内核 transcript 搜索失败，回退旧存储', {
       sessionId: params.sessionId,
       error: err instanceof Error ? err.message : String(err),
     });
@@ -123,7 +123,7 @@ export async function getSessionTranscriptSearchCompat(params: {
 
 export function buildKernelTranscriptStats(
   messages: readonly UnifiedMessage[],
-  lastUpdated: number,
+  lastUpdated: number
 ): TranscriptStats {
   return {
     totalEntries: messages.length,
@@ -137,14 +137,14 @@ export function buildKernelTranscriptStats(
 export function searchTranscriptFromMessages(
   messages: readonly UnifiedMessage[],
   sessionId: string,
-  query: string,
+  query: string
 ): TranscriptSearchResult[] {
   const lowerQuery = query.toLowerCase();
   const entries = messages.filter((message) => {
     const content =
-      typeof message.content === "string"
+      typeof message.content === 'string'
         ? message.content
-        : JSON.stringify(message.content ?? "");
+        : JSON.stringify(message.content ?? '');
     return content.toLowerCase().includes(lowerQuery);
   });
   return [
@@ -170,7 +170,7 @@ export async function resolveTranscriptStatsWithKernelFallback(params: {
   const messages = await params.getMessages(params.sessionId);
   return buildKernelTranscriptStats(
     messages,
-    (await params.getLastActivityAt(params.sessionId)) ?? Date.now(),
+    (await params.getLastActivityAt(params.sessionId)) ?? Date.now()
   );
 }
 

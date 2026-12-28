@@ -85,7 +85,9 @@ export function createWiredCompactionBridge(): SessionCompactionBridge {
 
   const core = getRuntimeCoreApi();
   if (!core?.createAutoCompactService || !core.getSessionCheckpointRef) {
-    logger.warning('组合根端口未注册：压缩桥接保持未接线（autoCompact / checkpoint）');
+    logger.warning(
+      '组合根端口未注册：压缩桥接保持未接线（autoCompact / checkpoint）'
+    );
     return bridge;
   }
 

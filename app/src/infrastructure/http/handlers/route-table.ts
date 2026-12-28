@@ -1,3 +1,12 @@
+import { readBody } from './handler-utils';
+import {
+  getExternalEventIntake,
+  REJECT_STATUS,
+} from '@openliri/service/runtime/externalEventIntake';
+import { getLogger } from '@openliri/infra/monitoring';
+import type { TranslateRequestDto } from '@openliri/service/ports/aiOpsPorts';
+import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
+import { sendApiError } from './handler-utils';
 /**
  * 路由注册表
  * 将 HTTP 请求的 method + URL 匹配到对应的 handler 函数
@@ -6,6 +15,7 @@
 
 import type http from 'http';
 import type { HandlerCtx } from './handler-utils';
+import type { RouteDispatchArgs } from './routes/route-dispatch-types';
 import { checkAdminRequest } from './auth-handlers';
 import { requiresAdminApi } from '../adminWriteRoutes';
 // P1-1（2026-11-11）：暴露部署下管理面**恒**要求有效 Bearer（不受灰度开关影响）
@@ -30,10 +40,8 @@ import { dispatchMarketplaceMcpRoutes } from './routes/marketplace-mcp-routes';
 import { dispatchAuthAccessRoutes } from './routes/auth-access-routes';
 import { dispatchLlamaRoutes } from './routes/llama-routes';
 import { dispatchSystemRoutes } from './routes/system-routes';
-import { dispatchTranslationRoutes } from './routes/translation-routes';
 import { dispatchGoalRoutes } from './routes/goal-routes';
 // D1（2026-11-14）：外部事件入站（默认关；未启用 ⇒ 503）
-import { dispatchExternalEventRoutes } from './routes/external-event-routes';
 // P3-1（2026-09-29）：A2A 对外发现（ACP 对内 / A2A 对外）—— 默认关闭
 import { dispatchA2ARoutes } from './routes/a2a-routes';
 // 2026-10-08：AI-VFS 用户可配置挂载面（`ai-vfs-user-mountable.md §8.2`）
@@ -193,4 +201,200 @@ export async function dispatchRoute(
     return true;
 
   return false;
+}
+
+/**
+ * external-event-routes —— 外部事件入站路由（D1，2026-11-14）
+ *
+ * `POST /v1/events/external`（精确匹配；不做前缀通配，避免与 SSE `/v1/events` 混淆）
+ */
+
+export async function dispatchExternalEventRoutes(
+  args: RouteDispatchArgs
+): Promise<boolean> {
+  const { req, res, method, url } = args;
+  if (method === 'POST' && url === EXTERNAL_EVENT_PATH) {
+    await handleExternalEventInbound(req, res);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * MIT License
+ * Copyright (c) 2026 Liri
+ *
+ * translation-routes.ts — dispatchTranslationRoutes
+ * 翻译领域路由分发（2026-08-26 新增）
+ */
+
+/**
+ * dispatchTranslationRoutes — 翻译路由分发
+ * @returns true 表示已匹配并处理，false 表示未匹配
+ */
+export async function dispatchTranslationRoutes(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  url: string,
+  _broadcastEvent: (event: string, data: unknown) => void,
+  handlerCtx: HandlerCtx
+): Promise<boolean> {
+  const method = req.method || 'GET';
+
+  // POST /v1/translate — 非流式翻译
+  if (method === 'POST' && url === '/v1/translate') {
+    await handleTranslate(handlerCtx, req, res);
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * MIT License
+ * Copyright (c) 2026 Liri
+ *
+ * 翻译 HTTP Handler（2026-08-26 新增）
+ *
+ * 端点：
+ *   POST /v1/translate — 非流式翻译（前端 translateService.translate）
+ *
+ * 此前 TranslationService 仅供模型管理内部使用，前端高频区"翻译"调用
+ * /v1/translate 404 → 本次补齐 HTTP 层，打通翻译模块与会话系统/前端。
+ */
+
+// C1（2026-09-30 D-109，`ai` 域 P3）：改经服务层端口
+// ⚠️ **类型位** app 类型（原文由 ai 域提供）已替换为服务层端口类型。
+// 此处**故意不写完整导入路径** —— 门禁不剥离注释，写了会让「对」复活（见台账 D-77）
+
+/**
+ * POST /v1/translate
+ * Body: { text, sourceLang?, targetLang, model? }
+ * → 200 { data: TranslateResult }
+ */
+export async function handleTranslate(
+  ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const body = await ctx.readRequestBody(req);
+    const { text, sourceLang, targetLang, model } = JSON.parse(
+      body
+    ) as TranslateRequestDto;
+
+    if (!text || !targetLang) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'text 和 targetLang 是必填项',
+      });
+      return;
+    }
+
+    const result = await (
+      await getCoreAPI().getAiOpsPort()
+    ).translateText({
+      text,
+      sourceLang: (sourceLang as string) || 'auto',
+      targetLang,
+      model: model || undefined,
+    });
+
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Access-Control-Allow-Origin': '*',
+    });
+    res.end(JSON.stringify({ data: result }));
+  } catch (err) {
+    ctx.sendError(res, err);
+  }
+}
+
+/**
+ * 外部事件入站端点（D1，2026-11-14）
+ *
+ * `POST /v1/events/external`
+ * - 头：`X-Liri-Signature: sha256=<hex>`（HMAC-SHA256(secret, rawBody)）
+ *       `X-Liri-Event-Id: <幂等键>`（必填）
+ *       `X-Liri-Thread-Id: <串行域>`（可选；缺省 = eventId）
+ * - 鉴权：**两层** —— 传输层共享密钥/Bearer（`LocalHTTPService` 既有两道门）
+ *   + 本端点的 HMAC 签名（`LIRI_EXTERNAL_EVENT_SECRET`，未配置 ⇒ 503 fail-closed）。
+ * - 默认关：流水线未启用 ⇒ 受理端口为空 ⇒ 503（`EXTERNAL_EVENTS_DISABLED`）。
+ *
+ * 状态码映射唯一来源 = `REJECT_STATUS`（service 层），本 handler 不重复判断。
+ */
+
+const logger = getLogger('infra:http:external-events');
+
+export const EXTERNAL_EVENT_PATH = '/v1/events/external';
+
+/** 响应体（与 api-spec 对齐：成功只回回执，不回内部 id） */
+function writeJson(
+  res: http.ServerResponse,
+  status: number,
+  body: Record<string, unknown>
+): void {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(body));
+}
+
+export async function handleExternalEventInbound(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  const intake = getExternalEventIntake();
+  if (!intake) {
+    // 默认关：未启用流水线（或未配置密钥）时端点不承担任何语义
+    writeJson(res, 503, {
+      error: {
+        code: 'EXTERNAL_EVENTS_DISABLED',
+        message:
+          'external events are disabled (enable autonomy.policy.sources.external)',
+      },
+    });
+    return;
+  }
+
+  const header = (name: string): string | undefined => {
+    const value = req.headers[name];
+    if (typeof value === 'string') return value;
+    if (Array.isArray(value)) return value[0];
+    return undefined;
+  };
+
+  try {
+    const rawBody = await readBody(req);
+    const result = await intake.handle({
+      sourceId: 'external',
+      rawBody,
+      signature: header('x-liri-signature'),
+      eventId: header('x-liri-event-id'),
+      threadId: header('x-liri-thread-id'),
+    });
+
+    if (!result.ok) {
+      const status = REJECT_STATUS[result.reason];
+      logger.warn('外部事件被拒绝', {
+        reason: result.reason,
+        status,
+        eventId: header('x-liri-event-id') ?? '',
+      });
+      writeJson(res, status, {
+        error: { code: `EXTERNAL_EVENT_${result.reason}`.toUpperCase() },
+      });
+      return;
+    }
+
+    logger.info('外部事件已受理', {
+      eventId: result.eventId,
+      threadId: result.threadId ?? result.eventId,
+    });
+    writeJson(res, 202, { success: true, eventId: result.eventId });
+  } catch (err) {
+    logger.warn('外部事件受理异常', { error: String(err) });
+    writeJson(res, 500, {
+      error: { code: 'EXTERNAL_EVENT_INTERNAL_ERROR' },
+    });
+  }
 }

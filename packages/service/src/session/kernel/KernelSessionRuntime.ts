@@ -4,60 +4,60 @@
  * 把 canary 路由、写句柄池、投影缓存、搜索索引、检查点与恢复整合为单入口，
  * 供生产读写路径按会话接入；所有读投影/搜索/检查点均由事件重建（可丢弃重建）。
  */
-import type { LiriEvent } from "../types/events";
+import type { LiriEvent } from '../types/events';
 import type {
   SessionAppendResult,
   SessionEventInput,
   SessionPersistencePort,
-} from "../contracts/sessionPersistenceContract";
-import { SessionCanaryPolicyStore } from "./SessionCanaryPolicy";
+} from '../contracts/sessionPersistenceContract';
+import { SessionCanaryPolicyStore } from './SessionCanaryPolicy';
 import {
   SessionCanaryRouter,
   type RouteSessionOptions,
-} from "./SessionCanaryRouter";
+} from './SessionCanaryRouter';
 import {
   SESSION_FACT_SOURCE,
   type SessionCanaryPolicy,
-} from "./SessionCanaryPolicy";
+} from './SessionCanaryPolicy';
 import {
   CANARY_GATE_REASON,
   type SessionCanaryGateDecision,
-} from "./SessionCanaryGate";
-import { SessionHandlePool } from "./SessionHandlePool";
-import { SessionProjectionCache } from "./SessionProjectionCache";
+} from './SessionCanaryGate';
+import { SessionHandlePool } from './SessionHandlePool';
+import { SessionProjectionCache } from './SessionProjectionCache';
 import {
   SessionEventSearchIndex,
   type SessionSearchHit,
   type SessionSearchIndexOptions,
-} from "./SessionEventSearchIndex";
+} from './SessionEventSearchIndex';
 import {
   deriveKernelCheckpointFromEvents,
   type DeriveKernelCheckpointParams,
-} from "./SessionCheckpointProjection";
+} from './SessionCheckpointProjection';
 import {
   recoverInterruptedTurns,
   type RecoveryExecutionResult,
   type RecoveryPlanOptions,
-} from "./SessionRecovery";
-import type { SessionCheckpoint } from "../types/checkpoint";
-import type { UnifiedMessage } from "../types/UnifiedMessage";
-import type { SessionSummaryProjection } from "./SessionQueryProjection";
-import type { SessionSurfaceProjection } from "./SessionSurfaceProjection";
-import { InvariantSessionPersistence } from "./InvariantSessionPersistence";
-import { exportKernelEventsToLegacyMessages } from "./KernelLegacyExport";
-import { KERNEL_METRIC, kernelMetrics } from "./SessionKernelMetrics";
-import { SessionProjectionSnapshotStore } from "./SessionProjectionSnapshot";
-import { broadcastSessionEvent } from "./SessionEventBroadcast";
+} from './SessionRecovery';
+import type { SessionCheckpoint } from '../types/checkpoint';
+import type { UnifiedMessage } from '../types/UnifiedMessage';
+import type { SessionSummaryProjection } from './SessionQueryProjection';
+import type { SessionSurfaceProjection } from './SessionSurfaceProjection';
+import { InvariantSessionPersistence } from './InvariantSessionPersistence';
+import { exportKernelEventsToLegacyMessages } from './KernelLegacyExport';
+import { KERNEL_METRIC, kernelMetrics } from './SessionKernelMetrics';
+import { SessionProjectionSnapshotStore } from './SessionProjectionSnapshot';
+import { broadcastSessionEvent } from './SessionEventBroadcast';
 import {
   makeEventRevision,
   type SessionObservation,
-} from "./SessionObservation";
+} from './SessionObservation';
 
 const MAX_SESSION_PROJECTION_CACHES = 32;
 const MAX_SESSION_SEARCH_INDEXES = 32;
 
 export const KERNEL_RUNTIME_REASON = {
-  factSourceLegacy: "FACT_SOURCE_LEGACY",
+  factSourceLegacy: 'FACT_SOURCE_LEGACY',
 } as const;
 
 export type KernelRuntimeAppendResult =
@@ -112,14 +112,14 @@ export class KernelSessionRuntime {
   }
 
   private async readStat(sessionId: string) {
-    if (typeof this.port.stat === "function") {
+    if (typeof this.port.stat === 'function') {
       return this.port.stat(sessionId);
     }
     const summaries = await this.port.list();
     const found = summaries.find((item) => item.sessionId === sessionId);
     if (!found) {
       const { SessionNotFoundError } =
-        await import("../contracts/sessionPersistenceContract");
+        await import('../contracts/sessionPersistenceContract');
       throw new SessionNotFoundError(sessionId);
     }
     return { ...found, sizeBytes: undefined };
@@ -127,7 +127,7 @@ export class KernelSessionRuntime {
 
   decide(
     sessionId: string,
-    routeOptions: RouteSessionOptions = {},
+    routeOptions: RouteSessionOptions = {}
   ): Promise<SessionCanaryGateDecision> {
     return this.router.decide(sessionId, routeOptions);
   }
@@ -187,7 +187,7 @@ export class KernelSessionRuntime {
   private rememberProjectionCache(
     sessionId: string,
     cache: SessionProjectionCache,
-    generation?: number,
+    generation?: number
   ): void {
     this.caches.delete(sessionId);
     this.caches.set(sessionId, cache);
@@ -204,7 +204,7 @@ export class KernelSessionRuntime {
 
   private rememberSearchIndex(
     sessionId: string,
-    index: SessionEventSearchIndex,
+    index: SessionEventSearchIndex
   ): void {
     this.searchIndexes.delete(sessionId);
     this.searchIndexes.set(sessionId, index);
@@ -218,7 +218,7 @@ export class KernelSessionRuntime {
   }
 
   private async refreshCache(
-    sessionId: string,
+    sessionId: string
   ): Promise<SessionProjectionCache> {
     const events = await this.readAllEvents(sessionId);
     let cache = this.caches.get(sessionId);
@@ -233,7 +233,7 @@ export class KernelSessionRuntime {
 
   private validMemoryCache(
     sessionId: string,
-    stat: { generation: number; lastSeq: number },
+    stat: { generation: number; lastSeq: number }
   ): SessionProjectionCache | null {
     const cache = this.caches.get(sessionId);
     if (!cache || cache.lastSeq !== stat.lastSeq) return null;
@@ -265,7 +265,7 @@ export class KernelSessionRuntime {
           eventRevision: makeEventRevision(
             stat.generation,
             stat.lastSeq,
-            cached.eventCount,
+            cached.eventCount
           ),
           summary: cached.snapshot.summary,
           surface: cached.snapshot.surface,
@@ -279,7 +279,7 @@ export class KernelSessionRuntime {
           sessionId,
           identity,
           { summary, surface },
-          memoryCache.eventCount,
+          memoryCache.eventCount
         );
         kernelMetrics.inc(KERNEL_METRIC.snapshotRebuild);
         return {
@@ -290,7 +290,7 @@ export class KernelSessionRuntime {
           eventRevision: makeEventRevision(
             stat.generation,
             memoryCache.lastSeq,
-            memoryCache.eventCount,
+            memoryCache.eventCount
           ),
           summary,
           surface,
@@ -304,7 +304,7 @@ export class KernelSessionRuntime {
         sessionId,
         identity,
         { summary, surface },
-        cache.eventCount,
+        cache.eventCount
       );
       kernelMetrics.inc(KERNEL_METRIC.snapshotRebuild);
       return {
@@ -315,7 +315,7 @@ export class KernelSessionRuntime {
         eventRevision: makeEventRevision(
           stat.generation,
           cache.lastSeq,
-          cache.eventCount,
+          cache.eventCount
         ),
         summary,
         surface,
@@ -333,7 +333,7 @@ export class KernelSessionRuntime {
       eventRevision: makeEventRevision(
         stat.generation,
         cache.lastSeq,
-        cache.eventCount,
+        cache.eventCount
       ),
       summary: cache.getSummary(),
       surface: cache.getSurface(),
@@ -356,7 +356,7 @@ export class KernelSessionRuntime {
   async search(
     sessionId: string,
     query: string,
-    options: SessionSearchIndexOptions = {},
+    options: SessionSearchIndexOptions = {}
   ): Promise<SessionSearchHit[]> {
     const events = await this.readAllEvents(sessionId);
     let index = this.searchIndexes.get(sessionId);
@@ -371,7 +371,7 @@ export class KernelSessionRuntime {
 
   async checkpoint(
     sessionId: string,
-    params: DeriveKernelCheckpointParams,
+    params: DeriveKernelCheckpointParams
   ): Promise<SessionCheckpoint> {
     const events = await this.readAllEvents(sessionId);
     return deriveKernelCheckpointFromEvents(events, params);
@@ -397,7 +397,7 @@ export class KernelSessionRuntime {
   async append(
     sessionId: string,
     event: SessionEventInput,
-    routeOptions: RouteSessionOptions = {},
+    routeOptions: RouteSessionOptions = {}
   ): Promise<KernelRuntimeAppendResult> {
     const decision = await this.decide(sessionId, routeOptions);
     if (decision.source !== SESSION_FACT_SOURCE.kernel) {
@@ -409,7 +409,7 @@ export class KernelSessionRuntime {
     }
     const result = await this.pool.append(sessionId, event);
     kernelMetrics.inc(
-      result.ok ? KERNEL_METRIC.appendOk : KERNEL_METRIC.appendRejected,
+      result.ok ? KERNEL_METRIC.appendOk : KERNEL_METRIC.appendRejected
     );
     // 写入成功后增量推进已有内存投影缓存；缓存不可用时丢弃，下次读从事件重建
     if (result.ok) {
@@ -454,7 +454,7 @@ export class KernelSessionRuntime {
 
   async recover(
     sessionId: string,
-    options: RecoveryPlanOptions = {},
+    options: RecoveryPlanOptions = {}
   ): Promise<RecoveryExecutionResult> {
     const result = await recoverInterruptedTurns(this.port, sessionId, options);
     if (result.appended > 0) {

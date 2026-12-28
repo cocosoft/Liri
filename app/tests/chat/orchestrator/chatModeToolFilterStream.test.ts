@@ -101,10 +101,21 @@ describe('流式路径：chatMode 裁剪工具集', () => {
 });
 
 describe('续跑路径：同一口径（源断言）', () => {
-  const RESUME_SRC = readFileSync(
-    new URL('../../../src/chat/manager/streamResume.ts', import.meta.url),
-    'utf8'
-  );
+  // 续跑路径在架构拆分后拆入 streamResumeSetup.ts / streamResumeSupport.ts，源断言合并读取
+  const RESUME_SRC = [
+    readFileSync(
+      new URL('../../../src/chat/manager/streamResume.ts', import.meta.url),
+      'utf8'
+    ),
+    readFileSync(
+      new URL('../../../src/chat/manager/streamResumeSetup.ts', import.meta.url),
+      'utf8'
+    ),
+    readFileSync(
+      new URL('../../../src/chat/manager/streamResumeSupport.ts', import.meta.url),
+      'utf8'
+    ),
+  ].join('\n');
 
   it('toolSchemas 经同一过滤函数，快照落过滤后清单', () => {
     expect(RESUME_SRC).toContain(

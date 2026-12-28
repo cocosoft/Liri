@@ -51,7 +51,13 @@ export interface ProjectItemBriefDto {
  */
 export interface ProjectStorePort {
   /** 原 `store.get(projectId)`（`null` = 项目不存在） */
-  get(projectId: string): { sandboxPath?: string | undefined } | null;
+  get(projectId: string):
+    | {
+        sandboxPath?: string | undefined;
+        workspaceId?: string | undefined;
+        updatedAt?: string | undefined;
+      }
+    | null;
   /** 传入 workspaceId ⇒ 仅该 workspace（旧链路）；缺省 ⇒ 全部可访问项目（首页目录） */
   list(workspaceId?: string): unknown;
   /** app 侧返回值仅被读 `id` ⇒ 最小投影 */
@@ -63,6 +69,15 @@ export interface ProjectStorePort {
    * 同步读改写；项目不存在返回 `null`。
    */
   addPdca(projectId: string, pdcaId: string): unknown;
+  /** Phase 0.D：工作区有序会话账本（attach/detach/重排/读取） */
+  attachSession(projectId: string, sessionId: string): unknown;
+  detachSession(projectId: string, sessionId: string): unknown;
+  insertSessionBefore(
+    projectId: string,
+    sessionId: string,
+    beforeSessionId?: string
+  ): unknown;
+  listSessionIds(projectId: string): string[];
   /**
    * §九（2026-11-03）：项目「重新定位」—— 只改指向，不搬文件。
    * 目标必须已存在且是目录（由 `ProjectStore.relocate` 校验）；`null` = 项目不存在。
@@ -581,6 +596,112 @@ export interface CostReportDto {
   period: 'daily' | 'weekly' | 'monthly' | 'total';
 }
 
+/** Phase 2.1：工作区只读文件端口 DTO（与 workspaces/files/WorkspaceFiles 对齐） */
+export interface WorkspaceFileStatDto {
+  absolutePath: string;
+  version: string;
+  bytes: number;
+}
+
+export interface WorkspaceFileTextDto extends WorkspaceFileStatDto {
+  offset: number;
+  text: string;
+  lines: number;
+  eof: boolean;
+}
+
+export interface WorkspaceFileBytesDto extends WorkspaceFileStatDto {
+  offset: number;
+  data: Uint8Array;
+  eof: boolean;
+}
+
+export interface WorkspaceDirectoryListingDto {
+  path: string;
+  entries: Array<{
+    name: string;
+    kind: 'file' | 'directory' | 'symlink' | 'other';
+  }>;
+  truncated: boolean;
+}
+
+export interface WorkspaceFileSearchResultDto {
+  matches: Array<{ path: string; kind: 'file' | 'directory' }>;
+  truncated: boolean;
+}
+
+export interface WorkspacePathVersionDto {
+  version: string;
+  truncated: boolean;
+}
+
+export interface ProjectWorktreeEntryDto {
+  path: string;
+  branch: string | null;
+  head: string | null;
+  isMain: boolean;
+  exists: boolean;
+  dirty: boolean;
+}
+
+export interface ProjectWorktreeEnvironmentLastRunDto {
+  worktreePath: string;
+  phase: 'setup' | 'cleanup' | 'action';
+  action?: string;
+  ok: boolean;
+  reason?: string;
+  exitCode?: number | null;
+  timedOut?: boolean;
+  finishedAt: number;
+}
+
+export interface ProjectWorktreeEnvironmentDto {
+  configured: boolean;
+  setup: boolean;
+  cleanup: boolean;
+  actions: string[];
+  retainWorktrees: boolean;
+  lastRun?: ProjectWorktreeEnvironmentLastRunDto;
+  lastRuns?: ProjectWorktreeEnvironmentLastRunDto[];
+}
+
+export interface ProjectWorktreeSnapshotDto {
+  hash: string;
+  subject: string;
+  committedAt: string;
+}
+
+export interface ProjectWorktreeCleanupRecordDto {
+  worktreePath: string;
+  status: 'removed' | 'retained' | 'failed';
+  reason?: string;
+  snapshot?: string;
+  recordedAt: number;
+}
+
+export interface ProjectWorktreesResultDto {
+  repoPath: string;
+  isGitRepo: boolean;
+  worktrees: ProjectWorktreeEntryDto[];
+  environment?: ProjectWorktreeEnvironmentDto;
+  snapshots?: ProjectWorktreeSnapshotDto[];
+  cleanupHistory?: ProjectWorktreeCleanupRecordDto[];
+}
+
+/** Phase 4.3：应用内目录选择器 DTO */
+export interface DirectoryPickerEntryDto {
+  name: string;
+  path: string;
+}
+
+export interface DirectoryPickerListingDto {
+  path: string;
+  parent: string | null;
+  entries: DirectoryPickerEntryDto[];
+  roots: DirectoryPickerEntryDto[];
+  truncated: boolean;
+}
+
 /** 工作空间运维端口 */
 export interface WorkspaceOpsPort {
   /**
@@ -593,6 +714,74 @@ export interface WorkspaceOpsPort {
    * （含 `resolveDataDir()` 依赖，已内聚到实现侧）。
    */
   getProjectStore(): Promise<ProjectStorePort>;
+
+  // ---- Phase 2.1：工作区只读文件（infrastructure handler 经端口访问 app 实现） ----
+  workspaceFileStat(
+    rootDir: string,
+    targetPath: string
+  ): Promise<WorkspaceFileStatDto>;
+  workspaceFileReadText(
+    rootDir: string,
+    targetPath: string,
+    options?: { offset?: number; limit?: number }
+  ): Promise<WorkspaceFileTextDto>;
+  workspaceFileReadBytes(
+    rootDir: string,
+    targetPath: string,
+    options?: { offset?: number; length?: number }
+  ): Promise<WorkspaceFileBytesDto>;
+  listWorkspaceDirectory(
+    rootDir: string,
+    targetPath?: string
+  ): Promise<WorkspaceDirectoryListingDto>;
+  searchWorkspaceFiles(
+    rootDir: string,
+    request: {
+      query: string;
+      limit?: number;
+      includeHidden?: boolean;
+      respectGitignore?: boolean;
+    }
+  ): Promise<WorkspaceFileSearchResultDto>;
+  workspacePathVersion(
+    rootDir: string,
+    targetPath?: string
+  ): Promise<WorkspacePathVersionDto>;
+
+  // ---- Phase 4.3：应用内目录选择器（浏览器/远程环境兜底） ----
+  directoryPickerList(targetPath?: string): Promise<DirectoryPickerListingDto>;
+  directoryPickerCreate(
+    parentPath: string,
+    name: string
+  ): Promise<{ path: string }>;
+  projectWorktrees(repoPath: string): Promise<ProjectWorktreesResultDto>;
+  projectWorktreeHandoff(
+    repoPath: string,
+    worktreePath: string
+  ): Promise<{
+    ok: boolean;
+    message: string;
+    error?: string;
+    diff?: string;
+  }>;
+  projectWorktreeRemove(
+    repoPath: string,
+    worktreePath: string,
+    options?: { snapshot?: boolean; blockedReason?: string }
+  ): Promise<{ ok: boolean; message: string; error?: string; snapshot?: string }>;
+
+  projectWorktreeAction(
+    repoPath: string,
+    worktreePath: string,
+    action: string
+  ): Promise<{
+    ok: boolean;
+    ran: boolean;
+    reason?: string;
+    message: string;
+    exitCode?: number | null;
+    timedOut?: boolean;
+  }>;
 
   // ---- P1（5 文件 / 5 处；2026-09-30 台账 D-113）----
   /** 原 `bottleneckAnalyzer.analyze(steps)`（**单例** · 单方法 ⇒ 原子方法） */

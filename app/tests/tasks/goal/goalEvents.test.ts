@@ -26,8 +26,8 @@ import { TaskGoalStore } from '../../../src/tasks/goal/TaskGoalStore';
 import {
   settleGoalForRun,
   NO_PROGRESS_STOP_THRESHOLD,
-} from '../../../src/tasks/goal/goalRunBinding';
-import { chargeGoalUsage } from '../../../src/tasks/goal/goalBudget';
+} from '@openliri/tasks/goal/goalRunBinding';
+import { chargeGoalUsage } from '@openliri/tasks/goal/goalBudget';
 import { renderGoalTemplate } from '@openliri/infra/constants/goalTemplates';
 import {
   emitGoalCreated,

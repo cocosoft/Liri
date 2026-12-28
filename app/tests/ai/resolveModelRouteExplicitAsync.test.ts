@@ -6,7 +6,7 @@
  * resolveModelRoute 必须用 resolveAsync 走 DB 兜底，而不是绕过显式配置落到 SmartRouter。
  */
 import { afterEach, beforeEach, describe, expect, test, spyOn } from 'bun:test';
-import { RouteKey } from '../../src/ai/router/routes';
+import { RouteKey } from '@openliri/infra/utils/aiContract/routes';
 import { ModelRouter } from '../../src/ai/modelRouter.js';
 import { appModelConfigService } from '../../src/ai/models/AppModelConfigService.js';
 import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl.js';

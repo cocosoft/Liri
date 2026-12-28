@@ -24,6 +24,8 @@ import {
   buildHubSyncRecords,
   resolveSessionModuleType,
   resolveSessionProjectId,
+  applyLoadedConversation,
+  clearConversationState,
 } from "./sessionSliceHelpers";
 
 const logger = createLogger("root-store:sessionSlice");
@@ -169,46 +171,6 @@ async function restoreMessagesToCurrentSession(
   }
 }
 
-/**
- * F5（SESS-25，2026-12-20）：切换/删除后统一写入「消息区 + 分页游标」。
- * 原实现只 loadMessages 不重置 hasOlder/oldestSeq ⇒ 下一页可能用旧会话游标请求。
- */
-async function applyLoadedConversation(
-  sessionId: string,
-  loaded: {
-    messages: Array<{
-      firstEventSeq?: number;
-      lastEventSeq?: number;
-    }>;
-    hasMore?: boolean;
-  },
-): Promise<void> {
-  await chatCoordinator.loadMessages(loaded.messages as never, sessionId);
-  const { useChatStore } = await import("@/stores/chat");
-  const hasOlder = loaded.hasMore === true;
-  useChatStore.getState().setHasOlder(hasOlder);
-  useChatStore
-    .getState()
-    .setOldestSeq(
-      hasOlder
-        ? (loaded.messages[0]?.firstEventSeq ??
-            loaded.messages[0]?.lastEventSeq ??
-            null)
-        : null,
-    );
-  useChatStore.getState().setHistoryPaging(null, null);
-  void sessionId;
-}
-
-/** F5（SESS-25）：清空消息区并复位分页游标 */
-async function clearConversationState(): Promise<void> {
-  await chatCoordinator.clearMessages().catch(() => {});
-  const { useChatStore } = await import("@/stores/chat");
-  useChatStore.getState().setHasOlder(false);
-  useChatStore.getState().setOldestSeq(null);
-  useChatStore.getState().setHistoryPaging(null, null);
-}
-
 // ─── Slice 接口 ────────────────────────────────────────
 
 export interface SessionSlice {
@@ -289,10 +251,7 @@ export interface SessionSlice {
   /** P2-4：加载剩余全部会话（全文搜索需要覆盖未加载历史时使用） */
   loadAllChatSessions: () => Promise<void>;
   /** 创建新会话（调用 sessionService.create，联动 chatStore） */
-  createChatSession: (
-    title: string,
-    opts?: { temporary?: boolean },
-  ) => Promise<Session>;
+  createChatSession: (title: string, opts?: { temporary?: boolean; workMode?: "plan" | "do" }) => Promise<Session>;
   /** 切换会话（停止流、flush、加载消息、恢复模型、联动工作空间） */
   switchChatSession: (id: string) => Promise<void>;
   /** 删除会话 */
@@ -990,7 +949,7 @@ export const createSessionSlice: StateCreator<
     }
   },
 
-  createChatSession: (title: string, opts?: { temporary?: boolean }) => {
+  createChatSession: (title: string, opts?: { temporary?: boolean; workMode?: "plan" | "do" }) => {
     // G2 竞态修复：复用进行中的创建——快速双击"新建"时第二次调用返回同一 Promise，
     // 不并发创建两个会话（原实现无防护，接口 Promise<Session> 保持不变）。
     if (_pendingCreate) {
@@ -1085,6 +1044,8 @@ export const createSessionSlice: StateCreator<
           // 若 moduleContext 残留旧 projectId（离开项目页后的短暂窗口），
           // 在对话模块新建的会话会被错误归到项目里。
           projectId: ctx.moduleType === "project" ? ctx.projectId : undefined,
+          // Phase 0.E：创建时直接落 workMode（替代旧 workspace 创建接口的 mode）
+          workMode: opts?.workMode,
           // A1 临时对话：透传 temporary，后端标记 metadata.temporary
           temporary: opts?.temporary,
         });
@@ -1249,6 +1210,9 @@ export const createSessionSlice: StateCreator<
     // G1：记录进行中的切换目标（deleteChatSession 据此精确过期）
     _activeSwitchTarget = id;
     const prevId = get().currentSessionId;
+    // Issue #1714：记录切换开始时目标是否在当前已加载分页中，用于区分“期间被删除”
+    // 与“目标本就不在已加载分页（持久化标签/深链/未加载页）”。
+    const existedInListAtStart = get().chatSessions.some((s) => s.id === id);
     // 时序日志（非 DEV 也输出，便于运行时观察并发顺序；seq 区分并发实例）
     logger.info("switchChatSession:①开始", {
       seq,
@@ -1474,13 +1438,32 @@ export const createSessionSlice: StateCreator<
       // session:deleted/cleared 触发）且目标已删，set currentSessionId 会残留幽灵。
       // 列表状态已由 loadChatSessions 纠正，直接丢弃即可。
       if (!get().chatSessions.some((s) => s.id === id)) {
-        logger.info("switchChatSession:目标会话已不在列表，丢弃切换", {
-          sessionId: id,
-          seq,
-        });
-        // E1 修复：同上，丢弃前恢复消息区一致性
-        await restoreMessagesToCurrentSession(get);
-        return;
+        if (!existedInListAtStart) {
+          // Issue #1714：目标不在当前已加载分页（持久化标签/深链/未加载页），
+          // 后端 switch 已成功且返回会话 ⇒ upsert 收录后继续切换。
+          if (session) {
+            get().upsertChatSession(session);
+            logger.info("switchChatSession:目标不在已加载分页，已 upsert 后继续切换", {
+              sessionId: id,
+              seq,
+            });
+          } else {
+            logger.info("switchChatSession:目标会话无法从后端取得，丢弃切换", {
+              sessionId: id,
+              seq,
+            });
+            await restoreMessagesToCurrentSession(get);
+            return;
+          }
+        } else {
+          logger.info("switchChatSession:目标会话已不在列表，丢弃切换", {
+            sessionId: id,
+            seq,
+          });
+          // E1 修复：同上，丢弃前恢复消息区一致性
+          await restoreMessagesToCurrentSession(get);
+          return;
+        }
       }
       const t5 = performance.now();
       // F1（SESS-21）：分页游标 + currentSessionId + 消息区连续提交 —— 先写好游标与
@@ -1620,8 +1603,19 @@ export const createSessionSlice: StateCreator<
           const { staleSessionCache } =
             await import("@/stores/chat/chat-history.slice");
           staleSessionCache(id);
-        } catch {
-          /* 缓存清理失败不影响 */
+          // 2026-12-28 Issue #1713：404 降级同步清理持久化标签，避免失效标签残留
+          const { useSessionTabsStore } =
+            await import("@/stores/sessionTabsStore");
+          const tabsState = useSessionTabsStore.getState();
+          const nextTabs = tabsState.tabs.filter((tab) => tab.sessionId !== id);
+          if (nextTabs.length !== tabsState.tabs.length) {
+            tabsState.setTabs(nextTabs);
+          }
+        } catch (err) {
+          logger.warn("switchChatSession:404 清理缓存/标签失败", {
+            sessionId: id,
+            error: String(err),
+          });
         }
         if (next) {
           try {

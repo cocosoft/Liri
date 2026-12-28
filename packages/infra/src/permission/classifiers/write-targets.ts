@@ -29,7 +29,8 @@ const REDIRECT_TARGET_PATTERN = /(?:>>?)\s*["']?([^"'\s|;&<>]+)/g;
 function isRealTarget(candidate: string): boolean {
   if (!candidate) return false;
   if (/^[&\d]+$/.test(candidate)) return false;
-  if (candidate.startsWith('/dev/') || candidate.startsWith('NUL')) return false;
+  if (candidate.startsWith('/dev/') || candidate.startsWith('NUL'))
+    return false;
   return true;
 }
 

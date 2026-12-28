@@ -109,7 +109,7 @@ describe('视觉能力域边界（R49）', () => {
   });
 
   it('视觉工具仍由现有能力包开关门控', () => {
-    const src = read('app/src/tools/toolCategories.ts');
+    const src = read('app/src/tools/utils/toolCategoryData.ts');
     expect(packBlock(src, 'media_image')).toContain("'image_analysis'");
     expect(packBlock(src, 'media_video')).toContain("'video_analysis'");
     expect(packBlock(src, 'desktop')).toContain("'browser_vision'");
@@ -548,7 +548,7 @@ describe('视觉能力域边界（R49）', () => {
     expect(page).toContain('seekRequest={videoSeek}');
     expect(page).toContain('videoUrl={');
     expect(
-      read('app/src/infrastructure/http/handlers/video-handlers.ts')
+      read('app/src/infrastructure/http/handlers/video-action-handlers.ts')
     ).toContain('seekTime');
   });
 
@@ -633,7 +633,7 @@ describe('视觉能力域边界（R49）', () => {
     const deriver = read(
       'packages/service/src/session/storage/EventMessageDeriver.ts'
     );
-    expect(deriver).toContain('"context/image-offload"');
+    expect(deriver).toContain("'context/image-offload'");
     expect(deriver).toContain('imageOffloadData');
     const derive = read('client/src/stores/chat/deriveConversationBlocks.ts');
     expect(derive).toContain('case "context/image-offload"');

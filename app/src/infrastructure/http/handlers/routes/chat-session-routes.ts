@@ -1,3 +1,5 @@
+import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
+import { sendNotFound } from '../session-handlers-utils';
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 //
@@ -28,7 +30,10 @@
 
 import type http from 'http';
 import type { HandlerCtx } from '../handler-utils';
-import { isValidSessionIdFormat, sendInvalidSessionId } from '../handler-utils';
+import { readRequestBody, sendApiError, sendError } from '../handler-utils';
+import { handleError } from '@openliri/infra/error';
+import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
+import { sendJsonPayload } from '../jsonResponse';
 import { handleEvents } from '../../LocalHTTPServiceSSE';
 import {
   handleAttachStream,
@@ -42,21 +47,14 @@ import {
 import {
   handleAddSessionMessage,
   handleBatchDeleteSessions,
-  handleClearAllSessions,
   handleCompactSession,
   handleCreateSession,
-  handleDeleteSession,
   handleGenerateTitle,
   handleGetCurrentSession,
   handleGetSession,
-  handleGetSessionMemory,
   handleGetSessionMessages,
   handleGetSessionRoundSummaries,
   handleGetSessionTimeline,
-  handleGetSessionEvents,
-  handleGetSessionStats,
-  handleExportSessionEvents,
-  handleForkSession,
   handleListSessions,
   handlePruneSession,
   handleRenameSession,
@@ -70,77 +68,17 @@ import {
   handleDeleteMessage,
   handleTruncateMessages,
 } from '../message-handlers';
-import { handleGetSessionMessageBlocks } from '../session-message-blocks-handler';
-import { handleGetSessionObservation } from '../session-observation-handlers';
-import { handleExportSessionTranscript } from '../session-export-handler';
-import {
-  handleGetSessionReferenceContext,
-  handleResolveSessionReferences,
-} from '../session-reference-handler';
-import {
-  handleGetSessionProjection,
-  handleListSessionProjections,
-} from '../session-projection-handler';
-import { handleGetSessionTurnOutline } from '../session-turn-outline-handler';
-import { handleSearchSessionEvents } from '../session-event-search-handler';
-import { handleGetSessionEventTrace } from '../session-event-relations-handler';
-import { handleRevertSessionTurn } from '../session-turn-revert-handler';
-import { handleImportExternalSession } from '../session-external-import-handler';
-import { handleDiscoverExternalSessions } from '../session-external-import-discovery-handler';
-import { handleSearchSessionOccurrences } from '../session-search-occurrences-handler';
-import { handleGetSessionTelemetry } from '../session-telemetry-handler';
-import {
-  handleListRecoveryCandidates,
-  handleSetRecoveryDecision,
-} from '../session-recovery-handler';
-import { handleCreateSideChat } from '../session-sidechat-handler';
-import {
-  handleDeleteSessionAttachment,
-  handleFindSessionAttachmentOwners,
-  handleListSessionAttachments,
-  handleUpsertSessionAttachment,
-} from '../session-attachments-handler';
-import { handleSearchAllSessionsEvents } from '../session-global-event-search-handler';
-import { handleStreamAllSessionsEvents } from '../session-global-event-search-stream-handler';
-import {
-  handleArchiveSession,
-  handleGetSessionLineage,
-  handleGetSessionReadState,
-  handleUpdateSessionReadState,
-} from '../session-organization-handlers';
-import {
-  handleCancelSessionInput,
-  handleGetSessionInputQueue,
-  handleReorderSessionInputs,
-  handleStartSessionInput,
-  handleUpdateSessionInput,
-} from '../session-input-queue-handler';
-// 2026-12-05（会话工作目录显示与修改）：生效工作目录只读快照
-import { handleGetSessionWorkspace } from '../session-workspace-handlers';
+import { WORKSPACE_FILE_HANDLERS } from '../session-workspace-files-handler';
 import { handleSteerSession } from '../steer-handlers';
 import {
   handleDeleteLatestCheckpoint,
   handleSaveLatestCheckpoint,
 } from '../checkpoint-handlers';
-// T3-12（2026-10-13）：独立「长程继续」入口（guard 挂起续跑）
 import { handleContinueSession } from '../session-continue-handler';
-
-/**
- * 提取并校验 URL 中的 sessionId（P0 路径穿越修复）。
- * 合法返回 sessionId；非法已发送 400 并返回 null。
- */
-function requireSessionId(
-  url: string,
-  pattern: RegExp,
-  res: http.ServerResponse
-): string | null {
-  const sid = url.match(pattern)![1];
-  if (!isValidSessionIdFormat(sid)) {
-    sendInvalidSessionId(res, sid);
-    return null;
-  }
-  return sid;
-}
+import {
+  dispatchSessionObservabilityRoutes,
+  requireSessionId,
+} from './session-observability-routes';
 
 /**
  * SSE Event Bus 路由（`/v1/events`）。
@@ -190,6 +128,10 @@ async function dispatchSessionBasicRoutes(
     await handleGetCurrentSession(handlerCtx, req, res);
     return true;
   }
+  if (method === 'GET' && url === '/v1/sessions/trash') {
+    await handleListSessionTrash(req, res);
+    return true;
+  }
   return false;
 }
 
@@ -228,6 +170,13 @@ async function dispatchSessionMessageRoutes(
   handlerCtx: HandlerCtx
 ): Promise<boolean> {
   const method = req.method || 'GET';
+  // 2026-12-26（Phase 35）：从回收站恢复软删除会话（须在带 :id 的通用 POST 前）
+  if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/restore$/)) {
+    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/restore$/, res);
+    if (sid === null) return true;
+    await handleRestoreSessionTrash(req, res, sid);
+    return true;
+  }
   // 2026-11-11：立即复位启动期崩溃恢复标记（failed_stale ⇒ ERROR）
   if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/recover-stale$/)) {
     const sid = requireSessionId(
@@ -343,6 +292,19 @@ async function dispatchSessionMessageRoutes(
     if (sid === null) return true;
     await handleGetSessionWorkspace(handlerCtx, req, res, sid);
     return true;
+  }
+  // Phase 2.1：会话工作区只读文件（stat/read/read-bytes/list/search）
+  if (method === 'GET') {
+    const workspaceFilesRoute =
+      /^\/v1\/sessions\/(.+)\/workspace-files\/(stat|read|read-bytes|list|search|changes)$/;
+    const match = url.match(workspaceFilesRoute);
+    if (match) {
+      const sid = requireSessionId(url, workspaceFilesRoute, res);
+      if (sid === null) return true;
+      const op = match[2] as keyof typeof WORKSPACE_FILE_HANDLERS;
+      await WORKSPACE_FILE_HANDLERS[op](handlerCtx, req, res, sid);
+      return true;
+    }
   }
   // 2026-12-02（B4）：停止后端该会话的回复（含审批后续跑 —— 本页无本地 controller）
   if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/stop$/)) {
@@ -501,459 +463,6 @@ async function dispatchSessionLifecycleRoutes(
 }
 
 /**
- * 会话可观测段的辅助精确路由（附件/投影/引用/导出/外部导入/全局搜索）。
- * 拆分以降低 dispatchSessionObservabilityRoutes 的圈复杂度。
- */
-async function dispatchSessionAuxiliaryObservabilityRoutes(
-  req: http.IncomingMessage,
-  res: http.ServerResponse,
-  url: string,
-  handlerCtx: HandlerCtx
-): Promise<boolean> {
-  const method = req.method || 'GET';
-  if (
-    method === 'GET' &&
-    url.match(/^\/v1\/sessions\/recovery\/candidates(\?.*)?$/)
-  ) {
-    await handleListRecoveryCandidates(handlerCtx, req, res);
-    return true;
-  }
-  {
-    const sideChatMatch = url.match(
-      /^\/v1\/sessions\/([^/?]+)\/side-chat(?:\?.*)?$/
-    );
-    if (method === 'POST' && sideChatMatch) {
-      const sid = decodeURIComponent(sideChatMatch[1]);
-      if (!isValidSessionIdFormat(sid)) {
-        sendInvalidSessionId(res, sid);
-        return true;
-      }
-      await handleCreateSideChat(handlerCtx, req, res, sid);
-      return true;
-    }
-  }
-  {
-    const decisionMatch = url.match(
-      /^\/v1\/sessions\/([^/?]+)\/recovery-decision(?:\?.*)?$/
-    );
-    if (method === 'POST' && decisionMatch) {
-      const sid = decodeURIComponent(decisionMatch[1]);
-      if (!isValidSessionIdFormat(sid)) {
-        sendInvalidSessionId(res, sid);
-        return true;
-      }
-      await handleSetRecoveryDecision(handlerCtx, req, res, sid);
-      return true;
-    }
-  }
-  if (
-    method === 'GET' &&
-    url.match(/^\/v1\/sessions\/attachments\/owners(\?.*)?$/)
-  ) {
-    await handleFindSessionAttachmentOwners(handlerCtx, req, res);
-    return true;
-  }
-  {
-    const attachmentMatch = url.match(
-      /^\/v1\/sessions\/([^/?]+)\/attachments(?:\?.*)?$/
-    );
-    if (attachmentMatch && (method === 'GET' || method === 'PUT')) {
-      const sid = decodeURIComponent(attachmentMatch[1]);
-      if (!isValidSessionIdFormat(sid)) {
-        sendInvalidSessionId(res, sid);
-        return true;
-      }
-      if (method === 'GET') {
-        await handleListSessionAttachments(handlerCtx, req, res, sid);
-      } else {
-        await handleUpsertSessionAttachment(handlerCtx, req, res, sid);
-      }
-      return true;
-    }
-    const deleteMatch = url.match(
-      /^\/v1\/sessions\/([^/?]+)\/attachments\/([^/?]+)\/([^/?]+)(?:\?.*)?$/
-    );
-    if (method === 'DELETE' && deleteMatch) {
-      const sid = decodeURIComponent(deleteMatch[1]);
-      if (!isValidSessionIdFormat(sid)) {
-        sendInvalidSessionId(res, sid);
-        return true;
-      }
-      await handleDeleteSessionAttachment(
-        handlerCtx,
-        req,
-        res,
-        sid,
-        decodeURIComponent(deleteMatch[2]),
-        decodeURIComponent(deleteMatch[3])
-      );
-      return true;
-    }
-  }
-  {
-    const projectionListMatch = url.match(
-      /^\/v1\/sessions\/([^/?]+)\/projections(\?.*)?$/
-    );
-    if (method === 'GET' && projectionListMatch) {
-      const sid = decodeURIComponent(projectionListMatch[1]);
-      await handleListSessionProjections(handlerCtx, req, res, sid);
-      return true;
-    }
-    const projectionKeyMatch = url.match(
-      /^\/v1\/sessions\/([^/?]+)\/projections\/([^/?]+)(\?.*)?$/
-    );
-    if (method === 'GET' && projectionKeyMatch) {
-      const sid = decodeURIComponent(projectionKeyMatch[1]);
-      const key = decodeURIComponent(projectionKeyMatch[2]);
-      await handleGetSessionProjection(handlerCtx, req, res, sid, key);
-      return true;
-    }
-  }
-  if (
-    method === 'GET' &&
-    url.match(/^\/v1\/sessions\/references\/context(\?.*)?$/)
-  ) {
-    await handleGetSessionReferenceContext(handlerCtx, req, res);
-    return true;
-  }
-  if (
-    method === 'GET' &&
-    url.match(/^\/v1\/sessions\/references\/resolve(\?.*)?$/)
-  ) {
-    await handleResolveSessionReferences(handlerCtx, req, res);
-    return true;
-  }
-  if (method === 'GET') {
-    const exportPath = url.replace(/\?.*$/, '');
-    if (
-      exportPath.startsWith('/v1/sessions/') &&
-      exportPath.endsWith('/export') &&
-      !exportPath.endsWith('/events/export')
-    ) {
-      const sid = exportPath.slice('/v1/sessions/'.length, -'/export'.length);
-      if (sid && !sid.includes('/')) {
-        await handleExportSessionTranscript(handlerCtx, req, res, sid);
-        return true;
-      }
-    }
-  }
-  if (
-    method === 'POST' &&
-    url.match(/^\/v1\/sessions\/import-external(\?.*)?$/)
-  ) {
-    await handleImportExternalSession(handlerCtx, req, res);
-    return true;
-  }
-  if (
-    method === 'GET' &&
-    url.match(/^\/v1\/sessions\/search\/events\/stream(\?.*)?$/)
-  ) {
-    await handleStreamAllSessionsEvents(handlerCtx, req, res);
-    return true;
-  }
-  if (
-    method === 'GET' &&
-    url.match(/^\/v1\/sessions\/search\/events(\?.*)?$/)
-  ) {
-    await handleSearchAllSessionsEvents(handlerCtx, req, res);
-    return true;
-  }
-  if (
-    method === 'GET' &&
-    url.match(/^\/v1\/sessions\/import-external\/candidates(\?.*)?$/)
-  ) {
-    await handleDiscoverExternalSessions(handlerCtx, req, res);
-    return true;
-  }
-  return false;
-}
-
-/**
- * 会话可观测段（记忆 / 事件导出与事件流 / 统计 / fork / 删除会话与清空）
- * （P3-2，2026-11-16：由下方分发函数**原样外移**，匹配顺序不变）。
- * @returns true 表示已匹配并处理
- */
-async function dispatchSessionObservabilityRoutes(
-  req: http.IncomingMessage,
-  res: http.ServerResponse,
-  url: string,
-  handlerCtx: HandlerCtx
-): Promise<boolean> {
-  const method = req.method || 'GET';
-  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/memory$/)) {
-    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/memory$/, res);
-    if (sid === null) return true;
-    await handleGetSessionMemory(handlerCtx, req, res, sid);
-    return true;
-  }
-  if (
-    await dispatchSessionAuxiliaryObservabilityRoutes(req, res, url, handlerCtx)
-  ) {
-    return true;
-  }
-  // 2026-12-25：事件关系追踪（须在通用 /events 路由之前精确匹配）
-  {
-    const traceMatch = url.match(
-      /^\/v1\/sessions\/([^/?]+)\/events\/([0-9]+)\/trace(?:\?.*)?$/
-    );
-    if (method === 'GET' && traceMatch) {
-      const sid = decodeURIComponent(traceMatch[1]);
-      if (!isValidSessionIdFormat(sid)) {
-        sendInvalidSessionId(res, sid);
-        return true;
-      }
-      await handleGetSessionEventTrace(
-        handlerCtx,
-        req,
-        res,
-        sid,
-        traceMatch[2]
-      );
-      return true;
-    }
-  }
-  // 2026-12-26：会话遥测导出（精确匹配）
-  {
-    const telemetryMatch = url.match(
-      /^\/v1\/sessions\/([^/?]+)\/telemetry(?:\?.*)?$/
-    );
-    if (method === 'GET' && telemetryMatch) {
-      const sid = decodeURIComponent(telemetryMatch[1]);
-      if (!isValidSessionIdFormat(sid)) {
-        sendInvalidSessionId(res, sid);
-        return true;
-      }
-      await handleGetSessionTelemetry(handlerCtx, req, res, sid);
-      return true;
-    }
-  }
-  // 2026-12-26：会话内 occurrence 搜索（精确匹配，须在带参事件路由之前）
-  {
-    const occMatch = url.match(
-      /^\/v1\/sessions\/([^/?]+)\/search\/occurrences(?:\?.*)?$/
-    );
-    if (method === 'GET' && occMatch) {
-      const sid = decodeURIComponent(occMatch[1]);
-      if (!isValidSessionIdFormat(sid)) {
-        sendInvalidSessionId(res, sid);
-        return true;
-      }
-      await handleSearchSessionOccurrences(handlerCtx, req, res, sid);
-      return true;
-    }
-  }
-  // 2026-12-25：turn 级就地 revert（历史前缀区间替换）
-  {
-    const revertMatch = url.match(
-      /^\/v1\/sessions\/([^/?]+)\/revert-turn(?:\?.*)?$/
-    );
-    if (method === 'POST' && revertMatch) {
-      const sid = decodeURIComponent(revertMatch[1]);
-      if (!isValidSessionIdFormat(sid)) {
-        sendInvalidSessionId(res, sid);
-        return true;
-      }
-      await handleRevertSessionTurn(handlerCtx, req, res, sid);
-      return true;
-    }
-  }
-  // 2026-12-25：会话读状态 / 归档 / 血缘
-  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/read-state$/)) {
-    const sid = requireSessionId(
-      url,
-      /^\/v1\/sessions\/(.+)\/read-state$/,
-      res
-    );
-    if (sid === null) return true;
-    await handleGetSessionReadState(handlerCtx, req, res, sid);
-    return true;
-  }
-  if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/read-state$/)) {
-    const sid = requireSessionId(
-      url,
-      /^\/v1\/sessions\/(.+)\/read-state$/,
-      res
-    );
-    if (sid === null) return true;
-    await handleUpdateSessionReadState(handlerCtx, req, res, sid);
-    return true;
-  }
-  if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/archive$/)) {
-    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/archive$/, res);
-    if (sid === null) return true;
-    await handleArchiveSession(handlerCtx, req, res, sid, true);
-    return true;
-  }
-  if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/unarchive$/)) {
-    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/unarchive$/, res);
-    if (sid === null) return true;
-    await handleArchiveSession(handlerCtx, req, res, sid, false);
-    return true;
-  }
-  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/lineage$/)) {
-    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/lineage$/, res);
-    if (sid === null) return true;
-    await handleGetSessionLineage(handlerCtx, req, res, sid);
-    return true;
-  }
-  // 2026-12-25：运行中输入队列查询/编辑/重排/提前开始/取消
-  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/input-queue$/)) {
-    const sid = requireSessionId(
-      url,
-      /^\/v1\/sessions\/(.+)\/input-queue$/,
-      res
-    );
-    if (sid === null) return true;
-    await handleGetSessionInputQueue(handlerCtx, req, res, sid);
-    return true;
-  }
-  if (
-    method === 'POST' &&
-    url.match(/^\/v1\/sessions\/(.+)\/input-queue\/reorder$/)
-  ) {
-    const sid = requireSessionId(
-      url,
-      /^\/v1\/sessions\/(.+)\/input-queue\/reorder$/,
-      res
-    );
-    if (sid === null) return true;
-    await handleReorderSessionInputs(handlerCtx, req, res, sid);
-    return true;
-  }
-  {
-    const startMatch = url.match(
-      /^\/v1\/sessions\/([^/?]+)\/input-queue\/([^/?]+)\/start(?:\?.*)?$/
-    );
-    if (method === 'POST' && startMatch) {
-      const sid = decodeURIComponent(startMatch[1]);
-      if (!isValidSessionIdFormat(sid)) {
-        sendInvalidSessionId(res, sid);
-        return true;
-      }
-      await handleStartSessionInput(
-        handlerCtx,
-        req,
-        res,
-        sid,
-        decodeURIComponent(startMatch[2])
-      );
-      return true;
-    }
-    const itemMatch = url.match(
-      /^\/v1\/sessions\/([^/?]+)\/input-queue\/([^/?]+)(?:\?.*)?$/
-    );
-    if (itemMatch && (method === 'PATCH' || method === 'DELETE')) {
-      const sid = decodeURIComponent(itemMatch[1]);
-      if (!isValidSessionIdFormat(sid)) {
-        sendInvalidSessionId(res, sid);
-        return true;
-      }
-      const inputId = decodeURIComponent(itemMatch[2]);
-      if (method === 'PATCH') {
-        await handleUpdateSessionInput(handlerCtx, req, res, sid, inputId);
-      } else {
-        await handleCancelSessionInput(handlerCtx, req, res, sid, inputId);
-      }
-      return true;
-    }
-  }
-  if (method === 'DELETE' && url.match(/^\/v1\/sessions\/(.+)\/steer\/(.+)$/)) {
-    const match = url.match(/^\/v1\/sessions\/(.+)\/steer\/(.+)$/);
-    const sid = requireSessionId(
-      url,
-      /^\/v1\/sessions\/(.+)\/steer\/(.+)$/,
-      res
-    );
-    if (sid === null) return true;
-    await handleCancelSessionInput(handlerCtx, req, res, sid, match![2]);
-    return true;
-  }
-  // 2026-12-25：全日志 turn outline（事件 seq 锚点 + settled 回复预览）
-  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/turn-outline$/)) {
-    const sid = requireSessionId(
-      url,
-      /^\/v1\/sessions\/(.+)\/turn-outline$/,
-      res
-    );
-    if (sid === null) return true;
-    await handleGetSessionTurnOutline(handlerCtx, req, res, sid);
-    return true;
-  }
-  // 2026-12-25：全日志结构化事件搜索
-  if (
-    method === 'GET' &&
-    url.match(/^\/v1\/sessions\/(.+)\/events\/search(\?.*)?$/)
-  ) {
-    const sid = requireSessionId(
-      url.replace(/\?.*$/, ''),
-      /^\/v1\/sessions\/(.+)\/events\/search$/,
-      res
-    );
-    if (sid === null) return true;
-    await handleSearchSessionEvents(handlerCtx, req, res, sid);
-    return true;
-  }
-  // 2026-12-25：会话读取切面 opening 快照（Observation + liveTurnSnapshot）
-  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/observation$/)) {
-    const sid = requireSessionId(
-      url,
-      /^\/v1\/sessions\/(.+)\/observation$/,
-      res
-    );
-    if (sid === null) return true;
-    await handleGetSessionObservation(handlerCtx, req, res, sid);
-    return true;
-  }
-  // P7（2026-08-25）：事件导出（jsonl/json，fromSeq/toSeq）
-  // GET /v1/sessions/:id/events/export?format=jsonl|json&fromSeq&toSeq
-  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/events\/export$/)) {
-    const sid = requireSessionId(
-      url,
-      /^\/v1\/sessions\/(.+)\/events\/export$/,
-      res
-    );
-    if (sid === null) return true;
-    await handleExportSessionEvents(handlerCtx, req, res, sid);
-    return true;
-  }
-  // M1 事件溯源：获取会话事件流
-  // GET /v1/sessions/:id/events?fromSeq=X&toSeq=Y&types=a,b&limit=N
-  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/events$/)) {
-    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/events$/, res);
-    if (sid === null) return true;
-    await handleGetSessionEvents(handlerCtx, req, res, sid);
-    return true;
-  }
-  // D7（2026-08-24）：事件投影统计
-  // GET /v1/sessions/:id/stats — 消息/工具/轮次/压缩统计（与 /v1/usage 维度不同）
-  if (method === 'GET' && url.match(/^\/v1\/sessions\/(.+)\/stats$/)) {
-    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/stats$/, res);
-    if (sid === null) return true;
-    await handleGetSessionStats(handlerCtx, req, res, sid);
-    return true;
-  }
-  // D3（2026-08-24）：事件级 fork
-  // POST /v1/sessions/:id/fork — body: { boundary?, childTitle? }
-  if (method === 'POST' && url.match(/^\/v1\/sessions\/(.+)\/fork$/)) {
-    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)\/fork$/, res);
-    if (sid === null) return true;
-    await handleForkSession(handlerCtx, req, res, sid);
-    return true;
-  }
-  if (method === 'DELETE' && url.match(/^\/v1\/sessions\/(.+)$/)) {
-    const sid = requireSessionId(url, /^\/v1\/sessions\/(.+)$/, res);
-    if (sid === null) return true;
-    await handleDeleteSession(handlerCtx, req, res, sid);
-    return true;
-  }
-  if (method === 'DELETE' && url === '/v1/sessions') {
-    await handleClearAllSessions(handlerCtx, req, res);
-    return true;
-  }
-  return false;
-}
-
-/**
  * 转向（Steering）段（P3-2，2026-11-16：由下方分发函数**原样外移**，匹配顺序不变）。
  * @returns true 表示已匹配并处理
  */
@@ -972,6 +481,213 @@ async function dispatchSessionSteerRoutes(
     return true;
   }
   return false;
+}
+
+/** GET /v1/sessions/trash */
+export async function handleListSessionTrash(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const items = await getCoreAPI().listSessionTrash();
+    sendJsonPayload(req, res, { items }, 200);
+  } catch (err) {
+    await handleError(err, {
+      module: 'infra:http',
+      action: 'session_trash_list',
+      rethrow: false,
+    });
+    sendError(res, err, 500);
+  }
+}
+
+/** POST /v1/sessions/:id/restore */
+export async function handleRestoreSessionTrash(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  sessionId: string
+): Promise<void> {
+  try {
+    let trashId: string | undefined;
+    const rawBody = (await readRequestBody(req)).trim();
+    if (rawBody) {
+      try {
+        const parsed = JSON.parse(rawBody) as { trashId?: unknown };
+        if (typeof parsed?.trashId === 'string' && parsed.trashId.trim()) {
+          trashId = parsed.trashId.trim();
+        } else if (parsed?.trashId !== undefined) {
+          sendApiError(res, {
+            status: 400,
+            code: 'SESSION_TRASH_INVALID',
+            message: '回收站条目无效',
+          });
+          return;
+        }
+      } catch {
+        // @ignore-catch — 非法 JSON body 直接返回 400，不进入通用错误上报
+        sendApiError(res, {
+          status: 400,
+          code: 'SESSION_TRASH_INVALID',
+          message: '回收站条目无效',
+        });
+        return;
+      }
+    }
+    const result = await getCoreAPI().restoreSessionFromTrash(
+      sessionId,
+      trashId
+    );
+    if (result.ok) {
+      sendJsonPayload(req, res, { ok: true, sessionId }, 200);
+      return;
+    }
+    if (result.reason === 'not_found') {
+      sendApiError(res, {
+        status: 404,
+        code: 'SESSION_TRASH_NOT_FOUND',
+        message: '回收站中未找到该会话',
+      });
+      return;
+    }
+    if (result.reason === 'already_exists') {
+      sendApiError(res, {
+        status: 409,
+        code: 'SESSION_ALREADY_EXISTS',
+        message: '该会话已存在',
+      });
+      return;
+    }
+    sendApiError(res, {
+      status: 400,
+      code: 'SESSION_TRASH_INVALID',
+      message: '回收站条目无效',
+    });
+  } catch (err) {
+    await handleError(err, {
+      module: 'infra:http',
+      action: 'session_trash_restore',
+      context: { sessionId },
+      rethrow: false,
+    });
+    sendError(res, err, 500);
+  }
+}
+
+/**
+ * 会话工作目录只读接口（2026-12-05，方案 `会话工作目录显示与修改-方案.md` §5.2）。
+ *
+ * `GET /v1/sessions/:id/workspace`
+ *   → `{ effectiveCwd, source, configuredWorkspace, projectId, roots, status, strict, isStreaming }`
+ *
+ * 分层：handler 属 infrastructure（service 层），解析实现属 app 层 ⇒ 一律经 `CoreAPI` 端口，
+ * 本文件不 import `@modules/chat/**`。
+ */
+
+export async function handleGetSessionWorkspace(
+  _ctx: HandlerCtx,
+  _req: http.IncomingMessage,
+  res: http.ServerResponse,
+  sessionId: string
+): Promise<void> {
+  try {
+    const coreAPI = getCoreAPI();
+    // 与会话详情同口径：先确保会话已载入（注册宿主可解析）+ 持久层仍存在/归属当前身份
+    await coreAPI.ensureSessionsLoaded();
+    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
+      sendNotFound(res, 'Session not found');
+      return;
+    }
+    const info = await coreAPI.getSessionWorkspaceInfo(sessionId);
+    if (!info) {
+      sendNotFound(res, 'Session not found');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(info));
+  } catch (err) {
+    await handleError(err, {
+      module: 'infra:http',
+      action: 'get_session_workspace',
+      context: { sessionId },
+    });
+    if (!res.headersSent) {
+      sendApiError(res, {
+        status: 500,
+        code: 'internal_error',
+        message: 'Internal server error',
+      });
+    }
+  }
+}
+
+/**
+ * 按需回补单条会话消息的更早过程块。
+ * GET /v1/sessions/:sessionId/messages/:messageId/blocks?offset=&limit=
+ */
+
+const SESSION_MESSAGE_BLOCKS_DEFAULT_PAGE_SIZE = 40;
+const SESSION_MESSAGE_BLOCKS_MAX_PAGE_SIZE = 80;
+
+export async function handleGetSessionMessageBlocks(
+  _ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  sessionId: string,
+  messageId: string
+): Promise<void> {
+  try {
+    const coreAPI = getCoreAPI();
+    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
+      sendNotFound(res, 'Session not found');
+      return;
+    }
+    const result = await coreAPI.getSessionMessages(sessionId);
+    const messages = Array.isArray(result)
+      ? result
+      : result &&
+          typeof result === 'object' &&
+          Array.isArray((result as { messages?: unknown }).messages)
+        ? (result as { messages: Array<{ id: string; blocks?: unknown }> })
+            .messages
+        : [];
+    const message = messages.find((item) => item.id === messageId);
+    if (!message) {
+      sendNotFound(res, 'Message not found');
+      return;
+    }
+    const blocks = Array.isArray(message.blocks) ? message.blocks : [];
+    const url = new URL(req.url ?? '/', REQUEST_URL_PARSE_BASE);
+    const limitRaw = Number.parseInt(url.searchParams.get('limit') ?? '', 10);
+    const limit = Number.isFinite(limitRaw)
+      ? Math.min(Math.max(limitRaw, 1), SESSION_MESSAGE_BLOCKS_MAX_PAGE_SIZE)
+      : SESSION_MESSAGE_BLOCKS_DEFAULT_PAGE_SIZE;
+    const offsetRaw = Number.parseInt(url.searchParams.get('offset') ?? '', 10);
+    const total = blocks.length;
+    const start = Number.isFinite(offsetRaw)
+      ? Math.min(Math.max(offsetRaw, 0), total)
+      : Math.max(0, total - limit);
+    const end = Math.min(total, start + limit);
+    sendJsonPayload(req, res, {
+      blocks: blocks.slice(start, end),
+      offset: start,
+      total,
+      hasEarlier: start > 0,
+      hasLater: end < total,
+    });
+  } catch (err) {
+    await handleError(err, {
+      module: 'infra:http',
+      action: 'get_message_blocks_error',
+    });
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: { message: 'Failed to load message blocks' },
+        })
+      );
+    }
+  }
 }
 
 /**

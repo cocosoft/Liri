@@ -38,7 +38,7 @@ import {
   normalizeShieldPath,
   parseShieldedPaths,
   resetShieldPlanCache,
-} from '../../src/tools/pathShield';
+} from '@openliri/infra/security/pathShield';
 
 const REPO = 'E:\\PY\\Documents\\CODES\\PY_APP';
 const SRC_ABS = `${REPO}\\app\\src\\chat\\services\\bareExplorationStripper.ts`;

@@ -174,7 +174,8 @@ export class ChatRequestPrep {
    * 本方法保留为薄委托，行为不变。
    */
   buildToolDefinitions(schemas: ToolSchema[]): ToolDefinition[] {
-    return buildToolDefinitionsFromSchemas(schemas);
+    const delegateResult = buildToolDefinitionsFromSchemas(schemas);
+    return delegateResult;
   }
 
   /**

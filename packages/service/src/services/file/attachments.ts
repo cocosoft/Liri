@@ -632,8 +632,7 @@ export class AttachmentManager {
   ): void {
     Promise.resolve().then(async () => {
       try {
-        const { FileRegistry } =
-          await import('./FileRegistry');
+        const { FileRegistry } = await import('./FileRegistry');
         const { FileSource } = await import('./types');
 
         const metadata = attachment.metadata;

@@ -61,7 +61,7 @@ import {
   setVoiceToolManagerProvider,
   type VoiceTranscriptManagerPort,
 } from '@openliri/service/voice/runtimePorts';
-import { setBridgeTaskRegistryLoader } from '@modules/bootstrap/moduleBridge/taskRegistryPort';
+import { setBridgeTaskRegistryLoader } from '@modules/bootstrap/moduleBridge/ModuleBridgeSetup';
 import { setBridgePortProvider } from '@openliri/service/bridge/runtimePorts';
 import { getCoreAPI } from '../runtime/api/CoreAPIImpl';
 import { SessionManager } from '@modules/session/SessionManager';

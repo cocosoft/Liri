@@ -15,7 +15,10 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { SYSTEM_PROXY_CACHE_TTL_MS, WILDCARD_BIND_HOST } from '@openliri/infra/constants/network';
+import {
+  SYSTEM_PROXY_CACHE_TTL_MS,
+  WILDCARD_BIND_HOST,
+} from '@openliri/infra/constants/network';
 import { LOCAL_HTTP_HOST, LOCAL_SERVICE_HOST } from '@openliri/kernel';
 import { readUtilEnv } from './envAccess';
 import { getLogger } from '@openliri/kernel/loggerFacade';
@@ -61,7 +64,9 @@ export function resetSystemProxyCache(): void {
  * 读取 Windows 系统代理（注册表）。非 Windows 或读取失败 ⇒ null。
  * 结果缓存 60s：代理设置变更不需要秒级生效，但要避免每个请求都起子进程。
  */
-export function readSystemProxySettings(now: number = Date.now()): SystemProxySettings | null {
+export function readSystemProxySettings(
+  now: number = Date.now()
+): SystemProxySettings | null {
   if (process.platform !== 'win32') return null;
   if (
     cachedSystemProxy &&
@@ -111,11 +116,17 @@ export function normalizeProxyUrl(raw?: string): string | undefined {
     for (const item of trimmed.split(';')) {
       const eq = item.indexOf('=');
       if (eq > 0) {
-        parts.set(item.slice(0, eq).trim().toLowerCase(), item.slice(eq + 1).trim());
+        parts.set(
+          item.slice(0, eq).trim().toLowerCase(),
+          item.slice(eq + 1).trim()
+        );
       }
     }
     const chosen =
-      parts.get('https') ?? parts.get('http') ?? parts.get('socks') ?? parts.get('socks5');
+      parts.get('https') ??
+      parts.get('http') ??
+      parts.get('socks') ??
+      parts.get('socks5');
     return chosen ? normalizeProxyUrl(chosen) : undefined;
   }
 

@@ -3,7 +3,7 @@
  * 非法 maxConcurrency（0 / 负数 / NaN / 小数）不得死循环、空跑或挂死。
  */
 import { describe, expect, test } from 'bun:test';
-import { AgentSwarm } from '../../../src/tasks/swarm/AgentSwarm';
+import { AgentSwarm } from '@openliri/tasks/swarm/AgentSwarm';
 
 function makeExecutor() {
   const calls: string[] = [];

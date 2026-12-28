@@ -144,12 +144,6 @@ export class CheckpointDatabase implements CheckpointStorage {
       );
     });
   }
-
-  /** 当前写入/查询的归属键（本地 ⇒ `local:local`） */
-  private owner(): string {
-    return getRequestPrincipalKey();
-  }
-
   async saveCheckpoint(checkpoint: SessionCheckpoint): Promise<void> {
     await this.initDatabase();
     if (!this.db) {
@@ -177,7 +171,7 @@ export class CheckpointDatabase implements CheckpointStorage {
           checkpoint.state,
           checkpoint.tokenCount || 0,
           checkpoint.autoCreated ? 1 : 0,
-          this.owner(),
+          getRequestPrincipalKey(),
         ],
         (err) => {
           if (err) {
@@ -209,7 +203,7 @@ export class CheckpointDatabase implements CheckpointStorage {
       this.db?.get(
         `SELECT * FROM ${CHECKPOINT_TABLE}
          WHERE id = ? AND owner_key = ?`,
-        [checkpointId, this.owner()],
+        [checkpointId, getRequestPrincipalKey()],
         (err, row) => {
           if (err) {
             reject(err);
@@ -242,7 +236,7 @@ export class CheckpointDatabase implements CheckpointStorage {
       this.db?.all(
         `SELECT * FROM ${CHECKPOINT_TABLE}
          WHERE session_id = ? AND owner_key = ? ORDER BY created_at ASC`,
-        [sessionId, this.owner()],
+        [sessionId, getRequestPrincipalKey()],
         (err, rows) => {
           if (err) {
             reject(err);
@@ -270,7 +264,7 @@ export class CheckpointDatabase implements CheckpointStorage {
     await new Promise<void>((resolve, reject) => {
       this.db?.run(
         `DELETE FROM ${CHECKPOINT_TABLE} WHERE id = ? AND owner_key = ?`,
-        [checkpointId, this.owner()],
+        [checkpointId, getRequestPrincipalKey()],
         (err) => {
           if (err) {
             reject(err);
@@ -297,7 +291,7 @@ export class CheckpointDatabase implements CheckpointStorage {
       this.db?.run(
         `DELETE FROM ${CHECKPOINT_TABLE}
          WHERE session_id = ? AND owner_key = ?`,
-        [sessionId, this.owner()],
+        [sessionId, getRequestPrincipalKey()],
         (err) => {
           if (err) {
             reject(err);
@@ -324,7 +318,7 @@ export class CheckpointDatabase implements CheckpointStorage {
       this.db?.get(
         `SELECT COUNT(*) as count FROM ${CHECKPOINT_TABLE}
          WHERE session_id = ? AND owner_key = ?`,
-        [sessionId, this.owner()],
+        [sessionId, getRequestPrincipalKey()],
         (err, row) => {
           if (err) {
             reject(err);
@@ -355,7 +349,7 @@ export class CheckpointDatabase implements CheckpointStorage {
       this.db?.get(
         `SELECT * FROM ${CHECKPOINT_TABLE}
          WHERE session_id = ? AND owner_key = ? ORDER BY created_at DESC LIMIT 1`,
-        [sessionId, this.owner()],
+        [sessionId, getRequestPrincipalKey()],
         (err, row) => {
           if (err) {
             reject(err);
@@ -384,7 +378,7 @@ export class CheckpointDatabase implements CheckpointStorage {
         `SELECT id FROM ${CHECKPOINT_TABLE}
          WHERE session_id = ? AND auto_created = 1 AND owner_key = ?
          ORDER BY created_at ASC`,
-        [sessionId, this.owner()],
+        [sessionId, getRequestPrincipalKey()],
         (err, rows) => {
           if (err) {
             reject(err);
@@ -469,35 +463,4 @@ export function getCheckpointDatabase(): CheckpointDatabase {
 export function resetCheckpointDatabaseForTest(): void {
   sharedCheckpointDb = null;
   scopedCheckpointDbs.clear();
-}
-
-/**
- * `CheckpointStorage` 的**身份感知代理**（多租户 P1）。
- *
- * 为什么需要代理：`SessionCheckpointService` 在构造期就持有一个 storage 引用，
- * 若继续持有单个 `CheckpointDatabase`，服务端多用户下会把检查点写进同一库。
- * 代理**每次调用**按当前请求身份取实例 ⇒ 无需改动服务的字段与所有调用点。
- */
-export class ScopedCheckpointStorage implements CheckpointStorage {
-  saveCheckpoint(checkpoint: SessionCheckpoint): Promise<void> {
-    return getCheckpointDatabase().saveCheckpoint(checkpoint);
-  }
-  loadCheckpoint(checkpointId: string): Promise<SessionCheckpoint | null> {
-    return getCheckpointDatabase().loadCheckpoint(checkpointId);
-  }
-  loadCheckpoints(sessionId: string): Promise<SessionCheckpoint[]> {
-    return getCheckpointDatabase().loadCheckpoints(sessionId);
-  }
-  deleteCheckpoint(checkpointId: string): Promise<void> {
-    return getCheckpointDatabase().deleteCheckpoint(checkpointId);
-  }
-  deleteSessionCheckpoints(sessionId: string): Promise<void> {
-    return getCheckpointDatabase().deleteSessionCheckpoints(sessionId);
-  }
-  getCheckpointCount(sessionId: string): Promise<number> {
-    return getCheckpointDatabase().getCheckpointCount(sessionId);
-  }
-  getLatestCheckpoint(sessionId: string): Promise<SessionCheckpoint | null> {
-    return getCheckpointDatabase().getLatestCheckpoint(sessionId);
-  }
 }

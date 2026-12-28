@@ -531,9 +531,7 @@ ${sessionLines}`;
  *          false = 被门槛/节流/锁跳过，或引擎未初始化 ⇒ **没有**任何 `DREAM_*` 事件。
  *          调用方（`UnifiedDreamCycle`）据此补发周期级事件，避免伙伴侧永远看不到这次梦。
  */
-export async function executeAutoDream(
-  context?: unknown
-): Promise<boolean> {
+export async function executeAutoDream(context?: unknown): Promise<boolean> {
   if (!runner) return false;
   return runner(context || {});
 }

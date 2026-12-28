@@ -173,6 +173,8 @@ export async function handleUpsertSessionAttachment(
       attachments: upserted.attachments,
       expectedMetadataRevision: expected,
     });
+    // 2026-12-27 Issue #825：广播 metadata 变更，其他窗口附件/ revision 同步
+    ctx.broadcastEvent('session:meta_updated', { id: sessionId });
     sendJsonPayload(
       req,
       res,
@@ -241,6 +243,8 @@ export async function handleDeleteSessionAttachment(
       attachments: removed.attachments,
       expectedMetadataRevision: readMetadataRevision(session.metadata),
     });
+    // 2026-12-27 Issue #825：广播 metadata 变更，其他窗口附件/ revision 同步
+    _ctx.broadcastEvent('session:meta_updated', { id: sessionId });
     sendJsonPayload(req, res, { removed: true }, 200);
   } catch (err) {
     if (err instanceof SessionMetadataConflictError) {

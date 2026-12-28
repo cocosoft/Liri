@@ -59,6 +59,7 @@ function cloneBaseStub(): Record<string, unknown> {
       isSessionStreaming: () => false,
       abortSessionStream: () => {},
     },
+    getSession: async () => null,
     renameSession: async () => {},
     updateSessionMeta: async () => {},
     deleteSession: async () => {},
@@ -118,6 +119,25 @@ describe('SESS-13：rename / updateSessionMeta', () => {
     });
     expect(r.status).toBe(404);
     expect(called).toBe(false);
+    expect(r.broadcasts).toBe(0);
+  });
+
+  test('rename 成功：广播由 SessionTitling.renameSession 单点负责，handler 不重复广播', async () => {
+    coreStub.chatManager = {
+      canUseSession: async () => true,
+      isSessionStreaming: () => false,
+      abortSessionStream: () => {},
+    };
+    let called = false;
+    coreStub.renameSession = async () => {
+      called = true;
+    };
+    const r = await callHandler(handleRenameSession, {
+      body: JSON.stringify({ title: 'new' }),
+      id: 's1',
+    });
+    expect(r.status).toBe(200);
+    expect(called).toBe(true);
     expect(r.broadcasts).toBe(0);
   });
 

@@ -70,6 +70,22 @@ export interface Transaction {
 /**
  * 消息查询选项
  */
+/** 2026-12-26（Phase 35）：会话回收站条目（软删除目录） */
+export interface TrashSessionEntry {
+  trashId: string;
+  sessionId: string;
+  deletedAt: number;
+  title?: string;
+  messageCount?: number;
+}
+
+/** 2026-12-26（Phase 35）：回收站恢复结果 */
+export interface RestoreTrashResult {
+  ok: boolean;
+  sessionId: string;
+  reason?: 'not_found' | 'already_exists' | 'invalid';
+}
+
 export interface UnifiedMessageQueryOptions {
   limit?: number;
   offset?: number;
@@ -78,6 +94,11 @@ export interface UnifiedMessageQueryOptions {
   types?: MessageType[];
   roles?: MessageRole[];
   parentUuid?: string;
+  /**
+   * 2026-12-26（Phase 34）：删除路径读取 messageIds 时使用 —— 消息文件缺失按空处理，
+   * 不落 `loadMessages:读取消息文件失败` 告警，也不触发 K-6 僵尸自愈（外层正在删除）。
+   */
+  skipMissingReconciliation?: boolean;
 }
 
 /**
@@ -95,6 +116,13 @@ export interface UnifiedSessionStorage {
    */
   touchSession(sessionId: string): Promise<boolean>;
   deleteSession(sessionId: string): Promise<void>;
+  /** 2026-12-26（Phase 35）：列出软删除回收站条目（可选能力，内存存储可缺省） */
+  listTrashSessions?(): Promise<TrashSessionEntry[]>;
+  /** 2026-12-26（Phase 35）：按 sessionId 恢复最新软删除条目 */
+  restoreTrashSession?(
+    sessionId: string,
+    trashId?: string
+  ): Promise<RestoreTrashResult>;
   listSessions(filter?: SessionFilter): Promise<UnifiedSession[]>;
   searchSessions(query: string): Promise<UnifiedSession[]>;
 
@@ -146,7 +174,10 @@ export interface UnifiedSessionStorage {
    * 用途：对话压缩提交后把压缩结果写回投影，否则重启装载仍读全量历史 ⇒ 压缩被撤销。
    * 可选实现：内存存储/旧链无投影文件 ⇒ 不实现即 no-op（调用方无需判空）。
    */
-  replaceMessages?(sessionId: string, messages: UnifiedMessage[]): Promise<void>;
+  replaceMessages?(
+    sessionId: string,
+    messages: UnifiedMessage[]
+  ): Promise<void>;
 }
 
 /**

@@ -75,7 +75,9 @@ export interface UnknownCommandDigest {
 }
 
 /** 解析一行 JSON；非法行返回 `null`（不抛） */
-function parseLine(line: string): { head: string; at: number; surface: string } | null {
+function parseLine(
+  line: string
+): { head: string; at: number; surface: string } | null {
   const text = line.trim();
   if (!text) return null;
   try {
@@ -216,12 +218,14 @@ export function buildUnknownCommandDigest(
  *
  * 路径与采样写入同源（`resolveUnknownCommandLogPath`，含 env 覆盖）。
  */
-export function readUnknownCommandDigest(opts: {
-  sinceDays?: number;
-  top?: number;
-  now?: number;
-  logPath?: string;
-} = {}): UnknownCommandDigest | null {
+export function readUnknownCommandDigest(
+  opts: {
+    sinceDays?: number;
+    top?: number;
+    now?: number;
+    logPath?: string;
+  } = {}
+): UnknownCommandDigest | null {
   try {
     const path = opts.logPath ?? resolveUnknownCommandLogPath();
     const text = readUnknownCommandLogText(path);

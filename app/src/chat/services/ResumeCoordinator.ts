@@ -103,21 +103,12 @@ export class ResumeCoordinator {
     this.computeDeletedRangeDelegate = deps.computeDeletedRange;
   }
 
-  /**
-   * 从本地缓存获取会话
-   */
-  private _getLocalSession(
-    sessionId: string | null | undefined
-  ): ChatSession | undefined {
-    return getLocalSession(this.chatSessions, sessionId);
-  }
-
   async createCheckpoint(
     sessionId: string,
     label?: string,
     metadata?: Record<string, unknown>
   ): Promise<string> {
-    const session = this._getLocalSession(sessionId);
+    const session = getLocalSession(this.chatSessions, sessionId);
     if (!session) {
       throw new AppError(
         'Session not found',
@@ -162,7 +153,7 @@ export class ResumeCoordinator {
 
     // F9（SESS-29）：先查内存，再按 checkpoint.sessionId 加载冷会话；仅当两者都无
     // 才兜底创建（且沿用 checkpoint.sessionId，不再新建无关的 Rollback Session 并切走当前会话）。
-    let session = this._getLocalSession(checkpoint.sessionId);
+    let session = getLocalSession(this.chatSessions, checkpoint.sessionId);
     if (!session && this.loadSessionDelegate) {
       session = await this.loadSessionDelegate(checkpoint.sessionId);
     }

@@ -18,15 +18,88 @@ import type {
   LiriDetectionResult,
 } from './types';
 
-/** .liri/ 目录内的文件名常量（目录名本身见 `WORKSPACE_CONFIG_DIR_NAME`） */
-const CONFIG_FILE = 'config.json';
-const RULES_FILE = 'rules.md';
-const KNOWLEDGE_FILE = 'knowledge.json';
-const TOOLS_FILE = 'tools.json';
-const WORKSPACE_MEMORY_FILE = 'memory.json';
+// ─── 工作区 .liri 配置契约（原 WorkspaceConfigContract.ts） ───
+
+export const WORKSPACE_CONFIG_FILES = {
+  config: 'config.json',
+  rules: 'rules.md',
+  knowledge: 'knowledge.json',
+  tools: 'tools.json',
+  memory: 'memory.json',
+  worktreeEnvironment: 'environments/worktree.json',
+} as const;
+
+export type WorkspaceConfigFileKey = keyof typeof WORKSPACE_CONFIG_FILES;
+export type WorkspaceJsonConfigKey = Exclude<WorkspaceConfigFileKey, 'rules'>;
+
+/** `.liri/` 顶层文件清单（rules.md 为非 JSON 文本） */
+export const WORKSPACE_CONFIG_TOP_LEVEL_FILES = [
+  WORKSPACE_CONFIG_FILES.config,
+  WORKSPACE_CONFIG_FILES.rules,
+  WORKSPACE_CONFIG_FILES.knowledge,
+  WORKSPACE_CONFIG_FILES.tools,
+  WORKSPACE_CONFIG_FILES.memory,
+] as const;
+
+/** 默认 `.liri/` 子目录清单（environments 用于工作树环境契约） */
+export const WORKSPACE_CONFIG_SUBDIRS = [
+  'workflows',
+  'agents',
+  'projects',
+  'teams',
+  'memory',
+  'environments',
+] as const;
+
+/** 构造工作区内 `.liri/<file>` 的绝对路径 */
+export function workspaceConfigPath(
+  workspaceRoot: string,
+  key: WorkspaceConfigFileKey
+): string {
+  return join(
+    workspaceRoot,
+    WORKSPACE_CONFIG_DIR_NAME,
+    WORKSPACE_CONFIG_FILES[key]
+  );
+}
+
+export type WorkspaceJsonConfigResult<T> =
+  | { ok: true; value: T | null }
+  | { ok: false; error: string };
+
+/** 读取 `.liri` 下 JSON 配置：缺失 ⇒ value=null；非法 ⇒ ok=false */
+export function readWorkspaceJsonConfig<T = unknown>(
+  workspaceRoot: string,
+  key:
+    | Exclude<WorkspaceJsonConfigKey, 'worktreeEnvironment'>
+    | 'worktreeEnvironment'
+): WorkspaceJsonConfigResult<T> {
+  const path = workspaceConfigPath(workspaceRoot, key);
+  if (!existsSync(path)) {
+    return { ok: true, value: null };
+  }
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf-8')) as T;
+    return { ok: true, value: parsed };
+  } catch (error) {
+    return {
+      ok: false,
+      error: `工作区配置解析失败 (${WORKSPACE_CONFIG_FILES[key]}): ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    };
+  }
+}
+
+/** .liri/ 目录内的文件名常量（Phase 3.2：统一来自 WorkspaceConfigContract） */
+const CONFIG_FILE = WORKSPACE_CONFIG_FILES.config;
+const RULES_FILE = WORKSPACE_CONFIG_FILES.rules;
+const KNOWLEDGE_FILE = WORKSPACE_CONFIG_FILES.knowledge;
+const TOOLS_FILE = WORKSPACE_CONFIG_FILES.tools;
+const WORKSPACE_MEMORY_FILE = WORKSPACE_CONFIG_FILES.memory;
 
 /** 默认 .liri/ 子目录 */
-const DEFAULT_SUBDIRS = ['workflows', 'agents', 'projects', 'teams', 'memory'];
+const DEFAULT_SUBDIRS = [...WORKSPACE_CONFIG_SUBDIRS];
 
 /**
  * .liri/ 配置管理器
@@ -57,17 +130,10 @@ export class LiriConfigManager {
   // ========== 目录检测 ==========
 
   /**
-   * 检测 .liri/ 目录是否存在
-   */
-  exists(): boolean {
-    return existsSync(this.liriDir);
-  }
-
-  /**
    * 检测 .liri/ 目录状态，返回详细信息
    */
   detect(): LiriDetectionResult {
-    const found = this.exists();
+    const found = existsSync(this.liriDir);
 
     if (!found) {
       return { found: false };
@@ -77,13 +143,9 @@ export class LiriConfigManager {
       existsSync(join(this.liriDir, dir))
     );
 
-    const configFiles = [
-      CONFIG_FILE,
-      RULES_FILE,
-      KNOWLEDGE_FILE,
-      TOOLS_FILE,
-      WORKSPACE_MEMORY_FILE,
-    ].filter((file) => existsSync(join(this.liriDir, file)));
+    const configFiles = WORKSPACE_CONFIG_TOP_LEVEL_FILES.filter((file) =>
+      existsSync(join(this.liriDir, file))
+    );
 
     return {
       found: true,

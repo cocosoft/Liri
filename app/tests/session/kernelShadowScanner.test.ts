@@ -128,7 +128,8 @@ describe('只读影子扫描器（P3）', () => {
         });
         expect(missingKernel.status).toBe('missing-kernel');
       }
-      expect(warnSpy).toHaveBeenCalledTimes(2);
+      // 2026-12-26：missing-legacy 保留 warn；missing-kernel 为新会话常态，降为 debug
+      expect(warnSpy).toHaveBeenCalledTimes(1);
     } finally {
       warnSpy.mockRestore();
       resetShadowScannerWarnState();

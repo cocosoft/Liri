@@ -8,17 +8,17 @@
 import {
   EVENT_SURFACE_CLASS,
   SESSION_EVENT_SURFACE,
-} from "../contracts/eventSurface";
-import type { LiriEvent } from "../types/events";
+} from '../contracts/eventSurface';
+import type { LiriEvent } from '../types/events';
 import {
   deriveMessagesFromEvents,
   type DerivedMessage,
-} from "../storage/EventMessageDeriver";
+} from '../storage/EventMessageDeriver';
 import {
   applySessionProjectionOverlay,
   extractSessionProjectionOverlayFromEvents,
   type SessionProjectionOverlay,
-} from "./SessionMessageProjectionOverlay";
+} from './SessionMessageProjectionOverlay';
 
 export interface SessionSurfaceProjection {
   surfaceEvents: LiriEvent[];
@@ -29,14 +29,13 @@ export interface SessionSurfaceProjection {
 
 export function filterSurfaceEvents(events: readonly LiriEvent[]): LiriEvent[] {
   return events.filter(
-    (event) =>
-      SESSION_EVENT_SURFACE[event.type] === EVENT_SURFACE_CLASS.surface,
+    (event) => SESSION_EVENT_SURFACE[event.type] === EVENT_SURFACE_CLASS.surface
   );
 }
 
 export function deriveSessionSurface(
   events: readonly LiriEvent[],
-  overlay?: SessionProjectionOverlay | null,
+  overlay?: SessionProjectionOverlay | null
 ): SessionSurfaceProjection {
   const surfaceEvents: LiriEvent[] = [];
   const logOnlyEvents: LiriEvent[] = [];

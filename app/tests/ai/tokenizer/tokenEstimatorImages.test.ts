@@ -13,7 +13,7 @@ import {
   IMAGE_TOKEN_ESTIMATE,
   estimateMessageTokens,
   estimateMessagesTokens,
-} from '../../../src/ai/tokenizer/TokenEstimator';
+} from '@modules/tokenBudget/tokenizer/TokenEstimator';
 import { estimateMessageTokenCount } from '@modules/tokenBudget/TokenBudgetController';
 
 const IMAGE_PART = {

@@ -18,6 +18,33 @@
 import { SessionStateMachine } from '@openliri/infra/state/session/SessionStateMachine';
 import { getOrCreateSessionMachine } from '../services/ChatHelper';
 
+/**
+ * 崩溃恢复重算 `totalMessages` 是否应**落盘**？（纯判据，2026-09-26；P2 切片 6 自 ChatManager 迁入）
+ *
+ * 落盘目的是修正"崩溃前残留在 `metadata` 里的旧计数"。可修正的前提是**本次确实读到了消息**：
+ * 去重后为空时，无法区分"会话本就无消息"与"`messages.jsonl` 已丢失"，落盘只会把丢失
+ * 固化成 `totalMessages: 0` 并掩盖真相；而旧实现还会借 `persistSession` 的
+ * `mkdir(recursive)` 把**已被软删的会话目录重建**出来 ⇒ 与 K-6 自愈构成无终止循环
+ * （实测单会话被删 **533 次**、`.trash` 累积 **7002 项**）。
+ *
+ * @param previous 磁盘上残存的旧计数（可为 undefined）
+ * @param recalculated 本次去重后的真实条数
+ */
+export function shouldPersistRecalculatedTotal(
+  previous: number | undefined,
+  recalculated: number
+): boolean {
+  return recalculated > 0 && previous !== recalculated;
+}
+
+/**
+ * 扩容续跑的缓存键分隔符（`${sessionId}::turnsX${multiplier}`）。
+ *
+ * 2026-10-19（会话级对象生命周期修复）：键的生成与「按会话回收/去重」必须同源，
+ * 禁止各处再写字面量 `'::turnsX'`（否则回收逻辑会与键格式悄悄漂移）。
+ */
+export const TAOR_MULTIPLIER_KEY_SEP = '::turnsX';
+
 export class SessionRuntimeState {
   /** 会话级工具轮次计数（per-session，防并发会话 turn 编号互相跳变） */
   private readonly toolRounds = new Map<string, number>();
@@ -45,7 +72,11 @@ export class SessionRuntimeState {
 
   /** 取（或创建）该会话的状态机 */
   getSessionMachine(sessionId: string): SessionStateMachine {
-    return getOrCreateSessionMachine(this.sessionMachines, sessionId);
+    const delegateResult = getOrCreateSessionMachine(
+      this.sessionMachines,
+      sessionId
+    );
+    return delegateResult;
   }
 
   /** 登记一次性续跑意图（`resumeSuspendedSession` 的 taor 分支专用） */

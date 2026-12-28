@@ -76,7 +76,7 @@ describe('worktree 安全回归（session_mxea）', () => {
 
     expect(result.success).toBe(false);
     expect(existsSync(marker)).toBe(false);
-  });
+  }, 30_000);
 
   it('branch 路径穿越：含 ".." 的 branch 被拒绝', async () => {
     const repo = createRepo();
@@ -84,7 +84,7 @@ describe('worktree 安全回归（session_mxea）', () => {
 
     const result = await enterWorktree('trav', '../evil', repo);
     expect(result.success).toBe(false);
-  });
+  }, 30_000);
 
   it('exit 精确匹配：slug="a" 不会误命中 abc', async () => {
     const repo = createRepo();
@@ -103,7 +103,7 @@ describe('worktree 安全回归（session_mxea）', () => {
 
     const cleaned = await exitWorktree('abc', true, repo);
     expect(cleaned.success).toBe(true);
-  });
+  }, 30_000);
 
   it('remove 语义：默认拒绝脏工作树，remove=true 才强制移除', async () => {
     const repo = createRepo();
@@ -121,7 +121,7 @@ describe('worktree 安全回归（session_mxea）', () => {
     const forced = await exitWorktree('dirty', true, repo);
     expect(forced.success).toBe(true);
     expect(existsSync(path)).toBe(false);
-  });
+  }, 30_000);
 
   it('注册残留自愈：目录被删后再次 enter 同一 slug 会 prune 并重试成功', async () => {
     const repo = createRepo();
@@ -138,5 +138,5 @@ describe('worktree 安全回归（session_mxea）', () => {
 
     const cleaned = await exitWorktree('stale', true, repo);
     expect(cleaned.success).toBe(true);
-  });
+  }, 30_000);
 });

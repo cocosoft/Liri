@@ -81,9 +81,7 @@ export function deriveSessionInputQueue(
     const existing = byId.get(inputId);
     if (!validateQueueTransition(existing?.status, status, operation)) continue;
     const text =
-      typeof data.message === 'string'
-        ? data.message
-        : (existing?.text ?? '');
+      typeof data.message === 'string' ? data.message : (existing?.text ?? '');
     const source =
       typeof data.source === 'string'
         ? data.source
@@ -123,26 +121,74 @@ export function deriveSessionInputQueue(
   );
 }
 
+export interface SessionQueueEventsReader {
+  getSessionEvents(
+    sessionId: string,
+    query?: { fromSeq?: number; types?: Array<string>; limit?: number }
+  ): Promise<{
+    events: LiriEvent[];
+    hasMore?: boolean;
+    tailSeq?: number;
+  }>;
+}
+
+/**
+ * 2026-12-27 Issue #634：按 context/steering 类型分页读取队列事件。
+ * 长会话下一次性 getSessionEvents(limit=1e9) 会被 legacy 10000 条窗口截断，
+ * 导致近期 queued 输入不可见；此处在匹配事件上从 fromSeq 递增翻页。
+ */
+export async function readSessionQueueEvents(
+  reader: SessionQueueEventsReader,
+  sessionId: string
+): Promise<LiriEvent[]> {
+  const events: LiriEvent[] = [];
+  let fromSeq = 1;
+  for (let page = 0; page < 1000; page++) {
+    const result = await reader.getSessionEvents(sessionId, {
+      fromSeq,
+      types: ['context/steering'],
+      limit: 10000,
+    });
+    const batch = result.events ?? [];
+    if (batch.length === 0) break;
+    events.push(...batch);
+    const lastSeq = batch[batch.length - 1]!.seq;
+    if (result.hasMore === false) break;
+    if (batch.length < 10000 && result.hasMore !== true) break;
+    const nextFrom = lastSeq + 1;
+    if (nextFrom <= fromSeq) break;
+    fromSeq = nextFrom;
+  }
+  return events;
+}
+
 /** 2026-12-26（Codex MAX_QUEUE_ITEMS=100）：单会话待消费输入上限 */
 export const MAX_SESSION_INPUT_QUEUE_ITEMS = 100;
 
 export function countQueuedSessionInputs(events: readonly LiriEvent[]): number {
-  return deriveSessionInputQueue(events).length;
+  // 2026-12-27 Issue #570（对标 Codex MAX_QUEUE_ITEMS）：只统计当前 queued；
+  // admitted/canceled 是历史终态，不得占用队列容量（否则累计 100 条后永久 queue_full）。
+  return deriveSessionInputQueue(events).filter(
+    (item) => item.status === SESSION_INPUT_STATUS.queued
+  ).length;
 }
 
 export function planSessionInputEnqueue(
   events: readonly LiriEvent[],
   limit: number = MAX_SESSION_INPUT_QUEUE_ITEMS
-): { ok: true; queued: number; limit: number } | {
-  ok: false;
-  reason: 'queue_full';
-  queued: number;
-  limit: number;
-} {
+):
+  | { ok: true; queued: number; limit: number }
+  | {
+      ok: false;
+      reason: 'queue_full';
+      queued: number;
+      limit: number;
+    } {
   const queued = countQueuedSessionInputs(events);
-  const effectiveLimit = Number.isInteger(limit) && limit > 0
-    ? limit
-    : MAX_SESSION_INPUT_QUEUE_ITEMS;
+  const effectiveLimit =
+    Number.isInteger(limit) && limit > 0
+      ? limit
+      : MAX_SESSION_INPUT_QUEUE_ITEMS;
   if (queued >= effectiveLimit) {
     return {
       ok: false,
@@ -175,15 +221,22 @@ export function findQueuedInputByIdempotencyKey(
   );
 }
 
-export type QueueOperationFailure = 'not_found' | 'not_queued' | 'invalid_order';
+export type QueueOperationFailure =
+  | 'not_found'
+  | 'not_queued'
+  | 'invalid_order';
 
 export function planSessionInputUpdate(
   events: readonly LiriEvent[],
   inputId: string,
   text: string
-): { ok: true; item: QueuedSessionInput; data: Record<string, unknown> } | { ok: false; reason: QueueOperationFailure } {
+):
+  | { ok: true; item: QueuedSessionInput; data: Record<string, unknown> }
+  | { ok: false; reason: QueueOperationFailure } {
   const trimmed = text.trim();
-  const item = deriveSessionInputQueue(events).find((i) => i.inputId === inputId);
+  const item = deriveSessionInputQueue(events).find(
+    (i) => i.inputId === inputId
+  );
   if (!item) return { ok: false, reason: 'not_found' };
   if (item.status !== SESSION_INPUT_STATUS.queued) {
     return { ok: false, reason: 'not_queued' };
@@ -210,7 +263,11 @@ export function planSessionInputReorder(
   events: readonly LiriEvent[],
   inputIds: readonly string[]
 ):
-  | { ok: true; items: QueuedSessionInput[]; updates: Array<{ inputId: string; order: number }> }
+  | {
+      ok: true;
+      items: QueuedSessionInput[];
+      updates: Array<{ inputId: string; order: number }>;
+    }
   | { ok: false; reason: QueueOperationFailure } {
   const queued = deriveSessionInputQueue(events).filter(
     (item) => item.status === SESSION_INPUT_STATUS.queued

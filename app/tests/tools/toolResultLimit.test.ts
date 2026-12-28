@@ -16,7 +16,7 @@ import {
   SINGLE_RESULT_LIMIT_CHARS,
   TURN_BUDGET_CHARS,
   resolveSingleResultLimit,
-} from '../../src/tools/services/ToolResultPersister';
+} from '@openliri/tool/services/ToolResultPersister';
 import { FileReadTool } from '@openliri/tool-workspace';
 import { BashTool } from '@openliri/tool-runtime';
 

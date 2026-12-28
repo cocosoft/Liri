@@ -46,6 +46,14 @@ export function createWorktreeFamilyTool(): FamilyTool {
         required: false,
         default: false,
       },
+      {
+        name: 'handoff',
+        type: 'boolean',
+        description:
+          'op=exit：先回灌改动到主项目并切回主仓库（保留工作树与分支）',
+        required: false,
+        default: false,
+      },
     ],
     members: [
       {
@@ -69,6 +77,7 @@ export function createWorktreeFamilyTool(): FamilyTool {
     inferKey: (input) => {
       if (typeof input['branch'] === 'string') return 'enter';
       if (typeof input['remove'] === 'boolean') return 'exit';
+      if (typeof input['handoff'] === 'boolean') return 'exit';
       return undefined;
     },
   });

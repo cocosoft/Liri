@@ -5,7 +5,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   resolveStepOutputRef,
   resolveTemplateStepParams,
-} from '../../src/workspace/workflowTemplateDataflow';
+} from '@openliri/workflow';
 
 describe('resolveStepOutputRef', () => {
   const outputs = {

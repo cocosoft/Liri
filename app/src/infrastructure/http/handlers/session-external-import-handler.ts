@@ -218,6 +218,9 @@ export async function handleImportExternalSession(
         error: err instanceof Error ? err.message : String(err),
       });
     }
+    // 2026-12-28 Issue #1741（对标 create/fork/sidechat 广播）：导入成功创建会话后广播，
+    // 让其他窗口/标签页会话列表实时同步。
+    ctx.broadcastEvent('session:created', { id: session.id });
     sendJsonPayload(
       req,
       res,

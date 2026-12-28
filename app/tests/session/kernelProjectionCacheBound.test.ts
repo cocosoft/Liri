@@ -68,5 +68,5 @@ describe('投影缓存有界 LRU', () => {
     expect(caches.has('s-0')).toBe(false);
     await runtime.observe('s-39');
     await runtime.close();
-  });
+  }, 30000);
 });

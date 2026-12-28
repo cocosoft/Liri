@@ -9,7 +9,7 @@
 import { EventEmitter } from 'events';
 import { TaskType, TaskStatus } from './types';
 import type { TaskState } from './types';
-import { BaseTask } from './BaseTask';
+import { BaseTask } from '@openliri/tasks/BaseTask';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';

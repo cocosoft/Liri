@@ -419,9 +419,7 @@ class ConnectionPool<T> extends ResourcePool<T> {
 /**
  * 创建对象池
  */
-function createObjectPool<T>(
-  options: ObjectPoolOptions<T>
-): ObjectPool<T> {
+function createObjectPool<T>(options: ObjectPoolOptions<T>): ObjectPool<T> {
   return new ObjectPool<T>(options);
 }
 

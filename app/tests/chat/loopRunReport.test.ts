@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it } from 'bun:test';
 
-import { recordReactLoopRun } from '@modules/chat/loopRunReport';
+import { recordReactLoopRun } from '@modules/chat/toolLoopTermination';
 import {
   setLoopRunStoreForTest,
   type LoopRunInput,

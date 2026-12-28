@@ -21,7 +21,7 @@
  */
 import { writeSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { ToolSidecarSupervisor } from '../../../src/tools/sidecar/ToolSidecarSupervisor.js';
+import { ToolSidecarSupervisor } from '@openliri/tool-runtime/sidecar/ToolSidecarSupervisor';
 import {
   registerToolJobSuspendSpi,
   resolveToolJobSuspend,

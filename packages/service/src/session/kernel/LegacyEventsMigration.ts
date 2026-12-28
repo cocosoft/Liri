@@ -87,9 +87,7 @@ export function parseLegacyEventsJsonl(raw: string): LegacyEventsParseResult {
     }
     if (lastSeq > 0 && parsed.seq !== lastSeq + 1) {
       lossy = true;
-      warnings.push(
-        `line[${i + 1}] seq 跳号（${lastSeq} -> ${parsed.seq}）`
-      );
+      warnings.push(`line[${i + 1}] seq 跳号（${lastSeq} -> ${parsed.seq}）`);
     }
     lastSeq = parsed.seq;
     events.push(parsed);

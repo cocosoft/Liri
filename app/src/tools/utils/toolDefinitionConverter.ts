@@ -3,7 +3,7 @@
  * 将工具注册表的 ToolSchema 转换为 LLM 兼容的 ToolDefinition
  */
 
-import type { ToolSchema } from '../types/ToolDef';
+import type { ToolSchema } from '@openliri/infra/utils/toolContract/ToolDef';
 import type { ToolDefinition } from '@modules/ai';
 
 /**

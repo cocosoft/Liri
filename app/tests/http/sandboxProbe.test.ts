@@ -24,6 +24,41 @@ import {
   type SandboxProbeDeps,
 } from '../../src/infrastructure/http/handlers/sandbox-probe';
 
+// 2026-12-27（P1-2）：probe 默认依赖经 CoreApiAppDeps 组合根门面取沙箱能力 ⇒ 直调测试装配最小依赖
+import { setCoreApiAppDeps } from '../../src/runtime/api/CoreAPIImpl';
+import { createSandboxOpsFacade } from '../../src/entrypoints/coreApiAppDepsFacades';
+setCoreApiAppDeps({
+  chatManager: {},
+  toolManager: { getInner: () => ({}) },
+  converterEngine: {},
+  fileTypeDetector: {},
+  router: {
+    resolveDefault: () => '',
+    resolveWithPhase: () => null,
+    resolveChat: async () => '',
+  },
+  getCheckpointService: () => ({}),
+  createAutoCompactService: () => ({}),
+  globalEmbeddingManager: {},
+  commandsOps: () => ({
+    listCommands: async () => [],
+    executeCommand: async () => ({}),
+  }),
+  knowledgeDocsProvider: {
+    buildIndex: async () => [],
+    clearCache: async () => {},
+  },
+  dreamOps: {
+    listCycles: async () => ({}),
+    queryCycles: async () => ({ cycles: [], stats: {} }),
+    getCycle: async () => null,
+    readMetrics: async () => null,
+  },
+  autoReplyOps: async () => ({}) as never,
+  buddyOps: () => ({}) as never,
+  sandboxOps: createSandboxOpsFacade(),
+} as never);
+
 /** 用**真实门控函数**组装依赖（探针本身不复制判定逻辑，测试也不复制） */
 function makeDeps(overrides: Partial<SandboxProbeDeps> = {}): SandboxProbeDeps {
   return {

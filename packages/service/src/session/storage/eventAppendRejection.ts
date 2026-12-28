@@ -30,7 +30,8 @@ const logger = getLogger('session:event-log');
 /** 拒绝写入的错误码（与 IO 类 `EVENT_APPEND_FAILED` 分开） */
 export type AppendRejectCode =
   | 'EVENT_APPEND_INVALID_PAYLOAD'
-  | 'EVENT_APPEND_UNKNOWN_TYPE';
+  | 'EVENT_APPEND_UNKNOWN_TYPE'
+  | 'EVENT_APPEND_TOO_LARGE';
 
 /**
  * 上报一次「事件被拒绝写入」。
@@ -47,7 +48,9 @@ export function reportInvalidAppend(
   const message =
     errorCode === 'EVENT_APPEND_UNKNOWN_TYPE'
       ? `事件类型未登记，拒绝写入：${reason}`
-      : `事件未通过无损 JSON 校验，拒绝写入：${reason}`;
+      : errorCode === 'EVENT_APPEND_TOO_LARGE'
+        ? `事件体量超过写入上限，拒绝写入：${reason}`
+        : `事件未通过无损 JSON 校验，拒绝写入：${reason}`;
   logger.warn(message, {
     sessionId,
     eventSeq: event.seq,

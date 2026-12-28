@@ -15,6 +15,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import {
   findQueuedInputByIdempotencyKey,
   planSessionInputEnqueue,
+  readSessionQueueEvents,
 } from '@modules/session/kernel/SessionInputQueue';
 
 const logger = getLogger('http:steer');
@@ -196,9 +197,10 @@ export async function handleSteerSession(
         if (idempotencyKey) {
           try {
             const core = await import('@modules/runtime/api/CoreAPIImpl');
-            const { events } = await core
-              .getCoreAPI()
-              .getSessionEvents(sessionId, { limit: 1_000_000_000 });
+            const events = await readSessionQueueEvents(
+              core.getCoreAPI(),
+              sessionId
+            );
             const existing = findQueuedInputByIdempotencyKey(
               events,
               idempotencyKey
@@ -224,9 +226,10 @@ export async function handleSteerSession(
         // 2026-12-26（Codex MAX_QUEUE_ITEMS=100）：待消费输入达到上限时拒绝入队
         try {
           const core = await import('@modules/runtime/api/CoreAPIImpl');
-          const { events: queueEvents } = await core
-            .getCoreAPI()
-            .getSessionEvents(sessionId, { limit: 1_000_000_000 });
+          const queueEvents = await readSessionQueueEvents(
+            core.getCoreAPI(),
+            sessionId
+          );
           const cap = planSessionInputEnqueue(queueEvents);
           if (!cap.ok) {
             sendApiError(res, {

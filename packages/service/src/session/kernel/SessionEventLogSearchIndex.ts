@@ -163,9 +163,7 @@ function extractLogOnlyText(data: Record<string, unknown>): string {
 
 function clip(text: string, max = 160): string {
   const normalized = text.replace(/\s+/g, ' ').trim();
-  return normalized.length > max
-    ? `${normalized.slice(0, max)}…`
-    : normalized;
+  return normalized.length > max ? `${normalized.slice(0, max)}…` : normalized;
 }
 
 function encodeCursor(cursor: { score: number; seq: number }): string {
@@ -192,9 +190,7 @@ function decodeCursor(raw: string): { score: number; seq: number } | null {
   }
 }
 
-function extractDoc(
-  event: LiriEvent
-): {
+function extractDoc(event: LiriEvent): {
   kind: 'message' | 'tool';
   content: string;
   role?: string;
@@ -273,11 +269,7 @@ export class SessionEventLogSearchIndex {
     generation = 1
   ) {
     const lastSeq = events.length > 0 ? events[events.length - 1].seq : 0;
-    this.eventRevision = makeEventRevision(
-      generation,
-      lastSeq,
-      events.length
-    );
+    this.eventRevision = makeEventRevision(generation, lastSeq, events.length);
     this.build();
   }
 
@@ -369,7 +361,8 @@ export class SessionEventLogSearchIndex {
     const docs: IndexedEventDoc[] = [];
     const surfaces = classifyEventSearchSurfaces(this.events);
     for (const event of this.events) {
-      const surface = surfaces.get(event.seq) ?? defaultSurfaceForType(event.type);
+      const surface =
+        surfaces.get(event.seq) ?? defaultSurfaceForType(event.type);
       const extracted = extractDoc(event);
       if (!extracted) continue;
       const tokens = new Map<string, number>();
@@ -402,13 +395,18 @@ export class SessionEventLogSearchIndex {
     }
     const allowedTypes = options.types ? new Set(options.types) : null;
     const allowedKinds = options.kinds ? new Set(options.kinds) : null;
-    const allowedSurfaces = options.surfaces
-      ? new Set(options.surfaces)
-      : null;
+    const allowedSurfaces = options.surfaces ? new Set(options.surfaces) : null;
     const matched: SessionEventLogSearchHit[] = [];
     for (const doc of this.documents) {
       if (allowedTypes && !allowedTypes.has(doc.type)) continue;
-      if (allowedKinds && !allowedKinds.has(doc.type.startsWith('tool/') || doc.type === 'assistant/tool_call' ? 'tool' : 'message')) {
+      if (
+        allowedKinds &&
+        !allowedKinds.has(
+          doc.type.startsWith('tool/') || doc.type === 'assistant/tool_call'
+            ? 'tool'
+            : 'message'
+        )
+      ) {
         continue;
       }
       if (allowedSurfaces) {

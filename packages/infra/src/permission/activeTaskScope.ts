@@ -29,7 +29,9 @@ export function setActiveTaskIdResolver(
  *
  * 解析器抛错 ⇒ `undefined`（审批路径不得因查表失败而放行或崩溃）。
  */
-export function getActiveTaskId(sessionId: string | undefined): string | undefined {
+export function getActiveTaskId(
+  sessionId: string | undefined
+): string | undefined {
   if (!sessionId || !resolver) return undefined;
   try {
     return resolver(sessionId);

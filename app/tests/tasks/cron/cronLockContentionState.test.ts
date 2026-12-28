@@ -7,7 +7,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { CronScheduler } from '@modules/tasks/cron/CronScheduler';
 import { CronJobStore } from '@modules/tasks/cron/CronJobStore';
-import { createCronLock } from '@modules/tasks/CrossProcessLock';
+import { createCronLock } from '@openliri/tasks/CrossProcessLock';
 import type { CronJob, CronJobResult } from '@modules/tasks/cron/types';
 
 const dir = mkdtempSync(join(tmpdir(), 'cron-lock-contention-'));

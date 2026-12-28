@@ -8,8 +8,8 @@
  * ④ guest + 未知工具（无效果声明）⇒ fail-closed 拒绝。
  */
 import { describe, expect, it } from 'bun:test';
-import { GuestReadOnlyPolicy } from '../../src/tools/policy/GuestReadOnlyPolicy.js';
-import type { PolicyContext } from '../../src/tools/policy/ToolPolicy.js';
+import { GuestReadOnlyPolicy } from '@openliri/tool/policy/GuestReadOnlyPolicy';
+import type { PolicyContext } from '@openliri/tool/policy/ToolPolicy';
 import type { Tool } from '../../src/tools/types/Tool.js';
 
 const policy = new GuestReadOnlyPolicy();

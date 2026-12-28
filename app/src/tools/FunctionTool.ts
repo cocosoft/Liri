@@ -4,7 +4,7 @@
  * 对标 AgentScope FunctionTool (_adapters.py)
  */
 
-import { BaseTool } from './BaseTool';
+import { BaseTool } from '@openliri/tool-base';
 import type {
   ToolParam,
   ToolUseContext,

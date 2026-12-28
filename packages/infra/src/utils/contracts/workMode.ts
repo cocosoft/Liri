@@ -22,7 +22,8 @@ export type WorkMode = (typeof WORK_MODES)[number];
 /** 取值校验（用于 HTTP 边界等外部输入；非法值必须 fail loud） */
 export function isWorkMode(value: unknown): value is WorkMode {
   return (
-    typeof value === 'string' && (WORK_MODES as readonly string[]).includes(value)
+    typeof value === 'string' &&
+    (WORK_MODES as readonly string[]).includes(value)
   );
 }
 

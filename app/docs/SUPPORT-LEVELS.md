@@ -92,13 +92,13 @@
 | `cron` | core | `app/tests/chronos/cron.test.ts`（测试文件名） | read · pass |
 | `doc_generate` | core | `app/tests/tools/docGenerateExportPdf.test.ts`（测试文件名） | write · pass |
 | `file_convert` | core | `app/tests/tools/FileConvertTool.test.ts`（测试文件名） | read · pass |
-| `file_edit` | core | `app/tests/tools/fileEditNoMatch.test.ts`（测试文件名） | write · pass |
+| `file_edit` | core | `app/tests/tools/fileEditAciRegression.test.ts`（测试文件名） | write · pass |
 | `file_read` | core | `app/tests/tools/FileReadTool.test.ts`（测试文件名） | read · pass |
 | `file_write` | core | `app/tests/tools/fileWriteReadBeforeWrite.test.ts`（测试文件名） | write · pass |
 | `glob` | core | `app/tests/session/globalSearchStreamParams.test.ts`（测试文件名） | read · pass |
 | `grep` | core | `app/tests/commands/grepArgsParity.test.ts`（测试文件名） | read · pass |
 | `http_probe` | core | `app/tests/tools/httpProbeTool.test.ts`（测试文件名） | read · pass |
-| `image` | core | `app/tests/chat/imagePathGuard.test.ts`（测试文件名） | write · pass |
+| `image` | core | `app/tests/ai/providers/imageRejectionOffload.test.ts`（测试文件名） | write · pass |
 | `image_analysis` | core | `app/tests/tools/imageAnalysisCompareUnknownDimensions.test.ts`（测试文件名） | read · pass |
 | `image_display` | core | `app/tests/tools/mediaDisplayProtocolRelativeUrl.test.ts`（实现类导入） | read · pass |
 | `image_generate` | core | `app/tests/tools/imageGenerateNValidation.test.ts`（测试文件名） | write · pass |

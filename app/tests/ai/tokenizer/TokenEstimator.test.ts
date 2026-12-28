@@ -11,7 +11,7 @@ import {
   estimateMessagesTokensCooperativeFromTail,
   tokenCountWithEstimation,
   estimateTokensPrecise,
-} from '../../../src/ai/tokenizer/TokenEstimator';
+} from '@modules/tokenBudget/tokenizer/TokenEstimator';
 
 describe('TokenEstimator', () => {
   describe('estimateTokens', () => {
@@ -136,6 +136,67 @@ describe('TokenEstimator', () => {
         estimateMessagesTokens(longMsg) - estimateMessagesTokens(emptyMsg);
       expect(delta).toBe(estimateTokens(body));
       expect(delta).toBeGreaterThan(body.length); // 启发式 >1/字，BPE 才会 ≈1/字
+    });
+  });
+
+  describe('tool_calls 计入估算（2026-12-27 误压缩根因）', () => {
+    const args = JSON.stringify({
+      file_path: 'E:\\work\\big.ts',
+      content: 'x'.repeat(4000),
+    });
+    const base = { role: 'assistant', content: '' };
+    const withMeta = {
+      role: 'assistant',
+      content: '',
+      metadata: {
+        tool_calls: [
+          {
+            id: 'call_1',
+            type: 'function',
+            function: { name: 'file_write', arguments: args },
+          },
+        ],
+      },
+    };
+    const withTop = {
+      role: 'assistant',
+      content: '',
+      tool_calls: [
+        {
+          id: 'call_1',
+          type: 'function',
+          function: { name: 'file_write', arguments: args },
+        },
+      ],
+    };
+
+    it('metadata.tool_calls 与顶层 tool_calls 均显著增加估算', () => {
+      const bare = estimateMessagesTokens([base]);
+      expect(estimateMessagesTokens([withMeta])).toBeGreaterThan(bare + 200);
+      expect(estimateMessagesTokens([withTop])).toBeGreaterThan(bare + 200);
+    });
+
+    it('顶层与 metadata 同时存在时不重复计数', () => {
+      const both = {
+        ...withMeta,
+        tool_calls: withMeta.metadata.tool_calls,
+      };
+      expect(estimateMessagesTokens([both])).toBe(
+        estimateMessagesTokens([withMeta])
+      );
+    });
+
+    it('estimateMessageTokens 单条口径同样计入 tool_calls', () => {
+      expect(estimateMessageTokens(withMeta)).toBeGreaterThan(
+        estimateMessageTokens(base) + 200
+      );
+    });
+
+    it('协作估算与同步估算对 tool_calls 同口径', async () => {
+      const messages = [withMeta, withTop, base];
+      expect(await estimateMessagesTokensCooperative(messages)).toBe(
+        estimateMessagesTokens(messages)
+      );
     });
   });
 

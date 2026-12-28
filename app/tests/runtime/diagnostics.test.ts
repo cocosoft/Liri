@@ -28,12 +28,10 @@ import { CURRENT_SCHEMA_VERSION } from '@openliri/infra/memory/types/MemoryMetad
 import {
   collectDiagnostics,
   exportDiagnosticsZip,
-  redactDiagnosticText,
-} from '@modules/runtime/diagnostics.js';
-import {
   getAllFeatureFlags,
   isFeatureEnabled,
-} from '@modules/runtime/featureFlags.js';
+  redactDiagnosticText,
+} from '@modules/runtime/diagnostics.js';
 
 const createdDirs: string[] = [];
 let home = '';

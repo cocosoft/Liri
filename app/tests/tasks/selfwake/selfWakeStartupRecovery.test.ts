@@ -39,18 +39,18 @@ const testDataDir = join(tmpdir(), `cg3-selfwake-startup-${randomUUID()}.d`);
 const prevDataDir = process.env.LIRI_DATA_DIR;
 process.env.LIRI_DATA_DIR = testDataDir;
 
-const { WakeStore } = await import('../../../src/tasks/selfwake/WakeStore');
+const { WakeStore } = await import('@openliri/tasks/selfwake/WakeStore');
 const { SelfWakeService, setSelfWakeResumeHandler } =
   await import('../../../src/tasks/selfwake/SelfWakeService');
 const { createCg3Services, wireSelfWakeToCron } =
   await import('../../../src/tasks/Cg3Bootstrap');
 const { applySelfWakeCronWire } =
-  await import('../../../src/tasks/selfwake/cronBridge');
+  await import('@openliri/tasks/selfwake/cronBridge');
 const {
   ensureGlobalCronSchedulerStarted,
   getGlobalCronScheduler,
   stopGlobalCronScheduler,
-} = await import('../../../src/tasks/cron/GlobalCronScheduler');
+} = await import('@openliri/tasks/cron/GlobalCronScheduler');
 
 /** 长 tick 间隔 ⇒ 不创建真实 setTimeout（测试只关心磁盘状态） */
 const LONG_TICK = 3_600_000;

@@ -2,7 +2,7 @@
  * Issue #969：告警回调失败不得占用冷却时间
  */
 import { describe, expect, it } from 'bun:test';
-import { CronAlertService } from '@modules/tasks/cron/CronAlertService';
+import { CronAlertService } from '@openliri/tasks/cron/CronAlertService';
 import type { CronJob } from '@modules/tasks/cron/types';
 
 function makeJob(): CronJob {

@@ -17,7 +17,7 @@ import { globalEventBus } from '@openliri/kernel/events/EventBus.js';
 // （`OrchestrationEventType` D-67 · `AgentEventType` D-203）⇒ 改低位取用，消除
 // `infrastructure -> app` 倒挂（app 层原址仍转出，其他消费方零改动）。
 import { OrchestrationEventType } from '@modules/types/orchestrationEvents';
-import { AgentEventType } from '@modules/types/agentEvents';
+import { AgentEventType } from '@shared/types/agentEvents';
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('http:orchHistory');
 
@@ -225,13 +225,6 @@ export class OrchestrationHistoryAdapter {
     }
   }
 
-  /**
-   * 获取历史文件路径
-   */
-  getHistoryFilePath(itemDir: string, itemId: string): string {
-    return join(itemDir, `${itemId}${HISTORY_FILE_SUFFIX}`);
-  }
-
   // ========== 私有方法 ==========
 
   /**
@@ -242,7 +235,7 @@ export class OrchestrationHistoryAdapter {
     itemId: string,
     record: OrchestrationHistoryRecord
   ): void {
-    const filePath = this.getHistoryFilePath(itemDir, itemId);
+    const filePath = join(itemDir, `${itemId}${HISTORY_FILE_SUFFIX}`);
 
     try {
       appendFileSync(filePath, JSON.stringify(record) + '\n', 'utf-8');

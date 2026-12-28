@@ -130,6 +130,9 @@ export default function TaskCard({
   const [showDAG, setShowDAG] = useState(false);
   const [showFullDAG, setShowFullDAG] = useState(false);
 
+  // 2026-12-27 Issue #74：sidechat 清理继承 todo 使用空任务卡事件；空卡不渲染。
+  if (tasks.length === 0) return null;
+
   return (
     <div
       className={`my-2 rounded-xl bg-white dark:bg-gray-800 overflow-hidden border ${

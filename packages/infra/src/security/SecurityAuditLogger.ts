@@ -14,7 +14,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'fs';
-import { join, dirname } from 'path';
+import { join, dirname, basename } from 'path';
 import { homedir, tmpdir } from 'os';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -131,9 +131,8 @@ function getAuditLogPath(): string {
   // 为什么需要：测试会经由真实权限链写审计事件（实测 `boom` / `failing_tool` 等 fixture
   // 落进用户真实 `security-audit.log`）⇒ 污染围栏 S1/S2 抽样与证据链。测试 preload
   // 用本变量把审计面隔离到临时目录；生产不设该变量 ⇒ 行为不变。
-  const auditDirOverride = process.env[
-    productEnvKey('SECURITY_AUDIT_DIR')
-  ]?.trim();
+  const auditDirOverride =
+    process.env[productEnvKey('SECURITY_AUDIT_DIR')]?.trim();
   try {
     if (auditDirOverride) {
       primaryPath = join(auditDirOverride, 'security-audit.log');
@@ -185,7 +184,7 @@ export function truncateCommand(
  * @param filePath 日志文件路径
  * @param config 轮转配置
  */
-function rotateLogIfNeeded(
+export function rotateLogIfNeeded(
   filePath: string,
   config: LogRotationConfig = DEFAULT_ROTATION_CONFIG
 ): void {
@@ -195,8 +194,9 @@ function rotateLogIfNeeded(
       return;
     }
 
-    const dir = filePath.substring(0, filePath.lastIndexOf('\\'));
-    const baseName = filePath.substring(filePath.lastIndexOf('\\') + 1);
+    // 2026-12-26（Phase 28）：跨平台路径解析（原硬编码 `\\` 在 Linux/macOS 下失效）。
+    const dir = dirname(filePath);
+    const baseName = basename(filePath);
 
     // 清理最旧的备份文件
     const backupPrefix = `${baseName}.`;

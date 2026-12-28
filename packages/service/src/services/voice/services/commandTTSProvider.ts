@@ -164,10 +164,7 @@ export class CommandTTSProvider implements TTSProvider {
         attributes: { backend, textLength: options.text.length },
       },
       async () => {
-        const tempFile = join(
-          tmpdir(),
-          `liri-tts-speak-${randomUUID()}.wav`
-        );
+        const tempFile = join(tmpdir(), `liri-tts-speak-${randomUUID()}.wav`);
         try {
           // 统一契约：合成到临时 WAV，返回 audioData 交由统一播放器播放
           await this.saveToFile(
@@ -340,7 +337,11 @@ export class CommandTTSProvider implements TTSProvider {
           const festivalScript = `(tts_text "${escaped}" nil '${filename}')`;
           const tmpFile = join(tmpdir(), `festival-${randomUUID()}.scm`);
           writeFileSync(tmpFile, festivalScript);
-          const proc = getSpawnImpl()('festival', ['-b', tmpFile], spawnOptions);
+          const proc = getSpawnImpl()(
+            'festival',
+            ['-b', tmpFile],
+            spawnOptions
+          );
           proc.on('close', (code) => {
             try {
               unlinkSync(tmpFile);

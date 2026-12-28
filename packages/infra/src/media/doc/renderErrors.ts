@@ -1,3 +1,4 @@
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 // Copyright (c) 2026 190615273@qq.com
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -42,8 +43,8 @@ export interface DocumentRenderErrorOptions {
   hint?: string;
 }
 
-export class DocumentRenderError extends Error {
-  readonly code: DocumentRenderErrorCode;
+export class DocumentRenderError extends AppError {
+  override code: DocumentRenderErrorCode;
   readonly format?: string;
   readonly hint?: string;
 
@@ -52,7 +53,7 @@ export class DocumentRenderError extends Error {
     message: string,
     options: DocumentRenderErrorOptions = {}
   ) {
-    super(message);
+    super(message, ErrorCategory.OPERATION, ErrorSeverity.MEDIUM, code);
     this.name = 'DocumentRenderError';
     this.code = code;
     this.format = options.format;

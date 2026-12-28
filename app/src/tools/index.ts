@@ -24,7 +24,10 @@
  */
 
 // 导出类型定义
-export type { ToolDefinition, ToolExecutionContext } from './types/ToolTypes';
+export type {
+  ToolDefinition,
+  ToolExecutionContext,
+} from '@openliri/infra/utils/toolContract/ToolTypes';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error/handleError';
@@ -67,7 +70,7 @@ export { ToolPermissionManager, getGlobalToolPermissionManager };
 export { ToolMonitor, globalToolMonitor };
 
 // 导入版本信息用于导出
-import { TOOL_SYSTEM_VERSION } from './types/ToolTypes';
+import { TOOL_SYSTEM_VERSION } from '@openliri/infra/utils/toolContract/ToolTypes';
 
 // 导出工具系统版本信息
 export { TOOL_SYSTEM_VERSION };
@@ -246,7 +249,7 @@ export {
   SINGLE_RESULT_LIMIT_CHARS,
   TURN_BUDGET_CHARS,
   shrinkToolResultMessageForPersistence,
-} from './services/ToolResultPersister';
+} from '@openliri/tool/services/ToolResultPersister';
 
 // ⚠️ 2026-09-29（D-15 顺带）：原此处 `export * from './guardrails'` 已移除 ——
 // `tools/guardrails/`（4 文件：GuardrailDecision / GuardrailRules / ToolCallGuardrailController / index）
@@ -263,7 +266,7 @@ export { findMissingRequiredParams } from '@openliri/tool-base/utils/ToolUtils';
 export {
   runWithToolDeadline,
   resolveToolExecTimeoutMs,
-} from './utils/toolDeadline';
+} from '@openliri/tool-base/utils/toolDeadline';
 // 2026-11-19（B 项，R03-002 收敛）：规划期工作区快照要与 grep/glob 共用**同一份**"重目录"清单，
 // 但 plannerSupport 不能直连 `tools/utils` 子目录 ⇒ 经模块出口导出。
 export { getSkipDirsForRoot } from '@openliri/tool-base/utils/searchSkipDirs';
@@ -281,13 +284,13 @@ export {
   decideCheckpointBoundary,
   deriveCheckpointBoundaryTools,
   isCheckpointBoundaryTool,
-} from './policy/checkpointBoundary';
+} from '@openliri/tool/policy/checkpointBoundary';
 export type {
   CheckpointBoundaryDecision,
   CheckpointBoundaryInput,
   CheckpointBoundaryMode,
   CheckpointBoundaryResult,
-} from './policy/checkpointBoundary';
+} from '@openliri/tool/policy/checkpointBoundary';
 
 // S2-6（2026-10-11）：工具调用可观测性指标（统一调用指标 + Tool-Use Context Entropy）
 // TG-5（2026-10-12）：熵阈值门禁（纯判定 + 阈值常量；只告警不阻断）
@@ -417,7 +420,7 @@ export {
 export type { ToolSchemaLike } from '@openliri/tool-agent/toolNameCodec';
 // 2026-11-21：出站定义构造（含功能开关裁剪）独立成模块，wire codec 保持零运行时 import
 export { buildToolDefinitions } from '@modules/tool/toolDefinitions';
-export { ToolFilterManager } from './ToolFilterManager';
+export { ToolFilterManager } from '@openliri/tool/ToolFilterManager';
 export {
   filterToolsByTask,
   getRealToolNamesForTask,

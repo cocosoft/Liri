@@ -61,9 +61,7 @@ export function filterGlobalSearchSessions<T extends GlobalSearchSessionLike>(
     if (options.moduleType) {
       const metadata = session.metadata ?? {};
       const moduleType =
-        typeof metadata.moduleType === 'string'
-          ? metadata.moduleType
-          : 'chat';
+        typeof metadata.moduleType === 'string' ? metadata.moduleType : 'chat';
       if (moduleType !== options.moduleType) {
         moduleFiltered += 1;
         continue;
@@ -132,13 +130,11 @@ export function paginateGlobalEventHits(
   const decoded = decodeCursor(cursor);
   const staleCursor = Boolean(
     cursor &&
-      fingerprint &&
-      decoded.fingerprint &&
-      decoded.fingerprint !== fingerprint
+    fingerprint &&
+    decoded.fingerprint &&
+    decoded.fingerprint !== fingerprint
   );
-  const offset = staleCursor
-    ? 0
-    : Math.min(decoded.offset, rankedHits.length);
+  const offset = staleCursor ? 0 : Math.min(decoded.offset, rankedHits.length);
   const hits = rankedHits.slice(offset, offset + safeLimit);
   const end = offset + hits.length;
   return {

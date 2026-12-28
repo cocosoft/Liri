@@ -266,7 +266,6 @@ export class MediaStore {
 
     return count;
   }
-
 }
 
 export const mediaStore = new MediaStore();

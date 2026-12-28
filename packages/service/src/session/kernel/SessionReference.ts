@@ -62,7 +62,9 @@ function unescapeLabel(label: string): string {
   return label.replace(/\\(.)/g, '$1');
 }
 
-export function formatSessionReferenceMention(input: SessionReferenceInput): string {
+export function formatSessionReferenceMention(
+  input: SessionReferenceInput
+): string {
   const label = input.label ?? input.sessionId;
   const uri = encodeSessionReferenceUri(input.sessionId);
   return `@[${escapeLabel(label)}](${uri})`;
@@ -143,7 +145,9 @@ export function buildSessionReferenceContext(
         messages: [],
         truncated: false,
       });
-      blocks.push(`## Referenced session: ${label} (${source.sessionId})\n[not found]`);
+      blocks.push(
+        `## Referenced session: ${label} (${source.sessionId})\n[not found]`
+      );
       continue;
     }
     const lines: string[] = [
@@ -170,7 +174,9 @@ export function buildSessionReferenceContext(
       exists: true,
       archived: source.archived === true,
       messageCount:
-        source.messageCount !== undefined ? source.messageCount : visible.length,
+        source.messageCount !== undefined
+          ? source.messageCount
+          : visible.length,
       messages,
       truncated: entryTruncated,
     });
@@ -190,8 +196,7 @@ export function buildSessionReferenceContext(
     let best = '';
     while (lo <= hi) {
       const mid = Math.floor((lo + hi) / 2);
-      const candidate =
-        mid >= text.length ? text : `${text.slice(0, mid)}…`;
+      const candidate = mid >= text.length ? text : `${text.slice(0, mid)}…`;
       if (estimateReferenceTokens(candidate) <= maxTokens) {
         best = candidate;
         lo = mid + 1;

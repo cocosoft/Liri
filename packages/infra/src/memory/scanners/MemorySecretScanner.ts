@@ -139,17 +139,17 @@ const SECRET_RULES: SecretRule[] = [
   {
     id: 'claim-credential',
     source:
-      "\\b(?:claim[_-]?url|verification[_-]?url|activation[_-]?url)[\"']?\\s*[:=]\\s*[\"']?https?://[^\\s\"',}]+[\"']?",
+      '\\b(?:claim[_-]?url|verification[_-]?url|activation[_-]?url)["\']?\\s*[:=]\\s*["\']?https?://[^\\s"\',}]+["\']?',
   },
   {
     id: 'verification-code',
     source:
-      "\\b(?:verification[_-]?code|verify[_-]?code|otp|totp|mfa[_-]?code|recovery[_-]?code)[\"']?\\s*[:=]\\s*[\"']?[A-Za-z0-9._-]{4,}[\"']?",
+      '\\b(?:verification[_-]?code|verify[_-]?code|otp|totp|mfa[_-]?code|recovery[_-]?code)["\']?\\s*[:=]\\s*["\']?[A-Za-z0-9._-]{4,}["\']?',
   },
   {
     id: 'refresh-token',
     source:
-      "\\b(?:refresh[_-]?token|access[_-]?token|id[_-]?token|session[_-]?token|csrf[_-]?token|xsrf[_-]?token|client[_-]?secret|private[_-]?key)[\"']?\\s*[:=]\\s*[\"']?[^\\s\"',}]{6,}[\"']?",
+      '\\b(?:refresh[_-]?token|access[_-]?token|id[_-]?token|session[_-]?token|csrf[_-]?token|xsrf[_-]?token|client[_-]?secret|private[_-]?key)["\']?\\s*[:=]\\s*["\']?[^\\s"\',}]{6,}["\']?',
   },
 
   // Slack

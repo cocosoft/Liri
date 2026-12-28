@@ -4,21 +4,21 @@
  * 全局提供器由 app 启动装配注册（懒构造内核运行时）；未注册或提供器返回 null 时
  * SessionGateway 继续走旧存储，行为零变化。
  */
-import type { UnifiedMessage } from "../types/UnifiedMessage.js";
-import type { LiriEvent } from "../types/events.js";
+import type { UnifiedMessage } from '../types/UnifiedMessage.js';
+import type { LiriEvent } from '../types/events.js';
 import type {
   UnifiedSession,
   SessionFilter,
   SessionStats,
-} from "../types/UnifiedSession.js";
-import type { LiteSessionSummary } from "./LiteSessionLister.js";
-import type { FTSSearchMeta, FTSSearchResult } from "../FTS5SearchEngine.js";
-import type { SessionProjectionOverlay } from "../kernel/SessionMessageProjectionOverlay.js";
+} from '../types/UnifiedSession.js';
+import type { LiteSessionSummary } from './LiteSessionLister.js';
+import type { FTSSearchMeta, FTSSearchResult } from '../FTS5SearchEngine.js';
+import type { SessionProjectionOverlay } from '../kernel/SessionMessageProjectionOverlay.js';
 
 export interface SessionGatewayKernelRead {
   getMessages?: (
     sessionId: string,
-    options?: { limit?: number; offset?: number },
+    options?: { limit?: number; offset?: number }
   ) => Promise<UnifiedMessage[] | null>;
   /** 返回内核会话列表（null 表示未启用/回退旧存储） */
   listSessions?: (filter?: SessionFilter) => Promise<UnifiedSession[] | null>;
@@ -33,7 +33,7 @@ export interface SessionGatewayKernelRead {
       sessionId?: string;
       limit?: number;
       allowedSessionIds?: Set<string>;
-    },
+    }
   ) => Promise<{
     results: FTSSearchResult[];
     meta: FTSSearchMeta;
@@ -54,7 +54,7 @@ export interface SessionGatewayKernelRead {
   getSessionStats?: (sessionId?: string) => Promise<SessionStats | null>;
   /** 读取旧 session.json 中的读时投影覆盖（删除墓碑/消息编辑；兼容桥） */
   readProjectionOverlay?: (
-    sessionId: string,
+    sessionId: string
   ) => Promise<SessionProjectionOverlay | null>;
 }
 
@@ -63,7 +63,7 @@ type KernelReadProvider = () => SessionGatewayKernelRead | null;
 let globalProvider: KernelReadProvider | null = null;
 
 export function setSessionGatewayKernelReadProvider(
-  provider: KernelReadProvider | null,
+  provider: KernelReadProvider | null
 ): void {
   globalProvider = provider;
 }

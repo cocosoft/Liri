@@ -34,7 +34,7 @@ import {
   isMediaSidecarEnabled,
   maybeStartMediaSidecar,
   stopMediaSidecar,
-} from '../../../src/tools/sidecar/mediaSidecarLifecycle';
+} from '@openliri/tool-runtime/sidecar/mediaSidecarLifecycle';
 import {
   SIDECAR_IPC_PROTOCOL_VERSION,
   SIDECAR_STARTUP_TYPE,

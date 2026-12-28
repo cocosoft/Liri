@@ -12,7 +12,20 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { randomUUID } from 'crypto';
 import type { ChatManager } from '@modules/chat';
-import { CoreAPIImpl } from '../../src/runtime/api/CoreAPIImpl.js';
+import {
+  CoreAPIImpl,
+  setCoreApiAppDeps,
+} from '../../src/runtime/api/CoreAPIImpl.js';
+import { createWorkspaceSessionInfoOpsFacade } from '../../src/entrypoints/coreApiAppDepsFacades';
+import { minimalCoreApiAppDeps } from '../helpers/coreApiAppDeps';
+import { setBroadcastHandler } from '@openliri/infra/utils/eventBroadcast';
+
+// 2026-12-27（P1-2 切片 10）：工作目录解析经组合根门面 ⇒ 装配最小依赖
+setCoreApiAppDeps(
+  minimalCoreApiAppDeps({
+    workspaceSessionInfoOps: createWorkspaceSessionInfoOpsFacade(),
+  })
+);
 
 const base = join(tmpdir(), `session-workspace-ops-${randomUUID()}`);
 const live = join(base, 'live');
@@ -24,6 +37,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
+  setBroadcastHandler(() => {});
   try {
     rmSync(base, { recursive: true, force: true });
   } catch {
@@ -116,6 +130,108 @@ describe('updateSessionWorkspace', () => {
     expect(result).toEqual({ ok: false, reason: 'turn_in_progress' });
     expect(metadata?.workspacePath).toBe(live);
     expect(appendStreamEvent).not.toHaveBeenCalled();
+  });
+
+  it('流式中 allowDuringTurn ⇒ 允许切换（供 create_worktree 工具在轮次内切换 cwd）', async () => {
+    const { api, metadata } = setup({
+      metadata: { workspacePath: live },
+      streaming: true,
+    });
+    const result = await api.updateSessionWorkspace('sess-1', next, {
+      allowDuringTurn: true,
+    });
+    expect(result.ok).toBe(true);
+    expect(metadata?.workspacePath).toBe(next);
+  });
+
+  it('Issue #1307 空 metadata 更新不提升 revision/不写盘；失配 expected 仍抛错', async () => {
+    const { api, metadata, updateSession } = setup({
+      metadata: { workspacePath: live, metadataRevision: 2 },
+    });
+    await api.updateSessionMeta('sess-1', {});
+    expect(metadata?.metadataRevision).toBe(2);
+    expect(updateSession).not.toHaveBeenCalled();
+
+    await api.updateSessionMeta('sess-1', { expectedMetadataRevision: 2 });
+    expect(metadata?.metadataRevision).toBe(2);
+    expect(updateSession).not.toHaveBeenCalled();
+
+    await expect(
+      api.updateSessionMeta('sess-1', { expectedMetadataRevision: 99 })
+    ).rejects.toThrow();
+    expect(metadata?.metadataRevision).toBe(2);
+    expect(updateSession).not.toHaveBeenCalled();
+  });
+
+  it('Issue #1250 expectedMetadataRevision 冲突 ⇒ 不写 workspace_changed 事件、metadata 不变', async () => {
+    const { api, metadata, appendStreamEvent, updateSession } = setup({
+      metadata: { workspacePath: live, metadataRevision: 2 },
+    });
+    await expect(
+      api.updateSessionWorkspace('sess-1', next, {
+        expectedMetadataRevision: 1,
+      })
+    ).rejects.toThrow();
+    expect(appendStreamEvent).not.toHaveBeenCalled();
+    expect(updateSession).not.toHaveBeenCalled();
+    expect(metadata?.workspacePath).toBe(live);
+  });
+
+  it('suppressMetaBroadcast 时不广播；expectedMetadataRevision 透传校验', async () => {
+    const broadcasts: Array<[string, Record<string, unknown> | undefined]> = [];
+    setBroadcastHandler((event, data) => {
+      broadcasts.push([event, data]);
+    });
+    try {
+      const { api } = setup({ metadata: { workspacePath: live } });
+      const result = await api.updateSessionWorkspace('sess-1', next, {
+        suppressMetaBroadcast: true,
+        expectedMetadataRevision: 0,
+      });
+      expect(result.ok).toBe(true);
+      expect(broadcasts).toEqual([]);
+
+      const mismatched = setup({ metadata: { workspacePath: live } });
+      await expect(
+        mismatched.api.updateSessionWorkspace('sess-1', next, {
+          expectedMetadataRevision: 99,
+        })
+      ).rejects.toThrow();
+    } finally {
+      setBroadcastHandler(() => {});
+    }
+  });
+
+  it('成功切换（含轮次内 allowDuringTurn）广播 session:meta_updated；失败不广播', async () => {
+    const broadcasts: Array<[string, Record<string, unknown> | undefined]> = [];
+    setBroadcastHandler((event, data) => {
+      broadcasts.push([event, data]);
+    });
+    try {
+      const { api } = setup({
+        metadata: { workspacePath: live },
+        streaming: true,
+      });
+      const result = await api.updateSessionWorkspace('sess-1', next, {
+        allowDuringTurn: true,
+      });
+      expect(result.ok).toBe(true);
+      expect(broadcasts).toContainEqual([
+        'session:meta_updated',
+        { id: 'sess-1', workspacePath: next },
+      ]);
+
+      broadcasts.length = 0;
+      const failed = setup({ metadata: { workspacePath: live } });
+      const bad = await failed.api.updateSessionWorkspace(
+        'sess-1',
+        join(base, 'missing-dir')
+      );
+      expect(bad.ok).toBe(false);
+      expect(broadcasts).toEqual([]);
+    } finally {
+      setBroadcastHandler(() => {});
+    }
   });
 
   it('严格边界会话 ⇒ 拒绝（任务隔离区管理）', async () => {

@@ -2,7 +2,7 @@
  * AgentSwarm 回灌重试 token 统计回归（issue #1164）。
  */
 import { describe, expect, test } from 'bun:test';
-import { AgentSwarm } from '../../../src/tasks/swarm/AgentSwarm';
+import { AgentSwarm } from '@openliri/tasks/swarm/AgentSwarm';
 
 describe('AgentSwarm 回灌重试 token 统计（issue #1164）', () => {
   test('重试 worker 消耗 token 后复检 verifier 抛错仍计入 totalTokens', async () => {

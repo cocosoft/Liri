@@ -26,7 +26,9 @@ const readClient = (rel: string): string =>
 
 const pillSrc = readClient("../SecurityTierPill.tsx");
 const inputSrc = readClient("../ChatInput.tsx");
-const serviceSrc = readClient("../../../services/sessionService.ts");
+const toolbarSrc = readClient("../ChatInputToolbar.tsx");
+const inputUiSrc = `${inputSrc}\n${toolbarSrc}`;
+const serviceSrc = `${readClient("../../../services/sessionService.ts")}\n${readClient("../../../services/sessionServiceTail.ts")}`;
 const flattenSrc = readClient("../../../services/sessionFlatten.ts");
 const typesSrc = readClient("../../../types/session.ts");
 
@@ -166,21 +168,21 @@ describe("P0 默认安全三档：zh / en 文案契约", () => {
 
 describe("P0 默认安全三档：接线", () => {
   it("ChatInput 渲染安全档位胶囊并传会话字段", () => {
-    expect(inputSrc).toContain(
+    expect(inputUiSrc).toContain(
       'import SecurityTierPill from "./SecurityTierPill"',
     );
-    expect(inputSrc).toContain("<SecurityTierPill");
-    expect(inputSrc).toContain(
+    expect(inputUiSrc).toContain("<SecurityTierPill");
+    expect(inputUiSrc).toContain(
       "permissionMode={currentSession?.permissionMode}",
     );
-    expect(inputSrc).toContain("approvalMode={currentSession?.approvalMode}");
-    expect(inputSrc).toContain("sessionType={currentSession?.sessionType}");
+    expect(inputUiSrc).toContain("approvalMode={currentSession?.approvalMode}");
+    expect(inputUiSrc).toContain("sessionType={currentSession?.sessionType}");
   });
 
   it("单一胶囊：ChatInput 不再渲染 CollaborationPill；许愿式/高级折叠进安全胶囊", () => {
-    expect(inputSrc).not.toContain("<CollaborationPill");
-    expect(inputSrc).not.toContain('from "./CollaborationPill"');
-    expect(inputSrc).toContain("onMetaChanged={");
+    expect(inputUiSrc).not.toContain("<CollaborationPill");
+    expect(inputUiSrc).not.toContain('from "./CollaborationPill"');
+    expect(inputUiSrc).toContain("onMetaChanged={");
     expect(pillSrc).toContain("PermissionModeMenu");
     expect(pillSrc).toContain("chat.collaboration.demand");
     expect(pillSrc).toContain("sessionService.updateSessionMeta(");
@@ -200,7 +202,6 @@ describe("P0 默认安全三档：接线", () => {
     expect(serviceSrc).toContain("updateSessionSecurityTier:");
     expect(serviceSrc).toContain("security_tier");
     expect(serviceSrc).toContain("security_preset");
-    // 展平逻辑已拆至 sessionFlatten.ts（保持 sessionService 行数门禁）
     expect(flattenSrc).toContain("sandboxPermissionLevel");
     expect(flattenSrc).toContain("sessionType");
     expect(typesSrc).toContain("SecurityTierPreset");

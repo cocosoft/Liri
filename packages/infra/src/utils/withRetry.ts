@@ -497,14 +497,13 @@ export function classifyError(
   options: { effect: ErrorEffect }
 ): ErrorClassification {
   const base = classifyCause(error);
-  const disposition: ErrorDisposition =
-    !base.retryable
+  const disposition: ErrorDisposition = !base.retryable
+    ? 'fail'
+    : options.effect === 'at-most-once' &&
+        (base.type === RetryableErrorType.STALE_CONNECTION ||
+          base.type === RetryableErrorType.TIMEOUT)
       ? 'fail'
-      : options.effect === 'at-most-once' &&
-          (base.type === RetryableErrorType.STALE_CONNECTION ||
-            base.type === RetryableErrorType.TIMEOUT)
-        ? 'fail'
-        : 'retry';
+      : 'retry';
 
   return {
     cause: base.type,

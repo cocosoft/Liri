@@ -40,7 +40,11 @@ import type { RuleMatcherPermissionContext } from '../utils/RuleMatcher';
 import { hashApprovalFingerprint } from '../ApprovedCommandRegistry';
 import { resolveApprovalFingerprint } from '../approvalFingerprint';
 import type { ApprovalPauseScope } from '../approvalPause';
-import { handleAuto, handleDefault, type ModeHandlerDeps } from './modeHandlers';
+import {
+  handleAuto,
+  handleDefault,
+  type ModeHandlerDeps,
+} from './modeHandlers';
 
 /** 可模拟的权限档（其余档位没有"规则判定"语义，不提供模拟） */
 export type SimulatablePermissionMode = 'auto' | 'default';
@@ -289,7 +293,8 @@ function resolveCustomRuleVerdict(
   toolName: string,
   input: Record<string, unknown>
 ): CustomRuleVerdictView | null {
-  const command = typeof input['command'] === 'string' ? input['command'] : undefined;
+  const command =
+    typeof input['command'] === 'string' ? input['command'] : undefined;
   if (!isCommandToolName(toolName) || command === undefined) return null;
   const decision = checkCommandCustomRules(command);
   if (!decision) return null;

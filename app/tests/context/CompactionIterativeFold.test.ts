@@ -8,7 +8,7 @@
 //   3) 连续调用可把整个待折叠流拆成若干批，且各批 ≤ 预算（近似）
 import { describe, it, expect } from 'bun:test';
 import type { ChatMessage } from '../../src/ai/models/types';
-import { estimateMessagesTokens } from '../../src/ai/tokenizer/TokenEstimator.js';
+import { estimateMessagesTokens } from '@modules/tokenBudget/tokenizer/TokenEstimator';
 import {
   CompactionOrchestrator,
   extractEarliestBatch,
@@ -17,11 +17,11 @@ import {
   COMPACTION_USER_PROMPT,
   parseCompactionSummary,
   renderCompactionSummary,
-} from '../../src/context/compaction/StructuredCompactionPrompt';
+} from '@modules/context-engine/compaction/StructuredCompactionPrompt';
 // R1（2026-09-16）：捕获 tier3_fold_batch_error 日志，断言失败分支被真实执行
 import { addLogHandler } from '@openliri/infra/monitoring/logs/Logger';
 // R6（2026-09-21）：请求侧配对完整性（严格 provider 回归）
-import { unpairedToolCallIds } from '../../src/context/compaction/toolPairIntegrity';
+import { unpairedToolCallIds } from '@modules/context-engine/compaction/toolPairIntegrity';
 
 /**
  * 唯一会话 id：压缩锁按 sessionId 落 `<dataDir>/compaction-locks/<sid>.lock`（TTL 120s）。

@@ -1,3 +1,7 @@
+import { createOAuthProviderStore } from '@openliri/infra/oauth';
+import { AppError } from '@openliri/infra/error';
+import { sendError } from '../handler-utils';
+import { readRequestBody } from '../handler-utils';
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 //
@@ -94,14 +98,9 @@ export async function dispatchAuthAccessRoutes(
   ).tryHandleAiModelRoute(req, res);
   if (handled) return true;
 
-  // ---- Office / doc 模块 API ----
-  if (await dispatchOfficeDocRoutes(method, url, req, res)) return true;
-
-  // ---- Office / mail 模块 API ----
-  if (await dispatchMailRoutes(method, url, req, res)) return true;
-
-  // ---- Office / calendar 模块 API ----
-  if (await dispatchCalendarRoutes(method, url, req, res)) return true;
+  // ---- Office / doc / mail / calendar 模块 API（2026-12-27 P1-2 切片 12：经入口层门面） ----
+  if (await getCoreAPI().dispatchOfficeRoutes(method, url, req, res))
+    return true;
 
   // ---- Git Context (Phase 3) ----
   if (method === 'GET' && url === '/v1/git/status') {
@@ -152,12 +151,10 @@ async function dispatchAuthAndKeyRoutes(
 
   // ---- OAuth Provider 运维入口（M3）----
   if (method === 'GET' && url === '/v1/oauth/providers') {
-    const { handleListOAuthProviders } = await import('../oauth-handlers');
     await handleListOAuthProviders(req, res);
     return true;
   }
   if (method === 'PUT' && url.match(/^\/v1\/oauth\/providers\/(.+)$/)) {
-    const { handleUpdateOAuthProvider } = await import('../oauth-handlers');
     await handleUpdateOAuthProvider(
       req,
       res,
@@ -389,251 +386,102 @@ async function dispatchMediaRoutes(
   return false;
 }
 
-/** T3（2026-11-17）：Office CLI 与 doc 模块 API（原样搬出）。 */
-async function dispatchOfficeDocRoutes(
-  method: string,
-  url: string,
-  req: http.IncomingMessage,
+// MIT License
+// Copyright (c) 2026 190615273@qq.com
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+/**
+ * OAuth 管理 API（M3，方向① 运维入口）
+ * GET  /v1/oauth/providers        — 只读列出 provider 配置（clientSecret 脱敏）
+ * PUT  /v1/oauth/providers/:id    — 运维更新 provider（clientSecret AES-256-GCM 加密落盘）
+ */
+
+const providerStore = createOAuthProviderStore();
+
+/**
+ * 列出 OAuth Provider 配置 GET /v1/oauth/providers
+ * clientSecret 不返回明文（hasClientSecret 标记是否存在）
+ */
+export async function handleListOAuthProviders(
+  _req: http.IncomingMessage,
   res: http.ServerResponse
-): Promise<boolean> {
-  if (method === 'GET' && url === '/v1/officecli/status') {
-    const { handleOfficeCLIStatus } = await import('@modules/doc');
-    await handleOfficeCLIStatus(req, res);
-    return true;
+): Promise<void> {
+  try {
+    const providers = providerStore.listProviders();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(providers));
+  } catch (err) {
+    sendError(res, err);
   }
-  if (method === 'POST' && url === '/v1/officecli/install') {
-    const { handleOfficeCLIInstall } = await import('@modules/doc');
-    await handleOfficeCLIInstall(req, res);
-    return true;
-  }
-  if (method === 'POST' && url === '/v1/officecli/install/cancel') {
-    const { handleOfficeCLICancel } = await import('@modules/doc');
-    await handleOfficeCLICancel(req, res);
-    return true;
-  }
-  if (method === 'GET' && url === '/v1/doc/status') {
-    const { handleDocStatus } = await import('@modules/doc');
-    await handleDocStatus(req, res);
-    return true;
-  }
-  if (method === 'GET' && url === '/v1/doc/capabilities') {
-    const { handleDocCapabilities } = await import('@modules/doc');
-    await handleDocCapabilities(req, res);
-    return true;
-  }
-  if (method === 'POST' && url === '/v1/doc/detect') {
-    const { handleDocDetect } = await import('@modules/doc');
-    await handleDocDetect(req, res);
-    return true;
-  }
-  if (method === 'GET' && url === '/v1/doc/templates/remote') {
-    const { handleDocRemoteTemplatesList } = await import('@modules/doc');
-    await handleDocRemoteTemplatesList(req, res);
-    return true;
-  }
-  if (method === 'POST' && url === '/v1/doc/templates/remote/install') {
-    const { handleDocRemoteTemplateInstall } = await import('@modules/doc');
-    await handleDocRemoteTemplateInstall(req, res);
-    return true;
-  }
-  if (method === 'POST' && url === '/v1/doc/templates/remote/uninstall') {
-    const { handleDocRemoteTemplateUninstall } = await import('@modules/doc');
-    await handleDocRemoteTemplateUninstall(req, res);
-    return true;
-  }
-  if (method === 'GET' && url.startsWith('/v1/doc/history')) {
-    const { handleDocHistory } = await import('@modules/doc');
-    await handleDocHistory(req, res);
-    return true;
-  }
-  if (method === 'POST' && url === '/v1/doc/undo') {
-    const { handleDocUndo } = await import('@modules/doc');
-    await handleDocUndo(req, res);
-    return true;
-  }
-  if (method === 'POST' && url === '/v1/doc/edit') {
-    const { handleDocEdit } = await import('@modules/doc');
-    await handleDocEdit(req, res);
-    return true;
-  }
-  if (method === 'POST' && url === '/v1/doc/create') {
-    const { handleDocCreate } = await import('@modules/doc');
-    await handleDocCreate(req, res);
-    return true;
-  }
-  if (method === 'POST' && url === '/v1/doc/rename') {
-    const { handleDocRename } = await import('@modules/doc');
-    await handleDocRename(req, res);
-    return true;
-  }
-  if (method === 'DELETE' && url.startsWith('/v1/doc/delete')) {
-    const { handleDocDelete } = await import('@modules/doc');
-    await handleDocDelete(req, res);
-    return true;
-  }
-  if (method === 'POST' && url === '/v1/doc/upload') {
-    const { handleDocUpload } = await import('@modules/doc');
-    await handleDocUpload(req, res);
-    return true;
-  }
-  if (method === 'GET' && url.startsWith('/v1/doc/download')) {
-    const { handleDocDownload } = await import('@modules/doc');
-    await handleDocDownload(req, res);
-    return true;
-  }
-  if (method === 'GET' && url.startsWith('/v1/doc/export')) {
-    const { handleDocExport } = await import('@modules/doc');
-    await handleDocExport(req, res);
-    return true;
-  }
-  if (method === 'GET' && url.startsWith('/v1/doc/print')) {
-    const { handleDocPrint } = await import('@modules/doc');
-    await handleDocPrint(req, res);
-    return true;
-  }
-  if (method === 'GET' && url.startsWith('/v1/doc/graph')) {
-    const { handleDocGraph } = await import('@modules/doc');
-    await handleDocGraph(req, res);
-    return true;
-  }
-  return false;
 }
 
-/** T3（2026-11-17）：mail 模块 API（原样搬出；`config` 精确匹配先于泛匹配）。 */
-async function dispatchMailRoutes(
-  method: string,
-  url: string,
+/**
+ * 更新 OAuth Provider 配置 PUT /v1/oauth/providers/{providerId}
+ * body: { clientId?, clientSecret?, redirectUri?, scopes?, enabled? }
+ * 仅支持 configured 来源；env provider 由环境变量只读管理
+ */
+export async function handleUpdateOAuthProvider(
   req: http.IncomingMessage,
-  res: http.ServerResponse
-): Promise<boolean> {
-  if (method === 'GET' && url === '/v1/mail/status') {
-    const { handleMailStatus } = await import('@modules/doc');
-    await handleMailStatus(req, res);
-    return true;
+  res: http.ServerResponse,
+  providerId: string
+): Promise<void> {
+  let parsed: unknown;
+  try {
+    const body = await readRequestBody(req);
+    parsed = JSON.parse(body);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: { message: 'Invalid JSON body' } }));
+    return;
   }
-  if (method === 'POST' && url === '/v1/mail/config') {
-    const { handleMailConfig } = await import('@modules/doc');
-    await handleMailConfig(req, res);
-    return true;
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    res.writeHead(400, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({ error: { message: 'Request body must be an object' } })
+    );
+    return;
   }
-  if (method === 'GET' && url === '/v1/mail/config') {
-    const { handleMailConfigRead } = await import('@modules/doc');
-    await handleMailConfigRead(req, res);
-    return true;
-  }
-  if (method === 'DELETE' && url === '/v1/mail/config') {
-    const { handleMailConfigDelete } = await import('@modules/doc');
-    await handleMailConfigDelete(req, res);
-    return true;
-  }
-  if (method === 'POST' && url === '/v1/mail/send') {
-    const { handleMailSend } = await import('@modules/doc');
-    await handleMailSend(req, res);
-    return true;
-  }
-  if (method === 'GET' && url.startsWith('/v1/mail/inbox')) {
-    const { handleMailInbox } = await import('@modules/doc');
-    await handleMailInbox(req, res);
-    return true;
-  }
-  if (method === 'GET' && url.startsWith('/v1/mail/search')) {
-    const { handleMailSearch } = await import('@modules/doc');
-    await handleMailSearch(req, res);
-    return true;
-  }
-  if (method === 'GET' && url.startsWith('/v1/mail/sent')) {
-    const { handleMailSent } = await import('@modules/doc');
-    await handleMailSent(req, res);
-    return true;
-  }
-  if (
-    method === 'PATCH' &&
-    url.startsWith('/v1/mail/') &&
-    url.endsWith('/read')
-  ) {
-    const { handleMailPatchRead } = await import('@modules/doc');
-    await handleMailPatchRead(req, res);
-    return true;
-  }
-  if (
-    method === 'DELETE' &&
-    url.startsWith('/v1/mail/') &&
-    url !== '/v1/mail/config'
-  ) {
-    const { handleMailDelete } = await import('@modules/doc');
-    await handleMailDelete(req, res);
-    return true;
-  }
-  if (method === 'POST' && url === '/v1/mail/refresh') {
-    const { handleMailRefresh } = await import('@modules/doc');
-    await handleMailRefresh(req, res);
-    return true;
-  }
-  return false;
-}
 
-/** T3（2026-11-17）：calendar 模块 API（原样搬出；精确匹配在前、带参在后）。 */
-async function dispatchCalendarRoutes(
-  method: string,
-  url: string,
-  req: http.IncomingMessage,
-  res: http.ServerResponse
-): Promise<boolean> {
-  // 精确匹配在前，避免被 startsWith 误匹配
-  if (method === 'GET' && url === '/v1/calendar/status') {
-    const { handleCalendarStatus } = await import('@modules/doc');
-    await handleCalendarStatus(req, res);
-    return true;
+  try {
+    const { clientId, clientSecret, redirectUri, scopes, enabled } =
+      parsed as Record<string, unknown>;
+    const updated = providerStore.updateProvider(providerId, {
+      clientId: clientId as string | undefined,
+      clientSecret: clientSecret as string | undefined,
+      redirectUri: redirectUri as string | undefined,
+      scopes: scopes as string[] | undefined,
+      enabled: enabled as boolean | undefined,
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(updated));
+  } catch (err) {
+    if (
+      err instanceof AppError &&
+      (err.code === 'OAUTH_PROVIDER_UPDATE_INVALID' ||
+        err.code === 'OAUTH_PROVIDER_ENV_READONLY')
+    ) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({ error: { message: err.message, code: err.code } })
+      );
+      return;
+    }
+    sendError(res, err);
   }
-  if (method === 'GET' && url === '/v1/calendar/events') {
-    const { handleCalendarList } = await import('@modules/doc');
-    await handleCalendarList(req, res);
-    return true;
-  }
-  if (method === 'POST' && url === '/v1/calendar/events') {
-    const { handleCalendarAdd } = await import('@modules/doc');
-    await handleCalendarAdd(req, res);
-    return true;
-  }
-  // 新端点：状态更新和超时检测（必须在泛匹配 /v1/calendar/events/ 之前）
-  if (method === 'POST' && url === '/v1/calendar/events/batch-status') {
-    const { handleCalendarBatchStatus } = await import('@modules/doc');
-    await handleCalendarBatchStatus(req, res);
-    return true;
-  }
-  if (method === 'GET' && url === '/v1/calendar/overdue-check') {
-    const { handleCalendarOverdueCheck } = await import('@modules/doc');
-    await handleCalendarOverdueCheck(req, res);
-    return true;
-  }
-  if (
-    method === 'PATCH' &&
-    url.match(/^\/v1\/calendar\/events\/(.+)\/status$/)
-  ) {
-    const { handleCalendarUpdateStatus } = await import('@modules/doc');
-    await handleCalendarUpdateStatus(req, res);
-    return true;
-  }
-  // 带参数匹配在后（export/:id 在 events/:id 之前避免 export 被 events 匹配）
-  if (method === 'GET' && url.startsWith('/v1/calendar/export/')) {
-    const { handleCalendarExport } = await import('@modules/doc');
-    await handleCalendarExport(req, res);
-    return true;
-  }
-  if (method === 'PUT' && url.startsWith('/v1/calendar/events/')) {
-    const { handleCalendarUpdate } = await import('@modules/doc');
-    await handleCalendarUpdate(req, res);
-    return true;
-  }
-  if (method === 'DELETE' && url.startsWith('/v1/calendar/events/')) {
-    const { handleCalendarDelete } = await import('@modules/doc');
-    await handleCalendarDelete(req, res);
-    return true;
-  }
-  if (method === 'GET' && url.startsWith('/v1/calendar/merged')) {
-    const { handleCalendarMerged } = await import('@modules/doc');
-    await handleCalendarMerged(req, res);
-    return true;
-  }
-  return false;
 }

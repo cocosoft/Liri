@@ -1380,6 +1380,7 @@ export class PowerShellTool extends BaseTool {
           commandPreview: command.slice(0, 200),
           replacementCount: integrity.replacementCount,
           damagedStreams: integrity.damagedStreams,
+          replacementSourceAmbiguous: integrity.replacementSourceAmbiguous,
         });
       }
 

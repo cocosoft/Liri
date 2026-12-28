@@ -24,7 +24,10 @@ export const FILE_READ_TOOL_NAMES = [
 ] as const satisfies readonly ToolName[];
 
 /** 搜索类读工具（入参键 = `path` / `searchPath`） */
-export const SEARCH_TOOL_NAMES = ['glob', 'grep'] as const satisfies readonly ToolName[];
+export const SEARCH_TOOL_NAMES = [
+  'glob',
+  'grep',
+] as const satisfies readonly ToolName[];
 
 /** 读类工具并集（"只读调查"判据：全部工具都落在这里 ⇒ 没有产出动作） */
 export const READ_TOOL_NAMES = [

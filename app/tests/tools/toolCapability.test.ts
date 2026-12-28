@@ -11,8 +11,8 @@
  */
 import { describe, expect, it } from 'bun:test';
 
-import { deriveFromLegacyEffects } from '../../src/tools/toolCapability';
-import { BaseTool } from '../../src/tools/BaseTool';
+import { deriveFromLegacyEffects } from '@openliri/tool-base';
+import { BaseTool } from '@openliri/tool-base';
 import { WebFetchTool } from '@openliri/tool-web';
 import {
   findToolsMissingCapability,

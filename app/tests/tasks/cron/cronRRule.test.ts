@@ -15,7 +15,7 @@ import {
   computeNextRruleRun,
   parseRRule,
   RRuleValidationError,
-} from '@modules/tasks/cron/rrule';
+} from '@openliri/tasks/cron/rrule';
 
 const dir = mkdtempSync(join(tmpdir(), 'cron-rrule-'));
 let seq = 0;

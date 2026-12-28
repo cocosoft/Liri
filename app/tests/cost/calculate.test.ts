@@ -24,7 +24,7 @@ import {
   extractDeepSeekUsage,
   extractUsage,
   extractUsageFromResponse,
-} from '../../src/ai/tokenizer/UsageExtractor';
+} from '@modules/tokenBudget/tokenizer/UsageExtractor';
 
 // ============================================================
 // pricingSafety 测试

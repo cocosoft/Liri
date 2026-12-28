@@ -1,8 +1,8 @@
 {
   "version": 1,
   "scope": "app/src/ink",
-  "generatedAt": "2026-12-12",
-  "baselineCommit": "c4511de49",
+  "generatedAt": "2026-12-28",
+  "baselineCommit": "4b23c7c46",
   "upstream": {
     "lineage": "ink 5–6 代际源码派生（具体 major 与 tag 未确证）",
     "installedReference": "ink@7.0.0（app/node_modules，传递依赖，仅作同名率参照）",
@@ -12,10 +12,10 @@
     "mergeGuidance": "升级前先跑本脚本得到「相对基线的新增/修改/删除 + 行数差」，再对照上游**同代际**（5–6）同名文件人工判定；不要按 7.x/8.x 的目录结构合并（输入层与行更新模块已改名重构）"
   },
   "summary": {
-    "files": 152,
-    "lines": 24623,
-    "bytes": 1163564,
-    "largest": "app/src/ink/ink/ink.tsx"
+    "files": 137,
+    "lines": 24990,
+    "bytes": 996120,
+    "largest": "app/src/ink/ink/components/App.tsx"
   },
   "files": {
     "app/src/ink/index.ts": {
@@ -32,11 +32,6 @@
       "sha256": "14ef283cbf555535f2359fedf556f8a83bf8c1ddf0a87028bab92357357d165b",
       "lines": 142,
       "bytes": 4404
-    },
-    "app/src/ink/ink/clearTerminal.ts": {
-      "sha256": "20512e1f560c84fb2a62eff9d435b1d4d49933a41e30d5d5dddf279d61c2021a",
-      "lines": 78,
-      "bytes": 2040
     },
     "app/src/ink/ink/colorize.ts": {
       "sha256": "973edc108373af373589d1525fce68bd7e02f0ad6c067f3371475aa08a5eb11d",
@@ -74,9 +69,9 @@
       "bytes": 1396
     },
     "app/src/ink/ink/components/ClockContext.tsx": {
-      "sha256": "9e8b404f555d8cd8e06caa19ac3c576708a0216a386e4fe728f8f4b3055be98c",
-      "lines": 118,
-      "bytes": 12180
+      "sha256": "dcd19d5741db6e520b1f5dccaafa396564607284df78bb71b660ef80a9a0ade9",
+      "lines": 132,
+      "bytes": 12637
     },
     "app/src/ink/ink/components/CursorDeclarationContext.ts": {
       "sha256": "8dcba899c1cb4c2cc1ee928ee2d8637fa2b16020e91e2484ed456f63e99c23c1",
@@ -94,14 +89,14 @@
       "bytes": 15783
     },
     "app/src/ink/ink/components/Form.tsx": {
-      "sha256": "3cafabe9a300265a2d3e31be8803884d4adeb89ffd1dfdbcbce3132c7f5489d2",
-      "lines": 125,
-      "bytes": 3270
+      "sha256": "d2e3f04bf4cc1a0505a4127f7b1515cc5a106e9fe0159a8867f36f754484cede",
+      "lines": 181,
+      "bytes": 4486
     },
     "app/src/ink/ink/components/Link.tsx": {
-      "sha256": "4c1191afc6a6479a31e70ac5dc2a8db91ec77d097c787ead7434d5eeb12f45e5",
-      "lines": 44,
-      "bytes": 3591
+      "sha256": "dec905fdbdeae1d0402058486861d9e49e91eccdd3e41c5e8b8df55284ab78ec",
+      "lines": 100,
+      "bytes": 5138
     },
     "app/src/ink/ink/components/Modal.tsx": {
       "sha256": "87b40dabe733c02e9b7abe7dcac983573613312182a759d5efe459fcac4d7d3b",
@@ -183,11 +178,6 @@
       "lines": 126,
       "bytes": 4904
     },
-    "app/src/ink/ink/cursor.ts": {
-      "sha256": "0872ffd851cbe989a3cedcad40c5456d05328c99442c88d75127bb764c7d7002",
-      "lines": 10,
-      "bytes": 168
-    },
     "app/src/ink/ink/devtools.ts": {
       "sha256": "649a35323bd4028fe4678269464c078ad007b8fe08e6c3027ba8ba6019da5aad",
       "lines": 6,
@@ -199,9 +189,9 @@
       "bytes": 1696
     },
     "app/src/ink/ink/dom.ts": {
-      "sha256": "609517c0f0b0ede1495566ad25c8993b3277e3be2b32c5ffe62a8031193896d5",
-      "lines": 482,
-      "bytes": 15063
+      "sha256": "5c096fab9a642c3ae96005b6dc85cb12c10afc530effdf99c76142f19390ea43",
+      "lines": 578,
+      "bytes": 17336
     },
     "app/src/ink/ink/drain-stdin.ts": {
       "sha256": "21697058b8afc082bffaa692cc2c1853eac3777c8dfa9c31a3b16b871c9b1249",
@@ -224,9 +214,9 @@
       "bytes": 1136
     },
     "app/src/ink/ink/events/event-handlers.ts": {
-      "sha256": "5b31759fbdc490924efc9a6cf8876c0ce7637318a8a125fb6d4f41d7a28ef673",
-      "lines": 74,
-      "bytes": 2230
+      "sha256": "ddda616ad0014d440f56834d872c37f435ecd41d3bbd6a2b689a2bb12d8e049a",
+      "lines": 98,
+      "bytes": 2787
     },
     "app/src/ink/ink/events/event.ts": {
       "sha256": "327f89820b3b6a6ef1ce711bcaeeb39444c3ac09d83fcf9cb771a16abe512070",
@@ -263,15 +253,10 @@
       "lines": 195,
       "bytes": 5556
     },
-    "app/src/ink/ink/frame-types.ts": {
-      "sha256": "3f9bebeae955b14ef3d5d2750846395574bc07cb5bdb782b2fb4d3dffa85bb12",
-      "lines": 26,
-      "bytes": 751
-    },
     "app/src/ink/ink/frame.ts": {
-      "sha256": "c71f3879c5ac0cadcde0a92b091f3ffed6cc2f959cfe644267ebcd18e58e755f",
-      "lines": 134,
-      "bytes": 4390
+      "sha256": "54a0dd1d27c88be71fb0299787cc5b15268b2d600b9fe075deb85c2815e235f5",
+      "lines": 143,
+      "bytes": 4516
     },
     "app/src/ink/ink/get-max-width.ts": {
       "sha256": "5e29d20f791e4b771b6b09ae0b2f990e09f26923afe0c8e56d51f6206b1e3201",
@@ -294,9 +279,9 @@
       "bytes": 1291
     },
     "app/src/ink/ink/hooks/use-animation-frame.ts": {
-      "sha256": "5380e010dba0f840c631041cc3e67858dff3fc510ca21ba1c472ad3f4ea899a5",
-      "lines": 58,
-      "bytes": 1949
+      "sha256": "1acc3fb78d10494d54262d489713adf3d6bf2677cf899854d1e1a74d2e991d63",
+      "lines": 158,
+      "bytes": 5822
     },
     "app/src/ink/ink/hooks/use-app.ts": {
       "sha256": "5a11d7206dab65d36c1292cb778a86249760e6e490d87797bc3e2abf79d69dc1",
@@ -338,20 +323,10 @@
       "lines": 73,
       "bytes": 2191
     },
-    "app/src/ink/ink/hooks/use-terminal-focus.ts": {
-      "sha256": "abb7a6a8acfaa7e089daaa620cc89aee58388e4e974180e90215f68c228ce2ce",
-      "lines": 17,
-      "bytes": 560
-    },
     "app/src/ink/ink/hooks/use-terminal-title.ts": {
       "sha256": "6f53ec86fd9ab8edc7d805160353bafc86496c8a93aee216e33d948706538935",
       "lines": 32,
       "bytes": 1030
-    },
-    "app/src/ink/ink/hooks/use-terminal-viewport.ts": {
-      "sha256": "0f7262fb50483ce401589d29b1b6225856d8d2769561d84e221a3af424f68872",
-      "lines": 97,
-      "bytes": 4007
     },
     "app/src/ink/ink/hooks/useApp.ts": {
       "sha256": "7dc1c385d6caac716ae77d7c6b4c28632041f7cb771c88e6519215662a113b10",
@@ -384,14 +359,19 @@
       "bytes": 2029
     },
     "app/src/ink/ink/ink.tsx": {
-      "sha256": "e3bcd5315dd41ceef31b968425dbdc9a35939c14416bdaea1526dc9c8e27a696",
-      "lines": 1792,
-      "bytes": 243224
+      "sha256": "c2238d5d56afb9011f014c3fbd2844af25f3acaad3c04c30dbe3413cbe9f27fe",
+      "lines": 744,
+      "bytes": 26923
     },
-    "app/src/ink/ink/Input.tsx": {
-      "sha256": "8436115f7b938a8ab9398bec3722fcbf4f068ab703a572eea7ad0a5ee4fcc14e",
-      "lines": 59,
-      "bytes": 1291
+    "app/src/ink/ink/inkBase.ts": {
+      "sha256": "25e8f17659dd21f6a1649c8bc79237cd7c8ece3451f098d21ac6a61cdde1e9e3",
+      "lines": 430,
+      "bytes": 16159
+    },
+    "app/src/ink/ink/inkRenderSelectionBase.ts": {
+      "sha256": "813ec7b2ad494e7d184dec76f05b54cd70371fda32f2981b7b56d8334f701d3c",
+      "lines": 782,
+      "bytes": 29808
     },
     "app/src/ink/ink/instances.ts": {
       "sha256": "b6bfb646f8d591171eebff013233c59e78c7fa0dfdf21ed0477d5a0bb207079f",
@@ -402,11 +382,6 @@
       "sha256": "d8bd3377733f0da50cdee28e0eb8d55d2b0c99248651d1011f85090c16d71cef",
       "lines": 21,
       "bytes": 392
-    },
-    "app/src/ink/ink/layout/engine.ts": {
-      "sha256": "801503e332a79c7102e844c519da05f48ea5f4066092d1e88fa657ed3695d002",
-      "lines": 7,
-      "bytes": 180
     },
     "app/src/ink/ink/layout/geometry.ts": {
       "sha256": "87221aba871701adc4be5ef661faa21af43855a09ad9d61d23603c1531643b01",
@@ -429,19 +404,14 @@
       "bytes": 1390
     },
     "app/src/ink/ink/log-update.ts": {
-      "sha256": "4654d05ded710f0d83c3e012b321169c2188c7f6950194826aa8f6de0892706a",
+      "sha256": "f60342979653a28b090056e9fa25077fcab522d9f15d06d87e82d3fe9ca3bbc1",
       "lines": 779,
-      "bytes": 27493
+      "bytes": 27503
     },
     "app/src/ink/ink/measure-element.ts": {
       "sha256": "abbc52649484bb0897872ee34f94680cffd2b023dba1e566781aa69e4d793abc",
       "lines": 24,
       "bytes": 425
-    },
-    "app/src/ink/ink/measure-text.ts": {
-      "sha256": "9f70445d1a70f0e096bb363b374520b4ec39070a59858d75b051fed877c446f6",
-      "lines": 50,
-      "bytes": 1172
     },
     "app/src/ink/ink/node-cache.ts": {
       "sha256": "58acd5b1520c38221fddb5cc9ca8e729561217f12c1a7aa6972c8d64592dc0c4",
@@ -454,19 +424,14 @@
       "bytes": 2612
     },
     "app/src/ink/ink/output.ts": {
-      "sha256": "aca70390210c5c2c1c7af649c141163150de6ff547c33a34f77a9bade1d1ba73",
+      "sha256": "6558e26c7ede33cd9b52b67e8fc0bf6daa2d9adc396d052d92095d5f4731b416",
       "lines": 732,
-      "bytes": 24178
+      "bytes": 24188
     },
     "app/src/ink/ink/parse-keypress.ts": {
       "sha256": "01f5b48b569a31b25c39db5e81ba6afe88a5826989cdcf469dbc5e8f6c5e40cc",
       "lines": 214,
       "bytes": 3985
-    },
-    "app/src/ink/ink/paste-event.ts": {
-      "sha256": "55b34b60f35998430ce0eebd987bdea86b84c687338b37fd646a5228a31e97f4",
-      "lines": 16,
-      "bytes": 413
     },
     "app/src/ink/ink/reconciler.ts": {
       "sha256": "4dabd576f513e8a6b1617a5d691d5fa986892f8022e818bfc824b000900dd107",
@@ -479,24 +444,29 @@
       "bytes": 6712
     },
     "app/src/ink/ink/render-node-to-output.ts": {
-      "sha256": "3027b30c9b795d90fb645cbacb1a9786529f9ff58d4a281f90d82ec081bbb88a",
-      "lines": 1467,
-      "bytes": 63769
+      "sha256": "f392617e9af5ab40957b9446cf9b935814be120d2db68621237b3731ecf2790a",
+      "lines": 395,
+      "bytes": 14963
     },
     "app/src/ink/ink/render-to-screen.ts": {
-      "sha256": "e3db9e5837e5782db6e7ff6e89c8d5669ccbb8c25d9b3e0f9efd47f1f5fe2edb",
+      "sha256": "2cac2c6d7fc7ba5fe64c49e2833ccb58ddd5bcb552fdbcca3dc237bb22dcbd95",
       "lines": 228,
-      "bytes": 8326
+      "bytes": 8336
     },
     "app/src/ink/ink/renderer.ts": {
       "sha256": "1ba35172832309891a3af7333dd9188425c867e03853fea97b3f1b4509e4ad17",
       "lines": 180,
       "bytes": 7720
     },
-    "app/src/ink/ink/resize-event.ts": {
-      "sha256": "adb144fb17b234dfb4fbbcbd023a62dc06b00bd02ffc9f19fcdf5d09b8c2deac",
-      "lines": 12,
-      "bytes": 323
+    "app/src/ink/ink/renderInkBox.ts": {
+      "sha256": "699f057800b58eaf9abc2d0fd0aa5519183345347c8d3546089f2d0c7ed85add",
+      "lines": 645,
+      "bytes": 28966
+    },
+    "app/src/ink/ink/renderNodeSupport.ts": {
+      "sha256": "321b475301b02e45a49f86a27b3680faf32c99f6d25705ef519bab99cef1c4d4",
+      "lines": 584,
+      "bytes": 21919
     },
     "app/src/ink/ink/root.ts": {
       "sha256": "6a798b8fc1ff80eaec509fe9b9539970bb18a86c602339e1a75365897d9c5890",
@@ -504,9 +474,19 @@
       "bytes": 4655
     },
     "app/src/ink/ink/screen.ts": {
-      "sha256": "74da39d5eba5ccdfed55293bc770f98d5f6578d8df2e406ca2a9a7d1942b5be2",
-      "lines": 1488,
-      "bytes": 49756
+      "sha256": "01d18d4fc59b417a350d3c5b657e1d53908c00e5278363b2df284aeb4860bcd9",
+      "lines": 423,
+      "bytes": 10873
+    },
+    "app/src/ink/ink/screenModel.ts": {
+      "sha256": "eab0632e60e02e8c7d8369d32f53ddb926398d8efee657fcdccd59a14bdb7951",
+      "lines": 431,
+      "bytes": 16514
+    },
+    "app/src/ink/ink/screenOperations.ts": {
+      "sha256": "9412c27efa78442857a3c58b1fa9efd52749572386ce7362d51228d1783b88a8",
+      "lines": 701,
+      "bytes": 24387
     },
     "app/src/ink/ink/searchHighlight.ts": {
       "sha256": "178cc991a5d139d26b9681830f3d9ba7e20ff191b90122a7811810682d6ae6ed",
@@ -518,10 +498,15 @@
       "lines": 99,
       "bytes": 3933
     },
+    "app/src/ink/ink/selection-movement.ts": {
+      "sha256": "ea741fe23bb5c34adce4f13ae274a94b4a7688651d65d25a64d8802cecdaa365",
+      "lines": 581,
+      "bytes": 24091
+    },
     "app/src/ink/ink/selection.ts": {
-      "sha256": "795bbaa6b03da4533971aa4f040e5ca0ea124e258ed96b6847b9395533ead435",
-      "lines": 922,
-      "bytes": 35233
+      "sha256": "e394de1aca2ca93fba4aa45eae25b13d24a91fa7a3142f6d869722644b67cdbb",
+      "lines": 366,
+      "bytes": 11855
     },
     "app/src/ink/ink/squash-text-nodes.ts": {
       "sha256": "f8ffe79abfe3db1061d1952e4733305e03db0deda7f95c27bb7f92cb4e741659",
@@ -543,16 +528,6 @@
       "lines": 772,
       "bytes": 20452
     },
-    "app/src/ink/ink/supports-hyperlinks.ts": {
-      "sha256": "18f9c9fa7f7afd1083d5aa4bf0cf1c4e2bb2ee4365c038944a083a133f45272b",
-      "lines": 58,
-      "bytes": 1611
-    },
-    "app/src/ink/ink/tabstops.ts": {
-      "sha256": "1e9e63780046f17a6efda1f73906df25c6372df2df95188e1947c6df8490c62e",
-      "lines": 47,
-      "bytes": 1131
-    },
     "app/src/ink/ink/terminal-focus-state.ts": {
       "sha256": "9a303a6c82adc7ca1af586720843896dc443a9d2ae14bcdecbfd4a6d10a7951b",
       "lines": 48,
@@ -564,9 +539,9 @@
       "bytes": 8483
     },
     "app/src/ink/ink/terminal.ts": {
-      "sha256": "2de261b157085b40955102416ddac1927367f001abd9aed2be662480fc87075a",
-      "lines": 254,
-      "bytes": 8582
+      "sha256": "21e2c4dbac12c97154937e91bbd96f975809ba4efcfc5d25ea278e839fc756cf",
+      "lines": 356,
+      "bytes": 11183
     },
     "app/src/ink/ink/termio/ansi.ts": {
       "sha256": "7425637fd0bed4e3748b691c570c4fdc5cdcfcb7d11648a81c7b6197e3ad1c5d",
@@ -583,20 +558,15 @@
       "lines": 61,
       "bytes": 1951
     },
-    "app/src/ink/ink/termio/esc.ts": {
-      "sha256": "725b76b6ae3b6cbd830f9c82e793d5fb5a53b90763046eae34730d1ac74baf31",
-      "lines": 68,
-      "bytes": 1456
-    },
     "app/src/ink/ink/termio/osc.ts": {
-      "sha256": "d2f9c3ac13d2c3a35c995c6353b1f7ec78360f65dd4674631ad3ff43b32387b6",
-      "lines": 512,
-      "bytes": 17213
+      "sha256": "be0cf12e6d4b41f24241eab5ebbf689fb6e2644742bf56486c756cf01157bacb",
+      "lines": 539,
+      "bytes": 17951
     },
     "app/src/ink/ink/termio/parser.ts": {
-      "sha256": "1c966992aaead1b37588da11012a0620f3c2ba4da70e7fcbd31c81bb273bf331",
-      "lines": 417,
-      "bytes": 12474
+      "sha256": "97c82fe20fb63c65a344c2f3c1a118933bb601b01c71c5b93601033a9be6d7f0",
+      "lines": 485,
+      "bytes": 13920
     },
     "app/src/ink/ink/termio/sgr.ts": {
       "sha256": "98a9800eb780e40343ecaf89c429cbab807407201bd360a9bbe10e6dff510511",
@@ -634,9 +604,9 @@
       "bytes": 4291
     },
     "app/src/ink/ink/warn.ts": {
-      "sha256": "c306dc029d108b05491a4ea3236e4f945fc34d704abf4de42e2c78953fc9b5c9",
+      "sha256": "95cc2cdc6309f8d44fc585b853ed123d9e7e335ff397c10f4693855aaa00017a",
       "lines": 10,
-      "bytes": 299
+      "bytes": 309
     },
     "app/src/ink/ink/widest-line.ts": {
       "sha256": "a9b48b73fa51eda8a1a79107e0b930a20009cd73ca4755c80b236e450a49bb64",
@@ -644,14 +614,9 @@
       "bytes": 452
     },
     "app/src/ink/ink/wrap-text.ts": {
-      "sha256": "a2854432068d0618a7c64717e82b3ba2a1575b546b5a7411a1dd9807ebc0ca04",
-      "lines": 75,
-      "bytes": 1826
-    },
-    "app/src/ink/ink/wrapAnsi.ts": {
-      "sha256": "936a60f97a45c70ee0db38466ec6f5b6a3c45593e22434f337fbe3b2475fd990",
-      "lines": 22,
-      "bytes": 393
+      "sha256": "a2b7a6363a2108609ee60173eb07ed0be3c5963c7c052d0476d0445ba0078c82",
+      "lines": 96,
+      "bytes": 2178
     },
     "app/src/ink/ink/writeClip.ts": {
       "sha256": "dad8883e16c283e9aaca55421ad2222be0bfd5a327beb1068d2357718b2d8814",
@@ -663,15 +628,10 @@
       "lines": 55,
       "bytes": 2299
     },
-    "app/src/ink/repl/CompanionSprite.tsx": {
-      "sha256": "6a7be560aec21e14e5b9e6ce2aaaa01ca6e37a216c80879342d4c59a67d20042",
-      "lines": 62,
-      "bytes": 1249
-    },
     "app/src/ink/repl/ConversationArea.tsx": {
-      "sha256": "f2459df29d56ba8d161cc2e6bad863d691ffbf76f2ab486cd552fb19650f6a8b",
-      "lines": 158,
-      "bytes": 4535
+      "sha256": "d15e65ee958e430fa43ae024a0a260b5fbb52d0d010e958e0f1ddf0a7141fd30",
+      "lines": 320,
+      "bytes": 8538
     },
     "app/src/ink/repl/Header.tsx": {
       "sha256": "cbae22f28ca9fd1f2e7e259527524056b46527986dda7ed48cd2b97bfab74d21",
@@ -694,9 +654,9 @@
       "bytes": 3685
     },
     "app/src/ink/repl/ReplApp.tsx": {
-      "sha256": "283fd7e7172486d4e7cc634ddb5901484af80fd354edb90b9c98b1bbcdb0d33a",
-      "lines": 506,
-      "bytes": 17359
+      "sha256": "77831e6b991aba53579dce18282e65e5c54bd1aba29c16d87920930bf28a6b3e",
+      "lines": 593,
+      "bytes": 19395
     },
     "app/src/ink/repl/slashRoutes.ts": {
       "sha256": "0dc9ba2624eacb56c354d3e054f5ff59e5b47b84c185d4505f3d15ebe342adc4",
@@ -708,25 +668,10 @@
       "lines": 74,
       "bytes": 2325
     },
-    "app/src/ink/repl/StatusFloatingBar.tsx": {
-      "sha256": "64f834199f8c15d3cbea35df3b65e9aa0a85488a06b64211267e14e8f3d02993",
-      "lines": 92,
-      "bytes": 2216
-    },
-    "app/src/ink/repl/StreamingMessage.tsx": {
-      "sha256": "8cd476bc79b6bf5820170e8a48dbb7a388fe0b24696bcef9a7a7ed3f50841f9e",
-      "lines": 28,
-      "bytes": 688
-    },
     "app/src/ink/repl/toolCallCards.ts": {
       "sha256": "495a95b7a5662797ec32f5397c270dc48ffa04a104b746312922f9c49bf7b092",
       "lines": 49,
       "bytes": 2094
-    },
-    "app/src/ink/repl/ToolCallPanel.tsx": {
-      "sha256": "85bae4c5c34dc6d368a4d0f9f3586199b36f21e9c120f3e69f626921b78ce974",
-      "lines": 82,
-      "bytes": 2521
     },
     "app/src/ink/repl/toolResultPreview.ts": {
       "sha256": "cb6f86ac319452778350aa30a7e8aa697dda32195d8ccb6371a9af1ee1e7608d",
@@ -738,11 +683,6 @@
       "lines": 128,
       "bytes": 4031
     },
-    "app/src/ink/utils/debug.ts": {
-      "sha256": "b92cd6f1044b9906065ce5db89beb1c036c58a03f7dc58384fb7f853b0a16e54",
-      "lines": 2,
-      "bytes": 63
-    },
     "app/src/ink/utils/env.ts": {
       "sha256": "ba39b405ecd7fcf78f19b902e63a602b3c93473da1bd32dd600448b19c7a5323",
       "lines": 2,
@@ -753,25 +693,10 @@
       "lines": 13,
       "bytes": 426
     },
-    "app/src/ink/utils/execFileNoThrow.ts": {
-      "sha256": "4a9f6cea2b8e827adec7e8ab3c70ae84c5e995bdbff85571ff9ab98e442df2b2",
-      "lines": 29,
-      "bytes": 804
-    },
-    "app/src/ink/utils/intl.ts": {
-      "sha256": "4146209ddbfb3b6872da547850f269d769a7756e3dda2572138fb24f1263fad9",
-      "lines": 4,
-      "bytes": 128
-    },
     "app/src/ink/utils/log.ts": {
-      "sha256": "13931df44924c53c32963dfbf1ba694db969c46711cf8f93f8b52b700919d342",
+      "sha256": "a85e291a5c03d76f47ff68cc63e6407f417167423db1a20e88bc39edc8004a78",
       "lines": 9,
-      "bytes": 296
-    },
-    "app/src/ink/utils/semver.ts": {
-      "sha256": "9e50549d2759a9b6c5302dcf30732a5ac1bd706fcfd390be8a7f36a6b4af1d7d",
-      "lines": 2,
-      "bytes": 37
+      "bytes": 313
     },
     "app/src/ink/utils/sliceAnsi.ts": {
       "sha256": "530b6a59599476456271d83b3fffab57c7b2ce486ffa3ecf0919e83e9c79f342",

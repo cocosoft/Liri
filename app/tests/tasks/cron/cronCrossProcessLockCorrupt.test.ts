@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'bun:test';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { dirname } from 'path';
-import { createCronLock } from '@modules/tasks/CrossProcessLock';
+import { createCronLock } from '@openliri/tasks/CrossProcessLock';
 
 describe('CrossProcessLock 损坏锁文件恢复', () => {
   it('空字符串/非法内容锁文件被清理后 tryAcquire 成功', () => {

@@ -41,7 +41,7 @@ import {
 } from '../src/tools/utils/ToolManagerUtils';
 import { deriveToolRiskClass } from '../src/tools/toolRiskClass';
 import { resolveToolEffect } from '../src/tools/toolEffects';
-import { BaseTool } from '../src/tools/BaseTool';
+import { BaseTool } from '@openliri/tool-base';
 import { TOOL_NAME_CONSTANTS } from '../src/tools/toolNameConstants';
 import {
   getCapabilityPackOf,

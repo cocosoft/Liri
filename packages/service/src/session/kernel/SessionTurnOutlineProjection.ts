@@ -177,8 +177,7 @@ export function deriveSessionTurnOutline(
         (assistantTextByTurn.get(currentTurnKey) ?? '') + content
       );
     } else if (ev.type === 'turn/end') {
-      const turnNo =
-        typeof data.turn === 'number' ? data.turn : currentTurnKey;
+      const turnNo = typeof data.turn === 'number' ? data.turn : currentTurnKey;
       const target = byTurn.get(turnNo) ?? current;
       if (!target) continue;
       target.endSeq = ev.seq;

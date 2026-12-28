@@ -21,6 +21,7 @@ function countOccurrences(haystack: string, needle: string): number {
 }
 
 const CORE_API = 'app/src/runtime/api/CoreAPI.ts';
+const CORE_API_TYPES = 'app/src/runtime/api/coreApiTypes.ts';
 // 2026-12-01（packages 独立化 P2）：流式契约 / 统一消息模型下沉 `shared/types/*`
 // ⇒ 真源断言读共享契约（app 门面与 service 出口均只剩 re-export）。
 const CHAT_STREAM_CONTRACT = 'shared/types/chat-stream.ts';
@@ -57,7 +58,7 @@ describe('工具调用状态单源守卫（阶段 2.1/2.2）', () => {
       0
     );
 
-    const facade = read(CORE_API);
+    const facade = read(CORE_API) + read(CORE_API_TYPES);
     expect(facade).toContain("from '@shared/types/chat-stream'");
     // 旧的独立字面量联合与裸值写法均不得回流
     expect(countOccurrences(facade, "status?: 'running'")).toBe(0);

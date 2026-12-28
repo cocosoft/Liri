@@ -28,7 +28,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 import { PassThrough } from 'node:stream';
-import { startLspSidecar } from '../../../src/tools/sidecar/lspSidecar';
+import { startLspSidecar } from '@openliri/tool-runtime/sidecar/lspSidecar';
 import {
   SIDECAR_IPC_PROTOCOL_VERSION,
   decodeFrame,

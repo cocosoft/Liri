@@ -14,6 +14,10 @@ import type {
 import { normalizeToolResultImages } from "@/utils/toolResultImages";
 import { readGroupedToolResults } from "@/utils/groupedToolResults";
 import {
+  isCompactionSummaryMessage,
+  isSnipBoundaryMessage,
+} from "@/utils/messageBoundaryTags";
+import {
   addFilePathsFromBlocks,
   isSameSessionFilePath,
 } from "./chat-file.slice";
@@ -666,7 +670,13 @@ export function setMessagesImpl(
       if (
         lastMsg &&
         lastMsg.role === "assistant" &&
-        // N-5：端点态（暂停/失败/空输出/中止）各自成气泡，不与相邻片段合并
+        // 2026-12-27：压缩摘要/裁剪边界是模型输入边界，不并入相邻 assistant 气泡
+        // （否则 compacted_ id 与 metadata.compactionSummary 丢失，摘要气泡退化为普通文本）
+        !isCompactionSummaryMessage(lastMsg) &&
+        !isCompactionSummaryMessage(msg) &&
+        !isSnipBoundaryMessage(lastMsg) &&
+        !isSnipBoundaryMessage(msg) &&
+        // N-5：端点态（暂停/失败/空输出/中止）互相不合并，各自成气泡
         !lastAssistantWasTerminal &&
         !terminal &&
         // 带 blocksOffset 的消息是传输层裁剪过的分页消息：合并会拼接不同消息的

@@ -3,10 +3,10 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**477** ｜ 后端路径：**585**
+> 客户端端点：**494** ｜ 后端路径：**563**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
-## 客户端端点（477）
+## 客户端端点（494）
 
 | key | 路径 |
 |---|---|
@@ -91,6 +91,8 @@
 | `diagnostics.base` | `/v1/diagnostics` |
 | `diagnostics.exportZip` | `/v1/diagnostics/export` |
 | `sandbox.probe` | `/v1/diagnostics/sandbox/probe` |
+| `directoryPicker.list` | `/v1/directory-picker/list` |
+| `directoryPicker.mkdir` | `/v1/directory-picker/mkdir` |
 | `doc.delete` | `/v1/doc/delete` |
 | `doc.download` | `/v1/doc/download` |
 | `doc.edit` | `/v1/doc/edit` |
@@ -194,6 +196,8 @@
 | `mcp.marketplaceServerInstall` | `/v1/mcp/marketplace/servers/%3Ap/install` |
 | `mcp.marketplaceServerToggle` | `/v1/mcp/marketplace/servers/%3Ap/toggle` |
 | `mcp.marketplaceServerUninstall` | `/v1/mcp/marketplace/servers/%3Ap/uninstall` |
+| `mcp.servers` | `/v1/mcp/servers` |
+| `mcp.serverConfigUpdate` | `/v1/mcp/servers/%3Ap/config` |
 | `mcp.serverVerify` | `/v1/mcp/servers/%3Ap/verify` |
 | `mcp.tools` | `/v1/mcp/tools` |
 | `mcp.toolToggle` | `/v1/mcp/tools/%3Ap/toggle` |
@@ -237,6 +241,7 @@
 | `monitor.alerts` | `/v1/monitor/alerts` |
 | `monitor.acknowledgeAlert` | `/v1/monitor/alerts/:p/acknowledge` |
 | `monitor.logs` | `/v1/monitor/logs` |
+| `monitor.logsCleanup` | `/v1/monitor/logs/cleanup` |
 | `monitor.logsDiagnostics` | `/v1/monitor/logs/diagnostics` |
 | `monitor.logsExport` | `/v1/monitor/logs/export` |
 | `monitor.logsStream` | `/v1/monitor/logs/stream` |
@@ -282,6 +287,7 @@
 | `plugins.marketplacePending` | `/v1/plugins/marketplace/pending` |
 | `plugins.marketplacePlugin` | `/v1/plugins/marketplace/plugins/%3Ap` |
 | `plugins.marketplacePluginCapabilities` | `/v1/plugins/marketplace/plugins/%3Ap/capabilities` |
+| `plugins.marketplacePluginConfig` | `/v1/plugins/marketplace/plugins/%3Ap/config` |
 | `plugins.marketplacePluginInstall` | `/v1/plugins/marketplace/plugins/%3Ap/install` |
 | `plugins.marketplacePluginUninstall` | `/v1/plugins/marketplace/plugins/%3Ap/uninstall` |
 | `plugins.marketplaceSearch` | `/v1/plugins/marketplace/search` |
@@ -289,6 +295,9 @@
 | `pricing.byId` | `/v1/pricing/%3Ap` |
 | `project.base` | `/v1/projects` |
 | `project.byId` | `/v1/projects/:p` |
+| `project.items` | `/v1/projects/:p/items` |
+| `project.itemById` | `/v1/projects/:p/items/undefined` |
+| `project.worktrees` | `/v1/projects/:p/worktrees` |
 | `providers.base` | `/v1/providers` |
 | `providers.byIdEncoded` | `/v1/providers/%3Ap` |
 | `providers.models` | `/v1/providers/%3Ap/models` |
@@ -341,6 +350,7 @@
 | `session.turnOutline` | `/v1/sessions/:p/turn-outline` |
 | `session.unarchive` | `/v1/sessions/:p/unarchive` |
 | `session.workspace` | `/v1/sessions/:p/workspace` |
+| `session.workspaceFiles` | `/v1/sessions/:p/workspace-files/undefined` |
 | `session.sessionAttachments` | `/v1/sessions/%3Ap/attachments` |
 | `session.sessionAttachment` | `/v1/sessions/%3Ap/attachments/undefined/undefined` |
 | `session.eventsExport` | `/v1/sessions/%3Ap/events/export` |
@@ -351,11 +361,16 @@
 | `session.messagesEncoded` | `/v1/sessions/%3Ap/messages` |
 | `session.messagesTruncateEncoded` | `/v1/sessions/%3Ap/messages/truncate` |
 | `session.messageBlocks` | `/v1/sessions/%3Ap/messages/undefined/blocks` |
+| `session.recoverStale` | `/v1/sessions/%3Ap/recover-stale` |
 | `session.recoveryDecision` | `/v1/sessions/%3Ap/recovery-decision` |
+| `session.restoreFromTrash` | `/v1/sessions/%3Ap/restore` |
 | `session.revertTurn` | `/v1/sessions/%3Ap/revert-turn` |
 | `session.searchOccurrences` | `/v1/sessions/%3Ap/search/occurrences` |
 | `session.sideChat` | `/v1/sessions/%3Ap/side-chat` |
+| `session.sideChatArchiveUnused` | `/v1/sessions/%3Ap/side-chat/archive-if-unused` |
 | `session.sessionTelemetry` | `/v1/sessions/%3Ap/telemetry` |
+| `session.timeline` | `/v1/sessions/%3Ap/timeline` |
+| `session.generateTitle` | `/v1/sessions/%3Ap/title` |
 | `session.sessionAttachmentOwners` | `/v1/sessions/attachments/owners` |
 | `session.batchDelete` | `/v1/sessions/batch-delete` |
 | `session.current` | `/v1/sessions/current` |
@@ -367,6 +382,8 @@
 | `session.sessionReferenceContext` | `/v1/sessions/references/context` |
 | `session.resolveSessionReferences` | `/v1/sessions/references/resolve` |
 | `session.allEventsSearch` | `/v1/sessions/search/events` |
+| `session.allEventsSearchStream` | `/v1/sessions/search/events/stream` |
+| `session.trash` | `/v1/sessions/trash` |
 | `settings.soul` | `/v1/settings/soul` |
 | `settings.tools` | `/v1/settings/tools` |
 | `settings.toolSurface` | `/v1/settings/toolSurface` |
@@ -488,7 +505,7 @@
 | `workspace.teamMemberById` | `/v1/workspaces/:p/teams/undefined/members/undefined` |
 | `workspace.teamMemberRole` | `/v1/workspaces/:p/teams/undefined/members/undefined/role` |
 
-## 后端路由（585）
+## 后端路由（563）
 
 | 路径 | 方法 | 路由来源 |
 |---|---|---|
@@ -526,19 +543,12 @@
 | `/v1/auth/register` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
 | `/v1/auto-reply/rules` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/config-skills-routes.ts` |
 | `/v1/auto-reply/rules/:p` | `DELETE`, `PUT` | `app/src/infrastructure/http/handlers/routes/config-skills-routes.ts` |
-| `/v1/autonomy/status` | `GET` | `app/src/infrastructure/http/handlers/routes/cockpit-routes.ts` |
-| `/v1/background/status` | `GET` | `app/src/infrastructure/http/handlers/routes/buddy-routes.ts` |
-| `/v1/buddy/companion` | `GET`, `PATCH` | `app/src/infrastructure/http/handlers/routes/buddy-routes.ts` |
-| `/v1/buddy/dreams` | `GET` | `app/src/infrastructure/http/handlers/routes/buddy-routes.ts` |
-| `/v1/buddy/interact` | `POST` | `app/src/infrastructure/http/handlers/routes/buddy-routes.ts` |
-| `/v1/buddy/stats` | `GET` | `app/src/infrastructure/http/handlers/routes/buddy-routes.ts` |
-| `/v1/calendar/events` | `DELETE`, `GET`, `POST`, `PUT` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/calendar/events/:p/status` | — | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/calendar/events/batch-status` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/calendar/export` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/calendar/merged` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/calendar/overdue-check` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/calendar/status` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
+| `/v1/autonomy/status` | `GET` | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
+| `/v1/background/status` | `GET` | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
+| `/v1/buddy/companion` | `GET`, `PATCH` | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
+| `/v1/buddy/dreams` | `GET` | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
+| `/v1/buddy/interact` | `POST` | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
+| `/v1/buddy/stats` | `GET` | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
 | `/v1/channels` | `GET` | `app/src/infrastructure/http/handlers/routes/channel-surface-routes.ts` |
 | `/v1/channels/:p` | — | `app/src/infrastructure/http/handlers/routes/channel-surface-routes.ts` |
 | `/v1/channels/:p/toggle` | — | `app/src/infrastructure/http/handlers/routes/channel-surface-routes.ts` |
@@ -566,19 +576,19 @@
 | `/v1/checkpoints` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
 | `/v1/checkpoints/:p` | `DELETE`, `GET` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
 | `/v1/checkpoints/:p/rollback` | `POST` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
-| `/v1/cockpit` | `GET` | `app/src/infrastructure/http/handlers/routes/cockpit-routes.ts` |
-| `/v1/cockpit/:p/history` | — | `app/src/infrastructure/http/handlers/routes/cockpit-routes.ts` |
-| `/v1/cockpit/:p/takeover` | — | `app/src/infrastructure/http/handlers/routes/cockpit-routes.ts` |
+| `/v1/cockpit` | `GET` | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
+| `/v1/cockpit/:p/history` | — | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
+| `/v1/cockpit/:p/takeover` | — | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
 | `/v1/commands` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/commands/execute` | `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/config` | `GET` | `app/src/infrastructure/http/handlers/routes/config-skills-routes.ts` |
 | `/v1/config/:p` | `DELETE`, `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/config-skills-routes.ts` |
-| `/v1/cost/daily-budget` | `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/daily-budget-routes.ts` |
-| `/v1/cost/daily-budget/kill-switch` | `POST` | `app/src/infrastructure/http/handlers/routes/daily-budget-routes.ts` |
-| `/v1/cost/daily-budget/relief` | `DELETE`, `POST` | `app/src/infrastructure/http/handlers/routes/daily-budget-routes.ts` |
-| `/v1/cost/daily-budget/reset` | `POST` | `app/src/infrastructure/http/handlers/routes/daily-budget-routes.ts` |
-| `/v1/cost/daily-budget/suspend` | `GET` | `app/src/infrastructure/http/handlers/routes/daily-budget-routes.ts` |
-| `/v1/cost/estimate-turn` | — | `app/src/infrastructure/http/handlers/routes/daily-budget-routes.ts` |
+| `/v1/cost/daily-budget` | `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
+| `/v1/cost/daily-budget/kill-switch` | `POST` | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
+| `/v1/cost/daily-budget/relief` | `DELETE`, `POST` | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
+| `/v1/cost/daily-budget/reset` | `POST` | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
+| `/v1/cost/daily-budget/suspend` | `GET` | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
+| `/v1/cost/estimate-turn` | — | `app/src/infrastructure/http/handlers/routes/cost-channel-routes.ts` |
 | `/v1/cron` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
 | `/v1/cron/:p` | — | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
 | `/v1/cron/:p/history:p` | — | `app/src/infrastructure/http/handlers/routes/cron-routes.ts` |
@@ -595,23 +605,8 @@
 | `/v1/diagnostics/resource-governor` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/diagnostics/sandbox/probe` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/diagnostics/startup-error` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
-| `/v1/doc/capabilities` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/doc/create` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/doc/delete` | `DELETE` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/doc/detect` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/doc/download` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/doc/edit` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/doc/export` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/doc/graph` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/doc/history` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/doc/print` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/doc/rename` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/doc/status` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/doc/templates/remote` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/doc/templates/remote/install` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/doc/templates/remote/uninstall` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/doc/undo` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/doc/upload` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
+| `/v1/directory-picker/list` | `GET` | `app/src/infrastructure/http/handlers/routes/system-routes.ts` |
+| `/v1/directory-picker/mkdir` | `POST` | `app/src/infrastructure/http/handlers/routes/system-routes.ts` |
 | `/v1/errors/report` | `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/events` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/files/convert` | `POST` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
@@ -695,14 +690,6 @@
 | `/v1/llama/recommendations` | `GET` | `app/src/infrastructure/http/handlers/routes/llama-routes.ts` |
 | `/v1/llama/restart` | `POST` | `app/src/infrastructure/http/handlers/routes/llama-routes.ts` |
 | `/v1/llama/status` | `GET` | `app/src/infrastructure/http/handlers/routes/llama-routes.ts` |
-| `/v1/mail` | — | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/mail/config` | `DELETE`, `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/mail/inbox` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/mail/refresh` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/mail/search` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/mail/send` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/mail/sent` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/mail/status` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
 | `/v1/mcp/marketplace/categories` | `GET` | `app/src/infrastructure/http/handlers/routes/marketplace-mcp-routes.ts` |
 | `/v1/mcp/marketplace/installed` | `GET` | `app/src/infrastructure/http/handlers/routes/marketplace-mcp-routes.ts` |
 | `/v1/mcp/marketplace/registries` | `GET` | `app/src/infrastructure/http/handlers/routes/marketplace-mcp-routes.ts` |
@@ -712,12 +699,14 @@
 | `/v1/mcp/marketplace/servers/:p/toggle` | — | `app/src/infrastructure/http/handlers/routes/marketplace-mcp-routes.ts` |
 | `/v1/mcp/marketplace/servers/:p/uninstall` | — | `app/src/infrastructure/http/handlers/routes/marketplace-mcp-routes.ts` |
 | `/v1/mcp/oauth/callback` | `GET` | `app/src/infrastructure/http/handlers/routes/marketplace-mcp-routes.ts` |
+| `/v1/mcp/servers` | `POST` | `app/src/infrastructure/http/handlers/routes/marketplace-mcp-routes.ts` |
+| `/v1/mcp/servers/:p/config` | `PUT` | `app/src/infrastructure/http/handlers/routes/marketplace-mcp-routes.ts` |
 | `/v1/mcp/servers/:p/verify` | `POST` | `app/src/infrastructure/http/handlers/routes/marketplace-mcp-routes.ts` |
 | `/v1/mcp/tools` | `GET` | `app/src/infrastructure/http/handlers/routes/marketplace-mcp-routes.ts` |
 | `/v1/mcp/tools/:p/toggle` | `PATCH` | `app/src/infrastructure/http/handlers/routes/marketplace-mcp-routes.ts` |
 | `/v1/media/subtitle` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
 | `/v1/media/subtitle/:p/download` | — | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/media/templates` | — | `app/src/infrastructure/http/handlers/routes/tool-media-routes.ts` |
+| `/v1/media/templates` | `GET` | `app/src/infrastructure/http/handlers/routes/tool-media-routes.ts` |
 | `/v1/memory` | `DELETE`, `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
 | `/v1/memory/:p` | `DELETE`, `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
 | `/v1/memory/:p/summary` | `GET` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
@@ -764,6 +753,7 @@
 | `/v1/monitor/alerts` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/alerts/:p/acknowledge` | — | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/logs` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
+| `/v1/monitor/logs/cleanup` | `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/logs/diagnostics` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/logs/export` | `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/monitor/logs/stream` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
@@ -799,9 +789,6 @@
 | `/v1/notifications/unread-count` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/oauth/providers` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
 | `/v1/oauth/providers/:p` | `PUT` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/officecli/install` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/officecli/install/cancel` | `POST` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
-| `/v1/officecli/status` | `GET` | `app/src/infrastructure/http/handlers/routes/auth-access-routes.ts` |
 | `/v1/patterns` | `GET` | `app/src/infrastructure/http/handlers/routes/plan-flow-routes.ts` |
 | `/v1/patterns/export` | `POST` | `app/src/infrastructure/http/handlers/routes/plan-flow-routes.ts` |
 | `/v1/pdca/:p` | `GET` | `app/src/infrastructure/http/handlers/routes/plan-flow-routes.ts` |
@@ -849,8 +836,14 @@
 | `/v1/projects/:p/files` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/:p/files/:p` | `DELETE` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/:p/history` | `GET` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
+| `/v1/projects/:p/items` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
+| `/v1/projects/:p/items/:p` | `DELETE`, `PATCH` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/:p/relocate` | `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/:p/summaries` | `GET` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
+| `/v1/projects/:p/worktrees` | `GET` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
+| `/v1/projects/:p/worktrees/actions` | — | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
+| `/v1/projects/:p/worktrees/handoff` | — | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
+| `/v1/projects/:p/worktrees/remove` | — | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/migrate` | `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/projects/migrate-files` | `POST` | `app/src/infrastructure/http/handlers/routes/project-routes.ts` |
 | `/v1/providers` | `GET` | `app/src/ai/ModelManagementAPI.ts` |
@@ -875,54 +868,56 @@
 | `/v1/semantic/index/status` | `GET` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
 | `/v1/semantic/index/task` | `GET` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
 | `/v1/semantic/search` | `GET` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
-| `/v1/sessions` | `DELETE`, `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/:p` | `DELETE`, `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/:p/archive` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
+| `/v1/sessions` | `DELETE`, `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts`<br>`app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/:p` | `DELETE`, `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts`<br>`app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/:p/archive` | `POST` | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
 | `/v1/sessions/:p/attach` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/checkpoints/latest` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/compact` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/continue` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/:p/events` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/:p/events/export` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/:p/events/search:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/:p/fork` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/:p/input-queue` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/:p/input-queue/reorder` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/:p/lineage` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/:p/memory` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
+| `/v1/sessions/:p/events` | `GET` | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/:p/events/export` | `GET` | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/:p/events/search:p` | — | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/:p/fork` | `POST` | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/:p/input-queue` | `GET` | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/:p/input-queue/reorder` | — | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/:p/lineage` | `GET` | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/:p/memory` | `GET` | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
 | `/v1/sessions/:p/messages` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/messages/:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/messages/:p/blocks` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/messages/truncate` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/meta` | `PATCH` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/:p/observation` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/:p/read-state` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
+| `/v1/sessions/:p/observation` | `GET` | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/:p/read-state` | `GET`, `POST` | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
 | `/v1/sessions/:p/recover-stale` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
+| `/v1/sessions/:p/restore` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/resume` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/round-summaries` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/:p/stats` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
+| `/v1/sessions/:p/stats` | `GET` | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
 | `/v1/sessions/:p/steer` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/:p/steer/:p` | `DELETE` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
+| `/v1/sessions/:p/steer/:p` | `DELETE` | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
 | `/v1/sessions/:p/stop` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/streaming` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/switch` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/timeline` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/:p/title` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/:p/turn-outline` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/:p/unarchive` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
+| `/v1/sessions/:p/turn-outline` | `GET` | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/:p/unarchive` | `POST` | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
 | `/v1/sessions/:p/workspace` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/attachments/owners:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
+| `/v1/sessions/attachments/owners:p` | — | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
 | `/v1/sessions/batch-delete` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/current` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/import-external:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/import-external/candidates:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
+| `/v1/sessions/import-external:p` | — | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/import-external/candidates:p` | — | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
 | `/v1/sessions/messages/search` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/sessions/prune` | `POST` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/recovery/candidates:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/references/context:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/references/resolve:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/search/events:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
-| `/v1/sessions/search/events/stream:p` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
+| `/v1/sessions/recovery/candidates:p` | — | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/references/context:p` | — | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/references/resolve:p` | — | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/search/events:p` | — | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/search/events/stream:p` | — | `app/src/infrastructure/http/handlers/routes/session-observability-routes.ts` |
+| `/v1/sessions/trash` | `GET` | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/settings/:p` | `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/config-skills-routes.ts` |
 | `/v1/settings/data-directory` | `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/config-skills-routes.ts` |
 | `/v1/settings/projects-directory` | `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/config-skills-routes.ts` |
@@ -966,7 +961,7 @@
 | `/v1/tools/:p/execute` | `POST` | `app/src/infrastructure/http/handlers/routes/tool-media-routes.ts` |
 | `/v1/tools/visibility` | `GET` | `app/src/infrastructure/http/handlers/routes/tool-media-routes.ts` |
 | `/v1/trace/stats` | `GET` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
-| `/v1/translate` | `POST` | `app/src/ai/ModelManagementAPI.ts`<br>`app/src/infrastructure/http/handlers/routes/translation-routes.ts` |
+| `/v1/translate` | `POST` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/translate/alternatives` | `POST` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/translate/history` | `GET` | `app/src/ai/ModelManagementAPI.ts` |
 | `/v1/translate/history/:p/star` | `POST` | `app/src/ai/ModelManagementAPI.ts` |
@@ -1028,7 +1023,7 @@
 | `/v1/workflows/templates/:p` | `DELETE`, `GET`, `PUT` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/workflows/templates/:p/run` | — | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
 | `/v1/workflows/templates/validate` | `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
-| `/v1/workspaces` | `GET` | `app/src/infrastructure/http/handlers/routes/workspace-routes.ts` |
+| `/v1/workspaces` | `GET` | `app/src/infrastructure/http/handlers/routes/workspace-item-routes.ts`<br>`app/src/infrastructure/http/handlers/routes/workspace-routes.ts` |
 | `/v1/workspaces/:p` | `DELETE` | `app/src/infrastructure/http/handlers/routes/workspace-routes.ts` |
 | `/v1/workspaces/:p/agent-model-bindings` | — | `app/src/infrastructure/http/handlers/routes/knowledge-routes.ts` |
 | `/v1/workspaces/:p/changesets/:p` | — | `app/src/infrastructure/http/handlers/routes/workspace-routes.ts` |
@@ -1080,7 +1075,7 @@
 
 ## 对拍摘要
 
-- 仅后端有、客户端未匹配路径（125）：
+- 仅后端有、客户端未匹配路径（120）：
 - `/v1/agent-roles`
 - `/v1/agent-roles/:p`
 - `/v1/agents/catalog`
@@ -1107,10 +1102,6 @@
 - `/v1/cron/:p/resume`
 - `/v1/diagnostics/resource-governor`
 - `/v1/diagnostics/startup-error`
-- `/v1/doc/capabilities`
-- `/v1/doc/create`
-- `/v1/doc/detect`
-- `/v1/doc/graph`
 - `/v1/errors/report`
 - `/v1/files/health`
 - `/v1/files/registry/list`
@@ -1143,7 +1134,6 @@
 - `/v1/pdca/:p/step/:p/decide`
 - `/v1/pdca/:p/step/:p/review`
 - `/v1/permissions/metrics`
-- `/v1/plugins/marketplace/plugins/:p/config`
 - `/v1/projects/:p/artifacts`
 - `/v1/projects/:p/artifacts/:p`
 - `/v1/projects/:p/autonomy`
@@ -1154,13 +1144,13 @@
 - `/v1/projects/:p/history`
 - `/v1/projects/:p/relocate`
 - `/v1/projects/:p/summaries`
+- `/v1/projects/:p/worktrees/actions`
+- `/v1/projects/:p/worktrees/handoff`
+- `/v1/projects/:p/worktrees/remove`
 - `/v1/sandbox/integrity`
 - `/v1/sandbox/integrity/repair`
 - `/v1/sessions/:p/continue`
 - `/v1/sessions/:p/events/search:p`
-- `/v1/sessions/:p/recover-stale`
-- `/v1/sessions/:p/timeline`
-- `/v1/sessions/:p/title`
 - `/v1/sessions/attachments/owners:p`
 - `/v1/sessions/import-external/candidates:p`
 - `/v1/sessions/recovery/candidates:p`
@@ -1206,5 +1196,36 @@
 - `/v1/workspaces/:p/projects/:p/items`
 - `/v1/workspaces/:p/projects/:p/rules`
 - `/v1/workspaces/:p/templates`
-- 仅客户端有、后端未匹配路径（0）：
-- （无）
+- 仅客户端有、后端未匹配路径（32）：
+- `/v1/calendar/events`
+- `/v1/calendar/events/:p`
+- `/v1/calendar/events/:p/status`
+- `/v1/calendar/events/batch-status`
+- `/v1/calendar/export/:p`
+- `/v1/calendar/merged`
+- `/v1/calendar/overdue-check`
+- `/v1/calendar/status`
+- `/v1/doc/delete`
+- `/v1/doc/download`
+- `/v1/doc/edit`
+- `/v1/doc/export`
+- `/v1/doc/history`
+- `/v1/doc/print`
+- `/v1/doc/rename`
+- `/v1/doc/status`
+- `/v1/doc/templates/remote`
+- `/v1/doc/templates/remote/install`
+- `/v1/doc/templates/remote/uninstall`
+- `/v1/doc/undo`
+- `/v1/doc/upload`
+- `/v1/mail/:p`
+- `/v1/mail/:p/read`
+- `/v1/mail/config`
+- `/v1/mail/inbox`
+- `/v1/mail/search`
+- `/v1/mail/send`
+- `/v1/mail/sent`
+- `/v1/mail/status`
+- `/v1/officecli/install`
+- `/v1/officecli/install/cancel`
+- `/v1/officecli/status`

@@ -46,8 +46,13 @@ export interface VideoTaskDto {
   sourceImagePath?: string | undefined | null;
   resultVideoUrl?: string | undefined | null;
   progress?: unknown;
-  createdAt?: unknown;
-  completedAt?: unknown | null;
+  /** 任务创建时间（视频任务 handler 直接 `new Date(...)`） */
+  createdAt: string | number;
+  completedAt?: string | number | null;
+  /** 排队/开始时间（视频任务 handler 回显 ISO 字符串） */
+  queuedAt?: string | number | null;
+  startedAt?: string | number | null;
+  error?: string | undefined;
   /** 仅作为 `update` 的 patch 写入，原代码未读取 */
   sourceImageId?: string | undefined;
 }

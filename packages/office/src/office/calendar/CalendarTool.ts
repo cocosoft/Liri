@@ -8,7 +8,7 @@ import * as path from 'path';
 import { resolvePyappHome, isPathWithin } from '@openliri/infra/environment';
 // C1（2026-10-09）：event id 熵源改用 crypto
 import { randomIdSuffix } from '@openliri/infra/utils/common';
-import { Logger, LogLevel } from '@openliri/infra/monitoring';
+import { getLogger } from '@openliri/infra/monitoring';
 import { ICalParser } from './ICalParser';
 import { getCalendarEventBus, CalendarEvents } from './CalendarEventBus';
 import { CalendarError } from './CalendarError';
@@ -17,10 +17,7 @@ import { assertValidEventTimes } from './timeRange';
 import { EventStatus } from './types';
 import type { CalendarEvent, CalendarAddArgs } from './types';
 
-const logger = new Logger({
-  module: 'calendar:tool',
-  level: LogLevel.INFO,
-});
+const logger = getLogger('calendar:tool');
 
 /** 日历存储目录 */
 function getCalendarDir(): string {
@@ -411,3 +408,4 @@ export class CalendarTool {
     return events.find((e) => e.id === id || (e as any).uid === id) ?? null;
   }
 }
+

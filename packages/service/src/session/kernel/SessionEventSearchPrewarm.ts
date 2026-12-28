@@ -16,9 +16,7 @@ export interface PrewarmSessionSummary {
 
 export interface PrewarmCoreApiPort {
   listSessions(): Promise<readonly PrewarmSessionSummary[]>;
-  getSessionObservation(
-    sessionId: string
-  ): Promise<{
+  getSessionObservation(sessionId: string): Promise<{
     observation: {
       generation: number;
       lastSeq: number;
@@ -102,8 +100,7 @@ export async function prewarmSessionEventSearchIndexes(
         const fullIdentity = {
           sessionId: session.id,
           generation: observation.generation,
-          lastSeq:
-            events.length > 0 ? events[events.length - 1].seq : 0,
+          lastSeq: events.length > 0 ? events[events.length - 1].seq : 0,
           eventCount: events.length,
         };
         await cache.set('event-search', fullIdentity, index.toSnapshot());

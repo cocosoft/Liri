@@ -15,6 +15,9 @@ export interface WorkspaceCreateInput {
   path: string;
   workspaceSource: "user";
   workspaceType: "project";
+  pinned?: boolean;
+  sortOrder?: number;
+  remoteUpdatedAt?: string;
 }
 
 /** 后端列表中尚未进入本地 worktrees 的项目 */
@@ -36,6 +39,11 @@ export function toWorkspaceCreateInput(
     path: project.sandboxPath ?? "",
     workspaceSource: "user",
     workspaceType: "project",
+    ...(typeof project.pinned === "boolean" ? { pinned: project.pinned } : {}),
+    ...(typeof project.sortOrder === "number"
+      ? { sortOrder: project.sortOrder }
+      : {}),
+    ...(project.updatedAt ? { remoteUpdatedAt: project.updatedAt } : {}),
   };
 }
 
@@ -87,6 +95,13 @@ export function projectToWorkspace(project: ProjectListItem): Workspace {
     description: project.description,
     // 只透传完成态；未知/缺省不造第二个状态
     ...(project.status === "completed" ? { status: "completed" as const } : {}),
+    ...(typeof project.pinned === "boolean"
+      ? { pinned: project.pinned }
+      : {}),
+    ...(typeof project.sortOrder === "number"
+      ? { sortOrder: project.sortOrder }
+      : {}),
+    ...(project.updatedAt ? { remoteUpdatedAt: project.updatedAt } : {}),
     workspaceSource: "user",
     workspaceType: "project",
     modelConfig: { modelId: "", providerId: "" },
@@ -113,9 +128,21 @@ export function reconcileProjectCatalog(
   localWorktrees: readonly Workspace[],
 ): Workspace[] {
   const localById = new Map(localWorktrees.map((w) => [w.id, w]));
-  return backendProjects.map(
-    (project) => localById.get(project.id) ?? projectToWorkspace(project),
-  );
+  return backendProjects.map((project) => {
+    const local = localById.get(project.id);
+    if (!local) return projectToWorkspace(project);
+    // Phase 0.C：置顶/排序以后端为事实源；后端未提供字段时保留本地值。
+    return {
+      ...local,
+      ...(typeof project.pinned === "boolean"
+        ? { pinned: project.pinned }
+        : {}),
+      ...(typeof project.sortOrder === "number"
+        ? { sortOrder: project.sortOrder }
+        : {}),
+      ...(project.updatedAt ? { remoteUpdatedAt: project.updatedAt } : {}),
+    };
+  });
 }
 
 interface SessionLike {

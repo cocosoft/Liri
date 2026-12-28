@@ -20,7 +20,7 @@ import {
 import { runWithPrincipal } from '@openliri/kernel/identity/requestScope.js';
 import type { Principal } from '@openliri/kernel/identity/principal.js';
 import { setUserDataDirOverride } from '@openliri/infra/environment';
-import { purgeTenant } from '../../src/runtime/tenantPurge.js';
+import { purgeTenant } from '../../src/entrypoints/tenantPurge.js';
 
 const A: Principal = {
   tenantId: 'analytics-ten-a',

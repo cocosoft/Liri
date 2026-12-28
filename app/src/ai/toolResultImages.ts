@@ -88,8 +88,91 @@ export interface PrepareToolResultImageOptions {
   protocol?: string;
   /** 测试注入用：默认 `[resolveTempDir(), resolveMediaImagesRoot()]` */
   allowedRoots?: readonly string[];
+  /**
+   * 2026-12-26（Phase 11）：provider 拒绝图片输入后的强制 offload。
+   * 剥离全部工具结果图片并附可见占位提示，不读取图片文件。
+   */
+  forceOffloadAll?: boolean;
   /** 有图片被省略/拒绝时回调（供调用方落 `context/image-offload` 事件） */
   onImageOffload?: (decision: ToolResultImageOffloadDecision) => void;
+}
+
+/** 请求中是否包含待处理的工具结果图片引用 */
+export function hasToolResultImages(messages: ChatMessage[]): boolean {
+  return messages.some((m) => (m.toolResultImages?.length ?? 0) > 0);
+}
+
+/** 请求中是否包含用户手工附图（multimodal image_url 块） */
+export function hasMultimodalImages(messages: ChatMessage[]): boolean {
+  return messages.some(
+    (m) =>
+      Array.isArray(m.multimodal) &&
+      m.multimodal.some((part) => part.type === 'image_url')
+  );
+}
+
+/** 请求中是否存在任何 provider 可见图片（工具结果图片或用户附图） */
+export function hasProviderVisibleImages(messages: ChatMessage[]): boolean {
+  return hasToolResultImages(messages) || hasMultimodalImages(messages);
+}
+
+/**
+ * 2026-12-26（Phase 14）：provider 拒绝图片后的单次重试前，剥离用户 multimodal 图片块。
+ * 保留 text 块；若消息只有图片则删除 multimodal 并回落 content 文本 + 可见占位提示。
+ */
+export function stripMultimodalImagesForRetry(
+  messages: ChatMessage[],
+  options: {
+    protocol?: string;
+    model?: string;
+    onImageOffload?: (decision: ToolResultImageOffloadDecision) => void;
+  }
+): ChatMessage[] {
+  let stripped = 0;
+  const out = messages.map((message) => {
+    const parts = message.multimodal;
+    if (!Array.isArray(parts) || parts.length === 0) return message;
+    const images = parts.filter((part) => part.type === 'image_url');
+    if (images.length === 0) return message;
+    stripped += images.length;
+    const textParts = parts.filter((part) => part.type !== 'image_url');
+    const placeholder =
+      `\n[图片未随请求发送（当前模型/协议拒绝图片输入）：已省略 ${images.length} 张图片；` +
+      `可用 image_analysis(inputPath, action="vision") 查看或重新上传]`;
+    if (textParts.length === 0) {
+      const rest: ChatMessage = { ...message };
+      delete rest.multimodal;
+      return {
+        ...rest,
+        content: `${message.content ?? ''}${placeholder}`,
+      };
+    }
+    const placeholderPart: ContentPart = {
+      type: 'text',
+      text: placeholder.trim(),
+    };
+    return {
+      ...message,
+      multimodal: [...textParts, placeholderPart],
+    };
+  });
+  if (stripped > 0) {
+    options.onImageOffload?.({
+      protocol: options.protocol ?? 'anthropic',
+      resolvedModel: options.model,
+      attached: 0,
+      omitted: Array.from({ length: stripped }, () => ({
+        path: 'inline-image',
+        reason: 'provider_rejected',
+      })),
+    });
+    logger.warn('image_input:provider_rejected_offload', {
+      modelId: options.model,
+      protocol: options.protocol ?? 'anthropic',
+      stripped,
+    });
+  }
+  return out;
 }
 
 interface ImageBudget {
@@ -488,6 +571,39 @@ export async function prepareToolResultImagesForRequest(
   if (!hasImages) return messages;
 
   const protocol = options?.protocol ?? 'anthropic';
+
+  if (options?.forceOffloadAll === true) {
+    let stripped = 0;
+    const omitted: Array<{ path: string; reason: string }> = [];
+    const out = messages.map((message) => {
+      const refs = message.toolResultImages;
+      if (!refs || refs.length === 0) return message;
+      const rest = stripToolResultImages(message);
+      stripped += refs.length;
+      for (const ref of refs) {
+        omitted.push({ path: ref.path, reason: 'provider_rejected' });
+      }
+      return {
+        ...rest,
+        content: ensureFallbackHint(rest.content ?? '', refs[0]?.path),
+      };
+    });
+    if (stripped > 0) {
+      options.onImageOffload?.({
+        protocol,
+        resolvedModel: modelId,
+        attached: 0,
+        omitted,
+      });
+      logger.warn('tool_result_image:provider_rejected_offload', {
+        modelId,
+        protocol,
+        stripped,
+      });
+    }
+    return out;
+  }
+
   const support = await resolveToolResultImageSupport(modelId, protocol);
   const roots = options?.allowedRoots ?? [
     resolveTempDir(),

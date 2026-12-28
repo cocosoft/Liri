@@ -7,7 +7,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { CronScheduler } from '@modules/tasks/cron/CronScheduler';
-import { DeliveryQueue } from '@modules/tasks/cron/DeliveryQueue';
+import { DeliveryQueue } from '@openliri/tasks/cron/DeliveryQueue';
 import type { CronJobStore } from '@modules/tasks/cron/CronJobStore';
 import type { CronJob, CronJobResult } from '@modules/tasks/cron/types';
 

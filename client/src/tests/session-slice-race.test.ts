@@ -82,6 +82,7 @@ import { _getCachedMessages, useChatStore } from "../stores/chat";
 import { handleClientError } from "../utils/handleError";
 import { modelSwitchService } from "../services/modelSwitchService";
 import { useToastStore } from "../stores/toastStore";
+import { useSessionTabsStore } from "../stores/sessionTabsStore";
 
 const mockHttp = vi.mocked(http);
 const mockCoordinator = vi.mocked(chatCoordinator);
@@ -165,6 +166,12 @@ describe("sessionSlice 竞态守卫（P0-1）", () => {
       },
       currentSessionId: "sess-ghost",
     });
+    useSessionTabsStore.setState({
+      tabs: [
+        { sessionId: "sess-ghost", title: "幽灵", kind: "main" },
+        { sessionId: "sess-next", title: "最近会话", kind: "main" },
+      ],
+    });
 
     await useTestStore.getState().switchChatSession("sess-ghost");
 
@@ -176,6 +183,10 @@ describe("sessionSlice 竞态守卫（P0-1）", () => {
     expect(state.sessions["sess-ghost"]).toBeUndefined();
     // 错误被清空（404 是业务路径，非错误态）
     expect(state.error).toBeNull();
+    // Issue #1713：404 降级同步清理持久化标签中的 ghost 标签
+    expect(useSessionTabsStore.getState().tabs.map((tab) => tab.sessionId)).toEqual([
+      "sess-next",
+    ]);
   });
 
   it("R2 回退加载：getOrCreateSession 回退加载期间发生新切换 → 放弃 loadMessages", async () => {
@@ -906,6 +917,32 @@ describe("SESS-25/26/27 前端竞态收口（2026-12-20）", () => {
       clearingCount: 0,
       error: null,
     } as never);
+  });
+
+  it("Issue #1714 切换到未加载分页中的会话仍成功并 upsert 到 chatSessions", async () => {
+    mockHttp.post.mockImplementation((url: string) => {
+      if (url.includes("/sess-old/switch"))
+        return Promise.resolve({
+          ok: true,
+          data: makeSession("sess-old", { title: "旧会话" }),
+        });
+      return Promise.resolve({ ok: true, data: makeSession("default") });
+    });
+    mockHttp.get.mockResolvedValue({ ok: true, data: [] });
+    useTestStore.setState({
+      chatSessions: [makeSession("sess-new")],
+      currentSessionId: "sess-new",
+      sessionsHasMore: true,
+    } as never);
+
+    await useTestStore.getState().switchChatSession("sess-old");
+
+    expect(useTestStore.getState().currentSessionId).toBe("sess-old");
+    expect(
+      useTestStore
+        .getState()
+        .chatSessions.some((s) => s.id === "sess-old")
+    ).toBe(true);
   });
 
   it("SESS-25：删除非当前会话不中止当前会话的在途流", async () => {

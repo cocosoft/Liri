@@ -11,11 +11,11 @@
  *   `ok = success ∧ verify ≠ failed ∧ ¬timedOut` 正向合取；`allPassed = every(ok)`
  */
 import { describe, test, expect } from 'bun:test';
-import { AgentSwarm } from '../../../src/tasks/swarm/AgentSwarm';
+import { AgentSwarm } from '@openliri/tasks/swarm/AgentSwarm';
 import type {
   AgentSwarmOptions,
   SwarmExecutorResult,
-} from '../../../src/tasks/swarm/AgentSwarm';
+} from '@openliri/tasks/swarm/AgentSwarm';
 import type { AgentIsolation } from '@modules/agent';
 
 const swarm = new AgentSwarm();

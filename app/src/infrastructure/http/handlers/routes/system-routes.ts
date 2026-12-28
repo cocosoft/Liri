@@ -21,6 +21,11 @@ import {
   requestGracefulShutdown,
 } from '../../shutdownRequest';
 import { handleError } from '@openliri/infra/error';
+import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
+import {
+  handleDirectoryPickerList,
+  handleDirectoryPickerMkdir,
+} from '../directory-picker-handlers';
 
 /**
  * dispatchSystemRoutes — 系统领域路由分发
@@ -38,6 +43,16 @@ export async function dispatchSystemRoutes(
   // 应用信息（版本 / 数据目录 / 用户目录）
   if (method === 'GET' && url === '/v1/app/info') {
     await handleAppInfo(req, res);
+    return true;
+  }
+
+  // Phase 4.3：应用内目录选择器（浏览器/远程环境兜底）
+  if (method === 'GET' && url.startsWith('/v1/directory-picker/list')) {
+    await handleDirectoryPickerList(req, res);
+    return true;
+  }
+  if (method === 'POST' && url === '/v1/directory-picker/mkdir') {
+    await handleDirectoryPickerMkdir(req, res);
     return true;
   }
 
@@ -157,8 +172,7 @@ async function handleAppInfo(
   _req: http.IncomingMessage,
   res: http.ServerResponse
 ): Promise<void> {
-  const { moduleRegistry } = await import('../../../../modules/ModuleRegistry');
-  const modules = moduleRegistry.getModuleEnablementSnapshot();
+  const modules = await getCoreAPI().getModuleEnablementSnapshot();
   json(res, 200, {
     version: APP_VERSION,
     dataDir: resolveDataDir(),

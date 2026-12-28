@@ -6,6 +6,7 @@ import { handleError } from '@openliri/infra/error';
 import {
   isPathWithin,
   containsPathTraversal,
+  WORKSPACE_CONFIG_DIR_NAME,
 } from '@openliri/infra/environment';
 
 // 重新导出，供 permission/index.ts 使用
@@ -25,7 +26,14 @@ export const DANGEROUS_FILES = [
   '.mcp.json',
 ] as const;
 
-export const DANGEROUS_DIRECTORIES = ['.git', '.vscode', '.idea'] as const;
+// Phase 3.3：工作区 `.liri` 控制面（config/rules/tools/memory/prompts等）与 .git 同地板，
+// 模型写工具默认不可直接改写（用户通过设置/项目面板修改不受此闸约束）。
+export const DANGEROUS_DIRECTORIES = [
+  '.git',
+  '.vscode',
+  '.idea',
+  WORKSPACE_CONFIG_DIR_NAME,
+] as const;
 
 /**
  * 获取合并后的危险文件列表（默认 + 用户 config.json 自定义）

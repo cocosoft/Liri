@@ -5,10 +5,10 @@
  * 以及目标会话目录已不存在的 delete journal。其余 journal 仅报告，不猜测修复。
  * 默认 dry-run；execute 才写入策略/清理 journal。
  */
-import fs from "fs/promises";
-import path from "path";
-import { getLogger } from "@openliri/infra/monitoring";
-import { SessionCanaryPolicyStore } from "./SessionCanaryPolicy";
+import fs from 'fs/promises';
+import path from 'path';
+import { getLogger } from '@openliri/infra/monitoring';
+import { SessionCanaryPolicyStore } from './SessionCanaryPolicy';
 import {
   MAINTENANCE_JOURNAL_KIND,
   MAINTENANCE_JOURNAL_PHASE,
@@ -18,15 +18,15 @@ import {
   scanPendingKernelMaintenanceJournals,
   scanPendingMaintenanceJournals,
   type MaintenanceJournalEntry,
-} from "./SessionMaintenanceJournal";
+} from './SessionMaintenanceJournal';
 
-const logger = getLogger("session:kernel:maintenance-recovery");
+const logger = getLogger('session:kernel:maintenance-recovery');
 
 export type MaintenanceRecoveryAction =
-  | "verify-rollback-output"
-  | "disable-policy"
-  | "cleanup-delete-journal"
-  | "report-only";
+  | 'verify-rollback-output'
+  | 'disable-policy'
+  | 'cleanup-delete-journal'
+  | 'report-only';
 
 export interface MaintenanceRecoveryEntryReport {
   journalPath: string;
@@ -55,22 +55,19 @@ async function pathExists(target: string): Promise<boolean> {
     await fs.access(target);
     return true;
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw err;
   }
 }
 
-function sessionDirFor(
-  kernelSessionsDir: string,
-  sessionId: string,
-): string {
+function sessionDirFor(kernelSessionsDir: string, sessionId: string): string {
   return path.join(kernelSessionsDir, `s_${encodeURIComponent(sessionId)}`);
 }
 
 function journalPathForLegacyEntry(
   entry: MaintenanceJournalEntry,
   legacySessionsDir: string,
-  kernelSessionsDir: string,
+  kernelSessionsDir: string
 ): string {
   if (entry.kind === MAINTENANCE_JOURNAL_KIND.rollback && entry.outputPath) {
     return rollbackMaintenanceJournalPath(entry.sessionId, entry.outputPath);
@@ -78,13 +75,13 @@ function journalPathForLegacyEntry(
   return path.join(
     legacySessionsDir,
     entry.sessionId,
-    `.kernel-rollback-${encodeURIComponent(entry.sessionId)}.journal.json`,
+    `.kernel-rollback-${encodeURIComponent(entry.sessionId)}.journal.json`
   );
 }
 
 function journalPathForKernelEntry(
   entry: MaintenanceJournalEntry,
-  kernelSessionsDir: string,
+  kernelSessionsDir: string
 ): string {
   return deleteMaintenanceJournalPath(entry.sessionId, kernelSessionsDir);
 }
@@ -94,24 +91,24 @@ async function reportRollbackEntry(
   journalPath: string,
   options: RunMaintenanceRecoveryOptions,
   policyStore: SessionCanaryPolicyStore | null,
-  policyIssue?: string,
+  policyIssue?: string
 ): Promise<MaintenanceRecoveryEntryReport> {
   if (entry.phase !== MAINTENANCE_JOURNAL_PHASE.policyPending) {
     return {
       journalPath,
       sessionId: entry.sessionId,
-      action: "report-only",
+      action: 'report-only',
       applied: false,
-      reason: "rollback-not-published",
+      reason: 'rollback-not-published',
     };
   }
   if (!entry.outputPath) {
     return {
       journalPath,
       sessionId: entry.sessionId,
-      action: "report-only",
+      action: 'report-only',
       applied: false,
-      reason: "rollback-output-missing",
+      reason: 'rollback-output-missing',
     };
   }
   const outputs = [entry.outputPath];
@@ -121,39 +118,39 @@ async function reportRollbackEntry(
       return {
         journalPath,
         sessionId: entry.sessionId,
-        action: "report-only",
+        action: 'report-only',
         applied: false,
-        reason: "rollback-output-missing",
+        reason: 'rollback-output-missing',
       };
     }
   }
   if (
     !(await pathExists(
-      sessionDirFor(options.kernelSessionsDir, entry.sessionId),
+      sessionDirFor(options.kernelSessionsDir, entry.sessionId)
     ))
   ) {
     return {
       journalPath,
       sessionId: entry.sessionId,
-      action: "report-only",
+      action: 'report-only',
       applied: false,
-      reason: "session-dir-missing",
+      reason: 'session-dir-missing',
     };
   }
   if (!policyStore) {
     return {
       journalPath,
       sessionId: entry.sessionId,
-      action: "report-only",
+      action: 'report-only',
       applied: false,
-      reason: policyIssue ?? "policy-file-missing",
+      reason: policyIssue ?? 'policy-file-missing',
     };
   }
   if (options.execute !== true) {
     return {
       journalPath,
       sessionId: entry.sessionId,
-      action: "disable-policy",
+      action: 'disable-policy',
       applied: false,
     };
   }
@@ -162,7 +159,7 @@ async function reportRollbackEntry(
   return {
     journalPath,
     sessionId: entry.sessionId,
-    action: "disable-policy",
+    action: 'disable-policy',
     applied: true,
   };
 }
@@ -170,7 +167,7 @@ async function reportRollbackEntry(
 async function reportDeleteEntry(
   entry: MaintenanceJournalEntry,
   journalPath: string,
-  options: RunMaintenanceRecoveryOptions,
+  options: RunMaintenanceRecoveryOptions
 ): Promise<MaintenanceRecoveryEntryReport> {
   const sessionDir =
     entry.outputPath ??
@@ -179,16 +176,16 @@ async function reportDeleteEntry(
     return {
       journalPath,
       sessionId: entry.sessionId,
-      action: "report-only",
+      action: 'report-only',
       applied: false,
-      reason: "session-dir-exists",
+      reason: 'session-dir-exists',
     };
   }
   if (options.execute !== true) {
     return {
       journalPath,
       sessionId: entry.sessionId,
-      action: "cleanup-delete-journal",
+      action: 'cleanup-delete-journal',
       applied: false,
     };
   }
@@ -196,25 +193,25 @@ async function reportDeleteEntry(
   return {
     journalPath,
     sessionId: entry.sessionId,
-    action: "cleanup-delete-journal",
+    action: 'cleanup-delete-journal',
     applied: true,
   };
 }
 
 export async function runMaintenanceRecovery(
-  options: RunMaintenanceRecoveryOptions,
+  options: RunMaintenanceRecoveryOptions
 ): Promise<MaintenanceRecoveryReport> {
   const legacyScan = await scanPendingMaintenanceJournals(
-    options.legacySessionsDir,
+    options.legacySessionsDir
   );
   const kernelScan = await scanPendingKernelMaintenanceJournals(
-    options.kernelSessionsDir,
+    options.kernelSessionsDir
   );
   let policyStore: SessionCanaryPolicyStore | null = null;
   let policyIssue: string | undefined;
   if (options.policyFilePath) {
     if (!(await pathExists(options.policyFilePath))) {
-      policyIssue = "policy-file-missing";
+      policyIssue = 'policy-file-missing';
     } else {
       const candidate = new SessionCanaryPolicyStore(options.policyFilePath);
       try {
@@ -222,25 +219,25 @@ export async function runMaintenanceRecovery(
         policyStore = candidate;
       } catch (err) {
         // @ignore-catch — 损坏策略文件转为 report-only 结果，不中断其它 journal 报告
-        logger.warn("维护恢复：策略文件损坏，跳过执行", {
+        logger.warn('维护恢复：策略文件损坏，跳过执行', {
           policyFilePath: options.policyFilePath,
           error: err instanceof Error ? err.message : String(err),
         });
-        policyIssue = "policy-file-corrupt";
+        policyIssue = 'policy-file-corrupt';
       }
     }
   } else {
-    policyIssue = "policy-file-missing";
+    policyIssue = 'policy-file-missing';
   }
   const entries: MaintenanceRecoveryEntryReport[] = [];
 
   for (const corruptPath of [...legacyScan.corrupt, ...kernelScan.corrupt]) {
     entries.push({
       journalPath: corruptPath,
-      sessionId: "",
-      action: "report-only",
+      sessionId: '',
+      action: 'report-only',
       applied: false,
-      reason: "corrupt-journal",
+      reason: 'corrupt-journal',
     });
   }
 
@@ -248,7 +245,7 @@ export async function runMaintenanceRecovery(
     const journalPath = journalPathForLegacyEntry(
       entry,
       options.legacySessionsDir,
-      options.kernelSessionsDir,
+      options.kernelSessionsDir
     );
     if (entry.kind === MAINTENANCE_JOURNAL_KIND.rollback) {
       entries.push(
@@ -257,24 +254,24 @@ export async function runMaintenanceRecovery(
           journalPath,
           options,
           policyStore,
-          policyIssue,
-        ),
+          policyIssue
+        )
       );
       continue;
     }
     entries.push({
       journalPath,
       sessionId: entry.sessionId,
-      action: "report-only",
+      action: 'report-only',
       applied: false,
-      reason: "unsupported-journal",
+      reason: 'unsupported-journal',
     });
   }
 
   for (const entry of kernelScan.pending) {
     const journalPath = journalPathForKernelEntry(
       entry,
-      options.kernelSessionsDir,
+      options.kernelSessionsDir
     );
     if (entry.kind === MAINTENANCE_JOURNAL_KIND.delete) {
       entries.push(await reportDeleteEntry(entry, journalPath, options));
@@ -283,16 +280,16 @@ export async function runMaintenanceRecovery(
     entries.push({
       journalPath,
       sessionId: entry.sessionId,
-      action: "report-only",
+      action: 'report-only',
       applied: false,
-      reason: "unsupported-journal",
+      reason: 'unsupported-journal',
     });
   }
 
   return {
     pending: entries.length,
     recovered: entries.filter((entry) => entry.applied).length,
-    skipped: entries.filter((entry) => entry.action === "report-only").length,
+    skipped: entries.filter((entry) => entry.action === 'report-only').length,
     entries,
   };
 }

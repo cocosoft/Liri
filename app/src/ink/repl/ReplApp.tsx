@@ -1,10 +1,10 @@
+import { formatTokenSpeed, formatElapsed } from '@shared/utils';
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { Box, Text, AlternateScreen, useApp } from '../../ink';
 import { ConversationArea } from './ConversationArea';
 import { InputArea } from './InputArea';
 import { handleReplSlashInput } from './slashRoutes';
 import { buildCompletedToolCalls } from './toolCallCards';
-import { StatusFloatingBar } from './StatusFloatingBar';
 import { Header } from './Header';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
@@ -501,5 +501,92 @@ export const ReplApp: React.FC<ReplAppProps> = ({ chatManager, onExit }) => {
         </Box>
       </Box>
     </AlternateScreen>
+  );
+};
+
+/**
+ * StatusFloatingBar - floating status panel
+ *
+ * Floats at the bottom of the conversation panel, above the input area.
+ * Replaces the old StatusBar that was in the cramped bottom section.
+ */
+
+interface StatusFloatingBarProps {
+  streamStats: StreamStats | null;
+  streamState: StreamState;
+  submitCount: number;
+  modelName?: string;
+}
+
+export const StatusFloatingBar: React.FC<StatusFloatingBarProps> = ({
+  streamStats,
+  streamState,
+  submitCount,
+  modelName,
+}) => {
+  let statusText: string;
+  let statusColor: string;
+
+  switch (streamState) {
+    case 'streaming':
+      statusText = '\u25cf 运行中';
+      statusColor = 'green';
+      break;
+    case 'paused':
+      statusText = '\u23f8 已暂停 — 按 ESC 继续';
+      statusColor = 'yellow';
+      break;
+    case 'question':
+      statusText = '\u2753 等待选择...';
+      statusColor = 'yellow';
+      break;
+    case 'done':
+      statusText = streamStats
+        ? `Done ${streamStats.tokenCount} tokens ${formatTokenSpeed(streamStats.currentSpeed)}`
+        : 'Done';
+      statusColor = 'gray';
+      break;
+    case 'idle':
+    default:
+      statusText =
+        submitCount > 0
+          ? `\u{1F4AC} [${submitCount}] Type a message, Enter to send`
+          : '\u{1F4AC} Type a message, Enter to send. /help for commands.';
+      statusColor = 'gray';
+      break;
+  }
+
+  const elapsed = streamStats?.startTime
+    ? formatElapsed(streamStats.startTime)
+    : null;
+
+  return (
+    <Box
+      borderStyle="round"
+      borderColor={statusColor as any}
+      paddingX={1}
+      paddingY={0}
+      marginX={1}
+      marginY={0}
+      width="100%"
+    >
+      <Text color={statusColor as any}>{statusText}</Text>
+      {modelName && (
+        <>
+          <Text> </Text>
+          <Text color="cyan" dim>
+            {modelName}
+          </Text>
+        </>
+      )}
+      {elapsed && (
+        <>
+          <Text> </Text>
+          <Text color="gray" dim>
+            {elapsed}
+          </Text>
+        </>
+      )}
+    </Box>
   );
 };

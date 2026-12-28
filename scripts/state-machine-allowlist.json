@@ -139,12 +139,12 @@
       "reason": "子代理运行态，属 agent 域本地状态"
     },
     {
-      "file": "app/src/tasks/PdcaWorkItemBridge.ts",
+      "file": "app/src/tasks/pdcaBridgeSupport.ts",
       "exportName": "PDCA_TERMINAL_STATUSES",
       "reason": "**派生筛选集**（从阶段/状态枚举中筛出的终态子集），非状态定义本身"
     },
     {
-      "file": "app/src/tasks/PdcaWorkItemBridge.ts",
+      "file": "app/src/tasks/pdcaBridgeSupport.ts",
       "exportName": "PDCA_ACTIVE_STATUSES",
       "reason": "**派生筛选集**（活跃态子集），非状态定义本身"
     },

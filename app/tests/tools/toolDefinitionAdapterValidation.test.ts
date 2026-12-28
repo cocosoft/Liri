@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { ToolDefinitionAdapter } from '../../src/tools/utils/ToolDefinitionAdapter';
+import { ToolDefinitionAdapter } from '@openliri/tool/utils/ToolDefinitionAdapter';
 import type { ToolParameter } from '@openliri/infra/utils/toolContract/ToolTypes';
 
 function makeAdapter(parameters: ToolParameter[]): ToolDefinitionAdapter {

@@ -50,7 +50,9 @@ export function getEffectivePermissionRoles(): string[] {
   if (isLocalPrincipal(principal)) return [LOCAL_PERMISSION_ROLE];
   return Array.from(
     new Set(
-      principal.roles.map((role) => role.trim()).filter((role) => role.length > 0)
+      principal.roles
+        .map((role) => role.trim())
+        .filter((role) => role.length > 0)
     )
   );
 }

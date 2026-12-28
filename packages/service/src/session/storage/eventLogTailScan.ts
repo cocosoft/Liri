@@ -22,19 +22,14 @@ import { splitJsonLine } from './eventLineParse';
 /** 尾部扫描的首个窗口（字节）；窗口内若没有任何完整事件 ⇒ 扩大窗口重试 */
 export const TAIL_SCAN_WINDOW_BYTES = 64 * 1024;
 
-/** 单行解析出 seq（损坏行按 `splitJsonLine` 恢复，2026-08-24 根因修复） */
+/** 单行解析出 seq（2026-12-27 P1：统一走 splitJsonLine，超大行前置拦截） */
 function maxSeqInLine(line: string): number {
-  try {
-    const event = JSON.parse(line) as LiriEvent;
-    return typeof event.seq === 'number' ? event.seq : 0;
-  } catch {
-    let maxSeq = 0;
-    for (const obj of splitJsonLine(line)) {
-      const seq = (obj as { seq?: unknown }).seq;
-      if (typeof seq === 'number' && seq > maxSeq) maxSeq = seq;
-    }
-    return maxSeq;
+  let maxSeq = 0;
+  for (const obj of splitJsonLine(line)) {
+    const seq = (obj as { seq?: unknown }).seq;
+    if (typeof seq === 'number' && seq > maxSeq) maxSeq = seq;
   }
+  return maxSeq;
 }
 
 /**
@@ -64,7 +59,9 @@ export function maxSeqInTailText(
  *
  * 窗口从 64KB 起；若整个窗口只覆盖一条超大事件的中间（解析不出任何事件），按 ×4 扩容重试。
  */
-export async function scanTailMaxSeqFromFile(filePath: string): Promise<number> {
+export async function scanTailMaxSeqFromFile(
+  filePath: string
+): Promise<number> {
   const stat = await fs.stat(filePath);
   if (stat.size === 0) return 0;
   let window = Math.min(TAIL_SCAN_WINDOW_BYTES, stat.size);

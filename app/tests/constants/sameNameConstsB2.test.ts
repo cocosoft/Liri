@@ -345,7 +345,7 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
     const stores: Array<[string, string, string]> = [
       ['src/workspace/TaskStore.ts', 'TASKS_TABLE_NAME', "'tasks'"],
       [
-        'src/workspace/ProjectItemStore.ts',
+        'src/workspace/projectItemStoreSupport.ts',
         'PROJECT_ITEMS_TABLE_NAME',
         "'project_items'",
       ],
@@ -1187,7 +1187,7 @@ describe('同名常量 B2 · 协议/格式常量唯一真源', () => {
       'return BINARY_EXTENSIONS.has(ext);'
     );
     // knowledge-handlers.ts：原**两处函数级同名副本**⇒ 合一为模块级单一真源
-    const kh = read('src/infrastructure/http/handlers/knowledge-handlers.ts');
+    const kh = read('src/infrastructure/http/handlers/knowledgeHandlerSupport.ts');
     expect(kh).toContain(
       'const KNOWLEDGE_CONVERT_BINARY_EXTENSIONS = new Set(['
     );

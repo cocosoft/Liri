@@ -157,7 +157,8 @@ export class JsonlContextPersistence implements ContextPersistence {
   }
 
   validate(snapshot: ContextSnapshot): ValidationResult {
-    return validateSchemaVersion(snapshot);
+    const delegateResult = validateSchemaVersion(snapshot);
+    return delegateResult;
   }
 }
 
@@ -446,7 +447,8 @@ export class SqliteContextPersistenceImpl implements SqliteContextPersistence {
   }
 
   validate(snapshot: ContextSnapshot): ValidationResult {
-    return validateSchemaVersion(snapshot);
+    const delegateResult = validateSchemaVersion(snapshot);
+    return delegateResult;
   }
 
   // === SqliteContextPersistence 扩展方法 ===

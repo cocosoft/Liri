@@ -346,9 +346,7 @@ export async function migrateLegacySessionsBatch(
     items.push({
       sessionId: inv.sessionId,
       status:
-        inv.status === 'already-migrated'
-          ? 'skipped-existing'
-          : inv.status,
+        inv.status === 'already-migrated' ? 'skipped-existing' : inv.status,
       lossy: inv.estimatedLossy,
       appendedEvents: 0,
       warnings: inv.warnings,

@@ -1,6 +1,5 @@
 import fs from 'fs/promises';
 import {
-  constants as fsConstants,
   Dirent,
   existsSync,
   readdirSync,
@@ -40,12 +39,19 @@ import {
   segmentFileName,
 } from './messageSegments.js';
 import { handleError } from '@openliri/infra/error';
+import { CacheService } from '@openliri/infra/cache/CacheService';
 // P1-5（2026-11-05）：用户面计数口径（单一事实源在 infra；与运行时读接口共用）
 import { computeConversationCounts } from '@openliri/infra/utils/sessionCounts';
 
-import { getLogger } from '@openliri/infra/monitoring';
+import { getLogger, getMemoryPressureMonitor } from '@openliri/infra/monitoring';
+import { configManager } from '@openliri/infra/config';
 import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
 import { renameToTrashWithRetry } from './trashRename';
+import {
+  consolidateDuplicatePartitions,
+  scanPartition,
+  type PartitionStorageHost,
+} from './fileSystemPartitionOps.js';
 const logger = getLogger('session:storage:FileSystemUnifiedStorage');
 
 /**
@@ -206,7 +212,11 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
    * 分区路由需要判断"哪一份副本有真实消息"，每次 `readdirSync` 成本高且写路径频繁调用；
    * 解析一次后缓存，目录消失时自动失效（见 `partitionRootOf`）。
    */
-  private partitionRootCache = new Map<string, string>();
+  private partitionRootCache = new CacheService<string>({
+    maxSize: 1024,
+    defaultTTL: 0,
+    enableAutoCleanup: false,
+  });
   /** 多租户 P1：是否自动探测历史分区（租户分区实例为 `false`） */
   private discoverLegacyRoots = true;
 
@@ -321,275 +331,28 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     }
   }
 
-  /**
-   * 跨分区同 id 冲突时是否用**后扫描到的副本**替换已加载条目（2026-11-25）。
-   *
-   * 真机 `sess-goal-start-1794938528619`：basePath 副本（`error` + `failed_stale`，**有消息**）与
-   * 历史分区副本（`active`，只有 `session.json`）`updatedAt` 完全相同 ⇒ 原「updatedAt 取新」在平手时
-   * 由后扫描者覆盖 ⇒ 内存读到 `active` ⇒ 崩溃恢复判 stale 写回 `error` ⇒ 下个网关实例再读到
-   * `active`……**单日重复标记 88 次**（每实例一次，每次一条 WARN + 一次写盘）。
-   *
-   * 判据与 `partitionRootOf` 对齐，保证"读到的副本 = 写入的副本"：
-   * ① 有消息载荷的副本优先；② 同载荷才比 `updatedAt`；③ 平手保留先加载（根顺序，basePath 优先）。
-   */
-  private shouldReplaceLoadedCopy(
-    sessionId: string,
-    existing: UnifiedSession,
-    incoming: UnifiedSession,
-    incomingRoot: string
-  ): boolean {
-    const existingRoot = this.partitionRootCache.get(sessionId);
-    const incomingHasMessages = this.hasMessagePayload(incomingRoot, sessionId);
-    const existingHasMessages = existingRoot
-      ? this.hasMessagePayload(existingRoot, sessionId)
-      : false;
-    if (incomingHasMessages !== existingHasMessages) return incomingHasMessages;
-    return incoming.updatedAt > existing.updatedAt;
-  }
-
-  /**
-   * 合并**分区分裂**遗留的重复副本（2026-11-25，真机 `sess-goal-start-1794938528619` / `session_mwpj4amge75a67ec4f`）。
-   *
-   * 背景：同一 sessionId 在多个分区各有一份目录（历史写入路径漂移的产物），其中一份可能只有
-   * `session.json` + `events.jsonl`。路由已按"消息载荷优先"选定实体副本（`partitionRootOf`），
-   * 但残留副本里的产物（事件日志 / 记忆）会**永久不可见**，且删除会话后它会以幽灵会话重现。
-   *
-   * 口径（**只补缺，不覆盖**）：
-   * - `session.json` 不合并（元数据已由 `loadAllSessions` 择优，残留副本的那份是旧值）；
-   * - 缺失或 0 字节的产物才从残留副本补入（`COPYFILE_EXCL` 双保险，永不覆盖非空内容）；
-   * - `events.*` 是**一组**：仅当实体副本没有非空 `events.jsonl` 时整组补入（避免跨日志拼接产生 seq 错乱）；
-   * - `.pid` / `.tmp*` 等瞬时产物跳过；
-   * - 合并后把残留目录软删进**它自己分区**的 `.trash`（误判可恢复，与 `deleteSession` 同策略）。
-   */
   private async consolidateDuplicatePartitions(): Promise<void> {
-    const roots = [...new Set([this.basePath, ...this.legacyRoots])];
-    if (roots.length < 2) return;
-
-    const idToRoots = new Map<string, string[]>();
-    for (const root of roots) {
-      let entries: Dirent[];
-      try {
-        entries = await fs.readdir(root, { withFileTypes: true });
-      } catch {
-        // @ignore-catch 分区不存在（未创建/已移除）⇒ 该分区无可合并内容
-        continue;
-      }
-      for (const entry of entries) {
-        if (!entry.isDirectory()) continue;
-        const sessionId = entry.name;
-        if (sessionId.startsWith('.') || sessionId === 'pid') continue;
-        const list = idToRoots.get(sessionId);
-        if (list) list.push(root);
-        else idToRoots.set(sessionId, [root]);
-      }
-    }
-
-    let consolidated = 0;
-    let copiedTotal = 0;
-    for (const [sessionId, ownerRoots] of idToRoots) {
-      if (ownerRoots.length < 2) continue;
-      // 实体副本 = 读/写/删所认定的那一份（缓存已由 loadAllSessions 预热）
-      const keeperRoot = this.partitionRootOf(sessionId);
-      if (!keeperRoot) continue;
-      const copied: string[] = [];
-      for (const donorRoot of ownerRoots) {
-        if (donorRoot === keeperRoot) continue;
-        let donorPresent = false;
-        try {
-          donorPresent = existsSync(sessionDir(donorRoot, sessionId));
-        } catch {
-          // sessionDir 对路径越界 id 抛错 ⇒ 该目录名非法，跳过
-        }
-        // 另一个实例（多网关并行初始化）可能已合并 ⇒ 静默跳过，避免 ENOENT 噪音
-        if (!donorPresent) continue;
-        // 安全闸（2026-11-25）：**两侧都有消息载荷** = 真实双份数据，不做自动合并/删除
-        // （拼接消息与事件无法保证顺序一致）⇒ 只告警，留待人工确认。
-        if (this.hasMessagePayload(donorRoot, sessionId)) {
-          logger.warn('分区分裂：两侧均有消息载荷，保留双份不自动合并', {
-            sessionId,
-            keeperRoot,
-            donorRoot,
-          });
-          continue;
-        }
-        copied.push(
-          ...(await this.mergeSessionArtifacts(sessionId, keeperRoot, donorRoot))
-        );
-        await this.moveSessionDirToTrash(donorRoot, sessionId);
-      }
-      consolidated += 1;
-      copiedTotal += copied.length;
-      logger.info('分区分裂副本已合并（残留副本移入其分区 .trash）', {
-        sessionId,
-        keeperRoot,
-        donors: ownerRoots.filter((r) => r !== keeperRoot),
-        copied,
-      });
-    }
-
-    if (consolidated > 0) {
-      logger.info('启动期副本合并完成', { consolidated, copiedFiles: copiedTotal });
-    }
+    await consolidateDuplicatePartitions(this.partitionHost());
   }
 
-  /** 把残留副本里**缺失/空**的产物补进实体副本；返回实际补入的文件名（不覆盖任何非空内容） */
-  private async mergeSessionArtifacts(
-    sessionId: string,
-    keeperRoot: string,
-    donorRoot: string
-  ): Promise<string[]> {
-    const keeperDir = sessionDir(keeperRoot, sessionId);
-    const donorDir = sessionDir(donorRoot, sessionId);
-    let names: string[];
-    try {
-      names = await fs.readdir(donorDir);
-    } catch {
-      // @ignore-catch 残留目录已消失 ⇒ 无可合并
-      return [];
-    }
-
-    const keeperHasEvents = await this.hasNonEmptyFile(
-      path.join(keeperDir, 'events.jsonl')
-    );
-    const copied: string[] = [];
-    for (const name of names) {
-      if (name === 'session.json') continue;
-      if (name.endsWith('.pid') || name.startsWith('.tmp')) continue;
-      if (
-        (name === 'events.jsonl' ||
-          name === 'events.tail' ||
-          name === 'events.idx') &&
-        keeperHasEvents
-      ) {
-        // 实体副本已有事件日志 ⇒ 不拼接（跨日志行号/seq 无法对齐，残留事件保留在 .trash）
-        continue;
-      }
-      if (
-        !(await this.shouldCopyArtifact(
-          path.join(keeperDir, name),
-          path.join(donorDir, name)
-        ))
-      ) {
-        continue;
-      }
-      try {
-        await fs.copyFile(
-          path.join(donorDir, name),
-          path.join(keeperDir, name),
-          fsConstants.COPYFILE_EXCL
-        );
-        copied.push(name);
-      } catch (err) {
-        // @ignore-catch 单个产物补入失败不应中断其余产物/其它会话（记录后继续）
-        logger.warn('副本合并：补入产物失败，跳过', {
-          sessionId,
-          name,
-          keeperRoot,
-          donorRoot,
-          error: String(err),
-        });
-      }
-    }
-    return copied;
-  }
-
-  /** 补入判据：实体副本缺失/空，且残留副本该文件**非空** */
-  private async shouldCopyArtifact(
-    keeperPath: string,
-    donorPath: string
-  ): Promise<boolean> {
-    const donor = await this.fileSize(donorPath);
-    if (donor <= 0) return false;
-    return (await this.fileSize(keeperPath)) === 0;
-  }
-
-  private async fileSize(filePath: string): Promise<number> {
-    try {
-      const stat = await fs.stat(filePath);
-      return stat.isFile() ? stat.size : -1;
-    } catch {
-      // @ignore-catch 文件不存在 ⇒ 0（按"缺失"处理，可被补入）
-      return 0;
-    }
-  }
-
-  private async hasNonEmptyFile(filePath: string): Promise<boolean> {
-    return (await this.fileSize(filePath)) > 0;
-  }
-
-  /**
-   * P0'：扫描单个分区目录，加载各 session_* 目录内的 session.json 到内存。
-   * 返回与该会话已加载条目发生 id 冲突的条数（由 loadAllSessions 聚合计数）。
-   */
   private async scanPartition(root: string): Promise<number> {
-    let entries: Dirent[];
-    try {
-      entries = await fs.readdir(root, { withFileTypes: true });
-    } catch {
-      return 0;
-    }
+    return scanPartition(this.partitionHost(), root);
+  }
 
-    let conflicts = 0;
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const sessionId = entry.name;
-      // KB-SCAN-SKIP（2026-08-29 进一步排查）：跳过系统目录——.trash（软删除回收站）、
-      // .corrupt（损坏隔离）、pid（PID 占位）。原实现把它们当会话扫描：读 session.json
-      // ENOENT 后尝试"隔离"整个 .trash 到 .corrupt（侥幸失败，若成功会错位 71 个回收站
-      // 会话），且每次启动刷 ENOENT warn 噪音（.trash/pid）。
-      if (sessionId.startsWith('.') || sessionId === 'pid') continue;
-      const filePath = sessionFilePath(root, sessionId);
-      try {
-        const data = await fs.readFile(filePath, 'utf-8');
-        const session: UnifiedSession = JSON.parse(data);
-        const existing = this.sessions.get(sessionId);
-        if (existing) {
-          conflicts++;
-          if (!this.shouldReplaceLoadedCopy(sessionId, existing, session, root))
-            continue;
-        }
-        this.sessions.set(sessionId, session);
-        // 记录元数据来源分区：写路径经 `partitionRootOf` 命中该缓存 ⇒ "读到的副本 = 写入的副本"
-        this.partitionRootCache.set(sessionId, root);
-      } catch (err) {
-        // BUG-07（2026-09-16）：区分"僵尸目录"与"真损坏"。
-        // ENOENT（session.json 缺失 = 会话已删/回收站残留）是正常状态，直接跳过；
-        // 仅 SyntaxError（JSON 半写/手改坏 = 真损坏）才隔离到 <root>/.corrupt/ 并告警。
-        // 原实现把所有错误一并走隔离分支，且隔离 rename 对已缺失目录再次 ENOENT → 每个
-        // 僵尸目录刷 2 条 warn 噪音。
-        if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
-          logger.debug('跳过僵尸会话目录（session.json 不存在）', {
-            sessionId,
-            filePath,
-          });
-          continue;
-        }
-        // P2-16 修复：损坏的 session.json（断电半写/手动编辑出错）此前静默跳过，
-        // 用户以为会话丢失。改为隔离到 <root>/.corrupt/{id}/（连同 messages）并告警，
-        // 保留恢复路径而非无声消失。
-        logger.warn('会话文件损坏，隔离到 .corrupt/', {
-          sessionId,
-          filePath,
-          error: String(err),
-          errorName: (err as Error)?.name,
-          errorCode: (err as NodeJS.ErrnoException)?.code,
-        });
-        try {
-          const corruptDir = path.join(root, '.corrupt', sessionId);
-          await fs.rename(sessionDir(root, sessionId), corruptDir);
-        } catch (renameErr) {
-          logger.warn('隔离损坏会话目录失败', {
-            sessionId,
-            error: String(renameErr),
-            errorCode: (renameErr as NodeJS.ErrnoException)?.code,
-          });
-        }
-        continue;
-      }
-
-      // P1-3 修复：initialize 不再预载全部会话消息（懒加载，见 ensureMessagesLoaded）
-    }
-    return conflicts;
+  private partitionHost(): PartitionStorageHost {
+    return {
+      basePath: this.basePath,
+      legacyRoots: this.legacyRoots,
+      sessions: this.sessions,
+      partitionRootCache: this.partitionRootCache,
+      sessionDir,
+      sessionFilePath,
+      partitionRootOf: (sessionId) => this.partitionRootOf(sessionId),
+      hasMessagePayload: (root, sessionId) =>
+        this.hasMessagePayload(root, sessionId),
+      moveSessionDirToTrash: (root, sessionId) =>
+        this.moveSessionDirToTrash(root, sessionId),
+    };
   }
 
   /**
@@ -600,19 +363,81 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
    * loadMessages 反向去重幂等，逐出后再次访问重新加载安全。
    */
   private static readonly MESSAGE_CACHE_MAX = 50;
+  /** 2026-12-26（Phase 35）：消息缓存默认字节预算（可用 env 覆盖） */
+  private static readonly MESSAGE_CACHE_DEFAULT_MAX_BYTES = 128 * 1024 * 1024;
   private messageAccessOrder: string[] = [];
+  private messageCacheEvictions = 0;
 
-  private async ensureMessagesLoaded(sessionId: string): Promise<void> {
+  /** 诊断/测试：消息缓存会话数、估算字节与逐出计数 */
+  getMessageCacheStats(): {
+    sessions: number;
+    maxSessions: number;
+    maxBytes: number;
+    estimatedBytes: number;
+    evictions: number;
+  } {
+    let estimatedBytes = 0;
+    for (const msgs of this.messages.values()) {
+      estimatedBytes += this.estimateMessagesBytes(msgs);
+    }
+    return {
+      sessions: this.messages.size,
+      maxSessions: this.messageCacheMaxCount(),
+      maxBytes: this.messageCacheMaxBytes(),
+      estimatedBytes,
+      evictions: this.messageCacheEvictions,
+    };
+  }
+
+  private messageCacheMaxCount(): number {
+    const level = getMemoryPressureMonitor().currentLevel();
+    if (level >= 2) return 16;
+    if (level === 1) return 32;
+    return FileSystemUnifiedStorage.MESSAGE_CACHE_MAX;
+  }
+
+  private messageCacheMaxBytes(): number {
+    const raw = configManager.env('SESSION_MESSAGE_CACHE_MAX_BYTES', '');
+    const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+    const base =
+      Number.isFinite(parsed) && parsed > 0
+        ? parsed
+        : FileSystemUnifiedStorage.MESSAGE_CACHE_DEFAULT_MAX_BYTES;
+    const level = getMemoryPressureMonitor().currentLevel();
+    if (level >= 2) return Math.max(16 * 1024 * 1024, Math.floor(base * 0.25));
+    if (level === 1) return Math.max(32 * 1024 * 1024, Math.floor(base * 0.5));
+    return base;
+  }
+
+  private estimateMessagesBytes(messages: UnifiedMessage[]): number {
+    let bytes = 0;
+    for (const msg of messages) {
+      const content = msg.content as unknown;
+      bytes +=
+        typeof content === 'string'
+          ? content.length
+          : JSON.stringify(content ?? '').length;
+      // 结构字段（id/role/metadata/tool_calls 等）近似常量开销
+      bytes += 256;
+    }
+    return bytes;
+  }
+
+  private async ensureMessagesLoaded(
+    sessionId: string,
+    skipMissingReconciliation = false
+  ): Promise<void> {
     if (this.messages.has(sessionId)) {
       this.touchMessageAccess(sessionId);
       return;
     }
     let pending = this.messageLoads.get(sessionId);
     if (!pending) {
-      pending = this.loadMessages(sessionId);
+      pending = this.loadMessages(sessionId, skipMissingReconciliation);
       this.messageLoads.set(sessionId, pending);
       void pending.finally(() => {
-        if (this.messageLoads.get(sessionId) === pending) this.messageLoads.delete(sessionId);
+        if (this.messageLoads.get(sessionId) === pending)
+          this.messageLoads.delete(sessionId);
       });
     }
     await pending;
@@ -627,10 +452,16 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
   }
 
   private evictMessageCacheIfNeeded(): void {
+    const maxCount = this.messageCacheMaxCount();
+    const maxBytes = this.messageCacheMaxBytes();
+    let totalBytes = 0;
+    for (const msgs of this.messages.values()) {
+      totalBytes += this.estimateMessagesBytes(msgs);
+    }
     let guard = this.messageAccessOrder.length;
     while (
-      this.messageAccessOrder.length >
-        FileSystemUnifiedStorage.MESSAGE_CACHE_MAX &&
+      (this.messageAccessOrder.length > maxCount ||
+        totalBytes > maxBytes) &&
       guard-- > 0
     ) {
       const oldest = this.messageAccessOrder.shift();
@@ -640,14 +471,20 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
         this.messageAccessOrder.push(oldest);
         continue;
       }
+      const evicted = this.messages.get(oldest);
+      if (evicted) totalBytes -= this.estimateMessagesBytes(evicted);
       this.messages.delete(oldest);
       this.appendCounts.delete(oldest);
       this.appendBytes.delete(oldest);
       this.duplicateAppendBytes.delete(oldest);
+      this.messageCacheEvictions += 1;
     }
   }
 
-  private async loadMessages(sessionId: string): Promise<void> {
+  private async loadMessages(
+    sessionId: string,
+    skipMissingReconciliation = false
+  ): Promise<void> {
     // A（2026-09-26）：读**实体所在分区**的消息文件（历史分区会话不再恒 ENOENT）
     const root = this.rootFor(sessionId);
     const filePath = messagesFilePath(root, sessionId);
@@ -705,14 +542,19 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       // 仅文件不存在/IO 失败等整体异常才置空（与旧行为一致）
+      this.messages.set(sessionId, []);
+      this.messageCounts.set(sessionId, 0);
+      // 2026-12-26（Phase 34）：删除路径读取 messageIds 时缺文件属预期（空会话），
+      // 静默返回且不触发 K-6 自愈（外层 deleteSession 正在执行）。
+      if (skipMissingReconciliation && code === 'ENOENT') {
+        return;
+      }
       logger.warn('loadMessages:读取消息文件失败', {
         sessionId,
         filePath,
         code,
         error: String(error),
       });
-      this.messages.set(sessionId, []);
-      this.messageCounts.set(sessionId, 0);
 
       // K-6 P2 会话 ENOENT 自愈：messages.jsonl ENOENT 但 session.json 存在
       // → 磁盘会话目录部分文件丢失（messages.jsonl 被删但元数据还在），
@@ -1159,28 +1001,32 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
   }
 
   async createSession(session: UnifiedSession): Promise<string> {
-    await this.enqueueWrite(session.id, async () => {
-      // TB-14（2026-09-24）：**先落盘、后入内存** —— 建立"内存 Map ⊆ 磁盘目录"不变式，
-      // 使 getSession/listSessions 新增的磁盘回查不会与创建过程竞争（§1.6 写前持久化）。
-      await this.persistSession(session);
-      // KB-SESSION-INIT（2026-08-29）：创建即建空 messages.jsonl——原懒创建（首条消息
-      // append 才建文件）使"新建未发消息"的合法空会话无消息文件，被 K-6 误判为僵尸会话
-      // 软删除（重启后用户新建的空会话消失）。与 Write-Ahead 一致：元数据与消息文件同时
-      // 落盘；真正的僵尸（文件确实丢失）仍由 K-6 防护保留。
-      const root = this.rootFor(session.id); // A：与 persistSession 同分区
-      const msgPath = messagesFilePath(root, session.id);
-      if (!existsSync(msgPath)) {
-        await fs.mkdir(sessionDir(root, session.id), {
-          recursive: true,
-        });
-        await fs.writeFile(msgPath, '', 'utf-8');
-      }
-      this.sessions.set(session.id, { ...session });
-      this.messages.set(session.id, []);
-      // P1-4（2026-12-22）：同 id 重建（渠道确定性 id / 恢复重建）必须清除删除墓碑，
-      // 否则该会话在本进程内永久无法写入（updateSession/addMessage/enqueueWrite 被拦）。
-      this.deletedSessionIds.delete(session.id);
-    }, true);
+    await this.enqueueWrite(
+      session.id,
+      async () => {
+        // TB-14（2026-09-24）：**先落盘、后入内存** —— 建立"内存 Map ⊆ 磁盘目录"不变式，
+        // 使 getSession/listSessions 新增的磁盘回查不会与创建过程竞争（§1.6 写前持久化）。
+        await this.persistSession(session);
+        // KB-SESSION-INIT（2026-08-29）：创建即建空 messages.jsonl——原懒创建（首条消息
+        // append 才建文件）使"新建未发消息"的合法空会话无消息文件，被 K-6 误判为僵尸会话
+        // 软删除（重启后用户新建的空会话消失）。与 Write-Ahead 一致：元数据与消息文件同时
+        // 落盘；真正的僵尸（文件确实丢失）仍由 K-6 防护保留。
+        const root = this.rootFor(session.id); // A：与 persistSession 同分区
+        const msgPath = messagesFilePath(root, session.id);
+        if (!existsSync(msgPath)) {
+          await fs.mkdir(sessionDir(root, session.id), {
+            recursive: true,
+          });
+          await fs.writeFile(msgPath, '', 'utf-8');
+        }
+        this.sessions.set(session.id, { ...session });
+        this.messages.set(session.id, []);
+        // P1-4（2026-12-22）：同 id 重建（渠道确定性 id / 恢复重建）必须清除删除墓碑，
+        // 否则该会话在本进程内永久无法写入（updateSession/addMessage/enqueueWrite 被拦）。
+        this.deletedSessionIds.delete(session.id);
+      },
+      true
+    );
     return session.id;
   }
 
@@ -1240,12 +1086,15 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     this.partitionRootCache.set(sessionId, best.root);
     // 只在"同一会话在多个分区各有一份目录"（真实分裂）时留痕，避免正常跨分区读取刷日志
     if (candidateCount > 1 && best.root !== this.basePath) {
-      logger.info('partitionRootOf:会话存在多分区副本,按消息载荷/更新时间为准', {
-        sessionId,
-        chosen: best.root,
-        basePath: this.basePath,
-        candidateCount,
-      });
+      logger.info(
+        'partitionRootOf:会话存在多分区副本,按消息载荷/更新时间为准',
+        {
+          sessionId,
+          chosen: best.root,
+          basePath: this.basePath,
+          candidateCount,
+        }
+      );
     }
     return best.root;
   }
@@ -1393,6 +1242,138 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     });
   }
 
+  /** 回收站扫描根（当前桶 + 历史分区 + 顶层旧布局） */
+  private trashRoots(): string[] {
+    return [
+      ...new Set([
+        this.basePath,
+        ...this.legacyRoots,
+        resolveLegacySessionsDir(),
+      ]),
+    ];
+  }
+
+  async listTrashSessions(): Promise<
+    import('./UnifiedStorage.js').TrashSessionEntry[]
+  > {
+    const items: import('./UnifiedStorage.js').TrashSessionEntry[] = [];
+    for (const root of this.trashRoots()) {
+      const trashRoot = path.join(root, '.trash');
+      let entries: Dirent[];
+      try {
+        entries = await fs.readdir(trashRoot, { withFileTypes: true });
+      } catch {
+        // @ignore-catch — 无 .trash 属正常路径
+        continue;
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const sep = entry.name.lastIndexOf('_');
+        if (sep <= 0) continue;
+        const sessionId = entry.name.slice(0, sep);
+        const ts = Number(entry.name.slice(sep + 1));
+        if (!ts || !Number.isFinite(ts)) continue;
+        const dir = path.join(trashRoot, entry.name);
+        let title: string | undefined;
+        let messageCount: number | undefined;
+        try {
+          const raw = await fs.readFile(
+            path.join(dir, 'session.json'),
+            'utf-8'
+          );
+          const parsed = JSON.parse(raw) as {
+            title?: unknown;
+            metadata?: { messageCount?: unknown };
+          };
+          if (typeof parsed.title === 'string') title = parsed.title;
+          if (typeof parsed.metadata?.messageCount === 'number') {
+            messageCount = parsed.metadata.messageCount;
+          }
+        } catch {
+          // @ignore-catch — 损坏/无元数据仍列出，恢复时再校验
+        }
+        items.push({
+          trashId: entry.name,
+          sessionId,
+          deletedAt: ts,
+          ...(title ? { title } : {}),
+          ...(messageCount !== undefined ? { messageCount } : {}),
+        });
+      }
+    }
+    return items.sort((a, b) => b.deletedAt - a.deletedAt);
+  }
+
+  async restoreTrashSession(
+    sessionId: string,
+    trashId?: string
+  ): Promise<import('./UnifiedStorage.js').RestoreTrashResult> {
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) {
+      return { ok: false, sessionId, reason: 'invalid' };
+    }
+    if (trashId !== undefined) {
+      const prefix = `${sessionId}_`;
+      const suffix = trashId.startsWith(prefix)
+        ? trashId.slice(prefix.length)
+        : '';
+      if (!trashId.startsWith(prefix) || !/^\d+$/.test(suffix)) {
+        return { ok: false, sessionId, reason: 'invalid' };
+      }
+    }
+    const targetDir = sessionDir(this.basePath, sessionId);
+    if (existsSync(targetDir)) {
+      return { ok: false, sessionId, reason: 'already_exists' };
+    }
+    const candidates: Array<{ dir: string; ts: number }> = [];
+    for (const root of this.trashRoots()) {
+      const trashRoot = path.join(root, '.trash');
+      let entries: Dirent[];
+      try {
+        entries = await fs.readdir(trashRoot, { withFileTypes: true });
+      } catch {
+        // @ignore-catch — 无 .trash 属正常路径
+        continue;
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const prefix = `${sessionId}_`;
+        if (!entry.name.startsWith(prefix)) continue;
+        if (trashId !== undefined && entry.name !== trashId) continue;
+        const ts = Number(entry.name.slice(prefix.length));
+        if (!Number.isFinite(ts) || ts <= 0) continue;
+        candidates.push({ dir: path.join(trashRoot, entry.name), ts });
+      }
+    }
+    candidates.sort((a, b) => b.ts - a.ts);
+    if (candidates.length === 0) {
+      return { ok: false, sessionId, reason: 'not_found' };
+    }
+    const source = candidates[0].dir;
+    if (!existsSync(path.join(source, 'session.json'))) {
+      return { ok: false, sessionId, reason: 'invalid' };
+    }
+    try {
+      await fs.mkdir(path.dirname(targetDir), { recursive: true });
+      await fs.rename(source, targetDir);
+      const parsed = JSON.parse(
+        await fs.readFile(path.join(targetDir, 'session.json'), 'utf-8')
+      ) as UnifiedSession;
+      this.sessions.set(sessionId, parsed);
+      this.messages.delete(sessionId);
+      this.messageCounts.delete(sessionId);
+      this.partitionRootCache.delete(sessionId);
+      this.deletedSessionIds.delete(sessionId);
+      return { ok: true, sessionId };
+    } catch (err) {
+      void handleError(err, {
+        module: 'session:storage',
+        action: 'restoreTrashSession',
+        context: { sessionId },
+      });
+      return { ok: false, sessionId, reason: 'invalid' };
+    }
+  }
+
   async deleteSession(sessionId: string): Promise<void> {
     logger.debug('deleteSession:新链 FileSystemUnifiedStorage 软删除', {
       sessionId,
@@ -1438,10 +1419,7 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
         // I3：多分区部分已移走时必须还原，否则内存态仍声称会话在原分区但磁盘实体已进 .trash
         for (const item of moved.reverse()) {
           try {
-            await fs.rename(
-              item.trashDir,
-              sessionDir(item.root, sessionId)
-            );
+            await fs.rename(item.trashDir, sessionDir(item.root, sessionId));
           } catch (restoreErr) {
             void handleError(restoreErr, {
               module: 'session:storage',
@@ -1617,7 +1595,10 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     options?: UnifiedMessageQueryOptions
   ): Promise<UnifiedMessage[]> {
     // P1-3：按需加载（懒加载会话消息）
-    await this.ensureMessagesLoaded(sessionId);
+    await this.ensureMessagesLoaded(
+      sessionId,
+      options?.skipMissingReconciliation === true
+    );
     const msgs = this.messages.get(sessionId) ?? [];
     let result = msgs.map((m) => ({ ...m }));
     // P1-13 修复：此前仅处理 limit，startDate/endDate/offset/types/roles/parentUuid 被静默吞掉

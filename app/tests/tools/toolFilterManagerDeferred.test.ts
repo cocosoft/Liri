@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { ToolFilterManager } from '../../src/tools/ToolFilterManager';
+import { ToolFilterManager } from '@openliri/tool/ToolFilterManager';
 import { ToolRegistry } from '@modules/tool/ToolRegistry';
 
 interface FakeToolOptions {

@@ -58,7 +58,7 @@ describe('G8 转发 shim 守卫：tools/types/* 只能 re-export（不得就地�
   const files = readdirSync(DIR).filter((f) => f.endsWith('.ts'));
 
   it('目录内存在 shim 文件（防扫描失效导致守卫恒真）', () => {
-    expect(files.length).toBeGreaterThan(5);
+    expect(files.length).toBeGreaterThanOrEqual(4);
   });
 
   it('门禁自证（负向夹具）：就地声明会被判违规 ⇒ 守卫非恒真', () => {

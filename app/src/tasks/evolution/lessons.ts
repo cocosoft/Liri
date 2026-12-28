@@ -260,10 +260,6 @@ export class LessonStore {
     return this.dir;
   }
 
-  private filePath(id: string): string {
-    return join(this.dir, `${LESSON_FILE_PREFIX}${id}.json`);
-  }
-
   /** 列出全部教训：按状态（草稿 → 生效 → 停用）再按创建时间倒序 */
   list(): Lesson[] {
     if (!existsSync(this.dir)) return [];
@@ -301,7 +297,7 @@ export class LessonStore {
 
   /** 保存草稿（**幂等**）：同 id 已存在 ⇒ `existing`，不改写已决状态与人工补充 */
   save(content: LessonContent, now: number = Date.now()): LessonSaveResult {
-    const path = this.filePath(content.id);
+    const path = join(this.dir, `${LESSON_FILE_PREFIX}${content.id}.json`);
     if (existsSync(path)) return 'existing';
     mkdirSync(this.dir, { recursive: true });
     this.writeFile(path, {
@@ -324,7 +320,10 @@ export class LessonStore {
     const text = correction.trim();
     if (!text) return null;
     const next: Lesson = { ...lesson, correction: text };
-    this.writeFile(this.filePath(lesson.id), next);
+    this.writeFile(
+      join(this.dir, `${LESSON_FILE_PREFIX}${lesson.id}.json`),
+      next
+    );
     return next;
   }
 
@@ -341,7 +340,10 @@ export class LessonStore {
       status: LESSON_ACTIVE,
       expiresAt: now + LESSON_TTL_DAYS * MS_PER_DAY,
     };
-    this.writeFile(this.filePath(lesson.id), next);
+    this.writeFile(
+      join(this.dir, `${LESSON_FILE_PREFIX}${lesson.id}.json`),
+      next
+    );
     return next;
   }
 
@@ -357,7 +359,10 @@ export class LessonStore {
       status: LESSON_RETIRED,
       retiredAt: now,
     };
-    this.writeFile(this.filePath(lesson.id), next);
+    this.writeFile(
+      join(this.dir, `${LESSON_FILE_PREFIX}${lesson.id}.json`),
+      next
+    );
     return next;
   }
 
@@ -372,7 +377,7 @@ export class LessonStore {
   recordApplication(ids: readonly string[], now: number = Date.now()): number {
     let updated = 0;
     for (const id of ids) {
-      const path = this.filePath(id);
+      const path = join(this.dir, `${LESSON_FILE_PREFIX}${id}.json`);
       const lesson = this.readFile(path);
       if (!lesson || lesson.status !== LESSON_ACTIVE) continue;
       this.writeFile(path, {
@@ -412,7 +417,10 @@ export class LessonStore {
     };
     // 全局教训不带项目键：否则召回侧会被误判为项目级。
     delete next.workspaceId;
-    this.writeFile(this.filePath(lesson.id), next);
+    this.writeFile(
+      join(this.dir, `${LESSON_FILE_PREFIX}${lesson.id}.json`),
+      next
+    );
     return next;
   }
 
@@ -422,7 +430,7 @@ export class LessonStore {
    * **不覆盖**：同 id 已存在 ⇒ `existing`（本地人工修改优先，外部内容不回流）。
    */
   importLesson(lesson: Lesson): LessonSaveResult {
-    const path = this.filePath(lesson.id);
+    const path = join(this.dir, `${LESSON_FILE_PREFIX}${lesson.id}.json`);
     if (existsSync(path)) return 'existing';
     mkdirSync(this.dir, { recursive: true });
     this.writeFile(path, lesson);
@@ -431,12 +439,15 @@ export class LessonStore {
 
   /** 覆盖写入一条已存在的教训（P2 反馈 / 置信度更新用；状态语义由调用方负责） */
   update(lesson: Lesson): void {
-    this.writeFile(this.filePath(lesson.id), lesson);
+    this.writeFile(
+      join(this.dir, `${LESSON_FILE_PREFIX}${lesson.id}.json`),
+      lesson
+    );
   }
 
   /** 删除（不可逆）：文件不存在 ⇒ `false` */
   delete(id: string): boolean {
-    const path = this.filePath(id);
+    const path = join(this.dir, `${LESSON_FILE_PREFIX}${id}.json`);
     if (!existsSync(path)) return false;
     try {
       unlinkSync(path);

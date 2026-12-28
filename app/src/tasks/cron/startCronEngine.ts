@@ -220,7 +220,7 @@ export async function startCronEngine(): Promise<StartCronEngineResult> {
 
   try {
     const { ensureGlobalCronSchedulerStarted } =
-      await import('./GlobalCronScheduler');
+      await import('@openliri/tasks/cron/GlobalCronScheduler');
     const { createCronExecutor } = await import('./CronExecutor');
     const { modelRouter } = await import('@modules/ai');
     const { resolveModelRoute, RouteKey } = await import('@modules/ai');
@@ -267,7 +267,8 @@ export async function startCronEngine(): Promise<StartCronEngineResult> {
 
     // 初始化投递队列和路由器（AI 定时任务 → 渠道主动推送）
     const { resolveDbPath } = await import('@openliri/infra/environment');
-    const { DeliveryQueue } = await import('./DeliveryQueue');
+    const { DeliveryQueue } =
+      await import('@openliri/tasks/cron/DeliveryQueue');
     const deliveryQueue = new DeliveryQueue(resolveDbPath());
     await deliveryQueue.init();
 
@@ -290,7 +291,7 @@ export async function startCronEngine(): Promise<StartCronEngineResult> {
     // AI provider 不可用时仍启动占位调度器
     try {
       const { ensureGlobalCronSchedulerStarted } =
-        await import('./GlobalCronScheduler');
+        await import('@openliri/tasks/cron/GlobalCronScheduler');
       // U-01：AI 初始化失败也不能静默 —— 仍注入投递器汇报任务结果
       await ensureGlobalCronSchedulerStarted({
         dispatchDelivery: createCronDispatchDelivery(),

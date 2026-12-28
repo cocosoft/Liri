@@ -156,10 +156,8 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
-    "@openliri/channels": "file:../channels",
     "@openliri/infra": "file:../infra",
     "@openliri/kernel": "file:../kernel",
-    "@openliri/service": "file:../service",
     "@opentelemetry/api": "^1.9.1"
   },
   "scripts": {

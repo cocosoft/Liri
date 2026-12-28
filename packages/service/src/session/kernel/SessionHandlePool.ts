@@ -10,7 +10,7 @@ import type {
   SessionEventInput,
   SessionHandle,
   SessionPersistencePort,
-} from "../contracts/sessionPersistenceContract";
+} from '../contracts/sessionPersistenceContract';
 
 export class SessionHandlePool {
   private readonly handles = new Map<string, SessionHandle>();
@@ -50,7 +50,7 @@ export class SessionHandlePool {
 
   async append(
     sessionId: string,
-    event: SessionEventInput,
+    event: SessionEventInput
   ): Promise<SessionAppendResult> {
     const handle = await this.getHandle(sessionId);
     this.touch(sessionId);
@@ -59,7 +59,7 @@ export class SessionHandlePool {
 
   async appendMany(
     sessionId: string,
-    events: readonly SessionEventInput[],
+    events: readonly SessionEventInput[]
   ): Promise<SessionAppendResult[]> {
     const handle = await this.getHandle(sessionId);
     this.touch(sessionId);

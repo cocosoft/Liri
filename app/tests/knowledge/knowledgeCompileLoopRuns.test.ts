@@ -102,6 +102,34 @@ describe('KnowledgeCompileScheduler → loop_runs', () => {
     });
   });
 
+  it('空转（0 编译 0 错误）不输出 info 完成日志', async () => {
+    installFakeStore();
+    const { getLogger } = await import('@openliri/infra/monitoring');
+    const { spyOn } = await import('bun:test');
+    const logger = getLogger('knowledge:knowledgeCompileScheduler');
+    const infoSpy = spyOn(logger, 'info').mockImplementation(() => {});
+    try {
+      const scheduler = makeScheduler(async () => ({
+        compiled: 0,
+        skipped: 883,
+        errors: [],
+        totalFound: 883,
+        pagesCreated: 0,
+        compiledFiles: [],
+        compiledRaws: [],
+      }));
+      scheduler.start();
+      scheduler.notifyFileChanged();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const completionLogs = infoSpy.mock.calls.filter(
+        (args) => String(args[0] ?? '') === '定时编译完成'
+      );
+      expect(completionLogs).toHaveLength(0);
+    } finally {
+      infoSpy.mockRestore();
+    }
+  });
+
   it('编译运行中再次触发 ⇒ 记录 background skip 事件', async () => {
     installFakeStore();
     let release!: () => void;

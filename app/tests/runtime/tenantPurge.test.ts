@@ -21,10 +21,10 @@ import {
   resolveDataDir,
   resolveDbPath,
 } from '@openliri/infra/environment';
-import { purgeTenant } from '../../src/runtime/tenantPurge.js';
+import { purgeTenant } from '../../src/entrypoints/tenantPurge.js';
 import { CronJobStore } from '../../src/tasks/cron/CronJobStore.js';
-import { CronRunLog } from '../../src/tasks/cron/CronRunLog.js';
-import { DeliveryQueue } from '../../src/tasks/cron/DeliveryQueue.js';
+import { CronRunLog } from '@openliri/tasks/cron/CronRunLog';
+import { DeliveryQueue } from '@openliri/tasks/cron/DeliveryQueue';
 import { SqliteTaskStore } from '../../src/tasks/db/SqliteTaskStore.js';
 import { GoalMetricsService } from '../../src/tasks/db/GoalMetricsService.js';
 import { UsageStatsService } from '../../src/ai/models/UsageStatsService.js';

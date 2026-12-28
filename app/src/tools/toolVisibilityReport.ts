@@ -78,7 +78,7 @@ import {
   TOOL_NAME_CONSTANTS,
 } from './toolNameConstants';
 import type { ToolVisibilityOverrides } from './toolVisibilityOverrides';
-import { deriveFromLegacyEffects } from './toolCapability';
+import { deriveFromLegacyEffects } from '@openliri/tool-base';
 import { resolveToolEffect } from './toolEffects';
 import { TOOL_NAMES } from '@openliri/infra/constants/toolNames.generated';
 // 2026-12-02（风险复核）：显式风险声明快照（由 gen:tool-governance 生成）——

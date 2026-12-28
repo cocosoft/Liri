@@ -4,29 +4,29 @@
  * 逐会话只读打开内核事件日志，校验格式可读、seq 连续与事件派生的消息数量，
  * 汇总代际分布与策略状态，供放量前/soak 期间诊断使用；不写任何内核文件。
  */
-import fs from "fs/promises";
-import path from "path";
-import { getLogger } from "@openliri/infra/monitoring";
-import type { SessionPersistencePort } from "../contracts/sessionPersistenceContract";
-import { JsonlSessionPersistence } from "./JsonlSessionPersistence";
-import { deriveSessionSurface } from "./SessionSurfaceProjection";
-import type { LiriEvent } from "../types/events";
-import type { SessionCanaryPolicy } from "./SessionCanaryPolicy";
+import fs from 'fs/promises';
+import path from 'path';
+import { getLogger } from '@openliri/infra/monitoring';
+import type { SessionPersistencePort } from '../contracts/sessionPersistenceContract';
+import { JsonlSessionPersistence } from './JsonlSessionPersistence';
+import { deriveSessionSurface } from './SessionSurfaceProjection';
+import type { LiriEvent } from '../types/events';
+import type { SessionCanaryPolicy } from './SessionCanaryPolicy';
 import {
   kernelMetrics,
   type KernelMetricsSnapshot,
-} from "./SessionKernelMetrics";
+} from './SessionKernelMetrics';
 import {
   snapshotPathForSession,
   validateStoredProjectionSnapshot,
-} from "./SessionProjectionSnapshot";
+} from './SessionProjectionSnapshot';
 import {
   scanPendingKernelMaintenanceJournals,
   scanPendingMaintenanceJournals,
   type MaintenanceJournalEntry,
-} from "./SessionMaintenanceJournal";
+} from './SessionMaintenanceJournal';
 
-const logger = getLogger("session:kernel:health");
+const logger = getLogger('session:kernel:health');
 
 export interface SessionKernelHealthSession {
   sessionId: string;
@@ -71,7 +71,7 @@ export interface SessionKernelHealthReport {
 
 async function readSnapshotMessageCount(
   kernelSessionsDir: string,
-  sessionId: string,
+  sessionId: string
 ): Promise<{
   messageCount: number;
   lastSeq: number;
@@ -80,7 +80,7 @@ async function readSnapshotMessageCount(
   try {
     const raw = await fs.readFile(
       snapshotPathForSession(kernelSessionsDir, sessionId),
-      "utf-8",
+      'utf-8'
     );
     if (!validateStoredProjectionSnapshot(raw, sessionId)) return null;
     const parsed = JSON.parse(raw) as {
@@ -90,9 +90,9 @@ async function readSnapshotMessageCount(
     };
     const messageCount = parsed.snapshot?.summary?.messageCount;
     if (
-      typeof messageCount !== "number" ||
-      typeof parsed.lastSeq !== "number" ||
-      typeof parsed.formatGeneration !== "number"
+      typeof messageCount !== 'number' ||
+      typeof parsed.lastSeq !== 'number' ||
+      typeof parsed.formatGeneration !== 'number'
     ) {
       return null;
     }
@@ -102,9 +102,9 @@ async function readSnapshotMessageCount(
       generation: parsed.formatGeneration,
     };
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
     // @ignore-catch — 派生快照不可用只回退事件派生，不影响事实源健康检查
-    logger.debug("内核健康检查：投影快照不可用，回退事件派生", {
+    logger.debug('内核健康检查：投影快照不可用，回退事件派生', {
       sessionId,
       error: err instanceof Error ? err.message : String(err),
     });
@@ -114,8 +114,14 @@ async function readSnapshotMessageCount(
 
 async function readAllEvents(
   port: SessionPersistencePort,
-  sessionId: string,
-): Promise<{ events: LiriEvent[]; generation: number; lastSeq: number; eventCount: number; seqContiguous: boolean }> {
+  sessionId: string
+): Promise<{
+  events: LiriEvent[];
+  generation: number;
+  lastSeq: number;
+  eventCount: number;
+  seqContiguous: boolean;
+}> {
   const reader = await port.openReadOnly(sessionId);
   const events: LiriEvent[] = [];
   let seqContiguous = true;
@@ -131,13 +137,19 @@ async function readAllEvents(
   } finally {
     await reader.close();
   }
-  return { events, generation: reader.generation, lastSeq, eventCount, seqContiguous };
+  return {
+    events,
+    generation: reader.generation,
+    lastSeq,
+    eventCount,
+    seqContiguous,
+  };
 }
 
 async function inspectSession(
   port: SessionPersistencePort,
   sessionId: string,
-  kernelSessionsDir: string,
+  kernelSessionsDir: string
 ): Promise<SessionKernelHealthSession> {
   const base: SessionKernelHealthSession = {
     sessionId,
@@ -150,7 +162,10 @@ async function inspectSession(
     messageCountFromSnapshot: false,
   };
   try {
-    const snapshot = await readSnapshotMessageCount(kernelSessionsDir, sessionId);
+    const snapshot = await readSnapshotMessageCount(
+      kernelSessionsDir,
+      sessionId
+    );
     const reader = await port.openReadOnly(sessionId);
     let seqContiguous = true;
     let lastSeq = 0;
@@ -190,7 +205,7 @@ async function inspectSession(
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    logger.warn("内核健康检查：会话不可读", {
+    logger.warn('内核健康检查：会话不可读', {
       sessionId,
       error: message,
     });
@@ -215,7 +230,7 @@ export async function buildSessionKernelHealthReport(options: {
       withFileTypes: true,
     });
     for (const entry of entries) {
-      if (!entry.isDirectory() || !entry.name.startsWith("s_")) continue;
+      if (!entry.isDirectory() || !entry.name.startsWith('s_')) continue;
       try {
         discovered.add(decodeURIComponent(entry.name.slice(2)));
       } catch {
@@ -223,12 +238,12 @@ export async function buildSessionKernelHealthReport(options: {
       }
     }
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
   }
   const sessions: SessionKernelHealthSession[] = [];
   for (const sessionId of [...discovered].sort()) {
     sessions.push(
-      await inspectSession(port, sessionId, options.kernelSessionsDir),
+      await inspectSession(port, sessionId, options.kernelSessionsDir)
     );
   }
   sessions.sort((a, b) => a.sessionId.localeCompare(b.sessionId));
@@ -259,16 +274,16 @@ export async function buildSessionKernelHealthReport(options: {
   for (const session of sessions) {
     const snapPath = snapshotPathForSession(
       options.kernelSessionsDir,
-      session.sessionId,
+      session.sessionId
     );
     try {
-      const raw = await fs.readFile(snapPath, "utf-8");
+      const raw = await fs.readFile(snapPath, 'utf-8');
       snapshotFiles += 1;
       if (!validateStoredProjectionSnapshot(raw, session.sessionId)) {
         corruptedSnapshotSessions.push(session.sessionId);
       }
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
         // 正常：尚无快照
       } else {
         // @ignore-catch — 快照读取失败记为派生层损坏，不影响事实源判定
@@ -277,14 +292,14 @@ export async function buildSessionKernelHealthReport(options: {
     }
     const dir = path.join(
       options.kernelSessionsDir,
-      `s_${encodeURIComponent(session.sessionId)}`,
+      `s_${encodeURIComponent(session.sessionId)}`
     );
     try {
       const entries = await fs.readdir(dir);
-      compressedLogs += entries.filter((name) => name.endsWith(".gz")).length;
+      compressedLogs += entries.filter((name) => name.endsWith('.gz')).length;
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-        logger.warn("内核健康检查：读取派生目录失败", {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        logger.warn('内核健康检查：读取派生目录失败', {
           sessionId: session.sessionId,
           error: err instanceof Error ? err.message : String(err),
         });
@@ -313,7 +328,7 @@ export async function buildSessionKernelHealthReport(options: {
         ? await scanPendingMaintenanceJournals(options.legacySessionsDir)
         : { pending: [], corrupt: [] };
       const kernel = await scanPendingKernelMaintenanceJournals(
-        options.kernelSessionsDir,
+        options.kernelSessionsDir
       );
       return {
         pending: [...legacy.pending, ...kernel.pending],

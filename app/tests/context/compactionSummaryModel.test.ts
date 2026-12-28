@@ -14,7 +14,10 @@ import {
   pickCompactionSummaryRoute,
 } from '../../src/context/compaction/CompactionOrchestrator';
 import { ALL_TASK_TYPES, TASK_DEFINITIONS } from '../../src/ai/modelRouter';
-import { ROUTE_TO_TASK, RouteKey } from '../../src/ai/router/routes';
+import {
+  ROUTE_TO_TASK,
+  RouteKey,
+} from '@openliri/infra/utils/aiContract/routes';
 
 describe('pickCompactionSummaryModel：摘要模型选择', () => {
   it('未配置 summary ⇒ 回退主模型', () => {

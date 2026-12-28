@@ -12,7 +12,7 @@ import {
   PREVIEW_CHARS,
   TURN_BUDGET_CHARS,
   TURN_SPILL_PREVIEW_CHARS,
-} from '../../src/tools/services/ToolResultPersister';
+} from '@openliri/tool/services/ToolResultPersister';
 
 // 用 **LIRI_DATA_DIR**（`core/paths.ts` 唯一识别的覆盖变量）指向临时目录，避免污染 ~/.pyapp/data/
 // ⚠️ 原写 `PYAPP_DATA_DIR` —— 该变量**不被 `core/paths.ts` 识别**（见 project_rules §1.13

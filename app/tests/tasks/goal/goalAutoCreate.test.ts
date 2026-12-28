@@ -22,7 +22,7 @@ import {
 import {
   ensureGoalForBatch,
   settleGoalById,
-} from '../../../src/tasks/goal/goalRunBinding';
+} from '@openliri/tasks/goal/goalRunBinding';
 import { setGoalEventSink } from '../../../src/tasks/goal/GoalEvents';
 
 const createdPaths: string[] = [];

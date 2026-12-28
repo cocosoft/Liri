@@ -3,11 +3,52 @@
  */
 import type { SessionRecord } from "./types";
 import type { Session } from "@/types";
+import { chatCoordinator } from "@/stores/chat/chatCoordinator";
 import {
   isModuleScopeWorkspaceId,
   isProjectWorkspace,
   type ModuleType,
 } from "./moduleContextSlice";
+
+/**
+ * F5（SESS-25，2026-12-20）：切换/删除后统一写入「消息区 + 分页游标」。
+ * 原实现只 loadMessages 不重置 hasOlder/oldestSeq ⇒ 下一页可能用旧会话游标请求。
+ */
+export async function applyLoadedConversation(
+  sessionId: string,
+  loaded: {
+    messages: Array<{
+      firstEventSeq?: number;
+      lastEventSeq?: number;
+    }>;
+    hasMore?: boolean;
+  },
+): Promise<void> {
+  await chatCoordinator.loadMessages(loaded.messages as never, sessionId);
+  const { useChatStore } = await import("@/stores/chat");
+  const hasOlder = loaded.hasMore === true;
+  useChatStore.getState().setHasOlder(hasOlder);
+  useChatStore
+    .getState()
+    .setOldestSeq(
+      hasOlder
+        ? (loaded.messages[0]?.firstEventSeq ??
+            loaded.messages[0]?.lastEventSeq ??
+            null)
+        : null,
+    );
+  useChatStore.getState().setHistoryPaging(null, null);
+  void sessionId;
+}
+
+/** F5（SESS-25）：清空消息区并复位分页游标 */
+export async function clearConversationState(): Promise<void> {
+  await chatCoordinator.clearMessages().catch(() => {});
+  const { useChatStore } = await import("@/stores/chat");
+  useChatStore.getState().setHasOlder(false);
+  useChatStore.getState().setOldestSeq(null);
+  useChatStore.getState().setHistoryPaging(null, null);
+}
 
 export function resolveSessionModuleType(
   md: Record<string, unknown> | undefined,

@@ -231,10 +231,30 @@ function normalizeTimeoutMs(value: unknown): number {
   return Math.min(Math.floor(n), 300_000);
 }
 
+const AGENT_CONTROL_OUTPUT_JSON_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    success: { type: 'boolean' },
+    status: { type: 'string' },
+    agentId: { type: 'string' },
+    previousAgentId: { type: 'string' },
+    error: { type: 'string' },
+    elapsedMs: { type: 'number' },
+    active: { type: 'string' },
+    interrupted: { type: 'boolean' },
+    resumed: { type: 'boolean' },
+    delivered: { type: 'boolean' },
+    queued: { type: 'boolean' },
+    reason: { type: 'string' },
+    closed: { type: 'boolean' },
+  },
+};
+
 function baseToolMeta(name: string, description: string) {
   return {
     name,
     description,
+    outputJsonSchema: AGENT_CONTROL_OUTPUT_JSON_SCHEMA,
     aliases: [],
     searchTips: ['agent', 'subagent', 'control'],
     isEnabled: () => true,
@@ -403,6 +423,7 @@ export function createAgentControlTools(
         deferred: false,
         alwaysLoad: false,
         interruptBehavior: 'block',
+        outputJsonSchema: AGENT_CONTROL_OUTPUT_JSON_SCHEMA,
       };
     },
   };
@@ -485,6 +506,7 @@ export function createAgentControlTools(
         deferred: false,
         alwaysLoad: false,
         interruptBehavior: 'block',
+        outputJsonSchema: AGENT_CONTROL_OUTPUT_JSON_SCHEMA,
       };
     },
   };
@@ -571,6 +593,7 @@ export function createAgentControlTools(
         deferred: false,
         alwaysLoad: false,
         interruptBehavior: 'block',
+        outputJsonSchema: AGENT_CONTROL_OUTPUT_JSON_SCHEMA,
       };
     },
   };
@@ -664,6 +687,7 @@ export function createAgentControlTools(
         deferred: false,
         alwaysLoad: false,
         interruptBehavior: 'block',
+        outputJsonSchema: AGENT_CONTROL_OUTPUT_JSON_SCHEMA,
       };
     },
   };
@@ -782,6 +806,7 @@ export function createAgentControlTools(
         deferred: false,
         alwaysLoad: false,
         interruptBehavior: 'block',
+        outputJsonSchema: AGENT_CONTROL_OUTPUT_JSON_SCHEMA,
       };
     },
   };

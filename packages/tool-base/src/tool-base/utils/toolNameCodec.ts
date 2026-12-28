@@ -52,6 +52,7 @@ export interface ToolSchemaLike {
   name: string;
   description?: string;
   input_schema?: unknown;
+  output_schema?: unknown;
 }
 
 // 2026-11-21：`buildToolDefinitions` 已迁至 `./toolDefinitions`（需运行时依赖功能开关，

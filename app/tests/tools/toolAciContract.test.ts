@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FileEditTool } from '@openliri/tool-workspace';
 import { PlanTool } from '@openliri/tool-task';
+import { createWorkflowTemplateManageTool } from '../../src/workspace/workflowTemplateManageTool';
 import { TOOL_INPUT_INVALID_ERROR_CODE } from '@openliri/tool-base/utils/ToolUtils';
 import { ToolFactory } from '../../src/tools/ToolFactory';
 import {
@@ -290,5 +291,82 @@ describe('代表工具 ACI 样例：plan', () => {
     );
     expect(bad.success).toBe(false);
     expect(bad.failureKind).toBe('tool_error');
+  });
+});
+
+describe('代表工具 ACI 样例：bash / agent / workflow:manage-template', () => {
+  const tools = new Map(
+    loadTools(new ToolFactory(), getAllBuiltinToolLoaders()).map((tool) => [
+      tool.name,
+      tool,
+    ])
+  );
+
+  it('bash：缺必填 command 经主入口结构化拒绝，出参 schema 已声明', async () => {
+    const tool = tools.get('bash')!;
+    expect(tool).toBeDefined();
+    const outputSchema = tool.getInfo().outputJsonSchema ?? tool.outputJsonSchema;
+    expect(outputSchema).toBeDefined();
+    const registry = new ToolRegistry();
+    registry.registerTool(tool);
+    const result = await registry.executeTool(
+      { toolName: 'bash', input: {} },
+      {
+        sessionId: 'aci-bash',
+        policyContext: { userId: 'u', userRole: 'owner', sessionId: 'aci-bash' },
+      } as never
+    );
+    expect(result.success).toBe(false);
+    expect(result.failureKind).toBe('tool_error');
+    expect(result.metadata?.errorCode).toBe(TOOL_INPUT_INVALID_ERROR_CODE);
+  });
+
+  it('agent：声明入参/出参 schema，缺必填参数结构化拒绝', async () => {
+    const tool = tools.get('agent')!;
+    expect(tool).toBeDefined();
+    expect(tool.getInfo().params.length).toBeGreaterThan(0);
+    const outputSchema = tool.getInfo().outputJsonSchema ?? tool.outputJsonSchema;
+    expect(outputSchema).toBeDefined();
+    const registry = new ToolRegistry();
+    registry.registerTool(tool);
+    const result = await registry.executeTool(
+      { toolName: 'agent', input: {} },
+      {
+        sessionId: 'aci-agent',
+        policyContext: { userId: 'u', userRole: 'owner', sessionId: 'aci-agent' },
+      } as never
+    );
+    expect(result.success).toBe(false);
+    expect(result.failureKind).toBe('tool_error');
+    expect(result.metadata?.errorCode).toBe(TOOL_INPUT_INVALID_ERROR_CODE);
+  });
+
+  it('workflow:manage-template：list 成功样例 + 缺 action 非法输入拒绝', async () => {
+    const tool = createWorkflowTemplateManageTool({
+      list: async () => [],
+      get: async () => null,
+      upsert: async (template) => template,
+      updateIfUnchanged: async () => true,
+      remove: async () => true,
+    });
+    const ok = await tool.execute(
+      { action: 'list' },
+      { sessionId: 'aci-workflow' } as never
+    );
+    expect(ok.success).not.toBe(false);
+    expect(Array.isArray((ok.data as { templates?: unknown }).templates)).toBe(true);
+
+    const registry = new ToolRegistry();
+    registry.registerTool(tool);
+    const invalid = await registry.executeTool(
+      { toolName: 'workflow:manage-template', input: {} },
+      {
+        sessionId: 'aci-workflow',
+        policyContext: { userId: 'u', userRole: 'owner', sessionId: 'aci-workflow' },
+      } as never
+    );
+    expect(invalid.success).toBe(false);
+    expect(invalid.failureKind).toBe('tool_error');
+    expect(invalid.metadata?.errorCode).toBe(TOOL_INPUT_INVALID_ERROR_CODE);
   });
 });

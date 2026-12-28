@@ -23,6 +23,12 @@ import {
 import { runWithToolDeadline } from './utils/toolDeadline';
 import { guardShieldedToolCall } from './shieldGuard';
 import { TOOL_ERROR_CODES } from '@openliri/infra/utils/toolContract/toolErrorCodes';
+import {
+  buildOutputSchemaFailureResult,
+  isValidOutputJsonSchema,
+  OUTPUT_SCHEMA_DECLARATION_MISSING_CODE,
+  validateToolOutputShape,
+} from '@openliri/infra/utils/toolContract/outputSchemaValidation';
 import { ToolFactory } from './ToolFactory';
 import { setAgentToolManager } from '@openliri/tool-agent';
 import { ToolRegistry, getToolRegistry, suggestToolName } from './ToolRegistry';
@@ -220,6 +226,18 @@ export class ToolManager extends EventEmitter {
 
         const metadata = tool.getInfo();
 
+        // #1617：启动加载期 fail-loud —— 模型可见工具必须声明合法 outputJsonSchema。
+        // 此前 ensureToolsLoaded 吞掉异常 ⇒ 缺声明的工具静默缺席或下游回落占位 schema。
+        const declaredOutput = metadata.outputJsonSchema ?? tool.outputJsonSchema;
+        if (!isValidOutputJsonSchema(declaredOutput)) {
+          throw new AppError(
+            `Tool missing valid outputJsonSchema declaration: ${metadata.name}`,
+            ErrorCategory.VALIDATION,
+            ErrorSeverity.HIGH,
+            OUTPUT_SCHEMA_DECLARATION_MISSING_CODE
+          );
+        }
+
         // 预先评估 requiresUserInteraction 标志，避免懒加载后无法同步获取
         const requiresUserInteraction =
           typeof tool.requiresUserInteraction === 'function'
@@ -246,7 +264,14 @@ export class ToolManager extends EventEmitter {
         );
         this.registry.registerTool(wrapper);
       } catch (error) {
-        // 单个工具加载失败不阻塞其他工具
+        // #1617：schema 声明/合法性问题必须 fail-loud（不得被"单个工具失败不阻塞"吞掉）；
+        // 其余加载失败保持既有隔离语义。
+        if (
+          error instanceof AppError &&
+          error.code === OUTPUT_SCHEMA_DECLARATION_MISSING_CODE
+        ) {
+          throw error;
+        }
         continue;
       }
     }
@@ -639,7 +664,7 @@ export class ToolManager extends EventEmitter {
       // F5（2026-11-22）：统一超时 + 取消 —— 工具拿到派生 controller，超时即 abort 底层。
       const execContext =
         context && typeof context === 'object' ? { ...context } : context;
-      const result = await runWithToolDeadline(
+      const rawResult = await runWithToolDeadline(
         (controller) =>
           optimizedExecuteTool(
             tool,
@@ -663,7 +688,37 @@ export class ToolManager extends EventEmitter {
         }
       );
       profileCheckpoint(`tool_execute_${name}_end`);
-      return result as ToolResult;
+      let result = rawResult as ToolResult;
+      // optimizedExecuteTool 捕获异常后返回 `{ error, toolName }`（缺 success:false）；
+      // 统一归一为结构化失败，避免被当作成功空输出。
+      if (
+        result &&
+        typeof result === 'object' &&
+        result.success === undefined &&
+        typeof result.error === 'string'
+      ) {
+        result = {
+          ...result,
+          success: false,
+          status: result.status ?? ('failure' as ToolResult['status']),
+          failureKind: result.failureKind ?? 'tool_error',
+        };
+      }
+      if (result && typeof result === 'object' && result.success !== false) {
+        const outputSchemaError = validateToolOutputShape(tool, result);
+        if (outputSchemaError) {
+          logger.warn('工具出参不符合 outputSchema 声明（ToolManager fail-closed）', {
+            toolName: tool.name,
+            error: outputSchemaError,
+          });
+          result = buildOutputSchemaFailureResult(
+            tool.name,
+            outputSchemaError,
+            result
+          );
+        }
+      }
+      return result;
     } catch (error) {
       profileCheckpoint(`tool_execute_${name}_end`);
       throw error;

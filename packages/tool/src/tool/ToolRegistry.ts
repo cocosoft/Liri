@@ -698,81 +698,16 @@ export class ToolRegistry {
             paramSchema.additionalProperties = param.additionalProperties;
           }
 
-          // 数组类型：透传 items 内部结构
-          if (param.type === 'array') {
-            if (param.items) {
-              const itemsSchema: Record<string, unknown> = {
-                type: param.items.type,
-              };
-              if (param.items.description) {
-                itemsSchema.description = resolveToolParam(
-                  info.name,
-                  `${param.name}.items`,
-                  param.items.description,
-                  locale
-                );
-              }
-              if (
-                Array.isArray(param.items.enum) &&
-                param.items.enum.length > 0
-              ) {
-                itemsSchema.enum = param.items.enum;
-              }
-              if (typeof param.items.minimum === 'number') {
-                itemsSchema.minimum = param.items.minimum;
-              }
-              if (typeof param.items.maximum === 'number') {
-                itemsSchema.maximum = param.items.maximum;
-              }
-              if (typeof param.items.minLength === 'number') {
-                itemsSchema.minLength = param.items.minLength;
-              }
-              if (typeof param.items.maxLength === 'number') {
-                itemsSchema.maxLength = param.items.maxLength;
-              }
-              if (
-                param.items.properties &&
-                Object.keys(param.items.properties).length > 0
-              ) {
-                const properties: Record<string, unknown> = {};
-                const required: string[] = [];
-                for (const [key, subParam] of Object.entries(
-                  param.items.properties
-                )) {
-                  properties[key] = {
-                    type: subParam.type,
-                    description: resolveToolParam(
-                      info.name,
-                      `${param.name}.items.${key}`,
-                      subParam.description,
-                      locale
-                    ),
-                    // U-03：数组元素同样透传枚举/边界（此前一并丢弃）
-                    ...(Array.isArray(subParam.enum) && subParam.enum.length > 0
-                      ? { enum: subParam.enum }
-                      : {}),
-                    ...(typeof subParam.minimum === 'number'
-                      ? { minimum: subParam.minimum }
-                      : {}),
-                    ...(typeof subParam.maximum === 'number'
-                      ? { maximum: subParam.maximum }
-                      : {}),
-                    ...(subParam.default !== undefined
-                      ? { default: subParam.default }
-                      : {}),
-                    ...(typeof subParam.minLength === 'number'
-                      ? { minLength: subParam.minLength }
-                      : {}),
-                    ...(typeof subParam.maxLength === 'number'
-                      ? { maxLength: subParam.maxLength }
-                      : {}),
-                  };
-                  if (subParam.required) required.push(key);
-                }
-                itemsSchema.properties = properties;
-                if (required.length > 0) itemsSchema.required = required;
-              }
-              paramSchema.items = itemsSchema;
+          // 数组类型：复用递归投影（#1617：items 内 properties/items/additionalProperties 不丢）
+          if (param.type === 'array' && param.items) {
+            const projected = projectToolParamSchema(
+              info.name,
+              param.name,
+              param,
+              locale
+            );
+            if (projected.items !== undefined) {
+              paramSchema.items = projected.items;
             }
           }
 

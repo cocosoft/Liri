@@ -37,6 +37,19 @@ import {
 
 const logger = getLogger('workspace:workflowTemplateManageTool');
 
+/** #1617：模型可见出参结构（与执行期同源校验） */
+export const WORKFLOW_TEMPLATE_MANAGE_OUTPUT_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    success: { type: 'boolean' },
+    template: { type: 'object' },
+    templates: { type: 'array', items: { type: 'object' } },
+    executable: { type: 'boolean' },
+    id: { type: 'string' },
+    error: { type: 'string' },
+  },
+};
+
 export interface WorkflowTemplateManageDeps {
   list: () => Promise<WorkflowTemplate[]>;
   get: (id: string) => Promise<WorkflowTemplate | null>;
@@ -69,12 +82,14 @@ export function createWorkflowTemplateManageTool(
 ): Tool {
   return {
     name: WORKFLOW_TEMPLATE_MANAGE_TOOL_NAME,
+    outputJsonSchema: WORKFLOW_TEMPLATE_MANAGE_OUTPUT_JSON_SCHEMA,
     description:
       'Manage user workflow templates stored in the workspace: list/get/validate/create/update/delete. ' +
       'Steps follow the same schema as workflow templates (id, name, optional tool/params/dependsOn/' +
-      'timeoutMs/retry/when/else/outputSchema/gate/loop/forEach/onError; else is {tool, kind?, params?, timeoutMs?, retry?, outputSchema?} ' +
-      'and cannot combine with loop/forEach; loop is {maxIterations, maxDurationMs?, maxTokens?, until} ' +
-      'and cannot combine with forEach; forEach.aggregate is {mode:all|any|threshold, threshold?}). ' +
+      'timeoutMs/retry/when/else/outputSchema/gate/criteria/evaluate/evaluator/loop/forEach/onError; else is {tool, kind?, params?, timeoutMs?, retry?, outputSchema?} ' +
+      'and cannot combine with loop/forEach; loop is {maxIterations, maxDurationMs?, maxTokens?, until?, criteria?, evaluator?/evaluate?} ' +
+      'and cannot combine with forEach; evaluate/evaluator is a string tool name or {tool?, kind?, params?, criteria?, failClosed?}; ' +
+      'forEach.aggregate is {mode:all|any|threshold, threshold?}). ' +
       'Read actions (list/get/validate) are read-only; ' +
       'create/update/delete require write approval. Templates without explicit step tool are saved but ' +
       'reported executable=false.',
@@ -441,6 +456,7 @@ export function createWorkflowTemplateManageTool(
         deferred: false,
         alwaysLoad: false,
         interruptBehavior: 'block',
+        outputJsonSchema: WORKFLOW_TEMPLATE_MANAGE_OUTPUT_JSON_SCHEMA,
       };
     },
   };

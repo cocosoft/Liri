@@ -46,6 +46,7 @@ import type {
 } from './AIProvider';
 import type { IToolExecutor, ToolRegistry } from '../interfaces/ToolExecutor';
 import {
+  SSEFormat,
   AppError,
   ErrorCategory,
   ErrorSeverity,
@@ -92,6 +93,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('ai:baseProvider');
 
 export {
+  SSEFormat,
   resolveStreamReadRetryBudget,
   describeChatFinishReason,
 } from './baseProviderSupport';

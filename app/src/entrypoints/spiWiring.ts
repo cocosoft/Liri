@@ -1069,6 +1069,24 @@ export async function registerAllSpis(
     registerToolScopeDisposer(toolScopeManager);
   }
 
+  // ---- session 定时修剪项目台账清理端口（Issue #1759）----
+  {
+    const { registerPrunedSessionCleanup } =
+      await import('@modules/session/prunedSessionCleanupPort');
+    const { getCoreAPI } = await import('@modules/runtime/api/CoreAPIImpl');
+    registerPrunedSessionCleanup({
+      cleanupDeletedSession: async (sessionId, metadata) => {
+        const raw = metadata?.projectId ?? metadata?.workspaceId;
+        const projectId = typeof raw === 'string' ? raw.trim() : '';
+        if (!projectId) return;
+        const workspacePort = await getCoreAPI().getWorkspaceOpsPort();
+        const store = await workspacePort.getProjectStore();
+        if (!store.get(projectId)) return;
+        store.detachSession(projectId, sessionId);
+      },
+    });
+  }
+
   // ---- project workspace 存储端口（2026-12-01，packages 独立化 P2）----
   // `packages/project` 的隐式引擎 / 需求追踪 / 迁移需要 app/src/workspace 的存储实现；
   // 经端口推送注入（测试期由 `app/tests/setupProjectWorkspacePorts.ts` 做同一映射）。

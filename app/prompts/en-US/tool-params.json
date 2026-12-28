@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 82,
-    "params": 504
+    "params": 505
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -157,6 +157,7 @@
     "file_edit.file_path": "File path",
     "file_edit.new_string": "Replacement text",
     "file_edit.old_string": "Text to be replaced",
+    "file_edit.patch": "Unified diff text (@@ -old +new @@ hunks, applied atomically; use instead of old_string/new_string)",
     "file_edit.replace_all": "Replace all occurrences of old_string (default false)",
     "file_read.file_id": "FileRegistry ID (takes precedence over file_path; produced when a file is registered via file_read / file_write)",
     "file_read.file_path": "File path",

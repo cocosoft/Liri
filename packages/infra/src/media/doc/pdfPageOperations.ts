@@ -299,6 +299,10 @@ async function loadOverlayFont(
       lastError = `字体文件不存在：${candidate}`;
       continue;
     }
+    if (candidate.toLowerCase().endsWith('.ttc')) {
+      lastError = `不支持 TTC 字体集合：${candidate}`;
+      continue;
+    }
     try {
       const fontBytes = readFileSync(candidate);
       return await doc.embedFont(fontBytes, { subset: true });

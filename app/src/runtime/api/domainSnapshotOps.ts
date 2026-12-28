@@ -122,6 +122,9 @@ export class DomainSnapshotOps {
           await import('@openliri/knowledge/KnowledgeCompiler');
         const { KnowledgeCompileScheduler } =
           await import('@openliri/knowledge/KnowledgeCompileScheduler');
+        const { KnowledgeConfig } =
+          await import('@openliri/knowledge/KnowledgeConfig');
+        const schedulerConfig = (await KnowledgeConfig.load()).scheduler;
         const scheduler = new KnowledgeCompileScheduler(
           // aiService 为 service 层持有对象（原 handler 亦直接透传）⇒ 边界收窄
           (force?: boolean) =>
@@ -129,7 +132,10 @@ export class DomainSnapshotOps {
               force,
               model: opts.model,
             }),
-          { runOnStart: opts.runOnStart }
+          {
+            intervalMs: schedulerConfig.intervalMs,
+            runOnStart: schedulerConfig.runOnStart,
+          }
         );
         scheduler.start();
         registerNotifyFileChanged(scheduler.notifyFileChanged.bind(scheduler));

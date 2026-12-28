@@ -1127,14 +1127,21 @@ const enBase = {
     // DeliverableCard
     workModeNotReady: "Workbench is not ready yet",
     planArtifactPending: "Plan awaiting approval",
+    planArtifactRevisionRequested: "Revision requested",
     planArtifactApproved: "Plan approved",
     planArtifactRevision: "Revision",
     planArtifactView: "View plan",
     planArtifactCollapse: "Collapse plan",
     planArtifactApprove: "Approve and switch to Do",
     planArtifactApproveFailed: "Approval failed, please retry",
+    planArtifactRequestRevision: "Request revision",
+    planArtifactFeedbackLabel: "Revision feedback",
+    planArtifactRevisionFeedbackPlaceholder: "Describe what needs to change…",
+    planArtifactSubmitRevision: "Submit revision request",
+    planArtifactCancel: "Cancel",
+    planArtifactRevisionFailed: "Failed to submit revision feedback, please retry",
     planArtifactHint:
-      "Switch to Do mode to approve; continue chatting to request revisions",
+      "Switch to Do mode to approve; or provide feedback to request a revision",
     enterWorkModeHint: "Open the workbench to view file change details",
     enterWorkMode: "Enter work mode",
     // CodeRunCard

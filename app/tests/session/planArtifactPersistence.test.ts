@@ -4,6 +4,7 @@ import {
   getPlanReviewHandler,
   nextPlanArtifactSubmission,
   registerPlanReviewHandler,
+  requestPlanArtifactRevision,
   resolvePlanArtifactFromMetadata,
   type PlanArtifact,
   type PlanReviewHandler,
@@ -79,6 +80,78 @@ describe('plan artifact contract', () => {
     expect(second.status).toBe('pending_review');
     expect(second.submittedAt).toBe(2000);
     expect(second.approvedAt).toBeUndefined();
+    expect(second.history).toHaveLength(1);
+    expect(second.history?.[0]).toMatchObject({
+      revision: 2,
+      status: 'approved',
+      approvedAt: 2,
+      markdown: '# old',
+      title: 'Old',
+    });
+  });
+
+  it('requestPlanArtifactRevision：写反馈并置 revision_requested；已批准/空反馈不覆盖', () => {
+    const metadata: Record<string, unknown> = {
+      planArtifact: {
+        id: 'p-rev',
+        markdown: '# P',
+        revision: 1,
+        status: 'pending_review',
+        submittedAt: 1,
+      },
+    };
+    expect(requestPlanArtifactRevision(metadata, '  请补充回滚步骤  ', 3000)).toBe(
+      true
+    );
+    const requested = resolvePlanArtifactFromMetadata(metadata);
+    expect(requested?.status).toBe('revision_requested');
+    expect(requested?.feedback).toBe('请补充回滚步骤');
+    expect(requested?.feedbackAt).toBe(3000);
+
+    expect(requestPlanArtifactRevision(metadata, '   ', 4000)).toBe(false);
+    metadata.planArtifact = {
+      ...requested!,
+      status: 'approved',
+      approvedAt: 5000,
+    };
+    expect(requestPlanArtifactRevision(metadata, '改一下', 6000)).toBe(false);
+    expect(resolvePlanArtifactFromMetadata(metadata)?.status).toBe('approved');
+  });
+
+  it('resolvePlanArtifactFromMetadata：校验 history 形状（非法 history fail-closed）', () => {
+    const valid = resolvePlanArtifactFromMetadata({
+      planArtifact: {
+        id: 'p-h',
+        markdown: '# New',
+        revision: 2,
+        status: 'pending_review',
+        submittedAt: 20,
+        history: [
+          {
+            markdown: '# Old',
+            revision: 1,
+            status: 'revision_requested',
+            submittedAt: 10,
+            feedback: '补充测试',
+            feedbackAt: 15,
+          },
+        ],
+      },
+    });
+    expect(valid?.history).toHaveLength(1);
+    expect(valid?.history?.[0].feedback).toBe('补充测试');
+    expect(
+      resolvePlanArtifactFromMetadata({
+        planArtifact: {
+          id: 'p-h',
+          markdown: '# New',
+          revision: 2,
+          status: 'pending_review',
+          submittedAt: 20,
+          history: [{ revision: 'bad' }],
+        },
+      })
+    ).toBeUndefined();
   });
 
   it('applyPlanArtifactApproval 幂等且不改已批准产物', () => {
@@ -150,6 +223,34 @@ describe('SessionTitling workMode→do 批准计划产物', () => {
     expect(stored.metadata.planArtifact.status).toBe('approved');
     expect(typeof stored.metadata.planArtifact.approvedAt).toBe('number');
     expect(memory.metadata.metadataRevision).toBe(2);
+  });
+
+  it('updateSessionMeta planRevisionFeedback ⇒ 内存与持久层写 revision_requested/feedback', async () => {
+    const { titling, memory, stored } = createTitlingHarness(pending);
+    await titling.updateSessionMeta('s-meta', {
+      planRevisionFeedback: '补充回滚步骤',
+    });
+    for (const target of [memory, stored]) {
+      expect(target.metadata.planArtifact.status).toBe('revision_requested');
+      expect(target.metadata.planArtifact.feedback).toBe('补充回滚步骤');
+      expect(typeof target.metadata.planArtifact.feedbackAt).toBe('number');
+    }
+    expect(memory.metadata.metadataRevision).toBe(2);
+  });
+
+  it('已批准产物不被 planRevisionFeedback 覆盖', async () => {
+    const approved: PlanArtifact = {
+      ...pending,
+      status: 'approved',
+      approvedAt: 777,
+    };
+    const { titling, memory, stored } = createTitlingHarness(approved);
+    await titling.updateSessionMeta('s-meta', {
+      planRevisionFeedback: '迟到反馈',
+    });
+    expect(memory.metadata.planArtifact.status).toBe('approved');
+    expect(stored.metadata.planArtifact.status).toBe('approved');
+    expect(memory.metadata.planArtifact.feedback).toBeUndefined();
   });
 
   it('已批准产物不被覆盖；无产物时不创建', async () => {

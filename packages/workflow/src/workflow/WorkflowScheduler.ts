@@ -11,13 +11,17 @@
  */
 
 import { resolveStepOutputRef } from './dataflow';
+import { validateWorkflowOutputValue } from './outputContract';
 import type {
   WorkflowDefinition,
   WorkflowRunResult,
+  WorkflowStepCondition,
   WorkflowStepInvocationContext,
   WorkflowStepOutcome,
   WorkflowStepReporter,
+  WorkflowStepIterationInfo,
   WorkflowStepSpec,
+  WorkflowStepUsage,
 } from './types';
 
 /** 具备步骤调度能力的 Provider 最小面（避免循环依赖 WorkflowEngine 运行时） */
@@ -26,7 +30,27 @@ export interface StepInvocableProvider {
   invokeStep(
     step: WorkflowStepSpec,
     context: WorkflowStepInvocationContext
-  ): Promise<{ output?: unknown }>;
+  ): Promise<{ output?: unknown; usage?: WorkflowStepUsage }>;
+}
+
+function tokenUsageCount(usage: WorkflowStepUsage | undefined): number {
+  if (!usage) return 0;
+  if (
+    typeof usage.totalTokens === 'number' &&
+    Number.isFinite(usage.totalTokens)
+  ) {
+    return Math.max(0, usage.totalTokens);
+  }
+  const input =
+    typeof usage.inputTokens === 'number' && Number.isFinite(usage.inputTokens)
+      ? usage.inputTokens
+      : 0;
+  const output =
+    typeof usage.outputTokens === 'number' &&
+    Number.isFinite(usage.outputTokens)
+      ? usage.outputTokens
+      : 0;
+  return Math.max(0, input + output);
 }
 
 export interface WorkflowSchedulerInput {
@@ -66,11 +90,9 @@ function isDeepEqual(a: unknown, b: unknown): boolean {
 }
 
 function evaluateCondition(
-  step: WorkflowStepSpec,
+  condition: WorkflowStepCondition,
   outputs: Record<string, unknown>
 ): boolean {
-  const condition = step.when;
-  if (!condition) return true;
   const actual = resolveStepOutputRef(condition.ref, outputs);
   switch (condition.op) {
     case 'exists':
@@ -135,6 +157,7 @@ function withTimeout<T>(
 interface AttemptResult {
   kind: 'ok' | 'failed' | 'cancelled';
   output?: unknown;
+  usage?: WorkflowStepUsage;
   error?: string;
   attempts: number;
 }
@@ -160,7 +183,21 @@ async function invokeWithPolicy(
         provider.invokeStep(step, { ...base, signal }),
         step.timeoutMs
       );
-      return { kind: 'ok', output: result.output, attempts };
+      if (step.outputSchema) {
+        const detail = validateWorkflowOutputValue(
+          step.outputSchema,
+          result.output
+        );
+        if (detail) {
+          throw new Error(`WORKFLOW_OUTPUT_CONTRACT_INVALID: ${detail}`);
+        }
+      }
+      return {
+        kind: 'ok',
+        output: result.output,
+        ...(result.usage !== undefined ? { usage: result.usage } : {}),
+        attempts,
+      };
     } catch (error) {
       // @ignore-catch — 失败原因写入 lastError 并显式返回 failed/cancelled
       lastError = error instanceof Error ? error.message : String(error);
@@ -250,13 +287,20 @@ export async function runWorkflowScheduler(
   const reportEnd = (
     step: WorkflowStepSpec,
     outcome: WorkflowStepOutcome,
-    opts?: { error?: string; attempts?: number }
+    opts?: {
+      error?: string;
+      attempts?: number;
+      iterations?: WorkflowStepIterationInfo[];
+    }
   ): void => {
     stepReporter?.onStepEnd?.({
       stepId: step.id,
       outcome,
       ...(opts?.error ? { error: opts.error } : {}),
       ...(opts?.attempts !== undefined ? { attempts: opts.attempts } : {}),
+      ...(opts?.iterations && opts.iterations.length > 0
+        ? { iterations: opts.iterations }
+        : {}),
     });
   };
 
@@ -267,15 +311,15 @@ export async function runWorkflowScheduler(
     reportEnd(step, 'skipped', { error: reason });
   };
 
-  const runStep = async (step: WorkflowStepSpec): Promise<void> => {
+  const runStep = async (rawStep: WorkflowStepSpec): Promise<void> => {
+    let step = rawStep;
     status.set(step.id, 'running');
-    reportStart(step);
 
-    // 1) 条件判定（失败 ⇒ failed，不静默当跳过）
+    // 1) 条件判定（失败 ⇒ failed，不静默当跳过；不满足 + else ⇒ 切替代分支）
     if (step.when) {
       let matched: boolean;
       try {
-        matched = evaluateCondition(step, outputs);
+        matched = evaluateCondition(step.when, outputs);
       } catch (error) {
         // @ignore-catch — 条件解析失败已转为步骤 failed 并记入 failureMessages
         const message = error instanceof Error ? error.message : String(error);
@@ -283,6 +327,7 @@ export async function runWorkflowScheduler(
         failedSteps.push(step.id);
         const reason = `步骤 ${step.id}(${step.tool}) 条件解析失败: ${message}`;
         failureMessages.push(reason);
+        reportStart(step);
         reportEnd(step, 'failed', { error: reason });
         if (step.onError !== 'continue') {
           hardFailure = true;
@@ -291,11 +336,228 @@ export async function runWorkflowScheduler(
         return;
       }
       if (!matched) {
-        status.set(step.id, 'skipped');
-        skippedSteps.push(step.id);
-        reportEnd(step, 'skipped');
+        if (!step.else) {
+          status.set(step.id, 'skipped');
+          skippedSteps.push(step.id);
+          reportStart(step);
+          reportEnd(step, 'skipped');
+          return;
+        }
+        const branch = step.else;
+        step = {
+          ...step,
+          tool: branch.tool,
+          kind: branch.kind ?? step.kind,
+          params: branch.params,
+          timeoutMs: branch.timeoutMs ?? step.timeoutMs,
+          retry: branch.retry ?? step.retry,
+          outputSchema: branch.outputSchema ?? step.outputSchema,
+          when: undefined,
+          else: undefined,
+        };
+      }
+    }
+    reportStart(step);
+
+    // 1.5) 程序化门（#1620）：不满足 ⇒ 步骤失败（区别于 when 的 skipped）
+    if (step.gate) {
+      let passed: boolean;
+      try {
+        passed = evaluateCondition(step.gate, outputs);
+      } catch (error) {
+        // @ignore-catch — 门禁引用解析失败已转为步骤 failed 并记入 failureMessages
+        const message = error instanceof Error ? error.message : String(error);
+        const reason = `步骤 ${step.id}(${step.tool}) 门禁解析失败: ${message}`;
+        status.set(step.id, 'failed');
+        failedSteps.push(step.id);
+        failureMessages.push(reason);
+        reportEnd(step, 'failed', { error: reason });
+        if (step.onError !== 'continue') {
+          hardFailure = true;
+          localAbort.abort();
+        }
         return;
       }
+      if (!passed) {
+        const reason = `步骤 ${step.id}(${step.tool}) 门禁未通过: ${step.gate.ref} ${step.gate.op}`;
+        status.set(step.id, 'failed');
+        failedSteps.push(step.id);
+        failureMessages.push(reason);
+        reportEnd(step, 'failed', { error: reason });
+        if (step.onError !== 'continue') {
+          hardFailure = true;
+          localAbort.abort();
+        }
+        return;
+      }
+    }
+
+    // 1.8) 有界循环（#1620）：until 成立即完成；耗尽 ⇒ 失败（WORKFLOW_LOOP_EXHAUSTED）
+    if (step.loop) {
+      const maxIterations = step.loop.maxIterations;
+      const loopStartedAt = Date.now();
+      let totalAttempts = 0;
+      let totalTokens = 0;
+      const iterations: WorkflowStepIterationInfo[] = [];
+      for (let iteration = 1; iteration <= maxIterations; iteration++) {
+        const iterationStartedAt = Date.now();
+        const res = await invokeWithPolicy(
+          provider,
+          step,
+          { runId, params, outputs, stepContext },
+          combinedSignal
+        );
+        const iterationDurationMs = Date.now() - iterationStartedAt;
+        const iterationTokens = tokenUsageCount(res.usage);
+        totalAttempts += res.attempts;
+        totalTokens += iterationTokens;
+        if (res.kind === 'cancelled') {
+          iterations.push({
+            iteration,
+            ok: false,
+            attempts: res.attempts,
+            durationMs: iterationDurationMs,
+            ...(iterationTokens > 0 ? { tokens: iterationTokens } : {}),
+            error: res.error ?? '已取消',
+          });
+          delete outputs[step.id];
+          status.set(step.id, 'cancelled');
+          reportEnd(step, 'cancelled', {
+            error: res.error,
+            attempts: totalAttempts,
+            iterations,
+          });
+          return;
+        }
+        if (res.kind === 'failed') {
+          iterations.push({
+            iteration,
+            ok: false,
+            attempts: res.attempts,
+            durationMs: iterationDurationMs,
+            ...(iterationTokens > 0 ? { tokens: iterationTokens } : {}),
+            error: res.error ?? '未知错误',
+          });
+          delete outputs[step.id];
+          const reason = `步骤 ${step.id}(${step.tool}) 循环迭代失败: ${res.error ?? '未知错误'}`;
+          status.set(step.id, 'failed');
+          failedSteps.push(step.id);
+          failureMessages.push(reason);
+          reportEnd(step, 'failed', {
+            error: reason,
+            attempts: totalAttempts,
+            iterations,
+          });
+          if (step.onError !== 'continue') {
+            hardFailure = true;
+            localAbort.abort();
+          }
+          return;
+        }
+        iterations.push({
+          iteration,
+          ok: true,
+          attempts: res.attempts,
+          durationMs: iterationDurationMs,
+          ...(iterationTokens > 0 ? { tokens: iterationTokens } : {}),
+        });
+        // 暂存本轮输出：until 可引用 steps.<id>.output，下一轮调用也可经 $ref 读取上一轮反馈
+        outputs[step.id] = res.output;
+        let done = false;
+        try {
+          done = evaluateCondition(step.loop.until, outputs);
+        } catch (error) {
+          // @ignore-catch — 循环条件解析失败已转为步骤 failed 并记入 failureMessages
+          delete outputs[step.id];
+          const message =
+            error instanceof Error ? error.message : String(error);
+          const reason = `步骤 ${step.id}(${step.tool}) 循环条件解析失败: ${message}`;
+          status.set(step.id, 'failed');
+          failedSteps.push(step.id);
+          failureMessages.push(reason);
+          reportEnd(step, 'failed', {
+            error: reason,
+            attempts: totalAttempts,
+            iterations,
+          });
+          if (step.onError !== 'continue') {
+            hardFailure = true;
+            localAbort.abort();
+          }
+          return;
+        }
+        if (done) {
+          status.set(step.id, 'completed');
+          completedSteps.push(step.id);
+          reportEnd(step, 'completed', {
+            attempts: totalAttempts,
+            iterations,
+          });
+          return;
+        }
+        if (
+          step.loop.maxDurationMs !== undefined &&
+          Date.now() - loopStartedAt >= step.loop.maxDurationMs
+        ) {
+          delete outputs[step.id];
+          const elapsed = Date.now() - loopStartedAt;
+          const reason =
+            `步骤 ${step.id}(${step.tool}) 循环预算耗尽(WORKFLOW_LOOP_BUDGET_EXHAUSTED): ` +
+            `已耗时 ${elapsed}ms 达到 maxDurationMs=${step.loop.maxDurationMs}ms`;
+          status.set(step.id, 'failed');
+          failedSteps.push(step.id);
+          failureMessages.push(reason);
+          reportEnd(step, 'failed', {
+            error: reason,
+            attempts: totalAttempts,
+            iterations,
+          });
+          if (step.onError !== 'continue') {
+            hardFailure = true;
+            localAbort.abort();
+          }
+          return;
+        }
+        if (
+          step.loop.maxTokens !== undefined &&
+          totalTokens > step.loop.maxTokens
+        ) {
+          delete outputs[step.id];
+          const reason =
+            `步骤 ${step.id}(${step.tool}) 循环预算耗尽(WORKFLOW_LOOP_BUDGET_EXHAUSTED): ` +
+            `已消耗 tokens ${totalTokens} 超过 maxTokens=${step.loop.maxTokens}`;
+          status.set(step.id, 'failed');
+          failedSteps.push(step.id);
+          failureMessages.push(reason);
+          reportEnd(step, 'failed', {
+            error: reason,
+            attempts: totalAttempts,
+            iterations,
+          });
+          if (step.onError !== 'continue') {
+            hardFailure = true;
+            localAbort.abort();
+          }
+          return;
+        }
+      }
+      delete outputs[step.id];
+      const reason =
+        `步骤 ${step.id}(${step.tool}) 循环耗尽(WORKFLOW_LOOP_EXHAUSTED): ` +
+        `达到最大迭代 ${maxIterations} 仍未满足 until 条件`;
+      status.set(step.id, 'failed');
+      failedSteps.push(step.id);
+      failureMessages.push(reason);
+      reportEnd(step, 'failed', {
+        error: reason,
+        attempts: totalAttempts,
+        iterations,
+      });
+      if (step.onError !== 'continue') {
+        hardFailure = true;
+        localAbort.abort();
+      }
+      return;
     }
 
     // 2) 列表扇出
@@ -330,17 +592,32 @@ export async function runWorkflowScheduler(
         return;
       }
       if (items.length === 0) {
+        const aggregate = step.forEach.aggregate ?? { mode: 'all' as const };
+        if (aggregate.mode === 'any' || aggregate.mode === 'threshold') {
+          const reason = `步骤 ${step.id}(${step.tool}) 扇出聚合失败(${aggregate.mode}): 空数组无成功项`;
+          status.set(step.id, 'failed');
+          failedSteps.push(step.id);
+          failureMessages.push(reason);
+          reportEnd(step, 'failed', { error: reason, attempts: 0 });
+          if (step.onError !== 'continue') {
+            hardFailure = true;
+            localAbort.abort();
+          }
+          return;
+        }
         outputs[step.id] = [];
         status.set(step.id, 'completed');
         completedSteps.push(step.id);
         reportEnd(step, 'completed', { attempts: 1 });
         return;
       }
+      const aggregate = step.forEach.aggregate ?? { mode: 'all' as const };
       const concurrency = Math.max(
         1,
         Math.floor(step.forEach.concurrency ?? maxConcurrency)
       );
       let totalAttempts = 0;
+      let successCount = 0;
       let firstError: string | undefined;
       let cancelled = false;
       const results = await runBounded(
@@ -361,10 +638,19 @@ export async function runWorkflowScheduler(
           );
           totalAttempts += res.attempts;
           if (res.kind === 'cancelled') cancelled = true;
-          if (res.kind === 'failed' && firstError === undefined) {
-            firstError = res.error ?? '扇出项执行失败';
+          if (res.kind === 'ok') {
+            successCount += 1;
+            return res.output;
           }
-          return res.output;
+          if (firstError === undefined) {
+            firstError =
+              res.error ??
+              (res.kind === 'cancelled'
+                ? '扇出项已取消'
+                : '扇出项执行失败');
+          }
+          // 保持索引对齐：被聚合策略容忍的失败项以 null 占位
+          return null;
         }
       );
       if (cancelled && signal?.aborted) {
@@ -375,10 +661,19 @@ export async function runWorkflowScheduler(
         });
         return;
       }
-      if (firstError !== undefined) {
+      const satisfied =
+        aggregate.mode === 'all'
+          ? firstError === undefined
+          : aggregate.mode === 'any'
+            ? successCount >= 1
+            : successCount >= aggregate.threshold;
+      if (!satisfied) {
         status.set(step.id, 'failed');
         failedSteps.push(step.id);
-        const reason = `步骤 ${step.id}(${step.tool}) 扇出失败: ${firstError}`;
+        const reason =
+          aggregate.mode === 'all'
+            ? `步骤 ${step.id}(${step.tool}) 扇出失败: ${firstError ?? '扇出项执行失败'}`
+            : `步骤 ${step.id}(${step.tool}) 扇出聚合失败(${aggregate.mode}): 成功 ${successCount}/${items.length}，首个错误: ${firstError ?? '无'}`;
         failureMessages.push(reason);
         reportEnd(step, 'failed', { error: reason, attempts: totalAttempts });
         if (step.onError !== 'continue') {

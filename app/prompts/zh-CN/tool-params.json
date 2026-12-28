@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 82,
-    "params": 504
+    "params": 505
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -156,6 +156,7 @@
     "file_edit.file_path": "文件路径",
     "file_edit.new_string": "替换后的文本",
     "file_edit.old_string": "要被替换的文本",
+    "file_edit.patch": "统一 diff 文本（@@ -old +new @@ hunk，支持多 hunk 原子应用；与 old_string/new_string 二选一）",
     "file_edit.replace_all": "替换 old_string 的所有匹配项（默认 false）",
     "file_read.file_id": "FileRegistry ID（优先于 file_path 使用；由 file_read / file_write 注册后产生）",
     "file_read.file_path": "文件路径",

@@ -24,6 +24,10 @@ import {
   type PermissionMode,
 } from '@openliri/infra/permission';
 import type { SandboxPermissionLevel } from '@openliri/infra/utils/toolContract/Tool';
+import {
+  resolveWorkModeFromMetadata,
+  type WorkMode,
+} from '@openliri/infra/utils/contracts/workMode';
 import type { ChatSession } from '@modules/session/types/session';
 
 import { isEmptyOutputFallbackMessage } from '../terminationOutput';
@@ -128,6 +132,18 @@ export function getSessionPermissionMode(
     return meta?.autonomy === 'demand' ? 'auto' : undefined;
   }
   return normalizePermissionMode(raw);
+}
+
+/**
+ * 会话工作模式（`metadata.workMode`）：`plan` 为只读规划边界，`do`/未设置/脏值 ⇒ undefined。
+ * 与 `getSessionPermissionMode`（权限档）正交，禁止混用。
+ */
+export function getSessionWorkMode(
+  sessions: SessionLookup,
+  sessionId?: string
+): WorkMode | undefined {
+  if (!sessionId) return undefined;
+  return resolveWorkModeFromMetadata(metaOf(sessions.get(sessionId)));
 }
 
 /**

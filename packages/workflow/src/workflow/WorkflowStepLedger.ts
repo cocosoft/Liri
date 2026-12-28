@@ -161,6 +161,13 @@ export class WorkflowStepLedger implements WorkflowStepReporter {
       durationMs,
       ...(report.error ? { error: report.error } : {}),
       ...(report.attempts !== undefined ? { attempts: report.attempts } : {}),
+      ...(report.iterations && report.iterations.length > 0
+        ? {
+            iterations: report.iterations.map((iteration) => ({
+              ...iteration,
+            })),
+          }
+        : {}),
     });
   }
 

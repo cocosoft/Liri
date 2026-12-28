@@ -1,5 +1,6 @@
 /** 会话 metadata 展平（自 sessionService.ts 拆出，保持门禁余量）。 */
 import type {
+  PlanArtifact,
   Session,
   SessionPermissionMode,
   SessionSandboxPermissionLevel,
@@ -23,6 +24,7 @@ export function flattenSession<S extends Session | null>(session: S): S {
       tasksOverride?: Record<string, string>;
       pinned?: boolean;
       workMode?: "plan" | "do";
+      planArtifact?: PlanArtifact;
       /** B1（2026-11-09）：会话自主度（`demand` = 许愿式；缺省 === interactive） */
       autonomy?: "interactive" | "demand";
       /** 回复详略档（`/effort` 或输入区「回复设置」写入；后端 system prompt 侧消费） */
@@ -84,6 +86,14 @@ export function flattenSession<S extends Session | null>(session: S): S {
     workMode:
       raw.metadata?.workMode ||
       (session as { workMode?: "plan" | "do" }).workMode,
+    ...(raw.metadata?.planArtifact ??
+    (session as { planArtifact?: PlanArtifact }).planArtifact
+      ? {
+          planArtifact:
+            raw.metadata?.planArtifact ??
+            (session as { planArtifact?: PlanArtifact }).planArtifact,
+        }
+      : {}),
     // B1（2026-11-09）：自主度（只认白名单值；缺省/脏值 ⇒ undefined === interactive）
     autonomy,
     // PR-3：审批模式（缺省 ask；只认白名单值）

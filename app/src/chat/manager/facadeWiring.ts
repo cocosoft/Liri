@@ -149,6 +149,7 @@ import {
   getSessionApprovalMode,
   getSessionAutonomy,
   getSessionPermissionMode,
+  getSessionWorkMode,
   getSessionSandboxPermissionLevel,
   getSessionWorkspaceId,
   isLastAssistantOutputFallback,
@@ -157,6 +158,12 @@ import {
 } from './sessionAccessors';
 // B1（2026-10-30）：会话工作区根列表（首根 = 主工作区）仍由 `workspacePath` 单一实现
 import { getSessionWorkspaceRoots as resolveSessionWorkspaceRoots } from './workspacePath';
+import { registerSessionWorkModeResolver } from '@openliri/infra/utils/contracts/workMode';
+import {
+  nextPlanArtifactSubmission,
+  registerPlanReviewHandler,
+  resolvePlanArtifactFromMetadata,
+} from '@openliri/infra/utils/contracts/planArtifact';
 import type { ProjectStoreLike } from './projectSandboxPath';
 import { persistTurnSummary } from '../services/context/turnSummary';
 import { assertHostSurface, type AssertNever } from './wiringHostGuard';
@@ -413,6 +420,36 @@ export type FacadeHostKeysExhaustive = AssertNever<
 export function wireChatFacades(host: FacadeWiringHost): void {
   // issue #16：装配前先校验宿主端口存在性（私有成员改名/删除 ⇒ 立即抛错并点名缺失键）
   assertHostSurface(host, FACADE_HOST_REQUIRED_KEYS, 'wireChatFacades');
+  // 2026-12-28：向 infra 注册会话 workMode 权威解析器（含仅有 sessionId 的执行入口）
+  registerSessionWorkModeResolver((sid) =>
+    sid ? getSessionWorkMode(host._chatSessions, sid) : undefined
+  );
+
+  // 2026-12-28（#1618）：计划审阅处理器（PlanTool action=submit）——产物落会话 metadata，
+  // 由 SessionTitling.updateSessionMeta 在切到 do 模式时标记 approved。
+  registerPlanReviewHandler({
+    async submitPlan({ sessionId, markdown, title }) {
+      const session = host._chatSessions.get(sessionId);
+      if (!session) {
+        throw new Error(`会话不存在，无法提交计划审阅: ${sessionId}`);
+      }
+      const previous = resolvePlanArtifactFromMetadata(session.metadata);
+      const artifact = nextPlanArtifactSubmission(previous, {
+        markdown,
+        ...(title ? { title } : {}),
+      });
+      const metadata = session.metadata as unknown as Record<string, unknown>;
+      metadata.planArtifact = artifact;
+      await host.persistSessionMetadata(session);
+      return artifact;
+    },
+    getPlanArtifact(sessionId) {
+      const session = sessionId
+        ? host._chatSessions.get(sessionId)
+        : undefined;
+      return resolvePlanArtifactFromMetadata(session?.metadata);
+    },
+  });
   // 第一阶段收敛：初始化提取的服务
   // 2026-12-03：惰性读取 —— `setLLMClient()` 在装配之后才调用
   host._summarizer = new SessionSummarizer(() => host.llmClient);
@@ -506,6 +543,8 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     // 与聊天主链同一判定；`capture().approvalMode` 仍是快照用的声明值。
     resolveApprovalMode: (sid) =>
       getSessionApprovalMode(host._chatSessions, sid),
+    // 2026-12-28：LRO 步骤工具的 Plan Mode 只读边界
+    resolveWorkMode: (sid) => getSessionWorkMode(host._chatSessions, sid),
   });
 
   // P0-A 残留（2026-12-07）：计划在批次边界让位同会话的用户回合。
@@ -730,6 +769,9 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     // P1（2026-11-04）：会话级权限模式（缺省 ⇒ 进程默认档）
     getSessionPermissionMode: (sid) =>
       getSessionPermissionMode(host._chatSessions, sid),
+    // 2026-12-28：会话工作模式（plan 只读边界）
+    getSessionWorkMode: (sid) =>
+      getSessionWorkMode(host._chatSessions, sid),
     // 2026-12-19（P0 默认安全）：会话级沙箱权限位（缺省 ⇒ 全局配置）
     getSessionSandboxPermissionLevel: (sid) =>
       getSessionSandboxPermissionLevel(host._chatSessions, sid),

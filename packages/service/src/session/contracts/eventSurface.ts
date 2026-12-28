@@ -20,6 +20,7 @@ export const SESSION_EVENT_SURFACE = {
   "turn/start": "surface",
   "turn/end": "surface",
   "turn/quality": "log-only",
+  "route/decision": "log-only",
   "user/message": "surface",
   "assistant/thinking": "surface",
   "assistant/text": "surface",

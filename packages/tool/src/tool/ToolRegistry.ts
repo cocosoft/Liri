@@ -6,13 +6,18 @@ import {
   Tool,
   ToolInfo,
   ToolTag,
+  type ToolParam,
 } from '@openliri/infra/utils/toolContract/Tool';
 import {
   ToolResult,
   createToolResult,
 } from '@openliri/infra/utils/toolContract/ToolResult';
 // P2-1（2026-11-22，G5）：出参契约校验（纯函数；与 ToolExecutor / LRO 共用）
-import { validateToolOutputShape } from '@openliri/infra/utils/toolContract/outputSchemaValidation';
+import {
+  validateToolOutputShape,
+  buildOutputSchemaFailureResult,
+} from '@openliri/infra/utils/toolContract/outputSchemaValidation';
+import { TOOL_ERROR_CODES } from '@openliri/infra/utils/toolContract/toolErrorCodes';
 import { guardShieldedToolCall } from './shieldGuard';
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import {
@@ -25,6 +30,8 @@ import { ToolDefinitionAdapter } from './utils/ToolDefinitionAdapter';
 import {
   applyAliasInputDefaults,
   findMissingRequiredParams,
+  ToolUtils,
+  TOOL_INPUT_INVALID_ERROR_CODE,
 } from '@openliri/tool-base/utils/ToolUtils';
 // 2026-10-27：参数 JSON 解析失败的保留键诊断（适配器写入，缺参分支读取后剥除）
 import {
@@ -120,6 +127,8 @@ export interface ToolSchema {
     type: 'object';
     properties: Record<string, unknown>;
     required: string[];
+    /** oneOf/XOR 分组（每组 required；恰好满足一组） */
+    oneOf?: Array<{ required: string[] }>;
   };
   /**
    * 出参结构。
@@ -134,7 +143,13 @@ export interface ToolSchema {
    * - 标量 ⇒ 不带 `properties` / `items`。
    */
   output_schema: {
-    type: 'object' | 'array' | 'string' | 'number' | 'boolean';
+    type:
+      | 'object'
+      | 'array'
+      | 'string'
+      | 'number'
+      | 'boolean'
+      | Array<'object' | 'array' | 'string' | 'number' | 'boolean'>;
     properties?: Record<string, unknown>;
     items?: Record<string, unknown>;
     description?: string;
@@ -168,22 +183,123 @@ function genericOutputSchema(): ToolSchema['output_schema'] {
  * - 标量 `string` / `number` / `boolean` —— 供 `file_convert` 这类「`data` 即文本」的工具声明（U-03 2026-10-20）。
  * 其余形状按"未声明"回退占位，**不阻断** schema 生成（与 `outputSchema` 的保守约定一致）。
  */
+/** 递归投影 ToolParam 子结构（对象 properties / 数组 items；#1617 严格嵌套 schema） */
+function projectToolParamSchema(
+  toolName: string,
+  path: string,
+  param: ToolParam,
+  locale: string | undefined
+): Record<string, unknown> {
+  const schema: Record<string, unknown> = {
+    type: param.type,
+    description: resolveToolParam(toolName, path, param.description, locale),
+    ...(param.default !== undefined ? { default: param.default } : {}),
+    ...(Array.isArray(param.enum) && param.enum.length > 0
+      ? { enum: param.enum }
+      : {}),
+    ...(typeof param.minimum === 'number' ? { minimum: param.minimum } : {}),
+    ...(typeof param.maximum === 'number' ? { maximum: param.maximum } : {}),
+    ...(typeof param.minLength === 'number'
+      ? { minLength: param.minLength }
+      : {}),
+    ...(typeof param.maxLength === 'number'
+      ? { maxLength: param.maxLength }
+      : {}),
+    ...(param.additionalProperties !== undefined
+      ? { additionalProperties: param.additionalProperties }
+      : {}),
+  };
+  if (param.properties) {
+    const properties: Record<string, unknown> = {};
+    const required: string[] = [];
+    for (const [key, sub] of Object.entries(param.properties)) {
+      properties[key] = projectToolParamSchema(
+        toolName,
+        `${path}.${key}`,
+        sub,
+        locale
+      );
+      if (sub.required) required.push(key);
+    }
+    schema.properties = properties;
+    if (required.length > 0) schema.required = required;
+  }
+  if (param.type === 'array' && param.items) {
+    const itemSchema: Record<string, unknown> = {
+      type: param.items.type,
+    };
+    if (param.items.description) {
+      itemSchema.description = resolveToolParam(
+        toolName,
+        `${path}.items`,
+        param.items.description,
+        locale
+      );
+    }
+    if (Array.isArray(param.items.enum) && param.items.enum.length > 0) {
+      itemSchema.enum = param.items.enum;
+    }
+    if (typeof param.items.minimum === 'number') {
+      itemSchema.minimum = param.items.minimum;
+    }
+    if (typeof param.items.maximum === 'number') {
+      itemSchema.maximum = param.items.maximum;
+    }
+    if (typeof param.items.minLength === 'number') {
+      itemSchema.minLength = param.items.minLength;
+    }
+    if (typeof param.items.maxLength === 'number') {
+      itemSchema.maxLength = param.items.maxLength;
+    }
+    if (param.items.additionalProperties !== undefined) {
+      itemSchema.additionalProperties = param.items.additionalProperties;
+    }
+    if (param.items.properties) {
+      const properties: Record<string, unknown> = {};
+      const required = new Set<string>(param.items.required ?? []);
+      for (const [key, sub] of Object.entries(param.items.properties)) {
+        properties[key] = projectToolParamSchema(
+          toolName,
+          `${path}.items.${key}`,
+          sub,
+          locale
+        );
+        if (sub.required) required.add(key);
+      }
+      itemSchema.properties = properties;
+      if (required.size > 0) itemSchema.required = [...required];
+    }
+    schema.items = itemSchema;
+  }
+  return schema;
+}
+
 function resolveToolOutputSchema(
   tool: Tool,
   info: { outputJsonSchema?: Record<string, unknown> }
 ): ToolSchema['output_schema'] {
   // 优先取 `getInfo()` 快照（懒加载工具未解包也能读到），其次取实例字段
   const declared = info.outputJsonSchema ?? tool.outputJsonSchema;
-  const isObjectSchema =
-    declared?.type === 'object' &&
-    typeof declared.properties === 'object' &&
-    declared.properties !== null;
-  const isArraySchema = declared?.type === 'array';
-  const isScalarSchema =
-    declared?.type === 'string' ||
-    declared?.type === 'number' ||
-    declared?.type === 'boolean';
-  if (declared && (isObjectSchema || isArraySchema || isScalarSchema)) {
+  const rawType = declared?.type;
+  const types = Array.isArray(rawType)
+    ? rawType
+    : rawType !== undefined
+      ? [rawType]
+      : [];
+  const supported = new Set([
+    'object',
+    'array',
+    'string',
+    'number',
+    'boolean',
+  ]);
+  const validTypes =
+    types.length > 0 &&
+    types.every((type) => typeof type === 'string' && supported.has(type));
+  const objectShapeValid =
+    !types.includes('object') ||
+    (typeof declared?.properties === 'object' && declared.properties !== null);
+  if (declared && validTypes && objectShapeValid) {
     return declared as ToolSchema['output_schema'];
   }
   return genericOutputSchema();
@@ -285,12 +401,28 @@ export class ToolRegistry {
   /**
    * 注册工具
    * @param tool 工具实例
-   * @param options 可选：onConflict='error' 时与已注册工具撞名抛出异常（默认 overwrite 兼容现状）
+   * @param options 可选：onConflict='error' 时与已注册工具撞名抛出异常（默认 overwrite 兼容现状）；
+   *   strictOutputSchema=true 时要求声明模型可见 outputJsonSchema（动态插件/MCP 可 opt-in 严格化）
    */
   registerTool(
     tool: Tool,
-    options?: { onConflict?: 'error' | 'overwrite' }
+    options?: {
+      onConflict?: 'error' | 'overwrite';
+      strictOutputSchema?: boolean;
+    }
   ): void {
+    if (options?.strictOutputSchema === true) {
+      const declared =
+        tool.getInfo?.().outputJsonSchema ?? tool.outputJsonSchema;
+      if (declared === undefined) {
+        throw new AppError(
+          `Tool missing outputJsonSchema declaration: ${tool.name}`,
+          ErrorCategory.VALIDATION,
+          ErrorSeverity.HIGH,
+          'TOOL_OUTPUT_SCHEMA_DECLARATION_MISSING'
+        );
+      }
+    }
     if (this.tools.has(tool.name) && options?.onConflict === 'error') {
       throw new AppError(
         `Tool already registered: ${tool.name}`,
@@ -503,6 +635,13 @@ export class ToolRegistry {
         searchTips,
       };
 
+      const oneOf = info.oneOf ?? tool.oneOf;
+      if (oneOf && oneOf.length > 0) {
+        schema.input_schema.oneOf = oneOf.map((group) => ({
+          required: [...group],
+        }));
+      }
+
       if (info.params) {
         // C-3b：参数描述按当前 locale 走资源链；无资源时回退源码描述（行为零变化）
         // locale 已在循环外按「显式配置优先」解析（与工具级描述同源）。
@@ -537,6 +676,28 @@ export class ToolRegistry {
               : {}),
           };
 
+          // #1617：对象属性 schema（嵌套 properties / required / additionalProperties）
+          if (param.type === 'object' && param.properties) {
+            const projected = projectToolParamSchema(
+              info.name,
+              param.name,
+              param,
+              locale
+            );
+            if (projected.properties !== undefined) {
+              paramSchema.properties = projected.properties;
+            }
+            if (projected.required !== undefined) {
+              paramSchema.required = projected.required;
+            }
+            if (projected.additionalProperties !== undefined) {
+              paramSchema.additionalProperties =
+                projected.additionalProperties;
+            }
+          } else if (param.additionalProperties !== undefined) {
+            paramSchema.additionalProperties = param.additionalProperties;
+          }
+
           // 数组类型：透传 items 内部结构
           if (param.type === 'array') {
             if (param.items) {
@@ -550,6 +711,24 @@ export class ToolRegistry {
                   param.items.description,
                   locale
                 );
+              }
+              if (
+                Array.isArray(param.items.enum) &&
+                param.items.enum.length > 0
+              ) {
+                itemsSchema.enum = param.items.enum;
+              }
+              if (typeof param.items.minimum === 'number') {
+                itemsSchema.minimum = param.items.minimum;
+              }
+              if (typeof param.items.maximum === 'number') {
+                itemsSchema.maximum = param.items.maximum;
+              }
+              if (typeof param.items.minLength === 'number') {
+                itemsSchema.minLength = param.items.minLength;
+              }
+              if (typeof param.items.maxLength === 'number') {
+                itemsSchema.maxLength = param.items.maxLength;
               }
               if (
                 param.items.properties &&
@@ -651,6 +830,7 @@ export class ToolRegistry {
         error: notFound,
         // §8.7（2026-12-01）：未知工具名属「目标不存在」⇒ not_found（此前事件层空归因）
         failureKind: 'not_found',
+        metadata: { errorCode: TOOL_ERROR_CODES.NOT_FOUND },
         newMessages: [
           {
             role: 'system',
@@ -752,6 +932,7 @@ export class ToolRegistry {
         // 2026-12-02（治理复核）：参数校验失败属 tool_error（INV-EC-O2，勿留空归因）
         failureKind: 'tool_error',
         error: detail.error,
+        metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
         newMessages: [{ role: 'system', content: detail.systemContent }],
       });
     }
@@ -760,6 +941,28 @@ export class ToolRegistry {
       ARG_PARSE_ERROR_KEY in (normalizedInput ?? {})
         ? stripArgParseErrorKey(normalizedInput ?? {})
         : normalizedInput;
+
+    // 2026-12-28（#1617）：按 ToolParam 声明做统一 schema 校验（type/enum/min/max/length/items），
+    // 与模型可见 schema 同源；违规 fail-closed，不进入工具执行。
+    const schemaValidation = ToolUtils.validateInput(
+      tool,
+      (execInput ?? {}) as Record<string, unknown>
+    );
+    if (!schemaValidation.valid) {
+      const message = schemaValidation.error ?? 'Invalid tool input';
+      logger.warn('工具调用入参不符合声明 schema，拒绝执行', {
+        toolName: toolCall.toolName,
+        sessionId: policyContext.sessionId,
+        error: message,
+      });
+      return createToolResult(null, {
+        success: false,
+        failureKind: 'tool_error',
+        error: message,
+        metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
+        newMessages: [{ role: 'system', content: `Error: ${message}` }],
+      });
+    }
 
     // 工具自定义输入校验（与 ToolExecutor.validateInput 同源）
     if (typeof tool.validateInput === 'function') {
@@ -772,6 +975,7 @@ export class ToolRegistry {
           success: false,
           failureKind: 'tool_error',
           error: message,
+          metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
           newMessages: [{ role: 'system', content: `Error: ${message}` }],
         });
       }
@@ -781,6 +985,7 @@ export class ToolRegistry {
           success: false,
           failureKind: 'tool_error',
           error: message,
+          metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
           newMessages: [{ role: 'system', content: `Error: ${message}` }],
         });
       }
@@ -806,16 +1011,6 @@ export class ToolRegistry {
             }),
         }
       );
-      this.updateUsageStats(tool.name, true, Date.now() - startTime);
-      // 统一统计收口（与 ToolExecutor.recordToolExecution 对齐）——
-      // 主执行路径 ChatManager → ToolExecutionService → ToolRegistry 此前绕过埋点层，
-      // 仪表盘"工具调用 Top 10"读不到数据（第六份导出修复仅覆盖 ToolExecutor，非真实主路径）
-      void this.reportToolExecutionToAnalytics(
-        tool.name,
-        startTime,
-        true,
-        context.sessionId
-      );
     } catch (error) {
       this.updateUsageStats(tool.name, false, Date.now() - startTime);
       void this.reportToolExecutionToAnalytics(
@@ -827,22 +1022,33 @@ export class ToolRegistry {
       throw error;
     }
 
-    // P2-1（2026-11-22，G5）：出参契约校验收敛到**共同执行入口**（不阻断，仅标注）。
+    // P2-1（2026-11-22，G5）：出参契约校验收敛到**共同执行入口**（fail-closed）。
     // 此前只有 `ToolExecutor` 校验 ⇒ 主聊天链（本 Registry）与 LRO 的声明形同虚设。
-    const outputSchemaError = validateToolOutputShape(tool, result);
+    // 已失败结果保留原失败归因（与 ToolExecutor 的 `success !== false` 守卫同口径）。
+    const outputSchemaError =
+      result.success !== false ? validateToolOutputShape(tool, result) : null;
+    const finalResult = outputSchemaError
+      ? buildOutputSchemaFailureResult(tool.name, outputSchemaError, result)
+      : result;
     if (outputSchemaError) {
-      logger.warn('工具出参不符合 outputSchema 声明（不阻断）', {
+      logger.warn('工具出参不符合 outputSchema 声明（fail-closed）', {
         toolName: tool.name,
         sessionId: policyContext.sessionId,
         error: outputSchemaError,
       });
-      result.metadata = {
-        ...(result.metadata ?? {}),
-        outputSchemaError,
-      };
     }
+    // 统一统计收口（与 ToolExecutor.recordToolExecution 对齐）——
+    // 在主执行路径此前绕过埋点层；统计按校验后的最终成败记录，避免 schema 违规被记成功。
+    const finalSuccess = finalResult.success !== false;
+    this.updateUsageStats(tool.name, finalSuccess, Date.now() - startTime);
+    void this.reportToolExecutionToAnalytics(
+      tool.name,
+      startTime,
+      finalSuccess,
+      context.sessionId
+    );
 
-    return result;
+    return finalResult;
   }
 
   /** 统一工具执行统计上报：AnalyticsService（内存，驱动 /v1/analytics/dashboard）+ query_logs（SQLite 持久化） */

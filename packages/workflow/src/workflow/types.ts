@@ -68,12 +68,20 @@ export interface WorkflowStepCondition {
   value?: unknown;
 }
 
+/** 扇出聚合策略（#1620）：all 任一失败即失败（默认）/ any 至少一个成功 / threshold 成功数达到阈值 */
+export type WorkflowForEachAggregation =
+  | { mode: 'all' }
+  | { mode: 'any' }
+  | { mode: 'threshold'; threshold: number };
+
 /** 列表扇出（对引用到的数组每项各执行一次该步骤） */
 export interface WorkflowForEachSpec {
   /** 数组引用（`steps.<id>.output[.path]`） */
   ref: string;
   /** 该项扇出的并发上限（缺省沿用 run 的 maxConcurrency） */
   concurrency?: number;
+  /** 聚合策略（缺省 all；失败项在输出数组中用 null 占位保持索引对齐） */
+  aggregate?: WorkflowForEachAggregation;
 }
 
 /** 步骤失败后的运行策略（默认 fail：首错终止） */
@@ -81,6 +89,58 @@ export type WorkflowStepErrorPolicy = 'fail' | 'continue';
 
 /** 步骤类型（Phase 2 Task 2-3）：默认 tool；agent 经公开 Agent 工具执行；team_task 经任务板工具执行 */
 export type WorkflowStepKind = 'tool' | 'agent' | 'team_task';
+
+/** 输出契约支持的 JSON Schema 子集类型（#1620） */
+export type WorkflowOutputSchemaType =
+  | 'object'
+  | 'array'
+  | 'string'
+  | 'number'
+  | 'integer'
+  | 'boolean'
+  | 'null';
+
+/**
+ * 步骤输出契约（#1620，JSON Schema 子集）。
+ * 只校验该步骤每次调用返回的 `output`（forEach 时逐项校验）。
+ */
+export interface WorkflowOutputSchema {
+  type?: WorkflowOutputSchemaType | WorkflowOutputSchemaType[];
+  properties?: Record<string, WorkflowOutputSchema>;
+  required?: string[];
+  items?: WorkflowOutputSchema;
+  enum?: unknown[];
+  minimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  minItems?: number;
+  maxItems?: number;
+  additionalProperties?: boolean | WorkflowOutputSchema;
+  description?: string;
+}
+
+/** 步骤有界循环（#1620）：反复调用步骤直到 `until` 成立或达到 `maxIterations` */
+export interface WorkflowStepLoopSpec {
+  /** 最大迭代次数（>=1；耗尽 ⇒ 步骤失败 WORKFLOW_LOOP_EXHAUSTED） */
+  maxIterations: number;
+  /** 时间预算（ms，可选；超时 ⇒ 步骤失败 WORKFLOW_LOOP_BUDGET_EXHAUSTED） */
+  maxDurationMs?: number;
+  /** token 预算（累计 Provider 返回的 usage；超限 ⇒ WORKFLOW_LOOP_BUDGET_EXHAUSTED） */
+  maxTokens?: number;
+  /** 终止条件（每轮执行后对含当前输出的 outputs 求值；成立 ⇒ 成功） */
+  until: WorkflowStepCondition;
+}
+
+/** else 替代分支声明（#1620）：when 不满足时执行，共享原步骤 id 与 dependsOn */
+export interface WorkflowStepBranchSpec {
+  tool: string;
+  kind?: WorkflowStepKind;
+  params?: Record<string, unknown>;
+  timeoutMs?: number;
+  retry?: WorkflowRetryPolicy;
+  outputSchema?: WorkflowOutputSchema;
+}
 
 /** 单个步骤的定义（声明式，可含依赖） */
 export interface WorkflowStepSpec {
@@ -102,6 +162,14 @@ export interface WorkflowStepSpec {
   retry?: WorkflowRetryPolicy;
   /** 执行条件（不满足 ⇒ 该步 skipped，不调用工具） */
   when?: WorkflowStepCondition;
+  /** when 不满足时的替代分支（与 loop/forEach 互斥；未声明则保持 skipped） */
+  else?: WorkflowStepBranchSpec;
+  /** 步骤输出契约（#1620）：违规 ⇒ 步骤失败（声明 retry 时可重试） */
+  outputSchema?: WorkflowOutputSchema;
+  /** 程序化门（#1620）：对上游输出做断言；不通过 ⇒ 步骤失败（区别于 when 的跳过） */
+  gate?: WorkflowStepCondition;
+  /** 有界循环（#1620）：与 forEach 互斥；每轮输出会暂存供下一轮/until 读取 */
+  loop?: WorkflowStepLoopSpec;
   /** 列表扇出（与 `$ref` 语法一致） */
   forEach?: WorkflowForEachSpec;
   /** 失败策略：默认 `fail` |
@@ -240,6 +308,16 @@ export interface WorkflowStepStartReport {
   startedAt: number;
 }
 
+/** 循环步骤的单轮记录（#1620：每轮评估/迭代可见性） */
+export interface WorkflowStepIterationInfo {
+  iteration: number;
+  ok: boolean;
+  attempts: number;
+  durationMs: number;
+  tokens?: number;
+  error?: string;
+}
+
 /** 步骤结束上报（Provider → seam） */
 export interface WorkflowStepEndReport {
   stepId: string;
@@ -248,6 +326,8 @@ export interface WorkflowStepEndReport {
   error?: string;
   /** 实际尝试次数（重试后 > 1；未提供不展示） */
   attempts?: number;
+  /** 循环步骤每轮记录（非循环步骤缺省） */
+  iterations?: WorkflowStepIterationInfo[];
 }
 
 /**
@@ -356,7 +436,16 @@ export interface WorkflowStepInvocationContext {
   stepContext?: unknown;
 }
 
+/** Provider 可选上报的 token 用量（loop maxTokens 预算消费） */
+export interface WorkflowStepUsage {
+  totalTokens?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+}
+
 /** 步骤级返回值（`output` 进入 outputs[stepId]，供后续 `$ref` 引用） */
 export interface WorkflowStepInvocationResult {
   output?: unknown;
+  /** 可选 token 用量；未上报时 loop token 预算无法计量 */
+  usage?: WorkflowStepUsage;
 }

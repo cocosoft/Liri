@@ -118,6 +118,17 @@ const LEGACY_ALIAS_NAMES: ReadonlySet<string> = new Set(
   LEGACY_ALIAS_TOOL_NAMES
 );
 
+/**
+ * 已废弃且**未注册进工具注册表**的旧 memory 工具（全仓零构造点，见各文件 @deprecated 头注；
+ * 真实入口是 `recall_memory` / MCP `memory_search`）。
+ * 它们不在模型可见工具面，出参声明门禁显式跳过（不是静默放行：新工具不在本集合）。
+ */
+const UNREGISTERED_DEPRECATED_TOOL_NAMES: ReadonlySet<string> = new Set([
+  'memory_get',
+  'memory_search',
+  'unified_search',
+]);
+
 interface SourceFile {
   file: string;
   text: string;
@@ -191,6 +202,53 @@ export function findToolsMissingCapability(
     out.push({ name, file });
   }
 
+  return {
+    missing: out.sort((a, b) => a.name.localeCompare(b.name)),
+    total,
+  };
+}
+
+/**
+ * 模型可见出参声明门禁（#1617，2026-12-28）：扫描工具类源码，要求声明 `outputJsonSchema`。
+ *
+ * 判据：工具类内出现 `outputJsonSchema:` / `outputJsonSchema =`（含 getInfo 返回对象）即视为已声明；
+ * 与能力棘轮同口径跳过 alias-only 旧名与非工具类。真值由运行时测试
+ * `toolOutputJsonSchema.test.ts`（实例化 loadTools）兜底。
+ */
+export function findToolsMissingOutputJsonSchema(
+  sources: ReadonlyArray<SourceFile>
+): { missing: MissingCapabilityDecl[]; total: number } {
+  const out: MissingCapabilityDecl[] = [];
+  const seen = new Set<string>();
+  let total = 0;
+  for (const { file, text } of sources) {
+    const isBaseToolClass = /extends\s+BaseTool\b/.test(text);
+    const implementsTool = /implements\s+[^{;\n]*\bTool\b/.test(text);
+    if (!isBaseToolClass && !implementsTool) continue;
+    const viaConst = text.match(
+      /\bname\s*(?::\s*[A-Za-z_$][\w$]*)?\s*=\s*TOOL_NAME_CONSTANTS\.([A-Za-z0-9_]+)/
+    );
+    const viaLiteral = text.match(
+      /\bname\s*(?::\s*[A-Za-z_$][\w$]*)?\s*=\s*'([a-zA-Z0-9_:]+)'/
+    );
+    const name = viaConst
+      ? (TOOL_NAME_CONSTANTS as Record<string, string>)[viaConst[1]]
+      : viaLiteral
+        ? viaLiteral[1]
+        : undefined;
+    if (!name) continue;
+    if (
+      LEGACY_ALIAS_NAMES.has(name) ||
+      UNREGISTERED_DEPRECATED_TOOL_NAMES.has(name)
+    ) {
+      continue;
+    }
+    total += 1;
+    if (/\boutputJsonSchema\s*[:=]/.test(text)) continue;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    out.push({ name, file });
+  }
   return {
     missing: out.sort((a, b) => a.name.localeCompare(b.name)),
     total,
@@ -319,11 +377,15 @@ function main(): void {
 
   let missing: MissingCapabilityDecl[];
   let total: number;
+  let missingOutput: MissingCapabilityDecl[];
+  let outputTotal: number;
   try {
     const sources = SCAN_DIRS.filter((dir) => existsSync(dir)).flatMap((dir) =>
       collectSources(dir)
     );
     ({ missing, total } = findToolsMissingCapability(sources));
+    ({ missing: missingOutput, total: outputTotal } =
+      findToolsMissingOutputJsonSchema(sources));
   } catch (error) {
     console.error(
       `[lint:tool-schema] ❌ 扫描 src/tools 失败 / failed to scan src/tools:\n  ${String(error)}`
@@ -350,6 +412,9 @@ function main(): void {
       `已声明能力(类内声明或 TOOL_EFFECTS 条目): ${total - missing.length} · ` +
       `存量缺声明(WARN, 基线内): ${baselined.length} · 新增缺声明(ERROR): ${novel.length}`
   );
+  console.log(
+    `[lint:tool-schema] 工具出参声明(outputJsonSchema): ${outputTotal - missingOutput.length}/${outputTotal}`
+  );
 
   if (baselined.length > 0) {
     console.warn(
@@ -370,6 +435,21 @@ function main(): void {
       `  → 内置工具：在 tools/toolEffects.ts 的 TOOL_EFFECTS 声明（extends BaseTool 的唯一真源）；` +
         `非内置 / implements Tool：在类内声明 idempotent / sideEffect / sandboxLevel 或覆盖 getCapability()。` +
         `确属存量的，经评审后加入基线 / declare capability explicitly (TOOL_EFFECTS entry, or in-class metadata / getCapability()), or, after review, add to baseline.`
+    );
+    process.exit(1);
+    return;
+  }
+
+  if (missingOutput.length > 0) {
+    console.error(
+      `[lint:tool-schema] ❌ 工具缺少模型可见出参声明 outputJsonSchema / tool(s) missing outputJsonSchema：`
+    );
+    for (const m of missingOutput) {
+      console.error(`  - ${m.name}  (${m.file})`);
+    }
+    console.error(
+      '  → 在工具类声明 outputJsonSchema（对象/数组/标量 JSON Schema 片段），与真实出参一致；' +
+        '与 tests/tools/toolOutputJsonSchema.test.ts 的运行时棘轮同源。'
     );
     process.exit(1);
     return;

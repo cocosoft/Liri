@@ -93,7 +93,39 @@ export function templateToDefinition(
       ...(step.timeoutMs !== undefined ? { timeoutMs: step.timeoutMs } : {}),
       ...(step.retry !== undefined ? { retry: { ...step.retry } } : {}),
       ...(step.when !== undefined ? { when: { ...step.when } } : {}),
-      ...(step.forEach !== undefined ? { forEach: { ...step.forEach } } : {}),
+      ...(step.else !== undefined
+        ? {
+            else: {
+              ...step.else,
+              ...(step.else.params !== undefined
+                ? { params: { ...step.else.params } }
+                : {}),
+              ...(step.else.retry !== undefined
+                ? { retry: { ...step.else.retry } }
+                : {}),
+              ...(step.else.outputSchema !== undefined
+                ? { outputSchema: { ...step.else.outputSchema } }
+                : {}),
+            },
+          }
+        : {}),
+      ...(step.outputSchema !== undefined
+        ? { outputSchema: { ...step.outputSchema } }
+        : {}),
+      ...(step.gate !== undefined ? { gate: { ...step.gate } } : {}),
+      ...(step.loop !== undefined
+        ? { loop: { ...step.loop, until: { ...step.loop.until } } }
+        : {}),
+      ...(step.forEach !== undefined
+        ? {
+            forEach: {
+              ...step.forEach,
+              ...(step.forEach.aggregate !== undefined
+                ? { aggregate: { ...step.forEach.aggregate } }
+                : {}),
+            },
+          }
+        : {}),
       ...(step.onError !== undefined ? { onError: step.onError } : {}),
     });
   }

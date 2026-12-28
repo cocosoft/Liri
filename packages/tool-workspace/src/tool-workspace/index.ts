@@ -59,6 +59,7 @@ export {
   FileEditTool,
   editFile,
   FILE_EDIT_MAX_ARG_BYTES,
+  FILE_EDIT_MAX_PATCH_BYTES,
   type FileEditInput,
   type FileEditResult,
 } from './FileEditTool/FileEditTool';

@@ -40,7 +40,11 @@ import {
 } from '@openliri/infra/permission';
 // P2-1（2026-11-22，G5）：出参契约校验（纯函数；与 ToolExecutor / ToolRegistry 共用）
 // 实现位于 infra（LRO 禁止直接 import `@modules/tools`）
-import { validateToolOutputShape } from '@openliri/infra/utils/toolContract/outputSchemaValidation';
+import {
+  validateToolOutputShape,
+  buildOutputSchemaFailureResult,
+} from '@openliri/infra/utils/toolContract/outputSchemaValidation';
+import { resolveSessionWorkMode } from '@openliri/infra/utils/contracts/workMode';
 import type { AgentIsolation } from '@modules/agent';
 import {
   AppError,
@@ -50,6 +54,10 @@ import {
 } from '@openliri/infra/error';
 import { createTAORLoopDeps } from '@modules/query';
 import type { TAORLoop } from '@modules/query';
+import {
+  ToolUtils,
+  TOOL_INPUT_INVALID_ERROR_CODE,
+} from '@openliri/tool-base/utils/ToolUtils';
 
 import {
   getToolRegistry,
@@ -723,6 +731,31 @@ export async function executeSingleStep(
                 });
                 continue;
               }
+              // 2026-12-28（#1617）：与模型可见 schema 同源的统一入参约束校验
+              const schemaValidation = ToolUtils.validateInput(
+                tool,
+                (tc.arguments ?? {}) as Record<string, unknown>
+              );
+              if (!schemaValidation.valid) {
+                const message = schemaValidation.error ?? 'Invalid tool input';
+                logger.warn(
+                  '[orchestrator] 工具入参不符合声明 schema，已拒绝执行',
+                  {
+                    taskId: deps.taskId,
+                    stepId: step.id,
+                    toolName: tc.name,
+                    toolCallId: tc.id,
+                    error: message,
+                  }
+                );
+                results.push({
+                  toolCallId: tc.id,
+                  toolName: tc.name,
+                  error: message,
+                  metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
+                });
+                continue;
+              }
               // 2026-11-10：单步内「同参只读调用」短路 —— 真机 `pdca_mw8uz6mf` 第 3 步为列出
               // 2 个文件重复 `glob` ×11 + `file_read` ×6（19 次 / 约 127k tokens）。只对只读工具
               // 生效（命令类与写类除外），写调用会清空本步缓存；连续短路 2 次后强制真实执行。
@@ -757,6 +790,7 @@ export async function executeSingleStep(
                 workspacePath: deps.isolation.workspace,
                 toolName: tc.name,
                 args: tc.arguments,
+                tool,
               });
               if (auth?.kind === 'deny') {
                 logger.warn('[orchestrator] 工具权限拒绝，已阻止执行', {
@@ -770,6 +804,9 @@ export async function executeSingleStep(
                   toolCallId: tc.id,
                   toolName: tc.name,
                   error: `权限拒绝：${auth.reason ?? '该工具调用不在当前权限允许范围内'}`,
+                  ...(auth.denyInfo
+                    ? { metadata: { permissionDeny: auth.denyInfo } }
+                    : {}),
                 });
                 continue;
               }
@@ -794,12 +831,16 @@ export async function executeSingleStep(
               }
               // 显式写 false 防「上一次调用自动放行」串用；仅 allow+autoApproved 才置 true
               const policyNow = toolContext.policyContext ?? {};
+              const lroWorkMode = resolveSessionWorkMode(
+                deps.getSessionId() ?? undefined
+              );
               const callContext: ToolUseContext =
                 auth?.kind === 'allow' && auth.autoApproved
                   ? {
                       ...toolContext,
                       policyContext: {
                         ...policyNow,
+                        ...(lroWorkMode ? { workMode: lroWorkMode } : {}),
                         autoApproved: true,
                         ...(auth.permissionMode
                           ? { permissionMode: auth.permissionMode }
@@ -808,7 +849,11 @@ export async function executeSingleStep(
                     }
                   : {
                       ...toolContext,
-                      policyContext: { ...policyNow, autoApproved: false },
+                      policyContext: {
+                        ...policyNow,
+                        ...(lroWorkMode ? { workMode: lroWorkMode } : {}),
+                        autoApproved: false,
+                      },
                     };
               const executed = await runAuthorizedToolCall({
                 tc,
@@ -1430,7 +1475,7 @@ async function runAuthorizedToolCall(args: {
   }
   // 保留键可能随合法参数一起出现（解析失败时携带诊断）⇒ 执行前剥除，不污染工具入参
   // F5（2026-11-22）：统一超时 + 取消（派生 controller 交给工具）
-  const toolResult = await runWithToolDeadline(
+  let toolResult = await runWithToolDeadline(
     (controller) =>
       tool.execute(stripArgParseErrorKey(tc.arguments), {
         ...callContext,
@@ -1447,20 +1492,24 @@ async function runAuthorizedToolCall(args: {
         }),
     }
   );
-  // P2-1（2026-11-22，G5）：出参契约校验（不阻断，仅标注）——本链路直调 `tool.execute`，
-  // 此前完全不做 outputSchema 校验。
-  const outputSchemaError = validateToolOutputShape(tool, toolResult);
+  // P2-1（2026-11-22，G5）：出参契约校验（fail-closed）——本链路直调 `tool.execute`，
+  // 此前完全不做 outputSchema 校验；已失败的结果保留原失败归因，不被 schema 校验覆盖。
+  const outputSchemaError =
+    toolResult.success !== false
+      ? validateToolOutputShape(tool, toolResult)
+      : null;
   if (outputSchemaError) {
-    logger.warn('[orchestrator] 工具出参不符合 outputSchema 声明（不阻断）', {
+    logger.warn('[orchestrator] 工具出参不符合 outputSchema 声明（fail-closed）', {
       taskId: deps.taskId,
       toolName: tc.name,
       toolCallId: tc.id,
       error: outputSchemaError,
     });
-    toolResult.metadata = {
-      ...(toolResult.metadata ?? {}),
+    toolResult = buildOutputSchemaFailureResult(
+      tc.name,
       outputSchemaError,
-    };
+      toolResult
+    );
   }
   // 2026-10-08（steering）：被安全策略拦截的工具名先记账，本轮结束后统一注入改道指令。
   // 2026-11-08（真机 `pdca_mw6yabdj`）：**等人工审批 ≠ 硬拦截** —— ask 结果也带

@@ -2,9 +2,9 @@
   "version": 3,
   "kernelRoot": "packages/kernel/src/core",
   "fileCount": 87,
-  "symbolCount": 638,
+  "symbolCount": 640,
   "levelCounts": {
-    "stable": 195,
+    "stable": 197,
     "experimental": 126,
     "internal": 317
   },
@@ -153,7 +153,9 @@
         "ErrorCodeDef",
         "ErrorCodeKey",
         "ErrorCodeValue",
-        "ErrorCodes"
+        "ErrorCodes",
+        "TOOL_ERROR_CODES",
+        "ToolErrorCode"
       ]
     },
     {
@@ -1157,6 +1159,8 @@
     "errorCodes.ts#ErrorCodeKey": "stable",
     "errorCodes.ts#ErrorCodeValue": "stable",
     "errorCodes.ts#ErrorCodes": "stable",
+    "errorCodes.ts#TOOL_ERROR_CODES": "stable",
+    "errorCodes.ts#ToolErrorCode": "stable",
     "errorHandler.ts#HandleErrorOptions": "stable",
     "errorHandler.ts#getErrorStats": "stable",
     "errorHandler.ts#handleError": "stable",
@@ -1721,6 +1725,7 @@
     "packages/infra/src/error/types.ts -> @openliri/kernel/errors.js",
     "packages/infra/src/error/utils.ts -> @openliri/kernel/errors.js",
     "packages/infra/src/utils/common.ts -> @openliri/kernel/lazySingleton.js",
+    "packages/infra/src/utils/toolContract/toolErrorCodes.ts -> @openliri/kernel/errorCodes",
     "scripts/kernel-api-surface.ts -> @openliri/kernel…"
   ]
 }

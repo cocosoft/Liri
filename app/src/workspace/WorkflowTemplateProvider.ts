@@ -47,6 +47,7 @@ import type {
   WorkflowSideEffectLevel,
   WorkflowStepInvocationContext,
   WorkflowStepInvocationResult,
+  WorkflowStepUsage,
   WorkflowStepReporter,
   WorkflowStepSpec,
 } from '@openliri/workflow';
@@ -104,6 +105,79 @@ export const PERMISSION_POLICY_NOTE =
  * 权限链（`allowSideEffects` 之外的第二道门）。这里仅剥离授权标记，保留 sessionId /
  * abortController / sandbox 等执行上下文。
  */
+/**
+ * #1620：从工具结果提取 token 用量（AgentTool 等返回 tokenUsage/usage；支持 data/metadata 嵌套
+ * 与 provider 原始 prompt_tokens/completion_tokens 字段）。无可计量字段 ⇒ undefined（不编造）。
+ */
+export function extractWorkflowStepUsage(
+  output: unknown
+): WorkflowStepUsage | undefined {
+  const asRecord = (value: unknown): Record<string, unknown> | undefined =>
+    value && typeof value === 'object'
+      ? (value as Record<string, unknown>)
+      : undefined;
+  const root = asRecord(output);
+  if (!root) return undefined;
+  const metadata = asRecord(root.metadata);
+  const data = asRecord(root.data);
+  const nested = [
+    root.tokenUsage,
+    root.usage,
+    metadata?.tokenUsage,
+    metadata?.usage,
+    data?.tokenUsage,
+    data?.usage,
+  ]
+    .map(asRecord)
+    .filter((item): item is Record<string, unknown> => item !== undefined);
+  if (nested.length === 0) return undefined;
+  const readNumber = (
+    record: Record<string, unknown>,
+    keys: readonly string[]
+  ): number | undefined => {
+    for (const key of keys) {
+      const value = record[key];
+      if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+        return value;
+      }
+    }
+    return undefined;
+  };
+  for (const raw of nested) {
+    const inputTokens = readNumber(raw, [
+      'promptTokens',
+      'prompt_tokens',
+      'inputTokens',
+      'input_tokens',
+    ]);
+    const outputTokens = readNumber(raw, [
+      'completionTokens',
+      'completion_tokens',
+      'outputTokens',
+      'output_tokens',
+    ]);
+    const rawTotal = readNumber(raw, ['totalTokens', 'total_tokens']);
+    const summed =
+      (inputTokens ?? 0) + (outputTokens ?? 0) > 0
+        ? (inputTokens ?? 0) + (outputTokens ?? 0)
+        : undefined;
+    const totalTokens = rawTotal ?? summed;
+    if (
+      inputTokens === undefined &&
+      outputTokens === undefined &&
+      totalTokens === undefined
+    ) {
+      continue;
+    }
+    return {
+      ...(inputTokens !== undefined ? { inputTokens } : {}),
+      ...(outputTokens !== undefined ? { outputTokens } : {}),
+      ...(totalTokens !== undefined ? { totalTokens } : {}),
+    };
+  }
+  return undefined;
+}
+
 function withInPlaceApproval(stepContext: unknown): unknown {
   const base =
     stepContext &&
@@ -314,7 +388,10 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
           innerStepContext
         );
         const retryFailure = readFailure(retried);
-        if (!retryFailure) return { output: retried };
+        if (!retryFailure) {
+          const usage = extractWorkflowStepUsage(retried);
+          return { output: retried, ...(usage ? { usage } : {}) };
+        }
         throw new Error(
           `工具 ${effectiveTool} 审批已通过但重试仍失败: ${retryFailure.message}${retryFailure.reason}`
         );
@@ -345,7 +422,8 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
         }`
       );
     }
-    return { output };
+    const usage = extractWorkflowStepUsage(output);
+    return { output, ...(usage ? { usage } : {}) };
   }
 
   /**

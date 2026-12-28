@@ -45,6 +45,8 @@ import ApprovalExpiredNoticeBar, {
 import { useChatInspectorStore } from "@/stores/chatInspectorStore";
 // PR-3c（2026-10-23）：全局信任级别提示（配置了 defaultTrustLevel 才出现；2026-11-19 起可关闭、按级别记忆）
 import GlobalTrustNoticeBar from "./GlobalTrustNoticeBar";
+// #1618：Plan 模式计划产物展示与批准入口（metadata.planArtifact）
+import PlanArtifactBanner from "./PlanArtifactBanner";
 // PC-2（2026-10-07）：会话级"被抢占 / 排队中"提示条（后端 SSE `system:resource_governor`）
 import ResourceGovernanceNoticeBar from "./ResourceGovernanceNoticeBar";
 // X11（2026-10-05）：会话级「目标条」（`task_goals`；与 PDCA `/goal` 分治，见 goal-entity.md §D6）
@@ -1065,6 +1067,15 @@ function ChatArea({ fluid = false }: { fluid?: boolean }) {
       <div className="shrink-0 flex flex-col bg-gray-50 dark:bg-gray-900">
         {/* PR-3c：全局信任级别提示（仅当配置了 defaultTrustLevel 且未被关闭时显示） */}
         <GlobalTrustNoticeBar fluid={fluid} />
+        {/* #1618：Plan 模式计划产物（待批准/已批准 + 展开查看 + 批准切 Do） */}
+        <PlanArtifactBanner
+          fluid={fluid}
+          sessionId={currentSession?.id}
+          planArtifact={
+            currentSession?.planArtifact ??
+            currentSession?.metadata?.planArtifact
+          }
+        />
         {/* N-45：会话级"已让出但未能自动恢复"告警（`waiting` 已迁入浮动栏，见 useWaitState） */}
         <YieldNoticeBar fluid={fluid} unresolved={wait.unresolved} />
         {/* 2026-12-21：上次审批过期（未执行）提示 + 可定位到消息（重发消息后后端清除标记） */}

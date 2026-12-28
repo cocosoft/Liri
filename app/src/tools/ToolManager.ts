@@ -10,6 +10,8 @@ import { createToolResult } from './types/ToolResult';
 import {
   applyAliasInputDefaults,
   findMissingRequiredParams,
+  ToolUtils,
+  TOOL_INPUT_INVALID_ERROR_CODE,
 } from '@openliri/tool-base/utils/ToolUtils';
 // 2026-10-27：缺参文案与诊断共用（含"参数 JSON 被截断"的可操作建议）
 import {
@@ -20,6 +22,7 @@ import {
 // F5（2026-11-22）：执行入口统一超时 + 取消（HTTP / CLI / 语音共用）
 import { runWithToolDeadline } from './utils/toolDeadline';
 import { guardShieldedToolCall } from './shieldGuard';
+import { TOOL_ERROR_CODES } from '@openliri/infra/utils/toolContract/toolErrorCodes';
 import { ToolFactory } from './ToolFactory';
 import { setAgentToolManager } from '@openliri/tool-agent';
 import { ToolRegistry, getToolRegistry, suggestToolName } from './ToolRegistry';
@@ -47,9 +50,11 @@ import { ToolPolicyPipeline } from './policy/ToolPolicyPipeline';
 // 此前只做 shield + DefaultToolPolicy（缺省 owner）⇒ RBAC / ask 规则 / 权限档全部失效。
 import {
   authorizeToolCall,
+  checkPlanModeToolAccess,
   getEffectivePermissionRoles,
   PermissionManager,
 } from '@openliri/infra/permission';
+import { resolveEffectiveWorkMode } from '@openliri/infra/utils/contracts/workMode';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
 import type {
   ToolDefinition,
@@ -382,7 +387,27 @@ export class ToolManager extends EventEmitter {
       tool.params,
       normalizedInput
     );
-    if (missingParams.length === 0) return null;
+    if (missingParams.length === 0) {
+      // 2026-12-28（#1617）：无缺参后继续按声明 schema 校验枚举/边界/items 等约束；
+      // 预检与执行入口共用该结果（schema 违规不必先发审批卡）。
+      const schemaValidation = ToolUtils.validateInput(
+        tool,
+        (normalizedInput ?? {}) as Record<string, unknown>
+      );
+      if (schemaValidation.valid) return null;
+      const message = schemaValidation.error ?? 'Invalid tool input';
+      logger.warn('工具调用入参不符合声明 schema，拒绝执行（HTTP/CoreAPI 路径）', {
+        toolName: name,
+        error: message,
+      });
+      return createToolResult(null, {
+        success: false,
+        failureKind: 'tool_error',
+        error: message,
+        metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
+        newMessages: [{ role: 'system', content: `Error: ${message}` }],
+      });
+    }
     // BUG-F（2026-10-27）：与 `ToolRegistry` 共用同一文案（含"参数被截断"的可操作建议）
     const detail = describeMissingRequiredParams(
       input as Record<string, unknown>,
@@ -406,6 +431,7 @@ export class ToolManager extends EventEmitter {
       // 事件层只能靠兜底；INV-EC-O2 要求如实归因）。
       failureKind: 'tool_error',
       error: detail.error,
+      metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
       newMessages: [{ role: 'system', content: detail.systemContent }],
     });
   }
@@ -502,6 +528,33 @@ export class ToolManager extends EventEmitter {
         ? stripArgParseErrorKey(normalizedInput ?? {})
         : normalizedInput;
 
+    const workMode = resolveEffectiveWorkMode(context);
+    if (workMode === 'plan') {
+      const planGate = checkPlanModeToolAccess({
+        workMode,
+        toolName: tool.name,
+        args: (execInput ?? {}) as Record<string, unknown>,
+        tool,
+      });
+      if (!planGate.allowed) {
+        logger.warn('工具执行被 Plan Mode 只读边界拒绝', {
+          toolName: name,
+          reason: planGate.reason,
+        });
+        return createToolResult(null, {
+          success: false,
+          error: `工具 ${name} 被权限拒绝：${planGate.reason}`,
+          failureKind: 'permission_denied',
+          metadata: {
+            reason: 'permission_denied',
+            errorCode:
+              planGate.denyInfo.code ?? TOOL_ERROR_CODES.PERMISSION_DENIED,
+            permissionDeny: planGate.denyInfo,
+          },
+        });
+      }
+    }
+
     // P0-1（2026-11-11）：CLI / 语音 / 工作流等入口走同一条授权链。
     // 上游已授权过的调用方（CoreAPI）用 `policyContext.permissionAuthorized` 标记，避免重复判定
     // （重复判定会二次提交审批卡）。ask 一律**不执行**：非交互入口没有就地审批 UI，
@@ -529,6 +582,7 @@ export class ToolManager extends EventEmitter {
         context: {
           ...(sessionId ? { sessionId } : {}),
           ...(contextMetadata ? { metadata: contextMetadata } : {}),
+          ...(workMode ? { workMode } : {}),
           tool,
           userId: getRequestPrincipal().userId,
           userRoles: getEffectivePermissionRoles(),
@@ -556,6 +610,7 @@ export class ToolManager extends EventEmitter {
             // F28（2026-11-22）：机器可读拦截码；审批已提交时带 pendingApproval/inboxId
             metadata: {
               reason: 'permission_ask',
+              errorCode: TOOL_ERROR_CODES.APPROVAL_REQUIRED,
               ...(submitted ? { pendingApproval: true } : {}),
               ...(inboxId ? { inboxId } : {}),
               ...(outcome.commandHash
@@ -567,7 +622,15 @@ export class ToolManager extends EventEmitter {
         return createToolResult(null, {
           success: false,
           error: `工具 ${name} 被权限拒绝：${outcome.reason ?? '不在允许范围内'}`,
-          metadata: { reason: 'permission_denied' },
+          failureKind: 'permission_denied',
+          metadata: {
+            reason: 'permission_denied',
+            errorCode:
+              outcome.denyInfo?.code ?? TOOL_ERROR_CODES.PERMISSION_DENIED,
+            ...(outcome.denyInfo
+              ? { permissionDeny: outcome.denyInfo }
+              : {}),
+          },
         });
       }
     }

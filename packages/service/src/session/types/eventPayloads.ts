@@ -104,6 +104,24 @@ export const REQUEST_END_OUTCOMES: readonly RequestEndOutcome[] =
  */
 export interface LiriEventMap {
   /** 新一轮对话开始 */
+  /** 每轮统一路由决策（#1619，log-only；每轮收尾写入，供回放/遥测） */
+  "route/decision": {
+    /** 用户输入预览（≤160 字符） */
+    messagePreview: string;
+    mode: "plan_driven" | "code_mode" | "standard";
+    reasons: string[];
+    taskCategory: "coding" | "research" | "agent" | "general";
+    modelTaskType: "chat" | "coding" | "agent";
+    complexity: string;
+    dangerousTool: boolean;
+    planDrivenEligible: boolean;
+    codeModeEnabled: boolean;
+    codeModeHit: boolean;
+    codeModeTrafficPercent: number;
+    codeModeHash: number;
+    decidedAt: number;
+  };
+
   "turn/start": {
     /** Turn 编号（从 1 开始） */
     turn: number;
@@ -1302,6 +1320,15 @@ export interface LiriEventMap {
     error?: string;
     /** 实际尝试次数（重试后 > 1） */
     attempts?: number;
+    /** 循环步骤每轮记录（#1620：iteration/ok/attempts/durationMs/tokens/error） */
+    iterations?: Array<{
+      iteration: number;
+      ok: boolean;
+      attempts: number;
+      durationMs: number;
+      tokens?: number;
+      error?: string;
+    }>;
   };
 
   /**

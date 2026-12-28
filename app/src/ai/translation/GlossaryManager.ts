@@ -283,6 +283,7 @@ export class GlossaryManager {
         module: 'ai:glossary',
         action: 'saveGlossary',
       });
+      throw err;
     }
   }
 

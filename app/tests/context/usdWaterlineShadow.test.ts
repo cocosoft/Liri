@@ -2,7 +2,7 @@
  * G-05 影子观察：剩余 USD 水位判定（纯函数）。
  */
 import { describe, expect, test } from 'bun:test';
-import { evaluateUsdWaterlineShadow } from '../../src/context/compaction/usdWaterlineShadow';
+import { evaluateUsdWaterlineShadow } from '@modules/context-engine/compaction/usdWaterlineShadow';
 
 describe('evaluateUsdWaterlineShadow', () => {
   test('未配置金额上限 ⇒ null（不臆造百分比）', () => {

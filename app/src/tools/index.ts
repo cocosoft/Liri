@@ -417,7 +417,7 @@ export {
 export type { ToolSchemaLike } from '@openliri/tool-agent/toolNameCodec';
 // 2026-11-21：出站定义构造（含功能开关裁剪）独立成模块，wire codec 保持零运行时 import
 export { buildToolDefinitions } from '@modules/tool/toolDefinitions';
-export { ToolFilterManager } from './ToolFilterManager';
+export { ToolFilterManager } from '@openliri/tool/ToolFilterManager';
 export {
   filterToolsByTask,
   getRealToolNamesForTask,

@@ -10,7 +10,7 @@
 import { describe, it, expect } from 'bun:test';
 import type { ChatMessage } from '../../src/ai/models/types';
 import type { CompactionOutcome } from '../../src/context/compaction/CompactionOrchestrator';
-import { runTier3WithTimeout } from '../../src/context/compaction/tier3Timeout';
+import { runTier3WithTimeout } from '@modules/context-engine/compaction/tier3Timeout';
 
 const FALLBACK: ChatMessage[] = [
   { role: 'user', content: 'tier2 结果' } as ChatMessage,

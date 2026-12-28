@@ -25,7 +25,7 @@ import { resolveWorkspacePath } from './workspaces-handlers';
 // ⇒ `infrastructure -> app` 倒挂（其中 `OrchestrationEventType` 早在 D-67 已下沉 core，
 // 只是本文件未改低位取用）。现全部改从 **core 层 types 模块**取用：
 // `AgentEventType` · `OrchestrationSnapshot` 于 D-203 下沉（app 层原址仍转出，其他消费方零改动）。
-import type { OrchestrationSnapshot } from '@modules/types/orchestrationSnapshot';
+import type { OrchestrationSnapshot } from '@shared/types/orchestrationSnapshot';
 import { OrchestrationEventType } from '@modules/types/orchestrationEvents';
 import { AgentEventType } from '@modules/types/agentEvents';
 import { globalEventBus } from '@openliri/kernel/events/EventBus.js';

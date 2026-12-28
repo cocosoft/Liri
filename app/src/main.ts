@@ -1437,7 +1437,7 @@ export async function launch(options: LaunchOptions): Promise<void> {
 
     // Phase 3 token-tracking-unification: 启动时预加载 tiktoken wasm
     // 不在首次 API 请求路径上 lazy init，失败时 30s 自动重试
-    import('./ai/tokenizer/TiktokenEstimator.js')
+    import('@modules/tokenBudget/tokenizer/TiktokenEstimator')
       .then(({ preloadTiktoken }) => preloadTiktoken())
       .catch((err) => {
         logger.warning('Tiktoken 预加载失败（非致命）', { error: String(err) });

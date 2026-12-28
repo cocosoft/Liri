@@ -26,10 +26,10 @@ export {
   SessionSpanTracer,
   getSessionSpanTracer,
   SPAN_ATTRIBUTE_KEYS,
-} from './SessionSpanTracer';
+} from '@openliri/kernel/SessionSpanTracer.js';
 export type {
   SessionSpanContext,
   SessionSpanAttributes,
   SpanRecord,
   SpanEvent,
-} from './SessionSpanTracer';
+} from '@openliri/kernel/SessionSpanTracer.js';

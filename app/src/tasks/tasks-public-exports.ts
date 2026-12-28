@@ -192,8 +192,11 @@ export { sortAndFilterTasks, getTaskPillLabel } from './TaskListView';
 export type { TaskListViewItem, TaskListViewConfig } from './TaskListView';
 
 // P3-2: 跨进程调度锁
-export { CrossProcessLock, createCronLock } from './CrossProcessLock';
-export type { CrossProcessLockOptions } from './CrossProcessLock';
+export {
+  CrossProcessLock,
+  createCronLock,
+} from '@openliri/tasks/CrossProcessLock';
+export type { CrossProcessLockOptions } from '@openliri/tasks/CrossProcessLock';
 
 export * from './cron';
 
@@ -466,6 +469,6 @@ export {
   SLEEP_FOR_TOOL,
   SLEEP_UNTIL_TOOL,
   createSelfWakeToolExecutors,
-} from './selfwake/SelfWakeTools';
+} from '@openliri/tasks/selfwake/SelfWakeTools';
 export { AgentSwarm, DEFAULT_SWARM_CONCURRENCY } from './swarm/AgentSwarm';
 export type { SwarmExecutor, AgentSwarmResult } from './swarm/AgentSwarm';

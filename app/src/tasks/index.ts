@@ -57,7 +57,7 @@ export { InProcessTeammateTask } from './InProcessTeammateTask';
 export {
   BackgroundAgentTask,
   backgroundTaskInfoToTaskState,
-} from './BackgroundAgentTask';
+} from '@openliri/tasks/BackgroundAgentTask';
 
 // 导出 TaskOrchestrator
 export { TaskOrchestrator, taskOrchestrator } from './TaskOrchestrator';

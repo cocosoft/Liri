@@ -33,4 +33,7 @@ export * from './PermissionResult';
 // ② 走模块规范子入口（R03-002 对 `types` 段豁免），而不是直插工具实现文件所在子目录。
 // 2026-10-19（断环）：工具输出类型下沉到叶子模块 `ToolOutputs`，
 // 避免 `types/index` 反向依赖工具实现（`BaseTool → types/index → ClipboardTool → BaseTool`）。
-export type { ClipboardOutput, ImageEditOutput } from './ToolOutputs';
+export type {
+  ClipboardOutput,
+  ImageEditOutput,
+} from '@openliri/infra/utils/toolContract/ToolOutputs';

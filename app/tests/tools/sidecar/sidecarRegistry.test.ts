@@ -37,7 +37,7 @@ import {
   sweepStaleSidecarRegistryOnce,
   writeSidecarRegistry,
   type SidecarRegistryEntry,
-} from '../../../src/tools/sidecar/sidecarRegistry';
+} from '@openliri/tool-runtime/sidecar/sidecarRegistry';
 
 const dir = mkdtempSync(join(tmpdir(), 'sidecar-registry-'));
 let seq = 0;

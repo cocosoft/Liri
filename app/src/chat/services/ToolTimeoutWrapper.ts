@@ -19,6 +19,7 @@ import {
   handleError,
 } from '@openliri/infra/error';
 import type { ToolCall, ToolResult } from '@modules/session/types/tool.js';
+import { TOOL_ERROR_CODES } from '@openliri/infra/utils/toolContract/toolErrorCodes';
 
 const logger = getLogger('chat:toolTimeout');
 
@@ -151,6 +152,7 @@ export async function withToolTimeout(
           failureKind: 'tool_error',
           metadata: {
             retryable: false,
+            errorCode: TOOL_ERROR_CODES.TIMEOUT,
             argHash,
             elapsedMs,
             ...(partial

@@ -17,6 +17,7 @@ import {
   validateToolOutputShape,
   buildOutputSchemaFailureResult,
 } from '@openliri/infra/utils/toolContract/outputSchemaValidation';
+import { TOOL_ERROR_CODES } from '@openliri/infra/utils/toolContract/toolErrorCodes';
 import { guardShieldedToolCall } from './shieldGuard';
 import { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import {
@@ -797,6 +798,7 @@ export class ToolRegistry {
         error: notFound,
         // §8.7（2026-12-01）：未知工具名属「目标不存在」⇒ not_found（此前事件层空归因）
         failureKind: 'not_found',
+        metadata: { errorCode: TOOL_ERROR_CODES.NOT_FOUND },
         newMessages: [
           {
             role: 'system',

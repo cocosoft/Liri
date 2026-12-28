@@ -22,6 +22,7 @@ import {
 // F5（2026-11-22）：执行入口统一超时 + 取消（HTTP / CLI / 语音共用）
 import { runWithToolDeadline } from './utils/toolDeadline';
 import { guardShieldedToolCall } from './shieldGuard';
+import { TOOL_ERROR_CODES } from '@openliri/infra/utils/toolContract/toolErrorCodes';
 import { ToolFactory } from './ToolFactory';
 import { setAgentToolManager } from '@openliri/tool-agent';
 import { ToolRegistry, getToolRegistry, suggestToolName } from './ToolRegistry';
@@ -546,6 +547,8 @@ export class ToolManager extends EventEmitter {
           failureKind: 'permission_denied',
           metadata: {
             reason: 'permission_denied',
+            errorCode:
+              planGate.denyInfo.code ?? TOOL_ERROR_CODES.PERMISSION_DENIED,
             permissionDeny: planGate.denyInfo,
           },
         });
@@ -607,6 +610,7 @@ export class ToolManager extends EventEmitter {
             // F28（2026-11-22）：机器可读拦截码；审批已提交时带 pendingApproval/inboxId
             metadata: {
               reason: 'permission_ask',
+              errorCode: TOOL_ERROR_CODES.APPROVAL_REQUIRED,
               ...(submitted ? { pendingApproval: true } : {}),
               ...(inboxId ? { inboxId } : {}),
               ...(outcome.commandHash
@@ -621,6 +625,8 @@ export class ToolManager extends EventEmitter {
           failureKind: 'permission_denied',
           metadata: {
             reason: 'permission_denied',
+            errorCode:
+              outcome.denyInfo?.code ?? TOOL_ERROR_CODES.PERMISSION_DENIED,
             ...(outcome.denyInfo
               ? { permissionDeny: outcome.denyInfo }
               : {}),

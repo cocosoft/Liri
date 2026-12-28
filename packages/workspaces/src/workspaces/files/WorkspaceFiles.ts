@@ -87,13 +87,13 @@ export async function getWorkspacePathVersion(
       `路径真实位置超出工作区: ${targetPath}`
     );
   }
-  const st = await stat(real);
+  const st = await stat(real, { bigint: true });
   const hash = createHash('sha1');
   if (!st.isDirectory()) {
     if (!st.isFile()) {
       throw new WorkspaceFileError('not-file', `不是普通文件: ${targetPath}`);
     }
-    hash.update(`f:${st.size}:${st.mtimeMs}`);
+    hash.update(`f:${st.size}:${st.mtimeNs}`);
     return { version: hash.digest('hex'), truncated: false };
   }
   let count = 0;
@@ -118,8 +118,8 @@ export async function getWorkspacePathVersion(
         hash.update(`d:${rel}\n`);
         await walk(full, rel);
       } else if (entry.isFile()) {
-        const est = await stat(full);
-        hash.update(`f:${rel}:${est.size}:${est.mtimeMs}\n`);
+        const est = await stat(full, { bigint: true });
+        hash.update(`f:${rel}:${est.size}:${est.mtimeNs}\n`);
       }
     }
   };

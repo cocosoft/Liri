@@ -1200,16 +1200,22 @@ export class MemoryStoreImpl implements MemoryStore {
    * @param id 记忆ID
    * @returns 记忆对象或null
    */
+  private async fileStatSignature(filePath: string): Promise<string | null> {
+    try {
+      const st = await fs.stat(filePath, { bigint: true });
+      return `${st.mtimeNs}:${st.ctimeNs}:${st.size}`;
+    } catch {
+      return null;
+    }
+  }
+
   private async updateCacheFileSignature(
     id: string,
     filePath: string
   ): Promise<void> {
-    try {
-      const stat = await fs.stat(filePath);
-      this.cacheFileSignatures.set(id, `${stat.mtimeMs}:${stat.size}`);
-    } catch {
-      this.cacheFileSignatures.delete(id);
-    }
+    const signature = await this.fileStatSignature(filePath);
+    if (signature) this.cacheFileSignatures.set(id, signature);
+    else this.cacheFileSignatures.delete(id);
   }
 
   async readMemory(id: string): Promise<Memory | null> {
@@ -1230,16 +1236,10 @@ export class MemoryStoreImpl implements MemoryStore {
     if (cached) {
       const cachedPath = this.filePathCache.get(id);
       if (cachedPath) {
-        try {
-          const stat = await fs.stat(cachedPath);
-          if (
-            this.cacheFileSignatures.get(id) === `${stat.mtimeMs}:${stat.size}`
-          ) {
-            this.touchCache(id);
-            return cached;
-          }
-        } catch {
-          // 文件被外部删除/不可读 ⇒ 缓存失效，走磁盘查找路径
+        const signature = await this.fileStatSignature(cachedPath);
+        if (signature && this.cacheFileSignatures.get(id) === signature) {
+          this.touchCache(id);
+          return cached;
         }
       }
       this.memoryCache.delete(id);
@@ -1262,7 +1262,7 @@ export class MemoryStoreImpl implements MemoryStore {
       await fs.access(filePath, constants.F_OK);
 
       // GitHub #874：读前/读后签名对比，避免读-写竞态缓存陈旧内容却记录新签名
-      const beforeStat = await fs.stat(filePath).catch(() => null);
+      const beforeSig = await this.fileStatSignature(filePath);
       // 读取文件内容
       const content = await fs.readFile(filePath, 'utf-8');
 
@@ -1321,13 +1321,7 @@ export class MemoryStoreImpl implements MemoryStore {
 
       // 写入缓存 + 记录文件签名（跨进程变更检测基线）
       this.setCache(id, memory);
-      const afterStat = await fs.stat(filePath).catch(() => null);
-      const beforeSig = beforeStat
-        ? `${beforeStat.mtimeMs}:${beforeStat.size}`
-        : null;
-      const afterSig = afterStat
-        ? `${afterStat.mtimeMs}:${afterStat.size}`
-        : null;
+      const afterSig = await this.fileStatSignature(filePath);
       if (beforeSig && afterSig && beforeSig === afterSig) {
         this.cacheFileSignatures.set(id, afterSig);
       } else {

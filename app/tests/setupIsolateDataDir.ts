@@ -108,6 +108,8 @@ try {
 sweepStaleHomes();
 
 const tempHome = mkdtempSync(join(tmpdir(), PREFIX));
+// 供隔离接线用例核对 preload 原始根（不受用例临时改写 LIRI_HOME 影响）。
+process.env.LIRI_TEST_PRELOAD_HOME = tempHome;
 
 // 2026-12-08 修复隔离失效：不再"已设则尊重"。
 // 真机 `session_mxene16h360a2fef4b`：开发机 `LIRI_HOME=C:\Users\csdnc\.pyapp`

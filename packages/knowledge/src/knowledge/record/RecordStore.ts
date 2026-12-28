@@ -495,6 +495,7 @@ export class RecordStore {
 
 /** 全局单例（本地身份；库由 `init()` 惰性解析） */
 let instance: RecordStore | null = null;
+let instanceDbPath: string | null = null;
 /** 租户级实例缓存（键 = `tenantId`；同租户共用连接，按 `owner_key` 行级隔离） */
 const scopedInstances = new Map<string, RecordStore>();
 /** 显式 `dbPath` 实例缓存（键 = 路径；仅测试/工具注入） */
@@ -524,8 +525,11 @@ export function getRecordStore(dbPath?: string): RecordStore {
     });
     return scoped;
   }
-  if (!instance) {
-    instance = new RecordStore(dbPath);
+  const localDbPath = resolveTenantDbPath();
+  if (!instance || instanceDbPath !== localDbPath) {
+    if (instance) void instance.close();
+    instance = new RecordStore(localDbPath);
+    instanceDbPath = localDbPath;
   }
   return instance;
 }
@@ -540,4 +544,5 @@ export function resetRecordStoreScopedForTest(): void {
     void instance.close();
     instance = null;
   }
+  instanceDbPath = null;
 }

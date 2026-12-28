@@ -42,7 +42,9 @@ describe('测试隔离接线（preload → 临时数据目录）', () => {
   });
 
   it('ConfigManager 配置/快照路径位于临时 LIRI_HOME 内（preload 时序未漂移）', () => {
-    const tempHome = resolve(process.env.LIRI_HOME ?? '');
+    const tempHome = resolve(
+      process.env['LIRI_TEST_PRELOAD_HOME'] ?? process.env.LIRI_HOME ?? ''
+    );
     const configPath = (
       configManager as unknown as { globalConfigPath: string }
     ).globalConfigPath;

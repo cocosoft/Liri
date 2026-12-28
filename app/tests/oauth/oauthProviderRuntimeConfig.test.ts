@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOAuthProviderStore } from '@openliri/infra/oauth/OAuthProviderStore';
-import { resolveOAuthLoginConfig } from '../../src/commands/login/oauthFlow.js';
+import { resolveOAuthLoginConfig } from '../../src/commands/login/login.js';
 
 const envKeys = [
   'OAUTH_ENCRYPTION_KEY',

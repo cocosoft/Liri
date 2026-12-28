@@ -17,8 +17,10 @@ import { CronJobStore } from '@modules/tasks';
 import { CalendarError } from '@openliri/office/calendar/CalendarError';
 import { DocError } from '@openliri/office/doc/DocError';
 import { MailError } from '@openliri/office/mail/MailError';
-import { mapDocExportFailureToHttp } from './docExportErrorMapping';
-import { extractCalendarRouteId } from './calendarRouteId';
+import {
+  mapDocExportFailureToHttp,
+  extractCalendarRouteId,
+} from './officeCoreHelpers';
 
 const logger = getLogger('doc:api');
 

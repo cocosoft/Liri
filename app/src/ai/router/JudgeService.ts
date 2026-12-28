@@ -36,7 +36,7 @@ import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { handleError } from '@openliri/infra/error';
 import { trackUsage } from '@modules/ai';
-import { extractJsonObject } from './jsonObjectExtractor.js';
+import { extractJsonObject } from './TaskDecomposer.js';
 
 const logger = getLogger('ai:judge');
 

@@ -7,6 +7,7 @@
  */
 
 import { getApiSecret } from "./backendUrl";
+import { STORAGE_KEYS } from "../constants/storage";
 import i18n from "../i18n";
 
 /** 建立流式 STT 连接的超时（毫秒） */
@@ -45,10 +46,20 @@ export function createSTTStream(options?: {
     // 加固部署鉴权专项（2026-08-30）：浏览器 WebSocket API 无法携带自定义 header，
     // 密钥经 Sec-WebSocket-Protocol 子协议（liri-auth-<secret>）传递，不进 URL/日志。
     const secret = getApiSecret();
-    const subProtocols = secret ? [`liri-auth-${secret}`] : undefined;
+    const subProtocols: string[] = [];
+    if (secret) subProtocols.push(`liri-auth-${secret}`);
+    try {
+      const sessionToken =
+        typeof localStorage !== "undefined"
+          ? localStorage.getItem(STORAGE_KEYS.authToken)
+          : null;
+      if (sessionToken) subProtocols.push(`liri-session-${sessionToken}`);
+    } catch {
+      // localStorage 不可用时仅使用共享密钥/无凭证路径
+    }
     const ws = new WebSocket(
       `${protocol}//${window.location.host}/v1/voice/stt`,
-      subProtocols,
+      subProtocols.length > 0 ? subProtocols : undefined,
     );
 
     const interimCbs: Array<(text: string) => void> = [];

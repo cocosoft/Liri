@@ -54,12 +54,14 @@ describe("FilePreviewContent — 大文本分页加载", () => {
     fireEvent.click(button);
 
     await waitFor(() =>
+      expect(container.textContent).toContain("第一段第二段"),
+    );
+    await waitFor(() =>
       expect(screen.queryByTestId("preview-load-more")).toBeNull(),
     );
     expect(getMock).toHaveBeenCalledWith("/api/file/read", {
       params: { path: "E:\\output\\big.txt", offset: 9 },
     });
-    expect(container.textContent).toContain("第一段第二段");
   });
 
   it("滚动到接近底部时自动加载下一页，未到底部不触发", async () => {

@@ -86,6 +86,13 @@ const DEFAULT_VAD_OPTIONS: Required<VadOptions> = {
   enableSpectralAnalysis: true,
 };
 
+/** 校验 VAD 帧大小，避免非正/非整数导致 process 死循环或空帧 */
+function validateVadFrameSize(frameSize: number): void {
+  if (!Number.isInteger(frameSize) || frameSize <= 0) {
+    throw new RangeError('frameSize 必须为正整数');
+  }
+}
+
 /** FFT 点数（2^9 = 512） */
 const FFT_SIZE = 512;
 
@@ -156,7 +163,9 @@ export class VadDetector {
 
   constructor(sampleRate: number = 16000, options?: VadOptions) {
     this.sampleRate = sampleRate;
-    this.options = { ...DEFAULT_VAD_OPTIONS, ...options };
+    const merged = { ...DEFAULT_VAD_OPTIONS, ...options };
+    validateVadFrameSize(merged.frameSize);
+    this.options = merged;
   }
 
   /**
@@ -180,7 +189,9 @@ export class VadDetector {
    * @param options 部分配置（未提供的字段保持原值）
    */
   configure(options: Partial<VadOptions>): void {
-    this.options = { ...this.options, ...options };
+    const merged = { ...this.options, ...options };
+    validateVadFrameSize(merged.frameSize);
+    this.options = merged;
   }
 
   /**

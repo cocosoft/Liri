@@ -90,9 +90,14 @@ export class DreamScheduler implements SchedulerLifecycle {
     await this.persistence.load();
 
     // 1. 启动空闲检测（BUG-9：活跃流式会话 ⇒ 视为忙碌，不计空闲）
-    this.idleDetector.start(() => {
-      this.tryTrigger('idle');
-    }, this.isBusy);
+    // #1847：预算/间隔/忙碌门禁在检测器侧静默预检，避免预算满后每 tick 刷“触发梦境”日志
+    this.idleDetector.start(
+      () => {
+        this.tryTrigger('idle');
+      },
+      this.isBusy,
+      () => this.canDream({ silent: true })
+    );
 
     // 2. 启动定时触发
     if (this.config.cronTrigger) {
@@ -159,19 +164,22 @@ export class DreamScheduler implements SchedulerLifecycle {
   }
 
   /** 检查是否可以做梦（D1-Step1：间隔 + 忙碌 + 日预算 三重门禁） */
-  private canDream(): boolean {
+  private canDream(options: { silent?: boolean } = {}): boolean {
+    const silent = options.silent === true;
     const lastCompletedAt = this.persistence.getLastCompletedAt();
     const elapsed = Date.now() - lastCompletedAt;
     if (elapsed < this.config.minIntervalMs) {
-      logger.info(
-        `[DreamScheduler] 距上次梦境仅 ${Math.round(elapsed / 60_000)}min，跳过（需 >= ${this.config.minIntervalMs / 60_000}min）`
-      );
+      if (!silent) {
+        logger.info(
+          `[DreamScheduler] 距上次梦境仅 ${Math.round(elapsed / 60_000)}min，跳过（需 >= ${this.config.minIntervalMs / 60_000}min）`
+        );
+      }
       return false;
     }
 
     // D1-Step1：忙碌门禁（agent 正在执行时跳过，避免资源争抢）
     if (this.config.busyCheck?.()) {
-      logger.info('[DreamScheduler] agent 忙碌中，跳过梦境触发');
+      if (!silent) logger.info('[DreamScheduler] agent 忙碌中，跳过梦境触发');
       return false;
     }
 
@@ -186,7 +194,8 @@ export class DreamScheduler implements SchedulerLifecycle {
             new Date(r.startedAt).toISOString().slice(0, 10) === todayKey
         ).length;
       if (todayCount >= maxDaily) {
-        if (this.budgetSkipLoggedForDay !== todayKey) {
+        // 静默预检只返回结果，不消费“按天去重”的日志标记
+        if (!silent && this.budgetSkipLoggedForDay !== todayKey) {
           this.budgetSkipLoggedForDay = todayKey;
           logger.info(
             `[DreamScheduler] 今日已运行 ${todayCount}/${maxDaily} 次，达到日预算上限，跳过`

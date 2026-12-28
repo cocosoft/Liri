@@ -163,6 +163,8 @@ export class MonitoringService {
   private lastCpuAlertAt = 0;
   private readonly MEMORY_ALERT_COOLDOWN_MS = 60_000;
   private readonly CPU_ALERT_COOLDOWN_MS = 60_000;
+  /** #1848：启动后 CPU 采样宽限期（冷启动装载/索引初始化峰值不是真实过载） */
+  private readonly CPU_STARTUP_GRACE_MS = 60_000;
 
   constructor(config: Partial<MonitoringConfig> = {}) {
     this.config = {
@@ -566,10 +568,12 @@ export class MonitoringService {
     // 注意：process.cpuUsage()返回的是微秒数，需要与时间差比较
     // 这里我们简化处理，只在开发环境显示警告
     if (configManager.env('NODE_ENV') !== 'production') {
-      const cpuPercent =
-        (cpuUsage.user + cpuUsage.system) / (Date.now() - this.startTime) / 10;
+      const now = Date.now();
+      const elapsedMs = now - this.startTime;
+      // #1848：启动宽限期内（冷启动装载/索引初始化）不按累计 CPU/极小 elapsed 误报
+      if (elapsedMs < this.CPU_STARTUP_GRACE_MS) return;
+      const cpuPercent = (cpuUsage.user + cpuUsage.system) / elapsedMs / 10;
       if (cpuPercent > this.config.alertThresholds.cpuUsage) {
-        const now = Date.now();
         if (now - this.lastCpuAlertAt >= this.CPU_ALERT_COOLDOWN_MS) {
           this.lastCpuAlertAt = now;
           const alert = `CPU使用超过阈值: ${cpuPercent.toFixed(2)}%`;

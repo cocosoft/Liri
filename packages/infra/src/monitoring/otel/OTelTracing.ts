@@ -133,12 +133,14 @@ export class OTelTracing {
    */
   endSpan(
     span: Span,
-    status: SpanStatusCode = SpanStatusCode.OK,
+    status: SpanStatusCode = SpanStatusCode.UNSET,
     message?: string
   ): void {
+    // UNSET（缺省）表示保留调用方已设置的 span 状态；
+    // 显式传入 OK/ERROR 时才覆盖，避免收口时把 ERROR 抹成 OK。
     if (status === SpanStatusCode.ERROR && message) {
       span.setStatus({ code: status, message });
-    } else {
+    } else if (status !== SpanStatusCode.UNSET) {
       span.setStatus({ code: status });
     }
 
@@ -270,7 +272,7 @@ export class OTelTracing {
   /** 安全结束 span：`undefined` / 已结束 / 收尾异常均不抛出。 */
   endSpanSafe(
     span: Span | undefined,
-    status: SpanStatusCode = SpanStatusCode.OK,
+    status: SpanStatusCode = SpanStatusCode.UNSET,
     message?: string
   ): void {
     if (!span) return;

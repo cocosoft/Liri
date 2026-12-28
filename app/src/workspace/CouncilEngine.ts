@@ -476,7 +476,7 @@ export class CouncilEngine implements ISnapshotCapable {
 
       throw error;
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 

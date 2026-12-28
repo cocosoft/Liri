@@ -41,23 +41,32 @@ export function VoiceSelector({
 
   /** 根据 Provider 加载语音列表 */
   useEffect(() => {
-    if (!provider) return;
+    if (!provider) {
+      setVoices([]);
+      return;
+    }
+    let cancelled = false;
+    setVoices([]);
+    setLoading(true);
 
     (async () => {
-      setLoading(true);
       try {
         const res = await apiHttp.get<Voice[]>("/v1/voice/voices", {
           params: { provider },
         });
-        if (res.ok && Array.isArray(res.data)) {
+        if (!cancelled && res.ok && Array.isArray(res.data)) {
           setVoices(res.data);
         }
       } catch {
         // 后端未就绪时保持空列表
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [provider]);
 
   /** 按语言分组 */

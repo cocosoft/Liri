@@ -49,6 +49,17 @@ import { getSessionSuspensionRegistry } from './SessionSuspensionRegistry';
 import { clearSessionTurnEndState } from '../turnEndRegistry';
 import { forgetApprovalOrphanReaperSession } from '../manager/approvalOrphanReaper';
 import { resolveChannelSourceOnce } from './channelSourceOnce.js';
+import {
+  applyChannelSourceOnce,
+  applyRequestAutonomy,
+  applyRequestChatMode,
+  applyRequestWorkspacePath,
+  clearStaleRecoveryMarkersForSession,
+  cleanupSessionRuntime,
+  ensureSessionLoaded,
+  maybeReapOrphanApprovalCalls,
+  type SessionLifecycleOpsHost,
+} from './sessionLifecycleOps.js';
 // BUG-B（2026-10-27）：请求体 workspace_path ⇒ 会话 metadata 的落盘判定（纯函数）
 import { resolveRequestWorkspaceUpdate } from './toolCwdScope.js';
 // P1（2026-11-04）：请求体 `chat_mode` ⇒ 会话 metadata 的更新判定（与 workspacePath 同口径）
@@ -133,6 +144,7 @@ export class SessionLifecycleManager {
   private readonly reapOrphanApprovalCalls?: (
     sessionId: string
   ) => Promise<unknown>;
+  private readonly ops: SessionLifecycleOpsHost;
 
   constructor(deps: SessionLifecycleDeps) {
     this.chatSessions = deps.chatSessions;
@@ -145,22 +157,16 @@ export class SessionLifecycleManager {
     this.hookChainManager = deps.hookChainManager;
     this.messageService = deps.messageService;
     this.reapOrphanApprovalCalls = deps.reapOrphanApprovalCalls;
-  }
-
-  /** 2026-12-15（P0-4 / B14）：会话加载 / 下一轮前触发孤儿收割；失败不阻断加载 */
-  private async _maybeReapOrphanApprovalCalls(
-    sessionId: string
-  ): Promise<void> {
-    if (!this.reapOrphanApprovalCalls) return;
-    try {
-      await this.reapOrphanApprovalCalls(sessionId);
-    } catch (err) {
-      // @ignore-catch — 收割失败不影响会话加载（下次回合 / 启动会重试）
-      logger.warn('会话加载：孤儿审批调用收割失败（不影响加载）', {
-        sessionId,
-        error: String(err),
-      });
-    }
+    this.ops = {
+      chatSessions: deps.chatSessions,
+      sessionGateway: deps.sessionGateway,
+      sessionAbortControllers: deps.sessionAbortControllers,
+      sessionMutexes: deps.sessionMutexes,
+      sessionLeaveTimes: deps.sessionLeaveTimes,
+      sessionAccess: deps.sessionAccess,
+      reapOrphanApprovalCalls: deps.reapOrphanApprovalCalls,
+      createSession: (params) => this.createSession(params),
+    };
   }
 
   async createSession(params: CreateSessionParams): Promise<ChatSession> {
@@ -244,292 +250,6 @@ export class SessionLifecycleManager {
   }
 
   /**
-   * 确保会话已加载（内存缓存 → Gateway 降级 → 创建新会话）
-   * @param createIfMissing 找不到会话时是否创建新会话（默认 true）。
-   *   switchSession 传 false —— 指向已删除/过期 ID 的切换不允许"幽灵复活"。
-   */
-  private async _ensureSessionLoaded(
-    sessionId: string,
-    createIfMissing = true
-  ): Promise<ChatSession> {
-    // Step 1: 内存缓存命中
-    const cached = this.chatSessions.get(sessionId);
-    if (cached) {
-      return cached;
-    }
-
-    // Step 2: 尝试从 Gateway（持久化存储）加载
-    try {
-      const storedSession = await this.sessionGateway.getSession(sessionId);
-      if (storedSession) {
-        const storedMessages = await this.sessionGateway.getMessages(sessionId);
-        const messages: Message[] = (storedMessages || []).map((m) => {
-          let content: string;
-          if (typeof m.content === 'string') {
-            content = m.content;
-          } else if (Array.isArray(m.content)) {
-            const textBlocks = m.content.filter((b) => b.type === 'text');
-            content =
-              textBlocks.length > 0
-                ? textBlocks
-                    .map((b) => (b as { type: 'text'; text: string }).text)
-                    .join('')
-                : '';
-          } else {
-            content = '';
-          }
-          return {
-            id: m.id,
-            role: m.role,
-            content,
-            createdAt: new Date(m.timestamp),
-            updatedAt: new Date(m.timestamp),
-            sessionId: storedSession.id,
-            toolCallId: m.metadata?.toolCallId,
-            metadata: m.metadata as Record<string, unknown> | undefined,
-            blocks: m.blocks as unknown as
-              | Record<string, unknown>[]
-              | undefined,
-            tool_calls: m.metadata?.tool_calls,
-          } as Message;
-        });
-        const chatSession: ChatSession = {
-          id: storedSession.id,
-          title: storedSession.title,
-          state: mapSessionStatusToState(storedSession.status),
-          metadata: {
-            ...storedSession.metadata,
-            title:
-              storedSession.title ||
-              (typeof storedSession.metadata?.title === 'string'
-                ? storedSession.metadata.title
-                : '') ||
-              '',
-            totalMessages: messages.length,
-            lastActivityAt: new Date(storedSession.lastActivityAt),
-          },
-          messages,
-          createdAt: new Date(storedSession.createdAt),
-          updatedAt: new Date(storedSession.updatedAt),
-        };
-        this.chatSessions.set(storedSession.id, chatSession);
-        logger.info('从 Gateway 降级加载会话成功', { sessionId });
-        return chatSession;
-      }
-    } catch (e) {
-      logger.warn('Gateway 降级加载失败，将创建新会话', {
-        sessionId,
-        error: String(e),
-      });
-    }
-
-    // Step 3: Gateway 也未找到
-    // P2-3 修复：createIfMissing=false（switchSession 场景）时拒绝"幽灵复活"——
-    // 指向已删除/过期 ID 的切换（localStorage 持久化的旧 currentSessionId、
-    // 跨端删除、历史"清空所有"误删等）若静默重建空会话，前端拿到空壳会话
-    // 表现为"复活成空会话"。抛 404 由前端处理（跳转/清空）。
-    if (!createIfMissing) {
-      logger.warn('会话不存在，拒绝切换', { sessionId });
-      const notFound = AppError.fromCode(ErrorCodes.ENTITY_NOT_FOUND, {
-        context: { sessionId },
-      });
-      (notFound as unknown as Record<string, unknown>).statusCode = 404;
-      throw notFound;
-    }
-    logger.warn('会话未找到，创建新会话', { sessionId });
-    return await this.createSession({
-      title: 'New Session',
-      id: sessionId,
-    });
-  }
-
-  /**
-   * M4-T4.1（2026-08-31）：会话来源 set_once——通道会话首次带 channel 元数据的
-   * 请求到达时，把来源补写到会话 metadata（仅首次，不覆盖既有来源）。
-   *
-   * 根因：getOrLoadSession 的 metadata 参数只在新会话创建时生效，已存在会话
-   * （通道复用场景）从不写入 → _resolveSessionSource 只能靠 session ID 前缀推断
-   * （仅 QQ 的 c2c:/group: 有效），telegram/webhook 等渠道错误 fallback 为 'web'。
-   *
-   * @param session 会话对象（内存，可能已缓存或刚从 gateway 加载）
-   * @param metadata 本次请求传入的元数据（含 channel）
-   */
-  private async _applyChannelSourceOnce(
-    session: ChatSession,
-    metadata?: Record<string, unknown>
-  ): Promise<void> {
-    const channel = resolveChannelSourceOnce(
-      metadata,
-      session.metadata?.channel
-    );
-    if (!channel) return;
-    session.metadata = { ...session.metadata, channel };
-    try {
-      const stored = await this.sessionGateway.getSession(session.id);
-      if (stored) {
-        stored.metadata = { ...stored.metadata, channel };
-        await this.sessionGateway.updateSession(stored);
-      }
-    } catch (e) {
-      // @ignore-catch — 来源持久化失败不影响内存标记（下次请求再补）
-      logger.warn('会话来源 set_once 持久化失败', {
-        sessionId: session.id,
-        channel,
-        error: e instanceof Error ? e.message : String(e),
-      });
-    }
-  }
-
-  /**
-   * 2026-11-03 实时巡检：会话**真正被使用**时清除崩溃恢复遗留标记。
-   *
-   * 背景：启动期 `failed_stale` 会把会话置为 ERROR 并写 `crashRecovery/crashedAt`；
-   * 后来该会话被 AlwaysOn 重新跑起来，但没人清除这些标记 ⇒ 前端一直显示"失败/崩溃"，
-   * 而事件流仍在持续产出（实测同一时刻 status=error + 连续 `assistant/status`）。
-   *
-   * 只在**内存里已有标记**时落一次盘（无标记 ⇒ 零 IO）。
-   * 失败不影响本轮对话（标记下次请求再清）。
-   */
-  private async _clearStaleRecoveryMarkers(
-    session: ChatSession
-  ): Promise<void> {
-    const metadata = session.metadata as Record<string, unknown> | undefined;
-    const marker = metadata?.crashRecovery;
-    if (marker === undefined) return;
-    try {
-      await clearStaleRecoveryMarkers(
-        this.sessionGateway.getStorage(),
-        session.id
-      );
-      const next: Record<string, unknown> = { ...metadata };
-      delete next.crashRecovery;
-      delete next.crashedAt;
-      delete next.lastActivityBeforeCrash;
-      session.metadata = next as unknown as ChatSession['metadata'];
-      // 仅复位"因恢复失败而置 ERROR"的会话；真实业务失败不动
-      if (
-        marker === 'failed_stale' &&
-        session.state === DataSessionStatus.ERROR
-      ) {
-        session.state = DataSessionStatus.ACTIVE;
-      }
-    } catch (e) {
-      logger.warn('清除崩溃恢复遗留标记失败（不影响本轮对话）', {
-        sessionId: session.id,
-        error: String(e),
-      });
-    }
-  }
-
-  /**
-   * BUG-B（2026-10-27 真机长程任务）：把**请求体** `workspace_path` 落到会话 metadata。
-   *
-   * 背景：`getOrLoadSession` 的 metadata 参数只在新会话创建时生效（见上 `_applyChannelSourceOnce`
-   * 同源根因）。聊天请求携带的 `workspace_path` 因此永远进不到既有会话 ⇒ 工具 cwd 回落
-   * `resolveProjectRoot()`（代码仓根），实测产物直接写进仓库。
-   *
-   * 判定收敛在 `resolveRequestWorkspaceUpdate`（只认绝对路径、值相同不写库）；落盘失败
-   * 不影响内存标记（下次请求再补）。
-   */
-  private async _applyRequestWorkspacePath(
-    session: ChatSession,
-    metadata?: Record<string, unknown>
-  ): Promise<void> {
-    const next = resolveRequestWorkspaceUpdate({
-      requestWorkspacePath: metadata?.workspacePath,
-      sessionWorkspacePath: session.metadata?.workspacePath,
-    });
-    if (!next) return;
-    session.metadata = { ...session.metadata, workspacePath: next };
-    try {
-      const stored = await this.sessionGateway.getSession(session.id);
-      if (stored) {
-        stored.metadata = { ...stored.metadata, workspacePath: next };
-        await this.sessionGateway.updateSession(stored);
-      }
-    } catch (e) {
-      // @ignore-catch — 工作区落盘失败不影响内存标记（下次请求再补）
-      logger.warn('会话工作区落盘失败', {
-        sessionId: session.id,
-        workspacePath: next,
-        error: e instanceof Error ? e.message : String(e),
-      });
-    }
-  }
-
-  /**
-   * P1（2026-11-04）：把**请求体** `chat_mode` 落到会话 `metadata.chatMode`。
-   *
-   * 与 `_applyRequestWorkspacePath` 同源同口径：`getOrLoadSession` 的 metadata 参数只在
-   * 新建会话时生效，既有会话必须显式回写。落盘的是**归一值**（`deep`/`code`…），
-   * 使下一轮（含断点续跑的 `streamResume`）读到同一档位。
-   *
-   * 缺失 / 脏值**不覆盖**（老客户端不传该字段 ⇒ 行为不变）；值相同不写库。
-   */
-  private async _applyRequestChatMode(
-    session: ChatSession,
-    metadata?: Record<string, unknown>
-  ): Promise<void> {
-    const next = resolveRequestChatModeUpdate({
-      requestChatMode: metadata?.chatMode,
-      sessionChatMode: session.metadata?.chatMode,
-    });
-    if (!next) return;
-    session.metadata = { ...session.metadata, chatMode: next };
-    try {
-      const stored = await this.sessionGateway.getSession(session.id);
-      if (stored) {
-        stored.metadata = { ...stored.metadata, chatMode: next };
-        await this.sessionGateway.updateSession(stored);
-      }
-    } catch (e) {
-      // @ignore-catch — 模式落盘失败不影响内存标记（下次请求再补）
-      logger.warn('会话 chatMode 落盘失败', {
-        sessionId: session.id,
-        chatMode: next,
-        error: e instanceof Error ? e.message : String(e),
-      });
-    }
-  }
-
-  /**
-   * B1（2026-11-09）：把**请求体** `autonomy` 落到会话 `metadata.autonomy`。
-   *
-   * 与 `_applyRequestChatMode` 同源同口径：新建会话由 `createSession` 的 `metadata` 直接带入；
-   * 既有会话必须显式回写。缺失 / 脏值**不覆盖**（未设置 === `interactive`），值相同不写库。
-   * 本批只落字段，不读行为（demand 执行链在 B2 接线）。
-   */
-  private async _applyRequestAutonomy(
-    session: ChatSession,
-    metadata?: Record<string, unknown>
-  ): Promise<void> {
-    const next = resolveRequestAutonomyUpdate({
-      requestAutonomy: metadata?.autonomy,
-      sessionAutonomy: session.metadata?.autonomy,
-    });
-    if (!next) return;
-    session.metadata = { ...session.metadata, autonomy: next };
-    // B7（2026-11-09，设计稿 §5-4）：自主度**真实变更** ⇒ 重置问询预算（切回 demand 重新获得 1 次）
-    resetDemandAskBudget(session);
-    try {
-      const stored = await this.sessionGateway.getSession(session.id);
-      if (stored) {
-        stored.metadata = { ...stored.metadata, autonomy: next };
-        // 落盘侧同步清除（否则重启后仍被判为预算已用尽）
-        delete stored.metadata.demandAskUsed;
-        await this.sessionGateway.updateSession(stored);
-      }
-    } catch (e) {
-      // @ignore-catch — 自主度落盘失败不影响内存标记（下次请求再补）
-      logger.warn('会话 autonomy 落盘失败', {
-        sessionId: session.id,
-        autonomy: next,
-        error: e instanceof Error ? e.message : String(e),
-      });
-    }
-  }
-
-  /**
    * 该会话在当前身份下是否**可用**（多租户 P3：HTTP 入口 404 语义的唯一判据）。
    *
    * - 任何身份都**必须确实存在**（内存缓存或按身份分区的存储）；
@@ -589,15 +309,15 @@ export class SessionLifecycleManager {
           { sessionId }
         );
       }
-      await this._applyChannelSourceOnce(cached, metadata);
+      await applyChannelSourceOnce(this.ops, cached, metadata);
       // BUG-B（2026-10-27）：请求体 workspace_path 落到既有会话（缓存命中分支）
-      await this._applyRequestWorkspacePath(cached, metadata);
+      await applyRequestWorkspacePath(this.ops, cached, metadata);
       // P1（2026-11-04）：请求体 chat_mode 落到既有会话（缓存命中分支）
-      await this._applyRequestChatMode(cached, metadata);
+      await applyRequestChatMode(this.ops, cached, metadata);
       // B1（2026-11-09）：请求体 autonomy 落到既有会话（缓存命中分支）
-      await this._applyRequestAutonomy(cached, metadata);
-      await this._clearStaleRecoveryMarkers(cached);
-      await this._maybeReapOrphanApprovalCalls(sessionId);
+      await applyRequestAutonomy(this.ops, cached, metadata);
+      await clearStaleRecoveryMarkersForSession(this.ops, cached);
+      await maybeReapOrphanApprovalCalls(this.ops, sessionId);
       return cached;
     }
 
@@ -676,15 +396,15 @@ export class SessionLifecycleManager {
             action: 'hydrateDecisions_loadGateway',
           });
         }
-        await this._applyChannelSourceOnce(chatSession, metadata);
+        await applyChannelSourceOnce(this.ops, chatSession, metadata);
         // BUG-B（2026-10-27）：请求体 workspace_path 落到既有会话（存储加载分支）
-        await this._applyRequestWorkspacePath(chatSession, metadata);
+        await applyRequestWorkspacePath(this.ops, chatSession, metadata);
         // P1（2026-11-04）：请求体 chat_mode 落到既有会话（存储加载分支）
-        await this._applyRequestChatMode(chatSession, metadata);
+        await applyRequestChatMode(this.ops, chatSession, metadata);
         // B1（2026-11-09）：请求体 autonomy 落到既有会话（存储加载分支）
-        await this._applyRequestAutonomy(chatSession, metadata);
-        await this._clearStaleRecoveryMarkers(chatSession);
-        await this._maybeReapOrphanApprovalCalls(sessionId);
+        await applyRequestAutonomy(this.ops, chatSession, metadata);
+        await clearStaleRecoveryMarkersForSession(this.ops, chatSession);
+        await maybeReapOrphanApprovalCalls(this.ops, sessionId);
         return chatSession;
       }
     } catch (e) {
@@ -716,7 +436,7 @@ export class SessionLifecycleManager {
     });
     try {
       // P2-3 修复：切换不存在的会话抛 404（不允许静默重建空会话）
-      await this._ensureSessionLoaded(sessionId, false);
+      await ensureSessionLoaded(this.ops, sessionId, false);
 
       // 目标会话确认可用后才离开当前会话并推进其 epoch：
       // 目标加载失败时当前会话保持在途操作不受影响
@@ -876,33 +596,7 @@ export class SessionLifecycleManager {
       this.currentId.set(null);
     }
 
-    this._cleanupSessionRuntime(sessionId);
-  }
-
-  /**
-   * SESS-09：清理会话级进程内资源（中止活跃流 + 删除 abort controller / mutex / 离开时间 /
-   * 挂起快照 / turn/end 登记等 per-session 条目，防止 ID 复用串状态）。
-   */
-  private _cleanupSessionRuntime(sessionId: string): void {
-    // P1-3：删除/清空会话即推进 epoch，旧异步回调的后续提交按 STALE_EXECUTION_COMMIT 拒绝
-    advanceSessionEpoch(sessionId);
-    const pendingAbort = this.sessionAbortControllers.get(sessionId);
-    if (pendingAbort) {
-      // 二期 O2-1（2026-09-24）：会话删除触发的**清理性中止**属系统侧 —— 带 reason 声明来源，
-      // 避免被记成"用户主动放弃"（Goal 落 `system_aborted`）
-      // ② 加固（2026-09-25，`.trae/specs/system-abort-reason-hardening.md`）：工厂传
-      // Error 形态 reason（带真实栈）⇒ 下游若外泄可定位遗漏的 catch；每次新实例。
-      pendingAbort.abort(createSystemAbortReason());
-    }
-    this.sessionAbortControllers.delete(sessionId);
-    this.sessionMutexes.delete(sessionId);
-    this.sessionLeaveTimes.delete(sessionId);
-    // 停止会话活跃度追踪
-    this.sessionAccess.trackActivityEnd(sessionId);
-    // SESS-09：清理挂起快照与 turn/end 登记（此前未随会话删除清理）
-    getSessionSuspensionRegistry().clear(sessionId);
-    clearSessionTurnEndState(sessionId);
-    forgetApprovalOrphanReaperSession(sessionId);
+    cleanupSessionRuntime(this.ops, sessionId);
   }
 
   /**
@@ -969,7 +663,7 @@ export class SessionLifecycleManager {
       // 中止活跃流、删除 abort controller 与 mutex、停止活跃度追踪、清离开时间戳。
       // 原实现直接 clear()/delete() 跳过这些，导致清空后活跃流继续跑完（消耗 token）
       // 且 abort controller / mutex / leaveTimes 条目永久残留。
-      this._cleanupSessionRuntime(id);
+      cleanupSessionRuntime(this.ops, id);
       this.chatSessions.delete(id);
     }
     const currentId = this.currentId.get();

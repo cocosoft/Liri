@@ -2,12 +2,14 @@
  * 会话消息写入/生命周期操作 HTTP 处理器（P2 切片 57 / issue #1812 自 session-handlers.ts 抽出）
  */
 import type http from 'http';
+import { getLogger } from '@openliri/infra/monitoring';
 import type { HandlerCtx } from './handler-utils';
 import { sendApiError } from './handler-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { handleError } from '@openliri/infra/error';
 import type { Message } from '@modules/session/types/message';
 import { MessageRole } from '@modules/session/types/message';
+import { resolveSessionModuleType } from '@modules/session/types/sessionModuleType';
 import {
   tryParseJson,
   sendBadRequest,
@@ -20,7 +22,6 @@ import {
 import { updateWorkspaceSessionLedger } from './session-handlers-utils';
 import { clearSessionProjectionCache } from './session-log-projection-cache';
 import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
-import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('infra:http:session-handlers');
 
@@ -219,6 +220,15 @@ export async function handleDeleteSession(
     const existing = await coreAPI.getSession(sessionId, {
       skipMessageCounts: true,
     });
+    // 2026-12-28 Issue #1749：运行中会话禁止删除，避免删除活跃流会话
+    if (coreAPI.chatManager?.isSessionStreaming?.(sessionId) === true) {
+      sendApiError(res, {
+        status: 409,
+        code: 'session_streaming',
+        message: '会话正在运行，请先停止当前轮次再删除',
+      });
+      return;
+    }
     await coreAPI.deleteSession(sessionId);
     await clearSessionProjectionCache(sessionId);
     if (existing?.metadata) {
@@ -264,7 +274,72 @@ export async function handleClearAllSessions(
     const moduleType =
       requestUrl.searchParams.get('moduleType')?.trim() || undefined;
     const coreAPI = getCoreAPI();
-    await coreAPI.clearAllSessions(moduleType);
+    // 2026-12-28 Issue #1729：清空前记录目标会话 metadata，清空后同步 detach
+    // 项目 session ledger（与 delete/batch-delete 同口径）。
+    let ledgerTargets: Array<{
+      id: string;
+      metadata?: Record<string, unknown>;
+    }> = [];
+    try {
+      const listed = (await coreAPI.listSessions()) as unknown as Array<{
+        id?: unknown;
+        metadata?: unknown;
+      }>;
+      ledgerTargets = listed
+        .filter((s) => typeof s.id === 'string')
+        .filter(
+          (s) =>
+            !moduleType ||
+            resolveSessionModuleType(
+              s.metadata as Record<string, unknown> | undefined
+            ) === moduleType
+        )
+        .map((s) => ({
+          id: s.id as string,
+          metadata: s.metadata as Record<string, unknown> | undefined,
+        }));
+    } catch (err) {
+      await handleError(err, {
+        module: 'infra:http',
+        action: 'clear_all_sessions_ledger_targets',
+      });
+    }
+    let clearError: unknown;
+    try {
+      await coreAPI.clearAllSessions(moduleType);
+    } catch (err) {
+      // @ignore-catch — 先完成已删除会话的台账 detach，随后重抛原始清空错误
+      clearError = err;
+    }
+    if (ledgerTargets.length > 0) {
+      let remainingIds: Set<string> | null = null;
+      try {
+        const remaining = (await coreAPI.listSessions()) as unknown as Array<{
+          id?: unknown;
+        }>;
+        remainingIds = new Set(
+          remaining
+            .map((s) => (typeof s.id === 'string' ? s.id : ''))
+            .filter((id) => id.length > 0)
+        );
+      } catch (err) {
+        await handleError(err, {
+          module: 'infra:http',
+          action: 'clear_all_sessions_ledger_remaining',
+        });
+      }
+      for (const target of ledgerTargets) {
+        if (remainingIds?.has(target.id)) continue;
+        // 清空失败且无法确认剩余会话时，不误删仍可能存在会话的台账
+        if (!remainingIds && clearError) continue;
+        await updateWorkspaceSessionLedger(
+          target.id,
+          target.metadata,
+          'detach'
+        );
+      }
+    }
+    if (clearError) throw clearError;
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
     ctx.broadcastEvent('session:cleared', {});
@@ -347,6 +422,11 @@ export async function handleBatchDeleteSessions(
     // 这里只如实计数，不因一条异常放弃整批）。
     for (const id of ids as string[]) {
       try {
+        // Issue #1749：运行中会话跳过并计入 failed，不删除/不广播
+        if (coreAPI.chatManager?.isSessionStreaming?.(id) === true) {
+          failed += 1;
+          continue;
+        }
         const existing = await coreAPI.getSession(id, {
           skipMessageCounts: true,
         });
@@ -585,6 +665,40 @@ export async function handleGenerateTitle(
           action: 'responseAlreadyEnded',
         });
       } /* res可能已结束, 忽略 */
+    }
+  }
+}
+
+/**
+ * 处理「立即复位崩溃恢复标记」请求
+ * POST /v1/sessions/:id/recover-stale
+ *
+ * 2026-11-11：启动期强杀会把空闲会话判 `failed_stale`（status=error），原实现只能等
+ * 该会话下次被使用才自愈。本入口用于**立即**清标记并复位，便于运维/联调。
+ */
+export async function handleRecoverStaleSession(
+  ctx: HandlerCtx,
+  _req: http.IncomingMessage,
+  res: http.ServerResponse,
+  sessionId: string
+): Promise<void> {
+  try {
+    const coreAPI = getCoreAPI();
+    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
+      sendNotFound(res, 'Session not found');
+      return;
+    }
+    const recovered = await coreAPI.recoverStaleSession(sessionId);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ success: true, recovered }));
+    ctx.broadcastEvent('session:meta_updated', { id: sessionId });
+  } catch (err) {
+    await handleError(err, {
+      module: 'infra:http',
+      action: 'recover_stale_error',
+    });
+    if (!res.headersSent) {
+      sendInternalError(res);
     }
   }
 }

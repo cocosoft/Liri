@@ -8,7 +8,8 @@ import {
   validateReadSeq,
   type LineageSession,
 } from '@modules/session/kernel/SessionOrganization';
-import type { HandlerCtx } from './handler-utils';
+import { isSideChatUnused } from '@modules/session';
+import { sendApiError, type HandlerCtx } from './handler-utils';
 import {
   sendBadRequest,
   sendNotFound,
@@ -167,6 +168,19 @@ export async function handleArchiveSession(
       sendNotFound(res, 'Session not found');
       return;
     }
+    // 2026-12-28 Issue #1711（对标 DSH 运行中归档先停止）：运行中会话禁止直接归档，
+    // 避免归档成功/标签关闭后轮次仍在继续。
+    if (
+      archive &&
+      coreAPI.chatManager?.isSessionStreaming?.(sessionId) === true
+    ) {
+      sendApiError(res, {
+        status: 409,
+        code: 'session_streaming',
+        message: '会话正在运行，请先停止当前轮次再归档',
+      });
+      return;
+    }
     const archivedAt = archive ? new Date().toISOString() : null;
     await coreAPI.updateSessionMeta(sessionId, { archivedAt });
     // 2026-12-27 Issue #787：广播元数据变更，其他标签页/窗口经 SSE 同步归档状态
@@ -207,6 +221,34 @@ export async function handleGetSessionLineage(
     const sessions =
       (await coreAPI.listSessions()) as unknown as LineageSession[];
     const lineage = buildLineage(sessions, sessionId);
+    // 2026-12-28 Issue #1586（对标 DSH sidechat activity）：来源面板只列出已使用且未归档
+    // 的侧边对话；按分支后事件判定 used（空白/仅清理事件的不列出）。
+    for (const child of lineage.children) {
+      if (child.sideChat !== true || child.archivedAt) continue;
+      const meta = sessions.find((s) => s.id === child.id)?.metadata as
+        | Record<string, unknown>
+        | undefined;
+      const seedRaw = meta?.seedLength;
+      const seed =
+        typeof seedRaw === 'number' &&
+        Number.isInteger(seedRaw) &&
+        seedRaw >= 0
+          ? seedRaw
+          : 0;
+      try {
+        const { events } = await coreAPI.getSessionEvents(child.id, {
+          fromSeq: seed + 1,
+          limit: 1_000_000_000,
+        });
+        child.used = !isSideChatUnused(events, seed);
+      } catch (err) {
+        logger.warn('读取侧会话活动状态失败', {
+          sessionId: child.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        child.used = true;
+      }
+    }
     sendJsonPayload(req, res, lineage, 200);
     await ctx;
   } catch (err) {

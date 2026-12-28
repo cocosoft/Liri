@@ -8,6 +8,7 @@ import type { TFunction } from "i18next";
 import type { Session } from "../../types";
 import { sessionService } from "../../services/sessionService";
 import { handleClientError } from "../../utils/handleError";
+import { toastError } from "../../stores/toastStore";
 import {
   sanitizeFilename,
   triggerBlobDownload,
@@ -38,6 +39,16 @@ export function createSessionSidebarMenuActions(params: {
   handleExportTranscript: (sessionId: string) => Promise<void>;
 } {
   const { sessions, t, setContextMenu, setEditingId, setEditTitle } = params;
+  const reportFailure = (
+    error: unknown,
+    action: string,
+    fallback: string,
+  ): void => {
+    const message =
+      error instanceof Error && error.message.trim() ? error.message : fallback;
+    toastError(new Error(message));
+    handleClientError(error, { module: "ui:session-sidebar", action });
+  };
   // 右键菜单操作
   const handleRenameFromMenu = (sessionId: string) => {
     const session = sessions.find((s) => s.id === sessionId);
@@ -49,8 +60,10 @@ export function createSessionSidebarMenuActions(params: {
   };
 
   const handleCopyIdFromMenu = (sessionId: string) => {
-    navigator.clipboard.writeText(sessionId);
     setContextMenu(null);
+    navigator.clipboard.writeText(sessionId).catch((e: unknown) => {
+      reportFailure(e, "copySessionId", t("chat.toastCopyFailed"));
+    });
   };
 
   /** 2026-12-25：服务端脱敏转录 Markdown 下载 */
@@ -63,10 +76,11 @@ export function createSessionSidebarMenuActions(params: {
       });
       triggerBlobDownload(blob, `${title}.transcript.md`);
     } catch (e) {
-      handleClientError(e, {
-        module: "ui:session-sidebar",
-        action: "exportTranscriptMarkdown",
-      });
+      reportFailure(
+        e,
+        "exportTranscriptMarkdown",
+        t("chat.exportFailed"),
+      );
     } finally {
       setContextMenu(null);
     }
@@ -82,10 +96,11 @@ export function createSessionSidebarMenuActions(params: {
       });
       await navigator.clipboard.writeText(mention);
     } catch (e) {
-      handleClientError(e, {
-        module: "ui:session-sidebar",
-        action: "copySessionReference",
-      });
+      reportFailure(
+        e,
+        "copySessionReference",
+        t("chat.toastCopyFailed"),
+      );
     } finally {
       setContextMenu(null);
     }
@@ -115,10 +130,7 @@ export function createSessionSidebarMenuActions(params: {
       }
     } catch (e) {
       // P2-6（2026-09-27）：原实现只有 try/finally、**无 catch** ⇒ 导出失败静默无感（违背 §1.9）
-      handleClientError(e, {
-        module: "ui:session-sidebar",
-        action: "exportSessionMeta",
-      });
+      reportFailure(e, "exportSessionMeta", t("chat.exportFailed"));
     } finally {
       setContextMenu(null);
     }
@@ -139,10 +151,7 @@ export function createSessionSidebarMenuActions(params: {
         `${title}.transcript.json`,
       );
     } catch (e) {
-      handleClientError(e, {
-        module: "ui:session-sidebar",
-        action: "exportTranscript",
-      });
+      reportFailure(e, "exportTranscript", t("chat.exportFailed"));
     } finally {
       setContextMenu(null);
     }

@@ -25,12 +25,15 @@ import { getToolResultFull } from "../../stores/chat/chat-message.slice";
 // 2026-11-24（批次 4 / B3）：工具结果态**单一派生**（与组头/工具卡/行内标签同源）
 import { deriveToolOutcome } from "../../stores/chat/toolOutcome";
 import { useSessionStore } from "../../stores/sessionStore";
+import { toastError } from "../../stores/toastStore";
 import { useTrajectoryStore } from "../../stores/chat/trajectoryStore";
 import {
   buildLogEventsFromEvents,
   countRawToolErrorRecords,
   extractError,
   filterLogEventsByType,
+  logEventMessageId,
+  partitionOrphanLogEventsBeforeTurns,
   summarizeResult,
   type LogEvent,
 } from "../../utils/sessionLog";
@@ -42,7 +45,7 @@ import {
   type TrajectoryTurn,
 } from "../../stores/chat/deriveTrajectoryLayout";
 
-type LogView = "all" | "thinking" | "text" | "tool" | "system" | "failed";
+type LogView = "all" | "user" | "thinking" | "text" | "tool" | "system" | "failed";
 
 /** P1-E：日志视图模式——分组（默认，按 Turn 归组）/ 平铺（现状逐条） */
 type LogViewMode = "group" | "flat";
@@ -60,6 +63,7 @@ type LogFlatRow =
 
 /** Turn 统计徽标数据 */
 interface TurnCounts {
+  user: number;
   thinking: number;
   text: number;
   tool: number;
@@ -70,6 +74,7 @@ interface TurnCounts {
 /** 按事件类型统计 Turn 内事件数（单一数据源：turn.steps → cells → event） */
 function countTurnEvents(turn: TrajectoryTurn): TurnCounts {
   const counts: TurnCounts = {
+    user: 0,
     thinking: 0,
     text: 0,
     tool: 0,
@@ -80,6 +85,9 @@ function countTurnEvents(turn: TrajectoryTurn): TurnCounts {
     for (const cell of step.cells) {
       const e = cell.event;
       switch (e.type) {
+        case "user/message":
+          counts.user++;
+          break;
         case "assistant/thinking":
           counts.thinking++;
           break;
@@ -118,6 +126,35 @@ function formatTime(ts: number): string {
 }
 
 // ─── 子组件：单条事件 ─────────────────────────────
+
+/** 2026-12-28 Issue #1658：日志行定位到主对话消息（复用 highlightedRoundId 滚动/高亮链路） */
+function LocateMessageButton({ event }: { event: LogEvent }) {
+  const { t } = useTranslation();
+  const messageId = logEventMessageId(event);
+  if (!messageId) return null;
+  return (
+    <button
+      type="button"
+      data-testid={`log-locate-${event.key}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        // 2026-12-28 Issue #1785：目标消息不在当前已加载页时 toast 提示，避免静默无效
+        const loaded = useChatStore.getState().messages as Array<{
+          id?: unknown;
+        }>;
+        if (!loaded.some((m) => m.id === messageId)) {
+          toastError(new Error(t("chatInspector.locateMessageNotLoaded")));
+          return;
+        }
+        useChatInspectorStore.getState().setHighlightedRoundId(messageId);
+      }}
+      className="px-1.5 py-0.5 rounded text-[10px] text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors shrink-0"
+      title={t("chatInspector.locateMessage")}
+    >
+      {t("chatInspector.locateMessage")}
+    </button>
+  );
+}
 
 function ToolRowImpl({
   event,
@@ -253,6 +290,7 @@ function ToolRowImpl({
         </div>
       )}
       <div className="flex gap-1 mt-1">
+        <LocateMessageButton event={event} />
         {outcome === "completed" && hasResult && (
           <button
             onClick={handleCopy}
@@ -287,37 +325,49 @@ function LogRowImpl({
   if (event.kind === "tool" && event.record) {
     return <ToolRow event={event} isStreaming={isStreaming} />;
   }
-  const icon = event.kind === "text" ? "💬" : isSystem ? "⚠️" : "💭";
+  const icon =
+    event.kind === "user"
+      ? "👤"
+      : event.kind === "text"
+        ? "💬"
+        : isSystem
+          ? "⚠️"
+          : "💭";
   return (
     <div className="py-1.5 px-3">
-      <button
-        type="button"
-        onClick={isCollapsible ? onToggleExpanded : undefined}
-        className={`w-full text-left flex items-start gap-1.5 text-xs ${
-          isCollapsible
-            ? "cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/40 rounded px-1 -mx-1"
-            : ""
-        }`}
-      >
-        <span className="text-gray-400 dark:text-gray-500 font-mono text-[10px] mt-0.5 shrink-0">
-          {formatTime(event.time)}
-        </span>
-        <span className="shrink-0">{icon}</span>
-        <span
-          className={`break-all ${
-            event.kind === "text"
-              ? "font-semibold text-gray-800 dark:text-gray-200"
-              : "font-medium text-gray-700 dark:text-gray-300"
+      <div className="w-full flex items-start gap-1.5 text-xs">
+        <button
+          type="button"
+          onClick={isCollapsible ? onToggleExpanded : undefined}
+          className={`flex-1 min-w-0 text-left flex items-start gap-1.5 text-xs ${
+            isCollapsible
+              ? "cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/40 rounded px-1 -mx-1"
+              : ""
           }`}
         >
-          {event.title}
-        </span>
-        {isCollapsible && (
-          <span className="ml-auto text-gray-400 dark:text-gray-500 shrink-0 text-[10px] mt-0.5">
-            {expanded ? t("chatInspector.collapse") : t("chatInspector.expand")}
+          <span className="text-gray-400 dark:text-gray-500 font-mono text-[10px] mt-0.5 shrink-0">
+            {formatTime(event.time)}
           </span>
-        )}
-      </button>
+          <span className="shrink-0">{icon}</span>
+          <span
+            className={`break-all ${
+              event.kind === "text"
+                ? "font-semibold text-gray-800 dark:text-gray-200"
+                : "font-medium text-gray-700 dark:text-gray-300"
+            }`}
+          >
+            {event.title}
+          </span>
+          {isCollapsible && (
+            <span className="ml-auto text-gray-400 dark:text-gray-500 shrink-0 text-[10px] mt-0.5">
+              {expanded
+                ? t("chatInspector.collapse")
+                : t("chatInspector.expand")}
+            </span>
+          )}
+        </button>
+        <LocateMessageButton event={event} />
+      </div>
       {event.content && expanded && <ClampedBody text={event.content} />}
     </div>
   );
@@ -357,6 +407,11 @@ function TurnHeaderRow({
         {counts.text > 0 && (
           <span className="text-gray-500 dark:text-gray-400 shrink-0">
             💬 {counts.text}
+          </span>
+        )}
+        {counts.user > 0 && (
+          <span className="text-gray-500 dark:text-gray-400 shrink-0">
+            👤 {counts.user}
           </span>
         )}
         {counts.tool > 0 && (
@@ -454,6 +509,8 @@ function LogTab() {
         return false;
       }
       switch (view) {
+        case "user":
+          return e.kind === "user";
         case "thinking":
           return e.kind === "thinking";
         case "text":
@@ -483,23 +540,34 @@ function LogTab() {
     const orphanLogs = buildLogEventsFromEvents(layout.orphanEvents).filter(
       passFilter,
     );
-    if (orphanLogs.length > 0) {
-      rows.push({ kind: "group-orphan-header", key: "orphan-header" });
-      for (const l of orphanLogs)
-        rows.push({ kind: "event", event: l, key: l.key });
-    }
-    for (const turn of layout.turns) {
+    // Issue #1710：turn/start 之前的 user/message 等 orphan 日志按 seq 归入后续 turn，
+    // 不再统一堆到顶部；剩余 trailing 归未分组区。
+    const { leadingByTurn, trailing } =
+      partitionOrphanLogEventsBeforeTurns(orphanLogs, layout.turns);
+    layout.turns.forEach((turn, turnIndex) => {
+      const leadingLogs = leadingByTurn[turnIndex] ?? [];
       const counts = countTurnEvents(turn);
+      for (const l of leadingLogs) {
+        if (l.kind === "user") counts.user++;
+      }
       rows.push({
         kind: "turn-header",
         turn,
         key: `turn-${turn.startSeq}`,
         counts,
       });
-      if (collapsedTurns.has(turn.turn)) continue;
+      if (collapsedTurns.has(turn.turn)) return;
+      for (const l of leadingLogs) {
+        rows.push({ kind: "event", event: l, key: l.key });
+      }
       const turnEvents = turn.steps.flatMap((s) => s.cells.map((c) => c.event));
       const turnLogs = buildLogEventsFromEvents(turnEvents).filter(passFilter);
       for (const l of turnLogs)
+        rows.push({ kind: "event", event: l, key: l.key });
+    });
+    if (trailing.length > 0) {
+      rows.push({ kind: "group-orphan-header", key: "orphan-header" });
+      for (const l of trailing)
         rows.push({ kind: "event", event: l, key: l.key });
     }
     return rows;
@@ -570,6 +638,7 @@ function LogTab() {
 
   const FILTERS: { id: LogView; labelKey: string }[] = [
     { id: "all", labelKey: "chatInspector.filterAll" },
+    { id: "user", labelKey: "chatInspector.filterUser" },
     { id: "text", labelKey: "chatInspector.filterReply" },
     { id: "tool", labelKey: "chatInspector.filterTool" },
     { id: "thinking", labelKey: "chatInspector.filterThinking" },

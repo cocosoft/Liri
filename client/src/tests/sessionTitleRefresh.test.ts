@@ -7,7 +7,7 @@ import {
 } from "../utils/sessionTitleMaterial";
 
 describe("会话标题重新生成（DSH sessionTitle.refresh 对标，Issue #720）", () => {
-  it("取首条用户文本与最新助手文本，忽略工具/空消息与内容块数组", () => {
+  it("Issue #1725 汇总全部用户文本与最新助手文本，忽略工具/空消息与内容块数组", () => {
     const messages = [
       { role: "system", content: "sys" },
       { role: "user", content: "  第一条需求  " },
@@ -18,7 +18,7 @@ describe("会话标题重新生成（DSH sessionTitle.refresh 对标，Issue #72
       { role: "user", content: "第二条用户消息" },
     ];
     expect(buildTitleRefreshMaterial(messages)).toEqual({
-      userMessage: "第一条需求",
+      userMessage: "第一条需求\n\n第二条用户消息",
       assistantResponse: "最新回复",
     });
   });
@@ -63,6 +63,36 @@ describe("会话标题重新生成（DSH sessionTitle.refresh 对标，Issue #72
     });
   });
 
+  it("Issue #1735 活跃长会话 hasOlder=true 时拉取全量消息，避免漏掉历史用户提示词", async () => {
+    const fetchMessages = vi.fn(async () => [
+      { role: "user", content: "很早以前的需求" },
+      { role: "assistant", content: "早期回复" },
+      { role: "user", content: "最近页需求" },
+      { role: "assistant", content: "最新回复" },
+    ]);
+    const material = await resolveTitleRefreshMaterial({
+      sessionId: "s1",
+      activeSessionId: "s1",
+      activeHasOlder: true,
+      activeMessages: [{ role: "user", content: "最近页需求" }],
+      fetchMessages,
+    });
+    expect(fetchMessages).toHaveBeenCalledWith("s1");
+    expect(material.userMessage).toBe("很早以前的需求\n\n最近页需求");
+    expect(material.assistantResponse).toBe("最新回复");
+
+    const localFetch = vi.fn(async () => []);
+    const local = await resolveTitleRefreshMaterial({
+      sessionId: "s1",
+      activeSessionId: "s1",
+      activeHasOlder: false,
+      activeMessages: [{ role: "user", content: "本地" }],
+      fetchMessages: localFetch,
+    });
+    expect(local.userMessage).toBe("本地");
+    expect(localFetch).not.toHaveBeenCalled();
+  });
+
   it("客户端接线：endpoint/service/面板入口齐备", () => {
     const endpoints = readFileSync(
       resolve(process.cwd(), "src/services/endpoints.ts"),
@@ -80,6 +110,7 @@ describe("会话标题重新生成（DSH sessionTitle.refresh 对标，Issue #72
     );
     expect(panel).toContain('data-testid="regenerate-title-button"');
     expect(panel).toContain("resolveTitleRefreshMaterial(");
+    expect(panel).toContain("activeHasOlder");
     expect(panel).toContain("sessionService.getMessages");
     expect(panel).toContain("sessionService.generateTitle(");
   });

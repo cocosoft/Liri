@@ -3,6 +3,7 @@
  */
 import type http from 'http';
 import type { HandlerCtx } from './handler-utils';
+import { sendApiError } from './handler-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { handleError } from '@openliri/infra/error';
 import { isWorkMode } from '@openliri/infra/utils/contracts/workMode';
@@ -16,6 +17,7 @@ import {
   rejectIfSessionUnavailable,
   validateWorkspacePathInput,
 } from './session-handlers-utils';
+import { updateWorkspaceSessionLedger } from './session-handlers-utils';
 import { AppError, LOCAL_SERVICE_HOST } from '@openliri/kernel';
 import {
   AUTONOMY_PERMISSION_CONFLICT,
@@ -293,7 +295,12 @@ export async function handleUpdateSessionMeta(
         : expectedMetadataRevision;
     // 2026-12-27 Issue #1062：仅 workspace_path 时不再执行空 updateSessionMeta
     //（此前会二次提升 revision、落盘并导致 expectedMetadataRevision 误冲突）。
-    if (!workspaceChange || hasNonWorkspaceMeta) {
+    // Issue #1716：无实际字段且无 expected 校验需求时不调用 updateSessionMeta；
+    // 仅 expectedMetadataRevision 时仍调用以保留 409 冲突校验。
+    if (
+      hasNonWorkspaceMeta ||
+      (!workspaceChange && expectedMetadataRevision !== undefined)
+    ) {
       try {
         await coreAPI.updateSessionMeta(sessionId, {
           model: data.model as string | undefined,
@@ -344,7 +351,9 @@ export async function handleUpdateSessionMeta(
         ...(tierPreset ? { security_preset: tierPreset } : {}),
       })
     );
-    ctx.broadcastEvent('session:meta_updated', { id: sessionId, ...data });
+    if (hasNonWorkspaceMeta || workspaceChange) {
+      ctx.broadcastEvent('session:meta_updated', { id: sessionId, ...data });
+    }
   } catch (err) {
     // 2026-11-11：`autonomy` × `permission_mode` 互斥（许愿式 × 逐次询问档）
     // 是**调用方组合错误**，按 400 回传（带可执行的修复指引），不能伪装成 500。
@@ -418,6 +427,80 @@ export async function handleCompactSession(
     res.end(JSON.stringify({ success: applied, applied, reason }));
     if (applied) {
       ctx.broadcastEvent('session:compacted', { id: sessionId });
+    }
+  } catch (err) {
+    await handleError(err, { module: 'infra:http', action: 'handler_error' });
+    if (!res.headersSent) {
+      try {
+        sendInternalError(res);
+      } catch (err) {
+        handleError(err, {
+          module: 'infrastructure:http:handlers:session-handlers',
+          action: 'responseAlreadyEnded',
+        });
+      } /* res可能已结束, 忽略 */
+    }
+  }
+}
+
+/** POST /v1/sessions/prune（全量修剪） */
+export async function handlePruneSession(
+  ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const coreAPI = getCoreAPI();
+    // 2026-12-28 Issue #1755：prune 后同步 detach 被删除会话的项目台账
+    const metadataById = new Map<string, Record<string, unknown> | undefined>();
+    try {
+      const listed = (await coreAPI.listSessions()) as unknown as Array<{
+        id?: unknown;
+        metadata?: unknown;
+      }>;
+      for (const item of listed) {
+        if (typeof item.id === 'string') {
+          metadataById.set(
+            item.id,
+            item.metadata as Record<string, unknown> | undefined
+          );
+        }
+      }
+    } catch (err) {
+      await handleError(err, {
+        module: 'infra:http',
+        action: 'session_prune_ledger_targets',
+      });
+    }
+    const result = await coreAPI.pruneSessions();
+    if (!result) {
+      sendApiError(res, {
+        status: 501,
+        code: 'not_implemented',
+        message: 'Session pruner is not configured',
+      });
+      return;
+    }
+    const deletedIds = (result as { deletedIds?: unknown }).deletedIds;
+    if (Array.isArray(deletedIds)) {
+      for (const id of deletedIds) {
+        if (typeof id !== 'string') continue;
+        const metadata = metadataById.get(id);
+        if (metadata) {
+          await updateWorkspaceSessionLedger(id, metadata, 'detach');
+        }
+      }
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ success: true, result }));
+    ctx.broadcastEvent('session:pruned', {});
+    // 2026-12-28 Issue #1791：手动 prune 对每个已删会话广播 deleted，清理已打开标签
+    if (Array.isArray(deletedIds)) {
+      for (const id of deletedIds) {
+        if (typeof id === 'string') {
+          ctx.broadcastEvent('session:deleted', { id });
+        }
+      }
     }
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });

@@ -60,11 +60,15 @@ const enMisc = {
     expand: "Expand",
     completed: "Completed",
     filterAll: "All",
+    filterUser: "User",
     filterReply: "Replies",
     filterTool: "Tools",
     filterThinking: "Thinking",
     filterSystem: "System",
     typeFilterPlaceholder: "Filter event type…",
+    locateMessage: "Locate message",
+    locateMessageNotLoaded:
+      "The target message is not in the loaded range. Load older messages first.",
     sessionLog: "Session Log",
     sessionLogDesc:
       "Shows AI thinking, tool calls and system events — a timeline of what AI did behind the scenes.",

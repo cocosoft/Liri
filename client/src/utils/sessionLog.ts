@@ -41,7 +41,7 @@ export interface ToolCallRecord {
 
 // ─── 会话日志事件 ─────────────────────────────────
 
-export type LogEventKind = "thinking" | "text" | "tool" | "system";
+export type LogEventKind = "thinking" | "text" | "tool" | "system" | "user";
 
 export interface LogEvent {
   /** 稳定 React key（block.id / toolCall.id，streaming 不重排） */
@@ -49,6 +49,10 @@ export interface LogEvent {
   kind: LogEventKind;
   /** 2026-12-27 Issue #697：原始事件 type（供日志类型子串筛选；thinking/text 合并保留来源 type） */
   rawType?: string;
+  /** 2026-12-28 Issue #1658：原始事件 messageId（供日志行定位到主对话消息） */
+  messageId?: string;
+  /** 2026-12-28 Issue #1710：事件 seq（供分组视图按 turn/start 归属排序） */
+  seq?: number;
   /** 近似时序：同消息内按数组序，跨消息用 message.timestamp */
   time: number;
   status?: "running" | "completed" | "failed" | "canceled";
@@ -115,6 +119,8 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
       key: `evt-${pending.firstSeq}-${pending.kind}`,
       kind: pending.kind,
       rawType: pending.rawType,
+      seq: pending.firstSeq,
+      ...(pending.messageId ? { messageId: pending.messageId } : {}),
       time: pending.time,
       title: firstLine(content),
       content,
@@ -124,6 +130,24 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
 
   for (const event of events) {
     switch (event.type) {
+      case "user/message": {
+        // 2026-12-28 Issue #1705（对标 DSH session-inspector 原始日志）：用户提示词也进入日志
+        flushPending();
+        const d = event.data as { content?: string; messageId?: string };
+        const content = typeof d.content === "string" ? d.content : "";
+        if (!content) break;
+        logEvents.push({
+          key: `evt-${event.seq}-user`,
+          kind: "user",
+          rawType: event.type,
+          seq: event.seq,
+          ...(d.messageId ? { messageId: d.messageId } : {}),
+          time: event.time,
+          title: firstLine(content),
+          content,
+        });
+        break;
+      }
       case "assistant/thinking":
       case "assistant/text":
       // F-2（2026-09-02）：text-batch（聚合批）与逐条 text 同语义展示
@@ -159,18 +183,22 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
           toolCallId: string;
           name: string;
           args?: unknown;
+          messageId?: string;
         };
         const rec: ToolCallRecord = {
           id: d.toolCallId,
           name: d.name,
           arguments: (d.args as Record<string, unknown>) || {},
           status: "running",
+          ...(d.messageId ? { messageId: d.messageId } : {}),
         };
         toolIdxById.set(d.toolCallId, logEvents.length);
         logEvents.push({
           key: `tool-${d.toolCallId}`,
           kind: "tool",
           rawType: event.type,
+          seq: event.seq,
+          ...(d.messageId ? { messageId: d.messageId } : {}),
           time: event.time,
           status: "running",
           title: toolEventTitle(rec),
@@ -239,12 +267,15 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
       }
       case "assistant/status": {
         flushPending();
-        const content = (event.data as { content?: string }).content ?? "";
+        const d = event.data as { content?: string; messageId?: string };
+        const content = d.content ?? "";
         if (!content) break;
         logEvents.push({
           key: `evt-${event.seq}-status`,
           kind: "system",
           rawType: event.type,
+          seq: event.seq,
+          ...(d.messageId ? { messageId: d.messageId } : {}),
           time: event.time,
           title: firstLine(content),
           content,
@@ -259,6 +290,38 @@ export function buildLogEventsFromEvents(events: LiriEvent[]): LogEvent[] {
   }
   flushPending();
   return logEvents;
+}
+
+/**
+ * 2026-12-28 Issue #1710：按事件 seq 把 turn/start 之前的 orphan 日志分配到对应 turn。
+ * 实际事件序 user/message 多在 turn/start 前，分组视图据此保持时间归属；剩余归 trailing。
+ */
+export function partitionOrphanLogEventsBeforeTurns<
+  T extends { seq?: number },
+>(
+  orphanLogs: readonly T[],
+  turns: ReadonlyArray<{ startSeq: number }>
+): { leadingByTurn: T[][]; trailing: T[] } {
+  const leadingByTurn: T[][] = turns.map(() => []);
+  let cursor = 0;
+  for (let i = 0; i < turns.length; i++) {
+    const startSeq = turns[i]?.startSeq ?? 0;
+    while (cursor < orphanLogs.length) {
+      const log = orphanLogs[cursor]!;
+      if (typeof log.seq === "number" && log.seq < startSeq) {
+        leadingByTurn[i]!.push(log);
+        cursor++;
+      } else {
+        break;
+      }
+    }
+  }
+  return { leadingByTurn, trailing: orphanLogs.slice(cursor) };
+}
+
+/** 2026-12-28 Issue #1658：日志事件可定位的对话 messageId（优先事件级，回退工具记录） */
+export function logEventMessageId(event: LogEvent): string | undefined {
+  return event.messageId ?? event.record?.messageId;
 }
 
 /** 2026-12-27 Issue #697（对标 DSH session-inspector）：按原始事件类型子串筛选（大小写不敏感） */

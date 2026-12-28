@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   advanceReadState,
   buildLineage,
+  computeSessionHasUnread,
   filterArchived,
   filterSessionsBySection,
   validateReadSeq,
@@ -67,5 +68,58 @@ describe('会话组织：读状态 / 归档 / 血缘', () => {
       ancestors: [],
       children: [],
     });
+  });
+
+  it('Issue #1718 单条会话 hasUnread 投影：lastReadAt 与 updatedAt(number/string) 比较', () => {
+    expect(
+      computeSessionHasUnread({
+        updatedAt: 200,
+        metadata: { lastReadAt: 100 },
+      })
+    ).toBe(true);
+    expect(
+      computeSessionHasUnread({
+        updatedAt: '2026-12-28T00:00:00.000Z',
+        metadata: { lastReadAt: Date.parse('2026-12-27T00:00:00.000Z') },
+      })
+    ).toBe(true);
+    expect(
+      computeSessionHasUnread({
+        updatedAt: 100,
+        metadata: { lastReadAt: 100 },
+      })
+    ).toBe(false);
+    expect(computeSessionHasUnread({ updatedAt: 200, metadata: {} })).toBe(false);
+    expect(
+      computeSessionHasUnread({ updatedAt: 200, lastReadAt: 100 })
+    ).toBe(true);
+  });
+
+  it('Issue #1586 血缘子节点携带 sideChat/status/updatedAt/archivedAt 活动字段', () => {
+    const sessions = [
+      { id: 'root', title: 'Root', status: 'active', updatedAt: 100 },
+      {
+        id: 'side-1',
+        title: '侧边对话',
+        status: 'running',
+        updatedAt: '2026-12-28T01:02:03.000Z',
+        metadata: {
+          parentSessionId: 'root',
+          sideChat: true,
+          archivedAt: '2026-12-28T02:00:00.000Z',
+        },
+      },
+    ];
+    const lineage = buildLineage(sessions, 'root');
+    expect(lineage.children).toEqual([
+      {
+        id: 'side-1',
+        title: '侧边对话',
+        status: 'running',
+        updatedAt: '2026-12-28T01:02:03.000Z',
+        sideChat: true,
+        archivedAt: '2026-12-28T02:00:00.000Z',
+      },
+    ]);
   });
 });

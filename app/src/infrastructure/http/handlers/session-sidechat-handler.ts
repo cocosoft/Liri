@@ -72,11 +72,76 @@ export async function handleCreateSideChat(
       );
       return;
     }
+    // 2026-12-28 Issue #1585（对标 DSH sidechat.fork）：没有已开始轮次的空会话明确拒绝，
+    // 不把底层 `invalid boundary` 泄漏给用户。
+    const { events: turnStarts } = await coreAPI.getSessionEvents(sessionId, {
+      types: ['turn/start'],
+      limit: 1,
+    });
+    if (turnStarts.length === 0) {
+      sendApiError(res, {
+        status: 409,
+        code: 'sidechat_no_started_turn',
+        message: '当前会话还没有开始的轮次，请先发送消息后再创建侧边对话',
+      });
+      return;
+    }
     if (!childTitle) {
-      const sessions = await coreAPI.listSessions();
+      const sessions = (await coreAPI.listSessions()) as unknown as Array<{
+        id?: string;
+        title?: string;
+        metadata?: unknown;
+      }>;
+      const titleCandidates: Array<{
+        id?: string;
+        title?: string;
+        metadata?: unknown;
+        used?: boolean;
+      }> = [];
+      // 2026-12-28 Issue #1686（对标 DSH sidechat）：空白未使用侧会话不占默认标题序号。
+      for (const session of sessions) {
+        const meta = session.metadata as
+          | Record<string, unknown>
+          | undefined;
+        const isUnarchivedSibling =
+          meta?.['sideChat'] === true &&
+          meta['parentSessionId'] === sessionId &&
+          !meta['archivedAt'];
+        if (
+          !isUnarchivedSibling ||
+          typeof session.id !== 'string' ||
+          session.id.length === 0
+        ) {
+          titleCandidates.push(session);
+          continue;
+        }
+        const seedRaw = meta['seedLength'];
+        const seed =
+          typeof seedRaw === 'number' &&
+          Number.isInteger(seedRaw) &&
+          seedRaw >= 0
+            ? seedRaw
+            : 0;
+        try {
+          const { events } = await coreAPI.getSessionEvents(session.id, {
+            fromSeq: seed + 1,
+            limit: 1_000_000_000,
+          });
+          titleCandidates.push({
+            ...session,
+            used: !isSideChatUnused(events, seed),
+          });
+        } catch (err) {
+          logger.warn('读取侧会话占用状态失败（标题序号保留计数）', {
+            sessionId: session.id,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          titleCandidates.push(session);
+        }
+      }
       childTitle = nextSideChatTitle({
         sourceId: sessionId,
-        sessions,
+        sessions: titleCandidates,
         ...(titlePrefix ? { titlePrefix } : {}),
       });
     }

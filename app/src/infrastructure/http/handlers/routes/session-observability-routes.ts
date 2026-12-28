@@ -1,5 +1,11 @@
+import { REQUEST_URL_PARSE_BASE } from '@openliri/kernel';
+import {
+  buildSessionEventTrace,
+  buildSessionTelemetryExport,
+  serializeSessionTelemetryExport,
+} from '@modules/session';
 import { sendJsonPayload } from '../jsonResponse';
-import { sendNotFound } from '../session-handlers-utils';
+import { sendBadRequest, sendNotFound } from '../session-handlers-utils';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -28,12 +34,10 @@ import {
 } from '../session-projection-handler';
 import { handleGetSessionTurnOutline } from '../session-turn-outline-handler';
 import { handleSearchSessionEvents } from '../session-event-search-handler';
-import { handleGetSessionEventTrace } from '../session-event-relations-handler';
 import { handleRevertSessionTurn } from '../session-turn-revert-handler';
 import { handleImportExternalSession } from '../session-external-import-handler';
 import { handleDiscoverExternalSessions } from '../session-external-import-discovery-handler';
 import { handleSearchSessionOccurrences } from '../session-search-occurrences-handler';
-import { handleGetSessionTelemetry } from '../session-telemetry-handler';
 import {
   handleListRecoveryCandidates,
   handleSetRecoveryDecision,
@@ -580,6 +584,121 @@ export async function handleGetSessionObservation(
     if (!res.headersSent) {
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error: '读取会话 observation 失败' }));
+    }
+  }
+}
+
+const sessionEventRelationsLogger = getLogger(
+  'infra:http:session-event-relations'
+);
+
+/**
+ * GET /v1/sessions/:id/events/:seq/trace
+ * 2026-12-25：事件关系追踪（source/derived/shadowed/替换链），只读派生视图。
+ */
+export async function handleGetSessionEventTrace(
+  _ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  sessionId: string,
+  seqRaw: string
+): Promise<void> {
+  try {
+    const seq = Number.parseInt(seqRaw, 10);
+    if (!Number.isFinite(seq) || seq <= 0 || String(seq) !== seqRaw) {
+      sendBadRequest(res, 'seq must be a positive integer');
+      return;
+    }
+    const coreAPI = getCoreAPI();
+    await coreAPI.ensureSessionsLoaded();
+    if (!(await coreAPI.getSession(sessionId, { skipMessageCounts: true }))) {
+      sendNotFound(res, 'Session not found');
+      return;
+    }
+    const { events } = await coreAPI.getSessionEvents(sessionId, {
+      limit: 1_000_000_000,
+    });
+    const trace = buildSessionEventTrace(events, seq);
+    if (!trace) {
+      sendNotFound(res, `Event not found: ${seq}`);
+      return;
+    }
+    sendJsonPayload(req, res, trace, 200);
+  } catch (err) {
+    sessionEventRelationsLogger.warn('读取会话事件关系失败', {
+      sessionId,
+      seq: seqRaw,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    await handleError(err, {
+      module: 'infra:http',
+      action: 'session_event_relations',
+      context: { sessionId, seq: seqRaw },
+    });
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '读取会话事件关系失败' }));
+    }
+  }
+}
+
+const sessionTelemetryLogger = getLogger('infra:http:session-telemetry');
+
+/** GET /v1/sessions/:id/telemetry?format=json|jsonl&redact=1 */
+export async function handleGetSessionTelemetry(
+  _ctx: HandlerCtx,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  sessionId: string
+): Promise<void> {
+  try {
+    const url = new URL(req.url ?? '/', REQUEST_URL_PARSE_BASE);
+    const formatRaw = (url.searchParams.get('format') ?? 'json').trim();
+    if (formatRaw !== 'json' && formatRaw !== 'jsonl') {
+      sendBadRequest(res, 'format must be json or jsonl');
+      return;
+    }
+    const redactRaw = url.searchParams.get('redact');
+    const redact = !(redactRaw === '0' || redactRaw === 'false');
+    const coreAPI = getCoreAPI();
+    await coreAPI.ensureSessionsLoaded();
+    const session = await coreAPI.getSession(sessionId, {
+      skipMessageCounts: true,
+    });
+    if (!session) {
+      sendNotFound(res, 'Session not found');
+      return;
+    }
+    const { events } = await coreAPI.getSessionEvents(sessionId, {
+      limit: 1_000_000_000,
+    });
+    const exported = buildSessionTelemetryExport({
+      sessionId,
+      ...(session.title ? { title: session.title } : {}),
+      events,
+      redact,
+    });
+    const payload = serializeSessionTelemetryExport(exported, formatRaw);
+    res.writeHead(200, {
+      'Content-Type':
+        formatRaw === 'jsonl'
+          ? 'application/x-ndjson; charset=utf-8'
+          : 'application/json; charset=utf-8',
+    });
+    res.end(payload);
+  } catch (err) {
+    sessionTelemetryLogger.warn('读取会话遥测失败', {
+      sessionId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    await handleError(err, {
+      module: 'infra:http',
+      action: 'session_telemetry_export',
+      context: { sessionId },
+    });
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: '读取会话遥测失败' }));
     }
   }
 }

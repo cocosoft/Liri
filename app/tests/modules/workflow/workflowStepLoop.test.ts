@@ -6,6 +6,7 @@ import {
   WorkflowEngine,
   type WorkflowDefinition,
   type WorkflowProvider,
+  type WorkflowStepEndInfo,
   type WorkflowStepSpec,
 } from '@openliri/workflow';
 import { validateWorkflowTemplateSteps } from '@openliri/service/runtime/api/workflowTemplateValidation';
@@ -32,7 +33,8 @@ function makeProvider(
 
 function runEngine(
   definition: WorkflowDefinition,
-  provider: WorkflowProvider
+  provider: WorkflowProvider,
+  options?: Parameters<WorkflowEngine['execute']>[2]
 ) {
   const engine = new WorkflowEngine();
   engine.registerProvider({
@@ -40,7 +42,7 @@ function runEngine(
     providerId: 'test:loop',
     listWorkflows: () => [definition],
   });
-  return engine.execute(definition.name, {});
+  return engine.execute(definition.name, {}, options);
 }
 
 describe('workflow loop static validation', () => {
@@ -182,6 +184,94 @@ describe('WorkflowScheduler bounded loop', () => {
     );
     expect(result.stopReason).toBe('completed');
     expect(seen).toEqual([undefined, { ok: false, draft: 1 }]);
+  });
+
+  it('每轮迭代记录传递到 step_end observer（iteration/ok/attempts/duration/tokens）', async () => {
+    let calls = 0;
+    const seen: WorkflowStepEndInfo[] = [];
+    const definition: WorkflowDefinition = {
+      name: 'loop-iterations-observer',
+      description: '',
+      steps: [
+        {
+          id: 'a',
+          description: 'A',
+          tool: 't',
+          loop: {
+            maxIterations: 4,
+            until: { ref: 'steps.a.output.ok', op: 'equals', value: true },
+          },
+        },
+      ],
+    };
+    const provider = {
+      providerId: 'test:loop-iter',
+      listWorkflows: () => [definition],
+      execute: async () => ({
+        stopReason: 'completed' as const,
+        completedSteps: [],
+      }),
+      invokeStep: async () => {
+        calls++;
+        return {
+          output: { ok: calls >= 2 },
+          usage: { totalTokens: 5 },
+        };
+      },
+    } as unknown as WorkflowProvider;
+    const result = await runEngine(definition, provider, {
+      observer: { onStepEnd: (info) => seen.push(info) },
+    });
+    expect(result.stopReason).toBe('completed');
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.attempts).toBe(2);
+    expect(seen[0]?.iterations).toHaveLength(2);
+    expect(seen[0]?.iterations?.[0]).toMatchObject({
+      iteration: 1,
+      ok: true,
+      attempts: 1,
+      tokens: 5,
+    });
+    expect(seen[0]?.iterations?.[1]).toMatchObject({
+      iteration: 2,
+      ok: true,
+      attempts: 1,
+      tokens: 5,
+    });
+    expect(typeof seen[0]?.iterations?.[0]?.durationMs).toBe('number');
+  });
+
+  it('迭代失败也会记录 ok=false 与 error', async () => {
+    const seen: WorkflowStepEndInfo[] = [];
+    const definition: WorkflowDefinition = {
+      name: 'loop-iteration-fail',
+      description: '',
+      steps: [
+        {
+          id: 'a',
+          description: 'A',
+          tool: 't',
+          loop: {
+            maxIterations: 3,
+            until: { ref: 'steps.a.output.ok', op: 'truthy' },
+          },
+        },
+      ],
+    };
+    const provider = makeProvider(async () => {
+      throw new Error('iteration boom');
+    });
+    const result = await runEngine(definition, provider, {
+      observer: { onStepEnd: (info) => seen.push(info) },
+    });
+    expect(result.stopReason).toBe('error');
+    expect(seen[0]?.iterations).toHaveLength(1);
+    expect(seen[0]?.iterations?.[0]).toMatchObject({
+      iteration: 1,
+      ok: false,
+      attempts: 1,
+      error: 'iteration boom',
+    });
   });
 
   it('达到最大迭代仍未满足 ⇒ WORKFLOW_LOOP_EXHAUSTED 失败且无残留输出', async () => {

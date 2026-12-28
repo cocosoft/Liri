@@ -95,6 +95,10 @@ describe("deriveConversationBlocks — 工作流 run 聚合卡片（P1-3 §12 D1
         description: "发送邮件",
         outcome: "completed",
         durationMs: 7,
+        iterations: [
+          { iteration: 1, ok: true, attempts: 1, durationMs: 2 },
+          { iteration: 2, ok: true, attempts: 1, durationMs: 3, tokens: 5 },
+        ],
       }),
       ev(8, "assistant/workflow_run_end", {
         runId: RUN_ID,
@@ -128,6 +132,12 @@ describe("deriveConversationBlocks — 工作流 run 聚合卡片（P1-3 §12 D1
     expect(data.steps.every((s) => s.status === "completed")).toBe(true);
     expect(data.steps[0].description).toBe("生成文档");
     expect(data.steps[0].durationMs).toBe(5);
+    expect(data.steps[1].iterations).toHaveLength(2);
+    expect(data.steps[1].iterations?.[1]).toMatchObject({
+      iteration: 2,
+      ok: true,
+      tokens: 5,
+    });
     // 前端不合成中断（D15）
     expect(data.interruptedHint).toBeUndefined();
   });

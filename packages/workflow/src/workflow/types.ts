@@ -308,6 +308,16 @@ export interface WorkflowStepStartReport {
   startedAt: number;
 }
 
+/** 循环步骤的单轮记录（#1620：每轮评估/迭代可见性） */
+export interface WorkflowStepIterationInfo {
+  iteration: number;
+  ok: boolean;
+  attempts: number;
+  durationMs: number;
+  tokens?: number;
+  error?: string;
+}
+
 /** 步骤结束上报（Provider → seam） */
 export interface WorkflowStepEndReport {
   stepId: string;
@@ -316,6 +326,8 @@ export interface WorkflowStepEndReport {
   error?: string;
   /** 实际尝试次数（重试后 > 1；未提供不展示） */
   attempts?: number;
+  /** 循环步骤每轮记录（非循环步骤缺省） */
+  iterations?: WorkflowStepIterationInfo[];
 }
 
 /**

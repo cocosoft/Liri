@@ -1509,6 +1509,7 @@ const zhBase = {
     workflowRunsTotal: "共 {{total}} 条",
     workflowRunSteps: "步骤明细",
     workflowRunAttempts: "尝试次数",
+    workflowRunIterations: "迭代",
     workflowRootCause: "根因候选",
     workflowRunsPrev: "上一页",
     workflowRunsNext: "下一页",

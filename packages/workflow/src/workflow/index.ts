@@ -67,6 +67,7 @@ export type {
   WorkflowStepLoopSpec,
   WorkflowStepEndInfo,
   WorkflowStepEndReport,
+  WorkflowStepIterationInfo,
   WorkflowStepErrorPolicy,
   WorkflowStepInvocationContext,
   WorkflowStepInvocationResult,

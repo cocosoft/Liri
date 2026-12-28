@@ -131,6 +131,29 @@ export function projectWorkflowRunEvents(
       typeof stepEnd?.durationMs === 'number' ? stepEnd.durationMs : undefined;
     if (stepEnd && stepOutcome && durationMs !== undefined) {
       const stepError = asString(stepEnd.error);
+      const stepIterations = Array.isArray(stepEnd.iterations)
+        ? (stepEnd.iterations as unknown[])
+            .filter(
+              (item): item is Record<string, unknown> =>
+                !!item && typeof item === 'object'
+            )
+            .map((item) => ({
+              iteration:
+                typeof item.iteration === 'number' ? item.iteration : 0,
+              ok: item.ok === true,
+              attempts:
+                typeof item.attempts === 'number' ? item.attempts : 1,
+              durationMs:
+                typeof item.durationMs === 'number' ? item.durationMs : 0,
+              ...(typeof item.tokens === 'number'
+                ? { tokens: item.tokens }
+                : {}),
+              ...(typeof item.error === 'string' && item.error
+                ? { error: item.error }
+                : {}),
+            }))
+            .filter((item) => item.iteration >= 1)
+        : [];
       events.push({
         type: 'assistant/workflow_step_end',
         schemaVersion: 1,
@@ -149,6 +172,9 @@ export function projectWorkflowRunEvents(
           ...(stepError ? { error: stepError } : {}),
           ...(typeof stepEnd.attempts === 'number'
             ? { attempts: stepEnd.attempts }
+            : {}),
+          ...(stepIterations.length > 0
+            ? { iterations: stepIterations }
             : {}),
         },
       });

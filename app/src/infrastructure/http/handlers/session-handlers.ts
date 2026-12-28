@@ -952,6 +952,15 @@ export async function handleDeleteSession(
     const existing = await coreAPI.getSession(sessionId, {
       skipMessageCounts: true,
     });
+    // 2026-12-28 Issue #1749：运行中会话禁止删除，避免删除活跃流会话
+    if (coreAPI.chatManager?.isSessionStreaming?.(sessionId) === true) {
+      sendApiError(res, {
+        status: 409,
+        code: 'session_streaming',
+        message: '会话正在运行，请先停止当前轮次再删除',
+      });
+      return;
+    }
     await coreAPI.deleteSession(sessionId);
     await clearSessionProjectionCache(sessionId);
     if (existing?.metadata) {
@@ -1145,6 +1154,11 @@ export async function handleBatchDeleteSessions(
     // 这里只如实计数，不因一条异常放弃整批）。
     for (const id of ids as string[]) {
       try {
+        // Issue #1749：运行中会话跳过并计入 failed，不删除/不广播
+        if (coreAPI.chatManager?.isSessionStreaming?.(id) === true) {
+          failed += 1;
+          continue;
+        }
         const existing = await coreAPI.getSession(id, {
           skipMessageCounts: true,
         });

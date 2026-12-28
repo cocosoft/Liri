@@ -112,6 +112,14 @@ export interface WorkflowOutputSchema {
   description?: string;
 }
 
+/** 步骤有界循环（#1620）：反复调用步骤直到 `until` 成立或达到 `maxIterations` */
+export interface WorkflowStepLoopSpec {
+  /** 最大迭代次数（>=1；耗尽 ⇒ 步骤失败 WORKFLOW_LOOP_EXHAUSTED） */
+  maxIterations: number;
+  /** 终止条件（每轮执行后对含当前输出的 outputs 求值；成立 ⇒ 成功） */
+  until: WorkflowStepCondition;
+}
+
 /** 单个步骤的定义（声明式，可含依赖） */
 export interface WorkflowStepSpec {
   /** 步骤唯一标识（同一工作流内唯一） */
@@ -136,6 +144,8 @@ export interface WorkflowStepSpec {
   outputSchema?: WorkflowOutputSchema;
   /** 程序化门（#1620）：对上游输出做断言；不通过 ⇒ 步骤失败（区别于 when 的跳过） */
   gate?: WorkflowStepCondition;
+  /** 有界循环（#1620）：与 forEach 互斥；每轮输出会暂存供下一轮/until 读取 */
+  loop?: WorkflowStepLoopSpec;
   /** 列表扇出（与 `$ref` 语法一致） */
   forEach?: WorkflowForEachSpec;
   /** 失败策略：默认 `fail` |

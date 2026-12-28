@@ -29,6 +29,7 @@ const STEP_FIELDS = new Set([
   'when',
   'outputSchema',
   'gate',
+  'loop',
   'forEach',
   'onError',
 ]);
@@ -55,7 +56,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 /** 校验条件字段（when / gate 同构；未知键 fail-loud） */
 function validateConditionField(
   prefix: string,
-  field: 'when' | 'gate',
+  field: string,
   value: unknown,
   errors: string[]
 ): void {
@@ -194,6 +195,31 @@ export function validateWorkflowTemplateSteps(
       errors.push(`${prefix}.outputSchema 必须是对象`);
     }
     validateConditionField(prefix, 'gate', raw.gate, errors);
+    if (raw.loop !== undefined) {
+      if (!isPlainObject(raw.loop)) {
+        errors.push(`${prefix}.loop 必须是对象`);
+      } else {
+        if (
+          !Number.isInteger(raw.loop.maxIterations) ||
+          (raw.loop.maxIterations as number) < 1
+        ) {
+          errors.push(`${prefix}.loop.maxIterations 必须是 >=1 的整数`);
+        }
+        if (raw.loop.until === undefined) {
+          errors.push(`${prefix}.loop.until 必须存在`);
+        } else {
+          validateConditionField(prefix, 'loop.until', raw.loop.until, errors);
+        }
+        for (const key of Object.keys(raw.loop)) {
+          if (key !== 'maxIterations' && key !== 'until') {
+            errors.push(`${prefix}.loop 含未知字段: ${key}`);
+          }
+        }
+        if (raw.forEach !== undefined) {
+          errors.push(`${prefix} 不能同时声明 loop 与 forEach`);
+        }
+      }
+    }
     if (raw.forEach !== undefined) {
       if (!isPlainObject(raw.forEach)) {
         errors.push(`${prefix}.forEach 必须是对象`);

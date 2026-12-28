@@ -292,6 +292,27 @@ export class WorkflowEngine {
         fail(`步骤 ${step.id} gate.op 非法`);
       }
     }
+    if (step.loop !== undefined) {
+      if (step.forEach !== undefined) {
+        fail(`步骤 ${step.id} loop 不能与 forEach 同时使用`);
+      }
+      if (
+        !Number.isInteger(step.loop.maxIterations) ||
+        step.loop.maxIterations < 1
+      ) {
+        fail(`步骤 ${step.id} loop.maxIterations 必须是 >=1 的整数`);
+      }
+      const until = step.loop.until;
+      if (typeof until?.ref !== 'string' || until.ref.trim() === '') {
+        fail(`步骤 ${step.id} loop.until.ref 必须是非空字符串`);
+      }
+      if (
+        !until ||
+        !['exists', 'truthy', 'equals', 'notEquals'].includes(until.op)
+      ) {
+        fail(`步骤 ${step.id} loop.until.op 非法`);
+      }
+    }
     if (step.forEach !== undefined) {
       if (
         typeof step.forEach.ref !== 'string' ||

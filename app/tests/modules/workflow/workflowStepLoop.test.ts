@@ -1,0 +1,283 @@
+/**
+ * #1620（loop/until 切片）：有界步骤循环、反馈回灌、耗尽失败与模板同步。
+ */
+import { describe, expect, it } from 'bun:test';
+import {
+  WorkflowEngine,
+  type WorkflowDefinition,
+  type WorkflowProvider,
+  type WorkflowStepSpec,
+} from '@openliri/workflow';
+import { validateWorkflowTemplateSteps } from '@openliri/service/runtime/api/workflowTemplateValidation';
+import { templateToDefinition } from '../../../src/workspace/workflowTemplateAssembly';
+import type { WorkflowTemplate } from '../../../src/workspace/types';
+
+function makeProvider(
+  invoke: (
+    step: WorkflowStepSpec,
+    ctx: {
+      outputs: Record<string, unknown>;
+      vars?: Record<string, unknown>;
+      signal?: AbortSignal;
+    }
+  ) => Promise<{ output?: unknown }>
+): WorkflowProvider {
+  return {
+    providerId: 'test:loop',
+    listWorkflows: () => [],
+    execute: async () => ({ stopReason: 'completed', completedSteps: [] }),
+    invokeStep: async (step, ctx) => invoke(step, ctx),
+  };
+}
+
+function runEngine(
+  definition: WorkflowDefinition,
+  provider: WorkflowProvider
+) {
+  const engine = new WorkflowEngine();
+  engine.registerProvider({
+    ...provider,
+    providerId: 'test:loop',
+    listWorkflows: () => [definition],
+  });
+  return engine.execute(definition.name, {});
+}
+
+describe('workflow loop static validation', () => {
+  it('rejects invalid loop definitions', () => {
+    const engine = new WorkflowEngine();
+    const base = (loop: unknown, extra: Partial<WorkflowStepSpec> = {}) =>
+      ({
+        name: 'loop-bad',
+        description: '',
+        steps: [
+          {
+            id: 'a',
+            description: 'A',
+            tool: 't',
+            loop,
+            ...extra,
+          },
+        ],
+      }) as WorkflowDefinition;
+
+    expect(() =>
+      engine.validate(
+        base({ maxIterations: 0, until: { ref: 'steps.a.output.ok', op: 'truthy' } })
+      )
+    ).toThrow(/maxIterations/);
+    expect(() =>
+      engine.validate(base({ maxIterations: 2 }))
+    ).toThrow(/until/);
+    expect(() =>
+      engine.validate(
+        base(
+          { maxIterations: 2, until: { ref: 'steps.a.output.ok', op: 'truthy' } },
+          { forEach: { ref: 'steps.a.output.items' } }
+        )
+      )
+    ).toThrow(/forEach/);
+  });
+
+  it('accepts valid loop definition', () => {
+    const engine = new WorkflowEngine();
+    expect(() =>
+      engine.validate({
+        name: 'loop-ok',
+        description: '',
+        steps: [
+          {
+            id: 'a',
+            description: 'A',
+            tool: 't',
+            loop: {
+              maxIterations: 3,
+              until: { ref: 'steps.a.output.ok', op: 'equals', value: true },
+            },
+          },
+        ],
+      })
+    ).not.toThrow();
+  });
+});
+
+describe('WorkflowScheduler bounded loop', () => {
+  it('until 在后续迭代满足 ⇒ 完成并输出最终结果，调用次数有界', async () => {
+    let calls = 0;
+    const definition: WorkflowDefinition = {
+      name: 'loop-pass',
+      description: '',
+      steps: [
+        {
+          id: 'a',
+          description: 'A',
+          tool: 't',
+          loop: {
+            maxIterations: 4,
+            until: { ref: 'steps.a.output.ok', op: 'equals', value: true },
+          },
+        },
+      ],
+    };
+    const result = await runEngine(
+      definition,
+      makeProvider(async () => {
+        calls++;
+        return { output: { ok: calls >= 2, draft: calls } };
+      })
+    );
+    expect(result.stopReason).toBe('completed');
+    expect(calls).toBe(2);
+    expect(result.value).toEqual({
+      steps: ['a'],
+      outputs: { a: { ok: true, draft: 2 } },
+    });
+  });
+
+  it('第 2 次迭代能看到上一轮迭代输出（反馈回灌）', async () => {
+    const seen: unknown[] = [];
+    let calls = 0;
+    const definition: WorkflowDefinition = {
+      name: 'loop-feedback',
+      description: '',
+      steps: [
+        {
+          id: 'a',
+          description: 'A',
+          tool: 't',
+          loop: {
+            maxIterations: 3,
+            until: { ref: 'steps.a.output.ok', op: 'equals', value: true },
+          },
+        },
+      ],
+    };
+    const result = await runEngine(
+      definition,
+      makeProvider(async (_step, ctx) => {
+        calls++;
+        seen.push((ctx.outputs as Record<string, unknown>).a);
+        return {
+          output: calls === 1 ? { ok: false, draft: 1 } : { ok: true, draft: 2 },
+        };
+      })
+    );
+    expect(result.stopReason).toBe('completed');
+    expect(seen).toEqual([undefined, { ok: false, draft: 1 }]);
+  });
+
+  it('达到最大迭代仍未满足 ⇒ WORKFLOW_LOOP_EXHAUSTED 失败且无残留输出', async () => {
+    let calls = 0;
+    const definition: WorkflowDefinition = {
+      name: 'loop-exhausted',
+      description: '',
+      steps: [
+        {
+          id: 'a',
+          description: 'A',
+          tool: 't',
+          loop: {
+            maxIterations: 2,
+            until: { ref: 'steps.a.output.ok', op: 'equals', value: true },
+          },
+        },
+      ],
+    };
+    const result = await runEngine(
+      definition,
+      makeProvider(async () => {
+        calls++;
+        return { output: { ok: false, draft: calls } };
+      })
+    );
+    expect(result.stopReason).toBe('error');
+    expect(result.failedSteps).toEqual(['a']);
+    expect(result.error).toContain('WORKFLOW_LOOP_EXHAUSTED');
+    expect(calls).toBe(2);
+    expect(result.value).toBeUndefined();
+  });
+
+  it('until 引用解析失败 ⇒ 步骤失败并给出循环条件解析错误', async () => {
+    const definition: WorkflowDefinition = {
+      name: 'loop-bad-ref',
+      description: '',
+      steps: [
+        {
+          id: 'a',
+          description: 'A',
+          tool: 't',
+          loop: {
+            maxIterations: 2,
+            until: { ref: 'steps.a.output.missing', op: 'exists' },
+          },
+        },
+      ],
+    };
+    const result = await runEngine(
+      definition,
+      makeProvider(async () => ({ output: { ok: true } }))
+    );
+    expect(result.stopReason).toBe('error');
+    expect(result.failedSteps).toEqual(['a']);
+    expect(result.error).toContain('循环条件解析失败');
+  });
+});
+
+describe('workflow template loop validation/assembly', () => {
+  const template: WorkflowTemplate = {
+    id: 'loop-template',
+    name: 'Loop Template',
+    description: 'loop',
+    category: 'test',
+    author: 'tester',
+    isPublic: false,
+    usageCount: 0,
+    createdAt: '2026-12-28T00:00:00.000Z',
+    updatedAt: '2026-12-28T00:00:00.000Z',
+    steps: [
+      {
+        id: 'a',
+        name: 'A',
+        description: 'A',
+        type: 'auto',
+        tool: 'file_read',
+        loop: {
+          maxIterations: 3,
+          until: { ref: 'steps.a.output.ok', op: 'truthy' },
+        },
+      },
+    ],
+  };
+
+  it('模板校验接受合法 loop，装配无损复制', () => {
+    expect(validateWorkflowTemplateSteps(template.steps).ok).toBe(true);
+    const definition = templateToDefinition(template);
+    expect(definition?.steps[0]?.loop).toEqual(template.steps[0]?.loop);
+  });
+
+  it('模板校验拒绝非法 loop / loop+forEach 组合', () => {
+    expect(
+      validateWorkflowTemplateSteps([
+        {
+          id: 'a',
+          name: 'A',
+          type: 'auto',
+          tool: 'x',
+          loop: { maxIterations: 0, until: { ref: 'steps.a.output.ok', op: 'truthy' } },
+        },
+      ]).ok
+    ).toBe(false);
+    expect(
+      validateWorkflowTemplateSteps([
+        {
+          id: 'a',
+          name: 'A',
+          type: 'auto',
+          tool: 'x',
+          loop: { maxIterations: 2, until: { ref: 'steps.a.output.ok', op: 'truthy' } },
+          forEach: { ref: 'steps.a.output.items' },
+        },
+      ]).ok
+    ).toBe(false);
+  });
+});

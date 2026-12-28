@@ -97,6 +97,9 @@ export function templateToDefinition(
         ? { outputSchema: { ...step.outputSchema } }
         : {}),
       ...(step.gate !== undefined ? { gate: { ...step.gate } } : {}),
+      ...(step.loop !== undefined
+        ? { loop: { ...step.loop, until: { ...step.loop.until } } }
+        : {}),
       ...(step.forEach !== undefined ? { forEach: { ...step.forEach } } : {}),
       ...(step.onError !== undefined ? { onError: step.onError } : {}),
     });

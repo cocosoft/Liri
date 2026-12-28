@@ -63,6 +63,7 @@ export type {
   WorkflowSideEffectLevel,
   WorkflowStepCondition,
   WorkflowStepConditionOperator,
+  WorkflowStepLoopSpec,
   WorkflowStepEndInfo,
   WorkflowStepEndReport,
   WorkflowStepErrorPolicy,

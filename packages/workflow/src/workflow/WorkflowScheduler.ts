@@ -340,6 +340,89 @@ export async function runWorkflowScheduler(
       }
     }
 
+    // 1.8) 有界循环（#1620）：until 成立即完成；耗尽 ⇒ 失败（WORKFLOW_LOOP_EXHAUSTED）
+    if (step.loop) {
+      const maxIterations = step.loop.maxIterations;
+      let totalAttempts = 0;
+      for (let iteration = 1; iteration <= maxIterations; iteration++) {
+        const res = await invokeWithPolicy(
+          provider,
+          step,
+          { runId, params, outputs, stepContext },
+          combinedSignal
+        );
+        totalAttempts += res.attempts;
+        if (res.kind === 'cancelled') {
+          delete outputs[step.id];
+          status.set(step.id, 'cancelled');
+          reportEnd(step, 'cancelled', {
+            error: res.error,
+            attempts: totalAttempts,
+          });
+          return;
+        }
+        if (res.kind === 'failed') {
+          delete outputs[step.id];
+          const reason = `步骤 ${step.id}(${step.tool}) 循环迭代失败: ${res.error ?? '未知错误'}`;
+          status.set(step.id, 'failed');
+          failedSteps.push(step.id);
+          failureMessages.push(reason);
+          reportEnd(step, 'failed', {
+            error: reason,
+            attempts: totalAttempts,
+          });
+          if (step.onError !== 'continue') {
+            hardFailure = true;
+            localAbort.abort();
+          }
+          return;
+        }
+        // 暂存本轮输出：until 可引用 steps.<id>.output，下一轮调用也可经 $ref 读取上一轮反馈
+        outputs[step.id] = res.output;
+        let done = false;
+        try {
+          done = evaluateCondition(step.loop.until, outputs);
+        } catch (error) {
+          // @ignore-catch — 循环条件解析失败已转为步骤 failed 并记入 failureMessages
+          delete outputs[step.id];
+          const message =
+            error instanceof Error ? error.message : String(error);
+          const reason = `步骤 ${step.id}(${step.tool}) 循环条件解析失败: ${message}`;
+          status.set(step.id, 'failed');
+          failedSteps.push(step.id);
+          failureMessages.push(reason);
+          reportEnd(step, 'failed', {
+            error: reason,
+            attempts: totalAttempts,
+          });
+          if (step.onError !== 'continue') {
+            hardFailure = true;
+            localAbort.abort();
+          }
+          return;
+        }
+        if (done) {
+          status.set(step.id, 'completed');
+          completedSteps.push(step.id);
+          reportEnd(step, 'completed', { attempts: totalAttempts });
+          return;
+        }
+      }
+      delete outputs[step.id];
+      const reason =
+        `步骤 ${step.id}(${step.tool}) 循环耗尽(WORKFLOW_LOOP_EXHAUSTED): ` +
+        `达到最大迭代 ${maxIterations} 仍未满足 until 条件`;
+      status.set(step.id, 'failed');
+      failedSteps.push(step.id);
+      failureMessages.push(reason);
+      reportEnd(step, 'failed', { error: reason, attempts: totalAttempts });
+      if (step.onError !== 'continue') {
+        hardFailure = true;
+        localAbort.abort();
+      }
+      return;
+    }
+
     // 2) 列表扇出
     if (step.forEach) {
       let items: unknown;

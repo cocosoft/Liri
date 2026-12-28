@@ -55,6 +55,8 @@ export interface ToolDefinition {
     name: string;
     description: string;
     parameters: Record<string, unknown>;
+    /** 模型可见出参结构（#1617；与执行期校验同源） */
+    output_schema?: Record<string, unknown>;
   };
 }
 

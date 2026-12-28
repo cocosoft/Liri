@@ -45,7 +45,23 @@ export function buildToolDefinitions(
             (schema.input_schema as { properties?: unknown })?.properties || {},
           required:
             (schema.input_schema as { required?: string[] })?.required || [],
+          ...((schema.input_schema as { oneOf?: unknown })?.oneOf
+            ? { oneOf: (schema.input_schema as { oneOf?: unknown }).oneOf }
+            : {}),
+          ...((schema.input_schema as { additionalProperties?: unknown })
+            ?.additionalProperties !== undefined
+            ? {
+                additionalProperties: (
+                  schema.input_schema as { additionalProperties?: unknown }
+                ).additionalProperties,
+              }
+            : {}),
         },
+        ...(schema.output_schema &&
+        typeof schema.output_schema === 'object' &&
+        !Array.isArray(schema.output_schema)
+          ? { output_schema: schema.output_schema as Record<string, unknown> }
+          : {}),
       },
     }));
 }

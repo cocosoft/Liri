@@ -403,17 +403,23 @@ export class FileEditTool extends BaseTool {
   private checkWriteFreshness(
     cache: FileStateCache,
     resolvedPath: string
-  ): string | null {
+  ): { message: string; failureKind: 'tool_error' | 'file_changed' } | null {
     if (!fs.existsSync(resolvedPath)) return null; // 新文件：不校验
     const snapshot = cache.get(resolvedPath);
     if (!snapshot) {
-      return `文件 ${resolvedPath} 尚未被读取。请先使用 file_read 读取该文件，再执行编辑（read-before-edit）。`;
+      return {
+        message: `文件 ${resolvedPath} 尚未被读取。请先使用 file_read 读取该文件，再执行编辑（read-before-edit）。`,
+        failureKind: 'tool_error',
+      };
     }
     if (snapshot.mtimeMs !== undefined) {
       try {
         const currentMtime = fs.statSync(resolvedPath).mtimeMs;
         if (currentMtime !== snapshot.mtimeMs) {
-          return `文件 ${resolvedPath} 自上次读取后已被修改（mtime 变化）。请重新 file_read 后再编辑，避免基于过期内容修改。`;
+          return {
+            message: `文件 ${resolvedPath} 自上次读取后已被修改（mtime 变化）。请重新 file_read 后再编辑，避免基于过期内容修改。`,
+            failureKind: 'file_changed',
+          };
         }
       } catch {
         // @ignore-catch — stat 失败按"文件已不存在"处理，不阻断（editFile 会给出文件不存在错误）
@@ -509,9 +515,13 @@ export class FileEditTool extends BaseTool {
       if (cache && !isolated) {
         const freshnessError = this.checkWriteFreshness(cache, resolvedPath);
         if (freshnessError) {
-          return createToolResult(freshnessError, {
+          return createToolResult(freshnessError.message, {
+            success: false,
+            failureKind: freshnessError.failureKind,
+            error: freshnessError.message,
+            errorOutput: freshnessError.message,
             newMessages: [
-              { role: 'system', content: `Error: ${freshnessError}` },
+              { role: 'system', content: `Error: ${freshnessError.message}` },
             ],
           });
         }
@@ -768,6 +778,10 @@ export class FileEditTool extends BaseTool {
       });
       const msg = error instanceof Error ? error.message : String(error);
       return createToolResult(msg, {
+        success: false,
+        failureKind: 'tool_error',
+        error: msg,
+        errorOutput: msg,
         newMessages: [{ role: 'system', content: `Error: ${msg}` }],
       });
     }

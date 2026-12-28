@@ -70,6 +70,18 @@ export { WORKFLOW_TEMPLATE_TOOL_NAME };
 
 const logger = getLogger('workspace:workflowTemplateTool');
 
+/** #1617：模型可见出参结构（与执行期同源校验） */
+export const WORKFLOW_TEMPLATE_OUTPUT_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    success: { type: 'boolean' },
+    templates: { type: 'array', items: { type: 'object' } },
+    templateId: { type: 'string' },
+    completedSteps: { type: 'array', items: { type: 'string' } },
+    error: { type: 'string' },
+  },
+};
+
 /** 可执行模板的**简要清单**（含步骤工具名；供模型选择） */
 export interface RunnableTemplateBrief {
   id: string;
@@ -160,6 +172,7 @@ export function createWorkflowTemplateTool(
 ): Tool {
   return {
     name: WORKFLOW_TEMPLATE_TOOL_NAME,
+    outputJsonSchema: WORKFLOW_TEMPLATE_OUTPUT_JSON_SCHEMA,
     description:
       'List or run the user-defined workflow templates stored in the workspace. ' +
       'Use action="list" to see the available templates and the tool each step calls, then ' +
@@ -348,6 +361,7 @@ export function createWorkflowTemplateTool(
         deferred: false,
         alwaysLoad: false,
         interruptBehavior: 'block',
+        outputJsonSchema: WORKFLOW_TEMPLATE_OUTPUT_JSON_SCHEMA,
       };
     },
   };

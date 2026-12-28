@@ -65,6 +65,8 @@ import {
   withToolTimeout,
   type TimeoutPartialProgress,
 } from './ToolTimeoutWrapper.js';
+// P0-3（#1818）：按工具入参解析有效超时（bash/powershell timeout、code_run timeoutMs）
+import { resolveEffectiveToolTimeoutMs } from '@openliri/infra/config/shellTimeoutPolicy';
 import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
 // T3（2026-11-17）：本地查询工具（get_tool_result / session_lookup / list_tool_calls）短路
 import { tryHandleLocalQueryTool } from './localQueryTools';
@@ -1367,6 +1369,12 @@ export class ToolExecutionService {
       ? (): TimeoutPartialProgress | null =>
           buildAgentProgressPartial(recentProgress)
       : undefined;
+    // P0-3（#1818）：外层包装器不再恒传 undefined；对 shell/code_run 透传
+    // `min(工具自报 timeout + 余量, 宿主上限)`，其他工具保持 undefined（沿用 env/默认上限）
+    const toolTimeoutMs = resolveEffectiveToolTimeoutMs(
+      toolCall.name,
+      toolCall.arguments
+    );
     const runTool = () =>
       runWithActiveSpan(toolSpan, () =>
         this._executeInternal(toolCall, progressTap, opts?.visibleToolNames)
@@ -1387,7 +1395,7 @@ export class ToolExecutionService {
             toolCall.arguments
           );
           const handled = await ErrorHandler.handleAsync(
-            () => withToolTimeout(runTool, toolCall, undefined, getPartial),
+            () => withToolTimeout(runTool, toolCall, toolTimeoutMs, getPartial),
             retryBudget
           );
           if (!handled.success && retryBudget.maxRetries === 0) {
@@ -1420,7 +1428,7 @@ export class ToolExecutionService {
           latestResult = await withToolTimeout(
             runTool,
             toolCall,
-            undefined,
+            toolTimeoutMs,
             getPartial
           );
           return latestResult;
@@ -1429,7 +1437,7 @@ export class ToolExecutionService {
       const result = await withToolTimeout(
         runTool,
         toolCall,
-        undefined,
+        toolTimeoutMs,
         getPartial
       );
       latestResult = result;

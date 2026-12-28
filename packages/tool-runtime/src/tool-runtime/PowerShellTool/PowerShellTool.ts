@@ -86,6 +86,14 @@ import {
 import type { ToolFailureKind } from '@openliri/infra/utils/toolContract/ToolResult';
 import { configManager } from '@openliri/infra/config';
 import type { PermissionConfig } from '@openliri/infra/config/types';
+// P0-3（#1818）：shell 超时策略单一事实源（模型可设/宿主上限/统一文案）
+import {
+  ABSOLUTE_SHELL_TIMEOUT_CAP_MS,
+  DEFAULT_SHELL_COMMAND_TIMEOUT_MS,
+  formatShellTimeoutError,
+  resolveShellTimeoutPolicy,
+  validateShellTimeoutRequest,
+} from '@openliri/infra/config/shellTimeoutPolicy';
 
 import { getLogger } from '@openliri/infra/monitoring';
 // R-09（2026-12-05）：写能力命令执行前抓控制面快照（内容不变不重复复制）
@@ -848,10 +856,11 @@ const PowerShellInputSchema = z.strictObject({
     .number()
     .int()
     .positive()
-    .max(300000)
+    .max(ABSOLUTE_SHELL_TIMEOUT_CAP_MS)
     .optional()
-    .default(60000)
-    .describe('超时时间（毫秒）'),
+    .describe(
+      `超时时间（毫秒；默认 ${DEFAULT_SHELL_COMMAND_TIMEOUT_MS}，最大 ${ABSOLUTE_SHELL_TIMEOUT_CAP_MS}；长任务可显式调大，实际受宿主上限约束）`
+    ),
   workingDirectory: z.string().optional().describe('命令工作目录'),
   executionPolicy: z
     .string()
@@ -1023,9 +1032,9 @@ export class PowerShellTool extends BaseTool {
     {
       name: 'timeout',
       type: 'number',
-      description: '超时时间（毫秒）',
+      description: `超时时间（毫秒；默认 ${DEFAULT_SHELL_COMMAND_TIMEOUT_MS}，最大 ${ABSOLUTE_SHELL_TIMEOUT_CAP_MS}；长任务可显式调大，实际受宿主上限约束）`,
       required: false,
-      default: 60000,
+      default: DEFAULT_SHELL_COMMAND_TIMEOUT_MS,
     },
     {
       name: 'workingDirectory',
@@ -1134,7 +1143,25 @@ export class PowerShellTool extends BaseTool {
 
     try {
       const command = input.command as string;
-      const timeout = (input.timeout as number) || 60000;
+      // P0-3（#1818）：默认值/宿主上限统一取策略单一事实源；超限在执行前快速失败
+      const timeoutPolicy = resolveShellTimeoutPolicy();
+      const timeout =
+        (input.timeout as number | undefined) ??
+        timeoutPolicy.defaultTimeoutMs;
+      const timeoutValidationError = validateShellTimeoutRequest(
+        timeout,
+        timeoutPolicy.maxTimeoutMs
+      );
+      if (timeoutValidationError) {
+        return createFailureResult(timeoutValidationError, {
+          executionTime: Date.now() - startTime,
+          failureKind: 'tool_error',
+          metadata: {
+            errorCategory: 'validation',
+            errorCode: 'TIMEOUT_HOST_CAP',
+          },
+        });
+      }
       const workingDirectory = resolvePowerShellWorkingDirectory(
         typeof input.workingDirectory === 'string'
           ? expandEnvVarsInPath(input.workingDirectory)
@@ -1406,7 +1433,8 @@ export class PowerShellTool extends BaseTool {
       // 输出截断 200 字符避免日志膨胀；命令保留前 200 字符便于复现。
       // command/timeout 在 try 块内定义，catch 中从 input 重新读取。
       const commandPreview = String(input.command ?? '').slice(0, 200);
-      const timeoutConfig = Number(input.timeout) || 60000;
+      const timeoutConfig =
+        Number(input.timeout) || resolveShellTimeoutPolicy().defaultTimeoutMs;
       const isTimeout =
         psMsg.includes('ETIMEDOUT') || psMsg.includes('timeout');
       logger.warn('powershell:execution_failed', {
@@ -1423,15 +1451,13 @@ export class PowerShellTool extends BaseTool {
       if (isTimeout) {
         // 2026-12-01（真机 `session_mx4j0bqj027f79a7d0`）：只读递归扫描（含 node_modules）
         // 跑满默认 60s 被杀。只报「Command timed out」模型无法判断该缩小范围还是调大超时。
-        return createFailureResult(
-          `Command timed out（${timeoutConfig}ms）：请缩小命令范围（限定子目录 / 排除 node_modules）或显式调大 timeout 参数后重试`,
-          {
-            executionTime,
-            // 2026-12-01：执行失败必须归类（此前落 `isError=true` 但 failureKind 空）
-            failureKind: 'tool_error',
-            metadata: { errorCategory: 'execution', errorCode: 'TIMEOUT' },
-          }
-        );
+        // P0-3（#1818）：统一文案 + 去轮询引导（调大 timeout / 任务工具替代短 sleep 轮询）。
+        return createFailureResult(formatShellTimeoutError(timeoutConfig), {
+          executionTime,
+          // 2026-12-01：执行失败必须归类（此前落 `isError=true` 但 failureKind 空）
+          failureKind: 'tool_error',
+          metadata: { errorCategory: 'execution', errorCode: 'TIMEOUT' },
+        });
       }
 
       // F7（2026-10-27）：失败报文不能只剩 `pwsh … -EncodedCommand <base64>`。

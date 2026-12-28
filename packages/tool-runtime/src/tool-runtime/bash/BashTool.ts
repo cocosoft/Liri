@@ -8,6 +8,14 @@ import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants/toolNameConstants
 
 import { z } from 'zod';
 import { BaseTool } from '@openliri/tool-base';
+// P0-3（#1818）：shell 超时策略单一事实源（模型可设/宿主上限/统一文案）
+import {
+  ABSOLUTE_SHELL_TIMEOUT_CAP_MS,
+  DEFAULT_SHELL_COMMAND_TIMEOUT_MS,
+  formatShellTimeoutError,
+  resolveShellTimeoutPolicy,
+  validateShellTimeoutRequest,
+} from '@openliri/infra/config/shellTimeoutPolicy';
 import type {
   ToolParam,
   ToolCallProgress,
@@ -223,10 +231,11 @@ const BashInputSchema = z.strictObject({
     .number()
     .int()
     .positive()
-    .max(300000)
+    .max(ABSOLUTE_SHELL_TIMEOUT_CAP_MS)
     .optional()
-    .default(60000)
-    .describe('执行超时时间（毫秒）'),
+    .describe(
+      `执行超时时间（毫秒；默认 ${DEFAULT_SHELL_COMMAND_TIMEOUT_MS}，最大 ${ABSOLUTE_SHELL_TIMEOUT_CAP_MS}；长任务可显式调大，实际受宿主上限约束）`
+    ),
   cwd: z.string().optional().describe('工作目录'),
   env: z.record(z.string()).optional().describe('环境变量'),
 });
@@ -420,9 +429,9 @@ export class BashTool extends BaseTool {
       {
         name: 'timeout',
         type: 'number',
-        description: '超时时间（毫秒，最大 300000）',
+        description: `超时时间（毫秒；默认 ${DEFAULT_SHELL_COMMAND_TIMEOUT_MS}，最大 ${ABSOLUTE_SHELL_TIMEOUT_CAP_MS}；长任务可显式调大，实际受宿主上限约束）`,
         required: false,
-        default: 60000,
+        default: DEFAULT_SHELL_COMMAND_TIMEOUT_MS,
       },
       {
         name: 'cwd',
@@ -512,6 +521,8 @@ export class BashTool extends BaseTool {
     // P2-2（2026-11-04）：catch 里需要**完整**命令（`command` 是 try 块内 let，作用域不可见）
     // 才能判断首个 token 是否为 cmd 内置命令。
     let executedCommand: string | undefined;
+    // P0-3（#1818）：超时失败文案需要知道本次生效超时值
+    let executedTimeoutMs: number | undefined;
 
     try {
       // 对标CC：Zod输入验证
@@ -530,7 +541,26 @@ export class BashTool extends BaseTool {
         });
       }
 
-      let { command, timeout, cwd, env } = parsedInput.data;
+      let { command, cwd, env } = parsedInput.data;
+      // P0-3（#1818）：默认值/宿主上限统一取策略单一事实源；超限在安全门/执行前快速失败
+      const timeoutPolicy = resolveShellTimeoutPolicy();
+      const timeout =
+        parsedInput.data.timeout ?? timeoutPolicy.defaultTimeoutMs;
+      const timeoutValidationError = validateShellTimeoutRequest(
+        timeout,
+        timeoutPolicy.maxTimeoutMs
+      );
+      if (timeoutValidationError) {
+        return createToolResult(timeoutValidationError, {
+          status: ToolExecutionStatus.FAILURE,
+          error: timeoutValidationError,
+          failureKind: 'tool_error',
+          newMessages: [
+            { role: 'system', content: `Error: ${timeoutValidationError}` },
+          ],
+        });
+      }
+      executedTimeoutMs = timeout;
 
       // S1-5（2026-10-11）：**一次性**规范化 —— 审批哈希 / 安全拦截层 / 最终 spawn /
       // 审批卡展示四处共用同一 `StandardizedCommand`（消除 G10/G22 口径漂移）。
@@ -772,6 +802,7 @@ export class BashTool extends BaseTool {
         context,
         executedCommand,
         executedCommandPreview,
+        timeoutMs: executedTimeoutMs,
         onProgress,
       });
     }
@@ -789,6 +820,7 @@ export class BashTool extends BaseTool {
     context: ToolUseContext;
     executedCommand: string | undefined;
     executedCommandPreview: string | undefined;
+    timeoutMs?: number;
     onProgress?: ToolCallProgress<any>;
   }): ToolResult<unknown> {
     const {
@@ -812,6 +844,32 @@ export class BashTool extends BaseTool {
     // 由执行层给出**结构化标记**（不解析文案），与安全门同口径归 `safety_blocked`。
     const sandboxWriteDenied =
       (error as { sandboxDenied?: string }).sandboxDenied === 'write';
+    // P0-3（#1818）：超时按结构化信号（killed / ETIMEDOUT）识别，不解析输出文案；
+    // 给出可行动文案（缩小范围 / 调大 timeout / 改用 task_list-task_output）。
+    const isTimeoutFailure =
+      (error as { killed?: boolean }).killed === true ||
+      rawCode === 'ETIMEDOUT';
+    if (isTimeoutFailure) {
+      const timeoutMsg = formatShellTimeoutError(params.timeoutMs);
+      logger.warn('bash: timeout', {
+        sessionId: context.sessionId,
+        commandPreview: executedCommandPreview ?? '',
+        timeoutMs: params.timeoutMs,
+      });
+      onProgress?.({
+        toolUseID: context.toolUseId || 'bash-tool',
+        data: createBashProgress('', timeoutMsg, 1, false, true),
+      });
+      return ToolUtils.createFailureResult(timeoutMsg, {
+        executionTime,
+        errorOutput: stderr || timeoutMsg,
+        toolName: 'bash',
+        executionId: ToolUtils.generateExecutionId('bash'),
+        timestamp: Date.now(),
+        failureKind: 'tool_error',
+        newMessages: [{ role: 'system', content: `Error: ${timeoutMsg}` }],
+      });
+    }
     // P3（2026-11-04，前端会话跟踪）：**检索无匹配 ≠ 执行失败**。
     // 实测 `dir /b /s /ad 2>nul | findstr /i "mario"` —— findstr 无匹配的约定退出码就是 1，
     // stdout/stderr 均空，却被计为工具失败（3 次即触发 `all-tools-failed` 熔断），

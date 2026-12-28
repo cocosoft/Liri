@@ -28,6 +28,11 @@ import type {
 import { getLogger } from '@openliri/infra/monitoring';
 import { getToolRegistry } from '@openliri/tool/ToolRegistry';
 import { configManager } from '@openliri/infra/config';
+// P0-3（#1818）：宿主命令超时上限单一事实源（模型自报 timeoutMs 不得越界）
+import {
+  resolveShellTimeoutPolicy,
+  validateShellTimeoutRequest,
+} from '@openliri/infra/config/shellTimeoutPolicy';
 import { feature } from '@openliri/kernel';
 import {
   verdictFromScanStatus,
@@ -494,18 +499,27 @@ export class CodeRunnerTool extends BaseTool<Record<string, unknown>> {
         error: `description must be a string <= ${PTC_DESCRIPTION_MAX_CHARS} chars`,
       };
     }
-    if (
+    // P0-3（#1818）：工具自报范围 + 宿主上限（默认 300s，可用 settings.shellTimeout.maxTimeoutMs 调大）
+    const timeoutValidationError =
       requestedTimeoutMs !== undefined &&
       (typeof requestedTimeoutMs !== 'number' ||
         !Number.isFinite(requestedTimeoutMs) ||
         requestedTimeoutMs < 5_000 ||
         requestedTimeoutMs > PTC_MAX_TIMEOUT_MS)
-    ) {
+        ? `timeoutMs must be a number in [5000, ${PTC_MAX_TIMEOUT_MS}]`
+        : validateShellTimeoutRequest(
+            requestedTimeoutMs,
+            Math.min(
+              resolveShellTimeoutPolicy().maxTimeoutMs,
+              PTC_MAX_TIMEOUT_MS
+            )
+          );
+    if (timeoutValidationError) {
       return {
         failureKind: 'tool_error',
         success: false,
         data: { status: 'failed', ok: false, errorCode: 'INVALID_ARGS' },
-        error: `timeoutMs must be a number in [5000, ${PTC_MAX_TIMEOUT_MS}]`,
+        error: timeoutValidationError,
       };
     }
     const timeoutMs =

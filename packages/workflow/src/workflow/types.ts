@@ -132,6 +132,16 @@ export interface WorkflowStepLoopSpec {
   until: WorkflowStepCondition;
 }
 
+/** else 替代分支声明（#1620）：when 不满足时执行，共享原步骤 id 与 dependsOn */
+export interface WorkflowStepBranchSpec {
+  tool: string;
+  kind?: WorkflowStepKind;
+  params?: Record<string, unknown>;
+  timeoutMs?: number;
+  retry?: WorkflowRetryPolicy;
+  outputSchema?: WorkflowOutputSchema;
+}
+
 /** 单个步骤的定义（声明式，可含依赖） */
 export interface WorkflowStepSpec {
   /** 步骤唯一标识（同一工作流内唯一） */
@@ -152,6 +162,8 @@ export interface WorkflowStepSpec {
   retry?: WorkflowRetryPolicy;
   /** 执行条件（不满足 ⇒ 该步 skipped，不调用工具） */
   when?: WorkflowStepCondition;
+  /** when 不满足时的替代分支（与 loop/forEach 互斥；未声明则保持 skipped） */
+  else?: WorkflowStepBranchSpec;
   /** 步骤输出契约（#1620）：违规 ⇒ 步骤失败（声明 retry 时可重试） */
   outputSchema?: WorkflowOutputSchema;
   /** 程序化门（#1620）：对上游输出做断言；不通过 ⇒ 步骤失败（区别于 when 的跳过） */

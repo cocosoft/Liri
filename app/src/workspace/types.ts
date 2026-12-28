@@ -16,6 +16,7 @@
 import type {
   WorkflowForEachSpec,
   WorkflowOutputSchema,
+  WorkflowStepBranchSpec,
   WorkflowStepCondition,
   WorkflowStepLoopSpec,
 } from '@openliri/workflow';
@@ -590,6 +591,8 @@ export interface WorkflowStep {
     op: 'exists' | 'truthy' | 'equals' | 'notEquals';
     value?: unknown;
   };
+  /** when 不满足时的替代分支（#1620；与 loop/forEach 互斥） */
+  else?: WorkflowStepBranchSpec;
   /** 步骤输出契约（#1620）：违规 ⇒ 步骤失败（显式 retry 时可重试） */
   outputSchema?: WorkflowOutputSchema;
   /** 程序化门（#1620）：对上游输出断言；不通过 ⇒ 步骤失败（区别于 when 的跳过） */

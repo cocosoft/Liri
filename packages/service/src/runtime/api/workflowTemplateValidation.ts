@@ -27,6 +27,7 @@ const STEP_FIELDS = new Set([
   'timeoutMs',
   'retry',
   'when',
+  'else',
   'outputSchema',
   'gate',
   'loop',
@@ -191,6 +192,84 @@ export function validateWorkflowTemplateSteps(
       }
     }
     validateConditionField(prefix, 'when', raw.when, errors);
+    if (raw.else !== undefined) {
+      if (!isPlainObject(raw.else)) {
+        errors.push(`${prefix}.else 必须是对象`);
+      } else {
+        if (
+          typeof raw.else.tool !== 'string' ||
+          raw.else.tool.trim().length === 0
+        ) {
+          errors.push(`${prefix}.else.tool 必须是非空字符串`);
+        }
+        if (
+          raw.else.kind !== undefined &&
+          (typeof raw.else.kind !== 'string' || !STEP_KINDS.has(raw.else.kind))
+        ) {
+          errors.push(`${prefix}.else.kind 必须是 tool | agent | team_task`);
+        }
+        if (raw.else.params !== undefined && !isPlainObject(raw.else.params)) {
+          errors.push(`${prefix}.else.params 必须是对象`);
+        }
+        if (
+          raw.else.timeoutMs !== undefined &&
+          (typeof raw.else.timeoutMs !== 'number' ||
+            !Number.isFinite(raw.else.timeoutMs) ||
+            raw.else.timeoutMs <= 0)
+        ) {
+          errors.push(`${prefix}.else.timeoutMs 必须是正数`);
+        }
+        if (raw.else.retry !== undefined) {
+          if (!isPlainObject(raw.else.retry)) {
+            errors.push(`${prefix}.else.retry 必须是对象`);
+          } else {
+            if (
+              !Number.isInteger(raw.else.retry.maxAttempts) ||
+              (raw.else.retry.maxAttempts as number) < 1
+            ) {
+              errors.push(`${prefix}.else.retry.maxAttempts 必须是 >=1 的整数`);
+            }
+            if (
+              raw.else.retry.backoffMs !== undefined &&
+              (typeof raw.else.retry.backoffMs !== 'number' ||
+                !Number.isFinite(raw.else.retry.backoffMs) ||
+                raw.else.retry.backoffMs < 0)
+            ) {
+              errors.push(`${prefix}.else.retry.backoffMs 必须是非负数`);
+            }
+            for (const key of Object.keys(raw.else.retry)) {
+              if (key !== 'maxAttempts' && key !== 'backoffMs') {
+                errors.push(`${prefix}.else.retry 含未知字段: ${key}`);
+              }
+            }
+          }
+        }
+        if (
+          raw.else.outputSchema !== undefined &&
+          !isPlainObject(raw.else.outputSchema)
+        ) {
+          errors.push(`${prefix}.else.outputSchema 必须是对象`);
+        }
+        for (const key of Object.keys(raw.else)) {
+          if (
+            key !== 'tool' &&
+            key !== 'kind' &&
+            key !== 'params' &&
+            key !== 'timeoutMs' &&
+            key !== 'retry' &&
+            key !== 'outputSchema'
+          ) {
+            errors.push(`${prefix}.else 含未知字段: ${key}`);
+          }
+        }
+        if (raw.loop !== undefined) {
+          errors.push(`${prefix} 不能同时声明 else 与 loop`);
+        }
+        if (raw.forEach !== undefined) {
+          errors.push(`${prefix} 不能同时声明 else 与 forEach`);
+        }
+      }
+    }
     if (raw.outputSchema !== undefined && !isPlainObject(raw.outputSchema)) {
       errors.push(`${prefix}.outputSchema 必须是对象`);
     }

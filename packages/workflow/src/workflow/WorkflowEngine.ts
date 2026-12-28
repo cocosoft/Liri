@@ -292,6 +292,75 @@ export class WorkflowEngine {
         fail(`步骤 ${step.id} gate.op 非法`);
       }
     }
+    if (step.else !== undefined) {
+      if (step.forEach !== undefined) {
+        fail(`步骤 ${step.id} else 不能与 forEach 同时使用`);
+      }
+      if (step.loop !== undefined) {
+        fail(`步骤 ${step.id} else 不能与 loop 同时使用`);
+      }
+      const branch = step.else as unknown;
+      if (!branch || typeof branch !== 'object' || Array.isArray(branch)) {
+        fail(`步骤 ${step.id} else 必须是对象`);
+      } else {
+        const b = branch as {
+          tool?: unknown;
+          kind?: unknown;
+          params?: unknown;
+          timeoutMs?: unknown;
+          retry?: { maxAttempts?: unknown; backoffMs?: unknown };
+          outputSchema?: unknown;
+        };
+        if (typeof b.tool !== 'string' || b.tool.trim() === '') {
+          fail(`步骤 ${step.id} else.tool 必须是非空字符串`);
+        }
+        if (
+          b.kind !== undefined &&
+          !['tool', 'agent', 'team_task'].includes(b.kind as string)
+        ) {
+          fail(`步骤 ${step.id} else.kind 非法`);
+        }
+        if (
+          b.params !== undefined &&
+          (!b.params ||
+            typeof b.params !== 'object' ||
+            Array.isArray(b.params))
+        ) {
+          fail(`步骤 ${step.id} else.params 必须是对象`);
+        }
+        if (
+          b.timeoutMs !== undefined &&
+          (typeof b.timeoutMs !== 'number' ||
+            !Number.isFinite(b.timeoutMs) ||
+            b.timeoutMs <= 0)
+        ) {
+          fail(`步骤 ${step.id} else.timeoutMs 必须是正数`);
+        }
+        if (b.retry !== undefined) {
+          if (
+            !Number.isInteger(b.retry.maxAttempts) ||
+            (b.retry.maxAttempts as number) < 1
+          ) {
+            fail(`步骤 ${step.id} else.retry.maxAttempts 必须是 >=1 的整数`);
+          }
+          if (
+            b.retry.backoffMs !== undefined &&
+            (typeof b.retry.backoffMs !== 'number' ||
+              !Number.isFinite(b.retry.backoffMs) ||
+              b.retry.backoffMs < 0)
+          ) {
+            fail(`步骤 ${step.id} else.retry.backoffMs 必须是非负数`);
+          }
+        }
+        if (b.outputSchema !== undefined) {
+          const errors = validateWorkflowOutputSchemaDefinition(
+            b.outputSchema,
+            `步骤 ${step.id} else.outputSchema`
+          );
+          if (errors.length > 0) fail(errors[0] as string);
+        }
+      }
+    }
     if (step.loop !== undefined) {
       if (step.forEach !== undefined) {
         fail(`步骤 ${step.id} loop 不能与 forEach 同时使用`);

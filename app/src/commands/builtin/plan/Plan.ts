@@ -13,6 +13,7 @@ import { TaskStatus } from '@modules/tasks/types.js';
 import { NoteTask } from '@modules/tasks';
 // D7 二期（2026-11-14）：副作用解析的唯一事实源
 import { resolveToolEffect } from '@modules/tools';
+import { PLAN_SURFACE_GUIDANCE } from '@shared/utils/planSurface';
 
 function statusIcon(s: TaskStatus): string {
   switch (s) {
@@ -329,6 +330,8 @@ export default {
         '示例:',
         '  /plan add 实现用户登录功能',
         '  /plan show',
+        '',
+        PLAN_SURFACE_GUIDANCE,
       ].join('\n'),
     };
   },

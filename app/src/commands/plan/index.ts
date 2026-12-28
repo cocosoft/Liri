@@ -23,6 +23,7 @@
  */
 
 import { Command } from '@modules/commands';
+import { PLAN_SURFACE_GUIDANCE } from '@shared/utils/planSurface';
 
 /**
  * plan命令实现
@@ -46,6 +47,8 @@ const plan: Command = {
       - 用分节和项目符号组织计划
 
       任务或项目：${args || '未提供具体任务或项目'}
+
+      ${PLAN_SURFACE_GUIDANCE}
     `;
 
     return [{ type: 'text', text: prompt }];

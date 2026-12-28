@@ -455,17 +455,32 @@ export async function runWorkflowScheduler(
         return;
       }
       if (items.length === 0) {
+        const aggregate = step.forEach.aggregate ?? { mode: 'all' as const };
+        if (aggregate.mode === 'any' || aggregate.mode === 'threshold') {
+          const reason = `步骤 ${step.id}(${step.tool}) 扇出聚合失败(${aggregate.mode}): 空数组无成功项`;
+          status.set(step.id, 'failed');
+          failedSteps.push(step.id);
+          failureMessages.push(reason);
+          reportEnd(step, 'failed', { error: reason, attempts: 0 });
+          if (step.onError !== 'continue') {
+            hardFailure = true;
+            localAbort.abort();
+          }
+          return;
+        }
         outputs[step.id] = [];
         status.set(step.id, 'completed');
         completedSteps.push(step.id);
         reportEnd(step, 'completed', { attempts: 1 });
         return;
       }
+      const aggregate = step.forEach.aggregate ?? { mode: 'all' as const };
       const concurrency = Math.max(
         1,
         Math.floor(step.forEach.concurrency ?? maxConcurrency)
       );
       let totalAttempts = 0;
+      let successCount = 0;
       let firstError: string | undefined;
       let cancelled = false;
       const results = await runBounded(
@@ -486,10 +501,19 @@ export async function runWorkflowScheduler(
           );
           totalAttempts += res.attempts;
           if (res.kind === 'cancelled') cancelled = true;
-          if (res.kind === 'failed' && firstError === undefined) {
-            firstError = res.error ?? '扇出项执行失败';
+          if (res.kind === 'ok') {
+            successCount += 1;
+            return res.output;
           }
-          return res.output;
+          if (firstError === undefined) {
+            firstError =
+              res.error ??
+              (res.kind === 'cancelled'
+                ? '扇出项已取消'
+                : '扇出项执行失败');
+          }
+          // 保持索引对齐：被聚合策略容忍的失败项以 null 占位
+          return null;
         }
       );
       if (cancelled && signal?.aborted) {
@@ -500,10 +524,19 @@ export async function runWorkflowScheduler(
         });
         return;
       }
-      if (firstError !== undefined) {
+      const satisfied =
+        aggregate.mode === 'all'
+          ? firstError === undefined
+          : aggregate.mode === 'any'
+            ? successCount >= 1
+            : successCount >= aggregate.threshold;
+      if (!satisfied) {
         status.set(step.id, 'failed');
         failedSteps.push(step.id);
-        const reason = `步骤 ${step.id}(${step.tool}) 扇出失败: ${firstError}`;
+        const reason =
+          aggregate.mode === 'all'
+            ? `步骤 ${step.id}(${step.tool}) 扇出失败: ${firstError ?? '扇出项执行失败'}`
+            : `步骤 ${step.id}(${step.tool}) 扇出聚合失败(${aggregate.mode}): 成功 ${successCount}/${items.length}，首个错误: ${firstError ?? '无'}`;
         failureMessages.push(reason);
         reportEnd(step, 'failed', { error: reason, attempts: totalAttempts });
         if (step.onError !== 'continue') {

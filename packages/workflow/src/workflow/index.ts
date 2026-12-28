@@ -79,6 +79,7 @@ export type {
   WorkflowStepStartReport,
   WorkflowStopReason,
   WorkflowSummary,
+  WorkflowForEachAggregation,
   WorkflowForEachSpec,
   WorkflowOutputSchema,
   WorkflowOutputSchemaType,

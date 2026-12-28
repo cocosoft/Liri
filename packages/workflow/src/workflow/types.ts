@@ -68,12 +68,20 @@ export interface WorkflowStepCondition {
   value?: unknown;
 }
 
+/** 扇出聚合策略（#1620）：all 任一失败即失败（默认）/ any 至少一个成功 / threshold 成功数达到阈值 */
+export type WorkflowForEachAggregation =
+  | { mode: 'all' }
+  | { mode: 'any' }
+  | { mode: 'threshold'; threshold: number };
+
 /** 列表扇出（对引用到的数组每项各执行一次该步骤） */
 export interface WorkflowForEachSpec {
   /** 数组引用（`steps.<id>.output[.path]`） */
   ref: string;
   /** 该项扇出的并发上限（缺省沿用 run 的 maxConcurrency） */
   concurrency?: number;
+  /** 聚合策略（缺省 all；失败项在输出数组中用 null 占位保持索引对齐） */
+  aggregate?: WorkflowForEachAggregation;
 }
 
 /** 步骤失败后的运行策略（默认 fail：首错终止） */

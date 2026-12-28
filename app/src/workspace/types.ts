@@ -14,6 +14,7 @@
  */
 
 import type {
+  WorkflowForEachSpec,
   WorkflowOutputSchema,
   WorkflowStepCondition,
   WorkflowStepLoopSpec,
@@ -595,8 +596,8 @@ export interface WorkflowStep {
   gate?: WorkflowStepCondition;
   /** 有界循环（#1620）：反复执行直到 until 成立或达到 maxIterations（与 forEach 互斥） */
   loop?: WorkflowStepLoopSpec;
-  /** 列表扇出（引用数组，每项各执行一次） */
-  forEach?: { ref: string; concurrency?: number };
+  /** 列表扇出（引用数组，每项各执行一次；aggregate 决定失败聚合策略） */
+  forEach?: WorkflowForEachSpec;
   /** 失败策略（默认 fail；continue = 记录失败后继续无依赖分支） */
   onError?: 'fail' | 'continue';
 }

@@ -726,6 +726,8 @@ const zhSettings = {
       vfs: "管理 VFS 挂载点：项目文档（dev_docs）与 MCP 服务器",
       tools:
         "按工具查看「为什么模型看不见它」，并按需强制可见 / 不可见（可见性 ≠ 授权）",
+      harness:
+        "控制模型可见的提示词档位、上下文计量表、主动压缩与命令超时（保存后下一轮生效）",
     },
     oauth: "OAuth 认证",
     offline: "离线",
@@ -789,6 +791,39 @@ const zhSettings = {
     toolsSurfaceLean: "前沿精简",
     toolsSurfaceStandard: "标准",
     toolsSurfaceFull: "全量",
+    // ── Harness 策略面板（2026-12-28 Freehand 对标；键与 en 逐一同名）──
+    harness: "Harness 策略",
+    harnessDesc:
+      "控制模型可见的提示词、计量表、主动压缩与命令超时；保存后下一轮对话生效。默认值保持现有行为不变。",
+    harnessLoading: "正在读取 Harness 策略…",
+    harnessLoadFailed: "读取 Harness 策略失败（后端未就绪或接口不可达）",
+    harnessPromptTier: "提示词档位",
+    harnessPromptTierDesc:
+      "标准：完整行为规定；前沿精简（lean）：隐藏行为规定段，仅建议前沿模型使用。本地端点强制 local，不受此项影响。",
+    harnessPromptTierStandard: "标准",
+    harnessPromptTierLean: "前沿精简",
+    harnessContextMeter: "每轮上下文计量表",
+    harnessContextMeterDesc:
+      "每轮向模型回报上下文水位、token、成本与耗时（只报数字，不给指令）。默认关闭。",
+    harnessModelCompaction: "模型主动压缩",
+    harnessModelCompactionDesc:
+      "启用 context_compact 工具，让模型在水位过高时主动请求压缩并提交交接摘要。建议与计量表同时开启。默认关闭。",
+    harnessShellTimeout: "命令超时策略",
+    harnessShellTimeoutDesc:
+      "模型可为单条命令指定超时，宿主按上限强制执行。范围 1 秒～24 小时，默认超时不得超过上限；未配置时默认 60s / 上限 300s。",
+    harnessShellDefaultTimeout: "默认超时（毫秒）",
+    harnessShellMaxTimeout: "宿主上限（毫秒）",
+    harnessToolsSurface: "工具面档位",
+    harnessToolsSurfaceDesc:
+      "工具面档位在「工具可见性」面板中管理（当前：{{profile}}）。",
+    harnessOpenTools: "去工具可见性设置",
+    harnessSave: "保存",
+    harnessSaving: "保存中…",
+    harnessSaved: "已保存（下一轮对话生效）",
+    harnessSaveFailed: "保存失败，请重试",
+    harnessTimeoutMin: "超时不能小于 1000 毫秒",
+    harnessTimeoutMax: "宿主上限不能超过 86400000 毫秒（24 小时）",
+    harnessTimeoutDefaultExceedsMax: "默认超时不能大于宿主上限",
     toolsGrouping: "分组",
     toolsGroupByVisibility: "按可见性",
     toolsGroupByPack: "按能力包",

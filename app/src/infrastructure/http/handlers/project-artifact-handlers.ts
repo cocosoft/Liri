@@ -470,7 +470,7 @@ export async function handleGetProjectContext(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '解析项目上下文失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }
 
@@ -625,7 +625,7 @@ export async function handleSaveProjectContext(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '写入项目上下文失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }
 
@@ -692,7 +692,7 @@ export async function handleEngineHook(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '引擎钩子执行失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }
 
@@ -733,7 +733,7 @@ export async function handleGetProjectHistory(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '读取讨论记录失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }
 
@@ -831,7 +831,7 @@ export async function handleGetSummaries(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '读取摘要失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }
 
@@ -910,7 +910,7 @@ export async function handleDeleteProjectFile(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '删除文件失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }
 
@@ -1029,7 +1029,7 @@ export async function handleListProjectFiles(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '读取文件列表失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }
 
@@ -1110,6 +1110,6 @@ export async function handleUploadProjectFile(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '上传文件失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }

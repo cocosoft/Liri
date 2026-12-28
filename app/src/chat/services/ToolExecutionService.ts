@@ -727,7 +727,7 @@ export class ToolExecutionService extends ToolExecutionExecuteBase {
             : {}),
         });
       }
-      toolSpan.end();
+      otel.endSpanSafe(toolSpan);
     }
   }
 }

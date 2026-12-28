@@ -122,7 +122,7 @@ export async function handleListProjectFiles(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '读取文件列表失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }
 
@@ -194,6 +194,6 @@ export async function handleUploadProjectFile(
     span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
     json(res, 500, { error: '上传文件失败' });
   } finally {
-    span?.end();
+    otel.endSpanSafe(span);
   }
 }

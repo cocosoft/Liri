@@ -62,7 +62,11 @@ export class DreamIdleDetector {
    *   BUG-9（2026-10-19）：此前只监听 `USER_INTERACTION` ⇒ 长任务运行中仍被判空闲，
    *   可能在预算可用时触发梦境并与长任务争资源。忙碌时持续重置空闲计时。
    */
-  start(onIdle: (duration: number) => void, isBusy?: () => boolean): void {
+  start(
+    onIdle: (duration: number) => void,
+    isBusy?: () => boolean,
+    canTrigger?: () => boolean
+  ): void {
     // GitHub #629：重复 start 先清理旧定时器，事件只订阅一次
     this.stop();
     if (!this.activitySubscribed) {
@@ -81,6 +85,8 @@ export class DreamIdleDetector {
       }
       const idleDuration = this.getIdleDuration();
       if (idleDuration >= this.idleThresholdMs) {
+        // 预算/间隔/忙碌等前置门禁由调度器静默判定；不可触发时不再每 tick 打“触发梦境”假日志
+        if (canTrigger && !canTrigger()) return;
         logger.info(
           `[DreamIdleDetector] 系统已空闲 ${Math.round(idleDuration / 1000)}s，触发梦境`
         );

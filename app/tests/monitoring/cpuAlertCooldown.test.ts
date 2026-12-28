@@ -19,10 +19,11 @@ describe('Phase 35：CPU 告警冷却去重', () => {
       ) => void;
       addAlert: (message: string) => void;
     };
-    internals.startTime = Date.now() - 1000;
+    // #1848：启动后有 60s CPU 宽限期，冷却测试需越过宽限期
+    internals.startTime = Date.now() - 120_000;
     const alertSpy = spyOn(internals, 'addAlert').mockImplementation(() => {});
     try {
-      const highCpu = { user: 2_000_000, system: 0 };
+      const highCpu = { user: 2_000_000_000, system: 0 };
       const memory = { rss: 0 } as NodeJS.MemoryUsage;
       internals.checkThresholds(memory, highCpu);
       internals.checkThresholds(memory, highCpu);

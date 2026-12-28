@@ -77,7 +77,7 @@ export class WorkItemStore {
       logger.warn('列出工作项失败', { workspaceId, error: String(e) });
       return [];
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 
@@ -139,7 +139,7 @@ export class WorkItemStore {
         return null;
       }
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 
@@ -161,7 +161,7 @@ export class WorkItemStore {
       span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 
@@ -289,7 +289,7 @@ export class WorkItemStore {
         return false;
       }
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 
@@ -348,7 +348,7 @@ export class WorkItemStore {
       span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 }

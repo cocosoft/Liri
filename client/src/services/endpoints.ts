@@ -595,6 +595,14 @@ export const ENDPOINTS = {
     tools: "/v1/settings/tools",
     /** C2（2026-11-21）：工具面档位（`{ profile: 'minimal' | 'lean' | 'standard' | 'full' }`） */
     toolSurface: "/v1/settings/toolSurface",
+    /** 2026-12-28 Freehand 对标：提示词档位（P1-1 / #1819；`{ tier: 'standard' | 'lean' }`） */
+    promptTier: "/v1/settings/promptTier",
+    /** 2026-12-28 Freehand 对标：每轮上下文计量表（P0-1 / #1816；`{ enabled: boolean }`） */
+    contextMeter: "/v1/settings/contextMeter",
+    /** 2026-12-28 Freehand 对标：模型主动压缩（P0-2 / #1817；`{ enabled: boolean }`） */
+    modelCompaction: "/v1/settings/modelCompaction",
+    /** 2026-12-28 Freehand 对标：命令超时策略（P0-3 / #1818；`{ defaultTimeoutMs, maxTimeoutMs }`） */
+    shellTimeout: "/v1/settings/shellTimeout",
   },
   tts: {
     providers: "/v1/tts/providers",

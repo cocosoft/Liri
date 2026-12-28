@@ -124,6 +124,8 @@ export interface WorkflowOutputSchema {
 export interface WorkflowStepLoopSpec {
   /** 最大迭代次数（>=1；耗尽 ⇒ 步骤失败 WORKFLOW_LOOP_EXHAUSTED） */
   maxIterations: number;
+  /** 时间预算（ms，可选；超时 ⇒ 步骤失败 WORKFLOW_LOOP_BUDGET_EXHAUSTED） */
+  maxDurationMs?: number;
   /** 终止条件（每轮执行后对含当前输出的 outputs 求值；成立 ⇒ 成功） */
   until: WorkflowStepCondition;
 }

@@ -71,6 +71,15 @@ describe('workflow loop static validation', () => {
     ).toThrow(/until/);
     expect(() =>
       engine.validate(
+        base({
+          maxIterations: 2,
+          maxDurationMs: 0,
+          until: { ref: 'steps.a.output.ok', op: 'truthy' },
+        })
+      )
+    ).toThrow(/maxDurationMs/);
+    expect(() =>
+      engine.validate(
         base(
           { maxIterations: 2, until: { ref: 'steps.a.output.ok', op: 'truthy' } },
           { forEach: { ref: 'steps.a.output.items' } }
@@ -197,6 +206,67 @@ describe('WorkflowScheduler bounded loop', () => {
     expect(result.value).toBeUndefined();
   });
 
+  it('时间预算耗尽 ⇒ WORKFLOW_LOOP_BUDGET_EXHAUSTED（先于最大迭代归因）', async () => {
+    let calls = 0;
+    const definition: WorkflowDefinition = {
+      name: 'loop-budget',
+      description: '',
+      steps: [
+        {
+          id: 'a',
+          description: 'A',
+          tool: 't',
+          loop: {
+            maxIterations: 5,
+            maxDurationMs: 1,
+            until: { ref: 'steps.a.output.ok', op: 'equals', value: true },
+          },
+        },
+      ],
+    };
+    const result = await runEngine(
+      definition,
+      makeProvider(async () => {
+        calls++;
+        await new Promise((r) => setTimeout(r, 15));
+        return { output: { ok: false } };
+      })
+    );
+    expect(result.stopReason).toBe('error');
+    expect(result.failedSteps).toEqual(['a']);
+    expect(result.error).toContain('WORKFLOW_LOOP_BUDGET_EXHAUSTED');
+    expect(calls).toBe(1);
+  });
+
+  it('until 在预算内满足 ⇒ 正常完成（预算不误伤）', async () => {
+    let calls = 0;
+    const definition: WorkflowDefinition = {
+      name: 'loop-budget-ok',
+      description: '',
+      steps: [
+        {
+          id: 'a',
+          description: 'A',
+          tool: 't',
+          loop: {
+            maxIterations: 5,
+            maxDurationMs: 10000,
+            until: { ref: 'steps.a.output.ok', op: 'equals', value: true },
+          },
+        },
+      ],
+    };
+    const result = await runEngine(
+      definition,
+      makeProvider(async () => {
+        calls++;
+        return { output: { ok: calls >= 2 } };
+      })
+    );
+    expect(result.stopReason).toBe('completed');
+    expect(calls).toBe(2);
+  });
+
   it('until 引用解析失败 ⇒ 步骤失败并给出循环条件解析错误', async () => {
     const definition: WorkflowDefinition = {
       name: 'loop-bad-ref',
@@ -253,6 +323,29 @@ describe('workflow template loop validation/assembly', () => {
     expect(validateWorkflowTemplateSteps(template.steps).ok).toBe(true);
     const definition = templateToDefinition(template);
     expect(definition?.steps[0]?.loop).toEqual(template.steps[0]?.loop);
+    const withBudget = validateWorkflowTemplateSteps([
+      {
+        ...template.steps[0],
+        loop: {
+          maxIterations: 3,
+          maxDurationMs: 5000,
+          until: { ref: 'steps.a.output.ok', op: 'truthy' },
+        },
+      },
+    ]);
+    expect(withBudget.ok).toBe(true);
+    expect(
+      validateWorkflowTemplateSteps([
+        {
+          ...template.steps[0],
+          loop: {
+            maxIterations: 3,
+            maxDurationMs: 0,
+            until: { ref: 'steps.a.output.ok', op: 'truthy' },
+          },
+        },
+      ]).ok
+    ).toBe(false);
   });
 
   it('模板校验拒绝非法 loop / loop+forEach 组合', () => {

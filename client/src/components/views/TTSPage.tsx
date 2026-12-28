@@ -49,14 +49,17 @@ function TTSPage() {
           setProviders(names);
           setHasProviders(true);
           // 后端未注册默认 edge 时，选中实际存在的第一个 Provider，避免请求未知 Provider
-          if (!names.includes("edge")) {
-            setActiveProvider(names[0]!);
+          const effectiveProvider = names.includes("edge") ? "edge" : names[0]!;
+          if (effectiveProvider !== "edge") {
+            setActiveProvider(effectiveProvider);
             // 默认 edge 音色不适用于其他 Provider，清空后由 VoiceSelector 重新选择
             setActiveVoice("");
           }
-          const first = res.data.find((p) => p.name === names[0]);
-          if (first && first.supportedFormats.length > 0) {
-            setActiveFormat(first.supportedFormats[0]!);
+          const selectedDetail = res.data.find(
+            (p) => p.name === effectiveProvider,
+          );
+          if (selectedDetail && selectedDetail.supportedFormats.length > 0) {
+            setActiveFormat(selectedDetail.supportedFormats[0]!);
           }
         }
       } catch {

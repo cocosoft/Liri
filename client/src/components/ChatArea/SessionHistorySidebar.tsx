@@ -190,6 +190,7 @@ function SessionHistorySidebar({
   );
   /** 2026-12-25：已归档会话视图（后端默认排除归档，仅该 tab 显式拉取） */
   const [archivedSessions, setArchivedSessions] = useState<typeof sessions>([]);
+  const [archivedError, setArchivedError] = useState<string | null>(null);
   /** 2026-12-25：按会话分区（metadata.section）筛选；"all" 为不筛选 */
   const [sectionFilter, setSectionFilter] = useState(() =>
     readSessionSectionFilter(window.localStorage),
@@ -540,6 +541,7 @@ function SessionHistorySidebar({
   useEffect(() => {
     if (filterTab !== "archived") return;
     let cancelled = false;
+    setArchivedError(null);
     void (async () => {
       try {
         const all = await sessionService.list({
@@ -556,6 +558,11 @@ function SessionHistorySidebar({
         setArchivedSessions(archived);
       } catch (e) {
         if (!cancelled) {
+          setArchivedError(
+            e instanceof Error && e.message.trim()
+              ? e.message
+              : t("chat.sessionLoadFailed"),
+          );
           handleClientError(e, {
             module: "components:chat:SessionHistorySidebar",
             action: "loadArchivedSessions",
@@ -571,6 +578,7 @@ function SessionHistorySidebar({
     effectiveModuleType,
     effectiveProjectId,
     archivedRefreshNonce,
+    t,
   ]);
   /** 2026-12-07：没有项目数据时「按项目」只会得到单个「未分组」，隐藏切换以省一行高度 */
   const hasProjectGroups = Object.keys(worktrees).length > 0;
@@ -1731,6 +1739,23 @@ function SessionHistorySidebar({
           <div className="flex flex-col items-center justify-center py-8 text-center">
             <div className="w-8 h-8 border-2 border-blue-400 border-t-transparent rounded-full animate-spin mb-2" />
             <p className="text-sm text-gray-400">{t("common.loading")}</p>
+          </div>
+        ) : filterTab === "archived" && archivedError ? (
+          <div className="flex flex-col items-center justify-center py-8 text-center">
+            <p className="text-sm text-red-400 dark:text-red-500">
+              {t("chat.sessionLoadFailed")}
+            </p>
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-1 max-w-[240px] break-all">
+              {archivedError}
+            </p>
+            <button
+              onClick={() =>
+                setArchivedRefreshNonce((value) => value + 1)
+              }
+              className="mt-3 px-3 py-1 text-xs text-blue-500 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 border border-blue-300 dark:border-blue-700 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20"
+            >
+              {t("common.retry")}
+            </button>
           </div>
         ) : error && sessions.length === 0 ? (
           // P2-6：加载异常与"首次无会话"区分——请求抛错时不再误显示"暂无会话"

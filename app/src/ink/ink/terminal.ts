@@ -2,7 +2,7 @@ import { configManager } from '@openliri/infra/config';
 import { coerce } from 'semver';
 import type { Writable } from 'stream';
 import { env } from '../utils/env.js';
-import { gte } from '../utils/semver.js';
+import { gte } from '../utils/envUtils.js';
 import {
   CURSOR_HOME,
   csi,

@@ -2,8 +2,8 @@ import { createTokenizer } from './termio/tokenize.js';
 import { stringWidth } from './stringWidth.js';
 import { getLineWidth } from './line-width-cache.js';
 import type { FocusManager } from './focus.js';
-import { createLayoutNode } from './layout/engine.js';
 import type { LayoutNode } from './layout/node.js';
+import { createYogaLayoutNode } from './layout/yoga.js';
 import { LayoutDisplay, LayoutMeasureMode } from './layout/node.js';
 import { addPendingClear, nodeCache } from './node-cache.js';
 import squashTextNodes from './squash-text-nodes.js';
@@ -570,4 +570,8 @@ function measureText(text: string, maxWidth: number): Output {
   }
 
   return { width, height };
+}
+
+export function createLayoutNode(): LayoutNode {
+  return createYogaLayoutNode();
 }

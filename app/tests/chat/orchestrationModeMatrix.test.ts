@@ -21,11 +21,10 @@ describe('编排模式职责收敛矩阵（#1619）', () => {
   });
 
   it('覆盖统一路由模式与 pattern 路由', () => {
-    const routeModes = new Set(
-      modes
-        .map((mode) => ('routeMode' in mode ? mode.routeMode : undefined))
-        .filter((mode): mode is string => typeof mode === 'string')
-    );
+    const routeModes = new Set<string>();
+    for (const mode of modes) {
+      if ('routeMode' in mode) routeModes.add(mode.routeMode);
+    }
     for (const mode of ['plan_driven', 'code_mode', 'standard']) {
       expect(routeModes.has(mode)).toBe(true);
     }

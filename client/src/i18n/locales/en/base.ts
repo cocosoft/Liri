@@ -517,6 +517,7 @@ const enBase = {
     searchSessionOccurrencesFailed: "Failed to search session occurrences",
     revertSessionTurnFailed: "Failed to revert session turn",
     updateSectionFailed: "Failed to update session section",
+    pinFailed: "Failed to pin session",
     newSession: "New Session",
     newSessionTitle: "New Session {{n}}",
     temporaryToggle: "Temporary chat",

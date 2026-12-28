@@ -329,6 +329,11 @@ function SessionHistorySidebar({
     try {
       await togglePin(sessionId);
     } catch (e) {
+      const message =
+        e instanceof Error && e.message.trim()
+          ? e.message
+          : t("chat.pinFailed");
+      toastError(new Error(message));
       handleClientError(e, {
         module: "ui:session-sidebar",
         action: "pinSession",
@@ -933,6 +938,11 @@ function SessionHistorySidebar({
       }
       await loadSessions();
     } catch (e) {
+      const message =
+        e instanceof Error && e.message.trim()
+          ? e.message
+          : t("chat.updateSectionFailed");
+      toastError(new Error(message));
       handleClientError(e, {
         module: "ui:session-sidebar",
         action: "batchSetSection",

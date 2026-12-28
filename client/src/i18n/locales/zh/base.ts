@@ -501,6 +501,7 @@ const zhBase = {
     searchSessionOccurrencesFailed: "会话 occurrence 搜索失败",
     revertSessionTurnFailed: "回退会话 turn 失败",
     updateSectionFailed: "更新会话分区失败",
+    pinFailed: "置顶会话失败",
     newSession: "新建会话",
     newSessionTitle: "新会话 {{n}}",
     temporaryToggle: "临时对话",

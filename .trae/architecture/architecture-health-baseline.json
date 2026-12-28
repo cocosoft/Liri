@@ -1,11 +1,11 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-28T03:24:03.296Z",
-  "reason": "P2 切片51 (#1806)：拆分 coreApiAppDepsFacades 重门面实现，coreApiAppDepsFacades 1545→723，oversized 34→33",
+  "generatedAt": "2026-12-28T03:35:14.207Z",
+  "reason": "P2 切片52 (#1807)：拆分 skills-handlers 为系统技能与目录技能模块，skills-handlers 1680→614，oversized 33→32",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 33,
+    "oversizedUnregistered": 32,
     "fragments": 560,
     "zombies": 31,
     "barrelOverflow": 0,

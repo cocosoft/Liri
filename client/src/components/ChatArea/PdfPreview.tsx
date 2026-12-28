@@ -17,7 +17,8 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import type { PDFDocumentProxy } from "pdfjs-dist";
+import type { PDFDocumentProxy, PDFWorker as PdfJsWorker } from "pdfjs-dist";
+import PdfWorker from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker";
 import { http } from "../../services/httpClient";
 import { handleClientError } from "../../utils/handleError";
 import { usePreviewFindShortcut } from "../../hooks/usePreviewFindShortcut";
@@ -42,10 +43,7 @@ import {
 } from "./pdfOutline";
 
 import { computeWheelZoom } from "./previewZoomWheel";
-import {
-  computeAnchoredScroll,
-  type ZoomAnchor,
-} from "./previewZoomAnchor";
+import { computeAnchoredScroll, type ZoomAnchor } from "./previewZoomAnchor";
 
 interface PdfPreviewProps {
   file: FilePreview;
@@ -91,7 +89,8 @@ export function computePdfPageWidth(
 ): number {
   const available = Math.max(containerWidth || 640, 320) - PAGE_INSET;
   const base = Math.max(MIN_PAGE_WIDTH, available);
-  const zoom = Number.isFinite(contentZoom) && contentZoom > 0 ? contentZoom : 100;
+  const zoom =
+    Number.isFinite(contentZoom) && contentZoom > 0 ? contentZoom : 100;
   return Math.max(60, Math.round(base * (zoom / 100)));
 }
 
@@ -142,7 +141,9 @@ export function pickCurrentPdfPage(
   );
   if (containing) return containing.page;
   let nearest = rects[0]!;
-  let minDistance = Math.abs((nearest.top + nearest.bottom) / 2 - viewportCenter);
+  let minDistance = Math.abs(
+    (nearest.top + nearest.bottom) / 2 - viewportCenter,
+  );
   for (const rect of rects.slice(1)) {
     const distance = Math.abs((rect.top + rect.bottom) / 2 - viewportCenter);
     if (distance < minDistance) {
@@ -192,6 +193,8 @@ export default function PdfPreview({
 
   useEffect(() => {
     let cancelled = false;
+    let nativeWorker: Worker | null = null;
+    let pdfWorker: PdfJsWorker | null = null;
     docRef.current = null;
     setState({ kind: "loading" });
     setCurrentPage(1);
@@ -200,6 +203,17 @@ export default function PdfPreview({
     setSearching(false);
     setOutline([]);
     setOutlinePages({});
+
+    const releaseWorker = () => {
+      if (pdfWorker) {
+        pdfWorker.destroy();
+        pdfWorker = null;
+      }
+      if (nativeWorker) {
+        nativeWorker.terminate();
+        nativeWorker = null;
+      }
+    };
 
     async function load() {
       try {
@@ -215,20 +229,30 @@ export default function PdfPreview({
         const data = new Uint8Array(await (blobRes.data as Blob).arrayBuffer());
         if (cancelled) return;
 
-        const [pdfjs, worker] = await Promise.all([
-          import("pdfjs-dist/legacy/build/pdf.mjs"),
-          import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url"),
-        ]);
-        pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+        const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+        if (cancelled) return;
 
-        const doc = await pdfjs.getDocument({ data }).promise;
+        // 使用 Vite 管理的 worker 实例（?worker）并显式交给 PDFWorker：
+        // 不再让 pdfjs 通过字符串 URL 自行 new Worker / 动态 import fake worker，
+        // 避免 dev 环境下 raw worker URL 注入 ?import 导致预览加载失败。
+        nativeWorker = new PdfWorker();
+        // pdfjs 类型声明把构造参数 port 误标为 null；运行时支持传入 Worker 实例
+        pdfWorker = new pdfjs.PDFWorker({
+          port: nativeWorker as unknown as undefined,
+        });
+        const doc = await pdfjs.getDocument({
+          data,
+          worker: pdfWorker,
+        }).promise;
         if (cancelled) {
-          void doc.destroy();
+          void doc.destroy().catch(() => {});
+          releaseWorker();
           return;
         }
         docRef.current = doc;
         setState({ kind: "ready", doc });
       } catch (err) {
+        releaseWorker();
         if (cancelled) return;
         handleClientError(err, {
           module: "components:chat:PdfPreview",
@@ -252,7 +276,14 @@ export default function PdfPreview({
       cancelled = true;
       const doc = docRef.current;
       docRef.current = null;
-      void doc?.destroy();
+      if (doc) {
+        void doc
+          .destroy()
+          .catch(() => {})
+          .finally(() => releaseWorker());
+      } else {
+        releaseWorker();
+      }
     };
   }, [file.path, t, reloadTick]);
 
@@ -470,7 +501,10 @@ export default function PdfPreview({
         const pages: Record<string, number> = {};
         settled.forEach((result, index) => {
           const item = items[index]!;
-          if (result.status === "fulfilled" && typeof result.value === "number") {
+          if (
+            result.status === "fulfilled" &&
+            typeof result.value === "number"
+          ) {
             pages[item.id] = result.value;
           }
         });
@@ -683,7 +717,11 @@ export default function PdfPreview({
               stroke="currentColor"
               strokeWidth={2}
             >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M9 5l7 7-7 7"
+              />
             </svg>
           </button>
         </div>
@@ -726,10 +764,14 @@ export default function PdfPreview({
                     : searching
                       ? t("common.loading", "加载中...")
                       : searchMatches.length > 0
-                        ? t("office.pdfSearchPosition", "{{current}} / {{total}}", {
-                            current: activeMatch + 1,
-                            total: searchMatches.length,
-                          })
+                        ? t(
+                            "office.pdfSearchPosition",
+                            "{{current}} / {{total}}",
+                            {
+                              current: activeMatch + 1,
+                              total: searchMatches.length,
+                            },
+                          )
                         : t("office.pdfSearchNoResult", "无结果")
                   : ""}
               </span>
@@ -748,7 +790,11 @@ export default function PdfPreview({
                   stroke="currentColor"
                   strokeWidth={2}
                 >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M5 15l7-7 7 7"
+                  />
                 </svg>
               </button>
               <button
@@ -766,7 +812,11 @@ export default function PdfPreview({
                   stroke="currentColor"
                   strokeWidth={2}
                 >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M19 9l-7 7-7-7"
+                  />
                 </svg>
               </button>
               <button
@@ -783,7 +833,11 @@ export default function PdfPreview({
                   stroke="currentColor"
                   strokeWidth={2}
                 >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M6 6l12 12M18 6L6 18"
+                  />
                 </svg>
               </button>
             </>

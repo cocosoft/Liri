@@ -53,6 +53,8 @@ export default defineConfig({
       "xlsx",
       "mammoth",
       "pptx-viewer",
+      // PDF 预览动态 import；显式预构建避免首次打开 PDF 时才触发依赖发现/重优化
+      "pdfjs-dist/legacy/build/pdf.mjs",
       "@xyflow/react",
       "dagre",
       "@xterm/xterm",

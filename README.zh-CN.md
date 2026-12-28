@@ -382,7 +382,7 @@ bun run service:dev       # 开发模式（无需编译，直接 bun run）
 ```
 Liri/                            # 工程根目录
 ├── app/                         # 主应用（TypeScript + Bun）
-│   ├── src/                     # 应用源码（28 个顶层目录；分层以 scripts/modules-to-layers.json 为准）
+│   ├── src/                     # 应用源码（27 个顶层目录；分层以 scripts/modules-to-layers.json 为准）
 │   │   ├── main.ts              # 应用启动入口（launch 统一分发）
 │   │   ├── pyapp.ts             # 编译入口（chdir + 根目录解析）
 │   │   ├── entrypoints/         # 运行模式入口（repl / mcp / http-server / always-on）

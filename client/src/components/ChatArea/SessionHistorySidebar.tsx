@@ -1236,15 +1236,21 @@ function SessionHistorySidebar({
   };
 
   const handleRenameBlur = () => {
-    if (editingId && editTitle.trim()) {
-      const store = useSessionStore.getState();
-      const session = store.sessions.find((s) => s.id === editingId);
-      if (session && editTitle.trim() !== session.title) {
-        store.renameSession(editingId, editTitle.trim());
-      }
-    }
+    const targetId = editingId;
+    const title = editTitle.trim();
     setEditingId(null);
     setEditTitle("");
+    if (!targetId || !title) return;
+    const store = useSessionStore.getState();
+    const session = store.sessions.find((s) => s.id === targetId);
+    if (!session || title === session.title) return;
+    void store.renameSession(targetId, title).then(() => {
+      const renameError = useSessionStore.getState().error;
+      if (renameError) {
+        // 2026-12-28 Issue #1768：列表非空不展示 error，重命名失败需 toast 反馈
+        toastError(new Error(renameError.replace(/^Error:\s*/, "")));
+      }
+    });
   };
 
   const handleRenameKeyDown = (e: React.KeyboardEvent) => {

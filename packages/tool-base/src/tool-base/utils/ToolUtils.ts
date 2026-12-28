@@ -16,10 +16,11 @@ import { resolveOutputDir } from '@openliri/infra/environment';
 import { handleError } from '@openliri/infra/error';
 
 import { getLogger } from '@openliri/infra/monitoring';
+import { TOOL_ERROR_CODES } from '@openliri/infra/utils/toolContract/toolErrorCodes';
 const logger = getLogger('tools:utils:ToolUtils');
 
 /** 工具入参不符合 `ToolParam` 声明 schema 时的稳定错误码（metadata.errorCode） */
-export const TOOL_INPUT_INVALID_ERROR_CODE = 'TOOL_INPUT_INVALID';
+export const TOOL_INPUT_INVALID_ERROR_CODE = TOOL_ERROR_CODES.INPUT_INVALID;
 
 /**
  * 归一化工具路径，确保跨平台兼容

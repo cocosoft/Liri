@@ -14,8 +14,10 @@
  */
 import type { Tool, ToolResult } from './Tool';
 import { ToolExecutionStatus } from './ToolResult';
+import { TOOL_ERROR_CODES } from './toolErrorCodes';
 
-export const TOOL_OUTPUT_SCHEMA_ERROR_CODE = 'TOOL_OUTPUT_SCHEMA_INVALID';
+export const TOOL_OUTPUT_SCHEMA_ERROR_CODE =
+  TOOL_ERROR_CODES.OUTPUT_SCHEMA_INVALID;
 
 /**
  * 把 outputSchema 违规转为结构化失败结果（fail-closed）。

@@ -775,6 +775,7 @@ export class ToolRegistry {
         // 2026-12-02（治理复核）：参数校验失败属 tool_error（INV-EC-O2，勿留空归因）
         failureKind: 'tool_error',
         error: detail.error,
+        metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
         newMessages: [{ role: 'system', content: detail.systemContent }],
       });
     }
@@ -817,6 +818,7 @@ export class ToolRegistry {
           success: false,
           failureKind: 'tool_error',
           error: message,
+          metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
           newMessages: [{ role: 'system', content: `Error: ${message}` }],
         });
       }
@@ -826,6 +828,7 @@ export class ToolRegistry {
           success: false,
           failureKind: 'tool_error',
           error: message,
+          metadata: { errorCode: TOOL_INPUT_INVALID_ERROR_CODE },
           newMessages: [{ role: 'system', content: `Error: ${message}` }],
         });
       }

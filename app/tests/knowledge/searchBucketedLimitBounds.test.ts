@@ -1,7 +1,14 @@
 /**
  * Issue #1134：searchBucketed limit 系列 NaN/负数收敛。
  */
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

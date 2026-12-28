@@ -120,14 +120,7 @@ describe('接线守卫 — 主响应只有一条记账路径', () => {
  */
 describe('接线守卫 — 调用 AIService 后不得二次记账', () => {
   const source = readFileSync(
-    join(
-      __dirname,
-      '..',
-      '..',
-      'src',
-      'tasks',
-      'lroBase.ts'
-    ),
+    join(__dirname, '..', '..', 'src', 'tasks', 'lroBase.ts'),
     'utf-8'
   );
 

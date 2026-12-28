@@ -1,11 +1,11 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-28T03:08:48.158Z",
-  "reason": "P2 切片49 (#1804)：拆分 voice-handlers 共享 helper/STT/Persona 尾段，voice-handlers 1378→696，oversized 36→35",
+  "generatedAt": "2026-12-28T03:19:05.033Z",
+  "reason": "P2 切片50 (#1805)：拆分 Lesson 解析辅助与命令实现，Lesson 1416→616，oversized 35→34",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 35,
+    "oversizedUnregistered": 34,
     "fragments": 560,
     "zombies": 31,
     "barrelOverflow": 0,

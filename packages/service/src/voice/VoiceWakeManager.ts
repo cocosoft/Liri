@@ -184,6 +184,9 @@ const wakeCallbacks: Set<(result: WakeDetectionResult) => void> = new Set();
 /** 当前是否正在唤醒监听中 */
 let _isWakeListening: boolean = false;
 
+/** 是否正在启动唤醒监听（防并发重复创建引擎） */
+let _isWakeStarting: boolean = false;
+
 /**
  * 当前是否正在监听唤醒词
  */
@@ -201,14 +204,14 @@ export function isWakeListening(): boolean {
  * @param triggers 唤醒词列表（可选，默认从配置加载）
  */
 export async function startWakeListening(triggers?: string[]): Promise<void> {
-  if (_isWakeListening) {
-    logger.warn('VoiceWakeManager · 唤醒监听已在运行中');
+  if (_isWakeListening || _isWakeStarting) {
+    logger.warn('VoiceWakeManager · 唤醒监听已在运行或启动中');
     return;
   }
-
-  const activeTriggers = triggers ?? (await loadVoiceWakeConfig()).triggers;
+  _isWakeStarting = true;
 
   try {
+    const activeTriggers = triggers ?? (await loadVoiceWakeConfig()).triggers;
     engine = new WakeWordEngine({
       triggers: activeTriggers,
       silenceHoldMs: 500,
@@ -268,6 +271,8 @@ export async function startWakeListening(triggers?: string[]): Promise<void> {
     engine = null;
     _isWakeListening = false;
     throw err;
+  } finally {
+    _isWakeStarting = false;
   }
 }
 

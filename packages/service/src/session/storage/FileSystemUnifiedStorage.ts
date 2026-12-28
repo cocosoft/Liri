@@ -1,10 +1,5 @@
 import fs from 'fs/promises';
-import {
-  Dirent,
-  existsSync,
-  readdirSync,
-  statSync,
-} from 'fs';
+import { Dirent, existsSync, readdirSync, statSync } from 'fs';
 import path from 'path';
 
 import { StorageType } from './UnifiedStorage';
@@ -43,7 +38,10 @@ import { CacheService } from '@openliri/infra/cache/CacheService';
 // P1-5（2026-11-05）：用户面计数口径（单一事实源在 infra；与运行时读接口共用）
 import { computeConversationCounts } from '@openliri/infra/utils/sessionCounts';
 
-import { getLogger, getMemoryPressureMonitor } from '@openliri/infra/monitoring';
+import {
+  getLogger,
+  getMemoryPressureMonitor,
+} from '@openliri/infra/monitoring';
 import { configManager } from '@openliri/infra/config';
 import { enterPhase, exitPhase } from '@openliri/infra/diagnostics';
 import { renameToTrashWithRetry } from './trashRename';
@@ -460,8 +458,7 @@ export class FileSystemUnifiedStorage implements UnifiedSessionStorage {
     }
     let guard = this.messageAccessOrder.length;
     while (
-      (this.messageAccessOrder.length > maxCount ||
-        totalBytes > maxBytes) &&
+      (this.messageAccessOrder.length > maxCount || totalBytes > maxBytes) &&
       guard-- > 0
     ) {
       const oldest = this.messageAccessOrder.shift();

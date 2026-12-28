@@ -369,3 +369,140 @@ describe("trajectoryStore 会话维度隔离（P2-6）", () => {
     expect(s.playbackIndex).toBe(1);
   });
 });
+
+describe("trajectoryStore 错误与过期响应守卫", () => {
+  it("loadEvents 失败：错误消息归一化并清空事件", async () => {
+    getEventsMock.mockRejectedValueOnce(new Error("boom"));
+    await useTrajectoryStore.getState().loadEvents("s1");
+    let s = useTrajectoryStore.getState();
+    expect(s.loading).toBe(false);
+    expect(s.error).toBe("boom");
+    expect(s.events).toEqual([]);
+    expect(s.hasEarlier).toBe(false);
+
+    getEventsMock.mockRejectedValueOnce("plain");
+    await useTrajectoryStore.getState().loadEvents("s1");
+    s = useTrajectoryStore.getState();
+    expect(s.error).toBe("plain");
+  });
+
+  it("loadEvents 过期失败响应被忽略", async () => {
+    let rejectA!: (e: unknown) => void;
+    getEventsMock
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, rej) => {
+            rejectA = rej;
+          }),
+      )
+      .mockResolvedValueOnce({
+        events: [mkEvent(2)],
+        tailSeq: 2,
+        hasMore: false,
+        hasEarlier: false,
+      });
+    const pA = useTrajectoryStore.getState().loadEvents("s1");
+    const pB = useTrajectoryStore.getState().loadEvents("s2");
+    await pB;
+    rejectA(new Error("old"));
+    await pA;
+    const s = useTrajectoryStore.getState();
+    expect(s.sessionId).toBe("s2");
+    expect(s.events.map((e) => e.seq)).toEqual([2]);
+    expect(s.error).toBeNull();
+  });
+
+  it("loadMore：无会话不发请求；失败写入 error", async () => {
+    await useTrajectoryStore.getState().loadMore();
+    expect(getEventsMock).not.toHaveBeenCalled();
+
+    getEventsMock.mockResolvedValueOnce({
+      events: [mkEvent(1)],
+      tailSeq: 1,
+      hasMore: true,
+      hasEarlier: false,
+    });
+    await useTrajectoryStore.getState().loadEvents("s1");
+    getEventsMock.mockRejectedValueOnce(new Error("more-fail"));
+    await useTrajectoryStore.getState().loadMore();
+    const s = useTrajectoryStore.getState();
+    expect(s.error).toBe("more-fail");
+    expect(s.loading).toBe(false);
+  });
+
+  it("loadMore 过期响应在切会话后被丢弃", async () => {
+    getEventsMock.mockResolvedValueOnce({
+      events: [mkEvent(1)],
+      tailSeq: 1,
+      hasMore: true,
+      hasEarlier: false,
+    });
+    await useTrajectoryStore.getState().loadEvents("s1");
+    let resolveMore!: (v: unknown) => void;
+    getEventsMock.mockImplementationOnce(
+      () =>
+        new Promise((res) => {
+          resolveMore = res;
+        }),
+    );
+    const p = useTrajectoryStore.getState().loadMore();
+    getEventsMock.mockResolvedValueOnce({
+      events: [mkEvent(9)],
+      tailSeq: 9,
+      hasMore: false,
+      hasEarlier: false,
+    });
+    await useTrajectoryStore.getState().loadEvents("s2");
+    resolveMore({
+      events: [mkEvent(2)],
+      tailSeq: 2,
+      hasMore: false,
+      hasEarlier: false,
+    });
+    await p;
+    const s = useTrajectoryStore.getState();
+    expect(s.sessionId).toBe("s2");
+    expect(s.events.map((e) => e.seq)).toEqual([9]);
+  });
+
+  it("loadOlder：空事件窗口直接返回；失败写入 error", async () => {
+    getEventsMock.mockResolvedValueOnce({
+      events: [],
+      tailSeq: 0,
+      hasMore: false,
+      hasEarlier: true,
+    });
+    await useTrajectoryStore.getState().loadEvents("s1");
+    getEventsMock.mockClear();
+    await useTrajectoryStore.getState().loadOlder();
+    expect(getEventsMock).not.toHaveBeenCalled();
+
+    getEventsMock.mockResolvedValueOnce({
+      events: [mkEvent(2)],
+      tailSeq: 2,
+      hasMore: false,
+      hasEarlier: true,
+    });
+    await useTrajectoryStore.getState().loadEvents("s1");
+    getEventsMock.mockRejectedValueOnce("older-fail");
+    await useTrajectoryStore.getState().loadOlder();
+    expect(useTrajectoryStore.getState().error).toBe("older-fail");
+  });
+
+  it("setLiveEvents 尾部推进但事件数未增长时跳过", async () => {
+    getEventsMock.mockResolvedValueOnce({
+      events: [mkEvent(1), mkEvent(2)],
+      tailSeq: 2,
+      hasMore: false,
+      hasEarlier: false,
+    });
+    await useTrajectoryStore.getState().loadEvents("s1");
+    const before = useTrajectoryStore.getState().events;
+    useTrajectoryStore
+      .getState()
+      .setLiveEvents("s1", [mkEvent(1), mkEvent(2)], 3);
+    const s = useTrajectoryStore.getState();
+    expect(s.events).toBe(before);
+    expect(s.liveTailSeq).toBe(2);
+  });
+});

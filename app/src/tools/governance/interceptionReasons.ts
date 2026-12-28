@@ -70,18 +70,18 @@ export const INTERCEPTION_REASONS: readonly InterceptionReasonSpec[] = [
     // F27（2026-11-22）：ToolExecutor 也写该码（此前只登记 Registry ⇒ 扫描面漏文件）
     sources: [
       'packages/tool/src/tool/ToolRegistry.ts',
-      'app/src/tools/ToolExecutor.ts',
+      'app/src/tools/utils/toolExecutorExecutionBase.ts',
     ],
   },
   {
     code: 'security_blocked',
     domain: 'policy',
-    sources: ['app/src/tools/ToolExecutor.ts'],
+    sources: ['app/src/tools/utils/toolExecutorExecutionBase.ts'],
   },
   {
     code: 'hook_blocked',
     domain: 'policy',
-    sources: ['app/src/tools/ToolExecutor.ts'],
+    sources: ['app/src/tools/utils/toolExecutorExecutionBase.ts'],
   },
   {
     code: 'permission_ask',

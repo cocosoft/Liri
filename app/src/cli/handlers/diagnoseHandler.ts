@@ -278,9 +278,8 @@ export class DiagnoseHandler {
     const inspect =
       this.options.inspectIntegrity ??
       (async (): Promise<IntegrityReportLike> => {
-        const { inspectWindowsIntegrityPosture } = await import(
-          '@openliri/tool-runtime/bash/bashWindowsSandbox'
-        );
+        const { inspectWindowsIntegrityPosture } =
+          await import('@openliri/tool-runtime/bash/bashWindowsSandbox');
         return inspectWindowsIntegrityPosture();
       });
     const report = await inspect();
@@ -338,7 +337,9 @@ export class DiagnoseHandler {
     }
     if (result.skipped.length > 0) {
       console.log(
-        chalk.yellow(`  已跳过（需显式 --project-root 或无法自愈）: ${result.skipped.join(', ')}`)
+        chalk.yellow(
+          `  已跳过（需显式 --project-root 或无法自愈）: ${result.skipped.join(', ')}`
+        )
       );
     }
     for (const failure of result.failures) {

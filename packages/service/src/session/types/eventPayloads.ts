@@ -105,21 +105,21 @@ export const REQUEST_END_OUTCOMES: readonly RequestEndOutcome[] =
 export interface LiriEventMap {
   /** 新一轮对话开始 */
   /** 每轮统一路由决策（#1619，log-only；每轮收尾写入，供回放/遥测） */
-  "route/decision": {
+  'route/decision': {
     /** 用户输入预览（≤160 字符） */
     messagePreview: string;
-    mode: "plan_driven" | "code_mode" | "standard";
+    mode: 'plan_driven' | 'code_mode' | 'standard';
     reasons: string[];
     taskCategory:
-      | "coding"
-      | "research"
-      | "agent"
-      | "general"
-      | "explore"
-      | "plan"
-      | "verification"
-      | "translation";
-    modelTaskType: "chat" | "coding" | "agent";
+      | 'coding'
+      | 'research'
+      | 'agent'
+      | 'general'
+      | 'explore'
+      | 'plan'
+      | 'verification'
+      | 'translation';
+    modelTaskType: 'chat' | 'coding' | 'agent';
     complexity: string;
     dangerousTool: boolean;
     planDrivenEligible: boolean;
@@ -130,33 +130,33 @@ export interface LiriEventMap {
     decidedAt: number;
     /** #1619：专用预设与可回放维度（可选：历史事件缺省） */
     presetId?:
-      | "coding"
-      | "research"
-      | "agent"
-      | "general"
-      | "explore"
-      | "plan"
-      | "verification"
-      | "translation";
+      | 'coding'
+      | 'research'
+      | 'agent'
+      | 'general'
+      | 'explore'
+      | 'plan'
+      | 'verification'
+      | 'translation';
     role?: string;
-    toolSurface?: string[] | "all";
+    toolSurface?: string[] | 'all';
     promptFragment?: string;
     confidence?: number;
-    source?: "chat" | "pdca" | "subagent";
+    source?: 'chat' | 'pdca' | 'subagent';
     /** 可选遥测维度（由后续轮次/观测回填或测试构造） */
     costUsd?: number;
     latencyMs?: number;
     success?: boolean;
-    gateResult?: "passed" | "failed" | "skipped" | string;
+    gateResult?: 'passed' | 'failed' | 'skipped' | string;
     userCorrection?: boolean;
   };
 
   /** #1618：计划工件生命周期事件（提交/批准/修订/拒绝；log-only） */
-  "plan/artifact": {
-    action: "submitted" | "approved" | "revision_requested" | "rejected";
+  'plan/artifact': {
+    action: 'submitted' | 'approved' | 'revision_requested' | 'rejected';
     planId: string;
     revision: number;
-    status: "pending_review" | "revision_requested" | "rejected" | "approved";
+    status: 'pending_review' | 'revision_requested' | 'rejected' | 'approved';
     title?: string;
     feedback?: string;
     rejectionReason?: string;
@@ -164,14 +164,13 @@ export interface LiriEventMap {
   };
 
   /** #1618：Plan/Do 工作模式切换事件（log-only） */
-  "session/work_mode_changed": {
-    workMode: "plan" | "do";
-    previous?: "plan" | "do";
+  'session/work_mode_changed': {
+    workMode: 'plan' | 'do';
+    previous?: 'plan' | 'do';
     at: number;
   };
 
   'turn/start': {
-
     /** Turn 编号（从 1 开始） */
     turn: number;
     /** 触发本轮的用户消息 seq（若有） */
@@ -521,7 +520,7 @@ export interface LiriEventMap {
      * P0-2（2026-12-28 / issue #1817）：压缩触发来源（仅模型主动请求时写 `'model'`；
      * 阈值自动压缩 / 手动 `/compact` 等缺省不写，保持既有事件形状不变）。
      */
-    requestedBy?: "model";
+    requestedBy?: 'model';
   };
 
   /** 压缩后的摘要 */
@@ -555,7 +554,7 @@ export interface LiriEventMap {
    * `text` 为**实际注入的整行原文（含 `[METER] ` 前缀）**，其余字段是构造该行的数值快照
    * （缺失项省略，不写占位值）。
    */
-  "context/meter": {
+  'context/meter': {
     /** 轮次（工具轮序号：该轮已完成工具结果、即将进行下一次模型调用） */
     turn: number;
     /** 本轮请求的上下文占用 tokens */
@@ -571,7 +570,7 @@ export interface LiriEventMap {
     /** 会话累计估算成本 USD（`costStatus==='unknown'` 时不注入） */
     costUsd?: number;
     /** 成本口径（unknown 时省略 `$` 段） */
-    costStatus?: "unknown" | "estimated" | "actual";
+    costStatus?: 'unknown' | 'estimated' | 'actual';
     /** 自本轮循环启动以来的墙钟耗时 ms */
     elapsedMs?: number;
     /** 实际注入的整行原文（含 `[METER] ` 前缀），用于逐字重建 */
@@ -1415,25 +1414,25 @@ export interface LiriEventMap {
       error?: string;
       criteria?: string[];
       verdict?: string;
-      decision?: "approve" | "reject" | "escalate" | "unknown";
+      decision?: 'approve' | 'reject' | 'escalate' | 'unknown';
       passed?: boolean;
       confidence?: number;
       checks?: Array<{ item: string; passed: boolean }>;
       feedback?: string;
       stopReason?:
-        | "passed"
-        | "max_iterations"
-        | "budget_exhausted"
-        | "error"
-        | "cancelled";
+        | 'passed'
+        | 'max_iterations'
+        | 'budget_exhausted'
+        | 'error'
+        | 'cancelled';
     }>;
     /** 循环终止原因（#1620） */
     stopReason?:
-      | "passed"
-      | "max_iterations"
-      | "budget_exhausted"
-      | "error"
-      | "cancelled";
+      | 'passed'
+      | 'max_iterations'
+      | 'budget_exhausted'
+      | 'error'
+      | 'cancelled';
   };
 
   /**

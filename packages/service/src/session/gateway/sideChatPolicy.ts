@@ -5,48 +5,48 @@
  * - 默认标题按父会话下未归档 sidechat 数量递增：`侧边对话` / `侧边对话 (1)` / …；
  * - fork 时取消继承自父会话的 queued 输入（避免侧会话首轮消费父输入）。
  */
-import type { LiriEvent } from "../types/events";
+import type { LiriEvent } from '../types/events';
 import {
   deriveSessionInputQueue,
   SESSION_INPUT_STATUS,
-} from "../kernel/SessionInputQueue";
+} from '../kernel/SessionInputQueue';
 
 export interface SideChatQueueCleanupEvent {
-  type: "context/steering";
+  type: 'context/steering';
   data: Record<string, unknown>;
 }
 
 export interface SideChatTodoCleanupEvent {
-  type: "assistant/todo";
+  type: 'assistant/todo';
   data: Record<string, unknown>;
 }
 
 /** 2026-12-27 Issue #388：sidechat 分支后表示“已被使用”的事件类型（清理/标题事件不计） */
-const SIDE_CHAT_USAGE_EVENT_TYPES: ReadonlySet<LiriEvent["type"]> = new Set([
-  "turn/start",
-  "user/message",
-  "context/compaction",
-  "assistant/text",
-  "assistant/text-batch",
-  "assistant/tool_call",
-  "assistant/thinking",
-  "tool/result",
+const SIDE_CHAT_USAGE_EVENT_TYPES: ReadonlySet<LiriEvent['type']> = new Set([
+  'turn/start',
+  'user/message',
+  'context/compaction',
+  'assistant/text',
+  'assistant/text-batch',
+  'assistant/tool_call',
+  'assistant/thinking',
+  'tool/result',
 ]);
 
 /** 2026-12-27 Issue #1234：分支后 usage 事件判定（含排队中的用户 steering，排除清理/workspace 通知） */
 function isSideChatUsageEvent(event: LiriEvent): boolean {
   if (SIDE_CHAT_USAGE_EVENT_TYPES.has(event.type)) return true;
-  if (event.type !== "context/steering") return false;
+  if (event.type !== 'context/steering') return false;
   const data = (event.data ?? {}) as {
     status?: unknown;
     source?: unknown;
     inputId?: unknown;
   };
-  if (data.status === "canceled") return false;
-  if (data.source === "workspace") return false;
+  if (data.status === 'canceled') return false;
+  if (data.source === 'workspace') return false;
   if (
-    typeof data.inputId === "string" &&
-    data.inputId.startsWith("workspace_notice_")
+    typeof data.inputId === 'string' &&
+    data.inputId.startsWith('workspace_notice_')
   ) {
     return false;
   }
@@ -72,7 +72,7 @@ export function buildSideChatQueueCleanupEvents(
     (item) => item.status === SESSION_INPUT_STATUS.queued
   );
   return queued.map((item) => ({
-    type: "context/steering",
+    type: 'context/steering',
     data: {
       text: item.text,
       message: item.text,
@@ -80,9 +80,7 @@ export function buildSideChatQueueCleanupEvents(
       inputId: item.inputId,
       status: SESSION_INPUT_STATUS.canceled,
       createdAt: item.createdAt,
-      ...(item.idempotencyKey
-        ? { idempotencyKey: item.idempotencyKey }
-        : {}),
+      ...(item.idempotencyKey ? { idempotencyKey: item.idempotencyKey } : {}),
       ...(item.order !== undefined ? { order: item.order } : {}),
     },
   }));
@@ -98,7 +96,7 @@ export function buildSideChatTodoCleanupEvents(
   let latestTodo: LiriEvent | undefined;
   for (let i = prefixEvents.length - 1; i >= 0; i--) {
     const event = prefixEvents[i]!;
-    if (event.type === "assistant/todo") {
+    if (event.type === 'assistant/todo') {
       latestTodo = event;
       break;
     }
@@ -115,21 +113,22 @@ export function buildSideChatTodoCleanupEvents(
   const tasks = Array.isArray(data.taskCard?.tasks) ? data.taskCard.tasks : [];
   if (tasks.length === 0) return [];
   const title =
-    typeof data.taskCard?.title === "string" && data.taskCard.title.trim() !== ""
+    typeof data.taskCard?.title === 'string' &&
+    data.taskCard.title.trim() !== ''
       ? data.taskCard.title
-      : "任务";
+      : '任务';
   const planId =
-    typeof data.taskCard?.planId === "string" && data.taskCard.planId !== ""
+    typeof data.taskCard?.planId === 'string' && data.taskCard.planId !== ''
       ? data.taskCard.planId
       : undefined;
   return [
     {
-      type: "assistant/todo",
+      type: 'assistant/todo',
       data: {
-        action: "write",
+        action: 'write',
         taskCard: {
           title,
-          status: "done",
+          status: 'done',
           tasks: [],
           ...(planId ? { planId } : {}),
         },
@@ -160,9 +159,9 @@ export function nextSideChatTitle(params: {
   titlePrefix?: string;
 }): string {
   const prefix =
-    typeof params.titlePrefix === "string" && params.titlePrefix.trim() !== ""
+    typeof params.titlePrefix === 'string' && params.titlePrefix.trim() !== ''
       ? params.titlePrefix.trim()
-      : "侧边对话";
+      : '侧边对话';
   const count = params.sessions.filter((session) => {
     const meta = session.metadata as Record<string, unknown> | undefined;
     if (!meta) return false;

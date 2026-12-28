@@ -90,8 +90,7 @@ async function switchPlanWorkMode(
     } else {
       session.metadata.planArtifact = previousPlanArtifact;
     }
-    const message =
-      error instanceof Error ? error.message : String(error);
+    const message = error instanceof Error ? error.message : String(error);
     logger.error('切换 Plan/Do 模式持久化失败，已回滚', {
       sessionId: session.id,
       targetMode: mode,

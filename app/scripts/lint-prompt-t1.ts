@@ -34,7 +34,7 @@ const T1_PROTOCOL_FILES: ReadonlyArray<{ rel: string; reason: string }> = [
     reason: 'ToolInfo / schema 契约类型',
   },
   {
-    rel: 'src/tools/BaseTool.ts',
+    rel: '../packages/tool-base/src/tool-base/BaseTool.ts',
     reason: '工具 schema 生成（input_schema 字段名与结构）',
   },
 ];

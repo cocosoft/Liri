@@ -1,0 +1,36 @@
+/**
+ * 最早 preload：只依赖 Node 内置模块，同步设置临时数据根。
+ * 必须在任何 app/packages 模块（尤其是 ConfigManager）被 import 之前完成。
+ */
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const KEY = 'LIRI_HOME';
+const PREFIX = 'liri-test-home-';
+
+// 统一临时目录为真实路径（macOS `/var` → `/private/var`、Windows 8.3 短路径）。
+const rawTmp = tmpdir();
+try {
+  const canonicalTmp = realpathSync.native(rawTmp);
+  if (canonicalTmp !== rawTmp) {
+    process.env.TMPDIR = canonicalTmp;
+    process.env.TEMP = canonicalTmp;
+    process.env.TMP = canonicalTmp;
+  }
+} catch {
+  // @ignore-catch: 无法解析时沿用系统临时目录
+}
+
+const tempHome = mkdtempSync(join(tmpdir(), PREFIX));
+process.env[KEY] = tempHome;
+// 供隔离接线用例核对 preload 原始根（不受用例临时改写 LIRI_HOME 影响）。
+process.env.LIRI_TEST_PRELOAD_HOME = tempHome;
+
+process.on('exit', () => {
+  try {
+    rmSync(tempHome, { recursive: true, force: true });
+  } catch {
+    // @ignore-catch: 退出路径，清理失败无补救价值
+  }
+});

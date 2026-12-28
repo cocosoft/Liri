@@ -39,10 +39,6 @@ import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { beforeEach } from 'bun:test';
-import {
-  getUserDataDirOverride,
-  setUserDataDirOverride,
-} from '@openliri/infra/environment';
 
 const KEY = 'LIRI_HOME';
 const PREFIX = 'liri-test-home-';
@@ -88,9 +84,13 @@ function sweepStaleHomes(): void {
   }
 }
 
+// 临时根由最先执行的 setupPreloadEnv.ts 创建（不依赖 app 模块）。
 sweepStaleHomes();
 
-const tempHome = mkdtempSync(join(tmpdir(), PREFIX));
+const tempHome =
+  process.env.LIRI_TEST_PRELOAD_HOME?.trim() ||
+  mkdtempSync(join(tmpdir(), PREFIX));
+process.env.LIRI_TEST_PRELOAD_HOME = tempHome;
 
 // 2026-12-08 修复隔离失效：不再"已设则尊重"。
 // 真机 `session_mxene16h360a2fef4b`：开发机 `LIRI_HOME=C:\Users\csdnc\.pyapp`
@@ -98,7 +98,12 @@ const tempHome = mkdtempSync(join(tmpdir(), PREFIX));
 // 测试进程必须无条件指向临时 home；用例内部的显式临时目录（override /
 // LIRI_DATA_DIR）仍按原优先级生效。
 process.env[KEY] = tempHome;
+// 先设 LIRI_HOME 再加载 environment/config（避免静态导入链在设值前冻结 ConfigManager 路径）。
+const { getUserDataDirOverride, setUserDataDirOverride } =
+  await import('@openliri/infra/environment');
 resetRealOverride();
+// 提前构造 configManager 单例，避免并发/顺序导致其路径被后续用例的临时根污染。
+await import('@openliri/infra/config');
 
 beforeEach(() => {
   // 兜底：清掉被其他 preload / 前置用例设成真实根的 override；

@@ -1295,12 +1295,18 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
           const updatedAt = parseIndexDate(memoryData.updatedAt, createdAt);
           memoryData.createdAt = createdAt;
           memoryData.updatedAt = updatedAt;
-          if (memoryData.expiresAt !== undefined && memoryData.expiresAt !== null) {
+          if (
+            memoryData.expiresAt !== undefined &&
+            memoryData.expiresAt !== null
+          ) {
             const parsed = parseIndexOptionalDate(memoryData.expiresAt);
             if (parsed) memoryData.expiresAt = parsed;
             else delete memoryData.expiresAt;
           }
-          if (memoryData.verifiedAt !== undefined && memoryData.verifiedAt !== null) {
+          if (
+            memoryData.verifiedAt !== undefined &&
+            memoryData.verifiedAt !== null
+          ) {
             const parsed = parseIndexOptionalDate(memoryData.verifiedAt);
             if (parsed) memoryData.verifiedAt = parsed;
             else delete memoryData.verifiedAt;
@@ -1421,7 +1427,9 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
     const cachedVectorItems = scoredItems.filter(({ item }) => {
       if (prescreenedIds.has(item.id)) return false;
       const cached = this.vectorCache.get(item.id);
-      return !!cached && cached.model === currentModel && cached.vector.length > 0;
+      return (
+        !!cached && cached.model === currentModel && cached.vector.length > 0
+      );
     });
     const semanticItems = [...prescreenedItems, ...cachedVectorItems];
 

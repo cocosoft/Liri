@@ -213,9 +213,7 @@ export function wireChatFacades(host: FacadeWiringHost): void {
       return artifact;
     },
     getPlanArtifact(sessionId) {
-      const session = sessionId
-        ? host._chatSessions.get(sessionId)
-        : undefined;
+      const session = sessionId ? host._chatSessions.get(sessionId) : undefined;
       return resolvePlanArtifactFromMetadata(session?.metadata);
     },
   });
@@ -484,8 +482,7 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     getSessionPermissionMode: (sid) =>
       getSessionPermissionMode(host._chatSessions, sid),
     // 2026-12-28：会话工作模式（plan 只读边界）
-    getSessionWorkMode: (sid) =>
-      getSessionWorkMode(host._chatSessions, sid),
+    getSessionWorkMode: (sid) => getSessionWorkMode(host._chatSessions, sid),
     // 2026-12-19（P0 默认安全）：会话级沙箱权限位（缺省 ⇒ 全局配置）
     getSessionSandboxPermissionLevel: (sid) =>
       getSessionSandboxPermissionLevel(host._chatSessions, sid),

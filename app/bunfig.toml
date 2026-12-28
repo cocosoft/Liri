@@ -13,6 +13,7 @@ preload = [
   # 2026-12-29（#1843）：数据目录隔离必须**最先**执行 —— 后续 preload 可能在 import
   # 阶段触发 ConfigManager 单例构造（解析 config/snapshots 目录）并冻结到真实 ~/.pyapp；
   # 先设 LIRI_HOME 才能覆盖整个测试进程。
+  "./tests/setupPreloadEnv.ts",
   "./tests/setupIsolateDataDir.ts",
   "./tests/setupIsolateAgentStore.ts",
   "./tests/setupIsolateSecurityAudit.ts",

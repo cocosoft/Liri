@@ -6,10 +6,7 @@
  *   minLength / maxLength / minItems / maxItems / additionalProperties / description；
  * - 未支持的字段/类型在静态校验阶段 fail-loud（避免拼写错误静默失效）。
  */
-import type {
-  WorkflowOutputSchema,
-  WorkflowOutputSchemaType,
-} from './types';
+import type { WorkflowOutputSchema, WorkflowOutputSchemaType } from './types';
 
 const SUPPORTED_TYPES: ReadonlySet<string> = new Set([
   'object',
@@ -86,8 +83,7 @@ function jsonEqual(a: unknown, b: unknown): boolean {
       ka.length === kb.length &&
       ka.every(
         (k) =>
-          Object.prototype.hasOwnProperty.call(rb, k) &&
-          jsonEqual(ra[k], rb[k])
+          Object.prototype.hasOwnProperty.call(rb, k) && jsonEqual(ra[k], rb[k])
       )
     );
   }
@@ -163,7 +159,12 @@ export function validateWorkflowOutputSchemaDefinition(
       errors.push(`${path}.${key} 必须是有限数字`);
     }
   }
-  for (const key of ['minLength', 'maxLength', 'minItems', 'maxItems'] as const) {
+  for (const key of [
+    'minLength',
+    'maxLength',
+    'minItems',
+    'maxItems',
+  ] as const) {
     if (
       schema[key] !== undefined &&
       (!Number.isInteger(schema[key]) || (schema[key] as number) < 0)
@@ -229,16 +230,10 @@ export function validateWorkflowOutputValue(
   }
 
   if (Array.isArray(value)) {
-    if (
-      typeof schema.minItems === 'number' &&
-      value.length < schema.minItems
-    ) {
+    if (typeof schema.minItems === 'number' && value.length < schema.minItems) {
       return `${path}: must have length >= ${schema.minItems}`;
     }
-    if (
-      typeof schema.maxItems === 'number' &&
-      value.length > schema.maxItems
-    ) {
+    if (typeof schema.maxItems === 'number' && value.length > schema.maxItems) {
       return `${path}: must have length <= ${schema.maxItems}`;
     }
     if (schema.items) {

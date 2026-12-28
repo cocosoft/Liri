@@ -12,7 +12,8 @@ import {
 
 const artifact: PlanArtifact = {
   id: 'plan_1',
-  markdown: '# Plan\n\n## 目标\n1. do it\n## 范围\n- all\n## 关键决策与假设\n- none\n## 接口或数据变化\n- none\n## 测试与验收\n- test\n## 风险\n- none',
+  markdown:
+    '# Plan\n\n## 目标\n1. do it\n## 范围\n- all\n## 关键决策与假设\n- none\n## 接口或数据变化\n- none\n## 测试与验收\n- test\n## 风险\n- none',
   revision: 1,
   status: 'pending_review',
   submittedAt: 123,
@@ -58,12 +59,10 @@ describe('PlanTool action=submit（计划审阅）', () => {
       planContext
     );
     expect(result.success).not.toBe(false);
-    expect((result.data as { plan_artifact?: PlanArtifact }).plan_artifact).toEqual(
-      artifact
-    );
-    expect(calls).toEqual([
-      { sessionId: 'sess-plan', markdown: validPlan },
-    ]);
+    expect(
+      (result.data as { plan_artifact?: PlanArtifact }).plan_artifact
+    ).toEqual(artifact);
+    expect(calls).toEqual([{ sessionId: 'sess-plan', markdown: validPlan }]);
   });
 
   it('非 Plan 模式提交 ⇒ tool_error 且不调用处理器', async () => {

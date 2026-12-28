@@ -856,9 +856,7 @@ export class CompactionOrchestrator {
       attempt,
     });
     const result = await this.compact(getMessages(), ctx, {
-      ...(options?.preEvaluated
-        ? { preEvaluated: options.preEvaluated }
-        : {}),
+      ...(options?.preEvaluated ? { preEvaluated: options.preEvaluated } : {}),
       ...(options?.modelSummary !== undefined
         ? { modelSummary: options.modelSummary }
         : {}),

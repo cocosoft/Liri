@@ -417,9 +417,13 @@ export async function runWorkflowScheduler(
       raw = await provider.evaluateStep(input);
     } else if (spec) {
       // spec 存在（含 criteria）但没有任何评估器实现 ⇒ fail-closed
-      throw new Error('未提供评估器实现（evaluator/evaluateStep/评估工具均不可用）');
+      throw new Error(
+        '未提供评估器实现（evaluator/evaluateStep/评估工具均不可用）'
+      );
     } else {
-      throw new Error('未提供评估器实现（evaluator/evaluateStep/评估工具均不可用）');
+      throw new Error(
+        '未提供评估器实现（evaluator/evaluateStep/评估工具均不可用）'
+      );
     }
     const normalized = normalizeWorkflowEvaluationResult(raw);
     if (usage && !normalized.usage) normalized.usage = usage;
@@ -898,9 +902,7 @@ export async function runWorkflowScheduler(
           if (firstError === undefined) {
             firstError =
               res.error ??
-              (res.kind === 'cancelled'
-                ? '扇出项已取消'
-                : '扇出项执行失败');
+              (res.kind === 'cancelled' ? '扇出项已取消' : '扇出项执行失败');
           }
           // 保持索引对齐：被聚合策略容忍的失败项以 null 占位
           return null;
@@ -954,9 +956,7 @@ export async function runWorkflowScheduler(
       // 3.5) 评估器门（#1620）：对步骤输出调用统一 evaluator，不通过 ⇒ 步骤失败（fail-closed）
       if (step.evaluate !== undefined || step.evaluator !== undefined) {
         const evalStartedAt = Date.now();
-        const evalSpec = resolveEvaluatorSpec(
-          step.evaluate ?? step.evaluator
-        );
+        const evalSpec = resolveEvaluatorSpec(step.evaluate ?? step.evaluator);
         const criteria = mergeCriteria(step.criteria, evalSpec?.criteria);
         const evalIterations: WorkflowStepIterationInfo[] = [];
         let evaluation: WorkflowStepEvaluationResult;
@@ -1051,8 +1051,7 @@ export async function runWorkflowScheduler(
             error: reason,
             attempts: result.attempts,
             iterations: evalIterations,
-            stopReason:
-              evaluation.decision === 'unknown' ? 'error' : undefined,
+            stopReason: evaluation.decision === 'unknown' ? 'error' : undefined,
           });
           if (step.onError !== 'continue') {
             hardFailure = true;

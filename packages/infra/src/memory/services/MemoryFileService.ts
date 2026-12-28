@@ -60,7 +60,10 @@ export function logMemoryDirCounts(
 }
 
 /** GitHub #310：记忆文件名安全校验（拒绝绝对路径/穿越/分隔符），并二次确认落在 memoryDir 内 */
-function resolveSafeMemoryFilePath(memoryDir: string, filename: string): string {
+function resolveSafeMemoryFilePath(
+  memoryDir: string,
+  filename: string
+): string {
   if (
     !filename ||
     filename.includes('\0') ||
@@ -277,7 +280,8 @@ export async function listMemoryFiles(memoryDir: string): Promise<
           } catch (parseErr) {
             logger.debug('跳过 frontmatter 非法的记忆文件', {
               filename: dirent.name,
-              error: parseErr instanceof Error ? parseErr.message : String(parseErr),
+              error:
+                parseErr instanceof Error ? parseErr.message : String(parseErr),
             });
             continue;
           }

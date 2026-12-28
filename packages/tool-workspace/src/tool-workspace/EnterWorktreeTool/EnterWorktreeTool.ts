@@ -189,7 +189,9 @@ export class EnterWorktreeTool extends BaseTool<
         const worktreePath = resultData?.worktree_path as string;
         const branch = resultData?.branch as string;
         const baseCommit = resultData?.base_commit as string | undefined;
-        const repositoryRoot = resultData?.repository_root as string | undefined;
+        const repositoryRoot = resultData?.repository_root as
+          | string
+          | undefined;
         // Phase 1.2：创建成功后切换当前会话工作目录（由执行链路注入回调）。
         if (typeof context.updateSessionWorkspace === 'function') {
           const switched = await context.updateSessionWorkspace(worktreePath);

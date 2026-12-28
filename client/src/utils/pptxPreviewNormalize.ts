@@ -1721,12 +1721,11 @@ export async function inlinePptxBlobImages(svg: string): Promise<string> {
     blobUrls.map(async (url): Promise<readonly [string, string] | null> => {
       try {
         const blob = await (await fetch(url)).blob();
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = () => reject(reader.error);
-          reader.readAsDataURL(blob);
-        });
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let binary = "";
+        for (const byte of bytes) binary += String.fromCharCode(byte);
+        const mime = blob.type || "application/octet-stream";
+        const dataUrl = `data:${mime};base64,${btoa(binary)}`;
         return [url, dataUrl] as const;
       } catch {
         // @ignore-catch — 单张图片内联失败保留原地址，不阻塞整页预览

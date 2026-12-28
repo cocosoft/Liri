@@ -21,10 +21,7 @@
 import type { PermissionDenyInfo } from './types/PermissionDecision';
 import type { PermissionMode } from './PermissionMode';
 import type { WorkMode } from '../utils/contracts/workMode';
-import {
-  checkPlanModeToolAccess,
-  type PlanModeToolLike,
-} from './planModeGate';
+import { checkPlanModeToolAccess, type PlanModeToolLike } from './planModeGate';
 
 /** 工具授权上下文（与 `PermissionManager.checkPermissionForTool` 的 `context` 同构） */
 export interface ToolAuthorizeContext {

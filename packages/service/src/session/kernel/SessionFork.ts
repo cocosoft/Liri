@@ -28,7 +28,7 @@ export interface KernelForkSyntheticCloser {
 
 /** 2026-12-27 Issue #63/#74：fork 后追加的清理事件（不计入 copied，仅追加到子日志尾） */
 export interface KernelForkPostSeedEvent {
-  type: "context/steering" | "assistant/todo";
+  type: 'context/steering' | 'assistant/todo';
   data: Record<string, unknown>;
 }
 
@@ -151,7 +151,7 @@ export async function seedKernelFork(
   childId: string,
   prefixEvents: readonly LiriEvent[],
   syntheticClosers: readonly KernelForkSyntheticCloser[] = [],
-  postSeedEvents: readonly KernelForkPostSeedEvent[] = [],
+  postSeedEvents: readonly KernelForkPostSeedEvent[] = []
 ): Promise<KernelForkSeedResult> {
   try {
     const reader = await port.openReadOnly(childId);

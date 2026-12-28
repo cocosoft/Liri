@@ -1,12 +1,12 @@
 /**
  * 2026-12-27 Issue #?：legacy 事件读取分页（limit>10000 时避免 EventLogStorage.read 静默截断）。
  */
-import type { LiriEvent } from "../types/events";
+import type { LiriEvent } from '../types/events';
 
 export interface EventReadQuery {
   fromSeq?: number;
   toSeq?: number;
-  types?: LiriEvent["type"][];
+  types?: LiriEvent['type'][];
   limit?: number;
 }
 
@@ -16,7 +16,8 @@ export async function readEventsPaged(
   pageSize: number = 10000
 ): Promise<LiriEvent[]> {
   const requested = query?.limit ?? 1000;
-  const effectivePage = Number.isInteger(pageSize) && pageSize > 0 ? pageSize : 10000;
+  const effectivePage =
+    Number.isInteger(pageSize) && pageSize > 0 ? pageSize : 10000;
   if (requested <= effectivePage) return read(query);
 
   const events: LiriEvent[] = [];

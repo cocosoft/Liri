@@ -249,10 +249,7 @@ export async function saveMemoryObservabilitySnapshot(
   alertSink?: MemoryObservabilityAlertSink | null
 ): Promise<void> {
   try {
-    await writeFileAtomic(
-      filePath,
-      JSON.stringify(snapshot, null, 2) + '\n'
-    );
+    await writeFileAtomic(filePath, JSON.stringify(snapshot, null, 2) + '\n');
   } catch (err) {
     logger.warn('记忆可观测快照保存失败', {
       filePath,

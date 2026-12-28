@@ -63,8 +63,7 @@ export function validatePlanArtifactMarkdown(
     return {
       ok: false,
       missing: [],
-      message:
-        'plan must start with a markdown heading (#) for submit action',
+      message: 'plan must start with a markdown heading (#) for submit action',
     };
   }
   const headings: string[] = [];

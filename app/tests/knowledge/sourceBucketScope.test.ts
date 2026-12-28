@@ -1,7 +1,14 @@
 /**
  * Issue #118：sources 桶与 knowledge_search 原文块补充结果必须遵守 domain/base 过滤。
  */
-import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -77,6 +84,15 @@ beforeEach(() => {
   mkdirSync(join(knowledgeRoot, 'default', 'raw'), { recursive: true });
   mkdirSync(join(knowledgeRoot, 'other', 'raw'), { recursive: true });
   process.env.LIRI_DATA_DIR = dataDir;
+});
+
+afterEach(() => {
+  setUserDataDirOverride(previousOverride);
+  try {
+    rmSync(home, { recursive: true, force: true });
+  } catch {
+    // Windows 临时目录句柄释放滞后时交给系统清理
+  }
 });
 
 afterAll(() => {

@@ -1,7 +1,14 @@
-import { getLocalSession } from './services/ChatHelper';import { type RecoveryReport, type YieldRecoveryStats } from '@modules/session';import type { LiriEventData } from '@modules/session/types/events';
+import { getLocalSession } from './services/ChatHelper';
+import { type RecoveryReport, type YieldRecoveryStats } from '@modules/session';
+import type { LiriEventData } from '@modules/session/types/events';
 import { runManualCompactionForHost } from './services/manualCompaction.js';
 import type { ManualCompactionHost } from './services/manualCompaction.js';
-import { recordChatResponseUsage as recordChatResponseUsageImpl } from './manager/usageAccounting';import type { Message, SendMessageOptions, StreamMessageOptions } from '@modules/session/types/message.js';
+import { recordChatResponseUsage as recordChatResponseUsageImpl } from './manager/usageAccounting';
+import type {
+  Message,
+  SendMessageOptions,
+  StreamMessageOptions,
+} from '@modules/session/types/message.js';
 import type {
   ChatSession,
   CreateSessionParams,
@@ -10,7 +17,8 @@ import type {
   ToolCall,
   ToolResult,
   ToolIntegration,
-} from '@modules/session/types/tool.js';import { MessageService } from './services/MessageService.js';
+} from '@modules/session/types/tool.js';
+import { MessageService } from './services/MessageService.js';
 import { eventNotificationService } from './services/EventNotificationService.js';
 import { ToolAwareClient } from '@modules/ai';
 import type { IToolExecutor } from '@modules/ai';
@@ -24,11 +32,14 @@ import { executeStepPrompt } from './manager/stepExecution';
 import { extractMemoryFromChat as extractMemoryFromChatImpl } from './manager/memoryExtract';
 import { getClientForModel as getClientForModelImpl } from './manager/modelClient';
 import { createSessionManagerFacade } from './manager/sessionManagerFacade';
-import { createStreamPipelineFor } from './manager/streamPipelineFactory';import type { ParsedToolCall } from '@modules/ai';import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
+import { createStreamPipelineFor } from './manager/streamPipelineFactory';
+import type { ParsedToolCall } from '@modules/ai';
+import type { ChatStreamChunk } from '@modules/runtime/api/CoreAPI.js';
 import { QueryEngine, createQueryEngine } from '@modules/query';
 import type { YieldRegistry, YieldWaitingStore } from '@modules/session/yield';
 import type { SettlementOutbox } from './yield/SettlementOutbox';
-import { StreamPipeline } from './pipeline/StreamPipeline.js';import { SessionGateway } from '@modules/session';
+import { StreamPipeline } from './pipeline/StreamPipeline.js';
+import { SessionGateway } from '@modules/session';
 import {
   AppError,
   ErrorCategory,
@@ -156,7 +167,7 @@ export abstract class ChatManagerDelegateBase extends ChatManagerStateBase {
     return this._pdcaLaunch.escalateViaBareSession(params);
   }
 
- /** D3：运行中长任务信号 ⇒ 升级入口（U-22/S1 外移；闸门与动作见 `manager/pdcaLaunch.ts`） */
+  /** D3：运行中长任务信号 ⇒ 升级入口（U-22/S1 外移；闸门与动作见 `manager/pdcaLaunch.ts`） */
   async onLongTaskSignal(
     session: ChatSession,
     fact: { pendingTodoCount: number; consumedTurns: number }
@@ -212,7 +223,7 @@ export abstract class ChatManagerDelegateBase extends ChatManagerStateBase {
     });
   }
 
- /** P0: 自动建项目（U-22/S1 外移；实现在 `manager/pdcaLaunch.ts`，行为/返回值不变） */
+  /** P0: 自动建项目（U-22/S1 外移；实现在 `manager/pdcaLaunch.ts`，行为/返回值不变） */
   protected async _autoCreateProject(
     session: ChatSession,
     workspaceId: string | undefined,

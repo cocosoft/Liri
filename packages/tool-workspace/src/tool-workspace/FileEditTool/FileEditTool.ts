@@ -349,9 +349,10 @@ export class FileEditTool extends BaseTool {
   ];
 
   override validateInput(input: unknown): ToolValidationResult {
-    const record = (
-      input && typeof input === 'object' ? input : {}
-    ) as Record<string, unknown>;
+    const record = (input && typeof input === 'object' ? input : {}) as Record<
+      string,
+      unknown
+    >;
     const patch = record.patch;
     const hasPatch = typeof patch === 'string' && patch.trim().length > 0;
     const hasOld =
@@ -361,8 +362,7 @@ export class FileEditTool extends BaseTool {
       if (record.old_string !== undefined || record.new_string !== undefined) {
         return {
           result: false,
-          message:
-            'Provide either patch or old_string/new_string (not both)',
+          message: 'Provide either patch or old_string/new_string (not both)',
           errorCode: 1,
         };
       }

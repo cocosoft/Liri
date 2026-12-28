@@ -1081,8 +1081,10 @@ export class SessionMessagesRead {
       // 直查 inbox_items.session_id（而非 JOIN session_inbox_map）：
       // Web 提交的审批项无 channelSessionId 不写 map 表，getBySession 会漏掉。
       // 2026-12-26（Phase 18）：走 InboxManager 审批快照缓存（写入版本 + 5s TTL 失效）。
-      const { pending: pendingItems } =
-        await inboxManager.getApprovalSnapshot(sessionId, false);
+      const { pending: pendingItems } = await inboxManager.getApprovalSnapshot(
+        sessionId,
+        false
+      );
       // 2026-12-26：无 pending 且消息无审批表面 ⇒ 跳过 recent 查询（多数普通消息读取省一次 DB 扫）
       const recentItems =
         pendingItems.length > 0 || messagesHaveApprovalSurface(messages)

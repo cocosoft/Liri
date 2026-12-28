@@ -194,7 +194,8 @@ async function produceExportPdfSource(
   // 生产路径（未注入测试替身）且未安装 LibreOffice/Kit：Windows 且为 docx/doc 时回退 Word COM
   const wordComAllowed =
     options.wordComRunner !== undefined ||
-    (options.sofficePath === undefined &&
+    (process.platform === 'win32' &&
+      options.sofficePath === undefined &&
       options.runner === undefined &&
       options.kit === undefined &&
       options.kitRunner === undefined);

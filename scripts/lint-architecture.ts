@@ -5069,8 +5069,7 @@ function evaluateDynamicCrossLayer(
       severity: 'error',
       file: DYNAMIC_CROSS_LAYER_BASELINE_REL,
       message: '动态跨层基线缺少合法 expiresAt（YYYY-MM-DD，fail-closed）',
-      suggestion:
-        '修复基线 expiresAt 或 --update-dynamic-cross-layer 重新生成',
+      suggestion: '修复基线 expiresAt 或 --update-dynamic-cross-layer 重新生成',
     });
   } else if (baseline.expiresAt < today) {
     violations.push({
@@ -5213,9 +5212,7 @@ async function main(): Promise<void> {
     };
     const reason = (readArg('--reason') ?? '').trim();
     if (!reason) {
-      console.error(
-        '❌ --update-dynamic-cross-layer 必须带 --reason "<理由>"'
-      );
+      console.error('❌ --update-dynamic-cross-layer 必须带 --reason "<理由>"');
       process.exit(2);
     }
     let expiresAt = readArg('--expires');
@@ -5241,7 +5238,9 @@ async function main(): Promise<void> {
     );
     process.exit(0);
   }
-  violations.push(...evaluateDynamicCrossLayer(projectDir, dynamicCrossLayerRefs));
+  violations.push(
+    ...evaluateDynamicCrossLayer(projectDir, dynamicCrossLayerRefs)
+  );
   // P0-5: 前端高频路径 store 订阅检查（独立扫描 client/src，不并入 app/src 扫描集）
   violations.push(...checkFrontendStoreSubscription(projectDir));
   // R13-001（2026-12-09，工具层拆包扫尾 P5）：app/src/tools 只允许装配 / 执行基础设施

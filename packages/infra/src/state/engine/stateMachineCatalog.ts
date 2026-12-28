@@ -733,7 +733,8 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
     audit: {
       mode: 'session-event',
       event: 'plan/artifact',
-      evidence: 'app/src/chat/manager/facadeWiring.ts#registerPlanReviewHandler',
+      evidence:
+        'app/src/chat/manager/facadeWiring.ts#registerPlanReviewHandler',
     },
     note: '计划产物存于会话 metadata.planArtifact；nextPlanArtifactSubmission 可重开 pending_review ⇒ 无绝对终态。转移函数：nextPlanArtifactSubmission / applyPlanArtifactApproval / requestPlanArtifactRevision / rejectPlanArtifact。',
   },
@@ -768,7 +769,7 @@ export const BOUNDARY_STATE_MACHINES: readonly {
   {
     id: 'goalSettlementStatus',
     title: 'GoalRunSettlement.status（批次落定结果）',
-    sourceFile: 'app/src/tasks/goal/goalSettlementTypes.ts',
+    sourceFile: 'packages/tasks/src/tasks/goal/goalSettlementTypes.ts',
     reason:
       '**不同粒度**（单次 run 的落定结果，5 值）≠ `TaskGoalStatus`（目标生命周期，6 值）⇒ 不合并。',
   },

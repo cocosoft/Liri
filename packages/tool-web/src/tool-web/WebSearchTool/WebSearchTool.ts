@@ -1729,4 +1729,3 @@ export interface WebSearchResult {
 export function createWebSearchTool(): WebSearchTool {
   return new WebSearchTool();
 }
-

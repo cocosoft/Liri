@@ -51,6 +51,8 @@ describe('readMemory 缓存签名竞态（#874）', () => {
         resolve(first) === resolve(target)
       ) {
         firstTargetRead = false;
+        // 等过 Windows 文件时间戳刷新粒度，确保外部写入的签名可见。
+        await new Promise((resolve) => setTimeout(resolve, 50));
         writeFileSync(target, memFile('race', 'v2'), 'utf-8');
       }
       return result as never;

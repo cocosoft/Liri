@@ -82,9 +82,10 @@ function isFiniteNonNegativeNumber(value: unknown): value is number {
 /**
  * 从原始 JSON 解析基线并校验结构（fail-closed）。
  */
-export function parseHealthBaseline(
-  raw: string
-): { baseline: HealthBaseline | null; error: string | null } {
+export function parseHealthBaseline(raw: string): {
+  baseline: HealthBaseline | null;
+  error: string | null;
+} {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -175,7 +176,9 @@ export function compareHealthMetrics(
       continue;
     }
     if (!isFiniteNonNegativeNumber(expected)) {
-      violations.push(`基线健康度指标 metrics.${key} 非法：${String(expected)}`);
+      violations.push(
+        `基线健康度指标 metrics.${key} 非法：${String(expected)}`
+      );
       continue;
     }
     if (current > expected) {

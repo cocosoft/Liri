@@ -239,7 +239,8 @@ export async function searchMemory(
         try {
           const mm = await resolveSession();
           const ctx = mm.getMemoryContext(sessionId);
-          if (ctx) hits.push({ content: ctx, timestamp: '', source: 'session' });
+          if (ctx)
+            hits.push({ content: ctx, timestamp: '', source: 'session' });
         } catch (err) {
           fallbackReasons.push('session-search-failed');
           logger.warn('会话记忆上下文读取失败', {
@@ -452,11 +453,11 @@ export async function advancedSearchMemories(
     options.sortBy === 'createdAt' || options.sortBy === 'updatedAt';
   const hasPostFilters = Boolean(
     (options.tags?.length ?? 0) > 0 ||
-      options.type ||
-      options.startDate ||
-      options.endDate ||
-      options.priority ||
-      needsGlobalSort
+    options.type ||
+    options.startDate ||
+    options.endDate ||
+    options.priority ||
+    needsGlobalSort
   );
   const overFetch = hasPostFilters ? limit * 3 : limit;
   let memories: Memory[];

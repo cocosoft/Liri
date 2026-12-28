@@ -749,8 +749,8 @@
 {"id":"TOOLGOV-D5","k":"notes","i":3,"c":"interface 无方法体，见方案修正 3）+ 随 `getInfo()` 暴露（可观测），`sandboxLevel==='execution'` ⇒ `execute`；④ **棘轮门禁** `lint:tool-schema`（新 npm script）：判据抽纯函数 `findToolsMissingCapability()`；存量缺显式声明（基线"}
 {"id":"TOOLGOV-D5","k":"notes","i":4,"c":" `.trae/architecture/tool-capability-baseline.json`，62 项）仅 **WARN**，**不在基线内**的新工具缺声明 ⇒ **ERROR**；IO/解析异常**捕获** + **双语**信息（禁裸异常）；`--update-baseline` 刷新基线；⑤ 测试 9 例（派生口径 / 未声明保守 / "}
 {"id":"TOOLGOV-D5","k":"notes","i":5,"c":"executesCode 覆盖 / 显式 sandbox 优先 / tags=write ⇒ medium / BaseTool 集成 / sandboxLevel=execution ⇒ execute / 判据负向夹具 ×2）。e2eVerified=false。"}
-{"id":"TOOLGOV-D5","k":"code#0","i":0,"c":"app/src/tools/toolCapability.ts"}
-{"id":"TOOLGOV-D5","k":"code#1","i":0,"c":"app/src/tools/BaseTool.ts"}
+{"id":"TOOLGOV-D5","k":"code#0","i":0,"c":"packages/tool-base/src/tool-base/toolCapability.ts"}
+{"id":"TOOLGOV-D5","k":"code#1","i":0,"c":"packages/tool-base/src/tool-base/BaseTool.ts"}
 {"id":"TOOLGOV-D5","k":"code#2","i":0,"c":"packages/infra/src/utils/toolContract/Tool.ts"}
 {"id":"TOOLGOV-D5","k":"code#3","i":0,"c":"app/scripts/lint-tool-schema.ts"}
 {"id":"TOOLGOV-D5","k":"code#4","i":0,"c":"app/package.json"}
@@ -844,7 +844,7 @@
 {"id":"TOOLGOV-G18","k":"code#3","i":0,"c":"packages/tool-runtime/src/tool-runtime/bash/bashSecurityGate.ts"}
 {"id":"TOOLGOV-G18","k":"code#4","i":0,"c":"app/src/tools/ToolFactory.ts"}
 {"id":"TOOLGOV-G18","k":"code#5","i":0,"c":"app/src/tools/factories/kairosNotificationFactories.ts"}
-{"id":"TOOLGOV-G18","k":"code#6","i":0,"c":"app/src/tools/factories/toolCreationGuard.ts"}
+{"id":"TOOLGOV-G18","k":"code#6","i":0,"c":"app/src/tools/factories/builtinToolRegistry.ts"}
 {"id":"TOOLGOV-G18","k":"code#7","i":0,"c":"app/src/tools/factories/builtinToolRegistry.ts"}
 {"id":"TOOLGOV-G18","k":"code#8","i":0,"c":"app/src/tools/utils/ToolManagerUtils.ts"}
 {"id":"TOOLGOV-G18","k":"code#9","i":0,"c":"app/src/chat/orchestrator/streamMessageToolSelectionFlow.ts"}
@@ -1232,9 +1232,9 @@
 {"id":"TOOLGOV-SIDECAR-S1","k":"notes","i":8,"c":"`version:check` 全绿。**⚠️ 与定案稿 §4 阶段 1 验收的差异（如实）**：定案稿写「开关开 ⇒ `lsp` 工具**经侧车返回结果**」，而 **S1 仅骨架** ⇒ 开关开时侧车分支 **fail-closed 返回 `null`**（**不**回落内置「每次 spawn」，规避**静默双轨**）；工具面真接线属 **S2（"}
 {"id":"TOOLGOV-SIDECAR-S1","k":"notes","i":9,"c":"T2.2/T2.3）** 尚未做 ⇒ 本条目 `e2eVerified=false`（仅有骨架的进程级探测：真实 spawn → 握手 → 诚实回 `NOT_IMPLEMENTED` → stop，**不**等价于「工具面端到端」）。**另注**：`app/src/lsp/**`、`tools/lsp/**` 本次**未删未改**（CD07 保护），仅取证。"}
 {"id":"TOOLGOV-SIDECAR-S1","k":"code#0","i":0,"c":"packages/kernel/src/core/featureFlags.ts"}
-{"id":"TOOLGOV-SIDECAR-S1","k":"code#1","i":0,"c":"app/src/tools/sidecar/ToolSidecarSupervisor.ts"}
-{"id":"TOOLGOV-SIDECAR-S1","k":"code#2","i":0,"c":"app/src/tools/sidecar/lspSidecar.ts"}
-{"id":"TOOLGOV-SIDECAR-S1","k":"code#3","i":0,"c":"app/src/tools/sidecar/toolSidecarLifecycle.ts"}
+{"id":"TOOLGOV-SIDECAR-S1","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/ToolSidecarSupervisor.ts"}
+{"id":"TOOLGOV-SIDECAR-S1","k":"code#2","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/lspSidecar.ts"}
+{"id":"TOOLGOV-SIDECAR-S1","k":"code#3","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/toolSidecarLifecycle.ts"}
 {"id":"TOOLGOV-SIDECAR-S1","k":"code#4","i":0,"c":"app/src/tools/utils/ToolManagerUtils.ts"}
 {"id":"TOOLGOV-SIDECAR-S1","k":"tests#0","i":0,"c":"app/tests/tools/sidecar/toolSidecarSupervisor.test.ts"}
 {"id":"TOOLGOV-SIDECAR-S1","k":"tests#1","i":0,"c":"app/tests/tools/sidecar/lspSidecarFrames.test.ts"}
@@ -1256,9 +1256,9 @@
 {"id":"TOOLGOV-SIDECAR-S2","k":"notes","i":10,"c":"typescript-language-server`，S0/T0.1 已实证）⇒ 仅以**真实 spawn 的假 LS** 打通进程管道，真实 hover/definition **语义**未验证 ⇒ `e2eVerified=false`；② **轨 B（`app/src/lsp/**`）未收敛、轨 A（`tools/lsp/**`）未触碰**（"}
 {"id":"TOOLGOV-SIDECAR-S2","k":"notes","i":11,"c":"Option A；`resolveLanguageServerCommand()` 是对轨 A `getServerConfig`（private）的**最小复刻**，CS01 权衡已如实记录）；③ **LS 崩溃自动恢复/退避、取消下传（`notify: cancel`）未接线**（属 S3）；④ **同源门禁（S4/T1-11）未做**（当前经内置 "}
 {"id":"TOOLGOV-SIDECAR-S2","k":"notes","i":12,"c":"loader 同一装配链进入同一 ToolRegistry ⇒ PathGuard/结果上限沿用，但 MCP 同源注册与 Landlock 显式声明待 S4）。"}
-{"id":"TOOLGOV-SIDECAR-S2","k":"code#0","i":0,"c":"app/src/tools/sidecar/lspConnection.ts"}
+{"id":"TOOLGOV-SIDECAR-S2","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/lspConnection.ts"}
 {"id":"TOOLGOV-SIDECAR-S2","k":"code#1","i":0,"c":"app/src/tools/sidecar/SidecarLspTool.ts"}
-{"id":"TOOLGOV-SIDECAR-S2","k":"code#2","i":0,"c":"app/src/tools/sidecar/lspSidecar.ts"}
+{"id":"TOOLGOV-SIDECAR-S2","k":"code#2","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/lspSidecar.ts"}
 {"id":"TOOLGOV-SIDECAR-S2","k":"code#3","i":0,"c":"app/src/tools/utils/ToolManagerUtils.ts"}
 {"id":"TOOLGOV-SIDECAR-S2","k":"tests#0","i":0,"c":"app/tests/tools/sidecar/lspSidecarMethods.test.ts"}
 {"id":"TOOLGOV-SIDECAR-S2","k":"tests#1","i":0,"c":"app/tests/tools/sidecar/sidecarLspTool.test.ts"}
@@ -1279,9 +1279,9 @@
 {"id":"TOOLGOV-SIDECAR-S3","k":"notes","i":8,"c":"typescript-language-server` 的语义端到端仍未验证**（本机未安装，同 S0/S2）⇒ 以假 LS 打通进程管道；② 取消为 **best-effort**（侧车已崩时 `notify` 静默无写，本地结算不受影响）；③ 进入 `fatal` 态后请求立即 fail-closed（不可用即报错，不伪造成功）；④ 崩溃后旧子进程 `"}
 {"id":"TOOLGOV-SIDECAR-S3","k":"notes","i":9,"c":"readline` 监听器未显式解绑（进程已死、无泄漏面，保持最小手术未扩改）。"}
 {"id":"TOOLGOV-SIDECAR-S3","k":"code#0","i":0,"c":"app/src/tools/sidecar/SidecarLspTool.ts"}
-{"id":"TOOLGOV-SIDECAR-S3","k":"code#1","i":0,"c":"app/src/tools/sidecar/ToolSidecarSupervisor.ts"}
-{"id":"TOOLGOV-SIDECAR-S3","k":"code#2","i":0,"c":"app/src/tools/sidecar/lspSidecar.ts"}
-{"id":"TOOLGOV-SIDECAR-S3","k":"code#3","i":0,"c":"app/src/tools/sidecar/lspConnection.ts"}
+{"id":"TOOLGOV-SIDECAR-S3","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/ToolSidecarSupervisor.ts"}
+{"id":"TOOLGOV-SIDECAR-S3","k":"code#2","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/lspSidecar.ts"}
+{"id":"TOOLGOV-SIDECAR-S3","k":"code#3","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/lspConnection.ts"}
 {"id":"TOOLGOV-SIDECAR-S3","k":"tests#0","i":0,"c":"app/tests/tools/sidecar/sidecarCrashCancel.test.ts"}
 {"id":"TOOLGOV-SIDECAR-S3","k":"tests#1","i":0,"c":"app/tests/tools/fixtures/fakeLspMethodsServer.js"}
 {"id":"TOOLGOV-SIDECAR-S3","k":"changelog#0","i":0,"c":"CHANGELOG.md"}
@@ -1322,9 +1322,9 @@
 {"id":"TOOLGOV-SIDECAR-S5","k":"notes","i":11,"c":"通到「模型缺失」的结构化错误）；② **无 >20MB 真图夹具** ⇒ 以 161KB 噪声图 + 缩小 `maxBytes` 触发**同一路径**做「尺寸+格式+字节级」等价验证（属计划**允许的退化**）；③ 侧车 `media.analyze` **仅覆盖 3 项**，其余显式 fail-closed（符合要求，非缺陷）；④ 本片**只做受管 + 双"}
 {"id":"TOOLGOV-SIDECAR-S5","k":"notes","i":12,"c":"跑，未摘未删** `ai/python/**`（CD05/CD06/CD07 合规）；⑤ `TOOL_SIDECAR_MEDIA` **仍默认关** ⇒ 生产零行为变更。"}
 {"id":"TOOLGOV-SIDECAR-S5","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/mediaSidecar.ts"}
-{"id":"TOOLGOV-SIDECAR-S5","k":"code#1","i":0,"c":"app/src/tools/sidecar/mediaSidecarLifecycle.ts"}
-{"id":"TOOLGOV-SIDECAR-S5","k":"code#2","i":0,"c":"app/src/tools/sidecar/mediaCapabilities.ts"}
-{"id":"TOOLGOV-SIDECAR-S5","k":"code#3","i":0,"c":"app/src/tools/sidecar/SidecarMediaAnalyzer.ts"}
+{"id":"TOOLGOV-SIDECAR-S5","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/mediaSidecarLifecycle.ts"}
+{"id":"TOOLGOV-SIDECAR-S5","k":"code#2","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/mediaCapabilities.ts"}
+{"id":"TOOLGOV-SIDECAR-S5","k":"code#3","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/SidecarMediaAnalyzer.ts"}
 {"id":"TOOLGOV-SIDECAR-S5","k":"code#4","i":0,"c":"packages/tool-media/src/tool-media/ImageAnalysisTool.ts"}
 {"id":"TOOLGOV-SIDECAR-S5","k":"code#5","i":0,"c":"packages/tool-media/src/tool-media/ImageGenerateTool/ImageInputRouter.ts"}
 {"id":"TOOLGOV-SIDECAR-S5","k":"tests#0","i":0,"c":"app/tests/tools/sidecar/mediaSidecarLifecycle.test.ts"}
@@ -1843,8 +1843,8 @@
 {"id":"TOOLGOV-TG2-B2-JOB-HOST","k":"notes","i":8,"c":"error**（5 条**既有** warning 未增）；`lint:fn-size` / `lint:complexity` **未增长**（≥40 仍 75）。**如实边界**：① **`kind='tool-job'` 挂起点** 与 ② **worker 侧作业模式** **均已由 C₂ 落地**（见 `"}
 {"id":"TOOLGOV-TG2-B2-JOB-HOST","k":"notes","i":9,"c":"TOOLGOV-TG2-C2-JOB-SUSPEND`）⇒ `submitJob()` 已有**生产调用方**（L2 作业端口；受 `TOOL_SIDECAR_MEDIA && TOOL_JOB_SUSPEND` **双开关**门控 ⇒ **默认零行为变更**）；③ C 片端到端（= 原文验收）**已达成**（C₁ 跨进程 oracle + C₂ 挂起续跑，"}
 {"id":"TOOLGOV-TG2-B2-JOB-HOST","k":"notes","i":10,"c":"见 `TOOLGOV-TG2-C1-E2E-ORACLE` / `TOOLGOV-TG2-C2-JOB-SUSPEND`）；④ 本条自身证据停在**单元级**（`e2eVerified=false` —— 端到端证据登记于上述两条，不在本条重复计数）。"}
-{"id":"TOOLGOV-TG2-B2-JOB-HOST","k":"code#0","i":0,"c":"app/src/tools/sidecar/sidecarJobs.ts"}
-{"id":"TOOLGOV-TG2-B2-JOB-HOST","k":"code#1","i":0,"c":"app/src/tools/sidecar/ToolSidecarSupervisor.ts"}
+{"id":"TOOLGOV-TG2-B2-JOB-HOST","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/sidecarJobs.ts"}
+{"id":"TOOLGOV-TG2-B2-JOB-HOST","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/ToolSidecarSupervisor.ts"}
 {"id":"TOOLGOV-TG2-B2-JOB-HOST","k":"tests#0","i":0,"c":"app/tests/tools/sidecarJobRegistry.test.ts"}
 {"id":"TOOLGOV-TG2-B2-JOB-HOST","k":"changelog#0","i":0,"c":"CHANGELOG.md"}
 {"id":"TOOLGOV-TG2-C2-JOB-SUSPEND","k":"title","i":0,"c":"T1-2② **C₂ 片**：侧车**作业挂起**「**提交 → 挂起 → 完成 → 续跑**」（`kind='tool-job'` 挂点 + 媒体侧车 **worker 作业模式** + **L2 作业端口** + **core SPI 接线**；**原文验收达成**）"}
@@ -1874,7 +1874,7 @@
 {"id":"TOOLGOV-TG2-C2-JOB-SUSPEND","k":"code#0","i":0,"c":"packages/query/src/query/toolJobSuspend.ts"}
 {"id":"TOOLGOV-TG2-C2-JOB-SUSPEND","k":"code#1","i":0,"c":"packages/kernel/src/core/spi/ToolJobSuspendService.ts"}
 {"id":"TOOLGOV-TG2-C2-JOB-SUSPEND","k":"code#2","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/mediaSidecar.ts"}
-{"id":"TOOLGOV-TG2-C2-JOB-SUSPEND","k":"code#3","i":0,"c":"app/src/tools/sidecar/SidecarMediaAnalyzer.ts"}
+{"id":"TOOLGOV-TG2-C2-JOB-SUSPEND","k":"code#3","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/SidecarMediaAnalyzer.ts"}
 {"id":"TOOLGOV-TG2-C2-JOB-SUSPEND","k":"code#4","i":0,"c":"packages/tool-media/src/tool-media/ImageAnalysisTool.ts"}
 {"id":"TOOLGOV-TG2-C2-JOB-SUSPEND","k":"code#5","i":0,"c":"app/src/entrypoints/spiWiring.ts"}
 {"id":"TOOLGOV-TG2-C2-JOB-SUSPEND","k":"code#6","i":0,"c":"packages/query/src/query/budgetSuspend.ts"}
@@ -3136,7 +3136,7 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"notes","i":9,"c":"pass / 0 fail**；4 硬编码门禁全 **exit 0**。**如实边界**：① **`permission/ApprovedCommandRegistry.ts` 属权限域（CD07 关键域）⇒ 本片仅改名、未删实现、未改数值**；`core/cache`、`memory`、`tasks` 同属敏感面，处理同上（改名 + `typecheck`"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"notes","i":10,"c":" + 域测试）；② **未做真机走查**（`e2eVerified=false`）；③ 未跑全量 `bun test`；④ 本片是 B5-2 **首项**（余项见 `reopenWhen` ①）。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#0","i":0,"c":"packages/infra/src/cost/DailyCostCache.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#1","i":0,"c":"app/src/tasks/CrossProcessLock.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#1","i":0,"c":"packages/tasks/src/tasks/CrossProcessLock.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#2","i":0,"c":"packages/kernel/src/core/cache/SessionCache.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#3","i":0,"c":"packages/infra/src/memory/FrozenSnapshotService.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-1-DEFAULT-TTL-MS","k":"code#4","i":0,"c":"packages/infra/src/media/image/TempFileManager.ts"}
@@ -3169,8 +3169,8 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#3","i":0,"c":"app/src/tasks/db/GoalMetricsService.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#4","i":0,"c":"app/src/tasks/db/index.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#5","i":0,"c":"app/src/tasks/index.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#6","i":0,"c":"app/src/tasks/cron/DeliveryQueue.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#7","i":0,"c":"app/src/tasks/cron/CronRunLog.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#6","i":0,"c":"packages/tasks/src/tasks/cron/DeliveryQueue.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#7","i":0,"c":"packages/tasks/src/tasks/cron/CronRunLog.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#8","i":0,"c":"app/src/tasks/cron/CronJobStore.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#9","i":0,"c":"packages/office/src/office/calendar/AIScheduleIndex.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-2-SCHEMA-DDL","k":"code#10","i":0,"c":"app/scripts/seed-test-tasks.ts"}
@@ -3665,8 +3665,8 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-34-DEFAULT-REQUEST-TIMEOUT-MS","k":"reopenWhen","i":1,"c":"通道的独立超时策略）⇒ 若未来用户解除裁定 A（允许侧车引用 tools/lsp/**），可考虑 lspConnection 合一到 `LSP_REQUEST_TIMEOUT_MS`（LSPClient.ts 既有真源，有测试钉 30_000），**不得**在本次消歧中合并。"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-34-DEFAULT-REQUEST-TIMEOUT-MS","k":"notes","i":0,"c":"**自证**：app typecheck 0 · 守卫第 50 例（JsonRpcBridge / lspConnection 两文件无 `DEFAULT_REQUEST_TIMEOUT_MS` 定义 + 新名与取值逐字钉住 + 使用处落新名）50 pass · `lint:consts` 重新播种基线：`同名常量"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-34-DEFAULT-REQUEST-TIMEOUT-MS","k":"notes","i":1,"c":":DEFAULT_REQUEST_TIMEOUT_MS` **2→0**（221→220 键），且可下调键仅此一个（无意外新增）· 门禁族 6 把 exit 0（含 drift）。"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-34-DEFAULT-REQUEST-TIMEOUT-MS","k":"code#0","i":0,"c":"app/src/ai/python/JsonRpcBridge.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-34-DEFAULT-REQUEST-TIMEOUT-MS","k":"code#1","i":0,"c":"app/src/tools/sidecar/lspConnection.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-34-DEFAULT-REQUEST-TIMEOUT-MS","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/python/JsonRpcBridge.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-34-DEFAULT-REQUEST-TIMEOUT-MS","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/lspConnection.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-34-DEFAULT-REQUEST-TIMEOUT-MS","k":"code#2","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-34-DEFAULT-REQUEST-TIMEOUT-MS","k":"code#3","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-34-DEFAULT-REQUEST-TIMEOUT-MS","k":"tests#0","i":0,"c":"app/tests/constants/sameNameConstsB2.test.ts"}
@@ -5760,7 +5760,7 @@
 {"id":"LRO-STEP-CONSTRAINTS-WORKSPACE","k":"reopenWhen","i":0,"c":"LRO 执行模型改为多租户共享工作区或允许外部路径时重开"}
 {"id":"LRO-STEP-CONSTRAINTS-WORKSPACE","k":"notes","i":0,"c":"workspaceGuard 复用 PATH_ARG_KEYS；越界返回工具错误而非中断任务；交付声明强制区分已实测/未实测。"}
 {"id":"LRO-STEP-CONSTRAINTS-WORKSPACE","k":"code#0","i":0,"c":"app/src/tasks/LongRunningTaskOrchestrator.ts"}
-{"id":"LRO-STEP-CONSTRAINTS-WORKSPACE","k":"code#1","i":0,"c":"app/src/tasks/lro/workspaceGuard.ts"}
+{"id":"LRO-STEP-CONSTRAINTS-WORKSPACE","k":"code#1","i":0,"c":"packages/infra/src/utils/toolContract/pathBoundary.ts"}
 {"id":"LRO-STEP-CONSTRAINTS-WORKSPACE","k":"code#2","i":0,"c":"packages/query/src/query/index.ts"}
 {"id":"LRO-STEP-CONSTRAINTS-WORKSPACE","k":"tests#0","i":0,"c":"app/tests/tasks/lroWorkspaceGuard.test.ts"}
 {"id":"BUDGET-DIMINISHING-PROGRESS","k":"title","i":0,"c":"U-10：低 Token 增量但有新工具结果/产物时不再判定收益递减"}
@@ -5835,7 +5835,7 @@
 {"id":"LRO-WORKSPACE-SYMLINK-ESCAPE","k":"title","i":0,"c":"U-24：workspace 守卫补符号链接真实路径判定（via=lexical/symlink）"}
 {"id":"LRO-WORKSPACE-SYMLINK-ESCAPE","k":"source","i":0,"c":"dev_docs/20261009/复查任务计划.md N2（路径竞态/符号链接）"}
 {"id":"LRO-WORKSPACE-SYMLINK-ESCAPE","k":"notes","i":0,"c":"默认 realpath 取最近存在祖先再拼回；并发替换窗口仍由执行侧沙箱兜底（如实标注）。"}
-{"id":"LRO-WORKSPACE-SYMLINK-ESCAPE","k":"code#0","i":0,"c":"app/src/tasks/lro/workspaceGuard.ts"}
+{"id":"LRO-WORKSPACE-SYMLINK-ESCAPE","k":"code#0","i":0,"c":"packages/infra/src/utils/toolContract/pathBoundary.ts"}
 {"id":"LRO-WORKSPACE-SYMLINK-ESCAPE","k":"tests#0","i":0,"c":"app/tests/tasks/lroWorkspaceGuard.test.ts"}
 {"id":"CHANNEL-ATTACHMENT-MIME-POLICY","k":"title","i":0,"c":"U-26：入站附件 MIME 分类 + 单附件/条数上限（超限不预留且留痕）"}
 {"id":"CHANNEL-ATTACHMENT-MIME-POLICY","k":"source","i":0,"c":"dev_docs/20261017/未完成任务清单-20261017.md U-26（五方案总览 §8.2）"}
@@ -5913,7 +5913,7 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-74","k":"title","i":0,"c":"U-20/B5-2-74：SCHEDULER_CHECK_INTERVAL_MS 收敛到 types/schedulerLifecycle"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-74","k":"source","i":0,"c":"dev_docs/20261013/硬编码统一治理方案-20261013.md §7.2；lint:consts 同名常量组"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-74","k":"notes","i":0,"c":"两处语义一致（cron 每分钟检查）⇒ 统一为 60s 常量；基线 173→172。"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-74","k":"code#0","i":0,"c":"app/src/types/schedulerLifecycle.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-74","k":"code#0","i":0,"c":"shared/types/scheduler-lifecycle.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-74","k":"code#1","i":0,"c":"packages/dream/src/dream/DreamScheduler.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-74","k":"code#2","i":0,"c":"packages/infra/src/monitoring/archival/archivalCronTask.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-75","k":"title","i":0,"c":"U-20/B5-2-75：MAX_FILE_CHARS 按域改名"}
@@ -6019,7 +6019,7 @@
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-87","k":"code#2","i":0,"c":"app/src/tasks/dream/DreamPhases.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-87","k":"code#3","i":0,"c":"packages/infra/src/state/task/TaskStateMachine.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-87","k":"code#4","i":0,"c":"packages/infra/src/state/background/BackgroundTaskStateMachine.ts"}
-{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-87","k":"code#5","i":0,"c":"app/src/tools/utils/toolSearch.ts"}
+{"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-87","k":"code#5","i":0,"c":"packages/tool/src/tool/utils/toolSearch.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-87","k":"code#6","i":0,"c":"app/tests/tools/toolNameLists.test.ts"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-87","k":"code#7","i":0,"c":".trae/architecture/hardcode-gate-baseline.json"}
 {"id":"HARDCODE-SAME-NAME-CONSTS-B5-2-88","k":"title","i":0,"c":"U-20/B5-2-88：仓库根 / 危险命令集 / 工具默认值按域命名"}
@@ -6273,7 +6273,7 @@
 {"id":"U17-P2-TAIL-STRUCTURE","k":"source","i":0,"c":"dev_docs/20261010/AST语法觉知型上下文回收引擎-设计方案-20261010.md §8.6"}
 {"id":"U17-P2-TAIL-STRUCTURE","k":"notes","i":0,"c":"structureCut 新增 findStructuralResume（跳到行首 → 结构闭合则返回 → 逐行找重新闭合点 → 找不到返回原 from）与 isFenceOpen；SnipEngine.truncateUnicodeSafe 接入：头部若停在围栏内补关闭围栏，尾部按恢复点切。bench-truncation-closure 扩展尾部行首对齐/结构闭合/保留量指标（真实 321 文件语料）。补 8 例测试（6 单元 + 2 集成）。pass^k 直接证据仍缺：evals 无压缩任务且 runner 单轮、最后 user 不被截断 ⇒ 收益口径维持结构闭合代理指标。"}
 {"id":"U17-P2-TAIL-STRUCTURE","k":"code#0","i":0,"c":"packages/infra/src/utils/structureCut.ts"}
-{"id":"U17-P2-TAIL-STRUCTURE","k":"code#1","i":0,"c":"app/src/context/compaction/SnipEngine.ts"}
+{"id":"U17-P2-TAIL-STRUCTURE","k":"code#1","i":0,"c":"packages/context-engine/src/context-engine/compaction/SnipEngine.ts"}
 {"id":"U17-P2-TAIL-STRUCTURE","k":"code#2","i":0,"c":"app/scripts/bench-truncation-closure.ts"}
 {"id":"U17-P2-TAIL-STRUCTURE","k":"tests#0","i":0,"c":"app/tests/utils/structureCut.test.ts"}
 {"id":"U17-P2-TAIL-STRUCTURE","k":"tests#1","i":0,"c":"app/tests/context/snipStructureClosure.test.ts"}
@@ -6563,7 +6563,7 @@
 {"id":"LRO-BLOCKED-COMMAND-REPLAY","k":"code#2","i":0,"c":"app/src/tasks/lro/stepExecution.ts"}
 {"id":"LRO-BLOCKED-COMMAND-REPLAY","k":"code#3","i":0,"c":"app/src/tasks/lro/resumeFromCheckpoint.ts"}
 {"id":"LRO-BLOCKED-COMMAND-REPLAY","k":"code#4","i":0,"c":"app/src/tasks/LongRunningTaskOrchestrator.ts"}
-{"id":"LRO-BLOCKED-COMMAND-REPLAY","k":"code#5","i":0,"c":"app/src/tasks/lro/checkpointSnapshot.ts"}
+{"id":"LRO-BLOCKED-COMMAND-REPLAY","k":"code#5","i":0,"c":"app/src/tasks/lro/checkpointPersist.ts"}
 {"id":"LRO-BLOCKED-COMMAND-REPLAY","k":"tests#0","i":0,"c":"app/tests/tasks/blockedCommandLedger.test.ts"}
 {"id":"LRO-BLOCKED-COMMAND-REPLAY","k":"tests#1","i":0,"c":"app/tests/tasks/lroBlockedCommandReplay.test.ts"}
 {"id":"LRO-BLOCKED-COMMAND-REPLAY","k":"tests#2","i":0,"c":"app/tests/tasks/longRunningRootFix.test.ts"}
@@ -7063,10 +7063,10 @@
 {"id":"TAOR-IO-LOOP-OBSERVABILITY","k":"code#1","i":0,"c":"packages/query/src/query/taor/helpers.ts"}
 {"id":"TAOR-IO-LOOP-OBSERVABILITY","k":"tests#0","i":0,"c":"app/tests/query/taorIoLoopReason.test.ts"}
 {"id":"MEDIA-SIDECAR-APPERROR","k":"title","i":0,"c":"MediaSidecarRpcError 改继承 AppError（R01-002 ERROR 阻断解除）"}
-{"id":"MEDIA-SIDECAR-APPERROR","k":"source","i":0,"c":"提交前架构门禁 ERROR：app/src/tools/sidecar/mediaCapabilities.ts 的 MediaSidecarRpcError 直接 extends Error（自建错误层，R01-002）"}
+{"id":"MEDIA-SIDECAR-APPERROR","k":"source","i":0,"c":"提交前架构门禁 ERROR：packages/tool-runtime/src/tool-runtime/sidecar/mediaCapabilities.ts 的 MediaSidecarRpcError 直接 extends Error（自建错误层，R01-002）"}
 {"id":"MEDIA-SIDECAR-APPERROR","k":"reopenWhen","i":0,"c":"再出现自建 Error 子类（应用层错误一律继承 AppError），或侧车错误需要独立分类"}
 {"id":"MEDIA-SIDECAR-APPERROR","k":"notes","i":0,"c":"改法：extends AppError(message, EXECUTION, MEDIUM, rpcCode)；RPC 码同时落在 code 与只读别名 rpcCode（帧编码直接取非空值）；唯一读取点 mediaSidecar.ts 改用 rpcCode。"}
-{"id":"MEDIA-SIDECAR-APPERROR","k":"code#0","i":0,"c":"app/src/tools/sidecar/mediaCapabilities.ts"}
+{"id":"MEDIA-SIDECAR-APPERROR","k":"code#0","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/mediaCapabilities.ts"}
 {"id":"MEDIA-SIDECAR-APPERROR","k":"code#1","i":0,"c":"packages/tool-runtime/src/tool-runtime/sidecar/mediaSidecar.ts"}
 {"id":"MEDIA-SIDECAR-APPERROR","k":"tests#0","i":0,"c":"app/tests/tools/sidecar/mediaSidecarFrames.test.ts"}
 {"id":"IO-CYCLE-ABS-REL-UNIFY","k":"title","i":0,"c":"文件IO交替循环：同一文件的绝对/相对写法归一，不再误判两文件交替并终止整轮"}
@@ -7786,7 +7786,7 @@
 {"id":"INFRA-PACKAGE-P14-TRACE-RECORDING","k":"code#1","i":0,"c":"packages/infra/src/trace-recording/AITracePlugin.ts"}
 {"id":"INFRA-PACKAGE-P14-TRACE-RECORDING","k":"code#2","i":0,"c":"packages/infra/src/trace-recording/interceptor/FetchInterceptor.ts"}
 {"id":"INFRA-PACKAGE-P14-TRACE-RECORDING","k":"code#3","i":0,"c":"app/src/bootstrap/AppCoreOTelHelper.ts"}
-{"id":"INFRA-PACKAGE-P14-TRACE-RECORDING","k":"code#4","i":0,"c":"app/src/runtime/tenantPurge.ts"}
+{"id":"INFRA-PACKAGE-P14-TRACE-RECORDING","k":"code#4","i":0,"c":"app/src/entrypoints/tenantPurge.ts"}
 {"id":"INFRA-PACKAGE-P14-TRACE-RECORDING","k":"code#5","i":0,"c":"app/src/infrastructure/http/handlers/trace-handlers.ts"}
 {"id":"INFRA-PACKAGE-P14-TRACE-RECORDING","k":"code#6","i":0,"c":"app/src/commands/builtin/trace-recording/TraceRecording.ts"}
 {"id":"INFRA-PACKAGE-P14-TRACE-RECORDING","k":"code#7","i":0,"c":"packages/tool-task/src/tool-task/TraceRecordingTool/TraceRecordingTool.ts"}
@@ -8247,7 +8247,7 @@
 {"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"notes","i":3,"c":"788 处，负向自证注入 @modules/chat 点名 bridge/logger/BridgeLogger.ts:1；运行时探针（桶 11 导出 / 子路径 BridgeStateStore·readBridgeConfig / 端口 null→注入）；lint:arch·infra·refs·consts·size·complexity·"}
 {"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"notes","i":4,"c":"state-ratchet·logger-name·fn-size·invariants·session·mock·no-module-mock·gate-parity·startup-graph·entrypoints·doc-code 全绿；state-literal 基线随迁重指 39 条，证据 code[] 重指 6 处。"}
 {"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"code#0","i":0,"c":"packages/service/src/bridge/index.ts"}
-{"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"code#1","i":0,"c":"app/src/bootstrap/moduleBridge/taskRegistryPort.ts"}
+{"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"code#1","i":0,"c":"app/src/bootstrap/moduleBridge/ModuleBridgeSetup.ts"}
 {"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"code#2","i":0,"c":"app/src/bootstrap/moduleBridge/ModuleBridgeSetup.ts"}
 {"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"code#3","i":0,"c":"packages/service/package.json"}
 {"id":"SERVICE-PACKAGE-P34-BRIDGE","k":"code#4","i":0,"c":"packages/service/tsconfig.json"}
@@ -9130,7 +9130,7 @@
 {"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"boundary","i":0,"c":"告知只在工具轮内路径；发送路径的压缩失败仍只落 context/compaction{phase:'failed'}（无状态块）；实时弹窗需新增 ReActEvent/状态通道，未做；INV-EC-B2 保持 partial。"}
 {"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"code#0","i":0,"c":"app/src/context/compaction/CompactionOrchestrator.ts"}
 {"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"code#1","i":0,"c":"app/src/chat/agentPreReasoning.ts"}
-{"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"code#2","i":0,"c":"app/src/chat/compactionNotice.ts"}
+{"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"code#2","i":0,"c":"app/src/chat/agentPreReasoning.ts"}
 {"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"code#3","i":0,"c":"packages/service/src/session/types/eventPayloads.ts"}
 {"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"code#4","i":0,"c":"app/tests/chat/compactionNoEffectNotice.test.ts"}
 {"id":"EC-B2-COMPACTION-MONOTONIC-NOTICE","k":"tests#0","i":0,"c":"app/tests/chat/compactionNoEffectNotice.test.ts"}

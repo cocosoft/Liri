@@ -152,9 +152,7 @@ export function projectWorkflowRunEvents(
           ...(typeof stepEnd.attempts === 'number'
             ? { attempts: stepEnd.attempts }
             : {}),
-          ...(stepIterations.length > 0
-            ? { iterations: stepIterations }
-            : {}),
+          ...(stepIterations.length > 0 ? { iterations: stepIterations } : {}),
         },
       });
     }

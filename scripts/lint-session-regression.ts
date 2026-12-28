@@ -63,11 +63,10 @@ const CHECKS: Check[] = [
       'BUG-B：autoGenerateTitle 必须用 ?? 生成兜底标题（LLM 失败时降级，catch 兜底不可达）',
   },
   {
-    file: 'app/src/chat/pipeline/StreamPipeline.ts',
-    funcName: '_truncateApiMessages',
+    file: 'app/src/chat/pipeline/streamPipelineCompact.ts',
     requiredPattern: "role !== 'system'",
     description:
-      'BUG-C：_truncateApiMessages 必须跳过 system 消息（防止截断误删系统提示）',
+      'BUG-C：truncateApiMessages（_truncateApiMessages 拆分后的实现）必须跳过 system 消息（防止截断误删系统提示）',
   },
   {
     file: 'app/src/chat/orchestrator/sendMessageFlow.ts',

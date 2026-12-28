@@ -19,6 +19,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import { globalEventBus } from '@openliri/kernel';
+
 /** DomainSnapshotOps — 只读快照/梦境/知识库/技能·插件·通道/Ops 聚合（纯搬迁；零宿主依赖）。 */
 
 import type {
@@ -120,6 +122,9 @@ export class DomainSnapshotOps {
           await import('@openliri/knowledge/KnowledgeCompiler');
         const { KnowledgeCompileScheduler } =
           await import('@openliri/knowledge/KnowledgeCompileScheduler');
+        const { KnowledgeConfig } =
+          await import('@openliri/knowledge/KnowledgeConfig');
+        const schedulerConfig = (await KnowledgeConfig.load()).scheduler;
         const scheduler = new KnowledgeCompileScheduler(
           // aiService 为 service 层持有对象（原 handler 亦直接透传）⇒ 边界收窄
           (force?: boolean) =>
@@ -127,7 +132,10 @@ export class DomainSnapshotOps {
               force,
               model: opts.model,
             }),
-          { runOnStart: opts.runOnStart }
+          {
+            intervalMs: schedulerConfig.intervalMs,
+            runOnStart: schedulerConfig.runOnStart,
+          }
         );
         scheduler.start();
         registerNotifyFileChanged(scheduler.notifyFileChanged.bind(scheduler));
@@ -321,13 +329,13 @@ export class DomainSnapshotOps {
       listKnowledgeSnapshots: async (title: string) => {
         const { KnowledgeBaseWriter } =
           await import('@openliri/knowledge/KnowledgeBaseWriter.js');
-        const writer = new KnowledgeBaseWriter();
+        const writer = new KnowledgeBaseWriter(undefined, globalEventBus);
         return writer.listSnapshots(title);
       },
       restoreKnowledgeSnapshot: async (title: string, snapshot: string) => {
         const { KnowledgeBaseWriter } =
           await import('@openliri/knowledge/KnowledgeBaseWriter.js');
-        const writer = new KnowledgeBaseWriter();
+        const writer = new KnowledgeBaseWriter(undefined, globalEventBus);
         return writer.restoreSnapshot(title, snapshot);
       },
       getKnowledgeConfig: async () => {

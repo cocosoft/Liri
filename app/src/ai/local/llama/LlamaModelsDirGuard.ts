@@ -42,7 +42,16 @@ const FORBIDDEN_DIRS: Record<string, string[]> = {
     'C:\\ProgramData',
     'C:\\Users\\All Users',
   ],
-  darwin: ['/System', '/Library', '/Applications', '/private', '/dev'],
+  darwin: [
+    '/System',
+    '/Library',
+    '/Applications',
+    '/etc',
+    '/private/etc',
+    '/private/var/root',
+    '/private/var/db',
+    '/dev',
+  ],
   linux: [
     '/etc',
     '/usr',

@@ -1,16 +1,18 @@
-import { relative, sep } from 'node:path';
-
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * 从 ESLint 结果绝对路径推导仓库内的 `packages/<dir>`（按仓库相对路径，避免绝对路径
  * 祖先目录本身含 `packages` 段时误匹配，例如 `D:/work/packages/PY_APP/...`）。
+ * 路径统一转 `/` 后比较，保证 Windows 反斜杠路径在任意平台可识别。
  */
 export function packageDirFromResultPath(
   repoRoot: string,
   filePath: string
 ): string | null {
-  const rel = relative(repoRoot, filePath).split(sep).join('/').replace(/\\/g, '/');
+  const root = repoRoot.replace(/\\/g, '/').replace(/\/+$/, '');
+  const target = filePath.replace(/\\/g, '/');
+  if (!target.startsWith(`${root}/`)) return null;
+  const rel = target.slice(root.length + 1);
   const m = /^packages\/([^/]+)\//.exec(rel);
   return m ? m[1]! : null;
 }
@@ -65,9 +67,7 @@ export function analyzeEslintCoverage(
   const hints: string[] = [];
   const strictPackages: string[] = [];
   const legacyPackages: string[] = [];
-  const legacySet = new Set(
-    Object.keys(input.legacyBaseline?.packages ?? {})
-  );
+  const legacySet = new Set(Object.keys(input.legacyBaseline?.packages ?? {}));
 
   if (input.legacyBaseline) {
     if (!ISO_DATE_RE.test(input.legacyBaseline.expiresAt ?? '')) {
@@ -169,7 +169,11 @@ export function compareLegacyFindings(
     }
     for (const [rule, bc] of Object.entries(baseEntry.rules)) {
       const ac = actualEntry.rules[rule] ?? { errors: 0, warnings: 0 };
-      if (ac.errors === 0 && ac.warnings === 0 && (bc.errors > 0 || bc.warnings > 0)) {
+      if (
+        ac.errors === 0 &&
+        ac.warnings === 0 &&
+        (bc.errors > 0 || bc.warnings > 0)
+      ) {
         hints.push(
           `packages/${pkg} 规则 ${rule} 已清零（原 ${bc.errors}/${bc.warnings}），可下调基线`
         );
@@ -178,7 +182,9 @@ export function compareLegacyFindings(
   }
   for (const pkg of Object.keys(baseline.packages)) {
     if (!(pkg in actual)) {
-      hints.push(`legacy 基线中的包未参与本次检查，可复核/下调: packages/${pkg}`);
+      hints.push(
+        `legacy 基线中的包未参与本次检查，可复核/下调: packages/${pkg}`
+      );
     }
   }
   return { violations, hints };

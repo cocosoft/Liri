@@ -440,8 +440,7 @@ export class TeamMemoryService {
           const content = fs.readFileSync(filePath, 'utf8');
           const { data, content: memoryContent } = matter(content);
           // GitHub #578：显式 id 仍需安全校验，但磁盘主键统一为文件名 basename
-          const declaredId =
-            typeof data.id === 'string' ? data.id.trim() : '';
+          const declaredId = typeof data.id === 'string' ? data.id.trim() : '';
           if (declaredId && !isSafeTeamMemoryId(declaredId)) {
             logger.warn('团队记忆远程文件 id 不安全，已跳过', {
               file,

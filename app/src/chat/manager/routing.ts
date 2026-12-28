@@ -102,8 +102,7 @@ function computeRouteDecision(message: string): RouteDecision {
   const percent = codeModeTrafficPercent();
   const hash = hashMessage(message);
   const codeModeHit =
-    codeModeEnabled &&
-    (percent >= 100 || (percent > 0 && hash < percent));
+    codeModeEnabled && (percent >= 100 || (percent > 0 && hash < percent));
   const mode: RouteDecisionMode = codeModeHit
     ? 'code_mode'
     : planDrivenEligible
@@ -144,7 +143,13 @@ function computeRouteDecision(message: string): RouteDecision {
   if (researchIntent) reasons.push('research_intent');
   reasons.push(`task_preset:${preset.presetId}`);
   const confidence =
-    mode === 'code_mode' ? 0.9 : researchIntent ? 0.9 : mode === 'plan_driven' ? 0.75 : 0.6;
+    mode === 'code_mode'
+      ? 0.9
+      : researchIntent
+        ? 0.9
+        : mode === 'plan_driven'
+          ? 0.75
+          : 0.6;
   return {
     mode,
     reasons,
@@ -153,9 +158,7 @@ function computeRouteDecision(message: string): RouteDecision {
     presetId: preset.presetId,
     role: preset.role,
     promptFragment: preset.promptFragment,
-    toolSurface: preset.toolAllowlist
-      ? [...preset.toolAllowlist]
-      : 'all',
+    toolSurface: preset.toolAllowlist ? [...preset.toolAllowlist] : 'all',
     ...(preset.subagentRole ? { subagentRole: preset.subagentRole } : {}),
     ...(preset.modelOverride ? { modelOverride: preset.modelOverride } : {}),
     confidence,

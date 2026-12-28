@@ -17,9 +17,7 @@ import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { configManager } from '@openliri/infra/config';
 import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 import { withMemoryWriteLock } from '../utils/MemoryWriteLock';
-import {
-  TeamMemorySyncStateStore,
-} from './TeamMemorySyncStateStore';
+import { TeamMemorySyncStateStore } from './TeamMemorySyncStateStore';
 import {
   appendTeamSyncHistory,
   pruneNetworkConflictCandidates,
@@ -438,7 +436,9 @@ export class TeamMemorySyncService {
       logger.warn('Sync already in progress');
       return inProgressSyncResult();
     }
-    const run = withMemoryWriteLock(this.config.localDir, () => this.syncImpl());
+    const run = withMemoryWriteLock(this.config.localDir, () =>
+      this.syncImpl()
+    );
     this.syncPromise = run;
     try {
       return await run;

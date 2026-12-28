@@ -137,9 +137,7 @@ export class MemoryProviderEngine {
         /* timeout or failure — skip */
       }
     }
-    return blocks.length > 0
-      ? getContextFence().wrap(blocks.join('\n\n'))
-      : '';
+    return blocks.length > 0 ? getContextFence().wrap(blocks.join('\n\n')) : '';
   }
 
   /** 同步所有 Provider 的当前 turn */

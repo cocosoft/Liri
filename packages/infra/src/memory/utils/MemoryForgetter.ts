@@ -143,10 +143,7 @@ export class MemoryForgetter {
 
     const now = Date.now();
     // GitHub #328：年龄按最近活动时间（访问/创建取较新者），避免活跃旧记忆被强制遗忘
-    const lastActivity = Math.max(
-      memory.createdAt,
-      memory.lastAccessedAt || 0
-    );
+    const lastActivity = Math.max(memory.createdAt, memory.lastAccessedAt || 0);
     const ageDays = (now - lastActivity) / (1000 * 60 * 60 * 24);
 
     if (this.config.preservePinned && memory.isPinned) {

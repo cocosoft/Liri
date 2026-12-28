@@ -1,7 +1,14 @@
 /**
  * Issue #140：searchBucketed 的 docs/rules/records 桶必须遵守 base 过滤且不被前置截断丢命中。
  */
-import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,6 +50,15 @@ beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'kb-bucket-base-home-'));
   setUserDataDirOverride(home);
   process.env.LIRI_DATA_DIR = dataDir;
+});
+
+afterEach(() => {
+  setUserDataDirOverride(previousOverride);
+  try {
+    rmSync(home, { recursive: true, force: true });
+  } catch {
+    // Windows 临时目录句柄释放滞后时交给系统清理
+  }
 });
 
 afterAll(() => {

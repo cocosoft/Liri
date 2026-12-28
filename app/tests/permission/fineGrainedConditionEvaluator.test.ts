@@ -108,7 +108,8 @@ describe('细粒度权限条件求值安全（issue #114）', () => {
     expect((globalThis as Record<string, unknown>)['__liri_eval_pwned']).toBe(
       undefined
     );
-    expect(decision.action).not.toBe(PermissionAction.DENY);
+    // 2026-12-29：非法条件一律 fail-closed（按规则行为 DENY）
+    expect(decision.action).toBe(PermissionAction.DENY);
   });
 
   test('声明式 JSON 条件正确匹配 includes', async () => {
@@ -157,7 +158,7 @@ describe('细粒度权限条件求值安全（issue #114）', () => {
     expect(second.action).toBe(PermissionAction.DENY);
   });
 
-  test('原型链路径与非法操作符被拒绝（不误命中）', async () => {
+  test('原型链路径与非法操作符被拒绝（不误命中且 fail-closed）', async () => {
     state.rules = [
       rule(
         JSON.stringify({
@@ -169,7 +170,7 @@ describe('细粒度权限条件求值安全（issue #114）', () => {
     const manager = new FineGrainedPermissionManager(fakeStorage);
     expect(
       (await manager.checkPermission(context({ command: 'echo' }))).action
-    ).not.toBe(PermissionAction.DENY);
+    ).toBe(PermissionAction.DENY);
 
     state.rules = [
       rule(
@@ -180,8 +181,9 @@ describe('细粒度权限条件求值安全（issue #114）', () => {
         })
       ),
     ];
+    // 非法操作符同样 fail-closed
     expect(
       (await manager.checkPermission(context({ command: 'echo' }))).action
-    ).not.toBe(PermissionAction.DENY);
+    ).toBe(PermissionAction.DENY);
   });
 });

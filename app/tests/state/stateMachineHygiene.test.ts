@@ -21,7 +21,7 @@ function countOccurrences(haystack: string, needle: string): number {
 
 describe('状态机取证隐患守卫（阶段 1.3）', () => {
   it('工具执行瞬态：裸字面量已收敛到唯一事实源（各只出现 1 次定义）', () => {
-    const src = read('app/src/chat/services/ToolExecutionService.ts');
+    const src = read('app/src/chat/services/toolExecutionSupport.ts');
     // T3 stage 7（2026-11-17）：审批通路外移至 `toolApprovalOutcome.ts` ⇒ 一起扫描（口径不变）
     const approvalSrc = read('app/src/chat/services/toolApprovalOutcome.ts');
     const all = src + approvalSrc;

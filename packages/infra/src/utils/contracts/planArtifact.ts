@@ -9,11 +9,27 @@
  * （`SessionTitling.updateSessionMeta` 消费本文件的纯函数，CS01）。
  */
 
-export const PLAN_ARTIFACT_STATUSES = ['pending_review', 'approved'] as const;
+export const PLAN_ARTIFACT_STATUSES = [
+  'pending_review',
+  'revision_requested',
+  'approved',
+] as const;
 
 export type PlanArtifactStatus = (typeof PLAN_ARTIFACT_STATUSES)[number];
 
-/** 计划产物（决策完备的 Markdown 计划 + 修订轮次 + 审阅状态） */
+/** 计划历史修订快照（提交新版本前归档上一版） */
+export interface PlanArtifactRevision {
+  markdown: string;
+  title?: string;
+  revision: number;
+  status: PlanArtifactStatus;
+  submittedAt: number;
+  approvedAt?: number;
+  feedback?: string;
+  feedbackAt?: number;
+}
+
+/** 计划产物（决策完备的 Markdown 计划 + 修订轮次 + 审阅状态 + 历史） */
 export interface PlanArtifact {
   id: string;
   markdown: string;
@@ -23,6 +39,66 @@ export interface PlanArtifact {
   status: PlanArtifactStatus;
   submittedAt: number;
   approvedAt?: number;
+  /** 用户请求修订时的反馈（status=revision_requested 时给出） */
+  feedback?: string;
+  feedbackAt?: number;
+  /** 之前各版本的快照（最多保留 MAX_PLAN_ARTIFACT_HISTORY 条） */
+  history?: PlanArtifactRevision[];
+}
+
+export const MAX_PLAN_ARTIFACT_HISTORY = 20;
+
+function parseRevisionSnapshot(raw: unknown): PlanArtifactRevision | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const record = raw as Record<string, unknown>;
+  if (
+    typeof record.markdown !== 'string' ||
+    typeof record.revision !== 'number' ||
+    !Number.isInteger(record.revision) ||
+    record.revision < 1 ||
+    typeof record.status !== 'string' ||
+    !(PLAN_ARTIFACT_STATUSES as readonly string[]).includes(record.status) ||
+    typeof record.submittedAt !== 'number' ||
+    !Number.isFinite(record.submittedAt)
+  ) {
+    return undefined;
+  }
+  if (record.title !== undefined && typeof record.title !== 'string') {
+    return undefined;
+  }
+  if (
+    record.approvedAt !== undefined &&
+    (typeof record.approvedAt !== 'number' ||
+      !Number.isFinite(record.approvedAt))
+  ) {
+    return undefined;
+  }
+  if (record.feedback !== undefined && typeof record.feedback !== 'string') {
+    return undefined;
+  }
+  if (
+    record.feedbackAt !== undefined &&
+    (typeof record.feedbackAt !== 'number' ||
+      !Number.isFinite(record.feedbackAt))
+  ) {
+    return undefined;
+  }
+  return {
+    markdown: record.markdown,
+    ...(record.title !== undefined ? { title: record.title } : {}),
+    revision: record.revision,
+    status: record.status as PlanArtifactStatus,
+    submittedAt: record.submittedAt,
+    ...(record.approvedAt !== undefined
+      ? { approvedAt: record.approvedAt as number }
+      : {}),
+    ...(record.feedback !== undefined
+      ? { feedback: record.feedback as string }
+      : {}),
+    ...(record.feedbackAt !== undefined
+      ? { feedbackAt: record.feedbackAt as number }
+      : {}),
+  };
 }
 
 /** 从会话 metadata 中解析计划产物（非法形状 fail-closed 返回 undefined） */
@@ -57,6 +133,27 @@ export function resolvePlanArtifactFromMetadata(
   ) {
     return undefined;
   }
+  if (record.feedback !== undefined && typeof record.feedback !== 'string') {
+    return undefined;
+  }
+  if (
+    record.feedbackAt !== undefined &&
+    (typeof record.feedbackAt !== 'number' ||
+      !Number.isFinite(record.feedbackAt))
+  ) {
+    return undefined;
+  }
+  let history: PlanArtifactRevision[] | undefined;
+  if (record.history !== undefined) {
+    if (!Array.isArray(record.history)) return undefined;
+    const parsedHistory: PlanArtifactRevision[] = [];
+    for (const entry of record.history) {
+      const parsed = parseRevisionSnapshot(entry);
+      if (!parsed) return undefined;
+      parsedHistory.push(parsed);
+    }
+    history = parsedHistory.slice(-MAX_PLAN_ARTIFACT_HISTORY);
+  }
   return {
     id: record.id,
     markdown: record.markdown,
@@ -67,16 +164,46 @@ export function resolvePlanArtifactFromMetadata(
     ...(record.approvedAt !== undefined
       ? { approvedAt: record.approvedAt as number }
       : {}),
+    ...(record.feedback !== undefined
+      ? { feedback: record.feedback as string }
+      : {}),
+    ...(record.feedbackAt !== undefined
+      ? { feedbackAt: record.feedbackAt as number }
+      : {}),
+    ...(history !== undefined ? { history } : {}),
   };
 }
 
-/** 构造下一次提交的计划产物：复用 id、revision+1、清除 approvedAt */
+/** 构造下一次提交的计划产物：复用 id、revision+1、清除 approvedAt，并把上一版归档进 history */
 export function nextPlanArtifactSubmission(
   previous: PlanArtifact | undefined,
   submission: { markdown: string; title?: string },
   now: number = Date.now()
 ): PlanArtifact {
   const resolvedTitle = submission.title ?? previous?.title;
+  const previousSnapshot: PlanArtifactRevision | undefined = previous
+    ? {
+        markdown: previous.markdown,
+        ...(previous.title !== undefined ? { title: previous.title } : {}),
+        revision: previous.revision,
+        status: previous.status,
+        submittedAt: previous.submittedAt,
+        ...(previous.approvedAt !== undefined
+          ? { approvedAt: previous.approvedAt }
+          : {}),
+        ...(previous.feedback !== undefined
+          ? { feedback: previous.feedback }
+          : {}),
+        ...(previous.feedbackAt !== undefined
+          ? { feedbackAt: previous.feedbackAt }
+          : {}),
+      }
+    : undefined;
+  const history = previous
+    ? [...(previous.history ?? []), previousSnapshot!].slice(
+        -MAX_PLAN_ARTIFACT_HISTORY
+      )
+    : undefined;
   return {
     id: previous?.id ?? `plan_${now}`,
     markdown: submission.markdown,
@@ -84,7 +211,36 @@ export function nextPlanArtifactSubmission(
     revision: (previous?.revision ?? 0) + 1,
     status: 'pending_review',
     submittedAt: now,
+    ...(history !== undefined && history.length > 0 ? { history } : {}),
   };
+}
+
+/**
+ * 请求修订计划产物：仅对待审/已请求修订的产物生效；写入反馈并置
+ * status='revision_requested'（已批准产物不可被修订反馈覆盖）。
+ */
+export function requestPlanArtifactRevision(
+  metadata: Record<string, unknown>,
+  feedback: string,
+  now: number = Date.now()
+): boolean {
+  const trimmed = feedback.trim();
+  if (trimmed.length === 0) return false;
+  const current = resolvePlanArtifactFromMetadata(metadata);
+  if (
+    !current ||
+    (current.status !== 'pending_review' &&
+      current.status !== 'revision_requested')
+  ) {
+    return false;
+  }
+  metadata.planArtifact = {
+    ...current,
+    status: 'revision_requested',
+    feedback: trimmed,
+    feedbackAt: now,
+  } satisfies PlanArtifact;
+  return true;
 }
 
 /**

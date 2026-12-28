@@ -81,6 +81,58 @@ describe("PlanArtifactBanner：计划产物展示与批准", () => {
     expect(document.body.textContent).toContain("计划待批准");
   });
 
+  it("请求修订 ⇒ 调用 updateSessionMeta(planRevisionFeedback) 并显示已请求修订", async () => {
+    updateSessionMeta.mockResolvedValue(true);
+    render(<PlanArtifactBanner sessionId="s1" planArtifact={pending} />);
+    fireEvent.click(screen.getByTestId("plan-artifact-request-revision"));
+    const input = screen.getByTestId("plan-artifact-feedback-input");
+    fireEvent.change(input, { target: { value: "请补充回滚步骤" } });
+    fireEvent.click(screen.getByTestId("plan-artifact-submit-revision"));
+    await waitFor(() =>
+      expect(updateSessionMeta).toHaveBeenCalledWith("s1", {
+        planRevisionFeedback: "请补充回滚步骤",
+      }),
+    );
+    await waitFor(() =>
+      expect(document.body.textContent).toContain("已请求修订"),
+    );
+    expect(screen.getByTestId("plan-artifact-feedback").textContent).toContain(
+      "请补充回滚步骤",
+    );
+    expect(screen.queryByTestId("plan-artifact-approve")).toBeNull();
+  });
+
+  it("修订反馈失败 ⇒ 提示错误且保持待批准", async () => {
+    updateSessionMeta.mockResolvedValue(false);
+    render(<PlanArtifactBanner sessionId="s1" planArtifact={pending} />);
+    fireEvent.click(screen.getByTestId("plan-artifact-request-revision"));
+    fireEvent.change(screen.getByTestId("plan-artifact-feedback-input"), {
+      target: { value: "需要调整" },
+    });
+    fireEvent.click(screen.getByTestId("plan-artifact-submit-revision"));
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(document.body.textContent).toContain("计划待批准");
+  });
+
+  it("metadata 中 revision_requested 产物 ⇒ 展示反馈且不显示批准按钮", () => {
+    render(
+      <PlanArtifactBanner
+        sessionId="s1"
+        planArtifact={{
+          ...pending,
+          status: "revision_requested",
+          feedback: "补充验证步骤",
+          feedbackAt: 1500,
+        }}
+      />,
+    );
+    expect(document.body.textContent).toContain("已请求修订");
+    expect(screen.getByTestId("plan-artifact-feedback").textContent).toContain(
+      "补充验证步骤",
+    );
+    expect(screen.queryByTestId("plan-artifact-approve")).toBeNull();
+  });
+
   it("已批准产物 ⇒ 展示已批准且无批准按钮", () => {
     render(
       <PlanArtifactBanner

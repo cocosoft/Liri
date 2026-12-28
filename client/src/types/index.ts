@@ -10,6 +10,7 @@ export type {
   SessionStatus,
   PlanArtifact,
   PlanArtifactStatus,
+  PlanArtifactRevision,
   WorkMode,
   AutonomyMode,
   ApprovalMode,

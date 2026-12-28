@@ -73,6 +73,18 @@ export const PlanDataSchema = z.object({
 /**
  * PlanTool 输出模式
  */
+/** #1618：计划历史修订快照 */
+export const PlanArtifactRevisionSchema = z.object({
+  markdown: z.string().describe('Markdown 计划正文'),
+  title: z.string().optional().describe('计划标题（可选）'),
+  revision: z.number().int().min(1).describe('提交修订号'),
+  status: z.enum(PLAN_ARTIFACT_STATUSES).describe('历史审阅状态'),
+  submittedAt: z.number().describe('提交时间戳（ms）'),
+  approvedAt: z.number().optional().describe('批准时间戳（ms）'),
+  feedback: z.string().optional().describe('用户修订反馈'),
+  feedbackAt: z.number().optional().describe('反馈时间戳（ms）'),
+});
+
 /** #1618：计划审阅产物（Plan 模式 submit 返回） */
 export const PlanArtifactSchema = z.object({
   id: z.string().describe('计划产物 ID'),
@@ -81,9 +93,17 @@ export const PlanArtifactSchema = z.object({
   revision: z.number().int().min(1).describe('提交修订号'),
   status: z
     .enum(PLAN_ARTIFACT_STATUSES)
-    .describe('审阅状态：pending_review 待批准 / approved 已批准'),
+    .describe(
+      '审阅状态：pending_review 待批准 / revision_requested 已请求修订 / approved 已批准'
+    ),
   submittedAt: z.number().describe('提交时间戳（ms）'),
   approvedAt: z.number().optional().describe('批准时间戳（ms）'),
+  feedback: z.string().optional().describe('用户请求修订的反馈'),
+  feedbackAt: z.number().optional().describe('修订反馈时间戳（ms）'),
+  history: z
+    .array(PlanArtifactRevisionSchema)
+    .optional()
+    .describe('历史修订快照（旧 → 新，最多 20 条）'),
 });
 
 export const PlanToolOutputSchema = z.object({
@@ -193,6 +213,26 @@ export const PlanToolOutputJsonSchema: Record<string, unknown> = {
         },
         submittedAt: { type: 'number', description: '提交时间戳（ms）' },
         approvedAt: { type: 'number', description: '批准时间戳（ms）' },
+        feedback: { type: 'string', description: '用户请求修订的反馈' },
+        feedbackAt: { type: 'number', description: '修订反馈时间戳（ms）' },
+        history: {
+          type: 'array',
+          description: '历史修订快照（旧 → 新，最多 20 条）',
+          items: {
+            type: 'object',
+            properties: {
+              markdown: { type: 'string' },
+              title: { type: 'string' },
+              revision: { type: 'integer', minimum: 1 },
+              status: { type: 'string', enum: [...PLAN_ARTIFACT_STATUSES] },
+              submittedAt: { type: 'number' },
+              approvedAt: { type: 'number' },
+              feedback: { type: 'string' },
+              feedbackAt: { type: 'number' },
+            },
+            required: ['markdown', 'revision', 'status', 'submittedAt'],
+          },
+        },
       },
       required: ['id', 'markdown', 'revision', 'status', 'submittedAt'],
     },

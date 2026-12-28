@@ -2091,6 +2091,8 @@ export const sessionService = {
       tasksOverride?: Record<string, string>;
       /** plan/do 工作模式（见 `.trae/specs/plan-do-mode.md`；输入区开关写入，后端 PATCH meta 落库） */
       workMode?: "plan" | "do";
+      /** #1618：对当前计划产物请求修订（写入 feedback 并置 revision_requested） */
+      planRevisionFeedback?: string;
       /**
        * B1（2026-11-09）：会话自主度（`demand` = 许愿式）。
        * 未经 UI 暴露（与行为一起在 B2 上线）；缺省（不传）⇒ 不改动会话已有自主度。
@@ -2136,6 +2138,8 @@ export const sessionService = {
       if (meta.tasksOverride !== undefined)
         body.tasks_override = meta.tasksOverride;
       if (meta.workMode !== undefined) body.work_mode = meta.workMode;
+      if (meta.planRevisionFeedback !== undefined)
+        body.plan_revision_feedback = meta.planRevisionFeedback;
       // B1（2026-11-09）：自主度（后端白名单校验，非法值 400）
       if (meta.autonomy !== undefined) body.autonomy = meta.autonomy;
       if (meta.toolProfile !== undefined) body.tool_profile = meta.toolProfile;

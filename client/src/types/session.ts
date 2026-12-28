@@ -119,7 +119,22 @@ export interface SessionWorkspaceInfo {
 }
 
 /** 计划产物审阅状态（源：metadata.planArtifact.status） */
-export type PlanArtifactStatus = "pending_review" | "approved";
+export type PlanArtifactStatus =
+  | "pending_review"
+  | "revision_requested"
+  | "approved";
+
+/** 计划历史修订快照 */
+export interface PlanArtifactRevision {
+  markdown: string;
+  title?: string;
+  revision: number;
+  status: PlanArtifactStatus;
+  submittedAt: number;
+  approvedAt?: number;
+  feedback?: string;
+  feedbackAt?: number;
+}
 
 /** Plan 模式提交的计划产物（源：metadata.planArtifact 展平） */
 export interface PlanArtifact {
@@ -130,6 +145,9 @@ export interface PlanArtifact {
   status: PlanArtifactStatus;
   submittedAt: number;
   approvedAt?: number;
+  feedback?: string;
+  feedbackAt?: number;
+  history?: PlanArtifactRevision[];
 }
 
 export interface Session {

@@ -178,7 +178,10 @@ async function raceStreamHeartbeat<T>(
 }
 
 // 2026-10-19（CI 断环）：宿主端口已下沉到叶子模块 `./ChatOrchestratorHost`。
-import type { ChatOrchestratorHost } from './ChatOrchestratorHost.js';
+import type {
+  ChatOrchestratorDeps,
+  ChatOrchestratorHost,
+} from './ChatOrchestratorHost.js';
 import { createScopedStreamHost } from './scopedStreamHost';
 import {
   advanceSessionEpoch,
@@ -189,14 +192,10 @@ import {
 import type { SendMessageContext } from './sendMessageFlow.js';
 
 import { ChatOrchestratorSendBase } from './chatOrchestratorSendBase';
-export type { ChatOrchestratorHost } from './ChatOrchestratorHost.js';
-
-/**
- * ChatOrchestrator 门面依赖
- */
-export interface ChatOrchestratorDeps {
-  host: ChatOrchestratorHost;
-}
+export type {
+  ChatOrchestratorDeps,
+  ChatOrchestratorHost,
+} from './ChatOrchestratorHost.js';
 
 /**
  * ChatOrchestrator — 消息编排门面
@@ -567,7 +566,9 @@ export class ChatOrchestrator extends ChatOrchestratorSendBase {
    * 判定与展开全在 `promptCommand.ts`（纯函数，可单测）；此处只做依赖注入与失败日志：
    * 展开失败 ⇒ 记 warning 并按普通命令处理（不阻断本轮对话）。
    */
-  protected async _expandPromptCommand(content: string): Promise<string | null> {
+  protected async _expandPromptCommand(
+    content: string
+  ): Promise<string | null> {
     const { getCommandManager } = await import('../../commands/index.js');
     const result = await expandPromptCommand(content, {
       getCommand: (name) => getCommandManager().getCommand(name),

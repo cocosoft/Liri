@@ -1,12 +1,12 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-28T07:32:08.756Z",
-  "reason": "P3-2 (#1823)：收敛 31 个僵尸转发方法，zombies 31→0",
+  "generatedAt": "2026-12-28T08:11:14.558Z",
+  "reason": "P3-3/P3-4 进展：oversized 24→19 / fragments 560→554 / zombies 0；修复 P3-3B ChatOrchestrator 循环回归",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 24,
-    "fragments": 560,
+    "oversizedUnregistered": 19,
+    "fragments": 554,
     "zombies": 0,
     "barrelOverflow": 0,
     "barrelCount": 47

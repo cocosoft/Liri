@@ -220,11 +220,16 @@ export class NotebookManager {
 
   /** 为新笔记分配唯一 .ipynb 路径：优先标题名，冲突时追加随机后缀避免覆盖 */
   private allocateNotebookPath(name: string): string {
-    const truncated = Array.from(sanitizeFileName(name))
-      .slice(0, 80)
-      .join('')
-      .trim()
-      .replace(/[. ]+$/g, '');
+    let truncated = '';
+    let charCount = 0;
+    for (const ch of sanitizeFileName(name)) {
+      if (charCount >= 80 || Buffer.byteLength(truncated + ch, 'utf8') > 180) {
+        break;
+      }
+      truncated += ch;
+      charCount++;
+    }
+    truncated = truncated.trim().replace(/[. ]+$/g, '');
     const baseName = truncated || 'notebook';
     const preferred = resolve(this.notebookDir, `${baseName}.ipynb`);
     if (!existsSync(preferred) && !this.findNotebookIdByPath(preferred)) {

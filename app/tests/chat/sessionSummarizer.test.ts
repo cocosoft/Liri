@@ -10,7 +10,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -63,14 +62,32 @@ function summariesPath(): string {
   return join(projDir(), 'summaries.json');
 }
 
-/** 预置 summaries.json（存在即走 JSON 读写分支，不会落 items.db） */
+/** 预置 legacy summaries.json；summarize 会先迁移到 items.db（S2 惰性迁移） */
 function seedSummaries(entries: unknown[]): void {
   mkdirSync(projDir(), { recursive: true });
   writeFileSync(summariesPath(), JSON.stringify(entries, null, 2), 'utf-8');
 }
 
-function readSummaries(): Array<Record<string, unknown>> {
-  return JSON.parse(readFileSync(summariesPath(), 'utf-8'));
+async function readSummaries(): Promise<Array<Record<string, unknown>>> {
+  const { ProjectItemStore } =
+    await import('../../src/workspace/ProjectItemStore.js');
+  const store = new ProjectItemStore(PROJ);
+  try {
+    await store.initialize();
+    const items = await store.list('context');
+    return items
+      .filter((item) => item.type === 'summary')
+      .map((item) => JSON.parse(item.content) as Record<string, unknown>)
+      .sort((a, b) => {
+        const byTime = String(a.createdAt).localeCompare(String(b.createdAt));
+        if (byTime !== 0) return byTime;
+        const aPhase = a.phaseSummary ? 1 : 0;
+        const bPhase = b.phaseSummary ? 1 : 0;
+        return aPhase - bPhase;
+      });
+  } finally {
+    await store.close().catch(() => {});
+  }
 }
 
 function makeSession(
@@ -124,7 +141,7 @@ describe('SessionSummarizer.summarize 既有行为', () => {
       assistantMessage
     );
 
-    const list = readSummaries();
+    const list = await readSummaries();
     expect(list).toHaveLength(1);
     expect(list[0].sessionId).toBe('s1');
     expect(list[0].messageCount).toBe(3);
@@ -145,7 +162,7 @@ describe('SessionSummarizer.summarize 既有行为', () => {
     const summarizer = new SessionSummarizer(() => undefined);
     await summarizer.summarize(makeSession('s1', '第二轮'), assistantMessage);
 
-    const list = readSummaries();
+    const list = await readSummaries();
     expect(list).toHaveLength(1);
     expect(list[0].summary).toBe('旧摘要');
   });
@@ -171,7 +188,7 @@ describe('SessionSummarizer.summarize 既有行为', () => {
     const summarizer = new SessionSummarizer(() => client);
     await summarizer.summarize(makeSession('s2', '继续'), assistantMessage);
 
-    const list = readSummaries();
+    const list = await readSummaries();
     expect(list).toHaveLength(1);
     expect(list[0].sessionId).toBe('s-old');
     expect(list[0].messageCount).toBe(5);
@@ -196,7 +213,7 @@ describe('SessionSummarizer.summarize 既有行为', () => {
     const summarizer = new SessionSummarizer(() => undefined);
     await summarizer.summarize(makeSession('s-c', '继续'), assistantMessage);
 
-    const list = readSummaries();
+    const list = await readSummaries();
     expect(list).toHaveLength(4);
     const phase = list[3];
     expect(phase.phaseSummary).toBe(true);
@@ -215,7 +232,7 @@ describe('SessionSummarizer.summarize 既有行为', () => {
     const summarizer = new SessionSummarizer(() => client);
     await summarizer.summarize(makeSession('s1', '随便问问'), assistantMessage);
 
-    expect(readSummaries()[0].summary).toBe('这是模型生成的摘要文本');
+    expect((await readSummaries())[0].summary).toBe('这是模型生成的摘要文本');
   });
 
   it('LLM 摘要抛错 ⇒ 回退提取式摘要，主流程不中断', async () => {
@@ -230,7 +247,7 @@ describe('SessionSummarizer.summarize 既有行为', () => {
     const summarizer = new SessionSummarizer(() => client);
     await summarizer.summarize(makeSession('s1', '随便问问'), assistantMessage);
 
-    const list = readSummaries();
+    const list = await readSummaries();
     expect(list).toHaveLength(1);
     expect(String(list[0].summary)).toContain('用户问"随便问问"');
   });
@@ -252,6 +269,6 @@ describe('SessionSummarizer.summarize 既有行为', () => {
 
     await summarizer.summarize(makeSession('s1', '随便问问'), assistantMessage);
 
-    expect(readSummaries()[0].summary).toBe('惰性注入后生成的摘要');
+    expect((await readSummaries())[0].summary).toBe('惰性注入后生成的摘要');
   });
 });

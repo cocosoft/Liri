@@ -1,19 +1,18 @@
-import { relative, sep } from 'node:path';
-
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * 从 ESLint 结果绝对路径推导仓库内的 `packages/<dir>`（按仓库相对路径，避免绝对路径
  * 祖先目录本身含 `packages` 段时误匹配，例如 `D:/work/packages/PY_APP/...`）。
+ * 路径统一转 `/` 后比较，保证 Windows 反斜杠路径在任意平台可识别。
  */
 export function packageDirFromResultPath(
   repoRoot: string,
   filePath: string
 ): string | null {
-  const rel = relative(repoRoot, filePath)
-    .split(sep)
-    .join('/')
-    .replace(/\\/g, '/');
+  const root = repoRoot.replace(/\\/g, '/').replace(/\/+$/, '');
+  const target = filePath.replace(/\\/g, '/');
+  if (!target.startsWith(`${root}/`)) return null;
+  const rel = target.slice(root.length + 1);
   const m = /^packages\/([^/]+)\//.exec(rel);
   return m ? m[1]! : null;
 }

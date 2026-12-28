@@ -4431,7 +4431,13 @@ class ArchitectureLinter {
     );
     if (!defFile) return;
 
-    const defContent = readFileSync(defFile, 'utf-8');
+    // P3-3 批次1（#1824）：模块定义数据拆到同目录伴随模块后，一并扫描
+    const defFiles = this.allFiles.filter((f) =>
+      /\/modules\/(ModuleDefinitions|moduleDefinitions.*)\.ts$/.test(norm(f))
+    );
+    const defContent = (defFiles.length > 0 ? defFiles : [defFile])
+      .map((f) => readFileSync(f, 'utf-8'))
+      .join('\n');
 
     // 解析 MODULE_INITIALIZATION_ORDER：按 "DEFERRED 阶段" 注释切成 critical / deferred 两段
     const orderStart = defContent.indexOf('MODULE_INITIALIZATION_ORDER');

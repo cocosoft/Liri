@@ -303,8 +303,8 @@ export class OAuthProviderStore {
     if (!def) return false;
     return Boolean(
       configManager.env(def.envId) ||
-        configManager.env(def.envSecret) ||
-        configManager.env(def.envRedirect)
+      configManager.env(def.envSecret) ||
+      configManager.env(def.envRedirect)
     );
   }
 

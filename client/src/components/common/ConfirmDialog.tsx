@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 interface ConfirmDialogProps {
@@ -28,11 +28,19 @@ function ConfirmDialog({
   // P3-1 修复（前端交互专项 2026-08-30）：确认按钮防连点——连点会并发触发两次
   // onConfirm（如删除会话第二次 404 报错）。点击后锁 300ms 并置 disabled。
   const [confirming, setConfirming] = useState(false);
+  const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    },
+    [],
+  );
   const handleConfirm = () => {
     if (confirming) return;
     setConfirming(true);
     onConfirm();
-    setTimeout(() => setConfirming(false), 300);
+    if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    confirmTimerRef.current = setTimeout(() => setConfirming(false), 300);
   };
 
   if (!open) return null;

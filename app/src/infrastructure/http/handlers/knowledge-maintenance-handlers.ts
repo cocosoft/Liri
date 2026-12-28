@@ -557,6 +557,7 @@ export async function handleExportKnowledge(
     }
 
     const files = await collectFiles(root);
+    files.sort((a, b) => a.path.localeCompare(b.path));
     const manifest = {
       exportedAt: new Date().toISOString(),
       base: baseFilter || 'all',

@@ -137,10 +137,7 @@ function validateEvaluatorValue(
   if (value.criteria !== undefined) {
     validateCriteriaValue(`${path}.criteria`, value.criteria, errors);
   }
-  if (
-    value.failClosed !== undefined &&
-    typeof value.failClosed !== 'boolean'
-  ) {
+  if (value.failClosed !== undefined && typeof value.failClosed !== 'boolean') {
     errors.push(`${path}.failClosed 必须是布尔值`);
   }
   for (const key of Object.keys(value)) {
@@ -392,7 +389,10 @@ function validateElseField(
   if (!isPlainObject(raw.else)) {
     errors.push(`${prefix}.else 必须是对象`);
   } else {
-    if (typeof raw.else.tool !== 'string' || raw.else.tool.trim().length === 0) {
+    if (
+      typeof raw.else.tool !== 'string' ||
+      raw.else.tool.trim().length === 0
+    ) {
       errors.push(`${prefix}.else.tool 必须是非空字符串`);
     }
     if (
@@ -495,7 +495,11 @@ function validateLoopField(
       errors.push(`${prefix}.loop.maxTokens 必须是 >=1 的整数`);
     }
     if (raw.loop.criteria !== undefined) {
-      validateCriteriaValue(`${prefix}.loop.criteria`, raw.loop.criteria, errors);
+      validateCriteriaValue(
+        `${prefix}.loop.criteria`,
+        raw.loop.criteria,
+        errors
+      );
     }
     if (raw.loop.evaluator !== undefined) {
       validateEvaluatorValue(
@@ -567,17 +571,27 @@ function validateForEachField(
       if (!isPlainObject(agg)) {
         errors.push(`${prefix}.forEach.aggregate 必须是对象`);
       } else {
-        if (agg.mode !== 'all' && agg.mode !== 'any' && agg.mode !== 'threshold') {
-          errors.push(`${prefix}.forEach.aggregate.mode 必须是 all | any | threshold`);
+        if (
+          agg.mode !== 'all' &&
+          agg.mode !== 'any' &&
+          agg.mode !== 'threshold'
+        ) {
+          errors.push(
+            `${prefix}.forEach.aggregate.mode 必须是 all | any | threshold`
+          );
         }
         if (
           agg.mode === 'threshold' &&
           (!Number.isInteger(agg.threshold) || (agg.threshold as number) < 1)
         ) {
-          errors.push(`${prefix}.forEach.aggregate.threshold 必须是 >=1 的整数`);
+          errors.push(
+            `${prefix}.forEach.aggregate.threshold 必须是 >=1 的整数`
+          );
         }
         if (agg.mode !== 'threshold' && agg.threshold !== undefined) {
-          errors.push(`${prefix}.forEach.aggregate 仅 threshold 模式允许 threshold`);
+          errors.push(
+            `${prefix}.forEach.aggregate 仅 threshold 模式允许 threshold`
+          );
         }
         for (const key of Object.keys(agg)) {
           if (key !== 'mode' && key !== 'threshold') {

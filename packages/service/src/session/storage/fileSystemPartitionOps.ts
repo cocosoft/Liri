@@ -22,7 +22,10 @@ export interface PartitionStorageHost {
   sessionFilePath(basePath: string, sessionId: string): string;
   partitionRootOf(sessionId: string): string | null;
   hasMessagePayload(root: string, sessionId: string): boolean;
-  moveSessionDirToTrash(root: string, sessionId: string): Promise<string | null>;
+  moveSessionDirToTrash(
+    root: string,
+    sessionId: string
+  ): Promise<string | null>;
 }
 /**
  * 跨分区同 id 冲突时是否用**后扫描到的副本**替换已加载条目（2026-11-25）。
@@ -119,11 +122,7 @@ export async function consolidateDuplicatePartitions(
         continue;
       }
       copied.push(
-        ...(await mergeSessionArtifacts(host, 
-          sessionId,
-          keeperRoot,
-          donorRoot
-        ))
+        ...(await mergeSessionArtifacts(host, sessionId, keeperRoot, donorRoot))
       );
       await host.moveSessionDirToTrash(donorRoot, sessionId);
     }

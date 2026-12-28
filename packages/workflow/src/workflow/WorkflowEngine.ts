@@ -312,9 +312,7 @@ export class WorkflowEngine {
       if (
         !Array.isArray(value) ||
         value.length === 0 ||
-        value.some(
-          (item) => typeof item !== 'string' || item.trim() === ''
-        )
+        value.some((item) => typeof item !== 'string' || item.trim() === '')
       ) {
         fail(`${path} 必须是非空字符串或非空字符串数组`);
       }
@@ -351,10 +349,7 @@ export class WorkflowEngine {
       if (rec.criteria !== undefined) {
         validateCriteriaField(`${path}.criteria`, rec.criteria);
       }
-      if (
-        rec.failClosed !== undefined &&
-        typeof rec.failClosed !== 'boolean'
-      ) {
+      if (rec.failClosed !== undefined && typeof rec.failClosed !== 'boolean') {
         fail(`${path}.failClosed 必须是布尔值`);
       }
     };
@@ -397,9 +392,7 @@ export class WorkflowEngine {
         }
         if (
           b.params !== undefined &&
-          (!b.params ||
-            typeof b.params !== 'object' ||
-            Array.isArray(b.params))
+          (!b.params || typeof b.params !== 'object' || Array.isArray(b.params))
         ) {
           fail(`步骤 ${step.id} else.params 必须是对象`);
         }
@@ -461,7 +454,10 @@ export class WorkflowEngine {
         fail(`步骤 ${step.id} loop.maxTokens 必须是 >=1 的整数`);
       }
       if (step.loop.criteria !== undefined) {
-        validateCriteriaField(`步骤 ${step.id} loop.criteria`, step.loop.criteria);
+        validateCriteriaField(
+          `步骤 ${step.id} loop.criteria`,
+          step.loop.criteria
+        );
       }
       if (step.loop.evaluator !== undefined) {
         validateEvaluatorField(
@@ -526,8 +522,7 @@ export class WorkflowEngine {
           }
           if (
             rec.mode === 'threshold' &&
-            (!Number.isInteger(rec.threshold) ||
-              (rec.threshold as number) < 1)
+            (!Number.isInteger(rec.threshold) || (rec.threshold as number) < 1)
           ) {
             fail(
               `步骤 ${step.id} forEach.aggregate.threshold 必须是 >=1 的整数`
@@ -733,8 +728,7 @@ export class WorkflowEngine {
                   provider.invokeStep!(step, context),
                 ...(provider.evaluateStep
                   ? {
-                      evaluateStep: (input) =>
-                        provider.evaluateStep!(input),
+                      evaluateStep: (input) => provider.evaluateStep!(input),
                     }
                   : {}),
               },
@@ -743,7 +737,7 @@ export class WorkflowEngine {
               maxConcurrency,
               stepReporter: stepLedger,
               stepContext: options?.stepContext,
-              ...(options?.evaluator ?? options?.evaluate
+              ...((options?.evaluator ?? options?.evaluate)
                 ? { evaluator: options?.evaluator ?? options?.evaluate }
                 : {}),
             });

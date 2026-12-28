@@ -9,7 +9,7 @@
  * ```
  *
  * 也接受条件数组（AND 语义）。路径仅允许 `input.*` / `environment.*` / `resource.*`，
- * 禁止原型链相关段名；非法输入一律抛 `ConditionEvaluationError`，由调用方按不匹配处理。
+ * 禁止原型链相关段名；非法输入一律抛 `ConditionEvaluationError`，由调用方按 fail-closed 处理（继承规则行为）。
  */
 import type { PermissionContext } from './Permission.js';
 
@@ -58,12 +58,11 @@ const OPERATORS = new Set<ConditionOperator>([
 ]);
 const ALLOWED_CONDITION_KEYS = new Set(['path', 'op', 'value', 'negate']);
 
-function resolvePath(
-  context: PermissionContext,
-  path: unknown
-): unknown {
+function resolvePath(context: PermissionContext, path: unknown): unknown {
   if (typeof path !== 'string' || path.length === 0) {
-    throw new ConditionEvaluationError('condition.path must be a non-empty string');
+    throw new ConditionEvaluationError(
+      'condition.path must be a non-empty string'
+    );
   }
   const segments = path.split('.');
   if (segments.length < 2 || segments.length > 9) {
@@ -71,15 +70,14 @@ function resolvePath(
   }
   const [root, ...rest] = segments;
   if (!ALLOWED_ROOTS.has(root)) {
-    throw new ConditionEvaluationError(`condition.path root not allowed: ${root}`);
+    throw new ConditionEvaluationError(
+      `condition.path root not allowed: ${root}`
+    );
   }
 
   let current: unknown = (context as unknown as Record<string, unknown>)[root];
   for (const segment of rest) {
-    if (
-      !ALLOWED_SEGMENTS.test(segment) ||
-      FORBIDDEN_SEGMENTS.has(segment)
-    ) {
+    if (!ALLOWED_SEGMENTS.test(segment) || FORBIDDEN_SEGMENTS.has(segment)) {
       throw new ConditionEvaluationError('condition.path segment not allowed');
     }
     if (current === null || typeof current !== 'object') return undefined;
@@ -102,7 +100,9 @@ function validateCondition(value: unknown): DeclarativeCondition {
     }
   }
   if (typeof record['path'] !== 'string' || record['path'].length === 0) {
-    throw new ConditionEvaluationError('condition.path must be a non-empty string');
+    throw new ConditionEvaluationError(
+      'condition.path must be a non-empty string'
+    );
   }
   if (
     typeof record['op'] !== 'string' ||
@@ -121,7 +121,10 @@ function validateCondition(value: unknown): DeclarativeCondition {
   };
 }
 
-function evaluateOperator(condition: DeclarativeCondition, actual: unknown): boolean {
+function evaluateOperator(
+  condition: DeclarativeCondition,
+  actual: unknown
+): boolean {
   const expected = condition.value;
   switch (condition.op) {
     case 'eq':
@@ -145,13 +148,17 @@ function evaluateOperator(condition: DeclarativeCondition, actual: unknown): boo
     }
     case 'in':
       if (!Array.isArray(expected)) {
-        throw new ConditionEvaluationError('condition.value must be an array for op=in');
+        throw new ConditionEvaluationError(
+          'condition.value must be an array for op=in'
+        );
       }
       return (expected as unknown[]).includes(actual);
     case 'includes':
       if (typeof actual === 'string') {
         if (typeof expected !== 'string') {
-          throw new ConditionEvaluationError('condition.value must be string for string includes');
+          throw new ConditionEvaluationError(
+            'condition.value must be string for string includes'
+          );
         }
         return actual.includes(expected);
       }
@@ -202,7 +209,5 @@ export function evaluatePermissionCondition(
   if (items.length === 0) {
     throw new ConditionEvaluationError('condition array must not be empty');
   }
-  return items.every((item) =>
-    evaluateOne(validateCondition(item), context)
-  );
+  return items.every((item) => evaluateOne(validateCondition(item), context));
 }

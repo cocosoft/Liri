@@ -682,7 +682,11 @@ export class EventLogStorage {
           }
           const line = serializeEventLineForAppend(this.sessionId, toWrite);
           if (!line) {
-            return { ok: false, reason: 'event-too-large', tailSeq: this.tailSeq };
+            return {
+              ok: false,
+              reason: 'event-too-large',
+              tailSeq: this.tailSeq,
+            };
           }
           await fs.appendFile(this.filePath, line, 'utf-8');
           this.tailSeq = toWrite.seq as number;

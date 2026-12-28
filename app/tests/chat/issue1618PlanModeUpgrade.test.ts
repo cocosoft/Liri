@@ -12,9 +12,7 @@ import planCommand from '../../src/commands/builtin/plan/Plan';
 import { applyWorkModeToSystemPrompt } from '../../src/chat/workMode';
 import { PlanTool } from '@openliri/tool-task';
 import { LIRI_EVENT_NAMES } from '@shared/events/eventNames';
-import {
-  copyPlanStateForForkMetadata,
-} from '../../../packages/service/src/session/gateway/forkSession';
+import { copyPlanStateForForkMetadata } from '../../../packages/service/src/session/gateway/forkSession';
 import { SessionTitling } from '../../../packages/service/src/runtime/api/sessionTitling';
 import type { PlanArtifact } from '@openliri/infra/utils/contracts/planArtifact';
 
@@ -33,7 +31,7 @@ function planArtifact(overrides: Partial<PlanArtifact> = {}): PlanArtifact {
 
 function createCommandContext(
   initialMetadata: Record<string, unknown> = {},
-  options: { persistError?: Error } = {},
+  options: { persistError?: Error } = {}
 ) {
   const session: any = {
     id: 'sess-plan',
@@ -72,9 +70,9 @@ describe('#1618 /plan [off|message] 命令与持久化状态', () => {
     expect(result.success).toBe(true);
     expect(h.session.metadata.workMode).toBe('do');
     expect(h.persisted.length).toBeGreaterThan(0);
-    expect(
-      h.events.some((e) => e?.type === 'session/work_mode_changed')
-    ).toBe(true);
+    expect(h.events.some((e) => e?.type === 'session/work_mode_changed')).toBe(
+      true
+    );
   });
 
   it('/plan <message> ⇒ 会话 workMode=plan 并携带待发送消息', async () => {
@@ -102,7 +100,7 @@ describe('#1618 /plan [off|message] 命令与持久化状态', () => {
           submittedAt: 100,
         },
       },
-      { persistError: new Error('disk full') },
+      { persistError: new Error('disk full') }
     );
     const result = await planCommand.execute('off', h.context);
     expect(result.success).toBe(false);
@@ -145,8 +143,7 @@ describe('#1618 计划工件格式校验', () => {
     const tool = new PlanTool();
     const result = tool.validateInput({
       action: 'submit',
-      plan:
-        '# Plan\n\n## 目标\n1. do it\n## 范围\n- all\n## 关键决策与假设\n- none\n## 接口或数据变化\n- none\n## 测试与验收\n- test\n## 风险\n- none',
+      plan: '# Plan\n\n## 目标\n1. do it\n## 范围\n- all\n## 关键决策与假设\n- none\n## 接口或数据变化\n- none\n## 测试与验收\n- test\n## 风险\n- none',
     } as never);
     expect(result.result).toBe(true);
   });
@@ -180,14 +177,20 @@ describe('#1618 计划/模式事件与 fork 还原', () => {
         mode: 'default',
         metadataRevision: 1,
         workMode: 'plan',
-        planArtifact: planArtifact({ status: 'pending_review', feedback: undefined }),
+        planArtifact: planArtifact({
+          status: 'pending_review',
+          feedback: undefined,
+        }),
       },
       updatedAt: new Date(0),
     };
     const stored: any = {
       id: 's-meta',
       title: 't',
-      metadata: { ...memory.metadata, planArtifact: { ...memory.metadata.planArtifact } },
+      metadata: {
+        ...memory.metadata,
+        planArtifact: { ...memory.metadata.planArtifact },
+      },
     };
     const events: any[] = [];
     const chatManager = {
@@ -208,10 +211,14 @@ describe('#1618 计划/模式事件与 fork 还原', () => {
       getChatManager: () => chatManager as never,
     });
     await titling.updateSessionMeta('s-meta', { workMode: 'do' });
-    expect(events.some((e) => e.type === 'session/work_mode_changed')).toBe(true);
-    expect(events.some((e) => e.type === 'plan/artifact' && e.data?.action === 'approved')).toBe(
+    expect(events.some((e) => e.type === 'session/work_mode_changed')).toBe(
       true
     );
+    expect(
+      events.some(
+        (e) => e.type === 'plan/artifact' && e.data?.action === 'approved'
+      )
+    ).toBe(true);
   });
 
   it('copyPlanStateForForkMetadata 复制 workMode 与 planArtifact（深拷贝）', () => {

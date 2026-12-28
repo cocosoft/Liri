@@ -43,8 +43,8 @@ describe('T25-02 补：Cron/日历装配按身份取库', () => {
     }
   });
 
-  it('domainSnapshotOps 的 Cron 句柄工厂按身份取库', () => {
-    const src = read('../../src/runtime/api/domainSnapshotOps.ts');
+  it('taskOpsPortImpl 的 Cron 句柄工厂按身份取库', () => {
+    const src = read('../../src/entrypoints/taskOpsPortImpl.ts');
     expect(src).toContain('resolveTenantDbPath');
     expect(src).toContain('new CronJobStore(resolveTenantDbPath())');
     expect(src).toContain('new CronRunLog(resolveTenantDbPath())');

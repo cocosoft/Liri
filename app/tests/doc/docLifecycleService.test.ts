@@ -3,7 +3,7 @@
  *
  * 端口全部 mock：不触碰 MCP 全局单例、不写审计文件、不起真实定时器（仅验证状态机与调用时序）。
  */
-import { describe, expect, it } from 'bun:test';
+import { afterAll, describe, expect, it } from 'bun:test';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -22,6 +22,14 @@ import type {
   WorkflowEnginePort,
 } from '@openliri/office/ports';
 import { MCPServerStatus } from '@openliri/mcp/types';
+
+// 默认输出目录指向独立的空目录，避免共享 preload 目录中的其他测试产物污染 documents 断言。
+const isolatedOutputDir = fs.mkdtempSync(
+  path.join(os.tmpdir(), 'doc-lifecycle-empty-')
+);
+afterAll(() => {
+  fs.rmSync(isolatedOutputDir, { recursive: true, force: true });
+});
 
 interface McpStubOptions {
   hasServer?: boolean;
@@ -250,7 +258,7 @@ function makeHarness(
           readOnly: false,
         },
       ],
-      resolveOutputDir: overrides.resolveOutputDir,
+      resolveOutputDir: overrides.resolveOutputDir ?? (() => isolatedOutputDir),
       detection,
       audit: {
         record: async (entry) => {

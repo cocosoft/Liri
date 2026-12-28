@@ -82,13 +82,15 @@ describe('#1836 路由分类/预设基线', () => {
       expect(preset.promptFragment.trim().length).toBeGreaterThan(0);
       expect(preset.role.trim().length).toBeGreaterThan(0);
     }
-    expect(resolveRouteTaskPresetForSubagentType('verification')?.presetId).toBe(
-      'verification'
-    );
+    expect(
+      resolveRouteTaskPresetForSubagentType('verification')?.presetId
+    ).toBe('verification');
     expect(resolveRouteTaskPresetForSubagentType('translation')?.presetId).toBe(
       'translation'
     );
-    expect(resolveRouteTaskPresetForSubagentType('unknown-role')).toBeUndefined();
+    expect(
+      resolveRouteTaskPresetForSubagentType('unknown-role')
+    ).toBeUndefined();
   });
 
   it('灰度回退：未命中/关闭信号时回退到 general（不强制路由）', () => {

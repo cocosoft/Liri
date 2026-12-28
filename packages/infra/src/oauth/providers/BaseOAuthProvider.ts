@@ -114,10 +114,7 @@ export abstract class BaseOAuthProvider implements OAuthProvider {
     );
 
     const accessToken = raw.access_token;
-    if (
-      typeof accessToken !== 'string' ||
-      accessToken.trim().length === 0
-    ) {
+    if (typeof accessToken !== 'string' || accessToken.trim().length === 0) {
       logger.error('Token refresh response missing access_token');
       throw new OAuthError(
         'Token 刷新响应缺少 access_token',
@@ -143,9 +140,7 @@ export abstract class BaseOAuthProvider implements OAuthProvider {
       tokenType:
         typeof tokenType === 'string' && tokenType ? tokenType : 'Bearer',
       scopes:
-        typeof scope === 'string'
-          ? scope.split(/\s+/).filter(Boolean)
-          : [],
+        typeof scope === 'string' ? scope.split(/\s+/).filter(Boolean) : [],
     };
   }
 

@@ -9,7 +9,7 @@
  * 2. 注入顺序契约（§1.6：先落 `context/meter` 事件、成功后再 push 消息；失败不注入）；
  * 3. 去重 / 开关默认关 / sanitize 清理 / TAOR helper 同一契约。
  */
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import {
   buildTurnMeter,
   buildTurnMeterEventData,
@@ -28,6 +28,27 @@ import {
 import type { AgentPreReasoningDeps } from '../../src/chat/agentPreReasoning.js';
 import { mergeSessionTokenUsage } from '../../src/chat/manager/usageAccounting';
 import { injectTaorTurnMeter } from '@modules/query/taor/turnMeter';
+import { SkillInjectionService } from '@modules/skills/services/SkillInjectionService';
+
+// 隔离全局技能注入状态：其他用例可能激活技能，注入块会让消息数 +1。
+let restoreSkillInjection: Array<() => void> = [];
+beforeEach(() => {
+  restoreSkillInjection = [
+    spyOn(SkillInjectionService.prototype, 'ensureFresh').mockImplementation(
+      async () => {}
+    ),
+    spyOn(
+      SkillInjectionService.prototype,
+      'injectSkillsIntoMessageHistory'
+    ).mockImplementation(function (messages) {
+      return messages;
+    }),
+  ].map((spy) => () => spy.mockRestore());
+});
+afterEach(() => {
+  for (const restore of restoreSkillInjection) restore();
+  restoreSkillInjection = [];
+});
 
 type CapturedEvent = {
   type: string;
@@ -248,11 +269,18 @@ function makeDeps(options: {
 
 describe('ReAct：runBeforeReasoning 注入计量表', () => {
   let prevSetting: unknown;
+  let prevLayerWindow: string | undefined;
   beforeEach(() => {
     prevSetting = configManager.getConfigValue(CONTEXT_METER_SETTINGS_KEY);
+    prevLayerWindow = process.env.REACT_LAYER_WINDOW_TOKENS;
+    // 隔离主机内存压力导致的自动分层压缩（会改写消息数组，干扰事件时序断言）。
+    process.env.REACT_LAYER_WINDOW_TOKENS = '0';
   });
   afterEach(() => {
     configManager.setConfigValue(CONTEXT_METER_SETTINGS_KEY, prevSetting);
+    if (prevLayerWindow === undefined)
+      delete process.env.REACT_LAYER_WINDOW_TOKENS;
+    else process.env.REACT_LAYER_WINDOW_TOKENS = prevLayerWindow;
   });
 
   test('开关打开：先落 context/meter 事件、后 push 消息；同轮重入不重复', async () => {

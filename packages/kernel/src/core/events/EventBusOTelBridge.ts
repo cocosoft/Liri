@@ -82,8 +82,7 @@ const PROGRESS_PARENT_START: Record<string, string> = {
     OrchestrationEventType.ORCH_TASK_START,
   [OrchestrationEventType.RULE_CHECK_PROGRESS]:
     OrchestrationEventType.RULE_CHECK_START,
-  [OrchestrationEventType.COUNCIL_DETAIL]:
-    OrchestrationEventType.COUNCIL_START,
+  [OrchestrationEventType.COUNCIL_DETAIL]: OrchestrationEventType.COUNCIL_START,
   [OrchestrationEventType.CONTEXT_RULE_INJECT]:
     OrchestrationEventType.CONTEXT_LAYER_LOAD,
   [OrchestrationEventType.SWARM_AGENT_STATUS]:

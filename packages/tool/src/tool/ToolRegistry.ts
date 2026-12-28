@@ -286,13 +286,7 @@ function resolveToolOutputSchema(
     : rawType !== undefined
       ? [rawType]
       : [];
-  const supported = new Set([
-    'object',
-    'array',
-    'string',
-    'number',
-    'boolean',
-  ]);
+  const supported = new Set(['object', 'array', 'string', 'number', 'boolean']);
   const validTypes =
     types.length > 0 &&
     types.every((type) => typeof type === 'string' && supported.has(type));
@@ -691,8 +685,7 @@ export class ToolRegistry {
               paramSchema.required = projected.required;
             }
             if (projected.additionalProperties !== undefined) {
-              paramSchema.additionalProperties =
-                projected.additionalProperties;
+              paramSchema.additionalProperties = projected.additionalProperties;
             }
           } else if (param.additionalProperties !== undefined) {
             paramSchema.additionalProperties = param.additionalProperties;

@@ -1200,8 +1200,7 @@ export class PowerShellTool extends BaseTool {
       // P0-3（#1818）：默认值/宿主上限统一取策略单一事实源；超限在执行前快速失败
       const timeoutPolicy = resolveShellTimeoutPolicy();
       const timeout =
-        (input.timeout as number | undefined) ??
-        timeoutPolicy.defaultTimeoutMs;
+        (input.timeout as number | undefined) ?? timeoutPolicy.defaultTimeoutMs;
       const timeoutValidationError = validateShellTimeoutRequest(
         timeout,
         timeoutPolicy.maxTimeoutMs

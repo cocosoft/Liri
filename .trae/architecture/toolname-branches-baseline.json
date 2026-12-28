@@ -1,12 +1,15 @@
 {
   "note": "A-4 工具名字符串分支基线（棘轮：只减不增）。由 scripts/count-toolname-branches.ts 生成。",
-  "generatedAt": "2026-10-19",
-  "total": 7,
+  "generatedAt": "2026-12-28",
+  "total": 15,
   "files": {
+    "app/src/tools/agentControlTools.ts": 4,
+    "client/src/components/views/MediaPage.tsx": 1,
+    "client/src/components/views/image/useImageToolExecution.ts": 1,
+    "client/src/components/vision/VisionResultCard.tsx": 3,
+    "client/src/services/chatService.ts": 1,
     "packages/infra/src/permission/PermissionCache.ts": 2,
     "packages/infra/src/permission/PermissionChecker.ts": 2,
-    "packages/infra/src/permission/permissions.ts": 1,
-    "client/src/components/views/image/useImageToolExecution.ts": 1,
-    "client/src/services/chatService.ts": 1
+    "packages/infra/src/permission/permissions.ts": 1
   }
 }

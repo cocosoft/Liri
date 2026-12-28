@@ -18,8 +18,9 @@
  * `setUserDataDirOverride()`），只要不在真实用户目录内即视为隔离成立。
  */
 import { describe, expect, it } from 'bun:test';
+import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { configManager } from '@openliri/infra/config';
 import {
   isPathWithin,
@@ -42,11 +43,21 @@ describe('测试隔离接线（preload → 临时数据目录）', () => {
   });
 
   it('ConfigManager 配置/快照路径位于临时 LIRI_HOME 内（preload 时序未漂移）', () => {
-    const tempHome = resolve(process.env.LIRI_HOME ?? '');
+    const tempHome = resolve(
+      process.env['LIRI_TEST_PRELOAD_HOME'] ?? process.env.LIRI_HOME ?? ''
+    );
     const configPath = (
       configManager as unknown as { globalConfigPath: string }
     ).globalConfigPath;
-    expect(isPathWithin(tempHome, configPath)).toBe(true);
+    // macOS `/var` → `/private/var`：用 realpath 对齐同目录的两种写法
+    const homeReal = existsSync(tempHome) ? realpathSync(tempHome) : tempHome;
+    const configDir = dirname(configPath);
+    const configDirReal = existsSync(configDir)
+      ? realpathSync(configDir)
+      : configDir;
+    expect(
+      isPathWithin(homeReal, resolve(configDirReal, basename(configPath)))
+    ).toBe(true);
     expect(isPathWithin(REAL_HOME, configPath)).toBe(false);
   });
 });

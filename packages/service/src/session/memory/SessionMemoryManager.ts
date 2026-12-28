@@ -500,9 +500,7 @@ export class SessionMemoryManager implements SessionMemoryPort {
           seen.add(key);
         }
       }
-      const applyVectorIndex = (
-        next: typeof merged
-      ): void => {
+      const applyVectorIndex = (next: typeof merged): void => {
         if (!this.vectorIndex.has(sessionId)) {
           while (
             this.vectorIndex.size >=
@@ -924,8 +922,7 @@ export class SessionMemoryManager implements SessionMemoryPort {
     let end = content.length;
     while (
       end > 0 &&
-      Buffer.byteLength(content.slice(0, end), 'utf-8') >
-        MAX_MEMORY_FILE_SIZE
+      Buffer.byteLength(content.slice(0, end), 'utf-8') > MAX_MEMORY_FILE_SIZE
     ) {
       const currentSize = Buffer.byteLength(content.slice(0, end), 'utf-8');
       const ratio = MAX_MEMORY_FILE_SIZE / currentSize;
@@ -993,7 +990,10 @@ export class SessionMemoryManager implements SessionMemoryPort {
       (item) => !existingKeys.has(`${item.type}:${item.content}`)
     );
     if (existing.length > 0 && missing.length === 0) return;
-    await this.indexMemoryItems(sessionId, missing.length > 0 ? missing : items);
+    await this.indexMemoryItems(
+      sessionId,
+      missing.length > 0 ? missing : items
+    );
   }
 
   /**

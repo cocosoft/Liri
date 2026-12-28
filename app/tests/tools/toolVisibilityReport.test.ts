@@ -41,7 +41,10 @@ import {
   getMandatoryTools,
   filterToolsByTask,
 } from '../../src/tools/toolCategories';
-import { registerRuntimeToolMeta } from '../../src/tools/runtimeToolMeta';
+import {
+  registerRuntimeToolMeta,
+  resetRuntimeToolMetaForTest,
+} from '../../src/tools/runtimeToolMeta';
 import { isToolEnabledByGate } from '@openliri/tool-runtime';
 import {
   LEGACY_ALIAS_TOOL_NAMES,
@@ -63,6 +66,8 @@ import type { SharedToolVisibilityEntry } from '@shared/types';
 const ALL_NAMES = Object.values(TOOL_NAME_CONSTANTS).filter(
   (n) => !(LEGACY_ALIAS_TOOL_NAMES as readonly string[]).includes(n)
 );
+// 避免其他测试文件遗留的运行期工具登记污染本文件的静态口径断言。
+resetRuntimeToolMetaForTest();
 const report = resolveToolVisibilityReport();
 const byName = new Map<string, ToolVisibilityReport>(
   report.map((r) => [r.name, r])

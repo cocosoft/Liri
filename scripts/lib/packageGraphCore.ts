@@ -215,9 +215,7 @@ export function findPackageCycles(
     if (!indices.has(node)) strongConnect(node);
   }
 
-  return components.sort((a, b) =>
-    a.join('|').localeCompare(b.join('|'))
-  );
+  return components.sort((a, b) => a.join('|').localeCompare(b.join('|')));
 }
 
 function cycleKey(packages: string[]): string {

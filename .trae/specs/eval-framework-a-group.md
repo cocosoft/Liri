@@ -231,7 +231,7 @@ A/B 实测证实**两个判据都必要**：把 `sameSeq` 改成恒真后，"某
 
 **处置（2026-09-26 落地，用户裁定"先处理 A7 沙箱屏蔽题源路径"）**：
 
-- **机制**：新增 [`tools/pathShield.ts`](../../app/src/tools/pathShield.ts) —— 清单来自环境变量
+- **机制**：新增 [`tools/pathShield.ts`](../../packages/infra/src/security/pathShield.ts) —— 清单来自环境变量
   `PERMISSION_SHIELDED_PATHS`（JSON 字符串数组；复用 §1.4 既有 `PERMISSION_*` 前缀，**不新增前缀**），
   由 [`ToolRegistry.executeTool`](../../app/src/tools/ToolRegistry.ts) 在**分派前**判定：命中即
   **fail-closed 拒绝**（工具**不被执行**，返回明确拒绝原因）。
@@ -239,7 +239,7 @@ A/B 实测证实**两个判据都必要**：把 `sameSeq` 改成恒真后，"某
     逐工具加检查必漏。**实测收口有两条且互不调用**（2026-09-26 更正了我最初"唯一收口"的判断）：
     Agent 路径（`ToolExecutionService → ToolRegistry.executeTool`）与 HTTP/CoreAPI 路径
     （`CoreAPIImpl.executeTool → ToolManager.executeTool`）；两处各调一次**共用守卫**
-    （[`tools/shieldGuard.ts`](../../app/src/tools/shieldGuard.ts)），判定与拒绝文案只有一份。
+    （[`tools/shieldGuard.ts`](../../packages/tool/src/tool/shieldGuard.ts)），判定与拒绝文案只有一份。
   - **比较针**覆盖同一文件的四种写法：绝对路径 / 相对仓库根 / 相对 `<repoRoot>/app` / **直接父目录**
     （最后一条挡 `grep`/`glob` 按目录批量读；代价是同目录其它文件也一并被挡——**有意为之**）。
   - 入参无法序列化 ⇒ 哨兵 ⇒ 拒绝（不放行"读不懂的调用"）；清单值非法（非 JSON 数组）⇒ **抛错**。

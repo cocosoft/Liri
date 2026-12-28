@@ -111,8 +111,7 @@ export async function rebuildMemoryWiki(
   const active = memories.filter(
     (m) =>
       !m.metadata.deprecatedBy &&
-      (!m.metadata.expiresAt ||
-        new Date(m.metadata.expiresAt).getTime() > now)
+      (!m.metadata.expiresAt || new Date(m.metadata.expiresAt).getTime() > now)
   );
   const sourceBytes = active.reduce(
     (sum, m) => sum + Buffer.byteLength(m.content ?? '', 'utf-8'),

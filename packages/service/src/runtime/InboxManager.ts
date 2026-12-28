@@ -48,10 +48,7 @@ import { notifyInboxTerminal } from './inbox/terminalListeners.js';
 import { mapInboxRow } from './inbox/rowMapper.js';
 import { auditInboxStatusChange } from './inbox/stateAudit.js';
 import { countExpiredApprovalsOn } from './inbox/expiredCount.js';
-import {
-  _buildDefaultActions,
-  _injectInboxBlock,
-} from './inbox/inboxBlock.js';
+import { _buildDefaultActions, _injectInboxBlock } from './inbox/inboxBlock.js';
 
 const logger = getLogger('runtime:inbox');
 

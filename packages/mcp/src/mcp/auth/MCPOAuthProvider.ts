@@ -41,9 +41,7 @@ function normalizeTokenResponse(
       : fallbackRefreshToken;
   const rawTokenType = result['token_type'];
   const tokenType =
-    typeof rawTokenType === 'string' && rawTokenType
-      ? rawTokenType
-      : 'Bearer';
+    typeof rawTokenType === 'string' && rawTokenType ? rawTokenType : 'Bearer';
   const rawScope = result['scope'];
   const scopes =
     typeof rawScope === 'string' && rawScope.trim().length > 0

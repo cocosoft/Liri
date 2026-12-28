@@ -7,10 +7,10 @@
 
 /** 任务板状态常量（由 column_id + deleted_at 派生，不另存第二事实源） */
 export const TEAM_TASK_STATUS = {
-  PENDING: "pending",
-  IN_PROGRESS: "in_progress",
-  COMPLETED: "completed",
-  DELETED: "deleted",
+  PENDING: 'pending',
+  IN_PROGRESS: 'in_progress',
+  COMPLETED: 'completed',
+  DELETED: 'deleted',
 } as const;
 
 export const TEAM_TASK_STATUSES = [
@@ -41,7 +41,7 @@ export interface BoardProjection {
 
 export function isTeamTaskStatus(value: unknown): value is TeamTaskStatus {
   return (
-    typeof value === "string" &&
+    typeof value === 'string' &&
     (TEAM_TASK_STATUSES as readonly string[]).includes(value)
   );
 }
@@ -49,15 +49,15 @@ export function isTeamTaskStatus(value: unknown): value is TeamTaskStatus {
 /** 状态派生：墓碑优先，其次列（done=completed / in_progress=in_progress / 其余=pending） */
 export function deriveTeamTaskStatus(card: BoardCardLike): TeamTaskStatus {
   if (card.deletedAt !== undefined) return TEAM_TASK_STATUS.DELETED;
-  if (card.columnId === "done") return TEAM_TASK_STATUS.COMPLETED;
-  if (card.columnId === "in_progress") return TEAM_TASK_STATUS.IN_PROGRESS;
+  if (card.columnId === 'done') return TEAM_TASK_STATUS.COMPLETED;
+  if (card.columnId === 'in_progress') return TEAM_TASK_STATUS.IN_PROGRESS;
   return TEAM_TASK_STATUS.PENDING;
 }
 
 /** 依赖是否全部 completed（缺失/墓碑/未完成均视为未满足） */
 export function areBlockersCompleted(
   card: BoardCardLike,
-  allCards: readonly BoardCardLike[],
+  allCards: readonly BoardCardLike[]
 ): boolean {
   const deps = card.blockedBy ?? [];
   if (deps.length === 0) return true;
@@ -67,7 +67,7 @@ export function areBlockersCompleted(
     return (
       blocker !== undefined &&
       blocker.deletedAt === undefined &&
-      deriveTeamTaskStatus(blocker) === "completed"
+      deriveTeamTaskStatus(blocker) === 'completed'
     );
   });
 }
@@ -75,9 +75,9 @@ export function areBlockersCompleted(
 function normalizeScope(scope: string): string {
   return scope
     .trim()
-    .replace(/\\/g, "/")
-    .replace(/^\.\//, "")
-    .replace(/\/+$/, "");
+    .replace(/\\/g, '/')
+    .replace(/^\.\//, '')
+    .replace(/\/+$/, '');
 }
 
 /** 对外归一 writeScope（去除 ./ 前缀与尾斜杠并统一分隔符） */
@@ -88,22 +88,22 @@ export function normalizeBoardScope(scope: string): string {
 /** writeScopes 仅提示不阻断：非法路径 + 与活动任务重叠 */
 export function computeWriteScopeWarnings(
   card: BoardCardLike,
-  allCards: readonly BoardCardLike[],
+  allCards: readonly BoardCardLike[]
 ): string[] {
   if (card.deletedAt !== undefined) return [];
   const warnings = new Set<string>();
   const rawScopes = card.writeScopes ?? [];
   const scopes: string[] = [];
   for (const raw of rawScopes) {
-    if (typeof raw !== "string" || raw.trim() === "") {
-      warnings.add("writeScopes 含空路径");
+    if (typeof raw !== 'string' || raw.trim() === '') {
+      warnings.add('writeScopes 含空路径');
       continue;
     }
     const normalized = normalizeScope(raw);
     if (
-      normalized.startsWith("/") ||
+      normalized.startsWith('/') ||
       /^[A-Za-z]:\//.test(normalized) ||
-      normalized.split("/").includes("..")
+      normalized.split('/').includes('..')
     ) {
       warnings.add(`writeScope 应为工作区相对路径: ${raw}`);
     }
@@ -115,7 +115,7 @@ export function computeWriteScopeWarnings(
     if (
       other.id === card.id ||
       other.deletedAt !== undefined ||
-      deriveTeamTaskStatus(other) === "completed"
+      deriveTeamTaskStatus(other) === 'completed'
     ) {
       continue;
     }
@@ -136,10 +136,10 @@ export function computeWriteScopeWarnings(
 /** 卡片派生视图 */
 export function projectBoardCard(
   card: BoardCardLike,
-  allCards: readonly BoardCardLike[],
+  allCards: readonly BoardCardLike[]
 ): BoardProjection {
   const status = deriveTeamTaskStatus(card);
-  const ready = status === "pending" && areBlockersCompleted(card, allCards);
+  const ready = status === 'pending' && areBlockersCompleted(card, allCards);
   return {
     status,
     ready,
@@ -154,12 +154,12 @@ export function projectBoardCard(
 export function validateBlockedBy(
   cardId: string,
   blockedBy: readonly string[],
-  allCards: readonly BoardCardLike[],
+  allCards: readonly BoardCardLike[]
 ): string | null {
   const seen = new Set<string>();
   for (const raw of blockedBy) {
-    if (typeof raw !== "string" || raw.trim() === "") {
-      return "blockedBy 含空依赖 id";
+    if (typeof raw !== 'string' || raw.trim() === '') {
+      return 'blockedBy 含空依赖 id';
     }
     const dep = raw.trim();
     if (dep === cardId) return `任务 ${cardId} 不能依赖自身`;

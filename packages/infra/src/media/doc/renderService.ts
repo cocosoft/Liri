@@ -991,7 +991,8 @@ async function renderDocumentInternal(
   // 仅在真实生产路径（未注入测试替身）或显式注入 wordComRunner 时允许 Word COM 回退
   const wordComAllowed =
     options.wordComRunner !== undefined ||
-    (options.probe === undefined &&
+    (process.platform === 'win32' &&
+      options.probe === undefined &&
       options.sofficePath === undefined &&
       options.runner === undefined &&
       options.kit === undefined &&

@@ -120,7 +120,10 @@ export class WorkspaceGit {
       // 为 Unix 命令，在 Windows 的 execSync 环境失败，导致 worktree 创建不可用。
       mkdirSync(join(gitRoot, '..', 'worktrees'), { recursive: true });
 
-      await runGit(['worktree', 'add', '--detach', '--', worktreePath], gitRoot);
+      await runGit(
+        ['worktree', 'add', '--detach', '--', worktreePath],
+        gitRoot
+      );
       await runGit(['checkout', '-b', worktreeBranch], worktreePath);
 
       const worktreeInfo: WorktreeInfo = {

@@ -147,6 +147,8 @@ describe('WorkspaceFiles — 读取与边界', () => {
     const afterAdd = await getWorkspacePathVersion(root);
     expect(afterAdd.version).not.toBe(before.version);
 
+    // Windows 文件时间戳按系统时钟粒度刷新；同尺寸快速覆写需等待时间戳可见。
+    await new Promise((resolve) => setTimeout(resolve, 50));
     writeFileSync(
       join(root, 'src', 'new-file.ts'),
       'export const x = 2;\n',
@@ -156,6 +158,7 @@ describe('WorkspaceFiles — 读取与边界', () => {
     expect(afterModify.version).not.toBe(afterAdd.version);
 
     const fileV1 = await getWorkspacePathVersion(root, 'README.md');
+    await new Promise((resolve) => setTimeout(resolve, 50));
     writeFileSync(join(root, 'README.md'), 'changed\n', 'utf-8');
     const fileV2 = await getWorkspacePathVersion(root, 'README.md');
     expect(fileV2.version).not.toBe(fileV1.version);

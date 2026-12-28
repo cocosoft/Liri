@@ -41,6 +41,73 @@ function rejectIfVoiceDisabled(res: http.ServerResponse): boolean {
   return true;
 }
 
+/** TTS Provider 持久化配置 key（ConfigManager settings.tts.providerConfigs） */
+const TTS_PROVIDER_CONFIGS_KEY = 'settings.tts.providerConfigs';
+
+/** 读取持久化的 TTS Provider 配置（容错非对象/读取失败） */
+function readPersistedTTSProviderConfigs(): Record<
+  string,
+  Record<string, unknown>
+> {
+  try {
+    const raw = configManager.getConfigValue(TTS_PROVIDER_CONFIGS_KEY);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const result: Record<string, Record<string, unknown>> = {};
+    for (const [name, value] of Object.entries(
+      raw as Record<string, unknown>
+    )) {
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        result[name] = value as Record<string, unknown>;
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+/** 返回给前端的 Provider 配置（openai 去除 apiKey 密钥） */
+function sanitizeProviderConfigForClient(
+  providerName: string,
+  config: Record<string, unknown>
+): Record<string, unknown> {
+  const copy = { ...config };
+  if (providerName.toLowerCase().replace(/tts$/, '') === 'openai') {
+    delete copy.apiKey;
+  }
+  return copy;
+}
+
+/** 将持久化配置应用到已注册 Provider（重启后懒注册场景恢复运行时配置） */
+async function applyPersistedTTSProviderConfigs(): Promise<
+  Record<string, Record<string, unknown>>
+> {
+  const persisted = readPersistedTTSProviderConfigs();
+  if (Object.keys(persisted).length === 0) return persisted;
+  const { TTSRegistry } =
+    await import('@openliri/service/services/voice/services/ttsProvider');
+  for (const [name, config] of Object.entries(persisted)) {
+    const provider = TTSRegistry.getProvider(name);
+    const updateConfig =
+      provider &&
+      (
+        provider as unknown as {
+          updateConfig?: (value: Record<string, unknown>) => void;
+        }
+      ).updateConfig;
+    if (typeof updateConfig !== 'function') continue;
+    try {
+      updateConfig.call(provider, config);
+    } catch (err) {
+      logger.warn('应用 TTS Provider 持久化配置失败', {
+        provider: name,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+  return persisted;
+}
+
 /**
  * 空注册表时懒注册默认 STT Provider（与 transcribe / providers 入口同源，
  * 云端注册受 LIRI_ALLOW_CLOUD_STT 隐私门约束）。
@@ -445,7 +512,9 @@ export async function handleUpdateVoiceSettings(
       });
       return;
     }
-    const settings = parsed.value;
+    const settings = parsed.value as Record<string, unknown> & {
+      config?: unknown;
+    };
     const configValue = settings['config'];
     if (
       configValue !== undefined &&
@@ -509,7 +578,7 @@ export async function handleUpdateVoiceSettings(
       JSON.stringify({
         success: true,
         value: settings,
-        config: settings['config'],
+        config: settings.config,
       })
     );
   } catch (err) {
@@ -757,6 +826,7 @@ export async function handleTTSSynthesize(
     if (TTSRegistry.getProviderNames().length === 0) {
       TTSRegistry.register(new EdgeTTSProvider(), true);
     }
+    await applyPersistedTTSProviderConfigs();
 
     const result = await TTSRegistry.speak(
       {
@@ -911,6 +981,7 @@ export async function handleListVoices(
     if (TTSRegistry.getProviderNames().length === 0) {
       TTSRegistry.register(new EdgeTTSProvider(), true);
     }
+    await applyPersistedTTSProviderConfigs();
 
     // 解析 provider 查询参数
     const queryStr = req.url?.includes('?')
@@ -1070,8 +1141,15 @@ export async function handleListTTSProviders(
     if (TTSRegistry.getProviderNames().length === 0) {
       TTSRegistry.register(new EdgeTTSProvider(), true);
     }
+    const persisted = await applyPersistedTTSProviderConfigs();
 
-    const providers = TTSRegistry.getProvidersInfo();
+    const providers = TTSRegistry.getProvidersInfo().map((info) => ({
+      ...info,
+      config: sanitizeProviderConfigForClient(
+        info.name,
+        persisted[info.name] ?? {}
+      ),
+    }));
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(providers));
@@ -1247,6 +1325,22 @@ export async function handleSaveProviderConfig(
       ).updateConfig(config);
       // Provider 内部配置（如 rate/pitch/model）不参与缓存键，配置变更后必须清空音频缓存
       TTSRegistry.clearCache();
+    }
+
+    // 持久化已保存配置（合并旧字段，保留未提交字段如 openai apiKey）；失败不破坏运行时保存
+    try {
+      const persisted = readPersistedTTSProviderConfigs();
+      persisted[provider.name] = {
+        ...(persisted[provider.name] ?? {}),
+        ...config,
+      };
+      configManager.setConfigValue(TTS_PROVIDER_CONFIGS_KEY, persisted);
+    } catch (persistErr) {
+      logger.warn('TTS Provider 配置持久化失败', {
+        provider: provider.name,
+        error:
+          persistErr instanceof Error ? persistErr.message : String(persistErr),
+      });
     }
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -1487,6 +1581,7 @@ export async function handleTTSHealth(
     if (TTSRegistry.getProviderNames().length === 0) {
       TTSRegistry.register(new EdgeTTSProvider(), true);
     }
+    await applyPersistedTTSProviderConfigs();
 
     const providerNames = TTSRegistry.getProviderNames();
     const providerInfos = TTSRegistry.getProvidersInfo();

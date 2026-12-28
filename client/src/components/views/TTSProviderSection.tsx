@@ -16,6 +16,7 @@ import TTSProviderConfig from "./TTSProviderConfig";
 interface ProviderDetail {
   name: string;
   supportedFormats: string[];
+  config?: Record<string, unknown>;
 }
 
 /** 健康状态指示器颜色 */
@@ -41,9 +42,9 @@ function HealthDot({ status }: { status: "ok" | "degraded" | "unknown" }) {
 export function TTSProviderSection() {
   const { t } = useTranslation();
   const [providers, setProviders] = useState<ProviderDetail[]>([]);
-  const [health, setHealth] = useState<Record<string, "ok" | "degraded" | "unknown">>(
-    {},
-  );
+  const [health, setHealth] = useState<
+    Record<string, "ok" | "degraded" | "unknown">
+  >({});
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
@@ -195,6 +196,7 @@ export function TTSProviderSection() {
               <div className="px-3 pb-3">
                 <TTSProviderConfig
                   providerName={provider.name}
+                  initialConfig={provider.config}
                   onSave={(config) => handleSaveConfig(provider.name, config)}
                   saving={saving[provider.name]}
                 />

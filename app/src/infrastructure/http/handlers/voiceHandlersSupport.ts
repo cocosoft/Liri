@@ -51,7 +51,9 @@ export const voiceSessions = new Map<string, VoiceSessionInfo>();
 /** 最大语音会话数（防止内存无限增长） */
 export const MAX_VOICE_SESSIONS = 100;
 /** 已结束/超时会话保留 TTL */
-export const VOICE_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const VOICE_SESSION_TTL_DAYS = 1;
+export const VOICE_SESSION_TTL_MS =
+  VOICE_SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
 
 export function pruneExpiredVoiceSessions(now: number = Date.now()): void {
   for (const [id, session] of voiceSessions) {

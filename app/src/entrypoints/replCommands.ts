@@ -20,7 +20,7 @@ import { SubAgentFactory } from '@modules/subagent/SubAgentFactory';
 import { handleError } from '@openliri/infra/error';
 import { LOCAL_HTTP_HOST } from '@openliri/kernel';
 
-const logger = getLogger('repl');
+const logger = getLogger('repl:commands');
 
 /**
  * REPL配置接口

@@ -509,6 +509,11 @@ class ArchitectureLinter {
         'core/utils/ErrorHandler.ts',
         'ai\\providers\\BaseAIProvider.ts',
         'ai/providers/BaseAIProvider.ts',
+        // 2026-12-28 P3-3：BaseAIProvider 按行数拆分出的同域 HTTP/流式辅助文件（沿用原文件例外）
+        'ai\\providers\\baseProviderHttpBase.ts',
+        'ai/providers/baseProviderHttpBase.ts',
+        'ai\\providers\\baseProviderSupport.ts',
+        'ai/providers/baseProviderSupport.ts',
         'agent\\cli-runner\\index.ts',
         'agent/cli-runner/index.ts',
         'performance\\CodeOptimizer.ts',

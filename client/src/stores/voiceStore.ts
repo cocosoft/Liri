@@ -115,7 +115,20 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     loadSettings: async () => {
       try {
         const settings = await voiceService.getSettings();
-        set({ settings, error: null });
+        const wakeWordPhrases = Array.isArray(settings.wakeWords)
+          ? settings.wakeWords
+              .map((word) =>
+                typeof word.phrase === "string" ? word.phrase.trim() : "",
+              )
+              .filter(Boolean)
+          : [];
+        set({
+          settings,
+          error: null,
+          ...(wakeWordPhrases.length > 0
+            ? { wakeWordTriggers: wakeWordPhrases }
+            : {}),
+        });
       } catch (e) {
         handleClientError(
           e,
@@ -274,8 +287,25 @@ export const useVoiceStore = create<VoiceState>((set, get) => {
     },
 
     setWakeWordTriggers: async (triggers) => {
-      // P0 止血：仅保留本地配置展示，不触发后端 Wake start。
+      // P0 止血：仅同步配置展示，不触发后端 Wake start。
       set({ wakeWordTriggers: triggers, wakeWordListening: false });
+      const { settings } = get();
+      if (!settings) return;
+      const existing = new Map(
+        (settings.wakeWords ?? []).map((word) => [word.phrase, word]),
+      );
+      const wakeWords = triggers.map((phrase, index) => {
+        const prev = existing.get(phrase);
+        return (
+          prev ?? {
+            id: `wake-${Date.now()}-${index}`,
+            phrase,
+            sensitivity: 0.5,
+            enabled: true,
+          }
+        );
+      });
+      await get().updateSettings({ wakeWords });
     },
 
     connectWakeWordWebSocket: async () => {

@@ -27,6 +27,8 @@ const STEP_FIELDS = new Set([
   'timeoutMs',
   'retry',
   'when',
+  'outputSchema',
+  'gate',
   'forEach',
   'onError',
 ]);
@@ -48,6 +50,33 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
     !Array.isArray(value) &&
     Object.getPrototypeOf(value) === Object.prototype
   );
+}
+
+/** 校验条件字段（when / gate 同构；未知键 fail-loud） */
+function validateConditionField(
+  prefix: string,
+  field: 'when' | 'gate',
+  value: unknown,
+  errors: string[]
+): void {
+  if (value === undefined) return;
+  if (!isPlainObject(value)) {
+    errors.push(`${prefix}.${field} 必须是对象`);
+    return;
+  }
+  if (typeof value.ref !== 'string' || value.ref.trim().length === 0) {
+    errors.push(`${prefix}.${field}.ref 必须是非空字符串`);
+  }
+  if (typeof value.op !== 'string' || !CONDITION_OPS.has(value.op)) {
+    errors.push(
+      `${prefix}.${field}.op 必须是 exists | truthy | equals | notEquals`
+    );
+  }
+  for (const key of Object.keys(value)) {
+    if (key !== 'ref' && key !== 'op' && key !== 'value') {
+      errors.push(`${prefix}.${field} 含未知字段: ${key}`);
+    }
+  }
 }
 
 /** 校验模板 `steps` 结构；`ok:false` 时 `errors` 逐条说明（含 `steps[i]` 路径） */
@@ -160,31 +189,11 @@ export function validateWorkflowTemplateSteps(
         }
       }
     }
-    if (raw.when !== undefined) {
-      if (!isPlainObject(raw.when)) {
-        errors.push(`${prefix}.when 必须是对象`);
-      } else {
-        if (
-          typeof raw.when.ref !== 'string' ||
-          raw.when.ref.trim().length === 0
-        ) {
-          errors.push(`${prefix}.when.ref 必须是非空字符串`);
-        }
-        if (
-          typeof raw.when.op !== 'string' ||
-          !CONDITION_OPS.has(raw.when.op)
-        ) {
-          errors.push(
-            `${prefix}.when.op 必须是 exists | truthy | equals | notEquals`
-          );
-        }
-        for (const key of Object.keys(raw.when)) {
-          if (key !== 'ref' && key !== 'op' && key !== 'value') {
-            errors.push(`${prefix}.when 含未知字段: ${key}`);
-          }
-        }
-      }
+    validateConditionField(prefix, 'when', raw.when, errors);
+    if (raw.outputSchema !== undefined && !isPlainObject(raw.outputSchema)) {
+      errors.push(`${prefix}.outputSchema 必须是对象`);
     }
+    validateConditionField(prefix, 'gate', raw.gate, errors);
     if (raw.forEach !== undefined) {
       if (!isPlainObject(raw.forEach)) {
         errors.push(`${prefix}.forEach 必须是对象`);

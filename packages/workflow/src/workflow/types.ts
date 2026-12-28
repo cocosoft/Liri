@@ -82,6 +82,36 @@ export type WorkflowStepErrorPolicy = 'fail' | 'continue';
 /** 步骤类型（Phase 2 Task 2-3）：默认 tool；agent 经公开 Agent 工具执行；team_task 经任务板工具执行 */
 export type WorkflowStepKind = 'tool' | 'agent' | 'team_task';
 
+/** 输出契约支持的 JSON Schema 子集类型（#1620） */
+export type WorkflowOutputSchemaType =
+  | 'object'
+  | 'array'
+  | 'string'
+  | 'number'
+  | 'integer'
+  | 'boolean'
+  | 'null';
+
+/**
+ * 步骤输出契约（#1620，JSON Schema 子集）。
+ * 只校验该步骤每次调用返回的 `output`（forEach 时逐项校验）。
+ */
+export interface WorkflowOutputSchema {
+  type?: WorkflowOutputSchemaType | WorkflowOutputSchemaType[];
+  properties?: Record<string, WorkflowOutputSchema>;
+  required?: string[];
+  items?: WorkflowOutputSchema;
+  enum?: unknown[];
+  minimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  minItems?: number;
+  maxItems?: number;
+  additionalProperties?: boolean | WorkflowOutputSchema;
+  description?: string;
+}
+
 /** 单个步骤的定义（声明式，可含依赖） */
 export interface WorkflowStepSpec {
   /** 步骤唯一标识（同一工作流内唯一） */
@@ -102,6 +132,10 @@ export interface WorkflowStepSpec {
   retry?: WorkflowRetryPolicy;
   /** 执行条件（不满足 ⇒ 该步 skipped，不调用工具） */
   when?: WorkflowStepCondition;
+  /** 步骤输出契约（#1620）：违规 ⇒ 步骤失败（声明 retry 时可重试） */
+  outputSchema?: WorkflowOutputSchema;
+  /** 程序化门（#1620）：对上游输出做断言；不通过 ⇒ 步骤失败（区别于 when 的跳过） */
+  gate?: WorkflowStepCondition;
   /** 列表扇出（与 `$ref` 语法一致） */
   forEach?: WorkflowForEachSpec;
   /** 失败策略：默认 `fail` |

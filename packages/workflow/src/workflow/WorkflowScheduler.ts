@@ -11,9 +11,11 @@
  */
 
 import { resolveStepOutputRef } from './dataflow';
+import { validateWorkflowOutputValue } from './outputContract';
 import type {
   WorkflowDefinition,
   WorkflowRunResult,
+  WorkflowStepCondition,
   WorkflowStepInvocationContext,
   WorkflowStepOutcome,
   WorkflowStepReporter,
@@ -66,11 +68,9 @@ function isDeepEqual(a: unknown, b: unknown): boolean {
 }
 
 function evaluateCondition(
-  step: WorkflowStepSpec,
+  condition: WorkflowStepCondition,
   outputs: Record<string, unknown>
 ): boolean {
-  const condition = step.when;
-  if (!condition) return true;
   const actual = resolveStepOutputRef(condition.ref, outputs);
   switch (condition.op) {
     case 'exists':
@@ -160,6 +160,15 @@ async function invokeWithPolicy(
         provider.invokeStep(step, { ...base, signal }),
         step.timeoutMs
       );
+      if (step.outputSchema) {
+        const detail = validateWorkflowOutputValue(
+          step.outputSchema,
+          result.output
+        );
+        if (detail) {
+          throw new Error(`WORKFLOW_OUTPUT_CONTRACT_INVALID: ${detail}`);
+        }
+      }
       return { kind: 'ok', output: result.output, attempts };
     } catch (error) {
       // @ignore-catch — 失败原因写入 lastError 并显式返回 failed/cancelled
@@ -275,7 +284,7 @@ export async function runWorkflowScheduler(
     if (step.when) {
       let matched: boolean;
       try {
-        matched = evaluateCondition(step, outputs);
+        matched = evaluateCondition(step.when, outputs);
       } catch (error) {
         // @ignore-catch — 条件解析失败已转为步骤 failed 并记入 failureMessages
         const message = error instanceof Error ? error.message : String(error);
@@ -294,6 +303,39 @@ export async function runWorkflowScheduler(
         status.set(step.id, 'skipped');
         skippedSteps.push(step.id);
         reportEnd(step, 'skipped');
+        return;
+      }
+    }
+
+    // 1.5) 程序化门（#1620）：不满足 ⇒ 步骤失败（区别于 when 的 skipped）
+    if (step.gate) {
+      let passed: boolean;
+      try {
+        passed = evaluateCondition(step.gate, outputs);
+      } catch (error) {
+        // @ignore-catch — 门禁引用解析失败已转为步骤 failed 并记入 failureMessages
+        const message = error instanceof Error ? error.message : String(error);
+        const reason = `步骤 ${step.id}(${step.tool}) 门禁解析失败: ${message}`;
+        status.set(step.id, 'failed');
+        failedSteps.push(step.id);
+        failureMessages.push(reason);
+        reportEnd(step, 'failed', { error: reason });
+        if (step.onError !== 'continue') {
+          hardFailure = true;
+          localAbort.abort();
+        }
+        return;
+      }
+      if (!passed) {
+        const reason = `步骤 ${step.id}(${step.tool}) 门禁未通过: ${step.gate.ref} ${step.gate.op}`;
+        status.set(step.id, 'failed');
+        failedSteps.push(step.id);
+        failureMessages.push(reason);
+        reportEnd(step, 'failed', { error: reason });
+        if (step.onError !== 'continue') {
+          hardFailure = true;
+          localAbort.abort();
+        }
         return;
       }
     }

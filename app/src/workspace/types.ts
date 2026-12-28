@@ -13,6 +13,11 @@
  * └─ memory/              ← 工作空间级记忆
  */
 
+import type {
+  WorkflowOutputSchema,
+  WorkflowStepCondition,
+} from '@openliri/workflow';
+
 // ========== 配置结构 ==========
 
 /** 模型偏好 */
@@ -583,6 +588,10 @@ export interface WorkflowStep {
     op: 'exists' | 'truthy' | 'equals' | 'notEquals';
     value?: unknown;
   };
+  /** 步骤输出契约（#1620）：违规 ⇒ 步骤失败（显式 retry 时可重试） */
+  outputSchema?: WorkflowOutputSchema;
+  /** 程序化门（#1620）：对上游输出断言；不通过 ⇒ 步骤失败（区别于 when 的跳过） */
+  gate?: WorkflowStepCondition;
   /** 列表扇出（引用数组，每项各执行一次） */
   forEach?: { ref: string; concurrency?: number };
   /** 失败策略（默认 fail；continue = 记录失败后继续无依赖分支） */

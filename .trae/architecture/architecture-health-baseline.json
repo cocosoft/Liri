@@ -1,11 +1,11 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-28T02:35:08.242Z",
-  "reason": "P2 切片45 (#1800)：外迁 memoryHandlersSupport，memory-handlers 1383→698，oversized 40→39",
+  "generatedAt": "2026-12-28T02:38:54.093Z",
+  "reason": "P2 切片46 (#1801)：拆分 cron 超大测试文件，cron/index.test.ts 1263→582 + index.stateAndDelivery.test.ts 773，oversized 39→38",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 39,
+    "oversizedUnregistered": 38,
     "fragments": 560,
     "zombies": 31,
     "barrelOverflow": 0,

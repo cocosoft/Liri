@@ -6,6 +6,7 @@
 import chalk from 'chalk';
 import { t } from '@openliri/infra/system/i18n/extended';
 import { getLogger } from '@openliri/infra/monitoring';
+import { getUserSettingsPath } from '@openliri/infra/config';
 import {
   CliConfigManager,
   createCliConfigManager,
@@ -82,7 +83,7 @@ export class ConfigHandler {
     if (this.options.verbose) {
       logger.info('获取配置项', {
         key,
-        configPath: this.configManager.getConfigPath(),
+        configPath: getUserSettingsPath(),
       });
     }
 
@@ -137,9 +138,7 @@ export class ConfigHandler {
 
     console.log();
     console.log(
-      chalk.gray(
-        `${t('config.file_path')}: ${this.configManager.getConfigPath()}`
-      )
+      chalk.gray(`${t('config.file_path')}: ${getUserSettingsPath()}`)
     );
     console.log(chalk.cyan('═'.repeat(60)));
   }

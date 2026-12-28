@@ -130,17 +130,10 @@ export class LiriConfigManager {
   // ========== 目录检测 ==========
 
   /**
-   * 检测 .liri/ 目录是否存在
-   */
-  exists(): boolean {
-    return existsSync(this.liriDir);
-  }
-
-  /**
    * 检测 .liri/ 目录状态，返回详细信息
    */
   detect(): LiriDetectionResult {
-    const found = this.exists();
+    const found = existsSync(this.liriDir);
 
     if (!found) {
       return { found: false };

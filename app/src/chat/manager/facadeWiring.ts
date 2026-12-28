@@ -31,6 +31,7 @@ import {
 } from '../interactionAutoApprove';
 // P0（2026-11-24）：等待审批收口的调用侧归一（idle → running，不改转移表契约）
 import { pauseForApproval } from '../services/sessionMachineGuards';
+import { findSuspendedTurn, hasTurnEnded } from '../turnEndRegistry';
 import type {
   ToolAwareClient,
   ToolDefinition,
@@ -978,7 +979,7 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     emitMessageProjection: (event) => host._msgPersist.projection.emit(event),
     getStreamMaxTurn: (sid) => host._eventLogStore.getStreamMaxTurn(sid),
     getToolRound: (sid) => host.getToolRound(sid),
-    hasTurnEnded: (sid, turn) => host._eventLogStore.hasTurnEnded(sid, turn),
+    hasTurnEnded: (sid, turn) => hasTurnEnded(sid, turn),
     appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
     endStreamSession: (sid) => host.unifiedTracker.endStreamSession(sid),
     finishSessionMachine: (sid, reason) => {
@@ -1048,7 +1049,7 @@ export function wireChatFacades(host: FacadeWiringHost): void {
     // L5（2026-12-12）：续跑接管挂起轮 —— 进程内登记优先；重启后读事件日志的
     // `session/suspension{suspended}` 标记（同一判据 `classifyTurnTail`）。
     findSuspendedTurn: async (sid) => {
-      const inMemory = host._eventLogStore.findSuspendedTurn(sid);
+      const inMemory = findSuspendedTurn(sid);
       if (inMemory) return inMemory;
       const tail = await host._eventLogStore.getTurnTail(sid);
       return tail.open && tail.suspended && tail.turn ? tail.turn : null;

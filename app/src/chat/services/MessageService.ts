@@ -190,25 +190,11 @@ export interface MessageService {
   ): Message;
 
   /**
-   * 规范化消息
-   * @param message 消息对象
-   * @returns 规范化的消息对象
-   */
-  normalizeMessage(message: Message): NormalizedMessage;
-
-  /**
    * 规范化消息列表
    * @param messages 消息列表
    * @returns 规范化的消息列表
    */
   normalizeMessages(messages: Message[]): NormalizedMessage[];
-
-  /**
-   * 重新排序消息
-   * @param messages 消息列表
-   * @returns 排序后的消息列表
-   */
-  reorderMessages(messages: Message[]): Message[];
 
   /**
    * 合并消息
@@ -742,30 +728,12 @@ export class MessageServiceImpl implements MessageService {
   }
 
   /**
-   * 规范化消息
-   * @param message 消息对象
-   * @returns 规范化的消息对象
-   */
-  normalizeMessage(message: Message): NormalizedMessage {
-    return normalizeMessage(message);
-  }
-
-  /**
    * 规范化消息列表
    * @param messages 消息列表
    * @returns 规范化的消息列表
    */
   normalizeMessages(messages: Message[]): NormalizedMessage[] {
     return messages.map(normalizeMessage);
-  }
-
-  /**
-   * 重新排序消息
-   * @param messages 消息列表
-   * @returns 排序后的消息列表
-   */
-  reorderMessages(messages: Message[]): Message[] {
-    return reorderMessages(messages);
   }
 
   /**
@@ -833,7 +801,7 @@ export class MessageServiceImpl implements MessageService {
     const queryLower = query.toLowerCase();
 
     return messages.filter((message) => {
-      const normalizedMessage = this.normalizeMessage(message);
+      const normalizedMessage = normalizeMessage(message);
       return normalizedMessage.normalizedContent
         .toLowerCase()
         .includes(queryLower);
@@ -846,7 +814,7 @@ export class MessageServiceImpl implements MessageService {
    * @returns 消息长度
    */
   calculateMessageLength(message: Message): number {
-    const normalizedMessage = this.normalizeMessage(message);
+    const normalizedMessage = normalizeMessage(message);
     return normalizedMessage.length;
   }
 
@@ -868,7 +836,7 @@ export class MessageServiceImpl implements MessageService {
    * @returns 提取的内容
    */
   extractMessageContent(message: Message): string {
-    const normalizedMessage = this.normalizeMessage(message);
+    const normalizedMessage = normalizeMessage(message);
     return normalizedMessage.normalizedContent;
   }
 

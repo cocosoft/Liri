@@ -439,8 +439,11 @@ export type {
   JsonRpcResponse,
   JsonRpcBridgeOptions,
 } from './python/JsonRpcBridge';
-export { WorkerGuard } from './python/WorkerGuard';
-export type { WorkerGuardConfig } from './python/WorkerGuard';
+export { WorkerGuard } from '@openliri/tool-runtime/python/WorkerGuard';
+export type { WorkerGuardConfig } from '@openliri/tool-runtime/python/WorkerGuard';
 // PY-4：plugin-sdk 契约测试 ManifestLoaderEntry 依赖（getPythonVersion/satisfiesPythonVersion）
-export { getPythonVersion, satisfiesPythonVersion } from './python/StdioBridge';
+export {
+  getPythonVersion,
+  satisfiesPythonVersion,
+} from '@openliri/tool-runtime/python/StdioBridge';
 export type { MigrateProgress } from './local/llama/LlamaCppServerManager';

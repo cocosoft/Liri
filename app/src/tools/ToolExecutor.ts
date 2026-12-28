@@ -34,8 +34,8 @@ import { Span, SpanStatusCode } from '@opentelemetry/api';
 import { toolScopeManager } from '@modules/tool/ToolScopeManager';
 // P2-1（2026-11-22，G5）：出参校验下沉为独立纯函数（ToolExecutor / ToolRegistry / LRO 共用）。
 // 保留本地 import + 对外 re-export ⇒ 本类调用与既有单测 import 路径零改动。
-import { validateToolOutputShape } from './outputSchemaValidation';
-export { validateToolOutputShape } from './outputSchemaValidation';
+import { validateToolOutputShape } from '@openliri/infra/utils/toolContract/outputSchemaValidation';
+export { validateToolOutputShape } from '@openliri/infra/utils/toolContract/outputSchemaValidation';
 
 export interface ToolResultBlock {
   toolCallId: string;

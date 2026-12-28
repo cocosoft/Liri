@@ -83,7 +83,7 @@ export type {
   CompressionResult,
 } from './ContextEnginePlugin';
 
-export * from './EffectScope.js';
+export * from '@openliri/infra/utils/EffectScope';
 
 export * from './DependencyRegistry.js';
 
@@ -141,7 +141,7 @@ export {
   type ProjectionWarning,
   type ProjectionWarningCode,
   type ProjectionResult,
-} from './projection/MessageProjector';
+} from '@modules/context-engine/projection/MessageProjector';
 
 // 2026-08-30 R03-002 收敛：persistence 子路径统一出口
 export {

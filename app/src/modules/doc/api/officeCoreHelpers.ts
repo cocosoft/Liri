@@ -4,7 +4,7 @@
 import type http from 'http';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 
-export const logger = getLogger('doc:api');
+export const officeLogger = getLogger('doc:api');
 
 /** G-15：JSON 请求体大小上限（office 接口均为小型配置/事件数据） */
 export const MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;

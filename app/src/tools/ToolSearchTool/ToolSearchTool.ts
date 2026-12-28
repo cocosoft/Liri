@@ -46,8 +46,8 @@ import {
   buildVisibilityIndex,
   collectKeywordDiagnostics,
   diagnoseMissingTool,
-  logger,
   searchToolsWithKeywords,
+  toolSearchLogger,
 } from './toolSearchSupport';
 export {
   describeHiddenReasons,
@@ -258,7 +258,7 @@ export class ToolSearchTool extends BaseTool<
 
       // 2026-11-07（方案 §6.4）：记到会话级「已发现」集（`skill:` 引导项除外 —— 它们不是工具）
       recordDiscoveredTools(context.sessionId, found);
-      logger.info('tool_search:discovered', {
+      toolSearchLogger.info('tool_search:discovered', {
         sessionId: context.sessionId ?? null,
         found,
         diagnostics: diagnostics.map((d) => `${d.name}:${d.reason}`),
@@ -359,7 +359,7 @@ export class ToolSearchTool extends BaseTool<
 
     // 2026-11-07（方案 §6.4）：只登记**真实工具名**（`matches` 里还混有 `skill:` 引导项）
     recordDiscoveredTools(context.sessionId, toolMatches);
-    logger.info('tool_search:discovered', {
+    toolSearchLogger.info('tool_search:discovered', {
       sessionId: context.sessionId ?? null,
       found: toolMatches,
     });

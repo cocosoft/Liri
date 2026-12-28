@@ -16,6 +16,7 @@ import { configManager } from '@openliri/infra/config';
 // 模块内部引用用相对路径，避免 @modules/ai ↔ embedding 自环（导致加载顺序不定）
 import { providerRegistry } from '../providers/ProviderRegistry';
 import { resolveModelRoute, RouteKey } from '../router/resolveModelRoute';
+import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
 
@@ -49,14 +50,18 @@ export interface EmbeddingCircuitStatus {
 }
 
 /** 熔断打开时快速失败的结构化错误（不发网络请求） */
-export class EmbeddingUnavailableError extends Error {
-  readonly code = 'EMBEDDING_CIRCUIT_OPEN';
+export class EmbeddingUnavailableError extends AppError {
+  override code: 'EMBEDDING_CIRCUIT_OPEN' = 'EMBEDDING_CIRCUIT_OPEN';
   constructor(
     readonly providerId: string,
     readonly nextRetryAt: number
   ) {
     super(
-      `嵌入服务暂不可用（${providerId}），熔断中，将于 ${new Date(nextRetryAt).toISOString()} 后重试`
+      `嵌入服务暂不可用（${providerId}），熔断中，将于 ${new Date(nextRetryAt).toISOString()} 后重试`,
+      ErrorCategory.EXECUTION,
+      ErrorSeverity.MEDIUM,
+      'EMBEDDING_CIRCUIT_OPEN',
+      { providerId, nextRetryAt }
     );
     this.name = 'EmbeddingUnavailableError';
   }

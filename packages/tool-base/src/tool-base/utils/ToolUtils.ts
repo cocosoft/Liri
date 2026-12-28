@@ -231,11 +231,9 @@ export class ToolUtils {
       const provided = (name: string): boolean => {
         if (!(name in record)) return false;
         const value = record[name];
-        if (value === undefined || value === null) return false;
-        if (typeof value === 'string' && value.trim().length === 0) {
-          return false;
-        }
-        return true;
+        // 仅 undefined/null 视为未提供；空字符串是合法值（如 file_edit 删除文本 new_string:""），
+        // 非空约束由具体工具的 validateInput 负责。
+        return value !== undefined && value !== null;
       };
       const satisfied = oneOf.filter((group) =>
         group.every((name) => provided(name))

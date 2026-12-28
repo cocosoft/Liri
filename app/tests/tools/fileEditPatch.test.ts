@@ -9,6 +9,7 @@ import {
   FILE_EDIT_MAX_PATCH_BYTES,
   FileEditTool,
 } from '@openliri/tool-workspace';
+import { ToolUtils } from '@openliri/tool-base/utils/ToolUtils';
 import type { ToolUseContext } from '../../src/tools/types/ToolUseContext';
 
 const dir = mkdtempSync(join(tmpdir(), 'file-edit-patch-'));
@@ -30,6 +31,23 @@ function seed(content: string): string {
 }
 
 describe('file_edit patch 文本编辑形态', () => {
+  it('replace 模式允许 new_string 为空串（一对一删除匹配文本，oneOf 不误判缺失）', () => {
+    const tool = new FileEditTool();
+    expect(
+      tool.validateInput({
+        file_path: 'x.txt',
+        old_string: 'foo',
+        new_string: '',
+      }).result
+    ).toBe(true);
+    expect(
+      ToolUtils.validateInput(tool as never, {
+        file_path: 'x.txt',
+        old_string: 'foo',
+        new_string: '',
+      })
+    ).toEqual({ valid: true, error: null });
+  });
   it('单 hunk 文本替换成功并保留换行', async () => {
     const name = seed('alpha\nbeta\ngamma\n');
     const result = await new FileEditTool().execute(

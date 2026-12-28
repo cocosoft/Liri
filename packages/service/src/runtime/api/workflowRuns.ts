@@ -6,6 +6,8 @@
  * 的步骤结束不建步骤摘要（CS06：不编造）。
  */
 
+import { parseWorkflowStepIterations } from "../../session/storage/workflowIterations";
+
 export type WorkflowRunStatusSummary =
   | "completed"
   | "cancelled"
@@ -27,6 +29,7 @@ export interface WorkflowRunStepSummary {
   attempts?: number;
   synthesized?: boolean;
   error?: string;
+  iterations?: import("../../session/storage/workflowIterations").WorkflowStepIterationRecord[];
 }
 
 export interface WorkflowRunRootCauseCandidate {
@@ -178,6 +181,9 @@ export function deriveWorkflowRuns(
           : {}),
         ...(data.synthesized === true ? { synthesized: true } : {}),
         ...(error ? { error } : {}),
+        ...(parseWorkflowStepIterations(data.iterations).length > 0
+          ? { iterations: parseWorkflowStepIterations(data.iterations) }
+          : {}),
       });
     } else if (event.type === "assistant/workflow_run_end") {
       const prev = runs.get(runId);

@@ -199,6 +199,17 @@ describe("SessionOrganizationPanel 线程附件", () => {
     );
   });
 
+  it("Issue #1771 移除附件失败时展示错误提示且不移除项", async () => {
+    mocks.removeSessionAttachment.mockRejectedValueOnce(
+      new Error("移除附件失败")
+    );
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    await screen.findByText("线程附件");
+    fireEvent.click(screen.getByTestId("remove-attachment-file-src/main.ts"));
+    await screen.findByText("移除附件失败");
+    expect(screen.getAllByText(/src\/main\.ts/).length).toBeGreaterThan(0);
+  });
+
   it("血缘父会话/祖先可点击切换返回", async () => {
     mocks.getLineage.mockResolvedValue({
       parentSessionId: "parent-1",

@@ -704,6 +704,7 @@ export default function SessionOrganizationPanel({
 
   const handleRemoveAttachment = async (item: SessionAttachmentItem) => {
     const key = `${item.type}:${item.identityKey}`;
+    setAttachmentError(null);
     setAttachmentBusyKey(key);
     try {
       await sessionService.removeSessionAttachment(
@@ -723,6 +724,11 @@ export default function SessionOrganizationPanel({
           : prev,
       );
     } catch (err) {
+      setAttachmentError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "移除附件失败",
+      );
       handleClientError(
         err,
         { module: "ui:session-organization", action: "removeAttachment" },

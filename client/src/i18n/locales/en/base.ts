@@ -1126,6 +1126,15 @@ const enBase = {
     // ---- P2-1 i18n migration batch 2 (2026-09-27) ----
     // DeliverableCard
     workModeNotReady: "Workbench is not ready yet",
+    planArtifactPending: "Plan awaiting approval",
+    planArtifactApproved: "Plan approved",
+    planArtifactRevision: "Revision",
+    planArtifactView: "View plan",
+    planArtifactCollapse: "Collapse plan",
+    planArtifactApprove: "Approve and switch to Do",
+    planArtifactApproveFailed: "Approval failed, please retry",
+    planArtifactHint:
+      "Switch to Do mode to approve; continue chatting to request revisions",
     enterWorkModeHint: "Open the workbench to view file change details",
     enterWorkMode: "Enter work mode",
     // CodeRunCard

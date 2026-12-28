@@ -1071,6 +1071,14 @@ const zhBase = {
     // ---- P2-1 i18n 全量迁移 第2批（2026-09-27）----
     // DeliverableCard（交付物卡）
     workModeNotReady: "工作界面暂未就绪",
+    planArtifactPending: "计划待批准",
+    planArtifactApproved: "计划已批准",
+    planArtifactRevision: "修订",
+    planArtifactView: "查看计划",
+    planArtifactCollapse: "收起计划",
+    planArtifactApprove: "批准并切换到 Do",
+    planArtifactApproveFailed: "批准失败，请重试",
+    planArtifactHint: "切换到 Do 模式即批准；继续对话可要求修订",
     enterWorkModeHint: "进入工作界面查看文件变更详情",
     enterWorkMode: "进入工作模式",
     // CodeRunCard（代码执行卡）

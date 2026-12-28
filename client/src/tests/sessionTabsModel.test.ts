@@ -103,6 +103,37 @@ describe("sessionTabsModel（Issue #55）", () => {
     expect(parsePersistedSessionTabs(JSON.stringify(many))).toHaveLength(20);
   });
 
+  it("Issue #1724 超过 20 条标签保留最新 20 条，upsert 超限保护 sidechat 父标签", () => {
+    const many: SessionTab[] = Array.from({ length: 25 }, (_, i) => ({
+      sessionId: `s${i}`,
+      title: `t${i}`,
+      kind: "sidechat" as const,
+    }));
+    expect(
+      parsePersistedSessionTabs(serializeSessionTabs(many)).map((t) => t.sessionId)
+    ).toEqual(Array.from({ length: 20 }, (_, i) => `s${i + 5}`));
+
+    const full: SessionTab[] = [
+      { sessionId: "p1", title: "父会话", kind: "main" },
+      ...Array.from({ length: 19 }, (_, i) => ({
+        sessionId: `x${i}`,
+        title: `x${i}`,
+        kind: "sidechat" as const,
+      })),
+    ];
+    const next = upsertSessionTab(full, {
+      sessionId: "new-side",
+      title: "新侧会话",
+      kind: "sidechat",
+      parentSessionId: "p1",
+    });
+    expect(next).toHaveLength(20);
+    expect(next.map((t) => t.sessionId)).toContain("p1");
+    expect(next.map((t) => t.sessionId)).toContain("new-side");
+    expect(next.map((t) => t.sessionId)).not.toContain("x0");
+    expect(next[next.length - 1]?.sessionId).toBe("new-side");
+  });
+
   it("store 每次变更写回 localStorage，可从 storage 读取恢复", () => {
     useSessionTabsStore.getState().ensureSideChatTabs({
       child: { id: "s1", title: "侧边对话", parentSessionId: "p1" },

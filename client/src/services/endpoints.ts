@@ -604,6 +604,10 @@ export const ENDPOINTS = {
     /** 2026-12-28 Freehand 对标：命令超时策略（P0-3 / #1818；`{ defaultTimeoutMs, maxTimeoutMs }`） */
     shellTimeout: "/v1/settings/shellTimeout",
   },
+  evals: {
+    /** 2026-12-29：消融评测报告只读概览（P2-1 / #1821 报告面） */
+    ablation: "/v1/evals/ablation",
+  },
   tts: {
     providers: "/v1/tts/providers",
     health: "/v1/tts/health",

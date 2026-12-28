@@ -233,6 +233,16 @@ export const NAV_ENTRIES: NavEntry[] = [
     order: { workbench: 30 },
   },
   {
+    // 2026-12-29：消融评测报告（P2-1 / #1821 报告面）
+    id: "wb-evals",
+    labelKey: "workbench.evals",
+    icon: DashboardIcon,
+    path: "/evals",
+    surfaces: ["workbench"],
+    workbenchGroup: "agent",
+    order: { workbench: 40 },
+  },
+  {
     id: "wb-cron",
     labelKey: "nav.cron",
     icon: CronIcon,

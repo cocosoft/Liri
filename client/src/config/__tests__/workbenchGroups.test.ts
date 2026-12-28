@@ -16,6 +16,7 @@
  * 2026-12-22 办公、媒体入口迁回左侧高频区（`surfaces: ["high","home"]`）⇒ 工作台 28 项；
  * 2026-12-22 新增「常用模块」组，将项目/笔记/办公/媒体/知识库放入工作台供用户选择 ⇒ 33 项 / 8 组（后续基线 34 项）；
  * 2026-12-26 新增团队任务板入口 `wb-task-board`（「自动化」组，order 16）⇒ 35 项 / 8 组。
+ * 2026-12-29 新增消融评测入口 `wb-evals`（「Agent」组，order 40）⇒ 36 项 / 8 组。
  *  ④ 工作台条目不得再借用 `settings.*` 命名（这些页只存在于工作台，名字应自己拥有）；
  *  ⑤ 同组内 `order.workbench` 唯一（否则渲染顺序依赖数组下标，改一行就乱）。
  */
@@ -53,9 +54,9 @@ describe("工作台分组结构（8 组 × ≤6 项）", () => {
     }
   });
 
-  it("条目总数 35 且 id 唯一（拆分不漏项、不重复登记）", () => {
+  it("条目总数 36 且 id 唯一（拆分不漏项、不重复登记）", () => {
     const items = groups.flatMap((group) => group.items);
-    expect(items).toHaveLength(35);
+    expect(items).toHaveLength(36);
     expect(new Set(items.map((item) => item.id)).size).toBe(items.length);
     // 工作台条目必须是页面型（无 path 的动作型入口不该出现在目录页）
     expect(items.filter((item) => !item.path)).toEqual([]);
@@ -79,12 +80,13 @@ describe("工作台分组结构（8 组 × ≤6 项）", () => {
    * 2026-12-03（Agent 治理 P3-5）：组内职责边界。
    * 「Agent」只放定义与运行，「自动化」只放调度；禁止把「配置了但不生效」的页面塞回 Agent 组。
    */
-  it("「Agent」组只放任务 / 管理 / 高级", () => {
+  it("「Agent」组只放任务 / 管理 / 高级 / 评测", () => {
     const agent = groups.find((group) => group.id === "agent");
     expect(agent?.items.map((item) => item.id)).toEqual([
       "wb-agent",
       "wb-council",
       "wb-agent-advanced",
+      "wb-evals",
     ]);
   });
 

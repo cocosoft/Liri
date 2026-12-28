@@ -55,6 +55,8 @@ const ADMIN_READ_PATHS = [
   // 读取权限与写接口（均已 admin-only）对齐，避免普通登录用户枚举。
   '/v1/apikeys',
   '/v1/oauth/providers',
+  // 2026-12-29：消融评测报告只读面（本地 dev_docs/evals 报告），纳入管理面读。
+  '/v1/evals',
 ] as const;
 
 /**

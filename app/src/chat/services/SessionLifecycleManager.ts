@@ -163,15 +163,6 @@ export class SessionLifecycleManager {
     }
   }
 
-  /**
-   * 从本地缓存获取会话
-   */
-  private _getLocalSession(
-    sessionId: string | null | undefined
-  ): ChatSession | undefined {
-    return getLocalSession(this.chatSessions, sessionId);
-  }
-
   async createSession(params: CreateSessionParams): Promise<ChatSession> {
     const now = new Date();
     const sessionId =
@@ -787,7 +778,8 @@ export class SessionLifecycleManager {
    * @returns 当前会话对象
    */
   getCurrentSession(): ChatSession | undefined {
-    return this._getLocalSession(this.currentId.get());
+    const session = getLocalSession(this.chatSessions, this.currentId.get());
+    return session;
   }
 
   /**
@@ -1006,7 +998,8 @@ export class SessionLifecycleManager {
    * @returns 会话对象
    */
   async loadSession(sessionId: string): Promise<ChatSession | undefined> {
-    return this._getLocalSession(sessionId);
+    const session = getLocalSession(this.chatSessions, sessionId);
+    return session;
   }
 
   /**
@@ -1031,7 +1024,7 @@ export class SessionLifecycleManager {
    * @returns 消息列表（无会话 / 无权限 ⇒ 空数组）
    */
   getSessionMessages(sessionId: string): Message[] {
-    const session = this._getLocalSession(sessionId);
+    const session = getLocalSession(this.chatSessions, sessionId);
     if (!session) return [];
 
     if (!canAccessSession(this._ownerOf(session), getRequestPrincipal())) {
@@ -1049,7 +1042,7 @@ export class SessionLifecycleManager {
    * （`metadata.effortLevel` / `metadata.thinkingBudget`），与消息读取同口径做归属校验。
    */
   getSessionMetadata(sessionId: string): Record<string, unknown> | undefined {
-    const session = this._getLocalSession(sessionId);
+    const session = getLocalSession(this.chatSessions, sessionId);
     if (!session) return undefined;
     if (!canAccessSession(this._ownerOf(session), getRequestPrincipal())) {
       return undefined;
@@ -1071,7 +1064,7 @@ export class SessionLifecycleManager {
     const principal = getRequestPrincipal();
 
     if (sessionId) {
-      const session = this._getLocalSession(sessionId);
+      const session = getLocalSession(this.chatSessions, sessionId);
       if (!session) return [];
       if (!canAccessSession(this._ownerOf(session), principal)) {
         logger.warn('拒绝搜索他人会话消息', { sessionId });

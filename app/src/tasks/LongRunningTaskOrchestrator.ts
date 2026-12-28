@@ -598,9 +598,6 @@ export class LongRunningTaskOrchestrator {
       taskId: this.taskId,
       gateName: gate.name,
     });
-  } /** ReviewGate 上下文（U-22/S3 外移；实现在 `./lro/stepReviewDecide`）。 */
-  private _buildReviewGateContext(step: PlanStep): ReviewGateContext {
-    return buildReviewGateContext(this.stepReviewDeps(), step);
   }
 
   /** U-22/S3：审查/决策依赖（每次调用重建，全部为轻量引用） */
@@ -658,7 +655,7 @@ export class LongRunningTaskOrchestrator {
     await this.setPhase('execute');
     const plan = taskOrchestrator.preparePlanForExecution(this.planId);
     // D2（M3，2026-08-13）：无依赖步骤批次并行（依赖 step.dependsOn 拓扑分组）
-    const batches = this._groupStepsByDependency(plan.steps);
+    const batches = groupStepsByDependency(plan.steps);
     for (const batch of batches) {
       if (this.isolation.abortController.signal.aborted) break;
 
@@ -744,9 +741,6 @@ export class LongRunningTaskOrchestrator {
       }
     );
     return taskOrchestrator.getPlan(this.planId)!;
-  } /** 步骤拓扑批次分组（U-22/S1 外移；实现在 `./lro/plannerSupport`）。 */
-  private _groupStepsByDependency(steps: PlanStep[]): PlanStep[][] {
-    return groupStepsByDependency(steps);
   }
 
   /** U-22/S1：planner 修复依赖（每次调用重建，全部为轻量引用） */

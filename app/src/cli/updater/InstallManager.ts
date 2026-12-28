@@ -32,7 +32,7 @@ export class InstallManager {
    * @param backupDir 备份目录
    */
   constructor(backupDir?: string) {
-    this.backupDir = backupDir || join(this.getAppDir(), '.backup');
+    this.backupDir = backupDir || join(resolveProjectRoot(), '.backup');
   }
 
   /**
@@ -82,7 +82,7 @@ export class InstallManager {
    * @returns 备份路径
    */
   async backup(): Promise<string> {
-    const appDir = this.getAppDir();
+    const appDir = resolveProjectRoot();
 
     try {
       accessSync(appDir, constants.R_OK);
@@ -121,7 +121,7 @@ export class InstallManager {
         logger.warning(`备份失败，继续执行安装`, { error: backupError });
       }
 
-      const appDir = this.getAppDir();
+      const appDir = resolveProjectRoot();
       const { mkdir, readdir, rename } = await import('fs/promises');
       const extractDir = join(appDir, '.update-extract');
 
@@ -168,7 +168,7 @@ export class InstallManager {
    * 清理临时文件
    */
   async cleanup(): Promise<void> {
-    const appDir = this.getAppDir();
+    const appDir = resolveProjectRoot();
     const extractDir = join(appDir, '.update-extract');
 
     try {
@@ -177,12 +177,5 @@ export class InstallManager {
     } catch (err) {
       // 忽略清理错误
     }
-  }
-
-  /**
-   * 获取应用目录
-   */
-  private getAppDir(): string {
-    return resolveProjectRoot();
   }
 }

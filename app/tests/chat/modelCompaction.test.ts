@@ -11,7 +11,7 @@
  * 3. 摘要未缩减 ⇒ `applied:false` + failed 事件，不改会话/请求消息；
  * 4. 开关默认关 ⇒ 不执行、不注册工具（工具直接调用也拒绝）。
  */
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { configManager } from '@openliri/infra/config';
 import {
   MODEL_COMPACTION_SETTINGS_KEY,
@@ -29,6 +29,25 @@ import { runBeforeReasoning } from '../../src/chat/agentPreReasoning.js';
 import type { AgentPreReasoningDeps } from '../../src/chat/agentPreReasoning.js';
 import { ContextCompactTool } from '@openliri/tool-task';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
+import { SkillInjectionService } from '@modules/skills/services/SkillInjectionService';
+
+// 隔离全局技能注入状态：其他用例可能激活技能，注入块会让消息数 +1。
+let restoreSkillInjection: Array<() => void> = [];
+beforeEach(() => {
+  restoreSkillInjection = [
+    spyOn(SkillInjectionService.prototype, 'ensureFresh').mockResolvedValue(),
+    spyOn(
+      SkillInjectionService.prototype,
+      'injectSkillsIntoMessageHistory'
+    ).mockImplementation(function (messages) {
+      return messages;
+    }),
+  ].map((spy) => () => spy.mockRestore());
+});
+afterEach(() => {
+  for (const restore of restoreSkillInjection) restore();
+  restoreSkillInjection = [];
+});
 
 const SUMMARY =
   '## Goal\n修复登录缺陷\n## Progress\n### Done\n- 定位根因\n## Next Steps\n- 补测试并验证';

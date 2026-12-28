@@ -538,10 +538,14 @@ export function getRuleStore(dbPath?: string): RuleStore {
   return instance;
 }
 
-/** 仅测试：关掉并清空租户级实例缓存（**生产不调用**） */
+/** 仅测试：关掉并清空全部实例缓存（**生产不调用**） */
 export function resetRuleStoreScopedForTest(): void {
-  for (const store of scopedInstances.values()) {
-    void store.close();
-  }
+  for (const store of scopedInstances.values()) void store.close();
+  for (const store of explicitInstances.values()) void store.close();
   scopedInstances.clear();
+  explicitInstances.clear();
+  if (instance) {
+    void instance.close();
+    instance = null;
+  }
 }

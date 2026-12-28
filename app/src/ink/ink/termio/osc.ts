@@ -3,10 +3,11 @@
  * OSC (Operating System Command) Types and Parser
  */
 
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import { configManager } from '@openliri/infra/config';
 import { Buffer } from 'buffer';
 import { env } from '../../utils/env.js';
-import { execFileNoThrow } from '../../utils/execFileNoThrow.js';
 import { BEL, ESC, ESC_TYPE, SEP } from './ansi.js';
 import type { Action, Color, TabStatusAction } from './types.js';
 
@@ -508,4 +509,30 @@ function colorToOscSpec(color: Color): string {
  */
 export function supportsTabStatus(): boolean {
   return configManager.env('USER_TYPE') === 'ant';
+}
+
+export interface ExecFileNoThrowOptions {
+  input?: string;
+  useCwd?: boolean;
+  timeout?: number;
+}
+
+const execFileAsync = promisify(execFile);
+
+export async function execFileNoThrow(
+  command: string,
+  args: string[],
+  options?: ExecFileNoThrowOptions
+): Promise<{ stdout: string; stderr: string; code: number }> {
+  try {
+    const result = await execFileAsync(command, args, {
+      timeout: options?.timeout ?? 5000,
+      input: options?.input,
+    } as any);
+    const stdout = typeof result.stdout === 'string' ? result.stdout : '';
+    const stderr = typeof result.stderr === 'string' ? result.stderr : '';
+    return { stdout, stderr, code: 0 };
+  } catch {
+    return { stdout: '', stderr: '', code: -1 };
+  }
 }

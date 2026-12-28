@@ -6,6 +6,12 @@
 
 import type http from 'http';
 import type { HandlerCtx } from './handler-utils';
+import type { RouteDispatchArgs } from './routes/route-dispatch-types';
+import {
+  EXTERNAL_EVENT_PATH,
+  handleExternalEventInbound,
+} from './external-event-handlers';
+import { handleTranslate } from './translation-handlers';
 import { checkAdminRequest } from './auth-handlers';
 import { requiresAdminApi } from '../adminWriteRoutes';
 // P1-1（2026-11-11）：暴露部署下管理面**恒**要求有效 Bearer（不受灰度开关影响）
@@ -26,10 +32,8 @@ import { dispatchMarketplaceMcpRoutes } from './routes/marketplace-mcp-routes';
 import { dispatchAuthAccessRoutes } from './routes/auth-access-routes';
 import { dispatchLlamaRoutes } from './routes/llama-routes';
 import { dispatchSystemRoutes } from './routes/system-routes';
-import { dispatchTranslationRoutes } from './routes/translation-routes';
 import { dispatchGoalRoutes } from './routes/goal-routes';
 // D1（2026-11-14）：外部事件入站（默认关；未启用 ⇒ 503）
-import { dispatchExternalEventRoutes } from './routes/external-event-routes';
 // P3-1（2026-09-29）：A2A 对外发现（ACP 对内 / A2A 对外）—— 默认关闭
 import { dispatchA2ARoutes } from './routes/a2a-routes';
 // 2026-10-08：AI-VFS 用户可配置挂载面（`ai-vfs-user-mountable.md §8.2`）
@@ -183,6 +187,53 @@ export async function dispatchRoute(
   // 多租户 P5（2026-10-21）：`DELETE /v1/tenants/:tenantId`（admin 已在上面统一拦截）
   if (await dispatchTenantRoutes(req, res, url, broadcastEvent, handlerCtx))
     return true;
+
+  return false;
+}
+
+/**
+ * external-event-routes —— 外部事件入站路由（D1，2026-11-14）
+ *
+ * `POST /v1/events/external`（精确匹配；不做前缀通配，避免与 SSE `/v1/events` 混淆）
+ */
+
+export async function dispatchExternalEventRoutes(
+  args: RouteDispatchArgs
+): Promise<boolean> {
+  const { req, res, method, url } = args;
+  if (method === 'POST' && url === EXTERNAL_EVENT_PATH) {
+    await handleExternalEventInbound(req, res);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * MIT License
+ * Copyright (c) 2026 Liri
+ *
+ * translation-routes.ts — dispatchTranslationRoutes
+ * 翻译领域路由分发（2026-08-26 新增）
+ */
+
+/**
+ * dispatchTranslationRoutes — 翻译路由分发
+ * @returns true 表示已匹配并处理，false 表示未匹配
+ */
+export async function dispatchTranslationRoutes(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  url: string,
+  _broadcastEvent: (event: string, data: unknown) => void,
+  handlerCtx: HandlerCtx
+): Promise<boolean> {
+  const method = req.method || 'GET';
+
+  // POST /v1/translate — 非流式翻译
+  if (method === 'POST' && url === '/v1/translate') {
+    await handleTranslate(handlerCtx, req, res);
+    return true;
+  }
 
   return false;
 }

@@ -3,7 +3,8 @@
  * Git状态检测器（参考CC源码 context.ts getGitStatus）
  * 提供memoize缓存的Git状态查询，MAX_STATUS_CHARS=2000限制
  */
-import { execFileNoThrow } from './execUtils';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import * as path from 'path';
 import * as fs from 'fs';
 import { handleError } from '@openliri/infra/error';
@@ -141,4 +142,28 @@ export function getDefaultBranch(gitRoot: string): string {
 export function clearGitCache(): void {
   gitInfoCache.clear();
   gitAvailable = null;
+}
+
+/**
+ * 轻量级外部命令执行工具
+ */
+
+const execFileAsync = promisify(execFile);
+
+export async function execFileNoThrow(
+  command: string,
+  args: string[],
+  options?: { cwd?: string }
+): Promise<{ stdout: string; stderr: string } | null> {
+  try {
+    const { stdout, stderr } = await execFileAsync(command, args, {
+      timeout: 5000,
+      maxBuffer: 1024 * 1024,
+      ...options,
+    });
+    return { stdout, stderr };
+  } catch {
+    // @ignore-catch: exec failure returns null
+    return null;
+  }
 }

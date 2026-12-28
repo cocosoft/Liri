@@ -20,6 +20,7 @@ import type {
   WorkflowStepOutcome,
   WorkflowStepReporter,
   WorkflowStepSpec,
+  WorkflowStepUsage,
 } from './types';
 
 /** 具备步骤调度能力的 Provider 最小面（避免循环依赖 WorkflowEngine 运行时） */
@@ -28,7 +29,27 @@ export interface StepInvocableProvider {
   invokeStep(
     step: WorkflowStepSpec,
     context: WorkflowStepInvocationContext
-  ): Promise<{ output?: unknown }>;
+  ): Promise<{ output?: unknown; usage?: WorkflowStepUsage }>;
+}
+
+function tokenUsageCount(usage: WorkflowStepUsage | undefined): number {
+  if (!usage) return 0;
+  if (
+    typeof usage.totalTokens === 'number' &&
+    Number.isFinite(usage.totalTokens)
+  ) {
+    return Math.max(0, usage.totalTokens);
+  }
+  const input =
+    typeof usage.inputTokens === 'number' && Number.isFinite(usage.inputTokens)
+      ? usage.inputTokens
+      : 0;
+  const output =
+    typeof usage.outputTokens === 'number' &&
+    Number.isFinite(usage.outputTokens)
+      ? usage.outputTokens
+      : 0;
+  return Math.max(0, input + output);
 }
 
 export interface WorkflowSchedulerInput {
@@ -135,6 +156,7 @@ function withTimeout<T>(
 interface AttemptResult {
   kind: 'ok' | 'failed' | 'cancelled';
   output?: unknown;
+  usage?: WorkflowStepUsage;
   error?: string;
   attempts: number;
 }
@@ -169,7 +191,12 @@ async function invokeWithPolicy(
           throw new Error(`WORKFLOW_OUTPUT_CONTRACT_INVALID: ${detail}`);
         }
       }
-      return { kind: 'ok', output: result.output, attempts };
+      return {
+        kind: 'ok',
+        output: result.output,
+        ...(result.usage !== undefined ? { usage: result.usage } : {}),
+        attempts,
+      };
     } catch (error) {
       // @ignore-catch — 失败原因写入 lastError 并显式返回 failed/cancelled
       lastError = error instanceof Error ? error.message : String(error);
@@ -345,6 +372,7 @@ export async function runWorkflowScheduler(
       const maxIterations = step.loop.maxIterations;
       const loopStartedAt = Date.now();
       let totalAttempts = 0;
+      let totalTokens = 0;
       for (let iteration = 1; iteration <= maxIterations; iteration++) {
         const res = await invokeWithPolicy(
           provider,
@@ -353,6 +381,7 @@ export async function runWorkflowScheduler(
           combinedSignal
         );
         totalAttempts += res.attempts;
+        totalTokens += tokenUsageCount(res.usage);
         if (res.kind === 'cancelled') {
           delete outputs[step.id];
           status.set(step.id, 'cancelled');
@@ -417,6 +446,27 @@ export async function runWorkflowScheduler(
           const reason =
             `步骤 ${step.id}(${step.tool}) 循环预算耗尽(WORKFLOW_LOOP_BUDGET_EXHAUSTED): ` +
             `已耗时 ${elapsed}ms 达到 maxDurationMs=${step.loop.maxDurationMs}ms`;
+          status.set(step.id, 'failed');
+          failedSteps.push(step.id);
+          failureMessages.push(reason);
+          reportEnd(step, 'failed', {
+            error: reason,
+            attempts: totalAttempts,
+          });
+          if (step.onError !== 'continue') {
+            hardFailure = true;
+            localAbort.abort();
+          }
+          return;
+        }
+        if (
+          step.loop.maxTokens !== undefined &&
+          totalTokens > step.loop.maxTokens
+        ) {
+          delete outputs[step.id];
+          const reason =
+            `步骤 ${step.id}(${step.tool}) 循环预算耗尽(WORKFLOW_LOOP_BUDGET_EXHAUSTED): ` +
+            `已消耗 tokens ${totalTokens} 超过 maxTokens=${step.loop.maxTokens}`;
           status.set(step.id, 'failed');
           failedSteps.push(step.id);
           failureMessages.push(reason);

@@ -213,6 +213,13 @@ export function validateWorkflowTemplateSteps(
         ) {
           errors.push(`${prefix}.loop.maxDurationMs 必须是正数`);
         }
+        if (
+          raw.loop.maxTokens !== undefined &&
+          (!Number.isInteger(raw.loop.maxTokens) ||
+            (raw.loop.maxTokens as number) < 1)
+        ) {
+          errors.push(`${prefix}.loop.maxTokens 必须是 >=1 的整数`);
+        }
         if (raw.loop.until === undefined) {
           errors.push(`${prefix}.loop.until 必须存在`);
         } else {
@@ -222,6 +229,7 @@ export function validateWorkflowTemplateSteps(
           if (
             key !== 'maxIterations' &&
             key !== 'maxDurationMs' &&
+            key !== 'maxTokens' &&
             key !== 'until'
           ) {
             errors.push(`${prefix}.loop 含未知字段: ${key}`);

@@ -61,7 +61,6 @@ export interface StateTrace {
   maxEntries: number;
 }
 
-
 /**
  * 根据点号路径获取深层值
  */

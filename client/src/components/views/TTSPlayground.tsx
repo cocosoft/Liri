@@ -53,7 +53,9 @@ function TTSPlayground({
       const raw = localStorage.getItem(HISTORY_KEY);
       if (!raw) return [];
       const items: SynthesisHistoryItem[] = JSON.parse(raw);
-      return Array.isArray(items) ? items.slice(-TTS_PLAYGROUND_MAX_HISTORY) : [];
+      return Array.isArray(items)
+        ? items.slice(-TTS_PLAYGROUND_MAX_HISTORY)
+        : [];
     } catch {
       return [];
     }
@@ -159,6 +161,8 @@ function TTSPlayground({
       audioRef.current.src = "";
       audioRef.current.load();
     }
+    // 通知后端停止仍在执行的 TTS 合成/Provider 占用；失败不阻断本地停止
+    void apiHttp.post("/v1/tts/stop", {}).catch(() => {});
     setSynthesizing(false);
   }, []);
 
@@ -219,7 +223,7 @@ function TTSPlayground({
         </button>
         <button
           onClick={handleStop}
-          disabled={!synthesizing}
+          disabled={!synthesizing && !audioUrl}
           className="px-4 py-2 bg-gray-200 dark:bg-gray-600 rounded text-sm hover:bg-gray-300 dark:hover:bg-gray-500 disabled:opacity-50"
         >
           {t("tts.stop")}

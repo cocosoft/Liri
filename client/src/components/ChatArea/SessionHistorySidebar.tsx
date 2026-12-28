@@ -106,6 +106,9 @@ function SessionHistorySidebar({
   const activeIsStreaming = activeSessionId
     ? Boolean(streamControllers[activeSessionId] || pausedStreams[activeSessionId])
     : false;
+  const activeIsTemporary = activeSessionId
+    ? useRootStore.getState().currentTempSession?.id === activeSessionId
+    : false;
   const activeReadMarkerRef = useRef<string | null>(null);
   // 2026-12-28 Issue #1723：阅读中的活跃会话在新消息/流式结束后自动 markRead，
   // 避免侧栏因 updatedAt > lastReadAt 在阅读期间显示未读徽标。
@@ -114,6 +117,7 @@ function SessionHistorySidebar({
       sessionId: activeSessionId,
       lastMessageId: lastActiveMessageId,
       isStreaming: activeIsStreaming,
+      isTemporary: activeIsTemporary,
     });
     activeReadMarkerRef.current = result.marker;
     if (!result.shouldMarkRead || !activeSessionId) return;
@@ -128,7 +132,7 @@ function SessionHistorySidebar({
         "warn",
       );
     });
-  }, [activeSessionId, activeIsStreaming, lastActiveMessageId]);
+  }, [activeSessionId, activeIsStreaming, activeIsTemporary, lastActiveMessageId]);
 
   // Task 3-3（可选）：会话列表的活动定时任务标识（共享 store，单一轮询）
   const sessionCronTasks = useCronActivityTasks();

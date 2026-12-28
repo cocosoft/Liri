@@ -18,7 +18,7 @@ import {
   completeTrailingToolPairs,
   sanitizeToolCallPairs,
   unpairedToolCallIds,
-} from '../../../src/context/compaction/toolPairIntegrity';
+} from '@modules/context-engine/compaction/toolPairIntegrity';
 import { extractEarliestBatch } from '../../../src/context/compaction/CompactionOrchestrator';
 
 /** assistant 带 tool_calls（可选带正文） */

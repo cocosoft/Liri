@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 import { GuestReadOnlyPolicy } from '@openliri/tool/policy/GuestReadOnlyPolicy';
-import type { PolicyContext } from '../../src/tools/policy/ToolPolicy.js';
+import type { PolicyContext } from '@openliri/tool/policy/ToolPolicy';
 import type { Tool } from '../../src/tools/types/Tool.js';
 
 const policy = new GuestReadOnlyPolicy();

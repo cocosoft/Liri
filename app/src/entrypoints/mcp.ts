@@ -38,7 +38,7 @@ import { findToolByName } from '../tools/types/Tool';
 import { buildMcpToolList } from './mcpToolList.js';
 // OFF-20：内置文档模板作为 MCP Resource 暴露（resources/list + resources/read）
 import { registerTemplateResourceHandlers } from './mcpTemplateResources.js';
-import { getEmptyToolPermissionContext } from '../tools/types/PermissionContext';
+import { getEmptyToolPermissionContext } from '@openliri/infra/utils/toolContract/PermissionContext';
 import { ToolUseContext } from '../tools/types/ToolUseContext';
 import { createToolManager } from '@modules/tools';
 // PR-3a（2026-10-23）：本次执行的沙箱信号（唯一解析点 = sandbox/sandboxExecutionSignal）

@@ -42,7 +42,7 @@ import { CompactionOrchestrator } from '../../src/context/compaction/CompactionO
 import {
   parseCompactionSummary,
   renderCompactionSummary,
-} from '../../src/context/compaction/StructuredCompactionPrompt';
+} from '@modules/context-engine/compaction/StructuredCompactionPrompt';
 
 /**
  * 唯一会话 id：压缩锁按 sessionId 落 `<dataDir>/compaction-locks/<sid>.lock`（TTL 120s）。

@@ -37,7 +37,7 @@ import {
   type LspSupervisorProvider,
   type LspSidecarRequester,
 } from '../../../src/tools/sidecar/SidecarLspTool';
-import { ToolSidecarSupervisor } from '../../../src/tools/sidecar/ToolSidecarSupervisor';
+import { ToolSidecarSupervisor } from '@openliri/tool-runtime/sidecar/ToolSidecarSupervisor';
 import { LSPToolAdapter } from '@openliri/tool-code';
 import {
   SIDECAR_IPC_PROTOCOL_VERSION,

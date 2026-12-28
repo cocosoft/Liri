@@ -38,7 +38,7 @@ import {
   parseSuccessCriteria,
   type SuccessCriteria,
 } from '@shared/utils/successCriteria';
-import { NoteTask } from './NoteTask';
+import { NoteTask } from '@openliri/tasks/NoteTask';
 import { TaskStatus } from './types';
 import type { PlanReview } from './PlanReview';
 import type { ReviewDecision } from './PlanReview';

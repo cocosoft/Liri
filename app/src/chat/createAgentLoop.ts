@@ -44,7 +44,7 @@ import {
   getDefaultTokenBudget,
 } from '@modules/tokenBudget';
 // 2026-10-01 D-144：core 的 TokenBudgetController 改为 DI ⇒ 由本层注入精确估算器
-import { estimateTokens } from '@modules/ai/tokenizer/TokenEstimator.js';
+import { estimateTokens } from '@modules/tokenBudget/tokenizer/TokenEstimator';
 import type { BudgetControllerLike } from '@modules/query';
 import { resolveContextWindow } from '@modules/context';
 import { getLogger } from '@openliri/infra/monitoring';

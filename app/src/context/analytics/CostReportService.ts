@@ -11,7 +11,7 @@ import { getLogger } from '@openliri/infra/monitoring';
 import {
   compactionMetricsTracker,
   type CompactionHistoryEntry,
-} from '../compaction/CompactionMetrics';
+} from '@modules/context-engine/compaction/CompactionMetrics';
 
 const logger = getLogger('context:cost:report');
 

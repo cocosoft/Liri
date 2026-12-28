@@ -33,7 +33,7 @@ import {
   IDLE_CONTINUE_DELAY_SEC,
   IDLE_CONTINUE_TASK_PREFIX,
   setIdleContinuationSchedulerForTest,
-} from '../../../src/tasks/goal/goalIdleContinuation';
+} from '@openliri/tasks/goal/goalIdleContinuation';
 
 /** fake 引擎的调用记录（只保留本测试断言用到的字段） */
 interface EngineCall {

@@ -14,7 +14,7 @@ import {
   STRUCTURED_FACT_VALUE_MAX_CHARS,
   extractStructuredFacts,
   renderStructuredFactsBlock,
-} from '../../src/context/compaction/structuredFacts';
+} from '@modules/context-engine/compaction/structuredFacts';
 
 function call(name: string, args: Record<string, unknown>): ChatMessage {
   return {

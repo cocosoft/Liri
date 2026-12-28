@@ -59,7 +59,7 @@ import type { AppModelConfigService } from './models/AppModelConfigService';
 import {
   dependencyRegistry,
   DepChange,
-} from '@modules/context/DependencyRegistry.js';
+} from '@openliri/kernel/DependencyRegistry.js';
 
 const logger = getLogger('ai:model-router');
 

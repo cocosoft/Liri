@@ -41,15 +41,15 @@ import { readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ToolSidecarSupervisor } from '../../../src/tools/sidecar/ToolSidecarSupervisor';
+import { ToolSidecarSupervisor } from '@openliri/tool-runtime/sidecar/ToolSidecarSupervisor';
 import { SidecarLspTool } from '../../../src/tools/sidecar/SidecarLspTool';
-import { startLspSidecar } from '../../../src/tools/sidecar/lspSidecar';
+import { startLspSidecar } from '@openliri/tool-runtime/sidecar/lspSidecar';
 import {
   LspSidecarConnection,
   type LspConnectionPort,
   type LspLocation,
   type LspPosition,
-} from '../../../src/tools/sidecar/lspConnection';
+} from '@openliri/tool-runtime/sidecar/lspConnection';
 import { getBuiltinToolLoaders } from '../../../src/tools/utils/ToolManagerUtils';
 import type { ToolFactory } from '../../../src/tools/ToolFactory';
 import type { ToolUseContext } from '../../../src/tools/types/ToolUseContext';

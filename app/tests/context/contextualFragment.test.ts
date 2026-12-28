@@ -16,7 +16,7 @@ import {
   FRAGMENT_MAX_TOKENS,
   FRAGMENT_REVIEW_TOKENS,
   type FragmentKind,
-} from '../../src/context/fragments/ContextualFragment';
+} from '@modules/context-engine/fragments/ContextualFragment';
 
 describe('B3-2 前缀契约：kind → 通道前缀（唯一来源）', () => {
   test('四个 kind 的前缀与既有协议标记逐字一致', () => {

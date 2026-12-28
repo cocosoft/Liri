@@ -5,7 +5,7 @@ import {
 } from '@modules/context';
 import { addLogHandler } from '@openliri/infra/monitoring/logs/Logger';
 import type { StructuredLogEntry } from '@openliri/infra/monitoring/logs/types';
-import { TOOL_RESULT_PRUNE_THRESHOLD_CHARS } from '../../src/context/compaction/MicroCompactionEngine.js';
+import { TOOL_RESULT_PRUNE_THRESHOLD_CHARS } from '@modules/context-engine/compaction/MicroCompactionEngine';
 
 const BIG = 'x'.repeat(TOOL_RESULT_PRUNE_THRESHOLD_CHARS + 100);
 

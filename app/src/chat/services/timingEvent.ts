@@ -36,7 +36,7 @@
  * - **不写 `ttft`**：现有 `ttfbMs` 在 provider 层、未挂到消息上；**取不到就不写**，不造近似值。
  */
 
-import { extractCacheTokens } from '@modules/ai/tokenizer/UsageExtractor';
+import { extractCacheTokens } from '@modules/tokenBudget/tokenizer/UsageExtractor';
 
 /** `metric/timing` 事件载荷（与 `LiriEventMap['metric/timing']` 对应） */
 export interface TimingEventData {

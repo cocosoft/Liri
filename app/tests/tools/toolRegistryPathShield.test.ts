@@ -32,7 +32,7 @@ import type { ToolUseContext } from '../../src/tools/types/ToolUseContext';
 import {
   ENV_SHIELDED_PATHS,
   resetShieldPlanCache,
-} from '../../src/tools/pathShield';
+} from '@openliri/infra/security/pathShield';
 
 const REPO = 'E:\\repo';
 const SHIELDED_ABS = `${REPO}\\app\\src\\chat\\services\\bareExplorationStripper.ts`;

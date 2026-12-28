@@ -7,8 +7,8 @@ import {
   ARG_PARSE_ERROR_KEY,
   stripArgParseErrorKey,
 } from '@openliri/infra/utils/toolContract/argParseError';
-import { runWithToolDeadline } from './toolDeadline';
-import { guardShieldedToolCall } from '../shieldGuard';
+import { runWithToolDeadline } from '@openliri/tool-base/utils/toolDeadline';
+import { guardShieldedToolCall } from '@openliri/tool/shieldGuard';
 import { suggestToolName, type ToolRegistry } from '../ToolRegistry';
 import { profileCheckpoint } from '@openliri/infra/performance/StartupProfiler';
 import { optimizedExecuteTool } from './OptimizedToolManagerUtils.js';
@@ -21,7 +21,10 @@ import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
 import { getLogger } from '@openliri/infra/monitoring';
 import type { Tool, ToolResult } from '../types/Tool';
 import { createToolResult } from '../types/ToolResult';
-import type { PolicyContext, PolicyResult } from '../policy/ToolPolicy';
+import type {
+  PolicyContext,
+  PolicyResult,
+} from '@openliri/tool/policy/ToolPolicy';
 
 const logger = getLogger('tools:ToolManager');
 

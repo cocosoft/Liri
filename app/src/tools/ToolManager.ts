@@ -18,8 +18,8 @@ import {
   stripArgParseErrorKey,
 } from '@openliri/infra/utils/toolContract/argParseError';
 // F5（2026-11-22）：执行入口统一超时 + 取消（HTTP / CLI / 语音共用）
-import { runWithToolDeadline } from './utils/toolDeadline';
-import { guardShieldedToolCall } from './shieldGuard';
+import { runWithToolDeadline } from '@openliri/tool-base/utils/toolDeadline';
+import { guardShieldedToolCall } from '@openliri/tool/shieldGuard';
 import { ToolFactory } from './ToolFactory';
 import { setAgentToolManager } from '@openliri/tool-agent';
 import { ToolRegistry, getToolRegistry, suggestToolName } from './ToolRegistry';
@@ -30,19 +30,19 @@ import {
   getDeferredTools,
   getNonDeferredTools,
   shouldEnableToolSearch,
-} from './utils/toolSearch.js';
+} from '@openliri/tool/utils/toolSearch';
 import { LazyModuleLoader } from '@openliri/kernel';
 import { ToolLazyWrapper } from './utils/ToolLazyWrapper';
 import { getBuiltinToolLoaders } from './utils/ToolManagerUtils.js';
-import { ToolDefinitionAdapter } from './utils/ToolDefinitionAdapter';
+import { ToolDefinitionAdapter } from '@openliri/tool/utils/ToolDefinitionAdapter';
 import type { ToolInfo } from './types/Tool';
 import type {
   ToolPolicy,
   PolicyContext,
   PolicyResult,
-} from './policy/ToolPolicy';
-import { getDefaultToolPolicyPipeline } from './policy/defaultPipeline';
-import { ToolPolicyPipeline } from './policy/ToolPolicyPipeline';
+} from '@openliri/tool/policy/ToolPolicy';
+import { getDefaultToolPolicyPipeline } from '@openliri/tool/policy/defaultPipeline';
+import { ToolPolicyPipeline } from '@openliri/tool/policy/ToolPolicyPipeline';
 // P0-1（2026-11-11）：**执行入口统一授权**——CLI / 语音 / 工作流经本方法执行工具，
 // 此前只做 shield + DefaultToolPolicy（缺省 owner）⇒ RBAC / ask 规则 / 权限档全部失效。
 import {
@@ -55,7 +55,7 @@ import type {
   ToolDefinition,
   ToolImplementation,
   ToolRegistration,
-} from './types/ToolTypes';
+} from '@openliri/infra/utils/toolContract/ToolTypes';
 
 import { getLogger } from '@openliri/infra/monitoring';
 import { setToolInstanceResolver } from './toolInstanceResolver';

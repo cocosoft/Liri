@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'bun:test';
 import { DiscoveryScheduler } from '../../src/tasks/alwayson/DiscoveryScheduler';
 import { KnowledgeCompileScheduler } from '@openliri/knowledge/KnowledgeCompileScheduler';
-import type { SchedulerLifecycle } from '../../src/types/schedulerLifecycle';
+import type { SchedulerLifecycle } from '@shared/types/scheduler-lifecycle';
 import type { DreamScheduler } from '@modules/dream';
 import type { CronScheduler } from '../../src/tasks/cron/CronScheduler';
 import type { CompileResult } from '@openliri/knowledge/KnowledgeCompiler';

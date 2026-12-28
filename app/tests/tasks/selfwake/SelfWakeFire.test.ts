@@ -32,7 +32,7 @@ afterAll(() => {
   else process.env.LIRI_DATA_DIR = prevDataDir;
 });
 
-const { WakeStore } = await import('../../../src/tasks/selfwake/WakeStore');
+const { WakeStore } = await import('@openliri/tasks/selfwake/WakeStore');
 const { SelfWakeService } =
   await import('../../../src/tasks/selfwake/SelfWakeService');
 const { setSelfWakeResumeHandler, hasSelfWakeResumeHandler } =
@@ -40,7 +40,7 @@ const { setSelfWakeResumeHandler, hasSelfWakeResumeHandler } =
 const { bindSelfWakeServiceForResumeDrain } =
   await import('../../../src/tasks/selfwake/SelfWakeService');
 const { setSelfWakeAuditSink, hasSelfWakeAuditSink } =
-  await import('../../../src/tasks/selfwake/SelfWakeAudit');
+  await import('@openliri/tasks/selfwake/SelfWakeAudit');
 const { WakeKind } = await import('../../../src/tasks/selfwake/types');
 
 /** `session/wake` 载荷形状（测试断言用；与 eventPayloads.ts 同源） */

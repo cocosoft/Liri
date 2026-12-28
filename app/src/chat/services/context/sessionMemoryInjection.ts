@@ -12,7 +12,7 @@
  */
 
 import { configManager } from '@openliri/infra/config';
-import { estimateTokens } from '@modules/ai/tokenizer/TokenEstimator.js';
+import { estimateTokens } from '@modules/tokenBudget/tokenizer/TokenEstimator';
 
 /** 会话记忆注入上限（tokens）默认值 */
 export const DEFAULT_SESSION_MEMORY_MAX_TOKENS = 1500;

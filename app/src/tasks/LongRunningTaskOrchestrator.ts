@@ -131,7 +131,7 @@ import {
 // PR-5（2026-10-23）：目标级收敛判定与「未收敛」收尾（同上，外移守行数上限）
 import { runGoalConvergenceGate } from './lro/goalConvergence.js';
 // U-02（2026-10-19）：`/goal start` 目标 ↔ PDCA 终态绑定
-import { settleGoalById } from './goal/goalRunBinding.js';
+import { settleGoalById } from '@openliri/tasks/goal/goalRunBinding';
 import { finalizeEscalation } from './lro/escalationFinalize.js';
 // U-22（2026-12-03）：步骤 TAORLoop 工厂注册点外移（守 R04-001 行数上限）
 import { getStepLoopFactory } from './lro/stepLoopSupport.js';

@@ -17,7 +17,7 @@ import {
   getGoalTemplate,
   renderGoalTemplate,
 } from '@openliri/infra/constants/goalTemplates';
-import { chargeGoalUsage } from '../../../src/tasks/goal/goalBudget';
+import { chargeGoalUsage } from '@openliri/tasks/goal/goalBudget';
 import { TaskGoalStore } from '../../../src/tasks/goal/TaskGoalStore';
 
 describe('M-7：续接指令模板（逐字迁移 + 渲染）', () => {

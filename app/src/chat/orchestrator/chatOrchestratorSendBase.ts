@@ -51,7 +51,7 @@ import {
   notifyOutputGuardResult,
 } from '../outputGuards/index.js';
 import { getResourceGovernor } from '@modules/resourceGovernor';
-import { DEFAULT_REQUEST_PRIORITY } from '@modules/types/requestPriority';
+import { DEFAULT_REQUEST_PRIORITY } from '@shared/types/request-priority';
 import type { ToolAwareClient } from '@modules/ai';
 import type { ToolRegistry } from '@modules/tools';
 import type {

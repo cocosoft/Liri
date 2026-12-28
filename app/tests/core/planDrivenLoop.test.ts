@@ -17,7 +17,7 @@ import {
   type TAORLoopFactoryOptions,
 } from '../../src/tasks/PlanDrivenLoop';
 // T-②05（2026-10-03）：默认阈值事实源已下沉 core（原 `SIMPLE_TASK_MAX_LENGTH` 为本地硬编码常量）
-import { DEFAULT_FAST_PATH_MAX_LENGTH } from '../../src/types/fastPath';
+import { DEFAULT_FAST_PATH_MAX_LENGTH } from '@shared/types/fast-path';
 import { MAX_SUBTASKS } from '../../src/ai/router/TaskDecomposer';
 import type { TAORLoop } from '@modules/query/TAORLoop';
 import type { TAORLoopDeps } from '@modules/query/TAORLoop';

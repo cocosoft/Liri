@@ -2,7 +2,7 @@
 import noop from 'lodash-es/noop.js';
 import type { ReactElement } from 'react';
 import { LegacyRoot } from 'react-reconciler/constants.js';
-import { logForDebugging } from '../utils/debug.js';
+import { logForDebugging } from '@openliri/infra/utils/debug';
 import { createNode, type DOMElement } from './dom.js';
 import { FocusManager } from './focus.js';
 import Output from './output.js';

@@ -83,7 +83,7 @@ import {
 } from '../outputGuards/index.js';
 // A5（2026-10-05）：跨会话资源治理（非流式路径准入点）
 import { getResourceGovernor } from '@modules/resourceGovernor';
-import { DEFAULT_REQUEST_PRIORITY } from '@modules/types/requestPriority';
+import { DEFAULT_REQUEST_PRIORITY } from '@shared/types/request-priority';
 import type { ToolAwareClient } from '@modules/ai';
 import type { ToolRegistry } from '@modules/tools';
 import type {

@@ -86,7 +86,7 @@ import {
   mergeToolOutcomeSummaries,
   summarizeToolOutcomes,
 } from './stepHelpers.js';
-import { findWorkspaceEscape } from './workspaceGuard.js';
+import { findWorkspaceEscape } from '@openliri/infra/utils/toolContract';
 // 2026-10-31：缺参文案（含"参数 JSON 被截断"诊断）与保留键剥除的**单一实现**，
 // 主聊天链 `ToolRegistry` / `ToolManager` 亦用同一份 ⇒ 本链不再自行拼文案（CS01）。
 import {

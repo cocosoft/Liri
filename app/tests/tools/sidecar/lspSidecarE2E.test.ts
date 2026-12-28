@@ -32,7 +32,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 import { fileURLToPath } from 'node:url';
-import { ToolSidecarSupervisor } from '../../../src/tools/sidecar/ToolSidecarSupervisor';
+import { ToolSidecarSupervisor } from '@openliri/tool-runtime/sidecar/ToolSidecarSupervisor';
 
 const fakeLsScript = fileURLToPath(
   new URL('../fixtures/fakeLspMethodsServer.js', import.meta.url)

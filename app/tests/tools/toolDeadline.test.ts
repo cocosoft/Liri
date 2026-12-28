@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from 'bun:test';
 
-import { runWithToolDeadline } from '../../src/tools/utils/toolDeadline';
+import { runWithToolDeadline } from '@openliri/tool-base/utils/toolDeadline';
 
 describe('F5：工具执行 deadline', () => {
   it('未超时 ⇒ 原样返回', async () => {

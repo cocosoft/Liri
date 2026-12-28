@@ -385,7 +385,7 @@ export {
   resolveIdleContinuation,
   enqueueIdleContinuation,
   IDLE_CONTINUE_TASK_PREFIX,
-} from './goal/goalIdleContinuation';
+} from '@openliri/tasks/goal/goalIdleContinuation';
 // D2+（2026-11-14）：重启后未达终态目标的**跨会话续接**（启动期登记一次唤醒）
 export {
   isStartupGoalResumeTask,
@@ -450,25 +450,31 @@ export {
   settleGoalForTurn,
   settleGoalById,
   ensureGoalForBatch,
-} from './goal/goalRunBinding';
-export type { GoalTurnReason } from './goal/goalRunBinding';
+} from '@openliri/tasks/goal/goalRunBinding';
+export type { GoalTurnReason } from '@openliri/tasks/goal/goalRunBinding';
 export {
   chargeGoalUsage,
   chargeSessionGoalUsage,
   injectMainSessionBudgetWrapUp,
-} from './goal/goalBudget';
+} from '@openliri/tasks/goal/goalBudget';
 export { setSelfWakeResumeHandler } from './selfwake/SelfWakeService';
 // T-⑥12（2026-10-03）：自唤醒续跑审计（`session/wake`）的唯一写入出口（注入式装配）
 export {
   setSelfWakeAuditSink,
   hasSelfWakeAuditSink,
   recordSelfWake,
-} from './selfwake/SelfWakeAudit';
+} from '@openliri/tasks/selfwake/SelfWakeAudit';
 export { getCg3SelfWakeService } from './Cg3Bootstrap';
 export {
   SLEEP_FOR_TOOL,
   SLEEP_UNTIL_TOOL,
   createSelfWakeToolExecutors,
 } from '@openliri/tasks/selfwake/SelfWakeTools';
-export { AgentSwarm, DEFAULT_SWARM_CONCURRENCY } from './swarm/AgentSwarm';
-export type { SwarmExecutor, AgentSwarmResult } from './swarm/AgentSwarm';
+export {
+  AgentSwarm,
+  DEFAULT_SWARM_CONCURRENCY,
+} from '@openliri/tasks/swarm/AgentSwarm';
+export type {
+  SwarmExecutor,
+  AgentSwarmResult,
+} from '@openliri/tasks/swarm/AgentSwarm';

@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 
-import { notifyCronFailureAttention } from '@modules/tasks/cron/GlobalCronScheduler';
+import { notifyCronFailureAttention } from '@openliri/tasks/cron/GlobalCronScheduler';
 import type { CronJob } from '@modules/tasks/cron/types';
 import type { InboxSubmitInput } from '@openliri/service/runtime/InboxManager';
 

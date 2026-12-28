@@ -1,12 +1,15 @@
 /**
  * ToolSearchTool 检索/评分/诊断辅助（P2 切片 15 / issue #1549 自 ToolSearchTool.ts 抽出）
  */
-import { BaseTool } from '../BaseTool';
+import { BaseTool } from '@openliri/tool-base';
 import { Tool, findToolByName, ToolTag } from '../types/Tool';
 import { ToolUseContext } from '../types/ToolUseContext';
 import { ToolResult, createToolResult } from '../types/ToolResult';
 import type { ToolCallProgress } from '../types/Tool';
-import { isDeferredTool, TOOL_SEARCH_TOOL_NAME } from '../utils/toolSearch';
+import {
+  isDeferredTool,
+  TOOL_SEARCH_TOOL_NAME,
+} from '@openliri/tool/utils/toolSearch';
 import { ToolSearchOutputSchema, ToolSearchOutputJsonSchema } from './schemas';
 // 2026-10-01：`ToolSearchInput` / `ToolSearchOutput` 的**唯一事实源**为 `./schemas.ts`（zod 推导；
 // 字段与本文件原手写 interface/type 一致，`ToolSearchInput` 的 zod 版另含 min/max 约束）

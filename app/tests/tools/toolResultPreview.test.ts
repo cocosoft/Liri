@@ -20,7 +20,7 @@
 // SOFTWARE.
 
 import { describe, expect, it } from 'bun:test';
-import { buildSafePreview } from '../../src/tools/services/ToolResultPersister';
+import { buildSafePreview } from '@openliri/tool/services/ToolResultPersister';
 
 /**
  * R18-B：大工具结果被替换为**预览**时，避免字符级硬切造成的**语法盲截断**。

@@ -13,8 +13,8 @@
  */
 import { describe, it, expect, spyOn, afterEach } from 'bun:test';
 
-import { AgentSwarm } from '../../../src/tasks/swarm/AgentSwarm';
-import type { AgentSwarmOptions } from '../../../src/tasks/swarm/AgentSwarm';
+import { AgentSwarm } from '@openliri/tasks/swarm/AgentSwarm';
+import type { AgentSwarmOptions } from '@openliri/tasks/swarm/AgentSwarm';
 import { getOrchestrationMetrics } from '@openliri/kernel/events/OrchestrationMetrics';
 import { OrchestrationEventType } from '../../../src/types/orchestrationEvents';
 

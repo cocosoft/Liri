@@ -1,7 +1,7 @@
 /**
  * CoreAPI 公开 DTO / 事件类型（P2 切片 15 / issue #1549 自 CoreAPI.ts 抽出）
  */
-import type { RequestPriority } from '@modules/types/requestPriority';
+import type { RequestPriority } from '@shared/types/request-priority';
 import type { WorkspaceStatus } from '@openliri/infra/utils/toolContract/workspaceRoots';
 
 /** 进度事件，用于通知调用方当前 AI 处理阶段 */

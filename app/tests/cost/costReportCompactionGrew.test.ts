@@ -19,7 +19,7 @@ import {
   formatCostReport,
   type CostReport,
 } from '../../src/context/analytics/CostReportService';
-import type { CompactionHistoryEntry } from '../../src/context/compaction/CompactionMetrics';
+import type { CompactionHistoryEntry } from '@modules/context-engine/compaction/CompactionMetrics';
 
 function entry(
   tier: 1 | 2 | 3,

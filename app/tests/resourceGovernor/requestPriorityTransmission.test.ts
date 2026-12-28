@@ -19,7 +19,7 @@ import {
   DEFAULT_REQUEST_PRIORITY,
   REQUEST_PRIORITIES,
   parseRequestPriority,
-} from '../../src/types/requestPriority';
+} from '@shared/types/request-priority';
 import { ResourceGovernor } from '@modules/resourceGovernor';
 
 const ENV = 'FEATURE_RESOURCE_GOVERNOR';

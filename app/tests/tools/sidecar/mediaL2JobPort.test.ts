@@ -16,7 +16,7 @@ import {
   createL2WorkerJobPort,
   isMediaSidecarJobEnabled,
   type MediaSupervisorJobRequester,
-} from '../../../src/tools/sidecar/SidecarMediaAnalyzer';
+} from '@openliri/tool-runtime/sidecar/SidecarMediaAnalyzer';
 import type {
   IToolJobSuspendPort,
   ToolJobSuspendRegisterResult,

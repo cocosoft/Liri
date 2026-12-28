@@ -416,3 +416,20 @@ export interface HealthProbe {
   reachable: boolean;
   port: number;
 }
+
+export const EXPECTED_SHA256: Record<string, Record<string, string>> = {
+  b10225: {
+    'win-cpu-x64':
+      '79ae579ed5083435baa0abaee4b3e18d0c5b2eafdb05c8c77afddf3c7977e553',
+    'ubuntu-x64':
+      '0ddec0d5868abd5c892725c872db76f3867891a88f33205e41452f5955c84085',
+    'ubuntu-arm64':
+      'e9eff82a9846e66a75127bad039cca5d97714dc6cd5be552ccc7aeb026f41d98',
+    'macos-arm64':
+      '22501218e24108aff81fddf298c1afecb017be52adfd0810d2c64da3519e3c69',
+    'macos-x64':
+      'd087717d40d30d8bcf88cd84a67189d3c8891a572fd87b22e7d0dfcafac84dd6',
+  },
+};
+
+export const LLAMACPP_PROVIDER_TYPE = 'llamacpp' as const;

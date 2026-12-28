@@ -61,11 +61,15 @@ describe('摘要缓存增量更新（#198）', () => {
       memory: mem('a', 'alpha updated'),
     });
     expect(cache?.totalCount).toBe(2);
-    expect(cache?.summaries.some((s) => s.includes('alpha updated'))).toBe(true);
+    expect(cache?.summaries.some((s) => s.includes('alpha updated'))).toBe(
+      true
+    );
 
     cache = applyRecentSummaryCacheMutation(cache, { kind: 'remove', id: 'b' });
     expect(cache?.totalCount).toBe(1);
-    expect(cache?.summaries.some((s) => s.includes('beta content'))).toBe(false);
+    expect(cache?.summaries.some((s) => s.includes('beta content'))).toBe(
+      false
+    );
 
     cache = applyRecentSummaryCacheMutation(cache, { kind: 'clear' });
     expect(cache?.totalCount).toBe(0);
@@ -75,8 +79,9 @@ describe('摘要缓存增量更新（#198）', () => {
   it('缓存预热后 create/update/delete 不再触发 getAllMemories 全量扫描', async () => {
     const manager = new MemoryManagerImpl(makeDir());
     // 隔离顶层索引重建定时器，聚焦摘要缓存行为
-    (manager as unknown as { markMemoriesChanged(): void }).markMemoriesChanged =
-      () => {};
+    (
+      manager as unknown as { markMemoriesChanged(): void }
+    ).markMemoriesChanged = () => {};
 
     const created = await manager.createMemory({
       content: '初始记忆内容',

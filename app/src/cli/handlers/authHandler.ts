@@ -9,6 +9,8 @@ import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { ErrorCodes } from '@openliri/infra/error';
 import {
+  GITHUB_AUTHORIZE_URL,
+  GITHUB_TOKEN_URL,
   oauthService,
   createOAuthProviderStore,
   createGitHubOAuthProvider,
@@ -120,25 +122,26 @@ export class AuthHandler {
       const oauthConfig: OAuthConfig = {
         authorizeUrl:
           provider === 'github'
-            ? 'https://github.com/login/oauth/authorize'
+            ? GITHUB_AUTHORIZE_URL
             : `${GOOGLE_ACCOUNTS_BASE_URL}/o/oauth2/v2/auth`,
         tokenUrl:
           provider === 'github'
-            ? 'https://github.com/login/oauth/access_token'
+            ? GITHUB_TOKEN_URL
             : `${GOOGLE_OAUTH2_BASE_URL}/token`,
         profileUrl:
           provider === 'github'
             ? `${GITHUB_API_BASE}/user`
             : `${GOOGLE_API_BASE_URL}/oauth2/v3/userinfo`,
         clientId: resolved.clientId,
-        ...(resolved.clientSecret ? { clientSecret: resolved.clientSecret } : {}),
+        ...(resolved.clientSecret
+          ? { clientSecret: resolved.clientSecret }
+          : {}),
         redirectUri: resolved.redirectUri || DEFAULT_OAUTH_REDIRECT_URI,
-        scopes:
-          resolved.scopes?.length
-            ? resolved.scopes
-            : provider === 'github'
-              ? ['read:user', 'user:email']
-              : ['openid', 'email', 'profile'],
+        scopes: resolved.scopes?.length
+          ? resolved.scopes
+          : provider === 'github'
+            ? ['read:user', 'user:email']
+            : ['openid', 'email', 'profile'],
       };
 
       const flow = new AuthorizationCodeFlow(oauthConfig);

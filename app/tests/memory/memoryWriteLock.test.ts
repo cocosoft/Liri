@@ -97,7 +97,11 @@ describe('跨进程记忆写锁（#579）', () => {
     const lockPath = join(dir, '.memory-write.lock');
     writeFileSync(
       lockPath,
-      JSON.stringify({ pid: 1, token: 'old', acquiredAt: '2020-01-01T00:00:00.000Z' })
+      JSON.stringify({
+        pid: 1,
+        token: 'old',
+        acquiredAt: '2020-01-01T00:00:00.000Z',
+      })
     );
     const old = new Date(Date.now() - 60_000);
     utimesSync(lockPath, old, old);

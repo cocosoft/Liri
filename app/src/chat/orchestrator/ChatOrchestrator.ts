@@ -152,10 +152,10 @@ import {
 const logger = getLogger('chat:orchestrator');
 
 /** T-⑥11：静默心跳哨兵 —— 区分「计时器到点」与「生成器产出」（`IteratorResult` 恒为对象，不会与之混淆） */
-const STREAM_HEARTBEAT = Symbol('stream-heartbeat');
+const CHAT_STREAM_HEARTBEAT = Symbol('stream-heartbeat');
 
 /**
- * T-⑥11：等待 `pending`（`gen.next()`），超过 `ms` 无产出则返回 `STREAM_HEARTBEAT` 哨兵。
+ * T-⑥11：等待 `pending`（`gen.next()`），超过 `ms` 无产出则返回 `CHAT_STREAM_HEARTBEAT` 哨兵。
  *
  * **不消费也不丢弃 `pending`**：计时到点后调用方仍持有**同一个** Promise 继续等待，
  * 否则会丢失已就绪但尚未取走的 chunk。计时器在返回前清理，无泄漏。
@@ -163,13 +163,13 @@ const STREAM_HEARTBEAT = Symbol('stream-heartbeat');
 async function raceStreamHeartbeat<T>(
   pending: Promise<IteratorResult<T>>,
   ms: number
-): Promise<IteratorResult<T> | typeof STREAM_HEARTBEAT> {
+): Promise<IteratorResult<T> | typeof CHAT_STREAM_HEARTBEAT> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       pending,
-      new Promise<typeof STREAM_HEARTBEAT>((resolve) => {
-        timer = setTimeout(() => resolve(STREAM_HEARTBEAT), ms);
+      new Promise<typeof CHAT_STREAM_HEARTBEAT>((resolve) => {
+        timer = setTimeout(() => resolve(CHAT_STREAM_HEARTBEAT), ms);
       }),
     ]);
   } finally {
@@ -241,13 +241,10 @@ export class ChatOrchestrator extends ChatOrchestratorSendBase {
       };
     }
     // #1618：会话 metadata 处于 Plan 模式时注入规划/修订反馈提示（避免仅 HTTP 层注入）
-    const {
-      applyWorkModeToSystemPrompt,
-      resolveWorkModeFromMetadata,
-    } = await import('../workMode');
-    const { resolvePlanArtifactFromMetadata } = await import(
-      '@openliri/infra/utils/contracts/planArtifact'
-    );
+    const { applyWorkModeToSystemPrompt, resolveWorkModeFromMetadata } =
+      await import('../workMode');
+    const { resolvePlanArtifactFromMetadata } =
+      await import('@openliri/infra/utils/contracts/planArtifact');
     const metaWorkMode = resolveWorkModeFromMetadata(session.metadata);
     const metaPlanArtifact = resolvePlanArtifactFromMetadata(session.metadata);
     if (metaWorkMode === 'plan') {
@@ -772,7 +769,7 @@ export class ChatOrchestrator extends ChatOrchestratorSendBase {
         let next: IteratorResult<string | ChatStreamChunk, Message>;
         for (;;) {
           const raced = await raceStreamHeartbeat(pending, heartbeatMs);
-          if (raced !== STREAM_HEARTBEAT) {
+          if (raced !== CHAT_STREAM_HEARTBEAT) {
             next = raced;
             break;
           }

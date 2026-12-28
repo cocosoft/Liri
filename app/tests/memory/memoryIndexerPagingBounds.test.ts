@@ -26,9 +26,9 @@ describe('MemoryIndexer.search 分页边界（#1261）', () => {
 
     expect(indexer.search({ limit: 0 })).toEqual([]);
     expect(indexer.search({ limit: -1 })).toEqual([]);
-    expect(indexer.search({ offset: 1, limit: 1 }).map((e) => e.memoryId)).toEqual([
-      'm1',
-    ]);
+    expect(
+      indexer.search({ offset: 1, limit: 1 }).map((e) => e.memoryId)
+    ).toEqual(['m1']);
     expect(indexer.search({ offset: -5 }).map((e) => e.memoryId)).toEqual([
       'm0',
       'm1',

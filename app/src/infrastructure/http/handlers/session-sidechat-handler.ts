@@ -100,9 +100,7 @@ export async function handleCreateSideChat(
       }> = [];
       // 2026-12-28 Issue #1686（对标 DSH sidechat）：空白未使用侧会话不占默认标题序号。
       for (const session of sessions) {
-        const meta = session.metadata as
-          | Record<string, unknown>
-          | undefined;
+        const meta = session.metadata as Record<string, unknown> | undefined;
         const isUnarchivedSibling =
           meta?.['sideChat'] === true &&
           meta['parentSessionId'] === sessionId &&

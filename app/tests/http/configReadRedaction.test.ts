@@ -45,16 +45,12 @@ describe('HTTP 配置读取脱敏（issue #263）', () => {
     );
     try {
       const list = createRes();
-      await handleListConfig(
-        {} as never,
-        {} as http.IncomingMessage,
-        list.res
-      );
+      await handleListConfig({} as never, {} as http.IncomingMessage, list.res);
       const listBody = list.read().body;
       expect(listBody['apiKey']).toBe('***');
-      expect((listBody['oauth'] as Record<string, unknown>)['clientSecret']).toBe(
-        '***'
-      );
+      expect(
+        (listBody['oauth'] as Record<string, unknown>)['clientSecret']
+      ).toBe('***');
       // 现有 ConfigRedactor 对 oauth.* 整段路径脱敏
       expect((listBody['oauth'] as Record<string, unknown>)['clientId']).toBe(
         '***'

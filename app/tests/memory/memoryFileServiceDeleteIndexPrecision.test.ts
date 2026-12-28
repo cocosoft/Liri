@@ -2,12 +2,7 @@
  * GitHub #1123：deleteMemoryFile 只删除目标 file 的索引条目，不误删钩子提及文件名的其它条目。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deleteMemoryFile } from '@openliri/infra/memory/services/MemoryFileService';

@@ -64,7 +64,10 @@ function createRes(): {
 }
 
 async function call(
-  handler: (req: http.IncomingMessage, res: http.ServerResponse) => Promise<void>,
+  handler: (
+    req: http.IncomingMessage,
+    res: http.ServerResponse
+  ) => Promise<void>,
   payload: unknown,
   token?: string
 ): Promise<{ status: number; body: unknown }> {
@@ -149,11 +152,7 @@ describe('GET /v1/auth/permissions 映射（issue #125）', () => {
       level: string;
       description: string;
     }>;
-    expect(list.map((item) => item.scope)).toEqual([
-      'read',
-      'write',
-      'admin',
-    ]);
+    expect(list.map((item) => item.scope)).toEqual(['read', 'write', 'admin']);
     for (const item of list) {
       expect(item.level).toBe(item.scope);
       expect(item.description.length).toBeGreaterThan(0);

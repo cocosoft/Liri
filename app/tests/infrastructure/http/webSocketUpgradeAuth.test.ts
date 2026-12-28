@@ -31,9 +31,24 @@ describe('WebSocket 升级鉴权判定（issue #936）', () => {
       })
     ).toBe(false);
     for (const auth of [
-      { apiSecretConfigured: true, viaSharedSecret: true, hasSession: false, hasApiKey: false },
-      { apiSecretConfigured: false, viaSharedSecret: false, hasSession: true, hasApiKey: false },
-      { apiSecretConfigured: false, viaSharedSecret: false, hasSession: false, hasApiKey: true },
+      {
+        apiSecretConfigured: true,
+        viaSharedSecret: true,
+        hasSession: false,
+        hasApiKey: false,
+      },
+      {
+        apiSecretConfigured: false,
+        viaSharedSecret: false,
+        hasSession: true,
+        hasApiKey: false,
+      },
+      {
+        apiSecretConfigured: false,
+        viaSharedSecret: false,
+        hasSession: false,
+        hasApiKey: true,
+      },
     ]) {
       expect(isWebSocketUpgradeAuthorized(WS_PATH, auth)).toBe(true);
     }

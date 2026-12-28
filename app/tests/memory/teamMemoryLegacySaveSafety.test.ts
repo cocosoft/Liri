@@ -33,10 +33,11 @@ function makeService(teamDir: string): {
   service: TeamMemoryService;
   save: (memories: Memory[]) => void;
 } {
-  const service = new TeamMemoryService(
-    {} as never,
-    { teamMemoryDir: teamDir, teamId: 'team-1', enabled: false }
-  );
+  const service = new TeamMemoryService({} as never, {
+    teamMemoryDir: teamDir,
+    teamId: 'team-1',
+    enabled: false,
+  });
   const internal = service as unknown as {
     saveRemoteTeamMemories(memories: Memory[]): void;
   };
@@ -64,7 +65,10 @@ describe('遗留 TeamMemoryService 落盘安全（#319）', () => {
     mkdirSync(teamDir, { recursive: true });
     const { save } = makeService(teamDir);
 
-    save([makeMemory('../escaped', 'secret path'), makeMemory('safe-id', 'ok')]);
+    save([
+      makeMemory('../escaped', 'secret path'),
+      makeMemory('safe-id', 'ok'),
+    ]);
 
     expect(existsSync(join(root, 'escaped.md'))).toBe(false);
     expect(existsSync(join(teamDir, 'safe-id.md'))).toBe(true);

@@ -42,8 +42,6 @@ describe('updateMemory id 保护（#392）', () => {
     expect(all[0].id).toBe(created.id);
     expect(all[0].content).toBe('updated content');
     expect(manager.getRetriever().getMemoryIndex().size).toBe(1);
-    expect(manager.getRetriever().getMemoryIndex().has(created.id)).toBe(
-      true
-    );
+    expect(manager.getRetriever().getMemoryIndex().has(created.id)).toBe(true);
   });
 });

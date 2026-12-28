@@ -49,7 +49,9 @@ describe('ProjectHistoryStore — 运行期数据目录 override 变化', () => 
       });
       const dirA = join(resolveDataSubDir('history'), projectId);
       expect(existsSync(dirA)).toBe(true);
-      expect(readdirSync(dirA).filter((f) => f.endsWith('.jsonl'))).toHaveLength(1);
+      expect(
+        readdirSync(dirA).filter((f) => f.endsWith('.jsonl'))
+      ).toHaveLength(1);
 
       setUserDataDirOverride(homeB);
       store.append({
@@ -59,7 +61,9 @@ describe('ProjectHistoryStore — 运行期数据目录 override 变化', () => 
       });
       const dirB = join(resolveDataSubDir('history'), projectId);
       expect(existsSync(dirB)).toBe(true);
-      expect(readdirSync(dirB).filter((f) => f.endsWith('.jsonl'))).toHaveLength(1);
+      expect(
+        readdirSync(dirB).filter((f) => f.endsWith('.jsonl'))
+      ).toHaveLength(1);
       const entries = store.read();
       expect(entries).toHaveLength(1);
       expect(entries[0].summary).toBe('B');

@@ -26,9 +26,7 @@ describe('OAuthClient config 引用隔离（issue #1660）', () => {
     );
     expect(url.hostname).toBe('auth.test');
     expect(url.searchParams.get('client_id')).toBe('cid');
-    expect(url.searchParams.get('redirect_uri')).toBe(
-      'https://app.test/cb'
-    );
+    expect(url.searchParams.get('redirect_uri')).toBe('https://app.test/cb');
     expect(url.searchParams.get('scope')).toBe('read');
   });
 });

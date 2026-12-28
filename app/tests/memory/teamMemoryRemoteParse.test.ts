@@ -2,12 +2,7 @@
  * GitHub #578：TeamMemoryService 远程读取非法日期回退 + 文件名主键规范化。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TeamMemoryService } from '@openliri/infra/memory/services/TeamMemoryService';
@@ -16,10 +11,11 @@ import type { Memory } from '@openliri/infra/memory/types/Memory';
 const dirs: string[] = [];
 
 function readRemote(teamDir: string): Memory[] {
-  const service = new TeamMemoryService(
-    {} as never,
-    { teamMemoryDir: teamDir, teamId: 'team-1', enabled: false }
-  );
+  const service = new TeamMemoryService({} as never, {
+    teamMemoryDir: teamDir,
+    teamId: 'team-1',
+    enabled: false,
+  });
   const internal = service as unknown as {
     readRemoteTeamMemories(): Memory[];
   };

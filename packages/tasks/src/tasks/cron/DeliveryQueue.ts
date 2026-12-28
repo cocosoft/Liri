@@ -329,9 +329,9 @@ export class DeliveryQueue {
     if (jobIds.length === 0) return 0;
     const db = this.ensureDb();
     let deleted = 0;
-    const CHUNK = 500;
-    for (let i = 0; i < jobIds.length; i += CHUNK) {
-      const chunk = jobIds.slice(i, i + CHUNK);
+    const DELIVERY_QUEUE_CHUNK = 500;
+    for (let i = 0; i < jobIds.length; i += DELIVERY_QUEUE_CHUNK) {
+      const chunk = jobIds.slice(i, i + DELIVERY_QUEUE_CHUNK);
       const placeholders = chunk.map(() => '?').join(', ');
       const changes = await new Promise<number>((resolve, reject) => {
         db.run(

@@ -2,12 +2,7 @@
  * GitHub #594：写锁竞争指标计数、reset 与 stats 格式化。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  mkdtempSync,
-  rmSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {

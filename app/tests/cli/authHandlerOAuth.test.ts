@@ -5,10 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  AuthorizationCodeFlow,
-  oauthService,
-} from '@openliri/infra/oauth';
+import { AuthorizationCodeFlow, oauthService } from '@openliri/infra/oauth';
 import { createOAuthProviderStore } from '@openliri/infra/oauth/OAuthProviderStore';
 import { AuthHandler } from '../../src/cli/handlers/authHandler.js';
 
@@ -81,9 +78,10 @@ describe('AuthHandler OAuth 登录（issue #167）', () => {
 
     try {
       const handler = new AuthHandler();
-      (handler as unknown as { promptForInput: (m: string) => Promise<string> }).promptForInput =
-        async () =>
-          `http://localhost/cb?code=code-1&state=${encodeURIComponent(capturedState)}`;
+      (
+        handler as unknown as { promptForInput: (m: string) => Promise<string> }
+      ).promptForInput = async () =>
+        `http://localhost/cb?code=code-1&state=${encodeURIComponent(capturedState)}`;
 
       await handler.handleLogin(['github']);
 
@@ -114,10 +112,16 @@ describe('AuthHandler OAuth 登录（issue #167）', () => {
     const registerSpy = spyOn(oauthService, 'registerProvider');
     try {
       new AuthHandler({ providerStore: store } as never);
-      const call = registerSpy.mock.calls.find((entry) => entry[0] === 'github');
+      const call = registerSpy.mock.calls.find(
+        (entry) => entry[0] === 'github'
+      );
       expect(call).toBeDefined();
       const provider = call![1] as unknown as {
-        config: { clientId: string; clientSecret?: string; redirectUri: string };
+        config: {
+          clientId: string;
+          clientSecret?: string;
+          redirectUri: string;
+        };
       };
       expect(provider.config.clientId).toBe('cfg-cid');
       expect(provider.config.clientSecret).toBe('cfg-secret');

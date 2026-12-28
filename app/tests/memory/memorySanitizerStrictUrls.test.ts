@@ -20,8 +20,8 @@ describe('MemorySanitizer.sanitize(strict) URL 预算', () => {
     expect(result.output).toContain('https://example.com/resource/0');
     expect(result.output).toContain('https://example.com/resource/19');
     expect(result.output).not.toContain('https://example.com/resource/20');
-    expect(result.warnings.some((warning) => warning.includes('5 个 URL'))).toBe(
-      true
-    );
+    expect(
+      result.warnings.some((warning) => warning.includes('5 个 URL'))
+    ).toBe(true);
   });
 });

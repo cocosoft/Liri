@@ -296,7 +296,6 @@ export class ToolExecutionService extends ToolExecutionExecuteBase {
     }
   }
 
-
   /**
    * 工作区严格边界守卫的依赖面（权限**前置预检**与执行前守卫**共用同一组**，
    * 避免两处各拼一份 deps 造成口径漂移 —— INV-EC-A1）。

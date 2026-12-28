@@ -56,8 +56,16 @@ describe('持久化向量损坏行容错（#496）', () => {
   it('loadVectorIndex 跳过坏行保留正常行；getMemoryVector 坏行返回 null', async () => {
     const { store, dbPath } = makeStore();
     await store.saveVectorIndex({
-      good: { vector: [1, 2], model: 'm', timestamp: '2026-01-01T00:00:00.000Z' },
-      bad: { vector: [3, 4], model: 'm', timestamp: '2026-01-01T00:00:00.000Z' },
+      good: {
+        vector: [1, 2],
+        model: 'm',
+        timestamp: '2026-01-01T00:00:00.000Z',
+      },
+      bad: {
+        vector: [3, 4],
+        model: 'm',
+        timestamp: '2026-01-01T00:00:00.000Z',
+      },
     });
     await store.close();
     await corruptRow(dbPath, 'bad');

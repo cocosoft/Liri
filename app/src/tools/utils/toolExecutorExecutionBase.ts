@@ -293,8 +293,7 @@ export abstract class ToolExecutorExecutionBase {
       // 判据与上方出参校验（`result.success !== false`）、`classifyToolError` 同口径。
       // 2026-12-28：先算统一成功位，再分别用于 post-hook 与指标/span（避免 schema
       // 失败被 hook 当成功，也避免 result.error 被忽略）。
-      const resultSuccess =
-        result.success !== false && !result.metadata?.error;
+      const resultSuccess = result.success !== false && !result.metadata?.error;
       const resultErrorText =
         typeof result.metadata?.error === 'string'
           ? result.metadata.error

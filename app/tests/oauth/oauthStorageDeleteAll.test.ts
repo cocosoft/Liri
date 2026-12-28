@@ -2,12 +2,7 @@
  * OAuthStorage.deleteAllTokens 清理全部 token 文件回归（issue #532）
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import {
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOAuthStorage } from '@openliri/infra/oauth';

@@ -82,9 +82,7 @@ describe('OAuthProviderStore 加固（issue #116）', () => {
     writeFileSync(file, broken);
 
     const store = createOAuthProviderStore(file);
-    expect(() =>
-      store.updateProvider('custom', { clientId: 'cid' })
-    ).toThrow();
+    expect(() => store.updateProvider('custom', { clientId: 'cid' })).toThrow();
     expect(readFileSync(file, 'utf8')).toBe(broken);
   });
 
@@ -93,12 +91,8 @@ describe('OAuthProviderStore 加固（issue #116）', () => {
     const file = join(dir, 'providers.json');
     const store = createOAuthProviderStore(file);
 
-    expect(() =>
-      store.updateProvider('bad id', { clientId: 'cid' })
-    ).toThrow();
-    expect(() =>
-      store.updateProvider('custom', { clientId: '   ' })
-    ).toThrow();
+    expect(() => store.updateProvider('bad id', { clientId: 'cid' })).toThrow();
+    expect(() => store.updateProvider('custom', { clientId: '   ' })).toThrow();
     expect(() =>
       store.updateProvider('custom', {
         clientId: 'cid',

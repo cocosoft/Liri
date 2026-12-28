@@ -48,9 +48,9 @@ describe('restoreMemoryData 摘要缓存失效（#830）', () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
     await internal.refreshSummaryCache();
-    expect(manager.recentSummaryCache?.memories.some((m) => m.id === m2.id)).toBe(
-      true
-    );
+    expect(
+      manager.recentSummaryCache?.memories.some((m) => m.id === m2.id)
+    ).toBe(true);
 
     await manager.restoreMemoryData(backupDir);
     const cachedIds =

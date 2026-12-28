@@ -41,9 +41,7 @@ afterEach(() => {
   }
 });
 
-function makeProvider(
-  refreshScopes: string[] | undefined
-): OAuthProvider {
+function makeProvider(refreshScopes: string[] | undefined): OAuthProvider {
   return {
     id: 'p',
     name: 'Provider P',

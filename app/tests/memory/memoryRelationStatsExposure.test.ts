@@ -48,7 +48,9 @@ describe('关系图统计暴露（#497）', () => {
 
     const relationGraph = manager.getMemoryRelationGraphStats();
     expect(relationGraph.totalRelations).toBeGreaterThanOrEqual(1);
-    expect(relationGraph.relationTypeDistribution.tag).toBeGreaterThanOrEqual(1);
+    expect(relationGraph.relationTypeDistribution.tag).toBeGreaterThanOrEqual(
+      1
+    );
 
     const parsed = JSON.parse(
       formatMemoryStatsText(

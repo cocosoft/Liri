@@ -2,11 +2,7 @@
  * GitHub #657：冷存储文件非数组/含非法条目时回退/过滤，不崩溃。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ColdStorage } from '@modules/dream/ColdStorage';
@@ -46,7 +42,12 @@ describe('ColdStorage 损坏形状容错（#657）', () => {
 
     writeFileSync(
       storagePath,
-      JSON.stringify([null, 1, { id: 'ok', content: 'c' }, { id: 'ok2', content: 'c2' }])
+      JSON.stringify([
+        null,
+        1,
+        { id: 'ok', content: 'c' },
+        { id: 'ok2', content: 'c2' },
+      ])
     );
     expect(await storage.getArchivedIds()).toEqual(new Set(['ok', 'ok2']));
   });

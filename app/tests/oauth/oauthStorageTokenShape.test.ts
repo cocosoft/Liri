@@ -47,10 +47,7 @@ async function writeEncryptedPayload(
     .digest('hex')
     .slice(0, 32);
   mkdirSync(storageDir, { recursive: true });
-  writeFileSync(
-    join(storageDir, `v2_${digest}.token.enc`),
-    encrypted
-  );
+  writeFileSync(join(storageDir, `v2_${digest}.token.enc`), encrypted);
 }
 
 describe('OAuthStorage token 载荷结构校验（issue #581）', () => {

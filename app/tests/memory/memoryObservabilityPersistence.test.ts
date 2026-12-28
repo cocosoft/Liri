@@ -2,12 +2,7 @@
  * GitHub #430：可观测快照维护期落盘、启动加载与损坏回退。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  existsSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {

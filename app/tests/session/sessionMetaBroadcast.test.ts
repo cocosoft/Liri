@@ -108,7 +108,9 @@ describe('会话 metadata 更新广播 session:meta_updated（Issue #787）', ()
     await handleArchiveSession(h2.ctx, h2.req, h2.res, 's1', false);
     expect(h2.getStatus()).toBe(200);
     expect(order.some((x) => x.startsWith('update:'))).toBe(true);
-    expect(order.some((x) => x.startsWith('broadcast:session:meta_updated:'))).toBe(true);
+    expect(
+      order.some((x) => x.startsWith('broadcast:session:meta_updated:'))
+    ).toBe(true);
   });
 
   test('read-state 更新后广播 session:meta_updated', async () => {

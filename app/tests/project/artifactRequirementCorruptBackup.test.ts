@@ -61,7 +61,11 @@ describe('ProjectArtifactStore — 损坏 JSON 备份与非数组形状容错', 
     const projectId = 'p-art-shape';
     const projectDir = join(storeDir, projectId);
     mkdirSync(projectDir, { recursive: true });
-    writeFileSync(join(projectDir, 'artifacts.json'), '{"not":"array"}', 'utf8');
+    writeFileSync(
+      join(projectDir, 'artifacts.json'),
+      '{"not":"array"}',
+      'utf8'
+    );
 
     const store = new ProjectArtifactStore(storeDir);
     store.save({

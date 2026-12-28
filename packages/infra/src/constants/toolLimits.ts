@@ -101,3 +101,27 @@ export const AGENTS_LIST_DEFAULT_LIMIT = B.agentsListDefaultLimit;
  * @kind B
  */
 export const AGENTS_LIST_MAX_LIMIT = B.agentsListMaxLimit;
+
+/** shell/code_run 默认命令超时（毫秒）。 @kind B */
+export const DEFAULT_SHELL_COMMAND_TIMEOUT_MS = 60_000;
+
+/** 宿主允许的 shell 默认超时上限（毫秒）。 @kind B */
+export const DEFAULT_SHELL_TIMEOUT_CAP_MS = 300_000;
+
+/** shell 绝对超时上限（毫秒，24h）。 @kind B */
+export const ABSOLUTE_SHELL_TIMEOUT_CAP_MS = 86_400_000;
+
+/** shell 外层包装器宽余量（毫秒）。 @kind B */
+export const SHELL_TIMEOUT_GRACE_MS = 5_000;
+
+/** shell 最小可配置超时（毫秒）。 @kind B */
+export const MIN_SHELL_TIMEOUT_MS = 1_000;
+
+/** LLAMA.cpp 崩溃退避重启基数（毫秒）。 @kind B */
+export const LLAMA_RESTART_BASE_MS = 1000;
+
+/** LLAMA.cpp 崩溃退避重启上限（毫秒）。 @kind B */
+export const LLAMA_RESTART_MAX_MS = 30000;
+
+/** 慢工具耗时告警阈值默认值（毫秒）。 @kind B */
+export const DEFAULT_SLOW_TOOL_WARN_MS = 15_000;

@@ -58,10 +58,12 @@ describe('create/update 关联图持久化顺序（#1201）', () => {
     await manager.loadRelationGraph();
     const edges = memoryRelationGraph.serialize();
     expect(edges.length).toBeGreaterThan(0);
-    expect(edges.some(
-      (e) =>
-        (e.sourceId === m1.id && e.targetId === m2.id) ||
-        (e.sourceId === m2.id && e.targetId === m1.id)
-    )).toBe(true);
+    expect(
+      edges.some(
+        (e) =>
+          (e.sourceId === m1.id && e.targetId === m2.id) ||
+          (e.sourceId === m2.id && e.targetId === m1.id)
+      )
+    ).toBe(true);
   });
 });

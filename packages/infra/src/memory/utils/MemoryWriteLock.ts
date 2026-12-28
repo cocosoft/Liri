@@ -5,6 +5,11 @@
 import { promises as fs } from 'fs';
 import { join } from 'path';
 import { randomUUID } from 'crypto';
+import {
+  MEMORY_WRITE_LOCK_DEFAULT_POLL_MS,
+  MEMORY_WRITE_LOCK_DEFAULT_STALE_MS,
+  MEMORY_WRITE_LOCK_DEFAULT_TIMEOUT_MS,
+} from '../../constants/index.js';
 
 export interface MemoryWriteLockOptions {
   /** 等待锁的超时（ms，默认 5000） */
@@ -21,9 +26,6 @@ export interface MemoryWriteLockHandle {
 }
 
 const LOCK_FILE_NAME = '.memory-write.lock';
-const DEFAULT_TIMEOUT_MS = 5000;
-const DEFAULT_POLL_MS = 25;
-const DEFAULT_STALE_MS = 30000;
 
 /** GitHub #594：写锁竞争可观测指标 */
 export interface MemoryWriteLockMetrics {
@@ -58,9 +60,12 @@ export async function acquireMemoryWriteLock(
   memoryDir: string,
   options: MemoryWriteLockOptions = {}
 ): Promise<MemoryWriteLockHandle> {
-  const timeoutMs = Math.max(0, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-  const pollMs = Math.max(1, options.pollMs ?? DEFAULT_POLL_MS);
-  const staleMs = Math.max(1, options.staleMs ?? DEFAULT_STALE_MS);
+  const timeoutMs = Math.max(0, options.timeoutMs ?? MEMORY_WRITE_LOCK_DEFAULT_TIMEOUT_MS);
+  const pollMs = Math.max(1, options.pollMs ?? MEMORY_WRITE_LOCK_DEFAULT_POLL_MS);
+  const staleMs = Math.max(
+    1,
+    options.staleMs ?? MEMORY_WRITE_LOCK_DEFAULT_STALE_MS
+  );
   const lockPath = join(memoryDir, LOCK_FILE_NAME);
   await fs.mkdir(memoryDir, { recursive: true });
 

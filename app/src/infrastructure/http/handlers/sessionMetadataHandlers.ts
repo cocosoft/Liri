@@ -204,10 +204,7 @@ export async function handleUpdateSessionMeta(
       }
       const trimmed = data.plan_revision_feedback.trim();
       if (trimmed.length === 0 || trimmed.length > 4000) {
-        sendBadRequest(
-          res,
-          'plan_revision_feedback must be 1-4000 characters'
-        );
+        sendBadRequest(res, 'plan_revision_feedback must be 1-4000 characters');
         return;
       }
       if (data.work_mode === 'do') {
@@ -366,9 +363,7 @@ export async function handleUpdateSessionMeta(
           ...(planRevisionFeedback !== undefined
             ? { planRevisionFeedback }
             : {}),
-          ...(planRejectionReason !== undefined
-            ? { planRejectionReason }
-            : {}),
+          ...(planRejectionReason !== undefined ? { planRejectionReason } : {}),
           autonomy: data.autonomy as 'interactive' | 'demand' | undefined,
           toolProfile: data.tool_profile as string[] | undefined,
           ...(sectionValue !== undefined ? { section: sectionValue } : {}),

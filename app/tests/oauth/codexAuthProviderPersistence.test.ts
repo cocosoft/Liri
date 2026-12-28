@@ -43,7 +43,8 @@ describe('CodexAuthProvider 令牌持久化（issue #1104）', () => {
     internals.storage = storage;
     try {
       manager.clearAllTokens();
-      const codex = CodexAuthProvider.getInstance() as unknown as CodexInternals;
+      const codex =
+        CodexAuthProvider.getInstance() as unknown as CodexInternals;
       codex.currentToken = null;
       await storage.saveToken('codex', {
         accessToken: 'disk-at',

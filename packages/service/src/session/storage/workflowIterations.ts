@@ -11,7 +11,7 @@ export type WorkflowLoopStopReasonProjection =
   | 'error'
   | 'cancelled';
 
-const LOOP_STOP_REASONS = new Set<string>([
+const WORKFLOW_STOP_REASONS = new Set<string>([
   'passed',
   'max_iterations',
   'budget_exhausted',
@@ -76,7 +76,7 @@ export function parseWorkflowStepIterations(
           : undefined;
       const stopReason =
         typeof item.stopReason === 'string' &&
-        LOOP_STOP_REASONS.has(item.stopReason)
+        WORKFLOW_STOP_REASONS.has(item.stopReason)
           ? (item.stopReason as WorkflowLoopStopReasonProjection)
           : undefined;
       return {

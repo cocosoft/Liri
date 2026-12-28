@@ -183,14 +183,10 @@ describe('ToolManager 从 policyContext.workMode 透传 Plan Mode', () => {
   it('plan 模式下变更工具被拒绝且不执行', async () => {
     const { manager, calls } = writeProbe();
 
-    const result = (await manager.executeTool(
-      'plan_probe_tool',
-      {},
-      {
-        sessionId: 's-plan',
-        policyContext: { userRole: 'owner', workMode: 'plan' },
-      } as never
-    )) as {
+    const result = (await manager.executeTool('plan_probe_tool', {}, {
+      sessionId: 's-plan',
+      policyContext: { userRole: 'owner', workMode: 'plan' },
+    } as never)) as {
       success?: boolean;
       failureKind?: string;
       metadata?: { permissionDeny?: { code?: string } };
@@ -211,22 +207,16 @@ describe('ToolManager 从 policyContext.workMode 透传 Plan Mode', () => {
     try {
       const { manager, calls } = writeProbe();
 
-      const plain = (await manager.executeTool(
-        'plan_probe_tool',
-        {},
-        { sessionId: 's-plan' } as never
-      )) as { success?: boolean };
+      const plain = (await manager.executeTool('plan_probe_tool', {}, {
+        sessionId: 's-plan',
+      } as never)) as { success?: boolean };
       expect(plain.success).toBe(false);
       expect(calls.count).toBe(0);
 
-      const preAuthorized = (await manager.executeTool(
-        'plan_probe_tool',
-        {},
-        {
-          sessionId: 's-plan',
-          policyContext: { permissionAuthorized: true },
-        } as never
-      )) as { success?: boolean };
+      const preAuthorized = (await manager.executeTool('plan_probe_tool', {}, {
+        sessionId: 's-plan',
+        policyContext: { permissionAuthorized: true },
+      } as never)) as { success?: boolean };
       expect(preAuthorized.success).toBe(false);
       expect(calls.count).toBe(0);
     } finally {

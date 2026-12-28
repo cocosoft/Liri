@@ -87,9 +87,9 @@ describe('SecurityPermissionView 规则刷新（issue #155）', () => {
     disposeSource = setMainPermissionRuleSource(() => rules);
     const view = new SecurityPermissionView(true, 0);
 
-    expect(view.checkToolPermission('bash', { command: 'cat /etc/passwd' })).toBe(
-      false
-    );
+    expect(
+      view.checkToolPermission('bash', { command: 'cat /etc/passwd' })
+    ).toBe(false);
     expect(view.checkToolPermission('bash', { command: 'ls -la' })).toBe(true);
   });
 
@@ -122,9 +122,9 @@ describe('SecurityPermissionView 规则刷新（issue #155）', () => {
     rules = [{ ...denyRule('bash'), inputFingerprint: 'fp-123' }];
     disposeSource = setMainPermissionRuleSource(() => rules);
     const fingerprinted = new SecurityPermissionView(true, 0);
-    expect(
-      fingerprinted.checkToolPermission('bash', { command: 'ls' })
-    ).toBe(true);
+    expect(fingerprinted.checkToolPermission('bash', { command: 'ls' })).toBe(
+      true
+    );
     expect(
       fingerprinted.checkToolPermission('bash', { command: 'cat a' })
     ).toBe(true);

@@ -2,12 +2,7 @@
  * GitHub #1243：rename 事件覆盖已知文件且 mtime 变化应报告 modified。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  mkdtempSync,
-  rmSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MemoryWatcher } from '@openliri/infra/memory/scanners/MemoryWatcher';

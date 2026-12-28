@@ -177,7 +177,8 @@ export async function purgeTenant(
   await runStep(report, 'cronJobs', async () => {
     const { CronJobStore } = await import('../tasks/cron/CronJobStore.js');
     const { CronRunLog } = await import('@openliri/tasks/cron/CronRunLog');
-    const { DeliveryQueue } = await import('@openliri/tasks/cron/DeliveryQueue');
+    const { DeliveryQueue } =
+      await import('@openliri/tasks/cron/DeliveryQueue');
     const dbPath = resolveDbPath();
     const store = new CronJobStore(dbPath);
     try {

@@ -103,7 +103,10 @@ describe('OAuthClient 表单编码（issue #127）', () => {
   it('refreshToken / revokeToken 使用 form-urlencoded', async () => {
     const client = new OAuthClient(config());
     await client.refreshToken(config(), 'refresh-token-1', ['read']);
-    await client.revokeToken({ token: 'access-1', tokenTypeHint: 'access_token' });
+    await client.revokeToken({
+      token: 'access-1',
+      tokenTypeHint: 'access_token',
+    });
 
     const refreshReq = captured[0]!;
     expect(String(refreshReq.headers['content-type'])).toContain(
@@ -136,7 +139,10 @@ describe('EnhancedOAuthClient 表单编码与响应校验（issue #127）', () =
   } as never;
 
   function stubFetch(responseBody: Record<string, unknown>) {
-    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit
+    ) => {
       fetchCalls.push({ url: String(input), init });
       return new Response(JSON.stringify(responseBody), {
         status: 200,

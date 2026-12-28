@@ -57,9 +57,7 @@ export class CodexAuthProvider {
     try {
       let cached = this.tokenManager.getCachedToken(TOKEN_SERVER_KEY);
       if (!cached || cached.expiresAt <= Date.now()) {
-        cached = await this.tokenManager.loadTokenFromStorage(
-          TOKEN_SERVER_KEY
-        );
+        cached = await this.tokenManager.loadTokenFromStorage(TOKEN_SERVER_KEY);
       }
       if (cached && cached.expiresAt > Date.now()) {
         this.currentToken = {

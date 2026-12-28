@@ -35,6 +35,7 @@ import {
 } from '@openliri/kernel/identity/principal';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
 import { getLogger } from '@openliri/infra/monitoring';
+import { AUTH_TOKEN_TTL_MS } from '@openliri/infra/constants';
 import { isExposedDeployment } from '../auth/ExposurePolicy';
 import { loginAttemptLimiter } from '../auth/LoginAttemptLimiter';
 
@@ -129,7 +130,7 @@ export interface AuthTokenSession {
 }
 
 /** 登录会话有效期：24 小时（与登录响应 expires_at 同源） */
-export const AUTH_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+export { AUTH_TOKEN_TTL_MS };
 
 export const authTokens = new Map<string, AuthTokenSession>();
 
@@ -397,9 +398,7 @@ export async function handleAuthRegister(
   try {
     if (!isPublicRegistrationAllowed()) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({ error: { message: '公开注册未开启' } })
-      );
+      res.end(JSON.stringify({ error: { message: '公开注册未开启' } }));
       return;
     }
     const parsed = parseCredentialsRequest(await readRequestBody(req));
@@ -523,7 +522,7 @@ export async function handleAuthMe(
     const createdAt = storedUser?.createdAt ?? session.createdAt ?? now;
     const identityId = storedUser
       ? stableAuthUserId(session.username, createdAt)
-      : session.userId ?? `user_${session.username}`;
+      : (session.userId ?? `user_${session.username}`);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -771,7 +770,12 @@ export async function handleCreateTenantUser(
     }
 
     try {
-      await authUserStore.addUserAsync(username, password, role, tenant.tenantId);
+      await authUserStore.addUserAsync(
+        username,
+        password,
+        role,
+        tenant.tenantId
+      );
     } catch (err) {
       if (err instanceof AppError && err.code === 'AUTH_USER_EXISTS') {
         json(res, 409, { error: { message: 'Username already exists' } });

@@ -84,3 +84,12 @@ export const GITHUB_POLLER_DEFAULT_INTERVAL_MS = 60_000;
  * @kind A
  */
 export const GITHUB_POLLER_MIN_INTERVAL_MS = 10_000;
+
+/** 登录失败统计窗口（毫秒）。 @kind B */
+export const LOGIN_ATTEMPT_WINDOW_MS = 5 * 60 * 1000;
+
+/** 登录失败锁定窗口（毫秒）。 @kind B */
+export const LOGIN_ATTEMPT_BLOCK_MS = 5 * 60 * 1000;
+
+/** 登录会话 token 有效期（毫秒，24h）。 @kind B */
+export const AUTH_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;

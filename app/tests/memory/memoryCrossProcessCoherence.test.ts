@@ -40,7 +40,11 @@ function mem(id: string, content: string): Memory {
 }
 
 afterEach(async () => {
-  while (stores.length > 0) await stores.pop()!.close().catch(() => {});
+  while (stores.length > 0)
+    await stores
+      .pop()!
+      .close()
+      .catch(() => {});
   while (dirs.length > 0) {
     try {
       rmSync(dirs.pop()!, { recursive: true, force: true });
@@ -65,11 +69,7 @@ describe('跨实例/跨进程记忆一致性（#159）', () => {
 
     const fromA = await a.readMemory('m1');
     expect(fromA?.content).toBe('新内容 from B');
-    const filePath = join(
-      dirs[dirs.length - 1],
-      'global',
-      'm1.md'
-    );
+    const filePath = join(dirs[dirs.length - 1], 'global', 'm1.md');
     expect(readFileSync(filePath, 'utf-8')).toContain('新内容 from B');
   });
 
@@ -82,7 +82,11 @@ describe('跨实例/跨进程记忆一致性（#159）', () => {
     const root = dirs[dirs.length - 1];
     const filePath = join(root, 'global', 'm2.md');
     const original = readFileSync(filePath, 'utf-8');
-    writeFileSync(filePath, original.replace('旧内容', '外部更新内容'), 'utf-8');
+    writeFileSync(
+      filePath,
+      original.replace('旧内容', '外部更新内容'),
+      'utf-8'
+    );
 
     // 缓存失效 + DriftDetector 采纳外部内容（不回滚）
     expect((await a.readMemory('m2'))?.content).toBe('外部更新内容');

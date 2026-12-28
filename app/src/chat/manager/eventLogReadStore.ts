@@ -171,7 +171,6 @@ export interface AppendStreamEventResult {
   violation?: SessionInvariantViolation;
 }
 
-
 /** 读路径基类：字段与抽象依赖由 ChatEventLogStore 提供 */
 export abstract class EventLogReadStoreBase {
   /** per-session `EventLogStorage` 实例缓存（key = `${worktreeHash}:${sessionId}`） */

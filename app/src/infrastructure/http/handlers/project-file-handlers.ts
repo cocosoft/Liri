@@ -70,12 +70,12 @@ export async function handleListProjectFiles(
       path: string;
     }> = [];
     const dirs: Array<{ name: string; type: 'dir' }> = [];
-    const PROJECT_ARTIFACT_MAX_DEPTH = 4;
-    const PROJECT_ARTIFACT_MAX_FILES = 500;
+    const PROJECT_FILE_WALK_MAX_DEPTH = 4;
+    const PROJECT_FILE_WALK_MAX_FILES = 500;
     const walk = (dir: string, rel: string, depth: number): void => {
       if (
-        depth > PROJECT_ARTIFACT_MAX_DEPTH ||
-        files.length >= PROJECT_ARTIFACT_MAX_FILES
+        depth > PROJECT_FILE_WALK_MAX_DEPTH ||
+        files.length >= PROJECT_FILE_WALK_MAX_FILES
       )
         return;
       let entries: import('fs').Dirent[] = [];
@@ -86,7 +86,7 @@ export async function handleListProjectFiles(
         return;
       }
       for (const e of entries) {
-        if (files.length >= PROJECT_ARTIFACT_MAX_FILES) return;
+        if (files.length >= PROJECT_FILE_WALK_MAX_FILES) return;
         const full = join(dir, e.name);
         const relPath = rel ? `${rel}/${e.name}` : e.name;
         if (e.isDirectory()) {

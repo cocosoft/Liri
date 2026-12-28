@@ -36,9 +36,7 @@ beforeEach(async () => {
       res.end('{}');
     });
   });
-  await new Promise<void>((resolve) =>
-    server.listen(0, '127.0.0.1', resolve)
-  );
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = (server.address() as AddressInfo).port;
   base = `http://127.0.0.1:${port}`;
 });
@@ -64,7 +62,10 @@ describe('OAuthClient 撤销空 token 校验（issue #921）', () => {
 
   it('有效 token trim 后发送；无法推导端点仍抛 NO_REVOCATION_URL', async () => {
     const client = makeClient();
-    await client.revokeToken({ token: ' at-1 ', tokenTypeHint: 'access_token' });
+    await client.revokeToken({
+      token: ' at-1 ',
+      tokenTypeHint: 'access_token',
+    });
     expect(captured).toHaveLength(1);
     expect(captured[0]!.path).toBe('/revoke');
     const params = new URLSearchParams(captured[0]!.body);

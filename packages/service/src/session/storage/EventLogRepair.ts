@@ -180,13 +180,13 @@ export class EventLogRepair {
       //   - 尾段为空/仅空白 → 文件以完整行结束；
       //   - 尾段可 JSON.parse → 完整但缺换行，整条保留（KB-TORN-PRESERVE）；
       //   - 尾段不可解析 → 半写 torn，截断点 = 最后一个换行之后（无换行则 0）。
-      const CHUNK = 64 * 1024;
+      const EVENT_LOG_REPAIR_CHUNK = 64 * 1024;
       const fd = await fs.open(this.deps.filePath, 'r');
       try {
         let searchEnd = stat.size;
         let lastNlOffset = -1;
         while (searchEnd > 0 && lastNlOffset < 0) {
-          const start = Math.max(0, searchEnd - CHUNK);
+          const start = Math.max(0, searchEnd - EVENT_LOG_REPAIR_CHUNK);
           const len = searchEnd - start;
           const chunk = Buffer.alloc(len);
           await fd.read(chunk, 0, len, start);

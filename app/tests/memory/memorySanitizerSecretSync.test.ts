@@ -18,7 +18,9 @@ describe('MemorySanitizer 统一密钥规则（#419）', () => {
     const result = sanitizer.sanitize(secretText, 'standard');
     expect(result.changed).toBe(true);
     expect(result.warnings.length).toBeGreaterThan(0);
-    expect(result.output).not.toContain('sk-proj-abcdefghijklmnopqrstuvwxyz123456');
+    expect(result.output).not.toContain(
+      'sk-proj-abcdefghijklmnopqrstuvwxyz123456'
+    );
     expect(result.output).not.toContain('BEGIN PRIVATE KEY');
     expect(result.output).not.toContain('abcdefghijklmnopqrstuvwxyz');
     expect(result.output).toContain('[敏感信息已移除]');

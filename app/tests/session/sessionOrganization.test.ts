@@ -89,10 +89,12 @@ describe('会话组织：读状态 / 归档 / 血缘', () => {
         metadata: { lastReadAt: 100 },
       })
     ).toBe(false);
-    expect(computeSessionHasUnread({ updatedAt: 200, metadata: {} })).toBe(false);
-    expect(
-      computeSessionHasUnread({ updatedAt: 200, lastReadAt: 100 })
-    ).toBe(true);
+    expect(computeSessionHasUnread({ updatedAt: 200, metadata: {} })).toBe(
+      false
+    );
+    expect(computeSessionHasUnread({ updatedAt: 200, lastReadAt: 100 })).toBe(
+      true
+    );
   });
 
   it('Issue #1586 血缘子节点携带 sideChat/status/updatedAt/archivedAt 活动字段', () => {

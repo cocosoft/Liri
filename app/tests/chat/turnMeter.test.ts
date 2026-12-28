@@ -92,7 +92,9 @@ describe('turnMeter 纯函数：格式化与省略规则', () => {
       outputTokens: 50,
       elapsedMs: 30000,
     });
-    expect(meter?.text).toBe('turn 1 | context 2,048 | in 1,000 out 50 | 0.5 min');
+    expect(meter?.text).toBe(
+      'turn 1 | context 2,048 | in 1,000 out 50 | 0.5 min'
+    );
     expect(meter?.snapshot.contextWindow).toBeUndefined();
     expect(meter?.snapshot.cachedTokens).toBeUndefined();
   });
@@ -100,9 +102,7 @@ describe('turnMeter 纯函数：格式化与省略规则', () => {
   test('无任何可用数字（仅 turn）或非法 turn ⇒ null', () => {
     expect(buildTurnMeter({ turn: 1 })).toBeNull();
     expect(buildTurnMeter({ turn: -1, contextTokens: 10 })).toBeNull();
-    expect(
-      buildTurnMeter({ turn: Number.NaN, contextTokens: 10 })
-    ).toBeNull();
+    expect(buildTurnMeter({ turn: Number.NaN, contextTokens: 10 })).toBeNull();
   });
 
   test('消息与事件载荷：text 为实际注入整行（含 [METER] 前缀），消息带结构化标记', () => {
@@ -113,7 +113,9 @@ describe('turnMeter 纯函数：格式化与省略规则', () => {
       elapsedMs: 60000,
     })!;
     const line = renderTurnMeterLine(meter);
-    expect(line).toBe('[METER] turn 3 | context 1,000 / 8,000 (12.5%) | 1.0 min');
+    expect(line).toBe(
+      '[METER] turn 3 | context 1,000 / 8,000 (12.5%) | 1.0 min'
+    );
     expect(buildTurnMeterEventData(meter).text).toBe(line);
     const msg = buildTurnMeterMessage(meter);
     expect(msg).toEqual({
@@ -362,9 +364,7 @@ describe('ReAct：runBeforeReasoning 注入计量表', () => {
       sessionId: 'sess-meter',
       loopState: state,
     } as never);
-    expect(
-      state.messages.some((m) => m.fragmentKind === 'meter')
-    ).toBe(false);
+    expect(state.messages.some((m) => m.fragmentKind === 'meter')).toBe(false);
   });
 });
 

@@ -2,12 +2,7 @@
  * OAuthStorage.listKeys 去重回归（issue #1217）
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import {
-  copyFileSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-} from 'node:fs';
+import { copyFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOAuthStorage } from '@openliri/infra/oauth/services/OAuthStorage';
@@ -48,7 +43,10 @@ describe('OAuthStorage.listKeys 去重（issue #1217）', () => {
       name.endsWith('.token.enc')
     );
     if (!v2File) throw new Error('v2 token file missing');
-    copyFileSync(join(storageDir, v2File), join(storageDir, 'github.token.enc'));
+    copyFileSync(
+      join(storageDir, v2File),
+      join(storageDir, 'github.token.enc')
+    );
 
     expect(await storage.listKeys()).toEqual(['github']);
     await storage.deleteAllTokens();

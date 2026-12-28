@@ -38,9 +38,7 @@ afterEach(() => {
   }
 });
 
-function makeProvider(
-  refreshScopes: string[] | undefined
-): OAuthProvider {
+function makeProvider(refreshScopes: string[] | undefined): OAuthProvider {
   return {
     id: 'p',
     name: 'Provider P',
@@ -84,17 +82,11 @@ describe('OAuthService 刷新 scopes 保留（issue #1033）', () => {
         const refreshed = await service.getToken('p', ['read']);
         expect(refreshed).not.toBeNull();
         expect(refreshed?.scopes).toEqual(['read', 'write']);
-        expect(manager.getCachedToken('p')?.scopes).toEqual([
-          'read',
-          'write',
-        ]);
+        expect(manager.getCachedToken('p')?.scopes).toEqual(['read', 'write']);
 
         const manual = await service.refreshToken('p');
         expect(manual.scopes).toEqual(['read', 'write']);
-        expect(manager.getCachedToken('p')?.scopes).toEqual([
-          'read',
-          'write',
-        ]);
+        expect(manager.getCachedToken('p')?.scopes).toEqual(['read', 'write']);
       } finally {
         internals.refreshCallbacks.delete('p');
         internals.revokeCallbacks.delete('p');
@@ -113,10 +105,7 @@ describe('OAuthService 刷新 scopes 保留（issue #1033）', () => {
     internals.storage = storage;
     try {
       manager.clearAllTokens();
-      service.registerProvider(
-        'p',
-        makeProvider(['read', 'write', 'admin'])
-      );
+      service.registerProvider('p', makeProvider(['read', 'write', 'admin']));
       await manager.cacheToken('p', {
         accessToken: 'old-at',
         refreshToken: 'old-rt',

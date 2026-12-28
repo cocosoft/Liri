@@ -2,12 +2,7 @@
  * GitHub #413：导入 Markdown 非法日期回退有效 Date，异步 flush 不抛错。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MemoryManagerImpl } from '@openliri/infra/memory/MemoryManager';

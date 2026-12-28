@@ -35,10 +35,13 @@ function setup() {
 describe('followup_task 名称寻址投递目标（issue #670 / #1220）', () => {
   it('同名活跃 run 时按名称调用 ⇒ AGENT_AMBIGUOUS 拒绝且不投递', async () => {
     const { followup, delivered } = setup();
-    const res = await followup.execute({
-      agentId: 'shared',
-      prompt: 'next',
-    }, {} as never);
+    const res = await followup.execute(
+      {
+        agentId: 'shared',
+        prompt: 'next',
+      },
+      {} as never
+    );
     expect(res.success).toBe(false);
     expect(res.failureKind).toBe('invalid_input');
     expect(String(res.error)).toContain('AGENT_AMBIGUOUS');
@@ -47,10 +50,13 @@ describe('followup_task 名称寻址投递目标（issue #670 / #1220）', () =>
 
   it('按 id 调用行为不变', async () => {
     const { followup, delivered } = setup();
-    const res = await followup.execute({
-      agentId: 'run-b',
-      prompt: 'next',
-    }, {} as never);
+    const res = await followup.execute(
+      {
+        agentId: 'run-b',
+        prompt: 'next',
+      },
+      {} as never
+    );
     expect(res.success).toBe(true);
     expect(delivered).toEqual(['run-b']);
   });

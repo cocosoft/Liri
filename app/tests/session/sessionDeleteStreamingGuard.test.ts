@@ -1,16 +1,17 @@
-import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import type http from "http";
-import * as coreAPIModule from "../../src/runtime/api/CoreAPIImpl";
-import type { HandlerCtx } from "../../src/infrastructure/http/handlers/handler-utils";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import type http from 'http';
+import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl';
+import type { HandlerCtx } from '../../src/infrastructure/http/handlers/handler-utils';
 import {
   handleBatchDeleteSessions,
   handleDeleteSession,
-} from "../../src/infrastructure/http/handlers/session-handlers";
+} from '../../src/infrastructure/http/handlers/session-handlers';
 
-describe("删除运行中会话保护（Issue #1749）", () => {
+describe('删除运行中会话保护（Issue #1749）', () => {
   let streaming = false;
   const deleted: string[] = [];
-  const broadcasts: Array<{ event: string; data?: Record<string, unknown> }> = [];
+  const broadcasts: Array<{ event: string; data?: Record<string, unknown> }> =
+    [];
   const coreAPIStub = {
     chatManager: {
       isSessionStreaming: () => streaming,
@@ -25,7 +26,7 @@ describe("删除运行中会话保护（Issue #1749）", () => {
       }),
     }),
   };
-  const spy = spyOn(coreAPIModule, "getCoreAPI").mockReturnValue(
+  const spy = spyOn(coreAPIModule, 'getCoreAPI').mockReturnValue(
     coreAPIStub as never
   );
   afterAll(() => spy.mockRestore());
@@ -35,9 +36,9 @@ describe("删除运行中会话保护（Issue #1749）", () => {
     broadcasts.length = 0;
   });
 
-  function harness(method: string, body = "") {
+  function harness(method: string, body = '') {
     let status = 0;
-    let payload = "";
+    let payload = '';
     const ctx = {
       readRequestBody: async () => body,
       broadcastEvent: (event: string, data?: Record<string, unknown>) => {
@@ -50,7 +51,7 @@ describe("删除运行中会话保护（Issue #1749）", () => {
     const req = {
       method,
       headers: {},
-      url: "/",
+      url: '/',
     } as unknown as http.IncomingMessage;
     const res = {
       headersSent: false,
@@ -59,7 +60,7 @@ describe("删除运行中会话保护（Issue #1749）", () => {
         res.headersSent = true;
       },
       end: (chunk?: string) => {
-        payload = chunk ?? "";
+        payload = chunk ?? '';
       },
     } as unknown as http.ServerResponse & { headersSent: boolean };
     return {
@@ -71,31 +72,31 @@ describe("删除运行中会话保护（Issue #1749）", () => {
     };
   }
 
-  test("单删运行中会话 ⇒ 409 session_streaming，不删除/不广播", async () => {
+  test('单删运行中会话 ⇒ 409 session_streaming，不删除/不广播', async () => {
     streaming = true;
-    const h = harness("DELETE");
-    await handleDeleteSession(h.ctx, h.req, h.res, "s1");
+    const h = harness('DELETE');
+    await handleDeleteSession(h.ctx, h.req, h.res, 's1');
     expect(h.getStatus()).toBe(409);
-    expect(h.getPayload()).toContain("会话正在运行");
+    expect(h.getPayload()).toContain('会话正在运行');
     expect(deleted).toEqual([]);
     expect(broadcasts).toEqual([]);
   });
 
-  test("批删跳过运行中会话，正常会话仍删除并按实际删除广播", async () => {
+  test('批删跳过运行中会话，正常会话仍删除并按实际删除广播', async () => {
     coreAPIStub.chatManager.isSessionStreaming = (id?: string) =>
-      streaming && id === "s-run";
+      streaming && id === 's-run';
     streaming = true;
-    const h = harness("POST", JSON.stringify({ ids: ["s-run", "s-ok"] }));
+    const h = harness('POST', JSON.stringify({ ids: ['s-run', 's-ok'] }));
     await handleBatchDeleteSessions(h.ctx, h.req, h.res);
     expect(h.getStatus()).toBe(200);
-    expect(deleted).toEqual(["s-ok"]);
+    expect(deleted).toEqual(['s-ok']);
     expect(JSON.parse(h.getPayload())).toMatchObject({
       success: true,
       deleted: 1,
       failed: 1,
     });
     expect(broadcasts.map((b) => [b.event, b.data?.id])).toEqual([
-      ["session:deleted", "s-ok"],
+      ['session:deleted', 's-ok'],
     ]);
   });
 });

@@ -76,7 +76,11 @@ describe('saveVectorIndex 全量覆写（#102）', () => {
     circular.push(circular);
     await expect(
       store.saveVectorIndex({
-        a: { vector: [9, 9], model: 'm', timestamp: '2026-01-02T00:00:00.000Z' },
+        a: {
+          vector: [9, 9],
+          model: 'm',
+          timestamp: '2026-01-02T00:00:00.000Z',
+        },
         bad: {
           vector: circular as unknown as number[],
           model: 'm',

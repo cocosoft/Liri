@@ -35,10 +35,7 @@ afterEach(() => {
   }
 });
 
-async function seedToken(
-  storage: OAuthStorage,
-  key: string
-): Promise<void> {
+async function seedToken(storage: OAuthStorage, key: string): Promise<void> {
   await storage.saveToken(key, {
     accessToken: `${key}-at`,
     refreshToken: `${key}-rt`,

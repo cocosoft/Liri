@@ -2,12 +2,7 @@
  * GitHub #807：backupMemoryData 纳入跨进程写锁。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-} from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MemoryManagerImpl } from '@openliri/infra/memory/MemoryManager';
@@ -50,7 +45,9 @@ describe('backupMemoryData 写锁（#807）', () => {
     await pending;
     expect(done).toBe(true);
     const backups = readdirSync(backupDir);
-    expect(backups.some((name) => name.startsWith('memory_backup_'))).toBe(true);
+    expect(backups.some((name) => name.startsWith('memory_backup_'))).toBe(
+      true
+    );
     expect(existsSync(join(dir, '.memory-write.lock'))).toBe(false);
   });
 });

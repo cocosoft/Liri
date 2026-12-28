@@ -13,6 +13,10 @@ import { AppError, ErrorCategory, ErrorSeverity } from "@openliri/infra/error";
 import { handleError } from "@openliri/infra/error";
 import { getLogger } from "@openliri/infra/monitoring";
 import {
+  MEMORY_BATCH_RETRY_BASE_DELAY_MS,
+  MEMORY_BATCH_RETRY_MAX_DELAY_MS,
+} from "@openliri/infra/constants";
+import {
   ensureDir,
   resolveMemoryDir,
   resolveDbPath,
@@ -30,9 +34,7 @@ const storeLogger = getLogger("memory:stores");
 /** memory_vectors 表名 */
 const MEMORY_VECTORS_TABLE = "memory_vectors";
 
-/** 批量写失败后的重试退避上限（毫秒）：失败项保留待重试，但避免高频空转 */
-const BATCH_RETRY_BASE_DELAY_MS = 1000;
-const BATCH_RETRY_MAX_DELAY_MS = 30_000;
+
 
 /** 批量写入的可观测状态（GitHub #94） */
 export interface MemoryStoreFlushState {
@@ -619,8 +621,8 @@ export class MemoryStoreImpl implements MemoryStore {
     if (this.flushRetryTimer) return;
     const exponent = Math.max(0, this.flushRetryAttempt - 1);
     const delay = Math.min(
-      BATCH_RETRY_MAX_DELAY_MS,
-      BATCH_RETRY_BASE_DELAY_MS * 2 ** exponent,
+      MEMORY_BATCH_RETRY_MAX_DELAY_MS,
+      MEMORY_BATCH_RETRY_BASE_DELAY_MS * 2 ** exponent,
     );
     this.flushRetryTimer = setTimeout(() => {
       this.flushRetryTimer = null;

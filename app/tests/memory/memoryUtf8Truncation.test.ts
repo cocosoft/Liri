@@ -15,9 +15,7 @@ function mainContent(content: string, warningMarker: string): string {
 function assertValidUtf8(text: string): void {
   expect(text).not.toContain('\uFFFD');
   expect(() =>
-    new TextDecoder('utf-8', { fatal: true }).decode(
-      Buffer.from(text, 'utf-8')
-    )
+    new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(text, 'utf-8'))
   ).not.toThrow();
 }
 
@@ -78,5 +76,7 @@ describe('truncateMemoryContent：UTF-8 字节截断与 byteCount 口径', () =>
 function bufferStartsAsPrefix(candidate: string, original: string): boolean {
   const originalBytes = Buffer.from(original, 'utf-8');
   const candidateBytes = Buffer.from(candidate, 'utf-8');
-  return originalBytes.subarray(0, candidateBytes.length).equals(candidateBytes);
+  return originalBytes
+    .subarray(0, candidateBytes.length)
+    .equals(candidateBytes);
 }

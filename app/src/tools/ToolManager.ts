@@ -22,7 +22,10 @@ import {
 // F5（2026-11-22）：执行入口统一超时 + 取消（HTTP / CLI / 语音共用）
 import { runWithToolDeadline } from '@openliri/tool-base/utils/toolDeadline';
 import { guardShieldedToolCall } from '@openliri/tool/shieldGuard';
-import { isValidOutputJsonSchema, OUTPUT_SCHEMA_DECLARATION_MISSING_CODE } from '@openliri/infra/utils/toolContract/outputSchemaValidation';
+import {
+  isValidOutputJsonSchema,
+  OUTPUT_SCHEMA_DECLARATION_MISSING_CODE,
+} from '@openliri/infra/utils/toolContract/outputSchemaValidation';
 import { ToolFactory } from './ToolFactory';
 import { setAgentToolManager } from '@openliri/tool-agent';
 import { ToolRegistry, getToolRegistry, suggestToolName } from './ToolRegistry';
@@ -224,7 +227,8 @@ export class ToolManager extends EventEmitter {
 
         // #1617：启动加载期 fail-loud —— 模型可见工具必须声明合法 outputJsonSchema。
         // 此前 ensureToolsLoaded 吞掉异常 ⇒ 缺声明的工具静默缺席或下游回落占位 schema。
-        const declaredOutput = metadata.outputJsonSchema ?? tool.outputJsonSchema;
+        const declaredOutput =
+          metadata.outputJsonSchema ?? tool.outputJsonSchema;
         if (!isValidOutputJsonSchema(declaredOutput)) {
           throw new AppError(
             `Tool missing valid outputJsonSchema declaration: ${metadata.name}`,
@@ -417,10 +421,13 @@ export class ToolManager extends EventEmitter {
       );
       if (schemaValidation.valid) return null;
       const message = schemaValidation.error ?? 'Invalid tool input';
-      logger.warn('工具调用入参不符合声明 schema，拒绝执行（HTTP/CoreAPI 路径）', {
-        toolName: name,
-        error: message,
-      });
+      logger.warn(
+        '工具调用入参不符合声明 schema，拒绝执行（HTTP/CoreAPI 路径）',
+        {
+          toolName: name,
+          error: message,
+        }
+      );
       return createToolResult(null, {
         success: false,
         failureKind: 'tool_error',

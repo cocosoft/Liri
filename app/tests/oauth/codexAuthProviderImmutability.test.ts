@@ -68,8 +68,9 @@ describe('CodexAuthProvider currentToken 引用隔离（issue #1622）', () => {
       expect(again?.accessToken).toBe('at');
       expect(again?.expiresAt).toBe(expiresAt);
     } finally {
-      (CodexAuthProvider.getInstance() as unknown as CodexInternals).currentToken =
-        null;
+      (
+        CodexAuthProvider.getInstance() as unknown as CodexInternals
+      ).currentToken = null;
       internals.storage = originalStorage;
       manager.clearAllTokens();
     }

@@ -5,6 +5,11 @@
  * 纯内存状态（进程级限流）；惰性清理过期项并限制 key 数量避免内存无限增长。
  */
 
+import {
+  LOGIN_ATTEMPT_BLOCK_MS,
+  LOGIN_ATTEMPT_WINDOW_MS,
+} from '@openliri/infra/constants';
+
 export interface LoginAttemptLimiterOptions {
   /** 窗口内允许的最大失败次数，默认 5 */
   maxFailures?: number;
@@ -26,10 +31,8 @@ interface LimiterEntry {
   blockedUntil: number;
 }
 
-const DEFAULT_MAX_FAILURES = 5;
-const DEFAULT_WINDOW_MS = 5 * 60 * 1000;
-const DEFAULT_BLOCK_MS = 5 * 60 * 1000;
-const DEFAULT_MAX_KEYS = 10000;
+const LOGIN_MAX_FAILURES = 5;
+const LOGIN_MAX_KEYS = 10000;
 
 export class LoginAttemptLimiter {
   private readonly maxFailures: number;
@@ -39,10 +42,10 @@ export class LoginAttemptLimiter {
   private readonly entries = new Map<string, LimiterEntry>();
 
   constructor(options: LoginAttemptLimiterOptions = {}) {
-    this.maxFailures = options.maxFailures ?? DEFAULT_MAX_FAILURES;
-    this.windowMs = options.windowMs ?? DEFAULT_WINDOW_MS;
-    this.blockMs = options.blockMs ?? DEFAULT_BLOCK_MS;
-    this.maxKeys = options.maxKeys ?? DEFAULT_MAX_KEYS;
+    this.maxFailures = options.maxFailures ?? LOGIN_MAX_FAILURES;
+    this.windowMs = options.windowMs ?? LOGIN_ATTEMPT_WINDOW_MS;
+    this.blockMs = options.blockMs ?? LOGIN_ATTEMPT_BLOCK_MS;
+    this.maxKeys = options.maxKeys ?? LOGIN_MAX_KEYS;
   }
 
   check(key: string, now: number = Date.now()): LoginAttemptState {

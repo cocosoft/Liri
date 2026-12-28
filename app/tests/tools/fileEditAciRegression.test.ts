@@ -100,7 +100,15 @@ describe('#1617 file_edit 路径与并发回归', () => {
   it('越界写：工作区外路径触发权限层 pathBoundary（file_edit 与 file_write 同口径）', () => {
     const roots = [dir];
     const outside = join(dir, '..', 'outside-issue1617.txt');
-    expect(evaluateOutOfWorkspaceWrite('file_edit', { file_path: outside }, roots)).not.toBeNull();
-    expect(evaluateOutOfWorkspaceWrite('file_edit', { file_path: join(dir, 'inside.txt') }, roots)).toBeNull();
+    expect(
+      evaluateOutOfWorkspaceWrite('file_edit', { file_path: outside }, roots)
+    ).not.toBeNull();
+    expect(
+      evaluateOutOfWorkspaceWrite(
+        'file_edit',
+        { file_path: join(dir, 'inside.txt') },
+        roots
+      )
+    ).toBeNull();
   });
 });

@@ -2175,8 +2175,8 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/toolCapability.ts",
-        "app/src/tools/BaseTool.ts",
+        "packages/tool-base/src/tool-base/toolCapability.ts",
+        "packages/tool-base/src/tool-base/BaseTool.ts",
         "packages/infra/src/utils/toolContract/Tool.ts",
         "app/scripts/lint-tool-schema.ts",
         "app/package.json",
@@ -3180,9 +3180,9 @@
       },
       "code": [
         "packages/kernel/src/core/featureFlags.ts",
-        "app/src/tools/sidecar/ToolSidecarSupervisor.ts",
-        "app/src/tools/sidecar/lspSidecar.ts",
-        "app/src/tools/sidecar/toolSidecarLifecycle.ts",
+        "packages/tool-runtime/src/tool-runtime/sidecar/ToolSidecarSupervisor.ts",
+        "packages/tool-runtime/src/tool-runtime/sidecar/lspSidecar.ts",
+        "packages/tool-runtime/src/tool-runtime/sidecar/toolSidecarLifecycle.ts",
         "app/src/tools/utils/ToolManagerUtils.ts"
       ],
       "tests": [
@@ -3213,9 +3213,9 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/sidecar/lspConnection.ts",
+        "packages/tool-runtime/src/tool-runtime/sidecar/lspConnection.ts",
         "app/src/tools/sidecar/SidecarLspTool.ts",
-        "app/src/tools/sidecar/lspSidecar.ts",
+        "packages/tool-runtime/src/tool-runtime/sidecar/lspSidecar.ts",
         "app/src/tools/utils/ToolManagerUtils.ts"
       ],
       "tests": [
@@ -3248,9 +3248,9 @@
       },
       "code": [
         "app/src/tools/sidecar/SidecarLspTool.ts",
-        "app/src/tools/sidecar/ToolSidecarSupervisor.ts",
-        "app/src/tools/sidecar/lspSidecar.ts",
-        "app/src/tools/sidecar/lspConnection.ts"
+        "packages/tool-runtime/src/tool-runtime/sidecar/ToolSidecarSupervisor.ts",
+        "packages/tool-runtime/src/tool-runtime/sidecar/lspSidecar.ts",
+        "packages/tool-runtime/src/tool-runtime/sidecar/lspConnection.ts"
       ],
       "tests": [
         "app/tests/tools/sidecar/sidecarCrashCancel.test.ts",
@@ -3308,9 +3308,9 @@
       },
       "code": [
         "packages/tool-runtime/src/tool-runtime/sidecar/mediaSidecar.ts",
-        "app/src/tools/sidecar/mediaSidecarLifecycle.ts",
-        "app/src/tools/sidecar/mediaCapabilities.ts",
-        "app/src/tools/sidecar/SidecarMediaAnalyzer.ts",
+        "packages/tool-runtime/src/tool-runtime/sidecar/mediaSidecarLifecycle.ts",
+        "packages/tool-runtime/src/tool-runtime/sidecar/mediaCapabilities.ts",
+        "packages/tool-runtime/src/tool-runtime/sidecar/SidecarMediaAnalyzer.ts",
         "packages/tool-media/src/tool-media/ImageAnalysisTool.ts",
         "packages/tool-media/src/tool-media/ImageGenerateTool/ImageInputRouter.ts"
       ],
@@ -3957,8 +3957,8 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/sidecar/sidecarJobs.ts",
-        "app/src/tools/sidecar/ToolSidecarSupervisor.ts"
+        "packages/tool-runtime/src/tool-runtime/sidecar/sidecarJobs.ts",
+        "packages/tool-runtime/src/tool-runtime/sidecar/ToolSidecarSupervisor.ts"
       ],
       "tests": [
         "app/tests/tools/sidecarJobRegistry.test.ts"
@@ -3989,7 +3989,7 @@
         "packages/query/src/query/toolJobSuspend.ts",
         "packages/kernel/src/core/spi/ToolJobSuspendService.ts",
         "packages/tool-runtime/src/tool-runtime/sidecar/mediaSidecar.ts",
-        "app/src/tools/sidecar/SidecarMediaAnalyzer.ts",
+        "packages/tool-runtime/src/tool-runtime/sidecar/SidecarMediaAnalyzer.ts",
         "packages/tool-media/src/tool-media/ImageAnalysisTool.ts",
         "app/src/entrypoints/spiWiring.ts",
         "packages/query/src/query/budgetSuspend.ts",
@@ -5615,7 +5615,7 @@
       },
       "code": [
         "packages/infra/src/cost/DailyCostCache.ts",
-        "app/src/tasks/CrossProcessLock.ts",
+        "packages/tasks/src/tasks/CrossProcessLock.ts",
         "packages/kernel/src/core/cache/SessionCache.ts",
         "packages/infra/src/memory/FrozenSnapshotService.ts",
         "packages/infra/src/media/image/TempFileManager.ts",
@@ -5655,8 +5655,8 @@
         "app/src/tasks/db/GoalMetricsService.ts",
         "app/src/tasks/db/index.ts",
         "app/src/tasks/index.ts",
-        "app/src/tasks/cron/DeliveryQueue.ts",
-        "app/src/tasks/cron/CronRunLog.ts",
+        "packages/tasks/src/tasks/cron/DeliveryQueue.ts",
+        "packages/tasks/src/tasks/cron/CronRunLog.ts",
         "app/src/tasks/cron/CronJobStore.ts",
         "packages/office/src/office/calendar/AIScheduleIndex.ts",
         "app/scripts/seed-test-tasks.ts",
@@ -6661,8 +6661,8 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/ai/python/JsonRpcBridge.ts",
-        "app/src/tools/sidecar/lspConnection.ts",
+        "packages/tool-runtime/src/tool-runtime/python/JsonRpcBridge.ts",
+        "packages/tool-runtime/src/tool-runtime/sidecar/lspConnection.ts",
         "app/tests/constants/sameNameConstsB2.test.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
       ],
@@ -10141,7 +10141,7 @@
       },
       "code": [
         "app/src/tasks/LongRunningTaskOrchestrator.ts",
-        "app/src/tasks/lro/workspaceGuard.ts",
+        "packages/infra/src/utils/toolContract/pathBoundary.ts",
         "packages/query/src/query/index.ts"
       ],
       "tests": [
@@ -10439,7 +10439,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tasks/lro/workspaceGuard.ts"
+        "packages/infra/src/utils/toolContract/pathBoundary.ts"
       ],
       "tests": [
         "app/tests/tasks/lroWorkspaceGuard.test.ts"
@@ -10800,7 +10800,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/types/schedulerLifecycle.ts",
+        "shared/types/scheduler-lifecycle.ts",
         "packages/dream/src/dream/DreamScheduler.ts",
         "packages/infra/src/monitoring/archival/archivalCronTask.ts"
       ],
@@ -11165,7 +11165,7 @@
         "app/src/tasks/dream/DreamPhases.ts",
         "packages/infra/src/state/task/TaskStateMachine.ts",
         "packages/infra/src/state/background/BackgroundTaskStateMachine.ts",
-        "app/src/tools/utils/toolSearch.ts",
+        "packages/tool/src/tool/utils/toolSearch.ts",
         "app/tests/tools/toolNameLists.test.ts",
         ".trae/architecture/hardcode-gate-baseline.json"
       ],
@@ -12103,7 +12103,7 @@
       },
       "code": [
         "packages/infra/src/utils/structureCut.ts",
-        "app/src/context/compaction/SnipEngine.ts",
+        "packages/context-engine/src/context-engine/compaction/SnipEngine.ts",
         "app/scripts/bench-truncation-closure.ts"
       ],
       "tests": [
@@ -14645,7 +14645,7 @@
     {
       "id": "MEDIA-SIDECAR-APPERROR",
       "title": "MediaSidecarRpcError 改继承 AppError（R01-002 ERROR 阻断解除）",
-      "source": "提交前架构门禁 ERROR：app/src/tools/sidecar/mediaCapabilities.ts 的 MediaSidecarRpcError 直接 extends Error（自建错误层，R01-002）",
+      "source": "提交前架构门禁 ERROR：packages/tool-runtime/src/tool-runtime/sidecar/mediaCapabilities.ts 的 MediaSidecarRpcError 直接 extends Error（自建错误层，R01-002）",
       "stages": {
         "discovered": true,
         "fixed": true,
@@ -14659,7 +14659,7 @@
         "e2eVerified": false
       },
       "code": [
-        "app/src/tools/sidecar/mediaCapabilities.ts",
+        "packages/tool-runtime/src/tool-runtime/sidecar/mediaCapabilities.ts",
         "packages/tool-runtime/src/tool-runtime/sidecar/mediaSidecar.ts"
       ],
       "tests": [
@@ -17296,7 +17296,7 @@
       },
       "code": [
         "packages/service/src/bridge/index.ts",
-        "app/src/bootstrap/moduleBridge/taskRegistryPort.ts",
+        "app/src/bootstrap/moduleBridge/ModuleBridgeSetup.ts",
         "app/src/bootstrap/moduleBridge/ModuleBridgeSetup.ts",
         "packages/service/package.json",
         "packages/service/tsconfig.json",

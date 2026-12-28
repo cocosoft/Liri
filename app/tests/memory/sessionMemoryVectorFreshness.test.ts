@@ -47,10 +47,7 @@ describe('会话记忆向量索引新鲜度（#196）', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     const vectorIndex = (
       service as unknown as {
-        vectorIndex: Map<
-          string,
-          Array<{ item: MemoryItem; vector: number[] }>
-        >;
+        vectorIndex: Map<string, Array<{ item: MemoryItem; vector: number[] }>>;
       }
     ).vectorIndex;
     vectorIndex.set('s1', [

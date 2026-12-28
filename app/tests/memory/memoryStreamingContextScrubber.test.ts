@@ -45,9 +45,7 @@ describe('StreamingContextScrubber 流式擦洗（#276）', () => {
   });
 
   it('未闭合标签内部内容被丢弃，正常文本半截标签在 flush 返回', () => {
-    const { output, flushed } = feedChunks([
-      'a<memory-context>secret tail',
-    ]);
+    const { output, flushed } = feedChunks(['a<memory-context>secret tail']);
     expect(output).toBe('a');
     expect(flushed).toBe('');
 

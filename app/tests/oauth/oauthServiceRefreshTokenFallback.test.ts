@@ -41,9 +41,7 @@ afterEach(() => {
   }
 });
 
-function makeProvider(
-  getRefreshToken: () => string
-): OAuthProvider {
+function makeProvider(getRefreshToken: () => string): OAuthProvider {
   return {
     id: 'p',
     name: 'Provider P',
@@ -76,7 +74,10 @@ describe('OAuthService 刷新 refreshToken 保留（issue #1677）', () => {
     try {
       manager.clearAllTokens();
       const service = new OAuthService();
-      service.registerProvider('p', makeProvider(() => refreshReturn));
+      service.registerProvider(
+        'p',
+        makeProvider(() => refreshReturn)
+      );
       await service.authorize('p', { code: 'c', codeVerifier: 'v' });
       expect(manager.getCachedToken('p')?.refreshToken).toBe('old-rt');
 

@@ -428,4 +428,3 @@ export function buildResumeLoopOptions(sessionModel?: string): {
     metadata: { systemResume: true },
   };
 }
-

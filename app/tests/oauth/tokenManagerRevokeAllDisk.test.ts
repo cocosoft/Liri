@@ -5,7 +5,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createOAuthStorage, type OAuthStorage } from '@openliri/infra/oauth/services/OAuthStorage';
+import {
+  createOAuthStorage,
+  type OAuthStorage,
+} from '@openliri/infra/oauth/services/OAuthStorage';
 import { TokenManager } from '@openliri/infra/oauth/services/TokenManager';
 
 type TokenManagerInternals = {

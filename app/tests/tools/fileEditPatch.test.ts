@@ -59,9 +59,7 @@ describe('file_edit patch 文本编辑形态', () => {
     );
     expect(result.success).not.toBe(false);
     expect((result.data as { replaced?: boolean }).replaced).toBe(true);
-    expect(readFileSync(join(dir, name), 'utf-8')).toBe(
-      'alpha\nBETA\ngamma\n'
-    );
+    expect(readFileSync(join(dir, name), 'utf-8')).toBe('alpha\nBETA\ngamma\n');
   });
 
   it('多 hunk 一次性原子应用', async () => {

@@ -81,15 +81,15 @@ describe('OAuthProviderStore.resolveProvider（issue #189）', () => {
       clientId: 'cfg-cid',
       clientSecret: 'cfg-secret',
     });
-    expect(store.listProviders().find((p) => p.id === 'github')?.hasClientSecret).toBe(
-      true
-    );
+    expect(
+      store.listProviders().find((p) => p.id === 'github')?.hasClientSecret
+    ).toBe(true);
     expect(store.resolveProvider('github')?.clientSecret).toBe('cfg-secret');
 
     store.updateProvider('github', { clientSecret: '' });
-    expect(store.listProviders().find((p) => p.id === 'github')?.hasClientSecret).toBe(
-      false
-    );
+    expect(
+      store.listProviders().find((p) => p.id === 'github')?.hasClientSecret
+    ).toBe(false);
     expect(store.resolveProvider('github')?.clientSecret).toBeUndefined();
   });
 

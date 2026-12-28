@@ -56,7 +56,10 @@ describe('shellTimeoutPolicy：归一化与默认值（合入零行为变更）'
     );
     // 下限兜底 + default 不得大于 max
     expect(
-      normalizeShellTimeoutPolicy({ maxTimeoutMs: 5, defaultTimeoutMs: 999_999 })
+      normalizeShellTimeoutPolicy({
+        maxTimeoutMs: 5,
+        defaultTimeoutMs: 999_999,
+      })
     ).toEqual({ defaultTimeoutMs: 1_000, maxTimeoutMs: 1_000 });
     // 非法值回落默认
     expect(normalizeShellTimeoutPolicy('bad')).toEqual({
@@ -94,9 +97,9 @@ describe('shellTimeoutPolicy：配置读取与有效超时计算', () => {
   test('有效超时 = min(自报 + 余量, 宿主上限)；仅对 shell/code_run 生效', () => {
     configManager.setConfigValue(SHELL_TIMEOUT_SETTINGS_KEY, undefined);
     // 默认上限 300s：600s 自报被宿主上限封顶
-    expect(
-      resolveEffectiveToolTimeoutMs('bash', { timeout: 600_000 })
-    ).toBe(300_000);
+    expect(resolveEffectiveToolTimeoutMs('bash', { timeout: 600_000 })).toBe(
+      300_000
+    );
     expect(
       resolveEffectiveToolTimeoutMs('powershell', { timeout: 600_000 })
     ).toBe(300_000);
@@ -104,22 +107,26 @@ describe('shellTimeoutPolicy：配置读取与有效超时计算', () => {
       resolveEffectiveToolTimeoutMs('code_run', { timeoutMs: 600_000 })
     ).toBe(300_000);
     // 普通值：自报 + 余量
-    expect(
-      resolveEffectiveToolTimeoutMs('bash', { timeout: 60_000 })
-    ).toBe(60_000 + SHELL_TIMEOUT_GRACE_MS);
+    expect(resolveEffectiveToolTimeoutMs('bash', { timeout: 60_000 })).toBe(
+      60_000 + SHELL_TIMEOUT_GRACE_MS
+    );
     // 非 shell/code_run 工具 / 未自报 / 非法值 ⇒ undefined
-    expect(resolveEffectiveToolTimeoutMs('agent', { timeout: 600_000 })).toBeUndefined();
+    expect(
+      resolveEffectiveToolTimeoutMs('agent', { timeout: 600_000 })
+    ).toBeUndefined();
     expect(resolveEffectiveToolTimeoutMs('bash', {})).toBeUndefined();
-    expect(resolveEffectiveToolTimeoutMs('bash', { timeout: -1 })).toBeUndefined();
+    expect(
+      resolveEffectiveToolTimeoutMs('bash', { timeout: -1 })
+    ).toBeUndefined();
     expect(resolveEffectiveToolTimeoutMs('bash', null)).toBeUndefined();
 
     // 调大宿主上限后：600s 自报按 自报+余量 生效
     configManager.setConfigValue(SHELL_TIMEOUT_SETTINGS_KEY, {
       maxTimeoutMs: 1_800_000,
     });
-    expect(
-      resolveEffectiveToolTimeoutMs('bash', { timeout: 600_000 })
-    ).toBe(600_000 + SHELL_TIMEOUT_GRACE_MS);
+    expect(resolveEffectiveToolTimeoutMs('bash', { timeout: 600_000 })).toBe(
+      600_000 + SHELL_TIMEOUT_GRACE_MS
+    );
     expect(
       resolveEffectiveToolTimeoutMs('code_run', { timeoutMs: 600_000 })
     ).toBe(600_000 + SHELL_TIMEOUT_GRACE_MS);
@@ -132,9 +139,7 @@ describe('shellTimeoutPolicy：配置读取与有效超时计算', () => {
     expect(err).toContain('settings.shellTimeout.maxTimeoutMs');
 
     expect(validateShellTimeoutRequest(60_000)).toBeUndefined();
-    expect(
-      validateShellTimeoutRequest(600_000, 1_800_000)
-    ).toBeUndefined();
+    expect(validateShellTimeoutRequest(600_000, 1_800_000)).toBeUndefined();
     configManager.setConfigValue(SHELL_TIMEOUT_SETTINGS_KEY, {
       maxTimeoutMs: 1_800_000,
     });
@@ -182,7 +187,8 @@ describe('工具入口：默认宿主上限下超上限快速拒绝', () => {
     expect(result.failureKind).toBe('tool_error');
     // schema 层已放开到绝对上限（不再是 300000 直接校验失败）
     expect(
-      tool.validateInput({ command: 'Write-Output ok', timeout: 600_000 }).result
+      tool.validateInput({ command: 'Write-Output ok', timeout: 600_000 })
+        .result
     ).toBe(true);
   });
 });

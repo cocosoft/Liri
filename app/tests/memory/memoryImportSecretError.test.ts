@@ -2,12 +2,7 @@
  * GitHub #348：importMemoryFromMarkdown 保留 MEMORY_SECRET_REJECTED 错误码。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MemoryManagerImpl } from '@openliri/infra/memory/MemoryManager';

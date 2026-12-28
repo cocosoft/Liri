@@ -90,7 +90,7 @@ describe("P2.5 — 端到端测试：UI 配置 → 安全检查生效", () => {
       });
 
       // 输入路径
-      const input = screen.getByPlaceholderText("输入工作空间绝对路径");
+      const input = screen.getByPlaceholderText("输入工作区绝对路径");
       await user.type(input, "/home/user/proj-c");
 
       // 点击添加按钮
@@ -150,7 +150,7 @@ describe("P2.5 — 端到端测试：UI 配置 → 安全检查生效", () => {
       });
 
       // 输入已存在的路径
-      const input = screen.getByPlaceholderText("输入工作空间绝对路径");
+      const input = screen.getByPlaceholderText("输入工作区绝对路径");
       await user.type(input, "/home/user/proj-a");
 
       const addBtn = screen.getByText("添加");

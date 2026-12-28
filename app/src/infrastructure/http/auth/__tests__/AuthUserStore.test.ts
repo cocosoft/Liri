@@ -214,9 +214,7 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
       ])
     );
     const store = new AuthUserStore(filePath);
-    (
-      store as unknown as { save: () => void }
-    ).save = () => {
+    (store as unknown as { save: () => void }).save = () => {
       throw new Error('disk full');
     };
 
@@ -261,8 +259,11 @@ describe('AuthUserStore（admin 播种，M0d）', () => {
       expect(statSync(filePath).mode & 0o777).toBe(0o600);
     }
     expect(
-      (JSON.parse(readFileSync(filePath, 'utf8')) as Array<{ username: string }>)
-        .length
+      (
+        JSON.parse(readFileSync(filePath, 'utf8')) as Array<{
+          username: string;
+        }>
+      ).length
     ).toBe(1);
   });
 

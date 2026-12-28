@@ -51,8 +51,7 @@ export async function generateImageMedia(
     params.format === 'png' &&
     params.quality === 'standard' &&
     model === 'gpt-image-2' &&
-    (params as unknown as Record<string, unknown>).background ===
-      'transparent'
+    (params as unknown as Record<string, unknown>).background === 'transparent'
   ) {
     logger.info('OpenAIProvider.generateImage() · 透明背景自动路由', {
       from: model,
@@ -235,8 +234,7 @@ export async function analyzeImageMedia(
     const data = (await response.json()) as Record<string, unknown>;
     const choice = (data.choices as Array<Record<string, unknown>>)?.[0];
     const message = choice?.message as Record<string, unknown> | undefined;
-    const content =
-      typeof message?.content === 'string' ? message.content : '';
+    const content = typeof message?.content === 'string' ? message.content : '';
 
     // 正文为空且因 token 上限被截断（思考过程耗尽输出预算）⇒ 如实失败归因，
     // 不再以 success:true + description:'' 静默返回（否则上层只能误报"模型不支持图片"）。
@@ -734,4 +732,3 @@ function extractVideoUrl(data: Record<string, unknown>): string {
 
   return '';
 }
-

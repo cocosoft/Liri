@@ -25,9 +25,7 @@ async function withServer(
       res.end(JSON.stringify({ ok: true }));
     });
   });
-  await new Promise<void>((resolve) =>
-    server.listen(0, '127.0.0.1', resolve)
-  );
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   try {
     const port = (server.address() as AddressInfo).port;
     await run(`http://127.0.0.1:${port}`, captured);

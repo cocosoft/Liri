@@ -32,7 +32,8 @@ describe('MemoryIntegration 注入篱笆（#369）', () => {
     });
 
     const integration = new MemoryIntegration(manager);
-    const injected = await integration.injectMemoriesToContext('alpha question');
+    const injected =
+      await integration.injectMemoriesToContext('alpha question');
 
     expect(injected.startsWith('<memory-context>\n')).toBe(true);
     expect(injected.endsWith('\n[用户输入]\nalpha question')).toBe(true);

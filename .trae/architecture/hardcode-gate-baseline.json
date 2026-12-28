@@ -161,7 +161,7 @@
     "裸字面量:app/src/ink/ink/components/App.tsx": 2,
     "裸字面量:app/src/ink/ink/constants.ts": 1,
     "裸字面量:app/src/ink/ink/line-width-cache.ts": 1,
-    "裸字面量:app/src/ink/ink/render-node-to-output.ts": 1,
+    "裸字面量:app/src/ink/ink/renderNodeSupport.ts": 1,
     "裸字面量:app/src/ink/repl/InputArea.tsx": 1,
     "裸字面量:app/src/keybindings/KeybindingProviderSetup.tsx": 1,
     "裸字面量:app/src/tasks/LocalBashTask.ts": 2,

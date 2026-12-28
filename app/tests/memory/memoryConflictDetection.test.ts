@@ -209,10 +209,9 @@ describe('runMaintenancePass 接线（只记录不改写）', () => {
     createdDirs.push(dir);
     const mm = new MemoryManagerImpl(dir);
     // 唯一 token 尾部：抬高词级 Jaccard 相似度，确保命中 0.85 去重阈值
-    const tail = Array.from(
-      { length: 60 },
-      (_, i) => `sharedtoken${i}`
-    ).join(' ');
+    const tail = Array.from({ length: 60 }, (_, i) => `sharedtoken${i}`).join(
+      ' '
+    );
     const createdAtOld = new Date(Date.now() - 10_000);
     const createdAtNew = new Date();
 
@@ -233,7 +232,10 @@ describe('runMaintenancePass 接线（只记录不改写）', () => {
 
     const report = JSON.parse(
       readFileSync(join(dir, 'conflict-candidates.json'), 'utf-8')
-    ) as { total: number; candidates: Array<{ memoryIdA: string; memoryIdB: string }> };
+    ) as {
+      total: number;
+      candidates: Array<{ memoryIdA: string; memoryIdB: string }>;
+    };
     expect(report.total).toBe(0);
     expect(report.candidates).toEqual([]);
   });

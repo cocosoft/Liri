@@ -10,9 +10,7 @@ import {
 describe('MCP memory_delete helpers（#393）', () => {
   it('parseMemoryIdArg 校验必填并 trim', () => {
     expect(parseMemoryIdArg({ id: '  mem-1 ' }, 'memory_delete')).toBe('mem-1');
-    expect(() => parseMemoryIdArg({}, 'memory_delete')).toThrow(
-      /需要参数 id/
-    );
+    expect(() => parseMemoryIdArg({}, 'memory_delete')).toThrow(/需要参数 id/);
     expect(() => parseMemoryIdArg({ id: '   ' }, 'memory_delete')).toThrow(
       /需要参数 id/
     );

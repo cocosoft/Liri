@@ -238,9 +238,7 @@ export async function executeToolWithManager(
           reason: 'permission_denied',
           errorCode:
             outcome.denyInfo?.code ?? TOOL_ERROR_CODES.PERMISSION_DENIED,
-          ...(outcome.denyInfo
-            ? { permissionDeny: outcome.denyInfo }
-            : {}),
+          ...(outcome.denyInfo ? { permissionDeny: outcome.denyInfo } : {}),
         },
       });
     }
@@ -293,10 +291,13 @@ export async function executeToolWithManager(
     if (result && typeof result === 'object' && result.success !== false) {
       const outputSchemaError = validateToolOutputShape(tool, result);
       if (outputSchemaError) {
-        logger.warn('工具出参不符合 outputSchema 声明（ToolManager fail-closed）', {
-          toolName: tool.name,
-          error: outputSchemaError,
-        });
+        logger.warn(
+          '工具出参不符合 outputSchema 声明（ToolManager fail-closed）',
+          {
+            toolName: tool.name,
+            error: outputSchemaError,
+          }
+        );
         result = buildOutputSchemaFailureResult(
           tool.name,
           outputSchemaError,

@@ -63,9 +63,7 @@ afterEach(() => {
 
 describe('MCP OAuth 回调基址与错误脱敏（issue #642）', () => {
   it('resolveMcpOAuthCallbackBase 使用 Host 与 forwarded-proto，无 Host 回退默认端口', () => {
-    const parsed = new URL(
-      'http://api.example.com:8443/v1/mcp/oauth/callback'
-    );
+    const parsed = new URL('http://api.example.com:8443/v1/mcp/oauth/callback');
     expect(
       resolveMcpOAuthCallbackBase(
         fakeReq('/v1/mcp/oauth/callback', {

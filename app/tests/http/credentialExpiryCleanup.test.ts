@@ -27,7 +27,11 @@ import {
   handleListApiKeys,
 } from '../../src/infrastructure/http/handlers/apikey-handlers.js';
 
-const tokenKeys = ['expired-test-token', 'valid-test-token', 'legacy-test-token'];
+const tokenKeys = [
+  'expired-test-token',
+  'valid-test-token',
+  'legacy-test-token',
+];
 let root: string;
 
 function makeReq(payload: unknown): http.IncomingMessage {
@@ -151,7 +155,9 @@ describe('过期 API Key 清理（issue #168）', () => {
 
     const listed = createRes();
     await handleListApiKeys(makeReq({}), listed.res);
-    const body = listed.read().body as unknown as Array<Record<string, unknown>>;
+    const body = listed.read().body as unknown as Array<
+      Record<string, unknown>
+    >;
     expect(body.map((item) => item.id)).toEqual([created.body.id as string]);
   });
 });

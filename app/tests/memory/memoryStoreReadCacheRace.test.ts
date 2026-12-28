@@ -40,28 +40,30 @@ describe('readMemory 缓存签名竞态（#874）', () => {
 
     let firstTargetRead = true;
     const originalReadFile = fsPromises.readFile;
-    (fsPromises as unknown as { readFile: typeof fsPromises.readFile }).readFile =
-      (async (...args: Parameters<typeof fsPromises.readFile>) => {
-        const result = await originalReadFile(...args);
-        const first = args[0];
-        if (
-          firstTargetRead &&
-          typeof first === 'string' &&
-          resolve(first) === resolve(target)
-        ) {
-          firstTargetRead = false;
-          writeFileSync(target, memFile('race', 'v2'), 'utf-8');
-        }
-        return result as never;
-      }) as typeof fsPromises.readFile;
+    (
+      fsPromises as unknown as { readFile: typeof fsPromises.readFile }
+    ).readFile = (async (...args: Parameters<typeof fsPromises.readFile>) => {
+      const result = await originalReadFile(...args);
+      const first = args[0];
+      if (
+        firstTargetRead &&
+        typeof first === 'string' &&
+        resolve(first) === resolve(target)
+      ) {
+        firstTargetRead = false;
+        writeFileSync(target, memFile('race', 'v2'), 'utf-8');
+      }
+      return result as never;
+    }) as typeof fsPromises.readFile;
     try {
       const m1 = await store.readMemory('race');
       expect(m1?.content).toBe('v1');
       const m2 = await store.readMemory('race');
       expect(m2?.content).toBe('v2');
     } finally {
-      (fsPromises as unknown as { readFile: typeof fsPromises.readFile }).readFile =
-        originalReadFile;
+      (
+        fsPromises as unknown as { readFile: typeof fsPromises.readFile }
+      ).readFile = originalReadFile;
     }
   });
 });

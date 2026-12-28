@@ -134,9 +134,8 @@ describe('deleteMemory 错误语义（#94）', () => {
 
     // 失败不得清缓存 / 向量，否则内存态与磁盘状态不一致
     // （文件路径在测试中被替换为目录 ⇒ 磁盘重读会失败，这里直接核验内部缓存未清）
-    const cache = (
-      store as unknown as { memoryCache: Map<string, Memory> }
-    ).memoryCache;
+    const cache = (store as unknown as { memoryCache: Map<string, Memory> })
+      .memoryCache;
     expect(cache.has(id)).toBe(true);
     expect(await store.getMemoryVector(id)).not.toBeNull();
   });

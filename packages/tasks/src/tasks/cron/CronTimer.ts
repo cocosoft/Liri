@@ -7,7 +7,7 @@
 import { getLogger } from '@openliri/infra/monitoring';
 const logger = getLogger('tasks:cron:timer');
 
-const MAX_TIMER_DELAY_MS = 60_000; // 最大休眠时长 60s，防止长时间无 tick
+const MAX_CRON_SLEEP_MS = 60_000; // 最大休眠时长 60s，防止长时间无 tick
 
 export class CronTimer {
   private timeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -33,7 +33,7 @@ export class CronTimer {
   /** 重调度：更新下次唤醒时间 */
   reschedule(nextJobMs: number | undefined): void {
     if (nextJobMs === undefined) {
-      this.scheduleNextWake(Date.now() + MAX_TIMER_DELAY_MS);
+      this.scheduleNextWake(Date.now() + MAX_CRON_SLEEP_MS);
       return;
     }
     this.scheduleNextWake(nextJobMs);
@@ -58,7 +58,7 @@ export class CronTimer {
     // 确保唤醒时间不早于当前时间
     const wakeMs = Math.max(now + 100, targetMs);
     // 限制最大延迟
-    const cappedMs = Math.min(wakeMs, now + MAX_TIMER_DELAY_MS);
+    const cappedMs = Math.min(wakeMs, now + MAX_CRON_SLEEP_MS);
     const delayMs = Math.max(0, cappedMs - now);
 
     // 如果已有更早的唤醒，忽略

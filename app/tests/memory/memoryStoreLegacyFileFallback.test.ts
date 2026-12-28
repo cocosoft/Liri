@@ -2,12 +2,7 @@
  * GitHub #293：缺少 id/时间戳的 legacy 记忆文件读取回退。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MemoryStoreImpl } from '@openliri/infra/memory/stores/MemoryStore';

@@ -37,9 +37,8 @@ describe('ImplicitEngineHook — 产物路径提取', () => {
     ).toEqual(['E:\\a.pdf', 'E:\\b.pdf']);
 
     expect(
-      ImplicitEngineHook.process(
-        '产出：`E:\\My Docs\\a.pdf`、`E:\\b.docx`'
-      ).deliverables
+      ImplicitEngineHook.process('产出：`E:\\My Docs\\a.pdf`、`E:\\b.docx`')
+        .deliverables
     ).toEqual(['E:\\My Docs\\a.pdf', 'E:\\b.docx']);
   });
 

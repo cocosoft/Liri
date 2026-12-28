@@ -24,7 +24,11 @@ const createdDirs: string[] = [];
 function makeDirs(): { root: string; memoryDir: string; dbPath: string } {
   const root = mkdtempSync(join(tmpdir(), 'mem-metadata-'));
   createdDirs.push(root);
-  return { root, memoryDir: join(root, 'memory'), dbPath: join(root, 'app.db') };
+  return {
+    root,
+    memoryDir: join(root, 'memory'),
+    dbPath: join(root, 'app.db'),
+  };
 }
 
 const VERIFIED_AT = new Date('2026-02-03T04:05:06.000Z');
@@ -119,7 +123,9 @@ describe('MemoryStore frontmatter 元数据往返（#95）', () => {
     await store.saveMemory(makeRichMemory(id));
     await store.flushBatch();
 
-    const reloaded = await new MemoryStoreImpl(memoryDir, dbPath).readMemory(id);
+    const reloaded = await new MemoryStoreImpl(memoryDir, dbPath).readMemory(
+      id
+    );
     expectRichFields(reloaded);
     expect(reloaded?.content).toBe('带完整元数据的记忆正文');
     await store.close();

@@ -116,8 +116,7 @@ const MEMORY_TOOLS: Tool[] = [
   },
   {
     name: 'memory_delete',
-    description:
-      '按 ID 物理删除一条记忆（不可恢复；用于清理过期/错误记忆）。',
+    description: '按 ID 物理删除一条记忆（不可恢复；用于清理过期/错误记忆）。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -269,9 +268,7 @@ export interface ParsedMemoryUpdateArgs {
 export function parseMemoryUpdateArgs(args: unknown): ParsedMemoryUpdateArgs {
   const id = parseMemoryIdArg(args, 'memory_update');
   const raw =
-    args && typeof args === 'object'
-      ? (args as Record<string, unknown>)
-      : {};
+    args && typeof args === 'object' ? (args as Record<string, unknown>) : {};
   let content: string | undefined;
   if (raw.content !== undefined) {
     if (typeof raw.content !== 'string' || !raw.content.trim()) {
@@ -314,9 +311,7 @@ export interface ParsedMemoryListArgs {
 /** 解析 memory_list 参数（GitHub #486）：limit clamp 1..100、offset>=0 */
 export function parseMemoryListArgs(args: unknown): ParsedMemoryListArgs {
   const raw =
-    args && typeof args === 'object'
-      ? (args as Record<string, unknown>)
-      : {};
+    args && typeof args === 'object' ? (args as Record<string, unknown>) : {};
   const rawLimit =
     typeof raw.limit === 'number' && Number.isFinite(raw.limit)
       ? Math.floor(raw.limit)
@@ -332,9 +327,7 @@ export function parseMemoryListArgs(args: unknown): ParsedMemoryListArgs {
       ? raw.type.trim()
       : undefined;
   const tag =
-    typeof raw.tag === 'string' && raw.tag.trim()
-      ? raw.tag.trim()
-      : undefined;
+    typeof raw.tag === 'string' && raw.tag.trim() ? raw.tag.trim() : undefined;
   return {
     limit,
     offset,
@@ -513,9 +506,7 @@ export function parseMemorySearchArgs(
   allowedScopes: readonly McpMemorySearchScope[] = ALL_MCP_MEMORY_SCOPES
 ): ParsedMemorySearchArgs {
   const raw =
-    args && typeof args === 'object'
-      ? (args as Record<string, unknown>)
-      : {};
+    args && typeof args === 'object' ? (args as Record<string, unknown>) : {};
   const query = typeof raw.query === 'string' ? raw.query.trim() : '';
   if (!query) {
     throw new Error('memory_search 需要字符串参数 query');
@@ -535,9 +526,7 @@ export function parseMemorySearchArgs(
     );
   }
   const limit =
-    typeof raw.limit === 'number' &&
-    Number.isFinite(raw.limit) &&
-    raw.limit > 0
+    typeof raw.limit === 'number' && Number.isFinite(raw.limit) && raw.limit > 0
       ? Math.floor(raw.limit)
       : undefined;
   const sessionId =
@@ -813,9 +802,7 @@ export async function startMemoryMCPServer(): Promise<void> {
             const all = await memoryManager.getAllMemories();
             const payload = buildMemoryListPayload(all, parsed);
             return {
-              content: [
-                { type: 'text', text: formatMemoryListText(payload) },
-              ],
+              content: [{ type: 'text', text: formatMemoryListText(payload) }],
             };
           }
 
@@ -827,14 +814,17 @@ export async function startMemoryMCPServer(): Promise<void> {
             // P1-2（2026-11-25）：与 `recall_memory` 共用同一检索实现
             const { searchMemory } =
               await import('@modules/tools/memorySearchService.js');
-            const { hits, scope: effectiveScope, fallbackReasons } =
-              await searchMemory({
-                scope: parsed.scope,
-                query: parsed.query,
-                ...(parsed.limit !== undefined ? { limit: parsed.limit } : {}),
-                ...(parsed.sessionId ? { sessionId: parsed.sessionId } : {}),
-                ...(parsed.type ? { type: parsed.type } : {}),
-              });
+            const {
+              hits,
+              scope: effectiveScope,
+              fallbackReasons,
+            } = await searchMemory({
+              scope: parsed.scope,
+              query: parsed.query,
+              ...(parsed.limit !== undefined ? { limit: parsed.limit } : {}),
+              ...(parsed.sessionId ? { sessionId: parsed.sessionId } : {}),
+              ...(parsed.type ? { type: parsed.type } : {}),
+            });
             const results = hits.map((hit) => ({
               id: hit.id ?? '',
               content: hit.content,

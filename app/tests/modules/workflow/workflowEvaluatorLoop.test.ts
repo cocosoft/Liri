@@ -266,8 +266,11 @@ describe('workflow evaluator-optimizer loop', () => {
   });
 
   it('Provider evaluateStep 也可作为评估器实现（无需注入 options.evaluator）', async () => {
-    const seen: Array<{ iteration: number; output: unknown; feedback?: string }> =
-      [];
+    const seen: Array<{
+      iteration: number;
+      output: unknown;
+      feedback?: string;
+    }> = [];
     let genCalls = 0;
     const provider: WorkflowProvider = {
       providerId: 'test:evaluator-loop',

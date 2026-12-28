@@ -77,7 +77,12 @@ describe('applyMMR（#104）', () => {
     restores.push(patchEmbeddingManager(fakeManager));
 
     const results = makeResults(4);
-    const selected = await MemoryRetrieverImpl.applyMMR(results, [1, 0], 0.5, 3);
+    const selected = await MemoryRetrieverImpl.applyMMR(
+      results,
+      [1, 0],
+      0.5,
+      3
+    );
 
     expect(selected).toHaveLength(3);
     // 4 条候选最多各嵌入一次（旧实现按 候选×已选 反复嵌入）

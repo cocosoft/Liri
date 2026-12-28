@@ -33,7 +33,9 @@ describe('#1619 任务类别 → 专用预设（含工具面/模型覆盖/提示
     }
     const narrowed = ROUTE_TASK_CATEGORIES.map((c) =>
       resolveRouteTaskPreset(c)
-    ).filter((p) => Array.isArray(p.toolAllowlist) && p.toolAllowlist.length > 0);
+    ).filter(
+      (p) => Array.isArray(p.toolAllowlist) && p.toolAllowlist.length > 0
+    );
     expect(narrowed.length).toBeGreaterThan(0);
     expect(
       ROUTE_TASK_CATEGORIES.some(
@@ -41,7 +43,9 @@ describe('#1619 任务类别 → 专用预设（含工具面/模型覆盖/提示
       )
     ).toBe(true);
     expect(ROUTE_TASK_PRESETS.research.toolAllowlist).toContain('file_read');
-    expect(ROUTE_TASK_PRESETS.research.toolAllowlist).not.toContain('file_write');
+    expect(ROUTE_TASK_PRESETS.research.toolAllowlist).not.toContain(
+      'file_write'
+    );
   });
 
   it('工具面收窄只做减法：白名单外工具被裁掉，不会扩大父级工具池', () => {
@@ -71,7 +75,9 @@ describe('#1619 任务类别 → 专用预设（含工具面/模型覆盖/提示
     expect(preset?.presetId).toBe('research');
     expect(preset?.promptFragment.trim().length).toBeGreaterThan(0);
     expect(preset?.toolAllowlist).toContain('file_read');
-    expect(resolveRouteTaskPresetForSubagentType('unknown-role')).toBeUndefined();
+    expect(
+      resolveRouteTaskPresetForSubagentType('unknown-role')
+    ).toBeUndefined();
   });
 
   it('文本归类确定性（research/coding/agent/general）', () => {
@@ -197,9 +203,8 @@ describe('#1619 模式目录诚实性与决策矩阵', () => {
 
 describe('#1619 路由遥测与取数', () => {
   it('详细遥测聚合成本/延迟/成功/门禁/用户纠偏与预设维度', async () => {
-    const { summarizeRouteDecisionOutcomes } = await import(
-      '../../src/tasks/evolution/routeDecisionStats'
-    );
+    const { summarizeRouteDecisionOutcomes } =
+      await import('../../src/tasks/evolution/routeDecisionStats');
     const events = [
       {
         type: 'route/decision',

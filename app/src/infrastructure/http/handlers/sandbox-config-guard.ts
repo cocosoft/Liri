@@ -44,9 +44,16 @@ export interface LandlockConfigView {
 }
 
 /** 允许经本接口写入的字段（未知字段一律拒绝，防拼写错误静默落盘） */
-const BOOLEAN_FIELDS = ['enabled', 'bashEnabled', 'failClosed'] as const;
+const SANDBOX_CONFIG_BOOLEAN_FIELDS = [
+  'enabled',
+  'bashEnabled',
+  'failClosed',
+] as const;
 const PATH_LIST_FIELD = 'bashExtraWritablePaths';
-const ALLOWED_FIELDS = new Set<string>([...BOOLEAN_FIELDS, PATH_LIST_FIELD]);
+const ALLOWED_FIELDS = new Set<string>([
+  ...SANDBOX_CONFIG_BOOLEAN_FIELDS,
+  PATH_LIST_FIELD,
+]);
 
 /** 额外可写路径条数上限（配置防膨胀；够覆盖正常"漏声明路径"场景） */
 export const MAX_EXTRA_WRITABLE_PATHS = 50;
@@ -163,7 +170,7 @@ export function applyLandlockConfigPatch(input: {
   }
 
   const next: LandlockConfigView = { ...current };
-  for (const field of BOOLEAN_FIELDS) {
+  for (const field of SANDBOX_CONFIG_BOOLEAN_FIELDS) {
     if (!(field in record)) continue;
     const value = record[field];
     if (typeof value !== 'boolean') {

@@ -27,6 +27,10 @@ import {
 import { yieldBatchToUserTurn } from './executeRoundGuards.js';
 // P2-3（2026-12-07）：大产物写入策略（与 PDL 步骤提示词共用同一事实源）
 import { LARGE_ARTIFACT_WRITE_RULE } from './stepPromptAssembly.js';
+import {
+  PREDECESSOR_RESULT_MAX_CHARS,
+  TASK_MESSAGE_MAX_CHARS,
+} from './stepExecutionSupport.js';
 import { isAbsolute, resolve } from 'node:path';
 // #28（2026-10-30）：任务回写内容只取可读字段（工具结果契约类型，避免裸字面量）
 import type { ToolResult } from '@openliri/infra/utils/toolContract';
@@ -132,7 +136,7 @@ const logger = getLogger('tasks:longRunning');
  * 静默截断（真机 `session_mxbt7dyl9a56812e89`：8 条消息恰好 500 字，结尾断在代码块中间，
  * 用户看不到结论）。
  */
-export const TASK_MESSAGE_MAX_CHARS = 500;
+export { TASK_MESSAGE_MAX_CHARS } from './stepExecutionSupport.js';
 
 /** 任务回写正文：可读化 + 头尾保留裁剪（结尾结论不丢，截断可感知） */
 export function summarizeTaskMessageContent(content: unknown): string {
@@ -248,7 +252,7 @@ interface StepExecutionStats {
 }
 
 /** 前序步骤产出注入的字符上限（与目标门评估同口径，防单步执行记录撑爆 prompt） */
-const PREDECESSOR_RESULT_MAX_CHARS = 4000;
+export { PREDECESSOR_RESULT_MAX_CHARS } from './stepExecutionSupport.js';
 
 /** `dependsOn` 前驱的事实投影（只取既有字段，不做推断） */
 export interface PredecessorStepFacts {
@@ -813,8 +817,7 @@ export async function executeSingleStep(
                         metadata: {
                           permissionDeny: auth.denyInfo,
                           errorCode:
-                            auth.denyInfo.code ??
-                            'TOOL_PERMISSION_DENIED',
+                            auth.denyInfo.code ?? 'TOOL_PERMISSION_DENIED',
                         },
                       }
                     : {}),
@@ -1515,12 +1518,15 @@ async function runAuthorizedToolCall(args: {
       ? validateToolOutputShape(tool, toolResult)
       : null;
   if (outputSchemaError) {
-    logger.warn('[orchestrator] 工具出参不符合 outputSchema 声明（fail-closed）', {
-      taskId: deps.taskId,
-      toolName: tc.name,
-      toolCallId: tc.id,
-      error: outputSchemaError,
-    });
+    logger.warn(
+      '[orchestrator] 工具出参不符合 outputSchema 声明（fail-closed）',
+      {
+        taskId: deps.taskId,
+        toolName: tc.name,
+        toolCallId: tc.id,
+        error: outputSchemaError,
+      }
+    );
     toolResult = buildOutputSchemaFailureResult(
       tc.name,
       outputSchemaError,

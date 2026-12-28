@@ -134,9 +134,7 @@ describe('管理面鉴权（issue #131）', () => {
     );
 
     expect(
-      checkAdminRequest(
-        headersReq({ authorization: `Bearer ${adminKey}` })
-      )
+      checkAdminRequest(headersReq({ authorization: `Bearer ${adminKey}` }))
     ).toBe('ok');
     expect(checkAdminRequest(headersReq({ 'x-api-key': adminKey }))).toBe('ok');
 

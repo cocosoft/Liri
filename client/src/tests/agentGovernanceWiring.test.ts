@@ -60,7 +60,7 @@ describe("Agent 治理接线守卫", () => {
       "utf-8",
     );
     expect(page).toContain("encodeURIComponent(editingId)");
-    expect(page).toContain("encodeURIComponent(deleteTarget.agentId)");
+    expect(page).toContain("encodeURIComponent(target.agentId)");
     expect(page).toContain("encodeURIComponent(role.agentId)");
   });
 });

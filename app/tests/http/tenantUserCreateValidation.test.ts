@@ -60,11 +60,7 @@ function makeRawReq(raw: string): http.IncomingMessage {
 
 async function createTenantUser(payload: unknown) {
   const { res, read } = createRes();
-  await handleCreateTenantUser(
-    makeReq(payload),
-    res,
-    'acme'
-  );
+  await handleCreateTenantUser(makeReq(payload), res, 'acme');
   return read();
 }
 

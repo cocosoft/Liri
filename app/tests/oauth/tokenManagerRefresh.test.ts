@@ -18,9 +18,7 @@ function installFakeStorage(manager: TokenManager): void {
     deleteAllTokens: async () => {},
     listKeys: async () => [],
   };
-  (
-    manager as unknown as { storage: typeof fakeStorage }
-  ).storage = fakeStorage;
+  (manager as unknown as { storage: typeof fakeStorage }).storage = fakeStorage;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -62,9 +60,7 @@ describe('TokenManager 自动刷新回调（issue #116）', () => {
     await sleep(120);
 
     expect(calls).toBe(1);
-    expect(manager.getCachedToken('p-refresh')?.accessToken).toBe(
-      'new-access'
-    );
+    expect(manager.getCachedToken('p-refresh')?.accessToken).toBe('new-access');
   });
 
   it('未注册刷新回调时不调度空转任务', async () => {

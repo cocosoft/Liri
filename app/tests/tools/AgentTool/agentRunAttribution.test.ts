@@ -247,7 +247,9 @@ describe('AgentRunStore：失败归因落盘与回读（schema v3）', () => {
         ],
       })
     );
-    expect((await store.getRun('run-bad-candidate'))?.attribution).toBeUndefined();
+    expect(
+      (await store.getRun('run-bad-candidate'))?.attribution
+    ).toBeUndefined();
 
     store.close();
   });

@@ -2,12 +2,7 @@
  * MemoryWatcher.rescan 变更汇总：modified/deleted 各一条，不把删除文件报 added。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  mkdtempSync,
-  rmSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MemoryWatcher } from '@openliri/infra/memory/scanners/MemoryWatcher';

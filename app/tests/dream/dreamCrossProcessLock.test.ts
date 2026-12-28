@@ -2,11 +2,7 @@
  * GitHub #658：ColdStorage 与 dreamResume 路径跨进程写锁。
  */
 import { afterEach, describe, expect, it } from 'bun:test';
-import {
-  existsSync,
-  mkdtempSync,
-  rmSync,
-} from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ColdStorage } from '@modules/dream/ColdStorage';

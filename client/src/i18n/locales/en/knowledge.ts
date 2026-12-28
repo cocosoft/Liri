@@ -892,6 +892,7 @@ const enKnowledge = {
   },
   logs: {
     exportFailed: "Export failed",
+    routeDecisionTitle: "Route decision: {{mode}}",
     title: "Log Viewer",
     level: "Level",
     module: "Module",

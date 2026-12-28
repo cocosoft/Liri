@@ -47,7 +47,9 @@ describe('frontmatter tags 归一化（#946）', () => {
     );
 
     const store = new MemoryStoreImpl(memoryDir);
-    expect((await store.readMemory('scalar'))?.metadata.tags).toEqual(['single']);
+    expect((await store.readMemory('scalar'))?.metadata.tags).toEqual([
+      'single',
+    ]);
     expect((await store.readMemory('numeric'))?.metadata.tags).toEqual([]);
 
     const managerImportPath = join(root, 'import.md');
@@ -57,12 +59,15 @@ describe('frontmatter tags 归一化（#946）', () => {
       'utf-8'
     );
     await store.importMemoryFromMarkdown(managerImportPath);
-    expect((await store.readMemory('imported'))?.metadata.tags).toEqual(['single']);
-
-    const scanner = new MemoryScannerImpl();
-    expect((await scanner.parseMemoryFile(join(memoryDir, 'global', 'scalar.md')))?.metadata.tags).toEqual([
+    expect((await store.readMemory('imported'))?.metadata.tags).toEqual([
       'single',
     ]);
+
+    const scanner = new MemoryScannerImpl();
+    expect(
+      (await scanner.parseMemoryFile(join(memoryDir, 'global', 'scalar.md')))
+        ?.metadata.tags
+    ).toEqual(['single']);
 
     const teamDir = join(root, 'team');
     mkdirSync(teamDir, { recursive: true });

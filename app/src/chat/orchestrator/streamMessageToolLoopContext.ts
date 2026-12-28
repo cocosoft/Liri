@@ -220,10 +220,8 @@ export function buildToolLoopContext(
     // P0-2（#1817）：模型请求压缩的提交/落盘端口（与 host 同源）
     ...(host.replaceSessionMessages
       ? {
-          replaceSessionMessages: (
-            sid: string,
-            messages: readonly unknown[]
-          ) => host.replaceSessionMessages!(sid, messages),
+          replaceSessionMessages: (sid: string, messages: readonly unknown[]) =>
+            host.replaceSessionMessages!(sid, messages),
         }
       : {}),
     persistSessionMetadata: (session) => host.persistSessionMetadata(session),

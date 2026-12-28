@@ -343,6 +343,7 @@ export async function runWorkflowScheduler(
     // 1.8) 有界循环（#1620）：until 成立即完成；耗尽 ⇒ 失败（WORKFLOW_LOOP_EXHAUSTED）
     if (step.loop) {
       const maxIterations = step.loop.maxIterations;
+      const loopStartedAt = Date.now();
       let totalAttempts = 0;
       for (let iteration = 1; iteration <= maxIterations; iteration++) {
         const res = await invokeWithPolicy(
@@ -405,6 +406,28 @@ export async function runWorkflowScheduler(
           status.set(step.id, 'completed');
           completedSteps.push(step.id);
           reportEnd(step, 'completed', { attempts: totalAttempts });
+          return;
+        }
+        if (
+          step.loop.maxDurationMs !== undefined &&
+          Date.now() - loopStartedAt >= step.loop.maxDurationMs
+        ) {
+          delete outputs[step.id];
+          const elapsed = Date.now() - loopStartedAt;
+          const reason =
+            `步骤 ${step.id}(${step.tool}) 循环预算耗尽(WORKFLOW_LOOP_BUDGET_EXHAUSTED): ` +
+            `已耗时 ${elapsed}ms 达到 maxDurationMs=${step.loop.maxDurationMs}ms`;
+          status.set(step.id, 'failed');
+          failedSteps.push(step.id);
+          failureMessages.push(reason);
+          reportEnd(step, 'failed', {
+            error: reason,
+            attempts: totalAttempts,
+          });
+          if (step.onError !== 'continue') {
+            hardFailure = true;
+            localAbort.abort();
+          }
           return;
         }
       }

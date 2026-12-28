@@ -205,13 +205,25 @@ export function validateWorkflowTemplateSteps(
         ) {
           errors.push(`${prefix}.loop.maxIterations 必须是 >=1 的整数`);
         }
+        if (
+          raw.loop.maxDurationMs !== undefined &&
+          (typeof raw.loop.maxDurationMs !== 'number' ||
+            !Number.isFinite(raw.loop.maxDurationMs) ||
+            raw.loop.maxDurationMs <= 0)
+        ) {
+          errors.push(`${prefix}.loop.maxDurationMs 必须是正数`);
+        }
         if (raw.loop.until === undefined) {
           errors.push(`${prefix}.loop.until 必须存在`);
         } else {
           validateConditionField(prefix, 'loop.until', raw.loop.until, errors);
         }
         for (const key of Object.keys(raw.loop)) {
-          if (key !== 'maxIterations' && key !== 'until') {
+          if (
+            key !== 'maxIterations' &&
+            key !== 'maxDurationMs' &&
+            key !== 'until'
+          ) {
             errors.push(`${prefix}.loop 含未知字段: ${key}`);
           }
         }

@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   findSessionAttachmentOwners: vi.fn(),
   removeSessionAttachment: vi.fn(),
   updateSessionMeta: vi.fn(),
+  updateSection: vi.fn(),
   revertSessionToTurn: vi.fn(),
   createSideChatSession: vi.fn(),
   archive: vi.fn(),
@@ -46,7 +47,7 @@ vi.mock("../services/sessionService", () => ({
     removeSessionAttachment: mocks.removeSessionAttachment,
     updateSessionMeta: mocks.updateSessionMeta,
     revertSessionToTurn: mocks.revertSessionToTurn,
-    updateSection: vi.fn(),
+    updateSection: mocks.updateSection,
     createSideChatSession: mocks.createSideChatSession,
     archive: mocks.archive,
     rename: mocks.rename,
@@ -433,6 +434,16 @@ describe("SessionOrganizationPanel 线程附件", () => {
     } finally {
       onSpy.mockRestore();
     }
+  });
+
+  it("Issue #1770 保存分区失败时在面板展示错误信息", async () => {
+    mocks.updateSection.mockRejectedValueOnce(new Error("分区保存失败"));
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    const input = await screen.findByPlaceholderText("分区名称（留空清除）");
+    fireEvent.change(input, { target: { value: "新分区" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await screen.findByText("分区保存失败");
+    expect(mocks.updateSection).toHaveBeenCalled();
   });
 
   it("支持修改自动续跑策略", async () => {

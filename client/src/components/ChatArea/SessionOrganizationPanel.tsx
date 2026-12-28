@@ -763,6 +763,11 @@ export default function SessionOrganizationPanel({
         }
         setSectionError("会话元数据已被其他窗口修改，已刷新，请重试");
       } else {
+        setSectionError(
+          err instanceof Error && err.message.trim()
+            ? err.message
+            : "保存分区失败",
+        );
         handleClientError(
           err,
           { module: "ui:session-organization", action: "updateSection" },

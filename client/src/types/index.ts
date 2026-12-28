@@ -8,6 +8,8 @@ export { isApiResponse, unwrapApiResponse } from "./system";
 export type {
   Session,
   SessionStatus,
+  PlanArtifact,
+  PlanArtifactStatus,
   WorkMode,
   AutonomyMode,
   ApprovalMode,

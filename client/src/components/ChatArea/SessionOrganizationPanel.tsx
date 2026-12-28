@@ -874,6 +874,7 @@ export default function SessionOrganizationPanel({
       const material = await resolveTitleRefreshMaterial({
         sessionId,
         activeSessionId: useSessionStore.getState().currentSession?.id,
+        activeHasOlder: useChatStore.getState().hasOlder === true,
         activeMessages: useChatStore.getState().messages,
         fetchMessages: sessionService.getMessages,
       });

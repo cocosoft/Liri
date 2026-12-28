@@ -35,6 +35,8 @@ function plainText(content: unknown): string {
 export interface ResolveTitleRefreshMaterialInput {
   sessionId: string;
   activeSessionId?: string | null;
+  /** 2026-12-28 Issue #1735：活跃会话仍有未加载更早分页时强制全量拉取 */
+  activeHasOlder?: boolean;
   activeMessages: readonly SessionTitleMessageLike[];
   fetchMessages: (
     sessionId: string
@@ -49,7 +51,8 @@ export async function resolveTitleRefreshMaterial(
   input: ResolveTitleRefreshMaterialInput
 ): Promise<SessionTitleMaterial> {
   const messages =
-    input.activeSessionId === input.sessionId
+    input.activeSessionId === input.sessionId &&
+    input.activeHasOlder !== true
       ? input.activeMessages
       : await input.fetchMessages(input.sessionId);
   return buildTitleRefreshMaterial(messages);

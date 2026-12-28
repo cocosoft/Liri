@@ -4,6 +4,8 @@
 import { statSync } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
 const logger = getLogger('tasks:pdcaBridge');
 // ─── 表名（新增表；`app.db` 无同名表，见 spec §3.1 冲突前置校验） ───
 export const PDCA_CHECKPOINT_TABLE = 'pdca_checkpoints';

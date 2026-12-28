@@ -26,11 +26,10 @@ import {
 export type { PdcaPhase };
 export { PDCA_TERMINAL_PHASES } from '@modules/tasks/phases';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 const logger = getLogger('tasks:pdcaBridge');
 
 import {
+  DAY_MS,
   fileMtimeIso,
   intOrNull,
   jsonOrNull,

@@ -67,6 +67,8 @@ const zhMisc = {
     filterSystem: "系统",
     typeFilterPlaceholder: "事件类型筛选…",
     locateMessage: "定位到消息",
+    locateMessageNotLoaded:
+      "目标消息不在当前加载范围，请先向上加载更多历史消息",
     sessionLog: "会话日志",
     sessionLogDesc:
       "展示 AI 的思考过程、工具调用与系统事件，是 AI 背后做了什么的时间轴记录。",

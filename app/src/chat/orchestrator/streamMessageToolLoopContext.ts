@@ -217,6 +217,29 @@ export function buildToolLoopContext(
         sid,
         ev as Parameters<ChatOrchestratorHost['appendStreamEvent']>[1]
       ),
+    // P0-2（#1817）：模型请求压缩的提交/落盘端口（与 host 同源）
+    ...(host.replaceSessionMessages
+      ? {
+          replaceSessionMessages: (
+            sid: string,
+            messages: readonly unknown[]
+          ) => host.replaceSessionMessages!(sid, messages),
+        }
+      : {}),
+    persistSessionMetadata: (session) => host.persistSessionMetadata(session),
+    memoryManager: host.memoryManager,
+    ...(host.rollupSessionSummaryToLongTerm
+      ? {
+          rollupSessionSummaryToLongTerm: (input: {
+            sessionId: string;
+            content: string;
+            keywords?: string[];
+            compactedRange?: { startSeq: number; endSeq: number };
+            sourceEventSeqs?: number[];
+            summarySeq?: number;
+          }) => host.rollupSessionSummaryToLongTerm!(input),
+        }
+      : {}),
     // A 缺口修复（2026-09-02，P3-7f 基准）：工具轮正文聚合缓冲透传——
     // 与主回复流共用同一 text-batch 缓冲，工具轮 text chunk 不再逐条落盘
     bufferTextChunk: (sid: string, messageId: string, content: string) =>

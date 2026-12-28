@@ -65,6 +65,7 @@ import { captureMaxIterationsSummary } from './maxIterationsSummary';
 import type { GoalTurnReason } from '@modules/tasks';
 import type { SteeringSource } from '@modules/session/types/eventPayloads';
 import type { ToolLoopContext } from './ToolLoopRunner.js';
+import type { CompactionCommitHost } from './orchestrator/compactionCommit.js';
 
 const logger = getLogger('chat:reactToolLoop');
 
@@ -204,6 +205,30 @@ export function buildPreReasoningDeps(
   host: ToolLoopHookHost
 ): AgentPreReasoningDeps {
   const { ctx } = host;
+  const appendStreamEvent = ctx.appendStreamEvent;
+  const compactionCommitHost: CompactionCommitHost | undefined =
+    appendStreamEvent
+      ? {
+          appendStreamEvent: (sid: string, event) =>
+            appendStreamEvent(
+              sid,
+              event as Parameters<typeof appendStreamEvent>[1]
+            ),
+          ...(ctx.replaceSessionMessages
+            ? { replaceSessionMessages: ctx.replaceSessionMessages }
+            : {}),
+          ...(ctx.persistSessionMetadata
+            ? { persistSessionMetadata: ctx.persistSessionMetadata }
+            : {}),
+          memoryManager: ctx.memoryManager ?? null,
+          ...(ctx.rollupSessionSummaryToLongTerm
+            ? {
+                rollupSessionSummaryToLongTerm:
+                  ctx.rollupSessionSummaryToLongTerm,
+              }
+            : {}),
+        }
+      : undefined;
   return {
     sessionId: ctx.session.id,
     loopState: host.loopState,
@@ -241,6 +266,9 @@ export function buildPreReasoningDeps(
     appendStreamEvent: ctx.appendStreamEvent,
     // P0-1（issue #1816）：计量表耗时以循环起点为准
     startedAt: host.startedAt,
+    // P0-2（issue #1817）：模型主动压缩的提交宿主 / 落盘前 flush
+    compactionCommitHost,
+    flushPendingPersists: ctx.flushPendingPersists,
     consts: {
       convergeWindow: host.consts.convergeWindow,
       layerCompactBackoffCapMs: host.consts.layerCompactBackoffCapMs,

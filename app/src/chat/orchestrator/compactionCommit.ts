@@ -223,6 +223,8 @@ export async function commitCompactionToSession(params: {
   summaryEnvelope?: unknown;
   /** 任务投影已就绪时传入；当前压缩上游尚未统一产出，先保留接线口 */
   taskState?: ContinuationSummary;
+  /** P0-2（#1817）：压缩触发来源（仅模型主动请求时传 `'model'`；写进 context/compaction 事件） */
+  requestedBy?: 'model';
 }): Promise<CompactionCommitResult> {
   const { host, session } = params;
   const beforeTokens = estimateMessagesTokens(params.beforeMessages as never);
@@ -310,6 +312,9 @@ export async function commitCompactionToSession(params: {
             beforeTokens,
             afterTokens,
             summaryEnvelope: params.summaryEnvelope as never,
+            ...(params.requestedBy !== undefined
+              ? { requestedBy: params.requestedBy }
+              : {}),
           }),
         });
         if (!appendResult.ok) {

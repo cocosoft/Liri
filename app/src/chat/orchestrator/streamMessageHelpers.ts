@@ -118,6 +118,8 @@ export function buildCompactionDoneData(params: {
   afterTokens: number;
   /** 摘要调用信封 —— 仅 Tier3 摘要路径产出 ⇒ 有值才写键 */
   summaryEnvelope?: LiriEventMap['context/compaction']['summaryEnvelope'];
+  /** P0-2（#1817）：触发来源（仅模型主动请求时写 `'model'`；有值才写键） */
+  requestedBy?: LiriEventMap['context/compaction']['requestedBy'];
 }): LiriEventMap['context/compaction'] {
   return {
     phase: 'done',
@@ -131,6 +133,9 @@ export function buildCompactionDoneData(params: {
     afterTokens: params.afterTokens,
     ...(params.summaryEnvelope !== undefined
       ? { summaryEnvelope: params.summaryEnvelope }
+      : {}),
+    ...(params.requestedBy !== undefined
+      ? { requestedBy: params.requestedBy }
       : {}),
   };
 }

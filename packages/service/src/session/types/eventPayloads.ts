@@ -468,6 +468,11 @@ export interface LiriEventMap {
       };
       structured: boolean;
     };
+    /**
+     * P0-2（2026-12-28 / issue #1817）：压缩触发来源（仅模型主动请求时写 `'model'`；
+     * 阈值自动压缩 / 手动 `/compact` 等缺省不写，保持既有事件形状不变）。
+     */
+    requestedBy?: "model";
   };
 
   /** 压缩后的摘要 */

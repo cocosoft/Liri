@@ -32,7 +32,7 @@
 | 面 | 总数 | core | community | experimental |
 |---|---:|---:|---:|---:|
 | 消息通道 | 27 | 16 | 10 | 1 |
-| 内建工具 | 82 | 67 | 15 | 0 |
+| 内建工具 | 83 | 72 | 11 | 0 |
 
 ## 消息通道
 
@@ -71,7 +71,7 @@
 | 标识 | 支持等级 | 专属测试证据 | 治理维度证据 |
 |---|---|---|---|
 | `agent` | core | `app/tests/agent/agentAssignment.test.ts`（测试文件名） | write · pass |
-| `agents_list` | core | `app/tests/tools/agentsListTool.test.ts`（测试文件名） | read · pass |
+| `agents_list` | core | `app/tests/tools/agentsListCapacityWeight.test.ts`（测试文件名） | read · pass |
 | `ask_user_question` | core | `app/tests/tools/ask-user-question.test.ts`（测试文件名） | discuss · pass |
 | `audio_play` | core | `app/tests/voice/audioPlayback.test.ts`（测试文件名） | read · pass |
 | `bash` | core | `app/tests/permission/bashPermissionInjection.test.ts`（测试文件名） | shell · pass |
@@ -80,13 +80,14 @@
 | `browser` | core | `app/tests/tools/browserSsrf.test.ts`（测试文件名） | external · pass |
 | `browser_vision` | core | `app/tests/tools/browserVisionTool.test.ts`（测试文件名） | external · pass |
 | `camera` | core | `app/tests/media/CameraTool.test.ts`（测试文件名） | external · pass |
-| `canvas` | core | `app/tests/tools/canvasTool.test.ts`（测试文件名） | write · pass |
+| `canvas` | core | `app/tests/tools/canvasCreateDimensions.test.ts`（测试文件名） | write · pass |
 | `channel` | core | `app/tests/channels/ChannelContract.test.ts`（测试文件名） | external · pass |
 | `clipboard` | community | —（无专属测试） | write · pass |
 | `code_analysis` | community | —（无专属测试） | read · pass |
 | `code_run` | core | `app/tests/tools/codeRunnerBunRuntime.test.ts`（测试文件名） | shell · pass |
 | `computer_use` | core | `app/tests/tools/computerUseGovernance.test.ts`（测试文件名） | external · pass |
 | `config` | core | `app/tests/config/ConfigLayers.test.ts`（测试文件名） | write · pass |
+| `context_compact` | core | `app/tests/chat/modelCompaction.test.ts`（实现类导入） | write · pass |
 | `create_project` | core | `app/tests/tools/createProjectIdentity.test.ts`（测试文件名） | write · pass |
 | `cron` | core | `app/tests/chronos/cron.test.ts`（测试文件名） | read · pass |
 | `doc_generate` | core | `app/tests/tools/docGenerateExportPdf.test.ts`（测试文件名） | write · pass |
@@ -98,29 +99,29 @@
 | `grep` | core | `app/tests/commands/grepArgsParity.test.ts`（测试文件名） | read · pass |
 | `http_probe` | core | `app/tests/tools/httpProbeTool.test.ts`（测试文件名） | read · pass |
 | `image` | core | `app/tests/chat/imagePathGuard.test.ts`（测试文件名） | write · pass |
-| `image_analysis` | core | `app/tests/tools/imageAnalysisEnvFailure.test.ts`（测试文件名） | read · pass |
-| `image_display` | community | —（无专属测试） | read · pass |
-| `image_generate` | community | —（无专属测试） | write · pass |
+| `image_analysis` | core | `app/tests/tools/imageAnalysisCompareUnknownDimensions.test.ts`（测试文件名） | read · pass |
+| `image_display` | core | `app/tests/tools/mediaDisplayProtocolRelativeUrl.test.ts`（实现类导入） | read · pass |
+| `image_generate` | core | `app/tests/tools/imageGenerateNValidation.test.ts`（测试文件名） | write · pass |
 | `image_svg_generate` | community | —（无专属测试） | write · pass |
 | `kanban` | core | `app/tests/http/kanbanActionHandlers.test.ts`（测试文件名） | write · pass |
 | `knowledge_delete` | core | `app/tests/knowledge/knowledgeLifecycleTools.test.ts`（实现类导入） | write · pass |
-| `knowledge_export` | core | `app/tests/tools/knowledgeExportBoundary.test.ts`（测试文件名） | write · pass |
-| `knowledge_import` | core | `app/tests/tools/knowledgeToolsApproval.test.ts`（实现类导入） | write · pass |
+| `knowledge_export` | core | `app/tests/knowledge/knowledgeExportBaseFilter.test.ts`（测试文件名） | write · pass |
+| `knowledge_import` | core | `app/tests/knowledge/knowledgeImportExtension.test.ts`（测试文件名） | write · pass |
 | `knowledge_restore` | core | `app/tests/knowledge/knowledgeLifecycleTools.test.ts`（实现类导入） | write · pass |
 | `knowledge_save` | core | `app/tests/tools/knowledgeSaveTool.test.ts`（测试文件名） | write · pass |
-| `knowledge_search` | core | `app/tests/tools/knowledgeSearchReadOnly.test.ts`（测试文件名） | read · pass |
+| `knowledge_search` | core | `app/tests/knowledge/knowledgeSearchFilterFetch.test.ts`（测试文件名） | read · pass |
 | `knowledge_snapshots` | core | `app/tests/knowledge/knowledgeLifecycleTools.test.ts`（实现类导入） | read · pass |
 | `knowledge_write` | core | `app/tests/tools/knowledgeToolsApproval.test.ts`（实现类导入） | write · pass |
 | `list_peers` | community | —（无专属测试） | read · pass |
 | `lsp` | core | `app/tests/tools/lspEnvHint.test.ts`（测试文件名） | write · pass |
-| `mcp_auth` | core | `app/tests/tools/mcpAuthTool.test.ts`（测试文件名） | external · pass |
+| `mcp_auth` | core | `app/tests/oauth/mcpAuthExpiredTokenCleanup.test.ts`（测试文件名） | external · pass |
 | `mcp_resource` | core | `app/tests/vfs/mcpResourcesDriver.test.ts`（测试文件名） | read · pass |
 | `mcp_tool` | core | `app/tests/mcp/mcpToolRegistrationPath.test.ts`（测试文件名） | external · pass |
 | `monitor` | core | `app/tests/http/monitoringLogsHandlers.test.ts`（测试文件名） | write · pass |
-| `music` | community | —（无专属测试） | write · pass |
-| `notebook` | core | `app/tests/http/notebookHandlers.security.test.ts`（测试文件名） | write · pass |
+| `music` | core | `app/tests/tools/musicToolDefaultOutputPaths.test.ts`（测试文件名） | write · pass |
+| `notebook` | core | `app/tests/http/notebookAuditConcurrency.test.ts`（测试文件名） | write · pass |
 | `pdf` | core | `app/tests/infra/pdfPageOperations.test.ts`（测试文件名） | read · pass |
-| `plan` | core | `app/tests/core/planDrivenLoop.test.ts`（测试文件名） | write · pass |
+| `plan` | core | `app/tests/chat/planModeWorkModeWiring.test.ts`（测试文件名） | write · pass |
 | `powershell` | core | `app/tests/tools/powerShellGateRegistry.test.ts`（测试文件名） | shell · pass |
 | `read_project_file` | core | `app/tests/tools/readProjectFile-directory.test.ts`（测试文件名） | read · pass |
 | `recall_memory` | core | `app/tests/tools/recallMemoryScope.test.ts`（测试文件名） | read · pass |
@@ -140,12 +141,12 @@
 | `todo_write` | core | `app/tests/tools/TodoWriteTool.normalize.test.ts`（测试文件名） | write · pass |
 | `tool_search` | core | `app/tests/tools/toolSearchCoverage.test.ts`（测试文件名） | read · pass |
 | `trace_recording` | core | `app/tests/integration/trace-recording.test.ts`（测试文件名） | read · pass |
-| `tts` | core | `app/tests/voice/ttsCacheBudget.test.ts`（测试文件名） | write · pass |
+| `tts` | core | `app/tests/tools/ttsConcurrencyGuard.test.ts`（测试文件名） | write · pass |
 | `tungsten` | community | —（无专属测试） | write · pass |
 | `vfs` | core | `app/tests/http/vfs-mounts.test.ts`（测试文件名） | write · pass |
 | `video` | core | `app/tests/http/videoMetadataDuration.test.ts`（测试文件名） | write · pass |
-| `video_analysis` | core | `app/tests/tools/videoAnalysisTool.test.ts`（测试文件名） | read · pass |
-| `video_display` | community | —（无专属测试） | read · pass |
+| `video_analysis` | core | `app/tests/tools/videoAnalysisModeValidation.test.ts`（测试文件名） | read · pass |
+| `video_display` | core | `app/tests/tools/mediaDisplayProtocolRelativeUrl.test.ts`（实现类导入） | read · pass |
 | `video_generate` | core | `app/tests/tools/VideoGenerateTool.test.ts`（测试文件名） | write · pass |
 | `voice_input` | core | `app/tests/voice/VoiceInputTool.test.ts`（测试文件名） | write · pass |
 | `web_fetch` | core | `app/tests/tools/webFetchFailureAttribution.test.ts`（测试文件名） | read · pass |

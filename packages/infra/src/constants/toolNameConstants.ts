@@ -45,6 +45,8 @@ export const TOOL_NAME_CONSTANTS = {
   code_run: 'code_run',
   computer_use: 'computer_use',
   config: 'config',
+  // 2026-12-28（P0-2 / issue #1817）：模型主动的受控上下文压缩入口
+  context_compact: 'context_compact',
   create_project: 'create_project',
   create_task_list: 'create_task_list',
   cron: 'cron',

@@ -99,6 +99,20 @@ export {
   buildContinuationSummary,
   validateCompactionCommit,
 } from './compactionInvariant';
+
+// P0-2（#1817）：模型主动压缩请求的进程内登记表
+export {
+  MODEL_COMPACTION_SUMMARY_MAX_CHARS,
+  MODEL_COMPACTION_FOCUS_MAX_CHARS,
+  MODEL_COMPACTION_REQUEST_TTL_MS,
+  registerModelCompactionRequest,
+  takeModelCompactionRequest,
+  peekModelCompactionRequest,
+  clearModelCompactionRequest,
+  clearAllModelCompactionRequestsForTest,
+  type ModelCompactionRequest,
+  type RegisterModelCompactionInput,
+} from './modelCompactionRequest';
 export type {
   CompactionCommitDecision,
   CompactionCommitInput,

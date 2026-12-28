@@ -20,8 +20,14 @@
 import type { ChatMessage } from '@modules/ai';
 import { configManager } from '@openliri/infra/config';
 import { isContextMeterEnabled } from '@openliri/infra/config/contextMeterSetting';
+import { isModelCompactionEnabled } from '@openliri/infra/config/modelCompactionSetting';
 import { resolveContextWindow } from '@openliri/infra/utils/ContextWindowResolver';
 import { compactionOrchestrator } from '@modules/context';
+import { takeModelCompactionRequest } from '@modules/compaction';
+import {
+  commitCompactionToSession,
+  type CompactionCommitHost,
+} from './orchestrator/compactionCommit.js';
 import { getMemoryPressureMonitor } from '@openliri/infra/monitoring';
 import { EXTERNAL_FETCH_TOOLS } from '@modules/query';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -149,6 +155,10 @@ export interface AgentPreReasoningDeps {
   appendStreamEvent?: AppendStreamEvent;
   /** P0-1（issue #1816）：本轮循环启动时间（ms；计量表耗时用；缺失则省略耗时段） */
   startedAt?: number;
+  /** P0-2（issue #1817）：模型请求压缩的提交宿主（缺失 ⇒ 不执行，避免事件/投影不一致） */
+  compactionCommitHost?: CompactionCommitHost;
+  /** P0-2（issue #1817）：执行前先 flush 已缓冲消息（确保 session.messages 含最新工具结果） */
+  flushPendingPersists?: () => Promise<void>;
 }
 
 /**
@@ -316,6 +326,135 @@ async function maybeInjectTurnMeter(
 }
 
 /**
+ * P0-2（2026-12-28 / issue #1817）：模型主动请求的受控压缩。
+ *
+ * 在工具批次收口后、下一轮 reason 前消费一次登记（`takeModelCompactionRequest`）：
+ * 复用 `compactionOrchestrator.compactSessionInBackground`（强制 trigger + 模型摘要）
+ * 与 `commitCompactionToSession`（事件化提交 `context/compaction{requestedBy:'model'}` +
+ * 投影/metadata 持久化），再同步请求侧消息。未生效 ⇒ 写 failed 事件留痕（不阻断循环）。
+ * 开关关闭 / 无提交宿主 ⇒ 不消费、不执行（避免静默半途改写）。
+ */
+async function maybeRunModelRequestedCompaction(
+  deps: AgentPreReasoningDeps
+): Promise<void> {
+  if (!isModelCompactionEnabled()) return;
+  const commitHost = deps.compactionCommitHost;
+  const session = deps.session;
+  if (!commitHost || !session) return;
+  const request = takeModelCompactionRequest(deps.sessionId);
+  if (!request) return;
+  try {
+    if (deps.flushPendingPersists) {
+      await deps.flushPendingPersists();
+    }
+  } catch {
+    // @ignore-catch — flush 失败仍尝试用当前 session.messages（CS03）
+  }
+  const model =
+    typeof deps.options?.model === 'string'
+      ? deps.options.model
+      : typeof session.metadata?.model === 'string'
+        ? session.metadata.model
+        : '';
+  const sessionMessages = (session.messages ?? []) as unknown as ChatMessage[];
+  if (sessionMessages.length === 0) return;
+  const rawInputTokens =
+    finiteNonNegative(
+      deps.estimateMessagesTokens(
+        session.messages as unknown as Record<string, unknown>[]
+      )
+    ) ?? 0;
+  const windowTokens =
+    finiteNonNegative(resolveContextWindow(model).tokens) ?? 0;
+
+  let applied = false;
+  try {
+    applied = await compactionOrchestrator.compactSessionInBackground(
+      () => session.messages as unknown as ChatMessage[],
+      (messages) => {
+        session.messages = messages as unknown as ChatSession['messages'];
+      },
+      {
+        model,
+        sessionId: session.id,
+        ...(request.focus ? { focus: request.focus } : {}),
+      },
+      {
+        preEvaluated: {
+          decision: 'trigger',
+          rawInputTokens,
+          uncalibratedTotal: rawInputTokens,
+          calibratedTotal: rawInputTokens,
+          estimateLowerBound: false,
+          maxTokens: windowTokens,
+          ratio: windowTokens > 0 ? rawInputTokens / windowTokens : 0,
+          reason: 'model_requested',
+        },
+        ...(request.summary !== undefined
+          ? { modelSummary: request.summary }
+          : {}),
+        commit: async (before, after, envelope) => {
+          const res = await commitCompactionToSession({
+            host: commitHost,
+            session,
+            beforeMessages: before,
+            afterMessages: after,
+            summaryEnvelope: envelope,
+            requestedBy: 'model',
+          });
+          return res.committed;
+        },
+      }
+    );
+  } catch (err) {
+    logger.warn('reactToolLoop:model_compaction_exception', {
+      sessionId: deps.sessionId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    applied = false;
+  }
+
+  if (applied) {
+    // 同步请求侧消息（模型摘要压缩把非 system 历史折叠为一条摘要消息）
+    const compacted = session.messages as unknown as Array<{
+      role?: unknown;
+      content?: unknown;
+    }>;
+    deps.loopState.messages = compacted.map((m) => ({
+      role: typeof m.role === 'string' ? m.role : 'user',
+      content: m.content ?? '',
+    }));
+    logger.info('reactToolLoop:model_compaction_applied', {
+      sessionId: deps.sessionId,
+      model,
+      messageCount: compacted.length,
+    });
+    return;
+  }
+
+  // 未生效（未缩减 / 压缩锁占用 / 反抖动冷却）：写 failed 事件如实留痕，不阻断循环
+  try {
+    await deps.appendStreamEvent?.(deps.sessionId, {
+      type: 'context/compaction',
+      schemaVersion: 1,
+      seq: 0,
+      time: Date.now(),
+      sessionId: deps.sessionId,
+      data: {
+        phase: 'failed',
+        requestedBy: 'model',
+        reason: 'no_effect',
+        message:
+          '模型请求的上下文压缩未生效（摘要未缩减上下文 / 压缩锁占用 / 反抖动冷却）',
+        beforeTokens: rawInputTokens,
+      },
+    });
+  } catch {
+    // @ignore-catch — 失败事件落盘失败不阻断工具循环（CS03）
+  }
+}
+
+/**
  * 骨架 hook：每轮 `reason` 前执行（P11 清理 → 动态上限 → 检查点 → 工具轮内压缩 → 预算收尾注入）。
  */
 export async function runBeforeReasoning(
@@ -429,6 +568,15 @@ export async function runBeforeReasoning(
   //    每轮 reason 前对齐主流程：① 评估 → 超限压缩 loopState.messages（本轮 LLM 输入）
   //    ② 发送前兜底截断（压缩不足/未触发时丢弃旧消息，确保输入 ≤ 窗口 - 输出预留）。
   let meterEval: { rawInputTokens?: number; maxTokens?: number } | undefined;
+  // P0-2（#1817）：模型主动请求的受控压缩——工具批次收口后、下一轮 reason 前执行
+  try {
+    await maybeRunModelRequestedCompaction(deps);
+  } catch (err) {
+    logger.warn('reactToolLoop:model_compaction_failed', {
+      sessionId: deps.sessionId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
   try {
     const session = deps.session;
     const model = (deps.options?.model as string | undefined) ?? '';

@@ -246,6 +246,8 @@ export interface LiriEventMap {
       hasToolCalls: boolean;
     }>;
     message?: string;
+    /** P0-2（2026-12-28 / issue #1817）：压缩触发来源（仅模型主动请求时写 `"model"`） */
+    requestedBy?: "model";
   };
   "context/summary": { summary: string; compactedSeqs: number[] };
   // 2026-10-08（架构治理 P1 · §1.6 红线审计修复）：steering 注入事件化（log-only）。

@@ -67,6 +67,8 @@ import type {
   CompactionSummaryEnvelope,
 } from './compactionOutcome';
 import { compactionLockStore } from './CompactionLockStore';
+// P0-2（#1817）：模型提供交接摘要时的确定性折叠（抽到独立 leaf，控制本文件行数）
+import { applyModelSummaryCompaction } from './modelSummaryCompaction';
 // G-05（2026-10-19）：剩余 USD 水位的**影子观察**（纯函数；不改压缩决策）
 import { evaluateUsdWaterlineShadow } from './usdWaterlineShadow';
 // 2026-10-21（外部建议 §三）：预算低水位 × Schema 熵 ⇒ 压缩升级（纯判定；默认关）
@@ -197,6 +199,8 @@ export interface CompactionContext {
   sessionId?: string;
   model: string;
   configOverride?: number;
+  /** P0-2（#1817）：模型请求压缩的可选关注点（系统生成摘要时追加到摘要指令） */
+  focus?: string;
 }
 
 /**
@@ -427,6 +431,13 @@ export class CompactionOrchestrator {
       tracker?: CompactionTrackerLike;
       /** B19 P1-A：本次决策所用窗口尺子（layer = 分层工作集窗口；缺省 model） */
       windowBasis?: 'layer' | 'model';
+      /**
+       * P0-2（#1817）：模型主动压缩时由模型提供的交接摘要正文。
+       *
+       * 提供时跳过 Tier1/2/3 与 LLM 折叠，直接把非 system 历史折叠为一条摘要消息
+       * （摘要仍须显著缩小上下文，否则 `applied:false`）；不提供则走既有压缩策略。
+       */
+      modelSummary?: string;
     }
   ): Promise<CompactionOutcome> {
     const windowBasis = options?.windowBasis ?? 'model';
@@ -763,6 +774,10 @@ export class CompactionOrchestrator {
         afterMessages: ChatMessage[],
         summaryEnvelope?: unknown
       ) => Promise<boolean>;
+      /** P0-2（#1817）：模型主动压缩的预评估决策（强制 trigger，绕过阈值） */
+      preEvaluated?: CompactionDecision;
+      /** P0-2（#1817）：模型主动压缩的交接摘要正文（缺省 ⇒ 系统摘要） */
+      modelSummary?: string;
     }
   ): Promise<boolean> {
     // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：**单飞**。
@@ -822,6 +837,8 @@ export class CompactionOrchestrator {
         afterMessages: ChatMessage[],
         summaryEnvelope?: unknown
       ) => Promise<boolean>;
+      preEvaluated?: CompactionDecision;
+      modelSummary?: string;
     }
   ): Promise<boolean> {
     // 浅拷贝快照：提交折叠区间需要"压缩前"的稳定顺序（对象本身只读）
@@ -838,7 +855,14 @@ export class CompactionOrchestrator {
       messageCount: snapshotCount,
       attempt,
     });
-    const result = await this.compact(getMessages(), ctx);
+    const result = await this.compact(getMessages(), ctx, {
+      ...(options?.preEvaluated
+        ? { preEvaluated: options.preEvaluated }
+        : {}),
+      ...(options?.modelSummary !== undefined
+        ? { modelSummary: options.modelSummary }
+        : {}),
+    });
     if (!result.applied) {
       // 排查日志：压缩未应用（决策 skip 或压缩未降体积）——区分"无需压缩"与"压缩失败"
       logger.debug('compaction:bg_no_effect — 压缩未应用', {
@@ -923,6 +947,8 @@ export class CompactionOrchestrator {
         afterMessages: ChatMessage[],
         summaryEnvelope?: unknown
       ) => Promise<boolean>;
+      preEvaluated?: CompactionDecision;
+      modelSummary?: string;
     }
   ): Promise<boolean> {
     if (attempt < COMPACTION_BG_CAS_MAX_RETRIES) {
@@ -959,6 +985,7 @@ export class CompactionOrchestrator {
     options?: {
       skipTier3Sync?: boolean;
       windowBasis?: 'layer' | 'model';
+      modelSummary?: string;
     }
   ): Promise<CompactionOutcome> {
     const windowBasis = options?.windowBasis ?? 'model';
@@ -995,7 +1022,22 @@ export class CompactionOrchestrator {
      */
     let tier3Failure: CompactionFailure | undefined;
 
-    if (decision.decision === 'warn') {
+    const modelSummary =
+      typeof options?.modelSummary === 'string' &&
+      options.modelSummary.trim().length > 0
+        ? options.modelSummary.trim()
+        : undefined;
+    if (modelSummary) {
+      // P0-2（#1817）：模型提供交接摘要 ⇒ 直接折叠（不经 Tier1/2/3，不调用 LLM）。
+      tier = 3;
+      triggerLabel = 'model_summary';
+      result = applyModelSummaryCompaction(messages, modelSummary);
+      logger.info('compaction:model_summary_applied', {
+        sessionId: ctx.sessionId,
+        applied: result.applied,
+        summaryChars: modelSummary.length,
+      });
+    } else if (decision.decision === 'warn') {
       // Warn 阶段：尝试 Tier 1 MicroCompaction
       tier = 1;
       triggerLabel = 'warn_micro';
@@ -1821,7 +1863,12 @@ export class CompactionOrchestrator {
         ...headMessages,
         ...batch,
         // 压缩指令收尾（作为最后 user 消息，与 deepseek-harness 的 COMPACTION_INSTRUCTION 一致）
-        { role: 'user', content: procs.COMPACTION_USER_PROMPT } as ChatMessage,
+        {
+          role: 'user',
+          content: ctx.focus
+            ? `${procs.COMPACTION_USER_PROMPT}\n\n额外关注：${ctx.focus}`
+            : procs.COMPACTION_USER_PROMPT,
+        } as ChatMessage,
       ]);
 
       const response = await aiService.generate(

@@ -3,7 +3,7 @@
   "locale": "zh-CN",
   "generatedBy": "app/scripts/export-tool-descriptions.ts",
   "counts": {
-    "tools": 82
+    "tools": 83
   },
   "descriptions": {
     "agent": "创建一个专用子代理来执行特定任务",
@@ -23,6 +23,7 @@
     "code_run": "在受限沙箱中执行 TypeScript 编排代码。代码不得包含任何 import/require 语句；能力通过全局 __liriRuntime API（callTool/readContext/writeOutput/emitEvent/done）提供。进程 cwd 是临时沙箱目录，访问项目文件请用 __liriRuntime.callTool('file_read'/'file_write', …)。完成时调用 __liriRuntime.done(result)。用于复杂的多步骤任务。",
     "computer_use": "Desktop automation tool supporting Windows, macOS and Linux. Supports screenshot, mouse control, keyboard input, clipboard access, and window/application management.",
     "config": "Manage application configuration",
+    "context_compact": "请求压缩当前会话的较早历史并交出一份结构化交接摘要（在下一轮推理前生效）。仅当上下文占用较高或需要整理历史时使用。需长期保留的事实先写入文件或 knowledge_save/笔记/todo_write，再把阶段结论交给本工具的 summary（建议包含：目标/约束/已完成/进行中/阻塞/关键决策/下一步/关键上下文）。不传 summary 则由系统生成摘要。",
     "create_project": "创建一个新项目，用于跟踪复杂任务。当用户明确表达\"创建项目/管理任务/追踪进度\"意图时调用。",
     "cron": "定时任务统一入口（op 分派）：op=\"create\" 新建任务；op=\"list\" 列出任务；op=\"view\" 查看详情；op=\"edit\" 修改任务（可带 expected_updated_at 乐观并发）；op=\"stop\" 暂停或恢复（需 action=pause|resume）；op=\"delete\" 删除任务；op=\"run\" 立即执行（不移动原计划）。省略 op 时按只读的 list 处理。 Only create or modify scheduled tasks at the user's explicit request; prior explicit user authorization for the running scheduled task remains valid.",
     "doc_generate": "创建并填充 Office 文档（.docx/.xlsx/.pptx）或 HTML 页面（.html）。当用户要求\"创建文档\"、\"生成周报\"、\"写一份会议纪要\"、\"导出为 docx\"、\"导出为 html\"时必须调用此工具。传入 Markdown 格式的内容（标题 # ## ###、列表 -、段落、表格 |），自动生成格式化的文档。内容已存在于本地文件时（如用户给的 html/md/txt 文档），必须优先传 content_file 路径而非复述长内容，工具直接从文件读取，避免长内容截断与巨量 token 消耗。type 参数默认 docx；template 可为内置模板（weekly-report / meeting-minutes / tech-design / prd）或已安装的远程模板名。注意：产物落在**全局输出目录**（~/.pyapp/output/），不属于任何项目、不会登记到「成果」面板；若该文档须归入某项目的交付物，请改用 write_project_file 写入该项目 output/。",
@@ -56,7 +57,7 @@
     "music": "Edit and manipulate audio/music files. Supports format conversion, metadata info, trimming, and volume adjustment.",
     "notebook": "Notebook工具，支持创建、编辑和执行混合代码和文档",
     "pdf": "Generate simple PDF documents from text content, or convert a local file directly to PDF, or edit/organize existing PDFs (merge / split / extract_pages / rotate / reorder / delete_pages / crop / insert_blank_page / insert_pages / watermark / page_numbers / set_metadata) with vector page copy. When the source content already exists on disk (e.g. a markdown/html/text file), you MUST pass content_file instead of reciting the full content — avoids output token explosion and long-content JSON truncation.Reading an existing PDF is NOT supported here: use file_read (auto-converted to Markdown) or media_pdf_extract instead.注意：产物落在全局输出目录（~/.pyapp/output/），不属于任何项目、不会登记到「成果」面板；若该 PDF 须归入某项目的交付物，请改用 write_project_file 写入该项目 output/。",
-    "plan": "创建、管理和执行计划",
+    "plan": "创建、管理和执行计划；在 Plan 模式提交计划审阅请用 action=\"submit\" 并提供以 # 标题开头的 plan Markdown",
     "powershell": "Windows 执行 PowerShell。仅支持单条命令或单条管道；控制流（if/foreach/for/while/switch/try）、> 重定向、$()/反引号被拒。判断/循环拆成多条命令或用 Where-Object/Select-Object 管道。",
     "read_project_file": "读取项目文件夹中的文件内容。传入项目 ID 和相对路径，返回文件内容。仅允许读取项目 sandbox 内的文件。",
     "recall_memory": "查询记忆。默认（auto）有会话上下文时查当前会话、否则查全局长期记忆；可用 scope 显式选择 session/team/global/all（global 含梦境沉淀、PDCA 复盘等跨会话结论；team 为团队记忆）。需要回顾用户偏好/历史结论/项目沉淀时使用。",

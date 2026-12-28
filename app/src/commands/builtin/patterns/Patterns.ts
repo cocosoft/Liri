@@ -87,7 +87,7 @@ export function createPatternsCommand(deps: PatternsCommandDeps) {
           `  其中实际启用（applied）：${summary.appliedSessions}｜门控开启会话：${summary.gateEnabledSessions}`,
           `  研究分流命中会话：${summary.researchSessions}`,
           `  判据①：${summary.meetsGateThreshold ? '已达阈值' : `未达阈值（还差 ${PATTERN_DECISION_GATE_MIN_SESSIONS - summary.verifySessions}）`}`,
-          '注：仅统计**点了回复/命中意图**的会话；未命中不等于能力缺失（默认关门控见登记表 §2 #11）。',
+          '注：仅统计**点了回复/命中意图**的会话；未命中不等于能力缺失（SELF_VERIFY_PATTERN 自 2026-11-16 起默认开启，可回退；登记表 §2 #11）。',
         ].join('\n'),
         summary
       );

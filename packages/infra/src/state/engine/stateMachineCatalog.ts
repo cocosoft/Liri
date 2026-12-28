@@ -708,6 +708,34 @@ export const STATE_MACHINES: readonly StateMachineEntry[] = [
     },
     note: '运行结束 `running → scheduled` 走专用 `CronJobStore.finishJobRun`（不进通用转移表，避免 resumeJob 对运行中作业放行）；`completed` 为唯一终态（isTerminalCronState）。',
   },
+  {
+    id: 'planArtifact',
+    title: '计划审阅工件状态机（PlanArtifact）',
+    kind: 'persistent',
+    sourceFile: 'packages/infra/src/utils/contracts/planArtifact.ts',
+    states: ['pending_review', 'revision_requested', 'rejected', 'approved'],
+    verification: 'runtime-import',
+    verifyRef: {
+      module: 'packages/infra/src/utils/contracts/planArtifact.ts',
+      exportName: 'PLAN_ARTIFACT_STATUSES',
+      anchor: 'array',
+    },
+    hasTransitionFn: true,
+    owner: 'session',
+    persistence: 'json-file',
+    terminalStates: [],
+    reconcile: {
+      strategy: 'derive-on-read',
+      evidence:
+        'packages/infra/src/utils/contracts/planArtifact.ts#resolvePlanArtifactFromMetadata',
+    },
+    audit: {
+      mode: 'session-event',
+      event: 'plan/artifact',
+      evidence: 'app/src/chat/manager/facadeWiring.ts#registerPlanReviewHandler',
+    },
+    note: '计划产物存于会话 metadata.planArtifact；nextPlanArtifactSubmission 可重开 pending_review ⇒ 无绝对终态。转移函数：nextPlanArtifactSubmission / applyPlanArtifactApproval / requestPlanArtifactRevision / rejectPlanArtifact。',
+  },
 ];
 
 /**

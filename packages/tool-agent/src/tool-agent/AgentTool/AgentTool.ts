@@ -85,6 +85,11 @@ import { agentRegistry } from '@openliri/agent';
 import { taskRegistry } from '@openliri/tasks/TaskRegistry';
 import { RouteKey } from '@openliri/infra/utils/aiContract';
 import { getAiRuntimePort } from '@openliri/infra/utils/aiContract/runtimePort';
+import { recordRouteDecision } from '@openliri/infra/utils/contracts/routeDecisionRecorder';
+import {
+  intersectToolAllowlists,
+  resolveRouteTaskPresetForSubagentType,
+} from '@shared/utils/routeTaskPreset';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import { BackgroundAgentTask } from '@openliri/tasks/BackgroundAgentTask';
 import type { BackgroundTaskInfo } from '@openliri/tasks/types';
@@ -1489,6 +1494,17 @@ export class AgentTool implements Tool {
         agentId,
         startTime,
       });
+      // #1619：子代理调用同样产出统一路由决策事件（source=subagent）
+      if (context?.sessionId) {
+        await recordRouteDecision({
+          sessionId: context.sessionId,
+          text:
+            (typeof agentInput.prompt === 'string' && agentInput.prompt) ||
+            agentInput.description ||
+            '',
+          source: 'subagent',
+        });
+      }
       // O5 seam `executeDispatch`：并行批次路径（tasks 非空时统一路由到 AgentSwarm）
       if (agentInput.tasks && agentInput.tasks.length > 0) {
         const swarmParams: RunSwarmPathParams = {
@@ -1531,10 +1547,31 @@ export class AgentTool implements Tool {
           agentId
         );
       }
+      // #1619：任务类别预设（子代理场景复用同一预设；工具面只收窄，权限不扩大）
+      const routePreset = resolveRouteTaskPresetForSubagentType(
+        agentInput.subagent_type ?? effectiveType
+      );
+      const effectiveAllowedTools = routePreset
+        ? intersectToolAllowlists(
+            descriptor.allowedTools,
+            routePreset.toolAllowlist
+          )
+        : descriptor.allowedTools;
+      if (
+        routePreset?.toolAllowlist &&
+        Array.isArray(effectiveAllowedTools) &&
+        effectiveAllowedTools.length === 0
+      ) {
+        await this.agentLedgerLifecycle.settleRun(agentId, 'failed');
+        return this.agentLedgerLifecycle.failureResult(
+          `子代理角色 ${agentInput.subagent_type ?? effectiveType} 的路由预设工具白名单与角色白名单无交集（fail-closed）`,
+          agentId
+        );
+      }
       // P36 fail-closed：请求越出角色白名单 ⇒ 明确报错（不静默取交集，见 routerRole.ts）
       const roleViolation = describeRoleToolViolation(
         agentInput.subagent_type ?? effectiveType,
-        descriptor.allowedTools,
+        effectiveAllowedTools,
         Array.isArray(agentInput.allowedTools)
           ? agentInput.allowedTools
           : undefined
@@ -1543,9 +1580,32 @@ export class AgentTool implements Tool {
         await this.agentLedgerLifecycle.settleRun(agentId, 'failed');
         return this.agentLedgerLifecycle.failureResult(roleViolation, agentId);
       }
-      systemPrompt = descriptor.systemPrompt;
+      systemPrompt = routePreset
+        ? `${descriptor.systemPrompt}\n\n${routePreset.instructions}\n${routePreset.promptFragment}`
+        : descriptor.systemPrompt;
       if (descriptor.model && !agentInput.model) {
         agentInput.model = descriptor.model;
+      }
+      if (routePreset && !agentInput.model) {
+        const overrideModel = routePreset.modelOverride?.model;
+        if (overrideModel) {
+          agentInput.model = overrideModel;
+        } else if (routePreset.modelOverride?.routeKey) {
+          try {
+            const routeKey =
+              routePreset.modelOverride.routeKey === 'coding'
+                ? RouteKey.CODING
+                : routePreset.modelTaskType === 'agent'
+                  ? RouteKey.AGENT
+                  : RouteKey.CHAT;
+            const resolved = await getAiRuntimePort().resolveModelRoute(routeKey, {
+              ...(context?.sessionId ? { sessionId: context.sessionId } : {}),
+            });
+            if (resolved) agentInput.model = resolved;
+          } catch {
+            // @ignore-catch — 预设模型解析失败回落既有默认模型（不阻断子代理）
+          }
+        }
       }
       logger.info('AgentTool 描述符解析完成', {
         agentId,
@@ -1620,8 +1680,8 @@ export class AgentTool implements Tool {
             canDelegate,
             // 定义侧裁剪（descriptor 命中来源的 disallowedTools ⇒ 只收窄工具池）
             definitionDisallowedTools: descriptor.disallowedTools ?? [],
-            // P36：定义侧白名单（router ⇒ 恰 4 个工具）
-            definitionAllowedTools: descriptor.allowedTools ?? [],
+            // P36：定义侧白名单（router ⇒ 恰 4 个工具；#1619 与路由预设取交集）
+            definitionAllowedTools: effectiveAllowedTools ?? [],
             onProgress,
           });
         } catch (err) {
@@ -1651,8 +1711,8 @@ export class AgentTool implements Tool {
         canDelegate,
         // 定义侧裁剪（descriptor 命中来源的 disallowedTools ⇒ 只收窄工具池）
         definitionDisallowedTools: descriptor.disallowedTools ?? [],
-        // P36：定义侧白名单（router ⇒ 恰 4 个工具）
-        definitionAllowedTools: descriptor.allowedTools ?? [],
+        // P36：定义侧白名单（router ⇒ 恰 4 个工具；#1619 与路由预设取交集）
+        definitionAllowedTools: effectiveAllowedTools ?? [],
         onProgress,
       });
     } catch (error) {

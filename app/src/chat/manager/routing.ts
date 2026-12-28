@@ -70,6 +70,14 @@ export interface RouteDecision {
   /** #1619：任务类别 → 专用预设映射（复用既有 ModelRouter TaskType） */
   taskCategory: RouteTaskCategory;
   modelTaskType: PresetModelTaskType;
+  /** #1619：专用预设的可回放维度（提示词/工具面/角色/模型覆盖/置信度） */
+  presetId: RouteTaskCategory;
+  role: string;
+  promptFragment: string;
+  toolSurface: readonly string[] | 'all';
+  subagentRole?: string;
+  modelOverride?: { routeKey?: 'chat' | 'coding'; model?: string };
+  confidence: number;
   complexity: string;
   dangerousTool: boolean;
   planDrivenEligible: boolean;
@@ -125,11 +133,22 @@ function computeRouteDecision(message: string): RouteDecision {
   if (dangerousTool) reasons.push('dangerous_tool');
   if (researchIntent) reasons.push('research_intent');
   reasons.push(`task_preset:${preset.presetId}`);
+  const confidence =
+    mode === 'code_mode' ? 0.9 : researchIntent ? 0.9 : mode === 'plan_driven' ? 0.75 : 0.6;
   return {
     mode,
     reasons,
     taskCategory,
     modelTaskType: preset.modelTaskType,
+    presetId: preset.presetId,
+    role: preset.role,
+    promptFragment: preset.promptFragment,
+    toolSurface: preset.toolAllowlist
+      ? [...preset.toolAllowlist]
+      : 'all',
+    ...(preset.subagentRole ? { subagentRole: preset.subagentRole } : {}),
+    ...(preset.modelOverride ? { modelOverride: preset.modelOverride } : {}),
+    confidence,
     complexity,
     dangerousTool,
     planDrivenEligible,

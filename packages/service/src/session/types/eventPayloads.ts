@@ -120,6 +120,38 @@ export interface LiriEventMap {
     codeModeTrafficPercent: number;
     codeModeHash: number;
     decidedAt: number;
+    /** #1619：专用预设与可回放维度（可选：历史事件缺省） */
+    presetId?: "coding" | "research" | "agent" | "general";
+    role?: string;
+    toolSurface?: string[] | "all";
+    promptFragment?: string;
+    confidence?: number;
+    source?: "chat" | "pdca" | "subagent";
+    /** 可选遥测维度（由后续轮次/观测回填或测试构造） */
+    costUsd?: number;
+    latencyMs?: number;
+    success?: boolean;
+    gateResult?: "passed" | "failed" | "skipped" | string;
+    userCorrection?: boolean;
+  };
+
+  /** #1618：计划工件生命周期事件（提交/批准/修订/拒绝；log-only） */
+  "plan/artifact": {
+    action: "submitted" | "approved" | "revision_requested" | "rejected";
+    planId: string;
+    revision: number;
+    status: "pending_review" | "revision_requested" | "rejected" | "approved";
+    title?: string;
+    feedback?: string;
+    rejectionReason?: string;
+    at: number;
+  };
+
+  /** #1618：Plan/Do 工作模式切换事件（log-only） */
+  "session/work_mode_changed": {
+    workMode: "plan" | "do";
+    previous?: "plan" | "do";
+    at: number;
   };
 
   "turn/start": {
@@ -1356,7 +1388,7 @@ export interface LiriEventMap {
     error?: string;
     /** 实际尝试次数（重试后 > 1） */
     attempts?: number;
-    /** 循环步骤每轮记录（#1620：iteration/ok/attempts/durationMs/tokens/error） */
+    /** 循环步骤每轮记录（#1620：iteration/ok/attempts/durationMs/tokens/error + 评估字段） */
     iterations?: Array<{
       iteration: number;
       ok: boolean;
@@ -1364,7 +1396,27 @@ export interface LiriEventMap {
       durationMs: number;
       tokens?: number;
       error?: string;
+      criteria?: string[];
+      verdict?: string;
+      decision?: "approve" | "reject" | "escalate" | "unknown";
+      passed?: boolean;
+      confidence?: number;
+      checks?: Array<{ item: string; passed: boolean }>;
+      feedback?: string;
+      stopReason?:
+        | "passed"
+        | "max_iterations"
+        | "budget_exhausted"
+        | "error"
+        | "cancelled";
     }>;
+    /** 循环终止原因（#1620） */
+    stopReason?:
+      | "passed"
+      | "max_iterations"
+      | "budget_exhausted"
+      | "error"
+      | "cancelled";
   };
 
   /**

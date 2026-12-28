@@ -57,6 +57,7 @@ import { eventNotificationService } from '../services/EventNotificationService.j
 // N-4（2026-11-06）：项目沙箱与会话工具 cwd 同一事实源（裸会话不再指向不存在的默认目录）
 import { resolveToolCwd } from '../services/toolCwdScope.js';
 import type { PdcaLauncher } from '../launchers/PdcaLauncher';
+import { recordRouteDecision } from '@openliri/infra/utils/contracts/routeDecisionRecorder';
 // P2-2（2026-11-06）：项目目标摘要（短指令 ⇒ 取助手计划标题）
 import { buildProjectGoalSummary } from '../launchers/planSource';
 // B6（2026-11-09）：中途发言并入当前计划（设计稿 §5-1）
@@ -684,6 +685,12 @@ export class PdcaLaunchCoordinator {
       });
       return;
     }
+    // #1619：PDCA 入口同样落一条统一路由决策事件（source=pdca，可回放）
+    void recordRouteDecision({
+      sessionId: session.id,
+      text: routingText,
+      source: 'pdca',
+    });
     // B6：已在执行的 demand 任务 ⇒ 补充需求并入，不重开任务
     if (this._mergeDemandSupplement(session)) return;
     // S1：**唯一启动门**（并发锁 + 请求幂等）。建项目/决策轨迹都发生在门之前，

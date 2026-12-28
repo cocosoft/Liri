@@ -955,9 +955,58 @@ export class ChatOrchestrator {
     const chatModePolicy = resolveChatModePolicy(
       (session.metadata as Record<string, unknown> | undefined)?.chatMode
     );
+    // #1619：普通轮消费统一路由决策派生专用预设（提示词片段 + 工具面收窄 + 模型档位）
+    const { resolveRouteDecision } = await import('../manager/routing');
+    const { filterToolSchemasByRoutePreset, resolveRouteTaskPreset } =
+      await import('@shared/utils/routeTaskPreset');
+    const routeDecision = resolveRouteDecision(ctx.content);
+    const routePreset = resolveRouteTaskPreset(routeDecision.taskCategory);
+    if (routePreset.promptFragment) {
+      ctx.options = {
+        ...ctx.options,
+        runtimeSystemNote: ctx.options?.runtimeSystemNote
+          ? `${ctx.options.runtimeSystemNote}\n\n${routePreset.promptFragment}`
+          : routePreset.promptFragment,
+      };
+    }
+    // #1618：会话 metadata 处于 Plan 模式时注入规划/修订反馈提示（避免仅 HTTP 层注入）
+    const {
+      applyWorkModeToSystemPrompt,
+      resolveWorkModeFromMetadata,
+    } = await import('../workMode');
+    const { resolvePlanArtifactFromMetadata } = await import(
+      '@openliri/infra/utils/contracts/planArtifact'
+    );
+    const metaWorkMode = resolveWorkModeFromMetadata(session.metadata);
+    const metaPlanArtifact = resolvePlanArtifactFromMetadata(session.metadata);
+    if (metaWorkMode === 'plan') {
+      const alreadyPrompted =
+        `${ctx.options?.systemPrompt ?? ''}\n${ctx.options?.runtimeSystemNote ?? ''}`.includes(
+          '【工作模式：Plan'
+        );
+      if (!alreadyPrompted) {
+        const planNote = applyWorkModeToSystemPrompt(undefined, 'plan', {
+          ...(metaPlanArtifact ? { planArtifact: metaPlanArtifact } : {}),
+        });
+        if (planNote) {
+          ctx.options = {
+            ...ctx.options,
+            runtimeSystemNote: ctx.options?.runtimeSystemNote
+              ? `${ctx.options.runtimeSystemNote}\n\n${planNote}`
+              : planNote,
+          };
+        }
+      }
+    }
     const registry = this.host.getToolRegistry();
     const visibleSchemas = registry
-      ? filterToolSchemasByChatMode(registry.getToolSchemas(), chatModePolicy)
+      ? filterToolSchemasByRoutePreset(
+          filterToolSchemasByChatMode(
+            registry.getToolSchemas(),
+            chatModePolicy
+          ),
+          routePreset
+        )
       : [];
     ctx.toolDefinitions = registry
       ? this.host.buildToolDefinitions(visibleSchemas)
@@ -973,11 +1022,20 @@ export class ChatOrchestrator {
     if (ctx.options && !ctx.options.model) {
       const { resolveModelRoute, RouteKey } =
         await import('../../ai/router/resolveModelRoute');
+      // #1619：预设模型覆盖优先（否则沿用 chatMode 档位）
+      const presetRouteKey = routePreset.modelOverride?.routeKey;
       const route =
-        chatModePolicy.routeKey === 'coding' ? RouteKey.CODING : RouteKey.CHAT;
-      const routedModel = await resolveModelRoute(route, {
-        sessionId: session.id,
-      });
+        presetRouteKey === 'coding' || chatModePolicy.routeKey === 'coding'
+          ? RouteKey.CODING
+          : routeDecision.modelTaskType === 'agent'
+            ? RouteKey.AGENT
+            : RouteKey.CHAT;
+      const routedModel =
+        routePreset.modelOverride?.model ??
+        (await resolveModelRoute(route, {
+          message: ctx.content,
+          sessionId: session.id,
+        }));
       if (routedModel) ctx.options.model = routedModel;
     }
 
@@ -1500,6 +1558,14 @@ export class ChatOrchestrator {
         sessionId: options?.sessionId || 'chat-session',
         cwd: resolveProjectRoot(),
         messages: cmdSession?.messages || [],
+        // #1618：/plan off|<message> 等会话级命令经宿主端口读写会话 metadata/事件
+        chatManager: {
+          getSessions: () => Array.from(this.host.chatSessions.values()),
+          persistSessionMetadata: (session: ChatSession) =>
+            this.host.persistSessionMetadata(session),
+          appendStreamEvent: (sid: string, event: unknown) =>
+            this.host.appendStreamEvent(sid, event as never),
+        },
       }
     );
     // ③（2026-10-16）：取值口径收敛到 `formatCommandResult`（单一实现）。原实现只取

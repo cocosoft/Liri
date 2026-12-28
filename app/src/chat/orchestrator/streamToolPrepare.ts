@@ -19,20 +19,30 @@ import {
   filterToolSchemasByChatMode,
   resolveChatModePolicy,
 } from '../chatModePolicy.js';
+import {
+  filterToolSchemasByRoutePreset,
+  type RouteTaskPreset,
+} from '@shared/utils/routeTaskPreset';
 
 export function prepareStreamTools(
   host: Pick<
     ChatOrchestratorHost,
     'getToolRegistry' | 'buildToolDefinitions' | 'recordToolsSnapshot'
   >,
-  session: { id?: string; metadata?: unknown }
+  session: { id?: string; metadata?: unknown },
+  routePreset?: RouteTaskPreset
 ): { visibleSchemas: { name: string }[]; toolDefinitions: ToolDefinition[] } {
   const registry = host.getToolRegistry();
-  const visibleSchemas = filterToolSchemasByChatMode(
+  const modeFiltered = filterToolSchemasByChatMode(
     registry?.getToolSchemas() ?? [],
     resolveChatModePolicy(
       (session.metadata as Record<string, unknown> | undefined)?.['chatMode']
     )
+  );
+  // #1619：任务类别预设工具面收窄（只做减法；不改变权限判定）
+  const visibleSchemas = filterToolSchemasByRoutePreset(
+    modeFiltered,
+    routePreset
   );
   // TR-12-B（2026-09-22）／§1.6 红线：本轮工具清单落事件，且必须是**过滤后**清单
   //（模型可见 ⇔ 已落盘）。空清单不落（与改造前同一条件）。

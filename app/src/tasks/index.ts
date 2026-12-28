@@ -357,6 +357,16 @@ export type {
   PatternDecisionSessionInput,
   PatternDecisionSummary,
 } from './evolution/patternDecisionStats';
+// #1619：统一路由决策遥测聚合（基础 + 成本/延迟/成功/门禁/纠偏）
+export {
+  summarizeRouteDecisions,
+  summarizeRouteDecisionOutcomes,
+} from './evolution/routeDecisionStats';
+export type {
+  RouteDecisionSessionInput,
+  RouteDecisionSummary,
+  RouteDecisionOutcomeSummary,
+} from './evolution/routeDecisionStats';
 export { scheduleTopoBatches, computeTopoSkips } from './topoBatches';
 export type {
   TopoBatchTask,

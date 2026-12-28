@@ -604,6 +604,10 @@ export class ChatStreamFinalize {
       const routeText = deps.recentUserText(session, 1).trim();
       if (routeText.length > 0) {
         const decision = resolveRouteDecision(routeText);
+        const toolSurface =
+          typeof decision.toolSurface === 'string'
+            ? decision.toolSurface
+            : [...decision.toolSurface];
         await deps.appendStreamEvent(session.id, {
           type: 'route/decision',
           schemaVersion: 1,
@@ -616,6 +620,18 @@ export class ChatStreamFinalize {
             reasons: decision.reasons,
             taskCategory: decision.taskCategory,
             modelTaskType: decision.modelTaskType,
+            presetId: decision.presetId,
+            role: decision.role,
+            toolSurface,
+            promptFragment: decision.promptFragment,
+            confidence: decision.confidence,
+            ...(decision.subagentRole
+              ? { subagentRole: decision.subagentRole }
+              : {}),
+            ...(decision.modelOverride
+              ? { modelOverride: decision.modelOverride }
+              : {}),
+            source: 'chat' as const,
             complexity: decision.complexity,
             dangerousTool: decision.dangerousTool,
             planDrivenEligible: decision.planDrivenEligible,

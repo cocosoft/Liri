@@ -7,6 +7,8 @@ import { sessionService } from "../../services/sessionService";
 // 2026-12-05（会话工作目录显示与修改）：头部常驻目录 chip
 import WorkspaceChip from "./WorkspaceChip";
 import SessionCronIndicator from "./SessionCronIndicator";
+import WorkModeToggle from "./WorkModeToggle";
+import { useRootStore } from "../../stores/root-store";
 import type { Message } from "../../types";
 import { getMessageSearchText } from "../../utils/messageText";
 import { decodeToolResultContent } from "../../utils/toolResultText";
@@ -624,6 +626,24 @@ function SessionHeader() {
 
       {/* 右侧：工作目录 chip + 会话操作菜单（详情 / 复制 ID / 导出） */}
       <div className="flex items-center gap-1 flex-shrink-0">
+        {currentSession && (
+          <WorkModeToggle
+            sessionId={currentSession.id}
+            workMode={currentSession.workMode}
+            onChanged={() => {
+              void sessionService
+                .get(currentSession.id)
+                .then((session) => {
+                  if (session) {
+                    useRootStore.getState().upsertChatSession(session);
+                  }
+                })
+                .catch(() => {
+                  /* 刷新失败由 SSE session:meta_updated 兜底 */
+                });
+            }}
+          />
+        )}
         {currentSession && <WorkspaceChip sessionId={currentSession.id} />}
         {currentSession && (
           <SessionCronIndicator sessionId={currentSession.id} />

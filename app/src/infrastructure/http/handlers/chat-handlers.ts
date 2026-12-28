@@ -70,6 +70,8 @@ import {
   AUTONOMY_PERMISSION_CONFLICT,
   resolveMessageAutonomyConflict,
 } from '@openliri/infra/permission';
+import { resolveWorkModeFromMetadata } from '@openliri/infra/utils/contracts/workMode';
+import { resolvePlanArtifactFromMetadata } from '@openliri/infra/utils/contracts/planArtifact';
 // P0-2（2026-10-10）：客户端流式路径接入 Execution 生命周期（`service → service` 合法；
 // 见 `.trae/specs/client-stream-execution.md`）
 // 状态机方案 阶段 2.2（2026-10-12）：SSE 兜底状态改走常量（唯一事实源 = `execution/types.ts`），
@@ -383,11 +385,10 @@ async function respond404IfSessionUnavailable(
  *
  * @returns 冲突文案（HTTP 400 的 `error.message`）；无冲突返回 `null`
  */
-async function findAutonomyPermissionConflict(
-  sessionId: string | undefined,
-  nextAutonomy: 'interactive' | 'demand'
-): Promise<string | null> {
-  if (!sessionId) return null;
+async function resolveChatSessionMetadata(
+  sessionId: string | undefined
+): Promise<Record<string, unknown> | undefined> {
+  if (!sessionId) return undefined;
   const chatManager = getCoreAPI().chatManager;
   let metadata = chatManager.getSessions().find((s) => s.id === sessionId)
     ?.metadata as Record<string, unknown> | undefined;
@@ -396,6 +397,15 @@ async function findAutonomyPermissionConflict(
     const stored = gateway ? await gateway.getSession(sessionId) : null;
     metadata = stored?.metadata as Record<string, unknown> | undefined;
   }
+  return metadata;
+}
+
+async function findAutonomyPermissionConflict(
+  sessionId: string | undefined,
+  nextAutonomy: 'interactive' | 'demand'
+): Promise<string | null> {
+  if (!sessionId) return null;
+  const metadata = await resolveChatSessionMetadata(sessionId);
   // 同值 / 合法组合的判定全部收敛在契约函数里（不在此重复实现口径）
   return resolveMessageAutonomyConflict({
     currentAutonomy: metadata?.autonomy,
@@ -497,9 +507,17 @@ export async function handleChatCompletions(
   }
 
   // plan → 追加规划要求（不产出最终交付物）；do / 缺省 → 原样透传（行为不变）
+  // #1618：生效模式优先请求值，其次会话 metadata；计划产物带修订反馈时注入下一轮规划提示。
+  const sessionMetadata = await resolveChatSessionMetadata(request.session_id);
+  const effectiveWorkMode =
+    workMode ??
+    resolveWorkModeFromMetadata(sessionMetadata) ??
+    undefined;
+  const planArtifact = resolvePlanArtifactFromMetadata(sessionMetadata);
   request.system_prompt = applyWorkModeToSystemPrompt(
     request.system_prompt,
-    workMode
+    effectiveWorkMode,
+    planArtifact ? { planArtifact } : undefined
   );
 
   // P1（2026-11-04）：`chat_mode` 边界校验 —— 前端五个模式随消息下发（此前只活在组件 state）。

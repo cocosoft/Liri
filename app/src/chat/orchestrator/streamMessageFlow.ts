@@ -72,6 +72,13 @@ import { finalizeStreamFlow } from './streamMessageFinalize.js';
 import { buildBackgroundCompactionNotice } from './streamMessageBackgroundCompaction.js';
 // P1 收口（2026-11-05）：流式路径按会话 `chatMode` 裁剪工具集（与非流式 sendMessage 同一实现）
 import { prepareStreamTools } from './streamToolPrepare.js';
+import { resolveRouteDecision } from '../manager/routing';
+import { resolveRouteTaskPreset } from '@shared/utils/routeTaskPreset';
+import {
+  applyWorkModeToSystemPrompt,
+  resolveWorkModeFromMetadata,
+} from '../workMode';
+import { resolvePlanArtifactFromMetadata } from '@openliri/infra/utils/contracts/planArtifact';
 import type {
   Message,
   StreamMessageOptions,
@@ -131,7 +138,40 @@ export async function* runStreamMessage(
   } = await prepareStream(host, content, options);
 
   const streamSpan = ctx.streamSpan;
-  // #4（2026-11-15，`self-verify-turn-surface.md`）：轮首验证线路判定（门控默认关 ⇒ 零变更）
+  // #1619：本轮统一路由决策（普通聊天轮消费同一份决策派生专用预设）
+  const routeDecision = resolveRouteDecision(ctx.content);
+  const routePreset = resolveRouteTaskPreset(routeDecision.taskCategory);
+  if (routePreset.promptFragment) {
+    options = {
+      ...options,
+      runtimeSystemNote: options?.runtimeSystemNote
+        ? `${options.runtimeSystemNote}\n\n${routePreset.promptFragment}`
+        : routePreset.promptFragment,
+    };
+  }
+  // #1618：会话 metadata 处于 Plan 模式时注入规划/修订反馈提示（HTTP 层已注入时跳过，避免重复）
+  const sessionWorkMode = resolveWorkModeFromMetadata(session.metadata);
+  const sessionPlanArtifact = resolvePlanArtifactFromMetadata(session.metadata);
+  if (sessionWorkMode === 'plan') {
+    const alreadyPrompted =
+      `${options?.systemPrompt ?? ''}\n${options?.runtimeSystemNote ?? ''}`.includes(
+        '【工作模式：Plan'
+      );
+    if (!alreadyPrompted) {
+      const planNote = applyWorkModeToSystemPrompt(undefined, 'plan', {
+        ...(sessionPlanArtifact ? { planArtifact: sessionPlanArtifact } : {}),
+      });
+      if (planNote) {
+        options = {
+          ...options,
+          runtimeSystemNote: options?.runtimeSystemNote
+            ? `${options.runtimeSystemNote}\n\n${planNote}`
+            : planNote,
+        };
+      }
+    }
+  }
+  // #4（2026-11-15，`self-verify-turn-surface.md`）：轮首验证线路判定（门控默认开，可回退）
   host.applyVerifyRecipeForTurn?.(session.id, ctx.content);
   const streamAbortController = ctx.streamAbortController;
   const streamingCheckpoint = ctx.streamingCheckpoint;
@@ -367,10 +407,11 @@ export async function* runStreamMessage(
       });
     }
 
-    // 工具定义（按会话 chatMode 裁剪 + 落本轮工具清单；缺失/脏值 ⇒ auto，零行为变更）
+    // 工具定义（按会话 chatMode + 路由预设工具面裁剪 + 落本轮工具清单）
     const { visibleSchemas, toolDefinitions } = prepareStreamTools(
       host,
-      session
+      session,
+      routePreset
     );
     if (toolDefinitions.length === 0) {
       // 诊断埋点：工具定义为空时明确记录，区分"注册表缺失" vs "注册表内无工具"，

@@ -42,6 +42,7 @@ import {
   applyPlanArtifactApproval,
   rejectPlanArtifact,
   requestPlanArtifactRevision,
+  resolvePlanArtifactFromMetadata,
 } from '@openliri/infra/utils/contracts/planArtifact';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
@@ -455,6 +456,67 @@ export class SessionTitling {
     }
   }
 
+  /** #1618：追加 plan/artifact 事件（log-only；失败不阻断元数据写入） */
+  private async _appendPlanArtifactEvent(
+    sessionId: string,
+    data: {
+      action: 'submitted' | 'approved' | 'revision_requested' | 'rejected';
+      planId: string;
+      revision: number;
+      status: 'pending_review' | 'revision_requested' | 'rejected' | 'approved';
+      title?: string;
+      feedback?: string;
+      rejectionReason?: string;
+    }
+  ): Promise<void> {
+    try {
+      const chatManager = this.deps.getChatManager();
+      if (typeof chatManager.appendStreamEvent !== 'function') return;
+      await chatManager.appendStreamEvent(sessionId, {
+        type: 'plan/artifact',
+        schemaVersion: 1,
+        seq: 0,
+        time: Date.now(),
+        sessionId,
+        data: { ...data, at: Date.now() },
+      } as LiriEvent);
+    } catch (e) {
+      logger.debug('plan/artifact 事件写入失败（不阻断元数据更新）', {
+        sessionId,
+        error: String(e),
+      });
+    }
+  }
+
+  /** #1618：追加 workMode 切换事件（log-only；失败不阻断元数据写入） */
+  private async _appendWorkModeChangedEvent(
+    sessionId: string,
+    workMode: 'plan' | 'do',
+    previous?: string
+  ): Promise<void> {
+    try {
+      const chatManager = this.deps.getChatManager();
+      if (typeof chatManager.appendStreamEvent !== 'function') return;
+      await chatManager.appendStreamEvent(sessionId, {
+        type: 'session/work_mode_changed',
+        schemaVersion: 1,
+        seq: 0,
+        time: Date.now(),
+        sessionId,
+        data: {
+          workMode,
+          ...(previous === 'plan' || previous === 'do' ? { previous } : {}),
+          at: Date.now(),
+        },
+      } as LiriEvent);
+    } catch (e) {
+      logger.debug('session/work_mode_changed 事件写入失败（不阻断元数据更新）', {
+        sessionId,
+        error: String(e),
+      });
+    }
+  }
+
   /**
    * 更新会话元数据（模型绑定、工作空间等）
    */
@@ -577,6 +639,43 @@ export class SessionTitling {
       meta.autoResumeMode !== undefined;
     const shouldTouchUpdatedAt = hasMetaField;
 
+    let workModeEvent: { previous?: string; next: 'plan' | 'do' } | undefined;
+    let planArtifactEvent:
+      | {
+          action: 'submitted' | 'approved' | 'revision_requested' | 'rejected';
+          planId: string;
+          revision: number;
+          status:
+            | 'pending_review'
+            | 'revision_requested'
+            | 'rejected'
+            | 'approved';
+          title?: string;
+          feedback?: string;
+          rejectionReason?: string;
+        }
+      | undefined;
+
+    const toArtifactEvent = (
+      action: 'approved' | 'revision_requested' | 'rejected',
+      artifact: ReturnType<typeof resolvePlanArtifactFromMetadata>
+    ): typeof planArtifactEvent => {
+      if (!artifact) return undefined;
+      return {
+        action,
+        planId: artifact.id,
+        revision: artifact.revision,
+        status: artifact.status,
+        ...(artifact.title !== undefined ? { title: artifact.title } : {}),
+        ...(artifact.feedback !== undefined
+          ? { feedback: artifact.feedback }
+          : {}),
+        ...(artifact.rejectionReason !== undefined
+          ? { rejectionReason: artifact.rejectionReason }
+          : {}),
+      };
+    };
+
     // 1. 更新内存中的会话 metadata
     const session = this.deps
       .getChatManager()
@@ -584,6 +683,10 @@ export class SessionTitling {
       .find((s) => s.id === sessionId);
     let nextRevision: number | undefined;
     if (session) {
+      const previousWorkMode =
+        typeof session.metadata.workMode === 'string'
+          ? session.metadata.workMode
+          : undefined;
       const base = readMetadataRevision(session.metadata);
       nextRevision = nextMetadataRevision(base);
       session.metadata.metadataRevision = nextRevision;
@@ -595,24 +698,46 @@ export class SessionTitling {
       if (meta.tasksOverride !== undefined)
         session.metadata.tasksOverride = meta.tasksOverride;
       if (meta.pinned !== undefined) session.metadata.pinned = meta.pinned;
-      if (meta.workMode !== undefined)
+      if (meta.workMode !== undefined) {
         session.metadata.workMode = meta.workMode;
+        if (previousWorkMode !== meta.workMode) {
+          workModeEvent = { previous: previousWorkMode, next: meta.workMode };
+        }
+      }
       if (meta.workMode === 'do') {
-        applyPlanArtifactApproval(
+        const approved = applyPlanArtifactApproval(
           session.metadata as unknown as Record<string, unknown>
         );
+        if (approved) {
+          planArtifactEvent = toArtifactEvent(
+            'approved',
+            resolvePlanArtifactFromMetadata(session.metadata)
+          );
+        }
       }
       if (meta.planRevisionFeedback !== undefined) {
-        requestPlanArtifactRevision(
+        const requested = requestPlanArtifactRevision(
           session.metadata as unknown as Record<string, unknown>,
           meta.planRevisionFeedback
         );
+        if (requested) {
+          planArtifactEvent = toArtifactEvent(
+            'revision_requested',
+            resolvePlanArtifactFromMetadata(session.metadata)
+          );
+        }
       }
       if (meta.planRejectionReason !== undefined) {
-        rejectPlanArtifact(
+        const rejected = rejectPlanArtifact(
           session.metadata as unknown as Record<string, unknown>,
           meta.planRejectionReason
         );
+        if (rejected) {
+          planArtifactEvent = toArtifactEvent(
+            'rejected',
+            resolvePlanArtifactFromMetadata(session.metadata)
+          );
+        }
       }
       if (meta.autonomy !== undefined)
         session.metadata.autonomy = meta.autonomy;
@@ -672,24 +797,50 @@ export class SessionTitling {
             storedSession.metadata.tasksOverride = meta.tasksOverride;
           if (meta.pinned !== undefined)
             storedSession.metadata.pinned = meta.pinned;
-          if (meta.workMode !== undefined)
+          if (meta.workMode !== undefined) {
+            const storedPrevious =
+              typeof storedSession.metadata.workMode === 'string'
+                ? storedSession.metadata.workMode
+                : undefined;
             storedSession.metadata.workMode = meta.workMode;
+            if (!session && storedPrevious !== meta.workMode) {
+              workModeEvent = { previous: storedPrevious, next: meta.workMode };
+            }
+          }
           if (meta.workMode === 'do') {
-            applyPlanArtifactApproval(
+            const approved = applyPlanArtifactApproval(
               storedSession.metadata as unknown as Record<string, unknown>
             );
+            if (!session && approved) {
+              planArtifactEvent = toArtifactEvent(
+                'approved',
+                resolvePlanArtifactFromMetadata(storedSession.metadata)
+              );
+            }
           }
           if (meta.planRevisionFeedback !== undefined) {
-            requestPlanArtifactRevision(
+            const requested = requestPlanArtifactRevision(
               storedSession.metadata as unknown as Record<string, unknown>,
               meta.planRevisionFeedback
             );
+            if (!session && requested) {
+              planArtifactEvent = toArtifactEvent(
+                'revision_requested',
+                resolvePlanArtifactFromMetadata(storedSession.metadata)
+              );
+            }
           }
           if (meta.planRejectionReason !== undefined) {
-            rejectPlanArtifact(
+            const rejected = rejectPlanArtifact(
               storedSession.metadata as unknown as Record<string, unknown>,
               meta.planRejectionReason
             );
+            if (!session && rejected) {
+              planArtifactEvent = toArtifactEvent(
+                'rejected',
+                resolvePlanArtifactFromMetadata(storedSession.metadata)
+              );
+            }
           }
           if (meta.autonomy !== undefined)
             storedSession.metadata.autonomy = meta.autonomy;
@@ -747,6 +898,17 @@ export class SessionTitling {
             nextMetadataRevision(readMetadataRevision(storedSession.metadata));
           await gateway.updateSession(storedSession);
         }
+      }
+      // #1618：模式切换 / 计划审阅状态变化落可回放事件（log-only）
+      if (workModeEvent) {
+        await this._appendWorkModeChangedEvent(
+          sessionId,
+          workModeEvent.next,
+          workModeEvent.previous
+        );
+      }
+      if (planArtifactEvent) {
+        await this._appendPlanArtifactEvent(sessionId, planArtifactEvent);
       }
     } catch (e) {
       if (e instanceof SessionMetadataConflictError) throw e;

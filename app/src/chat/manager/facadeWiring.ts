@@ -130,7 +130,15 @@ import {
   submitToolApproval,
 } from './toolApproval';
 import { wireCodeRunnerDeps } from './codeRunnerWiring';
-import { shouldUseCodeMode, shouldUsePlanDrivenLoop } from './routing';
+import {
+  resolveRouteDecision,
+  shouldUseCodeMode,
+  shouldUsePlanDrivenLoop,
+} from './routing';
+import {
+  registerRouteDecisionRecorder,
+  type RouteDecisionSource,
+} from '@openliri/infra/utils/contracts/routeDecisionRecorder';
 // 2026-11-19：PDL 步骤的工具定义与聊天发送路径同源（唯一实现见 chatModePolicy）
 import {
   filterToolSchemasByChatMode,
@@ -424,6 +432,38 @@ export function wireChatFacades(host: FacadeWiringHost): void {
   registerSessionWorkModeResolver((sid) =>
     sid ? getSessionWorkMode(host._chatSessions, sid) : undefined
   );
+  // 2026-12-28（#1619）：向 infra 注册统一路由决策事件记录器（PDCA/子代理按文本上报）
+  registerRouteDecisionRecorder(async ({ sessionId, text, source }) => {
+    const decision = resolveRouteDecision(text);
+    await host.appendStreamEvent(sessionId, {
+      type: 'route/decision',
+      schemaVersion: 1,
+      seq: 0,
+      time: Date.now(),
+      sessionId,
+      data: {
+        messagePreview: text.slice(0, 160),
+        mode: decision.mode,
+        reasons: decision.reasons,
+        taskCategory: decision.taskCategory,
+        modelTaskType: decision.modelTaskType,
+        presetId: decision.presetId,
+        role: decision.role,
+        toolSurface: decision.toolSurface,
+        promptFragment: decision.promptFragment,
+        confidence: decision.confidence,
+        source: source as RouteDecisionSource,
+        complexity: decision.complexity,
+        dangerousTool: decision.dangerousTool,
+        planDrivenEligible: decision.planDrivenEligible,
+        codeModeEnabled: decision.codeModeEnabled,
+        codeModeHit: decision.codeModeHit,
+        codeModeTrafficPercent: decision.codeModeTrafficPercent,
+        codeModeHash: decision.codeModeHash,
+        decidedAt: Date.now(),
+      },
+    } as never);
+  });
 
   // 2026-12-28（#1618）：计划审阅处理器（PlanTool action=submit）——产物落会话 metadata，
   // 由 SessionTitling.updateSessionMeta 在切到 do 模式时标记 approved。
@@ -441,6 +481,32 @@ export function wireChatFacades(host: FacadeWiringHost): void {
       const metadata = session.metadata as unknown as Record<string, unknown>;
       metadata.planArtifact = artifact;
       await host.persistSessionMetadata(session);
+      // #1618：计划提交落可回放事件 + 广播元数据更新（UI 横幅可即时刷新）
+      try {
+        await host.appendStreamEvent(sessionId, {
+          type: 'plan/artifact',
+          schemaVersion: 1,
+          seq: 0,
+          time: Date.now(),
+          sessionId,
+          data: {
+            action: 'submitted',
+            planId: artifact.id,
+            revision: artifact.revision,
+            status: artifact.status,
+            ...(artifact.title !== undefined ? { title: artifact.title } : {}),
+            at: Date.now(),
+          },
+        } as never);
+      } catch {
+        // @ignore-catch — 事件写入失败不阻断计划提交
+      }
+      try {
+        const { broadcastEvent } = await import('@modules/infrastructure');
+        broadcastEvent('session:meta_updated', { id: sessionId });
+      } catch {
+        // @ignore-catch — SSE 广播失败不影响已持久化的计划产物
+      }
       return artifact;
     },
     getPlanArtifact(sessionId) {

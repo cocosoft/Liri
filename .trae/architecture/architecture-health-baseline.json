@@ -1,11 +1,11 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-28T03:54:52.401Z",
-  "reason": "P2 切片56 (#1811)：拆分 officeHandlers 共享辅助与文档/邮件日历处理器，officeHandlers 1921→610，oversized 29→28",
+  "generatedAt": "2026-12-28T04:02:10.588Z",
+  "reason": "P2 切片57 (#1812)：拆分 session-handlers 核心/变更/元数据处理器，session-handlers 1978→239，oversized 28→27",
   "expiresAt": "2027-03-31",
   "metrics": {
-    "oversizedUnregistered": 28,
+    "oversizedUnregistered": 27,
     "fragments": 560,
     "zombies": 31,
     "barrelOverflow": 0,

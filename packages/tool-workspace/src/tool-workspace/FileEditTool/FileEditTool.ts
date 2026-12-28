@@ -13,6 +13,7 @@ import { resolveIsolatedFileTarget } from '../utils/isolatedFileIo';
 import { invalidateGrepSearchCache } from '../GrepTool/GrepTool';
 import { runRegisteredOutputGuards } from '@openliri/infra/security/outputGuardRegistry';
 import type { FileOperationResult } from '@openliri/infra/utils/toolContract/ToolResult';
+import { applyUnifiedPatch } from './patch';
 
 // 懒初始化 Rust 原生模块，用于自动检测文件编码
 let nativeReadFile: ((filePath: string) => string) | null | undefined =
@@ -88,6 +89,9 @@ const FILE_EDIT_MAX_FILE_SIZE = 1 * 1024 * 1024 * 1024; // 1 GiB
  * 落在预算内；真发生截断时上游已有半截工具调用检测（N-1），不会再变成"参数为空"。
  */
 export const FILE_EDIT_MAX_ARG_BYTES = 8 * 1024;
+
+/** #1617：统一 diff 文本 patch 单次上限（多 hunk 原子应用；超限拆分） */
+export const FILE_EDIT_MAX_PATCH_BYTES = 32 * 1024;
 
 /** 同一处连续未命中的 no-progress 上限（超过后文案升级为“禁止原样重试”） */
 const FILE_EDIT_NO_PROGRESS_CAP = 2;
@@ -240,6 +244,7 @@ import type {
   ToolUseContext,
   ToolCallProgress,
   ToolResult,
+  ToolValidationResult,
 } from '@openliri/infra/utils/toolContract/Tool';
 import { createToolResult } from '@openliri/infra/utils/toolContract/ToolResult';
 import {
@@ -313,14 +318,21 @@ export class FileEditTool extends BaseTool {
     {
       name: 'old_string',
       type: 'string',
-      description: '要被替换的文本',
-      required: true,
+      description: '要被替换的文本（replace 模式；与 patch 二选一）',
+      required: false,
     },
     {
       name: 'new_string',
       type: 'string',
-      description: '替换后的文本',
-      required: true,
+      description: '替换后的文本（replace 模式；与 patch 二选一）',
+      required: false,
+    },
+    {
+      name: 'patch',
+      type: 'string',
+      description:
+        '统一 diff 文本（@@ -old +new @@ hunk，支持多 hunk 原子应用；与 old_string/new_string 二选一）',
+      required: false,
     },
     {
       name: 'replace_all',
@@ -329,6 +341,50 @@ export class FileEditTool extends BaseTool {
       required: false,
     },
   ];
+
+  override validateInput(input: unknown): ToolValidationResult {
+    const record = (
+      input && typeof input === 'object' ? input : {}
+    ) as Record<string, unknown>;
+    const patch = record.patch;
+    const hasPatch = typeof patch === 'string' && patch.trim().length > 0;
+    const hasOld =
+      typeof record.old_string === 'string' && record.old_string.length > 0;
+    const hasNew = typeof record.new_string === 'string';
+    if (hasPatch) {
+      if (record.old_string !== undefined || record.new_string !== undefined) {
+        return {
+          result: false,
+          message:
+            'Provide either patch or old_string/new_string (not both)',
+          errorCode: 1,
+        };
+      }
+      return { result: true };
+    }
+    if (patch !== undefined) {
+      return {
+        result: false,
+        message: 'patch must be a non-empty string',
+        errorCode: 2,
+      };
+    }
+    if (!hasOld) {
+      return {
+        result: false,
+        message: 'old_string is required unless patch is provided',
+        errorCode: 3,
+      };
+    }
+    if (!hasNew) {
+      return {
+        result: false,
+        message: 'new_string is required for replace mode',
+        errorCode: 4,
+      };
+    }
+    return { result: true };
+  }
 
   /**
    * B1：写前快照新鲜度校验（read-before-edit）
@@ -453,6 +509,87 @@ export class FileEditTool extends BaseTool {
             ],
           });
         }
+      }
+
+      const patchInput =
+        typeof input.patch === 'string' ? input.patch : undefined;
+      const hasPatch = patchInput !== undefined && patchInput.trim().length > 0;
+      if (
+        hasPatch &&
+        (input.old_string !== undefined || input.new_string !== undefined)
+      ) {
+        const msg = 'Provide either patch or old_string/new_string (not both)';
+        return createToolResult(msg, {
+          success: false,
+          failureKind: 'tool_error',
+          error: msg,
+          newMessages: [{ role: 'system', content: `Error: ${msg}` }],
+        });
+      }
+      if (patchInput !== undefined && !hasPatch) {
+        const msg = 'patch must be a non-empty string';
+        return createToolResult(msg, {
+          success: false,
+          failureKind: 'tool_error',
+          error: msg,
+          newMessages: [{ role: 'system', content: `Error: ${msg}` }],
+        });
+      }
+      if (hasPatch) {
+        const patchBytes = Buffer.byteLength(patchInput, 'utf-8');
+        if (patchBytes > FILE_EDIT_MAX_PATCH_BYTES) {
+          const msg =
+            `patch 参数过大（${patchBytes} 字节，单次上限 ${FILE_EDIT_MAX_PATCH_BYTES} 字节）。` +
+            '请拆成多个 patch / 多次编辑，或改用 file_write 整段重写；不要原样重试。';
+          return createToolResult(msg, {
+            success: false,
+            failureKind: 'tool_error',
+            error: msg,
+            newMessages: [{ role: 'system', content: `Error: ${msg}` }],
+          });
+        }
+        const content = isolated
+          ? await isolated.io.readFile(isolated.isolatedPath)
+          : readFileWithEncoding(resolvedPath);
+        const applied = applyUnifiedPatch(content, patchInput, {
+          transformAddedLine: (line) =>
+            guardEditDelta(line, input.file_path as string),
+        });
+        if (!applied.ok) {
+          return createToolResult(applied.error, {
+            success: false,
+            failureKind: 'tool_error',
+            error: applied.error,
+            newMessages: [
+              { role: 'system', content: `Error: ${applied.error}` },
+            ],
+          });
+        }
+        if (isolated) {
+          await isolated.io.writeFile(isolated.isolatedPath, applied.content);
+        } else {
+          fs.writeFileSync(resolvedPath, applied.content, 'utf-8');
+          if (cache) this.recordSnapshot(cache, resolvedPath);
+        }
+        invalidateGrepSearchCache();
+        return createToolResult(
+          {
+            filePath: resolvedPath,
+            linesChanged: applied.linesChanged,
+            replaced: true,
+            oldStringFound: true,
+            replaceAll: false,
+          },
+          {
+            newMessages: [
+              {
+                role: 'system',
+                content: `Successfully edited file (patch, ${applied.hunks} hunks): ${resolvedPath}`,
+              },
+            ],
+            output: `File edited successfully (patch): ${resolvedPath}`,
+          }
+        );
       }
 
       const oldString = input.old_string as string;

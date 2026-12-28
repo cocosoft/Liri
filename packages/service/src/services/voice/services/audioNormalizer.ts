@@ -208,17 +208,29 @@ export function ffmpegPipeConvert(
 ): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const timeoutMs = opts.timeoutMs ?? FFMPEG_PIPE_DEFAULT_TIMEOUT_MS;
-    const proc = getSpawnImpl()('ffmpeg', [
-      '-i',
-      'pipe:0',
-      '-f',
-      opts.outputFormat,
-      '-ar',
-      String(opts.sampleRate),
-      '-ac',
-      String(opts.channels),
-      'pipe:1',
-    ]);
+    let proc: ReturnType<ReturnType<typeof getSpawnImpl>>;
+    try {
+      proc = getSpawnImpl()('ffmpeg', [
+        '-i',
+        'pipe:0',
+        '-f',
+        opts.outputFormat,
+        '-ar',
+        String(opts.sampleRate),
+        '-ac',
+        String(opts.channels),
+        'pipe:1',
+      ]);
+    } catch (spawnError) {
+      reject(
+        spawnError instanceof Error ? spawnError : new Error(String(spawnError))
+      );
+      return;
+    }
+    // ffmpeg 提前退出/取消时 stdin 可能发出 EPIPE 等错误；由 close/error 决定最终结果
+    if (typeof proc.stdin?.on === 'function') {
+      proc.stdin.on('error', () => {});
+    }
     let settled = false;
     const finish = (fn: () => void): void => {
       if (settled) return;
@@ -238,9 +250,9 @@ export function ffmpegPipeConvert(
     }, timeoutMs);
 
     const chunks: Buffer[] = [];
-    proc.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
+    proc.stdout!.on('data', (chunk: Buffer) => chunks.push(chunk));
     // stderr 静默消费，错误以退出码判断
-    proc.stderr.on('data', () => {});
+    proc.stderr!.on('data', () => {});
     proc.on('error', (err: Error) => finish(() => reject(err)));
     proc.on('close', (code: number | null) => {
       finish(() => {
@@ -264,16 +276,16 @@ export function ffmpegPipeConvert(
                   offset + FFMPEG_PIPE_CHUNK_BYTES
                 );
           offset += chunk.length;
-          const ok = proc.stdin.write(chunk);
-          if (ok === false && typeof proc.stdin.once === 'function') {
-            proc.stdin.once('drain', writeNext);
+          const ok = proc.stdin!.write(chunk);
+          if (ok === false && typeof proc.stdin!.once === 'function') {
+            proc.stdin!.once('drain', writeNext);
             return;
           }
         }
-        proc.stdin.end();
+        proc.stdin!.end();
       };
       if (input.length === 0) {
-        proc.stdin.end();
+        proc.stdin!.end();
       } else {
         writeNext();
       }

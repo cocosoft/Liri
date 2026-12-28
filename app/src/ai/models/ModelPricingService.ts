@@ -39,7 +39,6 @@ import {
   resolveDbPath,
   resolveTenantDbPath,
 } from '@openliri/infra/environment';
-// 租户级 DB（基础设施专项 §6.1 / §8-#14）：库按**租户**分，用户靠 `owner_key` 行级隔离
 import {
   getRequestPrincipal,
   getRequestPrincipalKey,
@@ -47,44 +46,31 @@ import {
   principalKeyOf,
 } from '@openliri/kernel/identity/requestScope.js';
 import { registerScopedResource } from '@openliri/kernel/identity/scopedResources.js';
-// 2026-09-30 下沉 core（A1 分层倒挂收口）：`BillingMode` 被 `ModelPricing`（详见
-// `core/pricing.ts`）引用，定义若留在 app 层会让 core 侧新造 core → app 倒挂 ⇒ 定义移至 core，
-// 本文件原样转出（`@modules/ai` 对外导出名不变）。
 import type { BillingMode, TimeBasedPrice } from '@openliri/kernel/pricing.js';
-
-/** sqlite3 db.run() 回调中的 this 上下文 */
-interface SqliteRunContext {
-  changes: number;
-  lastID: number;
-}
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import {
+  COLUMN_MAP,
+  REGISTRY_TABLE,
+  rowToRecord,
+  type ModelPricingRecord,
+  type SqliteRunContext,
+  type UpsertPricingParams,
+} from './modelPricingSchema';
+export type {
+  ModelPricingRecord,
+  UpsertPricingParams,
+} from './modelPricingSchema';
+import {
+  createRegistryTable,
+  migrateBackfillUUIDs,
+  migrateOldPricingTable,
+  reSeedFromYamlImpl,
+  seedFromYamlIfEmpty,
+} from './modelPricingPersistence';
 
 const logger = getLogger('ai:pricing');
-
-const REGISTRY_TABLE = 'model_registry';
-const OLD_PRICING_TABLE = 'model_pricing';
-
-/** 数据库行原始列名 → 接口字段名映射 */
-const COLUMN_MAP: Record<string, string> = {
-  model_id: 'modelId',
-  display_name: 'displayName',
-  context_window: 'contextWindow',
-  max_output_tokens: 'maxOutputTokens',
-  max_pixels: 'maxPixels',
-  input_price: 'inputCostPerMillion',
-  output_price: 'outputCostPerMillion',
-  cache_read_price: 'cacheReadCostPerMillion',
-  cache_write_price: 'cacheWriteCostPerMillion',
-  cost_multiplier: 'costMultiplier',
-  pricing_source: 'pricingSource',
-  is_custom: 'isCustom',
-  provider_id: 'providerId',
-  provider_mappings: 'providerMappings',
-  created_at: 'createdAt',
-  updated_at: 'updatedAt',
-};
 
 /** 模型注册表记录（完整字段） */
 // 计费模式：按 token / 按次 / 混合 —— 2026-09-30 下沉 core（见文件头 import 说明），此处转出
@@ -94,123 +80,6 @@ export type { BillingMode };
 // ⇒ `@modules/ai` 的 `TimeBasedPrice` 导出名与结构逐字不变。
 export type { TimeBasedPrice };
 
-export interface ModelPricingRecord {
-  id: string;
-  modelId: string;
-  displayName: string;
-  contextWindow: number;
-  maxOutputTokens: number;
-  /**
-   * 生图单张最大像素数（宽 × 高）。
-   * `0` = 未配置（不做本地预检，交由供应商校验）。
-   * 2026-12-06：真机请求 1088×1920（2,088,960 像素）被供应商 400 拒绝 ⇒ 需要模型级上限。
-   */
-  maxPixels: number;
-  capabilities: string[];
-  /** JSON: {"firstParty":"gpt-4o","openai":"gpt-4o"} */
-  providerMappings: Record<string, string>;
-  inputCostPerMillion: number;
-  outputCostPerMillion: number;
-  cacheReadCostPerMillion: number;
-  cacheWriteCostPerMillion: number;
-  costMultiplier: number;
-  pricingSource: string;
-  isCustom: boolean;
-  providerId: string;
-  enabled: boolean;
-  /** 计费模式（默认 'token'） */
-  billingMode: BillingMode;
-  /** 按次计价单价（美元/请求，仅 billingMode 含 per_request 时生效） */
-  pricePerRequest: number;
-  /** 分时价格（JSON 数组，默认 []） */
-  timeBasedPricing: TimeBasedPrice[];
-  createdAt: number;
-  updatedAt: number;
-}
-
-/** 创建/更新模型参数 */
-export interface UpsertPricingParams {
-  modelId: string;
-  displayName?: string;
-  contextWindow?: number;
-  maxOutputTokens?: number;
-  /** 生图单张最大像素数；`0`/缺省 = 未配置 */
-  maxPixels?: number;
-  capabilities?: string[];
-  providerMappings?: Record<string, string>;
-  inputCostPerMillion: number;
-  outputCostPerMillion: number;
-  cacheReadCostPerMillion?: number;
-  cacheWriteCostPerMillion?: number;
-  costMultiplier?: number;
-  pricingSource?: string;
-  providerId?: string;
-  enabled?: boolean;
-  /** 是否为用户自定义模型（is_custom=1，官方价格同步不覆盖） */
-  isCustom?: boolean;
-  billingMode?: BillingMode;
-  pricePerRequest?: number;
-  timeBasedPricing?: TimeBasedPrice[];
-}
-
-/** 将数据库行转为 ModelPricingRecord */
-function rowToRecord(row: Record<string, unknown>): ModelPricingRecord {
-  let capabilities: string[] = [];
-  try {
-    const raw = row.capabilities as string;
-    if (raw) capabilities = JSON.parse(raw);
-  } catch (err) {
-    /* 静默忽略 */
-  }
-
-  let providerMappings: Record<string, string> = {};
-  try {
-    const raw = row.provider_mappings as string;
-    if (raw) providerMappings = JSON.parse(raw);
-  } catch (err) {
-    /* 静默忽略 */
-  }
-
-  let timeBasedPricing: TimeBasedPrice[] = [];
-  try {
-    const raw = row.time_based_pricing as string;
-    if (raw) timeBasedPricing = JSON.parse(raw);
-  } catch (err) {
-    /* 静默忽略 */
-  }
-
-  return {
-    id: row.id as string,
-    modelId: row.model_id as string,
-    displayName: row.display_name as string,
-    contextWindow: (row.context_window as number) || 200000,
-    maxOutputTokens: (row.max_output_tokens as number) || 8192,
-    maxPixels: (row.max_pixels as number) || 0,
-    capabilities,
-    providerMappings,
-    inputCostPerMillion: (row.input_price as number) || 0,
-    outputCostPerMillion: (row.output_price as number) || 0,
-    cacheReadCostPerMillion: (row.cache_read_price as number) || 0,
-    cacheWriteCostPerMillion: (row.cache_write_price as number) || 0,
-    costMultiplier: (row.cost_multiplier as number) ?? 1.0,
-    pricingSource: (row.pricing_source as string) || 'default',
-    isCustom: (row.is_custom as number) === 1,
-    providerId: (row.provider_id as string) || '',
-    enabled: (row.enabled as number) !== 0,
-    billingMode: (row.billing_mode as BillingMode) || 'token',
-    pricePerRequest: (row.price_per_request as number) || 0,
-    timeBasedPricing,
-    createdAt: row.created_at as number,
-    updatedAt: row.updated_at as number,
-  };
-}
-
-/**
- * 模型注册表服务（单一数据源）
- *
- * 所有模型数据（定义、定价、启停）统一由 model_registry 表管理。
- * YAML 仅在首次启动时作为种子数据写入，之后所有读写以 DB 为准。
- */
 export class ModelPricingService {
   private static instance: ModelPricingService;
   /** 租户级库实例缓存（键 = `tenantId`；库按租户分，用户靠 `owner_key` 行级隔离） */
@@ -299,7 +168,9 @@ export class ModelPricingService {
   private async ensureSeededForCurrentOwner(): Promise<void> {
     const owner = getRequestPrincipalKey();
     if (this.seededOwners.has(owner)) return;
-    await this.seedFromYamlIfEmpty();
+    await seedFromYamlIfEmpty(this.db!, () => {
+      this.seeded = true;
+    });
     this.seededOwners.add(owner);
   }
 
@@ -317,9 +188,13 @@ export class ModelPricingService {
         });
       });
 
-      await this.createRegistryTable();
-      await this.migrateOldPricingTable();
-      await this.migrateBackfillUUIDs();
+      await createRegistryTable(this.db);
+      await migrateOldPricingTable(this.db, (sql, params) =>
+        this.runAsync(sql, params)
+      );
+      await migrateBackfillUUIDs(this.db, (sql, params) =>
+        this.runAsync(sql, params)
+      );
 
       this.initialized = true;
       logger.info(
@@ -337,126 +212,6 @@ export class ModelPricingService {
     }
   }
 
-  private async createRegistryTable(): Promise<void> {
-    await new Promise<void>((resolve, reject) => {
-      this.db!.run(
-        `CREATE TABLE IF NOT EXISTS ${REGISTRY_TABLE} (
-          id                 TEXT NOT NULL DEFAULT '',
-          model_id           TEXT NOT NULL,
-          display_name       TEXT NOT NULL DEFAULT '',
-          context_window     INTEGER NOT NULL DEFAULT 200000,
-          max_output_tokens  INTEGER NOT NULL DEFAULT 8192,
-          max_pixels         INTEGER NOT NULL DEFAULT 0,
-          capabilities       TEXT NOT NULL DEFAULT '[]',
-          provider_mappings  TEXT NOT NULL DEFAULT '{}',
-          input_price        REAL NOT NULL DEFAULT 0,
-          output_price       REAL NOT NULL DEFAULT 0,
-          cache_read_price   REAL NOT NULL DEFAULT 0,
-          cache_write_price  REAL NOT NULL DEFAULT 0,
-          cost_multiplier    REAL NOT NULL DEFAULT 1.0,
-          pricing_source     TEXT NOT NULL DEFAULT 'default',
-          provider_id        TEXT NOT NULL DEFAULT '',
-          billing_mode       TEXT NOT NULL DEFAULT 'token',
-          price_per_request  REAL NOT NULL DEFAULT 0,
-          time_based_pricing TEXT NOT NULL DEFAULT '[]',
-          enabled            INTEGER NOT NULL DEFAULT 1,
-          is_custom          INTEGER NOT NULL DEFAULT 0,
-          created_at         INTEGER NOT NULL DEFAULT (strftime('%s','now')),
-          updated_at         INTEGER NOT NULL DEFAULT (strftime('%s','now')),
-          owner_key          TEXT NOT NULL DEFAULT 'local:local',
-          PRIMARY KEY (model_id, owner_key)
-        )`,
-        (err: Error | null) => {
-          if (err) reject(err);
-          else resolve();
-        }
-      );
-    });
-
-    // 兼容旧列：生图最大像素（0 = 未配置）
-    await new Promise<void>((resolve) => {
-      this.db!.run(
-        `ALTER TABLE ${REGISTRY_TABLE} ADD COLUMN max_pixels INTEGER NOT NULL DEFAULT 0`,
-        () => resolve()
-      );
-    });
-
-    // 兼容旧列：尝试添加可能缺失的 is_custom 列（已存在的库）
-    await new Promise<void>((resolve) => {
-      this.db!.run(
-        `ALTER TABLE ${REGISTRY_TABLE} ADD COLUMN is_custom INTEGER NOT NULL DEFAULT 0`,
-        () => resolve()
-      );
-    });
-
-    // 兼容旧列：尝试添加可能缺失的 id 列（已存在的库）
-    await new Promise<void>((resolve) => {
-      this.db!.run(
-        `ALTER TABLE ${REGISTRY_TABLE} ADD COLUMN id TEXT NOT NULL DEFAULT ''`,
-        () => resolve()
-      );
-    });
-
-    // 兼容旧列：尝试添加可能缺失的 cost_multiplier 列（已存在的库）
-    await new Promise<void>((resolve) => {
-      this.db!.run(
-        `ALTER TABLE ${REGISTRY_TABLE} ADD COLUMN cost_multiplier REAL NOT NULL DEFAULT 1.0`,
-        () => resolve()
-      );
-    });
-
-    // 兼容旧列：尝试添加可能缺失的 pricing_source 列（已存在的库）
-    await new Promise<void>((resolve) => {
-      this.db!.run(
-        `ALTER TABLE ${REGISTRY_TABLE} ADD COLUMN pricing_source TEXT NOT NULL DEFAULT 'default'`,
-        () => resolve()
-      );
-    });
-
-    // 兼容旧列：计费模式（token / per_request / token_and_per_request）
-    await new Promise<void>((resolve) => {
-      this.db!.run(
-        `ALTER TABLE ${REGISTRY_TABLE} ADD COLUMN billing_mode TEXT NOT NULL DEFAULT 'token'`,
-        () => resolve()
-      );
-    });
-
-    // 兼容旧列：按次计价单价（美元/请求）
-    await new Promise<void>((resolve) => {
-      this.db!.run(
-        `ALTER TABLE ${REGISTRY_TABLE} ADD COLUMN price_per_request REAL NOT NULL DEFAULT 0`,
-        () => resolve()
-      );
-    });
-
-    // 兼容旧列：分时价格（JSON 数组）
-    await new Promise<void>((resolve) => {
-      this.db!.run(
-        `ALTER TABLE ${REGISTRY_TABLE} ADD COLUMN time_based_pricing TEXT NOT NULL DEFAULT '[]'`,
-        () => resolve()
-      );
-    });
-
-    // 兼容旧库：归属列（租户库 §6.1 / §8-#14）。旧库（单身份）补列默认 `local:local`
-    // ⇒ 行为不变；`ALTER` 不能改主键（旧库仍是 `model_id` 单列），本地单身份不碰撞。
-    await new Promise<void>((resolve) => {
-      this.db!.run(
-        `ALTER TABLE ${REGISTRY_TABLE} ADD COLUMN owner_key TEXT NOT NULL DEFAULT 'local:local'`,
-        () => resolve()
-      );
-    });
-
-    // UUID 唯一索引（仅非空值）
-    await new Promise<void>((resolve) => {
-      this.db!.run(
-        `CREATE UNIQUE INDEX IF NOT EXISTS idx_model_registry_id ON ${REGISTRY_TABLE}(id) WHERE id IS NOT NULL AND id != ''`,
-        () => resolve()
-      );
-    });
-
-    logger.info('model_registry 表创建/验证完成');
-  }
-
   /** Promise 化 db.run */
   private runAsync(sql: string, params: unknown[] = []): Promise<void> {
     return new Promise<void>((resolve, reject) => {
@@ -465,256 +220,6 @@ export class ModelPricingService {
         else resolve();
       });
     });
-  }
-
-  /** 为存量记录回填 UUID（事务包裹，避免逐条 COMMIT） */
-  private async migrateBackfillUUIDs(): Promise<void> {
-    // 维护动作：跨用户回填（`owner_key` 一并取出，UPDATE 用它精确定位
-    // —— 同租户两用户可能有同名 `model_id`，只按 model_id 更新会撞 UUID 唯一索引）
-    const rows = await new Promise<{ model_id: string; owner_key: string }[]>(
-      (resolve, reject) => {
-        this.db!.all(
-          `SELECT model_id, owner_key FROM ${REGISTRY_TABLE}
-            WHERE id = '' OR id IS NULL`,
-          (err: Error | null, rows: unknown[]) => {
-            if (err) reject(err);
-            else resolve(rows as { model_id: string; owner_key: string }[]);
-          }
-        );
-      }
-    );
-
-    if (rows.length === 0) return;
-
-    logger.info(`开始为 ${rows.length} 条模型记录回填 UUID`);
-    await this.runAsync('BEGIN TRANSACTION');
-    try {
-      for (const row of rows) {
-        await this.runAsync(
-          `UPDATE ${REGISTRY_TABLE} SET id = ? WHERE model_id = ? AND owner_key = ?`,
-          [randomUUID(), row.model_id, row.owner_key]
-        );
-      }
-      await this.runAsync('COMMIT');
-      logger.info(`已完成 ${rows.length} 条模型记录 UUID 回填`);
-    } catch (err) {
-      // @ignore-catch — ROLLBACK失败不影响已抛出的原始异常
-      await this.runAsync('ROLLBACK').catch(() => {});
-      throw err;
-    }
-  }
-
-  /** 迁移旧 model_pricing 表数据到 model_registry，然后删除旧表 */
-  private async migrateOldPricingTable(): Promise<void> {
-    // 检查旧表是否存在
-    const tableExists = await new Promise<boolean>((resolve, reject) => {
-      this.db!.get(
-        `SELECT name FROM sqlite_master WHERE type='table' AND name=?`,
-        [OLD_PRICING_TABLE],
-        (err: Error | null, row: unknown) => {
-          if (err) reject(err);
-          else resolve(!!row);
-        }
-      );
-    });
-
-    if (!tableExists) return;
-
-    // 检查 model_registry 是否已有数据（避免重复迁移）
-    const registryCount = await new Promise<number>((resolve, reject) => {
-      this.db!.get(
-        `SELECT COUNT(*) as cnt FROM ${REGISTRY_TABLE}`,
-        (err: Error | null, row: unknown) => {
-          if (err) reject(err);
-          else resolve((row as Record<string, number>).cnt);
-        }
-      );
-    });
-
-    if (registryCount > 0) {
-      // 已有数据，直接删旧表
-      await new Promise<void>((resolve, reject) => {
-        this.db!.run(
-          `DROP TABLE IF EXISTS ${OLD_PRICING_TABLE}`,
-          (err: Error | null) => {
-            if (err) reject(err);
-            else resolve();
-          }
-        );
-      });
-      logger.info('旧 model_pricing 表已废弃并删除（新表已有数据）');
-      return;
-    }
-
-    // 迁移数据
-    const oldRows = await new Promise<Record<string, unknown>[]>(
-      (resolve, reject) => {
-        this.db!.all(
-          `SELECT * FROM ${OLD_PRICING_TABLE}`,
-          (err: Error | null, rows: unknown[]) => {
-            if (err) reject(err);
-            else resolve(rows as Record<string, unknown>[]);
-          }
-        );
-      }
-    );
-
-    if (oldRows.length === 0) {
-      await new Promise<void>((resolve, reject) => {
-        this.db!.run(
-          `DROP TABLE IF EXISTS ${OLD_PRICING_TABLE}`,
-          (err: Error | null) => {
-            if (err) reject(err);
-            else resolve();
-          }
-        );
-      });
-      logger.info('旧 model_pricing 表为空，已直接删除');
-      return;
-    }
-
-    let migrated = 0;
-    for (const old of oldRows) {
-      try {
-        const id = randomUUID();
-        await new Promise<void>((resolve, reject) => {
-          this.db!.run(
-            `INSERT OR IGNORE INTO ${REGISTRY_TABLE}
-             (id, model_id, display_name, input_price, output_price,
-              cache_read_price, cache_write_price, provider_id,
-              enabled, is_custom, created_at, updated_at, owner_key)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-              id,
-              old.model_id,
-              old.display_name || '',
-              (old.input_price as number) ||
-                (old.input_cost_per_million as number) ||
-                0,
-              (old.output_price as number) ||
-                (old.output_cost_per_million as number) ||
-                0,
-              (old.cache_read_price as number) ||
-                (old.cache_read_cost_per_million as number) ||
-                0,
-              (old.cache_write_price as number) ||
-                (old.cache_write_cost_per_million as number) ||
-                0,
-              (old.provider_id as string) || (old.provider as string) || '',
-              old.enabled ?? 1,
-              old.is_custom ?? 0,
-              old.created_at || Math.floor(Date.now() / 1000),
-              old.updated_at || Math.floor(Date.now() / 1000),
-              getRequestPrincipalKey(),
-            ],
-            (err: Error | null) => {
-              if (err) reject(err);
-              else resolve();
-            }
-          );
-        });
-        migrated++;
-      } catch (err) {
-        // 单行迁移失败继续下一行
-      }
-    }
-
-    // 删除旧表
-    await new Promise<void>((resolve, reject) => {
-      this.db!.run(
-        `DROP TABLE IF EXISTS ${OLD_PRICING_TABLE}`,
-        (err: Error | null) => {
-          if (err) reject(err);
-          else resolve();
-        }
-      );
-    });
-
-    logger.info(
-      `旧 model_pricing 表已迁移：${migrated}/${oldRows.length} 条记录 → model_registry，旧表已删除`
-    );
-  }
-
-  /** 首次启动时从 YAML 种子数据到 DB（种子按**归属者**各自播种） */
-  private async seedFromYamlIfEmpty(): Promise<void> {
-    const count = await new Promise<number>((resolve, reject) => {
-      this.db!.get(
-        `SELECT COUNT(*) as cnt FROM ${REGISTRY_TABLE} WHERE owner_key = ?`,
-        [getRequestPrincipalKey()],
-        (err: Error | null, row: unknown) => {
-          if (err) reject(err);
-          else resolve((row as Record<string, number>).cnt);
-        }
-      );
-    });
-
-    if (count > 0) {
-      this.seeded = true;
-      return; // 已有数据，不需要种子
-    }
-
-    try {
-      const { loadDefaultModels } = await import('../config/defaultModels.js');
-      const data = loadDefaultModels();
-      const modelIds = Object.keys(data.models);
-
-      if (modelIds.length === 0) {
-        logger.warning('YAML 种子数据为空，跳过 seeding');
-        return;
-      }
-
-      let seeded = 0;
-      const now = Math.floor(Date.now() / 1000);
-
-      for (const [key, entry] of Object.entries(data.models)) {
-        const providerMappings = entry.providers || {};
-        const capabilities = entry.capabilities || [];
-        const id = randomUUID();
-
-        await new Promise<void>((resolve, reject) => {
-          this.db!.run(
-            `INSERT OR IGNORE INTO ${REGISTRY_TABLE}
-             (id, model_id, display_name, context_window, max_output_tokens,
-              capabilities, provider_mappings,
-              input_price, output_price, cache_read_price, cache_write_price,
-              provider_id, enabled, is_custom, created_at, updated_at, owner_key)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?)`,
-            [
-              id,
-              key,
-              entry.displayName || key,
-              entry.contextWindow || 200000,
-              entry.maxOutputTokens || 8192,
-              JSON.stringify(capabilities),
-              JSON.stringify(providerMappings),
-              entry.pricing?.inputPer1M || 0,
-              entry.pricing?.outputPer1M || 0,
-              entry.pricing?.cacheReadPer1M || 0,
-              entry.pricing?.cacheWritePer1M || 0,
-              // 推断主 provider：取 provider_mappings 中除了 firstParty 外的第一个 key
-              Object.keys(providerMappings).find((k) => k !== 'firstParty') ||
-                '',
-              now,
-              now,
-              getRequestPrincipalKey(),
-            ],
-            (err: Error | null) => {
-              if (err) reject(err);
-              else resolve();
-            }
-          );
-        });
-        seeded++;
-      }
-
-      this.seeded = true;
-      logger.info(`已从 YAML 种子 ${seeded} 个模型到 model_registry 表`);
-    } catch (err) {
-      void handleError(err, {
-        module: 'ai:pricing',
-        action: 'seedFromYaml',
-      });
-    }
   }
 
   private ensureInitialized(): void {
@@ -1184,79 +689,8 @@ export class ModelPricingService {
   /** 重新从 YAML 种子数据（覆盖现有种子数据，保留用户自定义数据） */
   async reSeedFromYaml(): Promise<number> {
     this.ensureInitialized();
-
-    try {
-      const { loadDefaultModels } = await import('../config/defaultModels.js');
-      const data = loadDefaultModels();
-      const now = Math.floor(Date.now() / 1000);
-
-      let updated = 0;
-      for (const [key, entry] of Object.entries(data.models)) {
-        const providerMappings = JSON.stringify(entry.providers || {});
-        const capabilities = JSON.stringify(entry.capabilities || []);
-        const id = randomUUID();
-
-        // UPSERT: 只覆盖 is_custom=0 的种子行，不更新 id 字段
-        await new Promise<void>((resolve, reject) => {
-          this.db!.run(
-            `INSERT INTO ${REGISTRY_TABLE}
-             (id, model_id, display_name, context_window, max_output_tokens,
-              capabilities, provider_mappings,
-              input_price, output_price, cache_read_price, cache_write_price,
-              provider_id, enabled, is_custom, created_at, updated_at, owner_key)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?)
-             ON CONFLICT(model_id, owner_key) DO UPDATE SET
-              display_name = excluded.display_name,
-              context_window = excluded.context_window,
-              max_output_tokens = excluded.max_output_tokens,
-              capabilities = excluded.capabilities,
-              provider_mappings = excluded.provider_mappings,
-              input_price = excluded.input_price,
-              output_price = excluded.output_price,
-              cache_read_price = excluded.cache_read_price,
-              cache_write_price = excluded.cache_write_price,
-              provider_id = excluded.provider_id,
-              updated_at = excluded.updated_at
-             WHERE is_custom = 0`,
-            [
-              id,
-              key,
-              entry.displayName || key,
-              entry.contextWindow || 200000,
-              entry.maxOutputTokens || 8192,
-              capabilities,
-              providerMappings,
-              entry.pricing?.inputPer1M || 0,
-              entry.pricing?.outputPer1M || 0,
-              entry.pricing?.cacheReadPer1M || 0,
-              entry.pricing?.cacheWritePer1M || 0,
-              Object.keys(entry.providers || {}).find(
-                (k) => k !== 'firstParty'
-              ) || '',
-              now,
-              now,
-              getRequestPrincipalKey(),
-            ],
-            function (this: { changes: number }, err: Error | null) {
-              if (err) reject(err);
-              else {
-                updated += this.changes || 0;
-                resolve();
-              }
-            }
-          );
-        });
-      }
-
-      logger.info(`YAML 数据重新同步完成：${updated} 条更新`);
-      return updated;
-    } catch (err) {
-      await handleError(err, {
-        module: 'ai:models',
-        action: 'reSeedFromYaml',
-      });
-      throw err;
-    }
+    const updated = await reSeedFromYamlImpl(this.db!);
+    return updated;
   }
 }
 

@@ -13,6 +13,7 @@ describe('AgentTool.tasks 输入校验（issue #582）', () => {
 
     const notArray = tool.validateInput({ ...base, tasks: 'oops' });
     expect(notArray.result).toBe(false);
+    if (notArray.result) throw new Error('expected notArray failure');
     expect(notArray.message).toContain('tasks must be an array');
 
     const objectTasks = tool.validateInput({
@@ -20,10 +21,12 @@ describe('AgentTool.tasks 输入校验（issue #582）', () => {
       tasks: { description: 'a', prompt: 'p' },
     });
     expect(objectTasks.result).toBe(false);
+    if (objectTasks.result) throw new Error('expected objectTasks failure');
     expect(objectTasks.message).toContain('tasks must be an array');
 
     const nullItem = tool.validateInput({ ...base, tasks: [null] });
     expect(nullItem.result).toBe(false);
+    if (nullItem.result) throw new Error('expected nullItem failure');
     expect(nullItem.message).toContain('tasks[0]');
 
     const missingPrompt = tool.validateInput({
@@ -31,6 +34,7 @@ describe('AgentTool.tasks 输入校验（issue #582）', () => {
       tasks: [{ description: 'a' }],
     });
     expect(missingPrompt.result).toBe(false);
+    if (missingPrompt.result) throw new Error('expected missingPrompt failure');
     expect(missingPrompt.message).toContain('tasks[0].prompt');
 
     const blankDescription = tool.validateInput({
@@ -38,6 +42,9 @@ describe('AgentTool.tasks 输入校验（issue #582）', () => {
       tasks: [{ description: '   ', prompt: 'p' }],
     });
     expect(blankDescription.result).toBe(false);
+    if (blankDescription.result) {
+      throw new Error('expected blankDescription failure');
+    }
     expect(blankDescription.message).toContain('tasks[0].description');
 
     const duplicateExplicit = tool.validateInput({
@@ -48,6 +55,9 @@ describe('AgentTool.tasks 输入校验（issue #582）', () => {
       ],
     });
     expect(duplicateExplicit.result).toBe(false);
+    if (duplicateExplicit.result) {
+      throw new Error('expected duplicateExplicit failure');
+    }
     expect(duplicateExplicit.message).toContain('duplicate task id');
 
     const duplicateFallback = tool.validateInput({
@@ -58,6 +68,9 @@ describe('AgentTool.tasks 输入校验（issue #582）', () => {
       ],
     });
     expect(duplicateFallback.result).toBe(false);
+    if (duplicateFallback.result) {
+      throw new Error('expected duplicateFallback failure');
+    }
     expect(duplicateFallback.message).toContain('duplicate task id');
   });
 

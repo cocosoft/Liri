@@ -193,7 +193,9 @@ describe('MCPMarketplace 手动配置（#130）', () => {
     const installSpy = spyOn(
       marketplace.configWriter,
       'install'
-    ).mockRejectedValueOnce(new Error('write boom'));
+    ).mockImplementationOnce(async () => {
+      throw new Error('write boom');
+    });
     try {
       await expect(
         marketplace.updateConfig(

@@ -64,7 +64,7 @@ describe('interrupt_agent 工具层归属校验（issue #685）', () => {
 
   it('无身份（CLI/测试直调）保持既有放行', async () => {
     const { interrupt, stopped } = setup();
-    const res = await interrupt.execute({ agentId: 'victim' });
+    const res = await interrupt.execute({ agentId: 'victim' }, {} as never);
     expect(res.success).toBe(true);
     expect(stopped[0]?.id).toBe('victim');
   });

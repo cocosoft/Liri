@@ -42,7 +42,7 @@ describe('resume_agent 类型透传（issue #659）', () => {
     const res = await resume.execute({
       agentId: 'old-fork',
       prompt: '继续',
-    });
+    }, {} as never);
     expect(res.success).toBe(true);
     expect(executed).toHaveLength(1);
     expect('subagent_type' in executed[0]!).toBe(false);
@@ -57,7 +57,7 @@ describe('resume_agent 类型透传（issue #659）', () => {
     const res = await resume.execute({
       agentId: 'old-custom',
       prompt: '继续',
-    });
+    }, {} as never);
     expect(res.success).toBe(true);
     expect('subagent_type' in executed[0]!).toBe(false);
   });
@@ -71,7 +71,7 @@ describe('resume_agent 类型透传（issue #659）', () => {
     const res = await resume.execute({
       agentId: 'old-role',
       prompt: '继续',
-    });
+    }, {} as never);
     expect(res.success).toBe(true);
     expect(executed[0]?.subagent_type).toBe('architect');
   });

@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { setUserDataDirOverride } from '@openliri/infra/environment';
 import { createOAuthStorage } from '@openliri/infra/oauth';
 import { MCPAuthManager } from '@openliri/mcp/auth/MCPAuth';
+import type { MCPOAuthToken } from '@openliri/mcp/auth/types';
 
 let root: string;
 let server: http.Server | null = null;
@@ -81,7 +82,7 @@ describe('MCPAuth scopes 持久化与刷新保留（issue #1245）', () => {
     const manager = new MCPAuthManager();
     await (manager as unknown as { ready: Promise<void> }).ready;
     const internals = manager as unknown as {
-      tokens: Map<string, { scopes?: string[] }>;
+      tokens: Map<string, MCPOAuthToken>;
     };
     const storage = createOAuthStorage();
     const config = {

@@ -115,6 +115,7 @@ describe('AgentTool.cwd 参数透传（issue #600）', () => {
       cwd: '   ',
     });
     expect(blank.result).toBe(false);
+    if (blank.result) throw new Error('expected cwd blank failure');
     expect(blank.message).toContain('cwd');
 
     const wrongType = tool.validateInput({
@@ -123,6 +124,7 @@ describe('AgentTool.cwd 参数透传（issue #600）', () => {
       cwd: 123,
     });
     expect(wrongType.result).toBe(false);
+    if (wrongType.result) throw new Error('expected cwd type failure');
     expect(wrongType.message).toContain('cwd');
   });
 });

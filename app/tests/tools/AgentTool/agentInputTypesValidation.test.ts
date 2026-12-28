@@ -24,6 +24,7 @@ describe('AgentTool 输入字段类型校验（issue #786）', () => {
     for (const [patch, field] of cases) {
       const result = tool.validateInput({ ...base, ...patch });
       expect(result.result).toBe(false);
+      if (result.result) throw new Error(`expected failure for ${field}`);
       expect(String(result.message)).toContain(field);
     }
   });
@@ -41,6 +42,7 @@ describe('AgentTool 输入字段类型校验（issue #786）', () => {
         tasks: [{ description: '子任务', prompt: 'p', ...patch }],
       });
       expect(result.result).toBe(false);
+      if (result.result) throw new Error(`expected failure for ${field}`);
       expect(String(result.message)).toContain(field);
     }
   });

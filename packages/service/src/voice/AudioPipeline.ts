@@ -127,13 +127,17 @@ export class PCMAudioBuffer {
    * @returns 音频分片数组
    */
   toChunks(chunkSizeBytes: number = DEFAULT_CHUNK_SIZE_BYTES): AudioChunk[] {
+    const step = Math.floor(chunkSizeBytes);
+    if (!Number.isFinite(chunkSizeBytes) || step <= 0) {
+      throw new RangeError('chunkSizeBytes 必须为有限正数');
+    }
     const merged = this.toBuffer();
     const chunks: AudioChunk[] = [];
     let offset = 0;
     let index = this.chunkIndex;
 
     while (offset < merged.length) {
-      const end = Math.min(offset + chunkSizeBytes, merged.length);
+      const end = Math.min(offset + step, merged.length);
       const slice = merged.subarray(offset, end);
       chunks.push({
         index: index++,
@@ -197,6 +201,9 @@ export class AudioProcessor {
     durationMs: number,
     chunkSizeMs: number = 20
   ): number {
+    if (!Number.isFinite(chunkSizeMs) || chunkSizeMs <= 0) {
+      throw new RangeError('chunkSizeMs 必须为有限正数');
+    }
     return Math.ceil(durationMs / chunkSizeMs);
   }
 }

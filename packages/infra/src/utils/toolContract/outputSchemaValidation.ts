@@ -31,7 +31,9 @@ export const OUTPUT_SCHEMA_DECLARATION_MISSING_CODE =
 let observationModeOverride: boolean | undefined;
 const outputSchemaViolationMetrics = new Map<string, number>();
 
-export function setOutputSchemaObservationMode(enabled: boolean | undefined): void {
+export function setOutputSchemaObservationMode(
+  enabled: boolean | undefined
+): void {
   observationModeOverride = enabled;
 }
 
@@ -73,7 +75,8 @@ function schemaTypes(schema: Record<string, unknown>): string[] {
   if (Array.isArray(raw)) {
     return raw.filter((item): item is string => typeof item === 'string');
   }
-  if (schema.properties && typeof schema.properties === 'object') return ['object'];
+  if (schema.properties && typeof schema.properties === 'object')
+    return ['object'];
   if (schema.items && typeof schema.items === 'object') return ['array'];
   return [];
 }
@@ -81,7 +84,9 @@ function schemaTypes(schema: Record<string, unknown>): string[] {
 function matchesJsonType(value: unknown, type: string): boolean {
   switch (type) {
     case 'object':
-      return typeof value === 'object' && value !== null && !Array.isArray(value);
+      return (
+        typeof value === 'object' && value !== null && !Array.isArray(value)
+      );
     case 'array':
       return Array.isArray(value);
     case 'string':
@@ -122,7 +127,10 @@ function validateJsonSchemaValue(
   if ('const' in s && !deepEqualJson(value, s.const)) {
     return `${path}: 必须等于 ${JSON.stringify(s.const)}`;
   }
-  if (Array.isArray(s.enum) && !s.enum.some((item) => deepEqualJson(value, item))) {
+  if (
+    Array.isArray(s.enum) &&
+    !s.enum.some((item) => deepEqualJson(value, item))
+  ) {
     return `${path}: 不在 enum 允许值内`;
   }
 

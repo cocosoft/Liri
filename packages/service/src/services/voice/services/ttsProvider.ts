@@ -108,9 +108,7 @@ class TTSCache {
   private cloneResult(result: TTSSpeakResult): TTSSpeakResult {
     return {
       ...result,
-      ...(result.audioData
-        ? { audioData: Buffer.from(result.audioData) }
-        : {}),
+      ...(result.audioData ? { audioData: Buffer.from(result.audioData) } : {}),
       ...(result.voice ? { voice: { ...result.voice } } : {}),
     };
   }

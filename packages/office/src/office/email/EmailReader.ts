@@ -456,4 +456,3 @@ export class EmailReader {
     );
   }
 }
-

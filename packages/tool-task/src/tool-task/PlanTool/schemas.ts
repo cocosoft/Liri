@@ -31,7 +31,10 @@ export const PlanToolInputSchema = z.strictObject({
     .string()
     .optional()
     .describe('计划 ID（get、update、delete、execute 操作必需）'),
-  name: z.string().optional().describe('计划名称（create、update、submit 操作使用）'),
+  name: z
+    .string()
+    .optional()
+    .describe('计划名称（create、update、submit 操作使用）'),
   description: z
     .string()
     .optional()

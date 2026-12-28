@@ -41,11 +41,9 @@ export async function restoreMemoryDirectorySafely(
     await fs.mkdir(staging, { recursive: true });
     const files = await fs.readdir(backupDir);
     for (const file of files) {
-      await fs.cp(
-        join(backupDir, file),
-        join(staging, file),
-        { recursive: true }
-      );
+      await fs.cp(join(backupDir, file), join(staging, file), {
+        recursive: true,
+      });
     }
 
     const hadCurrent = await pathExists(storeDir);
@@ -65,6 +63,8 @@ export async function restoreMemoryDirectorySafely(
       await fs.rm(rollback, { recursive: true, force: true });
     }
   } finally {
-    await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
+    await fs
+      .rm(staging, { recursive: true, force: true })
+      .catch(() => undefined);
   }
 }

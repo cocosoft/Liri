@@ -101,9 +101,12 @@ export async function pruneOrphanWorktrees(gitRoot: string): Promise<string[]> {
       const p = join(worktreesDir, entry.name);
       if (registered.has(normPath(p))) continue;
       retained.push(p);
-      logger.warn('pruneOrphanWorktrees: 发现未注册目录，保留待确认（不自动删除）', {
-        path: p,
-      });
+      logger.warn(
+        'pruneOrphanWorktrees: 发现未注册目录，保留待确认（不自动删除）',
+        {
+          path: p,
+        }
+      );
     }
   } catch {
     // @ignore-catch — 目录不可读则跳过
@@ -232,10 +235,7 @@ export async function pruneNamespaceWorktrees(
   for (const target of targets) {
     // Phase 1.5：只回收"干净"工作树；有未提交/未跟踪改动或状态不可读 ⇒ 保留。
     try {
-      const status = await runGit(
-        ['status', '--porcelain'],
-        target.path
-      );
+      const status = await runGit(['status', '--porcelain'], target.path);
       if (status.stdout.trim().length > 0) {
         logger.warn('pruneNamespaceWorktrees: 工作树有改动，保留', {
           prefix,

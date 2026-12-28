@@ -239,7 +239,9 @@ function main(): void {
     // 6) ended 任务（信息项，不计入 issues）
     if (tableExists(db, 'cron_jobs')) {
       const ended = db
-        .query(`SELECT COUNT(*) AS count FROM cron_jobs WHERE state = 'completed'`)
+        .query(
+          `SELECT COUNT(*) AS count FROM cron_jobs WHERE state = 'completed'`
+        )
         .get() as { count: number } | null;
       checks.endedTasks = ended?.count ?? 0;
     } else {
@@ -389,8 +391,7 @@ function main(): void {
     }
 
     const counts = {
-      endedTasks:
-        typeof checks.endedTasks === 'number' ? checks.endedTasks : 0,
+      endedTasks: typeof checks.endedTasks === 'number' ? checks.endedTasks : 0,
       staleRunning: Array.isArray(checks.staleRunning)
         ? checks.staleRunning.length
         : 0,

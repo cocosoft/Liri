@@ -6,7 +6,7 @@
  * 的步骤结束不建步骤摘要（CS06：不编造）。
  */
 
-import { parseWorkflowStepIterations } from "../../session/storage/workflowIterations";
+import { parseWorkflowStepIterations } from '../../session/storage/workflowIterations';
 
 export type WorkflowRunStatusSummary =
   | 'completed'
@@ -29,7 +29,7 @@ export interface WorkflowRunStepSummary {
   attempts?: number;
   synthesized?: boolean;
   error?: string;
-  iterations?: import("../../session/storage/workflowIterations").WorkflowStepIterationRecord[];
+  iterations?: import('../../session/storage/workflowIterations').WorkflowStepIterationRecord[];
 }
 
 export interface WorkflowRunRootCauseCandidate {

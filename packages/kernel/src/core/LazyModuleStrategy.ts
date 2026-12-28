@@ -175,9 +175,7 @@ export class DeferredLoader {
 
     // 每批至少推进 1 个模块：非正/非有限 batchSize 兜底为 1，避免空批无限 setImmediate
     const effectiveBatchSize =
-      Number.isFinite(batchSize) && batchSize >= 1
-        ? Math.floor(batchSize)
-        : 1;
+      Number.isFinite(batchSize) && batchSize >= 1 ? Math.floor(batchSize) : 1;
     this.scheduleNextBatch(deferredIds, initializeFn, effectiveBatchSize, 0);
   }
 

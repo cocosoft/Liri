@@ -110,9 +110,9 @@ describe('CalendarTool', () => {
       '首尾空格'
     );
 
-    await expect(
-      cal.update(event.id, { summary: '   ' })
-    ).rejects.toThrow('日程标题不能为空');
+    await expect(cal.update(event.id, { summary: '   ' })).rejects.toThrow(
+      '日程标题不能为空'
+    );
     expect((await cal.list()).find((e) => e.id === event.id)?.summary).toBe(
       '首尾空格'
     );
@@ -225,9 +225,9 @@ describe('CalendarTool', () => {
       })
     ).rejects.toThrow('结束时间不能早于开始时间');
     // 校验失败不落盘
-    expect(
-      (await cal.list()).some((e) => e.summary === 'bad-range')
-    ).toBe(false);
+    expect((await cal.list()).some((e) => e.summary === 'bad-range')).toBe(
+      false
+    );
 
     const event = await cal.add({
       summary: 'ok-range',

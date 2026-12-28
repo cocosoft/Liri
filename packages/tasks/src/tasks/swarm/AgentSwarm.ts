@@ -317,9 +317,7 @@ function parseVerifyOutput(text: string): SwarmVerifyResult {
     // 多个候选时取最后一个有效结论（通常为模型最终结论）
     picked = {
       pass: fields.passed,
-      ...(fields.feedback !== undefined
-        ? { feedback: fields.feedback }
-        : {}),
+      ...(fields.feedback !== undefined ? { feedback: fields.feedback } : {}),
     };
   }
   if (picked) {

@@ -319,9 +319,7 @@ export class OpenAITTSProvider implements TTSProvider {
         timeout: this.config.timeoutMs,
       };
 
-      const onResponse = (
-        res: import('http').IncomingMessage
-      ): void => {
+      const onResponse = (res: import('http').IncomingMessage): void => {
         const chunks: Buffer[] = [];
 
         res.on('data', (chunk: Buffer) => {

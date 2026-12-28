@@ -394,7 +394,9 @@ export function assertMemoryContentHasNoSecrets(input: {
     input.name,
     input.description,
     ...(input.tags ?? []),
-  ].filter((part): part is string => typeof part === 'string' && part.length > 0);
+  ].filter(
+    (part): part is string => typeof part === 'string' && part.length > 0
+  );
   if (parts.length === 0) return;
 
   const scan = scanMemoryContent(parts.join('\n'));

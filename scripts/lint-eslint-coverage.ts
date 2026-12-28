@@ -14,7 +14,13 @@
  * 基线：`.trae/architecture/eslint-legacy-baseline.json`
  * 收编：`bun run ../scripts/lint-eslint-coverage.ts --update --reason "<理由>" [--expires=YYYY-MM-DD]`
  */
-import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
@@ -55,7 +61,11 @@ function defaultExpiry(): string {
 function discoverPackages(): string[] {
   if (!existsSync(PACKAGES_DIR)) fail(`缺少 packages 目录：${PACKAGES_DIR}`);
   return readdirSync(PACKAGES_DIR, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && existsSync(join(PACKAGES_DIR, e.name, 'package.json')))
+    .filter(
+      (e) =>
+        e.isDirectory() &&
+        existsSync(join(PACKAGES_DIR, e.name, 'package.json'))
+    )
     .map((e) => e.name)
     .sort((a, b) => a.localeCompare(b));
 }
@@ -64,7 +74,11 @@ function loadBaseline(): EslintLegacyBaseline | null {
   if (!existsSync(BASELINE_PATH)) return null;
   try {
     const parsed = JSON.parse(readFileSync(BASELINE_PATH, 'utf-8'));
-    if (!parsed || typeof parsed !== 'object' || typeof parsed.packages !== 'object') {
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.packages !== 'object'
+    ) {
       throw new Error('缺少 packages 对象');
     }
     return parsed as EslintLegacyBaseline;
@@ -73,7 +87,9 @@ function loadBaseline(): EslintLegacyBaseline | null {
   }
 }
 
-function runEslint(packageDirs: string[]): Record<string, EslintLegacyPackageEntry> {
+function runEslint(
+  packageDirs: string[]
+): Record<string, EslintLegacyPackageEntry> {
   const out: Record<string, EslintLegacyPackageEntry> = {};
   for (const dir of packageDirs) {
     out[dir] = { errors: 0, warnings: 0, rules: {} };
@@ -99,7 +115,9 @@ function runEslint(packageDirs: string[]): Record<string, EslintLegacyPackageEnt
   });
   if (res.error) fail(`运行 ESLint 失败：${String(res.error)}`);
   if (res.status !== 0 && res.status !== 1) {
-    fail(`ESLint 异常退出（${res.status}）：${(res.stderr ?? '').slice(0, 500)}`);
+    fail(
+      `ESLint 异常退出（${res.status}）：${(res.stderr ?? '').slice(0, 500)}`
+    );
   }
   let results: Array<{
     filePath: string;
@@ -139,7 +157,9 @@ function runEslint(packageDirs: string[]): Record<string, EslintLegacyPackageEnt
 
 const cliArgs = process.argv.slice(2);
 const wantUpdate = cliArgs.includes('--update');
-const appPkg = JSON.parse(readFileSync(join(APP_DIR, 'package.json'), 'utf-8')) as {
+const appPkg = JSON.parse(
+  readFileSync(join(APP_DIR, 'package.json'), 'utf-8')
+) as {
   scripts?: Record<string, string>;
 };
 const scripts = appPkg.scripts ?? {};
@@ -182,7 +202,10 @@ if (wantUpdate) {
   );
   const findings = runEslint(legacyDirs);
   const totalErrors = Object.values(findings).reduce((s, e) => s + e.errors, 0);
-  const totalWarnings = Object.values(findings).reduce((s, e) => s + e.warnings, 0);
+  const totalWarnings = Object.values(findings).reduce(
+    (s, e) => s + e.warnings,
+    0
+  );
   const baseline: EslintLegacyBaseline = {
     version: 1,
     note: 'ESLint legacy 包存量基线（issue #78）：strict 集合由 lint:packages 覆盖；legacy 包按规则 error/warning 计数只降不升，基线带到期日。',

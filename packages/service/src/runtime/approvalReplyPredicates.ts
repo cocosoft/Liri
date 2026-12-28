@@ -5,7 +5,10 @@
  * 审批回复档位谓词（2026-12-27，自 `inboxApproval.ts` 抽出以守 R04-001 2000 行上限）。
  * 仅做回复值/选项值判定，无状态；`inboxApproval.ts` 导入后保持原有调用点不变。
  */
-export function isAllowlistReply(reply: string, selectedOption?: string): boolean {
+export function isAllowlistReply(
+  reply: string,
+  selectedOption?: string
+): boolean {
   return (
     reply === 'allowlist_tool' ||
     selectedOption === 'allowlist_tool' ||
@@ -15,7 +18,10 @@ export function isAllowlistReply(reply: string, selectedOption?: string): boolea
 }
 
 /** PR-2：「本会话都允许」——放行缓存记录不过期，随会话生命周期清除 */
-export function isSessionScopeReply(reply: string, selectedOption?: string): boolean {
+export function isSessionScopeReply(
+  reply: string,
+  selectedOption?: string
+): boolean {
   return reply === 'approve_session' || selectedOption === 'approve_session';
 }
 

@@ -149,11 +149,15 @@ const wantUpdate = args.includes('--update');
 const today = todayIso();
 
 const packages = discoverPackages();
-if (packages.length === 0) fail('未发现任何 packages/*/package.json（fail-closed）');
+if (packages.length === 0)
+  fail('未发现任何 packages/*/package.json（fail-closed）');
 const byDir = new Map(packages.map((p) => [p.dir, p.name]));
 const declared = new Map(packages.map((p) => [p.name, p.declared]));
 const relFromRoot = (abs: string): string =>
-  abs.slice(REPO_ROOT.length + 1).split(sep).join('/');
+  abs
+    .slice(REPO_ROOT.length + 1)
+    .split(sep)
+    .join('/');
 
 const files: PackageImportFile[] = [];
 for (const pkg of packages) files.push(...collectSourceFiles(pkg, relFromRoot));
@@ -217,8 +221,7 @@ if (wantUpdate) {
 
   const baseline: PackageGraphBaseline = {
     version: 1,
-    note:
-      '包级依赖图棘轮基线（issue #76）：runtimeCycles=运行时 SCC，typeInclusiveCycles=含 type-only 边的 SCC；undeclaredDependencies=真实跨包 import 但 package.json 未声明。只拦新增，P1 逐项清零后移除。',
+    note: '包级依赖图棘轮基线（issue #76）：runtimeCycles=运行时 SCC，typeInclusiveCycles=含 type-only 边的 SCC；undeclaredDependencies=真实跨包 import 但 package.json 未声明。只拦新增，P1 逐项清零后移除。',
     generatedAt: new Date().toISOString(),
     reason,
     runtimeCycles: toEntries(runtimeCycles, existing?.runtimeCycles),

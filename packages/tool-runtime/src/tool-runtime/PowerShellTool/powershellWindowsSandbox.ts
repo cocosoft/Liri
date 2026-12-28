@@ -246,9 +246,7 @@ export function normalizeExecFailure(
     message: error instanceof Error ? error.message : String(error),
     stdout,
     stderr,
-    ...(typeof execError.code === 'number'
-      ? { exitCode: execError.code }
-      : {}),
+    ...(typeof execError.code === 'number' ? { exitCode: execError.code } : {}),
   };
 }
 

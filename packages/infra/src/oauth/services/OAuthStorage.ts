@@ -192,9 +192,7 @@ class OAuthStorageImpl implements OAuthStorage {
           await access(legacyPath);
           filePath = legacyPath;
         } catch (legacyError) {
-          if (
-            (legacyError as NodeJS.ErrnoException).code === 'ENOENT'
-          ) {
+          if ((legacyError as NodeJS.ErrnoException).code === 'ENOENT') {
             return null;
           }
           throw legacyError;
@@ -256,9 +254,7 @@ class OAuthStorageImpl implements OAuthStorage {
             key
           );
           if (!serverKey) {
-            logger.error(
-              `跳过缺少 serverKey 元数据的 OAuth 令牌文件: ${file}`
-            );
+            logger.error(`跳过缺少 serverKey 元数据的 OAuth 令牌文件: ${file}`);
             continue;
           }
           keys.add(serverKey);

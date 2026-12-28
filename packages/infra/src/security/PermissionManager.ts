@@ -206,9 +206,8 @@ export class SecurityPermissionView {
           ? (context: PermissionContext): boolean => {
               try {
                 const regex = new RegExp(pattern);
-                const command = (
-                  context as { command?: unknown } | undefined
-                )?.command;
+                const command = (context as { command?: unknown } | undefined)
+                  ?.command;
                 const text =
                   typeof command === 'string'
                     ? command

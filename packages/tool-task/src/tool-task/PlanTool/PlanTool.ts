@@ -161,15 +161,7 @@ export class PlanTool extends BaseTool<
       description:
         '要执行的操作：create、list、get、update、delete、execute、submit',
       required: true,
-      enum: [
-        'create',
-        'list',
-        'get',
-        'update',
-        'delete',
-        'execute',
-        'submit',
-      ],
+      enum: ['create', 'list', 'get', 'update', 'delete', 'execute', 'submit'],
     },
     {
       name: 'plan_id',

@@ -24,7 +24,7 @@
       "note": "统一执行入口；权限判定在调用方（ToolExecutionService permissionGate / ToolManager authorizeToolCall）完成后才到达此处。2026-12-10（S5 期 5）：由 app/src/tools 下沉 packages/tool。"
     },
     {
-      "file": "src/tools/ToolExecutor.ts",
+      "file": "src/tools/utils/toolExecutorExecutionBase.ts",
       "status": "centralized",
       "authorizedBy": "GovernanceManager.canExecute / checkPermissions",
       "occurrences": 2,
@@ -36,6 +36,13 @@
       "authorizedBy": "ToolManager.executeTool → authorizeToolCall → optimizedExecuteTool",
       "occurrences": 1,
       "note": "HTTP/CoreAPI 路径；授权在 ToolManager.executeTool 内先行完成。"
+    },
+    {
+      "file": "src/tasks/lro/stepExecutionTools.ts",
+      "status": "caller-authorized",
+      "authorizedBy": "stepExecution.ts:794 authorizeLroToolCall（工具执行外置为 stepExecutionTools.ts）",
+      "occurrences": 1,
+      "note": "P3 拆分：原 stepExecution.ts 内联执行段外移至本文件；授权仍由 stepExecution.ts 的 authorizeLroToolCall 在调用前完成。"
     },
     {
       "file": "src/tasks/lro/stepExecution.ts",
@@ -80,7 +87,7 @@
       "note": "G6：内层工具固定（image_generate :58 / doc_generate :108）。残余风险：内层不再单独授权 ⇒ 对这两个工具的独立 deny/ask 规则不生效（仅受外层工具决策约束），已记录于治理计划。"
     },
     {
-      "file": "src/entrypoints/coreApiAppDepsFacades.ts",
+      "file": "src/entrypoints/coreApiAppAuxFacades.ts",
       "status": "caller-authorized",
       "authorizedBy": "video-task-handlers.ts:96 authorizeToolCall（:111-119 !allowed ⇒ 403）",
       "occurrences": 1,

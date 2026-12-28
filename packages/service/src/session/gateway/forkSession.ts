@@ -67,7 +67,7 @@ export function inheritForkWorkspaceMetadata(
 ): Record<string, unknown> {
   if (
     !sourceMetadata ||
-    typeof sourceMetadata !== "object" ||
+    typeof sourceMetadata !== 'object' ||
     Array.isArray(sourceMetadata)
   ) {
     return {};
@@ -75,13 +75,13 @@ export function inheritForkWorkspaceMetadata(
   const meta = sourceMetadata as Record<string, unknown>;
   const inherited: Record<string, unknown> = {};
   for (const key of [
-    "projectId",
-    "workspaceId",
-    "workspacePath",
-    "moduleType",
+    'projectId',
+    'workspaceId',
+    'workspacePath',
+    'moduleType',
   ] as const) {
     const value = meta[key];
-    if (typeof value === "string" && value.trim().length > 0) {
+    if (typeof value === 'string' && value.trim().length > 0) {
       inherited[key] = value;
     }
   }
@@ -91,7 +91,7 @@ export function inheritForkWorkspaceMetadata(
   if (Array.isArray(meta.workspaceRoots)) {
     const roots = meta.workspaceRoots.filter(
       (item): item is string =>
-        typeof item === "string" && item.trim().length > 0
+        typeof item === 'string' && item.trim().length > 0
     );
     if (roots.length > 0) inherited.workspaceRoots = roots;
   }
@@ -102,21 +102,22 @@ export function inheritForkWorkspaceMetadata(
  * #1618：fork 时复制 Plan Mode 状态与计划产物（深拷贝，避免父子共享引用）。
  * 仅复制已登记的契约字段，不搬运无关 metadata。
  */
-export function copyPlanStateForForkMetadata(
-  metadata: unknown
-): { workMode?: "plan" | "do"; planArtifact?: Record<string, unknown> } {
-  if (!metadata || typeof metadata !== "object") return {};
+export function copyPlanStateForForkMetadata(metadata: unknown): {
+  workMode?: 'plan' | 'do';
+  planArtifact?: Record<string, unknown>;
+} {
+  if (!metadata || typeof metadata !== 'object') return {};
   const record = metadata as Record<string, unknown>;
   const copied: {
-    workMode?: "plan" | "do";
+    workMode?: 'plan' | 'do';
     planArtifact?: Record<string, unknown>;
   } = {};
-  if (record.workMode === "plan" || record.workMode === "do") {
+  if (record.workMode === 'plan' || record.workMode === 'do') {
     copied.workMode = record.workMode;
   }
   if (
     record.planArtifact &&
-    typeof record.planArtifact === "object" &&
+    typeof record.planArtifact === 'object' &&
     !Array.isArray(record.planArtifact)
   ) {
     try {
@@ -199,7 +200,7 @@ export async function forkSessionFrom(
       return {
         success: false,
         error:
-          "a side conversation cannot be the source of another side conversation",
+          'a side conversation cannot be the source of another side conversation',
       };
     }
 
@@ -430,13 +431,13 @@ export async function forkSessionFrom(
           sessionId: child.id,
         } as LiriEvent);
         if (!appended.ok) {
-          await rollbackForkedChild(deps, child.id, "cleanup-failed");
+          await rollbackForkedChild(deps, child.id, 'cleanup-failed');
           return {
             success: false,
             session: child,
             boundary,
             copied: copy.copied,
-            error: `fork queue cleanup failed: ${appended.reason ?? "unknown"}`,
+            error: `fork queue cleanup failed: ${appended.reason ?? 'unknown'}`,
           };
         }
       }

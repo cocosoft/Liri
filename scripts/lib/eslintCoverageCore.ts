@@ -10,7 +10,10 @@ export function packageDirFromResultPath(
   repoRoot: string,
   filePath: string
 ): string | null {
-  const rel = relative(repoRoot, filePath).split(sep).join('/').replace(/\\/g, '/');
+  const rel = relative(repoRoot, filePath)
+    .split(sep)
+    .join('/')
+    .replace(/\\/g, '/');
   const m = /^packages\/([^/]+)\//.exec(rel);
   return m ? m[1]! : null;
 }
@@ -65,9 +68,7 @@ export function analyzeEslintCoverage(
   const hints: string[] = [];
   const strictPackages: string[] = [];
   const legacyPackages: string[] = [];
-  const legacySet = new Set(
-    Object.keys(input.legacyBaseline?.packages ?? {})
-  );
+  const legacySet = new Set(Object.keys(input.legacyBaseline?.packages ?? {}));
 
   if (input.legacyBaseline) {
     if (!ISO_DATE_RE.test(input.legacyBaseline.expiresAt ?? '')) {
@@ -169,7 +170,11 @@ export function compareLegacyFindings(
     }
     for (const [rule, bc] of Object.entries(baseEntry.rules)) {
       const ac = actualEntry.rules[rule] ?? { errors: 0, warnings: 0 };
-      if (ac.errors === 0 && ac.warnings === 0 && (bc.errors > 0 || bc.warnings > 0)) {
+      if (
+        ac.errors === 0 &&
+        ac.warnings === 0 &&
+        (bc.errors > 0 || bc.warnings > 0)
+      ) {
         hints.push(
           `packages/${pkg} 规则 ${rule} 已清零（原 ${bc.errors}/${bc.warnings}），可下调基线`
         );
@@ -178,7 +183,9 @@ export function compareLegacyFindings(
   }
   for (const pkg of Object.keys(baseline.packages)) {
     if (!(pkg in actual)) {
-      hints.push(`legacy 基线中的包未参与本次检查，可复核/下调: packages/${pkg}`);
+      hints.push(
+        `legacy 基线中的包未参与本次检查，可复核/下调: packages/${pkg}`
+      );
     }
   }
   return { violations, hints };

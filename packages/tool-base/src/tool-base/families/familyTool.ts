@@ -390,4 +390,3 @@ function mergeObjectOutput(
     ...(required.length > 0 ? { required } : {}),
   };
 }
-

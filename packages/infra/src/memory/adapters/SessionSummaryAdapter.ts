@@ -372,13 +372,18 @@ export async function rebuildForSession(
           result.deleted++;
         } catch (deleteErr) {
           result.skipped++;
-          logger.warn('session_summary 重建：删除过期摘要失败（保留旧条避免丢失）', {
-            sessionId,
-            memoryId: mem.id,
-            key,
-            error:
-              deleteErr instanceof Error ? deleteErr.message : String(deleteErr),
-          });
+          logger.warn(
+            'session_summary 重建：删除过期摘要失败（保留旧条避免丢失）',
+            {
+              sessionId,
+              memoryId: mem.id,
+              key,
+              error:
+                deleteErr instanceof Error
+                  ? deleteErr.message
+                  : String(deleteErr),
+            }
+          );
         }
       }
     }

@@ -22,10 +22,7 @@ export const TeamDeleteOutputSchema = z.object({
     .array(z.string())
     .optional()
     .describe('已终止的 teammate 名称列表'),
-  archived_tasks: z
-    .number()
-    .optional()
-    .describe('被墓碑归档的任务板卡片数'),
+  archived_tasks: z.number().optional().describe('被墓碑归档的任务板卡片数'),
 });
 
 export type TeamDeleteInput = z.infer<typeof TeamDeleteInputSchema>;

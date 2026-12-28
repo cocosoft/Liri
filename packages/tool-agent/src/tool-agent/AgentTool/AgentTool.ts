@@ -1598,9 +1598,12 @@ export class AgentTool implements Tool {
                 : routePreset.modelTaskType === 'agent'
                   ? RouteKey.AGENT
                   : RouteKey.CHAT;
-            const resolved = await getAiRuntimePort().resolveModelRoute(routeKey, {
-              ...(context?.sessionId ? { sessionId: context.sessionId } : {}),
-            });
+            const resolved = await getAiRuntimePort().resolveModelRoute(
+              routeKey,
+              {
+                ...(context?.sessionId ? { sessionId: context.sessionId } : {}),
+              }
+            );
             if (resolved) agentInput.model = resolved;
           } catch {
             // @ignore-catch — 预设模型解析失败回落既有默认模型（不阻断子代理）

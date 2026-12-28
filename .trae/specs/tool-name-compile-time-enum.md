@@ -25,7 +25,7 @@
 | 1 | [`query/tool-constants.ts`](../../packages/query/src/query/tool-constants.ts) | `FILE_READ_TOOLS` / `SEARCH_TOOLS` / `WRITE_TOOLS` |
 | 2 | [`query/PathGuard.ts:155-170`](../../packages/query/src/query/PathGuard.ts#L155-L170) | `READ_FILE_TOOL_NAMES` / `SEARCH_TOOL_NAMES` / `WRITE_TOOL_NAMES`（**在 1 之上再加别名**） |
 | 3 | [`chat/services/ToolExecutionService.ts:654`](../../app/src/chat/services/ToolExecutionService.ts#L654) | `IMAGE_TOOL_NAMES`（函数内局部） |
-| 4 | [`context/compaction/MicroCompactionEngine.ts:23`](../../app/src/context/compaction/MicroCompactionEngine.ts#L23) | `COMPACTABLE_TOOL_NAMES` |
+| 4 | [`context/compaction/MicroCompactionEngine.ts:23`](../../packages/context-engine/src/context-engine/compaction/MicroCompactionEngine.ts#L23) | `COMPACTABLE_TOOL_NAMES` |
 | 5 | [`constants/tools.ts`](../../packages/infra/src/constants/tools.ts) | `FILE_WRITE_TOOL_NAME` / `FILE_EDIT_TOOL_NAME` / `SHELL_TOOL_NAMES` / `SYNTHETIC_OUTPUT_TOOL_NAME` / `WORKFLOW_TOOL_NAME` |
 | （另） | `evals/processAssertions.ts` · `evals/behaviorMetrics.ts` · `evals/tasks/*` · `promptSuggestion/types.ts` · `tools/orchestration/types.ts` · `infrastructure/http/handlers/memory-handlers.ts` … | 各自内嵌字面量 |
 
@@ -159,7 +159,7 @@
 |---|---|---|
 | 1 | [`query/tool-constants.ts`](../../packages/query/src/query/tool-constants.ts) | `FILE_READ_TOOLS` / `SEARCH_TOOLS` / `WRITE_TOOLS` 的真名 → `satisfies readonly ToolName[]`；**移除 `'file_search'`**（见下"新漂移"） |
 | 2 | [`constants/tools.ts`](../../packages/infra/src/constants/tools.ts) | 3 个常量 → `'file_read' satisfies ToolName`（**保留字面量类型**，不改为注解） |
-| 3 | [`MicroCompactionEngine.ts`](../../app/src/context/compaction/MicroCompactionEngine.ts) | `COMPACTABLE_TOOL_NAMES` 同理收敛（8 名**全部**是注册名） |
+| 3 | [`MicroCompactionEngine.ts`](../../packages/context-engine/src/context-engine/compaction/MicroCompactionEngine.ts) | `COMPACTABLE_TOOL_NAMES` 同理收敛（8 名**全部**是注册名） |
 | 4 | [`ToolExecutionService.ts`](../../app/src/chat/services/ToolExecutionService.ts) | `IMAGE_INPUT_TOOLS` / `IMAGE_TOOL_NAMES` 同理收敛（4 名全部是注册名） |
 | — | [`PathGuard.ts`](../../packages/query/src/query/PathGuard.ts) | **不需改动**：真名已来自 `tool-constants`（P2-2 已收敛）；其**别名集**（`read`/`cat`/`find`/…）**不是注册名** ⇒ **按设计不标类型** |
 | 5 | [`DreamPhases.READ_ONLY_TOOLS`](../../app/src/tasks/dream/DreamPhases.ts) · [`SAFE_READ_ONLY_TOOLS`](../../app/src/promptSuggestion/types.ts) | **移除 `'file_search'`**；当日**保留** `view_tasks`/`view_plan`/`sessions_history`（**D-15 待注册**，理由=删掉会在修复后造成**新漂移**）⇒ 这两处**不做**整体 `satisfies`（含非注册名）。**⚠️ 该保留依据已于 D-34 被裁定不成立 ⇒ 3 名同批移除（见 §7.5）** |

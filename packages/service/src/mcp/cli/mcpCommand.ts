@@ -297,8 +297,7 @@ export function createMcpCommand(): Command {
         }
 
         // 使用 MCPAuthManager 发起 OAuth 流程（基于已归一的 OAuth 体系）
-        const { mcpAuthManager } =
-          await import('@openliri/mcp/auth/MCPAuth');
+        const { mcpAuthManager } = await import('@openliri/mcp/auth/MCPAuth');
         const result = await mcpAuthManager.initiateAuth(oauthConfig, name);
         console.log(
           `Please open the following URL in your browser:\n${result.authUrl}\n`

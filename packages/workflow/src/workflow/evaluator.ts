@@ -56,7 +56,10 @@ export function normalizeEvaluationDecision(
   token: unknown
 ): EvaluationDecision | undefined {
   if (typeof token !== 'string') return undefined;
-  const normalized = token.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const normalized = token
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
   if (APPROVE_TOKENS.has(normalized)) return 'approve';
   if (REJECT_TOKENS.has(normalized)) return 'reject';
   if (ESCALATE_TOKENS.has(normalized)) return 'escalate';
@@ -112,7 +115,12 @@ function normalizeUsage(value: unknown): WorkflowStepUsage | undefined {
     }
     return undefined;
   };
-  const inputTokens = read('inputTokens', 'input_tokens', 'promptTokens', 'prompt_tokens');
+  const inputTokens = read(
+    'inputTokens',
+    'input_tokens',
+    'promptTokens',
+    'prompt_tokens'
+  );
   const outputTokens = read(
     'outputTokens',
     'output_tokens',
@@ -246,8 +254,7 @@ export function normalizeWorkflowEvaluationResult(
     if (upper === 'APPROVE' || upper === 'REJECT' || upper === 'ESCALATE') {
       decision = normalizeVerifierDecision({
         passed: upper === 'APPROVE',
-        confidence:
-          typeof rec.confidence === 'number' ? rec.confidence : 0,
+        confidence: typeof rec.confidence === 'number' ? rec.confidence : 0,
         verdict: upper,
       }).decision;
     }

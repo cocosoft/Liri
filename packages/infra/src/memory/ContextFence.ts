@@ -21,8 +21,7 @@ export const CONTEXT_FENCE = {
  * 篱笆标签（含大小写/空白变体）——用于转义记忆内容里自带的标签，防止越出篱笆。
  * 只匹配标签本身，不消费标签之间可能夹带的其它内容。
  */
-const FENCE_TAG_PATTERN =
-  /<\s*\/?\s*(?:memory-context|injected-context)\s*>/gi;
+const FENCE_TAG_PATTERN = /<\s*\/?\s*(?:memory-context|injected-context)\s*>/gi;
 
 /**
  * 上下文篱笆管理器
@@ -84,12 +83,14 @@ export class ContextFence {
    * @returns 剥离后的内容
    */
   stripFences(content: string): string {
-    return content
-      .replace(/<memory-context>[\s\S]*?<\/memory-context>/g, '')
-      .replace(/<injected-context>[\s\S]*?<\/injected-context>/g, '')
-      // 未配对/嵌套后残留的篱笆标签：不能留在内容里，否则包裹后可能越界
-      .replace(FENCE_TAG_PATTERN, '')
-      .trim();
+    return (
+      content
+        .replace(/<memory-context>[\s\S]*?<\/memory-context>/g, '')
+        .replace(/<injected-context>[\s\S]*?<\/injected-context>/g, '')
+        // 未配对/嵌套后残留的篱笆标签：不能留在内容里，否则包裹后可能越界
+        .replace(FENCE_TAG_PATTERN, '')
+        .trim()
+    );
   }
 
   /**

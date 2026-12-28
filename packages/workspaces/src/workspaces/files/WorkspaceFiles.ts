@@ -37,10 +37,7 @@ export type WorkspaceFileErrorCode =
 
 export class WorkspaceFileError extends AppError {
   override code: WorkspaceFileErrorCode;
-  constructor(
-    code: WorkspaceFileErrorCode,
-    message: string
-  ) {
+  constructor(code: WorkspaceFileErrorCode, message: string) {
     const category =
       code === 'outside-workspace'
         ? ErrorCategory.PERMISSION
@@ -201,7 +198,10 @@ async function resolveRoot(rootDir: string): Promise<string> {
     const rootReal = await realpath(rootDir);
     const st = await stat(rootReal);
     if (!st.isDirectory()) {
-      throw new WorkspaceFileError('not-directory', `工作区根不是目录: ${rootDir}`);
+      throw new WorkspaceFileError(
+        'not-directory',
+        `工作区根不是目录: ${rootDir}`
+      );
     }
     return rootReal;
   } catch (error) {
@@ -293,7 +293,11 @@ export async function readWorkspaceFileText(
   if (!Number.isInteger(offset) || offset < 1) {
     throw new WorkspaceFileError('invalid-request', 'offset 必须是 >=1 的整数');
   }
-  if (!Number.isInteger(limit) || limit < 1 || limit > WORKSPACE_FILES_MAX_LINES) {
+  if (
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > WORKSPACE_FILES_MAX_LINES
+  ) {
     throw new WorkspaceFileError(
       'invalid-request',
       `limit 必须是 1..${WORKSPACE_FILES_MAX_LINES} 的整数`
@@ -308,13 +312,19 @@ export async function readWorkspaceFileText(
   }
   const buffer = await readFile(file.realPath);
   if (buffer.includes(0)) {
-    throw new WorkspaceFileError('not-text', `文件含 NUL 字节，按文本拒绝: ${targetPath}`);
+    throw new WorkspaceFileError(
+      'not-text',
+      `文件含 NUL 字节，按文本拒绝: ${targetPath}`
+    );
   }
   let text: string;
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
   } catch {
-    throw new WorkspaceFileError('not-text', `文件不是合法 UTF-8 文本: ${targetPath}`);
+    throw new WorkspaceFileError(
+      'not-text',
+      `文件不是合法 UTF-8 文本: ${targetPath}`
+    );
   }
   const lines = text.split('\n');
   if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
@@ -395,16 +405,18 @@ export async function listWorkspaceDirectory(
   }
   const dirents = await readdir(real, { withFileTypes: true });
   const entries = dirents
-    .map((d): WorkspaceDirectoryEntry => ({
-      name: d.name,
-      kind: d.isDirectory()
-        ? 'directory'
-        : d.isFile()
-          ? 'file'
-          : d.isSymbolicLink()
-            ? 'symlink'
-            : 'other',
-    }))
+    .map(
+      (d): WorkspaceDirectoryEntry => ({
+        name: d.name,
+        kind: d.isDirectory()
+          ? 'directory'
+          : d.isFile()
+            ? 'file'
+            : d.isSymbolicLink()
+              ? 'symlink'
+              : 'other',
+      })
+    )
     .sort((a, b) => a.name.localeCompare(b.name));
   const truncated = entries.length > WORKSPACE_FILES_MAX_LIST_ENTRIES;
   return {
@@ -455,9 +467,7 @@ function isIgnoredByScopedRules(
     const cleanPattern = rawPattern.replace(/^\//, '');
     const regex = rule.anchored
       ? patternToRegex(cleanPattern)
-      : new RegExp(
-          `(^|/)${patternToRegex(cleanPattern).source.slice(1, -1)}$`
-        );
+      : new RegExp(`(^|/)${patternToRegex(cleanPattern).source.slice(1, -1)}$`);
     if (regex.test(rel)) ignored = !rule.negation;
   }
   return ignored;

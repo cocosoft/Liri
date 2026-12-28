@@ -596,9 +596,7 @@ export class LocalSTTProvider implements STTProvider {
       this._workerReady = false;
       this._workerProcess = null;
       this._stdoutBuffer = '';
-      this.rejectAllPending(
-        new Error(`工作进程启动/运行失败: ${err.message}`)
-      );
+      this.rejectAllPending(new Error(`工作进程启动/运行失败: ${err.message}`));
     });
 
     // 发送初始配置

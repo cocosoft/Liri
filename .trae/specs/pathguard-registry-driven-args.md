@@ -27,7 +27,7 @@
 
 | 原方案表述 | 实测 | 更正 |
 |---|---|---|
-| 「让 `pathShield` / **`PathGuard`** 读运行时注册表」 | [`tools/pathShield.ts`](../../app/src/tools/pathShield.ts) 的 `findShieldedHit()`（[:198-216](../../app/src/tools/pathShield.ts#L198-L216)）**把整个入参 `JSON.stringify` 后做子串匹配**，**完全不看工具名** | ⇒ `pathShield` **本就与工具名无关，天然覆盖 MCP 动态工具**，**无需改动** |
+| 「让 `pathShield` / **`PathGuard`** 读运行时注册表」 | [`tools/pathShield.ts`](../../packages/infra/src/security/pathShield.ts) 的 `findShieldedHit()`（[:198-216](../../packages/infra/src/security/pathShield.ts#L198-L216)）**把整个入参 `JSON.stringify` 后做子串匹配**，**完全不看工具名** | ⇒ `pathShield` **本就与工具名无关，天然覆盖 MCP 动态工具**，**无需改动** |
 | 「…而非静态清单，**避免误拦合法外部工具**」 | 现状是**漏拦**（fail-open），不是误拦 | ⇒ **缺口方向相反**：现在的问题是**名单外工具不被检查**。"误拦"是**改法本身**的引入风险（见 §3.2），必须在设计里防住 |
 
 ---

@@ -90,5 +90,8 @@ describe('applyWorkModeToSystemPrompt', () => {
     expect(PLAN_MODE_PROMPT).toContain('#');
     expect(PLAN_MODE_PROMPT).toContain('批准');
     expect(PLAN_MODE_PROMPT).toContain('do');
+    expect(PLAN_MODE_PROMPT).toContain('metadata.planArtifact');
+    expect(PLAN_MODE_PROMPT).toContain('todo_write');
+    expect(PLAN_MODE_PROMPT).toContain('kanban');
   });
 });

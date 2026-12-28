@@ -81,4 +81,14 @@ describe('applyWorkModeToSystemPrompt', () => {
       PLAN_MODE_PROMPT
     );
   });
+
+  it('plan 提示包含只读边界、结构化计划要素与 submit 审阅指引', () => {
+    expect(PLAN_MODE_PROMPT).toContain('只读');
+    expect(PLAN_MODE_PROMPT).toContain('验收标准');
+    expect(PLAN_MODE_PROMPT).toContain('action');
+    expect(PLAN_MODE_PROMPT).toContain('submit');
+    expect(PLAN_MODE_PROMPT).toContain('#');
+    expect(PLAN_MODE_PROMPT).toContain('批准');
+    expect(PLAN_MODE_PROMPT).toContain('do');
+  });
 });

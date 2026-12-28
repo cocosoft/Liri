@@ -71,7 +71,7 @@
   },
   "lint:endpoints": {
     "app/src/ai/providers/FALProvider.ts": 3,
-    "app/src/ai/providers/OpenAIProvider.ts": 5,
+    "app/src/ai/providers/openAIProviderMedia.ts": 5,
     "app/src/ai/utils/LLMOutputValidator.ts": 2,
     "app/src/commands/provider/provider.ts": 4,
     "app/src/commands/tools/file/edit.ts": 2,

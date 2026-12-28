@@ -28,6 +28,56 @@ import {
   type PermissionMode,
 } from '@openliri/infra/permission';
 
+type PlanReviewParseResult =
+  | { ok: true; feedback?: string; rejection?: string }
+  | { ok: false; message: string };
+
+function parsePlanReviewFields(
+  data: Record<string, unknown>
+): PlanReviewParseResult {
+  let feedback: string | undefined;
+  if (data.plan_revision_feedback !== undefined) {
+    if (typeof data.plan_revision_feedback !== 'string') {
+      return { ok: false, message: 'plan_revision_feedback must be a string' };
+    }
+    const trimmed = data.plan_revision_feedback.trim();
+    if (trimmed.length === 0 || trimmed.length > 4000) {
+      return {
+        ok: false,
+        message: 'plan_revision_feedback must be 1-4000 characters',
+      };
+    }
+    if (data.work_mode === 'do') {
+      return {
+        ok: false,
+        message:
+          'plan_revision_feedback cannot be combined with work_mode "do"',
+      };
+    }
+    feedback = trimmed;
+  }
+  let rejection: string | undefined;
+  if (data.plan_rejection_reason !== undefined) {
+    if (typeof data.plan_rejection_reason !== 'string') {
+      return { ok: false, message: 'plan_rejection_reason must be a string' };
+    }
+    const trimmed = data.plan_rejection_reason.trim();
+    if (trimmed.length > 4000) {
+      return {
+        ok: false,
+        message: 'plan_rejection_reason must be at most 4000 characters',
+      };
+    }
+    if (data.work_mode === 'do') {
+      return {
+        ok: false,
+        message: 'plan_rejection_reason cannot be combined with work_mode "do"',
+      };
+    }
+    rejection = trimmed;
+  }
+  return { ok: true, feedback, rejection };
+}
 export async function handleUpdateSessionMeta(
   ctx: HandlerCtx,
   req: http.IncomingMessage,
@@ -195,52 +245,13 @@ export async function handleUpdateSessionMeta(
       return;
     }
 
-    // #1618：对当前计划产物请求修订（写入 feedback 并置 revision_requested；不能与切 do 同传）
-    let planRevisionFeedback: string | undefined;
-    if (data.plan_revision_feedback !== undefined) {
-      if (typeof data.plan_revision_feedback !== 'string') {
-        sendBadRequest(res, 'plan_revision_feedback must be a string');
-        return;
-      }
-      const trimmed = data.plan_revision_feedback.trim();
-      if (trimmed.length === 0 || trimmed.length > 4000) {
-        sendBadRequest(res, 'plan_revision_feedback must be 1-4000 characters');
-        return;
-      }
-      if (data.work_mode === 'do') {
-        sendBadRequest(
-          res,
-          'plan_revision_feedback cannot be combined with work_mode "do"'
-        );
-        return;
-      }
-      planRevisionFeedback = trimmed;
+    const planReview = parsePlanReviewFields(data);
+    if (!planReview.ok) {
+      sendBadRequest(res, planReview.message);
+      return;
     }
-
-    // #1618：明确拒绝当前计划产物（写 rejectionReason 并置 rejected；不能与切 do 同传）
-    let planRejectionReason: string | undefined;
-    if (data.plan_rejection_reason !== undefined) {
-      if (typeof data.plan_rejection_reason !== 'string') {
-        sendBadRequest(res, 'plan_rejection_reason must be a string');
-        return;
-      }
-      const trimmed = data.plan_rejection_reason.trim();
-      if (trimmed.length > 4000) {
-        sendBadRequest(
-          res,
-          'plan_rejection_reason must be at most 4000 characters'
-        );
-        return;
-      }
-      if (data.work_mode === 'do') {
-        sendBadRequest(
-          res,
-          'plan_rejection_reason cannot be combined with work_mode "do"'
-        );
-        return;
-      }
-      planRejectionReason = trimmed;
-    }
+    const planRevisionFeedback = planReview.feedback;
+    const planRejectionReason = planReview.rejection;
 
     // P0-1（2026-11-05）：会话工作区**重新定位**（工作区被删后的一键恢复入口）。
     // 边界校验 fail loud（同 work_mode / tool_profile 口径）：只接受绝对路径 + 已存在目录。

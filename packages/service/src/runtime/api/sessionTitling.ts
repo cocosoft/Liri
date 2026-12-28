@@ -153,6 +153,44 @@ export function collectSessionTitleAttribution(
   };
 }
 
+function applySessionMetaTailFields(
+  metadata: Record<string, unknown>,
+  meta: Record<string, unknown>
+): void {
+  if (meta.autonomy !== undefined) metadata.autonomy = meta.autonomy;
+  if (meta.toolProfile !== undefined) metadata.toolProfile = meta.toolProfile;
+  if (meta.approvalMode !== undefined)
+    metadata.approvalMode = meta.approvalMode;
+  if (meta.sandboxPermissionLevel !== undefined)
+    metadata.sandboxPermissionLevel = meta.sandboxPermissionLevel;
+  // P1（2026-11-04）：权限模式（`null` ⇒ 删除键 ⇒ 判定回退进程默认档）
+  if (meta.permissionMode === null) delete metadata.permission_mode;
+  else if (meta.permissionMode !== undefined)
+    metadata.permission_mode = meta.permissionMode;
+  // §九（2026-11-03）：项目重新定位 ⇒ 会话跟随新路径（**不**计入 hasMetaField，
+  // 避免一次批量修复把几十个会话的 updatedAt 全部顶到列表最前）
+  // 2026-12-05：`null` = 清除会话覆盖（回落到 projectId / 裸会话兜底）
+  if (meta.workspacePath === null) delete metadata.workspacePath;
+  else if (meta.workspacePath !== undefined)
+    metadata.workspacePath = meta.workspacePath;
+  if (meta.lastReadSeq !== undefined) metadata.lastReadSeq = meta.lastReadSeq;
+  if (meta.lastReadAt !== undefined) metadata.lastReadAt = meta.lastReadAt;
+  if (meta.archivedAt === null) delete metadata.archivedAt;
+  else if (meta.archivedAt !== undefined) metadata.archivedAt = meta.archivedAt;
+  if (meta.section === null) delete metadata.section;
+  else if (meta.section !== undefined) metadata.section = meta.section;
+  if (meta.attachments === null) delete metadata.attachments;
+  else if (meta.attachments !== undefined)
+    metadata.attachments = meta.attachments;
+  if (meta.autoResumeMode !== undefined)
+    metadata.autoResumeMode = meta.autoResumeMode;
+  if (meta.autoResumeAttempts !== undefined)
+    metadata.autoResumeAttempts = meta.autoResumeAttempts;
+  if (meta.autoResumeLastAttemptAt !== undefined)
+    metadata.autoResumeLastAttemptAt = meta.autoResumeLastAttemptAt;
+  if (meta.autoResumeSettled !== undefined)
+    metadata.autoResumeSettled = meta.autoResumeSettled;
+}
 export class SessionTitling {
   constructor(private readonly deps: SessionTitlingDeps) {}
 
@@ -752,45 +790,10 @@ export class SessionTitling {
           );
         }
       }
-      if (meta.autonomy !== undefined)
-        session.metadata.autonomy = meta.autonomy;
-      if (meta.toolProfile !== undefined)
-        session.metadata.toolProfile = meta.toolProfile;
-      if (meta.approvalMode !== undefined)
-        session.metadata.approvalMode = meta.approvalMode;
-      if (meta.sandboxPermissionLevel !== undefined)
-        session.metadata.sandboxPermissionLevel = meta.sandboxPermissionLevel;
-      // P1（2026-11-04）：权限模式（`null` ⇒ 删除键 ⇒ 判定回退进程默认档）
-      if (meta.permissionMode === null) delete session.metadata.permission_mode;
-      else if (meta.permissionMode !== undefined)
-        session.metadata.permission_mode = meta.permissionMode;
-      // §九（2026-11-03）：项目重新定位 ⇒ 会话跟随新路径（**不**计入 hasMetaField，
-      // 避免一次批量修复把几十个会话的 updatedAt 全部顶到列表最前）
-      // 2026-12-05：`null` = 清除会话覆盖（回落到 projectId / 裸会话兜底）
-      if (meta.workspacePath === null) delete session.metadata.workspacePath;
-      else if (meta.workspacePath !== undefined)
-        session.metadata.workspacePath = meta.workspacePath;
-      if (meta.lastReadSeq !== undefined)
-        session.metadata.lastReadSeq = meta.lastReadSeq;
-      if (meta.lastReadAt !== undefined)
-        session.metadata.lastReadAt = meta.lastReadAt;
-      if (meta.archivedAt === null) delete session.metadata.archivedAt;
-      else if (meta.archivedAt !== undefined)
-        session.metadata.archivedAt = meta.archivedAt;
-      if (meta.section === null) delete session.metadata.section;
-      else if (meta.section !== undefined)
-        session.metadata.section = meta.section;
-      if (meta.attachments === null) delete session.metadata.attachments;
-      else if (meta.attachments !== undefined)
-        session.metadata.attachments = meta.attachments;
-      if (meta.autoResumeMode !== undefined)
-        session.metadata.autoResumeMode = meta.autoResumeMode;
-      if (meta.autoResumeAttempts !== undefined)
-        session.metadata.autoResumeAttempts = meta.autoResumeAttempts;
-      if (meta.autoResumeLastAttemptAt !== undefined)
-        session.metadata.autoResumeLastAttemptAt = meta.autoResumeLastAttemptAt;
-      if (meta.autoResumeSettled !== undefined)
-        session.metadata.autoResumeSettled = meta.autoResumeSettled;
+      applySessionMetaTailFields(
+        session.metadata as unknown as Record<string, unknown>,
+        meta as unknown as Record<string, unknown>
+      );
       if (shouldTouchUpdatedAt) session.updatedAt = new Date();
     }
 
@@ -855,50 +858,10 @@ export class SessionTitling {
               );
             }
           }
-          if (meta.autonomy !== undefined)
-            storedSession.metadata.autonomy = meta.autonomy;
-          if (meta.toolProfile !== undefined)
-            storedSession.metadata.toolProfile = meta.toolProfile;
-          if (meta.approvalMode !== undefined)
-            storedSession.metadata.approvalMode = meta.approvalMode;
-          if (meta.sandboxPermissionLevel !== undefined)
-            storedSession.metadata.sandboxPermissionLevel =
-              meta.sandboxPermissionLevel;
-          // P1（2026-11-04）：权限模式（与内存同口径；`null` ⇒ 清除覆盖）
-          if (meta.permissionMode === null)
-            delete storedSession.metadata.permission_mode;
-          else if (meta.permissionMode !== undefined)
-            storedSession.metadata.permission_mode = meta.permissionMode;
-          // §九（2026-11-03）：与内存同口径（项目重新定位 ⇒ 会话工作区跟随）
-          // 2026-12-05：`null` = 清除会话覆盖（与内存同口径）
-          if (meta.workspacePath === null)
-            delete storedSession.metadata.workspacePath;
-          else if (meta.workspacePath !== undefined)
-            storedSession.metadata.workspacePath = meta.workspacePath;
-          if (meta.lastReadSeq !== undefined)
-            storedSession.metadata.lastReadSeq = meta.lastReadSeq;
-          if (meta.lastReadAt !== undefined)
-            storedSession.metadata.lastReadAt = meta.lastReadAt;
-          if (meta.archivedAt === null)
-            delete storedSession.metadata.archivedAt;
-          else if (meta.archivedAt !== undefined)
-            storedSession.metadata.archivedAt = meta.archivedAt;
-          if (meta.section === null) delete storedSession.metadata.section;
-          else if (meta.section !== undefined)
-            storedSession.metadata.section = meta.section;
-          if (meta.attachments === null)
-            delete storedSession.metadata.attachments;
-          else if (meta.attachments !== undefined)
-            storedSession.metadata.attachments = meta.attachments;
-          if (meta.autoResumeMode !== undefined)
-            storedSession.metadata.autoResumeMode = meta.autoResumeMode;
-          if (meta.autoResumeAttempts !== undefined)
-            storedSession.metadata.autoResumeAttempts = meta.autoResumeAttempts;
-          if (meta.autoResumeLastAttemptAt !== undefined)
-            storedSession.metadata.autoResumeLastAttemptAt =
-              meta.autoResumeLastAttemptAt;
-          if (meta.autoResumeSettled !== undefined)
-            storedSession.metadata.autoResumeSettled = meta.autoResumeSettled;
+          applySessionMetaTailFields(
+            storedSession.metadata as unknown as Record<string, unknown>,
+            meta as unknown as Record<string, unknown>
+          );
           if (
             meta.expectedMetadataRevision !== undefined &&
             nextRevision === undefined

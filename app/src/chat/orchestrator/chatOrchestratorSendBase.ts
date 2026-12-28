@@ -115,7 +115,10 @@ import {
   resolveTurnFinishReason,
   TURN_FINISH_REASONS,
 } from '../services/turnRuntime.js';
-import type { ChatOrchestratorHost } from './ChatOrchestratorHost.js';
+import type {
+  ChatOrchestratorDeps,
+  ChatOrchestratorHost,
+} from './ChatOrchestratorHost.js';
 import { createScopedStreamHost } from './scopedStreamHost';
 import {
   advanceSessionEpoch,
@@ -123,7 +126,6 @@ import {
   withActiveExecutionScope,
 } from '../manager/sessionExecutionScope';
 import type { SendMessageContext } from './sendMessageFlow.js';
-import type { ChatOrchestratorDeps } from './ChatOrchestrator';
 import { ChatOrchestratorCommandBase } from './chatOrchestratorCommandBase';
 
 const logger = getLogger('chat:orchestrator');

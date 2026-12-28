@@ -217,6 +217,7 @@ export default function SessionOrganizationPanel({
 }: SessionOrganizationPanelProps) {
   const { t } = useTranslation();
   const [readState, setReadState] = useState<ReadState | null>(null);
+  const [readStateError, setReadStateError] = useState<string | null>(null);
   const [lineage, setLineage] = useState<Lineage | null>(null);
   const [stats, setStats] = useState<SessionStatsSummary | null>(null);
   const [turnOutline, setTurnOutline] = useState<Array<{
@@ -787,10 +788,16 @@ export default function SessionOrganizationPanel({
 
   const handleMarkRead = async () => {
     setBusy(true);
+    setReadStateError(null);
     try {
       const next = await sessionService.markRead(sessionId);
       setReadState(next);
     } catch (err) {
+      setReadStateError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "标记已读失败",
+      );
       handleClientError(
         err,
         { module: "ui:session-organization", action: "markRead" },
@@ -1087,6 +1094,11 @@ export default function SessionOrganizationPanel({
         ) : (
           <div className="text-gray-400">
             {loadError ? "加载失败" : "加载中…"}
+          </div>
+        )}
+        {readStateError && (
+          <div className="mt-1 text-[10px] text-red-500">
+            {readStateError}
           </div>
         )}
       </div>

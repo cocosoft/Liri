@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   removeSessionAttachment: vi.fn(),
   updateSessionMeta: vi.fn(),
   updateSection: vi.fn(),
+  markRead: vi.fn(),
   revertSessionToTurn: vi.fn(),
   createSideChatSession: vi.fn(),
   archive: vi.fn(),
@@ -54,7 +55,7 @@ vi.mock("../services/sessionService", () => ({
     getSessionTelemetry: vi.fn(),
     searchSessionOccurrences: vi.fn(),
     searchEvents: vi.fn(),
-    markRead: vi.fn(),
+    markRead: mocks.markRead,
     switch: vi.fn(),
   },
 }));
@@ -445,6 +446,19 @@ describe("SessionOrganizationPanel 线程附件", () => {
     } finally {
       onSpy.mockRestore();
     }
+  });
+
+  it("Issue #1773 标记已读失败时在读状态区展示错误信息", async () => {
+    mocks.getReadState.mockResolvedValueOnce({
+      lastReadSeq: 0,
+      lastSeq: 5,
+      hasUnread: true,
+    });
+    mocks.markRead.mockRejectedValueOnce(new Error("标记已读失败"));
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    const markButton = await screen.findByRole("button", { name: "标记已读" });
+    fireEvent.click(markButton);
+    await screen.findByText("标记已读失败");
   });
 
   it("Issue #1770 保存分区失败时在面板展示错误信息", async () => {

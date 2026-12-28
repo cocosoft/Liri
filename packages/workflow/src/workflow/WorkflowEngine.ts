@@ -310,6 +310,12 @@ export class WorkflowEngine {
       ) {
         fail(`步骤 ${step.id} loop.maxDurationMs 必须是正数`);
       }
+      if (
+        step.loop.maxTokens !== undefined &&
+        (!Number.isInteger(step.loop.maxTokens) || step.loop.maxTokens < 1)
+      ) {
+        fail(`步骤 ${step.id} loop.maxTokens 必须是 >=1 的整数`);
+      }
       const until = step.loop.until;
       if (typeof until?.ref !== 'string' || until.ref.trim() === '') {
         fail(`步骤 ${step.id} loop.until.ref 必须是非空字符串`);

@@ -126,6 +126,8 @@ export interface WorkflowStepLoopSpec {
   maxIterations: number;
   /** 时间预算（ms，可选；超时 ⇒ 步骤失败 WORKFLOW_LOOP_BUDGET_EXHAUSTED） */
   maxDurationMs?: number;
+  /** token 预算（累计 Provider 返回的 usage；超限 ⇒ WORKFLOW_LOOP_BUDGET_EXHAUSTED） */
+  maxTokens?: number;
   /** 终止条件（每轮执行后对含当前输出的 outputs 求值；成立 ⇒ 成功） */
   until: WorkflowStepCondition;
 }
@@ -410,7 +412,16 @@ export interface WorkflowStepInvocationContext {
   stepContext?: unknown;
 }
 
+/** Provider 可选上报的 token 用量（loop maxTokens 预算消费） */
+export interface WorkflowStepUsage {
+  totalTokens?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+}
+
 /** 步骤级返回值（`output` 进入 outputs[stepId]，供后续 `$ref` 引用） */
 export interface WorkflowStepInvocationResult {
   output?: unknown;
+  /** 可选 token 用量；未上报时 loop token 预算无法计量 */
+  usage?: WorkflowStepUsage;
 }

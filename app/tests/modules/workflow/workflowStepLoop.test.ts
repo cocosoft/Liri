@@ -80,6 +80,15 @@ describe('workflow loop static validation', () => {
     ).toThrow(/maxDurationMs/);
     expect(() =>
       engine.validate(
+        base({
+          maxIterations: 2,
+          maxTokens: 0,
+          until: { ref: 'steps.a.output.ok', op: 'truthy' },
+        })
+      )
+    ).toThrow(/maxTokens/);
+    expect(() =>
+      engine.validate(
         base(
           { maxIterations: 2, until: { ref: 'steps.a.output.ok', op: 'truthy' } },
           { forEach: { ref: 'steps.a.output.items' } }
@@ -267,6 +276,76 @@ describe('WorkflowScheduler bounded loop', () => {
     expect(calls).toBe(2);
   });
 
+  it('token 预算耗尽 ⇒ WORKFLOW_LOOP_BUDGET_EXHAUSTED（累计 usage 超限）', async () => {
+    let calls = 0;
+    const definition: WorkflowDefinition = {
+      name: 'loop-token-budget',
+      description: '',
+      steps: [
+        {
+          id: 'a',
+          description: 'A',
+          tool: 't',
+          loop: {
+            maxIterations: 10,
+            maxTokens: 80,
+            until: { ref: 'steps.a.output.ok', op: 'equals', value: true },
+          },
+        },
+      ],
+    };
+    const provider = {
+      providerId: 'test:loop-token',
+      listWorkflows: () => [definition],
+      execute: async () => ({ stopReason: 'completed' as const, completedSteps: [] }),
+      invokeStep: async () => {
+        calls++;
+        return { output: { ok: false }, usage: { totalTokens: 50 } };
+      },
+    } as unknown as WorkflowProvider;
+    const result = await runEngine(definition, provider);
+    expect(result.stopReason).toBe('error');
+    expect(result.failedSteps).toEqual(['a']);
+    expect(result.error).toContain('WORKFLOW_LOOP_BUDGET_EXHAUSTED');
+    expect(result.error).toContain('maxTokens=80');
+    expect(calls).toBe(2);
+  });
+
+  it('token 用量也可由 inputTokens+outputTokens 汇总；until 满足优先于预算', async () => {
+    let calls = 0;
+    const definition: WorkflowDefinition = {
+      name: 'loop-token-ok',
+      description: '',
+      steps: [
+        {
+          id: 'a',
+          description: 'A',
+          tool: 't',
+          loop: {
+            maxIterations: 5,
+            maxTokens: 30,
+            until: { ref: 'steps.a.output.ok', op: 'equals', value: true },
+          },
+        },
+      ],
+    };
+    const provider = {
+      providerId: 'test:loop-token',
+      listWorkflows: () => [definition],
+      execute: async () => ({ stopReason: 'completed' as const, completedSteps: [] }),
+      invokeStep: async () => {
+        calls++;
+        return {
+          output: { ok: calls >= 2 },
+          usage: { inputTokens: 10, outputTokens: 10 },
+        };
+      },
+    } as unknown as WorkflowProvider;
+    const result = await runEngine(definition, provider);
+    expect(result.stopReason).toBe('completed');
+    expect(calls).toBe(2);
+  });
+
   it('until 引用解析失败 ⇒ 步骤失败并给出循环条件解析错误', async () => {
     const definition: WorkflowDefinition = {
       name: 'loop-bad-ref',
@@ -341,6 +420,30 @@ describe('workflow template loop validation/assembly', () => {
           loop: {
             maxIterations: 3,
             maxDurationMs: 0,
+            until: { ref: 'steps.a.output.ok', op: 'truthy' },
+          },
+        },
+      ]).ok
+    ).toBe(false);
+    expect(
+      validateWorkflowTemplateSteps([
+        {
+          ...template.steps[0],
+          loop: {
+            maxIterations: 3,
+            maxTokens: 100,
+            until: { ref: 'steps.a.output.ok', op: 'truthy' },
+          },
+        },
+      ]).ok
+    ).toBe(true);
+    expect(
+      validateWorkflowTemplateSteps([
+        {
+          ...template.steps[0],
+          loop: {
+            maxIterations: 3,
+            maxTokens: 0,
             until: { ref: 'steps.a.output.ok', op: 'truthy' },
           },
         },

@@ -77,6 +77,7 @@ export type {
   WorkflowStepSpec,
   WorkflowStepStartInfo,
   WorkflowStepStartReport,
+  WorkflowStepUsage,
   WorkflowStopReason,
   WorkflowSummary,
   WorkflowForEachAggregation,

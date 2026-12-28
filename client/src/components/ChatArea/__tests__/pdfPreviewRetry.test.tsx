@@ -21,8 +21,23 @@ vi.mock("../../../services/httpClient", () => ({
 }));
 
 const getDocumentMock = vi.fn();
+const pdfWorkerState = vi.hoisted(() => ({
+  destroy: vi.fn(),
+}));
+const pdfNativeWorkerState = vi.hoisted(() => ({
+  instances: [] as Array<{ terminate: ReturnType<typeof vi.fn> }>,
+}));
 vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => ({
   GlobalWorkerOptions: {},
+  PDFWorker: class {
+    port: unknown;
+    constructor(opts: { port: unknown }) {
+      this.port = opts.port;
+    }
+    destroy() {
+      pdfWorkerState.destroy();
+    }
+  },
   getDocument: (...args: unknown[]) => getDocumentMock(...args),
   TextLayer: class {
     render() {
@@ -31,8 +46,13 @@ vi.mock("pdfjs-dist/legacy/build/pdf.mjs", () => ({
     cancel() {}
   },
 }));
-vi.mock("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url", () => ({
-  default: "fake-pdf-worker.js",
+vi.mock("pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker", () => ({
+  default: class {
+    terminate = vi.fn();
+    constructor() {
+      pdfNativeWorkerState.instances.push(this);
+    }
+  },
 }));
 
 import PdfPreview from "../PdfPreview";
@@ -72,7 +92,41 @@ describe("PdfPreview 单页渲染失败重试", () => {
     cleanup();
     getMock.mockReset();
     getDocumentMock.mockReset();
+    pdfWorkerState.destroy.mockReset();
+    pdfNativeWorkerState.instances.length = 0;
     vi.restoreAllMocks();
+  });
+
+  it("用 Vite worker 模块创建 PDF worker 并交给 getDocument，卸载时释放", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    const destroyMock = vi.fn().mockResolvedValue(undefined);
+    getDocumentMock.mockReturnValue({
+      promise: Promise.resolve({
+        numPages: 1,
+        getPage: async () => fakePdfPage(),
+        getOutline: async () => null,
+        destroy: destroyMock,
+      }),
+    });
+    getMock.mockResolvedValue({ ok: true, data: fakePdfBlob() });
+
+    const { unmount } = render(<PdfPreview file={FILE} />);
+
+    await waitFor(() => expect(getDocumentMock).toHaveBeenCalledTimes(1));
+    expect(pdfNativeWorkerState.instances).toHaveLength(1);
+    const options = getDocumentMock.mock.calls[0]![0] as {
+      worker?: unknown;
+    };
+    expect(options.worker).toBeDefined();
+    expect(pdfNativeWorkerState.instances[0]!.terminate).not.toHaveBeenCalled();
+
+    unmount();
+    await waitFor(() => {
+      expect(pdfNativeWorkerState.instances[0]!.terminate).toHaveBeenCalled();
+      expect(pdfWorkerState.destroy).toHaveBeenCalled();
+    });
   });
 
   it("单页渲染失败后点击重试只重绘本页，不重新加载文档", async () => {

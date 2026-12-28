@@ -146,6 +146,27 @@ function STTTestPage() {
 
       const recordingStream = stream;
       mediaRecorder.onstop = () => {
+        if (rafRef.current) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = 0;
+        }
+        const activeCtx = audioContextRef.current;
+        audioContextRef.current = null;
+        analyserRef.current = null;
+        if (activeCtx) {
+          try {
+            void activeCtx.close().catch(() => {});
+          } catch {
+            // 停止清理阶段忽略 close 异常
+          }
+        }
+        setLevel(0);
+        setRecordingTime(0);
+        setIsRecording(false);
+        if (mediaRecorderRef.current === mediaRecorder) {
+          mediaRecorderRef.current = null;
+        }
+
         const audioBlob = new Blob(audioChunksRef.current, {
           type: mimeType || "audio/webm",
         });
@@ -219,20 +240,25 @@ function STTTestPage() {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
     }
-    if (audioContextRef.current) {
-      audioContextRef.current.close();
-      audioContextRef.current = null;
-    }
+    const activeCtx = audioContextRef.current;
+    audioContextRef.current = null;
     analyserRef.current = null;
+    if (activeCtx) {
+      try {
+        void activeCtx.close().catch(() => {});
+      } catch {
+        // 停止清理阶段忽略 close 异常
+      }
+    }
     setLevel(0);
     setRecordingTime(0);
+    setIsRecording(false);
 
     if (
       mediaRecorderRef.current &&
       mediaRecorderRef.current.state !== "inactive"
     ) {
       mediaRecorderRef.current.stop();
-      setIsRecording(false);
     }
   }, []);
 

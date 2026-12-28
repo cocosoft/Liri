@@ -35,7 +35,7 @@ import {
 } from '@openliri/kernel/identity/principal';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
 import { getLogger } from '@openliri/infra/monitoring';
-import { isExposedDeployment } from '../requestIdentity';
+import { isExposedDeployment } from '../auth/ExposurePolicy';
 import { loginAttemptLimiter } from '../auth/LoginAttemptLimiter';
 
 const logger = getLogger('http:auth');

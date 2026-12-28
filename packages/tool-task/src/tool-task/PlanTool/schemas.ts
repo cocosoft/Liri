@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PLAN_ARTIFACT_STATUSES } from '@openliri/infra/utils/contracts/planArtifact';
 
 /**
  * 计划步骤模式
@@ -24,15 +25,15 @@ export const PlanStepSchema = z.object({
  */
 export const PlanToolInputSchema = z.strictObject({
   action: z
-    .enum(['create', 'list', 'get', 'update', 'delete', 'execute'])
+    .enum(['create', 'list', 'get', 'update', 'delete', 'execute', 'submit'])
     .describe(
-      '操作类型：create 创建计划，list 列出计划，get 获取计划详情，update 更新计划，delete 删除计划，execute 执行计划'
+      '操作类型：create 创建计划，list 列出计划，get 获取计划详情，update 更新计划，delete 删除计划，execute 执行计划，submit 在 Plan 模式提交 Markdown 计划审阅'
     ),
   plan_id: z
     .string()
     .optional()
     .describe('计划 ID（get、update、delete、execute 操作必需）'),
-  name: z.string().optional().describe('计划名称（create、update 操作使用）'),
+  name: z.string().optional().describe('计划名称（create、update、submit 操作使用）'),
   description: z
     .string()
     .optional()
@@ -41,6 +42,11 @@ export const PlanToolInputSchema = z.strictObject({
     .array(PlanStepSchema)
     .optional()
     .describe('计划步骤列表（create 操作必需）'),
+  /** #1618：Plan 模式提交审阅的完整 Markdown 计划（需以 `#` 标题开头） */
+  plan: z
+    .string()
+    .optional()
+    .describe('Markdown 计划正文（submit 操作必需，需以 # 标题开头）'),
   status: z
     .enum(['draft', 'active', 'completed', 'cancelled'])
     .optional()
@@ -69,6 +75,19 @@ export const PlanDataSchema = z.object({
 /**
  * PlanTool 输出模式
  */
+/** #1618：计划审阅产物（Plan 模式 submit 返回） */
+export const PlanArtifactSchema = z.object({
+  id: z.string().describe('计划产物 ID'),
+  markdown: z.string().describe('Markdown 计划正文'),
+  title: z.string().optional().describe('计划标题（可选）'),
+  revision: z.number().int().min(1).describe('提交修订号'),
+  status: z
+    .enum(PLAN_ARTIFACT_STATUSES)
+    .describe('审阅状态：pending_review 待批准 / approved 已批准'),
+  submittedAt: z.number().describe('提交时间戳（ms）'),
+  approvedAt: z.number().optional().describe('批准时间戳（ms）'),
+});
+
 export const PlanToolOutputSchema = z.object({
   success: z.boolean().describe('操作是否成功'),
   message: z.string().describe('操作结果消息'),
@@ -80,6 +99,9 @@ export const PlanToolOutputSchema = z.object({
     .optional()
     .describe('计划列表（list 操作返回）'),
   execution_result: z.any().optional().describe('执行结果（execute 操作返回）'),
+  plan_artifact: PlanArtifactSchema.optional().describe(
+    '计划审阅产物（submit 操作返回）'
+  ),
 });
 
 export type PlanToolInput = z.infer<typeof PlanToolInputSchema>;
@@ -159,6 +181,24 @@ export const PlanToolOutputJsonSchema: Record<string, unknown> = {
     execution_result: {
       description: '执行结果（execute 操作返回，结构随计划步骤变化）',
     },
+    plan_artifact: {
+      type: 'object',
+      description: '计划审阅产物（submit 操作返回）',
+      properties: {
+        id: { type: 'string', description: '计划产物 ID' },
+        markdown: { type: 'string', description: 'Markdown 计划正文' },
+        title: { type: 'string', description: '计划标题（可选）' },
+        revision: { type: 'integer', minimum: 1, description: '提交修订号' },
+        status: {
+          type: 'string',
+          enum: [...PLAN_ARTIFACT_STATUSES],
+          description: '审阅状态',
+        },
+        submittedAt: { type: 'number', description: '提交时间戳（ms）' },
+        approvedAt: { type: 'number', description: '批准时间戳（ms）' },
+      },
+      required: ['id', 'markdown', 'revision', 'status', 'submittedAt'],
+    },
   },
   required: ['success', 'message'],
 };
@@ -177,7 +217,7 @@ export function validatePlanToolInput(input: unknown) {
       error: `PlanTool 输入验证失败: ${issues.join('; ')}`,
     };
   }
-  const { action, plan_id, name, steps } = result.data;
+  const { action, plan_id, name, steps, plan } = result.data;
   if (['get', 'update', 'delete', 'execute'].includes(action) && !plan_id) {
     return {
       success: false as const,
@@ -194,6 +234,13 @@ export function validatePlanToolInput(input: unknown) {
     return {
       success: false as const,
       error: 'PlanTool 输入验证失败: create 操作需要提供至少一个 steps 步骤',
+    };
+  }
+  if (action === 'submit' && (!plan || !plan.trim().startsWith('#'))) {
+    return {
+      success: false as const,
+      error:
+        'PlanTool 输入验证失败: submit 操作需要提供以 # 标题开头的 Markdown 计划（plan 参数）',
     };
   }
   return { success: true as const, data: result.data };

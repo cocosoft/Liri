@@ -38,6 +38,7 @@ import { getRuntimeTitleGenerator } from './runtimeAgentPort';
 import { ExecutionPhaseTracker } from '@modules/session/ExecutionPhaseTracker';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { Message } from '@modules/session/types/message';
+import { applyPlanArtifactApproval } from '@openliri/infra/utils/contracts/planArtifact';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   assertMetadataRevision,
@@ -586,6 +587,11 @@ export class SessionTitling {
       if (meta.pinned !== undefined) session.metadata.pinned = meta.pinned;
       if (meta.workMode !== undefined)
         session.metadata.workMode = meta.workMode;
+      if (meta.workMode === 'do') {
+        applyPlanArtifactApproval(
+          session.metadata as unknown as Record<string, unknown>
+        );
+      }
       if (meta.autonomy !== undefined)
         session.metadata.autonomy = meta.autonomy;
       if (meta.toolProfile !== undefined)
@@ -646,6 +652,11 @@ export class SessionTitling {
             storedSession.metadata.pinned = meta.pinned;
           if (meta.workMode !== undefined)
             storedSession.metadata.workMode = meta.workMode;
+          if (meta.workMode === 'do') {
+            applyPlanArtifactApproval(
+              storedSession.metadata as unknown as Record<string, unknown>
+            );
+          }
           if (meta.autonomy !== undefined)
             storedSession.metadata.autonomy = meta.autonomy;
           if (meta.toolProfile !== undefined)

@@ -159,6 +159,11 @@ import {
 // B1（2026-10-30）：会话工作区根列表（首根 = 主工作区）仍由 `workspacePath` 单一实现
 import { getSessionWorkspaceRoots as resolveSessionWorkspaceRoots } from './workspacePath';
 import { registerSessionWorkModeResolver } from '@openliri/infra/utils/contracts/workMode';
+import {
+  nextPlanArtifactSubmission,
+  registerPlanReviewHandler,
+  resolvePlanArtifactFromMetadata,
+} from '@openliri/infra/utils/contracts/planArtifact';
 import type { ProjectStoreLike } from './projectSandboxPath';
 import { persistTurnSummary } from '../services/context/turnSummary';
 import { assertHostSurface, type AssertNever } from './wiringHostGuard';
@@ -419,6 +424,32 @@ export function wireChatFacades(host: FacadeWiringHost): void {
   registerSessionWorkModeResolver((sid) =>
     sid ? getSessionWorkMode(host._chatSessions, sid) : undefined
   );
+
+  // 2026-12-28（#1618）：计划审阅处理器（PlanTool action=submit）——产物落会话 metadata，
+  // 由 SessionTitling.updateSessionMeta 在切到 do 模式时标记 approved。
+  registerPlanReviewHandler({
+    async submitPlan({ sessionId, markdown, title }) {
+      const session = host._chatSessions.get(sessionId);
+      if (!session) {
+        throw new Error(`会话不存在，无法提交计划审阅: ${sessionId}`);
+      }
+      const previous = resolvePlanArtifactFromMetadata(session.metadata);
+      const artifact = nextPlanArtifactSubmission(previous, {
+        markdown,
+        ...(title ? { title } : {}),
+      });
+      const metadata = session.metadata as unknown as Record<string, unknown>;
+      metadata.planArtifact = artifact;
+      await host.persistSessionMetadata(session);
+      return artifact;
+    },
+    getPlanArtifact(sessionId) {
+      const session = sessionId
+        ? host._chatSessions.get(sessionId)
+        : undefined;
+      return resolvePlanArtifactFromMetadata(session?.metadata);
+    },
+  });
   // 第一阶段收敛：初始化提取的服务
   // 2026-12-03：惰性读取 —— `setLLMClient()` 在装配之后才调用
   host._summarizer = new SessionSummarizer(() => host.llmClient);

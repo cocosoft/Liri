@@ -1032,6 +1032,7 @@ export default function SessionOrganizationPanel({
   };
 
   const handleJumpToMessage = async (hit: EventHit) => {
+    setSearchError(null);
     try {
       if (useSessionStore.getState().currentSession?.id !== sessionId) {
         await useSessionStore.getState().switchSession(sessionId);
@@ -1051,9 +1052,17 @@ export default function SessionOrganizationPanel({
         }
         targetId = best?.id;
       }
-      if (!targetId) return;
+      if (!targetId) {
+        setSearchError("未找到对应消息，可能尚未加载到当前页面");
+        return;
+      }
       useChatInspectorStore.getState().setHighlightedRoundId(targetId);
     } catch (err) {
+      setSearchError(
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "跳转消息失败",
+      );
       handleClientError(
         err,
         { module: "ui:session-organization", action: "jumpToMessage" },

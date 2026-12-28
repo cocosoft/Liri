@@ -451,6 +451,19 @@ describe("SessionOrganizationPanel 线程附件", () => {
     }
   });
 
+  it("Issue #1782 搜索命中无 messageId 且本地无锚点时提示未找到消息", async () => {
+    mocks.searchEvents.mockResolvedValueOnce({
+      hits: [{ seq: 5, type: "user/message", snippet: "hello hit" }],
+    });
+    render(<SessionOrganizationPanel sessionId="s1" />);
+    const input = await screen.findByPlaceholderText("搜索消息/工具调用/结果");
+    fireEvent.change(input, { target: { value: "hello" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    const hit = await screen.findByText("hello hit");
+    fireEvent.click(hit);
+    await screen.findByText("未找到对应消息，可能尚未加载到当前页面");
+  });
+
   it("Issue #1778 轮次回退与自动续跑失败透传后端错误 message", async () => {
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     mocks.revertSessionToTurn.mockRejectedValueOnce(

@@ -88,19 +88,22 @@ function STTTestPage() {
    * 开始录音
    */
   const startRecording = useCallback(async () => {
+    let stream: MediaStream | null = null;
+    let audioCtx: AudioContext | null = null;
+    let mediaRecorder: MediaRecorder | null = null;
     try {
       setError(null);
       setResult(null);
       audioChunksRef.current = [];
 
-      const stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: selectedDeviceId
           ? { deviceId: { exact: selectedDeviceId } }
           : true,
       });
 
       // S1.3: 创建音频分析器（用于电平指示）
-      const audioCtx = new AudioContext();
+      audioCtx = new AudioContext();
       const source = audioCtx.createMediaStreamSource(stream);
       const analyserNode = audioCtx.createAnalyser();
       analyserNode.fftSize = 64;
@@ -126,7 +129,7 @@ function STTTestPage() {
         : mime.includes("ogg")
           ? "ogg"
           : "webm";
-      const mediaRecorder = new MediaRecorder(stream, {
+      mediaRecorder = new MediaRecorder(stream, {
         mimeType: mimeType || undefined,
       });
 
@@ -138,6 +141,7 @@ function STTTestPage() {
         }
       };
 
+      const recordingStream = stream;
       mediaRecorder.onstop = () => {
         const audioBlob = new Blob(audioChunksRef.current, {
           type: mimeType || "audio/webm",
@@ -150,12 +154,45 @@ function STTTestPage() {
           }),
         );
 
-        stream.getTracks().forEach((track) => track.stop());
+        recordingStream.getTracks().forEach((track) => track.stop());
       };
 
       mediaRecorder.start();
       setIsRecording(true);
     } catch (err) {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        mediaRecorder.onstop = null;
+        mediaRecorder.ondataavailable = null;
+        try {
+          mediaRecorder.stop();
+        } catch {
+          // 启动失败清理阶段忽略 stop 异常
+        }
+      }
+      mediaRecorderRef.current = null;
+      if (audioCtx) {
+        try {
+          void audioCtx.close().catch(() => {});
+        } catch {
+          // 启动失败清理阶段忽略 close 异常
+        }
+      }
+      audioContextRef.current = null;
+      analyserRef.current = null;
+      if (stream) {
+        try {
+          stream.getTracks().forEach((track) => track.stop());
+        } catch {
+          // 启动失败清理阶段忽略轨道停止异常
+        }
+      }
+      setIsRecording(false);
+      setLevel(0);
+      setRecordingTime(0);
       setError(
         t("voice.micAccessError", {
           error: err instanceof Error ? err.message : t("voice.unknownError"),
@@ -260,7 +297,8 @@ function STTTestPage() {
 
         if (!res.ok) {
           throw new Error(
-            res.error?.message || t("voice.serverError", { status: res.error?.code }),
+            res.error?.message ||
+              t("voice.serverError", { status: res.error?.code }),
           );
         }
 
@@ -384,11 +422,13 @@ function STTTestPage() {
     setStreamError(null);
     setStreamFinal("");
     setStreamInterim("");
+    let stream: MediaStream | null = null;
+    let sttStream: STTStreamClient | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
       });
-      const sttStream = await createSTTStream({
+      sttStream = await createSTTStream({
         language: language.split("-")[0] || "zh",
         providerId: providerId || undefined,
       });
@@ -412,6 +452,26 @@ function STTTestPage() {
 
       setStreamingActive(true);
     } catch (err) {
+      pcmCollectorRef.current?.stop();
+      pcmCollectorRef.current = null;
+      if (sttStream) {
+        try {
+          sttStream.close();
+        } catch {
+          // 流式启动失败清理阶段忽略关闭异常
+        }
+      }
+      if (sttStreamRef.current === sttStream) {
+        sttStreamRef.current = null;
+      }
+      if (stream) {
+        try {
+          stream.getTracks().forEach((track) => track.stop());
+        } catch {
+          // 流式启动失败清理阶段忽略轨道停止异常
+        }
+      }
+      setStreamingActive(false);
       setStreamError(
         err instanceof Error ? err.message : t("voice.streamStartFailed"),
       );

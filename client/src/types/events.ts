@@ -559,6 +559,14 @@ export interface LiriEventMap {
     synthesized?: boolean;
     error?: string;
     attempts?: number;
+    iterations?: Array<{
+      iteration: number;
+      ok: boolean;
+      attempts: number;
+      durationMs: number;
+      tokens?: number;
+      error?: string;
+    }>;
   };
   "assistant/truncation": {
     reason: "length";

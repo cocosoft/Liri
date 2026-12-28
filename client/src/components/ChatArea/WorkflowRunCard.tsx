@@ -168,6 +168,21 @@ export default function WorkflowRunCard({ data }: WorkflowRunCardProps) {
                       ×{step.attempts}
                     </span>
                   )}
+                  {step.iterations !== undefined && step.iterations.length > 1 && (
+                    <span
+                      className="text-gray-400 dark:text-gray-400 font-mono flex-shrink-0"
+                      title={step.iterations
+                        .map(
+                          (it) =>
+                            `#${it.iteration} ${it.ok ? "ok" : "fail"} ${it.durationMs}ms${
+                              it.tokens !== undefined ? ` ${it.tokens}t` : ""
+                            }${it.error ? ` ${it.error}` : ""}`
+                        )
+                        .join("\n")}
+                    >
+                      {t("chat.workflowRunIterations")} {step.iterations.length}
+                    </span>
+                  )}
                   {step.durationMs !== undefined && (
                     <span className="text-gray-400 dark:text-gray-400 font-mono flex-shrink-0">
                       {formatDuration(step.durationMs)}

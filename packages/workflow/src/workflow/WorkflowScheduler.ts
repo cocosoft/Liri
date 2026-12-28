@@ -19,6 +19,7 @@ import type {
   WorkflowStepInvocationContext,
   WorkflowStepOutcome,
   WorkflowStepReporter,
+  WorkflowStepIterationInfo,
   WorkflowStepSpec,
   WorkflowStepUsage,
 } from './types';
@@ -286,13 +287,20 @@ export async function runWorkflowScheduler(
   const reportEnd = (
     step: WorkflowStepSpec,
     outcome: WorkflowStepOutcome,
-    opts?: { error?: string; attempts?: number }
+    opts?: {
+      error?: string;
+      attempts?: number;
+      iterations?: WorkflowStepIterationInfo[];
+    }
   ): void => {
     stepReporter?.onStepEnd?.({
       stepId: step.id,
       outcome,
       ...(opts?.error ? { error: opts.error } : {}),
       ...(opts?.attempts !== undefined ? { attempts: opts.attempts } : {}),
+      ...(opts?.iterations && opts.iterations.length > 0
+        ? { iterations: opts.iterations }
+        : {}),
     });
   };
 
@@ -390,25 +398,46 @@ export async function runWorkflowScheduler(
       const loopStartedAt = Date.now();
       let totalAttempts = 0;
       let totalTokens = 0;
+      const iterations: WorkflowStepIterationInfo[] = [];
       for (let iteration = 1; iteration <= maxIterations; iteration++) {
+        const iterationStartedAt = Date.now();
         const res = await invokeWithPolicy(
           provider,
           step,
           { runId, params, outputs, stepContext },
           combinedSignal
         );
+        const iterationDurationMs = Date.now() - iterationStartedAt;
+        const iterationTokens = tokenUsageCount(res.usage);
         totalAttempts += res.attempts;
-        totalTokens += tokenUsageCount(res.usage);
+        totalTokens += iterationTokens;
         if (res.kind === 'cancelled') {
+          iterations.push({
+            iteration,
+            ok: false,
+            attempts: res.attempts,
+            durationMs: iterationDurationMs,
+            ...(iterationTokens > 0 ? { tokens: iterationTokens } : {}),
+            error: res.error ?? '已取消',
+          });
           delete outputs[step.id];
           status.set(step.id, 'cancelled');
           reportEnd(step, 'cancelled', {
             error: res.error,
             attempts: totalAttempts,
+            iterations,
           });
           return;
         }
         if (res.kind === 'failed') {
+          iterations.push({
+            iteration,
+            ok: false,
+            attempts: res.attempts,
+            durationMs: iterationDurationMs,
+            ...(iterationTokens > 0 ? { tokens: iterationTokens } : {}),
+            error: res.error ?? '未知错误',
+          });
           delete outputs[step.id];
           const reason = `步骤 ${step.id}(${step.tool}) 循环迭代失败: ${res.error ?? '未知错误'}`;
           status.set(step.id, 'failed');
@@ -417,6 +446,7 @@ export async function runWorkflowScheduler(
           reportEnd(step, 'failed', {
             error: reason,
             attempts: totalAttempts,
+            iterations,
           });
           if (step.onError !== 'continue') {
             hardFailure = true;
@@ -424,6 +454,13 @@ export async function runWorkflowScheduler(
           }
           return;
         }
+        iterations.push({
+          iteration,
+          ok: true,
+          attempts: res.attempts,
+          durationMs: iterationDurationMs,
+          ...(iterationTokens > 0 ? { tokens: iterationTokens } : {}),
+        });
         // 暂存本轮输出：until 可引用 steps.<id>.output，下一轮调用也可经 $ref 读取上一轮反馈
         outputs[step.id] = res.output;
         let done = false;
@@ -441,6 +478,7 @@ export async function runWorkflowScheduler(
           reportEnd(step, 'failed', {
             error: reason,
             attempts: totalAttempts,
+            iterations,
           });
           if (step.onError !== 'continue') {
             hardFailure = true;
@@ -451,7 +489,10 @@ export async function runWorkflowScheduler(
         if (done) {
           status.set(step.id, 'completed');
           completedSteps.push(step.id);
-          reportEnd(step, 'completed', { attempts: totalAttempts });
+          reportEnd(step, 'completed', {
+            attempts: totalAttempts,
+            iterations,
+          });
           return;
         }
         if (
@@ -469,6 +510,7 @@ export async function runWorkflowScheduler(
           reportEnd(step, 'failed', {
             error: reason,
             attempts: totalAttempts,
+            iterations,
           });
           if (step.onError !== 'continue') {
             hardFailure = true;
@@ -490,6 +532,7 @@ export async function runWorkflowScheduler(
           reportEnd(step, 'failed', {
             error: reason,
             attempts: totalAttempts,
+            iterations,
           });
           if (step.onError !== 'continue') {
             hardFailure = true;
@@ -505,7 +548,11 @@ export async function runWorkflowScheduler(
       status.set(step.id, 'failed');
       failedSteps.push(step.id);
       failureMessages.push(reason);
-      reportEnd(step, 'failed', { error: reason, attempts: totalAttempts });
+      reportEnd(step, 'failed', {
+        error: reason,
+        attempts: totalAttempts,
+        iterations,
+      });
       if (step.onError !== 'continue') {
         hardFailure = true;
         localAbort.abort();

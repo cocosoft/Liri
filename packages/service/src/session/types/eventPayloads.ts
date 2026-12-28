@@ -1302,6 +1302,15 @@ export interface LiriEventMap {
     error?: string;
     /** 实际尝试次数（重试后 > 1） */
     attempts?: number;
+    /** 循环步骤每轮记录（#1620：iteration/ok/attempts/durationMs/tokens/error） */
+    iterations?: Array<{
+      iteration: number;
+      ok: boolean;
+      attempts: number;
+      durationMs: number;
+      tokens?: number;
+      error?: string;
+    }>;
   };
 
   /**

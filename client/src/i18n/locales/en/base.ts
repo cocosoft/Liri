@@ -1587,6 +1587,7 @@ const enBase = {
     workflowRunsTotal: "{{total}} total",
     workflowRunSteps: "Step details",
     workflowRunAttempts: "Attempts",
+    workflowRunIterations: "Iterations",
     workflowRootCause: "Root cause candidates",
     workflowRunsPrev: "Previous",
     workflowRunsNext: "Next",

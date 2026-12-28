@@ -9,7 +9,7 @@
  * ```
  *
  * 也接受条件数组（AND 语义）。路径仅允许 `input.*` / `environment.*` / `resource.*`，
- * 禁止原型链相关段名；非法输入一律抛 `ConditionEvaluationError`，由调用方按不匹配处理。
+ * 禁止原型链相关段名；非法输入一律抛 `ConditionEvaluationError`，由调用方按 fail-closed 处理（继承规则行为）。
  */
 import type { PermissionContext } from './Permission.js';
 

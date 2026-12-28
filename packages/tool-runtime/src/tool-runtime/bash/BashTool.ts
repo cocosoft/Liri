@@ -352,7 +352,7 @@ export class BashTool extends BaseTool {
   override get description(): string {
     // 2026-12-05：描述纳入 AC-16 可见面预算棘轮（只减不增）⇒ 用等长替换承载
     // 「不支持控制流 / 重定向 / 命令替换，复杂需求改用 powershell 或 file_read/glob/grep」。
-    return '执行 shell 命令。Windows 为 cmd.exe（非 bash；路径用 \\；受管 temp 见 ~/.pyapp/temp）。仅单条或只读串联；if/for/foreach、> 重定向、$()/反引号被拒。PowerShell 用 powershell；读/列/搜用 file_read/glob/grep。';
+    return '执行 shell 命令。Windows 为 cmd.exe（非 bash；路径用 \\；受管 temp 见 ~/.pyapp/temp）。仅单条或只读串联；if/for/foreach、> 重定向、$()/反引号被拒。PowerShell 用 powershell 工具；读/列/搜用 file_read/glob/grep。';
   }
 
   override tags = [ToolTag.CODE];

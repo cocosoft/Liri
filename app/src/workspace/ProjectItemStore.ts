@@ -345,7 +345,7 @@ export class ProjectItemStore {
       span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 
@@ -528,7 +528,7 @@ export class ProjectItemStore {
       span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 
@@ -569,7 +569,7 @@ export class ProjectItemStore {
       span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 
@@ -601,7 +601,7 @@ export class ProjectItemStore {
       span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 
@@ -631,7 +631,7 @@ export class ProjectItemStore {
       span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 
@@ -724,7 +724,7 @@ export class ProjectItemStore {
       span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 
@@ -759,7 +759,7 @@ export class ProjectItemStore {
       span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 
@@ -806,7 +806,7 @@ export class ProjectItemStore {
       span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 
@@ -816,7 +816,8 @@ export class ProjectItemStore {
     const projDir = join(this.dataDir, 'projects', this.projectId);
     return (
       existsSync(join(projDir, 'rules.md')) ||
-      existsSync(join(projDir, 'artifacts.json'))
+      existsSync(join(projDir, 'artifacts.json')) ||
+      existsSync(join(projDir, 'summaries.json'))
     );
   }
 
@@ -1021,7 +1022,7 @@ export class ProjectItemStore {
       span?.setStatus({ code: SpanStatusCode.ERROR, message: String(e) });
       throw e;
     } finally {
-      span?.end();
+      otel.endSpanSafe(span);
     }
   }
 

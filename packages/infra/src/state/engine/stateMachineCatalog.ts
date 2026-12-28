@@ -769,7 +769,7 @@ export const BOUNDARY_STATE_MACHINES: readonly {
   {
     id: 'goalSettlementStatus',
     title: 'GoalRunSettlement.status（批次落定结果）',
-    sourceFile: 'app/src/tasks/goal/goalSettlementTypes.ts',
+    sourceFile: 'packages/tasks/src/tasks/goal/goalSettlementTypes.ts',
     reason:
       '**不同粒度**（单次 run 的落定结果，5 值）≠ `TaskGoalStatus`（目标生命周期，6 值）⇒ 不合并。',
   },

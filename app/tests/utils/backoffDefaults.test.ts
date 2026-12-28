@@ -81,7 +81,7 @@ describe('HD-P1-2 A8 · 退避/重试默认值单一真源', () => {
       '../packages/infra/src/utils/withRetry.ts',
       '../packages/query/src/query/withRetry.ts',
       '../packages/service/src/streaming/IncrementalRetry.ts',
-      'src/ai/providers/BaseAIProvider.ts',
+      'src/ai/providers/baseProviderSupport.ts',
     ]);
   });
 

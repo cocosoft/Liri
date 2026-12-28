@@ -25,6 +25,7 @@ import {
   ErrorSeverity,
 } from '@openliri/infra/error/types';
 import { translationService } from '../../src/ai/translation/TranslationService';
+import { getCoreAPI } from '../../src/runtime/api/CoreAPIImpl';
 import {
   handleMediaSubtitleGenerate,
   handleMediaSubtitleDownload,
@@ -35,6 +36,7 @@ const originalTranscribe = STTRegistry.transcribe.bind(STTRegistry);
 const originalProviders = STTRegistry.getAllProviders();
 const originalDefaultId = STTRegistry.getDefaultProvider()?.id;
 const restoreFns: Array<() => void> = [];
+let aiOpsSpy: { mockRestore: () => void } | undefined;
 
 function makeFakeProvider(): STTProvider {
   return {
@@ -163,6 +165,11 @@ async function generateWithSegments(fields: Record<string, string>): Promise<{
 
 beforeAll(() => {
   STTRegistry.register(makeFakeProvider(), true);
+  const spy = spyOn(getCoreAPI(), 'getAiOpsPort').mockResolvedValue({
+    translateText: (request: { text: string; sourceLang: string; targetLang: string; model?: string }) =>
+      translationService.translate(request as never),
+  } as never);
+  aiOpsSpy = spy;
 });
 
 afterEach(() => {
@@ -172,6 +179,8 @@ afterEach(() => {
 });
 
 afterAll(() => {
+  aiOpsSpy?.mockRestore();
+  aiOpsSpy = undefined;
   STTRegistry.transcribe =
     originalTranscribe as unknown as typeof STTRegistry.transcribe;
   STTRegistry.unregister(FAKE_PROVIDER_ID);

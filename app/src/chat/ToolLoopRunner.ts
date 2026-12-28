@@ -268,6 +268,30 @@ export interface ToolLoopContext {
       data: unknown;
     }
   ) => Promise<{ ok: boolean; reason?: string; tailSeq: number }>;
+  /**
+   * P0-2（#1817）：模型请求压缩的提交/落盘端口（与 `ChatOrchestratorHost` 同源）。
+   * 缺失（单测替身 / 无持久化能力的嵌入场景）⇒ 不执行模型压缩（避免只改请求侧造成事件/投影不一致）。
+   */
+  replaceSessionMessages?: (
+    sessionId: string,
+    messages: readonly unknown[]
+  ) => Promise<void>;
+  persistSessionMetadata?: (session: ChatSession) => Promise<void>;
+  memoryManager?: {
+    rollupSummary(
+      sessionId: string,
+      summary: string,
+      keywords?: string[]
+    ): void;
+  } | null;
+  rollupSessionSummaryToLongTerm?: (input: {
+    sessionId: string;
+    content: string;
+    keywords?: string[];
+    compactedRange?: { startSeq: number; endSeq: number };
+    sourceEventSeqs?: number[];
+    summarySeq?: number;
+  }) => Promise<unknown>;
 
   /**
    * A 缺口修复（2026-09-02，P3-7f 基准实测）：工具轮正文聚合缓冲。

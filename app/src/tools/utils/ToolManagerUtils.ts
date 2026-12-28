@@ -9,6 +9,7 @@ import {
   type BuiltinToolFactoryKey,
 } from '../factories/builtinToolRegistry';
 import { feature as coreFeature } from '@openliri/kernel';
+import { isModelCompactionEnabled } from '@openliri/infra/config/modelCompactionSetting';
 import { isAntUser } from '@openliri/infra/utils/features';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
@@ -297,6 +298,8 @@ function buildBuiltinToolLoaders(
     cond(coreFeature('REPL'), byKey('createREPLTool')),
     cond(coreFeature('NOTEBOOK'), byKey('createNotebookTool')),
     cond(coreFeature('CONFIG'), byKey('createConfigTool')),
+    // 2026-12-28（P0-2 / issue #1817）：模型主动压缩（默认关 ⇒ 不注册/不披露）
+    cond(isModelCompactionEnabled(), byKey('createContextCompactTool')),
     // Tungsten 工具 (仅 ANT 用户)
     cond(isAntUser(), byKey('createTungstenTool')),
     cond(coreFeature('BROWSER'), byKey('createBrowserTool')),

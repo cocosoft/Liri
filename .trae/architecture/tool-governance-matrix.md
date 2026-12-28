@@ -1,7 +1,7 @@
 # 工具治理矩阵（自动生成）
 
 > 由 `bun run gen:tool-governance` 生成，**请勿手改**。规范见 `.trae/specs/tool-security-governance-plan.md`。
-> 实测工具 **111** 个 · pass 111 · accepted-gap 0 · gap 0
+> 实测工具 **112** 个 · pass 112 · accepted-gap 0 · gap 0
 
 ## shell（5）
 
@@ -31,7 +31,7 @@
 | `mail:send` | external | none | external / external / declared:module | no | — | — | — | pass |
 | `office:workflow` | external | none | external / external / declared:module | no | — | — | — | pass |
 
-## write（57）
+## write（58）
 
 | 工具 | effects | sandbox | risk（声明 / 派生 / 来源） | 只读 | 上限 | 指纹 | 自定义权限 | verdict |
 |---|---|---|---|---|---|---|---|---|
@@ -40,6 +40,7 @@
 | `canvas` | local | none | — / write / derived:effects | no | — | — | — | pass |
 | `clipboard` | local | none | — / write / derived:effects | no | — | — | — | pass |
 | `config` | local | none | — / write / derived:effects | no | — | — | — | pass |
+| `context_compact` | local | none | — / write / derived:effects | no | 2000 | — | — | pass |
 | `create_project` | local | none | write / write / declared:static | no | — | — | yes | pass |
 | `doc_generate` | local | none | — / write / derived:effects | no | — | — | — | pass |
 | `file_edit` | local | file-io | — / write / derived:effects | no | — | yes | — | pass |

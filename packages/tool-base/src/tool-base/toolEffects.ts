@@ -88,6 +88,8 @@ export const TOOL_EFFECTS: Record<ToolName, ToolEffect> = {
   code_run: EXTERNAL,
   computer_use: EXTERNAL,
   config: LOCAL,
+  // 2026-12-28（P0-2 / issue #1817）：登记一次模型请求压缩（本地会话上下文状态变更）
+  context_compact: LOCAL,
   create_project: LOCAL,
   // P1（2026-10-30）：cron 四件合并为 `cron`（含 create/stop/delete 写操作 ⇒ LOCAL；list 只读）
   // 2026-11-20（第 ② 步）：按 op 覆盖 —— `list` 只读 ⇒ 幂等且无副作用（可安全重试）

@@ -144,6 +144,8 @@ const TOOL_CATEGORY_ENTRIES = {
 
   // ── task 任务/todo/cron ──
   todo_write: 'task',
+  // 2026-12-28（P0-2 / issue #1817）：模型主动压缩（任务域；默认披露白名单不收，按需 tool_search 发现）
+  context_compact: 'task',
   task_stop: 'task',
   // P1（2026-10-30）：长任务清单三件合并为 `task_list`（op=create|get|update）
   task_list: 'task',

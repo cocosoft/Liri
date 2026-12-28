@@ -40,6 +40,8 @@ export { TimeTool } from './TimeTool/TimeTool';
 export { MonitorTool } from './MonitorTool/MonitorTool';
 export { TraceRecordingTool } from './TraceRecordingTool/TraceRecordingTool';
 export { ConfigTool } from './ConfigTool/ConfigTool';
+// 2026-12-28（P0-2 / issue #1817）：模型主动的受控上下文压缩入口
+export { ContextCompactTool } from './ContextCompactTool/ContextCompactTool';
 export * from './PlanTool/PlanTool';
 export { PlanToolOutputSchema } from './PlanTool/schemas';
 export { FamilyTool, mergeFamilyOutput } from './families/familyTool';

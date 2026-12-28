@@ -35,6 +35,7 @@ import {
 // F 档（2026-11-22）：任务与调度域已下沉 `@openliri/tool-task`
 import {
   ConfigTool,
+  ContextCompactTool,
   TaskStopTool,
   TaskOutputTool,
   KanbanTool,
@@ -181,6 +182,8 @@ export const BUILTIN_TOOL_FACTORIES = {
   createNotebookTool: () => new NotebookToolAdapter(),
   // ── 配置 / 任务 / 调度 ──
   createConfigTool: () => new ConfigTool(),
+  // 2026-12-28（P0-2 / issue #1817）：模型主动压缩（加载由 settings.modelCompaction 门控）
+  createContextCompactTool: () => new ContextCompactTool(),
   createTodoWriteTool: () => new TodoWriteTool(),
   createTaskStopTool: () => new TaskStopTool(),
   createTaskOutputTool: () => new TaskOutputTool(),

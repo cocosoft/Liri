@@ -3,7 +3,7 @@
  * 不能把合法文件名中的连续点（如 report..v2.png）误判为穿越。
  */
 import { describe, it, expect } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -17,6 +17,19 @@ import {
 } from '@openliri/infra/environment';
 
 const originalOverride = getUserDataDirOverride();
+
+function makeDirLink(target: string, link: string): boolean {
+  try {
+    symlinkSync(
+      target,
+      link,
+      process.platform === 'win32' ? 'junction' : 'dir'
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function withTempHome(run: (home: string) => void): void {
   const home = mkdtempSync(join(tmpdir(), 'media-guard-dots-'));
@@ -63,5 +76,28 @@ describe('MediaPathGuard 路径穿越判定（Issue #1235）', () => {
   it('系统目录黑名单仍然生效', () => {
     expect(resolveReadablePath('/etc/passwd').valid).toBe(false);
     expect(resolveSafePath('/etc/passwd').valid).toBe(false);
+  });
+
+  it('允许目录内符号链接/junction 指向外部 ⇒ 拒绝；指向允许目录内 ⇒ 放行（#1887）', () => {
+    withTempHome((home) => {
+      const media = join(home, 'media');
+      const outside = join(home, 'outside');
+      mkdirSync(media, { recursive: true });
+      mkdirSync(outside, { recursive: true });
+
+      const escapeLink = join(media, 'escape');
+      if (makeDirLink(outside, escapeLink)) {
+        const escaped = resolveSafePath(join(escapeLink, 'x.png'));
+        expect(escaped.valid).toBe(false);
+        expect(String(escaped.error)).toContain('不在允许的目录范围内');
+      }
+
+      const realInside = join(media, 'real');
+      mkdirSync(realInside, { recursive: true });
+      const insideLink = join(media, 'alias');
+      if (makeDirLink(realInside, insideLink)) {
+        expect(resolveSafePath(join(insideLink, 'x.png')).valid).toBe(true);
+      }
+    });
   });
 });

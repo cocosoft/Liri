@@ -9,9 +9,22 @@
  *  ④ 该身份根内的会话工作区原样使用（多项目会话仍可各自指定目录）。
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
+
+function makeDirLink(target: string, link: string): boolean {
+  try {
+    symlinkSync(
+      target,
+      link,
+      process.platform === 'win32' ? 'junction' : 'dir'
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 import type { Principal } from '@openliri/kernel/identity/principal';
 import { resolveProjectRoot } from '@openliri/infra/environment';
@@ -108,6 +121,23 @@ describe('工具 cwd 按身份分治（P3）', () => {
       resolve(join(dataDir, 'tenants', 'acme', 'users', 'bob', 'workspace'))
     );
     expect(existsSync(bob.cwd)).toBe(true);
+  });
+
+  it('已认证身份：租户根内符号链接/junction 指向根外 ⇒ 拒绝并回退（#1886）', () => {
+    const root = aliceRoot();
+    const outside = join(dataDir, 'outside-tenant');
+    mkdirSync(root, { recursive: true });
+    mkdirSync(outside, { recursive: true });
+    const link = join(root, 'escape');
+    if (!makeDirLink(outside, link)) return;
+
+    const decision = resolveToolCwd(link, ALICE);
+    expect(decision.cwd).toBe(resolve(root));
+    expect(decision.rejectedSessionWorkspace).toBe(true);
+
+    const task = resolveTaskCwd(link, 'sess-task-link', ALICE);
+    expect(task.cwd).toBe(resolve(root));
+    expect(task.rejectedSessionWorkspace).toBe(true);
   });
 });
 

@@ -322,8 +322,8 @@ export function buildPredecessorSummary(probes: readonly DependencyProbe[]): {
 export function buildDirectPausedStep(params: {
   userMessage: string;
   startTime: number;
-  turnCount?: number;
-  totalTokens?: number;
+  turnCount: number;
+  totalTokens: number;
 }): StepResult {
   return {
     stepId: 'direct',
@@ -333,8 +333,8 @@ export function buildDirectPausedStep(params: {
     output: '',
     error: '等待工具审批：批准后会自动续跑（本轮不计完成）',
     durationMs: Date.now() - params.startTime,
-    turnCount: params.turnCount,
-    tokenCount: params.totalTokens,
+    turnCount: params.turnCount ?? 0,
+    tokenCount: params.totalTokens ?? 0,
   };
 }
 
@@ -348,8 +348,8 @@ export function buildAndEmitDirectNonConvergedOutcome(params: {
   userMessage: string;
   startTime: number;
   terminationReason?: string;
-  turnCount?: number;
-  totalTokens?: number;
+  turnCount: number;
+  totalTokens: number;
   sessionId: string;
   taskId?: string;
   projectId?: string;
@@ -360,7 +360,8 @@ export function buildAndEmitDirectNonConvergedOutcome(params: {
   // isNonConvergedTermination 已保证 reason 非空；这里的兜底仅用于类型收敛，
   // 不使用状态机词汇（unknown 属于登记状态字面量）。
   const reason = terminationReason ?? 'unspecified';
-  const note = `[NON_CONVERGED:${reason}] 直接执行未在预算内收敛（turns=${turnCount}）`;
+  const resolvedTurnCount = turnCount ?? 0;
+  const note = `[NON_CONVERGED:${reason}] 直接执行未在预算内收敛（turns=${resolvedTurnCount}）`;
   const durationMs = Date.now() - startTime;
   const context = {
     sessionId: params.sessionId,
@@ -392,8 +393,8 @@ export function buildAndEmitDirectNonConvergedOutcome(params: {
       output: '',
       error: note,
       durationMs,
-      turnCount,
-      tokenCount: totalTokens,
+      turnCount: resolvedTurnCount,
+      tokenCount: totalTokens ?? 0,
     },
   };
 }

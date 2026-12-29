@@ -91,7 +91,10 @@ describe('#1852 项目子项残留 Low 诊断与显式修复', () => {
           return { ok: true, stdout: '', stderr: '' };
         }
         if (args[1] === '/setintegritylevel') {
-          if (levels.get(norm(target)) === 'Low' && !writeOwner.has(norm(target))) {
+          if (
+            levels.get(norm(target)) === 'Low' &&
+            !writeOwner.has(norm(target))
+          ) {
             return { ok: false, stdout: '', stderr: 'Access is denied.' };
           }
           levels.set(

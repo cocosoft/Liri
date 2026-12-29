@@ -343,10 +343,11 @@ export class WebFetchTool extends BaseTool {
       }
 
       // P3-2（2026-11-15）：正文读取/截断外移为纯 IO 函数（`webFetchResponse.ts`，含单测）
-      const { content, contentType } = await readResponseContent(
-        response,
-        maxContentLength
-      );
+      const saveToFile = input.saveToFile === true;
+      const { content, contentType, truncated, originalLength, fullContent } =
+        await readResponseContent(response, maxContentLength, {
+          includeFullContent: saveToFile,
+        });
 
       const responseHeaders: Record<string, string> = {};
       response.headers.forEach((value, key) => {
@@ -361,6 +362,8 @@ export class WebFetchTool extends BaseTool {
         content,
         contentLength: content.length,
         contentType,
+        truncated,
+        originalLength,
       };
 
       // 报告执行完成
@@ -377,11 +380,14 @@ export class WebFetchTool extends BaseTool {
       });
 
       // 若开启 saveToFile，保存到 downloads 目录并注册到 FileRegistry
-      const saveToFile = input.saveToFile as boolean;
-      if (saveToFile && content.length > 0) {
-        this.saveToFileAndRegister(url, content, contentType, startTime).catch(
-          () => {}
-        );
+      // #1854：落盘保存完整响应（不把上下文截断后的半截 JSON 存盘）
+      if (saveToFile && (fullContent ?? content).length > 0) {
+        this.saveToFileAndRegister(
+          url,
+          fullContent ?? content,
+          contentType,
+          startTime
+        ).catch(() => {});
       }
 
       return createToolResult(result, {
@@ -585,6 +591,10 @@ export interface WebFetchResult {
   content: string;
   contentLength: number;
   contentType: string;
+  /** 是否按 maxContentLength 截断了 content */
+  truncated: boolean;
+  /** 截断前原始正文长度（未截断时等于 contentLength） */
+  originalLength: number;
 }
 
 /**
@@ -605,6 +615,14 @@ const WEB_FETCH_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
     content: { type: 'string', description: '响应正文（已按格式转换）' },
     contentLength: { type: 'number', description: '正文长度（字符数）' },
     contentType: { type: 'string', description: '响应 Content-Type' },
+    truncated: {
+      type: 'boolean',
+      description: '是否因 maxContentLength 截断了 content',
+    },
+    originalLength: {
+      type: 'number',
+      description: '截断前原始正文长度（字符数）',
+    },
   },
   required: [
     'url',
@@ -614,6 +632,8 @@ const WEB_FETCH_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
     'content',
     'contentLength',
     'contentType',
+    'truncated',
+    'originalLength',
   ],
 };
 

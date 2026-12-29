@@ -280,7 +280,9 @@ export class DiagnoseHandler {
       (async (): Promise<IntegrityReportLike> => {
         const { inspectWindowsIntegrityPosture } =
           await import('@openliri/tool-runtime/bash/bashWindowsSandbox');
-        return inspectWindowsIntegrityPosture();
+        return inspectWindowsIntegrityPosture({
+          scanProjectDescendants: true,
+        });
       });
     const report = await inspect();
     console.log(chalk.cyan('═'.repeat(60)));
@@ -328,6 +330,7 @@ export class DiagnoseHandler {
         }
         return healWindowsIntegrityPosture({
           includeProjectRoot: options?.includeProjectRoot === true,
+          scanProjectDescendants: options?.includeProjectRoot === true,
         });
       });
     const result = await repair({ includeProjectRoot });

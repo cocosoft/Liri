@@ -473,7 +473,7 @@ export async function runWorkflowScheduler(
         const branch = step.else;
         step = {
           ...step,
-          tool: branch.tool,
+          tool: branch.tool ?? step.tool,
           kind: branch.kind ?? step.kind,
           params: branch.params,
           timeoutMs: branch.timeoutMs ?? step.timeoutMs,

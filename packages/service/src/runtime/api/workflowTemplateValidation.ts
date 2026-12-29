@@ -281,6 +281,15 @@ export function validateWorkflowTemplateSteps(
     if (raw.evaluator !== undefined) {
       validateEvaluatorValue(`${prefix}.evaluator`, raw.evaluator, errors);
     }
+    if (raw.evaluate !== undefined && raw.evaluator !== undefined) {
+      errors.push(`${prefix} 不能同时声明 evaluate 与 evaluator`);
+    }
+    if (
+      raw.forEach !== undefined &&
+      (raw.evaluate !== undefined || raw.evaluator !== undefined)
+    ) {
+      errors.push(`${prefix} forEach 不能与 evaluate/evaluator 同时声明`);
+    }
     validateLoopField(prefix, raw, errors);
     validateForEachField(prefix, raw, errors);
     if (
@@ -389,20 +398,29 @@ function validateElseField(
   errors: string[]
 ): void {
   if (raw.else === undefined) return;
+  if (raw.when === undefined) {
+    errors.push(`${prefix}.else 必须与 when 同时声明`);
+  }
   if (!isPlainObject(raw.else)) {
     errors.push(`${prefix}.else 必须是对象`);
   } else {
-    if (
-      typeof raw.else.tool !== 'string' ||
-      raw.else.tool.trim().length === 0
-    ) {
-      errors.push(`${prefix}.else.tool 必须是非空字符串`);
-    }
     if (
       raw.else.kind !== undefined &&
       (typeof raw.else.kind !== 'string' || !STEP_KINDS.has(raw.else.kind))
     ) {
       errors.push(`${prefix}.else.kind 必须是 tool | agent | team_task`);
+    }
+    const elseKind = raw.else.kind;
+    if (raw.else.tool !== undefined) {
+      if (
+        typeof raw.else.tool !== 'string' ||
+        raw.else.tool.trim().length === 0
+      ) {
+        errors.push(`${prefix}.else.tool 必须是非空字符串`);
+      }
+    } else if (elseKind === undefined || elseKind === 'tool') {
+      // #1917：agent / team_task 分支与主步骤同口径可省略 tool；tool 分支仍必填
+      errors.push(`${prefix}.else.tool 必须是非空字符串`);
     }
     if (raw.else.params !== undefined && !isPlainObject(raw.else.params)) {
       errors.push(`${prefix}.else.params 必须是对象`);
@@ -519,6 +537,12 @@ function validateLoopField(
         raw.loop.evaluate,
         errors
       );
+    }
+    if (
+      raw.loop.evaluator !== undefined &&
+      raw.loop.evaluate !== undefined
+    ) {
+      errors.push(`${prefix}.loop 不能同时声明 evaluator 与 evaluate`);
     }
     const hasLoopExit =
       raw.loop.until !== undefined ||

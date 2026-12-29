@@ -30,9 +30,9 @@ export class CommandManager {
   private loaderRegistry: typeof commandLoaderRegistry;
 
   /**
-   * 命令实现缓存
+   * 命令实现缓存（#1919：按命令对象实例缓存，同名同源覆盖后自动失效）
    */
-  private commandImplementationCache: Map<string, any> = new Map();
+  private commandImplementationCache: Map<Command, any> = new Map();
 
   /**
    * 命令解析器（懒加载，避免循环依赖）
@@ -136,16 +136,14 @@ export class CommandManager {
         };
       }
 
-      // 加载命令实现（使用缓存）
+      // 加载命令实现（使用缓存；按命令实例避免同名重新注册后命中旧实现）
       let implementation: any = {};
       if (command.load) {
-        // 检查缓存
-        if (this.commandImplementationCache.has(command.name)) {
-          implementation = this.commandImplementationCache.get(command.name);
+        if (this.commandImplementationCache.has(command)) {
+          implementation = this.commandImplementationCache.get(command);
         } else {
-          // 加载并缓存
           implementation = await command.load();
-          this.commandImplementationCache.set(command.name, implementation);
+          this.commandImplementationCache.set(command, implementation);
         }
       }
 

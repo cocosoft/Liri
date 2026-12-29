@@ -1022,6 +1022,28 @@ export default function NotesPage() {
     }
   };
 
+  const handlePurgeTrashItem = async (trashId: string) => {
+    if (panelBusy) return;
+    if (!window.confirm(t("notebookNotes.confirmPurgeTrash"))) return;
+    setPanelBusy(true);
+    setError(null);
+    try {
+      await notebookService.purgeTrash(trashId);
+      setTrashItems((prev) =>
+        prev === null ? null : prev.filter((item) => item.trashId !== trashId),
+      );
+      toastInfo(t("notebookNotes.trashDeleted"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      handleClientError(e, {
+        module: "views:NotesPage",
+        action: "purgeTrashItem",
+      });
+    } finally {
+      setPanelBusy(false);
+    }
+  };
+
   const handleRestoreTrash = async (trashId: string) => {
     if (panelBusy) return;
     const opSeq = requestSeq.current;
@@ -1827,15 +1849,26 @@ export default function NotesPage() {
                           : t("notebookNotes.notebookBadge")}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      disabled={panelBusy}
-                      data-testid={`notes-trash-restore-${item.trashId}`}
-                      onClick={() => void handleRestoreTrash(item.trashId)}
-                      className="shrink-0 rounded-md bg-blue-600 px-2.5 py-1 text-xs text-white hover:bg-blue-700 disabled:opacity-50"
-                    >
-                      {t("notebookNotes.trashRestore")}
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={panelBusy}
+                        data-testid={`notes-trash-restore-${item.trashId}`}
+                        onClick={() => void handleRestoreTrash(item.trashId)}
+                        className="rounded-md bg-blue-600 px-2.5 py-1 text-xs text-white hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        {t("notebookNotes.trashRestore")}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={panelBusy}
+                        data-testid={`notes-trash-purge-${item.trashId}`}
+                        onClick={() => void handlePurgeTrashItem(item.trashId)}
+                        className="rounded-md px-2.5 py-1 text-xs text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-900/20"
+                      >
+                        {t("notebookNotes.trashDelete")}
+                      </button>
+                    </div>
                   </div>
                 ))
               )}

@@ -12,8 +12,19 @@
  */
 
 import type { ChatManagerTAORContext } from '@modules/query';
-import type { ToolAwareClient, ToolDefinition } from '@modules/ai';
+import {
+  estimateMessagesTokens,
+  type ChatMessage,
+  type ToolAwareClient,
+  type ToolDefinition,
+} from '@modules/ai';
 import type { ToolCall, ToolResult } from '@modules/session/types/tool';
+import type { SessionGateway } from '@modules/session';
+import type { ChatSession } from '@modules/session/types/session';
+import { rollupSessionSummaryToLongTerm } from '@openliri/infra/memory';
+import type { SessionMemoryManager } from '../services/SessionMemoryManager.js';
+import { runModelRequestedCompaction } from '../modelRequestedCompaction.js';
+import { toUnifiedMessageForProjection } from './unifiedMessageProjection.js';
 import type {
   Message,
   SendMessageOptions,
@@ -38,6 +49,11 @@ export interface TaorContextWiringHost {
   sessionLifecycle: SessionLifecycleManager;
   toolRegistry: ToolRegistry | null;
   _pendingInteractions: SessionScopedRegistry<PendingInteractionEntry>;
+  /** 2026-12-29（P0-2 / #1817 补线）：模型主动压缩所需的宿主面 */
+  _chatSessions: Map<string, ChatSession>;
+  sessionGateway: SessionGateway;
+  _memoryManager: SessionMemoryManager | null;
+  persistSessionMetadata(session: ChatSession): Promise<void>;
   getClientForModel(model?: string): ToolAwareClient;
   executeTool(
     toolCall: ToolCall,
@@ -75,6 +91,10 @@ const TAOR_CONTEXT_HOST_KEYS = [
   'sessionLifecycle',
   'toolRegistry',
   '_pendingInteractions',
+  '_chatSessions',
+  'sessionGateway',
+  '_memoryManager',
+  'persistSessionMetadata',
   'getClientForModel',
   'executeTool',
   'messageService',
@@ -148,5 +168,41 @@ export function buildTAORContextFor(
       host.recordChatResponseUsage(sid, usage, requestId, model),
     // P2（2026-12-06）：计划步骤的 assistant/tool 消息带 planId/stepId/isTaskMessage
     getRunningStep: (id) => taskOrchestrator.getRunningStepForSession(id),
+    // P0-2（#1817 补线，2026-12-29）：模型主动请求的受控压缩（复用 ReAct 同一实现）
+    maybeRunModelRequestedCompaction: async (messages) => {
+      const session = host._chatSessions.get(sessionId);
+      if (!session) return null;
+      const applied = await runModelRequestedCompaction({
+        sessionId,
+        session,
+        model: options?.model,
+        estimateMessagesTokens: (current) =>
+          estimateMessagesTokens(
+            current as unknown as Parameters<typeof estimateMessagesTokens>[0]
+          ),
+        compactionCommitHost: {
+          appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
+          replaceSessionMessages: (sid, records) =>
+            host.sessionGateway.replaceMessages(
+              sid,
+              records.map((m) =>
+                toUnifiedMessageForProjection(sid, m as Message)
+              )
+            ),
+          persistSessionMetadata: (target) =>
+            host.persistSessionMetadata(target),
+          memoryManager: host._memoryManager,
+          rollupSessionSummaryToLongTerm: (input) =>
+            rollupSessionSummaryToLongTerm(input),
+        },
+        appendStreamEvent: (sid, event) => host.appendStreamEvent(sid, event),
+        flushPendingPersists: () => host.flushPendingPersists(),
+      });
+      if (!applied) return null;
+      // 调用方（TAORLoop）用返回的消息替换循环上下文；messages 入参即当前循环消息，
+      // 压缩以 session.messages 为准（flush 后已含最新工具结果）。
+      void messages;
+      return session.messages as unknown as ChatMessage[];
+    },
   });
 }

@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **WORKSPACE-PATH-UNIFY-20261230**：参考 DSH Workspace 统一工作区路径规范化：realpath 唯一事实源、id 校验、worktree 归属与状态 —— 验证 rel112|broad10337|tsc0|lint0|arch0；基线 词法路径可被符号链接逃逸；id/worktree 路径未校验；worktree 状态误报（详情见 archive/evidence-detail.jsonl#WORKSPACE-PATH-UNIFY-20261230）
 - ✅ **WORKSPACE-CWD-GIT-AUDIT-20261230**：工作区/cwd/git 审计：cwd 边界、.. 前缀、POSIX 根大小写、GitDetector 误报 —— 验证 rel126|tsc0|lint0；基线 cwd 越界漏检；..cache 误判；POSIX 根大小写合并；无效 .git 报 clean（详情见 archive/evidence-detail.jsonl#WORKSPACE-CWD-GIT-AUDIT-20261230）
 - ✅ **GIT-CMD-MODULE-20261230**：git 工具/命令模块：/git 命令安全执行与解析、gitSafety 策略可达与只读判定 —— 验证 gitCmd37|related165|tsc0|lint0|arch0；基线 /git 使用 exec 拼接用户输入；submodule 不可达；-n/--file=/tag 解析失效；gitSafety 强制推送等策略不可达且 deny 变 ask；只读判定过宽（详情见 archive/evidence-detail.jsonl#GIT-CMD-MODULE-20261230）
 - ✅ **AGENT-EXEC-ARTIFACT-GUARD**：执行归因、计划产物门与模型行为护栏：P0-P1 / R1-R7 —— 验证 app4507|gates4262|tsc0；基线 标记完成不校验声明产物；已执行命令被判未执行；长任务护栏与取证复用缺失（详情见 archive/evidence-detail.jsonl#AGENT-EXEC-ARTIFACT-GUARD）

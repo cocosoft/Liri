@@ -20775,6 +20775,59 @@
       "changelog": [],
       "reopenWhen": "新增或修改工作区路径边界、PATH_ARG_KEYS、工作区根合并、GitDetector 仓库识别时（全文见 archive/evidence-detail.jsonl#WORKSPACE-CWD-GIT-AUDIT-20261230）",
       "notes": "PATH_ARG_KEYS 纳入 cwd/workingDirectory；isOutside 按路径段判断；工作区根大小写归一只作用于 Windows 路径；GitDetector 先用 git 自证并如实返回 status=null。（全文见 archive/evidence-detail.jsonl#WORKSPACE-CWD-GIT-AUDIT-20261230）"
+    },
+    {
+      "id": "WORKSPACE-PATH-UNIFY-20261230",
+      "title": "参考 DSH Workspace 统一 Liri 目录/工作区路径规范化与边界判定",
+      "source": "Issue #1886 #1887 #1888 #1889 #1890 #1896 · 2026-12-30 路径统一治理",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "packages/infra/src/environment/paths.ts",
+        "packages/infra/src/utils/toolContract/pathBoundary.ts",
+        "app/src/workspace/projectStoreRelocation.ts",
+        "app/src/workspace/ProjectStore.ts",
+        "app/src/workspace/ProjectWorktrees.ts",
+        "app/src/infrastructure/http/handlers/project-worktrees-handler.ts",
+        "app/src/infrastructure/http/handlers/sessionCoreHandlers.ts",
+        "app/src/infrastructure/http/handlers/notebook-handlers.ts",
+        "app/src/infrastructure/http/handlers/project-artifact-handlers.ts",
+        "app/src/infrastructure/http/handlers/workspaces-handlers.ts",
+        "app/src/infrastructure/http/handlers/routes/project-routes.ts",
+        "app/src/chat/services/SessionSummarizer.ts",
+        "packages/workspaces/src/workspaces/commands/session.ts",
+        "packages/service/src/runtime/api/workspaceOpsPorts.ts",
+        "shared/types/command.ts",
+        "client/src/services/projectService.ts",
+        "client/src/components/projects/ProjectWorktreesPanel.tsx",
+        "client/src/i18n/locales/en/workspace.ts",
+        "client/src/i18n/locales/zh/workspace.ts"
+      ],
+      "tests": [
+        "app/tests/environment/workspacePathCanonical.test.ts",
+        "app/tests/chat/toolCwdScope.test.ts",
+        "app/tests/chat/toolCwdAutoHeal.test.ts",
+        "app/tests/tools/mediaPathGuardTraversal.test.ts",
+        "app/tests/workspace/projectWorktrees.test.ts",
+        "app/tests/workspace/projectWorktreeSessionRetention.test.ts",
+        "app/tests/tools/worktreeSafety.test.ts",
+        "app/tests/workspace/projectStoreIdSafety.test.ts",
+        "app/tests/http/sessionCreateProjectIdValidation.test.ts",
+        "client/src/components/projects/__tests__/ProjectWorktreesPanel.test.tsx"
+      ],
+      "changelog": [],
+      "reopenWhen": "新增或修改路径包含判断、ProjectStore id、worktree 路径/状态、媒体白名单时（全文见 archive/evidence-detail.jsonl#WORKSPACE-PATH-UNIFY-20261230）",
+      "notes": "infra paths.ts 新增 canonicalizeWorkspacePath/workspacePathKey/isSafePathSegment/isFullyQualifiedWorkspacePath，isPathWithin 改为 realpath 规范化；删除 projectStoreReloca…（全文见 archive/evidence-detail.jsonl#WORKSPACE-PATH-UNIFY-20261230）"
     }
   ]
 }

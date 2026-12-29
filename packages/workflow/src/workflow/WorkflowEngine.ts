@@ -378,6 +378,16 @@ export class WorkflowEngine {
     ) {
       fail(`步骤 ${step.id} forEach 不能与 evaluate/evaluator 同时声明`);
     }
+    if (
+      step.criteria !== undefined &&
+      step.evaluate === undefined &&
+      step.evaluator === undefined &&
+      step.loop === undefined
+    ) {
+      fail(
+        `步骤 ${step.id} criteria 必须与 evaluate/evaluator 或 loop 同时声明`
+      );
+    }
     if (step.else !== undefined) {
       if (step.forEach !== undefined) {
         fail(`步骤 ${step.id} else 不能与 forEach 同时使用`);

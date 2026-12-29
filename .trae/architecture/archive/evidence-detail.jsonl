@@ -9492,3 +9492,37 @@
 {"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"tests#4","i":0,"c":"app/tests/runtime/workspaceRootMerge.test.ts"}
 {"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"tests#5","i":0,"c":"app/tests/context/gitDetectorInvalidRepo.test.ts"}
 {"id":"GIT-CMD-MODULE-20261230","k":"notes","i":2,"c":"复查补强：-c/贴写与 config -ef/archive/grep 只读拒绝、+refspec/多refspec/--delete 保护分支、--attr-source 全局选项、rebase --interactive/filter-branch/clean --forc 与 dry-run、部分 stdout 失败按 ok 归因、branch -r、引号反斜杠、stash 空消息；测试补至 37 条。"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"title","i":0,"c":"参考 DSH Workspace 统一 Liri 目录/工作区路径规范化与边界判定"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"source","i":0,"c":"Issue #1886 #1887 #1888 #1889 #1890 #1896 · 2026-12-30 路径统一治理"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"reopenWhen","i":0,"c":"新增或修改路径包含判断、ProjectStore id、worktree 路径/状态、媒体白名单时"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"notes","i":0,"c":"infra paths.ts 新增 canonicalizeWorkspacePath/workspacePathKey/isSafePathSegment/isFullyQualifiedWorkspacePath，isPathWithin 改为 realpath 规范化；删除 projectStoreRelocation/pathBoundary/多份 isSafeProjectId 重复实现。"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"notes","i":1,"c":"修复 #1886/#1887 符号链接逃逸、#1888 worktree 归属校验、#1889 ProjectStore id 穿越、#1890 worktree dirty=null 与结构化清理原因；补全回归测试与客户端未知状态展示。"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#0","i":0,"c":"packages/infra/src/environment/paths.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#1","i":0,"c":"packages/infra/src/utils/toolContract/pathBoundary.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#2","i":0,"c":"app/src/workspace/projectStoreRelocation.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#3","i":0,"c":"app/src/workspace/ProjectStore.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#4","i":0,"c":"app/src/workspace/ProjectWorktrees.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#5","i":0,"c":"app/src/infrastructure/http/handlers/project-worktrees-handler.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#6","i":0,"c":"app/src/infrastructure/http/handlers/sessionCoreHandlers.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#7","i":0,"c":"app/src/infrastructure/http/handlers/notebook-handlers.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#8","i":0,"c":"app/src/infrastructure/http/handlers/project-artifact-handlers.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#9","i":0,"c":"app/src/infrastructure/http/handlers/workspaces-handlers.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#10","i":0,"c":"app/src/infrastructure/http/handlers/routes/project-routes.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#11","i":0,"c":"app/src/chat/services/SessionSummarizer.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#12","i":0,"c":"packages/workspaces/src/workspaces/commands/session.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#13","i":0,"c":"packages/service/src/runtime/api/workspaceOpsPorts.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#14","i":0,"c":"shared/types/command.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#15","i":0,"c":"client/src/services/projectService.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#16","i":0,"c":"client/src/components/projects/ProjectWorktreesPanel.tsx"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#17","i":0,"c":"client/src/i18n/locales/en/workspace.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"code#18","i":0,"c":"client/src/i18n/locales/zh/workspace.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"tests#0","i":0,"c":"app/tests/environment/workspacePathCanonical.test.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"tests#1","i":0,"c":"app/tests/chat/toolCwdScope.test.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"tests#2","i":0,"c":"app/tests/chat/toolCwdAutoHeal.test.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"tests#3","i":0,"c":"app/tests/tools/mediaPathGuardTraversal.test.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"tests#4","i":0,"c":"app/tests/workspace/projectWorktrees.test.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"tests#5","i":0,"c":"app/tests/workspace/projectWorktreeSessionRetention.test.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"tests#6","i":0,"c":"app/tests/tools/worktreeSafety.test.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"tests#7","i":0,"c":"app/tests/workspace/projectStoreIdSafety.test.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"tests#8","i":0,"c":"app/tests/http/sessionCreateProjectIdValidation.test.ts"}
+{"id":"WORKSPACE-PATH-UNIFY-20261230","k":"tests#9","i":0,"c":"client/src/components/projects/__tests__/ProjectWorktreesPanel.test.tsx"}

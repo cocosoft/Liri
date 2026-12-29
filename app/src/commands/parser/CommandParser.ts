@@ -134,7 +134,7 @@ export class CommandParser {
     // 添加子命令
     if (command.subcommands) {
       for (const subcommand of command.subcommands) {
-        this.registerSubcommand(cmd, subcommand);
+        this.registerSubcommand(cmd, subcommand, command.name);
       }
     }
   }
@@ -143,17 +143,19 @@ export class CommandParser {
    * 注册子命令
    * @param parentCommand 父命令
    * @param subcommand 子命令
+   * @param parentPath 完整父路径（含祖先命令名，#1926）
    */
   private registerSubcommand(
     parentCommand: CommanderCommand,
-    subcommand: any
+    subcommand: any,
+    parentPath: string
   ): void {
+    const fullCommandName = `${parentPath} ${subcommand.name}`;
     const cmd = parentCommand
       .command(subcommand.name)
       .description(subcommand.description || '')
       .allowExcessArguments(true)
       .action(async (options: any, actionCommand: CommanderCommand) => {
-        const fullCommandName = `${parentCommand.name()} ${subcommand.name}`;
         await this.executeCommand(
           fullCommandName,
           actionCommand.args.join(' '),
@@ -164,10 +166,10 @@ export class CommandParser {
     // 添加子命令选项
     this.addCommandOptions(cmd, subcommand.options);
 
-    // 递归添加子命令
+    // 递归添加子命令（传递完整路径，避免二层以上丢失祖先）
     if (subcommand.subcommands) {
       for (const subsubcommand of subcommand.subcommands) {
-        this.registerSubcommand(cmd, subsubcommand);
+        this.registerSubcommand(cmd, subsubcommand, fullCommandName);
       }
     }
   }

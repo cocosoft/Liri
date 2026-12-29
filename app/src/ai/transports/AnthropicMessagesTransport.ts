@@ -268,6 +268,7 @@ export class MessagesApiTransport extends BaseTransport {
       name: t.name,
       description: t.description,
       input_schema: {
+        ...t.parameters,
         type: 'object',
         properties: (t.parameters.properties as Record<string, unknown>) || {},
         required: (t.parameters.required as string[]) || [],

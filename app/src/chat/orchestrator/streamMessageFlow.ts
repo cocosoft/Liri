@@ -81,6 +81,7 @@ import {
   type RouteTaskPreset,
 } from '@shared/utils/routeTaskPreset';
 import { resolveRouteDecision } from '../manager/routing';
+import { recordRouteDecision } from '@openliri/infra/utils/contracts/routeDecisionRecorder';
 import {
   applyWorkModeToSystemPrompt,
   resolveWorkModeFromMetadata,
@@ -146,6 +147,12 @@ export async function* runStreamMessage(
   const streamSpan = ctx.streamSpan;
   // #1619：本轮统一路由决策（普通聊天轮消费同一份决策派生专用预设）
   const routeDecision = resolveRouteDecision(ctx.content);
+  // #1872：普通聊天轮同样记录 route/decision（与决策输入同源）
+  void recordRouteDecision({
+    sessionId: session.id,
+    text: ctx.content,
+    source: 'chat',
+  });
   const routePreset = resolveRouteTaskPreset(routeDecision.taskCategory);
   if (routePreset.promptFragment) {
     options = {

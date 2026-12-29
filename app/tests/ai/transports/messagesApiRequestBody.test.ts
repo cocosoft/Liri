@@ -45,6 +45,41 @@ describe('N-55：stream 必须按契约下发', () => {
   });
 });
 
+describe('#1870：tools input_schema 保留 oneOf / additionalProperties', () => {
+  it('convertTools 不丢弃 JSON Schema 约束', () => {
+    const body = build({
+      tools: [
+        {
+          name: 'file_edit',
+          description: 'edit',
+          parameters: {
+            type: 'object',
+            properties: {
+              file_path: { type: 'string' },
+              patch: { type: 'string' },
+              old_string: { type: 'string' },
+              new_string: { type: 'string' },
+            },
+            required: ['file_path'],
+            oneOf: [
+              { required: ['patch'] },
+              { required: ['old_string', 'new_string'] },
+            ],
+            additionalProperties: false,
+          },
+        },
+      ],
+    } as unknown as Partial<TransportRequestParams>);
+    const tools = body.tools as Array<{
+      input_schema: Record<string, unknown>;
+    }>;
+    expect(tools).toHaveLength(1);
+    expect(Array.isArray(tools[0].input_schema.oneOf)).toBe(true);
+    expect(tools[0].input_schema.additionalProperties).toBe(false);
+    expect(tools[0].input_schema.required).toEqual(['file_path']);
+  });
+});
+
 describe('N-55：temperature:0 不得被静默丢弃', () => {
   it('temperature=0 ⇒ 原样下发（修复前被丢弃）', () => {
     expect(build({ temperature: 0 }).temperature).toBe(0);

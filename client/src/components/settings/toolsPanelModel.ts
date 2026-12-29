@@ -175,6 +175,7 @@ export function groupByPack(
 /** 工具面档位 → i18n key（复用「工具面」选择器文案；未知档位原样展示） */
 export const TOOL_PROFILE_LABEL_KEYS: Record<string, string> = {
   minimal: "settings.toolsSurfaceMinimal",
+  lean: "settings.toolsSurfaceLean",
   standard: "settings.toolsSurfaceStandard",
   full: "settings.toolsSurfaceFull",
 };

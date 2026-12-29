@@ -54,8 +54,10 @@ describe('关系图生产者（#370）', () => {
 
     await manager.runMaintenancePass();
 
-    const edges = memoryRelationGraph.getDirectRelations(seed.id);
-    expect(edges.some((e) => e.targetId === neighbor.id)).toBe(true);
+    // 边方向按 memory id 字典序规范化（source < target），
+    // 因此 seed 与 neighbor 的随机 id 大小关系不固定，需按无向关联断言。
+    const relatedIds = memoryRelationGraph.getAllRelatedMemoryIds(seed.id);
+    expect(relatedIds.has(neighbor.id)).toBe(true);
 
     const hits = await manager.getRelevantMemories('alpha', 5);
     expect(hits.map((m) => m.id)).toContain(neighbor.id);

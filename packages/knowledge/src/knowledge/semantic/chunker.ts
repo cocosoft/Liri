@@ -214,8 +214,15 @@ export async function chunkDirectory(
       }
 
       if (entry.isFile()) {
-        const ext = path.extname(entry.name).toLowerCase();
-        if (skipExts.has(ext)) {
+        const lowerName = entry.name.toLowerCase();
+        const ext = path.extname(lowerName);
+        const multiSuffixes = Array.from(skipExts)
+          .filter((item) => item.lastIndexOf('.') > 0)
+          .map((item) => item.toLowerCase());
+        const skippedByExtension =
+          skipExts.has(ext) ||
+          multiSuffixes.some((suffix) => lowerName.endsWith(suffix));
+        if (skippedByExtension) {
           onSkip?.(relPath, 'binaryExt');
           continue;
         }

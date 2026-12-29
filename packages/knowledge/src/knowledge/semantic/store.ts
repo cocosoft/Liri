@@ -205,6 +205,8 @@ export class SemanticStore {
   async load(): Promise<void> {
     const dataPath = path.join(this.indexDir, DATA_FILE);
     this.entries = [];
+    // #1947：重新加载时重置维度，避免替换为不同维度索引后搜索恒为空
+    this.dim = 0;
     try {
       await streamIndexEntries(
         dataPath,
@@ -221,6 +223,7 @@ export class SemanticStore {
       );
     } catch {
       this.entries = [];
+      this.dim = 0;
     }
   }
 
@@ -367,6 +370,8 @@ function deserializeEntry(line: string): IndexEntry {
 // ─── 余弦相似度 ──────────────────────────────────────────────────────────────
 
 export function cosineSimilarity(a: Float32Array, b: Float32Array): number {
+  // #1975：维度不一致/空向量直接返回 0，避免 NaN 或静默截断错误分数
+  if (a.length === 0 || a.length !== b.length) return 0;
   let dotProduct = 0;
   let normA = 0;
   let normB = 0;

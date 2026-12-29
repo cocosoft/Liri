@@ -47,7 +47,38 @@ export class JsonlVectorStore implements IVectorStore {
   }
 
   async upsert(entries: VectorEntry[]): Promise<void> {
-    await this.store.add(entries);
+    if (entries.length === 0) return;
+    const entryKey = (entry: {
+      path: string;
+      startLine: number;
+      endLine: number;
+    }): string => `${entry.path}#L${entry.startLine}-L${entry.endLine}`;
+    const incoming = new Map(entries.map((entry) => [entryKey(entry), entry]));
+    // #1971：按 (path,start-Lend) 去重替换，保留其它条目，避免重复追加
+    const merged: IndexEntry[] = [
+      ...this.store.all.filter((entry) => !incoming.has(entryKey(entry))),
+      ...entries.map((entry) => ({
+        path: entry.path,
+        startLine: entry.startLine,
+        endLine: entry.endLine,
+        text: entry.text,
+        embedding: entry.embedding,
+        mtimeMs: entry.mtimeMs,
+        ...(entry.preChunkId !== undefined
+          ? { preChunkId: entry.preChunkId }
+          : {}),
+        ...(entry.nextChunkId !== undefined
+          ? { nextChunkId: entry.nextChunkId }
+          : {}),
+        ...(entry.parentChunkId !== undefined
+          ? { parentChunkId: entry.parentChunkId }
+          : {}),
+        ...(entry.contextHeader !== undefined
+          ? { contextHeader: entry.contextHeader }
+          : {}),
+      })),
+    ];
+    await this.store.replaceAll(merged);
   }
 
   async search(
@@ -72,7 +103,9 @@ export class JsonlVectorStore implements IVectorStore {
   }
 
   async clear(): Promise<void> {
-    this.store.clear();
+    // #1973：清空内存并重写为空索引文件，保证重启/重新加载后旧数据不复活；
+    // replaceAll([]) 不写 meta，保留调用方元数据（接口语义：不删除元数据）。
+    await this.store.replaceAll([]);
   }
 
   async count(): Promise<number> {

@@ -61,6 +61,30 @@ const DEFAULT_OPTIONS: Required<LevelMeterOptions> = {
   maxReference: 0,
 };
 
+function validateLevelMeterOptions(
+  options: Required<LevelMeterOptions>
+): Required<LevelMeterOptions> {
+  if (
+    !Number.isInteger(options.windowSize) ||
+    options.windowSize <= 0
+  ) {
+    throw new RangeError('windowSize must be a positive integer');
+  }
+  if (
+    !Number.isFinite(options.intervalMs) ||
+    options.intervalMs < 0
+  ) {
+    throw new RangeError('intervalMs must be a non-negative finite number');
+  }
+  if (!Number.isFinite(options.silenceThreshold)) {
+    throw new RangeError('silenceThreshold must be a finite number');
+  }
+  if (!Number.isFinite(options.maxReference)) {
+    throw new RangeError('maxReference must be a finite number');
+  }
+  return options;
+}
+
 /**
  * 音频电平表
  */
@@ -77,14 +101,20 @@ export class AudioLevelMeter {
    */
   constructor(sampleRate: number = 16000, options?: LevelMeterOptions) {
     this.sampleRate = sampleRate;
-    this.options = { ...DEFAULT_OPTIONS, ...options };
+    this.options = validateLevelMeterOptions({
+      ...DEFAULT_OPTIONS,
+      ...options,
+    });
   }
 
   /**
-   * 更新配置
+   * 更新配置（#1989：非法配置抛 RangeError 且不部分修改）
    */
   configure(options: Partial<LevelMeterOptions>): void {
-    this.options = { ...this.options, ...options };
+    this.options = validateLevelMeterOptions({
+      ...this.options,
+      ...options,
+    });
   }
 
   /**

@@ -15,14 +15,22 @@
 
 import {
   basename,
+  dirname,
   join,
   resolve,
   normalize,
   sep,
   posix,
+  win32,
   isAbsolute,
 } from 'path';
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+} from 'fs';
 import * as os from 'os';
 // 注意：经 **core 侧日志门面**取值（core/spi 的 Logger SPI），不再直接 import monitoring 层。
 // 2026-09-30（台账 D-70）：core/modules 对 monitoring 的 87 对倒挂收口；门面内是**延迟绑定**
@@ -1095,22 +1103,83 @@ export function ensureDir(dirPath: string): void {
 // ─── 路径工具函数（对标 cc_code/cline-main）───────────
 
 /**
+ * 全限定工作区路径判定（参考 DSH `fullyQualifiedWorkspacePath` 口径）。
+ *
+ * 与 `path.isAbsolute` 的差别：Windows 上拒绝 `C:foo` 盘符相对路径与 `\foo`
+ * 裸根路径（没有进程当前盘符就无法确定固定位置）。
+ */
+export function isFullyQualifiedWorkspacePath(
+  input: string,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  if (platform !== 'win32') return posix.isAbsolute(input);
+  const root = win32.parse(input).root;
+  return win32.isAbsolute(input) && root !== '\\' && root !== '/';
+}
+
+/**
+ * 工作区路径的唯一规范化入口（参考 DSH `realpathNormalize`）：
+ * - 已存在目标 ⇒ `fs.realpath`（解析尾斜杠、`.`/`..` 与符号链接/junction）；
+ * - 尚不存在目标 ⇒ 最近存在祖先 realpath + 其余路径段。
+ *
+ * 所有工作区边界/唯一性/包含判断必须复用此规范化，不得各写一份 `resolve` 前缀比较。
+ */
+export function canonicalizeWorkspacePath(input: string): string {
+  const absolute = resolve(input);
+  try {
+    return realpathSync.native(absolute);
+  } catch {
+    // @ignore-catch — 目标尚不存在（ENOENT）时向上规范化最近已存在祖先
+    const tail: string[] = [];
+    let current = absolute;
+    while (true) {
+      const parent = dirname(current);
+      if (parent === current) return absolute;
+      tail.unshift(basename(current));
+      current = parent;
+      try {
+        return join(realpathSync.native(current), ...tail);
+      } catch {
+        // @ignore-catch — 继续向上查找最近已存在祖先（路径可能整段尚未创建）
+      }
+    }
+  }
+}
+
+/**
+ * 工作区路径唯一性比较键：规范化 + 去尾分隔符 + Windows 大小写不敏感。
+ */
+export function workspacePathKey(input: string): string {
+  const canonical = canonicalizeWorkspacePath(input);
+  const normalized =
+    canonical.length > 1 ? canonical.replace(/[\\/]+$/, '') : canonical;
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
+
+/**
+ * 单个路径段是否安全（项目 id / 租户 slug 等）：
+ * 拒绝空串、首尾空白、`.`/`..`、任意 `..` 子串、分隔符、NUL 与 Windows 盘符。
+ */
+export function isSafePathSegment(value: string): boolean {
+  if (!value || value !== value.trim()) return false;
+  if (value === '.' || value === '..') return false;
+  if (/[\\/\0]/.test(value)) return false;
+  if (value.includes('..')) return false;
+  if (/^[a-zA-Z]:/.test(value)) return false;
+  return true;
+}
+
+/**
  * 安全的路径包含判断 — 检查 child 是否在 parent 目录内（含边界保护）
  * 解决 startsWith 前缀碰撞：parent="proj" 不会匹配 child="proj2/file"
  *
- * P2 补充（媒体排查导出笔记）：Windows 路径大小写不敏感，
- * 原实现大小写敏感比较会误拒 `c:\users\...`（小写盘符/目录）形式的输入。
- * win32 下统一转小写比较，其他平台保持原样。
+ * 2026-12-30（issue #1896，参考 DSH Workspace）：先经 {@link workspacePathKey}
+ * 做 realpath 规范化 -> 词法前缀不再能证明包含（符号链接/junction 可逃逸）。
+ * Windows 大小写不敏感，其他平台大小写敏感。
  */
 export function isPathWithin(parent: string, child: string): boolean {
-  const resolvedParent = resolve(parent);
-  const resolvedChild = resolve(child);
-  const parentKey =
-    process.platform === 'win32'
-      ? resolvedParent.toLowerCase()
-      : resolvedParent;
-  const childKey =
-    process.platform === 'win32' ? resolvedChild.toLowerCase() : resolvedChild;
+  const parentKey = workspacePathKey(parent);
+  const childKey = workspacePathKey(child);
   if (childKey === parentKey) return true;
   const parentWithSep = parentKey.endsWith(sep) ? parentKey : parentKey + sep;
   return childKey.startsWith(parentWithSep);

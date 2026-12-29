@@ -892,7 +892,8 @@ export async function handleMoveNotebook(
     const rootReal = normalizeRealPath(await realpath(root));
     const targetDir = path.resolve(rootReal, folder);
     if (!isPathWithin(rootReal, targetDir)) {
-      throw new MarkdownNoteError('Invalid folder path', 400);
+      // 统一 realpath 判定后，父级符号链接越界会在创建目录前直接命中 ⇒ 与既有 403 口径一致
+      throw new MarkdownNoteError('Invalid folder path', 403);
     }
     let existingDir = targetDir;
     while (!existsSync(existingDir)) {

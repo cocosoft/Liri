@@ -28,6 +28,7 @@ import { truncateMessagesPayloadForTransport } from './sessionMessageBlockTransp
 import { sendJsonPayload } from './jsonResponse';
 import { updateWorkspaceSessionLedger } from './session-handlers-utils';
 import { LOCAL_REQUEST_BASE_URL, LOCAL_SERVICE_HOST } from '@openliri/kernel';
+import { isSafePathSegment } from '@openliri/infra/environment';
 
 const PROJECT_ENTITY_ID_RE = /^proj_\d+_[a-z0-9]+$/i;
 
@@ -319,6 +320,14 @@ export async function handleCreateSession(
     // 传入非 string（对象/数组/数字）会被静默写入，导致前端展示异常。
     if (title !== undefined && typeof title !== 'string') {
       sendBadRequest(res, 'title must be a string');
+      return;
+    }
+    // #1889：projectId 参与 ProjectStore 路径拼接，必须是单个安全路径段
+    if (
+      projectId !== undefined &&
+      (typeof projectId !== 'string' || !isSafePathSegment(projectId))
+    ) {
+      sendBadRequest(res, 'projectId must be a safe path segment');
       return;
     }
     // Phase 0.E：创建时支持 plan/do 模式（旧 /v1/workspaces/:id/sessions 的 mode 迁入）

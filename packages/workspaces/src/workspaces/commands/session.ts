@@ -330,6 +330,7 @@ export async function exitWorktree(
       type: 'error',
       error: 'slug 是必需的',
       message: '用法: /workspace exit <slug> [--force]',
+      reason: 'invalid_slug',
     };
   }
 
@@ -377,6 +378,7 @@ export async function exitWorktree(
         type: 'error',
         error: `Worktree "${slug}" 未找到`,
         message: `找不到 worktree "${slug}"。`,
+        reason: 'worktree_not_found',
       };
     }
 
@@ -408,6 +410,7 @@ export async function exitWorktree(
           type: 'error',
           error: `Worktree "${slug}" 被项目环境配置标记为永久保留，拒绝移除`,
           message: `Worktree "${slug}" 已配置 retainWorktrees=true，不能移除；如需移除请先关闭该配置。`,
+          reason: 'retained_by_config',
         };
       }
     } catch {
@@ -433,6 +436,10 @@ export async function exitWorktree(
         type: 'error',
         error: `Worktree "${slug}" cleanup 失败，已保留工作树：${detail}`,
         message: `Worktree "${slug}" cleanup 阶段未通过，已保留工作树与改动：${detail}`,
+        reason:
+          cleanup.reason === 'invalid_config'
+            ? 'invalid_config'
+            : 'cleanup_failed',
       };
     }
 
@@ -464,6 +471,7 @@ export async function exitWorktree(
           type: 'error',
           error: `Worktree "${slug}" 存在未提交改动，拒绝移除（可用 remove=true 强制）`,
           message: `Worktree "${slug}" 存在未提交改动，请先 commit / stash / 生成 diff 后再退出；确需丢弃请传 remove=true：\n${preview}${more}`,
+          reason: 'dirty_worktree',
         };
       }
     }
@@ -493,6 +501,7 @@ export async function exitWorktree(
       type: 'error',
       error: `退出 worktree 失败: ${message}`,
       message: `退出 worktree 失败: ${message}`,
+      reason: 'exit_failed',
     };
   }
 }
@@ -543,6 +552,7 @@ export async function handoffWorktree(
         type: 'error',
         error: `Worktree "${slug}" 未找到`,
         message: `找不到 worktree "${slug}"。`,
+        reason: 'worktree_not_found',
       };
     }
     if (!mainRepoPath) {

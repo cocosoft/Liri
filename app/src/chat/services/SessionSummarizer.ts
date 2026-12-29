@@ -4,7 +4,7 @@
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel';
-import { resolveDataDir } from '@openliri/infra/environment';
+import { isSafePathSegment, resolveDataDir } from '@openliri/infra/environment';
 import { join } from 'path';
 import type { ChatSession } from '@modules/session/types/session.js';
 import type { Message } from '@modules/session/types/message.js';
@@ -15,13 +15,7 @@ import { extractModelFromResponse } from '@modules/ai';
 const logger = getLogger('chat:summarizer');
 
 function isSafeProjectId(projectId: unknown): projectId is string {
-  return (
-    typeof projectId === 'string' &&
-    projectId.length > 0 &&
-    !projectId.includes('/') &&
-    !projectId.includes('\\') &&
-    !projectId.includes('..')
-  );
+  return typeof projectId === 'string' && isSafePathSegment(projectId);
 }
 
 interface SummaryEntry {

@@ -80,6 +80,30 @@ export function templateToDefinition(
   for (const step of template.steps ?? []) {
     const tool = resolveTemplateStepTool(step);
     if (tool === null) return null;
+    let resolvedElse: WorkflowStepSpec['else'];
+    if (step.else !== undefined) {
+      const elseKind = step.else.kind ?? step.kind ?? 'tool';
+      const elseTool =
+        elseKind === 'agent'
+          ? 'agent'
+          : elseKind === 'team_task'
+            ? 'kanban'
+            : (step.else.tool ?? '').trim();
+      if (!elseTool) return null;
+      resolvedElse = {
+        ...step.else,
+        tool: elseTool,
+        ...(step.else.params !== undefined
+          ? { params: { ...step.else.params } }
+          : {}),
+        ...(step.else.retry !== undefined
+          ? { retry: { ...step.else.retry } }
+          : {}),
+        ...(step.else.outputSchema !== undefined
+          ? { outputSchema: { ...step.else.outputSchema } }
+          : {}),
+      };
+    }
     steps.push({
       id: step.id,
       // 描述缺省时回退步骤名（seam 的 `description` 必填，用于日志/进度展示）
@@ -93,22 +117,7 @@ export function templateToDefinition(
       ...(step.timeoutMs !== undefined ? { timeoutMs: step.timeoutMs } : {}),
       ...(step.retry !== undefined ? { retry: { ...step.retry } } : {}),
       ...(step.when !== undefined ? { when: { ...step.when } } : {}),
-      ...(step.else !== undefined
-        ? {
-            else: {
-              ...step.else,
-              ...(step.else.params !== undefined
-                ? { params: { ...step.else.params } }
-                : {}),
-              ...(step.else.retry !== undefined
-                ? { retry: { ...step.else.retry } }
-                : {}),
-              ...(step.else.outputSchema !== undefined
-                ? { outputSchema: { ...step.else.outputSchema } }
-                : {}),
-            },
-          }
-        : {}),
+      ...(resolvedElse !== undefined ? { else: resolvedElse } : {}),
       ...(step.outputSchema !== undefined
         ? { outputSchema: { ...step.outputSchema } }
         : {}),

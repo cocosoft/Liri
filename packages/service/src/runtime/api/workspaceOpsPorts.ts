@@ -639,7 +639,9 @@ export interface ProjectWorktreeEntryDto {
   head: string | null;
   isMain: boolean;
   exists: boolean;
-  dirty: boolean;
+  /** true=有改动；false=干净；null=状态未知（git status 失败） */
+  dirty: boolean | null;
+  dirtyError?: string;
 }
 
 export interface ProjectWorktreeEnvironmentLastRunDto {

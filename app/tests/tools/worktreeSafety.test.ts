@@ -116,6 +116,7 @@ describe('worktree 安全回归（session_mxea）', () => {
 
     const refused = await exitWorktree('dirty', false, repo);
     expect(refused.success).toBe(false);
+    expect(refused.reason).toBe('dirty_worktree');
     expect(existsSync(path)).toBe(true);
 
     const forced = await exitWorktree('dirty', true, repo);

@@ -18,7 +18,7 @@ import {
   rmSync,
   renameSync,
 } from 'fs';
-import { isAbsolute, join, resolve } from 'path';
+import { isAbsolute, join } from 'path';
 import type {
   Project,
   ProjectBoard,
@@ -29,7 +29,7 @@ import type {
   WorkItemStatus,
 } from './types';
 import { WorkItemStore } from './WorkItemStore';
-import { resolveDataDir } from '@openliri/infra/environment';
+import { isSafePathSegment, resolveDataDir } from '@openliri/infra/environment';
 // P2（2026-11-03）：项目工作区根的唯一解析入口（env > 用户设置 > 默认）
 import { resolveProjectWorkspaceRoot } from './projectWorkspaceRoot';
 import {
@@ -91,6 +91,8 @@ export class ProjectStore {
    * 读取项目（兼容旧路径，惰性迁移到新路径）
    */
   private _readProject(id: string): Project | null {
+    // issue #1889：id 直接参与路径拼接，非法路径段一律按不存在处理
+    if (!isSafePathSegment(id)) return null;
     const newPath = join(this.storeDir, id, 'project.json');
     if (existsSync(newPath)) {
       try {
@@ -272,6 +274,11 @@ export class ProjectStore {
    * 保存项目（写入新目录结构 <id>/project.json）
    */
   save(project: Project): void {
+    if (!isSafePathSegment(project.id)) {
+      throw new Error(
+        `非法项目 id（必须是单个安全路径段）: ${JSON.stringify(project.id)}`
+      );
+    }
     this.ensureDir();
     const dirPath = join(this.storeDir, project.id);
     if (!existsSync(dirPath)) {
@@ -307,6 +314,11 @@ export class ProjectStore {
     try {
       this.ensureDir();
 
+      if (params.id !== undefined && !isSafePathSegment(params.id)) {
+        throw new Error(
+          `非法项目 id（必须是单个安全路径段）: ${JSON.stringify(params.id)}`
+        );
+      }
       const now = new Date().toISOString();
       const id = params.id ?? `proj_${Date.now()}_${randomIdSuffix(6)}`;
 
@@ -531,6 +543,7 @@ export class ProjectStore {
     const span = otel.startSpanSafe('ProjectStore.delete');
     span?.setAttribute('projectId', id);
     try {
+      if (!isSafePathSegment(id)) return false;
       // 多租户 P3：先校验归属再删 —— 越权与"删除失败"同一结果（false），
       // 且**不会**动他人的项目目录 / 历史记录。
       const existing = this._readProject(id);
@@ -706,6 +719,7 @@ export class ProjectStore {
    * 获取项目级规则内容
    */
   getRules(projectId: string): string {
+    if (!isSafePathSegment(projectId)) return '';
     const rulesPath = join(this.storeDir, projectId, 'rules.md');
     if (!existsSync(rulesPath)) return '';
 
@@ -721,6 +735,11 @@ export class ProjectStore {
    * 保存项目级规则
    */
   saveRules(projectId: string, content: string): void {
+    if (!isSafePathSegment(projectId)) {
+      throw new Error(
+        `非法项目 id（必须是单个安全路径段）: ${JSON.stringify(projectId)}`
+      );
+    }
     const rulesPath = join(this.storeDir, projectId, 'rules.md');
     const rulesDir = join(this.storeDir, projectId);
 

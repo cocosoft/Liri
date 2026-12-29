@@ -345,9 +345,17 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
               <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-gray-700 dark:text-gray-300">
                 {worktree.branch ?? t("projects.worktreeDetached")}
               </span>
-              {worktree.dirty && (
+              {worktree.dirty === true && (
                 <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-600 dark:bg-amber-900/30 dark:text-amber-300">
                   {t("projects.worktreeDirty")}
+                </span>
+              )}
+              {worktree.dirty === null && (
+                <span
+                  className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500 dark:bg-gray-700 dark:text-gray-300"
+                  title={worktree.dirtyError}
+                >
+                  {t("projects.worktreeDirtyUnknown")}
                 </span>
               )}
               {!worktree.exists && (
@@ -370,7 +378,7 @@ export function ProjectWorktreesPanel({ projectId }: { projectId: string }) {
                   >
                     {t("projects.worktreeHandoff")}
                   </button>
-                  {worktree.dirty && (
+                  {worktree.dirty === true && (
                     <button
                       type="button"
                       disabled={busyPath !== null}

@@ -159,8 +159,11 @@ export class CommandHistory {
    * 生成命令建议
    */
   getSuggestions(prefix: string): string[] {
+    const lower = prefix.toLowerCase();
     const unique = this.getUniqueCommands();
-    return unique.filter((cmd) => cmd.startsWith(prefix)).slice(0, 10);
+    return unique
+      .filter((cmd) => cmd.toLowerCase().startsWith(lower))
+      .slice(0, 10);
   }
 }
 

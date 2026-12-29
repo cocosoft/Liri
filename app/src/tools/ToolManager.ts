@@ -203,13 +203,13 @@ export class ToolManager extends EventEmitter {
   private ensureToolsLoaded(): void {
     if (!this._loadDeferred || this._toolsLoaded) return;
 
-    this._toolsLoaded = true;
     profileCheckpoint('tool_manager_load_builtin_tools_start');
 
-    // 以 loaders 方式加载每个工具
+    // 以 loaders 方式加载每个工具（失败时保持未加载状态，允许重试）
     if (this._toolLoaders.length > 0) {
       this.registerBuiltinToolsFromLoaders();
     }
+    this._toolsLoaded = true;
 
     profileCheckpoint('tool_manager_load_builtin_tools_end');
   }
@@ -378,7 +378,10 @@ export class ToolManager extends EventEmitter {
    */
   unregisterTool(name: string): boolean {
     this.ensureToolsLoaded();
-    this.registry.removeTool(name);
+    const existing = this.registry.getTool(name);
+    if (!existing) return false;
+    const resolved = this.registry.resolveRegisteredName(name);
+    this.registry.removeTool(resolved || name);
     return true;
   }
 
@@ -557,12 +560,14 @@ export class ToolManager extends EventEmitter {
    */
   async initialize(): Promise<void> {
     if (this._initialized) return;
-    this._initialized = true;
 
     this.ensureToolsLoaded();
 
     // 注入 AgentTool 的工具管理器引用（DI 模式，避免循环依赖）
     setAgentToolManager(() => this.getAllTools());
+
+    // 加载成功后提交初始化状态，失败可重试
+    this._initialized = true;
 
     this.emitToolEvent('initialized', {
       toolName: 'system',

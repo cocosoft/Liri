@@ -148,6 +148,8 @@ export const POWERSHELL_READ_ONLY_PREFIX_PATTERNS: readonly RegExp[] = [
 export const VERSION_ONLY_QUERY_PATTERN: RegExp =
   /^(?:(?:node|npm|npx|pnpm|yarn|bun|deno|python\d*(?:\.\d+)*|py|pip|pip3|go|cargo|rustc|java|mvn|gradle|dotnet|git|tsc)\s+(?:--version|-v|-V|-version)|go\s+version)$/i;
 
+import { tokenizeShellCommand } from './shellTokenize';
+
 // ─── bash：git 只读 ──────────────────────────────────────────
 
 /**
@@ -234,14 +236,77 @@ export const GIT_READ_ONLY_QUERY_PATTERN: RegExp =
  * 顺序：先过参数禁区（写盘 / 执行 / 注入配置），再看子命令白名单或收窄后的查询形态。
  * 返回 false **不等于** deny —— 调用方会继续走原分类链（未知命令 ⇒ 转人工审批）。
  */
+const GIT_READONLY_SUBCOMMANDS = new Set([
+  'status',
+  'log',
+  'diff',
+  'show',
+  'rev-parse',
+  'rev-list',
+  'shortlog',
+  'ls-tree',
+  'ls-files',
+  'cat-file',
+  'describe',
+  'name-rev',
+  'for-each-ref',
+  'blame',
+]);
+
 export function isGitReadOnlyCommand(command: string): boolean {
   const trimmed = command.trim();
   if (!trimmed) return false;
-  if (GIT_READ_ONLY_FORBIDDEN_ARGS.test(trimmed)) return false;
-  return (
-    GIT_READ_ONLY_PATTERN.test(trimmed) ||
-    GIT_READ_ONLY_QUERY_PATTERN.test(trimmed)
-  );
+  const tokens = tokenizeShellCommand(trimmed);
+  // 引号未闭合/无法解析 ⇒ fail-closed
+  if (!tokens || tokens[0] !== 'git') return false;
+  const denied = (token: string): boolean =>
+    GIT_READ_ONLY_DENIED_FLAGS.some((flag) => {
+      if (token === flag) return true;
+      if (flag.startsWith('--')) return token.startsWith(`${flag}=`);
+      return flag === '-c' && /^-c(?!-)/.test(token);
+    });
+  let i = 1;
+  let subcommand = '';
+  while (i < tokens.length) {
+    const token = tokens[i]!;
+    if (denied(token)) return false;
+    if (token === '--version') return true;
+    if (token === '-C' || token === '--git-dir' || token === '--work-tree') {
+      i += 2;
+      continue;
+    }
+    if (token === '--no-pager' || token === '--no-optional-locks') {
+      i += 1;
+      continue;
+    }
+    if (token.startsWith('-')) return false;
+    subcommand = token;
+    i += 1;
+    break;
+  }
+  if (!subcommand) return false;
+  const rest = tokens.slice(i);
+  // 任一参数命中禁区（去引号/去转义后）都不得判只读
+  if (rest.some((token) => denied(token))) return false;
+  if (GIT_READONLY_SUBCOMMANDS.has(subcommand)) return true;
+  if (subcommand === 'branch') {
+    return (
+      rest.length === 0 ||
+      rest.every((t) =>
+        ['--list', '-a', '--all', '-r', '--remotes', '-v', '-vv', '--verbose', '--show-current'].includes(t)
+      )
+    );
+  }
+  if (subcommand === 'config') {
+    let j = 0;
+    while (j < rest.length && ['--global', '--system', '--local', '--worktree'].includes(rest[j]!)) j += 1;
+    if (rest[j] === '--file' || rest[j] === '-f') j += 2;
+    return ['--get', '--get-all', '--get-regexp', '--list', '-l'].includes(rest[j] ?? '');
+  }
+  if (subcommand === 'remote') {
+    return rest.length > 0 && ['-v', '--verbose', 'show', 'get-url'].includes(rest[0]!);
+  }
+  return false;
 }
 
 /**

@@ -91,8 +91,24 @@ export class CommandRegistry {
 
     this.commands.set(command.name, command);
 
-    // 注册别名（冲突 ⇒ 拒绝该别名，不覆盖他人）
+    // 注册别名（冲突 ⇒ 拒绝该别名，不覆盖他人；#1921：自别名/同命令重复别名跳过）
+    const seenAliases = new Set<string>();
     for (const alias of command.aliases ?? []) {
+      if (alias === command.name) {
+        logger.warn('命令别名与命令名相同 ⇒ 跳过自别名', {
+          command: command.name,
+          alias,
+        });
+        continue;
+      }
+      if (seenAliases.has(alias)) {
+        logger.warn('命令声明了重复别名 ⇒ 仅登记一次', {
+          command: command.name,
+          alias,
+        });
+        continue;
+      }
+      seenAliases.add(alias);
       const owner = this.aliases.get(alias);
       if (owner !== undefined && owner !== command.name) {
         logger.error('命令别名冲突 ⇒ 拒绝登记该别名（onConflict=error）', {

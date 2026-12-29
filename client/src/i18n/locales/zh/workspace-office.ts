@@ -642,6 +642,8 @@ export const zhWorkspaceOffice = {
   calReminderNone: "不提醒",
   calReminderMinutesBefore: "提前 {{minutes}} 分钟",
   calReminderOneDay: "提前 1 天",
+  calReminderCustom: "自定义提醒分钟数",
+  calReminderAdd: "添加",
   calTagsPlaceholder: "标签，逗号分隔（可选）",
   calSyncToNotification: "同时添加到消息中心待办",
   calSaving: "保存中...",

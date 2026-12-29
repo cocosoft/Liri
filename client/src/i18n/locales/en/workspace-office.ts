@@ -569,6 +569,8 @@ export const enWorkspaceOffice = {
   calReminderNone: "No reminder",
   calReminderMinutesBefore: "{{minutes}} minutes before",
   calReminderOneDay: "1 day before",
+  calReminderCustom: "Custom reminder minutes",
+  calReminderAdd: "Add",
   calTagsPlaceholder: "Tags, comma-separated (optional)",
   calSyncToNotification: "Also add to the message center to-dos",
   calSaving: "Saving...",

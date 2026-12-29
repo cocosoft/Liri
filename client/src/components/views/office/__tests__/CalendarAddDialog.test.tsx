@@ -80,9 +80,7 @@ describe("CalendarAddDialog 保存与关闭行为", () => {
     fireEvent.change(screen.getByPlaceholderText("日程标题"), {
       target: { value: "无提醒日程" },
     });
-    fireEvent.change(screen.getByLabelText("提醒"), {
-      target: { value: "none" },
-    });
+    fireEvent.click(screen.getByTestId("calendar-reminder-none"));
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
@@ -218,14 +216,74 @@ describe("CalendarAddDialog 保存与关闭行为", () => {
       />,
     );
 
-    const select = screen.getByLabelText("提醒");
-    expect(select).toHaveValue("30");
-    fireEvent.change(select, { target: { value: "60" } });
+    expect(screen.getByTestId("calendar-reminder-30")).toBeChecked();
+    fireEvent.click(screen.getByTestId("calendar-reminder-30"));
+    fireEvent.click(screen.getByTestId("calendar-reminder-60"));
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ reminderMinutes: [60] }),
+    );
+  });
+
+  it("多提醒：勾选多个 + 自定义去重 + 非法值忽略", async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    render(
+      <CalendarAddDialog
+        open
+        defaultDate="2026-12-22"
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    );
+    fireEvent.change(screen.getByPlaceholderText("日程标题"), {
+      target: { value: "多提醒" },
+    });
+    fireEvent.click(screen.getByTestId("calendar-reminder-5"));
+    fireEvent.click(screen.getByTestId("calendar-reminder-30"));
+    const custom = screen.getByTestId("calendar-reminder-custom-input");
+    fireEvent.change(custom, { target: { value: "0" } });
+    fireEvent.click(screen.getByTestId("calendar-reminder-custom-add"));
+    fireEvent.change(custom, { target: { value: "1.5" } });
+    fireEvent.click(screen.getByTestId("calendar-reminder-custom-add"));
+    fireEvent.change(custom, { target: { value: "7" } });
+    fireEvent.click(screen.getByTestId("calendar-reminder-custom-add"));
+    fireEvent.change(custom, { target: { value: "7" } });
+    fireEvent.click(screen.getByTestId("calendar-reminder-custom-add"));
+    fireEvent.change(custom, { target: { value: "15" } });
+    fireEvent.click(screen.getByTestId("calendar-reminder-custom-add"));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ reminderMinutes: [5, 7, 15, 30] }),
+    );
+  });
+
+  it("编辑多提醒回显并支持移除全部为 []", async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    render(
+      <CalendarAddDialog
+        open
+        onClose={vi.fn()}
+        onSave={onSave}
+        initialData={{
+          summary: "多提醒编辑",
+          start: "2026-12-22T09:00",
+          end: "2026-12-22T10:00",
+          reminderMinutes: [30, 1440],
+        }}
+      />,
+    );
+    expect(screen.getByTestId("calendar-reminder-30")).toBeChecked();
+    expect(screen.getByTestId("calendar-reminder-1440")).toBeChecked();
+    fireEvent.click(screen.getByTestId("calendar-reminder-none"));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ reminderMinutes: [] }),
     );
   });
 

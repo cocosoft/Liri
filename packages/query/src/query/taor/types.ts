@@ -113,6 +113,16 @@ export interface TAORLoopDeps {
    */
   flushPendingPersists?: () => Promise<void>;
 
+  /**
+   * P0-2（#1817 补线，2026-12-29）：模型主动请求的受控压缩（宿主注入；未提供 ⇒ 不启用）。
+   *
+   * 由 `beforeReasoning` 在工具批次收口后、下一轮 reason 前调用；返回非空数组表示已应用
+   * （调用方替换循环 `messages`）；未请求 / 未生效 / 未注入 ⇒ `null`。
+   */
+  maybeCompactModelRequested?: (
+    messages: ChatMessage[]
+  ) => Promise<ChatMessage[] | null>;
+
   /** 是否需要继续（无 tool_use 时停止） */
   needsFollowUp?: (response: unknown) => boolean;
 }

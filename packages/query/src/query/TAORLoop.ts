@@ -1079,6 +1079,21 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     if (this.taorConfig.enableCheckpoint && this.shouldSaveAutoCheckpoint()) {
       await this.saveCheckpoint('auto');
     }
+    // P0-2（#1817 补线，2026-12-29）：模型主动请求的受控压缩（工具批次收口后、下一轮 reason 前）。
+    // 钩子由宿主注入；未注入 ⇒ 无操作；返回非空 ⇒ 替换循环消息（事件/投影/元数据已由宿主提交）。
+    try {
+      const compacted = await this.deps.maybeCompactModelRequested?.(
+        this.messages
+      );
+      if (compacted) {
+        this.messages = compacted;
+      }
+    } catch (err) {
+      logger.warn('taorLoop:model_compaction_failed', {
+        sessionId: this.taorConfig.sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
     // 2026-10-31（用户裁定）：**预发送**体积闸 —— 达窗口 70% 先压缩再发，
     // 避免"先被 provider 400 拒绝、再 compact_and_retry"的被动恢复（单日 155 次）。
     await ensureContextWithinBudget({

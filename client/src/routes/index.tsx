@@ -61,6 +61,7 @@ const AgentAdvancedPage = lazy(
 const CouncilAgentRolesPage = lazy(
   () => import("../components/views/CouncilAgentRolesPage"),
 );
+const EvalsPage = lazy(() => import("../components/views/EvalsPage"));
 const CronPage = lazy(() => import("../components/views/CronPage"));
 const WorkflowPage = lazy(
   () => import("../components/views/WorkflowPage")
@@ -363,6 +364,15 @@ export const routes: RouteObject[] = [
     element: (
       <AuthGuard>
         <CouncilAgentRolesPage />
+      </AuthGuard>
+    ),
+  },
+  {
+    // 2026-12-29：消融评测报告（P2-1 / #1821 报告面）
+    path: "/evals",
+    element: (
+      <AuthGuard>
+        <EvalsPage />
       </AuthGuard>
     ),
   },

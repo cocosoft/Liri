@@ -233,6 +233,40 @@ export function createWorkflowTemplateManageTool(
           ? (input.template as Record<string, unknown>)
           : {};
 
+      const validateTemplateTopLevelFields = (
+        payload: Record<string, unknown>,
+        mode: 'create' | 'update'
+      ): string[] => {
+        const errors: string[] = [];
+        if (
+          mode === 'update' &&
+          payload.name !== undefined &&
+          (typeof payload.name !== 'string' || payload.name.trim() === '')
+        ) {
+          errors.push('template.name 必须是非空字符串');
+        }
+        for (const key of ['description', 'category', 'author'] as const) {
+          if (payload[key] !== undefined && typeof payload[key] !== 'string') {
+            errors.push(`template.${key} 必须是字符串`);
+          }
+        }
+        if (
+          payload.isPublic !== undefined &&
+          typeof payload.isPublic !== 'boolean'
+        ) {
+          errors.push('template.isPublic 必须是布尔值');
+        }
+        if (payload.tags !== undefined) {
+          if (
+            !Array.isArray(payload.tags) ||
+            payload.tags.some((tag) => typeof tag !== 'string')
+          ) {
+            errors.push('template.tags 必须是字符串数组');
+          }
+        }
+        return errors;
+      };
+
       const validateTemplatePayload = (): string[] => {
         const errors: string[] = [];
         const stepsValidation = validateWorkflowTemplateSteps(payload.steps);
@@ -249,9 +283,16 @@ export function createWorkflowTemplateManageTool(
 
       if (action === 'create') {
         if (typeof payload.name !== 'string' || payload.name.trim() === '') {
+          return fail('create 需要 template.name（非空字符串）', 'tool_error');
+        }
+        const fieldErrors = validateTemplateTopLevelFields(payload, 'create');
+        if (fieldErrors.length > 0) {
           return fail(
-            'create 需要 template.name（非空字符串）',
-            'tool_error'
+            `模板字段校验失败: ${fieldErrors.join('; ')}`,
+            'tool_error',
+            {
+              details: fieldErrors,
+            }
           );
         }
         const errors = validateTemplatePayload();
@@ -318,6 +359,16 @@ export function createWorkflowTemplateManageTool(
         const existing = await deps.get(id);
         if (!existing) return fail(`模板不存在: ${id}`, 'not_found');
 
+        const fieldErrors = validateTemplateTopLevelFields(payload, 'update');
+        if (fieldErrors.length > 0) {
+          return fail(
+            `模板字段校验失败: ${fieldErrors.join('; ')}`,
+            'tool_error',
+            {
+              details: fieldErrors,
+            }
+          );
+        }
         const stepsChanged = payload.steps !== undefined;
         const errors = stepsChanged
           ? validateTemplatePayload()

@@ -209,6 +209,20 @@ export class WorkflowEngine {
     }
 
     for (const step of definition.steps) {
+      if (
+        typeof step.id !== 'string' ||
+        step.id.trim() === '' ||
+        step.id !== step.id.trim() ||
+        /[\s.]/.test(step.id)
+      ) {
+        throw new WorkflowError(
+          `工作流 ${definition.name} 步骤 id 非法（不能为空、含点号或空白）: ${String(step.id)}`,
+          {
+            code: 'WORKFLOW_STEP_CONTROL_INVALID',
+            context: { workflow: definition.name },
+          }
+        );
+      }
       this.validateStepControls(definition.name, step);
     }
     if (definition.maxConcurrency !== undefined) {

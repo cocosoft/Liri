@@ -120,10 +120,24 @@ export class TTSPersonaManager {
         typeof parsed.defaultPersonaId === 'string'
           ? parsed.defaultPersonaId
           : null;
-      this.nextId =
-        typeof parsed.nextId === 'number' && parsed.nextId > 0
+      let maxExistingSuffix = 0;
+      for (const persona of this.personas.values()) {
+        const match = /^persona_(\d+)$/.exec(persona.id);
+        if (match) {
+          maxExistingSuffix = Math.max(
+            maxExistingSuffix,
+            Number.parseInt(match[1] ?? '0', 10)
+          );
+        }
+      }
+      const parsedNextId =
+        typeof parsed.nextId === 'number' &&
+        Number.isInteger(parsed.nextId) &&
+        parsed.nextId > 0
           ? parsed.nextId
-          : this.nextId;
+          : 1;
+      // #1964：旧配置缺 nextId 或 nextId 落后时不得覆盖已有人设
+      this.nextId = Math.max(parsedNextId, maxExistingSuffix + 1);
     } catch (error) {
       logger.warn('TTSPersonaManager · 配置加载失败，使用空状态', {
         error: error instanceof Error ? error.message : String(error),

@@ -113,6 +113,18 @@ describe('LRO-11：长任务信号跳过升级时的可见告知', () => {
     expect(hints[0]).toContain('先收尾');
   });
 
+  it('#1874：未完成待办为 0 ⇒ 不再发出「请选择下一步」提示', async () => {
+    const hints: string[] = [];
+    const coordinator = makeCoordinator(hints);
+    const session = makeSession({ projectId: 'proj_1' });
+
+    await coordinator.onLongTaskSignal(session, {
+      pendingTodoCount: 0,
+      consumedTurns: 38,
+    });
+    expect(hints).toHaveLength(0);
+  });
+
   it('裸会话升级 ⇒ 透传 forceDecompose=true（不再被长度门降级为单步）', async () => {
     const hints: string[] = [];
     const coordinator = makeCoordinator(hints);

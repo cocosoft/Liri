@@ -911,24 +911,29 @@ export default function ChatMessageList({
             P1-6b（2026-09-27）：游标缺失（`oldestSeq == null`，后端尾页未带 lastEventSeq）时
             动作会静默失败 ⇒ 改为**不可用态 + 原因提示**，不再出现"点了没反应"。 */}
         {hasOlder && (
-          <div className="flex justify-center py-2">
-            {oldestSeq == null ? (
-              <span
-                className="text-xs px-3 py-1.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 cursor-not-allowed"
-                title={t("chat.loadOlderUnavailable")}
-              >
-                {t("chat.loadOlderUnavailableLabel")}
-              </span>
-            ) : (
-              <button
-                onClick={() => void loadOlderMessages()}
-                disabled={loadingOlder}
-                title={t("chat.loadOlder")}
-                className="text-xs px-3 py-1.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-50 transition-colors"
-              >
-                {loadingOlder ? t("chat.loadingOlder") : t("chat.loadOlder")}
-              </button>
-            )}
+          <div
+            data-testid="chat-load-older-bar"
+            className="sticky top-0 z-20 flex justify-center py-1.5 pointer-events-none"
+          >
+            <div className="pointer-events-auto rounded-full bg-white/90 px-1 py-0.5 shadow-sm backdrop-blur dark:bg-gray-900/90">
+              {oldestSeq == null ? (
+                <span
+                  className="text-xs px-3 py-1.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 cursor-not-allowed"
+                  title={t("chat.loadOlderUnavailable")}
+                >
+                  {t("chat.loadOlderUnavailableLabel")}
+                </span>
+              ) : (
+                <button
+                  onClick={() => void loadOlderMessages()}
+                  disabled={loadingOlder}
+                  title={t("chat.loadOlder")}
+                  className="text-xs px-3 py-1.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-50 transition-colors"
+                >
+                  {loadingOlder ? t("chat.loadingOlder") : t("chat.loadOlder")}
+                </button>
+              )}
+            </div>
           </div>
         )}
 

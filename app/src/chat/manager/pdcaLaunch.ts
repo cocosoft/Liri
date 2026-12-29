@@ -150,7 +150,8 @@ export class PdcaLaunchCoordinator {
       // 用户会以为长任务已被编排接管。
       // P2（2026-12-06）：不只打印提示——给出**显式选择**（继续 / 升级 /goal / 收尾），
       // 避免用户不知道该回复什么而让长任务继续无边界空转。每会话只提示一次（防刷屏）。
-      if (!this._longTaskHinted.has(session.id)) {
+      // #1874：未完成待办为 0（通常上一轮已交付总结）时不再机械催选，仅保留 debug 日志。
+      if (fact.pendingTodoCount > 0 && !this._longTaskHinted.has(session.id)) {
         this._longTaskHinted.add(session.id);
         this.deps.notifyUser?.(
           session.id,

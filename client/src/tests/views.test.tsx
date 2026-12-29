@@ -256,10 +256,10 @@ describe("FileExplorerPage", () => {
     expect(await screen.findByTestId("md-frontmatter")).toHaveTextContent(
       "测试文档",
     );
-    fireEvent.click(screen.getByTestId("file-page-markdown-source"));
-    await waitFor(() =>
-      expect(screen.queryByTestId("md-frontmatter")).toBeNull(),
-    );
+    await waitFor(() => {
+      fireEvent.click(screen.getByTestId("file-page-markdown-source"));
+      expect(screen.queryByTestId("md-frontmatter")).toBeNull();
+    });
     expect(document.body.textContent).toContain("title: 测试文档");
   });
 

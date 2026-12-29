@@ -724,7 +724,10 @@ function collectPushPolicyIssues(
 ): void {
   const pushTargets = parsed.targetBranches ?? [];
   const isDeletePush =
-    parsed.flags.includes('--delete') || hasShortFlag(parsed.flags, 'd');
+    parsed.flags.includes('--delete') ||
+    hasShortFlag(parsed.flags, 'd') ||
+    parsed.args.slice(1).some((arg) => arg.startsWith(':'));
+  const isMirrorPush = parsed.flags.includes('--mirror');
 
   if (parsed.hasForceFlag) {
     if (!opts.allowForcePush) {
@@ -770,6 +773,18 @@ function collectPushPolicyIssues(
       }
     }
   }
+
+  if (
+    isMirrorPush &&
+    opts.protectedBranches.length > 0 &&
+    !issues.some((issue) => issue.type === 'protected-branch')
+  ) {
+    issues.push({
+      type: 'protected-branch',
+      severity: 'critical',
+      message: 'Push with --mirror may overwrite/delete protected branches',
+    });
+  }
 }
 
 function collectResetPolicyIssues(
@@ -784,7 +799,19 @@ function collectResetPolicyIssues(
       message: 'Hard reset is not allowed by current policy',
     });
   }
-  const branch = parsed.args[0];
+  const rawBranch = parsed.args[0];
+  const normalizeResetBranch = (value: string): string => {
+    let branch = value.replace(/^\+/, '');
+    if (branch.startsWith('refs/heads/')) branch = branch.slice('refs/heads/'.length);
+    if (branch.startsWith('refs/remotes/')) {
+      const rest = branch.slice('refs/remotes/'.length);
+      const slash = rest.indexOf('/');
+      return slash >= 0 ? rest.slice(slash + 1) : rest;
+    }
+    const slash = branch.indexOf('/');
+    return slash > 0 ? branch.slice(slash + 1) : branch;
+  };
+  const branch = rawBranch ? normalizeResetBranch(rawBranch) : undefined;
   if (branch && isProtectedBranch(branch, opts.protectedBranches)) {
     issues.push({
       type: 'protected-branch',

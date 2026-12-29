@@ -81,6 +81,18 @@ describe('findWorkspaceEscapeInRoots：多根判定', () => {
     ).toBeNull();
   });
 
+  it('工作区内以 .. 开头的合法名称（如 ..cache/x）⇒ 不误判越界（#1881）', () => {
+    for (const rel of ['..cache/x', '...file', 'src/..data/a.ts']) {
+      expect(
+        findWorkspaceEscape(ROOT_A, { path: rel }, { realPath: identity })
+      ).toBeNull();
+    }
+    // 真正的上一级仍拒绝
+    expect(
+      findWorkspaceEscape(ROOT_A, { path: '../x' }, { realPath: identity })?.via
+    ).toBe('lexical');
+  });
+
   it('单根调用与旧实现同口径（回归保护）', () => {
     expect(
       findWorkspaceEscape(ROOT_A, { path: 'src/a.ts' }, { realPath: identity })

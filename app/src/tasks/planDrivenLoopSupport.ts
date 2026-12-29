@@ -27,6 +27,7 @@ import {
   type FastPathPolicy,
 } from '@shared/types/fast-path';
 import { resolveFastPathPolicy } from './fastPathPolicy';
+import { emitPdcaLiveEvent } from './PdcaLiveEvents.js';
 import {
   DEFAULT_ESCALATE_FAILURE_RATE,
   DEFAULT_ESCALATE_MIN_SAMPLES,
@@ -314,4 +315,86 @@ export function buildPredecessorSummary(probes: readonly DependencyProbe[]): {
     );
   }
   return { summary: lines.join('\n'), degraded };
+}
+
+// ─── 直接执行的暂停/非收敛结果（#1866：终止事实优先于自述/正常返回） ───
+
+export function buildDirectPausedStep(params: {
+  userMessage: string;
+  startTime: number;
+  turnCount: number;
+  totalTokens: number;
+}): StepResult {
+  return {
+    stepId: 'direct',
+    description: params.userMessage.slice(0, 100),
+    state: 'failed',
+    paused: true,
+    output: '',
+    error: '等待工具审批：批准后会自动续跑（本轮不计完成）',
+    durationMs: Date.now() - params.startTime,
+    turnCount: params.turnCount ?? 0,
+    tokenCount: params.totalTokens ?? 0,
+  };
+}
+
+export interface DirectNonConvergedOutcome {
+  note: string;
+  durationMs: number;
+  step: StepResult;
+}
+
+export function buildAndEmitDirectNonConvergedOutcome(params: {
+  userMessage: string;
+  startTime: number;
+  terminationReason?: string;
+  turnCount: number;
+  totalTokens: number;
+  sessionId: string;
+  taskId?: string;
+  projectId?: string;
+  planId?: string;
+}): DirectNonConvergedOutcome {
+  const { userMessage, startTime, terminationReason, turnCount, totalTokens } =
+    params;
+  // isNonConvergedTermination 已保证 reason 非空；这里的兜底仅用于类型收敛，
+  // 不使用状态机词汇（unknown 属于登记状态字面量）。
+  const reason = terminationReason ?? 'unspecified';
+  const resolvedTurnCount = turnCount ?? 0;
+  const note = `[NON_CONVERGED:${reason}] 直接执行未在预算内收敛（turns=${resolvedTurnCount}）`;
+  const durationMs = Date.now() - startTime;
+  const context = {
+    sessionId: params.sessionId,
+    taskId: params.taskId,
+    projectId: params.projectId,
+    planId: params.planId,
+  };
+  void emitPdcaLiveEvent('pdca:stage:phase', context, {
+    stage: 'execute',
+    status: 'failed',
+    percent: 100,
+    completedSteps: 0,
+    totalSteps: 1,
+    tokenCost: totalTokens,
+    durationMs,
+  });
+  void emitPdcaLiveEvent('pdca:stage:complete', context, {
+    stage: 'execute',
+    status: 'failed',
+    message: note,
+  });
+  return {
+    note,
+    durationMs,
+    step: {
+      stepId: 'direct',
+      description: userMessage.slice(0, 100),
+      state: 'failed',
+      output: '',
+      error: note,
+      durationMs,
+      turnCount: resolvedTurnCount,
+      tokenCount: totalTokens ?? 0,
+    },
+  };
 }

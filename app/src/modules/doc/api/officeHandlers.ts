@@ -9,7 +9,10 @@ import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/Tool';
 import { handleError } from '@openliri/infra/error/handleError';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
-import { resolveTenantDbPath } from '@openliri/infra/environment';
+import {
+  resolveOutputDir,
+  resolveTenantDbPath,
+} from '@openliri/infra/environment';
 // 2026-12-12（P2）：HTTP 错误载荷唯一构造点 —— 本文件历史上有 33 处 5xx 直写
 // （`{ code, message }` / `{ error: string }` 混用），统一改由 `sendApiError` 产出。
 import { sendApiError } from '@modules/infrastructure';
@@ -22,6 +25,7 @@ import {
   MAX_UPLOAD_BODY_BYTES,
   mapDocExportFailureToHttp,
   extractCalendarRouteId,
+  persistDocExportFile,
 } from './officeCoreHelpers';
 
 const logger = getLogger('doc:api');
@@ -1736,6 +1740,28 @@ async function handleDocExportOrPrint(
         return;
       }
       sendApiError(res, mapDocExportFailureToHttp(outcome));
+      return;
+    }
+    const persistParam = url.searchParams.get('persist');
+    if (!inline && (persistParam === '1' || persistParam === 'true')) {
+      const saved = persistDocExportFile({
+        fileName: outcome.fileName,
+        content: outcome.content,
+        format,
+        outputDir: resolveOutputDir(),
+      });
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.end(
+        JSON.stringify({
+          file: saved.file,
+          filePath: saved.filePath,
+          format,
+          bytes: saved.bytes,
+        })
+      );
       return;
     }
     const safeName = outcome.fileName.replace(/["\\\r\n]/g, '_');

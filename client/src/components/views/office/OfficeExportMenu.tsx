@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { useOfficeStore } from "../../../stores/officeStore";
 import {
   exportOfficeDoc,
+  exportOfficeDocToOutput,
   getOfficeExportFormats,
   printOfficeDoc,
   type OfficeExportFormat,
@@ -44,6 +45,11 @@ export function OfficeExportMenu({
   const [exportSheet, setExportSheet] = useState("");
   const [exportPage, setExportPage] = useState("1");
   const [exportRange, setExportRange] = useState("");
+  const [persistToOutput, setPersistToOutput] = useState(false);
+  const [persistResult, setPersistResult] = useState<{
+    file?: string;
+    filePath: string;
+  } | null>(null);
   const previewAnchor = useOfficeStore((state) => state.previewAnchor);
   const isSpreadsheet = /\.(xlsx|xls|ods)$/i.test(fileName);
   const currentSheet =
@@ -62,10 +68,7 @@ export function OfficeExportMenu({
     setPrintMenuOpen(false);
     setBusy("print");
     try {
-      const result = await printOfficeDoc(
-        fileName,
-        pages ? { pages } : {},
-      );
+      const result = await printOfficeDoc(fileName, pages ? { pages } : {});
       if (!result.ok) {
         onError?.(
           result.message ||
@@ -84,6 +87,21 @@ export function OfficeExportMenu({
     if (busy) return;
     setBusy("export");
     try {
+      if (persistToOutput) {
+        const result =
+          Object.keys(options).length > 0
+            ? await exportOfficeDocToOutput(fileName, format, options)
+            : await exportOfficeDocToOutput(fileName, format);
+        if (!result.ok || !result.filePath) {
+          onError?.(
+            result.message ||
+              t("office.exportFailed", "导出失败（请确认已安装 LibreOffice）"),
+          );
+          return;
+        }
+        setPersistResult({ file: result.file, filePath: result.filePath });
+        return;
+      }
       const result =
         Object.keys(options).length > 0
           ? await exportOfficeDoc(fileName, format, options)
@@ -172,7 +190,10 @@ export function OfficeExportMenu({
                 data-testid="office-print-pages-input"
                 value={printPages}
                 onChange={(event) => setPrintPages(event.target.value)}
-                placeholder={t("office.printPagesPlaceholder", "1-3 或 1,4,7-9")}
+                placeholder={t(
+                  "office.printPagesPlaceholder",
+                  "1-3 或 1,4,7-9",
+                )}
                 className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
               />
             </label>
@@ -225,6 +246,15 @@ export function OfficeExportMenu({
               {t(`office.exportFormat.${format}`, FORMAT_LABELS[format])}
             </button>
           ))}
+          <label className="mt-0.5 flex items-center gap-1.5 border-t border-gray-200 px-2 py-1 text-xs text-gray-600 dark:border-gray-700 dark:text-gray-300">
+            <input
+              type="checkbox"
+              data-testid="office-export-persist"
+              checked={persistToOutput}
+              onChange={(event) => setPersistToOutput(event.target.checked)}
+            />
+            {t("office.exportToOutput", "保存到输出目录")}
+          </label>
         </div>
       )}
       {exportDialog && (
@@ -296,6 +326,16 @@ export function OfficeExportMenu({
               {t("office.cancel", "取消")}
             </button>
           </div>
+        </div>
+      )}
+      {persistResult && (
+        <div
+          data-testid="office-export-persist-result"
+          className="absolute right-0 top-full z-40 mt-1 max-w-[340px] truncate rounded border border-green-200 bg-green-50 px-2 py-1 text-xs text-green-700 shadow dark:border-green-800 dark:bg-green-950 dark:text-green-300"
+          title={persistResult.filePath}
+        >
+          {t("office.exportSavedTo", "已保存到：")}
+          {persistResult.filePath}
         </div>
       )}
     </div>

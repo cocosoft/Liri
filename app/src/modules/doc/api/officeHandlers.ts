@@ -1948,6 +1948,7 @@ export async function handleCalendarMerged(
     const start = url.searchParams.get('start');
     const end = url.searchParams.get('end');
     const timezone = url.searchParams.get('timezone') ?? undefined;
+    const q = url.searchParams.get('q') ?? undefined;
 
     if (!start || !end) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -1958,7 +1959,7 @@ export async function handleCalendarMerged(
     const { getMergedCalendarEvents } =
       await import('@openliri/office/calendar/api/calendarApiService');
     const result = await getMergedCalendarEvents(
-      { start, end, timezone },
+      { start, end, timezone, q },
       {
         createCronJobStore: () => new CronJobStore(resolveTenantDbPath()),
       }

@@ -404,4 +404,66 @@ describe('workflow template outputSchema / gate', () => {
       ]).ok
     ).toBe(false);
   });
+
+  it('模板校验提前拒绝非法 outputSchema / else.outputSchema 定义', () => {
+    const badType = validateWorkflowTemplateSteps([
+      {
+        id: 'a',
+        name: 'A',
+        type: 'auto',
+        tool: 'x',
+        outputSchema: { type: 'nope' },
+      },
+    ]);
+    expect(badType.ok).toBe(false);
+    expect(badType.errors.join('; ')).toContain('steps[0].outputSchema');
+    expect(badType.errors.join('; ')).toContain('type');
+
+    const typoField = validateWorkflowTemplateSteps([
+      {
+        id: 'a',
+        name: 'A',
+        type: 'auto',
+        tool: 'x',
+        outputSchema: { type: 'object', require: ['a'] },
+      },
+    ]);
+    expect(typoField.ok).toBe(false);
+    expect(typoField.errors.join('; ')).toContain('require');
+
+    const badElse = validateWorkflowTemplateSteps([
+      {
+        id: 'a',
+        name: 'A',
+        type: 'auto',
+        tool: 'x',
+        when: { ref: 'steps.x.output.flag', op: 'truthy' },
+        else: { tool: 'y', outputSchema: { type: 'nope' } },
+      },
+    ]);
+    expect(badElse.ok).toBe(false);
+    expect(badElse.errors.join('; ')).toContain('else.outputSchema');
+
+    const validNested = validateWorkflowTemplateSteps([
+      {
+        id: 'a',
+        name: 'A',
+        type: 'auto',
+        tool: 'x',
+        outputSchema: {
+          type: 'object',
+          required: ['items'],
+          properties: {
+            items: {
+              type: 'array',
+              minItems: 1,
+              items: { type: 'string', minLength: 1 },
+            },
+          },
+          additionalProperties: false,
+        },
+      },
+    ]);
+    expect(validNested).toEqual({ ok: true, errors: [] });
+  });
 });

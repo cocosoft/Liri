@@ -1,3 +1,5 @@
+import { validateWorkflowOutputSchemaDefinition } from '@shared/utils/workflowOutputContract';
+
 /**
  * 工作流模板 `steps` 结构校验（2026-12-26，Phase 0 Task 0-2）
  *
@@ -137,16 +139,12 @@ function validateEvaluatorValue(
   if (value.criteria !== undefined) {
     validateCriteriaValue(`${path}.criteria`, value.criteria, errors);
   }
-  if (value.failClosed !== undefined && typeof value.failClosed !== 'boolean') {
-    errors.push(`${path}.failClosed 必须是布尔值`);
-  }
   for (const key of Object.keys(value)) {
     if (
       key !== 'tool' &&
       key !== 'kind' &&
       key !== 'params' &&
-      key !== 'criteria' &&
-      key !== 'failClosed'
+      key !== 'criteria'
     ) {
       errors.push(`${path} 含未知字段: ${key}`);
     }
@@ -265,8 +263,13 @@ export function validateWorkflowTemplateSteps(
     }
     validateConditionField(prefix, 'when', raw.when, errors);
     validateElseField(prefix, raw, errors);
-    if (raw.outputSchema !== undefined && !isPlainObject(raw.outputSchema)) {
-      errors.push(`${prefix}.outputSchema 必须是对象`);
+    if (raw.outputSchema !== undefined) {
+      errors.push(
+        ...validateWorkflowOutputSchemaDefinition(
+          raw.outputSchema,
+          `${prefix}.outputSchema`
+        )
+      );
     }
     validateConditionField(prefix, 'gate', raw.gate, errors);
     if (raw.criteria !== undefined) {
@@ -437,11 +440,13 @@ function validateElseField(
         }
       }
     }
-    if (
-      raw.else.outputSchema !== undefined &&
-      !isPlainObject(raw.else.outputSchema)
-    ) {
-      errors.push(`${prefix}.else.outputSchema 必须是对象`);
+    if (raw.else.outputSchema !== undefined) {
+      errors.push(
+        ...validateWorkflowOutputSchemaDefinition(
+          raw.else.outputSchema,
+          `${prefix}.else.outputSchema`
+        )
+      );
     }
     for (const key of Object.keys(raw.else)) {
       if (

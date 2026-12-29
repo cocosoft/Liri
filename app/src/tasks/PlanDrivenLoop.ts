@@ -317,6 +317,53 @@ export class PlanDrivenLoop extends PlanDrivenLoopExecutionBase {
         },
       ]);
     }
+    // #1866：直接执行同样受“终止事实优先于自述/正常返回”约束 —— 非收敛终止
+    // （circuit_breaker / max_turns / aborted / error …）不得当 1/1 步完成播报。
+    if (isNonConvergedTermination(result.terminationReason)) {
+      const reason = result.terminationReason ?? 'unknown';
+      const note = `[NON_CONVERGED:${reason}] 直接执行未在预算内收敛（turns=${result.turnCount}）`;
+      const durationMs = Date.now() - this.startTime;
+      void emitPdcaLiveEvent(
+        'pdca:stage:phase',
+        {
+          sessionId: this.sessionId,
+          taskId: this.taskId,
+          projectId: this.projectId,
+          planId: this.plan?.id,
+        },
+        {
+          stage: 'execute',
+          status: 'failed',
+          percent: 100,
+          completedSteps: 0,
+          totalSteps: 1,
+          tokenCost: result.totalTokens,
+          durationMs,
+        }
+      );
+      void emitPdcaLiveEvent(
+        'pdca:stage:complete',
+        {
+          sessionId: this.sessionId,
+          taskId: this.taskId,
+          projectId: this.projectId,
+          planId: this.plan?.id,
+        },
+        { stage: 'execute', status: 'failed', message: note }
+      );
+      return this._buildResult(false, [
+        {
+          stepId: 'direct',
+          description: userMessage.slice(0, 100),
+          state: 'failed',
+          output: '',
+          error: note,
+          durationMs,
+          turnCount: result.turnCount,
+          tokenCount: result.totalTokens,
+        },
+      ]);
+    }
     // OBS（M1a）：direct 完成 → phase + complete（独立通道，非会话消息）
     void emitPdcaLiveEvent(
       'pdca:stage:phase',

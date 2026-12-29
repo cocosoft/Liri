@@ -394,6 +394,32 @@ describe('PDL 非收敛终止（假完成防护·2026-11-27）', () => {
  * ⇒ 模型忘写 `[STEP_STATUS]`（常见形态）时，全部步骤被算进"全部达成"，仍播报
  * 「任务分解执行完成：N/N 步骤成功」。本用例锁住"兼容 completed + 禁播完成 + 如实标注"三件套。
  */
+describe('PDL 直接执行路径非收敛终止（#1866）', () => {
+  it('circuit_breaker 的直接执行不得报 1/1 步完成', async () => {
+    await withIsolatedDataDir(async () => {
+      const pdl = makeLoop({
+        sessionId: 's-direct-nonconverged',
+        subTasks: [{ id: 'step-1', description: '步骤A' }],
+        stepText: '',
+        terminationReason: 'circuit_breaker',
+      });
+
+      // 短任务走直接执行路径（非分解）
+      const result = await pdl.run('做一下');
+
+      expect(result.decomposed).toBe(false);
+      expect(result.completedSteps).toBe(0);
+      expect(result.failedSteps).toBe(1);
+      expect(result.stepResults[0]?.state).toBe('failed');
+      expect(result.stepResults[0]?.error).toContain(
+        '[NON_CONVERGED:circuit_breaker]'
+      );
+      expect(result.summary).not.toContain('任务完成');
+      expect(result.summary).not.toContain('执行完成');
+    });
+  });
+});
+
 describe('未提供结论标记的步骤（step_unverified 口径落地）', () => {
   it('无标记 ⇒ 仍记 completed（不追溯改红），但汇总不说"执行完成"且标注未证实条数', async () => {
     await withIsolatedDataDir(async () => {

@@ -22,12 +22,34 @@ import { resolveContextWindow } from '@openliri/infra/utils/ContextWindowResolve
 import { estimateMessagesTokens } from '@modules/tokenBudget/tokenizer/TokenEstimator.js';
 // 2026-11-06（审批根因簇 P0-2）：审批等待态判据（infra 契约层单一实现）
 import { isAwaitingApprovalPayload } from '@openliri/infra/utils/toolContract';
-import type { SteeringEntry, TerminationReason } from '../ReActLoop.js';
+import { classifyTurn } from '../ReActLoop.js';
+import type {
+  SteeringEntry,
+  TerminationReason,
+  ToolResultEntry,
+} from '../ReActLoop.js';
 import type { FileIOLoopDetector } from '../FileIOLoopDetector.js';
 // 2026-11-10：只读检索（`glob`/`grep`）与内容读（`file_read`）重复只 steer 不 abort
 import { FILE_READ_TOOLS, SEARCH_TOOLS } from '../tool-constants.js';
 
 const logger = getLogger('query:taorLoop');
+
+/**
+ * #1864：把一轮工具结果折算为 TAOR 熔断器的硬失败错误 key。
+ *
+ * - 有成功结果（progress）/ 环境阻塞 / 中止 / 待审批 ⇒ null（不计硬失败）；
+ * - 全部失败且含未分类/tool_error ⇒ 按 failureKind 组合生成 key（不同失败类型不混计）。
+ */
+export function hardFailureErrorKeyForTurn(
+  results: readonly Pick<ToolResultEntry, 'status' | 'failureKind'>[]
+): string | null {
+  if (classifyTurn(results) !== 'invalid') return null;
+  const kinds = results
+    .filter((r) => r.status === 'error')
+    .map((r) => r.failureKind ?? 'tool_error');
+  const unique = Array.from(new Set(kinds)).sort();
+  return unique.length > 0 ? unique.join('+') : 'tool_error';
+}
 
 /**
  * 2026-11-06（审批根因簇 P0-2）：批处理结果中是否存在「已提交审批、等待批准」的调用。

@@ -65,6 +65,19 @@ describe('CircuitBreaker', () => {
       const result = breaker.shouldBreak();
       expect(result.break).toBe(false);
     });
+
+    test('#1864：成功轮中断连续相同错误计数（不再累计触发熔断）', () => {
+      const breaker = new CircuitBreaker({
+        maxConsecutiveSameError: 5,
+        maxConsecutiveFailures: 10,
+      });
+      for (let i = 0; i < 4; i++) breaker.recordFailure('tool_error');
+      breaker.recordSuccess();
+      // 成功前已有 4 次同错；若成功不重置，这一轮即达到 5 触发
+      breaker.recordFailure('tool_error');
+      expect(breaker.shouldBreak().break).toBe(false);
+      expect(breaker.getState().totalFailures).toBe(5);
+    });
   });
 
   describe('全局断路器', () => {

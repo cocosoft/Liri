@@ -5,30 +5,27 @@
  * 1. 常用的git操作（status, log, branch, diff等）
  * 2. 工作树（worktree）支持
  * 3. 子模块支持
- * 4. 安全性验证
+ * 4. 安全性验证（execFile 数组参数，不经 shell）
  * 5. 缓存和性能优化
  */
-import { statSync } from 'node:fs';
-import { exec } from 'child_process';
-import { promisify } from 'util';
-import { readFile } from 'fs/promises';
-import { join, resolve, dirname } from 'path';
+import { existsSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { join, resolve, dirname } from 'node:path';
 import type { CommandContext } from '@modules/commands';
-import { handleError } from '@openliri/infra/error';
 
-import { getLogger } from '@openliri/infra/monitoring';
-const logger = getLogger('commands:builtin:git:Git');
-
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 interface GitResult {
   type: 'text' | 'error';
   value: string;
 }
 
-interface GitOptions {
-  cwd?: string;
-  timeout?: number;
+interface GitExecResult {
+  ok: boolean;
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
 }
 
 interface GitStatus {
@@ -42,72 +39,24 @@ interface GitStatus {
   sha?: string;
 }
 
-interface BranchInfo {
-  name: string;
-  isRemote: boolean;
-  isCurrent: boolean;
-  sha?: string;
-}
-
-const GIT_ROOT_NOT_FOUND = Symbol('GIT_ROOT_NOT_FOUND');
-
-interface GitRootResult {
-  found: boolean;
-  path: string | null;
-  isWorktree: boolean;
-  worktreePath?: string;
-}
-
-function findGitRootImpl(
-  startPath: string
-): string | typeof GIT_ROOT_NOT_FOUND {
-  let current = resolve(startPath);
-  const root =
-    current.substring(
-      0,
-      current.indexOf(process.platform === 'win32' ? '\\' : '/') + 1
-    ) || '\\';
-  const sep = process.platform === 'win32' ? '\\' : '/';
-
-  while (current !== root) {
-    try {
-      const gitPath = join(current, '.git');
-      const stat = statSync(gitPath);
-      if (stat.isDirectory() || stat.isFile()) {
-        return current;
-      }
-    } catch (err) {
-      void handleError(err, {
-        module: 'commands:builtin',
-        action: 'catch_error',
-      });
-    }
-    const parent = dirname(current);
-    if (parent === current) {
-      break;
-    }
-    current = parent;
-  }
-
-  try {
-    const gitPath = join(root, '.git');
-    const stat = statSync(gitPath);
-    if (stat.isDirectory() || stat.isFile()) {
-      return root;
-    }
-  } catch (err) {
-    void handleError(err, {
-      module: 'commands:builtin',
-      action: 'catch_error',
-    });
-  }
-
-  return GIT_ROOT_NOT_FOUND;
+interface ParsedGitArgs {
+  subcommand: string;
+  options: Record<string, string>;
+  positionals: string[];
 }
 
 function findGitRoot(startPath: string): string | null {
-  const result = findGitRootImpl(startPath);
-  return result === GIT_ROOT_NOT_FOUND ? null : result;
+  let current = resolve(startPath);
+  while (true) {
+    if (existsSync(join(current, '.git'))) {
+      return current;
+    }
+    const parent = dirname(current);
+    if (parent === current) {
+      return null;
+    }
+    current = parent;
+  }
 }
 
 function isSafeRefName(name: string): boolean {
@@ -126,25 +75,70 @@ function isSafeRefName(name: string): boolean {
   return true;
 }
 
-function isValidGitSha(s: string): boolean {
-  return /^[0-9a-f]{40}$/.test(s) || /^[0-9a-f]{64}$/.test(s);
+function tokenizeArgs(input: string): string[] {
+  const tokens: string[] = [];
+  let current = '';
+  let quote: '"' | "'" | null = null;
+  let hasToken = false;
+
+  for (let i = 0; i < input.length; i++) {
+    const char = input[i];
+    if (quote) {
+      if (char === quote) {
+        quote = null;
+      } else if (char === '\\' && quote === '"' && i + 1 < input.length) {
+        current += input[++i];
+      } else {
+        current += char;
+      }
+      hasToken = true;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+      hasToken = true;
+      continue;
+    }
+    if (/\s/.test(char)) {
+      if (hasToken) {
+        tokens.push(current);
+        current = '';
+        hasToken = false;
+      }
+      continue;
+    }
+    current += char;
+    hasToken = true;
+  }
+  if (hasToken) {
+    tokens.push(current);
+  }
+  return tokens;
+}
+
+function parseStashIndex(raw: string): string | null {
+  if (raw === 'true') {
+    return '0';
+  }
+  if (!/^\d+$/.test(raw)) {
+    return null;
+  }
+  return String(parseInt(raw, 10));
 }
 
 export class GitCommand {
-  private gitRoot: string | null = null;
-
   async call(args: string, context: CommandContext): Promise<GitResult> {
     try {
-      const { subcommand, options } = this.parseArgs(args);
+      const { subcommand, options, positionals } = this.parseArgs(args);
 
       if (!subcommand) {
         return this.showHelp();
       }
 
       const cwd = context.cwd || process.cwd();
-      this.gitRoot = findGitRoot(cwd);
+      const gitRoot = findGitRoot(cwd);
 
-      if (!this.gitRoot) {
+      if (!gitRoot) {
         return {
           type: 'error',
           value: '错误: 当前目录不是Git仓库',
@@ -154,40 +148,40 @@ export class GitCommand {
       switch (subcommand.toLowerCase()) {
         case 'status':
         case 's':
-          return await this.showStatus(options);
+          return await this.showStatus(gitRoot, options);
 
         case 'branch':
         case 'b':
-          return await this.showBranches(options);
+          return await this.showBranches(gitRoot, options);
 
         case 'log':
         case 'l':
-          return await this.showLog(options);
+          return await this.showLog(gitRoot, options);
 
         case 'diff':
         case 'd':
-          return await this.showDiff(options);
+          return await this.showDiff(gitRoot, options);
 
         case 'stash':
-          return await this.handleStash(options);
+          return await this.handleStash(gitRoot, options);
 
         case 'remote':
-          return await this.showRemote(options);
+          return await this.showRemote(gitRoot, options);
 
         case 'worktree':
-          return await this.handleWorktree(options);
+          return await this.handleWorktree(gitRoot, options);
 
-        case ' submodule':
-          return await this.handleSubmodule(options);
+        case 'submodule':
+          return await this.handleSubmodule(gitRoot, options);
 
         case 'tag':
-          return await this.showTags(options);
+          return await this.showTags(gitRoot, options, positionals);
 
         case 'shortcut':
           return this.showShortcut();
 
         case 'info':
-          return await this.showRepoInfo();
+          return await this.showRepoInfo(gitRoot);
 
         default:
           return {
@@ -203,70 +197,119 @@ export class GitCommand {
     }
   }
 
-  private parseArgs(args: string): {
-    subcommand: string;
-    options: Record<string, string>;
-  } {
-    const parts = args.trim().split(/\s+/);
-    const subcommand = parts[0] || '';
+  private parseArgs(args: string): ParsedGitArgs {
+    const tokens = tokenizeArgs(args.trim());
+    const subcommand = tokens.shift() || '';
     const options: Record<string, string> = {};
+    const positionals: string[] = [];
+    let endOfOptions = false;
 
-    for (let i = 1; i < parts.length; i++) {
-      const part = parts[i];
-      if (part.startsWith('--')) {
-        const key = part.slice(2);
-        if (parts[i + 1] && !parts[i + 1].startsWith('-')) {
-          options[key] = parts[++i];
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      if (endOfOptions) {
+        positionals.push(token);
+        continue;
+      }
+      if (token === '--') {
+        endOfOptions = true;
+        continue;
+      }
+      if (token.startsWith('--')) {
+        const eq = token.indexOf('=');
+        if (eq !== -1) {
+          options[token.slice(2, eq)] = token.slice(eq + 1);
+          continue;
+        }
+        const key = token.slice(2);
+        const next = tokens[i + 1];
+        if (next !== undefined && !next.startsWith('-')) {
+          options[key] = next;
+          i++;
         } else {
           options[key] = 'true';
         }
-      } else if (part.startsWith('-') && part.length > 1) {
-        const key = part.slice(1);
-        options[key] = 'true';
+        continue;
       }
+      if (token.startsWith('-') && token.length > 1) {
+        const body = token.slice(1);
+        const eq = body.indexOf('=');
+        if (eq !== -1) {
+          options[body.slice(0, eq)] = body.slice(eq + 1);
+          continue;
+        }
+        if (body.length > 1 && /^[a-zA-Z]+$/.test(body)) {
+          for (const char of body) {
+            options[char] = 'true';
+          }
+          continue;
+        }
+        const next = tokens[i + 1];
+        if (next !== undefined && !next.startsWith('-')) {
+          options[body] = next;
+          i++;
+        } else {
+          options[body] = 'true';
+        }
+        continue;
+      }
+      positionals.push(token);
     }
 
-    return { subcommand, options };
+    return { subcommand, options, positionals };
   }
 
-  private async execGit(
-    command: string,
-    cwd?: string
-  ): Promise<{ stdout: string; stderr: string }> {
+  private async execGit(args: string[], cwd: string): Promise<GitExecResult> {
     try {
-      const { stdout, stderr } = await execAsync(command, {
-        cwd: cwd || this.gitRoot || process.cwd(),
+      const { stdout, stderr } = await execFileAsync('git', args, {
+        cwd,
         timeout: 30000,
         encoding: 'utf-8',
+        maxBuffer: 10 * 1024 * 1024,
+        windowsHide: true,
       });
-      return { stdout: stdout.trim(), stderr: stderr.trim() };
-    } catch (error) {
-      const execErr = error as { message?: string; stderr?: string };
       return {
-        stdout: '',
-        stderr: execErr.message || execErr.stderr || '命令执行失败',
+        ok: true,
+        exitCode: 0,
+        stdout: String(stdout).trim(),
+        stderr: String(stderr).trim(),
+      };
+    } catch (error) {
+      const execErr = error as {
+        code?: number | string | null;
+        message?: string;
+        stdout?: string;
+        stderr?: string;
+      };
+      return {
+        ok: false,
+        exitCode: typeof execErr.code === 'number' ? execErr.code : null,
+        stdout: typeof execErr.stdout === 'string' ? execErr.stdout.trim() : '',
+        stderr: (execErr.stderr || execErr.message || '命令执行失败').trim(),
       };
     }
   }
 
-  private async getGitStatus(
-    options: Record<string, string>
-  ): Promise<GitStatus> {
-    const [branchResult, statusResult, diffResult, logResult] =
-      await Promise.all([
-        this.execGit('git branch --show-current'),
-        this.execGit('git status --porcelain'),
-        this.execGit('git diff --stat'),
-        this.execGit('git log --oneline -1 --format="%H"'),
-      ]);
+  private errorResult(result: GitExecResult, fallback: string): GitResult {
+    return {
+      type: 'error',
+      value: result.stderr || fallback,
+    };
+  }
 
-    const isDetached = branchResult.stderr.includes(
-      'fatal: not a git repository'
-    );
-    const branch = isDetached
-      ? '( detached )'
-      : branchResult.stdout || 'unknown';
-    const sha = logResult.stdout || undefined;
+  private async getGitStatus(gitRoot: string): Promise<GitStatus> {
+    const [branchResult, statusResult, logResult] = await Promise.all([
+      this.execGit(['symbolic-ref', '--quiet', '--short', 'HEAD'], gitRoot),
+      this.execGit(['status', '--porcelain'], gitRoot),
+      this.execGit(['log', '-1', '--format=%H'], gitRoot),
+    ]);
+
+    if (!statusResult.ok) {
+      throw new Error(statusResult.stderr || 'git status 执行失败');
+    }
+
+    const isDetached = !branchResult.ok || !branchResult.stdout;
+    const branch = isDetached ? '( detached HEAD )' : branchResult.stdout;
+    const sha = logResult.ok && logResult.stdout ? logResult.stdout : undefined;
 
     const staged: string[] = [];
     const modified: string[] = [];
@@ -274,33 +317,34 @@ export class GitCommand {
     let ahead = 0;
     let behind = 0;
 
-    if (statusResult.stdout) {
-      const lines = statusResult.stdout.split('\n');
-      for (const line of lines) {
-        if (line.length >= 3) {
-          const indexStatus = line[0];
-          const workTreeStatus = line[1];
-          const file = line.slice(3);
+    for (const line of statusResult.stdout.split(/\r?\n/)) {
+      if (line.length < 3) {
+        continue;
+      }
+      const indexStatus = line[0];
+      const workTreeStatus = line[1];
+      const file = line.slice(3);
 
-          if (indexStatus === '?' && workTreeStatus === '?') {
-            untracked.push(file);
-          } else if (indexStatus !== ' ' && indexStatus !== '?') {
-            staged.push(file);
-          }
-          if (workTreeStatus !== ' ' && workTreeStatus !== '?') {
-            modified.push(file);
-          }
-        }
+      if (indexStatus === '?' && workTreeStatus === '?') {
+        untracked.push(file);
+      } else if (indexStatus !== ' ' && indexStatus !== '?') {
+        staged.push(file);
+      }
+      if (workTreeStatus !== ' ' && workTreeStatus !== '?') {
+        modified.push(file);
       }
     }
 
-    const branchInfoResult = await this.execGit(
-      `git rev-list --left-right --count ${branch}...@{upstream}`
-    );
-    if (branchInfoResult.stdout) {
-      const [a, b] = branchInfoResult.stdout.split('\t').map(Number);
-      ahead = a || 0;
-      behind = b || 0;
+    if (!isDetached) {
+      const branchInfoResult = await this.execGit(
+        ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'],
+        gitRoot
+      );
+      if (branchInfoResult.ok && branchInfoResult.stdout) {
+        const [a, b] = branchInfoResult.stdout.split(/\s+/).map(Number);
+        ahead = Number.isFinite(a) ? a : 0;
+        behind = Number.isFinite(b) ? b : 0;
+      }
     }
 
     return {
@@ -316,18 +360,15 @@ export class GitCommand {
   }
 
   private async showStatus(
+    gitRoot: string,
     options: Record<string, string>
   ): Promise<GitResult> {
-    const status = await this.getGitStatus(options);
-    const isShort = options.short || options.s;
+    const status = await this.getGitStatus(gitRoot);
+    const isShort = Boolean(options.short || options.s);
 
     let output = '';
 
-    if (status.isDetached) {
-      output += `分支: ${status.branch} ( detached HEAD )\n`;
-    } else {
-      output += `分支: ${status.branch}\n`;
-    }
+    output += `分支: ${status.branch}\n`;
 
     if (status.sha) {
       output += `SHA: ${status.sha.slice(0, 8)}\n`;
@@ -390,75 +431,102 @@ export class GitCommand {
   }
 
   private async showBranches(
+    gitRoot: string,
     options: Record<string, string>
   ): Promise<GitResult> {
-    const isList = !options.a && !options.d && !options.r && !options.v;
-    const isAll = options.a || options.all;
-    const isRemote = options.r || isAll;
-    const isVerbose = options.v || options.verbose;
+    const isAll = Boolean(options.a || options.all);
+    const isRemoteOnly = Boolean(options.r || options.remotes) && !isAll;
+    const isVerbose = Boolean(options.v || options.verbose);
 
-    let command = 'git branch';
-    if (isAll) command += ' -a';
-    if (isRemote && !isAll) command += ' -r';
-    if (isVerbose) command += ' -v';
-
-    const result = await this.execGit(command);
-    if (result.stderr && !result.stdout) {
-      return { type: 'error', value: result.stderr };
+    const args = ['branch'];
+    if (isAll) {
+      args.push('-a');
+    } else if (isRemoteOnly) {
+      args.push('-r');
+    }
+    if (isVerbose) {
+      args.push('-v');
     }
 
-    const branches = result.stdout.split('\n').filter(Boolean);
-    const currentBranch = (await this.execGit('git branch --show-current'))
-      .stdout;
+    const result = await this.execGit(args, gitRoot);
+    if (!result.ok && !result.stdout) {
+      return this.errorResult(result, 'git branch 执行失败');
+    }
+
+    const localEntries: Array<{ name: string; current: boolean }> = [];
+    const remoteEntries: string[] = [];
+    for (const line of result.stdout.split(/\r?\n/).filter(Boolean)) {
+      const isCurrent = line.startsWith('*');
+      const content = line.replace(/^\*?\s*/, '');
+      if (content.startsWith('remotes/')) {
+        remoteEntries.push(content.slice('remotes/'.length));
+      } else if (content && !content.startsWith('(')) {
+        localEntries.push({ name: content, current: isCurrent });
+      }
+    }
 
     let output = 'Git 分支\n\n';
 
-    if (isRemote) {
-      output += '远程分支\n\n';
-      branches
-        .filter((b) => b.startsWith('  remotes/'))
-        .forEach((branch) => {
-          const isCurrent = branch.includes(`->`);
-          const displayName = branch.replace('  remotes/origin/', '');
-          if (isCurrent) {
-            output += `* ${displayName} (current)\n`;
-          } else {
-            output += `  ${displayName}\n`;
-          }
-        });
-    } else {
+    if (!isRemoteOnly) {
       output += '本地分支\n\n';
-      branches.forEach((branch) => {
-        const name = branch.replace(/^\*?\s*/, '');
-        const isCurrent = branch.startsWith('*');
-
-        if (isCurrent) {
-          output += `* ${name} (当前分支)\n`;
-        } else {
-          output += `  ${name}\n`;
+      if (localEntries.length === 0) {
+        output += '  (无)\n\n';
+      } else {
+        for (const entry of localEntries) {
+          output += entry.current
+            ? `* ${entry.name} (当前分支)\n`
+            : `  ${entry.name}\n`;
         }
-      });
+        output += '\n';
+      }
+    }
+
+    if (isAll || isRemoteOnly) {
+      output += '远程分支\n\n';
+      if (remoteEntries.length === 0) {
+        output += '  (无)\n\n';
+      } else {
+        for (const entry of remoteEntries) {
+          output += `  ${entry}\n`;
+        }
+        output += '\n';
+      }
     }
 
     return { type: 'text', value: output };
   }
 
-  private async showLog(options: Record<string, string>): Promise<GitResult> {
-    const limit = parseInt(options.n || options.limit || '10', 10);
-    const isStat = options.stat;
-    const isGraph = options.graph;
+  private async showLog(
+    gitRoot: string,
+    options: Record<string, string>
+  ): Promise<GitResult> {
+    let limit = 10;
+    const rawLimit = options.n ?? options.limit;
+    if (rawLimit !== undefined) {
+      const parsed = /^\d+$/.test(rawLimit) ? parseInt(rawLimit, 10) : NaN;
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        return { type: 'error', value: '无效的条数，请输入正整数' };
+      }
+      limit = parsed;
+    }
+
+    const isStat = Boolean(options.stat);
+    const isGraph = Boolean(options.graph);
     const format = options.format || '%h %s (%an)';
+    if (options.file === 'true') {
+      return { type: 'error', value: '缺少文件路径' };
+    }
     const file = options.file;
 
-    let command = `git log --oneline -n ${limit}`;
-    if (isStat) command += ' --stat';
-    if (isGraph) command += ' --graph --all --decorate';
-    command += ` --format="${format}"`;
-    if (file) command += ` -- ${file}`;
+    const args = ['log', '-n', String(limit)];
+    if (isStat) args.push('--stat');
+    if (isGraph) args.push('--graph', '--all', '--decorate');
+    args.push(`--format=${format}`);
+    if (file) args.push('--', file);
 
-    const result = await this.execGit(command);
-    if (result.stderr && !result.stdout) {
-      return { type: 'error', value: result.stderr };
+    const result = await this.execGit(args, gitRoot);
+    if (!result.ok) {
+      return this.errorResult(result, 'git log 执行失败');
     }
 
     let output = `Git 提交历史 (最近 ${limit} 条)\n\n`;
@@ -467,8 +535,8 @@ export class GitCommand {
       output += `文件: ${file}\n\n`;
     }
 
-    const commits = result.stdout.split('\n').filter(Boolean);
-    commits.forEach((commit, index) => {
+    const commits = result.stdout.split(/\r?\n/).filter(Boolean);
+    commits.forEach((commit) => {
       const parts = commit.split(' ');
       const hash = parts[0] || '';
       const message = parts.slice(1).join(' ') || commit;
@@ -479,33 +547,42 @@ export class GitCommand {
     return { type: 'text', value: output };
   }
 
-  private async showDiff(options: Record<string, string>): Promise<GitResult> {
-    const isStaged = options.cached || options.staged;
-    const isStat = options.stat;
+  private async showDiff(
+    gitRoot: string,
+    options: Record<string, string>
+  ): Promise<GitResult> {
+    const isStaged = Boolean(options.cached || options.staged);
+    const isStat = Boolean(options.stat);
+    if (options.file === 'true') {
+      return { type: 'error', value: '缺少文件路径' };
+    }
     const file = options.file;
 
-    let command = 'git diff';
-    if (isStaged) command += ' --cached';
-    if (isStat) command += ' --stat';
-    if (file) command += ` -- ${file}`;
+    const args = ['diff'];
+    if (isStaged) args.push('--cached');
+    if (isStat) args.push('--stat');
+    if (file) args.push('--', file);
 
-    const result = await this.execGit(command);
-    if (result.stderr && !result.stdout) {
-      return { type: 'error', value: result.stderr };
+    const result = await this.execGit(args, gitRoot);
+    if (!result.ok) {
+      return this.errorResult(result, 'git diff 执行失败');
     }
 
     let output = isStaged ? '暂存区差异\n\n' : '工作区差异\n\n';
 
-    if (isStat) {
-      const stats = result.stdout.split('\n').filter(Boolean);
+    if (!result.stdout) {
+      output += '没有差异\n';
+    } else if (isStat) {
+      const stats = result.stdout.split(/\r?\n/).filter(Boolean);
       stats.forEach((stat) => {
         output += `  ${stat}\n`;
       });
     } else {
-      const diffLines = result.stdout.split('\n').slice(0, 100);
+      const allLines = result.stdout.split(/\r?\n/);
+      const diffLines = allLines.slice(0, 100);
       output += '```\n' + diffLines.join('\n') + '\n```\n';
 
-      if (result.stdout.split('\n').length > 100) {
+      if (allLines.length > 100) {
         output += '\n*（差异过大，仅显示前100行）*';
       }
     }
@@ -514,64 +591,79 @@ export class GitCommand {
   }
 
   private async handleStash(
+    gitRoot: string,
     options: Record<string, string>
   ): Promise<GitResult> {
     const isList =
       !options.save && !options.pop && !options.apply && !options.drop;
-    const isSave = options.save;
-    const isPop = options.pop;
-    const isApply = options.apply;
-    const isDrop = options.drop;
 
     if (isList) {
-      const result = await this.execGit('git stash list');
+      const result = await this.execGit(['stash', 'list'], gitRoot);
+      if (!result.ok && !result.stdout) {
+        return this.errorResult(result, 'git stash list 执行失败');
+      }
       let output = 'Git Stash\n\n';
 
       if (!result.stdout) {
         output += '没有保存的stash\n';
       } else {
-        const stashes = result.stdout.split('\n').filter(Boolean);
-        stashes.forEach((stash) => {
-          output += `  ${stash}\n`;
-        });
+        result.stdout
+          .split(/\r?\n/)
+          .filter(Boolean)
+          .forEach((stash) => {
+            output += `  ${stash}\n`;
+          });
       }
 
       return { type: 'text', value: output };
     }
 
-    if (isSave) {
-      const message = options.save || '未命名stash';
-      const result = await this.execGit(`git stash save "${message}"`);
-      if (result.stderr && !result.stdout) {
-        return { type: 'error', value: result.stderr };
+    if (options.save) {
+      const message = options.save === 'true' ? '未命名stash' : options.save;
+      const result = await this.execGit(
+        ['stash', 'push', '-m', message],
+        gitRoot
+      );
+      if (!result.ok) {
+        return this.errorResult(result, 'git stash 执行失败');
       }
       return { type: 'text', value: `✅ 已保存stash: ${message}` };
     }
 
-    if (isPop) {
-      const result = await this.execGit('git stash pop');
-      if (result.stderr && !result.stdout) {
-        return { type: 'error', value: result.stderr };
+    if (options.pop) {
+      const result = await this.execGit(['stash', 'pop'], gitRoot);
+      if (!result.ok) {
+        return this.errorResult(result, 'git stash pop 执行失败');
       }
       return { type: 'text', value: '✅ 已恢复stash并删除' };
     }
 
-    if (isApply) {
-      const stashIndex = options.apply === 'true' ? '0' : options.apply;
+    if (options.apply) {
+      const stashIndex = parseStashIndex(options.apply);
+      if (stashIndex === null) {
+        return { type: 'error', value: '无效的 stash 索引' };
+      }
       const result = await this.execGit(
-        `git stash apply stash@{${stashIndex}}`
+        ['stash', 'apply', `stash@{${stashIndex}}`],
+        gitRoot
       );
-      if (result.stderr && !result.stdout) {
-        return { type: 'error', value: result.stderr };
+      if (!result.ok) {
+        return this.errorResult(result, 'git stash apply 执行失败');
       }
       return { type: 'text', value: `✅ 已应用stash@{${stashIndex}}` };
     }
 
-    if (isDrop) {
-      const stashIndex = options.drop === 'true' ? '0' : options.drop;
-      const result = await this.execGit(`git stash drop stash@{${stashIndex}}`);
-      if (result.stderr && !result.stdout) {
-        return { type: 'error', value: result.stderr };
+    if (options.drop) {
+      const stashIndex = parseStashIndex(options.drop);
+      if (stashIndex === null) {
+        return { type: 'error', value: '无效的 stash 索引' };
+      }
+      const result = await this.execGit(
+        ['stash', 'drop', `stash@{${stashIndex}}`],
+        gitRoot
+      );
+      if (!result.ok) {
+        return this.errorResult(result, 'git stash drop 执行失败');
       }
       return { type: 'text', value: `✅ 已删除stash@{${stashIndex}}` };
     }
@@ -580,15 +672,18 @@ export class GitCommand {
   }
 
   private async showRemote(
+    gitRoot: string,
     options: Record<string, string>
   ): Promise<GitResult> {
     const isList = !options.add && !options.remove && !options.rename;
-    const isVerbose = options.v || options.verbose;
+    const isVerbose = Boolean(options.v || options.verbose);
 
     if (isList) {
-      const result = await this.execGit(
-        isVerbose ? 'git remote -v' : 'git remote'
-      );
+      const args = isVerbose ? ['remote', '-v'] : ['remote'];
+      const result = await this.execGit(args, gitRoot);
+      if (!result.ok && !result.stdout) {
+        return this.errorResult(result, 'git remote 执行失败');
+      }
       let output = 'Git 远程仓库\n\n';
 
       if (!result.stdout) {
@@ -596,7 +691,8 @@ export class GitCommand {
       } else {
         output +=
           result.stdout
-            .split('\n')
+            .split(/\r?\n/)
+            .filter(Boolean)
             .map((line) => `  ${line}`)
             .join('\n') + '\n';
       }
@@ -608,20 +704,24 @@ export class GitCommand {
   }
 
   private async handleWorktree(
+    gitRoot: string,
     options: Record<string, string>
   ): Promise<GitResult> {
     const isList = !options.add && !options.remove && !options.prune;
-    const isAdd = options.add;
-    const isRemove = options.remove;
 
     if (isList) {
-      const result = await this.execGit('git worktree list');
+      const result = await this.execGit(['worktree', 'list'], gitRoot);
+      if (!result.ok && !result.stdout) {
+        return this.errorResult(result, 'git worktree list 执行失败');
+      }
       let output = 'Git Worktree\n\n';
 
-      const trees = result.stdout.split('\n').filter(Boolean);
-      trees.forEach((tree) => {
-        output += `  ${tree}\n`;
-      });
+      result.stdout
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .forEach((tree) => {
+          output += `  ${tree}\n`;
+        });
 
       return { type: 'text', value: output };
     }
@@ -630,35 +730,43 @@ export class GitCommand {
   }
 
   private async handleSubmodule(
+    gitRoot: string,
     options: Record<string, string>
   ): Promise<GitResult> {
-    const isStatus = !options.add && !options.update && !options.sync;
-    const isInit = options.init;
-    const isUpdate = options.update;
+    const isInit = Boolean(options.init);
+    const isUpdate = Boolean(options.update);
+    const isSync = Boolean(options.sync);
+    const isStatus = !isInit && !isUpdate && !isSync && !options.add;
 
-    if (isStatus || isInit || isUpdate) {
-      const command = isStatus
-        ? 'git submodule status'
+    if (isStatus || isInit || isUpdate || isSync) {
+      const action = isStatus
+        ? 'status'
         : isInit
-          ? 'git submodule init'
-          : 'git submodule update';
-      const result = await this.execGit(command);
+          ? 'init'
+          : isUpdate
+            ? 'update'
+            : 'sync';
+      const result = await this.execGit(['submodule', action], gitRoot);
 
-      if (result.stderr && !result.stdout) {
-        return { type: 'error', value: result.stderr };
+      if (!result.ok && !result.stdout) {
+        return this.errorResult(result, `git submodule ${action} 执行失败`);
       }
 
-      let output = isStatus
-        ? '子模块状态\n\n'
+      const title = isStatus
+        ? '子模块状态'
         : isInit
-          ? '初始化子模块\n\n'
-          : '更新子模块\n\n';
-
-      output +=
-        result.stdout
-          .split('\n')
-          .map((line) => `  ${line}`)
-          .join('\n') + '\n';
+          ? '初始化子模块'
+          : isUpdate
+            ? '更新子模块'
+            : '同步子模块';
+      let output = `${title}\n\n`;
+      if (result.stdout) {
+        output +=
+          result.stdout
+            .split(/\r?\n/)
+            .map((line) => `  ${line}`)
+            .join('\n') + '\n';
+      }
 
       return { type: 'text', value: output };
     }
@@ -666,68 +774,87 @@ export class GitCommand {
     return this.showHelp();
   }
 
-  private async showTags(options: Record<string, string>): Promise<GitResult> {
-    const isList = !options.a && !options.d && !options.v;
-    const isAll = options.a;
-    const isDelete = options.d;
-    const tagName = options.v || options.tag;
+  private async showTags(
+    gitRoot: string,
+    options: Record<string, string>,
+    positionals: string[]
+  ): Promise<GitResult> {
+    const isDelete = Boolean(options.d || options.delete);
 
-    if (isDelete && tagName) {
+    if (isDelete) {
+      const tagName =
+        options.d && options.d !== 'true'
+          ? options.d
+          : options.delete && options.delete !== 'true'
+            ? options.delete
+            : options.tag && options.tag !== 'true'
+              ? options.tag
+              : positionals[0];
+      if (!tagName) {
+        return { type: 'error', value: '请指定要删除的标签名' };
+      }
       if (!isSafeRefName(tagName)) {
         return { type: 'error', value: '无效的标签名' };
       }
-      const result = await this.execGit(`git tag -d ${tagName}`);
-      if (result.stderr && !result.stdout) {
-        return { type: 'error', value: result.stderr };
+      const result = await this.execGit(['tag', '-d', tagName], gitRoot);
+      if (!result.ok) {
+        return this.errorResult(result, 'git tag 删除失败');
       }
       return { type: 'text', value: `✅ 已删除标签: ${tagName}` };
     }
 
-    if (isList) {
-      const result = await this.execGit('git tag --list');
-      let output = 'Git 标签\n\n';
+    const result = await this.execGit(['tag', '--list'], gitRoot);
+    if (!result.ok && !result.stdout) {
+      return this.errorResult(result, 'git tag 执行失败');
+    }
+    let output = 'Git 标签\n\n';
 
-      if (!result.stdout) {
-        output += '没有标签\n';
-      } else {
-        result.stdout
-          .split('\n')
-          .filter(Boolean)
-          .forEach((tag) => {
-            output += `  ${tag}\n`;
-          });
-      }
-
-      return { type: 'text', value: output };
+    if (!result.stdout) {
+      output += '没有标签\n';
+    } else {
+      result.stdout
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .forEach((tag) => {
+          output += `  ${tag}\n`;
+        });
     }
 
-    return this.showHelp();
+    return { type: 'text', value: output };
   }
 
-  private async showRepoInfo(): Promise<GitResult> {
+  private async showRepoInfo(gitRoot: string): Promise<GitResult> {
     const [branchResult, remoteResult, rootResult] = await Promise.all([
-      this.execGit('git branch --show-current'),
-      this.execGit('git remote get-url origin'),
-      this.execGit('git rev-parse --show-toplevel'),
+      this.execGit(['symbolic-ref', '--quiet', '--short', 'HEAD'], gitRoot),
+      this.execGit(['remote', 'get-url', 'origin'], gitRoot),
+      this.execGit(['rev-parse', '--show-toplevel'], gitRoot),
     ]);
 
     let output = 'Git 仓库信息\n\n';
-    output += `分支: ${branchResult.stdout || '( detached )'}\n`;
-    output += `仓库根目录: ${rootResult.stdout || this.gitRoot}\n`;
+    output += `分支: ${
+      branchResult.ok && branchResult.stdout
+        ? branchResult.stdout
+        : '( detached HEAD )'
+    }\n`;
+    output += `仓库根目录: ${
+      rootResult.ok && rootResult.stdout ? rootResult.stdout : gitRoot
+    }\n`;
 
-    if (remoteResult.stdout) {
+    if (remoteResult.ok && remoteResult.stdout) {
       output += `远程仓库: ${remoteResult.stdout}\n`;
     }
 
     const [tagResult, commitResult] = await Promise.all([
-      this.execGit('git describe --tags --always'),
-      this.execGit('git rev-parse --short HEAD'),
+      this.execGit(['describe', '--tags', '--always'], gitRoot),
+      this.execGit(['rev-parse', '--short', 'HEAD'], gitRoot),
     ]);
 
-    if (tagResult.stdout) {
+    if (tagResult.ok && tagResult.stdout) {
       output += `版本标签: ${tagResult.stdout}\n`;
     }
-    output += `当前Commit: ${commitResult.stdout}\n`;
+    output += `当前Commit: ${
+      commitResult.ok ? commitResult.stdout || '(无提交)' : '(无提交)'
+    }\n`;
 
     return { type: 'text', value: output };
   }
@@ -758,7 +885,7 @@ export class GitCommand {
 | diff | 显示文件差异 |
 | stash | 管理stash |
 | remote | 管理远程仓库 |
-| worktree |管理工作树 |
+| worktree | 管理工作树 |
 | submodule | 管理子模块 |
 | tag | 管理标签 |
 | info | 显示仓库信息 |
@@ -771,15 +898,19 @@ export class GitCommand {
   --verbose, -v  详细输出
   --stat         显示统计信息
   --file=<文件>  指定文件
+  -n <条数>      指定log条数
 
 使用示例
 
 /git status           - 查看工作区状态
 /git status --short   - 简洁模式
-/git branch           - 查看所有分支
+/git branch -a        - 查看所有分支
 /git log -n 20        - 查看最近20条提交
 /git diff --cached    - 查看暂存区差异
 /git log --file=src/index.ts  - 查看文件历史
+/git stash --save "msg" - 保存stash并命名
+/git tag -d v1.0.0    - 删除标签
+/git submodule status - 查看子模块状态
 /git info             - 显示仓库信息
 /git shortcut         - 显示快捷方式
 

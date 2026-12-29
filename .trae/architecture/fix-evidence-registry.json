@@ -20708,6 +20708,38 @@
       "changelog": [],
       "reopenWhen": "出现新的归因混用、产物谎报或护栏误伤时；证据绑定/读取复用阈值需调优时（全文见 archive/evidence-detail.jsonl#AGENT-EXEC-ARTIFACT-GUARD）",
       "notes": "P0-1 产物门；P0-2 sandbox_write_denied；P1 工具提示；R1-R7 护栏；提示词与事件类型同步（全文见 archive/evidence-detail.jsonl#AGENT-EXEC-ARTIFACT-GUARD）"
+    },
+    {
+      "id": "GIT-CMD-MODULE-20261230",
+      "title": "git 工具/命令模块治理：/git 命令命令注入与参数/子命令解析失效、gitSafety 策略不可达修复",
+      "source": "Issue #1878 · 2026-12-30 git 工具/命令模块审计",
+      "stages": {
+        "discovered": true,
+        "fixed": true,
+        "testVerified": true,
+        "postReleaseReviewed": false
+      },
+      "flags": {
+        "designed": true,
+        "coded": true,
+        "unitTested": true,
+        "e2eVerified": false
+      },
+      "code": [
+        "app/src/commands/builtin/git/Git.ts",
+        "app/src/commands/builtin/git/index.ts",
+        "packages/infra/src/security/git/gitSafety.ts",
+        "packages/infra/src/security/commandSemantics.ts",
+        "packages/docs/src/docs/ContextHelp.ts",
+        ".trae/specs/git-command-module-hardening-20261230.md"
+      ],
+      "tests": [
+        "app/tests/commands/gitCommand.test.ts",
+        "app/tests/security/gitSafety.test.ts"
+      ],
+      "changelog": [],
+      "reopenWhen": "新增或修改 /git 子命令、gitSafety 判定、git 只读子命令判据时（全文见 archive/evidence-detail.jsonl#GIT-CMD-MODULE-20261230）（全文见 archive/evidence-detail.jsonl#GIT-CMD-MODULE-20261230）",
+      "notes": "修复 /git 命令 exec 字符串拼接注入、submodule 分支拼写、--file=/-n/标签/stash 解析、单例 gitRoot 并发串仓库、detached 识别与退出码归因；gitSafety 强制推送/受保护分支/rebase/clean 策略可达、显式 deny/ask 生效、全局选项与短选项…（全文见 archive/evidence-detail.jsonl#GIT-CMD-MODULE-20261230）"
     }
   ]
 }

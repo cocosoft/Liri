@@ -5,18 +5,18 @@
  * 负责唤醒词配置持久化、唤醒词检测、触发路由
  */
 
-import { getLogger } from "@openliri/infra/monitoring";
-import { handleError } from "@openliri/infra/error/handleError";
-import { join } from "path";
-import { mkdir, readFile, writeFile } from "fs/promises";
-import { existsSync } from "fs";
-import { resolvePyappHome } from "@openliri/infra/environment";
-import { WakeWordEngine } from "./WakeWordEngine";
-import type { WakeWordResult } from "./WakeWordEngine";
-import type { WakeDetectionResult } from "./types";
-import { broadcastWakeEvent, setWakeAudioSink } from "./WakeWebSocketServer";
+import { getLogger } from '@openliri/infra/monitoring';
+import { handleError } from '@openliri/infra/error/handleError';
+import { join } from 'path';
+import { mkdir, readFile, writeFile } from 'fs/promises';
+import { existsSync } from 'fs';
+import { resolvePyappHome } from '@openliri/infra/environment';
+import { WakeWordEngine } from './WakeWordEngine';
+import type { WakeWordResult } from './WakeWordEngine';
+import type { WakeDetectionResult } from './types';
+import { broadcastWakeEvent, setWakeAudioSink } from './WakeWebSocketServer';
 
-const logger = getLogger("voice:wakemanager");
+const logger = getLogger('voice:wakemanager');
 
 /** 唤醒词配置 */
 export interface VoiceWakeConfig {
@@ -27,7 +27,7 @@ export interface VoiceWakeConfig {
 // ========== 默认配置 ==========
 
 /** 默认唤醒词列表（中文 + 英文） */
-const DEFAULT_TRIGGERS: string[] = ["小鸟小鸟", "Hi Liri", "pyapp"];
+const DEFAULT_TRIGGERS: string[] = ['小鸟小鸟', 'Hi Liri', 'pyapp'];
 
 // ========== 持久化 ==========
 
@@ -38,7 +38,7 @@ let writeLock: Promise<void> = Promise.resolve();
  * 获取唤醒词配置文件路径
  */
 function getConfigPath(): string {
-  return join(resolvePyappHome(), "settings", "voicewake.json");
+  return join(resolvePyappHome(), 'settings', 'voicewake.json');
 }
 
 /**
@@ -63,7 +63,7 @@ export function sanitizeTriggers(triggers: string[]): string[] {
  */
 async function ensureConfigDir(): Promise<void> {
   const configPath = getConfigPath();
-  const dir = join(configPath, "..");
+  const dir = join(configPath, '..');
   if (!existsSync(dir)) {
     await mkdir(dir, { recursive: true });
   }
@@ -77,21 +77,21 @@ export async function loadVoiceWakeConfig(): Promise<VoiceWakeConfig> {
   const configPath = getConfigPath();
 
   try {
-    const content = await readFile(configPath, "utf-8");
+    const content = await readFile(configPath, 'utf-8');
     const parsed = JSON.parse(content) as VoiceWakeConfig;
-    logger.info("VoiceWakeManager · 配置已加载", {
+    logger.info('VoiceWakeManager · 配置已加载', {
       triggers: parsed.triggers,
     });
     return {
       triggers: sanitizeTriggers(parsed.triggers),
       updatedAtMs:
-        typeof parsed.updatedAtMs === "number" && parsed.updatedAtMs > 0
+        typeof parsed.updatedAtMs === 'number' && parsed.updatedAtMs > 0
           ? parsed.updatedAtMs
           : 0,
     };
   } catch (e) {
-    void handleError(e, { module: "voice:wakemanager", action: "loadConfig" });
-    logger.warn("VoiceWakeManager · 配置文件不存在，使用默认值", {
+    void handleError(e, { module: 'voice:wakemanager', action: 'loadConfig' });
+    logger.warn('VoiceWakeManager · 配置文件不存在，使用默认值', {
       defaultTriggers: defaultVoiceWakeTriggers(),
     });
     return { triggers: defaultVoiceWakeTriggers(), updatedAtMs: 0 };
@@ -103,7 +103,7 @@ export async function loadVoiceWakeConfig(): Promise<VoiceWakeConfig> {
  * 使用原子写入（write-lock 防并发）
  */
 export async function setVoiceWakeTriggers(
-  triggers: string[],
+  triggers: string[]
 ): Promise<VoiceWakeConfig> {
   const sanitized = sanitizeTriggers(triggers);
   const configPath = getConfigPath();
@@ -114,15 +114,15 @@ export async function setVoiceWakeTriggers(
       triggers: sanitized,
       updatedAtMs: Date.now(),
     };
-    await writeFile(configPath, JSON.stringify(config, null, 2), "utf-8");
+    await writeFile(configPath, JSON.stringify(config, null, 2), 'utf-8');
   });
   // 保持锁链可继续：本次调用者仍收到真实失败，但不让 writeLock 永久 rejected
   writeLock = task.catch(() => {});
   await task;
-  logger.info("VoiceWakeManager · 唤醒词已保存", { triggers: sanitized });
+  logger.info('VoiceWakeManager · 唤醒词已保存', { triggers: sanitized });
 
   // 如果引擎正在运行，同步更新触发词
-  if (engine && engine.status === "listening") {
+  if (engine && engine.status === 'listening') {
     engine.setTriggers(sanitized);
   }
 
@@ -137,7 +137,7 @@ export async function setVoiceWakeTriggers(
  */
 export async function detectWakeWord(
   transcript: string,
-  triggers?: string[],
+  triggers?: string[]
 ): Promise<WakeDetectionResult> {
   if (!transcript || transcript.trim().length === 0) {
     return { detected: false, matchedTrigger: null, remainingText: null };
@@ -145,7 +145,7 @@ export async function detectWakeWord(
 
   const rawTriggers = triggers ?? (await loadVoiceWakeConfig()).triggers;
   const activeTriggers = rawTriggers
-    .map((trigger) => (typeof trigger === "string" ? trigger.trim() : ""))
+    .map((trigger) => (typeof trigger === 'string' ? trigger.trim() : ''))
     .filter((trigger) => trigger.length > 0);
   const trimmed = transcript.trim();
   const normalized = trimmed.toLowerCase();
@@ -158,7 +158,7 @@ export async function detectWakeWord(
     if (idx !== -1) {
       // 提取唤醒词后的剩余文本（与匹配使用同一 trim 后字符串，避免前导空白导致下标错位）
       const afterTrigger = trimmed.slice(idx + trigger.length).trim();
-      logger.info("VoiceWakeManager · 检测到唤醒词", {
+      logger.info('VoiceWakeManager · 检测到唤醒词', {
         trigger,
         remainingText: afterTrigger?.slice(0, 80),
       });
@@ -205,7 +205,7 @@ export function isWakeListening(): boolean {
  */
 export async function startWakeListening(triggers?: string[]): Promise<void> {
   if (_isWakeListening || _isWakeStarting) {
-    logger.warn("VoiceWakeManager · 唤醒监听已在运行或启动中");
+    logger.warn('VoiceWakeManager · 唤醒监听已在运行或启动中');
     return;
   }
   _isWakeStarting = true;
@@ -224,11 +224,11 @@ export async function startWakeListening(triggers?: string[]): Promise<void> {
       const configTriggers = (await loadVoiceWakeConfig()).triggers;
       const detection = await detectWakeWord(
         wakeResult.transcript,
-        configTriggers,
+        configTriggers
       );
 
       if (detection.detected) {
-        logger.info("VoiceWakeManager · 唤醒成功（音频+文本二次确认）", {
+        logger.info('VoiceWakeManager · 唤醒成功（音频+文本二次确认）', {
           trigger: detection.matchedTrigger,
           // 日志不记录完整敏感转写，仅保留截断预览
           transcriptPreview: wakeResult.transcript.slice(0, 80),
@@ -243,10 +243,10 @@ export async function startWakeListening(triggers?: string[]): Promise<void> {
             cb(detection);
           } catch (err) {
             void handleError(err, {
-              module: "voice:wakemanager",
-              action: "wakeCallback",
+              module: 'voice:wakemanager',
+              action: 'wakeCallback',
             });
-            logger.error("VoiceWakeManager · 唤醒回调异常", {
+            logger.error('VoiceWakeManager · 唤醒回调异常', {
               error: String(err),
             });
           }
@@ -257,15 +257,15 @@ export async function startWakeListening(triggers?: string[]): Promise<void> {
     await engine.initialize();
     setWakeAudioSink((samples) => engine?.feedAudio(samples));
     _isWakeListening = true;
-    logger.info("VoiceWakeManager · 唤醒监听已启动", {
+    logger.info('VoiceWakeManager · 唤醒监听已启动', {
       triggers: activeTriggers,
     });
   } catch (err) {
     void handleError(err, {
-      module: "voice:wakemanager",
-      action: "startListening",
+      module: 'voice:wakemanager',
+      action: 'startListening',
     });
-    logger.error("VoiceWakeManager · 启动唤醒监听失败", {
+    logger.error('VoiceWakeManager · 启动唤醒监听失败', {
       error: String(err),
     });
     setWakeAudioSink(null);
@@ -291,7 +291,7 @@ export async function stopWakeListening(): Promise<void> {
   }
 
   _isWakeListening = false;
-  logger.info("VoiceWakeManager · 唤醒监听已停止");
+  logger.info('VoiceWakeManager · 唤醒监听已停止');
 }
 
 /**
@@ -311,7 +311,7 @@ export function feedWakeAudio(samples: Float32Array): void {
  * @returns 取消注册的函数
  */
 export function onWake(
-  callback: (result: WakeDetectionResult) => void,
+  callback: (result: WakeDetectionResult) => void
 ): () => void {
   wakeCallbacks.add(callback);
   return () => {

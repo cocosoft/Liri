@@ -8,6 +8,32 @@
  * - 共享此入口避免三个抽取器各自维护一份正则而产生行为漂移。
  */
 export function extractJsonObjectText(rawOutput: string): string | null {
-  const match = rawOutput.match(/\{[\s\S]*\}/);
-  return match ? match[0] : null;
+  const start = rawOutput.indexOf('{');
+  if (start === -1) return null;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < rawOutput.length; i += 1) {
+    const ch = rawOutput[i]!;
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) return rawOutput.slice(start, i + 1);
+    }
+  }
+  return null;
 }

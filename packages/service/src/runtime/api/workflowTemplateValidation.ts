@@ -181,6 +181,12 @@ export function validateWorkflowTemplateSteps(
 
     if (typeof raw.id !== 'string' || raw.id.trim().length === 0) {
       errors.push(`${prefix}.id 必须是非空字符串`);
+    } else if (
+      raw.id !== raw.id.trim() ||
+      /[\s.]/.test(raw.id)
+    ) {
+      // #1928：引用语法 steps.<id>.output 以点号分段，点号/空白不可引用
+      errors.push(`${prefix}.id 不能包含点号或空白字符`);
     } else if (ids.has(raw.id)) {
       errors.push(`${prefix}.id 重复: ${raw.id}`);
     } else {

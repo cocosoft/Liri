@@ -1016,7 +1016,7 @@ const zhWorkspace = {
     loadFailed: "读取消融评测报告失败",
     emptyTitle: "还没有消融评测报告",
     emptyHint:
-      "在 app 目录运行消融评测并指定 --out=../../dev_docs/evals/ablation-runs 后，报告会出现在这里。",
+      "在 app 目录运行消融评测并指定 --out=../dev_docs/evals/ablation-runs 后，报告会出现在这里。",
     cliReport: "单次消融报告",
     cliMatrix: "离线矩阵对比",
     matricesTitle: "消融矩阵",

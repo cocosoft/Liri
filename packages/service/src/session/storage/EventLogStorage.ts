@@ -690,9 +690,14 @@ export class EventLogStorage {
           }
           await fs.appendFile(this.filePath, line, 'utf-8');
           this.tailSeq = toWrite.seq as number;
-          // P10（2026-11-12）：maxTurn 缓存随写入前进，否则 turn/end 取到旧最大值（start/end 编号错位）
-          const writtenTurn = (toWrite.data as { turn?: unknown } | undefined)
-            ?.turn;
+          // P10（2026-11-12）：maxTurn 缓存随写入前进，否则 turn/end 取到旧最大值（start/end 编号错位）。
+          // 2026-12-29：只认 turn/start | turn/end 的 data.turn —— 其它事件也带 `turn` 字段但语义不同
+          //（如 context/meter 的 turn 是工具轮序号 1..N；request/start|end 为所属回合可选字段）⇒
+          // 一律推进会把多工具轮会话的 maxTurn 推高，最终 turn/end 编号错位被会话不变量拒绝（ILLEGAL_TRANSITION）。
+          const writtenTurn =
+            toWrite.type === 'turn/start' || toWrite.type === 'turn/end'
+              ? (toWrite.data as { turn?: unknown } | undefined)?.turn
+              : undefined;
           if (
             typeof writtenTurn === 'number' &&
             writtenTurn > (this.maxTurn ?? 0)

@@ -199,9 +199,15 @@ describe("EvalsPage：空态与失败态", () => {
       expect(screen.getByText("还没有消融评测报告")).toBeDefined();
     });
     expect(
-      screen.getByText(/bun run eval -- --model=<模型名> --ablation/),
+      screen.getByText(
+        /bun run eval -- --model=<模型名> --ablation --out=\.\.\/dev_docs\/evals\/ablation-runs/,
+      ),
     ).toBeDefined();
-    expect(screen.getByText(/--compare-ablation=<a\.json>/)).toBeDefined();
+    expect(
+      screen.getByText(
+        /--compare-ablation=<a\.json> --compare-ablation=<b\.json> --out=\.\.\/dev_docs\/evals\/ablation-runs/,
+      ),
+    ).toBeDefined();
   });
 
   it("加载失败显示错误态；刷新可恢复", async () => {

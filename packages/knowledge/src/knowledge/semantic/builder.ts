@@ -103,6 +103,18 @@ export class IndexBuilder {
       });
 
       if (chunks.length === 0) {
+        // #1997：空目录/全跳过也执行增量清理，避免已删除文档残留在旧索引
+        if (incremental) {
+          const meta = await readIndexMeta(indexDir);
+          if (meta) {
+            const store = new SemanticStore(indexDir, {
+              provider: embedProvider,
+              model: embedModel,
+            });
+            await store.load();
+            if (store.size > 0) await store.replaceAll([]);
+          }
+        }
         return {
           ok: true,
           chunkCount: 0,

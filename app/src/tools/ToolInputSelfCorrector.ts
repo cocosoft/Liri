@@ -185,14 +185,14 @@ export class ToolInputSelfCorrector {
     attempt: number,
     correctedInput: Record<string, unknown>
   ): void {
-    const last = this.history[this.history.length - 1];
-    if (last) {
-      last.result = correctedInput;
-      last.success = true;
+    const target = this.history.find((item) => item.attempt === attempt);
+    if (target) {
+      target.result = correctedInput;
+      target.success = true;
     }
     logger.info('selfCorrector:success', {
       attempt,
-      totalAttempts: attempt + 1,
+      totalAttempts: this.history.length,
     });
   }
 
@@ -213,7 +213,7 @@ export class ToolInputSelfCorrector {
       successCount,
       successRate:
         this.history.length > 0 ? successCount / this.history.length : 0,
-      history: this.history,
+      history: this.history.map((item) => ({ ...item })),
     };
   }
 }

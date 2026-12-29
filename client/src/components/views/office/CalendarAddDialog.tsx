@@ -32,20 +32,17 @@ export interface CalendarAddFormData {
 const REMINDER_PRESETS = [5, 15, 30, 60, 1440] as const;
 const DEFAULT_REMINDER_MINUTES = 15;
 
-/** 将已有 reminderMinutes 转为下拉选中值：undefined→默认 15，[]→不提醒，多值用逗号 */
-function reminderSelectionOf(minutes: number[] | undefined): string {
-  if (minutes === undefined) return String(DEFAULT_REMINDER_MINUTES);
-  if (minutes.length === 0) return "none";
-  return minutes.join(",");
-}
-
-/** 将下拉选中值解析为 reminderMinutes 数组 */
-function reminderMinutesOf(selection: string): number[] {
-  if (selection === "none") return [];
-  return selection
-    .split(",")
-    .map((part) => Number(part))
-    .filter((value) => Number.isFinite(value) && value > 0);
+/** 归一化提醒分钟数：正整数去重排序；undefined → 默认 15 分钟 */
+function normalizeReminderMinutes(minutes: number[] | undefined): number[] {
+  if (minutes === undefined) return [DEFAULT_REMINDER_MINUTES];
+  return Array.from(
+    new Set(
+      minutes
+        .map((v) => Number(v))
+        .filter((v) => Number.isFinite(v) && v > 0)
+        .map((v) => Math.floor(v)),
+    ),
+  ).sort((a, b) => a - b);
 }
 
 interface CalendarAddDialogProps {
@@ -83,12 +80,13 @@ export default function CalendarAddDialog({
   );
   const [priority, setPriority] = useState(initialData?.priority ?? 3);
   const [tags, setTags] = useState(initialData?.tags ?? "");
-  const initialReminderSelection = reminderSelectionOf(
+  const initialReminderMinutes = normalizeReminderMinutes(
     initialData?.reminderMinutes,
   );
-  const [reminderSelection, setReminderSelection] = useState(
-    initialReminderSelection,
+  const [selectedReminders, setSelectedReminders] = useState<number[]>(
+    initialReminderMinutes,
   );
+  const [customReminderInput, setCustomReminderInput] = useState("");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [syncToNotification, setSyncToNotification] = useState(false);
@@ -111,7 +109,8 @@ export default function CalendarAddDialog({
     setStatus(initialData?.status ?? "pending");
     setPriority(initialData?.priority ?? 3);
     setTags(initialData?.tags ?? "");
-    setReminderSelection(initialReminderSelection);
+    setSelectedReminders(initialReminderMinutes);
+    setCustomReminderInput("");
     setFormError(null);
     setSyncToNotification(false);
   };
@@ -145,7 +144,7 @@ export default function CalendarAddDialog({
         status,
         priority,
         tags: tags || undefined,
-        reminderMinutes: reminderMinutesOf(reminderSelection),
+        reminderMinutes: normalizeReminderMinutes(selectedReminders),
         syncToNotification,
       });
       if (ok !== false) {
@@ -306,41 +305,101 @@ export default function CalendarAddDialog({
             />
           </div>
 
-          {/* 提醒 */}
-          <div>
-            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-              {t("office.calLabelReminder", "提醒")}
-            </label>
-            <select
-              aria-label={t("office.calLabelReminder", "提醒")}
-              value={reminderSelection}
-              onChange={(e) => setReminderSelection(e.target.value)}
-              className="w-full border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1.5 text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
-            >
-              <option value="none">
+          {/* 提醒：多选 + 自定义分钟数（#636） */}
+          <div
+            role="group"
+            aria-label={t("office.calLabelReminder", "提醒")}
+            className="space-y-1.5"
+          >
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-medium text-gray-600 dark:text-gray-400">
+                {t("office.calLabelReminder", "提醒")}
+              </label>
+              <button
+                type="button"
+                data-testid="calendar-reminder-none"
+                onClick={() => setSelectedReminders([])}
+                className={`text-[11px] px-2 py-0.5 rounded-full border transition-colors ${
+                  selectedReminders.length === 0
+                    ? "bg-blue-600 border-blue-600 text-white"
+                    : "border-gray-300 text-gray-500 dark:border-gray-600 dark:text-gray-400"
+                }`}
+              >
                 {t("office.calReminderNone", "不提醒")}
-              </option>
-              {reminderSelection.includes(",") && (
-                <option value={reminderSelection}>
-                  {t(
-                    "office.calReminderMinutesBefore",
-                    "提前 {{minutes}} 分钟",
-                    { minutes: reminderSelection.split(",").join(" / ") },
-                  )}
-                </option>
-              )}
-              {reminderOptions.map((minutes) => (
-                <option key={minutes} value={String(minutes)}>
-                  {minutes === 1440
-                    ? t("office.calReminderOneDay", "提前 1 天")
-                    : t(
-                        "office.calReminderMinutesBefore",
-                        "提前 {{minutes}} 分钟",
-                        { minutes },
-                      )}
-                </option>
-              ))}
-            </select>
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {reminderOptions.map((minutes) => {
+                const checked = selectedReminders.includes(minutes);
+                return (
+                  <label
+                    key={minutes}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs cursor-pointer ${
+                      checked
+                        ? "border-blue-500 bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300"
+                        : "border-gray-200 text-gray-600 dark:border-gray-700 dark:text-gray-400"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      data-testid={`calendar-reminder-${minutes}`}
+                      onChange={(e) => {
+                        setSelectedReminders((prev) =>
+                          e.target.checked
+                            ? Array.from(new Set([...prev, minutes])).sort(
+                                (a, b) => a - b,
+                              )
+                            : prev.filter((v) => v !== minutes),
+                        );
+                      }}
+                      className="accent-blue-600"
+                    />
+                    {minutes === 1440
+                      ? t("office.calReminderOneDay", "提前 1 天")
+                      : t(
+                          "office.calReminderMinutesBefore",
+                          "提前 {{minutes}} 分钟",
+                          { minutes },
+                        )}
+                  </label>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={customReminderInput}
+                onChange={(e) => setCustomReminderInput(e.target.value)}
+                aria-label={t("office.calReminderCustom", "自定义提醒分钟数")}
+                placeholder={t("office.calReminderCustom", "自定义提醒分钟数")}
+                data-testid="calendar-reminder-custom-input"
+                className="flex-1 border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1 text-xs bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
+              />
+              <button
+                type="button"
+                data-testid="calendar-reminder-custom-add"
+                onClick={() => {
+                  const value = Number(customReminderInput);
+                  if (
+                    !Number.isFinite(value) ||
+                    value <= 0 ||
+                    Math.floor(value) !== value
+                  ) {
+                    return;
+                  }
+                  setSelectedReminders((prev) =>
+                    Array.from(new Set([...prev, value])).sort((a, b) => a - b),
+                  );
+                  setCustomReminderInput("");
+                }}
+                className="rounded-lg border border-gray-200 dark:border-gray-700 px-2 py-1 text-xs text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
+              >
+                {t("office.calReminderAdd", "添加")}
+              </button>
+            </div>
           </div>
 
           {/* 同步到消息中心待办 */}

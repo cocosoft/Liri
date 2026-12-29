@@ -11,9 +11,13 @@ export interface CompletionItem {
   description?: string;
 }
 
+function cloneCompletionItem(item: CompletionItem): CompletionItem {
+  return { ...item };
+}
+
 export class CommandCompleter {
   private commands: CompletionItem[] = [];
-  private subcommands: Record<string, CompletionItem[]> = {};
+  private subcommands: Map<string, CompletionItem[]> = new Map();
 
   constructor() {
     this.initializeCommands();
@@ -79,139 +83,197 @@ export class CommandCompleter {
       },
     ];
 
-    this.subcommands = {
-      agent: [
-        { value: 'list', label: 'list', description: 'List all agents' },
-        { value: 'start', label: 'start', description: 'Start an agent' },
-        { value: 'stop', label: 'stop', description: 'Stop an agent' },
-        { value: 'restart', label: 'restart', description: 'Restart an agent' },
-        { value: 'create', label: 'create', description: 'Create a new agent' },
+    this.subcommands = new Map([
+      [
+        'agent',
+        [
+          { value: 'list', label: 'list', description: 'List all agents' },
+          { value: 'start', label: 'start', description: 'Start an agent' },
+          { value: 'stop', label: 'stop', description: 'Stop an agent' },
+          {
+            value: 'restart',
+            label: 'restart',
+            description: 'Restart an agent',
+          },
+          {
+            value: 'create',
+            label: 'create',
+            description: 'Create a new agent',
+          },
+        ],
       ],
-      mcp: [
-        { value: 'list', label: 'list', description: 'List MCP servers' },
-        {
-          value: 'connect',
-          label: 'connect',
-          description: 'Connect to MCP server',
-        },
-        {
-          value: 'disconnect',
-          label: 'disconnect',
-          description: 'Disconnect from MCP server',
-        },
+      [
+        'mcp',
+        [
+          { value: 'list', label: 'list', description: 'List MCP servers' },
+          {
+            value: 'connect',
+            label: 'connect',
+            description: 'Connect to MCP server',
+          },
+          {
+            value: 'disconnect',
+            label: 'disconnect',
+            description: 'Disconnect from MCP server',
+          },
+        ],
       ],
-      plugins: [
-        { value: 'list', label: 'list', description: 'List plugins' },
-        { value: 'install', label: 'install', description: 'Install plugin' },
-        {
-          value: 'uninstall',
-          label: 'uninstall',
-          description: 'Uninstall plugin',
-        },
-        { value: 'enable', label: 'enable', description: 'Enable plugin' },
-        { value: 'disable', label: 'disable', description: 'Disable plugin' },
+      [
+        'plugins',
+        [
+          { value: 'list', label: 'list', description: 'List plugins' },
+          { value: 'install', label: 'install', description: 'Install plugin' },
+          {
+            value: 'uninstall',
+            label: 'uninstall',
+            description: 'Uninstall plugin',
+          },
+          { value: 'enable', label: 'enable', description: 'Enable plugin' },
+          {
+            value: 'disable',
+            label: 'disable',
+            description: 'Disable plugin',
+          },
+        ],
       ],
-      auto: [
-        { value: 'start', label: 'start', description: 'Start auto mode' },
-        { value: 'stop', label: 'stop', description: 'Stop auto mode' },
-        {
-          value: 'status',
-          label: 'status',
-          description: 'Check auto mode status',
-        },
-        {
-          value: 'config',
-          label: 'config',
-          description: 'Configure auto mode',
-        },
+      [
+        'auto',
+        [
+          { value: 'start', label: 'start', description: 'Start auto mode' },
+          { value: 'stop', label: 'stop', description: 'Stop auto mode' },
+          {
+            value: 'status',
+            label: 'status',
+            description: 'Check auto mode status',
+          },
+          {
+            value: 'config',
+            label: 'config',
+            description: 'Configure auto mode',
+          },
+        ],
       ],
-      theme: [
-        { value: 'list', label: 'list', description: 'List themes' },
-        { value: 'set', label: 'set', description: 'Set theme' },
-        { value: 'info', label: 'info', description: 'Show theme info' },
-        { value: 'toggle', label: 'toggle', description: 'Toggle theme' },
+      [
+        'theme',
+        [
+          { value: 'list', label: 'list', description: 'List themes' },
+          { value: 'set', label: 'set', description: 'Set theme' },
+          { value: 'info', label: 'info', description: 'Show theme info' },
+          { value: 'toggle', label: 'toggle', description: 'Toggle theme' },
+        ],
       ],
-      performance: [
-        {
-          value: 'report',
-          label: 'report',
-          description: 'Generate performance report',
-        },
-        {
-          value: 'snapshot',
-          label: 'snapshot',
-          description: 'Get performance snapshot',
-        },
-        {
-          value: 'clear',
-          label: 'clear',
-          description: 'Clear performance history',
-        },
+      [
+        'performance',
+        [
+          {
+            value: 'report',
+            label: 'report',
+            description: 'Generate performance report',
+          },
+          {
+            value: 'snapshot',
+            label: 'snapshot',
+            description: 'Get performance snapshot',
+          },
+          {
+            value: 'clear',
+            label: 'clear',
+            description: 'Clear performance history',
+          },
+        ],
       ],
-      config: [
-        { value: 'get', label: 'get', description: 'Get a config value' },
-        { value: 'set', label: 'set', description: 'Set a config value' },
-        { value: 'list', label: 'list', description: 'List all config values' },
+      [
+        'config',
+        [
+          { value: 'get', label: 'get', description: 'Get a config value' },
+          { value: 'set', label: 'set', description: 'Set a config value' },
+          {
+            value: 'list',
+            label: 'list',
+            description: 'List all config values',
+          },
+        ],
       ],
-      clear: [
-        {
-          value: '--help',
-          label: '--help',
-          description: 'Show clear command help',
-        },
+      [
+        'clear',
+        [
+          {
+            value: '--help',
+            label: '--help',
+            description: 'Show clear command help',
+          },
+        ],
       ],
-      memory: [
-        {
-          value: '--list',
-          label: '--list',
-          description: 'List all memory files',
-        },
-        { value: '-l', label: '-l', description: 'List all memory files' },
-        {
-          value: '--create',
-          label: '--create',
-          description: 'Create a new memory file',
-        },
-        { value: '-c', label: '-c', description: 'Create a new memory file' },
-        { value: '--show', label: '--show', description: 'Show a memory file' },
-        { value: '-s', label: '-s', description: 'Show a memory file' },
-        { value: '--edit', label: '--edit', description: 'Edit a memory file' },
-        { value: '-e', label: '-e', description: 'Edit a memory file' },
-        {
-          value: '--delete',
-          label: '--delete',
-          description: 'Delete a memory file',
-        },
-        { value: '-d', label: '-d', description: 'Delete a memory file' },
-        { value: 'status', label: 'status', description: 'Show memory status' },
-        {
-          value: 'help',
-          label: 'help',
-          description: 'Show memory command help',
-        },
+      [
+        'memory',
+        [
+          {
+            value: '--list',
+            label: '--list',
+            description: 'List all memory files',
+          },
+          { value: '-l', label: '-l', description: 'List all memory files' },
+          {
+            value: '--create',
+            label: '--create',
+            description: 'Create a new memory file',
+          },
+          {
+            value: '-c',
+            label: '-c',
+            description: 'Create a new memory file',
+          },
+          {
+            value: '--show',
+            label: '--show',
+            description: 'Show a memory file',
+          },
+          { value: '-s', label: '-s', description: 'Show a memory file' },
+          {
+            value: '--edit',
+            label: '--edit',
+            description: 'Edit a memory file',
+          },
+          { value: '-e', label: '-e', description: 'Edit a memory file' },
+          {
+            value: '--delete',
+            label: '--delete',
+            description: 'Delete a memory file',
+          },
+          { value: '-d', label: '-d', description: 'Delete a memory file' },
+          {
+            value: 'status',
+            label: 'status',
+            description: 'Show memory status',
+          },
+          {
+            value: 'help',
+            label: 'help',
+            description: 'Show memory command help',
+          },
+        ],
       ],
-    };
+    ]);
   }
 
   /**
    * 获取命令补全建议
    */
   complete(input: string): CompletionItem[] {
-    const parts = input.trim().split(' ');
-    const command = parts[0];
-    const subcommand = parts[1];
-
-    // 如果只有一个单词，补全命令
-    if (parts.length === 1) {
-      return this.completeCommand(command);
+    const trimmedStart = input.trimStart();
+    if (!trimmedStart) return [];
+    const spaceIndex = trimmedStart.indexOf(' ');
+    // 无空格 ⇒ 补全命令
+    if (spaceIndex === -1) {
+      return this.completeCommand(trimmedStart);
     }
-
-    // 如果有两个单词，补全子命令
-    if (parts.length === 2) {
-      return this.completeSubcommand(command, subcommand);
+    const command = trimmedStart.slice(0, spaceIndex);
+    const rest = trimmedStart.slice(spaceIndex + 1);
+    // 仅一个参数段（含尾随空格，如 "git "）⇒ 补全子命令
+    if (!rest.includes(' ')) {
+      return this.completeSubcommand(command, rest);
     }
-
-    // 如果有更多单词，尝试历史补全
+    // 更多段 ⇒ 历史补全
     return this.completeFromHistory(input);
   }
 
@@ -252,10 +314,10 @@ export class CommandCompleter {
     command: string,
     prefix: string
   ): CompletionItem[] {
-    const subs = this.subcommands[command] || [];
-    return subs.filter((sub) =>
-      sub.value.toLowerCase().startsWith(prefix.toLowerCase())
-    );
+    const subs = this.subcommands.get(command) ?? [];
+    return subs
+      .filter((sub) => sub.value.toLowerCase().startsWith(prefix.toLowerCase()))
+      .map(cloneCompletionItem);
   }
 
   /**
@@ -274,14 +336,14 @@ export class CommandCompleter {
    * 获取所有命令
    */
   getAllCommands(): CompletionItem[] {
-    return this.commands;
+    return this.commands.map(cloneCompletionItem);
   }
 
   /**
    * 获取指定命令的子命令
    */
   getSubcommands(command: string): CompletionItem[] {
-    return this.subcommands[command] || [];
+    return (this.subcommands.get(command) ?? []).map(cloneCompletionItem);
   }
 
   /**
@@ -289,7 +351,7 @@ export class CommandCompleter {
    */
   addCommand(item: CompletionItem): void {
     if (!this.commands.find((c) => c.value === item.value)) {
-      this.commands.push(item);
+      this.commands.push(cloneCompletionItem(item));
     }
   }
 
@@ -297,11 +359,10 @@ export class CommandCompleter {
    * 添加子命令
    */
   addSubcommand(command: string, item: CompletionItem): void {
-    if (!this.subcommands[command]) {
-      this.subcommands[command] = [];
-    }
-    if (!this.subcommands[command].find((c) => c.value === item.value)) {
-      this.subcommands[command].push(item);
+    const existing = this.subcommands.get(command) ?? [];
+    if (!existing.find((c) => c.value === item.value)) {
+      existing.push(cloneCompletionItem(item));
+      this.subcommands.set(command, existing);
     }
   }
 }

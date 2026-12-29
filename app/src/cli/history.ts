@@ -16,10 +16,17 @@ export interface HistoryOptions {
   historyFile?: string;
 }
 
+function normalizeMaxItems(value: number | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(0, Math.floor(value))
+    : 0;
+}
+
 export class CommandHistory {
   private history: string[] = [];
   private options: HistoryOptions;
   private historyFile: string;
+  private maxItems: number;
 
   constructor(options?: HistoryOptions) {
     this.options = {
@@ -28,6 +35,8 @@ export class CommandHistory {
       ...options,
     };
     this.historyFile = this.options.historyFile!;
+    this.maxItems = normalizeMaxItems(this.options.maxItems);
+    this.options.maxItems = this.maxItems;
     this.loadHistory();
   }
 
@@ -38,10 +47,8 @@ export class CommandHistory {
     try {
       if (existsSync(this.historyFile)) {
         const content = readFileSync(this.historyFile, 'utf-8');
-        this.history = content
-          .split('\n')
-          .filter((line) => line.trim())
-          .slice(-this.options.maxItems!);
+        const lines = content.split('\n').filter((line) => line.trim());
+        this.history = this.maxItems === 0 ? [] : lines.slice(-this.maxItems);
       }
     } catch {
       this.history = [];
@@ -73,9 +80,11 @@ export class CommandHistory {
 
     this.history.push(command);
 
-    // 保持历史记录在最大数量以内
-    if (this.history.length > this.options.maxItems!) {
-      this.history = this.history.slice(-this.options.maxItems!);
+    // 保持历史记录在最大数量以内（#1968：maxItems=0 时不保留）
+    if (this.maxItems === 0) {
+      this.history = [];
+    } else if (this.history.length > this.maxItems) {
+      this.history = this.history.slice(-this.maxItems);
     }
 
     this.saveHistory();
@@ -99,14 +108,28 @@ export class CommandHistory {
    * 获取最近的命令
    */
   getRecent(count: number): string[] {
-    return this.history.slice(-count);
+    const normalizedCount =
+      typeof count === 'number' && Number.isFinite(count)
+        ? Math.max(0, Math.floor(count))
+        : 0;
+    if (normalizedCount === 0) return [];
+    return this.history.slice(-normalizedCount);
   }
 
   /**
    * 搜索历史记录
    */
   search(pattern: string): string[] {
-    const regex = new RegExp(pattern, 'i');
+    let regex: RegExp;
+    try {
+      regex = new RegExp(pattern, 'i');
+    } catch (err) {
+      logger.warn('非法历史搜索正则，返回空结果', {
+        pattern,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return [];
+    }
     return this.history.filter((command) => regex.test(command));
   }
 

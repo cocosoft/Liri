@@ -45,4 +45,9 @@ export const PATH_ARG_KEYS: readonly string[] = [
   'filePath',
   // P0-9（2026-10-04）：`write_project_file` 的路径入参键（相对项目文件夹）
   'relativePath',
+  // 2026-12-30（issue #1880）：shell 类工具允许显式指定执行目录
+  // （BashTool.cwd / PowerShellTool.workingDirectory）；纳入单一事实源，
+  // 否则严格工作区边界与 auto-local 判定看不到该路径、可绕出工作区。
+  'cwd',
+  'workingDirectory',
 ];

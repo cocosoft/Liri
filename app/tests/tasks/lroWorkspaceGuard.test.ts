@@ -88,4 +88,16 @@ describe('findWorkspaceEscape', () => {
     expect(findWorkspaceEscape(workspace, { file_path: '   ' })).toBeNull();
     expect(findWorkspaceEscape(workspace, { file_path: 42 })).toBeNull();
   });
+
+  // issue #1880：shell 的 cwd / workingDirectory 也是路径语义入参，不得绕过边界
+  it('shell cwd / workingDirectory 越界 ⇒ 拒绝；相对工作在界内 ⇒ 放行', () => {
+    const outside = resolve(tmpdir(), 'outside-shell-cwd');
+    for (const key of ['cwd', 'workingDirectory']) {
+      const escape = findWorkspaceEscape(workspace, { [key]: outside });
+      expect(escape?.key).toBe(key);
+      expect(escape?.resolved).toBe(outside);
+      expect(escape?.via).toBe('lexical');
+      expect(findWorkspaceEscape(workspace, { [key]: 'sub/dir' })).toBeNull();
+    }
+  });
 });

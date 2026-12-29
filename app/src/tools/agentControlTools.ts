@@ -226,9 +226,11 @@ async function callerCanControl(
 }
 
 function normalizeTimeoutMs(value: unknown): number {
-  const n = Number(value);
-  if (!Number.isFinite(n) || n < 0) return 30_000;
-  return Math.min(Math.floor(n), 300_000);
+  // #2024：仅接受 number，避免 null/''/false 被 Number() 强转为 0ms
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return 30_000;
+  }
+  return Math.min(Math.floor(value), 300_000);
 }
 
 const AGENT_CONTROL_OUTPUT_JSON_SCHEMA = {

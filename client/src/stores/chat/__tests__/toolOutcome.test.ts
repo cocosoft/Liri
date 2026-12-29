@@ -123,7 +123,24 @@ describe("deriveGroupOutcome（组头聚合）", () => {
     expect(deriveGroupOutcome([{ type: "text" }])).toBe("empty");
   });
 
-  it("优先级：running > pending_approval > failed > interrupted > completed", () => {
+  it("#1879：较早失败但后续恢复成功 ⇒ 按最后终态 completed，不永久标失败", () => {
+    expect(deriveGroupOutcome([call("failed"), call("completed")])).toBe(
+      "completed",
+    );
+    expect(deriveGroupOutcome([call("not_success"), call("completed")])).toBe(
+      "completed",
+    );
+    // 末尾仍未决时仍由未决态主导
+    expect(
+      deriveGroupOutcome([
+        call("failed"),
+        call("completed"),
+        call("running", { isStreaming: true }),
+      ]),
+    ).toBe("running");
+  });
+
+  it("优先级：running > pending_approval > 最后终态", () => {
     expect(
       deriveGroupOutcome([
         call("completed"),

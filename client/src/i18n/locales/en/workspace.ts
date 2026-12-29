@@ -358,6 +358,8 @@ const enWorkspace = {
     catKnowledge: "Knowledge Base",
     catVoice: "Voice",
     catTopLevel: "Top-level Docs",
+    catLegal: "Legal",
+    privacyPolicy: "Privacy Policy",
     checking: "Checking...",
     downloading: "Downloading...",
     checkUpdate: "Check for Updates",
@@ -365,6 +367,7 @@ const enWorkspace = {
     upToDate: "You're up to date",
     labels: {
       index: "Overview",
+      privacy_policy: "Privacy Policy",
       add_ai_provider: "Add AI Provider",
       add_platform_channel: "Add Platform Channel",
       add_tool_command_skill: "Add Tool/Command/Skill",

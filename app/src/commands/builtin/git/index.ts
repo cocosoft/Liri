@@ -22,8 +22,12 @@
  * Git命令
  * 提供Git操作封装
  */
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import type { Command, CommandContext } from '@modules/commands';
 import GitCommand from './Git.js';
+
+const execFileAsync = promisify(execFile);
 
 const gitCommand: Command = {
   name: 'git',
@@ -48,9 +52,7 @@ const gitCommand: Command = {
   isEnabled: async () => {
     // 阻塞源收敛 2026-10-04：改异步（`isEnabled` 契约已放宽为 boolean | Promise<boolean>`）
     try {
-      const { exec } = require('child_process');
-      const { promisify } = require('util');
-      await promisify(exec)('git --version');
+      await execFileAsync('git', ['--version']);
       return true;
     } catch {
       return false;

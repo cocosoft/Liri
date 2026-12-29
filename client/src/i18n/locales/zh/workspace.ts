@@ -198,6 +198,8 @@ const zhWorkspace = {
     catKnowledge: "知识库",
     catVoice: "语音",
     catTopLevel: "顶层文档",
+    catLegal: "法律",
+    privacyPolicy: "隐私政策",
     checking: "检查中...",
     downloading: "下载中...",
     checkUpdate: "检查更新",
@@ -205,6 +207,7 @@ const zhWorkspace = {
     upToDate: "已是最新版本",
     labels: {
       index: "概述",
+      privacy_policy: "隐私政策",
       add_ai_provider: "添加 AI 提供商",
       add_platform_channel: "添加平台渠道",
       add_tool_command_skill: "添加工具/命令/Skill",

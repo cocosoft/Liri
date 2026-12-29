@@ -28,6 +28,7 @@
 
 ## [未发布]
 <!-- EVIDENCE-VIEWS:BEGIN（生成物：未发布段。改 fix-evidence-log.jsonl 后跑 gen-evidence-views.ts 重新生成） -->
+- ✅ **GIT-CMD-MODULE-20261230**：git 工具/命令模块：/git 命令安全执行与解析、gitSafety 策略可达与只读判定 —— 验证 gitCmd25|related83|tsc0|lint0|arch0；基线 /git 使用 exec 拼接用户输入；submodule 不可达；-n/--file=/tag 解析失效；gitSafety 强制推送等策略不可达且 deny 变 ask；只读判定过宽（详情见 archive/evidence-detail.jsonl#GIT-CMD-MODULE-20261230）
 - ✅ **AGENT-EXEC-ARTIFACT-GUARD**：执行归因、计划产物门与模型行为护栏：P0-P1 / R1-R7 —— 验证 app4507|gates4262|tsc0；基线 标记完成不校验声明产物；已执行命令被判未执行；长任务护栏与取证复用缺失（详情见 archive/evidence-detail.jsonl#AGENT-EXEC-ARTIFACT-GUARD）
 - ✅ **GIT-CMD-GOVERNANCE**：git 命令整体治理：审批前缀收窄到子命令、危险配置面拦截、硬拦令牌补齐 —— 验证 gitGov68|perm1620|tsc0；基线 审批前缀仅 git（一次批准放大到全部子命令）；alias/core.sshCommand 等配置面不在硬拦表（详情见 archive/evidence-detail.jsonl#GIT-CMD-GOVERNANCE）
 - ✅ **TASK-STATUS-HONESTY**：回合结束但未收尾：任务卡/浮栏谎报完成、续跑丢 todo 快照、终态归因 completed —— 验证 app2125|client808|tsc0|gate5；基线 phase/status 错配致标题栏无徽标；审批续跑 systemResume=false 清空 todoExpansion；terminationReason=completed 与 3/5 并存（详情见 archive/evidence-detail.jsonl#TASK-STATUS-HONESTY）

@@ -26,12 +26,21 @@ const NAV_ITEMS: HelpNavItem[] = [
   { id: "about", labelKey: "help.aboutLiri", icon: "A" },
 ];
 
+/** 法律文档分类：隐私政策等对用户可见的正式文本 */
+const LEGAL_CATEGORY: DocCategory = {
+  id: "legal",
+  labelKey: "help.catLegal",
+  dir: "法律",
+  files: ["privacy-policy"],
+};
+
 const HELP_PAGE_ACTIVE_NAV_KEY = "liri-help-active-nav";
 
 /**
  * 文档分类索引（与 app/docs/ 目录结构同步）
  */
 const DOC_CATEGORIES: DocCategory[] = [
+  LEGAL_CATEGORY,
   {
     id: "quickstart",
     labelKey: "help.catQuickstart",
@@ -702,6 +711,14 @@ function HelpPage() {
               className="block w-full text-left px-3 py-2 bg-gray-50 dark:bg-gray-700/50 rounded text-blue-600 dark:text-blue-400 hover:underline"
             >
               {t("help.viewDocs")}
+            </button>
+            <button
+              type="button"
+              onClick={() => loadDoc(LEGAL_CATEGORY, "privacy-policy")}
+              disabled={loadingDoc}
+              className="block w-full text-left px-3 py-2 bg-gray-50 dark:bg-gray-700/50 rounded text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-50"
+            >
+              {t("help.privacyPolicy")}
             </button>
           </div>
         </div>

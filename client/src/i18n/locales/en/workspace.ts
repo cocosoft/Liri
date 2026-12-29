@@ -1455,6 +1455,7 @@ const enWorkspace = {
     worktreeLabel: "Worktree",
     worktreeDetached: "detached",
     worktreeDirty: "Dirty",
+    worktreeDirtyUnknown: "Status unknown",
     worktreeHandoff: "Hand off to Local",
     worktreeEnvConfigured: "Worktree environment:",
     worktreeEnvRetain: "Permanent retain",

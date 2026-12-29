@@ -10,6 +10,10 @@ import { existsSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { REQUEST_TIMEOUT } from '@openliri/infra/constants';
 import {
+  canonicalizeWorkspacePath,
+  workspacePathKey,
+} from '@openliri/infra/environment';
+import {
   listWorktreeCleanups,
   recordWorktreeCleanup,
   type ProjectWorktreeCleanupRecord,
@@ -23,7 +27,9 @@ export interface ProjectWorktreeEntry {
   head: string | null;
   isMain: boolean;
   exists: boolean;
-  dirty: boolean;
+  /** true=有改动；false=干净；null=状态未知（git status 失败） */
+  dirty: boolean | null;
+  dirtyError?: string;
 }
 
 export interface ProjectWorktreeEnvironmentLastRun {
@@ -103,13 +109,18 @@ function parseWorktreeList(stdout: string): Array<{
   return entries;
 }
 
-async function isDirty(worktreePath: string): Promise<boolean> {
+async function isDirty(
+  worktreePath: string
+): Promise<Pick<ProjectWorktreeEntry, 'dirty' | 'dirtyError'>> {
   try {
     const stdout = await runGit(['-C', worktreePath, 'status', '--porcelain']);
-    return stdout.trim().length > 0;
-  } catch {
-    // @ignore-catch — 工作树状态查询失败按不脏展示，不阻塞列表
-    return false;
+    return { dirty: stdout.trim().length > 0 };
+  } catch (error) {
+    // #1890：查询失败是“状态未知”，不得回落为 clean（CS06）
+    return {
+      dirty: null,
+      dirtyError: error instanceof Error ? error.message : String(error),
+    };
   }
 }
 
@@ -124,6 +135,43 @@ export interface ProjectWorktreeHandoffResult {
 }
 
 /**
+ * 按规范化路径匹配项目真实工作树（#1888）。
+ *
+ * 不接受仅 basename 相同的伪路径：调用方必须先经过该匹配，再把返回的真实路径
+ * 交给 handoff / remove / 会话保留检查，避免伪造路径绕过占用保护。
+ */
+export function findProjectWorktreeMatch<T extends { path: string }>(
+  worktrees: readonly T[],
+  requestedPath: string
+): T | undefined {
+  const trimmed = requestedPath.trim();
+  if (!trimmed) return undefined;
+  let targetKey: string;
+  try {
+    targetKey = workspacePathKey(trimmed);
+  } catch {
+    // @ignore-catch — 非法路径无法匹配任何工作树
+    return undefined;
+  }
+  return worktrees.find((worktree) => {
+    try {
+      return workspacePathKey(worktree.path) === targetKey;
+    } catch {
+      // @ignore-catch — 非法工作树路径跳过
+      return false;
+    }
+  });
+}
+
+function worktreeNotFound(): ProjectWorktreeHandoffResult {
+  return {
+    ok: false,
+    message: '工作树不存在或不属于该项目',
+    error: 'worktree_not_found',
+  };
+}
+
+/**
  * Phase 4.5：把 linked worktree 的改动回灌主项目（复用工作树 handoff 命令；
  * 成功后保留工作树与分支；失败保留改动并返回错误）。
  */
@@ -131,7 +179,10 @@ export async function handoffProjectWorktree(
   repoPath: string,
   worktreePath: string
 ): Promise<ProjectWorktreeHandoffResult> {
-  const slug = basename(worktreePath);
+  const listed = await listProjectWorktrees(repoPath);
+  const matched = findProjectWorktreeMatch(listed.worktrees, worktreePath);
+  if (!matched) return worktreeNotFound();
+  const slug = basename(matched.path);
   const { handoffWorktree } = await import('@modules/workspaces');
   const result = await handoffWorktree(slug, repoPath);
   const ok = result.success === true;
@@ -153,13 +204,17 @@ export async function removeProjectWorktree(
   worktreePath: string,
   options?: { snapshot?: boolean; blockedReason?: string }
 ): Promise<ProjectWorktreeHandoffResult> {
+  const listed = await listProjectWorktrees(repoPath);
+  const matched = findProjectWorktreeMatch(listed.worktrees, worktreePath);
+  if (!matched) return worktreeNotFound();
+  const targetPath = canonicalizeWorkspacePath(matched.path);
   const recordCleanup = (
     status: ProjectWorktreeCleanupRecord['status'],
     reason?: string,
     snapshot?: string
   ) =>
     recordWorktreeCleanup(repoPath, {
-      worktreePath,
+      worktreePath: targetPath,
       status,
       ...(reason ? { reason: reason.slice(0, 500) } : {}),
       ...(snapshot ? { snapshot } : {}),
@@ -192,27 +247,22 @@ export async function removeProjectWorktree(
       error: 'invalid_environment_config',
     };
   }
-  const slug = basename(worktreePath);
+  const slug = basename(targetPath);
   let snapshotCommit: string | undefined;
   if (options?.snapshot) {
     try {
-      const status = await runGit([
-        '-C',
-        worktreePath,
-        'status',
-        '--porcelain',
-      ]);
+      const status = await runGit(['-C', targetPath, 'status', '--porcelain']);
       if (status.trim().length > 0) {
-        await runGit(['-C', worktreePath, 'add', '-A']);
+        await runGit(['-C', targetPath, 'add', '-A']);
         await runGit([
           '-C',
-          worktreePath,
+          targetPath,
           'commit',
           '-m',
           `snapshot: worktree ${slug} before cleanup`,
         ]);
         snapshotCommit = (
-          await runGit(['-C', worktreePath, 'rev-parse', 'HEAD'])
+          await runGit(['-C', targetPath, 'rev-parse', 'HEAD'])
         ).trim();
       }
     } catch (error) {
@@ -232,13 +282,18 @@ export async function removeProjectWorktree(
   if (ok) {
     recordCleanup('removed', undefined, snapshotCommit);
   } else {
-    const errorText = result.error ?? result.message ?? '清理失败';
-    const retained =
-      errorText.includes('未提交改动') ||
-      errorText.includes('永久保留') ||
-      errorText.includes('cleanup') ||
-      errorText.includes('环境配置');
-    recordCleanup(retained ? 'retained' : 'failed', errorText);
+    // #1890：按结构化原因码分类，禁止匹配用户可见错误文案（CS02）
+    const failureReason = result.reason ?? 'exit_failed';
+    const retainedReasons = new Set([
+      'dirty_worktree',
+      'retained_by_config',
+      'cleanup_failed',
+      'invalid_config',
+    ]);
+    recordCleanup(
+      retainedReasons.has(failureReason) ? 'retained' : 'failed',
+      failureReason
+    );
   }
   return {
     ok,
@@ -434,11 +489,14 @@ export async function listProjectWorktrees(
     for (let i = 0; i < parsed.length; i++) {
       const item = parsed[i]!;
       const exists = existsSync(item.path);
+      const dirtyState = exists
+        ? await isDirty(item.path)
+        : { dirty: false as const };
       worktrees.push({
         ...item,
         isMain: i === 0,
         exists,
-        dirty: exists ? await isDirty(item.path) : false,
+        ...dirtyState,
       });
     }
     let environment: ProjectWorktreeEnvironmentSummary | undefined;

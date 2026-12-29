@@ -1723,6 +1723,7 @@ const zhWorkspace = {
     worktreeLabel: "Worktree",
     worktreeDetached: "detached",
     worktreeDirty: "有改动",
+    worktreeDirtyUnknown: "状态未知",
     worktreeHandoff: "移交到 Local",
     worktreeEnvConfigured: "工作树环境配置：",
     worktreeEnvRetain: "永久保留",

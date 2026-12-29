@@ -8,6 +8,7 @@ import type http from 'http';
 import { resolve } from 'node:path';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 import { handleError } from '@openliri/infra/error';
+import { workspacePathKey } from '@openliri/infra/environment';
 import { json, readBody } from './handler-utils';
 
 interface SessionRetentionLike {
@@ -63,6 +64,33 @@ export function findActiveWorktreeSessionIds(
     .map((session) => session.id!);
 }
 
+/**
+ * 在项目真实工作树列表中按规范路径匹配请求路径（#1888）。
+ * 同 basename 的伪造路径不命中，调用方必须在会话保留检查与副作用前调用。
+ */
+export function findProjectWorktreeByPath<T extends { path: string }>(
+  worktrees: readonly T[],
+  requestedPath: string
+): T | undefined {
+  const trimmed = requestedPath.trim();
+  if (!trimmed) return undefined;
+  let targetKey: string;
+  try {
+    targetKey = workspacePathKey(trimmed);
+  } catch {
+    // @ignore-catch — 非法路径无法匹配任何工作树
+    return undefined;
+  }
+  return worktrees.find((worktree) => {
+    try {
+      return workspacePathKey(worktree.path) === targetKey;
+    } catch {
+      // @ignore-catch — 非法工作树路径跳过
+      return false;
+    }
+  });
+}
+
 /** POST /v1/projects/:id/worktrees/handoff —— 把 linked worktree 改动回灌主项目 */
 export async function handleHandoffProjectWorktree(
   req: http.IncomingMessage,
@@ -96,7 +124,16 @@ export async function handleHandoffProjectWorktree(
       json(res, 400, { error: '项目缺少 sandboxPath' });
       return;
     }
-    const result = await port.projectWorktreeHandoff(sandboxPath, body.path);
+    const list = await port.projectWorktrees(sandboxPath);
+    const matched = findProjectWorktreeByPath(list.worktrees, body.path);
+    if (!matched) {
+      json(res, 404, {
+        error: '工作树不存在或不属于该项目',
+        code: 'worktree_not_found',
+      });
+      return;
+    }
+    const result = await port.projectWorktreeHandoff(sandboxPath, matched.path);
     if (!result.ok) {
       json(res, 409, {
         error: result.error ?? result.message,
@@ -161,11 +198,21 @@ export async function handleRemoveProjectWorktree(
       json(res, 400, { error: '项目缺少 sandboxPath' });
       return;
     }
+    const list = await port.projectWorktrees(sandboxPath);
+    const matched = findProjectWorktreeByPath(list.worktrees, body.path);
+    if (!matched) {
+      json(res, 404, {
+        error: '工作树不存在或不属于该项目',
+        code: 'worktree_not_found',
+      });
+      return;
+    }
+    const worktreePath = matched.path;
     // Issue #132：未归档会话仍引用该工作树 ⇒ 保留（查询失败 fail-closed）
     let blockingSessionIds: string[];
     try {
       const sessions = await getCoreAPI().listSessions();
-      blockingSessionIds = findActiveWorktreeSessionIds(sessions, body.path);
+      blockingSessionIds = findActiveWorktreeSessionIds(sessions, worktreePath);
     } catch (error) {
       await handleError(error, {
         module: 'infra:http',
@@ -174,7 +221,7 @@ export async function handleRemoveProjectWorktree(
       });
       if (!res.headersSent) {
         try {
-          await port.projectWorktreeRemove(sandboxPath, body.path, {
+          await port.projectWorktreeRemove(sandboxPath, worktreePath, {
             blockedReason: 'session_check_failed',
           });
         } catch {
@@ -189,7 +236,7 @@ export async function handleRemoveProjectWorktree(
     }
     if (blockingSessionIds.length > 0) {
       try {
-        await port.projectWorktreeRemove(sandboxPath, body.path, {
+        await port.projectWorktreeRemove(sandboxPath, worktreePath, {
           blockedReason: 'retained_by_active_session',
         });
       } catch {
@@ -202,7 +249,7 @@ export async function handleRemoveProjectWorktree(
       });
       return;
     }
-    const result = await port.projectWorktreeRemove(sandboxPath, body.path, {
+    const result = await port.projectWorktreeRemove(sandboxPath, worktreePath, {
       snapshot: body.snapshot === true,
     });
     if (!result.ok) {
@@ -271,15 +318,9 @@ export async function handleRunProjectWorktreeAction(
       json(res, 400, { error: '项目缺少 sandboxPath' });
       return;
     }
-    const normalize = (value: string): string => {
-      const normalized = resolve(value).replace(/\\/g, '/');
-      return process.platform === 'win32'
-        ? normalized.toLowerCase()
-        : normalized;
-    };
     const list = await port.projectWorktrees(sandboxPath);
-    const target = normalize(body.path);
-    if (!list.worktrees.some((w) => normalize(w.path) === target)) {
+    const matched = findProjectWorktreeByPath(list.worktrees, body.path);
+    if (!matched) {
       json(res, 404, {
         error: '工作树不存在或不属于该项目',
         code: 'worktree_not_found',
@@ -288,7 +329,7 @@ export async function handleRunProjectWorktreeAction(
     }
     const result = await port.projectWorktreeAction(
       sandboxPath,
-      body.path,
+      matched.path,
       body.action
     );
     if (result.ok || result.ran) {

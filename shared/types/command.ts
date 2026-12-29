@@ -142,6 +142,11 @@ export interface CommandResult {
   error?: string;
 
   /**
+   * 结构化失败原因码（供调用方做状态分类，禁止匹配 error/message 文案）
+   */
+  reason?: string;
+
+  /**
    * 显示选项
    */
   display?: string;

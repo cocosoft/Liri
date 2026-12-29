@@ -197,7 +197,8 @@ export interface WorkflowStepLoopSpec {
 
 /** else 替代分支声明（#1620）：when 不满足时执行，共享原步骤 id 与 dependsOn */
 export interface WorkflowStepBranchSpec {
-  tool: string;
+  /** #1917：kind=agent/team_task 时可省略（与主步骤同口径），tool 分支必填 */
+  tool?: string;
   kind?: WorkflowStepKind;
   params?: Record<string, unknown>;
   timeoutMs?: number;

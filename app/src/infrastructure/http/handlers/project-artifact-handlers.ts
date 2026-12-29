@@ -17,7 +17,10 @@ import {
   unlinkSync,
 } from 'fs';
 import { randomUUID } from 'crypto';
-import { resolveDataDir } from '@openliri/infra/environment';
+import {
+  isSafePathSegment as isSafeProjectId,
+  resolveDataDir,
+} from '@openliri/infra/environment';
 import { getSessionOwner } from '@openliri/service/execution';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
 // C1（D-117）：构件存储 / 上下文服务 / 引擎钩子 的导入已移除（改经服务层端口，见下方 C1 注释块）
@@ -48,15 +51,8 @@ async function getItemStore(projectId: string) {
 /**
  * BUG-10 修复：projectId 路径穿越防护。
  * projectId 直接参与 `join(projectsDir, projectId)`，含路径分隔符/`..` 可穿越目录。
+ * 2026-12-30（issue #1896）：统一复用 infra `isSafePathSegment`。
  */
-function isSafeProjectId(projectId: string): boolean {
-  return (
-    !!projectId &&
-    !projectId.includes('/') &&
-    !projectId.includes('\\') &&
-    !projectId.includes('..')
-  );
-}
 
 /** 上传文件名校验：拒绝路径分隔、冒号、控制字符、. / .. 与 Windows 末尾点/空格 */
 function isSafeUploadFilename(filename: string): boolean {

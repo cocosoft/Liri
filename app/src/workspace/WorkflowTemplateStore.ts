@@ -108,6 +108,8 @@ export class WorkflowTemplateStore {
   private db: Database | null = null;
   /** 进行中的初始化（并发调用共享，避免重复打开连接 —— 同 `AgentRoleStore` O11 修法） */
   private initPromise: Promise<void> | null = null;
+  /** #1918：初始化代际（close 递增，作废在途初始化并允许失败后重试） */
+  private generation = 0;
   /**
    * **派生缓存**（非第二事实源；事实源仍是 `workflow_templates` 表）。
    *
@@ -124,20 +126,32 @@ export class WorkflowTemplateStore {
 
   constructor(private readonly dbPath?: string) {}
 
-  /** 打开连接并建表（幂等 + 并发安全） */
+  /** 打开连接并建表（幂等 + 并发安全；失败后可重试，不永久缓存 rejected promise） */
   async init(): Promise<void> {
     if (this.db) {
       return;
     }
     if (!this.initPromise) {
-      this.initPromise = this.doInit();
+      const generation = this.generation;
+      this.initPromise = this.doInit(generation).catch((err: unknown) => {
+        if (this.generation === generation) {
+          this.initPromise = null;
+          try {
+            this.db?.close();
+          } catch {
+            // @ignore-catch — 失败清理路径，关闭异常不覆盖原始初始化错误
+          }
+          this.db = null;
+        }
+        throw err;
+      });
     }
     await this.initPromise;
   }
 
-  private async doInit(): Promise<void> {
+  private async doInit(generation: number): Promise<void> {
     const dbPath = this.dbPath ?? resolveDbPath();
-    this.db = await new Promise<Database>((resolve, reject) => {
+    const opened = await new Promise<Database>((resolve, reject) => {
       const db = new Database(dbPath, (err: Error | null) => {
         if (err) {
           reject(err);
@@ -146,6 +160,15 @@ export class WorkflowTemplateStore {
         }
       });
     });
+    if (generation !== this.generation) {
+      try {
+        opened.close();
+      } catch {
+        // @ignore-catch — close 已发生，清理新连接不覆盖语义错误
+      }
+      throw new Error('WorkflowTemplateStore closed during initialization');
+    }
+    this.db = opened;
 
     await new Promise<void>((resolve, reject) => {
       this.db!.run(
@@ -476,12 +499,14 @@ export class WorkflowTemplateStore {
     });
   }
 
-  /** 关闭数据库连接 */
+  /** 关闭数据库连接（重置 initPromise，允许 close 后重新 init） */
   close(): void {
+    this.generation += 1;
     if (this.db) {
       this.db.close();
       this.db = null;
     }
+    this.initPromise = null;
   }
 }
 

@@ -5,56 +5,20 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
-  realpathSync,
   statSync,
   writeFileSync,
 } from 'fs';
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  resolve as resolvePath,
-} from 'path';
+import { isAbsolute, join } from 'path';
 import type { Project } from './types';
 import { getLogger } from '@openliri/infra/monitoring';
+import {
+  canonicalizeWorkspacePath,
+  workspacePathKey,
+} from '@openliri/infra/environment';
 
 const logger = getLogger('workspace:ProjectStore');
-/**
- * 工作区路径规范化（Phase 0.A，2026-12-26）：
- * - 已存在目录 ⇒ realpath（解析尾斜杠、`..`、符号链接/目录联接与平台规范写法）；
- * - 尚不存在（delaySandbox/迁移）⇒ 取最近存在祖先的 realpath 后拼回缺失尾段；
- * - 比较键在 Windows 大小写不敏感，其余平台逐字比较。
- */
-export function canonicalizeWorkspacePath(input: string): string {
-  const absolute = resolvePath(input);
-  try {
-    return realpathSync.native(absolute);
-  } catch {
-    // @ignore-catch — 目标尚不存在（ENOENT）时回退向上规范化最近已存在祖先
-    const tail: string[] = [];
-    let current = absolute;
-    while (true) {
-      const parent = dirname(current);
-      if (parent === current) return absolute;
-      tail.unshift(basename(current));
-      current = parent;
-      try {
-        return join(realpathSync.native(current), ...tail);
-      } catch {
-        // @ignore-catch — 继续向上查找最近已存在祖先（路径可能整段尚未创建）
-      }
-    }
-  }
-}
-
-/** 工作区路径唯一性比较键 */
-export function workspacePathKey(input: string): string {
-  const absolute = resolvePath(input);
-  const normalized =
-    absolute.length > 1 ? absolute.replace(/[\\/]+$/, '') : absolute;
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
-}
+// Phase 0.A 已于 2026-12-30（issue #1896）收口到 infra 统一入口，保留导出兼容既有导入
+export { canonicalizeWorkspacePath, workspacePathKey };
 /**
  * 「重新定位」结果（§九口径）：`noop` = 目标与当前相同（幂等，未写盘）。
  */

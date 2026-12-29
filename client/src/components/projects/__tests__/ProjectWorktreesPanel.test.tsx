@@ -559,4 +559,29 @@ describe("ProjectWorktreesPanel", () => {
       expect(screen.getByText("projects.worktreesEmpty")).toBeTruthy(),
     );
   });
+
+  it("dirty=null（git 状态未知）⇒ 显示状态未知徽标（#1890）", async () => {
+    listMock.mockResolvedValue({
+      projectId: "p1",
+      repoPath: "/repo",
+      isGitRepo: true,
+      worktrees: [
+        {
+          path: "/repo",
+          branch: "main",
+          head: "1234567",
+          isMain: true,
+          exists: true,
+          dirty: null,
+          dirtyError: "git status failed",
+        },
+      ],
+    });
+    render(<ProjectWorktreesPanel projectId="p1" />);
+    await waitFor(() => expect(screen.getByText("main")).toBeTruthy());
+    expect(
+      screen.getByText("projects.worktreeDirtyUnknown"),
+    ).toBeTruthy();
+    expect(screen.queryByText("projects.worktreeDirty")).toBeNull();
+  });
 });

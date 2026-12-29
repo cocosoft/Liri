@@ -3,10 +3,10 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**494** ｜ 后端路径：**563**
+> 客户端端点：**499** ｜ 后端路径：**564**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
-## 客户端端点（494）
+## 客户端端点（499）
 
 | key | 路径 |
 |---|---|
@@ -106,6 +106,7 @@
 | `doc.remoteTemplateUninstall` | `/v1/doc/templates/remote/uninstall` |
 | `doc.undo` | `/v1/doc/undo` |
 | `doc.upload` | `/v1/doc/upload` |
+| `evals.ablation` | `/v1/evals/ablation` |
 | `sse.events` | `/v1/events` |
 | `files.convert` | `/v1/files/convert` |
 | `files.detect` | `/v1/files/detect` |
@@ -384,6 +385,10 @@
 | `session.allEventsSearch` | `/v1/sessions/search/events` |
 | `session.allEventsSearchStream` | `/v1/sessions/search/events/stream` |
 | `session.trash` | `/v1/sessions/trash` |
+| `settings.contextMeter` | `/v1/settings/contextMeter` |
+| `settings.modelCompaction` | `/v1/settings/modelCompaction` |
+| `settings.promptTier` | `/v1/settings/promptTier` |
+| `settings.shellTimeout` | `/v1/settings/shellTimeout` |
 | `settings.soul` | `/v1/settings/soul` |
 | `settings.tools` | `/v1/settings/tools` |
 | `settings.toolSurface` | `/v1/settings/toolSurface` |
@@ -505,7 +510,7 @@
 | `workspace.teamMemberById` | `/v1/workspaces/:p/teams/undefined/members/undefined` |
 | `workspace.teamMemberRole` | `/v1/workspaces/:p/teams/undefined/members/undefined/role` |
 
-## 后端路由（563）
+## 后端路由（564）
 
 | 路径 | 方法 | 路由来源 |
 |---|---|---|
@@ -608,6 +613,7 @@
 | `/v1/directory-picker/list` | `GET` | `app/src/infrastructure/http/handlers/routes/system-routes.ts` |
 | `/v1/directory-picker/mkdir` | `POST` | `app/src/infrastructure/http/handlers/routes/system-routes.ts` |
 | `/v1/errors/report` | `POST` | `app/src/infrastructure/http/handlers/routes/monitor-command-routes.ts` |
+| `/v1/evals/ablation` | `GET` | `app/src/infrastructure/http/handlers/routes/evals-routes.ts` |
 | `/v1/events` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/files/convert` | `POST` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
 | `/v1/files/detect` | `POST` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |

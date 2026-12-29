@@ -1045,8 +1045,10 @@ export async function runWorkflowScheduler(
               ? '评估器未返回有效判定（fail-closed）'
               : '评估门未通过');
           record.error = message;
-          record.stopReason =
-            evaluation.decision === 'unknown' ? 'error' : undefined;
+          // #1948：仅在确有值时写入 stopReason，避免迭代对象携带 undefined 键
+          if (evaluation.decision === 'unknown') {
+            record.stopReason = 'error';
+          }
           evalIterations.push(record);
           delete outputs[step.id];
           status.set(step.id, 'failed');
@@ -1060,7 +1062,9 @@ export async function runWorkflowScheduler(
             error: reason,
             attempts: result.attempts,
             iterations: evalIterations,
-            stopReason: evaluation.decision === 'unknown' ? 'error' : undefined,
+            ...(evaluation.decision === 'unknown'
+              ? { stopReason: 'error' }
+              : {}),
           });
           if (step.onError !== 'continue') {
             hardFailure = true;

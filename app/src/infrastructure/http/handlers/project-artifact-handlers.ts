@@ -14,6 +14,7 @@ import {
   readFileSync,
   renameSync,
   writeFileSync,
+  unlinkSync,
 } from 'fs';
 import { randomUUID } from 'crypto';
 import { resolveDataDir } from '@openliri/infra/environment';
@@ -1033,6 +1034,48 @@ export async function handleListProjectFiles(
   }
 }
 
+/** #1494：项目文件上传默认上限（20MB，可用环境变量覆盖；base64 解码前预检） */
+const DEFAULT_PROJECT_UPLOAD_MAX_BYTES = 20 * 1024 * 1024;
+
+function resolveProjectUploadMaxBytes(): number {
+  const raw = process.env['LIRI_PROJECT_UPLOAD_MAX_BYTES'];
+  if (raw !== undefined) {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 0) return Math.floor(n);
+  }
+  return DEFAULT_PROJECT_UPLOAD_MAX_BYTES;
+}
+
+/** 有界读取请求体：超过上限立即停止收集（避免 base64 JSON 撑爆内存） */
+function readUploadBody(
+  req: http.IncomingMessage,
+  maxBodyBytes: number
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let settled = false;
+    const finish = (value: string | null): void => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    req.on('data', (chunk: Buffer | string) => {
+      if (settled) return;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buf.length;
+      if (total > maxBodyBytes) {
+        finish(null);
+        req.resume?.();
+        return;
+      }
+      chunks.push(buf);
+    });
+    req.on('end', () => finish(Buffer.concat(chunks).toString()));
+    req.on('error', () => finish(null));
+  });
+}
+
 /** POST /v1/projects/:projectId/files — 上传文件到项目 sandbox 文件夹 */
 export async function handleUploadProjectFile(
   req: http.IncomingMessage,
@@ -1047,7 +1090,18 @@ export async function handleUploadProjectFile(
       json(res, 400, { error: '非法 projectId' });
       return;
     }
-    const body = await readBody(req);
+    const maxBytes = resolveProjectUploadMaxBytes();
+    // JSON + base64 膨胀（4/3）+ 字段名/引号余量
+    const maxBodyBytes = Math.ceil((maxBytes * 4) / 3) + 64 * 1024;
+    const body = await readUploadBody(req, maxBodyBytes);
+    if (body === null) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 413, {
+        error: `文件超过上传大小上限（${maxBytes} bytes）`,
+        maxBytes,
+      });
+      return;
+    }
     const parsed = parseJsonObjectBody(body);
     if (!parsed) {
       span?.setStatus({ code: SpanStatusCode.OK });
@@ -1068,12 +1122,35 @@ export async function handleUploadProjectFile(
       json(res, 400, { error: '文件名不合法' });
       return;
     }
+    // 解码前按 base64 长度预检（避免超大载荷先分配 Buffer）
+    const compactData = data.replace(/\s+/g, '');
+    if (
+      compactData.length > Math.ceil(maxBytes / 3) * 4 + 4 &&
+      /^[A-Za-z0-9+/]*={0,2}$/.test(compactData) &&
+      compactData.length % 4 === 0
+    ) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 413, {
+        error: `文件超过上传大小上限（${maxBytes} bytes）`,
+        maxBytes,
+      });
+      return;
+    }
     const buffer = decodeBase64Strict(data);
     if (!buffer) {
       span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 400, { error: 'data 不是合法的 base64' });
       return;
     }
+    if (buffer.length > maxBytes) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 413, {
+        error: `文件超过上传大小上限（${maxBytes} bytes）`,
+        maxBytes,
+      });
+      return;
+    }
+    const overwrite = parsed.overwrite === true;
 
     const store = await (
       await getCoreAPI().getWorkspaceOpsPort()
@@ -1092,7 +1169,28 @@ export async function handleUploadProjectFile(
     }
 
     const destPath = join(inputDir, filename);
-    writeFileSync(destPath, buffer);
+    if (existsSync(destPath) && !overwrite) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 409, {
+        error: `同名文件已存在：${filename}（如需覆盖请传 overwrite: true）`,
+        code: 'PROJECT_FILE_EXISTS',
+        filename,
+      });
+      return;
+    }
+    // 原子写：同目录临时文件 → rename，失败清理临时文件并保留原文件
+    const tmpPath = join(inputDir, `.upload-${randomUUID()}.tmp`);
+    try {
+      writeFileSync(tmpPath, buffer);
+      renameSync(tmpPath, destPath);
+    } catch (writeErr) {
+      try {
+        if (existsSync(tmpPath)) unlinkSync(tmpPath);
+      } catch {
+        // @ignore-catch 临时文件清理失败不覆盖原始写错误
+      }
+      throw writeErr;
+    }
 
     logger.info('文件已上传到项目', {
       projectId,

@@ -4,13 +4,13 @@
  * 实现启动时OAuth Token并行预加载策略
  */
 
-import { createOAuthStorage } from './OAuthStorage';
-import { TokenManager } from './TokenManager';
-import { configManager } from '@openliri/infra/config';
-import { OAUTH_API_BASE_URL } from '@openliri/infra/constants';
+import { createOAuthStorage } from "./OAuthStorage";
+import { TokenManager } from "./TokenManager";
+import { configManager } from "@openliri/infra/config";
+import { OAUTH_API_BASE_URL } from "@openliri/infra/constants";
 
-import { getLogger } from '@openliri/infra/monitoring';
-const logger = getLogger('oauth:services:OAuthStartup');
+import { getLogger } from "@openliri/infra/monitoring";
+const logger = getLogger("oauth:services:OAuthStartup");
 
 /**
  * OAuth启动预加载配置
@@ -47,10 +47,20 @@ export class OAuthStartupManager {
 
   constructor(config: OAuthStartupConfig = {}) {
     this.storage = createOAuthStorage();
+    const envBool = (key: string, fallback: boolean): boolean => {
+      const raw = configManager.env(key);
+      if (raw === undefined || raw === "") return fallback;
+      return !["0", "false", "off", "no"].includes(raw.trim().toLowerCase());
+    };
+    const rawMaxWait = configManager.env("LIRI_OAUTH_PREFETCH_MAX_WAIT_MS");
+    const parsedMaxWait = rawMaxWait ? Number(rawMaxWait) : NaN;
     this.config = {
-      maxWaitMs: 100,
-      enablePrefetch: true,
-      enableApiPreconnect: true,
+      maxWaitMs:
+        Number.isFinite(parsedMaxWait) && parsedMaxWait >= 0
+          ? parsedMaxWait
+          : 100,
+      enablePrefetch: envBool("LIRI_OAUTH_PREFETCH", true),
+      enableApiPreconnect: envBool("LIRI_OAUTH_API_PRECONNECT", true),
       ...config,
     };
   }
@@ -61,7 +71,7 @@ export class OAuthStartupManager {
    */
   async prefetch(): Promise<OAuthStartupResult> {
     const startTime = Date.now();
-    logger.info('Starting OAuth startup prefetch...');
+    logger.info("Starting OAuth startup prefetch...");
 
     const [tokensLoaded, apiPreconnectSuccess] = await Promise.allSettled([
       this.loadTokens(),
@@ -70,10 +80,10 @@ export class OAuthStartupManager {
 
     const result: OAuthStartupResult = {
       tokensLoaded:
-        tokensLoaded.status === 'fulfilled' ? tokensLoaded.value : 0,
-      prefetchSuccess: tokensLoaded.status === 'fulfilled',
+        tokensLoaded.status === "fulfilled" ? tokensLoaded.value : 0,
+      prefetchSuccess: tokensLoaded.status === "fulfilled",
       apiPreconnectSuccess:
-        apiPreconnectSuccess.status === 'fulfilled' &&
+        apiPreconnectSuccess.status === "fulfilled" &&
         apiPreconnectSuccess.value,
       elapsedMs: Date.now() - startTime,
     };
@@ -81,7 +91,7 @@ export class OAuthStartupManager {
     logger.info(
       `OAuth startup prefetch completed in ${result.elapsedMs}ms: ` +
         `${result.tokensLoaded} tokens loaded, ` +
-        `API preconnect: ${result.apiPreconnectSuccess}`
+        `API preconnect: ${result.apiPreconnectSuccess}`,
     );
 
     return result;
@@ -93,7 +103,7 @@ export class OAuthStartupManager {
    */
   private async loadTokens(): Promise<number> {
     if (!this.config.enablePrefetch) {
-      logger.debug('OAuth token prefetch disabled');
+      logger.debug("OAuth token prefetch disabled");
       return 0;
     }
 
@@ -103,7 +113,7 @@ export class OAuthStartupManager {
       logger.debug(`Preloaded ${loadedCount} OAuth tokens into TokenManager`);
       return loadedCount;
     } catch (error) {
-      logger.warn('Failed to preload OAuth tokens:', error);
+      logger.warn("Failed to preload OAuth tokens:", error);
       return 0;
     }
   }
@@ -114,28 +124,28 @@ export class OAuthStartupManager {
    */
   private async preconnectApi(): Promise<boolean> {
     if (!this.config.enableApiPreconnect) {
-      logger.debug('API preconnect disabled');
+      logger.debug("API preconnect disabled");
       return false;
     }
 
     try {
       const apiUrl =
-        configManager.env('Liri_API_BASE_URL') || OAUTH_API_BASE_URL;
+        configManager.env("Liri_API_BASE_URL") || OAUTH_API_BASE_URL;
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 5000);
 
       const response = await fetch(`${apiUrl}/health`, {
-        method: 'GET',
+        method: "GET",
         signal: controller.signal,
       });
 
       clearTimeout(timeoutId);
 
       const success = response.ok;
-      logger.debug(`API preconnect ${success ? 'successful' : 'failed'}`);
+      logger.debug(`API preconnect ${success ? "successful" : "failed"}`);
       return success;
     } catch (error) {
-      logger.warn('API preconnect failed:', error);
+      logger.warn("API preconnect failed:", error);
       return false;
     }
   }

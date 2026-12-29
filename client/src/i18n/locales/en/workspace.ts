@@ -1025,6 +1025,9 @@ const enWorkspace = {
     trashEmpty: "Recycle bin is empty",
     trashRestore: "Restore",
     trashRestored: "Restored from recycle bin",
+    trashDelete: "Delete forever",
+    trashDeleted: "Deleted permanently",
+    confirmPurgeTrash: "Permanently delete this item? This cannot be undone.",
     clearTrash: "Empty recycle bin",
     confirmClearTrash:
       "Permanently delete all items in the recycle bin? This cannot be undone.",

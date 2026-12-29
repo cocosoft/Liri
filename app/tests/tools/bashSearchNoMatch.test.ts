@@ -246,6 +246,23 @@ describe('无管道 + 目标文件存在 ⇒ 同样判「无匹配」', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it('#1894：findstr /s 递归搜索已存在目录 ⇒ 无匹配成立', () => {
+    const recursive = `findstr /s /n /i /c:"maxVisible" "${dir}"`;
+    expect(hasExistingSearchFileTarget(recursive, dir)).toBe(true);
+    expect(
+      isSearchNoMatch({
+        command: recursive,
+        exitCode: 1,
+        stdout: '',
+        stderr: '',
+        hasExistingFileTarget: hasExistingSearchFileTarget(recursive, dir),
+      })
+    ).toBe(true);
+    // 非递归搜索目录仍 fail-closed（grep 不带 -r 不能把目录当有效目标）
+    const nonRecursive = `grep "maxVisible" "${dir}"`;
+    expect(hasExistingSearchFileTarget(nonRecursive, dir)).toBe(false);
+  });
+
   it('文件存在 ⇒ 有"存在"证据 + exit 1 双空 ⇒ 无匹配', () => {
     const exists = hasExistingSearchFileTarget(existing, dir);
     expect(exists).toBe(true);

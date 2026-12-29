@@ -265,6 +265,17 @@ export function hasExistingSearchFileTarget(
   const base = cdDir
     ? resolve(cwd ?? process.cwd(), cdDir)
     : (cwd ?? process.cwd());
+  const recursiveSearch =
+    parsed.first === 'findstr'
+      ? parsed.args.some((arg) => /^\/s$/i.test(arg.replace(/^["']|["']$/g, '')))
+      : parsed.args.some((arg) => {
+          const a = arg.replace(/^["']|["']$/g, '');
+          return (
+            /^-[A-Za-z]*[rR][A-Za-z]*$/.test(a) ||
+            a === '--recursive' ||
+            parsed.first === 'rg'
+          );
+        });
   for (const raw of parsed.args) {
     const quoted = raw.replace(/^["']|["']$/g, '');
     if (!quoted) continue;
@@ -292,7 +303,11 @@ export function hasExistingSearchFileTarget(
     }
     const target = isAbsolute(expanded) ? expanded : resolve(base, expanded);
     try {
-      if (statSync(target).isFile()) return true;
+      const stat = statSync(target);
+      if (stat.isFile()) return true;
+      // #1894：递归检索（findstr /s、grep -r、rg）允许以已存在目录为目标；
+      // 目录存在且命令支持递归 ⇒ 双空 exit 1 是"无匹配"事实，而非路径错误。
+      if (stat.isDirectory() && recursiveSearch) return true;
     } catch {
       // @ignore-catch — 参数不是可读文件 ⇒ 继续看下一个参数（最终返回 false）
     }

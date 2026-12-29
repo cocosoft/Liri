@@ -155,6 +155,12 @@ export default function OfficeCalendarPage() {
 
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
+  /** #686：搜索输入防抖 300ms */
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearchQuery(searchQuery), 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const [showAddDialog, setShowAddDialog] = useState(false);
@@ -446,11 +452,23 @@ export default function OfficeCalendarPage() {
   const unifiedEvents = useMemo((): UnifiedCalendarEvent[] => {
     if (!mergedCalendar) return [];
     const events: UnifiedCalendarEvent[] = [];
+    const query = debouncedSearchQuery.trim().toLowerCase();
+    const matches = (...fields: Array<string | undefined>): boolean =>
+      !query ||
+      fields.some(
+        (field) =>
+          typeof field === "string" && field.toLowerCase().includes(query),
+      );
 
     // 手动日程
     for (const ev of mergedCalendar.data.calendarEvents ?? []) {
       if (!visibleSources.manual) continue;
       if (statusFilter !== "all" && ev.status !== statusFilter) continue;
+      if (
+        !matches(ev.summary, ev.description, ev.location, ev.tags?.join(" "))
+      ) {
+        continue;
+      }
       const dateStr = localDateOf(ev.start);
       const timeStr = localTimeOf(ev.start);
       events.push({
@@ -475,6 +493,9 @@ export default function OfficeCalendarPage() {
     // Cron 定时任务
     for (const cron of mergedCalendar.data.cronEvents ?? []) {
       if (!visibleSources.cron) continue;
+      if (!matches(cron.name, cron.schedule, cron.cronExpression)) {
+        continue;
+      }
       for (const occ of cron.occurrences) {
         events.push({
           date: occ.date,
@@ -497,6 +518,7 @@ export default function OfficeCalendarPage() {
     // AI 日程
     for (const ai of mergedCalendar.data.aiSchedules ?? []) {
       if (!visibleSources.ai) continue;
+      if (!matches(ai.summary, ai.conversationSnippet)) continue;
       events.push({
         date: ai.date,
         time: ai.time,
@@ -514,7 +536,7 @@ export default function OfficeCalendarPage() {
     }
 
     return events;
-  }, [mergedCalendar, visibleSources, statusFilter, t]);
+  }, [mergedCalendar, visibleSources, statusFilter, t, debouncedSearchQuery]);
 
   async function handleSaveEvent(data: CalendarAddFormData): Promise<boolean> {
     setError(null);
@@ -1177,13 +1199,28 @@ export default function OfficeCalendarPage() {
               🔄 {t("office.calRefresh", "刷新")}
             </button>
           </div>
-          <div className="px-2 pb-2">
+          <div className="px-2 pb-2 flex items-center gap-1">
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t("office.calSearchPlaceholder", "搜索日程...")}
+              data-testid="calendar-search-input"
               className="w-full border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1.5 text-xs bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setDebouncedSearchQuery("");
+                }}
+                data-testid="calendar-search-clear"
+                title={t("office.calSearchClear", "清空搜索")}
+                className="shrink-0 rounded px-1.5 py-1 text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+              >
+                ×
+              </button>
+            )}
           </div>
 
           {/* 筛选图例 */}
@@ -1431,6 +1468,17 @@ export default function OfficeCalendarPage() {
               </button>
             </div>
           )}
+
+          {mergedCalendar &&
+            debouncedSearchQuery.trim() &&
+            unifiedEvents.length === 0 && (
+              <div
+                data-testid="calendar-search-empty"
+                className="mx-4 mt-3 rounded-lg border border-gray-200 p-3 text-center text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400"
+              >
+                {t("office.calSearchNoMatch", "无匹配日程")}
+              </div>
+            )}
 
           {showAddDialog && (
             <CalendarAddDialog

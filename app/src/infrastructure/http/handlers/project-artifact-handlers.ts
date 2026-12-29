@@ -720,9 +720,20 @@ export async function handleGetProjectHistory(
       `http://${req.headers.host || LOCAL_SERVICE_HOST}`
     );
     const since = url.searchParams.get('since') || undefined;
+    const limitRaw = url.searchParams.get('limit');
+    let limit: number | undefined;
+    if (limitRaw !== null && limitRaw !== '') {
+      const parsed = Number(limitRaw);
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        span?.setStatus({ code: SpanStatusCode.OK });
+        json(res, 400, { error: 'limit 必须是正整数' });
+        return;
+      }
+      limit = Math.floor(parsed);
+    }
     const groups = await (
       await getCoreAPI().getProjectOpsPort()
-    ).getProjectHistory(projectId, since);
+    ).getProjectHistory(projectId, since, limit);
     span?.setStatus({ code: SpanStatusCode.OK });
     json(res, 200, groups);
   } catch (e) {

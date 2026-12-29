@@ -1,11 +1,15 @@
-﻿/**
+/**
  * 路径验证增强
  * 提供细粒度路径权限控制
  */
 
 import { homedir } from 'os';
 import { isAbsolute, resolve, dirname } from 'path';
-import { resolveProjectRoot } from '@openliri/infra/environment';
+import {
+  canonicalizeWorkspacePath,
+  isPathWithin,
+  resolveProjectRoot,
+} from '@openliri/infra/environment';
 import {
   PathValidationRule,
   ValidationResult,
@@ -73,10 +77,13 @@ export class PathValidator {
 
   constructor(config?: PathValidationConfig) {
     if (config) {
+      // #path-root：允许/拒绝根统一 realpath 规范化，防符号链接/junction 逃逸
       this.allowedPaths = config.allowedPaths.map((p) =>
-        resolve(expandTilde(p))
+        canonicalizeWorkspacePath(resolve(expandTilde(p)))
       );
-      this.deniedPaths = config.deniedPaths.map((p) => resolve(expandTilde(p)));
+      this.deniedPaths = config.deniedPaths.map((p) =>
+        canonicalizeWorkspacePath(resolve(expandTilde(p)))
+      );
     }
   }
 
@@ -89,19 +96,23 @@ export class PathValidator {
     const absolutePath = isAbsolute(expandedPath)
       ? resolve(expandedPath)
       : resolve(resolveProjectRoot(), expandedPath);
+    const canonicalPath = canonicalizeWorkspacePath(absolutePath);
 
     if (
       (operation === 'write' || operation === 'delete') &&
-      isWriteProtected(absolutePath)
+      (isWriteProtected(canonicalPath) ||
+        isWriteProtected(absolutePath))
     ) {
       return {
         allowed: false,
-        reason: getWriteProtectionReason(absolutePath),
+        reason:
+          getWriteProtectionReason(canonicalPath) ||
+          getWriteProtectionReason(absolutePath),
       };
     }
 
     for (const deniedPath of this.deniedPaths) {
-      if (absolutePath.startsWith(deniedPath)) {
+      if (isPathWithin(deniedPath, canonicalPath)) {
         return {
           allowed: false,
           reason: `Path '${path}' is in denied list`,
@@ -109,15 +120,15 @@ export class PathValidator {
       }
     }
 
-    if (operation === 'delete' && isDangerousRemovalPath(absolutePath)) {
+    if (operation === 'delete' && isDangerousRemovalPath(canonicalPath)) {
       return {
         allowed: false,
-        reason: `Dangerous removal operation on critical path: '${absolutePath}'`,
+        reason: `Dangerous removal operation on critical path: '${canonicalPath}'`,
       };
     }
 
     for (const rule of this.rules) {
-      if (this.matches(absolutePath, rule.pattern)) {
+      if (this.matches(canonicalPath, rule.pattern)) {
         const allowed =
           operation === 'read'
             ? rule.allowRead
@@ -138,7 +149,7 @@ export class PathValidator {
     }
 
     const isInAllowedPath = this.allowedPaths.some((allowedPath) =>
-      absolutePath.startsWith(allowedPath)
+      isPathWithin(allowedPath, canonicalPath)
     );
 
     if (isInAllowedPath) {
@@ -169,6 +180,12 @@ export class PathValidator {
 
   private matches(path: string, pattern: string | RegExp): boolean {
     if (typeof pattern === 'string') {
+      if (isAbsolute(pattern)) {
+        const canonicalPattern = canonicalizeWorkspacePath(
+          expandTilde(pattern)
+        );
+        return isPathWithin(canonicalPattern, path);
+      }
       return path.startsWith(pattern) || path === pattern;
     }
     return pattern.test(path);

@@ -177,7 +177,7 @@ export interface AgentRunFactsPort {
   hasLiveRunsForSession(sessionId: string): boolean;
   liveCount(): number;
   recentCount(): number;
-  view(agentId: string): AgentRunView | undefined;
+  view(agentId: string, ownerKey?: string): AgentRunView | undefined;
   viewActive(agentId: string): AgentRunView | undefined;
   listActive(ownerKey?: string): AgentRunView[];
   ownerSessionId(agentId: string): string | undefined;
@@ -551,10 +551,12 @@ export class AgentRunLedger implements AgentRunLedgerPort {
     return this.active.get(agentId)?.sessionId;
   }
 
-  /** 活跃 → 归因表的查询投影（结算后仍可作答，O2-4） */
-  view(agentId: string): AgentRunView | undefined {
+  /** 活跃 → 归因表的查询投影（结算后仍可作答，O2-4；#2022 传 ownerKey 时做租户作用域校验） */
+  view(agentId: string, ownerKey?: string): AgentRunView | undefined {
     const agent = this.active.get(agentId) ?? this.recent.get(agentId);
-    return agent ? AgentRunLedger.toView(agent) : undefined;
+    if (!agent) return undefined;
+    if (ownerKey !== undefined && agent.ownerKey !== ownerKey) return undefined;
+    return AgentRunLedger.toView(agent);
   }
 
   /** 活跃条目列表（每项为新建投影对象；传 ownerKey 时仅返回该身份归属项） */

@@ -253,10 +253,10 @@ export function createSandboxOpsFacade(): () => Promise<
 export function createGitContextSnapshotFacade(): () => Promise<{
   isGitRepo: boolean;
   status: {
-    branch: string;
-    mainBranch: string;
-    status: string;
-    recentCommits: string;
+    branch: string | null;
+    mainBranch: string | null;
+    status: string | null;
+    recentCommits: string | null;
     userName: string | null;
   } | null;
 }> {

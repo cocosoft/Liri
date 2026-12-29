@@ -253,9 +253,9 @@ describe('视觉能力域边界（R49）', () => {
     expect(read('client/src/i18n/locales/zh/workspace.ts')).toContain(
       'batchAnalysisDone'
     );
-    expect(read('client/src/i18n/locales/en/workspace.ts')).toContain(
-      'batchAnalysisDone'
-    );
+    expect(
+      read('client/src/i18n/locales/en/workspace-media.ts')
+    ).toContain('batchAnalysisDone');
   });
 
   it('computer_use 截图分析结果走专用视觉卡片（其他动作不受影响）', () => {

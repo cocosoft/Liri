@@ -46,7 +46,7 @@
  */
 
 import { execFile } from 'node:child_process';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
@@ -64,6 +64,7 @@ import type {
   WinSandboxRunResult,
   WindowsSandboxCapability,
 } from '@openliri/sandbox';
+import { collectProjectDescendantPaths } from './windowsIntegrityScan';
 import {
   addGrantOwner,
   getCurrentIntegrityOwnerToken,
@@ -1393,46 +1394,6 @@ export interface WindowsIntegrityPosture {
   unreadable: string[];
 }
 
-const DESCENDANT_SCAN_SKIP = new Set([
-  'node_modules',
-  '.git',
-  'dist',
-  'target',
-  '.trae',
-  '.agents',
-  'build',
-  'coverage',
-]);
-
-/** #1852：收集项目根下待检查的子孙对象（跳过依赖/构建/VCS 大目录，限 5000 条） */
-function collectProjectDescendantPaths(projectRoot: string): string[] {
-  const out: string[] = [];
-  const walk = (dir: string): void => {
-    if (out.length >= 5000) return;
-    let entries: import('node:fs').Dirent[];
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      // @ignore-catch 目录不可读/已消失 ⇒ 跳过该项，继续诊断其余子项
-      return;
-    }
-    for (const entry of entries) {
-      if (out.length >= 5000) return;
-      if (entry.isSymbolicLink()) continue;
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (DESCENDANT_SCAN_SKIP.has(entry.name)) continue;
-        out.push(full);
-        walk(full);
-      } else if (entry.isFile()) {
-        out.push(full);
-      }
-    }
-  };
-  walk(projectRoot);
-  return out;
-}
-
 export async function inspectWindowsIntegrityPosture(
   deps: {
     runIcacls?: IcaclsRunner;
@@ -1525,6 +1486,7 @@ export async function healWindowsIntegrityPosture(
     platform?: NodeJS.Platform;
     includeProjectRoot?: boolean;
     scanProjectDescendants?: boolean;
+    resolveUserSid?: UserSidResolver;
   } = {}
 ): Promise<WindowsIntegrityHealResult> {
   const platform = deps.platform ?? process.platform;
@@ -1587,9 +1549,28 @@ export async function healWindowsIntegrityPosture(
           });
           continue;
         }
-        const childResult = await run(
+        let childResult = await run(
           buildIntegrityLevelArgs(low.path, 'Medium')
         );
+        if (!childResult.ok) {
+          // 既有残留文件的 ACL 常不含 WRITE_OWNER ⇒ 直接改标签会 Access denied；
+          // 临时补 (WO) 后重试，成功/失败都撤掉临时 ACE（#1852）。
+          const sid = await (deps.resolveUserSid ?? defaultUserSidResolver)();
+          if (sid) {
+            const granted = await run(buildWriteOwnerArgs(low.path, sid));
+            if (granted.ok) {
+              try {
+                childResult = await run(
+                  buildIntegrityLevelArgs(low.path, 'Medium')
+                );
+              } finally {
+                await run(buildRemoveWriteOwnerArgs(low.path, sid));
+              }
+            } else {
+              childResult = granted;
+            }
+          }
+        }
         if (!childResult.ok) {
           failures.push({
             path: low.path,

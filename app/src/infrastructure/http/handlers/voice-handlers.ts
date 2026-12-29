@@ -1762,9 +1762,40 @@ export async function handleSetDefaultPersona(
       await import('@openliri/service/services/voice/services/ttsPersonaManager');
 
     const body = await readRequestBody(req);
-    const { setDefault } = JSON.parse(body);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body || '{}');
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'invalid JSON body' } }));
+      return;
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({ error: { message: 'JSON body must be an object' } })
+      );
+      return;
+    }
+    const setDefault = (parsed as Record<string, unknown>).setDefault;
+    if (typeof setDefault !== 'boolean') {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: { message: 'setDefault 必须为布尔值' },
+        })
+      );
+      return;
+    }
+    const existing = TTSPersonaManager.get(personaId);
+    if (!existing) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({ error: { message: `人设 "${personaId}" 不存在` } })
+      );
+      return;
+    }
     // setDefault: true 设为默认，false 取消默认
-
     if (setDefault === false) {
       TTSPersonaManager.setDefault(null);
     } else {
@@ -1849,6 +1880,17 @@ export async function handleUnbindPersona(
     const { TTSPersonaManager } =
       await import('@openliri/service/services/voice/services/ttsPersonaManager');
 
+    // #2032：仅当 Agent 当前确实绑定的是请求的 personaId 才解除
+    const bound = TTSPersonaManager.getPersonaForAgent(agentId);
+    if (!bound || bound.id !== personaId) {
+      res.writeHead(409, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: { message: `Agent "${agentId}" 未绑定人设 "${personaId}"` },
+        })
+      );
+      return;
+    }
     TTSPersonaManager.unbindFromAgent(agentId);
 
     res.writeHead(200, { 'Content-Type': 'application/json' });

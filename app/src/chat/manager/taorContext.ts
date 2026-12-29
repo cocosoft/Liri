@@ -178,6 +178,13 @@ export interface TaorContextDeps {
     requestId?: number,
     model?: string
   ) => void;
+  /**
+   * P0-2（#1817 补线，2026-12-29）：模型主动压缩钩子（宿主装配；未提供 ⇒ 不启用）。
+   * 返回压缩后的消息数组；未请求 / 未生效 ⇒ null。
+   */
+  maybeRunModelRequestedCompaction?: (
+    messages: ChatMessage[]
+  ) => Promise<ChatMessage[] | null>;
 }
 
 /** 构建 TAORLoopDeps 上下文（批次4：sendMessage 路径）。 */
@@ -435,6 +442,12 @@ export function buildTAORContext(
       ? {
           ensureDurabilityBarrier: (sid: string, boundary: string) =>
             deps.ensureDurabilityBarrier!(sid, boundary),
+        }
+      : {}),
+    // P0-2（#1817 补线，2026-12-29）：模型主动压缩钩子（宿主未装配 ⇒ 不注入，行为不变）
+    ...(deps.maybeRunModelRequestedCompaction
+      ? {
+          maybeCompactModelRequested: deps.maybeRunModelRequestedCompaction,
         }
       : {}),
   };

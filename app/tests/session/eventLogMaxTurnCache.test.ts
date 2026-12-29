@@ -70,4 +70,21 @@ describe('P10：getMaxTurn 缓存随写入前进', () => {
     );
     expect(await store.getMaxTurn()).toBe(2);
   });
+
+  it('非 turn 事件携带更大的 data.turn 不推进 maxTurn 缓存（如 context/meter 的 tool 轮号）', async () => {
+    const store = makeStore('max-turn-non-turn-event');
+    await store.append(ev(0, 'turn/start', { turn: 1 }));
+    expect(await store.getMaxTurn()).toBe(1);
+
+    // 2026-12-29：context/meter 的 data.turn 是工具轮序号（1..N），与 turn/start|end 的回合号不同物
+    await store.append(
+      ev(0, 'context/meter', { turn: 3, text: '[METER] turn 3' })
+    );
+    expect(await store.getMaxTurn()).toBe(1);
+
+    await store.append(
+      ev(0, 'request/start', { turn: 5, model: 'test', reason: 'chat' })
+    );
+    expect(await store.getMaxTurn()).toBe(1);
+  });
 });

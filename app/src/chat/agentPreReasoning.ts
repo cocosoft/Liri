@@ -21,14 +21,10 @@ import { STATUS_TYPE } from '@shared/types';
 import type { ChatMessage } from '@modules/ai';
 import { configManager } from '@openliri/infra/config';
 import { isContextMeterEnabled } from '@openliri/infra/config/contextMeterSetting';
-import { isModelCompactionEnabled } from '@openliri/infra/config/modelCompactionSetting';
 import { resolveContextWindow } from '@openliri/infra/utils/ContextWindowResolver';
 import { compactionOrchestrator } from '@modules/context';
-import { takeModelCompactionRequest } from '@modules/compaction';
-import {
-  commitCompactionToSession,
-  type CompactionCommitHost,
-} from './orchestrator/compactionCommit.js';
+import type { CompactionCommitHost } from './orchestrator/compactionCommit.js';
+import { runModelRequestedCompaction } from './modelRequestedCompaction.js';
 import { getMemoryPressureMonitor } from '@openliri/infra/monitoring';
 import { EXTERNAL_FETCH_TOOLS } from '@modules/query';
 import { getLogger } from '@openliri/infra/monitoring';
@@ -334,121 +330,26 @@ async function maybeInjectTurnMeter(
 async function maybeRunModelRequestedCompaction(
   deps: AgentPreReasoningDeps
 ): Promise<void> {
-  if (!isModelCompactionEnabled()) return;
-  const commitHost = deps.compactionCommitHost;
-  const session = deps.session;
-  if (!commitHost || !session) return;
-  const request = takeModelCompactionRequest(deps.sessionId);
-  if (!request) return;
-  try {
-    if (deps.flushPendingPersists) {
-      await deps.flushPendingPersists();
-    }
-  } catch {
-    // @ignore-catch — flush 失败仍尝试用当前 session.messages（CS03）
-  }
-  const model =
-    typeof deps.options?.model === 'string'
-      ? deps.options.model
-      : typeof session.metadata?.model === 'string'
-        ? session.metadata.model
-        : '';
-  const sessionMessages = (session.messages ?? []) as unknown as ChatMessage[];
-  if (sessionMessages.length === 0) return;
-  const rawInputTokens =
-    finiteNonNegative(
-      deps.estimateMessagesTokens(
-        session.messages as unknown as Record<string, unknown>[]
-      )
-    ) ?? 0;
-  const windowTokens =
-    finiteNonNegative(resolveContextWindow(model).tokens) ?? 0;
-
-  let applied = false;
-  try {
-    applied = await compactionOrchestrator.compactSessionInBackground(
-      () => session.messages as unknown as ChatMessage[],
-      (messages) => {
-        session.messages = messages as unknown as ChatSession['messages'];
-      },
-      {
-        model,
-        sessionId: session.id,
-        ...(request.focus ? { focus: request.focus } : {}),
-      },
-      {
-        preEvaluated: {
-          decision: 'trigger',
-          rawInputTokens,
-          uncalibratedTotal: rawInputTokens,
-          calibratedTotal: rawInputTokens,
-          estimateLowerBound: false,
-          maxTokens: windowTokens,
-          ratio: windowTokens > 0 ? rawInputTokens / windowTokens : 0,
-          reason: 'model_requested',
-        },
-        ...(request.summary !== undefined
-          ? { modelSummary: request.summary }
-          : {}),
-        commit: async (before, after, envelope) => {
-          const res = await commitCompactionToSession({
-            host: commitHost,
-            session,
-            beforeMessages: before,
-            afterMessages: after,
-            summaryEnvelope: envelope,
-            requestedBy: 'model',
-          });
-          return res.committed;
-        },
-      }
-    );
-  } catch (err) {
-    logger.warn('reactToolLoop:model_compaction_exception', {
-      sessionId: deps.sessionId,
-      error: err instanceof Error ? err.message : String(err),
-    });
-    applied = false;
-  }
-
-  if (applied) {
-    // 同步请求侧消息（模型摘要压缩把非 system 历史折叠为一条摘要消息）
-    const compacted = session.messages as unknown as Array<{
-      role?: unknown;
-      content?: unknown;
-    }>;
-    deps.loopState.messages = compacted.map((m) => ({
-      role: typeof m.role === 'string' ? m.role : 'user',
-      content: m.content ?? '',
-    }));
-    logger.info('reactToolLoop:model_compaction_applied', {
-      sessionId: deps.sessionId,
-      model,
-      messageCount: compacted.length,
-    });
-    return;
-  }
-
-  // 未生效（未缩减 / 压缩锁占用 / 反抖动冷却）：写 failed 事件如实留痕，不阻断循环
-  try {
-    await deps.appendStreamEvent?.(deps.sessionId, {
-      type: 'context/compaction',
-      schemaVersion: 1,
-      seq: 0,
-      time: Date.now(),
-      sessionId: deps.sessionId,
-      data: {
-        phase: 'failed',
-        requestedBy: 'model',
-        reason: 'no_effect',
-        message:
-          '模型请求的上下文压缩未生效（摘要未缩减上下文 / 压缩锁占用 / 反抖动冷却）',
-        beforeTokens: rawInputTokens,
-      },
-    });
-  } catch {
-    // @ignore-catch — 失败事件落盘失败不阻断工具循环（CS03）
-  }
+  const applied = await runModelRequestedCompaction({
+    sessionId: deps.sessionId,
+    session: deps.session,
+    model:
+      typeof deps.options?.model === 'string' ? deps.options.model : undefined,
+    estimateMessagesTokens: deps.estimateMessagesTokens,
+    compactionCommitHost: deps.compactionCommitHost,
+    appendStreamEvent: deps.appendStreamEvent,
+    flushPendingPersists: deps.flushPendingPersists,
+  });
+  if (!applied) return;
+  // 同步请求侧消息（模型摘要压缩把非 system 历史折叠为一条摘要消息）
+  const compacted = deps.session.messages as unknown as Array<{
+    role?: unknown;
+    content?: unknown;
+  }>;
+  deps.loopState.messages = compacted.map((m) => ({
+    role: typeof m.role === 'string' ? m.role : 'user',
+    content: m.content ?? '',
+  }));
 }
 
 /**

@@ -690,8 +690,12 @@ if (compareAblationPaths.length > 0) {
     }
   }
   const matrixResult = buildAblationMatrix(matrixRuns);
-  const matrixOutDir =
-    argValue('out') ?? resolve(repoRoot, 'dev_docs', 'evals');
+  // 2026-12-29：相对 --out 先按 cwd 解析为绝对路径 —— Bun(Windows) 对含 `..` 的相对路径
+  // 调 `mkdirSync(..., {recursive:true})` 在目录已存在时仍抛 EEXIST ⇒ 第二次写矩阵失败。
+  const rawMatrixOut = argValue('out');
+  const matrixOutDir = rawMatrixOut
+    ? resolve(process.cwd(), rawMatrixOut)
+    : resolve(repoRoot, 'dev_docs', 'evals');
   mkdirSync(matrixOutDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const matrixMdPath = join(matrixOutDir, `ablation-matrix-${stamp}.md`);
@@ -740,7 +744,12 @@ if (process.argv.includes('--list-benchmark-tasks')) {
   process.exit(0);
 }
 
-const outDir = argValue('out') ?? resolve(repoRoot, 'dev_docs', 'evals');
+// 2026-12-29：相对 --out 先按 cwd 解析为绝对路径（同 matrixOutDir：避免 Bun Windows 下
+// 含 `..` 的相对路径 `mkdirSync` 已存在仍 EEXIST，导致第二次评测写报告失败）。
+const rawOutDir = argValue('out');
+const outDir = rawOutDir
+  ? resolve(process.cwd(), rawOutDir)
+  : resolve(repoRoot, 'dev_docs', 'evals');
 
 if (!model) {
   err(

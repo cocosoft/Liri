@@ -41,6 +41,8 @@ import { dispatchAuthAccessRoutes } from './routes/auth-access-routes';
 import { dispatchLlamaRoutes } from './routes/llama-routes';
 import { dispatchSystemRoutes } from './routes/system-routes';
 import { dispatchGoalRoutes } from './routes/goal-routes';
+// 2026-12-29：消融评测报告只读接口（P2-1 / #1821 报告面）
+import { dispatchEvalRoutes } from './routes/evals-routes';
 // D1（2026-11-14）：外部事件入站（默认关；未启用 ⇒ 503）
 // P3-1（2026-09-29）：A2A 对外发现（ACP 对内 / A2A 对外）—— 默认关闭
 import { dispatchA2ARoutes } from './routes/a2a-routes';
@@ -178,6 +180,7 @@ export async function dispatchRoute(
   // M-6 接线（2026-09-22）：长程任务目标入口（`/v1/goals`）
   if (await dispatchGoalRoutes(req, res, url, broadcastEvent, handlerCtx))
     return true;
+  if (await dispatchEvalRoutes(req, res, url)) return true;
   // D1（2026-11-14）：外部事件入口（`/v1/events/external`；未启用 ⇒ 503）
   if (
     await dispatchExternalEventRoutes({

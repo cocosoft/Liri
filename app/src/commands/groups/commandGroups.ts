@@ -259,7 +259,10 @@ export function getVisibleTopLevelNames(): Set<string> {
 
 /** 该命令是否应出现在 `/help` 与补全里 */
 export function isVisibleTopLevel(name: string): boolean {
-  return name in COMMAND_GROUPS || KEEP_TOP_LEVEL.includes(name);
+  return (
+    Object.prototype.hasOwnProperty.call(COMMAND_GROUPS, name) ||
+    KEEP_TOP_LEVEL.includes(name)
+  );
 }
 
 /**
@@ -272,12 +275,17 @@ export function resolveGroupDelegation(
   parentName: string,
   args: string
 ): { name: string; args: string } | undefined {
+  if (!Object.prototype.hasOwnProperty.call(COMMAND_GROUPS, parentName)) {
+    return undefined;
+  }
   const group = COMMAND_GROUPS[parentName];
-  if (!group) return undefined;
   const trimmed = (args ?? '').trim();
   if (!trimmed) return undefined;
   const [sub, ...rest] = trimmed.split(/\s+/);
-  const target = sub ? group.subcommands[sub] : undefined;
+  const target =
+    sub && Object.prototype.hasOwnProperty.call(group.subcommands, sub)
+      ? group.subcommands[sub]
+      : undefined;
   if (!target) return undefined;
   return { name: target, args: rest.join(' ') };
 }

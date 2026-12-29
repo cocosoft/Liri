@@ -29,24 +29,24 @@ describe('isExpectedNonzeroExit：检查/测试类命令的非零退出', () => 
   };
 
   it('#1893：git merge-base --is-ancestor 退出码 1 是有效事实结果', () => {
-  expect(
-    isExpectedNonzeroExit({
-      command: 'git merge-base --is-ancestor 20c351d00 origin/main',
-      exitCode: 1,
-    })
-  ).toBe(true);
-  expect(
-    isExpectedNonzeroExit({
-      command: 'git merge-base --is-ancestor no-such-sha origin/main',
-      exitCode: 128,
-    })
-  ).toBe(false);
-  expect(
-    isExpectedNonzeroExit({ command: 'git status', exitCode: 1 })
-  ).toBe(false);
-});
+    expect(
+      isExpectedNonzeroExit({
+        command: 'git merge-base --is-ancestor 20c351d00 origin/main',
+        exitCode: 1,
+      })
+    ).toBe(true);
+    expect(
+      isExpectedNonzeroExit({
+        command: 'git merge-base --is-ancestor no-such-sha origin/main',
+        exitCode: 128,
+      })
+    ).toBe(false);
+    expect(isExpectedNonzeroExit({ command: 'git status', exitCode: 1 })).toBe(
+      false
+    );
+  });
 
-it('类型检查：npx / bunx / 本地 node_modules 三种形态', () => {
+  it('类型检查：npx / bunx / 本地 node_modules 三种形态', () => {
     yes('npx tsc --noEmit');
     yes('bunx tsc --noEmit');
     yes('.\\node_modules\\.bin\\tsc.cmd --noEmit');
@@ -67,6 +67,15 @@ it('类型检查：npx / bunx / 本地 node_modules 三种形态', () => {
   it('git diff 以退出码表达"有差异"', () => {
     yes('git diff --exit-code');
     yes('git diff --quiet HEAD');
+    yes(
+      'git diff --stat --no-index NUL app/tests/http/p2SessionHardening.test.ts'
+    );
+    expect(
+      isExpectedNonzeroExit({
+        command: 'git diff --no-index missing-a missing-b',
+        exitCode: 2,
+      })
+    ).toBe(false);
   });
 
   it('复合命令按段检查（真机 powershell 包裹形态）', () => {
@@ -290,6 +299,13 @@ describe('isEnvironmentProbeFailure：模块导入探测（2026-11-28 补）', (
   it('POSIX 路径探测 test -e/-f/-d ⇒ 环境层', () => {
     yes('test -e node_modules/sharp');
     yes('test -d output');
+  });
+
+  it('#1905：pip show 包未安装 ⇒ 环境层', () => {
+    yes('pip show docx2pdf');
+    yes('python -m pip show docx2pdf');
+    yes('py -m pip show docx2pdf');
+    no('pip show docx2pdf', 0);
   });
 
   it('多个模块探测用 & 串联（真机形态）⇒ 环境层', () => {

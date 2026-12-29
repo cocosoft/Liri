@@ -13,7 +13,7 @@
  *  6. **③ 权限策略**：仅非破坏性工具（`sideEffect==='none'`）；越界/未声明 ⇒ **执行前拒绝**。
  */
 import { describe, expect, it } from 'bun:test';
-import { WorkflowEngine } from '@openliri/workflow';
+import { WorkflowEngine, type WorkflowRunEndInfo } from '@openliri/workflow';
 import {
   WorkflowTemplateProvider,
   WORKFLOW_TEMPLATE_PROVIDER_ID,
@@ -329,6 +329,141 @@ describe('WorkflowTemplateProvider：③ 权限策略（仅非破坏性工具）
     expect(result.stopReason).toBe('error');
     expect(result.completedSteps).toEqual([]);
     expect(result.error).toContain('mcp__fs__write_file');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('`else` 分支的副作用工具同样在执行前整模板拒绝', async () => {
+    const { calls, exec } = makeExecutor();
+    const provider = new WorkflowTemplateProvider(
+      () => [
+        template('else-write', [
+          step('check', 'read:only'),
+          step('branch', 'read:only', {
+            dependsOn: ['check'],
+            when: {
+              ref: 'steps.check.output.ok',
+              op: 'equals',
+              value: false,
+            },
+            else: { tool: 'write:local' },
+          }),
+        ]),
+      ],
+      exec,
+      resolve
+    );
+
+    const result = await provider.execute(provider.listWorkflows()[0], {});
+
+    expect(result.stopReason).toBe('error');
+    expect(result.completedSteps).toEqual([]);
+    expect(result.error).toContain('write:local');
+    expect(result.error).toContain('allowSideEffects=none');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('`else.kind=agent` 按有效工具 `agent` 纳入权限预检', async () => {
+    const { calls, exec } = makeExecutor();
+    const provider = new WorkflowTemplateProvider(
+      () => [
+        template('else-agent', [
+          step('check', 'read:only'),
+          step('branch', 'read:only', {
+            dependsOn: ['check'],
+            when: {
+              ref: 'steps.check.output.ok',
+              op: 'equals',
+              value: false,
+            },
+            else: { tool: 'agent', kind: 'agent' },
+          }),
+        ]),
+      ],
+      exec,
+      (tool) =>
+        tool === 'read:only'
+          ? 'none'
+          : tool === 'agent'
+            ? 'external'
+            : undefined
+    );
+
+    const result = await provider.execute(provider.listWorkflows()[0], {});
+
+    expect(result.stopReason).toBe('error');
+    expect(result.completedSteps).toEqual([]);
+    expect(result.error).toContain('agent');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('评估器 kind 映射后的有效工具同样纳入权限预检', async () => {
+    const effects: Record<string, 'none' | 'local' | 'external'> = {
+      'read:only': 'none',
+      agent: 'external',
+      kanban: 'local',
+    };
+    const resolveWithKind = (tool: string) => effects[tool];
+    for (const spec of [
+      {
+        name: 'evaluate-kind',
+        extra: {
+          evaluate: { tool: 'read:only', kind: 'agent' as const },
+        },
+      },
+      {
+        name: 'loop-kind',
+        extra: {
+          loop: {
+            maxIterations: 2,
+            criteria: ['x'],
+            evaluator: { tool: 'read:only', kind: 'team_task' as const },
+          },
+        },
+      },
+    ]) {
+      const { calls, exec } = makeExecutor();
+      const provider = new WorkflowTemplateProvider(
+        () => [template(spec.name, [step('a', 'read:only', spec.extra)])],
+        exec,
+        resolveWithKind
+      );
+      const engine = new WorkflowEngine();
+      engine.registerProvider(provider);
+
+      const result = await engine.execute(templateWorkflowName(spec.name), {});
+
+      expect(result.stopReason).toBe('error');
+      expect(result.completedSteps).toEqual([]);
+      expect(result.error).toContain(
+        spec.name === 'evaluate-kind' ? 'agent' : 'kanban'
+      );
+      expect(calls).toHaveLength(0);
+    }
+  });
+
+  it('运行前权限预检拒绝不被归因到首个步骤', async () => {
+    const { calls, exec } = makeExecutor();
+    const provider = new WorkflowTemplateProvider(
+      () => [template('deny-attribution', [step('a', 'write:local')])],
+      exec,
+      resolve
+    );
+    const engine = new WorkflowEngine();
+    engine.registerProvider(provider);
+    const seen: WorkflowRunEndInfo[] = [];
+
+    const result = await engine.execute(
+      templateWorkflowName('deny-attribution'),
+      {},
+      { observer: { onRunEnd: (info) => seen.push(info) } }
+    );
+
+    expect(result.stopReason).toBe('error');
+    expect(result.completedSteps).toEqual([]);
+    expect(result.failedSteps).toEqual([]);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.failedStep).toBeUndefined();
+    expect(seen[0]?.rootCauseCandidates).toBeUndefined();
     expect(calls).toHaveLength(0);
   });
 });

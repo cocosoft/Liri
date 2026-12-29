@@ -144,6 +144,32 @@ describe('P1：工作区根列表（resolveRoots）', () => {
     ]);
   });
 
+  it('大小写归一只作用于 Windows 路径；POSIX 不同大小写根均保留（#1882）', () => {
+    const original = process.platform;
+    try {
+      Object.defineProperty(process, 'platform', {
+        value: 'linux',
+        configurable: true,
+      });
+      expect(mergeWorkspaceRoots('/Work/A', ['/work/a', '/Work/A'])).toEqual([
+        '/Work/A',
+        '/work/a',
+      ]);
+      Object.defineProperty(process, 'platform', {
+        value: 'win32',
+        configurable: true,
+      });
+      expect(
+        mergeWorkspaceRoots('C:\\Work\\A', ['c:\\work\\a', 'C:\\Work\\A'])
+      ).toEqual(['C:\\Work\\A']);
+    } finally {
+      Object.defineProperty(process, 'platform', {
+        value: original,
+        configurable: true,
+      });
+    }
+  });
+
   it('脏值（非字符串 / 空串 / 空白）被过滤；无主根 ⇒ 只剩追加根', () => {
     expect(
       mergeWorkspaceRoots(undefined, [SECOND, '', '   ', 42, null])

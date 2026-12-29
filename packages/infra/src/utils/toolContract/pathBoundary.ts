@@ -36,7 +36,15 @@
  *   ② 会话显式声明 `metadata.workspaceStrict === true`（AlwaysOn 隔离轮）——
  *      其余普通会话零行为变更。
  */
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'path';
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from 'path';
 import { realpathSync } from 'node:fs';
 import { PATH_ARG_KEYS } from './pathArgs';
 
@@ -82,7 +90,11 @@ function defaultRealPath(target: string): string {
 /** 是否位于 root 之外（与既有词法判定同口径） */
 function isOutside(root: string, target: string): boolean {
   const rel = relative(root, target);
-  return rel !== '' && (rel.startsWith('..') || isAbsolute(rel));
+  // 只认「..」整段或「../」前缀：`..cache` / `...file` 是工作区内合法名称
+  return (
+    rel !== '' &&
+    (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))
+  );
 }
 
 /**

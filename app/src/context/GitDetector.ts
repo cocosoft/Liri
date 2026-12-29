@@ -100,6 +100,17 @@ async function detectGitInfo(cwd: string): Promise<GitInfo> {
     return { branch: null, status: null, isGit: false, root: null };
   }
 
+  // 2026-12-30（issue #1883）：`.git` 存在不等于 git 认它是工作树
+  // （伪造文件 / 损坏仓库 / safe.directory 阻断）；先让 git 自证再继续。
+  const verify = await execFileNoThrow(
+    'git',
+    ['rev-parse', '--is-inside-work-tree'],
+    { cwd: root }
+  );
+  if (verify?.stdout.trim() !== 'true') {
+    return { branch: null, status: null, isGit: false, root: null };
+  }
+
   let branch: string | null = null;
   try {
     const result = await execFileNoThrow(
@@ -120,11 +131,14 @@ async function detectGitInfo(cwd: string): Promise<GitInfo> {
     const result = await execFileNoThrow('git', ['status', '--short'], {
       cwd: root,
     });
-    const raw = result?.stdout || '';
-    status =
-      raw.length > MAX_STATUS_CHARS
-        ? raw.substring(0, MAX_STATUS_CHARS) + '\n...(truncated)'
-        : raw || '(clean)';
+    // 命令失败（result=null）⇒ status 保持 null（未知），不得回落为 clean（CS06）
+    if (result) {
+      const raw = result.stdout || '';
+      status =
+        raw.length > MAX_STATUS_CHARS
+          ? raw.substring(0, MAX_STATUS_CHARS) + '\n...(truncated)'
+          : raw || '(clean)';
+    }
   } catch (err) {
     void handleError(err, {
       module: 'context:GitDetector.ts',

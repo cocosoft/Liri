@@ -350,18 +350,24 @@ export class CommandSemanticsAnalyzer {
   }
 
   getReadOnlyGitCommands(): Record<string, string[]> {
+    // 与 `readOnlyCommands.GIT_READ_ONLY_PATTERN` 同口径：只列结构上只读的子命令；
+    // branch/tag/remote/config 的查询形态由 `isGitReadOnlyCommand` 参数级判定。
     return {
       git: [
         'status',
         'log',
         'diff',
         'show',
-        'branch',
-        'tag',
-        'ls-tree',
+        'rev-parse',
         'rev-list',
-        'stash list',
-        'remote -v',
+        'shortlog',
+        'ls-tree',
+        'ls-files',
+        'cat-file',
+        'describe',
+        'name-rev',
+        'for-each-ref',
+        'blame',
       ],
     };
   }

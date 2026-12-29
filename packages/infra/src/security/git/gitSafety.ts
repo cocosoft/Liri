@@ -78,7 +78,8 @@ export type GitSafetyIssueType =
   | 'network-operation'
   | 'unknown-subcommand'
   | 'denied-subcommand'
-  | 'explicit-ask';
+  | 'explicit-ask'
+  | 'unsafe-invocation';
 
 export interface ParsedGitCommand {
   fullCommand: string;
@@ -88,6 +89,7 @@ export interface ParsedGitCommand {
   hasForceFlag: boolean;
   hasHardFlag: boolean;
   targetBranch?: string;
+  targetBranches?: string[];
   remoteUrl?: string;
 }
 
@@ -447,7 +449,6 @@ const GIT_SUBCOMMANDS: GitSubcommandInfo[] = [
   },
 ];
 
-const GIT_HARD_FLAG = '--hard';
 const GIT_GLOBAL_OPTIONS_WITH_VALUE = new Set([
   '-C',
   '-c',
@@ -456,16 +457,22 @@ const GIT_GLOBAL_OPTIONS_WITH_VALUE = new Set([
   '--namespace',
   '--super-prefix',
   '--config-env',
+  '--attr-source',
 ]);
 
 function isForceFlagToken(token: string): boolean {
-  if (token === '--force' || token.startsWith('--force-')) {
+  if (token.startsWith('--forc')) {
     return true;
   }
   if (token.startsWith('-') && !token.startsWith('--')) {
-    return token.slice(1).includes('f');
+    const body = token.slice(1);
+    return /^[a-zA-Z]+$/.test(body) && body.includes('f');
   }
   return false;
+}
+
+function isHardFlagToken(token: string): boolean {
+  return token.startsWith('--har');
 }
 
 function hasShortFlag(flags: readonly string[], flag: string): boolean {
@@ -508,6 +515,7 @@ export function parseGitCommand(command: string): ParsedGitCommand {
   let hasForceFlag = false;
   let hasHardFlag = false;
   let targetBranch: string | undefined;
+  let targetBranches: string[] | undefined;
   let remoteUrl: string | undefined;
 
   let i = 0;
@@ -521,7 +529,7 @@ export function parseGitCommand(command: string): ParsedGitCommand {
     if (isForceFlagToken(token)) {
       hasForceFlag = true;
     }
-    if (token === GIT_HARD_FLAG) {
+    if (isHardFlagToken(token)) {
       hasHardFlag = true;
     }
     if (GIT_GLOBAL_OPTIONS_WITH_VALUE.has(token) && i + 1 < remaining.length) {
@@ -543,7 +551,7 @@ export function parseGitCommand(command: string): ParsedGitCommand {
       if (isForceFlagToken(token)) {
         hasForceFlag = true;
       }
-      if (token === GIT_HARD_FLAG) {
+      if (isHardFlagToken(token)) {
         hasHardFlag = true;
       }
       continue;
@@ -553,8 +561,13 @@ export function parseGitCommand(command: string): ParsedGitCommand {
 
   if (subcommand === 'push') {
     remoteUrl = args[0];
-    if (args[1]) {
-      targetBranch = extractRefspecTarget(args[1]);
+    const refspecs = args.slice(1);
+    if (refspecs.length > 0) {
+      targetBranches = refspecs.map(extractRefspecTarget).filter(Boolean);
+      targetBranch = targetBranches[0];
+      if (refspecs.some((refspec) => refspec.startsWith('+'))) {
+        hasForceFlag = true;
+      }
     }
   } else if (
     subcommand === 'clone' ||
@@ -574,6 +587,7 @@ export function parseGitCommand(command: string): ParsedGitCommand {
     hasForceFlag,
     hasHardFlag,
     targetBranch,
+    targetBranches,
     remoteUrl,
   };
 }
@@ -669,72 +683,26 @@ export function validateGitCommand(
     return buildValidationResult(parsed, undefined, issues);
   }
 
-  if (parsed.subcommand === 'push' && parsed.hasForceFlag) {
-    if (!opts.allowForcePush) {
-      issues.push({
-        type: 'force-push',
-        severity: 'critical',
-        message: 'Force push is not allowed by current policy',
-      });
-    }
-
-    const branch = parsed.targetBranch;
-    if (branch && isProtectedBranch(branch, opts.protectedBranches)) {
-      issues.push({
-        type: 'protected-branch',
-        severity: 'critical',
-        message: `Branch '${branch}' is protected from force push`,
-      });
-    }
+  if (subcommandInfo.category === 'read' && !isGitSafeSubcommand(command)) {
+    issues.push({
+      type: 'unsafe-invocation',
+      severity: 'high',
+      message: `Git subcommand '${parsed.subcommand}' is invoked in a mutating or unsafe form`,
+    });
   }
 
+  if (parsed.subcommand === 'push') {
+    collectPushPolicyIssues(parsed, opts, issues);
+  }
   if (parsed.subcommand === 'reset' && parsed.hasHardFlag) {
-    if (!opts.allowHardReset) {
-      issues.push({
-        type: 'hard-reset',
-        severity: 'critical',
-        message: 'Hard reset is not allowed by current policy',
-      });
-    }
-
-    const branch = parsed.args[0];
-    if (branch && isProtectedBranch(branch, opts.protectedBranches)) {
-      issues.push({
-        type: 'protected-branch',
-        severity: 'critical',
-        message: `Branch '${branch}' is protected from hard reset`,
-      });
-    }
+    collectResetPolicyIssues(parsed, opts, issues);
   }
-
-  if (
-    parsed.subcommand === 'clean' &&
-    (parsed.hasForceFlag ||
-      hasShortFlag(parsed.flags, 'd') ||
-      hasShortFlag(parsed.flags, 'x'))
-  ) {
-    if (!opts.allowDestructiveClean) {
-      issues.push({
-        type: 'history-rewrite',
-        severity: 'high',
-        message: 'Destructive clean is not allowed by current policy',
-      });
-    }
+  if (parsed.subcommand === 'clean') {
+    collectCleanPolicyIssues(parsed, opts, issues);
   }
-
-  if (
-    ['filter-branch', 'rebase'].includes(parsed.subcommand) &&
-    parsed.flags.some((f) => f.startsWith('--onto') || f === '-i')
-  ) {
-    if (!opts.allowRewriteHistory) {
-      issues.push({
-        type: 'history-rewrite',
-        severity: 'critical',
-        message: `History rewrite via '${parsed.subcommand}' is not allowed`,
-      });
-    }
+  if (parsed.subcommand === 'filter-branch' || parsed.subcommand === 'rebase') {
+    collectRewritePolicyIssues(parsed, opts, issues);
   }
-
   if (subcommandInfo.category === 'admin' && !opts.allowAdminOperations) {
     issues.push({
       type: 'admin-operation',
@@ -742,40 +710,171 @@ export function validateGitCommand(
       message: `Admin operation '${parsed.subcommand}' is not allowed`,
     });
   }
-
   if (subcommandInfo.category === 'network') {
-    if (!opts.allowNetworkOperations) {
+    collectNetworkPolicyIssues(parsed, opts, issues);
+  }
+
+  return buildValidationResult(parsed, subcommandInfo, issues);
+}
+
+function collectPushPolicyIssues(
+  parsed: ParsedGitCommand,
+  opts: GitSafetyOptions,
+  issues: GitSafetyIssue[]
+): void {
+  const pushTargets = parsed.targetBranches ?? [];
+  const isDeletePush =
+    parsed.flags.includes('--delete') || hasShortFlag(parsed.flags, 'd');
+
+  if (parsed.hasForceFlag) {
+    if (!opts.allowForcePush) {
       issues.push({
-        type: 'network-operation',
-        severity: 'medium',
-        message: 'Network operations are not allowed',
+        type: 'force-push',
+        severity: 'critical',
+        message: 'Force push is not allowed by current policy',
       });
     }
-
-    if (
-      parsed.subcommand === 'clone' ||
-      parsed.subcommand === 'push' ||
-      parsed.subcommand === 'pull' ||
-      parsed.subcommand === 'fetch'
-    ) {
-      const url = parsed.remoteUrl || parsed.args[0] || '';
-      if (url) {
-        const lowerUrl = url.toLowerCase();
-        const blockedHost = opts.blockedRemoteHosts.find((host) =>
-          lowerUrl.includes(host.toLowerCase())
-        );
-        if (blockedHost) {
+    if (pushTargets.length === 0) {
+      if (
+        (parsed.flags.includes('--all') || parsed.flags.includes('--mirror')) &&
+        opts.protectedBranches.length > 0
+      ) {
+        issues.push({
+          type: 'protected-branch',
+          severity: 'critical',
+          message:
+            'Force push with --all/--mirror may overwrite protected branches',
+        });
+      }
+    } else {
+      for (const branch of pushTargets) {
+        if (isProtectedBranch(branch, opts.protectedBranches)) {
           issues.push({
-            type: 'blocked-remote',
+            type: 'protected-branch',
             severity: 'critical',
-            message: `Remote host '${blockedHost}' is blocked`,
+            message: `Branch '${branch}' is protected from force push`,
           });
         }
       }
     }
   }
 
-  return buildValidationResult(parsed, subcommandInfo, issues);
+  if (isDeletePush) {
+    for (const branch of pushTargets) {
+      if (isProtectedBranch(branch, opts.protectedBranches)) {
+        issues.push({
+          type: 'protected-branch',
+          severity: 'critical',
+          message: `Branch '${branch}' is protected from deletion`,
+        });
+      }
+    }
+  }
+}
+
+function collectResetPolicyIssues(
+  parsed: ParsedGitCommand,
+  opts: GitSafetyOptions,
+  issues: GitSafetyIssue[]
+): void {
+  if (!opts.allowHardReset) {
+    issues.push({
+      type: 'hard-reset',
+      severity: 'critical',
+      message: 'Hard reset is not allowed by current policy',
+    });
+  }
+  const branch = parsed.args[0];
+  if (branch && isProtectedBranch(branch, opts.protectedBranches)) {
+    issues.push({
+      type: 'protected-branch',
+      severity: 'critical',
+      message: `Branch '${branch}' is protected from hard reset`,
+    });
+  }
+}
+
+function collectCleanPolicyIssues(
+  parsed: ParsedGitCommand,
+  opts: GitSafetyOptions,
+  issues: GitSafetyIssue[]
+): void {
+  const isDryRun = parsed.flags.some(
+    (f) =>
+      f === '--dry-run' ||
+      (f.startsWith('-') && !f.startsWith('--') && f.slice(1).includes('n'))
+  );
+  const destructive =
+    parsed.hasForceFlag ||
+    hasShortFlag(parsed.flags, 'd') ||
+    hasShortFlag(parsed.flags, 'x');
+  if (!isDryRun && destructive && !opts.allowDestructiveClean) {
+    issues.push({
+      type: 'history-rewrite',
+      severity: 'high',
+      message: 'Destructive clean is not allowed by current policy',
+    });
+  }
+}
+
+function collectRewritePolicyIssues(
+  parsed: ParsedGitCommand,
+  opts: GitSafetyOptions,
+  issues: GitSafetyIssue[]
+): void {
+  const isInteractive =
+    parsed.subcommand === 'rebase' &&
+    (parsed.flags.some(
+      (f) => f === '--interactive' || f.startsWith('--interactiv')
+    ) ||
+      hasShortFlag(parsed.flags, 'i'));
+  const isOnto =
+    parsed.subcommand === 'rebase' &&
+    parsed.flags.some((f) => f.startsWith('--onto'));
+  const isRewrite =
+    parsed.subcommand === 'filter-branch' || isInteractive || isOnto;
+  if (isRewrite && !opts.allowRewriteHistory) {
+    issues.push({
+      type: 'history-rewrite',
+      severity: 'critical',
+      message: `History rewrite via '${parsed.subcommand}' is not allowed`,
+    });
+  }
+}
+
+function collectNetworkPolicyIssues(
+  parsed: ParsedGitCommand,
+  opts: GitSafetyOptions,
+  issues: GitSafetyIssue[]
+): void {
+  if (!opts.allowNetworkOperations) {
+    issues.push({
+      type: 'network-operation',
+      severity: 'medium',
+      message: 'Network operations are not allowed',
+    });
+  }
+  if (
+    parsed.subcommand !== 'clone' &&
+    parsed.subcommand !== 'push' &&
+    parsed.subcommand !== 'pull' &&
+    parsed.subcommand !== 'fetch'
+  ) {
+    return;
+  }
+  const url = parsed.remoteUrl || parsed.args[0] || '';
+  if (!url) return;
+  const lowerUrl = url.toLowerCase();
+  const blockedHost = opts.blockedRemoteHosts.find((host) =>
+    lowerUrl.includes(host.toLowerCase())
+  );
+  if (blockedHost) {
+    issues.push({
+      type: 'blocked-remote',
+      severity: 'critical',
+      message: `Remote host '${blockedHost}' is blocked`,
+    });
+  }
 }
 
 export function getGitSubcommand(command: string): string | undefined {
@@ -823,13 +922,17 @@ const FORBIDDEN_READ_ONLY_FLAGS = [
   '--config-env',
   '--textconv',
   '--filters',
+  '-c',
 ];
 
 function hasForbiddenReadOnlyFlag(flags: readonly string[]): boolean {
   return flags.some((f) =>
-    FORBIDDEN_READ_ONLY_FLAGS.some(
-      (forbidden) => f === forbidden || f.startsWith(`${forbidden}=`)
-    )
+    FORBIDDEN_READ_ONLY_FLAGS.some((forbidden) => {
+      if (f === forbidden || f.startsWith(`${forbidden}=`)) {
+        return true;
+      }
+      return forbidden === '-c' && f.startsWith('-c') && !f.startsWith('--');
+    })
   );
 }
 
@@ -866,7 +969,10 @@ export function isGitSafeSubcommand(command: string): boolean {
       }
       return parsed.args[0] === 'show' || parsed.args[0] === 'get-url';
     case 'config':
-      if (parsed.flags.some((f) => WRITE_CONFIG_FLAGS.has(f))) {
+      if (
+        parsed.flags.some((f) => WRITE_CONFIG_FLAGS.has(f)) ||
+        hasShortFlag(parsed.flags, 'e')
+      ) {
         return false;
       }
       if (parsed.flags.some((f) => READ_ONLY_CONFIG_FLAGS.has(f))) {
@@ -877,6 +983,12 @@ export function isGitSafeSubcommand(command: string): boolean {
       return !parsed.args.some((a) =>
         ['expire', 'delete', 'drop', 'remove'].includes(a)
       );
+    case 'archive':
+      // archive 带 -o / --output 会写文件；与 readOnlyCommands 一致，整体不纳入只读
+      return false;
+    case 'grep':
+      // grep 的 --open-files-in-pager / -O 可执行外部程序；主链仅 auto 档放行
+      return false;
     default:
       return true;
   }
@@ -920,7 +1032,7 @@ function tokenize(command: string): string[] {
       quoteChar = char;
       continue;
     }
-    if (char === ' ') {
+    if (/\s/.test(char)) {
       if (current) {
         tokens.push(current);
         current = '';

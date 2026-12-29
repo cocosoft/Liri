@@ -54,6 +54,33 @@ describe('gitSafety 强制推送与受保护分支', () => {
     expect(result.behavior).toBe('ask');
     expect(result.issues).toEqual([]);
   });
+
+  it('+refspec 视为强制推送并检查保护分支', () => {
+    const result = validateGitCommand('git push origin +main');
+    expect(result.parsedCommand.hasForceFlag).toBe(true);
+    const types = result.issues.map((issue) => issue.type);
+    expect(types).toContain('force-push');
+    expect(types).toContain('protected-branch');
+    expect(result.behavior).toBe('deny');
+  });
+
+  it('多 refspec / --all / --delete 也检查保护分支', () => {
+    expect(
+      validateGitCommand('git push --force origin feature main').issues.map(
+        (issue) => issue.type
+      )
+    ).toContain('protected-branch');
+    expect(
+      validateGitCommand('git push --force origin --all').issues.map(
+        (issue) => issue.type
+      )
+    ).toContain('protected-branch');
+    expect(
+      validateGitCommand('git push --delete origin main').issues.map(
+        (issue) => issue.type
+      )
+    ).toContain('protected-branch');
+  });
 });
 
 describe('gitSafety 其它破坏性策略', () => {
@@ -74,6 +101,27 @@ describe('gitSafety 其它破坏性策略', () => {
     expect(result.issues.map((issue) => issue.type)).toContain(
       'history-rewrite'
     );
+  });
+
+  it('rebase --interactive / -ri 与 filter-branch 均触发 history-rewrite', () => {
+    for (const command of [
+      'git rebase --interactive HEAD~2',
+      'git rebase -ri HEAD~2',
+      'git filter-branch HEAD',
+    ]) {
+      expect(
+        validateGitCommand(command).issues.map((issue) => issue.type)
+      ).toContain('history-rewrite');
+    }
+  });
+
+  it('clean dry-run 不误报，--forc 前缀仍触发', () => {
+    expect(
+      validateGitCommand('git clean -nd').issues.map((issue) => issue.type)
+    ).not.toContain('history-rewrite');
+    expect(
+      validateGitCommand('git clean --forc').issues.map((issue) => issue.type)
+    ).toContain('history-rewrite');
   });
 });
 
@@ -113,6 +161,14 @@ describe('gitSafety 解析与只读判定', () => {
     ).toBe('log');
   });
 
+  it('跳过 --attr-source 带值全局选项', () => {
+    const command = 'git --attr-source HEAD push --force origin main';
+    expect(parseGitCommand(command).subcommand).toBe('push');
+    const result = validateGitCommand(command);
+    expect(result.issues.map((issue) => issue.type)).toContain('force-push');
+    expect(result.behavior).toBe('deny');
+  });
+
   it('push 的 remote 与目标分支解析正确', () => {
     const parsed = parseGitCommand('git push --force origin main');
     expect(parsed.remoteUrl).toBe('origin');
@@ -135,6 +191,34 @@ describe('gitSafety 解析与只读判定', () => {
     expect(isGitSafeSubcommand('git config --get user.name')).toBe(true);
     expect(isGitSafeSubcommand('git remote -v')).toBe(true);
   });
+
+  it('isGitSafeSubcommand 拒绝 -c 配置注入（含贴写）与 archive 落盘', () => {
+    expect(isGitSafeSubcommand('git -c core.pager=sh log')).toBe(false);
+    expect(isGitSafeSubcommand('git -cfoo=bar log')).toBe(false);
+    expect(isGitSafeSubcommand('git archive -o out.zip HEAD')).toBe(false);
+    expect(isGitSafeSubcommand('git grep TODO')).toBe(false);
+    expect(isGitSafeSubcommand('git grep -Osh foo')).toBe(false);
+    expect(isGitSafeSubcommand('git config -ef /tmp/x')).toBe(false);
+  });
+
+  it('解析支持 tab 分隔的 git 命令', () => {
+    expect(parseGitCommand('git\t-C\t/tmp\tstatus').subcommand).toBe('status');
+  });
+
+  it('validateGitCommand 对只读子命令的写形态 / 配置注入不再 allow', () => {
+    expect(validateGitCommand('git config user.name x').behavior).not.toBe(
+      'allow'
+    );
+    expect(validateGitCommand('git branch -D feat').behavior).not.toBe('allow');
+    expect(validateGitCommand('git -c core.pager=sh log').behavior).not.toBe(
+      'allow'
+    );
+    expect(validateGitCommand('git status').behavior).toBe('allow');
+  });
+
+  it('短选项贴写值不误判为 force flag', () => {
+    expect(parseGitCommand('git -cfoo=bar log').hasForceFlag).toBe(false);
+  });
 });
 
 describe('commandSemantics git 只读判定复用单一事实源', () => {
@@ -152,5 +236,14 @@ describe('commandSemantics git 只读判定复用单一事实源', () => {
     expect(analyzer.isReadOnlyGitCommand('git status')).toBe(true);
     expect(analyzer.isReadOnlyGitCommand('git branch --list')).toBe(true);
     expect(analyzer.isReadOnlyGitCommand('git log --oneline -5')).toBe(true);
+  });
+
+  it('只读清单不再包含可写子命令', () => {
+    const list = analyzer.getReadOnlyGitCommands()['git'] ?? [];
+    expect(list).toContain('status');
+    expect(list).not.toContain('branch');
+    expect(list).not.toContain('tag');
+    expect(list).not.toContain('remote');
+    expect(list).not.toContain('config');
   });
 });

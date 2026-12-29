@@ -302,7 +302,7 @@ export async function handleCreateSession(
   try {
     const body = await ctx.readRequestBody(req);
     const data = tryParseJson(body);
-    if (!data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
       sendBadRequest(res, 'invalid JSON body');
       return;
     }
@@ -321,6 +321,14 @@ export async function handleCreateSession(
     if (title !== undefined && typeof title !== 'string') {
       sendBadRequest(res, 'title must be a string');
       return;
+    }
+    // #1985：类型校验（model/workspaceId/workspace_path/moduleType）
+    for (const key of ['model', 'workspaceId', 'workspace_path', 'moduleType']) {
+      const value = (data as Record<string, unknown>)[key];
+      if (value !== undefined && typeof value !== 'string') {
+        sendBadRequest(res, `${key} must be a string`);
+        return;
+      }
     }
     // #1889：projectId 参与 ProjectStore 路径拼接，必须是单个安全路径段
     if (

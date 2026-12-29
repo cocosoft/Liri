@@ -37,6 +37,30 @@ import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 
 const logger = getLogger('http:workflowTemplate');
 
+/** #1972：请求体 JSON 对象解析（非法 JSON/非对象 → 400，不进业务逻辑） */
+function parseWorkflowJsonObject(
+  rawBody: string
+): { ok: true; data: Record<string, unknown> } | { ok: false; message: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawBody.trim() ? rawBody : '{}');
+  } catch {
+    return { ok: false, message: 'invalid JSON body' };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, message: 'JSON body must be an object' };
+  }
+  return { ok: true, data: parsed as Record<string, unknown> };
+}
+
+function sendWorkflowBadBody(
+  res: http.ServerResponse,
+  message: string
+): void {
+  res.writeHead(400, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: { message } }));
+}
+
 /** 工作流模板 store 句柄（经服务层端口；调用方无需感知 app 层实现） */
 async function templateStore(): Promise<WorkflowTemplateStorePort> {
   return (await getCoreAPI().getWorkspaceOpsPort()).getWorkflowTemplateStore();
@@ -356,7 +380,12 @@ export async function handleCreateWorkflowTemplate(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const data = JSON.parse(body || '{}');
+    const parsedBody = parseWorkflowJsonObject(body);
+    if (!parsedBody.ok) {
+      sendWorkflowBadBody(res, parsedBody.message);
+      return;
+    }
+    const data = parsedBody.data as any;
 
     if (!data.name || !data.steps) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -474,7 +503,12 @@ export async function handleUpdateWorkflowTemplate(
     }
 
     const body = await ctx.readRequestBody(req);
-    const data = JSON.parse(body || '{}');
+    const parsedBody = parseWorkflowJsonObject(body);
+    if (!parsedBody.ok) {
+      sendWorkflowBadBody(res, parsedBody.message);
+      return;
+    }
+    const data = parsedBody.data as any;
 
     if (data.steps !== undefined) {
       const stepsValidation = validateWorkflowTemplateSteps(data.steps);
@@ -653,7 +687,12 @@ export async function handleValidateWorkflowTemplate(
 ): Promise<void> {
   try {
     const body = await ctx.readRequestBody(req);
-    const data = JSON.parse(body || '{}');
+    const parsedBody = parseWorkflowJsonObject(body);
+    if (!parsedBody.ok) {
+      sendWorkflowBadBody(res, parsedBody.message);
+      return;
+    }
+    const data = parsedBody.data as any;
     const stepsValidation = validateWorkflowTemplateSteps(data.steps);
     const controlsValidation = validateWorkflowTemplateControls({
       ...(data.policy !== undefined ? { policy: data.policy } : {}),
@@ -702,7 +741,12 @@ export async function handleRunWorkflowTemplate(
     let params: Record<string, unknown> = {};
     let sessionId: string | undefined;
     if (body && body.trim()) {
-      const data = JSON.parse(body) as {
+      const parsedBody = parseWorkflowJsonObject(body);
+      if (!parsedBody.ok) {
+        sendWorkflowBadBody(res, parsedBody.message);
+        return;
+      }
+      const data = parsedBody.data as {
         params?: Record<string, unknown>;
         sessionId?: unknown;
       };

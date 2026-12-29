@@ -139,10 +139,10 @@ export interface CoreAPI {
     isGitRepo: boolean;
     /** 仓库状态详情（非仓库时为 null） */
     status: {
-      branch: string;
-      mainBranch: string;
-      status: string;
-      recentCommits: string;
+      branch: string | null;
+      mainBranch: string | null;
+      status: string | null;
+      recentCommits: string | null;
       userName: string | null;
     } | null;
   }>;

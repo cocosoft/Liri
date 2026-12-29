@@ -434,10 +434,10 @@ export abstract class CoreAPIImplBase {
   async getGitContextSnapshot(): Promise<{
     isGitRepo: boolean;
     status: {
-      branch: string;
-      mainBranch: string;
-      status: string;
-      recentCommits: string;
+      branch: string | null;
+      mainBranch: string | null;
+      status: string | null;
+      recentCommits: string | null;
       userName: string | null;
     } | null;
   }> {

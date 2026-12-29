@@ -25,6 +25,16 @@ export const DEFAULT_MAX_CONTENT_LENGTH = 100_000;
 export interface ResponseContent {
   content: string;
   contentType: string;
+  /** 是否因 maxContentLength 截断（机器可读，调用方无需依赖文本标记） */
+  truncated: boolean;
+  /** 截断前的原始正文长度（字符数） */
+  originalLength: number;
+  /** 仅在 includeFullContent=true 时返回，供 saveToFile 保存完整响应 */
+  fullContent?: string;
+}
+
+export interface ReadResponseContentOptions {
+  includeFullContent?: boolean;
 }
 
 /** 便于单测注入的最小响应面（`Response` 天然满足） */
@@ -35,7 +45,8 @@ export type TextualResponse = Pick<Response, 'headers' | 'json' | 'text'>;
  */
 export async function readResponseContent(
   response: TextualResponse,
-  maxContentLength: number
+  maxContentLength: number,
+  options: ReadResponseContentOptions = {}
 ): Promise<ResponseContent> {
   const contentType = response.headers.get('content-type') || '';
   let content: string;
@@ -47,12 +58,22 @@ export async function readResponseContent(
     content = await response.text();
   }
 
-  if (content.length > maxContentLength) {
+  const originalLength = content.length;
+  const fullContent =
+    options.includeFullContent === true ? content : undefined;
+  const truncated = originalLength > maxContentLength;
+  if (truncated) {
     content =
       content.substring(0, maxContentLength) +
-      `\n\n[Content truncated. Original length: ${content.length} characters]` +
+      `\n\n[Content truncated. Original length: ${originalLength} characters]` +
       '\n[Tip: pass `saveToFile: true` to keep the full content in a file instead of the context.]';
   }
 
-  return { content, contentType };
+  return {
+    content,
+    contentType,
+    truncated,
+    originalLength,
+    ...(fullContent !== undefined ? { fullContent } : {}),
+  };
 }

@@ -46,7 +46,7 @@
  */
 
 import { execFile } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
@@ -1393,12 +1393,53 @@ export interface WindowsIntegrityPosture {
   unreadable: string[];
 }
 
+const DESCENDANT_SCAN_SKIP = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'target',
+  '.trae',
+  '.agents',
+  'build',
+  'coverage',
+]);
+
+/** #1852：收集项目根下待检查的子孙对象（跳过依赖/构建/VCS 大目录，限 5000 条） */
+function collectProjectDescendantPaths(projectRoot: string): string[] {
+  const out: string[] = [];
+  const walk = (dir: string): void => {
+    if (out.length >= 5000) return;
+    let entries: import('node:fs').Dirent[];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      // @ignore-catch 目录不可读/已消失 ⇒ 跳过该项，继续诊断其余子项
+      return;
+    }
+    for (const entry of entries) {
+      if (out.length >= 5000) return;
+      if (entry.isSymbolicLink()) continue;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (DESCENDANT_SCAN_SKIP.has(entry.name)) continue;
+        out.push(full);
+        walk(full);
+      } else if (entry.isFile()) {
+        out.push(full);
+      }
+    }
+  };
+  walk(projectRoot);
+  return out;
+}
+
 export async function inspectWindowsIntegrityPosture(
   deps: {
     runIcacls?: IcaclsRunner;
     dataDir?: string;
     projectRoot?: string;
     pathExists?: (path: string) => boolean;
+    scanProjectDescendants?: boolean;
   } = {}
 ): Promise<WindowsIntegrityPosture> {
   const run = deps.runIcacls ?? defaultIcaclsRunner;
@@ -1422,6 +1463,22 @@ export async function inspectWindowsIntegrityPosture(
     }
     if (resolved.level === 'Low') {
       low.push({ path, source: resolved.source ?? path });
+    }
+  }
+  if (deps.scanProjectDescendants === true && pathExists(projectRoot)) {
+    for (const childPath of collectProjectDescendantPaths(projectRoot)) {
+      const resolved = await resolveEffectiveLevelDetailed(
+        childPath,
+        run,
+        memo
+      );
+      if (resolved.unreadable) {
+        unreadable.push(resolved.unreadable);
+        continue;
+      }
+      if (resolved.level === 'Low') {
+        low.push({ path: childPath, source: resolved.source ?? childPath });
+      }
     }
   }
   // fail-closed：Low 与「读不到标签」都算未通过（AR-3：检查器失效不得当成通过）
@@ -1467,6 +1524,7 @@ export async function healWindowsIntegrityPosture(
     pathExists?: (path: string) => boolean;
     platform?: NodeJS.Platform;
     includeProjectRoot?: boolean;
+    scanProjectDescendants?: boolean;
   } = {}
 ): Promise<WindowsIntegrityHealResult> {
   const platform = deps.platform ?? process.platform;
@@ -1483,11 +1541,14 @@ export async function healWindowsIntegrityPosture(
   const dataDir = deps.dataDir ?? resolveDataDir();
   const pathExists = deps.pathExists ?? existsSync;
   const projectRoot = deps.projectRoot ?? resolveProjectRoot();
+  const scanDescendants =
+    deps.includeProjectRoot === true || deps.scanProjectDescendants === true;
   const posture = await inspectWindowsIntegrityPosture({
     runIcacls: run,
     dataDir,
     projectRoot,
     pathExists,
+    scanProjectDescendants: scanDescendants,
   });
 
   const controlPaths = controlPlaneTargets(dataDir).map(
@@ -1508,9 +1569,41 @@ export async function healWindowsIntegrityPosture(
       const isProjectRoot =
         normalizePathForCompare(low.path) ===
         normalizePathForCompare(projectRoot);
-      if (deps.includeProjectRoot !== true || !isProjectRoot) {
+      const isProjectDescendant =
+        isSameOrInside(low.path, projectRoot) && !isProjectRoot;
+      if (
+        deps.includeProjectRoot !== true ||
+        (!isProjectRoot && !isProjectDescendant)
+      ) {
         // 项目根等非应用自有目录：默认不替用户改标签策略
         skipped.push(low.path);
+        continue;
+      }
+      if (isProjectDescendant) {
+        if (!isSameOrInside(low.source, projectRoot)) {
+          failures.push({
+            path: low.path,
+            error: `子项 Low 来自项目根之外的祖先（${low.source}）⇒ 需用户手工修复`,
+          });
+          continue;
+        }
+        const childResult = await run(
+          buildIntegrityLevelArgs(low.path, 'Medium')
+        );
+        if (!childResult.ok) {
+          failures.push({
+            path: low.path,
+            error:
+              childResult.error ??
+              (childResult.stderr.trim() || 'icacls 恢复完整性标签失败'),
+          });
+          continue;
+        }
+        repaired.push(low.path);
+        logger.info('bash: windows-integrity-heal', {
+          path: low.path,
+          scope: 'project-descendant',
+        });
         continue;
       }
       const rootSource = low.source;
@@ -1574,6 +1667,7 @@ export async function healWindowsIntegrityPosture(
     dataDir,
     projectRoot,
     pathExists,
+    scanProjectDescendants: scanDescendants,
   });
   return { repaired, skipped, failures, posture: after };
 }

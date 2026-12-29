@@ -48,13 +48,34 @@ describe('readResponseContent', () => {
 
   it('超过 maxContentLength ⇒ 截断并标注**原始长度**（不是截断后的长度）', async () => {
     const body = 'a'.repeat(50);
-    const { content } = await readResponseContent(makeResponse(body), 10);
+    const result = await readResponseContent(makeResponse(body), 10);
+    const { content } = result;
     expect(content.startsWith('a'.repeat(10))).toBe(true);
     expect(content).toContain(
       '[Content truncated. Original length: 50 characters]'
     );
     // 截断时给出可照抄的下一步（落文件而不是继续灌上下文）
     expect(content).toContain('saveToFile: true');
+    expect(result.truncated).toBe(true);
+    expect(result.originalLength).toBe(50);
+  });
+
+  it('未截断 ⇒ truncated=false 且 originalLength 为原文长度', async () => {
+    const body = 'hello';
+    const result = await readResponseContent(makeResponse(body), 100);
+    expect(result.truncated).toBe(false);
+    expect(result.originalLength).toBe(5);
+    expect(result.content).toBe('hello');
+  });
+
+  it('需落盘时保留未截断 fullContent，供 saveToFile 保存完整内容', async () => {
+    const body = 'b'.repeat(50);
+    const result = await readResponseContent(makeResponse(body), 10, {
+      includeFullContent: true,
+    });
+    expect(result.truncated).toBe(true);
+    expect(result.content.startsWith('b'.repeat(10))).toBe(true);
+    expect(result.fullContent).toBe(body);
   });
 
   it('恰好等于 maxContentLength ⇒ 不截断、不加标注', async () => {

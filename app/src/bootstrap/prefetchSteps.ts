@@ -15,7 +15,54 @@ import {
   profilePhaseStart,
 } from '@openliri/infra/performance/StartupProfiler';
 
+import type { OAuthStartupManager } from '@openliri/infra/oauth';
 import type { BootStepDeps } from './bootStepTypes';
+
+type OAuthPrefetchManager = Pick<
+  OAuthStartupManager,
+  'prefetch' | 'getPrefetchStatus'
+>;
+
+let oauthPrefetchStarted = false;
+
+/** 测试用：重置 OAuth 启动预加载单次执行标记 */
+export function resetOAuthPrefetchForTest(): void {
+  oauthPrefetchStarted = false;
+}
+
+/**
+ * #1267：T0 非阻塞触发 OAuth 持久化令牌预加载 + API 预连接。
+ *
+ * - 单次执行（重复调用不会重复 prefetch）；
+ * - 开关由 `OAuthStartupManager`（支持 env/配置）控制；
+ * - 任何失败只告警，不影响启动。
+ */
+export async function startOAuthPrefetch(
+  deps: Pick<BootStepDeps, 'logger'>,
+  injected?: OAuthPrefetchManager
+): Promise<void> {
+  if (oauthPrefetchStarted) return;
+  oauthPrefetchStarted = true;
+  try {
+    const manager =
+      injected ?? (await import('@openliri/infra/oauth')).oauthStartupManager;
+    const status = manager.getPrefetchStatus();
+    if (!status.enabled) {
+      deps.logger.info('OAuth 启动预加载已禁用，跳过');
+      return;
+    }
+    const result = await manager.prefetch();
+    deps.logger.info('OAuth 启动预加载完成', {
+      tokensLoaded: result.tokensLoaded,
+      apiPreconnectSuccess: result.apiPreconnectSuccess,
+      elapsedMs: result.elapsedMs,
+    });
+  } catch (err) {
+    deps.logger.warning('OAuth 启动预加载失败（非致命）', {
+      error: String(err),
+    });
+  }
+}
 
 /** T1.5: 等待关键预读取完成（macOS 额外等 Keychain） */
 export async function awaitCriticalPrefetches(): Promise<void> {

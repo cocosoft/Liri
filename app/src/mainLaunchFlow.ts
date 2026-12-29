@@ -94,6 +94,7 @@ import {
   awaitCriticalPrefetches,
   startAcpModuleBridge,
   startEnvironmentProfileProbe,
+  startOAuthPrefetch,
 } from './bootstrap/prefetchSteps';
 import {
   LaunchOptions,
@@ -331,6 +332,8 @@ export async function launch(options: LaunchOptions): Promise<void> {
     profileCheckpoint('T0_preroll_start');
     profilePhaseStart('T0_preroll');
     startMdmPrefetch();
+    // #1267：OAuth 持久化令牌预加载 + API 预连接（非阻塞；失败只告警）
+    void startOAuthPrefetch({ logger });
     if (process.platform === 'darwin') {
       startKeychainPrefetch(
         ['Liri', 'com.liri.api-key'],

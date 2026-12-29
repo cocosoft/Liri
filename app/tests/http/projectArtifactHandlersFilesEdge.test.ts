@@ -227,6 +227,84 @@ describe('handleDeleteProjectFile — 文件名校验', () => {
   });
 });
 
+describe('handleUploadProjectFile — 大小上限/原子写入/同名策略 (#1494)', () => {
+  const oldLimit = process.env['LIRI_PROJECT_UPLOAD_MAX_BYTES'];
+  afterEach(() => {
+    if (oldLimit === undefined) {
+      delete process.env['LIRI_PROJECT_UPLOAD_MAX_BYTES'];
+    } else {
+      process.env['LIRI_PROJECT_UPLOAD_MAX_BYTES'] = oldLimit;
+    }
+  });
+
+  test('超过可配置大小上限 ⇒ 413 且不落盘', async () => {
+    process.env['LIRI_PROJECT_UPLOAD_MAX_BYTES'] = '8';
+    sandboxPath = makeRoot();
+    projectStub = { id: 'proj_x', sandboxPath };
+    const { res, read } = makeRes();
+    await handleUploadProjectFile(
+      makeReq(
+        'POST',
+        '/v1/projects/proj_x/files',
+        JSON.stringify({
+          filename: 'big.bin',
+          data: Buffer.from('123456789').toString('base64'),
+        })
+      ),
+      res,
+      'proj_x'
+    );
+    expect(read().status).toBe(413);
+    expect(read().body.error).toMatch(/上限|limit/i);
+    expect(existsSync(join(sandboxPath, '00_input', 'big.bin'))).toBe(false);
+  });
+
+  test('同名文件默认 409 且保留原文件；overwrite=true 才覆盖并原子落盘', async () => {
+    sandboxPath = makeRoot();
+    projectStub = { id: 'proj_x', sandboxPath };
+    const input = join(sandboxPath, '00_input');
+    mkdirSync(input, { recursive: true });
+    const dest = join(input, 'same.txt');
+    writeFileSync(dest, 'old');
+
+    const conflict = makeRes();
+    await handleUploadProjectFile(
+      makeReq(
+        'POST',
+        '/v1/projects/proj_x/files',
+        JSON.stringify({
+          filename: 'same.txt',
+          data: Buffer.from('new').toString('base64'),
+        })
+      ),
+      conflict.res,
+      'proj_x'
+    );
+    expect(conflict.read().status).toBe(409);
+    expect(readFileSync(dest, 'utf8')).toBe('old');
+    expect(existsSync(dest)).toBe(true);
+
+    const ok = makeRes();
+    await handleUploadProjectFile(
+      makeReq(
+        'POST',
+        '/v1/projects/proj_x/files',
+        JSON.stringify({
+          filename: 'same.txt',
+          data: Buffer.from('new').toString('base64'),
+          overwrite: true,
+        })
+      ),
+      ok.res,
+      'proj_x'
+    );
+    expect(ok.read().status).toBe(200);
+    expect(readFileSync(dest, 'utf8')).toBe('new');
+    const leftovers = (await import('fs')).readdirSync(input);
+    expect(leftovers.filter((n) => n.includes('.upload-'))).toEqual([]);
+  });
+});
+
 describe('handleUploadProjectFile — 文件名校验', () => {
   test('允许合法含连续点的文件名', async () => {
     sandboxPath = makeRoot();

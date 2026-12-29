@@ -50,6 +50,35 @@ export const officeApi = {
     });
   },
 
+  /** #684：导出并保存到输出目录，返回落盘路径信息 */
+  exportDocToOutput: (
+    file: string,
+    params: {
+      format?: string;
+      page?: number;
+      dpi?: number;
+      sheet?: string;
+      range?: string;
+      pages?: string;
+    } = {},
+  ) => {
+    const q = new URLSearchParams();
+    q.set("file", file);
+    q.set("persist", "1");
+    if (params.format) q.set("format", params.format);
+    if (params.page !== undefined) q.set("page", String(params.page));
+    if (params.dpi !== undefined) q.set("dpi", String(params.dpi));
+    if (params.sheet) q.set("sheet", params.sheet);
+    if (params.range) q.set("range", params.range);
+    if (params.pages) q.set("pages", params.pages);
+    return http.get<{
+      file: string;
+      filePath: string;
+      format: string;
+      bytes: number;
+    }>(`${ENDPOINTS.doc.export}?${q.toString()}`, { timeout: 120000 });
+  },
+
   /** 打印：内联返回 PDF Blob（与导出 PDF 同源；可传 pages 页范围切片） */
   printDoc: (file: string, options: { pages?: string } = {}) =>
     http.get<Blob>(

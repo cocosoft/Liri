@@ -73,6 +73,8 @@ export const enWorkspaceOffice = {
   printFailed: "Print failed (check LibreOffice installation)",
   exporting: "Exporting...",
   exportFailed: "Export failed (check LibreOffice installation)",
+  exportToOutput: "Save to output folder",
+  exportSavedTo: "Saved to: ",
   printOptions: "Print options",
   printPagesLabel: "Pages (e.g. 1-3, leave empty for all)",
   printPagesPlaceholder: "1-3 or 1,4,7-9",

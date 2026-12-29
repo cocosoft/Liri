@@ -2308,7 +2308,7 @@ export class AgentTool implements Tool {
     /** 状态来源：`memory`（内存台账）/ `store`（磁盘台账）——**仅作展示标注** */
     source?: 'memory' | 'store';
   }> {
-    const agent = this._ledger.view(agentId);
+    const agent = this._ledger.view(agentId, getRequestPrincipalKey());
     if (agent) {
       return {
         status: agent.status,

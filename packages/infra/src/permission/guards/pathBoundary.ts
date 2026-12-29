@@ -27,6 +27,7 @@ import { homedir } from 'node:os';
 import { basename, isAbsolute, resolve } from 'node:path';
 
 import {
+  canonicalizeWorkspacePath,
   isPathWithin,
   resolveAttachmentsDir,
   resolveDownloadsDir,
@@ -161,12 +162,19 @@ export function evaluateProtectedWritePath(
       ? candidate.replace(/^~(?=$|[\\/])/, homedir())
       : candidate;
     const absolute = toAbsolute(expanded, [], baseDir);
-    if (!isWriteProtected(absolute)) continue;
+    // #path-root：符号链接/junction 展开后再判受保护面，防工作区内链接绕过
+    const canonical = canonicalizeWorkspacePath(absolute);
+    const target =
+      isWriteProtected(canonical) || isWriteProtected(absolute)
+        ? canonical
+        : null;
+    if (!target) continue;
     return {
-      path: absolute,
+      path: target,
       reason:
+        getWriteProtectionReason(target) ||
         getWriteProtectionReason(absolute) ||
-        `路径 '${absolute}' 属于受保护的系统 / 凭据位置`,
+        `路径 '${target}' 属于受保护的系统 / 凭据位置`,
     };
   }
   return null;
@@ -197,12 +205,18 @@ export function evaluateProtectedReadPath(
       ? candidate.replace(/^~(?=$|[\\/])/, homedir())
       : candidate;
     const absolute = toAbsolute(expanded, [], baseDir);
-    if (!isReadProtected(absolute)) continue;
+    const canonical = canonicalizeWorkspacePath(absolute);
+    const target =
+      isReadProtected(canonical) || isReadProtected(absolute)
+        ? canonical
+        : null;
+    if (!target) continue;
     return {
-      path: absolute,
+      path: target,
       reason:
+        getReadProtectionReason(target) ||
         getReadProtectionReason(absolute) ||
-        `路径 '${absolute}' 属于受保护的凭据 / 密钥位置`,
+        `路径 '${target}' 属于受保护的凭据 / 密钥位置`,
     };
   }
   return null;
@@ -230,16 +244,20 @@ export function evaluateDangerousFileWrite(
 
   for (const candidate of candidates) {
     const absolute = toAbsolute(candidate, [], baseDir);
-    if (isDangerousFile(absolute)) {
+    const canonical = canonicalizeWorkspacePath(absolute);
+    if (isDangerousFile(absolute) || isDangerousFile(canonical)) {
       return {
-        path: absolute,
+        path: canonical,
         reason: `受保护文件不可写入: ${basename(absolute)}（危险文件名）`,
       };
     }
-    if (isInDangerousDirectory(absolute)) {
+    if (
+      isInDangerousDirectory(absolute) ||
+      isInDangerousDirectory(canonical)
+    ) {
       return {
-        path: absolute,
-        reason: `受保护目录不可写入: ${absolute}（危险目录）`,
+        path: canonical,
+        reason: `受保护目录不可写入: ${canonical}（危险目录）`,
       };
     }
   }
@@ -287,11 +305,12 @@ export function evaluateOutOfWorkspaceWrite(
   const candidates = collectPathArgs(input);
   for (const candidate of candidates) {
     const absolute = toAbsolute(candidate, roots, baseDir);
+    const canonical = canonicalizeWorkspacePath(absolute);
     // 受保护路径由 `evaluateProtectedWritePath` 负责（deny 优先），这里只判边界
-    if (isWriteProtected(absolute)) continue;
-    if (isManagedLandingPath(absolute)) continue;
-    if (!roots.some((root) => isPathWithin(root, absolute))) {
-      return { path: absolute, workspaceRoots: [...roots] };
+    if (isWriteProtected(absolute) || isWriteProtected(canonical)) continue;
+    if (isManagedLandingPath(canonical)) continue;
+    if (!roots.some((root) => isPathWithin(root, canonical))) {
+      return { path: canonical, workspaceRoots: [...roots] };
     }
   }
   return null;

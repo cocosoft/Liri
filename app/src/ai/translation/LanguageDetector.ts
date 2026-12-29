@@ -86,7 +86,7 @@ export class LanguageDetector {
    * 实际检测逻辑
    */
   private doDetect(text: string): LanguageDetectionResult {
-    const totalChars = text.length;
+    let totalChars = 0;
     let cjkCount = 0;
     let hiraganaCount = 0;
     let katakanaCount = 0;
@@ -97,6 +97,17 @@ export class LanguageDetector {
     let latinCount = 0;
 
     for (const ch of text) {
+      const isScript =
+        CJK_UNIFIED.test(ch) ||
+        HIRAGANA.test(ch) ||
+        KATAKANA.test(ch) ||
+        HANGUL.test(ch) ||
+        CYRILLIC.test(ch) ||
+        ARABIC.test(ch) ||
+        THAI.test(ch) ||
+        LATIN.test(ch);
+      if (!isScript) continue;
+      totalChars++;
       if (CJK_UNIFIED.test(ch)) cjkCount++;
       if (HIRAGANA.test(ch)) hiraganaCount++;
       if (KATAKANA.test(ch)) katakanaCount++;
@@ -106,8 +117,13 @@ export class LanguageDetector {
       if (THAI.test(ch)) thaiCount++;
       if (LATIN.test(ch)) latinCount++;
     }
+    if (totalChars === 0) {
+      return { detectedLanguage: 'unknown', confidence: 0, autoDetected: true };
+    }
 
-    const cjkRatio = cjkCount / totalChars;
+    const kanaCount = hiraganaCount + katakanaCount;
+    // #2009：日文假名同样属于 CJK 判定面，避免纯假名文本落 unknown
+    const cjkRatio = (cjkCount + kanaCount) / totalChars;
     const hangulRatio = hangulCount / totalChars;
     const cyrillicRatio = cyrillicCount / totalChars;
     const arabicRatio = arabicCount / totalChars;
@@ -152,7 +168,8 @@ export class LanguageDetector {
 
     // CJK 语言：区分中文和日文
     if (cjkRatio > this.config.confidenceThreshold) {
-      const kanaRatio = (hiraganaCount + katakanaCount) / totalChars;
+      const kanaRatio = kanaCount / totalChars;
+      // totalChars 仅统计有效脚本字符（#2009），emoji/标点不再稀释比例
       if (kanaRatio > 0.05) {
         return {
           detectedLanguage: 'ja',

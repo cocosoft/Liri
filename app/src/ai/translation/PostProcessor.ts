@@ -85,8 +85,14 @@ export class PostProcessor {
     const trimmed = text.trim();
     const trimmedSource = sourceText.trim();
 
-    if (trimmedSource.length > 0 && trimmed.startsWith(trimmedSource)) {
-      const remaining = trimmed.slice(trimmedSource.length).trim();
+    if (trimmedSource.length <= 0 || !trimmed.startsWith(trimmedSource)) {
+      return { modified: false, result: text };
+    }
+    const rest = trimmed.slice(trimmedSource.length);
+    // #2014：仅明确回显分隔（换行/冒号/箭头等）才剥离，避免 "OK!" / "Hi there" 截断
+    const echoSeparator = /^\s*(?:\r?\n|:|：|->|=>|→|—|-{2,})\s*/.exec(rest);
+    if (echoSeparator) {
+      const remaining = rest.slice(echoSeparator[0].length).trim();
       if (remaining.length > 0) {
         return { modified: true, result: remaining };
       }

@@ -178,7 +178,8 @@ export class ToolFilterManager {
    * @param source MCP 工具源
    */
   addMCPToolSource(source: MCPToolSource): void {
-    this.mcpToolSources.push(source);
+    // #1993：防御性拷贝配置对象与工具数组，避免调用方后续修改污染内部状态
+    this.mcpToolSources.push({ ...source, tools: [...source.tools] });
     this.invalidateCache();
   }
 

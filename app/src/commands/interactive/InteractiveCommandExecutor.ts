@@ -100,8 +100,8 @@ export class InteractiveCommandExecutor {
     line: string,
     callback: (err: any, result: [string[], string]) => void
   ): void {
-    const commands = (this.commandManager as any).getCommands();
-    const commandNames: string[] = Array.from(commands.keys() as string[]);
+    const commands = this.commandManager.getAllCommands();
+    const commandNames: string[] = commands.map((command) => command.name);
 
     // 获取建议
     const suggestions = this.historyManager.getSuggestions(
@@ -173,13 +173,11 @@ export class InteractiveCommandExecutor {
     console.log('========================================');
     console.log('');
     console.log('可用命令:');
-    const commands = (this.commandManager as any).getCommands();
-    const commandNames: string[] = Array.from(
-      commands.keys() as string[]
-    ).slice(0, 10);
-    commandNames.forEach((name: any) => {
-      const cmd = commands.get(name);
-      console.log(`  ${String(name).padEnd(20)} ${cmd?.description || ''}`);
+    const commands = this.commandManager.getAllCommands().slice(0, 10);
+    commands.forEach((command) => {
+      console.log(
+        `  ${String(command.name).padEnd(20)} ${command.description || ''}`
+      );
     });
     console.log('');
     console.log('提示:');

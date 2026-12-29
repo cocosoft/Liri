@@ -294,12 +294,13 @@ export function createProjectOpsFacade(): () => Promise<ProjectOpsPort> {
     return {
       getProjectHistory: async (
         projectId: string,
-        since?: string | undefined
+        since?: string | undefined,
+        limit?: number | undefined
       ) => {
         // P1（2026-11-14）：`project` 已迁 `packages/project`，走别名动态导入
         const { createProjectHistoryStore } =
           await import('@modules/project/ProjectHistoryStore');
-        return createProjectHistoryStore(projectId).getGrouped(since);
+        return createProjectHistoryStore(projectId).getGrouped(since, limit);
       },
 
       // ---- `project` 域静态面（2026-09-30 台账 D-117）----

@@ -32,7 +32,7 @@
 // ==================== `project` 域静态面（2026-09-30 台账 D-117）====================
 
 /** 构件类型（逐字镜像 `ArtifactKind`） */
-export type ArtifactKindDto = 'input' | 'output';
+export type ArtifactKindDto = "input" | "output";
 
 /** 项目构件（逐字镜像 `ProjectArtifact`） */
 export interface ProjectArtifactDto {
@@ -54,7 +54,7 @@ export interface ProjectArtifactDto {
 export interface ProjectArtifactStorePort {
   list(
     projectId: string,
-    kind?: ArtifactKindDto | undefined
+    kind?: ArtifactKindDto | undefined,
   ): ProjectArtifactDto[];
   save(artifact: ProjectArtifactDto): void;
   delete(projectId: string, artifactId: string): boolean;
@@ -94,7 +94,8 @@ export interface ProjectOpsPort {
    */
   getProjectHistory(
     projectId: string,
-    since?: string | undefined
+    since?: string | undefined,
+    limit?: number | undefined,
   ): Promise<unknown>;
 
   // ---- `project` 域静态面（2026-09-30 台账 D-117）----
@@ -109,14 +110,14 @@ export interface ProjectOpsPort {
   persistImplicitEngine(
     projectId: string,
     text: string,
-    projectsDir: string
+    projectsDir: string,
   ): Promise<ImplicitPersistResultDto>;
   /** 原 `migrateLegacyFiles()`（app 侧**同步** ⇒ 端口仍返回 Promise） */
   migrateLegacyFiles(): Promise<MigrateFilesResultDto>;
   /** 原 `migrateWorktrees(worktrees, workspaceId?)`（app 侧**同步**） */
   migrateWorktrees(
     worktrees: Array<Record<string, unknown>>,
-    workspaceId?: string | undefined
+    workspaceId?: string | undefined,
   ): Promise<MigrateWorktreesResultDto>;
   /** Phase 0.F：旧 workspaces.json / data/workspaces 幂等迁移到 ProjectStore */
   migrateLegacyWorkspaces(): Promise<MigrateLegacyWorkspacesResultDto>;

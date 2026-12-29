@@ -213,8 +213,7 @@ export const zhWorkspaceOffice = {
   editActFormatShape:
     "设置文本格式（说明页码、形状及加粗、斜体、下划线、字体、字号、颜色、对齐）",
   editActSlideNotes: "设置演讲者备注（说明页码与内容）",
-  editActSlideBackground:
-    "设置幻灯片背景色（说明页码与颜色，none 清除）",
+  editActSlideBackground: "设置幻灯片背景色（说明页码与颜色，none 清除）",
   editActSlideSize: "设置幻灯片尺寸（16:9 / 4:3 或宽高）",
   editActSlideAdd: "新增空白幻灯片（说明插入位置）",
   editActSlideDuplicate: "复制幻灯片（说明页码）",
@@ -480,6 +479,8 @@ export const zhWorkspaceOffice = {
   calExported: "已导出 .ics 文件",
   calNoEvents: "暂无日程，添加第一个日程开始使用",
   calSearchPlaceholder: "搜索日程...",
+  calSearchClear: "清空搜索",
+  calSearchNoMatch: "无匹配日程",
   calAddError: "添加日程失败",
   calNetworkError: "网络错误",
   calToday: "今天",
@@ -593,8 +594,7 @@ export const zhWorkspaceOffice = {
     "文档创建/编辑功能依赖的命令行工具，安装后可直接调用",
   officeCliInstall: "一键安装",
   officeCliInstallFailed: "安装失败：{{error}}",
-  officeCliVersionInfo:
-    "版本 {{version}}{{incompatibleSuffix}}，位于 {{path}}",
+  officeCliVersionInfo: "版本 {{version}}{{incompatibleSuffix}}，位于 {{path}}",
   officeCliVersionUnknown: "未知",
   officeCliVersionIncompatibleSuffix: "（与兼容范围不符）",
   officeCliSystemPath: "系统 PATH",
@@ -604,8 +604,7 @@ export const zhWorkspaceOffice = {
   docStagedDesc:
     "分阶段流水线：大纲整理 → 内容填充+配图 → 成稿。关闭后改为一次性生成。",
   docStaged: "分阶段生成",
-  docStagedHint:
-    "启用后文档按「大纲→内容+配图→成稿」三阶段执行，每阶段可确认",
+  docStagedHint: "启用后文档按「大纲→内容+配图→成稿」三阶段执行，每阶段可确认",
   docDefaultFormat: "默认输出格式",
   docDefaultFormatDesc: "未指定格式时的默认文档类型",
   docFormatDocx: "Word 文档",

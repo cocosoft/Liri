@@ -79,8 +79,26 @@ class TTSCache {
     };
   }
 
-  /** 更新缓存配置并立即按新预算驱逐 */
+  /** 更新缓存配置并立即按新预算驱逐（#1946：参数校验） */
   configure(config: Partial<TTSCacheConfig>): void {
+    if (
+      config.maxEntries !== undefined &&
+      (!Number.isInteger(config.maxEntries) || config.maxEntries <= 0)
+    ) {
+      throw new RangeError('maxEntries 必须为正整数');
+    }
+    if (
+      config.maxBytes !== undefined &&
+      (!Number.isInteger(config.maxBytes) || config.maxBytes <= 0)
+    ) {
+      throw new RangeError('maxBytes 必须为正整数');
+    }
+    if (
+      config.ttlMs !== undefined &&
+      (!Number.isInteger(config.ttlMs) || config.ttlMs <= 0)
+    ) {
+      throw new RangeError('ttlMs 必须为正整数');
+    }
     this.config = { ...this.config, ...config };
     this.evictIfNeeded();
   }
@@ -278,6 +296,16 @@ class TTSPriorityQueue {
    * 更新配置
    */
   configure(config: Partial<TTSQueueConfig>): void {
+    // #1944：校验 concurrency/enabled，避免并发 0/NaN 导致任务永久挂起
+    if (
+      config.concurrency !== undefined &&
+      (!Number.isInteger(config.concurrency) || config.concurrency <= 0)
+    ) {
+      throw new RangeError('concurrency 必须为正整数');
+    }
+    if (config.enabled !== undefined && typeof config.enabled !== 'boolean') {
+      throw new RangeError('enabled 必须为布尔值');
+    }
     Object.assign(this.config, config);
     // 调高并发/重新启用后立即按新容量调度等待项
     this.processNext();
@@ -685,6 +713,10 @@ class ChunkedSynthesizer {
       crossFadeMs: 50,
       ...config,
     };
+  }
+
+  configure(config: Partial<ChunkConfig>): void {
+    this.config = { ...this.config, ...config };
   }
 
   /**
@@ -1504,9 +1536,17 @@ export class TTSRegistry {
       config.crossFadeMs !== undefined &&
       (!Number.isFinite(config.crossFadeMs) || config.crossFadeMs < 0)
     ) {
+      throw new RangeError('crossFadeMs 必须为非负数');
+    }
+    if (
+      config.crossFadeMs !== undefined &&
+      (!Number.isFinite(config.crossFadeMs) || config.crossFadeMs < 0)
+    ) {
       throw new RangeError('crossFadeMs 必须为非负有限数');
     }
     Object.assign(chunkConfig, config);
+    // #1943：同步到实际执行分片的合成器实例
+    chunkedSynthesizer.configure(chunkConfig);
   }
 
   /**

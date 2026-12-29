@@ -3,7 +3,7 @@
  * 实现Git状态注入到系统提示
  */
 
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import fs from 'fs';
 import path from 'path';
@@ -15,16 +15,16 @@ import { MAX_STATUS_CHARS } from './GitDetector';
 
 const logger = getLogger('context:git');
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 /**
  * Git状态信息
  */
 export interface GitStatusInfo {
-  branch: string;
-  mainBranch: string;
-  status: string;
-  recentCommits: string;
+  branch: string | null;
+  mainBranch: string | null;
+  status: string | null;
+  recentCommits: string | null;
   userName: string | null;
 }
 
@@ -52,115 +52,80 @@ export class GitContextService {
     return GitContextService.instance;
   }
 
+  private async runGit(args: string[]): Promise<string | null> {
+    try {
+      const { stdout } = await execFileAsync('git', args, {
+        cwd: process.cwd(),
+        encoding: 'utf-8',
+        timeout: 10_000,
+        windowsHide: true,
+        maxBuffer: 2 * 1024 * 1024,
+      });
+      return stdout.trim();
+    } catch (error) {
+      logger.warn('git 上下文命令执行失败', {
+        args,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
   /**
    * 检查是否为Git仓库
    */
   async isGitRepository(): Promise<boolean> {
-    try {
-      await execAsync('git rev-parse --is-inside-work-tree', {
-        cwd: process.cwd(),
-      });
-      return true;
-    } catch {
-      // @ignore-catch: git check failure
-      return false;
-    }
+    return (await this.runGit(['rev-parse', '--is-inside-work-tree'])) === 'true';
   }
 
   /**
    * 获取当前分支
    */
   async getBranch(): Promise<string | null> {
-    try {
-      const { stdout } = await execAsync('git branch --show-current', {
-        cwd: process.cwd(),
-      });
-      return stdout.trim() || 'HEAD';
-    } catch {
-      // @ignore-catch: git command failure
-      return null;
-    }
+    return this.runGit(['branch', '--show-current']);
   }
 
   /**
-   * 获取默认分支（主分支）
+   * 获取默认分支（主分支；缺失/失败返回 null，不臆造 main）
    */
   async getDefaultBranch(): Promise<string | null> {
-    try {
-      // 尝试获取远程主分支
-      const { stdout } = await execAsync(
-        'git rev-parse --verify origin/main --quiet 2>/dev/null || git rev-parse --verify origin/master --quiet',
-        {
-          cwd: process.cwd(),
-        }
-      );
-
-      if (stdout.trim()) {
-        // 获取主分支名称
-        const { stdout: mainBranch } = await execAsync(
-          'git name-reveal --all origin/main --quiet 2>/dev/null || git name-reveal --all origin/master --quiet || echo main',
-          {
-            cwd: process.cwd(),
-          }
-        );
-        return mainBranch.trim() || 'main';
-      }
-      return 'main';
-    } catch {
-      // @ignore-catch: branch detection failure
-      return 'main';
-    }
+    const ref = await this.runGit([
+      'symbolic-ref',
+      '--short',
+      'refs/remotes/origin/HEAD',
+    ]);
+    if (!ref) return null;
+    return ref.replace(/^origin\//, '') || null;
   }
 
   /**
-   * 获取Git状态（简短格式）
+   * 获取Git状态（简短格式；失败返回 null，不伪装 clean）
    */
-  async getStatus(): Promise<string> {
-    try {
-      const { stdout } = await execAsync(
-        'git --no-optional-locks status --short',
-        {
-          cwd: process.cwd(),
-        }
-      );
-      return stdout.trim();
-    } catch {
-      // @ignore-catch: git command failure
-      return '';
-    }
+  async getStatus(): Promise<string | null> {
+    return this.runGit(['--no-optional-locks', 'status', '--short']);
   }
 
   /**
    * 获取最近提交
    */
-  async getRecentCommits(count: number = 5): Promise<string> {
-    try {
-      const { stdout } = await execAsync(
-        `git --no-optional-locks log --oneline -n ${count}`,
-        {
-          cwd: process.cwd(),
-        }
-      );
-      return stdout.trim();
-    } catch {
-      // @ignore-catch: git command failure
-      return '';
-    }
+  async getRecentCommits(count: number = 5): Promise<string | null> {
+    const safeCount =
+      Number.isFinite(count) && count > 0 ? Math.floor(count) : 5;
+    return this.runGit([
+      '--no-optional-locks',
+      'log',
+      '--oneline',
+      '-n',
+      String(safeCount),
+    ]);
   }
 
   /**
    * 获取Git用户名
    */
   async getUserName(): Promise<string | null> {
-    try {
-      const { stdout } = await execAsync('git config user.name', {
-        cwd: process.cwd(),
-      });
-      return stdout.trim() || null;
-    } catch {
-      // @ignore-catch: git command failure
-      return null;
-    }
+    const name = await this.runGit(['config', 'user.name']);
+    return name || null;
   }
 
   /**
@@ -188,10 +153,10 @@ export class GitContextService {
         ]);
 
       return {
-        branch: branch || 'unknown',
-        mainBranch: mainBranch || 'main',
-        status: status || '(clean)',
-        recentCommits: recentCommits || 'No commits',
+        branch: branch ?? null,
+        mainBranch: mainBranch ?? null,
+        status,
+        recentCommits,
         userName,
       };
     } catch (error) {
@@ -206,17 +171,21 @@ export class GitContextService {
   formatAsSystemPrompt(gitStatus: GitStatusInfo): string {
     const { branch, mainBranch, status, recentCommits, userName } = gitStatus;
 
-    // 截断过长的状态
+    // 截断过长的状态（失败 null 不映射为 clean）
+    const statusText =
+      status === null
+        ? '(unknown: git status failed)'
+        : status || '(clean)';
     const truncatedStatus =
-      status.length > MAX_STATUS_CHARS
-        ? status.substring(0, MAX_STATUS_CHARS) +
+      statusText.length > MAX_STATUS_CHARS
+        ? statusText.substring(0, MAX_STATUS_CHARS) +
           '\n... (truncated because it exceeds 2k characters. If you need more information, run "git status" using BashTool)'
-        : status;
+        : statusText;
 
     const parts: string[] = [
       `This is the git status at the start of the conversation. Note that this status is a snapshot in time, and will not update during the conversation.`,
-      `Current branch: ${branch}`,
-      `Main branch (you will usually use this for PRs): ${mainBranch}`,
+      `Current branch: ${branch ?? 'unknown'}`,
+      `Main branch (you will usually use this for PRs): ${mainBranch ?? 'unknown'}`,
     ];
 
     if (userName) {
@@ -225,7 +194,11 @@ export class GitContextService {
 
     parts.push(
       `Status:\n${truncatedStatus}`,
-      `Recent commits:\n${recentCommits}`
+      `Recent commits:\n${
+        recentCommits === null
+          ? '(unknown: git log failed)'
+          : recentCommits || 'No commits'
+      }`
     );
 
     return parts.join('\n\n');

@@ -781,17 +781,28 @@ describe('collectWorkspaceWriteTargetsForCommand（P0-5）', () => {
     }
   });
 
-  it('git 写元数据命令（fetch/pull/commit 等）⇒ 纳入 .git 目录写授权', () => {
+  it('git 写元数据命令（fetch/pull/commit 等）⇒ 纳入 .git 目录与既有元数据文件写授权（#1867）', () => {
     const root = mkdtempSync(join(tmpdir(), 'liri-git-target-'));
     try {
-      mkdirSync(join(root, '.git'), { recursive: true });
+      mkdirSync(join(root, '.git', 'refs', 'heads'), { recursive: true });
+      mkdirSync(join(root, '.git', 'logs'), { recursive: true });
       writeFileSync(join(root, '.git', 'FETCH_HEAD'), 'x');
+      writeFileSync(join(root, '.git', 'index'), 'x');
+      writeFileSync(join(root, '.git', 'refs', 'heads', 'main'), 'x');
+      writeFileSync(join(root, '.git', 'logs', 'HEAD'), 'x');
       const targets = collectWorkspaceWriteTargetsForCommand(
         `git -C "${root}" fetch origin --prune`,
         [],
         root
       );
-      expect(targets.map((t) => resolve(t))).toContain(resolve(root, '.git'));
+      const resolved = targets.map((t) => resolve(t));
+      expect(resolved).toContain(resolve(root, '.git'));
+      expect(resolved).toContain(resolve(root, '.git', 'FETCH_HEAD'));
+      expect(resolved).toContain(resolve(root, '.git', 'index'));
+      expect(resolved).toContain(
+        resolve(root, '.git', 'refs', 'heads', 'main')
+      );
+      expect(resolved).toContain(resolve(root, '.git', 'logs', 'HEAD'));
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -157,7 +157,16 @@ export function buildPlanLoopResult(
         .join('\n')}`;
     }
   } else {
-    summary = stepResults[0]?.output || '任务完成';
+    const only = stepResults[0];
+    if (!only) {
+      summary = '任务完成';
+    } else if (only.state === 'failed') {
+      summary = only.error || only.output || '任务未达成';
+    } else if (only.unverified === true) {
+      summary = only.output || '任务执行结束：未提供结论标记（未证实达成）';
+    } else {
+      summary = only.output || '任务完成';
+    }
   }
 
   return {

@@ -22,7 +22,11 @@ import { renderGoalTemplate } from '@openliri/infra/constants/goalTemplates';
 // 阶段 A（N-28 修复）：yield 轮次登记（与 stream 路径 ReActToolLoop 共用同一实现）
 import { registerYieldFromResults } from '@modules/session/yield';
 import { RoundProgressTracker } from './taor/roundProgress.js';
-import { guardFileIoAccesses, hasAwaitingApproval } from './taor/helpers.js';
+import {
+  guardFileIoAccesses,
+  hardFailureErrorKeyForTurn,
+  hasAwaitingApproval,
+} from './taor/helpers.js';
 import { messageProjector } from '@modules/context-engine/projection/MessageProjector';
 import {
   createFragment,
@@ -170,6 +174,8 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
   private _pendingCheckpointFlush: Promise<void> | null = null;
   /** 上一轮工具执行是否有错误/空结果 — 用于防止静默完成 */
   private _lastRoundHadToolErrors: boolean = false;
+  /** #1864：上一轮熔断硬失败错误 key（null = 非硬失败） */
+  private _lastRoundBreakerErrorKey: string | null = null;
   /** 本次 run 的工具执行统计（方案 C：修正 RunLogger 硬编码全 0 的假数据） */
   private toolCallStats: Map<string, number> = new Map();
   /** U-10（2026-10-17）：单轮工具结果/产物统计（收益递减的“实际进展”维度） */
@@ -743,6 +749,10 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       );
     }
     this._lastRoundHadToolErrors = roundHadErrors;
+    // #1864：熔断硬失败按结构化结果分型（部分成功轮/环境阻塞轮不计硬失败）
+    this._lastRoundBreakerErrorKey = hardFailureErrorKeyForTurn(
+      toToolResultEntries(calls, rawResults)
+    );
 
     // 全局断路器记录
     for (let i = 0; i < calls.length; i++) {
@@ -1198,13 +1208,13 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
         await this.queryEngine.compactIfNeeded(this.taorConfig.sessionId);
       }
     }
-    // A7（2026-09-04）：breaker 只统计硬失败（工具错误轮），success 语义修正——
-    // 原 `!stopped || stopReason==='completed'` 在 observe 时 stopped 几乎恒 false → success 恒 true，
-    // 熔断器永远统计不到失败。无进展/疲劳不进 breaker（LoopDetector/收益递减已有专门机制）。
-    const hardFailureThisRound = this._lastRoundHadToolErrors;
+    // A7（2026-09-04）/ #1864：breaker 只统计硬失败（整轮无效失败）。
+    // 有成功工具调用 / 环境阻塞 / 中止 / 待审批不计硬失败；错误 key 按 failureKind 组合区分。
+    const hardFailureErrorKey = this._lastRoundBreakerErrorKey;
+    this._lastRoundBreakerErrorKey = null;
     this.circuitBreaker.recordTurn({
-      success: !hardFailureThisRound,
-      error: hardFailureThisRound ? 'tool_error' : undefined,
+      success: hardFailureErrorKey === null,
+      error: hardFailureErrorKey ?? undefined,
       turnCount: this.turnCount,
       tokenUsage: currentBudgetState.currentTokens,
       maxTokens: currentBudgetState.maxTokens,
@@ -2017,6 +2027,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
     this.toolCallStats.clear();
     this.roundProgress.reset();
     this._lastRoundHadToolErrors = false;
+    this._lastRoundBreakerErrorKey = null;
     this._forceContinueRound = false;
     // L3（2026-09-06）：回合质量重试计数随 run 归零（不跨 run 累积）
     this._incompleteRetries.empty = 0;

@@ -9,9 +9,22 @@
  * `~/Documents/LiriProjects`）；用户手填的任意 `workspacePath` 不重建（写错盘符要暴露，不掩盖）。
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync } from 'fs';
+import { existsSync, mkdtempSync, rmSync, symlinkSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+
+function makeDirLink(target: string, link: string): boolean {
+  try {
+    symlinkSync(
+      target,
+      link,
+      process.platform === 'win32' ? 'junction' : 'dir'
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 import { resolveToolCwd } from '../../src/chat/services/toolCwdScope';
 
@@ -86,5 +99,20 @@ describe('resolveToolCwd：托管项目根下的缺失目录', () => {
     expect(existsSync(target)).toBe(false);
     expect(decision.invalidSessionWorkspace).toBe(target);
     expect(decision.recreatedSessionWorkspace).toBeUndefined();
+  });
+
+  it('托管根内符号链接/junction 指向根外 ⇒ 不沿链接重建（#1886）', () => {
+    const link = join(managedRoot, 'escape');
+    if (!makeDirLink(outsideRoot, link)) return;
+    const target = join(link, 'newdir');
+
+    const decision = resolveToolCwd(target, undefined, {
+      sessionId: 's-autoheal-link',
+    });
+
+    expect(existsSync(join(outsideRoot, 'newdir'))).toBe(false);
+    expect(decision.cwd).toBe(target);
+    expect(decision.recreatedSessionWorkspace).toBeUndefined();
+    expect(decision.invalidSessionWorkspace).toBe(target);
   });
 });

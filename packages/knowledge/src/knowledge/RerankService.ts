@@ -56,6 +56,7 @@ export async function rerankDocs(
     ? Math.min(docs.length, Math.max(0, Math.floor(topN as number)))
     : Math.min(docs.length, 10);
   if (safeTopN === 0) return [];
+  const fallback = docs.slice(0, safeTopN);
 
   const otel = getOTelTracing();
   const span = otel.startSpanSafe('knowledge.rerank', {
@@ -68,7 +69,7 @@ export async function rerankDocs(
     if (!modelKey) {
       logger.info('重排序跳过：未配置 reranking 任务模型');
       span?.setAttribute('knowledge.rerank.skipped', 'not_configured');
-      return docs;
+      return fallback;
     }
 
     // 2. 通过 ProviderRegistry 获取 Provider
@@ -82,7 +83,7 @@ export async function rerankDocs(
         model: modelKey,
       });
       span?.setAttribute('knowledge.rerank.skipped', 'unsupported');
-      return docs;
+      return fallback;
     }
 
     // 3. 调用 rerank API
@@ -115,7 +116,9 @@ export async function rerankDocs(
           !Number.isInteger(r.index) ||
           r.index < 0 ||
           r.index >= docs.length ||
-          seen.has(r.index)
+          seen.has(r.index) ||
+          typeof r.relevanceScore !== 'number' ||
+          !Number.isFinite(r.relevanceScore)
         ) {
           return false;
         }
@@ -123,6 +126,7 @@ export async function rerankDocs(
         return true;
       })
       .sort((a, b) => b.relevanceScore - a.relevanceScore)
+      .slice(0, safeTopN)
       .map((r) => ({
         ...docs[r.index]!,
         score: r.relevanceScore,
@@ -132,7 +136,7 @@ export async function rerankDocs(
       error: (err as Error).message,
     });
     otel.recordError(span, err as Error);
-    return docs;
+    return fallback;
   } finally {
     otel.endSpanSafe(span);
   }

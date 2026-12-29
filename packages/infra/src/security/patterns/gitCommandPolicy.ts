@@ -86,7 +86,7 @@ const CONFIG_READONLY_FLAGS: ReadonlySet<string> = new Set([
  * `--get`** 的写配置会被误判成只读查询。
  */
 function tokenize(command: string): string[] {
-  return command.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [];
+  return tokenizeShellCommand(command) ?? [];
 }
 
 /** `git config` 是否为只读查询（首非作用域 token 是 `--get*` / `--list` / `-l`） */
@@ -108,13 +108,42 @@ function isReadOnlyConfigQuery(tokens: readonly string[]): boolean {
   return false;
 }
 
-/** 是否命中 git 危险配置面 */
+import { tokenizeShellCommand } from '../shellTokenize';
+
+/** 是否命中 git 危险配置面（#1994：基于 shell 词法 argv，不再对原始串正则） */
 export function isDangerousGitConfigSurface(command: string): boolean {
   const trimmed = command.trim();
   if (!trimmed || !/^git\b/i.test(trimmed)) return false;
-  if (GIT_EXEC_PATH_INJECTION_RE.test(trimmed)) return true;
-  if (GIT_C_INJECTION_RE.test(trimmed)) return true;
-  if (!/\bconfig\b/i.test(trimmed)) return false;
-  if (isReadOnlyConfigQuery(tokenize(trimmed))) return false;
-  return DANGEROUS_CONFIG_KEY_RE.test(trimmed);
+  const tokens = tokenizeShellCommand(trimmed);
+  if (!tokens) return true;
+  if (tokens[0]?.toLowerCase() !== 'git') return false;
+  let i = 1;
+  let subcommand = '';
+  while (i < tokens.length) {
+    const token = tokens[i]!;
+    if (token === '--exec-path') {
+      if (i + 1 < tokens.length) return true;
+      i += 1;
+      continue;
+    }
+    if (token.startsWith('--exec-path=')) return true;
+    if (token === '--config-env' || token.startsWith('--config-env=')) return true;
+    if (token === '-c' || /^-c(?!-)/.test(token)) {
+      const assignment =
+        token === '-c' ? tokens[i + 1] ?? '' : token.slice(2);
+      if (DANGEROUS_CONFIG_KEY_RE.test(assignment)) return true;
+      i += token === '-c' ? 2 : 1;
+      continue;
+    }
+    if (token.startsWith('-')) {
+      i += 1;
+      continue;
+    }
+    subcommand = token;
+    i += 1;
+    break;
+  }
+  if (subcommand.toLowerCase() !== 'config') return false;
+  if (isReadOnlyConfigQuery(tokens)) return false;
+  return DANGEROUS_CONFIG_KEY_RE.test(tokens.slice(i).join(' '));
 }

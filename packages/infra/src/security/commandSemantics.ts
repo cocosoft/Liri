@@ -257,16 +257,29 @@ export class CommandSemanticsAnalyzer {
       'doas',
       'run0',
     ].includes(baseCommand);
+    const isGit = baseCommand === 'git';
+    const isReadOnly = isGit
+      ? isGitReadOnlyCommand(trimmed)
+      : semantic?.isReadOnly || false;
 
     return {
       baseCommand,
       subCommand,
-      args: tokens.slice(1).filter((t) => !t.startsWith('-') && t !== '|'),
+      args: tokens
+        .slice(1)
+        .filter(
+          (t) =>
+            !t.startsWith('-') &&
+            t !== '|' &&
+            (!isGit || t !== subCommand)
+        ),
       flags,
       redirects,
       pipes,
-      isDestructive: semantic?.isDestructive || false,
-      isReadOnly: semantic?.isReadOnly || false,
+      isDestructive: isGit
+        ? !isReadOnly
+        : semantic?.isDestructive || false,
+      isReadOnly,
       affectsFilesystem: semantic?.affectsFilesystem || hasRedirectOutput,
       affectsNetwork: semantic?.affectsNetwork || false,
       affectsProcesses: semantic?.affectsProcesses || false,

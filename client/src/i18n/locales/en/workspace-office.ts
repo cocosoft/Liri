@@ -78,7 +78,8 @@ export const enWorkspaceOffice = {
   printPagesPlaceholder: "1-3 or 1,4,7-9",
   exportOptions: "Export options",
   exportSheetLabel: "Sheet (required for multi-sheet workbooks)",
-  exportSheetPlaceholder: "Leave empty for single sheet; enter sheet name for multiple sheets",
+  exportSheetPlaceholder:
+    "Leave empty for single sheet; enter sheet name for multiple sheets",
   exportPageLabel: "Page (PNG export)",
   exportPagePlaceholder: "1",
   exportRangeLabel: "Range (optional, e.g. A1:D10)",
@@ -426,7 +427,8 @@ export const enWorkspaceOffice = {
   editGroupSlides: "Slides",
   editGroupLayout: "Layout",
   editGroupShape: "Shapes",
-  pptxNoSlides: "This presentation contains no slides (the file may be empty or corrupted)",
+  pptxNoSlides:
+    "This presentation contains no slides (the file may be empty or corrupted)",
   chatInput: "Enter message",
   send: "Send",
   clearChat: "Clear Chat",
@@ -606,8 +608,10 @@ export const enWorkspaceOffice = {
   xlsxCopy: "Copy cell",
   xlsxCopied: "Copied",
   xlsxCopyFailed: "Copy failed",
-  xlsxTruncated: "Showing the first {{rows}} rows and {{cols}} columns (download for full data)",
-  xlsxUnsupportedHint: "Partially degraded or hidden in this preview: {{features}}",
+  xlsxTruncated:
+    "Showing the first {{rows}} rows and {{cols}} columns (download for full data)",
+  xlsxUnsupportedHint:
+    "Partially degraded or hidden in this preview: {{features}}",
   xlsxUnsupportedCharts: "some complex charts",
   xlsxUnsupportedImages: "some image formats",
   xlsxUnsupportedShapes: "shapes",
@@ -620,7 +624,8 @@ export const enWorkspaceOffice = {
   xlsxFilterTitle: "Filter criteria (read-only)",
   xlsxFilterValues: "Values: {{values}}",
   xlsxFilterNoCriteria: "No filter criteria",
-  xlsxFilterReadonlyHint: "Read-only preview; filters are not applied or modified",
+  xlsxFilterReadonlyHint:
+    "Read-only preview; filters are not applied or modified",
   xlsxPrintSetup: "Print setup (read-only)",
   xlsxPrintLandscape: "Landscape",
   xlsxPrintPortrait: "Portrait",
@@ -643,8 +648,7 @@ export const enWorkspaceOffice = {
   delimitedViewText: "Text",
   xlsxFileTooLarge:
     "File exceeds {{mb}} MB and cannot be previewed; download to view it",
-  xlsxTooManyCells:
-    "Workbook exceeds {{limit}} cells and cannot be previewed",
+  xlsxTooManyCells: "Workbook exceeds {{limit}} cells and cannot be previewed",
   xlsxParseTimeout:
     "Spreadsheet parsing timed out after {{seconds}}s; try again or download",
   xlsxFormulaWarningBadge: "! {{count}} formulas without results",
@@ -668,7 +672,8 @@ export const enWorkspaceOffice = {
   pdfSearchPrev: "Previous match",
   pdfSearchNext: "Next match",
   pdfOutline: "Document outline",
-  pdfPasswordProtected: "This PDF is password-protected and cannot be previewed yet",
+  pdfPasswordProtected:
+    "This PDF is password-protected and cannot be previewed yet",
   pdfInvalid: "The PDF file is corrupted or invalid",
   docxOutline: "Document outline",
   markdownOutline: "Document outline",
@@ -691,7 +696,8 @@ export const enWorkspaceOffice = {
   codeSearchPartialHint: "Searching loaded content only",
   codeEditorAria: "Code preview",
   codePreviewPartial: "Showing loaded content only",
-  codePreviewSelectionLimited: "Too many matches; selected only the first {{count}}",
+  codePreviewSelectionLimited:
+    "Too many matches; selected only the first {{count}}",
   codePreviewHighlightFailed: "Syntax highlighting failed; showing plain text",
   cmFind: "Find",
   cmNext: "next",
@@ -803,6 +809,8 @@ export const enWorkspaceOffice = {
   calExported: ".ics file exported",
   calNoEvents: "No events yet. Add your first event to get started.",
   calSearchPlaceholder: "Search events...",
+  calSearchClear: "Clear search",
+  calSearchNoMatch: "No matching events",
   calAddError: "Failed to add event",
   calNetworkError: "Network error",
   calToday: "Today",

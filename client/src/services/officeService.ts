@@ -140,10 +140,15 @@ export const officeService = {
     }),
 
   /** 获取聚合日历数据（三源：手动+Cron+AI） */
-  getCalendarMerged: (start: string, end: string, timezone?: string) => {
+  getCalendarMerged: (
+    start: string,
+    end: string,
+    timezone?: string,
+    q?: string,
+  ) => {
     const tz = timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
     return http.get<ApiEnvelope<MergedCalendarResponse>>(
-      `${ENDPOINTS.calendar.merged}?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}&timezone=${encodeURIComponent(tz)}`,
+      `${ENDPOINTS.calendar.merged}?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}&timezone=${encodeURIComponent(tz)}${q ? `&q=${encodeURIComponent(q)}` : ""}`,
     );
   },
 

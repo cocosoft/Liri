@@ -41,7 +41,17 @@ export function mergeWorkspaceRoots(
   primary: string | undefined,
   extra: unknown
 ): string[] {
-  const normalize = (p: string) => p.replace(/[\\/]+$/, '').toLowerCase();
+  // Windows 路径大小写不敏感；POSIX 路径大小写敏感（#1882）。
+  // 显式 Windows 盘符/UNC 形式在非 Windows 运行时也按 Windows 口径归一，
+  // 便于跨平台测试与历史数据（如 `C:\...`）命中同一根。
+  const isWindowsStylePath = (p: string): boolean =>
+    process.platform === 'win32' ||
+    /^[a-zA-Z]:[\\/]/.test(p) ||
+    p.startsWith('\\\\');
+  const normalize = (p: string) => {
+    const trimmed = p.replace(/[\\/]+$/, '');
+    return isWindowsStylePath(p) ? trimmed.toLowerCase() : trimmed;
+  };
   const roots: string[] = [];
   const seen = new Set<string>();
   const push = (candidate: unknown): void => {

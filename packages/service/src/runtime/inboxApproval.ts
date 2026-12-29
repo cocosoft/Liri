@@ -790,11 +790,14 @@ export function mergeWorkspaceRoot(
 ): { roots: string[]; changed: boolean; dropped: string[] } {
   const trimmed = root.trim();
   if (!trimmed) return { roots: [...existing], changed: false, dropped: [] };
-  const normalize = (p: string): string =>
-    p
-      .replace(/[\\/]+$/, '')
-      .replace(/\//g, '\\')
-      .toLowerCase();
+  const normalize = (p: string): string => {
+    const normalized = p.replace(/[\\/]+$/, '').replace(/\//g, '\\');
+    const isWindowsStylePath =
+      process.platform === 'win32' ||
+      /^[a-zA-Z]:\\/.test(normalized) ||
+      normalized.startsWith('\\\\');
+    return isWindowsStylePath ? normalized.toLowerCase() : normalized;
+  };
   const covers = (parent: string, child: string): boolean => {
     const p = normalize(parent);
     const c = normalize(child);

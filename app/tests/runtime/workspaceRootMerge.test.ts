@@ -61,4 +61,24 @@ describe('mergeWorkspaceRoot：父子折叠', () => {
       dropped: [],
     });
   });
+
+  it('POSIX 路径大小写敏感：/Work 与 /work 不互相折叠（#1882）', () => {
+    const original = process.platform;
+    try {
+      Object.defineProperty(process, 'platform', {
+        value: 'linux',
+        configurable: true,
+      });
+      expect(mergeWorkspaceRoot(['/Work'], '/work')).toEqual({
+        roots: ['/Work', '/work'],
+        changed: true,
+        dropped: [],
+      });
+    } finally {
+      Object.defineProperty(process, 'platform', {
+        value: original,
+        configurable: true,
+      });
+    }
+  });
 });

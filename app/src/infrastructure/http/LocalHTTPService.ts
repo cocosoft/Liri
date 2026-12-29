@@ -28,6 +28,15 @@ import {
 import { configManager } from '@openliri/infra/config';
 // 3.4/P1-1：流式 STT WebSocket 端点（前端按住说话实时字幕 + 统一转录链路）
 import { upgradeSTTStreamConnection } from '@openliri/service/voice/STTStreamServer';
+import {
+  handleVoiceUpgrade,
+  closeAllVoiceSessions,
+} from '@openliri/service/voice/VoiceGatewayBridge';
+import {
+  handleWakeUpgrade,
+  closeAllWakeConnections,
+} from '@openliri/service/voice/WakeWebSocketServer';
+import { stopWakeListening } from '@openliri/service/voice/VoiceWakeManager';
 import { setAnalyticsDependencies } from './handlers/analytics-handlers';
 import { setupInfrastructureDiagnostics } from '@openliri/infra/diagnostics';
 import { DEFAULT_HTTP_PORT, LOCAL_HTTP_HOST } from '@openliri/kernel';
@@ -69,6 +78,43 @@ import {
 } from './auth/ApiKeyStore';
 
 const logger = getLogger('http:local');
+
+/**
+ * upgrade 事件没有 ServerResponse：构造最小响应对象，把 101/4xx 握手直接写到 socket。
+ * 供 /v1/voice/stt、/voice、/wake 三个 WS 端点共用。
+ */
+export function createUpgradeResponse(socket: {
+  write(chunk: string | Buffer): unknown;
+}): ServerResponse {
+  let wrote = false;
+  const res = {
+    socket: socket as unknown as import('net').Socket,
+    writeHead(
+      statusCode: number,
+      headers: Record<string, string | number | string[]> = {}
+    ) {
+      if (wrote) return res;
+      wrote = true;
+      const lines = [
+        `HTTP/1.1 ${statusCode} ${http.STATUS_CODES[statusCode] ?? ''}`,
+      ];
+      for (const [key, value] of Object.entries(headers)) {
+        for (const item of Array.isArray(value) ? value : [value]) {
+          lines.push(`${key}: ${item}`);
+        }
+      }
+      socket.write(lines.join('\r\n') + '\r\n\r\n');
+      return res;
+    },
+    end(chunk?: string | Buffer) {
+      if (chunk) socket.write(chunk);
+      return res;
+    },
+  } as unknown as ServerResponse;
+  return res;
+}
+
+export const VOICE_WS_PATHS = new Set(['/v1/voice/stt', '/voice', '/wake']);
 
 /**
  * LocalHTTPService 配置
@@ -212,7 +258,7 @@ export class LocalHTTPService {
       void (async () => {
         try {
           const url = (req.url ?? '').split('?')[0];
-          if (url !== '/v1/voice/stt') {
+          if (!VOICE_WS_PATHS.has(url)) {
             socket.destroy();
             return;
           }
@@ -266,13 +312,19 @@ export class LocalHTTPService {
             socket.unshift(head);
           }
 
-          // upgradeToVoiceConnection 需要 ServerResponse 形态对象（res.writeHead/res.socket）
-          const fakeRes = {
-            writeHead: () => socket,
-            end: () => socket,
-            socket,
-          } as unknown as ServerResponse;
+          const fakeRes = createUpgradeResponse(socket);
 
+          if (url === '/voice') {
+            handleVoiceUpgrade(req, fakeRes);
+            return;
+          }
+          if (url === '/wake') {
+            socket.once('close', () => {
+              void stopWakeListening();
+            });
+            handleWakeUpgrade(req, fakeRes);
+            return;
+          }
           upgradeSTTStreamConnection(req, fakeRes);
         } catch (err) {
           void handleError(err, {
@@ -353,6 +405,9 @@ export class LocalHTTPService {
       this.compileScheduler = null;
     }
     stopSSE();
+    closeAllVoiceSessions();
+    closeAllWakeConnections();
+    void stopWakeListening();
     return new Promise((resolve, reject) => {
       if (!this.server) {
         logger.info('LocalHTTPService 未启动，无需停止');
@@ -391,6 +446,9 @@ export class LocalHTTPService {
     }
     try {
       stopSSE();
+      closeAllVoiceSessions();
+      closeAllWakeConnections();
+      void stopWakeListening();
       // closeAllConnections: Node 18.2+/Bun 支持，断开活跃连接使 close 立即完成
       this.server.closeAllConnections?.();
       this.server.close(() => {

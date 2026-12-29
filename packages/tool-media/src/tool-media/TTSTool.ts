@@ -377,7 +377,8 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                 return {
                   failureKind: 'tool_error',
                   success: false,
-                  error: 'text contains no speakable content after sanitization',
+                  error:
+                    'text contains no speakable content after sanitization',
                 };
               }
 

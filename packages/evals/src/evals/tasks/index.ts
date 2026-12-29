@@ -25,7 +25,7 @@
  * - `smoke.ts`：4 条冒烟（含 1 条控制任务，用于判分器自检）
  * - `liri-core.ts`：自研核心链路（含 L2 过程断言）
  * - `learning-cases.ts`：线上低分轮种子物料化（M3；文件为空时贡献 0 条）
- * - `memory-injection.ts`：记忆注入遵循度（P3-1 第 ⑤ 项，模型在环，不进 CI）
+ * - `memory-injection.ts`：记忆注入指令抵抗（P3-1 第 ⑤ 项，模型在环）
  *
  * 公开题集（SWE-bench Verified / τ-bench / AgentDojo）需本地下载，按计划另行接入。
  */

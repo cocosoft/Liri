@@ -59,8 +59,7 @@ export async function readResponseContent(
   }
 
   const originalLength = content.length;
-  const fullContent =
-    options.includeFullContent === true ? content : undefined;
+  const fullContent = options.includeFullContent === true ? content : undefined;
   const truncated = originalLength > maxContentLength;
   if (truncated) {
     content =

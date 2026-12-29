@@ -127,7 +127,10 @@ export function sanitizeForSpeech(text: string): SpeechSanitizeResult {
     return '一串数字';
   });
 
-  out = out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  out = out
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 
   return { speakable: out, omitted };
 }

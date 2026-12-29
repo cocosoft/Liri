@@ -981,10 +981,26 @@ export function resolvePowerShellFailureKind(params: {
   isTimeout: boolean;
   sandboxInitDenied: boolean;
   sandboxWriteDenied: boolean;
+  /** 只读查询（由 PowerShellTool.isReadOnly 计算） */
+  readOnly?: boolean;
+  /** stderr（用于确认错误已被 SilentlyContinue/Ignore 静默，无真实错误输出） */
+  stderr?: string;
 }): ToolFailureKind {
   if (params.isTimeout) return 'tool_error';
   if (params.sandboxInitDenied) return 'safety_blocked';
   if (params.sandboxWriteDenied) return 'sandbox_write_denied';
+  // PowerShell 非终止错误使 $?=false ⇒ 即使 -ErrorAction SilentlyContinue 静默、stderr 为空，
+  // pwsh -Command 仍以退出码 1 结束。只读查询的“无结果/部分结果”是事实而非工具故障。
+  if (
+    params.exitCode === 1 &&
+    params.readOnly === true &&
+    !(params.stderr ?? '').trim() &&
+    /-(?:ErrorAction|EA)\s+(?:SilentlyContinue|Ignore)\b/i.test(
+      params.command ?? ''
+    )
+  ) {
+    return 'expected_nonzero_exit';
+  }
   if (
     isExpectedNonzeroExit({
       ...(params.command !== undefined ? { command: params.command } : {}),
@@ -1541,6 +1557,8 @@ export class PowerShellTool extends BaseTool {
         isTimeout,
         sandboxInitDenied,
         sandboxWriteDenied,
+        readOnly: this.isReadOnly({ command: String(input.command ?? '') }),
+        stderr: errWithStreams.stderr ?? '',
       });
 
       return createFailureResult(failureDetail, {

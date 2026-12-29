@@ -36,6 +36,8 @@ const EVIDENCE_COMMAND_PATTERNS: readonly RegExp[] = [
 /** #1893：`git merge-base --is-ancestor` 仅退出码 1 表示「不是祖先」事实；128 等仍按错误 */
 const GIT_IS_ANCESTOR_PATTERN =
   /^git\s+merge-base\b[\s\S]*--is-ancestor\b/i;
+/** `git diff --no-index` 仅退出码 1 表示「有差异」；2+ 是路径/参数错误 */
+const GIT_DIFF_NO_INDEX_PATTERN = /^git\s+diff\b[\s\S]*--no-index\b/i;
 
 /** 取管道/串联的最后一段（`|`、`||`、`&&`、`;` 都算分隔） */
 export function lastCommandSegment(command: string): string {
@@ -59,6 +61,7 @@ export function isExpectedNonzeroExit(params: {
   return command.split(/\|\||&&|[|;]/).some((segment) => {
     const s = segment.trim().replace(/^["']|["']$/g, '');
     if (GIT_IS_ANCESTOR_PATTERN.test(s)) return params.exitCode === 1;
+    if (GIT_DIFF_NO_INDEX_PATTERN.test(s)) return params.exitCode === 1;
     return EVIDENCE_COMMAND_PATTERNS.some((re) => re.test(s));
   });
 }
@@ -82,6 +85,8 @@ const ENV_PROBE_SEGMENT_PATTERNS: readonly RegExp[] = [
   // 依赖获取：任一包管理器安装失败 ⇒ 依赖仍不可用（网络/仓库/权限都属环境层）
   /^(?:npm|pnpm|yarn|bun)\s+(?:install|i|add|ci)\b/i,
   /^(?:pip|pip3|python\s+-m\s+pip|py\s+-m\s+pip)\s+install\b/i,
+  // 包存在性探测：`pip show` 非零 = 未安装，属环境事实而非工具故障
+  /^(?:pip|pip3|python\s+-m\s+pip|py\s+-m\s+pip)\s+show\b/i,
   /^(?:uv(?:\s+pip)?|pipx|poetry)\s+(?:install|add)\b/i,
   /^(?:winget|choco|scoop)\s+install\b/i,
   /^(?:apt-get|apt|brew|dnf|yum)\s+install\b/i,

@@ -37,6 +37,8 @@ import { handleError } from '@openliri/infra/error';
 
 /** 索引条目 */
 export interface IndexEntry extends CodeChunk {
+  /** #2038：调用方自定义向量条目 id（缺省回退 path#Lstart-Lend） */
+  id?: string;
   /** 嵌入向量 */
   embedding: Float32Array;
   /** 文件修改时间（毫秒） */
@@ -280,6 +282,7 @@ function serializeEntry(entry: IndexEntry): string {
   };
   // B2（2026-09-08）：上下文富化依赖块链字段，全量落盘——
   // 此前仅 6 字段往返，pre/next/parentChunkId/contextHeader/page 等在写入即丢失
+  if (entry.id !== undefined) obj.id = entry.id;
   if (entry.preChunkId !== undefined) obj.preChunkId = entry.preChunkId;
   if (entry.nextChunkId !== undefined) obj.nextChunkId = entry.nextChunkId;
   if (entry.parentChunkId !== undefined)
@@ -355,6 +358,7 @@ function deserializeEntry(line: string): IndexEntry {
     mtimeMs: obj.mtimeMs as number,
   };
   // 兼容旧行（字段缺失时为 undefined，不填充）
+  if (typeof obj.id === 'string') entry.id = obj.id;
   if (typeof obj.preChunkId === 'string') entry.preChunkId = obj.preChunkId;
   if (typeof obj.nextChunkId === 'string') entry.nextChunkId = obj.nextChunkId;
   if (typeof obj.parentChunkId === 'string')

@@ -17,7 +17,7 @@ import { SemanticStore, readIndexMeta, writeIndexMeta } from './store';
 /** B2：把 store 的 IndexEntry 映射为 VectorEntry（id + 块链/上下文字段全透传） */
 function toVectorEntry(entry: IndexEntry): VectorEntry {
   const v: VectorEntry = {
-    id: `${entry.path}#L${entry.startLine}-L${entry.endLine}`,
+    id: entry.id ?? `${entry.path}#L${entry.startLine}-L${entry.endLine}`,
     path: entry.path,
     startLine: entry.startLine,
     endLine: entry.endLine,
@@ -49,15 +49,22 @@ export class JsonlVectorStore implements IVectorStore {
   async upsert(entries: VectorEntry[]): Promise<void> {
     if (entries.length === 0) return;
     const entryKey = (entry: {
+      id?: string;
       path: string;
       startLine: number;
       endLine: number;
-    }): string => `${entry.path}#L${entry.startLine}-L${entry.endLine}`;
+    }): string =>
+      typeof entry.id === 'string' && entry.id.length > 0
+        ? entry.id
+        : `${entry.path}#L${entry.startLine}-L${entry.endLine}`;
     const incoming = new Map(entries.map((entry) => [entryKey(entry), entry]));
-    // #1971：按 (path,start-Lend) 去重替换，保留其它条目，避免重复追加
+    // #1971/#2038：按 id（缺省 path#Lstart-Lend）去重替换，保留 id 与其它条目
     const merged: IndexEntry[] = [
       ...this.store.all.filter((entry) => !incoming.has(entryKey(entry))),
       ...entries.map((entry) => ({
+        ...(typeof entry.id === 'string' && entry.id.length > 0
+          ? { id: entry.id }
+          : {}),
         path: entry.path,
         startLine: entry.startLine,
         endLine: entry.endLine,
@@ -128,7 +135,7 @@ export class JsonlVectorStore implements IVectorStore {
 
   async getById(id: string): Promise<VectorEntry | null> {
     const entry = this.store.all.find((e) => {
-      const eid = `${e.path}#L${e.startLine}-L${e.endLine}`;
+      const eid = e.id ?? `${e.path}#L${e.startLine}-L${e.endLine}`;
       return eid === id;
     });
     if (!entry) return null;

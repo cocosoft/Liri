@@ -1211,15 +1211,24 @@ export class ToolRegistry {
   ): void {
     const stats = this.usageStats.get(toolName);
     if (stats) {
+      const safeExecutionTime =
+        Number.isFinite(executionTime) && executionTime >= 0
+          ? executionTime
+          : 0;
+      const previousAverage =
+        Number.isFinite(stats.averageExecutionTime) &&
+        stats.averageExecutionTime >= 0
+          ? stats.averageExecutionTime
+          : 0;
       stats.usageCount++;
       if (success) {
         stats.successCount++;
       } else {
         stats.failureCount++;
       }
-      // 更新平均执行时间
+      // 更新平均执行时间（#1916：非法耗时按 0 处理，避免 NaN/负数/Infinity 永久污染）
       stats.averageExecutionTime =
-        (stats.averageExecutionTime * (stats.usageCount - 1) + executionTime) /
+        (previousAverage * (stats.usageCount - 1) + safeExecutionTime) /
         stats.usageCount;
       stats.lastUsed = new Date();
     }

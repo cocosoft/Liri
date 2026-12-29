@@ -2,9 +2,21 @@ import { describe, expect, it } from 'bun:test';
 
 import { CommandCatalog } from '../../src/commands/framework/CommandCatalog';
 
+function sync(catalog: CommandCatalog, names: string[]): void {
+  catalog.syncCommands(
+    names.map((name) => ({
+      type: 'action',
+      name,
+      description: name,
+      loadedFrom: 'builtin',
+    })) as never[]
+  );
+}
+
 describe('CommandCatalog 引用隔离', () => {
   it('修改 getUsageStats 返回对象不影响内部收藏与统计', () => {
     const catalog = new CommandCatalog();
+    sync(catalog, ['help']);
     catalog.toggleFavorite('help');
 
     const stats = catalog.getUsageStats();
@@ -60,6 +72,7 @@ describe('CommandCatalog 引用隔离', () => {
 
   it('正常查询内容与排序保持正确', () => {
     const catalog = new CommandCatalog();
+    sync(catalog, ['a', 'b']);
     catalog.recordInvocation('a', 10);
     catalog.recordInvocation('b', 5);
     catalog.recordInvocation('b', 5);

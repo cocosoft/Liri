@@ -5,7 +5,7 @@ import {
   INBOX_STATUS_REPLIED,
   resolveApprovalTtlMs,
 } from '@openliri/service/runtime/InboxManager';
-import { APPROVAL_REPLY_TO_DECISION } from '@openliri/infra/permission';
+import { resolveApprovalDecision } from '@openliri/infra/permission';
 // MIT License
 // Copyright (c) 2026 190615273@qq.com
 //
@@ -683,6 +683,14 @@ async function expireCard(inboxId: string): Promise<void> {
   }
 }
 
+/** #1920：审批回复 → 等待器裁决（复用统一映射，未知/原型键 fail-closed 为 denied） */
+export function resolveWorkflowApprovalReply(
+  reply?: string | null
+): 'approved' | 'denied' {
+  if (!reply) return 'denied';
+  return resolveApprovalDecision(reply) !== 'deny' ? 'approved' : 'denied';
+}
+
 export function createWorkflowApprovalWaiter(): WorkflowApprovalWaiter {
   return {
     async waitForResolution(inboxId, signal) {
@@ -695,9 +703,7 @@ export function createWorkflowApprovalWaiter(): WorkflowApprovalWaiter {
         const item = await inboxManager.get(inboxId);
         if (!item) return 'expired';
         if (item.status === INBOX_STATUS_REPLIED) {
-          return item.reply && item.reply in APPROVAL_REPLY_TO_DECISION
-            ? 'approved'
-            : 'denied';
+          return resolveWorkflowApprovalReply(item.reply);
         }
         if (
           item.status === INBOX_STATUS_EXPIRED ||

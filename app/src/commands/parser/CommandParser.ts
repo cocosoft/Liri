@@ -53,9 +53,50 @@ export class CommandParser {
   /**
    * 将命令选项声明注册到 Commander（顶层命令与子命令共用）
    */
+  /**
+   * 按 CommandOption 契约推导 Commander flags（#1909）。
+   *
+   * 显式 `flags` 原样使用；否则由 `name`/`shortName`/`type` 生成合法声明，避免
+   * `new Option(undefined, …)` 在 Commander 内部抛裸 TypeError。无可用名称时返回 null
+   * 由调用方记录告警并跳过。
+   */
+  private resolveOptionFlags(option: any): string | null {
+    const explicit =
+      typeof option?.flags === 'string' ? option.flags.trim() : '';
+    if (explicit) return explicit;
+    const rawName = typeof option?.name === 'string' ? option.name.trim() : '';
+    const name = rawName.replace(/^-+/, '');
+    if (!name) return null;
+    const rawShort =
+      typeof option?.shortName === 'string' ? option.shortName.trim() : '';
+    const short = rawShort.replace(/^-+/, '');
+    const defaultValue =
+      option.defaultValue !== undefined ? option.defaultValue : option.default;
+    const type =
+      option.type ??
+      (typeof defaultValue === 'boolean'
+        ? 'boolean'
+        : typeof defaultValue === 'number'
+          ? 'number'
+          : typeof defaultValue === 'string'
+            ? 'string'
+            : 'boolean');
+    const valueSuffix = type === 'boolean' ? '' : ' <value>';
+    const long = `--${name}`;
+    return `${short ? `-${short}, ` : ''}${long}${valueSuffix}`;
+  }
+
   private addCommandOptions(cmd: CommanderCommand, options: any[] = []): void {
     for (const option of options) {
-      const opt = new Option(option.flags, option.description || '');
+      const flags = this.resolveOptionFlags(option);
+      if (!flags) {
+        logger.warn('跳过缺少 flags 且无有效 name 的命令选项', {
+          optionName: option?.name,
+          hasFlags: typeof option?.flags === 'string',
+        });
+        continue;
+      }
+      const opt = new Option(flags, option.description || '');
       if (option.required) {
         opt.makeOptionMandatory(true);
       }

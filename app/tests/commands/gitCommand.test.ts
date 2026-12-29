@@ -79,6 +79,12 @@ describe('/git 参数解析', () => {
     expect(git(repo, ['tag', '--list'])).not.toContain('v1-test');
   });
 
+  it('引号内 Windows 路径反斜杠不被吞掉', async () => {
+    const result = await GitCommand.call('log --format "%h C:\\x"', ctx(repo));
+    expect(result.type).toBe('text');
+    expect(result.value).toContain('C:\\x');
+  });
+
   it('支持带空格的 stash 消息', async () => {
     writeFileSync(join(repo, 'a.txt'), 'two\n');
     const saved = await GitCommand.call(
@@ -88,6 +94,13 @@ describe('/git 参数解析', () => {
     expect(saved.type).toBe('text');
     const list = await GitCommand.call('stash', ctx(repo));
     expect(list.value).toContain('msg with space');
+  });
+
+  it('stash --save "" 空消息仍按保存处理', async () => {
+    writeFileSync(join(repo, 'a.txt'), 'three\n');
+    const saved = await GitCommand.call('stash --save ""', ctx(repo));
+    expect(saved.type).toBe('text');
+    expect(saved.value).toContain('已保存stash');
   });
 });
 
@@ -117,6 +130,13 @@ describe('/git 安全执行与子命令', () => {
     expect(result.value).toContain('other-b');
   });
 
+  it('branch -r 展示远程分支', async () => {
+    git(repo, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+    const result = await GitCommand.call('branch -r', ctx(repo));
+    expect(result.type).toBe('text');
+    expect(result.value).toContain('origin/main');
+  });
+
   it('detached HEAD 被正确识别', async () => {
     git(repo, ['checkout', '-q', '--detach', 'HEAD']);
     const result = await GitCommand.call('status', ctx(repo));
@@ -126,10 +146,15 @@ describe('/git 安全执行与子命令', () => {
 });
 
 describe('/git 并发调用隔离', () => {
-  it('并发查询两个仓库时各自返回自己的分支', async () => {
+  it('并发查询两个仓库时各自返回自己的分支与同步状态', async () => {
     const repoA = createRepo('liri-git-cmd-a-');
     const repoB = createRepo('liri-git-cmd-b-');
+    const baseBranch = git(repoA, ['branch', '--show-current']);
     git(repoA, ['checkout', '-q', '-b', 'branch-one']);
+    git(repoA, ['branch', '--set-upstream-to=' + baseBranch, 'branch-one']);
+    writeFileSync(join(repoA, 'a.txt'), 'ahead\n');
+    git(repoA, ['add', 'a.txt']);
+    git(repoA, ['commit', '-q', '-m', 'ahead']);
     git(repoB, ['checkout', '-q', '-b', 'branch-two']);
 
     const [resultA, resultB] = await Promise.all([
@@ -138,6 +163,7 @@ describe('/git 并发调用隔离', () => {
     ]);
 
     expect(resultA.value).toContain('branch-one');
+    expect(resultA.value).toContain('↑1');
     expect(resultA.value).not.toContain('branch-two');
     expect(resultB.value).toContain('branch-two');
     expect(resultB.value).not.toContain('branch-one');

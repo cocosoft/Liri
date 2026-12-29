@@ -102,6 +102,24 @@ function mapExecutionResult(
   };
 }
 
+function cloneToolInfoValue<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => cloneToolInfoValue(item)) as T;
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      out[key] = cloneToolInfoValue(item);
+    }
+    return out as T;
+  }
+  return value;
+}
+
+function cloneToolInfo(info: ToolInfo): ToolInfo {
+  return cloneToolInfoValue(info);
+}
+
 function buildToolInfo(definition: ToolDefinition): ToolInfo {
   return {
     name: definition.name,
@@ -272,7 +290,8 @@ export class ToolDefinitionAdapter implements Tool {
   }
 
   getInfo(): ToolInfo {
-    return this.info;
+    // #1910：返回防御性拷贝，避免调用方篡改内部 schema/描述/参数元数据
+    return cloneToolInfo(this.info);
   }
 
   isEnabled(): boolean {

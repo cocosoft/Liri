@@ -37,6 +37,7 @@ import type {
   TaskStatusDto,
 } from '@openliri/service/runtime/api/workspaceOpsPorts';
 import { LOCAL_REQUEST_BASE_URL, globalEventBus } from '@openliri/kernel';
+import { isSafePathSegment as isSafeProjectId } from '@openliri/infra/environment';
 
 const logger = getLogger('http:workspaces');
 
@@ -70,15 +71,6 @@ function parseJsonObjectBody(body: string): Record<string, unknown> | null {
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((v) => typeof v === 'string');
-}
-
-function isSafeProjectId(projectId: string): boolean {
-  return (
-    projectId.length > 0 &&
-    !projectId.includes('/') &&
-    !projectId.includes('\\') &&
-    !projectId.includes('..')
-  );
 }
 
 function sendBadRequest(res: http.ServerResponse, message: string): void {

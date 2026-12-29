@@ -29,6 +29,7 @@
 import type http from 'http';
 import type { HandlerCtx } from '../handler-utils';
 import { json } from '../handler-utils';
+import { isSafePathSegment as isSafeProjectId } from '@openliri/infra/environment';
 import {
   handleHandoffProjectWorktree,
   handleListProjectWorktrees,
@@ -79,15 +80,6 @@ import {
  * （如 `DELETE /v1/projects/..` 会 rmSync 整个 data 目录）。此前仅 artifact-handlers
  * 内部 3 处校验，主 CRUD/history/summaries/engine-hook/files 全部无防护。
  */
-function isSafeProjectId(projectId: string): boolean {
-  return (
-    !!projectId &&
-    !projectId.includes('/') &&
-    !projectId.includes('\\') &&
-    !projectId.includes('..')
-  );
-}
-
 /** 非法 projectId 统一 400 响应（已处理，返回 true 终止分发） */
 function rejectBadProjectId(res: http.ServerResponse): true {
   json(res, 400, { error: '非法 projectId' });

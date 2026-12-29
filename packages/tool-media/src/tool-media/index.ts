@@ -82,6 +82,12 @@ export { ImageTool } from './ImageTool';
 export { ImageSvgTool } from './ImageSvgTool';
 export { TTSTool, createTTSTool } from './TTSTool';
 export {
+  sanitizeForSpeech,
+  type SpeechOmittedItem,
+  type SpeechOmittedKind,
+  type SpeechSanitizeResult,
+} from './speechSanitizer';
+export {
   VoiceInputTool,
   voiceInputTool,
 } from './VoiceInputTool/VoiceInputTool';

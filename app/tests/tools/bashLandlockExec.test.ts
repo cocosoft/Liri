@@ -781,6 +781,22 @@ describe('collectWorkspaceWriteTargetsForCommand（P0-5）', () => {
     }
   });
 
+  it('git 写元数据命令（fetch/pull/commit 等）⇒ 纳入 .git 目录写授权', () => {
+    const root = mkdtempSync(join(tmpdir(), 'liri-git-target-'));
+    try {
+      mkdirSync(join(root, '.git'), { recursive: true });
+      writeFileSync(join(root, '.git', 'FETCH_HEAD'), 'x');
+      const targets = collectWorkspaceWriteTargetsForCommand(
+        `git -C "${root}" fetch origin --prune`,
+        [],
+        root
+      );
+      expect(targets.map((t) => resolve(t))).toContain(resolve(root, '.git'));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('相对脚本路径 + 脚本内「目录字面量 + 文件名」→ 推导出既有目标文件', () => {
     const root = mkdtempSync(join(tmpdir(), 'liri-write-script-'));
     try {

@@ -68,6 +68,28 @@ describe('guardWorkspaceBoundary：严格边界守卫（特征化）', () => {
     expect(result).toBeNull();
   });
 
+  it('②-2 严格边界拒绝工作区外的 bash.cwd / powershell.workingDirectory（#1880）', async () => {
+    const outside = realRoot.endsWith('/')
+      ? `${realRoot}outside-cwd`
+      : `${realRoot}-outside-cwd`;
+    for (const [toolName, key] of [
+      ['bash', 'cwd'],
+      ['powershell', 'workingDirectory'],
+    ] as const) {
+      const result = await guardWorkspaceBoundary({
+        toolCall: { id: `c-${toolName}`, name: toolName, sessionId: 's3' },
+        args: { command: 'pwd', [key]: outside },
+        sessionWorkspacePath: realRoot,
+        deps: {
+          isSessionWorkspaceStrict: () => true,
+          requestWorkspaceScopeApproval: async () => false,
+        },
+      });
+      expect(result).not.toBeNull();
+      expect(String(result?.error)).toContain(key);
+    }
+  });
+
   it('③ 越界 + 根可用 ⇒ 拒绝（可恢复分型），文案给出可访问根', async () => {
     const result = await guardWorkspaceBoundary({
       toolCall: { id: 'c4', name: 'file_read', sessionId: 's4' },

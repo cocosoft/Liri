@@ -369,6 +369,15 @@ export class WorkflowEngine {
     if (step.evaluator !== undefined) {
       validateEvaluatorField(`步骤 ${step.id} evaluator`, step.evaluator);
     }
+    if (step.evaluate !== undefined && step.evaluator !== undefined) {
+      fail(`步骤 ${step.id} 不能同时声明 evaluate 与 evaluator`);
+    }
+    if (
+      step.forEach !== undefined &&
+      (step.evaluate !== undefined || step.evaluator !== undefined)
+    ) {
+      fail(`步骤 ${step.id} forEach 不能与 evaluate/evaluator 同时声明`);
+    }
     if (step.else !== undefined) {
       if (step.forEach !== undefined) {
         fail(`步骤 ${step.id} else 不能与 forEach 同时使用`);
@@ -388,14 +397,19 @@ export class WorkflowEngine {
           retry?: { maxAttempts?: unknown; backoffMs?: unknown };
           outputSchema?: unknown;
         };
-        if (typeof b.tool !== 'string' || b.tool.trim() === '') {
-          fail(`步骤 ${step.id} else.tool 必须是非空字符串`);
-        }
         if (
           b.kind !== undefined &&
           !['tool', 'agent', 'team_task'].includes(b.kind as string)
         ) {
           fail(`步骤 ${step.id} else.kind 非法`);
+        }
+        if (b.tool !== undefined) {
+          if (typeof b.tool !== 'string' || b.tool.trim() === '') {
+            fail(`步骤 ${step.id} else.tool 必须是非空字符串`);
+          }
+        } else if (b.kind === undefined || b.kind === 'tool') {
+          // #1917：agent / team_task 分支无需显式 tool；tool 分支仍必填
+          fail(`步骤 ${step.id} else.tool 必须是非空字符串`);
         }
         if (
           b.params !== undefined &&
@@ -433,6 +447,9 @@ export class WorkflowEngine {
             `步骤 ${step.id} else.outputSchema`
           );
           if (errors.length > 0) fail(errors[0] as string);
+        }
+        if (step.when === undefined) {
+          fail(`步骤 ${step.id} else 必须与 when 同时声明`);
         }
       }
     }
@@ -477,6 +494,12 @@ export class WorkflowEngine {
           `步骤 ${step.id} loop.evaluate`,
           step.loop.evaluate
         );
+      }
+      if (
+        step.loop.evaluator !== undefined &&
+        step.loop.evaluate !== undefined
+      ) {
+        fail(`步骤 ${step.id} loop 不能同时声明 evaluator 与 evaluate`);
       }
       const hasLoopExit =
         step.loop.until !== undefined ||

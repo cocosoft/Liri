@@ -134,6 +134,56 @@ describe('turnRuntime', () => {
     expect(hasTurnSuspended('s1', 5)).toBe(false);
   });
 
+  it('#1865：并发 beginTurn 串行分配不同 turn 号', async () => {
+    const events: LiriEvent[] = [];
+    let maxTurn = 4;
+    const host: TurnRuntimeHost = {
+      appendStreamEvent: async (_sid, event) => {
+        // 拉长异步窗口，让两个 beginTurn 的读取/写入交错
+        await new Promise((r) => setTimeout(r, 5));
+        events.push({ ...event, seq: events.length + 1 } as LiriEvent);
+        if (
+          event.type === 'turn/start' &&
+          typeof (event.data as { turn?: number }).turn === 'number'
+        ) {
+          maxTurn = Math.max(maxTurn, (event.data as { turn: number }).turn);
+        }
+        return { ok: true, tailSeq: events.length };
+      },
+      getStreamMaxTurn: async () => maxTurn,
+    };
+
+    const [a, b] = await Promise.all([
+      beginTurn(host, 's1'),
+      beginTurn(host, 's1'),
+    ]);
+
+    expect(a.started).toBe(true);
+    expect(b.started).toBe(true);
+    expect(a.turn).not.toBe(b.turn);
+    expect([a.turn, b.turn].sort((x, y) => x - y)).toEqual([5, 6]);
+    expect(
+      events
+        .filter((e) => e.type === 'turn/start')
+        .map((e) => (e.data as { turn: number }).turn)
+        .sort((x, y) => x - y)
+    ).toEqual([5, 6]);
+  });
+
+  it('#1865：endTurn 遇到 duplicate-turn-end 按已闭合幂等处理不抛错', async () => {
+    const host: TurnRuntimeHost = {
+      appendStreamEvent: async () => ({
+        ok: false,
+        reason: 'duplicate-turn-end',
+        tailSeq: 0,
+      }),
+      getStreamMaxTurn: async () => 4,
+    };
+    await expect(
+      endTurn(host, 's1', { turn: 5, started: true }, { finishReason: 'stop' })
+    ).resolves.toBeUndefined();
+  });
+
   it('append 失败 ⇒ started=false（不阻断主流程）', async () => {
     const host: TurnRuntimeHost = {
       appendStreamEvent: async () => ({ ok: false, tailSeq: 0 }),

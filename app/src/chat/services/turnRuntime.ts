@@ -26,6 +26,38 @@ import { markTurnSuspended } from '../turnEndRegistry';
 // P0-1 / B15（2026-12-15）：新回合前收口旧未闭合/挂起轮（与流式入口共用同一守卫）
 import { closeSupersededTurnsBeforeNewTurn } from './turnOwnership';
 import { assertCriticalEventWritten } from './criticalEventBarrier';
+import { getLogger } from '@openliri/infra/monitoring';
+
+const logger = getLogger('chat:turnRuntime');
+
+/**
+ * #1865：同一会话的 beginTurn 串行化，避免并发调用同时读到同一 maxTurn 并复用 turn 号
+ * （真机 session_my87is029c1593f7bd：聊天流与 PDCA 接管并发 beginTurn 拿到同一 turn 4，
+ * 后写者 turn/end 被判 duplicate-turn-end）。
+ */
+const beginTurnQueues = new Map<string, Promise<unknown>>();
+
+async function withSessionBeginTurnLock<T>(
+  sessionId: string,
+  fn: () => Promise<T>
+): Promise<T> {
+  const previous = (beginTurnQueues.get(sessionId) ?? Promise.resolve()).catch(
+    () => {}
+  );
+  const run = previous.then(fn);
+  const settled = run.then(
+    () => undefined,
+    () => undefined
+  );
+  beginTurnQueues.set(sessionId, settled);
+  try {
+    return await run;
+  } finally {
+    if (beginTurnQueues.get(sessionId) === settled) {
+      beginTurnQueues.delete(sessionId);
+    }
+  }
+}
 
 /**
  * `turn/end.finishReason` 的运行时常量（值与 `LiriEventMap['turn/end']` 的类型联合同源）。
@@ -85,32 +117,35 @@ export async function beginTurn(
   sessionId: string,
   source?: 'user_input' | 'background'
 ): Promise<TurnHandle> {
-  try {
-    // P0-1：先收口旧未闭合/挂起轮；失败则拒绝分配新编号（fail-closed）
-    const readSessionEvents = host.readSessionEvents;
-    if (typeof readSessionEvents === 'function') {
-      const superseded = await closeSupersededTurnsBeforeNewTurn({
+  return withSessionBeginTurnLock(sessionId, async () => {
+    try {
+      // P0-1：先收口旧未闭合/挂起轮；失败则拒绝分配新编号（fail-closed）
+      const readSessionEvents = host.readSessionEvents;
+      if (typeof readSessionEvents === 'function') {
+        const superseded = await closeSupersededTurnsBeforeNewTurn({
+          sessionId,
+          ...(source ? { source } : {}),
+          readEvents: (query) => readSessionEvents(sessionId, query),
+          appendEvent: (event) => host.appendStreamEvent(sessionId, event),
+        });
+        if (superseded.failedTurns.length > 0)
+          return { turn: 0, started: false };
+      }
+      const turn = (await host.getStreamMaxTurn(sessionId)) + 1;
+      const result = await host.appendStreamEvent(sessionId, {
+        type: 'turn/start',
+        schemaVersion: 1,
+        seq: 0,
+        time: Date.now(),
         sessionId,
-        ...(source ? { source } : {}),
-        readEvents: (query) => readSessionEvents(sessionId, query),
-        appendEvent: (event) => host.appendStreamEvent(sessionId, event),
+        data: { turn },
       });
-      if (superseded.failedTurns.length > 0) return { turn: 0, started: false };
+      return result.ok ? { turn, started: true } : { turn: 0, started: false };
+    } catch {
+      // @ignore-catch — turn 边界是时序元数据，写入失败不阻断执行（CS03）
+      return { turn: 0, started: false };
     }
-    const turn = (await host.getStreamMaxTurn(sessionId)) + 1;
-    const result = await host.appendStreamEvent(sessionId, {
-      type: 'turn/start',
-      schemaVersion: 1,
-      seq: 0,
-      time: Date.now(),
-      sessionId,
-      data: { turn },
-    });
-    return result.ok ? { turn, started: true } : { turn: 0, started: false };
-  } catch {
-    // @ignore-catch — turn 边界是时序元数据，写入失败不阻断执行（CS03）
-    return { turn: 0, started: false };
-  }
+  });
 }
 
 export interface TurnEndInfo {
@@ -171,6 +206,15 @@ export async function endTurn(
       ...(info.error ? { error: info.error } : {}),
     },
   });
+  // #1865：并发/旧轮已被其它写者闭合 ⇒ duplicate-turn-end 视为幂等已闭合，不重复抛错；
+  // 其它写入失败仍按 P1-9 交给 assertCriticalEventWritten 上抛。
+  if (!appended.ok && appended.reason === 'duplicate-turn-end') {
+    logger.info('endTurn: turn/end 已由其它写者闭合，跳过重复写入', {
+      sessionId,
+      turn: handle.turn,
+    });
+    return;
+  }
   assertCriticalEventWritten(appended, sessionId, 'turn/end');
 }
 

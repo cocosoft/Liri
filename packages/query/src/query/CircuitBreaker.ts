@@ -148,13 +148,13 @@ export class CircuitBreaker {
 
     if (result.success) {
       this.totalSuccesses++;
-
-      // HALF_OPEN → CLOSED：试探成功
+      // 成功轮重置连续失败计数（totalFailures 仍保留累计观测值）；
+      // HALF_OPEN → CLOSED：试探成功恢复到 CLOSED。
+      this.failureCount = 0;
+      this.consecutiveSameErrorCount = 0;
+      this.lastError = null;
       if (this.state === 'half_open') {
         this.state = 'closed';
-        this.failureCount = 0;
-        this.consecutiveSameErrorCount = 0;
-        this.lastError = null;
       }
     } else {
       this.failureCount++;

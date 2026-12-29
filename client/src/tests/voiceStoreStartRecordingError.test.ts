@@ -6,6 +6,8 @@ import { useVoiceStore } from "../stores/voiceStore";
 import { voiceService } from "../services/voiceService";
 
 beforeEach(() => {
+  // 避免 connectWebSocket 读取设置时发起真实网络请求，导致测试在 CI 上受网络/超时影响
+  vi.spyOn(voiceService, "getSettings").mockRejectedValue(new Error("offline"));
   useVoiceStore.setState({
     isRecording: false,
     isProcessing: false,

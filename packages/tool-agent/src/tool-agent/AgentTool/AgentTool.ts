@@ -641,17 +641,23 @@ export class AgentTool implements Tool {
    * @param input 输入参数
    */
   validateInput(input: Record<string, unknown>): ToolValidationResult {
-    if (!input.description || typeof input.description !== 'string') {
+    if (
+      typeof input.description !== 'string' ||
+      input.description.trim().length === 0
+    ) {
       return {
         result: false,
-        message: 'description is required and must be a string',
+        message: 'description is required and must be a non-empty string',
       };
     }
 
-    if (!input.prompt || typeof input.prompt !== 'string') {
+    if (
+      typeof input.prompt !== 'string' ||
+      input.prompt.trim().length === 0
+    ) {
       return {
         result: false,
-        message: 'prompt is required and must be a string',
+        message: 'prompt is required and must be a non-empty string',
       };
     }
 

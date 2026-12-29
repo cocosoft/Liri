@@ -314,7 +314,7 @@ export class CommandCompleter {
     command: string,
     prefix: string
   ): CompletionItem[] {
-    const subs = this.subcommands.get(command) ?? [];
+    const subs = this.subcommands.get(command.toLowerCase()) ?? [];
     return subs
       .filter((sub) => sub.value.toLowerCase().startsWith(prefix.toLowerCase()))
       .map(cloneCompletionItem);
@@ -343,7 +343,9 @@ export class CommandCompleter {
    * 获取指定命令的子命令
    */
   getSubcommands(command: string): CompletionItem[] {
-    return (this.subcommands.get(command) ?? []).map(cloneCompletionItem);
+    return (this.subcommands.get(command.toLowerCase()) ?? []).map(
+      cloneCompletionItem
+    );
   }
 
   /**
@@ -359,10 +361,11 @@ export class CommandCompleter {
    * 添加子命令
    */
   addSubcommand(command: string, item: CompletionItem): void {
-    const existing = this.subcommands.get(command) ?? [];
+    const key = command.toLowerCase();
+    const existing = this.subcommands.get(key) ?? [];
     if (!existing.find((c) => c.value === item.value)) {
       existing.push(cloneCompletionItem(item));
-      this.subcommands.set(command, existing);
+      this.subcommands.set(key, existing);
     }
   }
 }

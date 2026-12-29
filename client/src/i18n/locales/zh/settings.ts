@@ -458,6 +458,9 @@ const zhSettings = {
     voiceProviderSystem: "系统默认",
     voiceProviderSection: "语音提供方",
     voiceRealtimeNotAvailable: "实时语音会话尚未接入，以下提供方选择暂不生效",
+    voiceRealtimeProviderDesc:
+      "实时语音使用 Gemini Live 或 OpenAI Realtime，请选择提供方并保存（需要对应提供方 API Key）",
+    voiceRealtimeWebapiUnavailable: "系统 WebAPI 语音暂不支持实时语音会话",
     voiceSttSection: "STT 识别引擎",
     voiceSttSectionDesc: "选择语音转文字使用的引擎",
     voiceStreamingStt: "流式字幕识别",
@@ -475,7 +478,7 @@ const zhSettings = {
     langKorean: "韩语",
     voiceWakeWord: "语音唤醒",
     voiceWakeWordDesc: "启用后可通过唤醒词激活语音输入",
-    voiceWakeWordNotAvailable: "唤醒音频源尚未接入，暂不可用",
+    voiceWakeWordNotAvailable: "",
     voiceListeningWake: "正在监听唤醒词...",
     voiceTriggered: "已触发：{{word}}",
     voiceInputActive: "语音输入已激活",

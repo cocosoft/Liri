@@ -174,6 +174,8 @@ export class TTSPersonaManager {
         module: 'services:voice:ttsPersonaManager',
         action: 'persist',
       });
+      // #1961：落盘失败必须向调用方传播，不能静默返回成功
+      throw error instanceof Error ? error : new Error(String(error));
     }
   }
 

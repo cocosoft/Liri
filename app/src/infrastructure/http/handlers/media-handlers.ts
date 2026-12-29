@@ -102,7 +102,8 @@ function parseOptionalBoolean(value: string | undefined): boolean | undefined {
   const normalized = value.trim().toLowerCase();
   if (normalized === 'true' || normalized === '1') return true;
   if (normalized === 'false' || normalized === '0') return false;
-  return undefined;
+  // #1965：非法值显式失败，不能当作未提供（否则带 targetLang 时仍触发翻译）
+  throw new RangeError('autoTranslate 必须为布尔值（true/false/1/0）');
 }
 
 /**
@@ -421,7 +422,17 @@ export async function handleMediaSubtitleGenerate(
 
     // 字幕自动翻译参数校验（显式失败，不静默忽略）
     const targetLang = fields.targetLang?.trim() ?? '';
-    const autoTranslateFlag = parseOptionalBoolean(fields.autoTranslate);
+    let autoTranslateFlag: boolean | undefined;
+    try {
+      autoTranslateFlag = parseOptionalBoolean(fields.autoTranslate);
+    } catch {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'autoTranslate 必须为布尔值',
+      });
+      return;
+    }
     if (autoTranslateFlag === true && !targetLang) {
       sendApiError(res, {
         status: 400,

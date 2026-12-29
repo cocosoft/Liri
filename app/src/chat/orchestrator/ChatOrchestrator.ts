@@ -230,7 +230,15 @@ export class ChatOrchestrator extends ChatOrchestratorSendBase {
     const { resolveRouteDecision } = await import('../manager/routing');
     const { filterToolSchemasByRoutePreset, resolveRouteTaskPreset } =
       await import('@shared/utils/routeTaskPreset');
+    const { recordRouteDecision } =
+      await import('@openliri/infra/utils/contracts/routeDecisionRecorder');
     const routeDecision = resolveRouteDecision(ctx.content);
+    // #1872：普通聊天轮同样记录 route/decision（与决策输入同源）
+    void recordRouteDecision({
+      sessionId: session.id,
+      text: ctx.content,
+      source: 'chat',
+    });
     const routePreset = resolveRouteTaskPreset(routeDecision.taskCategory);
     if (routePreset.promptFragment) {
       ctx.options = {

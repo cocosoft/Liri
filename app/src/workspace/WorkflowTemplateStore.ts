@@ -81,26 +81,61 @@ interface WorkflowTemplateRow {
   max_concurrency?: number | null;
 }
 
-/** 数据行 → 域对象 */
-function rowToTemplate(row: WorkflowTemplateRow): WorkflowTemplate {
-  return {
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    category: row.category,
-    steps: JSON.parse(row.steps || '[]'),
-    author: row.author,
-    isPublic: row.is_public === 1,
-    usageCount: row.usage_count,
-    ...(row.last_run_at ? { lastRunAt: row.last_run_at } : {}),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    tags: JSON.parse(row.tags || '[]'),
-    ...(row.policy ? { policy: JSON.parse(row.policy) } : {}),
-    ...(typeof row.max_concurrency === 'number'
-      ? { maxConcurrency: row.max_concurrency }
-      : {}),
-  };
+/** 数据行 → 域对象（#1967：损坏 JSON/非法形状行跳过，不拖垮列表） */
+function rowToTemplate(row: WorkflowTemplateRow): WorkflowTemplate | null {
+  try {
+    const steps: unknown = JSON.parse(row.steps || '[]');
+    if (!Array.isArray(steps)) {
+      logger.warn('跳过 steps 非数组的损坏模板行', { templateId: row.id });
+      return null;
+    }
+    const tags: unknown = JSON.parse(row.tags || '[]');
+    if (
+      !Array.isArray(tags) ||
+      tags.some((tag) => typeof tag !== 'string')
+    ) {
+      logger.warn('跳过 tags 非字符串数组的损坏模板行', {
+        templateId: row.id,
+      });
+      return null;
+    }
+    let policy: unknown;
+    if (row.policy) {
+      policy = JSON.parse(row.policy);
+      if (!policy || typeof policy !== 'object' || Array.isArray(policy)) {
+        logger.warn('跳过 policy 非对象的损坏模板行', {
+          templateId: row.id,
+        });
+        return null;
+      }
+    }
+    return {
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      category: row.category,
+      steps: steps as WorkflowTemplate['steps'],
+      author: row.author,
+      isPublic: row.is_public === 1,
+      usageCount: row.usage_count,
+      ...(row.last_run_at ? { lastRunAt: row.last_run_at } : {}),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      tags: tags as string[],
+      ...(policy !== undefined
+        ? { policy: policy as WorkflowTemplate['policy'] }
+        : {}),
+      ...(typeof row.max_concurrency === 'number'
+        ? { maxConcurrency: row.max_concurrency }
+        : {}),
+    };
+  } catch (err) {
+    logger.warn('跳过 JSON 损坏的模板行', {
+      templateId: row.id,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
 }
 
 /** 工作流模板存储库（用户自定义模板的唯一事实源） */
@@ -276,7 +311,11 @@ export class WorkflowTemplateStore {
           if (err) {
             reject(err);
           } else {
-            resolve((rows || []).map(rowToTemplate));
+            resolve(
+              (rows || [])
+                .map((row) => rowToTemplate(row))
+                .filter((t): t is WorkflowTemplate => t !== null)
+            );
           }
         }
       );

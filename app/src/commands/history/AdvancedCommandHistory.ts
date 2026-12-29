@@ -42,6 +42,12 @@ function normalizeNonNegativeInt(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 }
 
+function normalizeDuration(value: number | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? value
+    : 0;
+}
+
 function cloneEntry(entry: HistoryEntry): HistoryEntry {
   return {
     ...entry,
@@ -140,7 +146,7 @@ export class AdvancedCommandHistory implements IAdvancedCommandHistory {
     for (const [cmd, entries] of groups) {
       const successful = entries.filter((e) => e.success);
       const totalDuration = entries.reduce(
-        (sum, e) => sum + (e.duration || 0),
+        (sum, e) => sum + normalizeDuration(e.duration),
         0
       );
       stats.push({
@@ -177,7 +183,7 @@ export class AdvancedCommandHistory implements IAdvancedCommandHistory {
       const uniqueCommands = new Set(periodEntries.map((e) => e.command));
       const successful = periodEntries.filter((e) => e.success);
       const totalDuration = periodEntries.reduce(
-        (sum, e) => sum + (e.duration || 0),
+        (sum, e) => sum + normalizeDuration(e.duration),
         0
       );
 

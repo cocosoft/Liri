@@ -20,6 +20,10 @@ export interface HistoryNavigationState {
 /**
  * 增强的命令历史管理器
  */
+function normalizeSuggestionLimit(limit: number): number {
+  return Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
+}
+
 export class EnhancedCommandHistory extends CommandHistoryManager {
   private navigationState: HistoryNavigationState = {
     currentIndex: -1,
@@ -93,6 +97,8 @@ export class EnhancedCommandHistory extends CommandHistoryManager {
    * @returns 建议列表
    */
   getSuggestions(prefix: string, limit: number = 10): string[] {
+    const normalizedLimit = normalizeSuggestionLimit(limit);
+    if (normalizedLimit === 0) return [];
     const history = this.getHistory(1000);
     const suggestions = new Set<string>();
 
@@ -103,7 +109,7 @@ export class EnhancedCommandHistory extends CommandHistoryManager {
       if (command.toLowerCase().startsWith(prefix.toLowerCase())) {
         suggestions.add(command);
 
-        if (suggestions.size >= limit) {
+        if (suggestions.size >= normalizedLimit) {
           break;
         }
       }
@@ -120,10 +126,12 @@ export class EnhancedCommandHistory extends CommandHistoryManager {
   getFrequentCommands(
     limit: number = 10
   ): Array<{ command: string; count: number }> {
+    const normalizedLimit = normalizeSuggestionLimit(limit);
+    if (normalizedLimit === 0) return [];
     const frequency = this.getCommandFrequency();
     const sorted = Object.entries(frequency)
       .sort(([, a], [, b]) => b - a)
-      .slice(0, limit)
+      .slice(0, normalizedLimit)
       .map(([command, count]) => ({ command, count }));
 
     return sorted;
@@ -183,7 +191,12 @@ export class EnhancedCommandHistory extends CommandHistoryManager {
    * @returns 导航状态
    */
   getNavigationState(): HistoryNavigationState {
-    return { ...this.navigationState };
+    return {
+      ...this.navigationState,
+      filteredHistory: this.navigationState.filteredHistory.map((item) => ({
+        ...item,
+      })),
+    };
   }
 }
 

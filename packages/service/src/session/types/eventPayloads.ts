@@ -1731,3 +1731,6 @@ export interface LiriEventMap {
     subjectId?: string;
   };
 }
+
+/** context/compaction 事件的失败阶段取值（单一事实源；避免调用方写裸字面量触发状态字面量棘轮） */
+export const COMPACTION_EVENT_PHASE_FAILED = 'failed' as const;

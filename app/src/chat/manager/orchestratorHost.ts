@@ -32,11 +32,6 @@ import type {
   StreamMessageOptions,
 } from '@modules/session/types/message';
 import type { EventLogQuery, SessionGateway } from '@modules/session';
-import {
-  MessageRole as SessionMessageRole,
-  MessageType as SessionMessageType,
-  type UnifiedMessage,
-} from '@modules/session/types/UnifiedMessage';
 import type { LiriEvent } from '@modules/session/types/events';
 import type { ToolRegistry, ToolSchema } from '@modules/tools';
 import type {
@@ -79,6 +74,7 @@ import {
   assertHostSurface,
   type AssertNever,
 } from './wiringHostGuard';
+import { toUnifiedMessageForProjection } from './unifiedMessageProjection';
 
 const logger = getLogger('chat:manager');
 
@@ -318,60 +314,10 @@ export type OrchestratorHostKeysExhaustive = AssertNever<
 /**
  * 聊天消息 → 投影消息（压缩写回用；role/type/timestamp 归一化）。
  *
- * 合成消息（如 snip 边界）没有 id 时补一个稳定可读的 id，避免投影出现无主行。
- *
- * 2026-12-04：导出供手动压缩入口复用（唯一转换实现，避免第二份投影映射 —— R02）。
+ * 2026-12-29：实现外移至 `unifiedMessageProjection.ts`（避免 taorContextWiring 与
+ * orchestratorHost 的运行时循环依赖）；本处保留再导出，既有导入路径不变。
  */
-export function toUnifiedMessageForProjection(
-  sessionId: string,
-  m: Message
-): UnifiedMessage {
-  const role = String(m.role);
-  const timestamp =
-    m.createdAt instanceof Date ? m.createdAt.getTime() : Date.now();
-  const metadata: Record<string, unknown> = { ...(m.metadata ?? {}) };
-  if (m.tool_calls) metadata.tool_calls = m.tool_calls;
-  if (m.toolCallId) metadata.toolCallId = m.toolCallId;
-  // 合成消息（snip 边界）可能没有 id ⇒ 投影行必须有 id，否则读侧 Map 会互相覆盖
-  const id =
-    typeof m.id === 'string' && m.id.length > 0
-      ? m.id
-      : `msg-compact-${timestamp}-${Math.random().toString(36).slice(2, 8)}`;
-  const type =
-    role === 'user'
-      ? SessionMessageType.USER
-      : role === 'tool'
-        ? SessionMessageType.TOOL_RESULT
-        : role === 'system'
-          ? SessionMessageType.SYSTEM
-          : SessionMessageType.ASSISTANT;
-  const msgRole =
-    role === 'user'
-      ? SessionMessageRole.USER
-      : role === 'tool'
-        ? SessionMessageRole.TOOL
-        : role === 'system'
-          ? SessionMessageRole.SYSTEM
-          : SessionMessageRole.ASSISTANT;
-  return {
-    id,
-    sessionId,
-    type,
-    role: msgRole,
-    content: typeof m.content === 'string' ? m.content : '',
-    timestamp,
-    ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
-    ...(m.blocks
-      ? {
-          blocks: asWiringHost<NonNullable<UnifiedMessage['blocks']>>(m.blocks),
-        }
-      : {}),
-    ...(m.finishReason ? { finishReason: m.finishReason } : {}),
-    ...(typeof m.lastEventSeq === 'number'
-      ? { lastEventSeq: m.lastEventSeq }
-      : {}),
-  };
-}
+export { toUnifiedMessageForProjection } from './unifiedMessageProjection';
 
 /**
  * 构建编排器宿主端口（逐条转发，不含业务判定）。

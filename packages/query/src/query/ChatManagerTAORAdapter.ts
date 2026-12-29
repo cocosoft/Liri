@@ -148,6 +148,14 @@ export interface ChatManagerTAORContext {
   sessionId: string;
 
   /**
+   * P0-2（#1817 补线，2026-12-29）：模型主动请求的受控压缩（宿主注入；可选）。
+   * 返回压缩后的消息数组表示已应用；未请求 / 未生效 / 未注入 ⇒ `null`。
+   */
+  maybeCompactModelRequested?: (
+    messages: ChatMessage[]
+  ) => Promise<ChatMessage[] | null>;
+
+  /**
    * B7（2026-11-09，设计稿 §5-4）：会话元数据 —— 供 demand 问询预算判定（缺省 ⇒ 非 demand）。
    */
   sessionMetadata?: unknown;
@@ -897,6 +905,10 @@ export function createChatManagerTAORDeps(
     flushPendingPersists: ctx.flushPendingPersists
       ? () => ctx.flushPendingPersists!()
       : undefined,
+    // P0-2（#1817 补线，2026-12-29）：模型主动压缩钩子透传（未注入 ⇒ 不启用）
+    ...(ctx.maybeCompactModelRequested
+      ? { maybeCompactModelRequested: ctx.maybeCompactModelRequested }
+      : {}),
     readSessionEvents: ctx.readSessionEvents
       ? (sessionId) => ctx.readSessionEvents!(sessionId)
       : undefined,

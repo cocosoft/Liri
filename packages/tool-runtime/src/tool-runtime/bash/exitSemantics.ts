@@ -33,6 +33,10 @@ const EVIDENCE_COMMAND_PATTERNS: readonly RegExp[] = [
   /^git\s+diff\b[\s\S]*--(?:exit-code|quiet)\b/i,
 ];
 
+/** #1893：`git merge-base --is-ancestor` 仅退出码 1 表示「不是祖先」事实；128 等仍按错误 */
+const GIT_IS_ANCESTOR_PATTERN =
+  /^git\s+merge-base\b[\s\S]*--is-ancestor\b/i;
+
 /** 取管道/串联的最后一段（`|`、`||`、`&&`、`;` 都算分隔） */
 export function lastCommandSegment(command: string): string {
   const parts = command.split(/\|\||&&|[|;]/);
@@ -54,6 +58,7 @@ export function isExpectedNonzeroExit(params: {
   if (!command) return false;
   return command.split(/\|\||&&|[|;]/).some((segment) => {
     const s = segment.trim().replace(/^["']|["']$/g, '');
+    if (GIT_IS_ANCESTOR_PATTERN.test(s)) return params.exitCode === 1;
     return EVIDENCE_COMMAND_PATTERNS.some((re) => re.test(s));
   });
 }

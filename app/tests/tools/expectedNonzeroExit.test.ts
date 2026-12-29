@@ -28,7 +28,25 @@ describe('isExpectedNonzeroExit：检查/测试类命令的非零退出', () => 
     expect(isExpectedNonzeroExit({ command, exitCode })).toBe(false);
   };
 
-  it('类型检查：npx / bunx / 本地 node_modules 三种形态', () => {
+  it('#1893：git merge-base --is-ancestor 退出码 1 是有效事实结果', () => {
+  expect(
+    isExpectedNonzeroExit({
+      command: 'git merge-base --is-ancestor 20c351d00 origin/main',
+      exitCode: 1,
+    })
+  ).toBe(true);
+  expect(
+    isExpectedNonzeroExit({
+      command: 'git merge-base --is-ancestor no-such-sha origin/main',
+      exitCode: 128,
+    })
+  ).toBe(false);
+  expect(
+    isExpectedNonzeroExit({ command: 'git status', exitCode: 1 })
+  ).toBe(false);
+});
+
+it('类型检查：npx / bunx / 本地 node_modules 三种形态', () => {
     yes('npx tsc --noEmit');
     yes('bunx tsc --noEmit');
     yes('.\\node_modules\\.bin\\tsc.cmd --noEmit');

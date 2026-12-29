@@ -210,6 +210,7 @@ export function parentChildChunk(
 
   let currentParent: CodeChunk | null = null;
   let pendingChildren: CodeChunk[] = [];
+  let currentSectionHeader: string | undefined;
 
   const finalizeParent = (): void => {
     if (!currentParent || currentParent.text.length === 0) return;
@@ -225,10 +226,15 @@ export function parentChildChunk(
   for (let i = 0; i < childChunks.length; i++) {
     const child = childChunks[i]!;
     const header = child.contextHeader?.split(' > ').pop() ?? '';
-    const isH2 = child.contextHeader?.startsWith('# ') ?? false;
+    // #2035：contextHeader 为纯标题文本（不含 # 前缀），按章节标题变化切父块
+    const sectionChanged =
+      currentParent === null ||
+      child.contextHeader !== currentSectionHeader;
+    const isH2 = sectionChanged;
 
     if (isH2 || !currentParent) {
       finalizeParent();
+      currentSectionHeader = child.contextHeader;
 
       currentParent = {
         path: filePath,

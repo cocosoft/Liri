@@ -92,6 +92,8 @@ export class ToolFilterManager {
   private cachedTools: Tool[] | null = null;
   /** 缓存的过滤明细 */
   private cachedFilteredTools: FilterResult['filteredTools'] | null = null;
+  /** 缓存对应的注册表工具引用快照（#1932：注册/注销/覆盖变化时失效） */
+  private cachedRegistryTools: Tool[] | null = null;
   /** 缓存是否有效 */
   private cacheValid: boolean = false;
 
@@ -214,15 +216,32 @@ export class ToolFilterManager {
     this.cacheValid = false;
     this.cachedTools = null;
     this.cachedFilteredTools = null;
+    this.cachedRegistryTools = null;
+  }
+
+  /** 注册表工具集是否相对缓存快照发生变化（新增/注销/同名覆盖/顺序变化） */
+  private registryToolsChanged(): boolean {
+    const current = this.getAllTools();
+    const cached = this.cachedRegistryTools;
+    if (!cached || current.length !== cached.length) return true;
+    for (let i = 0; i < current.length; i += 1) {
+      if (current[i] !== cached[i]) return true;
+    }
+    return false;
   }
 
   /**
    * 获取过滤后的工具列表
-   * @param useCache 是否使用缓存
+   * @param useCache 是否使用缓存（缓存会校验注册表工具集快照）
    * @returns 过滤结果
    */
   getFilteredTools(useCache: boolean = true): FilterResult {
-    if (useCache && this.cacheValid && this.cachedTools !== null) {
+    if (
+      useCache &&
+      this.cacheValid &&
+      this.cachedTools !== null &&
+      !this.registryToolsChanged()
+    ) {
       return this.copyFilterResult({
         tools: this.cachedTools,
         filteredTools: this.cachedFilteredTools ?? [],
@@ -291,6 +310,7 @@ export class ToolFilterManager {
     this.cachedFilteredTools = result.filteredTools.map((item) => ({
       ...item,
     }));
+    this.cachedRegistryTools = [...allTools];
     this.cacheValid = true;
 
     return this.copyFilterResult(result);

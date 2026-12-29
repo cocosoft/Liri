@@ -43,11 +43,8 @@ export class CommandCompletionManager {
       } else {
         const commandName = commandPrefix;
         const args = parts.slice(1).join(' ');
+        // #1927：参数上下文只做该命令的参数补全，不混入命令分类建议
         completions.push(...this.getArgumentCompletions(commandName, args));
-
-        if (args.endsWith(' ')) {
-          completions.push(...this.getCategoryCompletions(args.trim()));
-        }
       }
     } else {
       completions.push(...this.getHistoryCompletions(input));
@@ -263,34 +260,6 @@ export class CommandCompletionManager {
           label: command,
           description: `${cmd.description} (使用 ${count} 次)`,
         });
-      }
-    }
-
-    return completions;
-  }
-
-  /**
-   * 获取分类补全
-   * @param input 用户输入
-   * @returns 分类相关的补全项
-   */
-  private getCategoryCompletions(input: string): CompletionItem[] {
-    const completions: CompletionItem[] = [];
-    const categories = commandCatalog.getCategories();
-
-    for (const cat of categories) {
-      if (cat.name.toLowerCase().includes(input.toLowerCase())) {
-        const commands = cat.commands.slice(0, 5);
-        for (const cmdName of commands) {
-          const cmd = this.registry.getCommand(cmdName);
-          if (cmd) {
-            completions.push({
-              value: cmdName,
-              label: cmdName,
-              description: `${cat.icon} ${cmd.description}`,
-            });
-          }
-        }
       }
     }
 

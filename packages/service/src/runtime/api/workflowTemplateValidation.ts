@@ -290,6 +290,17 @@ export function validateWorkflowTemplateSteps(
     ) {
       errors.push(`${prefix} forEach 不能与 evaluate/evaluator 同时声明`);
     }
+    if (
+      raw.criteria !== undefined &&
+      raw.evaluate === undefined &&
+      raw.evaluator === undefined &&
+      raw.loop === undefined
+    ) {
+      // #1930：criteria 只被 evaluate/evaluator/loop 消费；普通步骤单独声明会静默丢失
+      errors.push(
+        `${prefix}.criteria 必须与 evaluate/evaluator 或 loop 同时声明`
+      );
+    }
     validateLoopField(prefix, raw, errors);
     validateForEachField(prefix, raw, errors);
     if (

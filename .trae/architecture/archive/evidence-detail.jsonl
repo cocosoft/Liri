@@ -9476,3 +9476,18 @@
 {"id":"GIT-CMD-MODULE-20261230","k":"code#5","i":0,"c":".trae/specs/git-command-module-hardening-20261230.md"}
 {"id":"GIT-CMD-MODULE-20261230","k":"tests#0","i":0,"c":"app/tests/commands/gitCommand.test.ts"}
 {"id":"GIT-CMD-MODULE-20261230","k":"tests#1","i":0,"c":"app/tests/security/gitSafety.test.ts"}
+{"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"title","i":0,"c":"工作区/cwd/git 模块审计：shell cwd 边界、.. 前缀误拒、POSIX 根大小写与 GitDetector 误报修复"}
+{"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"source","i":0,"c":"Issue #1880 #1881 #1882 #1883 · 2026-12-30 工作区/cwd/目录/git 审计"}
+{"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"reopenWhen","i":0,"c":"新增或修改工作区路径边界、PATH_ARG_KEYS、工作区根合并、GitDetector 仓库识别时"}
+{"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"notes","i":0,"c":"PATH_ARG_KEYS 纳入 cwd/workingDirectory；isOutside 按路径段判断；工作区根大小写归一只作用于 Windows 路径；GitDetector 先用 git 自证并如实返回 status=null。"}
+{"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"code#0","i":0,"c":"packages/infra/src/utils/toolContract/pathArgs.ts"}
+{"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"code#1","i":0,"c":"packages/infra/src/utils/toolContract/pathBoundary.ts"}
+{"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"code#2","i":0,"c":"packages/infra/src/utils/toolContract/workspaceRoots.ts"}
+{"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"code#3","i":0,"c":"packages/service/src/runtime/inboxApproval.ts"}
+{"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"code#4","i":0,"c":"app/src/context/GitDetector.ts"}
+{"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"tests#0","i":0,"c":"app/tests/tasks/lroWorkspaceGuard.test.ts"}
+{"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"tests#1","i":0,"c":"app/tests/chat/workspaceBoundaryGuard.test.ts"}
+{"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"tests#2","i":0,"c":"app/tests/utils/pathBoundaryMultiRoot.test.ts"}
+{"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"tests#3","i":0,"c":"app/tests/chat/sessionWorkspaceResolve.test.ts"}
+{"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"tests#4","i":0,"c":"app/tests/runtime/workspaceRootMerge.test.ts"}
+{"id":"WORKSPACE-CWD-GIT-AUDIT-20261230","k":"tests#5","i":0,"c":"app/tests/context/gitDetectorInvalidRepo.test.ts"}

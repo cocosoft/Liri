@@ -10,8 +10,8 @@
   "targetMet": false,
   "totalToolCount": 83,
   "disclosureCount": 15,
-  "structuralTokens": 3790,
-  "providerSurfaceTokens": 3728,
+  "structuralTokens": 3891,
+  "providerSurfaceTokens": 3829,
   "sourceDescriptionChars": 4959,
   "disclosureNames": [
     "agent",
@@ -33,7 +33,7 @@
   "perTask": {
     "default": {
       "disclosureCount": 15,
-      "providerSurfaceTokens": 3728,
+      "providerSurfaceTokens": 3829,
       "disclosureNames": [
         "agent",
         "ask_user_question",
@@ -54,7 +54,7 @@
     },
     "coding": {
       "disclosureCount": 25,
-      "providerSurfaceTokens": 6943,
+      "providerSurfaceTokens": 6975,
       "disclosureNames": [
         "agent",
         "bash",
@@ -85,7 +85,7 @@
     },
     "agent": {
       "disclosureCount": 25,
-      "providerSurfaceTokens": 7190,
+      "providerSurfaceTokens": 7222,
       "disclosureNames": [
         "agent",
         "bash",

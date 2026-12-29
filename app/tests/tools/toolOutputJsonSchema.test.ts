@@ -295,8 +295,10 @@ describe('首批真实工具的出参结构（U-03）', () => {
       'contentLength',
       'contentType',
       'headers',
+      'originalLength',
       'status',
       'statusText',
+      'truncated',
       'url',
     ]);
     expect(
@@ -759,6 +761,9 @@ describe('第十批工具出参结构（U-03）', () => {
         'count',
         'filename',
         'language',
+        'omitted',
+        'omittedCount',
+        'originalTextLength',
         'speed',
         'textLength',
         'voice',

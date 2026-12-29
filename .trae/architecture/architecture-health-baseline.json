@@ -1,12 +1,12 @@
 {
   "version": 1,
   "note": "架构健康度趋势基线（issue #79）：oversized>800 / fragments / zombies / barrels 只降不升；基线带到期日，过期 fail-closed。",
-  "generatedAt": "2026-12-28T15:33:14.847Z",
-  "reason": "P3-3 批次17：拆分 ink.tsx 为 base + render/selection base + 主类，全部模块 ≤800，oversized 1→0",
+  "generatedAt": "2026-12-29T10:31:53.365Z",
+  "reason": "语音净化新增 speechSanitizer 小模块，fragments 455→456；其余指标不升",
   "expiresAt": "2027-03-31",
   "metrics": {
     "oversizedUnregistered": 0,
-    "fragments": 455,
+    "fragments": 456,
     "zombies": 0,
     "barrelOverflow": 0,
     "barrelCount": 46

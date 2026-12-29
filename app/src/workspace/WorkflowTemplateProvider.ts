@@ -283,6 +283,11 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
     };
     for (const step of definition.steps) {
       checkTool(this.effectiveStepTool(step));
+      if (step.else) {
+        checkTool(
+          this.resolveEffectiveTool(step.else.tool, step.else.kind ?? step.kind)
+        );
+      }
       for (const rawEvaluator of [
         step.evaluate,
         step.evaluator,
@@ -293,7 +298,9 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
           typeof rawEvaluator === 'string'
             ? { tool: rawEvaluator }
             : rawEvaluator;
-        if (evaluator?.tool) checkTool(evaluator.tool);
+        if (evaluator?.tool) {
+          checkTool(this.resolveEffectiveTool(evaluator.tool, evaluator.kind));
+        }
       }
     }
     return [...unsafe];
@@ -301,9 +308,17 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
 
   /** 步骤实际工具名：agent / team_task 固定映射到公开工具（Phase 2 Task 2-3） */
   private effectiveStepTool(step: WorkflowStepSpec): string {
-    if (step.kind === 'agent') return 'agent';
-    if (step.kind === 'team_task') return 'kanban';
-    return step.tool;
+    return this.resolveEffectiveTool(step.tool, step.kind);
+  }
+
+  /** 将声明工具名与步骤类型归一为实际调用的工具名 */
+  private resolveEffectiveTool(
+    tool: string,
+    kind: WorkflowStepSpec['kind'] | undefined
+  ): string {
+    if (kind === 'agent') return 'agent';
+    if (kind === 'team_task') return 'kanban';
+    return tool;
   }
 
   /**

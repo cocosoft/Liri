@@ -303,6 +303,85 @@ describe('workflow evaluator-optimizer loop', () => {
     ]);
   });
 
+  it('仅声明 criteria 且无任何评估器实现 ⇒ fail-closed 而非静默通过', async () => {
+    let calls = 0;
+    const result = await runEngine(
+      loopDefinition({ maxIterations: 2 }),
+      makeProvider(async () => {
+        calls++;
+        return { output: { text: 'DONE' } };
+      })
+    );
+    expect(result.stopReason).toBe('error');
+    expect(result.failedSteps).toEqual(['draft']);
+    expect(result.error).toContain('WORKFLOW_EVALUATOR_ERROR');
+    expect(calls).toBe(1);
+  });
+
+  it('loop.until 可引用循环变量 iteration', async () => {
+    let calls = 0;
+    const result = await runEngine(
+      {
+        name: 'until-iteration',
+        description: '',
+        steps: [
+          {
+            id: 'a',
+            description: 'A',
+            tool: 't',
+            loop: {
+              maxIterations: 3,
+              until: { ref: 'iteration', op: 'equals', value: 2 },
+            },
+          },
+        ],
+      },
+      makeProvider(async () => {
+        calls++;
+        return { output: { n: calls } };
+      })
+    );
+    expect(result.stopReason).toBe('completed');
+    expect(calls).toBe(2);
+    expect(result.value).toEqual({ steps: ['a'], outputs: { a: { n: 2 } } });
+  });
+
+  it('loop.until 可引用反馈变量 feedback（首轮缺失视为不满足）', async () => {
+    let calls = 0;
+    const feedbackSeen: Array<string | undefined> = [];
+    const result = await runEngine(
+      {
+        name: 'until-feedback',
+        description: '',
+        steps: [
+          {
+            id: 'a',
+            description: 'A',
+            tool: 't',
+            loop: {
+              maxIterations: 3,
+              until: { ref: 'feedback', op: 'equals', value: 'fix' },
+            },
+          },
+        ],
+      },
+      makeProvider(async (_step, ctx) => {
+        calls++;
+        feedbackSeen.push(ctx.feedback);
+        return { output: { n: calls } };
+      }),
+      {
+        evaluator: async (input) =>
+          input.iteration === 1
+            ? { passed: false, feedback: 'fix' }
+            : { passed: true, feedback: 'ok' },
+      }
+    );
+    expect(result.stopReason).toBe('completed');
+    expect(calls).toBe(2);
+    expect(feedbackSeen).toEqual([undefined, 'fix']);
+  });
+
   it('step.evaluate 门：失败 ⇒ 步骤失败；通过 ⇒ 保留输出', async () => {
     const def = (tool: string): WorkflowDefinition => ({
       name: `evaluate-gate-${tool}`,
@@ -453,5 +532,35 @@ describe('workflow template evaluator config', () => {
         ],
       })
     ).toThrow(/evaluator/);
+  });
+
+  it('未消费的 failClosed 字段被模板与引擎校验一致拒绝', () => {
+    const templateResult = validateWorkflowTemplateSteps([
+      {
+        id: 'a',
+        name: 'A',
+        type: 'auto',
+        tool: 'x',
+        evaluate: { tool: 'judge', failClosed: false },
+      },
+    ]);
+    expect(templateResult.ok).toBe(false);
+    expect(templateResult.errors.join('; ')).toContain('failClosed');
+
+    const engine = new WorkflowEngine();
+    expect(() =>
+      engine.validate({
+        name: 'bad-failclosed',
+        description: '',
+        steps: [
+          {
+            id: 'a',
+            description: 'A',
+            tool: 'x',
+            evaluate: { tool: 'judge', failClosed: false },
+          } as WorkflowStepSpec,
+        ],
+      })
+    ).toThrow(/failClosed/);
   });
 });

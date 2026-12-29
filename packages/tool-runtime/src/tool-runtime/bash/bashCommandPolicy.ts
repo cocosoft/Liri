@@ -131,6 +131,8 @@ export const ALLOWED_COMMANDS = new Set([
   'npx',
   'node',
   'bun',
+  // #1880：bunx 与 npx/bun x 同族，且 npx 失败提示会建议改用 bunx
+  'bunx',
   'yarn',
   'pnpm',
   // 版本控制

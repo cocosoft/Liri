@@ -42,7 +42,7 @@ export { resolveStepOutputRef, resolveTemplateStepParams } from './dataflow';
 export {
   validateWorkflowOutputSchemaDefinition,
   validateWorkflowOutputValue,
-} from './outputContract';
+} from '@shared/utils/workflowOutputContract';
 export {
   normalizeEvaluationChecks,
   normalizeEvaluationCriteria,

@@ -32,7 +32,7 @@ import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { projectTaskGraph } from '@openliri/kernel';
 
 import { WorkflowError } from './WorkflowError';
-import { validateWorkflowOutputSchemaDefinition } from './outputContract';
+import { validateWorkflowOutputSchemaDefinition } from '@shared/utils/workflowOutputContract';
 import { WorkflowStepLedger } from './WorkflowStepLedger';
 import { startWorkflowRunTelemetry } from './WorkflowTelemetry';
 import { runWorkflowScheduler } from './WorkflowScheduler';
@@ -349,8 +349,15 @@ export class WorkflowEngine {
       if (rec.criteria !== undefined) {
         validateCriteriaField(`${path}.criteria`, rec.criteria);
       }
-      if (rec.failClosed !== undefined && typeof rec.failClosed !== 'boolean') {
-        fail(`${path}.failClosed 必须是布尔值`);
+      for (const key of Object.keys(rec)) {
+        if (
+          key !== 'tool' &&
+          key !== 'kind' &&
+          key !== 'params' &&
+          key !== 'criteria'
+        ) {
+          fail(`${path} 含未知字段: ${key}`);
+        }
       }
     };
     if (step.criteria !== undefined) {
@@ -715,6 +722,7 @@ export class WorkflowEngine {
                 return {
                   stopReason: 'error',
                   completedSteps: [],
+                  failedSteps: [],
                   error: gate.error,
                 };
               }
@@ -835,11 +843,13 @@ export class WorkflowEngine {
     const skipped = new Set(result.skippedSteps ?? []);
     const failedStep =
       result.stopReason === 'error'
-        ? (result.failedSteps?.[0] ??
-          ordered.steps.find(
-            (step) =>
-              !result.completedSteps.includes(step.id) && !skipped.has(step.id)
-          )?.id)
+        ? result.failedSteps !== undefined
+          ? result.failedSteps[0]
+          : ordered.steps.find(
+              (step) =>
+                !result.completedSteps.includes(step.id) &&
+                !skipped.has(step.id)
+            )?.id
         : undefined;
 
     logger.info('工作流执行结束', {

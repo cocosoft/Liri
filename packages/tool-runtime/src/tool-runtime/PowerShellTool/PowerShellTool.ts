@@ -183,6 +183,10 @@ const ALLOWED_READONLY_METHODS = new Set([
   'addyears',
   'tounixtimeseconds',
   'tounixtimemilliseconds',
+  // #1881：流读取方法本身无写入；对象构造仍由静态类型白名单把关，
+  // 放行后 StreamReader 场景会准确落到静态类型拒绝并给出 Get-Content 出路提示。
+  'readline',
+  'readtoend',
 ]);
 
 /**

@@ -34,6 +34,12 @@
  */
 
 import type { RootCauseCandidate } from '@openliri/kernel';
+import type { WorkflowOutputSchema } from '@shared/utils/workflowOutputContract';
+
+export type {
+  WorkflowOutputSchema,
+  WorkflowOutputSchemaType,
+} from '@shared/utils/workflowOutputContract';
 
 export type WorkflowStopReason = 'completed' | 'cancelled' | 'error';
 
@@ -61,7 +67,7 @@ export type WorkflowStepConditionOperator =
 
 /** 步骤执行条件（纯数据判断，不做字符串 eval） */
 export interface WorkflowStepCondition {
-  /** 数据引用（`steps.<id>.output[.path]` / `item[.path]` / `index`） */
+  /** 数据引用（`steps.<id>.output[.path]`；`loop.until` 另可用 `iteration` / `feedback`） */
   ref: string;
   op: WorkflowStepConditionOperator;
   /** `equals` / `notEquals` 的比较值 */
@@ -89,36 +95,6 @@ export type WorkflowStepErrorPolicy = 'fail' | 'continue';
 
 /** 步骤类型（Phase 2 Task 2-3）：默认 tool；agent 经公开 Agent 工具执行；team_task 经任务板工具执行 */
 export type WorkflowStepKind = 'tool' | 'agent' | 'team_task';
-
-/** 输出契约支持的 JSON Schema 子集类型（#1620） */
-export type WorkflowOutputSchemaType =
-  | 'object'
-  | 'array'
-  | 'string'
-  | 'number'
-  | 'integer'
-  | 'boolean'
-  | 'null';
-
-/**
- * 步骤输出契约（#1620，JSON Schema 子集）。
- * 只校验该步骤每次调用返回的 `output`（forEach 时逐项校验）。
- */
-export interface WorkflowOutputSchema {
-  type?: WorkflowOutputSchemaType | WorkflowOutputSchemaType[];
-  properties?: Record<string, WorkflowOutputSchema>;
-  required?: string[];
-  items?: WorkflowOutputSchema;
-  enum?: unknown[];
-  minimum?: number;
-  maximum?: number;
-  minLength?: number;
-  maxLength?: number;
-  minItems?: number;
-  maxItems?: number;
-  additionalProperties?: boolean | WorkflowOutputSchema;
-  description?: string;
-}
 
 /** 有界循环终止原因（#1620 evaluator-optimizer 统一口径） */
 export type WorkflowLoopStopReason =
@@ -196,8 +172,6 @@ export interface WorkflowStepEvaluatorSpec {
   kind?: WorkflowStepKind;
   params?: Record<string, unknown>;
   criteria?: string | string[];
-  /** 评估器失败时是否仍然允许继续（默认 false：fail-closed 立即失败） */
-  failClosed?: boolean;
 }
 
 /** 步骤有界循环（#1620）：反复调用步骤直到 `until`/评估器通过或达到 `maxIterations` */

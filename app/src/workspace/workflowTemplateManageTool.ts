@@ -88,7 +88,7 @@ export function createWorkflowTemplateManageTool(
       'Steps follow the same schema as workflow templates (id, name, optional tool/params/dependsOn/' +
       'timeoutMs/retry/when/else/outputSchema/gate/criteria/evaluate/evaluator/loop/forEach/onError; else is {tool, kind?, params?, timeoutMs?, retry?, outputSchema?} ' +
       'and cannot combine with loop/forEach; loop is {maxIterations, maxDurationMs?, maxTokens?, until?, criteria?, evaluator?/evaluate?} ' +
-      'and cannot combine with forEach; evaluate/evaluator is a string tool name or {tool?, kind?, params?, criteria?, failClosed?}; ' +
+      'and cannot combine with forEach; evaluate/evaluator is a string tool name or {tool?, kind?, params?, criteria?}; ' +
       'forEach.aggregate is {mode:all|any|threshold, threshold?}). ' +
       'Read actions (list/get/validate) are read-only; ' +
       'create/update/delete require write approval. Templates without explicit step tool are saved but ' +

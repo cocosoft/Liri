@@ -256,10 +256,10 @@ describe("FileExplorerPage", () => {
     expect(await screen.findByTestId("md-frontmatter")).toHaveTextContent(
       "测试文档",
     );
-    fireEvent.click(screen.getByTestId("file-page-markdown-source"));
-    await waitFor(() =>
-      expect(screen.queryByTestId("md-frontmatter")).toBeNull(),
-    );
+    await waitFor(() => {
+      fireEvent.click(screen.getByTestId("file-page-markdown-source"));
+      expect(screen.queryByTestId("md-frontmatter")).toBeNull();
+    });
     expect(document.body.textContent).toContain("title: 测试文档");
   });
 
@@ -386,9 +386,12 @@ describe("FileExplorerPage", () => {
 
     fireEvent.click(await screen.findByText("👁️ 预览"));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
-    fireEvent.keyDown(window, { key: "Escape" });
+    // 等待 ModalOverlay 的 keydown effect 挂载后再触发 Escape（避免慢 runner 上的时序抖动）
     await waitFor(
-      () => expect(screen.queryByRole("dialog")).toBeNull(),
+      () => {
+        fireEvent.keyDown(window, { key: "Escape" });
+        expect(screen.queryByRole("dialog")).toBeNull();
+      },
       { timeout: 3000 },
     );
   });

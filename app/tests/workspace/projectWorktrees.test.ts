@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -117,7 +118,7 @@ describe('listProjectWorktrees', () => {
     const afterDirty = await listProjectWorktrees(repo);
     expect(afterDirty.cleanupHistory?.[0]?.worktreePath).toBe(linked);
     expect(afterDirty.cleanupHistory?.[0]?.status).toBe('retained');
-    expect(afterDirty.cleanupHistory?.[0]?.reason).toContain('未提交改动');
+    expect(afterDirty.cleanupHistory?.[0]?.reason).toBe('dirty_worktree');
 
     rmSync(join(linked, 'dirty.txt'));
     const clean = await removeProjectWorktree(repo, linked);
@@ -282,5 +283,34 @@ describe('listProjectWorktrees', () => {
     const result = await listProjectWorktrees(root);
     expect(result.isGitRepo).toBe(false);
     expect(result.worktrees).toEqual([]);
+  }, 20_000);
+
+  it('拒绝同 basename 的伪路径：不删除/不移交真实 worktree（#1888）', async () => {
+    const { root, repo, linked } = makeRepo();
+    const bogus = join(root, 'other', 'linked');
+    writeFileSync(join(linked, 'keep.txt'), 'keep\n', 'utf-8');
+
+    const removed = await removeProjectWorktree(repo, bogus);
+    expect(removed.ok).toBe(false);
+    expect(removed.error).toBe('worktree_not_found');
+    expect(existsSync(linked)).toBe(true);
+
+    const handed = await handoffProjectWorktree(repo, bogus);
+    expect(handed.ok).toBe(false);
+    expect(handed.error).toBe('worktree_not_found');
+    expect(existsSync(join(repo, 'keep.txt'))).toBe(false);
+    expect(existsSync(linked)).toBe(true);
+  }, 20_000);
+
+  it('git status 失败 ⇒ dirty=null + dirtyError，不冒充 clean（#1890）', async () => {
+    const { repo, linked } = makeRepo();
+    unlinkSync(join(linked, '.git'));
+
+    const result = await listProjectWorktrees(repo);
+    const entry = result.worktrees.find((w) => w.path.endsWith('linked'));
+
+    expect(entry?.exists).toBe(true);
+    expect(entry?.dirty).toBeNull();
+    expect(entry?.dirtyError).toBeTruthy();
   }, 20_000);
 });

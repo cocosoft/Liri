@@ -2,8 +2,12 @@
  * Issue #132：清理工作树前校验未归档会话引用。
  */
 import { describe, expect, it } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   findActiveWorktreeSessionIds,
+  findProjectWorktreeByPath,
   isSessionArchived,
   sessionReferencesWorktreePath,
 } from '../../src/infrastructure/http/handlers/project-worktrees-handler';
@@ -70,5 +74,24 @@ describe('project worktree session retention helpers', () => {
         worktreePath
       )
     ).toBe(false);
+  });
+});
+
+describe('project worktree path ownership matcher（#1888）', () => {
+  it('仅按规范路径匹配项目真实工作树；同 basename 伪路径不命中', () => {
+    const root = mkdtempSync(join(tmpdir(), 'wt-owner-'));
+    try {
+      const real = join(root, 'a', 'linked');
+      const fake = join(root, 'b', 'linked');
+      mkdirSync(real, { recursive: true });
+      mkdirSync(fake, { recursive: true });
+      const worktrees = [{ path: real, branch: 'feat' }];
+
+      expect(findProjectWorktreeByPath(worktrees, real)?.path).toBe(real);
+      expect(findProjectWorktreeByPath(worktrees, fake)).toBeUndefined();
+      expect(findProjectWorktreeByPath(worktrees, '')).toBeUndefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

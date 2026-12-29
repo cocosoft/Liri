@@ -3,10 +3,10 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**499** ｜ 后端路径：**564**
+> 客户端端点：**502** ｜ 后端路径：**564**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
-## 客户端端点（499）
+## 客户端端点（502）
 
 | key | 路径 |
 |---|---|
@@ -465,6 +465,9 @@
 | `voice.tts` | `/v1/voice/tts` |
 | `voice.upload` | `/v1/voice/upload` |
 | `voice.voices` | `/v1/voice/voices` |
+| `voice.wakeStart` | `/v1/voice/wake/start` |
+| `voice.wakeStatus` | `/v1/voice/wake/status` |
+| `voice.wakeStop` | `/v1/voice/wake/stop` |
 | `voice.wakeWordTest` | `/v1/voice/wakeword/:p/test` |
 | `wechat.cliStatus` | `/v1/wechat/cli-status` |
 | `workflow.runs` | `/v1/workflows/runs` |
@@ -1081,7 +1084,7 @@
 
 ## 对拍摘要
 
-- 仅后端有、客户端未匹配路径（120）：
+- 仅后端有、客户端未匹配路径（117）：
 - `/v1/agent-roles`
 - `/v1/agent-roles/:p`
 - `/v1/agents/catalog`
@@ -1186,9 +1189,6 @@
 - `/v1/videos/metadata`
 - `/v1/videos/static`
 - `/v1/videos/thumbnail`
-- `/v1/voice/wake/start`
-- `/v1/voice/wake/status`
-- `/v1/voice/wake/stop`
 - `/v1/workspaces/:p/council/:p/statement`
 - `/v1/workspaces/:p/council/:p/stream`
 - `/v1/workspaces/:p/intelligence/bottleneck`

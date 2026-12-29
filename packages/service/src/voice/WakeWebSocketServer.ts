@@ -10,16 +10,16 @@
 import {
   getLogger,
   withTraceContextFromRequest,
-} from "@openliri/infra/monitoring";
-import { handleError } from "@openliri/infra/error/handleError";
-import type { IncomingMessage, ServerResponse } from "http";
-import type { Socket } from "net";
-import { createHash, randomUUID } from "crypto";
-import type { WakeDetectionResult } from "./types";
+} from '@openliri/infra/monitoring';
+import { handleError } from '@openliri/infra/error/handleError';
+import type { IncomingMessage, ServerResponse } from 'http';
+import type { Socket } from 'net';
+import { createHash, randomUUID } from 'crypto';
+import type { WakeDetectionResult } from './types';
 
-import { WEBSOCKET_MAGIC_GUID } from "@openliri/kernel";
+import { WEBSOCKET_MAGIC_GUID } from '@openliri/kernel';
 
-const logger = getLogger("voice:wakews");
+const logger = getLogger('voice:wakews');
 
 /** 操作码 */
 const enum OpCode {
@@ -62,7 +62,7 @@ const wakeClients = new Map<string, WakeWsClient>();
 let wakeAudioSink: ((samples: Float32Array) => void) | null = null;
 
 export function setWakeAudioSink(
-  sink: ((samples: Float32Array) => void) | null,
+  sink: ((samples: Float32Array) => void) | null
 ): void {
   wakeAudioSink = sink;
 }
@@ -88,9 +88,9 @@ export function getWakeClientCount(): number {
  * 生成 WebSocket Accept Key
  */
 function generateAcceptKey(key: string): string {
-  const sha1 = createHash("sha1");
+  const sha1 = createHash('sha1');
   sha1.update(key + WEBSOCKET_MAGIC_GUID);
-  return sha1.digest("base64");
+  return sha1.digest('base64');
 }
 
 /**
@@ -98,11 +98,11 @@ function generateAcceptKey(key: string): string {
  */
 function sendTextFrame(socket: Socket, text: string): void {
   try {
-    const payload = Buffer.from(text, "utf-8");
+    const payload = Buffer.from(text, 'utf-8');
     const frame = buildFrame(OpCode.TEXT, payload);
     socket.write(frame);
   } catch (e) {
-    void handleError(e, { module: "voice:wakews", action: "sendTextFrame" });
+    void handleError(e, { module: 'voice:wakews', action: 'sendTextFrame' });
   }
 }
 
@@ -140,7 +140,7 @@ function buildFrame(opcode: number, payload: Buffer): Buffer {
  * 解析 WebSocket 帧（仅用于接收客户端的 PONG/CLOSE）
  */
 function parseFrame(
-  buffer: Buffer,
+  buffer: Buffer
 ): { opcode: number; payload: Buffer; totalLength: number } | null {
   if (buffer.length < 2) return null;
 
@@ -199,7 +199,7 @@ function handleClientFrame(client: WakeWsClient, buffer: Buffer): Buffer {
         break;
 
       case OpCode.CLOSE:
-        cleanupClient(client, 1000, "remote close");
+        cleanupClient(client, 1000, 'remote close');
         return remaining;
 
       case OpCode.PING:
@@ -231,7 +231,7 @@ function sendPongFrame(socket: Socket, payload: Buffer): void {
     const frame = buildFrame(OpCode.PONG, payload);
     socket.write(frame);
   } catch (e) {
-    void handleError(e, { module: "voice:wakews", action: "sendPongFrame" });
+    void handleError(e, { module: 'voice:wakews', action: 'sendPongFrame' });
   }
 }
 
@@ -247,10 +247,10 @@ function startHeartbeat(client: WakeWsClient): void {
 
     client.missedPongs++;
     if (client.missedPongs > MAX_MISSED_PONGS) {
-      logger.warn("唤醒 WS 客户端心跳超时，断开连接", {
+      logger.warn('唤醒 WS 客户端心跳超时，断开连接', {
         clientId: client.id,
       });
-      cleanupClient(client, 1001, "heartbeat timeout");
+      cleanupClient(client, 1001, 'heartbeat timeout');
       return;
     }
 
@@ -266,7 +266,7 @@ function sendPingFrame(socket: Socket): void {
     const frame = buildFrame(OpCode.PING, Buffer.alloc(0));
     socket.write(frame);
   } catch (e) {
-    void handleError(e, { module: "voice:wakews", action: "sendPingFrame" });
+    void handleError(e, { module: 'voice:wakews', action: 'sendPingFrame' });
   }
 }
 
@@ -286,7 +286,7 @@ function stopHeartbeat(client: WakeWsClient): void {
 function cleanupClient(
   client: WakeWsClient,
   code: number,
-  _reason: string,
+  _reason: string
 ): void {
   if (client.state === ConnState.CLOSED) return;
 
@@ -300,7 +300,7 @@ function cleanupClient(
     const frame = buildFrame(OpCode.CLOSE, closePayload);
     client.socket.write(frame);
   } catch (e) {
-    void handleError(e, { module: "voice:wakews", action: "cleanupSendClose" });
+    void handleError(e, { module: 'voice:wakews', action: 'cleanupSendClose' });
   }
 
   client.socket.end();
@@ -319,20 +319,20 @@ function cleanupClient(
  */
 export function handleWakeUpgrade(
   req: IncomingMessage,
-  res: ServerResponse,
+  res: ServerResponse
 ): boolean {
-  const upgrade = req.headers["upgrade"]?.toLowerCase() ?? "";
+  const upgrade = req.headers['upgrade']?.toLowerCase() ?? '';
 
-  if (upgrade !== "websocket") {
-    logger.warn("非 WebSocket 升级请求", { upgrade });
-    res.writeHead(426, { "Content-Type": "text/plain" });
-    res.end("WebSocket Upgrade Required");
+  if (upgrade !== 'websocket') {
+    logger.warn('非 WebSocket 升级请求', { upgrade });
+    res.writeHead(426, { 'Content-Type': 'text/plain' });
+    res.end('WebSocket Upgrade Required');
     return false;
   }
 
-  const key = req.headers["sec-websocket-key"] as string;
+  const key = req.headers['sec-websocket-key'] as string;
   if (!key) {
-    logger.warn("WebSocket 升级缺少 sec-websocket-key");
+    logger.warn('WebSocket 升级缺少 sec-websocket-key');
     res.writeHead(400);
     res.end();
     return false;
@@ -341,14 +341,14 @@ export function handleWakeUpgrade(
   const acceptKey = generateAcceptKey(key);
 
   res.writeHead(101, {
-    Upgrade: "websocket",
-    Connection: "Upgrade",
-    "Sec-WebSocket-Accept": acceptKey,
+    Upgrade: 'websocket',
+    Connection: 'Upgrade',
+    'Sec-WebSocket-Accept': acceptKey,
   });
 
   const rawSocket = res.socket as Socket | undefined;
   if (!rawSocket) {
-    logger.warn("唤醒 WS 升级缺少底层 socket");
+    logger.warn('唤醒 WS 升级缺少底层 socket');
     res.end();
     return false;
   }
@@ -373,12 +373,12 @@ export function handleWakeUpgrade(
 
   // P1-2.16: 在提取的 TraceContext 中注册消息监听，实现跨进程追踪
   withTraceContextFromRequest(req, () => {
-    rawSocket.on("data", (data: Buffer) => {
+    rawSocket.on('data', (data: Buffer) => {
       dataBuffer = Buffer.concat([dataBuffer, data]) as Buffer;
       dataBuffer = handleClientFrame(client, dataBuffer);
     });
 
-    rawSocket.on("close", () => {
+    rawSocket.on('close', () => {
       if (client.state !== ConnState.CLOSED) {
         client.state = ConnState.CLOSED;
         stopHeartbeat(client);
@@ -387,19 +387,19 @@ export function handleWakeUpgrade(
       }
     });
 
-    rawSocket.on("error", (err) => {
-      logger.error("唤醒 WS 连接错误", {
+    rawSocket.on('error', (err) => {
+      logger.error('唤醒 WS 连接错误', {
         clientId,
         error: err.message,
       });
-      cleanupClient(client, 1011, "internal error");
+      cleanupClient(client, 1011, 'internal error');
     });
   });
 
   // 启动心跳
   startHeartbeat(client);
 
-  logger.info("唤醒 WS 客户端已连接", {
+  logger.info('唤醒 WS 客户端已连接', {
     clientId,
     activeCount: wakeClients.size,
   });
@@ -417,7 +417,7 @@ export function broadcastWakeEvent(detection: WakeDetectionResult): void {
   if (wakeClients.size === 0) return;
 
   const payload = JSON.stringify({
-    type: "wakeword_detected",
+    type: 'wakeword_detected',
     timestamp: Date.now(),
     data: {
       detected: detection.detected,
@@ -426,7 +426,7 @@ export function broadcastWakeEvent(detection: WakeDetectionResult): void {
     },
   });
 
-  logger.info("广播唤醒事件", {
+  logger.info('广播唤醒事件', {
     trigger: detection.matchedTrigger,
     clientCount: wakeClients.size,
   });
@@ -445,11 +445,11 @@ export function broadcastWakeEvent(detection: WakeDetectionResult): void {
  */
 export function closeAllWakeConnections(): void {
   const count = wakeClients.size;
-  logger.info("关闭所有唤醒 WS 连接", { count });
+  logger.info('关闭所有唤醒 WS 连接', { count });
 
   for (const [_id, client] of wakeClients) {
-    cleanupClient(client, 1001, "server shutting down");
+    cleanupClient(client, 1001, 'server shutting down');
   }
 
-  logger.info("所有唤醒 WS 连接已关闭", { count });
+  logger.info('所有唤醒 WS 连接已关闭', { count });
 }

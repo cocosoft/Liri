@@ -106,6 +106,9 @@ beforeEach(() => {
     success: true,
     status: "idle",
   });
+  vi.spyOn(voiceService, "updateSettings").mockImplementation(
+    async (settings) => settings as never,
+  );
   useVoiceStore.setState({
     settings: {
       config: { provider: "gemini" },

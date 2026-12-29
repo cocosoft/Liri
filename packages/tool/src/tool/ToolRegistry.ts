@@ -274,6 +274,20 @@ function projectToolParamSchema(
   return schema;
 }
 
+function cloneSchemaValue<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => cloneSchemaValue(item)) as T;
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      out[key] = cloneSchemaValue(item);
+    }
+    return out as T;
+  }
+  return value;
+}
+
 function resolveToolOutputSchema(
   tool: Tool,
   info: { outputJsonSchema?: Record<string, unknown> }
@@ -294,7 +308,8 @@ function resolveToolOutputSchema(
     !types.includes('object') ||
     (typeof declared?.properties === 'object' && declared.properties !== null);
   if (declared && validTypes && objectShapeValid) {
-    return declared as ToolSchema['output_schema'];
+    // #1935：防御性拷贝，避免调用方修改 schema 污染工具内部声明
+    return cloneSchemaValue(declared) as ToolSchema['output_schema'];
   }
   return genericOutputSchema();
 }
@@ -1243,6 +1258,8 @@ export class ToolRegistry {
     this.tools.clear();
     this.aliases.clear();
     this.usageStats.clear();
+    // #1931：清空注册表时同步清空禁用状态，避免同名重新注册仍被静默禁用
+    this.disabledTools.clear();
   }
 
   size(): number {

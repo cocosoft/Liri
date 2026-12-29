@@ -471,11 +471,15 @@ export async function runWorkflowScheduler(
           return;
         }
         const branch = step.else;
+        const mergedParams =
+          step.params !== undefined || branch.params !== undefined
+            ? { ...(step.params ?? {}), ...(branch.params ?? {}) }
+            : undefined;
         step = {
           ...step,
           tool: branch.tool ?? step.tool,
           kind: branch.kind ?? step.kind,
-          params: branch.params,
+          params: mergedParams,
           timeoutMs: branch.timeoutMs ?? step.timeoutMs,
           retry: branch.retry ?? step.retry,
           outputSchema: branch.outputSchema ?? step.outputSchema,

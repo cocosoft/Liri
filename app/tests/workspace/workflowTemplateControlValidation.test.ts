@@ -69,6 +69,30 @@ describe('#1907/#1908 控制字段组合校验', () => {
     }
   });
 
+  it('#1930：普通步骤仅声明 criteria 被拒绝；搭配 evaluate/loop 通过', () => {
+    const bare = validateWorkflowTemplateSteps(
+      base({ criteria: ['必须通过验收'] })
+    );
+    expect(bare.ok).toBe(false);
+    expect(bare.errors.join('; ')).toContain(
+      'criteria 必须与 evaluate/evaluator 或 loop 同时声明'
+    );
+    const withEvaluate = validateWorkflowTemplateSteps(
+      base({ criteria: ['必须通过验收'], evaluate: { tool: 'grep' } })
+    );
+    expect(withEvaluate).toEqual({ ok: true, errors: [] });
+    const withLoop = validateWorkflowTemplateSteps(
+      base({
+        criteria: ['必须通过验收'],
+        loop: {
+          maxIterations: 2,
+          until: { ref: 'steps.a.output.ok', op: 'truthy' },
+        },
+      })
+    );
+    expect(withLoop).toEqual({ ok: true, errors: [] });
+  });
+
   it('#1917：else.kind=agent/team_task 可省略 tool，tool 分支仍必填', () => {
     for (const kind of ['agent', 'team_task']) {
       const ok = validateWorkflowTemplateSteps(

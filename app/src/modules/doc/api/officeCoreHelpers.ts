@@ -2,8 +2,11 @@
  * Office/文档 HTTP 共享 body 与 multipart 解析辅助（P2 切片 56 / issue #1811 自 officeHandlers.ts 抽出）
  */
 import type http from 'http';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { basename, extname, join, resolve } from 'node:path';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
+import { isPathWithin } from '@openliri/infra/environment';
 
 export const officeLogger = getLogger('doc:api');
 
@@ -176,6 +179,54 @@ export interface DocExportHttpError {
   status: number;
   code: string;
   message: string;
+}
+
+export interface PersistedDocExportFile {
+  file: string;
+  filePath: string;
+  bytes: number;
+}
+
+/**
+ * #684：将导出内容保存到输出目录，冲突时追加 -1/-2 后缀；路径经 isPathWithin 约束。
+ */
+export function persistDocExportFile(input: {
+  fileName: string;
+  content: Buffer;
+  format: string;
+  outputDir: string;
+}): PersistedDocExportFile {
+  const raw = input.fileName || `export.${input.format || 'bin'}`;
+  const safeBase = basename(raw)
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
+    .replace(/[. ]+$/, '')
+    .trim();
+  const fallbackExt = `.${(input.format || 'bin').replace(/[^a-z0-9]/gi, '') || 'bin'}`;
+  let safeName = safeBase || `export${fallbackExt}`;
+  if (!extname(safeName)) safeName += fallbackExt;
+  const outputRoot = resolve(input.outputDir);
+  const stem = safeName.slice(0, safeName.length - extname(safeName).length);
+  const ext = extname(safeName);
+  let target = join(outputRoot, safeName);
+  let index = 1;
+  while (existsSync(target)) {
+    target = join(outputRoot, `${stem}-${index}${ext}`);
+    index += 1;
+    if (index > 10_000) {
+      throw new Error('无法为导出文件分配唯一名称');
+    }
+  }
+  const resolvedTarget = resolve(target);
+  if (!isPathWithin(outputRoot, resolvedTarget)) {
+    throw new Error('导出目标路径越界');
+  }
+  mkdirSync(outputRoot, { recursive: true });
+  writeFileSync(resolvedTarget, input.content);
+  return {
+    file: basename(resolvedTarget),
+    filePath: resolvedTarget,
+    bytes: input.content.length,
+  };
 }
 
 /** 将 prepareDocExport 的 export-failed 结果映射为 HTTP 错误载荷 */

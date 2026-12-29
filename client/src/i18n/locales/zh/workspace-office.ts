@@ -59,6 +59,8 @@ export const zhWorkspaceOffice = {
   printFailed: "打印失败（请确认已安装 LibreOffice）",
   exporting: "导出中…",
   exportFailed: "导出失败（请确认已安装 LibreOffice）",
+  exportToOutput: "保存到输出目录",
+  exportSavedTo: "已保存到：",
   printOptions: "打印选项",
   printPagesLabel: "页码范围（如 1-3，留空打印全部）",
   printPagesPlaceholder: "1-3 或 1,4,7-9",

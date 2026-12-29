@@ -13,6 +13,13 @@ export interface OfficeDownloadResult {
   message?: string;
 }
 
+export interface OfficePersistResult extends OfficeDownloadResult {
+  file?: string;
+  filePath?: string;
+  format?: string;
+  bytes?: number;
+}
+
 /** 触发浏览器保存 Blob（延迟释放 URL，避免下载被立即取消） */
 function saveBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -34,8 +41,7 @@ function handleBlobResponse(
   context: { action: string },
 ): OfficeDownloadResult {
   const wrapped = res as
-    | { ok?: boolean; error?: { message?: string }; data?: unknown }
-    | undefined;
+    { ok?: boolean; error?: { message?: string }; data?: unknown } | undefined;
   if (wrapped?.ok === false) {
     const message = wrapped.error?.message;
     handleClientError(new Error(message ?? `office ${context.action} failed`), {
@@ -99,13 +105,7 @@ export async function downloadCalendarIcs(
 // ==================== Office 导出 / 打印（Phase 1） ====================
 
 export type OfficeExportFormat =
-  | "pdf"
-  | "png"
-  | "docx"
-  | "xlsx"
-  | "pptx"
-  | "csv"
-  | "txt";
+  "pdf" | "png" | "docx" | "xlsx" | "pptx" | "csv" | "txt";
 
 const EXPORT_FORMATS_BY_EXT: Record<string, OfficeExportFormat[]> = {
   ".docx": ["pdf", "png", "docx", "txt"],
@@ -123,9 +123,7 @@ const EXPORT_FORMATS_BY_EXT: Record<string, OfficeExportFormat[]> = {
 };
 
 /** 按文件扩展名返回可用导出格式（与后端导出能力矩阵一致） */
-export function getOfficeExportFormats(
-  fileName: string,
-): OfficeExportFormat[] {
+export function getOfficeExportFormats(fileName: string): OfficeExportFormat[] {
   const match = /\.[^.]+$/.exec(fileName);
   if (!match) return [];
   return EXPORT_FORMATS_BY_EXT[match[0].toLowerCase()] ?? [];
@@ -149,6 +147,70 @@ export async function exportOfficeDoc(
     return handleBlobResponse(res, `${base}.${format}`, {
       action: "export",
     });
+  } catch (err) {
+    handleClientError(err, {
+      module: "views:office:officeDownload",
+      action: "export",
+    });
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+/** #684：导出并保存到输出目录，返回可读路径 */
+export async function exportOfficeDocToOutput(
+  name: string,
+  format: OfficeExportFormat,
+  options: {
+    page?: number;
+    dpi?: number;
+    sheet?: string;
+    range?: string;
+    pages?: string;
+  } = {},
+): Promise<OfficePersistResult> {
+  try {
+    const res = await officeApi.exportDocToOutput(name, {
+      ...options,
+      format,
+    });
+    const wrapped = res as
+      | {
+          ok?: boolean;
+          error?: { message?: string };
+          data?: {
+            file?: string;
+            filePath?: string;
+            format?: string;
+            bytes?: number;
+          };
+        }
+      | undefined;
+    if (wrapped?.ok === false) {
+      const message = wrapped.error?.message;
+      handleClientError(new Error(message ?? "office persist export failed"), {
+        module: "views:office:officeDownload",
+        action: "export",
+      });
+      return { ok: false, message };
+    }
+    const data = wrapped?.data;
+    if (!data?.filePath) {
+      handleClientError(new Error("office persist export missing filePath"), {
+        module: "views:office:officeDownload",
+        action: "export",
+      });
+      return { ok: false, message: "导出结果缺少文件路径" };
+    }
+    return {
+      ok: true,
+      file: data.file,
+      filePath: data.filePath,
+      format: data.format ?? format,
+      bytes: data.bytes,
+    };
   } catch (err) {
     handleClientError(err, {
       module: "views:office:officeDownload",
@@ -200,10 +262,10 @@ export async function printOfficeDoc(
       | undefined;
     if (wrapped?.ok === false) {
       const message = wrapped.error?.message;
-      handleClientError(
-        new Error(message ?? "office print failed"),
-        { module: "views:office:officeDownload", action: "print" },
-      );
+      handleClientError(new Error(message ?? "office print failed"), {
+        module: "views:office:officeDownload",
+        action: "print",
+      });
       return { ok: false, message };
     }
     const blob = wrapped?.data;

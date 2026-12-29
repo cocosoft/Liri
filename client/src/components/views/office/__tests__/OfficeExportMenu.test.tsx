@@ -1,11 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 
 const exportMock = vi.hoisted(() => vi.fn());
+const persistMock = vi.hoisted(() => vi.fn());
 const printMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../officeDownload", () => ({
   exportOfficeDoc: exportMock,
+  exportOfficeDocToOutput: persistMock,
   printOfficeDoc: printMock,
   getOfficeExportFormats: (name: string) =>
     name.endsWith(".docx")
@@ -21,6 +29,7 @@ import { OfficeExportMenu } from "../OfficeExportMenu";
 describe("OfficeExportMenu 打印/导出按钮组", () => {
   beforeEach(() => {
     exportMock.mockReset();
+    persistMock.mockReset();
     printMock.mockReset();
     useOfficeStore.setState({ previewAnchor: null });
   });
@@ -37,7 +46,9 @@ describe("OfficeExportMenu 打印/导出按钮组", () => {
     expect(screen.getByTestId("office-export-pdf")).toBeTruthy();
     expect(screen.queryByTestId("office-export-xlsx")).toBeNull();
     fireEvent.click(screen.getByTestId("office-export-pdf"));
-    await waitFor(() => expect(exportMock).toHaveBeenCalledWith("report.docx", "pdf"));
+    await waitFor(() =>
+      expect(exportMock).toHaveBeenCalledWith("report.docx", "pdf"),
+    );
   });
 
   it("打印失败时回传后端错误信息", async () => {
@@ -124,6 +135,37 @@ describe("OfficeExportMenu 打印/导出按钮组", () => {
     fireEvent.click(screen.getByTestId("office-export-confirm"));
     expect(onError).toHaveBeenCalledWith("请输入有效的正整数页码");
     expect(exportMock).not.toHaveBeenCalled();
+  });
+
+  it("勾选保存到输出目录 ⇒ 调持久化导出并展示路径（#684）", async () => {
+    persistMock.mockResolvedValue({
+      ok: true,
+      file: "report.pdf",
+      filePath: "/workspace/output/report.pdf",
+      format: "pdf",
+      bytes: 123,
+    });
+    render(<OfficeExportMenu fileName="report.docx" />);
+    fireEvent.click(screen.getByTestId("office-export-btn"));
+    fireEvent.click(screen.getByTestId("office-export-persist"));
+    fireEvent.click(screen.getByTestId("office-export-pdf"));
+    await waitFor(() =>
+      expect(persistMock).toHaveBeenCalledWith("report.docx", "pdf"),
+    );
+    expect(exportMock).not.toHaveBeenCalled();
+    expect(
+      screen.getByTestId("office-export-persist-result").textContent,
+    ).toContain("/workspace/output/report.pdf");
+  });
+
+  it("持久化导出失败回传错误信息（#684）", async () => {
+    persistMock.mockResolvedValue({ ok: false, message: "引擎不可用" });
+    const onError = vi.fn();
+    render(<OfficeExportMenu fileName="report.docx" onError={onError} />);
+    fireEvent.click(screen.getByTestId("office-export-btn"));
+    fireEvent.click(screen.getByTestId("office-export-persist"));
+    fireEvent.click(screen.getByTestId("office-export-pdf"));
+    await waitFor(() => expect(onError).toHaveBeenCalledWith("引擎不可用"));
   });
 
   it("不支持的扩展名不渲染按钮", () => {

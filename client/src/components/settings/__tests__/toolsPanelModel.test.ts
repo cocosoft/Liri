@@ -447,8 +447,8 @@ describe("P2 按能力包分组", () => {
     expect(groupByPack([])).toEqual([]);
   });
 
-  it("档位徽标键：三档都有文案键（未知档位不崩）", () => {
-    for (const profile of ["minimal", "standard", "full"]) {
+  it("档位徽标键：四档都有文案键（未知档位不崩）", () => {
+    for (const profile of ["minimal", "lean", "standard", "full"]) {
       expect(TOOL_PROFILE_LABEL_KEYS[profile]).toMatch(/^settings\./);
     }
     expect(TOOL_PROFILE_LABEL_KEYS["unknown-profile"]).toBeUndefined();

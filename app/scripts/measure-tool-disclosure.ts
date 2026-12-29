@@ -322,6 +322,23 @@ function structuralTokensOf(value: unknown): number {
   return Math.ceil(JSON.stringify(stripDescriptions(value)).length / 4);
 }
 
+/**
+ * #1869：provider 可见面 token —— 只量真正下发的 wire 字段。
+ * `buildToolDefinitions` 的出站投影含 `output_schema`，但所有 provider 传输层
+ * 只下发 name/description/parameters（见 TransportProviderAdapter.extractToolDefs），
+ * `output_schema` 永不到达模型；不剥离会让 AC-16b 门禁虚高约一倍。
+ */
+function providerSurfaceTokensOf(
+  schemas: Parameters<typeof buildToolDefinitions>[0]
+): number {
+  const wire = buildToolDefinitions(schemas).map((def) => {
+    const fn = def.function as unknown as Record<string, unknown>;
+    const { output_schema: _outputSchema, ...wireFn } = fn;
+    return { type: def.type, function: wireFn };
+  });
+  return structuralTokensOf(wire);
+}
+
 interface LoadedTools {
   registry: ToolRegistry;
   tools: Tool[];
@@ -359,7 +376,7 @@ export function measureDisclosure(
     disclosureCount: schemas.length,
     disclosureNames: [...names].sort(),
     structuralTokens: structuralTokensOf(schemas),
-    providerSurfaceTokens: structuralTokensOf(buildToolDefinitions(schemas)),
+    providerSurfaceTokens: providerSurfaceTokensOf(schemas),
     sourceDescriptionChars,
   };
 }
@@ -400,7 +417,7 @@ export function measureLeanSurface(
   const names = schemas.map((s) => s.name);
   return {
     disclosureCount: names.length,
-    providerSurfaceTokens: structuralTokensOf(buildToolDefinitions(schemas)),
+    providerSurfaceTokens: providerSurfaceTokensOf(schemas),
     disclosureNames: [...names].sort(),
   };
 }

@@ -11,7 +11,7 @@
  */
 
 import { resolveStepOutputRef } from './dataflow';
-import { validateWorkflowOutputValue } from './outputContract';
+import { validateWorkflowOutputValue } from '@shared/utils/workflowOutputContract';
 import {
   normalizeEvaluationCriteria,
   normalizeWorkflowEvaluationResult,
@@ -128,9 +128,10 @@ function isDeepEqual(a: unknown, b: unknown): boolean {
 
 function evaluateCondition(
   condition: WorkflowStepCondition,
-  outputs: Record<string, unknown>
+  outputs: Record<string, unknown>,
+  vars?: Record<string, unknown>
 ): boolean {
-  const actual = resolveStepOutputRef(condition.ref, outputs);
+  const actual = resolveStepOutputRef(condition.ref, outputs, vars);
   switch (condition.op) {
     case 'exists':
       return actual !== undefined && actual !== null;
@@ -535,7 +536,7 @@ export async function runWorkflowScheduler(
         evalSpec?.criteria
       );
       const hasEvaluator = Boolean(
-        evalSpec || evaluator || provider.evaluateStep
+        evalSpec || evaluator || provider.evaluateStep || criteria.length > 0
       );
       const loopStartedAt = Date.now();
       let totalAttempts = 0;
@@ -578,7 +579,7 @@ export async function runWorkflowScheduler(
         const iterationStartedAt = Date.now();
         const loopVars = {
           iteration,
-          ...(lastFeedback !== undefined ? { feedback: lastFeedback } : {}),
+          feedback: lastFeedback,
         };
         const res = await invokeWithPolicy(
           provider,
@@ -724,7 +725,11 @@ export async function runWorkflowScheduler(
         let untilSatisfied = true;
         if (loopSpec.until) {
           try {
-            untilSatisfied = evaluateCondition(loopSpec.until, outputs);
+            untilSatisfied = evaluateCondition(
+              loopSpec.until,
+              outputs,
+              loopVars
+            );
           } catch (error) {
             // @ignore-catch — 循环条件解析失败已转为步骤 failed 并记入 failureMessages
             const message =

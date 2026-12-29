@@ -1,12 +1,41 @@
 /**
- * 工作流步骤输出契约（#1620，2026-12-28）
+ * 工作流步骤输出契约（#1620，2026-12-30 下沉 shared 供 workflow/service 共用）
  *
  * 纯函数、零依赖的 JSON Schema 子集校验：
  * - 支持关键字：type / properties / required / items / enum / minimum / maximum /
  *   minLength / maxLength / minItems / maxItems / additionalProperties / description；
  * - 未支持的字段/类型在静态校验阶段 fail-loud（避免拼写错误静默失效）。
  */
-import type { WorkflowOutputSchema, WorkflowOutputSchemaType } from './types';
+
+/** 输出契约支持的 JSON Schema 子集类型（#1620） */
+export type WorkflowOutputSchemaType =
+  | 'object'
+  | 'array'
+  | 'string'
+  | 'number'
+  | 'integer'
+  | 'boolean'
+  | 'null';
+
+/**
+ * 步骤输出契约（#1620，JSON Schema 子集）。
+ * 只校验该步骤每次调用返回的 `output`（forEach 时逐项校验）。
+ */
+export interface WorkflowOutputSchema {
+  type?: WorkflowOutputSchemaType | WorkflowOutputSchemaType[];
+  properties?: Record<string, WorkflowOutputSchema>;
+  required?: string[];
+  items?: WorkflowOutputSchema;
+  enum?: unknown[];
+  minimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  minItems?: number;
+  maxItems?: number;
+  additionalProperties?: boolean | WorkflowOutputSchema;
+  description?: string;
+}
 
 const SUPPORTED_TYPES: ReadonlySet<string> = new Set([
   'object',

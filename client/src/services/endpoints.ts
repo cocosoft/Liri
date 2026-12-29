@@ -256,8 +256,7 @@ export const ENDPOINTS = {
   project: {
     base: "/v1/projects",
     byId: (projectId: string) => `/v1/projects/${projectId}`,
-    worktrees: (projectId: string) =>
-      `/v1/projects/${projectId}/worktrees`,
+    worktrees: (projectId: string) => `/v1/projects/${projectId}/worktrees`,
     items: (projectId: string) => `/v1/projects/${projectId}/items`,
     itemById: (projectId: string, itemId: string) =>
       `/v1/projects/${projectId}/items/${itemId}`,
@@ -584,6 +583,9 @@ export const ENDPOINTS = {
     voices: "/v1/voice/voices",
     wakeWordTest: (wakeWordId: string) =>
       `/v1/voice/wakeword/${wakeWordId}/test`,
+    wakeStart: "/v1/voice/wake/start",
+    wakeStop: "/v1/voice/wake/stop",
+    wakeStatus: "/v1/voice/wake/status",
     transcribe: "/v1/voice/transcribe",
     health: "/v1/voice/health",
   },

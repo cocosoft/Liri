@@ -1064,17 +1064,82 @@ export async function handleWakeStart(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    // P0 止血：唤醒音频源尚未接入（前端 feedWakeAudio / /wake upgrade 未闭环），
-    // 不得返回 listening 造成假可用；Phase 1 接入后再恢复。
-    sendApiError(res, {
-      status: 501,
-      code: 'not_implemented',
-      message:
-        '唤醒音频源尚未接入，暂不可启动监听。当前仅支持查看唤醒状态（wakeStatus）。',
-    });
+    if (rejectIfVoiceDisabled(res)) return;
+    let requestedTriggers: string[] | undefined;
+    if (typeof (req as { on?: unknown }).on === 'function') {
+      const raw = await readRequestBody(req);
+      if (raw.trim().length > 0) {
+        const parsed = parseJsonObjectBody(raw);
+        if (!parsed.ok) {
+          sendApiError(res, {
+            status: 400,
+            code: 'bad_request',
+            message: parsed.message,
+          });
+          return;
+        }
+        const rawTriggers = parsed.value.triggers;
+        if (rawTriggers !== undefined) {
+          if (
+            !Array.isArray(rawTriggers) ||
+            rawTriggers.length === 0 ||
+            rawTriggers.some(
+              (item) => typeof item !== 'string' || item.trim().length === 0
+            )
+          ) {
+            sendApiError(res, {
+              status: 400,
+              code: 'bad_request',
+              message: 'triggers 必须是非空字符串数组',
+            });
+            return;
+          }
+          requestedTriggers = (rawTriggers as string[]).map((t) => t.trim());
+        }
+      }
+    }
+
+    const { STTRegistry } =
+      await import('@openliri/service/services/voice/services/sttRegistry');
+    await ensureDefaultSTTProvidersRegistered();
+    const sttAvailable = await STTRegistry.hasAvailableProvider();
+    if (!sttAvailable) {
+      sendApiError(res, {
+        status: 503,
+        code: 'stt_unavailable',
+        message:
+          '本地 STT 引擎未就绪，无法启动唤醒监听。请先安装 faster-whisper 或 SenseVoice。',
+      });
+      return;
+    }
+
+    const { startWakeListening, loadVoiceWakeConfig, setVoiceWakeTriggers } =
+      await import('@openliri/service/voice/VoiceWakeManager');
+    const triggers = requestedTriggers
+      ? (await setVoiceWakeTriggers(requestedTriggers)).triggers
+      : (await loadVoiceWakeConfig()).triggers;
+    await startWakeListening(triggers);
+
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        success: true,
+        status: 'listening',
+        listening: true,
+        triggers,
+      })
+    );
   } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
     void handleError(err, { module: 'http:voice', action: 'wake_start' });
-    sendError(res, err);
+    sendApiError(res, {
+      status: /stt|transcrib|provider/i.test(message) ? 503 : 500,
+      code: /stt|transcrib|provider/i.test(message)
+        ? 'stt_unavailable'
+        : 'internal_error',
+      message,
+      cause: err,
+    });
   }
 }
 

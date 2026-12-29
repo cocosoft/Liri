@@ -7,6 +7,7 @@ import {
   handleWakeUpgrade,
   closeAllWakeConnections,
   getWakeClientCount,
+  setWakeAudioSink,
 } from '@openliri/service/voice/WakeWebSocketServer';
 import { parseFrame } from '@openliri/service/voice/upgrade';
 
@@ -46,6 +47,7 @@ function createFakeSocket(): FakeSocket {
 }
 
 afterEach(() => {
+  setWakeAudioSink(null);
   closeAllWakeConnections();
 });
 
@@ -85,5 +87,42 @@ describe('WakeWebSocketServer 掩码帧', () => {
     const pong = frames.find((f) => f.opcode === 0xa);
     expect(pong).toBeDefined();
     expect(pong!.payload.toString()).toBe('hi');
+  });
+
+  it('masked BINARY PCM16 帧转换为 Float32Array 并送唤醒音频 sink (#1780)', () => {
+    const captured: Float32Array[] = [];
+    setWakeAudioSink((samples) => captured.push(samples));
+    const socket = createFakeSocket();
+    const res = {
+      writeHead() {},
+      end() {},
+      socket,
+    } as unknown as http.ServerResponse;
+    const req = {
+      headers: {
+        upgrade: 'websocket',
+        'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
+      },
+    } as unknown as http.IncomingMessage;
+    handleWakeUpgrade(req, res);
+
+    const pcm = Buffer.alloc(4);
+    pcm.writeInt16LE(16384, 0);
+    pcm.writeInt16LE(-16384, 2);
+    const mask = Buffer.from([0x11, 0x22, 0x33, 0x44]);
+    const masked = Buffer.from(pcm);
+    for (let i = 0; i < masked.length; i++) masked[i] ^= mask[i % 4];
+    const frame = Buffer.concat([
+      Buffer.from([0x82, 0x80 | pcm.length]),
+      mask,
+      masked,
+    ]);
+    socket.emit('data', frame);
+
+    expect(captured).toHaveLength(1);
+    expect(captured[0]!.length).toBe(2);
+    expect(captured[0]![0]).toBeCloseTo(0.5, 3);
+    expect(captured[0]![1]).toBeCloseTo(-0.5, 3);
+    setWakeAudioSink(null);
   });
 });

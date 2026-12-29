@@ -187,6 +187,9 @@ let _isWakeListening: boolean = false;
 /** 是否正在启动唤醒监听（防并发重复创建引擎） */
 let _isWakeStarting: boolean = false;
 
+/** 启动代际：stop/reset 递增，用于取消仍在 await 中的启动（#1959） */
+let _wakeGeneration = 0;
+
 /**
  * 当前是否正在监听唤醒词
  */
@@ -209,17 +212,20 @@ export async function startWakeListening(triggers?: string[]): Promise<void> {
     return;
   }
   _isWakeStarting = true;
+  const generation = ++_wakeGeneration;
 
   try {
     const activeTriggers = triggers ?? (await loadVoiceWakeConfig()).triggers;
-    engine = new WakeWordEngine({
+    if (generation !== _wakeGeneration) return;
+    const created = new WakeWordEngine({
       triggers: activeTriggers,
       silenceHoldMs: 500,
       minSpeechDurationMs: 200,
       maxSpeechDurationMs: 8000,
     });
+    engine = created;
 
-    engine.onWake = async (wakeResult: WakeWordResult) => {
+    created.onWake = async (wakeResult: WakeWordResult) => {
       // 文本级二次确认
       const configTriggers = (await loadVoiceWakeConfig()).triggers;
       const detection = await detectWakeWord(
@@ -254,7 +260,12 @@ export async function startWakeListening(triggers?: string[]): Promise<void> {
       }
     };
 
-    await engine.initialize();
+    await created.initialize();
+    if (generation !== _wakeGeneration) {
+      created.destroy();
+      if (engine === created) engine = null;
+      return;
+    }
     setWakeAudioSink((samples) => engine?.feedAudio(samples));
     _isWakeListening = true;
     logger.info('VoiceWakeManager · 唤醒监听已启动', {
@@ -274,7 +285,7 @@ export async function startWakeListening(triggers?: string[]): Promise<void> {
     _isWakeListening = false;
     throw err;
   } finally {
-    _isWakeStarting = false;
+    if (generation === _wakeGeneration) _isWakeStarting = false;
   }
 }
 
@@ -282,14 +293,13 @@ export async function startWakeListening(triggers?: string[]): Promise<void> {
  * 停止唤醒监听
  */
 export async function stopWakeListening(): Promise<void> {
+  _wakeGeneration += 1;
+  _isWakeStarting = false;
   setWakeAudioSink(null);
-  if (!_isWakeListening) return;
-
   if (engine) {
     engine.destroy();
     engine = null;
   }
-
   _isWakeListening = false;
   logger.info('VoiceWakeManager · 唤醒监听已停止');
 }
@@ -323,6 +333,8 @@ export function onWake(
  * 重置唤醒管理器状态
  */
 export function resetWakeManager(): void {
+  _wakeGeneration += 1;
+  _isWakeStarting = false;
   wakeCallbacks.clear();
   setWakeAudioSink(null);
   if (engine) {

@@ -140,8 +140,9 @@ interface GroupBlock {
 /**
  * 派生一组工具调用的**组头状态**。
  *
- * 优先级：`running` > `pending_approval` > `failed` > `interrupted` > `completed`
- * （与修复前的组头口径一致：有活干就显示执行中；仅剩等待时才显示待审批）。
+ * 未决态优先：`running` > `pending_approval`（有活在跑/等待审批时不能被历史终态盖住）。
+ * 全部已决时按**最后一条有终态的工具调用**决定组头（#1879）：较早失败但后续已恢复并
+ * 产出最终回答的组不再永久标红「失败」；展开后的各工具卡仍保留自身真实状态。
  */
 export function deriveGroupOutcome(
   blocks: ReadonlyArray<GroupBlock>,
@@ -161,12 +162,18 @@ export function deriveGroupOutcome(
   }
   if (!hasTool) return "empty";
 
-  const has = (o: ToolOutcome): boolean => outcomes.includes(o);
-  if (has("running")) return "running";
-  if (has("pending_approval")) return "pending_approval";
-  if (has("failed")) return "failed";
-  if (has("not_success")) return "not_success";
-  if (has("interrupted")) return "interrupted";
+  if (outcomes.includes("running")) return "running";
+  if (outcomes.includes("pending_approval")) return "pending_approval";
+
+  const TERMINAL: ReadonlySet<ToolOutcome> = new Set([
+    "failed",
+    "not_success",
+    "interrupted",
+    "completed",
+  ]);
+  for (let i = outcomes.length - 1; i >= 0; i -= 1) {
+    if (TERMINAL.has(outcomes[i])) return outcomes[i];
+  }
   return "completed";
 }
 

@@ -68,9 +68,28 @@ describe("ProcessGroupGate（过程组默认隐藏）", () => {
 
     // 一次点击就要看到工具行（不再需要二次点击组头）
     fireEvent.click(screen.getByText("查看过程"));
-    expect(screen.getAllByText(getToolDisplayName("bash")).length).toBeGreaterThan(
-      0,
-    );
+    expect(
+      screen.getAllByText(getToolDisplayName("bash")).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("#1879：中间工具失败但后续成功完成 ⇒ 入口不再标「失败」", () => {
+    const failed = makeBlock({
+      id: "c5",
+      name: "bash",
+      arguments: { command: "exit 1" },
+      status: "failed",
+    });
+    const completed = makeBlock({
+      id: "c6",
+      name: "bash",
+      arguments: { command: "echo ok" },
+      status: "completed",
+    });
+    render(<ProcessGroupGate blocks={[failed, completed]} variant="full" />);
+
+    expect(screen.getByText("查看过程")).toBeTruthy();
+    expect(screen.queryByText("失败")).toBeNull();
   });
 
   it("待审批组在隐藏状态下仍给出等待审批提示", () => {

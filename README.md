@@ -374,6 +374,7 @@ Full documentation lives in `app/docs/`:
 | [🧩 Plugin development](app/docs/插件系统/index.md) | Plugin SDK and marketplace |
 | [💻 Developer guide](app/docs/开发指南/index.md) | Secondary development |
 | [🏗 Architecture design](app/docs/概念与架构/architecture.md) | System architecture |
+| [🔐 Privacy Policy](app/docs/法律/privacy-policy.md) | Data handling, storage, sharing, and user rights |
 
 ---
 

@@ -1,4 +1,4 @@
-import type { SecurityPattern, RiskLevel, SecurityBehavior } from './types';
+import { isGitReadOnlyCommand } from './readOnlyCommands';
 
 export interface CommandSemantic {
   baseCommand: string;
@@ -367,11 +367,8 @@ export class CommandSemanticsAnalyzer {
   }
 
   isReadOnlyGitCommand(command: string): boolean {
-    const gitReadOnly = this.getReadOnlyGitCommands()['git'] || [];
-    const parts = command.trim().split(/\s+/);
-    if (parts[0] !== 'git') return false;
-
-    const subCmd = parts.slice(1).join(' ');
-    return gitReadOnly.some((cmd) => subCmd.startsWith(cmd));
+    // 单一事实源：与主链 / 复合只读共用 readOnlyCommands 的参数级判据，
+    // 不再用 `startsWith('branch')` 之类的前缀匹配（会放过 `git branch -D`）。
+    return isGitReadOnlyCommand(command);
   }
 }

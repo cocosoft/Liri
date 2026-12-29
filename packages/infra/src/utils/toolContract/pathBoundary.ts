@@ -36,16 +36,8 @@
  *   ② 会话显式声明 `metadata.workspaceStrict === true`（AlwaysOn 隔离轮）——
  *      其余普通会话零行为变更。
  */
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-  sep,
-} from 'path';
-import { realpathSync } from 'node:fs';
+import { isAbsolute, relative, resolve, sep } from 'path';
+import { canonicalizeWorkspacePath } from '../../environment/paths';
 import { PATH_ARG_KEYS } from './pathArgs';
 
 export interface WorkspaceEscape {
@@ -69,22 +61,10 @@ export interface WorkspaceGuardDeps {
  * 解析真实路径：对**尚不存在**的目标（如写新文件）逐级上溯到最近存在的祖先，
  * 再把剩余段拼回 ⇒ 既能展开符号链接，又能覆盖"目标尚未创建"的场景。
  *
- * 任一步失败 ⇒ 原样返回（不阻断主流程；调用方仍以词法路径做第一道判定）。
+ * 2026-12-30（issue #1896）：收口到 infra 统一 `canonicalizeWorkspacePath`。
  */
 function defaultRealPath(target: string): string {
-  let current = target;
-  const trailing: string[] = [];
-  for (;;) {
-    try {
-      const real = realpathSync.native(current);
-      return trailing.length > 0 ? join(real, ...trailing.reverse()) : real;
-    } catch {
-      const parent = dirname(current);
-      if (parent === current) return target;
-      trailing.push(basename(current));
-      current = parent;
-    }
-  }
+  return canonicalizeWorkspacePath(target);
 }
 
 /** 是否位于 root 之外（与既有词法判定同口径） */

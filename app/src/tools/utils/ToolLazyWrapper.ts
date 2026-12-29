@@ -14,6 +14,20 @@ import type { ToolValidationResult } from '../types/Tool';
 import type { ToolCallProgress } from '../types/Tool';
 import { deriveToolRiskClass } from '../toolRiskClass';
 
+function cloneToolInfoValue<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => cloneToolInfoValue(item)) as T;
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) {
+      out[key] = cloneToolInfoValue(item);
+    }
+    return out as T;
+  }
+  return value;
+}
+
 export class ToolLazyWrapper implements Tool {
   readonly name: string;
   readonly description: string;
@@ -37,21 +51,27 @@ export class ToolLazyWrapper implements Tool {
     loader: LazyModuleLoader<Tool>,
     requiresUserInteraction?: boolean
   ) {
-    this.metadata = metadata;
+    this.metadata = cloneToolInfoValue(metadata);
     this.loader = loader;
     this._requiresUserInteraction = requiresUserInteraction ?? false;
 
-    this.name = metadata.name;
-    this.description = metadata.description;
-    this.params = metadata.params;
-    this.aliases = metadata.aliases;
+    this.name = this.metadata.name;
+    this.description = this.metadata.description;
+    this.params = cloneToolInfoValue(this.metadata.params);
+    this.aliases = this.metadata.aliases
+      ? [...this.metadata.aliases]
+      : undefined;
     // P1（2026-10-30）：旧名入参默认值必须在**未解包**时也可见（执行入口在参数校验前用它）
-    this.aliasInputDefaults = metadata.aliasInputDefaults;
-    this.searchHint = metadata.searchHint;
-    this.searchTips = metadata.searchTips;
-    this.shouldDefer = metadata.deferred;
-    this.alwaysLoad = metadata.alwaysLoad;
-    this.maxResultSizeChars = metadata.maxResultSizeChars;
+    this.aliasInputDefaults = cloneToolInfoValue(
+      this.metadata.aliasInputDefaults
+    );
+    this.searchHint = this.metadata.searchHint;
+    this.searchTips = this.metadata.searchTips
+      ? [...this.metadata.searchTips]
+      : undefined;
+    this.shouldDefer = this.metadata.deferred;
+    this.alwaysLoad = this.metadata.alwaysLoad;
+    this.maxResultSizeChars = this.metadata.maxResultSizeChars;
   }
 
   /**
@@ -83,12 +103,12 @@ export class ToolLazyWrapper implements Tool {
     // 对齐 validateInput 的 BUG-4 修复模式（isLoaded 时委托真实逻辑）。
     if (this.loader.isLoaded()) {
       try {
-        return this.loader.getSync().getInfo();
+        return cloneToolInfoValue(this.loader.getSync().getInfo());
       } catch {
         // 加载异常回退快照
       }
     }
-    return this.metadata;
+    return cloneToolInfoValue(this.metadata);
   }
 
   isEnabled(): boolean {

@@ -305,6 +305,14 @@ export class CommandCatalog {
         this.commandIndex.set(alias, cmd);
       }
     }
+
+    // #1922：同步后清理已移除命令的统计/收藏，避免幽灵条目继续出现在面板
+    const activeNames = new Set(commands.map((cmd) => cmd.name));
+    for (const key of Array.from(this.usageStats.keys())) {
+      if (!activeNames.has(key)) {
+        this.usageStats.delete(key);
+      }
+    }
   }
 
   /**
@@ -363,6 +371,19 @@ export class CommandCatalog {
           };
           collect(category);
           if (!names.has(cmd.name)) matched = false;
+        }
+      }
+
+      // #1911：tags 过滤（非空数组 ⇒ 命令标签集合与其有交集；空/省略不限制）
+      if (options.tags && options.tags.length > 0) {
+        const wanted = new Set(
+          options.tags.map((tag) => tag.toLowerCase())
+        );
+        const cmdTags = new Set(
+          (cmd.tags ?? []).map((tag) => tag.toLowerCase())
+        );
+        if (!Array.from(wanted).some((tag) => cmdTags.has(tag))) {
+          matched = false;
         }
       }
 
@@ -429,19 +450,28 @@ export class CommandCatalog {
    * 记录命令调用
    */
   recordInvocation(name: string, duration: number): void {
-    const existing = this.usageStats.get(name);
+    const command = this.commandIndex.get(name);
+    if (!command) return;
+    const canonical = command.name;
+    const safeDuration =
+      Number.isFinite(duration) && duration >= 0 ? duration : 0;
+    const existing = this.usageStats.get(canonical);
     if (existing) {
       existing.invokeCount++;
       existing.lastUsed = Date.now();
+      const previousAvg =
+        Number.isFinite(existing.avgDuration) && existing.avgDuration >= 0
+          ? existing.avgDuration
+          : 0;
       existing.avgDuration =
-        (existing.avgDuration * (existing.invokeCount - 1) + duration) /
+        (previousAvg * (existing.invokeCount - 1) + safeDuration) /
         existing.invokeCount;
     } else {
-      this.usageStats.set(name, {
-        name,
+      this.usageStats.set(canonical, {
+        name: canonical,
         invokeCount: 1,
         lastUsed: Date.now(),
-        avgDuration: duration,
+        avgDuration: safeDuration,
         favorite: false,
       });
     }
@@ -474,13 +504,16 @@ export class CommandCatalog {
    * 标记收藏命令
    */
   toggleFavorite(name: string): boolean {
-    const stats = this.usageStats.get(name);
+    const command = this.commandIndex.get(name);
+    if (!command) return false;
+    const canonical = command.name;
+    const stats = this.usageStats.get(canonical);
     if (stats) {
       stats.favorite = !stats.favorite;
       return stats.favorite;
     }
-    this.usageStats.set(name, {
-      name,
+    this.usageStats.set(canonical, {
+      name: canonical,
       invokeCount: 0,
       lastUsed: Date.now(),
       avgDuration: 0,

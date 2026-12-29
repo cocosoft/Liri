@@ -9463,3 +9463,16 @@
 {"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"tests#6","i":0,"c":"app/tests/chat/readReuseCache.test.ts"}
 {"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"tests#7","i":0,"c":"app/tests/chat/evidenceBinding.test.ts"}
 {"id":"AGENT-EXEC-ARTIFACT-GUARD","k":"notes","i":0,"c":"P0-1 产物门；P0-2 sandbox_write_denied；P1 工具提示；R1-R7 护栏；提示词与事件类型同步"}
+{"id":"GIT-CMD-MODULE-20261230","k":"title","i":0,"c":"git 工具/命令模块治理：/git 命令命令注入与参数/子命令解析失效、gitSafety 策略不可达修复"}
+{"id":"GIT-CMD-MODULE-20261230","k":"source","i":0,"c":"Issue #1878 · 2026-12-30 git 工具/命令模块审计"}
+{"id":"GIT-CMD-MODULE-20261230","k":"reopenWhen","i":0,"c":"新增或修改 /git 子命令、gitSafety 判定、git 只读子命令判据时（全文见 archive/evidence-detail.jsonl#GIT-CMD-MODULE-20261230）"}
+{"id":"GIT-CMD-MODULE-20261230","k":"notes","i":0,"c":"修复 /git 命令 exec 字符串拼接注入、submodule 分支拼写、--file=/-n/标签/stash 解析、单例 gitRoot 并发串仓库、detached 识别与退出码归因；gitSafety 强制推送/受保护分支/rebase/clean 策略可达、显式 deny/ask 生效、全局选项与短选项合写解析、只读判定收紧；"}
+{"id":"GIT-CMD-MODULE-20261230","k":"notes","i":1,"c":"commandSemantics 复用 isGitReadOnlyCommand；方案落 .trae/specs/git-command-module-hardening-20261230.md。"}
+{"id":"GIT-CMD-MODULE-20261230","k":"code#0","i":0,"c":"app/src/commands/builtin/git/Git.ts"}
+{"id":"GIT-CMD-MODULE-20261230","k":"code#1","i":0,"c":"app/src/commands/builtin/git/index.ts"}
+{"id":"GIT-CMD-MODULE-20261230","k":"code#2","i":0,"c":"packages/infra/src/security/git/gitSafety.ts"}
+{"id":"GIT-CMD-MODULE-20261230","k":"code#3","i":0,"c":"packages/infra/src/security/commandSemantics.ts"}
+{"id":"GIT-CMD-MODULE-20261230","k":"code#4","i":0,"c":"packages/docs/src/docs/ContextHelp.ts"}
+{"id":"GIT-CMD-MODULE-20261230","k":"code#5","i":0,"c":".trae/specs/git-command-module-hardening-20261230.md"}
+{"id":"GIT-CMD-MODULE-20261230","k":"tests#0","i":0,"c":"app/tests/commands/gitCommand.test.ts"}
+{"id":"GIT-CMD-MODULE-20261230","k":"tests#1","i":0,"c":"app/tests/security/gitSafety.test.ts"}

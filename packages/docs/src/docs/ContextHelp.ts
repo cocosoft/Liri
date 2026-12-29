@@ -76,16 +76,20 @@ const DEFAULT_CONTEXT_HELP: ContextHelpEntry[] = [
   --verbose, -v  详细输出
   --stat         显示统计信息
   --file=<文件>  指定文件
+  -n <条数>      指定log条数
 
 使用示例:
   /git status           - 查看工作区状态
   /git status --short   - 简洁模式
-  /git branch           - 查看所有分支
-  /git log -n 20       - 查看最近20条提交
-  /git diff --cached   - 查看暂存区差异
+  /git branch -a        - 查看所有分支
+  /git log -n 20        - 查看最近20条提交
+  /git diff --cached    - 查看暂存区差异
   /git log --file=src/index.ts  - 查看文件历史
+  /git stash --save "msg" - 保存stash并命名
+  /git tag -d v1.0.0    - 删除标签
+  /git submodule status - 查看子模块状态
   /git info             - 显示仓库信息
-  /git shortcut        - 显示快捷方式
+  /git shortcut         - 显示快捷方式
 
 快捷方式:
   /git s  = /git status

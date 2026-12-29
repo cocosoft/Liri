@@ -13,6 +13,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join, resolve, dirname } from 'node:path';
 import type { CommandContext } from '@modules/commands';
+import { isSafeRefName } from '@openliri/infra/utils/git/GitFilesystem';
 
 const execFileAsync = promisify(execFile);
 
@@ -23,7 +24,6 @@ interface GitResult {
 
 interface GitExecResult {
   ok: boolean;
-  exitCode: number | null;
   stdout: string;
   stderr: string;
 }
@@ -59,22 +59,6 @@ function findGitRoot(startPath: string): string | null {
   }
 }
 
-function isSafeRefName(name: string): boolean {
-  if (!name || name.startsWith('-') || name.startsWith('/')) {
-    return false;
-  }
-  if (name.includes('..')) {
-    return false;
-  }
-  if (name.split('/').some((c) => c === '.' || c === '')) {
-    return false;
-  }
-  if (!/^[a-zA-Z0-9/._+@-]+$/.test(name)) {
-    return false;
-  }
-  return true;
-}
-
 function tokenizeArgs(input: string): string[] {
   const tokens: string[] = [];
   let current = '';
@@ -86,7 +70,12 @@ function tokenizeArgs(input: string): string[] {
     if (quote) {
       if (char === quote) {
         quote = null;
-      } else if (char === '\\' && quote === '"' && i + 1 < input.length) {
+      } else if (
+        char === '\\' &&
+        quote === '"' &&
+        i + 1 < input.length &&
+        (input[i + 1] === '"' || input[i + 1] === '\\')
+      ) {
         current += input[++i];
       } else {
         current += char;
@@ -269,20 +258,17 @@ export class GitCommand {
       });
       return {
         ok: true,
-        exitCode: 0,
         stdout: String(stdout).trim(),
         stderr: String(stderr).trim(),
       };
     } catch (error) {
       const execErr = error as {
-        code?: number | string | null;
         message?: string;
         stdout?: string;
         stderr?: string;
       };
       return {
         ok: false,
-        exitCode: typeof execErr.code === 'number' ? execErr.code : null,
         stdout: typeof execErr.stdout === 'string' ? execErr.stdout.trim() : '',
         stderr: (execErr.stderr || execErr.message || '命令执行失败').trim(),
       };
@@ -449,7 +435,7 @@ export class GitCommand {
     }
 
     const result = await this.execGit(args, gitRoot);
-    if (!result.ok && !result.stdout) {
+    if (!result.ok) {
       return this.errorResult(result, 'git branch 执行失败');
     }
 
@@ -458,8 +444,8 @@ export class GitCommand {
     for (const line of result.stdout.split(/\r?\n/).filter(Boolean)) {
       const isCurrent = line.startsWith('*');
       const content = line.replace(/^\*?\s*/, '');
-      if (content.startsWith('remotes/')) {
-        remoteEntries.push(content.slice('remotes/'.length));
+      if (isRemoteOnly || content.startsWith('remotes/')) {
+        remoteEntries.push(content.replace(/^remotes\//, ''));
       } else if (content && !content.startsWith('(')) {
         localEntries.push({ name: content, current: isCurrent });
       }
@@ -594,12 +580,17 @@ export class GitCommand {
     gitRoot: string,
     options: Record<string, string>
   ): Promise<GitResult> {
+    const hasOption = (key: string): boolean =>
+      Object.prototype.hasOwnProperty.call(options, key);
     const isList =
-      !options.save && !options.pop && !options.apply && !options.drop;
+      !hasOption('save') &&
+      !hasOption('pop') &&
+      !hasOption('apply') &&
+      !hasOption('drop');
 
     if (isList) {
       const result = await this.execGit(['stash', 'list'], gitRoot);
-      if (!result.ok && !result.stdout) {
+      if (!result.ok) {
         return this.errorResult(result, 'git stash list 执行失败');
       }
       let output = 'Git Stash\n\n';
@@ -618,8 +609,11 @@ export class GitCommand {
       return { type: 'text', value: output };
     }
 
-    if (options.save) {
-      const message = options.save === 'true' ? '未命名stash' : options.save;
+    if (hasOption('save')) {
+      const message =
+        options.save === '' || options.save === 'true'
+          ? '未命名stash'
+          : options.save;
       const result = await this.execGit(
         ['stash', 'push', '-m', message],
         gitRoot
@@ -630,7 +624,7 @@ export class GitCommand {
       return { type: 'text', value: `✅ 已保存stash: ${message}` };
     }
 
-    if (options.pop) {
+    if (hasOption('pop')) {
       const result = await this.execGit(['stash', 'pop'], gitRoot);
       if (!result.ok) {
         return this.errorResult(result, 'git stash pop 执行失败');
@@ -638,7 +632,7 @@ export class GitCommand {
       return { type: 'text', value: '✅ 已恢复stash并删除' };
     }
 
-    if (options.apply) {
+    if (hasOption('apply')) {
       const stashIndex = parseStashIndex(options.apply);
       if (stashIndex === null) {
         return { type: 'error', value: '无效的 stash 索引' };
@@ -653,7 +647,7 @@ export class GitCommand {
       return { type: 'text', value: `✅ 已应用stash@{${stashIndex}}` };
     }
 
-    if (options.drop) {
+    if (hasOption('drop')) {
       const stashIndex = parseStashIndex(options.drop);
       if (stashIndex === null) {
         return { type: 'error', value: '无效的 stash 索引' };
@@ -681,7 +675,7 @@ export class GitCommand {
     if (isList) {
       const args = isVerbose ? ['remote', '-v'] : ['remote'];
       const result = await this.execGit(args, gitRoot);
-      if (!result.ok && !result.stdout) {
+      if (!result.ok) {
         return this.errorResult(result, 'git remote 执行失败');
       }
       let output = 'Git 远程仓库\n\n';
@@ -711,7 +705,7 @@ export class GitCommand {
 
     if (isList) {
       const result = await this.execGit(['worktree', 'list'], gitRoot);
-      if (!result.ok && !result.stdout) {
+      if (!result.ok) {
         return this.errorResult(result, 'git worktree list 执行失败');
       }
       let output = 'Git Worktree\n\n';
@@ -748,7 +742,7 @@ export class GitCommand {
             : 'sync';
       const result = await this.execGit(['submodule', action], gitRoot);
 
-      if (!result.ok && !result.stdout) {
+      if (!result.ok) {
         return this.errorResult(result, `git submodule ${action} 执行失败`);
       }
 
@@ -804,7 +798,7 @@ export class GitCommand {
     }
 
     const result = await this.execGit(['tag', '--list'], gitRoot);
-    if (!result.ok && !result.stdout) {
+    if (!result.ok) {
       return this.errorResult(result, 'git tag 执行失败');
     }
     let output = 'Git 标签\n\n';

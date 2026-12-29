@@ -86,3 +86,18 @@
 | `gitSafety` 收紧后原有调用方行为变化 | 潜在回归 | 全局搜索确认 `gitSafety` 当前无生产调用方；仅导出接口，按 issue 验收补测试 |
 | 解析 `push` refspec 覆盖不全（`HEAD:refs/heads/main`、`--delete`） | 保护分支判断遗漏 | 实现 `+`/`refs/heads/`/`:` 归一，测试覆盖关键形态 |
 | 单例改为显式传参涉及多处私有方法签名 | 类型错误/漏传 | TypeScript 编译期穷举参数；测试覆盖全部子命令 |
+
+---
+
+## 5. 复查补强（2026-12-30 第二轮）
+
+独立复查与代码审计追加确认并修复：
+
+- **只读判定绕过**：`-c` 配置注入（含 `-cfoo=bar` 贴写）、`git config -ef` 合并短选项、`archive`、`grep`（含 `-O`）不再被判只读；`validateGitCommand` 对只读子命令的写/危险形态返回 `unsafe-invocation`（不再 `allow`）。
+- **push 策略**：`+refspec` 识别为强制推送；多 refspec、`--all`/`--mirror`、`--delete` 纳入受保护分支检查。
+- **解析与策略**：补 `--attr-source` 带值全局选项；`rebase --interactive`/`-ri`、`filter-branch` 触发历史重写；`clean --forc` 生效且 dry-run 不误报。
+- **错误归因**：`/git` 列表类子命令统一按 `result.ok` 判定失败，不再因部分 stdout 把非零退出报成功。
+- **命令体验**：修复 `/git branch -r` 远程分支展示、引号内 Windows 反斜杠保留、`stash --save ""` 空消息保存。
+- **收敛清理**：`/git` 复用 `GitFilesystem.isSafeRefName`；`commandSemantics.getReadOnlyGitCommands` 移除可写子命令；并发测试改为锁定 ahead/behind，能在旧共享状态实现上失败；证据登记去除重复归档指针。
+- **验证**：定向测试 37 条、相关安全回归 165 条（含只读快车道）全绿；typecheck / ESLint / `lint:arch` / `lint:fix-evidence` 通过。
+

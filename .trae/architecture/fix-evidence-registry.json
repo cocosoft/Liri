@@ -20738,7 +20738,7 @@
         "app/tests/security/gitSafety.test.ts"
       ],
       "changelog": [],
-      "reopenWhen": "新增或修改 /git 子命令、gitSafety 判定、git 只读子命令判据时（全文见 archive/evidence-detail.jsonl#GIT-CMD-MODULE-20261230）（全文见 archive/evidence-detail.jsonl#GIT-CMD-MODULE-20261230）",
+      "reopenWhen": "新增或修改 /git 子命令、gitSafety 判定、git 只读子命令判据时（全文见 archive/evidence-detail.jsonl#GIT-CMD-MODULE-20261230）",
       "notes": "修复 /git 命令 exec 字符串拼接注入、submodule 分支拼写、--file=/-n/标签/stash 解析、单例 gitRoot 并发串仓库、detached 识别与退出码归因；gitSafety 强制推送/受保护分支/rebase/clean 策略可达、显式 deny/ask 生效、全局选项与短选项…（全文见 archive/evidence-detail.jsonl#GIT-CMD-MODULE-20261230）"
     },
     {

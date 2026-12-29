@@ -256,7 +256,6 @@
       "packages/service/src/session/types/eventPayloads.ts",
       "packages/tasks/src/tasks/goal/goalIdleContinuation.ts",
       "packages/tasks/src/tasks/goal/goalRunBinding.ts",
-      "packages/tasks/src/tasks/goal/goalSettlementTypes.ts",
       "packages/tasks/src/tasks/goal/TaskGoalStore.ts",
       "packages/tasks/src/tasks/types.ts",
       "packages/tool-agent/src/tool-agent/AgentTool/swarmPath.ts",
@@ -267,7 +266,6 @@
       "packages/service/src/runtime/api/taskOpsPorts.ts",
       "packages/tasks/src/tasks/goal/goalBudget.ts",
       "packages/tasks/src/tasks/goal/goalRunBinding.ts",
-      "packages/tasks/src/tasks/goal/goalSettlementTypes.ts",
       "packages/tasks/src/tasks/goal/TaskGoalStore.ts"
     ],
     "busy": [
@@ -354,7 +352,6 @@
       "packages/service/src/session/storage/workflowRunProjection.ts",
       "packages/service/src/session/types/eventPayloads.ts",
       "packages/tasks/src/tasks/goal/goalRunBinding.ts",
-      "packages/tasks/src/tasks/goal/goalSettlementTypes.ts",
       "packages/tasks/src/tasks/goal/TaskGoalStore.ts",
       "packages/tasks/src/tasks/TaskRegistry.ts",
       "packages/tool-media/src/tool-media/VideoGenerateTool/VideoGenerateTool.ts",
@@ -618,7 +615,6 @@
       "packages/tasks/src/tasks/cron/CronScheduler.ts",
       "packages/tasks/src/tasks/cron/DeliveryQueue.ts",
       "packages/tasks/src/tasks/goal/goalRunBinding.ts",
-      "packages/tasks/src/tasks/goal/goalSettlementTypes.ts",
       "packages/tasks/src/tasks/goal/TaskGoalStore.ts",
       "packages/tasks/src/tasks/TaskRegistry.ts",
       "packages/tasks/src/tasks/types.ts",
@@ -830,6 +826,7 @@
       "app/src/infrastructure/http/handlers/mcp-marketplace-handlers.ts",
       "app/src/infrastructure/http/handlers/monitoring-log-query.ts",
       "app/src/infrastructure/http/handlers/orchestration-handlers.ts",
+      "app/src/infrastructure/http/handlers/project-artifact-handlers.ts",
       "app/src/infrastructure/http/handlers/routes/a2a-delegator.ts",
       "app/src/infrastructure/http/handlers/semantic-index-handlers.ts",
       "app/src/infrastructure/http/handlers/session-global-event-search-params.ts",
@@ -1587,7 +1584,6 @@
       "packages/tasks/src/tasks/cron/CronScheduler.ts",
       "packages/tasks/src/tasks/cron/DeliveryQueue.ts",
       "packages/tasks/src/tasks/goal/goalRunBinding.ts",
-      "packages/tasks/src/tasks/goal/goalSettlementTypes.ts",
       "packages/tasks/src/tasks/goal/TaskGoalStore.ts",
       "packages/tasks/src/tasks/selfwake/SelfWakeService.ts",
       "packages/tasks/src/tasks/selfwake/WakeStore.ts",
@@ -2862,8 +2858,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "合并 main 架构拆分与集成分支后，既有状态字面量随文件拆分/迁移落至新文件，及分支存量功能新增合法状态出现点收编",
-  "generatedAt": "2026-12-28T19:45:36.649Z",
+  "reason": "project-artifact-handlers.ts 新增 req.on('error') 事件监听，error 为 Node 事件名非状态值",
+  "generatedAt": "2026-12-29T10:51:57.068Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

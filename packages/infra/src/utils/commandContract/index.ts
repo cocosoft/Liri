@@ -86,6 +86,11 @@ export interface Command {
   aliases?: string[];
 
   /**
+   * 命令标签（搜索过滤用；#1911）。未声明视为无标签。
+   */
+  tags?: string[];
+
+  /**
    * 参数提示
    */
   argumentHint?: string;

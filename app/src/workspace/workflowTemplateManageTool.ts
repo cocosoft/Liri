@@ -151,10 +151,7 @@ export function createWorkflowTemplateManageTool(
         context?.policyContext?.userId ?? context?.sessionId ?? 'agent';
       const fail = (
         message: string,
-        failureKind:
-          | 'not_found'
-          | 'tool_error'
-          | 'invalid_input' = 'tool_error',
+        failureKind: 'not_found' | 'tool_error' = 'tool_error',
         metadata?: Record<string, unknown>
       ) => ({
         status: ToolExecutionStatus.FAILURE,
@@ -208,7 +205,7 @@ export function createWorkflowTemplateManageTool(
 
       if (action === 'get') {
         const id = typeof input.id === 'string' ? input.id.trim() : '';
-        if (!id) return fail('action=get 时 id 必填', 'invalid_input');
+        if (!id) return fail('action=get 时 id 必填', 'tool_error');
         const template = await deps.get(id);
         if (!template) return fail(`模板不存在: ${id}`, 'not_found');
         return ok(
@@ -254,12 +251,12 @@ export function createWorkflowTemplateManageTool(
         if (typeof payload.name !== 'string' || payload.name.trim() === '') {
           return fail(
             'create 需要 template.name（非空字符串）',
-            'invalid_input'
+            'tool_error'
           );
         }
         const errors = validateTemplatePayload();
         if (errors.length > 0) {
-          return fail(`模板校验失败: ${errors.join('; ')}`, 'invalid_input', {
+          return fail(`模板校验失败: ${errors.join('; ')}`, 'tool_error', {
             details: errors,
           });
         }
@@ -314,9 +311,9 @@ export function createWorkflowTemplateManageTool(
 
       if (action === 'update') {
         const id = typeof input.id === 'string' ? input.id.trim() : '';
-        if (!id) return fail('action=update 时 id 必填', 'invalid_input');
+        if (!id) return fail('action=update 时 id 必填', 'tool_error');
         if (id.startsWith('builtin:')) {
-          return fail('内建模板不可修改', 'invalid_input');
+          return fail('内建模板不可修改', 'tool_error');
         }
         const existing = await deps.get(id);
         if (!existing) return fail(`模板不存在: ${id}`, 'not_found');
@@ -333,7 +330,7 @@ export function createWorkflowTemplateManageTool(
                 : {}),
             }).errors;
         if (errors.length > 0) {
-          return fail(`模板校验失败: ${errors.join('; ')}`, 'invalid_input', {
+          return fail(`模板校验失败: ${errors.join('; ')}`, 'tool_error', {
             details: errors,
           });
         }
@@ -419,9 +416,9 @@ export function createWorkflowTemplateManageTool(
 
       if (action === 'delete') {
         const id = typeof input.id === 'string' ? input.id.trim() : '';
-        if (!id) return fail('action=delete 时 id 必填', 'invalid_input');
+        if (!id) return fail('action=delete 时 id 必填', 'tool_error');
         if (id.startsWith('builtin:')) {
-          return fail('内建模板不可删除', 'invalid_input');
+          return fail('内建模板不可删除', 'tool_error');
         }
         const existing = await deps.get(id);
         if (!existing) return fail(`模板不存在: ${id}`, 'not_found');
@@ -438,7 +435,7 @@ export function createWorkflowTemplateManageTool(
 
       return fail(
         `action 非法：${String(input.action)}（可选 list | get | validate | create | update | delete）`,
-        'invalid_input'
+        'tool_error'
       );
     },
 

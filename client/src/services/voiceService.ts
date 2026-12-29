@@ -373,6 +373,26 @@ const voiceService = {
     return response.audioUrl;
   },
 
+  /** 启动唤醒词监听（可选更新触发词） */
+  async wakeStart(triggers?: string[]): Promise<{
+    success: boolean;
+    status?: string;
+    listening?: boolean;
+    triggers?: string[];
+  }> {
+    return http.post(ENDPOINTS.voice.wakeStart, triggers ? { triggers } : {});
+  },
+
+  /** 停止唤醒词监听 */
+  async wakeStop(): Promise<{ success: boolean; status?: string }> {
+    return http.post(ENDPOINTS.voice.wakeStop, {});
+  },
+
+  /** 查询唤醒词监听状态 */
+  async wakeStatus(): Promise<{ listening: boolean; triggers: string[] }> {
+    return http.get(ENDPOINTS.voice.wakeStatus);
+  },
+
   /**
    * 检测语音子系统健康状态
    * GET /v1/voice/health 返回 { status, tts: { available, providers }, stt: { available, providers } }。

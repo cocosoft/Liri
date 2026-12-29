@@ -475,6 +475,10 @@ const enSettings = {
     voiceProviderSection: "Voice Provider",
     voiceRealtimeNotAvailable:
       "Realtime voice sessions are not wired yet; provider selection has no effect",
+    voiceRealtimeProviderDesc:
+      "Realtime voice uses Gemini Live or OpenAI Realtime. Select a provider and save; requires the matching provider API key.",
+    voiceRealtimeWebapiUnavailable:
+      "The system web speech provider is not supported for realtime sessions",
     voiceSttSection: "STT Engine",
     voiceSttSectionDesc: "Choose the engine used for speech-to-text",
     voiceStreamingStt: "Streaming subtitles",
@@ -492,8 +496,7 @@ const enSettings = {
     langKorean: "Korean",
     voiceWakeWord: "Voice wake word",
     voiceWakeWordDesc: "When enabled, activate voice input with a wake word",
-    voiceWakeWordNotAvailable:
-      "Wake-word audio source is not wired yet and is currently unavailable",
+    voiceWakeWordNotAvailable: "",
     voiceListeningWake: "Listening for wake word...",
     voiceTriggered: "Triggered: {{word}}",
     voiceInputActive: "Voice input active",

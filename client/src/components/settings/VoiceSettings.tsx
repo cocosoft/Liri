@@ -102,6 +102,16 @@ function VoiceSettings({ isDark }: VoiceSettingsProps) {
     }
   }, [loadSettings, settings]);
 
+  /** 切页/卸载时释放唤醒采集与连接（#1780） */
+  useEffect(() => {
+    return () => {
+      const state = useVoiceStore.getState();
+      if (state.wakeWordEnabled) {
+        void state.toggleWakeWord();
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (settings?.config) {
       setLocalConfig(settings.config);
@@ -187,34 +197,46 @@ function VoiceSettings({ isDark }: VoiceSettingsProps) {
           <p
             className={`text-xs mb-3 ${isDark ? "text-gray-500" : "text-gray-400"}`}
           >
-            {t("settings.voiceRealtimeNotAvailable")}
+            {t("settings.voiceRealtimeProviderDesc")}
           </p>
           <div className="grid grid-cols-3 gap-3">
             {(["gemini", "openai", "webapi"] as VoiceProvider[]).map(
-              (provider) => (
-                <button
-                  key={provider}
-                  type="button"
-                  disabled
-                  aria-disabled="true"
-                  title={t("settings.voiceRealtimeNotAvailable")}
-                  onClick={() => setLocalConfig({ ...localConfig, provider })}
-                  className={`p-3 rounded-lg border text-center transition-colors opacity-60 cursor-not-allowed ${
-                    localConfig.provider === provider
-                      ? isDark
-                        ? "bg-blue-900/30 border-blue-500 text-blue-400"
-                        : "bg-blue-50 border-blue-500 text-blue-600"
-                      : isDark
-                        ? "bg-gray-800 border-gray-700 text-gray-300"
-                        : "bg-white border-gray-200 text-gray-700"
-                  }`}
-                >
-                  <span className="block text-sm font-medium">
-                    {PROVIDER_LABELS[provider] ??
-                      t("settings.voiceProviderSystem")}
-                  </span>
-                </button>
-              ),
+              (provider) => {
+                const isUnsupported = provider === "webapi";
+                return (
+                  <button
+                    key={provider}
+                    type="button"
+                    disabled={isUnsupported}
+                    aria-disabled={isUnsupported}
+                    title={
+                      isUnsupported
+                        ? t("settings.voiceRealtimeWebapiUnavailable")
+                        : t("settings.voiceRealtimeProviderDesc")
+                    }
+                    onClick={() => {
+                      if (isUnsupported) return;
+                      setLocalConfig({ ...localConfig, provider });
+                    }}
+                    className={`p-3 rounded-lg border text-center transition-colors ${
+                      isUnsupported ? "opacity-60 cursor-not-allowed" : ""
+                    } ${
+                      localConfig.provider === provider
+                        ? isDark
+                          ? "bg-blue-900/30 border-blue-500 text-blue-400"
+                          : "bg-blue-50 border-blue-500 text-blue-600"
+                        : isDark
+                          ? "bg-gray-800 border-gray-700 text-gray-300"
+                          : "bg-white border-gray-200 text-gray-700"
+                    }`}
+                  >
+                    <span className="block text-sm font-medium">
+                      {PROVIDER_LABELS[provider] ??
+                        t("settings.voiceProviderSystem")}
+                    </span>
+                  </button>
+                );
+              },
             )}
           </div>
         </div>
@@ -358,14 +380,13 @@ function VoiceSettings({ isDark }: VoiceSettingsProps) {
 
         <ConfigItem
           label={t("settings.voiceWakeWord")}
-          description={`${t("settings.voiceWakeWordDesc")} · ${t("settings.voiceWakeWordNotAvailable")}`}
+          description={t("settings.voiceWakeWordDesc")}
           isDark={isDark}
         >
           <ToggleConfig
             isDark={isDark}
             checked={wakeWordEnabled}
-            disabled
-            onChange={() => toggleWakeWord()}
+            onChange={() => void toggleWakeWord()}
           />
         </ConfigItem>
 

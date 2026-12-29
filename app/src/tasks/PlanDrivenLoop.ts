@@ -69,6 +69,8 @@ import {
 import {
   decideSimplePath,
   buildPredecessorSummary,
+  buildDirectPausedStep,
+  buildAndEmitDirectNonConvergedOutcome,
 } from './planDrivenLoopSupport';
 import { PlanDrivenLoopExecutionBase } from './planDrivenLoopExecutionBase';
 
@@ -304,65 +306,28 @@ export class PlanDrivenLoop extends PlanDrivenLoopExecutionBase {
       // 2026-11-13：不把"等用户批准"当失败 —— 记暂停态（上游据此写暂停回执/相位）
       this.pausedForApproval = true;
       return this._buildResult(false, [
-        {
-          stepId: 'direct',
-          description: userMessage.slice(0, 100),
-          state: 'failed',
-          paused: true,
-          output: '',
-          error: '等待工具审批：批准后会自动续跑（本轮不计完成）',
-          durationMs: Date.now() - this.startTime,
+        buildDirectPausedStep({
+          userMessage,
+          startTime: this.startTime,
           turnCount: result.turnCount,
-          tokenCount: result.totalTokens,
-        },
+          totalTokens: result.totalTokens,
+        }),
       ]);
     }
-    // #1866：直接执行同样受“终止事实优先于自述/正常返回”约束 —— 非收敛终止
-    // （circuit_breaker / max_turns / aborted / error …）不得当 1/1 步完成播报。
+    // #1866：非收敛终止（circuit_breaker / max_turns / aborted / error …）不得当 1/1 步完成播报。
     if (isNonConvergedTermination(result.terminationReason)) {
-      const reason = result.terminationReason ?? 'unknown';
-      const note = `[NON_CONVERGED:${reason}] 直接执行未在预算内收敛（turns=${result.turnCount}）`;
-      const durationMs = Date.now() - this.startTime;
-      void emitPdcaLiveEvent(
-        'pdca:stage:phase',
-        {
-          sessionId: this.sessionId,
-          taskId: this.taskId,
-          projectId: this.projectId,
-          planId: this.plan?.id,
-        },
-        {
-          stage: 'execute',
-          status: 'failed',
-          percent: 100,
-          completedSteps: 0,
-          totalSteps: 1,
-          tokenCost: result.totalTokens,
-          durationMs,
-        }
-      );
-      void emitPdcaLiveEvent(
-        'pdca:stage:complete',
-        {
-          sessionId: this.sessionId,
-          taskId: this.taskId,
-          projectId: this.projectId,
-          planId: this.plan?.id,
-        },
-        { stage: 'execute', status: 'failed', message: note }
-      );
-      return this._buildResult(false, [
-        {
-          stepId: 'direct',
-          description: userMessage.slice(0, 100),
-          state: 'failed',
-          output: '',
-          error: note,
-          durationMs,
-          turnCount: result.turnCount,
-          tokenCount: result.totalTokens,
-        },
-      ]);
+      const outcome = buildAndEmitDirectNonConvergedOutcome({
+        userMessage,
+        startTime: this.startTime,
+        terminationReason: result.terminationReason,
+        turnCount: result.turnCount,
+        totalTokens: result.totalTokens,
+        sessionId: this.sessionId,
+        taskId: this.taskId,
+        projectId: this.projectId,
+        planId: this.plan?.id,
+      });
+      return this._buildResult(false, [outcome.step]);
     }
     // OBS（M1a）：direct 完成 → phase + complete（独立通道，非会话消息）
     void emitPdcaLiveEvent(

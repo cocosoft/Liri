@@ -8,15 +8,15 @@
  * - 降级策略（单源失败返回部分数据 + errors[]，不阻塞全景）
  */
 
-import { getLogger } from "@openliri/kernel/loggerFacade.js";
-import { resolveTenantDbPath } from "@openliri/infra/environment";
-import { computeNextCronRunMs } from "@openliri/infra/utils/cron";
-import type { CronJobStorePort } from "../ports";
-import { AIScheduleIndex, type AIScheduleEvent } from "./AIScheduleIndex";
-import { EventStatus } from "./types";
-import type { CalendarEvent } from "./types";
+import { getLogger } from '@openliri/kernel/loggerFacade.js';
+import { resolveTenantDbPath } from '@openliri/infra/environment';
+import { computeNextCronRunMs } from '@openliri/infra/utils/cron';
+import type { CronJobStorePort } from '../ports';
+import { AIScheduleIndex, type AIScheduleEvent } from './AIScheduleIndex';
+import { EventStatus } from './types';
+import type { CalendarEvent } from './types';
 
-const logger = getLogger("calendar:merger");
+const logger = getLogger('calendar:merger');
 
 const MAX_OCCURRENCES = 200;
 
@@ -45,7 +45,7 @@ export interface MergedCalendarResponse {
     aiSchedules: AIScheduleEvent[];
   };
   errors: Array<{
-    source: "calendar" | "cron" | "ai";
+    source: 'calendar' | 'cron' | 'ai';
     code: string;
     message: string;
   }>;
@@ -63,11 +63,11 @@ export interface MergedCalendarParams {
 
 function matchesQuery(
   fields: Array<string | undefined | null>,
-  query: string,
+  query: string
 ): boolean {
   if (!query) return true;
   return fields.some(
-    (field) => typeof field === "string" && field.toLowerCase().includes(query),
+    (field) => typeof field === 'string' && field.toLowerCase().includes(query)
   );
 }
 
@@ -92,7 +92,7 @@ export class CalendarMerger {
   async init(): Promise<void> {
     await this.cronStore.init();
     await this.aiIndex.init();
-    logger.info("CalendarMerger 已初始化");
+    logger.info('CalendarMerger 已初始化');
   }
 
   /**
@@ -102,22 +102,22 @@ export class CalendarMerger {
    */
   async getMergedEvents(
     params: MergedCalendarParams,
-    calendarEvents: CalendarEvent[],
+    calendarEvents: CalendarEvent[]
   ): Promise<MergedCalendarResponse> {
-    const errors: MergedCalendarResponse["errors"] = [];
+    const errors: MergedCalendarResponse['errors'] = [];
     const timezone =
       params.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 
     const rangeStartMs = this.parseRangeBoundaryMs(params.start, timezone);
     const rangeEndMs = this.parseRangeBoundaryMs(params.end, timezone);
-    const query = (params.q ?? "").trim().toLowerCase();
+    const query = (params.q ?? '').trim().toLowerCase();
 
     // 手动日程：由外部提供，直接使用
     const filteredCalendarEvents = this.filterCalendarByRange(
       calendarEvents,
       rangeStartMs,
       rangeEndMs,
-      query,
+      query
     );
 
     // 超时检测（内存中标记，不写回 .ics）
@@ -132,14 +132,14 @@ export class CalendarMerger {
         rangeStartMs,
         rangeEndMs,
         timezone,
-        query,
+        query
       );
     } catch (err) {
-      logger.warn("Cron 数据加载失败", { error: String(err) });
+      logger.warn('Cron 数据加载失败', { error: String(err) });
       errors.push({
-        source: "cron",
-        code: "CRON_LOAD_ERROR",
-        message: "定时任务数据加载失败，请稍后重试",
+        source: 'cron',
+        code: 'CRON_LOAD_ERROR',
+        message: '定时任务数据加载失败，请稍后重试',
       });
     }
 
@@ -153,14 +153,14 @@ export class CalendarMerger {
         rangeStartMs,
         rangeEndMs,
         timezone,
-        query,
+        query
       );
     } catch (err) {
-      logger.warn("AI 日程索引加载失败", { error: String(err) });
+      logger.warn('AI 日程索引加载失败', { error: String(err) });
       errors.push({
-        source: "ai",
-        code: "AI_INDEX_ERROR",
-        message: "AI 日程数据加载失败，请稍后重试",
+        source: 'ai',
+        code: 'AI_INDEX_ERROR',
+        message: 'AI 日程数据加载失败，请稍后重试',
       });
     }
 
@@ -184,18 +184,18 @@ export class CalendarMerger {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
       return new Date(value).getTime();
     }
-    const [year, month, day] = value.split("-").map(Number);
+    const [year, month, day] = value.split('-').map(Number);
     const utcGuess = Date.UTC(year, month - 1, day, 0, 0, 0, 0);
     try {
       const offsetAt = (ms: number): number => {
         const parts = this.zonedParts(new Date(ms), timeZone, {
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-          hourCycle: "h23",
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hourCycle: 'h23',
         });
         const asUtc = Date.UTC(
           Number(parts.year),
@@ -203,7 +203,7 @@ export class CalendarMerger {
           Number(parts.day),
           Number(parts.hour),
           Number(parts.minute),
-          Number(parts.second),
+          Number(parts.second)
         );
         return ms - asUtc;
       };
@@ -223,7 +223,7 @@ export class CalendarMerger {
     events: CalendarEvent[],
     startMs: number,
     endMs: number,
-    query = "",
+    query = ''
   ): CalendarEvent[] {
     return events.filter((ev) => {
       const evStart = new Date(ev.start).getTime();
@@ -235,10 +235,10 @@ export class CalendarMerger {
           ev.summary,
           ev.description,
           ev.location,
-          ev.tags?.join(" "),
-          ev.attendees?.join(" "),
+          ev.tags?.join(' '),
+          ev.attendees?.join(' '),
         ],
-        query,
+        query
       );
     });
   }
@@ -264,7 +264,7 @@ export class CalendarMerger {
     rangeStartMs: number,
     rangeEndMs: number,
     timezone: string,
-    query = "",
+    query = ''
   ): CronCalendarEvent[] {
     const startMs = rangeStartMs;
     const endMs = rangeEndMs;
@@ -283,7 +283,7 @@ export class CalendarMerger {
             job.remote,
             job.taskName,
           ],
-          query,
+          query
         )
       ) {
         continue;
@@ -325,7 +325,7 @@ export class CalendarMerger {
           cronExpression: expr,
           occurrences,
           state: job.state,
-          canRunNow: job.state === "scheduled" || job.state === "paused",
+          canRunNow: job.state === 'scheduled' || job.state === 'paused',
           truncated,
         });
       }
@@ -343,7 +343,7 @@ export class CalendarMerger {
     startMs: number,
     endMs: number,
     timezone: string,
-    query = "",
+    query = ''
   ): AIScheduleEvent[] {
     const eventMap = new Map(calendarEvents.map((e) => [e.id, e]));
     const results: AIScheduleEvent[] = [];
@@ -362,7 +362,7 @@ export class CalendarMerger {
             event.location,
             entry.conversationSnippet,
           ],
-          query,
+          query
         )
       ) {
         continue;
@@ -376,7 +376,7 @@ export class CalendarMerger {
         summary: event.summary,
         sessionId: entry.sessionId,
         conversationSnippet: entry.conversationSnippet,
-        source: "ai",
+        source: 'ai',
       });
     }
 
@@ -387,15 +387,15 @@ export class CalendarMerger {
   private zonedParts(
     d: Date,
     timeZone: string,
-    options: Intl.DateTimeFormatOptions,
+    options: Intl.DateTimeFormatOptions
   ): Record<string, string> {
-    const formatter = new Intl.DateTimeFormat("en-US", {
+    const formatter = new Intl.DateTimeFormat('en-US', {
       timeZone,
       ...options,
     });
     const parts: Record<string, string> = {};
     for (const part of formatter.formatToParts(d)) {
-      if (part.type !== "literal") parts[part.type] = part.value;
+      if (part.type !== 'literal') parts[part.type] = part.value;
     }
     return parts;
   }
@@ -403,9 +403,9 @@ export class CalendarMerger {
   /** 格式化日期为 YYYY-MM-DD（按指定时区） */
   private formatDate(d: Date, timeZone: string): string {
     const parts = this.zonedParts(d, timeZone, {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
     });
     return `${parts.year}-${parts.month}-${parts.day}`;
   }
@@ -413,9 +413,9 @@ export class CalendarMerger {
   /** 格式化时间为 HH:mm（按指定时区） */
   private formatTime(d: Date, timeZone: string): string {
     const parts = this.zonedParts(d, timeZone, {
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
     });
     return `${parts.hour}:${parts.minute}`;
   }
@@ -430,7 +430,7 @@ export class CalendarMerger {
     try {
       await this.cronStore.close();
     } catch (err) {
-      logger.warn("cronStore 关闭失败", { error: String(err) });
+      logger.warn('cronStore 关闭失败', { error: String(err) });
     }
   }
 }

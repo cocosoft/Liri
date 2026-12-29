@@ -19,9 +19,9 @@ import {
 } from "../../services/evalReportService";
 
 const CLI_REPORT =
-  "bun run eval -- --model=<模型名> --ablation --out=../../dev_docs/evals/ablation-runs";
+  "bun run eval -- --model=<模型名> --ablation --out=../dev_docs/evals/ablation-runs";
 const CLI_MATRIX =
-  "bun run eval -- --compare-ablation=<a.json> --compare-ablation=<b.json> --out=../../dev_docs/evals/ablation-runs";
+  "bun run eval -- --compare-ablation=<a.json> --compare-ablation=<b.json> --out=../dev_docs/evals/ablation-runs";
 
 const TH_CLS = "px-2 py-1.5 text-left font-medium whitespace-nowrap";
 const TD_CLS = "px-2 py-1.5 whitespace-nowrap";

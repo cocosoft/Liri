@@ -1199,7 +1199,7 @@ const enWorkspace = {
     loadFailed: "Failed to load ablation eval reports",
     emptyTitle: "No ablation eval reports yet",
     emptyHint:
-      "Run ablation evals from the app directory with --out=../../dev_docs/evals/ablation-runs and the reports will show up here.",
+      "Run ablation evals from the app directory with --out=../dev_docs/evals/ablation-runs and the reports will show up here.",
     cliReport: "Single ablation run",
     cliMatrix: "Offline matrix comparison",
     matricesTitle: "Ablation matrices",

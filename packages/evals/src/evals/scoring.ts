@@ -542,6 +542,14 @@ export function checkGate(
   }
 
   for (const result of summary.tasks) {
+    // G-08（#1850）：全部 attempt 都是环境噪声 ⇒ 视为未观测，不按 pass1=0/passK=false 判回归。
+    // 至少有一条已作答 attempt 的任务才执行基线阈值比较。
+    if (
+      result.attempts.length > 0 &&
+      result.attempts.every((attempt) => isEnvironmentNoise(attempt))
+    ) {
+      continue;
+    }
     const violations = checkTaskAgainstBaseline(
       result.task.id,
       {

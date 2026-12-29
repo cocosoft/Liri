@@ -24,6 +24,7 @@ import { globalEventBus } from '@openliri/kernel';
 import type { EventSubscription } from '@openliri/kernel';
 import { parse, join, resolve, relative, isAbsolute, dirname } from 'path';
 import { sanitizeFileName } from '@openliri/service/services/file/fileNaming';
+import { sanitizeForSpeech } from './speechSanitizer';
 
 const logger = getLogger('tools:tts');
 
@@ -166,7 +167,27 @@ const TTS_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
     },
     textLength: {
       type: 'number',
-      description: '合成文本长度（save/speak 分支）',
+      description: '可朗读文本长度（sanitized 后，save/speak 分支）',
+    },
+    originalTextLength: {
+      type: 'number',
+      description: '调用方传入的原始文本长度（save/speak 分支）',
+    },
+    omittedCount: {
+      type: 'number',
+      description: '因不适合朗读而被省略/改写的片段数量（save/speak 分支）',
+    },
+    omitted: {
+      type: 'array',
+      description: '省略片段回执（kind + preview）',
+      items: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string' },
+          preview: { type: 'string' },
+        },
+        required: ['kind', 'preview'],
+      },
     },
     audioDurationSec: {
       type: 'number',
@@ -346,6 +367,20 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                 };
               }
 
+              const sanitized = sanitizeForSpeech(text);
+              const speakableText = sanitized.speakable;
+              if (!speakableText) {
+                logger.warn('TTSTool · 无可朗读文本', {
+                  action,
+                  originalLength: text.length,
+                });
+                return {
+                  failureKind: 'tool_error',
+                  success: false,
+                  error: 'text contains no speakable content after sanitization',
+                };
+              }
+
               const selectedVoice = voice || 'zh-CN-XiaoxiaoNeural';
               const availableVoices = getAvailableVoices();
               const validVoiceIds = availableVoices.map((v) => v.id);
@@ -451,7 +486,7 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
 
                     // 通过 voiceService.synthesizeSpeech 获取音频数据（透传音色/语速/目标格式）
                     const audioBuffer = await voiceService.synthesizeSpeech(
-                      text,
+                      speakableText,
                       targetFormat,
                       { voice: selectedVoice, speed: spd }
                     );
@@ -475,10 +510,17 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                         filename: targetPath,
                         voice: selectedVoice,
                         language: lang,
-                        textLength: text.length,
-                        audioDurationSec: Math.round(text.length / 15),
+                        textLength: speakableText.length,
+                        originalTextLength: text.length,
+                        omittedCount: sanitized.omitted.length,
+                        omitted: sanitized.omitted,
+                        audioDurationSec: Math.round(speakableText.length / 15),
                       },
-                      output: `Speech saved to "${targetPath}". Voice: ${selectedVoice}.`,
+                      output:
+                        `Speech saved to "${targetPath}". Voice: ${selectedVoice}.` +
+                        (sanitized.omitted.length > 0
+                          ? ` (${sanitized.omitted.length} part(s) omitted from speech)`
+                          : ''),
                     };
                   } catch (error) {
                     const errorMsg =
@@ -501,11 +543,11 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                   logger.info('TTSTool · 语音生成', {
                     voice: selectedVoice,
                     speed: spd,
-                    textLength: text.length,
+                    textLength: speakableText.length,
                   });
 
                   await voiceService.speak({
-                    text,
+                    text: speakableText,
                     voice: selectedVoice,
                     speed: spd,
                   });
@@ -515,10 +557,17 @@ export class TTSTool extends BaseTool<Record<string, unknown>> {
                     data: {
                       voice: selectedVoice,
                       language: lang,
-                      textLength: text.length,
+                      textLength: speakableText.length,
+                      originalTextLength: text.length,
+                      omittedCount: sanitized.omitted.length,
+                      omitted: sanitized.omitted,
                       speed: spd,
                     },
-                    output: `Spoken ${text.length} characters. Voice: ${selectedVoice}, Language: ${lang}, Speed: ${spd}x.`,
+                    output:
+                      `Spoken ${speakableText.length} characters. Voice: ${selectedVoice}, Language: ${lang}, Speed: ${spd}x.` +
+                      (sanitized.omitted.length > 0
+                        ? ` (${sanitized.omitted.length} part(s) omitted from speech)`
+                        : ''),
                   };
                 } catch (error) {
                   const errorMsg =

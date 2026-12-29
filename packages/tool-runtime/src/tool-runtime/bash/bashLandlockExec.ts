@@ -476,6 +476,16 @@ export function collectWorkspaceWriteTargetsForCommand(
     ...paths,
     ...extractPathLikeCandidates(command),
   ]);
+  // #1853：git 写元数据命令需要写 .git（FETCH_HEAD/index/refs 等）；
+  // 仅授权工作区根不足以保证子目录标签在所有场景可用，显式纳入 .git。
+  if (
+    /\bgit\b[\s\S]*?\b(?:fetch|pull|push|commit|merge|rebase|checkout|switch|reset|restore|add|rm|mv|clean|stash|cherry-pick|revert|tag|branch|init|clone|remote|submodule)\b/i.test(
+      command
+    )
+  ) {
+    const gitDir = resolve(root, '.git');
+    if (existsSync(gitDir)) candidates.add(gitDir);
+  }
   const scriptCandidates = new Set<string>();
   for (const raw of [...candidates]) {
     if (!raw || raw.startsWith('-')) continue;

@@ -7,19 +7,19 @@
 import {
   getLogger,
   withTraceContextFromRequestResult,
-} from "@openliri/infra/monitoring";
-import type { IncomingMessage, ServerResponse } from "http";
-import { upgradeToVoiceConnection } from "./upgrade";
-import { VoiceSession } from "./VoiceSession";
-import type { SessionIntegrationOptions } from "./VoiceSession";
-import type { VoiceConnection } from "./types";
+} from '@openliri/infra/monitoring';
+import type { IncomingMessage, ServerResponse } from 'http';
+import { upgradeToVoiceConnection } from './upgrade';
+import { VoiceSession } from './VoiceSession';
+import type { SessionIntegrationOptions } from './VoiceSession';
+import type { VoiceConnection } from './types';
 import {
   resolveVoiceSessionIntegration,
   type VoiceSessionManagerPort,
   type VoiceTranscriptManagerPort,
-} from "./runtimePorts";
+} from './runtimePorts';
 
-const logger = getLogger("voice:gatewayBridge");
+const logger = getLogger('voice:gatewayBridge');
 
 /** 活跃的语音会话映射 */
 const sessions = new Map<string, VoiceSession>();
@@ -35,10 +35,10 @@ let integrationContext: SessionIntegrationOptions | null = null;
 export function setVoiceIntegrationContext(
   sessionManager?: VoiceSessionManagerPort,
   transcriptManager?: VoiceTranscriptManagerPort,
-  onUserTranscript?: (text: string) => void,
+  onUserTranscript?: (text: string) => void
 ): void {
   integrationContext = { sessionManager, transcriptManager, onUserTranscript };
-  logger.info("语音集成上下文已设置", {
+  logger.info('语音集成上下文已设置', {
     hasSessionManager: !!sessionManager,
     hasTranscriptManager: !!transcriptManager,
     hasUserTranscriptHandler: !!onUserTranscript,
@@ -50,7 +50,7 @@ export function setVoiceIntegrationContext(
  */
 export function clearVoiceIntegrationContext(): void {
   integrationContext = null;
-  logger.info("语音集成上下文已清除");
+  logger.info('语音集成上下文已清除');
 }
 
 /**
@@ -83,41 +83,41 @@ export function getActiveVoiceSessionCount(): number {
  */
 export function handleVoiceUpgrade(
   req: IncomingMessage,
-  res: ServerResponse,
+  res: ServerResponse
 ): boolean {
-  const upgrade = req.headers["upgrade"]?.toLowerCase() ?? "";
+  const upgrade = req.headers['upgrade']?.toLowerCase() ?? '';
 
-  if (upgrade !== "websocket") {
-    logger.warn("非 WebSocket 升级请求", { upgrade });
-    res.writeHead(426, { "Content-Type": "text/plain" });
-    res.end("WebSocket Upgrade Required");
+  if (upgrade !== 'websocket') {
+    logger.warn('非 WebSocket 升级请求', { upgrade });
+    res.writeHead(426, { 'Content-Type': 'text/plain' });
+    res.end('WebSocket Upgrade Required');
     return false;
   }
 
   // P1-2.16: 在提取的 TraceContext 中升级连接，socket 事件监听器将继承该上下文
   const connection: VoiceConnection | null = withTraceContextFromRequestResult(
     req,
-    () => upgradeToVoiceConnection(req, res),
+    () => upgradeToVoiceConnection(req, res)
   );
   if (!connection) {
-    logger.warn("语音连接升级失败");
+    logger.warn('语音连接升级失败');
     return false;
   }
 
   const session = new VoiceSession(
     connection,
-    integrationContext ?? resolveVoiceSessionIntegration() ?? undefined,
+    integrationContext ?? resolveVoiceSessionIntegration() ?? undefined
   );
 
   sessions.set(session.id, session);
-  logger.info("语音会话已创建", {
+  logger.info('语音会话已创建', {
     sessionId: session.id,
     activeCount: sessions.size,
   });
 
   connection.onClose(() => {
     sessions.delete(session.id);
-    logger.info("语音会话已关闭", {
+    logger.info('语音会话已关闭', {
       sessionId: session.id,
       activeCount: sessions.size,
     });
@@ -131,10 +131,10 @@ export function handleVoiceUpgrade(
  */
 export function closeAllVoiceSessions(): void {
   const count = sessions.size;
-  logger.info("关闭所有语音会话", { count });
+  logger.info('关闭所有语音会话', { count });
   for (const [id, session] of sessions) {
     session.close();
     sessions.delete(id);
   }
-  logger.info("所有语音会话已关闭", { count });
+  logger.info('所有语音会话已关闭', { count });
 }

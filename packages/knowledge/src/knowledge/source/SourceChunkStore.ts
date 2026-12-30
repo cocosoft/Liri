@@ -366,9 +366,17 @@ export function getSourceChunkStore(dbPath?: string): SourceChunkStore {
   const key = principalKeyOf(principal);
   let scoped = scopedInstances.get(key);
   if (!scoped) {
-    scoped = new SourceChunkStore();
-    scopedInstances.set(key, scoped);
-    registerScopedResource(principalKeyOf(principal), () => scoped?.close());
+    const created = new SourceChunkStore();
+    scopedInstances.set(key, created);
+    scoped = created;
+    // #2696：释放 scoped 资源时同步摘除缓存条目，避免已关闭实例被复用/新连接无清理回调
+    registerScopedResource(key, async () => {
+      try {
+        await created.close();
+      } finally {
+        if (scopedInstances.get(key) === created) scopedInstances.delete(key);
+      }
+    });
   }
   return scoped;
 }

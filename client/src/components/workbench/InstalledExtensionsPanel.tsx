@@ -21,6 +21,7 @@ export interface InstalledExtensionsPanelProps {
   onDisable?: (id: string) => void;
   onEnable?: (id: string) => void;
   onOpen?: (id: string) => void;
+  onRollback?: (id: string) => void;
   onUninstall?: (id: string, options?: { purgeData?: boolean }) => void;
   onUpdate?: (id: string) => void;
 }
@@ -30,6 +31,7 @@ export default function InstalledExtensionsPanel({
   onDisable,
   onEnable,
   onOpen,
+  onRollback,
   onUninstall,
   onUpdate,
 }: InstalledExtensionsPanelProps) {
@@ -91,6 +93,11 @@ export default function InstalledExtensionsPanel({
               {ext.updateAvailable && (
                 <button type="button" onClick={() => onUpdate?.(ext.id)}>
                   更新
+                </button>
+              )}
+              {onRollback && (
+                <button type="button" onClick={() => onRollback(ext.id)}>
+                  回滚
                 </button>
               )}
               <button

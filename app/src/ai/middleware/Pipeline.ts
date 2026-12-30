@@ -188,19 +188,24 @@ export class AIPipeline {
       messages: undefined,
     } as ChatOptions);
 
-    let result = await gen.next();
-    while (!result.done) {
-      yield result.value;
-      result = await gen.next();
-    }
+    try {
+      let result = await gen.next();
+      while (!result.done) {
+        yield result.value;
+        result = await gen.next();
+      }
 
-    const finalResponse = await applyPostResponse(
-      finalCtx,
-      result.value,
-      this.middlewares,
-      0
-    );
-    return finalResponse;
+      const finalResponse = await applyPostResponse(
+        finalCtx,
+        result.value,
+        this.middlewares,
+        0
+      );
+      return finalResponse;
+    } finally {
+      // #2738：消费方提前 return/abort 时关闭 provider 生成器，确保其 span/finally 收尾。
+      await gen.return(undefined as never).catch(() => {});
+    }
   }
 }
 

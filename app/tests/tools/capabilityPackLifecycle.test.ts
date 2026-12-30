@@ -175,6 +175,32 @@ describe('CapabilityPackRegistry 三态与动态注册（T2）', () => {
     }
   });
 
+  it('内置 fallback 结果 metadata 标记 backend/degradedReason', async () => {
+    const registry = new CapabilityPackRegistry({ flagRules: {} });
+    await registry.load('media-image');
+    try {
+      const tool = getToolRegistry().getTool('media_info');
+      expect(tool).toBeDefined();
+      const result = await tool!.execute(
+        { filePath: 'missing-media-file.png' },
+        {
+          sessionId: 'test',
+          toolUseId: 'test',
+          abortController: new AbortController(),
+          options: { cwd: process.cwd() },
+          getAppState: () => ({}),
+          setAppState: () => {},
+        } as never
+      );
+      expect(result.metadata).toMatchObject({
+        backend: 'builtin',
+        degradedReason: 'mcp_unavailable',
+      });
+    } finally {
+      for (const id of registry.listLoaded()) await registry.unload(id);
+    }
+  });
+
   it('unload 拒绝新调用并 drain 在飞调用后再注销工具', async () => {
     let releaseGate!: () => void;
     const gate = new Promise<void>((resolve) => {

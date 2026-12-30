@@ -84,7 +84,8 @@ export function applyBashOutputSoftTruncate(
     if (s.length <= safeChars) return s;
     return (
       s.slice(0, safeChars) +
-      `\n\n[K-5 truncated ${streamName}: ${s.length} chars > limit, kept ~${safeChars}]`
+      `\n\n[K-5 truncated ${streamName}: ${s.length} chars > limit, kept ~${safeChars}]\n` +
+      '[输出已截断：输出已自动截断，不要用 head/tail；请用过滤或 file_read 读取落盘文件。]'
     );
   }
 
@@ -114,7 +115,7 @@ export function applyBashOutputSoftTruncate(
   const notice =
     `\n\n[K-5 output truncated on ${streamName}]\n` +
     `original=${formatBytes(byteLen)}  kept_head=${formatBytes(headReserveBytes)}  tail=${formatBytes(BASH_TRUNCATED_TAIL_BYTES)}  soft_limit=${formatBytes(BASH_OUTPUT_SOFT_LIMIT_BYTES)}\n` +
-    `[Tip: rerun with filters (grep/findstr/Select-String) or pipe to a file, then read the file.]\n\n--- tail ---\n`;
+    `[输出已截断：输出已自动截断，不要用 head/tail；rerun with filters (grep/findstr/Select-String) or pipe to a file, then read the file.]\n\n--- tail ---\n`;
   return head + notice + tail;
 }
 

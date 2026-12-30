@@ -395,7 +395,8 @@ export abstract class BaseAIProviderHttpBase {
   protected static async *wrapChatStreamMeasure<T, TReturn = void>(
     label: string,
     createStream: () => AsyncGenerator<T, TReturn>,
-    maxRetries: number = 1
+    maxRetries: number = 1,
+    signal?: AbortSignal
   ): AsyncGenerator<T, TReturn> {
     const start = Date.now();
     let chunkCount = 0;
@@ -408,6 +409,7 @@ export abstract class BaseAIProviderHttpBase {
       'llm.provider': label,
     });
     let ended = false;
+    let activeStream: AsyncGenerator<T, TReturn> | undefined;
     const endStreamSpan = (
       status: SpanStatusCode = SpanStatusCode.OK,
       message?: string
@@ -416,6 +418,20 @@ export abstract class BaseAIProviderHttpBase {
       ended = true;
       otel.endSpanSafe(streamSpan, status, message);
     };
+    // #2738：即使调用链在 abort 后没有级联 `.return()`（消费方被遗弃），
+    // 也要在 AbortSignal 触发时结束 provider span 并关闭内层生成器。
+    const onAbort = (): void => {
+      if (ended) return;
+      outcome = 'canceled';
+      streamSpan?.setAttribute('llm.canceled', true);
+      streamSpan?.setAttribute('llm.aborted', true);
+      endStreamSpan(SpanStatusCode.OK);
+      void activeStream?.return(undefined as never).catch(() => {});
+    };
+    if (signal) {
+      if (signal.aborted) onAbort();
+      else signal.addEventListener('abort', onAbort, { once: true });
+    }
 
     try {
       for (let attempt = 0; ; attempt++) {
@@ -429,6 +445,7 @@ export abstract class BaseAIProviderHttpBase {
             throw new ProviderBalanceCircuitOpenError(label, remainingMs);
           }
           const stream = createStream();
+          activeStream = stream;
           // 必须手动 next() 迭代：for await 会丢弃内部生成器的 return 值，
           // 导致上游 result.value 变 undefined（finalResponse.tool_calls 丢失 → 工具调用不执行）。
           let result = await stream.next();
@@ -502,6 +519,8 @@ export abstract class BaseAIProviderHttpBase {
         }
       }
     } finally {
+      signal?.removeEventListener('abort', onAbort);
+      activeStream = undefined;
       // 消费者中途 .return() 不进成功/catch ⇒ finally 必达收尾；P2-1 标记 llm.canceled。
       if (outcome === 'canceled') {
         streamSpan?.setAttribute('llm.canceled', true);

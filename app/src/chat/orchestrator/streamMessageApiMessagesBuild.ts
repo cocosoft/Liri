@@ -45,6 +45,31 @@ const logger = getLogger('chat:streamFlow');
 /** 构建总超时上限（原内联常量，逐字保留） */
 const BUILD_TIMEOUT_MS = 120_000;
 
+/** #2743：同一会话同一污染形态只 warn/留痕一次，避免每轮重复刷屏与重复事件。 */
+const lastSanitizeSignature = new Map<string, string>();
+
+function buildSanitizeSignature(
+  messages: ReadonlyArray<Record<string, unknown>>,
+  mergedRuns: number,
+  droppedEmpty: number
+): string {
+  const assistantOnly = messages.filter(
+    (msg) =>
+      msg.role === 'assistant' &&
+      !(Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0)
+  );
+  let hash = 2166136261;
+  for (const msg of assistantOnly) {
+    const content = typeof msg.content === 'string' ? msg.content : '';
+    const text = `${content.length}:${content.slice(0, 120)}`;
+    for (let i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+  }
+  return `${mergedRuns}:${droppedEmpty}:${hash >>> 0}`;
+}
+
 export interface BuildStreamApiMessagesParams {
   sessionId: string;
   messages: Message[];
@@ -156,28 +181,47 @@ export async function* buildStreamApiMessages(
   const beforeSanitize = apiMessages.length;
   const sanitizeResult = sanitizeHistoryPollution(apiMessages);
   if (sanitizeResult.droppedEmpty > 0 || sanitizeResult.mergedRuns > 0) {
+    const signature = buildSanitizeSignature(
+      apiMessages,
+      sanitizeResult.mergedRuns,
+      sanitizeResult.droppedEmpty
+    );
+    const repeated = lastSanitizeSignature.get(sessionId) === signature;
+    lastSanitizeSignature.set(sessionId, signature);
     apiMessages = sanitizeResult.messages;
-    logger.warn('compaction:历史污染清洗（发送前防御）', {
-      sessionId,
-      beforeCount: beforeSanitize,
-      afterCount: apiMessages.length,
-      droppedEmptyAssistant: sanitizeResult.droppedEmpty,
-      mergedConsecutiveAssistant: sanitizeResult.mergedRuns,
-      // 2026-12-06（B3）：前 N 条丢弃样本（只记形态与下标，不含正文）
-      droppedSamples: sanitizeResult.droppedSamples,
-      // 2026-11-20：旧文案只说"旧版全量重写 bug 落盘"，但真机核实（sess-goal-start-1795051871550，
-      // messages.jsonl 有 50 对相邻 assistant）当前目标/编排循环也会产出**纯叙事 assistant**
-      // （"我会先读取 …"这类无 tool_calls 的自述），两者都被本条合并 —— 文案按事实改准，避免误导排查。
-      hint: '历史含相邻纯文本 assistant（旧版全量重写 bug 遗留 或 目标/编排循环的叙事轮次）；已合并防止 LLM 空响应',
-    });
-    // 2026-12-06（INV-EC-B3）：有损丢弃必须留事件（不得只打日志）
-    params.onSanitized?.({
-      beforeCount: beforeSanitize,
-      afterCount: apiMessages.length,
-      droppedEmpty: sanitizeResult.droppedEmpty,
-      mergedRuns: sanitizeResult.mergedRuns,
-      droppedSamples: sanitizeResult.droppedSamples,
-    });
+    if (repeated) {
+      logger.debug('compaction:历史污染清洗（同形态重复，已去重）', {
+        sessionId,
+        beforeCount: beforeSanitize,
+        afterCount: apiMessages.length,
+        droppedEmptyAssistant: sanitizeResult.droppedEmpty,
+        mergedConsecutiveAssistant: sanitizeResult.mergedRuns,
+      });
+    } else {
+      logger.warn('compaction:历史污染清洗（发送前防御）', {
+        sessionId,
+        beforeCount: beforeSanitize,
+        afterCount: apiMessages.length,
+        droppedEmptyAssistant: sanitizeResult.droppedEmpty,
+        mergedConsecutiveAssistant: sanitizeResult.mergedRuns,
+        // 2026-12-06（B3）：前 N 条丢弃样本（只记形态与下标，不含正文）
+        droppedSamples: sanitizeResult.droppedSamples,
+        // 2026-11-20：旧文案只说"旧版全量重写 bug 落盘"，但真机核实（sess-goal-start-1795051871550，
+        // messages.jsonl 有 50 对相邻 assistant）当前目标/编排循环也会产出**纯叙事 assistant**
+        // （"我会先读取 …"这类无 tool_calls 的自述），两者都被本条合并 —— 文案按事实改准，避免误导排查。
+        hint: '历史含相邻纯文本 assistant（旧版全量重写 bug 遗留 或 目标/编排循环的叙事轮次）；已合并防止 LLM 空响应',
+      });
+      // 2026-12-06（INV-EC-B3）：有损丢弃必须留事件（不得只打日志）；同形态重复不重复留痕
+      params.onSanitized?.({
+        beforeCount: beforeSanitize,
+        afterCount: apiMessages.length,
+        droppedEmpty: sanitizeResult.droppedEmpty,
+        mergedRuns: sanitizeResult.mergedRuns,
+        droppedSamples: sanitizeResult.droppedSamples,
+      });
+    }
+  } else {
+    lastSanitizeSignature.delete(sessionId);
   }
   logger.info('compaction:build_done', {
     sessionId,

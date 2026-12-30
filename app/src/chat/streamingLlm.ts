@@ -132,6 +132,9 @@ export class StreamingLlm {
    */
   private _pendingRoundRequestId?: number;
 
+  /** #2738：当前工具轮流式调用的 provider 生成器（abort/return 时显式关闭） */
+  private _activeAttemptStream?: AsyncGenerator<unknown, unknown, unknown>;
+
   constructor(private readonly deps: StreamingLlmDeps) {}
 
   /**
@@ -411,6 +414,11 @@ export class StreamingLlm {
           this._reportImageOffload(notice),
       },
     });
+    this._activeAttemptStream = gen as unknown as AsyncGenerator<
+      unknown,
+      unknown,
+      unknown
+    >;
     const textChunks: string[] = [];
     // N-13（2026-11-06）：本轮分片计数（推理 vs 正文）—— 供上层判断"预算是否被推理耗尽"。
     // 只在内存里累加，不引入新的磁盘/事件字段。
@@ -626,6 +634,12 @@ export class StreamingLlm {
       }
       throw error;
     } finally {
+      // #2738：关闭内层 provider 生成器（消费方 .return/abort 不依赖外层恰好消费到 finally）
+      const active = this._activeAttemptStream;
+      this._activeAttemptStream = undefined;
+      if (active) {
+        await active.return(undefined).catch(() => {});
+      }
       // L3（2026-12-12）：生成器被 `.return()` 关闭（客户端中止）时上面两条出口都不会走 ⇒
       // 在此补写 `aborted`（已收口的轮次是 no-op；`INV-EC-O6` / 不把中止记成失败）。
       await this._settleRound(REQUEST_END_OUTCOME.aborted);

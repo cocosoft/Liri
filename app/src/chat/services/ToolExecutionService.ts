@@ -44,6 +44,7 @@ import {
   getRuntimeToolMeta,
   isNonIdempotentRetry,
   recordToolInvocation,
+  type ToolInvocationStatus,
   // 2026-11-02：工具级重试预算（幂等声明 ⇒ 允许盲目重试；非幂等/未声明 ⇒ 禁止）
   resolveToolRetryBudget,
 } from '@modules/tools';
@@ -70,6 +71,7 @@ import { resolveEffectiveToolTimeoutMs } from '@openliri/infra/config/shellTimeo
 import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants';
 // T3（2026-11-17）：本地查询工具（get_tool_result / session_lookup / list_tool_calls）短路
 import { tryHandleLocalQueryTool } from './localQueryTools';
+import { isPendingApprovalPayload } from './approvalSuspension';
 // T3 stage 2（2026-11-17）：入口预检守卫（渠道来源 Taint / 用户「拒绝」终态）
 import { evaluateToolPreflight } from './toolPreflight';
 // T3 stage 3（2026-11-17）：权限闸门（注入断言 / authorizeToolCall / ask·deny 四出口）
@@ -692,14 +694,48 @@ export class ToolExecutionService extends ToolExecutionExecuteBase {
     } finally {
       // S2-6（2026-10-11）：**工具调用统一指标**（唯一出口 ⇒ 一处插桩覆盖全部路径）。
       // 误调用率 = `tools.invocation.total{tool,result=error}` / 同 tool 的 total（派生，CS02 不做文案分类）。
+      const durationMs = Date.now() - startedAt;
       const inputJson = JSON.stringify(toolCall.arguments ?? {});
+      const failureKind = latestResult?.failureKind;
+      const pendingApproval =
+        latestResult !== undefined &&
+        latestResult.error !== undefined &&
+        isPendingApprovalPayload(latestResult.result);
+      const toolStatus: ToolInvocationStatus =
+        latestResult === undefined || latestResult.error === undefined
+          ? 'success'
+          : failureKind === 'aborted'
+            ? 'aborted'
+            : pendingApproval
+              ? 'pending_approval'
+              : 'error';
+      const rawMetaCode = (
+        latestResult as { metadata?: Record<string, unknown> } | undefined
+      )?.metadata?.['code'];
+      const toolCode =
+        typeof rawMetaCode === 'string' ? rawMetaCode : undefined;
       recordToolInvocation({
         toolName: toolCall.name,
-        durationMs: Date.now() - startedAt,
-        success: latestResult !== undefined && !latestResult.error,
+        durationMs,
+        success: toolStatus === 'success',
+        status: toolStatus,
+        failureKind,
+        code: toolCode,
+        sessionId: toolCall.sessionId,
         inputBytes: inputJson.length,
         estimatedTokens: estimateTokens(inputJson),
       });
+      if (toolStatus !== 'success') {
+        logger.warn('tools:invocation.end', {
+          toolName: toolCall.name,
+          toolCallId: toolCall.id,
+          sessionId: toolCall.sessionId ?? '',
+          status: toolStatus,
+          failureKind,
+          code: toolCode,
+          durationMs,
+        });
+      }
       // O3-2（2026-09-24「会话暴露问题分析与优化方案」§五）：**工具耗时探针**。
       // 现象来源：导出记录 §二 的实测读数（grep 56.3s / file_read 56.0s / glob·grep 30.4s×3），
       // 与"静默终止"叠加放大"长时间无反馈"的观感（问题清单 P2）。此前**无统一耗时观测点**

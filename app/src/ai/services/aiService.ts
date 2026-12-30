@@ -189,78 +189,83 @@ export class AIServiceImpl implements AIService {
       tools: options.tools,
     });
 
-    let result = await gen.next();
-    while (!result.done) {
-      const rawValue = result.value;
+    try {
+      let result = await gen.next();
+      while (!result.done) {
+        const rawValue = result.value;
 
-      // 处理 ThinkingProviderChunk（推理/思考内容），不再丢弃
-      if (typeof rawValue !== 'string') {
-        const thinkingChunk = rawValue as ThinkingProviderChunk;
-        if (thinkingChunk.type === 'thinking' && thinkingChunk.content) {
+        // 处理 ThinkingProviderChunk（推理/思考内容），不再丢弃
+        if (typeof rawValue !== 'string') {
+          const thinkingChunk = rawValue as ThinkingProviderChunk;
+          if (thinkingChunk.type === 'thinking' && thinkingChunk.content) {
+            yield {
+              id: 'ai_' + Date.now(),
+              model,
+              content: thinkingChunk.content,
+              timestamp: Date.now(),
+              finish_reason: 'thinking',
+            };
+          }
+          result = await gen.next();
+          continue;
+        }
+
+        let content = rawValue;
+
+        if (this.scrubberPipeline) {
+          const scrubbed = this.scrubberPipeline.scrub({
+            content,
+            isComplete: false,
+          });
+          content = scrubbed.content;
+        }
+
+        if (content) {
           yield {
             id: 'ai_' + Date.now(),
             model,
-            content: thinkingChunk.content,
+            content,
             timestamp: Date.now(),
-            finish_reason: 'thinking',
           };
         }
+
         result = await gen.next();
-        continue;
       }
 
-      let content = rawValue;
+      const finalResponse = result.value;
+      let finalContent = finalResponse.content;
 
       if (this.scrubberPipeline) {
         const scrubbed = this.scrubberPipeline.scrub({
-          content,
-          isComplete: false,
+          content: finalContent,
+          isComplete: true,
         });
-        content = scrubbed.content;
+        const residual = this.scrubberPipeline.flush();
+        this.scrubberPipeline.reset();
+        finalContent = scrubbed.content + residual;
       }
 
-      if (content) {
-        yield {
-          id: 'ai_' + Date.now(),
-          model,
-          content,
-          timestamp: Date.now(),
-        };
-      }
+      yield this.convertToAIResponse(
+        { ...finalResponse, content: finalContent },
+        model
+      );
 
-      result = await gen.next();
-    }
-
-    const finalResponse = result.value;
-    let finalContent = finalResponse.content;
-
-    if (this.scrubberPipeline) {
-      const scrubbed = this.scrubberPipeline.scrub({
-        content: finalContent,
-        isComplete: true,
+      // 记录使用量（异步，不阻塞响应）
+      const latencyMs = Date.now() - startTime;
+      trackUsage(finalResponse, {
+        model: extractModelFromResponse(finalResponse, resolvedModel),
+        providerId: (client as AIProvider).id,
+        latencyMs,
+        isStreaming: true,
+        // 2026-11-08：同 `generate` —— 归属会话 ID（缺省落 'default' 桶）。
+        sessionId: this.config.sessionId,
+      }).catch((err) => {
+        logger.warn('trackUsage 失败（流式）', { error: String(err) });
       });
-      const residual = this.scrubberPipeline.flush();
-      this.scrubberPipeline.reset();
-      finalContent = scrubbed.content + residual;
+    } finally {
+      // #2738：消费方提前 return/abort 时关闭 provider 生成器，确保 llm.chat_stream span 收尾。
+      await gen.return(undefined as never).catch(() => {});
     }
-
-    yield this.convertToAIResponse(
-      { ...finalResponse, content: finalContent },
-      model
-    );
-
-    // 记录使用量（异步，不阻塞响应）
-    const latencyMs = Date.now() - startTime;
-    trackUsage(finalResponse, {
-      model: extractModelFromResponse(finalResponse, resolvedModel),
-      providerId: (client as AIProvider).id,
-      latencyMs,
-      isStreaming: true,
-      // 2026-11-08：同 `generate` —— 归属会话 ID（缺省落 'default' 桶）。
-      sessionId: this.config.sessionId,
-    }).catch((err) => {
-      logger.warn('trackUsage 失败（流式）', { error: String(err) });
-    });
   }
 
   setDefaultModel(model: string): void {

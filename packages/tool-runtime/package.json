@@ -9,6 +9,14 @@
       "types": "./src/tool-runtime/index.ts",
       "import": "./src/tool-runtime/index.ts"
     },
+    "./shell": {
+      "types": "./src/tool-runtime/shell/index.ts",
+      "import": "./src/tool-runtime/shell/index.ts"
+    },
+    "./shell/*": {
+      "types": "./src/tool-runtime/shell/*.ts",
+      "import": "./src/tool-runtime/shell/*.ts"
+    },
     "./*": {
       "types": "./src/tool-runtime/*.ts",
       "import": "./src/tool-runtime/*.ts"

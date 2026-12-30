@@ -51,15 +51,51 @@ export const SCHEMA_ENTROPY_TURN_THRESHOLD = 20;
 /** 工具 Schema 占上下文窗口的物理比例上限（%）—— 超过即告警 */
 export const SCHEMA_ENTROPY_PERCENT_THRESHOLD = 30;
 
+export type ToolInvocationStatus =
+  | 'success'
+  | 'error'
+  | 'aborted'
+  | 'timeout'
+  | 'pending_approval';
+
 /** 一次工具调用的观测量（字段缺省 ⇒ 不记录对应指标，不臆造，CS06） */
 export interface ToolInvocationMetric {
   toolName: string;
   durationMs: number;
   success: boolean;
+  /** 结构化终态（#2713）；缺省按 success 推导 success/error */
+  status?: ToolInvocationStatus;
+  /** 结构化失败分类（#2713） */
+  failureKind?: string;
+  /** 稳定机器码（#2713） */
+  code?: string;
+  sessionId?: string;
   /** 入参 JSON 字节数（可选） */
   inputBytes?: number;
   /** 入参估算 tokens（可选） */
   estimatedTokens?: number;
+}
+
+export interface ToolMetricBucket {
+  total: number;
+  success: number;
+  errors: number;
+  aborted: number;
+  timeout: number;
+  pendingApproval: number;
+  durationMs: number;
+}
+
+export interface ToolInvocationDiagnosticsSnapshot {
+  total: number;
+  success: number;
+  toolErrors: number;
+  aborted: number;
+  timeout: number;
+  pendingApproval: number;
+  byTool: Record<string, ToolMetricBucket>;
+  byFailureKind: Record<string, number>;
+  byCode: Record<string, number>;
 }
 
 /** 一轮"工具 Schema 占上下文"的观测量（S2-6 ②） */
@@ -126,6 +162,22 @@ const _durationHistograms = new Map<string, HistogramMetric>();
 const _inputBytesHistograms = new Map<string, HistogramMetric>();
 /** 按 tool 懒建的入参估算 tokens 直方图缓存 */
 const _inputTokensHistograms = new Map<string, HistogramMetric>();
+
+const _abortedCounters = new Map<string, CounterMetric>();
+const _pendingApprovalCounters = new Map<string, CounterMetric>();
+const _failureCounters = new Map<string, CounterMetric>();
+
+const _diagnostics: ToolInvocationDiagnosticsSnapshot = {
+  total: 0,
+  success: 0,
+  toolErrors: 0,
+  aborted: 0,
+  timeout: 0,
+  pendingApproval: 0,
+  byTool: {},
+  byFailureKind: {},
+  byCode: {},
+};
 
 let _schemaTokensHistogram: HistogramMetric | undefined;
 let _entropyGauge: GaugeMetric | undefined;
@@ -205,7 +257,56 @@ function inputTokensHistogram(toolName: string): HistogramMetric {
  * 误调用率 = `tools.invocation.total{tool,result=error}` / 同 tool 的 total 之和（派生，无需额外分类）。
  */
 export function recordToolInvocation(m: ToolInvocationMetric): void {
-  invocationCounter(m.toolName, m.success).inc();
+  const status: ToolInvocationStatus =
+    m.status ?? (m.success ? 'success' : 'error');
+  const isPending = status === 'pending_approval';
+  const isAborted = status === 'aborted';
+  // 既有 ok/error 口径保留；aborted/pending_approval 单列，不污染错误率（#2713）。
+  if (!isPending && !isAborted) {
+    invocationCounter(m.toolName, status === 'success').inc();
+  }
+  if (isAborted) {
+    let counter = _abortedCounters.get(m.toolName);
+    if (!counter) {
+      counter = getMetricsService().createCounter({
+        name: 'tools.invocation.aborted.total',
+        description: `工具调用 aborted 总数（${m.toolName}）`,
+        labels: { module: 'tools', tool: m.toolName },
+      });
+      _abortedCounters.set(m.toolName, counter);
+    }
+    counter.inc();
+  }
+  if (isPending) {
+    let counter = _pendingApprovalCounters.get(m.toolName);
+    if (!counter) {
+      counter = getMetricsService().createCounter({
+        name: 'tools.invocation.pending_approval.total',
+        description: `工具调用待审批总数（${m.toolName}）`,
+        labels: { module: 'tools', tool: m.toolName },
+      });
+      _pendingApprovalCounters.set(m.toolName, counter);
+    }
+    counter.inc();
+  }
+  if (status === 'error') {
+    const failureKind = m.failureKind ?? 'tool_error';
+    const key = `${m.toolName}:${failureKind}`;
+    let counter = _failureCounters.get(key);
+    if (!counter) {
+      counter = getMetricsService().createCounter({
+        name: 'tools.invocation.errors.total',
+        description: `工具错误分类总数（${m.toolName}/${failureKind}）`,
+        labels: {
+          module: 'tools',
+          tool: m.toolName,
+          failure_kind: failureKind,
+        },
+      });
+      _failureCounters.set(key, counter);
+    }
+    counter.inc();
+  }
   durationHistogram(m.toolName).observe(m.durationMs);
   if (m.inputBytes !== undefined) {
     inputBytesHistogram(m.toolName).observe(m.inputBytes);
@@ -213,6 +314,62 @@ export function recordToolInvocation(m: ToolInvocationMetric): void {
   if (m.estimatedTokens !== undefined) {
     inputTokensHistogram(m.toolName).observe(m.estimatedTokens);
   }
+
+  _diagnostics.total += 1;
+  const bucket = (_diagnostics.byTool[m.toolName] ??= {
+    total: 0,
+    success: 0,
+    errors: 0,
+    aborted: 0,
+    timeout: 0,
+    pendingApproval: 0,
+    durationMs: 0,
+  });
+  bucket.total += 1;
+  bucket.durationMs += m.durationMs;
+  if (status === 'success') {
+    _diagnostics.success += 1;
+    bucket.success += 1;
+  } else if (status === 'aborted') {
+    _diagnostics.aborted += 1;
+    bucket.aborted += 1;
+  } else if (status === 'timeout') {
+    _diagnostics.timeout += 1;
+    bucket.timeout += 1;
+  } else if (status === 'pending_approval') {
+    _diagnostics.pendingApproval += 1;
+    bucket.pendingApproval += 1;
+  } else {
+    _diagnostics.toolErrors += 1;
+    bucket.errors += 1;
+  }
+  if (m.failureKind) {
+    _diagnostics.byFailureKind[m.failureKind] =
+      (_diagnostics.byFailureKind[m.failureKind] ?? 0) + 1;
+  }
+  if (m.code) {
+    _diagnostics.byCode[m.code] = (_diagnostics.byCode[m.code] ?? 0) + 1;
+  }
+}
+
+/** 可查询的工具调用诊断快照（按 tool / failureKind / code 维度；#2713） */
+export function getToolInvocationDiagnosticsSnapshot(): ToolInvocationDiagnosticsSnapshot {
+  return {
+    total: _diagnostics.total,
+    success: _diagnostics.success,
+    toolErrors: _diagnostics.toolErrors,
+    aborted: _diagnostics.aborted,
+    timeout: _diagnostics.timeout,
+    pendingApproval: _diagnostics.pendingApproval,
+    byTool: Object.fromEntries(
+      Object.entries(_diagnostics.byTool).map(([key, value]) => [
+        key,
+        { ...value },
+      ])
+    ),
+    byFailureKind: { ..._diagnostics.byFailureKind },
+    byCode: { ..._diagnostics.byCode },
+  };
 }
 
 /**
@@ -275,6 +432,18 @@ export function resetToolMetricsForTest(): void {
   _durationHistograms.clear();
   _inputBytesHistograms.clear();
   _inputTokensHistograms.clear();
+  _abortedCounters.clear();
+  _pendingApprovalCounters.clear();
+  _failureCounters.clear();
+  _diagnostics.total = 0;
+  _diagnostics.success = 0;
+  _diagnostics.toolErrors = 0;
+  _diagnostics.aborted = 0;
+  _diagnostics.timeout = 0;
+  _diagnostics.pendingApproval = 0;
+  _diagnostics.byTool = {};
+  _diagnostics.byFailureKind = {};
+  _diagnostics.byCode = {};
   _schemaTokensHistogram = undefined;
   _entropyGauge = undefined;
   // counter/histogram 会在下次记录时**重建并覆盖**同名条目（值归零）；gauge 不重建就仍留旧值

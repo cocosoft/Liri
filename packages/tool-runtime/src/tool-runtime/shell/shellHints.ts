@@ -149,6 +149,22 @@ export function buildWrongShellHint(
       return makeWrongShell(shell, trimmed, posixToken, 'posix');
     }
   }
+  if (shell === 'powershell' || shell === 'pwsh') {
+    const posixToken = findPosixOnCmdToken(trimmed);
+    if (posixToken) {
+      const equivalent =
+        POSIX_ON_CMD_EQUIVALENTS[posixToken] ?? 'PowerShell 等价 cmdlet';
+      return {
+        allowed: false,
+        failureKind: 'tool_error',
+        code: 'wrong_shell',
+        replacementTool: 'file_read',
+        message:
+          `当前 shell 是 ${shellDisplayName(shell)}，不支持 POSIX 命令「${posixToken}」。` +
+          `请使用 PowerShell 等价写法（${equivalent}），或改用 file_read/grep/glob 工具。`,
+      };
+    }
+  }
   return { allowed: true, failureKind: 'success', code: 'ok', message: '' };
 }
 

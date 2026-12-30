@@ -252,6 +252,33 @@ export async function handleMonitorMetrics(
 }
 
 /**
+ * GET /v1/monitor/tool-metrics（兼容 /v1/metrics/tools）— 工具失败率/分类集中指标（#2713）
+ */
+export async function handleToolMetrics(
+  _ctx: HandlerCtx,
+  _req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const { getToolInvocationDiagnosticsSnapshot } =
+      await import('@modules/tools');
+    const snapshot = getToolInvocationDiagnosticsSnapshot();
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(snapshot));
+  } catch (error) {
+    await handleError(error, {
+      module: 'infra:handler:monitoring',
+      action: 'tool_metrics',
+    });
+    sendApiError(res, {
+      status: 500,
+      code: 'internal_error',
+      message: '获取工具指标失败',
+    });
+  }
+}
+
+/**
  * GET /v1/monitor/alerts — 告警列表
  */
 export async function handleMonitorAlerts(

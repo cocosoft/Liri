@@ -8,6 +8,7 @@
  * 构建失败先产 error status chunk 再抛错（chunk 顺序不变量）。
  */
 import { describe, expect, it } from 'bun:test';
+import { addLogHandler } from '@openliri/infra/monitoring';
 import { buildStreamApiMessages } from '../../../src/chat/orchestrator/streamMessageApiMessagesBuild';
 import type { ChatStreamChunk } from '../../../src/runtime/api/CoreAPI';
 import type { Message } from '@modules/session/types/message';
@@ -62,6 +63,41 @@ describe('buildStreamApiMessages', () => {
       { role: 'user', content: 'q' },
       { role: 'assistant', content: 'a1\na2' },
     ]);
+  });
+
+  it('#2743 同一会话重复清洗同一污染历史 ⇒ 仅首轮 warn + 留痕，后续轮不刷屏', async () => {
+    const logs: Array<{ message?: unknown }> = [];
+    const remove = addLogHandler((entry) => {
+      logs.push(entry as { message?: unknown });
+    });
+    let sanitizedCallbacks = 0;
+    const polluted = [
+      { role: 'user', content: 'q' },
+      { role: 'assistant', content: 'a1' },
+      { role: 'assistant', content: 'a2' },
+    ];
+    try {
+      for (let i = 0; i < 2; i++) {
+        await collect(
+          buildStreamApiMessages({
+            sessionId: 's2743-dedupe',
+            messages: NO_MESSAGES,
+            preCompacted: true,
+            maxContextTokens: 64_000,
+            buildApiMessages: async () => polluted,
+            onSanitized: () => {
+              sanitizedCallbacks++;
+            },
+          })
+        );
+      }
+      expect(
+        logs.filter((entry) => entry.message === 'compaction:历史污染清洗（发送前防御）')
+      ).toHaveLength(1);
+      expect(sanitizedCallbacks).toBe(1);
+    } finally {
+      remove();
+    }
   });
 
   it('构建失败 ⇒ 先产 error status chunk，再抛错', async () => {

@@ -178,6 +178,7 @@ export default function WorkbenchDirectoryPage() {
   >([]);
   const [extensionDiagnostics, setExtensionDiagnostics] =
     useState<ExtensionDiagnosticsSnapshot | null>(null);
+  const [catalogSizes, setCatalogSizes] = useState<Record<string, number>>({});
 
   const refreshInstalledExtensions = useCallback(async (): Promise<void> => {
     try {
@@ -265,6 +266,32 @@ export default function WorkbenchDirectoryPage() {
 
   useEffect(() => {
     let cancelled = false;
+    void fetch("/v1/extensions/official")
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            catalog?: Array<{ id?: unknown; sizeBytes?: unknown }>;
+          } | null,
+        ) => {
+          if (cancelled || !Array.isArray(data?.catalog)) return;
+          const sizes: Record<string, number> = {};
+          for (const item of data.catalog) {
+            if (
+              typeof item.id === "string" &&
+              typeof item.sizeBytes === "number"
+            ) {
+              sizes[item.id] = item.sizeBytes;
+            }
+          }
+          setCatalogSizes(sizes);
+        },
+      )
+      .catch((err) => {
+        logger.warn("官方扩展目录读取失败（按空处理）", {
+          error: String(err),
+        });
+      });
     void fetch("/v1/extensions/diagnostics")
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { diagnostics?: ExtensionDiagnosticsSnapshot } | null) => {
@@ -439,6 +466,7 @@ export default function WorkbenchDirectoryPage() {
         />
         <OfficialPacksPanel
           installedIds={installedExtensions.map((extension) => extension.id)}
+          catalogSizes={catalogSizes}
           onOpenMarket={() => navigate("/market/plugins")}
           onInstall={installOfficialPack}
         />

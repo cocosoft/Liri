@@ -15,6 +15,7 @@ import {
   handleHostBridgeRequest,
 } from "@/extension/hostBridgeHost";
 import { buildArtifactContextMessage } from "@/extension/artifactContext";
+import { buildHotkeyTriggerMessage } from "@/extension/hotkeyEvent";
 import { useRootStore } from "@/stores/root-store";
 
 interface AppInfoExtension {
@@ -68,6 +69,28 @@ export default function ExtensionPage() {
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [extension, currentSessionId]);
+
+  useEffect(() => {
+    if (!extension) return;
+    const onHotkey = (event: Event): void => {
+      const detail = (
+        event as CustomEvent<{ extensionId?: unknown; accelerator?: unknown }>
+      ).detail;
+      if (
+        typeof detail?.extensionId !== "string" ||
+        detail.extensionId !== extension.id
+      ) {
+        return;
+      }
+      const message = buildHotkeyTriggerMessage(detail.accelerator);
+      if (message) {
+        iframeRef.current?.contentWindow?.postMessage(message, "*");
+      }
+    };
+    window.addEventListener("liri:extension-hotkey-trigger", onHotkey);
+    return () =>
+      window.removeEventListener("liri:extension-hotkey-trigger", onHotkey);
+  }, [extension]);
 
   useEffect(() => {
     let cancelled = false;

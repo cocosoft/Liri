@@ -518,8 +518,19 @@ export class ImageProcessor {
   /** 获取图片的 Base64 编码 */
   toBase64(filePath: string): string {
     const buffer = fs.readFileSync(filePath);
-    const ext = path.extname(filePath).slice(1);
-    return `data:image/${ext};base64,${buffer.toString('base64')}`;
+    // #2306：规范化扩展名与 MIME 映射，未知类型不伪装成 image/<ext>
+    const ext = path.extname(filePath).slice(1).toLowerCase();
+    const mimeMap: Record<string, string> = {
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      png: 'image/png',
+      webp: 'image/webp',
+      gif: 'image/gif',
+      bmp: 'image/bmp',
+      svg: 'image/svg+xml',
+    };
+    const mimeType = mimeMap[ext] ?? 'application/octet-stream';
+    return `data:${mimeType};base64,${buffer.toString('base64')}`;
   }
 
   /** 检查是否支持该格式 */

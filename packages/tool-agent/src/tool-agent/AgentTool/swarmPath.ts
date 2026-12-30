@@ -312,8 +312,10 @@ export function buildSwarmExecutor(
         ? taskAllowedTools
         : undefined;
     if (!taskAllowed) return batchAllowed;
+    // #2398：工具名交集比较大小写不敏感
+    const taskAllowedLower = new Set(taskAllowed.map((n) => n.toLowerCase()));
     return batchAllowed
-      ? batchAllowed.filter((name) => taskAllowed.includes(name))
+      ? batchAllowed.filter((name) => taskAllowedLower.has(name.toLowerCase()))
       : taskAllowed;
   };
 

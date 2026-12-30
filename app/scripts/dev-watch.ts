@@ -35,7 +35,7 @@
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { watch, type FSWatcher } from 'node:fs';
+import { existsSync, watch, type FSWatcher } from 'node:fs';
 
 import { shouldRestartForWatchPath } from './dev-watch-policy.js';
 
@@ -51,8 +51,9 @@ const DEBOUNCE_MS = readPositiveInt('LIRI_DEV_WATCH_DEBOUNCE_MS', 500);
 /** 运行时会加载的源码根（`packages/<pkg>/src` 在 packages 下） */
 const WATCH_ROOTS = [
   join(REPO_ROOT, 'app', 'src'),
+  join(REPO_ROOT, 'app', 'config'),
   join(REPO_ROOT, 'packages'),
-];
+].filter((root) => existsSync(root));
 
 function readPositiveInt(name: string, fallback: number): number {
   const raw = process.env[name];
@@ -89,6 +90,9 @@ let pendingRestart = false;
 /** 父进程正在退出（信号转发），不得再拉起新实例 */
 let stopping = false;
 
+let crashRestarts = 0;
+const MAX_CRASH_RESTARTS = 3;
+
 function spawnChild(extraFlags: string[] = []): ChildProcess {
   const args = [...bunFlags, ...extraFlags, APP_ENTRY, ...appArgs];
   const proc = spawn('bun', args, {
@@ -103,7 +107,19 @@ function spawnChild(extraFlags: string[] = []): ChildProcess {
   proc.on('exit', (code, signal) => {
     // 自管重启 / 主动停止期间的退出由对应流程处理
     if (restarting || stopping) return;
-    // 应用自身退出（崩溃 / 用户 Ctrl+C 已转发）⇒ 父进程跟随退出
+    const abnormal = code !== 0 && !signal;
+    if (abnormal && crashRestarts < MAX_CRASH_RESTARTS) {
+      crashRestarts += 1;
+      const delay = 500 * crashRestarts;
+      console.warn(
+        `[dev-watch] 子进程异常退出 code=${code}，${delay}ms 后自动拉起（${crashRestarts}/${MAX_CRASH_RESTARTS}）`
+      );
+      setTimeout(() => {
+        if (!stopping && !restarting) child = spawnChild(extraFlags);
+      }, delay);
+      return;
+    }
+    // 应用自身正常退出（或崩溃超过阈值）⇒ 父进程跟随退出
     process.exit(signal ? 0 : (code ?? 0));
   });
   return proc;

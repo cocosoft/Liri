@@ -6,7 +6,7 @@
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
-    "beforeDevCommand": "powershell -Command \"Start-Process -FilePath 'bun' -ArgumentList 'run','../../app/src/main.ts' -WindowStyle Hidden; npm run dev\"",
+    "beforeDevCommand": "bun run ../../app/scripts/tauri-dev.ts",
     "beforeBuildCommand": "npm run build"
   },
   "app": {

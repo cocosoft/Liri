@@ -127,9 +127,21 @@ export class MemoryWatcher {
   private async scanInitialFiles(): Promise<void> {
     try {
       const entries = await this.walkDir(this.config.memoryDir);
-      const mdFiles = entries.filter(
-        (f) => f.endsWith('.md') && !this.shouldIgnore(f)
-      );
+      const allMdFiles = entries
+        .filter((f) => f.endsWith('.md') && !this.shouldIgnore(f))
+        .sort();
+      const maxFiles =
+        Number.isFinite(this.config.maxMemoryFiles) &&
+        this.config.maxMemoryFiles >= 1
+          ? Math.floor(this.config.maxMemoryFiles)
+          : 200;
+      const mdFiles = allMdFiles.slice(0, maxFiles);
+      if (allMdFiles.length > maxFiles) {
+        logger.warn('MemoryWatcher 初始扫描文件数超过 maxMemoryFiles，已截断', {
+          total: allMdFiles.length,
+          maxMemoryFiles: maxFiles,
+        });
+      }
 
       for (const relativePath of mdFiles) {
         const filePath = join(this.config.memoryDir, relativePath);
@@ -202,9 +214,21 @@ export class MemoryWatcher {
   private async pollForChanges(): Promise<void> {
     try {
       const entries = await this.walkDir(this.config.memoryDir);
-      const mdFiles = entries.filter(
-        (f) => f.endsWith('.md') && !this.shouldIgnore(f)
-      );
+      const allMdFiles = entries
+        .filter((f) => f.endsWith('.md') && !this.shouldIgnore(f))
+        .sort();
+      const maxFiles =
+        Number.isFinite(this.config.maxMemoryFiles) &&
+        this.config.maxMemoryFiles >= 1
+          ? Math.floor(this.config.maxMemoryFiles)
+          : 200;
+      const mdFiles = allMdFiles.slice(0, maxFiles);
+      if (allMdFiles.length > maxFiles) {
+        logger.warn('MemoryWatcher 轮询文件数超过 maxMemoryFiles，已截断', {
+          total: allMdFiles.length,
+          maxMemoryFiles: maxFiles,
+        });
+      }
 
       const currentFiles = new Map<string, number>();
 

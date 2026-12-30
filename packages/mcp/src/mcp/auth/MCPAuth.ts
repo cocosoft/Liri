@@ -186,6 +186,13 @@ export class MCPAuthManager {
       ...(serverKey ? { serverKey } : {}),
     };
 
+    // #2103：states Map 有界，超过上限淘汰最早条目防止内存无限增长
+    const MAX_OAUTH_STATES = 1000;
+    while (this.states.size >= MAX_OAUTH_STATES) {
+      const oldestState = this.states.keys().next().value;
+      if (oldestState === undefined) break;
+      this.states.delete(oldestState);
+    }
     this.states.set(state, oauthState);
 
     const params = new URLSearchParams({

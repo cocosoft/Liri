@@ -6,7 +6,7 @@
  */
 
 import { readFile, writeFile, mkdir } from 'fs/promises';
-import { dirname, join, relative, normalize } from 'path';
+import { basename, dirname, join, relative, normalize, resolve } from 'path';
 import { existsSync } from 'fs';
 import { resolveGitDir } from './GitFilesystem';
 import { readUtilEnv } from '../envAccess';
@@ -153,12 +153,29 @@ function matchesIgnoreRule(
   const { pattern, negation, anchored } = rule;
   const cleanPattern = negation ? pattern.slice(1) : pattern;
 
+  // issue #1957：非锚定模式同样需要通配符转换（*.log 等），并匹配任意父目录
   const regex = anchored
     ? patternToRegex(cleanPattern)
-    : new RegExp(
-        `(^|/)${cleanPattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
-      );
-  return regex.test(relPath);
+    : new RegExp(`(^|/)${patternToRegex(cleanPattern).source.slice(1, -1)}$`);
+  if (regex.test(relPath)) return true;
+  if (!anchored) {
+    const parts = relPath.split('/');
+    for (let i = 1; i < parts.length; i++) {
+      if (regex.test(parts.slice(0, i).join('/'))) return true;
+    }
+  }
+  return false;
+}
+
+/** 寻找包含 .git（目录或 gitfile）的工作树根目录 */
+function findWorktreeRoot(start: string): string | null {
+  let current = normalize(resolve(start));
+  for (;;) {
+    if (existsSync(join(current, '.git'))) return current;
+    const parent = dirname(current);
+    if (parent === current) return null;
+    current = parent;
+  }
 }
 
 export function isPathIgnored(
@@ -185,34 +202,38 @@ export async function loadAllGitignoreRules(
   const { rules: globalRules } = await parseGitignoreFile(globalPath, null);
   allRules.push(...globalRules);
 
-  // Walk up from cwd to git root collecting .gitignore files
+  // issue #1957：解析工作树根（兼容 worktree/submodule 的 .git gitfile）
   const gitDir = await resolveGitDir(cwd);
   if (!gitDir) return allRules;
 
-  // Load .git/info/exclude（规则相对仓库根）
-  const gitRoot = dirname(gitDir);
-  const excludePath = join(gitDir, 'info', 'exclude');
+  const worktreeRoot = findWorktreeRoot(cwd) ?? dirname(gitDir);
+  // linked worktree 的 gitDir 指向 common/.git/worktrees/<name>，info/exclude 在 common 下
+  const commonGitDir =
+    basename(dirname(gitDir)) === 'worktrees'
+      ? dirname(dirname(gitDir))
+      : gitDir;
+  const excludePath = join(commonGitDir, 'info', 'exclude');
   const { rules: excludeRules } = await parseGitignoreFile(
     excludePath,
-    gitRoot
+    worktreeRoot
   );
   allRules.push(...excludeRules);
 
-  // Walk directory tree collecting .gitignore
-  let current = normalize(cwd);
-  while (current.startsWith(gitRoot) && current !== gitRoot) {
-    const ignoreFile = join(current, '.gitignore');
-    const { rules } = await parseGitignoreFile(ignoreFile, current);
-    allRules.push(...rules);
+  // 按优先级从低到高收集 .gitignore：根 → 更深目录（越具体越后匹配覆盖）
+  const dirs: string[] = [];
+  let current = normalize(resolve(cwd));
+  for (;;) {
+    dirs.push(current);
+    if (current === worktreeRoot) break;
     const parent = dirname(current);
     if (parent === current) break;
     current = parent;
   }
-
-  // Root .gitignore
-  const rootIgnore = join(gitRoot, '.gitignore');
-  const { rules: rootRules } = await parseGitignoreFile(rootIgnore, gitRoot);
-  allRules.push(...rootRules);
+  for (const dir of dirs.reverse()) {
+    const ignoreFile = join(dir, '.gitignore');
+    const { rules } = await parseGitignoreFile(ignoreFile, dir);
+    allRules.push(...rules);
+  }
 
   return allRules;
 }

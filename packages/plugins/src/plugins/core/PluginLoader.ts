@@ -325,7 +325,9 @@ export class PluginLoader extends EventEmitter {
         base.type === PluginType.UTILITY ||
         base.type === PluginType.CUSTOM
           ? (base.type as PluginType)
-          : PluginType.TOOL,
+          : base.type === 'python'
+            ? ('python' as unknown as PluginType)
+            : PluginType.TOOL,
       main: typeof base.main === 'string' ? base.main : undefined,
       entryPoint,
       tags,
@@ -450,6 +452,7 @@ export class PluginLoader extends EventEmitter {
     if (plugin.state === PluginState.FAILED) {
       plugin.error = undefined;
     }
+    const stateBeforeGates = plugin.state;
 
     // ── 清单必须在**闸门之前**读 ──
     // P0/P2 两道闸判的是"本次要加载的那份清单"：磁盘上的 plugin.json 可能在发现之后被改动，
@@ -466,6 +469,29 @@ export class PluginLoader extends EventEmitter {
         success: false,
         error: plugin.error,
       };
+    }
+    // issue #2300：重读磁盘清单后必须重新校验（entryPoint 目录边界/id 等），
+    // 防止发现期后篡改 plugin.json 绕过加载前校验
+    const reloadedValidation = await this.validatePlugin(manifest, plugin.path);
+    if (!reloadedValidation.valid) {
+      const validationError = `插件清单校验失败: ${reloadedValidation.errors.join('; ')}`;
+      plugin.state = PluginState.FAILED;
+      plugin.error = validationError;
+      if (plugin.stats) plugin.stats.errorCount++;
+      this.emitPluginEvent(PluginEventType.ERROR, pluginId, {
+        error: validationError,
+      });
+      return { success: false, error: validationError };
+    }
+    if (manifest.id !== plugin.id) {
+      const mismatchError = `插件清单 id 与加载目标不一致: ${manifest.id} !== ${plugin.id}`;
+      plugin.state = PluginState.FAILED;
+      plugin.error = mismatchError;
+      if (plugin.stats) plugin.stats.errorCount++;
+      this.emitPluginEvent(PluginEventType.ERROR, pluginId, {
+        error: mismatchError,
+      });
+      return { success: false, error: mismatchError };
     }
     // #2303：使用最新 manifest 完整替换，已删除字段不再从旧缓存残留
     plugin.manifest = manifest as unknown as NonNullable<
@@ -484,8 +510,8 @@ export class PluginLoader extends EventEmitter {
         reason: trust.reason,
       });
       const trustError = `插件「${plugin.id}」属第三方代码，默认不在主进程内加载。${PLUGIN_TRUST_REMEDY}`;
-      // issue #2107：拒绝分支也写入插件错误/失败状态，重试前错误不丢失
-      plugin.state = PluginState.FAILED;
+      // issue #2107：拒绝分支写入错误原因（保持既有状态约定，重试前错误不丢失）
+      plugin.state = stateBeforeGates;
       plugin.error = trustError;
       this.emitPluginEvent(PluginEventType.ERROR, pluginId, {
         error: trustError,
@@ -512,7 +538,7 @@ export class PluginLoader extends EventEmitter {
         }
       );
       const capabilityError = `插件「${plugin.id}」能力校验未通过：${describeCapabilityDenial(capability)}`;
-      plugin.state = PluginState.FAILED;
+      plugin.state = stateBeforeGates;
       plugin.error = capabilityError;
       this.emitPluginEvent(PluginEventType.ERROR, pluginId, {
         error: capabilityError,
@@ -533,7 +559,7 @@ export class PluginLoader extends EventEmitter {
         }
       );
       const signatureError = `插件「${plugin.id}」签名校验未通过：${signature.reason ?? '未知原因'}`;
-      plugin.state = PluginState.FAILED;
+      plugin.state = stateBeforeGates;
       plugin.error = signatureError;
       this.emitPluginEvent(PluginEventType.ERROR, pluginId, {
         error: signatureError,

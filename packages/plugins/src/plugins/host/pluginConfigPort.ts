@@ -26,6 +26,8 @@ export interface PluginConfigWriteResult {
 export interface PluginConfigPort {
   /** 读该插件的**全量**配置（已合并 schema 默认值；无配置 ⇒ `{}`） */
   read(pluginId: string): Record<string, unknown>;
+  /** issue #2269：读用户显式存储的配置（未合并 schema 默认值） */
+  readStored?(pluginId: string): Record<string, unknown>;
   /** 写一条（宿主校验 + 落盘；不做部分成功的"猜"） */
   write(pluginId: string, key: string, value: unknown): PluginConfigWriteResult;
 }
@@ -58,6 +60,9 @@ export function pluginConfigPortFromManager(
       const stored = manager.getConfig(pluginId);
       const schema = schemaProvider?.(pluginId);
       return schema ? mergeWithDefaults(schema, stored) : { ...stored };
+    },
+    readStored(pluginId) {
+      return { ...manager.getConfig(pluginId) };
     },
     write(pluginId, key, value) {
       const schema = schemaProvider?.(pluginId);

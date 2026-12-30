@@ -61,7 +61,8 @@ export function migrateLegacyPythonConfig(input: {
     };
   }
 
-  const current = port.read(pluginId);
+  // issue #2269：仅把用户显式写入的键视为“已存在”，不能用合并默认值后的 read
+  const current = port.readStored?.(pluginId) ?? port.read(pluginId);
   const importedKeys: string[] = [];
   for (const [key, value] of Object.entries(legacy)) {
     if (key in current) continue;

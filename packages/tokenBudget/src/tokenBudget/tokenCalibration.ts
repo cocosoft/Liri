@@ -153,6 +153,17 @@ export function applyUsageSample(
 
   const overhead = host.overheadTokens();
   const baseline = host.baselineInputTokens();
+  // issue #2640：overhead 尚未就绪（0/NaN）时无法校准，直接跳过不产生越界 warn
+  if (!Number.isFinite(overhead) || overhead <= 0) {
+    state.missingBaseline++;
+    logger.debug('unified:overhead 未就绪，跳过本轮校准', {
+      inputTokens: input,
+      outputTokens: output,
+      overheadTokens: overhead,
+      missingBaseline: state.missingBaseline,
+    });
+    return;
+  }
   const correctedInput = input - overhead;
   if (baseline <= 0 || correctedInput <= 0) {
     state.missingBaseline++;

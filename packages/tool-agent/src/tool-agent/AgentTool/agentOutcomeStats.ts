@@ -35,7 +35,7 @@ export interface AgentOutcomeSignal {
 
 /** 每个分桶保留的最近样本数（与 `TaskOutcomeLedger` 默认窗口一致） */
 export const DEFAULT_AGENT_OUTCOME_WINDOW = 20;
-/** 分桶上限（LRU：超出后淘汰最早建立的桶，防长跑内存增长） */
+/** 分桶上限（LRU：超出后淘汰最久未访问的桶，防长跑内存增长） */
 export const DEFAULT_AGENT_OUTCOME_MAX_KEYS = 200;
 
 /** 分桶键：`agentId \u0000 taskKind`（避免两字段拼接歧义） */
@@ -51,7 +51,7 @@ function bucketKey(agentId: string, taskKind: string): string {
 export class AgentOutcomeLedger {
   private readonly windowSize: number;
   private readonly maxKeys: number;
-  /** 键 → 最近 N 条样本（Map 插入序即 LRU 依据） */
+  /** 键 → 最近 N 条样本（Map 插入序即 LRU 依据；访问时先删后插以 move-to-end） */
   private readonly buckets = new Map<string, AgentOutcomeSample[]>();
 
   constructor(
@@ -87,14 +87,20 @@ export class AgentOutcomeLedger {
     if (list.length > this.windowSize) {
       list.splice(0, list.length - this.windowSize);
     }
+    // issue #2582：对已存在 key 重新 set 不改变 Map 插入序 ⇒ 先删后插刷新为最近使用
+    if (this.buckets.has(key)) this.buckets.delete(key);
     this.buckets.set(key, list);
     this.evictIfNeeded();
   }
 
   /** 某分桶的信号；**无样本 ⇒ `undefined`**（调用方不得据此打分） */
   signal(agentId: string, taskKind: string): AgentOutcomeSignal | undefined {
-    const list = this.buckets.get(bucketKey(agentId, taskKind));
+    const key = bucketKey(agentId, taskKind);
+    const list = this.buckets.get(key);
     if (!list || list.length === 0) return undefined;
+    // 读取也视为一次访问，刷新为最近使用（真 LRU）
+    this.buckets.delete(key);
+    this.buckets.set(key, list);
     const successes = list.filter((s) => s.success).length;
     return {
       sampleCount: list.length,
@@ -111,7 +117,7 @@ export class AgentOutcomeLedger {
     this.buckets.clear();
   }
 
-  /** LRU：超出上限时淘汰**最早建立**的桶（Map 首项） */
+  /** LRU：超出上限时淘汰**最久未访问**的桶（Map 首项） */
   private evictIfNeeded(): void {
     while (this.buckets.size > this.maxKeys) {
       const oldest = this.buckets.keys().next().value;

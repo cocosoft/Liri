@@ -40,6 +40,7 @@ export interface AgentControlBackend {
     context: ToolUseContext
   ): Promise<{
     success?: boolean;
+    status?: ToolExecutionStatus | string;
     error?: string;
     metadata?: Record<string, unknown>;
     executionId?: string;
@@ -775,15 +776,30 @@ export function createAgentControlTools(
         rawType && loweredType !== 'fork' && loweredType !== 'custom'
           ? rawType
           : undefined;
+      // issue #2606：AgentTool 校验 description.length <= 100，历史 name 过长时
+      // 拼接后的描述会超限导致续跑必然校验失败 ⇒ 按 100 字符预算截断。
+      const rawDescription = `resume ${row.name ?? agentId}`;
+      const description =
+        rawDescription.length > 100
+          ? rawDescription.slice(0, 100)
+          : rawDescription;
       const result = await backend.execute(
         {
-          description: `resume ${row.name ?? agentId}`,
+          description,
           prompt,
           ...(resumeType ? { subagent_type: resumeType } : {}),
         },
         context as ToolUseContext
       );
-      if (result.success === false) {
+      // issue #2605：生产 AgentTool 失败结果只带 status=FAILURE（无 success 字段），
+      // 仅判 success===false 会把失败当成功 ⇒ 同时识别 status 与仅 error 结果。
+      const failed =
+        result.success === false ||
+        result.status === ToolExecutionStatus.FAILURE ||
+        (result.success !== true &&
+          typeof result.error === 'string' &&
+          result.error.trim().length > 0);
+      if (failed) {
         return fail(
           'resume_agent',
           result.error ?? '恢复执行失败',

@@ -111,7 +111,7 @@ export class JsonlVectorStore implements IVectorStore {
 
   async clear(): Promise<void> {
     // #1973：清空内存并重写为空索引文件，保证重启/重新加载后旧数据不复活；
-    // replaceAll([]) 不写 meta，保留调用方元数据（接口语义：不删除元数据）。
+    // #2553：replaceAll([]) 同步把 meta 的 dim 更新为 0，避免残留旧维度。
     await this.store.replaceAll([]);
   }
 

@@ -366,7 +366,7 @@ export async function runProjectWorktreeAction(
         message: '工作树环境配置不存在',
       };
     }
-    if (!config.actions || !(action in config.actions)) {
+    if (!config.actions || !Object.hasOwn(config.actions, action)) {
       return {
         ok: false,
         ran: false,

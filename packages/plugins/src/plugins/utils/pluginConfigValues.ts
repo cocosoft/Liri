@@ -74,6 +74,53 @@ export function extractPluginConfigSchema(
     if (typeof entry.type !== 'string' || !CONFIG_ITEM_TYPES.has(entry.type)) {
       return undefined;
     }
+    // #2324：校验嵌套字段形状，畸形 schema 返回 undefined 不污染配置接口/前端
+    if (entry.description !== undefined && typeof entry.description !== 'string') {
+      return undefined;
+    }
+    if (entry.required !== undefined && typeof entry.required !== 'boolean') {
+      return undefined;
+    }
+    if (entry.options !== undefined) {
+      if (
+        !Array.isArray(entry.options) ||
+        entry.options.some(
+          (opt) =>
+            !opt ||
+            typeof opt !== 'object' ||
+            Array.isArray(opt) ||
+            typeof (opt as Record<string, unknown>).value !== 'string' ||
+            typeof (opt as Record<string, unknown>).label !== 'string'
+        )
+      ) {
+        return undefined;
+      }
+    }
+    if (entry.validation !== undefined) {
+      const validation = entry.validation;
+      if (
+        !validation ||
+        typeof validation !== 'object' ||
+        Array.isArray(validation)
+      ) {
+        return undefined;
+      }
+      const v = validation as Record<string, unknown>;
+      if (v.pattern !== undefined && typeof v.pattern !== 'string') {
+        return undefined;
+      }
+      if (v.message !== undefined && typeof v.message !== 'string') {
+        return undefined;
+      }
+      for (const numKey of ['min', 'max', 'minLength', 'maxLength']) {
+        if (
+          v[numKey] !== undefined &&
+          (typeof v[numKey] !== 'number' || !Number.isFinite(v[numKey]))
+        ) {
+          return undefined;
+        }
+      }
+    }
   }
   return raw as PluginConfigSchema;
 }

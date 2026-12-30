@@ -686,7 +686,8 @@ export const createSessionSlice: StateCreator<
       if (
         !switching &&
         resolvedCurrentId &&
-        !pageHasMore &&
+        // #2453：后端 current 已为 null（跨窗口删除）时即使还有后续页也回退到有效会话
+        (currentSession === null || !pageHasMore) &&
         !sessions.some((s) => s.id === resolvedCurrentId) &&
         // A1 临时对话：当前为临时会话时不做幽灵回退（临时会话本就不在列表）
         resolvedCurrentId !== (tempSession?.id ?? null)

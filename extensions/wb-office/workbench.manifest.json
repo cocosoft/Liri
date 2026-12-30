@@ -1,0 +1,31 @@
+{
+  "manifestVersion": 1,
+  "id": "openliri.wb-office",
+  "name": "办公套件",
+  "version": "1.0.0",
+  "moduleId": "ext.openliri.wb-office",
+  "workbench": {
+    "group": "modules",
+    "nav": {
+      "label": { "default": "办公套件", "zh": "办公套件", "en": "Office" },
+      "description": {
+        "default": "Office document workspace shell",
+        "zh": "办公文档工作台入口",
+        "en": "Office document workspace shell"
+      },
+      "icon": "office",
+      "order": 50
+    },
+    "ui": {
+      "mode": "iframe",
+      "entry": "/ui/index.html",
+      "apiVersion": 1
+    }
+  },
+  "capabilities": ["workbench.ui", "tools", "mcp.client"],
+  "permissions": [],
+  "integrity": {
+    "signature": "official-wb-office-1.0.0",
+    "publisher": "openliri"
+  }
+}

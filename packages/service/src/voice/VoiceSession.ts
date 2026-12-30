@@ -369,6 +369,15 @@ export class VoiceSession {
         }
       )();
 
+      // issue #2093：connect 期间断开/清理后不得继续置 connected 或访问空 adapter
+      if (this._state === 'disconnected' || !this.adapter) {
+        this.logger.info('会话配置 · 连接期间已断开，忽略完成态', {
+          sessionId: this.id,
+        });
+        this.disconnectAdapter();
+        return;
+      }
+
       this.setState('connected');
       this.logger.info('会话配置 · 成功', {
         sessionId: this.id,
@@ -463,6 +472,8 @@ export class VoiceSession {
     if (event.type === 'session.ended' && this._state === 'disconnected')
       return;
     if (event.type === 'error') {
+      // issue #2116：Provider 错误计入会话 errors（摘要/告警/OTel 同源）
+      this.errors.push(event.message || event.code || 'Provider error');
       this.logger.error('Provider 错误事件', {
         sessionId: this.id,
         code: event.code,
@@ -622,6 +633,9 @@ export class VoiceSession {
     // 幂等：已断开后重复 close()/onClose 不再重复上报/记录
     if (this._state === 'disconnected') return;
 
+    // issue #2089：先确定结束时间，后续 OTel 耗时/清理记忆摘要使用同一时间
+    this._endedAt = Date.now();
+
     // Phase 2-1: 同步 Token 用量到会话系统
     if (this.sessionManager) {
       const totalTokens = this.inputTokens + this.outputTokens;
@@ -664,7 +678,6 @@ export class VoiceSession {
       () => {
         this.logger.info('会话断开', { sessionId: this.id, reason });
         this.setState('disconnected');
-        this._endedAt = Date.now();
 
         this.disconnectAdapter();
         this.clearTimeoutTimer();
@@ -674,6 +687,12 @@ export class VoiceSession {
           summary: reason,
           duration: this._endedAt - this._startedAt,
         });
+        // issue #2082：关闭底层 WebSocket，避免连接泄漏/客户端收不到关闭
+        try {
+          this.connection.close();
+        } catch {
+          // 连接可能已关闭
+        }
       }
     )();
   }

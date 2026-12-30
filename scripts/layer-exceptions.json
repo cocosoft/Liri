@@ -61,6 +61,33 @@
       "plan": "与 Context.ts 内同名 SessionContext 接口字段不同（Context.ts 含 userId/agentName/channelType），归并需先解决同名接口冲突，属预存问题待产品决策",
       "expiresAt": "2026-11-30",
       "owner": "@arch-lead"
+    },
+    {
+      "id": "TNY-002",
+      "ruleId": "R06-009-1",
+      "file": "packages/service/src/session/prunedSessionCleanupPort.ts",
+      "lines": 27,
+      "plan": "service 层推送注入端口（避免 service → app 反向依赖），按端口单文件约定保留；如归并需同步迁移组合根/测试导入",
+      "expiresAt": "2027-06-30",
+      "owner": "@arch-lead"
+    },
+    {
+      "id": "TNY-003",
+      "ruleId": "R06-009-1",
+      "file": "packages/service/src/session/toolResultSessionPort.ts",
+      "lines": 29,
+      "plan": "service 层推送注入端口（issue #290；避免 service → app 反向依赖），按端口单文件约定保留",
+      "expiresAt": "2027-06-30",
+      "owner": "@arch-lead"
+    },
+    {
+      "id": "TNY-004",
+      "ruleId": "R06-009-1",
+      "file": "packages/service/src/session/toolScopePort.ts",
+      "lines": 31,
+      "plan": "service 层推送注入端口（P1 拆包前置；避免 service → app 反向依赖），按端口单文件约定保留",
+      "expiresAt": "2027-06-30",
+      "owner": "@arch-lead"
     }
   ]
 }

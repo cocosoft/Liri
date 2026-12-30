@@ -275,6 +275,9 @@ export const DEFAULT_DISCLOSURE_TOOLS: ReadonlySet<string> = new Set([
   'file_edit',
   'bash',
   'grep',
+  // #2660：glob 为 L0 核心工具且平台提示明确要求“找文件名用 glob”，
+  // 纳入默认披露面避免默认会话必须先 tool_search 才能调用。
+  'glob',
   'agent',
   'todo_write',
   'web_fetch',

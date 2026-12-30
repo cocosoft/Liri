@@ -305,6 +305,7 @@ export async function handleClearAllSessions(
       });
     }
     let clearError: unknown;
+    const deletedIds: string[] = [];
     try {
       await coreAPI.clearAllSessions(moduleType);
     } catch (err) {
@@ -339,9 +340,16 @@ export async function handleClearAllSessions(
         );
         // #2454：清空会话同步清理持久投影缓存（含 __global__ 失效）
         await clearSessionProjectionCache(target.id);
+        deletedIds.push(target.id);
       }
     }
-    if (clearError) throw clearError;
+    if (clearError) {
+      // issue #1986：部分失败时已删除会话仍需广播，避免客户端保留幽灵会话
+      for (const deletedId of deletedIds) {
+        ctx.broadcastEvent('session:deleted', { id: deletedId });
+      }
+      throw clearError;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ success: true }));
     ctx.broadcastEvent('session:cleared', {});

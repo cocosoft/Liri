@@ -78,11 +78,26 @@ export default function SessionTabBar() {
       const state = useSessionTabsStore.getState();
       const closing = state.tabs.find((tab) => tab.sessionId === id);
       if (!closing) return;
-      state.setTabs(state.tabs.filter((tab) => tab.sessionId !== id));
-      if (closing.kind === "sidechat" && closing.parentSessionId) {
-        const sessionStore = useSessionStore.getState();
-        if (sessionStore.currentSession?.id === id) {
+      const remainingTabs = state.tabs.filter((tab) => tab.sessionId !== id);
+      state.setTabs(remainingTabs);
+      const sessionStore = useSessionStore.getState();
+      if (sessionStore.currentSession?.id === id) {
+        // issue #1980：普通会话归档时也必须离开已归档会话；sidechat 回退父会话
+        if (closing.kind === "sidechat" && closing.parentSessionId) {
           void sessionStore.switchSession(closing.parentSessionId);
+        } else if (remainingTabs[0]) {
+          void sessionStore.switchSession(remainingTabs[0].sessionId);
+        } else {
+          void sessionStore.loadSessions().then(() => {
+            const next = useSessionStore.getState();
+            if (next.currentSession?.id !== id) return;
+            const candidate = next.sessions.find(
+              (s) =>
+                s.id !== id &&
+                !(s as unknown as { archivedAt?: unknown }).archivedAt,
+            );
+            if (candidate) void next.switchSession(candidate.id);
+          });
         }
       }
     };

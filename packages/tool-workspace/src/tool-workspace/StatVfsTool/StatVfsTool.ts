@@ -83,7 +83,7 @@ export class StatVfsTool {
           });
           return await failVfs(error);
         } finally {
-          span?.end();
+          getOTelTracing().endSpanSafe(span);
         }
       },
 

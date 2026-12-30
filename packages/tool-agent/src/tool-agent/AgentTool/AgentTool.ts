@@ -1344,6 +1344,8 @@ export class AgentTool implements Tool {
               disallowedTools: descriptor.disallowedTools,
               // issue #833：定义侧白名单随 per-task 描述符下发，worker 工具集据此收窄
               allowedTools: presetAllowedTools,
+              // issue #2397：委派授权随描述符传递（决定可继承池是否含 agent）
+              canDelegate: descriptor.canDelegate === true,
             }
           : { error: descriptor.error }
       );
@@ -1358,7 +1360,7 @@ export class AgentTool implements Tool {
       agentLedgerLifecycle: this.agentLedgerLifecycle,
       agentToolPool: this.agentToolPool,
       engine: this.engine,
-      getInheritableToolPool: () => this.getInheritableToolPool(),
+      getInheritableToolPool: (options) => this.getInheritableToolPool(options),
       resolveSwarmTaskDescriptors: (tasks) =>
         this.resolveSwarmTaskDescriptors(tasks),
       // issue #627：worker 信箱与单代理共用 activeMailboxes，供 followup_task 投递

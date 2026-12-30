@@ -39,7 +39,11 @@ import {
 } from '@openliri/tasks/goal/goalRunBinding';
 import { enqueueIdleContinuation } from '@openliri/tasks/goal/goalIdleContinuation';
 import { takeBatchGoalInstruction } from '@openliri/tasks/goal/GoalEvents';
-import { getUnifiedTokenTracker } from '@modules/tokenBudget';
+import {
+  getUnifiedTokenTracker,
+  subAgentTokenListeners,
+} from '@modules/tokenBudget';
+import { handleError } from '@openliri/infra/error';
 
 import { globalEventBus } from '@openliri/kernel/events/EventBus.js';
 import { getToolAccessPort } from '@openliri/infra/utils/toolContract/toolAccessPort';
@@ -87,6 +91,8 @@ export interface SwarmTaskDescriptor {
    * 与批次级 `allowedTools` 取交集（只收窄不扩权）；缺省/空 ⇒ 不额外限制。
    */
   allowedTools?: string[];
+  /** issue #2397：角色委派授权（决定 worker 可继承池是否包含 agent 工具） */
+  canDelegate?: boolean;
   error?: string;
 }
 
@@ -125,7 +131,10 @@ export interface SwarmPathDeps {
   /** 子代理引擎（worker 执行） */
   engine: SubAgentEngine;
   /** 父级可继承工具池（O12-2 类别过滤的基准） */
-  getInheritableToolPool: () => Tool[];
+  getInheritableToolPool: (options?: {
+    allowDelegation?: boolean;
+    allowedTools?: readonly string[];
+  }) => Tool[];
   /** per-task 描述符解析（宿主保留四级回退链） */
   resolveSwarmTaskDescriptors: (
     tasks: Array<{ id: string; agentType?: string }>
@@ -294,7 +303,6 @@ export function buildSwarmExecutor(
     deniedTools,
     taskDescriptors,
   } = options;
-  const inheritablePool = deps.getInheritableToolPool();
   /** O12-2：按"类别清单"memo 的工具集（同批次多个 worker 共用一份，避免重复实例化） */
   const toolsetCache = new Map<
     string,
@@ -322,8 +330,15 @@ export function buildSwarmExecutor(
   const resolveWorkerToolset = (
     categories: string[],
     taskDisallowedTools?: string[],
-    taskAllowedTools?: string[]
+    taskAllowedTools?: string[],
+    taskCanDelegate?: boolean
   ): { definitions: SwarmToolDefinition[]; instances: Map<string, Tool> } => {
+    const inheritablePool = deps.getInheritableToolPool({
+      ...(taskCanDelegate !== undefined
+        ? { allowDelegation: taskCanDelegate }
+        : {}),
+      ...(taskAllowedTools ? { allowedTools: taskAllowedTools } : {}),
+    });
     // D-48（2026-09-30）：**定义侧 disallowedTools 已接线** —— 与批次级 `deniedTools`
     // 合取（只收窄；白名单仍先于黑名单、位置参数不变）。取到的是**该任务自己的**禁用项
     //（调用点在 per-task 闭包内，`resolved` 已就绪）⇒ 无"共享池"歧义。
@@ -347,19 +362,27 @@ export function buildSwarmExecutor(
       ...(effectiveAllowedTools ?? []),
     ]
       .sort()
-      .join(',')}::${[...effectiveDeniedTools].sort().join(',')}`;
+      .join(',')}::${[...effectiveDeniedTools].sort().join(',')}::${
+      taskCanDelegate ? 'delegate' : 'no-delegate'
+    }`;
     const cached = toolsetCache.get(cacheKey);
     if (cached) return cached;
     const allowedCategories = new Set(categories);
     const categoryPool = inheritablePool.filter((tool) =>
       allowedCategories.has(getToolAccessPort().getToolCategory(tool.name))
     );
+    // issue #2397：角色显式 allowedTools 优先于固定类别池（否则 router 等角色的
+    // 白名单工具不在 search/file_read 类别内 ⇒ 交集恒空必然失败）
+    const effectivePool =
+      taskAllowedTools && taskAllowedTools.length > 0
+        ? inheritablePool
+        : categoryPool;
     const entry = {
       definitions: deps.agentToolPool
         .buildToolDefinitions(
           effectiveAllowedTools,
           effectiveDeniedTools,
-          categoryPool
+          effectivePool
         )
         .map((t) => ({
           type: 'function' as const,
@@ -374,7 +397,7 @@ export function buildSwarmExecutor(
           .filterToolPool(
             effectiveAllowedTools,
             effectiveDeniedTools,
-            categoryPool
+            effectivePool
           )
           .map((t) => [t.name, t])
       ),
@@ -415,7 +438,8 @@ export function buildSwarmExecutor(
         resolveWorkerToolset(
           declaredCategories ?? [],
           resolved?.disallowedTools,
-          resolved?.allowedTools
+          resolved?.allowedTools,
+          resolved?.canDelegate
         )
       : {
           definitions: [] as SwarmToolDefinition[],
@@ -535,6 +559,28 @@ export function buildSwarmExecutor(
       );
     }
 
+    // issue #2075：Swarm worker 用量同样汇总到父会话 token listener
+    if (
+      result.tokenUsage &&
+      result.tokenUsage.totalTokens > 0 &&
+      context?.sessionId
+    ) {
+      for (const listener of subAgentTokenListeners) {
+        try {
+          listener({
+            sessionId: context.sessionId,
+            promptTokens: result.tokenUsage.promptTokens ?? 0,
+            completionTokens: result.tokenUsage.completionTokens ?? 0,
+            totalTokens: result.tokenUsage.totalTokens,
+          });
+        } catch (listenerError) {
+          handleError(listenerError, {
+            module: 'tools:AgentTool',
+            action: 'swarmTokenListener',
+          });
+        }
+      }
+    }
     // O4：透出**真实成败与超时**（原实现只回 `result.output` ⇒ 超时/截断被上层记为成功）
     return {
       output: result.output,

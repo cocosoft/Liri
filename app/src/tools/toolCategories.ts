@@ -338,6 +338,8 @@ export function isInDefaultDisclosure(
   // C3（2026-11-21）：运行期登记的工具（插件 / 模块）属**用户显式安装**的显式能力声明
   // ⇒ 不受"默认披露面白名单"收窄（与 `extraCategories` 同口径），否则装好的插件在 chat 下不可见。
   if (getRuntimeToolMeta(toolName)) return true;
+  // issue #2626：记忆索引降级时需直接召回具体条目，recall_memory 默认披露（不扩充静态白名单计数）
+  if (toolName === 'recall_memory') return true;
   if (DEFAULT_DISCLOSURE_TOOLS.has(toolName)) return true;
   return PLATFORM_DISCLOSURE_BY_PLATFORM[platform]?.has(toolName) ?? false;
 }

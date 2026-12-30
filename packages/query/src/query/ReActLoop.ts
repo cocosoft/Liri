@@ -319,6 +319,8 @@ export interface ToolResultEntry {
    * 从「模型输出无效」里分出来（见 `.trae/specs/circuit-breaker-classification.md`）。
    */
   failureKind?: ToolFailureKind;
+  /** issue #2624：结构化元数据（如探针预算原因）随结果透传供分型判定 */
+  metadata?: Record<string, unknown>;
 }
 
 /**
@@ -354,6 +356,7 @@ export function toToolResultEntries(
     output: typeof r?.result === 'string' ? r.result : undefined,
     error: r?.error,
     failureKind: r?.failureKind,
+    ...(r?.metadata ? { metadata: r.metadata } : {}),
   }));
 }
 
@@ -391,7 +394,10 @@ const ENVIRONMENT_BLOCKING_KINDS = new Set<ToolFailureKind>([
  * `status !== 'error'` 的条目即便被误填 `failureKind` 也不得算阻塞（负向对照见用例）。
  */
 export function classifyTurn(
-  results: readonly Pick<ToolResultEntry, 'status' | 'failureKind'>[]
+  results: readonly Pick<
+    ToolResultEntry,
+    'status' | 'failureKind' | 'metadata'
+  >[]
 ):
   | 'progress'
   | 'environment_blocked'
@@ -440,7 +446,12 @@ export function classifyTurn(
   const allBlocking = decisive.every(
     (r) =>
       r.failureKind !== undefined &&
-      ENVIRONMENT_BLOCKING_KINDS.has(r.failureKind)
+      ENVIRONMENT_BLOCKING_KINDS.has(r.failureKind) &&
+      // issue #2624：探针脚本预算属于循环止损提示，不按环境阻塞熔断整轮
+      !(
+        r.failureKind === 'safety_blocked' &&
+        r.metadata?.['reason'] === 'probe_script_budget'
+      )
   );
   return allBlocking ? 'environment_blocked' : 'invalid';
 }

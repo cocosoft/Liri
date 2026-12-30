@@ -529,7 +529,7 @@ export class WriteProjectFileTool {
           logger.error('写入项目文件失败', { error: msg });
           return failResult(`写入文件失败: ${msg}`);
         } finally {
-          span?.end();
+          getOTelTracing().endSpanSafe(span);
         }
       },
 

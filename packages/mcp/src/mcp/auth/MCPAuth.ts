@@ -156,7 +156,8 @@ export class MCPAuthManager {
     }
 
     if (cached?.refreshToken) {
-      return this.refreshToken(serverKey, cached.refreshToken, config);
+      // #2427：并发 getAccessToken 共享同一 in-flight 刷新
+      return this.refreshShared(serverKey, cached, config);
     }
 
     return this.obtainNewToken(serverKey, config);
@@ -364,10 +365,39 @@ export class MCPAuthManager {
     return token.accessToken;
   }
 
+  /** #2427：按 serverKey 去重并发刷新，并携带期望旧令牌用于失败清理 CAS */
+  private refreshInFlight = new Map<string, Promise<string>>();
+
+  private refreshShared(
+    serverKey: string,
+    cached: MCPOAuthToken | undefined,
+    config: MCPOAuthConfig
+  ): Promise<string> {
+    const existing = this.refreshInFlight.get(serverKey);
+    if (existing) return existing;
+    const expectedAccessToken = cached?.accessToken;
+    const expectedRefreshToken = cached?.refreshToken;
+    const promise = this.refreshToken(
+      serverKey,
+      cached?.refreshToken ?? '',
+      config,
+      expectedRefreshToken,
+      expectedAccessToken
+    ).finally(() => {
+      if (this.refreshInFlight.get(serverKey) === promise) {
+        this.refreshInFlight.delete(serverKey);
+      }
+    });
+    this.refreshInFlight.set(serverKey, promise);
+    return promise;
+  }
+
   private async refreshToken(
     serverKey: string,
     refreshToken: string,
-    config: MCPOAuthConfig
+    config: MCPOAuthConfig,
+    expectedRefreshToken?: string,
+    expectedAccessToken?: string
   ): Promise<string> {
     const params = new URLSearchParams({
       grant_type: 'refresh_token',
@@ -387,10 +417,28 @@ export class MCPAuthManager {
     });
 
     if (!response.ok) {
-      this.tokens.delete(serverKey);
-      await this.storage.deleteToken(serverKey).catch((err) => {
-        logger.warn(`Failed to delete persisted token for ${serverKey}:`, err);
-      });
+      // #2427：仅清理仍属于本次刷新的旧令牌，避免删除并发成功的新令牌
+      const current = this.tokens.get(serverKey);
+      const stillOwnsOld =
+        !current ||
+        (!expectedAccessToken && !expectedRefreshToken) ||
+        (expectedAccessToken !== undefined &&
+          current.accessToken === expectedAccessToken) ||
+        (expectedRefreshToken !== undefined &&
+          current.refreshToken === expectedRefreshToken);
+      if (stillOwnsOld) {
+        this.tokens.delete(serverKey);
+        await this.storage.deleteToken(serverKey).catch((err) => {
+          logger.warn(
+            `Failed to delete persisted token for ${serverKey}:`,
+            err
+          );
+        });
+      } else {
+        logger.warn(
+          `Refresh failed for ${serverKey} but token was updated concurrently; skip clearing`
+        );
+      }
       throw new AppError(
         `OAuth token refresh failed: ${response.status}`,
         ErrorCategory.EXECUTION,
@@ -547,13 +595,20 @@ export class MCPAuthManager {
     }
 
     try {
-      await this.refreshToken(serverKey, token.refreshToken, config);
+      await this.refreshShared(serverKey, token, config);
       logger.info(`401 handled: token refreshed for ${serverKey}`);
       return true;
     } catch (err) {
       logger.warn(
         `401 handle failed for ${serverKey}: ${err instanceof Error ? err.message : String(err)}`
       );
+      const currentAfterFailure = this.tokens.get(serverKey);
+      const stillOwnsFailedToken =
+        !currentAfterFailure ||
+        currentAfterFailure.accessToken === failedAccessToken;
+      if (!stillOwnsFailedToken) {
+        return false;
+      }
       this.tokens.delete(serverKey);
       // #2004：401 刷新异常（超时/解析失败等）也清理持久化令牌，避免跨重启复活
       try {
@@ -577,6 +632,7 @@ export class MCPAuthManager {
   clearAllTokens(): void {
     const keys = Array.from(this.tokens.keys());
     this.tokens.clear();
+    this.refreshInFlight.clear();
     // #2020：仅清理 MCP 自身管理的 serverKey，禁止 deleteAllTokens 误删共享 OAuth 存储
     for (const key of keys) {
       this.storage.deleteToken(key).catch((err: Error) => {

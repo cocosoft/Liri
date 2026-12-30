@@ -354,6 +354,12 @@ export class GrepTool extends BaseTool {
 
       // 构造可读的输出摘要
       const skippedLargeFiles = result.stats?.skippedLargeFiles ?? 0;
+      if (skippedLargeFiles > 0) {
+        const skippedNote = `⚠️ 另有 ${skippedLargeFiles} 个文件超过 16MiB 未扫描：本次结论**不覆盖**这些文件`;
+        output.skippedLargeFiles = skippedLargeFiles;
+        output.skippedNote = skippedNote;
+        output.warnings = [...(output.warnings ?? []), skippedNote];
+      }
       const summary = [
         `${invalidNotice}搜索 "${validated.pattern}" 完成:`,
         `  - 匹配 ${result.matchCount} 处，分布在 ${result.fileCount} 个文件`,

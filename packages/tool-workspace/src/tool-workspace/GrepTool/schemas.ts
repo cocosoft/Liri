@@ -79,9 +79,31 @@ export const GrepOutputSchema = z.object({
     .object({
       entries: z.number().int().nonnegative().describe('遍历到的目录条目数'),
       files: z.number().int().nonnegative().describe('进入内容匹配的文件数'),
+      // issue #2667：大文件跳过数进入模型可见 data
+      skippedLargeFiles: z
+        .number()
+        .int()
+        .nonnegative()
+        .optional()
+        .describe('因超过 16MiB 未扫描的文件数'),
     })
     .optional()
     .describe('遍历规模统计（仅异步搜索路径产出）'),
+  // issue #2667：模型可见的警告（大文件未扫描等），避免静默漏搜
+  warnings: z
+    .array(z.string())
+    .optional()
+    .describe('本次搜索的完整性警告（如大文件未扫描）'),
+  skippedLargeFiles: z
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe('因超过 16MiB 未扫描的文件数'),
+  skippedNote: z
+    .string()
+    .optional()
+    .describe('大文件未扫描说明（模型结论不覆盖这些文件）'),
   skipped: z
     .boolean()
     .optional()
@@ -126,8 +148,27 @@ export const GrepOutputJsonSchema: Record<string, unknown> = {
           minimum: 0,
           description: '进入内容匹配的文件数',
         },
+        skippedLargeFiles: {
+          type: 'integer',
+          minimum: 0,
+          description: '因超过 16MiB 未扫描的文件数',
+        },
       },
       description: '遍历规模统计（仅异步搜索路径产出）',
+    },
+    warnings: {
+      type: 'array',
+      items: { type: 'string' },
+      description: '本次搜索的完整性警告（如大文件未扫描）',
+    },
+    skippedLargeFiles: {
+      type: 'integer',
+      minimum: 0,
+      description: '因超过 16MiB 未扫描的文件数',
+    },
+    skippedNote: {
+      type: 'string',
+      description: '大文件未扫描说明（模型结论不覆盖这些文件）',
     },
     skipped: {
       type: 'boolean',

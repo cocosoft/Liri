@@ -72,20 +72,22 @@ export class CommitCommand {
   async call(args: string, context: CommandContext): Promise<CommitResult> {
     try {
       const { message, options } = this.parseArgs(args);
+      // issue #1996：使用当前会话 cwd，而非进程默认工作目录
+      const cwd = context.cwd || undefined;
 
       if (options.dryRun) {
-        return await this.showCommitPreview(message);
+        return await this.showCommitPreview(message, cwd);
       }
 
       if (options.status) {
-        return await this.showGitStatus();
+        return await this.showGitStatus(cwd);
       }
 
       if (!message) {
-        return await this.showInteractiveMode();
+        return await this.showInteractiveMode(cwd);
       }
 
-      return await this.executeCommit(message, options);
+      return await this.executeCommit(message, options, cwd);
     } catch (error) {
       return {
         type: 'text',
@@ -139,7 +141,7 @@ export class CommitCommand {
   /**
    * 获取Git信息
    */
-  private async getGitInfo(): Promise<GitInfo> {
+  private async getGitInfo(cwd?: string): Promise<GitInfo> {
     try {
       const [
         branchResult,
@@ -150,13 +152,13 @@ export class CommitCommand {
         fullDiffResult,
         recentResult,
       ] = await Promise.all([
-        this.execGit('git branch --show-current'),
-        this.execGit('git diff --cached --name-only'),
-        this.execGit('git diff --name-only'),
-        this.execGit('git ls-files --others --exclude-standard'),
-        this.execGit('git diff --cached'),
-        this.execGit('git diff HEAD'),
-        this.execGit('git log --oneline -10'),
+        this.execGit('git branch --show-current', cwd),
+        this.execGit('git diff --cached --name-only', cwd),
+        this.execGit('git diff --name-only', cwd),
+        this.execGit('git ls-files --others --exclude-standard', cwd),
+        this.execGit('git diff --cached', cwd),
+        this.execGit('git diff HEAD', cwd),
+        this.execGit('git log --oneline -10', cwd),
       ]);
 
       return {
@@ -189,11 +191,12 @@ export class CommitCommand {
   /**
    * 执行git命令
    */
-  private async execGit(command: string): Promise<string> {
+  private async execGit(command: string, cwd?: string): Promise<string> {
     try {
       const { stdout } = await execAsync(command, {
         timeout: 10_000,
         encoding: 'utf-8',
+        ...(cwd ? { cwd } : {}),
       });
       return stdout.trim();
     } catch {
@@ -204,8 +207,8 @@ export class CommitCommand {
   /**
    * 显示Git状态
    */
-  private async showGitStatus(): Promise<CommitResult> {
-    const info = await this.getGitInfo();
+  private async showGitStatus(cwd?: string): Promise<CommitResult> {
+    const info = await this.getGitInfo(cwd);
 
     let output = 'Git 状态\n\n';
     output += `分支: ${info.branch}\n\n`;
@@ -253,8 +256,8 @@ export class CommitCommand {
   /**
    * 显示交互模式
    */
-  private async showInteractiveMode(): Promise<CommitResult> {
-    const info = await this.getGitInfo();
+  private async showInteractiveMode(cwd?: string): Promise<CommitResult> {
+    const info = await this.getGitInfo(cwd);
 
     if (
       info.stagedFiles.length === 0 &&
@@ -335,8 +338,11 @@ export class CommitCommand {
   /**
    * 显示提交预览
    */
-  private async showCommitPreview(message: string): Promise<CommitResult> {
-    const info = await this.getGitInfo();
+  private async showCommitPreview(
+    message: string,
+    cwd?: string
+  ): Promise<CommitResult> {
+    const info = await this.getGitInfo(cwd);
 
     let output = '提交预览 (Dry Run)\n\n';
     output += `分支: ${info.branch}\n`;
@@ -369,9 +375,10 @@ export class CommitCommand {
    */
   private async executeCommit(
     message: string,
-    options: CommitOptions
+    options: CommitOptions,
+    cwd?: string
   ): Promise<CommitResult> {
-    const info = await this.getGitInfo();
+    const info = await this.getGitInfo(cwd);
 
     if (info.stagedFiles.length === 0 && !options.all) {
       return {
@@ -386,6 +393,7 @@ export class CommitCommand {
         await execFileAsync('git', ['add', '-u'], {
           timeout: 30_000,
           windowsHide: true,
+          ...(cwd ? { cwd } : {}),
         });
       }
       // #1954：提交信息作为单个 argv 传给 git，不经 shell 转义
@@ -400,6 +408,7 @@ export class CommitCommand {
         timeout: 30_000,
         encoding: 'utf-8',
         windowsHide: true,
+        ...(cwd ? { cwd } : {}),
       });
 
       let output = '✅ 提交成功！\n\n';

@@ -55,6 +55,18 @@ export function normalizePattern(pattern: string): string {
   return (negation ? '!' : '') + p;
 }
 
+/** issue #2592：仅去掉未转义的尾随空格（`\ ` 保留为字面空格） */
+function stripUnescapedTrailingSpaces(line: string): string {
+  let end = line.length;
+  while (end > 0 && line[end - 1] === ' ') {
+    let backslashes = 0;
+    for (let i = end - 2; i >= 0 && line[i] === '\\'; i--) backslashes++;
+    if (backslashes % 2 === 1) break;
+    end--;
+  }
+  return line.slice(0, end);
+}
+
 export async function parseGitignoreFile(
   filePath: string,
   baseDir?: string | null
@@ -65,11 +77,11 @@ export async function parseGitignoreFile(
   try {
     const content = await readFile(filePath, 'utf-8');
     for (const rawLine of content.split('\n')) {
-      const line = rawLine.trim();
+      const line = stripUnescapedTrailingSpaces(rawLine.replace(/\r$/, ''));
       if (line.length === 0 || line.startsWith('#')) continue;
 
       const negation = line.startsWith('!');
-      const pattern = negation ? line.slice(1).trim() : line;
+      const pattern = negation ? line.slice(1) : line;
       if (pattern.length === 0) continue;
 
       const isDirectory = pattern.endsWith('/');
@@ -100,11 +112,51 @@ export async function parseGitignoreFile(
 }
 
 export function patternToRegex(pattern: string): RegExp {
+  const escapeLiteral = (ch: string): string =>
+    /[.*+?^${}()|[\]\\]/.test(ch) ? `\\${ch}` : ch;
   let regexStr = '';
 
   for (let i = 0; i < pattern.length; i++) {
     const ch = pattern[i];
     switch (ch) {
+      case '\\': {
+        // issue #2592：反斜杠转义下一字符为字面量
+        if (i + 1 < pattern.length) {
+          i++;
+          regexStr += escapeLiteral(pattern[i]!);
+        } else {
+          regexStr += '\\\\';
+        }
+        break;
+      }
+      case '[': {
+        // issue #2592：字符类（含 [!abc] 取反与范围）
+        let close = -1;
+        for (let j = i + 1; j < pattern.length; j++) {
+          if (pattern[j] === '\\') {
+            j++;
+            continue;
+          }
+          if (pattern[j] === ']') {
+            close = j;
+            break;
+          }
+        }
+        if (close > i + 1) {
+          let content = pattern.slice(i + 1, close);
+          let negated = false;
+          if (content.startsWith('!') || content.startsWith('^')) {
+            negated = true;
+            content = content.slice(1);
+          }
+          content = content.replace(/\\/g, '\\\\').replace(/^\]/, '\\]');
+          regexStr += `[${negated ? '^' : ''}${content}]`;
+          i = close;
+        } else {
+          regexStr += '\\[';
+        }
+        break;
+      }
       case '*':
         if (pattern[i + 1] === '*') {
           i++;
@@ -130,9 +182,7 @@ export function patternToRegex(pattern: string): RegExp {
       case '{':
       case '}':
       case '|':
-      case '[':
       case ']':
-      case '\\':
         regexStr += '\\' + ch;
         break;
       default:
@@ -246,36 +296,49 @@ export async function isFileGitignored(
   return isPathIgnored(filePath, rules, cwd);
 }
 
+let globalGitignoreWriteQueue: Promise<boolean> = Promise.resolve(true);
+
 export async function addToGlobalGitignore(pattern: string): Promise<boolean> {
   const globalPath = getGlobalGitignorePath();
   const gitignoreEntry = pattern.includes('/') ? pattern : `**/${pattern}`;
 
-  try {
-    await mkdir(dirname(globalPath), { recursive: true });
-  } catch (err) {
-    // directory already exists or cannot create
-
-    handleError(err, {
-      module: 'utils:git:GitignoreParser',
-      action: 'dirCreateFailed',
-    });
-  }
-
-  try {
-    if (existsSync(globalPath)) {
-      const content = await readFile(globalPath, 'utf-8');
-      if (content.includes(gitignoreEntry)) return true;
-      const newContent = content.endsWith('\n')
-        ? `${content}${gitignoreEntry}\n`
-        : `${content}\n${gitignoreEntry}\n`;
-      await writeFile(globalPath, newContent, 'utf-8');
-    } else {
-      await writeFile(globalPath, `${gitignoreEntry}\n`, 'utf-8');
+  // issue #2592：串行化读改写，避免并发写丢失条目
+  const task = globalGitignoreWriteQueue.then(async (): Promise<boolean> => {
+    try {
+      await mkdir(dirname(globalPath), { recursive: true });
+    } catch (err) {
+      // directory already exists or cannot create
+      handleError(err, {
+        module: 'utils:git:GitignoreParser',
+        action: 'dirCreateFailed',
+      });
     }
-    return true;
-  } catch {
-    return false;
-  }
+
+    try {
+      if (existsSync(globalPath)) {
+        const content = await readFile(globalPath, 'utf-8');
+        // issue #2592：按完整行去重，避免子串误判
+        const exists = content
+          .split(/\r?\n/)
+          .some((line) => line.trim() === gitignoreEntry);
+        if (exists) return true;
+        const newContent = content.endsWith('\n')
+          ? `${content}${gitignoreEntry}\n`
+          : `${content}\n${gitignoreEntry}\n`;
+        await writeFile(globalPath, newContent, 'utf-8');
+      } else {
+        await writeFile(globalPath, `${gitignoreEntry}\n`, 'utf-8');
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  globalGitignoreWriteQueue = task.then(
+    () => true,
+    () => false
+  );
+  return task;
 }
 
 export async function checkGitignoreStatus(

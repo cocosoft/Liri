@@ -29,6 +29,10 @@ import {
 } from '@openliri/service/runtime/api/workflowTemplateValidation';
 import { recordWorkflowTemplateAudit } from '@openliri/service/runtime/api/workflowTemplateAudit';
 import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope.js';
+import {
+  canAccessSession,
+  type SessionOwner,
+} from '@openliri/infra/security/identity';
 // 台账 S24 ①（2026-10-08）：用户模板改经**持久化 store** 读写（此前为模块私有内存 Map ⇒ 进程重启即丢）；
 // 规格：`.trae/specs/workflow-template-persistence.md`（D1–D4）。
 // ⚠️ 依 D-113 端口模式：`workspace` 域 store 必须经 **service 侧端口** 取用 ——
@@ -40,7 +44,9 @@ const logger = getLogger('http:workflowTemplate');
 /** #1972：请求体 JSON 对象解析（非法 JSON/非对象 → 400，不进业务逻辑） */
 function parseWorkflowJsonObject(
   rawBody: string
-): { ok: true; data: Record<string, unknown> } | { ok: false; message: string } {
+):
+  | { ok: true; data: Record<string, unknown> }
+  | { ok: false; message: string } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawBody.trim() ? rawBody : '{}');
@@ -53,10 +59,7 @@ function parseWorkflowJsonObject(
   return { ok: true, data: parsed as Record<string, unknown> };
 }
 
-function sendWorkflowBadBody(
-  res: http.ServerResponse,
-  message: string
-): void {
+function sendWorkflowBadBody(res: http.ServerResponse, message: string): void {
   res.writeHead(400, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ error: { message } }));
 }
@@ -632,8 +635,7 @@ export async function handleUpdateWorkflowTemplate(
         data.description !== undefined
           ? data.description
           : existing.description,
-      category:
-        data.category !== undefined ? data.category : existing.category,
+      category: data.category !== undefined ? data.category : existing.category,
       steps: data.steps !== undefined ? data.steps : existing.steps,
       isPublic: data.isPublic !== undefined ? data.isPublic : existing.isPublic,
       tags: data.tags !== undefined ? data.tags : existing.tags,
@@ -829,6 +831,31 @@ export async function handleRunWorkflowTemplate(
       }
       if (typeof data.sessionId === 'string' && data.sessionId.trim() !== '') {
         sessionId = data.sessionId.trim();
+      }
+    }
+
+    // issue #1912：sessionId 必须存在且当前 principal 可访问，防止跨会话写入
+    if (sessionId) {
+      const session = await getCoreAPI().getSession(sessionId, {
+        skipMessageCounts: true,
+      });
+      if (!session) {
+        sendApiError(res, {
+          status: 404,
+          code: 'session_not_found',
+          message: 'Session not found',
+        });
+        return;
+      }
+      const owner = (session.metadata as { owner?: SessionOwner } | undefined)
+        ?.owner;
+      if (!canAccessSession(owner, getRequestPrincipal())) {
+        sendApiError(res, {
+          status: 403,
+          code: 'session_forbidden',
+          message: '无权访问目标会话',
+        });
+        return;
       }
     }
 

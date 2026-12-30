@@ -948,8 +948,15 @@ export class SessionMessagesRead {
 
     const events = await this._loadDerivationEvents(head);
     if (!events) return null;
+    // issue #1950：活跃流式会话读取时不要把 running workflow 误判 interrupted
+    const streamingProbe = this.deps.getChatManager() as unknown as {
+      isSessionStreaming?: (sid: string) => boolean;
+    };
+    const sessionStreaming =
+      streamingProbe?.isSessionStreaming?.(sessionId) === true;
     let derived = deriveMessagesFromEvents(events, mappedProjections, {
       compactionRanges,
+      sessionStreaming,
     });
     // N-50：metadata 删除墓碑/编辑覆盖作为兼容桥先应用（事件投影快照最后覆盖）
     derived = applyMessageOverrides(

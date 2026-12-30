@@ -65,24 +65,57 @@ const BINARY_PACKAGE_BLACKLIST = [
   'scikit-learn',
 ];
 
-/** 解析 requirements 项中的包名（去除版本/约束/索引前缀） */
+/** 解析 requirements 项中的包名（去除版本/约束/索引前缀与 VCS/URL 形态） */
 function packageNameFromRequirement(req: string): string {
-  // 处理常见形式：pkg、pkg==1.0、pkg>=1.0、pkg[extra]>=1.0、-e git+...
-  const cleaned = req.trim().replace(/^[^a-zA-Z0-9_.-]+/, '');
-  const base = cleaned.split(/[<>=!~\[ ]/)[0];
+  let s = req.trim();
+  // issue #2281：处理 #egg=name / VCS URL / 直接 URL / -e 选项形式
+  const eggMatch = /[#&?]egg=([A-Za-z0-9_.-]+)/i.exec(s);
+  if (eggMatch) return eggMatch[1]!.toLowerCase();
+  s = s.replace(/^(?:-e|--editable)(?:\s+|=)/i, '').trim();
+  if (/^(?:git|hg|svn|bzr)\+/i.test(s) || /^(?:https?|file):/i.test(s)) {
+    const atName = /@([A-Za-z0-9_.-]+)(?:[?#].*)?$/.exec(s);
+    if (atName) return atName[1]!.toLowerCase();
+    const lastSeg =
+      s
+        .split(/[\/#?]/)
+        .filter(Boolean)
+        .pop() ?? s;
+    return lastSeg.replace(/\.git$/i, '').toLowerCase();
+  }
+  // 处理常见形式：pkg、pkg==1.0、pkg>=1.0、pkg[extra]>=1.0、pkg @ https://...
+  s = s.replace(/^[^a-zA-Z0-9_.-]+/, '');
+  const base = s.split(/[@<>=!~\[ ;]/)[0] ?? '';
   return base.toLowerCase();
+}
+
+/** issue #2281：pip 选项/URL/VCS 引用等非普通包名条目需显式拒绝或校验 */
+function isDangerousRequirement(req: string): boolean {
+  const s = req.trim();
+  if (!s) return false;
+  // 允许普通名/版本约束/extra/环境标记；拒绝 pip 选项、直接 URL、VCS、本地路径
+  if (/^-/.test(s)) return true;
+  if (/^(?:git|hg|svn|bzr)\+/i.test(s)) return true;
+  if (/^(?:https?|file):/i.test(s)) return true;
+  if (/\s@\s*(?:https?|file|git\+)/i.test(s)) return true;
+  if (/[#&?]egg=/i.test(s)) return true;
+  return false;
 }
 
 /** 检查 requirements 是否命中二进制包黑名单 */
 export function findBlacklistedRequirements(requirements: string[]): string[] {
   const blacklisted: string[] = [];
   for (const req of requirements) {
+    if (isDangerousRequirement(req)) {
+      // 危险来源按整条记录返回，调用方将拒绝安装
+      blacklisted.push(req.trim());
+      continue;
+    }
     const name = packageNameFromRequirement(req);
     if (name && BINARY_PACKAGE_BLACKLIST.includes(name)) {
       blacklisted.push(name);
     }
   }
-  return blacklisted;
+  return Array.from(new Set(blacklisted));
 }
 
 /**

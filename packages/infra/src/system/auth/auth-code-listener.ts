@@ -247,12 +247,28 @@ export class AuthCodeListener {
     }
     // #2018：先 settle 等待中的 Promise，再关闭/清理监听器（未监听时也要 reject）
     this.reject(new Error('Auth code listener closed'));
+    // #2100：结束悬挂的待响应连接，避免 localServer.close 永久等待
+    if (this.pendingResponse) {
+      try {
+        if (!this.pendingResponse.headersSent) {
+          this.pendingResponse.writeHead(500);
+        }
+        this.pendingResponse.end();
+      } catch {
+        // @ignore-catch — 响应对象可能已销毁
+      }
+      this.pendingResponse = null;
+    }
     if (this.localServer) {
       this.localServer.removeAllListeners();
       this.redirectListener = null;
       this.errorListener = null;
       if (this.localServer.listening) {
         this.localServer.close();
+        const srv = this.localServer as Server & {
+          closeAllConnections?: () => void;
+        };
+        srv.closeAllConnections?.();
       }
     }
   }

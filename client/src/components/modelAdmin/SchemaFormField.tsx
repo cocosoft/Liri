@@ -10,7 +10,7 @@ import type { SchemaField } from "./ProviderFormSchema";
 
 interface SchemaFormFieldProps {
   field: SchemaField;
-  value: ProviderFormData[keyof ProviderFormData];
+  value: ProviderFormData[keyof ProviderFormData] | string;
   isDark: boolean;
   onChange: (value: string | boolean) => void;
   /** apiKey 等 credentialControl 字段的凭据控制（write-only） */

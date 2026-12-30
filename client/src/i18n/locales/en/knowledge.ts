@@ -1294,6 +1294,17 @@ const enKnowledge = {
     credentialClearHint:
       "Will clear the configured API Key (takes effect after saving)",
     credentialClear: "Clear API Key",
+    providerAdvanced: "Advanced options",
+    providerFieldModelsUrl: "Models URL (optional)",
+    providerFieldModelsUrlPlaceholder:
+      "Leave blank to use the default models endpoint",
+    providerFieldCategory: "Category",
+    providerFieldHeaders: "Custom headers (JSON object, optional)",
+    providerFieldHeadersPlaceholder: '{"X-Custom-Header": "value"}',
+    providerHeadersInvalid: "Headers must be a JSON object with string values",
+    providerHeadersConfigured:
+      "Configured headers: {{keys}} (values hidden; leave blank to keep)",
+    providerHeadersClear: "Clear custom headers",
   },
   tasks: {
     title: "Task Center",

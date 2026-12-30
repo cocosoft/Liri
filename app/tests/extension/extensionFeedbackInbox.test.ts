@@ -29,6 +29,9 @@ describe('ExtensionFeedbackInbox（W6）', () => {
       expect(await inbox.read(saved.id)).toBe('{"eventCount":1}');
       expect(await inbox.read('missing')).toBeNull();
       await expect(inbox.read('../escape')).rejects.toThrow();
+      expect(await inbox.delete(saved.id)).toBe(true);
+      expect(await inbox.delete(saved.id)).toBe(false);
+      expect(await inbox.read(saved.id)).toBeNull();
     } finally {
       rmSync(base, { recursive: true, force: true });
     }

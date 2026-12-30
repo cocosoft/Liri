@@ -3,7 +3,14 @@
  *
  * 仅持久化已脱敏 JSON 到宿主数据目录；不上传、不执行、不覆盖既有文件。
  */
-import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  readFile,
+  readdir,
+  stat,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join, resolve, sep } from 'node:path';
 
@@ -62,6 +69,24 @@ export class ExtensionFeedbackInbox {
     } catch {
       // @ignore-catch — 文件不存在返回 null 由路由层转 404
       return null;
+    }
+  }
+
+  async delete(id: string): Promise<boolean> {
+    const target = feedbackInboxFilePath(this.root, id);
+    try {
+      await unlink(target);
+      return true;
+    } catch (error) {
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        (error as { code?: string }).code === 'ENOENT'
+      ) {
+        return false;
+      }
+      throw error;
     }
   }
 

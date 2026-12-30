@@ -101,7 +101,7 @@ export class DefaultAuthManager implements AuthManager {
     _options: OAuthServiceOptions = {}
   ): Promise<OAuthTokensType> {
     // 使用统一的OAuth服务
-    const tokens = await oauthService.authorize('core', {
+    const tokens = await oauthService.authorize('default', {
       code: '', // 实际使用时需要提供授权码
       codeVerifier: '',
     });
@@ -169,8 +169,8 @@ export class DefaultAuthManager implements AuthManager {
     this.refreshRetryCount++;
 
     try {
-      // 使用统一的OAuth服务刷新token
-      const newTokens = await oauthService.refreshToken('core');
+      // #2001：与 setOAuthTokens/clearAuth 的 TokenManager key 对齐为 default
+      const newTokens = await oauthService.refreshToken('default');
 
       this.oauthTokens = {
         accessToken: newTokens.accessToken,

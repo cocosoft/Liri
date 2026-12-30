@@ -354,6 +354,22 @@ export class WorkflowTemplateStore {
   async upsert(template: WorkflowTemplate): Promise<WorkflowTemplate> {
     await this.init();
     const owner = getRequestPrincipalKey();
+    // #1901：id 全局主键，写入前校验归属，防止同租户跨用户覆盖他人模板
+    const existingOwner = await new Promise<string | undefined>(
+      (resolve, reject) => {
+        this.db!.get(
+          `SELECT owner_key FROM ${WORKFLOW_TEMPLATES_TABLE} WHERE id = ?`,
+          [template.id],
+          (err: Error | null, row: { owner_key?: string } | undefined) => {
+            if (err) reject(err);
+            else resolve(row?.owner_key);
+          }
+        );
+      }
+    );
+    if (existingOwner !== undefined && existingOwner !== owner) {
+      throw new Error('Workflow template id is owned by another user');
+    }
     await new Promise<void>((resolve, reject) => {
       this.db!.run(
         `INSERT INTO ${WORKFLOW_TEMPLATES_TABLE}

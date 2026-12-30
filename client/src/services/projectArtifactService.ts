@@ -108,6 +108,30 @@ export async function fetchSummaries(
   return res.json();
 }
 
+/** issue #1044：需求 → 产物证据覆盖条目 */
+export interface ProjectRequirementCoverage {
+  requirement: {
+    id: string;
+    type: string;
+    content: string;
+    createdAt: string;
+    sessionId?: string;
+  };
+  covered: boolean;
+  evidence: string[];
+}
+
+export async function fetchProjectRequirements(
+  projectId: string,
+): Promise<ProjectRequirementCoverage[]> {
+  const res = await fetch(`${ARTIFACT_API_BASE}/${projectId}/requirements`);
+  if (!res.ok)
+    throw new Error(
+      i18n.t("projects.requirementsFetchFailed", { status: res.status }),
+    );
+  return res.json();
+}
+
 /** S4: sandbox 文件条目 */
 export interface ProjectFileEntry {
   name: string;

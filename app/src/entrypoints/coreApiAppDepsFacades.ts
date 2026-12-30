@@ -44,6 +44,7 @@ import type {
   ProjectArtifactDto,
   ProjectArtifactStorePort,
   ProjectOpsPort,
+  ProjectRequirementCoverageDto,
 } from '@openliri/service/runtime/api/projectOpsPorts';
 export {
   createPluginAdminPortFacade,
@@ -301,6 +302,15 @@ export function createProjectOpsFacade(): () => Promise<ProjectOpsPort> {
         const { createProjectHistoryStore } =
           await import('@modules/project/ProjectHistoryStore');
         return createProjectHistoryStore(projectId).getGrouped(since, limit);
+      },
+
+      getProjectRequirements: async (
+        projectId: string,
+        projectsDir?: string
+      ): Promise<ProjectRequirementCoverageDto[]> => {
+        const { createRequirementTracker } =
+          await import('@modules/project/RequirementTracker');
+        return createRequirementTracker(projectId, projectsDir).checkCoverage();
       },
 
       // ---- `project` 域静态面（2026-09-30 台账 D-117）----

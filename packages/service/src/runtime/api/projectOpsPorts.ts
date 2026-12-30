@@ -86,6 +86,19 @@ export interface MigrateLegacyWorkspacesResultDto {
   errors: string[];
 }
 
+/** issue #1044：需求 → 产物证据覆盖投影 */
+export interface ProjectRequirementCoverageDto {
+  requirement: {
+    id: string;
+    type: string;
+    content: string;
+    createdAt: string;
+    sessionId?: string;
+  };
+  covered: boolean;
+  evidence: string[];
+}
+
 /** 项目运维端口 */
 export interface ProjectOpsPort {
   /**
@@ -97,6 +110,11 @@ export interface ProjectOpsPort {
     since?: string | undefined,
     limit?: number | undefined
   ): Promise<unknown>;
+  /** issue #1044：读取需求列表并计算其产物证据覆盖 */
+  getProjectRequirements(
+    projectId: string,
+    projectsDir?: string | undefined
+  ): Promise<ProjectRequirementCoverageDto[]>;
 
   // ---- `project` 域静态面（2026-09-30 台账 D-117）----
   /** 原 `new ProjectArtifactStore(storeDir)`（**模块级单例** ⇒ 句柄） */

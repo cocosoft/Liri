@@ -1444,7 +1444,18 @@ const enWorkspace = {
     tabMaterials: "Materials",
     tabOrchestration: "Orchestration",
     tabDeliverables: "Deliverables",
+    tabRequirements: "Requirements",
     tabDiscussion: "Discussion",
+    requirementsLoading: "Loading requirement coverage...",
+    requirementsLoadFailed: "Failed to load requirement coverage",
+    requirementsRefresh: "Refresh",
+    requirementsEmpty: "No requirements registered",
+    requirementsSummary:
+      "{{total}} requirements: {{covered}} covered, {{uncovered}} uncovered",
+    requirementsUncovered: "Uncovered",
+    requirementsEvidence: "Evidence",
+    requirementsFetchFailed:
+      "Failed to fetch requirement coverage (HTTP {{status}})",
     tabFiles: "Files",
     tabWorktrees: "Worktrees",
     worktreesLoading: "Loading worktrees...",

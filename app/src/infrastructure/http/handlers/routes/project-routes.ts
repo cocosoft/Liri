@@ -66,6 +66,7 @@ import {
   handleEngineHook,
   handleGetProjectContext,
   handleGetProjectHistory,
+  handleGetProjectRequirements,
   handleGetSummaries,
   handleListArtifacts,
   handleListProjectFiles,
@@ -320,6 +321,12 @@ async function dispatchProjectResourceRoutes(
     const match = url.match(/^\/v1\/projects\/(.+)\/history$/)!;
     if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
     await handleGetProjectHistory(req, res, match[1]);
+    return true;
+  }
+  if (method === 'GET' && url.match(/^\/v1\/projects\/(.+)\/requirements$/)) {
+    const match = url.match(/^\/v1\/projects\/(.+)\/requirements$/)!;
+    if (!isSafeProjectId(match[1])) return rejectBadProjectId(res);
+    await handleGetProjectRequirements(req, res, match[1]);
     return true;
   }
   if (method === 'GET' && url.match(/^\/v1\/projects\/(.+)\/summaries$/)) {

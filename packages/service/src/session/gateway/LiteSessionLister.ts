@@ -45,6 +45,10 @@ export interface LiteSessionSummary {
   projectId?: string;
   /** 2026-11-03：历史会话只有它时用于反推 `projectId` / `moduleType` */
   workspaceId?: string;
+  /** #2423：归档/分区/已读投影 */
+  archivedAt?: string;
+  section?: string;
+  lastReadAt?: number;
 }
 
 /**
@@ -115,10 +119,13 @@ export async function listLiteSessions(
       title?: string;
       status?: string;
       updatedAt?: string;
-      temporary?: string | null;
+      temporary?: boolean | string | null;
       moduleType?: string;
       projectId?: string;
       workspaceId?: string;
+      archivedAt?: string;
+      section?: string;
+      lastReadAt?: number;
     }
   >();
 
@@ -186,7 +193,10 @@ export async function listLiteSessions(
   }
 
   const results = [...resultMap.entries()]
-    .filter(([, meta]) => meta.temporary !== 'true')
+    .filter(
+      ([, meta]) =>
+        meta.temporary !== 'true' && meta.temporary !== true
+    )
     .map(([id, meta]) => ({
       id,
       ...meta,

@@ -31,6 +31,56 @@ export interface AvatarSignalSnapshot {
   state: AvatarState;
 }
 
+function toShortErrorCode(
+  error: string | null,
+  errorCode: string | null,
+): string | null {
+  if (!error) return null;
+  const code = typeof errorCode === "string" ? errorCode.trim() : "";
+  return code.length > 0 && code.length <= 64 ? code : "error";
+}
+
+/** 视觉输入/分析相关工具（工具名为协议标识，不参与状态语义判断） */
+const VISION_TOOL_NAMES = new Set([
+  "image_analysis",
+  "browser_vision",
+  "document_render",
+  "video_analysis",
+  "camera",
+]);
+
+function hasVisionContextInAssistant(message: Message): boolean {
+  for (const block of message.blocks ?? []) {
+    if (block.type !== "tool_call" || !block.toolCall) continue;
+    if ((block.toolCall.resultImages?.length ?? 0) > 0) return true;
+    if (VISION_TOOL_NAMES.has(block.toolCall.name)) return true;
+  }
+  return false;
+}
+
+/**
+ * 只读派生视觉聚焦：当前会话最新上下文为本轮用户附图，或最新 assistant
+ * 含视觉工具/结果图片时聚焦眼睛；不读取图像内容、不启动摄像头。
+ */
+export function selectVisionFocused(
+  messages: ReadonlyArray<Message>,
+  sessionId?: string,
+): boolean {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (sessionId && message.session_id && message.session_id !== sessionId) {
+      continue;
+    }
+    if (message.role === "user") {
+      return (message.attachedImages?.length ?? 0) > 0;
+    }
+    if (message.role === "assistant") {
+      return hasVisionContextInAssistant(message);
+    }
+  }
+  return false;
+}
+
 /** 当前会话是否有真实运行中的工具调用（pendingApproval 交给审批态） */
 export function selectHasRunningTool(
   messages: ReadonlyArray<Message>,
@@ -77,7 +127,12 @@ export function useAvatarSignal(sessionId?: string): AvatarSignalSnapshot {
   const toolRunning = useChatStore((s) =>
     selectHasRunningTool(s.messages, activeSessionId),
   );
+  const visionFocused = useChatStore((s) =>
+    selectVisionFocused(s.messages, activeSessionId),
+  );
   const chatError = useChatStore((s) => s.error);
+  const chatErrorCode = useChatStore((s) => s.errorCode);
+  const errorSignal = toShortErrorCode(chatError, chatErrorCode);
   const pendingApproval = usePendingApprovalsStore((s) =>
     selectHasPendingApproval(s.items, activeSessionId),
   );
@@ -100,8 +155,9 @@ export function useAvatarSignal(sessionId?: string): AvatarSignalSnapshot {
       waitingExternal: wait.waiting && !paused,
       voiceListening,
       ttsSpeaking,
-      error: chatError,
+      error: errorSignal,
       connected,
+      visionFocused,
     }),
     [
       sessionStatus,
@@ -113,8 +169,9 @@ export function useAvatarSignal(sessionId?: string): AvatarSignalSnapshot {
       paused,
       voiceListening,
       ttsSpeaking,
-      chatError,
+      errorSignal,
       connected,
+      visionFocused,
     ],
   );
 

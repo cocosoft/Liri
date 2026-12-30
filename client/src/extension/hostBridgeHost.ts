@@ -32,6 +32,12 @@ export interface ExtensionHostBridgeTransport {
     filePath?: string;
     label?: string;
   }): Promise<void> | void;
+  openArtifact?(payload: {
+    extensionId: string;
+    targetExtensionId: string;
+    artifactId?: string;
+    path?: string;
+  }): Promise<void> | void;
 }
 
 const STORAGE_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
@@ -332,6 +338,43 @@ export async function handleHostBridgeRequest(
         result: { attached: true },
       };
     }
+    if (method === "artifact.openInExtension") {
+      if (!context.extensionId) {
+        return responseError(
+          id,
+          "extension_required",
+          "artifact requires extension identity",
+        );
+      }
+      const targetExtensionId =
+        typeof params.extensionId === "string" ? params.extensionId.trim() : "";
+      if (!targetExtensionId || targetExtensionId.length > 128) {
+        return responseError(
+          id,
+          "invalid_request",
+          "artifact.openInExtension requires extensionId",
+        );
+      }
+      const artifactId =
+        typeof params.artifactId === "string"
+          ? params.artifactId.slice(0, 200)
+          : undefined;
+      const path =
+        typeof params.path === "string" ? params.path.slice(0, 500) : undefined;
+      await transport.openArtifact?.({
+        extensionId: context.extensionId,
+        targetExtensionId,
+        ...(artifactId ? { artifactId } : {}),
+        ...(path ? { path } : {}),
+      });
+      return {
+        kind: "liri-host-bridge-response",
+        version: 1,
+        id,
+        ok: true,
+        result: { opened: true },
+      };
+    }
     if (method === "theme.get") {
       return {
         kind: "liri-host-bridge-response",
@@ -417,6 +460,13 @@ export function createDefaultHostBridgeTransport(): ExtensionHostBridgeTransport
           new CustomEvent("liri:extension-composer-context", {
             detail: payload,
           }),
+        );
+      }
+    },
+    openArtifact(payload) {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("liri:extension-open-artifact", { detail: payload }),
         );
       }
     },

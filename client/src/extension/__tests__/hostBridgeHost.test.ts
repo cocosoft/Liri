@@ -156,6 +156,9 @@ describe("HostBridge 宿主处理器（T8/W5）", () => {
       attachContext: vi.fn(async (payload: { type: string }) => {
         events.push(`context:${payload.type}`);
       }),
+      openArtifact: vi.fn(async (payload: { targetExtensionId: string }) => {
+        events.push(`artifact:${payload.targetExtensionId}`);
+      }),
     };
     const ctx = { extensionId: "openliri.wb-tts" };
     await expect(
@@ -179,11 +182,29 @@ describe("HostBridge 宿主处理器（T8/W5）", () => {
         ctx,
       ),
     ).resolves.toMatchObject({ ok: true, result: { attached: true } });
+    await expect(
+      handleHostBridgeRequest(
+        request("artifact.openInExtension", {
+          extensionId: "openliri.wb-image",
+          artifactId: "art-1",
+        }),
+        eventTransport,
+        ctx,
+      ),
+    ).resolves.toMatchObject({ ok: true, result: { opened: true } });
     expect(events).toEqual([
       "notify:完成",
       "hotkey:Ctrl+Shift+L",
       "context:text",
+      "artifact:openliri.wb-image",
     ]);
+    expect(
+      await handleHostBridgeRequest(
+        request("artifact.openInExtension", {}),
+        eventTransport,
+        ctx,
+      ),
+    ).toMatchObject({ ok: false, error: { code: "invalid_request" } });
 
     expect(
       await handleHostBridgeRequest(

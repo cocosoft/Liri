@@ -614,10 +614,10 @@ export class ImageTool extends BaseTool {
 
   private async handleAdjust(params: ImageEditInput): Promise<ToolResult> {
     if (
-      !params.brightness &&
-      !params.contrast &&
-      !params.saturation &&
-      !params.gamma
+      params.brightness === undefined &&
+      params.contrast === undefined &&
+      params.saturation === undefined &&
+      params.gamma === undefined
     ) {
       return {
         failureKind: 'tool_error',

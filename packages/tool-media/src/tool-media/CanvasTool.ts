@@ -18,6 +18,7 @@ import {
   resolvePyappHome,
   resolveProjectRoot,
 } from '@openliri/infra/environment';
+import { ImageFormatDetector } from '@openliri/infra/media/image/ImageFormatDetector';
 import { BaseTool } from '@openliri/tool-base';
 import type {
   ToolResult,
@@ -528,6 +529,29 @@ export class CanvasTool extends BaseTool {
     }
 
     try {
+      // issue #2380：仅接受已存在常规文件且为 png/jpeg/webp 栅格图片
+      let stat: fs.Stats;
+      try {
+        stat = fs.statSync(imgElem.src);
+      } catch {
+        return canvasFailure(
+          `Import source file not found or inaccessible: ${imgElem.src}`,
+          'not_found'
+        );
+      }
+      if (!stat.isFile()) {
+        return canvasFailure(
+          'Import source must be a regular raster image file (png/jpeg/webp); directories are not supported.'
+        );
+      }
+      const detected = new ImageFormatDetector().detectFormatFromFile(
+        imgElem.src
+      );
+      if (!detected || !['png', 'jpeg', 'webp'].includes(detected.format)) {
+        return canvasFailure(
+          `Unsupported image format: only raster png/jpeg/webp can be imported (detected: ${detected?.format ?? 'unknown'}); an SVG cannot be imported as an image element.`
+        );
+      }
       // 读取图片尺寸
       const meta = await import('sharp').then((m) =>
         m.default(imgElem.src).metadata()

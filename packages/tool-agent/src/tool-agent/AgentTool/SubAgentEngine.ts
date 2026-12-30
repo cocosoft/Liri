@@ -265,6 +265,10 @@ export class SubAgentEngine {
    * @param config 引擎配置
    */
   constructor(config?: Partial<SubAgentEngineConfig>) {
+    const normalizePositiveInt = (value: unknown, fallback: number): number =>
+      typeof value === 'number' && Number.isFinite(value) && value > 0
+        ? Math.max(1, Math.floor(value))
+        : fallback;
     this.config = {
       // 调用方分级上限统一入口（loopTurnLimits，对标 cc_code 2026-09-01）
       defaultMaxTurns: config?.defaultMaxTurns ?? DEFAULT_SUBAGENT_MAX_TURNS,
@@ -272,6 +276,12 @@ export class SubAgentEngine {
       timeoutMs: config?.timeoutMs ?? 600000,
       llmClientOverride: config?.llmClientOverride,
     };
+    // issue #2377：非法数值配置归一为默认值，避免 NaN/0 立即超时
+    this.config.defaultMaxTurns = normalizePositiveInt(
+      this.config.defaultMaxTurns,
+      DEFAULT_SUBAGENT_MAX_TURNS
+    );
+    this.config.timeoutMs = normalizePositiveInt(this.config.timeoutMs, 600000);
   }
 
   /**
@@ -354,7 +364,12 @@ export class SubAgentEngine {
       }
     }, timeoutMs);
 
-    const maxTurns = request.maxTurns || this.config.defaultMaxTurns;
+    const maxTurns =
+      typeof request.maxTurns === 'number' &&
+      Number.isFinite(request.maxTurns) &&
+      request.maxTurns > 0
+        ? Math.max(1, Math.floor(request.maxTurns))
+        : this.config.defaultMaxTurns;
     let toolCallCount = 0;
     let totalPromptTokens = 0;
     let totalCompletionTokens = 0;

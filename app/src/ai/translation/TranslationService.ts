@@ -89,15 +89,6 @@ export class TranslationService {
   async translate(request: TranslateRequest): Promise<TranslateResult> {
     const startedAt = Date.now();
 
-    // G-2/K（Spec §5-D-1 K）：**日预算闸门**（判定在**最前** —— 预算不足时连语言检测等准备工作都不必做）。
-    // 出路 = 抛出带指引的 `DAILY_BUDGET_EXCEEDED`（`/v1/translate` 把 message 回给前端 ⇒ 用户可见）。
-    assertEntryBudget({
-      entry: 'translation',
-      estimatedTokens: estimateMessagesTokens([
-        { role: 'user', content: request.text },
-      ]),
-    });
-
     // Step 1: 解析源语言
     const langResult: LanguageDetectionResult =
       this.languageDetector.resolveSourceLang(request.text, request.sourceLang);
@@ -153,6 +144,12 @@ export class TranslationService {
         maxFewShot: 3,
       }
     ) as ChatMessage[];
+
+    // issue #2493：预算估算基于构建后的完整 messages（含 system/术语表/few-shot）
+    assertEntryBudget({
+      entry: 'translation',
+      estimatedTokens: estimateMessagesTokens(messages as never),
+    });
 
     // Step 5: 调用 LLM
     let rawOutput: string;
@@ -269,19 +266,6 @@ export class TranslationService {
   ): AsyncGenerator<TranslateStreamChunk, TranslateResult> {
     const startedAt = Date.now();
 
-    // G-2/K：**日预算闸门**（与 `translate()` 同口径）。流式面按本方法既有约定透出：
-    // 先 `yield { type:'error', message }`（客户端可见原因 + 出路），再抛业务异常。
-    const streamDenial = resolveEntryBudgetDenial({
-      entry: 'translation',
-      estimatedTokens: estimateMessagesTokens([
-        { role: 'user', content: request.text },
-      ]),
-    });
-    if (streamDenial) {
-      yield { type: 'error', message: streamDenial.message };
-      throw createEntryBudgetError(streamDenial);
-    }
-
     // Step 1: 解析源语言
     const langResult: LanguageDetectionResult =
       this.languageDetector.resolveSourceLang(request.text, request.sourceLang);
@@ -345,6 +329,16 @@ export class TranslationService {
         maxFewShot: 3,
       }
     ) as ChatMessage[];
+
+    // issue #2493：流式面同样基于完整 messages 做预算判定
+    const streamDenial = resolveEntryBudgetDenial({
+      entry: 'translation',
+      estimatedTokens: estimateMessagesTokens(messages as never),
+    });
+    if (streamDenial) {
+      yield { type: 'error', message: streamDenial.message };
+      throw createEntryBudgetError(streamDenial);
+    }
 
     // Step 5: 流式调用 LLM
     let rawOutput = '';
@@ -478,14 +472,6 @@ export class TranslationService {
   async getAlternatives(
     request: AlternativesRequest
   ): Promise<AlternativesResult> {
-    // G-2/K：**日预算闸门**（同族入口，避免"修了 translate 却留下 alternatives 的洞"）
-    assertEntryBudget({
-      entry: 'translation',
-      estimatedTokens: estimateMessagesTokens([
-        { role: 'user', content: request.word },
-      ]),
-    });
-
     const modelName = modelRouter.resolve('translation');
     if (!modelName) {
       throw new AppError(
@@ -525,6 +511,12 @@ export class TranslationService {
         content: `Word: "${request.word}"\nSource language: ${request.sourceLang}`,
       },
     ];
+
+    // issue #2493：备选翻译也基于完整 messages 估算预算
+    assertEntryBudget({
+      entry: 'translation',
+      estimatedTokens: estimateMessagesTokens(messages as never),
+    });
 
     let response: ChatResponse;
     try {

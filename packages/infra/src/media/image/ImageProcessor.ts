@@ -371,6 +371,24 @@ export class ImageProcessor {
     options: WatermarkOptions
   ): Promise<ProcessResult> {
     const originalSize = fs.statSync(input).size;
+    // issue #2459：fontSize 必须在写盘/调用 sharp 前校验
+    if (options.fontSize !== undefined) {
+      const rawFontSize: unknown = options.fontSize;
+      if (
+        typeof rawFontSize !== 'number' ||
+        !Number.isFinite(rawFontSize) ||
+        rawFontSize <= 0 ||
+        rawFontSize > 4096
+      ) {
+        return {
+          success: false,
+          filePath: output,
+          originalSize,
+          processedSize: 0,
+          error: 'fontSize 必须是 1-4096 的有限正数',
+        };
+      }
+    }
     try {
       this.ensureOutputDir(output);
       const meta = await getSharp()(input).metadata();

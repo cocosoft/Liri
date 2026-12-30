@@ -13,6 +13,7 @@ import {
   validateGitCommand,
   parseGitCommand,
   isGitSafeSubcommand,
+  isProtectedBranch,
 } from '../../../packages/infra/src/security/git/gitSafety';
 import { CommandSemanticsAnalyzer } from '../../../packages/infra/src/security/commandSemantics';
 
@@ -245,5 +246,60 @@ describe('commandSemantics git 只读判定复用单一事实源', () => {
     expect(list).not.toContain('tag');
     expect(list).not.toContain('remote');
     expect(list).not.toContain('config');
+  });
+});
+
+describe('gitSafety 策略选项与通配匹配（#2562）', () => {
+  it('release/* 只匹配 release/ 前缀，不误伤 release-notes', () => {
+    expect(isProtectedBranch('release/1.0', ['release/*'])).toBe(true);
+    expect(isProtectedBranch('release-notes', ['release/*'])).toBe(false);
+    const result = validateGitCommand('git push --force origin release-notes', {
+      allowForcePush: true,
+    });
+    expect(result.issues.map((issue) => issue.type)).not.toContain(
+      'protected-branch'
+    );
+    expect(result.behavior).toBe('ask');
+  });
+
+  it('--list 混入删除/写标志不再判为安全', () => {
+    expect(isGitSafeSubcommand('git branch --list -D feat')).toBe(false);
+    expect(isGitSafeSubcommand('git branch --list --delete feat')).toBe(false);
+    expect(isGitSafeSubcommand('git tag --list -d v1')).toBe(false);
+    expect(isGitSafeSubcommand('git tag -l -f v1')).toBe(false);
+  });
+
+  it('requireGpgSignature 生效：未签名提交类命令需确认，-S 放行', () => {
+    const unsigned = validateGitCommand('git commit -m msg', {
+      requireGpgSignature: true,
+    });
+    expect(unsigned.issues.map((issue) => issue.type)).toContain(
+      'gpg-signature-required'
+    );
+    expect(unsigned.behavior).toBe('ask');
+
+    for (const command of [
+      'git commit -S -m msg',
+      'git commit --gpg-sign=KEYID -m msg',
+      'git tag -s v1',
+      'git rebase -S main',
+    ]) {
+      expect(
+        validateGitCommand(command, { requireGpgSignature: true }).issues.map(
+          (issue) => issue.type
+        )
+      ).not.toContain('gpg-signature-required');
+    }
+  });
+
+  it('requireGpgSignature 默认关闭，且只读形态不受影响', () => {
+    expect(
+      validateGitCommand('git commit -m msg').issues.map((issue) => issue.type)
+    ).not.toContain('gpg-signature-required');
+    expect(
+      validateGitCommand('git tag --list', {
+        requireGpgSignature: true,
+      }).issues.map((issue) => issue.type)
+    ).not.toContain('gpg-signature-required');
   });
 });

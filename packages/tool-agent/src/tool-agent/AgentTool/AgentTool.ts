@@ -505,7 +505,19 @@ export class AgentTool implements Tool {
    * @param config Agent配置
    */
   constructor(config: Partial<AgentConfig> = {}) {
-    this.config = { ...DEFAULT_AGENT_CONFIG, ...config };
+    // issue #2375：maxConcurrentAgents 归一为有限正整数，非法值回退默认上限
+    const rawMaxConcurrent = config.maxConcurrentAgents;
+    const normalizedMaxConcurrent =
+      typeof rawMaxConcurrent === 'number' &&
+      Number.isFinite(rawMaxConcurrent) &&
+      rawMaxConcurrent >= 1
+        ? Math.max(1, Math.floor(rawMaxConcurrent))
+        : DEFAULT_AGENT_CONFIG.maxConcurrentAgents;
+    this.config = {
+      ...DEFAULT_AGENT_CONFIG,
+      ...config,
+      maxConcurrentAgents: normalizedMaxConcurrent,
+    };
     this.engine = getSubAgentEngine();
     // O18：让 `subagent_type` 的 schema 描述尽早反映 DB 中的启用角色
     // （异步、失败只记 warn；未完成/失败时描述退化为"内置 + 运行时注册"）
@@ -651,10 +663,7 @@ export class AgentTool implements Tool {
       };
     }
 
-    if (
-      typeof input.prompt !== 'string' ||
-      input.prompt.trim().length === 0
-    ) {
+    if (typeof input.prompt !== 'string' || input.prompt.trim().length === 0) {
       return {
         result: false,
         message: 'prompt is required and must be a non-empty string',

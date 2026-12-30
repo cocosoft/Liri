@@ -90,7 +90,7 @@ export function sanitizeForSpeech(text: string): SpeechSanitizeResult {
 
   // 4) 文件路径（Windows 盘符路径 / POSIX 绝对路径 / 带扩展名路径）
   out = out.replace(
-    /(?:[A-Za-z]:[\\/][^\s，。；;）)」』"'`]+|(?:\.{0,2}\/)[^\s，。；;）)」』"'`]+|\/[\w.-]+(?:\/[\w.-]+)+(?::\d+)?|[\w.-]+\.(?:ts|tsx|js|jsx|json|md|py|rs|go|java|c|cpp|h|css|html|yml|yaml|toml|sh|ps1)(?::\d+)?)/g,
+    /(?:[A-Za-z]:[\\/][^\s，。；;）)」』"'`]+|(?:\.{1,2}\/)[^\s，。；;）)」』"'`]+|\/[\w.-]+(?:\/[\w.-]+)+(?::\d+)?|[\w.-]+\.(?:ts|tsx|js|jsx|json|md|py|rs|go|java|c|cpp|h|css|html|yml|yaml|toml|sh|ps1)(?::\d+)?)/g,
     (pathText) => {
       record('path', pathText);
       return '文件路径';

@@ -79,7 +79,9 @@ function parseCredentialsRequest(raw: string): ParsedCredentials {
   if (typeof username !== 'string' || typeof password !== 'string') {
     return { ok: false, message: 'username and password must be strings' };
   }
-  if (!username.trim() || !password) {
+  // #2098：用户名统一去首尾空白，注册/登录/限流/租户建号口径一致
+  const normalizedUsername = username.trim();
+  if (!normalizedUsername || !password) {
     return { ok: false, message: 'username and password are required' };
   }
   if (username.length > MAX_AUTH_USERNAME_LENGTH) {
@@ -94,7 +96,7 @@ function parseCredentialsRequest(raw: string): ParsedCredentials {
       message: `password must be at most ${MAX_AUTH_PASSWORD_LENGTH} characters`,
     };
   }
-  return { ok: true, payload, username, password };
+  return { ok: true, payload, username: normalizedUsername, password };
 }
 
 function writeBadRequest(res: http.ServerResponse, message: string): void {

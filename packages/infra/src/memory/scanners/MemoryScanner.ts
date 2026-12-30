@@ -17,7 +17,11 @@ function parseOptionalDateValue(value: unknown): Date | undefined {
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 }
 import type { Memory } from '../types/Memory';
-import { createMemoryMetadata, type RuleNote } from '../types/MemoryMetadata';
+import {
+  createMemoryMetadata,
+  normalizeRuleNote,
+  type RuleNote,
+} from '../types/MemoryMetadata';
 import { isValidMemoryType } from '../types/MemoryType';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -197,12 +201,7 @@ export class MemoryScannerImpl implements MemoryScanner {
           supersedes: data.supersedes,
           verifiedAt,
           accessCount: data.accessCount,
-          ruleNote: data.ruleNote
-            ? ({
-                ...(data.ruleNote as Record<string, unknown>),
-                testedAt: ruleTestedAt,
-              } as RuleNote)
-            : undefined,
+          ruleNote: normalizeRuleNote(data.ruleNote, ruleTestedAt),
         }),
         createdAt,
         updatedAt,

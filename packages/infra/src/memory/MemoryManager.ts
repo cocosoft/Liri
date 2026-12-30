@@ -1837,7 +1837,11 @@ export class MemoryManagerImpl
           { kind: 'upsert', memory: imported }
         );
         const relCandidates = this.recentSummaryCache?.memories;
-        if (relCandidates) upsertTagRelationsForMemory(imported, relCandidates);
+        if (relCandidates) {
+          upsertTagRelationsForMemory(imported, relCandidates);
+          // #2070：导入产生的 tag 关系边需持久化关系图
+          await this.saveRelationGraph();
+        }
       }
       await this.store.updateMemoryIndex(await this.getAllMemories());
       getFrozenSnapshotService().unfreezeAll();

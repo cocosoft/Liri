@@ -193,6 +193,40 @@ export interface MemoryMetadata {
  * @param data 元数据数据
  * @returns 记忆元数据
  */
+/** #2094：frontmatter ruleNote 安全归一，非对象/非法形状返回 undefined */
+export function normalizeRuleNote(
+  value: unknown,
+  testedAt?: Date
+): RuleNote | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
+  }
+  const rec = value as Record<string, unknown>;
+  if (typeof rec.rule !== 'string' || rec.rule.trim() === '') return undefined;
+  const resolvedTestedAt =
+    testedAt ??
+    (rec.testedAt instanceof Date && Number.isFinite(rec.testedAt.getTime())
+      ? rec.testedAt
+      : undefined);
+  const evidenceSeqs =
+    Array.isArray(rec.evidenceSeqs) &&
+    rec.evidenceSeqs.every((n) => typeof n === 'number')
+      ? [...(rec.evidenceSeqs as number[])]
+      : undefined;
+  const traps =
+    Array.isArray(rec.traps) &&
+    rec.traps.every((s) => typeof s === 'string')
+      ? [...(rec.traps as string[])]
+      : undefined;
+  return {
+    rule: rec.rule,
+    ...(typeof rec.whyTrue === 'string' ? { whyTrue: rec.whyTrue } : {}),
+    ...(evidenceSeqs !== undefined ? { evidenceSeqs } : {}),
+    ...(traps !== undefined ? { traps } : {}),
+    ...(resolvedTestedAt !== undefined ? { testedAt: resolvedTestedAt } : {}),
+  } as RuleNote;
+}
+
 export function createMemoryMetadata(
   data: Partial<MemoryMetadata>
 ): MemoryMetadata {

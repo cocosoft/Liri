@@ -1,7 +1,7 @@
 /**
  * W6：本机扩展反馈收件箱（只读列表/回放）。
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export interface FeedbackInboxItem {
   id: string;
@@ -18,21 +18,21 @@ export default function ExtensionFeedbackInboxPanel() {
   const [error, setError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    void fetch("/v1/extensions/feedback")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data: { items?: FeedbackInboxItem[] } | null) => {
-        if (cancelled || !Array.isArray(data?.items)) return;
-        setItems(data.items);
-      })
-      .catch(() => {
-        // 收件箱读取失败按空处理，不阻塞工作台
-      });
-    return () => {
-      cancelled = true;
-    };
+  const loadItems = useCallback(async (): Promise<void> => {
+    try {
+      const response = await fetch("/v1/extensions/feedback");
+      const data = response.ok
+        ? ((await response.json()) as { items?: FeedbackInboxItem[] })
+        : null;
+      if (Array.isArray(data?.items)) setItems(data.items);
+    } catch {
+      // 收件箱读取失败按空处理，不阻塞工作台
+    }
   }, []);
+
+  useEffect(() => {
+    void loadItems();
+  }, [loadItems]);
 
   const openItem = async (id: string): Promise<void> => {
     setSelectedId(id);
@@ -82,7 +82,16 @@ export default function ExtensionFeedbackInboxPanel() {
       data-testid="extension-feedback-inbox-panel"
       className="mb-4 rounded-lg border border-gray-200 p-3 text-xs dark:border-gray-700"
     >
-      <h3 className="mb-2 text-sm font-semibold">本机反馈收件箱</h3>
+      <div className="mb-2 flex items-center gap-2">
+        <h3 className="text-sm font-semibold">本机反馈收件箱</h3>
+        <button
+          type="button"
+          onClick={() => void loadItems()}
+          className="rounded border border-gray-200 px-2 py-0.5 hover:border-blue-400 hover:text-blue-600 dark:border-gray-700"
+        >
+          刷新列表
+        </button>
+      </div>
       <ul className="space-y-1">
         {items.map((item) => (
           <li key={item.id} className="flex items-center gap-2">

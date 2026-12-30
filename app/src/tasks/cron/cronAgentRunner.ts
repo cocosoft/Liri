@@ -37,26 +37,6 @@ export async function runCronAgentJob(
     };
   }
 
-  const [{ resolveAgentToolInstance }, { createToolContext }] =
-    await Promise.all([
-      import('../../tools/index.js'),
-      import('../lro/taskMessaging.js'),
-    ]);
-  const agentTool = resolveAgentToolInstance();
-  if (!agentTool) {
-    logger.error('Cron 作业已配置 agentId，但 Agent 工具不可用', {
-      jobId: job.id,
-      agentId,
-    });
-    return {
-      success: false,
-      output: '',
-      finalResponse: '',
-      error: 'Agent 工具不可用（已配置 agentId，未回退纯模型）',
-      durationMs: Date.now() - startTime,
-    };
-  }
-
   const controller = new AbortController();
   let rejectTimeout: ((error: Error) => void) | null = null;
   const timeoutPromise = new Promise<never>((_, reject) => {
@@ -69,6 +49,29 @@ export async function runCronAgentJob(
 
   logger.info('Cron 作业改走 Agent', { jobId: job.id, agentId });
   try {
+    // #2294：动态导入/上下文创建纳入 try 与 timeout 约束
+    const loadedModules = await Promise.race([
+      Promise.all([
+        import('../../tools/index.js'),
+        import('../lro/taskMessaging.js'),
+      ]),
+      timeoutPromise,
+    ]);
+    const [{ resolveAgentToolInstance }, { createToolContext }] = loadedModules;
+    const agentTool = resolveAgentToolInstance();
+    if (!agentTool) {
+      logger.error('Cron 作业已配置 agentId，但 Agent 工具不可用', {
+        jobId: job.id,
+        agentId,
+      });
+      return {
+        success: false,
+        output: '',
+        finalResponse: '',
+        error: 'Agent 工具不可用（已配置 agentId，未回退纯模型）',
+        durationMs: Date.now() - startTime,
+      };
+    }
     const context = createToolContext({
       abortController: controller,
       sessionId: job.sessionKey ?? null,

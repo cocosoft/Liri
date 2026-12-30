@@ -706,7 +706,7 @@ export class PluginHost {
 
     if (result.success) {
       this.registry.unregisterPlugin(pluginId);
-      this.lifecycleManager.unregisterPlugin(pluginId);
+      await this.lifecycleManager.unregisterPlugin(pluginId);
       this.dependencyManager.removePlugin(result.plugin?.name ?? pluginId);
     }
 
@@ -878,7 +878,12 @@ export class PluginHost {
       } catch {
         // 有依赖方时保留注册（容错，不让展示接口抛错）
       }
-      this._lifecycleManager?.unregisterPlugin(pluginId);
+      void this._lifecycleManager?.unregisterPlugin(pluginId).catch((err) => {
+        logger.error('清理已移除插件的生命周期状态失败', {
+          pluginId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
       if (registration?.name) {
         this._dependencyManager?.removePlugin(registration.name);
       }
@@ -1598,15 +1603,39 @@ export class PluginHost {
   async destroy(): Promise<void> {
     logger.info('Destroying plugin system...');
 
+    let firstError: unknown;
+    const runCleanup = async (
+      label: string,
+      fn: () => void | Promise<void>
+    ): Promise<void> => {
+      try {
+        await fn();
+      } catch (error) {
+        if (firstError === undefined) firstError = error;
+        logger.warn(`Plugin system destroy step failed: ${label}`, {
+          error,
+        });
+      }
+    };
+
     try {
       if (this._pluginsLoaded) {
-        await this.stopAllPlugins();
-        await this.loader.destroy();
-        this.registry.clear();
-        await this.lifecycleManager.destroy();
-        this.dependencyManager.clear();
-        this.configManager.clear();
-        this.eventSystem.destroy();
+        // #2289：各清理步骤独立容错，任一失败仍继续完成其余清理
+        await runCleanup('stopAllPlugins', () => this.stopAllPlugins());
+        await runCleanup('loader.destroy', () => this.loader.destroy());
+        await runCleanup('registry.clear', () => this.registry.clear());
+        await runCleanup('lifecycleManager.destroy', () =>
+          this.lifecycleManager.destroy()
+        );
+        await runCleanup('dependencyManager.clear', () =>
+          this.dependencyManager.clear()
+        );
+        await runCleanup('configManager.clear', () =>
+          this.configManager.clear()
+        );
+        await runCleanup('eventSystem.destroy', () =>
+          this.eventSystem.destroy()
+        );
       }
 
       for (const pluginId of [...this._sdkPlugins.keys()].reverse()) {
@@ -1620,7 +1649,12 @@ export class PluginHost {
         }
       }
 
-      this._kernelRegistry?.clear();
+      try {
+        this._kernelRegistry?.clear();
+      } catch (error) {
+        if (firstError === undefined) firstError = error;
+        logger.warn('Kernel registry clear during destroy failed', { error });
+      }
       this._kernelRegistry = null;
       this._loader = null;
       this._registry = null;
@@ -1651,6 +1685,7 @@ export class PluginHost {
       }
       this._pythonPlugins.clear();
 
+      if (firstError !== undefined) throw firstError;
       logger.info('Plugin system destroyed');
     } catch (error) {
       logger.error('Failed to destroy plugin system:', { error });

@@ -75,6 +75,33 @@ export function isCompactionReduction(
   return afterTokens < beforeTokens;
 }
 
+/** P0-2 / B17（2026-12-15）：compaction 请求结局归因（宿主映射到 request/end.outcome） */
+export const COMPACTION_REQUEST_OUTCOME = {
+  success: 'success',
+  error: 'error',
+  aborted: 'aborted',
+} as const;
+export type CompactionRequestOutcome =
+  (typeof COMPACTION_REQUEST_OUTCOME)[keyof typeof COMPACTION_REQUEST_OUTCOME];
+
+/** P2-2：compaction 请求边界上报（由宿主 ChatManager 实现/注入） */
+export interface CompactionRequestReporter {
+  start(
+    sessionId: string,
+    info: { model?: string }
+  ): Promise<number | undefined>;
+  finish(
+    sessionId: string,
+    requestId: number | undefined,
+    info: {
+      usage?: unknown;
+      durationMs?: number;
+      /** P0-2 / B17：结局归因（必写；host 落 request/end） */
+      outcome: CompactionRequestOutcome;
+    }
+  ): Promise<void>;
+}
+
 export type CompactionOutcome = {
   messages: ChatMessage[];
   applied: boolean;

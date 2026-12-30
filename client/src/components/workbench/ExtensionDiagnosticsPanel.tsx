@@ -46,7 +46,7 @@ export default function ExtensionDiagnosticsPanel({
       await navigator.clipboard.writeText(json);
       setCopyStatus("已复制诊断 JSON");
     } catch {
-      // 剪贴板不可用时仅提示
+      // @ignore-catch — 剪贴板不可用时仅向用户提示（setCopyStatus），不阻断诊断面板
       setCopyStatus("复制失败，请手动选择");
     }
   };

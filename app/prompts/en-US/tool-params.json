@@ -4,7 +4,7 @@
   "generatedBy": "manual translation (C-3b, 2026-10-18)",
   "counts": {
     "tools": 83,
-    "params": 525
+    "params": 530
   },
   "params": {
     "agent.allowedTools": "Comma-separated tool names that the subagent is allowed to use. If empty, all tools are available.",
@@ -431,6 +431,11 @@
     "todo_write.title": "Task plan title (optional, used for TaskCard)",
     "todo_write.todo_id": "Todo ID to update or delete",
     "todo_write.todos": "Array of todos for write",
+    "todo_write.todos.items": "Todo item { id?, content, status?, activeForm? }",
+    "todo_write.todos.items.activeForm": "Present-continuous description",
+    "todo_write.todos.items.content": "Todo content",
+    "todo_write.todos.items.id": "Todo ID (optional)",
+    "todo_write.todos.items.status": "pending, in_progress, completed",
     "tool_search.max_results": "Maximum number of results (default: 5)",
     "tool_search.query": "Search query. Use \"select:<tool_name>\" for direct selection, or keywords to search registered tools.",
     "trace_recording.action": "Action type to perform",

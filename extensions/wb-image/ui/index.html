@@ -6,63 +6,223 @@
     <title>图像工坊 · Liri Extension</title>
     <style>
       :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+      * { box-sizing: border-box; }
       body { margin: 0; padding: 16px; background: var(--color-bg-primary, transparent); color: var(--color-text-primary, inherit); }
-      main { max-width: 720px; margin: 0 auto; }
-      button { padding: 6px 12px; border-radius: 6px; cursor: pointer; }
-      pre { border: 1px solid var(--color-border-primary, #8884); border-radius: 8px; padding: 12px; overflow: auto; }
+      main { max-width: 880px; margin: 0 auto; }
+      h1 { font-size: 20px; margin: 0 0 4px; }
+      .hint { color: #888; font-size: 12px; margin: 0 0 12px; }
+      .card { border: 1px solid #8884; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+      .card h2 { font-size: 14px; margin: 0 0 8px; }
+      label { display: block; font-size: 12px; color: #888; margin-top: 8px; }
+      input, textarea, select { width: 100%; margin-top: 4px; padding: 6px 8px; border: 1px solid #8886; border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+      textarea { min-height: 84px; resize: vertical; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+      .row > * { flex: 1 1 150px; }
+      button { padding: 7px 12px; border-radius: 6px; border: 1px solid #8886; background: transparent; color: inherit; cursor: pointer; }
+      button:hover:not(:disabled) { border-color: #3b82f6; color: #3b82f6; }
+      button:disabled { opacity: 0.5; cursor: wait; }
+      .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+      pre { border: 1px solid #8884; border-radius: 8px; padding: 10px; overflow: auto; max-height: 260px; font-size: 12px; }
+      .error { color: #dc2626; font-size: 12px; }
     </style>
   </head>
   <body>
     <main>
       <h1>图像工坊</h1>
-      <p>官方 UI 扩展：通过 HostBridge 发现图像工具并请求宿主打开产物；不直接访问宿主 DOM/Store。</p>
-      <textarea id="prompt" aria-label="图像提示词" placeholder="输入图像描述…"></textarea>
-      <div style="display: flex; gap: 8px; margin-top: 8px">
-        <button id="generate" type="button">生成图像</button>
-        <button id="discover" type="button">发现图像工具</button>
-      </div>
-      <pre id="output" aria-live="polite">等待操作…</pre>
+      <p class="hint">官方 UI 扩展：图像生成、分析、格式转换/缩放与产物路径处理经 HostBridge 调用宿主工具，不直接访问宿主 Store 或凭据。</p>
+
+      <section class="card">
+        <h2>生成图像</h2>
+        <label>提示词
+          <textarea id="prompt" aria-label="图像提示词" placeholder="描述要生成的画面…"></textarea>
+        </label>
+        <div class="row">
+          <div>
+            <label>尺寸（可选）<input id="size" aria-label="尺寸" placeholder="1024x1024" /></label>
+          </div>
+          <div>
+            <label>输出路径（可选）<input id="genOutput" aria-label="生成输出路径" data-path-prefill placeholder="workspace/generated.png" /></label>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="generate" type="button">生成图像</button>
+          <button id="discover" type="button">发现图像工具</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>图像分析</h2>
+        <div class="row">
+          <div>
+            <label>输入图片路径<input id="analysisInput" aria-label="分析图片路径" data-path-prefill placeholder="workspace/input.png" /></label>
+          </div>
+          <div>
+            <label>分析问题（可选）<input id="analysisPrompt" aria-label="分析问题" placeholder="描述图片内容" /></label>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="analyze" type="button">分析图片</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>图像变换</h2>
+        <div class="row">
+          <div>
+            <label>操作<select id="transformAction" aria-label="图像操作">
+              <option value="convert">转换格式</option>
+              <option value="resize">缩放尺寸</option>
+              <option value="rotate">旋转</option>
+              <option value="watermark">添加水印</option>
+            </select></label>
+          </div>
+          <div>
+            <label>输入图片路径<input id="transformInput" aria-label="变换输入路径" data-path-prefill placeholder="workspace/input.png" /></label>
+          </div>
+          <div>
+            <label>输出图片路径<input id="transformOutput" aria-label="变换输出路径" data-path-prefill placeholder="workspace/output.png" /></label>
+          </div>
+        </div>
+        <div class="row">
+          <div><label>目标格式<input id="format" aria-label="目标格式" placeholder="png" /></label></div>
+          <div><label>宽度<input id="width" aria-label="宽度" type="number" placeholder="1024" /></label></div>
+          <div><label>高度<input id="height" aria-label="高度" type="number" placeholder="1024" /></label></div>
+          <div><label>角度<input id="angle" aria-label="角度" type="number" placeholder="90" /></label></div>
+          <div><label>水印文字<input id="watermark" aria-label="水印文字" placeholder="watermark" /></label></div>
+        </div>
+        <div class="actions">
+          <button id="transform" type="button">执行变换</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>结果</h2>
+        <button class="primary" id="attachContext" type="button">插入到对话上下文</button>
+        <pre id="output-box" aria-live="polite">等待操作…</pre>
+      </section>
+      <p id="status" class="error" role="alert"></p>
     </main>
     <script>
       let seq = 0;
+      let lastArtifactPath = "";
+      const pending = new Map();
       function requestHost(method, params) {
         const id = `wb-image-${Date.now()}-${++seq}`;
-        window.parent.postMessage(
-          { kind: "liri-host-bridge-request", version: 1, id, method, ...(params ? { params } : {}) },
-          "*",
-        );
+        return new Promise((resolve, reject) => {
+          pending.set(id, { resolve, reject });
+          window.parent.postMessage(
+            { kind: "liri-host-bridge-request", version: 1, id, method, ...(params ? { params } : {}) },
+            "*",
+          );
+          setTimeout(() => {
+            if (!pending.has(id)) return;
+            pending.delete(id);
+            reject(new Error("宿主响应超时"));
+          }, 60000);
+        });
+      }
+      function setOutput(value) {
+        const el = document.getElementById("output-box");
+        if (el) el.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+      }
+      function setError(message) {
+        const el = document.getElementById("status");
+        if (el) el.textContent = message || "";
+      }
+      function callTool(name, args) {
+        return requestHost("callTool", { name, arguments: args });
       }
       window.addEventListener("message", (event) => {
         const data = event.data;
-        const output = document.getElementById("output");
-        if (!output) return;
-        if (data && data.kind === "liri-host-bridge-event" && data.event === "hotkey.trigger") {
-          output.textContent = `收到热键：${data.accelerator ?? ""}`;
+        if (!data) return;
+        if (data.kind === "liri-host-bridge-response") {
+          const entry = pending.get(data.id);
+          if (!entry) return;
+          pending.delete(data.id);
+          if (data.ok) entry.resolve(data.result);
+          else entry.reject(new Error(`${data.error ? data.error.code : "error"}: ${data.error ? data.error.message : ""}`));
           return;
         }
-        if (data && data.kind === "liri-host-bridge-event" && data.event === "extension.close") {
-          output.textContent = "扩展已关闭";
+        if (data.kind !== "liri-host-bridge-event") return;
+        if (data.event === "artifact.open") {
+          const path = typeof data.path === "string" ? data.path : "";
+          lastArtifactPath = path;
+          document.querySelectorAll("[data-path-prefill]").forEach((el) => {
+            if (path && el instanceof HTMLInputElement) el.value = path;
+          });
+          setOutput(`已接收产物上下文：${data.artifactId ?? "未命名"}${path ? ` · ${path}` : ""}`);
           return;
         }
-        if (data && data.kind === "liri-host-bridge-event" && data.event === "artifact.open") {
-          output.textContent = `已接收产物上下文：${data.artifactId ?? "未命名"}${data.path ? ` · ${data.path}` : ""}`;
-          return;
+        if (data.event === "hotkey.trigger") { setOutput(`收到热键：${data.accelerator ?? ""}`); return; }
+        if (data.event === "extension.close") { setOutput("扩展已关闭"); return; }
+      });
+      async function runAction(buttonId, task) {
+        const object = document.getElementById(buttonId);
+        if (object instanceof HTMLButtonElement) object.disabled = true;
+        setError("");
+        try { setOutput(await task()); }
+        catch (error) {
+          setError(error instanceof Error ? error.message : String(error));
+          setOutput(`错误: ${error instanceof Error ? error.message : String(error)}`);
+        } finally { if (object instanceof HTMLButtonElement) object.disabled = false; }
+      }
+      function fieldValue(id) {
+        const el = document.getElementById(id);
+        return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement ? el.value.trim() : "";
+      }
+      document.getElementById("generate")?.addEventListener("click", () => runAction("generate", () => {
+        const prompt = fieldValue("prompt");
+        if (!prompt) throw new Error("请输入图像提示词");
+        const args = { prompt };
+        const size = fieldValue("size");
+        const output = fieldValue("genOutput");
+        if (size) args.size = size;
+        if (output) args.output = output;
+        return callTool("image_generate", args);
+      }));
+      document.getElementById("discover")?.addEventListener("click", () => runAction("discover", () => requestHost("listTools")));
+      document.getElementById("analyze")?.addEventListener("click", () => runAction("analyze", () => {
+        const inputPath = fieldValue("analysisInput");
+        if (!inputPath) throw new Error("请输入分析图片路径");
+        const args = { inputPath };
+        const prompt = fieldValue("analysisPrompt");
+        if (prompt) args.prompt = prompt;
+        return callTool("image_analysis", args);
+      }));
+      document.getElementById("transform")?.addEventListener("click", () => runAction("transform", () => {
+        const action = fieldValue("transformAction") || "convert";
+        const input = fieldValue("transformInput");
+        const output = fieldValue("transformOutput");
+        if (!input || !output) throw new Error("请输入变换输入与输出路径");
+        const args = { input, output };
+        const format = fieldValue("format");
+        const width = fieldValue("width");
+        const height = fieldValue("height");
+        const angle = fieldValue("angle");
+        const text = fieldValue("watermark");
+        if (action === "convert") {
+          if (format) args.format = format;
+          return callTool("media_image_convert", args);
         }
-        if (!data || data.kind !== "liri-host-bridge-response") return;
-        output.textContent = data.ok ? JSON.stringify(data.result, null, 2) : `错误: ${data.error ? data.error.code : "unknown"}`;
-      });
-      document.getElementById("discover")?.addEventListener("click", () => {
-        requestHost("listTools");
-      });
-      document.getElementById("generate")?.addEventListener("click", () => {
-        const prompt = document.getElementById("prompt")?.value ?? "";
-        if (!prompt.trim()) return;
-        requestHost("callTool", {
-          name: "image_generate",
-          arguments: { prompt },
-        });
-      });
-      requestHost("listTools");
+        if (action === "resize") {
+          if (width) args.width = Number(width);
+          if (height) args.height = Number(height);
+          return callTool("media_image_resize", args);
+        }
+        if (action === "rotate") {
+          if (angle) args.angle = Number(angle);
+          return callTool("media_image_rotate", args);
+        }
+        if (text) args.text = text;
+        return callTool("media_image_watermark", args);
+      }));
+      document.getElementById("attachContext")?.addEventListener("click", () => runAction("attachContext", () => {
+        const pathInput = document.querySelector("[data-path-prefill]");
+        const filePath = lastArtifactPath || (pathInput instanceof HTMLInputElement ? pathInput.value.trim() : "");
+        if (!filePath) throw new Error("请先选择或接收一个产物路径");
+        return requestHost("composer.attachContext", { type: "file", filePath, label: "扩展产物" }).then(() => "已插入对话上下文");
+      }));
+      requestHost("listTools").then(() => {}).catch(() => {});
     </script>
   </body>
 </html>

@@ -442,6 +442,7 @@ export class EmbeddingManager {
       available = provider ? await provider.isAvailable() : false;
       if (!provider) reason = `嵌入提供者未注册: ${providerId}`;
     } catch (err) {
+      // @ignore-catch — 错误已写入返回对象的 reason 字段上报调用方（状态查询不抛错）
       reason = err instanceof Error ? err.message : String(err);
     }
     return {

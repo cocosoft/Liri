@@ -9,6 +9,61 @@
  * 避免两套"语句怎么切、动词怎么取"的口径。
  */
 
+/** FIX-3（2026-10-27）：PowerShell 控制流关键字（白名单/只读/foreach 共用） */
+export const POWERSHELL_CONTROL_KEYWORDS = new Set([
+  'if',
+  'elseif',
+  'else',
+  'foreach',
+  'for',
+  'while',
+  'do',
+  'switch',
+  'try',
+  'catch',
+  'finally',
+  'function',
+  'param',
+  'begin',
+  'process',
+  'end',
+]);
+
+const READONLY_FOREACH_VERB_RE =
+  /^(?:get-|test-|select-|where-|foreach-|format-|measure-|group-|sort-|convertto-|convertfrom-|write-output$|write-host$|out-string$|out-null$|compare-object$|join-string$|split-)/i;
+
+/**
+ * #2711：受限只读 foreach 判定（`foreach ($x in <只读表达式>) { <只读语句> }`）。
+ * 仅放行循环头/循环体都由只读 cmdlet 构成、无写重定向/脚本块/命令替换/外部程序的简单循环。
+ */
+export function isAllowedReadOnlyPowerShellForeach(
+  statement: string
+): boolean {
+  const text = statement.trim();
+  const m = /^foreach\s*\(\s*\$[A-Za-z_]\w*\s+in\s+([\s\S]*?)\)\s*\{([\s\S]*)\}\s*$/i.exec(
+    text
+  );
+  if (!m) return false;
+  const expr = (m[1] ?? '').trim();
+  const body = (m[2] ?? '').trim();
+  if (!expr || !body) return false;
+  // 脚本块/子表达式/调用运算符/写重定向一律拒绝（保守）
+  const unsafe =
+    /\$\(|`|\b(?:Invoke-Expression|iex|Start-Process|Stop-Process|Set-Content|Add-Content|Out-File|Set-Item|Remove-Item|New-Item|Copy-Item|Move-Item|Rename-Item|Set-Variable|Remove-Variable|New-Object)\b|(?:^|[^<])>(?!&1)/i;
+  if (unsafe.test(expr) || unsafe.test(body)) return false;
+  if (/[{}]/.test(body)) return false;
+  const masked = maskPowerShellQuotedLiterals(`${expr}\n${body}`);
+  const tokens = [
+    ...masked.matchAll(/(?:^|[|;&\n])\s*([A-Za-z][\w-]*)/g),
+  ].map((mm) => mm[1]!.toLowerCase());
+  if (tokens.length === 0) return false;
+  for (const verb of tokens) {
+    if (POWERSHELL_CONTROL_KEYWORDS.has(verb)) return false;
+    if (!READONLY_FOREACH_VERB_RE.test(verb)) return false;
+  }
+  return true;
+}
+
 /**
  * 按 `;` / 换行把脚本拆成语句（引号内的分隔符不切）。
  *

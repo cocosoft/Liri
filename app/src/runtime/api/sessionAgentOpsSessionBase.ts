@@ -194,6 +194,14 @@ export class SessionAgentOpsSessionBase extends SessionAgentOpsToolsBase {
       }
     }
 
+    // #2717：metadata 中冗余计数与顶层派生计数保持同源，避免同会话返回两套矛盾值
+    const syncedMetadata = {
+      ...(session.metadata ?? {}),
+      messageCount: counts.messageCount,
+      roundCount: counts.roundCount,
+    };
+    session.metadata.messageCount = counts.messageCount;
+    session.metadata.roundCount = counts.roundCount;
     return {
       id: session.id,
       title: session.title,
@@ -204,7 +212,7 @@ export class SessionAgentOpsSessionBase extends SessionAgentOpsToolsBase {
       source: this.resolveSessionSource(session),
       // #23：状态取持久层（与列表同口径）
       status: persisted.status,
-      metadata: session.metadata,
+      metadata: syncedMetadata,
       // P0-1（2026-11-05）：工作区是否已失效（读时派生，不落库）——
       // 让前端在**发消息前**就能提示，而不是等首次工具调用报「越界 / ENOENT」。
       workspaceStatus: resolveWorkspaceStatus(session.metadata),

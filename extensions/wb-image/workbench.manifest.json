@@ -22,7 +22,7 @@
       "apiVersion": 1
     }
   },
-  "capabilities": ["workbench.ui", "tools", "mcp.client"],
+  "capabilities": ["workbench.ui", "tools", "mcp.client", "composer"],
   "permissions": [],
   "integrity": {
     "signature": "official-wb-image-1.0.0",

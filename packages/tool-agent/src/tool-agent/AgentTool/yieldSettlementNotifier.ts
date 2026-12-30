@@ -33,11 +33,13 @@ export async function notifyYieldSettlement(sessionId?: string): Promise<void> {
   // claim 后进入 `attempting`：语义为"已发出、对端可能已收到"⇒ 重放须带 `restored` 标记。
   let deliveryId: number | null = null;
   let outbox: ChatSettlementOutboxLike | null = null;
+  let claimed = false;
   try {
     outbox = getChatSupportPort().getSettlementOutbox();
     if (!outbox) throw new Error('结算台账不可用（未初始化）');
     deliveryId = await outbox.enqueue({ sessionId, endedAt });
     await outbox.claim(deliveryId);
+    claimed = true;
   } catch (err) {
     // @ignore-catch — 台账不可用不得阻断投递本身（可观测性 < 功能可用性）
     logger.warn('结算信号落台账失败（继续投递）', {
@@ -52,7 +54,8 @@ export async function notifyYieldSettlement(sessionId?: string): Promise<void> {
     endedAt,
   });
 
-  if (outbox && deliveryId !== null) {
+  // #2387：仅对成功 claim 的 delivery 回写状态，claim 失败保持 pending 可回放
+  if (outbox && deliveryId !== null && claimed) {
     try {
       if (delivered) {
         await outbox.markDelivered(deliveryId);

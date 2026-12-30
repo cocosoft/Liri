@@ -429,8 +429,65 @@ export async function handleRecoverAgentTask(
       });
       return;
     }
+    // #2565：LOST → PENDING 只是前置状态；必须按原 taskId 重新入队执行，
+    // 否则接口返回 success 但任务永久停在 pending（旧实现只改状态）。
+    const meta = (state.metadata ?? {}) as Record<string, unknown>;
+    const prompt = typeof meta['prompt'] === 'string' ? meta['prompt'] : '';
+    if (!prompt) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          success: true,
+          taskId,
+          redispatched: false,
+          reason:
+            'missing_prompt: 该任务创建时未持久化 prompt，已重置为 PENDING，请重新发起',
+        })
+      );
+      return;
+    }
+    const dispatchMeta: Record<string, unknown> = { ...meta };
+    delete dispatchMeta['prompt'];
+    const priority =
+      meta['priority'] === 'high' ||
+      meta['priority'] === 'medium' ||
+      meta['priority'] === 'low'
+        ? meta['priority']
+        : undefined;
+    let redispatched = false;
+    let dispatchError: string | undefined;
+    try {
+      await getCoreAPI().executeAgentTask({
+        description: state.description || 'Agent 任务',
+        prompt,
+        ...(typeof meta['subagentType'] === 'string'
+          ? { subagentType: meta['subagentType'] }
+          : {}),
+        ...(typeof meta['model'] === 'string' ? { model: meta['model'] } : {}),
+        ...(priority ? { priority } : {}),
+        runInBackground: true,
+        taskId,
+        metadata: dispatchMeta,
+      });
+      redispatched = true;
+    } catch (err) {
+      dispatchError = err instanceof Error ? err.message : String(err);
+      await handleError(err, {
+        module: 'infra:http',
+        action: 'recover_dispatch_agent_task',
+      });
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ success: true, taskId }));
+    res.end(
+      JSON.stringify({
+        success: true,
+        taskId,
+        redispatched,
+        ...(dispatchError
+          ? { reason: 'dispatch_failed', error: dispatchError }
+          : {}),
+      })
+    );
   } catch (err) {
     await handleError(err, { module: 'infra:http', action: 'handler_error' });
     if (!res.headersSent) {

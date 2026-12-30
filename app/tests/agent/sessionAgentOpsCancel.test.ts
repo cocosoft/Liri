@@ -20,6 +20,7 @@ import type { IAgentToolPort } from '@openliri/kernel/spi';
 import { TaskStatus } from '@openliri/kernel/taskStatus';
 import { TaskType } from '../../src/tasks/types';
 import { SessionAgentOps } from '../../src/runtime/api/sessionAgentOps';
+import { executeAgentTask } from '../../src/entrypoints/agentTaskOpsImpl';
 import { getSharedSqliteTaskStore } from '../../src/tasks/db/sharedTaskStore';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'agent-ops-cancel-'));
@@ -137,13 +138,15 @@ describe('SessionAgentOps cancel/progress（issue #136）', () => {
       }),
       getTaskStatus: () => undefined,
     } as unknown as Coordinator;
-    const ops = makeOps(fakeCoordinator);
 
-    await ops.executeAgentTask({
-      description: '取消任务',
-      prompt: 'p',
-      runInBackground: false,
-    });
+    await executeAgentTask(
+      {
+        description: '取消任务',
+        prompt: 'p',
+        runInBackground: false,
+      },
+      fakeCoordinator
+    );
     const state = await (await getSharedSqliteTaskStore()).getTaskState(taskId);
     expect(state?.status).toBe(TaskStatus.KILLED);
   });
@@ -177,11 +180,14 @@ describe('SessionAgentOps cancel/progress（issue #136）', () => {
     } as unknown as Coordinator;
     const ops = makeOps(fakeCoordinator);
 
-    const result = await ops.executeAgentTask({
-      description: '后台取消任务',
-      prompt: 'p',
-      runInBackground: true,
-    });
+    const result = await executeAgentTask(
+      {
+        description: '后台取消任务',
+        prompt: 'p',
+        runInBackground: true,
+      },
+      fakeCoordinator
+    );
     expect(result.state).toBe('running');
     expect(await ops.cancelAgentTask(taskId)).toBe(true);
 
@@ -249,13 +255,15 @@ describe('SessionAgentOps cancel/progress（issue #136）', () => {
       executeAll: async () => ({ results: [] }),
       getTaskStatus: () => undefined,
     } as unknown as Coordinator;
-    const ops = makeOps(fakeCoordinator);
 
-    const result = await ops.executeAgentTask({
-      description: '后台缺结果任务',
-      prompt: 'p',
-      runInBackground: true,
-    });
+    const result = await executeAgentTask(
+      {
+        description: '后台缺结果任务',
+        prompt: 'p',
+        runInBackground: true,
+      },
+      fakeCoordinator
+    );
     expect(result.state).toBe('running');
 
     const store = await getSharedSqliteTaskStore();

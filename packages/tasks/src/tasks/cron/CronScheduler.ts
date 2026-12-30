@@ -372,14 +372,18 @@ export class CronScheduler implements SchedulerLifecycle {
             // CAS 未命中：其他实例已接管/已恢复，跳过后续写
             continue;
           }
+          // #2322：await 期间 stop 后不再写调度/终态或发事件
+          if (!this.running) break;
 
           // 重新计算下次运行时间；无未来发生时点（once/repeat 耗尽等）收敛 completed
           const nextRun = this.computeNextRun(job);
           if (nextRun) {
             await this.store.updateNextRun(job.id, nextRun);
+            if (!this.running) break;
             this.emitCalendarStateChange(job.id, 'scheduled');
           } else {
             await this.store.updateJobState(job.id, 'completed');
+            if (!this.running) break;
             this.emitCalendarStateChange(job.id, 'completed');
           }
 

@@ -7,6 +7,7 @@ import { handleError } from '@openliri/infra/error';
 import { resolvePyappHome } from '@openliri/infra/environment';
 import { enhancedMcpConfigManager } from '../EnhancedMCPConfigManager';
 import { getMCPServerManager } from '../MCPServerManager';
+import { mcpConnectionManager } from '../MCPConnectionManager';
 import { LocalServerStore } from './LocalServerStore';
 import { ConfigWriter } from './ConfigWriter';
 import { RegistryHub } from './RegistryHub';
@@ -239,6 +240,8 @@ export class MCPMarketplace {
     if (!this.store.isInstalled(serverId)) {
       throw new Error(`服务器 "${serverId}" 未安装`);
     }
+    // #2697：先清理 C1 SDK clientCache/toolsCache 并关闭 SDK 子进程，再移除配置
+    await mcpConnectionManager.removeServer(serverId);
     const manager = getMCPServerManager();
     manager.removeServer(serverId);
 

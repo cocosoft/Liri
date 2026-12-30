@@ -576,6 +576,41 @@ export class MCPConnectionManager {
   // ==================== 清理 ====================
 
   /**
+   * #2697：卸载/删除单个 MCP server 时清理 C1 SDK 缓存并关闭已连接 Client/子进程，
+   * 防止卸载后 getServers/getServerTools 继续回放缓存、以及 stdio 子进程泄漏。
+   */
+  async removeServer(name: string): Promise<void> {
+    this.pendingUpdates = this.pendingUpdates.filter(
+      (update) => update.connection.name !== name
+    );
+    const timer = this.reconnectTimers.get(name);
+    if (timer) {
+      clearTimeout(timer);
+      this.reconnectTimers.delete(name);
+    }
+    const cached = this.clientCache.get(name);
+    if (cached) {
+      if (cached.type === 'connected') {
+        try {
+          (cached as unknown as ConnectedMCPServer).client.onclose = undefined;
+          await cached.cleanup();
+        } catch (error) {
+          await handleError(error, {
+            module: 'services:mcp:connection',
+            action: 'remove_sdk_client',
+            context: { serverName: name },
+          });
+        }
+      }
+    }
+    this.clientCache.delete(name);
+    this.toolsCache.delete(name);
+    const manager = getMCPServerManager();
+    manager.removeServer(name);
+    manager.clearProjection(name);
+  }
+
+  /**
    * 关闭所有连接
    * 委托 MCPServerManager 执行，清理本地缓存
    */

@@ -109,10 +109,14 @@ function isReadOnlyConfigQuery(tokens: readonly string[]): boolean {
 }
 
 import { tokenizeShellCommand } from '../shellTokenize';
+// #2560：危险配置面判定前先归一化命令（剥壳 / 去包装 / 可执行名归一）
+import { canonicalizeCommandForDanger } from '../shellUnwrap';
 
 /** 是否命中 git 危险配置面（#1994：基于 shell 词法 argv，不再对原始串正则） */
 export function isDangerousGitConfigSurface(command: string): boolean {
-  const trimmed = command.trim();
+  // #2560：先归一化（剥壳 / `command` / `sudo` / `git.exe` / 绝对路径 / PowerShell 脚本），
+  // 否则 `env git config …`、`C:\…\git.exe config …` 因不以字面 `git` 开头而漏判。
+  const trimmed = canonicalizeCommandForDanger(command).trim();
   if (!trimmed || !/^git\b/i.test(trimmed)) return false;
   const tokens = tokenizeShellCommand(trimmed);
   if (!tokens) return true;
@@ -127,10 +131,11 @@ export function isDangerousGitConfigSurface(command: string): boolean {
       continue;
     }
     if (token.startsWith('--exec-path=')) return true;
-    if (token === '--config-env' || token.startsWith('--config-env=')) return true;
+    if (token === '--config-env' || token.startsWith('--config-env='))
+      return true;
     if (token === '-c' || /^-c(?!-)/.test(token)) {
       const assignment =
-        token === '-c' ? tokens[i + 1] ?? '' : token.slice(2);
+        token === '-c' ? (tokens[i + 1] ?? '') : token.slice(2);
       if (DANGEROUS_CONFIG_KEY_RE.test(assignment)) return true;
       i += token === '-c' ? 2 : 1;
       continue;

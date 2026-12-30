@@ -11,15 +11,15 @@ import {
   registerRuntimeToolMeta,
 } from '@modules/tools';
 
-import { CalendarModuleStatus as Status } from '@openliri/office/calendar/types';
-import type { CalendarModuleStatus } from '@openliri/office/calendar/types';
+import { CalendarModuleStatus as Status } from '@openliri/office-calendar/types';
+import type { CalendarModuleStatus } from '@openliri/office-calendar/types';
 import {
   createCalendarAddTool,
   createCalendarListTool,
   createCalendarUpdateTool,
   createCalendarDeleteTool,
-} from '@openliri/office/calendar/tools/CalendarToolWrap';
-import { ScheduleHook } from '@openliri/office/calendar/ScheduleHook';
+} from '@openliri/office-calendar/tools/CalendarToolWrap';
+import { ScheduleHook } from '@openliri/office-calendar/ScheduleHook';
 import { resolveTenantDbPath } from '@openliri/infra/environment';
 import { CronJobStore } from '@modules/tasks';
 
@@ -61,7 +61,7 @@ export class CalendarModule {
     try {
       // 验证 CalendarTool 可用性（预加载确保 .ics 存储目录就绪）
       const { CalendarTool } =
-        await import('@openliri/office/calendar/CalendarTool');
+        await import('@openliri/office-calendar/CalendarTool');
       new CalendarTool(); // 触发 ensureStorageDir()
 
       // 注册日历工具到全局 ToolManager

@@ -16,7 +16,7 @@ export async function handleMailPatchRead(
     const read = body.read === true;
 
     const { markMailReadByUid } =
-      await import('@openliri/office/mail/api/mailApiService');
+      await import('@openliri/office-mail/mail/api/mailApiService');
     await markMailReadByUid(uid, read);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -50,7 +50,7 @@ export async function handleMailSearch(
     const limit = parseInt(url.searchParams.get('limit') || '20');
 
     const { searchMail } =
-      await import('@openliri/office/mail/api/mailApiService');
+      await import('@openliri/office-mail/mail/api/mailApiService');
     const mails = await searchMail(q, limit);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -136,7 +136,7 @@ export async function handleMailConfig(
     const body = JSON.parse(await readBody(req));
 
     const { saveMailConfig } =
-      await import('@openliri/office/mail/api/mailApiService');
+      await import('@openliri/office-mail/mail/api/mailApiService');
     const outcome = await saveMailConfig(body);
 
     if (!outcome.ok) {
@@ -173,7 +173,7 @@ export async function handleMailConfigRead(
 ): Promise<void> {
   try {
     const { readMailConfig } =
-      await import('@openliri/office/mail/api/mailApiService');
+      await import('@openliri/office-mail/mail/api/mailApiService');
     const safeAccounts = await readMailConfig();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -206,7 +206,7 @@ export async function handleMailConfigDelete(
     const url = new URL(req.url!, `http://${req.headers.host}`);
     const accountId = url.searchParams.get('accountId') || undefined;
     const { deleteMailConfig } =
-      await import('@openliri/office/mail/api/mailApiService');
+      await import('@openliri/office-mail/mail/api/mailApiService');
     const result = await deleteMailConfig(accountId);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -242,7 +242,7 @@ export async function handleMailSend(
     const body = JSON.parse(await readBody(req));
 
     const { sendMailFromApi } =
-      await import('@openliri/office/mail/api/mailApiService');
+      await import('@openliri/office-mail/mail/api/mailApiService');
     const outcome = await sendMailFromApi(body);
 
     if (!outcome.ok) {
@@ -284,7 +284,7 @@ export async function handleMailDelete(
     const uid = extractMailUid(req);
 
     const { deleteMailByUid } =
-      await import('@openliri/office/mail/api/mailApiService');
+      await import('@openliri/office-mail/mail/api/mailApiService');
     await deleteMailByUid(uid);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -314,7 +314,7 @@ export async function handleMailRefresh(
 ): Promise<void> {
   try {
     const { refreshMailInbox } =
-      await import('@openliri/office/mail/api/mailApiService');
+      await import('@openliri/office-mail/mail/api/mailApiService');
     const count = await refreshMailInbox();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -348,7 +348,7 @@ export async function handleMailInbox(
     const limit = parseInt(url.searchParams.get('limit') || '20');
 
     const { listMailInbox } =
-      await import('@openliri/office/mail/api/mailApiService');
+      await import('@openliri/office-mail/mail/api/mailApiService');
     const mails = await listMailInbox(limit);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -386,7 +386,7 @@ export async function handleMailSent(
 ): Promise<void> {
   try {
     const { listSentMails } =
-      await import('@openliri/office/mail/api/mailApiService');
+      await import('@openliri/office-mail/mail/api/mailApiService');
     const mails = await listSentMails();
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -418,7 +418,7 @@ export async function handleCalendarList(
     const q = url.searchParams.get('q') || '';
 
     const { listCalendarEvents } =
-      await import('@openliri/office/calendar/api/calendarApiService');
+      await import('@openliri/office-calendar/api/calendarApiService');
     const events = await listCalendarEvents({ from, to, q });
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -445,7 +445,7 @@ export async function handleCalendarAdd(
     const body = JSON.parse(await readBody(req));
 
     const { addCalendarEvent } =
-      await import('@openliri/office/calendar/api/calendarApiService');
+      await import('@openliri/office-calendar/api/calendarApiService');
     const outcome = await addCalendarEvent(body);
 
     if (!outcome.ok) {
@@ -487,7 +487,7 @@ export async function handleCalendarUpdate(
     const body = JSON.parse(await readBody(req));
 
     const { updateCalendarEvent } =
-      await import('@openliri/office/calendar/api/calendarApiService');
+      await import('@openliri/office-calendar/api/calendarApiService');
     await updateCalendarEvent(id, body);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -519,7 +519,7 @@ export async function handleCalendarDelete(
     const id = url.pathname.split('/v1/calendar/events/')[1];
 
     const { deleteCalendarEvent } =
-      await import('@openliri/office/calendar/api/calendarApiService');
+      await import('@openliri/office-calendar/api/calendarApiService');
     await deleteCalendarEvent(id);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });

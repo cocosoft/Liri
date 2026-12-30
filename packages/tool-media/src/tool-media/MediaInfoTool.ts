@@ -15,6 +15,7 @@ import type {
 import { ToolExecutionStatus } from '@openliri/infra/utils/toolContract/ToolResult';
 import type { ToolUseContext } from '@openliri/infra/utils/toolContract/ToolUseContext';
 import { MEDIA_INFO_OUTPUT_JSON_SCHEMA } from './mediaOutputSchemas';
+import { ffmpegWrapper } from '@openliri/infra/media/ffmpeg/FFmpegWrapper';
 import { resolveReadablePath } from './MediaPathGuard';
 import { MediaErrorCode, MEDIA_ERROR_MESSAGES } from './MediaErrorCodes';
 import type { MediaToolResult } from './MediaToolResult';
@@ -107,6 +108,25 @@ export function createMediaInfoTool(): Tool {
         };
         if (dimensions) {
           metadata.dimensions = dimensions;
+        }
+        // #2310：音视频探测 duration，兑现 media_info 描述与输出声明
+        if (
+          info.mimeType.startsWith('video/') ||
+          info.mimeType.startsWith('audio/')
+        ) {
+          try {
+            const probing = await ffmpegWrapper.probe(safe.path!);
+            const rawDuration = probing?.format?.duration;
+            const duration =
+              typeof rawDuration === 'number'
+                ? rawDuration
+                : Number(rawDuration);
+            if (Number.isFinite(duration) && duration >= 0) {
+              metadata.duration = duration;
+            }
+          } catch {
+            // probe 不可用/失败时省略 duration，不影响基础元数据
+          }
         }
 
         logger.info('Media info retrieved', {

@@ -738,6 +738,46 @@ export class CronJobStore {
     });
   }
 
+  /** #2473：仅更新调度字段（不覆盖并发运行状态/最近执行/nextRunAt），供时区迁移使用 */
+  async updateScheduleFields(
+    jobId: string,
+    schedule: CronSchedule,
+    scheduleDisplay: string | undefined,
+    nextRunAt: string | null,
+    updatedAt: number
+  ): Promise<void> {
+    const db = this.ensureDb();
+    const sql = `UPDATE ${TABLE_CRON_JOBS}
+      SET schedule = ?,
+          schedule_display = ?,
+          next_run_at = CASE WHEN state = '${CRON_JOB_STATE.scheduled}' THEN ? ELSE next_run_at END,
+          updated_at = ?
+      WHERE id = ?`;
+    return new Promise((resolve, reject) => {
+      db.run(
+        sql,
+        [
+          JSON.stringify(schedule),
+          scheduleDisplay ?? null,
+          nextRunAt,
+          updatedAt,
+          jobId,
+        ],
+        (err) => {
+          if (err) {
+            handleError(err, {
+              module: 'tasks:cron:store',
+              action: '更新调度字段失败',
+            });
+            reject(err);
+            return;
+          }
+          resolve();
+        }
+      );
+    });
+  }
+
   /** 更新下次运行时间 */
   async updateNextRun(jobId: string, nextRunAt: string | null): Promise<void> {
     const db = this.ensureDb();

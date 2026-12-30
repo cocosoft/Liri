@@ -44,11 +44,19 @@ export function evaluateKnowledgeRawQuota(
       message: `知识库 raw 文件数已达上限（${current.files}/${quota.maxFiles}）`,
     };
   }
-  if (current.bytes + Math.max(0, incomingBytes) > quota.maxBytes) {
+  // #2119：NaN/Infinity/负数 incomingBytes fail-closed，不能绕过字节配额
+  if (!Number.isFinite(incomingBytes) || incomingBytes < 0) {
     return {
       ok: false,
       reason: 'max-bytes',
-      message: `知识库 raw 存储已达上限（${current.bytes}+${Math.max(0, incomingBytes)}/${quota.maxBytes} bytes）`,
+      message: `无效的字节数（incomingBytes=${String(incomingBytes)}），拒绝写入`,
+    };
+  }
+  if (current.bytes + incomingBytes > quota.maxBytes) {
+    return {
+      ok: false,
+      reason: 'max-bytes',
+      message: `知识库 raw 存储已达上限（${current.bytes}+${incomingBytes}/${quota.maxBytes} bytes）`,
     };
   }
   return { ok: true };

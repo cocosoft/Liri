@@ -14,11 +14,13 @@ export interface InstalledExtensionItem {
   updateAvailable?: string;
 }
 
+import { useState } from "react";
+
 export interface InstalledExtensionsPanelProps {
   extensions: readonly InstalledExtensionItem[];
   onDisable?: (id: string) => void;
   onEnable?: (id: string) => void;
-  onUninstall?: (id: string) => void;
+  onUninstall?: (id: string, options?: { purgeData?: boolean }) => void;
   onUpdate?: (id: string) => void;
 }
 
@@ -29,13 +31,24 @@ export default function InstalledExtensionsPanel({
   onUninstall,
   onUpdate,
 }: InstalledExtensionsPanelProps) {
+  const [purgeData, setPurgeData] = useState(false);
   if (extensions.length === 0) return null;
   return (
     <section
       data-testid="installed-extensions-panel"
       className="rounded-lg border border-gray-200 p-3 dark:border-gray-700"
     >
-      <h3 className="mb-2 text-sm font-semibold">已安装扩展</h3>
+      <div className="mb-2 flex flex-wrap items-center gap-3">
+        <h3 className="text-sm font-semibold">已安装扩展</h3>
+        <label className="flex items-center gap-1 text-xs text-gray-600 dark:text-gray-300">
+          <input
+            type="checkbox"
+            checked={purgeData}
+            onChange={(event) => setPurgeData(event.target.checked)}
+          />
+          卸载时同时清理扩展数据
+        </label>
+      </div>
       <ul className="space-y-2">
         {extensions.map((ext) => (
           <li
@@ -56,7 +69,10 @@ export default function InstalledExtensionsPanel({
               )}
             </div>
             <div className="mt-1 text-gray-600 dark:text-gray-300">
-              权限：{ext.permissions.length > 0 ? ext.permissions.join("、") : "无额外权限"}
+              权限：
+              {ext.permissions.length > 0
+                ? ext.permissions.join("、")
+                : "无额外权限"}
             </div>
             <div className="mt-2 flex gap-2">
               <button
@@ -72,7 +88,10 @@ export default function InstalledExtensionsPanel({
                   更新
                 </button>
               )}
-              <button type="button" onClick={() => onUninstall?.(ext.id)}>
+              <button
+                type="button"
+                onClick={() => onUninstall?.(ext.id, { purgeData })}
+              >
                 卸载
               </button>
             </div>

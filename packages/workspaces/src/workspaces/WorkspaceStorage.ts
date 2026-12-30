@@ -33,7 +33,8 @@ import {
   rename,
 } from 'fs/promises';
 import { existsSync } from 'fs';
-import { join } from 'path';
+import { join, resolve } from 'path';
+import { isPathWithin, isSafePathSegment } from '@openliri/infra/environment';
 import { randomUUID } from 'crypto';
 import type { WorkspaceMeta, WorkspaceEntry } from './types';
 import { listAll, getActive, getDefaultRoot } from './WorkspaceRegistry';
@@ -46,6 +47,19 @@ function generateId(): string {
   return randomUUID().slice(0, 8);
 }
 
+/** issue #2512：工作空间名称必须是单个安全路径段 */
+export function isValidWorkspaceName(name: string): boolean {
+  return typeof name === 'string' && isSafePathSegment(name);
+}
+
+export function validateWorkspaceName(name: string): void {
+  if (!isValidWorkspaceName(name)) {
+    throw new Error(
+      `非法工作空间名称（必须是单个安全路径段）: ${JSON.stringify(name)}`
+    );
+  }
+}
+
 /**
  * 创建工作空间目录和元数据
  * @param name 工作空间名称
@@ -55,6 +69,7 @@ export async function createWorkspace(
   name: string,
   description: string = ''
 ): Promise<string> {
+  validateWorkspaceName(name);
   const root = await getDefaultRoot();
 
   if (!existsSync(root)) {
@@ -62,6 +77,13 @@ export async function createWorkspace(
   }
 
   const wsPath = join(root, name);
+  const resolvedRoot = resolve(root);
+  if (
+    !isPathWithin(resolvedRoot, resolve(wsPath)) ||
+    resolve(wsPath) === resolvedRoot
+  ) {
+    throw new Error(`工作空间路径越界: ${wsPath}`);
+  }
 
   if (existsSync(wsPath)) {
     throw new Error(`工作空间 "${name}" 已存在 (${wsPath})`);
@@ -210,6 +232,15 @@ export async function buildEntries(): Promise<WorkspaceEntry[]> {
  * @param wsPath 工作空间路径
  */
 export async function deleteWorkspace(wsPath: string): Promise<void> {
+  const root = await getDefaultRoot();
+  const resolvedRoot = resolve(root);
+  const resolvedPath = resolve(wsPath);
+  if (
+    !isPathWithin(resolvedRoot, resolvedPath) ||
+    resolvedPath === resolvedRoot
+  ) {
+    throw new Error(`拒绝删除工作空间根之外的路径: ${wsPath}`);
+  }
   if (!existsSync(wsPath)) {
     throw new Error(`工作空间路径不存在: ${wsPath}`);
   }
@@ -225,6 +256,18 @@ export async function renameWorkspace(
   oldPath: string,
   newPath: string
 ): Promise<void> {
+  const root = await getDefaultRoot();
+  const resolvedRoot = resolve(root);
+  const resolvedOld = resolve(oldPath);
+  const resolvedNew = resolve(newPath);
+  if (
+    !isPathWithin(resolvedRoot, resolvedOld) ||
+    resolvedOld === resolvedRoot ||
+    !isPathWithin(resolvedRoot, resolvedNew) ||
+    resolvedNew === resolvedRoot
+  ) {
+    throw new Error(`工作空间重命名路径越界: ${oldPath} -> ${newPath}`);
+  }
   if (!existsSync(oldPath)) {
     throw new Error(`工作空间路径不存在: ${oldPath}`);
   }

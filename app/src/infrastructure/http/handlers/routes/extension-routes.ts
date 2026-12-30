@@ -80,7 +80,11 @@ export async function dispatchExtensionRoutes(
       res.end(asset.text);
       return true;
     }
-    if (method === 'POST' && url === '/v1/extensions/feedback/preview') {
+    const isFeedbackPreview =
+      method === 'POST' && url === '/v1/extensions/feedback/preview';
+    const isFeedbackSave =
+      method === 'POST' && url === '/v1/extensions/feedback/save';
+    if (isFeedbackPreview || isFeedbackSave) {
       const raw = await readBody(req);
       let body: {
         events?: unknown;
@@ -110,8 +114,7 @@ export async function dispatchExtensionRoutes(
           ? body.events
           : null;
       const maxEvents =
-        typeof body.maxEvents === 'number' &&
-        Number.isFinite(body.maxEvents)
+        typeof body.maxEvents === 'number' && Number.isFinite(body.maxEvents)
           ? Math.max(1, Math.min(Math.floor(body.maxEvents), 1000))
           : 200;
       if (
@@ -134,12 +137,16 @@ export async function dispatchExtensionRoutes(
         return true;
       }
       const admin = await coreApi.getWorkbenchExtensionAdmin();
-      const feedback = await admin.buildFeedbackPreview({
+      const input = {
         events,
         ...(typeof body.note === 'string' ? { note: body.note } : {}),
         maxEvents,
-      });
-      json(res, 200, { feedback });
+      };
+      if (isFeedbackSave) {
+        json(res, 200, { saved: await admin.saveExtensionFeedback(input) });
+        return true;
+      }
+      json(res, 200, { feedback: await admin.buildFeedbackPreview(input) });
       return true;
     }
 

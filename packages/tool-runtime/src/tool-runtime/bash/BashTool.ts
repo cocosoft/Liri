@@ -753,6 +753,25 @@ export class BashTool extends BaseTool {
           isInlineCodeCommand(command)
         ) {
           markEnvironmentLimitation('inline-code-blocked');
+          // #2688：给出结构化可执行替代，避免只剩“命令包含危险操作”而反复试错
+          const baseError =
+            (securityBlock as { error?: string }).error ??
+            '安全检查失败：内联代码被安全策略硬拦截';
+          const alternative =
+            '提示（可执行替代）：请改用 file_write 将代码写入临时脚本文件，再执行 `python <file.py>` / `node <file.js>`；' +
+            '不要使用 `python -c` / `node -e`。如确需内联执行，请在权限/沙箱配置中显式调整策略。';
+          const combined = `${baseError}\n${alternative}`;
+          return createToolResult(combined, {
+            status: ToolExecutionStatus.FAILURE,
+            error: combined,
+            failureKind: 'safety_blocked',
+            newMessages: [{ role: 'system', content: `Error: ${combined}` }],
+            metadata: {
+              ...((securityBlock as { metadata?: Record<string, unknown> })
+                .metadata ?? {}),
+              inlineCodeAlternative: 'file_write_then_python_file',
+            },
+          });
         }
         return securityBlock;
       }

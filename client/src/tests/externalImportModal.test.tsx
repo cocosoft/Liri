@@ -55,6 +55,16 @@ beforeEach(() => {
 });
 
 describe("ExternalImportModal 外部会话导入", () => {
+  it("Escape 关闭弹窗并释放键盘监听", () => {
+    const onClose = vi.fn();
+    const { unmount } = render(<ExternalImportModal open onClose={onClose} />);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    unmount();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("扫描候选并导入后刷新会话列表", async () => {
     const onClose = vi.fn();
     render(<ExternalImportModal open onClose={onClose} />);

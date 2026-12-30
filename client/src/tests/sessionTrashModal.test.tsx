@@ -42,6 +42,17 @@ beforeEach(() => {
 });
 
 describe("SessionTrashModal 回收站", () => {
+  it("Escape 关闭弹窗并释放键盘监听", async () => {
+    const onClose = vi.fn();
+    const { unmount } = render(<SessionTrashModal open onClose={onClose} />);
+    await screen.findByText("已删除会话");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    unmount();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("列出回收条目并恢复后刷新会话列表", async () => {
     const onClose = vi.fn();
     render(<SessionTrashModal open onClose={onClose} />);

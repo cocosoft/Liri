@@ -63,12 +63,8 @@ const CouncilAgentRolesPage = lazy(
 );
 const EvalsPage = lazy(() => import("../components/views/EvalsPage"));
 const CronPage = lazy(() => import("../components/views/CronPage"));
-const WorkflowPage = lazy(
-  () => import("../components/views/WorkflowPage")
-);
-const TaskBoardPage = lazy(
-  () => import("../components/views/TaskBoardPage")
-);
+const WorkflowPage = lazy(() => import("../components/views/WorkflowPage"));
+const TaskBoardPage = lazy(() => import("../components/views/TaskBoardPage"));
 const LiriPage = lazy(() => import("../components/views/LiriPage"));
 const BackgroundStatusPage = lazy(
   () => import("../components/views/BackgroundStatusPage"),
@@ -119,6 +115,9 @@ const WorkItemsPage = lazy(
 );
 const WorkbenchDirectoryPage = lazy(
   () => import("../components/workbench/WorkbenchDirectoryPage"),
+);
+const ExtensionPage = lazy(
+  () => import("../components/workbench/ExtensionPage"),
 );
 // 2026-12-06：独立浏览器窗口面板（仅 Tauri 桌面端；入口经 navRegistry 的 tauriOnly 门控）
 const BrowserPage = lazy(() => import("../components/views/BrowserPage"));
@@ -182,6 +181,16 @@ export const routes: RouteObject[] = [
     element: (
       <AuthGuard>
         <WorkbenchDirectoryPage />
+      </AuthGuard>
+    ),
+  },
+
+  // 已安装 Workbench UI 扩展页面（iframe/declarative，均由宿主 sandbox 托管）
+  {
+    path: "/extensions/:extensionId",
+    element: (
+      <AuthGuard>
+        <ExtensionPage />
       </AuthGuard>
     ),
   },

@@ -20,6 +20,7 @@ import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 const EXT_ACTION_RE =
   /^\/v1\/extensions\/official\/([^/]+)\/(install|approve|enable|disable)$/u;
 const EXT_UNINSTALL_RE = /^\/v1\/extensions\/official\/([^/]+)\/uninstall$/u;
+const EXT_UI_ASSET_RE = /^\/v1\/extensions\/official\/([^/]+)\/ui\/(.+)$/u;
 
 async function readPurgeFlag(
   req: http.IncomingMessage
@@ -54,6 +55,25 @@ export async function dispatchExtensionRoutes(
     if (method === 'GET' && url === '/v1/extensions/diagnostics') {
       const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
       json(res, 200, { diagnostics: await admin.getDiagnostics() });
+      return true;
+    }
+    const assetMatch = method === 'GET' ? url.match(EXT_UI_ASSET_RE) : null;
+    if (assetMatch) {
+      const id = decodeURIComponent(assetMatch[1]!);
+      const assetPath = decodeURIComponent(assetMatch[2]!);
+      const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
+      const asset = await admin.readOfficialUiAsset(id, assetPath);
+      if (!asset.ok) {
+        json(res, 404, { error: { message: asset.errors.join('; ') } });
+        return true;
+      }
+      res.writeHead(200, {
+        'Content-Type': asset.contentType,
+        'Content-Security-Policy':
+          "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'",
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(asset.text);
       return true;
     }
     if (method === 'POST' && url === '/v1/extensions/feedback/preview') {

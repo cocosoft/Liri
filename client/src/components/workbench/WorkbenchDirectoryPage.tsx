@@ -403,6 +403,7 @@ export default function WorkbenchDirectoryPage() {
           extensions={installedExtensions}
           onEnable={(id) => void toggleInstalledExtension(id, true)}
           onDisable={(id) => void toggleInstalledExtension(id, false)}
+          onOpen={(id) => navigate(`/extensions/${encodeURIComponent(id)}`)}
           onUninstall={(id, options) =>
             void uninstallInstalledExtension(id, options?.purgeData === true)
           }

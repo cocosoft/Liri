@@ -20,6 +20,7 @@ export interface InstalledExtensionsPanelProps {
   extensions: readonly InstalledExtensionItem[];
   onDisable?: (id: string) => void;
   onEnable?: (id: string) => void;
+  onOpen?: (id: string) => void;
   onUninstall?: (id: string, options?: { purgeData?: boolean }) => void;
   onUpdate?: (id: string) => void;
 }
@@ -28,6 +29,7 @@ export default function InstalledExtensionsPanel({
   extensions,
   onDisable,
   onEnable,
+  onOpen,
   onUninstall,
   onUpdate,
 }: InstalledExtensionsPanelProps) {
@@ -75,6 +77,9 @@ export default function InstalledExtensionsPanel({
                 : "无额外权限"}
             </div>
             <div className="mt-2 flex gap-2">
+              <button type="button" onClick={() => onOpen?.(ext.id)}>
+                打开
+              </button>
               <button
                 type="button"
                 onClick={() =>

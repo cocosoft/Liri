@@ -70,6 +70,11 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
       },
       uninstall: async () => true,
       getDiagnostics: async () => ({ extensionCount: 0 }),
+      readOfficialUiAsset: async () => ({
+        ok: true as const,
+        text: '<html/>',
+        contentType: 'text/html; charset=utf-8',
+      }),
       buildFeedbackPreview: async (input: { events: unknown[] }) => ({
         json: JSON.stringify({ eventCount: input.events.length }),
         hit: false,
@@ -128,6 +133,19 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
       )
     ).toBe(true);
     expect(diag.payload).toEqual({ diagnostics: { extensionCount: 0 } });
+
+    const assetRes = fakeResponse();
+    expect(
+      await dispatchExtensionRoutes(
+        fakeRequest('GET'),
+        assetRes,
+        '/v1/extensions/official/openliri.wb-tts/ui/index.html',
+        broadcast,
+        ctx
+      )
+    ).toBe(true);
+    expect(assetRes.statusCode).toBe(200);
+    expect(assetRes.payload).toBe('<html/>');
 
     const { Readable } = await import('node:stream');
     const feedbackReq = Object.assign(

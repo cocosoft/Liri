@@ -177,25 +177,34 @@ export function classifyMcpTool(
   serverName: string,
   toolName: string
 ): ToolActionType {
-  const normalizedTool = toolName.toLowerCase().replace(/^mcp__/, '');
-
-  // Search patterns first (higher specificity)
-  for (const pattern of SEARCH_PATTERNS) {
-    if (pattern.test(normalizedTool)) return 'search';
+  // issue #2067：剥离 mcp__<server>__ 前缀，保证带前缀与裸工具名分类一致
+  const normalizedServer = serverName
+    .toLowerCase()
+    .replace(/^mcp__/, '')
+    .trim();
+  let normalizedTool = toolName.toLowerCase().replace(/^mcp__/, '');
+  if (normalizedServer && normalizedTool.startsWith(`${normalizedServer}__`)) {
+    normalizedTool = normalizedTool.slice(normalizedServer.length + 2);
   }
 
-  // Read patterns
-  for (const pattern of READ_PATTERNS) {
-    if (pattern.test(normalizedTool)) return 'read';
-  }
-
-  // Write patterns
+  // Write patterns first：post_message/update_issue 等写操作不得被
+  // messages?/issues? 等宽泛 search 后缀误判
   if (
-    /\b(create|update|delete|remove|add|set|put|post|patch|write|edit|modify|assign|move|copy|send|invite|approve|reject|merge|close|resolve|archive|restore|deploy|rollback|trigger|execute|run|start|stop|restart|scale|publish|unpublish)\b/i.test(
+    /(create|update|delete|remove|add|set|put|post|patch|write|edit|modify|assign|move|copy|send|invite|approve|reject|merge|close|resolve|archive|restore|deploy|rollback|trigger|execute|run|start|stop|restart|scale|publish|unpublish)/i.test(
       normalizedTool
     )
   ) {
     return 'write';
+  }
+
+  // Read patterns（含 get_status/get_config 等精确读规则）
+  for (const pattern of READ_PATTERNS) {
+    if (pattern.test(normalizedTool)) return 'read';
+  }
+
+  // Search patterns
+  for (const pattern of SEARCH_PATTERNS) {
+    if (pattern.test(normalizedTool)) return 'search';
   }
 
   return 'unknown';

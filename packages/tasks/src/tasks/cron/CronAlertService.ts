@@ -61,6 +61,12 @@ export class CronAlertService {
     if (totalFailures < this.config.after) return;
 
     const now = Date.now();
+    // issue #2109：顺带清理已过冷却期的历史条目，避免长驻进程 Map 无限增长
+    for (const [jobId, ts] of this.lastAlertAt) {
+      if (now - ts >= this.config.cooldownMs) {
+        this.lastAlertAt.delete(jobId);
+      }
+    }
     const lastAlert = this.lastAlertAt.get(job.id);
 
     // 冷却期内不重复告警
@@ -84,5 +90,15 @@ export class CronAlertService {
   /** 重置指定作业的告警冷却 */
   resetCooldown(jobId: string): void {
     this.lastAlertAt.delete(jobId);
+  }
+
+  /** issue #2109：任务删除/清理时移除告警状态 */
+  forget(jobId: string): void {
+    this.lastAlertAt.delete(jobId);
+  }
+
+  /** 兼容别名：remove = forget */
+  remove(jobId: string): void {
+    this.forget(jobId);
   }
 }

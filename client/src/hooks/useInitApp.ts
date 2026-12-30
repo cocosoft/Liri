@@ -140,34 +140,16 @@ export function useInitApp() {
           useRootStore
             .getState()
             .applyBackendModuleEnablement(info.modules?.disabled ?? []);
-          const { syncInstalledExtensionNavEntries } =
-            await import("../config/installedExtensionNav");
+          const {
+            syncInstalledExtensionNavEntries,
+            syncInstalledExtensionModules,
+          } = await import("../config/installedExtensionNav");
           syncInstalledExtensionNavEntries(info.extensions ?? []);
           // 扩展 manifest 的 moduleId 需进入模块门控集合，动态导航条目才可见。
-          const extensionModules = (info.extensions ?? []).filter(
-            (ext) => ext.enabled && ext.moduleId,
+          syncInstalledExtensionModules(
+            info.extensions ?? [],
+            useRootStore.getState(),
           );
-          const extensionModuleIds = new Set(
-            extensionModules.map((ext) => ext.moduleId),
-          );
-          const store = useRootStore.getState();
-          for (const ext of extensionModules) {
-            store.registerModule({
-              id: ext.moduleId,
-              type: "extension",
-              enabled: true,
-              pinned: false,
-              tier: "base",
-              paths: [`/extensions/${encodeURIComponent(ext.id)}`],
-            });
-          }
-          for (const mod of store.modules.filter(
-            (candidate) =>
-              candidate.type === "extension" &&
-              !extensionModuleIds.has(candidate.id),
-          )) {
-            store.unregisterModule(mod.id);
-          }
         } catch (err) {
           logger.warn("模块启停状态同步失败，按全启用处理", {
             error: err instanceof Error ? err.message : String(err),

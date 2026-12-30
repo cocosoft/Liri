@@ -8,7 +8,10 @@ import {
   getAllNavEntries,
   workbenchGroups,
 } from "../navRegistry";
-import { syncInstalledExtensionNavEntries } from "../installedExtensionNav";
+import {
+  syncInstalledExtensionModules,
+  syncInstalledExtensionNavEntries,
+} from "../installedExtensionNav";
 
 afterEach(() => {
   clearExtensionNavRegistry();
@@ -60,6 +63,40 @@ describe("已安装扩展导航同步（W5）", () => {
     expect(
       getAllNavEntries().filter((entry) => entry.id.startsWith("ext-nav:")),
     ).toHaveLength(0);
+  });
+
+  it("同步扩展 moduleId 注册/清理到模块门控集合", () => {
+    const registered: string[] = [];
+    const unregistered: string[] = [];
+    const modules: Array<{ id: string; type: string }> = [
+      { id: "chat", type: "chat" },
+      { id: "ext.old", type: "extension" },
+    ];
+    const store = {
+      get modules() {
+        return modules as never;
+      },
+      registerModule(module: { id: string; type?: string }) {
+        registered.push(module.id);
+        if (!modules.some((item) => item.id === module.id)) {
+          modules.push({ id: module.id, type: module.type ?? "extension" });
+        }
+      },
+      unregisterModule(id: string) {
+        unregistered.push(id);
+        const index = modules.findIndex((item) => item.id === id);
+        if (index >= 0) modules.splice(index, 1);
+      },
+    };
+    syncInstalledExtensionModules(installed as never, store);
+    expect(registered).toEqual(["ext.openliri.wb-tts"]);
+    expect(unregistered).toEqual(["ext.old"]);
+
+    syncInstalledExtensionModules(
+      [{ ...installed[0]!, enabled: false, state: "installed" }] as never,
+      store,
+    );
+    expect(unregistered).toEqual(["ext.old", "ext.openliri.wb-tts"]);
   });
 
   it("超过扩展槽上限的组不注册", () => {

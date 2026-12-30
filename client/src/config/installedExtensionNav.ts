@@ -5,6 +5,7 @@
  * extensionNavRegistry 拒绝并写审计。
  */
 import { PluginIcon } from "@/assets/icons";
+import type { FeatureModule } from "@/stores/root-store/types";
 import {
   registerExtensionNavEntries,
   unregisterExtensionNavEntries,
@@ -54,6 +55,40 @@ function resolveLabel(label: unknown, fallback: string): string {
     }
   }
   return fallback;
+}
+
+/** 同步已启用扩展 moduleId 到模块门控集合（供动态导航 filterByEnabledModules 使用）。 */
+export function syncInstalledExtensionModules(
+  extensions: readonly InstalledExtensionNavInfo[],
+  store: {
+    modules: readonly FeatureModule[];
+    registerModule(module: FeatureModule): void;
+    unregisterModule(id: string): void;
+  },
+): void {
+  const enabledModules = extensions.filter(
+    (ext) =>
+      ext.enabled &&
+      ext.moduleId &&
+      (!ext.state || ext.state === "enabled" || ext.state === "loaded"),
+  );
+  const moduleIds = new Set(enabledModules.map((ext) => ext.moduleId));
+  for (const ext of enabledModules) {
+    store.registerModule({
+      id: ext.moduleId,
+      type: "extension",
+      enabled: true,
+      pinned: false,
+      tier: "base",
+      paths: [`/extensions/${encodeURIComponent(ext.id)}`],
+    });
+  }
+  for (const mod of store.modules.filter(
+    (candidate) =>
+      candidate.type === "extension" && !moduleIds.has(candidate.id),
+  )) {
+    store.unregisterModule(mod.id);
+  }
 }
 
 export function syncInstalledExtensionNavEntries(

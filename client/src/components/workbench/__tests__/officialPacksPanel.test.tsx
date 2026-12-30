@@ -12,11 +12,13 @@ describe("OfficialPacksPanel（W5）", () => {
     render(
       <OfficialPacksPanel
         installedIds={["openliri.wb-evals"]}
+        catalogSizes={{ "openliri.wb-tts": 2048 }}
         onOpenMarket={onOpenMarket}
       />,
     );
     expect(screen.queryByText("消融评测")).toBeNull();
     expect(screen.getByText("语音合成")).toBeInTheDocument();
+    expect(screen.getByText(/2048 bytes/)).toBeInTheDocument();
     expect(screen.getByText("办公套件")).toBeInTheDocument();
     expect(screen.getByText("媒体工坊")).toBeInTheDocument();
     const buttons = screen.getAllByRole("button", {
@@ -32,9 +34,7 @@ describe("OfficialPacksPanel（W5）", () => {
       .fn()
       .mockResolvedValueOnce({ ok: true })
       .mockResolvedValueOnce({ ok: false, error: "签名校验失败" });
-    render(
-      <OfficialPacksPanel installedIds={[]} onInstall={onInstall} />,
-    );
+    render(<OfficialPacksPanel installedIds={[]} onInstall={onInstall} />);
     const installButtons = screen.getAllByRole("button", {
       name: "安装并启用",
     });
@@ -47,9 +47,7 @@ describe("OfficialPacksPanel（W5）", () => {
       name: "安装并启用",
     });
     fireEvent.click(remaining[0]!);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "签名校验失败",
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("签名校验失败");
   });
 
   it("全部已安装时不渲染面板", () => {

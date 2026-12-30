@@ -195,5 +195,9 @@ export function installHostWiring(ports: HostWiringPorts): void {
     if (level >= 1) {
       void ports.flushAllPendingEventBuffers().catch(() => {});
     }
+    if (level >= 2) {
+      // #2687：L1+ 额外落盘未写 checkpoint，缩小可重建内存占用
+      void ports.flushAllCheckpoints().catch(() => {});
+    }
   });
 }

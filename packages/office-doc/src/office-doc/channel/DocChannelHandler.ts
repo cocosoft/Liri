@@ -56,8 +56,10 @@ export class DocChannelHandler {
       return;
     }
     unregisteredToolsWarned = true;
-    logger.warn(
-      '渠道感知工具未注册：DocChannelHandler 尚未接入 ToolManager（G-12）'
+    // #2692：G-12 尚未接入 ToolManager 属已知未完成状态，降级为 debug 避免每进程启动 warn 刷屏；
+    // 真正调用 createAndSend 时仍 fail-loud 抛 DOC_CHANNEL_UNIMPLEMENTED。
+    logger.debug(
+      '渠道感知工具未注册：DocChannelHandler 尚未接入 ToolManager（G-12 未完成，降级 debug）'
     );
   }
 }

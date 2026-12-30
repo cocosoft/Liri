@@ -60,10 +60,11 @@ import {
 // P1-2（2026-11-04）：tier3 超时编排（主超时 → abort → 收敛宽限；保留已完成折叠）
 import { runTier3WithTimeout } from './tier3Timeout';
 // 2026-11-08：结果/失败归因类型下沉为纯类型 leaf（避免 ↔ tier3Timeout 循环）
-import type {
-  CompactionFailure,
-  CompactionOutcome,
-  CompactionSummaryEnvelope,
+import {
+  isCompactionReduction,
+  type CompactionFailure,
+  type CompactionOutcome,
+  type CompactionSummaryEnvelope,
 } from './compactionOutcome';
 import { compactionLockStore } from './CompactionLockStore';
 // P0-2（#1817）：模型提供交接摘要时的确定性折叠（抽到独立 leaf，控制本文件行数）
@@ -293,17 +294,9 @@ export interface CompactionRequestReporter {
 
 /**
  * INV-EC-B2（S4/B2，2026-11-30）：**采纳判据** —— 压缩"生效"必须真的变小。
- *
- * 前后 token 必须由**同一估值器**（`estimateMessagesTokens`）给出才可比较；
- * 相等也算未生效（"压缩了但没变"对调用方没有价值，反而会掩盖超窗）。
- * 导出为纯函数便于单测直接钉住这条不变量。
+ * 定义已下沉 `./compactionOutcome`，此处 re-export 保持公开面不变。
  */
-export function isCompactionReduction(
-  beforeTokens: number,
-  afterTokens: number
-): boolean {
-  return afterTokens < beforeTokens;
-}
+export { isCompactionReduction } from './compactionOutcome';
 
 export class CompactionOrchestrator {
   /** C7 收敛：评估统一走 UnifiedTokenTracker.checkBeforeRequest（含校准因子/反抖动/消息数兜底） */

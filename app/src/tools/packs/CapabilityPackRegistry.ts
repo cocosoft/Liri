@@ -111,6 +111,8 @@ export interface CapabilityPackRegistryOptions {
 export class CapabilityPackRegistry {
   private readonly manifests = new Map<string, CapabilityPackManifest>();
   private readonly toolOwners = new Map<string, string>();
+  /** #2705：skill → pack 反向索引（消费 manifest.skills） */
+  private readonly skillOwners = new Map<string, string>();
   private readonly loaders = new Map<string, CapabilityPackLoader>();
   private readonly flagRules = new Map<string, FlagRule>();
   private readonly states = new Map<string, CapabilityPackState>();
@@ -126,6 +128,11 @@ export class CapabilityPackRegistry {
       for (const toolName of manifest.tools) {
         if (!this.toolOwners.has(toolName)) {
           this.toolOwners.set(toolName, manifest.id);
+        }
+      }
+      for (const skillName of manifest.skills ?? []) {
+        if (!this.skillOwners.has(skillName)) {
+          this.skillOwners.set(skillName, manifest.id);
         }
       }
     }
@@ -181,6 +188,23 @@ export class CapabilityPackRegistry {
   /** 该工具所属能力包是否已 loaded（非 pack 工具恒 true） */
   isToolLoaded(toolName: string): boolean {
     const owner = this.toolOwners.get(toolName);
+    if (!owner) return true;
+    return this.states.get(owner) === 'loaded';
+  }
+
+  /** #2705：该技能是否属于某个能力包（域内技能） */
+  ownsSkill(skillName: string): boolean {
+    return this.skillOwners.has(skillName);
+  }
+
+  /** #2705：该技能所属能力包（非 pack 技能返回 undefined） */
+  getSkillOwner(skillName: string): string | undefined {
+    return this.skillOwners.get(skillName);
+  }
+
+  /** #2705：该技能所属能力包是否已 loaded（非 pack 技能恒 true） */
+  isSkillLoaded(skillName: string): boolean {
+    const owner = this.skillOwners.get(skillName);
     if (!owner) return true;
     return this.states.get(owner) === 'loaded';
   }
@@ -353,3 +377,10 @@ export const capabilityPackRegistry = new CapabilityPackRegistry();
 export function getCapabilityPackRegistry(): CapabilityPackRegistry {
   return capabilityPackRegistry;
 }
+
+// #2705：把 pack loaded 状态接入技能注入可见性过滤（office 未 loaded / DROP_OFFICE 时
+// 不再注入对应 office 技能；load 后按 isSkillLoaded 动态恢复，无需重启）
+import { setSkillVisibilityFilter } from '@modules/skills';
+setSkillVisibilityFilter((skill) =>
+  capabilityPackRegistry.isSkillLoaded(skill.name)
+);

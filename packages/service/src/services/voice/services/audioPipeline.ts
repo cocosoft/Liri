@@ -94,7 +94,8 @@ function parseWavHeader(buffer: Buffer): AudioFormatDesc | null {
         channels: buffer.readUInt16LE(offset + 10),
       };
     }
-    offset += 8 + chunkSize;
+    // issue #2199：RIFF chunk 数据长度奇数时需 1 字节 padding 对齐
+    offset += 8 + chunkSize + (chunkSize % 2);
   }
   return null;
 }
@@ -157,7 +158,8 @@ export function decodeWav(wavData: Buffer): {
       pcmSize = chunkSize;
     }
 
-    offset += 8 + chunkSize;
+    // issue #2199：RIFF chunk 数据长度奇数时需 1 字节 padding 对齐
+    offset += 8 + chunkSize + (chunkSize % 2);
   }
 
   // 仅支持 PCM 格式（audioFormat === 1）

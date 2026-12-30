@@ -142,7 +142,13 @@ async function resolveTargetSession(
     const existing = await core.getSession(sessionId, {
       skipMessageCounts: true,
     });
-    if (existing) return { sessionId };
+    if (existing) {
+      // issue #2196：new_once 复用的已归档会话同样必须拒绝
+      if (existing.status === 'archived') {
+        return { error: `目标会话已归档: ${sessionId}`, missing: false };
+      }
+      return { sessionId };
+    }
     const created = await core.createSession({
       id: sessionId,
       title: job.name,

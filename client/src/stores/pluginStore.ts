@@ -452,12 +452,15 @@ export const usePluginStore = create<PluginStoreState>((set, get) => ({
 
   setQuery: (query) => set({ query, page: 1 }),
   clearError: () => set({ error: null }),
-  closeDetail: () =>
+  closeDetail: () => {
+    // issue #2206：使在途详情请求失效，迟到响应不得重新打开弹窗
+    detailRequestSeq += 1;
     set({
       showDetail: false,
       selectedPlugin: null,
       selectedPluginVersions: [],
-    }),
+    });
+  },
   promptUninstall: (pluginId) => set({ confirmUninstallId: pluginId }),
   cancelUninstall: () => set({ confirmUninstallId: null }),
   setPage: async (page) => {

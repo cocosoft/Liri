@@ -24,6 +24,11 @@
  */
 
 export * from './DiagnosticsService';
+export {
+  assessMemoryHealth,
+  MEMORY_RSS_WARNING_MB,
+} from './memoryPressure';
+export type { MemoryHealthSnapshot } from './memoryPressure';
 
 // 2026-08-30 R03-002 收敛：infrastructure-diagnostics 统一出口
 export { setupInfrastructureDiagnostics } from './infrastructure-diagnostics';

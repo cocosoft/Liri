@@ -9,7 +9,12 @@ import { dirname, join } from 'node:path';
 
 import { resolveDataSubDir } from '@openliri/infra/environment';
 
-export type PersistedCapabilityPackState = 'installed' | 'enabled';
+import {
+  PERSISTED_CAPABILITY_PACK_STATES,
+  type PersistedCapabilityPackState,
+} from './types';
+
+export type { PersistedCapabilityPackState };
 
 export type PersistedCapabilityPackStates = Record<
   string,
@@ -30,8 +35,11 @@ function normalizeStates(raw: unknown): PersistedCapabilityPackStates {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const result: PersistedCapabilityPackStates = {};
   for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (value === 'installed' || value === 'enabled') {
-      result[id] = value;
+    if (
+      typeof value === 'string' &&
+      (PERSISTED_CAPABILITY_PACK_STATES as readonly string[]).includes(value)
+    ) {
+      result[id] = value as PersistedCapabilityPackState;
     }
   }
   return result;

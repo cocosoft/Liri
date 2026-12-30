@@ -276,7 +276,11 @@ export function isCompiledRuntime(
  * `sessionId` 做**路径安全化**（只留 `[A-Za-z0-9._-]`），防 `../` 逃逸。
  */
 export function resolveSessionWorkspaceDir(sessionId: string): string {
-  const safeId = sessionId.replace(/[^A-Za-z0-9._-]/g, '_') || 'session';
+  // #2360："." / ".." 会被 join 折叠逃出 sessions 目录，替换为安全目录名
+  let safeId = sessionId.replace(/[^A-Za-z0-9._-]/g, '_') || 'session';
+  if (safeId === '.' || safeId === '..') {
+    safeId = safeId.replace(/\./g, '_');
+  }
   return join(resolveWorkspaceDataRoot(), 'sessions', safeId);
 }
 

@@ -21,6 +21,7 @@ import { TaskStatus } from '@openliri/kernel/taskStatus';
 import { TaskType } from '../../src/tasks/types';
 import { SessionAgentOps } from '../../src/runtime/api/sessionAgentOps';
 import { executeAgentTask } from '../../src/entrypoints/agentTaskOpsImpl';
+import { createTaskOpsFacade } from '../../src/entrypoints/coreApiAppDepsFacades';
 import { getSharedSqliteTaskStore } from '../../src/tasks/db/sharedTaskStore';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'agent-ops-cancel-'));
@@ -36,6 +37,7 @@ function fakeTool(): IAgentToolPort {
 function makeOps(coordinator: Coordinator): SessionAgentOps {
   return new SessionAgentOps({
     getCoordinator: () => coordinator,
+    getTaskOps: createTaskOpsFacade(),
   } as never);
 }
 

@@ -85,6 +85,13 @@ export class ClawHubInstaller {
     if (existsSync(installPath)) {
       throw new Error(`技能已安装: ${skillId}`);
     }
+    // #2673：与用户技能目录双向查重，避免同名用户技能 + 市场技能静默双装
+    const userSkillDir = join(resolveUserSkillsDir(), skillId);
+    if (existsSync(userSkillDir)) {
+      throw new Error(
+        `同名用户技能已存在（${userSkillDir}），请先移除或改用其他名称`
+      );
+    }
 
     logger.info(`开始安装技能: ${skillId}`);
 

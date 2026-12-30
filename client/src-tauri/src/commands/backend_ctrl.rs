@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::TcpStream;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::ipc::Channel;
@@ -42,6 +42,12 @@ static BACKEND_PROCESS: Lazy<Mutex<Option<BackendProcess>>> =
     Lazy::new(|| Mutex::new(None));
 
 static BACKEND_PORT: Lazy<Mutex<u16>> = Lazy::new(|| Mutex::new(18990));
+
+/// #2670：显式停止标记（stop_backend/shutdown 后崩溃事件不得触发自动拉起）
+static BACKEND_STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
+/// #2670：当前连续崩溃自动拉起次数（上限 3，成功启动后由 start_backend 清零）
+static BACKEND_RESTART_COUNT: AtomicU32 = AtomicU32::new(0);
+const MAX_BACKEND_CRASH_RESTARTS: u32 = 3;
 
 /// 流式代理取消登记表：streamId → 取消标记（P1-22：JS abort 时真正中止 Rust 上游读取）
 static STREAM_CANCELS: Lazy<Mutex<HashMap<String, Arc<AtomicBool>>>> =
@@ -156,6 +162,7 @@ fn clear_secret(app_handle: &tauri::AppHandle) {
 /// 应用退出钩子调用：同步停止后端进程并清理共享密钥
 /// （避免后端进程独立存活导致重启后密钥不匹配，W6 回归根因之一）
 pub fn shutdown_backend(app_handle: &tauri::AppHandle) {
+    BACKEND_STOP_REQUESTED.store(true, Ordering::SeqCst);
     info!("[shutdown_backend] 应用退出，停止后端进程");
     let mut process_guard = match BACKEND_PROCESS.lock() {
         Ok(g) => g,
@@ -335,6 +342,9 @@ pub async fn start_backend(app_handle: tauri::AppHandle) -> Result<BackendStatus
         current_port, project_root, data_dir, data_dir, project_root
     );
 
+    BACKEND_STOP_REQUESTED.store(false, Ordering::SeqCst);
+    BACKEND_RESTART_COUNT.store(0, Ordering::SeqCst);
+    let restart_app_handle = app_handle.clone();
     let (mut rx, child) = command
         .spawn()
         .map_err(|e| {
@@ -390,6 +400,43 @@ pub async fn start_backend(app_handle: tauri::AppHandle) -> Result<BackendStatus
                     } else {
                         warn!("Backend process terminated (no exit code)");
                     }
+                    // #2670：非主动停止的异常退出 ⇒ 有限退避自动拉起（最多 3 次）
+                    let abnormal = payload.code.map(|c| c != 0).unwrap_or(true);
+                    if abnormal && !BACKEND_STOP_REQUESTED.load(Ordering::SeqCst) {
+                        let attempt = BACKEND_RESTART_COUNT.load(Ordering::SeqCst);
+                        if attempt < MAX_BACKEND_CRASH_RESTARTS {
+                            let next = attempt + 1;
+                            BACKEND_RESTART_COUNT.store(next, Ordering::SeqCst);
+                            let delay_ms = 500u64 * (1u64 << attempt.min(3));
+                            warn!(
+                                "[start_backend] 后端异常退出，{}ms 后自动拉起（{}/{}）",
+                                delay_ms, next, MAX_BACKEND_CRASH_RESTARTS
+                            );
+                            if let Ok(mut guard) = BACKEND_PROCESS.lock() {
+                                *guard = None;
+                            }
+                            let handle = restart_app_handle.clone();
+                            tauri::async_runtime::spawn(async move {
+                                tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+                                if BACKEND_STOP_REQUESTED.load(Ordering::SeqCst) {
+                                    return;
+                                }
+                                let restart_future: std::pin::Pin<
+                                    Box<
+                                        dyn std::future::Future<
+                                                Output = Result<BackendStatus, String>,
+                                            > + Send,
+                                    >,
+                                > = Box::pin(start_backend(handle));
+                                let _ = restart_future.await;
+                            });
+                        } else {
+                            error!(
+                                "[start_backend] 后端连续崩溃 {} 次，已达自动拉起上限，停止重试",
+                                attempt
+                            );
+                        }
+                    }
                     break;
                 }
                 CommandEvent::Error(err) => {
@@ -427,6 +474,7 @@ pub async fn start_backend(app_handle: tauri::AppHandle) -> Result<BackendStatus
 #[tauri::command]
 pub async fn stop_backend(app_handle: tauri::AppHandle) -> Result<(), String> {
     info!("[stop_backend] 前端请求停止后端");
+    BACKEND_STOP_REQUESTED.store(true, Ordering::SeqCst);
 
     let mut process_guard = BACKEND_PROCESS.lock().map_err(|e| e.to_string())?;
 

@@ -10,6 +10,7 @@
  * 3. 保持与现有代码的向后兼容
  */
 
+import { feature as buildFeature } from 'bun:bundle';
 import { getLogger } from '@openliri/kernel/loggerFacade.js';
 import { BootPhase } from './BootPhase';
 import { bootPipeline } from './BootPipeline';
@@ -94,10 +95,10 @@ export async function registerCoreApiAppDeps(): Promise<void> {
     setResourceGovernorObserver,
     emitResourceGovernorEvent,
   } = await import('@modules/resourceGovernor');
-  // T1：办公路由门面按需动态加载，避免启动入口静态依赖 office 装配面。
-  const { createOfficeRouteFacade } = await import(
-    '../../entrypoints/officeRouteFacades'
-  );
+  // T1/T6：办公路由门面按需动态加载；DROP_OFFICE 构建不打包该门面/办公 handlers。
+  const officeRouteFacades = buildFeature('DROP_OFFICE')
+    ? null
+    : await import('../../entrypoints/officeRouteFacades');
 
   const chatManager = createChatManager();
 
@@ -145,7 +146,9 @@ export async function registerCoreApiAppDeps(): Promise<void> {
     chatStreamRuntime: createChatStreamRuntimeFacade(),
     toolsOps: createToolsPortFacade(),
     toolVisibilityOps: createToolVisibilityOpsFacade(),
-    officeRoutes: createOfficeRouteFacade(),
+    officeRoutes: officeRouteFacades
+      ? officeRouteFacades.createOfficeRouteFacade()
+      : async () => ({ dispatch: async () => false }),
     tenantPurge: createTenantPurgeFacade(),
     queryOps: createQueryOpsFacade(),
     skillsOps: createSkillsOpsFacade(),

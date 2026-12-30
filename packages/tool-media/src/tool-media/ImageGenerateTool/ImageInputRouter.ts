@@ -90,8 +90,8 @@ export interface ImageInputDecision {
 // 路由实现
 // ============================================================
 
-/** 默认 Vision API 最大图片大小：20MB */
-export const DEFAULT_MAX_VISION_BYTES = 20 * 1024 * 1024;
+import { DEFAULT_MAX_VISION_BYTES } from '@openliri/infra/constants/mediaLimits';
+export { DEFAULT_MAX_VISION_BYTES };
 
 /** 缩放后端（T5.2 收口点：本地 sharp / media 侧车共用同一逐级缩放循环） */
 type ResizeBackend = (

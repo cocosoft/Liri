@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@openliri/infra": "file:../infra",
+    "@openliri/notebook": "file:../notebook",
     "@openliri/office-doc": "file:../office-doc",
     "@openliri/service": "file:../service",
     "@openliri/tool-base": "file:../tool-base",

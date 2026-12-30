@@ -20,6 +20,7 @@
   "dependencies": {
     "@openliri/infra": "file:../infra",
     "@openliri/kernel": "file:../kernel",
+    "@openliri/notebook": "file:../notebook",
     "@openliri/service": "file:../service",
     "@openliri/tool": "file:../tool",
     "@openliri/tool-base": "file:../tool-base",

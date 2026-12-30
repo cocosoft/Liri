@@ -22,9 +22,13 @@
 
 ## 如实边界
 
-- 当前构建变体已声明 `DROP_OFFICE`/`DROP_MEDIA` 并传入构建脚本，但
-  `tool-workspace`（FileRead）与 `tool-code`（notebook）仍静态引用 `@openliri/tool-office`
-  的共享模型/转换辅助代码，需后续拆分包边界；`lint:arch` 存在仓库既有基线违规，
-  不属于本方案新增。
+- T6 裁剪已完成：默认构建（`DROP_OFFICE` + `DROP_MEDIA`）Bun metafile 中
+  `packages/office/`、`packages/office-doc/`、`packages/office-mail/`、
+  `packages/office-calendar/`、`packages/tool-office/`、`packages/tool-media/`
+  命中数均为 0；结果保存在 `.trae/architecture/office-media-pack-trim-baseline.json`
+  （inputCount 4866）。`tool-workspace`/`tool-code`/`tasks` 通过动态按需加载或共享
+  `@openliri/notebook`、`@openliri/infra` 纯函数解除静态依赖。
+- `lint:arch` 仍存在仓库既有 ERROR（R04-001 三个 >2000 行文件、旧 AppError 继承等），
+  不属于本方案新增；本方案新增文件的 ERROR 已清零。
 - 第三方 Workbench UI 首期仅开放 `iframe`（sandbox 无 `allow-same-origin`）与
   `declarative`；受信任 React SDK 仍留待后续受审核通道。

@@ -8,7 +8,7 @@
  * 回落式设计：任一条件不满足即退回既有路径，不新增配置开关。
  */
 
-import { DEFAULT_MAX_VISION_BYTES } from '@openliri/tool-media';
+import { DEFAULT_MAX_VISION_BYTES } from '@openliri/infra/constants/mediaLimits';
 
 export type ImageDelivery = 'web-native' | 'tool-bridge' | 'reject';
 

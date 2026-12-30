@@ -16,6 +16,6 @@ export * from './PDFTool';
 export * from './FileConvertTool';
 export * from './pdfToOffice';
 export * from './converter';
-export * from './notebook/types';
-export * from './notebook/JupyterNotebookConverter';
+// T6：notebook 数据模型独立为 `@openliri/notebook`，本包保持旧出口兼容
+export * from '@openliri/notebook';
 export * from './docMarkdown';

@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-30T12:07:39.940Z",
+  "packages": [
+    {
+      "name": "@openliri/office",
+      "files": 105,
+      "srcFiles": 102,
+      "tsFiles": 97,
+      "tsLines": 31482,
+      "bytes": 1046358,
+      "dependencies": {
+        "@openliri/infra": "file:../infra",
+        "@openliri/kernel": "file:../kernel",
+        "@openliri/mcp": "file:../mcp",
+        "@openliri/service": "file:../service"
+      },
+      "optionalDependencies": {
+        "ical.js": "^2.0.0",
+        "imapflow": "^1.0.0",
+        "nodemailer": "^6.9.0"
+      }
+    },
+    {
+      "name": "@openliri/tool-office",
+      "files": 34,
+      "srcFiles": 32,
+      "tsFiles": 32,
+      "tsLines": 10027,
+      "bytes": 347226,
+      "dependencies": {
+        "@openliri/infra": "file:../infra",
+        "@openliri/notebook": "file:../notebook",
+        "@openliri/office-doc": "file:../office-doc",
+        "@openliri/service": "file:../service",
+        "@openliri/tool-base": "file:../tool-base",
+        "mammoth": "^1.12.0",
+        "xlsx": "file:../../vendor/xlsx-0.20.2.tgz"
+      },
+      "optionalDependencies": {}
+    },
+    {
+      "name": "@openliri/tool-media",
+      "files": 81,
+      "srcFiles": 79,
+      "tsFiles": 79,
+      "tsLines": 23040,
+      "bytes": 768476,
+      "dependencies": {
+        "@openliri/infra": "file:../infra",
+        "@openliri/kernel": "file:../kernel",
+        "@openliri/knowledge": "file:../knowledge",
+        "@openliri/service": "file:../service",
+        "@openliri/tool-base": "file:../tool-base",
+        "@openliri/tool-runtime": "file:../tool-runtime",
+        "@openliri/tool-web": "file:../tool-web"
+      },
+      "optionalDependencies": {}
+    }
+  ],
+  "appDependencies": {
+    "dependencyCount": 61,
+    "devDependencyCount": 14,
+    "officeMediaRelated": [
+      "mammoth",
+      "xlsx"
+    ]
+  },
+  "bundle": {
+    "entry": "src/pyapp.ts",
+    "features": [
+      "DROP_OFFICE",
+      "DROP_MEDIA"
+    ],
+    "built": true,
+    "included": {
+      "packages/office/": false,
+      "packages/office-doc/": false,
+      "packages/office-mail/": false,
+      "packages/office-calendar/": false,
+      "packages/tool-office/": false,
+      "packages/tool-media/": false
+    },
+    "inputCount": 4866
+  }
+}

@@ -29,15 +29,15 @@
 
 | 任务 | 状态 | 证据 / 备注 |
 |---|---|---|
-| T0 基线与门禁 | ✅ 已落地（issue #2662 待收口） | `49f6b87bc`：`officeMediaPackBoundary.test.ts`、`measure-domain-pack-size.ts`、`.trae/architecture/office-media-pack-baseline.json` |
-| T1 拆依赖边界与静态 import | 🟡 主要部分已落地（#2665 待收口） | `d69ab9fc7`：domainFacade/domainToolModule/动态加载；`@openliri/office` 的 doc/mail/calendar 独立子包边界仍需确认收口 |
-| T2 能力包生命周期与动态注册 | 🟡 进行中（未提交） | `app/src/tools/packs/{types,CapabilityPackRegistry,officePacks,mediaPacks}.ts`、`app/tests/tools/capabilityPackLifecycle.test.ts` |
-| T3 Office MCP | ⬜ 未开始 | 待 `packages/office-mcp/` |
-| T4 媒体分 pack + media MCP | ⬜ 未开始 | |
-| T5 技能与文档治理 | 🟡 部分已落地 | `#2654` 已关闭（`98b6bbec4`）、`#2668` 已修（`970990add`）；`#2653`/`#2655` 仍 open |
-| T6 变体裁剪/最终验收 | ⬜ 未开始 | |
-| T7 核心锁定与动态导航 | 🟡 元数据部分已落地（#2663 已关闭） | `01881ef79`：`coreLocked`/`extensionSlot`/`CORE_LOCKED_NAV_IDS` + 测试；`CORE_NAV_ENTRIES`/`EXTENSIBLE_NAV_SLOTS` 拆分与动态合并未做 |
-| T8/T9/T10 Workbench 扩展/试点 | ⬜ 未开始 | issue #2664 等仍 open |
+| T0 基线与门禁 | ✅ 已落地 | `49f6b87bc`、`5ee6f30f7`：`officeMediaPackBoundary.test.ts`、`measure-domain-pack-size.ts`、`.trae/architecture/office-media-pack-baseline.json`、`office-media-pack-trim-baseline.json` |
+| T1 拆依赖边界与静态 import | ✅ 已落地 | `d69ab9fc7` + #2665 `50c3c49e6`：domainFacade/domainToolModule/动态加载；office doc/mail/calendar 拆出独立子包，tool-office 去 mail/calendar 重依赖 |
+| T2 能力包生命周期与动态注册 | ✅ 已落地 | `f0997ed52`：`app/src/tools/packs/{types,CapabilityPackRegistry,officePacks,mediaPacks}.ts`、`app/tests/tools/capabilityPackLifecycle.test.ts` |
+| T3 Office MCP | ✅ 已落地 | `5c8b46345`：`packages/office-mcp/` + `officeMcpBridge` + `app/tests/mcp/officeMcpPack.test.ts` |
+| T4 媒体分 pack + media MCP | ✅ 已落地 | `682aef13d`：image/video/audio pack 拆分 + `packages/media-mcp/` + 相关回归更新 |
+| T5 技能与文档治理 | ✅ 已落地 | `647a2ad7c`：skill allowedTools 一致性门禁、compact 列表、默认披露基线更新；#2668 等并行修复已合入 |
+| T6 变体裁剪/最终验收 | ✅ 已落地 | `7fbf68dc4` + 本轮：`DROP_OFFICE`/`DROP_MEDIA` 变体与构建脚本；bundle metafile 对 office/office-doc/office-mail/office-calendar/tool-office/tool-media 命中均为 0；独立 MCP 冒烟通过 |
+| T7 核心锁定与动态导航 | ✅ 已落地 | `01881ef79` + `aeb44cf13`：`CORE_NAV_ENTRIES`/`EXTENSIBLE_NAV_SLOTS`/`ExtensionNavRegistry` + 动态模块注册 + 测试 |
+| T8/T9/T10 Workbench 扩展/试点 | ✅ 已落地 | `4772b21be`、`eeae36108`、`2ce9b1cb1`：workbench-sdk/manifest+RPC、ExtensionHost fail-closed、iframe 沙箱、extension grant/MCP/市场回滚审计、wb-evals 试点与度量文档 |
 
 > 规则：本表只写 commit/issue 证据，不写感受；§2 的数量基线以 T0 脚本输出 `.trae/architecture/office-media-pack-baseline.json` 为准，不在此手写复制。
 

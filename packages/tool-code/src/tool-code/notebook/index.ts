@@ -22,8 +22,8 @@
  * Notebook工具模块导出
  */
 
-/** P4（2026-11-21）：nbformat 数据模型与 Jupyter 转换器已迁至 `@openliri/tool-office`。 */
-export * from '@openliri/tool-office';
+/** T6：nbformat 数据模型与 Jupyter 转换器迁至 `@openliri/notebook`（核心/编码包不再依赖 tool-office）。 */
+export * from '@openliri/notebook';
 export * from './NotebookManager.js';
 export * from './NotebookToolImpl.js';
 export * from './NoteSearch.js';

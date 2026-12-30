@@ -29,7 +29,7 @@ import {
   MarkdownCellImpl,
   type MarkdownCell,
   type NotebookImpl,
-} from '@openliri/tool-office';
+} from '@openliri/notebook';
 import { readRequestBody, sendError } from './handler-utils';
 import {
   allowedMarkdownRoots,

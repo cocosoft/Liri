@@ -141,7 +141,8 @@ export abstract class ToolExecutionExecuteBase extends ToolExecutionSubcallBase 
       toolUseID: string;
       data: Record<string, unknown>;
     }) => void,
-    visibleToolNames?: readonly string[]
+    visibleToolNames?: readonly string[],
+    extraAbortSignal?: AbortSignal
   ): Promise<ToolResult> {
     const normalizedToolCall = {
       id: toolCall.id,
@@ -292,6 +293,35 @@ export abstract class ToolExecutionExecuteBase extends ToolExecutionSubcallBase 
         const sessionAbortController = this.deps.getSessionAbortController?.(
           toolCall.sessionId
         );
+        let effectiveAbortController = sessionAbortController;
+        if (extraAbortSignal) {
+          const combined = new AbortController();
+          const forwardAbort = (signal: AbortSignal) => {
+            if (combined.signal.aborted) return;
+            combined.abort(signal.reason);
+          };
+          if (extraAbortSignal.aborted) {
+            forwardAbort(extraAbortSignal);
+          } else {
+            extraAbortSignal.addEventListener(
+              'abort',
+              () => forwardAbort(extraAbortSignal),
+              { once: true }
+            );
+          }
+          if (sessionAbortController) {
+            if (sessionAbortController.signal.aborted) {
+              forwardAbort(sessionAbortController.signal);
+            } else {
+              sessionAbortController.signal.addEventListener(
+                'abort',
+                () => forwardAbort(sessionAbortController.signal),
+                { once: true }
+              );
+            }
+          }
+          effectiveAbortController = combined;
+        }
         // G8（2026-11-03）：会话工作区不可用 ⇒ 首次向事件流投影一条系统提示。
         // 修复前只写 `logger.warning`，用户看不到「项目路径失效」才是根因（导出记录里
         // 用户与模型都在猜 `cmd.exe` 缺失）。去重由 `toolCwdScope` 按（会话, 路径）完成。
@@ -391,8 +421,8 @@ export abstract class ToolExecutionExecuteBase extends ToolExecutionSubcallBase 
           // 取不到（无会话 / 非流式调用）时**不注入**：宁缺勿造假 controller ——
           // `getEmptyToolUseContext()` 那种"new 一个没人 abort 的 controller"正是
           // 桥接空转的成因，禁止在此复刻。
-          ...(sessionAbortController
-            ? { abortController: sessionAbortController }
+          ...(effectiveAbortController
+            ? { abortController: effectiveAbortController }
             : {}),
         };
 

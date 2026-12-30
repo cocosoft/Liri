@@ -520,7 +520,17 @@ export class PluginLifecycleManager extends EventEmitter {
       error: data?.error,
     };
 
-    this.emit(event, context);
+    // #2305：error 事件无监听时不得触发 ERR_UNHANDLED_ERROR；始终发射 lifecycleEvent
+    try {
+      if (event !== PluginLifecycleEvent.ERROR || this.listenerCount(event) > 0) {
+        this.emit(event, context);
+      }
+    } catch (emitError) {
+      logger.warn('Plugin lifecycle event handler failed:', {
+        event,
+        error: emitError,
+      });
+    }
     this.emit('lifecycleEvent', { event, context, data });
   }
 

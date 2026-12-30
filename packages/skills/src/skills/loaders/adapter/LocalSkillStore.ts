@@ -27,7 +27,14 @@
  */
 
 import { join } from 'path';
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs';
+import {
+  copyFileSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+  mkdirSync,
+} from 'fs';
 import { resolveVendorSkillsDir } from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
@@ -163,18 +170,111 @@ export class LocalSkillStore<
           `已加载技能索引，共 ${Object.keys(this.index.skills).length} 个技能`
         );
       } catch (error) {
-        // §1.9：统一 handleError；索引损坏降级重建（数据可恢复，非致命）
+        // #2677：索引损坏先保留原文件备份，再从 vendor 目录重建，禁止空索引覆盖原文件
         handleError(error, {
           module: 'skills:localStore',
           action: 'loadIndex',
         }).catch(() => {});
-        this.index = {
-          version: INDEX_VERSION,
-          updatedAt: Date.now(),
-          skills: {},
-        };
+        try {
+          copyFileSync(
+            indexPath,
+            join(this.skillsPath, `index.corrupt-${Date.now()}.json`)
+          );
+        } catch {
+          // 备份失败仍尝试重建
+        }
+        const rebuilt = this.rebuildIndexFromDisk();
+        this.index = rebuilt;
+        try {
+          this.saveIndex();
+        } catch {
+          // 重建落盘失败不覆盖损坏原文件（若 saveIndex 失败则保留现场）
+        }
       }
     }
+  }
+
+  /**
+   * #2677：从 vendor 磁盘目录重建索引（扫描含 SKILL.md/claw.json 的子目录）。
+   * 保留尽可能多的已安装技能与启用态（默认 enabled=true）。
+   */
+  private rebuildIndexFromDisk(): SkillIndex {
+    const skills: Record<string, InstalledThirdPartySkill> = {};
+    try {
+      if (existsSync(this.skillsPath)) {
+        for (const entry of readdirSync(this.skillsPath, {
+          withFileTypes: true,
+        })) {
+          if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+          if (entry.name === 'audit') continue;
+          const installPath = join(this.skillsPath, entry.name);
+          const manifestPath = join(installPath, 'claw.json');
+          const skillMdPath = join(installPath, 'SKILL.md');
+          if (!existsSync(manifestPath) && !existsSync(skillMdPath)) continue;
+          let meta: Record<string, unknown> = {};
+          if (existsSync(manifestPath)) {
+            try {
+              meta = JSON.parse(readFileSync(manifestPath, 'utf-8')) as Record<
+                string,
+                unknown
+              >;
+            } catch {
+              meta = {};
+            }
+          }
+          let name =
+            typeof meta.name === 'string' && meta.name.trim()
+              ? meta.name.trim()
+              : entry.name;
+          let description =
+            typeof meta.description === 'string' ? meta.description : '';
+          if (existsSync(skillMdPath)) {
+            try {
+              const text = readFileSync(skillMdPath, 'utf-8');
+              const nameMatch = text.match(/^name:\s*(.+)$/m);
+              if (nameMatch && !meta.name) name = nameMatch[1]!.trim();
+              const descMatch = text.match(/^description:\s*(.+)$/m);
+              if (descMatch && !description) {
+                description = descMatch[1]!.trim();
+              }
+            } catch {
+              // ignore unreadable skill file
+            }
+          }
+          const id =
+            typeof meta.id === 'string' && meta.id.trim()
+              ? meta.id.trim()
+              : entry.name;
+          const existsMarker = join(installPath, '.enabled');
+          const enabled = existsSync(existsMarker)
+            ? readFileSync(existsMarker, 'utf-8').trim() !== 'false'
+            : true;
+          skills[id] = {
+            meta: {
+              id,
+              name,
+              version:
+                typeof meta.version === 'string' ? meta.version : '0.0.0',
+              description,
+            },
+            installPath,
+            installedAt: Date.now(),
+            updatedAt: Date.now(),
+            enabled,
+            files: [],
+            sourceUrl:
+              typeof meta.sourceUrl === 'string' ? meta.sourceUrl : '',
+          } as unknown as InstalledThirdPartySkill;
+        }
+      }
+    } catch (error) {
+      logger.warn('从磁盘重建技能索引失败', { error: String(error) });
+    }
+    return {
+      version: INDEX_VERSION,
+      updatedAt: Date.now(),
+      skills,
+    };
   }
 
   /**

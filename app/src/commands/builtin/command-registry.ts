@@ -398,14 +398,27 @@ export const searchCommand: Command = {
 
 /** Review code for issues, security, and best practices */
 export const reviewCommand: Command = {
-  type: 'local',
+  // #2513：原 action 实现只返回伪造的 "Reviewing X..." 结果（CS04/CS06）。
+  // 改为 prompt 命令，复用既有 `commands/review.ts` 的提示词实现（真实让模型读
+  // `git diff` 评审），与 `security-review` 同型。
+  type: 'prompt',
   name: 'review',
-  description: 'Review code for issues, security, and best practices',
-  argumentHint: '[files...]',
-  whenToUse: 'Use this command to review your code for potential issues',
+  description: 'Review code changes with AI (git diff / files / PR)',
+  argumentHint: '[file... | --staged | <PR 编号>]',
+  whenToUse: '当你需要审查代码改动时',
   userInvocable: true,
-  version: '1.0.0',
-  load: loadExecute('./review/Review.js'),
+  version: '2.0.0',
+  load: async () => {
+    const m = await import('../review.js');
+    const impl = m.default;
+    const build = impl.getPromptForCommand;
+    if (typeof build !== 'function') {
+      throw new Error('review 提示词实现缺少 getPromptForCommand');
+    }
+    return {
+      getPromptForCommand: build.bind(impl),
+    };
+  },
 };
 
 /** 状态栏设置 */

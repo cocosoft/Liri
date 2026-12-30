@@ -134,12 +134,14 @@
 
       <section class="panel">
         <h2>结果</h2>
+        <button class="primary" id="attachContext" type="button">插入到对话上下文</button>
         <pre id="output" aria-live="polite">等待宿主响应…</pre>
       </section>
       <p id="status" class="error" role="alert"></p>
     </main>
     <script>
       let seq = 0;
+      let lastArtifactPath = "";
       const pending = new Map();
       function requestHost(method, params) {
         const id = `wb-media-${Date.now()}-${++seq}`;
@@ -196,6 +198,7 @@
         if (data.kind !== "liri-host-bridge-event") return;
         if (data.event === "artifact.open") {
           const path = typeof data.path === "string" ? data.path : "";
+          lastArtifactPath = path;
           document.querySelectorAll("[data-path-prefill]").forEach((el) => {
             if (path && el instanceof HTMLInputElement) el.value = path;
           });
@@ -308,6 +311,12 @@
         return callTool(name, parsed);
       }));
       document.getElementById("discover")?.addEventListener("click", () => runAction("discover", () => requestHost("listTools")));
+      document.getElementById("attachContext")?.addEventListener("click", () => runAction("attachContext", () => {
+        const pathInput = document.querySelector("[data-path-prefill]");
+        const filePath = lastArtifactPath || (pathInput instanceof HTMLInputElement ? pathInput.value.trim() : "");
+        if (!filePath) throw new Error("请先选择或接收一个产物路径");
+        return requestHost("composer.attachContext", { type: "file", filePath, label: "扩展产物" }).then(() => "已插入对话上下文");
+      }));
       requestHost("listTools").then(() => {}).catch(() => {});
     </script>
   </body>

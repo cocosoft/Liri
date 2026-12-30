@@ -110,6 +110,8 @@ describe('官方低耦合 UI 扩展包（W5）', () => {
       for (const hint of MIGRATED_TOOL_HINTS[pack.dir] ?? []) {
         expect(String(html)).toContain(hint);
       }
+      expect(validated.manifest?.capabilities).toContain('composer');
+      expect(String(html)).toContain('composer.attachContext');
       const script = /<script>([\s\S]*)<\/script>/u.exec(String(html))?.[1];
       expect(typeof script).toBe('string');
       expect(() => new Function(String(script))).not.toThrow();

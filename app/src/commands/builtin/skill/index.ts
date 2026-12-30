@@ -183,7 +183,7 @@ export const skillCommand: Command = {
             content += `别名:     ${skill.aliases.join(', ')}\n`;
           }
           if (skill.allowedTools && skill.allowedTools.length > 0) {
-            content += `允许的工具: ${skill.allowedTools.join(', ')}\n`;
+            content += `建议工具（路由提示，非执行期强制白名单）: ${skill.allowedTools.join(', ')}\n`;
           }
 
           return {

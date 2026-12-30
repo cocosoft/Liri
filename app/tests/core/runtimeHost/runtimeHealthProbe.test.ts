@@ -33,9 +33,13 @@ import type { AddressInfo } from 'net';
 import os from 'os';
 import path from 'path';
 import {
+  evaluateRuntimeVersionDrift,
   getRuntimeHealthSnapshot,
+  inspectRuntimeVersionDrift,
   probeHealthWithBackoff,
   readRuntimeHealthReport,
+  resolveBuildIdentity,
+  resolveDiskBuildInfo,
   startRuntimeHealthProbe,
   stopRuntimeHealthProbe,
 } from '@openliri/infra/runtimeHost/RuntimeHealthProbe';
@@ -101,6 +105,13 @@ describe('RuntimeHealthProbe — 运行时心跳', () => {
     expect(typeof snapshot.staleAfterMs).toBe('number');
     expect(Number(snapshot.staleAfterMs)).toBeGreaterThanOrEqual(60_000);
     expect(typeof snapshot.sampledAtMs).toBe('number');
+    // #2661：心跳带运行版本/构建身份，供版本漂移检测与排障
+    expect(typeof snapshot.appVersion).toBe('string');
+    expect((snapshot.appVersion as string).length).toBeGreaterThan(0);
+    expect(typeof snapshot.buildCommit).toBe('string');
+    expect((snapshot.buildCommit as string).length).toBeGreaterThan(0);
+    expect(typeof snapshot.buildCommitSource).toBe('string');
+    expect(typeof snapshot.startedAtMs).toBe('number');
     const report = readRuntimeHealthReport(tmpDir);
     expect(report.stale).toBe(false);
     expect(report.error).toBeUndefined();
@@ -195,6 +206,94 @@ describe('RuntimeHealthProbe — 运行时心跳', () => {
     expect(both[0]!.pid).toBe(999999);
     expect(both[1]!.pid).toBe(888888);
     expect(both[1]!.rssMb).toBe(1024);
+  });
+});
+
+describe('#2661 运行版本身份与磁盘漂移检测', () => {
+  test('evaluateRuntimeVersionDrift：commit 变化 / 构建晚于启动时间 / 一致', () => {
+    const base = {
+      running: {
+        appVersion: '1.0.0',
+        buildCommit: 'aaaaaaa',
+        startedAtMs: 1000,
+      },
+      disk: { source: 'git' as const, buildCommit: 'aaaaaaa' },
+    };
+    expect(evaluateRuntimeVersionDrift(base).drifted).toBe(false);
+
+    const commitChanged = evaluateRuntimeVersionDrift({
+      ...base,
+      disk: { source: 'git', buildCommit: 'bbbbbbb' },
+    });
+    expect(commitChanged.drifted).toBe(true);
+    expect(commitChanged.reasons).toEqual(['commit_changed']);
+
+    const rebuilt = evaluateRuntimeVersionDrift({
+      ...base,
+      disk: {
+        source: 'build-info',
+        buildCommit: 'aaaaaaa',
+        builtAt: new Date(2000).toISOString(),
+      },
+      diskBuiltAt: new Date(2000).toISOString(),
+    });
+    expect(rebuilt.drifted).toBe(true);
+    expect(rebuilt.reasons).toEqual(['build_rebuilt']);
+
+    // 运行身份未知（n/a）不误报 commit 漂移
+    expect(
+      evaluateRuntimeVersionDrift({
+        running: { appVersion: '1.0.0', buildCommit: 'n/a' },
+        disk: { source: 'git', buildCommit: 'bbbbbbb' },
+      }).drifted
+    ).toBe(false);
+  });
+
+  test('resolveBuildIdentity / resolveDiskBuildInfo 优先 build-info.json 与 env', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'build-identity-'));
+    try {
+      fs.writeFileSync(
+        path.join(root, 'build-info.json'),
+        JSON.stringify({
+          commit: 'abcdef1234567890',
+          commitShort: 'abcdef1',
+          builtAt: '2026-12-30T00:00:00.000Z',
+        })
+      );
+      const fromStamp = resolveBuildIdentity({
+        projectRoot: root,
+        env: {} as NodeJS.ProcessEnv,
+      });
+      expect(fromStamp.buildCommit).toBe('abcdef1');
+      expect(fromStamp.source).toBe('stamp');
+
+      const fromEnv = resolveBuildIdentity({
+        projectRoot: root,
+        env: { LIRI_BUILD_COMMIT: '9988776655' } as NodeJS.ProcessEnv,
+      });
+      expect(fromEnv.buildCommit).toBe('9988776655');
+      expect(fromEnv.source).toBe('env');
+
+      const disk = resolveDiskBuildInfo({ projectRoot: root });
+      expect(disk).toEqual({
+        source: 'build-info',
+        buildCommit: 'abcdef1',
+        builtAt: '2026-12-30T00:00:00.000Z',
+      });
+
+      const drift = inspectRuntimeVersionDrift({
+        projectRoot: root,
+        running: {
+          appVersion: '1.0.0',
+          buildCommit: 'old0000',
+          startedAtMs: Date.parse('2026-12-29T00:00:00.000Z'),
+        },
+      });
+      expect(drift.drifted).toBe(true);
+      expect(drift.reasons).toEqual(expect.arrayContaining(['commit_changed']));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

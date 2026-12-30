@@ -37,9 +37,12 @@ export interface SkillListEntry {
   name: string;
   description: string;
   whenToUse?: string;
+  /** 建议使用的工具（非执行期强制白名单；实际调用由宿主工具池/权限门控决定） */
   allowedTools?: string[];
   argumentHint?: string;
   routingHint?: string;
+  /** T5：技能随哪个能力包分发（office-doc / media-*）；缺省 = core */
+  pack?: string;
   /** 2026-12-08（P1-1）：典型用法示例（缺失不输出） */
   examples?: string[];
   /** 2026-12-08（P1-1）：硬边界（如 prompt 型技能不执行 shell） */
@@ -52,7 +55,20 @@ const PROMPT_SKILL_LIMITS: readonly string[] = [
   '不执行 shell（仅注入提示词与命令模板）',
 ];
 
-/** 纯函数：Skill → 列表条目（导出仅供门禁用例断言） */
+/** T5：compact 列表的单条摘要上限（字符） */
+const COMPACT_SUMMARY_MAX = 120;
+
+function compactSummary(skill: Skill): string {
+  const raw = (skill.routingHint?.trim() || skill.description || '').replace(
+    /\s+/gu,
+    ' '
+  );
+  return raw.length > COMPACT_SUMMARY_MAX
+    ? `${raw.slice(0, COMPACT_SUMMARY_MAX - 1)}…`
+    : raw;
+}
+
+/** 纯函数：Skill → 完整列表条目（导出仅供门禁用例断言） */
 export function toSkillListEntry(skill: Skill): SkillListEntry {
   const entry: SkillListEntry = {
     name: skill.name,
@@ -66,6 +82,7 @@ export function toSkillListEntry(skill: Skill): SkillListEntry {
   if (skill.argumentHint?.trim())
     entry.argumentHint = skill.argumentHint.trim();
   if (skill.routingHint?.trim()) entry.routingHint = skill.routingHint.trim();
+  if (skill.pack?.trim()) entry.pack = skill.pack.trim();
   if (skill.examples?.length) entry.examples = [...skill.examples];
   if (skill.impl?.kind === 'prompt') {
     // #2654：limits 按技能实际 allowedTools 派生，避免与含 bash 的技能声明自相矛盾
@@ -75,11 +92,26 @@ export function toSkillListEntry(skill: Skill): SkillListEntry {
     const allowsShell = ['bash', 'powershell', 'cmd', 'shell'].some((name) =>
       allowed.has(name)
     );
-    entry.limits = allowsShell
-      ? ['仅注入提示词与命令模板；实际工具调用仍遵循 allowedTools 与权限门控']
-      : [...PROMPT_SKILL_LIMITS];
+    entry.limits = [
+      ...PROMPT_SKILL_LIMITS,
+      ...(allowsShell
+        ? ['仅注入提示词与命令模板；实际工具调用由宿主工具池与权限门控决定']
+        : []),
+      // T5：allowedTools 仅作为路由/使用建议，不在运行期强制限制工具池
+      'allowedTools 为使用建议，不是执行期强制白名单',
+    ];
   }
   if (skill.userInvocable === false) entry.userInvocable = false;
+  return entry;
+}
+
+/** T5：默认 compact 列表条目（name + 一行摘要；完整元数据用 compact=false 或 op=view） */
+export function toCompactSkillListEntry(skill: Skill): SkillListEntry {
+  const entry: SkillListEntry = {
+    name: skill.name,
+    description: compactSummary(skill),
+  };
+  if (skill.pack?.trim()) entry.pack = skill.pack.trim();
   return entry;
 }
 
@@ -171,7 +203,7 @@ export class SkillListTool implements Tool {
    * 列出技能元数据
    */
   async execute(
-    _input: Record<string, unknown>,
+    input: Record<string, unknown>,
     _context?: ToolUseContext
   ): Promise<ToolResult<unknown>> {
     return getOTelTracing().wrap(
@@ -181,20 +213,54 @@ export class SkillListTool implements Tool {
           // 必须 await：首次调用时 registry 仍在异步 import ⇒ 同步读会得到空表。
           const registry = await loadSkillRegistry();
           const skills = registry?.getAll({ includeDisabled: false }) ?? [];
+          const full =
+            input.full === true ||
+            input.detail === 'full' ||
+            input.compact === false;
+          const filterRaw =
+            typeof input.filter === 'string'
+              ? input.filter.trim().toLowerCase()
+              : typeof input.query === 'string'
+                ? input.query.trim().toLowerCase()
+                : '';
           const list = skills
             .filter(
               (s) =>
                 s.impl.kind === 'prompt' &&
                 !(s.isEnabled && s.isEnabled() === false)
             )
-            .map((s) => toSkillListEntry(s));
-          logger.info('skills_list', { total: list.length });
+            .filter((s) => {
+              if (!filterRaw) return true;
+              const haystack = [
+                s.name,
+                s.description,
+                s.whenToUse,
+                s.routingHint,
+                ...(s.allowedTools ?? []),
+              ]
+                .filter(Boolean)
+                .join('\n')
+                .toLowerCase();
+              return haystack.includes(filterRaw);
+            })
+            .map((s) =>
+              full ? toSkillListEntry(s) : toCompactSkillListEntry(s)
+            );
+          logger.info('skills_list', {
+            total: list.length,
+            mode: full ? 'full' : 'compact',
+            filtered: Boolean(filterRaw),
+          });
           // ToolResult 契约字段是 `data`/`output`：写成 `result` 会被执行链路
           // （ToolExecutionService 只读 `output || data`）丢弃 ⇒ 模型收到「工具执行成功，无输出」
           return {
             status: ToolExecutionStatus.SUCCESS,
             toolName: this.name,
-            data: { skills: list, total: list.length },
+            data: {
+              skills: list,
+              total: list.length,
+              mode: full ? 'full' : 'compact',
+            },
           };
         } catch (err) {
           // §1.9：统一 handleError（Logger + ErrorTracker），工具失败以结构化结果返回

@@ -285,6 +285,9 @@ export const DEFAULT_DISCLOSURE_TOOLS: ReadonlySet<string> = new Set([
   'ask_user_question',
   'mcp_tool',
   'tool_search',
+  // T5：技能发现入口默认披露 —— 默认会话有可用技能时无需额外 tool_search；
+  // 完整技能内容仍按需以 skill(op="view") 加载（渐进披露）。
+  'skill',
   // 2026-12-16：voice_input 装配接线 —— 普通对话（chat/default）直接可见，
   // 否则会被默认披露白名单静默裁剪（显式评审：披露数 +1，基线经 measure:tool-disclosure --update 同步）。
   'voice_input',

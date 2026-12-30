@@ -45,6 +45,40 @@ function hasPathTraversalSegment(inputPath: string): boolean {
   return inputPath.split(/[\\/]/).some((segment) => segment === '..');
 }
 
+/**
+ * 识别"网络地址 / 伪协议"输入（`http(s)://`、`file://`、`data:` 等）。
+ *
+ * #2371（2026-12-30 产品决策）推广：服务端**不下载**网络文件 —— 本地文件一律用本地
+ * 路径传入。此前这类入参落到 `resolve()` 后变成 `<cwd>\http:\...`，只在后续
+ * `existsSync` 处表现为"文件不存在"，模型会反复换路径重试；这里在路径判定处
+ * 一次性 fail-closed，并给出可照抄的替代写法。
+ *
+ * @returns 命中的协议名；本地路径（含 Windows 盘符 `C:\` / `C:/`）返回 `null`
+ */
+function remoteSchemeOf(inputPath: string): string | null {
+  // Windows 盘符不是 URL 协议（`C:\a.png`、`C:/a.png`）
+  if (/^[a-z]:[\\/]/i.test(inputPath)) return null;
+  const schemePrefixed = /^([a-z][a-z0-9+.-]*):\/\//i.exec(inputPath);
+  if (schemePrefixed) return schemePrefixed[1].toLowerCase();
+  return /^data:/i.test(inputPath) ? 'data' : null;
+}
+
+/** 网络地址入参的拒绝结果（两个入口共用同一条文案） */
+function rejectRemoteInput(inputPath: string, scheme: string): PathCheckResult {
+  logSecurityBlock({
+    kind: 'unauthorized_path',
+    requestedPath: inputPath.slice(0, 200),
+    detail: `拒绝网络地址（${scheme}）作为本地文件路径`,
+  });
+  return {
+    valid: false,
+    error:
+      `不接受网络地址（${scheme}）作为文件路径: ${inputPath}\n` +
+      '服务端不下载网络文件；本地文件请直接传本地文件路径（如 C:\\Users\\me\\Pictures\\a.png），' +
+      '网络文件请先用下载工具保存到本地再传入。',
+  };
+}
+
 /** 系统目录/穿越黑名单命中（两个入口共用，避免两份判据漂移） */
 function findForbiddenPattern(
   inputPath: string,
@@ -77,6 +111,9 @@ export function resolveReadablePath(inputPath: string): PathCheckResult {
     return { valid: false, error: '路径不能为空' };
   }
 
+  const remoteScheme = remoteSchemeOf(inputPath);
+  if (remoteScheme) return rejectRemoteInput(inputPath, remoteScheme);
+
   const normalized = resolve(inputPath);
   // issue #2359：词法路径安全 ≠ 真实落点安全。工作区/临时区内的符号链接或
   // junction 可指向系统目录，故对规范化（realpath）结果重复同一黑名单判定。
@@ -103,6 +140,9 @@ export function resolveSafePath(inputPath: string): PathCheckResult {
   if (!inputPath || typeof inputPath !== 'string') {
     return { valid: false, error: '路径不能为空' };
   }
+
+  const remoteScheme = remoteSchemeOf(inputPath);
+  if (remoteScheme) return rejectRemoteInput(inputPath, remoteScheme);
 
   const normalized = resolve(inputPath);
 

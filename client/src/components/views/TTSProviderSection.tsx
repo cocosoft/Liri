@@ -87,13 +87,17 @@ export function TTSProviderSection() {
   useEffect(() => {
     loadProviders();
 
-    let interval: ReturnType<typeof setInterval>;
+    let interval: ReturnType<typeof setInterval> | null = null;
 
+    // issue #2203：定时器去重 + 隐藏页面不启动轮询
     const startPolling = () => {
+      if (interval !== null) return;
       interval = setInterval(loadProviders, 60_000);
     };
     const stopPolling = () => {
+      if (interval === null) return;
       clearInterval(interval);
+      interval = null;
     };
 
     // 页面可见时启动轮询，不可见时暂停以减少不必要的后端请求
@@ -106,7 +110,9 @@ export function TTSProviderSection() {
     };
 
     document.addEventListener("visibilitychange", onVisibilityChange);
-    startPolling();
+    if (document.visibilityState !== "hidden") {
+      startPolling();
+    }
 
     return () => {
       stopPolling();

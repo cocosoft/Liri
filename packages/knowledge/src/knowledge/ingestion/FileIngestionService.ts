@@ -358,7 +358,9 @@ export class FileIngestionService {
       try {
         const content = await readFile(join(this.rawDir, metaFile), 'utf-8');
         const meta = JSON.parse(content);
-        const cat = meta.category || 'other';
+        const rawCat = meta?.category;
+        const cat =
+          typeof rawCat === 'string' && rawCat.trim() ? rawCat.trim() : 'other';
         categories[cat] = (categories[cat] || 0) + 1;
       } catch (_err) {
         // 跳过损坏的元数据文件

@@ -64,16 +64,10 @@ const DEFAULT_OPTIONS: Required<LevelMeterOptions> = {
 function validateLevelMeterOptions(
   options: Required<LevelMeterOptions>
 ): Required<LevelMeterOptions> {
-  if (
-    !Number.isInteger(options.windowSize) ||
-    options.windowSize <= 0
-  ) {
+  if (!Number.isInteger(options.windowSize) || options.windowSize <= 0) {
     throw new RangeError('windowSize must be a positive integer');
   }
-  if (
-    !Number.isFinite(options.intervalMs) ||
-    options.intervalMs < 0
-  ) {
+  if (!Number.isFinite(options.intervalMs) || options.intervalMs < 0) {
     throw new RangeError('intervalMs must be a non-negative finite number');
   }
   if (!Number.isFinite(options.silenceThreshold)) {
@@ -159,9 +153,16 @@ export class AudioLevelMeter {
   static rmsFromBuffer(buffer: Buffer): number {
     const sampleCount = Math.floor(buffer.byteLength / 2);
     if (sampleCount <= 0) return 0;
+    // issue #2200：byteOffset 非 2 字节对齐时构造 Int16Array 会抛 RangeError
+    let aligned = buffer;
+    if (buffer.byteOffset % 2 !== 0) {
+      const copy = Buffer.allocUnsafe(sampleCount * 2);
+      buffer.copy(copy, 0, 0, sampleCount * 2);
+      aligned = copy;
+    }
     const samples = new Int16Array(
-      buffer.buffer,
-      buffer.byteOffset,
+      aligned.buffer,
+      aligned.byteOffset,
       sampleCount
     );
 

@@ -42,6 +42,8 @@ export interface SkillsPluginFallbackProvider {
 export interface PythonPluginHandle {
   initialize(): Promise<void>;
   activate(): Promise<void>;
+  /** #2358：停用并注销工具（保留进程） */
+  deactivate?(): Promise<void>;
   destroy(): Promise<void>;
   getState(): string;
 }

@@ -121,7 +121,10 @@ export function applyUnifiedPatch(
 ): UnifiedPatchApplyResult {
   const parsed = parseUnifiedPatch(patch);
   if (!parsed.ok) return parsed;
-  const sourceLines = content.split('\n');
+  // #2383：CRLF 源文件按统一 LF 比较，写回时恢复原行尾风格
+  const usesCRLF = content.includes('\r\n');
+  const normalizedContent = usesCRLF ? content.replace(/\r\n/g, '\n') : content;
+  const sourceLines = normalizedContent.split('\n');
   const out: string[] = [];
   let srcIndex = 0;
   for (let h = 0; h < parsed.hunks.length; h++) {
@@ -171,7 +174,9 @@ export function applyUnifiedPatch(
     }
   }
   out.push(...sourceLines.slice(srcIndex));
-  const nextContent = out.join('\n');
+  const nextContent = usesCRLF
+    ? out.join('\n').replace(/\n/g, '\r\n')
+    : out.join('\n');
   const linesChanged = Math.abs(
     nextContent.split('\n').length - sourceLines.length
   );

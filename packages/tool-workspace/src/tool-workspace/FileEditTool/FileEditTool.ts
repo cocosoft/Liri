@@ -123,7 +123,13 @@ function computeSingleEdit(
   newString: string,
   filePath: string
 ): { newContent: string; linesChanged: number } | null {
-  const count = countOccurrences(content, oldString);
+  // #2383：CRLF 文件与 LF 形态 old/new 兼容匹配，写回保持原 CRLF 行尾
+  const usesCRLF = content.includes('\r\n');
+  const normalize = (s: string) => s.replace(/\r\n/g, '\n');
+  const matchContent = usesCRLF ? normalize(content) : content;
+  const matchOld = normalize(oldString);
+  const matchNew = normalize(newString);
+  const count = countOccurrences(matchContent, matchOld);
   if (count === 0) return null;
 
   if (count > 1) {
@@ -136,12 +142,15 @@ function computeSingleEdit(
     );
   }
 
-  const guardedNewString = guardEditDelta(newString, filePath);
-  const newContent = content.replace(oldString, guardedNewString);
+  const guardedNewString = guardEditDelta(matchNew, filePath);
+  const replacedContent = matchContent.replace(matchOld, guardedNewString);
+  const newContent = usesCRLF
+    ? replacedContent.replace(/\n/g, '\r\n')
+    : replacedContent;
   return {
     newContent,
     linesChanged: Math.abs(
-      guardedNewString.split('\n').length - oldString.split('\n').length
+      guardedNewString.split('\n').length - matchOld.split('\n').length
     ),
   };
 }

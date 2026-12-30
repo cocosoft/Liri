@@ -1,11 +1,10 @@
 {
-  "extends": "../tsconfig.base.json",
+  "extends": "../../app/tsconfig.json",
   "compilerOptions": {
-    "baseUrl": ".",
-    "paths": {
-      "@openliri/workbench-sdk": ["./src/workbench-sdk/index.ts"],
-      "@openliri/workbench-sdk/*": ["./src/workbench-sdk/*"]
-    }
+    "noEmit": true,
+    "declaration": false,
+    "sourceMap": false,
+    "rootDir": "../.."
   },
   "include": ["src/**/*"],
   "exclude": ["dist", "**/tests/**", "**/*.test.ts", "**/*.test.tsx"]

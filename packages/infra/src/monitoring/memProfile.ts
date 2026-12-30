@@ -12,6 +12,16 @@ import { getLogger } from './index';
 import { getMemoryPressureMonitor } from './memoryPressure/MemoryPressureMonitor.js';
 import { configManager } from '@openliri/infra/config';
 import { MS_PER_SECOND } from '@openliri/infra/constants';
+import { collectMemoryAttribution } from './memoryAttribution';
+
+export {
+  collectMemoryAttribution,
+  registerMemoryAttributionProvider,
+  clearMemoryAttributionProvidersForTest,
+  type MemoryAttributionContribution,
+  type MemoryAttributionProvider,
+  type MemoryAttributionSample,
+} from './memoryAttribution';
 
 // 经统一出入口（R05-012）
 const MEM_PROFILE_ENABLED = configManager.env('MEM_PROFILE') === '1';
@@ -168,12 +178,25 @@ function checkRssBaseline(now: number): boolean {
       graceMs: RSS_BASELINE_THRESHOLDS.graceMs,
     });
   } else if (verdict.action === 'alert') {
-    logger.warn('memProfile:rss_above_baseline — RSS 显著高于启动基线', {
-      currentMb: cur.rssMb,
-      baselineMb: rssBaselineState.baselineMb,
-      ratio: +(verdict.ratio ?? 0).toFixed(2),
-      deltaMb: +(verdict.deltaMb ?? 0).toFixed(1),
-    });
+    // #2642：告警附带轻量内存归因（process/V8 heap spaces/受管 temp/已注册组件 provider）
+    void collectMemoryAttribution()
+      .then((attribution) => {
+        logger.warn('memProfile:rss_above_baseline — RSS 显著高于启动基线', {
+          currentMb: cur.rssMb,
+          baselineMb: rssBaselineState.baselineMb,
+          ratio: +(verdict.ratio ?? 0).toFixed(2),
+          deltaMb: +(verdict.deltaMb ?? 0).toFixed(1),
+          attribution,
+        });
+      })
+      .catch(() => {
+        logger.warn('memProfile:rss_above_baseline — RSS 显著高于启动基线', {
+          currentMb: cur.rssMb,
+          baselineMb: rssBaselineState.baselineMb,
+          ratio: +(verdict.ratio ?? 0).toFixed(2),
+          deltaMb: +(verdict.deltaMb ?? 0).toFixed(1),
+        });
+      });
   }
   return true;
 }

@@ -2,19 +2,19 @@
   "name": "@openliri/workbench-sdk",
   "version": "0.1.0",
   "private": true,
-  "description": "Liri Workbench Extension SDK —— 第三方工作台扩展 manifest 类型、纯函数校验器与版本化 HostBridge RPC 契约（#2664，纯类型/纯函数，不含 iframe 运行时）。",
+  "description": "Workbench Extension SDK — manifest schema/validator, versioned HostBridge RPC protocol, and iframe message contract.",
   "type": "module",
   "exports": {
     ".": {
-      "types": "./src/workbench-sdk/index.ts",
-      "import": "./src/workbench-sdk/index.ts"
+      "types": "./src/index.ts",
+      "import": "./src/index.ts"
     },
     "./*": {
-      "types": "./src/workbench-sdk/*.ts",
-      "import": "./src/workbench-sdk/*.ts"
+      "types": "./src/*.ts",
+      "import": "./src/*.ts"
     }
   },
   "scripts": {
-    "typecheck": "bun ../../node_modules/typescript/bin/tsc -p tsconfig.json"
+    "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""
   }
 }

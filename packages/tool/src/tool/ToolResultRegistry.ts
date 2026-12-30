@@ -29,6 +29,28 @@ export interface StoredToolCall {
   timestamp: number;
 }
 
+/** issue #2479：深拷贝存储值，隔离外部引用 */
+function cloneJsonLike<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value;
+  try {
+    return structuredClone(value);
+  } catch {
+    try {
+      return JSON.parse(JSON.stringify(value)) as T;
+    } catch {
+      return value;
+    }
+  }
+}
+
+function cloneStoredToolCall(call: StoredToolCall): StoredToolCall {
+  return {
+    ...call,
+    arguments: cloneJsonLike(call.arguments),
+    result: cloneJsonLike(call.result),
+  };
+}
+
 export class ToolResultRegistry {
   /** sessionId -> Map<toolCallId, StoredToolCall> */
   private store = new Map<string, Map<string, StoredToolCall>>();
@@ -72,8 +94,8 @@ export class ToolResultRegistry {
     sessionStore.set(toolCallId, {
       toolCallId,
       toolName,
-      arguments: args,
-      result,
+      arguments: cloneJsonLike(args),
+      result: cloneJsonLike(result),
       round,
       timestamp: Date.now(),
     });
@@ -83,7 +105,8 @@ export class ToolResultRegistry {
    * 按 tool_call_id 查询完整工具执行结果
    */
   getResult(sessionId: string, toolCallId: string): StoredToolCall | undefined {
-    return this.store.get(sessionId)?.get(toolCallId);
+    const found = this.store.get(sessionId)?.get(toolCallId);
+    return found ? cloneStoredToolCall(found) : undefined;
   }
 
   /**
@@ -93,7 +116,7 @@ export class ToolResultRegistry {
   findByCallId(toolCallId: string): StoredToolCall | undefined {
     for (const sessionStore of this.store.values()) {
       const found = sessionStore.get(toolCallId);
-      if (found) return found;
+      if (found) return cloneStoredToolCall(found);
     }
     return undefined;
   }
@@ -104,7 +127,9 @@ export class ToolResultRegistry {
   listBySession(sessionId: string): StoredToolCall[] {
     const sessionStore = this.store.get(sessionId);
     if (!sessionStore) return [];
-    return [...sessionStore.values()].sort((a, b) => a.timestamp - b.timestamp);
+    return [...sessionStore.values()]
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .map(cloneStoredToolCall);
   }
 
   /**
@@ -115,7 +140,8 @@ export class ToolResultRegistry {
     if (!sessionStore) return [];
     return [...sessionStore.values()]
       .filter((c) => c.round === round)
-      .sort((a, b) => a.timestamp - b.timestamp);
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .map(cloneStoredToolCall);
   }
 
   /**
@@ -126,7 +152,9 @@ export class ToolResultRegistry {
     for (const sessionStore of this.store.values()) {
       all.push(...sessionStore.values());
     }
-    return all.sort((a, b) => a.timestamp - b.timestamp);
+    return all
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .map(cloneStoredToolCall);
   }
 
   /**

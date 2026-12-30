@@ -82,6 +82,38 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
+/** issue #2495：模板顶层字段校验（validate/create/update 共用口径） */
+function validateTemplateTopLevelFields(
+  payload: Record<string, unknown>,
+  mode: 'create' | 'update'
+): string[] {
+  const errors: string[] = [];
+  if (
+    mode === 'update' &&
+    payload.name !== undefined &&
+    (typeof payload.name !== 'string' || payload.name.trim() === '')
+  ) {
+    errors.push('template.name 必须是非空字符串');
+  }
+  for (const key of ['description', 'category', 'author'] as const) {
+    if (payload[key] !== undefined && typeof payload[key] !== 'string') {
+      errors.push(`template.${key} 必须是字符串`);
+    }
+  }
+  if (payload.isPublic !== undefined && typeof payload.isPublic !== 'boolean') {
+    errors.push('template.isPublic 必须是布尔值');
+  }
+  if (payload.tags !== undefined) {
+    if (
+      !Array.isArray(payload.tags) ||
+      payload.tags.some((tag) => typeof tag !== 'string')
+    ) {
+      errors.push('template.tags 必须是字符串数组');
+    }
+  }
+  return errors;
+}
+
 export function createWorkflowTemplateManageTool(
   deps: WorkflowTemplateManageDeps = defaultWorkflowTemplateManageDeps()
 ): Tool {
@@ -228,6 +260,17 @@ export function createWorkflowTemplateManageTool(
         }
         // #1895：统一接受顶层字段或嵌套 template 载荷
         const nested = isPlainRecord(input.template) ? input.template : {};
+        const validatePayload: Record<string, unknown> = {
+          ...nested,
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.description !== undefined
+            ? { description: input.description }
+            : {}),
+          ...(input.category !== undefined ? { category: input.category } : {}),
+          ...(input.author !== undefined ? { author: input.author } : {}),
+          ...(input.isPublic !== undefined ? { isPublic: input.isPublic } : {}),
+          ...(input.tags !== undefined ? { tags: input.tags } : {}),
+        };
         const stepsInput =
           input.steps !== undefined ? input.steps : nested.steps;
         const stepsValidation = validateWorkflowTemplateSteps(stepsInput);
@@ -243,7 +286,11 @@ export function createWorkflowTemplateManageTool(
               ? { maxConcurrency: nested.maxConcurrency }
               : {}),
         });
-        const errors = [...stepsValidation.errors, ...controls.errors];
+        const errors = [
+          ...validateTemplateTopLevelFields(validatePayload, 'update'),
+          ...stepsValidation.errors,
+          ...controls.errors,
+        ];
         const valid = errors.length === 0;
         return ok(
           { success: true, valid, errors },
@@ -255,40 +302,6 @@ export function createWorkflowTemplateManageTool(
         return fail('template 必须是 JSON 对象', 'tool_error');
       }
       const payload = isPlainRecord(input.template) ? input.template : {};
-
-      const validateTemplateTopLevelFields = (
-        payload: Record<string, unknown>,
-        mode: 'create' | 'update'
-      ): string[] => {
-        const errors: string[] = [];
-        if (
-          mode === 'update' &&
-          payload.name !== undefined &&
-          (typeof payload.name !== 'string' || payload.name.trim() === '')
-        ) {
-          errors.push('template.name 必须是非空字符串');
-        }
-        for (const key of ['description', 'category', 'author'] as const) {
-          if (payload[key] !== undefined && typeof payload[key] !== 'string') {
-            errors.push(`template.${key} 必须是字符串`);
-          }
-        }
-        if (
-          payload.isPublic !== undefined &&
-          typeof payload.isPublic !== 'boolean'
-        ) {
-          errors.push('template.isPublic 必须是布尔值');
-        }
-        if (payload.tags !== undefined) {
-          if (
-            !Array.isArray(payload.tags) ||
-            payload.tags.some((tag) => typeof tag !== 'string')
-          ) {
-            errors.push('template.tags 必须是字符串数组');
-          }
-        }
-        return errors;
-      };
 
       const validateTemplatePayload = (): string[] => {
         const errors: string[] = [];
@@ -409,8 +422,16 @@ export function createWorkflowTemplateManageTool(
           });
         }
 
+        if (
+          input.expectedUpdatedAt !== undefined &&
+          typeof input.expectedUpdatedAt !== 'string'
+        ) {
+          return fail('expectedUpdatedAt 必须是字符串', 'tool_error', {
+            conflict: true,
+          });
+        }
         const expectedUpdatedAt =
-          typeof input.expectedUpdatedAt === 'string'
+          input.expectedUpdatedAt !== undefined
             ? input.expectedUpdatedAt
             : existing.updatedAt;
         if (expectedUpdatedAt !== existing.updatedAt) {

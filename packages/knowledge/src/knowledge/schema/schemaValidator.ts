@@ -69,39 +69,55 @@ export function validateRecordSchema(
   schema: RecordSchema,
   data: Record<string, unknown>
 ): ValidationResult {
-  const errors: string[] = [];
-  const pkDef = schema.fields[schema.primaryKey];
-
-  if (!pkDef) {
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
+    return { valid: false, errors: ['record schema 定义非法'] };
+  }
+  const schemaType = typeof schema.type === 'string' ? schema.type : 'record';
+  const fieldsRaw = (schema as unknown as { fields?: unknown }).fields;
+  if (!fieldsRaw || typeof fieldsRaw !== 'object' || Array.isArray(fieldsRaw)) {
+    return { valid: false, errors: [`${schemaType}: fields 定义非法`] };
+  }
+  if (typeof schema.primaryKey !== 'string') {
+    return { valid: false, errors: [`${schemaType}: primaryKey 定义非法`] };
+  }
+  const fields = fieldsRaw as Record<string, unknown>;
+  const pkRaw = fields[schema.primaryKey];
+  if (!pkRaw || typeof pkRaw !== 'object' || Array.isArray(pkRaw)) {
     return {
       valid: false,
       errors: [
-        `${schema.type}: primaryKey "${schema.primaryKey}" 未在 fields 中定义`,
+        `${schemaType}: primaryKey "${schema.primaryKey}" 未在 fields 中定义或字段定义非法`,
       ],
     };
   }
 
+  const errors: string[] = [];
   const safeData =
     data && typeof data === 'object' && !Array.isArray(data)
       ? data
       : ({} as Record<string, unknown>);
-  for (const [fieldName, fieldDef] of Object.entries(schema.fields)) {
+  for (const [fieldName, rawDef] of Object.entries(fields)) {
+    if (!rawDef || typeof rawDef !== 'object' || Array.isArray(rawDef)) {
+      errors.push(`${schemaType}.${fieldName}: 字段定义非法`);
+      continue;
+    }
+    const fieldDef = rawDef as FieldDef;
     const value = safeData[fieldName];
     const required = fieldDef.required || fieldName === schema.primaryKey;
     if (required && isMissingRequired(value)) {
-      errors.push(`${schema.type}.${fieldName}: 必填字段缺失`);
+      errors.push(`${schemaType}.${fieldName}: 必填字段缺失`);
       continue;
     }
     if (value !== undefined && value !== null) {
       if (!checkType(value, fieldDef.type)) {
         errors.push(
-          `${schema.type}.${fieldName}: 类型不匹配，期望 ${fieldDef.type}`
+          `${schemaType}.${fieldName}: 类型不匹配，期望 ${fieldDef.type}`
         );
         continue;
       }
       const domainError = checkValueDomain(value, fieldDef);
       if (domainError) {
-        errors.push(`${schema.type}.${fieldName}: ${domainError}`);
+        errors.push(`${schemaType}.${fieldName}: ${domainError}`);
       }
     }
   }
@@ -119,13 +135,27 @@ export function validateEntitySchema(
   if (!schema) {
     return { valid: false, errors: [`未知实体类型: ${kind}`] };
   }
+  if (typeof schema !== 'object' || Array.isArray(schema)) {
+    return { valid: false, errors: [`${kind}: schema 定义非法`] };
+  }
+  const fieldsRaw = (schema as unknown as { fields?: unknown }).fields;
+  if (!fieldsRaw || typeof fieldsRaw !== 'object' || Array.isArray(fieldsRaw)) {
+    return { valid: false, errors: [`${kind}: fields 定义非法`] };
+  }
 
   const errors: string[] = [];
   const safeData =
     data && typeof data === 'object' && !Array.isArray(data)
       ? data
       : ({} as Record<string, unknown>);
-  for (const [fieldName, fieldDef] of Object.entries(schema.fields)) {
+  for (const [fieldName, rawDef] of Object.entries(
+    fieldsRaw as Record<string, unknown>
+  )) {
+    if (!rawDef || typeof rawDef !== 'object' || Array.isArray(rawDef)) {
+      errors.push(`${kind}.${fieldName}: 字段定义非法`);
+      continue;
+    }
+    const fieldDef = rawDef as FieldDef;
     const value = safeData[fieldName];
     if (fieldDef.required && isMissingRequired(value)) {
       errors.push(`${kind}.${fieldName}: 必填字段缺失`);

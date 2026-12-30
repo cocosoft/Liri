@@ -579,15 +579,26 @@ export class ToolManager extends EventEmitter {
    * 启用工具
    */
   enableTool(toolName: string): void {
+    this.ensureToolsLoaded();
     // F14：唯一事实源 = Registry（含别名归一）
-    this.registry.enableTool(toolName);
-    this.emitToolEvent('enabled', { toolName, data: {} });
+    const tool = this.registry.getTool(toolName);
+    if (!tool) {
+      throw new AppError(
+        `工具未找到: ${toolName}`,
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        '1005'
+      );
+    }
+    this.registry.enableTool(tool.name);
+    this.emitToolEvent('enabled', { toolName: tool.name, data: {} });
   }
 
   /**
    * 禁用工具
    */
   disableTool(toolName: string): void {
+    this.ensureToolsLoaded();
     const tool = this.registry.getTool(toolName);
     if (!tool) {
       throw new AppError(
@@ -598,7 +609,7 @@ export class ToolManager extends EventEmitter {
       );
     }
     this.registry.disableTool(tool.name);
-    this.emitToolEvent('disabled', { toolName, data: {} });
+    this.emitToolEvent('disabled', { toolName: tool.name, data: {} });
   }
 
   /**

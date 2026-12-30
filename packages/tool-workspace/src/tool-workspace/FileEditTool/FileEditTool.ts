@@ -16,20 +16,28 @@ import type { FileOperationResult } from '@openliri/infra/utils/toolContract/Too
 import { applyUnifiedPatch, countChangedLines } from './patch';
 
 // 懒初始化 Rust 原生模块，用于自动检测文件编码
-let nativeReadFile: ((filePath: string) => string) | null | undefined =
-  undefined;
+let nativeReadFile:
+  | ((filePath: string) => { content: string; encoding: string })
+  | null
+  | undefined = undefined;
 
-function lazyInitNativeRead(): ((filePath: string) => string) | null {
+function lazyInitNativeRead(): ((filePath: string) => {
+  content: string;
+  encoding: string;
+}) | null {
   if (nativeReadFile === undefined) {
     try {
       const native = getNativeReadFileBridge();
       if (native && typeof native.readFileWithEncoding === 'function') {
-        nativeReadFile = (filePath: string): string => {
+        nativeReadFile = (filePath: string) => {
           const result = native.readFileWithEncoding(filePath);
           if (result.encoding === 'error') {
             throw new Error(result.error || '编码检测失败');
           }
-          return result.content;
+          return {
+            content: result.content,
+            encoding: result.encoding || 'utf-8',
+          };
         };
       } else {
         nativeReadFile = null;
@@ -48,7 +56,10 @@ function lazyInitNativeRead(): ((filePath: string) => string) | null {
 /**
  * 使用 Rust 原生模块读取文件（自动检测编码），失败时回退到 UTF-8。
  */
-function readFileWithEncoding(filePath: string): string {
+function readFileWithEncodingInfo(filePath: string): {
+  content: string;
+  encoding: string;
+} {
   const nativeRead = lazyInitNativeRead();
   if (nativeRead) {
     try {
@@ -60,7 +71,36 @@ function readFileWithEncoding(filePath: string): string {
       });
     }
   }
-  return fs.readFileSync(filePath, 'utf-8');
+  return { content: fs.readFileSync(filePath, 'utf-8'), encoding: 'utf-8' };
+}
+
+function readFileWithEncoding(filePath: string): string {
+  return readFileWithEncodingInfo(filePath).content;
+}
+
+function isEditableEncoding(encoding: string): boolean {
+  const normalized = encoding.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return (
+    normalized === 'utf8' ||
+    normalized === 'utf8bom' ||
+    normalized === 'ascii' ||
+    normalized === 'usascii'
+  );
+}
+
+function assertEditableEncoding(
+  encoding: string,
+  filePath: string
+): void {
+  // #2384：写回固定 UTF-8，拒绝编辑非 UTF-8 文件，避免静默转码破坏原编码
+  if (!isEditableEncoding(encoding)) {
+    throw new AppError(
+      `File "${filePath}" uses unsupported encoding "${encoding}"; file_edit can only edit UTF-8 files without changing encoding.`,
+      ErrorCategory.EXECUTION,
+      ErrorSeverity.HIGH,
+      '1000'
+    );
+  }
 }
 
 export interface FileEditInput {
@@ -180,7 +220,8 @@ export function editFile(input: FileEditInput): FileEditResult {
   }
 
   // 使用编码感知的文件读取（自动检测 UTF-8 / GBK / GB18030）
-  const content = readFileWithEncoding(resolved);
+  const { content, encoding } = readFileWithEncodingInfo(resolved);
+  assertEditableEncoding(encoding, resolved);
 
   const computed = computeSingleEdit(
     content,
@@ -575,9 +616,14 @@ export class FileEditTool extends BaseTool {
             newMessages: [{ role: 'system', content: `Error: ${msg}` }],
           });
         }
-        const content = isolated
-          ? await isolated.io.readFile(isolated.isolatedPath)
-          : readFileWithEncoding(resolvedPath);
+        let content: string;
+        if (isolated) {
+          content = await isolated.io.readFile(isolated.isolatedPath);
+        } else {
+          const read = readFileWithEncodingInfo(resolvedPath);
+          assertEditableEncoding(read.encoding, resolvedPath);
+          content = read.content;
+        }
         const applied = applyUnifiedPatch(content, patchInput, {
           transformAddedLine: (line) =>
             guardEditDelta(line, input.file_path as string),
@@ -665,9 +711,14 @@ export class FileEditTool extends BaseTool {
       if (replaceAll) {
         // 使用编码感知的文件读取（自动检测 UTF-8 / GBK / GB18030）；
         // 隔离环境内统一按 UTF-8 读取（`cat` 原样输出）
-        const content = isolated
-          ? await isolated.io.readFile(isolated.isolatedPath)
-          : readFileWithEncoding(resolvedPath);
+        let content: string;
+        if (isolated) {
+          content = await isolated.io.readFile(isolated.isolatedPath);
+        } else {
+          const read = readFileWithEncodingInfo(resolvedPath);
+          assertEditableEncoding(read.encoding, resolvedPath);
+          content = read.content;
+        }
         // 2026-11-05：replace_all 先计数 —— 0 命中时 `replaceAll` 会原样写回，
         // 旧实现仍回报 `replaced: true`（假成功）。未命中统一走硬失败。
         const occurrenceCount = countOccurrences(content, oldString);

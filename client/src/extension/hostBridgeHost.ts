@@ -256,7 +256,7 @@ export function createDefaultHostBridgeTransport(): ExtensionHostBridgeTransport
     },
     async deleteStorage(extensionId, key) {
       const { httpLegacy } = await import("@/services/httpClient");
-      const response = await httpLegacy.del<{ deleted?: unknown }>(
+      const response = await httpLegacy.delete<{ deleted?: unknown }>(
         `/v1/extensions/storage/${encodeURIComponent(extensionId)}/${encodeURIComponent(key)}`,
       );
       return response.deleted;

@@ -78,6 +78,11 @@ export interface WorkbenchExtensionAdminPort {
   ):
     | Promise<{ ok: boolean; errors?: string[] }>
     | { ok: boolean; errors?: string[] };
+  disable(
+    id: string
+  ):
+    | Promise<{ ok: boolean; errors?: string[] }>
+    | { ok: boolean; errors?: string[] };
   uninstall(
     id: string,
     options?: { purgeData?: boolean }

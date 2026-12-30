@@ -53,6 +53,11 @@ describe('ExtensionInstallService（W5/W6）', () => {
     expect(service.enable('openliri.wb-tts').ok).toBe(true);
     expect((await service.load('openliri.wb-tts')).ok).toBe(true);
     expect(service.getDiagnostics().loaded).toContain('openliri.wb-tts');
+    expect((await service.disable('openliri.wb-tts')).ok).toBe(true);
+    expect(host.getState('openliri.wb-tts')).toBe('installed');
+    expect(service.getDiagnostics().loaded).not.toContain('openliri.wb-tts');
+    expect(service.enable('openliri.wb-tts').ok).toBe(true);
+    expect(host.getState('openliri.wb-tts')).toBe('enabled');
   });
 
   it('未知官方包安装返回结构化错误；卸载可按选项清理作用域数据', async () => {

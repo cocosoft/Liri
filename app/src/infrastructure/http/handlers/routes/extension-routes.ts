@@ -18,7 +18,7 @@ import { handleError } from '@openliri/infra/error';
 import { getCoreAPI } from '@modules/runtime/api/CoreAPIImpl';
 
 const EXT_ACTION_RE =
-  /^\/v1\/extensions\/official\/([^/]+)\/(install|approve|enable)$/u;
+  /^\/v1\/extensions\/official\/([^/]+)\/(install|approve|enable|disable)$/u;
 const EXT_UNINSTALL_RE = /^\/v1\/extensions\/official\/([^/]+)\/uninstall$/u;
 
 async function readPurgeFlag(
@@ -67,7 +67,9 @@ export async function dispatchExtensionRoutes(
           ? await admin.installOfficial(id)
           : action === 'approve'
             ? await admin.approve(id)
-            : await admin.enable(id);
+            : action === 'enable'
+              ? await admin.enable(id)
+              : await admin.disable(id);
       if (!result.ok) {
         json(res, 400, {
           error: {

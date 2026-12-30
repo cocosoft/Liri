@@ -94,6 +94,10 @@ export class ExtensionInstallService {
     return this.host.load(id);
   }
 
+  async disable(id: string): Promise<{ ok: boolean; errors?: string[] }> {
+    return this.host.disable(id);
+  }
+
   async uninstall(
     id: string,
     options: ExtensionUninstallOptions = {}

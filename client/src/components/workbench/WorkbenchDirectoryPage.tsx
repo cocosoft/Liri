@@ -131,6 +131,53 @@ export default function WorkbenchDirectoryPage() {
     InstalledExtensionItem[]
   >([]);
 
+  const toggleInstalledExtension = useCallback(
+    async (id: string, enable: boolean): Promise<void> => {
+      const action = enable ? "enable" : "disable";
+      try {
+        const response = await fetch(
+          `/v1/extensions/official/${encodeURIComponent(id)}/${action}`,
+          { method: "POST" },
+        );
+        if (!response.ok) {
+          logger.warn("扩展启停失败", { id, action, status: response.status });
+          return;
+        }
+        setInstalledExtensions((prev) =>
+          prev.map((ext) =>
+            ext.id === id ? { ...ext, enabled: enable } : ext,
+          ),
+        );
+      } catch (err) {
+        logger.warn("扩展启停请求失败", { id, action, error: String(err) });
+      }
+    },
+    [],
+  );
+
+  const uninstallInstalledExtension = useCallback(
+    async (id: string): Promise<void> => {
+      try {
+        const response = await fetch(
+          `/v1/extensions/official/${encodeURIComponent(id)}/uninstall`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ purgeData: false }),
+          },
+        );
+        if (!response.ok) {
+          logger.warn("扩展卸载失败", { id, status: response.status });
+          return;
+        }
+        setInstalledExtensions((prev) => prev.filter((ext) => ext.id !== id));
+      } catch (err) {
+        logger.warn("扩展卸载请求失败", { id, error: String(err) });
+      }
+    },
+    [],
+  );
+
   const installOfficialPack = useCallback(
     async (id: string): Promise<{ ok: boolean; error?: string }> => {
       const base = `/v1/extensions/official/${encodeURIComponent(id)}`;
@@ -334,7 +381,12 @@ export default function WorkbenchDirectoryPage() {
           </button>
         </div>
 
-        <InstalledExtensionsPanel extensions={installedExtensions} />
+        <InstalledExtensionsPanel
+          extensions={installedExtensions}
+          onEnable={(id) => void toggleInstalledExtension(id, true)}
+          onDisable={(id) => void toggleInstalledExtension(id, false)}
+          onUninstall={(id) => void uninstallInstalledExtension(id)}
+        />
         <OfficialPacksPanel
           installedIds={installedExtensions.map((extension) => extension.id)}
           onOpenMarket={() => navigate("/market/plugins")}

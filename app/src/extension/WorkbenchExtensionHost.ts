@@ -34,6 +34,7 @@ export interface WorkbenchExtensionAuditEvent {
     | 'reject'
     | 'grant'
     | 'enable'
+    | 'disable'
     | 'load'
     | 'unload'
     | 'update'
@@ -271,6 +272,34 @@ export class WorkbenchExtensionHost {
     }
     record.state = 'enabled';
     this.auditEvent('enable', id);
+    return { ok: true };
+  }
+
+  /** 禁用（保留安装记录与授权，下次可再次 enable）：loaded 时先执行卸载钩子/清理 MCP。 */
+  async disable(id: string): Promise<{ ok: boolean; errors?: string[] }> {
+    const record = this.records.get(id);
+    if (!record) {
+      return { ok: false, errors: [`extension not installed: ${id}`] };
+    }
+    if (record.state !== 'enabled' && record.state !== 'loaded') {
+      return { ok: true };
+    }
+    if (record.state === 'loaded') {
+      try {
+        await this.hooks.onUnload?.(record.manifest);
+      } catch (error) {
+        // @ignore-catch — 禁用时清理失败已写审计，继续完成 MCP/状态清理
+        this.auditEvent(
+          'disable',
+          id,
+          `cleanup partially failed: ${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+      this.options.mcp?.coordinator.unregister(id);
+      this.loaded.delete(id);
+    }
+    record.state = 'installed';
+    this.auditEvent('disable', id);
     return { ok: true };
   }
 

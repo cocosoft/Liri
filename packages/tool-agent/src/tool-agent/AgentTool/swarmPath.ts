@@ -701,6 +701,29 @@ export async function runSwarmPath(
     } finally {
       cleanupParentAbort();
     }
+  } catch (error) {
+    // #2600：启动阶段抛错时结算本次自动创建的 goal，避免陈旧活跃目标阻塞后续批次
+    if (createdGoal && context?.sessionId) {
+      try {
+        await settleGoalForRun({
+          sessionId: context.sessionId,
+          outcome: {
+            allPassed: false,
+            okCount: 0,
+            cancelled: swarmAbort.signal.aborted,
+          },
+          tokens: 0,
+          runId: agentId,
+        });
+      } catch (settleErr) {
+        logger.warn('swarm 启动失败后结算自动目标失败', {
+          goalId: createdGoal.id,
+          error:
+            settleErr instanceof Error ? settleErr.message : String(settleErr),
+        });
+      }
+    }
+    throw error;
   } finally {
     // R1（2026-09-21）：注销批次控制器（`stopAgent` 的扇出按 batchId 查表，必须防泄漏）。
     // 缺陷 2（2026-09-22）：该行原在 try 之外 ⇒ 解析链抛出时**永远不会执行**。

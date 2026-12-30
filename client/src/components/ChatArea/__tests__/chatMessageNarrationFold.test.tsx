@@ -169,3 +169,77 @@ describe("过程旁白折叠（P0-2）", () => {
     expect(screen.getByText(/兜底正文：本轮已完成全部改动/)).toBeTruthy();
   });
 });
+
+/**
+ * #2650：长工具循环单轮首屏 —— assistant 只有过程块、没有正文时，
+ * 过程组默认折叠后会渲染成"空白气泡"（用户以为会话内容丢失）。
+ * 必须给出可见占位，并保留「查看过程」入口可展开。
+ */
+describe("tool-only 助手消息占位（#2650）", () => {
+  it("单轮 1 user + 1 assistant(0 正文) + 58 tool ⇒ 首屏有可见占位", () => {
+    const blocks: MessageBlock[] = [
+      { id: "s1", type: "thinking", content: "先看一下目录", groupId: "g1" },
+      ...Array.from({ length: 58 }, (_, i) => toolCallBlock(`tc-${i}`, "g1")),
+    ];
+    // 仍在工具循环中：finishReason=tool_use 属正常工具收尾（不落"生成中断"兜底）
+    const assistant = {
+      ...assistantWithBlocks("a-tool-only-1", blocks),
+      finishReason: "tool_use",
+    } as Message;
+    const user: Message = {
+      id: "u-1",
+      role: "user",
+      content: "帮我分析这个仓库",
+      timestamp: 1_700_000_000_000,
+      session_id: "s-tool-only",
+    } as Message;
+
+    render(
+      <>
+        <ChatMessage message={user} />
+        <ChatMessage message={assistant} />
+      </>,
+    );
+
+    // 不能只有被折叠的「查看过程」入口而没有任何可见说明
+    expect(screen.getByText("chat.toolOnlyPlaceholderDone")).toBeTruthy();
+    expect(screen.getByText("chat.viewProcess")).toBeTruthy();
+    expect(screen.getByText(/帮我分析这个仓库/)).toBeTruthy();
+  });
+
+  it("工具调用进行中 / 等待审批 ⇒ 占位显示执行中语义", () => {
+    const blocks: MessageBlock[] = [
+      {
+        id: "tc-run",
+        type: "tool_call",
+        content: "",
+        groupId: "g1",
+        toolCall: {
+          id: "tc-running",
+          name: "bash",
+          arguments: {},
+          status: "running",
+        },
+      },
+    ];
+    render(
+      <ChatMessage message={assistantWithBlocks("a-tool-only-2", blocks)} />,
+    );
+
+    expect(screen.getByText("chat.toolOnlyPlaceholderRunning")).toBeTruthy();
+  });
+
+  it("有正文的助手消息不显示占位", () => {
+    const blocks: MessageBlock[] = [
+      { id: "t1", type: "text", content: "普通回答正文", groupId: "g1" },
+      toolCallBlock("b2", "g1"),
+    ];
+    render(
+      <ChatMessage message={assistantWithBlocks("a-tool-only-3", blocks)} />,
+    );
+
+    expect(screen.getByText(/普通回答正文/)).toBeTruthy();
+    expect(screen.queryByText("chat.toolOnlyPlaceholderDone")).toBeNull();
+    expect(screen.queryByText("chat.toolOnlyPlaceholderRunning")).toBeNull();
+  });
+});

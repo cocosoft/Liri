@@ -18,9 +18,15 @@ import {
 } from 'fs';
 import { randomUUID } from 'crypto';
 import {
+  isPathWithin,
   isSafePathSegment as isSafeProjectId,
   resolveDataDir,
+  resolveScopedWorkspaceRoot,
 } from '@openliri/infra/environment';
+import {
+  getRequestPrincipal,
+  isLocalPrincipal,
+} from '@openliri/kernel/identity/requestScope';
 import { getSessionOwner } from '@openliri/service/execution';
 import { LOCAL_SERVICE_HOST } from '@openliri/kernel';
 // C1（D-117）：构件存储 / 上下文服务 / 引擎钩子 的导入已移除（改经服务层端口，见下方 C1 注释块）
@@ -120,6 +126,16 @@ function normalizeSingleLine(text: string): string {
 /** P0-3: 存储路径收敛到 resolveDataDir()/projects/（每次动态解析，支持 override） */
 function getProjectsDir(): string {
   return join(resolveDataDir(), 'projects');
+}
+
+/**
+ * 2026-12-30（issue #2326）：项目文件面的纵深校验。
+ * 历史项目可能已经带着越界 `sandboxPath` 落盘，不能只靠创建期拦截。
+ */
+function isProjectSandboxInScope(sandboxPath: string): boolean {
+  const principal = getRequestPrincipal();
+  if (isLocalPrincipal(principal)) return true;
+  return isPathWithin(resolveScopedWorkspaceRoot(principal), sandboxPath);
 }
 
 /** C1（D-117）：构件存储（`project` 域；原**模块级单例**）经端口取用 */
@@ -875,6 +891,11 @@ export async function handleDeleteProjectFile(
       json(res, 404, { error: '项目或文件夹不存在' });
       return;
     }
+    if (!isProjectSandboxInScope(project.sandboxPath)) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 403, { error: '项目文件夹超出当前身份的工作区根' });
+      return;
+    }
 
     const { realpathSync } = await import('fs');
     const targetPath = join(project.sandboxPath, filename);
@@ -943,6 +964,11 @@ export async function handleListProjectFiles(
     if (!project || !project.sandboxPath) {
       span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 404, { error: '项目或文件夹不存在' });
+      return;
+    }
+    if (!isProjectSandboxInScope(project.sandboxPath)) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 403, { error: '项目文件夹超出当前身份的工作区根' });
       return;
     }
     if (!existsSync(project.sandboxPath)) {
@@ -1166,6 +1192,11 @@ export async function handleUploadProjectFile(
     if (!project || !project.sandboxPath) {
       span?.setStatus({ code: SpanStatusCode.OK });
       json(res, 404, { error: '项目或文件夹不存在' });
+      return;
+    }
+    if (!isProjectSandboxInScope(project.sandboxPath)) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 403, { error: '项目文件夹超出当前身份的工作区根' });
       return;
     }
 

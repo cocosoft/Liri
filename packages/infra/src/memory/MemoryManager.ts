@@ -944,6 +944,21 @@ export class MemoryManagerImpl
     updates: Partial<Memory>
   ): Promise<Memory> {
     validateMemoryId(id);
+    // #2190：expiresAt 必须为有效 Date，避免 Invalid Date 延迟到 flushBatch 抛错
+    if (updates.metadata && 'expiresAt' in updates.metadata) {
+      const expiry = updates.metadata.expiresAt;
+      if (
+        expiry !== undefined &&
+        (!(expiry instanceof Date) || !Number.isFinite(expiry.getTime()))
+      ) {
+        throw new AppError(
+          'expiresAt must be a valid Date',
+          ErrorCategory.VALIDATION,
+          ErrorSeverity.HIGH,
+          'INVALID_EXPIRES_AT'
+        );
+      }
+    }
 
     const existingMemory = await this.store.readMemory(id);
     if (!existingMemory) {
@@ -1422,10 +1437,18 @@ export class MemoryManagerImpl
       const archivedIds = new Set<string>();
       if (enforce) {
         for (const id of evictions) {
-          if (await this.store.archiveMemory(id)) {
-            this.retriever.removeFromIndex(id);
-            archivedIds.add(id);
-            archived += 1;
+          try {
+            if (await this.store.archiveMemory(id)) {
+              this.retriever.removeFromIndex(id);
+              archivedIds.add(id);
+              archived += 1;
+            }
+          } catch (err) {
+            // #2099：单条归档异常隔离，保留失败项在索引并继续其余清理/收口
+            logger.warn('归档过期记忆失败，保留该条并继续清理', {
+              id,
+              error: err instanceof Error ? err.message : String(err),
+            });
           }
         }
       }

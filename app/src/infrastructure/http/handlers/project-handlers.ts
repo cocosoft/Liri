@@ -78,6 +78,23 @@ async function getProjectStore() {
   return (await getCoreAPI().getWorkspaceOpsPort()).getProjectStore();
 }
 
+/**
+ * 已认证身份的项目目录必须落在该身份的工作区根内；本地身份不限制。
+ * 返回越界时的 scoped 根（用于 403 文案），未越界/本地身份返回 null。
+ */
+async function scopedRootForSandboxPath(
+  target: string
+): Promise<string | null> {
+  const { getRequestPrincipal, isLocalPrincipal } =
+    await import('@openliri/kernel/identity/requestScope');
+  const principal = getRequestPrincipal();
+  if (isLocalPrincipal(principal)) return null;
+  const { resolveScopedWorkspaceRoot, isPathWithin } =
+    await import('@openliri/infra/environment');
+  const root = resolveScopedWorkspaceRoot(principal);
+  return isPathWithin(root, target) ? null : root;
+}
+
 // ─── GET /v1/projects — 列出所有项目 ───
 export async function handleListProjects(
   req: http.IncomingMessage,
@@ -176,6 +193,16 @@ export async function handleCreateProject(
         span?.setStatus({ code: SpanStatusCode.OK });
         json(res, 400, {
           error: `sandboxPath 已存在但不是目录: ${sandboxPath}`,
+        });
+        return;
+      }
+      // 2026-12-30（issue #2326）：多租户边界在**创建期**即校验，
+      // 不能等后续文件接口按项目元数据直接读写。
+      const outsideRoot = await scopedRootForSandboxPath(resolve(sandboxPath));
+      if (outsideRoot) {
+        span?.setStatus({ code: SpanStatusCode.OK });
+        json(res, 403, {
+          error: `sandboxPath 必须位于当前身份的工作区根内: ${outsideRoot}`,
         });
         return;
       }
@@ -555,22 +582,13 @@ export async function handleRelocateProject(
     }
 
     // ── 2. 多租户边界：目标必须落在该身份的工作区根内（本地身份不限制）──
-    {
-      const { getRequestPrincipal, isLocalPrincipal } =
-        await import('@openliri/kernel/identity/requestScope');
-      const principal = getRequestPrincipal();
-      if (!isLocalPrincipal(principal)) {
-        const { resolveScopedWorkspaceRoot, isPathWithin } =
-          await import('@openliri/infra/environment');
-        const root = resolveScopedWorkspaceRoot(principal);
-        if (!isPathWithin(root, next)) {
-          span?.setStatus({ code: SpanStatusCode.OK });
-          json(res, 403, {
-            error: `目标目录必须位于当前身份的工作区根内: ${root}`,
-          });
-          return;
-        }
-      }
+    const outsideRoot = await scopedRootForSandboxPath(next);
+    if (outsideRoot) {
+      span?.setStatus({ code: SpanStatusCode.OK });
+      json(res, 403, {
+        error: `目标目录必须位于当前身份的工作区根内: ${outsideRoot}`,
+      });
+      return;
     }
 
     // ── 3. 旧路径是否仍可用（供界面区分"修复位置"与"更换位置"）──

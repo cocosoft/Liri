@@ -1,19 +1,38 @@
 import { join } from 'path';
 import { resolveScopedDataDir } from '@openliri/infra/environment';
+import {
+  getRequestPrincipal,
+  isLocalPrincipal,
+  principalKeyOf,
+} from '@openliri/kernel/identity/requestScope';
+import { registerScopedResource } from '@openliri/kernel/identity/scopedResources';
 import { SessionLogPersistentCache } from '@modules/session';
 
-let sharedCache: SessionLogPersistentCache<unknown> | null = null;
+const caches = new Map<string, SessionLogPersistentCache<unknown>>();
 
-/** 2026-12-25：HTTP 读接口共享的磁盘投影缓存（随 scoped data dir 分区） */
+/**
+ * 2026-12-25：HTTP 读接口共享的磁盘投影缓存（随 scoped data dir 分区）。
+ * 2026-12-30（issue #2451）：按 `<tenant>:<user>` 分桶，不能在首个请求上
+ * 固定成全局单例（否则后续身份复用前者的 cache 路径/内存态）。
+ */
 export function getSessionProjectionPersistentCache<
   T,
 >(): SessionLogPersistentCache<T> {
-  if (!sharedCache) {
-    sharedCache = new SessionLogPersistentCache<unknown>(
-      join(resolveScopedDataDir(), 'session-kernel', 'projection-cache')
-    );
+  const principal = getRequestPrincipal();
+  const key = principalKeyOf(principal);
+  const existing = caches.get(key);
+  if (existing) return existing as SessionLogPersistentCache<T>;
+
+  const cache = new SessionLogPersistentCache<unknown>(
+    join(resolveScopedDataDir(principal), 'session-kernel', 'projection-cache')
+  );
+  caches.set(key, cache);
+  if (!isLocalPrincipal(principal)) {
+    registerScopedResource(key, () => {
+      caches.delete(key);
+    });
   }
-  return sharedCache as SessionLogPersistentCache<T>;
+  return cache as SessionLogPersistentCache<T>;
 }
 
 /** 2026-12-25：会话删除后清理派生投影缓存（不触碰事件事实源） */

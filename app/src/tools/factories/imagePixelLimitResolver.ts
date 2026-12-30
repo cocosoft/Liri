@@ -6,10 +6,10 @@
  * 读取失败/未配置时返回 `null`，工具据此跳过预检（不臆造上限）。
  */
 import { UUID_RE } from '@openliri/kernel';
-import { ImageGenerateTool } from '@openliri/tool-media';
+import { getToolMediaModule } from './domainToolModule';
 
 export function installImagePixelLimitResolver(): void {
-  ImageGenerateTool.setMaxPixelsResolver(async (modelRef) => {
+  getToolMediaModule().ImageGenerateTool.setMaxPixelsResolver(async (modelRef) => {
     if (!modelRef) return null;
     const { modelPricingService } =
       await import('@modules/ai/models/ModelPricingService.js');

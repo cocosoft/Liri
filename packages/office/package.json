@@ -18,7 +18,9 @@
     "@openliri/infra": "file:../infra",
     "@openliri/kernel": "file:../kernel",
     "@openliri/mcp": "file:../mcp",
-    "@openliri/service": "file:../service",
+    "@openliri/service": "file:../service"
+  },
+  "optionalDependencies": {
     "ical.js": "^2.0.0",
     "imapflow": "^1.0.0",
     "nodemailer": "^6.9.0"

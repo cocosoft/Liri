@@ -86,10 +86,9 @@ import {
   SaveConversationTool,
 } from '@openliri/tool-session';
 import {
-  DocGenerateTool,
-  createPDFTool,
-  FileConvertTool,
-} from '@openliri/tool-office';
+  getToolMediaModule,
+  getToolOfficeModule,
+} from './domainToolModule';
 import { CodeRunnerTool } from '@openliri/tool-code';
 import { createComputerUseTool } from '@openliri/tool-desktop';
 // ── 网络 / 浏览器 / 计划 ──
@@ -113,23 +112,7 @@ import {
 } from '@openliri/tool-workspace';
 // ── 媒体 ──
 // A 档（2026-11-22）：模型面媒体编辑 / 分析工具已下沉 `@openliri/tool-media`
-import {
-  ImageTool,
-  ImageSvgTool,
-  ImageDisplayTool,
-  ImageGenerateTool,
-  ImageAnalysisTool,
-  VideoTool,
-  VideoAnalysisTool,
-  VideoDisplayTool,
-  VideoGenerateTool,
-  MusicTool,
-  AudioPlayTool,
-  CanvasTool,
-  createTTSTool,
-  VoiceInputTool,
-  CameraTool,
-} from '@openliri/tool-media';
+// T1：改为惰性领域加载器，避免 core 静态图拖入媒体实现。
 // ── MCP（三方工具面） ──
 import { MCPTool } from '@openliri/service/mcp/MCPTool';
 // I 档（2026-11-23）：MCP 资源/授权工具已下沉 `@openliri/tool-mcp`
@@ -167,7 +150,7 @@ export const BUILTIN_TOOL_FACTORIES = {
   createFileReadTool: () => new FileReadTool(),
   createFileWriteTool: () => new FileWriteTool(),
   createFileEditTool: () => new FileEditTool(),
-  createFileConvertTool: () => new FileConvertTool(),
+  createFileConvertTool: () => new (getToolOfficeModule().FileConvertTool)(),
   createGrepTool: () => new GrepTool(),
   createGlobTool: () => new GlobTool(),
   createWebFetchTool: () => new WebFetchTool(),
@@ -214,7 +197,7 @@ export const BUILTIN_TOOL_FACTORIES = {
   createSessionsTool: () => new SessionsTool(),
   createSessionsYieldTool: () => new SessionsYieldTool(),
   createClipboardTool: () => new ClipboardTool(),
-  createDocGenerateTool: () => new DocGenerateTool(),
+  createDocGenerateTool: () => new (getToolOfficeModule().DocGenerateTool)(),
   createComputerUseTool: () => createComputerUseTool(),
   // ── 通用（带守卫 / 门控，逐字保留原语义） ──
   createCodeRunnerTool: () =>
@@ -250,7 +233,7 @@ export const BUILTIN_TOOL_FACTORIES = {
   // 2026-10-16：`createProposePlanTool` 已随 `propose_plan` 下线移除（合并到 `ask_user_question` 审批入口）
   // P4b（2026-10-16，P4a 评估 §2.2(3)）：`pdf` 接线（复用其文件内**早已导出**的
   // `createPDFTool()` —— 工厂存在但从未登记，是"实现了没接线"的直接证据）
-  createPDFTool,
+  createPDFTool: () => getToolOfficeModule().createPDFTool(),
   createToolSearchTool: () => new ToolSearchTool(),
   createTungstenTool: () => new TungstenTool(),
   // ── 通道 / 团队 ──
@@ -264,27 +247,27 @@ export const BUILTIN_TOOL_FACTORIES = {
   // 2026-11-23：记忆召回 —— 系统提示词已引用该能力，此前只有实现未注册
   createRecallMemoryTool: () => RecallMemoryTool.create(),
   // ── 媒体 ──
-  createImageTool: () => new ImageTool(),
-  createImageAnalysisTool: () => new ImageAnalysisTool(),
+  createImageTool: () => new (getToolMediaModule().ImageTool)(),
+  createImageAnalysisTool: () => new (getToolMediaModule().ImageAnalysisTool)(),
   createImageGenerateTool: () => {
     // 2026-12-06：创建时注入应用层 maxPixels 读取器（packages 不得反向依赖 app/src）
     installImagePixelLimitResolver();
-    return new ImageGenerateTool();
+    return new (getToolMediaModule().ImageGenerateTool)();
   },
-  createImageSvgTool: () => new ImageSvgTool(),
-  createImageDisplayTool: () => new ImageDisplayTool(),
-  createVideoTool: () => new VideoTool(),
-  createVideoAnalysisTool: () => new VideoAnalysisTool(),
-  createVideoGenerateTool: () => new VideoGenerateTool(),
-  createVideoDisplayTool: () => new VideoDisplayTool(),
-  createAudioPlayTool: () => new AudioPlayTool(),
-  createMusicTool: () => new MusicTool(),
-  createTTSTool: () => createTTSTool(),
+  createImageSvgTool: () => new (getToolMediaModule().ImageSvgTool)(),
+  createImageDisplayTool: () => new (getToolMediaModule().ImageDisplayTool)(),
+  createVideoTool: () => new (getToolMediaModule().VideoTool)(),
+  createVideoAnalysisTool: () => new (getToolMediaModule().VideoAnalysisTool)(),
+  createVideoGenerateTool: () => new (getToolMediaModule().VideoGenerateTool)(),
+  createVideoDisplayTool: () => new (getToolMediaModule().VideoDisplayTool)(),
+  createAudioPlayTool: () => new (getToolMediaModule().AudioPlayTool)(),
+  createMusicTool: () => new (getToolMediaModule().MusicTool)(),
+  createTTSTool: () => getToolMediaModule().createTTSTool(),
   // 2026-12-16：语音输入装配（原实现与 UI 均在但从未注册到模型工具面）
-  createVoiceInputTool: () => new VoiceInputTool(),
+  createVoiceInputTool: () => new (getToolMediaModule().VoiceInputTool)(),
   // 2026-12-16：摄像头采集工具（外部敏感操作 ⇒ riskClass=external 走审批）
-  createCameraTool: () => new CameraTool(),
-  createCanvasTool: () => new CanvasTool(),
+  createCameraTool: () => new (getToolMediaModule().CameraTool)(),
+  createCanvasTool: () => new (getToolMediaModule().CanvasTool)(),
   // ── MCP ──
   /** 原实现直返模块绑定（**无 `new`**）—— 逐字保留 */
   createMCPTool: () => MCPTool,

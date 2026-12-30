@@ -158,4 +158,26 @@ describe('office/media 静态边界（T0）', () => {
       '@openliri/tool-agent',
     ]);
   });
+
+  it('tool-office 依赖闭包不把 mail/calendar 三方重依赖作为硬依赖', () => {
+    const officePkg = JSON.parse(
+      readFileSync(join(REPO_ROOT, 'packages/office/package.json'), 'utf8')
+    ) as {
+      dependencies?: Record<string, string>;
+      optionalDependencies?: Record<string, string>;
+    };
+    const toolOfficePkg = JSON.parse(
+      readFileSync(join(REPO_ROOT, 'packages/tool-office/package.json'), 'utf8')
+    ) as {
+      dependencies?: Record<string, string>;
+      optionalDependencies?: Record<string, string>;
+    };
+    const heavyMailDeps = ['imapflow', 'nodemailer', 'ical.js'];
+    for (const dep of heavyMailDeps) {
+      expect(officePkg.dependencies?.[dep]).toBeUndefined();
+      expect(toolOfficePkg.dependencies?.[dep]).toBeUndefined();
+    }
+    expect(officePkg.dependencies?.['@openliri/office']).toBeUndefined();
+    expect(toolOfficePkg.dependencies?.['@openliri/office']).toBeDefined();
+  });
 });

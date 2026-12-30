@@ -356,6 +356,9 @@ export class FileIngestionService {
 
     for (const metaFile of metaFiles) {
       try {
+        // issue #2087：跳过没有对应 raw 文件的孤儿 .meta.json
+        const rawName = metaFile.slice(0, -'.meta.json'.length);
+        if (!files.includes(rawName)) continue;
         const content = await readFile(join(this.rawDir, metaFile), 'utf-8');
         const meta = JSON.parse(content);
         const rawCat = meta?.category;

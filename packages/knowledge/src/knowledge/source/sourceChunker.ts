@@ -129,9 +129,29 @@ export function buildSourceChunks(
   ir: ExtractedDocument,
   opts: BuildSourceChunkOptions = {}
 ): SourceChunk[] {
-  const windowLines = opts.windowLines ?? 60;
-  const overlap = opts.overlap ?? 12;
-  const maxChunkChars = opts.maxChunkChars ?? DEFAULT_SOURCE_CHUNK_CHARS;
+  // issue #2118：窗口选项归一化，非法值回退默认并保证 overlap < windowLines
+  const rawWindow = opts.windowLines;
+  const windowLines =
+    typeof rawWindow === 'number' &&
+    Number.isFinite(rawWindow) &&
+    rawWindow >= 1
+      ? Math.floor(rawWindow)
+      : 60;
+  const rawOverlap = opts.overlap;
+  const baseOverlap =
+    typeof rawOverlap === 'number' &&
+    Number.isFinite(rawOverlap) &&
+    rawOverlap >= 0
+      ? Math.floor(rawOverlap)
+      : 12;
+  const overlap = Math.min(baseOverlap, windowLines - 1);
+  const rawMaxChars = opts.maxChunkChars;
+  const maxChunkChars =
+    typeof rawMaxChars === 'number' &&
+    Number.isFinite(rawMaxChars) &&
+    rawMaxChars >= 1
+      ? Math.floor(rawMaxChars)
+      : DEFAULT_SOURCE_CHUNK_CHARS;
   if (!ir || ir.locators.length === 0 || !ir.text) return [];
 
   const lines = ir.text.split(/\r?\n/);

@@ -60,7 +60,12 @@ export default function ExternalImportModal({
         );
       }
     } catch (err) {
-      setError(t("chat.externalImportFailed", "扫描外部会话失败"));
+      // issue #2134：保留后端错误 message，不再只显示通用文案
+      const detail =
+        err instanceof Error && err.message ? `: ${err.message}` : "";
+      setError(
+        `${t("chat.externalImportFailed", "扫描外部会话失败")}${detail}`,
+      );
       handleClientError(
         err,
         { module: "ui:external-import", action: "scan" },
@@ -88,10 +93,14 @@ export default function ExternalImportModal({
           ),
         );
         setMessage(
-          t("chat.externalImportDone", "已导入：{{title}}（{{count}} 条消息）", {
-            title: result.title || candidate.title || candidate.fileName,
-            count: result.importedCount ?? candidate.messageCount,
-          }),
+          t(
+            "chat.externalImportDone",
+            "已导入：{{title}}（{{count}} 条消息）",
+            {
+              title: result.title || candidate.title || candidate.fileName,
+              count: result.importedCount ?? candidate.messageCount,
+            },
+          ),
         );
         // #2452：刷新失败单独告警，不误报为导入失败
         try {
@@ -114,7 +123,11 @@ export default function ExternalImportModal({
         setMessage(t("chat.externalImportAlreadyImported", "该会话此前已导入"));
       }
     } catch (err) {
-      setError(t("chat.externalImportFailed", "导入外部会话失败"));
+      const detail =
+        err instanceof Error && err.message ? `: ${err.message}` : "";
+      setError(
+        `${t("chat.externalImportFailed", "导入外部会话失败")}${detail}`,
+      );
       handleClientError(
         err,
         { module: "ui:external-import", action: "import" },
@@ -184,7 +197,9 @@ export default function ExternalImportModal({
     }
   };
 
-  const pendingCount = candidates.filter((item) => !item.alreadyImported).length;
+  const pendingCount = candidates.filter(
+    (item) => !item.alreadyImported,
+  ).length;
 
   return (
     <div
@@ -270,10 +285,14 @@ export default function ExternalImportModal({
                 {candidate.sourcePath}
               </div>
               <div className="text-[10px] text-gray-500 dark:text-gray-400">
-                {t("chat.externalImportStats", "消息 {{messages}} · 跳过行 {{skipped}}", {
-                  messages: candidate.messageCount,
-                  skipped: candidate.skippedLines,
-                })}
+                {t(
+                  "chat.externalImportStats",
+                  "消息 {{messages}} · 跳过行 {{skipped}}",
+                  {
+                    messages: candidate.messageCount,
+                    skipped: candidate.skippedLines,
+                  },
+                )}
               </div>
             </div>
           ))}

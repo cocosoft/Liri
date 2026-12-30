@@ -75,18 +75,29 @@ export async function handleImportExternalSession(
       return;
     }
     let raw: string;
-    try {
-      raw =
-        inlineContent !== undefined
-          ? inlineContent
-          : await fs.readFile(sourcePath!, 'utf8');
-    } catch (err) {
-      // @ignore-catch — 读取失败已在响应中明确返回
-      sendBadRequest(
-        res,
-        `无法读取外部会话文件: ${err instanceof Error ? err.message : String(err)}`
-      );
-      return;
+    if (inlineContent !== undefined) {
+      raw = inlineContent;
+    } else {
+      // issue #2129：读取前先校验路径/文件类型/大小，避免先 readFile 到内存
+      try {
+        const sourceStat = await fs.stat(sourcePath!);
+        if (!sourceStat.isFile()) {
+          sendBadRequest(res, '外部会话 sourcePath 必须是文件');
+          return;
+        }
+        if (sourceStat.size > MAX_IMPORT_BYTES) {
+          sendBadRequest(res, '外部会话文件超过 10MB 限制');
+          return;
+        }
+        raw = await fs.readFile(sourcePath!, 'utf8');
+      } catch (err) {
+        // @ignore-catch — 读取失败已在响应中明确返回
+        sendBadRequest(
+          res,
+          `无法读取外部会话文件: ${err instanceof Error ? err.message : String(err)}`
+        );
+        return;
+      }
     }
     if (Buffer.byteLength(raw, 'utf8') > MAX_IMPORT_BYTES) {
       sendBadRequest(res, '外部会话文件超过 10MB 限制');

@@ -1090,6 +1090,20 @@ export class ImageGenerateTool extends BaseTool {
       size: effectiveSize,
     });
 
+    // #2428：兼容模式同样执行 beforeGenerate 安全过滤，禁止绕过 Router 安全检查
+    const safetyFilter = getImageSafetyFilter();
+    const safetyCheck = safetyFilter.beforeGenerate(params.prompt);
+    if (!safetyCheck.passed) {
+      logger.warn('ImageGenerateTool · 兼容模式安全过滤拦截', {
+        provider: params.provider,
+        reason: safetyCheck.reason,
+      });
+      return {
+        success: false,
+        failureKind: 'safety_blocked',
+        error: safetyCheck.reason || 'Content safety check failed',
+      };
+    }
     const result = await provider.generateImage({
       prompt: params.prompt,
       model: params.model,

@@ -483,6 +483,19 @@ export async function handleCompactSession(
       res.end(JSON.stringify({ error: { message: 'Session not found' } }));
       return;
     }
+    // #2435：活跃流式轮次禁止手动压缩，避免并发改写 messages/投影
+    if (coreAPI.chatManager?.isSessionStreaming?.(sessionId) === true) {
+      res.writeHead(409, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            code: 'SESSION_STREAMING',
+            message: '会话正在流式输出，请等待当前轮次结束后再压缩',
+          },
+        })
+      );
+      return;
+    }
     const { applied, reason } = (await coreAPI.compactSession(sessionId)) as {
       applied: boolean;
       reason?: string;

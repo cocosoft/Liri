@@ -58,6 +58,7 @@ import SessionHistorySidebarToolbar from "./SessionHistorySidebarToolbar";
 import {
   PINNED_GROUP_KEY,
   TIME_GROUP_LABEL_KEYS,
+  buildNewSessionTitle,
   computeAvailableSections,
   sourceLabelOf,
 } from "./sessionHistorySidebarModel";

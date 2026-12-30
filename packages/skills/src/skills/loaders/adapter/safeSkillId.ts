@@ -50,6 +50,9 @@ const WINDOWS_RESERVED = new Set([
   'LPT9',
 ]);
 
+/** #2674：业务保留目录名（与技能根下的第三方技能根/内部目录冲突，大小写不敏感） */
+const RESERVED_SKILL_NAMES = new Set(['vendor']);
+
 /** 非法字符（Windows 文件名禁止） */
 const ILLEGAL_CHARS = /[<>:"/\\|?*\x00-\x1F]/;
 
@@ -85,6 +88,11 @@ export function validateSkillId(skillId: string): string | null {
   // Windows 非法字符
   if (ILLEGAL_CHARS.test(skillId)) {
     return '技能 ID 包含非法字符（<>:"/\\|?*）';
+  }
+
+  // 业务保留目录名（vendor 是第三方技能根，覆盖安装会递归删除全部市场技能）
+  if (RESERVED_SKILL_NAMES.has(skillId.toLowerCase())) {
+    return `技能 ID 使用了保留名: ${skillId}`;
   }
 
   // Windows 保留设备名（含扩展名前缀，如 CON.txt 也不允许）

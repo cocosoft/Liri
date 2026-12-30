@@ -1692,6 +1692,42 @@ function AssistantMessage({
     (b) => b.type === "tool_call" && b.toolCall?.status === "completed",
   );
 
+  // #2650：只有过程块（tool_call/status/thinking/旁白）而无正文的助手消息 —— 过程组默认折叠后
+  // 整条消息在视觉上近乎空白（长工具循环首屏尤其明显，误以为会话内容丢失）。给出可见占位，
+  // 过程详情仍由「查看过程」入口承载（可展开）。
+  const hasVisibleTextNow = blocks.some(
+    (b) =>
+      (b.type === "text" || b.type === "diagnostic") &&
+      (b.content || "").trim(),
+  );
+  const toolCallBlockCount = blocks.filter(
+    (b) => b.type === "tool_call" && (b.toolCall?.id || b.toolCall?.name),
+  ).length;
+  const processOnlyMessage =
+    blocks.length > 0 &&
+    blocks.every(
+      (b) =>
+        b.type === "thinking" ||
+        b.type === "status" ||
+        b.type === "tool_call" ||
+        b.type === "text" ||
+        b.type === "diagnostic",
+    );
+  const showToolOnlyPlaceholder =
+    !hasVisibleTextNow &&
+    contentEmpty &&
+    processOnlyMessage &&
+    toolCallBlockCount > 0;
+  const toolCallRunning =
+    isStreaming === true ||
+    blocks.some(
+      (b) =>
+        b.type === "tool_call" &&
+        (b.toolCall?.pendingApproval === true ||
+          (b.toolCall?.status !== "completed" &&
+            b.toolCall?.status !== "failed")),
+    );
+
   const renderedContent = renderBlocksWithGroups(
     blocks,
     message.session_id,
@@ -1735,6 +1771,22 @@ function AssistantMessage({
       )}
       <EarlierBlocksControl message={message} isStreaming={isStreaming} />
       {renderedContent}
+      {showToolOnlyPlaceholder && (
+        <div
+          role="status"
+          className="rounded-md bg-gray-50 px-2.5 py-1.5 text-xs text-gray-500 dark:bg-[var(--color-bg-subtle)] dark:text-[var(--color-text-secondary)]"
+        >
+          {toolCallRunning
+            ? t("chat.toolOnlyPlaceholderRunning", {
+                count: toolCallBlockCount,
+                defaultValue: `正在执行工具调用…（共 ${toolCallBlockCount} 个，点击「查看过程」查看详情）`,
+              })
+            : t("chat.toolOnlyPlaceholderDone", {
+                count: toolCallBlockCount,
+                defaultValue: `本轮仅执行了 ${toolCallBlockCount} 个工具调用，未生成正文（点击「查看过程」查看详情）`,
+              })}
+        </div>
+      )}
       {/* 2026-11-03 P1：本轮终止原因徽标（`turn/end.terminationReason`）——
           "长程任务为什么停下"从只能翻日志变为消息内可见；原值为结构化状态码，
           悬停可看原始 code（便于对照日志/台账）。 */}

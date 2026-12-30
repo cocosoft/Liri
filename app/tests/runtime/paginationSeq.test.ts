@@ -363,4 +363,22 @@ describe('extendPageStartToWholeRounds（C1 整轮扩窗）', () => {
     expect(extendPageStartToWholeRounds(list, 0)).toBe(0);
     expect(extendPageStartToWholeRounds(list, 5)).toBe(5);
   });
+
+  // #2650：单轮 1 user + 1 assistant(0 正文) + 58 tool，limit=30&maxVisible=10：
+  // 可见条目只有 2 < maxVisible ⇒ 不得把唯一 assistant 切掉（否则首屏只剩工具行，
+  // 前端连"本轮仅工具调用"占位都无处挂载）。
+  test('#2650 单轮工具循环首屏必须保留 user + assistant（60 行恰好等于 hardCap）', () => {
+    const list = rows(['user', 'assistant', ...Array(58).fill('tool')]);
+    const hardCap = Math.max(30, 10 * 6);
+    const visibleStart = selectVisiblePageStart(list, 10, { hardCap });
+    const start = extendPageStartToWholeRounds(list, visibleStart, {
+      minRounds: 2,
+      maxRows: Math.min(hardCap * 2, 80),
+      completeRoundMaxRows: Math.min(hardCap * 2, 80),
+    });
+    expect(start).toBe(0);
+    const page = list.slice(start);
+    expect(page.some((m) => m.role === 'assistant')).toBe(true);
+    expect(page.some((m) => m.role === 'user')).toBe(true);
+  });
 });

@@ -302,6 +302,68 @@ describe('2026-11-18：压缩体积口径（前后同源 + 折叠不降即拒）
     const applied = findByMessage(capture.entries, 'compaction:applied')[0];
     expect(Number(applied?.data?.['savingPercent'])).toBeGreaterThanOrEqual(0);
   });
+
+  test('决策 raw 含固定请求 overhead ⇒ 与实测对齐，不误报 token_estimate_mismatch（#2616）', async () => {
+    const { estimateMessagesTokens } =
+      await import('@openliri/token-budget/tokenizer/TokenEstimator');
+    const capture = captureLogs();
+    stopCapture = capture.stop;
+
+    const orch = new CompactionOrchestrator();
+    const priv = orch as unknown as {
+      _runFullCompactionWithTimeout: (
+        ...args: unknown[]
+      ) => Promise<CompactionOutcome>;
+      isStillOverBudget: (...args: unknown[]) => Promise<boolean>;
+    };
+    const originalTier3 = priv._runFullCompactionWithTimeout;
+    const originalOver = priv.isStillOverBudget;
+    priv._runFullCompactionWithTimeout = async () => ({
+      messages: [{ role: 'assistant', content: '折叠摘要' } as ChatMessage],
+      applied: true,
+    });
+    priv.isStillOverBudget = async () => true;
+
+    const messages = [
+      { role: 'user', content: '任务' } as ChatMessage,
+      { role: 'assistant', content: 'y'.repeat(4000) } as ChatMessage,
+    ];
+    const measured = estimateMessagesTokens(messages);
+    const overhead = 17_000;
+    let outcome: CompactionOutcome;
+    try {
+      outcome = await orch.compact(
+        messages,
+        { model: 'test-model', sessionId: 'sess-2616-overhead' },
+        {
+          preEvaluated: {
+            decision: 'trigger' as const,
+            rawInputTokens: measured + overhead,
+            uncalibratedTotal: measured + overhead + 4096,
+            calibratedTotal: measured + overhead + 4096,
+            estimateLowerBound: false,
+            maxTokens: measured + overhead + 10,
+            ratio: 0.5,
+            inputOverheadTokens: overhead,
+          },
+        }
+      );
+    } finally {
+      priv._runFullCompactionWithTimeout = originalTier3;
+      priv.isStillOverBudget = originalOver;
+    }
+
+    expect(outcome.applied).toBe(true);
+    // 差值完全来自 overhead ⇒ 不得误报"估值偏差"
+    expect(
+      findByMessage(capture.entries, 'token_estimate_mismatch').length
+    ).toBe(0);
+    // 压缩后（含 overhead）仍在预算内 ⇒ 不报 still_over_budget
+    expect(
+      findByMessage(capture.entries, 'still_over_budget_after_compaction')
+        .length
+    ).toBe(0);
+  });
 });
 
 /** 最小可用的 StreamPipeline 上下文（只用到 compactContext 读取的字段） */

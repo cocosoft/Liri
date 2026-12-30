@@ -137,8 +137,8 @@ export class KnowledgeDedupStrategy {
   remove(filePath: string): void {
     for (const [hash, entry] of this.entries) {
       if (entry.filePath === filePath) {
+        // issue #2248：同一文件可能存在多个历史 hash，全部清理
         this.entries.delete(hash);
-        return;
       }
     }
   }

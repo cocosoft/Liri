@@ -72,7 +72,7 @@ function buildSchemaConstraint(
     const types = Array.from(schema.edges.values())
       .map(
         (e) =>
-          `  - ${e.type}（${e.displayName}）：${e.endpoints.from} → ${e.endpoints.to}`
+          `  - ${e.type}（${e.displayName}）：${e.endpoints?.from ?? '*'} → ${e.endpoints?.to ?? '*'}`
       )
       .join('\n');
     lines.push(
@@ -161,12 +161,19 @@ function applySchemaFilter(
     if (!edgeSchema) return true;
     const fromParsed = KnowledgeGraph.parseEntityId(edge.from);
     const toParsed = KnowledgeGraph.parseEntityId(edge.to);
+    // issue #2276：畸形 schema 缺 endpoints 时按通配 * 处理，不抛错丢弃整页
+    const expectedFrom = edgeSchema.endpoints?.from ?? '*';
+    const expectedTo = edgeSchema.endpoints?.to ?? '*';
     // 端点不可解析视为历史自由格式，跳过端点校验
-    if (fromParsed && fromParsed.kind !== edgeSchema.endpoints.from) {
+    if (
+      fromParsed &&
+      expectedFrom !== '*' &&
+      fromParsed.kind !== expectedFrom
+    ) {
       droppedEdges++;
       return false;
     }
-    if (toParsed && toParsed.kind !== edgeSchema.endpoints.to) {
+    if (toParsed && expectedTo !== '*' && toParsed.kind !== expectedTo) {
       droppedEdges++;
       return false;
     }

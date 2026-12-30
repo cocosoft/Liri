@@ -69,9 +69,14 @@ export function isPdfOcrEnabled(): boolean {
  * @param pageCount 页数
  */
 export function requiresOcr(text: string, pageCount: number): boolean {
-  const visible = text.replace(/\s/g, '').length;
-  if (pageCount <= 0) return visible === 0;
-  return visible === 0 || visible / pageCount < SCAN_MIN_CHARS_PER_PAGE;
+  const safeText = typeof text === 'string' ? text : '';
+  const safePageCount =
+    typeof pageCount === 'number' && Number.isFinite(pageCount) && pageCount > 0
+      ? pageCount
+      : 0;
+  const visible = safeText.replace(/\s/g, '').length;
+  if (safePageCount <= 0) return visible === 0;
+  return visible === 0 || visible / safePageCount < SCAN_MIN_CHARS_PER_PAGE;
 }
 
 /** 懒加载 L2 worker（单例复用，避免重复拉起 python 进程） */

@@ -188,6 +188,7 @@ function mapSubtitleTranslationError(err: unknown): {
 async function readMultipartBody(req: http.IncomingMessage): Promise<{
   fileName: string;
   data: Buffer;
+  mimeType?: string;
   fields: Record<string, string>;
 } | null> {
   return new Promise((resolve) => {
@@ -233,7 +234,11 @@ async function readMultipartBody(req: http.IncomingMessage): Promise<{
       const boundaryBuffer = Buffer.from(`--${boundary}`);
 
       // 遍历所有 part：提取文件与普通文本字段（如 language）
-      let fileResult: { fileName: string; data: Buffer } | null = null;
+      let fileResult: {
+        fileName: string;
+        data: Buffer;
+        mimeType?: string;
+      } | null = null;
       const fields: Record<string, string> = {};
       let startIdx = raw.indexOf(boundaryBuffer);
       while (startIdx !== -1) {
@@ -255,7 +260,16 @@ async function readMultipartBody(req: http.IncomingMessage): Promise<{
               'unknown';
 
             const fileData = raw.slice(headerEnd + 4, bodyEnd);
-            fileResult = { fileName, data: fileData };
+            // issue #2228：保留 part MIME 供 .webm 音频/视频消歧
+            const mimeMatch = headerSection.match(
+              /content-type:\s*([^\r\n;]+)/i
+            );
+            const mimeType = mimeMatch?.[1]?.trim().toLowerCase();
+            fileResult = {
+              fileName,
+              data: fileData,
+              ...(mimeType ? { mimeType } : {}),
+            };
           }
         } else {
           const nameMatch = headerSection.match(
@@ -394,8 +408,13 @@ function isAudioFile(fileName: string): boolean {
 /**
  * 判断文件是否为视频文件
  */
-function isVideoFile(fileName: string): boolean {
-  return SUPPORTED_VIDEO_EXTS.has(extname(fileName).toLowerCase());
+function isVideoFile(fileName: string, mimeType?: string): boolean {
+  const ext = extname(fileName).toLowerCase();
+  if (ext === '.webm') {
+    // issue #2228：仅有 audio/webm 或未声明 video/* 的 webm 按音频处理
+    return mimeType?.toLowerCase().startsWith('video/') === true;
+  }
+  return SUPPORTED_VIDEO_EXTS.has(ext);
 }
 
 /**
@@ -419,7 +438,7 @@ export async function handleMediaSubtitleGenerate(
       return;
     }
 
-    const { fileName, data, fields } = parsed;
+    const { fileName, data, fields, mimeType } = parsed;
     const ext = extname(fileName).toLowerCase();
 
     // 字幕自动翻译参数校验（显式失败，不静默忽略）
@@ -458,7 +477,7 @@ export async function handleMediaSubtitleGenerate(
     const translateRequested =
       Boolean(targetLang) && autoTranslateFlag !== false;
 
-    if (!isAudioFile(fileName) && !isVideoFile(fileName)) {
+    if (!isAudioFile(fileName) && !isVideoFile(fileName, mimeType)) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
@@ -485,7 +504,7 @@ export async function handleMediaSubtitleGenerate(
       let audioPath: string;
 
       // 视频文件 → 先提取音频
-      if (isVideoFile(fileName)) {
+      if (isVideoFile(fileName, mimeType)) {
         audioPath = join(tempDir, `audio_${taskId}.wav`);
         tempFiles.add(audioPath);
         const success = await videoProcessor.extractAudio(inputPath, audioPath);

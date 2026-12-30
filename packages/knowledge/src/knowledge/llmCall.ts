@@ -54,11 +54,24 @@ export async function callKnowledgeLlm(
     signal,
   });
 
-  const usage = response.usage;
+  const usage = response.usage as unknown as
+    | Record<string, unknown>
+    | undefined;
+  const toTokenCount = (v: unknown): number => {
+    const n =
+      typeof v === 'number'
+        ? v
+        : typeof v === 'string' && v.trim() !== ''
+          ? Number(v)
+          : NaN;
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  };
+  const totalTokens = toTokenCount(usage?.total_tokens);
   const tokens = usage
-    ? typeof usage.total_tokens === 'number' && usage.total_tokens > 0
-      ? usage.total_tokens
-      : (usage.prompt_tokens ?? 0) + (usage.completion_tokens ?? 0)
+    ? totalTokens > 0
+      ? totalTokens
+      : toTokenCount(usage.prompt_tokens) +
+        toTokenCount(usage.completion_tokens)
     : 0;
   budget.consume(tokens, source);
   return response;

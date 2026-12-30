@@ -76,9 +76,15 @@ const GOAL_DECISION: Record<
 export function normalizeVerifierDecision(
   result: VerifierLikeResult
 ): NormalizedEvaluation {
+  const verdictDecision = VERIFIER_DECISION[result.verdict] ?? 'unknown';
+  // issue #2257：passed=false 时不得归一为 approve（低置信度 APPROVE fail-closed）
+  const decision: EvaluationDecision =
+    result.passed === false && verdictDecision === 'approve'
+      ? 'reject'
+      : verdictDecision;
   return {
     source: 'verifier_agent',
-    decision: VERIFIER_DECISION[result.verdict] ?? 'unknown',
+    decision,
     passed: result.passed,
     confidence: result.confidence,
     ...(result.feedback !== undefined ? { feedback: result.feedback } : {}),
@@ -99,7 +105,8 @@ export function normalizeGoalDecision(
     decision,
     passed: decision === 'approve',
     ...(goal.reason !== undefined ? { feedback: goal.reason } : {}),
-    ...(goal.source !== undefined ? { rawVerdict: goal.source } : {}),
+    // issue #2259：rawVerdict 记录原始 verdict，而非来源 source
+    ...(goal.verdict !== undefined ? { rawVerdict: goal.verdict } : {}),
   };
 }
 

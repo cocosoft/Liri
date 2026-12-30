@@ -134,14 +134,12 @@ ${lines.join('\n')}
 function parseCandidates(rawOutput: string): RecordCandidate[] {
   const jsonText = extractJsonObjectText(rawOutput);
   if (!jsonText) return [];
-  const parsed = JSON.parse(jsonText) as {
-    records?: Array<{
-      type?: unknown;
-      fields?: unknown;
-      evidence?: unknown;
-    }>;
-  };
-  const records = parsed.records ?? [];
+  const parsed = JSON.parse(jsonText) as { records?: unknown } | null;
+  const rawRecords = Array.isArray(parsed?.records) ? parsed.records : [];
+  const records = rawRecords.filter(
+    (r): r is Record<string, unknown> =>
+      !!r && typeof r === 'object' && !Array.isArray(r)
+  );
   return records
     .map((r) => ({
       type: typeof r.type === 'string' ? r.type : '',

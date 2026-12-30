@@ -27,6 +27,17 @@ const sessions = new Map<string, VoiceSession>();
 /** 集成上下文（由 VoiceServiceBridge 初始化时设置） */
 let integrationContext: SessionIntegrationOptions | null = null;
 
+/** #2111：由 VoiceServiceBridge 注入的会话工厂（统一 maxSessions/memoryManager 约束） */
+let sessionFactory:
+  | ((connection: VoiceConnection) => VoiceSession)
+  | null = null;
+
+export function setVoiceSessionFactory(
+  factory: ((connection: VoiceConnection) => VoiceSession) | null
+): void {
+  sessionFactory = factory;
+}
+
 /**
  * 设置语音会话集成上下文
  * 在 VoiceServiceBridge 初始化时调用，将 SessionManager/TranscriptManager
@@ -104,10 +115,40 @@ export function handleVoiceUpgrade(
     return false;
   }
 
-  const session = new VoiceSession(
-    connection,
-    integrationContext ?? resolveVoiceSessionIntegration() ?? undefined
-  );
+  let session: VoiceSession;
+  try {
+    // #2111：优先使用桥注入的 sessionFactory，使 maxSessions/memoryManager 在 /voice 升级路径生效
+    session = sessionFactory
+      ? sessionFactory(connection)
+      : new VoiceSession(
+          connection,
+          integrationContext ?? resolveVoiceSessionIntegration() ?? undefined
+        );
+  } catch (err) {
+    logger.warn('语音会话创建失败', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    try {
+      connection.close();
+    } catch {
+      // ignore close failure
+    }
+    if (!res.writableEnded) {
+      try {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            error: {
+              message: err instanceof Error ? err.message : String(err),
+            },
+          })
+        );
+      } catch {
+        // ignore response failure
+      }
+    }
+    return false;
+  }
 
   sessions.set(session.id, session);
   logger.info('语音会话已创建', {

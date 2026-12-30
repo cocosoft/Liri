@@ -49,6 +49,8 @@
     "build:dry-run": "bun run scripts/build-variant.ts --dry-run",
     "security-scan": "bun run src/scripts/security-scan.ts",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit && node node_modules/typescript/bin/tsc -p tsconfig.scripts.json --noEmit && node node_modules/typescript/bin/tsc -p tsconfig.root-scripts.json --noEmit",
+    "typecheck:baseline": "bun run scripts/typecheck-baseline.ts",
+    "typecheck:baseline:update": "bun run scripts/typecheck-baseline.ts --update",
     "typecheck:scripts": "node node_modules/typescript/bin/tsc -p tsconfig.scripts.json --noEmit",
     "typecheck:root-scripts": "node node_modules/typescript/bin/tsc -p tsconfig.root-scripts.json --noEmit",
     "test": "bun test",

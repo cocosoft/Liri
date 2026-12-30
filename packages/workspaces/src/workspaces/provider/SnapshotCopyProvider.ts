@@ -32,6 +32,12 @@ import { cp, mkdir, rm, stat } from 'fs/promises';
 import { existsSync } from 'fs';
 import { join, resolve } from 'path';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import {
+  canonicalizeWorkspacePath,
+  isPathWithin,
+  isSafePathSegment,
+  workspacePathKey,
+} from '@openliri/infra/environment';
 import { generateSnapshotCopyDiff } from '../apply/WorkspaceApply';
 import type {
   WorkspaceHandle,
@@ -75,7 +81,11 @@ export class SnapshotCopyProvider implements WorkspaceProvider {
   }
 
   async prepare(input: WorkspacePrepareInput): Promise<WorkspaceHandle> {
-    const target = resolve(this.options.baseDir, input.runId);
+    // P0（issue #2603）：runId 直接参与 `resolve(baseDir, runId)` ⇒ `../x`、绝对路径可越出快照根
+    const target = this.resolveOwnedPath(
+      input.runId,
+      'WORKSPACE_SNAPSHOT_INVALID_RUN_ID'
+    );
     const ignores = this.ignoreSet();
 
     // 大小上限检查（fs.cp 前粗略估算：仅统计未排除的顶层子目录，避免递归全扫）
@@ -116,11 +126,54 @@ export class SnapshotCopyProvider implements WorkspaceProvider {
     options: { keep: boolean }
   ): Promise<void> {
     if (options.keep) return;
+    // P0（issue #2603）：handle 可能是伪造/被污染的句柄 ⇒ 只允许删 baseDir **之内**的目录，
+    // 且不得是 baseDir 本身（否则一次 dispose 会清空整个快照根）
+    const baseDir = canonicalizeWorkspacePath(this.options.baseDir);
+    const target = canonicalizeWorkspacePath(handle.cwd);
+    if (
+      workspacePathKey(target) === workspacePathKey(baseDir) ||
+      !isPathWithin(baseDir, target)
+    ) {
+      throw new AppError(
+        `快照清理目标越出快照根：${handle.cwd}`,
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'WORKSPACE_SNAPSHOT_DISPOSE_OUT_OF_ROOT'
+      );
+    }
     try {
-      await rm(handle.cwd, { recursive: true, force: true });
+      await rm(target, { recursive: true, force: true });
     } catch {
       // @ignore-catch — 清理失败不影响结论
     }
+  }
+
+  /**
+   * 把**本 provider 自己的**路径段解析为托管目录（P0，issue #2603）。
+   *
+   * 双重校验：① 路径段安全（无 `..` / 分隔符 / 盘符）；② 解析结果（canonical，含符号链接）
+   * 必须仍位于快照根内 —— 任何一条不满足都 fail-closed。
+   */
+  private resolveOwnedPath(segment: string, code: string): string {
+    if (!isSafePathSegment(segment)) {
+      throw new AppError(
+        `快照路径段非法（必须是单一安全路径段）：${segment}`,
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        code
+      );
+    }
+    const baseDir = canonicalizeWorkspacePath(this.options.baseDir);
+    const target = resolve(baseDir, segment);
+    if (!isPathWithin(baseDir, target)) {
+      throw new AppError(
+        `快照目标越出快照根：${target}`,
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        code
+      );
+    }
+    return target;
   }
 
   private isIgnored(

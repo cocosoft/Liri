@@ -19,6 +19,7 @@ import {
   handleError,
 } from '@openliri/infra/error';
 import { SidecarLspTool } from '../sidecar/SidecarLspTool';
+import { capabilityPackRegistry } from '../packs/CapabilityPackRegistry';
 
 const logger = getLogger('tools:managerUtils');
 
@@ -106,6 +107,42 @@ const byKey = (key: BuiltinToolFactoryKey): ToolLoader =>
   });
 
 /**
+ * T2：领域能力包工具 → 工厂键（未 loaded 的 pack 不在生效视图构造 loader）。
+ * 全量视图（生成器/门禁）仍保留全部键，见 `buildBuiltinToolLoaders(true)`。
+ */
+const PACK_TOOL_FACTORY_KEYS: Readonly<
+  Record<string, readonly BuiltinToolFactoryKey[]>
+> = {
+  doc_generate: ['createDocGenerateTool'],
+  pdf: ['createPDFTool'],
+  file_convert: ['createFileConvertTool'],
+  image: ['createImageTool'],
+  image_analysis: ['createImageAnalysisTool'],
+  image_generate: ['createImageGenerateTool'],
+  image_svg_generate: ['createImageSvgTool'],
+  image_display: ['createImageDisplayTool'],
+  video: ['createVideoTool'],
+  video_analysis: ['createVideoAnalysisTool'],
+  video_generate: ['createVideoGenerateTool'],
+  video_display: ['createVideoDisplayTool'],
+  camera: ['createCameraTool'],
+  audio_play: ['createAudioPlayTool'],
+  music: ['createMusicTool'],
+  tts: ['createTTSTool'],
+  voice_input: ['createVoiceInputTool'],
+};
+
+/** 工厂键是否属于未 loaded 的 pack（生效视图下应跳过） */
+function isPackFactoryKeyAvailable(key: BuiltinToolFactoryKey): boolean {
+  for (const [toolName, keys] of Object.entries(PACK_TOOL_FACTORY_KEYS)) {
+    if (keys.includes(key)) {
+      return capabilityPackRegistry.isToolLoaded(toolName);
+    }
+  }
+  return true;
+}
+
+/**
  * `core` 变体的**工具面下限**（8 项，变体矩阵方案 §3.1；C4，2026-11-21 补 `tool_search`）。
  *
  * 口径：`core` 是"PC 上最小能干活的那份 Liri"——能看、能改、能执行、能搜、能问。
@@ -173,6 +210,9 @@ function buildBuiltinToolLoaders(
   /** 条件包装：全量视图下直接返回加载器（丢弃条件） */
   const cond = (condition: boolean, loader: ToolLoader): ToolLoader =>
     includeConditionalDisabled ? loader : conditionalTool(condition, loader);
+  /** T2：能力包工厂键 —— 未 loaded 的 pack 在生效视图直接返回 null loader */
+  const packKey = (key: BuiltinToolFactoryKey): ToolLoader =>
+    cond(isPackFactoryKeyAvailable(key), byKey(key));
 
   // `core` 变体：工具面收敛为 7 项下限（`CORE_MINIMAL` 由矩阵生成，仅 core 为 true）。
   // 全量视图**不裁**（`gen-tool-names` 与门禁比对必须与 flag 无关，否则生成物会随变体漂移）。
@@ -180,13 +220,13 @@ function buildBuiltinToolLoaders(
     return CORE_MINIMAL_TOOL_KEYS.map((key) => byKey(key));
   }
 
-  return [
+  const base: ToolLoader[] = [
     // 核心工具
     byKey('createBashTool'),
     byKey('createFileReadTool'),
     byKey('createFileWriteTool'),
     byKey('createFileEditTool'),
-    byKey('createFileConvertTool'),
+    packKey('createFileConvertTool'),
     byKey('createGrepTool'),
     byKey('createGlobTool'),
     byKey('createTodoWriteTool'),
@@ -240,30 +280,30 @@ function buildBuiltinToolLoaders(
     // 旧名保留为 alias。自唤醒两个分支的「无 sessionId / 服务未初始化 ⇒ 明确失败」语义未变。
     byKey('createSleepFamilyTool'),
     byKey('createClipboardTool'),
-    byKey('createDocGenerateTool'),
+    packKey('createDocGenerateTool'),
     byKey('createComputerUseTool'),
 
     // 媒体编辑工具
-    byKey('createImageTool'),
-    byKey('createImageAnalysisTool'),
-    byKey('createImageGenerateTool'),
-    byKey('createVideoAnalysisTool'),
+    packKey('createImageTool'),
+    packKey('createImageAnalysisTool'),
+    packKey('createImageGenerateTool'),
+    packKey('createVideoAnalysisTool'),
     byKey('createBrowserVisionTool'),
-    byKey('createImageSvgTool'),
-    byKey('createImageDisplayTool'),
-    byKey('createVideoDisplayTool'),
-    byKey('createAudioPlayTool'),
+    packKey('createImageSvgTool'),
+    packKey('createImageDisplayTool'),
+    packKey('createVideoDisplayTool'),
+    packKey('createAudioPlayTool'),
     byKey('createCanvasTool'),
-    byKey('createVideoTool'),
-    byKey('createVideoGenerateTool'),
-    byKey('createMusicTool'),
+    packKey('createVideoTool'),
+    packKey('createVideoGenerateTool'),
+    packKey('createMusicTool'),
     // P4b（2026-10-23，Q-18 `rewrite` 处置）：`tts` 接线 —— 真实 `voiceService`
     // （speak / list-voices / save）；与 `VoiceOutputTool` 的**唯一归属**定为 tts（功能为超集）。
-    byKey('createTTSTool'),
+    packKey('createTTSTool'),
     // 2026-12-16：语音输入接线（G1；原实现与 UI 映射均在但没有装配到模型工具面）
-    byKey('createVoiceInputTool'),
+    packKey('createVoiceInputTool'),
     // 2026-12-16：摄像头采集工具（list/snapshot/record）
-    byKey('createCameraTool'),
+    packKey('createCameraTool'),
 
     // P0-2: 删除无条件注册 createNotebookEditTool（与下方 conditionalTool(NOTEBOOK) 重复，
     // 且无条件注册导致 NOTEBOOK=false 时 notebook 仍默认可用）；notebook 只保留一条条件注册
@@ -310,7 +350,7 @@ function buildBuiltinToolLoaders(
     // P4b（2026-10-16，P4a 评估 §2.2(3)）：`pdf` 从影子工具接线（唯一 PDF 生成器；
     // prompt「交付物落点口径」已把它列为生成类工具）。**无条件注册**：它与任何 flag 无关，
     // 且 `extract`/`info` 两个未实现分支已同日收口为 fail-closed（不再是假成功）。
-    byKey('createPDFTool'),
+    packKey('createPDFTool'),
 
     // 其他条件工具
     // P1（2026-10-30）：cron 四件 ⇒ 合并为 `cron`（op=create|list|stop|delete；旧名保留为 alias）
@@ -354,6 +394,8 @@ function buildBuiltinToolLoaders(
     byKey('createChannelManagerTool'),
     byKey('createBroadcastTool'),
   ];
+
+  return base;
 }
 
 /** **生效视图**（既有语义，行为不变）：条件不满足的位置返回 `null` 加载器 */

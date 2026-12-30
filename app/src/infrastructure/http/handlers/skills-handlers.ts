@@ -1749,8 +1749,9 @@ export async function handleDeleteSkill(
   skillId: string
 ): Promise<void> {
   try {
-    // S0-1：%2F 等解码后校验，防路径穿越删除
-    const decoded = await validateSkillIdParam(skillId, res);
+    // #2679：市场仓库形态 id（如 github:owner/repo）与 uninstall/update/pin/enable/disable
+    // 共用宽松解码；仅在落入本地目录删除分支时再做严格 safe-id 校验防路径穿越。
+    const decoded = decodeSkillIdPathParam(skillId, res);
     if (decoded === null) return;
     const adapter = await getClawHubAdapter();
 
@@ -1774,7 +1775,16 @@ export async function handleDeleteSkill(
       return;
     }
 
-    // 本地技能（目录扫描）：删目录
+    // 本地技能（目录扫描）：删目录前严格校验 safe id（防路径穿越）
+    const localIdError = await getCoreAPI().validateSkillId(decoded);
+    if (localIdError) {
+      sendApiError(res, {
+        status: 400,
+        code: 'INVALID_PARAM',
+        message: localIdError,
+      });
+      return;
+    }
     const { resolvePyappHome } = await import('@openliri/infra/environment');
     const userSkillsDir = path.join(resolvePyappHome(), 'skills');
     const skillDir = path.join(userSkillsDir, decoded);

@@ -45,6 +45,9 @@ export abstract class ModelRouterBase {
   /** 任务类型 → 模型 ID（DB 内存缓存，resolve() 同步读取） */
   protected _taskCache: Map<string, string> = new Map();
 
+  /** #556：任务类型 → 备用模型 ID（ai_app_model_configs.fallback_model） */
+  protected _fallbackCache: Map<string, string> = new Map();
+
   /** 当前模型 ID（DB 内存缓存） */
   protected _currentModel: string = '';
 
@@ -256,11 +259,15 @@ export abstract class ModelRouterBase {
     await this.preloadUuidCache();
 
     this._taskCache.clear();
+    this._fallbackCache.clear();
 
     for (const taskType of ALL_TASK_TYPES) {
       const config = await svc.getConfig(taskType);
       if (config?.model) {
         this._taskCache.set(taskType, config.model);
+      }
+      if (config?.fallbackModel) {
+        this._fallbackCache.set(taskType, config.fallbackModel);
       }
     }
 

@@ -34,17 +34,41 @@ export class ICalParser {
           };
         } else if (trimmed === 'END:VEVENT') {
           if (currentEvent.summary && currentEvent.start) {
+            if (!currentEvent.end) currentEvent.end = currentEvent.start;
             events.push(currentEvent as CalendarEvent);
           }
         } else if (trimmed.startsWith('DTSTART;VALUE=DATE:')) {
           // D-4 全天事件：VALUE=DATE 只含日期，按本地时区解释为 00:00
           currentEvent.start = this.parseDateOnly(trimmed.substring(19));
+          currentEvent.allDay = true;
         } else if (trimmed.startsWith('DTSTART:')) {
           currentEvent.start = this.parseICalDate(trimmed.substring(8));
         } else if (trimmed.startsWith('DTEND;VALUE=DATE:')) {
           currentEvent.end = this.parseDateOnly(trimmed.substring(17));
+          currentEvent.allDay = true;
         } else if (trimmed.startsWith('DTEND:')) {
           currentEvent.end = this.parseICalDate(trimmed.substring(6));
+        } else if (trimmed.startsWith('RRULE:')) {
+          currentEvent.recurrence = trimmed.substring(6).trim();
+        } else if (trimmed.startsWith('EXDATE')) {
+          const rawDate = trimmed.includes(':')
+            ? trimmed.substring(trimmed.lastIndexOf(':') + 1)
+            : '';
+          const exdates = rawDate
+            .split(',')
+            .map((item) => item.trim())
+            .filter(Boolean)
+            .map((item) =>
+              /^\d{8}$/.test(item)
+                ? this.parseDateOnly(item)
+                : this.parseICalDate(item)
+            );
+          if (exdates.length > 0) {
+            currentEvent.exdates = [
+              ...(currentEvent.exdates ?? []),
+              ...exdates,
+            ];
+          }
         } else if (trimmed.startsWith('SUMMARY:')) {
           currentEvent.summary = this.unescapeText(trimmed.substring(8));
         } else if (trimmed.startsWith('DESCRIPTION:')) {
@@ -98,9 +122,24 @@ export class ICalParser {
 
     for (const event of events) {
       lines.push('BEGIN:VEVENT');
-      lines.push(`DTSTART:${this.formatICalDate(event.start)}`);
-      lines.push(`DTEND:${this.formatICalDate(event.end)}`);
+      if (event.allDay) {
+        lines.push(
+          `DTSTART;VALUE=DATE:${this.formatICalDateOnly(event.start)}`
+        );
+        lines.push(`DTEND;VALUE=DATE:${this.formatICalDateOnly(event.end)}`);
+      } else {
+        lines.push(`DTSTART:${this.formatICalDate(event.start)}`);
+        lines.push(`DTEND:${this.formatICalDate(event.end)}`);
+      }
       lines.push(`SUMMARY:${this.escapeText(event.summary)}`);
+      if (event.recurrence) {
+        lines.push(`RRULE:${event.recurrence.replace(/^RRULE:/i, '').trim()}`);
+      }
+      if (event.exdates && event.exdates.length > 0) {
+        lines.push(
+          `EXDATE:${event.exdates.map((item) => this.formatICalDate(item)).join(',')}`
+        );
+      }
       if (event.description)
         lines.push(`DESCRIPTION:${this.escapeText(event.description)}`);
       if (event.location)
@@ -219,6 +258,15 @@ export class ICalParser {
     const month = cleaned.substring(4, 6);
     const day = cleaned.substring(6, 8);
     return new Date(Number(year), Number(month) - 1, Number(day)).toISOString();
+  }
+
+  /** 全天事件日期 → VALUE=DATE 的 YYYYMMDD（按本地日期，不做 UTC 偏移） */
+  private formatICalDateOnly(isoStr: string): string {
+    const date = new Date(isoStr);
+    if (Number.isNaN(date.getTime())) {
+      return isoStr.replace(/[^0-9]/g, '').slice(0, 8);
+    }
+    return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
   }
 
   /**

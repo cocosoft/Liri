@@ -147,7 +147,34 @@ export async function handleSaveTasks(
   _match: RegExpMatchArray | null
 ): Promise<void> {
   try {
-    const body = (await parseBody(req)) as Record<string, unknown>;
+    const rawBody = (await parseBody(req)) as Record<string, unknown>;
+    // #556：兼容顶层 fallbacks 映射（与扁平 tasks 同时提交），其余旧形状保持兼容
+    const fallbacksInput =
+      rawBody.fallbacks &&
+      typeof rawBody.fallbacks === 'object' &&
+      !Array.isArray(rawBody.fallbacks)
+        ? (rawBody.fallbacks as Record<string, unknown>)
+        : undefined;
+    const body: Record<string, unknown> = { ...rawBody };
+    delete body.fallbacks;
+    if (fallbacksInput) {
+      const invalidFallbacks = Object.entries(fallbacksInput)
+        .filter(
+          ([, v]) =>
+            v !== null && v !== undefined && typeof v !== 'string'
+        )
+        .map(([k]) => k);
+      if (invalidFallbacks.length > 0) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(
+          JSON.stringify({
+            error: `备用模型格式错误：${invalidFallbacks.join('、')} 的值必须是字符串`,
+            invalidKeys: invalidFallbacks,
+          })
+        );
+        return;
+      }
+    }
 
     // 2026-11-08（真机 I6）：**入参形状校验** —— 期望扁平映射 `{taskType: "<模型ID>"}`。
     // 实测把 `GET /v1/models/tasks` 的返回体（`{tasks:{...}}`）原样 PUT 回来时，
@@ -185,8 +212,19 @@ export async function handleSaveTasks(
       body,
       modelRouter.getTasks()
     );
-    const routingProblems =
-      await validateTaskRoutingTargets(changedAssignments);
+    const fallbackProblems = fallbacksInput
+      ? await validateTaskRoutingTargets(
+          Object.fromEntries(
+            Object.entries(fallbacksInput).filter(
+              ([, v]) => typeof v === 'string' && v.trim() !== ''
+            )
+          )
+        )
+      : [];
+    const routingProblems = [
+      ...(await validateTaskRoutingTargets(changedAssignments)),
+      ...fallbackProblems.map((p) => `备用 ${p}`),
+    ];
     if (routingProblems.length > 0) {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(
@@ -198,7 +236,10 @@ export async function handleSaveTasks(
       return;
     }
 
-    await modelRouter.setTasks(body);
+    await modelRouter.setTasks(
+      body as Record<string, string>,
+      fallbacksInput as Record<string, string | null | undefined> | undefined
+    );
     // KB-TASK-FIX（2026-08-28）：任务分工变更后刷新运行时缓存——
     // 原实现只写 DB + _taskCache，resolveAsync 的 UUID 兜底走 ModelPricingService
     // 内存缓存（未刷新则查不到新 UUID → 返回空 → 调用方回退默认 provider，

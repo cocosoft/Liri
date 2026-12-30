@@ -162,18 +162,74 @@ export const harnessPolicyService = {
    * 顺序写入：任一步失败即抛出，不显示“已保存”。
    */
   save: async (policy: HarnessPolicy): Promise<void> => {
-    await http.put(ENDPOINTS.settings.promptTier, {
-      tier: policy.promptTier,
-    });
-    await http.put(ENDPOINTS.settings.contextMeter, {
-      enabled: policy.contextMeter,
-    });
-    await http.put(ENDPOINTS.settings.modelCompaction, {
-      enabled: policy.modelCompaction,
-    });
-    await http.put(ENDPOINTS.settings.shellTimeout, {
-      defaultTimeoutMs: policy.shellTimeout.defaultTimeoutMs,
-      maxTimeoutMs: policy.shellTimeout.maxTimeoutMs,
-    });
+    // #2131：写入前快照旧值，任一步失败时回滚已成功的命名空间，避免部分落盘
+    let previous: HarnessPolicy | null = null;
+    try {
+      const [promptTier, contextMeter, modelCompaction, shellTimeout] =
+        await Promise.all([
+          getNamespace(ENDPOINTS.settings.promptTier),
+          getNamespace(ENDPOINTS.settings.contextMeter),
+          getNamespace(ENDPOINTS.settings.modelCompaction),
+          getNamespace(ENDPOINTS.settings.shellTimeout),
+        ]);
+      previous = {
+        promptTier: normalizePromptTierValue(promptTier),
+        contextMeter: normalizeBoolSettingValue(contextMeter),
+        modelCompaction: normalizeBoolSettingValue(modelCompaction),
+        shellTimeout: normalizeShellTimeoutValue(shellTimeout),
+      };
+    } catch {
+      previous = null;
+    }
+
+    const writeNamespace = async (key: keyof HarnessPolicy, target: HarnessPolicy) => {
+      if (key === 'promptTier') {
+        await http.put(ENDPOINTS.settings.promptTier, { tier: target.promptTier });
+      } else if (key === 'contextMeter') {
+        await http.put(ENDPOINTS.settings.contextMeter, {
+          enabled: target.contextMeter,
+        });
+      } else if (key === 'modelCompaction') {
+        await http.put(ENDPOINTS.settings.modelCompaction, {
+          enabled: target.modelCompaction,
+        });
+      } else {
+        await http.put(ENDPOINTS.settings.shellTimeout, {
+          defaultTimeoutMs: target.shellTimeout.defaultTimeoutMs,
+          maxTimeoutMs: target.shellTimeout.maxTimeoutMs,
+        });
+      }
+    };
+
+    const applied: Array<keyof HarnessPolicy> = [];
+    const order: Array<keyof HarnessPolicy> = [
+      'promptTier',
+      'contextMeter',
+      'modelCompaction',
+      'shellTimeout',
+    ];
+    try {
+      for (const key of order) {
+        await writeNamespace(key, policy);
+        applied.push(key);
+      }
+    } catch (err) {
+      if (previous) {
+        for (const key of [...applied].reverse()) {
+          try {
+            await writeNamespace(key, previous);
+          } catch {
+            // 回滚尽力而为，不覆盖原始保存错误
+          }
+        }
+      }
+      if (err instanceof Error && !err.message.includes('rollback')) {
+        const suffix = applied.length
+          ? ` (已回滚 ${applied.join(', ')})`
+          : '';
+        err.message = `${err.message}${applied.length ? suffix : ''}`;
+      }
+      throw err;
+    }
   },
 };

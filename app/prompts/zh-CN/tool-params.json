@@ -4,7 +4,7 @@
   "generatedBy": "app/scripts/export-tool-params.ts",
   "counts": {
     "tools": 83,
-    "params": 522
+    "params": 525
   },
   "params": {
     "agent.allowedTools": "逗号分隔的工具名，表示子代理允许使用哪些工具。若为空，则所有工具均可用。",
@@ -169,6 +169,7 @@
     "file_write.append": "追加内容到文件，而非覆盖",
     "file_write.content": "要写入的内容。仅当未使用 source_file 时必填。",
     "file_write.file_path": "目标文件路径。绝对路径按原样使用；相对路径会解析到**会话工作目录**（无工作目录时才回退 `~/.pyapp/output`）。回执返回实际绝对路径，回复中请直接引用它。",
+    "file_write.force": "强制覆盖已有文件（跳过 read-before-write 守卫）",
     "file_write.source_file": "本地已有文件的路径，其内容将被拷贝到目标文件。只要文件已存在于磁盘上，就用它替代 content——0 输出 token，无截断风险。",
     "glob.path": "要搜索的目录",
     "glob.pattern": "Glob 匹配模式",
@@ -210,7 +211,7 @@
     "image.width": "Target width for resize/crop action",
     "image_analysis.action": "Analysis action to perform",
     "image_analysis.comparePath": "Path to the second image for comparison",
-    "image_analysis.inputPath": "Path to the input image file",
+    "image_analysis.inputPath": "Path to the input image file (local path; a public http(s) URL is downloaded, local/private URLs are rejected — pass a local path instead)",
     "image_analysis.labels": "Labels for similarity matching (e.g. [\"cat\", \"dog\", \"car\"])",
     "image_analysis.languages": "OCR languages (default [ch_sim, en])",
     "image_analysis.page": "PDF page number to analyze (1-based, default 1; used for pdf action)",
@@ -413,7 +414,9 @@
     "sessions_yield.message": "传递给接收会话的可选消息",
     "sessions_yield.reason": "交还控制权的原因",
     "skill.arguments": "op=run：传给技能的参数对象（可选）",
+    "skill.compact": "op=list：默认 true（name + 一行摘要）；传 false 返回完整元数据",
     "skill.content": "op=install：SKILL.md 原文（YAML frontmatter + 正文）",
+    "skill.filter": "op=list：按名称/描述/路由/建议工具过滤",
     "skill.name": "技能名（op=run/view/install 可选；install 缺省取 frontmatter.name）",
     "skill.op": "操作：run（执行）| view（查看）| list（列出）| install（安装/更新用户技能）；缺省 run",
     "skill.overwrite": "op=install：同名技能已存在时是否覆盖更新（默认 false）",
@@ -492,7 +495,7 @@
     "video_generate.async": "Run asynchronously in background (returns taskId immediately)",
     "video_generate.duration": "Video duration in seconds",
     "video_generate.imagePath": "Local image path for image-to-video generation",
-    "video_generate.imageUrl": "Remote image URL for image-to-video generation",
+    "video_generate.imageUrl": "Public remote image URL (http/https) reachable by the provider; local files must use imagePath",
     "video_generate.model": "Model ID override (optional)",
     "video_generate.negativePrompt": "What to avoid in the generated video",
     "video_generate.prompt": "Text description of the video to generate",

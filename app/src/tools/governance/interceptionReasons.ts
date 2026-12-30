@@ -79,6 +79,11 @@ export const INTERCEPTION_REASONS: readonly InterceptionReasonSpec[] = [
     sources: ['app/src/tools/utils/toolExecutorExecutionBase.ts'],
   },
   {
+    code: 'interrupted',
+    domain: 'policy',
+    sources: ['app/src/tools/utils/toolExecutorExecutionBase.ts'],
+  },
+  {
     code: 'hook_blocked',
     domain: 'policy',
     sources: ['app/src/tools/utils/toolExecutorExecutionBase.ts'],

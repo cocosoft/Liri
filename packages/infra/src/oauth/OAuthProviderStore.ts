@@ -275,6 +275,21 @@ export class OAuthProviderStore {
         'OAUTH_PROVIDER_STORE_CORRUPT'
       );
     }
+    // #2160：拒绝重复 provider id，所有读取入口统一 fail-closed
+    const seenIds = new Set<string>();
+    const duplicateIds = new Set<string>();
+    for (const p of data) {
+      if (seenIds.has(p.id)) duplicateIds.add(p.id);
+      seenIds.add(p.id);
+    }
+    if (duplicateIds.size > 0) {
+      throw new AppError(
+        `OAuth provider 配置文件存在重复 provider id: ${[...duplicateIds].join(', ')}`,
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        'OAUTH_PROVIDER_STORE_CORRUPT'
+      );
+    }
     return data;
   }
 

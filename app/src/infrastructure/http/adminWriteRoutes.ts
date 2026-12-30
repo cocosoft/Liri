@@ -93,6 +93,13 @@ const ADMIN_WRITE_PREFIXES = [
   '/v1/config/permission',
   '/v1/config/sandbox',
 
+  // 2026-12-30 新审计：管理面写接口补齐 admin 门禁
+  '/v1/providers',
+  '/v1/models',
+  '/v1/router/config',
+  '/v1/agent-roles',
+  '/v1/channels',
+  '/v1/cost/daily-budget',
   '/v1/sandbox/config',
   // #2113：沙箱完整性自愈属安全控制面写操作
   '/v1/sandbox/integrity',

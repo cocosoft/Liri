@@ -270,6 +270,13 @@ export class EnhancedOAuthClient {
         this.metadata.tokenEndpoint
       );
       const token = parseTokenData(data, refreshToken);
+      // #2073：刷新响应缺 scope 时保留原缓存 scopes，不得用空数组覆盖授权范围
+      if (!token.scopes || token.scopes.length === 0) {
+        const cached = this.tokenManager.getCachedToken(this.cacheKey);
+        if (cached?.scopes && cached.scopes.length > 0) {
+          token.scopes = [...cached.scopes];
+        }
+      }
 
       logger.info('Token refresh successful');
       return token;

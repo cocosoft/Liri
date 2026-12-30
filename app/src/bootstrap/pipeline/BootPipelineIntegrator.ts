@@ -32,6 +32,7 @@ import {
   createKernelObservationOpsFacade,
   createKnowledgeDocsFacade,
   createModuleEnablementSnapshotFacade,
+  createWorkbenchExtensionAdminFacade,
   createPathGuardOpsFacade,
   createPluginAdminPortFacade,
   createProjectOpsFacade,
@@ -130,6 +131,7 @@ export async function registerCoreApiAppDeps(): Promise<void> {
     vfsMountRegistry: createVfsMountRegistryFacade(),
     resourceGovernorSnapshot: createResourceGovernorSnapshotFacade(),
     moduleEnablementSnapshot: createModuleEnablementSnapshotFacade(),
+    workbenchExtensionAdmin: createWorkbenchExtensionAdminFacade(),
     workbenchExtensions: async () => {
       const { workbenchExtensionHost } =
         await import('../../extension/WorkbenchExtensionHost');

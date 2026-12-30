@@ -144,6 +144,31 @@ export function canonicalizeWorkbenchManifest(value: unknown): string {
   return JSON.stringify(normalize(value));
 }
 
+/**
+ * 签名用规范化字节：与 {@link canonicalizeWorkbenchManifest} 同规则，但剥离
+ * `integrity.signature`（签名本身不能覆盖签名值，否则无法稳定计算）。
+ */
+export function canonicalizeWorkbenchManifestForSignature(
+  value: unknown
+): string {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>;
+    const integrity = record.integrity;
+    if (
+      integrity &&
+      typeof integrity === 'object' &&
+      !Array.isArray(integrity)
+    ) {
+      const { signature: _signature, ...rest } = integrity as Record<
+        string,
+        unknown
+      >;
+      return canonicalizeWorkbenchManifest({ ...record, integrity: rest });
+    }
+  }
+  return canonicalizeWorkbenchManifest(value);
+}
+
 export function resolveLocalizedText(
   value: LocalizedText | undefined,
   locale: string = 'default'

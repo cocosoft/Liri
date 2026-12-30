@@ -60,6 +60,41 @@ export interface ModelRouteResolver {
  * ⚠️ 字段用 `unknown` 以**避免新增 app 类型导入**（端口不引 app 类型，连 `import type` 也按仓内
  * 既有端口约定避免）；各**落点**处用 `as` 收窄（本文件已有 `as never` 收窄先例）。
  */
+/** W5/W6：官方扩展安装/授权/诊断管理端口（service 层经组合根注入 app 实现） */
+export interface WorkbenchExtensionAdminPort {
+  listCatalog(): Promise<unknown> | unknown;
+  installOfficial(
+    id: string
+  ):
+    | Promise<{ ok: boolean; id?: string; errors?: string[] }>
+    | { ok: boolean; id?: string; errors?: string[] };
+  approve(
+    id: string
+  ):
+    | Promise<{ ok: boolean; errors?: string[] }>
+    | { ok: boolean; errors?: string[] };
+  enable(
+    id: string
+  ):
+    | Promise<{ ok: boolean; errors?: string[] }>
+    | { ok: boolean; errors?: string[] };
+  disable(
+    id: string
+  ):
+    | Promise<{ ok: boolean; errors?: string[] }>
+    | { ok: boolean; errors?: string[] };
+  uninstall(
+    id: string,
+    options?: { purgeData?: boolean }
+  ): Promise<boolean> | boolean;
+  getDiagnostics(): Promise<unknown> | unknown;
+  buildFeedbackPreview(input: {
+    events: unknown[];
+    note?: string;
+    maxEvents?: number;
+  }): Promise<unknown> | unknown;
+}
+
 export interface CoreApiAppDeps {
   chatManager: unknown; // 运行期类型 ChatManager（落点处收窄）
   toolManager: unknown; // ToolManager
@@ -133,6 +168,8 @@ export interface CoreApiAppDeps {
   moduleEnablementSnapshot?: () => Promise<unknown>;
   /** T9：工作台已安装扩展快照（含来源/版本/权限/状态） */
   workbenchExtensions?: () => Promise<unknown>;
+  /** W5/W6：官方扩展安装/授权/卸载/诊断管理门面（infrastructure -> extension 收口） */
+  workbenchExtensionAdmin?: () => Promise<WorkbenchExtensionAdminPort>;
   /** 2026-12-27（P1-2）：沙箱配置/探测能力只读门面（infrastructure handler 经此取数） */
   sandboxOps?: () => Promise<SandboxOpsPort>;
   /** 2026-12-27（P1-2）：Git 上下文快照门面（runtime -> context 收口） */

@@ -74,6 +74,8 @@ const ADMIN_READ_PATHS = [
   '/v1/oauth/providers',
   // 2026-12-29：消融评测报告只读面（本地 dev_docs/evals 报告），纳入管理面读。
   '/v1/evals',
+  // W6：扩展诊断快照/已安装状态属管理面只读
+  '/v1/extensions/diagnostics',
 ] as const;
 
 /**
@@ -125,6 +127,8 @@ const ADMIN_WRITE_PREFIXES = [
   '/v1/tenants',
   // 2026-12-26：日志导出同样属于管理面（POST /v1/monitor/logs/export）。
   '/v1/monitor/logs',
+  // W6：官方扩展安装/授权/启停/卸载属于管理面写操作。
+  '/v1/extensions',
 ] as const;
 
 /** 单通道配置路径（`/v1/channels/<id>`；不含 `/mobile/...`、健康检查等子面） */

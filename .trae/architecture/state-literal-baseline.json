@@ -42,7 +42,7 @@
       "packages/agent/src/agent/harness/index.ts",
       "packages/agent/src/agent/ResultClassifier.ts",
       "packages/channels/src/channels/routing/channelErrorClass.ts",
-      "packages/context-engine/src/context-engine/compaction/CompactionOrchestrator.ts",
+      "packages/context-engine/src/context-engine/compaction/compactionOutcome.ts",
       "packages/evals/src/evals/online/deriveTurnSignals.ts",
       "packages/evals/src/evals/online/types.ts",
       "packages/infra/src/system/loopFacets.ts",
@@ -1086,7 +1086,7 @@
       "packages/channels/src/channels/zalo/runtime.ts",
       "packages/channels/src/channels/zalo/ZaloChannel.ts",
       "packages/compaction/src/compaction/reactiveCompact.ts",
-      "packages/context-engine/src/context-engine/compaction/CompactionOrchestrator.ts",
+      "packages/context-engine/src/context-engine/compaction/compactionOutcome.ts",
       "packages/docs/src/docs/ContextHelp.ts",
       "packages/docs/src/docs/ExampleCommands.ts",
       "packages/docs/src/docs/HelpSystem.ts",
@@ -1253,6 +1253,7 @@
       "packages/service/src/session/kernel/SessionEventLogSearchIndex.ts",
       "packages/service/src/session/kernel/SessionTelemetryExport.ts",
       "packages/service/src/session/storage/EventMessageDeriver.ts",
+      "packages/service/src/session/storage/FileSystemUnifiedStorage.ts",
       "packages/service/src/session/storage/UnifiedStorageAdapter.ts",
       "packages/service/src/session/storage/workflowIterations.ts",
       "packages/service/src/session/storage/workflowRunProjection.ts",
@@ -1788,7 +1789,6 @@
       "app/src/chat/toolTurnBudget.ts",
       "app/src/commands/builtin/feedback/Feedback.ts",
       "app/src/commands/builtin/plan/Plan.ts",
-      "app/src/commands/builtin/upgrade/Upgrade.ts",
       "app/src/commands/tools/task/task.ts",
       "app/src/commands/tools/task/todo.ts",
       "app/src/components/ui/toolUIs/TodoWriteTool/UI.tsx",
@@ -2763,6 +2763,7 @@
       "packages/channels/src/channels/wecom/WeComChannel.ts",
       "packages/channels/src/channels/yuanbao/YuanbaoChannel.ts",
       "packages/channels/src/channels/zalo/ZaloChannel.ts",
+      "packages/context-engine/src/context-engine/compaction/CompactionOrchestrator.ts",
       "packages/context-engine/src/context-engine/meter/turnMeter.ts",
       "packages/dream/src/dream/gather/SessionContentGatherer.ts",
       "packages/hooks/src/hooks/executors/HookExecutor.ts",
@@ -2900,8 +2901,8 @@
       "packages/service/src/execution/ExecutionStore.ts"
     ]
   },
-  "reason": "2026-12-30 office 子包拆分与 Workbench 扩展状态出现点（installed/enabled/loaded/unloaded 等）按现有状态目录只拦增量原则收编基线",
-  "generatedAt": "2026-12-30T13:21:07.228Z",
+  "reason": "并行合并与 compaction outcome 常量下沉后新增状态字面量（aborted/error/unknown）",
+  "generatedAt": "2026-12-30T15:18:06.525Z",
   "valueOwners": {
     "QUEUED": [
       "execution"

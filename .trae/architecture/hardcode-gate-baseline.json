@@ -1,5 +1,6 @@
 {
   "lint:consts": {
+    "同名常量:PRUNE_BATCH_SIZE": 2,
     "同名常量:KEY_PATTERN": 2,
     "同名常量:DAY_MS": 4,
     "同名常量:DEFAULT_RETENTION_DAYS": 2,
@@ -151,7 +152,7 @@
     "同名常量:MAX_IMAGE_SIZE": 2,
     "同名常量:DELIVERABLE_EXTENSIONS": 2,
     "同名常量:STORAGE_KEY": 2,
-    "同值host:https://github.com": 7,
+    "同值host:https://github.com": 8,
     "同值host:https://...": 3,
     "同值host:localhost": 13,
     "同值host:127.0.0.1": 13,
@@ -181,6 +182,7 @@
     "同值host:https://lmstudio.ai": 2,
     "同值host:https://localai.io": 2,
     "同值host:https://openliri.com": 13,
+    "同值host:https://api.github.com": 2,
     "同值host:https://api.example.com": 5,
     "同值host:https://example.com": 5,
     "同值host:https://jira.example.com": 2,
@@ -244,6 +246,7 @@
   "lint:consts-bare": {
     "裸字面量:app/src/acp/session.ts": 1,
     "裸字面量:app/src/ai/clients/PromptCacheConfig.ts": 1,
+    "裸字面量:app/src/ai/embedding/EmbeddingManager.ts": 1,
     "裸字面量:app/src/ai/embedding/providers/LocalEmbeddingProvider.ts": 1,
     "裸字面量:app/src/ai/models/ActiveModelService.ts": 1,
     "裸字面量:app/src/ai/providers/BalanceChecker.ts": 1,

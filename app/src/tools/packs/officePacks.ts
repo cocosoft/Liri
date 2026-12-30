@@ -8,6 +8,7 @@
 import { feature as buildFeature } from 'bun:bundle';
 import type { CapabilityPackLoader, CapabilityPackManifest } from './types';
 import { tryLoadOfficeMcpTools } from './officeMcpBridge';
+import { tryLoadMailCalendarMcpTools } from './mailCalendarMcpBridge';
 
 export const OFFICE_DOC_PACK: CapabilityPackManifest = {
   id: 'office-doc',
@@ -20,7 +21,21 @@ export const OFFICE_DOC_PACK: CapabilityPackManifest = {
     'media_pdf_extract',
     'document_render',
   ],
-  skills: ['office-edit', 'office-render', 'office-verify', 'doc-workflow'],
+  // #2702：与 BundledSkillLoader 真实存在的 12 个办公技能对齐
+  skills: [
+    'doc-workflow',
+    'office-inventory',
+    'office-generate',
+    'office-verify',
+    'office',
+    'office-docx',
+    'office-xlsx',
+    'office-pptx',
+    'office-render',
+    'office-recalculate',
+    'office-export-pdf',
+    'office-edit',
+  ],
   risk: 'write',
   npmDependencies: ['@openliri/tool-office', 'mammoth', 'xlsx'],
   sidecars: ['officecli', 'libreoffice'],
@@ -39,7 +54,8 @@ export const OFFICE_MAIL_CALENDAR_PACK: CapabilityPackManifest = {
     'calendar:update',
     'calendar:delete',
   ],
-  skills: ['office-mail', 'office-calendar'],
+  // #2702：当前没有 office-mail / office-calendar 技能，不声明不存在的技能
+  skills: [],
   risk: 'high',
   requires: ['office-doc'],
   mcpServer: 'mail-calendar-mcp',
@@ -121,6 +137,10 @@ const loadOfficeDocPack: CapabilityPackLoader = async () => {
 
 const loadOfficeMailCalendarPack: CapabilityPackLoader = async () => {
   if (buildFeature('DROP_OFFICE')) return { tools: [] };
+  const mcp = await tryLoadMailCalendarMcpTools();
+  if (mcp && mcp.tools.length > 0) {
+    return { tools: mcp.tools, cleanup: mcp.cleanup };
+  }
   const [mailMod, calendarMod] = await Promise.all([
     buildFeature('DROP_OFFICE')
       ? null

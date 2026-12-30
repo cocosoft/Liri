@@ -161,6 +161,16 @@
         "js-yaml": "^4.2.0",
       },
     },
+    "packages/mail-calendar-mcp": {
+      "name": "@openliri/mail-calendar-mcp",
+      "version": "0.1.0",
+      "bin": {
+        "mail-calendar-mcp": "./src/server.ts",
+      },
+      "dependencies": {
+        "@modelcontextprotocol/sdk": "^1.29.0",
+      },
+    },
     "packages/mcp": {
       "name": "@openliri/mcp",
       "version": "0.1.0",
@@ -544,6 +554,13 @@
         "@openliri/workbench-sdk": "file:../workbench-sdk",
       },
     },
+    "packages/workbench-pack": {
+      "name": "@openliri/workbench-pack",
+      "version": "0.1.0",
+      "dependencies": {
+        "@openliri/workbench-sdk": "file:../workbench-sdk",
+      },
+    },
     "packages/workbench-sdk": {
       "name": "@openliri/workbench-sdk",
       "version": "0.1.0",
@@ -682,6 +699,8 @@
 
     "@openliri/knowledge": ["@openliri/knowledge@workspace:packages/knowledge"],
 
+    "@openliri/mail-calendar-mcp": ["@openliri/mail-calendar-mcp@workspace:packages/mail-calendar-mcp"],
+
     "@openliri/mcp": ["@openliri/mcp@workspace:packages/mcp"],
 
     "@openliri/media-mcp": ["@openliri/media-mcp@workspace:packages/media-mcp"],
@@ -753,6 +772,8 @@
     "@openliri/vfs": ["@openliri/vfs@workspace:packages/vfs"],
 
     "@openliri/workbench-ext-evals": ["@openliri/workbench-ext-evals@workspace:packages/workbench-ext-evals"],
+
+    "@openliri/workbench-pack": ["@openliri/workbench-pack@workspace:packages/workbench-pack"],
 
     "@openliri/workbench-sdk": ["@openliri/workbench-sdk@workspace:packages/workbench-sdk"],
 
@@ -1279,6 +1300,8 @@
     "@openliri/tool-runtime/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 
     "@openliri/tool-task/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
+
+    "@openliri/workbench-pack/@openliri/workbench-sdk": ["@openliri/workbench-sdk@file:packages/workbench-sdk", {}],
 
     "@openliri/workflow/@openliri/kernel": ["@openliri/kernel@file:packages/kernel", { "dependencies": { "@opentelemetry/api": "^1.9.0" } }],
 

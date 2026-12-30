@@ -29,7 +29,8 @@ export const MEDIA_IMAGE_PACK: CapabilityPackManifest = {
     'media_delete',
     'media_deleteBatch',
   ],
-  skills: ['media-image'],
+  // #2702：当前没有 media-image 技能，不声明不存在的技能
+  skills: [],
   risk: 'write',
   npmDependencies: ['sharp'],
   sidecars: ['sharp'],
@@ -51,7 +52,8 @@ export const MEDIA_VIDEO_PACK: CapabilityPackManifest = {
     'media_video_extract_audio',
     'media_video_extract_thumbnail',
   ],
-  skills: ['media-video'],
+  // #2702：当前没有 media-video 技能，不声明不存在的技能
+  skills: [],
   risk: 'write',
   sidecars: ['ffmpeg'],
   mcpServer: 'media-video-mcp',
@@ -63,7 +65,8 @@ export const MEDIA_VIDEO_PACK: CapabilityPackManifest = {
 export const MEDIA_AUDIO_PACK: CapabilityPackManifest = {
   id: 'media-audio',
   tools: ['audio_play', 'music', 'music_generate', 'tts', 'voice_input'],
-  skills: ['media-audio'],
+  // #2702：当前没有 media-audio 技能，不声明不存在的技能
+  skills: [],
   risk: 'write',
   sidecars: ['ffmpeg'],
   mcpServer: 'media-audio-mcp',

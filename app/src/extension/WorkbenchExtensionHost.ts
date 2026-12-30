@@ -8,7 +8,7 @@
  */
 
 import {
-  canonicalizeWorkbenchManifest,
+  canonicalizeWorkbenchManifestForSignature,
   validateWorkbenchExtensionManifest,
   type WorkbenchExtensionManifest,
 } from '@openliri/workbench-sdk';
@@ -34,6 +34,7 @@ export interface WorkbenchExtensionAuditEvent {
     | 'reject'
     | 'grant'
     | 'enable'
+    | 'disable'
     | 'load'
     | 'unload'
     | 'update'
@@ -91,7 +92,7 @@ export class WorkbenchExtensionHost {
   }
 
   private verifyIntegrity(manifest: WorkbenchExtensionManifest): string | null {
-    const canonical = canonicalizeWorkbenchManifest(manifest);
+    const canonical = canonicalizeWorkbenchManifestForSignature(manifest);
     if (this.options.verifySignature) {
       return this.options.verifySignature(manifest, canonical)
         ? null
@@ -274,6 +275,34 @@ export class WorkbenchExtensionHost {
     return { ok: true };
   }
 
+  /** 禁用（保留安装记录与授权，下次可再次 enable）：loaded 时先执行卸载钩子/清理 MCP。 */
+  async disable(id: string): Promise<{ ok: boolean; errors?: string[] }> {
+    const record = this.records.get(id);
+    if (!record) {
+      return { ok: false, errors: [`extension not installed: ${id}`] };
+    }
+    if (record.state !== 'enabled' && record.state !== 'loaded') {
+      return { ok: true };
+    }
+    if (record.state === 'loaded') {
+      try {
+        await this.hooks.onUnload?.(record.manifest);
+      } catch (error) {
+        // @ignore-catch — 禁用时清理失败已写审计，继续完成 MCP/状态清理
+        this.auditEvent(
+          'disable',
+          id,
+          `cleanup partially failed: ${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+      this.options.mcp?.coordinator.unregister(id);
+      this.loaded.delete(id);
+    }
+    record.state = 'installed';
+    this.auditEvent('disable', id);
+    return { ok: true };
+  }
+
   async load(id: string): Promise<{ ok: boolean; errors?: string[] }> {
     const record = this.records.get(id);
     if (!record)
@@ -343,6 +372,38 @@ export class WorkbenchExtensionHost {
 
   listLoaded(): WorkbenchExtensionManifest[] {
     return [...this.loaded.values()];
+  }
+
+  /** 诊断快照：扩展状态/授权/MCP 声明 + 审计计数（脱敏，不含凭据/密钥）。 */
+  getDiagnostics(): {
+    extensionCount: number;
+    loaded: string[];
+    auditEvents: number;
+    extensions: Array<{
+      id: string;
+      version: string;
+      state: WorkbenchExtensionState;
+      grants: string[];
+      capabilities: string[];
+      permissions: string[];
+      mcpServers: string[];
+    }>;
+  } {
+    const extensions = [...this.records.values()].map((record) => ({
+      id: record.manifest.id,
+      version: record.manifest.version,
+      state: record.state,
+      grants: [...record.grants].sort(),
+      capabilities: [...(record.manifest.capabilities ?? [])].sort(),
+      permissions: [...(record.manifest.permissions ?? [])].sort(),
+      mcpServers: [...(record.manifest.mcp?.servers ?? [])].sort(),
+    }));
+    return {
+      extensionCount: extensions.length,
+      loaded: [...this.loaded.keys()].sort(),
+      auditEvents: this.audit.length,
+      extensions,
+    };
   }
 }
 

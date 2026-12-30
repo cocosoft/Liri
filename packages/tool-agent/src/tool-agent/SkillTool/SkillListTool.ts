@@ -58,7 +58,10 @@ export function toSkillListEntry(skill: Skill): SkillListEntry {
     name: skill.name,
     description: skill.description || '',
   };
-  if (skill.whenToUse?.trim()) entry.whenToUse = skill.whenToUse.trim();
+  const whenToUse =
+    skill.whenToUse?.trim() ||
+    (skill.description?.trim() ? skill.description.trim() : '');
+  if (whenToUse) entry.whenToUse = whenToUse;
   if (skill.allowedTools?.length) entry.allowedTools = [...skill.allowedTools];
   if (skill.argumentHint?.trim())
     entry.argumentHint = skill.argumentHint.trim();

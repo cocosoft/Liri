@@ -43,26 +43,28 @@ export class SnapshotManager {
       data,
     };
 
-    this.snapshots.set(id, snapshot);
-    return snapshot;
+    // #2386：内部存储与返回均为深拷贝，外部修改不污染已保存快照
+    this.snapshots.set(id, structuredClone(snapshot));
+    return structuredClone(snapshot);
   }
 
   restoreSnapshot(memory: AgentToolMemory, snapshotId: string): boolean {
     const snapshot = this.snapshots.get(snapshotId);
     if (!snapshot) return false;
 
-    memory.fromSnapshot(snapshot.data);
+    memory.fromSnapshot(structuredClone(snapshot.data));
     return true;
   }
 
   listSnapshots(): SnapshotMeta[] {
     return Array.from(this.snapshots.values())
-      .map((s) => s.meta)
+      .map((s) => structuredClone(s.meta))
       .sort((a, b) => b.timestamp - a.timestamp);
   }
 
   getSnapshot(id: string): SerializedSnapshot | null {
-    return this.snapshots.get(id) ?? null;
+    const snapshot = this.snapshots.get(id);
+    return snapshot ? structuredClone(snapshot) : null;
   }
 
   deleteSnapshot(id: string): boolean {

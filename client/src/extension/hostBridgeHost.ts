@@ -51,7 +51,25 @@ export interface ExtensionHostBridgeContext {
   sessionId?: string;
   extensionId?: string;
   theme?: string;
+  /** 已启用扩展 manifest 声明的 capabilities（fail-closed：缺失即拒绝受限方法） */
+  capabilities?: readonly string[];
 }
+
+const METHOD_REQUIRED_CAPABILITIES: Readonly<
+  Record<string, readonly string[]>
+> = {
+  listTools: ["tools", "mcp.client"],
+  callTool: ["tools", "mcp.client"],
+  "theme.get": ["workbench.ui"],
+  "hotkey.register": ["workbench.ui"],
+  "notification.show": ["workbench.ui"],
+  "composer.attachContext": ["composer"],
+  "storage.get": ["storage"],
+  "storage.set": ["storage"],
+  "storage.delete": ["storage"],
+  "storage.list": ["storage"],
+  "artifact.openInExtension": ["workbench.ui", "tools"],
+};
 
 export interface ExtensionHostBridgeRequest {
   kind: "liri-host-bridge-request";
@@ -105,6 +123,18 @@ export async function handleHostBridgeRequest(
     return responseError(id, "version_mismatch", "unsupported bridge version");
   }
   const method = typeof req.method === "string" ? req.method : "";
+  const requiredCapabilities = METHOD_REQUIRED_CAPABILITIES[method];
+  if (requiredCapabilities) {
+    const granted = new Set(context.capabilities ?? []);
+    const missing = requiredCapabilities.filter((cap) => !granted.has(cap));
+    if (missing.length > 0) {
+      return responseError(
+        id,
+        "capability_denied",
+        `missing capabilities: ${missing.join(", ")}`,
+      );
+    }
+  }
   const params =
     req.params && typeof req.params === "object"
       ? (req.params as Record<string, unknown>)

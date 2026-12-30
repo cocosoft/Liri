@@ -281,6 +281,10 @@ codemidas_extract.md
 !/SECURITY.md
 # 例外（2026-10-29）：`SPONSORS.md` 是赞助者名单的唯一事实源 —— 官网赞助页与爱发电权益文案都指向它
 !/SPONSORS.md
+# 例外（2026-12-31）：`CODE_OF_CONDUCT.md` / `SUPPORT.md` 是 GitHub 社区健康档案的必需项 ——
+# 必须入库才能在仓库首页 / 社区页展示，并被 CONTRIBUTING.md 引用
+!/CODE_OF_CONDUCT.md
+!/SUPPORT.md
 temp _url.txt
 temp_url2.txt
 test.txt

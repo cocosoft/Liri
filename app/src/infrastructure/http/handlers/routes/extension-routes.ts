@@ -139,7 +139,12 @@ export async function dispatchExtensionRoutes(
       res.end(asset.text);
       return true;
     }
-    if (method === 'POST' && url === '/v1/extensions/install-source') {
+    if (
+      method === 'POST' &&
+      (url === '/v1/extensions/install-source' ||
+        url === '/v1/extensions/inspect-source')
+    ) {
+      const isInspect = url === '/v1/extensions/inspect-source';
       const raw = await readBody(req);
       let body: { source?: unknown };
       try {
@@ -160,6 +165,21 @@ export async function dispatchExtensionRoutes(
         return true;
       }
       const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
+      if (isInspect) {
+        const inspection = await admin.inspectExtensionSource(
+          body.source.trim()
+        );
+        if (!inspection.ok) {
+          json(res, 400, {
+            error: {
+              message: inspection.errors.join('; '),
+            },
+          });
+          return true;
+        }
+        json(res, 200, { inspection });
+        return true;
+      }
       const result = await admin.installFromSource(body.source.trim());
       if (!result.ok) {
         json(res, 400, {

@@ -83,6 +83,21 @@ export interface WorkbenchExtensionAdminPort {
   installFromSource(
     source: string
   ): Promise<{ ok: boolean; id?: string; errors?: string[] }>;
+  inspectExtensionSource(source: string): Promise<
+    | {
+        ok: true;
+        id: string;
+        name: string;
+        version: string;
+        moduleId: string;
+        capabilities: string[];
+        permissions: string[];
+        publisher?: string;
+        signature: 'present' | 'missing';
+        digest?: string;
+      }
+    | { ok: false; errors: string[] }
+  >;
   enable(
     id: string
   ):

@@ -240,111 +240,69 @@ export default function SessionOrganizationPanel({
     setAutoResumeError(null);
     setLoadError(null);
     let cancelled = false;
-    void (async () => {
-      const [
-        readOutcome,
-        lineageOutcome,
-        statsOutcome,
-        outlineOutcome,
-        attachmentsOutcome,
-        observationOutcome,
-        projectionsOutcome,
-      ] = await Promise.allSettled([
-        sessionService.getReadState(sessionId),
-        sessionService.getLineage(sessionId),
-        sessionService.getSessionStats(sessionId),
-        sessionService.getTurnOutline(sessionId, 5),
-        sessionService.listSessionAttachments(sessionId),
-        sessionService.getObservation(sessionId),
-        sessionService.listSessionProjections(sessionId),
-      ]);
-      if (cancelled) return;
-      if (readOutcome.status === "fulfilled") {
-        setReadState(readOutcome.value);
-      } else {
+    // #2715：各接口独立加载，任何一个慢/挂起请求不得阻塞其它分区渲染
+    const loadOne = async <T,>(
+      request: Promise<T>,
+      apply: (value: T) => void,
+      action: string,
+      onError?: () => void,
+    ): Promise<void> => {
+      try {
+        const value = await request;
+        if (!cancelled) apply(value);
+      } catch (reason) {
+        if (cancelled) return;
+        onError?.();
         handleClientError(
-          readOutcome.reason,
-          { module: "ui:session-organization", action: "loadReadState" },
+          reason,
+          { module: "ui:session-organization", action },
           "warn",
         );
-      }
-      if (lineageOutcome.status === "fulfilled") {
-        setLineage(lineageOutcome.value);
-      } else {
-        handleClientError(
-          lineageOutcome.reason,
-          { module: "ui:session-organization", action: "loadLineage" },
-          "warn",
+        setLoadError((prev) =>
+          prev ??
+          (reason instanceof Error ? reason.message : String(reason)),
         );
       }
-      if (statsOutcome.status === "fulfilled") {
-        setStats(statsOutcome.value);
-      } else {
-        handleClientError(
-          statsOutcome.reason,
-          { module: "ui:session-organization", action: "loadStats" },
-          "warn",
-        );
-      }
-      if (outlineOutcome.status === "fulfilled") {
-        setTurnOutline(outlineOutcome.value.turns);
-      } else {
-        handleClientError(
-          outlineOutcome.reason,
-          { module: "ui:session-organization", action: "loadTurnOutline" },
-          "warn",
-        );
-      }
-      if (attachmentsOutcome.status === "fulfilled") {
-        setAttachments(attachmentsOutcome.value.items);
-      } else {
-        setAttachments([]);
-        handleClientError(
-          attachmentsOutcome.reason,
-          { module: "ui:session-organization", action: "loadAttachments" },
-          "warn",
-        );
-      }
-      if (observationOutcome.status === "fulfilled") {
-        setObservation(
-          (observationOutcome.value ??
-            null) as SessionObservationPayload | null,
-        );
-      } else {
-        setObservation(null);
-        handleClientError(
-          observationOutcome.reason,
-          { module: "ui:session-organization", action: "loadObservation" },
-          "warn",
-        );
-      }
-      if (projectionsOutcome.status === "fulfilled") {
-        setProjections(projectionsOutcome.value.projections ?? []);
-      } else {
-        setProjections([]);
-        handleClientError(
-          projectionsOutcome.reason,
-          { module: "ui:session-organization", action: "loadProjections" },
-          "warn",
-        );
-      }
-      const failed = [
-        readOutcome,
-        lineageOutcome,
-        statsOutcome,
-        outlineOutcome,
-        attachmentsOutcome,
-        observationOutcome,
-        projectionsOutcome,
-      ].find((outcome) => outcome.status === "rejected");
-      if (failed && failed.status === "rejected") {
-        setLoadError(
-          failed.reason instanceof Error
-            ? failed.reason.message
-            : String(failed.reason),
-        );
-      }
-    })();
+    };
+    void loadOne(
+      sessionService.getReadState(sessionId),
+      setReadState,
+      "loadReadState",
+    );
+    void loadOne(
+      sessionService.getLineage(sessionId),
+      setLineage,
+      "loadLineage",
+    );
+    void loadOne(
+      sessionService.getSessionStats(sessionId),
+      setStats,
+      "loadStats",
+    );
+    void loadOne(
+      sessionService.getTurnOutline(sessionId, 5),
+      (value) => setTurnOutline(value.turns),
+      "loadTurnOutline",
+    );
+    void loadOne(
+      sessionService.listSessionAttachments(sessionId),
+      (value) => setAttachments(value.items),
+      "loadAttachments",
+      () => setAttachments([]),
+    );
+    void loadOne(
+      sessionService.getObservation(sessionId),
+      (value) =>
+        setObservation((value ?? null) as SessionObservationPayload | null),
+      "loadObservation",
+      () => setObservation(null),
+    );
+    void loadOne(
+      sessionService.listSessionProjections(sessionId),
+      (value) => setProjections(value.projections ?? []),
+      "loadProjections",
+      () => setProjections([]),
+    );
     return () => {
       cancelled = true;
     };

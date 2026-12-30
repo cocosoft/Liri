@@ -119,10 +119,14 @@ export async function handleSearchMessagesFTS(
     const q = (url.searchParams.get('q') ?? '').trim();
     // N-66（2026-09-20）：**可选**作用域参数 —— 侧栏搜索传当前 moduleType；全局搜索不传
     const moduleType = (url.searchParams.get('moduleType') ?? '').trim();
-    const limit = Math.min(
-      Number.parseInt(url.searchParams.get('limit') ?? '10', 10) || 10,
-      50
+    // issue #2178：limit 下界归一为 1，非法/负数不再传入 FTS slice
+    const parsedLimit = Number.parseInt(
+      url.searchParams.get('limit') ?? '10',
+      10
     );
+    const limit = Number.isFinite(parsedLimit)
+      ? Math.min(50, Math.max(1, parsedLimit))
+      : 10;
     if (!q) {
       sendBadRequest(res, '缺少搜索关键词 q');
       return;
@@ -323,7 +327,12 @@ export async function handleCreateSession(
       return;
     }
     // #1985：类型校验（model/workspaceId/workspace_path/moduleType）
-    for (const key of ['model', 'workspaceId', 'workspace_path', 'moduleType']) {
+    for (const key of [
+      'model',
+      'workspaceId',
+      'workspace_path',
+      'moduleType',
+    ]) {
       const value = (data as Record<string, unknown>)[key];
       if (value !== undefined && typeof value !== 'string') {
         sendBadRequest(res, `${key} must be a string`);

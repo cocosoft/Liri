@@ -483,10 +483,14 @@ export class PluginLoader extends EventEmitter {
         path: plugin.path,
         reason: trust.reason,
       });
-      return {
-        success: false,
-        error: `插件「${plugin.id}」属第三方代码，默认不在主进程内加载。${PLUGIN_TRUST_REMEDY}`,
-      };
+      const trustError = `插件「${plugin.id}」属第三方代码，默认不在主进程内加载。${PLUGIN_TRUST_REMEDY}`;
+      // issue #2107：拒绝分支也写入插件错误/失败状态，重试前错误不丢失
+      plugin.state = PluginState.FAILED;
+      plugin.error = trustError;
+      this.emitPluginEvent(PluginEventType.ERROR, pluginId, {
+        error: trustError,
+      });
+      return { success: false, error: trustError };
     }
 
     // ── T25-08 P2（2026-10-25）：**能力授权**（安装/加载双闸；未授权 ⇒ 不执行）──
@@ -507,10 +511,13 @@ export class PluginLoader extends EventEmitter {
           malformed: capability.malformed,
         }
       );
-      return {
-        success: false,
-        error: `插件「${plugin.id}」能力校验未通过：${describeCapabilityDenial(capability)}`,
-      };
+      const capabilityError = `插件「${plugin.id}」能力校验未通过：${describeCapabilityDenial(capability)}`;
+      plugin.state = PluginState.FAILED;
+      plugin.error = capabilityError;
+      this.emitPluginEvent(PluginEventType.ERROR, pluginId, {
+        error: capabilityError,
+      });
+      return { success: false, error: capabilityError };
     }
 
     // ── T25-08 P2（2026-10-25）：**清单签名**（信任锚即开；显式 false 可关）──
@@ -525,10 +532,13 @@ export class PluginLoader extends EventEmitter {
           reason: signature.reason,
         }
       );
-      return {
-        success: false,
-        error: `插件「${plugin.id}」签名校验未通过：${signature.reason ?? '未知原因'}`,
-      };
+      const signatureError = `插件「${plugin.id}」签名校验未通过：${signature.reason ?? '未知原因'}`;
+      plugin.state = PluginState.FAILED;
+      plugin.error = signatureError;
+      this.emitPluginEvent(PluginEventType.ERROR, pluginId, {
+        error: signatureError,
+      });
+      return { success: false, error: signatureError };
     }
 
     this.emitPluginEvent(PluginEventType.BEFORE_LOAD, pluginId);

@@ -410,22 +410,22 @@ export class VerifierAgent {
       return { passed: true, confidence: 0.5, verdict: 'APPROVE' };
     }
 
-    this.cycleCount++;
-
-    const prompt = buildVerificationPrompt(input);
-    const messages = [
-      {
-        role: 'system' as const,
-        // P0-3（2026-09-06）：注入 reviewGuidelines 时以"对抗评审员"语义审查（研究候选等），
-        // 否则维持默认"代码审查员"（现状零变化）
-        content: input.reviewGuidelines
-          ? '你是一个严格的对抗评审员。只输出 JSON。'
-          : '你是一个严格的代码审查员。只输出 JSON。',
-      },
-      { role: 'user' as const, content: prompt },
-    ];
-
     try {
+      // #2463：prompt 构造纳入 try 内且成功后再递增 cycleCount，异常走 fail-closed 不空耗配额
+      const prompt = buildVerificationPrompt(input);
+      const messages = [
+        {
+          role: 'system' as const,
+          // P0-3（2026-09-06）：注入 reviewGuidelines 时以"对抗评审员"语义审查（研究候选等），
+          // 否则维持默认"代码审查员"（现状零变化）
+          content: input.reviewGuidelines
+            ? '你是一个严格的对抗评审员。只输出 JSON。'
+            : '你是一个严格的代码审查员。只输出 JSON。',
+        },
+        { role: 'user' as const, content: prompt },
+      ];
+
+      this.cycleCount++;
       const timeoutSignal = AbortSignal.timeout(this.config.timeoutMs);
       const combinedSignal = AbortSignal.any([signal, timeoutSignal]);
 

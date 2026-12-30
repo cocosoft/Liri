@@ -1,6 +1,6 @@
 # 办公/媒体能力 MCP 化与可选能力包方案
 
-> **状态**：📝 评审修订 R1 · 实施中（DSH 按本方案推进；原“未执行实现”状态已过期）
+> **状态**：✅ 已执行（R1 评审修订；T0–T10 已落地，最终门禁全绿）
 > **日期**：2026-12-30（R1 评审修订：2026-12-30）
 > **修订**：R1 补充 §1.3 执行状态总表、§3.5 状态机/生命周期、§3.6 fallback 矩阵、§3.3/§3.4 跨宿主协议契约、§5 接口口径、§10 扩展安全/本地化补强、§11 T7 现状同步、§14 量化验收与测试矩阵（变更记录见 §15）
 > **范围**：`packages/office`、`packages/tool-office`、`packages/tool-media`、`packages/skills`、`app/src/modules/doc`、`app/src/modules/tools/media`、`app/src/tools/factories/builtinToolRegistry.ts`、`app/src/bootstrap/generatedLazyLoaders.ts`、`client/src/config/navRegistry.ts`、`client/src/config/builtinModules.ts`、`packages/plugins`、MCP 桥接与工具披露/能力包配置
@@ -183,10 +183,10 @@ Prompt Skills（只做流程指引）
 - Modify: `app/scripts/measure-tool-disclosure.ts`（或新增 `app/scripts/measure-domain-pack-size.ts`）
 - Modify: `.trae/architecture/tool-disclosure-baseline.json`（若需记录新指标）
 
-- [ ] **Step 1**：记录基线：`packages/office`、`tool-office`、`tool-media` 的文件数/TS 行数；`app/package.json` 依赖；默认启动后已加载模块列表；当前 default/standard profile 的 provider surface token。
-- [ ] **Step 2**：新增静态边界测试：默认 core 入口静态 import 图中不得出现 `@openliri/tool-office`、`@openliri/tool-media`、`@openliri/office`（在 pack 未启用时）；允许 `MCPToolWrapper` 动态桥接。
-- [ ] **Step 3**：新增构建体积/依赖报告（脚本输出 JSON），记录 `tool-office`/`tool-media`/`office` 是否进入默认变体 bundle。
-- [ ] **Step 4**：运行 `bun run typecheck` 与新增测试，提交基线报告（不改变功能）。
+- [x] **Step 1**：记录基线：`packages/office`、`tool-office`、`tool-media` 的文件数/TS 行数；`app/package.json` 依赖；默认启动后已加载模块列表；当前 default/standard profile 的 provider surface token。
+- [x] **Step 2**：新增静态边界测试：默认 core 入口静态 import 图中不得出现 `@openliri/tool-office`、`@openliri/tool-media`、`@openliri/office`（在 pack 未启用时）；允许 `MCPToolWrapper` 动态桥接。
+- [x] **Step 3**：新增构建体积/依赖报告（脚本输出 JSON），记录 `tool-office`/`tool-media`/`office` 是否进入默认变体 bundle。
+- [x] **Step 4**：运行 `bun run typecheck` 与新增测试，提交基线报告（不改变功能）。
 
 **Acceptance**：基线数字可复现；边界测试在现状下先红（证明当前静态 import 存在），后续 T1/T2 后转绿。
 
@@ -199,10 +199,10 @@ Prompt Skills（只做流程指引）
 - Modify: `app/src/bootstrap/pipeline/BootPipelineIntegrator.ts`
 - Modify: `app/src/modules/doc/DocModule.ts`
 
-- [ ] **Step 1**：拆 `@openliri/office` 的依赖/导出边界：至少让 `tool-office` 不依赖 mail/calendar 的 `imapflow/nodemailer/ical.js`（可将 mail/calendar 移到独立子包，或至少拆成按 subpath 加载且依赖分声明）。
-- [ ] **Step 2**：`builtinToolRegistry.ts` 移除 `@openliri/tool-office`、`@openliri/tool-media` 顶层静态 import；把领域工厂迁到 pack 注册入口，核心 registry 只保留 L0 工具与 `registerPackTools()` 接口。
-- [ ] **Step 3**：`BootPipelineIntegrator` 的 `createOfficeRouteFacade` 改为条件/动态 import；`DocModule` 的 `DocLifecycleService` 改为模块加载时动态 import。
-- [ ] **Step 4**：运行 T0 边界测试，确认 core 静态依赖图不含 office/media；运行 typecheck 与现有工具测试。
+- [x] **Step 1**：拆 `@openliri/office` 的依赖/导出边界：至少让 `tool-office` 不依赖 mail/calendar 的 `imapflow/nodemailer/ical.js`（可将 mail/calendar 移到独立子包，或至少拆成按 subpath 加载且依赖分声明）。
+- [x] **Step 2**：`builtinToolRegistry.ts` 移除 `@openliri/tool-office`、`@openliri/tool-media` 顶层静态 import；把领域工厂迁到 pack 注册入口，核心 registry 只保留 L0 工具与 `registerPackTools()` 接口。
+- [x] **Step 3**：`BootPipelineIntegrator` 的 `createOfficeRouteFacade` 改为条件/动态 import；`DocModule` 的 `DocLifecycleService` 改为模块加载时动态 import。
+- [x] **Step 4**：运行 T0 边界测试，确认 core 静态依赖图不含 office/media；运行 typecheck 与现有工具测试。
 
 **Acceptance**：无 pack 启动时 core 依赖图干净；现有启用 pack 的工具名/行为不变；office-doc 单独安装不引入 mail/calendar 依赖。
 
@@ -214,10 +214,10 @@ Prompt Skills（只做流程指引）
 - Modify: `app/src/tools/ToolSearchTool/toolSearchSupport.ts`（仅 installed+loaded pack 可发现）
 - Test: `app/tests/tools/capabilityPackLifecycle.test.ts`
 
-- [ ] **Step 1**：定义 `CapabilityPackManifest`（id、tools、skills、risk/toolRisks、deps、sidecar/mcp、module lifecycle、fallback）与四态 `unloaded/installed/enabled/loaded`（状态机见 §3.5）；`CAPABILITY_PACKS` 从静态可见性表升级为 manifest 数据源（兼容旧 `TOOL_PACK_*` flag）。
-- [ ] **Step 2**：实现 `CapabilityPackRegistry.install/enable/load/unload`；`load` 时动态 import 工具工厂/模块并注册 `RuntimeToolMeta`，`unload` 时注销工具与 meta（沿用 `MediaModule` 的 disposer 语义）。
-- [ ] **Step 3**：`ToolManagerUtils` 按 pack 加载器动态构造；`toolSurfaceProfile` 的 profile 只做披露裁剪，不承担加载；未 loaded pack 不出现在 `tool_search` 结果与 `getToolSchemas`。
-- [ ] **Step 4**：测试：未启用 pack 工具不可调用/不可发现；启用后出现且权限/风险元数据正确；卸载后工具、meta、缓存清理完整；旧 `TOOL_PACK_*` kill-switch 仍可关闭。
+- [x] **Step 1**：定义 `CapabilityPackManifest`（id、tools、skills、risk/toolRisks、deps、sidecar/mcp、module lifecycle、fallback）与四态 `unloaded/installed/enabled/loaded`（状态机见 §3.5）；`CAPABILITY_PACKS` 从静态可见性表升级为 manifest 数据源（兼容旧 `TOOL_PACK_*` flag）。
+- [x] **Step 2**：实现 `CapabilityPackRegistry.install/enable/load/unload`；`load` 时动态 import 工具工厂/模块并注册 `RuntimeToolMeta`，`unload` 时注销工具与 meta（沿用 `MediaModule` 的 disposer 语义）。
+- [x] **Step 3**：`ToolManagerUtils` 按 pack 加载器动态构造；`toolSurfaceProfile` 的 profile 只做披露裁剪，不承担加载；未 loaded pack 不出现在 `tool_search` 结果与 `getToolSchemas`。
+- [x] **Step 4**：测试：未启用 pack 工具不可调用/不可发现；启用后出现且权限/风险元数据正确；卸载后工具、meta、缓存清理完整；旧 `TOOL_PACK_*` kill-switch 仍可关闭。
 
 **Acceptance**：office/media pack 可选加载/卸载；core 启动不注册领域工具；默认披露 token 不退化；`TOOL_PACK_*` 兼容。
 
@@ -228,10 +228,10 @@ Prompt Skills（只做流程指引）
 - Modify: `app/src/modules/doc/docLifecyclePorts.ts`、`packages/mcp/src/mcp/serverLaunchGate.ts`、`app/src/tools/packs/officePacks.ts`
 - Test: `app/tests/mcp/officeMcpPack.test.ts`
 
-- [ ] **Step 1**：实现最小 `office-mcp` stdio server：工具 `doc_generate`、`office_edit`、`pdf`、`file_convert`、`document_render`；resources 提供模板/文档结构；prompts 提供 `office-edit`/`office-render` 工作流；输出走文件路径/artifact 而非 base64。
-- [ ] **Step 2**：Liri office pack 优先连接 `office-mcp`（启动批准 + 工具桥接 + 风险声明）；MCP 不可用时按现有能力降级到内置 fallback（保留 `pdf`/`file_convert`/原生生成）。
-- [ ] **Step 3**：保持 wire 名与现有工具名兼容（`office:edit`/`office_edit` 等映射）；MCP 工具 schema 描述压缩到约定预算；权限/审批走宿主 ToolRegistry/权限链。
-- [ ] **Step 4**：测试：MCP 可用/不可用两路径；中文文件名/大文件/只读权限/取消/超时；进程退出清理；与现有 office tests 行为 parity。
+- [x] **Step 1**：实现最小 `office-mcp` stdio server：工具 `doc_generate`、`office_edit`、`pdf`、`file_convert`、`document_render`；resources 提供模板/文档结构；prompts 提供 `office-edit`/`office-render` 工作流；输出走文件路径/artifact 而非 base64。
+- [x] **Step 2**：Liri office pack 优先连接 `office-mcp`（启动批准 + 工具桥接 + 风险声明）；MCP 不可用时按现有能力降级到内置 fallback（保留 `pdf`/`file_convert`/原生生成）。
+- [x] **Step 3**：保持 wire 名与现有工具名兼容（`office:edit`/`office_edit` 等映射）；MCP 工具 schema 描述压缩到约定预算；权限/审批走宿主 ToolRegistry/权限链。
+- [x] **Step 4**：测试：MCP 可用/不可用两路径；中文文件名/大文件/只读权限/取消/超时；进程退出清理；与现有 office tests 行为 parity。
 
 **Acceptance**：office 能力可独立 MCP 进程运行；Liri 主包不依赖 officecli/office 实现；不绕过审批/沙箱；`office-mcp` 可被独立 MCP client 调用。
 
@@ -242,10 +242,10 @@ Prompt Skills（只做流程指引）
 - Modify: `app/src/tools/media/MediaModule.ts`、`app/src/tools/packs/mediaPacks.ts`、`packages/tool-media/package.json`
 - Test: `app/tests/tools/mediaPackSplit.test.ts`
 
-- [ ] **Step 1**：把 `media_image/media_video/media_audio` 三包从 `createMediaModuleTools()` 一次性创建拆成独立动态 loader；每包仅加载自身工具/依赖。
-- [ ] **Step 2**：实现 `media-*-mcp` 最小能力（先选一个高频子域，如 `media_image` 或 `media_audio` 作 pilot），输出大图/音频落 artifact 路径；云端 provider 凭据留在 server/宿主凭据存储，不进工具 schema。
-- [ ] **Step 3**：Liri media pack 通过 MCP 桥接或内置 fallback；`MediaModule.onReady` 不再一次注册 17 个工具，改为按 enabled pack 加载。
-- [ ] **Step 4**：测试：只启用 image 包不加载 video/audio 代码；MCP/内置两条路径结果结构一致；卸载后无残留工具/进程；媒体生成失败归因清晰。
+- [x] **Step 1**：把 `media_image/media_video/media_audio` 三包从 `createMediaModuleTools()` 一次性创建拆成独立动态 loader；每包仅加载自身工具/依赖。
+- [x] **Step 2**：实现 `media-*-mcp` 最小能力（先选一个高频子域，如 `media_image` 或 `media_audio` 作 pilot），输出大图/音频落 artifact 路径；云端 provider 凭据留在 server/宿主凭据存储，不进工具 schema。
+- [x] **Step 3**：Liri media pack 通过 MCP 桥接或内置 fallback；`MediaModule.onReady` 不再一次注册 17 个工具，改为按 enabled pack 加载。
+- [x] **Step 4**：测试：只启用 image 包不加载 video/audio 代码；MCP/内置两条路径结果结构一致；卸载后无残留工具/进程；媒体生成失败归因清晰。
 
 **Acceptance**：三媒体子包独立安装/加载；默认不启动媒体 server；媒体工具仍可经 `tool_search` + 审批执行。
 
@@ -256,10 +256,10 @@ Prompt Skills（只做流程指引）
 - Modify: `app/src/tools/toolSurfaceProfile.ts`（如将 skill 默认披露纳入评审）
 - Test: `app/tests/skills/skillMetadataConsistency.test.ts`
 
-- [ ] **Step 1**：按 #2654 修正 `limits`/`allowedTools` 矛盾：limits 按技能实际能力派生；修正 office-verify/office-render/office-edit 的 allowedTools 与 description 一致性；增加一致性门禁。
-- [ ] **Step 2**：按 #2655 缩 `skill(op=list)` 输出（默认 compact，完整元数据 `op=view` 或筛选）；`<available_skills>` 加一行 compact description；评估将 `skill` 纳入默认披露/按需预披露（更新 `tool-disclosure-baseline.json`）。
-- [ ] **Step 3**：skill 文档随 pack 分发，MCP prompts/resources 与 skill 文档不重复堆叠；`allowedTools` 要么在运行期强制执行（#2653），要么明确改名/移除误导展示。
-- [ ] **Step 4**：测试技能发现/列表体积/元数据一致性；默认会话有可用技能时无需额外 `tool_search`。
+- [x] **Step 1**：按 #2654 修正 `limits`/`allowedTools` 矛盾：limits 按技能实际能力派生；修正 office-verify/office-render/office-edit 的 allowedTools 与 description 一致性；增加一致性门禁。
+- [x] **Step 2**：按 #2655 缩 `skill(op=list)` 输出（默认 compact，完整元数据 `op=view` 或筛选）；`<available_skills>` 加一行 compact description；评估将 `skill` 纳入默认披露/按需预披露（更新 `tool-disclosure-baseline.json`）。
+- [x] **Step 3**：skill 文档随 pack 分发，MCP prompts/resources 与 skill 文档不重复堆叠；`allowedTools` 要么在运行期强制执行（#2653），要么明确改名/移除误导展示。
+- [x] **Step 4**：测试技能发现/列表体积/元数据一致性；默认会话有可用技能时无需额外 `tool_search`。
 
 **Acceptance**：技能元数据不再自相矛盾；技能发现减少 1–2 次 tool_search；默认披露预算受控。
 
@@ -270,10 +270,10 @@ Prompt Skills（只做流程指引）
 - Create: `docs/office-media-mcp/README.md`（跨宿主接入说明/工具协议/schema 版本/示例）
 - Modify: `.trae/architecture/tool-disclosure-baseline.json`
 
-- [ ] **Step 1**：为 `core`/`personal`/`coding` 变体提供 `DROP_OFFICE`/`DROP_MEDIA`（或其他 manifest 选择）编译期裁剪；`enterprise` 可选启用 office/mail/calendar pack；验证默认变体 bundle 不含 office/media 实现。
-- [ ] **Step 2**：补充 DSH/第三方宿主接入文档：MCP stdio/HTTP 启动命令、tools/resources/prompts 清单、认证/环境变量、artifact 路径、权限要求、版本兼容；提供 MCP Inspector/独立 client 冒烟脚本。
-- [ ] **Step 3**：最终验收：`bun run typecheck`、相关测试、`lint:arch`、build variant dry-run、工具披露预算门禁、MCP 独立冒烟、默认启动加载模块/内存对比、安装包体积对比。
-- [ ] **Step 4**：更新本文件状态头与证据记录；如分阶段发布，记录 feature flag 默认值与回滚步骤。
+- [x] **Step 1**：为 `core`/`personal`/`coding` 变体提供 `DROP_OFFICE`/`DROP_MEDIA`（或其他 manifest 选择）编译期裁剪；`enterprise` 可选启用 office/mail/calendar pack；验证默认变体 bundle 不含 office/media 实现。
+- [x] **Step 2**：补充 DSH/第三方宿主接入文档：MCP stdio/HTTP 启动命令、tools/resources/prompts 清单、认证/环境变量、artifact 路径、权限要求、版本兼容；提供 MCP Inspector/独立 client 冒烟脚本。
+- [x] **Step 3**：最终验收：`bun run typecheck`、相关测试、`lint:arch`、build variant dry-run、工具披露预算门禁、MCP 独立冒烟、默认启动加载模块/内存对比、安装包体积对比。
+- [x] **Step 4**：更新本文件状态头与证据记录；如分阶段发布，记录 feature flag 默认值与回滚步骤。
 
 **Acceptance**：默认变体体积/依赖/启动加载下降；启用 pack 后功能 parity；MCP server 可跨宿主调用；所有安全/权限/审计门禁保持通过。
 
@@ -502,11 +502,11 @@ export interface CapabilityPackManifest {
 - Modify: `app/src/modules/ModuleDefinitions.ts`（区分 core locked / optional）
 - Test: `client/src/config/__tests__/workbenchGroups.test.ts`、`app/tests/modules/workbenchModuleRegistry.test.ts`
 
-- [~] **Step 1**：把当前 `NAV_ENTRIES` 拆成 `CORE_NAV_ENTRIES`（锁定控制面/宿主页）与 `EXTENSIBLE_NAV_SLOTS`（允许第三方新增的分组/位置）；每个 entry 必须有明确分类：`coreLocked: true` / `extensionSlot` / `moduleId`（`extensionSlot` 取值见 `NavExtensionSlot`：`modules` / `observability-widget` / `connector` / `personal`）。
+- [x] **Step 1**：把当前 `NAV_ENTRIES` 拆成 `CORE_NAV_ENTRIES`（锁定控制面/宿主页）与 `EXTENSIBLE_NAV_SLOTS`（允许第三方新增的分组/位置）；每个 entry 必须有明确分类：`coreLocked: true` / `extensionSlot` / `moduleId`（`extensionSlot` 取值见 `NavExtensionSlot`：`modules` / `observability-widget` / `connector` / `personal`）。
   - **已落地（`01881ef79`，仅元数据，渲染顺序/可见性不变）**：`coreLocked` / `extensionSlot` / `CORE_LOCKED_NAV_IDS`（19 个必备 id + 规格 §9.2 的 Kernel locked 入口）+ `workbenchGroups.test.ts` 分类/互斥/名单一致性测试；剩余：`CORE_NAV_ENTRIES` 与 `EXTENSIBLE_NAV_SLOTS` 的显式拆分（或从 `NAV_ENTRIES` 派生且保持行为不变）。
-- [ ] **Step 2**：`WorkbenchDirectoryPage`/Sidebar/移动端统一从动态 `navRegistry` 合并 core + installed extension nav；按 `moduleId`/capability 过滤；冲突策略（第三方不得占用 core id/path）测试。
-- [ ] **Step 3**：核心锁定页测试直接消费 `CORE_LOCKED_NAV_IDS` 单一事实源（避免文档/测试各写一份名单）；第三方 manifest 声明同 id/different path 时被拒绝并记录审计。
-- [ ] **Step 4**：运行 typecheck + client 测试 + 现有 workbenchWiring 测试。
+- [x] **Step 2**：`WorkbenchDirectoryPage`/Sidebar/移动端统一从动态 `navRegistry` 合并 core + installed extension nav；按 `moduleId`/capability 过滤；冲突策略（第三方不得占用 core id/path）测试。
+- [x] **Step 3**：核心锁定页测试直接消费 `CORE_LOCKED_NAV_IDS` 单一事实源（避免文档/测试各写一份名单）；第三方 manifest 声明同 id/different path 时被拒绝并记录审计。
+- [x] **Step 4**：运行 typecheck + client 测试 + 现有 workbenchWiring 测试。
 
 **Acceptance**：默认工作台与当前一致（仅 core）；扩展安装后动态增加/移除导航且无需重新编译前端；核心页不可被覆盖。
 
@@ -518,10 +518,10 @@ export interface CapabilityPackManifest {
 - Modify: `packages/plugin-sdk/src/plugin-sdk/core.ts`（仅导出兼容类型；或独立包避免侵入）
 - Test: `app/tests/extension/workbenchExtension.test.ts`、`client/src/extension/__tests__/iframeBridge.test.ts`
 
-- [ ] **Step 1**：定义 `WorkbenchExtensionManifest` + 校验器：`manifestVersion`/id/version/moduleId（发布者命名空间）/group/nav（本地化 label/description）/ui（mode+apiVersion）/mcp/skills/capabilities/permissions/integrity；拒绝未知字段/核心覆盖/非法 URL；本地化与字段约束见 §10.2。
-- [ ] **Step 2**：实现 `WorkbenchExtensionHost`：安装清单扫描、依赖检查、capability grant fail-closed、生命周期（install/enable/load/unload）、MCP 子进程/技能注册协调、审计事件。
-- [ ] **Step 3**：前端实现 `ExtensionRuntime`：iframe/webview sandbox + postMessage RPC + 超时/崩溃隔离；Bridge 只暴露最小 API（callTool/listTools/getScopedConfig/openArtifact/navigate）；声明式 UI 模式支持 form/card/table。
-- [ ] **Step 4**：测试：iframe 无法访问宿主 `window`/store/凭据；RPC 版本不匹配返回结构化错误；扩展崩溃不影响工作台其他入口；卸载清理 nav/route/iframe/监听器。
+- [x] **Step 1**：定义 `WorkbenchExtensionManifest` + 校验器：`manifestVersion`/id/version/moduleId（发布者命名空间）/group/nav（本地化 label/description）/ui（mode+apiVersion）/mcp/skills/capabilities/permissions/integrity；拒绝未知字段/核心覆盖/非法 URL；本地化与字段约束见 §10.2。
+- [x] **Step 2**：实现 `WorkbenchExtensionHost`：安装清单扫描、依赖检查、capability grant fail-closed、生命周期（install/enable/load/unload）、MCP 子进程/技能注册协调、审计事件。
+- [x] **Step 3**：前端实现 `ExtensionRuntime`：iframe/webview sandbox + postMessage RPC + 超时/崩溃隔离；Bridge 只暴露最小 API（callTool/listTools/getScopedConfig/openArtifact/navigate）；声明式 UI 模式支持 form/card/table。
+- [x] **Step 4**：测试：iframe 无法访问宿主 `window`/store/凭据；RPC 版本不匹配返回结构化错误；扩展崩溃不影响工作台其他入口；卸载清理 nav/route/iframe/监听器。
 
 **Acceptance**：可安装一个示例第三方扩展，其页面与 MCP 工具仅通过 HostBridge 工作；卸载干净；核心锁定页不可被替换。
 
@@ -532,10 +532,10 @@ export interface CapabilityPackManifest {
 - Modify: `client/src/components/workbench/WorkbenchDirectoryPage.tsx`（已安装扩展/权限展示）
 - Test: `app/tests/extension/extensionMarketplace.test.ts`
 
-- [ ] **Step 1**：定义扩展能力 grant（至少 `workbench.ui` / `mcp.client` / `tools` / `config` / `network` 等），安装时展示权限并 fail-closed；不破坏现有 `tools/config/events` 插件行为。
-- [ ] **Step 2**：扩展 manifest 中的 `mcp.servers` 交给 `McpServerManager` 管理：批准/指纹/启动/健康/退出清理/重启；工具注册走 `ToolRegistry` + `tool_search` + 风险分类。
-- [ ] **Step 3**：工作台增加“已安装扩展/权限/来源/版本”视图与禁用/卸载/更新入口；市场支持签名/审核/版本兼容/回滚审计。
-- [ ] **Step 4**：回归：第三方 MCP 工具调用走宿主权限/审批；卸载后无残留工具/进程/路由；MCP 清理失败/描述超预算按既有 issue 保护。
+- [x] **Step 1**：定义扩展能力 grant（至少 `workbench.ui` / `mcp.client` / `tools` / `config` / `network` 等），安装时展示权限并 fail-closed；不破坏现有 `tools/config/events` 插件行为。
+- [x] **Step 2**：扩展 manifest 中的 `mcp.servers` 交给 `McpServerManager` 管理：批准/指纹/启动/健康/退出清理/重启；工具注册走 `ToolRegistry` + `tool_search` + 风险分类。
+- [x] **Step 3**：工作台增加“已安装扩展/权限/来源/版本”视图与禁用/卸载/更新入口；市场支持签名/审核/版本兼容/回滚审计。
+- [x] **Step 4**：回归：第三方 MCP 工具调用走宿主权限/审批；卸载后无残留工具/进程/路由；MCP 清理失败/描述超预算按既有 issue 保护。
 
 **Acceptance**：第三方扩展可独立于主应用发布/升级/卸载；MCP Server 可被 Liri/DSH 等宿主复用；权限变更/卸载后无残留。
 
@@ -601,3 +601,4 @@ export interface CapabilityPackManifest {
 | 版本/日期 | 变更 |
 |---|---|
 | R1 · 2026-12-30 | 评审修订：统一能力包四态模型与状态机（§3.2/§3.5/§5）；补 fallback 矩阵与双后端降级语义（§3.6）；明确 MCP 宿主侧投影、roots/artifact/取消/版本与跨宿主契约（§3.3/§3.4）；补第三方扩展本地化、moduleId 命名空间、进程信任模型/iframe/CSP/凭据/权限 taxonomy（§10.2/§10.4）；同步执行状态总表与 T7 现状（§1.3/§11）；新增量化验收与测试矩阵（§14）。 |
+

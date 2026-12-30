@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "recordedAt": "2026-12-01T02:03:44.196Z",
+  "recordedAt": "2026-12-30T13:13:48.040Z",
   "entry": "src/pyapp.ts",
   "eager": {
-    "total": 129,
+    "total": 116,
     "app": {
       "files": 1,
       "bytes": 21586

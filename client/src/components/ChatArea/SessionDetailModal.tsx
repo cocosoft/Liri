@@ -1,7 +1,9 @@
 /**
  * 会话详情弹窗（自 SessionHistorySidebar.tsx 拆出，保持 <2000 行门禁）。
  */
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { useModelStore } from "../../stores/modelStore";
 import SessionTitle from "./SessionTitle";
 import SessionOrganizationPanel from "./SessionOrganizationPanel";
 import { sourceLabelOf } from "./sessionHistorySidebarModel";
@@ -27,6 +29,15 @@ export default function SessionDetailModal({
   onClose,
 }: SessionDetailModalProps) {
   const { t } = useTranslation();
+  const models = useModelStore((s) => s.models);
+  // #2718：会话 modelId 持久化的是 model_registry.id（UUID），展示时解析为可读 modelId/名称
+  const resolvedModelLabel = useMemo(() => {
+    if (!session.modelId) return "";
+    const hit = models.find(
+      (m) => m.id === session.modelId || m.modelId === session.modelId
+    );
+    return hit?.modelId || hit?.name || session.modelId;
+  }, [models, session.modelId]);
 
   return (
     <LogDialog
@@ -99,8 +110,11 @@ export default function SessionDetailModal({
           {session.modelId && (
             <div className="flex justify-between">
               <span>{t("chat.modelId")}</span>
-              <span className="text-gray-800 dark:text-gray-200">
-                {session.modelId}
+              <span
+                className="text-gray-800 dark:text-gray-200 max-w-[180px] truncate"
+                title={resolvedModelLabel}
+              >
+                {resolvedModelLabel}
               </span>
             </div>
           )}

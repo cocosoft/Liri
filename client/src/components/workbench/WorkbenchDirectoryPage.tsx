@@ -30,6 +30,7 @@ import HighFrequencyCustomizer from "./HighFrequencyCustomizer";
 import InstalledExtensionsPanel, {
   type InstalledExtensionItem,
 } from "./InstalledExtensionsPanel";
+import OfficialPacksPanel from "./OfficialPacksPanel";
 
 const logger = createLogger("components:workbench:directory");
 
@@ -314,6 +315,10 @@ export default function WorkbenchDirectoryPage() {
         </div>
 
         <InstalledExtensionsPanel extensions={installedExtensions} />
+        <OfficialPacksPanel
+          installedIds={installedExtensions.map((extension) => extension.id)}
+          onOpenMarket={() => navigate("/market/plugins")}
+        />
 
         {recentEntries.length > 0 && tokens.length === 0 && (
           <section className="mb-6">

@@ -21,6 +21,10 @@
 import type { ComponentType } from "react";
 import { isTauriRuntime } from "@/lib/tauriRuntime";
 import {
+  getVariantDropFlags,
+  isNavEntryDroppedByVariant,
+} from "./officialPacks";
+import {
   BookOpenIcon,
   BuddyIcon,
   BellIcon,
@@ -821,9 +825,14 @@ export function clearExtensionNavRegistry(): void {
   extensionNavRegistry.clear();
 }
 
-/** 动态合并：core + 已安装扩展导航（渲染面统一从这里取） */
+/** 动态合并：core + 已安装扩展导航（渲染面统一从这里取）；支持变体领域裁剪 */
 export function getAllNavEntries(): NavEntry[] {
-  return [...CORE_NAV_ENTRIES, ...extensionNavRegistry.list()];
+  const env = (import.meta as unknown as { env?: Record<string, unknown> }).env;
+  const flags = getVariantDropFlags(env);
+  const core = CORE_NAV_ENTRIES.filter(
+    (entry) => !isNavEntryDroppedByVariant(entry.id, flags),
+  );
+  return [...core, ...extensionNavRegistry.list()];
 }
 
 export function listExtensionNavEntries(): NavEntry[] {

@@ -33,39 +33,11 @@ import { randomUUID } from 'crypto';
 import { globalEventBus, SystemEvents } from '@openliri/kernel/events/EventBus';
 import { getVideoTaskPersistence } from './VideoTaskPersistence';
 import { getImageSafetyFilter } from '../ImageGenerateTool/ImageSafetyFilter';
-import { checkSsrf } from '@openliri/tool-web';
+// #2371（2026-12-30 产品决策）：`imageUrl` 只接受 Provider 能自己访问的**公网**地址，
+// 本机/内网地址在生成前 fail-closed 拒绝（判据与图像工具共用 `remoteImageUrl`）
+import { describeBlockedRemoteImageUrl } from '../remoteImageUrl';
 
 const logger = getLogger('tools:videoGenerate');
-
-/**
- * #2371（2026-12-30 产品决策）：**不再**把本机/内网 `imageUrl` 下载成临时文件。
- *
- * 服务端下载会把这个入参变成 SSRF 通道（回环端口探测、重定向跳板、超限/非图片
- * 响应落盘），而且"本机图片服务"完全可以用 `imagePath` 直接传本地文件覆盖。
- * 现口径：`imageUrl` 只接受 Provider 能自己访问的公网地址，其余在生成前 fail-closed
- * 拒绝，并提示改用 `imagePath`（可照抄的替代写法）。
- *
- * @returns `null` ⇒ 可交给 Provider；字符串 ⇒ 拒绝原因（直接给模型/用户看）
- */
-async function describeBlockedImageUrl(
-  imageUrl: string
-): Promise<string | null> {
-  let parsed: URL;
-  try {
-    parsed = new URL(imageUrl);
-  } catch {
-    return 'imageUrl 不是合法 URL';
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return `imageUrl 协议不被支持：${parsed.protocol}`;
-  }
-  // 与 ImageDownloader 同源判据：回环 / 私网 / 链路本地 / 云元数据 / 内部域名一律拒绝
-  const ssrf = await checkSsrf(imageUrl);
-  if (ssrf.blocked) {
-    return `imageUrl 指向本机或内网地址（${parsed.hostname}），服务端不允许下载`;
-  }
-  return null;
-}
 
 export interface VideoGenerateParams {
   prompt: string;
@@ -575,8 +547,9 @@ export class VideoGenerateTool extends BaseTool {
     // #2371（2026-12-30 产品决策）：不再本地下载 imageUrl（那是 SSRF 通道）。
     // 本机/内网地址在生成前直接拒绝，并给出可照抄的替代写法（改用 imagePath）。
     if (resolvedParams.imageUrl && !resolvedParams.imagePath) {
-      const blockedReason = await describeBlockedImageUrl(
-        resolvedParams.imageUrl
+      const blockedReason = await describeBlockedRemoteImageUrl(
+        resolvedParams.imageUrl,
+        'imageUrl'
       );
       if (blockedReason) {
         logger.warn('VideoGenerateTool . imageUrl 被拒绝', {

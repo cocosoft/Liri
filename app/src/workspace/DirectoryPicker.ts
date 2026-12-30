@@ -9,12 +9,14 @@ import { mkdir, readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
+import { isPathWithin } from '@openliri/infra/environment';
 
 export type DirectoryPickerErrorCode =
   | 'invalid-request'
   | 'not-found'
   | 'not-directory'
-  | 'conflict';
+  | 'conflict'
+  | 'forbidden';
 
 export class DirectoryPickerError extends AppError {
   constructor(code: DirectoryPickerErrorCode, message: string) {
@@ -38,7 +40,22 @@ export interface DirectoryPickerListing {
 
 const MAX_DIRECTORY_ENTRIES = 500;
 
-function buildRoots(): DirectoryPickerEntry[] {
+/**
+ * 已认证身份的目录选择根；本地身份返回 undefined（保持原有全盘选择行为）。
+ * 2026-12-30（issue #2355）：目录选择器不能按宿主机根/盘符枚举。
+ */
+async function scopedRoot(): Promise<string | undefined> {
+  const { getRequestPrincipal, isLocalPrincipal } =
+    await import('@openliri/kernel/identity/requestScope');
+  const principal = getRequestPrincipal();
+  if (isLocalPrincipal(principal)) return undefined;
+  const { resolveScopedWorkspaceRoot, canonicalizeWorkspacePath } =
+    await import('@openliri/infra/environment');
+  return canonicalizeWorkspacePath(resolveScopedWorkspaceRoot(principal));
+}
+
+function buildRoots(root?: string): DirectoryPickerEntry[] {
+  if (root) return [{ name: '工作区', path: root }];
   const home = homedir();
   const roots: DirectoryPickerEntry[] = [{ name: '~', path: home }];
   if (process.platform === 'win32') {
@@ -70,10 +87,18 @@ function validatePathInput(targetPath: unknown): string {
 export async function listDirectories(
   targetPath?: string
 ): Promise<DirectoryPickerListing> {
+  const root = await scopedRoot();
+  if (root) await mkdir(root, { recursive: true });
   const actualPath =
     targetPath === undefined || targetPath === ''
-      ? homedir()
+      ? (root ?? homedir())
       : validatePathInput(targetPath);
+  if (root && !isPathWithin(root, actualPath)) {
+    throw new DirectoryPickerError(
+      'forbidden',
+      `目录必须位于当前身份的工作区根内: ${root}`
+    );
+  }
   let st;
   try {
     st = await stat(actualPath);
@@ -91,11 +116,13 @@ export async function listDirectories(
     .sort((a, b) => a.name.localeCompare(b.name));
   const truncated = entries.length > MAX_DIRECTORY_ENTRIES;
   const parentPath = dirname(actualPath);
+  const parentAllowed =
+    parentPath !== actualPath && (!root || isPathWithin(root, parentPath));
   return {
     path: actualPath,
-    parent: parentPath === actualPath ? null : parentPath,
+    parent: parentAllowed ? parentPath : null,
     entries: truncated ? entries.slice(0, MAX_DIRECTORY_ENTRIES) : entries,
-    roots: buildRoots(),
+    roots: buildRoots(root),
     truncated,
   };
 }
@@ -104,7 +131,15 @@ export async function createDirectory(
   parentPath: string,
   name: string
 ): Promise<{ path: string }> {
+  const root = await scopedRoot();
+  if (root) await mkdir(root, { recursive: true });
   const parent = validatePathInput(parentPath);
+  if (root && !isPathWithin(root, parent)) {
+    throw new DirectoryPickerError(
+      'forbidden',
+      `父目录必须位于当前身份的工作区根内: ${root}`
+    );
+  }
   if (typeof name !== 'string') {
     throw new DirectoryPickerError('invalid-request', '目录名必须是字符串');
   }
@@ -131,6 +166,12 @@ export async function createDirectory(
     );
   }
   const target = join(parent, trimmed);
+  if (root && !isPathWithin(root, target)) {
+    throw new DirectoryPickerError(
+      'forbidden',
+      `新目录必须位于当前身份的工作区根内: ${root}`
+    );
+  }
   if (existsSync(target)) {
     throw new DirectoryPickerError('conflict', `目录已存在: ${target}`);
   }

@@ -11,6 +11,8 @@ import {
 } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { runWithPrincipal } from '@openliri/kernel/identity/requestScope';
+import { resolveScopedWorkspaceRoot } from '@openliri/infra/environment';
 import * as coreAPIModule from '../../src/runtime/api/CoreAPIImpl';
 
 const roots: string[] = [];
@@ -461,5 +463,66 @@ describe('handleListProjectFiles — 隐藏/临时目录过滤口径', () => {
     expect(files).toEqual(['root.txt', 'visible/c.txt']);
     const dirs = (body.dirs as Array<{ name: string }>).map((d) => d.name);
     expect(dirs).toEqual(['visible']);
+  });
+});
+
+describe('项目文件面 — 历史越界 sandbox 的纵深校验（#2326）', () => {
+  test('已认证身份对租户根外项目：list/upload/delete 均 403 且不落盘', async () => {
+    const dataRoot = makeRoot();
+    const outside = makeRoot();
+    const prev = process.env.LIRI_DATA_DIR;
+    process.env.LIRI_DATA_DIR = dataRoot;
+    try {
+      const principal = {
+        tenantId: 'tenant-a',
+        userId: 'user-a',
+        roles: ['user'],
+      };
+      const root = resolveScopedWorkspaceRoot(principal);
+      mkdirSync(root, { recursive: true });
+      sandboxPath = outside;
+      projectStub = { id: 'proj_x', sandboxPath };
+      writeFileSync(join(outside, 'victim.txt'), 'v');
+
+      const listRes = makeRes();
+      await runWithPrincipal(principal, () =>
+        handleListProjectFiles(
+          makeReq('GET', '/v1/projects/proj_x/files'),
+          listRes.res,
+          'proj_x'
+        )
+      );
+      expect(listRes.read().status).toBe(403);
+
+      const uploadRes = makeRes();
+      await runWithPrincipal(principal, () =>
+        handleUploadProjectFile(
+          makeReq(
+            'POST',
+            '/v1/projects/proj_x/files',
+            JSON.stringify({ filename: 'x.txt', data: 'eA==' })
+          ),
+          uploadRes.res,
+          'proj_x'
+        )
+      );
+      expect(uploadRes.read().status).toBe(403);
+      expect(existsSync(join(outside, '00_input', 'x.txt'))).toBe(false);
+
+      const deleteRes = makeRes();
+      await runWithPrincipal(principal, () =>
+        handleDeleteProjectFile(
+          makeReq('DELETE', '/v1/projects/proj_x/files/victim.txt'),
+          deleteRes.res,
+          'proj_x',
+          'victim.txt'
+        )
+      );
+      expect(deleteRes.read().status).toBe(403);
+      expect(existsSync(join(outside, 'victim.txt'))).toBe(true);
+    } finally {
+      if (prev === undefined) delete process.env.LIRI_DATA_DIR;
+      else process.env.LIRI_DATA_DIR = prev;
+    }
   });
 });

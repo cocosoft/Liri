@@ -15,6 +15,7 @@ import { json, readBody } from './handler-utils';
 function statusForCode(code: string): number {
   if (code === 'not-found') return 404;
   if (code === 'conflict') return 409;
+  if (code === 'forbidden') return 403;
   return 400;
 }
 

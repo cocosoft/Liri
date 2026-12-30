@@ -4,6 +4,8 @@ import { tmpdir } from 'os';
 import { join, sep } from 'path';
 import { ProjectStore } from '@modules/workspace/ProjectStore';
 import { WorkItemStore } from '@modules/workspace/WorkItemStore';
+import { runWithPrincipal } from '@openliri/kernel/identity/requestScope';
+import { resolveScopedWorkspaceRoot } from '@openliri/infra/environment';
 
 const liriDir = mkdtempSync(join(tmpdir(), 'project-store-templates-'));
 
@@ -112,6 +114,52 @@ describe('ProjectStore.list — legacy 异名文件防护', () => {
     expect(matches).toHaveLength(1);
     expect(matches[0].name).toBe('新项目');
     expect(existsSync(join(storeDir, 'ghost', 'project.json'))).toBe(false);
+  });
+});
+
+describe('ProjectStore.create — sandboxPath 租户边界 (#2326)', () => {
+  it('已认证身份默认落租户工作区根；显式指定根外路径被拒', () => {
+    const dataRoot = mkdtempSync(join(tmpdir(), 'project-store-scoped-'));
+    const prev = process.env.LIRI_DATA_DIR;
+    process.env.LIRI_DATA_DIR = dataRoot;
+    try {
+      const principal = {
+        tenantId: 'tenant-a',
+        userId: 'user-a',
+        roles: ['user'],
+      };
+      const scopedRoot = resolveScopedWorkspaceRoot(principal);
+      const store = new ProjectStore(dataRoot, new WorkItemStore(dataRoot));
+
+      const project = runWithPrincipal(principal, () =>
+        store.create({
+          workspaceId: 'default',
+          name: 'scoped-default',
+          delaySandbox: true,
+        })
+      );
+      expect(project.sandboxPath!.startsWith(scopedRoot)).toBe(true);
+
+      const outside = mkdtempSync(join(tmpdir(), 'project-store-outside-'));
+      try {
+        expect(() =>
+          runWithPrincipal(principal, () =>
+            store.create({
+              workspaceId: 'default',
+              name: 'scoped-outside',
+              sandboxPath: outside,
+              delaySandbox: true,
+            })
+          )
+        ).toThrow(/工作区根/);
+      } finally {
+        rmSync(outside, { force: true, recursive: true });
+      }
+    } finally {
+      if (prev === undefined) delete process.env.LIRI_DATA_DIR;
+      else process.env.LIRI_DATA_DIR = prev;
+      rmSync(dataRoot, { force: true, recursive: true });
+    }
   });
 });
 

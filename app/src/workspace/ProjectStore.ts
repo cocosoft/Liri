@@ -29,7 +29,12 @@ import type {
   WorkItemStatus,
 } from './types';
 import { WorkItemStore } from './WorkItemStore';
-import { isSafePathSegment, resolveDataDir } from '@openliri/infra/environment';
+import {
+  isPathWithin,
+  isSafePathSegment,
+  resolveDataDir,
+  resolveScopedWorkspaceRoot,
+} from '@openliri/infra/environment';
 // P2（2026-11-03）：项目工作区根的唯一解析入口（env > 用户设置 > 默认）
 import { resolveProjectWorkspaceRoot } from './projectWorkspaceRoot';
 import {
@@ -44,6 +49,7 @@ export type { RelocateProjectResult } from './projectStoreRelocation';
 import {
   canAccessOwnerKey,
   currentOwnerKey,
+  isLocalPrincipal,
 } from '@openliri/kernel/identity/requestScope';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
@@ -323,11 +329,14 @@ export class ProjectStore {
       const id = params.id ?? `proj_${Date.now()}_${randomIdSuffix(6)}`;
 
       // 解析 sandboxPath：用户指定 > 默认路径（`<项目工作区根>/<projectId>`）
-      // P1/P2（2026-11-03）：默认根由 `resolveProjectWorkspaceRoot()` 提供
-      //（`LIRI_PROJECTS_DIR` > 设置 `projectsDirectory` > `~/Documents/LiriProjects`）——
-      // 原先在此处硬编码 `~/Documents/LiriProjects`，属路径注册表之外的第二处事实源。
-      const sandboxPath =
-        params.sandboxPath ?? join(resolveProjectWorkspaceRoot(), id);
+      // 本地身份默认根由 `resolveProjectWorkspaceRoot()` 提供
+      //（`LIRI_PROJECTS_DIR` > 设置 `projectsDirectory` > `~/Documents/LiriProjects`）；
+      // 已认证身份必须落到 `resolveScopedWorkspaceRoot()`，不能落到进程级 Documents。
+      const local = isLocalPrincipal();
+      const defaultRoot = local
+        ? resolveProjectWorkspaceRoot()
+        : resolveScopedWorkspaceRoot();
+      const sandboxPath = params.sandboxPath ?? join(defaultRoot, id);
 
       // P0（2026-11-03，cwd 方案 §六.3）：sandboxPath **写入期校验** —— 元数据一旦
       // 指向不可用路径，工具链要到 spawn 期才炸（libuv 把 chdir 失败误报成 cmd.exe 缺失）。
@@ -336,6 +345,11 @@ export class ProjectStore {
       if (!isAbsolute(sandboxPath)) {
         throw new Error(
           `项目 sandboxPath 必须是绝对路径，收到: ${JSON.stringify(sandboxPath)}`
+        );
+      }
+      if (!local && !isPathWithin(defaultRoot, sandboxPath)) {
+        throw new Error(
+          `项目 sandboxPath 必须位于当前身份的工作区根内: ${defaultRoot}`
         );
       }
       if (existsSync(sandboxPath) && !statSync(sandboxPath).isDirectory()) {

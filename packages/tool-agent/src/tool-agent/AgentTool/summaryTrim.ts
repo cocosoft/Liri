@@ -61,13 +61,30 @@ export function trimSummaryWithFooter(
   maxChars: number,
   opts: { spillPath?: string } = {}
 ): TrimmedSummary {
-  const limit = Math.max(1, Math.floor(maxChars));
+  // #2385：NaN/非法预算回退有限默认值，避免 Math.max(1, NaN)=NaN 清空全文
+  const limit = Number.isFinite(maxChars)
+    ? Math.max(1, Math.floor(maxChars))
+    : 1000;
   if (text.length <= limit) {
     return { text, truncated: false, omittedChars: 0 };
   }
 
-  const headBudget = Math.floor(limit * SUMMARY_HEAD_RATIO);
-  const tailBudget = limit - headBudget;
+  const pointer = opts.spillPath ? `，全文见：${opts.spillPath}` : '';
+  const markerFor = (omitted: number): string =>
+    `\n\n… [已省略 ${omitted} 个字符${pointer}] …\n\n`;
+  // 预留最长 marker（omitted <= text.length），确保 head+marker+tail <= limit
+  const markerReserve = markerFor(text.length);
+  const contentBudget = limit - markerReserve.length;
+  if (contentBudget < 2) {
+    const fallback = text.slice(0, limit);
+    return {
+      text: fallback,
+      truncated: true,
+      omittedChars: text.length - fallback.length,
+    };
+  }
+  const headBudget = Math.floor(contentBudget * SUMMARY_HEAD_RATIO);
+  const tailBudget = contentBudget - headBudget;
 
   // head：切点向前回退到行边界（找不到则用原切点）
   let headEnd = headBudget;
@@ -99,8 +116,7 @@ export function trimSummaryWithFooter(
   const head = text.slice(0, headEnd);
   const tail = text.slice(tailStart);
   const omitted = text.length - head.length - tail.length;
-  const pointer = opts.spillPath ? `，全文见：${opts.spillPath}` : '';
-  const marker = `\n\n… [已省略 ${omitted} 个字符${pointer}] …\n\n`;
+  const marker = markerFor(omitted);
 
   return {
     text: head + marker + tail,

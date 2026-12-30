@@ -32,6 +32,10 @@ import {
 /** 从任务响应回填编辑表单（Phase 2-2） */
 function formFromTask(task: CronTask): CronFormState {
   const base = createEmptyCronForm();
+  // #2349：回填投递方式，避免编辑 origin 任务时被重置为 local
+  if (task.deliver === "origin" || task.deliver === "local") {
+    base.deliver = task.deliver;
+  }
   const schedule = task.schedule;
   const tz = schedule?.tz ?? base.timezone;
   let scheduleMode: CronFormState["scheduleMode"] = base.scheduleMode;

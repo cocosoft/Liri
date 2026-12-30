@@ -65,6 +65,53 @@ function isValidImagePath(filePath: string): boolean {
   return allowedRoots.some((root) => isPathWithin(root, resolved));
 }
 
+/** issue #2437：image 元素/src 统一白名单 + 常规文件 + 栅格格式校验 */
+function validateRasterImageSource(
+  src: unknown
+):
+  | { ok: true; path: string }
+  | { ok: false; message: string; failureKind?: ToolFailureKind } {
+  if (typeof src !== 'string' || src.length === 0) {
+    return {
+      ok: false,
+      message: 'image element requires a non-empty string src path',
+    };
+  }
+  if (!isValidImagePath(src)) {
+    return {
+      ok: false,
+      message:
+        'Access denied: image path is not in the allowed directories. Only paths under ~/.pyapp/, project directory, and temp are allowed.',
+      failureKind: 'workspace_escape',
+    };
+  }
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(src);
+  } catch {
+    return {
+      ok: false,
+      message: `Import source file not found or inaccessible: ${src}`,
+      failureKind: 'not_found',
+    };
+  }
+  if (!stat.isFile()) {
+    return {
+      ok: false,
+      message:
+        'Import source must be a regular raster image file (png/jpeg/webp); directories are not supported.',
+    };
+  }
+  const detected = new ImageFormatDetector().detectFormatFromFile(src);
+  if (!detected || !['png', 'jpeg', 'webp'].includes(detected.format)) {
+    return {
+      ok: false,
+      message: `Unsupported image format: only raster png/jpeg/webp can be used (detected: ${detected?.format ?? 'unknown'}); an SVG cannot be imported as an image element.`,
+    };
+  }
+  return { ok: true, path: src };
+}
+
 /** 支持的画布操作 */
 export interface CanvasOperation {
   action: 'create' | 'draw' | 'text' | 'clear' | 'export' | 'import';
@@ -348,6 +395,14 @@ export class CanvasTool extends BaseTool {
     if (!instance) return this.noInstanceError(input.canvasId);
 
     const elements = input.elements ?? [];
+    for (const elem of elements) {
+      if (elem?.type === 'image') {
+        const checked = validateRasterImageSource(elem.src);
+        if (!checked.ok) {
+          return canvasFailure(checked.message, checked.failureKind);
+        }
+      }
+    }
     const validElements = elements.filter(
       (e) =>
         e.type &&
@@ -387,6 +442,14 @@ export class CanvasTool extends BaseTool {
 
     // 从 elements 中提取 text 类型元素，其余作为普通图形添加
     const elements = input.elements ?? [];
+    for (const elem of elements) {
+      if (elem?.type === 'image') {
+        const checked = validateRasterImageSource(elem.src);
+        if (!checked.ok) {
+          return canvasFailure(checked.message, checked.failureKind);
+        }
+      }
+    }
     const textElements = elements.filter((e) => e.type === 'text');
     const nonTextElements = elements.filter((e) => e.type !== 'text');
 
@@ -440,6 +503,16 @@ export class CanvasTool extends BaseTool {
 
     const format = input.format ?? 'png';
     const quality = input.quality ?? 90;
+    // issue #2342：quality 进入渲染前校验
+    if (
+      input.quality !== undefined &&
+      (typeof input.quality !== 'number' ||
+        !Number.isInteger(input.quality) ||
+        input.quality < 1 ||
+        input.quality > 100)
+    ) {
+      return canvasFailure('quality must be an integer between 1 and 100');
+    }
 
     try {
       const buffer = await instance.export({
@@ -518,40 +591,18 @@ export class CanvasTool extends BaseTool {
       );
     }
 
-    // 路径白名单安全检查
-    if (!isValidImagePath(imgElem.src)) {
-      logger.warn('CanvasTool · 导入路径不在白名单中', { src: imgElem.src });
-      return canvasFailure(
-        `Access denied: image path is not in the allowed directories. Only paths under ~/.pyapp/, project directory, and temp are allowed.`,
-        // 越界写读属工作区边界类，便于熔断与审计区分
-        'workspace_escape'
-      );
+    // 路径白名单与栅格格式安全检查（issue #2437 统一 helper）
+    const checkedSource = validateRasterImageSource(imgElem.src);
+    if (!checkedSource.ok) {
+      if (checkedSource.failureKind === 'workspace_escape') {
+        logger.warn('CanvasTool · 导入路径不在白名单中', {
+          src: imgElem.src,
+        });
+      }
+      return canvasFailure(checkedSource.message, checkedSource.failureKind);
     }
 
     try {
-      // issue #2380：仅接受已存在常规文件且为 png/jpeg/webp 栅格图片
-      let stat: fs.Stats;
-      try {
-        stat = fs.statSync(imgElem.src);
-      } catch {
-        return canvasFailure(
-          `Import source file not found or inaccessible: ${imgElem.src}`,
-          'not_found'
-        );
-      }
-      if (!stat.isFile()) {
-        return canvasFailure(
-          'Import source must be a regular raster image file (png/jpeg/webp); directories are not supported.'
-        );
-      }
-      const detected = new ImageFormatDetector().detectFormatFromFile(
-        imgElem.src
-      );
-      if (!detected || !['png', 'jpeg', 'webp'].includes(detected.format)) {
-        return canvasFailure(
-          `Unsupported image format: only raster png/jpeg/webp can be imported (detected: ${detected?.format ?? 'unknown'}); an SVG cannot be imported as an image element.`
-        );
-      }
       // 读取图片尺寸
       const meta = await import('sharp').then((m) =>
         m.default(imgElem.src).metadata()

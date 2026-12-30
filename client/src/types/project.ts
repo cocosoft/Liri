@@ -66,6 +66,7 @@ export interface CronTask {
   scheduleMode?: ScheduleMode;
   scheduleDisplay?: string;
   silent?: boolean;
+  deliver?: "local" | "origin";
   lastRun?: number;
   nextRun?: number;
   lastDurationMs?: number;

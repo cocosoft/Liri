@@ -538,8 +538,27 @@ export class DeliveryQueue {
   }
 
   /** 启动自动重试处理 */
-  startAutoRetry(intervalMs: number = 5000): void {
-    if (this.processingTimer) return;
+  startAutoRetry(
+    intervalMsOrHandler:
+      | number
+      | ((entry: DeliveryQueueEntry) => Promise<boolean>) = 5000,
+    maybeIntervalMs: number = 5000
+  ): void {
+    const intervalMs =
+      typeof intervalMsOrHandler === 'number'
+        ? intervalMsOrHandler
+        : maybeIntervalMs;
+    const handler =
+      typeof intervalMsOrHandler === 'function'
+        ? intervalMsOrHandler
+        : undefined;
+    if (!handler) {
+      throw new Error(
+        'DeliveryQueue.startAutoRetry requires a delivery handler'
+      );
+    }
+    this.processingTimer?.stop();
+    this.processingTimer = null;
     this.processingTimer = new SafeInterval({
       name: 'tasks:cron:deliveryQueue:retry',
       // 重试队列是投递可靠性的存活来源，保留保活语义（不 unref）
@@ -547,7 +566,7 @@ export class DeliveryQueue {
       run: () => {
         // KB-CRON-DELIVERY-PN（2026-08-29）：processNext 的 getPending() 在 try 外，
         // SQLite 查询失败会 reject → 每 5s tick 产生 unhandled rejection
-        void this.processNext().catch((e) => {
+        void this.processNext(handler).catch((e) => {
           void handleError(e, {
             module: 'tasks:cron:deliveryQueue',
             action: 'processNext',
@@ -571,6 +590,10 @@ export class DeliveryQueue {
   async processNext(
     handler?: (entry: DeliveryQueueEntry) => Promise<boolean>
   ): Promise<number> {
+    if (typeof handler !== 'function') {
+      // issue #2274：无 handler 时不得把 pending 记录计为已处理（静默空转）
+      return 0;
+    }
     const pending = await this.getPending();
     if (pending.length === 0) return 0;
 

@@ -65,6 +65,9 @@ const logger = getLogger('ai:providers:balanceChecker');
  */
 const recurringWarned = new Map<string, RecurringWarnRecord>();
 
+/** issue #2618：SiliconFlow /user/info 已永久退役的 provider 进程内短路集合 */
+const retiredSiliconFlowProviders = new Set<string>();
+
 /** 懒加载标志（首次判定读盘一次；`resetRecurringWarnForTest` 置空 ⇒ 模拟「新进程」重读） */
 let warnStateLoaded: Promise<void> | null = null;
 
@@ -347,12 +350,28 @@ async function querySiliconFlow(
 ): Promise<BalanceResult> {
   const domain = isCn ? 'api.siliconflow.cn' : 'api.siliconflow.com';
   const provider = isCn ? 'siliconflow' : 'siliconflow-en';
+  const retiredError =
+    '硅基流动已下线余额查询接口 /user/info（官方 2026-08-14），官方暂未提供替代接口，余额暂不可查';
+  // issue #2618：接口已永久退役 ⇒ 进程内短路，不再周期性请求/刷 info 日志
+  if (retiredSiliconFlowProviders.has(provider)) {
+    return { success: false, provider, data: [], error: retiredError };
+  }
 
   try {
     const { status, body } = await httpGet(
       `https://${domain}/v1/user/info`,
       apiKey
     );
+
+    if (status === 410) {
+      retiredSiliconFlowProviders.add(provider);
+      if (await shouldWarnRecurring(`${provider}|retired`, 410)) {
+        logger.warning(
+          'SiliconFlow 余额接口 /user/info 返回 HTTP 410（接口已下线），停止后续轮询并返回明确错误'
+        );
+      }
+      return { success: false, provider, data: [], error: retiredError };
+    }
 
     if (status === 401 || status === 403) {
       return {
@@ -381,19 +400,14 @@ async function querySiliconFlow(
       apiCode === 20092 ||
       /deprecated|no longer available|停止服务|不再可用/i.test(apiMessage);
     if (isRetired) {
+      retiredSiliconFlowProviders.add(provider);
       // 持续性故障（接口已下线）⇒ **每个 provider 只记一次**（落盘 ⇒ 跨重启也不重复；见 `shouldWarnRecurring`）
       if (await shouldWarnRecurring(`${provider}|retired`, apiCode)) {
         logger.warning(
           `SiliconFlow 余额接口 /user/info 已被官方下线（code=${apiCode} msg=${apiMessage}），官方暂无替代接口，余额暂不可查（同状态后续不再重复告警）`
         );
       }
-      return {
-        success: false,
-        provider,
-        data: [],
-        error:
-          '硅基流动已下线余额查询接口 /user/info（官方 2026-08-14），官方暂未提供替代接口，余额暂不可查',
-      };
+      return { success: false, provider, data: [], error: retiredError };
     }
 
     // SiliconFlow 成功码: 20000 (文档) 或 0 / 200 (实际可能)
@@ -695,7 +709,14 @@ export async function checkBalance(
     };
   }
 
-  logger.info(`查询余额: provider=${provider}`);
+  const isRetiredSiliconFlow =
+    (provider === 'siliconflow' || provider === 'siliconflow-en') &&
+    retiredSiliconFlowProviders.has(provider);
+  if (isRetiredSiliconFlow) {
+    logger.debug(`查询余额: provider=${provider} 已退役，跳过网络请求`);
+  } else {
+    logger.info(`查询余额: provider=${provider}`);
+  }
 
   switch (provider) {
     case 'deepseek':

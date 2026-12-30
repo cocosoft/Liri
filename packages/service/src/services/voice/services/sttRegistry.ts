@@ -1500,6 +1500,7 @@ export class STTRegistry {
    * 执行一轮健康探测：检查所有已降级的提供者是否已恢复
    */
   private async performHealthCheck(): Promise<void> {
+    const recovered: string[] = [];
     for (const providerId of this.degradedProviderIds) {
       const provider = this.providers.get(providerId);
       if (!provider) {
@@ -1512,8 +1513,23 @@ export class STTRegistry {
       if (await provider.isAvailable()) {
         // 统一恢复：清除降级时间戳与失败计数，确保选路时 isProviderDegraded 不再跳过
         this.recordProviderSuccess(providerId);
-        // 恢复为默认提供者
-        this.defaultProviderId = providerId;
+        recovered.push(providerId);
+      }
+    }
+
+    // issue #2481：多 Provider 恢复不得按 Set 迭代顺序覆盖默认 Provider；
+    // 仅当原默认缺失/仍降级时才按故障转移链顺序选择恢复者。
+    if (recovered.length > 0) {
+      const currentDefault = this.defaultProviderId;
+      const defaultUsable =
+        currentDefault &&
+        this.providers.has(currentDefault) &&
+        !this.degradedProviderIds.has(currentDefault);
+      if (!defaultUsable) {
+        const chain = this.failoverConfig.chain;
+        const preferred =
+          chain.find((id) => recovered.includes(id)) ?? recovered[0];
+        if (preferred) this.defaultProviderId = preferred;
       }
     }
 

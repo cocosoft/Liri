@@ -364,26 +364,34 @@ function SessionHeader() {
     }
   };
 
-  const handleBlur = () => {
+  const handleBlur = async () => {
     // P1-2 修复：Escape 取消时跳过保存
     if (cancelledRef.current) {
       cancelledRef.current = false;
       setIsEditing(false);
       return;
     }
-    if (
-      editTitle.trim() &&
-      currentSession &&
-      editTitle !== currentSession.title
-    ) {
-      renameSession(currentSession.id, editTitle.trim());
-    }
+    const targetTitle = editTitle.trim();
+    const shouldRename =
+      targetTitle && currentSession && editTitle !== currentSession.title;
     setIsEditing(false);
+    if (shouldRename && currentSession) {
+      // issue #2442：等待重命名完成并显式反馈失败（与侧栏一致）
+      await renameSession(currentSession.id, targetTitle);
+      const renameError = useSessionStore.getState().error;
+      if (renameError) {
+        toastError(new Error(renameError.replace(/^Error:\s*/, "")));
+        handleClientError(new Error(renameError), {
+          module: "ui:session-header",
+          action: "renameSession",
+        });
+      }
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
-      handleBlur();
+      void handleBlur();
     } else if (e.key === "Escape") {
       // P1-2 修复：标记取消，防止 blur 覆盖
       cancelledRef.current = true;
@@ -391,11 +399,25 @@ function SessionHeader() {
     }
   };
 
-  const handleCopyId = () => {
-    if (currentSession) {
-      navigator.clipboard.writeText(currentSession.id);
+  const handleCopyId = async () => {
+    if (!currentSession) return;
+    try {
+      // issue #2443：等待剪贴板 Promise，失败不显示已复制
+      await navigator.clipboard.writeText(currentSession.id);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      toastError(
+        new Error(
+          err instanceof Error && err.message.trim()
+            ? err.message
+            : t("chat.toastCopyFailed"),
+        ),
+      );
+      handleClientError(err, {
+        module: "ui:session-header",
+        action: "copySessionId",
+      });
     }
   };
 
@@ -697,7 +719,7 @@ function SessionHeader() {
                 </button>
                 <button
                   onClick={() => {
-                    handleCopyId();
+                    void handleCopyId();
                     setMenuOpen(false);
                   }}
                   className="w-full px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"

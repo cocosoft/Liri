@@ -124,6 +124,10 @@ export interface SubAgentProgressEvent {
   turn?: number;
   /** 总轮次限制 */
   maxTurns?: number;
+  /** 工具调用是否成功（tool_result 事件） */
+  ok?: boolean;
+  /** 工具调用终态（与 TOOL_CALL_END 口径一致） */
+  status?: 'completed' | 'failed';
 }
 
 /**
@@ -476,11 +480,13 @@ export class SubAgentEngine {
           onProgress?.({
             agentId,
             type: 'tool_result',
-            message: `工具 ${name} 执行完成`,
+            message: ok ? `工具 ${name} 执行完成` : `工具 ${name} 执行失败`,
             toolUseId: id,
             toolName: name,
             turn: turn + 1,
             maxTurns,
+            ok,
+            status: ok ? 'completed' : 'failed',
           });
         },
         onProgressThinking: (turnNum, maxTurnsLimit) => {

@@ -155,6 +155,9 @@ export class VoiceInputTool implements Tool {
   /** 录音器已停止但仍有待 stop 识别/消费的缓冲音频（自然结束场景） */
   private hasPendingRecording: boolean = false;
   private audioChunks: Buffer[] = [];
+  /** #2489：录音结束（进程退出/onEnd）信号，stop 时等待尾部音频块到达 */
+  private recordingEnded: Promise<void> | null = null;
+  private resolveRecordingEnded: (() => void) | null = null;
   /** 已缓存录音字节数（用于录音大小上限） */
   private recordedBytes: number = 0;
   /** 录音是否因超过大小上限被截断 */
@@ -243,6 +246,9 @@ export class VoiceInputTool implements Tool {
       this.isActive = true;
       this.hasPendingRecording = false;
       this.audioChunks = [];
+      this.recordingEnded = new Promise<void>((resolve) => {
+        this.resolveRecordingEnded = resolve;
+      });
       this.recordedBytes = 0;
       this.recordingTruncated = false;
       this.activeLanguage = language;
@@ -263,6 +269,8 @@ export class VoiceInputTool implements Tool {
         },
         () => {
           this.isActive = false;
+          this.resolveRecordingEnded?.();
+          this.resolveRecordingEnded = null;
         }
       );
 
@@ -342,9 +350,24 @@ export class VoiceInputTool implements Tool {
         };
       }
 
+      const endedPromise = this.recordingEnded;
       if (this.isActive) {
         voiceService.stopRecording();
         this.isActive = false;
+      }
+      // #2489：等待录音器真正结束（onEnd/进程退出）再拼接，避免丢弃尾部音频块
+      if (endedPromise) {
+        let settleTimer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            endedPromise,
+            new Promise<void>((resolve) => {
+              settleTimer = setTimeout(resolve, 1000);
+            }),
+          ]);
+        } finally {
+          if (settleTimer) clearTimeout(settleTimer);
+        }
       }
 
       const audioData = Buffer.concat(this.audioChunks);

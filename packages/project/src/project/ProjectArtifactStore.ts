@@ -13,9 +13,15 @@ import {
   writeFileSync,
 } from 'fs';
 import { join } from 'path';
+import { isSafePathSegment } from '@openliri/infra/environment';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
-import { handleError } from '@openliri/infra/error';
+import {
+  AppError,
+  ErrorCategory,
+  ErrorSeverity,
+  handleError,
+} from '@openliri/infra/error';
 
 const logger = getLogger('project:ArtifactStore');
 
@@ -83,11 +89,28 @@ export interface ProjectArtifact {
 export class ProjectArtifactStore {
   constructor(private storeDir: string) {}
 
+  /**
+   * P0（issue #2596）：`projectId` 直接参与 `join(storeDir, projectId, …)` ⇒ 必须是**单一安全
+   * 路径段**（非空、无 `..`、无分隔符、无盘符），否则可越出数据目录读写 `artifacts.json`。
+   */
+  private assertProjectId(projectId: string): void {
+    if (!isSafePathSegment(projectId)) {
+      throw new AppError(
+        `projectId 非法（必须是单一安全路径段）：${projectId}`,
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'PROJECT_ARTIFACT_INVALID_PROJECT_ID'
+      );
+    }
+  }
+
   private getPath(projectId: string): string {
+    this.assertProjectId(projectId);
     return join(this.storeDir, projectId, 'artifacts.json');
   }
 
   private ensureDir(projectId: string): void {
+    this.assertProjectId(projectId);
     const dir = join(this.storeDir, projectId);
     if (!existsSync(dir)) {
       mkdirSync(dir, { recursive: true });

@@ -67,7 +67,8 @@ export function resolveTaorConfig(
     verifierModel: config.verifierModel ?? null,
     enableAutoVerify: config.enableAutoVerify ?? false,
     autoVerifyMaxRetries: config.autoVerifyMaxRetries ?? 3,
-    autoVerifyTimeoutMs: config.autoVerifyTimeoutMs ?? 15000,
+    // #2466：默认超时覆盖 verifyProject 内部 90s 预算（30s+60s）
+autoVerifyTimeoutMs: config.autoVerifyTimeoutMs ?? 120000,
     steeringMessages: config.steeringMessages ?? [],
   };
 }

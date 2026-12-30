@@ -20,10 +20,18 @@ import {
   readdirSync,
   unlinkSync,
 } from 'fs';
-import { resolveDataSubDir } from '@openliri/infra/environment';
+import {
+  isSafePathSegment,
+  resolveDataSubDir,
+} from '@openliri/infra/environment';
 import { getLogger, getOTelTracing } from '@openliri/infra/monitoring';
 import { SpanStatusCode } from '@opentelemetry/api';
-import { handleError } from '@openliri/infra/error';
+import {
+  AppError,
+  ErrorCategory,
+  ErrorSeverity,
+  handleError,
+} from '@openliri/infra/error';
 
 const logger = getLogger('project:HistoryStore');
 
@@ -100,6 +108,15 @@ export class ProjectHistoryStore {
   private projectId: string;
 
   constructor(projectId: string) {
+    // P0（issue #2596）：projectId 直接参与 `join(historyRoot, projectId, …)` ⇒ 必须是单一安全路径段
+    if (!isSafePathSegment(projectId)) {
+      throw new AppError(
+        `projectId 非法（必须是单一安全路径段）：${projectId}`,
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'PROJECT_HISTORY_INVALID_PROJECT_ID'
+      );
+    }
     this.projectId = projectId;
   }
 

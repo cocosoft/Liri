@@ -21,6 +21,25 @@
 
 import type { FeatureModule } from "@/stores/root-store/types";
 
+/** T7：运行期安装的扩展模块（与内置模块分离，卸载即移除） */
+const extensionModules = new Map<string, FeatureModule>();
+
+export function registerExtensionModule(module: FeatureModule): void {
+  if (!module.id?.trim()) throw new Error("extension module id is required");
+  if (BUILTIN_MODULES.some((m) => m.id === module.id)) {
+    throw new Error(`extension module conflicts with builtin module: ${module.id}`);
+  }
+  extensionModules.set(module.id, module);
+}
+
+export function unregisterExtensionModule(id: string): boolean {
+  return extensionModules.delete(id);
+}
+
+export function getAllModuleDefinitions(): FeatureModule[] {
+  return [...BUILTIN_MODULES, ...extensionModules.values()];
+}
+
 export const BUILTIN_MODULES: FeatureModule[] = [
   {
     id: "chat",

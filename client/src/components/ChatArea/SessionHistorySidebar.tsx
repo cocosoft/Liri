@@ -1935,6 +1935,7 @@ function SessionHistorySidebar({
             return target ? isAbnormalSession(target) : false;
           })()}
           onRecoverStale={(sessionId) => void handleRecoverStale(sessionId)}
+          onClose={() => setContextMenu(null)}
         />
       )}
 

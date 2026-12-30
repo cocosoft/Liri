@@ -1613,7 +1613,9 @@ export class AgentTool implements Tool {
       if (!descriptor.ok) {
         // fail-closed（O11-1）：显式拒绝；**同时结算台账**，否则该条目会以
         // 'running' 永久占用并发槽位（与并发上限判定同源）
-        await this.agentLedgerLifecycle.settleRun(agentId, 'failed');
+        await this.agentLedgerLifecycle.settleRun(agentId, 'failed', {
+          error: descriptor.error,
+        });
         return this.agentLedgerLifecycle.failureResult(
           descriptor.error,
           agentId
@@ -1634,11 +1636,11 @@ export class AgentTool implements Tool {
         Array.isArray(effectiveAllowedTools) &&
         effectiveAllowedTools.length === 0
       ) {
-        await this.agentLedgerLifecycle.settleRun(agentId, 'failed');
-        return this.agentLedgerLifecycle.failureResult(
-          `子代理角色 ${agentInput.subagent_type ?? effectiveType} 的路由预设工具白名单与角色白名单无交集（fail-closed）`,
-          agentId
-        );
+        const failMessage = `子代理角色 ${agentInput.subagent_type ?? effectiveType} 的路由预设工具白名单与角色白名单无交集（fail-closed）`;
+        await this.agentLedgerLifecycle.settleRun(agentId, 'failed', {
+          error: failMessage,
+        });
+        return this.agentLedgerLifecycle.failureResult(failMessage, agentId);
       }
       // P36 fail-closed：请求越出角色白名单 ⇒ 明确报错（不静默取交集，见 routerRole.ts）
       const roleViolation = describeRoleToolViolation(
@@ -1649,7 +1651,9 @@ export class AgentTool implements Tool {
           : undefined
       );
       if (roleViolation) {
-        await this.agentLedgerLifecycle.settleRun(agentId, 'failed');
+        await this.agentLedgerLifecycle.settleRun(agentId, 'failed', {
+          error: roleViolation,
+        });
         return this.agentLedgerLifecycle.failureResult(roleViolation, agentId);
       }
       systemPrompt = routePreset
@@ -1714,17 +1718,9 @@ export class AgentTool implements Tool {
         context
       );
 
-      // O5 seam `executeLifecycle`：teammate 绑定（含 isSimpleTaskNow 判定）
-      const { teammateHandleId, mailbox, isSimpleTaskNow } =
-        await this.agentTeammateIsolation.bindTeammate({
-          agentInput,
-          agentId,
-          systemPrompt,
-          isFork,
-        });
-      this.activeMailboxes.set(agentId, mailbox);
-
       // O5 seam `executeLifecycle`：隔离与 fork 提示词组装。
+      // issue #2583：先完成 fork/worktree 提示词组装，再注册 teammate，
+      // 确保 teammate 保存的 systemPrompt 与实际执行提示词一致。
       // **陷阱处置**：两者均**就地改写** `systemPrompt`（逐段 `+=`）与 `agentInput.prompt`
       // ⇒ 前者必须以**返回值回写**，后者靠传入同一对象引用自然生效（与原实现等价）。
       const isolationApplied =
@@ -1739,6 +1735,16 @@ export class AgentTool implements Tool {
       systemPrompt = isolationApplied.systemPrompt;
       worktreeGit = isolationApplied.worktreeGit;
       worktreeContext = isolationApplied.worktreeContext;
+
+      // O5 seam `executeLifecycle`：teammate 绑定（含 isSimpleTaskNow 判定）
+      const { teammateHandleId, mailbox, isSimpleTaskNow } =
+        await this.agentTeammateIsolation.bindTeammate({
+          agentInput,
+          agentId,
+          systemPrompt,
+          isFork,
+        });
+      this.activeMailboxes.set(agentId, mailbox);
 
       // O5 seam `executeDispatch`：后台路径（run_in_background）
       if (isBackground) {
@@ -1765,7 +1771,9 @@ export class AgentTool implements Tool {
           // 的结算点永不执行，而 `finally` 的释放被 `isBackground` 守卫跳过
           // （见 :1860 注释）⇒ 条目永久 `running`、并发槽位泄漏。
           // `settleRun` 落终态即释放槽位；重复结算为幂等 no-op（claim 闸门）。
-          await this.agentLedgerLifecycle.settleRun(agentId, 'failed');
+          await this.agentLedgerLifecycle.settleRun(agentId, 'failed', {
+            error: err instanceof Error ? err.message : String(err),
+          });
           throw err;
         }
       }
@@ -1792,12 +1800,13 @@ export class AgentTool implements Tool {
       });
     } catch (error) {
       this.activeMailboxes.delete(agentId);
-      await this.agentLedgerLifecycle.settleRun(agentId, 'failed');
-      // 设计二：失败路径同样清理 teammate（防泄漏）
-      await this.agentTeammateIsolation.unregisterTeammate(agentId);
-
       const errorMessage =
         error instanceof Error ? error.message : String(error);
+      await this.agentLedgerLifecycle.settleRun(agentId, 'failed', {
+        error: errorMessage,
+      });
+      // 设计二：失败路径同样清理 teammate（防泄漏）
+      await this.agentTeammateIsolation.unregisterTeammate(agentId);
 
       handleError(error, {
         module: 'tools:agentTool',
@@ -1879,7 +1888,9 @@ export class AgentTool implements Tool {
     const { agentId, effectiveType, agentInput, context, startTime } = params;
     if (!this.config.allowBackground) {
       logger.warning('Background execution disabled', { agentId });
-      await this.agentLedgerLifecycle.settleRun(agentId, 'failed');
+      await this.agentLedgerLifecycle.settleRun(agentId, 'failed', {
+        error: 'Background execution is disabled',
+      });
       return this.agentLedgerLifecycle.failureResult(
         'Background execution is disabled',
         agentId
@@ -1939,7 +1950,9 @@ export class AgentTool implements Tool {
           completedAt: Date.now(),
           durationMs: Date.now() - bgInfo.createdAt,
         });
-        await this.agentLedgerLifecycle.settleRun(agentId, 'failed');
+        await this.agentLedgerLifecycle.settleRun(agentId, 'failed', {
+          error: error instanceof Error ? error.message : String(error),
+        });
         logger.info('Background swarm failed', { agentId, taskId });
       });
 
@@ -2009,7 +2022,9 @@ export class AgentTool implements Tool {
       // 泄漏修复（2026-08-27）：该分支 return 前清理已注册的 teammate
       await this.agentTeammateIsolation.unregisterTeammate(agentId);
       // 台账泄漏修复（B3）：早期返回必须落终态，否则条目以 'running' 永久占用并发槽位
-      await this.agentLedgerLifecycle.settleRun(agentId, 'failed');
+      await this.agentLedgerLifecycle.settleRun(agentId, 'failed', {
+        error: 'Background execution is disabled',
+      });
       return this.agentLedgerLifecycle.failureResult(
         'Background execution is disabled',
         agentId
@@ -2072,7 +2087,10 @@ export class AgentTool implements Tool {
         this.activeMailboxes.delete(agentId);
         await this.agentLedgerLifecycle.settleRun(
           agentId,
-          taskCompleted ? 'completed' : 'failed'
+          taskCompleted ? 'completed' : 'failed',
+          taskCompleted
+            ? {}
+            : { error: runResult.error || 'Agent execution stopped' }
         );
         // 设计二：后台任务完成时才清理 teammate（保留整个后台窗口期的可寻址性）
         await this.agentTeammateIsolation.unregisterTeammate(agentId);
@@ -2092,7 +2110,9 @@ export class AgentTool implements Tool {
           durationMs: Date.now() - bgInfo.createdAt,
         });
         this.activeMailboxes.delete(agentId);
-        await this.agentLedgerLifecycle.settleRun(agentId, 'failed');
+        await this.agentLedgerLifecycle.settleRun(agentId, 'failed', {
+          error: error instanceof Error ? error.message : String(error),
+        });
         // 设计二：失败也清理 teammate
         await this.agentTeammateIsolation.unregisterTeammate(agentId);
         // B1/O1-3 / M-5：失败同属结算 ⇒ 通知同样由 `settleRun()` 统一发出
@@ -2239,6 +2259,7 @@ export class AgentTool implements Tool {
       agentId,
       result.completed ? 'completed' : 'failed',
       {
+        ...(result.error ? { error: result.error } : {}),
         ...(result.attribution ? { attribution: result.attribution } : {}),
       }
     );

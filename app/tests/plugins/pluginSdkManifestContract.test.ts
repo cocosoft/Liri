@@ -111,4 +111,26 @@ describe('plugin-sdk 清单契约（loadPluginManifest）', () => {
     expect(r.validation.valid).toBe(true);
     expect(r.manifest?.id).toBe('demo.plugin');
   });
+
+  test('plugin.yaml 列表只写所属字段，不污染 id/name（issue #2285）', () => {
+    const yaml = [
+      'id: demo.plugin',
+      'name: Demo',
+      'version: 1.0.0',
+      'description: demo plugin',
+      'author: tester',
+      'type: tool',
+      'main: index.js',
+      'tags:',
+      '  - official',
+      '  - tools',
+    ].join('\n');
+    const dir = makePluginDir('plugin.yaml', yaml);
+    const r = loadPluginManifest(dir);
+    expect(r.validation.valid).toBe(true);
+    expect(r.manifest?.id).toBe('demo.plugin');
+    expect(r.manifest?.name).toBe('Demo');
+    const manifest = r.manifest as unknown as Record<string, unknown>;
+    expect(manifest['tags']).toEqual(['official', 'tools']);
+  });
 });

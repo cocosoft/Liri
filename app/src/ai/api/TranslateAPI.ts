@@ -30,6 +30,71 @@ import { LOCAL_REQUEST_BASE_URL } from '@openliri/kernel';
 import { handleError, AppError } from '@openliri/infra/error';
 import { parseBody, sendJson, sendError } from './utils.js';
 
+/** issue #2239：翻译业务错误 → HTTP 状态/机器码映射（与媒体字幕翻译口径一致） */
+function mapTranslateError(
+  err: unknown,
+  fallback: string
+): {
+  status: number;
+  code: string;
+  message: string;
+  details?: Record<string, unknown>;
+} {
+  const code =
+    (err instanceof AppError
+      ? (err as AppError & { code?: string }).code
+      : (err as { code?: string } | null)?.code) ?? 'TRANSLATION_FAILED';
+  const message = err instanceof Error && err.message ? err.message : fallback;
+  const context = (err as { context?: Record<string, unknown> } | null)
+    ?.context;
+  if (code === 'DAILY_BUDGET_EXCEEDED') {
+    return {
+      status: 429,
+      code,
+      message,
+      ...(context ? { details: context } : {}),
+    };
+  }
+  if (code === 'TRANSLATION_NO_MODEL' || code === 'TRANSLATION_NO_PROVIDER') {
+    return { status: 503, code, message };
+  }
+  if (
+    code === 'TRANSLATION_PROVIDER_ERROR' ||
+    code === 'TRANSLATION_REFUSED' ||
+    code === 'TRANSLATION_EMPTY'
+  ) {
+    return { status: 502, code, message };
+  }
+  const category = String(
+    (err as { category?: unknown } | null)?.category ?? ''
+  ).toLowerCase();
+  if (
+    category.includes('valid') ||
+    /INVALID|VALIDATION|BAD_REQUEST/.test(code)
+  ) {
+    return { status: 400, code, message };
+  }
+  return { status: 500, code, message };
+}
+
+function sendTranslateError(
+  res: http.ServerResponse,
+  err: unknown,
+  fallback: string
+): void {
+  const mapped = mapTranslateError(err, fallback);
+  res.writeHead(mapped.status, { 'Content-Type': 'application/json' });
+  res.end(
+    JSON.stringify({
+      error: {
+        code: mapped.code,
+        message: mapped.message,
+        ...(mapped.details ? { details: mapped.details } : {}),
+      },
+    })
+  );
+}
+
 function validateTranslateLanguages(body: {
   sourceLang?: unknown;
   targetLang?: unknown;
@@ -95,11 +160,7 @@ export async function handleTranslateAlternatives(
       module: 'ai:translation',
       action: 'alternatives',
     });
-    const message =
-      err instanceof AppError
-        ? (err as AppError).message
-        : `备选翻译查询失败: ${(err as Error).message}`;
-    sendError(res, message, 500);
+    sendTranslateError(res, err, '备选翻译查询失败');
   }
 }
 
@@ -146,11 +207,7 @@ export async function handleTranslate(
       module: 'ai:translation',
       action: 'translate',
     });
-    const message =
-      err instanceof AppError
-        ? (err as AppError).message
-        : `翻译失败: ${(err as Error).message}`;
-    sendError(res, message, 500);
+    sendTranslateError(res, err, '翻译失败');
   }
 }
 
@@ -379,17 +436,18 @@ export async function handleTranslateStream(
 
     res.end();
   } catch (err) {
-    await handleError(err, {
-      module: 'ai:translation',
-      action: 'stream',
-    });
+    if (!(err instanceof AppError && err.category === 'validation')) {
+      await handleError(err, {
+        module: 'ai:translation',
+        action: 'stream',
+      });
+    }
+    const mapped = mapTranslateError(err, '流式翻译失败');
     const message =
-      err instanceof AppError
-        ? (err as AppError).message
-        : `流式翻译失败: ${(err as Error).message}`;
+      err instanceof Error && err.message ? err.message : '流式翻译失败';
     // 如果响应头还没发送，发送错误 JSON
     if (!res.headersSent) {
-      sendError(res, message, 500);
+      sendTranslateError(res, err, '流式翻译失败');
     } else {
       // 响应头已发送：补发 SSE error 帧，避免客户端把异常中断当成正常结束
       try {
@@ -398,7 +456,9 @@ export async function handleTranslateStream(
           typeof res.write === 'function' &&
           !res.writableEnded
         ) {
-          res.write(`data: ${JSON.stringify({ type: 'error', message })}\n\n`);
+          res.write(
+            `data: ${JSON.stringify({ type: 'error', code: mapped.code, message })}\n\n`
+          );
         }
       } catch {
         // 写 error 帧失败时仍结束响应

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useVoiceStore } from "../../stores/voiceStore";
 import type { VoiceProvider } from "../../services/voiceService";
@@ -23,7 +23,7 @@ const STT_PROVIDER_LABEL_KEYS: Record<string, string> = {
   sensevoice: "settings.sttSenseVoice",
 };
 
-const DEFAULT_TRIGGERS = ["小鸟小鸟", "Hi Liri"];
+const DEFAULT_TRIGGERS = ["小鸟小鸟", "Hi Liri", "pyapp"];
 
 /** 唤醒词状态机：idle → listening → triggered → recording → idle */
 type WakeWordStatus = "idle" | "listening" | "triggered" | "recording";
@@ -69,6 +69,7 @@ function VoiceSettings({ isDark }: VoiceSettingsProps) {
     isProcessing,
   );
   const [localConfig, setLocalConfig] = useState(settings?.config);
+  const localConfigInitializedRef = useRef(false);
   const [newTrigger, setNewTrigger] = useState("");
 
   /** STT 引擎列表（从后端动态加载） */
@@ -89,12 +90,13 @@ function VoiceSettings({ isDark }: VoiceSettingsProps) {
     setNewTrigger("");
   }, [newTrigger, wakeWordTriggers, setWakeWordTriggers]);
 
-  /** 初始化默认唤醒词列表 */
+  // issue #2210：仅当后端未返回任何触发词时初始化默认值，不再在用户清空后自动回填持久化
   useEffect(() => {
-    if (wakeWordTriggers.length === 0) {
+    if (!settings) return;
+    if (wakeWordTriggers.length === 0 && !settings.wakeWords) {
       setWakeWordTriggers(DEFAULT_TRIGGERS);
     }
-  }, [wakeWordTriggers.length, setWakeWordTriggers]);
+  }, [settings, wakeWordTriggers.length, setWakeWordTriggers]);
 
   useEffect(() => {
     if (!settings) {
@@ -113,7 +115,9 @@ function VoiceSettings({ isDark }: VoiceSettingsProps) {
   }, []);
 
   useEffect(() => {
-    if (settings?.config) {
+    // issue #2213：只在首次加载时同步表单，唤醒词等 settings 更新不得覆盖未保存编辑
+    if (settings?.config && !localConfigInitializedRef.current) {
+      localConfigInitializedRef.current = true;
       setLocalConfig(settings.config);
     }
   }, [settings]);

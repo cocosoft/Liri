@@ -1169,12 +1169,15 @@ export const createSessionSlice: StateCreator<
         });
 
         // 同步到 SessionHub：注入 moduleType + projectId（从 moduleContext 读取）
-        get().createSession(
-          ctx.moduleType,
-          title,
-          sessionWithTasks.id,
-          sessionWithTasks.workspaceId ?? "",
-        );
+        // #2722：临时对话只存 currentTempSession，不写入 root sessions/历史列表
+        if (!opts?.temporary) {
+          get().createSession(
+            ctx.moduleType,
+            title,
+            sessionWithTasks.id,
+            sessionWithTasks.workspaceId ?? "",
+          );
+        }
 
         logger.info("createChatSession:✅完成", {
           seq,

@@ -16,8 +16,8 @@ describe('skill(op=list) 元数据', () => {
       name: 'x',
       description: 'd',
     } as never);
-    expect(entry).toEqual({ name: 'x', description: 'd' });
-    expect(entry).not.toHaveProperty('whenToUse');
+    // #2668：缺失 whenToUse 时回落 description（便于列表路由）
+    expect(entry).toEqual({ name: 'x', description: 'd', whenToUse: 'd' });
     expect(entry).not.toHaveProperty('allowedTools');
   });
 

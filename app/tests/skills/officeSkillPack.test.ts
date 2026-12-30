@@ -10,9 +10,11 @@
 import { describe, expect, it } from 'bun:test';
 
 import { BundledSkillLoader } from '@modules/skills/loaders/sources/BundledSkillLoader';
-import { TOOL_NAME_CONSTANTS } from '../../src/tools/toolNameConstants';
+import { TOOL_CATEGORIES } from '../../src/tools/toolCategories';
 
-const REAL_TOOLS = new Set<string>(Object.values(TOOL_NAME_CONSTANTS));
+// 内置 + 运行期（office:edit / doc_inspect / document_render / media_pdf_extract 等）
+// 均登记在 TOOL_CATEGORIES（生成物 ∪ RUNTIME_TOOL_CATEGORIES）
+const REAL_TOOLS = new Set<string>(Object.keys(TOOL_CATEGORIES));
 
 const OFFICE_SKILLS = [
   'doc-workflow',

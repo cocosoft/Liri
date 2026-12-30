@@ -84,12 +84,12 @@ describe('toolCategories — P0 工具可见性回归', () => {
     expect(getToolCategory('skill')).toBe('search');
   });
 
-  test('default / chat 只披露白名单 12 个（AC-16）', () => {
+  test('default / chat 只披露白名单（T5 起含 skill）', () => {
     const defs = CORE_TOOLS.map((name) => ({ name }));
     for (const taskType of ['default', 'chat', undefined]) {
       const kept = filterToolsByTask(defs, taskType).map((t) => t.name);
-      // 12 个里只有 tool_search / web_fetch 在 CORE_TOOLS 内 ⇒ 其余（knowledge/skill*）被收窄
-      expect(kept.sort()).toEqual(['tool_search', 'web_fetch']);
+      // T5：skill 已纳入默认披露面；其余（knowledge/skill_view 旧名）仍被收窄
+      expect(kept.sort()).toEqual(['skill', 'tool_search', 'web_fetch']);
     }
     // 收窄 ≠ 删除：显式声明类别（等价于 profile / 带图等能力追加）即可放开
     const widened = filterToolsByTask(
@@ -101,8 +101,8 @@ describe('toolCategories — P0 工具可见性回归', () => {
     expect(widened.sort()).toEqual(['knowledge_save', 'skill']);
   });
 
-  test('白名单自洽：15 个名字都已登记类别（拼错/改名 ⇒ 默认面对模型为空）', () => {
-    expect(DEFAULT_DISCLOSURE_TOOLS.size).toBe(15);
+  test('白名单自洽：16 个名字都已登记类别（拼错/改名 ⇒ 默认面对模型为空）', () => {
+    expect(DEFAULT_DISCLOSURE_TOOLS.size).toBe(16);
     expect(DEFAULT_DISCLOSURE_TOOLS.has('glob')).toBe(true);
     for (const name of DEFAULT_DISCLOSURE_TOOLS) {
       expect(getToolCategory(name)).not.toBe('misc');
@@ -466,10 +466,10 @@ describe('默认披露面 — 平台专属项（方案 §6.4，2026-11-07）', (
     expect(isInDefaultDisclosure('tool_search', 'linux')).toBe(true);
   });
 
-  test('平台专属项不进静态 15 项白名单（非 Windows 面预算不变）', () => {
+  test('平台专属项不进静态 16 项白名单（非 Windows 面预算不变）', () => {
     // 静态集合是跨平台基线；powershell 由 PLATFORM_DISCLOSURE_TOOLS 按平台叠加
     expect(DEFAULT_DISCLOSURE_TOOLS.has('powershell')).toBe(false);
-    expect(DEFAULT_DISCLOSURE_TOOLS.size).toBe(15);
+    expect(DEFAULT_DISCLOSURE_TOOLS.size).toBe(16);
     expect(PLATFORM_DISCLOSURE_TOOLS.has('powershell')).toBe(
       process.platform === 'win32'
     );

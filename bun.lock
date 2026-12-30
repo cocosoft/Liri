@@ -161,6 +161,16 @@
         "js-yaml": "^4.2.0",
       },
     },
+    "packages/mail-calendar-mcp": {
+      "name": "@openliri/mail-calendar-mcp",
+      "version": "0.1.0",
+      "bin": {
+        "mail-calendar-mcp": "./src/server.ts",
+      },
+      "dependencies": {
+        "@modelcontextprotocol/sdk": "^1.29.0",
+      },
+    },
     "packages/mcp": {
       "name": "@openliri/mcp",
       "version": "0.1.0",
@@ -688,6 +698,8 @@
     "@openliri/kernel": ["@openliri/kernel@workspace:packages/kernel"],
 
     "@openliri/knowledge": ["@openliri/knowledge@workspace:packages/knowledge"],
+
+    "@openliri/mail-calendar-mcp": ["@openliri/mail-calendar-mcp@workspace:packages/mail-calendar-mcp"],
 
     "@openliri/mcp": ["@openliri/mcp@workspace:packages/mcp"],
 

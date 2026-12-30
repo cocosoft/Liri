@@ -206,15 +206,24 @@ export class WindowsComputerUseAdapter implements ComputerUseAdapter {
     width: number;
     height: number;
     scaleFactor: number;
+    x: number;
+    y: number;
   }> {
+    // #2619：返回主屏宽高与原点；getMousePos/点击坐标为跨屏全局绝对坐标
     const script = `
       Add-Type -AssemblyName System.Windows.Forms
       $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-      "$($bounds.Width),$($bounds.Height),1"
+      "$($bounds.Width),$($bounds.Height),1,$($bounds.X),$($bounds.Y)"
     `;
     const { stdout } = await this.runPowerShell(script);
-    const [w, h, s] = stdout.trim().split(',').map(Number);
-    return { width: w, height: h, scaleFactor: s || 1 };
+    const [w, h, s, x = 0, y = 0] = stdout.trim().split(',').map(Number);
+    return {
+      width: w,
+      height: h,
+      scaleFactor: s || 1,
+      x: Number.isFinite(x) ? x : 0,
+      y: Number.isFinite(y) ? y : 0,
+    };
   }
 
   /**

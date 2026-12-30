@@ -76,15 +76,28 @@ export const officeService = {
   getMailConfig: () =>
     http.get<
       ApiEnvelope<{
-        accounts: Array<{ provider: string; user: string; authMethod: string }>;
+        accounts: Array<{
+          id?: string;
+          provider: string;
+          user: string;
+          authMethod: string;
+          smtpHost?: string;
+          smtpPort?: number;
+          imapHost?: string;
+          imapPort?: number;
+        }>;
       }>
     >(ENDPOINTS.mail.config),
 
   saveMailConfig: (p: MailConfigPayload) =>
     http.post<ApiEnvelope<{ accountCount: number }>>(ENDPOINTS.mail.config, p),
 
-  deleteMailConfig: () =>
-    http.delete<ApiEnvelope<unknown>>(ENDPOINTS.mail.config),
+  deleteMailConfig: (accountId?: string) =>
+    http.delete<ApiEnvelope<unknown>>(
+      accountId
+        ? `${ENDPOINTS.mail.config}?accountId=${encodeURIComponent(accountId)}`
+        : ENDPOINTS.mail.config,
+    ),
 
   sendMail: (p: {
     to: string;

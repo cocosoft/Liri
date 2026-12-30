@@ -199,16 +199,24 @@ export async function handleMailConfigRead(
  * 清除邮箱配置
  */
 export async function handleMailConfigDelete(
-  _req: http.IncomingMessage,
+  req: http.IncomingMessage,
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    const url = new URL(req.url!, `http://${req.headers.host}`);
+    const accountId = url.searchParams.get('accountId') || undefined;
     const { deleteMailConfig } =
       await import('@openliri/office/mail/api/mailApiService');
-    await deleteMailConfig();
+    const result = await deleteMailConfig(accountId);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 200, message: '邮箱配置已清除' }));
+    res.end(
+      JSON.stringify({
+        code: 200,
+        message: accountId ? '邮箱账户已删除' : '邮箱配置已清除',
+        data: result,
+      })
+    );
   } catch (err) {
     await handleError(err, {
       module: 'mail:api',

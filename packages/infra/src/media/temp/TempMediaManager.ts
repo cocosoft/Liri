@@ -110,14 +110,25 @@ export class TempMediaManager {
       }
 
       if (files.length - deleted > this.config.maxFiles) {
-        const remaining = fs
-          .readdirSync(this.config.baseDir)
-          .map((f) => ({
-            name: f,
-            path: path.join(this.config.baseDir, f),
-            mtime: fs.statSync(path.join(this.config.baseDir, f)).mtimeMs,
-          }))
-          .sort((a, b) => a.mtime - b.mtime);
+        // #2392：逐文件容错（文件在 readdir 与 stat 间消失不应中止整轮清理）
+        const remaining: Array<{ name: string; path: string; mtime: number }> =
+          [];
+        for (const f of fs.readdirSync(this.config.baseDir)) {
+          const fullPath = path.join(this.config.baseDir, f);
+          try {
+            remaining.push({
+              name: f,
+              path: fullPath,
+              mtime: fs.statSync(fullPath).mtimeMs,
+            });
+          } catch (err) {
+            void handleError(err, {
+              module: 'media:temp',
+              action: 'cleanup_stat_skipped',
+            });
+          }
+        }
+        remaining.sort((a, b) => a.mtime - b.mtime);
 
         const toDelete = remaining.slice(
           0,

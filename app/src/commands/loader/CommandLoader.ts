@@ -51,6 +51,9 @@ export class BuiltinCommandLoader implements CommandLoader {
    * 注册所有内置命令为懒加载代理
    */
   async loadBuiltInCommands(): Promise<LoadResult> {
+    // issue #2541：每次加载按本次结果重建状态，避免历史错误/旧实例残留
+    this.loadedCommands.clear();
+    this.loadErrors.clear();
     this.moduleEntries = [
       { path: '../builtin/help/index.js', name: 'help' },
       { path: '../builtin/command-registry.js', name: 'onboard' },
@@ -367,9 +370,11 @@ export class BuiltinCommandLoader implements CommandLoader {
 
         commands.push(lazyCmd);
         this.loadedCommands.set(entry.name, lazyCmd);
+        this.loadErrors.delete(entry.name);
       } catch (error) {
         const errorMsg = error instanceof Error ? error.message : String(error);
         errors.push({ name: entry.name, error: errorMsg });
+        this.loadedCommands.delete(entry.name);
         this.loadErrors.set(entry.name, errorMsg);
       }
     }

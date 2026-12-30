@@ -77,6 +77,11 @@ function executableOf(template: WorkflowTemplate): boolean {
   return templateToDefinition(template) !== null;
 }
 
+/** issue #2519：仅接受普通对象（拒绝数组/null/原始值） */
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
 export function createWorkflowTemplateManageTool(
   deps: WorkflowTemplateManageDeps = defaultWorkflowTemplateManageDeps()
 ): Tool {
@@ -218,13 +223,11 @@ export function createWorkflowTemplateManageTool(
       }
 
       if (action === 'validate') {
+        if (input.template !== undefined && !isPlainRecord(input.template)) {
+          return fail('template 必须是 JSON 对象', 'tool_error');
+        }
         // #1895：统一接受顶层字段或嵌套 template 载荷
-        const nested =
-          input.template &&
-          typeof input.template === 'object' &&
-          !Array.isArray(input.template)
-            ? (input.template as Record<string, unknown>)
-            : {};
+        const nested = isPlainRecord(input.template) ? input.template : {};
         const stepsInput =
           input.steps !== undefined ? input.steps : nested.steps;
         const stepsValidation = validateWorkflowTemplateSteps(stepsInput);
@@ -248,10 +251,10 @@ export function createWorkflowTemplateManageTool(
         );
       }
 
-      const payload =
-        input.template && typeof input.template === 'object'
-          ? (input.template as Record<string, unknown>)
-          : {};
+      if (input.template !== undefined && !isPlainRecord(input.template)) {
+        return fail('template 必须是 JSON 对象', 'tool_error');
+      }
+      const payload = isPlainRecord(input.template) ? input.template : {};
 
       const validateTemplateTopLevelFields = (
         payload: Record<string, unknown>,

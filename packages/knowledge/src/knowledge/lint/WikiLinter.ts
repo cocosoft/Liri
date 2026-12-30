@@ -28,7 +28,7 @@
  */
 
 import { readdirSync, readFileSync, existsSync, statSync } from 'fs';
-import { join, basename, dirname, relative } from 'path';
+import { join, basename, dirname, relative, posix } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import {
@@ -170,7 +170,18 @@ async function checkBrokenLinks(wikiDir: string): Promise<LintResult[]> {
       if (!target) continue;
       // 跳过 index 引用
       if (target === 'index') continue;
-      if (!existingPages.has(target)) {
+      const normalizedTarget = target.replace(/\\/g, '/').replace(/\.md$/i, '');
+      // issue #2522：支持 ./ 与 ../ 相对当前页面目录解析，且限制在 wiki 内
+      const pageDir = dirname(file);
+      const candidate = posix.normalize(
+        posix.join(pageDir === '.' ? '' : pageDir, normalizedTarget)
+      );
+      const insideWiki = candidate !== '..' && !candidate.startsWith('../');
+      const targetExists =
+        existingPages.has(target) ||
+        existingPages.has(normalizedTarget) ||
+        (insideWiki && existingPages.has(candidate));
+      if (!targetExists) {
         results.push({
           rule: 'broken-links',
           severity: 'error',

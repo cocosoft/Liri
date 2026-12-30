@@ -333,6 +333,22 @@ export class AudioPipeline {
 
         // PCM16 s16le → Float32 数组
         const sampleCount = Math.floor(pcmData.length / 2);
+        // issue #2542：空/不足一个样本的输入明确返回空 Buffer，避免伪样本与 NaN
+        if (sampleCount === 0) {
+          logger.info('STT 音频前处理完成', {
+            inputSamples: 0,
+            outputSamples: 0,
+            trimmedStart: 0,
+            trimmedEnd: 0,
+            currentRms: 0,
+          });
+          return {
+            data: Buffer.alloc(0),
+            sampleRate: 16000 as const,
+            channels: 1 as const,
+            format: 'pcm_s16le' as const,
+          };
+        }
         const samples = new Float32Array(sampleCount);
         for (let i = 0; i < sampleCount; i++) {
           samples[i] = pcmData.readInt16LE(i * 2) / 32768;

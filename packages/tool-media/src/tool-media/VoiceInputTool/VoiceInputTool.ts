@@ -516,6 +516,7 @@ export class VoiceInputTool implements Tool {
               end: number;
               text: string;
             }> = [];
+            const failedSegments: Array<{ start: number; end: number }> = [];
             let provider: string | undefined;
             let detectedLanguage = language;
             let totalSeconds = 0;
@@ -525,7 +526,11 @@ export class VoiceInputTool implements Tool {
                 { language }
               );
               totalSeconds = Math.max(totalSeconds, piece.end);
-              if (!res) continue;
+              if (!res) {
+                // issue #2533：失败段必须留痕，不得静默跳过
+                failedSegments.push({ start: piece.start, end: piece.end });
+                continue;
+              }
               const pid = providerIdOf(res.provider);
               if (pid && !provider) provider = pid;
               if (res.language) detectedLanguage = res.language;
@@ -540,6 +545,7 @@ export class VoiceInputTool implements Tool {
               .filter(Boolean)
               .join('\n');
             if (provider && text) {
+              const partial = failedSegments.length > 0;
               return {
                 status: ToolExecutionStatus.SUCCESS,
                 data: {
@@ -551,6 +557,8 @@ export class VoiceInputTool implements Tool {
                   durationMs: Math.round(totalSeconds * 1000),
                   provider,
                   segments,
+                  partial,
+                  ...(partial ? { failedSegments } : {}),
                 },
                 error: undefined,
                 executionTime: 0,
@@ -561,6 +569,7 @@ export class VoiceInputTool implements Tool {
                   durationMs: Math.round(totalSeconds * 1000),
                   inputPath,
                   segments: segments.length,
+                  failedSegments: failedSegments.length,
                 },
                 executionId: `voice-input-transcribe-${Date.now()}`,
                 toolName: this.name,

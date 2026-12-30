@@ -553,6 +553,13 @@ export class STTRegistry {
    * @param max 最大并发数
    */
   static setConcurrencyLimit(providerType: string, max: number): void {
+    // issue #2527：非法值拒绝且不修改/删除现有信号量
+    if (typeof providerType !== 'string' || providerType.trim() === '') {
+      throw new RangeError('providerType 必须是非空字符串');
+    }
+    if (!Number.isInteger(max) || max <= 0) {
+      throw new RangeError('max 必须为正整数');
+    }
     STTRegistry.defaultInstance.setConcurrencyLimitInstance(providerType, max);
   }
 
@@ -568,6 +575,20 @@ export class STTRegistry {
     maxQueue: number,
     acquireTimeoutMs: number
   ): void {
+    // issue #2527：先完整校验，再原子更新配置
+    if (typeof providerType !== 'string' || providerType.trim() === '') {
+      throw new RangeError('providerType 必须是非空字符串');
+    }
+    if (!Number.isInteger(maxQueue) || maxQueue < 0) {
+      throw new RangeError('maxQueue 必须为非负整数');
+    }
+    if (
+      typeof acquireTimeoutMs !== 'number' ||
+      !Number.isFinite(acquireTimeoutMs) ||
+      acquireTimeoutMs < 0
+    ) {
+      throw new RangeError('acquireTimeoutMs 必须为非负有限数');
+    }
     STTRegistry.defaultInstance.setQueueConfigInstance(
       providerType,
       maxQueue,

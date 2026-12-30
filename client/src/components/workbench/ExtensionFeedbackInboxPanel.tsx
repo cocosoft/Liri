@@ -16,6 +16,7 @@ export default function ExtensionFeedbackInboxPanel() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [content, setContent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -124,12 +125,50 @@ export default function ExtensionFeedbackInboxPanel() {
         </p>
       )}
       {content && (
-        <pre
-          data-testid="extension-feedback-inbox-content"
-          className="mt-2 max-h-48 overflow-auto rounded border border-gray-200 p-2 dark:border-gray-700"
-        >
-          {content}
-        </pre>
+        <>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard
+                  .writeText(content)
+                  .then(() => setCopyStatus("已复制反馈 JSON"))
+                  .catch(() => setCopyStatus("复制失败，请手动选择"));
+              }}
+              className="rounded border border-gray-200 px-2 py-1 hover:border-blue-400 hover:text-blue-600 dark:border-gray-700"
+            >
+              复制反馈 JSON
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const blob = new Blob([content], {
+                  type: "application/json",
+                });
+                const url = URL.createObjectURL(blob);
+                const anchor = document.createElement("a");
+                anchor.href = url;
+                anchor.download = `extension-feedback-replay-${Date.now()}.json`;
+                anchor.click();
+                URL.revokeObjectURL(url);
+              }}
+              className="rounded border border-gray-200 px-2 py-1 hover:border-blue-400 hover:text-blue-600 dark:border-gray-700"
+            >
+              下载反馈 JSON
+            </button>
+            {copyStatus && (
+              <span role="status" className="text-gray-500">
+                {copyStatus}
+              </span>
+            )}
+          </div>
+          <pre
+            data-testid="extension-feedback-inbox-content"
+            className="mt-2 max-h-48 overflow-auto rounded border border-gray-200 p-2 dark:border-gray-700"
+          >
+            {content}
+          </pre>
+        </>
       )}
     </section>
   );

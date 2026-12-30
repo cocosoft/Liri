@@ -52,6 +52,30 @@ describe("ExtensionFeedbackInboxPanel（W6）", () => {
     expect(
       await screen.findByTestId("extension-feedback-inbox-content"),
     ).toHaveTextContent('{"eventCount":1}');
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    const createObjectURL = vi.fn(() => "blob:replay");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      value: createObjectURL,
+      configurable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: revokeObjectURL,
+      configurable: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "复制反馈 JSON" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "已复制反馈 JSON",
+    );
+    expect(writeText).toHaveBeenCalledWith('{"eventCount":1}');
+    fireEvent.click(screen.getByRole("button", { name: "下载反馈 JSON" }));
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:replay");
+
     fireEvent.click(screen.getByRole("button", { name: "删除反馈 ef_1" }));
     await waitFor(() =>
       expect(screen.queryByTestId("extension-feedback-inbox-panel")).toBeNull(),

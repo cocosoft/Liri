@@ -24,9 +24,17 @@ import {
   writeFileSync,
 } from 'fs';
 import { createHash } from 'crypto';
-import { resolveDataSubDir } from '@openliri/infra/environment';
+import {
+  isSafePathSegment,
+  resolveDataSubDir,
+} from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
-import { handleError } from '@openliri/infra/error';
+import {
+  AppError,
+  ErrorCategory,
+  ErrorSeverity,
+  handleError,
+} from '@openliri/infra/error';
 
 const logger = getLogger('project:requirementTracker');
 
@@ -99,7 +107,17 @@ export class RequirementTracker {
   constructor(
     private projectId: string,
     private projectsRoot?: string
-  ) {}
+  ) {
+    // P0（issue #2596）：projectId 直接参与 `join(base, projectId)` ⇒ 必须是单一安全路径段
+    if (!isSafePathSegment(projectId)) {
+      throw new AppError(
+        `projectId 非法（必须是单一安全路径段）：${projectId}`,
+        ErrorCategory.VALIDATION,
+        ErrorSeverity.HIGH,
+        'PROJECT_REQUIREMENT_INVALID_PROJECT_ID'
+      );
+    }
+  }
 
   private get dir(): string {
     const base = this.projectsRoot || resolveDataSubDir('projects');

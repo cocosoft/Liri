@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@openliri/infra": "file:../infra",
-    "@openliri/office": "file:../office",
+    "@openliri/office-doc": "file:../office-doc",
     "@openliri/service": "file:../service",
     "@openliri/tool-base": "file:../tool-base",
     "mammoth": "^1.12.0",

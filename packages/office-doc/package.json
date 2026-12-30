@@ -1,0 +1,26 @@
+{
+  "name": "@openliri/office-doc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Liri office-doc 子包 —— 文档生成/模板/检测/编排（从 @openliri/office 拆出的 T1 依赖边界，旧入口保留兼容）。",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/office-doc/index.ts",
+      "import": "./src/office-doc/index.ts"
+    },
+    "./*": {
+      "types": "./src/office-doc/*.ts",
+      "import": "./src/office-doc/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""
+  },
+  "dependencies": {
+    "@openliri/infra": "file:../infra",
+    "@openliri/kernel": "file:../kernel",
+    "@openliri/mcp": "file:../mcp",
+    "@openliri/service": "file:../service"
+  }
+}

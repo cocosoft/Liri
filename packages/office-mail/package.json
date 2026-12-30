@@ -1,0 +1,30 @@
+{
+  "name": "@openliri/office-mail",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Liri office-mail 子包 —— 邮件工具/类型/API 与邮件通道（从 @openliri/office 拆出的 T1 依赖边界，旧入口保留兼容）。",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/office-mail/index.ts",
+      "import": "./src/office-mail/index.ts"
+    },
+    "./*": {
+      "types": "./src/office-mail/*.ts",
+      "import": "./src/office-mail/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""
+  },
+  "dependencies": {
+    "@openliri/infra": "file:../infra",
+    "@openliri/kernel": "file:../kernel",
+    "@openliri/mcp": "file:../mcp",
+    "@openliri/service": "file:../service"
+  },
+  "optionalDependencies": {
+    "imapflow": "^1.0.0",
+    "nodemailer": "^6.9.0"
+  }
+}

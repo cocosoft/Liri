@@ -16,7 +16,7 @@ import type {
 } from '@openliri/office/doc/types';
 import type { DocLifecycleService } from '@openliri/office/doc/DocLifecycleService';
 import type { Tool } from '@modules/tools/types/Tool';
-import { getOfficeDocLifecycleModule } from '../../tools/factories/domainToolModule';
+import { getOfficeDocLifecycleModule } from '@modules/tools';
 import { createDocLifecyclePorts } from './docLifecyclePorts';
 
 /** doc 模块单例 */

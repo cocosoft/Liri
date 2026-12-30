@@ -200,11 +200,35 @@ function normalizeRemoteCatalog(data: unknown): NormalizedCatalogEntry[] {
         const publishedAt =
           typeof v.publishedAt === 'string' ? v.publishedAt : '';
         if (!versionStr || !publishedAt) continue;
+        const rawDependencies = Array.isArray(v.dependencies)
+          ? (v.dependencies as unknown[])
+          : [];
+        const dependencies = rawDependencies
+          .filter(
+            (dep): dep is { name: string; version: string } =>
+              !!dep &&
+              typeof dep === 'object' &&
+              typeof (dep as { name?: unknown }).name === 'string' &&
+              typeof (dep as { version?: unknown }).version === 'string'
+          )
+          .map((dep) => ({
+            name: dep.name,
+            version: dep.version,
+          }));
+        const minimumEngineVersion =
+          typeof v.minimumEngineVersion === 'string' &&
+          v.minimumEngineVersion.trim()
+            ? v.minimumEngineVersion.trim()
+            : undefined;
         versionMap.set(versionStr, {
           version: versionStr,
           publishedAt,
           ...(typeof v.releaseNotes === 'string'
             ? { releaseNotes: v.releaseNotes }
+            : {}),
+          ...(dependencies.length > 0 ? { dependencies } : {}),
+          ...(minimumEngineVersion !== undefined
+            ? { minimumEngineVersion }
             : {}),
         });
       }

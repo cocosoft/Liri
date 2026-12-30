@@ -43,6 +43,9 @@ import { getLogger } from '@openliri/infra/monitoring';
 
 const logger = getLogger('tasks:goal:binding');
 
+/** #2601：按会话串行化 goal 检查-创建，保持「一会话一目标」原子性 */
+const ensureGoalQueues = new Map<string, Promise<void>>();
+
 /** 批次收口的事实（由调用方从 `AgentSwarmResult` 派生，避免本模块依赖 swarm 类型） */
 export interface GoalRunOutcome {
   /** 该批次**全部** worker 通过（gate fail-closed 后的 `allPassed`） */
@@ -428,17 +431,33 @@ export async function ensureGoalForBatch(params: {
   if (!sessionId) return null; // 无归属会话 ⇒ 零副作用
   const store = params.store ?? getTaskGoalStore();
 
+  // #2601：并发批次按 sessionId 排队，避免 listActive 与 create 之间竞态创建多个活跃 goal
+  const previous = ensureGoalQueues.get(sessionId) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = previous.catch(() => {}).then(() => gate);
+  ensureGoalQueues.set(sessionId, tail);
+  await previous.catch(() => {});
   try {
-    const active = await store.listActive(sessionId);
-    if (active.length > 0) return null; // 已有未终结目标 ⇒ 绝不覆盖（一会话一目标）
+    try {
+      const active = await store.listActive(sessionId);
+      if (active.length > 0) return null; // 已有未终结目标 ⇒ 绝不覆盖（一会话一目标）
 
-    const goal = await store.create({ objective, sessionId });
-    await emitGoalCreated({
-      goalId: goal.id,
-      objective: goal.objective,
-      sessionId: goal.sessionId,
-    });
-    return goal;
+      const goal = await store.create({ objective, sessionId });
+      await emitGoalCreated({
+        goalId: goal.id,
+        objective: goal.objective,
+        sessionId: goal.sessionId,
+      });
+      return goal;
+    } finally {
+      release();
+      if (ensureGoalQueues.get(sessionId) === tail) {
+        ensureGoalQueues.delete(sessionId);
+      }
+    }
   } catch (err) {
     // @ignore-catch — 建目标失败不得阻断批次（与 settleGoalForRun 的观测面口径一致）
     await handleError(err, {

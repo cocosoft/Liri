@@ -1,0 +1,46 @@
+/**
+ * PluginConfigManager 引用隔离与导入校验回归（issue #2249）。
+ */
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setUserDataDirOverride } from '@openliri/infra/environment';
+import PluginConfigManager from '@openliri/plugins/management/PluginConfigManager';
+
+let root = '';
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'plugin-config-safety-'));
+  setUserDataDirOverride(root);
+});
+afterEach(() => {
+  setUserDataDirOverride(null);
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe('PluginConfigManager 安全（issue #2249）', () => {
+  test('导出/全量查询返回深拷贝，修改不影响内部配置', () => {
+    const manager = new PluginConfigManager();
+    manager.setConfig('demo', { nested: { a: 1 } });
+    const all = manager.getAllConfigs();
+    const exported = manager.exportConfigs();
+    (all.get('demo')!.nested as Record<string, unknown>)['a'] = 2;
+    (exported['demo']!.nested as Record<string, unknown>)['a'] = 3;
+    expect(manager.getConfig('demo').nested).toEqual({ a: 1 });
+  });
+
+  test('importConfigs 拒绝非法形状且校验后整体导入', () => {
+    const manager = new PluginConfigManager();
+    expect(() => manager.importConfigs({ demo: 'bad' as never })).toThrow(
+      /invalid config/
+    );
+    expect(manager.getConfig('demo')).toEqual({});
+    expect(() =>
+      manager.importConfigs({ a: { x: 1 }, b: ['bad'] as never })
+    ).toThrow(/invalid config/);
+    expect(manager.getConfig('a')).toEqual({});
+    manager.importConfigs({ a: { x: 1 }, b: { y: 2 } });
+    expect(manager.getConfig('a')).toEqual({ x: 1 });
+    expect(manager.getConfig('b')).toEqual({ y: 2 });
+  });
+});

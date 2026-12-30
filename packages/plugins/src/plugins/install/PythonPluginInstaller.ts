@@ -11,7 +11,7 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { existsSync, readFileSync, writeFileSync, rmSync } from 'fs';
-import { join } from 'path';
+import { isAbsolute, join, relative, resolve } from 'path';
 import { getLogger } from '@openliri/infra/monitoring';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
 import type { PythonPluginConfig } from '../types/PythonPluginConfig';
@@ -103,6 +103,7 @@ export async function installPythonPlugin(
     entry?: { python?: string };
     python?: string;
     requirements?: string[];
+    [key: string]: unknown;
   },
   pythonPath = 'python'
 ): Promise<PythonInstallResult> {
@@ -112,21 +113,18 @@ export async function installPythonPlugin(
   }
 
   const bridgePath = join(pluginDir, 'plugin.json');
-  // 已存在桥接清单（含 entry.python）则跳过
+  let existingBridge: Record<string, unknown> = {};
   if (existsSync(bridgePath)) {
     try {
-      const existing = JSON.parse(readFileSync(bridgePath, 'utf-8'));
-      if (existing.entry?.python) {
-        return {
-          success: true,
-          venvPythonPath: venvPythonPath(join(pluginDir, '.venv')),
-          bridgeManifestPath: bridgePath,
-        };
+      const parsed = JSON.parse(readFileSync(bridgePath, 'utf-8'));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        existingBridge = parsed as Record<string, unknown>;
       }
     } catch {
-      // 解析失败按未安装处理
+      // 解析失败按原始 manifest 处理
     }
   }
+  // issue #2260：即使已有 bridge plugin.json（含 entry.python），仍必须创建 venv 并安装依赖
 
   // 1. 创建独立 venv
   const venvDir = join(pluginDir, '.venv');
@@ -171,16 +169,24 @@ export async function installPythonPlugin(
     }
   }
 
-  // 3. 生成 plugin.json 桥接清单（扁平格式，PluginLoader.loadManifest 兼容）
+  // 3. 生成 plugin.json 桥接清单（保留原有元数据字段，避免 requirements/inject/capabilities 丢失）
   const bridge = {
-    id: manifest.id,
-    name: manifest.name,
-    version: manifest.version,
-    description: manifest.description,
-    author: manifest.author,
+    ...existingBridge,
+    ...manifest,
+    id: manifest.id ?? existingBridge['id'],
+    name: manifest.name ?? existingBridge['name'],
+    version: manifest.version ?? existingBridge['version'],
+    description: manifest.description ?? existingBridge['description'],
+    author: manifest.author ?? existingBridge['author'],
     type: 'python',
-    entry: { python: entryPython },
-    python: manifest.python,
+    entry: {
+      ...((existingBridge['entry'] &&
+      typeof existingBridge['entry'] === 'object'
+        ? (existingBridge['entry'] as Record<string, unknown>)
+        : {}) as Record<string, unknown>),
+      python: entryPython,
+    },
+    python: manifest.python ?? existingBridge['python'],
     main: '',
   };
   try {
@@ -239,6 +245,18 @@ export function resolvePythonPluginConfig(
   if (base.type !== 'python' || typeof entryPython !== 'string') {
     return null;
   }
+  // issue #2266：entry.python 必须位于插件目录内且文件存在
+  const root = resolve(pluginDir);
+  const workerScript = resolve(root, entryPython);
+  const rel = relative(root, workerScript);
+  if (
+    !rel ||
+    rel.startsWith('..') ||
+    isAbsolute(rel) ||
+    !existsSync(workerScript)
+  ) {
+    return null;
+  }
 
   // venv 内解释器（P0-1：spawn 必传，杜绝 PATH 误用）
   const venvPython =
@@ -251,7 +269,7 @@ export function resolvePythonPluginConfig(
     pluginName: String(base.name ?? ''),
     version: String(base.version ?? '0.1.0'),
     pythonPath: venvPython,
-    workerScript: join(pluginDir, entryPython),
+    workerScript,
     inject: Array.isArray(base.inject) ? (base.inject as string[]) : undefined,
     injectOptional: Array.isArray(base.injectOptional)
       ? (base.injectOptional as string[])

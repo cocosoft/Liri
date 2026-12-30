@@ -369,7 +369,8 @@ export class ChatStreamMessageLifecycle {
         const stub = this.dedupeToolResultForStub(
           pr.normalizedToolCall.name,
           pr.normalizedToolCall.arguments,
-          raw
+          raw,
+          currentMessages
         );
         const images = normalizeToolResultImages(pr.result.images);
         return {
@@ -434,7 +435,8 @@ export class ChatStreamMessageLifecycle {
   private dedupeToolResultForStub(
     toolName: string,
     args: unknown,
-    content: string
+    content: string,
+    windowMessages?: ReadonlyArray<Record<string, unknown>>
   ): string | null {
     if (content.length < 1024) return null;
     // P2：会话 id 缺失时禁用 stub（防 key 退化为全局、跨会话污染）
@@ -454,8 +456,17 @@ export class ChatStreamMessageLifecycle {
     }
     const hash = h >>> 0;
     const prev = this._toolResultStubCache.get(key);
-    if (!prev || prev.hash !== hash) {
-      // 首次出现 / 内容变化：重置计数，返回全文
+    // #2657：仅当上一份相同结果仍存在于当前发送窗口时才允许 stub；上下文裁剪后必须返回全文
+    const stillInWindow =
+      Array.isArray(windowMessages) &&
+      windowMessages.some(
+        (msg) =>
+          msg.role === 'tool' &&
+          typeof msg.content === 'string' &&
+          msg.content === content
+      );
+    if (!prev || prev.hash !== hash || !stillInWindow) {
+      // 首次出现 / 内容变化 / 上文已裁剪：重置计数，返回全文
       this._toolResultStubCache.set(key, { hash, stubCount: 1 });
       return null;
     }
@@ -464,6 +475,6 @@ export class ChatStreamMessageLifecycle {
       // P2：连续第 3 次相同 → 返回全文（模型可能无法引用上文，需真实内容打破循环）
       return null;
     }
-    return `[工具结果与上一轮调用完全相同（${content.length} 字符，此处省略以节省上下文）。该结果已在上文上下文中，请直接基于已有内容继续分析，不要重复调用同一工具；如需按段查看内容，请改用 file_read 的 offset/limit 参数读取不同行段。]`;
+    return `[工具结果与上一轮调用完全相同（${content.length} 字符，此处省略以节省上下文）。若上文仍保留该结果，请直接基于已有内容继续分析，不要重复调用同一工具；若上文已被裁剪，可改用不同参数分段获取。]`;
   }
 }

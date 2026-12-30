@@ -25,7 +25,10 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { workspacePathKey } from '@openliri/infra/environment';
+import {
+  resolveContainedRealPath,
+  workspacePathKey,
+} from '@openliri/infra/environment';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { getPromptInjectionDetector } from '@openliri/infra/security';
@@ -85,33 +88,44 @@ function readCached(filePath: string): WorkspaceFile | null {
   }
 }
 
-function findFirstFile(dir: string, names: string[]): string | null {
+function findFirstFile(
+  dir: string,
+  names: string[],
+  rootDir: string
+): string | null {
   for (const name of names) {
-    const fp = path.join(dir, name);
-    if (fs.existsSync(fp) && fs.statSync(fp).isFile()) {
+    // #2546：真实路径包含校验（拒绝符号链接/junction 指向工作区外）
+    const fp = resolveContainedRealPath(rootDir, path.join(dir, name));
+    if (fp && fs.statSync(fp).isFile()) {
       return fp;
     }
   }
   return null;
 }
 
-function findFirstDir(dir: string, names: string[]): string | null {
+function findFirstDir(
+  dir: string,
+  names: string[],
+  rootDir: string
+): string | null {
   for (const name of names) {
-    const dp = path.join(dir, name);
-    if (fs.existsSync(dp) && fs.statSync(dp).isDirectory()) {
+    const dp = resolveContainedRealPath(rootDir, path.join(dir, name));
+    if (dp && fs.statSync(dp).isDirectory()) {
       return dp;
     }
   }
   return null;
 }
 
-function readAgentsDir(dir: string): WorkspaceFile[] {
+function readAgentsDir(dir: string, rootDir: string): WorkspaceFile[] {
   const files: WorkspaceFile[] = [];
   try {
     const entries = fs.readdirSync(dir);
     for (const entry of entries) {
       if (!entry.endsWith('.md')) continue;
-      const fp = path.join(dir, entry);
+      // #2546：目录内每个文件同样做真实路径包含校验
+      const fp = resolveContainedRealPath(rootDir, path.join(dir, entry));
+      if (!fp) continue;
       const file = readCached(fp);
       if (file) files.push(file);
     }
@@ -147,14 +161,14 @@ function applyTotalBudget(files: WorkspaceFile[]): WorkspaceFile[] {
 }
 
 export function scanWorkspaceFiles(cwd: string): WorkspaceFiles {
-  const agentsMdPath = findFirstFile(cwd, AGENTS_FILE_NAMES);
-  const toolsMdPath = findFirstFile(cwd, TOOLS_FILE_NAMES);
-  const agentsDirPath = findFirstDir(cwd, AGENTS_DIR_NAMES);
+  const agentsMdPath = findFirstFile(cwd, AGENTS_FILE_NAMES, cwd);
+  const toolsMdPath = findFirstFile(cwd, TOOLS_FILE_NAMES, cwd);
+  const agentsDirPath = findFirstDir(cwd, AGENTS_DIR_NAMES, cwd);
 
   const agentsMd = agentsMdPath ? readCached(agentsMdPath) : null;
   const toolsMd = toolsMdPath ? readCached(toolsMdPath) : null;
   const agentsDirFiles = agentsDirPath
-    ? applyTotalBudget(readAgentsDir(agentsDirPath))
+    ? applyTotalBudget(readAgentsDir(agentsDirPath, cwd))
     : [];
 
   return { agentsMd, toolsMd, agentsDirFiles };

@@ -1055,16 +1055,24 @@ export async function handleMailConfigRead(
  * 清除邮箱配置
  */
 export async function handleMailConfigDelete(
-  _req: http.IncomingMessage,
+  req: http.IncomingMessage,
   res: http.ServerResponse
 ): Promise<void> {
   try {
+    const url = new URL(req.url!, `http://${req.headers.host}`);
+    const accountId = url.searchParams.get('accountId') || undefined;
     const { deleteMailConfig } =
       await import('@openliri/office/mail/api/mailApiService');
-    await deleteMailConfig();
+    const result = await deleteMailConfig(accountId);
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ code: 200, message: '邮箱配置已清除' }));
+    res.end(
+      JSON.stringify({
+        code: 200,
+        message: accountId ? '邮箱账户已删除' : '邮箱配置已清除',
+        data: result,
+      })
+    );
   } catch (err) {
     await handleError(err, {
       module: 'mail:api',
@@ -1224,6 +1232,75 @@ export async function handleMailInbox(
       code: 'internal_error',
       message: '获取收件箱失败',
     });
+  }
+}
+
+/**
+ * issue #682：处理 GET /v1/mail/:uid
+ * 读取单封邮件完整正文与附件元数据
+ */
+export async function handleMailDetail(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const uid = extractMailUid(req);
+    const { getMailDetail } =
+      await import('@openliri/office/mail/api/mailApiService');
+    const mail = await getMailDetail(uid);
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ code: 200, message: 'ok', data: { mail } }));
+  } catch (err) {
+    await respondMailRouteError(
+      res,
+      err,
+      'mail:api',
+      'mail_detail',
+      '读取邮件详情失败'
+    );
+  }
+}
+
+/**
+ * issue #682：处理 GET /v1/mail/:uid/attachments/:part
+ * 按需下载单个附件（字节流）
+ */
+export async function handleMailAttachmentDownload(
+  req: http.IncomingMessage,
+  res: http.ServerResponse
+): Promise<void> {
+  try {
+    const uid = extractMailUid(req);
+    const url = new URL(req.url!, `http://${req.headers.host}`);
+    const segments = url.pathname.split('/');
+    const rawPart =
+      segments[4] === 'attachments'
+        ? segments[5]
+        : url.searchParams.get('part') || '';
+    if (!rawPart) {
+      throw new MailError('INVALID_ATTACHMENT', '无效的附件 part');
+    }
+    const part = decodeURIComponent(rawPart);
+    if (!/^[0-9]+(?:\.[0-9]+)*$/.test(part)) {
+      throw new MailError('INVALID_ATTACHMENT', '无效的附件 part');
+    }
+    const { downloadMailAttachment } =
+      await import('@openliri/office/mail/api/mailApiService');
+    const attachment = await downloadMailAttachment(uid, part);
+    res.writeHead(200, {
+      'Content-Type': attachment.contentType || 'application/octet-stream',
+      'Content-Length': String(attachment.buffer.length),
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(attachment.filename)}`,
+    });
+    res.end(attachment.buffer);
+  } catch (err) {
+    await respondMailRouteError(
+      res,
+      err,
+      'mail:api',
+      'mail_attachment_download',
+      '下载附件失败'
+    );
   }
 }
 

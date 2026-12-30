@@ -157,6 +157,15 @@ async function dispatchMailRoutes(
     await handleMailInbox(req, res);
     return true;
   }
+  if (
+    method === 'GET' &&
+    (/^\/v1\/mail\/[^/]+\/attachments\/[^/]+$/.test(url) ||
+      /^\/v1\/mail\/[^/]+\/attachment$/.test(url))
+  ) {
+    const { handleMailAttachmentDownload } = await import('@modules/doc');
+    await handleMailAttachmentDownload(req, res);
+    return true;
+  }
   if (method === 'GET' && url.startsWith('/v1/mail/search')) {
     const { handleMailSearch } = await import('@modules/doc');
     await handleMailSearch(req, res);
@@ -165,6 +174,11 @@ async function dispatchMailRoutes(
   if (method === 'GET' && url.startsWith('/v1/mail/sent')) {
     const { handleMailSent } = await import('@modules/doc');
     await handleMailSent(req, res);
+    return true;
+  }
+  if (method === 'GET' && /^\/v1\/mail\/[^/]+$/.test(url)) {
+    const { handleMailDetail } = await import('@modules/doc');
+    await handleMailDetail(req, res);
     return true;
   }
   if (

@@ -281,17 +281,36 @@ export class SdkPluginAdapter {
     if (registrations.length === 0) return;
 
     const registry = resolvePluginToolRuntimeProvider().getToolRegistry();
-    for (const registration of registrations) {
-      // 先注册工具（撞名会抛错）⇒ 成功后再登记元数据，避免"有元数据没工具"的残留
-      registry.registerTool(
-        buildRegisteredTool(registration, registration.execute),
-        { onConflict: 'error' }
-      );
-      // C3：类别 / 包 / 风险与工具注册**同生命周期**（卸载时一并撤销）
-      resolvePluginToolRuntimeProvider().registerRuntimeToolMeta(
-        registration.name,
-        toRuntimeToolMeta(plugin.id, registration)
-      );
+    // #2280：工具注册事务化，任一撞名失败回滚已注册的工具与 runtime meta
+    const registeredNames: string[] = [];
+    try {
+      for (const registration of registrations) {
+        // 先注册工具（撞名会抛错）⇒ 成功后再登记元数据，避免"有元数据没工具"的残留
+        registry.registerTool(
+          buildRegisteredTool(registration, registration.execute),
+          { onConflict: 'error' }
+        );
+        // C3：类别 / 包 / 风险与工具注册**同生命周期**（卸载时一并撤销）
+        resolvePluginToolRuntimeProvider().registerRuntimeToolMeta(
+          registration.name,
+          toRuntimeToolMeta(plugin.id, registration)
+        );
+        registeredNames.push(registration.name);
+      }
+    } catch (error) {
+      for (const name of registeredNames) {
+        try {
+          registry.unregisterTool(name);
+        } catch {
+          // ignore rollback failure
+        }
+        try {
+          resolvePluginToolRuntimeProvider().unregisterRuntimeToolMeta(name);
+        } catch {
+          // ignore rollback failure
+        }
+      }
+      throw error;
     }
     logger.info(
       `SDK plugin ${plugin.id} registered ${registrations.length} tools`,

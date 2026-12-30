@@ -65,6 +65,8 @@ import {
   findUnavailablePosixOnCmd,
   isCommandNotFoundError,
 } from './cmdBuiltinHint';
+import { buildShellHint } from '../shell/shellHints';
+import { getShellToolDescription } from '../shell/shellGuide';
 import { hasExistingSearchFileTarget, isSearchNoMatch } from './searchNoMatch';
 import { isPathNotFound } from './pathNotFound';
 // 2026-12-06：沙箱初始化拒绝（G1A_*）的结构化识别（bash / powershell 共用）
@@ -357,9 +359,7 @@ export class BashTool extends BaseTool {
    * 现改为**同时说明两平台**：信息不丢，资源在任一平台生成都一致。
    */
   override get description(): string {
-    // 2026-12-05：描述纳入 AC-16 可见面预算棘轮（只减不增）⇒ 用等长替换承载
-    // 「不支持控制流 / 重定向 / 命令替换，复杂需求改用 powershell 或 file_read/glob/grep」。
-    return '执行 shell 命令。Windows 为 cmd.exe（非 bash；路径用 \\；受管 temp 见 ~/.pyapp/temp）。仅单条或只读串联；if/for/foreach、> 重定向、$()/反引号被拒。PowerShell 用 powershell 工具；读/列/搜用file_read/glob/grep';
+    return getShellToolDescription('bash', 'zh-CN');
   }
 
   override tags = [ToolTag.CODE];
@@ -786,11 +786,13 @@ export class BashTool extends BaseTool {
         // P2-1：Windows cmd 预检确认本机不可用的 POSIX 命令 ⇒ 反向失效环境快照
         markCommandUnavailable(unavailablePosix.token);
         const msg =
-          `命令未执行：Windows cmd.exe 没有「${unavailablePosix.token}」。` +
-          `等价写法: ${unavailablePosix.equivalent}。` +
-          'cmd 也没有 tail/head/grep/wc/sed/awk 等 POSIX 工具；' +
+          `命令未执行：${buildShellHint({
+            shell: 'windows-cmd',
+            code: 'wrong_shell',
+            command: std.effectiveCommand,
+          })}\n` +
           '本工具的**输出已自动截断**，直接运行命令即可，不要用 `| tail` / `| head` 截取。' +
-          '需要 POSIX 语法时可用 `powershell -Command "…"`；按名字找文件优先用 glob 工具。';
+          '按名字找文件优先用 glob 工具，读文件用 file_read，搜索用 grep 工具。';
         logger.info('bash: posix_on_cmd_preflight', {
           sessionId: context.sessionId,
           commandPreview: command.slice(0, 200),

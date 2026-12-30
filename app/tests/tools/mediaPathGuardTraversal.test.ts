@@ -3,9 +3,15 @@
  * 不能把合法文件名中的连续点（如 report..v2.png）误判为穿越。
  */
 import { describe, it, expect } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   getManagedMediaAllowedDirs,
   resolveSafePath,
@@ -98,6 +104,40 @@ describe('MediaPathGuard 路径穿越判定（Issue #1235）', () => {
       if (makeDirLink(realInside, insideLink)) {
         expect(resolveSafePath(join(insideLink, 'x.png')).valid).toBe(true);
       }
+    });
+  });
+});
+
+/**
+ * Issue #2359：`resolveReadablePath` 原先只对词法路径做黑名单判定，
+ * 工作区/临时区内的 junction 指向系统目录时可读到系统文件。
+ */
+describe('MediaPathGuard 符号链接落点判定（Issue #2359）', () => {
+  const systemDir =
+    process.platform === 'win32' ? 'C:\\Windows\\System32' : '/etc';
+  const systemFileUnder =
+    process.platform === 'win32' ? join('drivers', 'etc', 'hosts') : 'passwd';
+
+  it('junction 指向系统目录 ⇒ 读取被拒绝', () => {
+    withTempHome((home) => {
+      const link = join(home, 'syslink');
+      if (!makeDirLink(systemDir, link)) return;
+      const result = resolveReadablePath(join(link, systemFileUnder));
+      expect(result.valid).toBe(false);
+      expect(String(result.error)).toContain('路径包含禁止模式');
+    });
+  });
+
+  it('junction 指向普通可读目录 ⇒ 仍然放行（不收紧为仅媒体目录）', () => {
+    withTempHome((home) => {
+      const target = join(home, 'plain');
+      mkdirSync(target, { recursive: true });
+      writeFileSync(join(target, 'doc.pdf'), 'x');
+      const link = join(home, 'plainlink');
+      if (!makeDirLink(target, link)) return;
+      const result = resolveReadablePath(join(link, 'doc.pdf'));
+      expect(result.valid).toBe(true);
+      expect(result.path).toBe(resolve(join(link, 'doc.pdf')));
     });
   });
 });

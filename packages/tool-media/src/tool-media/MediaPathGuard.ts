@@ -10,6 +10,7 @@
 
 import { resolve } from 'path';
 import {
+  canonicalizeWorkspacePath,
   containsPathTraversal,
   isPathWithin,
   resolveManagedMediaAllowedDirs,
@@ -47,11 +48,14 @@ function hasPathTraversalSegment(inputPath: string): boolean {
 /** 系统目录/穿越黑名单命中（两个入口共用，避免两份判据漂移） */
 function findForbiddenPattern(
   inputPath: string,
-  normalized: string
+  ...candidates: readonly string[]
 ): string | null {
   if (hasPathTraversalSegment(inputPath)) return PATH_TRAVERSAL_LABEL;
   for (const pattern of FORBIDDEN_PATTERNS) {
-    if (pattern.test(normalized) || pattern.test(inputPath)) {
+    if (
+      pattern.test(inputPath) ||
+      candidates.some((candidate) => pattern.test(candidate))
+    ) {
       return String(pattern);
     }
   }
@@ -74,12 +78,16 @@ export function resolveReadablePath(inputPath: string): PathCheckResult {
   }
 
   const normalized = resolve(inputPath);
-  const forbidden = findForbiddenPattern(inputPath, normalized);
+  // issue #2359：词法路径安全 ≠ 真实落点安全。工作区/临时区内的符号链接或
+  // junction 可指向系统目录，故对规范化（realpath）结果重复同一黑名单判定。
+  // 每个输入只规范化一次（canonicalizeWorkspacePath：目标不存在时回退最近存在祖先）。
+  const canonical = canonicalizeWorkspacePath(normalized);
+  const forbidden = findForbiddenPattern(inputPath, normalized, canonical);
   if (forbidden) {
     logSecurityBlock({
       kind: 'path_traversal',
       requestedPath: inputPath,
-      detail: `命中禁止模式 ${forbidden}`,
+      detail: `命中禁止模式 ${forbidden}（规范化路径 ${canonical}）`,
     });
     return { valid: false, error: `路径包含禁止模式: ${forbidden}` };
   }

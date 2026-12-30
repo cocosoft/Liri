@@ -101,6 +101,7 @@ export function decodeShellOutput(
     try {
       return new TextDecoder('gbk').decode(buffer);
     } catch {
+      /* @ignore-catch 当前运行时无 GBK 解码器时回退 UTF-8，不阻断命令输出 */
       return buffer.toString('utf-8');
     }
   }
@@ -111,7 +112,7 @@ export function decodeShellOutput(
     const gbk = new TextDecoder('gbk').decode(buffer);
     if (!gbk.includes('\uFFFD')) return gbk;
   } catch {
-    // GBK 解码器不可用时保留 utf8 替换结果
+    /* @ignore-catch GBK 解码器不可用时保留 utf8 替换结果 */
   }
   return utf8;
 }
@@ -178,14 +179,16 @@ async function killProcessTree(child: ChildProcess): Promise<void> {
       try {
         process.kill(-child.pid, 'SIGKILL');
       } catch {
+        /* @ignore-catch 进程组强杀失败时回退单进程 kill */
         child.kill('SIGKILL');
       }
     }
   } catch {
+    /* @ignore-catch Windows taskkill 启动失败时回退 child.kill，不掩盖 aborted/timeout */
     try {
       child.kill('SIGKILL');
     } catch {
-      // ignore
+      /* @ignore-catch 子进程已退出/无法强杀，结果仍按 aborted/timeout 结算 */
     }
   }
 }
@@ -226,6 +229,7 @@ export async function runShellProcess(
       ...spec.options,
     });
   } catch (error) {
+    /* @ignore-catch 同步 spawn 抛错已转成结构化 ShellExecutionResult 返回 */
     const err = error as NodeJS.ErrnoException;
     return {
       shell: request.shell,

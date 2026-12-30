@@ -39,19 +39,20 @@ export interface InstalledCatalogItem {
   sizeBytes?: number;
 }
 
-export interface ExtensionSourceInspection {
-  ok: boolean;
-  errors?: string[];
-  id?: string;
-  name?: string;
-  version?: string;
-  moduleId?: string;
-  capabilities?: string[];
-  permissions?: string[];
-  publisher?: string;
-  signature?: 'present' | 'missing';
-  digest?: string;
-}
+export type ExtensionSourceInspection =
+  | {
+      ok: true;
+      id: string;
+      name: string;
+      version: string;
+      moduleId: string;
+      capabilities: string[];
+      permissions: string[];
+      publisher?: string;
+      signature: 'present' | 'missing';
+      digest?: string;
+    }
+  | { ok: false; errors: string[] };
 
 export interface ExtensionUninstallOptions {
   purgeData?: boolean;
@@ -195,6 +196,18 @@ export class ExtensionInstallService {
   async inspectSource(source: string): Promise<ExtensionSourceInspection> {
     try {
       const parsed = parsePackSource(source);
+      if (
+        parsed.kind === 'github' &&
+        process.env['LIRI_ALLOW_GITHUB_PACKS'] !== '1' &&
+        process.env['LIRI_ALLOW_GITHUB_PACKS'] !== 'true'
+      ) {
+        return {
+          ok: false,
+          errors: [
+            'github pack source disabled (set LIRI_ALLOW_GITHUB_PACKS=1 in development)',
+          ],
+        };
+      }
       const files =
         parsed.kind === 'local'
           ? readPackDirectory(parsed.path)
@@ -238,6 +251,26 @@ export class ExtensionInstallService {
   async installFromSource(
     source: string
   ): Promise<{ ok: boolean; id?: string; errors?: string[] }> {
+    try {
+      const parsed = parsePackSource(source);
+      if (
+        parsed.kind === 'github' &&
+        process.env['LIRI_ALLOW_GITHUB_PACKS'] !== '1' &&
+        process.env['LIRI_ALLOW_GITHUB_PACKS'] !== 'true'
+      ) {
+        return {
+          ok: false,
+          errors: [
+            'github pack source disabled (set LIRI_ALLOW_GITHUB_PACKS=1 in development)',
+          ],
+        };
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        errors: [error instanceof Error ? error.message : String(error)],
+      };
+    }
     return this.marketplace.installPackFromSource(source, {
       requireSignature: this.options.requireSignature ?? true,
       fetchGithubPack: (githubSource) => fetchGithubPackWithGit(githubSource),

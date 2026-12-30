@@ -102,6 +102,7 @@ describe("ExtensionSourceInstallPanel（W6）", () => {
     fireEvent.click(screen.getByRole("button", { name: "检查来源" }));
     const summary = await screen.findByTestId("extension-source-inspection");
     expect(summary).toHaveTextContent("演示扩展 v1.0.0");
+    expect(summary).toHaveTextContent("来源徽章：社区");
     expect(summary).toHaveTextContent("发布者：demo");
     expect(summary).toHaveTextContent("签名：缺失");
     expect(summary).toHaveTextContent("权限：network");

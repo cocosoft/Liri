@@ -4,6 +4,8 @@
  */
 
 import { getLogger } from '@openliri/infra/monitoring';
+// #2509：git 只读判定收敛到参数级单一事实源（原先用 `startsWith('git branch')` 前缀）
+import { isGitReadOnlyCommand } from '../../security/readOnlyCommands';
 const logger = getLogger('permission:classifiers:bashClassifier');
 
 /**
@@ -92,11 +94,6 @@ const DEFAULT_CONFIG: BashClassifierConfig = {
     'tar -t',
     'zipinfo',
     'unzip -l',
-    'git status',
-    'git log',
-    'git diff',
-    'git show',
-    'git branch',
     'svn status',
     'svn info',
     'hg log',
@@ -240,11 +237,7 @@ const READONLY_PATTERNS: Array<{ pattern: RegExp; reason: string }> = [
   { pattern: /^tr\s+/, reason: '字符转换' },
   { pattern: /^awk\s+/, reason: '文本处理' },
   { pattern: /^sed\s+/, reason: '文本处理' },
-  { pattern: /^git\s+status/, reason: '查看Git状态' },
-  { pattern: /^git\s+log/, reason: '查看Git历史' },
-  { pattern: /^git\s+diff/, reason: '查看Git差异' },
-  { pattern: /^git\s+show/, reason: '查看Git对象' },
-  { pattern: /^git\s+branch/, reason: '查看Git分支' },
+  // #2509：git 只读判定统一由 `isGitReadOnlyCommand`（参数级）给出，此处不再保留前缀正则
   { pattern: /^docker\s+ps/, reason: '查看容器' },
   { pattern: /^docker\s+images/, reason: '查看镜像' },
   { pattern: /^docker\s+logs/, reason: '查看日志' },
@@ -297,9 +290,9 @@ export class BashClassifier {
       return patternCheck;
     }
 
-    // 检查只读命令
+    // 检查只读命令（未命中 ⇒ 继续走默认 soft_deny，**不得**回落 allow）
     const readonlyCheck = this.checkReadonly(trimmedCommand);
-    if (readonlyCheck.isReadonly) {
+    if (readonlyCheck) {
       return readonlyCheck;
     }
 
@@ -360,22 +353,32 @@ export class BashClassifier {
 
   /**
    * 检查是否只读
+   *
+   * #2509：未命中任何只读规则时返回 `null`（交由 `classify` 落到 `soft_deny`）——
+   * 原先兜底返回 `allow/unknown`，使 `rm -rf .`、`git push --force` 等全部被判只读放行。
    */
-  private checkReadonly(command: string): BashClassifierResult {
+  private checkReadonly(command: string): BashClassifierResult | null {
+    // git 走参数级单一判据：`git branch -D` / `git config user.name x` 不得判只读
+    if (/^git\b/i.test(command)) {
+      return isGitReadOnlyCommand(command)
+        ? this.createResult(command, 'allow', 'none', 'git_read_only')
+        : null;
+    }
+
     for (const pattern of READONLY_PATTERNS) {
       if (pattern.pattern.test(command)) {
         return this.createResult(command, 'allow', 'none', pattern.reason);
       }
     }
 
-    // 检查配置的只读命令
+    // 检查配置的只读命令（按**命令词**匹配，`cat` 不得命中 `catalogue`）
     for (const readonlyCmd of this.config.readonlyCommands) {
-      if (command.startsWith(readonlyCmd)) {
+      if (command === readonlyCmd || command.startsWith(`${readonlyCmd} `)) {
         return this.createResult(command, 'allow', 'none', 'readonly_command');
       }
     }
 
-    return this.createResult(command, 'allow', 'none', 'unknown');
+    return null;
   }
 
   /**

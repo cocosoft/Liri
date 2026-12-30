@@ -658,6 +658,7 @@ export class MemoryRetrieverImpl implements MemoryRetriever {
   ): Promise<SimilarMemoryResult[]> {
     // issue #104：lambda=0（纯多样性）是合法值，不能因 falsy 跳过；
     // 仅在无需重排或 lambda 非法（非有限数）时原样返回。
+    if (limit <= 0) return [];
     if (results.length <= limit || !Number.isFinite(lambda)) return results;
 
     const selected: SimilarMemoryResult[] = [];

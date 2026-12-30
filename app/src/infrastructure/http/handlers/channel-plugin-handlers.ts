@@ -61,8 +61,27 @@ export async function handleInstallChannelPlugin(
 ): Promise<void> {
   try {
     const body = await readRequestBody(req);
-    const parsed = body ? JSON.parse(body) : {};
-    const packageName = parsed.package as string | undefined;
+    let parsed: unknown;
+    try {
+      parsed = body.trim() ? JSON.parse(body) : {};
+    } catch {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'invalid JSON body',
+      });
+      return;
+    }
+    // #2173：校验 JSON body 为普通对象
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      sendApiError(res, {
+        status: 400,
+        code: 'bad_request',
+        message: 'JSON body must be an object',
+      });
+      return;
+    }
+    const packageName = (parsed as { package?: unknown }).package;
 
     if (!packageName || typeof packageName !== 'string') {
       // 2026-12-12（P2 收尾）：走唯一构造点（canonical 信封要求 `code` 必填）

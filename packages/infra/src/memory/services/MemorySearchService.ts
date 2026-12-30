@@ -193,9 +193,11 @@ function transcriptSnippet(content: unknown): string {
 }
 
 function normalizeLimit(value: number | undefined): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0
-    ? Math.floor(value)
-    : 5;
+  if (value === undefined) return 5;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 5;
+  const intValue = Math.floor(value);
+  // #2151：显式 limit<=0 归一为 0（返回空结果），不再回落默认 5
+  return intValue > 0 ? intValue : 0;
 }
 
 /**
@@ -215,6 +217,9 @@ export async function searchMemory(
   const requested = options.scope ?? 'auto';
   const scope: Exclude<MemorySearchScope, 'auto'> =
     requested === 'auto' ? (sessionId ? 'session' : 'global') : requested;
+  if (limit <= 0) {
+    return { scope, hits: [], fallbackReasons: [] };
+  }
 
   const resolveSession = deps.resolveSessionMemory;
   const resolveTeam = deps.resolveTeamMemory ?? resolveTeamMemorySource;
@@ -443,6 +448,7 @@ export async function advancedSearchMemories(
   deps: MemorySearchDeps = {}
 ): Promise<Memory[]> {
   const limit = normalizeLimit(options.limit ?? 10);
+  if (limit <= 0) return [];
   const query = (options.query ?? '').trim();
   const resolveGlobal = deps.resolveGlobalMemory ?? resolveGlobalMemoryManager;
   const global = await resolveGlobal();
@@ -451,8 +457,12 @@ export async function advancedSearchMemories(
   // GitHub #1077：时间排序需要全量匹配候选，否则只会在相关性 top-N 内排序
   const needsGlobalSort =
     options.sortBy === 'createdAt' || options.sortBy === 'updatedAt';
+  // #2309：运行时校验 tags 为字符串数组，非数组忽略避免 tags.every TypeError
+  const tagFilter: string[] = Array.isArray(options.tags)
+    ? options.tags.filter((tag): tag is string => typeof tag === 'string')
+    : [];
   const hasPostFilters = Boolean(
-    (options.tags?.length ?? 0) > 0 ||
+    tagFilter.length > 0 ||
     options.type ||
     options.startDate ||
     options.endDate ||
@@ -479,12 +489,11 @@ export async function advancedSearchMemories(
     memories = global.getAllMemories ? await global.getAllMemories() : [];
   }
 
-  if (options.tags && options.tags.length > 0) {
-    const tags = options.tags;
+  if (tagFilter.length > 0) {
     memories = memories.filter(
       (m) =>
         Array.isArray(m.metadata?.tags) &&
-        tags.every((tag) => m.metadata.tags!.includes(tag))
+        tagFilter.every((tag) => m.metadata.tags!.includes(tag))
     );
   }
   if (options.type) {

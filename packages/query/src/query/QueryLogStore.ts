@@ -654,6 +654,39 @@ export class QueryLogStore {
     return deletedCount;
   }
 
+  /** issue #2643：按保留策略清理全部 owner 的历史查询日志 */
+  async pruneAll(beforeTimestamp: number): Promise<number> {
+    await this.init();
+    if (!this.db) {
+      throw new AppError(
+        '数据库未初始化',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        'QLS_005'
+      );
+    }
+    const result = await this.dbMutex.run(async () => {
+      return await new Promise<{ changes?: number }>((resolve, reject) => {
+        this.db?.run(
+          `DELETE FROM ${QUERY_LOG_TABLE} WHERE timestamp < ? AND owner_key IS NOT NULL`,
+          [beforeTimestamp],
+          function (this: { changes?: number }, err: Error | null) {
+            if (err) reject(err);
+            else resolve(this);
+          }
+        );
+      });
+    });
+    const deletedCount = result?.changes || 0;
+    if (deletedCount > 0) {
+      logger.info('查询日志全量清理完成', {
+        deletedCount,
+        beforeTimestamp,
+      });
+    }
+    return deletedCount;
+  }
+
   /**
    * 关闭数据库连接
    */

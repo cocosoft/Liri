@@ -94,6 +94,8 @@ export interface PlanDrivenLoopResult {
   totalTokens: number;
   /** 各步骤结果 */
   stepResults: StepResult[];
+  /** issue #2644：checkpoint steps 快照（供 PDCA 快速路径终态/暂停落盘） */
+  planSteps?: Array<Record<string, unknown>>;
 }
 
 /** 汇总构建的输入（宿主 `this.*` 的显式投影） */

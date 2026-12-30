@@ -161,6 +161,17 @@ export async function runDeferredPrefetches(
         }
       })(),
 
+      // issue #2643：query_logs / model_usage_logs 保留清理（启动执行一次 + 周期）
+      (async () => {
+        try {
+          const { startAnalyticsRetentionSchedule } =
+            await import('../bootstrap/analyticsRetentionBootstrap.js');
+          startAnalyticsRetentionSchedule(backgroundTimers);
+        } catch (error) {
+          logger.debug('分析日志保留清理调度启动失败（非关键）', { error });
+        }
+      })(),
+
       // 启动制品保留（traces / checkpoints / snapshots / logs / transcripts / tool-results）
       //
       // 2026-11-04（附录 B1）：此前的唯一入口挂在 `SessionGateway.initialize()` 的修剪节拍里，

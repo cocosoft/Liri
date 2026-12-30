@@ -92,9 +92,20 @@ export class Coordinator {
 
   /**
    * 添加任务到协调器
+   *
+   * `options.id`（#2565）：恢复 LOST 任务时复用原 taskId 重新入队，避免新建 id 后
+   * 原有持久化行永久停在 PENDING。id 已存在时抛错（禁止覆盖活跃/在途任务）。
    */
-  addTask(task: Omit<CoordinatorTask, 'id' | 'status' | 'timeoutId'>): string {
-    const id = `task-${Date.now()}-${randomUUID().substring(0, 8)}`;
+  addTask(
+    task: Omit<CoordinatorTask, 'id' | 'status' | 'timeoutId'>,
+    options?: { id?: string }
+  ): string {
+    const requestedId = options?.id?.trim();
+    if (requestedId && this.tasks.has(requestedId)) {
+      throw new Error(`Coordinator: 任务已存在（id=${requestedId}）`);
+    }
+    const id =
+      requestedId || `task-${Date.now()}-${randomUUID().substring(0, 8)}`;
     const newTask: CoordinatorTask = {
       ...task,
       id,

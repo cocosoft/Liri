@@ -278,4 +278,45 @@ describe('SessionAgentOps cancel/progress（issue #136）', () => {
     expect(Number.isFinite(state?.endTime)).toBe(true);
     expect(state?.error).toContain('未返回');
   });
+
+  test('固定 taskId 重新入队并持久化 prompt（#2565）', async () => {
+    const taskId = `recovered-fixed-${seq}`;
+    const start = Date.now();
+    let addTaskOptions: { id?: string } | undefined;
+    const fakeCoordinator = {
+      addTask: (_task: unknown, options?: { id?: string }) => {
+        addTaskOptions = options;
+        return options?.id ?? taskId;
+      },
+      executeAll: async () => ({
+        results: [
+          {
+            id: taskId,
+            description: '恢复任务',
+            prompt: '恢复后执行',
+            status: 'completed',
+            result: 'done',
+            startTime: start,
+            endTime: start + 5,
+          },
+        ],
+      }),
+      getTaskStatus: () => undefined,
+    } as unknown as Coordinator;
+
+    await executeAgentTask(
+      {
+        description: '恢复任务',
+        prompt: '恢复后执行',
+        runInBackground: false,
+        taskId,
+      },
+      fakeCoordinator
+    );
+
+    expect(addTaskOptions).toEqual({ id: taskId });
+    const state = await (await getSharedSqliteTaskStore()).getTaskState(taskId);
+    expect(state?.status).toBe(TaskStatus.COMPLETED);
+    expect(state?.metadata?.prompt).toBe('恢复后执行');
+  });
 });

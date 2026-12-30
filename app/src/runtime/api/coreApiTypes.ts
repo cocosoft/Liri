@@ -285,6 +285,11 @@ export interface AgentTaskParams {
   runInBackground?: boolean;
   priority?: 'high' | 'medium' | 'low';
   metadata?: Record<string, unknown>;
+  /**
+   * #2565：恢复 LOST 任务时复用原 taskId 重新入队（不指定则由 Coordinator 自生成）。
+   * 仅供内部恢复路径使用，避免产生"新 taskId + 旧行永久 PENDING"的幽灵行。
+   */
+  taskId?: string;
 }
 
 /** Agent 执行进度 */

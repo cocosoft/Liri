@@ -1,0 +1,81 @@
+/**
+ * W5/W6：官方扩展包安装服务（目录 → 安装 → 授权 → 启停 → 卸载/清理）。
+ */
+import { afterEach, describe, expect, it } from 'bun:test';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+import { ExtensionInstallService } from '../../src/extension/ExtensionInstallService';
+import { ExtensionMarketplace } from '../../src/extension/ExtensionMarketplace';
+import { ExtensionStorage } from '../../src/extension/ExtensionStorage';
+import { WorkbenchExtensionHost } from '../../src/extension/WorkbenchExtensionHost';
+
+const REPO_ROOT = resolve(import.meta.dir, '../../..');
+const TEMP_DIRS: string[] = [];
+
+afterEach(() => {
+  for (const dir of TEMP_DIRS.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function createService() {
+  const host = new WorkbenchExtensionHost();
+  const marketplace = new ExtensionMarketplace(host, {
+    requireSignature: true,
+  });
+  const service = new ExtensionInstallService(host, marketplace, {
+    extensionsRoot: join(REPO_ROOT, 'extensions'),
+  });
+  return { host, service };
+}
+
+describe('ExtensionInstallService（W5/W6）', () => {
+  it('目录列出官方包；安装后需显式授权才能启用，诊断可读', async () => {
+    const { host, service } = createService();
+    const catalog = service.listCatalog();
+    expect(catalog.map((item) => item.id)).toContain('openliri.wb-tts');
+    expect(
+      catalog.find((item) => item.id === 'openliri.wb-tts')?.installed
+    ).toBe(false);
+
+    const installed = service.installOfficial('openliri.wb-tts');
+    expect(installed.ok).toBe(true);
+    expect(host.getState('openliri.wb-tts')).toBe('installed');
+    expect(
+      service.listCatalog().find((item) => item.id === 'openliri.wb-tts')
+        ?.installed
+    ).toBe(true);
+
+    expect(service.enable('openliri.wb-tts').ok).toBe(false);
+    expect(service.approve('openliri.wb-tts').ok).toBe(true);
+    expect(service.enable('openliri.wb-tts').ok).toBe(true);
+    expect((await service.load('openliri.wb-tts')).ok).toBe(true);
+    expect(service.getDiagnostics().loaded).toContain('openliri.wb-tts');
+  });
+
+  it('未知官方包安装返回结构化错误；卸载可按选项清理作用域数据', async () => {
+    const { host, service } = createService();
+    expect(service.installOfficial('missing.pack').ok).toBe(false);
+
+    const storageBase = mkdtempSync(join(tmpdir(), 'liri-ext-store-'));
+    TEMP_DIRS.push(storageBase);
+    expect(service.installOfficial('openliri.wb-evals').ok).toBe(true);
+    expect(service.approve('openliri.wb-evals').ok).toBe(true);
+    expect(service.enable('openliri.wb-evals').ok).toBe(true);
+    await service.load('openliri.wb-evals');
+    const storage = new ExtensionStorage(storageBase, 'openliri.wb-evals');
+    await storage.set('draft', { ok: true });
+    expect(existsSync(join(storageBase, 'openliri.wb-evals'))).toBe(true);
+
+    expect(
+      await service.uninstall('openliri.wb-evals', {
+        purgeData: true,
+        storageBaseDir: storageBase,
+      })
+    ).toBe(true);
+    expect(host.getState('openliri.wb-evals')).toBeUndefined();
+    expect(existsSync(join(storageBase, 'openliri.wb-evals'))).toBe(false);
+  });
+});

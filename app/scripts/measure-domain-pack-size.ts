@@ -17,17 +17,32 @@ const REPO_ROOT = resolve(APP_DIR, '..');
 const DOMAIN_PACKAGES = ['office', 'tool-office', 'tool-media'] as const;
 const BUNDLE_MARKERS = ['packages/office/', 'packages/tool-office/', 'packages/tool-media/'] as const;
 
-function parseArgs(): { out?: string; includeBundle: boolean } {
+function parseArgs(): {
+  out?: string;
+  includeBundle: boolean;
+  features: string[];
+} {
   const args = process.argv.slice(2);
   let out: string | undefined;
   let includeBundle = true;
+  const features: string[] = [];
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i]!;
     if (arg === '--no-bundle') includeBundle = false;
     else if (arg === '--out') out = args[++i];
     else if (arg.startsWith('--out=')) out = arg.slice('--out='.length);
+    else if (arg === '--features') {
+      features.push(...(args[++i] ?? '').split(',').filter(Boolean));
+    } else if (arg.startsWith('--features=')) {
+      features.push(
+        ...arg
+          .slice('--features='.length)
+          .split(',')
+          .filter(Boolean)
+      );
+    }
   }
-  return { out, includeBundle };
+  return { out, includeBundle, features };
 }
 
 function walkFiles(dir: string): string[] {
@@ -89,10 +104,12 @@ type BunBuildFn = (options: {
   external: string[];
   metafile: true;
   write: false;
+  features?: string[];
 }) => Promise<BunBuildResult>;
 
-async function measureBundle(): Promise<{
+async function measureBundle(features: string[]): Promise<{
   entry: string;
+  features: string[];
   built: boolean;
   included: Record<string, boolean>;
   inputCount: number;
@@ -101,7 +118,7 @@ async function measureBundle(): Promise<{
   const build = (Bun as unknown as { build?: BunBuildFn }).build;
   const entry = 'src/pyapp.ts';
   if (!build) {
-    return { entry, built: false, included: {}, inputCount: 0, error: 'Bun.build unavailable' };
+    return { entry, features, built: false, included: {}, inputCount: 0, error: 'Bun.build unavailable' };
   }
   const cwd = process.cwd();
   try {
@@ -112,10 +129,12 @@ async function measureBundle(): Promise<{
       external: ['sharp', 'pdfjs-dist', 'yoga-layout'],
       metafile: true,
       write: false,
+      ...(features.length > 0 ? { features } : {}),
     });
     if (!result.success || !result.metafile) {
       return {
         entry,
+        features,
         built: false,
         included: {},
         inputCount: 0,
@@ -133,10 +152,17 @@ async function measureBundle(): Promise<{
         input.replace(/\\/gu, '/').includes(marker)
       );
     }
-    return { entry, built: true, included, inputCount: inputs.length };
+    return {
+      entry,
+      features,
+      built: true,
+      included,
+      inputCount: inputs.length,
+    };
   } catch (error) {
     return {
       entry,
+      features,
       built: false,
       included: {},
       inputCount: 0,
@@ -147,7 +173,7 @@ async function measureBundle(): Promise<{
   }
 }
 
-const { out, includeBundle } = parseArgs();
+const { out, includeBundle, features } = parseArgs();
 const packages = DOMAIN_PACKAGES.map((name) => packageStats(name));
 const appPkg = JSON.parse(
   readFileSync(join(APP_DIR, 'package.json'), 'utf8')
@@ -164,8 +190,15 @@ const report = {
     ),
   },
   bundle: includeBundle
-    ? await measureBundle()
-    : { entry: 'src/pyapp.ts', built: false, included: {}, inputCount: 0, skipped: true },
+    ? await measureBundle(features)
+    : {
+        entry: 'src/pyapp.ts',
+        features,
+        built: false,
+        included: {},
+        inputCount: 0,
+        skipped: true,
+      },
 };
 
 const json = `${JSON.stringify(report, null, 2)}\n`;

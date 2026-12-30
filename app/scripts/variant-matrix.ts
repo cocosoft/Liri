@@ -74,8 +74,13 @@ const PERSONAL_SPEC: VariantSpec = {
     'CODE_ANALYSIS',
     'TEAM_CREATE',
     'TEAM_DELETE',
+    'DOC_MODULE',
+    'DOC_TEMPLATE',
+    'MAIL_MODULE',
+    'CALENDAR_MODULE',
   ],
-  buildFeatures: [],
+  // T6：默认变体不打包 office/media 领域实现（按需能力包由 enterprise/安装侧启用）
+  buildFeatures: ['DROP_OFFICE', 'DROP_MEDIA'],
   minimalToolSurface: false,
 };
 
@@ -119,10 +124,15 @@ export const VARIANT_MATRIX: Record<BuildVariant, VariantSpec> = {
       'TUNGSTEN',
       'PLAN',
       'BRIEF',
+      'DOC_MODULE',
+      'DOC_TEMPLATE',
+      'MAIL_MODULE',
+      'CALENDAR_MODULE',
     ],
     // 2026-10-20 用户裁定：core **绝对不含通道** ⇒ 构建期物理剔除整组通道
     // （实测 46.61 → 38.85 MB，−16.7%；`@larksuiteoapi` 与 4 个通道标记全消失）。
-    buildFeatures: ['DROP_CHANNELS_ALL'],
+    // T6：默认变体物理剔除 office/media 领域实现。
+    buildFeatures: ['DROP_CHANNELS_ALL', 'DROP_OFFICE', 'DROP_MEDIA'],
     minimalToolSurface: true,
   },
   personal: PERSONAL_SPEC,
@@ -136,8 +146,15 @@ export const VARIANT_MATRIX: Record<BuildVariant, VariantSpec> = {
       'TEAM_CREATE',
       'TEAM_DELETE',
     ],
-    excludeFeatures: ['AGENT_TRIGGERS'],
-    buildFeatures: [],
+    excludeFeatures: [
+      'AGENT_TRIGGERS',
+      'DOC_MODULE',
+      'DOC_TEMPLATE',
+      'MAIL_MODULE',
+      'CALENDAR_MODULE',
+    ],
+    // T6：默认变体物理剔除 office/media 领域实现。
+    buildFeatures: ['DROP_OFFICE', 'DROP_MEDIA'],
     minimalToolSurface: false,
   },
   enterprise: {
@@ -161,7 +178,7 @@ export const VARIANT_MATRIX: Record<BuildVariant, VariantSpec> = {
   headless: {
     ...PERSONAL_SPEC,
     description:
-      '无界面服务端版 — 与 personal 同能力面，构建期剔除 UI（DROP_UI），通道默认保留',
-    buildFeatures: ['DROP_UI'],
+      '无界面服务端版 — 与 personal 同能力面，构建期剔除 UI（DROP_UI）与 office/media，通道默认保留',
+    buildFeatures: ['DROP_UI', 'DROP_OFFICE', 'DROP_MEDIA'],
   },
 };

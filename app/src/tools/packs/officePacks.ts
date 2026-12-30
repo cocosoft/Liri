@@ -5,6 +5,7 @@
  * 静态图中拖入 `@openliri/office` / `@openliri/tool-office` / `@openliri/tool-media`。
  */
 
+import { feature as buildFeature } from 'bun:bundle';
 import type {
   CapabilityPackLoader,
   CapabilityPackManifest,
@@ -56,39 +57,67 @@ export const OFFICE_PACK_MANIFESTS: readonly CapabilityPackManifest[] = [
 ];
 
 const loadOfficeDocPack: CapabilityPackLoader = async () => {
+  // T6：core/personal/coding/headless 构建显式裁剪 office 领域实现
+  if (buildFeature('DROP_OFFICE')) return { tools: [] };
   // T3：MCP 优先；MCP 未配置/启动失败/不可用 ⇒ 降级到内置 fallback。
   const mcp = await tryLoadOfficeMcpTools();
   if (mcp && mcp.tools.length > 0) {
     return { tools: mcp.tools, cleanup: mcp.cleanup };
   }
 
+  // ⚠️ bun:bundle 的 DCE 只清理三元/if 直接分支内的动态 import
   const [
-    { DocGenerateTool },
-    { createPDFTool },
-    { FileConvertTool },
-    { createOfficeEditTool },
-    { createDocInspectTool },
-    { createDocumentRenderTool },
-    { createPdfExtractTool },
+    docGenMod,
+    pdfMod,
+    convertMod,
+    editMod,
+    docInspectMod,
+    renderMod,
+    pdfExtractMod,
   ] = await Promise.all([
-    import('@openliri/tool-office/DocGenerateTool'),
-    import('@openliri/tool-office/PDFTool'),
-    import('@openliri/tool-office/FileConvertTool'),
-    import('@openliri/office/doc/edit/OfficeEditTool'),
-    import('@openliri/tool-media/DocInspectTool'),
-    import('@openliri/tool-media/DocumentRenderTool'),
-    import('@openliri/tool-media/PdfExtractTool'),
+    buildFeature('DROP_OFFICE')
+      ? null
+      : import('@openliri/tool-office/DocGenerateTool'),
+    buildFeature('DROP_OFFICE')
+      ? null
+      : import('@openliri/tool-office/PDFTool'),
+    buildFeature('DROP_OFFICE')
+      ? null
+      : import('@openliri/tool-office/FileConvertTool'),
+    buildFeature('DROP_OFFICE')
+      ? null
+      : import('@openliri/office/doc/edit/OfficeEditTool'),
+    buildFeature('DROP_OFFICE')
+      ? null
+      : import('@openliri/tool-media/DocInspectTool'),
+    buildFeature('DROP_OFFICE')
+      ? null
+      : import('@openliri/tool-media/DocumentRenderTool'),
+    buildFeature('DROP_OFFICE')
+      ? null
+      : import('@openliri/tool-media/PdfExtractTool'),
   ]);
+  if (
+    !docGenMod ||
+    !pdfMod ||
+    !convertMod ||
+    !editMod ||
+    !docInspectMod ||
+    !renderMod ||
+    !pdfExtractMod
+  ) {
+    return { tools: [] };
+  }
 
   return {
     tools: [
-      new DocGenerateTool(),
-      createPDFTool(),
-      new FileConvertTool(),
-      createOfficeEditTool(),
-      createDocInspectTool(),
-      createDocumentRenderTool(),
-      createPdfExtractTool(),
+      new docGenMod.DocGenerateTool(),
+      pdfMod.createPDFTool(),
+      new convertMod.FileConvertTool(),
+      editMod.createOfficeEditTool(),
+      docInspectMod.createDocInspectTool(),
+      renderMod.createDocumentRenderTool(),
+      pdfExtractMod.createPdfExtractTool(),
     ],
   };
 };

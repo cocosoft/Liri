@@ -9,6 +9,7 @@
  * `onLoad/onReady` 通过动态 `import()` 加载；仅历史同步 getter/私有测试入口走惰性加载器。
  */
 
+import { feature as buildFeature } from 'bun:bundle';
 import type {
   DocModuleStatus,
   DocCapabilityReport,
@@ -58,6 +59,9 @@ export class DocModule {
   /** 同步取生命周期服务（历史 getter / 单测路径）；首次调用才加载领域包 */
   private getLifecycleSync(): DocLifecycleService {
     if (!this.lifecycle) {
+      if (buildFeature('DROP_OFFICE')) {
+        throw new Error('office-doc pack is not included in this build');
+      }
       const { DocLifecycleService: LifecycleService } =
         getOfficeDocLifecycleModule();
       this.lifecycle = new LifecycleService(createDocLifecyclePorts());
@@ -68,10 +72,13 @@ export class DocModule {
   /** 异步加载生命周期服务（onLoad/onReady/onDestroy 主路径） */
   private async ensureLifecycle(): Promise<DocLifecycleService> {
     if (!this.lifecycle) {
-      const { DocLifecycleService: LifecycleService } = await import(
-        '@openliri/office/doc/DocLifecycleService'
-      );
-      this.lifecycle = new LifecycleService(createDocLifecyclePorts());
+      const mod = buildFeature('DROP_OFFICE')
+        ? null
+        : await import('@openliri/office/doc/DocLifecycleService');
+      if (!mod) {
+        throw new Error('office-doc pack is not included in this build');
+      }
+      this.lifecycle = new mod.DocLifecycleService(createDocLifecyclePorts());
     }
     return this.lifecycle;
   }

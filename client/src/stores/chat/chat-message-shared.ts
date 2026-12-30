@@ -25,6 +25,20 @@ export function isCurrentUiSession(
   return !uiSid || uiSid === sid;
 }
 
+/**
+ * #2684：切换会话解除本地订阅时被中止的 controller（区别于用户显式停止）。
+ * 这类 abort 只关闭前端 SSE 读端，后端通过断连宽限进入后台继续，不应写中止检查点/报错。
+ */
+const detachedControllers = new WeakSet<AbortController>();
+
+export function markStreamDetached(controller: AbortController): void {
+  detachedControllers.add(controller);
+}
+
+export function isStreamDetached(controller: AbortController): boolean {
+  return detachedControllers.has(controller);
+}
+
 export const switchState = {
   lock: false,
   pending: [] as Array<{

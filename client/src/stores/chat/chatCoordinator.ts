@@ -119,6 +119,22 @@ export const chatCoordinator = {
     getChat().stopMessage();
   },
 
+  /**
+   * #2684：切换会话前**解除本地订阅**（不是用户停止）+ flush 待保存 blocks。
+   * 后端通过断连宽限继续后台运行，切回时自动 attach 追平。
+   */
+  async detachAndFlush(): Promise<Message[]> {
+    const getChat = await _ensureChatStore();
+    const chat = getChat();
+    const sid =
+      chat.messages[0]?.session_id ?? chat.activeStreamSessionId ?? "";
+    if (sid && !chat.pausedStreams[sid]) {
+      chat.detachStream(sid);
+    }
+    await chat.flushPendingSaves();
+    return chat.messages;
+  },
+
   /** 安全停止流 + 落盘待保存 blocks，返回当前消息快照 */
   async stopAndFlush(): Promise<Message[]> {
     const getChat = await _ensureChatStore();

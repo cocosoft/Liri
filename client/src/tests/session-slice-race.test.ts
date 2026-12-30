@@ -49,6 +49,7 @@ vi.mock("../stores/chat/chatCoordinator", () => ({
   chatCoordinator: {
     stopMessage: vi.fn(),
     stopAndFlush: vi.fn().mockResolvedValue([]),
+    detachAndFlush: vi.fn().mockResolvedValue([]),
     abortPausedStream: vi.fn().mockResolvedValue(undefined),
     loadMessages: vi.fn().mockResolvedValue(undefined),
     clearMessages: vi.fn().mockResolvedValue(undefined),

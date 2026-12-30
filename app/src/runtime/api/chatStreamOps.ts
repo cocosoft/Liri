@@ -40,7 +40,7 @@ import type { LiriEvent } from '@modules/session/types/events';
 import type { Message } from '@modules/session/types/message';
 import { emitToolCallEnd, emitToolCallStart } from './toolCallStreamChunks';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
-import { SpanStatusCode } from '@opentelemetry/api';
+import { SpanStatusCode, type Span } from '@opentelemetry/api';
 import { handleError, AppError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring';
 import { STATUS_TYPE } from '@shared/types';
@@ -120,6 +120,14 @@ export class ChatStreamOps {
 
   constructor(private readonly deps: ChatStreamOpsDeps) {}
 
+  /**
+   * #2685：外层 span 生命周期由本方法独占 `try/finally` 覆盖。
+   *
+   * 消费方（chat-handlers）在 SSE 断开/会话切换时调用 `generator.return()` 会跳过内层
+   * 正常收尾（原 `endSpanSafe` 在函数尾部），导致 `coreapi.chatStream` 永远留在
+   * `activeSpans`。改为外层包装：`finally` 保证正常完成、异常、消费方提前 return
+   * （abort/cancel）都结束 span，且只结束一次。
+   */
   async *chatStream(
     request: ChatRequest
   ): AsyncGenerator<ChatStreamChunk, ChatResponse, unknown> {
@@ -127,6 +135,55 @@ export class ChatStreamOps {
     const span = otel.startSpanSafe('coreapi.chatStream', {
       'session.id': request.sessionId ?? '',
     });
+    let spanEnded = false;
+    let spanFailed = false;
+    let spanErrorMessage: string | undefined;
+    const endSpanOnce = (status: SpanStatusCode, message?: string): void => {
+      if (spanEnded) return;
+      spanEnded = true;
+      otel.endSpanSafe(span, status, message);
+    };
+    const markFailed = (message: string): void => {
+      spanFailed = true;
+      spanErrorMessage = message;
+    };
+
+    try {
+      const result = yield* this._chatStreamCore(request, span, markFailed);
+      endSpanOnce(
+        spanFailed ? SpanStatusCode.ERROR : SpanStatusCode.OK,
+        spanErrorMessage
+      );
+      return result;
+    } catch (error) {
+      // 核心内 try/catch 之外的异常（如初始化失败）
+      const message = error instanceof Error ? error.message : String(error);
+      if (span)
+        otel.recordError(
+          span,
+          error instanceof Error ? error : new Error(message)
+        );
+      endSpanOnce(SpanStatusCode.ERROR, message);
+      throw error;
+    } finally {
+      // 消费方提前 return()（SSE 断开/切会话 abort）等提前关闭 ⇒ 结束 span，避免泄漏
+      if (!spanEnded) {
+        endSpanOnce(
+          SpanStatusCode.ERROR,
+          spanFailed
+            ? spanErrorMessage || 'chatStream failed'
+            : 'chatStream canceled (consumer closed early)'
+        );
+      }
+    }
+  }
+
+  private async *_chatStreamCore(
+    request: ChatRequest,
+    span: Span | undefined,
+    markFailed: (message: string) => void
+  ): AsyncGenerator<ChatStreamChunk, ChatResponse, unknown> {
+    const otel = getOTelTracing();
     const chatStreamStartTime = Date.now();
     logger.info('chatStream:入口', {
       sessionId: request.sessionId ?? '',
@@ -395,7 +452,8 @@ export class ChatStreamOps {
         span,
         error instanceof Error ? error : new Error(message)
       );
-      otel.endSpanSafe(span, SpanStatusCode.ERROR, message);
+      // span 收尾由外层 chatStream 的 try/finally 统一处理（#2685）
+      markFailed(message);
       await handleError(error, {
         module: 'core:api',
         action: 'chatStream',
@@ -491,7 +549,6 @@ export class ChatStreamOps {
       );
     }
 
-    otel.endSpanSafe(span, SpanStatusCode.OK);
     const chatStreamDurationMs = Date.now() - chatStreamStartTime;
     logger.info('chatStream:完成', {
       sessionId: finalSessionId,

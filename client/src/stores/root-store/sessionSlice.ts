@@ -1233,9 +1233,10 @@ export const createSessionSlice: StateCreator<
     set({ switching: true, error: null });
 
     try {
-      // 中止当前流 + flush 未持久化 blocks
+      // #2684：切换会话只解除本地订阅（不视为用户停止）+ flush 未持久化 blocks；
+      // 后端经断连宽限继续，切回时自动 attach 追平。显式「停止」按钮才中止后端。
       const t1 = performance.now();
-      const msgs = await chatCoordinator.stopAndFlush();
+      const msgs = await chatCoordinator.detachAndFlush();
       if (import.meta.env.DEV)
         logger.debug("[Diag:switch] ① stopMessage + flushPendingSaves", {
           ms: (performance.now() - t1).toFixed(1),
@@ -1497,6 +1498,25 @@ export const createSessionSlice: StateCreator<
       set({ currentSessionId: id, currentTempSession: null });
       const t4 = performance.now();
       await chatCoordinator.loadMessages(messages, id);
+      // #2684：切回仍在后台运行的会话 ⇒ 自动接入正在运行的 run 追平（无需手动点「接入」）
+      void (async () => {
+        try {
+          const { getSessionRuntimeStatus } = await import(
+            "@/services/sessionRuntimeService"
+          );
+          const status = await getSessionRuntimeStatus(id);
+          if (seq !== _switchSeq) return;
+          if (status.streaming && status.attachable) {
+            const { useChatStore } = await import("@/stores/chat");
+            await useChatStore.getState().attachSessionStream(id);
+          }
+        } catch (err) {
+          logger.warn("switchChatSession:自动接入后台流检查失败", {
+            sessionId: id,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      })();
       logger.info("switchChatSession:④setMessages 完成", {
         seq,
         sessionId: id,

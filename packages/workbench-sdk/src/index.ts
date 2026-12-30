@@ -46,6 +46,7 @@ export {
   mintHostBridgeToken,
   okResponse,
   type HostBridgeCapabilityToken,
+  type HostBridgeComposerContextType,
   type HostBridgeErrorCode,
   type HostBridgeImplementation,
   type HostBridgeMethod,

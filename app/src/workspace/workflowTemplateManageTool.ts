@@ -218,8 +218,28 @@ export function createWorkflowTemplateManageTool(
       }
 
       if (action === 'validate') {
-        const stepsValidation = validateWorkflowTemplateSteps(input.steps);
-        const controls = validateWorkflowTemplateControls(input.template);
+        // #1895：统一接受顶层字段或嵌套 template 载荷
+        const nested =
+          input.template &&
+          typeof input.template === 'object' &&
+          !Array.isArray(input.template)
+            ? (input.template as Record<string, unknown>)
+            : {};
+        const stepsInput =
+          input.steps !== undefined ? input.steps : nested.steps;
+        const stepsValidation = validateWorkflowTemplateSteps(stepsInput);
+        const controls = validateWorkflowTemplateControls({
+          ...(input.policy !== undefined
+            ? { policy: input.policy }
+            : nested.policy !== undefined
+              ? { policy: nested.policy }
+              : {}),
+          ...(input.maxConcurrency !== undefined
+            ? { maxConcurrency: input.maxConcurrency }
+            : nested.maxConcurrency !== undefined
+              ? { maxConcurrency: nested.maxConcurrency }
+              : {}),
+        });
         const errors = [...stepsValidation.errors, ...controls.errors];
         const valid = errors.length === 0;
         return ok(

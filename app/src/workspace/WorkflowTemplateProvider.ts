@@ -424,6 +424,12 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
         ...(rawReason ? { rawReason } : {}),
       };
     };
+    // #1895：审批拒绝/过期、权限/确定性失败标记 nonRetryable，调度器不再重复调用
+    const nonRetryableError = (message: string): Error => {
+      const err = new Error(message) as Error & { nonRetryable?: boolean };
+      err.nonRetryable = true;
+      return err;
+    };
     let failure = readFailure(output);
     if (failure?.pendingApproval && failure.inboxId && this.approvalWait) {
       const resolution = await this.approvalWait.waitForResolution(
@@ -451,7 +457,7 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
           : resolution === 'cancelled'
             ? '等待审批被取消'
             : '审批已过期或审批卡不存在';
-      throw new Error(
+      throw nonRetryableError(
         `工具 ${effectiveTool} 执行失败: ${label}（inboxId=${failure.inboxId}）`
       );
     }
@@ -465,7 +471,7 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
         : failure.rawReason === 'permission_ask'
           ? '当前运行未创建审批卡（缺少会话上下文或审批通道不可用）；请从会话入口运行或在收件箱批准后重试'
           : '';
-      throw new Error(
+      throw nonRetryableError(
         `工具 ${effectiveTool} 执行失败: ${failure.message}${failure.reason}${
           approvalHint ? `。${approvalHint}` : ''
         }`

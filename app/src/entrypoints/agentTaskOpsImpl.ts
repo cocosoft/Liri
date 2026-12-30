@@ -44,13 +44,17 @@ export async function executeAgentTask(
           ? 1
           : undefined;
 
-  const taskId = coordinator.addTask({
-    description: toolDescription,
-    prompt: params.prompt,
-    subagentType,
-    ...(params.model ? { model: params.model } : {}),
-    ...(priorityWeight !== undefined ? { priority: priorityWeight } : {}),
-  });
+  const taskId = coordinator.addTask(
+    {
+      description: toolDescription,
+      prompt: params.prompt,
+      subagentType,
+      ...(params.model ? { model: params.model } : {}),
+      ...(priorityWeight !== undefined ? { priority: priorityWeight } : {}),
+    },
+    // #2565：恢复路径可指定原 taskId，复用同一持久化行
+    params.taskId ? { id: params.taskId } : undefined
+  );
 
   /**
    * 2026-12-03（Agent 治理 P0-2）：执行与列表必须同源。
@@ -69,6 +73,8 @@ export async function executeAgentTask(
     subagentType: subagentType ?? null,
     ...(params.priority ? { priority: params.priority } : {}),
     ...(params.model ? { model: params.model } : {}),
+    // #2565：持久化 prompt 供 LOST 恢复时按原 taskId 重新入队（否则只能重置状态无法执行）
+    ...(params.prompt ? { prompt: params.prompt } : {}),
   };
   const mapTerminalStatus = (status: string): TaskStatusType =>
     status === 'completed'

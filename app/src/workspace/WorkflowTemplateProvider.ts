@@ -47,10 +47,10 @@ import { resolveApprovalDecision } from '@openliri/infra/permission';
  * 越界 ⇒ **显式拒绝**（`stopReason:'error'`、`completedSteps` 为空），**不静默跳过越界步骤**。
  */
 import { getLogger } from '@openliri/infra/monitoring';
-import type {
-  WorkflowDefinition,
+import {
   WorkflowEngine,
-  WorkflowProvider,
+  type WorkflowDefinition,
+  type WorkflowProvider,
   WorkflowRunResult,
   WorkflowSideEffectLevel,
   WorkflowStepInvocationContext,
@@ -260,9 +260,20 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
    */
   listWorkflows(): WorkflowDefinition[] {
     const definitions: WorkflowDefinition[] = [];
+    // issue #2545：单条非法模板不得拖垮整个 Provider，逐条校验并跳过非法项
+    const validator = new WorkflowEngine();
     for (const template of this.listTemplates()) {
-      const definition = templateToDefinition(template);
-      if (definition) definitions.push(definition);
+      try {
+        const definition = templateToDefinition(template);
+        if (!definition) continue;
+        validator.validate(definition);
+        definitions.push(definition);
+      } catch (err) {
+        logger.warn('跳过非法工作流模板', {
+          templateId: template?.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
     return definitions;
   }
@@ -377,6 +388,7 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
       pendingApproval: boolean;
       inboxId?: string;
       rawReason?: string;
+      failureKind?: string;
     };
     const readFailure = (value: unknown): StepFailure | null => {
       if (value === null || typeof value !== 'object') return null;
@@ -391,8 +403,9 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
           pendingApproval?: unknown;
           inboxId?: unknown;
         };
+        failureKind?: unknown;
       };
-      if (raw.success === true) return null;
+      // issue #2579：success:true 不再提前放行；仍识别 status:FAILURE/error/metadata.error
       // #1902/#1906：对齐统一失败判定，识别 success:false / status:FAILURE / error / metadata.error
       const metaError =
         typeof raw.metadata?.error === 'string' &&
@@ -428,6 +441,9 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
             ? failed.metadata.inboxId
             : undefined,
         ...(rawReason ? { rawReason } : {}),
+        ...(typeof failed.failureKind === 'string'
+          ? { failureKind: failed.failureKind }
+          : {}),
       };
     };
     // #1895：审批拒绝/过期、权限/确定性失败标记 nonRetryable，调度器不再重复调用
@@ -477,11 +493,36 @@ export class WorkflowTemplateProvider implements WorkflowProvider {
         : failure.rawReason === 'permission_ask'
           ? '当前运行未创建审批卡（缺少会话上下文或审批通道不可用）；请从会话入口运行或在收件箱批准后重试'
           : '';
-      throw nonRetryableError(
-        `工具 ${effectiveTool} 执行失败: ${failure.message}${failure.reason}${
-          approvalHint ? `。${approvalHint}` : ''
-        }`
-      );
+      const message = `工具 ${effectiveTool} 执行失败: ${failure.message}${failure.reason}${
+        approvalHint ? `。${approvalHint}` : ''
+      }`;
+      // issue #2567：仅确定性/权限/审批失败标记 nonRetryable；普通 tool_error 按步骤 retry 重试
+      const deterministicReasons = new Set([
+        'permission_ask',
+        'permission_denied',
+        'approval_denied',
+        'approval_expired',
+        'approval_cancelled',
+        'validation',
+        'invalid_input',
+        'security_blocked',
+        'safety_blocked',
+        'sandbox_blocked',
+      ]);
+      const deterministicKinds = new Set([
+        'permission_denied',
+        'approval_denied',
+        'validation',
+        'security_blocked',
+        'safety_blocked',
+      ]);
+      const nonRetryable =
+        failure.pendingApproval ||
+        (failure.rawReason !== undefined &&
+          deterministicReasons.has(failure.rawReason)) ||
+        (failure.failureKind !== undefined &&
+          deterministicKinds.has(failure.failureKind));
+      throw nonRetryable ? nonRetryableError(message) : new Error(message);
     }
     const usage = extractWorkflowStepUsage(output);
     return { output, ...(usage ? { usage } : {}) };

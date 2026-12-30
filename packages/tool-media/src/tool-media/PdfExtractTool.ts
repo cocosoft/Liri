@@ -33,6 +33,10 @@ import {
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { analyzeImageFileWithCloudVision } from '@openliri/infra/media/vision/cloudVisionService';
+import {
+  MAX_RENDER_DPI,
+  MIN_RENDER_DPI,
+} from '@openliri/infra/media/doc/renderService';
 import { envFailureKindOf, l2Analyze } from './mediaL2';
 import type { OcrResult } from './mediaL2';
 import fs from 'fs';
@@ -232,6 +236,26 @@ export function emptyPdfExtractionError(input: {
   );
 }
 
+/** issue #2374：auto 模式稀疏页告警文案（按是否实际尝试云端视觉如实归因） */
+export function buildAutoSparseFallbackWarning(input: {
+  pageNumber: number;
+  pdfPath: string;
+  cloudVisionEnabled: boolean;
+  cloudError?: string;
+}): string {
+  const renderHint = `可改用 document_render(file_path=${JSON.stringify(input.pdfPath)}, attachToContext=true) 渲染后直接看图`;
+  if (input.cloudVisionEnabled) {
+    return (
+      `第 ${input.pageNumber} 页文本层稀疏，已尝试云端视觉但失败：${input.cloudError ?? '未返回文本'}；` +
+      `本机 OCR 未返回文本（或不可用）；${renderHint}，或检查云端视觉配置。`
+    );
+  }
+  return (
+    `第 ${input.pageNumber} 页文本层稀疏，且本机 OCR 未返回文本（或不可用）；未外传云端：` +
+    `${renderHint}，或显式传 allowCloudUpload=true 走云端视觉（需审批）`
+  );
+}
+
 function escapeTableCell(cell: string): string {
   return cell.replace(/\|/g, '\\|');
 }
@@ -321,15 +345,19 @@ const PDF_EXTRACT_PARAMS: ToolParam[] = [
   {
     name: 'dpi',
     type: 'number',
-    description: `Render DPI for ocr/vision/render (default ${DEFAULT_RENDER_DPI})`,
+    description: `Render DPI for ocr/vision/render (${MIN_RENDER_DPI}-${MAX_RENDER_DPI}, default ${DEFAULT_RENDER_DPI})`,
     required: false,
     default: DEFAULT_RENDER_DPI,
+    minimum: MIN_RENDER_DPI,
+    maximum: MAX_RENDER_DPI,
   },
   {
     name: 'format',
     type: 'string',
     description: 'Rendered image format (jpeg, png; default jpeg)',
     required: false,
+    enum: ['jpeg', 'png'],
+    default: 'jpeg',
   },
   {
     name: 'languages',
@@ -430,6 +458,44 @@ export function createPdfExtractTool(): Tool {
         );
       }
 
+      // issue #2373：format/dpi 运行期严格校验（读取/渲染前）
+      let format: 'jpeg' | 'png' = 'jpeg';
+      if (
+        input.format !== undefined &&
+        input.format !== null &&
+        input.format !== ''
+      ) {
+        const normalizedFormat =
+          typeof input.format === 'string'
+            ? input.format.trim().toLowerCase()
+            : '';
+        if (normalizedFormat !== 'jpeg' && normalizedFormat !== 'png') {
+          return failure(
+            `Unsupported format: ${String(input.format)}；仅支持 jpeg / png`,
+            MediaErrorCode.PROCESS_FAILED,
+            'tool_error'
+          );
+        }
+        format = normalizedFormat;
+      }
+      let dpi = DEFAULT_RENDER_DPI;
+      if (input.dpi !== undefined && input.dpi !== null) {
+        const rawDpi = input.dpi;
+        if (
+          typeof rawDpi !== 'number' ||
+          !Number.isFinite(rawDpi) ||
+          Math.floor(rawDpi) < MIN_RENDER_DPI ||
+          Math.floor(rawDpi) > MAX_RENDER_DPI
+        ) {
+          return failure(
+            `dpi 必须为 ${MIN_RENDER_DPI}-${MAX_RENDER_DPI} 之间的有限数字（当前: ${String(rawDpi)}）`,
+            MediaErrorCode.PROCESS_FAILED,
+            'tool_error'
+          );
+        }
+        dpi = Math.floor(rawDpi);
+      }
+
       const inPath = typeof input.input === 'string' ? input.input : '';
       if (!inPath) {
         return failure(
@@ -453,14 +519,6 @@ export function createPdfExtractTool(): Tool {
         );
       }
 
-      const dpi =
-        typeof input.dpi === 'number' && input.dpi > 0
-          ? Math.floor(input.dpi)
-          : DEFAULT_RENDER_DPI;
-      const format =
-        input.format === 'png' || input.format === 'jpeg'
-          ? input.format
-          : 'jpeg';
       const maxChars =
         typeof input.maxChars === 'number' && input.maxChars > 0
           ? Math.floor(input.maxChars)
@@ -714,9 +772,12 @@ export function createPdfExtractTool(): Tool {
             };
             if (mode === 'auto') {
               warnings.push(
-                `第 ${pageNumber} 页文本层稀疏，且本机 OCR 未返回文本（或不可用）；未外传云端：` +
-                  `可改用 document_render(file_path=${JSON.stringify(pdfPath)}, attachToContext=true) 渲染后直接看图，` +
-                  '或显式传 allowCloudUpload=true 走云端视觉（需审批）'
+                buildAutoSparseFallbackWarning({
+                  pageNumber,
+                  pdfPath,
+                  cloudVisionEnabled,
+                  cloudError,
+                })
               );
             } else {
               fallback.error = sparsePageFallbackError({
@@ -732,7 +793,7 @@ export function createPdfExtractTool(): Tool {
             const omitted = warnings.length - MAX_WARNINGS;
             warnings.length = MAX_WARNINGS;
             warnings.push(
-              `……另有 ${omitted} 页同类告警（文本层稀疏且本机 OCR 未返回文本，未外传），已省略`
+              `……另有 ${omitted} 页同类告警（文本层稀疏且未获得有效文本），已省略`
             );
           }
 

@@ -33,6 +33,7 @@ export { createQRGenerateTool } from './QRGenerateTool';
 export { createQRDecodeTool } from './QRDecodeTool';
 export {
   applyCharBudget,
+  buildAutoSparseFallbackWarning,
   createPdfExtractTool,
   emptyPdfExtractionError,
   renderPagesAsText,

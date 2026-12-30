@@ -32,7 +32,7 @@ type PlanReviewParseResult =
   | { ok: true; feedback?: string; rejection?: string }
   | { ok: false; message: string };
 
-function parsePlanReviewFields(
+export function parsePlanReviewFields(
   data: Record<string, unknown>
 ): PlanReviewParseResult {
   let feedback: string | undefined;
@@ -75,6 +75,14 @@ function parsePlanReviewFields(
       };
     }
     rejection = trimmed;
+  }
+  // issue #2367：修订反馈与拒绝原因互斥，禁止同时传入
+  if (feedback !== undefined && rejection !== undefined) {
+    return {
+      ok: false,
+      message:
+        'plan_revision_feedback cannot be combined with plan_rejection_reason',
+    };
   }
   return { ok: true, feedback, rejection };
 }

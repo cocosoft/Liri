@@ -135,6 +135,30 @@ export { MemoryCheckpointStorage } from './taor/MemoryCheckpointStorage.js';
 export { mapTaorStopReasonToTermination } from './taor/helpers.js';
 const logger = getLogger('query:taorLoop');
 
+/**
+ * issue #2468：解析 verifyProject 输出。
+ * 返回 null 表示跳过（不参与工具验证成败）；否则返回是否通过。
+ */
+export function evaluateAutoVerifyOutput(verifyResult: string): boolean | null {
+  if (typeof verifyResult !== 'string') return null;
+  const trimmed = verifyResult.trim();
+  if (!trimmed || trimmed === 'SKIPPED') return null;
+  if (
+    trimmed.startsWith('未检测到已知项目类型') ||
+    trimmed.includes('跳过自动验证')
+  ) {
+    return null;
+  }
+  const stepLines = trimmed
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => /^[✅❌]\s/.test(line));
+  if (stepLines.length > 0) {
+    return stepLines.every((line) => line.startsWith('✅'));
+  }
+  return trimmed.includes('✅') && !trimmed.includes('❌');
+}
+
 export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
   private queryEngine: QueryEngine;
   /** 构造期装配的运行期组件（P2 切片 5 / issue #1354 统一收敛） */
@@ -805,9 +829,9 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
         } finally {
           if (verifyTimer) clearTimeout(verifyTimer);
         }
-        if (verifyResult !== 'SKIPPED' && typeof verifyResult === 'string') {
-          toolVerifyPassed =
-            verifyResult.includes('✅') && !verifyResult.includes('❌');
+        const autoVerifyEvaluated = evaluateAutoVerifyOutput(verifyResult);
+        if (autoVerifyEvaluated !== null) {
+          toolVerifyPassed = autoVerifyEvaluated;
           logger.info('Auto-verify result', {
             passed: toolVerifyPassed,
             phases: this.taorConfig.verifyStrategy,
@@ -839,10 +863,7 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
       toolVerifyPassed
     ) {
       // Tool verify 通过，跳过 VerifierAgent（原 continue L1084）
-    } else if (
-      this.taorConfig.verifyStrategy === 'OR' &&
-      toolVerifyPassed
-    ) {
+    } else if (this.taorConfig.verifyStrategy === 'OR' && toolVerifyPassed) {
       // OR：工具验证已通过即可放行，跳过 VerifierAgent
     } else if (this.runtime.verifier) {
       const verificationInput = {
@@ -879,7 +900,10 @@ export class TAORLoop extends ReActLoop<TAORInput, unknown, TAORLoopResult> {
           this.stopped = true;
           return { results: [], allSucceeded: false, anyAborted: false };
         }
-        if (verification.verdict === 'REJECT' || verification.verdict === 'APPROVE') {
+        if (
+          verification.verdict === 'REJECT' ||
+          verification.verdict === 'APPROVE'
+        ) {
           // #2465：passed=false 即使 verdict=APPROVE 也不得放行
           logger.warn('验证器未通过：注入反馈', {
             sessionId: this.taorConfig.sessionId,

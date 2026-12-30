@@ -48,6 +48,32 @@ export function compactToolCallBlockForTransport(block: unknown): unknown {
   return rest;
 }
 
+/** issue #2651：首屏优先保留正文/成果/错误块，避免长工具轮裁掉 text 块 */
+const PRIORITY_BLOCK_TYPES = new Set(['text', 'deliverable', 'error']);
+function isPriorityBlock(block: unknown): boolean {
+  if (!block || typeof block !== 'object') return false;
+  const record = block as {
+    type?: unknown;
+    isError?: unknown;
+    toolCall?: { isError?: unknown } | null;
+  };
+  return (
+    (typeof record.type === 'string' &&
+      PRIORITY_BLOCK_TYPES.has(record.type)) ||
+    record.isError === true ||
+    record.toolCall?.isError === true
+  );
+}
+
+function blockByteLength(block: unknown): number {
+  try {
+    return JSON.stringify(block)?.length ?? 0;
+  } catch {
+    // @ignore-catch — 单个块无法序列化（如循环引用）时按 0 字节计
+    return 0;
+  }
+}
+
 function truncateMessageBlocks<T extends TransportMessageLike>(message: T): T {
   if (!Array.isArray(message.blocks) || message.blocks.length === 0) {
     return message;
@@ -60,37 +86,83 @@ function truncateMessageBlocks<T extends TransportMessageLike>(message: T): T {
   if (blocks.length <= MESSAGE_BLOCKS_TRANSPORT_MAX_COUNT) {
     return blocksChanged ? { ...message, blocks: compactedBlocks } : message;
   }
-  const selected: unknown[] = [];
+  const tailSelected: number[] = [];
   let bytes = 0;
   for (let i = compactedBlocks.length - 1; i >= 0; i -= 1) {
     const block = compactedBlocks[i];
-    let blockBytes = 0;
-    try {
-      blockBytes = JSON.stringify(block)?.length ?? 0;
-    } catch {
-      // @ignore-catch — 单个块无法序列化（如循环引用）时按 0 字节计，不中断分页切片
-      blockBytes = 0;
-    }
+    const blockBytes = blockByteLength(block);
     if (
-      selected.length > 0 &&
-      (selected.length >= MESSAGE_BLOCKS_TRANSPORT_MAX_COUNT ||
+      tailSelected.length > 0 &&
+      (tailSelected.length >= MESSAGE_BLOCKS_TRANSPORT_MAX_COUNT ||
         bytes + blockBytes > MESSAGE_BLOCKS_TRANSPORT_MAX_BYTES)
     ) {
       break;
     }
-    selected.unshift(block);
+    tailSelected.push(i);
     bytes += blockBytes;
   }
+  const tailSet = new Set(tailSelected);
+  const priorityOutsideTail: number[] = [];
+  for (let i = 0; i < compactedBlocks.length; i += 1) {
+    if (tailSet.has(i)) continue;
+    if (isPriorityBlock(compactedBlocks[i])) priorityOutsideTail.push(i);
+  }
+  let selectedIndexes = [...tailSelected];
+  let priorityDropped = false;
+  if (priorityOutsideTail.length > 0) {
+    const resultSet = new Set<number>();
+    let selectedBytes = 0;
+    // 保证至少保留正文块（按尾部优先，最多占满块上限）
+    const priorityToKeep = priorityOutsideTail.slice(
+      -MESSAGE_BLOCKS_TRANSPORT_MAX_COUNT
+    );
+    if (priorityToKeep.length < priorityOutsideTail.length) {
+      priorityDropped = true;
+    }
+    for (const index of priorityToKeep) {
+      const blockBytes = blockByteLength(compactedBlocks[index]);
+      if (
+        resultSet.size > 0 &&
+        selectedBytes + blockBytes > MESSAGE_BLOCKS_TRANSPORT_MAX_BYTES &&
+        resultSet.size >= MESSAGE_BLOCKS_TRANSPORT_MAX_COUNT
+      ) {
+        priorityDropped = true;
+        continue;
+      }
+      resultSet.add(index);
+      selectedBytes += blockBytes;
+    }
+    for (const index of tailSelected) {
+      if (resultSet.size >= MESSAGE_BLOCKS_TRANSPORT_MAX_COUNT) break;
+      if (resultSet.has(index)) continue;
+      const blockBytes = blockByteLength(compactedBlocks[index]);
+      if (
+        resultSet.size > 0 &&
+        selectedBytes + blockBytes > MESSAGE_BLOCKS_TRANSPORT_MAX_BYTES
+      ) {
+        break;
+      }
+      resultSet.add(index);
+      selectedBytes += blockBytes;
+    }
+    selectedIndexes = Array.from(resultSet).sort((a, b) => a - b);
+  } else {
+    selectedIndexes = [...tailSelected].reverse();
+  }
+  const selected = selectedIndexes.map((index) => compactedBlocks[index]);
   if (selected.length === blocks.length && !blocksChanged) {
     return message;
   }
+  const offset =
+    selectedIndexes.length > 0 ? Math.min(...selectedIndexes) : blocks.length;
   return {
     ...message,
     blocks: selected,
     ...(selected.length < blocks.length
       ? {
           blocksTotal: blocks.length,
-          blocksOffset: blocks.length - selected.length,
+          blocksOffset: offset,
+          ...(priorityDropped ? { textBlocksTruncated: true } : {}),
         }
       : {}),
   };

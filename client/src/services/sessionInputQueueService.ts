@@ -1,4 +1,5 @@
 import { http as apiHttp } from "./httpClient";
+import { extractApiErrorMessage } from "./httpUtils";
 import { ENDPOINTS } from "./endpoints";
 import { getOTelTracing } from "../monitoring/otel";
 import i18n from "../i18n";
@@ -33,9 +34,10 @@ export const sessionInputQueueService = {
         }>(ENDPOINTS.session.inputQueue(sessionId));
         if (!res.ok || !res.data) {
           throw new Error(
-            typeof res.error === "string" && res.error
-              ? res.error
-              : i18n.t("chat.sessionInputQueueFailed"),
+            extractApiErrorMessage(
+              res.error,
+              i18n.t("chat.sessionInputQueueFailed"),
+            ),
           );
         }
         return res.data;
@@ -133,9 +135,10 @@ export const sessionInputQueueService = {
         );
         if (!res.ok)
           throw new Error(
-            typeof res.error === "string" && res.error
-              ? res.error
-              : i18n.t("chat.sessionCancelQueuedInputFailed"),
+            extractApiErrorMessage(
+              res.error,
+              i18n.t("chat.sessionCancelQueuedInputFailed"),
+            ),
           );
         return res.data ?? { ok: true };
       },

@@ -62,8 +62,8 @@ async function reloadUserSkillsAfterWrite(): Promise<void> {
  */
 async function refreshSkillInjectionAfterToggle(): Promise<void> {
   try {
-    const { skillInjectionService } = await import('@modules/skills');
-    await skillInjectionService.refreshAll();
+    const skillsOps = await getCoreAPI().getSkillsOpsPort();
+    await skillsOps.refreshSkillInjection();
   } catch (err) {
     logger.warning('技能注入刷新失败（不影响启停落盘）', {
       error: String(err),
@@ -111,11 +111,10 @@ export async function handleSkillUsage(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { skillUsageTracker, summarizeSkillUsage } =
-      await import('@modules/skills');
-    const stats = await skillUsageTracker.getAll();
+    const skillsOps = await getCoreAPI().getSkillsOpsPort();
+    const stats = await skillsOps.getSkillUsageStats();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ skills: stats.map(summarizeSkillUsage) }));
+    res.end(JSON.stringify({ skills: stats }));
   } catch (err) {
     sendError(res, err);
   }
@@ -150,8 +149,11 @@ export async function handleSkillQuality(
     const { events } = await getCoreAPI().getSessionEvents(sessionId, {
       types: ['user/message', 'assistant/tool_call', 'tool/result'],
     });
-    const { analyzeSkillSessionQuality } = await import('@modules/skills');
-    const report = analyzeSkillSessionQuality(sessionId, events);
+    const skillsOps = await getCoreAPI().getSkillsOpsPort();
+    const report = await skillsOps.analyzeSkillSessionQuality(
+      sessionId,
+      events
+    );
 
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(report));
@@ -171,8 +173,8 @@ export async function handleListExecutableSkillPacks(
   res: http.ServerResponse
 ): Promise<void> {
   try {
-    const { loadExecutableSkillPacks } = await import('@modules/skills');
-    const result = loadExecutableSkillPacks();
+    const skillsOps = await getCoreAPI().getSkillsOpsPort();
+    const result = await skillsOps.loadExecutableSkillPacks();
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(result));
   } catch (err) {
@@ -370,9 +372,8 @@ export async function handleListSystemSkills(
     // 2026-08-06：补充 BundledSkillLoader 注册的内置技能（BUILTIN 源，程序化定义非 SKILL.md 文件）
     // 归一化：按 skill.source 映射真实来源（builtin/official/third_party），不再硬编码 builtin
     try {
-      const { skillRegistry: builtinRegistry } =
-        await import('@modules/skills');
-      for (const skill of builtinRegistry.getAll({ includeDisabled: true })) {
+      const skillsOps = await getCoreAPI().getSkillsOpsPort();
+      for (const skill of await skillsOps.getRegistrySkills(true)) {
         if (seen.has(skill.name)) continue;
         seen.add(skill.name);
         const sourceMap: Record<string, string> = {
@@ -541,12 +542,10 @@ export async function handleSystemSkillContent(
       // 2026-08-06：内置技能为程序化定义（BundledSkillLoader），无 SKILL.md 文件；
       // 回退读取 registry 中 BUILTIN 源技能的 prompt 内容
       try {
-        const { skillRegistry: builtinRegistry } =
-          await import('@modules/skills');
-        const bundled = builtinRegistry.get(decodedId);
-        if (bundled?.impl?.kind === 'prompt') {
-          const prompts = await bundled.impl.getPromptForCommand('', {});
-          const content = prompts.map((p) => p.text).join('\n');
+        const skillsOps = await getCoreAPI().getSkillsOpsPort();
+        const bundled = await skillsOps.getBuiltinSkillPromptContent(decodedId);
+        if (bundled) {
+          const content = bundled.content;
           res.writeHead(200, {
             'Content-Type': 'application/json; charset=utf-8',
           });

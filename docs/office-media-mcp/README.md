@@ -46,6 +46,11 @@ MEDIA_MCP_DOMAIN=image bun run packages/media-mcp/src/server.ts
 ```
 
 - 环境变量：`MEDIA_MCP_DOMAIN=image|video|audio`、`MEDIA_MCP_WORKSPACE_ROOT`。
+- Liri 桥接（`mediaMcpBridge`）：宿主已配置 `media-image-mcp` / `media-video-mcp` /
+  `media-audio-mcp` 时优先走 MCP；也可用 `LIRI_MEDIA_<DOMAIN>_MCP_COMMAND`（或通用
+  `LIRI_MEDIA_MCP_COMMAND`）与 `LIRI_MEDIA_<DOMAIN>_MCP_AUTOSTART=true` 启动
+  `packages/media-mcp/src/server.ts`，桥接自动注入 `MEDIA_MCP_DOMAIN`。未配置/启动失败时
+  返回 null，由 `media-image/video/audio` pack 降级内置 fallback。
 - 每个子域只暴露自身工具：
   - image：`image`、`image_generate`、`image_analysis`、`image_svg_generate`、
     `image_display`、`media_image_*`、`media_info`、`media_qr_*`
@@ -91,4 +96,6 @@ bun run scripts/smoke-office-media-mcp.ts
   `enterprise` 不裁剪，可按 `FEATURE_DOC_MODULE` / `FEATURE_MAIL_MODULE` /
   `FEATURE_CALENDAR_MODULE` 与能力包开关控制。
 - 回滚 MCP 桥接：设置 `LIRI_OFFICE_MCP_AUTOSTART=false` 且不配置
-  `LIRI_OFFICE_MCP_COMMAND` 即回到内置 fallback。
+  `LIRI_OFFICE_MCP_COMMAND` 即回到内置 fallback；媒体侧将
+  `LIRI_MEDIA_<DOMAIN>_MCP_AUTOSTART=false` 且不配置 `LIRI_MEDIA_<DOMAIN>_MCP_COMMAND`
+  （或通用 `LIRI_MEDIA_MCP_*`）即回到内置 fallback。

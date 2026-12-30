@@ -10,9 +10,9 @@
   "targetMet": false,
   "totalToolCount": 83,
   "disclosureCount": 18,
-  "structuralTokens": 4703,
-  "providerSurfaceTokens": 2269,
-  "sourceDescriptionChars": 6102,
+  "structuralTokens": 4768,
+  "providerSurfaceTokens": 2333,
+  "sourceDescriptionChars": 6258,
   "disclosureNames": [
     "agent",
     "ask_user_question",
@@ -36,7 +36,7 @@
   "perTask": {
     "default": {
       "disclosureCount": 18,
-      "providerSurfaceTokens": 2269,
+      "providerSurfaceTokens": 2333,
       "disclosureNames": [
         "agent",
         "ask_user_question",
@@ -60,7 +60,7 @@
     },
     "coding": {
       "disclosureCount": 25,
-      "providerSurfaceTokens": 3171,
+      "providerSurfaceTokens": 3235,
       "disclosureNames": [
         "agent",
         "bash",
@@ -91,7 +91,7 @@
     },
     "agent": {
       "disclosureCount": 25,
-      "providerSurfaceTokens": 3308,
+      "providerSurfaceTokens": 3372,
       "disclosureNames": [
         "agent",
         "bash",
@@ -125,7 +125,7 @@
     "lean": {
       "unix": {
         "disclosureCount": 14,
-        "providerSurfaceTokens": 1461,
+        "providerSurfaceTokens": 1526,
         "disclosureNames": [
           "ask_user_question",
           "bash",
@@ -145,7 +145,7 @@
       },
       "win32": {
         "disclosureCount": 14,
-        "providerSurfaceTokens": 1493,
+        "providerSurfaceTokens": 1557,
         "disclosureNames": [
           "ask_user_question",
           "file_edit",

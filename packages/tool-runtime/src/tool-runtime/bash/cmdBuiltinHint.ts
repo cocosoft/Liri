@@ -11,6 +11,14 @@
  * 纯函数、无 I/O；平台可通过参数注入，便于跨平台单测。
  */
 
+import {
+  buildShellHint,
+  buildWrongShellHint,
+  findPosixOnCmdToken,
+  findPowerShellCmdletToken,
+  POSIX_ON_CMD_EQUIVALENTS,
+} from '../shell/shellHints';
+
 /** 常见 cmd 内置命令 → 建议（bash / PowerShell / 专用工具） */
 const CMD_BUILTIN_EQUIVALENTS: Readonly<Record<string, string>> = {
   dir: 'ls（bash）/ Get-ChildItem（PowerShell）/ glob 工具（按模式列文件）',
@@ -111,31 +119,7 @@ export function buildCmdPosixSwitchHint(command: string | undefined): string {
  * 两条都白跑一轮。既有 `cmdBuiltinHint` 只覆盖**反方向**（bash 里写 cmd 内置命令），
  * 且只认 `dir` 等 cmd 名字 ⇒ 这类失败没有任何出路信息。
  */
-const POSIX_ON_CMD_EQUIVALENTS: Readonly<Record<string, string>> = {
-  pwd: 'cd（不带参数即显示当前目录）',
-  ls: 'dir',
-  cat: 'type',
-  head: 'powershell -Command "Get-Content <file> -TotalCount <n>"',
-  tail: 'powershell -Command "Get-Content <file> -Tail <n>"',
-  grep: 'findstr（或直接用 grep 工具）',
-  which: 'where',
-  rm: 'del（删目录用 rmdir /s /q）',
-  cp: 'copy',
-  mv: 'move',
-  mkdir: 'mkdir（cmd 会自动逐级创建）',
-  clear: 'cls',
-  env: 'set',
-  ps: 'tasklist',
-  kill: 'taskkill /PID <pid>',
-  // 2026-12-06（真机 `session_mxaxhbevc6e723c708`）：`wc -l` 在 Windows 上不存在，
-  // 旧表未覆盖 ⇒ 模型没有出路信息，只能再试一轮。
-  wc: 'powershell -Command "(Get-Content <file> | Measure-Object -Line).Lines"',
-  uniq: 'powershell -Command "Get-Content <file> | Get-Unique"',
-  sed: "powershell -Command \"Get-Content <file> -Replace '<old>', '<new>'\"",
-  awk: 'powershell -Command "Get-Content <file> | ForEach-Object { … }"',
-  xargs: 'powershell -Command "… | ForEach-Object { … }"',
-  tee: 'powershell -Command "… | Tee-Object -FilePath <file>"',
-};
+/** POSIX-on-cmd 等价表统一来自 `shell/shellHints`（单一来源，避免 bash 内推荐 powershell -Command） */
 
 /**
  * cmd.exe 专属的"命令未找到"文案。
@@ -227,16 +211,10 @@ export function findUnavailablePosixOnCmd(
   platform: NodeJS.Platform = process.platform
 ): { token: string; equivalent: string } | null {
   if (platform !== 'win32') return null;
-  const segments = splitCommandSegments(command ?? '');
-  for (const segment of segments) {
-    const token = firstToken(segment);
-    if (!token) continue;
-    // `mkdir` 是 cmd 自带命令（且支持逐级创建）；不能预检拦截
-    if (token === 'mkdir') continue;
-    const equivalent = POSIX_ON_CMD_EQUIVALENTS[token];
-    if (equivalent) return { token, equivalent };
-  }
-  return null;
+  const token = findPosixOnCmdToken(command ?? '');
+  if (!token) return null;
+  const equivalent = POSIX_ON_CMD_EQUIVALENTS[token];
+  return equivalent ? { token, equivalent } : null;
 }
 
 /**
@@ -323,13 +301,12 @@ export function buildPosixOnCmdHint(
   const platform = options.platform ?? process.platform;
   if (platform !== 'win32') return '';
   if (!CMD_SHELL_NOT_FOUND_RE.test(options.message)) return '';
-  const token = offendingToken(command, options.message);
+  const token =
+    findPosixOnCmdToken(command ?? '') ?? offendingToken(command, options.message);
   const equivalent = POSIX_ON_CMD_EQUIVALENTS[token];
   if (!equivalent) return '';
-  return (
-    `\n提示: 当前 shell 是 Windows cmd.exe，没有「${token}」。等价写法: ${equivalent}。` +
-    '需要 POSIX 语法时可用 `powershell -Command "…"`；按名字找文件优先用 glob 工具。'
-  );
+  const decision = buildWrongShellHint('windows-cmd', command ?? token);
+  return `\n提示: ${decision.message}`;
 }
 
 /**
@@ -347,6 +324,8 @@ export function findPowerShellCmdletOnCmd(
 ): string | null {
   const token = offendingToken(command, message);
   if (POWERSHELL_CMDLET_RE.test(token)) return token;
+  const found = findPowerShellCmdletToken(command ?? '');
+  if (found) return found;
   for (const segment of splitCommandSegments(command ?? '')) {
     const segToken = firstToken(segment);
     if (POWERSHELL_CMDLET_RE.test(segToken)) return segToken;
@@ -360,10 +339,8 @@ export function buildPowerShellCmdletOnCmdHint(
 ): string {
   const token = findPowerShellCmdletOnCmd(command, message);
   if (!token) return '';
-  return (
-    `\n提示: 「${token}」是 PowerShell cmdlet，但当前 bash 工具在 Windows 上实际由 cmd.exe 执行。` +
-    '请改用 `powershell` 工具执行该命令，或改用 cmd/POSIX 等价写法（如 findstr / Select-String 对应场景）。'
-  );
+  const decision = buildWrongShellHint('windows-cmd', token);
+  return `\n提示: ${decision.message}`;
 }
 
 export function buildUnknownCommandOnCmdHint(params: {
@@ -371,8 +348,11 @@ export function buildUnknownCommandOnCmdHint(params: {
   message?: string;
 }): string {
   const token = offendingToken(params.command, params.message ?? '');
-  return (
-    `\n提示: 当前 shell 是 Windows cmd.exe，没有「${token}」；请检查命令拼写，` +
-    '或确认是否需要改用 `powershell` 工具 / 专用文件工具。'
-  );
+  const hint = buildShellHint({
+    shell: 'windows-cmd',
+    code: 'unknown_command',
+    command: params.command || token,
+    detail: token,
+  });
+  return `\n提示: ${hint}`;
 }

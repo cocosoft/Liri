@@ -1,4 +1,6 @@
 import { TOOL_NAME_CONSTANTS } from '@openliri/infra/constants/toolNameConstants';
+import { buildShellHint } from '../shell/shellHints';
+import { getShellToolDescription } from '../shell/shellGuide';
 /**
  * PowerShell 工具（Windows专用）
  *
@@ -41,8 +43,10 @@ import {
 // INV-EC-O3（2026-12-11）：输出内容完整性（编码损坏 / 截断）检测与归因（与 bash 同一实现）
 import { composeShellOutputWithIntegrity } from '../outputIntegrity';
 import {
+  POWERSHELL_CONTROL_KEYWORDS,
   expandPowerShellTryBlocks,
   extractPowerShellStatementVerb,
+  isAllowedReadOnlyPowerShellForeach,
   isReadOnlyArithmeticExpression,
   isReadOnlyFormatExpression,
   isReadOnlyPropertyAccessExpression,
@@ -292,24 +296,7 @@ function findDisallowedMethodCall(command: string): string | null {
  * 此前报文写成「命令「foreach」不在允许列表」—— 把语法结构说成命令，模型改不动
  * （真机实测 2 次）。现单独识别并给出可执行的改写建议。
  */
-const POWERSHELL_CONTROL_KEYWORDS = new Set([
-  'if',
-  'elseif',
-  'else',
-  'foreach',
-  'for',
-  'while',
-  'do',
-  'switch',
-  'try',
-  'catch',
-  'finally',
-  'function',
-  'param',
-  'begin',
-  'process',
-  'end',
-]);
+// 控制流关键字与只读 foreach 判定已下沉到 powerShellStatementParser（Task 4 单一来源）
 
 /** 单个动词是否命中白名单（`get-` 为前缀族，其余精确匹配） */
 function isAllowedPowerShellVerb(verb: string): boolean {
@@ -364,40 +351,6 @@ function isApprovableAskWhitelistMiss(
 }
 
 /**
- * #2711：受限只读 foreach 判定（`foreach ($x in <只读表达式>) { <只读语句> }`）。
- * 仅放行循环头/循环体都由只读 cmdlet 构成、无写重定向/脚本块/命令替换/外部程序的简单循环；
- * 写操作、未知动词、嵌套控制流或脚本块一律回退原 fail-closed 控制流拒绝。
- */
-const READONLY_FOREACH_VERB_RE =
-  /^(?:get-|test-|select-|where-|foreach-|format-|measure-|group-|sort-|convertto-|convertfrom-|write-output$|write-host$|out-string$|out-null$|compare-object$|join-string$|split-)/i;
-
-function isAllowedReadOnlyPowerShellForeach(statement: string): boolean {
-  const text = statement.trim();
-  const m = /^foreach\s*\(\s*\$[A-Za-z_]\w*\s+in\s+([\s\S]*?)\)\s*\{([\s\S]*)\}\s*$/i.exec(
-    text
-  );
-  if (!m) return false;
-  const expr = (m[1] ?? '').trim();
-  const body = (m[2] ?? '').trim();
-  if (!expr || !body) return false;
-  // 脚本块/子表达式/调用运算符/写重定向一律拒绝（保守）
-  const unsafe =
-    /\$\(|`|\b(?:Invoke-Expression|iex|Start-Process|Stop-Process|Set-Content|Add-Content|Out-File|Set-Item|Remove-Item|New-Item|Copy-Item|Move-Item|Rename-Item|Set-Variable|Remove-Variable|New-Object)\b|(?:^|[^<])>(?!&1)/i;
-  if (unsafe.test(expr) || unsafe.test(body)) return false;
-  if (/[{}]/.test(body)) return false;
-  const masked = maskPowerShellQuotedLiterals(`${expr}\n${body}`);
-  const tokens = [
-    ...masked.matchAll(/(?:^|[|;&\n])\s*([A-Za-z][\w-]*)/g),
-  ].map((mm) => mm[1]!.toLowerCase());
-  if (tokens.length === 0) return false;
-  for (const verb of tokens) {
-    if (POWERSHELL_CONTROL_KEYWORDS.has(verb)) return false;
-    if (!READONLY_FOREACH_VERB_RE.test(verb)) return false;
-  }
-  return true;
-}
-
-/**
  * P0（2026-11-03，cwd 方案 §六.1）：控制流拒绝的**单条等价写法**提示。
  *
  * 口径：每条提示自身必须过本白名单（否则模型照抄又被拒——真机已实测这类死循环）。
@@ -407,31 +360,11 @@ function isAllowedReadOnlyPowerShellForeach(statement: string): boolean {
  * - function/param → 不定义函数，改写为一条内联命令。
  */
 function controlFlowSingleCommandHint(verb: string): string {
-  if (
-    verb === 'foreach' ||
-    verb === 'for' ||
-    verb === 'while' ||
-    verb === 'do'
-  ) {
-    return (
-      '管道投影可处理简单筛选（如「Get-ChildItem <目录> | Select-Object -ExpandProperty Name」）；' +
-      '多条件统计/聚合请改用 ForEach-Object 管道，复杂循环可改用 node/python 脚本工具或拆成多条命令' +
-      '（循环并非都能用单条管道等价改写）'
-    );
-  }
-  if (
-    verb === 'if' ||
-    verb === 'elseif' ||
-    verb === 'else' ||
-    verb === 'switch'
-  ) {
-    return '等价单条写法：先跑一条只读命令拿事实（如「Test-Path <路径>」），再按结果发下一条命令（判断留给模型，不写进脚本）';
-  }
-  if (verb === 'try' || verb === 'catch' || verb === 'finally') {
-    return '等价单条写法：去掉 try/catch 直接执行单条命令——失败时工具会原样返回错误文本供你处理';
-  }
-  // function / param / begin / process / end
-  return '等价单条写法：不定义函数，把函数体改写成一条内联命令直接执行';
+  return buildShellHint({
+    shell: 'powershell',
+    code: 'ps_control_flow',
+    detail: verb,
+  });
 }
 
 /**
@@ -542,6 +475,12 @@ export function explainPowerShellNotAllowed(
       verb === 'icacls' || verb === 'takeown'
         ? '｜完整性标签修复只能由用户在 Medium/High 终端执行；助手侧不要重试该命令'
         : '';
+    const officeHint =
+      verb === 'officecli' ||
+      verb.startsWith('officecli__') ||
+      verb === 'office:edit'
+        ? '｜officecli 不放在 shell allowlist：请使用 office/MCP 工具（如 office:edit / mcp_tool）或专用文件工具'
+        : '';
     return {
       kind: 'verb',
       // FIX-6（2026-10-27）：报文补**允许摘要** —— 真机 65 次白名单拒绝中模型只能靠试错
@@ -551,7 +490,8 @@ export function explainPowerShellNotAllowed(
         `执行器：node/npm/bun/git/python；文件：New-Item/Copy-Item/Move-Item/Rename-Item/Expand-Archive；导航：cd/Set-Location` +
         `｜写文件用 file_write / file_edit（不要用 Set-Content / Out-File）` +
         `｜等价单条写法示例：列目录「Get-ChildItem <目录>」；搜文本「Select-String -Path <文件> -Pattern '<词>'」` +
-        integrityHint,
+        integrityHint +
+        officeHint,
       statement: statements[i].trim().slice(0, 120),
       verb,
     };
@@ -1101,8 +1041,7 @@ export class PowerShellTool extends BaseTool {
   name = TOOL_NAME_CONSTANTS.powershell;
   // 2026-12-05：与 bash 描述合并计入 AC-16 可见面预算（只减不增）⇒ 等长替换，
   // 保留「单条/控制流/重定向/命令替换被拒 + 拆分或管道替代」的关键约束。
-  description =
-    'Windows 执行 PowerShell。仅支持单条命令或单条管道；控制流（if/foreach/for/while/switch/try）、> 重定向、$()/反引号被拒。判断/循环拆成多条命令或用 Where-Object/Select-Object 管道。';
+  description = getShellToolDescription('powershell', 'zh-CN');
 
   override tags = [ToolTag.CODE];
 

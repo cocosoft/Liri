@@ -415,6 +415,7 @@ export async function executeMailCalendarTool(
     }
     return successResult(await options.adapter.deleteEvent(args.id.trim()));
   } catch (error) {
+    // @ignore-catch — 异常已转为结构化 errorResult('execution_failed') 返回调用方
     return errorResult(
       'execution_failed',
       error instanceof Error ? error.message : String(error),

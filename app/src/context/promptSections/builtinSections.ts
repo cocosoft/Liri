@@ -18,6 +18,7 @@ import {
   type SystemPromptSection,
   type StaticPromptSectionName,
 } from '@openliri/infra/constants';
+import { getShellSystemGuide } from '@openliri/tool-runtime/shell/shellGuide';
 import { buildSoulSection } from '@openliri/service/services/soul/SoulReader';
 import { buildUserSection } from '@openliri/service/services/soul/UserReader';
 // 2026-10-01 D-219（子批 E `workspaces` 组）：原经 `@openliri/service/services/workspace` 转出 barrel
@@ -168,7 +169,7 @@ export const BUILTIN_SECTIONS = {
   }),
 
   shellDeclaration: systemPromptSection('shellDeclaration', () => {
-    return `## Shell 文件操作声明\n\n在执行 Shell/PowerShell 命令之前，如果该命令会创建、修改或删除文件，请先在回复中用以下格式声明：\n\n\`\`\`declaration\n[FILE_OPERATION] <create|modify|delete> <文件路径>\n\`\`\`\n\n示例：\n\`\`\`declaration\n[FILE_OPERATION] create src/utils.ts\n[FILE_OPERATION] modify package.json\n\`\`\`\n\n此声明仅用于追踪文件变更，不影响命令执行。`;
+    return `## Shell 文件操作声明\n\n在执行 Shell/PowerShell 命令之前，如果该命令会创建、修改或删除文件，请先在回复中用以下格式声明：\n\n\`\`\`declaration\n[FILE_OPERATION] <create|modify|delete> <文件路径>\n\`\`\`\n\n示例：\n\`\`\`declaration\n[FILE_OPERATION] create src/utils.ts\n[FILE_OPERATION] modify package.json\n\`\`\`\n\n此声明仅用于追踪文件变更，不影响命令执行。\n\n${getShellSystemGuide('zh-CN')}`;
   }),
 
   taskNegotiation: systemPromptSection('taskNegotiation', () => {

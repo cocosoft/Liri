@@ -18,6 +18,43 @@ import { readPackDirectory } from '../../src/extension/PackDirectoryLoader';
 
 const REPO_ROOT = resolve(import.meta.dir, '../../..');
 
+const MIGRATED_TOOL_HINTS: Record<string, readonly string[]> = {
+  'wb-tts': ['tts', 'list-voices', 'voice', 'speed', 'filename'],
+  'wb-image': [
+    'image_generate',
+    'image_analysis',
+    'media_image_convert',
+    'media_image_resize',
+    'media_image_rotate',
+    'media_image_watermark',
+  ],
+  'wb-office': [
+    'doc_generate',
+    'office:edit',
+    'pdf',
+    'file_convert',
+    'calendar:list',
+    'calendar:add',
+    'mail:send',
+  ],
+  'wb-media': [
+    'image_generate',
+    'image_analysis',
+    'media_image_crop',
+    'video_generate',
+    'video_analysis',
+    'music_generate',
+    'media_qr_generate',
+  ],
+  'wb-voice': [
+    'voice_input',
+    'transcribeFile',
+    'wakeStart',
+    'wakeStatus',
+    'partial',
+  ],
+};
+
 const OFFICIAL_UI_PACKS = [
   { dir: 'wb-tts', id: 'openliri.wb-tts', moduleId: 'ext.openliri.wb-tts' },
   {
@@ -69,6 +106,15 @@ describe('官方低耦合 UI 扩展包（W5）', () => {
       expect(String(html)).not.toContain('localStorage');
       expect(String(html)).not.toContain('client/src/stores');
       expect(String(html)).not.toContain('apiKey');
+      expect(String(html)).not.toContain('迁移中');
+      for (const hint of MIGRATED_TOOL_HINTS[pack.dir] ?? []) {
+        expect(String(html)).toContain(hint);
+      }
+      expect(validated.manifest?.capabilities).toContain('composer');
+      expect(String(html)).toContain('composer.attachContext');
+      const script = /<script>([\s\S]*)<\/script>/u.exec(String(html))?.[1];
+      expect(typeof script).toBe('string');
+      expect(() => new Function(String(script))).not.toThrow();
 
       const host = new WorkbenchExtensionHost();
       const marketplace = new ExtensionMarketplace(host, {
@@ -108,6 +154,13 @@ describe('官方低耦合 UI 扩展包（W5）', () => {
     expect(prompt?.permissions).toBeDefined();
     expect(prompt?.sizeLabel).toBeDefined();
     expect(getOfficialPackPrompt('missing.pack')).toBeNull();
+    for (const id of [
+      'openliri.wb-office',
+      'openliri.wb-media',
+      'openliri.wb-voice',
+    ]) {
+      expect(catalog.find((entry) => entry.id === id)?.stage).toBe('ready');
+    }
   });
 });
 

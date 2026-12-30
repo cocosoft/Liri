@@ -37,12 +37,35 @@ export class PluginConfigManager extends EventEmitter {
    * 加载持久化配置（插件系统初始化时调用）
    * 2026-08-06 新增：配置落盘，重启不丢失
    */
+  /** issue #2166：损坏配置文件先备份唯一 .corrupt，避免下次保存直接覆盖 */
+  private backupCorruptConfig(): void {
+    if (!existsSync(this.configFilePath)) return;
+    let backupPath = `${this.configFilePath}.corrupt`;
+    let suffix = 1;
+    while (existsSync(backupPath)) {
+      backupPath = `${this.configFilePath}.corrupt.${Date.now()}.${suffix++}`;
+    }
+    try {
+      renameSync(this.configFilePath, backupPath);
+      logger.warn('插件配置损坏，已备份原文件', { backupPath });
+    } catch (error) {
+      logger.error('备份损坏插件配置失败', { error });
+    }
+  }
+
   loadPersistedConfigs(): void {
     try {
       if (!existsSync(this.configFilePath)) return;
       const raw = readFileSync(this.configFilePath, 'utf-8');
-      const parsed: unknown = JSON.parse(raw);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (parseError) {
+        this.backupCorruptConfig();
+        throw parseError;
+      }
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        this.backupCorruptConfig();
         return;
       }
       let loaded = 0;

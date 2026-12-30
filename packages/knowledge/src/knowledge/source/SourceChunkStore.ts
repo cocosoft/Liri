@@ -199,24 +199,31 @@ export class SourceChunkStore {
 
     const now = Date.now();
     const owner = this.owner();
+    // issue #2182：删除旧块 + 插入新块必须原子事务，失败回滚保留旧索引
     await this.dbMutex.run<void>(() => {
       return new Promise<void>((resolve, reject) => {
-        this.db!.run(
-          `DELETE FROM ${SOURCE_CHUNKS_TABLE} WHERE raw_path = ? AND owner_key = ?`,
-          [rawPath, owner],
-          (err: Error | null) => {
-            if (err) {
-              reject(err);
-              return;
-            }
-            let idx = 0;
-            const insert = (): void => {
-              if (idx >= chunks.length) {
-                resolve();
-                return;
-              }
-              const c = chunks[idx++];
-              this.db!.run(
+        const db = this.db!;
+        const runSql = (sql: string, params: unknown[]): Promise<void> =>
+          new Promise<void>((res, rej) => {
+            db.run(sql, params, (err: Error | null) => {
+              if (err) rej(err);
+              else res();
+            });
+          });
+        void (async () => {
+          try {
+            await runSql('BEGIN IMMEDIATE', []);
+          } catch (err) {
+            reject(err);
+            return;
+          }
+          try {
+            await runSql(
+              `DELETE FROM ${SOURCE_CHUNKS_TABLE} WHERE raw_path = ? AND owner_key = ?`,
+              [rawPath, owner]
+            );
+            for (const c of chunks) {
+              await runSql(
                 `INSERT INTO ${SOURCE_CHUNKS_TABLE}
                    (id, raw_path, seq, page, section, table_id, text, updated_at, owner_key)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -230,19 +237,16 @@ export class SourceChunkStore {
                   c.text,
                   now,
                   owner,
-                ],
-                (e2: Error | null) => {
-                  if (e2) {
-                    reject(e2);
-                    return;
-                  }
-                  insert();
-                }
+                ]
               );
-            };
-            insert();
+            }
+            await runSql('COMMIT', []);
+            resolve();
+          } catch (err) {
+            await runSql('ROLLBACK', []).catch(() => {});
+            reject(err);
           }
-        );
+        })();
       });
     });
     return chunks.length;

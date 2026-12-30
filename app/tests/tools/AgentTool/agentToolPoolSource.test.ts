@@ -65,13 +65,13 @@ describe('AgentTool 工具池取数来源（N-41 / N-42）', () => {
     expect(poolNames(new AgentTool(), false)).toEqual(['injected_only']);
   });
 
-  test('N-42：名称不合法的工具被剔除（否则整个 tools 被上游 400）', () => {
+  test('N-42 更新（#2175）：冒号命名空间工具保留在继承池中（由 wire codec 编码）', () => {
     getToolRegistry().registerTool(fakeTool(LEGAL_PROBE));
     getToolRegistry().registerTool(fakeTool(ILLEGAL_PROBE));
     resetAgentToolManager();
 
     const names = poolNames(new AgentTool(), false);
     expect(names).toContain(LEGAL_PROBE);
-    expect(names).not.toContain(ILLEGAL_PROBE);
+    expect(names).toContain(ILLEGAL_PROBE);
   });
 });

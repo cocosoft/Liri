@@ -45,6 +45,21 @@ const ADMIN_READ_METHODS: ReadonlySet<string> = new Set(['GET']);
  * `/v1/permissions/rules` 与 `/metrics` 是设置页/看板的既有读入口（登录用户可见），
  * 一并收窄会改变既有行为；本条目只覆盖真正泄露策略面的 RBAC 快照。
  */
+/**
+ * 只匹配**自身**、不匹配子路径的读接口。
+ *
+ * `/v1/channels` 与 `/v1/channels/health`、`/v1/channels/metrics` 同前缀，
+ * 但只有列表会回显解密后的渠道凭据 ⇒ 不能用段前缀把可观测读接口一起收窄。
+ */
+const ADMIN_READ_EXACT_PATHS = new Set([
+  // 2026-12-30（issue #2418）：通道列表回显解密后的渠道凭据。
+  '/v1/channels',
+  // 2026-12-30（issue #2421）：已安装 MCP 配置含 env/headers 凭据。
+  '/v1/mcp/marketplace/installed',
+  // 2026-12-30（issue #2426）：TTS Provider 配置含 API Key。
+  '/v1/settings/tts.providerConfigs',
+]);
+
 const ADMIN_READ_PATHS = [
   '/v1/permissions/rbac',
   // 2026-12-26：进程日志含全模块/错误堆栈，查询与导出纳入管理面。
@@ -77,9 +92,18 @@ const ADMIN_WRITE_PREFIXES = [
   // 避免普通登录用户修改全局安全策略或数据定位。
   '/v1/config/permission',
   '/v1/config/sandbox',
+
   '/v1/sandbox/config',
+  // #2113：沙箱完整性自愈属安全控制面写操作
+  '/v1/sandbox/integrity',
+  // #2171：服务器 npm 插件安装/卸载属高权限系统变更
+  '/v1/channels/plugins',
+  // #2186：本地模型服务控制写接口（重启/终止/下载/迁移/删除模型）
+  '/v1/llama',
   '/v1/settings/data-directory',
   '/v1/settings/projects-directory',
+  // 2026-12-30（issue #2426）：TTS Provider 配置写含密钥。
+  '/v1/settings/tts.providerConfigs',
   '/v1/mcp/servers',
   // 2026-12-27（issue #249）：MCP 工具全局启停（PATCH /v1/mcp/tools/:tool/toggle）。
   '/v1/mcp/tools',
@@ -93,6 +117,9 @@ const ADMIN_WRITE_PREFIXES = [
   // 2026-12-26：日志导出同样属于管理面（POST /v1/monitor/logs/export）。
   '/v1/monitor/logs',
 ] as const;
+
+/** 单通道配置路径（`/v1/channels/<id>`；不含 `/mobile/...`、`/health` 等子面） */
+const CHANNEL_CONFIG_PATH = /^\/v1\/channels\/[^/]+$/;
 
 /** 插件市场前缀（**带**尾斜杠 ⇒ 本身已是段边界） */
 const PLUGIN_MARKETPLACE_PREFIX = '/v1/plugins/marketplace/plugins/';
@@ -127,6 +154,33 @@ export function isAdminWriteRoute(method: string, pathname: string): boolean {
     return true;
   }
 
+  // #2143：敏感全局配置键（features/system.* 及子路径）写操作需要 admin
+  if (matchesSegmentPrefix(pathname, '/v1/config')) {
+    let key = pathname.slice('/v1/config'.length);
+    if (key.startsWith('/')) key = key.slice(1);
+    try {
+      key = decodeURIComponent(key.split('/')[0] ?? '');
+    } catch {
+      key = key.split('/')[0] ?? '';
+    }
+    if (
+      key === 'features' ||
+      key === 'system' ||
+      key.startsWith('system.')
+    ) {
+      return true;
+    }
+  }
+
+  // 2026-12-30（issue #2418）：更新通道会回显解密后的配置，仅 admin 可写。
+  const methodUpper = method.toUpperCase();
+  if (
+    (methodUpper === 'PUT' || methodUpper === 'DELETE') &&
+    CHANNEL_CONFIG_PATH.test(pathname)
+  ) {
+    return true;
+  }
+
   return (
     pathname.startsWith(PLUGIN_MARKETPLACE_PREFIX) &&
     PLUGIN_ADMIN_SUFFIXES.some((suffix) => pathname.endsWith(suffix))
@@ -141,7 +195,10 @@ export function isAdminWriteRoute(method: string, pathname: string): boolean {
  */
 export function isAdminReadRoute(method: string, pathname: string): boolean {
   if (!ADMIN_READ_METHODS.has(method.toUpperCase())) return false;
-  return ADMIN_READ_PATHS.some((path) => matchesSegmentPrefix(pathname, path));
+  return (
+    ADMIN_READ_EXACT_PATHS.has(pathname) ||
+    ADMIN_READ_PATHS.some((path) => matchesSegmentPrefix(pathname, path))
+  );
 }
 
 /**

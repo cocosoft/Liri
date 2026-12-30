@@ -3,11 +3,15 @@
  *
  * 入口层允许动态导入 `@modules/tasks` 等 app 模块；由 `CoreApiAppDeps.agentTaskOps`
  * 组合根门面惰性加载，CoreAPI.executeAgentTask() fail-closed 消费。
+ *
+ * #2503 / #2505：这是**唯一**实现。`sessionAgentOps.executeAgentTask` 曾是同一语义的第二份
+ * 实现（且修复只落在那一侧，成为死代码），现已被删除，禁止再复制本文件逻辑到 runtime 层。
  */
 
 import type { Coordinator } from '@openliri/service/runtime/coordinator';
 import type { TaskStatus as TaskStatusType } from '@openliri/kernel/taskStatus';
 import type { AgentTaskParams, AgentResult } from '../runtime/api/CoreAPI';
+
 export async function executeAgentTask(
   params: AgentTaskParams,
   coordinator: Coordinator
@@ -25,10 +29,27 @@ export async function executeAgentTask(
       ? configuredStrategy.trim()
       : undefined);
 
+  const taskDescription = params.description || params.prompt || 'Agent 任务';
+  // AgentTool.validateInput 限制 description <= 100；持久化仍保留完整展示名。
+  const toolDescription =
+    taskDescription.length > 100
+      ? taskDescription.slice(0, 100)
+      : taskDescription;
+  const priorityWeight =
+    params.priority === 'high'
+      ? 3
+      : params.priority === 'medium'
+        ? 2
+        : params.priority === 'low'
+          ? 1
+          : undefined;
+
   const taskId = coordinator.addTask({
-    description: params.description,
+    description: toolDescription,
     prompt: params.prompt,
     subagentType,
+    ...(params.model ? { model: params.model } : {}),
+    ...(priorityWeight !== undefined ? { priority: priorityWeight } : {}),
   });
 
   /**
@@ -42,6 +63,19 @@ export async function executeAgentTask(
   const { TaskType } = await import('@modules/tasks/types');
   const { TaskStatus } = await import('@openliri/kernel/taskStatus');
   const taskStore = await getSharedSqliteTaskStore();
+  const baseMetadata: Record<string, unknown> = {
+    ...(params.metadata ?? {}),
+    agentTask: true,
+    subagentType: subagentType ?? null,
+    ...(params.priority ? { priority: params.priority } : {}),
+    ...(params.model ? { model: params.model } : {}),
+  };
+  const mapTerminalStatus = (status: string): TaskStatusType =>
+    status === 'completed'
+      ? TaskStatus.COMPLETED
+      : status === 'stopped'
+        ? TaskStatus.KILLED
+        : TaskStatus.FAILED;
 
   const persist = async (patch: {
     status: TaskStatusType;
@@ -55,7 +89,7 @@ export async function executeAgentTask(
       id: taskId,
       type: TaskType.LOCAL_AGENT,
       status: patch.status,
-      description: params.description || params.prompt || 'Agent 任务',
+      description: taskDescription,
       startTime,
       ...(patch.endTime !== undefined ? { endTime: patch.endTime } : {}),
       toolUseCount: patch.toolUseCount ?? 0,
@@ -65,21 +99,47 @@ export async function executeAgentTask(
       notified: false,
       ...(patch.error ? { error: patch.error } : {}),
       metadata: {
-        agentTask: true,
-        subagentType: subagentType ?? null,
+        ...baseMetadata,
         ...(patch.result !== undefined ? { result: patch.result } : {}),
       },
     });
   };
 
-  await persist({ status: TaskStatus.RUNNING });
+  const persistTerminal = async (
+    patch: Parameters<typeof persist>[0]
+  ): Promise<void> => {
+    // 取消已被用户确认落盘为 KILLED：晚到的完成/失败结果不得覆盖（issue #1110）
+    const current = await taskStore.getTaskState(taskId);
+    if (current?.status === TaskStatus.KILLED) return;
+    await persist(patch);
+  };
+
+  try {
+    await persist({ status: TaskStatus.RUNNING });
+  } catch (err) {
+    // 初始持久化失败：回滚刚入队的 pending 任务，避免后续 executeAll 误执行孤儿任务
+    coordinator.stopTask(taskId);
+    throw err;
+  }
 
   if (!params.runInBackground) {
-    const { results } = await coordinator.executeAll();
+    // executeAll 抛错同样要落 FAILED 终态，不得让持久层永久停在 running
+    const { results } = await coordinator.executeAll().catch(async (err) => {
+      await persistTerminal({
+        status: TaskStatus.FAILED,
+        endTime: Date.now(),
+        error: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    });
     const task = results.find((r) => r.id === taskId);
 
     if (!task) {
-      await persist({ status: TaskStatus.FAILED, endTime: Date.now() });
+      await persistTerminal({
+        status: TaskStatus.FAILED,
+        endTime: Date.now(),
+        error: 'Agent 任务执行结束但未返回任务结果',
+      });
       return {
         agentId: taskId,
         content: '',
@@ -91,9 +151,8 @@ export async function executeAgentTask(
       };
     }
 
-    await persist({
-      status:
-        task.status === 'completed' ? TaskStatus.COMPLETED : TaskStatus.FAILED,
+    await persistTerminal({
+      status: mapTerminalStatus(task.status),
       endTime: task.endTime ?? Date.now(),
       tokenCount: task.usage?.totalTokens ?? 0,
       toolUseCount: task.usage?.toolUses ?? 0,
@@ -104,7 +163,12 @@ export async function executeAgentTask(
     return {
       agentId: taskId,
       content: task.result || task.error || '',
-      state: task.status === 'completed' ? 'completed' : 'failed',
+      state:
+        task.status === 'completed'
+          ? 'completed'
+          : task.status === 'stopped'
+            ? 'killed'
+            : 'failed',
       summary: {
         durationMs:
           (task.endTime || Date.now()) - (task.startTime || startTime),
@@ -118,12 +182,16 @@ export async function executeAgentTask(
     .executeAll()
     .then(async ({ results }) => {
       const task = results.find((r) => r.id === taskId);
-      if (!task) return;
-      await persist({
-        status:
-          task.status === 'completed'
-            ? TaskStatus.COMPLETED
-            : TaskStatus.FAILED,
+      if (!task) {
+        await persistTerminal({
+          status: TaskStatus.FAILED,
+          endTime: Date.now(),
+          error: 'Agent 任务执行结束但未返回任务结果',
+        });
+        return;
+      }
+      await persistTerminal({
+        status: mapTerminalStatus(task.status),
         endTime: task.endTime ?? Date.now(),
         tokenCount: task.usage?.totalTokens ?? 0,
         toolUseCount: task.usage?.toolUses ?? 0,
@@ -132,7 +200,7 @@ export async function executeAgentTask(
       });
     })
     .catch((err) => {
-      void persist({
+      void persistTerminal({
         status: TaskStatus.FAILED,
         endTime: Date.now(),
         error: err instanceof Error ? err.message : String(err),

@@ -61,7 +61,6 @@ import {
   resolveSessionApprovalMode,
   type PermissionMode,
 } from '@openliri/infra/permission';
-import type { TaskStatus as TaskStatusType } from '@openliri/kernel/taskStatus';
 import { agentTaskProgressPercent } from '@modules/runtime/api/AgentTaskProgress';
 import type { ChatManager } from '@modules/chat';
 import type { SessionManager } from '@modules/session/types/session';
@@ -90,9 +89,7 @@ import type {
   ToolResult,
   SessionInfo,
   SessionCreateParams,
-  AgentTaskParams,
   AgentProgress,
-  AgentResult,
   ConvertFileParams,
 } from './CoreAPI';
 import type { SessionMessagesRead } from '@openliri/service/runtime/api/sessionMessagesRead';
@@ -1477,201 +1474,6 @@ export class SessionAgentOps {
       // #23：状态取持久层（与列表同口径）
       status: persisted.status,
       metadata: session.metadata,
-    };
-  }
-
-  async executeAgentTask(params: AgentTaskParams): Promise<AgentResult> {
-    const startTime = Date.now();
-    // 2026-12-03（Agent 治理 P0-2）：默认执行策略由「Agent 高级」页写入，
-    // 未显式指定 subagentType 时使用；未配置则沿用 Coordinator 的默认值。
-    const { configManager } = await import('@openliri/infra/config');
-    const configuredStrategy = configManager.getConfigValue(
-      'agent.defaultStrategy'
-    );
-    const subagentType =
-      params.subagentType ??
-      (typeof configuredStrategy === 'string' && configuredStrategy.trim()
-        ? configuredStrategy.trim()
-        : undefined);
-
-    const taskDescription = params.description || params.prompt || 'Agent 任务';
-    // AgentTool.validateInput 限制 description <= 100；持久化仍保留完整展示名。
-    const toolDescription =
-      taskDescription.length > 100
-        ? taskDescription.slice(0, 100)
-        : taskDescription;
-    const priorityWeight =
-      params.priority === 'high'
-        ? 3
-        : params.priority === 'medium'
-          ? 2
-          : params.priority === 'low'
-            ? 1
-            : undefined;
-
-    const coordinator = this.deps.getCoordinator();
-    const taskId = coordinator.addTask({
-      description: toolDescription,
-      prompt: params.prompt,
-      subagentType,
-      ...(params.model ? { model: params.model } : {}),
-      ...(priorityWeight !== undefined ? { priority: priorityWeight } : {}),
-    });
-
-    /**
-     * 2026-12-03（Agent 治理 P0-2）：执行与列表必须同源。
-     * Coordinator 是**进程内存队列**，而 `/v1/agents/tasks` 读 TaskStore（SQLite）⇒
-     * 本页发起的任务此前不会出现在本页列表。现在执行时同步写入 TaskStore，
-     * 列表按 `metadata.agentTask` 过滤，二者使用同一份持久化状态。
-     */
-    const { getSharedSqliteTaskStore } =
-      await import('@modules/tasks/db/sharedTaskStore');
-    const { TaskType } = await import('@modules/tasks/types');
-    const { TaskStatus } = await import('@openliri/kernel/taskStatus');
-    const taskStore = await getSharedSqliteTaskStore();
-    const baseMetadata: Record<string, unknown> = {
-      ...(params.metadata ?? {}),
-      agentTask: true,
-      subagentType: subagentType ?? null,
-      ...(params.priority ? { priority: params.priority } : {}),
-      ...(params.model ? { model: params.model } : {}),
-    };
-    const mapTerminalStatus = (status: string): TaskStatusType =>
-      status === 'completed'
-        ? TaskStatus.COMPLETED
-        : status === 'stopped'
-          ? TaskStatus.KILLED
-          : TaskStatus.FAILED;
-
-    const persist = async (patch: {
-      status: TaskStatusType;
-      endTime?: number;
-      tokenCount?: number;
-      error?: string;
-      result?: string;
-      toolUseCount?: number;
-    }): Promise<void> => {
-      await taskStore.saveTaskState({
-        id: taskId,
-        type: TaskType.LOCAL_AGENT,
-        status: patch.status,
-        description: taskDescription,
-        startTime,
-        ...(patch.endTime !== undefined ? { endTime: patch.endTime } : {}),
-        toolUseCount: patch.toolUseCount ?? 0,
-        tokenCount: patch.tokenCount ?? 0,
-        outputFile: '',
-        outputOffset: 0,
-        notified: false,
-        ...(patch.error ? { error: patch.error } : {}),
-        metadata: {
-          ...baseMetadata,
-          ...(patch.result !== undefined ? { result: patch.result } : {}),
-        },
-      });
-    };
-
-    const persistTerminal = async (
-      patch: Parameters<typeof persist>[0]
-    ): Promise<void> => {
-      // 取消已被用户确认落盘为 KILLED：晚到的完成/失败结果不得覆盖（issue #1110）
-      const current = await taskStore.getTaskState(taskId);
-      if (current?.status === TaskStatus.KILLED) return;
-      await persist(patch);
-    };
-
-    try {
-      await persist({ status: TaskStatus.RUNNING });
-    } catch (err) {
-      // 初始持久化失败：回滚刚入队的 pending 任务，避免后续 executeAll 误执行孤儿任务
-      coordinator.stopTask(taskId);
-      throw err;
-    }
-
-    if (!params.runInBackground) {
-      const { results } = await coordinator.executeAll();
-      const task = results.find((r) => r.id === taskId);
-
-      if (!task) {
-        await persistTerminal({
-          status: TaskStatus.FAILED,
-          endTime: Date.now(),
-        });
-        return {
-          agentId: taskId,
-          content: '',
-          state: 'failed',
-          summary: {
-            durationMs: Date.now() - startTime,
-            tokensUsed: 0,
-          },
-        };
-      }
-
-      await persistTerminal({
-        status: mapTerminalStatus(task.status),
-        endTime: task.endTime ?? Date.now(),
-        tokenCount: task.usage?.totalTokens ?? 0,
-        toolUseCount: task.usage?.toolUses ?? 0,
-        ...(task.error ? { error: task.error } : {}),
-        ...(task.result ? { result: task.result } : {}),
-      });
-
-      return {
-        agentId: taskId,
-        content: task.result || task.error || '',
-        state:
-          task.status === 'completed'
-            ? 'completed'
-            : task.status === 'stopped'
-              ? 'killed'
-              : 'failed',
-        summary: {
-          durationMs:
-            (task.endTime || Date.now()) - (task.startTime || startTime),
-          tokensUsed: task.usage?.totalTokens || 0,
-        },
-      };
-    }
-
-    // 后台模式：启动执行但不阻塞返回；完成后回写 TaskStore。
-    void coordinator
-      .executeAll()
-      .then(async ({ results }) => {
-        const task = results.find((r) => r.id === taskId);
-        if (!task) {
-          await persistTerminal({
-            status: TaskStatus.FAILED,
-            endTime: Date.now(),
-            error: 'Agent 任务执行结束但未返回任务结果',
-          });
-          return;
-        }
-        await persistTerminal({
-          status: mapTerminalStatus(task.status),
-          endTime: task.endTime ?? Date.now(),
-          tokenCount: task.usage?.totalTokens ?? 0,
-          toolUseCount: task.usage?.toolUses ?? 0,
-          ...(task.error ? { error: task.error } : {}),
-          ...(task.result ? { result: task.result } : {}),
-        });
-      })
-      .catch((err) => {
-        void persistTerminal({
-          status: TaskStatus.FAILED,
-          endTime: Date.now(),
-          error: err instanceof Error ? err.message : String(err),
-        });
-      });
-
-    return {
-      agentId: taskId,
-      content: '',
-      state: 'running',
-      summary: {
-        durationMs: 0,
-        tokensUsed: 0,
-      },
     };
   }
 

@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Coordinator } from '@openliri/service/runtime/coordinator';
-import { SessionAgentOps } from '../../src/runtime/api/sessionAgentOps';
+import { executeAgentTask } from '../../src/entrypoints/agentTaskOpsImpl';
 import { getSharedSqliteTaskStore } from '../../src/tasks/db/sharedTaskStore';
 
 const dataDir = mkdtempSync(join(tmpdir(), 'agent-ops-persist-fail-'));
@@ -48,9 +48,6 @@ describe('SessionAgentOps 初始持久化失败回滚（issue #566）', () => {
         return { results: [] };
       },
     } as unknown as Coordinator;
-    const ops = new SessionAgentOps({
-      getCoordinator: () => coordinator,
-    } as never);
 
     const store = await getSharedSqliteTaskStore();
     const original = store.saveTaskState;
@@ -59,11 +56,14 @@ describe('SessionAgentOps 初始持久化失败回滚（issue #566）', () => {
     };
     try {
       await expect(
-        ops.executeAgentTask({
-          description: '持久化失败任务',
-          prompt: 'p',
-          runInBackground: false,
-        })
+        executeAgentTask(
+          {
+            description: '持久化失败任务',
+            prompt: 'p',
+            runInBackground: false,
+          },
+          coordinator
+        )
       ).rejects.toThrow('disk full');
     } finally {
       store.saveTaskState = original;

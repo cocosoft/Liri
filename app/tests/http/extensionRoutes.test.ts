@@ -91,6 +91,11 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
         eventCount: input.events.length,
         hit: false,
       }),
+      listExtensionFeedback: async () => [
+        { id: 'ef_test', size: 12, modifiedAt: '2026-12-31T00:00:00.000Z' },
+      ],
+      readExtensionFeedback: async (id: string) =>
+        id === 'ef_test' ? { id, json: '{"eventCount":1}' } : null,
     };
     setCoreApiAppDeps(
       minimalCoreApiAppDeps({
@@ -233,6 +238,46 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
       },
     });
 
+    const inboxListRes = fakeResponse();
+    expect(
+      await dispatchExtensionRoutes(
+        fakeRequest('GET'),
+        inboxListRes,
+        '/v1/extensions/feedback',
+        broadcast,
+        ctx
+      )
+    ).toBe(true);
+    expect(inboxListRes.payload).toEqual({
+      items: [
+        { id: 'ef_test', size: 12, modifiedAt: '2026-12-31T00:00:00.000Z' },
+      ],
+    });
+    const inboxReadRes = fakeResponse();
+    expect(
+      await dispatchExtensionRoutes(
+        fakeRequest('GET'),
+        inboxReadRes,
+        '/v1/extensions/feedback/ef_test',
+        broadcast,
+        ctx
+      )
+    ).toBe(true);
+    expect(inboxReadRes.payload).toEqual({
+      item: { id: 'ef_test', json: '{"eventCount":1}' },
+    });
+    const inboxMissingRes = fakeResponse();
+    expect(
+      await dispatchExtensionRoutes(
+        fakeRequest('GET'),
+        inboxMissingRes,
+        '/v1/extensions/feedback/missing',
+        broadcast,
+        ctx
+      )
+    ).toBe(true);
+    expect(inboxMissingRes.statusCode).toBe(404);
+
     const api = getCoreAPI();
     const originalGetSessionEvents = api.getSessionEvents;
     api.getSessionEvents = async () => ({
@@ -296,6 +341,10 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
       )
     ).toBe(true);
     expect(requiresAdminApi('GET', '/v1/extensions/diagnostics')).toBe(true);
+    expect(requiresAdminApi('GET', '/v1/extensions/feedback')).toBe(true);
+    expect(requiresAdminApi('GET', '/v1/extensions/feedback/ef_test')).toBe(
+      true
+    );
     expect(requiresAdminApi('GET', '/v1/extensions/official')).toBe(false);
   });
 });

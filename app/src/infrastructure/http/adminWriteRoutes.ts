@@ -76,6 +76,8 @@ const ADMIN_READ_PATHS = [
   '/v1/evals',
   // W6：扩展诊断快照/已安装状态属管理面只读
   '/v1/extensions/diagnostics',
+  // W6：扩展脱敏反馈收件箱列表/内容属管理面只读
+  '/v1/extensions/feedback',
 ] as const;
 
 /**

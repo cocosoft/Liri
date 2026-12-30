@@ -17,7 +17,6 @@ import type { BootContext } from './BootPipeline';
 import type { RouterTier } from '@modules/types/router';
 import { handleError } from '@openliri/infra/error/handleError';
 // 2026-11-24（R00-003 收口）：CoreAPI 注入包的惰性门面（入口层装配；契约测试同源复用）
-import { createOfficeRouteFacade } from '../../entrypoints/officeRouteFacades';
 import {
   createA2APortFacade,
   createAutoReplyOpsFacade,
@@ -95,6 +94,10 @@ export async function registerCoreApiAppDeps(): Promise<void> {
     setResourceGovernorObserver,
     emitResourceGovernorEvent,
   } = await import('@modules/resourceGovernor');
+  // T1：办公路由门面按需动态加载，避免启动入口静态依赖 office 装配面。
+  const { createOfficeRouteFacade } = await import(
+    '../../entrypoints/officeRouteFacades'
+  );
 
   const chatManager = createChatManager();
 

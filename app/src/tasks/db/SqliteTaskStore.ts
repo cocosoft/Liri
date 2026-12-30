@@ -397,11 +397,20 @@ export class SqliteTaskStore extends SqliteTaskStoreBase implements ITaskStore {
   async recoverLostTask(taskId: string): Promise<boolean> {
     const existing = await this.getTaskState(taskId);
     if (!existing || existing.status !== TaskStatus.LOST) return false;
+    // #2565：恢复是「重新开始执行」的前置状态，必须清掉上次尝试残留的执行结果，
+    // 否则列表/输出仍展示旧 result/用量，误以为任务已有产出。
+    const metadata = { ...(existing.metadata ?? {}) };
+    delete metadata['result'];
     await this.saveTaskState({
       ...existing,
       status: TaskStatus.PENDING,
       endTime: undefined,
       error: undefined,
+      tokenCount: 0,
+      toolUseCount: 0,
+      outputFile: '',
+      outputOffset: 0,
+      metadata,
     });
     await this.writeAuditLog({
       taskId,

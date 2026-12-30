@@ -442,23 +442,32 @@ export class SessionLifecycleManager {
       // 目标加载失败时当前会话保持在途操作不受影响
       const currentId = this.currentId.get();
       if (currentId && currentId !== sessionId) {
-        // P1-8（2026-12-22）：离开当前会话前，若其仍有活跃流 ⇒ 先中止并等待执行
-        // 作用域释放（流收尾写 turn/end），再推进 epoch；否则旧流继续消耗 token，
-        // 但其后续所有事件（含 turn/end）都会被 STALE_EXECUTION_COMMIT 拒绝而永不闭合。
         const pendingAbort = this.sessionAbortControllers.get(currentId);
-        if (pendingAbort && !pendingAbort.signal.aborted) {
-          pendingAbort.abort(createSystemAbortReason());
-        }
-        // I2：客户端 abort 会立即把 controller 从 Map 删除，不能用 controller 是否存在
-        // 作为判断；只要执行作用域仍活跃就必须等待（有界）流收尾写完 turn/end。
-        if (getActiveExecutionScope(currentId)) {
-          const deadline = Date.now() + 2000;
-          while (getActiveExecutionScope(currentId) && Date.now() < deadline) {
-            await new Promise((r) => setTimeout(r, 10));
+        const hasInFlightStream =
+          pendingAbort !== undefined && !pendingAbort.signal.aborted;
+        if (hasInFlightStream) {
+          // #2701：切换会话不再中止仍在执行的流/工具（与 SSE 断开宽限/后台续跑统一语义）；
+          // 同时不推进旧会话 epoch，使后台续跑的事件（含 turn/end）仍可提交，切回可 attach 追平。
+          // 显式停止仍走 abortSessionStream → controller.abort() 立即取消。
+          this.sessionLeaveTimes.set(currentId, Date.now());
+          logger.info('切换会话保留后台流继续执行', {
+            sessionId: currentId,
+            targetSessionId: sessionId,
+          });
+        } else {
+          // 无活跃 controller：等待遗留作用域收尾（有界）后推进 epoch 隔离旧回调
+          if (getActiveExecutionScope(currentId)) {
+            const deadline = Date.now() + 2000;
+            while (
+              getActiveExecutionScope(currentId) &&
+              Date.now() < deadline
+            ) {
+              await new Promise((r) => setTimeout(r, 10));
+            }
           }
+          this.sessionLeaveTimes.set(currentId, Date.now());
+          advanceSessionEpoch(currentId);
         }
-        this.sessionLeaveTimes.set(currentId, Date.now());
-        advanceSessionEpoch(currentId);
       }
       this.currentId.set(sessionId);
       // 进入目标会话不推进其 epoch：目标会话可能有仍在后台运行的流/执行，

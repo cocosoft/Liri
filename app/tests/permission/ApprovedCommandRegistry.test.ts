@@ -514,7 +514,11 @@ describe('P1 git 全局选项 / 高危参数（#2511 #2558）', () => {
   it('#2558：危险 git 命令不走命令名级放行（签名相同也不放行）', () => {
     const reg = new ApprovedCommandRegistry(60_000, false);
     // `-d` 与 `-D` 签名一致（标准化后同为 `d` + 目标 main），旧实现会放行
-    reg.approve('session-1', hashCommand('git branch -d main'), 'git branch -d main');
+    reg.approve(
+      'session-1',
+      hashCommand('git branch -d main'),
+      'git branch -d main'
+    );
     expect(reg.isCommandNameApproved('session-1', 'git branch -D main')).toBe(
       false
     );

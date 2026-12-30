@@ -39,8 +39,7 @@ export async function collectModelDiagnostics(): Promise<ModelDiagnosticsReport>
       await import('../providers/ProviderSyncService.js');
     const { modelPricingService } =
       await import('../models/ModelPricingService.js');
-    const { collectOrphanModels } =
-      await import('../models/orphanModels.js');
+    const { collectOrphanModels } = await import('../models/orphanModels.js');
     const { modelRouter } = await import('../modelRouter.js');
     const { validateTaskRoutingTargets } =
       await import('./modelRuntimeTaskHandlers.js');
@@ -48,9 +47,16 @@ export async function collectModelDiagnostics(): Promise<ModelDiagnosticsReport>
     const providerManager = getProviderManager();
     await providerManager.initialize();
     await modelPricingService.initialize();
-    const providers = (await providerManager.listProviders()) as unknown as Array<
-      Record<string, unknown> & { id?: string; name?: string; providerType?: string; isActive?: boolean; apiKey?: string }
-    >;
+    const providers =
+      (await providerManager.listProviders()) as unknown as Array<
+        Record<string, unknown> & {
+          id?: string;
+          name?: string;
+          providerType?: string;
+          isActive?: boolean;
+          apiKey?: string;
+        }
+      >;
     const credentialStore = getCredentialStore();
 
     for (const provider of providers) {

@@ -151,5 +151,5 @@
 | `voice_input` | core | `app/tests/voice/VoiceInputTool.test.ts`（测试文件名） | write · pass |
 | `web_fetch` | core | `app/tests/tools/webFetchFailureAttribution.test.ts`（测试文件名） | read · pass |
 | `web_search` | core | `app/tests/tools/webSearchRouting.test.ts`（测试文件名） | read · pass |
-| `worktree` | core | `app/tests/tools/worktreeContextCwd.test.ts`（测试文件名） | write · pass |
+| `worktree` | core | `app/tests/security/worktreeScriptEnvSanitization.test.ts`（测试文件名） | write · pass |
 | `write_project_file` | core | `app/tests/tools/writeProjectFile-failure.test.ts`（测试文件名） | write · pass |

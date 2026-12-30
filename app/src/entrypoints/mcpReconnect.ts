@@ -6,7 +6,10 @@ import { workbenchExtensionMcpCoordinator } from '../extension/WorkbenchExtensio
 
 export async function reconnectExtensionMcpServers(
   extensionId: string
-): Promise<{ reconnected: string[]; failed: Array<{ server: string; error: string }> }> {
+): Promise<{
+  reconnected: string[];
+  failed: Array<{ server: string; error: string }>;
+}> {
   const manager = getMCPServerManager();
   const servers = workbenchExtensionMcpCoordinator.getOwnedServers(extensionId);
   const reconnected: string[] = [];

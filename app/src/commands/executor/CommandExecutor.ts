@@ -162,9 +162,7 @@ export class CommandExecutor {
     try {
       const timeoutPromise = new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
-          const error = new Error(
-            `Command execution timeout (${timeoutMs}ms)`
-          );
+          const error = new Error(`Command execution timeout (${timeoutMs}ms)`);
           controller.abort(error);
           reject(error);
         }, timeoutMs);

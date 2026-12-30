@@ -376,9 +376,7 @@ export class CommandCatalog {
 
       // #1911：tags 过滤（非空数组 ⇒ 命令标签集合与其有交集；空/省略不限制）
       if (options.tags && options.tags.length > 0) {
-        const wanted = new Set(
-          options.tags.map((tag) => tag.toLowerCase())
-        );
+        const wanted = new Set(options.tags.map((tag) => tag.toLowerCase()));
         const cmdTags = new Set(
           (cmd.tags ?? []).map((tag) => tag.toLowerCase())
         );

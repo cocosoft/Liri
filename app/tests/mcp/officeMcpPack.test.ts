@@ -121,7 +121,12 @@ describe('office-mcp server（T3）', () => {
     delete process.env['LIRI_OFFICE_MCP_AUTOSTART'];
     try {
       expect(await capabilityPackRegistry.load('office-doc')).toBe(true);
-      for (const name of ['doc_generate', 'pdf', 'file_convert', 'office:edit']) {
+      for (const name of [
+        'doc_generate',
+        'pdf',
+        'file_convert',
+        'office:edit',
+      ]) {
         expect(getToolRegistry().getTool(name)).toBeDefined();
       }
       expect(getRuntimeToolMeta('doc_generate')?.pack).toBe('office-doc');

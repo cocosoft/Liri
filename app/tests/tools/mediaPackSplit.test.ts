@@ -49,9 +49,15 @@ afterEach(async () => {
 
 describe('媒体子域拆包（T4）', () => {
   it('image/video/audio loader 工具清单各自独立且与 manifest 对齐', () => {
-    const image = createMediaImagePackTools().map((t) => t.name).sort();
-    const video = createMediaVideoPackTools().map((t) => t.name).sort();
-    const audio = createMediaAudioPackTools().map((t) => t.name).sort();
+    const image = createMediaImagePackTools()
+      .map((t) => t.name)
+      .sort();
+    const video = createMediaVideoPackTools()
+      .map((t) => t.name)
+      .sort();
+    const audio = createMediaAudioPackTools()
+      .map((t) => t.name)
+      .sort();
 
     expect(image).toEqual([...MEDIA_IMAGE_PACK.tools].sort());
     expect(video).toEqual([...MEDIA_VIDEO_PACK.tools].sort());

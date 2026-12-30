@@ -79,7 +79,9 @@ export function readUserPyAppMd(): string | null {
   if (!home) return null;
   return (
     // 用户级规则文件同样按其自身根做包含校验（#2546：拒绝指向根外的链接）
-    safeReadFile(path.join(resolvePyappHome(), 'Liri.md'), resolvePyappHome()) ||
-    safeReadFile(path.join(home, 'Liri.md'), home)
+    safeReadFile(
+      path.join(resolvePyappHome(), 'Liri.md'),
+      resolvePyappHome()
+    ) || safeReadFile(path.join(home, 'Liri.md'), home)
   );
 }

@@ -34,7 +34,10 @@ describe('#2571 项目规则祖先边界', () => {
     const base = makeTempRoot();
     const ws = path.join(base, 'ws');
     fs.mkdirSync(ws);
-    fs.writeFileSync(path.join(base, 'ProjectRules.md'), '# Ancestor\nOUTSIDE-RULE');
+    fs.writeFileSync(
+      path.join(base, 'ProjectRules.md'),
+      '# Ancestor\nOUTSIDE-RULE'
+    );
 
     const files = await createProjectRulesLoader().getMemoryFiles(ws);
     expect(files.some((f) => f.content.includes('OUTSIDE-RULE'))).toBe(false);
@@ -45,7 +48,10 @@ describe('#2571 项目规则祖先边界', () => {
     fs.mkdirSync(path.join(repo, '.git'));
     const sub = path.join(repo, 'packages', 'app');
     fs.mkdirSync(sub, { recursive: true });
-    fs.writeFileSync(path.join(repo, 'ProjectRules.md'), '# Repo\nREPO-ROOT-RULE');
+    fs.writeFileSync(
+      path.join(repo, 'ProjectRules.md'),
+      '# Repo\nREPO-ROOT-RULE'
+    );
 
     const files = await createProjectRulesLoader().getMemoryFiles(sub);
     expect(files.some((f) => f.content.includes('REPO-ROOT-RULE'))).toBe(true);

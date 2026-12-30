@@ -1,0 +1,31 @@
+{
+  "manifestVersion": 1,
+  "id": "openliri.wb-media",
+  "name": "媒体工坊",
+  "version": "1.0.0",
+  "moduleId": "ext.openliri.wb-media",
+  "workbench": {
+    "group": "modules",
+    "nav": {
+      "label": { "default": "媒体工坊", "zh": "媒体工坊", "en": "Media Studio" },
+      "description": {
+        "default": "Media workspace shell",
+        "zh": "媒体工作台入口",
+        "en": "Media workspace shell"
+      },
+      "icon": "image",
+      "order": 65
+    },
+    "ui": {
+      "mode": "iframe",
+      "entry": "/ui/index.html",
+      "apiVersion": 1
+    }
+  },
+  "capabilities": ["workbench.ui", "tools", "mcp.client"],
+  "permissions": [],
+  "integrity": {
+    "signature": "official-wb-media-1.0.0",
+    "publisher": "openliri"
+  }
+}

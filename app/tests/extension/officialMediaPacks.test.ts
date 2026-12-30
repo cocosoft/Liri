@@ -25,6 +25,21 @@ const OFFICIAL_UI_PACKS = [
     id: 'openliri.wb-image',
     moduleId: 'ext.openliri.wb-image',
   },
+  {
+    dir: 'wb-office',
+    id: 'openliri.wb-office',
+    moduleId: 'ext.openliri.wb-office',
+  },
+  {
+    dir: 'wb-media',
+    id: 'openliri.wb-media',
+    moduleId: 'ext.openliri.wb-media',
+  },
+  {
+    dir: 'wb-voice',
+    id: 'openliri.wb-voice',
+    moduleId: 'ext.openliri.wb-voice',
+  },
 ] as const;
 
 describe('官方低耦合 UI 扩展包（W5）', () => {
@@ -78,6 +93,9 @@ describe('官方低耦合 UI 扩展包（W5）', () => {
         'openliri.wb-evals',
         'openliri.wb-tts',
         'openliri.wb-image',
+        'openliri.wb-office',
+        'openliri.wb-media',
+        'openliri.wb-voice',
       ])
     );
     const prompt = getOfficialPackPrompt('openliri.wb-tts');

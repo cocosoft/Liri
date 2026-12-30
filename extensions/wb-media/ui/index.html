@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>媒体工坊 · Liri Extension</title>
+    <style>
+      :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+      body { margin: 0; padding: 16px; background: var(--color-bg-primary, transparent); color: var(--color-text-primary, inherit); }
+      main { max-width: 720px; margin: 0 auto; }
+      pre { border: 1px solid var(--color-border-primary, #8884); border-radius: 8px; padding: 12px; overflow: auto; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>媒体工坊</h1>
+      <p>官方 UI 扩展入口：图像/视频/音频工具由 media-mcp 提供；当前通过 HostBridge 发现工具。</p>
+      <pre id="output" aria-live="polite">等待宿主响应…</pre>
+    </main>
+    <script>
+      let seq = 0;
+      function requestHost(method, params) {
+        const id = `wb-media-${Date.now()}-${++seq}`;
+        window.parent.postMessage(
+          { kind: "liri-host-bridge-request", version: 1, id, method, ...(params ? { params } : {}) },
+          "*",
+        );
+      }
+      window.addEventListener("message", (event) => {
+        const data = event.data;
+        if (!data || data.kind !== "liri-host-bridge-response") return;
+        const output = document.getElementById("output");
+        if (!output) return;
+        output.textContent = data.ok ? JSON.stringify(data.result, null, 2) : `错误: ${data.error ? data.error.code : "unknown"}`;
+      });
+      requestHost("listTools");
+    </script>
+  </body>
+</html>

@@ -51,6 +51,33 @@ const CATALOG: readonly OfficialPackCatalogEntry[] = [
     uiMode: 'iframe',
     stage: 'ready',
   },
+  {
+    id: 'openliri.wb-office',
+    label: '办公套件',
+    dir: 'extensions/wb-office',
+    capabilities: ['workbench.ui', 'tools', 'mcp.client'],
+    permissions: [],
+    uiMode: 'iframe',
+    stage: 'later',
+  },
+  {
+    id: 'openliri.wb-media',
+    label: '媒体工坊',
+    dir: 'extensions/wb-media',
+    capabilities: ['workbench.ui', 'tools', 'mcp.client'],
+    permissions: [],
+    uiMode: 'iframe',
+    stage: 'later',
+  },
+  {
+    id: 'openliri.wb-voice',
+    label: '语音输入',
+    dir: 'extensions/wb-voice',
+    capabilities: ['workbench.ui', 'tools', 'mcp.client'],
+    permissions: [],
+    uiMode: 'iframe',
+    stage: 'later',
+  },
 ];
 
 export function getOfficialPackCatalog(): OfficialPackCatalogEntry[] {

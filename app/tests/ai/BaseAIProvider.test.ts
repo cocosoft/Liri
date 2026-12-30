@@ -12,6 +12,7 @@ import {
   resolveStreamReadRetryBudget,
 } from '../../src/ai/providers/BaseAIProvider.js';
 import { getOTelTracing } from '@openliri/infra/monitoring/otel/OTelTracing';
+import { addLogHandler } from '@openliri/infra/monitoring';
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -98,6 +99,54 @@ describe('BaseAIProvider.readStreamChunkWithTimeout', () => {
     // 超时路径应取消底层流（释放挂起连接）
     expect(canceled).toBe(1);
     expect(unhandled).toHaveLength(0);
+  });
+
+  it('读取因 liri:system-abort 失败 ⇒ 清掉 timeout 计时器，不再误报流式读取超时', async () => {
+    process.on('unhandledRejection', onUnhandled);
+    const provider = makeProvider();
+    const logs: Array<{ message?: unknown }> = [];
+    const removeHandler = addLogHandler((entry) => {
+      logs.push(entry as { message?: unknown });
+    });
+    let calls = 0;
+    let canceled = 0;
+    const reader = {
+      async read() {
+        calls++;
+        if (calls === 1) {
+          return { done: false, value: new Uint8Array([1]) };
+        }
+        await sleep(5);
+        throw new Error('liri:system-abort');
+      },
+      async cancel() {
+        canceled++;
+      },
+      releaseLock() {},
+    } as unknown as ReadableStreamDefaultReader<Uint8Array>;
+
+    try {
+      await (provider as any).readStreamChunkWithTimeout(reader, 20, 2);
+      await expect(
+        (provider as any).readStreamChunkWithTimeout(reader, 20, 2)
+      ).rejects.toThrow('liri:system-abort');
+      // 若 catch 未清理 timer，20ms 后会误报超时（STREAM_STALLED）
+      await sleep(50);
+      expect(canceled).toBe(1);
+      expect(
+        logs.some((entry) =>
+          String(entry.message ?? '').includes('流式读取超时')
+        )
+      ).toBe(false);
+      expect(
+        logs.some((entry) =>
+          String(entry.message ?? '').includes('流式读取异常')
+        )
+      ).toBe(true);
+      expect(unhandled).toHaveLength(0);
+    } finally {
+      removeHandler();
+    }
   });
 
   it('首次无数据超时后流恢复（重试窗口内读到数据）不报错', async () => {

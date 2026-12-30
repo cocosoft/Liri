@@ -231,6 +231,8 @@ export abstract class BaseAIProviderStreamBase extends BaseAIProviderHttpBase {
       isFirstChunk,
       timeoutRetries
     );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let settled = false;
 
     try {
       // 每次读取前的"等待"标记：排查挂起时可确认最后一次 read() 已发出但未返回
@@ -242,12 +244,12 @@ export abstract class BaseAIProviderStreamBase extends BaseAIProviderHttpBase {
         effectiveTimeoutMs,
       });
 
-      // 每轮新建无数据超时计时器。关键：reader.read() 先返回（流活跃）时
-      // 必须 clearTimeout —— 否则 timer 在到期后执行 reject，对已 settle 的 race
-      // 里的 promise 执行 reject，无人消费 → unhandledRejection。
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      // 每轮新建无数据超时计时器。关键：reader.read() 先返回（流活跃）或
+      // reject（abort/读取异常）时都必须 clearTimeout —— 否则 timer 在到期后
+      // 执行超时日志/重试，对已 settle 的 race 做无用 reject 并泄漏闭包状态（#2736）。
       const timeoutPromise = new Promise<never>((_, reject) => {
         const failAfterExhausted = () => {
+          if (settled) return;
           state.strikes++;
           if (state.strikes > effectiveRetries) {
             // 连续超时达到阈值：取消流并报错（真挂起）
@@ -326,6 +328,7 @@ export abstract class BaseAIProviderStreamBase extends BaseAIProviderHttpBase {
         readPromise,
         timeoutPromise,
       ])) as ReadableStreamReadResult<Uint8Array>;
+      settled = true;
       clearTimeout(timer);
 
       if (result.done) {
@@ -348,6 +351,10 @@ export abstract class BaseAIProviderStreamBase extends BaseAIProviderHttpBase {
       }
       return { done: result.done, value: result.value };
     } catch (err) {
+      // #2736：abort/读取异常同样必须清理本轮的 timeout 计时器并阻止其回调，
+      // 否则 90s/120s 后会误报「流式读取超时」并泄漏闭包状态。
+      settled = true;
+      clearTimeout(timer);
       // 挂起超时或读取异常：取消底层流后透出错误，交由上层 finally 释放会话锁
       try {
         // KB-INTERRUPT-ORPHAN 的另一半（2026-09-25，③ 外泄链路定位结论）：

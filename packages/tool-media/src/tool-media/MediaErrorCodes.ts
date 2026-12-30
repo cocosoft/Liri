@@ -21,6 +21,12 @@ export enum MediaErrorCode {
   RENDER_BACKEND_UNAVAILABLE = 'MEDIA_RENDER_BACKEND_UNAVAILABLE',
   /** `document_render`：页数 / 输入大小 / 渲染图字节超过上限 */
   RENDER_OUTPUT_TOO_LARGE = 'MEDIA_RENDER_OUTPUT_TOO_LARGE',
+  /** #2429：输入文档超过上限 */
+  RENDER_INPUT_TOO_LARGE = 'MEDIA_RENDER_INPUT_TOO_LARGE',
+  /** #2429：参数非法 */
+  INVALID_ARGUMENT = 'MEDIA_INVALID_ARGUMENT',
+  /** #2429：渲染超时 */
+  TIMEOUT = 'MEDIA_TIMEOUT',
 }
 
 /** 错误码对应的中文消息 */
@@ -36,4 +42,7 @@ export const MEDIA_ERROR_MESSAGES: Record<MediaErrorCode, string> = {
   [MediaErrorCode.OCR_UNAVAILABLE]: '本机 OCR 不可用',
   [MediaErrorCode.RENDER_BACKEND_UNAVAILABLE]: '文档渲染后端不可用',
   [MediaErrorCode.RENDER_OUTPUT_TOO_LARGE]: '渲染产物超过上限',
+  [MediaErrorCode.RENDER_INPUT_TOO_LARGE]: '输入文档超过上限',
+  [MediaErrorCode.INVALID_ARGUMENT]: '参数非法',
+  [MediaErrorCode.TIMEOUT]: '操作超时',
 };

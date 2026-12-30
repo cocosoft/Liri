@@ -661,19 +661,23 @@ export class ImageTool extends BaseTool {
 
     const concurrency = normalizeBatchConcurrency(params.concurrency);
     const stopOnError = params.stopOnError ?? 'continue';
-    const results: ImageEditOutput[] = [];
+    // #2430：按 operations 索引回填结果，保证 batchResults 顺序稳定
+    const orderedResults: Array<ImageEditOutput | undefined> = new Array(
+      operations.length
+    );
     const errors: string[] = [];
 
     // 分批并发执行
     for (let i = 0; i < operations.length; i += concurrency) {
       const batch = operations.slice(i, i + concurrency);
-      const batchPromises = batch.map(async (op) => {
+      const batchPromises = batch.map(async (op, offset) => {
+        const opIndex = i + offset;
         try {
           // 每个 batch 操作继承父级的 inputPath
           const fullOp = { ...op, inputPath: op.inputPath || params.inputPath };
           const result = await this.execute(fullOp, {} as ToolUseContext);
           if (result.success) {
-            results.push(result.data as ImageEditOutput);
+            orderedResults[opIndex] = result.data as ImageEditOutput;
           } else {
             errors.push(`[${fullOp.action}] ${result.error}`);
           }
@@ -692,6 +696,9 @@ export class ImageTool extends BaseTool {
       }
     }
 
+    const results = orderedResults.filter(
+      (r): r is ImageEditOutput => r !== undefined
+    );
     const data: ImageEditOutput = {
       action: 'batch',
       inputPath: params.inputPath,

@@ -13,6 +13,7 @@
     "liri-fence": "./src/entrypoints/fence.ts"
   },
   "scripts": {
+    "create:extension": "bun run scripts/create-liri-extension.ts",
     "dev": "bun run scripts/dev-watch.ts",
     "setup": "bun run scripts/setup.ts",
     "dev:full": "bun run scripts/dev-watch.ts",
@@ -395,6 +396,7 @@
     "dingtalk-stream@2.1.5": "patches/dingtalk-stream@2.1.5.patch"
   }
 }
+
 
 
 

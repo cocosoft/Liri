@@ -280,6 +280,11 @@ export class TTLCache<T = unknown> implements ICache<string, T> {
     return this.cache.size;
   }
 
+  /** 只读键列表（供状态诊断；#2005） */
+  keys(): string[] {
+    return Array.from(this.cache.keys());
+  }
+
   /**
    * 更新访问顺序
    * @param key 键

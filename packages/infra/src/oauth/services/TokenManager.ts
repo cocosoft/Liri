@@ -64,6 +64,8 @@ export class TokenManager {
   private storage: OAuthStorage;
   private config: TokenRefreshConfig;
   private isRefreshing: boolean = false;
+  /** #2042：活跃刷新计数（支持多 serverKey 并发刷新状态） */
+  private activeRefreshCount = 0;
 
   /** Provider 级刷新回调（按 serverKey 注册） */
   private refreshCallbacks: Map<string, TokenRefreshFn> = new Map();
@@ -138,6 +140,8 @@ export class TokenManager {
     const expected = cached
       ? { refreshToken: cached.refreshToken, accessToken: cached.accessToken }
       : undefined;
+    this.activeRefreshCount += 1;
+    this.isRefreshing = true;
     const promise = this.refreshTokenWithRetry(
       serverKey,
       cached?.refreshToken || '',
@@ -145,6 +149,8 @@ export class TokenManager {
       0,
       expected
     ).finally(() => {
+      this.activeRefreshCount = Math.max(0, this.activeRefreshCount - 1);
+      this.isRefreshing = this.activeRefreshCount > 0;
       if (this.refreshInFlight.get(serverKey) === promise) {
         this.refreshInFlight.delete(serverKey);
       }
@@ -297,6 +303,8 @@ export class TokenManager {
   clearAllTokens(): void {
     this.tokenCache.clear();
     this.refreshInFlight.clear();
+    this.activeRefreshCount = 0;
+    this.isRefreshing = false;
     this.refreshScheduler.clearAll();
     logger.info('All token caches cleared');
   }
@@ -622,6 +630,7 @@ export class TokenManager {
   reset(): void {
     this.tokenCache.clear();
     this.refreshInFlight.clear();
+    this.activeRefreshCount = 0;
     this.refreshScheduler.clearAll();
     this.isRefreshing = false;
   }

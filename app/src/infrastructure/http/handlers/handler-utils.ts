@@ -30,7 +30,12 @@ import http from 'http';
 import path from 'path';
 
 import { getLogger } from '@openliri/infra/monitoring';
-import { handleError } from '@openliri/infra/error';
+import {
+  AppError,
+  ErrorCategory,
+  ErrorSeverity,
+  handleError,
+} from '@openliri/infra/error';
 import {
   resolveOutputDir,
   resolveDownloadsDir,
@@ -126,11 +131,16 @@ export function isServerFaultStatus(status: number): boolean {
  * @param status - HTTP 状态码（默认 500）
  */
 /** issue #2556：请求体超限的结构化错误（自动映射 413 payload_too_large） */
-export class HttpPayloadTooLargeError extends Error {
+export class HttpPayloadTooLargeError extends AppError {
   readonly status = 413;
-  readonly code = 'payload_too_large';
+  declare readonly code: 'payload_too_large';
   constructor(message: string) {
-    super(message);
+    super(
+      message,
+      ErrorCategory.VALIDATION,
+      ErrorSeverity.LOW,
+      'payload_too_large'
+    );
     this.name = 'HttpPayloadTooLargeError';
   }
 }

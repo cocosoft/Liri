@@ -115,9 +115,7 @@ export function readLiteSessionMeta(filePath: string): LiteSessionMeta | null {
           updatedAt ??
           (full['updatedAt'] != null ? String(full['updatedAt']) : undefined),
         temporary:
-          typeof md['temporary'] === 'boolean'
-            ? md['temporary']
-            : temporary,
+          typeof md['temporary'] === 'boolean' ? md['temporary'] : temporary,
         moduleType:
           moduleType ??
           (md['moduleType'] != null ? String(md['moduleType']) : undefined),

@@ -580,6 +580,10 @@ class ArchitectureLinter {
         //   循环驱动，不涉及单请求线性重试；函数名含 Retry + maxRetries 字段导致误报。
         'chat\\orchestrator\\streamMessageRetryDecision.ts',
         'chat/orchestrator/streamMessageRetryDecision.ts',
+        // 2026-12-30 R01-003 治理：预取队列的延迟重排（可取消 timer + 优先级队列 + epoch
+        // 防复活），不是单请求线性重试；套 withRetry 会失去取消/优先级语义。
+        'memory\\services\\MemoryPrefetchQueue.ts',
+        'memory/services/MemoryPrefetchQueue.ts',
       ];
       if (skipExceptions.some((e) => file.includes(e))) continue;
 
@@ -1425,6 +1429,14 @@ class ArchitectureLinter {
       // 2026-12-27 R05-005 治理：包根 / 子域公共 API barrel（不在整个包目录范围放宽）
       'src\\office\\index.ts',
       'src/office/index.ts',
+      'src\\notebook\\index.ts',
+      'src/notebook/index.ts',
+      'src\\office-calendar\\index.ts',
+      'src/office-calendar/index.ts',
+      'src\\office-doc\\index.ts',
+      'src/office-doc/index.ts',
+      'src\\office-mail\\index.ts',
+      'src/office-mail/index.ts',
       'src\\mcp\\marketplace\\adapters\\index.ts',
       'src/mcp/marketplace/adapters/index.ts',
       'src\\tool\\orchestration\\index.ts',
@@ -3240,6 +3252,7 @@ class ArchitectureLinter {
     for (const file of this.allFiles) {
       const relPath = relative(process.cwd(), file);
       if (excludePatterns.some((p) => p.test(relPath))) continue;
+      if (this.isTinyFileExempt(relPath)) continue;
 
       const content = readFileSync(file, 'utf-8');
       const lines = content.split('\n').length;
@@ -4218,7 +4231,10 @@ class ArchitectureLinter {
 
   /** R07-001 豁免：已登记的微小文件例外 */
   isTinyFileExempt(relPath: string): boolean {
-    const normalized = relPath.replace(/\\/g, '/').toLowerCase();
+    const normalized = relPath
+      .replace(/\\/g, '/')
+      .toLowerCase()
+      .replace(/^(?:\.\.\/)+/, '');
     const withAppPrefix = normalized.startsWith('app/')
       ? normalized
       : `app/${normalized}`;

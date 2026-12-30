@@ -383,7 +383,7 @@ Full documentation lives in `app/docs/`:
 ```
 Liri/                            # Repository root
 ├── app/                         # Main app (TypeScript + Bun)
-│   ├── src/                     # App source (27 top-level directories; layering per scripts/modules-to-layers.json)
+│   ├── src/                     # App source (28 top-level directories; layering per scripts/modules-to-layers.json)
 │   │   ├── main.ts              # App entry (unified launch dispatch)
 │   │   ├── pyapp.ts             # Compiled entry (chdir + root resolution)
 │   │   ├── entrypoints/         # Run-mode entries (repl / mcp / http-server / always-on)
@@ -537,3 +537,4 @@ First-time contributors can start with the three minimal paths in [CONTRIBUTING.
 Put an AI brain into both your terminal and messaging apps
 
 </div>
+

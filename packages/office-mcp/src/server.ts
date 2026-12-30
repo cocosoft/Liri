@@ -24,10 +24,7 @@ import {
   buildOfficePrompt,
   readOfficeResource,
 } from './content';
-import {
-  executeOfficeMcpTool,
-  getOfficeMcpToolDefinitions,
-} from './tools';
+import { executeOfficeMcpTool, getOfficeMcpToolDefinitions } from './tools';
 
 export interface OfficeMcpServerOptions {
   workspaceRoot?: string;

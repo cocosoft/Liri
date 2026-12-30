@@ -3,6 +3,7 @@
  */
 
 // C1（2026-10-09）：cell id 熵源改用 crypto
+import { feature as buildFeature } from 'bun:bundle';
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import {
   NotebookTool,
@@ -14,8 +15,7 @@ import {
   CellOutput,
   CodeCellImpl,
   MarkdownCellImpl,
-  generatePdfBufferFromText,
-} from '@openliri/tool-office';
+} from '@openliri/notebook';
 import { notebookManager } from './NotebookManager.js';
 import { REPLToolImpl } from '../repl/REPLToolImpl.js';
 import { REPLSessionStatus } from '../repl/types/index.js';
@@ -249,7 +249,7 @@ export class NotebookToolImpl implements NotebookTool {
       case 'html':
         return this.exportToHTML(notebook);
       case 'pdf':
-        return this.exportToPDF(notebook);
+        return await this.exportToPDF(notebook);
       default:
         throw new AppError(
           `Unsupported format: ${format}`,
@@ -367,9 +367,21 @@ export class NotebookToolImpl implements NotebookTool {
    * 导出为 PDF（真实可打开的 PDF 文件）
    * 复用 @openliri/tool-office PDFTool 的同一套字体解析与 PDF 构建器。
    */
-  private exportToPDF(notebook: Notebook): Buffer {
+  private async exportToPDF(notebook: Notebook): Promise<Buffer> {
     const markdown = this.exportToMarkdown(notebook).toString('utf8');
-    const pdf = generatePdfBufferFromText(notebook.name, markdown);
+    // T6：PDF 导出属于 office 能力；默认变体裁剪时按需降级报错，不静态拖入 tool-office。
+    const pdfModule = buildFeature('DROP_OFFICE')
+      ? null
+      : await import('@openliri/tool-office/PDFTool');
+    if (!pdfModule) {
+      throw new AppError(
+        '导出 PDF 需要 office-doc 能力包（当前构建已裁剪）',
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        '1000'
+      );
+    }
+    const pdf = pdfModule.generatePdfBufferFromText(notebook.name, markdown);
     if (!pdf) {
       throw new AppError(
         '导出 PDF 失败：当前内容无可用 PDF 字体',

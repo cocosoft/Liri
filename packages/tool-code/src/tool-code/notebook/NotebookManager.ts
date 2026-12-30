@@ -23,7 +23,7 @@ import {
   Notebook,
   NotebookImpl,
   JupyterNotebookConverter,
-} from '@openliri/tool-office';
+} from '@openliri/notebook';
 import { getLogger } from '@openliri/infra/monitoring';
 import {
   AppError,

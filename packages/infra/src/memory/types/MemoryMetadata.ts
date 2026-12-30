@@ -214,8 +214,7 @@ export function normalizeRuleNote(
       ? [...(rec.evidenceSeqs as number[])]
       : undefined;
   const traps =
-    Array.isArray(rec.traps) &&
-    rec.traps.every((s) => typeof s === 'string')
+    Array.isArray(rec.traps) && rec.traps.every((s) => typeof s === 'string')
       ? [...(rec.traps as string[])]
       : undefined;
   return {
@@ -253,7 +252,8 @@ export function createMemoryMetadata(
     typeof data.importance === 'number' && Number.isFinite(data.importance)
       ? data.importance
       : 0.5;
-  const encrypted = typeof data.encrypted === 'boolean' ? data.encrypted : false;
+  const encrypted =
+    typeof data.encrypted === 'boolean' ? data.encrypted : false;
   const isPinned = typeof data.isPinned === 'boolean' ? data.isPinned : false;
   const accessCount =
     typeof data.accessCount === 'number' &&

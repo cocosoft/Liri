@@ -46,15 +46,42 @@ const TOOL_SPECS: readonly OfficeMcpToolSpec[] = [
     description:
       'Generate a Word/Excel/PPT/HTML document from title + content (or content_file) and write it to a workspace path. Prefer officecli when available; native generator fallback keeps basic workflows usable.',
     params: [
-      { name: 'title', type: 'string', description: 'Document title and base filename', required: true },
-      { name: 'content', type: 'string', description: 'Document body (Markdown/text)' },
-      { name: 'content_file', type: 'string', description: 'Path to source content file' },
-      { name: 'type', type: 'string', description: 'Output type', enum: ['docx', 'xlsx', 'pptx', 'html'] },
+      {
+        name: 'title',
+        type: 'string',
+        description: 'Document title and base filename',
+        required: true,
+      },
+      {
+        name: 'content',
+        type: 'string',
+        description: 'Document body (Markdown/text)',
+      },
+      {
+        name: 'content_file',
+        type: 'string',
+        description: 'Path to source content file',
+      },
+      {
+        name: 'type',
+        type: 'string',
+        description: 'Output type',
+        enum: ['docx', 'xlsx', 'pptx', 'html'],
+      },
       { name: 'language', type: 'string', description: 'Document language' },
-      { name: 'template', type: 'string', description: 'Built-in template id', enum: ['weekly-report', 'meeting-minutes', 'tech-design', 'prd'] },
+      {
+        name: 'template',
+        type: 'string',
+        description: 'Built-in template id',
+        enum: ['weekly-report', 'meeting-minutes', 'tech-design', 'prd'],
+      },
       { name: 'fontName', type: 'string', description: 'Font family' },
       { name: 'fontSize', type: 'number', description: 'Font size' },
-      { name: 'visual_check', type: 'boolean', description: 'Render and visually check output' },
+      {
+        name: 'visual_check',
+        type: 'boolean',
+        description: 'Render and visually check output',
+      },
       { name: 'export_pdf', type: 'boolean', description: 'Also export PDF' },
     ],
   },
@@ -64,25 +91,50 @@ const TOOL_SPECS: readonly OfficeMcpToolSpec[] = [
     description:
       'Locally edit an existing docx/xlsx/pptx document and save a copy to a workspace path. Use op=help/query first when structure is unknown. Original file is not modified in place unless save_mode allows it.',
     params: [
-      { name: 'file_path', type: 'string', description: 'Existing document path', required: true },
-      { name: 'op', type: 'string', description: 'Operation, e.g. query/help/replace-text/add/remove/move' },
+      {
+        name: 'file_path',
+        type: 'string',
+        description: 'Existing document path',
+        required: true,
+      },
+      {
+        name: 'op',
+        type: 'string',
+        description: 'Operation, e.g. query/help/replace-text/add/remove/move',
+      },
       { name: 'path', type: 'string', description: 'Target node path' },
       { name: 'selector', type: 'string', description: 'Query selector' },
-      { name: 'parent', type: 'string', description: 'Parent node path for add' },
+      {
+        name: 'parent',
+        type: 'string',
+        description: 'Parent node path for add',
+      },
       { name: 'type', type: 'string', description: 'Node type for add' },
       { name: 'verb', type: 'string', description: 'Edit verb' },
       { name: 'props', type: 'object', description: 'Operation properties' },
       { name: 'to', type: 'string', description: 'Move destination' },
       { name: 'after', type: 'string', description: 'Move after node' },
       { name: 'before', type: 'string', description: 'Move before node' },
-      { name: 'path2', type: 'string', description: 'Second node path for swap' },
+      {
+        name: 'path2',
+        type: 'string',
+        description: 'Second node path for swap',
+      },
       { name: 'commands', type: 'array', description: 'Batch edit commands' },
       { name: 'mode', type: 'string', description: 'Output mode' },
       { name: 'compact', type: 'boolean', description: 'Compact query output' },
       { name: 'save_mode', type: 'string', description: 'Save mode' },
       { name: 'output_path', type: 'string', description: 'Output path' },
-      { name: 'overwrite', type: 'boolean', description: 'Overwrite output path if exists' },
-      { name: 'visual_check', type: 'boolean', description: 'Render and visually check result' },
+      {
+        name: 'overwrite',
+        type: 'boolean',
+        description: 'Overwrite output path if exists',
+      },
+      {
+        name: 'visual_check',
+        type: 'boolean',
+        description: 'Render and visually check result',
+      },
     ],
   },
   {
@@ -91,11 +143,28 @@ const TOOL_SPECS: readonly OfficeMcpToolSpec[] = [
     description:
       'Generate, merge, split, rotate, crop, watermark, or inspect PDF files. Generated artifacts are written to workspace paths and returned as path references.',
     params: [
-      { name: 'action', type: 'string', description: 'Action: generate/merge/split/rotate/crop/watermark/page_numbers/set_metadata/info/extract' },
+      {
+        name: 'action',
+        type: 'string',
+        description:
+          'Action: generate/merge/split/rotate/crop/watermark/page_numbers/set_metadata/info/extract',
+      },
       { name: 'title', type: 'string', description: 'PDF title (generate)' },
-      { name: 'content', type: 'string', description: 'PDF body content (generate)' },
-      { name: 'content_file', type: 'string', description: 'Source content file' },
-      { name: 'filename', type: 'string', description: 'Output filename (generate)' },
+      {
+        name: 'content',
+        type: 'string',
+        description: 'PDF body content (generate)',
+      },
+      {
+        name: 'content_file',
+        type: 'string',
+        description: 'Source content file',
+      },
+      {
+        name: 'filename',
+        type: 'string',
+        description: 'Output filename (generate)',
+      },
       { name: 'filepath', type: 'string', description: 'Input PDF path' },
       { name: 'filepaths', type: 'array', description: 'Input PDF paths' },
       { name: 'pages', type: 'string', description: 'Page selection/range' },
@@ -108,9 +177,23 @@ const TOOL_SPECS: readonly OfficeMcpToolSpec[] = [
     description:
       'Convert files (docx/xlsx/pptx/pdf/html/markdown/csv and more) to Markdown or target formats. Returns converted content or output artifact path.',
     params: [
-      { name: 'file_path', type: 'string', description: 'Source file path', required: true },
-      { name: 'format', type: 'string', description: 'Source format (auto-detected if omitted)' },
-      { name: 'target_format', type: 'string', description: 'Target format', enum: ['md', 'docx', 'pdf', 'xlsx', 'pptx'] },
+      {
+        name: 'file_path',
+        type: 'string',
+        description: 'Source file path',
+        required: true,
+      },
+      {
+        name: 'format',
+        type: 'string',
+        description: 'Source format (auto-detected if omitted)',
+      },
+      {
+        name: 'target_format',
+        type: 'string',
+        description: 'Target format',
+        enum: ['md', 'docx', 'pdf', 'xlsx', 'pptx'],
+      },
       { name: 'offset', type: 'number', description: 'Content offset' },
       { name: 'limit', type: 'number', description: 'Content limit' },
     ],
@@ -121,13 +204,26 @@ const TOOL_SPECS: readonly OfficeMcpToolSpec[] = [
     description:
       'Render pages of an Office/PDF document to image files in a workspace/temp directory. Returns artifact paths and page metadata; never returns base64 image data.',
     params: [
-      { name: 'file_path', type: 'string', description: 'Document path', required: true },
-      { name: 'pageRange', type: 'string', description: 'Page range, e.g. 1-3' },
+      {
+        name: 'file_path',
+        type: 'string',
+        description: 'Document path',
+        required: true,
+      },
+      {
+        name: 'pageRange',
+        type: 'string',
+        description: 'Page range, e.g. 1-3',
+      },
       { name: 'sheet', type: 'string', description: 'Spreadsheet sheet name' },
       { name: 'range', type: 'string', description: 'Spreadsheet cell range' },
       { name: 'dpi', type: 'number', description: 'Render DPI' },
       { name: 'format', type: 'string', description: 'Output image format' },
-      { name: 'attachToContext', type: 'boolean', description: 'Attach rendered images to host context' },
+      {
+        name: 'attachToContext',
+        type: 'boolean',
+        description: 'Attach rendered images to host context',
+      },
     ],
   },
 ];
@@ -177,15 +273,13 @@ type LiriTool = {
 async function createLiriTool(name: OfficeMcpToolName): Promise<LiriTool> {
   switch (name) {
     case 'doc_generate': {
-      const { DocGenerateTool } = await import(
-        '@openliri/tool-office/DocGenerateTool'
-      );
+      const { DocGenerateTool } =
+        await import('@openliri/tool-office/DocGenerateTool');
       return new DocGenerateTool() as unknown as LiriTool;
     }
     case 'office_edit': {
-      const { createOfficeEditTool } = await import(
-        '@openliri/office/doc/edit/OfficeEditTool'
-      );
+      const { createOfficeEditTool } =
+        await import('@openliri/office/doc/edit/OfficeEditTool');
       return createOfficeEditTool() as unknown as LiriTool;
     }
     case 'pdf': {
@@ -193,15 +287,13 @@ async function createLiriTool(name: OfficeMcpToolName): Promise<LiriTool> {
       return createPDFTool() as unknown as LiriTool;
     }
     case 'file_convert': {
-      const { FileConvertTool } = await import(
-        '@openliri/tool-office/FileConvertTool'
-      );
+      const { FileConvertTool } =
+        await import('@openliri/tool-office/FileConvertTool');
       return new FileConvertTool() as unknown as LiriTool;
     }
     case 'document_render': {
-      const { createDocumentRenderTool } = await import(
-        '@openliri/tool-media/DocumentRenderTool'
-      );
+      const { createDocumentRenderTool } =
+        await import('@openliri/tool-media/DocumentRenderTool');
       return createDocumentRenderTool() as unknown as LiriTool;
     }
   }
@@ -211,9 +303,7 @@ function stripInlineBinary(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stripInlineBinary);
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
-    for (const [key, val] of Object.entries(
-      value as Record<string, unknown>
-    )) {
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
       if (/base64|dataurl|data_url|inlinebinary/iu.test(key)) continue;
       if (typeof val === 'string' && /^data:[^;]+;base64,/iu.test(val)) {
         out[key] = '<inline binary omitted>';
@@ -242,9 +332,7 @@ function collectArtifactPaths(value: unknown, out: string[] = []): string[] {
     return out;
   }
   if (value && typeof value === 'object') {
-    for (const [key, val] of Object.entries(
-      value as Record<string, unknown>
-    )) {
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
       if (/path|file|artifact/iu.test(key)) collectArtifactPaths(val, out);
       else if (val && typeof val === 'object') collectArtifactPaths(val, out);
     }
@@ -255,7 +343,10 @@ function collectArtifactPaths(value: unknown, out: string[] = []): string[] {
 function isWithinWorkspace(target: string, workspaceRoot: string): boolean {
   const root = resolve(workspaceRoot);
   const resolved = resolve(target);
-  return resolved === root || resolved.startsWith(`${root}${process.platform === 'win32' ? '\\' : '/'}`);
+  return (
+    resolved === root ||
+    resolved.startsWith(`${root}${process.platform === 'win32' ? '\\' : '/'}`)
+  );
 }
 
 function normalizeOfficeArgs(

@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  buildRssAlertPayload,
   clearMemoryAttributionProvidersForTest,
   collectMemoryAttribution,
   evaluateRssBaseline,
@@ -144,6 +145,21 @@ describe('memProfile 接线 — 告警不依赖 MEM_PROFILE', () => {
     const gateAt = src.indexOf('if (!samplingActive()) return;');
     expect(checkAt).toBeGreaterThan(-1);
     expect(gateAt).toBeGreaterThan(checkAt);
+  });
+
+  // #2680：告警 payload 必须在判定时刻快照，不得在异步回调里读模块级 rssBaselineState
+  it('RSS 告警 payload 构造为纯函数且不在异步回调读取模块级 baselineMb', () => {
+    const input = { currentMb: 800, baselineMb: 500, ratio: 1.6, deltaMb: 300 };
+    const payload = buildRssAlertPayload(input);
+    // 修改入参对象不影响已生成 payload（快照语义）
+    input.baselineMb = 999;
+    expect(payload).toEqual({
+      currentMb: 800,
+      baselineMb: 500,
+      ratio: 1.6,
+      deltaMb: 300,
+    });
+    expect(src).not.toContain('baselineMb: rssBaselineState.baselineMb');
   });
 });
 

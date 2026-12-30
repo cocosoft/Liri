@@ -54,6 +54,26 @@
       "reason": "功能模块（calendar）的领域实体状态（日程事件），属业务数据而非编排状态机"
     },
     {
+      "file": "packages/office-calendar/src/office-calendar/types.ts",
+      "exportName": "EventStatus",
+      "reason": "功能模块（calendar）的领域实体状态（日程事件），属业务数据而非编排状态机（#2665 子包副本）"
+    },
+    {
+      "file": "packages/office-calendar/src/office-calendar/types.ts",
+      "exportName": "CalendarModuleStatus",
+      "reason": "功能模块自身的启停/健康态（模块本地生命周期，非 R09 编排状态机；#2665 子包副本）"
+    },
+    {
+      "file": "packages/office-doc/src/office-doc/types.ts",
+      "exportName": "DocModuleStatus",
+      "reason": "功能模块自身的启停/健康态（#2665 子包副本）"
+    },
+    {
+      "file": "packages/office-mail/src/office-mail/mail/types.ts",
+      "exportName": "MailModuleStatus",
+      "reason": "功能模块自身的启停/健康态（#2665 子包副本）"
+    },
+    {
       "file": "packages/office/src/office/calendar/types.ts",
       "exportName": "CalendarModuleStatus",
       "reason": "功能模块自身的启停/健康态（模块本地生命周期，对齐 R10 模块管理，非 R09 编排状态机）"
@@ -184,12 +204,12 @@
       "reason": "媒体模块自身的启停态（工具局部）"
     },
     {
-      "file": "packages/tool-office/src/tool-office/notebook/types/index.ts",
+      "file": "packages/notebook/src/notebook/types/index.ts",
       "exportName": "CellExecutionState",
-      "reason": "Notebook 单元执行态（工具局部；P4 由 app/src/tools/notebook/types 迁入 tool-office）"
+      "reason": "Notebook 单元执行态（工具局部；T6 从 tool-office 迁入独立 notebook 模型包）"
     },
     {
-      "file": "packages/tool-office/src/tool-office/notebook/types/NotebookTool.ts",
+      "file": "packages/notebook/src/notebook/types/NotebookTool.ts",
       "exportName": "CellExecutionState",
       "reason": "同上（Notebook 契约中的同义枚举，工具局部实现）"
     },

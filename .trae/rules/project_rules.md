@@ -269,7 +269,18 @@ try { nonCriticalOp(); } catch { /* @ignore-catch 缺注释 */ }
 #### 1.9.1 其他关键规则
 - **业务异常必须 `throw new AppError()`**，禁止 `logger.warning` 替代（错误到不了 ErrorTracker）
 - **failure-logs JSON schema** 必须包含 AppError 核心字段（`error`、`category`、`severity`、`errorCode`、`errorStack`、`context`、`retryCount`/`maxRetries`、`startedAt`/`failedAt`）
-- **预存错误发现即记录**到 `dev_docs/error_repairs/预存错误与待处理问题.md`
+- **发现问题自动提交 GitHub Issue**（与 `PY_APP.md` §5「发现即记录」配套；Liri 开发默认执行）
+  - **触发范围**：分析/实现/排查中发现的预存 bug、缺陷、不一致、安全隐患、技术债或未覆盖缺口，且具备代码位置（`文件:行`）、日志/复现/测试等证据；纯猜测、风格偏好、无证据推测不提交。
+  - **先去重**：创建前先 `gh issue list --state open --search "<模块/关键错误词>"`；已有同类 issue ⇒ 追加证据评论（`gh issue comment <N>`），不重复创建；当前正在处理的源 issue 本身不重复创建。
+  - **创建命令与模板**（默认仓库 `cocosoft/Liri`，可用 `--repo` 显式指定）：
+    ```
+    gh issue create --repo cocosoft/Liri \
+      --title "[bug|enhancement][模块] <一句话现象/目标>" \
+      --body $'## 现象\n...\n\n## 代码依据\n- path/file.ts:line ...\n\n## 影响\n...\n\n## 建议与验收\n...'
+    ```
+    标题前缀用 `[bug]` 或 `[enhancement]` 并带模块标签；按证据定级标签（`P0`/`P1`/`P2`/`P3`，证据不足时先不强行定级），不得夸大或粉饰；正文不得包含密钥/token/个人信息/用户隐私数据。
+  - **失败回退**：`gh` 未安装/未登录/网络失败/权限不足时，回退记录到 `dev_docs/error_repairs/预存错误与待处理问题.md` 并在本次交付说明中明确告知用户，禁止静默跳过。
+  - **后续闭环**：修复提交信息引用 `resolve #N`；关闭前附证据评论（验证命令/结果/遗留边界）；顺手修复的同类问题也先建 issue 再关联提交关闭，避免问题只留在会话里。
 - **全局异常兜底**：main.ts 必须注册 `unhandledRejection` + `uncaughtException`，调 `handleError()` 处理
 - **顶层 catch**：`AppError` 仅 CRITICAL/HIGH 级别 publish 到 globalEventBus
 

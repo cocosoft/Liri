@@ -1577,8 +1577,7 @@ export class ImageAnalysisTool extends BaseTool {
     const w = width || 0,
       h = height || 0;
     const hasDimensions = w > 0 && h > 0;
-    const isSquare =
-      hasDimensions && Math.abs(w - h) / Math.max(w, h) < 0.05;
+    const isSquare = hasDimensions && Math.abs(w - h) / Math.max(w, h) < 0.05;
     const isLandscape = hasDimensions && w > h,
       isPortrait = hasDimensions && h > w;
     let sizeCategory: ContentAnalysis['sizeCategory'] = 'medium';

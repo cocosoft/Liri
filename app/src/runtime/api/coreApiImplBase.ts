@@ -151,6 +151,8 @@ export abstract class CoreAPIImplBase {
         'toolVisibilityOps',
         this.appDeps.toolVisibilityOps
       ),
+    getTaskOps: () =>
+      this.requireAppFacade('taskOps', this.appDeps.taskOps),
     getChatManager: () => this.chatManager,
     getSessionManager: () => this.sessionManager,
     getSessionMessagesRead: () => this.sessionMessagesRead,
@@ -503,6 +505,12 @@ export abstract class CoreAPIImplBase {
       'moduleEnablementSnapshot',
       this.appDeps.moduleEnablementSnapshot
     );
+  }
+
+  async getWorkbenchExtensionsSnapshot(): Promise<unknown> {
+    const provider = this.appDeps.workbenchExtensions;
+    if (!provider) return [];
+    return provider();
   }
 
   async getSandboxOps(): Promise<SandboxOpsPort> {

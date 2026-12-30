@@ -28,9 +28,8 @@ const sessions = new Map<string, VoiceSession>();
 let integrationContext: SessionIntegrationOptions | null = null;
 
 /** #2111：由 VoiceServiceBridge 注入的会话工厂（统一 maxSessions/memoryManager 约束） */
-let sessionFactory:
-  | ((connection: VoiceConnection) => VoiceSession)
-  | null = null;
+let sessionFactory: ((connection: VoiceConnection) => VoiceSession) | null =
+  null;
 
 export function setVoiceSessionFactory(
   factory: ((connection: VoiceConnection) => VoiceSession) | null

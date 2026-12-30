@@ -492,7 +492,11 @@ export abstract class BaseThirdPartyAdapter<
         const unifiedSkill = this.toSkill(updated);
         const registryKey = unifiedSkill.name;
         if (this.skillRegistry) {
-          for (const candidate of new Set([skillId, existing.meta.name, registryKey])) {
+          for (const candidate of new Set([
+            skillId,
+            existing.meta.name,
+            registryKey,
+          ])) {
             if (this.skillRegistry.has(candidate, { includeDisabled: true })) {
               this.skillRegistry.unregister(candidate);
             }

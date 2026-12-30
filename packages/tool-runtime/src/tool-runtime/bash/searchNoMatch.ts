@@ -267,7 +267,9 @@ export function hasExistingSearchFileTarget(
     : (cwd ?? process.cwd());
   const recursiveSearch =
     parsed.first === 'findstr'
-      ? parsed.args.some((arg) => /^\/s$/i.test(arg.replace(/^["']|["']$/g, '')))
+      ? parsed.args.some((arg) =>
+          /^\/s$/i.test(arg.replace(/^["']|["']$/g, ''))
+        )
       : parsed.args.some((arg) => {
           const a = arg.replace(/^["']|["']$/g, '');
           return (

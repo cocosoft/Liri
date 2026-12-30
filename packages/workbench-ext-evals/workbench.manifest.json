@@ -1,15 +1,20 @@
 {
+  "manifestVersion": 1,
   "id": "openliri.wb-evals",
   "name": "消融评测",
   "version": "1.0.0",
-  "moduleId": "evals",
+  "moduleId": "ext.openliri.wb-evals",
   "workbench": {
     "group": "modules",
     "nav": {
-      "labelKey": "workbench.evals",
+      "label": { "default": "消融评测", "zh": "消融评测", "en": "Evals" },
       "icon": "dashboard",
       "order": 40,
-      "descriptionKey": "workbench.evalsDesc"
+      "description": {
+        "default": "Ablation evaluation reports",
+        "zh": "消融评测报告",
+        "en": "Ablation evaluation reports"
+      }
     },
     "ui": {
       "mode": "declarative",

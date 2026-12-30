@@ -248,16 +248,25 @@ export class UsageStatsService {
   /** issue #2643：按保留策略清理历史 usage 日志（timestamp 为秒） */
   async prune(beforeTimestampSeconds: number): Promise<number> {
     await this.initialize();
-    return new Promise<number>((resolve, reject) => {
-      this.db!.run(
-        `DELETE FROM ${USAGE_LOGS_TABLE} WHERE timestamp < ?`,
-        [beforeTimestampSeconds],
-        function (this: { changes?: number }, err: Error | null) {
-          if (err) reject(err);
-          else resolve(this.changes || 0);
-        }
-      );
-    });
+    // #2681：分批删除 + 批间让出事件循环，避免首次启动一次 DELETE 26 万行阻塞 12s
+    const PRUNE_BATCH_SIZE = 5000;
+    let deletedCount = 0;
+    for (;;) {
+      const batchDeleted = await new Promise<number>((resolve, reject) => {
+        this.db!.run(
+          `DELETE FROM ${USAGE_LOGS_TABLE} WHERE rowid IN (SELECT rowid FROM ${USAGE_LOGS_TABLE} WHERE timestamp < ? LIMIT ?)`,
+          [beforeTimestampSeconds, PRUNE_BATCH_SIZE],
+          function (this: { changes?: number }, err: Error | null) {
+            if (err) reject(err);
+            else resolve(this.changes || 0);
+          }
+        );
+      });
+      deletedCount += batchDeleted;
+      if (batchDeleted < PRUNE_BATCH_SIZE) break;
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    return deletedCount;
   }
 
   private ensureInitialized(): void {

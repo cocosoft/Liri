@@ -276,7 +276,9 @@ export class ToolUtils {
         return typeof value === 'boolean';
       case 'object':
         // #2381：数组不是普通 object
-        return typeof value === 'object' && value !== null && !Array.isArray(value);
+        return (
+          typeof value === 'object' && value !== null && !Array.isArray(value)
+        );
       case 'array':
         return Array.isArray(value);
       case 'any':

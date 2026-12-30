@@ -49,7 +49,11 @@
     {"id":"FSZ-M027","ruleId":"R04-001","file":"packages/tool-agent/src/tool-agent/AgentTool/AgentTool.ts","lines":2459,"reason":"合并 main 架构拆分与集成分支后仍保留的单体实现，待按 main 拆分模块回移后拆分","owner":"@arch-lead","expiresAt":"2027-01-31"},
     {"id":"FSZ-M028","ruleId":"R04-001","file":"client/src/i18n/locales/en/settings.ts","lines":2020,"reason":"合并集成分支后超 2000 行的 i18n 文案文件，待拆分文案段落后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"},
     {"id":"FSZ-M029","ruleId":"R04-001","file":"client/src/components/views/office/OfficeCalendarPage.tsx","lines":2019,"reason":"合并集成分支后超 2000 行的日历页面组件，待拆分视图子组件后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"},
-    {"id":"FSZ-M030","ruleId":"R04-001","file":"packages/infra/src/memory/MemoryManager.ts","lines":2069,"reason":"合并 main 与集成分支并经 lint:packages 统一格式化后超 2000 行，待拆分后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"}
+    {"id":"FSZ-M030","ruleId":"R04-001","file":"packages/infra/src/memory/MemoryManager.ts","lines":2069,"reason":"合并 main 与集成分支并经 lint:packages 统一格式化后超 2000 行，待拆分后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"},
+    {"id":"FSZ-M031","ruleId":"R04-001","file":"client/src/components/ChatArea/ChatMessage.tsx","lines":2014,"reason":"合并集成分支后略超 2000 行的聊天消息组件，待拆分渲染子组件后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"},
+    {"id":"FSZ-M032","ruleId":"R04-001","file":"client/src/i18n/locales/zh/settings.ts","lines":2004,"reason":"合并集成分支后略超 2000 行的中文设置文案，待拆分文案段落后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"},
+    {"id":"FSZ-M033","ruleId":"R04-001","file":"client/src/stores/root-store/sessionSlice.ts","lines":2003,"reason":"合并集成分支后略超 2000 行的会话 store 切片，待拆分 action 后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"},
+    {"id":"FSZ-M034","ruleId":"R04-001","file":"client/src/components/ChatArea/SessionHistorySidebar.tsx","lines":2001,"reason":"合并集成分支后略超 2000 行的会话历史侧栏，待拆分列表/分组子组件后清偿","owner":"@arch-lead","expiresAt":"2027-01-31"}
   ],
   "barrelExceptions": [],
   "tinyFileExceptions": [
@@ -60,6 +64,33 @@
       "lines": 6,
       "plan": "与 Context.ts 内同名 SessionContext 接口字段不同（Context.ts 含 userId/agentName/channelType），归并需先解决同名接口冲突，属预存问题待产品决策",
       "expiresAt": "2026-11-30",
+      "owner": "@arch-lead"
+    },
+    {
+      "id": "TNY-002",
+      "ruleId": "R06-009-1",
+      "file": "packages/service/src/session/prunedSessionCleanupPort.ts",
+      "lines": 27,
+      "plan": "service 层推送注入端口（避免 service → app 反向依赖），按端口单文件约定保留；如归并需同步迁移组合根/测试导入",
+      "expiresAt": "2027-06-30",
+      "owner": "@arch-lead"
+    },
+    {
+      "id": "TNY-003",
+      "ruleId": "R06-009-1",
+      "file": "packages/service/src/session/toolResultSessionPort.ts",
+      "lines": 29,
+      "plan": "service 层推送注入端口（issue #290；避免 service → app 反向依赖），按端口单文件约定保留",
+      "expiresAt": "2027-06-30",
+      "owner": "@arch-lead"
+    },
+    {
+      "id": "TNY-004",
+      "ruleId": "R06-009-1",
+      "file": "packages/service/src/session/toolScopePort.ts",
+      "lines": 31,
+      "plan": "service 层推送注入端口（P1 拆包前置；避免 service → app 反向依赖），按端口单文件约定保留",
+      "expiresAt": "2027-06-30",
       "owner": "@arch-lead"
     }
   ]

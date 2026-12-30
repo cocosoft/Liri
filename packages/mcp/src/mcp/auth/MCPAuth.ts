@@ -113,9 +113,7 @@ export class MCPAuthManager {
             accessToken: tokenData.accessToken,
             refreshToken: tokenData.refreshToken,
             expiresAt: tokenData.expiresAt,
-            ...(tokenData.tokenType
-              ? { tokenType: tokenData.tokenType }
-              : {}),
+            ...(tokenData.tokenType ? { tokenType: tokenData.tokenType } : {}),
             scopes: tokenData.scopes ?? [],
           });
           logger.debug(`Loaded persisted token for server: ${serverKey}`);
@@ -616,7 +614,9 @@ export class MCPAuthManager {
       } catch (cleanupErr) {
         logger.warn(
           `Failed to delete persisted token after 401 refresh failure for ${serverKey}: ${
-            cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr)
+            cleanupErr instanceof Error
+              ? cleanupErr.message
+              : String(cleanupErr)
           }`
         );
       }

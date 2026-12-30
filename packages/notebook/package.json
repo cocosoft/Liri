@@ -1,0 +1,23 @@
+{
+  "name": "@openliri/notebook",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared Jupyter notebook data model + converter (extracted from tool-office so core/coding bundle need not depend on office tools).",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/notebook/index.ts",
+      "import": "./src/notebook/index.ts"
+    },
+    "./*": {
+      "types": "./src/notebook/*.ts",
+      "import": "./src/notebook/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "bun -e \"console.log('[typecheck] covered by app/tsconfig.json (root typecheck runs it once)')\""
+  },
+  "dependencies": {
+    "@openliri/infra": "file:../infra"
+  }
+}

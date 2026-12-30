@@ -33,13 +33,22 @@ export const OFFICE_MCP_PROMPTS = [
     name: 'office-edit',
     description: 'Guided workflow for editing an existing Office document.',
     arguments: [
-      { name: 'file_path', description: 'Existing document path', required: true },
-      { name: 'instructions', description: 'Edit instructions', required: true },
+      {
+        name: 'file_path',
+        description: 'Existing document path',
+        required: true,
+      },
+      {
+        name: 'instructions',
+        description: 'Edit instructions',
+        required: true,
+      },
     ],
   },
   {
     name: 'office-render',
-    description: 'Guided workflow for rendering an Office/PDF document to pages.',
+    description:
+      'Guided workflow for rendering an Office/PDF document to pages.',
     arguments: [
       { name: 'file_path', description: 'Document path', required: true },
       { name: 'pages', description: 'Page range, e.g. 1-3', required: false },
@@ -65,7 +74,8 @@ export function readOfficeResource(uri: string): string | null {
             output_path: '/workspace/report-edited.docx',
           },
           artifact: {
-            contract: 'write artifact to workspace path; return path/mime/size, no base64',
+            contract:
+              'write artifact to workspace path; return path/mime/size, no base64',
           },
         },
         null,
@@ -74,12 +84,7 @@ export function readOfficeResource(uri: string): string | null {
     case 'office://templates/builtin':
       return JSON.stringify(
         {
-          templates: [
-            'weekly-report',
-            'meeting-minutes',
-            'tech-design',
-            'prd',
-          ],
+          templates: ['weekly-report', 'meeting-minutes', 'tech-design', 'prd'],
           placeholders: ['{{title}}', '{{author}}', '{{date}}', '{{content}}'],
         },
         null,

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   EXTENSION_BRIDGE_API_VERSION,
+  buildExtensionCspHeader,
   createSandboxedIframeProps,
   validateExtensionBridgeMessage,
 } from "../iframeBridge";
@@ -48,13 +49,23 @@ describe("Workbench iframe bridge（T8）", () => {
     ).toBe("invalid_message");
   });
 
-  it("iframe sandbox 不授予 allow-same-origin / top-navigation", () => {
+  it("iframe sandbox 仅允许 scripts，不授予 allow-same-origin / top-navigation", () => {
     const props = createSandboxedIframeProps(
       "https://plugin-host.example/index.html",
     );
-    expect(props.sandbox).toContain("allow-scripts");
+    expect(props.sandbox).toBe("allow-scripts");
     expect(props.sandbox).not.toContain("allow-same-origin");
     expect(props.sandbox).not.toContain("allow-top-navigation");
     expect(props.referrerPolicy).toBe("no-referrer");
+  });
+
+  it("CSP 白名单绑定扩展 origin 并拒绝非法 origin", () => {
+    const csp = buildExtensionCspHeader("https://plugin-host.example/");
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("script-src https://plugin-host.example");
+    expect(csp).toContain("connect-src https://plugin-host.example");
+    expect(csp).toContain("object-src 'none'");
+    expect(() => buildExtensionCspHeader("javascript:alert(1)")).toThrow();
+    expect(() => buildExtensionCspHeader("https://a.example; evil")).toThrow();
   });
 });

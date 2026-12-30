@@ -228,8 +228,7 @@ export function parentChildChunk(
     const header = child.contextHeader?.split(' > ').pop() ?? '';
     // #2035：contextHeader 为纯标题文本（不含 # 前缀），按章节标题变化切父块
     const sectionChanged =
-      currentParent === null ||
-      child.contextHeader !== currentSectionHeader;
+      currentParent === null || child.contextHeader !== currentSectionHeader;
     const isH2 = sectionChanged;
 
     if (isH2 || !currentParent) {

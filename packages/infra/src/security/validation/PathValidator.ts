@@ -100,8 +100,7 @@ export class PathValidator {
 
     if (
       (operation === 'write' || operation === 'delete') &&
-      (isWriteProtected(canonicalPath) ||
-        isWriteProtected(absolutePath))
+      (isWriteProtected(canonicalPath) || isWriteProtected(absolutePath))
     ) {
       return {
         allowed: false,

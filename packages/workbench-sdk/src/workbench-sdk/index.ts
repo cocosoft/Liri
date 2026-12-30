@@ -144,11 +144,7 @@ export interface HostBridgeValidationResult {
   errors: string[];
 }
 
-const DANGEROUS_KEYS = new Set([
-  '__proto__',
-  'constructor',
-  'prototype',
-]);
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return (
@@ -160,7 +156,11 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   );
 }
 
-function findDangerousKeys(value: unknown, path: string, errors: string[]): void {
+function findDangerousKeys(
+  value: unknown,
+  path: string,
+  errors: string[]
+): void {
   if (Array.isArray(value)) {
     value.forEach((item, index) =>
       findDangerousKeys(item, `${path}[${index}]`, errors)
@@ -222,7 +222,10 @@ export function validateWorkbenchExtensionManifest(
   if (typeof m.id === 'string' && !/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/.test(m.id)) {
     errors.push('id 只能包含字母/数字/._:- 且不能以符号开头');
   }
-  if (typeof m.moduleId === 'string' && !/^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/.test(m.moduleId)) {
+  if (
+    typeof m.moduleId === 'string' &&
+    !/^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/.test(m.moduleId)
+  ) {
     errors.push('moduleId 格式非法');
   }
   if (
@@ -239,10 +242,7 @@ export function validateWorkbenchExtensionManifest(
       `schemaVersion 不兼容：期望 ${WORKBENCH_EXTENSION_SCHEMA_VERSION}，收到 ${String(m.schemaVersion)}`
     );
   }
-  if (
-    m.apiVersion !== undefined &&
-    m.apiVersion !== 1
-  ) {
+  if (m.apiVersion !== undefined && m.apiVersion !== 1) {
     errors.push('apiVersion 不兼容：仅支持 1');
   }
   if (!isPlainObject(m.workbench)) {
@@ -298,7 +298,9 @@ export function validateWorkbenchExtensionManifest(
       errors.push(`ui.mode 必须是 ${WORKBENCH_UI_MODES.join('/')} 之一`);
     }
     if (typeof m.ui.entry !== 'string' || !isSafeEntry(m.ui.entry)) {
-      errors.push('ui.entry 必填且必须是安全的相对路径或 https/http/app/extension URL');
+      errors.push(
+        'ui.entry 必填且必须是安全的相对路径或 https/http/app/extension URL'
+      );
     }
   }
 

@@ -61,8 +61,8 @@ export class ToolManager {
   }
 
   getTool(name: string): ToolRegistration | undefined {
-    const tools = this.inner.getAllTools();
-    const tool = tools.find((t) => t.name === name);
+    // #2470：复用底层别名/wire 名解析，与 executeTool/ToolRegistry 口径一致
+    const tool = this.inner.getTool(name);
     if (!tool) return undefined;
     return this.inner.toToolRegistration(tool);
   }

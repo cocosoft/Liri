@@ -739,6 +739,7 @@ export function buildMissingSegmentCandidateHint(
     try {
       children = fs.readdirSync(dir, { withFileTypes: true });
     } catch {
+      // @ignore-catch — 目录不可读时跳过该子树（路径候选建议为尽力而为，不阻断可访问性检查）
       return;
     }
     for (const child of children) {

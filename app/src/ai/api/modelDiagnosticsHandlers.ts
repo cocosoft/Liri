@@ -34,7 +34,7 @@ export async function collectModelDiagnostics(): Promise<ModelDiagnosticsReport>
     const { getProviderManager } =
       await import('../providers/ProviderManager.js');
     const { getCredentialStore } =
-      await import('../providers/CredentialStore.js');
+      await import('../credentials/CredentialStore.js');
     const { needsCredentialRepair } =
       await import('../providers/ProviderSyncService.js');
     const { modelPricingService } =
@@ -48,8 +48,8 @@ export async function collectModelDiagnostics(): Promise<ModelDiagnosticsReport>
     const providerManager = getProviderManager();
     await providerManager.initialize();
     await modelPricingService.initialize();
-    const providers = (await providerManager.listProviders()) as Array<
-      Record<string, unknown> & { id?: string; name?: string; providerType?: string; isActive?: boolean }
+    const providers = (await providerManager.listProviders()) as unknown as Array<
+      Record<string, unknown> & { id?: string; name?: string; providerType?: string; isActive?: boolean; apiKey?: string }
     >;
     const credentialStore = getCredentialStore();
 

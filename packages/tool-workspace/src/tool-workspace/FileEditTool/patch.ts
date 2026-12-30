@@ -10,6 +10,8 @@
 export interface PatchHunkLine {
   kind: 'context' | 'remove' | 'add';
   text: string;
+  /** #2364：该行紧跟 `\ No newline at end of file` 标记 */
+  noNewline?: boolean;
 }
 
 export interface ParsedPatchHunk {
@@ -67,6 +69,9 @@ export function parseUnifiedPatch(
         break;
       }
       if (current.startsWith('\\ No newline at end of file')) {
+        // #2364：记录末尾无换行标记到上一行，供应用时恢复文件末尾换行语义
+        const previous = hunkLines[hunkLines.length - 1];
+        if (previous) previous.noNewline = true;
         i += 1;
         continue;
       }
@@ -160,6 +165,9 @@ export function applyUnifiedPatch(
   const sourceLines = normalizedContent.split('\n');
   const out: string[] = [];
   let srcIndex = 0;
+  let addedNoNewline = false;
+  let removedNoNewline = false;
+  let contextNoNewline = false;
   for (let h = 0; h < parsed.hunks.length; h++) {
     const hunk = parsed.hunks[h] as ParsedPatchHunk;
     const startIndex = hunk.oldCount === 0 ? hunk.oldStart : hunk.oldStart - 1;
@@ -185,12 +193,17 @@ export function applyUnifiedPatch(
     srcIndex = startIndex;
     for (const op of hunk.lines) {
       if (op.kind === 'add') {
+        if (op.noNewline) addedNoNewline = true;
         out.push(
           options.transformAddedLine
             ? options.transformAddedLine(op.text)
             : op.text
         );
         continue;
+      }
+      if (op.noNewline) {
+        if (op.kind === 'remove') removedNoNewline = true;
+        else contextNoNewline = true;
       }
       const actual = sourceLines[srcIndex];
       if (actual === undefined || actual !== op.text) {
@@ -207,9 +220,16 @@ export function applyUnifiedPatch(
     }
   }
   out.push(...sourceLines.slice(srcIndex));
+  let rawNextContent = out.join('\n');
+  // #2364：按 No newline 标记调整输出文件末尾换行
+  if (addedNoNewline || contextNoNewline) {
+    rawNextContent = rawNextContent.replace(/\n$/, '');
+  } else if (removedNoNewline && !rawNextContent.endsWith('\n')) {
+    rawNextContent += '\n';
+  }
   const nextContent = usesCRLF
-    ? out.join('\n').replace(/\n/g, '\r\n')
-    : out.join('\n');
+    ? rawNextContent.replace(/\n/g, '\r\n')
+    : rawNextContent;
   const linesChanged = countChangedLines(sourceLines.join('\n'), nextContent);
   return {
     ok: true,

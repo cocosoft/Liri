@@ -17,6 +17,7 @@ import type { InsightsResult } from '@openliri/infra/analytics';
 // 「慢操作」阈值走常量单一事实源（B 类，`LIRI_INSIGHTS_SLOW_MS` 可覆盖）——
 // 原先定义在本文件（`const ... = 1000`）会被 `lint:consts` 判为裸字面量重复事实源。
 import { INSIGHTS_SLOW_OPERATION_THRESHOLD_MS } from '@openliri/infra/constants';
+import { computeConversationCounts } from '@openliri/infra/utils/sessionCounts';
 
 type Role = 'user' | 'assistant' | 'system' | 'tool';
 
@@ -34,7 +35,10 @@ interface RawMessage {
 
 interface SessionInsightData {
   sessionId: string;
+  /** 原始条目总数（含 tool/system） */
   totalMessages: number;
+  /** #2724：用户面可见消息数（user+assistant，排除 tool/system/任务分区），与详情/列表口径一致 */
+  visibleMessageCount: number;
   byRole: Record<Role, number>;
   firstAt?: string;
   lastAt?: string;
@@ -132,6 +136,7 @@ function buildInsightData(
   return {
     sessionId,
     totalMessages: messages.length,
+    visibleMessageCount: computeConversationCounts(messages).messageCount,
     byRole,
     firstAt: first?.toISOString(),
     lastAt: last?.toISOString(),
@@ -146,7 +151,9 @@ function buildInsightData(
 function formatShow(data: SessionInsightData): string {
   const lines = [
     `洞察概览（会话 ${data.sessionId}）`,
-    `- 消息总数: ${data.totalMessages}`,
+    `- 可见消息: ${data.visibleMessageCount}`,
+    `- 工具记录: ${data.byRole.tool}`,
+    `- 原始条目: ${data.totalMessages}`,
     `- 用户 / 助手 / 工具 / 系统: ${data.byRole.user} / ${data.byRole.assistant} / ${data.byRole.tool} / ${data.byRole.system}`,
   ];
 
@@ -341,6 +348,8 @@ export interface InsightReport {
   sessionId: string;
   stats: {
     totalMessages: number;
+    /** #2724：用户面可见消息数（与会话详情 messageCount 同口径） */
+    visibleMessageCount: number;
     byRole: Record<Role, number>;
     firstAt?: string;
     lastAt?: string;
@@ -360,6 +369,7 @@ function buildReport(data: SessionInsightData): InsightReport {
     sessionId: data.sessionId,
     stats: {
       totalMessages: data.totalMessages,
+      visibleMessageCount: data.visibleMessageCount,
       byRole: data.byRole,
       firstAt: data.firstAt,
       lastAt: data.lastAt,
@@ -381,6 +391,7 @@ function buildEmptyReport(sessionId: string): InsightReport {
     sessionId,
     stats: {
       totalMessages: 0,
+      visibleMessageCount: 0,
       byRole: { user: 0, assistant: 0, system: 0, tool: 0 },
     },
     summary: '',
@@ -397,7 +408,9 @@ function formatReport(report: InsightReport): string {
   const { stats } = report;
   const lines = [
     `会话洞察（会话 ${report.sessionId}）`,
-    `- 消息总数: ${stats.totalMessages}`,
+    `- 可见消息: ${stats.visibleMessageCount}`,
+    `- 工具记录: ${stats.byRole.tool}`,
+    `- 原始条目: ${stats.totalMessages}`,
     `- 用户 / 助手 / 工具 / 系统: ${stats.byRole.user} / ${stats.byRole.assistant} / ${stats.byRole.tool} / ${stats.byRole.system}`,
   ];
 

@@ -102,6 +102,8 @@ export const WORKBENCH_EXTENSION_CAPABILITY_SET: readonly string[] = [
   'mcp.client',
   'network',
   'settings',
+  'composer',
+  'storage',
 ];
 
 export function isValidExtensionPermission(permission: string): boolean {

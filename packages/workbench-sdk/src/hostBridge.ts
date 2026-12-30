@@ -13,7 +13,16 @@ export type HostBridgeMethod =
   | 'callTool'
   | 'getScopedConfig'
   | 'openArtifact'
-  | 'navigate';
+  | 'navigate'
+  | 'theme.get'
+  | 'hotkey.register'
+  | 'composer.attachContext'
+  | 'storage.get'
+  | 'storage.set'
+  | 'storage.delete'
+  | 'storage.list'
+  | 'artifact.openInExtension'
+  | 'notification.show';
 
 export interface HostBridgeCapabilityToken {
   id: string;
@@ -32,7 +41,30 @@ const METHOD_REQUIRED_SCOPES: Record<HostBridgeMethod, readonly string[]> = {
   getScopedConfig: ['config'],
   openArtifact: ['tools', 'workbench.ui'],
   navigate: ['workbench.ui'],
+  'theme.get': ['workbench.ui'],
+  'hotkey.register': ['workbench.ui'],
+  'composer.attachContext': ['composer'],
+  'storage.get': ['storage'],
+  'storage.set': ['storage'],
+  'storage.delete': ['storage'],
+  'storage.list': ['storage'],
+  'artifact.openInExtension': ['workbench.ui', 'tools'],
+  'notification.show': ['workbench.ui'],
 };
+
+const COMPOSER_CONTEXT_TYPES = ['text', 'file', 'table', 'selection'] as const;
+export type HostBridgeComposerContextType =
+  (typeof COMPOSER_CONTEXT_TYPES)[number];
+
+function isSafeStorageKey(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 128 &&
+    /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(value) &&
+    !value.includes('..')
+  );
+}
 
 export interface HostBridgeRequest {
   kind: 'liri-host-bridge-request';
@@ -75,6 +107,33 @@ export interface HostBridgeImplementation {
   getScopedConfig?: (params: { key: string }) => Promise<unknown> | unknown;
   openArtifact?: (params: { path: string }) => Promise<unknown> | unknown;
   navigate?: (params: { path: string }) => Promise<unknown> | unknown;
+  getTheme?: () => Promise<unknown> | unknown;
+  registerHotkey?: (params: {
+    accelerator: string;
+    id?: string;
+  }) => Promise<unknown> | unknown;
+  attachContext?: (params: {
+    type: HostBridgeComposerContextType;
+    title?: string;
+    content?: string;
+    filePath?: string;
+  }) => Promise<unknown> | unknown;
+  getStorage?: (params: { key: string }) => Promise<unknown> | unknown;
+  setStorage?: (params: {
+    key: string;
+    value: unknown;
+  }) => Promise<unknown> | unknown;
+  deleteStorage?: (params: { key: string }) => Promise<unknown> | unknown;
+  listStorage?: () => Promise<unknown> | unknown;
+  openInExtension?: (params: {
+    extensionId: string;
+    payload?: Record<string, unknown>;
+  }) => Promise<unknown> | unknown;
+  showNotification?: (params: {
+    title: string;
+    message: string;
+    level?: string;
+  }) => Promise<unknown> | unknown;
 }
 
 const METHODS: readonly HostBridgeMethod[] = [
@@ -83,6 +142,15 @@ const METHODS: readonly HostBridgeMethod[] = [
   'getScopedConfig',
   'openArtifact',
   'navigate',
+  'theme.get',
+  'hotkey.register',
+  'composer.attachContext',
+  'storage.get',
+  'storage.set',
+  'storage.delete',
+  'storage.list',
+  'artifact.openInExtension',
+  'notification.show',
 ];
 
 export function mintHostBridgeToken(params: {
@@ -340,6 +408,165 @@ export async function handleHostBridgeMessage(
           );
         }
         result = await impl.navigate?.({ path });
+        break;
+      }
+      case 'theme.get':
+        result = await impl.getTheme?.();
+        break;
+      case 'hotkey.register': {
+        const accelerator = params.accelerator;
+        if (typeof accelerator !== 'string' || !accelerator.trim()) {
+          return errorResponse(
+            req.id,
+            'invalid_request',
+            'hotkey.register requires accelerator',
+            version
+          );
+        }
+        const id = typeof params.id === 'string' ? params.id : undefined;
+        result = await impl.registerHotkey?.({
+          accelerator: accelerator.trim(),
+          ...(id ? { id } : {}),
+        });
+        break;
+      }
+      case 'composer.attachContext': {
+        const type = params.type;
+        if (
+          typeof type !== 'string' ||
+          !(COMPOSER_CONTEXT_TYPES as readonly string[]).includes(type)
+        ) {
+          return errorResponse(
+            req.id,
+            'invalid_request',
+            'composer.attachContext requires valid type',
+            version
+          );
+        }
+        const content =
+          typeof params.content === 'string' ? params.content : undefined;
+        const filePath =
+          typeof params.filePath === 'string' ? params.filePath : undefined;
+        if (content && content.length > 100_000) {
+          return errorResponse(
+            req.id,
+            'invalid_request',
+            'composer.attachContext content exceeds limit',
+            version
+          );
+        }
+        if (type === 'text' || type === 'selection' || type === 'table') {
+          if (!content || !content.trim()) {
+            return errorResponse(
+              req.id,
+              'invalid_request',
+              'composer.attachContext requires content',
+              version
+            );
+          }
+        }
+        if (type === 'file' && (!filePath || !filePath.trim())) {
+          return errorResponse(
+            req.id,
+            'invalid_request',
+            'composer.attachContext file requires filePath',
+            version
+          );
+        }
+        const title =
+          typeof params.title === 'string' ? params.title : undefined;
+        result = await impl.attachContext?.({
+          type: type as HostBridgeComposerContextType,
+          ...(title ? { title } : {}),
+          ...(content ? { content } : {}),
+          ...(filePath ? { filePath } : {}),
+        });
+        break;
+      }
+      case 'storage.get':
+      case 'storage.delete': {
+        const key = params.key;
+        if (!isSafeStorageKey(key)) {
+          return errorResponse(
+            req.id,
+            'invalid_request',
+            `${req.method} requires a safe key`,
+            version
+          );
+        }
+        result =
+          req.method === 'storage.get'
+            ? await impl.getStorage?.({ key })
+            : await impl.deleteStorage?.({ key });
+        break;
+      }
+      case 'storage.set': {
+        const key = params.key;
+        if (!isSafeStorageKey(key)) {
+          return errorResponse(
+            req.id,
+            'invalid_request',
+            'storage.set requires a safe key',
+            version
+          );
+        }
+        if (!('value' in params)) {
+          return errorResponse(
+            req.id,
+            'invalid_request',
+            'storage.set requires value',
+            version
+          );
+        }
+        result = await impl.setStorage?.({ key, value: params.value });
+        break;
+      }
+      case 'storage.list':
+        result = await impl.listStorage?.();
+        break;
+      case 'artifact.openInExtension': {
+        const extensionId = params.extensionId;
+        if (typeof extensionId !== 'string' || !extensionId.trim()) {
+          return errorResponse(
+            req.id,
+            'invalid_request',
+            'artifact.openInExtension requires extensionId',
+            version
+          );
+        }
+        const payload =
+          params.payload && typeof params.payload === 'object'
+            ? (params.payload as Record<string, unknown>)
+            : undefined;
+        result = await impl.openInExtension?.({
+          extensionId: extensionId.trim(),
+          ...(payload ? { payload } : {}),
+        });
+        break;
+      }
+      case 'notification.show': {
+        const title = params.title;
+        const message = params.message;
+        if (
+          typeof title !== 'string' ||
+          !title.trim() ||
+          typeof message !== 'string' ||
+          !message.trim()
+        ) {
+          return errorResponse(
+            req.id,
+            'invalid_request',
+            'notification.show requires title and message',
+            version
+          );
+        }
+        const level =
+          typeof params.level === 'string' ? params.level : undefined;
+        result = await impl.showNotification?.({
+          title: title.trim(),
+          message: message.trim(),
+          ...(level ? { level } : {}),
+        });
         break;
       }
     }

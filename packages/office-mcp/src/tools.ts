@@ -20,6 +20,8 @@ export const OFFICE_MCP_TOOL_NAMES = [
   'pdf',
   'file_convert',
   'document_render',
+  'doc_inspect',
+  'media_pdf_extract',
 ] as const;
 
 export type OfficeMcpToolName = (typeof OFFICE_MCP_TOOL_NAMES)[number];
@@ -226,6 +228,73 @@ const TOOL_SPECS: readonly OfficeMcpToolSpec[] = [
       },
     ],
   },
+  {
+    name: 'doc_inspect',
+    liriName: 'doc_inspect',
+    description:
+      'Read-only first-hop overview of any document: format, page count, text coverage, OCR needs, and recommended next channel. Does not return document body.',
+    params: [
+      {
+        name: 'filePath',
+        type: 'string',
+        description: 'Document path',
+        required: true,
+      },
+      {
+        name: 'pages',
+        type: 'string',
+        description: 'Optional page selection/range',
+      },
+      {
+        name: 'probeBytes',
+        type: 'number',
+        description: 'Header probe size in bytes',
+      },
+    ],
+  },
+  {
+    name: 'media_pdf_extract',
+    liriName: 'media_pdf_extract',
+    description:
+      'Extract text/tables or render selected PDF pages with explicit character budget and OCR/vision fallback; never returns inline base64.',
+    params: [
+      {
+        name: 'input',
+        type: 'string',
+        description: 'Input PDF path',
+        required: true,
+      },
+      {
+        name: 'mode',
+        type: 'string',
+        description: 'Extraction mode',
+        enum: ['auto', 'text', 'ocr', 'vision', 'render'],
+      },
+      {
+        name: 'pages',
+        type: 'string',
+        description: 'Optional page selection/range',
+      },
+      {
+        name: 'maxChars',
+        type: 'number',
+        description: 'Maximum total characters',
+      },
+      {
+        name: 'allowCloudUpload',
+        type: 'boolean',
+        description: 'Allow cloud vision upload when mode=vision',
+      },
+      { name: 'dpi', type: 'number', description: 'Render DPI' },
+      { name: 'format', type: 'string', description: 'Render image format' },
+      {
+        name: 'languages',
+        type: 'array',
+        description: 'OCR language list',
+      },
+      { name: 'prompt', type: 'string', description: 'Vision prompt' },
+    ],
+  },
 ];
 
 function truncateDescription(text: string): string {
@@ -296,6 +365,16 @@ async function createLiriTool(name: OfficeMcpToolName): Promise<LiriTool> {
         await import('@openliri/tool-media/DocumentRenderTool');
       return createDocumentRenderTool() as unknown as LiriTool;
     }
+    case 'doc_inspect': {
+      const { createDocInspectTool } =
+        await import('@openliri/tool-media/DocInspectTool');
+      return createDocInspectTool() as unknown as LiriTool;
+    }
+    case 'media_pdf_extract': {
+      const { createPdfExtractTool } =
+        await import('@openliri/tool-media/PdfExtractTool');
+      return createPdfExtractTool() as unknown as LiriTool;
+    }
   }
 }
 
@@ -359,6 +438,8 @@ function normalizeOfficeArgs(
     'content_file',
     'output_path',
     'filename',
+    'filePath',
+    'input',
   ]);
   const normalized: Record<string, unknown> = { ...args };
   const checkPath = (raw: unknown): string | null => {

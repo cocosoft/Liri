@@ -98,6 +98,8 @@ export interface TemplateRunOutcome {
 
 /** 工具依赖（**注入** ⇒ 可单测，且不把 store/seam 拖进测试） */
 export interface WorkflowTemplateToolDeps {
+  /** #1895：按当前身份异步预热模板快照（同租户多用户/重启后不丢模板） */
+  ensureTemplatesLoaded?: () => Promise<void>;
   /** 列出"结构上可执行"的模板（装配层过滤掉缺 `tool` 者） */
   listRunnableTemplates: () => RunnableTemplateBrief[];
   /** 执行模板（默认实现含成员级事件落盘 + 会话级中止透传） */
@@ -136,8 +138,13 @@ function listRunnableFromStore(): RunnableTemplateBrief[] {
 /** 生产默认依赖（真实 store 同步快照 + workflow seam） */
 export function defaultWorkflowTemplateToolDeps(): WorkflowTemplateToolDeps {
   return {
+    ensureTemplatesLoaded: async () => {
+      await getWorkflowTemplateStore().list();
+    },
     listRunnableTemplates: listRunnableFromStore,
     runTemplate: async (templateId, params, context) => {
+      // 直接 engine.execute 路径也确保 provider.listWorkflows 快照已预热
+      await getWorkflowTemplateStore().list();
       // 成员级事件随会话实时落盘（同 office:workflow 的 P1-19 ① 手法）
       const {
         observer,
@@ -255,6 +262,9 @@ export function createWorkflowTemplateTool(
       });
 
       const action = typeof input.action === 'string' ? input.action : '';
+
+      // #1895：list/run 前按当前身份预热 per-owner 快照
+      await deps.ensureTemplatesLoaded?.();
 
       if (action === 'list') {
         const templates = deps.listRunnableTemplates();

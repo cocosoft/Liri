@@ -61,6 +61,36 @@ function sendWorkflowBadBody(
   res.end(JSON.stringify({ error: { message } }));
 }
 
+/** #1895：HTTP 模板顶层字段类型校验，与 WorkflowTemplate 契约一致 */
+function validateTemplateTopLevelFields(
+  data: Record<string, unknown>,
+  requireName: boolean
+): string[] {
+  const errors: string[] = [];
+  if (requireName || data.name !== undefined) {
+    if (typeof data.name !== 'string' || data.name.trim().length === 0) {
+      errors.push('name 必须是非空字符串');
+    }
+  }
+  for (const key of ['description', 'category', 'author']) {
+    if (data[key] !== undefined && typeof data[key] !== 'string') {
+      errors.push(`${key} 必须是字符串`);
+    }
+  }
+  if (data.tags !== undefined) {
+    if (
+      !Array.isArray(data.tags) ||
+      data.tags.some((tag) => typeof tag !== 'string')
+    ) {
+      errors.push('tags 必须是字符串数组');
+    }
+  }
+  if (data.isPublic !== undefined && typeof data.isPublic !== 'boolean') {
+    errors.push('isPublic 必须是布尔值');
+  }
+  return errors;
+}
+
 /** 工作流模板 store 句柄（经服务层端口；调用方无需感知 app 层实现） */
 async function templateStore(): Promise<WorkflowTemplateStorePort> {
   return (await getCoreAPI().getWorkspaceOpsPort()).getWorkflowTemplateStore();
@@ -394,6 +424,19 @@ export async function handleCreateWorkflowTemplate(
       );
       return;
     }
+    const topLevelErrors = validateTemplateTopLevelFields(data, true);
+    if (topLevelErrors.length > 0) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            message: `Invalid template fields: ${topLevelErrors.join('; ')}`,
+            details: topLevelErrors,
+          },
+        })
+      );
+      return;
+    }
 
     const stepsValidation = validateWorkflowTemplateSteps(data.steps);
     if (!stepsValidation.ok) {
@@ -509,6 +552,20 @@ export async function handleUpdateWorkflowTemplate(
       return;
     }
     const data = parsedBody.data as any;
+
+    const topLevelErrors = validateTemplateTopLevelFields(data, false);
+    if (topLevelErrors.length > 0) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            message: `Invalid template fields: ${topLevelErrors.join('; ')}`,
+            details: topLevelErrors,
+          },
+        })
+      );
+      return;
+    }
 
     if (data.steps !== undefined) {
       const stepsValidation = validateWorkflowTemplateSteps(data.steps);
@@ -693,6 +750,7 @@ export async function handleValidateWorkflowTemplate(
       return;
     }
     const data = parsedBody.data as any;
+    const topLevelErrors = validateTemplateTopLevelFields(data, false);
     const stepsValidation = validateWorkflowTemplateSteps(data.steps);
     const controlsValidation = validateWorkflowTemplateControls({
       ...(data.policy !== undefined ? { policy: data.policy } : {}),
@@ -700,7 +758,11 @@ export async function handleValidateWorkflowTemplate(
         ? { maxConcurrency: data.maxConcurrency }
         : {}),
     });
-    const errors = [...stepsValidation.errors, ...controlsValidation.errors];
+    const errors = [
+      ...topLevelErrors,
+      ...stepsValidation.errors,
+      ...controlsValidation.errors,
+    ];
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ valid: errors.length === 0, errors }));
   } catch (err) {

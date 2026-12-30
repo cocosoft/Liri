@@ -95,6 +95,13 @@ const PATH_ARG_KEYS = [
   // 生成类工具的命名（`pdf` 用 `filepath`；`image`/`music`/`video`/`canvas` 用 `outputPath`）
   'filepath',
   'outputPath',
+  // #2288：补齐 input/output 路径键（媒体工具/嵌套 batch 递归收集）
+  'inputPath',
+  'input_path',
+  'targetPath',
+  'sourcePath',
+  'cwd',
+  'workingDirectory',
 ] as const;
 
 /** 读类工具额外的路径键（`code_analysis` 用 `target` 表示分析目标） */
@@ -118,13 +125,28 @@ function collectPathArgs(
   keys: readonly string[] = PATH_ARG_KEYS
 ): string[] {
   const out: string[] = [];
-  for (const key of keys) {
-    const value = input[key];
-    if (typeof value !== 'string') continue;
-    const trimmed = value.trim();
-    if (trimmed.length === 0) continue;
-    if (!out.includes(trimmed)) out.push(trimmed);
-  }
+  const keySet = new Set(keys);
+  const seenObjects = new WeakSet<object>();
+  const walk = (value: unknown, depth: number): void => {
+    if (depth > 6 || value === null || typeof value !== 'object') return;
+    if (seenObjects.has(value)) return;
+    seenObjects.add(value);
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item, depth + 1);
+      return;
+    }
+    for (const [key, fieldValue] of Object.entries(
+      value as Record<string, unknown>
+    )) {
+      if (keySet.has(key) && typeof fieldValue === 'string') {
+        const trimmed = fieldValue.trim();
+        if (trimmed.length > 0 && !out.includes(trimmed)) out.push(trimmed);
+      } else if (fieldValue !== null && typeof fieldValue === 'object') {
+        walk(fieldValue, depth + 1);
+      }
+    }
+  };
+  walk(input, 0);
   return out;
 }
 

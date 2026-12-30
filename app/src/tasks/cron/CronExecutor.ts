@@ -109,6 +109,7 @@ export function createCronExecutor(
     let model = '';
     let chatPromise: ReturnType<AIProvider['chat']>;
     const cronTrackStart = Date.now();
+    const chatAbort = new AbortController();
     try {
       // 动态读取模型配置（通过 ModelRouter 统一路由）
       model =
@@ -132,8 +133,9 @@ export function createCronExecutor(
       // 创建带超时的执行
       chatPromise = provider.chat(messages, {
         model,
-        max_tokens: cfg.maxTokens!,
+        maxTokens: cfg.maxTokens!,
         temperature: 0.3, // 定时任务用较低温度提高一致性
+        signal: chatAbort.signal,
       } as ChatOptions);
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : String(err);
@@ -152,10 +154,11 @@ export function createCronExecutor(
 
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const timeoutPromise = new Promise<never>((_, reject) => {
-      timeoutId = setTimeout(
-        () => reject(new Error(`作业执行超时 (${cfg.timeoutMs}ms)`)),
-        cfg.timeoutMs
-      );
+      timeoutId = setTimeout(() => {
+        // issue #2194：超时通过 AbortSignal 取消底层 provider 请求
+        chatAbort.abort();
+        reject(new Error(`作业执行超时 (${cfg.timeoutMs}ms)`));
+      }, cfg.timeoutMs);
     });
 
     try {

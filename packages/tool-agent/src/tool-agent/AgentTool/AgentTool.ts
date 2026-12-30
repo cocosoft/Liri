@@ -1388,8 +1388,13 @@ export class AgentTool implements Tool {
     // issue #1000：显式 model 覆盖优先按覆盖模型解析 provider；无映射（原生模型名）
     // 再回退 route 默认模型，避免跨供应商模型被发给错误供应商。
     const providerRegistry = getAiRuntimePort().providerRegistry;
+    // issue #2202：空/空白 model 覆盖视为未指定，回退 route 默认模型
+    const modelOverride =
+      typeof input.model === 'string' ? input.model.trim() : '';
     const llmClient =
-      (input.model ? providerRegistry.getByModel(input.model) : undefined) ??
+      (modelOverride
+        ? providerRegistry.getByModel(modelOverride)
+        : undefined) ??
       (agentModel ? providerRegistry.getByModel(agentModel) : undefined);
     if (!llmClient) {
       throw new AppError(
@@ -1435,7 +1440,7 @@ export class AgentTool implements Tool {
     try {
       const startTime = Date.now();
       response = await llmClient.chat(messages, {
-        model: input.model,
+        model: modelOverride || agentModel || undefined,
         signal: abortRegistration.signal,
       });
       // issue #2574：provider 忽略 signal 晚到响应时仍以取消为准，不得误报成功
@@ -1450,7 +1455,7 @@ export class AgentTool implements Tool {
       const latencyMs = Date.now() - startTime;
 
       // 债四「换算接线」（2026-10-13）：与 `trackUsage` **同一模型表达式**（数出同源）
-      const turnModel = input.model || agentModel;
+      const turnModel = modelOverride || agentModel;
       const aiPort = getAiRuntimePort();
       aiPort.trackUsage(response as unknown as Record<string, unknown>, {
         model: turnModel,

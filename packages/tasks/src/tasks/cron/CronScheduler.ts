@@ -1141,15 +1141,7 @@ export class CronScheduler implements SchedulerLifecycle {
     try {
       // P3-2（2026-11-15）：结果落库段外移为 `persistRunOutcome`（判据集中、无投递耦合）
       // 2026-12-09：运行结束状态显式收敛（repeat 达标 ⇒ completed，否则 ⇒ scheduled）
-      const willComplete =
-        job.repeat.times !== null &&
-        job.repeat.completed + 1 >= job.repeat.times;
-      nextRunAtAfter = await this.persistRunOutcome(
-        job,
-        result,
-        willComplete ? 'completed' : 'scheduled',
-        scheduledAt
-      );
+      nextRunAtAfter = await this.persistRunOutcome(job, result, scheduledAt);
 
       // P1-1（2026-12-03）：循环运行落 loop_runs（失败 fail-open，不阻断投递）
       void getLoopRunStore().record({
@@ -1334,15 +1326,29 @@ export class CronScheduler implements SchedulerLifecycle {
   private async persistRunOutcome(
     job: CronJob,
     result: CronJobResult,
-    nextState: 'scheduled' | 'completed' = 'scheduled',
     scheduledAtMs?: number
   ): Promise<string | null> {
     const freshJob = await this.store.getJob(job.id);
+    // issue #2198：仅当运行期间确实编辑过（updatedAt 变化）才采用最新 schedule/repeat
+    const effectiveJob =
+      freshJob &&
+      job.updatedAt &&
+      freshJob.updatedAt &&
+      freshJob.updatedAt !== job.updatedAt
+        ? freshJob
+        : job;
+    const willComplete =
+      effectiveJob.repeat.times !== null &&
+      effectiveJob.repeat.completed + 1 >= effectiveJob.repeat.times;
+    const nextState: 'scheduled' | 'completed' = willComplete
+      ? 'completed'
+      : 'scheduled';
     const prevErrorCount =
       freshJob?.consecutiveErrors ?? job.consecutiveErrors ?? 0;
     const prevSkippedCount =
       freshJob?.consecutiveSkipped ?? job.consecutiveSkipped ?? 0;
-    const maxErrors = job.maxConsecutiveErrors ?? 10;
+    const maxErrors =
+      freshJob?.maxConsecutiveErrors ?? job.maxConsecutiveErrors ?? 10;
     let nextRunAt: string | null = null;
     let autoDisabled = false;
     const pausedDuringRun = freshJob?.state === CRON_JOB_STATE.paused;
@@ -1364,7 +1370,7 @@ export class CronScheduler implements SchedulerLifecycle {
       // BUG-3 fix: 成功后计算并更新下次运行时间（was: 执行前提前更新，失败时会错过调度）
       // 运行期间已被暂停：保持 paused 且不写回 nextRunAt
       if (!pausedDuringRun) {
-        const nextRun = this.computeNextRun(job);
+        const nextRun = this.computeNextRun(effectiveJob);
         if (nextRun) {
           await this.store.updateNextRun(job.id, nextRun);
           nextRunAt = nextRun;
@@ -1377,7 +1383,7 @@ export class CronScheduler implements SchedulerLifecycle {
         job.id,
         newErrors,
         prevSkippedCount,
-        job.scheduleErrorCount ?? 0
+        freshJob?.scheduleErrorCount ?? job.scheduleErrorCount ?? 0
       );
 
       // 达到阈值自动禁用（禁用后不再排下次运行）；运行期间已暂停则不改写状态/调度
@@ -1406,7 +1412,7 @@ export class CronScheduler implements SchedulerLifecycle {
           await this.store.updateNextRun(job.id, retryAt);
           nextRunAt = retryAt;
         } else {
-          const nextRun = this.computeNextRun(job);
+          const nextRun = this.computeNextRun(effectiveJob);
           if (nextRun) {
             await this.store.updateNextRun(job.id, nextRun);
             nextRunAt = nextRun;
@@ -1418,7 +1424,11 @@ export class CronScheduler implements SchedulerLifecycle {
 
       // 失败告警（独立于自动禁用，提前触发）
       if (this.alertService) {
-        this.alertService.check(job, newErrors, prevSkippedCount);
+        this.alertService.check(
+          { ...effectiveJob, maxConsecutiveErrors: maxErrors },
+          newErrors,
+          prevSkippedCount
+        );
       }
     }
 

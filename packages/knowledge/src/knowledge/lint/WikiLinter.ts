@@ -210,7 +210,13 @@ async function checkStaleEntities(wikiDir: string): Promise<LintResult[]> {
     if (basename(file) === 'index.md') continue;
 
     const filePath = join(wikiDir, file);
-    const stat = statSync(filePath);
+    let stat: ReturnType<typeof statSync>;
+    try {
+      stat = statSync(filePath);
+    } catch {
+      // issue #2187：单文件不可读/消失不拖垮整条 stale-entities 规则
+      continue;
+    }
     const ageDays = (now - stat.mtimeMs) / (1000 * 60 * 60 * 24);
 
     if (ageDays > staleDays) {

@@ -151,18 +151,28 @@ export class CommandExecutor {
   ): Promise<CommandResult> {
     const timeoutMs = timeout || this.timeout;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // #2488：派生 AbortController 传入命令上下文，超时真正通知底层取消
+    const controller = new AbortController();
+    const timedContext: CommandContext = {
+      ...context,
+      abortSignal: controller.signal,
+      abortController: controller,
+    };
 
     try {
       const timeoutPromise = new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(`Command execution timeout (${timeoutMs}ms)`)),
-          timeoutMs
-        );
+        timer = setTimeout(() => {
+          const error = new Error(
+            `Command execution timeout (${timeoutMs}ms)`
+          );
+          controller.abort(error);
+          reject(error);
+        }, timeoutMs);
       });
-      const result = await Promise.race([
-        this.execute(commandString, context),
-        timeoutPromise,
-      ]);
+      const executionPromise = this.execute(commandString, timedContext);
+      // 超时后底层 Promise 可能稍后 reject，避免未处理拒绝
+      executionPromise.catch(() => {});
+      const result = await Promise.race([executionPromise, timeoutPromise]);
       return result;
     } catch (error) {
       return {

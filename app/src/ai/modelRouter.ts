@@ -120,6 +120,15 @@ export class ModelRouter extends ModelRouterBase {
     try {
       const result = this.resolve(taskType);
       if (result) {
+        const fallback = await this.tryResolveFallbackForUnavailablePrimary(
+          taskType,
+          result
+        );
+        if (fallback) {
+          this.warnedResolveFailureTasks.delete(taskType);
+          otel.endSpanSafe(span, SpanStatusCode.OK);
+          return fallback;
+        }
         this.warnedResolveFailureTasks.delete(taskType);
         logger.debug(
           `ModelRouter.resolveAsync: resolve() 直接命中 task=${taskType} → model=${result}（未走 DB 兜底）`
@@ -344,6 +353,83 @@ export class ModelRouter extends ModelRouterBase {
     return tasks as TaskModelConfig;
   }
 
+  /** #556：获取任务 → 备用模型映射 */
+  getFallbacks(): Record<string, string> {
+    const fallbacks: Record<string, string> = {};
+    for (const [k, v] of this._fallbackCache) {
+      fallbacks[k] = v;
+    }
+    return fallbacks;
+  }
+
+  /** #556：解析备用模型为模型名（UUID 优先查 DB 并填充缓存） */
+  private async resolveFallbackModel(
+    taskType: TaskType
+  ): Promise<string | undefined> {
+    const raw = this._fallbackCache.get(taskType);
+    if (!raw) return undefined;
+    try {
+      if (this.isUUID(raw)) {
+        if (this.uuidToModelName.has(raw)) {
+          return this.uuidToModelName.get(raw);
+        }
+        const { modelPricingService } =
+          await import('./models/ModelPricingService');
+        await modelPricingService.initialize();
+        const record = await modelPricingService.getPricingById(raw);
+        if (record?.modelId) {
+          this.uuidToModelName.set(raw, record.modelId);
+          return record.modelId;
+        }
+        return undefined;
+      }
+      return raw;
+    } catch {
+      return this.isUUID(raw) ? undefined : raw;
+    }
+  }
+
+  /** #556：主目标不可用（模型不存在/禁用/供应商停用）时返回备用模型名 */
+  private async tryResolveFallbackForUnavailablePrimary(
+    taskType: TaskType,
+    primaryModel: string
+  ): Promise<string | undefined> {
+    const rawFallback = this._fallbackCache.get(taskType);
+    if (!rawFallback) return undefined;
+    try {
+      const { modelPricingService } =
+        await import('./models/ModelPricingService');
+      await modelPricingService.initialize();
+      const primaryRecord =
+        (await modelPricingService.getPricingById(primaryModel)) ??
+        (await modelPricingService.getPricing(primaryModel));
+      let primaryAvailable = Boolean(primaryRecord && primaryRecord.enabled);
+      if (primaryAvailable && primaryRecord?.providerId) {
+        const { getProviderManager } =
+          await import('./providers/ProviderManager.js');
+        const providers = await getProviderManager().listProviders();
+        const provider =
+          providers.find((p: { id?: string }) => p.id === primaryRecord.providerId) ??
+          providers.find(
+            (p: { providerType?: string }) =>
+              p.providerType === primaryRecord.providerId
+          );
+        primaryAvailable = Boolean(provider && provider.isActive);
+      }
+      if (primaryAvailable) return undefined;
+      const fallbackModel = await this.resolveFallbackModel(taskType);
+      if (!fallbackModel) return undefined;
+      logger.warn('ModelRouter: 主模型不可用，降级到备用模型', {
+        taskType,
+        primaryModel,
+        fallbackModel,
+      });
+      return fallbackModel;
+    } catch {
+      return undefined;
+    }
+  }
+
   /**
    * T2.2: 订阅指定任务的模型变更（模型热切换通知）。
    * 通知 payload：{ type, prev, next, at }（next 为新模型 ID，withdraw 时为 undefined）。
@@ -387,7 +473,10 @@ export class ModelRouter extends ModelRouterBase {
   /**
    * 保存任务分工配置（持久化到 DB + 更新内存缓存）
    */
-  async setTasks(tasks: TaskModelConfig): Promise<void> {
+  async setTasks(
+    tasks: TaskModelConfig,
+    fallbacks?: Record<string, string | null | undefined>
+  ): Promise<void> {
     const { appModelConfigService } =
       await import('./models/AppModelConfigService.js');
     await appModelConfigService.initialize();
@@ -411,6 +500,25 @@ export class ModelRouter extends ModelRouterBase {
         // default 空值跳过（deleteConfig 禁止删 default，保持静默）；body 缺失键不处理。
         await appModelConfigService.deleteConfig(taskType);
         this._taskCache.delete(taskType);
+      }
+    }
+
+    if (fallbacks) {
+      for (const [taskType, fallback] of Object.entries(fallbacks)) {
+        const value = typeof fallback === 'string' ? fallback.trim() : '';
+        if (value) {
+          await appModelConfigService.setConfig(taskType, {
+            fallbackModel: value,
+            source: 'user',
+          });
+          this._fallbackCache.set(taskType, value);
+        } else {
+          await appModelConfigService.setConfig(taskType, {
+            fallbackModel: '',
+            source: 'user',
+          });
+          this._fallbackCache.delete(taskType);
+        }
       }
     }
 

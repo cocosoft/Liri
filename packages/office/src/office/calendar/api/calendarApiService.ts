@@ -11,6 +11,7 @@ import { CalendarMerger } from '../CalendarMerger';
 import type { CronJobStorePort } from '../../ports';
 import { EventStatus } from '../types';
 import type { CalendarAddArgs, CalendarEvent } from '../types';
+import { expandRecurringEvents } from '../RecurrenceExpander';
 import { CalendarError } from '../CalendarError';
 import { assertValidEventTimes } from '../timeRange';
 
@@ -97,6 +98,16 @@ export async function listCalendarEvents(
   const q = (query.q || '').trim().toLowerCase();
   const fromMs = fromRaw ? parseListBoundary(fromRaw, false) : null;
   const toMs = toRaw ? parseListBoundary(toRaw, true) : null;
+  if (
+    (fromMs !== null || toMs !== null) &&
+    events.some((event) => Boolean(event.recurrence))
+  ) {
+    events = expandRecurringEvents(
+      events,
+      fromMs ?? Number.NEGATIVE_INFINITY,
+      toMs ?? Number.POSITIVE_INFINITY
+    );
+  }
   if (fromMs !== null) {
     events = events.filter(
       (event) => new Date(event.start).getTime() >= fromMs
@@ -176,12 +187,21 @@ export async function addCalendarEvent(
     : minutesBefore
       ? [minutesBefore]
       : undefined;
+  const recurrenceRaw =
+    typeof body['recurrence'] === 'string'
+      ? body['recurrence'].replace(/^RRULE:/i, '').trim()
+      : undefined;
   const event = await cal.add({
     summary,
     start,
     end,
     description: body['description'] as string | undefined,
     location: body['location'] as string | undefined,
+    ...(body['allDay'] === true ? { allDay: true } : {}),
+    ...(recurrenceRaw ? { recurrence: recurrenceRaw } : {}),
+    ...(Array.isArray(body['exdates'])
+      ? { exdates: body['exdates'].map((item) => String(item)) }
+      : {}),
     status: body['status'] as EventStatus | undefined,
     priority: body['priority'] as number | undefined,
     tags: body['tags'] as string[] | undefined,

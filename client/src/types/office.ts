@@ -139,6 +139,11 @@ export interface CalendarEventItem {
   end: string;
   description?: string;
   location?: string;
+  /** issue #635：全天事件 / 重复规则 / 展开实例关联原始 id */
+  allDay?: boolean;
+  recurrence?: string;
+  exdates?: string[];
+  seriesId?: string;
   status?: EventStatus;
   priority?: number;
   tags?: string[];
@@ -157,6 +162,8 @@ export type EventStatus =
 export interface UnifiedCalendarEvent {
   date: string;
   time?: string;
+  /** issue #635：全天事件标记 */
+  allDay?: boolean;
   summary: string;
   source: EventSource;
   sourceId: string;

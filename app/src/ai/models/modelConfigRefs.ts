@@ -14,8 +14,18 @@
 
 /** 配置服务的**最小面**（`AppModelConfigService` 直接满足） */
 export interface ModelConfigRefStore {
-  getConfig(appType: string): Promise<{ model?: string } | null | undefined>;
+  getConfig(
+    appType: string
+  ): Promise<
+    | { model?: string; fallbackModel?: string }
+    | null
+    | undefined
+  >;
   deleteConfig(appType: string): Promise<boolean>;
+  setConfig?(
+    appType: string,
+    params: { model?: string; fallbackModel?: string; source?: 'user' | 'seed' }
+  ): Promise<unknown>;
 }
 
 /**
@@ -37,9 +47,16 @@ export async function purgeModelRefs(
 
   for (const appType of appTypes) {
     const config = await store.getConfig(appType);
-    if (!config || config.model !== modelId) continue;
-    await store.deleteConfig(appType);
-    purged.push(appType);
+    if (!config) continue;
+    if (config.model === modelId) {
+      await store.deleteConfig(appType);
+      purged.push(appType);
+    }
+    // #556：同步清理 fallback_model 指向被删除模型的引用
+    if (config.fallbackModel === modelId && store.setConfig) {
+      await store.setConfig(appType, { fallbackModel: '' });
+      if (!purged.includes(appType)) purged.push(`${appType}:fallback`);
+    }
   }
   return purged;
 }

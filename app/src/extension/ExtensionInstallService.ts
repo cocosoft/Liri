@@ -5,7 +5,7 @@
  * 复用。所有权限必须先由 `approve()` 显式授予，未授权 enable 仍 fail-closed。
  */
 
-import { lstatSync, readFileSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { ExtensionMarketplace } from './ExtensionMarketplace';
 import { ExtensionStorage } from './ExtensionStorage';
@@ -29,6 +29,8 @@ export interface InstalledCatalogItem {
   /** 签名审核元数据（只展示发布者与是否声明签名，不暴露原始签名值） */
   publisher?: string;
   signature?: 'present' | 'missing';
+  /** 目录包实际磁盘大小（字节；安装提示展示用，非伪造） */
+  sizeBytes?: number;
 }
 
 export interface ExtensionUninstallOptions {
@@ -60,8 +62,35 @@ export class ExtensionInstallService {
         installed: Boolean(record),
         ...(record ? { state: record.state } : {}),
         ...integrity,
+        ...this.readCatalogSize(entry.dir),
       };
     });
+  }
+
+  private readCatalogSize(dir: string): { sizeBytes?: number } {
+    const relative = dir.startsWith('extensions/')
+      ? dir.slice('extensions/'.length)
+      : dir;
+    const root = join(this.options.extensionsRoot, relative);
+    try {
+      let total = 0;
+      const walk = (current: string): void => {
+        for (const entry of readdirSync(current, { withFileTypes: true })) {
+          const target = join(current, entry.name);
+          if (entry.isSymbolicLink()) continue;
+          if (entry.isDirectory()) {
+            walk(target);
+          } else if (entry.isFile()) {
+            total += statSync(target).size;
+          }
+        }
+      };
+      walk(root);
+      return { sizeBytes: total };
+    } catch {
+      // @ignore-catch — 目录不可读时省略体积声明，不伪造数字
+      return {};
+    }
   }
 
   private readCatalogIntegrity(dir: string): {

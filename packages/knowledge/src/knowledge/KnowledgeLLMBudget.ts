@@ -104,8 +104,11 @@ export class KnowledgeLLMBudget {
   estimate(tokens: number): { allowed: boolean; remainingDaily: number } {
     this.resetIfNeeded();
     const tokensUsed = normalizeTokens(tokens);
+    // issue #2214：同时受日预算与小时预算约束
     return {
-      allowed: this.dailyUsed + tokensUsed <= this.dailyBudget,
+      allowed:
+        this.dailyUsed + tokensUsed <= this.dailyBudget &&
+        this.hourlyTracker.used + tokensUsed <= this.hourlyBudget,
       remainingDaily: this.dailyBudget - this.dailyUsed,
     };
   }

@@ -299,7 +299,16 @@ export class PluginHotloadManager {
    * 重启监听器（添加/移除目录后调用）
    */
   async restartWatching(): Promise<void> {
+    // issue #2247：重启监听不得丢失监听器/插件路径/依赖图/状态备份
+    const listeners = this.listeners;
+    const pluginPaths = this.pluginPaths;
+    const stateBackup = this.stateBackup;
+    const dependencyGraph = this._dependencyGraph;
     this.stop();
+    this.listeners = listeners;
+    this.pluginPaths = pluginPaths;
+    this.stateBackup = stateBackup;
+    this._dependencyGraph = dependencyGraph;
     await this.startWatching();
   }
 

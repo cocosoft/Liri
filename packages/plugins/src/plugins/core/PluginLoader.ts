@@ -87,11 +87,22 @@ export class PluginLoader extends EventEmitter {
       this.isInitialized = true;
       this.emit('initialized');
     } catch (error) {
-      this.emit('error', {
+      this.emitError({
         type: 'initialization',
         error: error instanceof Error ? error : new Error(String(error)),
       });
       throw error;
+    }
+  }
+
+  /** issue #2232：无 error 监听器时不得让 EventEmitter 抛出 ERR_UNHANDLED_ERROR */
+  private emitError(payload: unknown): void {
+    if (this.listenerCount('error') > 0) {
+      this.emit('error', payload);
+    } else {
+      logger.error('PluginLoader 发生未监听错误', {
+        error: payload instanceof Error ? payload.message : String(payload),
+      });
     }
   }
 
@@ -124,7 +135,7 @@ export class PluginLoader extends EventEmitter {
           await this.registerPlugin(pluginPath);
         }
       } catch (error) {
-        this.emit('error', {
+        this.emitError({
           type: 'discovery',
           pluginPath: dir,
           error: error instanceof Error ? error : new Error(String(error)),
@@ -251,7 +262,7 @@ export class PluginLoader extends EventEmitter {
 
       this.emit('registered', { plugin });
     } catch (error) {
-      this.emit('error', {
+      this.emitError({
         type: 'registration',
         pluginPath,
         error: error instanceof Error ? error : new Error(String(error)),

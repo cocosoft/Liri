@@ -129,16 +129,16 @@ export class PluginLifecycleManager extends EventEmitter {
   /**
    * 注销插件
    */
-  unregisterPlugin(pluginId: string): boolean {
+  async unregisterPlugin(pluginId: string): Promise<boolean> {
     const plugin = this.plugins.get(pluginId);
 
     if (!plugin) {
       return false;
     }
 
-    // 如果插件正在运行，先停止
+    // issue #2233：如果插件正在运行，必须等待异步 stopPlugin 完成再卸载
     if (plugin.state === PluginState.ACTIVATED) {
-      this.stopPlugin(pluginId);
+      await this.stopPlugin(pluginId);
     }
 
     this.plugins.delete(pluginId);
@@ -522,7 +522,10 @@ export class PluginLifecycleManager extends EventEmitter {
 
     // #2305：error 事件无监听时不得触发 ERR_UNHANDLED_ERROR；始终发射 lifecycleEvent
     try {
-      if (event !== PluginLifecycleEvent.ERROR || this.listenerCount(event) > 0) {
+      if (
+        event !== PluginLifecycleEvent.ERROR ||
+        this.listenerCount(event) > 0
+      ) {
         this.emit(event, context);
       }
     } catch (emitError) {

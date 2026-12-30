@@ -681,6 +681,10 @@ export class VoiceService {
     });
 
     if (!result.text) {
+      // issue #2242：保留失败错误/provider 信息，只在纯空且无错误/provider 时返回 null
+      if (result.error || result.provider) {
+        return result;
+      }
       return null;
     }
 

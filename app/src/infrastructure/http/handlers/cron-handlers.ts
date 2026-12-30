@@ -51,8 +51,9 @@ async function withCronJobStore<T>(
   fn: (store: CronJobStorePort) => Promise<T>
 ): Promise<T> {
   const store = await create();
-  await store.init();
+  // issue #2223：init 失败也必须关闭连接
   try {
+    await store.init();
     return await fn(store);
   } finally {
     await store.close();
@@ -65,8 +66,9 @@ async function withCronRunLog<T>(
   fn: (runLog: CronRunLogPort) => Promise<T>
 ): Promise<T> {
   const runLog = await create();
-  await runLog.init();
+  // issue #2223：init 失败也必须关闭连接
   try {
+    await runLog.init();
     return await fn(runLog);
   } finally {
     await runLog.close();

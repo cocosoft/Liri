@@ -518,6 +518,27 @@ describe("CronPage 冒烟", () => {
     expect(screen.queryByText("beta")).toBeNull();
   });
 
+  it("生命周期筛选：failed 只显示失败任务且不归入 paused（issue #2331）", () => {
+    storeState.tasks = [
+      { ...task("a", "alpha", "idle"), enabled: true },
+      { ...task("b", "beta", "idle"), enabled: false, status: "error" },
+      { ...task("c", "gamma", "idle"), enabled: false },
+    ];
+    render(<CronPage />);
+    fireEvent.change(screen.getByLabelText("cron.statusFilter"), {
+      target: { value: "failed" },
+    });
+    expect(screen.getByText("beta")).toBeInTheDocument();
+    expect(screen.queryByText("alpha")).toBeNull();
+    expect(screen.queryByText("gamma")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("cron.statusFilter"), {
+      target: { value: "pausedJobs" },
+    });
+    expect(screen.getByText("gamma")).toBeInTheDocument();
+    expect(screen.queryByText("beta")).toBeNull();
+  });
+
   it("清理已结束任务入口调用 cleanupEnded", async () => {
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     storeState.cleanupEnded.mockResolvedValueOnce(2);

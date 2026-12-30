@@ -295,6 +295,20 @@ export class FAQService {
         ? params.answer
         : (existing.answer as string);
     const hash = this.computeHash(question, answer);
+    // issue #2211：更新也执行同 owner/knowledgeBase 重复校验
+    const duplicate = await dbGet<{ id: string }>(
+      this.db!,
+      `SELECT id FROM ${FAQ_TABLE} WHERE content_hash = ? AND knowledge_base = ? AND owner_key = ? AND id != ?`,
+      hash,
+      existing.knowledge_base as string,
+      owner,
+      id
+    );
+    if (duplicate) {
+      throw Object.assign(new Error('FAQ 条目重复'), {
+        code: 'KNOWLEDGE_FAQ_DUPLICATE',
+      });
+    }
     const now = Date.now();
 
     await this.dbMutex.run<void>(() => {

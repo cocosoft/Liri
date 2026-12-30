@@ -84,6 +84,39 @@ describe('Agent 任务持久化恢复（issue #396）', () => {
     await store.close();
   });
 
+  test('恢复清空上次尝试残留的执行结果与用量（#2565）', async () => {
+    const store = await getSharedSqliteTaskStore(tempDbPath());
+    const id = 'agent-lost-stale-1';
+    await store.saveTaskState(
+      agentState(id, TaskStatus.LOST, {
+        tokenCount: 1234,
+        toolUseCount: 42,
+        outputFile: '/tmp/old-output.txt',
+        outputOffset: 99,
+        metadata: {
+          agentTask: true,
+          subagentType: 'researcher',
+          result: 'stale result from previous attempt',
+        },
+      })
+    );
+
+    expect(await store.recoverLostTask(id)).toBe(true);
+
+    const after = await store.getTaskState(id);
+    expect(after?.status).toBe(TaskStatus.PENDING);
+    expect(after?.tokenCount).toBe(0);
+    expect(after?.toolUseCount).toBe(0);
+    expect(after?.outputFile).toBe('');
+    expect(after?.outputOffset).toBe(0);
+    const meta = (after?.metadata ?? {}) as Record<string, unknown>;
+    expect(meta.result).toBeUndefined();
+    // 非结果类 metadata（归属/类型）必须保留
+    expect(meta.agentTask).toBe(true);
+    expect(meta.subagentType).toBe('researcher');
+    await store.close();
+  });
+
   test('非 LOST 任务与不存在任务不恢复且无副作用', async () => {
     const store = await getSharedSqliteTaskStore(tempDbPath());
     const id = 'agent-running-1';

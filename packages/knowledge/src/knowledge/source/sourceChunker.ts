@@ -83,17 +83,38 @@ function splitLocatorBlock(
       parts.push(slice);
     } else {
       // 超长窗口：按行贪心切到 maxChunkChars 内，避免截断行内语义
+      const limit = Math.max(1, maxChunkChars);
+      const pushText = (text: string): void => {
+        if (!text.trim()) return;
+        if (text.length <= limit) {
+          parts.push(text.trim());
+          return;
+        }
+        // issue #2238：单行本身超长时按字符切片，保证每块 ≤ maxChunkChars
+        for (let offset = 0; offset < text.length; offset += limit) {
+          const piece = text.slice(offset, offset + limit).trim();
+          if (piece) parts.push(piece);
+        }
+      };
       let current = '';
       for (const line of lines.slice(start, end)) {
+        if (line.length > limit) {
+          if (current) {
+            pushText(current);
+            current = '';
+          }
+          pushText(line);
+          continue;
+        }
         const candidate = current ? `${current}\n${line}` : line;
-        if (current && candidate.length > maxChunkChars) {
-          if (current.trim()) parts.push(current.trim());
+        if (current && candidate.length > limit) {
+          pushText(current);
           current = line;
         } else {
           current = candidate;
         }
       }
-      if (current.trim()) parts.push(current.trim());
+      if (current) pushText(current);
     }
     if (end >= lines.length) break;
   }

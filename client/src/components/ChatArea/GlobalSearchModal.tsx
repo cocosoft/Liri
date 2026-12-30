@@ -140,10 +140,19 @@ export default function GlobalSearchModal({
   const [activeIndex, setActiveIndex] = useState(-1);
   // P1-10: 搜索源从 chatSessions 改为 SessionHub 全量（含 media/office 等模块会话）
   const sessionsRecord = useRootStore((s) => s.sessions);
+  const currentTempSessionId = useRootStore((s) => s.currentTempSession?.id);
   const worktrees = useRootStore((s) => s.worktrees);
   const allSessions = useMemo(
-    () => Object.values(sessionsRecord),
-    [sessionsRecord],
+    () =>
+      Object.values(sessionsRecord).filter((s) => {
+        if (s.id === currentTempSessionId) return false;
+        const anyS = s as unknown as {
+          temporary?: boolean;
+          metadata?: { temporary?: boolean };
+        };
+        return anyS.metadata?.temporary !== true && anyS.temporary !== true;
+      }),
+    [sessionsRecord, currentTempSessionId],
   );
   // 会话标题命中是**纯客户端过滤**：不参与远程防抖，流式期间 session 列表更新也能即时反映
   const sessionResults = useMemo<SearchResultSession[]>(() => {
@@ -329,7 +338,11 @@ export default function GlobalSearchModal({
       }
 
       if (messageOutcome.status === "fulfilled") {
-        setMessageResults(messageOutcome.value.results);
+        setMessageResults(
+          messageOutcome.value.results.filter(
+            (r) => !currentTempSessionId || r.sessionId !== currentTempSessionId,
+          ),
+        );
         setMessageSearchMeta(messageOutcome.value.meta);
       } else {
         handleClientError(messageOutcome.reason, {
@@ -341,7 +354,11 @@ export default function GlobalSearchModal({
       }
 
       if (eventOutcome.status === "fulfilled") {
-        setEventResults(eventOutcome.value.hits ?? []);
+        setEventResults(
+          (eventOutcome.value.hits ?? []).filter(
+            (h) => !currentTempSessionId || h.sessionId !== currentTempSessionId,
+          ),
+        );
         setEventSearchMeta({
           total: eventOutcome.value.total,
           nextCursor: eventOutcome.value.nextCursor,

@@ -30,6 +30,7 @@ export default function ExtensionSourceInstallPanel({
   const [error, setError] = useState<string | null>(null);
   const [inspection, setInspection] =
     useState<ExtensionSourceInspectionView | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
 
   const inspect = async (): Promise<void> => {
     if (busy) return;
@@ -41,6 +42,7 @@ export default function ExtensionSourceInstallPanel({
     setBusy(true);
     setError(null);
     setInspection(null);
+    setConfirmed(false);
     try {
       const response = await fetch("/v1/extensions/inspect-source", {
         method: "POST",
@@ -122,7 +124,13 @@ export default function ExtensionSourceInstallPanel({
       <input
         aria-label="扩展来源"
         value={source}
-        onChange={(event) => setSource(event.target.value)}
+        onChange={(event) => {
+          setSource(event.target.value);
+          setInspection(null);
+          setConfirmed(false);
+          setStatus(null);
+          setError(null);
+        }}
         placeholder="file:extensions/my-pack 或 github:owner/repo#v1.0.0"
         className="w-full rounded border border-gray-200 p-1.5 dark:border-gray-700 dark:bg-gray-800"
       />
@@ -137,11 +145,18 @@ export default function ExtensionSourceInstallPanel({
         </button>
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || !inspection || !confirmed}
+          title={
+            !inspection
+              ? "请先检查来源"
+              : !confirmed
+                ? "请先确认能力与权限"
+                : undefined
+          }
           onClick={() => void install()}
           className="rounded border border-gray-200 px-2 py-1 hover:border-blue-400 hover:text-blue-600 disabled:opacity-50 dark:border-gray-700"
         >
-          {busy ? "安装中…" : "安装并启用"}
+          {busy ? "安装中…" : "确认安装并启用"}
         </button>
       </div>
       {inspection && (
@@ -160,6 +175,14 @@ export default function ExtensionSourceInstallPanel({
             能力：{inspection.capabilities.join("、") || "无"} · 权限：
             {inspection.permissions.join("、") || "无额外权限"}
           </div>
+          <label className="mt-2 flex items-center gap-1">
+            <input
+              type="checkbox"
+              checked={confirmed}
+              onChange={(event) => setConfirmed(event.target.checked)}
+            />
+            我已确认以上能力与权限
+          </label>
         </div>
       )}
       {status && (

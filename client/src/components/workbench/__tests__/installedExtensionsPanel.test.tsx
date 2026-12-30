@@ -33,15 +33,19 @@ describe("InstalledExtensionsPanel（W5）", () => {
   it("按 enabled 状态分发 disable/enable 回调，并支持卸载", () => {
     const onEnable = vi.fn();
     const onDisable = vi.fn();
+    const onOpen = vi.fn();
     const onUninstall = vi.fn();
     render(
       <InstalledExtensionsPanel
         extensions={extensions}
         onEnable={onEnable}
         onDisable={onDisable}
+        onOpen={onOpen}
         onUninstall={onUninstall}
       />,
     );
+    fireEvent.click(screen.getAllByRole("button", { name: "打开" })[0]!);
+    expect(onOpen).toHaveBeenCalledWith("openliri.wb-tts");
     fireEvent.click(screen.getByRole("button", { name: "禁用" }));
     expect(onDisable).toHaveBeenCalledWith("openliri.wb-tts");
     fireEvent.click(screen.getByRole("button", { name: "启用" }));

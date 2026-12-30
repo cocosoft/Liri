@@ -5,7 +5,8 @@
  * 复用。所有权限必须先由 `approve()` 显式授予，未授权 enable 仍 fail-closed。
  */
 
-import { join } from 'node:path';
+import { lstatSync, readFileSync } from 'node:fs';
+import { extname, join, resolve, sep } from 'node:path';
 import { ExtensionMarketplace } from './ExtensionMarketplace';
 import { ExtensionStorage } from './ExtensionStorage';
 import { getOfficialPackCatalog } from './OfficialPackCatalog';
@@ -112,5 +113,55 @@ export class ExtensionInstallService {
 
   getDiagnostics(): ReturnType<WorkbenchExtensionHost['getDiagnostics']> {
     return this.host.getDiagnostics();
+  }
+
+  /** 读取官方扩展包内 `ui/` 静态资源（仅限已登记官方包，拒绝路径穿越/符号链接）。 */
+  readUiAsset(
+    id: string,
+    assetPath: string
+  ):
+    | { ok: true; text: string; contentType: string }
+    | { ok: false; errors: string[] } {
+    const entry = getOfficialPackCatalog().find((item) => item.id === id);
+    if (!entry) return { ok: false, errors: [`unknown official pack: ${id}`] };
+    const clean = assetPath.replace(/^\/+/u, '');
+    if (
+      !clean ||
+      clean.includes('\\') ||
+      clean.includes('..') ||
+      clean.includes('\0')
+    ) {
+      return { ok: false, errors: ['invalid UI asset path'] };
+    }
+    const dir = entry.dir.startsWith('extensions/')
+      ? entry.dir.slice('extensions/'.length)
+      : entry.dir;
+    const uiRoot = resolve(this.options.extensionsRoot, dir, 'ui');
+    const target = resolve(uiRoot, clean);
+    if (!target.startsWith(uiRoot + sep)) {
+      return { ok: false, errors: ['invalid UI asset path'] };
+    }
+    try {
+      const stat = lstatSync(target);
+      if (stat.isSymbolicLink() || !stat.isFile()) {
+        return { ok: false, errors: ['invalid UI asset'] };
+      }
+    } catch {
+      // @ignore-catch — 资源不存在返回 null 由路由层转 404
+      return { ok: false, errors: ['UI asset not found'] };
+    }
+    const types: Record<string, string> = {
+      '.html': 'text/html; charset=utf-8',
+      '.js': 'text/javascript; charset=utf-8',
+      '.css': 'text/css; charset=utf-8',
+      '.json': 'application/json; charset=utf-8',
+      '.svg': 'image/svg+xml',
+    };
+    return {
+      ok: true,
+      text: readFileSync(target, 'utf8'),
+      contentType:
+        types[extname(target).toLowerCase()] ?? 'application/octet-stream',
+    };
   }
 }

@@ -135,10 +135,21 @@ export function useInitApp() {
           const { httpLegacy } = await import("../services/httpClient");
           const info = await httpLegacy.get<{
             modules?: { enabled?: string[]; disabled?: string[] };
+            extensions?: import("../config/installedExtensionNav").InstalledExtensionNavInfo[];
           }>("/v1/app/info");
           useRootStore
             .getState()
             .applyBackendModuleEnablement(info.modules?.disabled ?? []);
+          const {
+            syncInstalledExtensionNavEntries,
+            syncInstalledExtensionModules,
+          } = await import("../config/installedExtensionNav");
+          syncInstalledExtensionNavEntries(info.extensions ?? []);
+          // 扩展 manifest 的 moduleId 需进入模块门控集合，动态导航条目才可见。
+          syncInstalledExtensionModules(
+            info.extensions ?? [],
+            useRootStore.getState(),
+          );
         } catch (err) {
           logger.warn("模块启停状态同步失败，按全启用处理", {
             error: err instanceof Error ? err.message : String(err),

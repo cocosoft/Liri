@@ -39,19 +39,20 @@ export interface InstalledCatalogItem {
   sizeBytes?: number;
 }
 
-export interface ExtensionSourceInspection {
-  ok: boolean;
-  errors?: string[];
-  id?: string;
-  name?: string;
-  version?: string;
-  moduleId?: string;
-  capabilities?: string[];
-  permissions?: string[];
-  publisher?: string;
-  signature?: 'present' | 'missing';
-  digest?: string;
-}
+export type ExtensionSourceInspection =
+  | {
+      ok: true;
+      id: string;
+      name: string;
+      version: string;
+      moduleId: string;
+      capabilities: string[];
+      permissions: string[];
+      publisher?: string;
+      signature: 'present' | 'missing';
+      digest?: string;
+    }
+  | { ok: false; errors: string[] };
 
 export interface ExtensionUninstallOptions {
   purgeData?: boolean;

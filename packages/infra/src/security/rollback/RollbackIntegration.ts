@@ -181,6 +181,9 @@ export class RollbackIntegration {
           path: operation.path,
         }
       );
+      // #2734：上一轮 tracker 可能在 onRoundEnd 后仍有残留操作；补初始化前先 reset，
+      // 否则 recordRoundStart 会因 roundChanges 非空抛“已有 N 个操作被记录”并跳过 pre-image 追踪
+      this.tracker.reset();
       await this.tracker.recordRoundStart(this.scanPaths);
       this.initialized = true;
     }
@@ -264,6 +267,9 @@ export class RollbackIntegration {
         sessionId: this.sessionId,
         roundId: this.currentRoundId,
       });
+      // #2734：释放 tracker 与扫描路径，避免跨轮残留
+      this.tracker.reset();
+      this.scanPaths = [];
       this.initialized = false;
       return null;
     }
@@ -301,6 +307,9 @@ export class RollbackIntegration {
       scanStatus,
     });
 
+    // #2734：快照已持久化后释放 tracker 状态与扫描路径，防止 5 万+ 操作常驻内存并污染下一轮
+    this.tracker.reset();
+    this.scanPaths = [];
     this.initialized = false;
     return snapshot;
   }

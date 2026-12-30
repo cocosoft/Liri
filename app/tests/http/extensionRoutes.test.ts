@@ -67,6 +67,11 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
       },
       uninstall: async () => true,
       getDiagnostics: async () => ({ extensionCount: 0 }),
+      buildFeedbackPreview: async (input: { events: unknown[] }) => ({
+        json: JSON.stringify({ eventCount: input.events.length }),
+        hit: false,
+        eventCount: input.events.length,
+      }),
     };
     setCoreApiAppDeps(
       minimalCoreApiAppDeps({
@@ -120,6 +125,32 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
       )
     ).toBe(true);
     expect(diag.payload).toEqual({ diagnostics: { extensionCount: 0 } });
+
+    const { Readable } = await import('node:stream');
+    const feedbackReq = Object.assign(
+      Readable.from([
+        Buffer.from(JSON.stringify({ events: [{ seq: 1 }], note: 'hi' })),
+      ]),
+      { method: 'POST', headers: {} }
+    ) as unknown as http.IncomingMessage;
+    const feedbackRes = fakeResponse();
+    expect(
+      await dispatchExtensionRoutes(
+        feedbackReq,
+        feedbackRes,
+        '/v1/extensions/feedback/preview',
+        broadcast,
+        ctx
+      )
+    ).toBe(true);
+    expect(feedbackRes.statusCode).toBe(200);
+    expect(feedbackRes.payload).toEqual({
+      feedback: {
+        json: JSON.stringify({ eventCount: 1 }),
+        hit: false,
+        eventCount: 1,
+      },
+    });
 
     const unknown = fakeResponse();
     expect(

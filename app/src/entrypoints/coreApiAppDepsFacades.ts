@@ -777,6 +777,18 @@ export function createWorkbenchExtensionAdminFacade(): () => Promise<
           storageBaseDir,
         }),
       getDiagnostics: () => service.getDiagnostics(),
+      buildFeedbackPreview: async (input) => {
+        const { buildExtensionFeedbackBundle } =
+          await import('../extension/ExtensionFeedback');
+        return buildExtensionFeedbackBundle({
+          extensionDiagnostics: service.getDiagnostics(),
+          events: input.events,
+          ...(input.note ? { note: input.note } : {}),
+          ...(input.maxEvents !== undefined
+            ? { maxEvents: input.maxEvents }
+            : {}),
+        });
+      },
     };
   };
 }

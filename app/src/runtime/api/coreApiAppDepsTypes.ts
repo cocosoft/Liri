@@ -88,6 +88,11 @@ export interface WorkbenchExtensionAdminPort {
     options?: { purgeData?: boolean }
   ): Promise<boolean> | boolean;
   getDiagnostics(): Promise<unknown> | unknown;
+  buildFeedbackPreview(input: {
+    events: unknown[];
+    note?: string;
+    maxEvents?: number;
+  }): Promise<unknown> | unknown;
 }
 
 export interface CoreApiAppDeps {

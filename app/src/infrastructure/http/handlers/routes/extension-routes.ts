@@ -56,6 +56,43 @@ export async function dispatchExtensionRoutes(
       json(res, 200, { diagnostics: await admin.getDiagnostics() });
       return true;
     }
+    if (method === 'POST' && url === '/v1/extensions/feedback/preview') {
+      const raw = await readBody(req);
+      let body: {
+        events?: unknown;
+        note?: unknown;
+        maxEvents?: unknown;
+      };
+      try {
+        body = raw.trim()
+          ? (JSON.parse(raw) as {
+              events?: unknown;
+              note?: unknown;
+              maxEvents?: unknown;
+            })
+          : {};
+      } catch {
+        // @ignore-catch — 非法 JSON 返回 400，不进入脱敏构建
+        json(res, 400, { error: { message: 'invalid JSON body' } });
+        return true;
+      }
+      if (!Array.isArray(body.events)) {
+        json(res, 400, {
+          error: { message: 'feedback preview requires events array' },
+        });
+        return true;
+      }
+      const admin = await getCoreAPI().getWorkbenchExtensionAdmin();
+      const feedback = await admin.buildFeedbackPreview({
+        events: body.events,
+        ...(typeof body.note === 'string' ? { note: body.note } : {}),
+        ...(typeof body.maxEvents === 'number'
+          ? { maxEvents: body.maxEvents }
+          : {}),
+      });
+      json(res, 200, { feedback });
+      return true;
+    }
 
     const actionMatch = url.match(EXT_ACTION_RE);
     if (method === 'POST' && actionMatch) {

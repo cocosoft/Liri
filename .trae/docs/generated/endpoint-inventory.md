@@ -3,7 +3,7 @@
 > **GENERATED FILE — DO NOT EDIT**
 > 来源：客户端 `client/src/services/endpoints.ts` + 后端 `app/src/infrastructure/http/handlers/routes/` 与 `app/src/ai/ModelManagementAPI.ts`
 > 重新生成：`cd app && bun run docs:gen` ｜ 校验：`cd app && bun run docs:check`
-> 客户端端点：**504** ｜ 后端路径：**572**
+> 客户端端点：**504** ｜ 后端路径：**573**
 > 注意：路径参数统一归一为 `:p`；方法提取为静态启发式（缺失标记为 —），契约细节仍以 `api-spec.md` 人工契约为准。
 
 ## 客户端端点（504）
@@ -515,7 +515,7 @@
 | `workspace.teamMemberById` | `/v1/workspaces/:p/teams/undefined/members/undefined` |
 | `workspace.teamMemberRole` | `/v1/workspaces/:p/teams/undefined/members/undefined/role` |
 
-## 后端路由（572）
+## 后端路由（573）
 
 | 路径 | 方法 | 路由来源 |
 |---|---|---|
@@ -622,6 +622,7 @@
 | `/v1/events` | — | `app/src/infrastructure/http/handlers/routes/chat-session-routes.ts` |
 | `/v1/extensions` | — | `app/src/infrastructure/http/handlers/routes/extension-routes.ts` |
 | `/v1/extensions/diagnostics` | `GET` | `app/src/infrastructure/http/handlers/routes/extension-routes.ts` |
+| `/v1/extensions/feedback/preview` | `POST` | `app/src/infrastructure/http/handlers/routes/extension-routes.ts` |
 | `/v1/extensions/official` | `GET` | `app/src/infrastructure/http/handlers/routes/extension-routes.ts` |
 | `/v1/files/convert` | `POST` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
 | `/v1/files/detect` | `POST` | `app/src/infrastructure/http/handlers/routes/memory-files-routes.ts` |
@@ -1094,7 +1095,7 @@
 
 ## 对拍摘要
 
-- 仅后端有、客户端未匹配路径（122）：
+- 仅后端有、客户端未匹配路径（123）：
 - `/v1/agent-roles`
 - `/v1/agent-roles/:p`
 - `/v1/agents/catalog`
@@ -1124,6 +1125,7 @@
 - `/v1/errors/report`
 - `/v1/extensions`
 - `/v1/extensions/diagnostics`
+- `/v1/extensions/feedback/preview`
 - `/v1/extensions/official`
 - `/v1/files/health`
 - `/v1/files/registry/list`

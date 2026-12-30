@@ -58,7 +58,7 @@ const CATALOG: readonly OfficialPackCatalogEntry[] = [
     capabilities: ['workbench.ui', 'tools', 'mcp.client'],
     permissions: [],
     uiMode: 'iframe',
-    stage: 'later',
+    stage: 'ready',
   },
   {
     id: 'openliri.wb-media',
@@ -67,7 +67,7 @@ const CATALOG: readonly OfficialPackCatalogEntry[] = [
     capabilities: ['workbench.ui', 'tools', 'mcp.client'],
     permissions: [],
     uiMode: 'iframe',
-    stage: 'later',
+    stage: 'ready',
   },
   {
     id: 'openliri.wb-voice',
@@ -76,7 +76,7 @@ const CATALOG: readonly OfficialPackCatalogEntry[] = [
     capabilities: ['workbench.ui', 'tools', 'mcp.client'],
     permissions: [],
     uiMode: 'iframe',
-    stage: 'later',
+    stage: 'ready',
   },
 ];
 

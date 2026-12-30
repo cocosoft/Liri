@@ -6,64 +6,145 @@
     <title>语音合成 · Liri Extension</title>
     <style>
       :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+      * { box-sizing: border-box; }
       body { margin: 0; padding: 16px; background: var(--color-bg-primary, transparent); color: var(--color-text-primary, inherit); }
-      main { max-width: 720px; margin: 0 auto; }
-      textarea { width: 100%; min-height: 96px; box-sizing: border-box; }
-      button { padding: 6px 12px; border-radius: 6px; cursor: pointer; }
-      pre { border: 1px solid var(--color-border-primary, #8884); border-radius: 8px; padding: 12px; overflow: auto; }
+      main { max-width: 820px; margin: 0 auto; }
+      h1 { font-size: 20px; margin: 0 0 4px; }
+      .hint { color: #888; font-size: 12px; margin: 0 0 12px; }
+      .card { border: 1px solid #8884; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+      .card h2 { font-size: 14px; margin: 0 0 8px; }
+      label { display: block; font-size: 12px; color: #888; margin-top: 8px; }
+      input, textarea, select { width: 100%; margin-top: 4px; padding: 6px 8px; border: 1px solid #8886; border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+      textarea { min-height: 96px; resize: vertical; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+      .row > * { flex: 1 1 160px; }
+      button { padding: 7px 12px; border-radius: 6px; border: 1px solid #8886; background: transparent; color: inherit; cursor: pointer; }
+      button:hover:not(:disabled) { border-color: #3b82f6; color: #3b82f6; }
+      button:disabled { opacity: 0.5; cursor: wait; }
+      .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+      pre { border: 1px solid #8884; border-radius: 8px; padding: 10px; overflow: auto; max-height: 260px; font-size: 12px; }
+      .error { color: #dc2626; font-size: 12px; }
     </style>
   </head>
   <body>
     <main>
       <h1>语音合成</h1>
-      <p>官方 UI 扩展：工具调用经 HostBridge（listTools / callTool），不直接访问宿主 Store 或凭据。</p>
-      <textarea id="text" aria-label="待合成文本" placeholder="输入要合成的文本…"></textarea>
-      <div style="display: flex; gap: 8px; margin-top: 8px">
-        <button id="speak" type="button">合成语音</button>
-        <button id="discover" type="button">发现语音工具</button>
-      </div>
-      <pre id="output" aria-live="polite">等待操作…</pre>
+      <p class="hint">官方 UI 扩展：语音合成、音色发现与产物保存均经 HostBridge 调用宿主工具，不直接访问宿主 Store 或凭据。</p>
+
+      <section class="card">
+        <h2>合成语音</h2>
+        <label>待合成文本
+          <textarea id="text" aria-label="待合成文本" placeholder="输入要合成的文本…"></textarea>
+        </label>
+        <div class="row">
+          <div>
+            <label>音色（可选）<input id="voice" aria-label="音色" placeholder="如 zh-CN-XiaoxiaoNeural" /></label>
+          </div>
+          <div>
+            <label>语速（可选）<input id="speed" aria-label="语速" type="number" step="0.1" min="0.5" max="2" placeholder="1.0" /></label>
+          </div>
+          <div>
+            <label>输出路径（可选）<input id="output" aria-label="输出路径" data-path-prefill placeholder="如 workspace/tts.mp3" /></label>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="speak" type="button">合成语音</button>
+          <button id="list-voices" type="button">列出音色</button>
+          <button id="discover" type="button">发现语音工具</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>结果</h2>
+        <pre id="output-box" aria-live="polite">等待操作…</pre>
+      </section>
+      <p id="status" class="error" role="alert"></p>
     </main>
     <script>
       let seq = 0;
+      const pending = new Map();
       function requestHost(method, params) {
         const id = `wb-tts-${Date.now()}-${++seq}`;
-        window.parent.postMessage(
-          { kind: "liri-host-bridge-request", version: 1, id, method, ...(params ? { params } : {}) },
-          "*",
-        );
+        return new Promise((resolve, reject) => {
+          pending.set(id, { resolve, reject });
+          window.parent.postMessage(
+            { kind: "liri-host-bridge-request", version: 1, id, method, ...(params ? { params } : {}) },
+            "*",
+          );
+          setTimeout(() => {
+            if (!pending.has(id)) return;
+            pending.delete(id);
+            reject(new Error("宿主响应超时"));
+          }, 60000);
+        });
+      }
+      function setOutput(text) {
+        const el = document.getElementById("output-box");
+        if (el) el.textContent = typeof text === "string" ? text : JSON.stringify(text, null, 2);
+      }
+      function setError(message) {
+        const el = document.getElementById("status");
+        if (el) el.textContent = message || "";
+      }
+      function callTool(name, args) {
+        return requestHost("callTool", { name, arguments: args });
       }
       window.addEventListener("message", (event) => {
         const data = event.data;
-        const output = document.getElementById("output");
-        if (!output) return;
-        if (data && data.kind === "liri-host-bridge-event" && data.event === "hotkey.trigger") {
-          output.textContent = `收到热键：${data.accelerator ?? ""}`;
+        if (!data) return;
+        if (data.kind === "liri-host-bridge-response") {
+          const entry = pending.get(data.id);
+          if (!entry) return;
+          pending.delete(data.id);
+          if (data.ok) entry.resolve(data.result);
+          else entry.reject(new Error(`${data.error ? data.error.code : "error"}: ${data.error ? data.error.message : ""}`));
           return;
         }
-        if (data && data.kind === "liri-host-bridge-event" && data.event === "extension.close") {
-          output.textContent = "扩展已关闭";
+        if (data.kind !== "liri-host-bridge-event") return;
+        if (data.event === "artifact.open") {
+          const path = typeof data.path === "string" ? data.path : "";
+          document.querySelectorAll("[data-path-prefill]").forEach((el) => {
+            if (path && el instanceof HTMLInputElement) el.value = path;
+          });
+          setOutput(`已接收产物上下文：${data.artifactId ?? "未命名"}${path ? ` · ${path}` : ""}`);
           return;
         }
-        if (data && data.kind === "liri-host-bridge-event" && data.event === "artifact.open") {
-          output.textContent = `已接收产物上下文：${data.artifactId ?? "未命名"}${data.path ? ` · ${data.path}` : ""}`;
-          return;
+        if (data.event === "hotkey.trigger") { setOutput(`收到热键：${data.accelerator ?? ""}`); return; }
+        if (data.event === "extension.close") { setOutput("扩展已关闭"); return; }
+      });
+      async function runAction(buttonId, task) {
+        const object = document.getElementById(buttonId);
+        if (object instanceof HTMLButtonElement) object.disabled = true;
+        setError("");
+        try {
+          const result = await task();
+          setOutput(result);
+        } catch (error) {
+          setError(error instanceof Error ? error.message : String(error));
+          setOutput(`错误: ${error instanceof Error ? error.message : String(error)}`);
+        } finally {
+          if (object instanceof HTMLButtonElement) object.disabled = false;
         }
-        if (!data || data.kind !== "liri-host-bridge-response") return;
-        output.textContent = data.ok ? JSON.stringify(data.result, null, 2) : `错误: ${data.error ? data.error.code : "unknown"}`;
-      });
-      document.getElementById("discover")?.addEventListener("click", () => {
-        requestHost("listTools");
-      });
-      document.getElementById("speak")?.addEventListener("click", () => {
-        const text = document.getElementById("text")?.value ?? "";
-        if (!text.trim()) return;
-        requestHost("callTool", {
-          name: "tts",
-          arguments: { action: "speak", text },
-        });
-      });
-      requestHost("listTools");
+      }
+      function fieldValue(id) {
+        const el = document.getElementById(id);
+        return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value.trim() : "";
+      }
+      document.getElementById("speak")?.addEventListener("click", () => runAction("speak", () => {
+        const text = fieldValue("text");
+        if (!text) throw new Error("请输入待合成文本");
+        const args = { action: "speak", text };
+        const voice = fieldValue("voice");
+        const speed = fieldValue("speed");
+        const output = fieldValue("output");
+        if (voice) args.voice = voice;
+        if (speed) args.speed = Number(speed);
+        if (output) args.filename = output;
+        return callTool("tts", args);
+      }));
+      document.getElementById("list-voices")?.addEventListener("click", () => runAction("list-voices", () => callTool("tts", { action: "list-voices" })));
+      document.getElementById("discover")?.addEventListener("click", () => runAction("discover", () => requestHost("listTools")));
+      requestHost("listTools").then(() => {}).catch(() => {});
     </script>
   </body>
 </html>

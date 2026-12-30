@@ -6,65 +6,319 @@
     <title>办公套件 · Liri Extension</title>
     <style>
       :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+      * { box-sizing: border-box; }
       body { margin: 0; padding: 16px; background: var(--color-bg-primary, transparent); color: var(--color-text-primary, inherit); }
-      main { max-width: 720px; margin: 0 auto; }
-      pre { border: 1px solid var(--color-border-primary, #8884); border-radius: 8px; padding: 12px; overflow: auto; }
-      input, textarea { width: 100%; box-sizing: border-box; margin-top: 6px; }
-      button { padding: 6px 12px; border-radius: 6px; cursor: pointer; margin-top: 6px; }
+      main { max-width: 980px; margin: 0 auto; }
+      h1 { font-size: 20px; margin: 0 0 4px; }
+      .hint { color: #888; font-size: 12px; margin: 0 0 12px; }
+      nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+      nav button { padding: 6px 12px; border-radius: 999px; border: 1px solid #8886; background: transparent; color: inherit; cursor: pointer; }
+      nav button[aria-selected="true"] { border-color: #3b82f6; color: #3b82f6; }
+      .panel { border: 1px solid #8884; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+      .panel[hidden] { display: none; }
+      .panel h2 { font-size: 14px; margin: 0 0 8px; }
+      label { display: block; font-size: 12px; color: #888; margin-top: 8px; }
+      input, textarea, select { width: 100%; margin-top: 4px; padding: 6px 8px; border: 1px solid #8886; border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+      textarea { min-height: 96px; resize: vertical; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+      .row > * { flex: 1 1 180px; }
+      button.primary { padding: 7px 12px; border-radius: 6px; border: 1px solid #8886; background: transparent; color: inherit; cursor: pointer; margin-top: 10px; }
+      button.primary:hover:not(:disabled) { border-color: #3b82f6; color: #3b82f6; }
+      button.primary:disabled { opacity: 0.5; cursor: wait; }
+      pre { border: 1px solid #8884; border-radius: 8px; padding: 10px; overflow: auto; max-height: 280px; font-size: 12px; }
+      .error { color: #dc2626; font-size: 12px; }
     </style>
   </head>
   <body>
     <main>
       <h1>办公套件</h1>
-      <p>官方 UI 扩展入口：重型编辑器迁移中；当前通过 HostBridge 发现办公工具并打开宿主 artifact。</p>
-      <input id="toolName" aria-label="工具名" placeholder="输入工具名（可先发现工具）" />
-      <textarea id="toolArgs" aria-label="工具参数 JSON" rows="3" placeholder='{"key":"value"}'></textarea>
-      <button id="callTool" type="button">调用工具</button>
-      <pre id="output" aria-live="polite">等待宿主响应…</pre>
+      <p class="hint">官方 UI 扩展：文档生成/编辑、PDF、格式转换、日历与邮件工作流经 HostBridge 调用宿主工具，凭据与审批由宿主管控。</p>
+      <nav role="tablist" aria-label="办公工作区">
+        <button type="button" role="tab" aria-selected="true" data-tab="doc">文档</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="edit">编辑</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="pdf">PDF</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="convert">转换</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="calendar">日历</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="mail">邮件</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="console">工具台</button>
+      </nav>
+
+      <section class="panel" data-panel="doc">
+        <h2>生成文档</h2>
+        <div class="row">
+          <div><label>标题<input id="docTitle" aria-label="文档标题" placeholder="周报" /></label></div>
+          <div><label>类型<select id="docType" aria-label="文档类型" data-artifact-type="docx">
+            <option value="docx">docx</option>
+            <option value="xlsx">xlsx</option>
+            <option value="pptx">pptx</option>
+            <option value="html">html</option>
+          </select></label></div>
+          <div><label>模板<select id="docTemplate" aria-label="文档模板">
+            <option value="">无</option>
+            <option value="weekly-report">周报</option>
+            <option value="meeting-minutes">会议纪要</option>
+            <option value="tech-design">技术设计</option>
+            <option value="prd">PRD</option>
+          </select></label></div>
+        </div>
+        <label>正文内容<textarea id="docContent" aria-label="文档正文" placeholder="输入 Markdown/文本正文…"></textarea></label>
+        <button class="primary" id="docGenerate" type="button">生成文档</button>
+      </section>
+
+      <section class="panel" data-panel="edit" hidden>
+        <h2>编辑现有文档</h2>
+        <div class="row">
+          <div><label>源文档路径<input id="editFile" aria-label="源文档路径" data-path-prefill placeholder="workspace/report.docx" /></label></div>
+          <div><label>操作<select id="editOp" aria-label="编辑操作">
+            <option value="query">query 查询结构</option>
+            <option value="help">help 查看帮助</option>
+            <option value="replace-text">replace-text 替换文本</option>
+            <option value="add">add 添加节点</option>
+            <option value="remove">remove 删除节点</option>
+            <option value="move">move 移动节点</option>
+          </select></label></div>
+          <div><label>目标路径/选择器<input id="editPath" aria-label="目标路径" placeholder="可选" /></label></div>
+        </div>
+        <label>操作属性 JSON（可选）<input id="editProps" aria-label="操作属性" placeholder='{"text":"旧"} 或 {"query":"..."}' /></label>
+        <button class="primary" id="editRun" type="button">执行编辑</button>
+      </section>
+
+      <section class="panel" data-panel="pdf" hidden>
+        <h2>PDF 工具</h2>
+        <div class="row">
+          <div><label>操作<select id="pdfAction" aria-label="PDF 操作">
+            <option value="generate">generate 生成</option>
+            <option value="info">info 查看信息</option>
+            <option value="merge">merge 合并</option>
+            <option value="split">split 拆分</option>
+            <option value="extract">extract 提取</option>
+          </select></label></div>
+          <div><label>标题<input id="pdfTitle" aria-label="PDF 标题" placeholder="文档标题" /></label></div>
+          <div><label>输入 PDF 路径<input id="pdfFile" aria-label="输入 PDF 路径" data-path-prefill placeholder="workspace/in.pdf" /></label></div>
+          <div><label>输出路径（可选）<input id="pdfOutput" aria-label="输出 PDF 路径" placeholder="workspace/out.pdf" /></label></div>
+        </div>
+        <label>正文内容（generate）<textarea id="pdfContent" aria-label="PDF 正文" placeholder="输入 PDF 正文…"></textarea></label>
+        <button class="primary" id="pdfRun" type="button">执行 PDF 操作</button>
+      </section>
+
+      <section class="panel" data-panel="convert" hidden>
+        <h2>格式转换</h2>
+        <div class="row">
+          <div><label>源文件路径<input id="convertFile" aria-label="转换源路径" data-path-prefill placeholder="workspace/report.docx" /></label></div>
+          <div><label>目标格式<select id="convertTarget" aria-label="目标格式">
+            <option value="md">md</option>
+            <option value="docx">docx</option>
+            <option value="pdf">pdf</option>
+            <option value="xlsx">xlsx</option>
+            <option value="pptx">pptx</option>
+          </select></label></div>
+        </div>
+        <button class="primary" id="convertRun" type="button">开始转换</button>
+      </section>
+
+      <section class="panel" data-panel="calendar" hidden>
+        <h2>日历</h2>
+        <div class="row">
+          <div><label>查询关键词（list）<input id="calQuery" aria-label="日历查询" placeholder="可选" /></label></div>
+          <div><label>日程标题<input id="calSummary" aria-label="日程标题" placeholder="项目评审" /></label></div>
+          <div><label>开始时间（ISO）<input id="calStart" aria-label="开始时间" placeholder="2026-12-31T10:00:00Z" /></label></div>
+          <div><label>结束时间（ISO，可选）<input id="calEnd" aria-label="结束时间" placeholder="2026-12-31T11:00:00Z" /></label></div>
+        </div>
+        <div class="row">
+          <div><label>地点（可选）<input id="calLocation" aria-label="地点" placeholder="会议室 A" /></label></div>
+          <div><label>描述（可选）<input id="calDescription" aria-label="日程描述" placeholder="可选" /></label></div>
+        </div>
+        <div class="row">
+          <button class="primary" id="calList" type="button">列出日程</button>
+          <button class="primary" id="calAdd" type="button">添加日程</button>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="mail" hidden>
+        <h2>发送邮件</h2>
+        <p class="hint">邮件发送会经过宿主权限与审批链，扩展页不接触邮箱凭据。</p>
+        <div class="row">
+          <div><label>收件人<input id="mailTo" aria-label="收件人" placeholder="name@example.com" /></label></div>
+          <div><label>主题<input id="mailSubject" aria-label="邮件主题" placeholder="主题" /></label></div>
+        </div>
+        <label>正文<textarea id="mailBody" aria-label="邮件正文" placeholder="Markdown 正文…"></textarea></label>
+        <button class="primary" id="mailSend" type="button">发送邮件</button>
+      </section>
+
+      <section class="panel" data-panel="console" hidden>
+        <h2>通用工具台</h2>
+        <label>工具名<input id="toolName" aria-label="工具名" placeholder="输入工具名（可先发现工具）" /></label>
+        <label>工具参数 JSON<textarea id="toolArgs" aria-label="工具参数 JSON" rows="3" placeholder='{"key":"value"}'></textarea></label>
+        <div class="row">
+          <button class="primary" id="callTool" type="button">调用工具</button>
+          <button class="primary" id="discover" type="button">发现办公工具</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>结果</h2>
+        <pre id="output" aria-live="polite">等待宿主响应…</pre>
+      </section>
+      <p id="status" class="error" role="alert"></p>
     </main>
     <script>
       let seq = 0;
+      const pending = new Map();
       function requestHost(method, params) {
         const id = `wb-office-${Date.now()}-${++seq}`;
-        window.parent.postMessage(
-          { kind: "liri-host-bridge-request", version: 1, id, method, ...(params ? { params } : {}) },
-          "*",
-        );
+        return new Promise((resolve, reject) => {
+          pending.set(id, { resolve, reject });
+          window.parent.postMessage(
+            { kind: "liri-host-bridge-request", version: 1, id, method, ...(params ? { params } : {}) },
+            "*",
+          );
+          setTimeout(() => {
+            if (!pending.has(id)) return;
+            pending.delete(id);
+            reject(new Error("宿主响应超时"));
+          }, 60000);
+        });
+      }
+      function callTool(name, args) {
+        return requestHost("callTool", { name, arguments: args });
+      }
+      function setOutput(value) {
+        const el = document.getElementById("output");
+        if (el) el.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+      }
+      function setError(message) {
+        const el = document.getElementById("status");
+        if (el) el.textContent = message || "";
+      }
+      function fieldValue(id) {
+        const el = document.getElementById(id);
+        return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement ? el.value.trim() : "";
+      }
+      async function runAction(buttonId, task) {
+        const button = document.getElementById(buttonId);
+        if (button instanceof HTMLButtonElement) button.disabled = true;
+        setError("");
+        try { setOutput(await task()); }
+        catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          setError(message);
+          setOutput(`错误: ${message}`);
+        } finally { if (button instanceof HTMLButtonElement) button.disabled = false; }
       }
       window.addEventListener("message", (event) => {
         const data = event.data;
-        const output = document.getElementById("output");
-        if (!output) return;
-        if (data && data.kind === "liri-host-bridge-event" && data.event === "hotkey.trigger") {
-          output.textContent = `收到热键：${data.accelerator ?? ""}`;
+        if (!data) return;
+        if (data.kind === "liri-host-bridge-response") {
+          const entry = pending.get(data.id);
+          if (!entry) return;
+          pending.delete(data.id);
+          if (data.ok) entry.resolve(data.result);
+          else entry.reject(new Error(`${data.error ? data.error.code : "error"}: ${data.error ? data.error.message : ""}`));
           return;
         }
-        if (data && data.kind === "liri-host-bridge-event" && data.event === "extension.close") {
-          output.textContent = "扩展已关闭";
+        if (data.kind !== "liri-host-bridge-event") return;
+        if (data.event === "artifact.open") {
+          const path = typeof data.path === "string" ? data.path : "";
+          document.querySelectorAll("[data-path-prefill]").forEach((el) => {
+            if (path && el instanceof HTMLInputElement) el.value = path;
+          });
+          setOutput(`已接收产物上下文：${data.artifactId ?? "未命名"}${path ? ` · ${path}` : ""}`);
           return;
         }
-        if (data && data.kind === "liri-host-bridge-event" && data.event === "artifact.open") {
-          output.textContent = `已接收产物上下文：${data.artifactId ?? "未命名"}${data.path ? ` · ${data.path}` : ""}`;
-          return;
-        }
-        if (!data || data.kind !== "liri-host-bridge-response") return;
-        output.textContent = data.ok ? JSON.stringify(data.result, null, 2) : `错误: ${data.error ? data.error.code : "unknown"}`;
+        if (data.event === "hotkey.trigger") { setOutput(`收到热键：${data.accelerator ?? ""}`); return; }
+        if (data.event === "extension.close") { setOutput("扩展已关闭"); return; }
       });
-      document.getElementById("callTool")?.addEventListener("click", () => {
-        const output = document.getElementById("output");
-        const name = (document.getElementById("toolName")?.value ?? "").trim();
-        const raw = (document.getElementById("toolArgs")?.value ?? "").trim() || "{}";
-        if (!output) return;
-        if (!name) { output.textContent = "请输入工具名"; return; }
-        try {
-          const parsed = JSON.parse(raw);
-          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("参数必须是 JSON 对象");
-          requestHost("callTool", { name, arguments: parsed });
-        } catch (error) {
-          output.textContent = `参数 JSON 非法: ${error.message}`;
+      const tabs = Array.from(document.querySelectorAll("[data-tab]"));
+      tabs.forEach((tab) => tab.addEventListener("click", () => {
+        const name = tab.getAttribute("data-tab");
+        tabs.forEach((item) => item.setAttribute("aria-selected", item === tab ? "true" : "false"));
+        document.querySelectorAll("[data-panel]").forEach((panel) => {
+          panel.hidden = panel.getAttribute("data-panel") !== name;
+        });
+      }));
+
+      document.getElementById("docGenerate")?.addEventListener("click", () => runAction("docGenerate", () => {
+        const title = fieldValue("docTitle");
+        if (!title) throw new Error("请输入文档标题");
+        const args = { title, type: fieldValue("docType") || "docx" };
+        const content = fieldValue("docContent");
+        const template = fieldValue("docTemplate");
+        if (content) args.content = content;
+        if (template) args.template = template;
+        return callTool("doc_generate", args);
+      }));
+      document.getElementById("editRun")?.addEventListener("click", () => runAction("editRun", () => {
+        const filePath = fieldValue("editFile");
+        if (!filePath) throw new Error("请输入源文档路径");
+        const op = fieldValue("editOp");
+        const args = { file_path: filePath, op };
+        const path = fieldValue("editPath");
+        if (path) args.path = path;
+        const rawProps = fieldValue("editProps");
+        if (rawProps) {
+          try {
+            const parsed = JSON.parse(rawProps);
+            if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("props 必须是 JSON 对象");
+            args.props = parsed;
+          } catch (error) {
+            throw new Error(`props 非法: ${error instanceof Error ? error.message : String(error)}`);
+          }
         }
-      });
-      requestHost("listTools");
+        return callTool("office:edit", args);
+      }));
+      document.getElementById("pdfRun")?.addEventListener("click", () => runAction("pdfRun", () => {
+        const action = fieldValue("pdfAction");
+        const args = { action };
+        const title = fieldValue("pdfTitle");
+        const content = fieldValue("pdfContent");
+        const filepath = fieldValue("pdfFile");
+        const outputPath = fieldValue("pdfOutput");
+        if (title) args.title = title;
+        if (content) args.content = content;
+        if (filepath) args.filepath = filepath;
+        if (outputPath) args.output_path = outputPath;
+        return callTool("pdf", args);
+      }));
+      document.getElementById("convertRun")?.addEventListener("click", () => runAction("convertRun", () => {
+        const filePath = fieldValue("convertFile");
+        if (!filePath) throw new Error("请输入源文件路径");
+        return callTool("file_convert", { file_path: filePath, target_format: fieldValue("convertTarget") || "md" });
+      }));
+      document.getElementById("calList")?.addEventListener("click", () => runAction("calList", () => {
+        const query = fieldValue("calQuery");
+        return callTool("calendar:list", query ? { query } : {});
+      }));
+      document.getElementById("calAdd")?.addEventListener("click", () => runAction("calAdd", () => {
+        const summary = fieldValue("calSummary");
+        const start = fieldValue("calStart");
+        if (!summary || !start) throw new Error("日程标题与开始时间必填");
+        const args = { summary, start };
+        const end = fieldValue("calEnd");
+        const description = fieldValue("calDescription");
+        const location = fieldValue("calLocation");
+        if (end) args.end = end;
+        if (description) args.description = description;
+        if (location) args.location = location;
+        return callTool("calendar:add", args);
+      }));
+      document.getElementById("mailSend")?.addEventListener("click", () => runAction("mailSend", () => {
+        const to = fieldValue("mailTo");
+        const subject = fieldValue("mailSubject");
+        const body = fieldValue("mailBody");
+        if (!to || !subject || !body) throw new Error("收件人、主题、正文必填");
+        return callTool("mail:send", { to, subject, body });
+      }));
+      document.getElementById("callTool")?.addEventListener("click", () => runAction("callTool", () => {
+        const name = fieldValue("toolName");
+        if (!name) throw new Error("请输入工具名");
+        const raw = fieldValue("toolArgs") || "{}";
+        let parsed;
+        try { parsed = JSON.parse(raw); } catch (error) { throw new Error(`参数 JSON 非法: ${error instanceof Error ? error.message : String(error)}`); }
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("参数必须是 JSON 对象");
+        return callTool(name, parsed);
+      }));
+      document.getElementById("discover")?.addEventListener("click", () => runAction("discover", () => requestHost("listTools")));
+      requestHost("listTools").then(() => {}).catch(() => {});
     </script>
   </body>
 </html>

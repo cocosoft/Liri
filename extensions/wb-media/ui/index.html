@@ -6,65 +6,309 @@
     <title>媒体工坊 · Liri Extension</title>
     <style>
       :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+      * { box-sizing: border-box; }
       body { margin: 0; padding: 16px; background: var(--color-bg-primary, transparent); color: var(--color-text-primary, inherit); }
-      main { max-width: 720px; margin: 0 auto; }
-      pre { border: 1px solid var(--color-border-primary, #8884); border-radius: 8px; padding: 12px; overflow: auto; }
-      input, textarea { width: 100%; box-sizing: border-box; margin-top: 6px; }
-      button { padding: 6px 12px; border-radius: 6px; cursor: pointer; margin-top: 6px; }
+      main { max-width: 980px; margin: 0 auto; }
+      h1 { font-size: 20px; margin: 0 0 4px; }
+      .hint { color: #888; font-size: 12px; margin: 0 0 12px; }
+      nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+      nav button { padding: 6px 12px; border-radius: 999px; border: 1px solid #8886; background: transparent; color: inherit; cursor: pointer; }
+      nav button[aria-selected="true"] { border-color: #3b82f6; color: #3b82f6; }
+      .panel { border: 1px solid #8884; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+      .panel[hidden] { display: none; }
+      .panel h2 { font-size: 14px; margin: 0 0 8px; }
+      label { display: block; font-size: 12px; color: #888; margin-top: 8px; }
+      input, textarea, select { width: 100%; margin-top: 4px; padding: 6px 8px; border: 1px solid #8886; border-radius: 6px; background: transparent; color: inherit; font: inherit; }
+      textarea { min-height: 84px; resize: vertical; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+      .row > * { flex: 1 1 170px; }
+      button.primary { padding: 7px 12px; border-radius: 6px; border: 1px solid #8886; background: transparent; color: inherit; cursor: pointer; margin-top: 10px; }
+      button.primary:hover:not(:disabled) { border-color: #3b82f6; color: #3b82f6; }
+      button.primary:disabled { opacity: 0.5; cursor: wait; }
+      pre { border: 1px solid #8884; border-radius: 8px; padding: 10px; overflow: auto; max-height: 280px; font-size: 12px; }
+      .error { color: #dc2626; font-size: 12px; }
     </style>
   </head>
   <body>
     <main>
       <h1>媒体工坊</h1>
-      <p>官方 UI 扩展入口：图像/视频/音频工具由 media-mcp 提供；当前通过 HostBridge 发现工具。</p>
-      <input id="toolName" aria-label="工具名" placeholder="输入工具名（可先发现工具）" />
-      <textarea id="toolArgs" aria-label="工具参数 JSON" rows="3" placeholder='{"key":"value"}'></textarea>
-      <button id="callTool" type="button">调用工具</button>
-      <pre id="output" aria-live="polite">等待宿主响应…</pre>
+      <p class="hint">官方 UI 扩展：图像/视频/音频工具经 HostBridge 调用宿主工具，不直接访问宿主 Store 或凭据。</p>
+      <nav role="tablist" aria-label="媒体工作区">
+        <button type="button" role="tab" aria-selected="true" data-tab="image">图像</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="video">视频</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="audio">音频</button>
+        <button type="button" role="tab" aria-selected="false" data-tab="console">工具台</button>
+      </nav>
+
+      <section class="panel" data-panel="image">
+        <h2>图像生成</h2>
+        <label>提示词<textarea id="imagePrompt" aria-label="图像提示词" placeholder="描述要生成的画面…"></textarea></label>
+        <div class="row">
+          <div><label>尺寸<input id="imageSize" aria-label="图像尺寸" placeholder="1024x1024" /></label></div>
+          <div><label>输出路径<input id="imageOutput" aria-label="图像输出路径" data-path-prefill placeholder="workspace/image.png" /></label></div>
+        </div>
+        <button class="primary" id="imageGenerate" type="button">生成图像</button>
+        <h2 style="margin-top: 14px">图像分析</h2>
+        <div class="row">
+          <div><label>图片路径<input id="mediaImageInput" aria-label="媒体图像路径" data-path-prefill placeholder="workspace/input.png" /></label></div>
+          <div><label>分析问题（可选）<input id="mediaImagePrompt" aria-label="媒体图像分析问题" placeholder="描述图片内容" /></label></div>
+        </div>
+        <button class="primary" id="imageAnalyze" type="button">分析图像</button>
+        <h2 style="margin-top: 14px">图像处理</h2>
+        <div class="row">
+          <div><label>操作<select id="imageAction" aria-label="图像操作">
+            <option value="resize">resize 缩放</option>
+            <option value="crop">crop 裁剪</option>
+            <option value="rotate">rotate 旋转</option>
+            <option value="convert">convert 转换</option>
+            <option value="watermark">watermark 水印</option>
+            <option value="adjust">adjust 调整</option>
+          </select></label></div>
+          <div><label>输入路径<input id="imageInput" aria-label="图像输入路径" data-path-prefill placeholder="workspace/input.png" /></label></div>
+          <div><label>输出路径<input id="imageProcessOutput" aria-label="图像处理输出路径" data-path-prefill placeholder="workspace/output.png" /></label></div>
+        </div>
+        <div class="row">
+          <div><label>宽度<input id="imageWidth" aria-label="图像宽度" type="number" placeholder="1024" /></label></div>
+          <div><label>高度<input id="imageHeight" aria-label="图像高度" type="number" placeholder="1024" /></label></div>
+          <div><label>X<input id="imageX" aria-label="裁剪 X" type="number" placeholder="0" /></label></div>
+          <div><label>Y<input id="imageY" aria-label="裁剪 Y" type="number" placeholder="0" /></label></div>
+          <div><label>角度<input id="imageAngle" aria-label="旋转角度" type="number" placeholder="90" /></label></div>
+          <div><label>格式<input id="imageFormat" aria-label="目标格式" placeholder="png" /></label></div>
+          <div><label>水印文字<input id="imageWatermark" aria-label="水印文字" placeholder="watermark" /></label></div>
+          <div><label>亮度<input id="imageBrightness" aria-label="亮度" type="number" step="0.1" placeholder="0" /></label></div>
+          <div><label>对比度<input id="imageContrast" aria-label="对比度" type="number" step="0.1" placeholder="0" /></label></div>
+          <div><label>饱和度<input id="imageSaturation" aria-label="饱和度" type="number" step="0.1" placeholder="0" /></label></div>
+        </div>
+        <button class="primary" id="imageProcess" type="button">执行图像处理</button>
+      </section>
+
+      <section class="panel" data-panel="video" hidden>
+        <h2>视频生成</h2>
+        <label>提示词<textarea id="videoPrompt" aria-label="视频提示词" placeholder="描述要生成的视频…"></textarea></label>
+        <div class="row">
+          <div><label>源图路径（可选）<input id="videoSourceImage" aria-label="源图路径" data-path-prefill placeholder="workspace/image.png" /></label></div>
+          <div><label>输出路径<input id="videoGenOutput" aria-label="视频输出路径" data-path-prefill placeholder="workspace/video.mp4" /></label></div>
+        </div>
+        <button class="primary" id="videoGenerate" type="button">生成视频</button>
+        <h2 style="margin-top: 14px">视频处理</h2>
+        <div class="row">
+          <div><label>操作<select id="videoAction" aria-label="视频操作">
+            <option value="trim">trim 裁剪</option>
+            <option value="convert">convert 转换</option>
+            <option value="rotate">rotate 旋转</option>
+            <option value="watermark">watermark 水印</option>
+          </select></label></div>
+          <div><label>输入视频路径<input id="videoInput" aria-label="视频输入路径" data-path-prefill placeholder="workspace/input.mp4" /></label></div>
+          <div><label>输出视频路径<input id="videoOutput" aria-label="视频输出路径" data-path-prefill placeholder="workspace/output.mp4" /></label></div>
+        </div>
+        <div class="row">
+          <button class="primary" id="videoProcess" type="button">执行视频处理</button>
+          <button class="primary" id="videoAnalyze" type="button">分析视频</button>
+          <button class="primary" id="mediaInfo" type="button">读取媒体信息</button>
+        </div>
+      </section>
+
+      <section class="panel" data-panel="audio" hidden>
+        <h2>音频与二维码</h2>
+        <div class="row">
+          <div><label>音乐提示词<input id="musicPrompt" aria-label="音乐提示词" placeholder="轻快的钢琴曲" /></label></div>
+          <div><label>输出路径<input id="musicOutput" aria-label="音乐输出路径" data-path-prefill placeholder="workspace/music.mp3" /></label></div>
+        </div>
+        <button class="primary" id="musicGenerate" type="button">生成音乐</button>
+        <div class="row">
+          <div><label>二维码内容<input id="qrContent" aria-label="二维码内容" placeholder="文本或链接" /></label></div>
+          <div><label>二维码输出路径<input id="qrOutput" aria-label="二维码输出路径" data-path-prefill placeholder="workspace/qr.png" /></label></div>
+        </div>
+        <button class="primary" id="qrGenerate" type="button">生成二维码</button>
+      </section>
+
+      <section class="panel" data-panel="console" hidden>
+        <h2>通用工具台</h2>
+        <label>工具名<input id="toolName" aria-label="工具名" placeholder="输入工具名（可先发现工具）" /></label>
+        <label>工具参数 JSON<textarea id="toolArgs" aria-label="工具参数 JSON" rows="3" placeholder='{"key":"value"}'></textarea></label>
+        <div class="row">
+          <button class="primary" id="callTool" type="button">调用工具</button>
+          <button class="primary" id="discover" type="button">发现媒体工具</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>结果</h2>
+        <pre id="output" aria-live="polite">等待宿主响应…</pre>
+      </section>
+      <p id="status" class="error" role="alert"></p>
     </main>
     <script>
       let seq = 0;
+      const pending = new Map();
       function requestHost(method, params) {
         const id = `wb-media-${Date.now()}-${++seq}`;
-        window.parent.postMessage(
-          { kind: "liri-host-bridge-request", version: 1, id, method, ...(params ? { params } : {}) },
-          "*",
-        );
+        return new Promise((resolve, reject) => {
+          pending.set(id, { resolve, reject });
+          window.parent.postMessage(
+            { kind: "liri-host-bridge-request", version: 1, id, method, ...(params ? { params } : {}) },
+            "*",
+          );
+          setTimeout(() => {
+            if (!pending.has(id)) return;
+            pending.delete(id);
+            reject(new Error("宿主响应超时"));
+          }, 60000);
+        });
+      }
+      function callTool(name, args) {
+        return requestHost("callTool", { name, arguments: args });
+      }
+      function setOutput(value) {
+        const el = document.getElementById("output");
+        if (el) el.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+      }
+      function setError(message) {
+        const el = document.getElementById("status");
+        if (el) el.textContent = message || "";
+      }
+      function fieldValue(id) {
+        const el = document.getElementById(id);
+        return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement ? el.value.trim() : "";
+      }
+      async function runAction(buttonId, task) {
+        const button = document.getElementById(buttonId);
+        if (button instanceof HTMLButtonElement) button.disabled = true;
+        setError("");
+        try { setOutput(await task()); }
+        catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          setError(message);
+          setOutput(`错误: ${message}`);
+        } finally { if (button instanceof HTMLButtonElement) button.disabled = false; }
       }
       window.addEventListener("message", (event) => {
         const data = event.data;
-        const output = document.getElementById("output");
-        if (!output) return;
-        if (data && data.kind === "liri-host-bridge-event" && data.event === "hotkey.trigger") {
-          output.textContent = `收到热键：${data.accelerator ?? ""}`;
+        if (!data) return;
+        if (data.kind === "liri-host-bridge-response") {
+          const entry = pending.get(data.id);
+          if (!entry) return;
+          pending.delete(data.id);
+          if (data.ok) entry.resolve(data.result);
+          else entry.reject(new Error(`${data.error ? data.error.code : "error"}: ${data.error ? data.error.message : ""}`));
           return;
         }
-        if (data && data.kind === "liri-host-bridge-event" && data.event === "extension.close") {
-          output.textContent = "扩展已关闭";
+        if (data.kind !== "liri-host-bridge-event") return;
+        if (data.event === "artifact.open") {
+          const path = typeof data.path === "string" ? data.path : "";
+          document.querySelectorAll("[data-path-prefill]").forEach((el) => {
+            if (path && el instanceof HTMLInputElement) el.value = path;
+          });
+          setOutput(`已接收产物上下文：${data.artifactId ?? "未命名"}${path ? ` · ${path}` : ""}`);
           return;
         }
-        if (data && data.kind === "liri-host-bridge-event" && data.event === "artifact.open") {
-          output.textContent = `已接收产物上下文：${data.artifactId ?? "未命名"}${data.path ? ` · ${data.path}` : ""}`;
-          return;
-        }
-        if (!data || data.kind !== "liri-host-bridge-response") return;
-        output.textContent = data.ok ? JSON.stringify(data.result, null, 2) : `错误: ${data.error ? data.error.code : "unknown"}`;
+        if (data.event === "hotkey.trigger") { setOutput(`收到热键：${data.accelerator ?? ""}`); return; }
+        if (data.event === "extension.close") { setOutput("扩展已关闭"); return; }
       });
-      document.getElementById("callTool")?.addEventListener("click", () => {
-        const output = document.getElementById("output");
-        const name = (document.getElementById("toolName")?.value ?? "").trim();
-        const raw = (document.getElementById("toolArgs")?.value ?? "").trim() || "{}";
-        if (!output) return;
-        if (!name) { output.textContent = "请输入工具名"; return; }
-        try {
-          const parsed = JSON.parse(raw);
-          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("参数必须是 JSON 对象");
-          requestHost("callTool", { name, arguments: parsed });
-        } catch (error) {
-          output.textContent = `参数 JSON 非法: ${error.message}`;
-        }
-      });
-      requestHost("listTools");
+      const tabs = Array.from(document.querySelectorAll("[data-tab]"));
+      tabs.forEach((tab) => tab.addEventListener("click", () => {
+        const name = tab.getAttribute("data-tab");
+        tabs.forEach((item) => item.setAttribute("aria-selected", item === tab ? "true" : "false"));
+        document.querySelectorAll("[data-panel]").forEach((panel) => {
+          panel.hidden = panel.getAttribute("data-panel") !== name;
+        });
+      }));
+
+      document.getElementById("imageGenerate")?.addEventListener("click", () => runAction("imageGenerate", () => {
+        const prompt = fieldValue("imagePrompt");
+        if (!prompt) throw new Error("请输入图像提示词");
+        const args = { prompt };
+        const size = fieldValue("imageSize");
+        const output = fieldValue("imageOutput");
+        if (size) args.size = size;
+        if (output) args.output = output;
+        return callTool("image_generate", args);
+      }));
+      document.getElementById("imageAnalyze")?.addEventListener("click", () => runAction("imageAnalyze", () => {
+        const inputPath = fieldValue("mediaImageInput");
+        if (!inputPath) throw new Error("请输入图像路径");
+        const args = { inputPath };
+        const prompt = fieldValue("mediaImagePrompt");
+        if (prompt) args.prompt = prompt;
+        return callTool("image_analysis", args);
+      }));
+      document.getElementById("imageProcess")?.addEventListener("click", () => runAction("imageProcess", () => {
+        const action = fieldValue("imageAction") || "resize";
+        const input = fieldValue("imageInput");
+        const output = fieldValue("imageProcessOutput");
+        if (!input || !output) throw new Error("请输入图像输入与输出路径");
+        const args = { input, output };
+        const numberFields = ["imageWidth", "imageHeight", "imageX", "imageY", "imageAngle", "imageBrightness", "imageContrast", "imageSaturation"];
+        const argNames = ["width", "height", "x", "y", "angle", "brightness", "contrast", "saturation"];
+        numberFields.forEach((id, index) => {
+          const value = fieldValue(id);
+          if (value) args[argNames[index]] = Number(value);
+        });
+        const format = fieldValue("imageFormat");
+        const text = fieldValue("imageWatermark");
+        const toolByAction = {
+          resize: "media_image_resize",
+          crop: "media_image_crop",
+          rotate: "media_image_rotate",
+          convert: "media_image_convert",
+          watermark: "media_image_watermark",
+          adjust: "media_image_adjust",
+        };
+        if (format) args.format = format;
+        if (text) args.text = text;
+        return callTool(toolByAction[action] || "media_image_resize", args);
+      }));
+      document.getElementById("videoGenerate")?.addEventListener("click", () => runAction("videoGenerate", () => {
+        const prompt = fieldValue("videoPrompt");
+        if (!prompt) throw new Error("请输入视频提示词");
+        const args = { prompt };
+        const imagePath = fieldValue("videoSourceImage");
+        const output = fieldValue("videoGenOutput");
+        if (imagePath) args.imagePath = imagePath;
+        if (output) args.output = output;
+        return callTool("video_generate", args);
+      }));
+      document.getElementById("videoProcess")?.addEventListener("click", () => runAction("videoProcess", () => {
+        const input = fieldValue("videoInput");
+        const output = fieldValue("videoOutput");
+        if (!input || !output) throw new Error("请输入视频输入与输出路径");
+        return callTool("video", { action: fieldValue("videoAction") || "trim", input, output });
+      }));
+      document.getElementById("videoAnalyze")?.addEventListener("click", () => runAction("videoAnalyze", () => {
+        const inputPath = fieldValue("videoInput");
+        if (!inputPath) throw new Error("请输入视频路径");
+        return callTool("video_analysis", { inputPath });
+      }));
+      document.getElementById("mediaInfo")?.addEventListener("click", () => runAction("mediaInfo", () => {
+        const filePath = fieldValue("videoInput") || fieldValue("imageInput");
+        if (!filePath) throw new Error("请输入媒体文件路径");
+        return callTool("media_info", { filePath });
+      }));
+      document.getElementById("musicGenerate")?.addEventListener("click", () => runAction("musicGenerate", () => {
+        const prompt = fieldValue("musicPrompt");
+        if (!prompt) throw new Error("请输入音乐提示词");
+        const args = { prompt };
+        const output = fieldValue("musicOutput");
+        if (output) args.output = output;
+        return callTool("music_generate", args);
+      }));
+      document.getElementById("qrGenerate")?.addEventListener("click", () => runAction("qrGenerate", () => {
+        const content = fieldValue("qrContent");
+        const output = fieldValue("qrOutput");
+        if (!content || !output) throw new Error("二维码内容与输出路径必填");
+        return callTool("media_qr_generate", { content, output });
+      }));
+      document.getElementById("callTool")?.addEventListener("click", () => runAction("callTool", () => {
+        const name = fieldValue("toolName");
+        if (!name) throw new Error("请输入工具名");
+        const raw = fieldValue("toolArgs") || "{}";
+        let parsed;
+        try { parsed = JSON.parse(raw); } catch (error) { throw new Error(`参数 JSON 非法: ${error instanceof Error ? error.message : String(error)}`); }
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("参数必须是 JSON 对象");
+        return callTool(name, parsed);
+      }));
+      document.getElementById("discover")?.addEventListener("click", () => runAction("discover", () => requestHost("listTools")));
+      requestHost("listTools").then(() => {}).catch(() => {});
     </script>
   </body>
 </html>

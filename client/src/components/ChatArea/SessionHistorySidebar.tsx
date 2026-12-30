@@ -150,6 +150,9 @@ function SessionHistorySidebar({
 
   // 从 rootStore 获取模块上下文 + Hub 记录
   const rootSessions = useRootStore((s) => s.sessions);
+  const currentTempSessionId = useRootStore(
+    (s) => s.currentTempSession?.id ?? null,
+  );
   const moduleContext = useRootStore((s) => s.moduleContext);
   const contextReady = useRootStore((s) => s._contextReady);
   /** §4.3-9（2026-09-20）：工作区（项目）名 —— 会话列表按 workspaceId 分组时作为组标题 */
@@ -635,6 +638,10 @@ function SessionHistorySidebar({
       filterTab === "archived" ? archivedSessions : sessions;
     let result = sourceSessions.filter(
       (s) =>
+        // #2722：临时对话不入历史/空会话分组/侧栏计数（防御历史残留记录）
+        s.id !== currentTempSessionId &&
+        (s as unknown as { metadata?: { temporary?: boolean } }).metadata
+          ?.temporary !== true &&
         isSessionVisibleInFilter(s, filterTab) &&
         (projectScope
           ? sessionBelongsToProject(s, effectiveProjectId as string)
@@ -664,6 +671,7 @@ function SessionHistorySidebar({
     debouncedQuery,
     contentHitSessionIds,
     rootSessions,
+    currentTempSessionId,
     effectiveModuleType,
     effectiveProjectId,
   ]);

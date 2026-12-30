@@ -8,6 +8,7 @@
  */
 import { useEffect } from "react";
 import { insertComposerText } from "@/lib/composerBridge";
+import { matchesAccelerator, parseAccelerator } from "@/lib/extensionHotkeys";
 import { useToastStore } from "@/stores/toastStore";
 
 interface ExtensionNotificationDetail {
@@ -58,21 +59,49 @@ export function useExtensionHostEvents(): void {
       insertComposerText(text);
     };
 
+    const registeredHotkeys = new Map<
+      string,
+      { extensionId: string; accelerator: string }
+    >();
     const onHotkey = (event: Event): void => {
-      window.dispatchEvent(
-        new CustomEvent("liri:extension-hotkey-trigger", {
-          detail: (event as CustomEvent).detail,
-        }),
-      );
+      const detail = (
+        event as CustomEvent<{ extensionId?: unknown; accelerator?: unknown }>
+      ).detail;
+      const accelerator =
+        typeof detail?.accelerator === "string"
+          ? detail.accelerator.trim()
+          : "";
+      const extensionId =
+        typeof detail?.extensionId === "string"
+          ? detail.extensionId.trim()
+          : "";
+      if (!accelerator || !extensionId || !parseAccelerator(accelerator)) {
+        return;
+      }
+      registeredHotkeys.set(accelerator, { extensionId, accelerator });
+    };
+    const onKeyDown = (event: KeyboardEvent): void => {
+      for (const hotkey of registeredHotkeys.values()) {
+        if (!matchesAccelerator(event, hotkey.accelerator)) continue;
+        event.preventDefault();
+        window.dispatchEvent(
+          new CustomEvent("liri:extension-hotkey-trigger", {
+            detail: hotkey,
+          }),
+        );
+        return;
+      }
     };
 
     window.addEventListener("liri:extension-notification", onNotification);
     window.addEventListener("liri:extension-composer-context", onContext);
     window.addEventListener("liri:extension-hotkey", onHotkey);
+    window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("liri:extension-notification", onNotification);
       window.removeEventListener("liri:extension-composer-context", onContext);
       window.removeEventListener("liri:extension-hotkey", onHotkey);
+      window.removeEventListener("keydown", onKeyDown);
     };
   }, []);
 }

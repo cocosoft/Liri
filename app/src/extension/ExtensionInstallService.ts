@@ -196,6 +196,18 @@ export class ExtensionInstallService {
   async inspectSource(source: string): Promise<ExtensionSourceInspection> {
     try {
       const parsed = parsePackSource(source);
+      if (
+        parsed.kind === 'github' &&
+        process.env['LIRI_ALLOW_GITHUB_PACKS'] !== '1' &&
+        process.env['LIRI_ALLOW_GITHUB_PACKS'] !== 'true'
+      ) {
+        return {
+          ok: false,
+          errors: [
+            'github pack source disabled (set LIRI_ALLOW_GITHUB_PACKS=1 in development)',
+          ],
+        };
+      }
       const files =
         parsed.kind === 'local'
           ? readPackDirectory(parsed.path)
@@ -239,6 +251,26 @@ export class ExtensionInstallService {
   async installFromSource(
     source: string
   ): Promise<{ ok: boolean; id?: string; errors?: string[] }> {
+    try {
+      const parsed = parsePackSource(source);
+      if (
+        parsed.kind === 'github' &&
+        process.env['LIRI_ALLOW_GITHUB_PACKS'] !== '1' &&
+        process.env['LIRI_ALLOW_GITHUB_PACKS'] !== 'true'
+      ) {
+        return {
+          ok: false,
+          errors: [
+            'github pack source disabled (set LIRI_ALLOW_GITHUB_PACKS=1 in development)',
+          ],
+        };
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        errors: [error instanceof Error ? error.message : String(error)],
+      };
+    }
     return this.marketplace.installPackFromSource(source, {
       requireSignature: this.options.requireSignature ?? true,
       fetchGithubPack: (githubSource) => fetchGithubPackWithGit(githubSource),

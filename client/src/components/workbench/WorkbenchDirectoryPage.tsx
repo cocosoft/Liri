@@ -196,6 +196,15 @@ export default function WorkbenchDirectoryPage() {
           detail: { extensions: info.extensions },
         }),
       );
+      const diagnosticsResponse = await fetch("/v1/extensions/diagnostics");
+      if (diagnosticsResponse.ok) {
+        const diagnosticsData = (await diagnosticsResponse.json()) as {
+          diagnostics?: ExtensionDiagnosticsSnapshot;
+        };
+        if (diagnosticsData.diagnostics) {
+          setExtensionDiagnostics(diagnosticsData.diagnostics);
+        }
+      }
     } catch (err) {
       logger.warn("扩展列表刷新失败", { error: String(err) });
     }

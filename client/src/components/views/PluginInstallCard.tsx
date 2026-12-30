@@ -12,9 +12,9 @@ interface PluginInstallCardProps {
   onInstall: () => void;
 }
 
-/** 渠道→CLI 备用安装命令映射 */
+/** 渠道→CLI 备用安装命令映射（issue #2169：与文档/自动安装器一致） */
 function getCliCommands(pluginNames: string[]): string[] {
-  return pluginNames.map((name) => `npm install ${name}`);
+  return pluginNames.map((name) => `npx -y ${name}@latest install`);
 }
 
 function PluginInstallCard({

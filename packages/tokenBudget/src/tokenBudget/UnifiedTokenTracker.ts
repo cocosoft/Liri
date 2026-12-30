@@ -301,6 +301,9 @@ export class UnifiedTokenTracker {
         thresholds,
         messageCount: messages.length,
         antiFlapping: this.shouldSkipDueToAntiFlapping(),
+        ...(this.requestOverheadTokens > 0
+          ? { inputOverheadTokens: this.requestOverheadTokens }
+          : {}),
       });
       const tokens = verdict.calibratedTotal;
       const ratio = verdict.ratio;
@@ -318,6 +321,9 @@ export class UnifiedTokenTracker {
         uncalibratedTotal: estimatedTotal,
         calibratedTotal: tokens,
         estimateLowerBound: tailEstimate.capped,
+        ...(this.requestOverheadTokens > 0
+          ? { inputOverheadTokens: this.requestOverheadTokens }
+          : {}),
         contextLimit: limit,
         model,
         calibrationFactor: Math.round(this.calibration.factor * 100) / 100,
@@ -341,6 +347,9 @@ export class UnifiedTokenTracker {
         maxTokens: limit,
         ratio,
         reason,
+        ...(this.requestOverheadTokens > 0
+          ? { inputOverheadTokens: this.requestOverheadTokens }
+          : {}),
       };
     } catch (err) {
       handleError(err, {

@@ -81,6 +81,10 @@ import {
 import { handleGetModelDiagnostics } from './api/modelDiagnosticsHandlers.js';
 import { handleBulkModelOperations } from './api/modelBulkHandlers.js';
 import {
+  handleExportModelConfig,
+  handleImportModelConfig,
+} from './api/modelConfigTransferHandlers.js';
+import {
   handleListAppConfigs,
   handleGetAppConfig,
   handleSetAppConfig,
@@ -307,6 +311,17 @@ const ROUTES: RouteEntry[] = [
     method: 'POST',
     pattern: /^\/v1\/models\/bulk$/,
     handler: handleBulkModelOperations,
+  },
+  // #527：模型管理配置导出/导入（不含凭据）
+  {
+    method: 'GET',
+    pattern: /^\/v1\/models\/config\/export$/,
+    handler: handleExportModelConfig,
+  },
+  {
+    method: 'POST',
+    pattern: /^\/v1\/models\/config\/import$/,
+    handler: handleImportModelConfig,
   },
 
   // App Model Configs

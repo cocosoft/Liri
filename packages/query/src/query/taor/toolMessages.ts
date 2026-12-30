@@ -60,8 +60,9 @@ export function buildTaorToolMessage(
   // P1-C（2026-12-06）：首行状态标记 —— 模型据此区分"事实结果/空输出/失败"，
   // 不再把「检索无匹配」「成功但无输出」当作失败重试。
   const meta = r?.metadata ?? {};
+  const isAborted = r?.failureKind === 'aborted';
   const marker = resolveToolResultStatusMarker({
-    isError: !r || !!r.error,
+    isError: isAborted ? false : !r || !!r.error,
     ...(r?.failureKind ? { failureKind: r.failureKind } : {}),
     isEmpty: !!r && !r.error && (r.result === null || r.result === undefined),
     noMatch: meta['searchNoMatch'] === true || meta['listingNoMatch'] === true,
@@ -89,13 +90,20 @@ export function buildTaorToolMessage(
       ...(r?.metadata ?? {}),
       // T-11 Phase B1：持久化图片引用（不塞 TOOL_RESULT.value）
       ...(images ? { toolResultImages: images } : {}),
-      ...(r?.error
+      // #2709：aborted 是外部中止，不是工具错误；不写 isError:true，单独标记 aborted
+      ...(r?.failureKind === 'aborted'
         ? {
-            isError: true as const,
-            error: String(r.error),
-            ...(r.failureKind ? { failureKind: r.failureKind } : {}),
+            aborted: true as const,
+            failureKind: 'aborted',
+            ...(r?.error ? { error: String(r.error) } : {}),
           }
-        : {}),
+        : r?.error
+          ? {
+              isError: true as const,
+              error: String(r.error),
+              ...(r.failureKind ? { failureKind: r.failureKind } : {}),
+            }
+          : {}),
     },
   };
 }

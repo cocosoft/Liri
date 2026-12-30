@@ -251,7 +251,9 @@ describe("useAvatarSignal — 眼/耳/口真实信号", () => {
     await act(async () => {});
     expect(result.current.state).toBe("error");
     expect(result.current.signal.error).toBe("BACKEND_UNREACHABLE");
-    expect(JSON.stringify(result.current.signal)).not.toContain("SECRET_PROMPT");
+    expect(JSON.stringify(result.current.signal)).not.toContain(
+      "SECRET_PROMPT",
+    );
 
     await act(async () => {
       useChatStore.setState({ error: "plain failure", errorCode: null });
@@ -293,7 +295,9 @@ describe("useAvatarSignal — 眼/耳/口真实信号", () => {
       ...collectSources(resolve(__dirname, "..")),
       ...collectSources(resolve(__dirname, "../../components/avatar")),
     ];
-    const joined = sources.map((file) => readFileSync(file, "utf-8")).join("\n");
+    const joined = sources
+      .map((file) => readFileSync(file, "utf-8"))
+      .join("\n");
     expect(joined).not.toMatch(
       /getUserMedia|navigator\.mediaDevices|new AudioContext|new Audio\(|new WebSocket|new EventSource/,
     );

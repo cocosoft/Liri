@@ -116,9 +116,7 @@ export function selectHasPendingApproval(
 export function useAvatarSignal(sessionId?: string): AvatarSignalSnapshot {
   const storeSessionId = useSessionStore((s) => s.currentSession?.id);
   const activeSessionId = sessionId ?? storeSessionId;
-  const sessionStoreStatus = useSessionStore(
-    (s) => s.currentSession?.status,
-  );
+  const sessionStoreStatus = useSessionStore((s) => s.currentSession?.status);
 
   const streaming = useChatStore((s) =>
     selectIsSessionStreaming(s, activeSessionId),
@@ -144,7 +142,8 @@ export function useAvatarSignal(sessionId?: string): AvatarSignalSnapshot {
 
   const wait = useWaitState(activeSessionId, streaming, runtimeProbeNonce);
   const sessionStatus = wait.sessionStatus ?? sessionStoreStatus;
-  const paused = typeof sessionStatus === "string" && sessionStatus.trim() === "paused";
+  const paused =
+    typeof sessionStatus === "string" && sessionStatus.trim() === "paused";
 
   const signal = useMemo<AvatarSignal>(
     () => ({

@@ -71,10 +71,7 @@ export function deriveAvatarState(signal: AvatarSignal = {}): AvatarState {
 
   if (input.connected === false) return "offline";
   if (hasError(input.error) || status === "error") return "error";
-  if (
-    input.pendingApproval === true ||
-    status === "requires_action"
-  ) {
+  if (input.pendingApproval === true || status === "requires_action") {
     return "awaiting_approval";
   }
   if (input.waitingExternal === true) return "waiting_external";
@@ -82,11 +79,7 @@ export function deriveAvatarState(signal: AvatarSignal = {}): AvatarState {
   if (input.voiceListening === true) return "listening";
   if (status === "paused") return "paused";
   if (input.toolRunning === true) return "tool_running";
-  if (
-    input.streaming === true ||
-    status === "running" ||
-    status === "active"
-  ) {
+  if (input.streaming === true || status === "running" || status === "active") {
     return "thinking";
   }
   return "idle";

@@ -43,6 +43,8 @@ const logger = getLogger('http:auth');
 
 const MAX_AUTH_USERNAME_LENGTH = 100;
 const MAX_AUTH_PASSWORD_LENGTH = 1024;
+/** #2440：注册/租户建号密码最小长度基线 */
+const MIN_AUTH_PASSWORD_LENGTH = 8;
 
 /** 稳定用户 ID：由持久化 createdAt + 用户名摘要确定，跨登录/注册/me 一致 */
 export function stableAuthUserId(username: string, createdAt: number): string {
@@ -409,6 +411,13 @@ export async function handleAuthRegister(
       return;
     }
     const { payload, username, password } = parsed;
+    if (password.length < MIN_AUTH_PASSWORD_LENGTH) {
+      writeBadRequest(
+        res,
+        `password must be at least ${MIN_AUTH_PASSWORD_LENGTH} characters`
+      );
+      return;
+    }
 
     const tenantDecision = decideRegistrationTenant(payload['tenantId']);
     if (!tenantDecision.ok) {
@@ -754,6 +763,14 @@ export async function handleCreateTenantUser(
       json(res, 400, {
         error: {
           message: `password must be at most ${MAX_AUTH_PASSWORD_LENGTH} characters`,
+        },
+      });
+      return;
+    }
+    if (password.length < MIN_AUTH_PASSWORD_LENGTH) {
+      json(res, 400, {
+        error: {
+          message: `password must be at least ${MIN_AUTH_PASSWORD_LENGTH} characters`,
         },
       });
       return;

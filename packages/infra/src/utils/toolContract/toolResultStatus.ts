@@ -23,11 +23,13 @@ export type ToolResultStatusMarker =
   // 2026-12-08：检查/测试类命令的非零退出是**有效结果**（tsc 报错 / 测试失败），
   // 不是工具故障；用独立标记避免模型读成 [FAILED] 后重试（真机 session_mxene16…）。
   | '[EXIT_NONZERO]'
+  // #2709：外部取消/级联中止不是工具故障，使用中性标记避免模型误判重试
+  | '[ABORTED]'
   | `[FAILED:${string}]`;
 
 /** 已带标记的正文（含历史去重结果）不再重复加前缀（幂等） */
 const EXISTING_MARKER_RE =
-  /^\[(?:OK|EMPTY|NO_MATCH|NOT_FOUND|EXIT_NONZERO|FAILED:[A-Za-z0-9_]+|未重复执行)\]/;
+  /^\[(?:OK|EMPTY|NO_MATCH|NOT_FOUND|EXIT_NONZERO|ABORTED|FAILED:[A-Za-z0-9_]+|未重复执行)\]/;
 
 /**
  * 解析状态标记（优先级：失败 > 目标不存在 > 无匹配 > 空输出 > 正常）。
@@ -45,6 +47,8 @@ export function resolveToolResultStatusMarker(input: {
   noMatch?: boolean;
   notFound?: boolean;
 }): ToolResultStatusMarker {
+  // #2709：aborted / 级联中止优先归为中性状态，不因 error 字段存在写成 [FAILED:aborted]
+  if (input.failureKind === 'aborted') return '[ABORTED]';
   if (input.isError) {
     // 非零退出但命令本身执行成功（测试未通过 / 类型检查有错）⇒ 事实结果标记，
     // 不写 [FAILED]，避免模型把它当工具故障而重试。

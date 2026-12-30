@@ -161,9 +161,9 @@ export class CapabilityPackRegistry {
 
   /** profile 默认选择（声明性；不触发加载） */
   listProfileDefaultPacks(profile: ToolPackProfile): string[] {
-    return getProfileDefaultPackIds(profile, [...this.manifests.values()]).filter(
-      (id) => this.isFlagAllowed(id)
-    );
+    return getProfileDefaultPackIds(profile, [
+      ...this.manifests.values(),
+    ]).filter((id) => this.isFlagAllowed(id));
   }
 
   install(id: string): void {

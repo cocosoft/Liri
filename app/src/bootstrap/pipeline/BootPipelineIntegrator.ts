@@ -131,9 +131,8 @@ export async function registerCoreApiAppDeps(): Promise<void> {
     resourceGovernorSnapshot: createResourceGovernorSnapshotFacade(),
     moduleEnablementSnapshot: createModuleEnablementSnapshotFacade(),
     workbenchExtensions: async () => {
-      const { workbenchExtensionHost } = await import(
-        '../../extension/WorkbenchExtensionHost'
-      );
+      const { workbenchExtensionHost } =
+        await import('../../extension/WorkbenchExtensionHost');
       return workbenchExtensionHost.list().map((record) => ({
         id: record.manifest.id,
         name: record.manifest.name,

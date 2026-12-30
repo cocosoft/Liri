@@ -4,9 +4,9 @@ import { TTSRegistry } from '@openliri/service/services/voice/services/ttsProvid
 
 describe('TTS 配置校验（#1944/#1946）', () => {
   it('非法 cache 配置抛 RangeError 且不生效', () => {
-    expect(() => TTSRegistry.configureCache({ maxEntries: Number.NaN })).toThrow(
-      RangeError
-    );
+    expect(() =>
+      TTSRegistry.configureCache({ maxEntries: Number.NaN })
+    ).toThrow(RangeError);
     expect(() => TTSRegistry.configureCache({ maxBytes: -1 })).toThrow(
       RangeError
     );
@@ -19,15 +19,15 @@ describe('TTS 配置校验（#1944/#1946）', () => {
   });
 
   it('非法 queue 配置抛 RangeError', () => {
-    expect(() =>
-      TTSRegistry.configureQueue({ concurrency: 0 })
-    ).toThrow(RangeError);
+    expect(() => TTSRegistry.configureQueue({ concurrency: 0 })).toThrow(
+      RangeError
+    );
     expect(() =>
       TTSRegistry.configureQueue({ concurrency: Number.NaN })
     ).toThrow(RangeError);
-    expect(() =>
-      TTSRegistry.configureQueue({ concurrency: 1.5 })
-    ).toThrow(RangeError);
+    expect(() => TTSRegistry.configureQueue({ concurrency: 1.5 })).toThrow(
+      RangeError
+    );
     expect(() =>
       TTSRegistry.configureQueue({ enabled: 'yes' as never })
     ).toThrow(RangeError);

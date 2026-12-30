@@ -1168,16 +1168,36 @@ export class CompactionOrchestrator {
       beforeTokens > 0 &&
       Math.abs(measuredBeforeWithOverhead - beforeTokens) / beforeTokens > 0.1
     ) {
-      logger.warn('compaction:token_estimate_mismatch', {
-        sessionId: ctx.sessionId,
-        decisionRawInputTokens: beforeTokens,
-        measuredRawInputTokens: measuredBeforeTokens,
-        inputOverheadTokens,
-        calibratedTotal: decision.calibratedTotal,
-        estimateLowerBound: decision.estimateLowerBound,
-        calibrationNote:
-          '两者同属 raw 口径；差异仅应来自尾部估算触达 1× 窗口（estimateLowerBound=true）或 overhead 未对齐',
-      });
+      // #2682：estimateLowerBound=true 时决策侧 raw 只是“尾部累计到 1× 窗口即停”的下界，
+      // 实测全量 > 下界属于该口径的正常区间，不再作为错误告警刷屏；实测值仍直接用于
+      // 压缩后减幅判定、超预算判定与 Tier3 升级判定。
+      if (
+        decision.estimateLowerBound &&
+        measuredBeforeWithOverhead >= beforeTokens
+      ) {
+        logger.info('compaction:token_estimate_lower_bound_range', {
+          sessionId: ctx.sessionId,
+          decisionRawInputTokens: beforeTokens,
+          measuredRawInputTokens: measuredBeforeTokens,
+          inputOverheadTokens,
+          calibratedTotal: decision.calibratedTotal,
+          estimateLowerBound: true,
+          measuredRatio: Number(
+            (measuredBeforeWithOverhead / beforeTokens).toFixed(2)
+          ),
+        });
+      } else {
+        logger.warn('compaction:token_estimate_mismatch', {
+          sessionId: ctx.sessionId,
+          decisionRawInputTokens: beforeTokens,
+          measuredRawInputTokens: measuredBeforeTokens,
+          inputOverheadTokens,
+          calibratedTotal: decision.calibratedTotal,
+          estimateLowerBound: decision.estimateLowerBound,
+          calibrationNote:
+            '非下界场景决策 raw 与全量实测应同口径；差异 >10% 视为估值偏差，按实测值继续压缩/判定',
+        });
+      }
     }
     // 压缩后仍超窗 ⇒ 必须可见（旧实现只写 applied:true，会话继续以 1.5× 窗口运行）
     if (

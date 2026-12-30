@@ -25,7 +25,9 @@ describe('第 4 轮小修复回归', () => {
       label: 'status',
       description: 'status',
     });
-    expect(completer.complete('GIT st').map((i) => i.value)).toEqual(['status']);
+    expect(completer.complete('GIT st').map((i) => i.value)).toEqual([
+      'status',
+    ]);
     expect(completer.getSubcommands('GIT').map((i) => i.value)).toEqual([
       'status',
     ]);

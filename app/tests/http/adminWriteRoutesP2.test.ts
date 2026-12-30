@@ -17,9 +17,9 @@ describe('P2 管理面写路由门禁', () => {
       );
       expect(isAdminWriteRoute(method, '/v1/config/features')).toBe(true);
     }
-    expect(isAdminWriteRoute('PUT', '/v1/config/system.dataDirectory/extra')).toBe(
-      true
-    );
+    expect(
+      isAdminWriteRoute('PUT', '/v1/config/system.dataDirectory/extra')
+    ).toBe(true);
     expect(requiresAdminApi('GET', '/v1/config/system.dataDirectory')).toBe(
       false
     );

@@ -149,11 +149,7 @@ export class CommandPrompt {
       } else if (r.data !== undefined) {
         console.log(JSON.stringify(r.data, null, 2));
       } else {
-        console.log(
-          textOf(r.message) ??
-            textOf(r.value) ??
-            '（命令无输出）'
-        );
+        console.log(textOf(r.message) ?? textOf(r.value) ?? '（命令无输出）');
       }
     } catch (error) {
       logger.error('命令执行错误', error);

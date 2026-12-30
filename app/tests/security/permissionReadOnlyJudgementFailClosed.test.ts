@@ -76,7 +76,11 @@ describe('#2507 ReadOnlyValidator 用参数级 git 判据', () => {
   });
 
   it('只读 git 仍放行（不误伤）', () => {
-    for (const command of ['git status', 'git log --oneline -3', 'git diff HEAD']) {
+    for (const command of [
+      'git status',
+      'git log --oneline -3',
+      'git diff HEAD',
+    ]) {
       expect(validator.validate(command).behavior, command).toBe('allow');
     }
   });
@@ -111,7 +115,9 @@ describe('#2561 ModeValidator restricted 不再按基命令放行', () => {
 
   it('readOnly 模式：git 写形态 deny、env 不再放行', () => {
     const readOnly = new ModeValidator({ currentMode: 'readOnly' });
-    expect(readOnly.validateCommand('git branch -D main').behavior).toBe('deny');
+    expect(readOnly.validateCommand('git branch -D main').behavior).toBe(
+      'deny'
+    );
     expect(readOnly.validateCommand('env rm -rf /').behavior).toBe('deny');
     expect(readOnly.validateCommand('node -e "x"').behavior).toBe('deny');
     expect(readOnly.validateCommand('git status').behavior).toBe('allow');

@@ -6,10 +6,7 @@
  */
 
 import { feature as buildFeature } from 'bun:bundle';
-import type {
-  CapabilityPackLoader,
-  CapabilityPackManifest,
-} from './types';
+import type { CapabilityPackLoader, CapabilityPackManifest } from './types';
 import { tryLoadOfficeMcpTools } from './officeMcpBridge';
 
 export const OFFICE_DOC_PACK: CapabilityPackManifest = {

@@ -125,7 +125,9 @@ export class WorkbenchExtensionHost {
     const validated = validateWorkbenchExtensionManifest(raw);
     if (!validated.ok || !validated.manifest) {
       const id =
-        raw && typeof raw === 'object' && typeof (raw as { id?: unknown }).id === 'string'
+        raw &&
+        typeof raw === 'object' &&
+        typeof (raw as { id?: unknown }).id === 'string'
           ? (raw as { id: string }).id
           : '<unknown>';
       this.auditEvent('reject', id, validated.errors.join('; '));
@@ -155,13 +157,18 @@ export class WorkbenchExtensionHost {
   /**
    * 更新已安装扩展：能力/权限声明变更必须重新批准（清空 grants）。
    */
-  async update(
-    raw: unknown
-  ): Promise<{ ok: boolean; id?: string; errors?: string[]; reapprovalRequired?: boolean }> {
+  async update(raw: unknown): Promise<{
+    ok: boolean;
+    id?: string;
+    errors?: string[];
+    reapprovalRequired?: boolean;
+  }> {
     const validated = validateWorkbenchExtensionManifest(raw);
     if (!validated.ok || !validated.manifest) {
       const id =
-        raw && typeof raw === 'object' && typeof (raw as { id?: unknown }).id === 'string'
+        raw &&
+        typeof raw === 'object' &&
+        typeof (raw as { id?: unknown }).id === 'string'
           ? (raw as { id: string }).id
           : '<unknown>';
       this.auditEvent('reject', id, validated.errors.join('; '));
@@ -200,9 +207,17 @@ export class WorkbenchExtensionHost {
       grants: changed ? new Set() : existing.grants,
       installedAt: existing.installedAt,
     });
-    this.auditEvent('update', manifest.id, `v${existing.manifest.version} -> v${manifest.version}`);
+    this.auditEvent(
+      'update',
+      manifest.id,
+      `v${existing.manifest.version} -> v${manifest.version}`
+    );
     if (changed) {
-      this.auditEvent('reapprove', manifest.id, 'capability/permission set changed');
+      this.auditEvent(
+        'reapprove',
+        manifest.id,
+        'capability/permission set changed'
+      );
     }
     return {
       ok: true,
@@ -219,7 +234,8 @@ export class WorkbenchExtensionHost {
     grants: readonly string[]
   ): { ok: boolean; errors?: string[] } {
     const record = this.records.get(id);
-    if (!record) return { ok: false, errors: [`extension not installed: ${id}`] };
+    if (!record)
+      return { ok: false, errors: [`extension not installed: ${id}`] };
     const declared = this.declaredGrants(record.manifest);
     const invalid = grants.filter((g) => !declared.has(g));
     if (invalid.length > 0) {
@@ -242,7 +258,8 @@ export class WorkbenchExtensionHost {
 
   enable(id: string): { ok: boolean; errors?: string[] } {
     const record = this.records.get(id);
-    if (!record) return { ok: false, errors: [`extension not installed: ${id}`] };
+    if (!record)
+      return { ok: false, errors: [`extension not installed: ${id}`] };
     if (record.state === 'loaded' || record.state === 'enabled') {
       return { ok: true };
     }
@@ -259,7 +276,8 @@ export class WorkbenchExtensionHost {
 
   async load(id: string): Promise<{ ok: boolean; errors?: string[] }> {
     const record = this.records.get(id);
-    if (!record) return { ok: false, errors: [`extension not installed: ${id}`] };
+    if (!record)
+      return { ok: false, errors: [`extension not installed: ${id}`] };
     if (record.state === 'loaded') return { ok: true };
     if (record.state !== 'enabled') {
       return { ok: false, errors: [`extension not enabled: ${id}`] };

@@ -35,9 +35,7 @@ describe('技能元数据一致性（T5）', () => {
       for (const limit of limits) {
         expect(limit).not.toContain('实际工具调用仍遵循 allowedTools');
       }
-      expect(limits).toContain(
-        'allowedTools 为使用建议，不是执行期强制白名单'
-      );
+      expect(limits).toContain('allowedTools 为使用建议，不是执行期强制白名单');
     }
   });
 
@@ -56,7 +54,11 @@ describe('技能元数据一致性（T5）', () => {
       ])
     );
     expect(render?.allowedTools).toEqual(
-      expect.arrayContaining(['doc_inspect', 'document_render', 'image_analysis'])
+      expect.arrayContaining([
+        'doc_inspect',
+        'document_render',
+        'image_analysis',
+      ])
     );
     expect(edit?.allowedTools).toEqual(
       expect.arrayContaining(['office:edit', 'file_read', 'write_project_file'])

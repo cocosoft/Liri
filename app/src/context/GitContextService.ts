@@ -75,7 +75,9 @@ export class GitContextService {
    * 检查是否为Git仓库
    */
   async isGitRepository(): Promise<boolean> {
-    return (await this.runGit(['rev-parse', '--is-inside-work-tree'])) === 'true';
+    return (
+      (await this.runGit(['rev-parse', '--is-inside-work-tree'])) === 'true'
+    );
   }
 
   /**
@@ -173,9 +175,7 @@ export class GitContextService {
 
     // 截断过长的状态（失败 null 不映射为 clean）
     const statusText =
-      status === null
-        ? '(unknown: git status failed)'
-        : status || '(clean)';
+      status === null ? '(unknown: git status failed)' : status || '(clean)';
     const truncatedStatus =
       statusText.length > MAX_STATUS_CHARS
         ? statusText.substring(0, MAX_STATUS_CHARS) +

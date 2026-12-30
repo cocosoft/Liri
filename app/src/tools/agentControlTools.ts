@@ -74,6 +74,8 @@ export interface AgentControlRunRow {
   depth?: number;
   /** 归属会话（跨会话控制校验；旧记录缺省时保持兼容放行） */
   sessionId?: string;
+  /** issue #2027：role-store 原始角色键（agentType=custom 时恢复真实角色） */
+  roleAgentId?: string;
 }
 
 export interface AgentControlDeps {
@@ -781,10 +783,13 @@ export function createAgentControlTools(
       const rawType =
         typeof row.agentType === 'string' ? row.agentType.trim() : '';
       const loweredType = rawType.toLowerCase();
+      const storedRole =
+        typeof row.roleAgentId === 'string' ? row.roleAgentId.trim() : '';
       const resumeType =
-        rawType && loweredType !== 'fork' && loweredType !== 'custom'
+        storedRole ||
+        (rawType && loweredType !== 'fork' && loweredType !== 'custom'
           ? rawType
-          : undefined;
+          : undefined);
       // issue #2606：AgentTool 校验 description.length <= 100，历史 name 过长时
       // 拼接后的描述会超限导致续跑必然校验失败 ⇒ 按 100 字符预算截断。
       const rawDescription = `resume ${row.name ?? agentId}`;

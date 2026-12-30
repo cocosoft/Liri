@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { sessionService } from "../../services/sessionService";
+import { sseService } from "../../services/sseService";
 import { handleClientError } from "../../utils/handleError";
 import { toastError } from "../../stores/toastStore";
 
@@ -50,8 +51,17 @@ export default function QueuedInputsBar({ sessionId }: QueuedInputsBarProps) {
   useEffect(() => {
     void refresh();
     if (!sessionId) return;
+    // issue #1983：队列写入广播 SSE 后立即刷新，5s 轮询仅作兜底
+    const onQueueUpdated = (data: unknown): void => {
+      const sid = (data as { sessionId?: string } | undefined)?.sessionId;
+      if (!sid || sid === sessionId) void refresh();
+    };
+    sseService.on("session:input_queue_updated", onQueueUpdated);
     const timer = window.setInterval(() => void refresh(), 5000);
-    return () => window.clearInterval(timer);
+    return () => {
+      sseService.off("session:input_queue_updated", onQueueUpdated);
+      window.clearInterval(timer);
+    };
   }, [sessionId, refresh]);
 
   const handleCancel = async (inputId: string) => {

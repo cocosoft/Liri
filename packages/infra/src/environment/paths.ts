@@ -1190,6 +1190,25 @@ export function isPathWithin(parent: string, child: string): boolean {
 }
 
 /**
+ * 解析"根内真实路径"（#2546）。
+ *
+ * 上下文加载器（`WorkspaceScanner` / `ProjectFileReader` / `UserContextService`）
+ * 直接 `statSync` / `readFileSync` 时，工作区内一个指向根外的符号链接 / junction
+ * 就能把外部文件内容读进提示词。这里统一做 realpath 规范化 + 包含校验（单一入口）。
+ *
+ * @returns 目标真实路径；不存在 / 越出 `rootDir` ⇒ `null`（fail-closed，调用方跳过）
+ */
+export function resolveContainedRealPath(
+  rootDir: string,
+  targetPath: string
+): string | null {
+  if (!rootDir || !targetPath) return null;
+  const real = canonicalizeWorkspacePath(targetPath);
+  if (!existsSync(real)) return null;
+  return isPathWithin(rootDir, real) ? real : null;
+}
+
+/**
  * 路径遍历检测 — 禁止 ../ 或 ..\ 模式
  * 覆盖：原始字符串、URL 编码 (%2e)、双编码 (%252e)
  * 对标 BA_REF/cc_code backend/utils/path.ts:133-135

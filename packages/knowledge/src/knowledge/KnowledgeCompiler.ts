@@ -15,7 +15,7 @@
  */
 import { readdir, readFile, mkdir, stat } from 'fs/promises';
 import { join, dirname, basename, resolve } from 'path';
-import { existsSync, type Stats } from 'fs';
+import { existsSync, rmSync, type Stats } from 'fs';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
 import { LRUCache } from '@openliri/infra/utils/cache';
@@ -72,6 +72,7 @@ import type { LintRatchetSnapshot } from './compilePolicy';
 import { withCompileLock } from './compileLock';
 import { orchestrateAutoGraphExtract } from './compileGraphOrchestrator';
 import { runPostCompileLintGate } from './compileLintGate';
+import type { CompileLintGateOutcome } from './compileLintGate';
 import {
   readCompileState,
   saveCompileState,
@@ -172,6 +173,10 @@ export interface CompileResult {
   compiledRaws: string[];
   /** 编译轮次版本（K5.3，血缘/快照绑定） */
   version?: number;
+  /** #2648：lint 棘轮门禁结果（含阻断标记与新增错误 Top 页面/规则） */
+  lintGate?: CompileLintGateOutcome;
+  /** #2648：lint 棘轮超限 ⇒ 本次发布被阻断（index.md 已回滚、不广播知识变更） */
+  publishBlocked?: boolean;
   /** 编译质量信息（v1.5 新增） */
   quality?: {
     /** 0-100，基于 lint 问题数计算 */
@@ -410,14 +415,49 @@ export class KnowledgeCompiler {
         errors: result.errors.length,
       });
 
-      // 持久化编译状态快照
+      // #2648：先更新 index.md 再跑 lint（新页面被索引引用，不会误报孤儿），
+      // 棘轮超限时回滚 index.md 并阻断本次发布（不写 compile log / 不广播知识变更 / 不推进状态快照）。
+      let lintOutcome: CompileLintGateOutcome | undefined;
+      if (result.pagesCreated > 0) {
+        const indexFilePath = join(this.knowledgeRoot, 'index.md');
+        const indexBackup = existsSync(indexFilePath)
+          ? await readFile(indexFilePath, 'utf-8')
+          : null;
+        await this.indexManager.updateIndexMd();
+        lintOutcome = await this.runPostCompileLint(options, result, newState);
+        if (lintOutcome?.blocked) {
+          try {
+            if (indexBackup === null) {
+              rmSync(indexFilePath, { force: true });
+            } else {
+              await writeFileAtomic(indexFilePath, indexBackup);
+            }
+          } catch (rollbackErr) {
+            logger.error('lint 棘轮超限后回滚 index.md 失败', {
+              error:
+                rollbackErr instanceof Error
+                  ? rollbackErr.message
+                  : String(rollbackErr),
+            });
+          }
+          result.lintGate = lintOutcome;
+          result.publishBlocked = true;
+          logger.warn('lint 棘轮超限 ⇒ 已阻断本次编译发布', {
+            errors: lintOutcome.errors,
+            baseline: lintOutcome.baseline,
+            topErrorPages: lintOutcome.delta.topErrorPages,
+            topErrorRules: lintOutcome.delta.topErrorRules,
+          });
+          return result;
+        }
+      }
+      if (lintOutcome) result.lintGate = lintOutcome;
+
+      // 持久化编译状态快照（棘轮阻断时保留旧快照，下一轮重试/修复后再发布）
       await saveCompileState(newState);
 
-      // many-to-many: 全部编译完成后更新索引
+      // many-to-many: 全部编译完成后发布索引更新（index.md 已在 lint 前更新）
       await this.publishCompileIndexUpdate(result);
-
-      // 编译后自动运行 lint 检查
-      await this.runPostCompileLint(options, result, newState);
 
       // LLM 图谱自动提取（编译后）
       // 触发条件：本次有新编译页面（增量提取新页面），或全部跳过但 knowledge
@@ -649,7 +689,7 @@ export class KnowledgeCompiler {
     result: CompileResult
   ): Promise<void> {
     if (result.pagesCreated === 0) return;
-    await this.indexManager.updateIndexMd();
+    // #2648：index.md 已在 lint 门禁前更新（阻断发布时会回滚），此处只做日志与广播
     await this.indexManager.appendLog({
       timestamp: Date.now(),
       action: 'compile',
@@ -672,8 +712,8 @@ export class KnowledgeCompiler {
     options: CompileOptions,
     result: CompileResult,
     newState: CompileState
-  ): Promise<void> {
-    await runPostCompileLintGate(
+  ): Promise<CompileLintGateOutcome | undefined> {
+    return await runPostCompileLintGate(
       this.knowledgeRoot,
       this.indexManager,
       options,

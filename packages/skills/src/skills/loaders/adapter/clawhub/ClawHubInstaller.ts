@@ -25,6 +25,7 @@
  */
 
 import { join, dirname } from 'path';
+import { resolveUserSkillsDir } from '@openliri/infra/environment';
 import {
   existsSync,
   mkdirSync,

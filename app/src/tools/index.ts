@@ -296,6 +296,7 @@ export type {
 // TG-5（2026-10-12）：熵阈值门禁（纯判定 + 阈值常量；只告警不阻断）
 export {
   recordToolInvocation,
+  getToolInvocationDiagnosticsSnapshot,
   recordToolSchemaEntropy,
   evaluateSchemaEntropyGate,
   getLastSchemaEntropyPercent,
@@ -305,6 +306,9 @@ export {
 } from './monitoring/ToolMetrics';
 export type {
   ToolInvocationMetric,
+  ToolInvocationStatus,
+  ToolMetricBucket,
+  ToolInvocationDiagnosticsSnapshot,
   ToolSchemaEntropyMetric,
   SchemaEntropyGateVerdict,
 } from './monitoring/ToolMetrics';

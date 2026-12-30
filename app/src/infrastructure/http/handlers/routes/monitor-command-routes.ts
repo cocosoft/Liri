@@ -42,6 +42,7 @@ import {
   handleMonitorSessionDetail,
   handleMonitorSessions,
   handleMonitorSummary,
+  handleToolMetrics,
   handleOTelMetrics,
   handleOrchestrationMetrics,
   handlePathGuardMetrics,
@@ -199,6 +200,15 @@ async function dispatchMonitorCoreRoutes(
   }
   if (method === 'GET' && url.startsWith('/v1/monitor/metrics')) {
     await handleMonitorMetrics(handlerCtx, req, res);
+    return true;
+  }
+  if (
+    method === 'GET' &&
+    (url === '/v1/monitor/tool-metrics' ||
+      url === '/v1/metrics/tools' ||
+      url === '/v1/diagnostics/tools')
+  ) {
+    await handleToolMetrics(handlerCtx, req, res);
     return true;
   }
   if (method === 'GET' && url.startsWith('/v1/monitor/alerts')) {

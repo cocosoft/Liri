@@ -19,6 +19,7 @@ import type {
 } from './MemoryCommands';
 import { getLogger } from '@openliri/infra/monitoring';
 import { handleError } from '@openliri/infra/error';
+import { writeFileAtomic } from '@openliri/infra/utils/atomicFileWrite';
 
 const logger = getLogger('memory:memdir:memoryIntegrationService');
 
@@ -561,11 +562,12 @@ export class MemoryIntegrationService {
     // 生成导出内容
     const exportContent = this.generateExportContent(filteredMemories);
 
-    // 写入文件（简化实现）
+    // #2333：实际原子写入目标文件，失败上抛
+    if (!filePath || typeof filePath !== 'string' || !filePath.trim()) {
+      throw new Error('exportMemoriesToFile: filePath is required');
+    }
+    await writeFileAtomic(filePath, exportContent);
     logger.info(`Exporting ${filteredMemories.length} memories to ${filePath}`);
-    logger.info('Export content preview:', {
-      content: exportContent.substring(0, 200),
-    });
   }
 
   /**

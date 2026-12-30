@@ -72,6 +72,8 @@ export async function handleListWorkflowRuns(
     for (const session of recent) {
       try {
         const { events } = await coreAPI.getSessionEvents(session.id, {
+          // #1901：长会话取尾部窗口，避免只返回最早事件导致最新 run 被截断
+          recent: true,
           types: [
             'assistant/workflow_run_start',
             'assistant/workflow_run_end',

@@ -1897,7 +1897,14 @@ export class MemoryManagerImpl
           );
         }
 
-        await fs.promises.cp(this.storeDir, backupPath, { recursive: true });
+        // #2267：备份排除写锁文件，避免恢复后旧锁 token 不匹配阻塞写锁
+        await fs.promises.cp(this.storeDir, backupPath, {
+          recursive: true,
+          filter: (src) => {
+            const name = src.split(/[\\/]/).pop() ?? '';
+            return !name.startsWith('.memory-write.lock');
+          },
+        });
       });
     } catch (error) {
       if (error instanceof AppError) {
@@ -1918,7 +1925,10 @@ export class MemoryManagerImpl
    */
   async restoreMemoryData(backupDir: string): Promise<void> {
     await withMemoryWriteLock(this.storeDir, async () => {
+      // #2265：切换目录前先落盘旧 pendingBatch，再清空 store 缓存/队列
+      await this.store.flushBatch();
       await restoreMemoryDirectorySafely(this.storeDir, backupDir);
+      this.store.resetForDirectorySwap();
       this.recentSummaryCache = null;
       await this.loadRelationGraph();
       getFrozenSnapshotService().unfreezeAll();

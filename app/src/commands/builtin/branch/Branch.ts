@@ -48,10 +48,16 @@ export class Branch implements CommandImplementation {
   async execute(args: string, context: CommandContext): Promise<CommandResult> {
     try {
       const params = this.parseArgs(args);
-      if (params.create) return await this.createBranch(params.branchName, context);
-      if (params.switch) return await this.switchBranch(params.branchName, context);
+      if (params.create)
+        return await this.createBranch(params.branchName, context);
+      if (params.switch)
+        return await this.switchBranch(params.branchName, context);
       if (params.delete) {
-        return await this.deleteBranch(params.branchName, context, params.force);
+        return await this.deleteBranch(
+          params.branchName,
+          context,
+          params.force
+        );
       }
       if (params.list) return await this.listBranches(context);
       return await this.listBranches(context);
@@ -116,11 +122,18 @@ export class Branch implements CommandImplementation {
     return params;
   }
 
-  private async createBranch(branchName: string, context: any): Promise<CommandResult> {
+  private async createBranch(
+    branchName: string,
+    context: any
+  ): Promise<CommandResult> {
     const invalid = validateBranchName(branchName);
     if (invalid) return { success: false, error: invalid };
     try {
-      await runGit(context.cwd || process.cwd(), ['checkout', '-b', branchName.trim()]);
+      await runGit(context.cwd || process.cwd(), [
+        'checkout',
+        '-b',
+        branchName.trim(),
+      ]);
       return {
         success: true,
         message: `Branch '${branchName.trim()}' created successfully`,
@@ -133,11 +146,17 @@ export class Branch implements CommandImplementation {
     }
   }
 
-  private async switchBranch(branchName: string, context: any): Promise<CommandResult> {
+  private async switchBranch(
+    branchName: string,
+    context: any
+  ): Promise<CommandResult> {
     const invalid = validateBranchName(branchName);
     if (invalid) return { success: false, error: invalid };
     try {
-      await runGit(context.cwd || process.cwd(), ['checkout', branchName.trim()]);
+      await runGit(context.cwd || process.cwd(), [
+        'checkout',
+        branchName.trim(),
+      ]);
       return {
         success: true,
         message: `Switched to branch '${branchName.trim()}'`,

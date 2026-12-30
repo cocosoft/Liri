@@ -16,11 +16,7 @@ import { MEDIA_TOOL_GOVERNANCE } from '../moduleToolGovernance';
 
 const logger = getLogger('media:module');
 
-const MEDIA_PACK_IDS = [
-  'media-image',
-  'media-video',
-  'media-audio',
-] as const;
+const MEDIA_PACK_IDS = ['media-image', 'media-video', 'media-audio'] as const;
 
 export enum MediaModuleStatus {
   UNINITIALIZED = 'uninitialized',

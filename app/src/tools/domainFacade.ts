@@ -51,10 +51,8 @@ export const ImageUrlHelper = new Proxy(
   {} as typeof import('@openliri/tool-media/ImageUrlHelper').ImageUrlHelper,
   {
     get(_target, prop) {
-      const helper = getToolMediaImageUrlHelperModule().ImageUrlHelper as unknown as Record<
-        PropertyKey,
-        unknown
-      >;
+      const helper = getToolMediaImageUrlHelperModule()
+        .ImageUrlHelper as unknown as Record<PropertyKey, unknown>;
       const value = helper[prop];
       return typeof value === 'function' ? value.bind(helper) : value;
     },

@@ -8,7 +8,12 @@ import { modelPricingService } from '../models/ModelPricingService.js';
 import { parseBody, sendError } from './utils.js';
 import { cleanupDeletedModelArtifacts } from './ModelAPI.js';
 
-export type BulkModelAction = 'enable' | 'disable' | 'delete' | 'pricing' | 'update-pricing';
+export type BulkModelAction =
+  | 'enable'
+  | 'disable'
+  | 'delete'
+  | 'pricing'
+  | 'update-pricing';
 
 export interface BulkModelResultItem {
   id?: string;
@@ -47,7 +52,10 @@ export async function performBulkModelOperations(
   input: BulkModelOperationInput
 ): Promise<BulkModelOperationResult> {
   const action = String(input.action ?? '').toLowerCase();
-  const requestedIds = [...toStringList(input.ids), ...toStringList(input.modelIds)];
+  const requestedIds = [
+    ...toStringList(input.ids),
+    ...toStringList(input.modelIds),
+  ];
   const targets = [...new Set(requestedIds)];
   const pricingPatch =
     (input.pricing && typeof input.pricing === 'object'
@@ -60,7 +68,9 @@ export async function performBulkModelOperations(
   const results: BulkModelResultItem[] = [];
 
   for (const id of targets) {
-    let existing: Awaited<ReturnType<typeof modelPricingService.getPricingById>>;
+    let existing: Awaited<
+      ReturnType<typeof modelPricingService.getPricingById>
+    >;
     try {
       existing =
         (await modelPricingService.getPricingById(id)) ??
@@ -82,7 +92,12 @@ export async function performBulkModelOperations(
       if (action === 'delete') {
         const ok = await modelPricingService.deleteModelById(existing.id);
         if (!ok) {
-          results.push({ id: existing.id, modelId, ok: false, error: '模型不存在' });
+          results.push({
+            id: existing.id,
+            modelId,
+            ok: false,
+            error: '模型不存在',
+          });
           continue;
         }
         await cleanupDeletedModelArtifacts({ id: existing.id, modelId });
@@ -92,9 +107,16 @@ export async function performBulkModelOperations(
       if (action === 'enable' || action === 'disable') {
         const desired = action === 'enable';
         if (Boolean(existing.enabled) !== desired) {
-          const toggled = await modelPricingService.toggleModelById(existing.id);
+          const toggled = await modelPricingService.toggleModelById(
+            existing.id
+          );
           if (!toggled) {
-            results.push({ id: existing.id, modelId, ok: false, error: '模型不存在' });
+            results.push({
+              id: existing.id,
+              modelId,
+              ok: false,
+              error: '模型不存在',
+            });
             continue;
           }
         }
@@ -102,7 +124,9 @@ export async function performBulkModelOperations(
         continue;
       }
       if (action === 'pricing' || action === 'update-pricing') {
-        const updatedParams: Parameters<typeof modelPricingService.upsertPricing>[0] = {
+        const updatedParams: Parameters<
+          typeof modelPricingService.upsertPricing
+        >[0] = {
           modelId: existing.modelId,
           inputCostPerMillion: existing.inputCostPerMillion ?? 0,
           outputCostPerMillion: existing.outputCostPerMillion ?? 0,
@@ -122,7 +146,8 @@ export async function performBulkModelOperations(
           !('pricingSource' in pricingPatch) &&
           priceFields.some((f) => pricingPatch[f] !== undefined)
         ) {
-          (updatedParams as unknown as Record<string, unknown>).pricingSource = 'manual';
+          (updatedParams as unknown as Record<string, unknown>).pricingSource =
+            'manual';
         }
         await modelPricingService.upsertPricing(updatedParams);
         results.push({ id: existing.id, modelId, ok: true });
@@ -177,7 +202,11 @@ export async function handleBulkModelOperations(
       return;
     }
     const action = String(body.action ?? '').toLowerCase();
-    if (!['enable', 'disable', 'delete', 'pricing', 'update-pricing'].includes(action)) {
+    if (
+      !['enable', 'disable', 'delete', 'pricing', 'update-pricing'].includes(
+        action
+      )
+    ) {
       sendError(res, `不支持的批量操作: ${action || '(空)'}`, 400);
       return;
     }

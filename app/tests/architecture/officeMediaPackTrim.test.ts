@@ -30,7 +30,14 @@ describe('office/media 变体裁剪（T6）', () => {
     const pkg = JSON.parse(
       readFileSync(join(REPO_ROOT, 'app/package.json'), 'utf8')
     ) as { scripts: Record<string, string> };
-    for (const script of ['build:core:bundle', 'build:headless', 'build:win:coding', 'build:mac', 'build:linux', 'build:bundle']) {
+    for (const script of [
+      'build:core:bundle',
+      'build:headless',
+      'build:win:coding',
+      'build:mac',
+      'build:linux',
+      'build:bundle',
+    ]) {
       expect(pkg.scripts[script]).toContain('--feature=DROP_OFFICE');
       expect(pkg.scripts[script]).toContain('--feature=DROP_MEDIA');
     }

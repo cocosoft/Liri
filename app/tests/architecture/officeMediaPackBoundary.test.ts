@@ -95,7 +95,10 @@ function parseRuntimeStaticImports(source: string): Array<{
   return imports;
 }
 
-function resolveRelativeImport(fromFile: string, specifier: string): string | null {
+function resolveRelativeImport(
+  fromFile: string,
+  specifier: string
+): string | null {
   if (!specifier.startsWith('.')) return null;
   const base = resolve(dirname(fromFile), specifier.replace(/\.js$/u, ''));
   const candidates = [

@@ -99,22 +99,18 @@ describe('T9 扩展 MCP 生命周期协调', () => {
       command: 'echo',
       args: [name],
     });
-    const result = coordinator.register(
-      'third-party.crm',
-      ['crm-mcp'],
-      { 'crm-mcp': config('crm-mcp') }
-    );
+    const result = coordinator.register('third-party.crm', ['crm-mcp'], {
+      'crm-mcp': config('crm-mcp'),
+    });
     expect(result.ok).toBe(true);
     expect(result.registered).toEqual(['crm-mcp']);
     expect(calls).toEqual(['add:crm-mcp']);
     expect(coordinator.getOwnedServers('third-party.crm')).toEqual(['crm-mcp']);
 
     // 其他扩展不能抢占同名 server
-    const conflict = coordinator.register(
-      'other.ext',
-      ['crm-mcp'],
-      { 'crm-mcp': config('crm-mcp') }
-    );
+    const conflict = coordinator.register('other.ext', ['crm-mcp'], {
+      'crm-mcp': config('crm-mcp'),
+    });
     expect(conflict.ok).toBe(false);
     expect(conflict.errors?.[0]).toContain('already owned');
 
@@ -132,13 +128,9 @@ describe('T9 扩展 MCP 生命周期协调', () => {
       },
       () => false
     );
-    const result = coordinator.register(
-      'ext.approval',
-      ['approval-mcp'],
-      {
-        'approval-mcp': { type: 'stdio', command: 'echo', args: [] },
-      }
-    );
+    const result = coordinator.register('ext.approval', ['approval-mcp'], {
+      'approval-mcp': { type: 'stdio', command: 'echo', args: [] },
+    });
     expect(result.ok).toBe(false);
     expect(result.errors?.join(' ')).toContain('launch approval denied');
     expect(calls).toEqual([]);
@@ -167,10 +159,7 @@ describe('T9 扩展 Host 与 MCP 生命周期协调', () => {
     const m = manifest('1.0.0');
     expect(host.install(m).ok).toBe(true);
     expect(
-      host.grant(m.id, [
-        ...(m.capabilities ?? []),
-        ...(m.permissions ?? []),
-      ]).ok
+      host.grant(m.id, [...(m.capabilities ?? []), ...(m.permissions ?? [])]).ok
     ).toBe(true);
     expect(host.enable(m.id).ok).toBe(true);
     expect((await host.load(m.id)).ok).toBe(true);

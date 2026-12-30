@@ -7,10 +7,7 @@
 
 import { feature as buildFeature } from 'bun:bundle';
 import { installImagePixelLimitResolverFor } from '../factories/imagePixelLimitResolver';
-import type {
-  CapabilityPackLoader,
-  CapabilityPackManifest,
-} from './types';
+import type { CapabilityPackLoader, CapabilityPackManifest } from './types';
 
 export const MEDIA_IMAGE_PACK: CapabilityPackManifest = {
   id: 'media-image',
@@ -65,13 +62,7 @@ export const MEDIA_VIDEO_PACK: CapabilityPackManifest = {
 
 export const MEDIA_AUDIO_PACK: CapabilityPackManifest = {
   id: 'media-audio',
-  tools: [
-    'audio_play',
-    'music',
-    'music_generate',
-    'tts',
-    'voice_input',
-  ],
+  tools: ['audio_play', 'music', 'music_generate', 'tts', 'voice_input'],
   skills: ['media-audio'],
   risk: 'write',
   sidecars: ['ffmpeg'],

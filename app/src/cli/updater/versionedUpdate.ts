@@ -58,7 +58,10 @@ export interface VersionedUpdateOptions {
   healthcheckArgs?: string[];
   healthcheckTimeoutMs?: number;
   /** 可选签名校验器（生产应注入真实公钥校验；缺省仅校验 sha256/字段） */
-  verifySignature?: (manifest: VersionManifest, packagePath: string) => Promise<boolean> | boolean;
+  verifySignature?: (
+    manifest: VersionManifest,
+    packagePath: string
+  ) => Promise<boolean> | boolean;
   /** 可选 drain 钩子：等待活跃会话/流排空，返回 false 表示拒绝切换 */
   drain?: () => Promise<boolean> | boolean;
 }
@@ -84,7 +87,10 @@ export function validateVersionManifest(raw: unknown): {
     }
   }
   const buildId = typeof m.buildId === 'string' ? m.buildId.trim() : '';
-  if (buildId && (!/^[A-Za-z0-9._-]+$/.test(buildId) || buildId.includes('..'))) {
+  if (
+    buildId &&
+    (!/^[A-Za-z0-9._-]+$/.test(buildId) || buildId.includes('..'))
+  ) {
     errors.push('buildId 仅允许字母/数字/._- 且不得包含 ..');
   }
   const version = typeof m.version === 'string' ? m.version.trim() : '';
@@ -95,7 +101,10 @@ export function validateVersionManifest(raw: unknown): {
   if (sha && !/^[a-fA-F0-9]{64}$/.test(sha)) {
     errors.push('sha256 必须是 64 位十六进制');
   }
-  if (m.minSchema !== undefined && (typeof m.minSchema !== 'number' || !Number.isFinite(m.minSchema))) {
+  if (
+    m.minSchema !== undefined &&
+    (typeof m.minSchema !== 'number' || !Number.isFinite(m.minSchema))
+  ) {
     errors.push('minSchema 必须是数字');
   }
   if (errors.length > 0) return { ok: false, errors };
@@ -108,7 +117,9 @@ export function validateVersionManifest(raw: unknown): {
       version,
       commit: String(m.commit).trim(),
       sha256: sha.toLowerCase(),
-      ...(m.minSchema !== undefined ? { minSchema: m.minSchema as number } : {}),
+      ...(m.minSchema !== undefined
+        ? { minSchema: m.minSchema as number }
+        : {}),
       ...(typeof m.signature === 'string' ? { signature: m.signature } : {}),
     },
   };
@@ -119,15 +130,23 @@ async function sha256File(filePath: string): Promise<string> {
   return createHash('sha256').update(data).digest('hex');
 }
 
-async function atomicWriteJson(filePath: string, value: unknown): Promise<void> {
+async function atomicWriteJson(
+  filePath: string,
+  value: unknown
+): Promise<void> {
   const tmp = `${filePath}.tmp-${process.pid}-${Date.now()}`;
-  await writeFile(tmp, JSON.stringify(value, null, 2), { encoding: 'utf-8', mode: 0o600 });
+  await writeFile(tmp, JSON.stringify(value, null, 2), {
+    encoding: 'utf-8',
+    mode: 0o600,
+  });
   await rename(tmp, filePath);
 }
 
 async function readPointer(filePath: string): Promise<VersionPointer | null> {
   try {
-    const parsed = JSON.parse(await readFile(filePath, 'utf-8')) as VersionPointer;
+    const parsed = JSON.parse(
+      await readFile(filePath, 'utf-8')
+    ) as VersionPointer;
     if (parsed && typeof parsed.buildId === 'string' && parsed.buildId.trim()) {
       return parsed;
     }
@@ -137,7 +156,9 @@ async function readPointer(filePath: string): Promise<VersionPointer | null> {
   return null;
 }
 
-export async function getSupervisorState(root?: string): Promise<SupervisorState> {
+export async function getSupervisorState(
+  root?: string
+): Promise<SupervisorState> {
   const updateRoot = resolveUpdateRoot(root);
   const [current, previous] = await Promise.all([
     readPointer(join(updateRoot, 'current.json')),
@@ -145,7 +166,9 @@ export async function getSupervisorState(root?: string): Promise<SupervisorState
   ]);
   let versions: string[] = [];
   try {
-    versions = (await readdir(join(updateRoot, 'versions'), { withFileTypes: true }))
+    versions = (
+      await readdir(join(updateRoot, 'versions'), { withFileTypes: true })
+    )
       .filter((e) => e.isDirectory())
       .map((e) => e.name)
       .sort();
@@ -180,7 +203,9 @@ async function stageVersion(
   const expectedSha = manifest.sha256;
   const actualSha = await sha256File(sidecarSource);
   if (actualSha !== expectedSha) {
-    throw new Error(`更新包 sha256 校验失败: expected=${expectedSha} actual=${actualSha}`);
+    throw new Error(
+      `更新包 sha256 校验失败: expected=${expectedSha} actual=${actualSha}`
+    );
   }
   if (options.verifySignature) {
     const signatureOk = await options.verifySignature(manifest, sidecarSource);
@@ -212,11 +237,15 @@ export async function runVersionHealthcheck(
   const candidate = join(versionDir, basename(sidecarName));
   const timeout = options.healthcheckTimeoutMs ?? 30_000;
   try {
-    const { stdout, stderr } = await execFileAsync(candidate, options.healthcheckArgs ?? ['healthcheck'], {
-      timeout,
-      windowsHide: true,
-      env: { ...process.env, LIRI_UPDATER_HEALTHCHECK: '1' },
-    });
+    const { stdout, stderr } = await execFileAsync(
+      candidate,
+      options.healthcheckArgs ?? ['healthcheck'],
+      {
+        timeout,
+        windowsHide: true,
+        env: { ...process.env, LIRI_UPDATER_HEALTHCHECK: '1' },
+      }
+    );
     return { ok: true, output: `${stdout ?? ''}${stderr ?? ''}` };
   } catch (err) {
     return {
@@ -290,12 +319,15 @@ export async function applyVersionedUpdate(
         await rm(join(root, 'current.json'), { force: true });
       }
       const restored = before.current ?? null;
-      await atomicWriteJson(join(root, 'previous.json'), before.previous ?? {
-        buildId: staged.manifest.buildId,
-        version: staged.manifest.version,
-        commit: staged.manifest.commit,
-        activatedAt: now,
-      });
+      await atomicWriteJson(
+        join(root, 'previous.json'),
+        before.previous ?? {
+          buildId: staged.manifest.buildId,
+          version: staged.manifest.version,
+          commit: staged.manifest.commit,
+          activatedAt: now,
+        }
+      );
       return {
         applied: false,
         rolledBack: true,
@@ -322,12 +354,15 @@ export async function applyVersionedUpdate(
 }
 
 /** 显式回滚当前版本到 previous */
-export async function rollbackVersionedUpdate(root?: string): Promise<VersionPointer | null> {
+export async function rollbackVersionedUpdate(
+  root?: string
+): Promise<VersionPointer | null> {
   const updateRoot = resolveUpdateRoot(root);
   const current = await readPointer(join(updateRoot, 'current.json'));
   const previous = await readPointer(join(updateRoot, 'previous.json'));
   if (!previous) return null;
   await atomicWriteJson(join(updateRoot, 'current.json'), previous);
-  if (current) await atomicWriteJson(join(updateRoot, 'previous.json'), current);
+  if (current)
+    await atomicWriteJson(join(updateRoot, 'previous.json'), current);
   return previous;
 }

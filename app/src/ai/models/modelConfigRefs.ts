@@ -16,11 +16,7 @@
 export interface ModelConfigRefStore {
   getConfig(
     appType: string
-  ): Promise<
-    | { model?: string; fallbackModel?: string }
-    | null
-    | undefined
-  >;
+  ): Promise<{ model?: string; fallbackModel?: string } | null | undefined>;
   deleteConfig(appType: string): Promise<boolean>;
   setConfig?(
     appType: string,

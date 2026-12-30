@@ -58,7 +58,12 @@ export class ExtensionMarketplace {
   } {
     const validated = validateWorkbenchExtensionManifest(raw);
     if (!validated.ok || !validated.manifest) {
-      this.record('reject', '<unknown>', undefined, validated.errors.join('; '));
+      this.record(
+        'reject',
+        '<unknown>',
+        undefined,
+        validated.errors.join('; ')
+      );
       return { approved: false, errors: validated.errors };
     }
     const manifest = validated.manifest;
@@ -67,7 +72,9 @@ export class ExtensionMarketplace {
       requireSignature &&
       (!manifest.integrity?.signature || !manifest.integrity?.publisher)
     ) {
-      const errors = ['production marketplace requires integrity.signature and integrity.publisher'];
+      const errors = [
+        'production marketplace requires integrity.signature and integrity.publisher',
+      ];
       this.record('reject', manifest.id, manifest.version, errors[0]);
       return { approved: false, manifest, errors };
     }
@@ -94,9 +101,12 @@ export class ExtensionMarketplace {
     return result;
   }
 
-  async update(
-    raw: unknown
-  ): Promise<{ ok: boolean; id?: string; errors?: string[]; rollbackAvailable?: boolean }> {
+  async update(raw: unknown): Promise<{
+    ok: boolean;
+    id?: string;
+    errors?: string[];
+    rollbackAvailable?: boolean;
+  }> {
     const reviewed = this.review(raw);
     if (!reviewed.approved || !reviewed.manifest) {
       return { ok: false, errors: reviewed.errors };
@@ -122,7 +132,12 @@ export class ExtensionMarketplace {
         };
       }
       this.previousManifests.set(manifest.id, current);
-      this.record('update', manifest.id, manifest.version, `from ${current.version}`);
+      this.record(
+        'update',
+        manifest.id,
+        manifest.version,
+        `from ${current.version}`
+      );
       return { ok: true, id: manifest.id, rollbackAvailable: true };
     }
     const installed = this.host.install(manifest);

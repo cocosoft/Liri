@@ -146,7 +146,9 @@ describe('CapabilityPackRegistry 三态与动态注册（T2）', () => {
 
   it('profile 默认选择来自 manifest defaultIn（声明性，不等于加载）', () => {
     const registry = capabilityPackRegistry;
-    expect(registry.listProfileDefaultPacks('standard')).toContain('office-doc');
+    expect(registry.listProfileDefaultPacks('standard')).toContain(
+      'office-doc'
+    );
     expect(registry.listProfileDefaultPacks('minimal')).not.toContain(
       'office-doc'
     );

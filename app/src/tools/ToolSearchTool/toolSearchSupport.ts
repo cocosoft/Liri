@@ -54,8 +54,9 @@ export function isToolDiscoverableByPack(toolName: string): boolean {
   // 非 pack 加载产生的同名测试/兼容工具（没有该 pack 的 runtime meta）不拦截，
   // 避免把搜索单测/插件注册的探针工具误伤。
   const owner = capabilityPackRegistry.getManifest(
-    capabilityPackRegistry.listManifests().find((m) => m.tools.includes(toolName))
-      ?.id ?? ''
+    capabilityPackRegistry
+      .listManifests()
+      .find((m) => m.tools.includes(toolName))?.id ?? ''
   ).id;
   return getRuntimeToolMeta(toolName)?.pack !== owner;
 }

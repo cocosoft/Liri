@@ -363,6 +363,11 @@ export function getProjectWorkspaceEnvOverride(
  * 默认：用户目录下的 .pyapp/data/（部署安全：Program Files 安装也具备写入权限）
  */
 export function resolveDataDir(env: NodeJS.ProcessEnv = process.env): string {
+  // 运行时用户设置（setUserDataDirOverride）优先于 LIRI_DATA_DIR 环境变量：
+  // 测试 preload 显式设置临时 LIRI_DATA_DIR 后，仍可被用例自己的 override 临时目录覆盖。
+  if (userDataDirOverride) {
+    return join(resolve(userDataDirOverride), 'data');
+  }
   const override = env[envKey('DATA_DIR')]?.trim();
   if (override) {
     return resolve(override);

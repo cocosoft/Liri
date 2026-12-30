@@ -263,20 +263,25 @@ async function extractGraphForPage(
     content,
     ctx.currentDomain
   );
-  if (ctx.lineage && extracted && (extracted.edges?.length ?? 0) > 0) {
+  if (ctx.lineage && extracted) {
     try {
-      const nodeIds = [
-        ...new Set(extracted.edges.flatMap((e) => [e.from, e.to])),
-      ];
+      // #2114：重抽取 0 边时也必须清理该页面旧 node 血缘，避免陈旧链接残留
       await ctx.lineage.purgeByDoc(compiledFile);
-      await ctx.lineage.addLinks(
-        compiledFile,
-        nodeIds.map((id) => ({
-          artifactType: 'node',
-          artifactId: id,
-        })),
-        ctx.compileVersion
-      );
+      const nodeIds = [
+        ...new Set(
+          (extracted.edges ?? []).flatMap((e) => [e.from, e.to])
+        ),
+      ];
+      if (nodeIds.length > 0) {
+        await ctx.lineage.addLinks(
+          compiledFile,
+          nodeIds.map((id) => ({
+            artifactType: 'node',
+            artifactId: id,
+          })),
+          ctx.compileVersion
+        );
+      }
     } catch (lineageErr) {
       logger.warning('node 血缘写入失败', {
         file: compiledFile,

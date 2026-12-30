@@ -52,7 +52,8 @@ export default function ExtensionSignatureReviewPanel() {
             <span className="font-medium">{item.label}</span>
             <span className="text-gray-500">{item.id}</span>
             <span className="rounded bg-gray-100 px-1 text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-              发布者：{item.publisher ?? "未声明"}
+              {item.publisher === "openliri" ? "官方" : "社区"} · 发布者：
+              {item.publisher ?? "未声明"}
             </span>
             <span
               className={

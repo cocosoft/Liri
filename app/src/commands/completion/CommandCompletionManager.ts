@@ -203,7 +203,10 @@ export class CommandCompletionManager {
     const history = commandHistoryManager.getHistory(50);
 
     for (const item of history) {
-      const fullCommand = `/${item.command} ${item.args}`.trim();
+      const commandName = item.command.startsWith('/')
+        ? item.command
+        : `/${item.command}`;
+      const fullCommand = `${commandName} ${item.args}`.trim();
       if (!fullCommand.toLowerCase().includes(input.toLowerCase())) continue;
       if (seen.has(fullCommand)) continue;
       seen.add(fullCommand);
@@ -227,7 +230,10 @@ export class CommandCompletionManager {
     const history = commandHistoryManager.getHistory(10);
 
     for (const item of history.reverse()) {
-      const fullCommand = `/${item.command} ${item.args}`.trim();
+      const commandName = item.command.startsWith('/')
+        ? item.command
+        : `/${item.command}`;
+      const fullCommand = `${commandName} ${item.args}`.trim();
       if (seen.has(fullCommand)) continue;
       seen.add(fullCommand);
       completions.push({

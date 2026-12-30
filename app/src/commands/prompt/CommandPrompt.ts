@@ -122,9 +122,31 @@ export class CommandPrompt {
       // 记录命令历史
       commandHistoryManager.addHistory(commandName, args, result.success);
 
-      // 显示结果
-      if (result.data) {
-        console.log(JSON.stringify(result.data, null, 2));
+      // #2472：失败/无 data 时也必须输出 error/message/value，成功无正文给出明确提示
+      const r = result as {
+        success?: boolean;
+        data?: unknown;
+        message?: unknown;
+        value?: unknown;
+        error?: unknown;
+      };
+      const textOf = (v: unknown): string | undefined =>
+        typeof v === 'string' && v.trim() ? v : undefined;
+      if (r.success === false) {
+        console.log(
+          textOf(r.message) ??
+            textOf(r.value) ??
+            textOf(r.error) ??
+            '命令执行失败'
+        );
+      } else if (r.data !== undefined) {
+        console.log(JSON.stringify(r.data, null, 2));
+      } else {
+        console.log(
+          textOf(r.message) ??
+            textOf(r.value) ??
+            '（命令无输出）'
+        );
       }
     } catch (error) {
       logger.error('命令执行错误', error);

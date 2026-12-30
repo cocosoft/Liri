@@ -47,6 +47,7 @@ export default function ExtensionPage() {
       }
       void handleHostBridgeRequest(event.data, transportRef.current, {
         sessionId: currentSessionId ?? undefined,
+        extensionId: extension.id,
         theme: document.documentElement.classList.contains("dark")
           ? "dark"
           : "light",

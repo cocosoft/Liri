@@ -103,6 +103,10 @@ export interface WorkbenchExtensionAdminPort {
       >
     | { ok: true; text: string; contentType: string }
     | { ok: false; errors: string[] };
+  getExtensionStorage(id: string, key: string): Promise<unknown | null>;
+  setExtensionStorage(id: string, key: string, value: unknown): Promise<void>;
+  deleteExtensionStorage(id: string, key: string): Promise<boolean>;
+  listExtensionStorage(id: string): Promise<string[]>;
 }
 
 export interface CoreApiAppDeps {

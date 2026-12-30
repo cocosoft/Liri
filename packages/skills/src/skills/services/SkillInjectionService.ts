@@ -88,7 +88,9 @@ export function renderAvailableSkillsBlock(skills: readonly Skill[]): string {
   const parts: string[] = ['<available_skills>'];
   for (const s of skills) {
     const descRaw = (s.description ?? '').replace(/\s+/gu, ' ').trim();
-    const desc = descRaw.length > 120 ? `${descRaw.slice(0, 119)}…` : descRaw;
+    // #2706：description 是技能的触发依据，禁止固定 119 字符硬截断丢失尾部触发词；
+    // 完整注入并在预算层（技能数量/pack 过滤）收敛。
+    const desc = descRaw;
     if (s.routingHint?.trim()) {
       parts.push('  <skill>');
       parts.push(`    <name>${escapeXml(s.name)}</name>`);

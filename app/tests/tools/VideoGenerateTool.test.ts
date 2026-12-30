@@ -573,10 +573,10 @@ describe('RegistryVideoProvider — isAvailable', () => {
 });
 
 // ================================================================
-// Phase 2: VideoGenerateTool — 图生视频 localhost URL 处理
+// Phase 2: VideoGenerateTool — imageUrl 的公网/本机口径（#2371）
 // ================================================================
 
-describe('VideoGenerateTool — 图生视频 localhost URL', () => {
+describe('VideoGenerateTool — 图生视频 imageUrl 口径', () => {
   test('外部 https URL 不应触发下载', async () => {
     if (!hasSiliconKey) {
       console.log('  [跳过] SiliconFlow API Key 未配置');
@@ -603,34 +603,19 @@ describe('VideoGenerateTool — 图生视频 localhost URL', () => {
     expect(result).toBeDefined();
   }, 300000);
 
-  test('localhost URL → 下载到临时文件再上传（Router 模式）', async () => {
-    if (!hasSiliconKey) {
-      console.log('  [跳过] SiliconFlow API Key 未配置');
-      return;
-    }
-
-    // 模拟 localhost 图片 URL — 实际测试时用外部图片（因为 localhost 没有实际服务）
-    // 这里验证：即使 URL 不可达，normalizeImageUrlToPath 也不会崩溃，而是返回 null 让流程继续
-    const localUrl = 'http://localhost:9999/not-exist.png';
-
+  test('localhost URL → 生成前拒绝并提示改用 imagePath（#2371）', async () => {
+    // 2026-12-30 产品决策：不再下载本机/内网 imageUrl（SSRF 通道），本地图片走 imagePath。
+    // 同步模式：拒绝在 provider 解析之前返回 ⇒ 不需要真实 API Key 也能确定性断言。
     const result = await tool.execute(
       {
         prompt: 'a gentle motion video from image',
-        imageUrl: localUrl,
-        async: true,
+        imageUrl: 'http://localhost:9999/not-exist.png',
       },
       mockContext
     );
 
-    // 异步模式应返回 taskId
-    expect(result.success).toBe(true);
-    expect(result.data).toBeDefined();
-
-    const data = result.data as Record<string, unknown>;
-    expect(data.taskId).toBeDefined();
-    expect(data.status).toBe('pending');
-
-    console.log('  localhost 异步任务已创建:', { taskId: data.taskId });
+    expect(result.success).toBe(false);
+    expect(String(result.error)).toContain('imagePath');
   }, 30000);
 });
 

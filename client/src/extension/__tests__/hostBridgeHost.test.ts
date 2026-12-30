@@ -142,6 +142,74 @@ describe("HostBridge 宿主处理器（T8/W5）", () => {
     });
   });
 
+  it("notification / hotkey / composer 方法校验参数并转发宿主事件", async () => {
+    const events: string[] = [];
+    const eventTransport = {
+      listTools: transport.listTools,
+      callTool: transport.callTool,
+      showNotification: vi.fn(async (payload: { title: string }) => {
+        events.push(`notify:${payload.title}`);
+      }),
+      registerHotkey: vi.fn(async (payload: { accelerator: string }) => {
+        events.push(`hotkey:${payload.accelerator}`);
+      }),
+      attachContext: vi.fn(async (payload: { type: string }) => {
+        events.push(`context:${payload.type}`);
+      }),
+    };
+    const ctx = { extensionId: "openliri.wb-tts" };
+    await expect(
+      handleHostBridgeRequest(
+        request("notification.show", { title: "完成", message: "语音已生成" }),
+        eventTransport,
+        ctx,
+      ),
+    ).resolves.toMatchObject({ ok: true, result: { shown: true } });
+    await expect(
+      handleHostBridgeRequest(
+        request("hotkey.register", { accelerator: "Ctrl+Shift+L" }),
+        eventTransport,
+        ctx,
+      ),
+    ).resolves.toMatchObject({ ok: true, result: { registered: true } });
+    await expect(
+      handleHostBridgeRequest(
+        request("composer.attachContext", { type: "text", content: "hello" }),
+        eventTransport,
+        ctx,
+      ),
+    ).resolves.toMatchObject({ ok: true, result: { attached: true } });
+    expect(events).toEqual([
+      "notify:完成",
+      "hotkey:Ctrl+Shift+L",
+      "context:text",
+    ]);
+
+    expect(
+      await handleHostBridgeRequest(
+        request("composer.attachContext", { type: "file" }),
+        eventTransport,
+        ctx,
+      ),
+    ).toMatchObject({ ok: false, error: { code: "invalid_request" } });
+    expect(
+      await handleHostBridgeRequest(
+        request("notification.show", { title: "", message: "x" }),
+        eventTransport,
+        ctx,
+      ),
+    ).toMatchObject({ ok: false, error: { code: "invalid_request" } });
+    expect(
+      await handleHostBridgeRequest(
+        request("notification.show", { title: "x", message: "y" }),
+        eventTransport,
+      ),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "extension_required" },
+    });
+  });
+
   it("拒绝未知方法、错误版本与非 request 消息", async () => {
     expect(
       await handleHostBridgeRequest(request("storage.dump"), transport),

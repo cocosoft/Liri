@@ -103,21 +103,25 @@ export async function dispatchExtensionRoutes(
         return true;
       }
       const coreApi = getCoreAPI();
-      let events: unknown[] | null = Array.isArray(body.events)
-        ? body.events
-        : null;
+      // #2708：空数组视为未提供 events（可回落 sessionId）；maxEvents 统一按 builder 口径
+      // clamp 到整数 1..1000（默认 200），路由取数与 builder 使用同一归一结果。
+      let events: unknown[] | null =
+        Array.isArray(body.events) && body.events.length > 0
+          ? body.events
+          : null;
+      const maxEvents =
+        typeof body.maxEvents === 'number' &&
+        Number.isFinite(body.maxEvents)
+          ? Math.max(1, Math.min(Math.floor(body.maxEvents), 1000))
+          : 200;
       if (
         !events &&
         typeof body.sessionId === 'string' &&
         body.sessionId.trim()
       ) {
-        const limit =
-          typeof body.maxEvents === 'number' && body.maxEvents > 0
-            ? Math.min(Math.floor(body.maxEvents), 200)
-            : 50;
         const sessionEvents = await coreApi.getSessionEvents(
           body.sessionId.trim(),
-          { limit, recent: true }
+          { limit: maxEvents, recent: true }
         );
         events = sessionEvents.events;
       }
@@ -133,9 +137,7 @@ export async function dispatchExtensionRoutes(
       const feedback = await admin.buildFeedbackPreview({
         events,
         ...(typeof body.note === 'string' ? { note: body.note } : {}),
-        ...(typeof body.maxEvents === 'number'
-          ? { maxEvents: body.maxEvents }
-          : {}),
+        maxEvents,
       });
       json(res, 200, { feedback });
       return true;

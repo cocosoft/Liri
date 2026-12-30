@@ -73,6 +73,13 @@ export interface WorkbenchExtensionAdminPort {
   ):
     | Promise<{ ok: boolean; errors?: string[] }>
     | { ok: boolean; errors?: string[] };
+  updateOfficial(id: string): Promise<{
+    ok: boolean;
+    id?: string;
+    errors?: string[];
+    rollbackAvailable?: boolean;
+  }>;
+  rollbackOfficial(id: string): Promise<{ ok: boolean; errors?: string[] }>;
   enable(
     id: string
   ):

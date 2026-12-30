@@ -495,7 +495,21 @@ export function createDocInspectTool(): Tool {
         // 扩展名不可信（或扩展名不在已知集合）时，用容器内条目定真身
         let zipNames: string[] | undefined;
         if (container === 'ooxml' || container === 'ofd') {
-          zipNames = ZipArchive.open(handle).names();
+          try {
+            zipNames = ZipArchive.open(handle).names();
+          } catch (zipErr) {
+            // #2712：ZIP 结构损坏（截断/central directory 缺失/offset 越界等）不能把
+            // 底层 Buffer offset 原文抛给模型；归为文件损坏并给可操作诊断，细节仅留日志。
+            logger.warn('doc_inspect: ZIP/OOXML 结构解析失败', {
+              filePath,
+              error: zipErr instanceof Error ? zipErr.message : String(zipErr),
+            });
+            return failure(
+              '文件可能已损坏或不是有效的 docx/OOXML（ZIP 结构解析失败）；建议重新生成/重新导出，或先用 file_convert 转 Markdown 尝试恢复',
+              MediaErrorCode.FILE_CORRUPTED,
+              'tool_error'
+            );
+          }
           const byEntries = classifyZipEntries(zipNames);
           if (byEntries.format !== 'unrecognized') {
             format = byEntries.format;
@@ -710,19 +724,31 @@ export function createDocInspectTool(): Tool {
                 ? MediaErrorCode.FILE_CORRUPTED
                 : MediaErrorCode.PROCESS_FAILED
             : undefined;
+        const zipCorruptPattern =
+          /offset.*out of range|invalid central directory|end of central directory|incorrect header check|crc|zip archive|zip structure|unexpected end of/i;
+        const isZipCorrupt =
+          err instanceof RangeError ||
+          zipCorruptPattern.test(errMsg) ||
+          errMsg.includes('不是有效的');
         const errorCode =
           explicitCode ??
           docErrorCode ??
-          (errMsg.includes('不是有效的')
+          (isZipCorrupt
             ? MediaErrorCode.FILE_CORRUPTED
             : MediaErrorCode.PROCESS_FAILED);
         await handleError(err, {
           module: 'media:tool:doc-inspect',
           action: 'execute',
-          context: { filePath },
+          context: { filePath, rawError: errMsg },
         });
+        // 面向模型的损坏诊断：隐藏底层偏移数字，给出重新生成/转换恢复路径
+        const displayMessage =
+          errorCode === MediaErrorCode.FILE_CORRUPTED &&
+          (err instanceof RangeError || zipCorruptPattern.test(errMsg))
+            ? '文件可能已损坏或不是有效的 docx/OOXML（ZIP 结构解析失败）；建议重新生成/重新导出，或先用 file_convert 转 Markdown 尝试恢复'
+            : errMsg;
         return failure(
-          errMsg,
+          displayMessage,
           errorCode,
           errorCode === MediaErrorCode.PAGE_RANGE_INVALID
             ? undefined

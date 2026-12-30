@@ -874,8 +874,9 @@ export class KnowledgeCompiler {
    * 获取主摘要页的目标路径（many-to-many 中的"主入口页"）
    */
   private getWikiTargetPath(rawFile: string): string {
+    // issue #2487：扩展名大小写不敏感，目标统一小写 .md
     const baseName = rawFile.replace(
-      /\.(txt|json|csv|tsv|xml|yaml|yml|pdf|docx|xlsx|xls)$/,
+      /\.(txt|json|csv|tsv|xml|yaml|yml|pdf|docx|xlsx|xls|md)$/i,
       '.md'
     );
     const fileName = baseName.split(/[\\/]/).pop() || 'untitled.md';

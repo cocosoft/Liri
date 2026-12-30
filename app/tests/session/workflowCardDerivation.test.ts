@@ -88,6 +88,42 @@ function runStart(steps: string[]): LiriEvent {
 }
 
 describe('workflowCardDerivation（P1-3 §12 D14）', () => {
+  it('缺 runId/workflow/startedAt 的畸形 workflow 事件不建幽灵卡片/步骤（issue #2496）', () => {
+    const events = [
+      anchor(),
+      ev('assistant/workflow_run_start', 2, { workflow: 'w', startedAt: 1 }),
+      ev('assistant/workflow_run_start', 3, { runId: 'r2', startedAt: 1 }),
+      ev('assistant/workflow_run_start', 4, { runId: 'r3', workflow: 'w' }),
+      ev('assistant/workflow_run_end', 5, {
+        workflow: 'w',
+        stopReason: 'completed',
+      }),
+    ];
+    expect(workflowBlockOf(events)).toBeUndefined();
+
+    const validStart = runStart(['step-a']);
+    const ghostEvents = [
+      anchor(),
+      validStart,
+      ev('assistant/workflow_step_start', 3, {
+        runId: RUN_ID,
+        tool: 'x',
+        startedAt: BASE,
+      }),
+      ev('assistant/workflow_step_end', 4, {
+        runId: RUN_ID,
+        outcome: 'completed',
+      }),
+    ];
+    const block = workflowBlockOf(ghostEvents);
+    const steps = (
+      block?.workflowData as {
+        steps: Array<{ stepId: string }>;
+      }
+    ).steps;
+    expect(steps.map((s) => s.stepId)).toEqual(['step-a']);
+  });
+
   it('step_end 缺 description 不覆盖已有描述（issue #2580）', () => {
     const events = [
       anchor(),

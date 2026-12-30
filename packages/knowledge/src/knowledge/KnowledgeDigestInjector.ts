@@ -40,7 +40,10 @@ export async function generateDigestContext(
 ): Promise<string> {
   const safeConfig: DigestInjectConfig =
     config && typeof config === 'object' ? config : {};
-  const { strategy = 'combined', enabled = true } = safeConfig;
+  const { strategy = 'combined' } = safeConfig;
+  // issue #2499：字符串 "false" 等非法假值不得开启摘要注入
+  const rawEnabled: unknown = safeConfig.enabled;
+  const enabled = rawEnabled !== false && rawEnabled !== 'false';
 
   if (!enabled) return '';
   const rawMaxCount = Number(safeConfig.maxCount ?? 3);

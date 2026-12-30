@@ -324,8 +324,17 @@ export class AgentRunLedger implements AgentRunLedgerPort {
     /** 并发上限（由调用方配置提供 —— 台账不自持配置） */
     limit: number;
   }): AgentRunReservation | null {
+    // issue #2375：limit 非法值 fail-closed，不得因 NaN 比较恒 false 绕过上限
+    if (
+      typeof params.limit !== 'number' ||
+      !Number.isFinite(params.limit) ||
+      params.limit < 1
+    ) {
+      return null;
+    }
+    const limit = Math.max(1, Math.floor(params.limit));
     const weight = AgentRunLedger.normalizeWeight(params.weight);
-    if (this.liveCount() + weight > params.limit) return null;
+    if (this.liveCount() + weight > limit) return null;
     const entry = this.register({
       id: params.id,
       name: params.name,

@@ -251,10 +251,34 @@ export class VideoGenerateTool extends BaseTool {
 
   /** 已取消任务集合（内存标记；取消后即使生成返回也丢弃结果） */
   private static cancelledTasks = new Set<string>();
+  /** 当前进程内活跃异步任务集合（issue #2372：用于区分真实任务与历史/未知 id） */
+  private static activeTasks = new Set<string>();
+  /** 活跃任务的进度/兜底定时器（issue #2372：取消时立即释放） */
+  private static activeTimers = new Map<
+    string,
+    {
+      progressInterval: ReturnType<typeof setInterval>;
+      maxTimer?: ReturnType<typeof setTimeout>;
+    }
+  >();
+
+  /** 仅供测试观测静态集合大小 */
+  static getCancelledTaskCountForTest(): number {
+    return VideoGenerateTool.cancelledTasks.size;
+  }
 
   /** 取消任务：标记 cancelled 状态 + 后续结果丢弃（不再标记 completed） */
   static cancelTask(taskId: string): void {
-    VideoGenerateTool.cancelledTasks.add(taskId);
+    // issue #2372：仅对当前进程活跃任务保留内存取消标记，并立即清理定时器
+    if (VideoGenerateTool.activeTasks.has(taskId)) {
+      VideoGenerateTool.cancelledTasks.add(taskId);
+    }
+    const timers = VideoGenerateTool.activeTimers.get(taskId);
+    if (timers) {
+      clearInterval(timers.progressInterval);
+      if (timers.maxTimer) clearTimeout(timers.maxTimer);
+      VideoGenerateTool.activeTimers.delete(taskId);
+    }
     try {
       VideoGenerateTool.getPersistence().update(taskId, {
         status: 'cancelled',
@@ -355,6 +379,7 @@ export class VideoGenerateTool extends BaseTool {
     // 大模型预估耗时（Wan2.2-I2V-A14B 约 20 分钟，T2V 约 10 分钟）
     const estimatedMs = isImageToVideo ? 20 * 60 * 1000 : 10 * 60 * 1000;
 
+    VideoGenerateTool.activeTasks.add(taskId);
     // 持久化任务记录（重启后不丢失）
     persistence.create({
       id: taskId,
@@ -389,6 +414,11 @@ export class VideoGenerateTool extends BaseTool {
     const maxTimer = setTimeout(() => {
       clearInterval(progressInterval);
     }, estimatedMs * 2);
+    maxTimer.unref?.();
+    VideoGenerateTool.activeTimers.set(taskId, {
+      progressInterval,
+      maxTimer,
+    });
 
     this.runVideoGeneration(params)
       .then(async (result) => {
@@ -512,6 +542,13 @@ export class VideoGenerateTool extends BaseTool {
           taskType: 'video_generation',
           error: errorMsg,
         });
+      })
+      .finally(() => {
+        clearInterval(progressInterval);
+        clearTimeout(maxTimer);
+        VideoGenerateTool.activeTimers.delete(taskId);
+        VideoGenerateTool.activeTasks.delete(taskId);
+        VideoGenerateTool.cancelledTasks.delete(taskId);
       });
 
     logger.info('VideoGenerateTool 异步任务已提交', { taskId, mode });
@@ -970,7 +1007,9 @@ export class VideoGenerateTool extends BaseTool {
           const durationSeconds = persistedVideos.reduce(
             (sum, v) =>
               sum +
-              (typeof v.duration === 'number' && Number.isFinite(v.duration) && v.duration > 0
+              (typeof v.duration === 'number' &&
+              Number.isFinite(v.duration) &&
+              v.duration > 0
                 ? v.duration
                 : 0),
             0

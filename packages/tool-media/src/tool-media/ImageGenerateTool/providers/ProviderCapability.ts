@@ -187,38 +187,113 @@ export function validateAgainstCapability(
   params: Record<string, unknown>
 ): CapabilityValidationResult {
   const violations: string[] = [];
+  const safeParams: Partial<Record<string, unknown>> = {};
+  const hasValue = (v: unknown): boolean =>
+    v !== undefined && v !== null && v !== '' && v !== false;
 
-  // 校验生成数量
-  const n = Number(params.n ?? 1);
-  if (n > capability.maxCount) {
-    violations.push(`n=${n} 超过 Provider 最大限制 ${capability.maxCount}`);
+  const copyBase = (key: string): void => {
+    if (params[key] !== undefined) safeParams[key] = params[key];
+  };
+  copyBase('prompt');
+
+  if (params.model !== undefined) {
+    const model = params.model;
+    const models = capability.models ?? [];
+    if (
+      typeof model !== 'string' ||
+      (models.length > 0 && !models.some((m) => m.id === model))
+    ) {
+      violations.push(
+        `模型 '${String(model)}' 不被支持，可用: ${models.map((m) => m.id).join(', ')}`
+      );
+    } else {
+      safeParams.model = model;
+    }
   }
 
-  // 校验格式
-  const format = params.format as string | undefined;
-  if (format && !capability.outputFormats.includes(format as ImageFormat)) {
-    violations.push(
-      `输出格式 '${format}' 不被支持，可用: ${capability.outputFormats.join(', ')}`
-    );
+  // 生成数量：必须为有限正整数且在能力上限内
+  if (params.n !== undefined) {
+    const nRaw = params.n;
+    if (
+      typeof nRaw !== 'number' ||
+      !Number.isFinite(nRaw) ||
+      !Number.isInteger(nRaw) ||
+      nRaw < 1
+    ) {
+      violations.push('n 必须是 >=1 的有限整数');
+    } else if (nRaw > capability.maxCount) {
+      violations.push(
+        `n=${nRaw} 超过 Provider 最大限制 ${capability.maxCount}`
+      );
+    } else {
+      safeParams.n = nRaw;
+    }
   }
 
-  // 校验品质
-  if (params.quality && !capability.features.quality) {
-    violations.push('品质参数不在 Provider 能力范围');
+  for (const key of ['size', 'aspectRatio', 'resolution'] as const) {
+    if (params[key] === undefined) continue;
+    const value = params[key];
+    const allowed =
+      key === 'size'
+        ? capability.supportedSizes
+        : key === 'aspectRatio'
+          ? capability.supportedAspectRatios
+          : capability.supportedResolutions;
+    if (typeof value !== 'string' || !allowed.includes(value)) {
+      violations.push(
+        `${key} '${String(value)}' 不被支持，可用: ${allowed.join(', ')}`
+      );
+    } else {
+      safeParams[key] = value;
+    }
   }
 
-  // 校验风格
-  if (params.style && !capability.features.style) {
-    violations.push('风格参数不在 Provider 能力范围');
+  if (params.format !== undefined) {
+    const format = params.format;
+    if (
+      typeof format !== 'string' ||
+      !capability.outputFormats.includes(format as ImageFormat)
+    ) {
+      violations.push(
+        `输出格式 '${String(format)}' 不被支持，可用: ${capability.outputFormats.join(', ')}`
+      );
+    } else {
+      safeParams.format = format;
+    }
   }
 
-  // 校验负面提示词
-  if (params.negativePrompt && !capability.features.negativePrompt) {
-    violations.push('负面提示词不在 Provider 能力范围');
+  if (hasValue(params.quality)) {
+    if (!capability.features.quality) {
+      violations.push('品质参数不在 Provider 能力范围');
+    } else {
+      safeParams.quality = params.quality;
+    }
+  }
+  if (hasValue(params.style)) {
+    if (!capability.features.style) {
+      violations.push('风格参数不在 Provider 能力范围');
+    } else {
+      safeParams.style = params.style;
+    }
+  }
+  if (hasValue(params.negativePrompt)) {
+    if (!capability.features.negativePrompt) {
+      violations.push('负面提示词不在 Provider 能力范围');
+    } else {
+      safeParams.negativePrompt = params.negativePrompt;
+    }
+  }
+  if (hasValue(params.background)) {
+    if (!capability.features.background) {
+      violations.push('背景参数不在 Provider 能力范围');
+    } else {
+      safeParams.background = params.background;
+    }
   }
 
   return {
     valid: violations.length === 0,
     violations,
+    safeParams,
   };
 }

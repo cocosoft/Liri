@@ -36,6 +36,7 @@ import { handleError } from '@openliri/infra/error';
 import { getLogger } from '@openliri/infra/monitoring/logs/Logger';
 import type { LiriEvent } from '@modules/session/types/events';
 import { splitJsonLine } from './eventLineParse';
+import { quarantineOversizedEventLines } from './oversizedEventLineQuarantine';
 import {
   INTERRUPTED_TOOL_FAILURE_KIND,
   INTERRUPTED_TOOL_RESULT_TEXT,
@@ -399,9 +400,37 @@ export class EventLogRepair {
     // 先置标记再执行——防递归（修复内部 read() 再次进入）
     this._repairChecked = true;
     try {
+      // #2683：先隔离存量超大行（流式、保留备份/外置原始行），避免后续每次读取/启动
+      // 重复分配与解析 25MB+ 脏行；修复后重置 tail 状态并持久化真实尾 seq。
+      let oversizedQuarantined = false;
+      try {
+        const quarantined = await quarantineOversizedEventLines(
+          this.deps.filePath
+        );
+        if (quarantined.changed) {
+          oversizedQuarantined = true;
+          this.deps.resetTailState();
+          this.deps.clearSnapshotCache();
+          const realTail = await this.deps.getTailSeq(true);
+          await this.deps.writePersistedTailSeq(realTail);
+          logger.warn('event-log: 存量超大行已隔离修复', {
+            sessionId: this.deps.sessionId,
+            removedLines: quarantined.removedLines,
+            removedBytes: quarantined.removedBytes,
+            keptLines: quarantined.keptLines,
+            backupPath: quarantined.backupPath,
+            oversizedPath: quarantined.oversizedPath,
+          });
+        }
+      } catch (quarantineErr) {
+        logger.warn('event-log: 存量超大行隔离失败（继续降级读取）', {
+          sessionId: this.deps.sessionId,
+          error: String(quarantineErr),
+        });
+      }
       const tornRepaired = await this.commitTornRepair();
       const closersWritten = await this.commitInterruptedRepair();
-      if (tornRepaired || closersWritten > 0) {
+      if (tornRepaired || closersWritten > 0 || oversizedQuarantined) {
         // 2026-09-23：修复告警加独立节流（本处原级别为 info；冷却窗内降级 debug）
         this.emitRepairAlert(
           'event-log: 首次读取触发崩溃修复',

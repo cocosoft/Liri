@@ -231,21 +231,51 @@ export function createMemoryMetadata(
   data: Partial<MemoryMetadata>
 ): MemoryMetadata {
   const now = new Date();
+  // #2124/#2287：frontmatter 运行时标量类型归一，非法类型回退默认值避免下游崩溃
+  const name =
+    typeof data.name === 'string' && data.name.trim().length > 0
+      ? data.name
+      : 'Untitled Memory';
+  const description =
+    typeof data.description === 'string' ? data.description : '';
+  const type =
+    typeof data.type === 'string' && data.type.trim().length > 0
+      ? (data.type as MemoryMetadata['type'])
+      : 'user';
+  const tags = Array.isArray(data.tags)
+    ? data.tags.filter((tag): tag is string => typeof tag === 'string')
+    : [];
+  const priority =
+    typeof data.priority === 'number' && Number.isFinite(data.priority)
+      ? data.priority
+      : 0;
+  const importance =
+    typeof data.importance === 'number' && Number.isFinite(data.importance)
+      ? data.importance
+      : 0.5;
+  const encrypted = typeof data.encrypted === 'boolean' ? data.encrypted : false;
+  const isPinned = typeof data.isPinned === 'boolean' ? data.isPinned : false;
+  const accessCount =
+    typeof data.accessCount === 'number' &&
+    Number.isFinite(data.accessCount) &&
+    data.accessCount >= 0
+      ? Math.floor(data.accessCount)
+      : 0;
   return {
-    name: data.name || 'Untitled Memory',
-    description: data.description || '',
-    type: data.type || 'user',
+    name,
+    description,
+    type,
     createdAt: data.createdAt || now,
     updatedAt: data.updatedAt || now,
-    tags: data.tags || [],
-    priority: data.priority || 0,
-    importance: data.importance ?? 0.5,
+    tags,
+    priority,
+    importance,
     expiresAt: data.expiresAt,
     author: data.author,
     source: data.source,
     accessLevel: data.accessLevel,
-    encrypted: data.encrypted || false,
-    isPinned: data.isPinned || false,
+    encrypted,
+    isPinned,
     sessionId: data.sessionId,
     schemaVersion: data.schemaVersion ?? CURRENT_SCHEMA_VERSION,
     dreamProcessedAt: data.dreamProcessedAt ?? null,
@@ -255,7 +285,7 @@ export function createMemoryMetadata(
     deprecatedAt: data.deprecatedAt,
     supersedes: data.supersedes,
     verifiedAt: data.verifiedAt,
-    accessCount: data.accessCount ?? 0,
+    accessCount,
     ruleNote: data.ruleNote,
   };
 }

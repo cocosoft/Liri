@@ -111,7 +111,10 @@ export function readMemoryEntrypoint(memoryDir: string): {
   try {
     entrypointContent = fs.readFileSync(entrypoint, { encoding: 'utf-8' });
   } catch (err) {
-    // No memory file yet
+    // #2215：仅 ENOENT 视为尚无索引，其他读取错误显式上抛
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw err;
+    }
     return {
       content: `Your ${ENTRYPOINT_NAME} is currently empty. When you save new memories, they will appear here.`,
       wasTruncated: false,
@@ -178,7 +181,10 @@ export async function updateMemoryIndex(
   try {
     existingContent = fs.readFileSync(entrypoint, { encoding: 'utf-8' });
   } catch (err) {
-    // No memory file yet
+    // #2215：仅 ENOENT 视为尚无索引；其他错误上抛，避免覆盖丢失旧索引
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw err;
+    }
   }
 
   // #2159：标题/钩子压成单行并限制长度，防止换行注入伪造索引条目

@@ -23,6 +23,7 @@ interface AppInfoExtension {
   moduleId: string;
   enabled?: boolean;
   state?: string;
+  capabilities?: unknown;
   workbench?: ExtensionRuntimeManifest["workbench"];
 }
 
@@ -52,6 +53,9 @@ export default function ExtensionPage() {
       void handleHostBridgeRequest(event.data, transportRef.current, {
         sessionId: currentSessionId ?? undefined,
         extensionId: extension.id,
+        capabilities: Array.isArray(extension.capabilities)
+          ? extension.capabilities.map(String)
+          : [],
         theme: document.documentElement.classList.contains("dark")
           ? "dark"
           : "light",

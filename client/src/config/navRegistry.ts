@@ -165,7 +165,7 @@ export const WORKBENCH_PATH = "/workbench";
  * order 说明：`high` / `home` / `mobile` / `workbench` 分别独立编号，仅在同面内比较；
  * 首页还需按 homeSection 分区后再排序。
  */
-export const NAV_ENTRIES: NavEntry[] = [
+export const CORE_NAV_ENTRIES: NavEntry[] = [
   // ── 高区 + 首页（模块卡） ────────────────────────────────
   {
     id: "home",
@@ -641,6 +641,195 @@ export const NAV_ENTRIES: NavEntry[] = [
   },
 ];
 
+/** 兼容旧名：T7 起核心条目显式命名 CORE_NAV_ENTRIES；NAV_ENTRIES 只含 core（不含扩展）。 */
+export const NAV_ENTRIES: NavEntry[] = CORE_NAV_ENTRIES;
+
+/** T7：第三方扩展允许追加导航的位置（规格 §10.1） */
+export const EXTENSIBLE_NAV_SLOTS: readonly NavExtensionSlot[] = [
+  "modules",
+  "observability-widget",
+  "connector",
+  "personal",
+];
+
+export interface NavExtensionAuditEvent {
+  action: "register" | "reject" | "unregister";
+  extensionId: string;
+  entryId: string;
+  reason?: string;
+  at: number;
+}
+
+/** 扩展导航注册表（运行期动态追加；核心条目不可覆盖） */
+class ExtensionNavRegistry {
+  private entries = new Map<string, NavEntry>();
+  private owners = new Map<string, string>();
+  private paths = new Map<string, string>();
+  private readonly coreIds = new Set(CORE_NAV_ENTRIES.map((e) => e.id));
+  private readonly corePaths = new Set(
+    CORE_NAV_ENTRIES.map((e) => e.path).filter((p): p is string => Boolean(p)),
+  );
+
+  readonly audit: NavExtensionAuditEvent[] = [];
+
+  private reject(
+    extensionId: string,
+    entryId: string,
+    reason: string,
+  ): { ok: false; reason: string } {
+    this.audit.push({
+      action: "reject",
+      extensionId,
+      entryId,
+      reason,
+      at: Date.now(),
+    });
+    return { ok: false, reason };
+  }
+
+  register(
+    extensionId: string,
+    entry: NavEntry,
+  ): { ok: true } | { ok: false; reason: string } {
+    const ext = extensionId.trim();
+    const id = entry.id?.trim();
+    if (!ext) return this.reject(extensionId, entry.id, "missing_extension_id");
+    if (!id) return this.reject(ext, entry.id, "missing_entry_id");
+    if (!entry.moduleId?.trim()) {
+      return this.reject(ext, id, "missing_module_id");
+    }
+    if (entry.coreLocked) return this.reject(ext, id, "core_locked");
+    if (CORE_LOCKED_NAV_IDS.includes(id) || this.coreIds.has(id)) {
+      return this.reject(ext, id, "core_id_conflict");
+    }
+    if (this.entries.has(id)) return this.reject(ext, id, "duplicate_id");
+    const path = entry.path?.trim();
+    if (path && (this.corePaths.has(path) || this.paths.has(path))) {
+      return this.reject(ext, id, "core_path_conflict");
+    }
+    if (!entry.surfaces?.includes("workbench")) {
+      return this.reject(ext, id, "workbench_surface_required");
+    }
+    if (
+      entry.surfaces.some((s) => s === "high" || s === "mobile" || s === "home")
+    ) {
+      return this.reject(ext, id, "core_surface_not_allowed");
+    }
+    const group = entry.workbenchGroup;
+    const slotByGroup: Partial<Record<WorkbenchGroupId, NavExtensionSlot>> = {
+      modules: "modules",
+      observability: "observability-widget",
+      connect: "connector",
+      personal: "personal",
+    };
+    const inferred = group ? slotByGroup[group] : undefined;
+    const slot = entry.extensionSlot ?? inferred;
+    if (!group || !inferred) {
+      return this.reject(ext, id, "workbench_group_not_extensible");
+    }
+    if (!slot || !EXTENSIBLE_NAV_SLOTS.includes(slot)) {
+      return this.reject(ext, id, "extension_slot_not_allowed");
+    }
+    if (entry.extensionSlot && inferred !== entry.extensionSlot) {
+      return this.reject(ext, id, "extension_slot_group_mismatch");
+    }
+    const normalized: NavEntry = {
+      ...entry,
+      id,
+      moduleId: entry.moduleId.trim(),
+      extensionSlot: slot,
+      surfaces: ["workbench"],
+    };
+    this.entries.set(id, normalized);
+    this.owners.set(id, ext);
+    if (path) this.paths.set(path, id);
+    this.audit.push({
+      action: "register",
+      extensionId: ext,
+      entryId: id,
+      at: Date.now(),
+    });
+    return { ok: true };
+  }
+
+  registerMany(
+    extensionId: string,
+    entries: readonly NavEntry[],
+  ): { accepted: string[]; rejected: Array<{ id: string; reason: string }> } {
+    const accepted: string[] = [];
+    const rejected: Array<{ id: string; reason: string }> = [];
+    for (const entry of entries) {
+      const result = this.register(extensionId, entry);
+      if (result.ok) accepted.push(entry.id);
+      else rejected.push({ id: entry.id, reason: result.reason });
+    }
+    return { accepted, rejected };
+  }
+
+  unregisterByExtension(extensionId: string): number {
+    let removed = 0;
+    for (const [id, owner] of [...this.owners.entries()]) {
+      if (owner !== extensionId) continue;
+      const entry = this.entries.get(id);
+      this.entries.delete(id);
+      this.owners.delete(id);
+      if (entry?.path) this.paths.delete(entry.path);
+      this.audit.push({
+        action: "unregister",
+        extensionId,
+        entryId: id,
+        at: Date.now(),
+      });
+      removed += 1;
+    }
+    return removed;
+  }
+
+  list(): NavEntry[] {
+    return [...this.entries.values()];
+  }
+
+  clear(): void {
+    this.entries.clear();
+    this.owners.clear();
+    this.paths.clear();
+  }
+}
+
+export const extensionNavRegistry = new ExtensionNavRegistry();
+
+/** T7：注册单个扩展导航条目（核心 id/path 冲突拒绝并写审计事件） */
+export function registerExtensionNavEntry(
+  extensionId: string,
+  entry: NavEntry,
+): { ok: true } | { ok: false; reason: string } {
+  return extensionNavRegistry.register(extensionId, entry);
+}
+
+export function registerExtensionNavEntries(
+  extensionId: string,
+  entries: readonly NavEntry[],
+): ReturnType<ExtensionNavRegistry["registerMany"]> {
+  return extensionNavRegistry.registerMany(extensionId, entries);
+}
+
+export function unregisterExtensionNavEntries(extensionId: string): number {
+  return extensionNavRegistry.unregisterByExtension(extensionId);
+}
+
+export function clearExtensionNavRegistry(): void {
+  extensionNavRegistry.clear();
+}
+
+/** 动态合并：core + 已安装扩展导航（渲染面统一从这里取） */
+export function getAllNavEntries(): NavEntry[] {
+  return [...CORE_NAV_ENTRIES, ...extensionNavRegistry.list()];
+}
+
+export function listExtensionNavEntries(): NavEntry[] {
+  return extensionNavRegistry.list();
+}
+
 /**
  * 核心锁定入口 id 名单（#2663 / T7 准备）。
  *
@@ -686,9 +875,11 @@ export const CORE_LOCKED_NAV_IDS: readonly string[] = [
  * （§4.3-6 曾因工作台派生漏门控，出现 base 档下首页隐藏「办公」而工作台仍显示。）
  */
 function entriesForSurface(surface: NavSurface): NavEntry[] {
-  return NAV_ENTRIES.filter((e) => e.surfaces.includes(surface)).sort(
-    (a, b) => (a.order?.[surface] ?? 0) - (b.order?.[surface] ?? 0),
-  );
+  return getAllNavEntries()
+    .filter((e) => e.surfaces.includes(surface))
+    .sort(
+      (a, b) => (a.order?.[surface] ?? 0) - (b.order?.[surface] ?? 0),
+    );
 }
 
 /**
@@ -774,7 +965,7 @@ export function customizableNavEntries(
   enabledModuleIds: ReadonlySet<string>,
 ): NavEntry[] {
   return filterByEnabledModules(
-    NAV_ENTRIES.filter(
+    getAllNavEntries().filter(
       (entry) =>
         (entry.surfaces.includes("high") ||
           entry.surfaces.includes("workbench")) &&

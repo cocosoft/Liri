@@ -1130,17 +1130,25 @@ export class SessionAgentOps {
             ? metadata.roundCount
             : undefined;
         const fallbackCounts = computeConversationCounts(visibleMessages);
+        const messageCount =
+          persistedMessageCount ?? fallbackCounts.messageCount;
+        const roundCount = persistedRoundCount ?? fallbackCounts.roundCount;
         return {
           id: session.id,
           title: session.title,
           createdAt: session.createdAt,
           updatedAt: session.updatedAt,
-          messageCount: persistedMessageCount ?? fallbackCounts.messageCount,
-          roundCount: persistedRoundCount ?? fallbackCounts.roundCount,
+          messageCount,
+          roundCount,
           source: this.resolveSessionSource(session),
           // 持久层权威；`persistedById` 缺失（已过滤）时不会走到这里
           status: persistedStatus.get(session.id) ?? session.state,
-          metadata: session.metadata,
+          // #2717：metadata 冗余计数与顶层保持一致
+          metadata: {
+            ...(session.metadata ?? {}),
+            messageCount,
+            roundCount,
+          },
         };
       });
     // P2-2：记录空壳会话被过滤条数，便于排查"会话缺失"类问题（总数 vs 返回数对不上）

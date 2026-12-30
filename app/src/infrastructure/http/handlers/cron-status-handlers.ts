@@ -49,6 +49,7 @@ export async function handleCronStatus(
       const stats = await store.getStats();
       const jobs = await store.loadJobs();
       let activeJobs = 0;
+      let queuedJobs = 0;
       const nowMs = Date.now();
       let nextWakeAt: number | undefined;
       for (const job of jobs) {
@@ -61,9 +62,10 @@ export async function handleCronStatus(
           continue;
         }
         const ms = new Date(job.nextRunAt).getTime();
-        if (
+        if (Number.isFinite(ms) && ms <= nowMs) {
+          queuedJobs++;
+        } else if (
           Number.isFinite(ms) &&
-          ms > nowMs &&
           (nextWakeAt === undefined || ms < nextWakeAt)
         ) {
           nextWakeAt = ms;
@@ -104,7 +106,7 @@ export async function handleCronStatus(
           pausedJobs: stats.paused,
           completedJobs: stats.completed,
           failedJobs: stats.failed,
-          queuedJobs: 0,
+          queuedJobs,
           ...(deliveryQueue ? { deliveryQueue } : {}),
           nextWakeAt,
           uptimeMs: process.uptime() * 1000,

@@ -120,6 +120,9 @@ export default function WorkbenchDirectoryPage() {
   const { pathname } = useLocation();
   // §4.3-6：组内条目需过模块门控（base 档隐藏 pro 模块），集合由 selectEnabledModules 派生
   const enabledModules = useRootStore(useShallow(selectEnabledModules));
+  const currentSessionId = useRootStore(
+    useShallow((state) => state.currentSessionId),
+  );
   const groups = useMemo(
     () =>
       workbenchGroups(toEnabledModuleIds(enabledModules)).filter(
@@ -410,7 +413,9 @@ export default function WorkbenchDirectoryPage() {
           onInstall={installOfficialPack}
         />
         <ExtensionDiagnosticsPanel diagnostics={extensionDiagnostics} />
-        <ExtensionFeedbackPreviewPanel />
+        <ExtensionFeedbackPreviewPanel
+          sessionId={currentSessionId ?? undefined}
+        />
 
         {recentEntries.length > 0 && tokens.length === 0 && (
           <section className="mb-6">

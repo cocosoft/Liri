@@ -4,7 +4,10 @@
 import { describe, expect, it } from 'bun:test';
 import type http from 'http';
 
-import { setCoreApiAppDeps } from '../../src/runtime/api/CoreAPIImpl';
+import {
+  getCoreAPI,
+  setCoreApiAppDeps,
+} from '../../src/runtime/api/CoreAPIImpl';
 import { minimalCoreApiAppDeps } from '../helpers/coreApiAppDeps';
 import { dispatchExtensionRoutes } from '../../src/infrastructure/http/handlers/routes/extension-routes';
 import { requiresAdminApi } from '../../src/infrastructure/http/adminWriteRoutes';
@@ -151,6 +154,43 @@ describe('扩展管理路由 dispatchExtensionRoutes', () => {
         eventCount: 1,
       },
     });
+
+    const api = getCoreAPI();
+    const originalGetSessionEvents = api.getSessionEvents;
+    api.getSessionEvents = async () => ({
+      events: [{ seq: 7, type: 'tool/result' }] as never,
+      tailSeq: 7,
+      hasEarlier: false,
+      hasMore: false,
+    });
+    try {
+      const sessionReq = Object.assign(
+        Readable.from([
+          Buffer.from(JSON.stringify({ sessionId: 'session-1' })),
+        ]),
+        { method: 'POST', headers: {} }
+      ) as unknown as http.IncomingMessage;
+      const sessionRes = fakeResponse();
+      expect(
+        await dispatchExtensionRoutes(
+          sessionReq,
+          sessionRes,
+          '/v1/extensions/feedback/preview',
+          broadcast,
+          ctx
+        )
+      ).toBe(true);
+      expect(sessionRes.statusCode).toBe(200);
+      expect(sessionRes.payload).toEqual({
+        feedback: {
+          json: JSON.stringify({ eventCount: 1 }),
+          hit: false,
+          eventCount: 1,
+        },
+      });
+    } finally {
+      api.getSessionEvents = originalGetSessionEvents;
+    }
 
     const unknown = fakeResponse();
     expect(

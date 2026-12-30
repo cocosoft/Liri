@@ -369,8 +369,8 @@ export function toToolResultEntries(
  * ⇒ 与 `ToolResultEntry` 同文件是最小且可过门禁的落点。
  */
 const ENVIRONMENT_BLOCKING_KINDS = new Set<ToolFailureKind>([
-  'permission_denied',
-  'safety_blocked',
+  // #2647：safety_blocked / permission_denied 属于可修正的写法/权限门拒绝，
+  // 不再按“环境不可用”2 轮硬熔断整轮；仅真正的环境不可用类保留。
   'env_unavailable',
   // P0-2（2026-12-08）：写隔离拒绝（同步/混合轮次里仍属环境阻塞；纯此类由
   // `allExecutedWithOutput` 先判 progress ⇒ 不会被误说成"未执行"）。

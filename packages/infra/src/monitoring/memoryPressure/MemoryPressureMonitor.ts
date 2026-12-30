@@ -105,6 +105,9 @@ class MemoryPressureMonitor {
     relax: 0,
     flushAction: 0,
     pauseAction: 0,
+    // #2687：水位触发时执行的确定性轻量回收观测
+    reclaimAction: 0,
+    gcAction: 0,
   };
 
   /**
@@ -307,7 +310,57 @@ class MemoryPressureMonitor {
           // @ignore-catch — 订阅者动作失败不阻断监测（CS03）
         }
       }
+      // #2687：水位触发不再只告警——执行确定性轻量回收（可用时触发运行时 GC），
+      // 并记录回收前后 RSS/heap 归因，便于验证是否真的回落。
+      this.performReclaim(snap, level);
     }
+  }
+
+  /**
+   * #2687：压力触发时的轻量回收动作。
+   * - 运行时暴露 GC（Bun.gc / globalThis.gc）时触发一次，释放可回收堆对象；
+   * - 清理基线采样临时缓冲；
+   * - 记录回收前后 RSS/heapUsed 与动作名，便于归因峰值是否回落。
+   */
+  private performReclaim(snap: PressureSnapshot, level: PressureLevel): void {
+    const beforeRssMb = Math.round(this.sample().rssMb);
+    let action = 'none';
+    try {
+      const bunGc = (
+        globalThis as unknown as { Bun?: { gc?: (force?: boolean) => void } }
+      ).Bun?.gc;
+      if (typeof bunGc === 'function') {
+        bunGc(true);
+        action = 'bun.gc';
+      } else {
+        const nodeGc = (globalThis as unknown as { gc?: () => void }).gc;
+        if (typeof nodeGc === 'function') {
+          nodeGc();
+          action = 'gc';
+        }
+      }
+    } catch {
+      // GC 不可用/失败不阻断监测，如实记录 none/failed
+      action = 'gc_failed';
+    }
+    if (this.baselineDone && this.baselineSamples.length > 12) {
+      this.baselineSamples = this.baselineSamples.slice(-12);
+    }
+    const after = this.sample();
+    const afterRssMb = Math.round(after.rssMb);
+    this.counters.reclaimAction++;
+    if (action === 'bun.gc' || action === 'gc') this.counters.gcAction++;
+    logger.info('memory:pressure 回收动作', {
+      level,
+      action,
+      reason: snap.reason,
+      beforeRssMb,
+      afterRssMb,
+      reclaimedMb: Math.max(0, beforeRssMb - afterRssMb),
+      beforeHeapUsedMb: Math.round(snap.heapUsedMb),
+      afterHeapUsedMb: Math.round(after.heapUsedMb),
+      counters: this.counters,
+    });
   }
 
   /**

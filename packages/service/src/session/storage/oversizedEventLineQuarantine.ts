@@ -34,6 +34,18 @@ export async function quarantineOversizedEventLines(
   let tempOut: fs.FileHandle | undefined;
   let oversizeOut: fs.FileHandle | undefined;
   try {
+    // #2732：新建空会话尚无 events.jsonl 属正常初始态，入口 ENOENT 直接 no-op，不抛异常
+    try {
+      const preStat = await fs.stat(filePath);
+      if (!preStat.isFile() || preStat.size === 0) {
+        return result;
+      }
+    } catch (statErr) {
+      if ((statErr as NodeJS.ErrnoException).code === 'ENOENT') {
+        return result;
+      }
+      throw statErr;
+    }
     input = await fs.open(filePath, 'r');
     const stat = await input.stat();
     if (stat.size === 0) {

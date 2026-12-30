@@ -7,6 +7,8 @@ export interface FeedbackInboxItem {
   id: string;
   size: number;
   modifiedAt: string;
+  eventCount?: number;
+  note?: string;
 }
 
 export default function ExtensionFeedbackInboxPanel() {
@@ -95,7 +97,15 @@ export default function ExtensionFeedbackInboxPanel() {
               <span className="font-medium">{item.id}</span>
               <span className="ml-2 text-gray-500">
                 {item.modifiedAt} · {item.size} bytes
+                {item.eventCount !== undefined
+                  ? ` · ${item.eventCount} 条事件`
+                  : ""}
               </span>
+              {item.note && (
+                <span className="ml-2 text-gray-600 dark:text-gray-300">
+                  「{item.note}」
+                </span>
+              )}
             </button>
             <button
               type="button"

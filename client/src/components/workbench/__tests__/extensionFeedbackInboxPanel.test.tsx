@@ -25,6 +25,8 @@ describe("ExtensionFeedbackInboxPanel（W6）", () => {
                 id: "ef_1",
                 size: 32,
                 modifiedAt: "2026-12-31T00:00:00.000Z",
+                eventCount: 1,
+                note: "语音失败",
               },
             ],
           }),
@@ -43,8 +45,9 @@ describe("ExtensionFeedbackInboxPanel（W6）", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<ExtensionFeedbackInboxPanel />);
     const button = await screen.findByRole("button", {
-      name: /ef_1.*bytes/,
+      name: /ef_1.*1 条事件/,
     });
+    expect(button).toHaveTextContent("语音失败");
     fireEvent.click(button);
     expect(
       await screen.findByTestId("extension-feedback-inbox-content"),

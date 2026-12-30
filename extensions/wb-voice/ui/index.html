@@ -33,9 +33,13 @@
       }
       window.addEventListener("message", (event) => {
         const data = event.data;
-        if (!data || data.kind !== "liri-host-bridge-response") return;
         const output = document.getElementById("output");
         if (!output) return;
+        if (data && data.kind === "liri-host-bridge-event" && data.event === "artifact.open") {
+          output.textContent = `已接收产物上下文：${data.artifactId ?? "未命名"}${data.path ? ` · ${data.path}` : ""}`;
+          return;
+        }
+        if (!data || data.kind !== "liri-host-bridge-response") return;
         output.textContent = data.ok ? JSON.stringify(data.result, null, 2) : `错误: ${data.error ? data.error.code : "unknown"}`;
       });
       document.getElementById("callTool")?.addEventListener("click", () => {

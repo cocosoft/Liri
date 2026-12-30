@@ -50,7 +50,11 @@ export class CronStopTool {
         if (!input.id || typeof input.id !== 'string') {
           return { result: false, message: 'id is required (string)' };
         }
-        const action = input.action as string;
+        // #2312：与 execute 相同归一化（trim + 小写）
+        const action =
+          typeof input.action === 'string'
+            ? input.action.trim().toLowerCase()
+            : '';
         if (action !== 'pause' && action !== 'resume') {
           return {
             result: false,

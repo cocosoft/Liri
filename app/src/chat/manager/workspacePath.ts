@@ -23,8 +23,15 @@
 import type { ChatSession } from '@modules/session/types/session';
 // P0-2（2026-11-04）：根列表合并口径下沉 infra（AlwaysOn 入口同用，不再经 chat 转发）
 import { mergeWorkspaceRoots } from '@openliri/infra/utils/toolContract/workspaceRoots';
-import { resolveBareSessionWorkspace } from '@openliri/infra/environment';
-import { getRequestPrincipal } from '@openliri/kernel/identity/requestScope';
+import {
+  isPathWithin,
+  resolveBareSessionWorkspace,
+  resolveScopedWorkspaceRoot,
+} from '@openliri/infra/environment';
+import {
+  getRequestPrincipal,
+  isLocalPrincipal,
+} from '@openliri/kernel/identity/requestScope';
 import { resolveSessionWorkspacePath } from '../services/toolCwdScope';
 import {
   resolveSessionWorkspaceInfo,
@@ -57,6 +64,16 @@ export function getSessionWorkspacePath(
         projectId
       ),
   });
+  // #2354：已认证身份下会话工作区必须位于租户 scoped 根内，越界视为无效
+  if (resolved) {
+    const principal = getRequestPrincipal();
+    if (
+      !isLocalPrincipal() &&
+      !isPathWithin(resolveScopedWorkspaceRoot(), resolved)
+    ) {
+      return undefined;
+    }
+  }
   // 由 projectId 派生（而非客户端显式传入）时回写元数据：本进程内后续读取与
   // 会话落盘/列表接口都拿到同一值；已有绝对 workspacePath 时不覆盖。
   if (resolved && metadata && !metadata.workspacePath) {
@@ -157,5 +174,9 @@ export function getSessionWorkspaceRoots(
   const metadata = host.getSession(sessionId)?.metadata as
     | Record<string, unknown>
     | undefined;
-  return mergeWorkspaceRoots(primary, metadata?.workspaceRoots);
+  const merged = mergeWorkspaceRoots(primary, metadata?.workspaceRoots);
+  // #2354：权限 roots 同样按当前身份收敛到租户根内
+  if (isLocalPrincipal()) return merged;
+  const scopedRoot = resolveScopedWorkspaceRoot();
+  return merged.filter((root) => isPathWithin(scopedRoot, root));
 }

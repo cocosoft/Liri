@@ -57,6 +57,16 @@ function checkRateLimit(sessionId: string): boolean {
 }
 
 /** POST /v1/sessions/:id/steer */
+const injectedSteeringKeys = new WeakMap<object, Set<string>>();
+function getInjectedSteeringKeys(loop: object): Set<string> {
+  let set = injectedSteeringKeys.get(loop);
+  if (!set) {
+    set = new Set<string>();
+    injectedSteeringKeys.set(loop, set);
+  }
+  return set;
+}
+
 export async function handleSteerSession(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -159,7 +169,23 @@ export async function handleSteerSession(
               key.startsWith(`${sessionId}::turnsX`)
             )?.[1]
           : undefined);
+      const idempotencyKey =
+        typeof body.idempotencyKey === 'string' && body.idempotencyKey.trim()
+          ? body.idempotencyKey.trim()
+          : undefined;
       if (taorLoop?.injectSteering) {
+        // #2416：活跃 loop 分支同样按 idempotencyKey 幂等去重
+        if (idempotencyKey) {
+          const injected = getInjectedSteeringKeys(taorLoop);
+          if (injected.has(idempotencyKey)) {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({ queued: true, sessionId, duplicate: true })
+            );
+            return;
+          }
+          injected.add(idempotencyKey);
+        }
         // 2026-10-08（§1.6）：标注来源 ⇒ 注入时落 `context/steering` 事件（模型可见输入可重建）
         taorLoop.injectSteering(rawMessage, 'user');
         logger.info('Steering message injected', {
@@ -190,10 +216,6 @@ export async function handleSteerSession(
           });
           return;
         }
-        const idempotencyKey =
-          typeof body.idempotencyKey === 'string' && body.idempotencyKey.trim()
-            ? body.idempotencyKey.trim()
-            : undefined;
         if (idempotencyKey) {
           try {
             const core = await import('@modules/runtime/api/CoreAPIImpl');

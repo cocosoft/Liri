@@ -1137,6 +1137,17 @@ export class MemoryManagerImpl
           relatedIds.add(relation.targetId);
         }
       }
+      // #2270：同时扩展反向关联（规范化的单向 tag 边）
+      for (const relation of memoryRelationGraph.getReverseRelations(
+        memory.id
+      )) {
+        if (
+          !resultIds.has(relation.sourceId) &&
+          !relatedIds.has(relation.sourceId)
+        ) {
+          relatedIds.add(relation.sourceId);
+        }
+      }
     }
 
     const combined: Memory[] = [...results];

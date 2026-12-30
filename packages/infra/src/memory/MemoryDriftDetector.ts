@@ -77,11 +77,26 @@ export class MemoryDriftDetector {
           writeFileSync(bakPath, content);
           try {
             writeFileSync(filePath, snap.originalContent);
-            logger.warn('memoryDrift:restored', { filePath });
-          } catch {
-            /* best-effort */
+          } catch (restoreError) {
+            // #2282：回滚写入失败不得静默吞掉/伪装备份成功
+            logger.warn('memoryDrift:restoreFailed', {
+              filePath,
+              error:
+                restoreError instanceof Error
+                  ? restoreError.message
+                  : String(restoreError),
+            });
+            return {
+              drifted: true,
+              reason: `Checksum mismatch; restore failed: ${
+                restoreError instanceof Error
+                  ? restoreError.message
+                  : String(restoreError)
+              }. Backup saved to ${bakPath}`,
+            };
           }
           this.snapshot(filePath);
+          logger.warn('memoryDrift:restored', { filePath });
           logger.warn('memoryDrift:detected', {
             filePath,
             expected: snap.checksum.slice(0, 8),

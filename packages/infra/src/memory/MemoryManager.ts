@@ -1087,14 +1087,22 @@ export class MemoryManagerImpl
     query: string,
     limit: number = 5
   ): Promise<Memory[]> {
+    // #2153：limit 归一化，0/负数/NaN 不再触发 slice 负截断或无效检索
+    const normalizedLimit = Number.isFinite(limit)
+      ? Math.max(0, Math.floor(limit))
+      : 5;
+    if (normalizedLimit <= 0) return [];
     // 2026-12-09：记忆检索补 span（混合搜索 + LLM 精选的耗时此前不可观测）
     const otel = getOTelTracing();
     const span = otel.startSpanSafe('memory.search', {
       'memory.query_length': query.length,
-      'memory.limit': limit,
+      'memory.limit': normalizedLimit,
     });
     try {
-      const top = await this.searchRelevantMemoriesImpl(query, limit);
+      const top = await this.searchRelevantMemoriesImpl(
+        query,
+        normalizedLimit
+      );
       this.observability.recordSearch(top.length);
       span?.setAttribute('memory.results', top.length);
       otel.endSpanSafe(span, SpanStatusCode.OK);
@@ -1110,6 +1118,7 @@ export class MemoryManagerImpl
     query: string,
     limit: number
   ): Promise<Memory[]> {
+    if (!Number.isFinite(limit) || limit <= 0) return [];
     // 获取更多候选（3x limit），给 LLM 精选留空间
     const candidateLimit = limit * 3;
     const results = await this.retriever.hybridSearch(query, candidateLimit);

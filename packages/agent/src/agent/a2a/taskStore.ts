@@ -205,14 +205,24 @@ export class A2ATaskStore {
   }
 
   /** #2700：当前保留统计（供测试/观测） */
-  getRetentionStats(): { total: number; active: number; terminal: number; evicted: number } {
+  getRetentionStats(): {
+    total: number;
+    active: number;
+    terminal: number;
+    evicted: number;
+  } {
     let active = 0;
     let terminal = 0;
     for (const task of this.tasks.values()) {
       if (isTerminalState(task.status.state)) terminal++;
       else active++;
     }
-    return { total: this.tasks.size, active, terminal, evicted: this.evictedCount };
+    return {
+      total: this.tasks.size,
+      active,
+      terminal,
+      evicted: this.evictedCount,
+    };
   }
 
   private evictIfNeeded(): void {
@@ -224,7 +234,8 @@ export class A2ATaskStore {
       .sort((a, b) => {
         const aHasListeners = this.listeners.has(a[0]) ? 1 : 0;
         const bHasListeners = this.listeners.has(b[0]) ? 1 : 0;
-        if (aHasListeners !== bHasListeners) return aHasListeners - bHasListeners;
+        if (aHasListeners !== bHasListeners)
+          return aHasListeners - bHasListeners;
         const at = Date.parse(a[1].status.timestamp ?? '') || 0;
         const bt = Date.parse(b[1].status.timestamp ?? '') || 0;
         return at - bt;

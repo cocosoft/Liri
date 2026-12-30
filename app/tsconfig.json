@@ -115,6 +115,10 @@
       "@openliri/media-mcp/*": ["../../packages/media-mcp/src/*"],
       "@openliri/workbench-sdk": ["../../packages/workbench-sdk/src/index.ts"],
       "@openliri/workbench-sdk/*": ["../../packages/workbench-sdk/src/*"],
+      "@openliri/workbench-pack": [
+        "../../packages/workbench-pack/src/index.ts"
+      ],
+      "@openliri/workbench-pack/*": ["../../packages/workbench-pack/src/*"],
       "@openliri/workbench-ext-evals": [
         "../../packages/workbench-ext-evals/src/index.ts"
       ],

@@ -156,14 +156,14 @@ export default function WorkbenchDirectoryPage() {
   );
 
   const uninstallInstalledExtension = useCallback(
-    async (id: string): Promise<void> => {
+    async (id: string, purgeData = false): Promise<void> => {
       try {
         const response = await fetch(
           `/v1/extensions/official/${encodeURIComponent(id)}/uninstall`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ purgeData: false }),
+            body: JSON.stringify({ purgeData }),
           },
         );
         if (!response.ok) {
@@ -385,7 +385,9 @@ export default function WorkbenchDirectoryPage() {
           extensions={installedExtensions}
           onEnable={(id) => void toggleInstalledExtension(id, true)}
           onDisable={(id) => void toggleInstalledExtension(id, false)}
-          onUninstall={(id) => void uninstallInstalledExtension(id)}
+          onUninstall={(id, options) =>
+            void uninstallInstalledExtension(id, options?.purgeData === true)
+          }
         />
         <OfficialPacksPanel
           installedIds={installedExtensions.map((extension) => extension.id)}

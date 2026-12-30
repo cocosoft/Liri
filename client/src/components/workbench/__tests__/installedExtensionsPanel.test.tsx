@@ -48,6 +48,13 @@ describe("InstalledExtensionsPanel（W5）", () => {
     expect(onEnable).toHaveBeenCalledWith("openliri.wb-image");
     const uninstallButtons = screen.getAllByRole("button", { name: "卸载" });
     fireEvent.click(uninstallButtons[0]!);
-    expect(onUninstall).toHaveBeenCalledWith("openliri.wb-tts");
+    expect(onUninstall).toHaveBeenCalledWith("openliri.wb-tts", {
+      purgeData: false,
+    });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(uninstallButtons[1]!);
+    expect(onUninstall).toHaveBeenLastCalledWith("openliri.wb-image", {
+      purgeData: true,
+    });
   });
 });

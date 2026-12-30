@@ -35,6 +35,8 @@ describe("ExtensionPage（W5）", () => {
               moduleId: "ext.openliri.wb-tts",
               enabled: true,
               state: "enabled",
+              capabilities: ["workbench.ui", "tools"],
+              permissions: ["network"],
               workbench: {
                 group: "modules",
                 nav: { label: { default: "语音合成" } },
@@ -56,6 +58,12 @@ describe("ExtensionPage（W5）", () => {
     );
     expect(iframe.getAttribute("sandbox")).toBe("allow-scripts");
     expect(iframe.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(screen.getByTestId("extension-page-permissions")).toHaveTextContent(
+      "能力：workbench.ui、tools",
+    );
+    expect(screen.getByTestId("extension-page-permissions")).toHaveTextContent(
+      "权限：network",
+    );
   });
 
   it("携带 artifactId/path 查询参数时展示待打开产物上下文", async () => {
@@ -71,6 +79,8 @@ describe("ExtensionPage（W5）", () => {
               moduleId: "ext.openliri.wb-image",
               enabled: true,
               state: "enabled",
+              capabilities: ["workbench.ui", "tools"],
+              permissions: ["network"],
               workbench: {
                 group: "modules",
                 nav: { label: { default: "图像工坊" } },
@@ -109,6 +119,8 @@ describe("ExtensionPage（W5）", () => {
               moduleId: "ext.openliri.wb-tts",
               enabled: true,
               state: "enabled",
+              capabilities: ["workbench.ui", "tools"],
+              permissions: ["network"],
               workbench: {
                 group: "modules",
                 nav: { label: { default: "语音合成" } },

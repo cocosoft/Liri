@@ -25,6 +25,7 @@ interface AppInfoExtension {
   enabled?: boolean;
   state?: string;
   capabilities?: unknown;
+  permissions?: unknown;
   workbench?: ExtensionRuntimeManifest["workbench"];
 }
 
@@ -193,9 +194,24 @@ export default function ExtensionPage() {
     typeof window !== "undefined" ? window.location.origin : undefined;
   return (
     <div className="h-full overflow-auto p-4">
-      <h1 className="mb-2 text-base font-semibold">
+      <h1 className="mb-1 text-base font-semibold">
         {extension.name ?? extension.id}
       </h1>
+      <p
+        data-testid="extension-page-permissions"
+        className="mb-2 text-xs text-gray-500 dark:text-gray-400"
+      >
+        能力：
+        {Array.isArray(extension.capabilities) &&
+        extension.capabilities.length > 0
+          ? extension.capabilities.map(String).join("、")
+          : "无"}
+        {" · "}权限：
+        {Array.isArray(extension.permissions) &&
+        extension.permissions.length > 0
+          ? extension.permissions.map(String).join("、")
+          : "无额外权限"}
+      </p>
       {(artifactId || artifactPath) && (
         <div
           data-testid="extension-artifact-context"

@@ -291,7 +291,11 @@ export class SourceChunkStore {
     if (typeof q !== 'string' || !q.trim()) return [];
     await this.init();
     const owner = this.owner();
-    const rawLimit = Number(filters.limit ?? 10);
+    const safeFilters =
+      filters && typeof filters === 'object'
+        ? filters
+        : ({} as SourceChunkQuery);
+    const rawLimit = Number(safeFilters.limit ?? 10);
     const limit = Number.isFinite(rawLimit)
       ? Math.min(200, Math.max(1, Math.floor(rawLimit)))
       : 10;

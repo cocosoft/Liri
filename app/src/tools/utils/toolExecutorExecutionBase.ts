@@ -234,13 +234,17 @@ export abstract class ToolExecutorExecutionBase {
           SpanStatusCode.ERROR,
           'Security check failed'
         );
+        const blockedError = `Security check failed: ${securityCheck.errors.join(', ')}`;
         return createToolResult(null, {
+          success: false,
+          error: blockedError,
+          failureKind: 'tool_error',
           // F29（2026-11-22）：机器可读拦截码
           metadata: { reason: 'security_blocked' },
           newMessages: [
             {
               role: 'system',
-              content: `Security check failed: ${securityCheck.errors.join(', ')}`,
+              content: blockedError,
             },
           ],
         });
@@ -278,6 +282,9 @@ export abstract class ToolExecutorExecutionBase {
             'Execution prevented by hook'
           );
           return createToolResult(null, {
+            success: false,
+            error: 'Execution prevented by hook',
+            failureKind: 'tool_error',
             // F29（2026-11-22）：机器可读拦截码
             metadata: { reason: 'hook_blocked' },
             newMessages: [
@@ -295,7 +302,8 @@ export abstract class ToolExecutorExecutionBase {
       }
 
       // 快速通道：只读工具跳过治理闭环 + 沙箱，仅保留输入校验和权限检查
-      const isFastPath = tool.isReadOnly() && !tool.isDestructive?.();
+      // issue #2185：按本次 input 动态判定，避免写请求误走只读快速通道
+      const isFastPath = tool.isReadOnly(input) && !tool.isDestructive?.(input);
       const shouldUseGovernance = this.useGovernance && !isFastPath;
 
       if (this.interrupted || executionAbort.signal.aborted) {

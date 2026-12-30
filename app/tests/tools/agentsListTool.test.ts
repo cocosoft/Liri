@@ -92,6 +92,23 @@ describe('agents_list：活跃代理投影（shapeAgentsList）', () => {
     expect(shapeAgentsList(RAW, { offset: -5, limit: 999 }).returned).toBe(3);
   });
 
+  it('status/limit/offset 非法参数返回失败（issue #2204）', async () => {
+    const tool = new AgentsListTool();
+    for (const input of [
+      { status: 'completed' },
+      { status: 123 },
+      { limit: 'true' },
+      { offset: '1' },
+    ]) {
+      const r = await tool.execute(input as never, {} as never);
+      expect(r.success).toBe(false);
+      expect(r.failureKind).toBe('tool_error');
+    }
+    expect(
+      tool.getInfo().params.find((p) => p.name === 'status')?.enum
+    ).toEqual(['running', 'cancel_requested']);
+  });
+
   it('spawn 暂停态与 getSpawnPauseState() 同源', () => {
     setSpawnPaused(true, '成本失控');
     const paused = shapeAgentsList(RAW, {});

@@ -100,7 +100,17 @@ export function writeCapabilityGrants(
 ): void {
   const { grants: current, corrupt } = parseCapabilityGrantsFile(filePath);
   if (corrupt && existsSync(filePath)) {
-    renameSync(filePath, `${filePath}.corrupt`);
+    // issue #2207：唯一备份名避免覆盖历史损坏文件；备份失败不阻塞新配置写入
+    let backupPath = `${filePath}.corrupt`;
+    let suffix = 1;
+    while (existsSync(backupPath)) {
+      backupPath = `${filePath}.corrupt.${Date.now()}.${suffix++}`;
+    }
+    try {
+      renameSync(filePath, backupPath);
+    } catch {
+      // @ignore-catch — 备份失败不阻塞后续新授权写入
+    }
   }
   if (capabilities.length === 0) current.delete(pluginId);
   else current.set(pluginId, new Set(capabilities));

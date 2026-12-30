@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /**
@@ -43,15 +43,30 @@ function TTSProviderConfig({
   saving = false,
 }: TTSProviderConfigProps) {
   const { t } = useTranslation();
-  const [config, setConfig] = useState<ProviderConfig>(() => {
+  const toFormConfig = (source?: Record<string, unknown>): ProviderConfig => {
     const formConfig: ProviderConfig = {};
-    for (const [key, value] of Object.entries(initialConfig ?? {})) {
+    for (const [key, value] of Object.entries(source ?? {})) {
       if (typeof value === "string" || typeof value === "number") {
         formConfig[key] = String(value);
       }
     }
     return formConfig;
-  });
+  };
+  const [config, setConfig] = useState<ProviderConfig>(() =>
+    toFormConfig(initialConfig),
+  );
+  const lastSyncedConfigRef = useRef(
+    JSON.stringify(toFormConfig(initialConfig)),
+  );
+
+  // issue #2201：轮询带来新的 initialConfig 时同步表单，避免保存旧配置覆盖新值
+  useEffect(() => {
+    const next = toFormConfig(initialConfig);
+    const key = JSON.stringify(next);
+    if (key === lastSyncedConfigRef.current) return;
+    lastSyncedConfigRef.current = key;
+    setConfig(next);
+  }, [initialConfig]);
 
   const handleChange = (field: string, value: string): void => {
     setConfig((prev) => ({ ...prev, [field]: value }));

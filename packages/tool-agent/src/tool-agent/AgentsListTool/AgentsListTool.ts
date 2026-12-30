@@ -141,16 +141,22 @@ export function shapeAgentsList(
 
 /** `limit` 归一：非数 / ≤0 ⇒ 默认；超上限 ⇒ 截断 */
 function normalizeLimit(value: unknown): number {
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) return AGENTS_LIST_DEFAULT_LIMIT;
-  return Math.min(Math.trunc(n), AGENTS_LIST_MAX_LIMIT);
+  // issue #2204：只接受 number，禁止 Number(true/'true') 隐式强转
+  if (typeof value !== 'number') return AGENTS_LIST_DEFAULT_LIMIT;
+  if (!Number.isFinite(value) || value <= 0) return AGENTS_LIST_DEFAULT_LIMIT;
+  return Math.min(Math.trunc(value), AGENTS_LIST_MAX_LIMIT);
 }
 
 /** `offset` 归一：非数 / ≤0 ⇒ 0 */
 function normalizeOffset(value: unknown): number {
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) return 0;
-  return Math.trunc(n);
+  if (typeof value !== 'number') return 0;
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  return Math.trunc(value);
+}
+
+/** issue #2204：活跃台账仅存在 running / cancel_requested 两个可达状态 */
+export function isAgentStatusFilter(value: unknown): boolean {
+  return value === 'running' || value === 'cancel_requested';
 }
 
 export class AgentsListTool extends BaseTool {
@@ -181,7 +187,7 @@ export class AgentsListTool extends BaseTool {
     {
       name: 'status',
       type: 'string',
-      enum: ['running', 'cancel_requested', 'completed', 'failed'],
+      enum: ['running', 'cancel_requested'],
       description: '按运行状态过滤（活跃表只含 running / cancel_requested）',
       required: false,
     },
@@ -252,6 +258,27 @@ export class AgentsListTool extends BaseTool {
         success: false,
         failureKind: 'tool_error',
         error: `Invalid agent type filter: ${String(filter.type)}`,
+      };
+    }
+    if (filter.status !== undefined && !isAgentStatusFilter(filter.status)) {
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: `Invalid agent status filter: ${String(filter.status)}`,
+      };
+    }
+    if (filter.limit !== undefined && typeof filter.limit !== 'number') {
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: 'Invalid limit: must be a number',
+      };
+    }
+    if (filter.offset !== undefined && typeof filter.offset !== 'number') {
+      return {
+        success: false,
+        failureKind: 'tool_error',
+        error: 'Invalid offset: must be a number',
       };
     }
 

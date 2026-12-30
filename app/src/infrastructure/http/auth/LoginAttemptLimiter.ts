@@ -63,8 +63,18 @@ export class LoginAttemptLimiter {
     let entry = this.entries.get(key);
     if (!entry) {
       if (this.entries.size >= this.maxKeys) {
-        const oldest = this.entries.keys().next().value;
-        if (oldest !== undefined) this.entries.delete(oldest);
+        // #2078：优先淘汰最早的非锁定条目，绝不淘汰仍处于锁定状态的条目
+        let evictKey: string | undefined;
+        for (const [candidateKey, candidate] of this.entries) {
+          if (candidate.blockedUntil <= now) {
+            evictKey = candidateKey;
+            break;
+          }
+        }
+        if (evictKey === undefined) {
+          return this.check(key, now);
+        }
+        this.entries.delete(evictKey);
       }
       entry = { failures: [], blockedUntil: 0 };
       this.entries.set(key, entry);

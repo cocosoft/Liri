@@ -6,7 +6,10 @@ import matter from 'gray-matter';
 import { randomIdSuffix } from '@openliri/infra/utils/common';
 import { glob } from 'glob';
 import type { Memory } from '../types/Memory';
-import { createMemoryMetadata } from '../types/MemoryMetadata';
+import {
+  createMemoryMetadata,
+  normalizeRuleNote,
+} from '../types/MemoryMetadata';
 import { formatMemoryFreshnessTag } from '../services/memoryFreshness';
 import type { RuleNote } from '../types/MemoryMetadata';
 import { AppError, ErrorCategory, ErrorSeverity } from '@openliri/infra/error';
@@ -1331,14 +1334,14 @@ export class MemoryStoreImpl implements MemoryStore {
           supersedes: data.supersedes,
           verifiedAt: parseOptionalDateValue(data.verifiedAt),
           accessCount: data.accessCount,
-          ruleNote: data.ruleNote
-            ? ({
-                ...(data.ruleNote as Record<string, unknown>),
-                testedAt: parseOptionalDateValue(
+          ruleNote: normalizeRuleNote(
+            data.ruleNote,
+            data.ruleNote && typeof data.ruleNote === 'object'
+              ? parseOptionalDateValue(
                   (data.ruleNote as { testedAt?: unknown }).testedAt
-                ),
-              } as RuleNote)
-            : undefined,
+                )
+              : undefined
+          ),
         }),
         createdAt,
         updatedAt,
@@ -1671,9 +1674,12 @@ export class MemoryStoreImpl implements MemoryStore {
       const updatedAt = parseDateValue(data.updatedAt, createdAt);
       const expiresAt = parseOptionalDateValue(data.expiresAt);
       const verifiedAt = parseOptionalDateValue(data.verifiedAt);
-      const ruleTestedAt = data.ruleNote
-        ? parseOptionalDateValue(data.ruleNote.testedAt)
-        : undefined;
+      const ruleTestedAt =
+        data.ruleNote &&
+        typeof data.ruleNote === 'object' &&
+        !Array.isArray(data.ruleNote)
+          ? parseOptionalDateValue(data.ruleNote.testedAt)
+          : undefined;
 
       // 构建记忆对象
       const memory: Memory = {
@@ -1704,12 +1710,7 @@ export class MemoryStoreImpl implements MemoryStore {
           supersedes: data.supersedes,
           verifiedAt,
           accessCount: data.accessCount,
-          ruleNote: data.ruleNote
-            ? ({
-                ...(data.ruleNote as Record<string, unknown>),
-                testedAt: ruleTestedAt,
-              } as RuleNote)
-            : undefined,
+          ruleNote: normalizeRuleNote(data.ruleNote, ruleTestedAt),
         }),
         createdAt,
         updatedAt,

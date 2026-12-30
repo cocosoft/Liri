@@ -18,6 +18,9 @@
  */
 
 import { getContextFence } from './ContextFence';
+import { getLogger } from '@openliri/infra/monitoring';
+
+const logger = getLogger('infra:memory:providerEngine');
 
 export interface MemoryProviderConfig {
   /** 唯一标识 */
@@ -112,12 +115,19 @@ export class MemoryProviderEngine {
     config?: Record<string, string>
   ): Promise<void> {
     this.activeSession = sessionId;
+    const providers = [...this.providers.values()];
     const results = await Promise.allSettled(
-      [...this.providers.values()].map((p) => p.initialize(sessionId, config))
+      providers.map((p) => p.initialize(sessionId, config))
     );
-    for (const r of results) {
+    for (let i = 0; i < results.length; i += 1) {
+      const r = results[i]!;
       if (r.status === 'rejected') {
-        // P1-4: Memory 故障不应阻断 Agent，warn 即可
+        // #2097：Memory 故障不阻断 Agent，但必须可观测（provider id + 原因）
+        logger.warn('MemoryProvider 初始化失败（不阻断主流程）', {
+          providerId: providers[i]?.id,
+          sessionId,
+          error: r.reason instanceof Error ? r.reason.message : String(r.reason),
+        });
       }
     }
   }

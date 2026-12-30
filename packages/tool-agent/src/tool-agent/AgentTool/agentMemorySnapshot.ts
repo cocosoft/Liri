@@ -98,13 +98,57 @@ export class SnapshotManager {
 
   importFromJson(json: string): boolean {
     try {
-      const parsed = JSON.parse(json) as SerializedSnapshot;
-
-      if (!parsed.meta?.id || !parsed.data?.records) {
+      const parsed = JSON.parse(json) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
         return false;
       }
-
-      this.snapshots.set(parsed.meta.id, parsed);
+      const obj = parsed as Partial<SerializedSnapshot>;
+      const meta = obj.meta;
+      const data = obj.data;
+      if (
+        !meta ||
+        typeof meta !== 'object' ||
+        typeof meta.id !== 'string' ||
+        meta.id.trim().length === 0 ||
+        typeof meta.label !== 'string' ||
+        typeof meta.timestamp !== 'number' ||
+        !Number.isFinite(meta.timestamp) ||
+        typeof meta.version !== 'number' ||
+        !Number.isFinite(meta.version) ||
+        typeof meta.recordCount !== 'number' ||
+        !Number.isFinite(meta.recordCount)
+      ) {
+        return false;
+      }
+      if (
+        !data ||
+        typeof data !== 'object' ||
+        !Array.isArray(data.records) ||
+        !data.config ||
+        typeof data.config !== 'object' ||
+        typeof data.timestamp !== 'number' ||
+        !Number.isFinite(data.timestamp)
+      ) {
+        return false;
+      }
+      for (const record of data.records) {
+        if (!record || typeof record !== 'object' || Array.isArray(record)) {
+          return false;
+        }
+        if (
+          typeof record.id !== 'string' ||
+          typeof record.agentName !== 'string' ||
+          typeof record.taskDescription !== 'string' ||
+          typeof record.startedAt !== 'number' ||
+          !Number.isFinite(record.startedAt) ||
+          typeof record.success !== 'boolean'
+        ) {
+          return false;
+        }
+      }
+      // issue #2253：冲突 id 拒绝静默覆盖；通过校验后深拷贝保存
+      if (this.snapshots.has(meta.id)) return false;
+      this.snapshots.set(meta.id, structuredClone(obj as SerializedSnapshot));
       return true;
     } catch {
       return false;

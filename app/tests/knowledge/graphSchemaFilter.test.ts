@@ -78,6 +78,47 @@ describe('extractGraph schema 过滤', () => {
     expect(added[0]!.type).toBe('related_to');
   });
 
+  it('endpoints.from/to 为 * 通配时保留关系（issue #2254）', async () => {
+    const schema = {
+      entities: new Map([
+        [
+          'person',
+          { kind: 'person', displayName: '人', description: '', fields: {} },
+        ],
+      ]),
+      edges: new Map([
+        [
+          'related_to',
+          {
+            type: 'related_to',
+            displayName: '相关',
+            endpoints: { from: '*', to: '*' },
+            direction: 'directed',
+          },
+        ],
+      ]),
+    };
+    const { graph, added } = captureGraph();
+    const result = await extractGraph(
+      fakeAi([
+        {
+          from: 'd:person:alice',
+          to: 'd:org:acme',
+          type: 'related_to',
+          description: '',
+          strength: 5,
+        },
+      ]),
+      graph,
+      'content',
+      'd',
+      schema as unknown as Parameters<typeof extractGraph>[4]
+    );
+    expect(result?.edges).toHaveLength(1);
+    expect(added).toHaveLength(1);
+    expect(added[0]!.type).toBe('related_to');
+  });
+
   it('works_at 先规范化为 works_for 再匹配 schema 白名单', async () => {
     const schema = {
       entities: new Map([

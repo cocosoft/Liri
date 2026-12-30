@@ -56,13 +56,28 @@ export async function hasCommand(cmd: string): Promise<boolean> {
  * arecord 探测结果
  */
 type ArecordProbeResult = { ok: boolean; stderr: string };
-let arecordProbe: Promise<ArecordProbeResult> | null = null;
+/** issue #2483：探测结果缓存 TTL（避免设备状态变化后永久复用旧结果） */
+const RECORDING_PROBE_CACHE_TTL_MS = 30_000;
+let arecordProbe: { promise: Promise<ArecordProbeResult>; at: number } | null =
+  null;
+
+/** issue #2483：清空 arecord/ALSA 探测缓存（设备变化/测试隔离入口） */
+export function resetRecordingDetectorCache(): void {
+  arecordProbe = null;
+  linuxAlsaCardsMemo = null;
+}
 
 /**
  * 探测 arecord 是否可用（验证实际录音能力）
  */
 export function probeArecord(): Promise<ArecordProbeResult> {
-  arecordProbe ??= new Promise((resolve) => {
+  if (
+    arecordProbe &&
+    Date.now() - arecordProbe.at < RECORDING_PROBE_CACHE_TTL_MS
+  ) {
+    return arecordProbe.promise;
+  }
+  const promise = new Promise<ArecordProbeResult>((resolve) => {
     const child = spawn(
       'arecord',
       [
@@ -100,23 +115,34 @@ export function probeArecord(): Promise<ArecordProbeResult> {
       void resolve({ ok: false, stderr: 'arecord: command not found' });
     });
   });
-  return arecordProbe;
+  arecordProbe = { promise, at: Date.now() };
+  return promise;
 }
 
 /**
  * 检查 Linux 是否有 ALSA 声卡
  */
-let linuxAlsaCardsMemo: Promise<boolean> | null = null;
+let linuxAlsaCardsMemo: {
+  promise: Promise<boolean>;
+  at: number;
+} | null = null;
 
 export function linuxHasAlsaCards(): Promise<boolean> {
-  linuxAlsaCardsMemo ??= readFile('/proc/asound/cards', 'utf8').then(
+  if (
+    linuxAlsaCardsMemo &&
+    Date.now() - linuxAlsaCardsMemo.at < RECORDING_PROBE_CACHE_TTL_MS
+  ) {
+    return linuxAlsaCardsMemo.promise;
+  }
+  const promise = readFile('/proc/asound/cards', 'utf8').then(
     (cards) => {
       const c = cards.trim();
       return c !== '' && !c.includes('no soundcards');
     },
     () => false
   );
-  return linuxAlsaCardsMemo;
+  linuxAlsaCardsMemo = { promise, at: Date.now() };
+  return promise;
 }
 
 /**
@@ -291,6 +317,16 @@ export async function checkRecordingAvailability(): Promise<VoiceDependencies> {
             'Voice mode could not access an audio device in WSL.\n\nWSL2 with WSLg (Windows 11) provides audio via PulseAudio — if you are on Windows 10 or WSL1, run Liri in native Windows instead.',
         };
       }
+      // issue #2482：原生 Linux arecord 探测失败不得继续宣称可用
+      return {
+        available: false,
+        missing: [],
+        installCommand: null,
+        method: null,
+        reason:
+          'Voice mode could not access an audio device on Linux' +
+          (probe.stderr ? `: ${probe.stderr}` : '.'),
+      };
     }
   }
 

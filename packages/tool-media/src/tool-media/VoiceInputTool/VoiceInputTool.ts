@@ -798,11 +798,20 @@ export class VoiceInputTool implements Tool {
       const config = await loadVoiceWakeConfig();
       const triggers = requested ?? config.triggers;
       await startWakeListening(triggers);
+      // #2491：校验实际监听状态，启动被跳过/并发启动失败时不得返回成功
+      const listening = isWakeListening();
+      if (!listening) {
+        return this.failResult(
+          'Wake listening did not start (already starting or unavailable)',
+          '唤醒词监听未能启动（可能正在启动中或当前不可用）',
+          { listening: false, wakeWords: triggers }
+        );
+      }
       return {
         status: ToolExecutionStatus.SUCCESS,
         data: {
           action: 'wakeStart',
-          listening: isWakeListening(),
+          listening,
           wakeWords: triggers,
         },
         error: undefined,

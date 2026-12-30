@@ -28,11 +28,8 @@ export function onModelRefsCleaned(
 }
 
 /** 单一实现：按模型清理任务分工/current/phase_* 引用，并通知已加载的路由缓存 */
-export async function cleanupModelTaskRefs(
-  modelId: string
-): Promise<string[]> {
-  const { appModelConfigService } =
-    await import('./AppModelConfigService.js');
+export async function cleanupModelTaskRefs(modelId: string): Promise<string[]> {
+  const { appModelConfigService } = await import('./AppModelConfigService.js');
   await appModelConfigService.initialize();
   const purged = await purgeModelRefs(modelId, appModelConfigService, [
     ...ALL_TASK_TYPES,

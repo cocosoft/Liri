@@ -739,7 +739,12 @@ export function createLlmChatAiFacade(): () => Promise<
 export function createWorkbenchExtensionAdminFacade(): () => Promise<
   import('../runtime/api/coreApiAppDepsTypes').WorkbenchExtensionAdminPort
 > {
-  return async () => {
+  let cached: Promise<
+    import('../runtime/api/coreApiAppDepsTypes').WorkbenchExtensionAdminPort
+  > | null = null;
+  const build = async (): Promise<
+    import('../runtime/api/coreApiAppDepsTypes').WorkbenchExtensionAdminPort
+  > => {
     const [{ resolvePyappHome }, { join, resolve }] = await Promise.all([
       import('@openliri/infra/environment'),
       import('node:path'),
@@ -867,6 +872,10 @@ export function createWorkbenchExtensionAdminFacade(): () => Promise<
         };
       },
     };
+  };
+  return () => {
+    cached ??= build();
+    return cached;
   };
 }
 

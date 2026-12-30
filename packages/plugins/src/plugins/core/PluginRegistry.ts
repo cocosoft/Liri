@@ -47,6 +47,16 @@ export class PluginRegistry extends EventEmitter {
       );
     }
 
+    // #2356：禁止自依赖，依赖失败时回滚已写入的注册表/依赖边
+    if (registration.dependencies.includes(registration.id)) {
+      throw new AppError(
+        `Plugin cannot depend on itself: ${registration.id}`,
+        ErrorCategory.EXECUTION,
+        ErrorSeverity.HIGH,
+        '1000'
+      );
+    }
+
     // 添加插件到注册表
     this.registry.set(registration.id, registration);
 
@@ -54,8 +64,23 @@ export class PluginRegistry extends EventEmitter {
     this.dependencyGraph.set(registration.id, new Set());
 
     // 添加依赖关系
-    for (const dependency of registration.dependencies) {
-      this.addDependency(registration.id, dependency);
+    const addedDependencies: string[] = [];
+    try {
+      for (const dependency of registration.dependencies) {
+        this.addDependency(registration.id, dependency);
+        addedDependencies.push(dependency);
+      }
+    } catch (err) {
+      for (const dependency of addedDependencies) {
+        try {
+          this.removeDependency(registration.id, dependency);
+        } catch {
+          // ignore rollback cleanup failure
+        }
+      }
+      this.dependencyGraph.delete(registration.id);
+      this.registry.delete(registration.id);
+      throw err;
     }
 
     this.emitPluginEvent(PluginEventType.AFTER_LOAD, registration.id);

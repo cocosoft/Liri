@@ -115,8 +115,16 @@ export class AudioPlayTool extends BaseTool {
       const trimmed = input.trim();
 
       if (/^(?:https?:\/\/|data:|blob:|\/\/)/i.test(trimmed)) {
-        const urlParts = trimmed.split('/');
-        const name = urlParts[urlParts.length - 1]?.split('?')[0] || 'audio';
+        // #2297：data: URI 不按 / 切分，避免名称变成 base64 载荷
+        let name: string;
+        if (/^data:/i.test(trimmed)) {
+          const mime = trimmed.slice(5).split(/[;,]/)[0];
+          const subtype = mime.includes('/') ? mime.split('/')[1] : '';
+          name = `embedded.${subtype ? subtype.replace(/[^a-z0-9.+-]/gi, '') : 'audio'}`;
+        } else {
+          const urlParts = trimmed.split('/');
+          name = urlParts[urlParts.length - 1]?.split('?')[0] || 'audio';
+        }
         displayAudios.push({
           url: trimmed,
           name,

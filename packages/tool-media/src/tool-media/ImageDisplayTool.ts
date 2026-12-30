@@ -140,8 +140,16 @@ export class ImageDisplayTool extends BaseTool {
 
       // URL 直接使用
       if (/^(?:https?:\/\/|data:|blob:|\/\/)/i.test(trimmed)) {
-        const urlParts = trimmed.split('/');
-        const name = urlParts[urlParts.length - 1]?.split('?')[0] || 'image';
+        // #2297：data: URI 不按 / 切分，避免名称变成 base64 载荷
+        let name: string;
+        if (/^data:/i.test(trimmed)) {
+          const mime = trimmed.slice(5).split(/[;,]/)[0];
+          const subtype = mime.includes('/') ? mime.split('/')[1] : '';
+          name = `embedded.${subtype ? subtype.replace(/[^a-z0-9.+-]/gi, '') : 'image'}`;
+        } else {
+          const urlParts = trimmed.split('/');
+          name = urlParts[urlParts.length - 1]?.split('?')[0] || 'image';
+        }
         displayImages.push({
           url: trimmed,
           name,

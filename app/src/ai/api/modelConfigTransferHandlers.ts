@@ -124,6 +124,7 @@ export async function importModelManagementConfig(
 ): Promise<{
   schemaVersion: number;
   dryRun: boolean;
+  mode: 'merge' | 'replace';
   preview: { create: number; update: number; skip: number };
   results: ImportResultItem[];
   succeeded: number;

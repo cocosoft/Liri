@@ -19,8 +19,12 @@ export interface LiteSessionMeta {
   title?: string;
   status?: string;
   updatedAt?: string;
-  /** A1 临时对话：temporary 会话不入历史列表 */
-  temporary?: string | null;
+  /** A1 临时对话：temporary 会话不入历史列表（兼容布尔/字符串旧格式） */
+  temporary?: boolean | string | null;
+  /** #2423：轻量投影补齐归档/分区/已读字段 */
+  archivedAt?: string;
+  section?: string;
+  lastReadAt?: number;
   /**
    * 2026-10-31（隔离 P2）：列表作用域字段 —— `lite` 投影此前**完全不含**
    * `moduleType` / `projectId`，前端只能靠 `workspaceId` 反推（`proj_*` 反推不出 ⇒ 落 chat）。
@@ -79,10 +83,19 @@ export function readLiteSessionMeta(filePath: string): LiteSessionMeta | null {
     const title = extractJsonStringField(raw, 'title');
     const status = extractJsonStringField(raw, 'status');
     const updatedAt = extractJsonStringField(raw, 'updatedAt');
-    const temporary = extractJsonStringField(raw, 'temporary');
+    const temporaryStr = extractJsonStringField(raw, 'temporary');
+    const tempBoolMatch = raw.match(/"temporary"\s*:\s*(true|false)/i);
+    const temporary: boolean | string | null =
+      tempBoolMatch !== null
+        ? tempBoolMatch[1].toLowerCase() === 'true'
+        : temporaryStr;
     const moduleType = extractJsonStringField(raw, 'moduleType');
     const projectId = extractJsonStringField(raw, 'projectId');
     const workspaceId = extractJsonStringField(raw, 'workspaceId');
+    const archivedAt = extractJsonStringField(raw, 'archivedAt') ?? undefined;
+    const section = extractJsonStringField(raw, 'section') ?? undefined;
+    const lastReadMatch = raw.match(/"lastReadAt"\s*:\s*(\d+(?:\.\d+)?)/i);
+    const lastReadAt = lastReadMatch ? Number(lastReadMatch[1]) : undefined;
 
     // P2-31 修复：头部 64KB 未覆盖全部字段（messages 数组在前等布局）或字段为
     // 非字符串值（数字时间戳）时，回退全量 JSON.parse，防止列表元数据静默缺失。
@@ -101,7 +114,10 @@ export function readLiteSessionMeta(filePath: string): LiteSessionMeta | null {
         updatedAt:
           updatedAt ??
           (full['updatedAt'] != null ? String(full['updatedAt']) : undefined),
-        temporary,
+        temporary:
+          typeof md['temporary'] === 'boolean'
+            ? md['temporary']
+            : temporary,
         moduleType:
           moduleType ??
           (md['moduleType'] != null ? String(md['moduleType']) : undefined),
@@ -111,6 +127,17 @@ export function readLiteSessionMeta(filePath: string): LiteSessionMeta | null {
         workspaceId:
           workspaceId ??
           (md['workspaceId'] != null ? String(md['workspaceId']) : undefined),
+        archivedAt:
+          archivedAt ??
+          (md['archivedAt'] != null ? String(md['archivedAt']) : undefined),
+        section:
+          section ??
+          (md['section'] != null ? String(md['section']) : undefined),
+        lastReadAt:
+          lastReadAt ??
+          (typeof md['lastReadAt'] === 'number'
+            ? (md['lastReadAt'] as number)
+            : undefined),
       };
     }
 
@@ -122,6 +149,9 @@ export function readLiteSessionMeta(filePath: string): LiteSessionMeta | null {
       moduleType: moduleType || undefined,
       projectId: projectId || undefined,
       workspaceId: workspaceId || undefined,
+      ...(archivedAt ? { archivedAt } : {}),
+      ...(section ? { section } : {}),
+      ...(lastReadAt !== undefined ? { lastReadAt } : {}),
     };
   } catch {
     return null;

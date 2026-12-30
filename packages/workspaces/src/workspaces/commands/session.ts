@@ -37,6 +37,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync } from 'fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'path';
 import type { CommandContext, CommandResult } from '@shared/types/command';
 import { getLogger } from '@openliri/infra/monitoring';
+import { canonicalizeWorkspacePath } from '@openliri/infra/environment';
 import {
   isPathIgnored,
   parseGitignoreFile,
@@ -348,11 +349,19 @@ export async function exitWorktree(
     // worktree 自身，不能用作 chdir 目标）；后续按 **basename 精确匹配** 目标。
     // 兼容两种落点：新 `worktrees/<slug>`（basename=slug）与旧 `<slug>-worktree`。
     const wanted = new Set([slug, `${slug}-worktree`]);
-    const normMatch = (p: string): string =>
-      resolve(p)
+    // #2587：使用统一 canonical 路径键，兼容符号链接/junction 别名、尾斜杠与大小写
+    const normMatch = (p: string): string => {
+      let canonical = resolve(p);
+      try {
+        canonical = canonicalizeWorkspacePath(canonical);
+      } catch {
+        // 不存在路径保留词法归一
+      }
+      return canonical
         .replace(/[\\/]+$/, '')
         .replace(/\\/g, '/')
         .toLowerCase();
+    };
     const requestedAbs = isAbsolute(slug) ? normMatch(slug) : null;
     const blocks = worktreeList.split(/\r?\n\s*\r?\n/);
     let mainRepoPath = '';
@@ -550,11 +559,19 @@ export async function handoffWorktree(
       cwd
     );
     const wanted = new Set([slug, `${slug}-worktree`]);
-    const normMatch = (p: string): string =>
-      resolve(p)
+    // #2587：使用统一 canonical 路径键，兼容符号链接/junction 别名、尾斜杠与大小写
+    const normMatch = (p: string): string => {
+      let canonical = resolve(p);
+      try {
+        canonical = canonicalizeWorkspacePath(canonical);
+      } catch {
+        // 不存在路径保留词法归一
+      }
+      return canonical
         .replace(/[\\/]+$/, '')
         .replace(/\\/g, '/')
         .toLowerCase();
+    };
     const requestedAbs = isAbsolute(slug) ? normMatch(slug) : null;
     const blocks = worktreeList.split(/\r?\n\s*\r?\n/);
     let mainRepoPath = '';

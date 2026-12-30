@@ -189,6 +189,11 @@ export default function WorkbenchDirectoryPage() {
       const extensions = info.extensions as InstalledExtensionNavInfo[];
       syncInstalledExtensionNavEntries(extensions);
       syncInstalledExtensionModules(extensions, useRootStore.getState());
+      window.dispatchEvent(
+        new CustomEvent("liri:extensions-updated", {
+          detail: { extensions: info.extensions },
+        }),
+      );
     } catch (err) {
       logger.warn("扩展列表刷新失败", { error: String(err) });
     }

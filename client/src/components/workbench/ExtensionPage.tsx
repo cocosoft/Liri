@@ -15,6 +15,7 @@ import {
   handleHostBridgeRequest,
 } from "@/extension/hostBridgeHost";
 import { buildArtifactContextMessage } from "@/extension/artifactContext";
+import { buildHotkeyTriggerMessage } from "@/extension/hotkeyEvent";
 import { useRootStore } from "@/stores/root-store";
 
 interface AppInfoExtension {
@@ -23,6 +24,7 @@ interface AppInfoExtension {
   moduleId: string;
   enabled?: boolean;
   state?: string;
+  capabilities?: unknown;
   workbench?: ExtensionRuntimeManifest["workbench"];
 }
 
@@ -52,6 +54,9 @@ export default function ExtensionPage() {
       void handleHostBridgeRequest(event.data, transportRef.current, {
         sessionId: currentSessionId ?? undefined,
         extensionId: extension.id,
+        capabilities: Array.isArray(extension.capabilities)
+          ? extension.capabilities.map(String)
+          : [],
         theme: document.documentElement.classList.contains("dark")
           ? "dark"
           : "light",
@@ -64,6 +69,58 @@ export default function ExtensionPage() {
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [extension, currentSessionId]);
+
+  useEffect(() => {
+    const onExtensionsUpdated = (event: Event): void => {
+      const detail = (event as CustomEvent<{ extensions?: unknown }>).detail;
+      if (!Array.isArray(detail?.extensions)) return;
+      const found = (detail.extensions as AppInfoExtension[]).find(
+        (item) => item.id === extensionId,
+      );
+      if (!found) {
+        setExtension(null);
+        setError(`扩展未安装: ${extensionId}`);
+        return;
+      }
+      if (found.enabled === false) {
+        setExtension(null);
+        setError(`扩展未启用: ${extensionId}`);
+        return;
+      }
+      if (found.workbench?.ui) {
+        setError(null);
+        setExtension(found);
+      }
+    };
+    window.addEventListener("liri:extensions-updated", onExtensionsUpdated);
+    return () =>
+      window.removeEventListener(
+        "liri:extensions-updated",
+        onExtensionsUpdated,
+      );
+  }, [extensionId]);
+
+  useEffect(() => {
+    if (!extension) return;
+    const onHotkey = (event: Event): void => {
+      const detail = (
+        event as CustomEvent<{ extensionId?: unknown; accelerator?: unknown }>
+      ).detail;
+      if (
+        typeof detail?.extensionId !== "string" ||
+        detail.extensionId !== extension.id
+      ) {
+        return;
+      }
+      const message = buildHotkeyTriggerMessage(detail.accelerator);
+      if (message) {
+        iframeRef.current?.contentWindow?.postMessage(message, "*");
+      }
+    };
+    window.addEventListener("liri:extension-hotkey-trigger", onHotkey);
+    return () =>
+      window.removeEventListener("liri:extension-hotkey-trigger", onHotkey);
+  }, [extension]);
 
   useEffect(() => {
     let cancelled = false;

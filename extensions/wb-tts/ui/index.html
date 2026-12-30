@@ -37,6 +37,10 @@
         const data = event.data;
         const output = document.getElementById("output");
         if (!output) return;
+        if (data && data.kind === "liri-host-bridge-event" && data.event === "hotkey.trigger") {
+          output.textContent = `收到热键：${data.accelerator ?? ""}`;
+          return;
+        }
         if (data && data.kind === "liri-host-bridge-event" && data.event === "artifact.open") {
           output.textContent = `已接收产物上下文：${data.artifactId ?? "未命名"}${data.path ? ` · ${data.path}` : ""}`;
           return;

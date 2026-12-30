@@ -225,7 +225,10 @@ function resolveInstructionDirs(cwd: string, workspaceRoot?: string): string[] {
   const rootKey = workspacePathKey(root);
   let current = path.resolve(cwd);
   const rel = path.relative(root, current);
-  if (rel.startsWith('..') || path.isAbsolute(rel)) return [cwd];
+  // issue #2514：按路径段判界，允许 root/..cache 等合法目录
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    return [cwd];
+  }
   const dirs: string[] = [];
   while (true) {
     dirs.unshift(current);

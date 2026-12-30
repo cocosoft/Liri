@@ -32,8 +32,14 @@ function parseFrontmatter(content: string): {
   malformed?: boolean;
 } {
   const normalized = content.replace(/^\uFEFF/, '');
-  const match = normalized.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+  // issue #2537：允许空 frontmatter（---\n---）
+  const match = normalized.match(
+    /^---\r?\n([\s\S]*?)\r?\n?---(?:\r?\n|$)([\s\S]*)$/
+  );
   if (!match) return { frontmatter: null, body: normalized };
+  if (!match[1] || match[1].trim() === '') {
+    return { frontmatter: {}, body: match[2] ?? '' };
+  }
 
   try {
     const parsed = load(match[1]!) as unknown;

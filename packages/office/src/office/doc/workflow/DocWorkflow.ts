@@ -306,6 +306,10 @@ export async function generateImages(
           const prompt = findPromptById(filled.nodes, id);
           if (!prompt) {
             logger.warn('docWorkflow:generateImages_prompt_not_found', { id });
+            // issue #2517：缺失 prompt 同样记为失败，不得静默成功
+            if (!filled.failedNodes.includes(`img:${id}`)) {
+              filled.failedNodes.push(`img:${id}`);
+            }
             return;
           }
 

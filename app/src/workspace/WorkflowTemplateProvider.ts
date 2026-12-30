@@ -165,7 +165,13 @@ export function extractWorkflowStepUsage(
       (inputTokens ?? 0) + (outputTokens ?? 0) > 0
         ? (inputTokens ?? 0) + (outputTokens ?? 0)
         : undefined;
-    const totalTokens = rawTotal ?? summed;
+    // issue #2515：正数 total 优先；total=0 时回退 input+output 明细
+    const totalTokens =
+      rawTotal !== undefined && rawTotal > 0
+        ? rawTotal
+        : summed !== undefined
+          ? summed
+          : rawTotal;
     if (
       inputTokens === undefined &&
       outputTokens === undefined &&

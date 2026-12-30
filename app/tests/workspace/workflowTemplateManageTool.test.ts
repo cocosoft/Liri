@@ -74,6 +74,22 @@ describe('workflow:manage-template', () => {
     ).toBe(true);
   });
 
+  it('template 为数组等非对象载荷 ⇒ 明确失败（issue #2519）', async () => {
+    const { deps, store } = makeDeps();
+    const tool = createWorkflowTemplateManageTool(deps);
+    const validateRes = await runTool(tool, {
+      action: 'validate',
+      template: [],
+    });
+    expect(validateRes.success).toBe(false);
+    const createRes = await runTool(tool, {
+      action: 'create',
+      template: [],
+    });
+    expect(createRes.success).toBe(false);
+    expect(store.size).toBe(0);
+  });
+
   it('validate 返回 errors（不抛失败）', async () => {
     const { deps } = makeDeps();
     const tool = createWorkflowTemplateManageTool(deps);

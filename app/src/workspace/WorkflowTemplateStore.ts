@@ -562,6 +562,8 @@ export class WorkflowTemplateStore {
       this.db = null;
     }
     this.initPromise = null;
+    // issue #2516：关闭后同步快照失效，避免 listSync 返回已关闭库的旧模板
+    this.snapshotByOwner.clear();
   }
 }
 

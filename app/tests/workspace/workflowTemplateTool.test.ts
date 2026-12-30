@@ -257,4 +257,15 @@ describe('workflow:run-template · 参数校验', () => {
     expect(res.status).toBe(ToolExecutionStatus.FAILURE);
     expect(String(res.errorOutput)).toContain('必填');
   });
+
+  it('action=run params 为数组 ⇒ FAILURE 且不执行（issue #2519）', async () => {
+    const { tool, calls } = makeTool();
+    const res = await runTool(tool, {
+      action: 'run',
+      template: 't1',
+      params: [],
+    });
+    expect(res.status).toBe(ToolExecutionStatus.FAILURE);
+    expect(calls).toHaveLength(0);
+  });
 });

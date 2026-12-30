@@ -460,7 +460,10 @@ function isIgnoredByScopedRules(
   for (const rule of rules) {
     if (rule.isDirectory && !isDir) continue;
     const rel = relative(rule.baseDir, fullPath).replace(/\\/g, '/');
-    if (!rel || rel.startsWith('..') || isAbsolute(rel)) continue;
+    // issue #2514：按路径段判界，合法 `..cache` 目录不应被当成越界
+    if (!rel || rel === '..' || rel.startsWith('../') || isAbsolute(rel)) {
+      continue;
+    }
     const rawPattern = rule.negation
       ? rule.pattern.replace(/^!/, '')
       : rule.pattern;

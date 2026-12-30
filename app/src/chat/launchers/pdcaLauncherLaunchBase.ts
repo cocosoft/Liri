@@ -288,6 +288,8 @@ export abstract class PdcaLauncherLaunchBase extends PdcaLauncherHelpersBase {
               stepCount: result.stepCount,
               completedSteps: result.completedSteps,
               failedSteps: result.failedSteps,
+              // issue #2644：PDL 快速路径同样落入步骤快照，审批过期/重启后可续跑
+              steps: result.planSteps ?? [],
               // P0-1：终态快照同样自描述（每份快照不依赖前一次合并写）
               ...(opts?.demand ? { demand: true } : {}),
             });

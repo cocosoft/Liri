@@ -25,6 +25,7 @@ import {
   type StepState,
 } from './lro/planLoopResult.js';
 import { buildStepPrompt } from './lro/stepPromptAssembly.js';
+import { projectCheckpointSteps } from './lro/checkpointPersist.js';
 import type { Plan, PlanProgress } from './TaskOrchestrator.js';
 import { auditPlanStatusChange } from './plan/planStatusAudit';
 import {
@@ -448,16 +449,19 @@ export abstract class PlanDrivenLoopBase {
     totalSteps: number = stepResults.length,
     blockedSteps: readonly BlockedStepInfo[] = []
   ): PlanDrivenLoopResult {
-    return buildPlanLoopResult({
-      decomposed,
-      stepResults,
-      totalSteps,
-      blockedSteps,
-      pausedForApproval: this.pausedForApproval,
-      aborted: this.aborted,
-      budgetExhausted: this.budgetExhausted,
-      totalTokens: this.totalTokens,
-      startTime: this.startTime,
-    });
+    return {
+      ...buildPlanLoopResult({
+        decomposed,
+        stepResults,
+        totalSteps,
+        blockedSteps,
+        pausedForApproval: this.pausedForApproval,
+        aborted: this.aborted,
+        budgetExhausted: this.budgetExhausted,
+        totalTokens: this.totalTokens,
+        startTime: this.startTime,
+      }),
+      planSteps: projectCheckpointSteps(this.plan ?? undefined),
+    };
   }
 }

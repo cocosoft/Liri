@@ -245,6 +245,21 @@ export class UsageStatsService {
     logger.info('model_usage_logs 表创建/验证完成');
   }
 
+  /** issue #2643：按保留策略清理历史 usage 日志（timestamp 为秒） */
+  async prune(beforeTimestampSeconds: number): Promise<number> {
+    await this.initialize();
+    return new Promise<number>((resolve, reject) => {
+      this.db!.run(
+        `DELETE FROM ${USAGE_LOGS_TABLE} WHERE timestamp < ?`,
+        [beforeTimestampSeconds],
+        function (this: { changes?: number }, err: Error | null) {
+          if (err) reject(err);
+          else resolve(this.changes || 0);
+        }
+      );
+    });
+  }
+
   private ensureInitialized(): void {
     if (!this.initialized || !this.db) {
       throw new AppError(

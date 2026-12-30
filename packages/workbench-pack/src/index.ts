@@ -13,6 +13,8 @@ import {
   type WorkbenchExtensionManifest,
 } from '@openliri/workbench-sdk';
 
+export * from './scaffold';
+
 export const LIRI_PACK_FORMAT_VERSION = 1;
 export const PACK_MANIFEST_FILE = 'workbench.manifest.json';
 export const PACK_YAML_FILE = 'liri-pack.yaml';

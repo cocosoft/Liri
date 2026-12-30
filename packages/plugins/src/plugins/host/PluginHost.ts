@@ -706,7 +706,7 @@ export class PluginHost {
 
     if (result.success) {
       this.registry.unregisterPlugin(pluginId);
-      await this.lifecycleManager.unregisterPlugin(pluginId);
+      this.lifecycleManager.unregisterPlugin(pluginId);
       this.dependencyManager.removePlugin(result.plugin?.name ?? pluginId);
     }
 
@@ -878,12 +878,7 @@ export class PluginHost {
       } catch {
         // 有依赖方时保留注册（容错，不让展示接口抛错）
       }
-      void this._lifecycleManager?.unregisterPlugin(pluginId).catch((err) => {
-        logger.error('清理已移除插件的生命周期状态失败', {
-          pluginId,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      });
+      this._lifecycleManager?.unregisterPlugin(pluginId);
       if (registration?.name) {
         this._dependencyManager?.removePlugin(registration.name);
       }
@@ -1093,9 +1088,11 @@ export class PluginHost {
         registeredAt: new Date(),
       });
     } catch (error) {
+      // #2280：重复 id 不再继续初始化/覆盖 SDK 记录，直接失败返回
       logger.warn(`Plugin ${plugin.id} may already be registered`, {
         error: String(error),
       });
+      throw error;
     }
 
     // 构造插件上下文并执行 initialize / activate（生命周期映射）
@@ -1115,9 +1112,12 @@ export class PluginHost {
       try {
         await this.sdkAdapter.runLifecycle('destroy', plugin, context);
       } catch (destroyError) {
-        logger.warn(`SDK plugin ${plugin.id} destroy after failed activation failed`, {
-          error: destroyError,
-        });
+        logger.warn(
+          `SDK plugin ${plugin.id} destroy after failed activation failed`,
+          {
+            error: destroyError,
+          }
+        );
       }
       try {
         this.registry.unregisterPlugin(plugin.id);
@@ -1128,7 +1128,31 @@ export class PluginHost {
     }
 
     // PY-0：注册插件声明的工具到全局单例 ToolRegistry（撞名报错，不静默覆盖）
-    this.sdkAdapter.registerTools(plugin);
+    try {
+      this.sdkAdapter.registerTools(plugin);
+    } catch (error) {
+      // #2280：工具注册失败回滚已激活插件（服务/逆操作/destroy/注册表）
+      this.sdkAdapter.releaseProvidedServices(plugin.id);
+      await this.sdkAdapter.releaseDisposers(plugin.id);
+      try {
+        await this.sdkAdapter.runLifecycle('destroy', plugin, context);
+      } catch (destroyError) {
+        logger.warn(`SDK plugin ${plugin.id} destroy after tool registration failure failed`, {
+          error: destroyError,
+        });
+      }
+      try {
+        this.sdkAdapter.unregisterTools(plugin);
+      } catch {
+        // ignore rollback failure
+      }
+      try {
+        this.registry.unregisterPlugin(plugin.id);
+      } catch {
+        // ignore rollback failure
+      }
+      throw error;
+    }
 
     // 存储技能信息（PluginSystem 本地管理技能粒度）
     if (plugin.skills) {

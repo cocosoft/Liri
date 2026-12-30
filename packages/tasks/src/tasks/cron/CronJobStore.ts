@@ -944,6 +944,34 @@ export class CronJobStore {
   }
 
   /**
+   * issue #2275：仅当作业仍处于指定状态时原子删除（避免 TOCTOU 误删重新启用任务）。
+   * @returns 是否确有删除
+   */
+  async deleteJobIfState(
+    jobId: string,
+    expectedState: string
+  ): Promise<boolean> {
+    const db = this.ensureDb();
+    return new Promise((resolve, reject) => {
+      db.run(
+        `DELETE FROM ${TABLE_CRON_JOBS} WHERE id = ? AND state = ?`,
+        [jobId, expectedState],
+        function (this: { changes?: number }, err: Error | null) {
+          if (err) {
+            handleError(err, {
+              module: 'tasks:cron:store',
+              action: '删除作业失败',
+            });
+            reject(err);
+            return;
+          }
+          resolve((this.changes ?? 0) > 0);
+        }
+      );
+    });
+  }
+
+  /**
    * 多租户 P5：删除某归属前缀下的全部作业（删除租户时调用）
    *
    * `owner_key` 形如 `<tenantId>:<userId>` ⇒ 删租户传 `<tenantId>:`；

@@ -183,6 +183,43 @@ export class ImageProcessor {
     options: ProcessOptions
   ): Promise<ProcessResult> {
     const originalSize = fs.statSync(input).size;
+    // issue #2346：数值参数有限范围校验，非法值不进入 sharp
+    const invalidResizeParam = (() => {
+      for (const [key, value] of [
+        ['maxWidth', options.maxWidth],
+        ['maxHeight', options.maxHeight],
+      ] as const) {
+        if (
+          value !== undefined &&
+          (typeof value !== 'number' ||
+            !Number.isFinite(value) ||
+            !Number.isInteger(value) ||
+            value <= 0)
+        ) {
+          return `${key} must be a finite positive integer`;
+        }
+      }
+      if (
+        options.quality !== undefined &&
+        (typeof options.quality !== 'number' ||
+          !Number.isFinite(options.quality) ||
+          !Number.isInteger(options.quality) ||
+          options.quality < 1 ||
+          options.quality > 100)
+      ) {
+        return 'quality must be an integer between 1 and 100';
+      }
+      return null;
+    })();
+    if (invalidResizeParam) {
+      return {
+        success: false,
+        filePath: output,
+        originalSize,
+        processedSize: 0,
+        error: invalidResizeParam,
+      };
+    }
     try {
       // Issue #1298：resize 仅支持 png/jpeg/webp，未支持格式必须在写盘前明确失败，
       // 不能静默回退 PNG 造成扩展名与内容不一致。
@@ -473,6 +510,34 @@ export class ImageProcessor {
     options: AdjustOptions
   ): Promise<ProcessResult> {
     const originalSize = fs.statSync(input).size;
+    // issue #2346：adjust 数值参数有限范围校验
+    const invalidAdjustParam = (() => {
+      for (const [key, value, allowZero] of [
+        ['brightness', options.brightness, false],
+        ['saturation', options.saturation, true],
+        ['contrast', options.contrast, true],
+        ['gamma', options.gamma, false],
+      ] as const) {
+        if (value === undefined) continue;
+        if (
+          typeof value !== 'number' ||
+          !Number.isFinite(value) ||
+          (allowZero ? value < 0 : value <= 0)
+        ) {
+          return `${key} must be a finite ${allowZero ? 'non-negative' : 'positive'} number`;
+        }
+      }
+      return null;
+    })();
+    if (invalidAdjustParam) {
+      return {
+        success: false,
+        filePath: output,
+        originalSize,
+        processedSize: 0,
+        error: invalidAdjustParam,
+      };
+    }
     try {
       this.ensureOutputDir(output);
       let pipeline = getSharp()(input);

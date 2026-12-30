@@ -43,6 +43,25 @@ import {
 
 const logger = getLogger('OAuthStorage');
 
+/** issue #2610：加密密钥配置缺失的告警只输出一次 */
+let oauthKeyMissingWarned = false;
+
+function isEncryptionKeyConfigError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.message.includes('OAUTH_ENCRYPTION_KEY 环境变量未配置') ||
+      error.message.includes('OAUTH_ENCRYPTION_KEY 长度不足'))
+  );
+}
+
+function warnOAuthKeyMissingOnce(): void {
+  if (oauthKeyMissingWarned) return;
+  oauthKeyMissingWarned = true;
+  logger.warn(
+    'OAUTH_ENCRYPTION_KEY 未配置或无效，OAuth Token 加密存储不可用；已跳过令牌加载（配置后需重启生效）'
+  );
+}
+
 /**
  * PBKDF2 盐（**本存储专用**；密钥强度依赖 `OAUTH_ENCRYPTION_KEY`）。
  * 硬编码治理「同名常量」B2b：与 `OAuthProviderStore.ts` 的盐**值不同**（不同事实）
@@ -277,6 +296,10 @@ class OAuthStorageImpl implements OAuthStorage {
       return token;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      if (isEncryptionKeyConfigError(error)) {
+        warnOAuthKeyMissingOnce();
+        return null;
+      }
       logger.error(`Failed to load token for ${serverKey}:`, error);
       throw error;
     }
@@ -320,7 +343,15 @@ class OAuthStorageImpl implements OAuthStorage {
         }
         if (key === null) {
           // 密钥缺失/派生失败属系统级错误，必须在单文件容错范围外抛出
-          key = await this.getEncryptionKey();
+          try {
+            key = await this.getEncryptionKey();
+          } catch (error) {
+            if (isEncryptionKeyConfigError(error)) {
+              warnOAuthKeyMissingOnce();
+              return [];
+            }
+            throw error;
+          }
         }
         try {
           const { serverKey } = await this.readTokenFile(
@@ -370,6 +401,9 @@ class OAuthStorageImpl implements OAuthStorage {
   /** PBKDF2 密钥派生（100,000 迭代） */
   private async getEncryptionKey(): Promise<Buffer> {
     const envKey = configManager.env('OAUTH_ENCRYPTION_KEY');
+    if (envKey && envKey.length >= 32) {
+      oauthKeyMissingWarned = false;
+    }
     if (!envKey) {
       throw new AppError(
         'OAUTH_ENCRYPTION_KEY 环境变量未配置，OAuth Token 加密存储无法安全初始化',

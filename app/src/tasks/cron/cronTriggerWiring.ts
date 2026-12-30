@@ -253,8 +253,11 @@ export async function startCronTriggerPipeline(
           const tokens = (result.inputTokens ?? 0) + (result.outputTokens ?? 0);
           // P34 收尾：同一 Ticket 可能多次执行 ⇒ 累计而非覆盖（USD 取本轮实际计费）
           const usage = accumulateTicketUsage(existing, tokens, result.costUsd);
+          // issue #2351：成功收尾清除上次失败遗留的 lastError
+          const { lastError: _previousLastError, ...existingWithoutError } =
+            existing;
           await write({
-            ...existing,
+            ...existingWithoutError,
             id,
             status: result.success ? 'completed' : 'failed',
             ...(usage ?? {}),

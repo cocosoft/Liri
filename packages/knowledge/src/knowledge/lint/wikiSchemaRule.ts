@@ -144,18 +144,31 @@ export async function checkSchemaFieldMatch(
     );
     if (endIdx === -1) continue;
 
-    const fmLines = lines.slice(1, endIdx).filter(Boolean);
+    // #2208：用 YAML 解析完整 frontmatter（支持多行标量/块标量/数组）
     const fmFields = new Map<string, string>();
     let kind = '';
-
-    for (const line of fmLines) {
-      const colonIdx = line.indexOf(':');
-      if (colonIdx === -1) continue;
-      const key = line.slice(0, colonIdx).trim();
-      const value = line
-        .slice(colonIdx + 1)
-        .trim()
-        .replace(/^['"]|['"]$/g, '');
+    let parsedFrontmatter: unknown;
+    try {
+      parsedFrontmatter = load(lines.slice(1, endIdx).join('\n'));
+    } catch {
+      continue;
+    }
+    if (
+      !parsedFrontmatter ||
+      typeof parsedFrontmatter !== 'object' ||
+      Array.isArray(parsedFrontmatter)
+    ) {
+      continue;
+    }
+    for (const [key, rawValue] of Object.entries(
+      parsedFrontmatter as Record<string, unknown>
+    )) {
+      let value = '';
+      if (typeof rawValue === 'string') value = rawValue.trim();
+      else if (Array.isArray(rawValue))
+        value = rawValue.length > 0 ? rawValue.map(String).join(', ') : '';
+      else if (rawValue !== undefined && rawValue !== null)
+        value = String(rawValue);
       fmFields.set(key, value);
       if (key === 'kind') kind = value;
     }

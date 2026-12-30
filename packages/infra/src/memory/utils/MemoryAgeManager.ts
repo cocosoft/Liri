@@ -354,13 +354,19 @@ export class MemoryAgeManager {
       this.archiveTimer = null;
     }
     const now = new Date();
-    const nextCheckTime =
-      now.getTime() + this.autoArchiveConfig.checkIntervalMs;
+    // #2123：对齐下一次 archiveHour 窗口，而不是从启动时刻固定间隔触发
+    const nextArchive = new Date(now);
+    nextArchive.setHours(this.autoArchiveConfig.archiveHour, 0, 0, 0);
+    if (nextArchive.getTime() <= now.getTime()) {
+      nextArchive.setDate(nextArchive.getDate() + 1);
+    }
+    const nextCheckTime = nextArchive.getTime();
+    const delay = Math.max(0, nextCheckTime - now.getTime());
 
     this.archiveTimer = setTimeout(() => {
       this.archiveTimer = null;
       void this.checkAndArchive();
-    }, this.autoArchiveConfig.checkIntervalMs);
+    }, delay);
     // 周期维护不阻塞进程退出（与 AutoMemoryHeartbeat 一致）
     this.archiveTimer.unref?.();
 

@@ -33,6 +33,10 @@ export class AuthCodeListener {
   private callbackPath: string;
   private preferredPort?: number;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private redirectListener:
+    | ((req: import('http').IncomingMessage, res: import('http').ServerResponse) => void)
+    | null = null;
+  private errorListener: ((err: Error) => void) | null = null;
 
   constructor(callbackPath: string = '/callback', preferredPort?: number) {
     this.localServer = createServer();
@@ -143,9 +147,21 @@ export class AuthCodeListener {
   }
 
   private startLocalListener(onReady: () => Promise<void>): void {
-    this.localServer.on('request', this.handleRedirect.bind(this));
-    this.localServer.on('error', this.handleError.bind(this));
-    void onReady();
+    // #2018：清理旧监听器，避免重复 wait 导致同一请求被多次处理
+    if (this.redirectListener) {
+      this.localServer.removeListener('request', this.redirectListener);
+    }
+    if (this.errorListener) {
+      this.localServer.removeListener('error', this.errorListener);
+    }
+    this.redirectListener = (req, res) => this.handleRedirect(req, res);
+    this.errorListener = (err) => this.handleError(err);
+    this.localServer.on('request', this.redirectListener);
+    this.localServer.on('error', this.errorListener);
+    // #2018：onReady 失败必须 reject 当前 wait Promise，不产生未处理拒绝
+    void onReady().catch((err: unknown) => {
+      this.handleError(err instanceof Error ? err : new Error(String(err)));
+    });
   }
 
   private handleRedirect(
@@ -228,11 +244,15 @@ export class AuthCodeListener {
       clearTimeout(this.idleTimer);
       this.idleTimer = null;
     }
-    if (!this.localServer.listening) return;
+    // #2018：先 settle 等待中的 Promise，再关闭/清理监听器（未监听时也要 reject）
     this.reject(new Error('Auth code listener closed'));
     if (this.localServer) {
       this.localServer.removeAllListeners();
-      this.localServer.close();
+      this.redirectListener = null;
+      this.errorListener = null;
+      if (this.localServer.listening) {
+        this.localServer.close();
+      }
     }
   }
 }

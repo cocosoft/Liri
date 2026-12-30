@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ProjectMaterialsPanel } from "@/components/project/ProjectMaterialsPanel";
 import { ProjectDeliverablesPanel } from "@/components/project/ProjectDeliverablesPanel";
+import { ProjectRequirementsPanel } from "@/components/project/ProjectRequirementsPanel";
 import { ProjectHistoryPanel } from "@/components/project/ProjectHistoryPanel";
 import { ProjectWorkspaceFilesPanel } from "@/components/projects/ProjectWorkspaceFilesPanel";
 import { ProjectWorktreesPanel } from "@/components/projects/ProjectWorktreesPanel";
@@ -134,9 +135,7 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
   const chatSessions = useRootStore((s) => s.chatSessions);
   const streamControllers = useChatStore((s) => s.streamControllers);
   const pausedStreams = useChatStore((s) => s.pausedStreams);
-  const project = selectedProjectId
-    ? worktrees[selectedProjectId]
-    : undefined;
+  const project = selectedProjectId ? worktrees[selectedProjectId] : undefined;
 
   const streamingSessionIds = useMemo(
     () =>
@@ -169,9 +168,7 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
           // OBS（M3b-UI）：REST 列表作为状态快照 seed 到实时通道 store（断线重连补缺口）
           useOrchestrationStore.getState().replay(
             tasks
-              .filter(
-                (task) => task.taskId && !isTerminalProjectPdcaTask(task),
-              )
+              .filter((task) => task.taskId && !isTerminalProjectPdcaTask(task))
               .map((task) => ({
                 schemaVersion: 1,
                 type: "pdca:stage:phase",
@@ -206,21 +203,16 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
 
   /** 活跃（非终态）与历史（终态 phase）分区；终态判断用常量表，禁止字符串前缀判断 */
   const { activePdcaTasks, historyPdcaTasks } = useMemo(() => {
-    const active = pdcaTasks.filter(
-      (task) => !isTerminalProjectPdcaTask(task),
-    );
-    const history = pdcaTasks.filter((task) =>
-      isTerminalProjectPdcaTask(task),
-    );
+    const active = pdcaTasks.filter((task) => !isTerminalProjectPdcaTask(task));
+    const history = pdcaTasks.filter((task) => isTerminalProjectPdcaTask(task));
     return { activePdcaTasks: active, historyPdcaTasks: history };
   }, [pdcaTasks]);
 
   /** 进行中的主链编排（子阶段归并，不重复计数） */
   const activeRootTask = useMemo(
     () =>
-      selectActiveRootPdcaTasks(
-        pdcaTasks,
-        (task) => isTerminalProjectPdcaTask(task),
+      selectActiveRootPdcaTasks(pdcaTasks, (task) =>
+        isTerminalProjectPdcaTask(task),
       )[0],
     [pdcaTasks],
   );
@@ -254,7 +246,10 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
     );
     const text = [
       card?.title?.trim() ?? "",
-      unfinished.map((task) => task.name).filter(Boolean).join("；"),
+      unfinished
+        .map((task) => task.name)
+        .filter(Boolean)
+        .join("；"),
     ]
       .filter(Boolean)
       .join("：");
@@ -414,6 +409,7 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
           { id: "materials", labelKey: "projects.tabMaterials" },
           { id: "orchestration", labelKey: "projects.tabOrchestration" },
           { id: "deliverables", labelKey: "projects.tabDeliverables" },
+          { id: "requirements", labelKey: "projects.tabRequirements" },
           { id: "discussion", labelKey: "projects.tabDiscussion" },
           { id: "files", labelKey: "projects.tabFiles" },
           { id: "worktrees", labelKey: "projects.tabWorktrees" },
@@ -620,6 +616,21 @@ export function ProjectRightPanel({ selectedProjectId, refreshKey }: Props) {
           <div>
             {selectedProjectId ? (
               <ProjectDeliverablesPanel
+                projectId={selectedProjectId}
+                refreshKey={refreshKey}
+              />
+            ) : (
+              <div className="p-4 text-sm text-gray-400 text-center">
+                {t("projects.selectProjectFirst")}
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === "requirements" && (
+          <div>
+            {selectedProjectId ? (
+              <ProjectRequirementsPanel
                 projectId={selectedProjectId}
                 refreshKey={refreshKey}
               />

@@ -29,6 +29,7 @@ import { spawn } from 'child_process';
 import { resolve as resolvePath } from 'path';
 import { WorkspaceGit } from '../WorkspaceGit';
 import { applyWorktreeToProject } from '../apply/WorkspaceApply';
+import { runGitSerialized } from '../gitWriteLock';
 import type {
   WorkspaceHandle,
   WorkspacePrepareInput,

@@ -423,10 +423,20 @@ export class EventLogRepair {
           });
         }
       } catch (quarantineErr) {
-        logger.warn('event-log: 存量超大行隔离失败（继续降级读取）', {
-          sessionId: this.deps.sessionId,
-          error: String(quarantineErr),
-        });
+        // #2732：空会话 ENOENT 为正常初始态，不产生“隔离失败”warn
+        if (
+          (quarantineErr as NodeJS.ErrnoException | undefined)?.code ===
+          'ENOENT'
+        ) {
+          logger.debug('event-log: 事件文件尚未创建，跳过超大行隔离', {
+            sessionId: this.deps.sessionId,
+          });
+        } else {
+          logger.warn('event-log: 存量超大行隔离失败（继续降级读取）', {
+            sessionId: this.deps.sessionId,
+            error: String(quarantineErr),
+          });
+        }
       }
       const tornRepaired = await this.commitTornRepair();
       const closersWritten = await this.commitInterruptedRepair();

@@ -3,10 +3,7 @@
  * - base command allowlist 委托既有单一来源 `bashCommandPolicy`（只读目录来自 infra/security）
  * - 错误 shell / 重定向 / 命令替换 / 控制流 / 专用工具命令统一返回 ShellPolicyDecision
  */
-import type {
-  ShellPolicyDecision,
-  ShellRequest,
-} from './shellContract';
+import type { ShellPolicyDecision, ShellRequest } from './shellContract';
 import { buildShellHint, buildWrongShellHint } from './shellHints';
 import { isBaseCommandAllowed as isBashBaseCommandAllowed } from '../bash/bashCommandPolicy';
 import {
@@ -133,10 +130,7 @@ export function evaluateShellPolicy(
     for (const statement of splitPowerShellStatements(command)) {
       const verb = extractPowerShellStatementVerb(statement);
       if (!verb || !POWERSHELL_CONTROL_KEYWORDS.has(verb)) continue;
-      if (
-        verb === 'foreach' &&
-        isAllowedReadOnlyPowerShellForeach(statement)
-      ) {
+      if (verb === 'foreach' && isAllowedReadOnlyPowerShellForeach(statement)) {
         continue;
       }
       return {

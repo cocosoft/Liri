@@ -67,6 +67,8 @@ import {
 } from './cmdBuiltinHint';
 import { buildShellHint } from '../shell/shellHints';
 import { getShellToolDescription } from '../shell/shellGuide';
+import { recordShellExecution } from '../shell/shellDiagnostics';
+import { buildWrongShellRoutingResult } from '../shell/shellRouting';
 import { hasExistingSearchFileTarget, isSearchNoMatch } from './searchNoMatch';
 import { isPathNotFound } from './pathNotFound';
 // 2026-12-06：沙箱初始化拒绝（G1A_*）的结构化识别（bash / powershell 共用）
@@ -587,6 +589,11 @@ export class BashTool extends BaseTool {
       // - `preprocessed` = 最终 spawn 字符串（保留多行/引号原语义）；
       // - `normalized`   = 审批哈希与展示口径（`normalizeCommand` 会折叠换行 ⇒ **不可 spawn**）；
       // - Windows 改写（/tmp→%TEMP%、/dev/null→NUL、全角冒号加引号）**只在 `standardizeCommand` 内发生一次**。
+      const wrongShellResult = buildWrongShellRoutingResult(
+        this.isWindows ? 'windows-cmd' : 'posix-bash',
+        command
+      );
+      if (wrongShellResult) return wrongShellResult;
       const std: StandardizedCommand = standardizeCommand(command, {
         isWindows: this.isWindows,
       });
@@ -851,7 +858,7 @@ export class BashTool extends BaseTool {
       });
     } catch (error) {
       // P3-2（复杂度清理）：失败收尾整体外移（**逐字搬迁**，分类/日志/文案不变）
-      return this.buildExecuteFailureResult({
+      const failureResult = this.buildExecuteFailureResult({
         error,
         startTime,
         context,
@@ -860,6 +867,18 @@ export class BashTool extends BaseTool {
         timeoutMs: executedTimeoutMs,
         onProgress,
       });
+      recordShellExecution({
+        shell: process.platform === 'win32' ? 'windows-cmd' : 'posix-bash',
+        status: 'error',
+        failureKind:
+          (failureResult as { failureKind?: string }).failureKind ===
+          'expected_nonzero_exit'
+            ? 'expected_nonzero_exit'
+            : 'tool_error',
+        code: 'bash_error',
+        durationMs: ToolUtils.calculateExecutionTime(startTime),
+      });
+      return failureResult;
     }
   }
 
@@ -1794,6 +1813,13 @@ export class BashTool extends BaseTool {
       data: createBashProgress(stdout, stderr, 0, false, true),
     });
 
+    recordShellExecution({
+      shell: process.platform === 'win32' ? 'windows-cmd' : 'posix-bash',
+      status: 'success',
+      failureKind: 'success',
+      code: 'ok',
+      durationMs: executionTime,
+    });
     // 对标CC：返回元数据丰富的结果
     return ToolUtils.createSuccessResult(
       emptyResult ? EMPTY_OUTPUT_HINT : output,

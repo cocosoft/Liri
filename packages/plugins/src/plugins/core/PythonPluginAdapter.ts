@@ -197,6 +197,7 @@ export class PythonPluginAdapter {
         }
       );
     }
+    this.state = 'running';
     logger.info(`Python plugin ${this.config.pluginId} activated`, {
       tools: this.tools.map((t) => t.name),
       skills: this.skills.map((s) => s.id),
@@ -210,8 +211,9 @@ export class PythonPluginAdapter {
    * 上层如需"停用但保留进程"应使用 WorkerGuard 熔断/健康机制，勿依赖本方法销毁进程。
    */
   async deactivate(): Promise<void> {
-    // 首版：停用不销毁进程（热替换/按需暂停留后续迭代）
-    this.state = 'running';
+    // #2358：停用保留子进程但注销其工具，避免 stop/停用后仍可被 ToolRegistry 调用
+    this.unregisterTools();
+    this.state = 'stopped';
   }
 
   /** destroy：shutdown RPC → 进程终止 → 注销工具 → 清订阅 */

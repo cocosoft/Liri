@@ -186,6 +186,7 @@ export class WorkbenchExtensionHost {
       try {
         await this.hooks.onUnload?.(existing.manifest);
       } catch {
+        // @ignore-catch — 更新时旧版本清理失败已写审计，继续替换不阻断
         // 更新时旧版本清理失败仍继续替换，但记录审计
         this.auditEvent('update', manifest.id, 'old cleanup partially failed');
       }
@@ -280,6 +281,7 @@ export class WorkbenchExtensionHost {
     try {
       await this.hooks.onLoad?.(manifest);
     } catch (error) {
+      // @ignore-catch — load 钩子异常已回滚 MCP 注册并结构化返回/写审计
       this.options.mcp?.coordinator.unregister(id);
       const detail = error instanceof Error ? error.message : String(error);
       this.auditEvent('reject', id, `load failed: ${detail}`);
@@ -298,6 +300,7 @@ export class WorkbenchExtensionHost {
       try {
         await this.hooks.onUnload?.(record.manifest);
       } catch (error) {
+        // @ignore-catch — 卸载清理失败已写审计，继续清理 MCP/状态不阻塞
         this.auditEvent(
           'unload',
           id,

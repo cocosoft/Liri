@@ -16,6 +16,7 @@ export async function reconnectExtensionMcpServers(
       await manager.reconnectServer(server);
       reconnected.push(server);
     } catch (error) {
+      // @ignore-catch — 单 server 重连失败已结构化收集到 failed，不中断其余 server
       failed.push({
         server,
         error: error instanceof Error ? error.message : String(error),

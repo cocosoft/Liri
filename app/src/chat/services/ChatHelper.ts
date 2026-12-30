@@ -574,7 +574,9 @@ export function getLocalSession(
   if (!sessionId) return undefined;
   const session = sessions.get(sessionId);
   if (!session) {
-    logger.warn('缓存未命中', { sessionId });
+    // #2737：可选查询的缓存未命中是正常路径（首次读取/未预热/切会话），降为 debug；
+    // 必须已加载的调用点应自行判断 undefined 并加载/报错。
+    logger.debug('缓存未命中', { sessionId });
   }
   return session;
 }

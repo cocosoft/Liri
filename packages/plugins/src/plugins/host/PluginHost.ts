@@ -891,14 +891,37 @@ export class PluginHost {
     await this.lifecycleManager.stopAllPlugins();
   }
 
+  /** #2323：将 SDK 注册插件投影为 LoadedPlugin，使查询/市场/配置/统计可见 */
+  private sdkPluginToLoaded(plugin: Plugin): LoadedPlugin {
+    return {
+      id: plugin.id,
+      name: plugin.name,
+      version: (plugin as { version?: string }).version ?? '0.0.0',
+      state: PluginState.ACTIVATED,
+      path: '',
+      enabled: true,
+      source: 'sdk',
+      manifest: plugin as unknown as LoadedPlugin['manifest'],
+    };
+  }
+
   getPlugin(pluginId: string): LoadedPlugin | undefined {
-    if (!this._loader) return undefined;
-    return this.loader.getPlugin(pluginId);
+    const loaded = this._loader?.getPlugin(pluginId);
+    if (loaded) return loaded;
+    const sdk = this._sdkPlugins.get(pluginId);
+    return sdk ? this.sdkPluginToLoaded(sdk) : undefined;
   }
 
   getAllPlugins(): LoadedPlugin[] {
-    if (!this._loader) return [];
-    return this.loader.getAllPlugins();
+    const loaded = this._loader ? this.loader.getAllPlugins() : [];
+    const result = [...loaded];
+    const seen = new Set(loaded.map((p) => p.id));
+    for (const sdk of this._sdkPlugins.values()) {
+      if (seen.has(sdk.id)) continue;
+      seen.add(sdk.id);
+      result.push(this.sdkPluginToLoaded(sdk));
+    }
+    return result;
   }
 
   /**
@@ -1643,11 +1666,16 @@ export class PluginHost {
 
     const pluginStats = this.lifecycleManager.getPluginStats();
     const eventStats = this.eventSystem.getEventStats();
+    // #2323：统计合并 SDK 插件（未进入 lifecycleManager 的激活插件）
+    const sdkOnlyCount = [...this._sdkPlugins.keys()].filter(
+      (id) => !this.lifecycleManager.getPlugin(id)
+    ).length;
+    const totalPlugins = pluginStats.total + sdkOnlyCount;
 
     return {
       plugins: {
-        total: pluginStats.total,
-        activated: pluginStats.activated,
+        total: totalPlugins,
+        activated: pluginStats.activated + sdkOnlyCount,
         deactivated: pluginStats.deactivated,
         failed: pluginStats.failed,
       },
@@ -1659,7 +1687,7 @@ export class PluginHost {
         // `total` = 已注册插件数（生命周期口径）；`configured` = 真正有配置的插件数。
         // 此前 `total` 取 `PluginConfigManager.schemas.size`（schema 层已删 ⇒ 恒 0）。
         configured: this.configManager.getAllConfigs().size,
-        total: pluginStats.total,
+        total: totalPlugins,
       },
     };
   }

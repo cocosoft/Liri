@@ -79,10 +79,14 @@ export class ToolScopeManager {
    * dispose 失败仅上报，不阻断工具结果返回。
    */
   async endToolScope(toolScope: EffectScope): Promise<void> {
+    // #2480：仅当当前上下文仍指向本 scope 时恢复 previous；并发的其它 scope 不应被回退覆盖
+    const current = this.currentScope.getStore();
     if (this.previousScopes.has(toolScope)) {
       const previous = this.previousScopes.get(toolScope);
       this.previousScopes.delete(toolScope);
-      this.currentScope.enterWith(previous);
+      if (current === toolScope) {
+        this.currentScope.enterWith(previous);
+      }
     }
     try {
       await toolScope.dispose();

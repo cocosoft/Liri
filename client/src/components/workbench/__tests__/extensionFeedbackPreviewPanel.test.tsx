@@ -36,6 +36,39 @@ describe("ExtensionFeedbackPreviewPanel（W6）", () => {
     );
   });
 
+  it("预览结果可复制到剪贴板并下载为 JSON", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    const createObjectURL = vi.fn(() => "blob:feedback");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      value: createObjectURL,
+      configurable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: revokeObjectURL,
+      configurable: true,
+    });
+    render(
+      <ExtensionFeedbackPreviewPanel
+        events={[{ seq: 1 }]}
+        requestPreview={vi.fn().mockResolvedValue('{"ok":true}')}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "生成脱敏反馈预览" }));
+    fireEvent.click(await screen.findByRole("button", { name: "复制 JSON" }));
+    expect(writeText).toHaveBeenCalledWith('{"ok":true}');
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "已复制到剪贴板",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "下载 JSON" }));
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:feedback");
+  });
+
   it("提供 sessionId 时请求宿主读取当前会话尾部事件", async () => {
     const requestPreview = vi.fn().mockResolvedValue('{"events":[{"seq":1}]}');
     render(

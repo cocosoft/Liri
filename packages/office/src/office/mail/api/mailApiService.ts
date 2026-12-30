@@ -77,6 +77,8 @@ const defaultDeps: MailApiDeps = {
 
 /** 脱敏后的账户视图（不返回密码/令牌；保留非敏感连接字段供配置表单编辑回填） */
 export interface SafeMailAccount {
+  /** issue #633：账户唯一 id（多账户编辑/删除/发信选择；单账户响应兼容省略） */
+  id?: string;
   provider: EmailAccount['provider'];
   user?: string;
   authMethod: EmailAccount['authMethod'];
@@ -222,7 +224,12 @@ export async function readMailConfig(
 ): Promise<SafeMailAccount[]> {
   const emailTool = deps.createEmailTool();
   await emailTool.configService.load();
-  return emailTool.getAccounts().map((account) => ({
+  const accounts = emailTool.getAccounts();
+  return accounts.map((account, index) => ({
+    // 单账户保持既有无 id 响应契约；多账户返回 id 供编辑/删除/发信选择
+    ...(accounts.length > 1
+      ? { id: account.id || account.user || `account-${index + 1}` }
+      : {}),
     provider: account.provider,
     user: account.user,
     authMethod: account.authMethod,
@@ -233,15 +240,47 @@ export async function readMailConfig(
   }));
 }
 
-/** 清除邮箱配置与已发送记录文件 */
+/** 清除邮箱配置与已发送记录文件；指定 accountId 时仅删除该账户（保留其它账户） */
 export async function deleteMailConfig(
-  deps: MailApiDeps = defaultDeps
-): Promise<void> {
+  accountIdOrDeps?: string | MailApiDeps,
+  depsArg?: MailApiDeps
+): Promise<{ removed: number; remaining: number }> {
+  const deps =
+    typeof accountIdOrDeps === 'string' || accountIdOrDeps === undefined
+      ? (depsArg ?? defaultDeps)
+      : accountIdOrDeps;
+  const accountId =
+    typeof accountIdOrDeps === 'string' ? accountIdOrDeps : undefined;
+  const normalizedAccountId =
+    typeof accountId === 'string' && accountId.trim()
+      ? accountId.trim()
+      : undefined;
+  if (normalizedAccountId) {
+    const emailTool = deps.createEmailTool();
+    const config = await emailTool.configService.load();
+    const target = config.accounts.find(
+      (account) =>
+        account.id === normalizedAccountId ||
+        account.user === normalizedAccountId
+    );
+    if (target) {
+      const remaining = config.accounts.filter(
+        (account) => account.id !== target.id && account.user !== target.user
+      );
+      if (remaining.length > 0) {
+        await emailTool.configService.save({ accounts: remaining });
+        return { removed: 1, remaining: remaining.length };
+      }
+    } else {
+      return { removed: 0, remaining: config.accounts.length };
+    }
+  }
   const officeDir = path.join(deps.officeHome(), 'office');
   const configPath = path.join(officeDir, 'config', 'email.json');
   const sentPath = path.join(officeDir, 'sent.json');
   if (fs.existsSync(configPath)) fs.unlinkSync(configPath);
   if (fs.existsSync(sentPath)) fs.unlinkSync(sentPath);
+  return { removed: normalizedAccountId ? 1 : 0, remaining: 0 };
 }
 
 export type SendMailApiResult =

@@ -62,6 +62,21 @@ export default function OfficeMailPage() {
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const composeRef = useRef<HTMLDivElement>(null);
   const bodyInputRef = useRef<HTMLTextAreaElement>(null);
+  /** issue #633：多邮箱账户列表 / 当前编辑账户 / 发件账户 */
+  const [mailAccounts, setMailAccounts] = useState<
+    Array<{
+      id: string;
+      provider: string;
+      user: string;
+      authMethod: string;
+      smtpHost?: string;
+      smtpPort?: number;
+      imapHost?: string;
+      imapPort?: number;
+    }>
+  >([]);
+  const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
+  const [senderAccountId, setSenderAccountId] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -92,23 +107,49 @@ export default function OfficeMailPage() {
           const accounts = (data?.data as Record<string, unknown>)?.accounts as
             Array<Record<string, unknown>> | undefined;
           if (accounts?.length) {
-            const first = accounts[0];
-            setProvider((first.provider as string) || "gmail");
-            setAuthMethod((first.authMethod as string) || "password");
-            setEmailAddress((first.user as string) || "");
-            // 自定义邮箱重新配置需要回填非敏感连接字段，否则保存会丢失主机/端口
-            setSmtpHost(
-              typeof first.smtpHost === "string" ? first.smtpHost : "",
+            const normalizedAccounts = accounts.map((account, index) => ({
+              id:
+                (typeof account.id === "string" && account.id) ||
+                (typeof account.user === "string" && account.user) ||
+                `account-${index + 1}`,
+              provider: (account.provider as string) || "gmail",
+              user: (account.user as string) || "",
+              authMethod: (account.authMethod as string) || "password",
+              ...(typeof account.smtpHost === "string"
+                ? { smtpHost: account.smtpHost }
+                : {}),
+              ...(typeof account.smtpPort === "number"
+                ? { smtpPort: account.smtpPort }
+                : {}),
+              ...(typeof account.imapHost === "string"
+                ? { imapHost: account.imapHost }
+                : {}),
+              ...(typeof account.imapPort === "number"
+                ? { imapPort: account.imapPort }
+                : {}),
+            }));
+            setMailAccounts(normalizedAccounts);
+            setSenderAccountId((prev) =>
+              normalizedAccounts.some((account) => account.id === prev)
+                ? prev
+                : normalizedAccounts[0].id,
             );
+            const first = normalizedAccounts[0];
+            setProvider(first.provider || "gmail");
+            setAuthMethod(first.authMethod || "password");
+            setEmailAddress(first.user || "");
+            // 自定义邮箱重新配置需要回填非敏感连接字段，否则保存会丢失主机/端口
+            setSmtpHost(first.smtpHost ?? "");
             setSmtpPort(
               typeof first.smtpPort === "number" ? String(first.smtpPort) : "",
             );
-            setImapHost(
-              typeof first.imapHost === "string" ? first.imapHost : "",
-            );
+            setImapHost(first.imapHost ?? "");
             setImapPort(
               typeof first.imapPort === "number" ? String(first.imapPort) : "",
             );
+          } else {
+            setMailAccounts([]);
+            setSenderAccountId("");
           }
         } catch (err) {
           handleClientError(err, {
@@ -201,6 +242,7 @@ export default function OfficeMailPage() {
         smtpPort: smtpPort ? Number(smtpPort) : undefined,
         imapHost: imapHost || undefined,
         imapPort: imapPort ? Number(imapPort) : undefined,
+        ...(editingAccountId ? { accountId: editingAccountId } : {}),
       });
       if ((res as unknown as Record<string, unknown>)?.ok === false) {
         const message = (res as unknown as { error?: { message?: string } })
@@ -209,6 +251,7 @@ export default function OfficeMailPage() {
       } else {
         setMailConfigured(true);
         setShowConfigForm(false);
+        setEditingAccountId(null);
         setPassword("");
         setError(null);
         initMailPage();
@@ -219,6 +262,93 @@ export default function OfficeMailPage() {
         action: "saveMailConfig",
       });
       setError(t("office.mailNetworkError", "网络错误"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  /** issue #633：新增邮箱账户（生成新 accountId 以保留既有账户） */
+  function handleAddAccount() {
+    setEditingAccountId(`acct-${Date.now()}`);
+    setProvider("gmail");
+    setAuthMethod("password");
+    setEmailAddress("");
+    setPassword("");
+    setSmtpHost("");
+    setSmtpPort("");
+    setImapHost("");
+    setImapPort("");
+    setShowConfigForm(true);
+    setError(null);
+  }
+
+  /** issue #633：编辑指定账户，回填非敏感字段 */
+  function handleEditAccount(account: {
+    id: string;
+    provider: string;
+    user: string;
+    authMethod: string;
+    smtpHost?: string;
+    smtpPort?: number;
+    imapHost?: string;
+    imapPort?: number;
+  }) {
+    setEditingAccountId(account.id);
+    setProvider(account.provider || "gmail");
+    setAuthMethod(account.authMethod || "password");
+    setEmailAddress(account.user || "");
+    setPassword("");
+    setSmtpHost(account.smtpHost ?? "");
+    setSmtpPort(
+      typeof account.smtpPort === "number" ? String(account.smtpPort) : "",
+    );
+    setImapHost(account.imapHost ?? "");
+    setImapPort(
+      typeof account.imapPort === "number" ? String(account.imapPort) : "",
+    );
+    setShowConfigForm(true);
+    setError(null);
+  }
+
+  /** issue #633：删除指定账户（保留其它账户；删除唯一账户走后端全量清除） */
+  async function handleDeleteAccount(accountId: string) {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await officeService.deleteMailConfig(accountId);
+      if ((res as unknown as { ok?: boolean })?.ok === false) {
+        setError(
+          (res as unknown as { error?: { message?: string } })?.error
+            ?.message || t("office.mailConfigDeleteError", "删除账户失败"),
+        );
+        return;
+      }
+      const remaining = (
+        res as unknown as { data?: { data?: { remaining?: number } } }
+      )?.data?.data?.remaining;
+      if (editingAccountId === accountId) {
+        setEditingAccountId(null);
+        setShowConfigForm(false);
+      }
+      if (typeof remaining === "number" && remaining === 0) {
+        setMailConfigured(false);
+        setMailAccounts([]);
+        setSenderAccountId("");
+        setMailList([]);
+        setMailSentList([]);
+        setSelectedMail(null);
+        setShowConfigForm(false);
+        setEmailAddress("");
+        setPassword("");
+      } else {
+        await initMailPage();
+      }
+    } catch (err) {
+      handleClientError(err, {
+        module: "views:office:OfficeMailPage",
+        action: "deleteMailAccount",
+      });
+      setError(t("office.mailConfigDeleteError", "删除账户失败"));
     } finally {
       setSaving(false);
     }
@@ -351,6 +481,7 @@ export default function OfficeMailPage() {
         cc?: string[];
         htmlBody?: string;
         attachments?: { path: string; filename?: string }[];
+        accountId?: string;
       } = {
         to: mailTo.trim(),
         subject: mailSubject.trim(),
@@ -359,6 +490,7 @@ export default function OfficeMailPage() {
       if (cc.length > 0) payload.cc = cc;
       if (mailMode === "html") payload.htmlBody = content;
       if (mailAttachments.length > 0) payload.attachments = mailAttachments;
+      if (senderAccountId) payload.accountId = senderAccountId;
       const res = await officeService.sendMail(payload);
       if (res?.ok === false) {
         setError(
@@ -519,6 +651,59 @@ export default function OfficeMailPage() {
             }
           />
         </div>
+
+        {/* issue #633：已配置账户列表 / 新增 / 编辑 / 删除 */}
+        {mailConfigured && mailAccounts.length > 0 && (
+          <div className="px-2 py-2 border-b border-gray-200 dark:border-gray-700 space-y-1">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">
+                {t("office.mailAccounts", "邮箱账户")}
+              </span>
+              <button
+                type="button"
+                onClick={handleAddAccount}
+                className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+              >
+                {t("office.mailAddAccount", "添加账户")}
+              </button>
+            </div>
+            <ul className="space-y-1">
+              {mailAccounts.map((account) => (
+                <li
+                  key={account.id}
+                  className="flex items-center justify-between gap-1 px-1 py-1 rounded border border-gray-200 dark:border-gray-700 text-xs"
+                >
+                  <span className="truncate" title={account.user}>
+                    {account.user || account.id}
+                    {account.id === senderAccountId && (
+                      <span className="ml-1 text-[10px] text-blue-600 dark:text-blue-400">
+                        {t("office.mailDefaultAccount", "默认")}
+                      </span>
+                    )}
+                  </span>
+                  <span className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      aria-label={`${t("office.mailEditAccount", "编辑")} ${account.user || account.id}`}
+                      onClick={() => handleEditAccount(account)}
+                      className="text-blue-600 dark:text-blue-400 hover:underline"
+                    >
+                      {t("office.mailEditAccount", "编辑")}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`${t("office.mailDeleteAccount", "删除")} ${account.user || account.id}`}
+                      onClick={() => void handleDeleteAccount(account.id)}
+                      className="text-red-500 hover:underline"
+                    >
+                      {t("office.mailDeleteAccount", "删除")}
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* 配置区域（未配置时或已配置后点击「配置邮箱」展开时显示） */}
         {(!mailConfigured || showConfigForm) && (
@@ -705,6 +890,20 @@ export default function OfficeMailPage() {
               {t("office.mailCompose", "写邮件")}
             </h3>
             <div className="space-y-2">
+              {mailAccounts.length > 0 && (
+                <select
+                  value={senderAccountId}
+                  onChange={(e) => setSenderAccountId(e.target.value)}
+                  aria-label={t("office.mailFromAccount", "发件账户")}
+                  className="w-full border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1.5 text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
+                >
+                  {mailAccounts.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.user || account.id}
+                    </option>
+                  ))}
+                </select>
+              )}
               <input
                 value={mailTo}
                 onChange={(e) => setMailTo(e.target.value)}

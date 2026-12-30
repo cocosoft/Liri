@@ -246,10 +246,9 @@ async function checkMissingFrontmatter(wikiDir: string): Promise<LintResult[]> {
       /^\uFEFF/,
       ''
     );
-    const trimmed = content.trim();
 
-    // frontmatter 必须以独立的 --- 开头，并由第二个独立 --- 闭合
-    const lines = trimmed.split(/\r?\n/);
+    // issue #2144：frontmatter 必须位于文件第一行，不能用整体 trim 吸收前导空行
+    const lines = content.split(/\r?\n/);
     if (lines.length === 0 || lines[0]?.trim() !== '---') {
       results.push({
         rule: 'missing-frontmatter',

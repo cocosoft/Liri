@@ -152,14 +152,31 @@ export function buildSourceChunks(
     rawMaxChars >= 1
       ? Math.floor(rawMaxChars)
       : DEFAULT_SOURCE_CHUNK_CHARS;
-  if (!ir || ir.locators.length === 0 || !ir.text) return [];
+  // issue #1951：畸形 IR（缺 locators/非字符串 text）安全返回空块
+  if (
+    !ir ||
+    !Array.isArray(ir.locators) ||
+    ir.locators.length === 0 ||
+    typeof ir.text !== 'string' ||
+    !ir.text
+  ) {
+    return [];
+  }
 
   const lines = ir.text.split(/\r?\n/);
   const chunks: SourceChunk[] = [];
   let seq = 0;
 
   for (const loc of ir.locators) {
-    if (loc.lineStart < 1) continue;
+    if (
+      !loc ||
+      typeof loc !== 'object' ||
+      typeof loc.lineStart !== 'number' ||
+      typeof loc.lineEnd !== 'number' ||
+      loc.lineStart < 1
+    ) {
+      continue;
+    }
     const start = loc.lineStart - 1;
     const end = Math.min(lines.length, loc.lineEnd);
     if (start >= end) continue;

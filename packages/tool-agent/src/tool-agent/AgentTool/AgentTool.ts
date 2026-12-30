@@ -740,6 +740,17 @@ export class AgentTool implements Tool {
     if (input.isolation !== undefined && input.isolation !== 'worktree') {
       return { result: false, message: 'isolation must be "worktree"' };
     }
+    // issue #2049：tasks[] 并行路径未实现 worktree 隔离，明确 fail-closed 拒绝
+    if (
+      input.isolation === 'worktree' &&
+      Array.isArray(input.tasks) &&
+      input.tasks.length > 0
+    ) {
+      return {
+        result: false,
+        message: 'isolation="worktree" is not supported with tasks[]',
+      };
+    }
     for (const field of ['allowedTools', 'deniedTools'] as const) {
       const value = input[field];
       if (value === undefined) continue;

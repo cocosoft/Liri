@@ -1049,6 +1049,8 @@ export async function handleTestWakeWord(
   wakeWordId: string
 ): Promise<void> {
   try {
+    // issue #1991：语音功能禁用时明确拒绝
+    if (rejectIfVoiceDisabled(res)) return;
     const audioBuffer = await readRawBody(req);
 
     if (!audioBuffer || audioBuffer.length < 100) {
@@ -1069,6 +1071,15 @@ export async function handleTestWakeWord(
     const result = await STTRegistry.transcribe(audioBuffer, {
       keyterms: [wakeWordId],
     });
+    // issue #1991：STT 失败必须如实返回错误，不能伪装 detected:false
+    if (result.error) {
+      sendApiError(res, {
+        status: 503,
+        code: 'STT_UNAVAILABLE',
+        message: result.error.message || 'STT 转写失败',
+      });
+      return;
+    }
 
     // 文本级唤醒词检测
     const detection = await detectWakeWord(result.text ?? '', [wakeWordId]);

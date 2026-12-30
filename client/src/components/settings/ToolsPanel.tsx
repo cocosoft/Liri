@@ -60,9 +60,10 @@ import {
   TOOL_PROFILE_LABEL_KEYS,
   TOOL_VISIBILITY_REASON_KEYS,
   TOOL_VISIBILITY_REASON_TONES,
-  filterEntries,
+  filterEntriesByFilters,
   groupByPack,
   groupOf,
+  hasOverrides,
   overrideValueOf,
   primaryReasonOf,
   reconcileOverridesWithReport,
@@ -72,6 +73,8 @@ import {
   toPlainSummary,
   withOverride,
   type ToolReasonTone,
+  type ToolRiskFilter,
+  type ToolStatusFilter,
   type ToolVisibilityGroupId,
 } from "./toolsPanelModel";
 
@@ -108,6 +111,18 @@ const SURFACE_OPTIONS: Array<{ value: ToolSurfaceProfile; labelKey: string }> =
     { value: "full", labelKey: "settings.toolsSurfaceFull" },
   ];
 
+/** issue #831：任务类型预览选项（仅面板展示，不写全局配置） */
+const TASK_TYPE_PREVIEW_OPTIONS: ReadonlyArray<{
+  value: string;
+  labelKey: string;
+}> = [
+  { value: "default", labelKey: "settings.toolsTaskTypeDefault" },
+  { value: "chat", labelKey: "settings.toolsTaskTypeChat" },
+  { value: "coding", labelKey: "settings.toolsTaskTypeCoding" },
+  { value: "agent", labelKey: "settings.toolsTaskTypeAgent" },
+  { value: "local", labelKey: "settings.toolsTaskTypeLocal" },
+];
+
 const TONE_CLASS: Record<ToolReasonTone, string> = {
   ok: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300",
   neutral: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300",
@@ -128,6 +143,12 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [query, setQuery] = useState("");
+  /** issue #831：预览任务类型（仅影响面板报表，不写配置） */
+  const [previewTaskType, setPreviewTaskType] = useState("default");
+  /** issue #855：状态 / 风险筛选与重置全部覆写确认 */
+  const [statusFilter, setStatusFilter] = useState<ToolStatusFilter>("all");
+  const [riskFilter, setRiskFilter] = useState<ToolRiskFilter>("all");
+  const [pendingReset, setPendingReset] = useState(false);
   /** 待二次确认的高风险开启请求（方案 §3.5 第 3 件） */
   const [pendingConfirm, setPendingConfirm] = useState<string | null>(null);
   /**
@@ -150,9 +171,10 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
     setSaveError(false);
     setSaved(false);
     setPendingConfirm(null);
+    setPendingReset(false);
     try {
       const [report, current, currentSurface] = await Promise.all([
-        toolService.visibility(),
+        toolService.visibility({ taskType: previewTaskType }),
         toolService.getVisibilityOverrides(),
         toolService.getToolSurface(),
       ]);
@@ -172,11 +194,66 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [previewTaskType]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  /** issue #831：切换任务类型预览，仅重拉报表（不写任何配置） */
+  const switchTaskTypePreview = useCallback(
+    async (nextTaskType: string) => {
+      if (nextTaskType === previewTaskType) return;
+      setPreviewTaskType(nextTaskType);
+      setLoading(true);
+      setLoadError(false);
+      setRefreshError(false);
+      setSaved(false);
+      try {
+        const report = await toolService.visibility({ taskType: nextTaskType });
+        if (report.length === 0) throw new Error("empty visibility report");
+        setEntries(report);
+        setOverrides((prev) => reconcileOverridesWithReport(report, prev));
+      } catch {
+        setLoadError(true);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [previewTaskType],
+  );
+
+  /** issue #855：重置全部覆写（二次确认，保留工具面档位） */
+  const resetAllOverrides = useCallback(async () => {
+    if (!hasOverrides(overrides)) {
+      setPendingReset(false);
+      return;
+    }
+    setSaving(true);
+    setSaveError(false);
+    setRefreshError(false);
+    setSaved(false);
+    setPendingConfirm(null);
+    try {
+      await toolService.setVisibilityOverrides({});
+      setOverrides({});
+      try {
+        const fresh = await toolService.visibility({
+          taskType: previewTaskType,
+        });
+        if (fresh.length === 0) throw new Error("empty visibility report");
+        setEntries(fresh);
+        setSaved(true);
+      } catch {
+        setRefreshError(true);
+      }
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving(false);
+      setPendingReset(false);
+    }
+  }, [overrides, previewTaskType]);
 
   const commit = useCallback(
     async (name: string, value: ToolVisibilityOverrideValue) => {
@@ -194,7 +271,9 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
         // 出现"已开启但无效"的错标，需手动刷新才正确。
         // 落盘是同步内存写（`ConfigManager.setConfigValue`）⇒ 紧接着的读即已是最新。
         try {
-          const fresh = await toolService.visibility();
+          const fresh = await toolService.visibility({
+            taskType: previewTaskType,
+          });
           if (fresh.length === 0) throw new Error("empty visibility report");
           setEntries(fresh);
           setSaved(true);
@@ -208,7 +287,7 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
         setSaving(false);
       }
     },
-    [overrides],
+    [overrides, previewTaskType],
   );
 
   /**
@@ -227,7 +306,9 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
         await toolService.setToolSurface(next);
         setSurface(next);
         try {
-          const fresh = await toolService.visibility();
+          const fresh = await toolService.visibility({
+            taskType: previewTaskType,
+          });
           if (fresh.length === 0) throw new Error("empty visibility report");
           setEntries(fresh);
           setSaved(true);
@@ -241,7 +322,7 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
         setSaving(false);
       }
     },
-    [surface],
+    [surface, previewTaskType],
   );
 
   /** 三态切换入口：高风险工具"新开为可见"先要一次确认 */
@@ -262,8 +343,13 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
   );
 
   const visibleEntries = useMemo(
-    () => filterEntries(entries, query),
-    [entries, query],
+    () =>
+      filterEntriesByFilters(entries, overrides, {
+        query,
+        status: statusFilter,
+        risk: riskFilter,
+      }),
+    [entries, overrides, query, statusFilter, riskFilter],
   );
   const summary = useMemo(
     () => summarize(visibleEntries, overrides),
@@ -588,15 +674,89 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
         </div>
       </div>
 
-      <div className="flex items-center gap-2 mb-3">
+      {/* issue #831：任务类型预览（只读面板，不改全局面/覆写） */}
+      <div className="flex items-center gap-2 mb-2 flex-wrap">
+        <label className={`text-xs font-medium ${textMuted}`}>
+          {t("settings.toolsPreviewTaskType")}
+        </label>
+        <select
+          value={previewTaskType}
+          aria-label={t("settings.toolsPreviewTaskType")}
+          disabled={loading || saving}
+          onChange={(e) => void switchTaskTypePreview(e.target.value)}
+          className={`px-2 py-1 text-xs rounded border ${rowBorder} bg-transparent`}
+        >
+          {TASK_TYPE_PREVIEW_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {t(opt.labelKey)}
+            </option>
+          ))}
+        </select>
+        <span className={`text-[11px] ${textMuted}`}>
+          {t("settings.toolsPreviewTaskTypeDesc")}
+        </span>
+      </div>
+
+      <div className="flex items-center gap-2 mb-3 flex-wrap">
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t("settings.toolsSearchPlaceholder")}
           aria-label={t("settings.toolsSearchPlaceholder")}
-          className={`flex-1 px-2 py-1 text-sm rounded border ${rowBorder} bg-transparent`}
+          className={`flex-1 min-w-[160px] px-2 py-1 text-sm rounded border ${rowBorder} bg-transparent`}
         />
+        <select
+          value={statusFilter}
+          aria-label={t("settings.toolsFilterStatus")}
+          onChange={(e) => setStatusFilter(e.target.value as ToolStatusFilter)}
+          className={`px-2 py-1 text-xs rounded border ${rowBorder} bg-transparent`}
+        >
+          <option value="all">{t("settings.toolsFilterAll")}</option>
+          <option value="visible">
+            {t("settings.toolsFilterStatusVisible")}
+          </option>
+          <option value="hidden">
+            {t("settings.toolsFilterStatusHidden")}
+          </option>
+          <option value="forced-on">
+            {t("settings.toolsFilterStatusForcedOn")}
+          </option>
+          <option value="forced-off">
+            {t("settings.toolsFilterStatusForcedOff")}
+          </option>
+          <option value="unwired">
+            {t("settings.toolsFilterStatusUnwired")}
+          </option>
+          <option value="overridden">
+            {t("settings.toolsFilterStatusOverridden")}
+          </option>
+        </select>
+        <select
+          value={riskFilter}
+          aria-label={t("settings.toolsFilterRisk")}
+          onChange={(e) => setRiskFilter(e.target.value as ToolRiskFilter)}
+          className={`px-2 py-1 text-xs rounded border ${rowBorder} bg-transparent`}
+        >
+          <option value="all">{t("settings.toolsFilterAll")}</option>
+          <option value="high">{t("settings.toolsFilterRiskHigh")}</option>
+          <option value="write">{t("settings.toolsFilterRiskWrite")}</option>
+          <option value="unknown">
+            {t("settings.toolsFilterRiskUnknown")}
+          </option>
+          <option value="per-action">
+            {t("settings.toolsFilterRiskPerAction")}
+          </option>
+        </select>
+        <button
+          type="button"
+          onClick={() => setPendingReset(true)}
+          disabled={saving || loading || !hasOverrides(overrides)}
+          aria-label={t("settings.toolsResetOverrides")}
+          className="px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 disabled:opacity-60"
+        >
+          {t("settings.toolsResetOverrides")}
+        </button>
         <button
           type="button"
           onClick={() => void load()}
@@ -607,12 +767,46 @@ function ToolsPanel({ isDark }: ToolsPanelProps) {
         </button>
       </div>
 
+      {pendingReset && (
+        <div
+          className={`mb-3 p-2 rounded border ${rowBorder} ${
+            isDark ? "bg-red-900/20" : "bg-red-50"
+          }`}
+        >
+          <p className="text-xs font-medium">
+            {t("settings.toolsResetConfirm")}
+          </p>
+          <div className="flex gap-2 mt-2">
+            <button
+              type="button"
+              className="px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600"
+              onClick={() => setPendingReset(false)}
+            >
+              {t("common.cancel")}
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              className="px-2 py-1 text-xs rounded bg-red-600 text-white disabled:opacity-60"
+              onClick={() => void resetAllOverrides()}
+            >
+              {t("settings.toolsResetConfirmOk")}
+            </button>
+          </div>
+        </div>
+      )}
+
       <p className={`text-[11px] mb-3 ${textMuted}`}>
         {t("settings.toolsSummary", {
           total: summary.total,
           visible: summary.visible,
           forcedOn: summary.forcedOn,
           conditional: summary.conditional,
+        })}
+        {" · "}
+        {t("settings.toolsFilteredCount", {
+          shown: visibleEntries.length,
+          total: entries.length,
         })}
       </p>
 
